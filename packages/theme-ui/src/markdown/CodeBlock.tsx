@@ -54,28 +54,44 @@ export function CodeBlockCopy({ children }: { children: ReactNode }) {
 	);
 }
 
+/**
+ * 代码块外壳：与表格同一套「外框 + 内面板」结构。
+ *
+ * 外框铺一层淡前景色并留 3px 内边距，内面板回到页面底色、自己收同心圆角；语言标记
+ * 不再画底色与分隔线，直接坐在外框上 —— 与表头一致：靠颜色深浅分层，而不是靠线。
+ */
 export function CodeBlockFrame({ className, ...props }: ComponentPropsWithoutRef<"div">) {
 	return (
 		<div
 			{...props}
-			className={["my-2 overflow-hidden rounded-lg border border-border bg-muted", className]
+			className={[
+				"my-3 rounded-xl border border-border/60 bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] p-[3px] dark:bg-muted",
+				className,
+			]
 				.filter(Boolean)
 				.join(" ")}
 		/>
 	);
 }
 
+/** 内面板：对应表格的正文面板，圆角与外框同心（12px 减 3px 内边距）。 */
+export function CodeBlockBody({ className, ...props }: ComponentPropsWithoutRef<"div">) {
+	return <div {...props} className={["overflow-hidden rounded-[9px] bg-background", className].filter(Boolean).join(" ")} />;
+}
+
 export function CodeBlockLanguage() {
 	const { lang } = useCodeBlock();
 	return lang ? (
-		<div className="border-b border-border px-3 py-1 text-[10px] font-medium text-muted-foreground/50">{lang}</div>
+		<div className="px-4 py-2.5 text-[12px] font-medium text-muted-foreground/80">{lang}</div>
 	) : null;
 }
 
 export function CodeBlockContent() {
 	const { code, lang, theme, live } = useCodeBlock();
 	return (
-		<SyntaxHighlightedCode code={code} lang={lang} theme={theme} fontSizeClass="text-[13px]" live={live} />
+		<CodeBlockBody>
+			<SyntaxHighlightedCode code={code} lang={lang} theme={theme} fontSizeClass="text-[13px]" live={live} />
+		</CodeBlockBody>
 	);
 }
 
@@ -96,6 +112,7 @@ export const CodeBlock = {
 	Root: CodeBlockRoot,
 	Copy: CodeBlockCopy,
 	Frame: CodeBlockFrame,
+	Body: CodeBlockBody,
 	Language: CodeBlockLanguage,
 	Content: CodeBlockContent,
 };
