@@ -260,7 +260,7 @@ describe("useAddPanelAbilityEntries", () => {
 
 	// 回归：插件贡献的技能正是「插件能被插进对话」的通道（见 ADR-0183）。此前整体按
 	// `source !== "plugin"` 排除，插件只剩一行只读条目，点它什么也进不了输入框。
-	it("插件贡献的可见技能进技能分类，且自成「插件提供」组", async () => {
+	it("插件自带的技能不单列，只保留插件条目本身", async () => {
 		setupIpc([], {
 			listedSkills: [
 				{
@@ -276,12 +276,14 @@ describe("useAddPanelAbilityEntries", () => {
 		});
 
 		const { result } = renderHook(() => useAddPanelAbilityEntries(true));
-		await waitFor(() => {
-			const entry = result.current.find((candidate) => candidate.label === "Plugin Skill");
-			expect(entry?.category).toBe("skill");
-			// 不能并进「插件」组：那一组放的是插件条目本身，两者混在一起就分不清了。
-			expect(entry?.groupId).toBe("provided");
-		}, { timeout: 5000 });
+		// 插件本身就是一个可插能力，它自带的技能由插件按需加载，不再单列一行：
+		// 否则用户看到「插件」与它下面一串同名技能，分不清该选哪个。
+		await waitFor(
+			() => {
+				expect(result.current.find((candidate) => candidate.label === "Plugin Skill")).toBeUndefined();
+			},
+			{ timeout: 5000 },
+		);
 	});
 
 	// 回归：插件声明为隐藏的技能不该出现在面板里（默认隐藏是插件的安全默认）。

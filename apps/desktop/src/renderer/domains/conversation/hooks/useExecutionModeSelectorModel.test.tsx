@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useExecutionModeSelectorModel } from "./useExecutionModeSelectorModel";
+import { resetSandboxAvailabilityForTest } from "@shared/hooks/useSandboxAvailability";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -11,6 +12,9 @@ vi.mock("@shared/store/toast-atoms", () => ({ showToast: (...args: unknown[]) =>
 describe("执行模式选择器", () => {
 	beforeEach(() => {
 		showToast.mockClear();
+		// 可用性状态在模块级（设置页与选择器共用一份），用例间必须重置：
+		// 否则上一条的结论会被下一条继承。
+		resetSandboxAvailabilityForTest();
 		(window as unknown as { astravia: unknown }).astravia = {
 			config: { get: vi.fn(async () => ({ sandbox: { status: "available" } })) },
 		};
