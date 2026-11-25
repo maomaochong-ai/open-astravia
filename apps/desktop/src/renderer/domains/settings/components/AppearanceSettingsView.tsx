@@ -23,6 +23,7 @@ import type {
 	AppearanceOrnamentOption,
 	AppearanceFontOption,
 	AppearanceLanguageOption,
+	AppearanceChatBackgroundOption,
 	AppearanceModeOption,
 	AppearanceSettingsModel,
 	AppearanceTextureOption,
@@ -382,12 +383,18 @@ const TextureCard = memo(function TextureCard({
 	id,
 	label,
 	onSelect,
-}: AppearanceTextureOption & {
-	onSelect: (id: NewSessionTextureId) => void;
+}: {
+	active: boolean;
+	hint: string;
+	id: string;
+	label: string;
+	// 同一个卡片同时服务「新会话页纹理」与「聊天背景」：两者选项形状一致，id 类型不同，
+	// 因此这里收成 string，由调用点各自收窄。
+	onSelect: (id: string) => void;
 }): JSX.Element {
 	return (
 		<DecorCard active={active} hint={hint} label={label} onSelect={() => onSelect(id)}>
-			<TexturePreview id={id} />
+			<TexturePreview id={id as NewSessionTextureId} />
 		</DecorCard>
 	);
 });
@@ -756,7 +763,34 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 								ariaLabel={model.labels.sections.texture}
 							>
 								{model.textureOptions.map((option) => (
-									<TextureCard key={option.id} {...option} onSelect={model.actions.setTexture} />
+									<TextureCard
+										key={option.id}
+										{...option}
+										onSelect={(value) => model.actions.setTexture(value as NewSessionTextureId)}
+									/>
+								))}
+							</DecorPicker>
+						</SettingRow>
+					</div>
+					<div
+						id={SETTINGS_SECTION["appearance-chat-background"].id}
+						data-setting-section-id={SETTINGS_SECTION["appearance-chat-background"].id}
+					>
+						<SettingRow
+							title={model.labels.sections.chatBackground}
+							description={model.labels.chatBackgroundHint}
+							border={false}
+						>
+							<DecorPicker
+								active={model.chatBackgroundOptions.find((option) => option.active)?.label}
+								ariaLabel={model.labels.sections.chatBackground}
+							>
+								{model.chatBackgroundOptions.map((option) => (
+									<TextureCard
+										key={option.id}
+										{...option}
+										onSelect={(value) => model.actions.setChatBackground(value as AppearanceChatBackgroundOption["id"])}
+									/>
 								))}
 							</DecorPicker>
 						</SettingRow>

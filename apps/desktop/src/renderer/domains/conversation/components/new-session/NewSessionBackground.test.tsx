@@ -10,10 +10,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@astravia-org/theme-ui/chat/NewSessionBackground", () => ({
 	NewSessionBackground: () => <div data-testid="grid" />,
+	// 涂鸦背景复用主题包里的遮罩常量，这里一并给出，否则 import 会直接报缺导出。
+	NEW_SESSION_TEXTURE_MASK: { maskImage: "none" },
 }));
 
 vi.mock("@shared/components/aurora/AuroraTexture", () => ({
 	AuroraTexture: () => <div data-testid="aurora" />,
+}));
+
+vi.mock("@shared/components/chat-doodle/DoodleTexture", () => ({
+	DoodleTexture: () => <div data-testid="doodle" />,
 }));
 
 vi.mock("@shared/components/ripple/RippleTexture", () => ({
@@ -40,7 +46,9 @@ afterEach(() => {
 });
 
 describe("NewSessionBackground", () => {
-	it("未选过时画默认的网格", async () => {
+	// 这条要重新 import 整棵背景树（含涂鸦与主题包），首轮转换比其余用例重：
+	// 给显式余量，避免把「首次加载慢」当成断言失败。
+	it("未选过时画默认的网格", { timeout: 20_000 }, async () => {
 		await renderBackground(null);
 
 		expect(screen.getByTestId("grid")).toBeTruthy();

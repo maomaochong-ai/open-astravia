@@ -1,4 +1,5 @@
 import { useAppIcon } from "@shared/hooks/useAppIcon";
+import { useChatBackground } from "@shared/hooks/useChatBackground";
 import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { useLanguage } from "@shared/hooks/useLanguage";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
@@ -7,6 +8,7 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { useUiFont } from "@shared/hooks/useUiFont";
 import { useUiZoom } from "@shared/hooks/useUiZoom";
 import type { ThemeMode } from "@shared/store/atoms";
+import { CHAT_BACKGROUND_CATALOG, type ChatBackgroundId } from "@shared/theme/chat-background";
 import { COLOR_THEME_LABEL_KEYS } from "@shared/theme/color-theme-label-keys";
 import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/theme/new-session-texture";
 import { ORNAMENT_CATALOG, type OrnamentId } from "@shared/theme/ornament";
@@ -96,6 +98,13 @@ export interface AppearanceTextureOption {
 	label: string;
 }
 
+export interface AppearanceChatBackgroundOption {
+	active: boolean;
+	hint: string;
+	id: ChatBackgroundId;
+	label: string;
+}
+
 export interface AppearanceAppIconOption {
 	active: boolean;
 	id: AppIconId;
@@ -124,6 +133,7 @@ export interface AppearanceSettingsModel {
 		/** 界面大小：只接受档位表里的值，主进程负责套用到主窗口。 */
 		setUiZoom: (factor: number) => void;
 		resetUiZoom: () => void;
+		setChatBackground: (id: ChatBackgroundId) => void;
 	};
 	activeUiThemeId: string;
 	labels: {
@@ -139,10 +149,12 @@ export interface AppearanceSettingsModel {
 			font: string;
 			ornament: string;
 			texture: string;
+			chatBackground: string;
 			theme: string;
 			uiTheme: string;
 		};
 		textureHint: string;
+		chatBackgroundHint: string;
 		title: string;
 		uiZoomSliderLabel: string;
 		uiZoomReset: string;
@@ -162,6 +174,7 @@ export interface AppearanceSettingsModel {
 	showUiTheme: boolean;
 	textureId: NewSessionTextureId;
 	textureOptions: AppearanceTextureOption[];
+	chatBackgroundOptions: AppearanceChatBackgroundOption[];
 	themeName: string;
 	themes: ThemeDef[];
 	uiThemes: AppearanceUiThemeOption[];
@@ -258,6 +271,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 	const { iconId: appIconId, setIcon: setAppIcon } = useAppIcon();
 	const { ornamentId, setOrnament } = useHeroOrnament();
 	const { textureId, setTexture } = useNewSessionTexture();
+	const { backgroundId, setBackground } = useChatBackground();
 	const { t } = useTranslation("settings");
 	const narrow = useNarrowScreen();
 
@@ -329,6 +343,17 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		[ornamentId, t],
 	);
 
+	const chatBackgroundOptions = useMemo<AppearanceChatBackgroundOption[]>(
+		() =>
+			CHAT_BACKGROUND_CATALOG.map((entry) => ({
+				id: entry.id,
+				active: backgroundId === entry.id,
+				label: t(entry.labelKey),
+				hint: t(entry.hintKey),
+			})),
+		[backgroundId, t],
+	);
+
 	const textureOptions = useMemo<AppearanceTextureOption[]>(
 		() =>
 			NEW_SESSION_TEXTURE_CATALOG.map((entry) => ({
@@ -370,10 +395,12 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 				font: t(SETTINGS_SECTION["appearance-font"].titleKey),
 				ornament: t(SETTINGS_SECTION["appearance-ornament"].titleKey),
 				texture: t(SETTINGS_SECTION["appearance-texture"].titleKey),
+				chatBackground: t(SETTINGS_SECTION["appearance-chat-background"].titleKey),
 				theme: t(SETTINGS_SECTION["appearance-theme"].titleKey),
 				uiTheme: t(SETTINGS_SECTION["appearance-ui-theme"].titleKey),
 			},
 			textureHint: t("textureHint"),
+			chatBackgroundHint: t("chatBackgroundHint"),
 			title: t("appearanceTitle"),
 			uiZoomSliderLabel: t("uiZoomSliderLabel"),
 			uiZoomReset: t("uiZoomReset"),
@@ -401,6 +428,10 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 			setOrnament: (id) => {
 				setOrnament(id);
 				recordSettingsUsage({ tab: "appearance", action: "changed", target: "ornament", value: id });
+			},
+			setChatBackground: (id) => {
+				setBackground(id);
+				recordSettingsUsage({ tab: "appearance", action: "changed", target: "chat-background", value: id });
 			},
 			setTexture: (id) => {
 				setTexture(id);
@@ -435,6 +466,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 			setMode,
 			setOrnament,
 			setTexture,
+			setBackground,
 			setThemeName,
 			setFont,
 			setUiZoomFactor,
@@ -457,6 +489,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		showUiTheme: isAppearanceUiThemeEnabled(),
 		textureId,
 		textureOptions,
+		chatBackgroundOptions,
 		themeName,
 		themes,
 		font,

@@ -106,6 +106,12 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "appearance", id: "appearance-app-icon", title: "应用图标", titleKey: "section_appearance-app-icon" },
 	{ tab: "appearance", id: "appearance-ornament", title: "装饰件", titleKey: "section_appearance-ornament" },
 	{ tab: "appearance", id: "appearance-texture", title: "纹理", titleKey: "section_appearance-texture" },
+	{
+		tab: "appearance",
+		id: "appearance-chat-background",
+		title: "聊天背景",
+		titleKey: "section_appearance-chat-background",
+	},
 	{ tab: "appearance", id: "appearance-language", title: "语言", titleKey: "section_appearance-language" },
 	{ tab: "account", id: "account-profile", title: "个人信息", titleKey: "section_account-profile" },
 	{ tab: "team", id: "team-management", title: "团队管理", titleKey: "section_team-management" },

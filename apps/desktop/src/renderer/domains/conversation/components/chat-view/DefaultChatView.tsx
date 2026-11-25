@@ -11,6 +11,8 @@ import type { ConversationScenario } from "@astravia-org/plugin-sdk";
 import { memo, type ReactNode } from "react";
 import { ChatExportHost } from "../ChatExportHost";
 
+import { useChatBackground } from "@shared/hooks/useChatBackground";
+import { CHAT_BACKGROUND_COMPONENTS } from "@shared/theme/chat-background";
 export interface DefaultChatViewProps {
 	readonly children: ReactNode;
 	/** 消息流上方的常驻条（Team 的成员胶囊条就住在这里）。 */
@@ -82,9 +84,11 @@ export function DefaultChatView({
 	exportState,
 	activity,
 }: DefaultChatViewProps): JSX.Element {
+	const { backgroundId } = useChatBackground();
+	const Backdrop = CHAT_BACKGROUND_COMPONENTS[backgroundId];
 	return (
 		<PerfSendProfiler id="ChatView(total)">
-			<div className={cn("flex h-full min-w-0 flex-1 flex-col bg-background", rootClassName)}>
+			<div className={cn("relative flex h-full min-w-0 flex-1 flex-col bg-background", rootClassName)}>
 				{exportState ? (
 					<ChatExportHost
 						messages={messages}
@@ -97,7 +101,9 @@ export function DefaultChatView({
 				 * 沉浸式顶栏（main[data-header-overlay=true]）浮在整个内容区上：整行先让出顶栏高度，
 				 * 活动面板才不会被顶栏压住；消息列再用负 margin 抵回去，让消息流的渐隐铺到顶栏下面。
 				 */}
-				<div className="flex min-h-0 flex-1 gap-2 overflow-visible [[data-header-overlay=true]_&]:pt-11">
+				{/* 墙纸在最底层，内容整行盖在它上面——纹路只是背景，不参与命中与布局。 */}
+				{Backdrop ? <Backdrop /> : null}
+				<div className="relative flex min-h-0 flex-1 gap-2 overflow-visible [[data-header-overlay=true]_&]:pt-11">
 					{/*
 					 * 用 clip + clip-margin 代替 overflow-hidden：活动面板收起时底部面板要铺到
 					 * 窗口边缘，右边得越过这一行的 gap-2 再加 AppFrame 的 p-2（共 16px），
