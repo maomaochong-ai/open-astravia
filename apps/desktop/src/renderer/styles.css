@@ -1250,3 +1250,64 @@ a {
 	--border: #d6c2a4;
 	--sidebar-bg: #e9dcc6;
 }
+
+/* ─── 聊天外观：气泡形状 / 配色 / 字重 ───
+ *
+ * 三组取值写在根节点上（见 useChatBackground），这里只负责把它们映射到用户气泡上。
+ * 选中用户消息的气泡由主题包渲染，带 `data-message-visual="outgoingbubble"`；
+ * 用属性选择器覆盖，不必给那段纯展示代码加三层 props。
+ *
+ * `--bubble-fg` 供气泡内的装饰线使用：彩色气泡上沿用页面正文色会让表格、引用边线
+ * 和代码块外框糊在底色里，这里统一按当前文字色的半透明值取。
+ */
+[data-message-visual="outgoingbubble"] {
+	--bubble-fg: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+[data-chat-bubble-shape="pill"] [data-message-visual="outgoingbubble"] {
+	border-radius: 1.5rem;
+}
+
+[data-chat-bubble-shape="square"] [data-message-visual="outgoingbubble"] {
+	border-radius: 0.375rem;
+}
+
+[data-chat-bubble-color="blue"] [data-message-visual="outgoingbubble"] {
+	background-color: color-mix(in srgb, #3b82f6 16%, var(--background));
+}
+
+[data-chat-bubble-color="yellow"] [data-message-visual="outgoingbubble"] {
+	background-color: color-mix(in srgb, #eab308 22%, var(--background));
+}
+
+[data-chat-bubble-color="green"] [data-message-visual="outgoingbubble"] {
+	background-color: color-mix(in srgb, #10b981 16%, var(--background));
+}
+
+[data-chat-bubble-color="purple"] [data-message-visual="outgoingbubble"] {
+	background-color: color-mix(in srgb, #8b5cf6 16%, var(--background));
+}
+
+[data-chat-bubble-color="pink"] [data-message-visual="outgoingbubble"] {
+	background-color: color-mix(in srgb, #ec4899 16%, var(--background));
+}
+
+[data-chat-weight="medium"] [data-message-visual="outgoingbubble"] {
+	font-weight: 500;
+}
+
+[data-chat-weight="semibold"] [data-message-visual="outgoingbubble"] {
+	font-weight: 600;
+}
+
+[data-chat-weight="bold"] [data-message-visual="outgoingbubble"] {
+	font-weight: 700;
+}
+
+/* 气泡内的 Markdown 装饰：水平线、引用边线、表格与代码块外框统一走 --bubble-fg。 */
+[data-message-visual="outgoingbubble"] hr,
+[data-message-visual="outgoingbubble"] blockquote,
+[data-message-visual="outgoingbubble"] table,
+[data-message-visual="outgoingbubble"] pre {
+	border-color: var(--bubble-fg);
+}

@@ -1,5 +1,5 @@
 import { useAppIcon } from "@shared/hooks/useAppIcon";
-import { useChatBackground } from "@shared/hooks/useChatBackground";
+import { useChatAppearance } from "@shared/hooks/useChatBackground";
 import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { useLanguage } from "@shared/hooks/useLanguage";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
@@ -8,6 +8,14 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { useUiFont } from "@shared/hooks/useUiFont";
 import { useUiZoom } from "@shared/hooks/useUiZoom";
 import type { ThemeMode } from "@shared/store/atoms";
+import {
+	CHAT_BUBBLE_COLOR_CATALOG,
+	CHAT_BUBBLE_SHAPE_CATALOG,
+	CHAT_WEIGHT_CATALOG,
+	type ChatAppearanceBubbleColorId,
+	type ChatAppearanceBubbleShapeId,
+	type ChatAppearanceWeightId,
+} from "@shared/theme/chat-appearance";
 import { CHAT_BACKGROUND_CATALOG, type ChatBackgroundId } from "@shared/theme/chat-background";
 import { COLOR_THEME_LABEL_KEYS } from "@shared/theme/color-theme-label-keys";
 import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/theme/new-session-texture";
@@ -98,6 +106,14 @@ export interface AppearanceTextureOption {
 	label: string;
 }
 
+/** 形状 / 配色 / 字重三组共用的选项形状：只有 id 不同。 */
+export interface AppearanceChoiceOption<T extends string> {
+	active: boolean;
+	hint: string;
+	id: T;
+	label: string;
+}
+
 export interface AppearanceChatBackgroundOption {
 	active: boolean;
 	hint: string;
@@ -175,6 +191,17 @@ export interface AppearanceSettingsModel {
 	textureId: NewSessionTextureId;
 	textureOptions: AppearanceTextureOption[];
 	chatBackgroundOptions: AppearanceChatBackgroundOption[];
+	bubbleShape: ChatAppearanceBubbleShapeId;
+	bubbleShapeOptions: AppearanceChoiceOption<ChatAppearanceBubbleShapeId>[];
+	bubbleColor: ChatAppearanceBubbleColorId;
+	bubbleColorOptions: AppearanceChoiceOption<ChatAppearanceBubbleColorId>[];
+	weight: ChatAppearanceWeightId;
+	weightOptions: AppearanceChoiceOption<ChatAppearanceWeightId>[];
+	chatAppearanceActions: {
+		setBubbleColor: (id: ChatAppearanceBubbleColorId) => void;
+		setBubbleShape: (id: ChatAppearanceBubbleShapeId) => void;
+		setWeight: (id: ChatAppearanceWeightId) => void;
+	};
 	themeName: string;
 	themes: ThemeDef[];
 	uiThemes: AppearanceUiThemeOption[];
@@ -271,7 +298,13 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 	const { iconId: appIconId, setIcon: setAppIcon } = useAppIcon();
 	const { ornamentId, setOrnament } = useHeroOrnament();
 	const { textureId, setTexture } = useNewSessionTexture();
-	const { backgroundId, setBackground } = useChatBackground();
+	const { appearance, setBackground, setBubbleColor, setBubbleShape, setWeight } = useChatAppearance();
+	const { background: backgroundId, bubbleColor, bubbleShape, weight } = appearance;
+	// 三组取值分别设置：改一项不碰其余两项。
+	const chatAppearanceActions = useMemo(
+		() => ({ setBubbleColor, setBubbleShape, setWeight }),
+		[setBubbleColor, setBubbleShape, setWeight],
+	);
 	const { t } = useTranslation("settings");
 	const narrow = useNarrowScreen();
 
@@ -343,6 +376,38 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		[ornamentId, t],
 	);
 
+	const chatBubbleShapeOptions = useMemo<AppearanceChoiceOption<ChatAppearanceBubbleShapeId>[]>(
+		() =>
+			CHAT_BUBBLE_SHAPE_CATALOG.map((entry) => ({
+				id: entry.id,
+				active: bubbleShape === entry.id,
+				label: t(entry.labelKey),
+				hint: t(entry.hintKey),
+			})),
+		[bubbleShape, t],
+	);
+
+	const chatBubbleColorOptions = useMemo<AppearanceChoiceOption<ChatAppearanceBubbleColorId>[]>(
+		() =>
+			CHAT_BUBBLE_COLOR_CATALOG.map((entry) => ({
+				id: entry.id,
+				active: bubbleColor === entry.id,
+				label: t(entry.labelKey),
+				hint: t(entry.hintKey),
+			})),
+		[bubbleColor, t],
+	);
+
+	const chatWeightOptions = useMemo<AppearanceChoiceOption<ChatAppearanceWeightId>[]>(
+		() =>
+			CHAT_WEIGHT_CATALOG.map((entry) => ({
+				id: entry.id,
+				active: weight === entry.id,
+				label: t(entry.labelKey),
+				hint: t(entry.hintKey),
+			})),
+		[t, weight],
+	);
 	const chatBackgroundOptions = useMemo<AppearanceChatBackgroundOption[]>(
 		() =>
 			CHAT_BACKGROUND_CATALOG.map((entry) => ({
@@ -490,6 +555,13 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		textureId,
 		textureOptions,
 		chatBackgroundOptions,
+		bubbleColor,
+		bubbleColorOptions: chatBubbleColorOptions,
+		bubbleShape,
+		bubbleShapeOptions: chatBubbleShapeOptions,
+		chatAppearanceActions,
+		weight,
+		weightOptions: chatWeightOptions,
 		themeName,
 		themes,
 		font,

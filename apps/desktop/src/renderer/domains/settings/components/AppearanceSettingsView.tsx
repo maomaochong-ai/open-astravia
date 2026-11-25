@@ -794,6 +794,36 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 								))}
 							</DecorPicker>
 						</SettingRow>
+						{/* 形状 / 配色 / 字重：同一张卡片里的三行，改哪项只碰哪项。 */}
+						{(
+							[
+								{ key: "shape", options: model.bubbleShapeOptions, onSelect: model.chatAppearanceActions.setBubbleShape },
+								{ key: "color", options: model.bubbleColorOptions, onSelect: model.chatAppearanceActions.setBubbleColor },
+								{ key: "weight", options: model.weightOptions, onSelect: model.chatAppearanceActions.setWeight },
+							] as const
+						).map((group) => (
+							<SettingRow key={group.key} title={group.options.find((option) => option.active)?.label ?? ""} border={false}>
+								<div className="flex flex-wrap gap-1.5">
+									{group.options.map((option) => (
+										<button
+											key={option.id}
+											type="button"
+											title={option.hint}
+											aria-pressed={option.active}
+											onClick={() => (group.onSelect as (id: string) => void)(option.id)}
+											className={cn(
+												"rounded-full border px-3 py-1 text-[12px] transition-colors",
+												option.active
+													? "border-primary/60 bg-primary/10 text-foreground"
+													: "border-border/60 text-muted-foreground hover:bg-muted/60",
+											)}
+										>
+											{option.label}
+										</button>
+									))}
+								</div>
+							</SettingRow>
+						))}
 					</div>
 				</SettingSection>
 			</div>
