@@ -1,6 +1,6 @@
 {
 	"name": "@astravia/desktop",
-	"version": "0.6.1",
+	"version": "0.6.2",
 	"description": "Astravia Desktop App",
 	"author": "Astravia",
 	"type": "module",
@@ -265,7 +265,7 @@
 		"concurrently": "^9.2.1",
 		"cross-env": "^10.1.0",
 		"electron": "^34.2.0",
-		"electron-builder": "^26.8.1",
+		"electron-builder": "^26.16.1",
 		"expect-webdriverio": "^5.7.0",
 		"jsdom": "26.1.0",
 		"resedit": "^2.0.3",

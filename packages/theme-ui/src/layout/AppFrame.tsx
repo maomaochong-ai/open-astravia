@@ -18,7 +18,9 @@ export function AppFrame({
 }: AppFrameProps): JSX.Element {
 	return (
 		<div
-			className={cn("relative isolate flex h-screen w-screen flex-col overflow-hidden bg-background", className)}
+			// overflow-clip 而不是 hidden：hidden 仍允许程序化 focus / scrollIntoView 把外框滚起来，
+			// 一滚就会连带抬高侧边栏、窗口底部露出空白；滚动只该属于内部视口。
+			className={cn("relative isolate flex h-screen w-screen flex-col overflow-clip bg-background", className)}
 			{...props}
 		>
 			{decoration}
