@@ -1,3 +1,4 @@
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
 import type { FormEvent, JSX, Ref } from "react";
 
 export interface BrowserPanelLabels {
@@ -36,30 +37,8 @@ export interface BrowserPanelViewProps {
 	onOpenExternal: () => void;
 	onRetry: () => void;
 }
-
-function ToolbarButton({
-	icon,
-	title,
-	disabled,
-	onClick,
-}: {
-	icon: string;
-	title: string;
-	disabled?: boolean;
-	onClick: () => void;
-}): JSX.Element {
-	return (
-		<button
-			type="button"
-			title={title}
-			aria-label={title}
-			disabled={disabled}
-			onClick={onClick}
-			className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted-foreground/10 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-		>
-			<span className={`${icon} h-4 w-4`} />
-		</button>
-	);
+function toolbarIcon(icon: string): JSX.Element {
+	return <span className={`${icon} text-[14px]`} />;
 }
 
 /**
@@ -96,19 +75,40 @@ export function BrowserPanelView({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-1.5 py-1.5">
-				<ToolbarButton icon="icon-[mdi--arrow-left]" title={labels.back} disabled={!canBack} onClick={onBack} />
-				<ToolbarButton
-					icon="icon-[mdi--arrow-right]"
-					title={labels.forward}
-					disabled={!canForward}
-					onClick={onForward}
-				/>
-				{loading ? (
-					<ToolbarButton icon="icon-[mdi--close]" title={labels.stop} onClick={onStop} />
-				) : (
-					<ToolbarButton icon="icon-[mdi--refresh]" title={labels.reload} onClick={onReload} />
-				)}
+			{/* 工具栏：后退/前进/刷新合一枚胶囊按钮组，「在浏览器中打开」单独一枚，
+			    地址栏是同款胶囊输入框；三者之间留出间距，不再是一排小方块。 */}
+			<div className="flex shrink-0 items-center gap-10 border-b border-border/60 px-3 py-1.5">
+				<ButtonGroup blur={false} className="shrink-0">
+					<ButtonGroupItem
+						icon={toolbarIcon("icon-[mdi--arrow-left]")}
+						title={labels.back}
+						aria-label={labels.back}
+						disabled={!canBack}
+						onClick={onBack}
+					/>
+					<ButtonGroupItem
+						icon={toolbarIcon("icon-[mdi--arrow-right]")}
+						title={labels.forward}
+						aria-label={labels.forward}
+						disabled={!canForward}
+						onClick={onForward}
+					/>
+					{loading ? (
+						<ButtonGroupItem
+							icon={toolbarIcon("icon-[mdi--close]")}
+							title={labels.stop}
+							aria-label={labels.stop}
+							onClick={onStop}
+						/>
+					) : (
+						<ButtonGroupItem
+							icon={toolbarIcon("icon-[mdi--refresh]")}
+							title={labels.reload}
+							aria-label={labels.reload}
+							onClick={onReload}
+						/>
+					)}
+				</ButtonGroup>
 				<form onSubmit={onAddressSubmit} className="min-w-0 flex-1">
 					<input
 						type="text"
@@ -116,15 +116,18 @@ export function BrowserPanelView({
 						spellCheck={false}
 						placeholder={labels.addressPlaceholder}
 						onChange={(e) => onAddressChange(e.target.value)}
-						className="h-7 w-full rounded-md border border-transparent bg-transparent px-2.5 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary/40 focus:bg-background"
+						className="h-8 w-full rounded-full bg-foreground/[0.06] px-3.5 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 hover:bg-foreground/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.1]"
 					/>
 				</form>
-				<ToolbarButton
-					icon="icon-[mdi--open-in-new]"
-					title={labels.openExternal}
-					disabled={!currentUrl}
-					onClick={onOpenExternal}
-				/>
+				<ButtonGroup blur={false} className="shrink-0">
+					<ButtonGroupItem
+						icon={toolbarIcon("icon-[mdi--open-in-new]")}
+						title={labels.openExternal}
+						aria-label={labels.openExternal}
+						disabled={!currentUrl}
+						onClick={onOpenExternal}
+					/>
+				</ButtonGroup>
 			</div>
 
 			<div className="relative flex min-h-0 flex-1">
