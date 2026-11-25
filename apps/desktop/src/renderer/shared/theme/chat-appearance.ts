@@ -137,8 +137,16 @@ export const CHAT_WEIGHT_CLASS: Record<ChatAppearanceWeightId, string> = {
 
 /* ─── 存取 ─── */
 
+/**
+ * 存储可能不存在：atom 的初值在模块加载时就算，而测试、导出模板、主进程侧没有 localStorage。
+ * 没有它时回落默认值，而不是在 import 阶段抛错。
+ */
+function storage(): Storage | null {
+	return typeof localStorage === "undefined" ? null : localStorage;
+}
+
 function readStored<T extends string>(key: string, catalog: readonly { id: T }[], fallback: T): T {
-	const stored = localStorage.getItem(key);
+	const stored = storage()?.getItem(key);
 	return catalog.some((entry) => entry.id === stored) ? (stored as T) : fallback;
 }
 
@@ -151,7 +159,7 @@ export function getStoredChatBackgroundId(): ChatAppearanceBackgroundId {
 }
 
 export function setStoredChatBackgroundId(id: ChatAppearanceBackgroundId): void {
-	localStorage.setItem(CHAT_APPEARANCE_KEYS.background, id);
+	storage()?.setItem(CHAT_APPEARANCE_KEYS.background, id);
 }
 
 export function getStoredChatBubbleColorId(): ChatAppearanceBubbleColorId {
@@ -159,7 +167,7 @@ export function getStoredChatBubbleColorId(): ChatAppearanceBubbleColorId {
 }
 
 export function setStoredChatBubbleColorId(id: ChatAppearanceBubbleColorId): void {
-	localStorage.setItem(CHAT_APPEARANCE_KEYS.bubbleColor, id);
+	storage()?.setItem(CHAT_APPEARANCE_KEYS.bubbleColor, id);
 }
 
 export function getStoredChatBubbleShapeId(): ChatAppearanceBubbleShapeId {
@@ -167,7 +175,7 @@ export function getStoredChatBubbleShapeId(): ChatAppearanceBubbleShapeId {
 }
 
 export function setStoredChatBubbleShapeId(id: ChatAppearanceBubbleShapeId): void {
-	localStorage.setItem(CHAT_APPEARANCE_KEYS.bubbleShape, id);
+	storage()?.setItem(CHAT_APPEARANCE_KEYS.bubbleShape, id);
 }
 
 export function getStoredChatWeightId(): ChatAppearanceWeightId {
@@ -175,7 +183,7 @@ export function getStoredChatWeightId(): ChatAppearanceWeightId {
 }
 
 export function setStoredChatWeightId(id: ChatAppearanceWeightId): void {
-	localStorage.setItem(CHAT_APPEARANCE_KEYS.weight, id);
+	storage()?.setItem(CHAT_APPEARANCE_KEYS.weight, id);
 }
 
 /** 气泡形状 + 配色 + 字重合成一组类名；对话页与设置页预览共用它。 */

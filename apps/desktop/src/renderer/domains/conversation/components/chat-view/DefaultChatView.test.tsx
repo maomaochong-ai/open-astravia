@@ -1,3 +1,9 @@
+// @vitest-environment jsdom
+//
+// 这个用例只做服务端静态渲染，但组件链上的 atom 在模块加载时就会读 localStorage
+// （聊天背景 / 纹理 / 装饰件的初值）。没有 DOM 环境时 atom 直接抛错，整份用例在
+// 收集阶段就失败，而不是断言失败。
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
