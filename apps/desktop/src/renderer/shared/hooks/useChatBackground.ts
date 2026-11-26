@@ -1,13 +1,16 @@
 import { useAtom } from "jotai";
 import { useCallback, useState } from "react";
 import { type ChatBackgroundId, getStoredChatBackgroundId, setStoredChatBackgroundId } from "../theme/chat-appearance";
+import type { UserBubbleColor } from "../theme/user-bubble-appearance";
 import {
-	type UserBubbleAppearance,
-	type UserBubbleColor,
-	type UserBubbleShape,
-	type UserBubbleWeight,
+	type USER_BUBBLE_SHAPES,
+	type USER_BUBBLE_WEIGHTS,
 	userBubbleAppearanceAtom,
 } from "../theme/user-bubble-appearance";
+
+type UserBubbleShape = (typeof USER_BUBBLE_SHAPES)[number];
+type UserBubbleWeight = (typeof USER_BUBBLE_WEIGHTS)[number];
+type UserBubbleAppearance = { shape: UserBubbleShape; color: UserBubbleColor; weight: UserBubbleWeight };
 
 /**
  * 聊天外观：背景（对话页墙纸）+ 用户气泡（形状 / 配色 / 字重）。

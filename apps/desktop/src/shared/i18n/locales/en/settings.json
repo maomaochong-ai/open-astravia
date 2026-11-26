@@ -1390,6 +1390,28 @@
   "newSessionDecorTitle": "New session page decoration",
   "newSessionDecorHint": "Both settings below only change the new session page: the ornament sits above the composer, the texture is the backdrop behind the whole page.",
   "section_appearance-chat-background": "Chat appearance",
+  "chatAppearanceBackground": "Chat background",
+  "userBubbleShape": "Bubble shape",
+  "userBubbleColor": "Bubble color",
+  "userBubbleWeight": "Message weight",
+  "userBubbleWeights": {
+    "default": "Default",
+    "medium": "Medium",
+    "semibold": "Semibold"
+  },
+  "userBubblePreview": "This is how your own messages look.",
+  "userBubbleShapes": {
+    "default": "Default",
+    "chat": "Chat bubble"
+  },
+  "userBubbleColors": {
+    "default": "Default",
+    "blue": "Blue",
+    "yellow": "Yellow",
+    "green": "Green",
+    "purple": "Purple",
+    "pink": "Pink"
+  },
   "chatBackgroundNoneTitle": "None",
   "chatBackgroundNoneHint": "Nothing painted behind the page — just its own tint.",
   "chatBackgroundDoodleTitle": "Doodle",

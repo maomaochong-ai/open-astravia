@@ -1,13 +1,10 @@
 import { ChatDoodleBackdrop, type ChatDoodleBackdropProps } from "@shared/components/chat-doodle/ChatDoodleBackdrop";
 import type { ComponentType } from "react";
-import {
-	USER_BUBBLE_PALETTE,
-	USER_BUBBLE_SHAPES,
-	USER_BUBBLE_WEIGHTS,
-	type UserBubbleColor,
-	type UserBubbleShape,
-	type UserBubbleWeight,
-} from "./user-bubble-appearance";
+import type { UserBubbleColor } from "./user-bubble-appearance";
+import { USER_BUBBLE_PALETTE, USER_BUBBLE_SHAPES, USER_BUBBLE_WEIGHTS } from "./user-bubble-appearance";
+
+type UserBubbleShape = (typeof USER_BUBBLE_SHAPES)[number];
+type UserBubbleWeight = (typeof USER_BUBBLE_WEIGHTS)[number];
 
 /**
  * 聊天背景（对话页墙纸）。气泡的形状 / 配色 / 字重见 `user-bubble-appearance.ts`：

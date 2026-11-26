@@ -191,6 +191,7 @@ export interface AppearanceSettingsModel {
 	showUiTheme: boolean;
 	textureId: NewSessionTextureId;
 	textureOptions: AppearanceTextureOption[];
+	chatBackgroundId: ChatBackgroundId;
 	chatBackgroundOptions: AppearanceChatBackgroundOption[];
 	bubbleShape: UserBubbleShape;
 	bubbleShapeOptions: AppearanceChoiceOption<UserBubbleShape>[];
@@ -555,6 +556,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		showUiTheme: isAppearanceUiThemeEnabled(),
 		textureId,
 		textureOptions,
+		chatBackgroundId: backgroundId,
 		chatBackgroundOptions,
 		bubbleColor,
 		bubbleColorOptions: chatBubbleColorOptions,

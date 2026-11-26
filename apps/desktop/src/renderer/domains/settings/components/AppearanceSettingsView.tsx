@@ -16,6 +16,7 @@ import { SettingsAiAssist } from "../ai-assist";
 import themeLock from "../assets/theme-lock.webp";
 import type { ChatBackgroundId } from "@shared/theme/chat-appearance";
 import { SETTINGS_SECTION } from "../registry";
+import { ChatAppearanceSettings } from "./ChatAppearanceSettings";
 import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
@@ -773,72 +774,11 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 							</DecorPicker>
 						</SettingRow>
 					</div>
-					<div
-						id={SETTINGS_SECTION["appearance-chat-background"].id}
-						data-setting-section-id={SETTINGS_SECTION["appearance-chat-background"].id}
-					>
-						{/* 预览即实物：用与对话页同一张类名表，改哪一项这里跟着变。 */}
-						<div className="px-1 pb-2">
-							<div
-								data-chat-appearance-preview
-								className={cn(
-									"ml-auto w-fit max-w-full px-3.5 py-2.5 text-[14px] leading-[1.6]",
-									"preview-user-bubble",
-								)}
-							>
-								Aa
-							</div>
-						</div>
-
-						<SettingRow
-							title={model.labels.sections.chatBackground}
-							description={model.labels.chatBackgroundHint}
-							border={false}
-						>
-							<DecorPicker
-								active={model.chatBackgroundOptions.find((option) => option.active)?.label}
-								ariaLabel={model.labels.sections.chatBackground}
-							>
-								{model.chatBackgroundOptions.map((option) => (
-									<TextureCard
-										key={option.id}
-										{...option}
-										onSelect={(value) => model.actions.setChatBackground(value as ChatBackgroundId)}
-									/>
-								))}
-							</DecorPicker>
-						</SettingRow>
-						{/* 形状 / 配色 / 字重：同一张卡片里的三行，改哪项只碰哪项。 */}
-						{(
-							[
-								{ key: "shape", options: model.bubbleShapeOptions, onSelect: model.chatAppearanceActions.setBubbleShape },
-								{ key: "color", options: model.bubbleColorOptions, onSelect: model.chatAppearanceActions.setBubbleColor },
-								{ key: "weight", options: model.weightOptions, onSelect: model.chatAppearanceActions.setWeight },
-							] as const
-						).map((group) => (
-							<SettingRow key={group.key} title={group.options.find((option) => option.active)?.label ?? ""} border={false}>
-								<div className="flex flex-wrap gap-1.5">
-									{group.options.map((option) => (
-										<button
-											key={option.id}
-											type="button"
-											title={option.hint}
-											aria-pressed={option.active}
-											onClick={() => (group.onSelect as (id: string) => void)(option.id)}
-											className={cn(
-												"rounded-full border px-3 py-1 text-[12px] transition-colors",
-												option.active
-													? "border-primary/60 bg-primary/10 text-foreground"
-													: "border-border/60 text-muted-foreground hover:bg-muted/60",
-											)}
-										>
-											{option.label}
-										</button>
-									))}
-								</div>
-							</SettingRow>
-						))}
-					</div>
+				<ChatAppearanceSettings
+					chatBackgroundId={model.chatBackgroundId}
+					chatBackgroundOptions={model.chatBackgroundOptions}
+					onBackgroundChange={model.actions.setChatBackground}
+				/>
 				</SettingSection>
 			</div>
 		</div>

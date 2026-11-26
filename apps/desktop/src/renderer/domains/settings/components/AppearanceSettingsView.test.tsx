@@ -108,6 +108,7 @@ function model(
 			{ active: false, hint: "textureNoneHint", id: "none", label: "无" },
 			{ active: true, hint: "textureGridHint", id: "grid", label: "网格" },
 		],
+		chatBackgroundId: "none",
 		chatBackgroundOptions: [{ active: true, hint: "chatBackgroundNoneHint", id: "none", label: "无" }],
 		bubbleShape: "default",
 		bubbleShapeOptions: [{ active: true, hint: "cbsRounded", id: "default", label: "圆角" }],
@@ -171,7 +172,8 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		const initial = model({
 			ornamentId: "mario",
 			ornamentOptions: [{ active: true, hint: "marioHint", id: "mario", label: "马里奥" }],
-			chatBackgroundOptions: [{ active: true, hint: "chatBackgroundNoneHint", id: "none", label: "无" }],
+			chatBackgroundId: "none",
+		chatBackgroundOptions: [{ active: true, hint: "chatBackgroundNoneHint", id: "none", label: "无" }],
 		});
 		renderMarioPreview.mockClear();
 		const view = render(<AppearanceSettingsView model={initial} />);
