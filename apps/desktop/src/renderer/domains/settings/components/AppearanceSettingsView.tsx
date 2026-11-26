@@ -774,12 +774,15 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 							</DecorPicker>
 						</SettingRow>
 					</div>
+				</SettingSection>
+			</div>
+
+			<div className="mb-10">
 				<ChatAppearanceSettings
 					chatBackgroundId={model.chatBackgroundId}
 					chatBackgroundOptions={model.chatBackgroundOptions}
 					onBackgroundChange={model.actions.setChatBackground}
 				/>
-				</SettingSection>
 			</div>
 		</div>
 	);
