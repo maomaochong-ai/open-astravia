@@ -1,316 +1,123 @@
 # 侧边栏主题化基座
 
-侧边栏是当前主题系统的第一个落地点。它既是默认 UI，也是未来主题复用和替换的 shared UI。
+侧边栏是主题系统最先落地的一块。它既是默认 UI，也是主题复用与替换的公共出口。
+这份文档写清「哪一层负责什么」，新增侧边栏组件时按它对齐，避免把布局、行为、装饰混在一起。
 
-## 当前目录
+## 目录
 
 ```txt
 apps/desktop/src/renderer/domains/project/components/sidebar/
-  Sidebar.tsx
-  DefaultSidebar.tsx
-  SidebarPanel.tsx
-  SidebarTopBar.tsx
-  SidebarNavigation.tsx
-  SidebarNavItemButton.tsx
-  SidebarProjectsSection.tsx
-  SidebarBottomBar.tsx
-  types.ts
-  useSidebarModel.ts
+  Sidebar.tsx            connected 容器：取 model、按 region 决定用默认还是主题侧栏
+  DefaultSidebar.tsx     props 驱动的默认侧栏
+  useSidebarModel.ts     行为与状态（desktop 内部）
+  types.ts               SidebarProps / SidebarClassNames
+  add-project/  filters/  message-center/  projects/  settings-menu/  update/
 
-  add-project/
-  filters/
-  message-center/
-  projects/
-  settings-menu/
-  update/
+packages/theme-ui/src/sidebar/
+  默认 UI 组件（props 驱动，主题可直接复用）
+  SidebarSectionTriggerLabel.tsx   分组标题：名称 + 展开箭头
 ```
 
 ## 默认组合
 
-当前入口仍然很薄：
+入口保持很薄：
 
 ```tsx
-export function Sidebar(props: SidebarProps): JSX.Element {
-  const model = useSidebarModel(props);
-  const ThemeSidebar = useThemeRegion("sidebar");
-  if (ThemeSidebar) {
-    return (
-      <ThemeSidebar
-        classNames={props.classNames}
-        model={model}
-        onOpenSession={props.onOpenSession}
-      />
-    );
-  }
-  return (
-    <DefaultSidebar
-      classNames={props.classNames}
-      model={model}
-      onOpenSession={props.onOpenSession}
-    />
-  );
-}
+export const Sidebar = memo(function Sidebar(props: SidebarProps): JSX.Element {
+	const model = useSidebarModel(props);
+	const ThemeSidebar = useThemeRegion("sidebar");
+	if (ThemeSidebar) {
+		return <ThemeSidebar classNames={props.classNames} model={model} onOpenSession={props.onOpenSession} />;
+	}
+	return <DefaultSidebar classNames={props.classNames} model={model} onOpenSession={props.onOpenSession} />;
+});
 ```
 
-这个结构保证：
+由此成立的四条约束：
 
-- `Sidebar` 是 desktop 内部 connected 容器。
-- 主题公开的 `useSidebarModel` 入口来自 `@astravia-org/theme-sdk/sidebar`。
-- 真实 `useSidebarModel` 实现仍在 desktop 内部，并通过 `ThemeHostProvider` 注入。
-- `DefaultSidebar` 是 props 驱动 view，接收 `SidebarModel` 和 actions。
-- 主题可以复用默认 UI，也可以通过 `regions.sidebar` 替换完整侧边栏。
+- `Sidebar` 是 desktop 内部的 connected 容器；主题不直接拿到它。
+- 主题公开的 `useSidebarModel` 入口来自 `@astravia-org/theme-sdk/sidebar`，实现在 desktop 内部，经宿主注入。
+- `DefaultSidebar` 是 props 驱动视图，只接收 model 与 actions。
+- 主题可以复用默认视图，也可以通过 `regions.sidebar` 整个替换。
 
 ## Region Override
 
-完整侧边栏替换点：
-
 ```ts
 regions: {
-  sidebar?: ComponentType<SidebarRegionProps>
+  sidebar?: ComponentType<SidebarRegionProps>;
 }
 ```
 
-`SidebarRegionProps` 提供：
-
-- `model`：侧边栏 view model 和 actions。
-- `onOpenSession`：打开会话的公开动作。
-- `classNames`：调用方传入的默认样式扩展。
-
-主题实现完整侧边栏时，可以自由新增组件和调整布局，同时复用公开 UI 出口或官方 UI 包中的默认 view 组件。
-
-侧边栏 region 不负责直接访问内部 store、router 或 IPC。它可以使用 `SidebarRegionProps.model` 中的状态和 actions；如果主题自己组合完整 region，也可以调用 `@astravia-org/theme-sdk/sidebar` 暴露的 `useSidebarModel` facade，再把 model 作为 props 传给 props 驱动 view。
-
-示意：
-
-```tsx
-import { useSidebarModel } from "@astravia-org/theme-sdk/sidebar";
-import { DefaultSidebar } from "@astravia/desktop-theme-ui/sidebar";
-
-export function ThemeSidebar(props: SidebarProps) {
-  const model = useSidebarModel(props);
-  return <DefaultSidebar model={model} onOpenSession={props.onOpenSession} />;
-}
-```
+`SidebarRegionProps` 提供 `model`（视图模型与 actions）、`onOpenSession`（打开会话的公开动作）、
+`classNames`（调用方传入的样式扩展）。区域组件不直接访问 store、router 或 IPC。
 
 ## Component Override
 
-默认侧边栏当前已接入两个细粒度替换点：
+默认侧栏已接入两处细粒度替换点：
 
 ```ts
 components: {
-  "sidebar.navItem"?: typeof SidebarNavItemButton
-  "sidebar.settingsTrigger"?: typeof SettingsMenuTrigger
+  "sidebar.navItem"?: typeof SidebarNavItemButton;
+  "sidebar.settingsTrigger"?: typeof SettingsMenuTrigger;
 }
 ```
 
-这类替换适合只换一个局部组件，不需要重写完整 `regions.sidebar`。
+替换组件必须兼容默认组件的 props：保留 `ref`、`onClick`、DOM props 与 `classNames`。
+`settingsTrigger` 只负责触发，不承载弹层。
 
-Override 组件必须兼容默认组件 props。`sidebar.navItem` 要保留 ref、`onClick`、DOM props 和 `classNames`；`sidebar.settingsTrigger` 要保留 ref 和 PopoverTrigger 注入的 props，否则会破坏弹层打开行为。
+## Surface Slot 与装饰层
 
-## Surface Slot
+已定义的 slot：`sidebar.panel`、`sidebar.topBar`、`sidebar.navigation`、`sidebar.projects`、
+`sidebar.bottomBar`、`sidebar.messageCenter`（预留）。
 
-当前已定义的侧边栏 surface slot：
-
-```ts
-type ThemeSurfaceSlot =
-  | "sidebar.panel"
-  | "sidebar.topBar"
-  | "sidebar.navigation"
-  | "sidebar.projects"
-  | "sidebar.bottomBar"
-  | "sidebar.settingsMenu"
-  | "sidebar.messageCenter";
-```
-
-已接入默认侧边栏结构的 slot：
-
-- `sidebar.panel`
-- `sidebar.topBar`
-- `sidebar.navigation`
-- `sidebar.projects`
-- `sidebar.bottomBar`
-
-`sidebar.settingsMenu` 和 `sidebar.messageCenter` 已预留，适合后续给弹层接入 frame、背景或外壳装饰。
-
-## ThemeSurface
-
-实现位置：
+可主题化组件固定三层，装饰不参与布局、也不接收事件：
 
 ```txt
-packages/theme-ui/src/appearance/ThemeSurface.tsx
+root        relative：尺寸 / 定位 / 圆角 / 基础背景 / 基础边框
+decoration  absolute inset-0 z-0 pointer-events-none overflow-visible（ThemeSurface 在这里）
+content     relative z-10：真实 UI 与必要裁剪，默认透明
 ```
 
-职责：
+**背景不要放在 content 层**：它在 decoration 之上，不透明背景会把装饰整层盖住。
+需要面板底色放 root，需要裁剪放 content，需要图片边框 / 角图 / 纹理放 decoration。
 
-- 根据 `slot` 读取当前 appearance 配置。
-- 没有配置时渲染空的装饰层。
-- 配置 `corner-image` 时渲染角图装饰。
-- 给 DOM 保留 `data-theme-surface`，便于调试和后续装饰引擎挂载。
+## classNames
 
-低定制主题只需要配置 surface，不需要写组件。
+`SidebarProps.classNames` 覆盖的是「不想重写组件、只想调局部样式」的需求：`panel`、`panelContent`、
+`topBar*`、`navigation`、`navItem*`、`projects*`、`bottomBar*` 等。它不能替代组件替换。
 
-`ThemeSurface` 只负责装饰层，不负责包裹业务内容。可主题化组件本身提供三层结构：
+## 分区职责
 
 ```txt
-Root
-  size / position / radius / base background / base border
-
-  ThemeSurface decoration layer
-
-  Content layer
-    real UI / layout / overflow clipping
+SidebarPanel        外壳、resize、sidebar.panel surface
+SidebarTopBar       品牌区、更新按钮、状态、折叠按钮
+SidebarNavigation   导航区、选中指示器、导航按钮
+ProjectsPanel       项目折叠区、新建项目、默认对话列表
+SidebarBottomBar    设置菜单、消息中心入口
 ```
 
-这样图片边框、背景和特效不会参与布局，也不会被内容层的 `overflow-hidden` 裁剪。
+## 项目分组的折叠
 
-### 层级与背景约束
-
-侧边栏可主题化区域必须遵守固定层级：
-
-```txt
-root:       relative，承载尺寸、定位、圆角、基础背景、基础边框
-decoration: absolute inset-0 z-0 pointer-events-none overflow-visible
-content:    relative z-10，默认透明，只负责真实 UI、布局和必要裁剪
-```
-
-背景不能默认设置在 content 层。原因是 content 层在 decoration 层之上，如果 content 层有不透明背景，会把装饰层完全盖住。
-
-需要基础面板背景时，放在 root 层。需要裁剪内容时，放在 content 层。需要图片边框、角图、纹理、DOM 特效时，放在 decoration 层。
-
-装饰层默认不能遮挡内容，也不能接收交互事件。只有明确的 overlay 装饰才允许通过主题配置提升层级，但需要单独评估遮挡和可点击区域。
-
-## CornerImageFrame
-
-实现位置：
-
-```txt
-packages/theme-ui/src/appearance/CornerImageFrame.tsx
-```
-
-当前已支持：
-
-- `className`
-- `contentClassName`
-- `decoration`
-- `imageUrl`
-- 普通 `div` props 透传
-
-它不应该绑定侧边栏业务，只是通用装饰容器。
-
-## SidebarClassNames
-
-为了让默认侧边栏组件可以被主题复用，`SidebarProps` 已支持 `classNames`：
-
-```ts
-export interface SidebarClassNames {
-  bottomBar?: string;
-  bottomBarSettings?: string;
-  navigation?: string;
-  navIndicator?: string;
-  navItem?: string;
-  navItemBadge?: string;
-  navItemIcon?: string;
-  navItemLabel?: string;
-  panel?: string;
-  panelContent?: string;
-  projects?: string;
-  projectsList?: string;
-  projectsToolbar?: string;
-  topBar?: string;
-  topBarActions?: string;
-  topBarBrand?: string;
-  topBarClawButton?: string;
-  topBarCollapseButton?: string;
-}
-```
-
-使用示例：
-
-```tsx
-<Sidebar
-  onOpenSession={openSession}
-  classNames={{
-    panel: "border-primary/40",
-    projectsToolbar: "px-3",
-    navItem: "rounded-lg"
-  }}
-/>
-```
-
-`classNames` 是低成本复用默认组件的能力。它不能替代组件 override，但能覆盖大量“不想重写组件，只想调整局部样式”的主题需求。
-
-## 组件分区
-
-当前默认侧边栏分为：
-
-```txt
-SidebarPanel
-  外壳、resize、sidebar.panel surface
-
-SidebarTopBar
-  品牌区、更新按钮、Claw 状态、折叠按钮
-
-SidebarNavigation
-  导航区、选中指示器、导航按钮
-
-SidebarProjectsSection
-  过滤器、新建项目、项目列表容器
-
-SidebarBottomBar
-  设置菜单、消息中心入口
-```
-
-子目录职责：
-
-```txt
-add-project/
-  新建项目菜单
-
-filters/
-  侧边栏过滤器
-
-message-center/
-  消息中心触发器、弹层、tab、列表
-
-projects/
-  项目组、项目行、会话行
-
-projects/panel/
-  项目面板 model、默认会话、右键菜单
-
-settings-menu/
-  设置菜单触发器、弹层、主题、额度、账号、下载入口
-
-update/
-  侧边栏更新按钮
-```
+- 折叠状态由父级持有，视图只接收 `expanded` 与 `onExpand` / `onCollapse`；
+- 折叠动画走 `grid-template-rows: 1fr ↔ 0fr` + 延迟卸载子树，不做逐帧高度测量；
+- 展开状态用名称旁的小箭头表示（`SidebarSectionTriggerLabel`），**不要顶替项目类型图标**：
+  类型图标要常驻，否则展开态下看不出这是远程项目还是批量任务；
+- 折叠内容在收起时 `inert` + `aria-hidden`，避免键盘焦点落进看不见的区域。
 
 ## 设计约定
 
-新增侧边栏通用组件时：
+- 简单组件给 `className`，复合组件给 `classNames`。
+- 需要进入公共 UI 出口的组件必须导出 props 类型。
+- 作为 trigger / button / row / focus target 的组件必须 `forwardRef`。
+- props 不暴露 atom、router、IPC 或领域私有 hook；actions 用语义回调表达。
+- 行为放 model hook，UI 只通过 props 使用数据与 actions。
+- 用户可见文案一律走 i18n。
+- 不保留无意义的 re-export 兼容壳。
 
-- 简单组件提供 `className`。
-- 复合组件提供 `classNames`。
-- 需要进入公共 UI 库或桌面端公开 UI 出口的组件必须导出 props 类型。
-- 需要作为 trigger、button、row、focus target 的组件必须 `forwardRef`。
-- props 不暴露 atom、router、IPC 或 domain 私有 hook。
-- actions 用语义回调表达，不把内部实现对象交给主题。
-- 需要被主题装饰的区域由组件提供 root / decoration / content 层，`ThemeSurface` 只放在 decoration 层。
-- root 层承载尺寸、定位、圆角、基础背景和基础边框。
-- decoration 层默认 `absolute inset-0 z-0 pointer-events-none overflow-visible`。
-- content 层默认 `relative z-10`，不要设置不透明背景，只负责布局和必要的 `overflow-hidden`。
-- 行为放进 model hook。
-- UI 组件只通过 props 使用数据和 actions。
-- connected 容器可以调用 SDK hook，但公开给主题复用的 view 必须 props 驱动。
-- 用户可见文案必须走 i18n。
-- 不保留无意义 re-export 兼容壳。
+## 尚未具备
 
-## 当前限制
+- 从配置文件加载 appearance；
+- 从远程主题包加载组件；
+- 对项目行、会话行、消息气泡这类细粒度组件的统一 override 约定。
 
-当前基座还没有：
-
-- 从配置文件加载 appearance。
-- 从远程主题包加载组件。
-- 对项目行、会话行、消息气泡等细粒度组件的统一 override contract。
-
-这些能力应在当前 slot 和 classNames 基础上继续演进。
+这些应在现有 slot 与 classNames 之上继续演进，而不是另起一套。
