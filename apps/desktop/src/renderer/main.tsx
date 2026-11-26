@@ -6,6 +6,7 @@ import { installLiveAnimations } from "./shared/lib/live-animations";
 import { applyPlatformAttribute } from "./shared/lib/platform";
 import { applyInitialTheme } from "./shared/theme/apply";
 import { applyStoredCursorStyle } from "./shared/theme/cursor";
+import { applyInitialUserBubbleAppearance } from "./shared/theme/user-bubble-appearance";
 import { applyStoredFont } from "./shared/theme/ui-font";
 import { captureReactError, initializeRendererErrorMonitoring } from "./telemetry/error-monitoring";
 import { initializeLongTaskProbe } from "./telemetry/long-task-probe";
@@ -23,6 +24,8 @@ initializeLongTaskProbe((record) => {
 applyPlatformAttribute();
 applyInitialTheme();
 applyStoredCursorStyle();
+// 气泡外观同样在首帧前套上：否则会先按默认画一帧，再跳成用户选的样式。
+applyInitialUserBubbleAppearance();
 applyStoredFont();
 // 窗口不在前台时停掉无限循环的动画：毛玻璃窗口每出一帧都很贵，没人看的时候不该为它付费。
 installInactiveWindowAnimationPause();

@@ -14,9 +14,10 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { SettingsAiAssist } from "../ai-assist";
 import themeLock from "../assets/theme-lock.webp";
+import type { ChatBackgroundId } from "@shared/theme/chat-appearance";
 import { SETTINGS_SECTION } from "../registry";
 import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
-import { chatBubbleClassName } from "@shared/theme/chat-appearance";
+
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
 import type { AppIconId } from "@/shared/app-icon";
 import type {
@@ -24,7 +25,6 @@ import type {
 	AppearanceOrnamentOption,
 	AppearanceFontOption,
 	AppearanceLanguageOption,
-	AppearanceChatBackgroundOption,
 	AppearanceModeOption,
 	AppearanceSettingsModel,
 	AppearanceTextureOption,
@@ -783,7 +783,7 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 								data-chat-appearance-preview
 								className={cn(
 									"ml-auto w-fit max-w-full px-3.5 py-2.5 text-[14px] leading-[1.6]",
-									chatBubbleClassName(model.bubbleShape, model.bubbleColor, model.weight),
+									"preview-user-bubble",
 								)}
 							>
 								Aa
@@ -803,7 +803,7 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 									<TextureCard
 										key={option.id}
 										{...option}
-										onSelect={(value) => model.actions.setChatBackground(value as AppearanceChatBackgroundOption["id"])}
+										onSelect={(value) => model.actions.setChatBackground(value as ChatBackgroundId)}
 									/>
 								))}
 							</DecorPicker>

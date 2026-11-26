@@ -12,7 +12,7 @@ import { memo, type ReactNode } from "react";
 import { ChatExportHost } from "../ChatExportHost";
 
 import { useChatBackground } from "@shared/hooks/useChatBackground";
-import { CHAT_BACKGROUND_COMPONENTS } from "@shared/theme/chat-background";
+import { type ChatBackgroundId, CHAT_BACKGROUND_COMPONENTS } from "@shared/theme/chat-appearance";
 export interface DefaultChatViewProps {
 	readonly children: ReactNode;
 	/** 消息流上方的常驻条（Team 的成员胶囊条就住在这里）。 */
@@ -84,7 +84,7 @@ export function DefaultChatView({
 	exportState,
 	activity,
 }: DefaultChatViewProps): JSX.Element {
-	const { backgroundId } = useChatBackground();
+	const { backgroundId } = useChatBackground() as { backgroundId: ChatBackgroundId };
 	const Backdrop = CHAT_BACKGROUND_COMPONENTS[backgroundId];
 	return (
 		<PerfSendProfiler id="ChatView(total)">

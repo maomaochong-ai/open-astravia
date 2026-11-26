@@ -1,77 +1,52 @@
 import { useAtom } from "jotai";
-import { useCallback, useEffect } from "react";
+import { useCallback, useState } from "react";
+import { type ChatBackgroundId, getStoredChatBackgroundId, setStoredChatBackgroundId } from "../theme/chat-appearance";
 import {
-	type ChatAppearanceBubbleColorId,
-	type ChatAppearanceBubbleShapeId,
-	type ChatAppearanceWeightId,
-	type ChatBackgroundId,
-	chatAppearanceAtom,
-} from "../store/ui-atoms";
-import {
-	setStoredChatBackgroundId,
-	setStoredChatBubbleColorId,
-	setStoredChatBubbleShapeId,
-	setStoredChatWeightId,
-} from "../theme/chat-appearance";
+	type UserBubbleAppearance,
+	type UserBubbleColor,
+	type UserBubbleShape,
+	type UserBubbleWeight,
+	userBubbleAppearanceAtom,
+} from "../theme/user-bubble-appearance";
 
 /**
- * 聊天外观：背景 / 气泡形状 / 气泡配色 / 消息字重四组取值。
+ * 聊天外观：背景（对话页墙纸）+ 用户气泡（形状 / 配色 / 字重）。
  *
- * 四组各自写 localStorage 再同步 atom，与纹理、装饰件的写法一致。合并成一个 hook
- * 是为了「改其中一项时不打断另一项」：每个 setter 只碰自己那一组。
+ * 气泡三组走 `userBubbleAppearanceAtom`：一次写一个对象，落存储、写根节点属性与
+ * CSS 变量都在 atom 的写入侧完成，读取方不必各拿一层参数。
+ * 背景只有「铺哪张墙纸」一件事，读写都是即时生效，不需要跨组件订阅，因此用本地状态。
  */
 export function useChatAppearance() {
-	const [appearance, setAppearance] = useAtom(chatAppearanceAtom);
+	const [bubble, setBubbleAppearance] = useAtom(userBubbleAppearanceAtom);
+	const [background, setBackgroundState] = useState<ChatBackgroundId>(() => getStoredChatBackgroundId());
 
-	const setBackground = useCallback(
-		(value: ChatBackgroundId) => {
-			setStoredChatBackgroundId(value);
-			setAppearance((prev) => ({ ...prev, background: value }));
-		},
-		[setAppearance],
-	);
-
+	const setBackground = useCallback((value: ChatBackgroundId) => {
+		setStoredChatBackgroundId(value);
+		setBackgroundState(value);
+	}, []);
 	const setBubbleShape = useCallback(
-		(value: ChatAppearanceBubbleShapeId) => {
-			setStoredChatBubbleShapeId(value);
-			setAppearance((prev) => ({ ...prev, bubbleShape: value }));
-		},
-		[setAppearance],
+		(value: UserBubbleShape) => setBubbleAppearance({ shape: value }),
+		[setBubbleAppearance],
 	);
-
 	const setBubbleColor = useCallback(
-		(value: ChatAppearanceBubbleColorId) => {
-			setStoredChatBubbleColorId(value);
-			setAppearance((prev) => ({ ...prev, bubbleColor: value }));
-		},
-		[setAppearance],
+		(value: UserBubbleColor) => setBubbleAppearance({ color: value }),
+		[setBubbleAppearance],
 	);
-
 	const setWeight = useCallback(
-		(value: ChatAppearanceWeightId) => {
-			setStoredChatWeightId(value);
-			setAppearance((prev) => ({ ...prev, weight: value }));
-		},
-		[setAppearance],
+		(value: UserBubbleWeight) => setBubbleAppearance({ weight: value }),
+		[setBubbleAppearance],
 	);
 
-	/*
-	 * 把三组取值写到根节点上，由样式层统一驱动。
-	 *
-	 * 不给主题包的气泡组件加 props：那个组件是纯展示基础件，卡片与导出也会用它；
-	 * 写属性可以让对话页、设置页预览同时换样，不用给每处传三层参数。
-	 */
-	useEffect(() => {
-		const root = document.documentElement;
-		root.dataset.chatBubbleShape = appearance.bubbleShape;
-		root.dataset.chatBubbleColor = appearance.bubbleColor;
-		root.dataset.chatWeight = appearance.weight;
-	}, [appearance.bubbleColor, appearance.bubbleShape, appearance.weight]);
-
-	return { appearance, setBackground, setBubbleColor, setBubbleShape, setWeight };
+	return {
+		appearance: { ...bubble, background } satisfies UserBubbleAppearance & { background: ChatBackgroundId },
+		setBackground,
+		setBubbleColor,
+		setBubbleShape,
+		setWeight,
+	};
 }
 
-/** 兼容旧调用点：只需要背景那一项时用它，行为与 `useChatAppearance().setBackground` 一致。 */
+/** 兼容旧调用点：只需要背景那一项时用它。 */
 export function useChatBackground() {
 	const { appearance, setBackground } = useChatAppearance();
 	return { backgroundId: appearance.background, setBackground };

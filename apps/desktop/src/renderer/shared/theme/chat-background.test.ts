@@ -11,7 +11,7 @@ import {
 	getStoredChatBackgroundId,
 	isChatBackgroundId,
 	setStoredChatBackgroundId,
-} from "./chat-background";
+} from "./chat-appearance";
 
 beforeEach(() => {
 	window.localStorage.clear();

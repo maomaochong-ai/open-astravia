@@ -9,16 +9,7 @@ import {
 	isSupportedLanguage,
 	type LanguagePreference,
 } from "@/shared/i18n/config";
-import {
-	type ChatAppearanceBubbleColorId,
-	type ChatAppearanceBubbleShapeId,
-	type ChatAppearanceWeightId,
-	getStoredChatBackgroundId,
-	getStoredChatBubbleColorId,
-	getStoredChatBubbleShapeId,
-	getStoredChatWeightId,
-} from "../theme/chat-appearance";
-import type { ChatBackgroundId } from "../theme/chat-background";
+import { type ChatBackgroundId, getStoredChatBackgroundId } from "../theme/chat-appearance";
 import { type CursorStyle, getStoredCursorStyle } from "../theme/cursor";
 import { getStoredNewSessionTextureId, type NewSessionTextureId } from "../theme/new-session-texture";
 import { getStoredOrnamentId, type OrnamentId } from "../theme/ornament";
@@ -108,19 +99,14 @@ export const heroOrnamentAtom = atom<OrnamentId>(getStoredOrnamentId());
 export type { NewSessionTextureId };
 /** 新会话页背后当前铺着哪层纹理。 */
 export const newSessionTextureAtom = atom<NewSessionTextureId>(getStoredNewSessionTextureId());
-export type { ChatAppearanceBubbleColorId, ChatAppearanceBubbleShapeId, ChatAppearanceWeightId, ChatBackgroundId };
+export type { ChatBackgroundId };
 /**
  * 聊天外观的四组取值。
  *
  * 合成一个 atom 而不是四个：四处改的是同一张卡片的预览，分开存会让设置页的
  * 每次渲染都订阅四个 atom；订阅粒度换来的是更复杂的选择器，这里不值得。
  */
-export const chatAppearanceAtom = atom({
-	background: getStoredChatBackgroundId(),
-	bubbleShape: getStoredChatBubbleShapeId(),
-	bubbleColor: getStoredChatBubbleColorId(),
-	weight: getStoredChatWeightId(),
-});
+export const chatBackgroundAtom = atom<ChatBackgroundId>(getStoredChatBackgroundId());
 
 // ─── Confirm dialog ───
 
