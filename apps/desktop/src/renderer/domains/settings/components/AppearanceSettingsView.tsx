@@ -16,6 +16,7 @@ import { SettingsAiAssist } from "../ai-assist";
 import themeLock from "../assets/theme-lock.webp";
 import { SETTINGS_SECTION } from "../registry";
 import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
+import { chatBubbleClassName } from "@shared/theme/chat-appearance";
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
 import type { AppIconId } from "@/shared/app-icon";
 import type {
@@ -776,6 +777,19 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 						id={SETTINGS_SECTION["appearance-chat-background"].id}
 						data-setting-section-id={SETTINGS_SECTION["appearance-chat-background"].id}
 					>
+						{/* 预览即实物：用与对话页同一张类名表，改哪一项这里跟着变。 */}
+						<div className="px-1 pb-2">
+							<div
+								data-chat-appearance-preview
+								className={cn(
+									"ml-auto w-fit max-w-full px-3.5 py-2.5 text-[14px] leading-[1.6]",
+									chatBubbleClassName(model.bubbleShape, model.bubbleColor, model.weight),
+								)}
+							>
+								Aa
+							</div>
+						</div>
+
 						<SettingRow
 							title={model.labels.sections.chatBackground}
 							description={model.labels.chatBackgroundHint}
