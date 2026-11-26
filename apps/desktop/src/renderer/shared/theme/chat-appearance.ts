@@ -11,38 +11,20 @@ type UserBubbleWeight = (typeof USER_BUBBLE_WEIGHTS)[number];
  * 那三组要成对维护前景色并写 CSS 变量，与「铺哪张墙纸」不是同一类东西。
  */
 
-export type ChatBackgroundId = "doodle" | "none";
-
-export const CHAT_BACKGROUND_CATALOG = [
-	{ id: "none", labelKey: "chatBackgroundNoneTitle", hintKey: "chatBackgroundNoneHint" },
-	{ id: "doodle", labelKey: "chatBackgroundDoodleTitle", hintKey: "chatBackgroundDoodleHint" },
-] as const satisfies readonly { id: ChatBackgroundId; labelKey: string; hintKey: string }[];
-
-export const DEFAULT_CHAT_BACKGROUND_ID: ChatBackgroundId = "none";
-
-/** 实现表：id → 组件；`null` 表示什么都不画。预览与页面共用同一个组件。 */
-export const CHAT_BACKGROUND_COMPONENTS: Record<ChatBackgroundId, ComponentType<ChatDoodleBackdropProps> | null> = {
-	doodle: ChatDoodleBackdrop,
-	none: null,
-};
+export type { ChatBackgroundId } from "./chat-background";
+export {
+	CHAT_BACKGROUND_CATALOG,
+	CHAT_BACKGROUND_COMPONENTS,
+	DEFAULT_CHAT_BACKGROUND_ID,
+	getStoredChatBackgroundId,
+	isChatBackgroundId,
+	setStoredChatBackgroundId,
+} from "./chat-background";
 
 const STORAGE_KEY = "astravia-chat-background";
 
 function storage(): Storage | null {
 	return typeof localStorage === "undefined" ? null : localStorage;
-}
-
-export function isChatBackgroundId(value: string | null | undefined): value is ChatBackgroundId {
-	return CHAT_BACKGROUND_CATALOG.some((entry) => entry.id === value);
-}
-
-export function getStoredChatBackgroundId(): ChatBackgroundId {
-	const stored = storage()?.getItem(STORAGE_KEY);
-	return isChatBackgroundId(stored) ? stored : DEFAULT_CHAT_BACKGROUND_ID;
-}
-
-export function setStoredChatBackgroundId(id: ChatBackgroundId): void {
-	storage()?.setItem(STORAGE_KEY, id);
 }
 
 /* ─── 气泡三组目录：设置页唯一入口，取自实现模块 ─── */

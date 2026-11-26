@@ -1,5 +1,8 @@
+import { NewSessionBackground } from "@astravia-org/theme-ui/chat/NewSessionBackground";
+import { AuroraTexture } from "@shared/components/aurora/AuroraTexture";
 import { ChatDoodleBackdrop, type ChatDoodleBackdropProps } from "@shared/components/chat-doodle/ChatDoodleBackdrop";
-import type { ComponentType } from "react";
+import { RippleTexture } from "@shared/components/ripple/RippleTexture";
+import { type ComponentType, createElement } from "react";
 
 /**
  * 聊天背景：对话页整页背后铺的那层底衬。
@@ -11,7 +14,7 @@ import type { ComponentType } from "react";
  * 默认是「无」：这层墙纸是可选的装饰，没选过的用户升级后对话页观感不变。
  */
 
-export type ChatBackgroundId = "doodle" | "none";
+export type ChatBackgroundId = "aurora" | "doodle" | "grid" | "none" | "ripple";
 
 export const CHAT_BACKGROUND_STORAGE_KEY = "astravia-chat-background";
 
@@ -32,6 +35,9 @@ export interface ChatBackgroundCatalogEntry {
 export const CHAT_BACKGROUND_CATALOG = [
 	{ id: "none", labelKey: "chatBackgroundNoneTitle", hintKey: "chatBackgroundNoneHint" },
 	{ id: "doodle", labelKey: "chatBackgroundDoodleTitle", hintKey: "chatBackgroundDoodleHint" },
+	{ id: "aurora", labelKey: "chatBackgroundAuroraTitle", hintKey: "chatBackgroundAuroraHint" },
+	{ id: "grid", labelKey: "chatBackgroundGridTitle", hintKey: "chatBackgroundGridHint" },
+	{ id: "ripple", labelKey: "chatBackgroundRippleTitle", hintKey: "chatBackgroundRippleHint" },
 ] as const satisfies readonly ChatBackgroundCatalogEntry[];
 
 /**
@@ -40,8 +46,12 @@ export const CHAT_BACKGROUND_CATALOG = [
  * 预览与页面共用同一个组件：设置页那方格是裁小了的一块真纹路，不是另画的示意图。
  */
 export const CHAT_BACKGROUND_COMPONENTS: Record<ChatBackgroundId, ComponentType<ChatDoodleBackdropProps> | null> = {
+	// aurora / ripple / grid 本身不接受 fade 参数：对话页整页铺，需要的是同一套绝对定位。
+	aurora: () => createElement(AuroraTexture, { className: "absolute inset-0" }),
 	doodle: ChatDoodleBackdrop,
+	grid: () => createElement(NewSessionBackground),
 	none: null,
+	ripple: () => createElement(RippleTexture),
 };
 
 export function isChatBackgroundId(value: string | null | undefined): value is ChatBackgroundId {

@@ -1264,6 +1264,22 @@ a {
 	position: relative;
 	margin-bottom: 7px;
 	border-radius: 1.25rem;
+	/* A one-character bubble is narrower than its two corner radii, so its bottom edge is all curve and the
+	   tail's flat top shows a notch. Keep enough width for a flat stretch and centre short content in it;
+	   longer content is unaffected because it already fills the bubble. */
+	display: flex;
+	justify-content: center;
+	min-width: 3rem;
+}
+
+:root[data-user-bubble-shape="chat"] [data-message-visual="outgoingbubble"] > * {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* The tail's bottom margin sits below the bubble; keep the side actions centred on the bubble itself. */
+:root[data-user-bubble-shape="chat"] [data-user-message-actions] {
+	margin-top: -3.5px;
 }
 
 :root[data-user-bubble-shape="chat"] [data-message-visual="outgoingbubble"]::after {
@@ -1373,8 +1389,464 @@ a {
 	font-weight: 600;
 }
 
+/* Markdown body: readable text should use text-selection cursor. */
+.markdown-body,
+.markdown-body :where(p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6, span, strong, em, code, pre),
+.code-preview,
+.code-preview :where(pre, code, span),
+.text-preview-content {
+	cursor: var(--cursor-text);
+}
+
+.markdown-body :where(a, button, [role="button"]),
+.markdown-body :where(a, button, [role="button"]) :where(span, strong, em, code) {
+	cursor: var(--cursor-pointer);
+}
+
+.markdown-body :where(a:hover, button:hover, [role="button"]:hover),
+.markdown-body :where(a:hover, button:hover, [role="button"]:hover) :where(span, strong, em, code) {
+	cursor: var(--cursor-hover);
+}
+
+/* Markdown body: remove margin on first/last children */
+.markdown-body > :first-child {
+	margin-top: 0 !important;
+}
+.markdown-body > :last-child {
+	margin-bottom: 0 !important;
+}
+
+/* Streaming tail: 逐短语渐亮（参照 Gemini 网页端）。TextBlockView 只放出已写完的短语，一次一个、
+   间隔 50~300ms 随积压变化；rehype 插件把流式末尾消息的文字按短语包成 .streaming-chunk，
+   并给最新的两个短语打上 -latest / -recent。
+   不用 CSS 动画：每个短语各跑一段淡入意味着流式全程连续出帧，而毛玻璃窗口每帧都要整窗重合成
+   （steps() 也只是打折）。改成「最新短语偏暗、次新略暗、再往前全亮」，亮度只在下一次放出短语时
+   随 React 重渲染一起变，出帧数与放出节奏完全一致，不多一帧。
+   只动 opacity：保持 inline 排版，不用 inline-block / transform，避免换行位置变化和上下跳动；
+   也不加 will-change，免得长回复里几百个片段被永久提升成合成层。 */
+.markdown-streaming-tail .streaming-chunk-recent {
+	opacity: 0.8;
+}
+.markdown-streaming-tail .streaming-chunk-latest {
+	opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+	.markdown-streaming-tail .streaming-chunk-recent,
+	.markdown-streaming-tail .streaming-chunk-latest {
+		opacity: 1;
+	}
+}
+
+/* Markdown unordered list: tree connector (matches NewSession guiding words) */
+.md-bullet-list {
 	--md-bullet-line: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+	list-style: none;
+	padding-left: 0.625rem; /* pl-2.5 */
+}
+.md-bullet-list > li {
+	position: relative;
+	padding-left: 18px;
+	padding-top: 0.25rem;
+	padding-bottom: 0.25rem;
+}
+/* Tight paragraphs so the branch aligns with the first text line */
+.md-bullet-list > li > p {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+.md-bullet-list > li > p + p {
+	margin-top: 0.375rem;
+}
+/* Non-last: full-height vertical rail */
+.md-bullet-list > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 0;
 	border-left: 1px solid var(--md-bullet-line);
+}
+/* Non-last: horizontal branch at first-line height */
+.md-bullet-list > li:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0.95rem;
+	width: 12px;
 	border-top: 1px solid var(--md-bullet-line);
+}
+/* Last: L-shaped corner */
+.md-bullet-list > li:last-child::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	height: 0.95rem;
+	width: 12px;
 	border-left: 1px solid var(--md-bullet-line);
 	border-bottom: 1px solid var(--md-bullet-line);
+	border-bottom-left-radius: 7px;
+}
+.md-bullet-list > li:last-child::after {
+	content: none;
+}
+
+/* ─── Markdown 表格（MarkdownTable 壳的配套样式）─── */
+
+/* 数值列必须等宽数字，否则「4,680.50 / 2,450.20」上下对不齐，一眼看不出量级差。 */
+.md-table {
+	font-variant-numeric: tabular-nums;
+}
+
+/* 表头列间的竖分隔：只有一个字高、垂直居中。通高的 border 会把表头切成一排格子，
+   压过标题本身。th 是 sticky，天然可作伪元素的定位上下文。 */
+.md-table thead th + th::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 50%;
+	height: 1em;
+	width: 1px;
+	translate: 0 -50%;
+	background: var(--border);
+}
+
+.md-table-shadow-host {
+	--md-table-shadow: color-mix(in srgb, var(--foreground) 22%, transparent);
+}
+
+/* Smooth transitions globally */
+button,
+a {
+	transition:
+		color 0.15s ease,
+		background-color 0.15s ease,
+		border-color 0.15s ease;
+}
+
+/* ─── InputBar visual effects ─── */
+
+@keyframes message-bell-swing {
+	0%,
+	28%,
+	100% {
+		transform: rotate(0deg);
+	}
+	3% {
+		transform: rotate(-22deg);
+	}
+	6% {
+		transform: rotate(20deg);
+	}
+	9% {
+		transform: rotate(-16deg);
+	}
+	13% {
+		transform: rotate(12deg);
+	}
+	17% {
+		transform: rotate(-7deg);
+	}
+	22% {
+		transform: rotate(3deg);
+	}
+}
+
+.message-bell-swing {
+	transform-origin: top center;
+	animation: message-bell-swing 3.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+	will-change: transform;
+}
+
+@keyframes bash-cursor-blink {
+	0%,
+	50% {
+		opacity: 1;
+	}
+	51%,
+	100% {
+		opacity: 0;
+	}
+}
+
+/* 运行中的工具名/状态文字：整段轻微呼吸。
+   早先是 background-clip: text 的渐变光斑横扫（对 background-position 做无限动画）——
+   那种写法每帧都要重绘文字层，一个任务里常有好几段同时在跑，还贯穿整个任务时长；
+   在毛玻璃窗口上每帧重绘都很贵。后来改成 opacity 关键帧，合成器不重绘了，但每段仍各自
+   60fps 出帧，毛玻璃窗口照样整窗重合成。现在 CSS 只写静止态，呼吸由 shared/lib/live-animations.ts
+   挂 steps(16) 的合成器动画并与其它进行中指示器锁同一相位（每 100ms 一步、全页同拍）。 */
+.tool-call-shimmer-text {
+	color: var(--tool-call-shimmer-peak);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tool-call-shimmer-text {
+		color: var(--muted-foreground);
+	}
+}
+
+/* ─── Dialog 入场/出场动画 ───
+   radix 在 overlay/content 上写 data-state="open"|"closed"，关闭时 Presence
+   会等动画结束再卸载，因此出场动画也能完整播放。content 的 to 态保持
+   translate(-50%,-50%) 与 Tailwind 的居中类一致，动画结束后无跳动。 */
+@keyframes vetta-dialog-overlay-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes vetta-dialog-overlay-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes vetta-dialog-content-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: translate(-50%, -50%) scale(1);
+	}
+}
+
+@keyframes vetta-dialog-content-out {
+	from {
+		opacity: 1;
+		transform: translate(-50%, -50%) scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.96);
+	}
+}
+
+[data-slot="dialog-overlay"][data-state="open"] {
+	animation: vetta-dialog-overlay-in 200ms ease-out;
+}
+
+[data-slot="dialog-overlay"][data-state="closed"] {
+	animation: vetta-dialog-overlay-out 150ms ease-in;
+}
+
+/* ─── 首次启动引导：步骤/按钮入场 ───
+   只动 opacity + transform（合成器属性），不用 filter: blur——毛玻璃窗口上 blur 会让切换掉帧。 */
+@keyframes setup-wizard-enter {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.setup-wizard-enter {
+	animation: setup-wizard-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.setup-wizard-enter {
+		animation: none;
+	}
+}
+
+/*
+  Safety net for DialogContent width after primitives moved to @vetta-org/ui.
+  Utility max-w-* / sm:max-w-* (utilities layer) still override this when present.
+  Without a cap, only w-full may apply and dialogs span nearly the full viewport.
+*/
+@layer components {
+	[data-slot="dialog-content"] {
+		width: 100%;
+		max-width: min(24rem, calc(100% - 2rem));
+	}
+}
+
+[data-slot="dialog-content"][data-state="open"] {
+	animation: vetta-dialog-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="dialog-content"][data-state="closed"] {
+	animation: vetta-dialog-content-out 150ms ease-in;
+}
+
+/* Full-screen dialog stages (e.g. the usage ticket maker): same timing as dialog-content, but the
+   element fills the viewport, so it scales in place instead of from a translate(-50%, -50%) centre. */
+@keyframes vetta-dialog-stage-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes vetta-dialog-stage-out {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+[data-slot="dialog-stage"][data-state="open"] {
+	animation: vetta-dialog-stage-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="dialog-stage"][data-state="closed"] {
+	animation: vetta-dialog-stage-out 150ms ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-slot="dialog-overlay"][data-state="open"],
+	[data-slot="dialog-overlay"][data-state="closed"],
+	[data-slot="dialog-content"][data-state="open"],
+	[data-slot="dialog-content"][data-state="closed"],
+	[data-slot="dialog-stage"][data-state="open"],
+	[data-slot="dialog-stage"][data-state="closed"] {
+		animation: none;
+	}
+}
+
+/* ─── Team 成员胶囊：正在输出时的柔和光斑与呼吸状态点 ─── */
+
+@keyframes team-pill-sweep {
+	0% {
+		transform: translateX(-160%);
+	}
+	100% {
+		transform: translateX(320%);
+	}
+}
+
+.team-pill-sweep::after {
+	content: "";
+	position: absolute;
+	top: -60%;
+	bottom: -60%;
+	left: 0;
+	width: 40%;
+	background: linear-gradient(
+		100deg,
+		transparent 0%,
+		color-mix(in srgb, var(--primary) 30%, transparent) 50%,
+		transparent 100%
+	);
+	/* 不挂 filter: blur——渐变两端本就淡到全透，模糊只是让无限动画每帧多跑一遍滤镜。 */
+	animation: team-pill-sweep 2.6s ease-in-out infinite;
+	will-change: transform;
+}
+
+@keyframes team-pill-live-halo {
+	0% {
+		transform: scale(1);
+		opacity: 0.55;
+	}
+	70%,
+	100% {
+		transform: scale(2.2);
+		opacity: 0;
+	}
+}
+
+.team-pill-live-dot::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 9999px;
+	background: currentColor;
+	color: var(--color-emerald-500, #10b981);
+	animation: team-pill-live-halo 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.team-pill-sweep::after,
+	.team-pill-live-dot::after {
+		animation: none;
+	}
+}
+
+/* ─── 侧栏更新入口：主色圆圈边缘的呼吸荡漾 ─── */
+
+@keyframes update-entry-glow {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.58;
+	}
+}
+
+/* 底色呼吸走独立图层的 opacity：直接在 background-color 上插值 color-mix()
+   会被浏览器按离散值切换，看起来就是“跳一下”。 */
+.update-entry-glow {
+	animation: update-entry-glow 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes update-entry-ripple {
+	0% {
+		transform: scale(1);
+		opacity: 0;
+	}
+	18% {
+		opacity: 0.4;
+	}
+	100% {
+		transform: scale(1.28);
+		opacity: 0;
+	}
+}
+
+.update-entry-ripple::before,
+.update-entry-ripple::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+	border-radius: 9999px;
+	animation: update-entry-ripple 3.6s cubic-bezier(0.3, 0, 0.4, 1) infinite;
+}
+
+/* 第二道涟漪延后半拍；幅度压在 1.28 倍以内，不会被行高截断。 */
+.update-entry-ripple::after {
+	animation-delay: 1.8s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.update-entry-glow {
+		animation: none;
+	}
+
+	.update-entry-ripple::before,
+	.update-entry-ripple::after {
+		animation: none;
+		opacity: 0;
+	}
+}
+
+/* 窗口不在前台时暂停无限动画：标记由 shared/lib/inactive-window-animations.ts 打在宿主元素上。
+   必须走样式而不是脚本的 pause()——原因见那个文件开头。 */
+[data-inactive-paused],
+[data-inactive-paused]::before,
+[data-inactive-paused]::after {
+	animation-play-state: paused !important;
+}
+
