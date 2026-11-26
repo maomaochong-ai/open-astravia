@@ -15,6 +15,8 @@ import {
 	sessionLoadingCwdsAtom,
 	sessionsMapAtom,
 } from "@shared/store/atoms";
+import { PRIMARY_WORKSPACE_ID } from "@shared/workspace/desktop-workspaces";
+import { assignWorkspaceAtom, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -90,6 +92,16 @@ function sessionListsEqual(a: readonly SessionInfo[], b: readonly SessionInfo[])
  * 时用 store 现读，订阅面因此降到零。
  */
 export function useProjectActions() {
+	const workspace = useAtomValue(workspaceStateAtom);
+	const assignWorkspace = useSetAtom(assignWorkspaceAtom);
+	// 新建 / 登记的项目直接落进当前分组：用户刚建完，立刻消失到别的分组里会更费解。
+	const placeInCurrentWorkspace = useCallback(
+		(paths: readonly string[]) => {
+			if (workspace.activeId === PRIMARY_WORKSPACE_ID) return;
+			assignWorkspace({ items: paths.map((id) => ({ id, kind: "project" as const })) });
+		},
+		[assignWorkspace, workspace.activeId],
+	);
 	const store = getDefaultStore();
 	const setProjects = useSetAtom(projectsAtom);
 	const setProjectsInitialized = useSetAtom(projectsInitializedAtom);
@@ -282,9 +294,10 @@ export function useProjectActions() {
 			const entry = await window.astravia.project.create({ name });
 			await refreshProjects();
 			setExpandedProjects((prev) => new Set([...prev, entry.path]));
+			placeInCurrentWorkspace([entry.path]);
 			return entry.path;
 		},
-		[refreshProjects, setExpandedProjects],
+		[placeInCurrentWorkspace, refreshProjects, setExpandedProjects],
 	);
 
 	/**
@@ -298,10 +311,11 @@ export function useProjectActions() {
 			await window.astravia.project.open({ path });
 			await refreshProjects();
 			setExpandedProjects((prev) => new Set([...prev, path]));
+			placeInCurrentWorkspace([path]);
 			await loadSessions(path);
 			return path;
 		},
-		[refreshProjects, setExpandedProjects, loadSessions],
+		[loadSessions, placeInCurrentWorkspace, refreshProjects, setExpandedProjects],
 	);
 
 	/** Open an existing directory and register it */
