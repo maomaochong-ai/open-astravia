@@ -75,6 +75,35 @@ export function useBrowserPanelModel(): BrowserPanelModel {
 	const [failed, setFailed] = useState(false);
 
 	// 绑定 webview 事件：导航/加载状态同步到工具栏与会话记忆。
+	// 把宿主主题注入 guest：webview 是独立文档，宿主的 color-scheme 不会自动传进去，
+	// 深色主题下滚动条等 UA 部件仍按浅色绘制。主题经 ref 读取，事件绑定不随主题重建。
+	const theme = useAtomValue(resolvedThemeAtom);
+	const themeRef = useRef(theme);
+	themeRef.current = theme;
+	const injectedCssKeyRef = useRef<string | null>(null);
+	const syncTheme = useCallback((): void => {
+		const el = webviewRef.current as
+			| (HTMLWebViewElement & {
+					insertCSS(css: string): Promise<string>;
+					removeInsertedCSS(key: string): Promise<void>;
+			  })
+			| null;
+		if (!el) return;
+		void (async () => {
+			try {
+				const key = await el.insertCSS(browserThemeCss(themeRef.current));
+				const stale = injectedCssKeyRef.current;
+				injectedCssKeyRef.current = key;
+				if (stale) await el.removeInsertedCSS(stale).catch(() => undefined);
+			} catch {
+				// guest 尚未就绪或正在销毁：等下一次 dom-ready / 主题切换再注入。
+			}
+		})();
+	}, []);
+	useEffect(() => {
+		syncTheme();
+	}, [syncTheme]);
+
 	useEffect(() => {
 		const el = webviewRef.current;
 		if (!el) return;
@@ -82,35 +111,6 @@ export function useBrowserPanelModel(): BrowserPanelModel {
 			setCanBack(el.canGoBack());
 			setCanForward(el.canGoForward());
 		};
-		// 把宿主主题注入 guest：webview 是独立文档，宿主的 color-scheme 不会自动传进去，
-		// 深色主题下滚动条等 UA 部件仍按浅色绘制。主题经 ref 读取，事件绑定不随主题重建。
-		const theme = useAtomValue(resolvedThemeAtom);
-		const themeRef = useRef(theme);
-		themeRef.current = theme;
-		const injectedCssKeyRef = useRef<string | null>(null);
-		const syncTheme = useCallback((): void => {
-			const el = webviewRef.current as
-				| (HTMLWebViewElement & {
-						insertCSS(css: string): Promise<string>;
-						removeInsertedCSS(key: string): Promise<void>;
-				  })
-				| null;
-			if (!el) return;
-			void (async () => {
-				try {
-					const key = await el.insertCSS(browserThemeCss(themeRef.current));
-					const stale = injectedCssKeyRef.current;
-					injectedCssKeyRef.current = key;
-					if (stale) await el.removeInsertedCSS(stale).catch(() => undefined);
-				} catch {
-					// guest 尚未就绪或正在销毁：等下一次 dom-ready / 主题切换再注入。
-				}
-			})();
-		}, []);
-		useEffect(() => {
-			syncTheme();
-		}, [syncTheme, theme]);
-
 		const onStart = (): void => {
 			setLoading(true);
 			setFailed(false);
@@ -166,7 +166,7 @@ export function useBrowserPanelModel(): BrowserPanelModel {
 			el.removeEventListener("did-navigate-in-page", onInPage);
 			el.removeEventListener("did-fail-load", onFail);
 		};
-	}, [workspaceId, setWorkspaceUrl]);
+	}, [syncTheme, workspaceId, setWorkspaceUrl]);
 
 	// 外部 targetUrl 变化（点会话链接 / 地址栏导航）→ 与当前页不同则加载；未就绪先挂起。
 	useEffect(() => {
