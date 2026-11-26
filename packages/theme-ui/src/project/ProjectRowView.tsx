@@ -1,6 +1,7 @@
 import { cn } from "@astravia-org/ui/utils";
 import type { JSX, Ref } from "react";
 import { RunningPulseDot } from "../sidebar/RunningPulseDot";
+import { SidebarSectionTriggerLabel } from "../sidebar/SidebarSectionTriggerLabel";
 import { PROJECT_TYPE_ICONS, type ProjectTypeIconKey, REMOTE_PROJECT_ICON } from "./types";
 
 export interface ProjectRowViewProps {
@@ -69,11 +70,7 @@ export function ProjectRowView({
 			>
 				<span
 					className={cn(
-						expanded
-							? "icon-[solar--alt-arrow-down-linear]"
-							: remote
-								? REMOTE_PROJECT_ICON
-								: PROJECT_TYPE_ICONS[projectType],
+						remote ? REMOTE_PROJECT_ICON : PROJECT_TYPE_ICONS[projectType],
 						"h-4 w-4 text-foreground",
 					)}
 				/>
@@ -93,11 +90,11 @@ export function ProjectRowView({
 					isActive ? "font-semibold text-foreground" : "text-foreground",
 				)}
 			>
-				{displayName}
+				<SidebarSectionTriggerLabel label={displayName} open={expanded} />
 			</button>
 			<div className="relative flex shrink-0 items-center">
 				{remote && (
-					// 展开态图标位被箭头占用，远程标识靠这个点保留：不能选、不能点，只做区分。
+					// 远程标识只做区分：不能选、不能点。
 					<span
 						role="img"
 						aria-label={remoteTitle}
