@@ -1,4 +1,7 @@
 {
+  "workspace.new": "新建工作空间",
+  "workspace.defaultName": "新工作空间",
+  "workspace.current": "当前工作空间：{{name}}",
 	"sidebar": {
 		"nav": {
 			"newSession": "新会话",

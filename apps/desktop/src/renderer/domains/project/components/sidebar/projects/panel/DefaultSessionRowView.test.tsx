@@ -329,10 +329,10 @@ describe("SessionRowView Team identity", () => {
 			/>,
 		);
 
-		expect(view.getAllByRole("button")[0]?.className).toContain("pl-[30px]");
-		expect(view.container.querySelector('[data-session-leading-icon="true"]')?.className).not.toContain(
-			"ml-[20px]",
-		);
+		// 行首图标位是固定 34px 的网格列（0.6.7 起），不再靠内边距对齐。
+		expect(view.getAllByRole("button")[0]?.className).toContain("grid-cols-[34px_minmax(0,1fr)]");
+		// 空闲会话不占行首图标位：图标列只给运行中 / 定时 / 等你处理留位置。
+		expect(view.container.querySelector('[data-session-leading-icon="true"]')).toBeNull();
 	});
 
 	it("renders the Agent Team icon before the task title and member avatars at the trailing edge", () => {
@@ -353,7 +353,8 @@ describe("SessionRowView Team identity", () => {
 		);
 
 		expect(view.getByText("Review deployment plan")).toBeTruthy();
-		expect(view.getAllByRole("button")[0]?.className).toContain("pl-[30px]");
+		// 行首图标位是固定 34px 的网格列（0.6.7 起），不再靠内边距对齐。
+		expect(view.getAllByRole("button")[0]?.className).toContain("grid-cols-[34px_minmax(0,1fr)]");
 		expect(view.queryByText("Dev Team")).toBeNull();
 		expect(view.queryByText("now")).toBeNull();
 		expect(view.container.querySelector('[data-session-leading-icon="true"]')?.className).toContain(

@@ -1,4 +1,7 @@
 {
+  "workspace.new": "New workspace",
+  "workspace.defaultName": "New workspace",
+  "workspace.current": "Current workspace: {{name}}",
 	"sidebar": {
 		"nav": {
 			"newSession": "New Session",
