@@ -9,6 +9,14 @@ export {
 } from "./button-group";
 export type { CalendarProps } from "./calendar";
 export { Calendar, CalendarDayButton } from "./calendar";
+export type {
+	ColorPickerPanelProps,
+	ColorSwatchOption,
+	ColorSwatchPickerLabels,
+	ColorSwatchPickerProps,
+	ColorSwatchSize,
+} from "./color-swatch-picker";
+export { ColorPickerPanel, ColorSwatchPicker } from "./color-swatch-picker";
 export type { DatePickerLabels, DatePickerProps } from "./date-picker";
 export { DatePicker } from "./date-picker";
 export {

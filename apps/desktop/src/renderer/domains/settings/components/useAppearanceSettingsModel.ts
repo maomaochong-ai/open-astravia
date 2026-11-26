@@ -25,6 +25,7 @@ import { useThemeRuntime } from "@shared/theme/runtime";
 import { THEMES } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
+import type { UserBubbleColorChoice } from "@shared/theme/user-bubble-appearance";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_ICON_IDS, type AppIconId } from "@/shared/app-icon";
@@ -195,12 +196,12 @@ export interface AppearanceSettingsModel {
 	chatBackgroundOptions: AppearanceChatBackgroundOption[];
 	bubbleShape: UserBubbleShape;
 	bubbleShapeOptions: AppearanceChoiceOption<UserBubbleShape>[];
-	bubbleColor: UserBubbleColor;
+	bubbleColor: UserBubbleColorChoice;
 	bubbleColorOptions: AppearanceChoiceOption<UserBubbleColor>[];
 	weight: UserBubbleWeight;
 	weightOptions: AppearanceChoiceOption<UserBubbleWeight>[];
 	chatAppearanceActions: {
-		setBubbleColor: (id: UserBubbleColor) => void;
+		setBubbleColor: (id: UserBubbleColorChoice) => void;
 		setBubbleShape: (id: UserBubbleShape) => void;
 		setWeight: (id: UserBubbleWeight) => void;
 	};
