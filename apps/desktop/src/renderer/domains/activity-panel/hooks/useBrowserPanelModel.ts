@@ -4,10 +4,12 @@ import {
 	getBrowserUrlForWorkspace,
 	setBrowserUrlForWorkspaceAtom,
 } from "@shared/store/atoms";
+import { resolvedThemeAtom } from "@shared/store/ui-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
 import { type FormEvent, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActivityWorkspace } from "../registry/context";
+import { browserThemeCss } from "../services/browser-theme-css";
 
 /** 所有会话的内置浏览器共享一份持久 cookie/会话，登录一次到处复用。 */
 const BROWSER_PARTITION = "persist:astravia-browser";
@@ -80,6 +82,35 @@ export function useBrowserPanelModel(): BrowserPanelModel {
 			setCanBack(el.canGoBack());
 			setCanForward(el.canGoForward());
 		};
+		// 把宿主主题注入 guest：webview 是独立文档，宿主的 color-scheme 不会自动传进去，
+		// 深色主题下滚动条等 UA 部件仍按浅色绘制。主题经 ref 读取，事件绑定不随主题重建。
+		const theme = useAtomValue(resolvedThemeAtom);
+		const themeRef = useRef(theme);
+		themeRef.current = theme;
+		const injectedCssKeyRef = useRef<string | null>(null);
+		const syncTheme = useCallback((): void => {
+			const el = webviewRef.current as
+				| (HTMLWebViewElement & {
+						insertCSS(css: string): Promise<string>;
+						removeInsertedCSS(key: string): Promise<void>;
+				  })
+				| null;
+			if (!el) return;
+			void (async () => {
+				try {
+					const key = await el.insertCSS(browserThemeCss(themeRef.current));
+					const stale = injectedCssKeyRef.current;
+					injectedCssKeyRef.current = key;
+					if (stale) await el.removeInsertedCSS(stale).catch(() => undefined);
+				} catch {
+					// guest 尚未就绪或正在销毁：等下一次 dom-ready / 主题切换再注入。
+				}
+			})();
+		}, []);
+		useEffect(() => {
+			syncTheme();
+		}, [syncTheme, theme]);
+
 		const onStart = (): void => {
 			setLoading(true);
 			setFailed(false);
@@ -93,6 +124,8 @@ export function useBrowserPanelModel(): BrowserPanelModel {
 			const pending = pendingRef.current;
 			pendingRef.current = null;
 			if (pending && el.getURL() !== pending) void el.loadURL(pending).catch(() => setFailed(true));
+			// guest 每次重新加载都会丢掉注入的样式表，dom-ready 时补一次宿主主题。
+			void syncTheme();
 		};
 		const onNavigate = (event: Event): void => {
 			const { url } = event as unknown as { url: string };
