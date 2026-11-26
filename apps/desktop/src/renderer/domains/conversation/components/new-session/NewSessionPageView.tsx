@@ -10,6 +10,8 @@ import {
 	PANEL_REVEAL_EASE,
 	PANEL_REVEAL_TRANSITION,
 } from "../command-panel/constants";
+import { CHAT_BACKGROUND_COMPONENTS } from "@shared/theme/chat-background";
+import { useChatBackground } from "@shared/hooks/useChatBackground";
 import { NewSessionBackground } from "./NewSessionBackground";
 import { NewSessionHero } from "./NewSessionHero";
 import { NewSessionContextBlock } from "./NewSessionContextBlock";
@@ -95,6 +97,9 @@ export function NewSessionPageView({
 		EmptyNewSessionBackground,
 	);
 	const { t } = useTranslation("chat");
+	const { backgroundId } = useChatBackground();
+	// 新会话页也要铺用户选的聊天背景：与对话页同一张实现表，切哪档这里跟着变。
+	const ChatBackdrop = CHAT_BACKGROUND_COMPONENTS[backgroundId];
 	const preparingLabel = t("newSession.projectSelector.preparing");
 	const reduceMotion = useReducedMotion();
 	// hero 淡出、输入栏位移、命令区揭幕三条动画同时跑，共用同一条曲线：各跑各的弹簧时
@@ -114,7 +119,12 @@ export function NewSessionPageView({
 		<div className="flex h-full min-w-0 flex-1">
 			<NewSessionPageLayoutView
 				isShort={isShort}
-				background={<NewSessionBackground />}
+				background={
+					<>
+						{ChatBackdrop ? <ChatBackdrop fade="none" /> : null}
+						<NewSessionBackground />
+					</>
+				}
 				themedBackground={<ThemedNewSessionBackground />}
 				dropZone={(children) => (
 					<div
