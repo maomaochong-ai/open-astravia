@@ -17,6 +17,8 @@ import {
 	pendingSessionOpenAtom,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
+import { assignmentKey, groupOf } from "@shared/workspace/desktop-workspaces";
+import { workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { selectAtom } from "jotai/utils";
@@ -171,11 +173,19 @@ export function useProjectsPanelModel({
 	// 默认区的会话来源 cwd：claw 过滤读 im-gateway 自己的 cwd，
 	// 与 defaultProject.cwd 是两个物理目录，选中 / 重命名都必须用这个值。
 	const defaultSessionsCwd = defaultConversationSource === "claw" ? imCwd : defaultProject?.cwd;
+	// 工作空间过滤：只显示属于当前分组的项目（未归属的落在主分组，见 ADR-0192）。
+	const workspaceState = useAtomValue(workspaceStateAtom);
+
 	const filteredProjects = useMemo(() => {
-		const visible = projects.filter((project) => project.type !== "batch" && !project.isDefault);
+		const visible = projects
+			.filter((project) => project.type !== "batch" && !project.isDefault)
+			// 只显示属于当前分组的项目；未归属的落在主分组（ADR-0192）。
+			.filter(
+				(project) => groupOf(workspaceState, assignmentKey("project", project.cwd)) === workspaceState.activeId,
+			);
 		if (filter === "all") return visible;
 		return visible.filter((project) => project.type === filter);
-	}, [projects, filter]);
+	}, [projects, filter, workspaceState]);
 
 	const navigateProject = useCallback(
 		(cwd: string) => {
