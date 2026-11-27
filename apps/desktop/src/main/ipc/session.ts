@@ -58,7 +58,7 @@ import {
 	InteractiveSessionResidencyTracker,
 	reconcileIdleInteractiveSessions,
 } from "../conversations/idle-session-residency.js";
-import { startLoopLagProbe } from "../conversations/main-loop-lag-probe";
+import { startLoopLagProbe, tagLoopPhase } from "../conversations/main-loop-lag-probe";
 import { getDesktopMcpElicitationBroker } from "../conversations/mcp-elicitation-broker.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
@@ -1000,12 +1000,15 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		},
 	);
 
+	// 侧栏刷新会扫盘读项目与会话头，是最容易把主线程按住的路径之一，打标以便归因。
 	ipcMain.handle(CHANNELS.LIST_PROJECTS, async () => {
+		tagLoopPhase("ipc:list-projects");
 		return listRuntimeSessionProjects();
 	});
 
 	ipcMain.handle(CHANNELS.LIST_SESSIONS, async (_event, cwd: unknown) => {
 		assertNonEmptyString(cwd, "cwd");
+		tagLoopPhase("ipc:list-sessions");
 		return listSessionHistory(cwd);
 	});
 
@@ -1317,6 +1320,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 * 运行中的会话通常只有个位数，逐个读头的代价可以忽略。
 	 */
 	ipcMain.handle(CHANNELS.LIST_RUNNING_CWDS, async () => {
+		tagLoopPhase("ipc:list-running-cwds");
 		const paths = runtime.getRunningSessionPaths();
 		const cwds = await Promise.all(paths.map((path) => readSessionCwdFromHeader(path).catch(() => undefined)));
 		return [...new Set(cwds.filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0))];
