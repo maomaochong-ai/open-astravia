@@ -37,6 +37,10 @@
 			"types": "./src/popover.tsx",
 			"import": "./src/popover.tsx"
 		},
+		"./tooltip": {
+			"types": "./src/tooltip.tsx",
+			"import": "./src/tooltip.tsx"
+		},
 		"./button-group": {
 			"types": "./src/button-group.tsx",
 			"import": "./src/button-group.tsx"
