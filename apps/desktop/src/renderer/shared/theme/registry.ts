@@ -1,5 +1,6 @@
 import type { NewSessionHeroProps } from "@astravia-org/theme-ui";
 import type { ModelSelectorView } from "@astravia-org/theme-ui/chat";
+import type { DiagnosticsExportDialogView } from "@astravia-org/theme-ui/overlays";
 import type { LoginPopoverView } from "@cloud/auth/components/LoginPopoverView";
 import type { ActivityPanelFrame } from "@domains/activity-panel/components/activity-panel/ActivityPanelFrame";
 import type { AtPanelView } from "@domains/conversation/components/at-panel/AtPanelView";
@@ -80,6 +81,8 @@ declare module "@astravia-org/theme-sdk" {
 		readonly "root.approval.themeChange"?: ComponentType;
 		readonly "root.confirmDialog"?: ComponentType;
 		readonly "root.confirmDialogView"?: typeof ConfirmDialogView;
+		readonly "root.diagnosticsExportDialog"?: ComponentType;
+		readonly "root.diagnosticsExportDialogView"?: typeof DiagnosticsExportDialogView;
 		readonly "root.filePreviewDialog"?: ComponentType;
 		readonly "root.filePreviewDialogView"?: typeof FilePreviewDialogView;
 		readonly "root.genericActionApproval"?: ComponentType;

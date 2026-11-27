@@ -1118,5 +1118,30 @@
 			"project": "项目",
 			"batch": "批量"
 		}
+	},
+	"diagnosticsExport": {
+		"eyebrow": "诊断与反馈",
+		"title": "导出诊断包",
+		"description": "把最近的日志与系统信息打包，方便定位问题。你可以自己选择保存位置。",
+		"noCollection": "Astravia 不会收集你的数据。诊断包只存在你的电脑上，只有你主动发出去，开发者才会看到。",
+		"contentsTitle": "诊断包里有什么",
+		"contentsLogs": "应用日志：启动、设置变更与错误记录",
+		"contentsRecentLogs": "最近几轮运行的详细日志",
+		"contentsSystem": "系统信息：版本、平台与内存占用",
+		"privacyNote": "诊断包里可能包含项目路径、文件名与报错内容，发出前请先确认一遍，按需删减。",
+		"stepsTitle": "怎么反馈",
+		"stepExport": "导出诊断包，并选择一个你记得住的位置保存",
+		"stepDescribe": "简单描述你遇到的问题，以及什么时候出现的",
+		"stepAttach": "把诊断包和描述一起发给开发者，Issue 或私聊都可以",
+		"export": "导出诊断包",
+		"exporting": "正在打包…",
+		"saved": "已保存到 ",
+		"showInFinder": "在访达中显示",
+		"showInExplorer": "在资源管理器中显示",
+		"showInFolder": "在文件夹中显示",
+		"failed": "导出失败",
+		"openIssue": "打开反馈页",
+		"close": "关闭",
+		"saveDialogTitle": "保存诊断包"
 	}
 }

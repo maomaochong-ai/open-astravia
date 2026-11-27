@@ -53,7 +53,8 @@ export interface GeneralSettingsViewProps {
 	readonly notifications: Omit<NotificationSettingsViewProps, "section">;
 	readonly debugMode: boolean;
 	readonly onDebugChange: (checked: boolean) => void;
-	readonly exportingDiagnostics: boolean;
+	/** 导出进行中：入口留作可选项，阶段展示已交给引导弹窗。 */
+	readonly exportingDiagnostics?: boolean;
 	readonly onExportDiagnostics: () => void;
 	readonly onStartAppGuide: () => void;
 	/** 网络代理区块，由宿主注入（需要读 models.json 的服务商列表）。 */
@@ -85,7 +86,7 @@ export function GeneralSettingsView({
 	notifications,
 	debugMode,
 	onDebugChange,
-	exportingDiagnostics,
+	exportingDiagnostics = false,
 	onExportDiagnostics,
 	onStartAppGuide,
 	networkSection,

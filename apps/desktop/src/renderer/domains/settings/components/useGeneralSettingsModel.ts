@@ -14,6 +14,7 @@ import {
 	sessionExecutionModeAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
+import { diagnosticsExportDialogOpenAtom } from "@shared/store/diagnostics-export-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -41,7 +42,6 @@ export interface GeneralSettingsModel {
 	};
 	debugMode: boolean;
 	executionMode: SessionExecutionMode;
-	exportingDiagnostics: boolean;
 	labels: GeneralSettingsLabels;
 	notificationsEnabled: boolean;
 	notificationPreferences: DesktopNotificationPreferences;
@@ -99,11 +99,11 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	const [debugMode, setDebugMode] = useAtom(debugModeAtom);
 	const [executionMode, setExecutionMode] = useAtom(sessionExecutionModeAtom);
 	const setConfirmDialog = useSetAtom(confirmDialogAtom);
+	const setDiagnosticsExportOpen = useSetAtom(diagnosticsExportDialogOpenAtom);
 	// 沙盒可用性统一由共享 hook 判定：设置页与模型选择器不再各读一份快照。
 	const { reason: sandboxUnavailableReason } = useSandboxAvailability();
 	const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 	const [notificationPreferences, setNotificationPreferences] = useState(DEFAULT_NOTIFICATION_PREFERENCES);
-	const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
 
 	/** 沙盒不可用的统一提示：同一句文案既做选项标题，也做点击后的 toast。 */
 	const notifySandboxUnavailable = useCallback(
@@ -188,23 +188,11 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		[setConfirmDialog, setDebugMode, t],
 	);
 
+	// 导出改为先开引导弹窗：里面讲清包里有什么、会不会上传、怎么发出去，并让用户自选保存位置。
+	// 弹窗自己管理导出阶段与错误，这里只负责打开它。
 	const exportDiagnostics = useCallback(async () => {
-		if (exportingDiagnostics) return;
-		setExportingDiagnostics(true);
-		try {
-			await window.astravia.diagnostics.exportDiagnosticsPackage();
-		} catch (error) {
-			console.error("[GeneralSettings] failed to export diagnostics:", error);
-			setConfirmDialog({
-				title: t("exportDiagnosticsFailed"),
-				message: error instanceof Error ? error.message : String(error),
-				confirmLabel: t("gotIt"),
-				onConfirm: () => {},
-			});
-		} finally {
-			setExportingDiagnostics(false);
-		}
-	}, [exportingDiagnostics, setConfirmDialog, t]);
+		setDiagnosticsExportOpen(true);
+	}, [setDiagnosticsExportOpen]);
 
 	const toggleNotifications = useCallback((checked: boolean) => {
 		setNotificationsEnabled(checked);
@@ -351,7 +339,6 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		},
 		debugMode,
 		executionMode,
-		exportingDiagnostics,
 		labels,
 		notificationsEnabled,
 		notificationPreferences,

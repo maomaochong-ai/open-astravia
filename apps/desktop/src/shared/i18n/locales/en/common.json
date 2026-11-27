@@ -1118,5 +1118,30 @@
 			"project": "Project",
 			"batch": "Batch"
 		}
+	},
+	"diagnosticsExport": {
+		"eyebrow": "Diagnostics",
+		"title": "Export diagnostics",
+		"description": "Bundle recent logs and system information so a problem can be traced. You choose where it is saved.",
+		"noCollection": "Astravia does not collect your data. The bundle stays on your computer; the developers only see it if you send it.",
+		"contentsTitle": "What is inside",
+		"contentsLogs": "App logs: startup, settings changes and errors",
+		"contentsRecentLogs": "Detailed logs of recent sessions",
+		"contentsSystem": "System information: version, platform and memory use",
+		"privacyNote": "The bundle may contain project paths, file names and error text. Check it before sending and remove anything you do not want to share.",
+		"stepsTitle": "How to report",
+		"stepExport": "Export the bundle and save it somewhere you can find again",
+		"stepDescribe": "Describe what went wrong and when it happened",
+		"stepAttach": "Send the bundle together with that description, by issue or direct message",
+		"export": "Export diagnostics",
+		"exporting": "Bundling…",
+		"saved": "Saved to ",
+		"showInFinder": "Show in Finder",
+		"showInExplorer": "Show in Explorer",
+		"showInFolder": "Show in folder",
+		"failed": "Export failed",
+		"openIssue": "Open the report page",
+		"close": "Close",
+		"saveDialogTitle": "Save diagnostics bundle"
 	}
 }

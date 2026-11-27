@@ -17,6 +17,7 @@ import { SchedulerToggleApproval } from "../shared/action-approval/scheduler/Sch
 import { SchedulerUpdateApproval } from "../shared/action-approval/scheduler/SchedulerUpdateApproval";
 import { UpdateRestartDialog } from "../shared/components/UpdateRestartDialog";
 import { Toaster } from "../shared/components/ui/Toaster";
+import { DiagnosticsExportDialog } from "../shared/components/DiagnosticsExportDialog";
 import { ConfirmDialog } from "../shared/components/ui/confirm-dialog";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 
@@ -47,12 +48,14 @@ export function RootOverlayViews(): JSX.Element {
 	);
 	const ThemedKnowledgeDropOverlay = useThemeComponent("root.knowledgeDropOverlay", KnowledgeDropOverlay);
 	const ThemedToaster = useThemeComponent("root.toaster", Toaster);
+	const ThemedDiagnosticsExportDialog = useThemeComponent("root.diagnosticsExportDialog", DiagnosticsExportDialog);
 
 	return (
 		<>
 			<ThemedConfirmDialog />
 			<ThemedFilePreviewDialog />
 			<ThemedUpdateRestartDialog />
+			<ThemedDiagnosticsExportDialog />
 			<ThemedGenericActionApproval />
 			<DomainManageApprovals />
 			<ThemedAppearancePickerApproval />

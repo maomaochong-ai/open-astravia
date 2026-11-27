@@ -85,7 +85,7 @@ export function GeneralSettingsView({ model }: GeneralSettingsViewProps): JSX.El
 			}}
 			debugMode={model.debugMode}
 			onDebugChange={model.actions.toggleDebug}
-			exportingDiagnostics={model.exportingDiagnostics}
+			// 导出阶段由引导弹窗自己显示；入口这里不再挂 loading。
 			onExportDiagnostics={() => void model.actions.exportDiagnostics()}
 			onStartAppGuide={model.actions.startAppGuide}
 			networkSection={<ProxySettingsSection model={proxy} />}

@@ -18,6 +18,11 @@ export interface DiagnosticsBundleResult {
 	sizeBytes: number;
 }
 
+/** 默认文件名：保存对话框的初始值，也是不给位置时的回退名字。 */
+export function diagnosticsBundleFileName(): string {
+	return `astravia-diagnostics-${nowStamp()}.zip`;
+}
+
 // 打包诊断 zip：最近日志文件（各 type 取最新若干，受总字节预算约束）+ 内存 ring
 // buffer 序列化的 NDJSON + 系统信息。落到 temp 目录，由调用方决定如何呈现给用户。
 // 用异步 deflate + 异步写盘（writeZipPromise），避免同步压缩 ~20MB 阻塞主进程事件循环。
@@ -29,7 +34,7 @@ export async function buildDiagnosticsBundle(): Promise<DiagnosticsBundleResult>
 	addStartupTrace(zip);
 	addMemorySnapshot(zip);
 
-	const zipPath = join(app.getPath("temp"), `astravia-diagnostics-${nowStamp()}.zip`);
+	const zipPath = join(app.getPath("temp"), diagnosticsBundleFileName());
 	await zip.writeZipPromise(zipPath);
 	return { zipPath, sizeBytes: (await stat(zipPath)).size };
 }

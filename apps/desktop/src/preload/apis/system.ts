@@ -322,7 +322,8 @@ export function createSystemApi(
 			clearDebugDir: () => ipc.invoke("astravia:debug:clear-debug-dir"),
 		},
 		diagnostics: {
-			exportDiagnosticsPackage: () => ipc.invoke("astravia:diagnostics:export"),
+			exportDiagnosticsPackage: (options?: { dialogTitle?: string }) =>
+				ipc.invoke("astravia:diagnostics:export", options),
 			getLogDir: () => ipc.invoke("astravia:diagnostics:get-log-dir"),
 			logRendererEvent: (scope: string, fields: unknown) =>
 				ipc.invoke("astravia:diagnostics:log-renderer-event", scope, fields),
