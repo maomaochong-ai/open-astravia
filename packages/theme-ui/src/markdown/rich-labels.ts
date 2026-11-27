@@ -18,6 +18,8 @@ export interface RichContentLabels {
 	diagram?: string;
 	imageFailed?: string;
 	actionFailed?: string;
+	/** 复制图片按钮：复制完成后换成这一句作为无障碍名。 */
+	copyImage?: string;
 }
 
 export const defaultRichContentLabels: RichContentLabels = {
@@ -28,6 +30,7 @@ export const defaultRichContentLabels: RichContentLabels = {
 	waiting: "Preview will appear when generation finishes.",
 	paused: "Preview paused. Run again to restart the page.",
 	tooLarge: "This content is too large to preview. You can still view and copy its source.",
+	copyImage: "Copy image",
 	failed: "Could not render this content. Its source is shown instead.",
 	staticHtml: "Static preview. Run JavaScript to enable interactions; external resources are blocked.",
 	running: "Interactive preview. Automatically stops after 30 seconds.",

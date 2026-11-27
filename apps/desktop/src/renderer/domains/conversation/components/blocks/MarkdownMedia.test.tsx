@@ -84,7 +84,13 @@ describe("Markdown media workflows", () => {
 		view.rerender(<MarkdownContent {...props} host={host} text={text} />);
 		await screen.findByRole("img", { name: "Diagram" });
 		expect(host.renderMermaid).toHaveBeenCalledWith("graph TD; A-->B", "light");
+		// 导出始终白底：透明底的 SVG 拿到别处看会像坏掉一样。
 		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(host.saveImage).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/svg\+xml/)));
+		expect(host.saveImage).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent("background-color: #ffffff;")));
+		// 深色下屏幕上垫浅灰画布，而不是刺眼的白底。
+		const lightImage = document.querySelector("img[alt='Diagram']")?.getAttribute("src") ?? "";
+		expect(decodeURIComponent(lightImage)).toContain('width="120"');
 		await waitFor(() => expect(host.saveImage).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/svg\+xml/)));
 		fireEvent.click(screen.getByRole("button", { name: "Source" }));
 		expect(view.container.textContent).toContain("graph TD; A-->B");
