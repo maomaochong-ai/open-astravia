@@ -9,11 +9,13 @@ import {
 	removeGroup,
 	renameGroup,
 	selectGroup,
+	setGroupIcon,
 	stepGroup,
 	type WorkspaceAssignmentKind,
 	type WorkspaceState,
 	writeWorkspaceState,
 } from "./desktop-workspaces";
+import { isWorkspaceIconKey } from "./workspace-icons";
 
 /**
  * 工作空间状态与动作。
@@ -52,6 +54,12 @@ export const createWorkspaceAtom = atom(null, (get, set, name: string) => {
 
 export const renameWorkspaceAtom = atom(null, (get, set, input: { id: string; name: string }) => {
 	set(workspaceStateAtom, renameGroup(get(workspaceStateAtom), input.id, input.name));
+});
+
+/** 换分组图标；传入非图标键时忽略，避免坏值把分组画成空白。 */
+export const setWorkspaceIconAtom = atom(null, (get, set, input: { id: string; icon: string }) => {
+	if (!isWorkspaceIconKey(input.icon)) return;
+	set(workspaceStateAtom, setGroupIcon(get(workspaceStateAtom), input.id, input.icon));
 });
 
 /** 删除分组：只清归属，项目与会话本身由既有服务处理。 */

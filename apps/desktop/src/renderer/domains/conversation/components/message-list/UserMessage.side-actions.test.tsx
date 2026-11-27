@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 
 import { render } from "@testing-library/react";
 import { createConversationUserMessage } from "@shared/conversation";
@@ -45,7 +45,7 @@ it("带图片的用户消息，侧边操作与文字气泡同处一个包裹层"
 			message={createConversationUserMessage({
 				id: "user-image-text",
 				text: "看这张图",
-				images: [{ path: "C:/tmp/a.png", name: "a.png" }],
+				images: [{ data: "data:image/png;base64,AAAA", mimeType: "image/png", name: "a.png" }],
 			})}
 		>
 			<div data-testid="side-actions" />
@@ -65,7 +65,7 @@ it("只有图片没有文字时，侧边操作退回按整条消息居中", () =
 			message={createConversationUserMessage({
 				id: "user-image-only",
 				text: "",
-				images: [{ path: "C:/tmp/b.png", name: "b.png" }],
+				images: [{ data: "data:image/png;base64,BBBB", mimeType: "image/png", name: "b.png" }],
 			})}
 		>
 			<div data-testid="side-actions" />

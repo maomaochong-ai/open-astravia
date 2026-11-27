@@ -2,6 +2,7 @@ import { cn } from "@shared/lib/utils";
 import { MessageCenter } from "./message-center/MessageCenter";
 import { SettingsMenu } from "./settings-menu/SettingsMenu";
 import { SidebarUpdateButton } from "./update/SidebarUpdateButton";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 interface SidebarBottomBarProps {
 	className?: string;
@@ -20,9 +21,11 @@ interface SidebarBottomBarProps {
 export function SidebarBottomBar({ className, classNames }: SidebarBottomBarProps): JSX.Element {
 	return (
 		<div className={cn("flex min-w-0 items-center gap-1 px-1.5 py-1.5", className)}>
-			<div className={cn("min-w-0 flex-1", classNames?.settings)}>
+			<div className={cn("min-w-0 shrink-0", classNames?.settings)}>
 				<SettingsMenu />
 			</div>
+			{/* 工作空间切换放在底栏：顶栏要留给品牌、命令菜单与折叠按钮，图标组在底栏才有完整一排。 */}
+			<WorkspaceSwitcher />
 			<div className="flex shrink-0 items-center gap-1">
 				<MessageCenter />
 				<SidebarUpdateButton />

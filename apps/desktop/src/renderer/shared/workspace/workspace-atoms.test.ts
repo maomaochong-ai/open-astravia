@@ -27,7 +27,7 @@ function store() {
 beforeEach(() => {
 	localStorage.clear();
 	store().set(workspaceStateAtom, {
-		groups: [{ id: PRIMARY_WORKSPACE_ID, name: "主空间" }],
+		groups: [{ id: PRIMARY_WORKSPACE_ID, name: "主空间", icon: "home" }],
 		assignments: {},
 		activeId: PRIMARY_WORKSPACE_ID,
 	});

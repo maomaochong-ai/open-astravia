@@ -11,6 +11,13 @@
  * 3. 读到的配置缺失、版本不符或结构损坏时，一律回落到「只有主分组、无归属」，
  *    也就是所有内容回到主分组——既有用户升级后不需要迁移。
  */
+import {
+	isWorkspaceIconKey,
+	PRIMARY_WORKSPACE_ICON,
+	pickWorkspaceIcon,
+	WORKSPACE_ICON_VALUES,
+	type WorkspaceIconKey,
+} from "./workspace-icons";
 
 export const WORKSPACE_STORAGE_KEY = "astravia-desktop-workspaces";
 export const WORKSPACE_STORAGE_VERSION = 1;
@@ -27,6 +34,8 @@ export function assignmentKey(kind: WorkspaceAssignmentKind, id: string): string
 export interface WorkspaceGroup {
 	readonly id: string;
 	readonly name: string;
+	/** 侧栏只画图标，名称靠 aria-label / title 传达（ADR-0193）。 */
+	readonly icon: WorkspaceIconKey;
 }
 
 export interface WorkspaceState {
@@ -38,7 +47,7 @@ export interface WorkspaceState {
 }
 
 export const DEFAULT_WORKSPACE_STATE: WorkspaceState = {
-	groups: [{ id: PRIMARY_WORKSPACE_ID, name: "主空间" }],
+	groups: [{ id: PRIMARY_WORKSPACE_ID, name: "主空间", icon: PRIMARY_WORKSPACE_ICON }],
 	assignments: {},
 	activeId: PRIMARY_WORKSPACE_ID,
 };
@@ -51,19 +60,26 @@ function storage(): Storage | null {
 	return typeof localStorage === "undefined" ? null : localStorage;
 }
 
-/** 只有 id/name 都是非空字符串、且 id 唯一的分组才保留。 */
+/**
+ * 只保留 id/name 都是非空字符串且 id 唯一的分组。
+ *
+ * 图标是后加的字段：旧配置里没有，读到时按位置补一个固定图标，让升级后的侧栏立刻有图可画，
+ * 而不是把所有分组都画成同一个默认图标。
+ */
 function parseGroups(value: unknown): WorkspaceGroup[] {
 	if (!Array.isArray(value)) return [];
 	const seen = new Set<string>();
 	const groups: WorkspaceGroup[] = [];
 	for (const entry of value) {
 		if (!isRecord(entry)) continue;
-		const { id, name } = entry;
+		const { id, name, icon } = entry;
 		if (typeof id !== "string" || id.length === 0) continue;
 		if (typeof name !== "string" || name.length === 0) continue;
 		if (seen.has(id)) continue;
 		seen.add(id);
-		groups.push({ id, name });
+		// 按位置取一个不重复的图标：取「第一个空闲」会让旧配置里所有分组都画成 folder。
+		const fallback = WORKSPACE_ICON_VALUES[groups.length % WORKSPACE_ICON_VALUES.length];
+		groups.push({ id, name, icon: isWorkspaceIconKey(icon) ? icon : fallback });
 	}
 	return groups;
 }
@@ -92,7 +108,7 @@ export function normalizeWorkspaceState(value: unknown): WorkspaceState {
 
 	// 主分组恒定存在且排在最前：自定义分组里若混进同 id 的项，直接丢掉。
 	const groups: WorkspaceGroup[] = [
-		{ id: PRIMARY_WORKSPACE_ID, name: primaryName },
+		{ id: PRIMARY_WORKSPACE_ID, name: primaryName, icon: PRIMARY_WORKSPACE_ICON },
 		...parseGroups(rawGroups).filter((group) => group.id !== PRIMARY_WORKSPACE_ID),
 	];
 	const assignments = parseAssignments(value.assignments, groups);
@@ -142,7 +158,12 @@ export function assignTo(state: WorkspaceState, keys: readonly string[], groupId
 }
 
 /** 新建分组；返回新状态与分组 id，名称重复时自动加序号。 */
-export function createGroup(state: WorkspaceState, name: string, id: string): { id: string; state: WorkspaceState } {
+export function createGroup(
+	state: WorkspaceState,
+	name: string,
+	id: string,
+	icon?: WorkspaceIconKey,
+): { id: string; state: WorkspaceState } {
 	const trimmed = name.trim() || "新空间";
 	const existing = new Set(state.groups.map((group) => group.name));
 	let finalName = trimmed;
@@ -151,7 +172,16 @@ export function createGroup(state: WorkspaceState, name: string, id: string): { 
 		finalName = `${trimmed} ${index}`;
 		index += 1;
 	}
-	return { id, state: { ...state, groups: [...state.groups, { id, name: finalName }] } };
+	// 默认给一个还没被占用的图标：一排分组都画成同样的图标就失去了「图标代替文字」的意义。
+	const used = state.groups.map((group) => group.icon);
+	const finalIcon = icon ?? pickWorkspaceIcon(used, state.groups.length - 1);
+	return { id, state: { ...state, groups: [...state.groups, { id, name: finalName, icon: finalIcon }] } };
+}
+
+/** 换分组图标；主分组图标固定，不参与改名与换图。 */
+export function setGroupIcon(state: WorkspaceState, id: string, icon: WorkspaceIconKey): WorkspaceState {
+	if (id === PRIMARY_WORKSPACE_ID) return state;
+	return { ...state, groups: state.groups.map((group) => (group.id === id ? { ...group, icon } : group)) };
 }
 
 export function renameGroup(state: WorkspaceState, id: string, name: string): WorkspaceState {

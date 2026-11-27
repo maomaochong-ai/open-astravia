@@ -2,7 +2,6 @@ import { SidebarTopBar as ThemeSidebarTopBar } from "@astravia-org/theme-ui/side
 import { useTranslation } from "react-i18next";
 import { SidebarCommandMenuTrigger } from "./SidebarCommandMenuTrigger";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
-import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 interface SidebarTopBarProps {
 	className?: string;
@@ -25,7 +24,6 @@ export function SidebarTopBar({ className, classNames, floating, onCollapse }: S
 			classNames={classNames}
 			actions={
 				<>
-					<WorkspaceSwitcher />
 					<SidebarCommandMenuTrigger />
 				</>
 			}

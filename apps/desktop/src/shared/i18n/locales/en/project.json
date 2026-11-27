@@ -1,6 +1,9 @@
 {
   "workspace.new": "New workspace",
   "workspace.defaultName": "New workspace",
+  "workspace.switcherLabel": "Switch workspace",
+  "workspace.icon": "Icon",
+  "workspace.setIcon": "Change icon",
   "workspace.current": "Current workspace: {{name}}",
 	"sidebar": {
 		"nav": {

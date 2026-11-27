@@ -11,9 +11,11 @@ import {
 	removeGroup,
 	renameGroup,
 	selectGroup,
+	setGroupIcon,
 	stepGroup,
 	WORKSPACE_STORAGE_VERSION,
 } from "./desktop-workspaces";
+import { PRIMARY_WORKSPACE_ICON, WORKSPACE_ICON_VALUES } from "./workspace-icons";
 
 const projectA = assignmentKey("project", "/work/a");
 const session1 = assignmentKey("session", "/sessions/1.conversation.jsonl");
@@ -124,5 +126,44 @@ describe("工作空间配置的容错", () => {
 			activeId: "gone",
 		});
 		expect(state.activeId).toBe(PRIMARY_WORKSPACE_ID);
+	});
+});
+
+describe("工作空间图标", () => {
+	it("新建分组拿一个还没被占用的图标", () => {
+		const first = createGroup(DEFAULT_WORKSPACE_STATE, "客户 A", "g1").state;
+		const second = createGroup(first, "客户 B", "g2").state;
+		expect(first.groups[1].icon).toBe(WORKSPACE_ICON_VALUES[0]);
+		expect(second.groups[2].icon).not.toBe(second.groups[1].icon);
+	});
+
+	it("旧配置没有图标时按位置补一个，而不是全部画成同一个", () => {
+		const state = normalizeWorkspaceState({
+			groups: [
+				{ id: "g1", name: "客户 A" },
+				{ id: "g2", name: "客户 B" },
+			],
+			assignments: {},
+			activeId: PRIMARY_WORKSPACE_ID,
+		});
+		expect(state.groups[0].icon).toBe(PRIMARY_WORKSPACE_ICON);
+		expect(state.groups[1].icon).not.toBe(state.groups[2].icon);
+	});
+
+	it("非法图标值被丢弃并回落到默认，不是原样写进配置", () => {
+		const state = normalizeWorkspaceState({
+			groups: [{ id: "g1", name: "客户", icon: "not-an-icon" }],
+			assignments: {},
+			activeId: PRIMARY_WORKSPACE_ID,
+		});
+		expect(WORKSPACE_ICON_VALUES).toContain(state.groups[1].icon);
+	});
+
+	it("换图标只影响目标分组，主分组固定不变", () => {
+		const state = withGroup();
+		const changed = setGroupIcon(state, "g1", "rocket");
+		expect(changed.groups[1].icon).toBe("rocket");
+		expect(changed.groups[0].icon).toBe(PRIMARY_WORKSPACE_ICON);
+		expect(setGroupIcon(changed, PRIMARY_WORKSPACE_ID, "rocket").groups[0].icon).toBe(PRIMARY_WORKSPACE_ICON);
 	});
 });
