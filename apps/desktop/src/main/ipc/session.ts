@@ -35,7 +35,7 @@ import {
 } from "@astravia/coding-agent/session-extensions";
 import type { SessionEvent, SessionExecutionMode, SettingsPatch } from "@astravia/runtime-core";
 import { sessionExtensionObservation } from "@astravia/runtime-core/session-extensions";
-import { assertProjectSupportsExecutionMode } from "@astravia/runtime-desktop";
+import { assertProjectSupportsExecutionMode, isUnavailableModel } from "@astravia/runtime-desktop";
 import { isMcpJsonValue, type McpJsonObject } from "@astravia/runtime-mcp";
 import { readSessionHistoryTail, SESSION_PREVIEW_TAIL_BYTES } from "@astravia/runtime-node/conversation";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
@@ -1204,6 +1204,8 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		);
 		return {
 			...state,
+			// 没有模型时恢复的旧会话挂的是占位模型：不交给界面，免得模型选择器把它当成一个可选项。
+			...(isUnavailableModel(state.model) ? { model: undefined } : {}),
 			scenario: productState.scenario,
 			...(productState.agentMode !== undefined ? { agentMode: productState.agentMode } : {}),
 		};

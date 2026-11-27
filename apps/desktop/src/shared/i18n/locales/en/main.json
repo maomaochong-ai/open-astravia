@@ -115,5 +115,8 @@
 	},
 	"markdown": {
 		"previewTitle": "HTML preview · closes after 30 seconds"
+	},
+	"runtime": {
+		"noAvailableModel": "No model is available. Add a model in Settings, then try again."
 	}
 }
