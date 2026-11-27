@@ -93,6 +93,25 @@ describe("InputBar toolbar abilities", () => {
 		expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
 	});
 
+	// 发送格的外壳必须是 flex：块级外壳会把 inline-flex 的按钮放进一个行盒，
+	// 基线下方的留白让这一格比队列按钮（32px）高几像素，切状态时整个输入框跟着变短。
+	it("keeps the send slot on a flex shell so the input height does not jump", () => {
+		const { container } = render(
+			<InputBarSendAction
+				canSend
+				isEmpty
+				isStreaming={false}
+				queueTitle="Queue"
+				onAbort={vi.fn()}
+				onSend={vi.fn()}
+			/>,
+		);
+
+		const slot = container.firstElementChild as HTMLElement;
+		expect(slot.className).toContain("flex");
+		expect(slot.className).not.toContain("block");
+	});
+
 	it("no longer renders a guide button of its own", () => {
 		// 引导已并入队列条目行（撤回左侧）：这里只留队列入口，避免同一个动作有两处入口。
 		render(

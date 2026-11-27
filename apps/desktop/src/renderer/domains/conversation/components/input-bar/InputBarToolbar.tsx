@@ -169,7 +169,9 @@ export function InputBarSendAction({
 	const showQueueButton = canQueue && isStreaming && !isEmpty && !pending;
 	if (!showQueueButton) {
 		return (
-			<div className="shrink-0">
+			// flex 外壳：SendButton 根节点是 inline-flex，放在块级 div 里会落进行盒，
+			// 基线下方的留白把这一格撑高几像素，切到 32px 的队列按钮时整个输入框跟着变短。
+			<div className="flex shrink-0">
 				<SendButton canSend={canSend} isStreaming={isStreaming} pending={pending} onSend={onSend} onAbort={onAbort} />
 			</div>
 		);
