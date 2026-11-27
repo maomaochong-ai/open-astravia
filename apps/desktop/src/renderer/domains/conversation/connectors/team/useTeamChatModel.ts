@@ -22,7 +22,9 @@ import { persistBase64Images } from "@shared/lib/persist-input-images";
 import { pathBasename } from "@shared/lib/utils";
 import { reasoningByModelAtom, selectedModelAtom } from "@shared/store/atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
-import { useAtomValue } from "jotai";
+import { PRIMARY_WORKSPACE_ID } from "@shared/workspace/desktop-workspaces";
+import { assignWorkspaceAtom, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveSessionContextComposition } from "../../services/context-composition-cache";
@@ -305,6 +307,16 @@ export function useTeamChatModel(
 		},
 		[applyLoadedSession, session?.id, teamId],
 	);
+	const desktopWorkspace = useAtomValue(workspaceStateAtom);
+	const assignWorkspace = useSetAtom(assignWorkspaceAtom);
+	const placeInCurrentWorkspace = useCallback(
+		(sessionId: string) => {
+			if (desktopWorkspace.activeId === PRIMARY_WORKSPACE_ID) return;
+			assignWorkspace({ items: [{ id: sessionId, kind: "teamSession" as const }] });
+		},
+		[assignWorkspace, desktopWorkspace.activeId],
+	);
+
 	const createSession = useCallback(async () => {
 		if (pendingRef.current) return undefined;
 		setStatus("loading");
@@ -312,6 +324,8 @@ export function useTeamChatModel(
 		try {
 			const loaded = await createTeamChatSession(teamId, document, sessions);
 			applyLoadedSession(loaded);
+			// 新建的团队会话记进当前分组：否则在分组里开完立刻从列表消失（ADR-0192）。
+			placeInCurrentWorkspace(loaded.snapshot.session.id);
 			notifyTeamSessionsChanged(teamId);
 			return loaded.snapshot.session.id;
 		} catch (cause) {
@@ -319,7 +333,7 @@ export function useTeamChatModel(
 			setStatus("error");
 			return undefined;
 		}
-	}, [applyLoadedSession, document, sessions, teamId]);
+	}, [applyLoadedSession, document, placeInCurrentWorkspace, sessions, teamId]);
 	const updateModelSettings = useCallback(
 		async (modelKey: string, reasoning?: string) => {
 			if (!session) return;
