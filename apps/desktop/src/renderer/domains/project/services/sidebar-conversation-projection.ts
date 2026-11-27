@@ -2,9 +2,15 @@ import type { SessionInfo } from "@shared/store/atoms";
 import type { DesktopTeamSidebarConversation } from "../../../../shared/sidebar-conversation";
 
 export type SidebarConversationInfo =
-	| ({ readonly kind: "conversation" } & SessionInfo)
+	| ({
+			readonly kind: "conversation";
+			/** 平铺视图里用来标出会话来自哪个项目；按项目分组时为空。 */
+			readonly titleExtra?: string;
+	  } & SessionInfo)
 	| {
 			readonly kind: "agent-team";
+			/** 平铺视图里用来标出会话来自哪个项目；按项目分组时为空。 */
+			readonly titleExtra?: string;
 			readonly id: string;
 			readonly path: string;
 			readonly cwd: string;

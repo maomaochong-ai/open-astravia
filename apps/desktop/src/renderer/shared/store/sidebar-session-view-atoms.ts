@@ -47,3 +47,48 @@ export const sidebarSessionSortAtom = atomWithStorage<SidebarSessionSort>(
 		},
 	},
 );
+
+/**
+ * 侧栏会话的分组方式。
+ *
+ * - `project`：按项目分组，默认「对话」区在最上；
+ * - `flat`：把各项目会话并进一个列表，跨项目一起按时间排。
+ */
+export type SidebarSessionGrouping = "project" | "flat";
+
+export const SIDEBAR_SESSION_GROUPING_STORAGE_KEY = "astravia-sidebar-session-grouping";
+
+export const DEFAULT_SIDEBAR_SESSION_GROUPING: SidebarSessionGrouping = "project";
+
+function normalizeGrouping(value: unknown): SidebarSessionGrouping {
+	return value === "flat" ? "flat" : DEFAULT_SIDEBAR_SESSION_GROUPING;
+}
+
+export const sidebarSessionGroupingAtom = atomWithStorage<SidebarSessionGrouping>(
+	SIDEBAR_SESSION_GROUPING_STORAGE_KEY,
+	DEFAULT_SIDEBAR_SESSION_GROUPING,
+	{
+		getItem: (key, initialValue) => {
+			try {
+				const raw = globalThis.localStorage?.getItem(key);
+				return raw === null || raw === undefined ? initialValue : normalizeGrouping(raw);
+			} catch {
+				return initialValue;
+			}
+		},
+		setItem: (key, value) => {
+			try {
+				globalThis.localStorage?.setItem(key, value);
+			} catch {
+				// 存储不可用时当前窗口仍按新选择分组。
+			}
+		},
+		removeItem: (key) => {
+			try {
+				globalThis.localStorage?.removeItem(key);
+			} catch {
+				// 同上。
+			}
+		},
+	},
+);

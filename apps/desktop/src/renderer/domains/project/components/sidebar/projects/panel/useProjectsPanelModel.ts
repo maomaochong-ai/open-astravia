@@ -16,6 +16,7 @@ import {
 	inlineFilePreviewAtom,
 	pendingSessionOpenAtom,
 } from "@shared/store/atoms";
+import { sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { assignmentKey, groupOf } from "@shared/workspace/desktop-workspaces";
 import { workspaceStateAtom } from "@shared/workspace/workspace-atoms";
@@ -32,6 +33,7 @@ import {
 	projectSidebarConversations,
 	type SidebarConversationInfo,
 } from "../../../../services/sidebar-conversation-projection";
+import { flattenSidebarConversations } from "../../../../services/sidebar-flat-conversations";
 import { resolveSidebarSelectionState } from "./sidebar-selection-state";
 import type { BatchProjectEntry, ProjectsPanelModel, ProjectsPanelProps } from "./types";
 import { useSidebarSelectionIntent } from "./useSidebarSelectionIntent";
@@ -535,6 +537,29 @@ export function useProjectsPanelModel({
 		}
 		return result;
 	}, [filteredProjects, sessionsMap, teamSidebar.conversations]);
+
+	// 平铺：把各项目会话并进默认对话区；项目区随之隐藏。首帧之后再逐个项目补读，避免打开侧栏就卡。
+	const grouping = useAtomValue(sidebarSessionGroupingAtom);
+	const flatSessions = useMemo(
+		() =>
+			grouping === "flat"
+				? flattenSidebarConversations(
+						defaultSessions,
+						filteredProjects.map((project) => ({
+							project,
+							sessions: projectSidebarSessions.get(project.cwd) ?? [],
+						})),
+					).sessions
+				: defaultSessions,
+		[defaultSessions, filteredProjects, grouping, projectSidebarSessions],
+	);
+	useEffect(() => {
+		if (grouping !== "flat") return;
+		for (const project of filteredProjects) {
+			if (sessionsMap.has(project.cwd) || sessionLoadingCwds.has(project.cwd)) continue;
+			void loadSessions(project.cwd);
+		}
+	}, [filteredProjects, grouping, loadSessions, sessionLoadingCwds, sessionsMap]);
 	useEffect(() => {
 		if (!activeTeamSessionId) return;
 		for (const [cwd, sessions] of projectSidebarSessions) {
@@ -554,7 +579,8 @@ export function useProjectsPanelModel({
 		batchProjects: batchAsProjects,
 		defaultConversationFilter,
 		defaultProject,
-		defaultSessions,
+		// 平铺时这里已经是合并后的列表；按项目分组时就是默认对话区自己的会话。
+		defaultSessions: flatSessions,
 		defaultSessionsCwd: defaultSessionsCwd ?? "",
 		defaultSessionsLoading:
 			Boolean(
@@ -564,6 +590,7 @@ export function useProjectsPanelModel({
 		expandedBatchProjects,
 		expandedProjects,
 		filteredProjects,
+		grouping,
 		imCwd,
 		noOtherProjects,
 		projectSessions: (cwd) => projectSidebarSessions.get(cwd) ?? [],

@@ -221,7 +221,8 @@ export function useDefaultSessionListModel({
 				scheduled: isSchedule,
 				iconClassName: identity.iconClassName,
 				trailingAvatarUrls: identity.trailingAvatarUrls,
-				titleExtra: identity.titleExtra,
+				// 平铺列表里会话自带项目名（由合并步骤写入）；按项目分组时退回身份自带的那条。
+				titleExtra: session.titleExtra ?? identity.titleExtra,
 				tagColors: tagFilterId === null ? sessionTagColors(tags, tagColorById, session.path) : undefined,
 				session,
 			};

@@ -5,6 +5,7 @@ import type {
 	SessionExecutionMode,
 	SidebarFilter,
 } from "@shared/store/atoms";
+import type { SidebarSessionGrouping } from "@shared/store/sidebar-session-view-atoms";
 import type { SidebarConversationInfo } from "../../../../services/sidebar-conversation-projection";
 
 export interface ProjectsPanelProps {
@@ -28,6 +29,8 @@ export interface ProjectsPanelModel {
 	expandedBatchProjects: Set<string>;
 	expandedProjects: Set<string>;
 	filteredProjects: Project[];
+	/** 当前分组方式；平铺时项目区不渲染，默认对话区已含全部会话。 */
+	grouping: SidebarSessionGrouping;
 	imCwd: string;
 	noOtherProjects: boolean;
 	projectSessions: (cwd: string) => SidebarConversationInfo[];

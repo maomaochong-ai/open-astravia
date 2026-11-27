@@ -23,7 +23,8 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 	// Full-panel empty only when neither region has content (rare: no default project either).
 	const showEmpty = !hasUserProjects && !showDefaultRegion;
 	// 没有用户项目时整个项目区隐藏，引导卡片改放在对话区下方。
-	const showProjectsRegion = hasUserProjects;
+	// 平铺时所有会话都已经在对话区里，项目区再列一遍就是重复。
+	const showProjectsRegion = hasUserProjects && model.grouping !== "flat";
 
 	const defaultCwd = model.defaultProject?.cwd;
 	const newConversation = (): void => {
@@ -67,7 +68,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 			onScrollRef={setScrollEl}
 			scrollElement={scrollEl}
 			projectsSection={
-				hasUserProjects ? (
+				showProjectsRegion ? (
 					<ProjectGroupsSection model={model} scrollParent={scrollEl} />
 				) : null
 			}

@@ -95,7 +95,10 @@
 		"view": {
 			"sortButton": "Sort by: {{mode}}",
 			"sortUpdated": "Last reply",
-			"sortCreated": "Date created"
+			"sortCreated": "Date created",
+			"groupingButton": "Grouping: {{mode}}",
+			"groupByProject": "By project",
+			"flat": "All conversations"
 		}
 	},
 	"filterTabs": {
