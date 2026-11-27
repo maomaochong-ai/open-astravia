@@ -32,6 +32,20 @@ export const SHORTCUT_ACTIONS = [
 		scope: "app",
 	},
 	{
+		id: "workspace-next",
+		labelKey: "shortcutWorkspaceNextLabel",
+		descriptionKey: "shortcutWorkspaceNextDesc",
+		defaultShortcut: "mod+alt+arrowdown",
+		scope: "app",
+	},
+	{
+		id: "workspace-prev",
+		labelKey: "shortcutWorkspacePrevLabel",
+		descriptionKey: "shortcutWorkspacePrevDesc",
+		defaultShortcut: "mod+alt+arrowup",
+		scope: "app",
+	},
+	{
 		id: "open-settings",
 		labelKey: "shortcutOpenSettingsLabel",
 		descriptionKey: "shortcutOpenSettingsDesc",

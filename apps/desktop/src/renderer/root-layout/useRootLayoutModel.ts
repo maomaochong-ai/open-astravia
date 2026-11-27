@@ -5,6 +5,7 @@ import type {
 	DesktopMcpTasksChangedEvent,
 	DesktopUserQuestionRequest,
 } from "@preload/api";
+import { stepWorkspaceAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -57,6 +58,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const navigate = useNavigate();
 	const setSandboxPermissionDrawer = useSetAtom(sandboxPermissionDrawerAtom);
 	const setCommandMenuOpen = useSetAtom(commandMenuOpenAtom);
+	const stepWorkspace = useSetAtom(stepWorkspaceAtom);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const activeSession = useAtomValue(activeSessionAtom);
 	const pendingSessionCreation = useAtomValue(pendingSessionCreationAtom);
@@ -458,6 +460,12 @@ export function useRootLayoutModel(): RootLayoutModel {
 						void openProject();
 						break;
 					}
+					case "workspace-next":
+					case "workspace-prev": {
+						// 分组切换只改侧栏视图，不动导航与当前会话。
+						stepWorkspace(actionId === "workspace-next" ? 1 : -1);
+						break;
+					}
 					case "open-settings": {
 						void navigate({ to: "/settings/$tab", params: { tab: "account" } });
 						break;
@@ -481,10 +489,9 @@ export function useRootLayoutModel(): RootLayoutModel {
 					}
 				}
 			},
-			[openProject, navigate, setCommandMenuOpen],
+			[openProject, navigate, setCommandMenuOpen, stepWorkspace],
 		),
 	);
-
 	return {
 		actions: {
 			closeOverlay,
