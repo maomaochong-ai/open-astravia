@@ -1,5 +1,3 @@
-import { ChatDoodleBackdrop, type ChatDoodleBackdropProps } from "@shared/components/chat-doodle/ChatDoodleBackdrop";
-import type { ComponentType } from "react";
 import type { UserBubbleColor } from "./user-bubble-appearance";
 import { USER_BUBBLE_PALETTE, USER_BUBBLE_SHAPES, USER_BUBBLE_WEIGHTS } from "./user-bubble-appearance";
 
@@ -20,12 +18,6 @@ export {
 	isChatBackgroundId,
 	setStoredChatBackgroundId,
 } from "./chat-background";
-
-const STORAGE_KEY = "astravia-chat-background";
-
-function storage(): Storage | null {
-	return typeof localStorage === "undefined" ? null : localStorage;
-}
 
 /* ─── 气泡三组目录：设置页唯一入口，取自实现模块 ─── */
 
