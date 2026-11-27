@@ -8,6 +8,7 @@ import {
 	readWorkspaceState,
 	removeGroup,
 	renameGroup,
+	reorderGroup,
 	selectGroup,
 	setGroupIcon,
 	stepGroup,
@@ -64,6 +65,12 @@ export const renameWorkspaceAtom = atom(null, (get, set, input: { id: string; na
 export const setWorkspaceIconAtom = atom(null, (get, set, input: { id: string; icon: string }) => {
 	if (!isWorkspaceIconKey(input.icon)) return;
 	set(workspaceStateAtom, setGroupIcon(get(workspaceStateAtom), input.id, input.icon));
+});
+
+/** 删除分组：只清归属，项目与会话本身由既有服务处理。 */
+/** 拖拽排序：把一个分组拖到另一个分组的位置；主分组不参与。 */
+export const reorderWorkspaceAtom = atom(null, (get, set, input: { sourceId: string; targetId: string }) => {
+	set(workspaceStateAtom, reorderGroup(get(workspaceStateAtom), input.sourceId, input.targetId));
 });
 
 /** 删除分组：只清归属，项目与会话本身由既有服务处理。 */

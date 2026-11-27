@@ -10,6 +10,7 @@ import {
 	PRIMARY_WORKSPACE_ID,
 	removeGroup,
 	renameGroup,
+	reorderGroup,
 	selectGroup,
 	setGroupIcon,
 	stepGroup,
@@ -126,6 +127,39 @@ describe("工作空间配置的容错", () => {
 			activeId: "gone",
 		});
 		expect(state.activeId).toBe(PRIMARY_WORKSPACE_ID);
+	});
+});
+
+describe("工作空间排序", () => {
+	it("把一个分组拖到另一格，其余保持原相对顺序", () => {
+		let state = withGroup("g1", "客户 A");
+		state = createGroup(state, "客户 B", "g2").state;
+		state = createGroup(state, "客户 C", "g3").state;
+
+		const moved = reorderGroup(state, "g3", "g1");
+
+		expect(moved.groups.map((group) => group.id)).toEqual([PRIMARY_WORKSPACE_ID, "g3", "g1", "g2"]);
+	});
+
+	it("主分组不参与排序，源或目标不存在时不动配置", () => {
+		const state = withGroup("g1", "客户 A");
+
+		expect(reorderGroup(state, "g1", PRIMARY_WORKSPACE_ID)).toBe(state);
+		expect(reorderGroup(state, PRIMARY_WORKSPACE_ID, "g1")).toBe(state);
+		expect(reorderGroup(state, "gone", "g1")).toBe(state);
+		expect(reorderGroup(state, "g1", "g1")).toBe(state);
+	});
+
+	it("排序只改顺序，不动归属与选中", () => {
+		let state = withGroup("g1", "客户 A");
+		state = createGroup(state, "客户 B", "g2").state;
+		const assigned = assignTo(state, [projectA], "g2");
+
+		const moved = reorderGroup(assigned, "g2", "g1");
+
+		expect(moved.assignments).toEqual(assigned.assignments);
+		expect(moved.activeId).toBe(assigned.activeId);
+		expect(groupOf(moved, projectA)).toBe("g2");
 	});
 });
 

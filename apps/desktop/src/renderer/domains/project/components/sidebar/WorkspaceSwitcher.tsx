@@ -7,6 +7,7 @@ import { cn, FLOATING_SURFACE_CLASS, FROSTED_SURFACE_CLASS } from "@astravia-org
 import { chromeButtonGroupVariant } from "@astravia-org/theme-ui/shared";
 import {
 	PRIMARY_WORKSPACE_ID,
+	reorderWorkspaceAtom,
 	selectWorkspaceAtom,
 	workspaceStateAtom,
 } from "@shared/workspace/workspace-atoms";
@@ -16,6 +17,8 @@ import { WorkspaceEditorDialog } from "./WorkspaceEditorDialog";
 /** 一格 32px（h-7 / w-8），组内边距左右各 2px。 */
 const SLOT_WIDTH = 32;
 const GROUP_PADDING = 4;
+/** 拖拽载荷的类型名：只在本组件内使用，不会与别处的拖放互相干扰。 */
+const WORKSPACE_DRAG_TYPE = "application/x-astravia-workspace";
 
 /**
  * 侧栏底部的工作空间切换器。
@@ -30,6 +33,7 @@ export function WorkspaceSwitcher(): JSX.Element {
 	const { t } = useTranslation("project");
 	const state = useAtomValue(workspaceStateAtom);
 	const selectWorkspace = useSetAtom(selectWorkspaceAtom);
+	const reorderWorkspaces = useSetAtom(reorderWorkspaceAtom);
 
 	const row = useRef<HTMLDivElement>(null);
 	// 默认 4 格：与参照实现一致，也让首次渲染（尚未测量）不会把所有分组都藏进「更多」。
@@ -88,6 +92,15 @@ export function WorkspaceSwitcher(): JSX.Element {
 						icon={glyph(group.icon)}
 						onClick={() => selectWorkspace(group.id)}
 						onDoubleClick={() => setEditor({ id: group.id })}
+						// 拖到另一格上就换位置：只改显示顺序，归属跟着分组 id 走，不会串。
+						draggable
+						onDragStart={(event) => event.dataTransfer.setData(WORKSPACE_DRAG_TYPE, group.id)}
+						onDragOver={(event) => event.preventDefault()}
+						onDrop={(event) => {
+							event.preventDefault();
+							const sourceId = event.dataTransfer.getData(WORKSPACE_DRAG_TYPE);
+							if (sourceId) reorderWorkspaces({ sourceId, targetId: group.id });
+						}}
 						onContextMenu={(event) => {
 							event.preventDefault();
 							setEditor({ id: group.id });

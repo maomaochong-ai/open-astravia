@@ -178,6 +178,24 @@ export function createGroup(
 	return { id, state: { ...state, groups: [...state.groups, { id, name: finalName, icon: finalIcon }] } };
 }
 
+/**
+ * 把一个分组拖到另一个分组的位置，其余按原相对顺序让位。
+ *
+ * 主分组恒定在第一格，不参与排序：它代表「没有归属的那些」，给它换个位置只会让人找不到默认视图。
+ * 源或目标不存在、或任一方是主分组时不动配置。
+ */
+export function reorderGroup(state: WorkspaceState, sourceId: string, targetId: string): WorkspaceState {
+	if (sourceId === targetId || sourceId === PRIMARY_WORKSPACE_ID || targetId === PRIMARY_WORKSPACE_ID) return state;
+	const from = state.groups.findIndex((group) => group.id === sourceId);
+	const to = state.groups.findIndex((group) => group.id === targetId);
+	if (from < 0 || to < 0) return state;
+	const groups = [...state.groups];
+	const [moved] = groups.splice(from, 1);
+	if (!moved) return state;
+	groups.splice(to, 0, moved);
+	return { ...state, groups };
+}
+
 /** 换分组图标；主分组图标固定，不参与改名与换图。 */
 export function setGroupIcon(state: WorkspaceState, id: string, icon: WorkspaceIconKey): WorkspaceState {
 	if (id === PRIMARY_WORKSPACE_ID) return state;
