@@ -2,6 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { chromeButtonGroupVariant } from "@astravia-org/theme-ui/shared";
 import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popover";
 import { cn, GLASS_PANEL_CLASS } from "@astravia-org/ui/utils";
 import {
@@ -56,7 +57,13 @@ export function WorkspaceSwitcher(): JSX.Element {
 	return (
 		<div className="flex min-w-0 flex-1 items-center" data-workspace-switcher>
 			<div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-				<ButtonGroup className="min-w-0" shape="pill" aria-label={t("workspace.switcherLabel")}>
+				<ButtonGroup
+					className="min-w-0"
+					shape="pill"
+					blur={false}
+					variant={chromeButtonGroupVariant()}
+					aria-label={t("workspace.switcherLabel")}
+				>
 					{state.groups.map((group) => {
 						const active = group.id === state.activeId;
 						const editable = group.id !== PRIMARY_WORKSPACE_ID;

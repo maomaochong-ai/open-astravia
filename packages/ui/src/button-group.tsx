@@ -11,6 +11,13 @@ import { cn } from "./utils";
  */
 export type ButtonGroupShape = "pill" | "square";
 
+/**
+ * 胶囊底：
+ * - `glass`（默认）：半透明底 + 背景模糊，用在悬在内容之上的工具条。
+ * - `ghost`：容器不画底色，只有悬停 / 选中项有底；用在常驻于纯色窗口 chrome 的按钮组。
+ */
+export type ButtonGroupVariant = "glass" | "ghost";
+
 const ShapeContext = React.createContext<ButtonGroupShape>("pill");
 const InGroupContext = React.createContext(false);
 
@@ -22,11 +29,20 @@ export function useInButtonGroup(): boolean {
 export interface ButtonGroupProps extends React.ComponentProps<"div"> {
 	/** `pill` 胶囊（默认）或 `square` 圆角方形。 */
 	shape?: ButtonGroupShape;
-	/** 是否给胶囊加背景模糊，默认开。 */
+	/** 是否给胶囊加背景模糊，默认开。`ghost` 本来就不画底，会忽略它。 */
 	blur?: boolean;
+	/** 胶囊底样式，默认 `glass`。 */
+	variant?: ButtonGroupVariant;
 }
 
-export function ButtonGroup({ className, blur = true, shape = "pill", children, ...props }: ButtonGroupProps) {
+export function ButtonGroup({
+	className,
+	blur = true,
+	shape = "pill",
+	variant = "glass",
+	children,
+	...props
+}: ButtonGroupProps) {
 	return (
 		<ShapeContext.Provider value={shape}>
 			<InGroupContext.Provider value={true}>
@@ -36,8 +52,8 @@ export function ButtonGroup({ className, blur = true, shape = "pill", children, 
 					className={cn(
 						"inline-flex items-center p-0.5",
 						shape === "square" ? "rounded-xl" : "rounded-full",
-						"bg-foreground/[0.06] dark:bg-white/[0.08]",
-						blur && "backdrop-blur-md backdrop-saturate-150",
+						variant === "glass" && "bg-foreground/[0.06] dark:bg-white/[0.08]",
+						variant === "glass" && blur && "backdrop-blur-md backdrop-saturate-150",
 						className,
 					)}
 					{...props}

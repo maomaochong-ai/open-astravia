@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+﻿import { motion, useReducedMotion } from "motion/react";
 import {
 	type ComponentProps,
 	type DragEvent,
@@ -21,6 +21,7 @@ import {
 	PopoverTrigger,
 } from "@astravia-org/ui";
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { chromeButtonGroupVariant } from "../shared/platform";
 import { SessionTopItem, type SessionTopMenuItem } from "@astravia-org/ui/session-top-item";
 import { cn } from "@astravia-org/ui/utils";
 import { useHeaderCrowded } from "../app-shell/header-crowding";
@@ -549,7 +550,7 @@ export function HeaderActionBarView({
 						/>
 					</ButtonGroup>
 				) : (
-					<ButtonGroup blur={false} onDragOver={overZone("top")} onDrop={dropOn("top")}>
+					<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} onDragOver={overZone("top")} onDrop={dropOn("top")}>
 						{/* 还有空位就在最左边留一个虚线席位（只一个，不把剩余席位都摆出来）。 */}
 						{hasFreeSeat && (
 							<span
@@ -718,7 +719,7 @@ export function HeaderActionBarView({
 			{/* 活动面板开关是个独立的小组，固定在最右，不参与排序与收纳。 */}
 			{/* 活动面板开关所在的小组；被收纳却处于选中态的动作（如窗口置顶）在它左边露出来，调整状态下不露（那时所有按钮都不可点）。 */}
 			{pinned || beside.length > 0 ? (
-				<ButtonGroup blur={false}>
+				<ButtonGroup blur={false} variant={chromeButtonGroupVariant()}>
 					{beside.map((item) => (
 						<BarItem key={item.key} item={item} />
 					))}

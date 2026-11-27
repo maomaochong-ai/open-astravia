@@ -167,6 +167,16 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		desktopTests("src/renderer/domains/plugins/runtime/plugin-official-skills.test.ts"),
 	],
 	["packages/theme-sdk/src/sidebar/types.ts", desktopTests("src/renderer/root-layout/nav-route-prefetch.test.ts")],
+	// 顶栏动作区的「常驻按钮组变体」没有 theme-ui 内部测试：它的可观察行为（Windows 上不画底）
+	// 由桌面侧穿过真实顶栏的窄窗集成测试与 theme-ui 的 platform 契约测试一起钉住。
+	[
+		"packages/theme-ui/src/chat/HeaderActionBarView.tsx",
+		desktopTests("src/renderer/domains/header-actions/HeaderActionBarView.narrow.test.tsx"),
+	],
+	[
+		"packages/theme-ui/src/chat/HeaderActionOverflowMenu.tsx",
+		desktopTests("src/renderer/domains/header-actions/HeaderActionBarView.narrow.test.tsx"),
+	],
 	[
 		"packages/theme-sdk/src/app-shell/types.ts",
 		{ workspaceKey: "theme-ui", tests: ["src/app-shell/PageHeaderContent.test.tsx"] },

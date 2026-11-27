@@ -1,5 +1,6 @@
 import { forwardRef, type ComponentPropsWithoutRef, type JSX } from "react";
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { chromeButtonGroupVariant } from "../shared/platform";
 import { cn } from "@astravia-org/ui/utils";
 
 export interface SettingsMenuTriggerViewProps extends ComponentPropsWithoutRef<"button"> {
@@ -25,8 +26,7 @@ export const SettingsMenuTriggerView = forwardRef<HTMLButtonElement, SettingsMen
 		const label = clawOnline && clawTitle ? `${settingsFallbackLabel} · ${clawTitle}` : settingsFallbackLabel;
 
 		return (
-			// blur={false}：底栏本身贴着窗口边缘，没有可模糊的内容，叠一层合成反而更糊。
-			<ButtonGroup blur={false} className={cn("no-drag shrink-0", className)}>
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} className={cn("no-drag shrink-0", className)}>
 				<ButtonGroupItem
 					ref={ref}
 					active={open}

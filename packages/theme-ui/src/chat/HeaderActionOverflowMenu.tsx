@@ -1,4 +1,4 @@
-import { Fragment, type JSX, type ReactNode, useState } from "react";
+﻿import { Fragment, type JSX, type ReactNode, useState } from "react";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -10,6 +10,7 @@ import {
 	DropdownMenuTrigger,
 } from "@astravia-org/ui";
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { chromeButtonGroupVariant } from "../shared/platform";
 import type { HeaderActionBarItem } from "./HeaderActionBarView";
 import { narrowOverflowBadge } from "./header-action-narrow";
 
@@ -116,7 +117,7 @@ export function HeaderActionOverflowMenu({
 	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-			<ButtonGroup blur={false}>
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()}>
 				<DropdownMenuTrigger asChild>
 					<ButtonGroupItem
 						title={label}
