@@ -114,12 +114,18 @@ function UserMessageRoot({ children }: { readonly children?: ReactNode }) {
 	);
 }
 
-/** Actions under the bubble: shown on hover, or while an action needs attention. */
+/**
+ * Actions beside the bubble, on its left: shown on hover, or while an action needs attention.
+ *
+ * 放在气泡左侧并垂直居中：气泡下方那一行会在悬停时把相邻消息推开，整段跟着跳；
+ * 绝对定位到 `right-full` 后，操作层不再参与消息高度。
+ */
 function UserMessageActions({ children }: { readonly children?: ReactNode }) {
 	const { hovered, pinned } = useUserMessageState("UserMessage.Actions");
 	return (
-		<MessageLayout.Footer asChild>
+		<MessageLayout.Footer asChild className="absolute right-full top-1/2 mt-0 mr-1.5 -translate-y-1/2">
 			<div
+				data-user-message-actions=""
 				className={`flex-col items-end gap-0.5 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 [&:not(:has(>:not(:empty)))]:hidden ${hovered || pinned ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
 			>
 				{children}

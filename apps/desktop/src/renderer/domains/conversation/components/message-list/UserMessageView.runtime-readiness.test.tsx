@@ -79,6 +79,14 @@ it("Runtime 恢复期间消息操作保持可用并立即接受点击", async ()
 	const outgoing = document.querySelector("[data-message-layout='outgoing']");
 	expect(outgoing?.className).toContain("justify-end");
 
+	// 操作层挂在气泡左侧并垂直居中：不再占气泡下方一行（否则悬停时相邻消息被推开）。
+	const actions = document.querySelector("[data-user-message-actions]");
+	expect(actions).not.toBeNull();
+	for (const token of ["absolute", "right-full", "top-1/2", "-translate-y-1/2"]) {
+		expect(actions?.className).toContain(token);
+	}
+	expect(outgoing?.className).toContain("justify-end");
+
 	await user.click(screen.getByLabelText("edit"));
 	await user.click(screen.getByLabelText("fork"));
 	await user.click(screen.getByLabelText("next"));
