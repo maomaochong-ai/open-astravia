@@ -17,7 +17,9 @@ export type SettingsTabLabelKey =
 	| "tabPet"
 	| "tabPermissions"
 	| "tabRemote"
-	| "tabSshHosts";
+	| "tabSshHosts"
+	| "tabLauncher"
+	| "tabSpaces";
 
 export interface SettingsTabRegistration {
 	key: SettingsTab;
@@ -42,6 +44,7 @@ export interface SettingsSectionRegistration {
 export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 	{ key: "account", label: "账户", labelKey: "tabAccount", icon: "icon-[mdi--account-outline]", requireAuth: true },
 	{ key: "general", label: "通用设置", labelKey: "tabGeneral", icon: "icon-[mdi--cog-outline]" },
+	{ key: "launcher", label: "启动器", labelKey: "tabLauncher", icon: "icon-[solar--rocket-2-linear]" },
 	{
 		key: "remote",
 		label: "远程连接",
@@ -60,6 +63,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 	// MCP 管理已迁至侧栏「扩展 → 连接器」
 	{ key: "im", label: "Claw", labelKey: "tabIm", icon: "icon-[mdi--message-text-outline]" },
 	{ key: "webhook", label: "消息推送", labelKey: "tabWebhook", icon: "icon-[mdi--webhook]" },
+	{ key: "spaces", label: "工作空间", labelKey: "tabSpaces", icon: "icon-[solar--widget-linear]" },
 	// { key: "team", label: "团队管理", labelKey: "tabTeam", icon: "icon-[mdi--account-group-outline]", personalOnly: true },
 	{ key: "archive", label: "已归档", labelKey: "tabArchive", icon: "icon-[mdi--archive-outline]" },
 	{ key: "shortcuts", label: "快捷键", labelKey: "tabShortcuts", icon: "icon-[mdi--keyboard-outline]" },

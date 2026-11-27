@@ -1307,12 +1307,37 @@
   "onboardingRequestHint": "系统只在首次申请时弹出授权框；之后请用下方图标拖入系统设置，或点「前往系统设置」手动勾选",
   "tabAccount": "账户",
   "tabGeneral": "通用设置",
+  "tabLauncher": "启动器",
   "tabAppearance": "外观",
   "tabContext": "Agent配置",
   "tabModels": "模型配置",
   "tabMcp": "MCP 管理",
   "tabIm": "Claw",
   "tabWebhook": "消息推送",
+  "tabSpaces": "工作空间",
+  "workspaces": {
+    "settingsTitle": "工作空间",
+    "settingsIntro": "把项目与会话分到不同工作空间，侧栏底部一键切换。删除工作空间只清分组归属，不会删掉项目和对话。",
+    "builtin": "内置",
+    "main": "主工作空间",
+    "new": "新建工作空间",
+    "edit": "编辑"
+  },
+  "launcher": {
+    "title": "启动器",
+    "subtitle": "命令面板把搜索、新建会话、打开项目和常用动作收在一起，不必先回到侧栏。",
+    "pressBefore": "随时按",
+    "pressAfter": "唤起启动器",
+    "tryNow": "立即打开",
+    "shortcutUnknown": "未设置",
+    "featuresTitle": "它能做什么",
+    "features": {
+      "search": { "title": "搜一切", "description": "会话、项目、设置项与动作都能直接搜到。" },
+      "newSession": { "title": "开新会话", "description": "在当前项目里立刻开始一个新对话。" },
+      "project": { "title": "切换项目", "description": "跳到任一项目，不用先回侧栏找。" },
+      "action": { "title": "直接执行", "description": "设置里的动作与命令可以在这里直接触发。" }
+    }
+  },
   "tabArchive": "已归档",
   "tabShortcuts": "快捷键",
   "tabAppshot": "应用快照",

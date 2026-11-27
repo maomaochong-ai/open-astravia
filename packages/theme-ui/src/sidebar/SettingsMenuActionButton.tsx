@@ -27,7 +27,6 @@ export function SettingsMenuActionButton({
 					{badge > 99 ? "99+" : badge}
 				</span>
 			) : null}
-			{children}
 		</button>
 	);
 }

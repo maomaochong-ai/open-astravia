@@ -1308,12 +1308,37 @@
   "onboardingRequestHint": "macOS only prompts the first time. After that, drag the icon below into System Settings or use “Open System Settings” and enable it manually.",
   "tabAccount": "Account",
   "tabGeneral": "General",
+  "tabLauncher": "Launcher",
   "tabAppearance": "Appearance",
   "tabContext": "Agent",
   "tabModels": "Models",
   "tabMcp": "MCP Management",
   "tabIm": "Claw",
   "tabWebhook": "Webhook",
+  "tabSpaces": "Workspaces",
+  "workspaces": {
+    "settingsTitle": "Workspaces",
+    "settingsIntro": "Group projects and conversations into workspaces and switch from the bottom of the sidebar. Removing a workspace only clears its grouping; projects and conversations stay.",
+    "builtin": "Built-in",
+    "main": "Main workspace",
+    "new": "New workspace",
+    "edit": "Edit"
+  },
+  "launcher": {
+    "title": "Launcher",
+    "subtitle": "The command panel gathers search, new sessions, projects and common actions so you do not have to go back to the sidebar first.",
+    "pressBefore": "Press",
+    "pressAfter": "anytime to open it",
+    "tryNow": "Open now",
+    "shortcutUnknown": "Not set",
+    "featuresTitle": "What it does",
+    "features": {
+      "search": { "title": "Search everything", "description": "Conversations, projects, settings and actions are all searchable." },
+      "newSession": { "title": "Start a session", "description": "Begin a new conversation in the current project." },
+      "project": { "title": "Switch project", "description": "Jump to any project without hunting the sidebar." },
+      "action": { "title": "Run directly", "description": "Settings actions and commands can be triggered from here." }
+    }
+  },
   "tabArchive": "Archived",
   "tabShortcuts": "Shortcuts",
   "tabAppshot": "App Snapshot",

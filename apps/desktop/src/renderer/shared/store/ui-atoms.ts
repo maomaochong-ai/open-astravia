@@ -59,6 +59,7 @@ export const pageHeaderTitleHiddenAtom = atom<boolean>(false);
 
 export type SettingsTab =
 	| "general"
+	| "launcher"
 	| "appearance"
 	| "account"
 	| "models"
@@ -76,7 +77,8 @@ export type SettingsTab =
 	| "knowledge"
 	| "pet"
 	| "remote"
-	| "sshHosts";
+	| "sshHosts"
+	| "spaces";
 
 // ─── Theme ───
 

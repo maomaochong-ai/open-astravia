@@ -10,6 +10,7 @@ import "./settings-highlight.css";
 /** MCP 已迁至扩展 → 连接器；`mcp` 保留在 SettingsTab 供 analytics / 旧链接重定向，此处不渲染。 */
 const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<ComponentType>> = {
 	general: lazy(SETTINGS_TAB_LOADERS.general),
+	launcher: lazy(SETTINGS_TAB_LOADERS.launcher),
 	appearance: lazy(SETTINGS_TAB_LOADERS.appearance),
 	account: lazy(SETTINGS_TAB_LOADERS.account),
 	models: lazy(SETTINGS_TAB_LOADERS.models),
@@ -18,6 +19,7 @@ const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<
 	permissions: lazy(SETTINGS_TAB_LOADERS.permissions),
 	im: lazy(SETTINGS_TAB_LOADERS.im),
 	webhook: lazy(SETTINGS_TAB_LOADERS.webhook),
+	spaces: lazy(SETTINGS_TAB_LOADERS.spaces),
 	shortcuts: lazy(SETTINGS_TAB_LOADERS.shortcuts),
 	appshot: lazy(SETTINGS_TAB_LOADERS.appshot),
 	archive: lazy(SETTINGS_TAB_LOADERS.archive),

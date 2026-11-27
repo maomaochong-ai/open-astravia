@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 //
 // 动作层会写 localStorage，没有 DOM 环境时读取与写入都抛错。
 
@@ -36,7 +36,7 @@ beforeEach(() => {
 describe("工作空间动作", () => {
 	it("新建分组后立刻切过去，并写入本地配置", () => {
 		const s = store();
-		const id = s.set(createWorkspaceAtom, "客户 A");
+		const id = s.set(createWorkspaceAtom, { name: "客户 A", icon: "folder" });
 
 		expect(s.get(workspaceStateAtom).activeId).toBe(id);
 		expect(JSON.parse(localStorage.getItem("astravia-desktop-workspaces") ?? "{}").activeId).toBe(id);
@@ -44,7 +44,7 @@ describe("工作空间动作", () => {
 
 	it("切换与改名落到状态里", () => {
 		const s = store();
-		const id = s.set(createWorkspaceAtom, "客户 A");
+		const id = s.set(createWorkspaceAtom, { name: "客户 A", icon: "folder" });
 		s.set(selectWorkspaceAtom, PRIMARY_WORKSPACE_ID);
 		expect(s.get(workspaceStateAtom).activeId).toBe(PRIMARY_WORKSPACE_ID);
 
@@ -54,7 +54,7 @@ describe("工作空间动作", () => {
 
 	it("键盘切换按显示顺序回绕", () => {
 		const s = store();
-		const id = s.set(createWorkspaceAtom, "客户 A");
+		const id = s.set(createWorkspaceAtom, { name: "客户 A", icon: "folder" });
 		s.set(stepWorkspaceAtom, 1);
 		expect(s.get(workspaceStateAtom).activeId).toBe(PRIMARY_WORKSPACE_ID);
 		s.set(stepWorkspaceAtom, -1);
@@ -63,7 +63,7 @@ describe("工作空间动作", () => {
 
 	it("归属默认进当前分组，跨分组移动后只剩一处", () => {
 		const s = store();
-		const id = s.set(createWorkspaceAtom, "客户 A");
+		const id = s.set(createWorkspaceAtom, { name: "客户 A", icon: "folder" });
 		const of = s.get(workspaceGroupOfAtom);
 
 		s.set(assignWorkspaceAtom, { items: [{ kind: "project", id: "/work/a" }] });
@@ -77,7 +77,7 @@ describe("工作空间动作", () => {
 
 	it("删除分组后内容回到主分组", () => {
 		const s = store();
-		const id = s.set(createWorkspaceAtom, "客户 A");
+		const id = s.set(createWorkspaceAtom, { name: "客户 A", icon: "folder" });
 		const of = s.get(workspaceGroupOfAtom);
 		s.set(assignWorkspaceAtom, { items: [{ kind: "session", id: "/sessions/1.jsonl" }] });
 

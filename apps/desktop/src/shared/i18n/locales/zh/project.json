@@ -1,8 +1,12 @@
-﻿{
+{
   "workspace.new": "新建工作空间",
   "workspace.defaultName": "新工作空间",
   "workspace.switcherLabel": "工作空间切换",
   "workspace.main": "主工作空间",
+  "workspace.more": "更多工作空间",
+  "workspace.edit": "编辑工作空间",
+  "workspace.editorDescription": "给它起个名字、挑一个图标，之后在侧栏底部轻点就能切过去。",
+  "workspace.cancel": "取消",
   "workspace.nameLabel": "名称",
   "workspace.save": "保存",
   "workspace.remove": "删除",

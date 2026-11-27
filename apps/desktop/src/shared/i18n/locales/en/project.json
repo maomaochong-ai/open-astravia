@@ -1,8 +1,12 @@
-﻿{
+{
   "workspace.new": "New workspace",
   "workspace.defaultName": "New workspace",
   "workspace.switcherLabel": "Switch workspace",
   "workspace.main": "Main workspace",
+  "workspace.more": "More workspaces",
+  "workspace.edit": "Edit workspace",
+  "workspace.editorDescription": "Give it a name and an icon; you can switch to it from the bottom of the sidebar.",
+  "workspace.cancel": "Cancel",
   "workspace.nameLabel": "Name",
   "workspace.save": "Save",
   "workspace.remove": "Delete",

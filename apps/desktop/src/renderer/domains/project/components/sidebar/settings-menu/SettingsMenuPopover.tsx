@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SettingsMenuActionButton } from "@astravia-org/theme-ui/sidebar/SettingsMenuActionButton";
 import { SettingsMenuSettingsItem } from "@astravia-org/theme-ui/sidebar/SettingsMenuSettingsItem";
 import { PopoverContent } from "@astravia-org/ui/popover";
-import { cn, GLASS_PANEL_CLASS } from "@astravia-org/ui/utils";
+import { cn, FLOATING_SURFACE_CLASS, FROSTED_SURFACE_CLASS } from "@astravia-org/ui/utils";
 import type { SettingsMenuModel } from "./types";
 import { SettingsMenuAccountSection } from "./SettingsMenuAccountSection";
 import { SettingsMenuDivider } from "./SettingsMenuDivider";
@@ -28,8 +28,9 @@ export function SettingsMenuPopover({ model, messageUnread, onOpenMessages }: Se
 			side="top"
 			align="start"
 			sideOffset={6}
-			// 与命令面板同一套玻璃语言：去掉实色底与描边，靠半透明叠层与内高光边托起面板。
-			className={cn("w-[180px] gap-0 overflow-hidden rounded-xl p-1", GLASS_PANEL_CLASS)}
+			// 小浮层用上游的浮层面板 + 毛玻璃底色：柔和双层影、没有内高光与描边，
+			// 所以不会在面板周围留一圈亮边（那是大面板 GLASS_PANEL_CLASS 才需要的光圈）。
+			className={cn("w-[190px] gap-0 overflow-hidden p-1", FLOATING_SURFACE_CLASS, FROSTED_SURFACE_CLASS)}
 			style={{ animation: "none" }}
 		>
 			<motion.div

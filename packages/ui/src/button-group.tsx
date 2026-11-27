@@ -12,11 +12,13 @@ import { cn } from "./utils";
 export type ButtonGroupShape = "pill" | "square";
 
 /**
- * 胶囊底：
+ * 容器底：
  * - `glass`（默认）：半透明底 + 背景模糊，用在悬在内容之上的工具条。
- * - `ghost`：容器不画底色，只有悬停 / 选中项有底；用在常驻于纯色窗口 chrome 的按钮组。
+ * - `flat`：只有半透明底，不加模糊。
+ * - `ghost`：不画容器底与分隔线，只有悬停 / 选中的项自己有底色——常驻在纯色窗口 chrome 上的按钮组用它。
  */
-export type ButtonGroupVariant = "glass" | "ghost";
+export type ButtonGroupVariant = "glass" | "flat" | "ghost";
+
 
 const ShapeContext = React.createContext<ButtonGroupShape>("pill");
 const InGroupContext = React.createContext(false);
@@ -52,8 +54,10 @@ export function ButtonGroup({
 					className={cn(
 						"inline-flex items-center p-0.5",
 						shape === "square" ? "rounded-xl" : "rounded-full",
-						variant === "glass" && "bg-foreground/[0.06] dark:bg-white/[0.08]",
+						variant !== "ghost" && "bg-foreground/[0.06] dark:bg-white/[0.08]",
 						variant === "glass" && blur && "backdrop-blur-md backdrop-saturate-150",
+						// 幽灵态没有容器底，分隔线会悬空，一并去掉。
+						variant === "ghost" && "*:before:hidden",
 						className,
 					)}
 					{...props}

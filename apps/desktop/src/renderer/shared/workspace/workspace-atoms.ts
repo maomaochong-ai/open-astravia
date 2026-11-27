@@ -15,7 +15,7 @@ import {
 	type WorkspaceState,
 	writeWorkspaceState,
 } from "./desktop-workspaces";
-import { isWorkspaceIconKey } from "./workspace-icons";
+import { isWorkspaceIconKey, type WorkspaceIconKey } from "./workspace-icons";
 
 /**
  * 工作空间状态与动作。
@@ -43,11 +43,15 @@ export const stepWorkspaceAtom = atom(null, (get, set, delta: 1 | -1) => {
 	set(workspaceStateAtom, stepGroup(get(workspaceStateAtom), delta));
 });
 
-/** 新建分组并切过去：用户刚建完就是要往里放东西。 */
-export const createWorkspaceAtom = atom(null, (get, set, name: string) => {
+/**
+ * 新建分组并切过去：用户刚建完就是要往里放东西。
+ *
+ * `icon` 由编辑器传入；不再接受「无名字直接建一个」的调用——那样会靠连点凭空多出几个空分组。
+ */
+export const createWorkspaceAtom = atom(null, (get, set, input: { name: string; icon: WorkspaceIconKey }) => {
 	const state = get(workspaceStateAtom);
 	const id = `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-	const created = createGroup(state, name, id);
+	const created = createGroup(state, input.name, id, input.icon);
 	set(workspaceStateAtom, selectGroup(created.state, created.id));
 	return created.id;
 });
