@@ -320,7 +320,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 				}
 			}
 		},
-		[navigate, onOpenSession],
+		[navigate, onOpenSession, selectWorkspace, workspaceGroupOf],
 	);
 
 	const activate = useCallback(
