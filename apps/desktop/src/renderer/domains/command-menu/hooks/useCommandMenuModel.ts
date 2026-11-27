@@ -12,8 +12,9 @@ import {
 	type SessionExecutionMode,
 } from "@shared/store/atoms";
 import { authUserAtom } from "@shared/store/auth-atoms";
+import { selectWorkspaceAtom, workspaceGroupOfAtom } from "@shared/workspace/workspace-atoms";
 import { useNavigate } from "@tanstack/react-router";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveDesktopSessionOpenTarget } from "@/shared/session-access";
@@ -122,6 +123,8 @@ export interface UseCommandMenuModelArgs {
 }
 
 export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs): CommandMenuModel {
+	const selectWorkspace = useSetAtom(selectWorkspaceAtom);
+	const workspaceGroupOf = useAtomValue(workspaceGroupOfAtom);
 	const { t } = useTranslation("common");
 	const { t: tSettings } = useTranslation("settings");
 	const navigate = useNavigate();
@@ -297,6 +300,8 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 					return true;
 				case "openSession": {
 					const { result } = action;
+					// 先切到这条会话所在的分组：否则侧栏还停在别的组，打开的那条在列表里看不见。
+					selectWorkspace(workspaceGroupOf("session", result.session.path));
 					const target = resolveDesktopSessionOpenTarget(result.session.access);
 					if (target === "viewer") {
 						void navigate({
