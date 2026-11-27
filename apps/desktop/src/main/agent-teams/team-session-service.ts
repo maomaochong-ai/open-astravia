@@ -365,10 +365,14 @@ export class AgentTeamSessionService {
 	}
 
 	private publishSessionUpdated(session: TeamSessionDocument): void {
+		// 回合与投递发布的是它们开始时的文档。更新的那份（例如回合运行期间用户换了模型）必须胜出，
+		// 否则渲染层会拿回旧 modelSettings，下一次发送又发到被替换的模型上。
+		const loaded = this.sessionState.get(session.id);
+		const latest = loaded && loaded.revision >= session.revision ? loaded : session;
 		this.eventHub.publish({
 			type: "session-updated",
-			teamSessionId: session.id,
-			snapshot: this.snapshot(session),
+			teamSessionId: latest.id,
+			snapshot: this.snapshot(latest),
 		});
 	}
 

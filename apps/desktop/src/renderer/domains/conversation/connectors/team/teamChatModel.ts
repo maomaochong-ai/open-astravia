@@ -298,6 +298,26 @@ function buildTeamMemberReplySummary(input: TeamMemberReplySummaryInput): ChatCo
 		},
 	};
 }
+/**
+ * 采纳一份推送或返回的团队快照。返回 `undefined` 表示它同时落后于会话文档与会话记录，当前那份应该留着。
+ *
+ * 快照可能带着**更新的会话记录 + 更旧的会话文档**。这时会话记录照拿，但会话文档不能后退：
+ * 文档里装着用户刚换的模型，下一次发送读的就是它。
+ */
+export function adoptTeamSessionSnapshot(
+	current: DesktopTeamSessionSnapshot | undefined,
+	incoming: DesktopTeamSessionSnapshot,
+): DesktopTeamSessionSnapshot | undefined {
+	if (!current) return incoming;
+	const olderSession = incoming.session.revision < current.session.revision;
+	if (
+		incoming.session.revision <= current.session.revision &&
+		incoming.conversationRevision < current.conversationRevision
+	) {
+		return undefined;
+	}
+	return olderSession ? { ...incoming, session: current.session } : incoming;
+}
 
 export function reduceTeamStreamState(state: TeamStreamState, event: DesktopTeamSessionStreamEvent): TeamStreamState {
 	if (event.type === "session-snapshot") {

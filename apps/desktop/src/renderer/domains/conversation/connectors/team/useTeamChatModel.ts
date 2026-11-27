@@ -45,6 +45,7 @@ import {
 	type TeamSessionSendHandoff,
 } from "./team-session-handoff";
 import {
+	adoptTeamSessionSnapshot,
 	placeTeamErrorInTimeline,
 	projectTeamConversationTimeline,
 	reduceTeamStreamState,
@@ -343,6 +344,9 @@ export function useTeamChatModel(
 					modelKey,
 					...(reasoning ? { reasoning } : {}),
 				});
+				// 流事件的陈旧判定读 ref；换了模型必须在下一帧之前就写进去，
+				// 否则在途事件会拿旧快照比一遍，把刚换的模型判定成「更新」并覆盖掉。
+				snapshotRef.current = next;
 				setSnapshot(next);
 			} catch (cause) {
 				setError({ message: errorMessage(cause) });
@@ -394,18 +398,15 @@ export function useTeamChatModel(
 			let staleUpdatePrune = false;
 			if (event.type === "session-snapshot" || event.type === "session-updated") {
 				const current = snapshotRef.current;
-				const titleChanged = event.snapshot.session.title !== current?.session.title;
-				const stale =
-					!!current &&
-					event.snapshot.session.revision <= current.session.revision &&
-					event.snapshot.conversationRevision < current.conversationRevision;
-				staleUpdatePrune = stale && event.type === "session-updated";
+				const adopted = adoptTeamSessionSnapshot(current, event.snapshot);
+				staleUpdatePrune = !adopted && event.type === "session-updated";
 				setContextUsages((cur) => ({ ...cur, ...readSnapshotContextUsages(event.snapshot) }));
-				if (!stale) {
-					snapshotRef.current = event.snapshot;
-					setSnapshot(event.snapshot);
+				if (adopted) {
+					const titleChanged = adopted.session.title !== current?.session.title;
+					snapshotRef.current = adopted;
+					setSnapshot(adopted);
 					if (titleChanged) {
-						setSessions((current) => withTeamChatSnapshot(current, event.snapshot));
+						setSessions((current) => withTeamChatSnapshot(current, adopted));
 						notifyTeamSessionsChanged(teamId);
 					}
 				}
@@ -800,13 +801,8 @@ export function useTeamChatModel(
 					...(requestReasoning ? { reasoning: requestReasoning } : {}),
 					...(streamingBehavior ? { streamingBehavior } : {}),
 				});
-				setSnapshot((current) =>
-					!current ||
-					next.session.revision > current.session.revision ||
-					next.conversationRevision >= current.conversationRevision
-						? next
-						: current,
-				);
+				// 发送返回的快照也可能带着旧会话文档（发送期间用户换过模型）：只采纳它更新的部分。
+				setSnapshot((current) => adoptTeamSessionSnapshot(current, next) ?? current);
 				setSessions((current) => withTeamChatSnapshot(current, next));
 				setContextUsages((current) => ({ ...current, ...readSnapshotContextUsages(next) }));
 				setError(undefined);
