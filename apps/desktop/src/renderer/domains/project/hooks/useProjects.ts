@@ -433,10 +433,12 @@ export function useProjectActions() {
 	 */
 	const ensureLocalSession = useCallback(
 		(cwd: string, info: SessionInfo) => {
+			const newlyAdded: string[] = [];
 			setSessionsMap((prev) => {
 				const sessions = prev.get(cwd) ?? [];
 				const idx = sessions.findIndex((s) => s.path === info.path);
 				if (idx < 0) {
+					if (!newlyAdded.includes(info.path)) newlyAdded.push(info.path);
 					const next = new Map(prev);
 					next.set(cwd, [...sessions, info]);
 					return next;
@@ -464,8 +466,12 @@ export function useProjectActions() {
 				next.set(cwd, updated);
 				return next;
 			});
+			// 只处理这一轮新出现的会话：已有会话保留原归属。
+			if (newlyAdded.length > 0 && workspace.activeId !== PRIMARY_WORKSPACE_ID) {
+				assignWorkspace({ items: newlyAdded.map((id) => ({ id, kind: "session" as const })) });
+			}
 		},
-		[setSessionsMap],
+		[assignWorkspace, setSessionsMap, workspace.activeId],
 	);
 
 	const applyLocalRename = useCallback(
