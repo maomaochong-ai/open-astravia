@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
+import { GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@astravia-org/ui/utils";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
@@ -65,7 +65,7 @@ describe("CommandMenuView 外壳", () => {
 		for (const token of OVERLAY_BACKDROP_CLASS.split(" ")) {
 			expect(backdrop.className).toContain(token);
 		}
-		for (const token of PANEL_SHADOW_CLASS.split(" ")) {
+		for (const token of GLASS_PANEL_CLASS.split(" ")) {
 			expect(dialog.className).toContain(token);
 		}
 		// 旧外壳自带一层更重的阴影，迁移后不应再出现。

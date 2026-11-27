@@ -69,10 +69,6 @@
 			"types": "./src/file-explorer/index.ts",
 			"import": "./src/file-explorer/index.ts"
 		},
-		"./downloads": {
-			"types": "./src/downloads/index.ts",
-			"import": "./src/downloads/index.ts"
-		},
 		"./flowing": {
 			"types": "./src/flowing/index.ts",
 			"import": "./src/flowing/index.ts"
@@ -782,6 +778,10 @@
 			"types": "./src/sidebar/ProjectsPanelEmptyState.tsx",
 			"import": "./src/sidebar/ProjectsPanelEmptyState.tsx"
 		},
+		"./sidebar/SettingsMenuActionButton": {
+			"types": "./src/sidebar/SettingsMenuActionButton.tsx",
+			"import": "./src/sidebar/SettingsMenuActionButton.tsx"
+		},
 		"./sidebar/SettingsMenuAccountSection": {
 			"types": "./src/sidebar/SettingsMenuAccountSection.tsx",
 			"import": "./src/sidebar/SettingsMenuAccountSection.tsx"
@@ -814,6 +814,10 @@
 			"types": "./src/sidebar/SidebarTopBar.tsx",
 			"import": "./src/sidebar/SidebarTopBar.tsx"
 		},
+		"./sidebar/SidebarUpdateIcon": {
+			"types": "./src/sidebar/SidebarUpdateIcon.tsx",
+			"import": "./src/sidebar/SidebarUpdateIcon.tsx"
+		},
 		"./skills/skill-icon": {
 			"types": "./src/skills/skill-icon.tsx",
 			"import": "./src/skills/skill-icon.tsx"
@@ -830,7 +834,8 @@
 		"check": "tsgo --noEmit -p tsconfig.json",
 		"test": "bun ../../scripts/quality/run-vitest.mjs --run",
 		"verify:purity": "bun ./scripts/verify-purity.mjs",
-		"verify:eligible": "bun ./scripts/eligible-inventory.mjs"
+		"verify:eligible": "bun ./scripts/eligible-inventory.mjs",
+		"verify:subpath-exports": "bun ./scripts/verify-subpath-exports.mjs"
 	},
 	"dependencies": {
 		"@astravia-org/theme-sdk": "^0.1.0",

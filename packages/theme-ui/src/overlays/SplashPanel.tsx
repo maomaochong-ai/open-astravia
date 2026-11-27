@@ -1,4 +1,4 @@
-import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
+import { cn, GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@astravia-org/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { type JSX, type ReactNode, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -66,7 +66,7 @@ export function SplashPanel({
 						exit={{ opacity: 0, scale: 0.96, y: -8 }}
 						transition={{ duration: 0.16, ease: [0.25, 0.1, 0.25, 1] }}
 						style={{ width: `min(${width}, calc(100vw - 32px))` }}
-						className={cn("command-menu-sheen relative flex flex-col rounded-2xl bg-popover", PANEL_SHADOW_CLASS)}
+						className={cn("command-menu-sheen relative flex flex-col rounded-2xl", GLASS_PANEL_CLASS)}
 					>
 						<ThemeSurface slot="root.commandMenu.panel" />
 						<div className="relative z-10 flex min-h-0 flex-col">

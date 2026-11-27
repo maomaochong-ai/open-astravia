@@ -1,6 +1,6 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { createStore, Provider } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,5 +54,43 @@ describe("工作空间切换器", () => {
 
 		expect(store.get(workspaceStateAtom).activeId).toBe("g1");
 		expect(view.getByLabelText("客户 A").getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("右键自定义分组可以改名并写进配置，主分组不给入口", async () => {
+		const { view, store } = renderSwitcher();
+
+		// 主分组没有管理入口：右键不弹面板。
+		fireEvent.contextMenu(view.getByLabelText("workspace.main"));
+		expect(screen.queryByRole("textbox")).toBeNull();
+
+		fireEvent.contextMenu(view.getByLabelText("客户 A"));
+
+		const input = await screen.findByRole("textbox");
+		fireEvent.change(input, { target: { value: "客户 B" } });
+		fireEvent.click(screen.getByText("workspace.save"));
+
+		expect(store.get(workspaceStateAtom).groups[1].name).toBe("客户 B");
+		const persisted = JSON.parse(localStorage.getItem("astravia-desktop-workspaces") ?? "{}");
+		expect(persisted.groups[1].name).toBe("客户 B");
+	});
+
+	it("删除分组后回到主分组，内容不被删除", async () => {
+		const { view, store } = renderSwitcher();
+		store.set(workspaceStateAtom, {
+			groups: [
+				{ id: PRIMARY_WORKSPACE_ID, name: "主空间", icon: "home" },
+				{ id: "g1", name: "客户 A", icon: "rocket" },
+			],
+			assignments: { "project:/work/a": "g1" },
+			activeId: "g1",
+		});
+
+		fireEvent.contextMenu(view.getByLabelText("客户 A"));
+		fireEvent.click(await screen.findByText("workspace.remove"));
+
+		const next = store.get(workspaceStateAtom);
+		expect(next.groups).toHaveLength(1);
+		expect(next.activeId).toBe(PRIMARY_WORKSPACE_ID);
+		expect(next.assignments).toEqual({});
 	});
 });
