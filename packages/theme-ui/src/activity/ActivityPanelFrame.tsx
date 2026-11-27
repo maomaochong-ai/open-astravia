@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react";
+﻿import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
@@ -26,7 +26,7 @@ export function ActivityPanelFrame({
 		<div
 			className={cn(
 				// 只留左边、上边的描边；右边和底边贴内容区。左上角看有无标签占位。
-				"relative z-10 flex min-h-0 flex-1 flex-col overflow-visible border-l border-t border-border bg-muted",
+				"relative z-10 flex min-h-0 flex-1 flex-col overflow-visible border-l border-t border-border bg-card dark:bg-muted",
 				compactTopLeft ? "rounded-tl-md" : "rounded-tl-xl",
 				className,
 			)}

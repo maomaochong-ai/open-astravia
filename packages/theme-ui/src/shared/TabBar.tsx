@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+﻿import { motion } from "motion/react";
 import {
 	useCallback,
 	useEffect,
@@ -203,7 +203,7 @@ function ActiveTabIndicator({
 				<svg
 					viewBox={`0 0 ${geometry.width} ${geometry.height}`}
 					aria-hidden
-					className="absolute top-0 overflow-visible fill-muted stroke-border"
+					className="absolute top-0 overflow-visible fill-card stroke-border dark:fill-muted"
 					data-connected-tab-outline
 					shapeRendering="geometricPrecision"
 					style={{ height: geometry.height, left: -geometry.offsetX, width: geometry.width }}

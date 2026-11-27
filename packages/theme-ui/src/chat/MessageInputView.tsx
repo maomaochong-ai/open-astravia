@@ -55,7 +55,9 @@ export const MessageInputSurface = forwardRef<
 	const surfaceClassName = cn(
 		"input-card relative z-10 overflow-visible border bg-input-bar-bg shadow-[0_8px_28px_-14px_rgb(0_0_0/0.10)] transition-[border-color,box-shadow,transform] duration-200 dark:shadow-none",
 		topConnected ? "rounded-b-[20px] rounded-t-none" : "rounded-[20px]",
-		focused ? "border-primary/20" : "border-border",
+		// 静态描边压到半透明，聚焦只比静态偏一丝主色：满强度的 border-border 在浅色下
+		// 是一道硬边，深色下又会把输入栏框成一个盒子。
+		focused ? "border-primary/10" : "border-border/60 dark:border-border/70",
 		className,
 	);
 

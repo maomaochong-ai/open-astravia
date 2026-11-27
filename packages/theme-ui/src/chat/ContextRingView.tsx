@@ -46,9 +46,9 @@ export function ContextRingView({
 					cy={SIZE / 2}
 					r={RADIUS}
 					fill="none"
-					stroke="var(--secondary, #333)"
+					stroke="var(--muted-foreground, #888)"
 					strokeWidth={STROKE}
-					opacity={0.5}
+					opacity={0.35}
 				/>
 				{isCompacting ? (
 					<circle

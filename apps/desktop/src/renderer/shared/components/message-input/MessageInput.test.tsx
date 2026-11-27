@@ -32,7 +32,10 @@ describe("MessageInput compound primitives", () => {
 
 		const surface = screen.getByTestId("surface");
 		expect(surface.className).toContain("rounded-b-[20px]");
-		expect(surface.className).toContain("border-primary/20");
+		// 聚焦态只比静态态偏一丝主色，不再同时输出静态态的淡边框。
+		const tokens = surface.className.split(" ");
+		expect(tokens).toContain("border-primary/10");
+		expect(tokens).not.toContain("border-border/60");
 		expect(screen.getByTestId("editor").tagName).toBe("SECTION");
 		expect(screen.getByText("Members").tagName).toBe("NAV");
 		expect(
