@@ -372,9 +372,11 @@ export function useProjectActions() {
 			// 默认「对话」项目不允许从列表中移除。
 			if (cwd === store.get(defaultConversationCwdAtom)) return;
 			await window.astravia.project.remove(cwd);
+			// 项目已不存在：把这条归属写回主分组（即删掉记录），不留悬空项。
+			assignWorkspace({ groupId: PRIMARY_WORKSPACE_ID, items: [{ id: cwd, kind: "project" }] });
 			await refreshProjects();
 		},
-		[refreshProjects, store],
+		[assignWorkspace, refreshProjects, store],
 	);
 
 	const archiveProject = useCallback(
