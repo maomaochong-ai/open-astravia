@@ -11,6 +11,7 @@ import {
 	sessionContextMenuAtom,
 	sessionDisplayLabel,
 } from "@shared/store/atoms";
+import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,6 +57,8 @@ export interface DefaultSessionListItemView extends AutomationGroupRowFields {
 	active: boolean;
 	renaming: boolean;
 	running: boolean;
+	/** 会话正在等用户处理；优先于 running 显示等待图标。 */
+	waiting?: boolean;
 	scheduled: boolean;
 	pinned: boolean;
 	iconClassName?: string;
@@ -93,6 +96,7 @@ export function useDefaultSessionListModel({
 	const runningSessionPaths = useAtomValue(runningSessionPathsAtom);
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
+	const waitingSessionPaths = useAtomValue(waitingSessionPathsAtom);
 	const scheduledBasenames = useMemo(() => {
 		const basenames = new Set<string>();
 		for (const path of scheduledSessionPaths) basenames.add(path.slice(path.lastIndexOf("/") + 1));
@@ -187,6 +191,7 @@ export function useDefaultSessionListModel({
 				pinned: pinnedSessionPaths.has(session.path),
 				renaming: isRenaming,
 				running: isRunning,
+				waiting: waitingSessionPaths.has(session.path),
 				scheduled: isSchedule,
 				iconClassName: identity.iconClassName,
 				trailingAvatarUrls: identity.trailingAvatarUrls,
@@ -229,6 +234,7 @@ export function useDefaultSessionListModel({
 		i18n.language,
 		renamingSessionPath,
 		runningSessionPaths,
+		waitingSessionPaths,
 		pinnedSessionPaths,
 		scheduledBasenames,
 		scheduledSessionPaths,
