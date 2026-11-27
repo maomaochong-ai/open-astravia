@@ -1,6 +1,6 @@
 {
 	"name": "@astravia/desktop",
-	"version": "0.6.27",
+	"version": "0.6.28",
 	"description": "Astravia Desktop App",
 	"author": "Astravia",
 	"type": "module",
