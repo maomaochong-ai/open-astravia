@@ -1,7 +1,8 @@
-{
+﻿{
   "workspace.new": "新建工作空间",
   "workspace.defaultName": "新工作空间",
   "workspace.switcherLabel": "工作空间切换",
+  "workspace.main": "主工作空间",
   "workspace.icon": "图标",
   "workspace.setIcon": "更改图标",
   "workspace.current": "当前工作空间：{{name}}",

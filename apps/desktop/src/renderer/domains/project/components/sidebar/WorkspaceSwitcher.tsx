@@ -22,6 +22,9 @@ import { workspaceIconClass } from "@shared/workspace/workspace-icons";
 export function WorkspaceSwitcher(): JSX.Element {
 	const { t } = useTranslation("project");
 	const state = useAtomValue(workspaceStateAtom);
+	// 主分组的名字可能是早年写进配置的中文；界面按语言环境重新取名，不拿持久化值当文案。
+	const labelOf = (group: { id: string; name: string }): string =>
+		group.id === PRIMARY_WORKSPACE_ID ? t("workspace.main") : group.name;
 	const selectWorkspace = useSetAtom(selectWorkspaceAtom);
 	const createWorkspace = useSetAtom(createWorkspaceAtom);
 
@@ -35,8 +38,8 @@ export function WorkspaceSwitcher(): JSX.Element {
 							key={group.id}
 							active={active}
 							aria-pressed={active}
-							aria-label={group.name}
-							title={group.name}
+							aria-label={labelOf(group)}
+							title={labelOf(group)}
 							draggable={group.id !== PRIMARY_WORKSPACE_ID}
 							data-workspace-id={group.id}
 							icon={<span aria-hidden="true" className={cn(workspaceIconClass(group.icon), "size-4 shrink-0")} />}
