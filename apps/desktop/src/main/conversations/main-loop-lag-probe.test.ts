@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { startLoopLagProbe } from "./main-loop-lag-probe";
+import { startLoopLagProbe, tagLoopPhase } from "./main-loop-lag-probe";
 
 /**
  * 阻塞探针只在「主线程被同步工作按住」时报警。这两条边界决定它是否有用：
@@ -33,6 +33,50 @@ describe("主线程阻塞探针", () => {
 			clock += 600;
 			vi.advanceTimersByTime(100);
 			expect(onLag).toHaveBeenLastCalledWith(500, undefined);
+
+			probe.stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("模块级打标也能给阻塞归因，且只消费一次", () => {
+		vi.useFakeTimers();
+		try {
+			let clock = 0;
+			const onLag = vi.fn();
+			const probe = startLoopLagProbe({ intervalMs: 100, lagThresholdMs: 300, now: () => clock, onLag });
+
+			// 不拿探针实例，直接打标：项目扫描、配置读写这些模块就是这么用的。
+			tagLoopPhase("projects-scan");
+			clock += 600;
+			vi.advanceTimersByTime(100);
+			expect(onLag).toHaveBeenCalledWith(500, "projects-scan");
+
+			// 同样只消费一次。
+			clock += 600;
+			vi.advanceTimersByTime(100);
+			expect(onLag).toHaveBeenLastCalledWith(500, undefined);
+
+			probe.stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	// 同一段里既有显式标签又有模块级标签时，以显式为准（调用点最清楚自己是谁）。
+	it("显式标签优先于模块级标签", () => {
+		vi.useFakeTimers();
+		try {
+			let clock = 0;
+			const onLag = vi.fn();
+			const probe = startLoopLagProbe({ intervalMs: 100, lagThresholdMs: 300, now: () => clock, onLag });
+
+			tagLoopPhase("projects-scan");
+			probe.tag("session-get-full-history");
+			clock += 600;
+			vi.advanceTimersByTime(100);
+			expect(onLag).toHaveBeenCalledWith(500, "session-get-full-history");
 
 			probe.stop();
 		} finally {

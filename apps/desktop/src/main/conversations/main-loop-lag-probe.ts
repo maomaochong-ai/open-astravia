@@ -25,6 +25,20 @@ export interface LoopLagProbe {
 	stop(): void;
 }
 
+/**
+ * 全局待消费标签：任意模块都可以打标，不必拿到探针实例。
+ *
+ * 主线程上的同步工作散在主进程各个模块里（项目扫描、会话列表刷新、配置读写），
+ * 把探针实例逐层下传会把依赖图搞乱；改成模块级变量，谁占住主线程谁打标，
+ * 探针在下一条阻塞日志里消费它（只消费一次，避免张冠李戴）。
+ */
+let pendingPhase: string | undefined;
+
+/** 给「接下来这一段同步工作」打标签；不传表示清空（正常返回时用）。 */
+export function tagLoopPhase(label: string | undefined): void {
+	pendingPhase = label;
+}
+
 const DEFAULT_LAG_THRESHOLD_MS = 300;
 const DEFAULT_INTERVAL_MS = 100;
 
@@ -41,6 +55,10 @@ export function startLoopLagProbe(options: LoopLagProbeOptions): LoopLagProbe {
 		expectedAt = at + intervalMs;
 		if (lag < threshold) return;
 		// 标签只消费一次：下一段阻塞默认是「无标签」，避免把旧标签张冠李戴。
+		// 显式标签优先，其次是用模块级打标的那一段。
+		options.onLag(lag, currentTag ?? pendingPhase);
+		currentTag = undefined;
+		pendingPhase = undefined;
 		options.onLag(lag, currentTag);
 		currentTag = undefined;
 	}, intervalMs);
