@@ -364,6 +364,11 @@ export interface SessionHistoryInfo {
 	modifiedAt: number;
 	/** Trimmed preview (~120 chars) of the most recent user/assistant message text. */
 	lastMessagePreview?: string;
+	/**
+	 * 会话文件的创建时间（毫秒）。侧栏「按创建时间」排序用；拿不到时读方一律回退
+	 * `modifiedAt`，所以它是可选的，旧数据不需要迁移。
+	 */
+	createdAt?: number;
 	/** Parent session jsonl path when this session was forked. */
 	parentSessionPath?: string;
 	/** User entry id in the parent session this fork was created from. */

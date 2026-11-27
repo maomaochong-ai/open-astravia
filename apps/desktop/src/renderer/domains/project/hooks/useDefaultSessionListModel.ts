@@ -12,6 +12,7 @@ import {
 	sessionDisplayLabel,
 } from "@shared/store/atoms";
 import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
+import { sidebarSessionSortAtom } from "@shared/store/sidebar-session-view-atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -97,6 +98,12 @@ export function useDefaultSessionListModel({
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
 	const waitingSessionPaths = useAtomValue(waitingSessionPathsAtom);
+	const sessionSort = useAtomValue(sidebarSessionSortAtom);
+	// 按回复时间排序时，运行中或等用户处理的会话提前；按创建时间排时不参与（见 ADR-0195）。
+	const activePaths = useMemo(
+		() => new Set([...runningSessionPaths, ...waitingSessionPaths]),
+		[runningSessionPaths, waitingSessionPaths],
+	);
 	const scheduledBasenames = useMemo(() => {
 		const basenames = new Set<string>();
 		for (const path of scheduledSessionPaths) basenames.add(path.slice(path.lastIndexOf("/") + 1));
@@ -123,8 +130,17 @@ export function useDefaultSessionListModel({
 	const [expandedTaskIds, setExpandedTaskIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 	const ordering = useMemo(
 		() =>
-			buildSidebarSessionOrdering(collapsed.sessions, pinnedSessionPaths, DEFAULT_VISIBLE_DEFAULT_SESSIONS, showAll),
-		[collapsed.sessions, pinnedSessionPaths, showAll],
+			buildSidebarSessionOrdering(
+				collapsed.sessions,
+				pinnedSessionPaths,
+				DEFAULT_VISIBLE_DEFAULT_SESSIONS,
+				showAll,
+				{
+					sort: sessionSort,
+					activePaths,
+				},
+			),
+		[collapsed.sessions, pinnedSessionPaths, showAll, sessionSort, activePaths],
 	);
 	const revealedActiveSessionRef = useRef<string | null>(null);
 	const [prevFilter, setPrevFilter] = useState(filter);
@@ -162,9 +178,19 @@ export function useDefaultSessionListModel({
 			pinnedSessionPaths,
 			DEFAULT_VISIBLE_DEFAULT_SESSIONS,
 			false,
+			{ sort: sessionSort, activePaths },
 		);
 		if (activeIndex >= collapsedOrdering.visible.length) setShowAll(true);
-	}, [activeConversationKey, activeSessionPath, activeTeamSessionId, collapsed, ordering.all, pinnedSessionPaths]);
+	}, [
+		activeConversationKey,
+		activeSessionPath,
+		activeTeamSessionId,
+		collapsed,
+		ordering.all,
+		pinnedSessionPaths,
+		sessionSort,
+		activePaths,
+	]);
 
 	const isClaw = filter === "claw";
 

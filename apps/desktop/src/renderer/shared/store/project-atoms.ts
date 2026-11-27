@@ -69,6 +69,8 @@ export interface SessionInfo {
 	name?: string;
 	firstMessage: string;
 	modifiedAt: number;
+	/** 会话创建时间；宿主拿不到时缺省，读方回退 `modifiedAt`。 */
+	createdAt?: number;
 	/** 宿主显式声明的访问能力；乐观创建的本地条目可能暂未解析。 */
 	access?: RuntimeSessionAccess;
 	/** Parent session jsonl path when this session was forked. */

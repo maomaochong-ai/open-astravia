@@ -513,7 +513,15 @@ async function readSessionHistoryInfo(sessionPath: string, fallbackCwd: string):
 		if (!Number.isFinite(message.timestamp) || message.timestamp <= 0) return latest;
 		return Math.max(latest ?? 0, message.timestamp);
 	}, undefined);
-	const modifiedAt = lastMessageActivityAt ?? (await stat(sessionPath)).mtimeMs;
+	// 创建时间优先取首条消息的时间戳（导图/恢复会改写文件，文件时间不可靠），其次文件创建时间。
+	const firstMessageActivityAt = conversationMessages.reduce<number | undefined>((earliest, message) => {
+		if (!Number.isFinite(message.timestamp) || message.timestamp <= 0) return earliest;
+		return Math.min(earliest ?? Number.MAX_SAFE_INTEGER, message.timestamp);
+	}, undefined);
+	const fileStats = await stat(sessionPath);
+	const modifiedAt = lastMessageActivityAt ?? fileStats.mtimeMs;
+	// Windows 上部分文件系统不填 birthtime（返回 0），那时不给 createdAt，让读方回退。
+	const createdAt = firstMessageActivityAt ?? (fileStats.birthtimeMs > 0 ? fileStats.birthtimeMs : undefined);
 	return {
 		id: header.sessionId,
 		path: resolve(sessionPath),
@@ -522,6 +530,7 @@ async function readSessionHistoryInfo(sessionPath: string, fallbackCwd: string):
 		name: document.name,
 		firstMessage,
 		modifiedAt,
+		...(createdAt === undefined ? {} : { createdAt }),
 		lastMessagePreview,
 		parentSessionPath: document.identity.parentSessionPath,
 		parentEntryId: document.identity.parentEntryId,
@@ -588,6 +597,7 @@ async function recoverDamagedSessionHistoryInfo(
 			cwd: fallbackCwd,
 			firstMessage: NO_MESSAGES_PLACEHOLDER,
 			modifiedAt: stats.mtimeMs,
+			...(stats.birthtimeMs > 0 ? { createdAt: stats.birthtimeMs } : {}),
 		};
 	} catch {
 		return undefined;

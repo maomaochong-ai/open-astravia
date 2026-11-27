@@ -14,6 +14,7 @@ import {
 	sessionDisplayLabel,
 } from "@shared/store/atoms";
 import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
+import { sidebarSessionSortAtom } from "@shared/store/sidebar-session-view-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,6 +91,12 @@ export function useProjectGroupModel({
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const scheduledSessionPaths = useAtomValue(scheduledSessionPathsAtom);
 	const waitingSessionPaths = useAtomValue(waitingSessionPathsAtom);
+	const sessionSort = useAtomValue(sidebarSessionSortAtom);
+	// 按回复时间排序时，运行中或等用户处理的会话提前；按创建时间排时不参与（见 ADR-0195）。
+	const activePaths = useMemo(
+		() => new Set([...runningSessionPaths, ...waitingSessionPaths]),
+		[runningSessionPaths, waitingSessionPaths],
+	);
 	const scheduledBasenames = useMemo(() => {
 		const basenames = new Set<string>();
 		for (const path of scheduledSessionPaths) basenames.add(path.slice(path.lastIndexOf("/") + 1));
@@ -108,8 +115,17 @@ export function useProjectGroupModel({
 	const [expandedTaskIds, setExpandedTaskIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 	const ordering = useMemo(
 		() =>
-			buildSidebarSessionOrdering(collapsed.sessions, pinnedSessionPaths, DEFAULT_VISIBLE_SESSIONS, showAllSessions),
-		[collapsed.sessions, pinnedSessionPaths, showAllSessions],
+			buildSidebarSessionOrdering(
+				collapsed.sessions,
+				pinnedSessionPaths,
+				DEFAULT_VISIBLE_SESSIONS,
+				showAllSessions,
+				{
+					sort: sessionSort,
+					activePaths,
+				},
+			),
+		[collapsed.sessions, pinnedSessionPaths, showAllSessions, sessionSort, activePaths],
 	);
 
 	useEffect(() => {
@@ -145,9 +161,19 @@ export function useProjectGroupModel({
 			pinnedSessionPaths,
 			DEFAULT_VISIBLE_SESSIONS,
 			false,
+			{ sort: sessionSort, activePaths },
 		);
 		if (activeIndex >= collapsedOrdering.visible.length) setShowAllSessions(true);
-	}, [activeConversationKey, activeSessionPath, activeTeamSessionId, collapsed, ordering.all, pinnedSessionPaths]);
+	}, [
+		activeConversationKey,
+		activeSessionPath,
+		activeTeamSessionId,
+		collapsed,
+		ordering.all,
+		pinnedSessionPaths,
+		sessionSort,
+		activePaths,
+	]);
 
 	const displayName = project.name ?? pathBasename(project.cwd);
 	const projectType = project.type;

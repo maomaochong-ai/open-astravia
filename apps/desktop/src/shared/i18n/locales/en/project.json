@@ -1,18 +1,18 @@
 {
-  "workspace.new": "New workspace",
-  "workspace.defaultName": "New workspace",
-  "workspace.switcherLabel": "Switch workspace",
-  "workspace.main": "Main workspace",
-  "workspace.more": "More workspaces",
-  "workspace.edit": "Edit workspace",
-  "workspace.editorDescription": "Give it a name and an icon; you can switch to it from the bottom of the sidebar.",
-  "workspace.cancel": "Cancel",
-  "workspace.nameLabel": "Name",
-  "workspace.save": "Save",
-  "workspace.remove": "Delete",
-  "workspace.icon": "Icon",
-  "workspace.setIcon": "Change icon",
-  "workspace.current": "Current workspace: {{name}}",
+	"workspace.new": "New workspace",
+	"workspace.defaultName": "New workspace",
+	"workspace.switcherLabel": "Switch workspace",
+	"workspace.main": "Main workspace",
+	"workspace.more": "More workspaces",
+	"workspace.edit": "Edit workspace",
+	"workspace.editorDescription": "Give it a name and an icon; you can switch to it from the bottom of the sidebar.",
+	"workspace.cancel": "Cancel",
+	"workspace.nameLabel": "Name",
+	"workspace.save": "Save",
+	"workspace.remove": "Delete",
+	"workspace.icon": "Icon",
+	"workspace.setIcon": "Change icon",
+	"workspace.current": "Current workspace: {{name}}",
 	"sidebar": {
 		"nav": {
 			"newSession": "New Session",
@@ -91,6 +91,11 @@
 			"weeks": "{{n}}w",
 			"months": "{{n}}mo",
 			"years": "{{n}}y"
+		},
+		"view": {
+			"sortButton": "Sort by: {{mode}}",
+			"sortUpdated": "Last reply",
+			"sortCreated": "Date created"
 		}
 	},
 	"filterTabs": {

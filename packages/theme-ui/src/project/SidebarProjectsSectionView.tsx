@@ -8,6 +8,8 @@ export interface SidebarProjectsSectionViewProps {
 		toolbar?: string;
 	};
 	filterSelect: ReactNode;
+	/** 排序/分组等视图设置入口；与「新建项目」并排放在标题行右侧。 */
+	viewMenu?: ReactNode;
 	addProjectMenu: ReactNode;
 	panel: ReactNode;
 }
@@ -16,6 +18,7 @@ export function SidebarProjectsSectionView({
 	className,
 	classNames,
 	filterSelect,
+	viewMenu,
 	addProjectMenu,
 	panel,
 }: SidebarProjectsSectionViewProps): JSX.Element {
@@ -27,7 +30,10 @@ export function SidebarProjectsSectionView({
 				style={{ position: "relative", zIndex: 20 }}
 			>
 				{filterSelect}
-				{addProjectMenu}
+				<div className="flex shrink-0 items-center gap-1">
+					{viewMenu}
+					{addProjectMenu}
+				</div>
 			</div>
 			{panel}
 		</div>
