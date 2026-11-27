@@ -115,6 +115,20 @@ export function AgentSettingsView({ model, imageGeneration, runtimeConfiguration
 				</SettingRow>
 			</SettingSection>
 
+			{/* 输入预测属于个人使用习惯，不属于实验特性：单独放在「个性化」里，开关位置不会随实验列表调整。 */}
+			<SettingSection title="" section={SETTINGS_SECTION["agent-personalization"]}>
+				<SettingRow
+					title={model.labels.inputPrediction}
+					description={model.labels.inputPredictionDescription}
+					border={false}
+				>
+					<Switch
+						checked={model.promptPredictionEnabled}
+						onCheckedChange={model.actions.togglePromptPrediction}
+					/>
+				</SettingRow>
+			</SettingSection>
+
 			<ImageGenerationSettingsSection model={imageGeneration} />
 
 			<div>
@@ -124,15 +138,6 @@ export function AgentSettingsView({ model, imageGeneration, runtimeConfiguration
 						description={model.labels.appOpDescription}
 					>
 						<Switch checked={model.astraviaCliEnabled} onCheckedChange={model.actions.toggleAstraviaCli} />
-					</SettingRow>
-					<SettingRow
-						title={model.labels.inputPrediction}
-						description={model.labels.inputPredictionDescription}
-					>
-						<Switch
-							checked={model.promptPredictionEnabled}
-							onCheckedChange={model.actions.togglePromptPrediction}
-						/>
 					</SettingRow>
 					<SettingRow
 						title={model.labels.agentSkill}
