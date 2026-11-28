@@ -1,4 +1,4 @@
-import { PatchDiff } from "@pierre/diffs/react";
+import { PatchDiff, Virtualizer } from "@pierre/diffs/react";
 import type { ReactNode } from "react";
 import { Component, useMemo } from "react";
 import { parseDiff } from "../git/parseDiff";
@@ -27,13 +27,23 @@ class DiffErrorBoundary extends Component<{ patch: string; children: ReactNode }
 	}
 }
 
-/** Shared highlighted diff and fallback for working changes and commit history. */
+/**
+ * Shared highlighted diff and fallback for working changes and commit history.
+ *
+ * `virtualize` 只渲染视口附近的行。折行的高度取决于面板宽度，没有虚拟化时每次宽度变化
+ * （拖分隔条、折叠侧栏、缩放窗口）都要在主线程重排整份 patch——几千行就是每帧几十毫秒，
+ * 而插件面板与宿主共用同一个渲染进程，整窗都会卡。虚拟化后这个代价只与视口有关。
+ *
+ * 它要求容器有确定高度：虚拟化元素自己变成滚动容器，所以只在面板已经定高时传它。
+ */
 export function PatchContent({
 	patch,
 	diffStyle = "unified",
+	virtualize = false,
 }: {
 	patch: string;
 	diffStyle?: "unified" | "split";
+	virtualize?: boolean;
 }): JSX.Element {
 	const mode = useHostMode();
 	const parsed = useMemo(() => parseDiff(patch), [patch]);
@@ -58,9 +68,10 @@ export function PatchContent({
 	} as React.CSSProperties;
 
 	if (parsed.binary || parsed.lines.length === 0) return <DiffView patch={patch} />;
+	const diff = <PatchDiff patch={patch} options={options} style={diffCssVars} disableWorkerPool />;
 	return (
 		<DiffErrorBoundary patch={patch}>
-			<PatchDiff patch={patch} options={options} style={diffCssVars} disableWorkerPool />
+			{virtualize ? <Virtualizer className="h-full overflow-auto">{diff}</Virtualizer> : diff}
 		</DiffErrorBoundary>
 	);
 }
