@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import type { SidebarNavigationProps } from "@astravia/desktop-theme-ui/sidebar";
+import type { SidebarNavigationProps } from "@astravia-org/theme-ui/sidebar";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { XianxiaSidebarNavigation } from "./XianxiaSidebarNavigation";
 
@@ -18,7 +18,7 @@ vi.mock("@astravia-org/theme-sdk/pages", () => ({
 	}),
 }));
 
-vi.mock("@astravia/desktop-theme-ui/sidebar", () => ({
+vi.mock("@astravia-org/theme-ui/sidebar", () => ({
 	SidebarNavigation: ({ indicatorBounds, items, setItemRef }: SidebarNavigationProps) => (
 		<nav data-indicator-top={indicatorBounds?.top ?? "unset"}>
 			{items.map((item, index) => (

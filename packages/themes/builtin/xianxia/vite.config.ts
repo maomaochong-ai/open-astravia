@@ -18,8 +18,6 @@ export default defineConfig({
 			publicPath: "auto",
 			dts: false,
 			shared: {
-				"@astravia/desktop-theme-ui/app-shell": { singleton: true, import: false, requiredVersion: "*" },
-				"@astravia/desktop-theme-ui/sidebar": { singleton: true, import: false, requiredVersion: "*" },
 				"@astravia-org/theme-sdk": { singleton: true, import: false, requiredVersion: "*" },
 				"@astravia-org/theme-sdk/pages": { singleton: true, import: false, requiredVersion: "*" },
 				"@astravia-org/theme-sdk/routing": { singleton: true, import: false, requiredVersion: "*" },
