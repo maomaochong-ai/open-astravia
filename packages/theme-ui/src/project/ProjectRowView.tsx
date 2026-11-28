@@ -1,7 +1,8 @@
 import { cn } from "@astravia-org/ui/utils";
-import type { JSX, Ref } from "react";
+import { useId, type JSX, type Ref } from "react";
 import { RunningPulseDot } from "../sidebar/RunningPulseDot";
 import { SidebarSectionTriggerLabel } from "../sidebar/SidebarSectionTriggerLabel";
+import { WaitingPulseBadge } from "../sidebar/WaitingPulseBadge";
 import { PROJECT_TYPE_ICONS, type ProjectTypeIconKey, REMOTE_PROJECT_ICON } from "./types";
 
 export interface ProjectRowViewProps {
@@ -9,6 +10,10 @@ export interface ProjectRowViewProps {
 	displayName: string;
 	expanded: boolean;
 	hasRunning: boolean;
+	/** 组内有会话正等着用户处理；优先于运行灯。 */
+	hasWaiting?: boolean;
+	/** 展开后仍在取会话：无障碍上标 busy。 */
+	loading?: boolean;
 	isActive: boolean;
 	newSessionTitle: string;
 	onCollapse: () => void;
@@ -31,7 +36,9 @@ export function ProjectRowView({
 	displayName,
 	expanded,
 	hasRunning,
+	hasWaiting = false,
 	isActive,
+	loading = false,
 	newSessionTitle,
 	onCollapse,
 	onExpand,
@@ -45,6 +52,7 @@ export function ProjectRowView({
 	remoteTitle,
 	rowRef,
 }: ProjectRowViewProps): JSX.Element {
+	const labelId = useId();
 	return (
 		<div
 			ref={rowRef}
@@ -67,6 +75,9 @@ export function ProjectRowView({
 					onNavigateProject();
 				}}
 				className="relative flex shrink-0 items-center justify-center"
+				aria-labelledby={labelId}
+				aria-expanded={expanded}
+				aria-busy={expanded && loading}
 			>
 				<span
 					className={cn(
@@ -74,7 +85,7 @@ export function ProjectRowView({
 						"h-4 w-4 text-foreground",
 					)}
 				/>
-				{hasRunning && <RunningPulseDot />}
+				{hasWaiting ? <WaitingPulseBadge /> : hasRunning ? <RunningPulseDot /> : null}
 			</button>
 			<button
 				type="button"
@@ -90,7 +101,9 @@ export function ProjectRowView({
 					isActive ? "font-semibold text-foreground" : "text-foreground",
 				)}
 			>
-				<SidebarSectionTriggerLabel label={displayName} open={expanded} />
+				<span id={labelId}>
+					<SidebarSectionTriggerLabel label={displayName} open={expanded} />
+				</span>
 			</button>
 			<div className="relative flex shrink-0 items-center">
 				{remote && (

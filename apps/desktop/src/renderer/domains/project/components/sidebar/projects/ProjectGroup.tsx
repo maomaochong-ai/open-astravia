@@ -95,6 +95,9 @@ export const ProjectGroup = memo(function ProjectGroup(props: ProjectGroupProps)
 				displayName: model.displayName,
 				expanded: model.expanded,
 				hasRunning: model.hasRunning,
+				// 组标题的角标：只要这一组里有会话在等用户，就用琥珀问号盖住运行灯。
+				hasWaiting: model.sessionViews.some((session) => session.waiting),
+				loading: props.sessionsLoading,
 				isActive: model.isActive,
 				newSessionTitle: model.newSessionTitle,
 				onCollapse: model.actions.collapse,
