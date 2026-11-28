@@ -125,11 +125,8 @@ export function DiagnosticsExportDialogView({
 							<span className="icon-[mdi--close] h-4 w-4" />
 						</button>
 
-						<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-							<div
-								aria-hidden
-								className="h-[150px] w-full bg-[radial-gradient(120%_140%_at_20%_0%,var(--primary)_0%,color-mix(in_srgb,var(--primary)_45%,var(--popover))_45%,var(--popover)_100%)]"
-							/>
+						<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]">
+							<DiagnosticsBanner />
 
 							<div className="px-7 pt-5 pb-5">
 								<p className="text-[11px] font-semibold tracking-[0.08em] text-primary uppercase">
@@ -140,7 +137,7 @@ export function DiagnosticsExportDialogView({
 								</h3>
 								<p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{labels.description}</p>
 
-								<div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3">
+								<div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/8 px-4 py-3">
 									<span className="mt-0.5 icon-[mdi--shield-check-outline] h-4 w-4 shrink-0 text-primary" />
 									<p className="text-[12.5px] leading-relaxed text-foreground/90">{labels.noCollection}</p>
 								</div>
@@ -167,7 +164,7 @@ export function DiagnosticsExportDialogView({
 											key={step}
 											className="flex items-start gap-3 rounded-2xl border border-border/70 bg-muted/40 px-4 py-3"
 										>
-											<span className="mt-px inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[12px] font-semibold text-primary tabular-nums">
+											<span className="mt-px inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/12 text-[12px] font-semibold text-primary tabular-nums">
 												{index + 1}
 											</span>
 											<p className="min-w-0 flex-1 text-[13px] leading-6 text-foreground">{step}</p>
@@ -227,5 +224,19 @@ export function DiagnosticsExportDialogView({
 				</motion.div>
 			)}
 		</AnimatePresence>
+	);
+}
+
+/**
+ * 静态横幅：上游用一张像素风插画位图，本仓按「资产自持」原则改画等效渐变——
+ * 尺寸、位置与遮罩行为与上游一致（`aspect-[8/3]` 通栏），但不引入外部位图。
+ * 纯装饰，读屏跳过。
+ */
+function DiagnosticsBanner(): JSX.Element {
+	return (
+		<div
+			aria-hidden
+			className="block aspect-[8/3] w-full bg-[radial-gradient(120%_140%_at_20%_0%,var(--primary)_0%,color-mix(in_srgb,var(--primary)_45%,var(--popover))_45%,var(--popover)_100%)]"
+		/>
 	);
 }

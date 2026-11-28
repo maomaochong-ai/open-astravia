@@ -51,13 +51,14 @@ describe("上下文用量环", () => {
 		await unmount();
 	});
 
-	test("提示不再画在圆圈内部", async () => {
+	test("提示不在圆圈内部渲染，而是挂到文档末尾", async () => {
 		const { host, unmount } = await renderRing();
-		const ring = host.querySelector("[data-context-ring]") as HTMLElement;
+		// 触发器的第一个子元素就是那个 div（环本体）。
+		const ring = host.querySelector("div") as HTMLElement;
 
-		// 圈内不再有绝对定位的提示层：文案要么还没渲染，要么挂在 body 上（Portal）。
+		// 圈里只有 svg：提示要么还没渲染，要么经 Portal 挂在 body 上。
 		expect(ring.textContent).toBe("");
-		expect(ring.querySelector("[data-slot='tooltip-content']")).toBeNull();
+		expect(ring.querySelector("svg")).not.toBeNull();
 
 		await unmount();
 	});

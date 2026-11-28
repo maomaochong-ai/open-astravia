@@ -1,4 +1,5 @@
 import { Button } from "@astravia-org/ui";
+import type { MouseEvent } from "react";
 import { memo, useEffect, useState } from "react";
 import { CodeBlock } from "./CodeBlock";
 import type { MarkdownCodeBlockProps } from "./definition";
@@ -31,7 +32,12 @@ function DiagramAction({
 	icon: string;
 	disabled?: boolean;
 	onClick: () => void;
-}): JSX.Element {
+}) {
+	const handle = (event: MouseEvent<HTMLButtonElement>) => {
+		event.preventDefault();
+		event.stopPropagation();
+		onClick();
+	};
 	return (
 		<Button
 			variant="ghost"
@@ -39,12 +45,8 @@ function DiagramAction({
 			aria-label={label}
 			title={label}
 			disabled={disabled}
+			onClick={handle}
 			className="text-muted-foreground hover:text-foreground"
-			onClick={(event) => {
-				event.preventDefault();
-				event.stopPropagation();
-				onClick();
-			}}
 		>
 			<span className={`${icon} h-4 w-4`} />
 		</Button>
@@ -76,7 +78,6 @@ export const MermaidBlock = memo(function MermaidBlock(props: MarkdownCodeBlockP
 			cancelled = true;
 		};
 	}, [host, active, live, source, oversized, code, attempt]);
-
 	const current = result?.key === code ? result : undefined;
 	const dark = theme === "dark";
 	// 屏幕上：深色垫灰底；导出：始终白底。两者都补上固有尺寸，否则 `<img>` 只剩默认小框。
@@ -90,10 +91,8 @@ export const MermaidBlock = memo(function MermaidBlock(props: MarkdownCodeBlockP
 		const timer = setTimeout(() => setAction(null), 1500);
 		return () => clearTimeout(timer);
 	}, [action, setAction]);
-
 	const showing = !(source || live || oversized || !host || current?.svg === null);
 	const diagram = labels.diagram ?? "Diagram";
-
 	return (
 		<CodeBlock.Root {...props}>
 			<CodeBlock.Copy>

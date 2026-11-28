@@ -1,19 +1,20 @@
-import { type JSX, useState } from "react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@astravia-org/ui/tooltip";
+import { Tooltip as TooltipPrimitive } from "radix-ui";
+import type { JSX } from "react";
 
 const SIZE = 16;
 const STROKE = 3;
 const RADIUS = (SIZE - STROKE) / 2;
-/** 周长：用量模型按同一个口径算 dashoffset，所以它必须是对外契约。 */
-export const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const SPIN_ARC = CIRCUMFERENCE * 0.25;
 
 /**
  * 空着那段（轨道）的颜色与浓度。
  *
- * 不用 --secondary：它在多数主题里与输入栏底色只差几级，再乘 50% 铺上去等于没画，用户看不出
- * 圈里还剩多少。--muted-foreground 是各主题都保证与表面拉得开的文字级灰，取 35% 后深浅两套
- * 配色与全部内置主题都稳定落在 1.6~2.0:1——是一道看得见的槽，又压不过 --primary 画的进度弧。
+ * 不用 --secondary：它在多数主题里与输入栏底色只差几级（深色约 1.0~1.1:1），再乘 50%
+ * 铺上去等于没画，用户看不出圈里还剩多少。--muted-foreground 是各主题都保证与表面拉得
+ * 开的文字级灰，取 35% 后深浅两套配色与全部内置主题都稳定落在 1.6~2.0:1——是一道看得
+ * 见的槽，又压不过 --primary 画的进度弧。透明度留在属性上而不是写进 color-mix，是为了
+ * 让半透明输入栏、插件浮层下面透出的东西都照常参与合成。
  */
 const TRACK_STROKE = "var(--muted-foreground, #888)";
 const TRACK_OPACITY = 0.35;
@@ -31,11 +32,11 @@ export interface ContextRingViewProps {
 }
 
 /**
- * 上下文用量环：一圈底色轨道 + 一段进度弧，悬停时在旁边给出精确用量。
+ * 提示走 Radix Portal 挂到 body，不在圈内做绝对定位。
  *
- * 提示走 Portal（见 `@astravia-org/ui/tooltip`）：这个环贴在输入栏右端，圈内绝对定位的提示
- * 既会被输入栏的圆角裁掉，也压不过右邻的活动面板，靠提 z-index 救不回来。挂出文档流后两端
- * 都不成立；只对齐到圈的右缘（`align="end"`），长文案往左伸，不去挤面板。
+ * 输入栏所在的列带 `isolate` 与 `overflow-clip`（见 DefaultChatView 的 layout 注释），
+ * 圈内绝对定位的元素既会被那圈裁掉、也压不过右邻的活动面板，靠提 z-index 救不回来；
+ * 挂出文档流后两端都不成立。只对齐到圈的右缘（align end），长文案往左伸，不去挤面板。
  */
 export function ContextRingView({
 	percent: _percent,
@@ -45,17 +46,11 @@ export function ContextRingView({
 	tooltip,
 	className,
 }: ContextRingViewProps): JSX.Element {
-	// 悬停由 Radix 管理；这里只保留一份 state 供按住/拖拽时保持打开（无障碍聚焦同理）。
-	const [open, setOpen] = useState(false);
-
 	return (
-		<TooltipProvider>
-			<Tooltip open={open} onOpenChange={setOpen}>
-				<TooltipTrigger asChild>
-					<div
-						className={`relative flex items-center cursor-default${className ? ` ${className}` : ""}`}
-						data-context-ring
-					>
+		<TooltipPrimitive.Provider delayDuration={200}>
+			<TooltipPrimitive.Root>
+				<TooltipPrimitive.Trigger asChild>
+					<div className={`relative flex items-center cursor-default${className ? ` ${className}` : ""}`}>
 						<svg
 							width={SIZE}
 							height={SIZE}
@@ -98,11 +93,24 @@ export function ContextRingView({
 							)}
 						</svg>
 					</div>
-				</TooltipTrigger>
-				<TooltipContent side="top" align="end">
-					{tooltip}
-				</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
+				</TooltipPrimitive.Trigger>
+				<TooltipPrimitive.Portal>
+					<TooltipPrimitive.Content
+						side="top"
+						align="end"
+						sideOffset={8}
+						className="pointer-events-none z-50 whitespace-nowrap rounded-md px-2 py-1 text-[11px] text-foreground"
+						style={{
+							background: "var(--secondary, #2a2a2a)",
+							boxShadow: "0 2px 8px rgba(0,0,0,0.3)",
+						}}
+					>
+						{tooltip}
+					</TooltipPrimitive.Content>
+				</TooltipPrimitive.Portal>
+			</TooltipPrimitive.Root>
+		</TooltipPrimitive.Provider>
 	);
 }
+
+export { CIRCUMFERENCE };
