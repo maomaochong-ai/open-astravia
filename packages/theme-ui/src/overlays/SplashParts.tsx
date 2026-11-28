@@ -51,6 +51,8 @@ export interface SplashInputHeaderProps {
 		ComponentPropsWithoutRef<"input">,
 		"value" | "onChange" | "placeholder" | "disabled" | "aria-label" | "aria-invalid"
 	>;
+	/** 输入框右侧的附加内容，例如当前快捷键的键帽。 */
+	readonly trailing?: ReactNode;
 	/** 挂载后自动聚焦，默认开启：进入这一步后的第一个动作就是打字。 */
 	readonly autoFocus?: boolean;
 }
@@ -68,6 +70,7 @@ export function SplashInputHeader({
 	invalid,
 	inputRef,
 	inputProps,
+	trailing,
 	autoFocus = true,
 }: SplashInputHeaderProps): JSX.Element {
 	const ownRef = useRef<HTMLInputElement | null>(null);
@@ -119,6 +122,7 @@ export function SplashInputHeader({
 				}}
 				className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-60"
 			/>
+			{trailing}
 		</div>
 	);
 }
