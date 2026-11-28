@@ -93,12 +93,13 @@
 			"years": "{{n}}y"
 		},
 		"view": {
-			"sortButton": "Sort by: {{mode}}",
 			"sortUpdated": "Last reply",
 			"sortCreated": "Date created",
-			"groupingButton": "Grouping: {{mode}}",
 			"groupByProject": "By project",
-			"flat": "All conversations"
+			"flat": "All conversations",
+			"menu": "Conversation view",
+			"grouping": "Grouping",
+			"sort": "Sort by"
 		}
 	},
 	"filterTabs": {

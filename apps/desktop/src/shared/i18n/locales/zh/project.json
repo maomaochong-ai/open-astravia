@@ -93,12 +93,13 @@
 			"years": "{{n}}年"
 		},
 		"view": {
-			"sortButton": "排序方式：{{mode}}",
 			"sortUpdated": "按回复时间",
 			"sortCreated": "按创建时间",
-			"groupingButton": "分组方式：{{mode}}",
 			"groupByProject": "按项目分组",
-			"flat": "平铺所有会话"
+			"flat": "平铺所有会话",
+			"menu": "会话显示设置",
+			"grouping": "分组方式",
+			"sort": "排序方式"
 		}
 	},
 	"filterTabs": {
