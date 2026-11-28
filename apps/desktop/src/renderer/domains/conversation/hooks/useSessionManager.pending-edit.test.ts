@@ -168,7 +168,7 @@ it("陈旧的编辑态不会替换上一条消息，而是按普通消息发送"
 	const { pendingMessageEditAtom } = await import("@shared/store/atoms");
 
 	// 模拟「编辑态残留」：entryId 指向另一条消息（例如切会话前编辑过、或原消息已被替换）。
-	store.set(pendingMessageEditAtom, { entryId: "entry-from-another-session" });
+	store.set(pendingMessageEditAtom, { entryId: "entry-from-another-session", mode: "replace" });
 	const replaceLastUserMessage = sessionApi.replaceLastUserMessage as ReturnType<typeof vi.fn>;
 	replaceLastUserMessage.mockImplementation(async () => {
 		throw new Error("entry not found");
@@ -188,7 +188,7 @@ it("编辑态指向当前最后一条用户消息时，仍然替换而不是追�
 	const store = await mountConversation("改写后的问题");
 	const { pendingMessageEditAtom } = await import("@shared/store/atoms");
 
-	store.set(pendingMessageEditAtom, { entryId: "entry-u1" });
+	store.set(pendingMessageEditAtom, { entryId: "entry-u1", mode: "replace" });
 	const replaceLastUserMessage = sessionApi.replaceLastUserMessage as ReturnType<typeof vi.fn>;
 
 	await act(async () => {
@@ -204,7 +204,7 @@ it("替换失败时结束编辑态并把文字退回输入框，不再吞掉后�
 	const store = await mountConversation("要保留的文字");
 	const { inputValueAtom, pendingMessageEditAtom } = await import("@shared/store/atoms");
 
-	store.set(pendingMessageEditAtom, { entryId: "entry-u1" });
+	store.set(pendingMessageEditAtom, { entryId: "entry-u1", mode: "replace" });
 	const replaceLastUserMessage = sessionApi.replaceLastUserMessage as ReturnType<typeof vi.fn>;
 	replaceLastUserMessage.mockImplementation(async () => {
 		throw new Error("runtime busy");

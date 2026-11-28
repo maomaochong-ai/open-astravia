@@ -272,6 +272,14 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					});
 				}
 				try {
+					if (pendingEdit.mode === "branch") {
+						// 更早的一条：从它之前长出一条新分支，原消息及其之后的内容留在旧分支上。
+						await window.astravia.session.navigateForEdit(session.runtimeId, pendingEdit.entryId);
+					} else {
+						// 中止刚结束时 runtime 偶发还在收尾，替换会撞上一次瞬时拒绝；
+						// 这类失败对用户毫无信息量，重试即可，不必让他看到一条「连接失败」。
+						await replaceLastUserMessageWithRetry(session.runtimeId, pendingEdit.entryId);
+					}
 					// 中止刚结束时 runtime 偶发还在收尾，替换会撞上一次瞬时拒绝；
 					// 这类失败对用户毫无信息量，重试即可，不必让他看到一条「连接失败」。
 					await replaceLastUserMessageWithRetry(session.runtimeId, pendingEdit.entryId);
@@ -280,7 +288,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					store.set(pendingMessageEditAtom, null);
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
-					console.error("[useSessionManager.sendMessage] replaceLastUserMessage failed:", err);
+					console.error("[useSessionManager.sendMessage] rewinding to the edited message failed:", err);
 					// 替换失败时把文字退回输入框，并结束编辑态：留着编辑态的话，用户下一次
 					// 发送会再次尝试替换同一条消息——失败了继续失败，成功则删掉别的轮次，
 					// 而输入框里的新内容永远发不出去。

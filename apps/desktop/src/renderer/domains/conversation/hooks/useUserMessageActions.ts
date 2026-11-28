@@ -16,6 +16,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat, isUserImageFile } from "../services/chat-service";
 import { dispatchConversationFeed } from "../services/conversation-feed-store";
+import { canEditUserMessage, isEditingUserMessage, messageEditMode } from "../services/message-edit";
 import { getSessionRuntimeWhenReady } from "../services/session-runtime-readiness";
 import { cancelStagedPendingSessionSend, restoreStagedPendingSessionSend } from "../services/staged-new-session-send";
 
@@ -154,10 +155,9 @@ export function useUserMessageEditAction({
 	const { t } = useTranslation("chat");
 	const pendingEdit = useAtomValue(pendingMessageEditAtom);
 	const setConfirmDialog = useSetAtom(confirmDialogAtom);
-	const available = enabled && isLastUserMessage;
-	const pending = Boolean(
-		pendingEdit && isLastUserMessage && (!message.entryId || pendingEdit.entryId === message.entryId),
-	);
+	const available = canEditUserMessage({ enabled, isLastUserMessage, entryId: message.entryId });
+	const mode = messageEditMode(isLastUserMessage);
+	const pending = isEditingUserMessage(pendingEdit, message.entryId, isLastUserMessage);
 	const fill = useCallback(
 		async (target: Promise<ActiveSession | null>) => {
 			let entryId = message.entryId;
@@ -181,9 +181,9 @@ export function useUserMessageEditAction({
 			}
 			if (!entryId) return;
 			fillInputFromUserMessage(message);
-			getDefaultStore().set(pendingMessageEditAtom, { entryId });
+			getDefaultStore().set(pendingMessageEditAtom, { entryId, mode });
 		},
-		[message],
+		[message, mode],
 	);
 	const onEdit = useCallback(() => {
 		const target = getSessionRuntimeWhenReady();
@@ -205,7 +205,7 @@ export function useUserMessageEditAction({
 		start();
 	}, [fill, pending, setConfirmDialog, t]);
 
-	return { available, onEdit, pending };
+	return { available, mode, onEdit, pending };
 }
 
 export function useUserMessageHistoryActions({

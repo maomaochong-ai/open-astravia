@@ -924,8 +924,9 @@
 		"edit": {
 			"pendingHint": "Editing the last message — send to replace the original message and reply",
 			"overwriteDraftTitle": "Overwrite current draft?",
-			"overwriteDraftBody": "The input already has content. Editing the last message will replace your draft.",
-			"overwriteDraftConfirm": "Overwrite and edit"
+			"overwriteDraftBody": "The composer already has content. Editing this message will replace the draft.",
+			"overwriteDraftConfirm": "Overwrite and edit",
+			"pendingBranchHint": "Editing an earlier message. Sending re-answers from here and keeps the later conversation as another version."
 		},
 		"interrupt": {
 			"editTitle": "Interrupt this turn?",

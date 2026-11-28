@@ -133,7 +133,7 @@ describe("message extension workflows", () => {
 		act(() => {
 			store.set(activeSessionAtom, { ...session, runtimeId: "runtime-b", sessionPath: "C:/b.jsonl" });
 			store.set(inputValueAtom, "New draft");
-			store.set(pendingMessageEditAtom, { entryId: "entry-b" });
+			store.set(pendingMessageEditAtom, { entryId: "entry-b", mode: "replace" });
 		});
 		view.unmount();
 		await act(async () => {
@@ -144,7 +144,7 @@ describe("message extension workflows", () => {
 		expect(onAbortEdit).not.toHaveBeenCalled();
 		expect(openSession).not.toHaveBeenCalled();
 		expect(store.get(inputValueAtom)).toBe("New draft");
-		expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry-b" });
+		expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry-b", mode: "replace" });
 	});
 
 	it("stages an edit without changing history, then forks through the session extension", async () => {
@@ -155,7 +155,7 @@ describe("message extension workflows", () => {
 		);
 		fireEvent.click(screen.getByRole("button", { name: "编辑" }));
 		await waitFor(() => expect(store.get(inputValueAtom)).toBe("Original message"));
-		expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry-a" });
+		expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry-a", mode: "replace" });
 		expect(store.get(chatMessagesAtom)).toEqual([message]);
 		fireEvent.click(screen.getByRole("button", { name: "分叉为新会话" }));
 		await waitFor(() => expect(openSession).toHaveBeenCalledWith("C:/repo", "C:/fork.jsonl"));

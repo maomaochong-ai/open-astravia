@@ -10,11 +10,17 @@ import { createContext, useContext } from "react";
  * a child that only mounts when the capability exists.
  */
 export interface UserMessageCommands {
-	/** Replace the last user message: fills the composer, replaced on send. */
+	/** 在输入框里编辑用户消息：最后一条在发送时就地替换，更早的一条在发送时分支。 */
 	readonly useEdit: (
 		message: ConversationUserMessageViewModel,
 		isLastUserMessage: boolean,
-	) => { readonly available: boolean; readonly pending: boolean; readonly onEdit: () => void };
+	) => {
+		readonly available: boolean;
+		readonly pending: boolean;
+		/** 发送时如何改写历史；`branch` 把后续对话保留成兄弟分支。 */
+		readonly mode?: "replace" | "branch";
+		readonly onEdit: () => void;
+	};
 	/** Switch between sibling branches and fork a new conversation from a message. */
 	readonly useHistory: (message: ConversationUserMessageViewModel) => {
 		readonly canSwitch: boolean;

@@ -922,8 +922,9 @@
 		"edit": {
 			"pendingHint": "正在编辑最后一条消息，发送后将替换原消息和回复",
 			"overwriteDraftTitle": "覆盖当前输入？",
-			"overwriteDraftBody": "输入框中已有内容。继续编辑最后一条消息将覆盖当前草稿。",
-			"overwriteDraftConfirm": "覆盖并编辑"
+			"overwriteDraftBody": "输入框中已有内容。继续编辑这条消息将覆盖当前草稿。",
+			"overwriteDraftConfirm": "覆盖并编辑",
+			"pendingBranchHint": "正在编辑较早的消息，发送后从这里重新回答，原来的后续对话保留为另一个版本"
 		},
 		"interrupt": {
 			"editTitle": "中断当前会话？",

@@ -81,11 +81,15 @@ export type {
 } from "@shared/conversation";
 
 /**
- * Pending replacement of the latest user message. The destructive backend change
- * runs on send (not on click), so cancelling the edit has no session side effects.
+ * 正在输入框里编辑的一条用户消息。历史变更发生在**发送**时（不是点编辑时），所以取消编辑
+ * 对会话没有任何副作用。
+ *
+ * - `replace`：最后一条用户消息，它和它的回复就地替换；
+ * - `branch`：更早的一条，从它的父节点长出一条兄弟分支，原消息及其之后的内容留在旧分支上。
  */
 export interface PendingMessageEdit {
 	entryId: string;
+	mode: "replace" | "branch";
 }
 
 export interface ActiveSession {
