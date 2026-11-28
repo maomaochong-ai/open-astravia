@@ -49,6 +49,11 @@ export interface CommandMenuViewLabels {
 	readonly emptyHint: string;
 	readonly loading: string;
 	readonly title: string;
+	/** 右下角操作按钮组的无障碍名称。 */
+	readonly actionsLabel: string;
+	/** 左下角「新会话」按钮文案。 */
+	readonly newSession: string;
+	/** 上方向下选择只靠方向键，这个文案留给需要读出来的场景。 */
 	readonly hintNavigate: string;
 	readonly hintSelect: string;
 	readonly hintClose: string;

@@ -401,6 +401,8 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 			emptyHint: t("commandMenu.emptyHint"),
 			loading: t("commandMenu.loading"),
 			title: t("commandMenu.title"),
+			actionsLabel: t("commandMenu.actionsLabel"),
+			newSession: t("commandMenu.newSession"),
 			hintNavigate: t("commandMenu.hintNavigate"),
 			hintSelect: t("commandMenu.hintSelect"),
 			hintClose: t("commandMenu.hintClose"),

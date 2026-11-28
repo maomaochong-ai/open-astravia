@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, type JSX, type RefObject } from "react";
 import { CommandMenuRow } from "./CommandMenuRow";
 import type { CommandMenuGroupView, CommandMenuViewLabels } from "./command-menu-types";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
+import { detectKbdPlatform, resolveKbdKeys } from "../shared/kbd-keys";
+import { Kbd } from "../shared/Kbd";
 import { SplashPanel } from "./SplashPanel";
 
 /**
@@ -31,6 +34,15 @@ export interface CommandMenuViewProps {
 	readonly onHoverItem: (id: string) => void;
 	readonly onActivateItem: (id: string) => void;
 	readonly onClose: () => void;
+	/** 给了就在左下角显示「新会话」图标按钮。 */
+	readonly onNewSession?: () => void;
+	readonly newSessionShortcut?: string;
+}
+
+/** 悬停提示里的快捷键文字，例如 mac 上的「⌘N」、Windows 上的「Ctrl N」。 */
+function formatKbdTitle(keys: string): string {
+	const platform = detectKbdPlatform();
+	return resolveKbdKeys(keys, platform).join(platform === "mac" ? "" : " ");
 }
 
 export function CommandMenuView({
@@ -45,6 +57,8 @@ export function CommandMenuView({
 	onHoverItem,
 	onActivateItem,
 	onClose,
+	onNewSession,
+	newSessionShortcut,
 }: CommandMenuViewProps): JSX.Element {
 	const rowRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -88,22 +102,60 @@ export function CommandMenuView({
 		</div>
 	);
 
-	const footer = (
-		<div className="flex h-8 shrink-0 items-center gap-3 border-t border-border/60 px-3.5 text-[11px] text-muted-foreground/80">
-			<span>{labels.hintNavigate}</span>
-			<span>{labels.hintSelect}</span>
-			<span className="ml-auto">{labels.hintClose}</span>
+	/*
+	 * 操作提示做成浮在列表底部的两组按钮（复用通用 ButtonGroup 的玻璃胶囊），既是提示也能点：
+	 * 左边「新会话」（只有图标），右边「打开」作用于当前选中项、「关闭」等同 esc；左右对称。
+	 * 上下选择只靠方向键，不占一个按钮。外层不接收指针，按钮之间的空隙仍能滚动 / 点到列表。
+	 */
+	const actions = (
+		<div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between gap-2">
+			{onNewSession ? (
+				<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS}>
+					<ButtonGroupItem
+						onClick={onNewSession}
+						aria-label={labels.newSession}
+						title={newSessionShortcut ? `${labels.newSession} (${formatKbdTitle(newSessionShortcut)})` : labels.newSession}
+						icon={<span aria-hidden="true" className="icon-[solar--pen-new-square-linear] size-4" />}
+					/>
+				</ButtonGroup>
+			) : (
+				<span />
+			)}
+			<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS} aria-label={labels.actionsLabel}>
+				<ButtonGroupItem
+					disabled={!selectedId}
+					onClick={() => {
+						if (selectedId) onActivateItem(selectedId);
+					}}
+					label={
+						<span className="inline-flex items-center gap-2">
+							{labels.hintSelect}
+							<Kbd keys="enter" size="sm" variant="flat" />
+						</span>
+					}
+				/>
+				<ButtonGroupItem
+					onClick={onClose}
+					label={
+						<span className="inline-flex items-center gap-2">
+							{labels.hintClose}
+							<Kbd keys="esc" size="sm" variant="flat" />
+						</span>
+					}
+				/>
+			</ButtonGroup>
 		</div>
 	);
 
 	return (
-		<SplashPanel open={open} onClose={onClose} label={labels.title} width="640px" header={header} footer={footer}>
-			<div
-				id="command-menu-list"
-				role="listbox"
-				aria-label={labels.title}
-				className="min-h-0 max-h-[min(420px,56vh)] overflow-y-auto overscroll-contain px-1.5 py-1.5"
-			>
+		<SplashPanel open={open} onClose={onClose} label={labels.title} width="640px" header={header}>
+			<div className="relative">
+				<div
+					id="command-menu-list"
+					role="listbox"
+					aria-label={labels.title}
+					className="min-h-0 max-h-[min(420px,56vh)] overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-14"
+				>
 				{groups.map((group) => {
 					if (group.items.length === 0 && !group.loading) return null;
 					return (
@@ -144,6 +196,8 @@ export function CommandMenuView({
 						<span className="text-[11px] text-muted-foreground">{labels.emptyHint}</span>
 					</div>
 				)}
+				</div>
+				{actions}
 			</div>
 		</SplashPanel>
 	);

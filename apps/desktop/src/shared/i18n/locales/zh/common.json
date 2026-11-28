@@ -1122,7 +1122,9 @@
 		"sessionStatus": {
 			"running": "在转",
 			"waiting": "等你处理"
-		}
+		},
+		"actionsLabel": "面板操作",
+		"newSession": "新会话"
 	},
 	"diagnosticsExport": {
 		"eyebrow": "诊断与反馈",

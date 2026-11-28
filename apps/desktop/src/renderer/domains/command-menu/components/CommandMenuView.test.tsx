@@ -16,6 +16,8 @@ const labels = {
 	emptyHint: "Try a different keyword",
 	loading: "Searching sessions",
 	title: "Command Menu",
+	actionsLabel: "Actions",
+	newSession: "New session",
 	hintNavigate: "↑↓ Navigate",
 	hintSelect: "↵ Open",
 	hintClose: "esc Close",
@@ -108,7 +110,9 @@ describe("CommandMenuView", () => {
 		];
 		render(<CommandMenuView {...props({ groups })} />);
 
-		const rendered = screen.getAllByRole("group").map((node) => node.getAttribute("aria-label"));
+		// 页脚那两组操作按钮同样是 role=group，这里只看列表里的结果分组。
+		const list = document.getElementById("command-menu-list");
+		const rendered = [...(list?.querySelectorAll("[role='group']") ?? [])].map((node) => node.getAttribute("aria-label"));
 		expect(rendered).toEqual(["Projects", "Sessions", "Settings"]);
 	});
 
