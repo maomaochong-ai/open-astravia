@@ -229,7 +229,8 @@
 		"create": "Create",
 		"emptyError": "Please enter a project name",
 		"invalidError": "Project name cannot contain special characters",
-		"duplicateError": "A project with this name already exists"
+		"duplicateError": "A project with this name already exists",
+		"failedTitle": "Could not create project"
 	},
 	"update": {
 		"newVersion": "New version {{version}} available — click to download in the background",

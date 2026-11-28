@@ -147,7 +147,16 @@ export function useAddProjectMenuModel(): {
 			),
 		confirmNewProject: (name: string) => {
 			setOpen(false);
-			void createProject(name);
+			// 必须接住拒绝：创建会失败于目录已存在、名称竞态、权限或磁盘只读，而列表要等刷新后
+			// 才出现新项目。不接住时弹窗照常关闭、什么也没发生，用户只看到「新建项目失败」。
+			void createProject(name).catch((error: unknown) => {
+				setConfirm({
+					title: t("newProjectDialog.failedTitle"),
+					message: error instanceof Error ? error.message : String(error),
+					variant: "danger",
+					onConfirm: () => {},
+				});
+			});
 		},
 		confirmGitClone: (path: string) => {
 			setOpen(false);

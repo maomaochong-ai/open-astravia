@@ -253,7 +253,8 @@
 		"create": "创建",
 		"emptyError": "请输入项目名称",
 		"invalidError": "项目名称不能包含特殊字符",
-		"duplicateError": "已存在同名项目"
+		"duplicateError": "已存在同名项目",
+		"failedTitle": "新建项目失败"
 	},
 	"update": {
 		"newVersion": "发现新版本 {{version}}，点击后台下载",
