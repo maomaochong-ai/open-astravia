@@ -143,6 +143,7 @@ export const fmtMultiplier = themeUi.fmtMultiplier;
 export const ProviderIcon = themeUi.ProviderIcon;
 export const PROVIDER_ICONS = themeUi.PROVIDER_ICONS;
 export const getProviderIcon = themeUi.getProviderIcon;
+export const SegmentedControl = themeUi.SegmentedControl;
 `);
 	}
 	if (moduleName === "ui" || moduleName === "astravia-ui") {

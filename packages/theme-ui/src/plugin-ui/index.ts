@@ -34,3 +34,5 @@ export { SettingHeading, SettingRow, SettingSection } from "../settings/SettingC
 export type { MultiplierTagProps } from "../shared/MultiplierTag";
 export { fmtMultiplier, MultiplierTag } from "../shared/MultiplierTag";
 export { getProviderIcon, PROVIDER_ICONS, ProviderIcon } from "../shared/provider-icon";
+export type { SegmentedControlItem, SegmentedControlProps } from "../shared/SegmentedControl";
+export { SegmentedControl } from "../shared/SegmentedControl";
