@@ -68,7 +68,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 			onScrollRef={setScrollEl}
 			scrollElement={scrollEl}
 			projectsSection={
-				showProjectsRegion ? (
+				showProjectsRegion && props.projectsOpen !== false ? (
 					<ProjectGroupsSection model={model} scrollParent={scrollEl} />
 				) : null
 			}

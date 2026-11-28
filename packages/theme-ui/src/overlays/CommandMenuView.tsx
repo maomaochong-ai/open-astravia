@@ -154,7 +154,7 @@ export function CommandMenuView({
 					id="command-menu-list"
 					role="listbox"
 					aria-label={labels.title}
-					className="min-h-0 max-h-[min(420px,56vh)] overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-14"
+					className="min-h-0 max-h-[min(460px,60vh)] overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-14 scroll-pt-10 scroll-pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-56px),transparent)]"
 				>
 				{groups.map((group) => {
 					if (group.items.length === 0 && !group.loading) return null;

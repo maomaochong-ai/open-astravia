@@ -55,6 +55,7 @@ export function SidebarProjectsSection(props: SidebarProjectsSectionProps): JSX.
 			addProjectMenu={<AddProjectMenu reveal="hover" />}
 			panel={
 				<ProjectsPanel
+					projectsOpen={open}
 					defaultSessionListClassName={props.classNames?.list}
 					filter={props.filter}
 					onOpenSession={props.onOpenSession}

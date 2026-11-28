@@ -9,6 +9,8 @@ import type { SidebarSessionGrouping } from "@shared/store/sidebar-session-view-
 import type { SidebarConversationInfo } from "../../../../services/sidebar-conversation-projection";
 
 export interface ProjectsPanelProps {
+	/** 项目区标题行的折叠状态；false 时只留标题，不渲染项目列表。 */
+	readonly projectsOpen?: boolean;
 	defaultSessionListClassName?: string;
 	filter: SidebarFilter;
 	onOpenSession: (cwd: string, sessionPath?: string, executionMode?: SessionExecutionMode) => Promise<void>;

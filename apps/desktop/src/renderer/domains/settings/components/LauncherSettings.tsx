@@ -21,28 +21,42 @@ export function LauncherSettings(): JSX.Element {
 	const action = shortcuts.shortcutActions.find((item) => item.id === LAUNCHER_SHORTCUT_ID);
 
 	// 缩影：三组示意数据，与真实面板的分组同名同色，用户打开后能对上号。
+	// 缩影：与上游同一组示意数据（两条进行中 + 一条最近项目），状态与真实面板同名同色。
 	const previewGroups: LauncherPreviewGroupView[] = [
 		{
 			label: t("launcher.preview.inProgress"),
 			rows: [
-				{ icon: "icon-[solar--chat-round-linear]", title: t("launcher.preview.waitingTitle"), meta: t("launcher.preview.waitingMeta"), status: "waiting" },
-				{ icon: "icon-[solar--bolt-linear]", title: t("launcher.preview.runningTitle"), meta: t("launcher.preview.runningMeta"), status: "running" },
+				{
+					icon: "icon-[solar--chat-round-linear]",
+					title: t("launcher.preview.waitingSession"),
+					meta: t("launcher.preview.waitingMeta"),
+					status: "waiting",
+				},
+				{
+					icon: "icon-[solar--bolt-linear]",
+					title: t("launcher.preview.runningSession"),
+					meta: t("launcher.preview.runningMeta"),
+					status: "running",
+				},
 			],
 		},
 		{
 			label: t("launcher.preview.recent"),
 			rows: [
-				{ icon: "icon-[solar--folder-with-files-linear]", title: t("launcher.preview.recentTitle"), meta: t("launcher.preview.recentMeta") },
-				{ icon: "icon-[solar--document-text-linear]", title: t("launcher.preview.recentDocTitle"), meta: t("launcher.preview.recentDocMeta"), status: "unread" },
+				{
+					icon: "icon-[solar--folder-with-files-linear]",
+					title: t("launcher.preview.recentProject"),
+					meta: t("launcher.preview.recentMeta"),
+				},
 			],
 		},
 	];
 
 	const features = [
+		{ icon: "icon-[solar--bolt-linear]", title: t("launcher.features.active.title"), description: t("launcher.features.active.description") },
 		{ icon: "icon-[solar--magnifer-linear]", title: t("launcher.features.search.title"), description: t("launcher.features.search.description") },
 		{ icon: "icon-[solar--add-circle-linear]", title: t("launcher.features.newSession.title"), description: t("launcher.features.newSession.description") },
-		{ icon: "icon-[solar--folder-with-files-linear]", title: t("launcher.features.project.title"), description: t("launcher.features.project.description") },
-		{ icon: "icon-[solar--bolt-linear]", title: t("launcher.features.action.title"), description: t("launcher.features.action.description") },
+		{ icon: "icon-[solar--widget-4-linear]", title: t("launcher.features.plugins.title"), description: t("launcher.features.plugins.description") },
 	];
 
 	return (

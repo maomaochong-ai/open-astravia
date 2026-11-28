@@ -1353,9 +1353,9 @@
 			"open": "打开",
 			"close": "关闭",
 			"status": {
-				"waiting": "等你处理",
-				"running": "在转",
-				"unread": "未读"
+				"waiting": "等你回答",
+				"running": "运行中",
+				"unread": "刚完成"
 			}
 		},
 		"featuresTitle": "启动器能做什么",

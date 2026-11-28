@@ -40,6 +40,8 @@ export function CommandMenu({ onOpenSession }: CommandMenuProps): JSX.Element {
 			onHoverItem={model.onHoverItem}
 			onActivateItem={model.onActivateItem}
 			onClose={model.onClose}
+			onNewSession={model.onNewSession}
+			newSessionShortcut={model.newSessionShortcut}
 		/>
 	);
 }

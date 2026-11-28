@@ -1121,7 +1121,8 @@
 		},
 		"sessionStatus": {
 			"running": "Running",
-			"waiting": "Waiting for you"
+			"waiting": "Waiting for you",
+			"unread": "Just finished"
 		},
 		"actionsLabel": "Panel actions",
 		"newSession": "New session"

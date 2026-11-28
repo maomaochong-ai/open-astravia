@@ -1356,7 +1356,7 @@
 			"status": {
 				"waiting": "Waiting for you",
 				"running": "Running",
-				"unread": "Unread"
+				"unread": "Just finished"
 			}
 		},
 		"featuresTitle": "What the launcher does",

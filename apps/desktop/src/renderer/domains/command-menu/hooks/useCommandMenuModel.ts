@@ -1,11 +1,13 @@
 import type { CommandMenuGroupView, CommandMenuViewLabels } from "@astravia-org/theme-ui/overlays";
 import type { InstalledPlugin, SkillInfo } from "@preload/api";
+import { newSessionTarget } from "@shared/app-shell/new-session-route";
 import { PLUGIN_HOSTED_ROUTE_PATH } from "@shared/hosted-routes/hosted-route-descriptors";
 import { isMac, isWindows } from "@shared/lib/platform";
 import { getEffectiveShortcut, loadShortcutBindings } from "@shared/lib/shortcuts";
 import { useShortcutScope } from "@shared/shortcuts";
 import {
 	commandMenuOpenAtom,
+	defaultConversationCwdAtom,
 	isPersonalModeAtom,
 	pluginWorkspaceViewsAtom,
 	projectsAtom,
@@ -14,6 +16,7 @@ import {
 } from "@shared/store/atoms";
 import { authUserAtom } from "@shared/store/auth-atoms";
 import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
+import { spaceOf, spacesAtom } from "@shared/store/spaces";
 import { selectWorkspaceAtom, workspaceGroupOfAtom } from "@shared/workspace/workspace-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -71,6 +74,9 @@ export interface CommandMenuModel {
 	readonly open: boolean;
 	readonly query: string;
 	readonly groups: readonly CommandMenuGroupView[];
+	/** 底部「新会话」按钮的落点；未提供时视图不显示该按钮。 */
+	readonly onNewSession?: () => void;
+	readonly newSessionShortcut?: string;
 	readonly selectedId: string | null;
 	readonly labels: CommandMenuViewLabels;
 	readonly suppressSelectionAnimation: boolean;
@@ -130,6 +136,21 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 	const { t } = useTranslation("common");
 	const { t: tSettings } = useTranslation("settings");
 	const navigate = useNavigate();
+	const spaces = useAtomValue(spacesAtom);
+	const setSpaces = useSetAtom(spacesAtom);
+	/**
+	 * 打开项目/会话前，先把侧栏切到它所属的工作空间。
+	 *
+	 * 用户可能停在别的空间里从搜索打开一个会话：不切回去的话，会话打开了，侧栏却仍显示
+	 * 另一个空间的项目列表，回头找不到它。归属用「没有记录 = 主空间」，与侧栏一致。
+	 */
+	const revealSpaceItem = useCallback(
+		(item: { kind: "project" | "conversation"; key: string }) => {
+			const owner = spaceOf(spaces, item);
+			if (owner !== spaces.selected) setSpaces({ ...spaces, selected: owner });
+		},
+		[setSpaces, spaces],
+	);
 
 	const [open, setOpen] = useAtom(commandMenuOpenAtom);
 	const [query, setQuery] = useState("");
@@ -264,11 +285,19 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		setSelectedId(null);
 		setSuppressSelectionAnimation(true);
 	}, [setOpen]);
+	// 命令面板的「新会话」：用默认对话项目作落点，和侧栏加号走同一条规范路由。
+	const defaultCwd = useAtomValue(defaultConversationCwdAtom);
+	const newSessionShortcut = getEffectiveShortcut("new-session", {});
+	const onNewSession = useCallback(() => {
+		close();
+		if (defaultCwd) void navigate(newSessionTarget(defaultCwd));
+	}, [close, defaultCwd, navigate]);
 
 	const runAction = useCallback(
 		(action: CommandMenuAction) => {
 			switch (action.kind) {
 				case "openProject": {
+					revealSpaceItem({ kind: "project", key: action.cwd });
 					// 用户选中项目是想继续干活，不是想看项目概览：落到最新一条会话上。
 					// listSessions 是本地调用，且只在真的选中某个项目时才发一次。
 					void (async () => {
@@ -414,6 +443,8 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		open,
 		query,
 		groups,
+		onNewSession,
+		newSessionShortcut,
 		selectedId,
 		labels,
 		suppressSelectionAnimation,
