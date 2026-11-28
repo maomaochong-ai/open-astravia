@@ -167,7 +167,7 @@ export function SplashFooter({ children, className }: { children: ReactNode; cla
 		<div
 			className={cn(
 				// 唯一保留分隔线的地方，并用与面板不同的底色把操作区托出来。
-				"flex min-h-8 shrink-0 items-center gap-3 border-t border-border/60 bg-muted/50 px-3.5 py-1",
+				"flex min-h-9 shrink-0 items-center gap-3 border-t border-foreground/[0.06] px-3.5 py-1.5 dark:border-white/[0.07]",
 				"text-[11px] text-muted-foreground/80",
 				className,
 			)}

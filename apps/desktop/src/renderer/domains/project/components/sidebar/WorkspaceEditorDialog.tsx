@@ -98,9 +98,9 @@ export function WorkspaceEditorDialog({
 				if (!open) onClose();
 			}}
 		>
-			<DialogContent className="max-w-[min(460px,calc(100%-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(700px,calc(100%-2rem))] sm:grid-cols-[240px_minmax(0,1fr)]">
+			<DialogContent className="max-w-[min(460px,calc(100%-2rem))] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[min(700px,calc(100%-2rem))] sm:grid-cols-[240px_minmax(0,1fr)]">
 				{/* 插画绝对定位铺满左列，高度只跟表单走，不让图片的原始比例撑高对话框。 */}
-				<div aria-hidden className="relative hidden sm:block">
+				<div aria-hidden className="relative hidden self-stretch overflow-hidden sm:block">
 					<img
 						src={spaceEditorIllustrationUrl}
 						alt=""

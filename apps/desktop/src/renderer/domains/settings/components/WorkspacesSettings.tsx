@@ -89,7 +89,7 @@ export function WorkspacesSettings(): JSX.Element {
 					>
 						<span
 							aria-hidden="true"
-							className="icon-[solar--hamburger-menu-linear] size-4 shrink-0 cursor-grab text-muted-foreground/60"
+							className="icon-[solar--menu-dots-vertical-bold] size-4 shrink-0 cursor-grab text-muted-foreground/60"
 						/>
 						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
 							{iconOf(space.icon)}
@@ -104,29 +104,6 @@ export function WorkspacesSettings(): JSX.Element {
 								onClick={() => setEditor({ id: space.id })}
 							>
 								<span className="icon-[solar--pen-2-linear] size-3.5" aria-hidden="true" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon-xs"
-								aria-label={t("workspaces.removeNamed", { name: space.name })}
-								title={t("workspaces.removeNamed", { name: space.name })}
-								onClick={() =>
-									setSpaces((current) => ({
-										spaces: current.spaces.filter((item) => item.id !== space.id),
-										selected: current.selected === space.id ? MAIN_SPACE : current.selected,
-										projects: Object.fromEntries(
-											Object.entries(current.projects).filter(([, owner]) => owner !== space.id),
-										),
-										conversations: Object.fromEntries(
-											Object.entries(current.conversations).filter(([, owner]) => owner !== space.id),
-										),
-										locations: Object.fromEntries(
-											Object.entries(current.locations).filter(([key]) => key !== space.id),
-										),
-									}))
-								}
-							>
-								<span className="icon-[solar--trash-bin-minimalistic-linear] size-3.5" aria-hidden="true" />
 							</Button>
 						</div>
 					</div>

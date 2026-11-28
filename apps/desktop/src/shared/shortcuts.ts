@@ -56,7 +56,7 @@ export const SHORTCUT_ACTIONS = [
 		id: "open-command-menu",
 		labelKey: "shortcutOpenCommandMenuLabel",
 		descriptionKey: "shortcutOpenCommandMenuDesc",
-		defaultShortcut: "mod+k",
+		defaultShortcut: "mod+t",
 		scope: "app",
 	},
 	{
