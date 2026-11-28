@@ -126,10 +126,6 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 					className={cn(item.icon, "relative size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
 				/>
 			)}
-			{/* 状态说明跟在行尾，让「未读 / 在转 / 等你处理」在不用图标语言时也读得出来。 */}
-			{item.statusLabel ? (
-				<span className="shrink-0 text-[10px] text-muted-foreground">{item.statusLabel}</span>
-			) : null}
 			<span className="flex min-w-0 flex-1 items-baseline gap-2">
 				{/*
 				 * 标题不参与收缩（shrink-0），只受 max-w 约束：标题和副标题都可收缩时，
@@ -144,6 +140,17 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 					</span>
 				)}
 			</span>
+			{item.status && item.statusLabel && (
+				// 状态说明跟在标题之后、徽标之前：读得出来的同时不抢行首图标的视觉重量。
+				<span
+					className={cn(
+						"relative shrink-0 text-[11px]",
+						item.status === "waiting" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+					)}
+				>
+					{item.statusLabel}
+				</span>
+			)}
 			{item.badge && (
 				<span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground">
 					{item.badge}

@@ -96,7 +96,7 @@ export function LauncherSettingsView({
 			<section className="mb-8 overflow-hidden rounded-2xl border border-border bg-card">
 				<div className="relative px-6 pt-10 pb-8">
 					<LiquidBackdrop />
-					<LauncherPreview groups={previewGroups} labels={labels} shortcut={shortcut} formatShortcut={formatShortcut} />
+					<LauncherPreview groups={previewGroups} labels={labels} shortcut={shortcut} />
 				</div>
 				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
 					<p className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -156,12 +156,10 @@ function LauncherPreview({
 	groups,
 	labels,
 	shortcut,
-	formatShortcut,
 }: {
 	groups: readonly LauncherPreviewGroupView[];
 	labels: LauncherSettingsViewLabels;
 	shortcut: string;
-	formatShortcut: (shortcut: string) => string;
 }): JSX.Element {
 	return (
 		<div
@@ -178,10 +176,10 @@ function LauncherPreview({
 					trailing={<Kbd keys={shortcut} size="xs" className="mr-1" />}
 					autoFocus={false}
 				/>
-				<div className="max-h-[168px] overflow-hidden px-1 pb-12">
+				<div className="relative px-1.5 pt-1.5 pb-14">
 					{groups.map((group) => (
 						<div key={group.label} className="pb-1">
-							<div className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{group.label}</div>
+							<div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground/70">{group.label}</div>
 							{group.rows.map((row, index) => (
 								<CommandMenuRow
 									key={`${group.label}-${row.title}`}
@@ -233,10 +231,6 @@ function LauncherPreview({
 					</ButtonGroup>
 				</div>
 			</div>
-			{/* 缩影右下角的快捷键提示，说明真实面板里能直接打字搜索。 */}
-			<span className="pointer-events-none absolute right-3 bottom-0 text-[10px] text-muted-foreground/70">
-				{formatShortcut(shortcut)}
-			</span>
 		</div>
 	);
 }

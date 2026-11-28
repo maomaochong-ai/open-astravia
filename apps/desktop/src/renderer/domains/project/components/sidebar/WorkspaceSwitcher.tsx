@@ -1,4 +1,4 @@
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astravia-org/ui";
@@ -7,6 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popove
 import { cn } from "@astravia-org/ui/utils";
 import { chromeButtonGroupVariant } from "@astravia-org/theme-ui/shared";
 import { MAIN_SPACE, MAIN_SPACE_ICON, reorderSpace, SPACE_ICONS, selectSpace, spacesAtom } from "@shared/store/spaces";
+import { spaceActivityAtom } from "@shared/workspace/space-activity-atom";
+import { RunningPulseDot } from "@astravia-org/theme-ui/sidebar/RunningPulseDot";
+import { WaitingPulseBadge } from "@astravia-org/theme-ui/sidebar/WaitingPulseBadge";
 import type { SpaceIcon } from "@shared/store/spaces";
 import { WorkspaceEditorDialog } from "./WorkspaceEditorDialog";
 
@@ -17,6 +20,26 @@ interface SpaceListItem {
 	id: string;
 	name: string;
 	icon: SpaceIcon;
+}
+
+/** 空间图标 + 右上角状态角标：等待优先（问号），其次运行（呼吸圆点）；两者都没有就是普通图标。 */
+function SpaceGlyphWithStatus({
+	spaceId,
+	icon,
+	activity,
+}: {
+	spaceId: string;
+	icon: SpaceIcon;
+	activity: ReadonlyMap<string, { running: number; waiting: number }>;
+}): JSX.Element {
+	const totals = activity.get(spaceId);
+	if (!totals || (totals.running === 0 && totals.waiting === 0)) return <SpaceGlyph icon={icon} />;
+	return (
+		<span className="relative flex items-center justify-center">
+			<SpaceGlyph icon={icon} />
+			{totals.waiting > 0 ? <WaitingPulseBadge /> : <RunningPulseDot />}
+		</span>
+	);
 }
 
 /** 图标本体：solar 图标类名，或一个 emoji 字符。 */
@@ -42,6 +65,7 @@ export function WorkspaceSwitcher(): JSX.Element {
 	const [slots, setSlots] = useState(4);
 	const [open, setOpen] = useState(false);
 	const [editor, setEditor] = useState<{ id?: string } | null>(null);
+	const activity = useAtomValue(spaceActivityAtom);
 
 	useEffect(() => {
 		if (!row.current || typeof ResizeObserver === "undefined") return;
@@ -79,7 +103,7 @@ export function WorkspaceSwitcher(): JSX.Element {
 						aria-label={space.name}
 						title={space.name}
 						data-workspace-id={space.id}
-						icon={<SpaceGlyph icon={space.icon} />}
+						icon={<SpaceGlyphWithStatus spaceId={space.id} icon={space.icon} activity={activity} />}
 						draggable={space.id !== MAIN_SPACE}
 						onDragStart={(event) => event.dataTransfer.setData(DRAG_TYPE, space.id)}
 						onDragOver={(event) => event.preventDefault()}
