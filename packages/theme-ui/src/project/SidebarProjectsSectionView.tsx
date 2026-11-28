@@ -31,7 +31,11 @@ export function SidebarProjectsSectionView({
 			>
 				{filterSelect}
 				<div className="flex shrink-0 items-center gap-1">
-					{viewMenu}
+					{/* 视图设置平时不占视觉：与参照实现一样，鼠标进入标题行或键盘聚焦时才出现；
+					    菜单展开时按钮失焦但仍要保持可见，否则点开菜单后它自己消失。 */}
+					<div className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 has-[[aria-expanded='true']]:opacity-100 [&:has([aria-expanded='true'])]:opacity-100">
+						{viewMenu}
+					</div>
 					{addProjectMenu}
 				</div>
 			</div>
