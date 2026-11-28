@@ -18,19 +18,33 @@ import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { APP_ICON_IDS, type AppIconId } from "@/shared/app-icon";
+import { APP_ICON_GROUPS, type AppIconGroupId, type AppIconId } from "@/shared/app-icon";
 import { isAppearanceUiThemeEnabled } from "@/shared/feature-flags";
 import type { LanguagePreference } from "@/shared/i18n/config";
 import { UI_ZOOM_DEFAULT, UI_ZOOM_STEPS, uiZoomStepIndex } from "@/shared/ui-zoom";
+import appIconPreview_architect from "../assets/app-icons/architect.png";
+import appIconPreview_auditor from "../assets/app-icons/auditor.png";
+import appIconPreview_binary from "../assets/app-icons/binary.png";
+import appIconPreview_black from "../assets/app-icons/black.png";
 import appIconPreview_coding from "../assets/app-icons/coding.png";
 import appIconPreview_cook from "../assets/app-icons/cook.png";
+import appIconPreview_dark from "../assets/app-icons/dark.png";
 import appIconPreview_default from "../assets/app-icons/default.png";
 import appIconPreview_design from "../assets/app-icons/design.png";
+import appIconPreview_ermine from "../assets/app-icons/ermine.png";
+import appIconPreview_executor from "../assets/app-icons/executor.png";
 import appIconPreview_game from "../assets/app-icons/game.png";
+import appIconPreview_light from "../assets/app-icons/light.png";
+import appIconPreview_optimizer from "../assets/app-icons/optimizer.png";
 import appIconPreview_read from "../assets/app-icons/read.png";
+import appIconPreview_red from "../assets/app-icons/red.png";
+import appIconPreview_researcher from "../assets/app-icons/researcher.png";
+import appIconPreview_router from "../assets/app-icons/router.png";
 import appIconPreview_sleep from "../assets/app-icons/sleep.png";
 import appIconPreview_sport from "../assets/app-icons/sport.png";
 import appIconPreview_study from "../assets/app-icons/study.png";
+import appIconPreview_synthesizer from "../assets/app-icons/synthesizer.png";
+import appIconPreview_translator from "../assets/app-icons/translator.png";
 import appIconPreview_travel from "../assets/app-icons/travel.png";
 import appIconPreview_work from "../assets/app-icons/work.png";
 import defaultThemePreview from "../assets/default.webp";
@@ -39,6 +53,20 @@ import xianxiaThemePreview from "../assets/xianxia.webp";
 /** 设置页预览图：build 下同名 id 才是真正套用的资源，这里只要缩略图。 */
 const APP_ICON_PREVIEWS: Record<AppIconId, string> = {
 	default: appIconPreview_default,
+	dark: appIconPreview_dark,
+	light: appIconPreview_light,
+	red: appIconPreview_red,
+	black: appIconPreview_black,
+	binary: appIconPreview_binary,
+	ermine: appIconPreview_ermine,
+	router: appIconPreview_router,
+	researcher: appIconPreview_researcher,
+	architect: appIconPreview_architect,
+	executor: appIconPreview_executor,
+	auditor: appIconPreview_auditor,
+	optimizer: appIconPreview_optimizer,
+	synthesizer: appIconPreview_synthesizer,
+	translator: appIconPreview_translator,
 	coding: appIconPreview_coding,
 	design: appIconPreview_design,
 	work: appIconPreview_work,
@@ -120,6 +148,12 @@ export interface AppearanceAppIconOption {
 	preview: string;
 }
 
+export interface AppearanceAppIconGroup {
+	id: AppIconGroupId;
+	label: string;
+	options: AppearanceAppIconOption[];
+}
+
 export interface AppearanceFontOption<T extends string = UiFontFamily> {
 	active: boolean;
 	hint: string;
@@ -173,7 +207,7 @@ export interface AppearanceSettingsModel {
 	mode: ThemeMode;
 	modeOptions: AppearanceModeOption[];
 	narrow: boolean;
-	appIconOptions: AppearanceAppIconOption[];
+	appIconGroups: AppearanceAppIconGroup[];
 	ornamentId: OrnamentId;
 	ornamentOptions: AppearanceOrnamentOption[];
 	fontOptions: AppearanceFontOption[];
@@ -286,13 +320,17 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 
 	const { family: font, setFamily: setFont } = useUiFont();
 	const { factor: uiZoomFactor, setFactor: setUiZoomFactor, reset: resetUiZoomFactor } = useUiZoom();
-	const appIconOptions = useMemo<AppearanceAppIconOption[]>(
+	const appIconGroups = useMemo<AppearanceAppIconGroup[]>(
 		() =>
-			APP_ICON_IDS.map((id) => ({
-				id,
-				active: appIconId === id,
-				label: t(`appIcon_${id}`),
-				preview: APP_ICON_PREVIEWS[id],
+			APP_ICON_GROUPS.map((group) => ({
+				id: group.id,
+				label: t(`appIconGroup_${group.id}`),
+				options: group.icons.map((id) => ({
+					id,
+					active: appIconId === id,
+					label: t(`appIcon_${id}`),
+					preview: APP_ICON_PREVIEWS[id],
+				})),
 			})),
 		[appIconId, t],
 	);
@@ -492,7 +530,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		mode,
 		modeOptions,
 		narrow,
-		appIconOptions,
+		appIconGroups,
 		ornamentId,
 		ornamentOptions,
 		showUiTheme: isAppearanceUiThemeEnabled(),
