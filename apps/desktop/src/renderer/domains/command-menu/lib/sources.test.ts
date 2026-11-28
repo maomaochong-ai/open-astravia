@@ -15,6 +15,7 @@ import {
 
 const labels: CommandMenuSourceLabels = {
 	sessionTypes: { conversation: "Chat", claw: "Claw", project: "Project", batch: "Batch" },
+	sessionStatus: { running: "Running", waiting: "Waiting for you" },
 	sessionUnavailable: "No access",
 	settingsGroupHint: "Settings",
 	abilitySkill: "Skill",

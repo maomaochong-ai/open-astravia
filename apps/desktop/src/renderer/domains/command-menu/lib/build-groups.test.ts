@@ -4,6 +4,7 @@ import { buildCommandMenuGroups, type CommandMenuGroupLabels } from "./build-gro
 
 const labels: CommandMenuGroupLabels = {
 	groups: {
+		inProgress: "In progress",
 		projects: "Projects",
 		sessions: "Sessions",
 		abilities: "Abilities",

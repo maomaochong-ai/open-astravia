@@ -15,7 +15,18 @@ import type { DesktopSessionSearchResult } from "@/shared/session-search";
  * 同一条全局相关性排序，异步结果到达时会把光标下的行顶走，用户回车打开的将是
  * 从未看见的东西。固定组序 + 组内排序是这个不变量的实现方式。
  */
-export const COMMAND_MENU_GROUP_ORDER = ["projects", "sessions", "abilities", "settings", "workspaceViews"] as const;
+/**
+ * 组顺序。`inProgress` 在最前：等用户处理、正在运行、刚跑完还没看过的会话，是打开面板时最可能要的
+ * （对照参照实现的「进行中」分区），其次是项目与其余会话。
+ */
+export const COMMAND_MENU_GROUP_ORDER = [
+	"inProgress",
+	"projects",
+	"sessions",
+	"abilities",
+	"settings",
+	"workspaceViews",
+] as const;
 
 export type CommandMenuGroupKey = (typeof COMMAND_MENU_GROUP_ORDER)[number];
 
@@ -42,6 +53,9 @@ export interface CommandMenuEntry {
 	/** iconify 类名。 */
 	readonly icon: string;
 	readonly badge?: string;
+	/** 会话的进行中状态；有值时行首图标换成状态图标并显示行尾说明。 */
+	readonly status?: "running" | "waiting" | "unread";
+	readonly statusLabel?: string;
 	/** 命中但当前不可用（例如无权限的会话）：显示并禁用，不静默过滤。 */
 	readonly disabled?: boolean;
 	readonly disabledReason?: string;

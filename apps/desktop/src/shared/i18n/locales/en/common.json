@@ -1106,7 +1106,8 @@
 			"sessions": "Sessions",
 			"abilities": "Abilities",
 			"settings": "Settings",
-			"workspaceViews": "Plugin views"
+			"workspaceViews": "Plugin views",
+			"inProgress": "In progress"
 		},
 		"badges": {
 			"skill": "Skill",
@@ -1117,6 +1118,10 @@
 			"claw": "Claw",
 			"project": "Project",
 			"batch": "Batch"
+		},
+		"sessionStatus": {
+			"running": "Running",
+			"waiting": "Waiting for you"
 		}
 	},
 	"diagnosticsExport": {

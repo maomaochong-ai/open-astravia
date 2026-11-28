@@ -1106,7 +1106,8 @@
 			"sessions": "会话",
 			"abilities": "能力",
 			"settings": "设置",
-			"workspaceViews": "插件视图"
+			"workspaceViews": "插件视图",
+			"inProgress": "进行中"
 		},
 		"badges": {
 			"skill": "技能",
@@ -1117,6 +1118,10 @@
 			"claw": "Claw",
 			"project": "项目",
 			"batch": "批量"
+		},
+		"sessionStatus": {
+			"running": "在转",
+			"waiting": "等你处理"
 		}
 	},
 	"diagnosticsExport": {

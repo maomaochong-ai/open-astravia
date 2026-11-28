@@ -51,6 +51,8 @@ function toItemView(scored: ScoredEntry): CommandMenuItemView {
 		subtitleHighlights: match.subtitleHighlights,
 		icon: entry.icon,
 		badge: entry.badge,
+		status: entry.status,
+		statusLabel: entry.statusLabel,
 		disabled: entry.disabled,
 		disabledReason: entry.disabledReason,
 	};

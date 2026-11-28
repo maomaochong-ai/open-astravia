@@ -9,9 +9,11 @@ import {
 	isPersonalModeAtom,
 	pluginWorkspaceViewsAtom,
 	projectsAtom,
+	runningSessionPathsAtom,
 	type SessionExecutionMode,
 } from "@shared/store/atoms";
 import { authUserAtom } from "@shared/store/auth-atoms";
+import { waitingSessionPathsAtom } from "@shared/store/session-waiting-atoms";
 import { selectWorkspaceAtom, workspaceGroupOfAtom } from "@shared/workspace/workspace-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -159,6 +161,10 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 				batch: t("commandMenu.sessionTypes.batch"),
 			},
 			sessionUnavailable: t("commandMenu.sessionUnavailable"),
+			sessionStatus: {
+				running: t("commandMenu.sessionStatus.running"),
+				waiting: t("commandMenu.sessionStatus.waiting"),
+			},
 			settingsGroupHint: t("commandMenu.groups.settings"),
 			abilitySkill: t("commandMenu.badges.skill"),
 			abilityPlugin: t("commandMenu.badges.plugin"),
@@ -170,6 +176,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 	const groupLabels = useMemo<CommandMenuGroupLabels>(
 		() => ({
 			groups: {
+				inProgress: t("commandMenu.groups.inProgress"),
 				projects: t("commandMenu.groups.projects"),
 				sessions: t("commandMenu.groups.sessions"),
 				abilities: t("commandMenu.groups.abilities"),
@@ -198,9 +205,16 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		[abilities.data, sourceLabels],
 	);
 
+	// 活跃集合来自全局运行态与等待态推导，和侧栏用的是同一份事实源。
+	const runningPaths = useAtomValue(runningSessionPathsAtom);
+	const waitingPaths = useAtomValue(waitingSessionPathsAtom);
+	const sessionActivity = useMemo(
+		() => ({ running: runningPaths, waiting: waitingPaths }),
+		[runningPaths, waitingPaths],
+	);
 	const sessionEntries = useMemo(
-		() => buildSessionEntries(sessionSearch.results.slice(0, SESSION_RESULT_LIMIT), sourceLabels),
-		[sessionSearch.results, sourceLabels],
+		() => buildSessionEntries(sessionSearch.results.slice(0, SESSION_RESULT_LIMIT), sourceLabels, sessionActivity),
+		[sessionSearch.results, sourceLabels, sessionActivity],
 	);
 
 	const entries = useMemo<CommandMenuEntry[]>(() => {

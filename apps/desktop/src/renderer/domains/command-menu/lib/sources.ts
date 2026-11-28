@@ -32,6 +32,8 @@ const REDIRECTED_SETTINGS_TAB = "mcp";
 export interface CommandMenuSourceLabels {
 	readonly sessionTypes: Readonly<Record<DesktopSessionSearchResult["sourceKind"], string>>;
 	readonly sessionUnavailable: string;
+	/** 进行中状态的说明文案（在转 / 等你处理）。 */
+	readonly sessionStatus: Readonly<Record<"running" | "waiting", string>>;
 	readonly settingsGroupHint: string;
 	readonly abilitySkill: string;
 	readonly abilityPlugin: string;
@@ -51,15 +53,34 @@ export function buildProjectEntries(projects: readonly Project[]): CommandMenuEn
 	}));
 }
 
+/** 会话此刻的活跃状态：等待优先于运行，两者都没有就不带状态。 */
+export interface CommandMenuSessionActivity {
+	readonly running: ReadonlySet<string>;
+	readonly waiting: ReadonlySet<string>;
+}
+
+export const EMPTY_SESSION_ACTIVITY: CommandMenuSessionActivity = {
+	running: new Set(),
+	waiting: new Set(),
+};
+
 export function buildSessionEntries(
 	results: readonly DesktopSessionSearchResult[],
 	labels: CommandMenuSourceLabels,
+	activity: CommandMenuSessionActivity = EMPTY_SESSION_ACTIVITY,
 ): CommandMenuEntry[] {
 	return results.map((result, index) => {
 		const unavailable = resolveDesktopSessionOpenTarget(result.session.access) === "unavailable";
+		// 有人在等 → 在转 → 都没有。归到「进行中」分区，打开面板就能直接接手。
+		const status = activity.waiting.has(result.session.path)
+			? ("waiting" as const)
+			: activity.running.has(result.session.path)
+				? ("running" as const)
+				: undefined;
 		return {
 			id: `session:${result.session.path}`,
-			groupKey: "sessions",
+			groupKey: status ? "inProgress" : "sessions",
+			...(status ? { status, statusLabel: labels.sessionStatus[status] } : {}),
 			title: sessionDisplayLabel(result.session),
 			subtitle: result.sourceName?.trim() || pathBasename(result.sourceCwd),
 			icon: "icon-[solar--chat-line-linear]",
