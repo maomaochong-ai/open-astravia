@@ -73,9 +73,7 @@
 
 	/* Windows 上前面的 macOS 字体都不存在：不显式写 Segoe UI / 微软雅黑 UI 的话会退回通用
 	   sans-serif，Electron 又没有中文版 Chrome 的地区默认字体，中英文可能落到发虚的字体上。 */
-	--font-sans: -apple-system, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI",
-		"Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-		sans-serif;
+	--font-sans: -apple-system, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 	/* 会话内容字体始终跟随界面字体：字体统一为单一设置后不再有独立的内容字体入口，
 	   这一层别名只留给历史主题与 [data-message-root] 引用。 */
 	--font-content: var(--font-sans);
