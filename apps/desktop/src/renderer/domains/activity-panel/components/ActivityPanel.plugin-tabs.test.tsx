@@ -111,7 +111,7 @@ describe("activity panel plugin tabs outside the ordinary conversation host", ()
 		vi.useRealTimers();
 	});
 
-	it("mounts docked content as soon as the panel's width transition ends", () => {
+	it("mounts docked content once the surface finishes sliding in", () => {
 		vi.useFakeTimers();
 		const store = renderPanel("conversation", false);
 		act(() => store.set(activityPanelOpenAtom, true));
@@ -119,10 +119,14 @@ describe("activity panel plugin tabs outside the ordinary conversation host", ()
 
 		const aside = document.querySelector("aside");
 		expect(aside).not.toBeNull();
+		// 等的是表面层的 transform 过渡：外壳宽度瞬间吸附，动画在合成层上。
+		const surface = aside?.querySelector<HTMLDivElement>(":scope > div");
+		expect(surface?.style.transform).toBe("none");
+		expect(surface?.hasAttribute("inert")).toBe(false);
 		const event = new Event("transitionend", { bubbles: true });
-		Object.defineProperty(event, "propertyName", { value: "width" });
+		Object.defineProperty(event, "propertyName", { value: "transform" });
 		act(() => {
-			aside?.dispatchEvent(event);
+			surface?.dispatchEvent(event);
 		});
 		expect(screen.queryByText("file body")).not.toBeNull();
 		vi.useRealTimers();

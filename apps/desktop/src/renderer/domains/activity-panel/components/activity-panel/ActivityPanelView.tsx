@@ -36,7 +36,8 @@ export function ActivityPanelView({
 	// 懒加载 chunk）若与之同帧，长任务一来动画就卡在半路。壳与标签栏照常随开随挂，
 	// 内容等过渡结束再挂；浮出的标签不受影响。
 	const desktopRef = useRef<HTMLElement>(null);
-	const dockedContentReady = useDockedContentReady(model.isOpen, desktopRef);
+	const surfaceRef = useRef<HTMLDivElement>(null);
+	const dockedContentReady = useDockedContentReady(model.isOpen, model.narrowSheet, surfaceRef);
 	const mountDockedContent = renderDockedPanel && dockedContentReady;
 	const tabBar =
 		renderDockedPanel &&
@@ -148,8 +149,12 @@ export function ActivityPanelView({
 				onResize={actions.onResize}
 				onResizeEnd={actions.onResizeEnd}
 			>
-				<ActivityPanelPrimitive.Desktop ref={desktopRef} present={!model.narrowSheet}>
-					<ActivityPanelPrimitive.Surface>{panelBody}</ActivityPanelPrimitive.Surface>
+				<ActivityPanelPrimitive.Desktop
+					ref={desktopRef}
+					present={!model.narrowSheet}
+					data-activity-panel-dock={model.isOpen ? "open" : "closed"}
+				>
+					<ActivityPanelPrimitive.Surface ref={surfaceRef}>{panelBody}</ActivityPanelPrimitive.Surface>
 					{isMaximized ? null : <ActivityPanelPrimitive.ResizeHandle />}
 				</ActivityPanelPrimitive.Desktop>
 				<ActivityPanelPrimitive.Sheet present={model.bottomSheet}>

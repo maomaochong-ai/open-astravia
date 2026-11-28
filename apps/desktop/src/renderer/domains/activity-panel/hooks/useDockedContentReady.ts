@@ -1,9 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
 
-/**
- * 面板 width 过渡是 0.2s（见 theme-ui ActivityPanelDesktop）；过渡被跳过或
- * 元素不在（窄屏抽屉）时 transitionend 不会来，用这个兜底让内容一定挂上。
- */
+// 切到窄屏抽屉、或 Chromium 跳过过渡时也用它兜底。
 export const DOCKED_CONTENT_FALLBACK_MS = 260;
 
 /**
@@ -11,8 +8,16 @@ export const DOCKED_CONTENT_FALLBACK_MS = 260;
  *
  * 首次渲染就处于打开态时没有过渡可等，直接就绪；关闭时立刻回到未就绪，
  * 下次打开重新等一遍。
+ *
+ * 等的是**表面层的 transform 过渡**，不是外壳的宽度：外壳宽度现在瞬间吸附（布局只重排一次），
+ * 动画在合成层上做，所以监听对象换成 `surfaceRef`。窄屏抽屉没有这层过渡，直接按兜底计时器走；
+ * 系统开了「减少动效」时也直接就绪，否则要白等 260ms。
  */
-export function useDockedContentReady(isOpen: boolean, panelRef: RefObject<HTMLElement | null>): boolean {
+export function useDockedContentReady(
+	isOpen: boolean,
+	narrowSheet: boolean,
+	surfaceRef: RefObject<HTMLDivElement | null>,
+): boolean {
 	const [ready, setReady] = useState(isOpen);
 	useEffect(() => {
 		if (!isOpen) {
@@ -20,17 +25,21 @@ export function useDockedContentReady(isOpen: boolean, panelRef: RefObject<HTMLE
 			return;
 		}
 		if (ready) return;
-		const panel = panelRef.current;
+		const surface = narrowSheet ? null : surfaceRef.current;
 		const settle = (): void => setReady(true);
+		if (surface && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+			settle();
+			return;
+		}
 		const onTransitionEnd = (event: TransitionEvent): void => {
-			if (event.target === panel && event.propertyName === "width") settle();
+			if (event.target === surface && event.propertyName === "transform") settle();
 		};
-		panel?.addEventListener("transitionend", onTransitionEnd);
+		surface?.addEventListener("transitionend", onTransitionEnd);
 		const timer = window.setTimeout(settle, DOCKED_CONTENT_FALLBACK_MS);
 		return () => {
-			panel?.removeEventListener("transitionend", onTransitionEnd);
+			surface?.removeEventListener("transitionend", onTransitionEnd);
 			window.clearTimeout(timer);
 		};
-	}, [isOpen, ready, panelRef]);
+	}, [isOpen, narrowSheet, ready, surfaceRef]);
 	return isOpen && ready;
 }
