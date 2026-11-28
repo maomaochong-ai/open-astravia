@@ -88,6 +88,14 @@ export const selectWorkspaceAtom = atom(null, (_get, set, id: string) => {
 	set(spacesAtom, (state) => (spaceExists(state, id) ? { ...state, selected: id } : state));
 });
 
+/** 按序号直达工作空间：0 是主空间，其余按 `spaces` 顺序；越界时不动。 */
+export const jumpToWorkspaceAtom = atom(null, (_get, set, index: number) => {
+	set(spacesAtom, (state) => {
+		const target = [MAIN_SPACE, ...state.spaces.map((space) => space.id)][index];
+		return target && spaceExists(state, target) ? { ...state, selected: target } : state;
+	});
+});
+
 /** 前后切换一个工作空间（键盘用）。主空间也算在内。 */
 export const stepWorkspaceAtom = atom(null, (_get, set, delta: 1 | -1) => {
 	set(spacesAtom, (state) => {

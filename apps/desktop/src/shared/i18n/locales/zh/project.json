@@ -393,6 +393,10 @@
 		"settingsTitle": "工作空间",
 		"emojiIconHint": "把一个 emoji 输入到名称框即可当图标",
 		"siblingProjects": "会话能看见同工作空间的项目",
+		"activity": {
+			"waiting": "{{count}} 个会话在等你",
+			"running": "{{count}} 个会话在运行"
+		},
 		"siblingProjectsHint": "关掉后，这个空间里的会话只能看到自己所在的项目。"
 	}
 }

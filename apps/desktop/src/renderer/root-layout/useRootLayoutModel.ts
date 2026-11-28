@@ -5,7 +5,7 @@ import type {
 	DesktopMcpTasksChangedEvent,
 	DesktopUserQuestionRequest,
 } from "@preload/api";
-import { stepWorkspaceAtom } from "@shared/workspace/workspace-atoms";
+import { jumpToWorkspaceAtom, stepWorkspaceAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -59,6 +59,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const setSandboxPermissionDrawer = useSetAtom(sandboxPermissionDrawerAtom);
 	const setCommandMenuOpen = useSetAtom(commandMenuOpenAtom);
 	const stepWorkspace = useSetAtom(stepWorkspaceAtom);
+	const jumpToWorkspace = useSetAtom(jumpToWorkspaceAtom);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const activeSession = useAtomValue(activeSessionAtom);
 	const pendingSessionCreation = useAtomValue(pendingSessionCreationAtom);
@@ -458,6 +459,20 @@ export function useRootLayoutModel(): RootLayoutModel {
 					}
 					case "open-project": {
 						void openProject();
+						break;
+					}
+					case "switch-space-1":
+					case "switch-space-2":
+					case "switch-space-3":
+					case "switch-space-4":
+					case "switch-space-5":
+					case "switch-space-6":
+					case "switch-space-7":
+					case "switch-space-8":
+					case "switch-space-9": {
+						// Ctrl/Cmd+1..9 直达第 N 个工作空间（主空间是 1）。
+						const index = Number(actionId.slice("switch-space-".length)) - 1;
+						jumpToWorkspace(index);
 						break;
 					}
 					case "workspace-next":

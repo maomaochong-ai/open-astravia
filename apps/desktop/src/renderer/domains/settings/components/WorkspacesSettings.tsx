@@ -11,6 +11,7 @@ import {
 	type SpaceIcon,
 } from "@shared/store/spaces";
 import { WorkspaceEditorDialog } from "@domains/project/components/sidebar/WorkspaceEditorDialog";
+import { SettingSection } from "@astravia-org/theme-ui/settings";
 
 /**
  * 设置 → 工作空间。
@@ -58,14 +59,18 @@ export function WorkspacesSettings(): JSX.Element {
 				</ul>
 			</div>
 
-			<section className="overflow-hidden rounded-xl border border-border bg-card">
-				<div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-					<span className="text-[13px] font-semibold text-foreground">{t("workspaces.listTitle")}</span>
-					<Button size="sm" onClick={() => setEditor({})}>
-						<span className="icon-[solar--add-circle-linear] size-4" aria-hidden="true" />
-						{t("workspaces.new")}
-					</Button>
-				</div>
+			<SettingSection
+				section={{ id: "workspaces-list" }}
+				title={
+					<div className="flex items-center justify-between gap-3">
+						<span>{t("workspaces.listTitle")}</span>
+						<Button size="sm" onClick={() => setEditor({})}>
+							<span className="icon-[solar--add-circle-linear] size-4" aria-hidden="true" />
+							{t("workspaces.new")}
+						</Button>
+					</div>
+				}
+			>
 				{/* 主空间固定存在：只有名称与图标，没有编辑与移除动作。 */}
 				<div className="flex items-center gap-3 border-b border-border px-5 py-3.5">
 					<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -89,7 +94,7 @@ export function WorkspacesSettings(): JSX.Element {
 					>
 						<span
 							aria-hidden="true"
-							className="icon-[solar--menu-dots-vertical-bold] size-4 shrink-0 cursor-grab text-muted-foreground/60"
+							className="icon-[solar--grip-vertical-linear] size-4 shrink-0 cursor-grab text-muted-foreground/60"
 						/>
 						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
 							{iconOf(space.icon)}
@@ -108,7 +113,7 @@ export function WorkspacesSettings(): JSX.Element {
 						</div>
 					</div>
 				))}
-			</section>
+			</SettingSection>
 			{editor ? <WorkspaceEditorDialog target={editor} onClose={() => setEditor(null)} /> : null}
 		</div>
 	);

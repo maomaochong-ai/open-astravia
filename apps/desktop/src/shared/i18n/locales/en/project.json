@@ -369,6 +369,10 @@
 		"settingsTitle": "Workspaces",
 		"emojiIconHint": "Type a single emoji in the name field to use it as the icon",
 		"siblingProjects": "Conversations can see sibling projects",
-		"siblingProjectsHint": "When off, conversations in this workspace only see their own project."
+		"siblingProjectsHint": "When off, conversations in this workspace only see their own project.",
+		"activity": {
+			"waiting": "{{count}} waiting for you",
+			"running": "{{count}} running"
+		}
 	}
 }

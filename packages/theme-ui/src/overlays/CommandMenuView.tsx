@@ -18,8 +18,13 @@ import { SplashPanel } from "./SplashPanel";
  * 命令面板底部浮动按钮组的底色：玻璃面板上需要一小块更亮更实的底，按钮才浮得起来。
  * 抽成常量是为了让「设置 → 启动器」里的缩影复用同一份样式，面板改版时预览自动跟上。
  */
-export const COMMAND_MENU_FLOATING_GROUP_CLASS =
-	"pointer-events-auto bg-white/65 shadow-[inset_0_1px_0_rgb(255_255_255/0.95),0_0_0_1px_rgb(0_0_0/0.07),0_6px_18px_-6px_rgb(0_0_0/0.18)]";
+export const COMMAND_MENU_FLOATING_GROUP_CLASS = [
+	"pointer-events-auto",
+	// 浅色：玻璃面板上需要一小块更亮更实的底，按钮才浮得起来。
+	"bg-white/65 shadow-[inset_0_1px_0_rgb(255_255_255/0.95),0_0_0_1px_rgb(0_0_0/0.07),0_6px_18px_-6px_rgb(0_0_0/0.18)]",
+	// 深色：白雾在深色玻璃上是一块脏斑，改成比面板稍亮的半透明前景叠层。
+	"dark:bg-foreground/[0.1] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_0_0_1px_rgb(255_255_255/0.06),0_8px_24px_-8px_rgb(0_0_0/0.5)]",
+].join(" ");
 
 export interface CommandMenuViewProps {
 	readonly open: boolean;
