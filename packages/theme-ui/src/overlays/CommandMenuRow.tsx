@@ -2,11 +2,15 @@ import { motion } from "motion/react";
 import { memo, type JSX } from "react";
 import { cn } from "@astravia-org/ui/utils";
 import { ConversationTagDotsView } from "../project/ConversationTagDotsView";
+import { SessionStatusIcon } from "../sidebar/SessionStatusIcon";
 import type { CommandMenuHighlightRange, CommandMenuItemView } from "./command-menu-types";
 
 /**
- * 结果行。选中态由**静态 CSS 背景**表达，只有 2px 的左侧指示条参与 layout 动画
- * ——对齐 `chat/AtPanelView` 的既有做法：整行背景每次都做布局动画在低端机上代价过高。
+ * 结果行。选中态是一块与 ButtonGroup 选中项同语言的玻璃圆角底（前景色低透明度叠层 + 上沿亮线），
+ * 只在用户上下移动选中项时让这块底滑过去；结果重算时直接落位，不逐击键播放。
+ *
+ * 不要给选中行再加一条左侧竖条：整块圆角底已经把选中态说清楚了，多一条竖线和玻璃底在
+ * 视觉上互相打架，也把行首图标挤离边缘。
  */
 
 /** 把命中区间渲染成高亮片段；区间由调用方保证已排序且互不重叠。 */
@@ -79,9 +83,6 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 				"group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors",
 				disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
 			)}
-			style={{
-				background: active ? "color-mix(in srgb, var(--primary) 9%, transparent)" : "transparent",
-			}}
 		>
 			{active && (
 				<motion.span
@@ -94,18 +95,41 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 							? { duration: 0 }
 							: { type: "spring", stiffness: 500, damping: 32 }
 					}
-					className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary"
+					className="absolute inset-0 rounded-lg bg-foreground/[0.06] dark:bg-white/[0.08] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
 				/>
 			)}
-			{item.tagColors && item.tagColors.length > 0 ? (
+			{item.status === "unread" ? (
+				// 跑完未看：保留会话图标，右上角叠一颗强调色圆点，和「在转 / 问号」区分开。
+				<span
+					aria-hidden="true"
+					data-session-unread="true"
+					className="relative flex size-4 shrink-0 items-center justify-center"
+				>
+					<span className={cn(item.icon, "size-4", active ? "text-foreground" : "text-muted-foreground")} />
+					<span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary" />
+				</span>
+			) : item.status ? (
+				<span aria-hidden="true" className="relative flex size-4 shrink-0 items-center justify-center">
+					<SessionStatusIcon
+						active={active}
+						running={item.status === "running"}
+						waiting={item.status === "waiting"}
+						scheduled={false}
+					/>
+				</span>
+			) : item.tagColors && item.tagColors.length > 0 ? (
 				// 与侧栏会话一致：标签色点占据行首图标的位置，多个标签就画多个。
-				<ConversationTagDotsView colors={item.tagColors} className="size-4" />
+				<ConversationTagDotsView colors={item.tagColors} className="relative size-4" />
 			) : (
 				<span
 					aria-hidden="true"
-					className={cn(item.icon, "size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
+					className={cn(item.icon, "relative size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
 				/>
 			)}
+			{/* 状态说明跟在行尾，让「未读 / 在转 / 等你处理」在不用图标语言时也读得出来。 */}
+			{item.statusLabel ? (
+				<span className="shrink-0 text-[10px] text-muted-foreground">{item.statusLabel}</span>
+			) : null}
 			<span className="flex min-w-0 flex-1 items-baseline gap-2">
 				{/*
 				 * 标题不参与收缩（shrink-0），只受 max-w 约束：标题和副标题都可收缩时，

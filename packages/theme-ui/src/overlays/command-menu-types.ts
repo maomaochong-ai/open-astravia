@@ -20,6 +20,12 @@ export interface CommandMenuItemView {
 	/** iconify 类名，例如 `icon-[solar--folder-linear]`。 */
 	readonly icon: string;
 	readonly badge?: string;
+	/**
+	 * 会话的进行中状态：有值时行首图标换成与侧栏一致的状态图标，并在行尾显示 statusLabel。
+	 */
+	readonly status?: "running" | "waiting" | "unread";
+	/** status 的本地化说明（「在转」「等你处理」「未读」）。 */
+	readonly statusLabel?: string;
 	/** 命中了但当前打不开（例如无权限的会话）：显示但禁用，不静默过滤。 */
 	readonly disabled?: boolean;
 	readonly disabledReason?: string;
