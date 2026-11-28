@@ -327,4 +327,46 @@ describe("Windows Inno update paths", () => {
 			]),
 		);
 	});
+	it("按本机架构挑安装包：arm64 机器不拿 x64 那一份", async () => {
+		const root = await createTemporaryRoot();
+		const controller = new InnoWindowsUpdateController({
+			currentVersion: "1.2.2",
+			storeRoot: join(root, "store"),
+			installInstaller: vi.fn(),
+			relaunch: vi.fn(),
+			quit: vi.fn(),
+			arch: "arm64",
+		});
+		const arm64 = Buffer.from("arm64-installer");
+		const files = [
+			...createResolvedFiles(Buffer.from("x64-installer")),
+			{
+				url: new URL("https://releases.example.com/Astravia-1.2.3-win-arm64.exe"),
+				info: { url: "Astravia-1.2.3-win-arm64.exe", sha512: "installer", size: arm64.length },
+			},
+		];
+
+		// 同一条 latest.yml 里两份 .exe：必须挑与本机架构匹配的那一份，否则记下的文件名和大小
+		// 都是 x64 的，下载校验会在 arm64 机器上失败。
+		expect(controller.select(createUpdateInfo(), files)).toEqual({
+			assetFileName: "Astravia-1.2.3-win-arm64.exe",
+			totalBytes: arm64.length,
+		});
+	});
+
+	it("清单里只有一份时照旧可用，不因架构不匹配而放弃更新", async () => {
+		const root = await createTemporaryRoot();
+		const controller = new InnoWindowsUpdateController({
+			currentVersion: "1.2.2",
+			storeRoot: join(root, "store"),
+			installInstaller: vi.fn(),
+			relaunch: vi.fn(),
+			quit: vi.fn(),
+			arch: "arm64",
+		});
+
+		expect(controller.select(createUpdateInfo(), createResolvedFiles(Buffer.from("only")))).toMatchObject({
+			assetFileName: "Astravia-1.2.3-win-x64.exe",
+		});
+	});
 });
