@@ -12,6 +12,7 @@ describe("远端命令与登录 shell", () => {
 		expect(command).toContain("xcsh | xtcsh) l=/bin/sh");
 		expect(command).toContain('exec "$l" -l -c "$1"');
 		// 不再把 ${SHELL:-/bin/sh} 直接交给 csh 解释。
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: 断言的是远端 shell 文本，不是 JS 模板。
 		expect(command).not.toContain("${SHELL:-/bin/sh}");
 	});
 

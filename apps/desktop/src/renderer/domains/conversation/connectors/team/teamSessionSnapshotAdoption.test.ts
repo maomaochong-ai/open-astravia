@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+
+import type { DesktopTeamSessionSnapshot } from "@preload/api-types/team-conversation-display";
 import { describe, expect, it } from "vitest";
-import type { DesktopTeamSessionSnapshot } from "../../../../shared/agent-team-session";
 import { adoptTeamSessionSnapshot } from "./teamChatModel";
 
 /**
