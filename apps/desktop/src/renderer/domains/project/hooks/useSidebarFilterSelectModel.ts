@@ -10,11 +10,9 @@ import { useAtom, useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-const FILTER_OPTIONS = [
-	{ value: "all" as const, labelKey: "filterTabs.all" as const },
-	{ value: "normal" as const, labelKey: "filterTabs.normal" as const },
-	{ value: "batch" as const, labelKey: "filterTabs.batch" as const },
-];
+// 参照实现里没有「全部 / 普通 / 批量任务」这组切换：项目区就是项目列表，
+// 批量任务作为「批量项目」一行混在其中。这里只保留 Claw 的归属切换。
+const FILTER_OPTIONS = [{ value: "normal" as const, labelKey: "filterTabs.normal" as const }];
 
 export const DEFAULT_CONVERSATION_FILTER_OPTIONS = [
 	{ value: "conversation" as const, labelKey: "filterTabs.conversation" as const },

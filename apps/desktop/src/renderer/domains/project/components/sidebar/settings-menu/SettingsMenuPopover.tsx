@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SettingsMenuActionButton } from "@astravia-org/theme-ui/sidebar/SettingsMenuActionButton";
 import { SettingsMenuSettingsItem } from "@astravia-org/theme-ui/sidebar/SettingsMenuSettingsItem";
 import { PopoverContent } from "@astravia-org/ui/popover";
-import { cn, FLOATING_SURFACE_CLASS, FROSTED_SURFACE_CLASS } from "@astravia-org/ui/utils";
+import { cn, FROSTED_SURFACE_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
 import type { SettingsMenuModel } from "./types";
 import { SettingsMenuAccountSection } from "./SettingsMenuAccountSection";
 import { SettingsMenuDivider } from "./SettingsMenuDivider";
@@ -30,7 +30,9 @@ export function SettingsMenuPopover({ model, messageUnread, onOpenMessages }: Se
 			sideOffset={6}
 			// 小浮层用上游的浮层面板 + 毛玻璃底色：柔和双层影、没有内高光与描边，
 			// 所以不会在面板周围留一圈亮边（那是大面板 GLASS_PANEL_CLASS 才需要的光圈）。
-			className={cn("w-[190px] gap-0 overflow-hidden p-1", FLOATING_SURFACE_CLASS, FROSTED_SURFACE_CLASS)}
+			// 不要拼 FLOATING_SURFACE_CLASS：它的 bg-popover 是不透明底，与 bg-background/40 冲突后
+			// 会按生成顺序取胜，玻璃就变成一块实色。圆角与投影单独给，底色只由毛玻璃那层决定。
+			className={cn("w-[190px] gap-0 overflow-hidden rounded-xl p-1", FROSTED_SURFACE_CLASS, PANEL_SHADOW_CLASS)}
 			style={{ animation: "none" }}
 		>
 			<motion.div
