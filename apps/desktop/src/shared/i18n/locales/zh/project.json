@@ -386,5 +386,11 @@
 			"clone-failed": "克隆失败：{{message}}",
 			"cancelled": "已取消"
 		}
+	},
+	"workspace": {
+		"settingsTitle": "工作空间",
+		"emojiIconHint": "把一个 emoji 输入到名称框即可当图标",
+		"siblingProjects": "会话能看见同工作空间的项目",
+		"siblingProjectsHint": "关掉后，这个空间里的会话只能看到自己所在的项目。"
 	}
 }

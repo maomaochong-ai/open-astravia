@@ -15,8 +15,7 @@ import {
 	sessionLoadingCwdsAtom,
 	sessionsMapAtom,
 } from "@shared/store/atoms";
-import { PRIMARY_WORKSPACE_ID } from "@shared/workspace/desktop-workspaces";
-import { assignWorkspaceAtom, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
+import { assignWorkspaceAtom, PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 

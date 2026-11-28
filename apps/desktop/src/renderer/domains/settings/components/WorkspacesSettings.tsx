@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astravia-org/ui";
 import { cn } from "@astravia-org/ui/utils";
 import { PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
-import { workspaceIconClass } from "@shared/workspace/workspace-icons";
+import { SPACE_ICONS } from "@shared/store/spaces";
 import { WorkspaceEditorDialog } from "@domains/project/components/sidebar/WorkspaceEditorDialog";
 import { useState } from "react";
 
@@ -38,7 +38,7 @@ export function WorkspacesSettings(): JSX.Element {
 							data-workspace-row={group.id}
 						>
 							<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-								<span aria-hidden="true" className={cn(workspaceIconClass(group.icon), "size-4")} />
+								<span aria-hidden="true" className={cn(SPACE_ICONS[group.icon], "size-4")} />
 							</span>
 							<span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{label}</span>
 							{primary ? (

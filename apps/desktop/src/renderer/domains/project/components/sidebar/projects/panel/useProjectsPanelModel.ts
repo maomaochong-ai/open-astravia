@@ -18,8 +18,7 @@ import {
 } from "@shared/store/atoms";
 import { sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { assignmentKey, groupOf } from "@shared/workspace/desktop-workspaces";
-import { workspaceStateAtom } from "@shared/workspace/workspace-atoms";
+import { assignmentKey, groupOf, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { selectAtom } from "jotai/utils";

@@ -6,6 +6,9 @@ import { installLiveAnimations } from "./shared/lib/live-animations";
 import { applyPlatformAttribute } from "./shared/lib/platform";
 import { applyInitialTheme } from "./shared/theme/apply";
 import { applyStoredCursorStyle } from "./shared/theme/cursor";
+import { getDefaultStore } from "jotai";
+import { LEGACY_WORKSPACES_KEY, migrateLegacyWorkspacesFromStorage } from "./shared/store/spaces-migration";
+import { spacesAtom } from "./shared/store/spaces";
 import { applyInitialUserBubbleAppearance } from "./shared/theme/user-bubble-appearance";
 import { applyStoredFont } from "./shared/theme/ui-font";
 import { captureReactError, initializeRendererErrorMonitoring } from "./telemetry/error-monitoring";
@@ -26,6 +29,12 @@ applyInitialTheme();
 applyStoredCursorStyle();
 // 气泡外观同样在首帧前套上：否则会先按默认画一帧，再跳成用户选的样式。
 applyInitialUserBubbleAppearance();
+	// 旧版「自研分组」配置在首帧前迁到工作空间存储：晚一步执行会让侧栏先按空配置画一遍。
+	const migratedSpaces = migrateLegacyWorkspacesFromStorage();
+	if (migratedSpaces) {
+		getDefaultStore().set(spacesAtom, migratedSpaces);
+		localStorage.removeItem(LEGACY_WORKSPACES_KEY);
+	}
 applyStoredFont();
 // 窗口不在前台时停掉无限循环的动画：毛玻璃窗口每出一帧都很贵，没人看的时候不该为它付费。
 installInactiveWindowAnimationPause();
