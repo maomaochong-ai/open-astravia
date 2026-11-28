@@ -1,10 +1,11 @@
 import type { SessionExecutionMode, SidebarFilter } from "@shared/store/atoms";
+import { sidebarProjectsOpenAtom } from "@shared/store/sidebar-disclosure-atoms";
 import {
 	SIDEBAR_SECTION_TRIGGER_CLASS,
 	SidebarSectionTriggerLabel,
 } from "@astravia-org/theme-ui/sidebar/SidebarSectionTriggerLabel";
 import { SidebarProjectsSectionView } from "@astravia-org/theme-ui/project/SidebarProjectsSectionView";
-import { useState } from "react";
+import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { AddProjectMenu } from "./add-project/AddProjectMenu";
 import { SidebarSessionViewMenuButton } from "./SidebarSessionViewMenuButton";
@@ -35,7 +36,7 @@ interface SidebarProjectsSectionProps {
 export function SidebarProjectsSection(props: SidebarProjectsSectionProps): JSX.Element {
 	const model = useSidebarProjectsSectionModel(props);
 	const { t } = useTranslation("project");
-	const [open, setOpen] = useState(true);
+	const [open, setOpen] = useAtom(sidebarProjectsOpenAtom);
 
 	return (
 		<SidebarProjectsSectionView
@@ -47,6 +48,7 @@ export function SidebarProjectsSection(props: SidebarProjectsSectionProps): JSX.
 					className={`no-drag ${SIDEBAR_SECTION_TRIGGER_CLASS}`}
 					aria-expanded={open}
 					onClick={() => setOpen((current) => !current)}
+					aria-controls="sidebar-projects-content"
 				>
 					<SidebarSectionTriggerLabel label={t("sidebar.projects.title")} open={open} />
 				</button>

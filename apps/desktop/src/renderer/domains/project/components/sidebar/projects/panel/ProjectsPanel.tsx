@@ -69,7 +69,9 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 			scrollElement={scrollEl}
 			projectsSection={
 				showProjectsRegion && props.projectsOpen !== false ? (
-					<ProjectGroupsSection model={model} scrollParent={scrollEl} />
+					<div id="sidebar-projects-content">
+						<ProjectGroupsSection model={model} scrollParent={scrollEl} />
+					</div>
 				) : null
 			}
 			quickScrollLabels={{

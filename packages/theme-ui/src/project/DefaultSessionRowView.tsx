@@ -1,6 +1,7 @@
 import { cn } from "@astravia-org/ui/utils";
 import { memo, type JSX } from "react";
 import { AvatarStackView } from "../shared/AvatarStackView";
+import { SessionStatusIcon } from "../sidebar/SessionStatusIcon";
 import { ConversationTagDotsView } from "./ConversationTagDotsView";
 import { IMMEDIATE_SESSION_SELECTION_STYLE } from "./session-row-transition";
 import { SessionRenameInputView } from "./SessionRenameInputView";
@@ -44,6 +45,10 @@ export interface DefaultSessionRowViewProps {
 	pinned?: boolean;
 	renaming: boolean;
 	running: boolean;
+	/** 会话正等着用户处理；优先于运行灯与标签点。 */
+	waiting?: boolean;
+	/** 行尾的次要标注（平铺视图里是所属项目名）。 */
+	secondaryLabel?: string;
 	scheduled: boolean;
 	/** 自动化会话组组头：本组运行次数。存在时整行点击即展开/收起，不提供更多菜单。 */
 	groupCount?: number;
@@ -72,6 +77,8 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 	pinned = false,
 	renaming,
 	running,
+	waiting = false,
+	secondaryLabel,
 	scheduled,
 	groupCount,
 	groupExpanded,
@@ -131,7 +138,9 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 							SESSION_ROW_CONTENT_FADE_CLASS,
 						)}
 					>
-						{showTagDots ? (
+						{waiting ? (
+							<SessionStatusIcon active={active} running={running} scheduled={scheduled} waiting />
+						) : showTagDots ? (
 							<ConversationTagDotsView colors={tagColors} />
 						) : (
 							<span
@@ -152,6 +161,11 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 							label={label}
 							title={title}
 						/>
+						{secondaryLabel ? (
+							<span className="max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground/60">
+								{secondaryLabel}
+							</span>
+						) : null}
 						{trailingAvatarUrls && trailingAvatarUrls.length > 0 ? (
 							<AvatarStackView avatarUrls={trailingAvatarUrls} />
 						) : null}

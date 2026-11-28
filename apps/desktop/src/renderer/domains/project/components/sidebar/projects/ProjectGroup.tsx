@@ -55,6 +55,7 @@ const ProjectSessionRow = memo(function ProjectSessionRow({
 			pinned={item.pinned}
 			renaming={item.renaming}
 			running={item.running}
+			waiting={item.waiting}
 			scheduled={item.scheduled}
 			trailingAvatarUrls={item.trailingAvatarUrls}
 			titleExtra={item.titleExtra}
