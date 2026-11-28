@@ -1336,42 +1336,20 @@
 	},
 	"launcher": {
 		"title": "Launcher",
-		"subtitle": "The command panel gathers search, new sessions, projects and common actions so you do not have to go back to the sidebar first.",
+		"subtitle": "One entry point, always a keystroke away. Jump back into running sessions, find any project or setting, or start a new conversation without leaving the keyboard.",
 		"pressBefore": "Press",
-		"pressAfter": "anytime to open it",
-		"tryNow": "Open now",
-		"shortcutUnknown": "Not set",
-		"featuresTitle": "What it does",
-		"features": {
-			"search": {
-				"title": "Search everything",
-				"description": "Conversations, projects, settings and actions are all searchable."
-			},
-			"newSession": {
-				"title": "Start a session",
-				"description": "Begin a new conversation in the current project."
-			},
-			"project": {
-				"title": "Switch project",
-				"description": "Jump to any project without hunting the sidebar."
-			},
-			"action": {
-				"title": "Run directly",
-				"description": "Settings actions and commands can be triggered from here."
-			}
-		},
+		"pressAfter": "anywhere in the app to open it",
+		"tryNow": "Try it now",
 		"preview": {
+			"waitingSession": "Refactor the sign-in flow",
+			"waitingMeta": "2 min ago",
+			"runningSession": "Draft this week's release notes",
+			"runningMeta": "Just now",
+			"recentProject": "my-website",
+			"recentMeta": "Project",
 			"inProgress": "In progress",
 			"recent": "Recently opened",
-			"waitingTitle": "Design revision needs your call",
-			"waitingMeta": "open-astravia · 3 min ago",
-			"runningTitle": "Rebuilding the knowledge index",
-			"runningMeta": "open-astravia · running",
-			"recentTitle": "open-astravia",
-			"recentMeta": "Project",
-			"recentDocTitle": "Release notes v0.6.32",
-			"recentDocMeta": "Conversation",
-			"placeholder": "Search conversations, projects, settings and actions…",
+			"placeholder": "Search sessions, projects, settings and actions…",
 			"newSession": "New session",
 			"open": "Open",
 			"close": "Close",
@@ -1381,10 +1359,29 @@
 				"unread": "Unread"
 			}
 		},
+		"featuresTitle": "What the launcher does",
+		"features": {
+			"active": {
+				"title": "Sessions in progress",
+				"description": "Sessions that need you, are running, or just finished come first"
+			},
+			"search": {
+				"title": "Search everything",
+				"description": "Projects, sessions, abilities and settings in a few keystrokes"
+			},
+			"newSession": {
+				"title": "Start right away",
+				"description": "Open a new session without hunting for a button"
+			},
+			"plugins": {
+				"title": "Plugin views",
+				"description": "Pages from your installed plugins open from here too"
+			}
+		},
 		"shortcutSectionTitle": "Shortcut",
 		"shortcutTitle": "Open the launcher",
-		"shortcutDescription": "Press it any time to open the launcher; press again or Esc to close.",
-		"sidebarHint": "You can also drop files or folders onto the launcher to start a session from them."
+		"shortcutDescription": "Works anywhere in the app. Press it again or hit Esc to close",
+		"sidebarHint": "The search button at the top of the sidebar opens it too"
 	},
 	"tabArchive": "Archived",
 	"tabShortcuts": "Shortcuts",

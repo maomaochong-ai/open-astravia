@@ -1335,41 +1335,19 @@
 	},
 	"launcher": {
 		"title": "启动器",
-		"subtitle": "命令面板把搜索、新建会话、打开项目和常用动作收在一起，不必先回到侧栏。",
-		"pressBefore": "随时按",
+		"subtitle": "一个随叫随到的入口。不用离开键盘，就能回到进行中的会话、找到任何项目和设置，或者马上开始新的对话。",
+		"pressBefore": "在应用里随时按",
 		"pressAfter": "唤起启动器",
-		"tryNow": "立即打开",
-		"shortcutUnknown": "未设置",
-		"featuresTitle": "它能做什么",
-		"features": {
-			"search": {
-				"title": "搜一切",
-				"description": "会话、项目、设置项与动作都能直接搜到。"
-			},
-			"newSession": {
-				"title": "开新会话",
-				"description": "在当前项目里立刻开始一个新对话。"
-			},
-			"project": {
-				"title": "切换项目",
-				"description": "跳到任一项目，不用先回侧栏找。"
-			},
-			"action": {
-				"title": "直接执行",
-				"description": "设置里的动作与命令可以在这里直接触发。"
-			}
-		},
+		"tryNow": "立即试试",
 		"preview": {
+			"waitingSession": "重构登录流程",
+			"waitingMeta": "2 分钟前",
+			"runningSession": "整理本周的发布说明",
+			"runningMeta": "刚刚",
+			"recentProject": "my-website",
+			"recentMeta": "项目",
 			"inProgress": "进行中",
 			"recent": "最近打开",
-			"waitingTitle": "等你确认的设计稿版本",
-			"waitingMeta": "open-astravia · 3 分钟前",
-			"runningTitle": "重构知识库索引",
-			"runningMeta": "open-astravia · 正在运行",
-			"recentTitle": "open-astravia",
-			"recentMeta": "项目",
-			"recentDocTitle": "发布说明 v0.6.32",
-			"recentDocMeta": "会话",
 			"placeholder": "搜索会话、项目、设置与动作…",
 			"newSession": "新会话",
 			"open": "打开",
@@ -1380,10 +1358,29 @@
 				"unread": "未读"
 			}
 		},
+		"featuresTitle": "启动器能做什么",
+		"features": {
+			"active": {
+				"title": "进行中的会话",
+				"description": "等你回答、运行中、刚完成的会话排在最前，回车直接回去"
+			},
+			"search": {
+				"title": "搜索一切",
+				"description": "项目、会话、能力、设置，输入几个字就能找到"
+			},
+			"newSession": {
+				"title": "马上开始",
+				"description": "不用找按钮，直接开一个新会话"
+			},
+			"plugins": {
+				"title": "插件视图",
+				"description": "已安装插件提供的页面，也能从这里打开"
+			}
+		},
 		"shortcutSectionTitle": "快捷键",
 		"shortcutTitle": "唤起启动器",
-		"shortcutDescription": "随时按下即可唤出启动器；再按一次或按 Esc 关闭。",
-		"sidebarHint": "启动器也接受拖拽进来的文件与文件夹，用来快速新建会话。"
+		"shortcutDescription": "在应用内任何地方按下即可打开，再按一次或按 Esc 关闭",
+		"sidebarHint": "侧栏顶部的搜索按钮也能打开启动器"
 	},
 	"tabArchive": "已归档",
 	"tabShortcuts": "快捷键",

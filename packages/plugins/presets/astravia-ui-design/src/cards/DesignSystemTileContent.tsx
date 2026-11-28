@@ -1,6 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import type { ReactNode } from "react";
-import { DesignSystemPreview } from "../canvas/DesignSystemPreview";
+import { StyleCover } from "../gallery/StyleCover";
 import { DesignSystemDemo, designSystemDemoHtml } from "../gallery/DesignSystemDemo";
 import { designSystemCategoryLabel, designSystemTagline } from "../design-systems/labels";
 import type { DesignSystem } from "../design-systems/types";
@@ -29,16 +29,22 @@ export function DesignSystemTileContent({
 	demo?: boolean;
 }) {
 	const { t, locale } = useTranslation();
-	// 有 HTML demo 就用真实渲染当预览，没有才退回 token 色块。
+	// 静态一律走封面（没有封面才是色板）；悬停到哪张才把那一张叠上真 demo。
+	// 风格墙是几十张连排，全挂 iframe 光解析文档就能把滚动拖垮。
 	const hasDemo = demo && designSystemDemoHtml(system) !== null;
 	return (
 		<>
 			{/* 预览区弹性吃掉剩余高度：外层卡片是 1:1 正方形，文字两行定高在底部。 */}
-			{hasDemo ? (
-				<DesignSystemDemo system={system} active={demoActive} className="min-h-0 flex-1 rounded-md" />
-			) : (
-				<DesignSystemPreview system={system} className="min-h-0 flex-1" />
-			)}
+			{/* w-full 不能省：卡片是 <button>，UA 默认 align-items:center，交叉轴不会 stretch；
+			    这里的子元素全是 absolute，没有正常流内容撑宽，少了它整块宽度塌成 0。 */}
+			<div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-md">
+				<StyleCover system={system} />
+				{hasDemo ? (
+					<div className="absolute inset-0">
+						<DesignSystemDemo system={system} active={demoActive} placeholder={false} className="h-full" />
+					</div>
+				) : null}
+			</div>
 			<div className="flex min-w-0 items-center gap-1.5 px-0.5">
 				<span
 					title={t(system.vibe === "dark" ? "ds.vibe.dark" : "ds.vibe.light")}
