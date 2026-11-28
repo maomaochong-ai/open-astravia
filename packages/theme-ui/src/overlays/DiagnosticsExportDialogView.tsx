@@ -216,8 +216,9 @@ export function DiagnosticsExportDialogView({
 								onClick={onOpenIssue}
 								className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
 							>
-								<span className="icon-[mdi--message-text-outline] h-3.5 w-3.5" />
+								<span className="icon-[mdi--github] h-3.5 w-3.5" />
 								{labels.openIssue}
+								<span className="icon-[mdi--open-in-new] h-3.5 w-3.5" />
 							</button>
 						</div>
 					</motion.div>
