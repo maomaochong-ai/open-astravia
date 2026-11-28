@@ -4,7 +4,7 @@ import { SshOperationAbortedError, SshRemoteCommandError, SshTransportError } fr
 import { type SshHelperClient, SshHelperClosedError, SshHelperError } from "./helper-client.js";
 import { type ConnectSshHelperOptions, connectSshHelper } from "./helper-deployment.js";
 import {
-	SSH_TRANSPORT_FAILURE_EXIT_CODE,
+	isSshTransportFailureExitCode,
 	type SshProcessChannel,
 	type SshProcessResult,
 	type SshProcessRunner,
@@ -23,6 +23,7 @@ import {
 	quoteShellArgument,
 	REMOTE_ENTRY_EXISTS_EXIT_CODE,
 	type RemoteStatFlavor,
+	wrapForLoginShell,
 } from "./remote-command.js";
 import {
 	buildListListeningPortsCommand,
@@ -622,7 +623,7 @@ export class SshConnection {
 				requestTty: options.requestTty,
 				controlMaster: this.options.controlMaster,
 			},
-			remoteCommand,
+			wrapForLoginShell(remoteCommand),
 		);
 		return this.options.runner.open({ argv, onStdout, env: this.options.env });
 	}
@@ -797,7 +798,7 @@ export class SshConnection {
 				connectTimeoutSeconds: this.options.connectTimeoutSeconds,
 				controlMaster: this.options.controlMaster,
 			},
-			remoteCommand,
+			wrapForLoginShell(remoteCommand),
 		);
 		const result = await this.options.runner.run({
 			argv,
@@ -820,7 +821,7 @@ export class SshConnection {
 		// 255 是 OpenSSH 表示连接层失败的保留码。远端命令本身也可能返回 255，两者无法
 		// 完全区分；宁可报成「问不到」——把连接故障误判成「命令失败」会让上层以为拿到了
 		// 远端的答复，而反过来只是多一次重试。
-		if (result.exitCode === SSH_TRANSPORT_FAILURE_EXIT_CODE) {
+		if (isSshTransportFailureExitCode(result.exitCode)) {
 			throw new SshTransportError(
 				`Cannot reach ${this.host.label}: ${result.stderr.trim()}`,
 				this.host.id,

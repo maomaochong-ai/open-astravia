@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 import { SshOperationAbortedError, SshRemoteCommandError, SshTransportError } from "./errors.js";
 import type { SshProcessInvocation, SshProcessResult, SshProcessRunner } from "./process-runner.js";
-import { buildKillCommand, buildRemoteCommand, buildWriteFileCommand } from "./remote-command.js";
+import { buildKillCommand, buildRemoteCommand, buildWriteFileCommand, wrapForLoginShell } from "./remote-command.js";
 import { SshConnection } from "./ssh-connection.js";
 import type { SshHost } from "./ssh-host.js";
 
 const host: SshHost = { id: "build-01", label: "构建机", target: "build", source: "manual" };
+
+/**
+ * 从 `/bin/sh -c '<命令>'` 里取回真正的远端命令。
+ *
+ * 交给 sshd 的那一层现在是 `wrapForLoginShell` 的产物（它让 csh 账号也能跑）；用例要断言
+ * 与判断的是**里面的**那条命令，所以先剥掉外壳。多行脚本走 printf 形态时不还原，原样返回。
+ */
+function stripShellWrapper(raw: string): string {
+	const marker = "/bin/sh -c ";
+	if (!raw.startsWith(marker)) return raw;
+	const inner = raw.slice(marker.length).trim();
+	if (!inner.startsWith("'") || !inner.endsWith("'")) return raw;
+	return inner.slice(1, -1).replaceAll("'\\''", "'");
+}
 
 function encode(text: string): Uint8Array {
 	return new TextEncoder().encode(text);
@@ -24,7 +38,7 @@ function createRunner(reply: (remoteCommand: string) => SshProcessResult): {
 	const runner: SshProcessRunner = {
 		run: async (invocation) => {
 			calls.push(invocation);
-			return reply(String(invocation.argv[invocation.argv.length - 1]));
+			return reply(stripShellWrapper(String(invocation.argv[invocation.argv.length - 1])));
 		},
 	};
 	return { runner, calls };
@@ -61,7 +75,7 @@ describe("远端文件读写", () => {
 		const { connection, calls } = connect(() => ok("file body"));
 		await expect(connection.readFile("/srv/a.txt")).resolves.toEqual(encode("file body"));
 		const remoteCommand = String(calls[0].argv[calls[0].argv.length - 1]);
-		expect(remoteCommand).toBe("cat -- '/srv/a.txt'");
+		expect(remoteCommand).toBe(wrapForLoginShell("cat -- '/srv/a.txt'"));
 		expect(remoteCommand).not.toContain("SHELL");
 	});
 
@@ -70,7 +84,9 @@ describe("远端文件读写", () => {
 		await connection.writeFile("/srv/a.txt", encode("hello"));
 		const remoteCommand = String(calls[0].argv[calls[0].argv.length - 1]);
 		expect(remoteCommand).toBe(
-			buildWriteFileCommand("/srv/a.txt", remoteCommand.match(/\.astravia-tmp-[a-z0-9]+/)?.[0] ?? ""),
+			wrapForLoginShell(
+				buildWriteFileCommand("/srv/a.txt", remoteCommand.match(/\.astravia-tmp-[a-z0-9]+/)?.[0] ?? ""),
+			),
 		);
 		expect(calls[0].stdin).toEqual(encode("hello"));
 	});
@@ -171,7 +187,7 @@ describe("失败分类（执行边界）", () => {
 		expect((error as SshOperationAbortedError).reason).toBe("aborted");
 		const commands = calls.map((call) => String(call.argv[call.argv.length - 1]));
 		const token = commands[1].match(/astravia-exec-[0-9a-f]+/)?.[0] ?? "";
-		expect(commands[2]).toBe(buildKillCommand(token));
+		expect(commands[2]).toBe(wrapForLoginShell(buildKillCommand(token)));
 	});
 
 	it("超时由连接自己计时，到点同样先杀远端再报超时", async () => {
@@ -248,7 +264,7 @@ describe("用户命令执行", () => {
 		// 引用语义由 remote-command 的测试守住，这里只证明 cwd 确实被透传下去。
 		const userCommand = calls.map((call) => String(call.argv[call.argv.length - 1])).at(-1);
 		const processToken = userCommand?.match(/astravia-exec-[0-9a-f]+/)?.[0];
-		expect(userCommand).toBe(buildRemoteCommand("npm test", { cwd: "/srv/app", processToken }));
+		expect(userCommand).toBe(wrapForLoginShell(buildRemoteCommand("npm test", { cwd: "/srv/app", processToken })));
 	});
 });
 
