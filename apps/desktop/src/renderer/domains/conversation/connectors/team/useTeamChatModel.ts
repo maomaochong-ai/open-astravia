@@ -1,7 +1,10 @@
 import type { AgentTeamDocument, TeamSessionListItem } from "@astravia/agent-team";
 import type { PromptAttachmentRef, SessionExecutionMode } from "@astravia/runtime-core";
 import type { ConversationScenario } from "@astravia-org/plugin-sdk";
-import type { DesktopTeamSessionSnapshot } from "@preload/api-types/team-conversation-display";
+import type {
+	DesktopTeamSessionSnapshot,
+	DesktopTeamSessionStreamEvent,
+} from "@preload/api-types/team-conversation-display";
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import { useLocalizedAgentTeamDocument } from "@shared/agent-teams/agent-team-localization";
 import { agentDisplayName, teamDisplayName } from "@shared/agent-teams/agent-team-presentation";
@@ -64,6 +67,8 @@ export function useTeamChatModel(
 	preferredSessionId?: string,
 	memberViewId?: string,
 	createNewSession = false,
+	/** token 增量推给 React 的最小间隔；0 表示每次都立即发布（测试与极低延迟场景）。 */
+	streamFlushMs: number = TEAM_STREAM_FLUSH_MS,
 ): {
 	readonly model: TeamChatViewModel;
 	readonly actions: TeamChatActions;
@@ -373,6 +378,25 @@ export function useTeamChatModel(
 		if (!session?.id) return;
 		let mounted = true;
 		let unsubscribe: (() => void) | undefined;
+		// Token 增量立刻写进 ref，但每秒最多推给 React 十次（与单智能体会话一致）：第一个增量
+		// 立即发布（lastStreamsFlushAt 初值为 -Infinity，wait 必 <= 0），让回复不延迟出现；
+		// 其余事件（回合状态、工具结果）一律立刻发布。
+		let streamsFlushTimer: number | undefined;
+		let lastStreamsFlushAt = Number.NEGATIVE_INFINITY;
+		const flushStreams = (): void => {
+			if (streamsFlushTimer !== undefined) {
+				window.clearTimeout(streamsFlushTimer);
+				streamsFlushTimer = undefined;
+			}
+			lastStreamsFlushAt = performance.now();
+			setStreams(streamsRef.current);
+		};
+		const throttleStreamsFlush = (): void => {
+			if (streamsFlushTimer !== undefined) return;
+			const wait = lastStreamsFlushAt + streamFlushMs - performance.now();
+			if (wait <= 0) flushStreams();
+			else streamsFlushTimer = window.setTimeout(flushStreams, wait);
+		};
 		const subscription = window.astravia.agentTeams.subscribe(session.id, (event) => {
 			const eventSessionId =
 				event.type === "session-snapshot" || event.type === "session-updated"
@@ -443,7 +467,8 @@ export function useTeamChatModel(
 			}
 			const nextStreams = staleUpdatePrune ? streamsRef.current : reduceTeamStreamState(streamsRef.current, event);
 			streamsRef.current = nextStreams;
-			setStreams(nextStreams);
+			if (isTeamStreamDelta(event)) throttleStreamsFlush();
+			else flushStreams();
 			const hasRunningTurn = Object.values(nextStreams).some((turn) => turn.message.phase === "streaming");
 			if (
 				event.type === "conversation.agent-message-event" ||
@@ -478,10 +503,10 @@ export function useTeamChatModel(
 			});
 		return () => {
 			mounted = false;
+			if (streamsFlushTimer !== undefined) window.clearTimeout(streamsFlushTimer);
 			unsubscribe?.();
 		};
-	}, [session?.id, t, teamId]);
-
+	}, [session?.id, t, teamId, streamFlushMs]);
 	const setExecutionMode = useCallback(
 		async (mode: SessionExecutionMode) => {
 			if (!session) return;
@@ -1151,4 +1176,16 @@ function resolveTeamContextUsage(
 		? resolveSessionContextComposition(runtime.sessionPath, usage.composition)
 		: usage.composition;
 	return composition && !usage.composition ? { ...usage, composition } : usage;
+}
+
+const TEAM_STREAM_FLUSH_MS = 100;
+
+/** 只有 token 增量需要节流；回合状态、工具结果这类事件必须立刻可见。 */
+function isTeamStreamDelta(event: DesktopTeamSessionStreamEvent): boolean {
+	return (
+		event.type === "conversation.agent-message-event" &&
+		(event.event.type === "text_delta" ||
+			event.event.type === "thinking_delta" ||
+			event.event.type === "toolcall_delta")
+	);
 }

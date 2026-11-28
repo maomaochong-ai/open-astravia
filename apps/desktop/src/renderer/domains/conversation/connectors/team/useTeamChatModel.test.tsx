@@ -161,6 +161,24 @@ describe("useTeamChatModel streaming flow", () => {
 		});
 	});
 
+	it("token 增量按 flush 间隔合并，不是每个增量都重渲", async () => {
+		// 阈值用生产默认 100ms；这里数的是 feedItems 换了几个对象——每次 setStreams 都产生新值。
+		const snapshots = new Set<unknown>();
+		const { result } = renderHook(() => {
+			const value = useTeamChatModel(team.id);
+			snapshots.add(value.model.feedItems);
+			return value;
+		});
+		await waitFor(() => expect(result.current.model.status).toBe("ready"));
+		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
+		const before = snapshots.size;
+
+		// 30 个增量：第一个立即发布，其余合并成至多一次尾随 flush。
+		for (let sequence = 1; sequence <= 30; sequence += 1) {
+			act(() => streamListener?.(streamEvent(sequence, "x")));
+		}
+		await waitFor(() => expect(snapshots.size - before).toBeLessThanOrEqual(2), { timeout: 2000 });
+	});
 	it("switches to waiting for the model only after the real request-start event", async () => {
 		let resolveSend: ((value: DesktopTeamSessionSnapshot) => void) | undefined;
 		vi.mocked(window.astravia.agentTeams.sendMessage).mockReturnValueOnce(
@@ -168,7 +186,7 @@ describe("useTeamChatModel streaming flow", () => {
 				resolveSend = resolve;
 			}),
 		);
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
@@ -227,7 +245,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps feed, workspace and session slices stable while editing the draft", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		const before = result.current.model;
 
@@ -245,7 +263,7 @@ describe("useTeamChatModel streaming flow", () => {
 		const changed = vi.fn();
 		window.addEventListener(TEAM_SESSIONS_CHANGED_EVENT, changed);
 		try {
-			const { result } = renderHook(() => useTeamChatModel(team.id));
+			const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 			await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
 			act(() => {
@@ -272,7 +290,7 @@ describe("useTeamChatModel streaming flow", () => {
 			...baseSnapshot,
 			session: { ...baseSession, revision: 2, title: "Review deployment plan" },
 		});
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		act(() => result.current.actions.setDraft("review deployment"));
 		await act(async () => result.current.actions.send());
@@ -319,7 +337,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("shows ordered partial text and keeps the persisted final result after the stream closes", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
@@ -407,7 +425,7 @@ describe("useTeamChatModel streaming flow", () => {
 			sessions: [],
 		});
 
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 
 		await waitFor(() => expect(result.current.model.status).toBe("streaming"));
 		expect(result.current.model.members.find((member) => member.id === leader.id)?.status).toBe("working");
@@ -424,7 +442,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps one visible turn when a tool-only stream overlaps its persisted snapshot", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
@@ -585,7 +603,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps a failed member visible until that member starts replying again", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
@@ -610,7 +628,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps attachment tokens and structured request data in sync", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 
 		await act(async () => result.current.actions.selectFiles());
@@ -627,7 +645,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("routes and persists only structured member tokens, not plain @handle text", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 
 		act(() => result.current.actions.setDraft(`plain @${leader.handle}`));
@@ -658,7 +676,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("persists model configuration on the active Team session and uses it for prompts", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 
 		await act(async () => result.current.actions.selectModel("openai/gpt-5"));
@@ -686,7 +704,7 @@ describe("useTeamChatModel streaming flow", () => {
 		store.set(reasoningByModelAtom, { "openai/default": "medium" });
 		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
 
-		renderHook(() => useTeamChatModel(team.id), { wrapper });
+		renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0), { wrapper });
 
 		await waitFor(() =>
 			expect(window.astravia.agentTeams.updateModelSettings).toHaveBeenCalledWith(baseSession.id, {
@@ -722,7 +740,7 @@ describe("useTeamChatModel streaming flow", () => {
 			sessions: [],
 		});
 
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 
@@ -795,7 +813,7 @@ describe("useTeamChatModel streaming flow", () => {
 			sessions: [],
 		});
 
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 
 		expect(result.current.model.contextUsagesByRuntime?.["leader-runtime"]?.composition?.callId).toBe("cached-leader");
@@ -1115,7 +1133,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("aborts a team that is still streaming after the send request already resolved", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		act(() => result.current.actions.setDraft("dispatch the team"));
@@ -1133,7 +1151,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("immediately marks an in-flight tool cancelled when the user stops the Team", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		const persistedTool = {
@@ -1194,7 +1212,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps a terminal tool status when continuing after stopping the Team", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		const toolMessage = {
@@ -1308,7 +1326,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("does not restore a cancelled tool to pending when its durable snapshot arrives after stop", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		const toolMessage = {
@@ -1404,7 +1422,7 @@ describe("useTeamChatModel streaming flow", () => {
 	});
 
 	it("keeps showing a member turn that restarts after a stop", async () => {
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		act(() => result.current.actions.setDraft("dispatch the team"));
@@ -1447,7 +1465,7 @@ describe("useTeamChatModel streaming flow", () => {
 			session: { ...baseSession, revision: 5 },
 			conversationRevision: 5,
 		});
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		act(() => result.current.actions.setDraft("dispatch the team"));
@@ -1482,7 +1500,7 @@ describe("useTeamChatModel streaming flow", () => {
 			session: { ...baseSession, revision: 5 },
 			conversationRevision: 5,
 		});
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		await waitFor(() => expect(streamListener).toBeTypeOf("function"));
 		act(() => result.current.actions.setDraft("dispatch the team"));
@@ -1512,7 +1530,7 @@ describe("useTeamChatModel streaming flow", () => {
 				rejectSend = reject;
 			}),
 		);
-		const { result } = renderHook(() => useTeamChatModel(team.id));
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
 		await waitFor(() => expect(result.current.model.status).toBe("ready"));
 		act(() => result.current.actions.setDraft("first message"));
 		let sendPromise: Promise<void> | undefined;
