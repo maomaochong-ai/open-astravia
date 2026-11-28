@@ -161,37 +161,40 @@ function LauncherPreview({
 	labels: LauncherSettingsViewLabels;
 	shortcut: string;
 }): JSX.Element {
+	const firstId = groups[0]?.rows[0] ? previewRowId(0, 0) : undefined;
 	return (
 		<div
 			aria-hidden="true"
-			className={cn("relative mx-auto w-full max-w-[440px] overflow-hidden rounded-2xl p-1", GLASS_PANEL_CLASS)}
+			inert
+			className="relative flex w-full select-none justify-center [&_*]:animate-none!"
 		>
-			<div className="rounded-xl border border-border/60 bg-background/70">
+			<div className={cn("relative w-full max-w-[460px] overflow-hidden rounded-2xl", GLASS_PANEL_CLASS)}>
 				<SplashInputHeader
 					icon="icon-[solar--magnifer-linear]"
 					value=""
 					placeholder={labels.previewPlaceholder}
 					label={labels.previewPlaceholder}
 					onChange={noop}
-					trailing={<Kbd keys={shortcut} size="xs" className="mr-1" />}
+					trailing={<Kbd keys={shortcut} size="sm" variant="flat" />}
 					autoFocus={false}
+					inputProps={{ readOnly: true, tabIndex: -1 }}
 				/>
 				<div className="relative px-1.5 pt-1.5 pb-14">
-					{groups.map((group) => (
-						<div key={group.label} className="pb-1">
+					{groups.map((group, groupIndex) => (
+						<div key={group.label} className="mb-1 last:mb-0">
 							<div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground/70">{group.label}</div>
 							{group.rows.map((row, index) => (
 								<CommandMenuRow
-									key={`${group.label}-${row.title}`}
+									key={previewRowId(groupIndex, index)}
 									item={{
-										id: `${group.label}-${row.title}`,
+										id: previewRowId(groupIndex, index),
 										icon: row.icon,
 										title: row.title,
 										titleHighlights: [],
 										subtitle: row.meta,
 										...(row.status ? { status: row.status, statusLabel: labels.status[row.status] } : {}),
 									}}
-									active={index === 0 && group === groups[0]}
+									active={previewRowId(groupIndex, index) === firstId}
 									suppressSelectionAnimation
 									onActivate={noop}
 									onHover={noop}
@@ -249,6 +252,11 @@ function LiquidBackdrop(): JSX.Element {
 			<span className="absolute top-1/3 left-1/3 h-28 w-40 rounded-full bg-emerald-500/30 blur-2xl" />
 		</div>
 	);
+}
+
+/** 缩影行的稳定 id：只用于把选中态锚在首行，不参与结果匹配。 */
+function previewRowId(groupIndex: number, rowIndex: number): string {
+	return `preview-${groupIndex}-${rowIndex}`;
 }
 
 function noop(): void {}
