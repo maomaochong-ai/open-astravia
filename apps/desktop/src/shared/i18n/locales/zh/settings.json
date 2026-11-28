@@ -1358,7 +1358,32 @@
 				"title": "直接执行",
 				"description": "设置里的动作与命令可以在这里直接触发。"
 			}
-		}
+		},
+		"preview": {
+			"inProgress": "进行中",
+			"recent": "最近打开",
+			"waitingTitle": "等你确认的设计稿版本",
+			"waitingMeta": "open-astravia · 3 分钟前",
+			"runningTitle": "重构知识库索引",
+			"runningMeta": "open-astravia · 正在运行",
+			"recentTitle": "open-astravia",
+			"recentMeta": "项目",
+			"recentDocTitle": "发布说明 v0.6.32",
+			"recentDocMeta": "会话",
+			"placeholder": "搜索会话、项目、设置与动作…",
+			"newSession": "新会话",
+			"open": "打开",
+			"close": "关闭",
+			"status": {
+				"waiting": "等你处理",
+				"running": "在转",
+				"unread": "未读"
+			}
+		},
+		"shortcutSectionTitle": "快捷键",
+		"shortcutTitle": "唤起启动器",
+		"shortcutDescription": "随时按下即可唤出启动器；再按一次或按 Esc 关闭。",
+		"sidebarHint": "启动器也接受拖拽进来的文件与文件夹，用来快速新建会话。"
 	},
 	"tabArchive": "已归档",
 	"tabShortcuts": "快捷键",

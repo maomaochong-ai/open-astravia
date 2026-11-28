@@ -253,3 +253,12 @@ export type {
 	WechatBindDialogViewProps,
 } from "./WechatBindDialogView";
 export { WechatBindDialogView } from "./WechatBindDialogView";
+export type {
+	LauncherFeatureView,
+	LauncherPreviewGroupView,
+	LauncherPreviewRowView,
+	LauncherPreviewStatusView,
+	LauncherSettingsViewLabels,
+	LauncherSettingsViewProps,
+} from "./LauncherSettingsView";
+export { LauncherSettingsView } from "./LauncherSettingsView";

@@ -1359,7 +1359,32 @@
 				"title": "Run directly",
 				"description": "Settings actions and commands can be triggered from here."
 			}
-		}
+		},
+		"preview": {
+			"inProgress": "In progress",
+			"recent": "Recently opened",
+			"waitingTitle": "Design revision needs your call",
+			"waitingMeta": "open-astravia · 3 min ago",
+			"runningTitle": "Rebuilding the knowledge index",
+			"runningMeta": "open-astravia · running",
+			"recentTitle": "open-astravia",
+			"recentMeta": "Project",
+			"recentDocTitle": "Release notes v0.6.32",
+			"recentDocMeta": "Conversation",
+			"placeholder": "Search conversations, projects, settings and actions…",
+			"newSession": "New session",
+			"open": "Open",
+			"close": "Close",
+			"status": {
+				"waiting": "Waiting for you",
+				"running": "Running",
+				"unread": "Unread"
+			}
+		},
+		"shortcutSectionTitle": "Shortcut",
+		"shortcutTitle": "Open the launcher",
+		"shortcutDescription": "Press it any time to open the launcher; press again or Esc to close.",
+		"sidebarHint": "You can also drop files or folders onto the launcher to start a session from them."
 	},
 	"tabArchive": "Archived",
 	"tabShortcuts": "Shortcuts",
