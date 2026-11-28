@@ -597,6 +597,10 @@
 			"types": "./src/overlays/index.ts",
 			"import": "./src/overlays/index.ts"
 		},
+		"./overlays/assets/diagnostics-banner.webp": {
+			"types": "./src/overlays/assets/diagnostics-banner.webp",
+			"import": "./src/overlays/assets/diagnostics-banner.webp"
+		},
 		"./overlays/CommandMenuView": {
 			"types": "./src/overlays/CommandMenuView.tsx",
 			"import": "./src/overlays/CommandMenuView.tsx"
@@ -700,6 +704,10 @@
 		"./settings": {
 			"types": "./src/settings/index.ts",
 			"import": "./src/settings/index.ts"
+		},
+		"./settings/assets/space-editor-illustration.webp": {
+			"types": "./src/settings/assets/space-editor-illustration.webp",
+			"import": "./src/settings/assets/space-editor-illustration.webp"
 		},
 		"./settings/ShortcutRecorderView": {
 			"types": "./src/settings/ShortcutRecorderView.tsx",
@@ -808,6 +816,10 @@
 		"./sidebar/SidebarFilterSelectView": {
 			"types": "./src/sidebar/SidebarFilterSelectView.tsx",
 			"import": "./src/sidebar/SidebarFilterSelectView.tsx"
+		},
+		"./sidebar/SidebarSectionTriggerLabel": {
+			"types": "./src/sidebar/SidebarSectionTriggerLabel.tsx",
+			"import": "./src/sidebar/SidebarSectionTriggerLabel.tsx"
 		},
 		"./sidebar/SidebarTopBar": {
 			"types": "./src/sidebar/SidebarTopBar.tsx",

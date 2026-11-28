@@ -12,6 +12,7 @@ import {
 } from "@astravia-org/ui/dialog";
 import { Input } from "@astravia-org/ui/input";
 import { cn } from "@astravia-org/ui/utils";
+import spaceEditorIllustrationUrl from "@astravia-org/theme-ui/settings/assets/space-editor-illustration.webp";
 import {
 	MAIN_SPACE,
 	pickSpaceIcon,
@@ -100,7 +101,13 @@ export function WorkspaceEditorDialog({
 			<DialogContent className="max-w-[min(460px,calc(100%-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(700px,calc(100%-2rem))] sm:grid-cols-[240px_minmax(0,1fr)]">
 				{/* 插画绝对定位铺满左列，高度只跟表单走，不让图片的原始比例撑高对话框。 */}
 				<div aria-hidden className="relative hidden sm:block">
-					<SpaceEditorIllustration />
+					<img
+						src={spaceEditorIllustrationUrl}
+						alt=""
+						draggable={false}
+						decoding="async"
+						className="absolute inset-0 size-full object-cover object-[50%_62%] select-none"
+					/>
 				</div>
 				<div className="grid gap-5 p-6">
 					<DialogHeader>
@@ -212,17 +219,3 @@ export function WorkspaceEditorDialog({
 	);
 }
 
-/**
- * 左列插画：参照实现是一张像素画位图，这里用几团主色/青绿/琥珀的模糊色斑画等效图——同尺寸、
- * 同遮挡关系，深色下整体压一档，不让亮色透过玻璃发刺。
- */
-function SpaceEditorIllustration(): JSX.Element {
-	return (
-		<div className="absolute inset-0 overflow-hidden bg-muted/40 dark:opacity-80">
-			<span className="absolute -top-16 -left-10 h-56 w-56 rounded-full bg-primary/55 blur-2xl" />
-			<span className="absolute top-16 -right-12 h-48 w-64 rounded-full bg-emerald-500/35 blur-2xl" />
-			<span className="absolute -bottom-20 left-1/5 h-56 w-72 rounded-full bg-amber-500/35 blur-2xl" />
-			<span className="absolute right-1/4 bottom-10 h-32 w-32 rounded-full bg-primary/35 blur-xl" />
-		</div>
-	);
-}

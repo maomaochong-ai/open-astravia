@@ -1,4 +1,6 @@
 export interface AddProjectMenuProps {
+	/** `hover`：已有项目时悬停才出现；`always`：空状态常驻。 */
+	readonly reveal?: "hover" | "always";
 	className?: string;
 	variant?: "icon" | "navItem" | "primary" | "secondary";
 }

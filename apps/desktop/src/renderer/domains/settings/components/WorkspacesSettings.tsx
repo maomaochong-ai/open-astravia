@@ -89,7 +89,7 @@ export function WorkspacesSettings(): JSX.Element {
 					>
 						<span
 							aria-hidden="true"
-							className="icon-[tabler--grip-vertical] size-4 shrink-0 cursor-grab text-muted-foreground/60"
+							className="icon-[solar--hamburger-menu-linear] size-4 shrink-0 cursor-grab text-muted-foreground/60"
 						/>
 						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
 							{iconOf(space.icon)}

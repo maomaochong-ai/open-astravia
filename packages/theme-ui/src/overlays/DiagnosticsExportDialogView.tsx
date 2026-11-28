@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type JSX, useRef } from "react";
 import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
+import diagnosticsBannerUrl from "./assets/diagnostics-banner.webp";
 
 /** idle：还没导出；exporting：保存位置已确认，正在打包；done：已写到用户选的位置；error：打包或写盘失败。 */
 export type DiagnosticsExportDialogPhase = "idle" | "exporting" | "done" | "error";

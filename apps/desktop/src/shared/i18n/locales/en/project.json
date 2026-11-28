@@ -46,7 +46,8 @@
 			"expandMore": "Show more ({{count}})",
 			"scrollToTop": "Scroll to top",
 			"scrollToBottom": "Scroll to bottom",
-			"remoteHint": "Project on a remote host (SSH)"
+			"remoteHint": "Project on a remote host (SSH)",
+			"title": "Projects"
 		},
 		"defaultConversation": {
 			"noConversations": "No conversations",

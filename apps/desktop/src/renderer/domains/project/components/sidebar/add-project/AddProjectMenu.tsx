@@ -4,12 +4,14 @@ import { AddProjectSplash } from "./AddProjectSplash";
 import type { AddProjectMenuProps } from "./types";
 import { useAddProjectMenuModel } from "./useAddProjectMenuModel";
 
-export function AddProjectMenu({ className, variant = "icon" }: AddProjectMenuProps): JSX.Element {
+export function AddProjectMenu({ className, variant = "icon", reveal = "always" }: AddProjectMenuProps): JSX.Element {
 	const model = useAddProjectMenuModel();
 
+	// hover 档：不占位时仍保留 DOM（键盘可达），只是视觉上淡出。
+	const revealClass = reveal === "hover" ? "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" : "";
 	return (
 		<>
-			<div className={cn("relative", className)}>
+			<div className={cn("relative", revealClass, className)}>
 				<AddProjectMenuTrigger open={model.open} onClick={model.openSplash} variant={variant} />
 			</div>
 			<AddProjectSplash

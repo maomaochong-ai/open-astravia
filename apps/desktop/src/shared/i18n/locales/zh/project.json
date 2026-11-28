@@ -46,7 +46,8 @@
 			"expandMore": "展开更多（{{count}}）",
 			"scrollToTop": "滚动到顶部",
 			"scrollToBottom": "滚动到底部",
-			"remoteHint": "远程主机项目（SSH）"
+			"remoteHint": "远程主机项目（SSH）",
+			"title": "项目"
 		},
 		"defaultConversation": {
 			"noConversations": "暂无对话",
