@@ -1,6 +1,7 @@
 import { MarkdownHostProvider } from "./host";
 import type { MarkdownHost } from "./host";
 import { MarkdownImage } from "./MarkdownImage";
+import { PreviewErrorBoundary } from "../file-preview/PreviewErrorBoundary";
 import { createContext, memo, useContext, useMemo, useRef } from "react";
 import type { JSX } from "react";
 import ReactMarkdown from "react-markdown";
@@ -21,17 +22,19 @@ import {
 	MarkdownTableRow,
 } from "../shared/MarkdownTable";
 import { SkillTypeIcon } from "../skills/skill-icon";
+import { FileLinkBadge } from "./FileLinkBadge";
+import { type OpenUrlHandler, UrlLinkBadge } from "./UrlLinkBadge";
 import { InlineTokenChip } from "./InlineTokenChip";
 import { WebsiteIcon } from "./WebsiteIcon";
 import { useRenderSnapshot } from "./use-render-snapshot";
 import { chatUrlTransform, classifyMarkdownLink, normalizeLocalFileLinksInMarkdown } from "./markdown-link";
+import { resolveStreamRenderInterval, shouldRevealStreamingTail, useStreamingDisplayText } from "./streaming";
 import {
-	resolveStreamRenderInterval,
-	shouldRevealStreamingTail,
-	STREAM_CHUNK_MAX_CHARS,
-	useStreamingDisplayText,
-	rehypeStreamingChunks,
-} from "./streaming";
+	rehypeStreamingFade,
+	STREAMING_FADE_TAG,
+	StreamingFadeSpan,
+	type StreamingReveal,
+} from "./streaming-fade";
 import { rehypeKeepPairedPunctuation } from "./em-dash";
 import {
 	INLINE_TOKEN_TAG,
@@ -67,7 +70,10 @@ export interface MarkdownContentProps {
 	labels: MarkdownLabels;
 	getFileIconClass: (fileName: string) => string;
 	onOpenFile: (path: string) => void;
-	onOpenUrl: (url: string) => void;
+	/** 在系统文件管理器中定位文件；传入后文件徽标右键出现「在访达中显示」。 */
+	onRevealFile?: (path: string) => void;
+	/** `alternate` 为 true 时改用非默认的打开方式（右键第二项、⌘/Ctrl+点击）。 */
+	onOpenUrl: OpenUrlHandler;
 	/** 传入即启用行内 token 渲染；仅用户消息需要，助手 markdown 不受影响。 */
 	inlineTokens?: InlineTokenSupport;
 }
@@ -82,34 +88,39 @@ function basename(path: string): string {
 }
 
 interface MarkdownDocumentProps {
-	animateChunks: boolean;
 	components: Components;
 	definition: MarkdownDefinition;
 	inlineTokens?: InlineTokenSupport;
 	live: boolean;
 	text: string;
+	/** 流式尾块里仍在淡入的放出区间，与本文档在整段显示文本中的起始下标。 */
+	reveals?: readonly StreamingReveal[];
+	revealOffset?: number;
 }
 
 /**
  * 一块已经冻结或仍在增长的 markdown。独立 memo：流式时只有 tail 的 `text` 变，
  * 已提交块不会跟着整篇重跑 remark；流式结束后分块结构保持不变，已提交块不会重挂。
  */
-const MarkdownDocument = memo(function MarkdownDocument({
-	animateChunks,
+const MarkdownDocumentContent = memo(function MarkdownDocumentContent({
 	components,
 	definition,
 	inlineTokens,
 	live,
 	text,
+	reveals,
+	revealOffset = 0,
 }: MarkdownDocumentProps): JSX.Element {
 	const hasStructuredAnnotations = inlineTokens?.annotations !== undefined;
+	const markdownSource = useMemo(() => normalizeLocalFileLinksInMarkdown(text), [text]);
+	// 改写过本地文件链接的源码与显示文本坐标对不上，这时不淡入，免得包错位置。
+	const fadeReveals = reveals && reveals.length > 0 && markdownSource === text ? reveals : undefined;
 	const rehypePlugins = useMemo(() => {
 		const plugins: NonNullable<Options["rehypePlugins"]> = [rehypeKeepPairedPunctuation, ...(definition.rehypePlugins ?? [])];
-		if (animateChunks) plugins.push(rehypeStreamingChunks);
+		if (fadeReveals) plugins.push(rehypeStreamingFade(fadeReveals, revealOffset));
 		if (inlineTokens && !hasStructuredAnnotations) plugins.push(() => rehypeInlineTokens(inlineTokens.parse));
 		return plugins.length > 0 ? plugins : undefined;
-	}, [animateChunks, hasStructuredAnnotations, inlineTokens, definition]);
-	const markdownSource = useMemo(() => normalizeLocalFileLinksInMarkdown(text), [text]);
+	}, [fadeReveals, revealOffset, hasStructuredAnnotations, inlineTokens, definition]);
 	const normalizedAnnotations = useMemo(
 		() =>
 			inlineTokens?.annotations
@@ -147,6 +158,21 @@ const MarkdownDocument = memo(function MarkdownDocument({
 });
 
 /**
+ * 解析或渲染失败只退回这一块的纯文本：没有这层边界，一条回复出错就会冒泡到路由，
+ * 整个会话页变空，且历史里存着这条回复，重开会话也打不开。文本一变就重试。
+ */
+const MarkdownDocument = memo(function MarkdownDocument(props: MarkdownDocumentProps): JSX.Element {
+	return (
+		<PreviewErrorBoundary
+			resetKey={props.text}
+			fallback={<p className="my-1.5 whitespace-pre-wrap text-[14px] leading-[1.6] text-foreground">{props.text}</p>}
+		>
+			<MarkdownDocumentContent {...props} />
+		</PreviewErrorBoundary>
+	);
+});
+
+/**
  * Memo'd markdown renderer for chat text blocks. Host injects file/url handlers and theme.
  *
  * `components` 映射的函数引用必须在 streaming 期间保持稳定：React 把 components.p 等
@@ -161,6 +187,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 	labels,
 	getFileIconClass,
 	onOpenFile,
+	onRevealFile,
 	onOpenUrl,
 	inlineTokens,
 	definition: definitionOverride,
@@ -171,12 +198,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 	const definitionRef = useRef(definition);
 	definitionRef.current = definition;
 	// 长文本直接给出全文，不走 reveal（见 STREAM_ANIMATE_MAX_CHARS）。
-	const { displayText, animateChunks } = useStreamingDisplayText(text, shouldRevealStreamingTail(text, isStreamingTail));
-	const chunkedRef = useRef(false);
-	if (animateChunks) chunkedRef.current = true;
-	// 分段只在同一条预算之内：超限的尾块按帧到达，逐短语 span 既没有视觉作用，
-	// 又要每次重解析重建一遍；包裹类仍跟着 `animateChunks` 走，不随分段一起关。
-	const chunkTail = chunkedRef.current && displayText.length <= STREAM_CHUNK_MAX_CHARS;
+	const { text: displayText, reveals } = useStreamingDisplayText(text, shouldRevealStreamingTail(text, isStreamingTail));
 	const frozenBlocksRef = useRef(false);
 	if (isStreamingTail && !inlineTokens) frozenBlocksRef.current = true;
 	const splitDocuments = frozenBlocksRef.current && !inlineTokens;
@@ -197,11 +219,13 @@ export const MarkdownContent = memo(function MarkdownContent({
 	const labelsRef = useRef(labels);
 	const getFileIconClassRef = useRef(getFileIconClass);
 	const onOpenFileRef = useRef(onOpenFile);
+	const onRevealFileRef = useRef(onRevealFile);
 	const onOpenUrlRef = useRef(onOpenUrl);
 	const inlineTokensRef = useRef(inlineTokens);
 	labelsRef.current = labels;
 	getFileIconClassRef.current = getFileIconClass;
 	onOpenFileRef.current = onOpenFile;
+	onRevealFileRef.current = onRevealFile;
 	onOpenUrlRef.current = onOpenUrl;
 	inlineTokensRef.current = inlineTokens;
 
@@ -265,34 +289,49 @@ export const MarkdownContent = memo(function MarkdownContent({
 					const label =
 						typeof children === "string" && ABSOLUTE_PATH_LABEL.test(children.trim()) ? basename(children.trim()) : children;
 					return (
-						<button
-							type="button"
-							title={kind.path}
+						<FileLinkBadge
+							path={kind.path}
 							className={cn(LINK_BADGE_CLASS, "cursor-pointer")}
-							onClick={() => onOpenFileRef.current(kind.path)}
+							menuLabels={labelsRef.current.fileLink}
+							onOpen={(path) => onOpenFileRef.current(path)}
+							onReveal={onRevealFileRef.current ? (path) => onRevealFileRef.current?.(path) : undefined}
 						>
 							<span className={cn(getFileIconClassRef.current(fileName), "h-3.5 w-3.5 shrink-0")} />
 							<span className="truncate">{label}</span>
-						</button>
+						</FileLinkBadge>
 					);
 				}
 				if (kind.type === "url") {
 					return (
-						<a
-							href={kind.url}
-							title={kind.url}
+						<UrlLinkBadge
+							url={kind.url}
 							className={LINK_BADGE_CLASS}
-							onClick={(e) => {
-								e.preventDefault();
-								onOpenUrlRef.current(kind.url);
-							}}
+							menuLabels={labelsRef.current.urlLink}
+							onOpen={(...args) => onOpenUrlRef.current(...args)}
 						>
 							<WebsiteIcon href={kind.url} />
 							<span className="truncate">{children}</span>
+						</UrlLinkBadge>
+					);
+				}
+				// 邮件地址交给宿主（系统邮件客户端）：内置浏览器不承载 mailto，
+				// 也不能让它落到 <span> 上变成点不动的文字。
+				if (/^mailto:/i.test(kind.href)) {
+					return (
+						<a
+							href={kind.href}
+							title={kind.href}
+							className="text-chart-2 underline decoration-chart-2/30"
+							onClick={(event) => {
+								event.preventDefault();
+								onOpenUrlRef.current(kind.href);
+							}}
+						>
+							{children}
 						</a>
 					);
 				}
-				// mailto / fragment / unknown: never target=_blank — that opens the OS browser
+				// fragment / unknown: never target=_blank — that opens the OS browser
 				// for misclassified local paths. Keep visible but non-navigating.
 				return (
 					<span className="text-chart-2 underline decoration-chart-2/30" title={kind.href || undefined}>
@@ -301,6 +340,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 				);
 			},
 			strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+			[STREAMING_FADE_TAG]: StreamingFadeSpan,
 			"astravia-svg": ({ node }: { node?: HastElement }) => {
 				const source = node?.properties?.source;
 				const rich = labelsRef.current.rich ?? defaultRichContentLabels;
@@ -412,11 +452,10 @@ export const MarkdownContent = memo(function MarkdownContent({
 	// 在以内容定宽的祖先里（表格单元格、行内 code、max-w 气泡）会把盒子撑开再溢出到旁人身上，
 	// 表现就是「文字叠到旁边的列里」。
 	return (
-		<MarkdownHostProvider host={host}><div className={cn("markdown-body [overflow-wrap:anywhere]", animateChunks && "markdown-streaming-tail", className)}>
+		<MarkdownHostProvider host={host}><div className={cn("markdown-body [overflow-wrap:anywhere]", className)}>
 			{committed.map((block, index) => (
 				<MarkdownDocument
 					key={`committed-${index}`}
-					animateChunks={false}
 					components={components}
 					definition={definition}
 					live={false}
@@ -426,12 +465,14 @@ export const MarkdownContent = memo(function MarkdownContent({
 			{showTail ? (
 				<MarkdownDocument
 					key="tail"
-					animateChunks={chunkTail}
 					components={components}
 					definition={definition}
 					inlineTokens={inlineTokens}
 					live={isStreamingTail}
 					text={tail}
+					// 长尾块降频解析时不淡入：放出记录每次都变，会绕过降频逐次重解析。
+					reveals={renderInterval === 0 ? reveals : undefined}
+					revealOffset={renderText.length - tail.length}
 				/>
 			) : null}
 		</div></MarkdownHostProvider>

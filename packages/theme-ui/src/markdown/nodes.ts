@@ -1,7 +1,12 @@
-/** Minimal hast-like nodes for the streaming chunk rehype plugin. */
+/** Minimal hast-like nodes for the markdown rehype plugins. */
+export interface HastPosition {
+	start: { offset?: number };
+	end: { offset?: number };
+}
 export interface HastText {
 	type: "text";
 	value: string;
+	position?: HastPosition;
 }
 export interface HastElement {
 	type: "element";
