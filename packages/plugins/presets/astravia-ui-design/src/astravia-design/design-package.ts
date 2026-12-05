@@ -1,8 +1,8 @@
 /**
- * 一份设计的依赖清单：`x.astravia-design/package.json`。
+ * 一份设计的依赖清单：`x.astd/package.json`。
  *
  * 唯一事实源，三个消费方问的是同一件事：
- * - scaffold：新建设计时写出清单，让 `x.astravia-design/` 从第一秒就是一个可 npm install 的工程。
+ * - scaffold：新建设计时写出清单，让 `x.astd/` 从第一秒就是一个可 npm install 的工程。
  * - check-sources：`uninstalled-import` 判据里「这份设计装了什么」的那一半。
  * - engine-manager：打开设计时决定要不要先补装，以及 astravia_design_install 落到哪个目录。
  *

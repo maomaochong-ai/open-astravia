@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { isSharePackageName, projectNameFromShareFile, toProjectName } from "../src/gallery/gallery-actions";
 import { parseAccentColor } from "../src/gallery/theme-accent";
 import { formatRelativeTime } from "../src/gallery/relative-time";
@@ -23,8 +23,8 @@ describe("projectNameFromShareFile", () => {
 
 describe("isSharePackageName", () => {
 	it("认新扩展名与历史导出的 .astravia-design zip，大小写不敏感", () => {
-		expect(isSharePackageName("a.astravia-design-share")).toBe(true);
-		expect(isSharePackageName("a.ASTRAVIA_DESIGN")).toBe(true);
+		expect(isSharePackageName("a.astravia-designz")).toBe(true);
+		expect(isSharePackageName("a.ASTRAVIA-DESIGN")).toBe(true);
 		expect(isSharePackageName("a.zip")).toBe(false);
 	});
 });

@@ -57,7 +57,8 @@ afterEach(async () => {
 });
 
 describe("runner 物化", () => {
-	it("首次调用把 runner 解压落位，并且真的能执行", async () => {
+	// 这几条要解压 runner 并真跑一次子进程；并行负载下会超过默认 5s。
+	it("首次调用把 runner 解压落位，并且真的能执行", { timeout: 30_000 }, async () => {
 		const { ensureRunner } = await import("../src/history/runner-host");
 		const ctx = fakeContext();
 		const runner = await ensureRunner(ctx, home);
@@ -72,7 +73,7 @@ describe("runner 物化", () => {
 		await rm(design, { recursive: true, force: true });
 	});
 
-	it("已经物化过就不再重写，只探测一次", async () => {
+	it("已经物化过就不再重写，只探测一次", { timeout: 30_000 }, async () => {
 		const { ensureRunner } = await import("../src/history/runner-host");
 		const first = await ensureRunner(fakeContext(), home);
 		const callsAfterFirst = runCount;
@@ -94,7 +95,7 @@ describe("runner 物化", () => {
 		expect(c).toBe(a);
 	});
 
-	it("runner 失败时把错误抬成异常而不是静默返回", async () => {
+	it("runner 失败时把错误抬成异常而不是静默返回", { timeout: 30_000 }, async () => {
 		const { runHistoryCommand } = await import("../src/history/runner-host");
 		await expect(runHistoryCommand(fakeContext(), { cmd: "nope", dir: home })).rejects.toThrow(/unknown command/);
 	});

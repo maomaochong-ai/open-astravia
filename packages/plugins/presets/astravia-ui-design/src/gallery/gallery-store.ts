@@ -112,7 +112,7 @@ async function resolveCover(astraviaDesignPath: string, signal?: AbortSignal): P
 }
 
 /**
- * 扫一轮：项目列表 → 每个项目根一层的 `.astravia-design` → 封面与占位色。
+ * 扫一轮：项目列表 → 每个项目根一层的 `.astd` → 封面与占位色。
  *
  * 归档项目不收：归档本来就是「从视野里拿走」，画廊再把它捞回来是自相矛盾的。
  */

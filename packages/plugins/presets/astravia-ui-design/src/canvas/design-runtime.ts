@@ -11,6 +11,8 @@ import type { ElementQuery, SelectedElementPayload } from "./bridge-client";
 export type FrameActivity = "reading" | "modifying" | "creating" | "updated";
 
 export interface CanvasController {
+	/** 画布所在会话的工作目录。工具据此判断画布上这份设计是不是自己会话的。 */
+	cwd: string;
 	session: DesignSession;
 	/** 当前打开设计的备注（astravia-design_notes / astravia_design_status 都从这里读写）。 */
 	notes: NotesStore;
@@ -46,6 +48,43 @@ export function setCanvasController(next: CanvasController | null): void {
 
 export function getCanvasController(): CanvasController | null {
 	return controller;
+}
+
+/**
+ * 用户此刻正在看的会话（宿主 conversation-changed 推来的那一个）。画布只会出现在它的
+ * 活动面板里，所以「画布上那份设计」只对这个会话算数；后台会话的工具不能拿它当目标。
+ */
+let displayedConversation: { readonly id: string; readonly cwd: string } | null = null;
+
+export function setDisplayedConversation(next: { readonly id: string; readonly cwd: string } | null): void {
+	displayedConversation = next;
+}
+
+export function getDisplayedConversation(): { readonly id: string; readonly cwd: string } | null {
+	return displayedConversation;
+}
+
+/**
+ * 画布此刻是否在用户眼前：面板开着且选中的正是画布（或画布浮出来了）。只看组件挂没挂
+ * 不够——画布切到别的标签卡后仍会保活挂着。值是画布所在面板的 cwd，看不见时为 null。
+ */
+let visibleCanvasCwd: string | null = null;
+const canvasVisibilityListeners = new Set<() => void>();
+
+export function setCanvasVisibility(cwd: string | null, visible: boolean): void {
+	const next = visible ? cwd : visibleCanvasCwd === cwd ? null : visibleCanvasCwd;
+	if (next === visibleCanvasCwd) return;
+	visibleCanvasCwd = next;
+	for (const listener of canvasVisibilityListeners) listener();
+}
+
+export function getVisibleCanvasCwd(): string | null {
+	return visibleCanvasCwd;
+}
+
+export function onCanvasVisibility(listener: () => void): () => void {
+	canvasVisibilityListeners.add(listener);
+	return () => canvasVisibilityListeners.delete(listener);
 }
 
 /** Hand-off from tools (astravia_design_create) to the canvas: open this design when the matching cwd mounts/refreshes. */
@@ -150,7 +189,7 @@ function activityTargets(path: string): readonly string[] {
 }
 
 /**
- * 工具参数里的路径换成绝对路径。agent 常常传相对于会话 cwd 的路径（`demo.astravia-design/frames/home.tsx`），
+ * 工具参数里的路径换成绝对路径。agent 常常传相对于会话 cwd 的路径（`demo.astd/frames/home.tsx`），
  * 只认绝对路径的话，这类调用一个 frame 都点不亮——边框和标题栏徽标全程不出现。
  */
 function absoluteToolPath(path: string, cwd: string | null): string | null {

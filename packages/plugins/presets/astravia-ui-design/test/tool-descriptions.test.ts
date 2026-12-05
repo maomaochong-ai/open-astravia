@@ -65,7 +65,7 @@ describe("重工具描述", () => {
 		// 工具表闸门（astravia-design/tool-gate）是硬防线，描述这条是软防线，两条都要在。
 		const description = descriptions.get("astravia-design_notes") ?? "";
 		expect(description).toMatch(/end-of-turn habit/);
-		expect(description).toMatch(/touched no \.astravia-design design/);
+		expect(description).toMatch(/touched no \.astd design/);
 	});
 
 	it("astravia_design_screenshot 保留单帧合同并提供批量与全量选择", () => {

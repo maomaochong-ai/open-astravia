@@ -12,7 +12,7 @@ import { listHistory } from "./history-client";
 import { restoreDesign } from "./restore";
 
 interface HistoryToolsOptions {
-	/** 无画布场景下解析目标 .astravia-design（显式参数 > 打开的画布 > cwd 里唯一那份）。 */
+	/** 无画布场景下解析目标 .astd（显式参数 > 打开的画布 > cwd 里唯一那份）。 */
 	resolveAstraviaDesignPath(host: { fs: PluginContext["fs"] }, cwd: string, explicit?: string): Promise<string>;
 	scopeUse: readonly ("project" | "conversation")[];
 }
@@ -36,7 +36,7 @@ ctx.agent.registerTool<HistoryInput>({
 		properties: {
 			design: {
 				type: "string",
-				description: "Path to the `x.astravia-design/` directory (default: the design open on the canvas).",
+				description: "Path to the `x.astd/` directory (default: the design open on the canvas).",
 			},
 			limit: { type: "number", description: "How many versions to return (default 30)." },
 		},
@@ -76,14 +76,14 @@ ctx.agent.registerTool<RestoreInput>({
 	name: "astravia-design_restore",
 	label: "%tool.astravia-design_restore%",
 	description:
-		"Restore the design to one of the versions from astravia-design_history. The files go back to how they were at that version, and the restore itself is saved as a new version — so nothing is lost and you can restore again if the user says you picked the wrong one. Call astravia-design_history first; never guess a version id.\nDo NOT use to undo changes in the user's own repository — that is the repo's own version control, reached through git in a terminal.\nOnly for rolling a .astravia-design design document back to one of its own saved versions.",
+		"Restore the design to one of the versions from astravia-design_history. The files go back to how they were at that version, and the restore itself is saved as a new version — so nothing is lost and you can restore again if the user says you picked the wrong one. Call astravia-design_history first; never guess a version id.\nDo NOT use to undo changes in the user's own repository — that is the repo's own version control, reached through git in a terminal.\nOnly for rolling a .astd design document back to one of its own saved versions.",
 	parameters: {
 		type: "object",
 		properties: {
 			version: { type: "string", description: "`version` from astravia-design_history." },
 			design: {
 				type: "string",
-				description: "Path to the `x.astravia-design/` directory (default: the design open on the canvas).",
+				description: "Path to the `x.astd/` directory (default: the design open on the canvas).",
 			},
 		},
 		required: ["version"],

@@ -30,6 +30,13 @@ export interface OffscreenRasterRequest {
 	height: number;
 	/** jpeg 质量，0–1。 */
 	quality: number;
+	/** 出图格式，默认 jpeg（画布位图）；交付物（复制、渲染图、标注图）要 png。 */
+	format?: "jpeg" | "png";
+	/**
+	 * 期望的设备像素比（见 SDK 的 `PluginOffscreenCaptureOptions.pixelRatio`）。省略按
+	 * 显示器缩放；旧宿主忽略它，同样按显示器缩放出图。
+	 */
+	pixelRatio?: number;
 	/**
 	 * 位图队列的槽位（0 起，上限 OFFSCREEN_RASTER_SLOTS）。同一 slot 的请求在宿主侧
 	 * 串行复用同一个隐藏窗口，不同 slot 之间才是真并行。
@@ -120,6 +127,7 @@ const HISTORY_KEY_EXPRESSION = `(history.state && history.state.key ? history.st
 export const FRAME_PAINTED_EXPRESSION = `(function () {
 	var painted = window.__astraviaDesignPainted;
 	if (typeof painted !== "string") return false;
+	if (window.__astraviaDesignNavFrom === null) return false;
 	if (window.__astraviaDesignNavFrom && ${HISTORY_KEY_EXPRESSION} === window.__astraviaDesignNavFrom) return false;
 	return painted === ${SHOWN_FRAME_EXPRESSION};
 })()`;
@@ -134,6 +142,7 @@ export const FRAME_PAINTED_EXPRESSION = `(function () {
 export const FRAME_BUILD_FAILED_EXPRESSION = `(function () {
 	var failed = window.__astraviaDesignBuildFailed;
 	if (typeof failed !== "string") return false;
+	if (window.__astraviaDesignNavFrom === null) return false;
 	if (window.__astraviaDesignNavFrom && ${HISTORY_KEY_EXPRESSION} === window.__astraviaDesignNavFrom) return false;
 	return failed === ${SHOWN_FRAME_EXPRESSION};
 })()`;
@@ -157,6 +166,41 @@ export const NAVIGATE_TO_FRAME_STATEMENTS = `window.__astraviaDesignPainted = nu
 export const SHOWING_FRAME_EXPRESSION = `${SHOWN_FRAME_EXPRESSION} === ID`;
 
 /**
+ * 等引擎路由落定的上限。只为兜住没有 `__astraviaDesignBooted` 标记的旧引擎：到点照旧切帧，
+ * 退回原来的行为，而不是把整次截图耗到宿主超时。
+ */
+const ENGINE_BOOT_WAIT_MS = 3_000;
+
+/**
+ * 把切帧语句推迟到引擎路由落定之后（标记由 engine/src/main.tsx 的 EngineBooted 写入）。
+ *
+ * 新开的离屏窗口里，宿主在 load 后立刻执行准备脚本，引擎这时多半还没渲染；没有
+ * index.tsx 的设计稿，首页随后会重定向到第一帧。切帧导航抢在前面发出就会被这次
+ * 重定向盖掉，而地址、历史 key、绘制标记三者都对得上，就绪判断照样放行——位图于是
+ * 截成了第一帧。
+ *
+ * 等待期间把 `__astraviaDesignNavFrom` 置为 null，{@link FRAME_PAINTED_EXPRESSION} 一律不放行：
+ * 启动时第一帧写下的绘制标记不能被宿主或分块脚本里并行的轮询当成就绪。
+ * 每次准备脚本带一个令牌，上一轮超时遗留的等待在路由落定时不再动手，免得两次切帧交错。
+ *
+ * `body` 运行在函数里，可以用 `return` 提前结束；路由已经落定时它同步执行。
+ */
+export function afterEngineBoot(body: string): string {
+	return `var TOKEN = {};
+	window.__astraviaDesignPrepareToken = TOKEN;
+	window.__astraviaDesignNavFrom = null;
+	var BOOT_DEADLINE = Date.now() + ${ENGINE_BOOT_WAIT_MS};
+	(function run() {
+		if (window.__astraviaDesignPrepareToken !== TOKEN) return;
+		if (window.__astraviaDesignBooted !== true && Date.now() < BOOT_DEADLINE) {
+			setTimeout(run, 20);
+			return;
+		}
+		${body}
+	})();`;
+}
+
+/**
  * 复用离屏窗口前先清掉上一帧的完成标记，再等这一帧重新画出来。
  *
  * 不清的话连续截同一个 frame 时 readyExpression 会立刻命中旧值，截图可能发生在本轮
@@ -175,7 +219,7 @@ export function framePrepareScript(frameId: string): string {
 	const id = JSON.stringify(frameId);
 	return `(() => {
 	var ID = ${id};
-	if (${SHOWING_FRAME_EXPRESSION}) {
+	${afterEngineBoot(`if (${SHOWING_FRAME_EXPRESSION}) {
 		window.__astraviaDesignPainted = null;
 		window.__astraviaDesignNavFrom = "";
 		requestAnimationFrame(function () {
@@ -187,7 +231,7 @@ export function framePrepareScript(frameId: string): string {
 		});
 		return;
 	}
-	${NAVIGATE_TO_FRAME_STATEMENTS}
+	${NAVIGATE_TO_FRAME_STATEMENTS}`)}
 })()`;
 }
 
@@ -214,8 +258,9 @@ export async function captureFrameOffscreen(request: OffscreenRasterRequest): Pr
 		settleMs: 300,
 		...(request.probeLayout === true ? { probeScript: LAYOUT_PROBE_SCRIPT } : {}),
 		timeoutMs: 20_000,
-		format: "jpeg",
+		format: request.format ?? "jpeg",
 		quality: request.quality,
+		...(request.pixelRatio === undefined ? {} : { pixelRatio: request.pixelRatio }),
 	});
 	return { dataUrl: result.dataUrl, probe: result.probe };
 }

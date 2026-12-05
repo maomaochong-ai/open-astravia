@@ -21,8 +21,10 @@ import {
 	notifyNavigated,
 	onBuildError,
 } from "./bridge";
-import { HOME_FRAME_ID, frameOfPath, homeFrameId, isFrameFile, pathOfFrame } from "./routes";
+import { HOME_FRAME_ID, LAYOUT_FILE, frameOfPath, homeFrameId, isFrameFile, pathOfFrame } from "./routes";
 import { applyStorageSeed } from "./storage-sync";
+// 由 vite.config 的 astraviaDesignFrames 插件生成；不用 import.meta.glob 的原因见那里（Windows 跨盘符）。
+import { frameLoaders } from "virtual:astravia-design-frames";
 
 /**
  * 离屏截图窗口带着画布那侧的 localStorage 快照来（见 storage-sync.ts）。frame 与外壳
@@ -41,7 +43,7 @@ interface FrameModule {
  * 模块里，任意一处语法错都会让入口整体编译失败，画布上每一帧一起变红。
  * 导出快照仍是单 chunk——由 vite.config 的 inlineDynamicImports 保证。
  */
-const loaders = import.meta.glob<FrameModule>("@design/frames/*.tsx");
+const loaders = frameLoaders as Record<string, () => Promise<FrameModule>>;
 
 const frames = new Map<string, () => Promise<FrameModule>>();
 for (const [path, load] of Object.entries(loaders)) {
@@ -57,7 +59,7 @@ for (const [path, load] of Object.entries(loaders)) {
  * 外壳不重新挂载，展开的菜单、选中态、滚动位置都留着，这才是真实产品的手感。
  * 设计稿不需要外壳时（海报、幻灯片、单屏）不建这个文件即可，链路对它们无感。
  */
-const layoutLoad = Object.values(import.meta.glob<FrameModule>("@design/frames/_layout.tsx"))[0] ?? null;
+const layoutLoad = Object.entries(loaders).find(([path]) => path.endsWith(`/${LAYOUT_FILE}`))?.[1] ?? null;
 const Layout = layoutLoad
 	? lazy(async () => {
 			const mod = await layoutLoad();
@@ -278,11 +280,31 @@ function NavigationBridge() {
 	return null;
 }
 
+/**
+ * 「路由已落定」标记，供离屏截图的切帧脚本等待（见 canvas/offscreen-raster 的 afterEngineBoot）。
+ *
+ * 离屏窗口恒定加载根地址，宿主在页面 load 后立刻执行切帧脚本，而这时引擎往往还在等
+ * 首屏 chunk、没开始渲染。没有 index.tsx 的设计稿，首页还会再 `<Navigate replace>`
+ * 到第一帧——切帧导航若先发出，就会被这次迟到的重定向盖掉，目标帧的位图截成了第一帧。
+ * 所以要等首页的重定向也落地（地址已离开 `/`）才算就绪，而不只是 React 挂上了。
+ *
+ * 放在 Routes 之外：frame 或外壳构建失败时标记照样亮，切帧不会因此干等。
+ */
+function EngineBooted({ home }: { home: string | null }) {
+	const location = useLocation();
+	const settled = !(location.pathname === "/" && home !== null && home !== HOME_FRAME_ID);
+	useEffect(() => {
+		if (settled) (window as { __astraviaDesignBooted?: boolean }).__astraviaDesignBooted = true;
+	}, [settled]);
+	return null;
+}
+
 function App() {
 	const home = homeFrameId(frameIds);
 	return (
 		<>
 			<NavigationBridge />
+			<EngineBooted home={home} />
 			<Routes>
 				{/* 无路径的父路由：所有 frame 都是它的子路由，外壳因此只挂载一次。 */}
 				<Route element={<LayoutRoute />}>

@@ -39,13 +39,13 @@ export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 4;
 /** 按钮缩放的每档倍率。 */
 const ZOOM_STEP = 1.2;
-/** 滚轮平移停下多久算「落定」，之后才回 state 并持久化。 */
-const PAN_SETTLE_MS = 140;
 /**
- * 缩放/平移停下多久算「这一趟操作结束」，之后才把画布恢复成完整形态。
+ * 缩放/平移停下多久算「这一趟操作结束」：滚轮的视口在这时才回 state 并持久化，画布也在
+ * 同一刻恢复成完整形态。
  *
- * 比落定再宽一点：触控板的惯性滚动会在停顿后再补几个 tick，按 PAN_SETTLE_MS 恢复
- * 的话，一次连续操作里动画层会亮灭好几回，比不拍平还晃眼。
+ * 留 220ms 是因为触控板的惯性滚动会在停顿后再补几个 tick，收得太急的话，一次连续操作里
+ * 动画层会亮灭好几回，比不拍平还晃眼。视口落定与「操作结束」必须是同一刻：两者错开的话，
+ * 每趟手势末尾整棵画布树要连着重渲染两次，后一次还撞在活体 frame 恢复上。
  */
 const INTERACT_SETTLE_MS = 220;
 
@@ -62,6 +62,21 @@ export function clampZoom(zoom: number): number {
  */
 export function inverseScale(zoom: number): number {
 	return Math.min(1 / zoom, 8);
+}
+
+/**
+ * 单个滚轮事件折算成缩放倍率时，delta 的上限。
+ *
+ * 触控板捏合每个事件只给 1–10 的小 delta，指数换算刚好顺滑；但 Windows 上鼠标滚轮
+ * 一格就是 deltaY=100，按 e^(delta×0.01) 一格就乘 e≈2.7——37% 一下跳到 100%。
+ * 封顶 20 后一格约 1.22 倍，与缩放按钮的一档（ZOOM_STEP）相当，捏合不受影响。
+ */
+const WHEEL_ZOOM_MAX_DELTA = 20;
+
+/** 一个 Ctrl/⌘ + 滚轮事件对应的缩放倍率。 */
+export function wheelZoomFactor(deltaY: number): number {
+	const delta = Math.max(-WHEEL_ZOOM_MAX_DELTA, Math.min(WHEEL_ZOOM_MAX_DELTA, deltaY));
+	return Math.exp(-delta * 0.01);
 }
 
 /**
@@ -169,7 +184,6 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 
 	const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origin: Viewport } | null>(null);
 	const rafRef = useRef<number | null>(null);
-	const wheelSettleRef = useRef<number | null>(null);
 
 	/**
 	 * 这一趟操作还在进行。走 state 是因为调用方要据它换类名/换渲染形态，但翻转只发生
@@ -178,18 +192,6 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 	const [interacting, setInteracting] = useState(false);
 	const interactingRef = useRef(false);
 	const interactSettleRef = useRef<number | null>(null);
-	const markInteracting = useCallback((): void => {
-		if (!interactingRef.current) {
-			interactingRef.current = true;
-			setInteracting(true);
-		}
-		if (interactSettleRef.current !== null) window.clearTimeout(interactSettleRef.current);
-		interactSettleRef.current = window.setTimeout(() => {
-			interactSettleRef.current = null;
-			interactingRef.current = false;
-			setInteracting(false);
-		}, INTERACT_SETTLE_MS);
-	}, []);
 
 	// 回调按 ref 取用：调用方给的是内联函数时，不该让每次渲染都重建整套 handler
 	// （applyWheel 会被挂进原生 wheel 监听，重建就是一次解绑重绑）。
@@ -270,26 +272,43 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 	useEffect(
 		() => () => {
 			if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
-			if (wheelSettleRef.current !== null) window.clearTimeout(wheelSettleRef.current);
 			if (interactSettleRef.current !== null) window.clearTimeout(interactSettleRef.current);
 		},
 		[],
 	);
 
-	const clearWheelSettle = useCallback((): void => {
-		if (wheelSettleRef.current === null) return;
-		window.clearTimeout(wheelSettleRef.current);
-		wheelSettleRef.current = null;
-	}, []);
+	/**
+	 * 标记这一趟操作还在进行，并把收尾推到最后一个 tick 之后 {@link INTERACT_SETTLE_MS}。
+	 *
+	 * 收尾在同一个任务里做两件事：滚轮留下的实时视口回 state、`interacting` 落回 false。
+	 * React 把同一任务里的两次 setState 批成一次渲染。拖拽的视口由 endPan 当场交回，到这里
+	 * 已经没有实时值；还在拖着时也不收，松手由 endPan 负责。
+	 */
+	const markInteracting = useCallback((): void => {
+		if (!interactingRef.current) {
+			interactingRef.current = true;
+			setInteracting(true);
+		}
+		if (interactSettleRef.current !== null) window.clearTimeout(interactSettleRef.current);
+		interactSettleRef.current = window.setTimeout(() => {
+			interactSettleRef.current = null;
+			const settled = panLiveRef.current;
+			if (settled && !dragRef.current) {
+				panLiveRef.current = null;
+				commit(settled);
+			}
+			interactingRef.current = false;
+			setInteracting(false);
+		}, INTERACT_SETTLE_MS);
+	}, [commit]);
 
 	const commitViewport = useCallback(
 		(next: Viewport): void => {
 			panLiveRef.current = null;
-			clearWheelSettle();
 			viewportRef.current = next;
 			commit(next);
 		},
-		[clearWheelSettle, commit],
+		[commit],
 	);
 
 	/** Ctrl/⌘ + wheel → 绕光标无级缩放；普通滚轮 → 平移。 */
@@ -300,7 +319,7 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 			markInteracting();
 			const bounds = container.getBoundingClientRect();
 			const current = viewportRef.current;
-			// 缩放与平移走同一条路：逐 tick 只碰 DOM，停下来一小会儿再落 state 与磁盘。
+			// 缩放与平移走同一条路：逐 tick 只碰 DOM，这一趟操作收尾时再落 state 与磁盘（见 markInteracting）。
 			//
 			// 缩放曾经每个 tick 都 commit，理由是「标题与手柄要按 zoom 反向缩放，必须重
 			// 渲染」——但那个反向缩放本来就是 world 层上的一个 CSS 变量，paintViewport
@@ -310,7 +329,7 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 				wheel.ctrlKey || wheel.metaKey
 					? zoomAround(
 							current,
-							current.zoom * Math.exp(-wheel.deltaY * 0.01),
+							current.zoom * wheelZoomFactor(wheel.deltaY),
 							wheel.clientX - bounds.left,
 							wheel.clientY - bounds.top,
 						)
@@ -318,16 +337,8 @@ export function useViewport({ initial, onCommit, onPaint }: UseViewportOptions):
 			viewportRef.current = next;
 			panLiveRef.current = next;
 			schedulePaint();
-			clearWheelSettle();
-			wheelSettleRef.current = window.setTimeout(() => {
-				wheelSettleRef.current = null;
-				const settled = panLiveRef.current;
-				if (!settled || dragRef.current) return;
-				panLiveRef.current = null;
-				commit(settled);
-			}, PAN_SETTLE_MS);
 		},
-		[clearWheelSettle, commit, markInteracting, schedulePaint],
+		[markInteracting, schedulePaint],
 	);
 
 	const beginPan = useCallback(

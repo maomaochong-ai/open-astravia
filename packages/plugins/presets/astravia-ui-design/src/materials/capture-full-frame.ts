@@ -63,6 +63,8 @@ export interface FullFrameRequest {
 	format: MaterialFormat;
 	/** 仅 jpeg。 */
 	quality?: number;
+	/** 期望的设备像素比；省略按显示器缩放（见 SDK 的 `pixelRatio`）。 */
+	pixelRatio?: number;
 }
 
 export interface FullFrameImage {
@@ -127,6 +129,7 @@ async function shootOnce(
 		timeoutMs: TIMEOUT_MS,
 		format: request.format,
 		...(request.format === "jpeg" ? { quality: request.quality ?? 0.92 } : {}),
+		...(request.pixelRatio === undefined ? {} : { pixelRatio: request.pixelRatio }),
 		...extra,
 	});
 }

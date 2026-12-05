@@ -6,9 +6,14 @@ import enginePackageJson from "../../engine/package.json?raw";
 import enginePackageLockJson from "../../engine/package-lock.json?raw";
 import engineBridge from "../../engine/src/bridge.ts?raw";
 import engineBridgeProtocol from "../../engine/src/bridge-protocol.ts?raw";
+import engineRoundFrame from "../../engine/src/round-frame.ts?raw";
+import engineTouchGesture from "../../engine/src/touch-gesture.ts?raw";
+import engineTouch from "../../engine/src/touch.ts?raw";
 import engineMain from "../../engine/src/main.tsx?raw";
 import engineRoutes from "../../engine/src/routes.ts?raw";
 import engineStorageSync from "../../engine/src/storage-sync.ts?raw";
+import engineStatusBarProbe from "../../engine/src/status-bar-probe.ts?raw";
+import engineStatusBar from "../../engine/src/ios/StatusBar.tsx?raw";
 import engineStyles from "../../engine/src/styles.css?raw";
 import engineViteConfig from "../../engine/vite.config.mjs?raw";
 
@@ -31,9 +36,14 @@ export const ENGINE_FILES: Record<string, string> = {
 	"src/main.tsx": engineMain,
 	"src/bridge.ts": engineBridge,
 	"src/bridge-protocol.ts": engineBridgeProtocol,
+	"src/round-frame.ts": engineRoundFrame,
 	"src/routes.ts": engineRoutes,
 	"src/storage-sync.ts": engineStorageSync,
+	"src/touch-gesture.ts": engineTouchGesture,
+	"src/touch.ts": engineTouch,
 	"src/styles.css": engineStyles,
+	"src/ios/StatusBar.tsx": engineStatusBar,
+	"src/status-bar-probe.ts": engineStatusBarProbe,
 };
 
 /**
@@ -41,12 +51,12 @@ export const ENGINE_FILES: Record<string, string> = {
  *
  * 这是 vite.config.mjs 里那组 alias 的另一半事实：这些包装在**引擎**的
  * node_modules 里，设计源码走 node 解析够不到，靠 alias 钉过去。设计自己装的包
- * 不在这张表里——那些在 `x.astravia-design/node_modules/`，天然就能解析。
+ * 不在这张表里——那些在 `x.astd/node_modules/`，天然就能解析。
  */
 export const ENGINE_PROVIDED_PACKAGES = ["react", "react-dom", "react-router", "lucide-react"] as const;
 
 /**
- * 新建设计时写进 `x.astravia-design/package.json` 的运行时依赖版本。
+ * 新建设计时写进 `x.astd/package.json` 的运行时依赖版本。
  *
  * 从引擎 package.json 现取而不是再抄一份：两处各写一份，引擎升级 react 的那天
  * 就会对不上，而症状是第三方库的 peer 校验开始报警告，很难联想到这里。

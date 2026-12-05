@@ -1,4 +1,4 @@
-import type { PluginFsApi, PluginOfficialSessionSummary } from "@astravia-org/plugin-sdk";
+﻿import type { PluginFsApi, PluginOfficialSessionSummary } from "@astravia-org/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
 	designCountBadge,
@@ -283,11 +283,11 @@ function migratableFs(initial: Record<string, string>, dirs: string[] = []) {
 const MANIFEST = '{\n\t"version": 1,\n\t"type": "astravia-design",\n\t"frames": []\n}\n';
 
 describe("scanProjectDesigns 的旧格式迁移", () => {
-	it("扫描时就地把 v1（.astravia-design 文件 + .astravia-design-dir/ 目录）升级成设计包并列出来", async () => {
+	it("扫描时就地把 v1（.astravia-design 文件 + .astravia-design.d/ 目录）升级成设计包并列出来", async () => {
 		const { fs, files } = migratableFs({
 			"/w/p/app.astravia-design": MANIFEST,
-			"/w/p/app.astravia-design-dir/theme.css": ":root{}",
-			"/w/p/app.astravia-design-dir/frames/home.tsx": "export default null;",
+			"/w/p/app.astravia-design.d/theme.css": ":root{}",
+			"/w/p/app.astravia-design.d/frames/home.tsx": "export default null;",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
@@ -295,13 +295,13 @@ describe("scanProjectDesigns 的旧格式迁移", () => {
 		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
 		expect(files.get("/w/p/app.astravia-design/design.json")).toBe(MANIFEST);
 		expect(files.get("/w/p/app.astravia-design/frames/home.tsx")).toBe("export default null;");
-		expect([...files.keys()].some((path) => path.includes(".astravia-design-dir/"))).toBe(false);
+		expect([...files.keys()].some((path) => path.includes(".astravia-design.d/"))).toBe(false);
 	});
 
 	it("重复扫描是幂等的：第二遍不再改动磁盘", async () => {
 		const { fs, files } = migratableFs({
 			"/w/p/app.astravia-design": MANIFEST,
-			"/w/p/app.astravia-design-dir/theme.css": ":root{}",
+			"/w/p/app.astravia-design.d/theme.css": ":root{}",
 		});
 		await scanProjectDesigns(fs, "/w/p");
 		const after = JSON.stringify([...files.entries()].sort());
@@ -319,10 +319,10 @@ describe("scanProjectDesigns 的旧格式迁移", () => {
 		expect(files.get("/w/p/app-share.astravia-design")).toBe("PKbinary");
 	});
 
-	it("迁移中断只剩 .astravia-design-dir/ 时把它捞回来——只按文件名找设计的扫描器看不见它", async () => {
+	it("迁移中断只剩 .astravia-design.d/ 时把它捞回来——只按文件名找设计的扫描器看不见它", async () => {
 		const { fs, files } = migratableFs({
-			"/w/p/app.astravia-design-dir/design.json": MANIFEST,
-			"/w/p/app.astravia-design-dir/frames/home.tsx": "export default null;",
+			"/w/p/app.astravia-design.d/design.json": MANIFEST,
+			"/w/p/app.astravia-design.d/frames/home.tsx": "export default null;",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
@@ -334,13 +334,13 @@ describe("scanProjectDesigns 的旧格式迁移", () => {
 	it("同名设计包已经存在时不碰残留的旁挂目录（rename 会撞上已存在的目标）", async () => {
 		const { fs, files } = migratableFs({
 			"/w/p/app.astravia-design/design.json": MANIFEST,
-			"/w/p/app.astravia-design-dir/stale.txt": "x",
+			"/w/p/app.astravia-design.d/stale.txt": "x",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
 
 		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
-		expect(files.get("/w/p/app.astravia-design-dir/stale.txt")).toBe("x");
+		expect(files.get("/w/p/app.astravia-design.d/stale.txt")).toBe("x");
 		expect(files.get("/w/p/app.astravia-design/design.json")).toBe(MANIFEST);
 	});
 });

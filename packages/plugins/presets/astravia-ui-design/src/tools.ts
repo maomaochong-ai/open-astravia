@@ -3,7 +3,6 @@ import type { ElementQuery, SelectedElementPayload } from "./canvas/bridge-clien
 import {
 	type CanvasController,
 	getCanvasController,
-	getFrameError,
 	setPendingDesignPath,
 } from "./canvas/design-runtime";
 import { captureFrameOffscreen, offscreenRasterSupported } from "./canvas/offscreen-raster";
@@ -11,7 +10,7 @@ import { screenshotCardDescriptor, SCREENSHOT_TOOL_NAME } from "./cards/screensh
 import { pruneSnapshots, snapshotPath } from "./cards/snapshots";
 import { registerHistoryTools } from "./history/history-tools";
 import { registerExportTool } from "./materials/export-tool";
-import { setDesignPresence } from "./astravia-design/design-presence";
+import { addDesignPath, setDesignPresence } from "./astravia-design/design-presence";
 import { ensureDesignIgnored } from "./astravia-design/design-ignore";
 import { ENGINE_PROVIDED_PACKAGES } from "./engine/engine-files";
 import { engineDiagnostics, installDesignDependencies } from "./engine/engine-manager";
@@ -25,7 +24,9 @@ import { readDesignDependencies } from "./astravia-design/design-package";
 import { findAstraviaDesignFiles } from "./astravia-design/discover";
 import { inspectIssues } from "./astravia-design/inspect";
 import { layoutIssues } from "./astravia-design/layout-probe";
+import { INTERACTION_MODES, resolveInteractionMode } from "./astravia-design/interaction-mode";
 import { PRODUCT_SIZE_SUMMARY, PRODUCT_TYPES, resolveDefaultFrameSize } from "./astravia-design/product-size";
+import { searchSizePresets, type SizeCategoryId, SIZE_CATEGORIES } from "./astravia-design/size-presets";
 import { DESIGN_ONLY_TOOLS } from "./astravia-design/tool-gate";
 import {
 	composeVerificationSheet,
@@ -37,6 +38,7 @@ import {
 	type ScreenshotSelectionInput,
 } from "./astravia-design/render-verification";
 import { scaffoldDesign } from "./astravia-design/scaffold";
+import { resolveStatusBar, STATUS_BAR_SETTINGS, statusBarNote } from "./astravia-design/status-bar";
 
 const SCOPE_USE = ["project", "conversation"] as const;
 /** 与画布位图队列同一档（canvas/frame-raster.ts）：模型看的图不该比画布上的糊。 */
@@ -46,7 +48,21 @@ interface CreateInput {
 	name?: string;
 	product?: string;
 	frameSize?: { width: number; height: number };
+	statusBar?: string;
+	interaction?: string;
 }
+
+import { openCanvasTab } from "./canvas/open-canvas-tab";
+import {
+	DESIGN_PARAMETER,
+	type DesignTarget,
+	frameErrorOf,
+	HEADLESS_CAPTURE_UNSUPPORTED,
+	isSessionInView,
+	rememberSessionDesign,
+	resolveDesignTarget,
+} from "./astravia-design/design-target";
+import { leaseDesignServer } from "./engine/engine-manager";
 
 type ScreenshotInput = ScreenshotSelectionInput;
 
@@ -120,7 +136,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 		// 反向触发段（Do NOT / Only for）是误调防线的第一层：这个工具会在用户工作区
 		// 里建一整棵目录，模型在「写个页面」这种指令上最容易把它当成实现路径。
 		description:
-			"Create a new Astravia UI Design document (a `<name>.astravia-design/` directory holding design.json + sources) in the current workspace and open it on the design canvas. Requires the product type (or an explicit frame size) — that is what the design defaults to, so decide it from the user's request BEFORE calling. Each frames/<id>.tsx is one canvas frame AND one route — invoke the astravia-ui-design skill for the rules before writing any of them.\nDo NOT use when the user is writing or modifying code in an existing codebase — implement the page directly in that repo's own framework instead.\nOnly for standalone visual exploration decoupled from any codebase, when the user asked for a design/mockup rather than working code.",
+			"Create a new Astravia UI Design document (a `<name>.astd/` directory holding design.json + sources) in the current workspace and open it on the design canvas. Requires the product type (or an explicit frame size) — that is what the design defaults to, so decide it from the user's request BEFORE calling. Each frames/<id>.tsx is one canvas frame AND one route — invoke the astravia-ui-design skill for the rules before writing any of them.\nDo NOT use when the user is writing or modifying code in an existing codebase — implement the page directly in that repo's own framework instead.\nOnly for standalone visual exploration decoupled from any codebase, when the user asked for a design/mockup rather than working code.",
 		parameters: {
 			type: "object",
 			properties: {
@@ -144,6 +160,18 @@ export function registerDesignTools(ctx: PluginContext): void {
 					description:
 						"Explicit default size in PIXELS, for whatever `product` cannot express — the user named a size (`800x800`), or a physical format you convert yourself (A4 at 96dpi is 794x1123, at 300dpi 2480x3508). Wins over `product` when both are given.",
 				},
+				statusBar: {
+					type: "string",
+					enum: [...STATUS_BAR_SETTINGS],
+					description:
+						"mobile only: the iOS status bar every screen carries. Omit it unless the user said otherwise — the default is `island` (Dynamic Island). `notch` when they ask for a notch, `flat` when they want a status bar with no notch or island, `none` when they do not want a status bar at all. Stored with the design, so later screens keep it.",
+				},
+				interaction: {
+					type: "string",
+					enum: [...INTERACTION_MODES],
+					description:
+						"Which kind of device the user will try this design on in interaction mode: `mobile` gets a phone body and touch gestures, `desktop` and `other` show the bare screen. Omit it — it follows `product` (mobile → mobile, desktop / landing → desktop, slide / poster → other) or, with a custom `frameSize`, the size. Pass it only when those would guess wrong (e.g. the user wants a mini-program at a custom size). Stored with the design; the user can change it afterwards, you cannot.",
+				},
 			},
 			additionalProperties: false,
 		},
@@ -159,13 +187,30 @@ export function registerDesignTools(ctx: PluginContext): void {
 					error: `Pass \`product\` (${PRODUCT_TYPES.join(" | ")}) or an explicit \`frameSize\` in pixels. This is the size the design defaults to — decide it from what the user asked for, do not guess after the fact.`,
 				};
 			}
-			const result = await scaffoldDesign(host.fs, session.cwd, trigger.input.name ?? "design", defaultFrameSize);
+			const statusBar = resolveStatusBar(trigger.input);
+			const interactionMode = resolveInteractionMode({
+				interaction: trigger.input.interaction,
+				product: trigger.input.product,
+				size: defaultFrameSize,
+			});
+			const result = await scaffoldDesign(
+				host.fs,
+				session.cwd,
+				trigger.input.name ?? "design",
+				defaultFrameSize,
+				statusBar,
+				interactionMode,
+			);
 			// Provider 在一个 Turn 内只执行一次：仅更新 presence 只能让下一 Turn 开闸。
 			// 工具 handler 的 effect 会在当前 Turn 后续模型调用上重放，因此创建成功后
 			// 还要显式覆盖本轮开头写入的 disable，避免 agent 只剩 astravia_design_create 可用。
 			setDesignPresence(session.cwd, true);
+			// 刚建好的设计立即进列表：顶栏入口与 turn 卡不必等下一次会话切换才看见。
+			addDesignPath(session.cwd, result.astraviaDesignPath);
 			for (const toolName of DESIGN_ONLY_TOOLS) actions.tools.enable(toolName);
-			setPendingDesignPath(result.astraviaDesignPath, session.cwd);
+			// 只在用户正在看这个会话时让画布切过去。后台会话建的设计不能把用户眼前的画布换掉
+			// （同一项目的几个会话共用一块画布）；用户切到这个会话时 index.tsx 会按记录换过去。
+			if (isSessionInView(session.id)) setPendingDesignPath(result.astraviaDesignPath, session.cwd);
 			console.debug(
 				`[astravia-ui-design:activity-tab-debug] astravia_design_create requesting canvas ${JSON.stringify({
 					sessionCwd: session.cwd,
@@ -173,14 +218,18 @@ export function registerDesignTools(ctx: PluginContext): void {
 					tabId: CANVAS_TAB_ID,
 				})}`,
 			);
+			// 记到会话名下：之后这个会话转到后台，截图、状态仍然操作这一份，而不是用户画布上那份。
+			rememberSessionDesign(session.id, result.astraviaDesignPath);
 			ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, true, { cwd: session.cwd });
-			ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max", cwd: session.cwd });
+			openCanvasTab(ctx.ui, { cwd: session.cwd, sessionId: session.id });
 			return {
 				ok: true,
 				astraviaDesignPath: result.astraviaDesignPath,
 				sourcesDir: result.dirPath,
 				defaultFrameSize,
-				note: `Design created and opened on the canvas, with NO frames yet. Its default size is ${defaultFrameSize.width}x${defaultFrameSize.height} — still declare it per frame: every frames/<id>.tsx starts with \`export const frame = { width: ${defaultFrameSize.width}, height: ${defaultFrameSize.height}, title }\`, and a screen of a different product type declares its own. Never edit design.json. More than one screen? Write the shared chrome FIRST (components/, or frames/_layout.tsx), then every frame as a short skeleton so the whole set reaches the canvas immediately, and only then fill them in one at a time — see the astravia-ui-design skill.`,
+				interactionMode,
+				...(statusBar ? { statusBar } : {}),
+				note: `Design created and opened on the canvas, with NO frames yet. Its default size is ${defaultFrameSize.width}x${defaultFrameSize.height} — still declare it per frame: every frames/<id>.tsx starts with \`export const frame = { width: ${defaultFrameSize.width}, height: ${defaultFrameSize.height}, title }\`, and a screen of a different product type declares its own. Never edit design.json. More than one screen? Write the shared chrome FIRST (components/, or frames/_layout.tsx), then every frame as a short skeleton so the whole set reaches the canvas immediately, and only then fill them in one at a time — see the astravia-ui-design skill.${statusBar ? statusBarNote(statusBar) : ""}`,
 			};
 		},
 	});
@@ -190,7 +239,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 		name: SCREENSHOT_TOOL_NAME,
 		label: "%tool.astravia_design_screenshot%",
 		description:
-			"Capture and machine-check one or more rendered design frames. Prefer `frames` or `all: true` for a multi-screen checkpoint: the tool inspects sources once, reuses one delivery capture session, and returns one contact-sheet path to Read once. The existing `frame` form remains available for a targeted recheck. Each frame reports measured/source `issues`; `stalled: true` means two consecutive captures had the same image and issues, so stop blind edits instead of trying a third cosmetic change.\nDo NOT use to capture anything that is not a frame of an open .astravia-design design — a dev server, a website, or an app you are building in the repo; drive those with the browser tooling instead.\nOnly for verifying frames of the design document currently open on the canvas.",
+			"Capture and machine-check one or more rendered design frames. Prefer `frames` or `all: true` for a multi-screen checkpoint: the tool inspects sources once, reuses one delivery capture session, and returns one contact-sheet path to Read once. The existing `frame` form remains available for a targeted recheck. Each frame reports measured/source `issues`; `stalled: true` means two consecutive captures had the same image and issues, so stop blind edits instead of trying a third cosmetic change.\nDo NOT use to capture anything that is not a frame of an open .astd design — a dev server, a website, or an app you are building in the repo; drive those with the browser tooling instead.\nOnly for verifying frames of the design document currently open on the canvas.",
 		parameters: {
 			type: "object",
 			properties: {
@@ -209,6 +258,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 					type: "boolean",
 					description: "Set to true to capture every frame in the open design as one verification batch.",
 				},
+				design: DESIGN_PARAMETER,
 			},
 			additionalProperties: false,
 		},
@@ -217,17 +267,18 @@ export function registerDesignTools(ctx: PluginContext): void {
 		// 所以批量串行；上限 12 帧，外层留足内层极端超时与总览合成时间。
 		timeoutMs: 270_000,
 		handler: async ({ host, session, trigger }) => {
-			const controller = getCanvasController();
-			if (!controller) {
-				ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max", cwd: session.cwd });
-				return {
-					ok: false,
-					retryable: true,
-					error:
-						"The design canvas is not open (it was just requested to open). Wait a moment and retry, or ask the user to open the Design tab.",
-				};
+			let target: DesignTarget;
+			try {
+				target = await resolveDesignTarget(ctx, host.fs, session, (trigger.input as { design?: string }).design);
+			} catch (error) {
+				return { ok: false, error: error instanceof Error ? error.message : String(error) };
 			}
-			const known = controller.session.manifest.frames.map((frame) => frame.id);
+			// 画布没开着这份设计（后台会话、或画布在看别的设计）时只能离屏渲染。
+			if (!target.live && !offscreenRasterSupported()) {
+				return { ok: false, error: HEADLESS_CAPTURE_UNSUPPORTED };
+			}
+			const controller = target.live;
+			const known = target.session.manifest.frames.map((frame) => frame.id);
 			let selection: ReturnType<typeof resolveScreenshotSelection>;
 			try {
 				selection = resolveScreenshotSelection(trigger.input, known);
@@ -237,13 +288,26 @@ export function registerDesignTools(ctx: PluginContext): void {
 					error: error instanceof Error ? error.message : String(error),
 				};
 			}
-			const { dirPath, astraviaDesignPath } = controller.session;
+			const { dirPath, astraviaDesignPath } = target.session;
 			// 源码检查与指纹各做一次，而不是跟帧数线性重复。
 			const [sourceIssues, sourceFingerprints] = await Promise.all([
 				inspectIssues(ctx, host.fs, dirPath),
 				designSourceFingerprints(host.fs, dirPath, known),
 			]);
 			const useOffscreen = offscreenRasterSupported();
+			// 无画布（后台会话、或画布在看别的设计）时引擎按租用启动，用完就释放；
+			// 画布开着就用它的端口，不必多起一个 vite。
+			let leased: Awaited<ReturnType<typeof leaseDesignServer>> | null = null;
+			const releaseLease = (): void => {
+				leased?.release();
+				leased = null;
+			};
+			const resolvePort = async (): Promise<number> => {
+				if (controller) return controller.port;
+				leased ??= await leaseDesignServer(ctx, dirPath);
+				return leased.port;
+			};
+			try {
 			type Success = {
 				ok: true;
 				frame: string;
@@ -270,7 +334,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 							.join("\n")}`,
 					};
 				}
-				const frameSize = controller.session.manifest.frames.find((frame) => frame.id === frameId);
+				const frameSize = target.session.manifest.frames.find((frame) => frame.id === frameId);
 				if (!frameSize) {
 					const exists = await host.fs
 						.readFile(`${dirPath}/frames/${frameId}.tsx`)
@@ -285,7 +349,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 							: `Unknown frame "${frameId}". Available frames: ${known.join(", ") || "(none)"}`,
 					};
 				}
-				const buildError = getFrameError(frameId);
+				const buildError = frameErrorOf(target, frameId);
 				if (buildError) {
 					return { ok: false, frame: frameId, retryable: true, error: `Frame "${frameId}" cannot build:\n${buildError}` };
 				}
@@ -294,7 +358,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 				try {
 					if (useOffscreen) {
 						const raster = await captureFrameOffscreen({
-							port: controller.port,
+							port: await resolvePort(),
 							frameId,
 							width: frameSize.width,
 							height: frameSize.height,
@@ -304,11 +368,12 @@ export function registerDesignTools(ctx: PluginContext): void {
 						dataUrl = raster.dataUrl;
 						probe = raster.probe;
 					} else {
+						if (!controller) throw new Error("design canvas is not rendered yet");
 						dataUrl = await controller.captureFrame(frameId);
 					}
 				} catch (error) {
 					const reason = error instanceof Error ? error.message : String(error);
-					const late = getFrameError(frameId);
+					const late = frameErrorOf(target, frameId);
 					return {
 						ok: false,
 						frame: frameId,
@@ -316,7 +381,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 						error: late ? `Screenshot failed (${reason}); frame build error:\n${late}` : `Screenshot failed: ${reason}`,
 					};
 				}
-				const lateError = getFrameError(frameId);
+				const lateError = frameErrorOf(target, frameId);
 				if (lateError) {
 					return { ok: false, frame: frameId, retryable: true, error: `Frame failed to build during capture:\n${lateError}` };
 				}
@@ -328,7 +393,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 				const path = snapshotPath(dirPath, frameId, capturedAt);
 				await host.fs.writeFile(path, dataUrl.split(",")[1] ?? "", "base64");
 				await pruneSnapshots(host.fs, dirPath, frameId);
-				const framePendingNotes = pendingNotes(controller.notes.notes).filter(
+				const framePendingNotes = pendingNotes(target.live?.notes.notes ?? []).filter(
 					(note) => note.anchor.kind !== "free" && note.anchor.frameId === frameId,
 				).length;
 				return {
@@ -412,6 +477,51 @@ export function registerDesignTools(ctx: PluginContext): void {
 					: "The overview could not be composed in this host. Read the per-frame paths listed in `frames`.",
 				cards: successful.map((result) => screenshotCardDescriptor(astraviaDesignPath, dirPath, result.frame)),
 			};
+		} finally {
+			releaseLease();
+		}
+		},
+	});
+
+	interface SizesInput {
+		query?: string;
+		category?: SizeCategoryId;
+	}
+
+	ctx.agent.registerTool<SizesInput>({
+		id: "astravia-design-sizes",
+		name: "astravia_design_sizes",
+		label: "%tool.astravia_design_sizes%",
+		description:
+			"Look up frame presets by device or paper name (iPhone 17, iPad Pro 13, Apple Watch 46mm, A4…) and get their pixel size plus screen corner radius. Use it before astravia_design_create whenever the user names a device or a paper format, so the frame is the real logical resolution instead of a guess; pass the returned width/height to `frameSize`.\nDo NOT use for arbitrary pixel sizes the user already gave, nor to convert physical units (dpi) — do that yourself and pass the pixels.\nOnly for .astd design documents.",
+		parameters: {
+			type: "object",
+			properties: {
+				query: {
+					type: "string",
+					description:
+						"Device or format name in the user's words; every word must match. Chinese category words (手机 / 平板 / 手表 / 纸张) work too.",
+				},
+				category: {
+					type: "string",
+					enum: SIZE_CATEGORIES.map((category) => category.id),
+					description: "Narrow to one category: phone, desktop, watch, paper, ipad.",
+				},
+			},
+			additionalProperties: false,
+		},
+		scope_use: SCOPE_USE,
+		handler: async ({ trigger }) => {
+			const matches = searchSizePresets(trigger.input.query, trigger.input.category);
+			return {
+				ok: true,
+				count: matches.length,
+				sizes: matches,
+				note:
+					matches.length === 0
+						? "No preset matches. If the user gave pixels, use those; otherwise pick the closest device and say so."
+						: "`radius` is the screen corner radius in px (0 = square corners); declare it as `radius` in the frame meta so the canvas rounds the frame like the device. `landscape` (iPad) is the same device turned sideways — swap width/height, the radius stays. Entries with `radiusEstimated` have an approximate radius, not a measured one: tell the user if it matters.",
+			};
 		},
 	});
 
@@ -420,48 +530,59 @@ export function registerDesignTools(ctx: PluginContext): void {
 		name: "astravia_design_status",
 		label: "%tool.astravia_design_status%",
 		description:
-			"Inspect the Astravia UI Design state: workspace designs, the open design, frames, shared UI, source-only `issues`, `renderVerification`, pending notes and engine diagnostics. `issues: []` only means the source checks are clear; it is never proof that UI verification passed. `renderVerification` reports which latest captures are clean, stale, unverified, or still have measured issues. Call this once before editing an existing design; use astravia_design_screenshot batches for subsequent verification.\nDo NOT use to survey a code repository, locate its UI source files or read its build state — use the ordinary file search and read tools instead.\nOnly for .astravia-design design documents and the design canvas.",
+			"Inspect the Astravia UI Design state: workspace designs, the open design, frames, shared UI, source-only `issues`, `renderVerification`, pending notes and engine diagnostics. `issues: []` only means the source checks are clear; it is never proof that UI verification passed. `renderVerification` reports which latest captures are clean, stale, unverified, or still have measured issues. Call this once before editing an existing design; use astravia_design_screenshot batches for subsequent verification.\nDo NOT use to survey a code repository, locate its UI source files or read its build state — use the ordinary file search and read tools instead.\nOnly for .astd design documents and the design canvas.",
 		parameters: { type: "object", properties: {}, additionalProperties: false },
 		scope_use: SCOPE_USE,
 		handler: async ({ host, session }) => {
 			const designs = await findAstraviaDesignFiles(host.fs, session.cwd);
-			const controller = getCanvasController();
-			const engine = await engineDiagnostics(controller?.session.dirPath ?? null);
-			const shell = controller ? await inspectSharedShell(host.fs, controller.session.dirPath) : null;
-			const [issues, sourceFingerprints] = controller
+			// 状态也按会话解析目标：后台会话看到的应当是自己在做的那份，而不是用户画布上那份。
+			let target: DesignTarget | null = null;
+			try {
+				target = await resolveDesignTarget(ctx, host.fs, session);
+			} catch {
+				// 没有设计、或项目里有多份又没说哪一份：状态仍要把 designs 报回去，让 agent 自己选。
+			}
+			const controller = target?.live ?? null;
+			const engine = await engineDiagnostics(target?.session.dirPath ?? null);
+			const shell = target ? await inspectSharedShell(host.fs, target.session.dirPath) : null;
+			const [issues, sourceFingerprints] = target
 				? await Promise.all([
-						inspectIssues(ctx, host.fs, controller.session.dirPath),
+						inspectIssues(ctx, host.fs, target.session.dirPath),
 						designSourceFingerprints(
 							host.fs,
-							controller.session.dirPath,
-							controller.session.manifest.frames.map((frame) => frame.id),
+							target.session.dirPath,
+							target.session.manifest.frames.map((frame) => frame.id),
 						),
 					])
 				: [[], new Map<string, string>()];
-			const renderVerification = controller
+			const renderVerification = target
 				? summarizeRenderVerification(
-						controller.session.astraviaDesignPath,
-						controller.session.manifest.frames.map((frame) => frame.id),
+						target.session.astraviaDesignPath,
+						target.session.manifest.frames.map((frame) => frame.id),
 						sourceFingerprints,
 					)
 				: null;
 			// 这份设计装过的第三方库。react 三件套不列：它们由引擎提供，每份设计都有，
 			// 报出来只是每轮多几个 token。
-			const dependencies = controller
-				? (await readDesignDependencies(host.fs, controller.session.dirPath)).filter(
+			const dependencies = target				? (await readDesignDependencies(host.fs, target.session.dirPath)).filter(
 						(name) => !ENGINE_PROVIDED_PACKAGES.includes(name as (typeof ENGINE_PROVIDED_PACKAGES)[number]),
 					)
 				: [];
 			return {
 				designs,
-				open: controller
+				open: target
 					? {
-							astraviaDesignPath: controller.session.astraviaDesignPath,
-							sourcesDir: controller.session.dirPath,
+							astraviaDesignPath: target.session.astraviaDesignPath,
+							sourcesDir: target.session.dirPath,
 							// 这份设计是什么品类的。新画框漏声明尺寸时兜底就是它，所以
 							// agent 补声明时该照着它写，而不是回去猜。
-							...(controller.session.manifest.defaultFrameSize
-								? { defaultFrameSize: controller.session.manifest.defaultFrameSize }
+							...(target.session.manifest.defaultFrameSize
+								? { defaultFrameSize: target.session.manifest.defaultFrameSize }
+								: {}),
+							// 手机界面的状态栏设置：加新页面时照着它写，不要回到默认。
+							...(target.session.manifest.statusBar ? { statusBar: target.session.manifest.statusBar } : {}),
+							...(target.session.manifest.interactionMode
+								? { interactionMode: target.session.manifest.interactionMode }
 								: {}),
 							// 复用面先于画框列出：agent 是一屏一屏往下写的，看不见既有的
 							// 外壳与组件就会在每个 frame 里重抄一遍导航栏。
@@ -473,9 +594,9 @@ export function registerDesignTools(ctx: PluginContext): void {
 							issues,
 							renderVerification,
 							// 用户在画布上留的待处理备注数。非零时先调 astravia-design_notes 看内容。
-							pendingNotes: pendingNotes(controller.notes.notes).length,
-							frames: controller.session.manifest.frames.map((frame) => {
-								const buildError = getFrameError(frame.id);
+							pendingNotes: pendingNotes(target.live?.notes.notes ?? []).length,
+							frames: target.session.manifest.frames.map((frame) => {
+								const buildError = target ? frameErrorOf(target, frame.id) : null;
 								return {
 									id: frame.id,
 									file: frame.file,
@@ -488,14 +609,14 @@ export function registerDesignTools(ctx: PluginContext): void {
 						}
 					: null,
 				engine,
-				...(controller && renderVerification
-					? { note: statusNote(shell, issues, controller.session.manifest.frames.length, renderVerification) }
+				...(target && renderVerification
+					? { note: statusNote(shell, issues, target.session.manifest.frames.length, renderVerification) }
 					: {}),
 			};
 		},
 	});
 
-	/** 无画布场景下解析目标 .astravia-design：显式参数 > 打开的画布 > cwd 里唯一那份。 */
+	/** 无画布场景下解析目标 .astd：显式参数 > 打开的画布 > cwd 里唯一那份。 */
 	const resolveAstraviaDesignPath = async (host: { fs: PluginContext["fs"] }, cwd: string, explicit?: string) => {
 		if (explicit) return explicit;
 		const controller = getCanvasController();
@@ -504,7 +625,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 		if (designs.length === 1) return designs[0];
 		throw new Error(
 			designs.length === 0
-				? "No .astravia-design design document in the workspace. Create one with astravia_design_create first."
+				? "No .astd design document in the workspace. Create one with astravia_design_create first."
 				: `Multiple design documents found — pass \`design\` to pick one: ${designs.join(", ")}`,
 		);
 	};
@@ -529,7 +650,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 		name: "astravia_design_install",
 		label: "%tool.astravia_design_install%",
 		description:
-			"Install npm packages INTO this design (they land in the design's own package.json + node_modules, and travel with it). Use when a screen genuinely needs a library the design does not have — charts, markdown rendering, a rich text editor, an animation library — or a typeface (`@fontsource-variable/<slug>` / `@fontsource/<slug>`, then `@import` it at the top of theme.css). Import the package normally once this returns.\nDo NOT use to add a dependency to the user's own project, nor for icons (Iconify CSS classes are always available) or anything Tailwind utilities and plain React state already do well — run the repo's own package manager in a terminal for project dependencies instead.\nOnly for packages that frames of a .astravia-design design import.",
+			"Install npm packages INTO this design (they land in the design's own package.json + node_modules, and travel with it). Use when a screen genuinely needs a library the design does not have — charts, markdown rendering, a rich text editor, an animation library — or a typeface (`@fontsource-variable/<slug>` / `@fontsource/<slug>`, then `@import` it at the top of theme.css). Import the package normally once this returns.\nDo NOT use to add a dependency to the user's own project, nor for icons (Iconify CSS classes are always available) or anything Tailwind utilities and plain React state already do well — run the repo's own package manager in a terminal for project dependencies instead.\nOnly for packages that frames of a .astd design import.",
 		parameters: {
 			type: "object",
 			properties: {
@@ -541,7 +662,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 				},
 				design: {
 					type: "string",
-					description: "Path to the `x.astravia-design/` directory (default: the design open on the canvas).",
+					description: "Path to the `x.astd/` directory (default: the design open on the canvas).",
 				},
 			},
 			required: ["packages"],
@@ -627,7 +748,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 		name: "astravia-design_notes",
 		label: "%tool.astravia-design_notes%",
 		description:
-			"User notes pinned on the design canvas (Figma-style comments addressed to you). No args: list PENDING notes — each with its thread, a freshly re-resolved source anchor (`element.source` = file:line, authoritative unless `anchorStale`), and per-frame screenshots where numbered pins mark note positions (numbers match `number`). `ids`: read specific notes instead. `resolve`: after fixing, reply per note to mark it resolved — this is the ONLY way to write notes; never edit .notes.json directly.\nDo NOT use for what the user wrote to you in this conversation, for code review comments or for issue trackers — act on those directly instead; and never as an end-of-turn habit on a turn that touched no .astravia-design design, e.g. after editing pages in the user's own codebase.\nOnly for notes pinned on the design canvas of an open .astravia-design design.",
+			"User notes pinned on the design canvas (Figma-style comments addressed to you). No args: list PENDING notes — each with its thread, a freshly re-resolved source anchor (`element.source` = file:line, authoritative unless `anchorStale`), and per-frame screenshots where numbered pins mark note positions (numbers match `number`). `ids`: read specific notes instead. `resolve`: after fixing, reply per note to mark it resolved — this is the ONLY way to write notes; never edit .notes.json directly.\nDo NOT use for what the user wrote to you in this conversation, for code review comments or for issue trackers — act on those directly instead; and never as an end-of-turn habit on a turn that touched no .astd design, e.g. after editing pages in the user's own codebase.\nOnly for notes pinned on the design canvas of an open .astd design.",
 		parameters: {
 			type: "object",
 			properties: {

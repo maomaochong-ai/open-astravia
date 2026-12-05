@@ -1,7 +1,7 @@
 /**
  * 画廊的数据模型：把「侧边栏里的项目」变成「设计稿卡片」。
  *
- * 一张卡 = 一个项目。收集范围是项目根和它的**第一层子目录**（`ui-mock/x.astravia-design/` 这种
+ * 一张卡 = 一个项目。收集范围是项目根和它的**第一层子目录**（`ui-mock/x.astd/` 这种
  * 分目录归类也要能看到），再深就不再往下：画廊要对**所有**项目扫一遍，进入递归的代价会让这个
  * 页面打不开，而 `node_modules`、构建产物这类目录里也不可能有设计。扫描的目录数有硬上限，
  * 单个目录读不了就当它没有设计——一个坏掉的仓库不该让整页报错。
@@ -9,12 +9,17 @@
 import type { PluginFsApi, PluginOfficialSessionSummary } from "@astravia-org/plugin-sdk";
 import { designNameOf, MANIFEST_FILE } from "../astravia-design/manifest-types";
 import { migrateLegacyDesign } from "../astravia-design/migrate";
+import {
+	designBaseNameOf,
+	isDesignBundlePath,
+	LEGACY_DESIGN_BUNDLE_EXT,
+} from "../astravia-design/bundle-name";
 
 /** 项目里的一份设计。 */
 export interface GalleryDesign {
-	/** `x.astravia-design/` 目录的绝对路径。 */
+	/** `x.astd/` 目录的绝对路径。 */
 	astraviaDesignPath: string;
-	/** 去掉 `.astravia-design` 后缀的名字。 */
+	/** 去掉 `.astd` 后缀的名字。 */
 	name: string;
 	/** design.json 的 mtime；读不到时退回目录自身的 mtime。 */
 	modifiedAt: number;
@@ -39,8 +44,8 @@ export function basenameOf(path: string): string {
 	return parts[parts.length - 1] || path;
 }
 
-/** v1 遗留的旁挂目录后缀（`x.astravia-design` 文件 + `x.astravia-design-dir/` 目录）。 */
-const LEGACY_SIDECAR_SUFFIX = ".astravia-design-dir";
+/** v1 遗留的旁挂目录后缀（`x.astd` 文件 + `x.astravia-design.d/` 目录）。 */
+const LEGACY_SIDECAR_SUFFIX = ".astravia-design.d";
 
 /**
  * 扫一个项目根，返回其中的设计（最近改动在前），顺手把遇到的 v1 遗留形态就地迁移。
@@ -92,10 +97,10 @@ const UNSCANNABLE_DIRECTORIES = new Set([
 ]);
 
 function isScannableDirectory(name: string): boolean {
-	// 隐藏目录（`.git`、`.venv`、各种 cache）一律不进去；`.astravia-design` 包本身由
+	// 隐藏目录（`.git`、`.venv`、各种 cache）一律不进去；`.astd` 包本身由
 	// collectDesigns 当作设计收走，不是下潜目标。
 	if (name.startsWith(".")) return false;
-	if (name.endsWith(".astravia-design") || name.endsWith(LEGACY_SIDECAR_SUFFIX)) return false;
+	if (isDesignBundlePath(name) || name.endsWith(LEGACY_SIDECAR_SUFFIX)) return false;
 	return !UNSCANNABLE_DIRECTORIES.has(name.toLowerCase());
 }
 
@@ -115,34 +120,36 @@ async function collectDesigns(fs: PluginFsApi, entries: readonly DirEntry[], des
 	for (const entry of entries) {
 		const legacyPath = legacyDesignPathOf(entry, bundleNames);
 		if (legacyPath) {
-			// 打包分享文件（zip）也叫 `.astravia-design`，migrate 靠内容嗅探放过它并返回 false。
+			// 打包分享文件（zip）也叫 `.astd`，migrate 靠内容嗅探放过它并返回 false。
 			const migrated = await migrateLegacyDesign(fs, legacyPath).catch(() => false);
 			if (!migrated) continue;
 			designs.push(await describeDesign(fs, legacyPath, entry.modifiedAt));
 			continue;
 		}
-		if (!entry.isDirectory || !entry.name.endsWith(".astravia-design")) continue;
+		if (!entry.isDirectory || !isDesignBundlePath(entry.name)) continue;
 		designs.push(await describeDesign(fs, entry.path, entry.modifiedAt));
 	}
 }
 
 /**
- * 这个条目是不是一份等待迁移的 v1 遗留设计，是则给出迁移入口路径（`x.astravia-design`）。
+ * 这个条目是不是一份等待迁移的 v1 遗留设计，是则给出迁移入口路径（`x.astd`）。
  *
  * 两种形态：
- * - `x.astravia-design` **文件**：完整的 v1 工作态（或一个分享包，交给 migrate 去甄别）。
+ * - `x.astd` **文件**：完整的 v1 工作态（或一个分享包，交给 migrate 去甄别）。
  * - 落单的 `x.astravia-design-dir/` **目录**：上一次迁移停在「旧 manifest 已删、旁挂目录还没改名」
- *   之间。此时磁盘上没有任何叫 `.astravia-design` 的条目，只按文件名找设计的扫描器会彻底看不见
+ *   之间。此时磁盘上没有任何叫 `.astd` 的条目，只按文件名找设计的扫描器会彻底看不见
  *   它——这是唯一能把这份设计捞回来的地方，所以这里认它。
  */
 function legacyDesignPathOf(
 	entry: { name: string; path: string; isDirectory: boolean },
 	bundleNames: ReadonlySet<string>,
 ): string | null {
-	if (!entry.isDirectory && entry.name.endsWith(".astravia-design")) return entry.path;
+	if (!entry.isDirectory && entry.name.endsWith(LEGACY_DESIGN_BUNDLE_EXT)) {
+		return entry.path;
+	}
 	if (entry.isDirectory && entry.name.endsWith(LEGACY_SIDECAR_SUFFIX)) {
 		const base = entry.name.slice(0, -".d".length);
-		// 同名 `.astravia-design` 目录已经在了，说明迁移早就完成、这个旁挂目录是别的东西的残留，
+		// 同名 `.astd` 目录已经在了，说明迁移早就完成、这个旁挂目录是别的东西的残留，
 		// 不要去动它（rename 会撞上已存在的目标）。
 		if (bundleNames.has(base)) return null;
 		return entry.path.slice(0, -".d".length);
@@ -206,7 +213,7 @@ export function pickResumableSession(
 	sessions: readonly PluginOfficialSessionSummary[],
 ): PluginOfficialSessionSummary | null {
 	// 宿主已按 modifiedAt 倒序返回，这里仍显式排一次：这个选择是跳转的唯一依据，
-	// 不值得赌上游实现不变。
+	// 不能赌宿主的返回顺序永远不变。
 	const ordered = [...sessions].sort((left, right) => (right.modifiedAt ?? 0) - (left.modifiedAt ?? 0));
 	return ordered.find((session) => session.access?.interactiveResume === true) ?? null;
 }

@@ -19,6 +19,7 @@ import { designPackageJson, needsDependencyInstall, PACKAGE_FILE } from "../astr
 import { sanitizeDesignName } from "../astravia-design/scaffold";
 import { ENGINE_FILES, engineFilesHash } from "./engine-files";
 import { ENGINE_VERSION } from "./engine-version";
+import { createServerHolds } from "./server-holds";
 import { machineLocalPath, machineOf, qualifyLike, routeOf } from "../history/machine";
 import { base64FromText, transferPayload } from "../shared/payload-transfer";
 
@@ -251,7 +252,7 @@ async function installDependencies(
 /**
  * 把第三方包装进这一份设计。
  *
- * cwd 是设计包目录本身，所以 npm 会就地改写 `x.astravia-design/package.json` 的 dependencies
+ * cwd 是设计包目录本身，所以 npm 会就地改写 `x.astd/package.json` 的 dependencies
  * 并写出 lock——两者都是设计源码，跟着设计走。装进去的 node_modules 是生成物。
  *
  * 不带 `--ignore-scripts`：与用户在自己项目里装依赖同一个信任层级，。
@@ -421,8 +422,43 @@ function describeSpawnExit(exit: PluginCommandSpawnExit): string {
 		: `design engine exited with code ${exit.exitCode}`;
 }
 
-/** Start (or reuse) the vite dev server serving one design dir. */
+/**
+ * 引擎的两类使用者：画布（startDesignServer / stopDesignServer）与无画布执行的工具
+ * （leaseDesignServer）。登记规则见 server-holds。
+ */
+export const LEASED_SERVER_IDLE_MS = 60_000;
+
+const holds = createServerHolds<EngineServer>({
+	shutDown: (designDir) => shutDownDesignServer(designDir),
+	idleMs: LEASED_SERVER_IDLE_MS,
+});
+
+/** Start (or reuse) the vite dev server serving one design dir, held by the canvas. */
 export async function startDesignServer(
+	ctx: PluginContext,
+	designDir: string,
+	onProgress: (progress: EngineProgress) => void,
+): Promise<EngineServer> {
+	return holds.holdForCanvas(designDir, () => bootDesignServer(ctx, designDir, onProgress));
+}
+
+export interface DesignServerLease {
+	readonly port: number;
+	/** 重复调用无副作用。最后一个使用者释放后，服务器闲置 {@link LEASED_SERVER_IDLE_MS} 再停。 */
+	release(): void;
+}
+
+/** 不挂画布地用一次引擎（后台会话的截图、导出）。用完必须 release。 */
+export async function leaseDesignServer(
+	ctx: PluginContext,
+	designDir: string,
+	onProgress: (progress: EngineProgress) => void = () => {},
+): Promise<DesignServerLease> {
+	const lease = await holds.lease(designDir, () => bootDesignServer(ctx, designDir, onProgress));
+	return { port: lease.server.port, release: lease.release };
+}
+
+async function bootDesignServer(
 	ctx: PluginContext,
 	designDir: string,
 	onProgress: (progress: EngineProgress) => void,
@@ -470,7 +506,7 @@ export async function startDesignServer(
 		]);
 	} catch (error) {
 		const status = await handle.status().catch(() => null);
-		await stopDesignServer(designDir);
+		await shutDownDesignServer(designDir);
 		const tail = status?.recentOutput.split("\n").filter(Boolean).slice(-5).join("\n") ?? "";
 		throw new Error(`${error instanceof Error ? error.message : String(error)}${tail ? `\n${tail}` : ""}`);
 	}
@@ -481,7 +517,12 @@ export function getDesignServer(designDir: string): EngineServer | null {
 	return servers.get(designDir) ?? null;
 }
 
+/** 画布不再用这份设计。还有工具在租用时服务器留着，由最后一次 release 收尾。 */
 export async function stopDesignServer(designDir: string): Promise<void> {
+	await holds.releaseCanvas(designDir);
+}
+
+async function shutDownDesignServer(designDir: string): Promise<void> {
 	const server = servers.get(designDir);
 	if (!server) return;
 	servers.delete(designDir);
@@ -489,7 +530,8 @@ export async function stopDesignServer(designDir: string): Promise<void> {
 }
 
 export async function stopAllDesignServers(): Promise<void> {
-	await Promise.all([...servers.keys()].map((designDir) => stopDesignServer(designDir)));
+	holds.clear();
+	await Promise.all([...servers.keys()].map((designDir) => shutDownDesignServer(designDir)));
 }
 
 /** One-shot production build of a design (for export snapshots). */

@@ -1,14 +1,14 @@
 ---
 name: astravia-ui-design
-description: "Build and edit design documents (.astravia-design) on the Astravia design canvas — app screens, landing pages, slides, posters, infographics. Use when the user asks for a UI design, mockup, screen, deck, or poster, or attaches a design frame/element from the canvas. Frames are real React (TSX) routes, not pictures. Do NOT use for ordinary front-end work in the user's own codebase — building, styling or reworking pages of a real app is that repo's job, and none of the astravia-design_* tools or canvas rules here apply to it."
+description: "Build and edit design documents (.astd) on the Astravia design canvas — app screens, landing pages, slides, posters, infographics. Use when the user asks for a UI design, mockup, screen, deck, or poster, or attaches a design frame/element from the canvas. Frames are real React (TSX) routes, not pictures. Do NOT use for ordinary front-end work in the user's own codebase — building, styling or reworking pages of a real app is that repo's job, and none of the astravia-design_* tools or canvas rules here apply to it."
 ---
 
 # Astravia UI Design
 
-A design document is ONE directory — `login-app.astravia-design/` — holding everything:
+A design document is ONE directory — `login-app.astd/` — holding everything:
 
 ```text
-login-app.astravia-design/
+login-app.astd/
   design.json           ← canvas manifest. GENERATED — see below.
   frames/               ← one TSX file = one canvas frame = one route
     index.tsx           ← the site root "/"
@@ -197,9 +197,39 @@ most common failure.
 | Infographic / chart | — | `frameSize`, free | Honest data, labeled axes, legible legend |
 | Print (A4 portrait) | — | `frameSize` 794x1123 @96dpi, 2480x3508 @300dpi | Convert mm→px yourself; 300dpi only when the user asks for print |
 
+When the user names a real device or a paper format (iPhone 17, iPad Pro 13,
+Apple Watch 46mm, A4), call `astravia_design_sizes` first and pass its
+`width`/`height` as `frameSize` — those are the logical CSS pixels the canvas
+renders, and the entry also carries the screen corner `radius` to declare in the
+frame meta. Do not recall device sizes from memory.
+
 The design default only covers frames that forgot to declare a size. A document
 can mix product types — a poster next to three phone screens — as long as each
 frame declares its own.
+
+### The iOS status bar is a preset, never drawn
+
+On `mobile`, every screen carries the iOS status bar, and the engine already
+ships it: `import { StatusBar } from "@astravia/ios"` and render it as the first
+child of the frame.
+
+```tsx
+<StatusBar variant="island" tone="dark" />
+```
+
+`variant` is `island` (Dynamic Island, the default), `notch`, or `flat` (no
+cutout) — it must match what `astravia_design_create` recorded for this design,
+which comes back as `statusBar` in `astravia_design_status`. `tone` is `dark` on
+a light screen, `light` on a dark one; leave it off to inherit the text colour.
+It takes the safe-area height itself, so keep content and controls below it, and
+never draw your own clock, signal bars, Wi-Fi or battery — the preset's glyphs
+are measured off-device, hand-drawn ones read as wrong at a glance. A hero image
+that runs under the status bar renders `<StatusBar overlay />` instead: it floats
+and takes no space, so start the content at `top: 0` and pad it yourself.
+
+`statusBar: "none"` means the user does not want one: draw nothing and reserve no
+space. Do not use the preset on `desktop`, `slide`, `poster` or `watch` frames —
+a watch has no iOS status bar, and a browser window has its own chrome.
 
 ## Templates
 
@@ -459,7 +489,7 @@ its per-frame `issues` came back empty (or a repeated false positive is
 explicitly reported as stalled), and no user note is left pending.
 
 That last one has a hard rule, because nothing outside this turn will catch a
-miss: **when you touched a `.astravia-design` design this turn, the final action — after the
+miss: **when you touched a `.astd` design this turn, the final action — after the
 work, right before you write your summary — is one more `astravia-design_notes` call.** Run
 it even when nothing this turn mentioned notes. Anything still pending is work the
 user asked for while you were busy: do it now, `resolve` it, then check again, and
@@ -468,13 +498,13 @@ only report once a check comes back clean. Do not report first and leave it for
 because you were going to look here, and nothing will nudge you afterwards.
 
 The condition is the whole rule, so read it literally: **a turn in which you wrote
-or edited no file inside a `.astravia-design/` directory ends with no `astravia-design_notes` call at
+or edited no file inside a `.astd/` directory ends with no `astravia-design_notes` call at
 all.** Canvas notes only exist for designs on the canvas, so there is nothing to
 check when the work was anywhere else — editing pages in the user's own repo,
 answering a question, running tests, writing code that has no design attached.
 Calling it there is not a harmless extra check: it fails, and it tells the user
 you mistook their codebase for a design document. Same for every other `astravia-design_*`
-tool — none of them apply to work outside a `.astravia-design`.
+tool — none of them apply to work outside a `.astd`.
 
 Not one of those three is checked for you at the end of the turn — if you
 report back without them, whatever is broken simply stays broken. So before you

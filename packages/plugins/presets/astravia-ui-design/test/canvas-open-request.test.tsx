@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 画布已经开着时的「打开这份设计」请求。
  *
  * 复现的 bug：同一 cwd 里有两份 .astravia-design，画布开着时 astravia_design_create / 画廊 / 文件树右键
@@ -69,8 +69,6 @@ vi.mock("../src/canvas/bridge-client", () => ({ BridgeHub: class {} }));
 vi.mock("../src/canvas/DesignCanvas", () => ({
 	DesignCanvas: ({ titleSlot }: { titleSlot: ReactNode }) => <div data-testid="design-canvas">{titleSlot}</div>,
 }));
-vi.mock("../src/canvas/ThemePalette", () => ({ ThemePalette: () => null }));
-vi.mock("../src/preview-mode/PreviewDialog", () => ({ PreviewDialog: () => null }));
 
 import { CanvasTab } from "../src/canvas/CanvasTab";
 import { setPendingDesignPath } from "../src/canvas/design-runtime";

@@ -3,7 +3,7 @@
  * 这里测的是两处都依赖的不变量：绕定点缩放时锚点不动、fit 后内容完整可见且居中。
  */
 import { expect, it } from "vitest";
-import { clampZoom, fitViewport, MAX_ZOOM, MIN_ZOOM, zoomAround } from "../src/canvas/use-viewport";
+import { clampZoom, fitViewport, MAX_ZOOM, MIN_ZOOM, wheelZoomFactor, zoomAround } from "../src/canvas/use-viewport";
 
 /** 容器内坐标 → 世界坐标（与 useViewport.toWorld 同一条换算）。 */
 function toWorld(viewport: { x: number; y: number; zoom: number }, localX: number, localY: number) {
@@ -53,4 +53,13 @@ it("returns null when there is nothing to fit or the container is unmeasured", (
 	expect(fitViewport(null, { width: 100, height: 100 }, 20)).toBeNull();
 	expect(fitViewport({ x: 0, y: 0, width: 0, height: 0 }, { width: 100, height: 100 }, 20)).toBeNull();
 	expect(fitViewport({ x: 0, y: 0, width: 10, height: 10 }, { width: 0, height: 0 }, 20)).toBeNull();
+});
+
+it("one mouse-wheel notch zooms about one button step, not 37% straight to 100%", () => {
+	// Windows 鼠标滚轮一格 deltaY=100。
+	expect(0.37 * wheelZoomFactor(-100)).toBeLessThan(0.37 * 1.25);
+	expect(0.37 * wheelZoomFactor(100)).toBeGreaterThan(0.37 / 1.25);
+	// 触控板捏合的小 delta 照旧按指数换算，手感不变。
+	expect(wheelZoomFactor(-5)).toBeCloseTo(Math.exp(0.05), 10);
+	expect(wheelZoomFactor(0)).toBe(1);
 });

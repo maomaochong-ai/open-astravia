@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 查看模式的三道闸：进入前封存现场、标记先写后切、退出写回进入时的那一版。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
@@ -160,7 +160,7 @@ describe("查看期间的自动提交", () => {
 		vi.doMock("../src/history/peek", () => ({ readPeekState: readPeek }));
 		const turnCommit = vi.fn();
 		vi.doMock("../src/history/history-client", () => ({ commitHistory: turnCommit }));
-		vi.doMock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null }));
+		vi.doMock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null, getDisplayedConversation: () => null }));
 
 		const { commitTurn } = await import("../src/history/turn-history");
 		const listFilesRecursive = async () => [

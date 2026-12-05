@@ -4,6 +4,13 @@ import { designSystemById, useDesignSystems } from "../design-systems/index";
 import { PluginPortal } from "../plugin-portal";
 import { DesignSystemTileContent } from "./DesignSystemTileContent";
 
+/**
+ * 悬停多久才挂 demo。列表一张张掠过时光标下的目标一直在换，没有这段停留，每张
+ * 进视口就建一个 1280px 宽的 iframe 并解析一份完整文档，正好落在滚动那几帧里。
+ */
+const DEMO_DWELL_MS = 160;
+
+
 interface TemplateGalleryDialogProps {
 	onApply(systemId: string, name: string): void;
 	onClose(): void;
@@ -35,6 +42,19 @@ export function TemplateGalleryDialog({
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const selected = selectedId ? designSystemById(selectedId) : undefined;
 	const applied = appliedId ? designSystemById(appliedId) : undefined;
+	/** 悬停中的条目。 */
+	const [hovered, setHovered] = useState<string | null>(null);
+	/** 悬停停留够久、真的值得付 iframe 代价的那一张。 */
+	const [demoId, setDemoId] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (hovered === null) {
+			setDemoId(null);
+			return;
+		}
+		const timer = setTimeout(() => setDemoId(hovered), DEMO_DWELL_MS);
+		return () => clearTimeout(timer);
+	}, [hovered]);
 
 	// Esc 关闭。捕获阶段拦下，别让宿主把它当别的快捷键消费。
 	useEffect(() => {
@@ -107,7 +127,11 @@ export function TemplateGalleryDialog({
 									<button
 										key={system.id}
 										type="button"
-										onClick={() => setSelectedId(isSelected ? null : system.id)}
+									onClick={() => setSelectedId(isSelected ? null : system.id)}
+									onMouseEnter={() => setHovered(system.id)}
+									onMouseLeave={() => setHovered((current) => (current === system.id ? null : current))}
+									onFocus={() => setHovered(system.id)}
+									onBlur={() => setHovered((current) => (current === system.id ? null : current))}
 										className={`flex aspect-square min-w-0 flex-col gap-1.5 overflow-hidden rounded-xl border p-2 text-left transition-all duration-200 ${
 											isSelected
 												? "border-primary bg-primary/5 shadow-sm ring-1 ring-primary"
@@ -116,6 +140,8 @@ export function TemplateGalleryDialog({
 									>
 										<DesignSystemTileContent
 											system={system}
+											demo={demoId === system.id}
+											demoActive={demoId === system.id}
 											badge={
 												appliedId === system.id ? (
 													<span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">

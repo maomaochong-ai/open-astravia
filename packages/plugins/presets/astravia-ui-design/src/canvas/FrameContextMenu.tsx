@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type JSX, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CopyRange } from "../materials/copy-frame-image";
 
 /** 右键菜单的锚点：frameId + 容器内坐标（不受画布 transform 影响）。 */
 export interface FrameMenuAnchor {
@@ -10,8 +11,10 @@ export interface FrameMenuAnchor {
 
 interface FrameContextMenuProps {
 	anchor: FrameMenuAnchor;
+	/** 视口外还有（或可能有）内容：多给一项「复制完整长图」。只看菜单打开那一刻的值。 */
+	canCopyFull: boolean;
 	onRename(): void;
-	onCopyImage(): void;
+	onCopyImage(range: CopyRange): void;
 	onExportMockup(): void;
 	onDelete(): void;
 	onClose(): void;
@@ -30,6 +33,12 @@ const icons = {
 		<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
 			<rect x="9" y="9" width="12" height="12" rx="2" />
 			<path d="M15 5H5a2 2 0 00-2 2v10" strokeLinecap="round" />
+		</svg>
+	),
+	copyFull: (
+		<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<rect x="6" y="2" width="12" height="20" rx="2" />
+			<path d="M12 7v10M9.5 14.5L12 17l2.5-2.5" strokeLinecap="round" strokeLinejoin="round" />
 		</svg>
 	),
 	mockup: (
@@ -76,6 +85,7 @@ function MenuItem({
  */
 export function FrameContextMenu({
 	anchor,
+	canCopyFull,
 	onRename,
 	onCopyImage,
 	onExportMockup,
@@ -84,6 +94,8 @@ export function FrameContextMenu({
 }: FrameContextMenuProps) {
 	const { t } = useTranslation();
 	const ref = useRef<HTMLDivElement | null>(null);
+	// 内容高度是异步量的。菜单开着时撤掉一项，下面的「删除」就会挪到指针底下，所以定住。
+	const [showCopyFull] = useState(canCopyFull);
 	const [position, setPosition] = useState({ x: anchor.x, y: anchor.y });
 
 	// 贴着容器右/下边缘弹出时会被裁掉，量完真实尺寸再夹回可视区。
@@ -126,7 +138,7 @@ export function FrameContextMenu({
 		<div
 			ref={ref}
 			// 画布根节点是 select-none，菜单里的文字保持可读的常规样式即可。
-			className="absolute z-40 min-w-40 rounded-xl border border-border bg-card p-1 shadow-xl"
+			className="absolute z-40 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-xl"
 			style={{ left: position.x, top: position.y }}
 			// 菜单落在画布之上，别让指针手势穿到画布去（平移 / 框选）。
 			onPointerDown={(event) => event.stopPropagation()}
@@ -135,7 +147,14 @@ export function FrameContextMenu({
 			onContextMenu={(event) => event.preventDefault()}
 		>
 			<MenuItem icon={icons.rename} label={t("canvas.frame.menu.rename")} onClick={onRename} />
-			<MenuItem icon={icons.copy} label={t("canvas.frame.menu.copyImage")} onClick={onCopyImage} />
+			<MenuItem icon={icons.copy} label={t("canvas.frame.menu.copyImage")} onClick={() => onCopyImage("viewport")} />
+			{showCopyFull ? (
+				<MenuItem
+					icon={icons.copyFull}
+					label={t("canvas.frame.menu.copyFullImage")}
+					onClick={() => onCopyImage("full")}
+				/>
+			) : null}
 			<MenuItem icon={icons.mockup} label={t("canvas.frame.menu.exportMockup")} onClick={onExportMockup} />
 			<div className="my-1 h-px bg-border" />
 			<MenuItem icon={icons.remove} label={t("canvas.frame.menu.delete")} danger onClick={onDelete} />

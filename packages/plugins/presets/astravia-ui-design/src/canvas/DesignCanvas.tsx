@@ -11,14 +11,20 @@ import {
 	useState,
 } from "react";
 import { useNotesAutoDispatch, useNotesHandoff } from "../notes/handoff";
+import { captureDeliveryShot } from "./delivery-capture";
 import type { NotesStore } from "../notes/notes-store";
 import { noteWorldPosition, pendingNotes } from "../notes/types";
 import type { FullFrameImage, MaterialFormat } from "../materials/capture-full-frame";
-import { captureMaterial } from "../materials/capture-material";
+import { captureMaterial, type MaterialTarget } from "../materials/capture-material";
+import { copyFrameImage as copyFrameImageToClipboard } from "../materials/copy-frame-image";
 import { exportMaterials, type MaterialFrame } from "../materials/export-materials";
+import { captureFullFrame } from "../materials/capture-full-frame";
 import { getPluginCtx, notify } from "../plugin-context";
 import type { DesignSession } from "../astravia-design/design-session";
 import { classifySource, isGeneratedPath, normalizeRelative } from "../astravia-design/bundle-paths";
+import { formatSize, placeNewFrame } from "../astravia-design/size-presets";
+import { FRAME_GAP } from "../astravia-design/design-session";
+import { loadImage } from "../mockup/load-image";
 import type { AstraviaDesignFrameEntry, AstraviaDesignManifest } from "../astravia-design/manifest-types";
 import {
 	type ArrangeItem,
@@ -51,13 +57,19 @@ import {
 } from "./design-runtime";
 import { DesignSystemDialog } from "./DesignSystemDialog";
 import { CanvasCornerActions } from "./CanvasCornerActions";
-import type { MaterialAction, MaterialProgress } from "./DownloadMaterialsMenu";
+import { BOTTOM_PANEL_LIFT, BottomPanel } from "./BottomPanel";
+import type { MaterialAction, MaterialProgress } from "./ExportMenu";
+import { displayFrames, isExpandable, useFrameExtents } from "./frame-extent";
+import { type FrameMenuItem, frameMenuIcons } from "./FrameMenu";
+import { FrameSizePanel, sizeIcon } from "./FrameSizeUi";
+import { CORNER_RESERVE, densityOf, useWidthLevel } from "./responsive";
 import { byCanvasOrder } from "./frame-order";
 import { type FrameMenuAnchor, FrameContextMenu } from "./FrameContextMenu";
+import { entryKind, type UndoKind } from "../astravia-design/undo-history";
 import { refreshCover } from "./cover-compose";
 import { useFrameRasters } from "./frame-raster";
 import { useBridgeEvents } from "./use-bridge-events";
-import { setOffscreenStorageSeed } from "./offscreen-raster";
+import { offscreenRasterSupported, setOffscreenStorageSeed } from "./offscreen-raster";
 import { type FrameDragEdge, FrameView } from "./FrameView";
 import { GapHandles } from "./GapHandles";
 import { HistoryDrawer } from "../history/HistoryDrawer";
@@ -67,7 +79,9 @@ import { enterPeek, exitPeek, type PeekState } from "../history/peek";
 import { restoreDesign } from "../history/restore";
 import { NOTES_PANEL_INSET, NotesDrawer } from "./NotesDrawer";
 import { type NoteDraft, NotesLayer } from "./NotesLayer";
-import { selectionAfterHmr } from "./selection-ask";
+import { NoteIntentIcon } from "./NoteSurface";
+import { resolveAskMode, selectionAfterHmr } from "./selection-ask";
+import { CanvasDotGlow } from "./CanvasDotGlow";
 import {
 	boundsOf,
 	describeSnap,
@@ -107,20 +121,10 @@ interface DesignCanvasProps {
 	 */
 	captureRef: RefObject<FrameCapture | null>;
 	/**
-	 * 右上角的刷新按钮除了重载画布，还要让宿主重扫一遍设计列表——那是「与磁盘
-	 * 重新对齐」的唯一入口，面板开着时新出现的设计也该在这里被收进来。
-	 */
-	onRescanDesigns(): void;
-	/**
 	 * 出口：预览按钮问「该预览哪一帧」。单独选中一个就是它，否则交给调用方回落
 	 * （画布顺序里的第一帧）。
 	 */
-	previewTargetRef: RefObject<(() => string | null) | null>;
-	/**
-	 * 预览窗口开着。背后的画布整体降为位图——反正被盖住了，没必要继续养 N 份
-	 * 活体 React 应用与 HMR 连接。
-	 */
-	previewing: boolean;
+	suspended: boolean;
 	/**
 	 * 出口：astravia-design_notes 的锚点保鲜。拉活体后按 domPath/坐标逐条查元素，
 	 * 与 captureRef 同型（runLive 只存在于本组件）。
@@ -134,9 +138,8 @@ interface DesignCanvasProps {
 	showNotes(): void;
 	/** 右上角按钮组最左端的备注显隐开关。 */
 	onToggleNotes(): void;
-	/** 右上角按钮组最右端的「运行」：进预览模式。 */
-	onRun(): void;
-	runDisabled: boolean;
+	/** 右上角最右端的「设计 / 交互」开关（挂在角落按钮组的末尾）。 */
+	modeToggle?: ReactNode;
 	/**
 	 * 左上角标题区（设计切换 + 色卡）。内容归 CanvasTab（设计列表、色卡开合都是
 	 * 它的状态），定位与「给查看模式横幅让位」归画布——右上角按钮组同理。
@@ -153,8 +156,8 @@ interface Rect {
 
 /** Below this the marquee counts as a click, not a drag. */
 const MARQUEE_MIN = 4;
-/** 右键「复制为图片」的截图倍率：粘到聊天/文档里要经得起看，1 倍太糊。 */
-const COPY_PIXEL_RATIO = 2;
+/** 交付图（复制、标注图、截图工具）的默认倍率：粘到聊天/文档里要经得起看，1 倍太糊。 */
+const DELIVERY_PIXEL_RATIO = 2;
 /**
  * 视口裁剪的预留量，单位是「屏」：可见区域外这么多才停止渲染 frame。
  *
@@ -285,15 +288,12 @@ export function DesignCanvas({
 	bridge,
 	onEngineUnavailable,
 	captureRef,
-	onRescanDesigns,
-	previewTargetRef,
-	previewing,
+	suspended,
 	resolveNoteElementsRef,
 	notesVisible,
 	showNotes,
 	onToggleNotes,
-	onRun,
-	runDisabled,
+	modeToggle,
 	titleSlot,
 }: DesignCanvasProps) {
 	const { t } = useTranslation();
@@ -328,8 +328,17 @@ export function DesignCanvas({
 	const [designDialogOpen, setDesignDialogOpen] = useState(false);
 	/** 版本历史抽屉。与备注抽屉分居两侧，可以同时开着。 */
 	const [historyOpen, setHistoryOpen] = useState(false);
+	const [undoState, setUndoState] = useState(() => readUndoState(session));
 	/** 下载素材的进度；非 null 时按钮上显示「2/5」且不再接受新的导出。 */
 	const [materialProgress, setMaterialProgress] = useState<MaterialProgress | null>(null);
+	/**
+	 * 「改尺寸」模式：Frame Menu 的尺寸胶囊把 Frame 工具切出来、底部面板弹起，这里记着改的是哪个
+	 * frame。面板里选预设就改它而不是新建——新建和修改走同一块面板。离开 Frame 工具即退出。
+	 */
+	const [sizeTargetId, setSizeTargetId] = useState<string | null>(null);
+	useEffect(() => {
+		if (tool !== "frame") setSizeTargetId(null);
+	}, [tool]);
 	/** 正在查看的旧版本。非 null 时画布上装的是那一版的内容，不是最新的。 */
 	const [peek, setPeek] = useState<PeekState | null>(null);
 	const [peekBusy, setPeekBusy] = useState(false);
@@ -462,8 +471,10 @@ export function DesignCanvas({
 	useEffect(() => {
 		const handle = session.on((change) => {
 			if (change === "frames") setManifest({ ...session.manifest });
+			if (change === "history") setUndoState(readUndoState(session));
 		});
 		setManifest({ ...session.manifest });
+		setUndoState(readUndoState(session));
 		return () => handle.dispose();
 	}, [session]);
 
@@ -502,15 +513,13 @@ export function DesignCanvas({
 	 *
 	 * 托手工具/按住空格时不开：那时整块画布都在平移，指针不该被 iframe 吃掉。
 	 */
-	const inspectFrameId = tool === "select" && !panActive && !previewing ? activeFrameId : null;
-
-	previewTargetRef.current = () => activeFrameId;
+	const inspectFrameId = tool === "select" && !panActive && !suspended ? activeFrameId : null;
 
 	/**
 	 * 位图化时「必须保持活体」的那一帧。预览开着时一帧都不留：画布整个被盖住，
 	 * 唯一在看的渲染树是预览窗口里那一份。
 	 */
-	const liveFrameId = previewing ? null : activeFrameId;
+	const liveFrameId = suspended ? null : activeFrameId;
 
 	/**
 	 * 空闲 frame 用位图代替活体 iframe，画布上就不再有 N 套渲染树同时合成。
@@ -534,6 +543,7 @@ export function DesignCanvas({
 		rasterOf,
 		isMounted,
 		isLive,
+		isParked,
 		invalidate: invalidateRaster,
 		notifyRendered,
 		runLive,
@@ -560,6 +570,67 @@ export function DesignCanvas({
 	/** 渲染图工作台读画布位图用，见 openExport。 */
 	const rasterOfRef = useRef(rasterOf);
 	rasterOfRef.current = rasterOf;
+
+/** 没有 ResizeObserver / 首帧未量到宽度时用的基准档（1280 是活动面板的常见宽度）。 */
+const DEFAULT_DENSITY = densityOf(1280);
+
+/** 撤销 / 重做按钮要的状态：能不能点，以及栈顶那一步的名字（写进提示）。 */
+function readUndoState(session: DesignSession): {
+	canUndo: boolean;
+	canRedo: boolean;
+	undoKind: UndoKind | null;
+	redoKind: UndoKind | null;
+} {
+	const { undoHistory } = session;
+	const undoTop = undoHistory.undoTop;
+	const redoTop = undoHistory.redoTop;
+	return {
+		canUndo: undoHistory.canUndo,
+		canRedo: undoHistory.canRedo,
+		undoKind: undoTop ? entryKind(undoTop) : null,
+		redoKind: redoTop ? entryKind(redoTop) : null,
+	};
+}
+
+/**
+	 * 画布浮层的响应式档位：看的是画布容器宽度，不是窗口宽度（见 responsive.ts）。
+	 */
+	const density = useWidthLevel(containerRef, densityOf, DEFAULT_DENSITY);
+
+	/**
+	 * 展开的 frame 要拉到内容高度显示；量不出来的（宿主不支持离屏截图）就不展开。
+	 * 只量「单独选中的那个」和「展开着的」：量一次要烧一个离屏窗口。
+	 */
+	const extentWanted = useMemo(() => {
+		const expanded = manifest.frames.filter((frame) => frame.expanded === true).map((frame) => frame.id);
+		return activeFrameId !== null && !expanded.includes(activeFrameId) ? [activeFrameId, ...expanded] : expanded;
+	}, [manifest.frames, activeFrameId]);
+	const measureExtent = useMemo(() => {
+		if (!offscreenRasterSupported()) return null;
+		return async (frame: AstraviaDesignFrameEntry): Promise<number> => {
+			// 构建失败的帧永远等不到「画完了」，量只会白等到超时。
+			const buildError = frameErrors.get(frame.id);
+			if (buildError) throw new Error(buildError);
+			const capture = getPluginCtx().capture;
+			if (!capture) throw new Error("offscreen capture unavailable");
+			const measured = await captureFullFrame(
+				{ capture: (options) => capture.offscreen(options), loadImage },
+				{ port, frameId: frame.id, width: frame.width, height: frame.height, format: "jpeg", quality: 0.3 },
+			);
+			return measured.cssHeight;
+		};
+	}, [port, frameErrors]);
+	const fullHeightOf = useFrameExtents({
+		frames: manifest.frames,
+		wanted: extentWanted,
+		versionOf: rasterOf,
+		measure: measureExtent,
+	});
+	/** 画布上实际显示的那一份：展开的 frame 换成内容高度，其余条目引用不变。 */
+	const displayManifest = useMemo(
+		() => ({ ...manifest, frames: displayFrames(manifest.frames, fullHeightOf) }),
+		[manifest, fullHeightOf],
+	);
 
 
 	/**
@@ -1110,11 +1181,11 @@ export function DesignCanvas({
 			if (!delta || (delta.dx === 0 && delta.dy === 0)) return;
 			const patches = new Map<string, Placement>();
 			for (const [id, origin] of drag.origins) patches.set(id, { x: origin.x + delta.dx, y: origin.y + delta.dy });
-			session.updateFramePlacements(patches);
+			session.updateFramePlacements(patches, "move");
 			return;
 		}
 		if (!resize) return;
-		void session.updateFramePlacement(resize.frameId, resize.rect);
+		void session.updateFramePlacement(resize.frameId, resize.rect, "resize");
 		// 位图是按旧尺寸截的，改完尺寸再显示就是被 object-cover 拉伸裁剪
 		// 的糊图——重新排队截一张。
 		invalidateRaster(resize.frameId);
@@ -1145,7 +1216,7 @@ export function DesignCanvas({
 	 * 80 张图 126ms→2272ms（本地服务器、单张 150ms 延迟；线上 CDN 只会更糟）。
 	 * 一个从没兑现过的兜底不值这个价，关掉。
 	 */
-	const captureFaithfully = useCallback(
+	const captureInCanvas = useCallback(
 		(
 			frameId: string,
 			{ signal, ...options }: { keepHighlight?: boolean; pixelRatio?: number; signal?: AbortSignal } = {},
@@ -1159,6 +1230,23 @@ export function DesignCanvas({
 				return runLive(frameId, () => bridge.capture(frameId, { ...options, timeoutMs: 30_000 }));
 			}),
 		[bridge, runLive, withCaptureLock],
+	);
+
+	/**
+	 * 交付图（渲染图工作台、标注图、旧宿主上的截图工具）：有离屏就走离屏，与位图形态、
+	 * 下载素材同一条真实渲染管线，Astravia 退到后台也照常出图；见 delivery-capture。
+	 */
+	const captureFaithfully = useCallback(
+		(frameId: string, { signal, pixelRatio }: { pixelRatio?: number; signal?: AbortSignal } = {}): Promise<string> => {
+			const frame = session.manifest.frames.find((entry) => entry.id === frameId);
+			if (!frame) return Promise.reject(new Error(`frame not on canvas: ${frameId}`));
+			const ratio = pixelRatio ?? DELIVERY_PIXEL_RATIO;
+			return captureDeliveryShot(
+				{ port, frame, pixelRatio: ratio, signal },
+				{ captureInCanvas: () => captureInCanvas(frameId, { pixelRatio: ratio, signal }) },
+			);
+		},
+		[session, port, captureInCanvas],
 	);
 
 	// astravia_design_screenshot 走的是 CanvasTab 注册的 controller，够不到这里的 runLive，
@@ -1313,18 +1401,14 @@ export function DesignCanvas({
 		});
 	};
 
-	/** 下载素材用的整帧截图（含视口外的滚动空间），见 materials/capture-material。 */
-	const captureFrameMaterial = useCallback(
-		(frame: AstraviaDesignFrameEntry, format: MaterialFormat): Promise<FullFrameImage> =>
-			captureMaterial(
-				{
-					port,
-					frame,
-					captureInCanvas: (frameId) => captureFaithfully(frameId, { pixelRatio: COPY_PIXEL_RATIO }),
-				},
-				format,
-			),
-		[port, captureFaithfully],
+	/** 下载素材与复制共用的截图目标：整帧（含视口外的滚动空间），见 materials/capture-material。 */
+	const materialTarget = useCallback(
+		(frame: AstraviaDesignFrameEntry): MaterialTarget => ({
+			port,
+			frame,
+			captureInCanvas: (frameId) => captureInCanvas(frameId, { pixelRatio: DELIVERY_PIXEL_RATIO }),
+		}),
+		[port, captureInCanvas],
 	);
 
 	/** 「下载素材」的四个动作：范围（选中 / 全部）按画布顺序，形态（图片 / PDF）交给导出器。 */
@@ -1344,7 +1428,7 @@ export function DesignCanvas({
 					capture: (frame, format) => {
 						const entry = byId.get(frame.id);
 						if (!entry) throw new Error(`frame not on canvas: ${frame.id}`);
-						return captureFrameMaterial(entry, format);
+						return captureMaterial(materialTarget(entry), format);
 					},
 					saveAs: (fileName, base64, options) => getPluginCtx().fs.saveAs(fileName, base64, "base64", options),
 					saveTitle: t("canvas.download.save.title"),
@@ -1362,13 +1446,14 @@ export function DesignCanvas({
 		})();
 	};
 
-	/** 菜单「复制为图片」：按 2 倍截一张，走宿主原生剪贴板。 */
+	/** 菜单「复制为图片」：与下载素材同一张图，见 materials/copy-frame-image。 */
 	const copyFrameImage = (frameId: string): void => {
 		setMenuAnchor(null);
 		void (async () => {
 			try {
-				const dataUrl = await captureFaithfully(frameId, { pixelRatio: COPY_PIXEL_RATIO });
-				await getPluginCtx().ui.copyImage(dataUrl);
+				const frame = session.manifest.frames.find((entry) => entry.id === frameId);
+				if (!frame) throw new Error(`frame not on canvas: ${frameId}`);
+				await copyFrameImageToClipboard(materialTarget(frame));
 				notify({ message: t("canvas.frame.copyImage.done"), variant: "success", durationMs: 3000 });
 			} catch (error) {
 				notify({ message: t("canvas.frame.copyImage.failed"), error });
@@ -1407,8 +1492,147 @@ export function DesignCanvas({
 		});
 	};
 
-	const deletingFrame = deletingId ? manifest.frames.find((frame) => frame.id === deletingId) : undefined;
+	/** 圆角手柄松手：落盘。拖拽中的实时值只在 FrameView 里，不进 manifest。 */
+	const radiusCommit = useCallback(
+		(frameId: string, radius: number): void => {
+			session.updateFramePlacement(frameId, { radius }, "radius");
+		},
+		[session],
+	);
+	/**
+	 * Frame Menu 的 hero 项（「让 Astravia 去做」）出不出。条件与追问徽标同源：单选中
+	 * 整个画框、选择工具、不在平移/拖动/改尺寸期间——那时追问的对象明确是那个画框。
+	 */
+	const askInMenu =
+		selection?.kind === "frames" &&
+		selectedIds.length === 1 &&
+		tool === "select" &&
+		!panActive &&
+		moveDelta === null &&
+		resizeRect === null;
+	const menuFrameId = selectedIds.length === 1 ? (selectedIds[0] ?? null) : null;
 
+	/**
+	 * Frame Menu 的按钮，自上而下：改尺寸、展开 / 收起画布高度。
+	 * 只对单独选中的 frame 给出，其余 frame 拿到的恒是 null（FrameView 走 memo，不受影响）。
+	 */
+	const frameMenuItems = useMemo((): FrameMenuItem[] | null => {
+		if (menuFrameId === null) return null;
+		const frame = manifest.frames.find((entry) => entry.id === menuFrameId);
+		if (!frame) return null;
+		const items: FrameMenuItem[] = [];
+		// 「让 Astravia 去做」只在选中整个画框时放这里；选中的是画框里的元素时，
+		// 徽标仍钉在那个元素的选框上——追问的对象是它，不是整个画框。
+		if (askInMenu) {
+			const name = frame.title || menuFrameId;
+			const mode = resolveAskMode(blockedReason);
+			items.push({
+				key: "ask",
+				variant: "hero",
+				icon: <NoteIntentIcon intent={mode} />,
+				label: t(mode === "ask" ? "canvas.ask.badge" : "canvas.ask.badge.note"),
+				// 空闲：说清它要改的是哪个画框；忙：说清落下的是备注、不会打断它。
+				caption: mode === "ask" ? t("canvas.frameMenu.askCaption", { name }) : t("canvas.ask.note.hint"),
+				active: askOpen,
+				onSelect: () => setAskOpen((open) => !open),
+			});
+		}
+		items.push({
+			key: "size",
+			icon: sizeIcon,
+			label: formatSize({ width: frame.width, height: frame.height }),
+			hint: t("canvas.frameMenu.sizeHint"),
+			active: tool === "frame" && sizeTargetId === menuFrameId,
+			onSelect: () => {
+				setAskOpen(false);
+				if (tool === "frame" && sizeTargetId === menuFrameId) {
+					setTool("select");
+					return;
+				}
+				setSizeTargetId(menuFrameId);
+				setTool("frame");
+			},
+		});
+		// 量到了完整内容（更长）才能展开；已展开的总是可以收起。
+		const fullHeight = fullHeightOf(frame.id);
+		const canExpand = isExpandable(frame, fullHeight);
+		if (canExpand || frame.expanded === true) {
+			const expanded = frame.expanded === true;
+			items.push({
+				key: "expand",
+				icon: frameMenuIcons[expanded ? "collapse" : "expand"],
+				label: t(expanded ? "canvas.frameMenu.collapse" : "canvas.frameMenu.expand"),
+				hint: t(expanded ? "canvas.frameMenu.collapseHint" : "canvas.frameMenu.expandHint"),
+				onSelect: () => session.setFrameExpanded(frame.id, !expanded),
+			});
+		}
+		return items;
+	}, [menuFrameId, askInMenu, blockedReason, askOpen, tool, sizeTargetId, manifest.frames, fullHeightOf, session, t]);
+
+
+	const sizeTargetFrame =
+		sizeTargetId === null ? null : (manifest.frames.find((entry) => entry.id === sizeTargetId) ?? null);
+	const sizeTarget = sizeTargetFrame
+		? { name: sizeTargetFrame.title || sizeTargetFrame.id, size: { width: sizeTargetFrame.width, height: sizeTargetFrame.height } }
+		: null;
+
+	/**
+	 * 撤销 / 重做一步：冲突（这之后 agent 改过这个画框）要说清是哪一步没做成，
+	 * 而不是静默不动。成功时选中受影响的 frame，用户一眼看到「刚才那一步」落在哪。
+	 */
+	const runHistory = useCallback(
+		async (direction: "undo" | "redo"): Promise<void> => {
+			try {
+				const outcome = direction === "undo" ? await session.undo() : await session.redo();
+				if (outcome.status === "conflict") {
+					notify({ variant: "warning", message: t(`undo.conflict.${direction}`), durationMs: 5000 });
+				} else if (outcome.status === "done" && outcome.ids.length > 0) {
+					setSelection({ kind: "frames", ids: outcome.ids });
+				}
+			} catch (error) {
+				notify({ message: t(`undo.failed.${direction}`), error });
+			}
+		},
+		[session, t],
+	);
+
+	/** 改选中 frame 的尺寸：左上角不动，展开态一并收起（展开高度对新尺寸已经没有意义）。 */
+	const applySize = useCallback(
+		(frameId: string, size: { width: number; height: number }, radius: number): void => {
+			const frame = session.manifest.frames.find((entry) => entry.id === frameId);
+			if (!frame) return;
+			// 「收起展开 + 改尺寸 + 改圆角」是用户眼里的一步：合成撤销栈里的一条。
+			session.transact("size", () => {
+				if (frame.expanded === true) session.setFrameExpanded(frameId, false);
+				// 预设带着设备的屏幕圆角（桌面、纸张是 0）：套用预设就是「把它变成那台设备」。
+				session.updateFramePlacement(frameId, { ...size, radius }, "size");
+			});
+			// 位图是按旧尺寸截的，不重截就是被拉伸的糊图。
+			invalidateRaster(frameId);
+			// 改完回到选择工具，面板收起，frame 仍选中。
+			setTool("select");
+		},
+		[session, invalidateRaster],
+	);
+
+	/** 底部面板选了预设：在当前视口中心（被压着就挪到最右边）新建，建完回到选择工具并选中它。 */
+	const createFromPreset = useCallback(
+		(size: { width: number; height: number }, radius: number): void => {
+			const bounds = containerRef.current?.getBoundingClientRect();
+			if (!bounds) return;
+			// 底部面板盖住了视口下沿，可见区域的中心要往上让一让。
+			const center = toWorld(bounds.left + bounds.width / 2, bounds.top + (bounds.height - BOTTOM_PANEL_LIFT) / 2);
+			const at = placeNewFrame(size, center, session.manifest.frames, FRAME_GAP);
+			setTool("select");
+			void session
+				.createFrame(t("canvas.newFrame.defaultTitle"), size.width, size.height, at.x, at.y, radius)
+				.then((id) => setSelection({ kind: "frames", ids: [id] }));
+		},
+		[containerRef, toWorld, session, t],
+	);
+
+
+	const deletingFrame = deletingId ? manifest.frames.find((frame) => frame.id === deletingId) : undefined;
 	const cursor = panActive ? "grab" : tool === "frame" || tool === "note" ? "crosshair" : "default";
 
 	/**
@@ -1426,7 +1650,7 @@ export function DesignCanvas({
 		selectedIds.length === 1 &&
 		tool === "select" &&
 		!panActive &&
-		!previewing &&
+		!suspended &&
 		moveDelta === null &&
 		resizeRect === null;
 
@@ -1448,11 +1672,13 @@ export function DesignCanvas({
 	 * - 选中的：选框/手柄是它「被选中」的唯一反馈，多选拖动时也要跟着动。
 	 */
 	const renderedFrames = useMemo(() => {
-		if (!cullRect) return manifest.frames;
-		return manifest.frames.filter(
+		// `displayManifest` 已把展开的 frame 换成内容高度，这里拿到的就是画布上的显示尺寸。
+		const frames = displayManifest.frames;
+		if (!cullRect) return frames;
+		return frames.filter(
 			(frame) => intersects(cullRect, frame) || isMounted(frame.id) || selectedIds.includes(frame.id),
 		);
-	}, [manifest.frames, cullRect, isMounted, selectedIds]);
+	}, [displayManifest.frames, cullRect, isMounted, selectedIds]);
 
 	const worldStyle = useMemo(
 		() =>
@@ -1491,6 +1717,8 @@ export function DesignCanvas({
 			onPointerMove={onBackgroundPointerMove}
 			onPointerUp={onBackgroundPointerUp}
 		>
+			{/* 点阵上跟着指针的光晕：必须是第一个子节点，在 world 之下，被 frame 盖住的地方本就看不见。 */}
+			<CanvasDotGlow />
 			<div ref={worldRef} className="absolute left-0 top-0" style={worldStyle}>
 				{renderedFrames.map((frame) => (
 					<FrameView
@@ -1505,6 +1733,7 @@ export function DesignCanvas({
 						resizable={selectedIds.length === 1}
 						mounted={isMounted(frame.id)}
 						live={isLive(frame.id)}
+						parked={isParked(frame.id)}
 						raster={rasterOf(frame.id)}
 						reloadNonce={reloadNonceOf(frame.id)}
 						paintTick={paintTicks.get(frame.id) ?? 0}
@@ -1518,6 +1747,8 @@ export function DesignCanvas({
 						onRenameCommit={commitRename}
 						onRenameCancel={cancelRename}
 						onSelect={selectFrame}
+						menuItems={frame.id === menuFrameId ? frameMenuItems : null}
+						onRadiusCommit={radiusCommit}
 						onContextMenu={openFrameMenu}
 						onDragStart={beginDrag}
 						onDragDelta={handleDragDelta}
@@ -1534,7 +1765,7 @@ export function DesignCanvas({
 				<NotesLayer
 					store={notes}
 					frames={manifest.frames}
-					interactive={(tool === "select" || tool === "note") && !panActive && !previewing}
+					interactive={(tool === "select" || tool === "note") && !panActive && !suspended}
 					visible={notesVisible}
 					draft={noteDraft}
 					blockedReason={blockedReason}
@@ -1573,6 +1804,27 @@ export function DesignCanvas({
 					</>
 				) : null}
 			</div>
+
+			{/* 零 frame 引导：新建的设计稿不预置任何画框（不替用户押尺寸和品类），
+			    所以画布第一眼是空的——把两条出路指出来。pointer-events-none：
+			    别挡住用 Frame 工具在这片区域拖框。 */}
+			{manifest.frames.length === 0 ? (
+				<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
+					<svg
+						viewBox="0 0 24 24"
+						className="size-8 text-muted-foreground opacity-50"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.5"
+						strokeDasharray="3 3"
+						aria-hidden
+					>
+						<rect x="3" y="3" width="18" height="18" rx="2" />
+					</svg>
+					<span className="text-sm font-medium text-foreground">{t("canvas.frames.empty.title")}</span>
+					<p className="max-w-64 text-xs text-muted-foreground">{t("canvas.frames.empty.desc")}</p>
+				</div>
+			) : null}
 
 			{/* 零 frame 引导：新建的设计稿不预置任何画框（不替用户押尺寸和品类），
 			    所以画布第一眼是空的——把两条出路指出来。pointer-events-none：
@@ -1657,7 +1909,11 @@ export function DesignCanvas({
 			    指针事件必须截断，否则画布根会捕获指针，里面点不动。 */}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-capture shield for canvas chrome */}
 			<div
-				style={{ top: 12 + (peek ? PEEK_BANNER_HEIGHT : 0) }}
+				// 右上角按钮组按档位变窄变宽：左上角标题据此留出让位宽度，不手写常量。
+				style={{
+					top: 12 + (peek ? PEEK_BANNER_HEIGHT : 0),
+					maxWidth: `calc(100% - ${CORNER_RESERVE[density.corner] + 36}px)`,
+				}}
 				className="pointer-events-auto absolute left-3 z-40 flex items-center gap-1"
 				onPointerDown={(event) => event.stopPropagation()}
 				onPointerMove={(event) => event.stopPropagation()}
@@ -1667,18 +1923,9 @@ export function DesignCanvas({
 			</div>
 
 			<CanvasCornerActions
+				density={density.corner}
 				offsetTop={peek ? PEEK_BANNER_HEIGHT : 0}
 				historyOpen={historyOpen}
-				notesVisible={notesVisible}
-				onToggleNotes={onToggleNotes}
-				onRun={onRun}
-				runDisabled={runDisabled}
-				// 手动刷新：热更新链路（文件监听 / HMR）万一没生效时的兜底出路，
-				// 强制所有 frame 重新加载最新代码并重截位图，同时重扫设计列表。
-				onRefresh={() => {
-					reloadAll();
-					onRescanDesigns();
-				}}
 				onExport={openExport}
 				materials={{
 					selectedCount: orderedSelection.length,
@@ -1687,6 +1934,7 @@ export function DesignCanvas({
 					onPick: runMaterialExport,
 				}}
 				onToggleHistory={() => setHistoryOpen((open) => !open)}
+				trailing={modeToggle}
 			/>
 
 			{peek ? (
@@ -1736,11 +1984,34 @@ export function DesignCanvas({
 				/>
 			) : null}
 
+			{/* 底部面板：选中 Frame 工具时从底部伸起，列出常见设备 / 纸张尺寸。
+			    新建模式点一下在视口中心新建；改尺寸模式（从 Frame Menu 进来）点一下改选中的那个 frame。 */}
+			<BottomPanel open={tool === "frame"} label={t("canvas.size.panelLabel")}>
+				<FrameSizePanel
+					target={sizeTarget}
+					onPick={(size, radius) =>
+						sizeTargetId !== null ? applySize(sizeTargetId, size, radius) : createFromPreset(size, radius)
+					}
+				/>
+			</BottomPanel>
+
 			<ControlBar
+				lift={tool === "frame" ? BOTTOM_PANEL_LIFT : 0}
+				density={density.dock}
 				tool={tool}
 				zoom={zoomSource}
 				designSystemsActive={designDialogOpen}
 				pendingNotes={pendingNoteCount}
+				notesVisible={notesVisible}
+				onToggleNotes={onToggleNotes}
+				history={{
+					canUndo: undoState.canUndo && peek === null,
+					canRedo: undoState.canRedo && peek === null,
+					undoLabel: undoState.undoKind ? t(`undo.action.${undoState.undoKind}`) : null,
+					redoLabel: undoState.redoKind ? t(`undo.action.${undoState.redoKind}`) : null,
+					onUndo: () => void runHistory("undo"),
+					onRedo: () => void runHistory("redo"),
+				}}
 				onToolChange={setTool}
 				onZoomDelta={view.zoomBy}
 				onZoomReset={() => {

@@ -43,7 +43,7 @@ function base64FromBytes(bytes: Uint8Array): string {
 }
 
 /**
- * Unpack a share file into a working design bundle (`x.astravia-design/`) inside
+ * Unpack a share file into a working design bundle (`x.astd/`) inside
  * `targetDir`. Returns the new bundle path.
  */
 export async function importPackagedAstraviaDesign(
@@ -53,10 +53,10 @@ export async function importPackagedAstraviaDesign(
 	sourceFileName: string,
 ): Promise<string> {
 	const baseName = sanitizeDesignName(sourceFileName.replace(/\.(?:astravia-design-share|astravia-design)$/i, "").replace(/-share$/i, ""));
-	let astraviaDesignPath = `${targetDir}/${baseName}.astravia-design`;
+	let astraviaDesignPath = `${targetDir}/${baseName}.astd`;
 	let suffix = 1;
 	while ((await ctx.fs.stat(astraviaDesignPath)) !== null) {
-		astraviaDesignPath = `${targetDir}/${baseName}-${suffix}.astravia-design`;
+		astraviaDesignPath = `${targetDir}/${baseName}-${suffix}.astd`;
 		suffix += 1;
 	}
 	for (const [rel, bytes] of packaged.designFiles) {

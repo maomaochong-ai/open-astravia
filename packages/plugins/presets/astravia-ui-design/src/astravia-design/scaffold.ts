@@ -1,6 +1,9 @@
 import type { PluginFsApi } from "@astravia-org/plugin-sdk";
+import { DESIGN_BUNDLE_EXT, LEGACY_DESIGN_BUNDLE_EXT, designBundlePathOf } from "./bundle-name";
 import { designPackageJson, PACKAGE_FILE } from "./design-package";
+import type { InteractionMode } from "./interaction-mode";
 import { emptyManifest, type FrameSize, manifestPathOf, type AstraviaDesignManifest } from "./manifest-types";
+import type { StatusBarSetting } from "./status-bar";
 
 // 注意：这段是写进用户项目里的产物文件，不是插件 UI 文案，所以不走 locales；
 // 但也不能是中文——英文宿主的用户同样会拿到这个文件。
@@ -19,14 +22,14 @@ export const DEFAULT_THEME_CSS = `/* Shared color system for this design documen
 `;
 
 export interface ScaffoldResult {
-	/** The `x.astravia-design/` bundle directory. */
+	/** The `x.astd/` bundle directory. */
 	astraviaDesignPath: string;
 	/** Same directory; kept as a separate field because callers read sources from it. */
 	dirPath: string;
 }
 
 /**
- * Create a design bundle skeleton (`x.astravia-design/` + design.json). The plugin —
+ * Create a design bundle skeleton (`x.astd/` + design.json). The plugin —
  * not the agent — always writes this scaffold (single-writer rule); the agent
  * goes through the astravia_design_create tool which lands here.
  *
@@ -36,20 +39,31 @@ export interface ScaffoldResult {
  * `defaultFrameSize` 是品类本身，和示例 frame 不是一回事：它不往画布上放任何东西，
  * 只在某个画框漏声明尺寸时兜底（frame-size.ts）。画布上手动新建设计时问不到品类，
  * 传 null 即可。
+ *
+ * `statusBar` 与 `interactionMode` 同理：都是「创建那一刻最清楚、之后只剩猜」的信息，
+ * 存进 manifest 供后续每一屏沿用。画布手动新建时两者都不传。
  */
 export async function scaffoldDesign(
 	fs: PluginFsApi,
 	cwd: string,
 	rawName: string,
 	defaultFrameSize?: FrameSize | null,
+	statusBar?: StatusBarSetting | null,
+	interactionMode?: InteractionMode | null,
 ): Promise<ScaffoldResult> {
 	const name = sanitizeDesignName(rawName);
-	let astraviaDesignPath = `${cwd}/${name}.astravia-design`;
+	// 两种后缀都算「这个名字已被占用」：旧后缀的包还没被迁移（或改不了名）时，新建同名设计
+	// 会在旁边多出一个空包，把用户原来那份遮挡住。
+	const taken = async (baseName: string): Promise<boolean> =>
+		(await fs.stat(`${cwd}/${baseName}${DESIGN_BUNDLE_EXT}`)) !== null ||
+		(await fs.stat(`${cwd}/${baseName}${LEGACY_DESIGN_BUNDLE_EXT}`)) !== null;
+	let resolvedName = name;
 	let suffix = 1;
-	while ((await fs.stat(astraviaDesignPath)) !== null) {
-		astraviaDesignPath = `${cwd}/${name}-${suffix}.astravia-design`;
+	while (await taken(resolvedName)) {
+		resolvedName = `${name}-${suffix}`;
 		suffix += 1;
 	}
+	const astraviaDesignPath = designBundlePathOf(cwd, resolvedName);
 	await fs.createDirectory(`${astraviaDesignPath}/frames`);
 	await fs.createDirectory(`${astraviaDesignPath}/components`);
 	await fs.createDirectory(`${astraviaDesignPath}/assets`);
@@ -58,6 +72,8 @@ export async function scaffoldDesign(
 	const manifest: AstraviaDesignManifest = {
 		...emptyManifest(),
 		...(defaultFrameSize ? { defaultFrameSize } : {}),
+		...(statusBar ? { statusBar } : {}),
+		...(interactionMode ? { interactionMode } : {}),
 	};
 	await fs.writeFile(manifestPathOf(astraviaDesignPath), `${JSON.stringify(manifest, null, "\t")}\n`);
 	return { astraviaDesignPath, dirPath: astraviaDesignPath };
@@ -66,7 +82,7 @@ export async function scaffoldDesign(
 export function sanitizeDesignName(raw: string): string {
 	const cleaned = raw
 		.trim()
-		.replace(/\.astravia-design$/i, "")
+		.replace(/\.astd$/i, "")
 		.replace(/[\\/:*?"<>|\s]+/g, "-")
 		.replace(/-+/g, "-")
 		.replace(/^-|-$/g, "");

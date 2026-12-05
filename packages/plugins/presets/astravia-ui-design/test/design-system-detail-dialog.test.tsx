@@ -78,7 +78,7 @@ describe("DesignSystemDetailDialog", () => {
 		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
 		expect(document.body.textContent).toContain("Linear");
 		expect(document.body.textContent).toContain("Crisp dark tooling UI");
-		// 配色条来自 theme.css 的 token；ADR-0178 起只给色块不给色号，所以不校验 title。
+		// 配色条来自 theme.css 的 token；只给色块不给色号，所以不校验 title。
 		expect(document.body.querySelectorAll('span.size-7').length).toBeGreaterThan(0);
 	});
 

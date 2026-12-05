@@ -13,7 +13,7 @@ vi.mock("../src/astravia-design/inspect", async (importOriginal) => {
 	return { ...original, inspectIssues };
 });
 
-import { setCanvasController } from "../src/canvas/design-runtime";
+import { setCanvasController, setDisplayedConversation } from "../src/canvas/design-runtime";
 import { registerDesignTools } from "../src/tools";
 
 let screenshotHandler: PluginAgentToolHandler<{ frame?: string; frames?: string[]; all?: boolean }>;
@@ -22,7 +22,10 @@ const captureFrame = vi.fn(async (frameId: string) => `data:image/jpeg;base64,${
 beforeEach(() => {
 	inspectIssues.mockClear();
 	captureFrame.mockClear();
+	// 截图目标按会话解析：用户正在看这个会话时画布上那份才算数。
+	setDisplayedConversation({ id: "session-1", cwd: "C:/work" });
 	setCanvasController({
+		cwd: "C:/work",
 		port: 4321,
 		captureFrame,
 		session: {
@@ -110,7 +113,7 @@ it("checks sources once and captures every member of one batch", async () => {
 
 	const result = (await screenshotHandler({
 		host: { fs },
-		session: { cwd: "C:/work" },
+		session: { id: "session-1", cwd: "C:/work" },
 		trigger: { input: { frames: ["login", "detail"] } },
 	} as never)) as {
 		ok: boolean;

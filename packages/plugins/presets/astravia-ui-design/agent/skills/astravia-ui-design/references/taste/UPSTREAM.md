@@ -10,7 +10,7 @@ targets the defaults every LLM falls back to.
 ## What was adapted
 
 Hallmark emits standalone HTML + CSS marketing pages. Everything here was
-rewritten for `.astravia-design` frames — fixed-size TSX, Tailwind v4 `@theme` tokens in
+rewritten for `.astd` frames — fixed-size TSX, Tailwind v4 `@theme` tokens in
 `theme.css`, fonts as installed `@fontsource` packages — and widened from landing
 pages to the product types this skill covers (app screens, dashboards, slides,
 posters).
@@ -32,7 +32,7 @@ posters).
   design-resource packs in the Design sidebar.
 - The three-question gate before building. This skill infers the direction and
   states it; it does not interview the user.
-- CSS stamps, `.hallmark/log.json`, `tokens.css`, the preview block. The `.astravia-design`
+- CSS stamps, `.hallmark/log.json`, `tokens.css`, the preview block. The `.astd`
   bundle already records the design; `theme.css` is the token file.
 - Responsive breakpoint gates, motion and microinteraction recipes, hero video /
   Lottie / generated-image enrichment. Frames are fixed-size and mostly static.

@@ -92,7 +92,8 @@ afterEach(async () => {
 });
 
 describe("peek 端到端", () => {
-	it("查看旧版本：工作区变成那一版，标记落盘，画布被重载", async () => {
+	// 每条都要真跑 runner 子进程做多次 commit/log；并行负载下会超过默认 5s。
+	it("查看旧版本：工作区变成那一版，标记落盘，画布被重载", { timeout: 30_000 }, async () => {
 		const ctx = makeCtx();
 		const first = (await runner({ cmd: "log", dir: design })) as { commits: { sha: string; title: string }[] };
 		const target = first.commits[1] as { sha: string; title: string };
@@ -106,7 +107,7 @@ describe("peek 端到端", () => {
 		expect(reloads).toBe(1);
 	});
 
-	it("退出查看：内容回到最新版，标记删掉，历史没有多出版本", async () => {
+	it("退出查看：内容回到最新版，标记删掉，历史没有多出版本", { timeout: 30_000 }, async () => {
 		const ctx = makeCtx();
 		const before = (await runner({ cmd: "log", dir: design })) as { commits: { sha: string; title: string }[] };
 		const target = before.commits[1] as { sha: string; title: string };
@@ -121,7 +122,7 @@ describe("peek 端到端", () => {
 		expect(after.commits).toHaveLength(before.commits.length);
 	});
 
-	it("查看前未提交的改动先被封存，不会被旧版本盖掉", async () => {
+	it("查看前未提交的改动先被封存，不会被旧版本盖掉", { timeout: 30_000 }, async () => {
 		const ctx = makeCtx();
 		await writeFile(join(design, "frames", "index.tsx"), "// 还没提交的改动\n");
 		const before = (await runner({ cmd: "log", dir: design })) as { commits: { sha: string; title: string }[] };

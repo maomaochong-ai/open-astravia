@@ -52,7 +52,9 @@ export function ColumnsPopover({ current, max, boundaryRef, onPick, onClose }: C
 		<div
 			// 不复用 .astravia-design-ask-popover：那套样式自带指向正下方中点的尖角，而这个浮层是
 			// 贴着右端的宫格按钮弹出的，尖角会指在空处。
-			className="absolute bottom-full right-0 mb-2 w-max rounded-xl border border-border bg-card p-2 shadow-lg"
+			// 浮层统一走 bg-popover（比 card 亮一档）：插件内菜单与宿主下拉菜单必须同一层颜色，
+			// 否则同一界面上两种浮层一深一浅，看着就是不协调。
+			className="absolute bottom-full right-0 mb-2 w-max rounded-xl border border-border bg-popover p-2 shadow-lg"
 			// 画布根节点会在 pointerdown 时接管框选/平移，浮层里的点击必须自己拦住。
 			onPointerDown={(event) => event.stopPropagation()}
 			onPointerMove={(event) => event.stopPropagation()}

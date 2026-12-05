@@ -1,4 +1,4 @@
-import type { PluginCommandSpawnExit } from "@astravia-org/plugin-sdk";
+﻿import type { PluginCommandSpawnExit } from "@astravia-org/plugin-sdk";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -82,13 +82,16 @@ vi.mock("../src/canvas/design-runtime", () => ({
 	setCanvasController: mocks.setCanvasController,
 	setPendingDesignPath: vi.fn(),
 	takePendingDesignPath: () => null,
+	onPendingDesignPath: () => () => {},
+	setCanvasVisibility: vi.fn(),
+	// 设计目标按会话解析时会问「当前显示的是哪个会话」。
+	getDisplayedConversation: () => null,
+	getVisibleCanvasCwd: () => null,
 }));
 vi.mock("../src/canvas/bridge-client", () => ({ BridgeHub: class {} }));
 vi.mock("../src/canvas/DesignCanvas", () => ({
 	DesignCanvas: ({ port }: { port: number }) => <div data-testid="design-canvas" data-port={port} />,
 }));
-vi.mock("../src/canvas/ThemePalette", () => ({ ThemePalette: () => null }));
-vi.mock("../src/preview-mode/PreviewDialog", () => ({ PreviewDialog: () => null }));
 
 import { CanvasTab } from "../src/canvas/CanvasTab";
 

@@ -1,4 +1,7 @@
-/** A canvas frame's pixel size. */
+import { designBaseNameOf } from "./bundle-name";
+import type { InteractionMode } from "./interaction-mode";
+import type { StatusBarSetting } from "./status-bar";
+
 export interface FrameSize {
 	width: number;
 	height: number;
@@ -9,6 +12,8 @@ export interface FrameMeta {
 	width: number;
 	height: number;
 	title: string;
+	/** tsx 里声明的屏幕圆角；没声明就是 undefined。 */
+	radius?: number;
 }
 
 /**
@@ -26,6 +31,25 @@ export interface AstraviaDesignFrameEntry {
 	height: number;
 	title: string;
 	meta: FrameMeta;
+	/**
+	 * 画布上展开显示完整内容（见 canvas/frame-extent）。只是显示状态：width/height
+	 * 仍是标准设计尺寸，收缩就是去掉它，不必另记原值。
+	 */
+	expanded?: true;
+	/**
+	 * 画布上四角统一的圆角（px，设计稿坐标）。只是画布显示：frame 的 tsx 仍是直角画布，
+	 * 圆角由画布裁出来。没有这个字段 = 默认圆角 {@link DEFAULT_FRAME_RADIUS}；0 = 直角。
+	 */
+	radius?: number;
+}
+
+/** 老文档和新建的画框没有 radius 时用的圆角。 */
+export const DEFAULT_FRAME_RADIUS = 12;
+
+/** 取 frame 的圆角，并钳到短边的一半以内（再大就不是圆角而是胶囊了）。 */
+export function frameRadius(frame: Pick<AstraviaDesignFrameEntry, "radius" | "width" | "height">): number {
+	const raw = frame.radius ?? DEFAULT_FRAME_RADIUS;
+	return Math.max(0, Math.min(raw, Math.min(frame.width, frame.height) / 2));
 }
 
 export interface AstraviaDesignCanvasViewport {
@@ -34,7 +58,7 @@ export interface AstraviaDesignCanvasViewport {
 	zoom: number;
 }
 
-/** Working-form `x.astravia-design` manifest (plugin is the single writer). */
+/** Working-form `x.astd` manifest (plugin is the single writer). */
 export interface AstraviaDesignManifest {
 	version: 1;
 	type: "astravia-design";
@@ -51,6 +75,13 @@ export interface AstraviaDesignManifest {
 	 * 老文档没有这个字段，所以是可选的——读不到就继续用全局兜底。
 	 */
 	defaultFrameSize?: FrameSize;
+	/**
+	 * 交互模式下按哪一类设备呈现（手机带机身外壳与触摸，桌面和其他是裸画面）。
+	 * 创建时最清楚，之后只剩尺寸可推，所以存下来（见 interaction-mode.ts）。
+	 */
+	interactionMode?: InteractionMode;
+	/** 这份设计的 iOS 状态栏设置；老文档没有，按首页尺寸推断。 */
+	statusBar?: StatusBarSetting;
 }
 
 export function emptyManifest(): AstraviaDesignManifest {
@@ -63,8 +94,8 @@ export function emptyManifest(): AstraviaDesignManifest {
 }
 
 /**
- * 一份设计 = 一个 `x.astravia-design/` 目录（bundle）。manifest 是它里面的一个文件，不再是
- * 目录旁边的兄弟节点：从前 `x.astravia-design` + `x.astravia-design-dir/` 是两个条目，移动、复制、删除、
+ * 一份设计 = 一个 `x.astd/` 目录（bundle）。manifest 是它里面的一个文件，不再是
+ * 目录旁边的兄弟节点：从前 `x.astd` + `x.astravia-design-dir/` 是两个条目，移动、复制、删除、
  * `git mv` 都要成对操作，漏一个就剩下半份设计。
  *
  * 目录而不是单文件容器：引擎（vite dev server）要的是磁盘上的真实文件树，agent
@@ -72,7 +103,7 @@ export function emptyManifest(): AstraviaDesignManifest {
  */
 export const MANIFEST_FILE = "design.json";
 
-/** `x.astravia-design/` → 其中的 manifest 文件。 */
+/** `x.astd/` → 其中的 manifest 文件。 */
 export function manifestPathOf(designPath: string): string {
 	return `${designPath}/${MANIFEST_FILE}`;
 }
@@ -83,7 +114,7 @@ export function legacySidecarDirOf(astraviaDesignPath: string): string {
 }
 
 /**
- * 一个叫 `.astravia-design` 的**文件**是哪种旧形态：v1 工作态 manifest 以 `{` 开头，打包
+ * 一个叫 `.astd` 的**文件**是哪种旧形态：v1 工作态 manifest 以 `{` 开头，打包
  * 分享文件是 zip（`PK`）。v2 设计包是目录，走不到这里。
  */
 export function sniffAstraviaDesignKind(head: string): "working" | "packaged" | "unknown" {
@@ -94,6 +125,5 @@ export function sniffAstraviaDesignKind(head: string): "working" | "packaged" | 
 }
 
 export function designNameOf(designPath: string): string {
-	const base = designPath.split("/").pop() ?? designPath;
-	return base.replace(/\.astravia-design$/, "");
+	return designBaseNameOf(designPath);
 }

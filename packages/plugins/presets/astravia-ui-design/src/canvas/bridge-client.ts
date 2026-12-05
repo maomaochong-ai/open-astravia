@@ -85,6 +85,8 @@ export class BridgeHub {
 	private captureCounter = 0;
 	/** frameId → 期望的检查模式，供 iframe 重新挂载后补发。 */
 	private readonly modes = new Map<string, "inspect">();
+	/** 各画框当前的圆角；iframe 重载 / 按需挂载后要补发。 */
+	private readonly radii = new Map<string, number>();
 	/** 已经报过 ready（bridge 装好、能应答消息）的 frame。 */
 	private readonly ready = new Set<string>();
 	private readonly readyWaiters = new Map<string, Set<() => void>>();
@@ -107,6 +109,8 @@ export class BridgeHub {
 				// 按需挂载的 frame：装好 bridge 后把它错过的模式补上。
 				const wanted = this.modes.get(frameId);
 				if (wanted) this.post(frameId, { type: "set-mode", mode: wanted });
+				const radius = this.radii.get(frameId);
+				if (radius !== undefined) this.post(frameId, { type: "frame-radius", radius });
 				return;
 			}
 			case "rendered":
@@ -291,7 +295,11 @@ export class BridgeHub {
 		else this.modes.set(frameId, mode);
 		this.post(frameId, { type: "set-mode", mode });
 	}
-
+	/** 告诉画框它外层被裁成了多大的圆角（见 engine/src/round-frame.ts）。 */
+	setRadius(frameId: string, radius: number): void {
+		this.radii.set(frameId, radius);
+		this.post(frameId, { type: "frame-radius", radius });
+	}
 
 	clearSelection(frameId: string): void {
 		this.post(frameId, { type: "clear-selection" });

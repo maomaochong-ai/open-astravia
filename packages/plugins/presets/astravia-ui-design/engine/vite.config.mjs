@@ -1,6 +1,6 @@
 // Astravia Design Engine — shared vite template (materialized to ~/.astravia/design-engine/<version>/).
 // The design bundle dir (x.astravia-design/) is mounted via the ASTRAVIA_DESIGN_SRC env var; the engine itself
-// never contains user content..
+// never contains user content.
 import { readdirSync, watch } from "node:fs";
 import { dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,51 @@ function astraviaDesignThemeSource() {
 	};
 }
 
+const FRAMES_MODULE_ID = "virtual:astravia-design-frames";
+const RESOLVED_FRAMES_MODULE_ID = `\0${FRAMES_MODULE_ID}`;
+
+/**
+ * The frame table (`virtual:astravia-design-frames`): one lazy loader per `frames/*.tsx`.
+ *
+ * This used to be `import.meta.glob("@design/frames/*.tsx")` in main.tsx, but
+ * vite turns each matched file into a POSIX path RELATIVE to the importer. On
+ * Windows, with the engine on C: and the design on D:, that comes out as
+ * `../../../D:/…/frames/x.tsx`, which resolves nowhere: main.tsx 500s and every
+ * frame renders blank. Here each import goes through the `@design` alias
+ * instead, which resolves to an absolute path and is served as `/@fs/D:/…` —
+ * no relative path between drives is ever computed.
+ *
+ * Keys keep the old glob's shape (`…/frames/<name>.tsx`); main.tsx only reads
+ * the file name.
+ */
+function astraviaDesignFrames() {
+	const listFrames = () => {
+		try {
+			return readdirSync(resolve(designRoot, "frames"), { withFileTypes: true })
+				.filter((entry) => entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(".tsx"))
+				.map((entry) => entry.name)
+				.sort();
+		} catch {
+			return []; // no frames dir yet
+		}
+	};
+	return {
+		name: "astravia-design-frames",
+		resolveId(id) {
+			return id === FRAMES_MODULE_ID ? RESOLVED_FRAMES_MODULE_ID : null;
+		},
+		load(id) {
+			if (id !== RESOLVED_FRAMES_MODULE_ID) return null;
+			const entries = listFrames().map((name) => {
+				const spec = JSON.stringify(`@design/frames/${name}`);
+				return `\t${spec}: () => import(${spec}),`;
+			});
+			return `export const frameLoaders = {\n${entries.join("\n")}\n};\n`;
+		},
+	};
+}
+
+
 /**
  * Reload when a design source file is ADDED or REMOVED (anywhere under the
  * design dir — frames/, components/, assets/, the root files).
@@ -60,9 +105,9 @@ function astraviaDesignThemeSource() {
  * one at a time as they are served (`ensureWatchedFile`). A brand-new file is
  * therefore watched by nobody, and two things go stale at once:
  *
- * - src/main.tsx collects frames with `import.meta.glob`, which vite only
- *   re-evaluates when a create/delete event reaches its watcher. Without one,
- *   every freshly loaded iframe keeps getting the stale frame table
+ * - The frame table (`virtual:astravia-design-frames`, see {@link astraviaDesignFrames})
+ *   is built once and cached in the module graph. Without an invalidation, every
+ *   freshly loaded iframe keeps getting the stale frame table
  *   ("Frame not found") until the server restarts.
  * - src/styles.css rescans the whole `@source` dir on every re-transform, but
  *   nothing asks it to re-transform: no HMR update ever names the stylesheet.
@@ -79,7 +124,6 @@ function astraviaDesignThemeSource() {
  * untouched, and that path already rebuilds the stylesheet.
  */
 function astraviaDesignWatchDesign() {
-	const mainId = `${engineRoot.replaceAll("\\", "/")}/src/main.tsx`;
 	const stylesId = `${engineRoot.replaceAll("\\", "/")}/src/styles.css`;
 	/**
 	 * Dot-prefixed entries are skipped on purpose: `.snapshots/` is written on
@@ -119,7 +163,7 @@ function astraviaDesignWatchDesign() {
 			let timer = null;
 			let watcher;
 			/**
-			 * 依赖清单变了（的 astravia_design_install）。
+			 * 依赖清单变了（`astravia_design_install`）。
 			 *
 			 * 单独一个标记，因为下面的判据是**文件集合**变没变：第一次装包会新增
 			 * package-lock.json 所以能被看见，第二次装包只是改写这两个文件的内容，
@@ -154,7 +198,7 @@ function astraviaDesignWatchDesign() {
 						known = next;
 						const environment = server.environments.client;
 						if (framesChanged) {
-							const mod = environment.moduleGraph.getModuleById(mainId);
+							const mod = environment.moduleGraph.getModuleById(RESOLVED_FRAMES_MODULE_ID);
 							if (mod) environment.moduleGraph.invalidateModule(mod);
 						}
 						// ?direct / ?inline variants each get their own module node.
@@ -179,6 +223,7 @@ export default defineConfig(({ command }) => ({
 	plugins: [
 		react(command === "serve" ? { babel: { plugins: [astraviaDesignSourceAttr] } } : {}),
 		astraviaDesignThemeSource(),
+		astraviaDesignFrames(),
 		astraviaDesignWatchDesign(),
 		tailwindcss(),
 	],
@@ -198,6 +243,9 @@ export default defineConfig(({ command }) => ({
 			// import 就是整帧构建失败——用户拿到的是一块红色报错，不是设计稿。装上以后
 			// 两条路都通，写哪种都能出图。
 			"lucide-react": resolve(engineRoot, "node_modules/lucide-react"),
+			// iOS 状态栏预设：`import { StatusBar } from "@astravia/ios"`。组件随引擎走而不是写进每份
+			// 设计，这样 agent 改不坏它，升级也只改引擎这一份（见 ios/StatusBar.tsx 开头）。
+			"@astravia/ios": resolve(engineRoot, "src/ios/StatusBar.tsx"),
 		},
 		dedupe: ["react", "react-dom", "react-router"],
 	},

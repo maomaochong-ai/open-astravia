@@ -84,7 +84,9 @@ describe("history runner", () => {
 		expect(result.committed).toBe(false);
 	});
 
-	it("改一个文件只记这一个文件", async () => {
+	// 这两条要真起 runner 子进程跑 git；与整个包的测试并行时单条会撞上 5s 默认上限
+	// （单独跑 0.3s）。给显式余量，避免把「慢」当成「坏」。
+	it("改一个文件只记这一个文件", { timeout: 30_000 }, async () => {
 		await writeFile(join(dir, "frames", "login.tsx"), "export default function Login(){return <div/>}\n");
 		const result = await run({ cmd: "commit", dir, title: "登录页换成深色" });
 		expect(result.committed).toBe(true);
@@ -171,7 +173,8 @@ describe("history runner", () => {
 		await rm(target, { recursive: true, force: true });
 	});
 
-	it("同一秒内改动、长度还没变，也必须被记下来", async () => {
+	// 同一条链路要跑两次 commit，并行负载下同样会超过默认 5s。
+	it("同一秒内改动、长度还没变，也必须被记下来", { timeout: 30_000 }, async () => {
 		// git 的 racy-timestamp：statusMatrix 信任 index 里缓存的 stat，同秒同长度会被
 		// 判成「没变」。修复前这条是 committed=false，用户改了却没有版本。
 		const racy = await mkdtemp(join(tmpdir(), "astravia-design-history-racy-"));

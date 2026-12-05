@@ -49,7 +49,7 @@ export const DESIGN_SKILL_DRAFT = `@skill:${DESIGN_SKILL_NAME} `;
 /**
  * 刚建完项目：进它的新建会话页，并把设计 skill 的 badge 预置进输入框。
  *
- * 不预约画布展开——此刻项目里还没有任何 `.astravia-design`，铺开的画布只会是一块空白；
+ * 不预约画布展开——此刻项目里还没有任何 `.astd`，铺开的画布只会是一块空白；
  * 设计由用户的第一句提示词驱动 agent 创建，建好后画廊自会扫出来。
  */
 export async function startDesignProject(cwd: string): Promise<void> {

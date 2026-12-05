@@ -8,9 +8,11 @@ import {
 	notifyAgentToolEnd,
 	notifyAgentToolStart,
 	notifyFrameSettled,
+	setDisplayedConversation,
 	setPendingDesignPath,
 } from "./canvas/design-runtime";
 import { refreshDesignCatalog } from "./design-systems/index";
+import { sessionDesignOf } from "./astravia-design/design-target";
 import { stopAllDesignServers } from "./engine/engine-manager";
 import { SHARE_EXTENSION, SHARE_PREVIEW_EXTENSIONS } from "./export/share-format";
 import { claimCanvasReveal } from "./gallery/open-project";
@@ -19,10 +21,12 @@ import { watchPickedSystem } from "./new-session/picked-system";
 import { setPluginCtx } from "./plugin-context";
 import { CANVAS_TAB_ID, GALLERY_VIEW_ID } from "./tab-ids";
 import { registerDesignTools } from "./tools";
-import { claimCanvasAutoOpen, openCanvasAfterWarmup } from "./astravia-design/auto-open";
-import { setDesignPresence } from "./astravia-design/design-presence";
+import { openCanvasAfterWarmup } from "./astravia-design/auto-open";
+import { setDesignPaths, setDesignPresence } from "./astravia-design/design-presence";
 import { registerToolGate } from "./astravia-design/tool-gate";
-import { isPureDesignProject, pickDesignPaths } from "./astravia-design/discover";
+import { pickDesignPaths } from "./astravia-design/discover";
+import { OpenCanvasTurnCard } from "./turn-card/OpenCanvasTurnCard";
+import { useCanvasHeaderAction } from "./header/canvas-header-action";
 
 /**
  * 大件 UI 面组件全部懒加载：App 启动时宿主会整包求值本插件的入口 chunk，
@@ -106,7 +110,7 @@ export default definePlugin({
 		let latestSessionId: string | null = null;
 
 		/**
-		 * cwd 里有 .astravia-design 才把画布 Tab 上栏。
+		 * cwd 里有 .astd 才把画布 Tab 上栏。
 		 *
 		 * 纯设计项目（除设计稿和 README 之类外没有别的文件）额外自动展开画布：
 		 * 这种目录打开就是为了看设计，先给面板。混合项目不抢；每次打开（切入）
@@ -125,6 +129,9 @@ export default definePlugin({
 					// 这趟全量列举同时是设计工具闸门的判定依据，顺手喂进去，
 					// 免得闸门在每次模型调用前自己再扫一遍工作区。
 					setDesignPresence(cwd, found > 0);
+					// 同一趟扇描的结论：这个项目里到底有哪几份设计。顶栏入口与 turn 卡
+					// 都只读这份缓存（渲染期不能跑全量列举）。
+					setDesignPaths(cwd, bundles);
 					ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, found > 0);
 					if (found === 0) return;
 					// 从画廊点进来的这一次，用户已经说清楚要看设计了：混合项目也铺开，
@@ -136,19 +143,13 @@ export default definePlugin({
 							() => ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max" }),
 						);
 					};
-					if (claimCanvasReveal(cwd)) {
-						openCanvas();
-						return;
-					}
-					if (!isPureDesignProject(files)) return;
-					if (!claimCanvasAutoOpen(sessionId)) return;
-					openCanvas();
+					if (claimCanvasReveal(cwd)) openCanvas();
 				});
 		};
 
 		/**
 		 * 这批 UI 一律常驻，不按工作模式装卸（修订：模式只做提示词软引导，
-		 * 系统里不再有任何模式硬闸）。是否露出由「cwd 里有没有 .astravia-design」决定——那本来
+		 * 系统里不再有任何模式硬闸）。是否露出由「cwd 里有没有 .astd」决定——那本来
 		 * 就是比模式更准的条件：在代码仓库里写着写着要看设计稿，画布就该在。
 		 */
 		ctx.ui.registerActivityTab({
@@ -157,8 +158,11 @@ export default definePlugin({
 			// icon 省略：宿主用 plugin.json#icon → ctx.plugin.iconUrl 填品牌图。
 			component: CanvasTab,
 			scope_use: ["project", "conversation"],
-			// 出现条件由插件驱动：cwd 里有 .astravia-design 才上栏；astravia_design_create / 预览「打开画布」也会拉起。
+			// 出现条件由插件驱动：cwd 里有 .astd 才上栏；astravia_design_create / 预览「打开画布」也会拉起。
 			initiallyVisible: false,
+			// 画布很吃宽度：这张卡默认拉满。宽度按标签卡记，用户在画布上拖过就以用户为准，
+			// 也不会带到待办这类普通卡上（所以不能在挂载时调 setActivityPanelWidth 强行拉满）。
+			defaultWidth: "max",
 		});
 		// 导出渲染图的 dialog 走全局插槽：设计画布在活动面板里太窄，
 		// 判断圆角/边框需要整窗口的预览面积。
@@ -181,6 +185,16 @@ export default definePlugin({
 			icon: <ScreenshotIcon />,
 			pendingFor: pendingScreenshotCard,
 		});
+		// 会话顶栏的「打开画布」：cwd 里有设计稿才出现，一份直接开，多份列出来选。
+		ctx.ui.registerHeaderAction({
+			id: "canvas",
+			order: 60,
+			pin: "prefer",
+			surfaces: ["conversation"],
+			useAction: useCanvasHeaderAction,
+		});
+		// 做过设计、画布又不在眼前时，消息列表底部给一个「打开画布」入口（切入会话不再自动展开）。
+		ctx.ui.registerTurnCard({ id: "open-canvas", component: OpenCanvasTurnCard, scope_use: ["project", "conversation"] });
 		// 画廊：跨项目的设计注册中心，整页 surface + 侧边栏入口。
 		ctx.ui.registerWorkspaceView({
 			id: GALLERY_VIEW_ID,
@@ -190,15 +204,21 @@ export default definePlugin({
 			component: GalleryView,
 		});
 		// 设计版本历史的自动提交。commitTurn 只遍历 cwd 下真实存在的
-		// .astravia-design 目录，纯代码仓库里是空操作，所以无条件注册不会产生噪音提交。
+		// .astd 目录，纯代码仓库里是空操作，所以无条件注册不会产生噪音提交。
 		registerTurnHistory(ctx);
 
 		ctx.conversation.on((event) => {
 			if (event.type === "conversation-changed") {
 				const { cwd, id } = event.conversation;
+				// 新会话页等还没有会话（或项目）的页面：没有哪个会话在前台，工具都不该认画布。
+				setDisplayedConversation(id && cwd ? { id, cwd } : null);
 				if (!cwd) return;
 				latestCwd = cwd;
 				latestSessionId = id;
+				// 画布跟着会话走：切到一个在做别的设计的会话时，画布换到那份。同一项目的几个
+				// 会话共用一块画布，不换的话用户看到的是上一个会话的设计。
+				const ownDesign = id ? sessionDesignOf(id) : null;
+				if (ownDesign) setPendingDesignPath(ownDesign, cwd);
 				revealTabForCwd(cwd, id);
 				return;
 			}
@@ -222,7 +242,7 @@ export default definePlugin({
 		});
 
 		// 跨模式唯一保留的能力：编程模式里也可能点开一份设计看看。分享包（`.astravia-design-share`，
-		// 以及历史导出的 `.astravia-design` zip）是文件，走预览；设计本体是目录，走右键打开画布。
+		// 以及历史导出的 `.astd` zip）是文件，走预览；设计本体是目录，走右键打开画布。
 		ctx.ui.registerFilePreview({ extensions: [...SHARE_PREVIEW_EXTENSIONS], component: AstraviaDesignPreview });
 		if (packageIcon) {
 			ctx.fileExplorer.registerDecorationProvider({

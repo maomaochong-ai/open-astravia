@@ -18,7 +18,7 @@ import { FrameView } from "../src/canvas/FrameView";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const bridge = { register: () => {} } as unknown as BridgeHub;
+const bridge = { register: () => {}, setRadius: () => {} } as unknown as BridgeHub;
 
 function renderFrame(
 	renaming: boolean,

@@ -1,4 +1,4 @@
-import type { PluginContext } from "@astravia-org/plugin-sdk";
+﻿import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DESIGN_CATALOG_SOURCES, isCacheFresh, refreshDesignCatalog, repoRootUrl } from "../src/design-systems/catalog-sync";
 import { catalogState, designSystems, resetDesignSystems } from "../src/design-systems/registry";
@@ -280,10 +280,10 @@ describe("repoRootUrl", () => {
 	it("剥掉清单自身的路径，得到仓库根", () => {
 		// 资源地址是相对仓库根的；直接拿清单地址当 base 会多出一段 .astravia/。
 		expect(repoRootUrl(DESIGN_CATALOG_SOURCES[0])).toBe(
-			"https://raw.githubusercontent.com/maomaochong-ai/astravia-design-templates/main/",
+			"https://raw.githubusercontent.com/maomaochong-ai/astravia-design-system-templates/main/",
 		);
 		expect(repoRootUrl(DESIGN_CATALOG_SOURCES[1])).toBe(
-			"https://cdn.jsdelivr.net/gh/maomaochong-ai/astravia-design-templates@main/",
+			"https://cdn.jsdelivr.net/gh/maomaochong-ai/astravia-design-system-templates@main/",
 		);
 	});
 

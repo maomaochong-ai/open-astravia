@@ -1,7 +1,9 @@
 /**
- * 画布右上角按钮组的构成与顺序：备注显隐在最左、运行在最右，中间是
- * 刷新 / 版本历史 / 导出渲染图 / 下载素材。顺序是产品要求，不是实现细节，
- * 所以按 DOM 顺序断言。
+ * 画布右上角按钮组的构成：只有三格——版本历史 | 导出 | 第三格（本仓是「运行」）。
+ *
+ * 备注显隐开关归底部工具栏（和备注工具拼成一颗胶囊），刷新按钮按参照实现取消：
+ * 恢复路径是文件监听 / HMR 与引擎恢复横幅，不再占一个常驻控件。
+ * 顺序是产品要求，不是实现细节，所以按 DOM 顺序断言。
  */
 import { expect, it, vi } from "vitest";
 
@@ -16,12 +18,13 @@ import { CanvasCornerActions } from "../src/canvas/CanvasCornerActions";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface Rendered {
+	host: HTMLElement;
 	buttons: HTMLButtonElement[];
 	calls: string[];
 	cleanup(): void;
 }
 
-function render(options: { notesVisible?: boolean; runDisabled?: boolean } = {}): Rendered {
+function render(options: { runDisabled?: boolean; density?: "full" | "compact" | "tight" } = {}): Rendered {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = createRoot(host);
@@ -31,18 +34,25 @@ function render(options: { notesVisible?: boolean; runDisabled?: boolean } = {})
 			<CanvasCornerActions
 				offsetTop={0}
 				historyOpen={false}
-				notesVisible={options.notesVisible ?? true}
-				onToggleNotes={() => calls.push("notes")}
-				onRefresh={() => calls.push("refresh")}
+				density={options.density ?? "full"}
 				onExport={() => calls.push("export")}
 				materials={{ selectedCount: 0, totalCount: 1, progress: null, onPick: (action) => calls.push(action) }}
 				onToggleHistory={() => calls.push("history")}
-				onRun={() => calls.push("run")}
-				runDisabled={options.runDisabled ?? false}
+				trailing={
+					<button
+						type="button"
+						disabled={options.runDisabled ?? false}
+						title="canvas.run"
+						onClick={() => calls.push("run")}
+					>
+						canvas.run
+					</button>
+				}
 			/>,
 		);
 	});
 	return {
+		host,
 		buttons: [...host.querySelectorAll("button")],
 		calls,
 		cleanup: () => {
@@ -52,34 +62,38 @@ function render(options: { notesVisible?: boolean; runDisabled?: boolean } = {})
 	};
 }
 
-it("orders the group as notes | refresh history export download | run", () => {
-	const { buttons, calls, cleanup } = render();
+it("只有三格：版本历史 | 导出 | 第三格（运行），备注开关不在这里", () => {
+	const { host, buttons, calls, cleanup } = render();
 	expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title"))).toEqual([
-		"notes.visibility.hide",
-		"canvas.refresh",
 		"controlbar.history",
-		"controlbar.exportMockup.label",
-		"canvas.download.label",
+		"canvas.export.label",
 		"canvas.run",
 	]);
-	// 备注开关是真开关，状态要能被读出来（不只是底色深浅）。
-	expect(buttons[0]?.getAttribute("role")).toBe("switch");
-	expect(buttons[0]?.getAttribute("aria-checked")).toBe("true");
-	// 打开面板的两个动作带文字：纯 icon 认不出「版本历史」和「导出渲染图」的区别。
-	expect(buttons[2]?.textContent).toContain("controlbar.history");
-	expect(buttons[3]?.textContent).toContain("controlbar.exportMockup.label");
+	// 备注开关已搬到底部工具栏：这里既没有 switch，也不再有刷新按钮。
+	expect(host.querySelector('[role="switch"]')).toBeNull();
+	expect(host.querySelector('[title="canvas.refresh"]')).toBeNull();
+	// 打开面板的动作带文字：纯 icon 认不出「版本历史」和「导出」的区别。
+	expect(buttons[0]?.textContent).toContain("controlbar.history");
+	expect(buttons[1]?.textContent).toContain("canvas.export.label");
 
 	act(() => buttons[0]?.click());
-	act(() => buttons[5]?.click());
-	expect(calls).toEqual(["notes", "run"]);
+	act(() => buttons[2]?.click());
+	expect(calls).toEqual(["history", "run"]);
 	cleanup();
 });
 
-it("disables run when the design has no frames", () => {
+it("disables the third slot when the design has no frames", () => {
 	const { buttons, calls, cleanup } = render({ runDisabled: true });
-	const run = buttons[5];
+	const run = buttons[2];
 	expect(run?.disabled).toBe(true);
 	act(() => run?.click());
 	expect(calls).toEqual([]);
+	cleanup();
+});
+
+it("收起按钮文字只留图标：窄档下不再挤成两行", () => {
+	const { buttons, cleanup } = render({ density: "compact" });
+	expect(buttons[0]?.textContent).not.toContain("controlbar.history");
+	expect(buttons[0]?.getAttribute("aria-label")).toBe("controlbar.history");
 	cleanup();
 });

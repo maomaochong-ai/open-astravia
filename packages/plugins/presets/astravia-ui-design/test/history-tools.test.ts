@@ -1,4 +1,4 @@
-/**
+﻿/**
  * astravia-design_history / astravia-design_restore 的对外合同：模型拿到什么、挑错版本时能不能自己改正。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
@@ -9,7 +9,7 @@ const restoreDesign = vi.fn();
 
 vi.mock("../src/history/history-client", () => ({ listHistory: (...args: unknown[]) => listHistory(...args) }));
 vi.mock("../src/history/restore", () => ({ restoreDesign: (...args: unknown[]) => restoreDesign(...args) }));
-vi.mock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null }));
+vi.mock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null, getDisplayedConversation: () => null }));
 
 const { registerHistoryTools } = await import("../src/history/history-tools");
 

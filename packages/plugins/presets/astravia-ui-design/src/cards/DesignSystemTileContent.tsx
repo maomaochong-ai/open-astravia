@@ -41,7 +41,7 @@ export function DesignSystemTileContent({
 				<StyleCover system={system} />
 				{hasDemo ? (
 					<div className="absolute inset-0">
-						<DesignSystemDemo system={system} active={demoActive} placeholder={false} className="h-full" />
+						<DesignSystemDemo system={system} active={demoActive} className="h-full" />
 					</div>
 				) : null}
 			</div>

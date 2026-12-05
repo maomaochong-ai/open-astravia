@@ -20,7 +20,7 @@ const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** 收发两端共用的源码：全部经由 bridge-protocol 的辅助函数，不得手写标记。 */
 const BRIDGE_SOURCES = [
 	"src/canvas/bridge-client.ts",
-	"src/preview-mode/preview-client.ts",
+	"src/interaction/nav-bridge.ts",
 	"src/preview/PreviewCanvas.tsx",
 	"engine/src/bridge.ts",
 ];

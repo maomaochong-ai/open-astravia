@@ -218,7 +218,7 @@ export function ColorPicker({ label, color, palette, disabled, onPick }: ColorPi
 				<PluginPortal>
 					<div
 						ref={panelRef}
-						className="fixed z-[1010] flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-2xl"
+						className="fixed z-[1010] flex flex-col gap-3 rounded-xl border border-border bg-popover p-3 shadow-2xl"
 						style={{ left: anchor.left, top: anchor.top, width: POPOVER_WIDTH }}
 					>
 						<ShadeArea

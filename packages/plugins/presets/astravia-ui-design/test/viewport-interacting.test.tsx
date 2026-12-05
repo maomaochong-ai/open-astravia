@@ -175,3 +175,19 @@ it("绕光标缩放：逐 tick 走 DOM 也不改变锚点不动这条", async ()
 		expect(now.y).toBeCloseTo(before.y, 6);
 	}
 });
+
+it("一趟滚轮操作收尾时，视口落定与恢复完整形态只换来一次重渲染", async () => {
+	for (let i = 0; i < 6; i += 1) {
+		await act(async () => controller.applyWheel(wheel({ deltaY: -10, ctrlKey: true })));
+		await paintFrame();
+	}
+	const rendersBefore = renders;
+
+	// 分段推进：act 会把同一段里先后到期的更新攒成一批，一口气推完就看不出它们是否错开。
+	for (let elapsed = 0; elapsed < SETTLE * 2; elapsed += 20) await advance(20);
+	// 视口落定（state + 落盘）与 interacting 落回在同一刻：两次 setState 批成一次渲染，
+	// 不再是隔 80ms 连着两次整树重渲染。
+	expect(controller.interacting).toBe(false);
+	expect(commits).toEqual([controller.viewport.zoom]);
+	expect(renders - rendersBefore).toBe(1);
+});

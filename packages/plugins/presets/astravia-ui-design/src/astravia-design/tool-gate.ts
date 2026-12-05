@@ -4,7 +4,7 @@ import { SCREENSHOT_TOOL_NAME } from "../cards/screenshot-card";
 import { hasDesignInWorkspace } from "./design-presence";
 
 /**
- * 只有在一份 `.astravia-design` 设计的语境里才成立的工具。
+ * 只有在一份 `.astd` 设计的语境里才成立的工具。
  *
  * `astravia_design_create` 不在其中：它是进入这个语境的入口，任何会话都得看得见。
  */

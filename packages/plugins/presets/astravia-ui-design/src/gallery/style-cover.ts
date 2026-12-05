@@ -63,8 +63,9 @@ async function withSlot<T>(task: () => Promise<T>): Promise<T> {
 
 async function readStored(ref: StyleCoverRef): Promise<string | null> {
 	try {
-		const stored = await getPluginCtx().fs.readFile(coverStoragePath(ref), "base64");
-		return stored && stored.length > 0 ? stored : null;
+		// 读回的是 { content, encoding }；封面向来按 base64 写盘，内容就是 data URL 的载荷。
+		const stored = await getPluginCtx().fs.readFile(coverStoragePath(ref));
+		return stored.content.length > 0 ? stored.content : null;
 	} catch {
 		return null;
 	}
@@ -96,7 +97,7 @@ async function persist(ref: StyleCoverRef, base64: string): Promise<void> {
 		const stale = entries
 			.map((entry) => (typeof entry === "string" ? entry : entry.path))
 			.filter((name) => name.startsWith(prefix) && name !== path);
-		if (stale.length > 0) await fs.remove(stale).catch(() => {});
+		if (stale.length > 0) await Promise.all(stale.map((name) => fs.delete(name))).catch(() => {});
 	} catch {
 		// 清理是尽力而为，不影响显示。
 	}

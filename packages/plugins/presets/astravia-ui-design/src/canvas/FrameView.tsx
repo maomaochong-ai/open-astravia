@@ -1,7 +1,9 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { memo, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { memo, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { frameUrl } from "../astravia-design/frame-url";
-import type { AstraviaDesignFrameEntry } from "../astravia-design/manifest-types";
+import { type AstraviaDesignFrameEntry, frameRadius } from "../astravia-design/manifest-types";
+import { FrameMenu, type FrameMenuItem } from "./FrameMenu";
+import { FrameRadiusHandles } from "./FrameRadiusHandles";
 import type { BridgeHub } from "./bridge-client";
 import type { FrameActivity } from "./design-runtime";
 import { FrameActivityOverlay } from "./FrameActivityOverlay";
@@ -41,6 +43,11 @@ interface FrameViewProps {
 	mounted: boolean;
 	/** false 时 iframe 收成 display:none，改用 `raster` 位图显示。 */
 	live: boolean;
+	/**
+	 * 交互期临时显示位图：iframe 保持布局、只透明掉，好让从 frame 里起手的手势继续
+	 * 把滚轮转发给画布。见 frame-raster.ts 的 isParked。
+	 */
+	parked: boolean;
 	raster: string | null;
 	/** 变化时 iframe 的 URL 跟着变，强制它重新导航（刷新按钮走这条路）。 */
 	reloadNonce: number;
@@ -69,6 +76,13 @@ interface FrameViewProps {
 	onRenameCommit(frameId: string, title: string): void;
 	onRenameCancel(): void;
 	/**
+	 * Frame Menu 的按钮（见 FrameMenu），由画布决定有哪些。null 或空表示不出现——
+	 * 只有单独选中的那个 frame 拿得到，其余 frame 恒为 null，memo 不受影响。
+	 */
+	menuItems: readonly FrameMenuItem[] | null;
+	/** Frame Menu 按钮下方的浮层挂载点（可选，见 FrameMenu 的 onSlot）。 */
+	onMenuSlot?(frameId: string, element: HTMLElement | null): void;
+	/**
 	 * 拖拽的几何全归画布：移动要让整个选中集一起走，改尺寸要拿到旁边 frame 才能吸附，
 	 * 两件事这一层都做不了。这里只管指针，位移原样上报（世界单位、不取整，取整与吸附
 	 * 由画布决定），结果经 moveDelta / resizeRect 回来。
@@ -76,6 +90,8 @@ interface FrameViewProps {
 	onDragStart(frameId: string, edge: FrameDragEdge, additive: boolean): void;
 	onDragDelta(dx: number, dy: number, bypassSnap: boolean): void;
 	onDragEnd(): void;
+	/** 圆角手柄松手：画布落盘。拖拽中的实时值只在本组件里，不上报。 */
+	onRadiusCommit(frameId: string, radius: number): void;
 }
 
 interface DragState {
@@ -98,6 +114,7 @@ const PAINT_FALLBACK_MS = 2_500;
  */
 export const FrameView = memo(function FrameView({
 	frame,
+	parked,
 	port,
 	getZoom,
 	bridge,
@@ -116,6 +133,8 @@ export const FrameView = memo(function FrameView({
 	activity,
 	buildError,
 	renaming,
+	menuItems,
+	onMenuSlot,
 	onSelect,
 	onContextMenu,
 	onRenameStart,
@@ -124,6 +143,7 @@ export const FrameView = memo(function FrameView({
 	onDragStart,
 	onDragDelta,
 	onDragEnd,
+	onRadiusCommit,
 }: FrameViewProps) {
 	const { t } = useTranslation();
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -141,6 +161,16 @@ export const FrameView = memo(function FrameView({
 	paintTickRef.current = paintTick;
 	const paintBaselineRef = useRef(paintTick);
 	const fallbackRef = useRef<number | null>(null);
+	// 圆角手柄拖拽中的实时值；松手后清掉，回到 manifest 里落盘的值。
+	const [radiusDraft, setRadiusDraft] = useState<number | null>(null);
+	const maxRadius = Math.min(frame.width, frame.height) / 2;
+	const radius = Math.min(radiusDraft ?? frameRadius(frame), maxRadius);
+
+	// 圆角大时页面里的 backdrop-filter 会漏出圆角，要让页面知道（引擎据此关掉它）。
+	// mounted 也入依赖：iframe 重载后 bridge 会补发，但首次挂载前发出去会丢，这里等它报 ready。
+	useEffect(() => {
+		bridge.setRadius(frame.id, radius);
+	}, [bridge, frame.id, radius, mounted]);
 
 	// 卸载后再挂上是一个全新的 iframe，加载态要跟着重置，否则位图会提前撤掉。
 	// 刷新（reloadNonce 变化）同理：正在重新导航的这段时间该由位图盖住。
@@ -294,7 +324,7 @@ export const FrameView = memo(function FrameView({
 	 * 它——所以缩放画布不会让这个组件重渲染，浏览器自己重算 transform。
 	 */
 	const labelScale = "var(--astravia-design-lscale, 1)";
-	const handles: { edge: ResizeEdge; className: string }[] = [
+	const allHandles: { edge: ResizeEdge; className: string }[] = [
 		{ edge: "nw", className: "-left-1 -top-1 cursor-nwse-resize" },
 		{ edge: "ne", className: "-right-1 -top-1 cursor-nesw-resize" },
 		{ edge: "sw", className: "-bottom-1 -left-1 cursor-nesw-resize" },
@@ -302,6 +332,13 @@ export const FrameView = memo(function FrameView({
 		{ edge: "e", className: "-right-1 top-1/2 -translate-y-1/2 cursor-ew-resize" },
 		{ edge: "s", className: "-bottom-1 left-1/2 -translate-x-1/2 cursor-ns-resize" },
 	];
+	// 展开着的 frame 显示的是内容高度：只留横向手柄，要改标准高度先收缩。
+	const handles = frame.expanded === true ? allHandles.filter(({ edge }) => edge === "e") : allHandles;
+	// ref 回调必须稳定：每次渲染换一个函数，React 就会先拿 null 再拿元素各调一遍。
+	const menuSlot = useCallback(
+		(element: HTMLElement | null) => onMenuSlot?.(frame.id, element),
+		[onMenuSlot, frame.id],
+	);
 
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: canvas manipulation surface
@@ -392,14 +429,16 @@ export const FrameView = memo(function FrameView({
 				) : null}
 			</div>
 
-			{/* 直角 + 不铺底色，这两条都是为了边缘干净：
-			    - 圆角会让 overflow 裁剪走带遮罩的合成路径，四边都糊出一圈半透明像素；
+			{/* 四角圆角（默认 12px，选中时可拖四角圆点调，见 FrameRadiusHandles），不铺底色：
+			    - 圆角会让 overflow 裁剪走带遮罩的合成路径（四边轻微变糊），但圆角是产品要的；
+			      若又见到四边发糊，先查这一层的圆角。选中的 ring 是 box-shadow，会跟着圆角走。
 			    - 底色（原来是白）在缩放到非整数像素时，会在抗锯齿的那一行里透出来，
 			      深色稿子上就是一圈亮边。空白期由启动占位/位图盖住，不需要这层底。 */}
 			<div
 				className={`relative h-full w-full overflow-hidden ring-offset-0 ${
 					selected ? "ring-2 ring-[var(--astravia-design-selected)]" : ""
 				}`}
+				style={{ borderRadius: radius }}
 			>
 				{/* 位图态下 iframe 根本不挂：留着 display:none 的 iframe 等于把整个
 				    React 应用连同大图留在内存里，合成器照样吃不消。 */}
@@ -411,7 +450,9 @@ export const FrameView = memo(function FrameView({
 						className="h-full w-full border-0"
 						style={{
 							pointerEvents: entered ? "auto" : "none",
-							display: keepLiveVisible ? "block" : "none",
+							display: keepLiveVisible || parked ? "block" : "none",
+							// parked：位图顶在前面，iframe 只保住布局与事件，自己不可见。
+							opacity: keepLiveVisible || !parked ? undefined : 0,
 						}}
 						// 文档 load 只用来起兜底计时：真正的交接信号是 paintTick。
 						onLoad={() => {
@@ -492,6 +533,22 @@ export const FrameView = memo(function FrameView({
 				>
 					{Math.round(rect.width)}×{Math.round(rect.height)}
 				</div>
+			) : null}
+
+			{/* Frame Menu：左侧外部、与顶边对齐，只对单独选中的 frame 出现。 */}
+			{selected && resizable && menuItems && menuItems.length > 0 ? (
+				<FrameMenu items={menuItems} onSlot={menuSlot} />
+			) : null}
+
+			{/* 圆角手柄：和缩放手柄一样只对单独选中的 frame 出现，落在角的内侧。 */}
+			{selected && resizable && interactive ? (
+				<FrameRadiusHandles
+					radius={radius}
+					max={maxRadius}
+					getZoom={getZoom}
+					onDraft={setRadiusDraft}
+					onCommit={(value) => onRadiusCommit(frame.id, value)}
+				/>
 			) : null}
 
 			{/* 手柄在元素选择开着时也要留：画面区已经归 iframe 了，缩放只剩这一条路。 */}

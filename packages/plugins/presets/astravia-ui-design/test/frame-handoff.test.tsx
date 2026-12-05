@@ -18,7 +18,7 @@ import { FrameView } from "../src/canvas/FrameView";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const bridge = { register: () => {} } as unknown as BridgeHub;
+const bridge = { register: () => {}, setRadius: () => {} } as unknown as BridgeHub;
 
 /** 手动驱动的 rAF：交接押的那两帧要能一帧一帧地检查。 */
 let rafQueue: Array<() => void> = [];
@@ -59,6 +59,7 @@ function mountFrame(scene: Scene): { host: HTMLElement; update(next: Scene): Pro
 				frame={{ id: "home", title: "Home", x: 0, y: 0, width: 390, height: 844 }}
 				port={5173}
 				getZoom={() => 1}
+				zoom={1}
 				bridge={bridge}
 				selected
 				entered={false}

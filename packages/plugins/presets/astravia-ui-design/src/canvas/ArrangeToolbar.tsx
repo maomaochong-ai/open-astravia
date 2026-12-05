@@ -61,7 +61,7 @@ export function ArrangeToolbar({ bounds, columns, count, onTidy, onColumns }: Ar
 		>
 			<div
 				ref={barRef}
-				className="absolute right-0 top-0 flex items-center gap-0.5 rounded-xl border border-border bg-card/95 px-1 py-1 shadow-lg"
+				className="absolute right-0 top-0 flex items-center gap-0.5 rounded-xl border border-border bg-popover/95 px-1 py-1 shadow-lg"
 			>
 				<button
 					type="button"
