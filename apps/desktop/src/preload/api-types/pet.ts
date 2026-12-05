@@ -18,6 +18,13 @@ export interface PetDecoration {
 	url: string;
 }
 
+/** 设置页动作预览用的素材：某个动作的 webm 是否就位，以及可播放的 URL。 */
+export interface PetActionVideo {
+	id: string;
+	found: boolean;
+	url?: string;
+}
+
 export interface PetBubbleStyleAsset {
 	id: PetBubbleStyleId;
 	found: boolean;
@@ -34,5 +41,6 @@ export interface DesktopPetApi {
 	hide(): Promise<PetConfig>;
 	setAction(actionId: string): Promise<void>;
 	getDecorations(): Promise<PetDecoration[]>;
+	getActionVideos(): Promise<PetActionVideo[]>;
 	getBubbleStyleAssets(): Promise<PetBubbleStyleAsset[]>;
 }

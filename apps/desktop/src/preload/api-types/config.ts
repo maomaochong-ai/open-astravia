@@ -1,4 +1,8 @@
 import type { DesktopNotificationPreferences } from "../../shared/notification-preferences.js";
+import type {
+	DesktopSessionAssistancePatch,
+	DesktopSessionAssistancePreferences,
+} from "../../shared/session-assistance-preferences.js";
 import type { ProjectEntry } from "./shared.js";
 
 export type {
@@ -37,6 +41,10 @@ export interface DesktopConfigData {
 	workspacePath: string;
 	astraviaAppPath?: string;
 	defaultExecutionMode?: "sandbox" | "full-access";
+	/** 未配置的辅助任务使用会话的模型与思考强度。 */
+	sessionAssistance?: DesktopSessionAssistancePreferences;
+	/** 输入框是否可引用 MCP（斜杠面板列出服务与工具）。缺省为开。 */
+	inputMcpReferences?: boolean;
 	/** 新会话的默认工作模式（agent_mode 轴）。缺省视为 "work"；已存在会话不受它影响。 */
 	defaultAgentMode?: string;
 	sandbox?: {
@@ -71,6 +79,8 @@ export interface DesktopConfigData {
 	notificationsEnabled?: boolean;
 	/** Agent 事件的系统横幅、内置提示音与显示时机。 */
 	notificationPreferences: DesktopNotificationPreferences;
+	/** 对话里的网址链接默认打开位置。缺省视为 "builtin"（内置浏览器）。 */
+	linkOpenTarget?: "builtin" | "system";
 	/** 实验性功能开关分组（「Agent配置 → 扩展功能」）。缺省视为全部开启。 */
 	experimental?: {
 		/** Astravia CLI 提示词开关。仅对桌面端对话会话生效，缺省开。 */
@@ -150,9 +160,10 @@ export interface DesktopConfigData {
 	proxy?: DesktopProxyConfigData;
 }
 
-/** `config.set` 的补丁形态：proxy 走补丁语义，其余字段整体覆盖。 */
-export type DesktopConfigPatchData = Partial<Omit<DesktopConfigData, "proxy">> & {
+/** `config.set` 的补丁形态：proxy 与 sessionAssistance 走补丁语义，其余字段整体覆盖。 */
+export type DesktopConfigPatchData = Partial<Omit<DesktopConfigData, "proxy" | "sessionAssistance">> & {
 	proxy?: DesktopProxyConfigPatchData;
+	sessionAssistance?: DesktopSessionAssistancePatch;
 };
 
 export interface ShortcutsBindingsChangedEvent {

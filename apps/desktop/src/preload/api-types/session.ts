@@ -1,4 +1,4 @@
-import type { Message } from "@astravia/ai";
+﻿import type { Message } from "@astravia/ai";
 import type {
 	CodingAgentPlanReviewRequest,
 	CodingAgentPlanReviewResult,
@@ -27,6 +27,7 @@ import type {
 	SessionStateSnapshot,
 	SettingsPatch,
 } from "@astravia/runtime-core";
+import type { HistoryCursor, HistoryDelta } from "../../shared/history-delta.js";
 import type { DesktopMcpAppResourceRead, DesktopMcpAppSurface, DesktopMcpAppToolCall } from "../../shared/mcp-app.js";
 import type {
 	DesktopMcpElicitationRequest,
@@ -195,6 +196,13 @@ export interface DesktopSessionApi {
 	onQuestionRequest(handler: (request: CodingAgentQuestionFunctionRequest) => void): () => void;
 	/** 当前仍等待回答的问题快照，供 Renderer 初始化或重载后恢复真实状态。 */
 	listPendingQuestions(): Promise<CodingAgentQuestionFunctionRequest[]>;
+	/**
+	 * 仍在等用户处理的会话路径快照：含提问、计划复核与 MCP 授权询问。
+	 * 与上面的请求列表互补——调用方只关心「哪几个会话在等」，不关心具体是哪一类。
+	 */
+	listPendingQuestionPaths(): Promise<string[]>;
+	/** 「等你处理」集合变化：带 sessionPath 与是否仍有待答。 */
+	onPendingQuestionChanged(handler: (event: { sessionPath: string; hasPendingQuestion: boolean }) => void): () => void;
 	/** 问题由用户、Agent、取消或中断解决后统一通知 Renderer 清理面板。 */
 	onQuestionResolved(handler: (event: DesktopUserQuestionResolvedEvent) => void): () => void;
 	/** 回传用户对某次提问的答案 / 取消。 */
@@ -262,6 +270,11 @@ export interface DesktopSessionApi {
 	getState(sessionId: string): Promise<DesktopSessionStateSnapshot>;
 	getMessages(sessionId: string): Promise<Message[]>;
 	getFullHistory(sessionId: string): Promise<HistoryEntry[]>;
+	/**
+	 * 只要一段历史：带上已看到的游标，返回 `unchanged` 或只含新增条目。
+	 * 长会话每回合结束时用这条替代 {@link getFullHistory}，避免整份重传与整表重算。
+	 */
+	getHistorySince(sessionId: string, cursor: HistoryCursor | null): Promise<HistoryDelta>;
 	/** Prepare re-edit: set leaf to parent of user entry; returns text. Call before prompt. */
 	navigateForEdit(sessionId: string, entryId: string): Promise<{ text: string; cancelled: boolean }>;
 	/** Switch leaf to tip of subtree at entryId (sibling branch view). */

@@ -11,6 +11,7 @@ const CHANNELS = {
 	SET_ACTION: "astravia:pet:set-action",
 	GET_DECORATIONS: "astravia:pet:get-decorations",
 	GET_BUBBLE_STYLE_ASSETS: "astravia:pet:get-bubble-style-assets",
+	GET_ACTION_VIDEOS: "astravia:pet:get-action-videos",
 } as const;
 
 export function createPetApi(ipc: IpcRenderer): Pick<DesktopApi, "pet"> {
@@ -27,6 +28,7 @@ export function createPetApi(ipc: IpcRenderer): Pick<DesktopApi, "pet"> {
 			hide: () => ipc.invoke(CHANNELS.HIDE),
 			setAction: (actionId) => ipc.invoke(CHANNELS.SET_ACTION, actionId),
 			getDecorations: () => ipc.invoke(CHANNELS.GET_DECORATIONS),
+			getActionVideos: () => ipc.invoke(CHANNELS.GET_ACTION_VIDEOS),
 			getBubbleStyleAssets: () => ipc.invoke(CHANNELS.GET_BUBBLE_STYLE_ASSETS),
 		},
 	};

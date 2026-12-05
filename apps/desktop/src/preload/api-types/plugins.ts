@@ -58,6 +58,8 @@ import type {
 	SkillInfo,
 	SkillSetEnabledResult,
 	SkillType,
+	StorageUsageCleanResult,
+	StorageUsageScan,
 	UpdaterState,
 	WebhookCreateData,
 	WebhookEndpoint,
@@ -599,6 +601,12 @@ export interface DesktopPluginCapabilityDownloadsApi {
 	cancel(sessionId: string, id: string): Promise<void>;
 }
 
+export interface DesktopPluginCapabilityStorageUsageApi {
+	scan(sessionId: string): Promise<StorageUsageScan>;
+	getLastScan(sessionId: string): Promise<StorageUsageScan | null>;
+	clean(sessionId: string, ids: string[]): Promise<StorageUsageCleanResult>;
+}
+
 export interface DesktopPluginCapabilityUpdaterApi {
 	getState(sessionId: string): Promise<UpdaterState>;
 	getCurrentVersion(sessionId: string): Promise<string>;
@@ -722,6 +730,7 @@ export interface DesktopPluginInternalCapabilitiesApi {
 	ocr: DesktopPluginCapabilityOcrApi;
 	models: DesktopPluginCapabilityModelsApi;
 	downloads: DesktopPluginCapabilityDownloadsApi;
+	storageUsage: DesktopPluginCapabilityStorageUsageApi;
 	knowledge: DesktopPluginCapabilityKnowledgeApi;
 	projects: DesktopPluginCapabilityProjectsApi;
 	scheduler: DesktopPluginCapabilitySchedulerApi;
@@ -1130,11 +1139,13 @@ export interface PluginOffscreenCaptureOptions {
 	timeoutMs?: number;
 	format?: "jpeg" | "png";
 	quality?: number;
+	/** 期望的设备像素比（不低于显示器缩放，上限 4）；宿主按页面缩放实现，窗口放不下时自动降低。 */
+	pixelRatio?: number;
 }
 
 export interface PluginOffscreenCaptureResult {
 	dataUrl: string;
-	/** 实际设备像素比：位图物理像素 = CSS 尺寸 × 此值。 */
+	/** 实际设备像素比：位图物理像素 = CSS 尺寸 × 此值。未要求倍率时为主显示器缩放。 */
 	scaleFactor: number;
 	/** `probeScript` 的求值结果；未传、抛错或不可序列化时为 undefined。 */
 	probe?: unknown;

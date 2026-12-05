@@ -231,6 +231,12 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					list: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DOWNLOAD_LIST, sessionId),
 					cancel: (sessionId, id) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DOWNLOAD_CANCEL, sessionId, id),
 				},
+				storageUsage: {
+					scan: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_SCAN, sessionId),
+					getLastScan: (sessionId) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_LAST_SCAN_GET, sessionId),
+					clean: (sessionId, ids) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_CLEAN, sessionId, ids),
+				},
 				updater: {
 					getState: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.UPDATER_STATE_GET, sessionId),
 					getCurrentVersion: (sessionId) =>

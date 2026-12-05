@@ -1,3 +1,4 @@
+import type { BrowserCaptureApi } from "../shared/browser-capture.js";
 import type { DesktopMarkdownApi } from "../shared/markdown-ipc.js";
 import type { MessageAnnotationsApi } from "../shared/message-annotations.js";
 import type { DesktopAbilitiesApi } from "./api-types/abilities.js";
@@ -35,6 +36,7 @@ import type { DesktopSessionPinsApi } from "./api-types/session-pins.js";
 import type { DesktopSkillsApi } from "./api-types/skills.js";
 import type { DesktopSpeechInputApi } from "./api-types/speech-input.js";
 import type { DesktopSshApi } from "./api-types/ssh.js";
+import type { DesktopStorageApi } from "./api-types/storage.js";
 import type {
 	DesktopClipboardApi,
 	DesktopPermissionsApi,
@@ -84,6 +86,7 @@ export type * from "./api-types/shared.js";
 export type * from "./api-types/skills.js";
 export type * from "./api-types/speech-input.js";
 export type * from "./api-types/ssh.js";
+export type * from "./api-types/storage.js";
 export type * from "./api-types/system.js";
 export type * from "./api-types/telemetry.js";
 export type * from "./api-types/terminal.js";
@@ -99,6 +102,7 @@ export interface DesktopHostAccessApi {
 }
 
 export interface DesktopApi {
+	browserCapture: BrowserCaptureApi;
 	markdown: DesktopMarkdownApi;
 	messageAnnotations: MessageAnnotationsApi;
 	hostAccess: DesktopHostAccessApi;
@@ -134,6 +138,7 @@ export interface DesktopApi {
 	scheduler: DesktopSchedulerApi;
 	batchTasks: DesktopBatchTasksApi;
 	downloads: DesktopDownloadsApi;
+	storage: DesktopStorageApi;
 	im: DesktopImApi;
 	debug: DesktopDebugApi;
 	diagnostics: DesktopDiagnosticsApi;

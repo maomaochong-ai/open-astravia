@@ -201,6 +201,8 @@ export interface OpenMarketplaceAbility {
 	config: OpenMarketplaceAbilityConfig;
 	detail: OpenMarketplaceDetail;
 	origin: GitHubMarketplaceOrigin;
+	/** GitHub Release 各版本累计下载次数，含更新与重装；仅官方源的插件提供。 */
+	downloadCount?: number;
 }
 
 export interface OpenMarketplaceSnapshot {

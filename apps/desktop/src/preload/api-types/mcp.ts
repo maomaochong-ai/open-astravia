@@ -64,9 +64,22 @@ export interface McpAvailableTool {
 	description?: string;
 }
 
+/** 会话里 Agent 能看到的一个 MCP 服务；`config` 是未展开变量的原始配置，内置服务没有。 */
+export interface McpReferenceableServer {
+	name: string;
+	origin: "builtin" | "global" | "project";
+	disabled: boolean;
+	config?: McpServerConfigData;
+}
+
 export interface DesktopMcpApi {
-	/** Discover all tools without calling them; releases the connection after discovery. */
-	listTools(serverName: string): Promise<McpAvailableTool[]>;
+	/**
+	 * Discover all tools without calling them; releases the connection after discovery.
+	 * `cwd` resolves the server the way a session in that project sees it (project config overrides global).
+	 */
+	listTools(serverName: string, cwd?: string): Promise<McpAvailableTool[]>;
+	/** Servers a session in `cwd` would load: built-in, global and project config merged by name. */
+	listReferenceable(cwd?: string): Promise<McpReferenceableServer[]>;
 	get(): Promise<McpConfigData>;
 	set(config: McpConfigData): Promise<void>;
 	/**

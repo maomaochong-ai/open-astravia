@@ -89,6 +89,6 @@ it("returns the MCP tool discovery result through the preload boundary", async (
 	const tools = [{ name: "search", description: "Search documents" }];
 	const invoke = vi.fn(async () => tools);
 	const api = createSystemApi({ invoke } as unknown as IpcRenderer, {} as WebUtils);
-	await expect(api.mcp.listTools("remote")).resolves.toEqual(tools);
-	expect(invoke).toHaveBeenCalledWith("astravia:mcp:list-tools", "remote");
+	await expect(api.mcp.listTools("remote", "/workspace/demo")).resolves.toEqual(tools);
+	expect(invoke).toHaveBeenCalledWith("astravia:mcp:list-tools", "remote", "/workspace/demo");
 });
