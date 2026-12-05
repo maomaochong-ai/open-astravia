@@ -52,15 +52,15 @@ export function ReadImageView({
 				/>
 			</div>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground/55">
-				<span>
+				<span className="whitespace-nowrap">
 					{sizeLinePrefix} {dims} · {processedSizeLabel}
 				</span>
-				{originalLine && <span>{originalLine}</span>}
+				{originalLine && <span className="whitespace-nowrap">{originalLine}</span>}
 				{originalPath && onOpenOriginal && (
 					<button
 						type="button"
 						onClick={onOpenOriginal}
-						className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-primary/75 hover:bg-primary/10"
+						className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1 py-0.5 text-[10px] text-primary/75 hover:bg-primary/10"
 						title={originalPath}
 					>
 						<span className="icon-[mdi--folder-eye-outline] h-3 w-3" />

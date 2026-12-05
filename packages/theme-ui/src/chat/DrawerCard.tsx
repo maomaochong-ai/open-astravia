@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { useWindowActive } from "../shared/useWindowActive";
 import { type JSX, type ReactNode, useState } from "react";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
@@ -45,6 +46,8 @@ export function DrawerCard({
 	classNames,
 }: DrawerCardProps): JSX.Element | null {
 	const [internalId, setInternalId] = useState<string | null>(null);
+	// 页签的脉冲是无限动画：窗口不在前台时停住，别在没人看的时候继续出帧。
+	const windowActive = useWindowActive();
 
 	const isControlled = controlledId !== undefined;
 	const activeId = isControlled ? controlledId : internalId;
@@ -109,7 +112,7 @@ export function DrawerCard({
 											{tab.pulsing && (
 												<motion.span
 													className={`absolute inset-0 rounded-full ${tab.color}`}
-													animate={{ scale: [1, 1.9], opacity: [0, 0.5, 0] }}
+													animate={windowActive ? { scale: [1, 1.9], opacity: [0, 0.5, 0] } : undefined}
 													transition={{
 														duration: 1.4,
 														times: [0, 0.15, 1],

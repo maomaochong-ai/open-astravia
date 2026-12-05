@@ -56,6 +56,17 @@ describe("normalizeHeaderAction", () => {
 		expect(normalizeHeaderAction({ ...base, badge: "9" }).value?.badge).toBeUndefined();
 		expect(normalizeHeaderAction({ ...base, badge: Number.NaN }).value?.badge).toBeUndefined();
 	});
+
+	it("keeps labelRole only as a readout that has a label to show", () => {
+		const base = { title: "t", icon, onClick: () => {} };
+		expect(normalizeHeaderAction({ ...base, label: "≈12 tok/s", labelRole: "readout" }).value?.labelRole).toBe(
+			"readout",
+		);
+		// caption 就是默认语义，非法值同样按默认处理；没有文字时这个角色无从谈起。
+		expect(normalizeHeaderAction({ ...base, label: "main", labelRole: "caption" }).value?.labelRole).toBeUndefined();
+		expect(normalizeHeaderAction({ ...base, label: "main", labelRole: "loud" }).value?.labelRole).toBeUndefined();
+		expect(normalizeHeaderAction({ ...base, labelRole: "readout" }).value?.labelRole).toBeUndefined();
+	});
 });
 
 describe("headerActionSignature", () => {
@@ -66,6 +77,15 @@ describe("headerActionSignature", () => {
 		if (!value) throw new Error("invalid");
 		return headerActionSignature(value, ids);
 	};
+
+	/**
+	 * 读数与普通文字在顶栏上表现不同（超过 4 格时读数仍显示），所以切换角色必须重新发布。
+	 */
+	it("republishes when an action switches between a plain label and a readout", () => {
+		expect(sig({ ...base(), label: "≈12 tok/s" })).not.toBe(
+			sig({ ...base(), label: "≈12 tok/s", labelRole: "readout" }),
+		);
+	});
 
 	it("is stable across re-renders that only produce new callbacks and element objects", () => {
 		expect(sig(base())).toBe(sig(base()));

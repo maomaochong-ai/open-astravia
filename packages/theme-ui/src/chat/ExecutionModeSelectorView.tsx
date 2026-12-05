@@ -96,7 +96,9 @@ export function ExecutionModeSelectorView({
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.12, ease: "easeOut" }}
-								className="relative overflow-visible rounded-[inherit]"
+								// 这里的 motion.div 就是 PopoverContent 本体（asChild），圆角来自 FLOATING_SURFACE_CLASS；
+								// 再写 rounded-[inherit] 会和它并排成两条声明，按样式表顺序覆盖成继承自 portal 的 0。
+								className="relative overflow-visible"
 							>
 								<ThemeSurface slot="chat.executionModeMenu" />
 								<div

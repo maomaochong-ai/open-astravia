@@ -1,3 +1,5 @@
+import type { PluginHeaderActionSurface } from "@astravia-org/plugin-sdk";
+
 /**
  * 会话页顶栏按钮组的布局：哪些动作在顶栏、哪些收纳、各自的顺序。
  *
@@ -15,7 +17,14 @@ export const MAX_TOP_ACTIONS = 7;
  * 默认外的动作（含「从外部应用打开」这类插件动作）都进收纳；某个默认动作此刻不可用时自然缺席。
  * 用户一旦调整过，就以他存下来的布局为准，不再看这份默认。
  */
-export const DEFAULT_TOP_ACTIONS: readonly string[] = ["builtin:terminal", "builtin:bottom-panel", "builtin:export"];
+/** 每个页面的默认顶栏（从左到右）；其余动作一律收纳。 */
+export const DEFAULT_TOP_ACTIONS_BY_SURFACE: Record<PluginHeaderActionSurface, readonly string[]> = {
+	conversation: ["builtin:terminal", "builtin:bottom-panel", "builtin:export"],
+	"new-session": ["builtin:pin"],
+};
+
+/** 会话页的默认顶栏，即 {@link DEFAULT_TOP_ACTIONS_BY_SURFACE} 中会话页那一份。 */
+export const DEFAULT_TOP_ACTIONS: readonly string[] = DEFAULT_TOP_ACTIONS_BY_SURFACE.conversation;
 
 export interface HeaderLayout {
 	readonly top: readonly string[];

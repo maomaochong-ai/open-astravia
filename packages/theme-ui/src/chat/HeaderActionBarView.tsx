@@ -1,8 +1,7 @@
-﻿import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
 	type ComponentProps,
 	type DragEvent,
-	Fragment,
 	type JSX,
 	type ReactNode,
 	useEffect,
@@ -13,8 +12,6 @@ import {
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 	Popover,
 	PopoverContent,
@@ -22,7 +19,8 @@ import {
 } from "@astravia-org/ui";
 import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { chromeButtonGroupVariant } from "../shared/platform";
-import { SessionTopItem, type SessionTopMenuItem } from "@astravia-org/ui/session-top-item";
+import { useWindowActive } from "../shared/useWindowActive";
+import { SessionTopItem, SessionTopMenuItems, type SessionTopMenuItem } from "@astravia-org/ui/session-top-item";
 import { cn } from "@astravia-org/ui/utils";
 import { useHeaderCrowded } from "../app-shell/header-crowding";
 import { partitionHeaderActionsForNarrow } from "./header-action-narrow";
@@ -49,20 +47,39 @@ export interface HeaderActionPopoverApi {
 export type HeaderActionBehavior =
 	| { readonly type: "click"; readonly onClick: () => void }
 	| { readonly type: "menu"; readonly items: readonly SessionTopMenuItem[] }
-	| { readonly type: "popover"; readonly render: (api: HeaderActionPopoverApi) => ReactNode };
+	| {
+			readonly type: "popover";
+			readonly render: (api: HeaderActionPopoverApi) => ReactNode;
+			/** 气泡宽度档位，默认 `md`。 */
+			readonly size?: "sm" | "md" | "lg";
+			/** 气泡容器，默认浮层；`dialog` 为宿主居中对话框。 */
+			readonly host?: "popover" | "dialog";
+			/** 对话框的标题。 */
+			readonly dialogTitle?: string;
+	  };
 
 export interface HeaderActionBarItem {
 	/** 全局唯一：内置为 `builtin:<name>`，插件为 `<pluginId>:<actionId>`。 */
 	readonly key: string;
 	readonly title: string;
 	readonly icon: ReactNode;
+	/** 图标右侧的文字：只在顶栏上、且顶栏不拥挤时显示（见 `LABELED_TOP_ACTIONS_MAX`）。 */
+	readonly label?: string;
+	/**
+	 * `"readout"`：文字本身就是要展示的状态值（tok/s、费用），顶栏超过 4 格也照样显示，
+	 * 被露出到活动面板开关旁时同样显示。默认（不传）是按钮名称的补充，格子一多就收起。
+	 */
+	readonly labelRole?: "readout";
 	readonly badge?: number | true;
+	/** 角标与图标的语义色；`neutral` 与不传同义。 */
+	readonly tone?: HeaderActionTone;
 	readonly active?: boolean;
 	readonly disabled?: boolean;
+	/** 禁用原因，取代 `title` 显示。 */
+	readonly disabledReason?: string;
 	readonly behavior: HeaderActionBehavior;
 	/**
 	 * 处于选中态时，即使被收纳也要在活动面板开关左侧露出一个按钮（如「窗口置顶」：开着却看不到入口很奇怪）。
-	 * 仅宿主内置动作使用，插件声明里没有这个字段。
 	 */
 	readonly promoteWhenActive?: boolean;
 	/**
@@ -70,6 +87,42 @@ export interface HeaderActionBarItem {
 	 * 仅宿主内置动作使用（窗口置顶）。
 	 */
 	readonly retainWhenNarrow?: boolean;
+}
+
+/** 顶栏与菜单的语义色，与主题的颜色 token 对应。 */
+export type HeaderActionTone = "neutral" | "info" | "success" | "warning" | "danger";
+
+/** 真实画面上的颜色；`neutral` 用组件默认色，不输出额外 class。 */
+const TONE_SURFACE: Record<Exclude<HeaderActionTone, "neutral">, { badge: string; icon: string }> = {
+	info: { badge: "bg-sky-500", icon: "text-sky-500" },
+	success: { badge: "bg-emerald-500", icon: "text-emerald-500" },
+	warning: { badge: "bg-amber-500", icon: "text-amber-500" },
+	danger: { badge: "bg-red-500", icon: "text-red-500" },
+};
+
+/** 顶栏上有文字时最多几格（再挤就只能靠图标 + 悬浮提示）。 */
+export const LABELED_TOP_ACTIONS_MAX = 4;
+
+function iconToneClass(tone: HeaderActionTone | undefined): string | undefined {
+	return tone && tone !== "neutral" ? TONE_SURFACE[tone].icon : undefined;
+}
+
+/** 角标底色的 class；`neutral` / 未设时交给宿主默认色（红）。 */
+export function headerActionToneBadgeClass(tone: HeaderActionTone | undefined): string | undefined {
+	return tone && tone !== "neutral" ? TONE_SURFACE[tone].badge : undefined;
+}
+
+/** 带语义色的角标：与 `ButtonGroupItem` 自带角标同尺寸，只换底色。 */
+function ToneBadge({ badge, tone }: { readonly badge: number | true; readonly tone?: HeaderActionTone }): JSX.Element {
+	const color = tone && tone !== "neutral" ? TONE_SURFACE[tone].badge : "bg-red-500";
+	if (badge === true) return <span className={`absolute top-1 right-1 size-1.5 rounded-full ${color}`} />;
+	return (
+		<span
+			className={`absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold text-white tabular-nums ${color}`}
+		>
+			{badge > 99 ? "99+" : badge}
+		</span>
+	);
 }
 
 export type HeaderActionZone = "top" | "tray";
@@ -117,11 +170,24 @@ const OPAQUE_GLASS =
  * 图标统一放进固定方框：插件传来的图标大小各异，不能撑开按钮，也不接收指针事件。
  * `jiggle` 不为空时图标像 iOS 编辑主屏幕那样循环轻微抖动；数值用来错开各图标的节奏，免得齐刷刷同步。
  */
-function IconBox({ children, jiggle }: { readonly children: ReactNode; readonly jiggle?: number }): JSX.Element {
+function IconBox({
+	children,
+	jiggle,
+	tone,
+}: {
+	readonly children: ReactNode;
+	readonly jiggle?: number;
+	/** 语义色：叠在图标本身的颜色上，`neutral` 不输出。 */
+	readonly tone?: HeaderActionTone;
+}): JSX.Element {
 	const reduceMotion = useReducedMotion();
-	const className =
-		"pointer-events-none flex size-4 shrink-0 items-center justify-center overflow-hidden text-[14px] [&>*]:max-h-4 [&>*]:max-w-4";
-	if (jiggle === undefined || reduceMotion) return <span className={className}>{children}</span>;
+	// 编辑态的抖动是无限动画；窗口失焦时没人在调顺序，停下来。
+	const windowActive = useWindowActive();
+	const className = cn(
+		"pointer-events-none flex size-4 shrink-0 items-center justify-center overflow-hidden text-[14px] [&>*]:max-h-4 [&>*]:max-w-4",
+		iconToneClass(tone),
+	);
+	if (jiggle === undefined || reduceMotion || !windowActive) return <span className={className}>{children}</span>;
 	const swing = jiggle % 2 === 0 ? 2.5 : -2.5;
 	return (
 		<motion.span
@@ -145,10 +211,13 @@ function BarItem({
 	dragProps,
 	className,
 	jiggle,
+	showLabel,
 	onStow,
 	stowLabel,
 }: {
 	readonly item: HeaderActionBarItem;
+	/** 顶栏此刻是否给文字留位置（见 `LABELED_TOP_ACTIONS_MAX`）。 */
+	readonly showLabel?: boolean;
 	/** 调整状态下右上角「−」：收进收纳。 */
 	readonly onStow?: () => void;
 	readonly stowLabel?: string;
@@ -157,11 +226,29 @@ function BarItem({
 	readonly dragProps?: Pick<ComponentProps<"button">, "draggable" | "onDragStart" | "onDragEnd" | "onDragOver" | "onDrop">;
 	readonly className?: string;
 }): JSX.Element {
+	// 禁用时把原因摆到悬浮提示的首位：只说「不可用」用户没法自救。
+	const tooltip = item.disabled && item.disabledReason ? `${item.disabledReason}\n${item.title}` : item.title;
+	const tonalBadge =
+		item.badge !== undefined && item.tone && item.tone !== "neutral" ? (
+			<ToneBadge badge={item.badge} tone={item.tone} />
+		) : (
+			item.badge
+		);
 	const common = {
-		title: item.title,
+		title: tooltip,
 		"aria-label": item.title,
-		icon: <IconBox jiggle={jiggle}>{item.icon}</IconBox>,
-		badge: item.badge,
+		// 读数用等宽数字：数字一变，按钮宽度不跟着抖。
+		label: showLabel
+			? item.labelRole === "readout" && item.label
+				? <span className="tabular-nums">{item.label}</span>
+				: item.label
+			: undefined,
+		icon: (
+			<IconBox jiggle={jiggle} tone={item.tone}>
+				{item.icon}
+			</IconBox>
+		),
+		badge: tonalBadge,
 		active: item.active,
 		disabled: item.disabled,
 		className,
@@ -175,7 +262,7 @@ function BarItem({
 				badge={undefined}
 				icon={
 					<>
-						<IconBox jiggle={jiggle}>{item.icon}</IconBox>
+						<IconBox jiggle={jiggle} tone={item.tone}>{item.icon}</IconBox>
 						{/* 嵌在按钮里，用 span 而不是 button（button 不能嵌 button）；点它收纳，不会触发按钮本身。 */}
 						<span
 							role="button"
@@ -200,7 +287,15 @@ function BarItem({
 	const { behavior } = item;
 	if (behavior.type === "menu") return <SessionTopItem {...common} menuItems={behavior.items} />;
 	if (behavior.type === "popover") {
-		return <SessionTopItem {...common} popoverContent={(api) => behavior.render(api)} />;
+		return (
+			<SessionTopItem
+				{...common}
+				popoverContent={(api) => behavior.render(api)}
+				popoverSize={behavior.size}
+				popoverHost={behavior.host}
+				dialogTitle={behavior.dialogTitle}
+			/>
+		);
 	}
 	return <SessionTopItem {...common} onClick={behavior.onClick} />;
 }
@@ -210,11 +305,15 @@ interface DropTarget {
 	readonly index: number;
 }
 
-function TileBadge({ badge }: { readonly badge: HeaderActionBarItem["badge"] }): JSX.Element | null {
+function TileBadge({ item }: { readonly item: HeaderActionBarItem }): JSX.Element | null {
+	const { badge, tone } = item;
 	if (badge === undefined) return null;
-	if (badge === true) return <span className="absolute top-1 right-1 size-1.5 rounded-full bg-red-500" />;
+	const color = tone && tone !== "neutral" ? TONE_SURFACE[tone].badge : "bg-red-500";
+	if (badge === true) return <span className={`absolute top-1 right-1 size-1.5 rounded-full ${color}`} />;
 	return (
-		<span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] leading-none font-semibold text-white tabular-nums">
+		<span
+			className={`absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] leading-none font-semibold text-white tabular-nums ${color}`}
+		>
 			{badge > 99 ? "99+" : badge}
 		</span>
 	);
@@ -233,7 +332,7 @@ function TileFace({
 	return (
 		<button
 			type="button"
-			title={item.title}
+			title={item.disabled && item.disabledReason ? `${item.disabledReason}\n${item.title}` : item.title}
 			aria-label={item.title}
 			disabled={item.disabled}
 			data-active={item.active || undefined}
@@ -241,8 +340,8 @@ function TileFace({
 			onClick={onClick}
 			className="relative flex h-7 w-8 items-center justify-center rounded-full bg-foreground/[0.08] text-foreground outline-none transition-colors hover:bg-foreground/[0.14] focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 data-[active]:bg-foreground/[0.22]"
 		>
-			<IconBox jiggle={jiggle}>{item.icon}</IconBox>
-			{jiggle === undefined && <TileBadge badge={item.badge} />}
+			<IconBox jiggle={jiggle} tone={item.tone}>{item.icon}</IconBox>
+			{jiggle === undefined && <TileBadge item={item} />}
 		</button>
 	);
 }
@@ -292,37 +391,22 @@ function Tile({
 					<TileFaceTrigger item={item} />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="center" sideOffset={6} className="min-w-40">
-					{behavior.items.map((entry) => (
-						<Fragment key={entry.id}>
-							{entry.separatorBefore ? <DropdownMenuSeparator /> : null}
-							<DropdownMenuItem
-								disabled={entry.disabled}
-								onSelect={() => {
-									entry.onSelect();
-									onClose();
-								}}
-								className={entry.destructive ? "text-destructive focus:text-destructive" : undefined}
-							>
-								{entry.icon ? <IconBox>{entry.icon}</IconBox> : null}
-								{entry.label}
-							</DropdownMenuItem>
-						</Fragment>
-					))}
+					<SessionTopMenuItems items={behavior.items} onClose={onClose} />
 				</DropdownMenuContent>
 			</DropdownMenu>
 		);
 	} else if (behavior.type === "popover") {
+		const content = behavior.render({ close: onClose });
+		const width = behavior.size === "sm" ? "max-w-[min(92vw,16rem)]" : behavior.size === "lg" ? "max-w-[min(92vw,32rem)]" : "max-w-[min(92vw,24rem)]";
+		// 托盘里的图标没有文字，气泡是唯一能读内容的地方：dialog 对几百像素宽的托盘托盘并不友好，
+		// 这里统一用浮层，只是把声明的宽度档位带上。
 		face = (
 			<Popover>
 				<PopoverTrigger asChild>
 					<TileFaceTrigger item={item} />
 				</PopoverTrigger>
-				<PopoverContent
-					align="center"
-					sideOffset={6}
-					className="w-max max-h-[min(70vh,32rem)] max-w-[min(92vw,32rem)] overflow-auto"
-				>
-					{behavior.render({ close: onClose })}
+				<PopoverContent align="center" sideOffset={6} className={`w-max max-h-[min(70vh,32rem)] overflow-auto ${width}`}>
+					{content}
 				</PopoverContent>
 			</Popover>
 		);
@@ -356,16 +440,16 @@ function Tile({
 			{face}
 			{/* 调整状态下左上角「+」：放上顶栏，拖不动时的备选（也供键盘使用）。 */}
 			{editing && (
-				<button
-					type="button"
-					title={moveLabel}
-					aria-label={`${moveLabel}: ${item.title}`}
-					disabled={moveDisabled}
-					onClick={onMoveClick}
-					className="absolute -top-1 -right-1 z-10 flex size-3.5 items-center justify-center rounded-full bg-foreground/80 text-background outline-none disabled:hidden"
-				>
-					<span className="icon-[solar--add-linear] size-2.5" />
-				</button>
+			<button
+				type="button"
+				title={moveLabel}
+				aria-label={`${moveLabel}: ${item.title}`}
+				disabled={moveDisabled}
+				onClick={onMoveClick}
+				className="absolute -top-1 -right-1 z-10 flex size-3.5 items-center justify-center rounded-full bg-foreground/80 text-background outline-none disabled:hidden"
+			>
+				<span className="icon-[solar--add-linear] size-2.5" />
+			</button>
 			)}
 		</li>
 	);
@@ -376,7 +460,7 @@ function TileFaceTrigger({ item, ...props }: { readonly item: HeaderActionBarIte
 	return (
 		<button
 			type="button"
-			title={item.title}
+			title={item.disabled && item.disabledReason ? `${item.disabledReason}\n${item.title}` : item.title}
 			aria-label={item.title}
 			{...props}
 			disabled={item.disabled}
@@ -384,8 +468,8 @@ function TileFaceTrigger({ item, ...props }: { readonly item: HeaderActionBarIte
 			aria-pressed={item.active ? true : undefined}
 			className="relative flex h-7 w-8 items-center justify-center rounded-full bg-foreground/[0.08] text-foreground outline-none transition-colors hover:bg-foreground/[0.14] focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 data-[active]:bg-foreground/[0.22] data-[state=open]:bg-foreground/[0.1]"
 		>
-			<IconBox>{item.icon}</IconBox>
-			<TileBadge badge={item.badge} />
+			<IconBox tone={item.tone}>{item.icon}</IconBox>
+			<TileBadge item={item} />
 		</button>
 	);
 }
@@ -406,6 +490,7 @@ function setGhost(event: DragEvent): void {
 	event.dataTransfer.setDragImage(ghost, 16, 14);
 	setTimeout(() => ghost.remove(), 0);
 }
+
 
 export function HeaderActionBarView({
 	top,
@@ -461,6 +546,10 @@ export function HeaderActionBarView({
 	}, [open]); // biome-ignore lint/correctness/useExhaustiveDependencies: closeTray 只用稳定的 setState
 
 	const topFull = top.length >= maxTop;
+	// 文字比图标宽一倍：顶栏格子多了或页头已挤窄时只留图标，免得整排被推进「更多」。
+	// 读数例外：它的文字就是内容，退回图标就没有意义了；放不下时由挤窄收进「更多」兜底。
+	const roomy = !crowded && top.length <= LABELED_TOP_ACTIONS_MAX;
+	const showLabelFor = (item: HeaderActionBarItem): boolean => !crowded && (roomy || item.labelRole === "readout");
 	// 收纳里的角标不能被藏起来：汇总到小白条上（红色）。
 	const trayAlert = tray.some((item) => item.badge !== undefined && item.badge !== 0);
 	const draggingFromTop = dragKey !== null && top.some((item) => item.key === dragKey);
@@ -519,213 +608,214 @@ export function HeaderActionBarView({
 
 	return (
 		<div className="group/bar flex shrink-0 items-center gap-2">
-			<div
-				ref={rootRef}
-				data-header-action-bar="true"
-				data-header-action-narrow={narrow ? "true" : undefined}
-				className="group/header-actions relative flex shrink-0"
-			>
-				{narrow ? (
-					narrow.overflow.length > 0 ? (
-						<HeaderActionOverflowMenu items={narrow.overflow} label={labels.more} />
-					) : null
-				) : emptyBar ? (
-					// 与右边面板开关同一套尺寸与形状（同样的 ButtonGroup，只是描边换成虚线、去掉底色）。
-					<ButtonGroup
-						blur={false}
-						className={cn(
-							"no-drag border border-dashed border-foreground/30 bg-transparent p-px transition-opacity duration-150 dark:bg-transparent",
-							// 平时看不见但占着位置，所以悬浮在面板开关左边那一块也能出现；展开收纳后保持可见。
-							open ? "opacity-100" : "opacity-0 group-hover/bar:opacity-100 has-[:focus-visible]:opacity-100",
-						)}
-					>
-						<ButtonGroupItem
-							title={labels.customize}
-							aria-label={labels.customize}
-							aria-expanded={open}
-							data-header-action-add="true"
-							onClick={() => setOpen((current) => !current)}
-							className="text-muted-foreground hover:text-foreground"
-							icon={<span className="icon-[solar--add-linear] pointer-events-none size-4" />}
-						/>
-					</ButtonGroup>
-				) : (
-					<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} onDragOver={overZone("top")} onDrop={dropOn("top")}>
-						{/* 还有空位就在最左边留一个虚线席位（只一个，不把剩余席位都摆出来）。 */}
-						{hasFreeSeat && (
-							<span
-								data-header-action-seat="true"
-								aria-hidden="true"
-								onDragOver={(event) => {
-									if (dragKey === null || !canDropIn("top")) return;
-									event.preventDefault();
-									event.stopPropagation();
-									setDrop({ zone: "top", index: 0 });
-								}}
-								onDrop={dropOn("top")}
-								className={cn(
-									"mr-0.5 h-7 w-8 shrink-0 rounded-full border border-dashed border-foreground/30 transition-colors",
-									dragKey !== null && drop?.zone === "top" && drop.index === 0 && !draggingFromTop && "border-primary",
-								)}
-							/>
-						)}
-						{top.map((item, index) => (
-							<BarItem
-								key={item.key}
-								item={item}
-								jiggle={editing ? index : undefined}
-								stowLabel={labels.moveToTray}
-								onStow={() => onMove(item.key, "tray", Number.MAX_SAFE_INTEGER)}
-								// 只有进入「调整」状态后按钮才可拖，平时点击就是触发功能，拖拽手势留给窗口。
-								dragProps={
-									editing
-										? {
-												draggable: true,
-												onDragStart: startDrag(item.key),
-												onDragEnd: endDrag,
-												onDragOver: overAt("top", index),
-												onDrop: dropOn("top"),
-											}
-										: undefined
-								}
-								className={cn(
-									dragKey === item.key && "opacity-40",
-									drop?.zone === "top" && drop.index === index && lineBefore,
-									drop?.zone === "top" && drop.index === top.length && index === top.length - 1 && lineAfter,
-								)}
-							/>
-						))}
-					</ButtonGroup>
-				)}
-				{/* 收纳展开时小白条不渲染：否则悬浮态会让它透在托盘后面；顶栏为空时本来就没有小白条。 */}
-				{narrow === null && !emptyBar && !open && (
-					<button
-						type="button"
+		<div
+			ref={rootRef}
+			data-header-action-bar="true"
+			data-header-action-narrow={narrow ? "true" : undefined}
+			className="group/header-actions relative flex shrink-0"
+		>
+			{narrow ? (
+				narrow.overflow.length > 0 ? (
+					<HeaderActionOverflowMenu items={narrow.overflow} label={labels.more} />
+				) : null
+			) : emptyBar ? (
+				// 与右边面板开关同一套尺寸与形状（同样的 ButtonGroup，只是描边换成虚线、去掉底色）。
+				<ButtonGroup
+					blur={false}
+					className={cn(
+						"no-drag border border-dashed border-foreground/30 bg-transparent p-px transition-opacity duration-150 dark:bg-transparent",
+						// 平时看不见但占着位置，所以悬浮在面板开关左边那一块也能出现；展开收纳后保持可见。
+						open ? "opacity-100" : "opacity-0 group-hover/bar:opacity-100 has-[:focus-visible]:opacity-100",
+					)}
+				>
+					<ButtonGroupItem
 						title={labels.customize}
 						aria-label={labels.customize}
 						aria-expanded={open}
-						data-header-action-tray-handle="true"
-						onClick={() => setOpen(true)}
-						className={cn(
-							// 紧贴按钮组下沿的一条热区，始终接收指针：鼠标从按钮组往下挪的路上它还在，
-							// 悬浮状态不会断；只有「看得见」是渐隐的，且消失前留 500ms 的余地。
-							"no-drag absolute top-full left-1/2 z-10 flex h-4 w-14 -translate-x-1/2 items-center justify-center outline-none",
-							"opacity-0 transition-opacity delay-500 duration-200",
-							"group-hover/header-actions:opacity-100 group-hover/header-actions:delay-0",
-							"group-focus-within/header-actions:opacity-100 group-focus-within/header-actions:delay-0",
-							"hover:opacity-100 hover:delay-0 focus-visible:opacity-100",
-							trayAlert && "opacity-100",
-						)}
-					>
-						<span
-							className={cn(
-								"h-1 w-8 rounded-full transition-colors",
-								trayAlert ? "bg-red-500" : "bg-foreground/35 group-hover/header-actions:bg-foreground/50",
-							)}
-						/>
-					</button>
-				)}
-				{narrow === null && open && (
-					<>
-						{/* 「调整」按钮：独立在收纳胶囊右侧、面板开关正下方（同样的玻璃胶囊）。点它才进入拖拽调整，平时点图标只触发图标自己的功能。 */}
-						<ButtonGroup
-							blur={false}
-							className={cn(
-								"no-drag absolute top-full left-full z-30 mt-1.5 ml-2 origin-top-right animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-200",
-								OPAQUE_GLASS,
-							)}
-						>
-							<ButtonGroupItem
-								title={editing ? labels.done : labels.adjust}
-								aria-label={editing ? labels.done : labels.adjust}
-								aria-pressed={editing}
-								data-header-action-adjust="true"
-								// 调整中（打勾）用主色底，提示「正在编辑、点它完成」；未调整时保持普通外观。
-								className={editing ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : undefined}
-								onClick={() => {
-									setEditing((current) => !current);
-									setDragKey(null);
-									setDrop(null);
-								}}
-								icon={
-									<span
-										className={cn(
-											editing ? "icon-[solar--check-read-linear]" : "icon-[solar--tuning-2-linear]",
-											"pointer-events-none size-4",
-										)}
-									/>
-								}
-							/>
-						</ButtonGroup>
-						{/* 收纳是按钮组正下方的第二个胶囊（同样的玻璃质感，留一点间隙），不是浮层；没有可收纳的、也不在调整时不显示。 */}
-						{(tray.length > 0 || editing) && (
-							<div
-								data-header-action-tray="true"
-								className={cn(
-									"no-drag absolute top-full right-0 z-30 mt-1.5 origin-top-right rounded-[18px] p-1",
-									OPAQUE_GLASS,
-									"animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-200",
-								)}
-							>
-								<ul
-									onDragOver={overZone("tray")}
-									onDrop={dropOn("tray")}
-									// 宽度跟着内容走：最多 4 列，不够 4 个就更窄。
-									style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, tray.length + (editing ? 1 : 0)))}, 2rem)` }}
-									className="grid gap-1"
-								>
-									{/* 调整状态下的空位：与图标同大，放在收纳的第一格；拖到它上面就放到收纳最前面。 */}
-									{editing && (
-										<li
-											aria-hidden="true"
-											data-header-action-seat="true"
-											onDragOver={(event) => {
-												if (dragKey === null) return;
-												event.preventDefault();
-												event.stopPropagation();
-												setDrop({ zone: "tray", index: 0 });
-											}}
-											onDrop={dropOn("tray")}
-											className={cn(
-												"h-7 w-8 rounded-full border border-dashed border-foreground/30 transition-colors",
-												dragKey !== null && drop?.zone === "tray" && drop.index === 0 && "border-primary",
-											)}
-										/>
-									)}
-									{tray.map((item, index) => (
-										<Tile
-											key={item.key}
-											item={item}
-											index={index}
-											count={tray.length}
-											editing={editing}
-											drop={drop}
-											dragging={dragKey === item.key}
-											moveDisabled={topFull}
-											moveLabel={topFull ? labels.topFull : labels.moveToTop}
-											onMoveClick={() => onMove(item.key, "top", Number.MAX_SAFE_INTEGER)}
-											onDragStart={startDrag(item.key)}
-											onDragEnd={endDrag}
-											onDragOverTile={(event, at) => overAt("tray", at)(event)}
-											onClose={closeTray}
-										/>
-									))}
-								</ul>
-							</div>
-						)}
-					</>
-				)}
-			</div>
-			{/* 活动面板开关是个独立的小组，固定在最右，不参与排序与收纳。 */}
-			{/* 活动面板开关所在的小组；被收纳却处于选中态的动作（如窗口置顶）在它左边露出来，调整状态下不露（那时所有按钮都不可点）。 */}
-			{pinned || beside.length > 0 ? (
-				<ButtonGroup blur={false} variant={chromeButtonGroupVariant()}>
-					{beside.map((item) => (
-						<BarItem key={item.key} item={item} />
-					))}
-					{pinned}
+						data-header-action-add="true"
+						onClick={() => setOpen((current) => !current)}
+						className="text-muted-foreground hover:text-foreground"
+						icon={<span className="icon-[solar--add-linear] pointer-events-none size-4" />}
+					/>
 				</ButtonGroup>
-			) : null}
+			) : (
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} onDragOver={overZone("top")} onDrop={dropOn("top")}>
+				{/* 还有空位就在最左边留一个虚线席位（只一个，不把剩余席位都摆出来）。 */}
+				{hasFreeSeat && (
+					<span
+						data-header-action-seat="true"
+						aria-hidden="true"
+						onDragOver={(event) => {
+							if (dragKey === null || !canDropIn("top")) return;
+							event.preventDefault();
+							event.stopPropagation();
+							setDrop({ zone: "top", index: 0 });
+						}}
+						onDrop={dropOn("top")}
+						className={cn(
+							"mr-0.5 h-7 w-8 shrink-0 rounded-full border border-dashed border-foreground/30 transition-colors",
+							dragKey !== null && drop?.zone === "top" && drop.index === 0 && !draggingFromTop && "border-primary",
+						)}
+					/>
+				)}
+				{top.map((item, index) => (
+					<BarItem
+						key={item.key}
+						item={item}
+						showLabel={showLabelFor(item)}
+						jiggle={editing ? index : undefined}
+						stowLabel={labels.moveToTray}
+						onStow={() => onMove(item.key, "tray", Number.MAX_SAFE_INTEGER)}
+						// 只有进入「调整」状态后按钮才可拖，平时点击就是触发功能，拖拽手势留给窗口。
+						dragProps={
+							editing
+								? {
+										draggable: true,
+										onDragStart: startDrag(item.key),
+										onDragEnd: endDrag,
+										onDragOver: overAt("top", index),
+										onDrop: dropOn("top"),
+									}
+								: undefined
+						}
+						className={cn(
+							dragKey === item.key && "opacity-40",
+							drop?.zone === "top" && drop.index === index && lineBefore,
+							drop?.zone === "top" && drop.index === top.length && index === top.length - 1 && lineAfter,
+						)}
+					/>
+				))}
+			</ButtonGroup>
+			)}
+			{/* 收纳展开时小白条不渲染：否则悬浮态会让它透在托盘后面；顶栏为空时本来就没有小白条。 */}
+			{narrow === null && !emptyBar && !open && (
+			<button
+				type="button"
+				title={labels.customize}
+				aria-label={labels.customize}
+				aria-expanded={open}
+				data-header-action-tray-handle="true"
+				onClick={() => setOpen(true)}
+				className={cn(
+					// 紧贴按钮组下沿的一条热区，始终接收指针：鼠标从按钮组往下挪的路上它还在，
+					// 悬浮状态不会断；只有「看得见」是渐隐的，且消失前留 500ms 的余地。
+					"no-drag absolute top-full left-1/2 z-10 flex h-4 w-14 -translate-x-1/2 items-center justify-center outline-none",
+					"opacity-0 transition-opacity delay-500 duration-200",
+					"group-hover/header-actions:opacity-100 group-hover/header-actions:delay-0",
+					"group-focus-within/header-actions:opacity-100 group-focus-within/header-actions:delay-0",
+					"hover:opacity-100 hover:delay-0 focus-visible:opacity-100",
+					trayAlert && "opacity-100",
+				)}
+			>
+				<span
+					className={cn(
+						"h-1 w-8 rounded-full transition-colors",
+						trayAlert ? "bg-red-500" : "bg-foreground/35 group-hover/header-actions:bg-foreground/50",
+					)}
+				/>
+			</button>
+			)}
+			{narrow === null && open && (
+				<>
+				{/* 「调整」按钮：独立在收纳胶囊右侧、面板开关正下方（同样的玻璃胶囊）。点它才进入拖拽调整，平时点图标只触发图标自己的功能。 */}
+				<ButtonGroup
+					blur={false}
+					className={cn(
+						"no-drag absolute top-full left-full z-30 mt-1.5 ml-2 origin-top-right animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-200",
+						OPAQUE_GLASS,
+					)}
+				>
+					<ButtonGroupItem
+						title={editing ? labels.done : labels.adjust}
+						aria-label={editing ? labels.done : labels.adjust}
+						aria-pressed={editing}
+						data-header-action-adjust="true"
+						// 调整中（打勾）用主色底，提示「正在编辑、点它完成」；未调整时保持普通外观。
+						className={editing ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : undefined}
+						onClick={() => {
+							setEditing((current) => !current);
+							setDragKey(null);
+							setDrop(null);
+						}}
+						icon={
+							<span
+								className={cn(
+									editing ? "icon-[solar--check-read-linear]" : "icon-[solar--tuning-2-linear]",
+									"pointer-events-none size-4",
+								)}
+							/>
+						}
+					/>
+				</ButtonGroup>
+				{/* 收纳是按钮组正下方的第二个胶囊（同样的玻璃质感，留一点间隙），不是浮层；没有可收纳的、也不在调整时不显示。 */}
+				{(tray.length > 0 || editing) && (
+				<div
+					data-header-action-tray="true"
+					className={cn(
+						"no-drag absolute top-full right-0 z-30 mt-1.5 origin-top-right rounded-[18px] p-1",
+						OPAQUE_GLASS,
+						"animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-200",
+					)}
+				>
+					<ul
+						onDragOver={overZone("tray")}
+						onDrop={dropOn("tray")}
+						// 宽度跟着内容走：最多 4 列，不够 4 个就更窄。
+						style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, tray.length + (editing ? 1 : 0)))}, 2rem)` }}
+						className="grid gap-1"
+					>
+						{/* 调整状态下的空位：与图标同大，放在收纳的第一格；拖到它上面就放到收纳最前面。 */}
+						{editing && (
+							<li
+								aria-hidden="true"
+								data-header-action-seat="true"
+								onDragOver={(event) => {
+									if (dragKey === null) return;
+									event.preventDefault();
+									event.stopPropagation();
+									setDrop({ zone: "tray", index: 0 });
+								}}
+								onDrop={dropOn("tray")}
+								className={cn(
+									"h-7 w-8 rounded-full border border-dashed border-foreground/30 transition-colors",
+									dragKey !== null && drop?.zone === "tray" && drop.index === 0 && "border-primary",
+								)}
+							/>
+						)}
+						{tray.map((item, index) => (
+							<Tile
+								key={item.key}
+								item={item}
+								index={index}
+								count={tray.length}
+								editing={editing}
+								drop={drop}
+								dragging={dragKey === item.key}
+								moveDisabled={topFull}
+								moveLabel={topFull ? labels.topFull : labels.moveToTop}
+								onMoveClick={() => onMove(item.key, "top", Number.MAX_SAFE_INTEGER)}
+								onDragStart={startDrag(item.key)}
+								onDragEnd={endDrag}
+								onDragOverTile={(event, at) => overAt("tray", at)(event)}
+								onClose={closeTray}
+							/>
+						))}
+					</ul>
+				</div>
+				)}
+				</>
+			)}
+		</div>
+		{/* 活动面板开关是个独立的小组，固定在最右，不参与排序与收纳。 */}
+		{/* 活动面板开关所在的小组；被收纳却处于选中态的动作（如窗口置顶）在它左边露出来，调整状态下不露（那时所有按钮都不可点）。 */}
+		{pinned || beside.length > 0 ? (
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()}>
+				{beside.map((item) => (
+					<BarItem key={item.key} item={item} showLabel={!crowded && item.labelRole === "readout"} />
+				))}
+				{pinned}
+			</ButtonGroup>
+		) : null}
 		</div>
 	);
 }

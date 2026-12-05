@@ -17,7 +17,7 @@ export interface DiffPreviewViewProps {
 	statsAdded: number;
 	statsRemoved: number;
 	netLabel: string;
-	/** 编辑模式徽标（如「锚点编辑」）。undefined = 不显示。 */
+	/** 编辑模式徽标（如「分块编辑」）。undefined = 不显示。 */
 	modeBadge?: string;
 }
 
@@ -58,7 +58,7 @@ export function DiffPreviewView({
 }
 
 export interface AnchorEditItemView {
-	/** 锚点串（如 "42:ab"，区间为 "42:ab – 50:cd"） */
+	/** 定位文本（块首行；区间为「首行 – 末行」） */
 	anchorLabel: string;
 	/** 动作描述（替换/插入/删除，已本地化） */
 	actionLabel: string;
@@ -67,13 +67,13 @@ export interface AnchorEditItemView {
 }
 
 export interface AnchorEditsFallbackViewProps {
-	/** 模式徽标（如「锚点编辑」） */
+	/** 模式徽标（如「分块编辑」） */
 	badge: string;
 	items: readonly AnchorEditItemView[];
 	textPreviewLabels: TextPreviewLabels;
 }
 
-/** 锚点模式的流式降级视图：diff 尚未产出时展示每条锚点编辑的目标与新文本。 */
+/** 分块模式的降级视图：diff 尚未产出时展示每块编辑的定位文本与新文本。 */
 export function AnchorEditsFallbackView({
 	badge,
 	items,
