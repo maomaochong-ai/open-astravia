@@ -97,6 +97,8 @@ export default defineConfig(({ mode }) => {
 					// 运行时由 quickpanel-trigger.ts 按同目录路径拼接后交给 new Worker()。
 					"uiohook-worker": resolve(process.cwd(), "src/main/uiohook-worker.ts"),
 					"session-search-worker": resolve(process.cwd(), "src/main/session-search-worker.ts"),
+					// 存储扫描 worker：几十万个文件的目录不能放主线程。
+					"storage-scan-worker": resolve(process.cwd(), "src/main/storage-scan-worker.ts"),
 					...(speechInputBuildConfig.enabled
 						? { "speech-input-host": resolve(process.cwd(), "src/main/speech-input-host.ts") }
 						: {}),

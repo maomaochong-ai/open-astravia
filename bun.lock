@@ -62,7 +62,7 @@
     },
     "apps/desktop": {
       "name": "@astravia/desktop",
-      "version": "0.6.32",
+      "version": "0.6.41",
       "dependencies": {
         "@astravia-org/capability-sdk": "workspace:*",
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -111,6 +111,7 @@
         "ajv": "^8.20.0",
         "builder-util-runtime": "9.7.0",
         "canvas-confetti": "^1.9.4",
+        "chart.js": "^4.5.0",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "croner": "^8.1.2",
@@ -167,6 +168,7 @@
         "@aws-sdk/lib-storage": "^3.1097.0",
         "@iconify-json/flat-color-icons": "^1.2.3",
         "@iconify-json/mdi": "^1.2.3",
+        "@iconify-json/tabler": "^1.2.46",
         "@iconify-json/vscode-icons": "^1.2.59",
         "@iconify/tailwind4": "^1.0.6",
         "@sentry/vite-plugin": "^5.4.0",
@@ -588,7 +590,7 @@
     },
     "packages/plugins/plugin-sdk": {
       "name": "@astravia-org/plugin-sdk",
-      "version": "0.3.13",
+      "version": "0.3.18",
       "dependencies": {
         "@astravia-org/capability-sdk": "^0.1.0",
         "@sinclair/typebox": "^0.34.41",
@@ -768,6 +770,7 @@
       "devDependencies": {
         "@astravia-org/plugin-sdk": "workspace:*",
         "@astravia-org/plugin-vite": "workspace:*",
+        "@astravia-org/theme-ui": "workspace:*",
         "@astravia-org/ui": "workspace:*",
         "@iconify-json/mdi": "^1.2.3",
         "@iconify/tailwind4": "^1.2.3",
@@ -777,6 +780,7 @@
         "@types/react": "^19.1.1",
         "@types/react-dom": "^19.1.1",
         "jsdom": "26.1.0",
+        "motion": "^12.0.0",
         "react": "19.1.1",
         "react-dom": "19.1.1",
         "tailwindcss": "^4.1.12",
@@ -1779,6 +1783,8 @@
     "@iconify-json/mdi": ["@iconify-json/mdi@1.2.3", "https://registry.npmmirror.com/@iconify-json/mdi/-/mdi-1.2.3.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-O3cLwbDOK7NNDf2ihaQOH5F9JglnulNDFV7WprU2dSoZu3h3cWH//h74uQAB87brHmvFVxIOkuBX2sZSzYhScg=="],
 
     "@iconify-json/solar": ["@iconify-json/solar@1.2.13", "https://registry.npmmirror.com/@iconify-json/solar/-/solar-1.2.13.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-/ZWb6xRib6pzxD/qTkKWYhuzSU2yu0bY+EN0spgtz1NM3d5f4eYueQZpL3PfCdsg5uVfm4Ldtt3cAyQL+YI8/Q=="],
+
+    "@iconify-json/tabler": ["@iconify-json/tabler@1.2.47", "https://registry.npmmirror.com/@iconify-json/tabler/-/tabler-1.2.47.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-WwdoigbGoDtA6BBSSprYMVOMZIBqAGfDAqc64d2Vzl6iln/F6Rvcto6gQJ8K5pjEiSDlRnwYIUcDSa9+c2SXNw=="],
 
     "@iconify-json/vscode-icons": ["@iconify-json/vscode-icons@1.2.83", "https://registry.npmmirror.com/@iconify-json/vscode-icons/-/vscode-icons-1.2.83.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-bIc27MPRsG9d9Ikmlk4E8jNxMygvLmXY4Rx8Ti8Ur3kZbOE0faoUljL9l2Y5BtKK5J4G7URn4FS4NXVAEuO0fA=="],
 

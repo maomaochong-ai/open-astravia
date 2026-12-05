@@ -192,6 +192,15 @@ export default defineConfig({
 			},
 		],
 	},
+	// bun 把依赖装在 node_modules/.bun/<pkg>@<ver>/node_modules/<pkg> 下。Vite 默认只允许
+	// 工作区内的文件，带 `?url` 的 SVG（@lobehub/icons-static-svg）会报 Denied ID，
+	// 整个 suite 在收集阶段就挂。放行 .bun 目录，让这类静态资源能正常转成 URL。
+	server: {
+		fs: {
+			// 仓库根：覆盖 packages/* 与 node_modules/.bun 两处的 `?url` 静态资源。
+			allow: [resolve(__dirname, "../..")],
+		},
+	},
 	test: {
 		environment: "node",
 		// Git Bash loopback tests launch real processes. Keep hosted Windows runners
@@ -202,6 +211,9 @@ export default defineConfig({
 		// 声明 DOM 环境，其余测试继续跑在 node 环境里。
 		include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
 		setupFiles: ["src/test/setup.ts"],
+		// 同一个包不能有同版本多实体副本（两份 React 各自初始化 hook dispatcher，挂载浮层就报
+		// Invalid hook call）。那类问题由 `scripts/quality/check-single-package-instances.mjs`
+		// 机械拦住（`bun run check:guards` 里跑），这里不再用 alias / inline 去掩盖。
 		// Opt-in via `bun run test:coverage` only; default `test` is unchanged.
 		// Full src denominator is intentional — low totals reflect thin unit coverage,
 		// not a trimmed include list. UI still relies on verify:ui:*, not V8.

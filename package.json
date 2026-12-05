@@ -47,6 +47,7 @@
 		"packages/coding-agent/examples/extensions/custom-provider-qwen-cli"
 	],
 	"scripts": {
+		"postinstall": "node scripts/dev/workspace-links.mjs",
 		"clean": "bun run --workspaces clean",
 		"build": "turbo run build --filter='./packages/*' --filter=@astravia-org/plugin-cli --filter=@astravia-org/plugin-vite --summarize && bun run build:preset:prebuilt",
 		"build:all": "turbo run build --filter=@astravia/desktop --filter=@astravia-org/plugin-cli --summarize",
