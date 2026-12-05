@@ -9,6 +9,7 @@ import { registerAgentTeamsIpc } from "./agent-teams.js";
 import { registerAppIconIpc } from "./app-icon.js";
 import { registerAppMonitorIpc } from "./app-monitor.js";
 import { registerAppshotIpc } from "./appshot.js";
+import { registerBrowserCaptureIpc } from "./browser-capture.js";
 import { registerClipboardIpc } from "./clipboard.js";
 import { registerConversationTagsIpc } from "./conversation-tags.js";
 import { registerDebugIpc } from "./debug.js";
@@ -40,8 +41,10 @@ import { registerSessionIpc } from "./session.js";
 import { registerSessionPinsIpc } from "./session-pins.js";
 import { registerSettingsIpc } from "./settings.js";
 import { registerSkillsIpc } from "./skills.js";
+import { registerSpacesIpc } from "./spaces.js";
 import { registerSpeechInputIpc } from "./speech-input.js";
 import { registerSshIpc } from "./ssh.js";
+import { registerStorageIpc } from "./storage.js";
 import { registerTerminalIpc } from "./terminal.js";
 import { registerThemesIpc } from "./themes.js";
 import { registerUiZoomIpc } from "./ui-zoom.js";
@@ -49,6 +52,7 @@ import { registerUpdaterIpc } from "./updater.js";
 import { registerWebhookIpc } from "./webhook.js";
 
 interface IpcTeardown {
+	teardownBrowserCapture: () => void;
 	teardownMessageAnnotations: () => void;
 	teardownAbilities: () => void;
 	teardownMarkdown: () => void;
@@ -59,6 +63,7 @@ interface IpcTeardown {
 	teardownSettings: () => void;
 	teardownUpdater: () => void;
 	teardownSkills: () => void;
+	teardownSpaces: () => void;
 	teardownSpeechInput: () => void;
 	teardownThemes: () => void;
 	teardownUiZoom: () => void;
@@ -94,6 +99,7 @@ interface IpcTeardown {
 	teardownDiagnostics: () => void;
 	teardownOnboarding: () => void;
 	teardownRemotePairing: () => void;
+	teardownStorage: () => void;
 }
 
 export function registerAllIpc(
@@ -105,6 +111,7 @@ export function registerAllIpc(
 	},
 ): IpcTeardown {
 	return {
+		teardownBrowserCapture: registerBrowserCaptureIpc(webContents),
 		teardownMessageAnnotations: registerMessageAnnotationsIpc(webContents, getMessageAnnotationService()),
 		teardownAbilities: registerAbilitiesIpc(),
 		teardownMarkdown: registerMarkdownIpc(webContents),
@@ -115,6 +122,7 @@ export function registerAllIpc(
 		teardownSettings: registerSettingsIpc(),
 		teardownUpdater: registerUpdaterIpc(),
 		teardownSkills: registerSkillsIpc(),
+		teardownSpaces: registerSpacesIpc(),
 		teardownSpeechInput: registerSpeechInputIpc(webContents),
 		teardownThemes: registerThemesIpc(),
 		teardownUiZoom: registerUiZoomIpc(),
@@ -150,10 +158,12 @@ export function registerAllIpc(
 		teardownDiagnostics: registerDiagnosticsIpc(),
 		teardownOnboarding: registerOnboardingIpc(),
 		teardownRemotePairing: registerRemotePairingIpc(options.remoteAccessManager),
+		teardownStorage: registerStorageIpc(),
 	};
 }
 
 export function teardownAllIpc(teardown: IpcTeardown): void {
+	teardown.teardownBrowserCapture();
 	teardown.teardownMessageAnnotations();
 	teardown.teardownAbilities();
 	teardown.teardownMarkdown();
@@ -164,6 +174,7 @@ export function teardownAllIpc(teardown: IpcTeardown): void {
 	teardown.teardownSettings();
 	teardown.teardownUpdater();
 	teardown.teardownSkills();
+	teardown.teardownSpaces();
 	teardown.teardownSpeechInput();
 	teardown.teardownThemes();
 	teardown.teardownUiZoom();
@@ -198,6 +209,7 @@ export function teardownAllIpc(teardown: IpcTeardown): void {
 	teardown.teardownDiagnostics();
 	teardown.teardownOnboarding();
 	teardown.teardownRemotePairing();
+	teardown.teardownStorage();
 }
 
 export { registerBatchTasksIpc } from "./batch-tasks.js";

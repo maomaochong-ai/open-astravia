@@ -31,6 +31,7 @@ import {
 } from "../agent-teams/team-member-model-preferences.js";
 import { agentTeamSessionService } from "../agent-teams/team-session-service.js";
 import { resolveTeamSessionWorkspace } from "../agent-teams/team-workspace.js";
+import { slimAssistantEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
 import { listTeamSidebarConversations } from "../conversations/team-sidebar-conversation-projection.js";
 import { getAppLogger } from "../logger.js";
 
@@ -153,6 +154,10 @@ async function enrichTeamEvent(
 ): Promise<DesktopTeamSessionStreamEvent> {
 	if (event.type === "session-snapshot" || event.type === "session-updated") {
 		return { ...event, snapshot: await withDisplayProjection(event.snapshot, displayProjection) };
+	}
+	// 成员流每个 token 都带着完整 partial 发给界面；渲染端归约只读 delta 与正在流式的工具调用块。
+	if (event.type === "conversation.agent-message-event") {
+		return { ...event, event: slimAssistantEventForIpc(event.event) } as DesktopTeamSessionStreamEvent;
 	}
 	return event as DesktopTeamSessionStreamEvent;
 }

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { type Dirent, type FSWatcher, watch } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
@@ -39,6 +39,7 @@ import { assertProjectSupportsExecutionMode, isUnavailableModel } from "@astravi
 import { isMcpJsonValue, type McpJsonObject } from "@astravia/runtime-mcp";
 import { readSessionHistoryTail, SESSION_PREVIEW_TAIL_BYTES } from "@astravia/runtime-node/conversation";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
+import { type HistoryCursor, historyDelta } from "../../shared/history-delta.js";
 import type { DesktopMcpAppResourceRead, DesktopMcpAppToolCall } from "../../shared/mcp-app.js";
 import type { DesktopMcpElicitationResponse, DesktopMcpElicitationValue } from "../../shared/mcp-interaction.js";
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
@@ -48,6 +49,7 @@ import { stopSessionBackgroundWork } from "../agent-runtime/stop-session-work.js
 import { agentTeamSessionService } from "../agent-teams/team-session-service.js";
 import { stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { clearFinishedWork } from "../conversations/clear-finished-work";
+import { createToolCallDeltaCoalescer } from "../conversations/coalesce-tool-call-deltas.js";
 import { onConversationListChanged } from "../conversations/conversation-list-events.js";
 import { getDesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
@@ -60,6 +62,7 @@ import {
 } from "../conversations/idle-session-residency.js";
 import { startLoopLagProbe, tagLoopPhase } from "../conversations/main-loop-lag-probe";
 import { getDesktopMcpElicitationBroker } from "../conversations/mcp-elicitation-broker.js";
+import { PendingInteractions } from "../conversations/pending-interactions.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
@@ -68,13 +71,14 @@ import { isConversationSubCwd, readSessionCwdFromHeader } from "../conversations
 import { listRuntimeSessionProjects, listSessionHistory } from "../conversations/session-query-service.js";
 import { slimSessionEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
+import { createViewerChangeGate } from "../conversations/viewer-change-gate";
 import { createEmitCoalescer } from "../conversations/viewer-emit-coalescer";
 import { type DebugRequestData, writeDebugRequest } from "../debug-writer.js";
 import { getAppLogger } from "../logger.js";
 import { getDesktopMcpAppRegistry } from "../mcp/mcp-app-runtime.js";
 import { getDesktopMcpTaskCoordinator, getDesktopMcpTaskRegistry } from "../mcp/mcp-task-runtime.js";
 import { forgetMessageAnnotations } from "../message-annotations/host.js";
-import { notify } from "../notifications/index.js";
+import { forgetDeletedSessionAttention, notify } from "../notifications/index.js";
 import { SessionTurnNotificationController } from "../notifications/session-turn-notification-controller.js";
 import { PetSessionPresentationController } from "../pet/pet-session-presentation-controller.js";
 import { sendPetCommandToWindow } from "../pet-window.js";
@@ -197,6 +201,9 @@ const CHANNELS = {
 	NEXT_PROMPT_SUGGESTIONS: "astravia:session:next-prompt-suggestions",
 	DISPOSE: "astravia:session:dispose",
 	GET_FULL_HISTORY: "astravia:session:get-full-history",
+	// 增量历史：带上客户端已看到的游标，只回新增的尾部。与 GET_FULL_HISTORY 并存，
+	// 旧调用方（插件、老渲染层）继续走全量。
+	GET_HISTORY_SINCE: "astravia:session:get-history-since",
 	NAVIGATE_FOR_EDIT: "astravia:session:navigate-for-edit",
 	SWITCH_BRANCH: "astravia:session:switch-branch",
 	DELETE_MESSAGE: "astravia:session:delete-message",
@@ -212,6 +219,7 @@ const CHANNELS = {
 	EVENT: "astravia:session:event",
 	QUESTION_REQUEST: "astravia:session:question-request",
 	QUESTION_LIST_PENDING: "astravia:session:question-list-pending",
+	QUESTION_LIST_PENDING_PATHS: "astravia:session:question-list-pending-paths",
 	QUESTION_RESOLVED: "astravia:session:question-resolved",
 	QUESTION_RESPONSE: "astravia:session:question-response",
 	PLAN_MODE_GET_STATE: "astravia:session:plan-mode-get-state",
@@ -291,27 +299,43 @@ function broadcastToAllWindows(channel: string, payload: unknown): void {
 }
 
 /**
- * 各 session 当前是否有待回答的 ask_user_question。模块级（跨 registerSessionIpc 调用共享），
- * 状态变化时广播给所有窗口——侧栏与快捷面板据此显示「待答」。
+ * 各 session 当前是否在等用户处理（提问 / 计划审批 / MCP 询问 / 沙箱授权）。
+ *
+ * 模块级（跨 registerSessionIpc 调用共享），按 `requestId` 记账：同一会话可能同时挂着多个请求，
+ * 用布尔集合时先被答复的那个会把仍在等待的标记一并清掉，侧栏的问号会提前灭。
  */
-const pendingQuestionPaths = new Set<string>();
+const pendingInteractions = new PendingInteractions();
 
-function setPendingQuestion(sessionPath: string, hasPendingQuestion: boolean): void {
-	const had = pendingQuestionPaths.has(sessionPath);
-	if (hasPendingQuestion) {
-		if (had) return;
-		pendingQuestionPaths.add(sessionPath);
-	} else {
-		if (!had) return;
-		pendingQuestionPaths.delete(sessionPath);
-	}
-	broadcastToAllWindows(CHANNELS.PENDING_QUESTION_CHANGED, { sessionPath, hasPendingQuestion });
+function setPendingQuestion(sessionPath: string, requestId: string, waiting: boolean): void {
+	const changed = waiting
+		? pendingInteractions.begin(sessionPath, requestId)
+		: pendingInteractions.end(sessionPath, requestId);
+	if (!changed) return;
+	const count = pendingInteractions.countOf(sessionPath);
+	// 广播字段沿用 hasPendingQuestion，兼容既有订阅；count 供需要区分多个请求的宿主使用。
+	broadcastToAllWindows(CHANNELS.PENDING_QUESTION_CHANGED, {
+		sessionPath,
+		hasPendingQuestion: count > 0,
+		count,
+	});
 }
 
 function assertNonEmptyString(value: unknown, fieldName: string): asserts value is string {
 	if (typeof value !== "string" || value.trim().length === 0) {
 		throw new Error(`Invalid ${fieldName}`);
 	}
+}
+
+/**
+ * 增量历史的游标校验。坏游标一律当「没有游标」：那会退到全量，
+ * 而不是因为客户端传了脏数据就把会话打不开。
+ */
+function parseHistoryCursor(value: unknown): HistoryCursor | null {
+	if (!value || typeof value !== "object") return null;
+	const { length, anchorEntryId } = value as { length?: unknown; anchorEntryId?: unknown };
+	if (typeof length !== "number" || !Number.isInteger(length) || length < 0) return null;
+	if (anchorEntryId !== null && typeof anchorEntryId !== "string") return null;
+	return { length, anchorEntryId: anchorEntryId ?? null };
 }
 
 function assertExecutionMode(value: unknown): void {
@@ -413,7 +437,10 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const goalController = new DesktopGoalController(runtime);
 	const sessionCommands = createDesktopSessionCommands({
 		runtime,
-		onSessionsDeleted: notifyAutomationSessionsDeleted,
+		onSessionsDeleted: (isDeleted) => {
+			notifyAutomationSessionsDeleted(isDeleted);
+			forgetDeletedSessionAttention(isDeleted);
+		},
 		forgetAnnotations: forgetMessageAnnotations,
 	});
 	const pluginRuntimeSource = getDesktopCodingAgentPluginRuntimeSource();
@@ -443,7 +470,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const mcpElicitationMap = new Map<string, (result: DesktopMcpElicitationResponse) => void>();
 	const sandboxGrantMap = new Map<string, (decision: CodingAgentSandboxAuthorizationDecision) => void>();
 	const pluginToolMap = new Map<string, (result: unknown) => void>();
-	const pluginToolRendererHost = new PluginToolRendererHostLifecycle();
+	const pluginToolRendererHost = new PluginToolRendererHostLifecycle({
+		// 插件工具干活期间主窗口不节流，窗口在后台（切到别的应用、最小化）也照常推进。
+		onBusyChange: (busy) => {
+			if (!webContents.isDestroyed()) webContents.setBackgroundThrottling(!busy);
+		},
+	});
 	const pluginHookMap = new Map<string, (result: unknown) => void>();
 	const pluginContinuationMap = new Map<string, (result: unknown) => void>();
 	const pluginSystemPromptMap = new Map<string, (result: unknown) => void>();
@@ -538,7 +570,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				if (signal) signal.removeEventListener("abort", onAbort);
 				petPresentationController.endWaiting(request.sessionId, waitingKey);
 				// 问答结束（提交/取消/中断）后清掉「待答」标记并广播。
-				if (sessionPath) setPendingQuestion(sessionPath, false);
+				if (sessionPath) setPendingQuestion(sessionPath, waitingKey, false);
 				resolve(result);
 			};
 			const onAbort = (): void => finish(CANCELLED_QUESTION);
@@ -551,7 +583,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			petPresentationController.beginWaiting(request.sessionId, waitingKey, "notice.waiting.question");
 			webContents.send(CHANNELS.QUESTION_REQUEST, request);
 			// 广播「待答」给所有窗口（侧栏 + 快捷面板）。
-			if (sessionPath) setPendingQuestion(sessionPath, true);
+			if (sessionPath) setPendingQuestion(sessionPath, waitingKey, true);
 			// 同时发系统通知「有问题待确认」（点击跳转该 session）；前台看着该 session 时自动抑制。
 			const cwd = sessionCwdMap.get(request.sessionId);
 			if (sessionPath && cwd) {
@@ -589,13 +621,13 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			webContents.send(CHANNELS.PLAN_REVIEW_REQUEST, request);
 			const sessionPath = runtime.getSessionPath(request.sessionId);
 			const cwd = sessionCwdMap.get(request.sessionId);
-			if (sessionPath) setPendingQuestion(sessionPath, true);
+			if (sessionPath) setPendingQuestion(sessionPath, `plan-review:${request.requestId}`, true);
 			if (sessionPath && cwd) void notify({ type: "agent-question-pending", sessionPath, cwd });
 		},
 		resolved: (event) => {
 			petPresentationController.endWaiting(event.sessionId, `plan-review:${event.requestId}`);
 			const sessionPath = runtime.getSessionPath(event.sessionId);
-			if (sessionPath) setPendingQuestion(sessionPath, false);
+			if (sessionPath) setPendingQuestion(sessionPath, `plan-review:${event.requestId}`, false);
 			if (!webContents.isDestroyed()) webContents.send(CHANNELS.PLAN_REVIEW_RESOLVED, event);
 		},
 	});
@@ -620,12 +652,16 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			petPresentationController.beginWaiting(request.sessionId, waitingKey, "notice.waiting.mcp");
 			webContents.send(CHANNELS.MCP_ELICITATION_REQUEST, request);
 			const sessionPath = runtime.getSessionPath(request.sessionId);
+			// MCP 询问也算「等你处理」：命令面板的「进行中」与 Dock 徽标看同一份集合。
+			if (sessionPath) setPendingQuestion(sessionPath, waitingKey, true);
 			const cwd = sessionCwdMap.get(request.sessionId);
 			if (sessionPath && cwd) void notify({ type: "agent-question-pending", sessionPath, cwd });
 		});
 	});
 	const unregisterMcpElicitationResolved = mcpElicitationBroker.onResolved((event) => {
 		if (!webContents.isDestroyed()) webContents.send(CHANNELS.MCP_ELICITATION_RESOLVED, event);
+		const sessionPath = runtime.getSessionPath(event.sessionId);
+		if (sessionPath) setPendingQuestion(sessionPath, `mcp-elicitation:${event.requestId}`, false);
 	});
 	const unregisterMcpTasksChanged = mcpTaskRegistry.onChanged((event) => {
 		if (!webContents.isDestroyed()) webContents.send(CHANNELS.MCP_TASKS_CHANGED, event);
@@ -1224,6 +1260,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		return runtime.getFullHistory(sessionId);
 	});
 
+	ipcMain.handle(CHANNELS.GET_HISTORY_SINCE, async (_event, sessionId: unknown, cursor: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		loopLagProbe.tag("session-get-history-since");
+		return historyDelta(runtime.getFullHistory(sessionId), parseHistoryCursor(cursor));
+	});
+
 	ipcMain.handle(CHANNELS.NAVIGATE_FOR_EDIT, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
@@ -1438,6 +1480,11 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	);
 
 	ipcMain.handle(CHANNELS.QUESTION_LIST_PENDING, () => questionBroker.listPendingQuestions());
+	// 「正在等用户处理」的会话路径快照：与上面那份请求列表互补，这里只给路径且含计划复核 /
+	// MCP 询问（它们共用同一个集合），命令面板与 Dock 不需要知道具体是哪一类。
+	ipcMain.handle(CHANNELS.QUESTION_LIST_PENDING_PATHS, () =>
+		pendingInteractions.list().map((entry) => entry.sessionPath),
+	);
 	ipcMain.handle(CHANNELS.MCP_ELICITATION_LIST_PENDING, () => mcpElicitationBroker.listPending());
 
 	ipcMain.handle(CHANNELS.QUESTION_RESPONSE, (_event, requestId: unknown, result: unknown) => {
@@ -1603,9 +1650,19 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		return snap != null;
 	});
 
-	const forwardSessionEvents =
-		(sessionId: string, subscriptionId: string) =>
-		(runtimeEvent: SessionEvent): void => {
+	const forwardSessionEvents = (
+		sessionId: string,
+		subscriptionId: string,
+	): { listener: (runtimeEvent: SessionEvent) => void; dispose: () => void } => {
+		const sender = createToolCallDeltaCoalescer((event) => {
+			// 渲染进程崩溃后 webContents 短暂处于"frame 已 disposed"状态——
+			// runtime 这边 agent 还在跑，每个事件都尝试 send 就会刷屏
+			// "Render frame was disposed before WebFrameMain could be accessed"。
+			// 此处提前 bail，避免把事件 buffer 灌进死掉的渲染端。
+			if (webContents.isDestroyed()) return;
+			webContents.send(CHANNELS.EVENT, subscriptionId, event);
+		});
+		const listener = (runtimeEvent: SessionEvent): void => {
 			// Debug mode: intercept events for request history recording
 			try {
 				if (runtimeEvent.type === "session.lifecycle" && runtimeEvent.phase === "turn_start") {
@@ -1644,13 +1701,11 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			} catch {
 				// Debug recording should never break the event pipeline
 			}
-			// 渲染进程崩溃后 webContents 短暂处于"frame 已 disposed"状态——
-			// runtime 这边 agent 还在跑，每个事件都尝试 send 就会刷屏
-			// "Render frame was disposed before WebFrameMain could be accessed"。
-			// 此处提前 bail，避免把事件 buffer 灌进死掉的渲染端。
 			if (webContents.isDestroyed()) return;
-			webContents.send(CHANNELS.EVENT, subscriptionId, slimSessionEventForIpc(runtimeEvent));
+			sender.push(slimSessionEventForIpc(runtimeEvent));
 		};
+		return { listener, dispose: sender.dispose };
+	};
 
 	/** Session-wide state that is pushed only on change; a new subscriber needs it replayed once. */
 	const replaySessionRegistries = async (sessionId: string, subscriptionId: string): Promise<void> => {
@@ -1731,10 +1786,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.SUBSCRIBE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
-		subscriptionMap.set(
-			subscriptionId,
-			runtime.subscribe(sessionId, forwardSessionEvents(sessionId, subscriptionId)),
-		);
+		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
+		const unsubscribe = runtime.subscribe(sessionId, forwarder.listener);
+		subscriptionMap.set(subscriptionId, () => {
+			unsubscribe();
+			forwarder.dispose();
+		});
 		await replaySessionRegistries(sessionId, subscriptionId);
 		return { subscriptionId };
 	});
@@ -1745,8 +1802,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.ATTACH, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
-		const attachment = runtime.attach(sessionId, forwardSessionEvents(sessionId, subscriptionId));
-		subscriptionMap.set(subscriptionId, attachment.unsubscribe);
+		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
+		const attachment = runtime.attach(sessionId, forwarder.listener);
+		subscriptionMap.set(subscriptionId, () => {
+			attachment.unsubscribe();
+			forwarder.dispose();
+		});
 		const snapshot = {
 			history: attachment.history,
 			...(attachment.runningTurnId ? { runningTurnId: attachment.runningTurnId } : {}),
@@ -1862,17 +1923,22 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// （4 MB 约 190 ms，20 MB 上秒级）。流式输出期间文件每几百毫秒变一次，
 		// 同步读等于持续把主线程按住——用户看到的就是整个应用转圈/无响应。
 		let reading = false;
+		// 文件没变就不重读、不推送：fs.watch 会为一次写入报多个事件，而每推一次都要
+		// 把整份历史结构化克隆过 IPC。
+		const changed = createViewerChangeGate(abs);
 		const coalescer = createEmitCoalescer({
 			debounceMs: VIEWER_DEBOUNCE_MS,
 			minIntervalMs: VIEWER_MIN_INTERVAL_MS,
 			emit: () => {
-				if (webContents.isDestroyed() || reading) return;
+				if (webContents.isDestroyed() || reading || !changed.hasChanged()) return;
 				reading = true;
 				loopLagProbe.tag("viewer-history-read");
 				const readAsync = runtime.readSessionHistoryFromFileAsync;
 				void Promise.resolve(readAsync ? readAsync.call(runtime, abs) : runtime.readSessionHistoryFromFile(abs))
 					.then((snapshot) => {
 						if (webContents.isDestroyed()) return;
+						// 先记账再发：只有读取成功的那个版本才算「已推送」。
+						changed.commit();
 						webContents.send(CHANNELS.VIEWER_EVENT, subscriptionId, snapshot);
 					})
 					.catch(() => {

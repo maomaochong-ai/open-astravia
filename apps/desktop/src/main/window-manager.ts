@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { app, BrowserWindow, nativeTheme } from "electron";
 import { isSpeechInputBuildEnabled } from "../shared/feature-flags.js";
+import { getWindowIconOverride } from "./app-icon/app-icon-service.js";
 import { setAppMonitorWindowVisible } from "./app-monitor/app-monitor-service.js";
 import { type RendererConsoleLevel, shouldPersistRendererConsoleMessage } from "./logger/renderer-console-policy.js";
 import { getAppLogger } from "./logger.js";
+import { isAppSelfNavigation } from "./main-window-navigation.js";
 import { openExternalUrl } from "./open-external.js";
 import { configureMainWindowMediaPermissions } from "./speech-input/media-permissions.js";
 import { attachUiZoom, getInitialTrafficLightPosition } from "./ui-zoom/ui-zoom-service.js";
@@ -25,9 +27,12 @@ export const iconPath: Record<string, string> = {
 	linux: join(buildDir, "icon.png"),
 };
 
-// macOS 状态栏图标：直接用彩色 PNG logo（icon.icns 在 Tray 上表现不佳）。
-// 不作为 template，故不跟随菜单栏深/浅色反相，但保留品牌色。
-export const macTrayIconPath = join(buildDir, "icon.png");
+// 彩色 PNG logo：用作原生拖拽图标、引导页这类需要位图的地方。
+export const appIconPngPath = join(buildDir, "icon.png");
+
+// 托盘图标直接用应用默认图标（`icon.icns` / `icon.ico` / `icon.png`）。
+// 不再备一套单色模板图：那套资源已经下线，路径留着只会让托盘拿到空图、创建失败。
+export const trayIconPath = iconPath;
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -58,7 +63,8 @@ export function createWindow(): BrowserWindow {
 		// 最小尺寸：低于此值会过度收缩导致布局不可用。窄屏响应式在此宽度下仍生效。
 		minWidth: 380,
 		minHeight: 600,
-		icon: iconPath[process.platform],
+		// 创建时就带用户选过的图标：否则首帧到 applyAppIcon 跑完之前会先闪一下默认图标。
+		icon: getWindowIconOverride() ?? iconPath[process.platform],
 		// macOS 不开 transparent：vibrancy 不需要它，只要下面的 backgroundColor 全透明即可。
 		// 透明窗口无法被系统做遮挡剔除，旁边或背后的窗口一变化就要连带整窗重新合成，
 		// 实测窗口自己完全静止时 WindowServer 仍多占约 10% GPU。
@@ -150,6 +156,18 @@ export function createWindow(): BrowserWindow {
 			windowLog.error("open external failed", { url, error });
 		});
 		return { action: "deny" };
+	});
+	const mainContents = mainWindow.webContents;
+	mainContents.on("will-navigate", (event) => {
+		const { url } = event;
+		if (isAppSelfNavigation(url, mainContents.getURL())) return;
+		event.preventDefault();
+		windowLog.warn("blocked main window navigation", { url });
+		if (/^(https?|mailto):/i.test(url)) {
+			void openExternalUrl(url).catch((error: unknown) => {
+				windowLog.error("open external failed", { url, error });
+			});
+		}
 	});
 
 	return mainWindow;

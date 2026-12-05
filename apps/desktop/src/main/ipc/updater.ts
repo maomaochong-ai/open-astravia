@@ -1,5 +1,6 @@
 import { app, ipcMain } from "electron";
 import { currentReleaseNotePath, readCurrentReleaseNote } from "../current-release-note.js";
+import { getAppLanguage } from "../i18n/index.js";
 import { getAppVersion, updaterService } from "../updater.js";
 
 export function registerUpdaterIpc(): () => void {
@@ -26,7 +27,7 @@ export function registerUpdaterIpc(): () => void {
 			resourcesPath: process.resourcesPath,
 			cwd: process.cwd(),
 		};
-		const note = readCurrentReleaseNote(options);
+		const note = readCurrentReleaseNote({ ...options, language: getAppLanguage() });
 		if (!note) {
 			// 缺文件时界面上只有「暂无这个版本的介绍」，看不出是版本号对不上还是没打包。
 			console.warn("[updater] release note missing:", currentReleaseNotePath(options));
