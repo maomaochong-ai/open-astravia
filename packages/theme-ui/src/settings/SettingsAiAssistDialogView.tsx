@@ -8,6 +8,7 @@ import {
 	cn,
 } from "@astravia-org/ui";
 import { SettingsAiAssistButtonView } from "./SettingsAiAssistButtonView";
+import { useWindowActive } from "../shared/useWindowActive";
 
 export interface SettingsAiAssistDialogViewLabels {
 	readonly title: string;
@@ -55,6 +56,10 @@ export function SettingsAiAssistDialogView({
 	className,
 }: SettingsAiAssistDialogViewProps): JSX.Element {
 	const reduceMotion = useReducedMotion();
+	// 徽标上的脉冲与旋转是无限动画（motion 用 rAF 驱动，窗口失焦后仍会跑）：
+	// 不在前台时一并停掉。入场/退场是有限动画，仍只看系统的减少动态偏好。
+	const windowActive = useWindowActive();
+	const still = reduceMotion || !windowActive;
 
 	return (
 		<Popover open={open} onOpenChange={onOpenChange}>
@@ -96,7 +101,7 @@ export function SettingsAiAssistDialogView({
 					className="absolute top-0 left-4 z-10 -translate-y-1/2"
 				>
 					<div className="relative flex size-10 items-center justify-center">
-						{!reduceMotion && (
+						{!still && (
 							<motion.span
 								className="absolute inset-0 rounded-full bg-primary/25"
 								animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }}
@@ -106,9 +111,9 @@ export function SettingsAiAssistDialogView({
 						<span className="relative flex size-10 items-center justify-center rounded-full border border-border bg-popover text-primary shadow-md ring-2 ring-popover">
 							<motion.span
 								className="icon-[solar--magic-stick-3-bold] h-[18px] w-[18px]"
-								animate={reduceMotion ? undefined : { rotate: [0, -10, 10, 0] }}
+								animate={still ? undefined : { rotate: [0, -10, 10, 0] }}
 								transition={
-									reduceMotion
+									still
 										? undefined
 										: {
 												duration: 2.6,

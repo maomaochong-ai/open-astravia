@@ -19,11 +19,14 @@ import { RuntimeConfigurationSections } from "./RuntimeConfigurationSections";
 import type { RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { ImageGenerationSettingsSection } from "./ImageGenerationSettingsSection";
 import type { ImageGenerationSettingsModel } from "./useImageGenerationSettingsModel";
+import { SessionAssistanceModelRow } from "./SessionAssistanceModelRow";
+import type { SessionAssistanceSettingsModel } from "./useSessionAssistanceSettingsModel";
 
 export interface AgentSettingsViewProps {
 	model: AgentSettingsModel;
 	imageGeneration: ImageGenerationSettingsModel;
 	runtimeConfiguration: RuntimeConfigurationModel;
+	sessionAssistance: SessionAssistanceSettingsModel;
 }
 
 /**
@@ -79,7 +82,12 @@ function CustomInstructionsDialog({ model }: { model: AgentSettingsModel }): JSX
 	);
 }
 
-export function AgentSettingsView({ model, imageGeneration, runtimeConfiguration }: AgentSettingsViewProps): JSX.Element {
+export function AgentSettingsView({
+	model,
+	imageGeneration,
+	runtimeConfiguration,
+	sessionAssistance,
+}: AgentSettingsViewProps): JSX.Element {
 	const personaOptions = useMemo(
 		() => model.personas.map((persona) => ({ value: persona.id, label: persona.label })),
 		[model.personas],
@@ -109,24 +117,32 @@ export function AgentSettingsView({ model, imageGeneration, runtimeConfiguration
 				<SettingRow
 					title={model.labels.customInstructions}
 					description={model.labels.customInstructionsDescription}
-					border={false}
 				>
 					<CustomInstructionsDialog model={model} />
 				</SettingRow>
-			</SettingSection>
 
-			{/* 输入预测属于个人使用习惯，不属于实验特性：单独放在「个性化」里，开关位置不会随实验列表调整。 */}
-			<SettingSection title="" section={SETTINGS_SECTION["agent-personalization"]}>
+				{/* 输入预测属于个人使用习惯，不属于实验特性；它与自定义指令同在「个性化」这一个容器里。 */}
 				<SettingRow
 					title={model.labels.inputPrediction}
 					description={model.labels.inputPredictionDescription}
-					border={false}
 				>
 					<Switch
 						checked={model.promptPredictionEnabled}
 						onCheckedChange={model.actions.togglePromptPrediction}
 					/>
 				</SettingRow>
+				{/* 不随输入预测开关禁用：关闭时也能预设模型。 */}
+				<SessionAssistanceModelRow model={sessionAssistance} task="promptPrediction" />
+				<SettingRow
+					title={model.labels.inputMcpReferences}
+					description={model.labels.inputMcpReferencesDescription}
+				>
+					<Switch
+						checked={model.inputMcpReferencesEnabled}
+						onCheckedChange={model.actions.toggleInputMcpReferences}
+					/>
+				</SettingRow>
+				<SessionAssistanceModelRow model={sessionAssistance} task="title" border={false} />
 			</SettingSection>
 
 			<ImageGenerationSettingsSection model={imageGeneration} />

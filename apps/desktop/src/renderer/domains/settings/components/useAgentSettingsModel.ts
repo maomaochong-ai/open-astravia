@@ -41,10 +41,12 @@ export interface AgentSettingsModel {
 		setCustomPrompt: (value: string) => void;
 		setPersonaId: (value: string) => void;
 		toggleAgentSkills: (checked: boolean) => void;
+		toggleInputMcpReferences: (checked: boolean) => void;
 		togglePromptPrediction: (checked: boolean) => void;
 		toggleAstraviaCli: (checked: boolean) => void;
 	};
 	agentSkillsEnabled: boolean;
+	inputMcpReferencesEnabled: boolean;
 	customPrompt: string;
 	dirty: boolean;
 	justSaved: boolean;
@@ -61,6 +63,8 @@ interface AgentSettingsLabels {
 	agentDescription: string;
 	agentSkill: string;
 	agentSkillDescription: string;
+	inputMcpReferences: string;
+	inputMcpReferencesDescription: string;
 	appOp: string;
 	appOpDescription: string;
 	applied: string;
@@ -93,6 +97,7 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 	const [astraviaCliEnabled, setAstraviaCliEnabled] = useState(true);
 	const [promptPredictionEnabled, setPromptPredictionEnabled] = useState(false);
 	const [agentSkillsEnabled, setAgentSkillsEnabled] = useState(true);
+	const [inputMcpReferencesEnabled, setInputMcpReferencesEnabled] = useState(false);
 
 	useEffect(() => {
 		void window.astravia.session.getPersonas().then(setPersonas);
@@ -105,6 +110,7 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			setAstraviaCliEnabled(config.experimental?.astraviaCli === true);
 			setPromptPredictionEnabled(config.experimental?.promptPrediction === true);
 			setAgentSkillsEnabled(config.experimental?.agentSkills !== false);
+			setInputMcpReferencesEnabled(config.inputMcpReferences === true);
 		});
 	}, []);
 
@@ -124,6 +130,12 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 		setAgentSkillsEnabled(checked);
 		void window.astravia.config.set({ experimental: { agentSkills: checked } });
 		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "agent-skills" });
+	}, []);
+
+	const toggleInputMcpReferences = useCallback((checked: boolean) => {
+		setInputMcpReferencesEnabled(checked);
+		void window.astravia.config.set({ inputMcpReferences: checked });
+		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "input-mcp-references" });
 	}, []);
 
 	const dirty = customPrompt !== applied.customPrompt;
@@ -171,6 +183,8 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			agentDescription: t("agentDescription"),
 			agentSkill: t("agentSettings.agentSkill"),
 			agentSkillDescription: t("agentSettings.agentSkillDesc"),
+			inputMcpReferences: t("agentSettings.inputMcpReferences"),
+			inputMcpReferencesDescription: t("agentSettings.inputMcpReferencesDesc"),
 			appOp: t("agentSettings.appOp"),
 			appOpDescription: t("agentSettings.appOpDesc"),
 			applied: t("agentSettings.applied"),
@@ -204,8 +218,10 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			toggleAgentSkills,
 			togglePromptPrediction,
 			toggleAstraviaCli,
+			toggleInputMcpReferences,
 		},
 		agentSkillsEnabled,
+		inputMcpReferencesEnabled,
 		customPrompt,
 		dirty,
 		justSaved,
