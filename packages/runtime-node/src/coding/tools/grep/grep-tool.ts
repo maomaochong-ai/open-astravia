@@ -3,7 +3,6 @@ import { createInterface } from "node:readline";
 import type { RuntimeToolDefinition, RuntimeToolResult } from "@astravia/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
 import type { CodingToolExecutableResolver } from "../../host/executable-resolver.js";
-import { anchorLineHash } from "../../shared/anchors.js";
 import { formatMissingCodingToolError } from "../../shared/missing-executable.js";
 import {
 	formatNotFoundPath,
@@ -358,11 +357,10 @@ function formatLines(lines: readonly GrepLine[], input: RunRipgrepInput): string
 		.map((line) => {
 			const relativePath = toRelativePath(line.filePath, input);
 			const { text } = truncateLine(line.text);
-			// The hash must come from the untruncated line so it stays a valid `edit` anchor.
-			const hash = anchorLineHash(line.text);
+			// Match lines are `path:line: content`; context lines swap both separators for `-`.
 			return line.isMatch
-				? `${relativePath}:${line.lineNumber}:${hash}: ${text}`
-				: `${relativePath}-${line.lineNumber}:${hash}- ${text}`;
+				? `${relativePath}:${line.lineNumber}: ${text}`
+				: `${relativePath}-${line.lineNumber}- ${text}`;
 		})
 		.join("\n");
 }
