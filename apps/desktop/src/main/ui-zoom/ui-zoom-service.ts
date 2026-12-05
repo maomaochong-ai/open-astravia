@@ -55,7 +55,9 @@ export function attachUiZoom(webContents: WebContents): void {
 	applyUiZoomToWebContents(webContents);
 	webContents.on("did-finish-load", () => applyUiZoomToWebContents(webContents));
 	const win = BrowserWindow.fromWebContents(webContents);
-	const reapply = () => applyTrafficLightPosition(webContents, getUiZoomFactor());
+	// 还原 / 重新显示之后 Chromium 可能把自己记的旧缩放写回去，画面就不再是已保存的档位。
+	// 这里整份重套（缩放 + 红绿灯），而不只是挪按钮。
+	const reapply = () => applyUiZoomToWebContents(webContents);
 	win?.on("leave-full-screen", reapply);
 	win?.on("restore", reapply);
 	win?.on("show", reapply);

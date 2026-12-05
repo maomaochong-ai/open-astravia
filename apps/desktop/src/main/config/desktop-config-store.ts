@@ -51,6 +51,8 @@ export interface DesktopConfig {
 	astraviaCliAppPath?: string;
 	notificationsEnabled?: boolean;
 	notificationPreferences: DesktopNotificationPreferences;
+	/** 对话里的网址链接默认在哪打开（设置 → 通用）。缺省 builtin，即右侧活动面板的内置浏览器。 */
+	linkOpenTarget?: LinkOpenTarget;
 	language?: LanguagePreference;
 	/** 新建会话的默认工作模式（合法值来自 main/agent-modes 模式注册表）。会话创建时固化进会话，改这里只影响之后新建的会话。 */
 	defaultAgentMode?: string;
@@ -360,6 +362,13 @@ function migrateAndParseDesktopConfig(value: unknown): DesktopConfig {
 	return parseDesktopConfig(result.config);
 }
 
+export type LinkOpenTarget = "builtin" | "system";
+
+/** 只认两个值：写坏的、缺省的都按内置浏览器（默认值即最不容易“什么都没发生”的那个）。 */
+export function normalizeLinkOpenTarget(value: unknown): LinkOpenTarget {
+	return value === "system" ? "system" : "builtin";
+}
+
 function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 	return {
 		schemaVersion:
@@ -385,6 +394,7 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		astraviaCliAppPath: typeof parsed.astraviaCliAppPath === "string" ? parsed.astraviaCliAppPath : undefined,
 		notificationsEnabled: typeof parsed.notificationsEnabled === "boolean" ? parsed.notificationsEnabled : true,
 		notificationPreferences: normalizeNotificationPreferences(parsed.notificationPreferences),
+		linkOpenTarget: normalizeLinkOpenTarget(parsed.linkOpenTarget),
 		language: isLanguagePreference(parsed.language) ? parsed.language : undefined,
 		experimental: normalizeExperimental(parsed.experimental),
 		proxy: normalizeProxyConfig(parsed.proxy),

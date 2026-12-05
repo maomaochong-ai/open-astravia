@@ -36,8 +36,11 @@ export const MODE_PROMPTS: readonly ModePromptInfo[] = FILE_MODES;
 
 export const ALL_AGENT_MODES: readonly AgentMode[] = FILE_MODES.map((mode) => mode.id);
 
-/** 出厂默认模式，也是所有校验失败与历史会话缺记录时的回落值。 */
-export const DEFAULT_AGENT_MODE: AgentMode = "work";
+/**
+ * 出厂默认模式，也是配置缺省与校验失败时的回落值。用户以程序员为主，所以默认编程模式。
+ * 历史会话缺记录时不走这里，固定按 LEGACY_SESSION_AGENT_MODE 恢复。
+ */
+export const DEFAULT_AGENT_MODE: AgentMode = "coding";
 
 export function isAgentMode(value: unknown): value is AgentMode {
 	return typeof value === "string" && (ALL_AGENT_MODES as readonly string[]).includes(value);

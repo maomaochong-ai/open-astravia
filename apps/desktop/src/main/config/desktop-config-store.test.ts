@@ -294,3 +294,29 @@ describe("remote device and pairing persistence", () => {
 		expect((await store.readDesktopConfig()).remoteControl).toEqual(remote);
 	});
 });
+
+describe("linkOpenTarget", () => {
+	it("读回用户选的值", async () => {
+		const store = await loadStoreWithConfig({ linkOpenTarget: "system" });
+		expect((await store.readDesktopConfig()).linkOpenTarget).toBe("system");
+	});
+
+	it("没写过时是内置浏览器：最不容易「点了什么都不发生」", async () => {
+		const store = await loadStoreWithConfig({});
+		expect((await store.readDesktopConfig()).linkOpenTarget).toBe("builtin");
+	});
+
+	it("写坏的值当成没写过，不会把链接送到不存在的地方", async () => {
+		const store = await loadStoreWithConfig({ linkOpenTarget: "external-app" });
+		expect((await store.readDesktopConfig()).linkOpenTarget).toBe("builtin");
+		expect(store.normalizeLinkOpenTarget("system")).toBe("system");
+		expect(store.normalizeLinkOpenTarget(undefined)).toBe("builtin");
+		expect(store.normalizeLinkOpenTarget(42)).toBe("builtin");
+	});
+
+	it("改完之后落盘，重启还在", async () => {
+		const store = await loadStoreWithConfig({});
+		await store.updateDesktopConfig((current) => ({ ...current, linkOpenTarget: "system" }));
+		expect((await store.readDisk()).linkOpenTarget).toBe("system");
+	});
+});
