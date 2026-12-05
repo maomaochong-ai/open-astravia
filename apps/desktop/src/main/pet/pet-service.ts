@@ -9,6 +9,7 @@ import {
 	beginPetWindowResize,
 	endPetWindowMove,
 	endPetWindowResize,
+	listPetActionVideos,
 	movePetWindow,
 	resizePetVideoByWheel,
 	resizePetWindowByWheel,
@@ -57,6 +58,10 @@ export function setDesktopPetActionFromUser(actionId: PetActionId): void {
 
 export function listPetDecorations(): PetDecoration[] {
 	return getPetDecorations();
+}
+
+export function listDesktopPetActionVideos(): ReturnType<typeof listPetActionVideos> {
+	return listPetActionVideos();
 }
 
 export function listPetBubbleStyleAssets(): PetBubbleStyleAsset[] {
