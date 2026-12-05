@@ -9,7 +9,12 @@ import { isDesktopReleaseVersion } from "./release-version.mjs";
 const execFileAsync = promisify(execFile);
 const packageDir = resolve(import.meta.dirname, "..");
 const defaultReleaseDir = join(packageDir, "release");
-const requiredPayloadPaths = ["/opt/Astravia/Astravia", "/opt/Astravia/resources/package-type"];
+const requiredPayloadPaths = [
+	"/opt/Astravia/Astravia",
+	"/opt/Astravia/resources/package-type",
+	"/usr/share/applications/astravia.desktop",
+	"/usr/share/mime/packages/Astravia.xml",
+];
 
 function requireValue(value, label) {
 	if (typeof value !== "string" || value.trim().length === 0) {
@@ -56,11 +61,8 @@ function verifyPayload(format, paths) {
 			throw new Error(`[verify-linux-packages] ${format} package is missing ${requiredPath}`);
 		}
 	}
-	if (![...pathSet].some((filePath) => /^\/usr\/share\/applications\/[^/]+\.desktop$/.test(filePath))) {
-		throw new Error(`[verify-linux-packages] ${format} package has no desktop entry`);
-	}
-	if (![...pathSet].some((filePath) => filePath.startsWith("/usr/share/icons/hicolor/") && filePath.endsWith(".png"))) {
-		throw new Error(`[verify-linux-packages] ${format} package has no hicolor icon`);
+	if (!paths.some((filePath) => /^\/usr\/share\/icons\/hicolor\/[^/]+\/apps\/Astravia\.png$/.test(filePath))) {
+		throw new Error(`[verify-linux-packages] ${format} package has no Astravia hicolor icon`);
 	}
 }
 

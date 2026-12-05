@@ -66,14 +66,14 @@ test("rejects an implicit edition and reports all independent problems", () => {
 				env: {
 					ASTRAVIA_POSTHOG_REPLAY_ENABLED: "yes",
 					ASTRAVIA_SENTRY_TRACES_SAMPLE_RATE: "2",
-					ASTRAVIA_VENDOR_PLATFORM: "win32-arm64",
+					ASTRAVIA_VENDOR_PLATFORM: "win32-ia32",
 				},
 			}),
 		(error) => {
 			assert.match(error.message, /ASTRAVIA_CLOUD_ENABLED/);
 			assert.match(error.message, /ASTRAVIA_POSTHOG_REPLAY_ENABLED/);
 			assert.match(error.message, /ASTRAVIA_SENTRY_TRACES_SAMPLE_RATE/);
-			assert.match(error.message, /win32-arm64/);
+			assert.match(error.message, /win32-ia32/);
 			return true;
 		},
 	);

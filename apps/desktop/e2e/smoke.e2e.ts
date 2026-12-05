@@ -31,6 +31,7 @@ describe("Astravia Desktop smoke — boot contract", () => {
 			return {
 				ready: electron.app.isReady(),
 				name: electron.app.getName(),
+				desktopName: process.env.CHROME_DESKTOP,
 				version: electron.app.getVersion(),
 				windowCount: windows.length,
 			};
@@ -38,6 +39,9 @@ describe("Astravia Desktop smoke — boot contract", () => {
 
 		expect(snapshot.ready).toBe(true);
 		expect(snapshot.name.length).toBeGreaterThan(0);
+		if (process.platform === "linux" && process.env.ASTRAVIA_E2E_PACKAGED === "1") {
+			expect(snapshot.desktopName).toBe("astravia.desktop");
+		}
 		expect(snapshot.version.length).toBeGreaterThan(0);
 		expect(snapshot.windowCount).toBeGreaterThanOrEqual(1);
 	});

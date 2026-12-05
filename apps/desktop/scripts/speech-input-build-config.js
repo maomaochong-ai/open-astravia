@@ -13,13 +13,19 @@ const SUPPORTED_PLATFORMS_FILE = join("src", "main", "speech-input", "supported-
  * 临时模块，那时 `import.meta.url` 指向临时文件而不是本文件。
  */
 function resolveDesktopRoot(start) {
-	let directory = resolve(start ?? process.cwd());
-	for (;;) {
-		if (existsSync(join(directory, SUPPORTED_PLATFORMS_FILE))) return directory;
-		const parent = dirname(directory);
-		if (parent === directory) throw new Error(`Cannot locate ${SUPPORTED_PLATFORMS_FILE} from ${start ?? process.cwd()}`);
-		directory = parent;
+	// 脚本按 cwd 往上找（Vite 打包配置文件后 import.meta.dirname 指向临时目录）；
+	// 从仓库根跑 node --test 时 cwd 不含包根，所以再退回本文件所在目录。
+	const roots = [start ?? process.cwd(), import.meta.dirname].filter((root) => typeof root === "string");
+	for (const root of roots) {
+		let directory = resolve(root);
+		for (;;) {
+			if (existsSync(join(directory, SUPPORTED_PLATFORMS_FILE))) return directory;
+			const parent = dirname(directory);
+			if (parent === directory) break;
+			directory = parent;
+		}
 	}
+	throw new Error(`Cannot locate ${SUPPORTED_PLATFORMS_FILE} from ${roots.join(", ")}`);
 }
 
 let cachedPlatforms;

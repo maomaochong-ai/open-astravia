@@ -100,6 +100,21 @@ function validateStagedPlugin(target, sourceManifest, archivePath) {
 			throw new Error(`插件归档缺少样式 ${String(style)}：${archivePath}`);
 		}
 	}
+	// 声明了 skill 却没落进 staging，插件会静默少一个能力（缓存提示里完全看不出来）。
+	// skillPaths 两种写法都合法：直接指向一个 skill 目录（内部有 SKILL.md），
+	// 或指向一个包含多个 skill 的父目录（`skills/`）。
+	for (const skillPath of Array.isArray(stagedManifest.agent?.skillPaths) ? stagedManifest.agent.skillPaths : []) {
+		const skillsRoot = assertPathInside(target, skillPath, "agent.skillPaths");
+		const hasOwnSkill = existsSync(join(skillsRoot, "SKILL.md"));
+		const hasNestedSkill =
+			existsSync(skillsRoot) &&
+			readdirSync(skillsRoot, { withFileTypes: true }).some(
+				(entry) => entry.isDirectory() && existsSync(join(skillsRoot, entry.name, "SKILL.md")),
+			);
+		if (!hasOwnSkill && !hasNestedSkill) {
+			throw new Error(`插件归档缺少 skill ${String(skillPath)}：${archivePath}`);
+		}
+	}
 }
 
 export function isSystemPluginStaged(targetDir, pluginId) {

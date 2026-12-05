@@ -5,10 +5,12 @@ import { join } from "node:path";
 import test from "node:test";
 import {
 	innoCompilerArguments,
+	unpackedDirectory,
 	writeAppUpdateConfig,
 	writeInnoVerificationManifest,
 } from "./build-inno-installer.mjs";
 import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
+import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
 
 test("writes updater config into the version directory installed by Inno", async () => {
 	const sourceDir = await mkdtemp(join(tmpdir(), "astravia-inno-test-"));
@@ -26,7 +28,7 @@ test("writes updater config into the version directory installed by Inno", async
 
 		const config = await readFile(join(resourcesDir, "app-update.yml"), "utf8");
 		assert.match(config, /provider: generic/);
-		assert.match(config, /url: https:\/\/releases\.maomaochong-ai\.com\/desktop\/test/);
+		assert.match(config, /url: https:\/\/releases\.astravia\.dev\/desktop\/test/);
 		assert.match(config, /useMultipleRangeRequest: true/);
 		assert.match(config, /updaterCacheDirName: astravia-updater/);
 	} finally {
@@ -49,8 +51,8 @@ test("writes a stable versioned file manifest for pre-publish verification", asy
 		assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), {
 			version: "1.2.3",
 			files: [
-				{ path: "resources/app.asar", size: 4 },
 				{ path: "Astravia.exe", size: 3 },
+				{ path: "resources/app.asar", size: 4 },
 			],
 		});
 	} finally {
@@ -71,4 +73,22 @@ test("passes Inno Setup a four part numeric VersionInfoVersion", () => {
 	assert.ok(args.includes("/DVersionInfoVersion=0.5.64.3"));
 	assert.ok(args.includes("/DArch=x64"));
 	assert.equal(args.at(-1), "C:\\build\\installer.iss");
+});
+
+
+test("maps each Windows architecture to the electron-builder unpacked directory", () => {
+	assert.equal(unpackedDirectory("x64", "release"), join("release", "win-unpacked"));
+	assert.equal(unpackedDirectory("arm64", "release"), join("release", "win-arm64-unpacked"));
+	assert.throws(() => unpackedDirectory("ia32", "release"), /unsupported Windows architecture: ia32/);
+});
+
+test("names supplemental Windows packages per architecture", () => {
+	assert.deepEqual(windowsSupplementalArtifactNames("1.2.3"), [
+		"Astravia-1.2.3-win-x64.msi",
+		"Astravia-1.2.3-win-x64.zip",
+	]);
+	assert.deepEqual(windowsSupplementalArtifactNames("1.2.3", "arm64"), [
+		"Astravia-1.2.3-win-arm64.msi",
+		"Astravia-1.2.3-win-arm64.zip",
+	]);
 });

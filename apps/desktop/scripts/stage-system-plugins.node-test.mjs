@@ -66,6 +66,32 @@ test("preset ability descriptors match their plugin manifest identity", async ()
 	}
 });
 
+// staging 只比 id/version 就会跳过重新解包，声明了 skill 的插件会静默少一个能力。
+// 这里直接核对源目录：每个声明的 skillPaths 下真的能找到 SKILL.md（两种布局都算）。
+test("declared skill paths resolve to a SKILL.md in the plugin source", async () => {
+	const entries = await readdir(presetsDir, { withFileTypes: true });
+	let checked = 0;
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const pluginDir = join(presetsDir, entry.name);
+		const manifestPath = join(pluginDir, "plugin.json");
+		if (!existsSync(manifestPath)) continue;
+		const manifest = await readFile(manifestPath, "utf8").then(JSON.parse);
+		for (const skillPath of manifest.agent?.skillPaths ?? []) {
+			const root = join(pluginDir, skillPath);
+			const own = existsSync(join(root, "SKILL.md"));
+			const nested = existsSync(root)
+				? (await readdir(root, { withFileTypes: true })).some(
+						(child) => child.isDirectory() && existsSync(join(root, child.name, "SKILL.md")),
+					)
+				: false;
+			assert.ok(own || nested, `${entry.name}: agent.skillPaths 里的 ${skillPath} 没有 SKILL.md`);
+			checked += 1;
+		}
+	}
+	assert.ok(checked > 0, "没有任何声明 skillPaths 的插件，测试会空跑");
+});
+
 test("development and packaging scripts pin their system plugin profiles without a recursive lifecycle hook", async () => {
 	const packageJson = JSON.parse(
 		await readFile(new URL("../package.json", import.meta.url), "utf8"),

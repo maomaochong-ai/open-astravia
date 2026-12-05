@@ -44,6 +44,7 @@ const cliAppCompileTargets = {
 	"darwin-x64": { platformTag: "darwin-x64", bunTarget: "bun-darwin-x64", binaryName: "astravia" },
 	"linux-arm64": { platformTag: "linux-arm64", bunTarget: "bun-linux-arm64", binaryName: "astravia" },
 	"linux-x64": { platformTag: "linux-x64", bunTarget: "bun-linux-x64", binaryName: "astravia" },
+	"win32-arm64": { platformTag: "win32-arm64", bunTarget: "bun-windows-arm64", binaryName: "astravia.exe" },
 	"win32-x64": { platformTag: "win32-x64", bunTarget: "bun-windows-x64", binaryName: "astravia.exe" },
 };
 const imGatewayTargetByPlatformTag = {
@@ -51,6 +52,7 @@ const imGatewayTargetByPlatformTag = {
 	"darwin-x64": { arch: "amd64", os: "darwin" },
 	"linux-arm64": { arch: "arm64", os: "linux" },
 	"linux-x64": { arch: "amd64", os: "linux" },
+	"win32-arm64": { arch: "arm64", os: "windows" },
 	"win32-x64": { arch: "amd64", os: "windows" },
 };
 
@@ -61,7 +63,9 @@ const electronVersion = JSON.parse(readFileSync(electronPkgPath, "utf8")).versio
 
 // 正式发布以 apps/desktop/package.json 为唯一真源。本地更新闭环测试可用
 // ASTRAVIA_DESKTOP_BUILD_VERSION 生成更高版本产物，不修改源码版本或创建 tag。
-const packageVersion = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8")).version;
+const { version: packageVersion, desktopName } = JSON.parse(
+	readFileSync(join(projectRoot, "package.json"), "utf8"),
+);
 const buildVersionOverride = process.env.ASTRAVIA_DESKTOP_BUILD_VERSION?.trim();
 const appVersion = buildVersionOverride || packageVersion;
 if (!/^\d+\.\d+\.\d+(-\d+)?$/.test(appVersion)) {
@@ -808,6 +812,9 @@ const builderConfig = {
 	appId: "com.astravia.desktop",
 	productName: "Astravia",
 	executableName: "Astravia",
+	// Linux 桌面入口名与 Wayland/X11 的 app_id 必须一致，否则固定到程序坞后找不到窗口。
+	// 名称取自 package.json 的 desktopName，不在这里再拼一份。
+	desktopName,
 	afterPack: join(projectRoot, "scripts", "windows-version-layout.mjs"),
 	electronVersion,
 	electronLanguages: ["zh-CN", "en-US"],
@@ -899,6 +906,9 @@ const builderConfig = {
 		category: "Utility",
 		description: "Astravia AI agent desktop application",
 		icon: "build/icon.png",
+		// 让 electron-builder 按上面的 desktopName 生成 /usr/share/applications 下的入口，
+		// 而不是自己从 productName 推一个大小写不一致的名字。
+		syncDesktopName: true,
 		maintainer: LINUX_PACKAGE_METADATA.maintainer,
 		synopsis: "AI agent desktop application",
 		vendor: LINUX_PACKAGE_METADATA.vendor,

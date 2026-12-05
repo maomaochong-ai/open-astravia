@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { resolveDevLaunchEnvironment } from "./run-dev-electron.mjs";
+import { findMissingElectronRuntimeFiles, resolveDevLaunchEnvironment } from "./run-dev-electron.mjs";
 
 const home = "/Users/tester";
 
@@ -65,4 +68,24 @@ test("expands a tilde-prefixed dev home against the passed home directory", () =
 	const env = resolveDevLaunchEnvironment({ ASTRAVIA_DEV_HOME: "~/scratch/dev-home" }, home);
 
 	assert.equal(env.homePath, "/Users/tester/scratch/dev-home");
+});
+
+// Electron 安装被截断时只会在启动几十秒后报一个 render-process-gone 退出码，
+// 所以启动前自己查 dist，把「缺文件」变成一句能看懂的错误。
+test("reports the runtime files a truncated Electron install is missing", () => {
+	const dist = mkdtempSync(join(tmpdir(), "astravia-electron-dist-"));
+	const runtimeFiles = ["resources.pak", "chrome_100_percent.pak", "snapshot_blob.bin", "v8_context_snapshot.bin"];
+	try {
+		for (const name of runtimeFiles) writeFileSync(join(dist, name), "x");
+		const electronBinary = join(dist, "electron.exe");
+		assert.deepEqual(findMissingElectronRuntimeFiles(electronBinary, "win32"), []);
+
+		rmSync(join(dist, "resources.pak"));
+		rmSync(join(dist, "snapshot_blob.bin"));
+		assert.deepEqual(findMissingElectronRuntimeFiles(electronBinary, "win32"), ["resources.pak", "snapshot_blob.bin"]);
+		// macOS 的 dist 是 .app 包，布局不同，不在这里判。
+		assert.deepEqual(findMissingElectronRuntimeFiles(electronBinary, "darwin"), []);
+	} finally {
+		rmSync(dist, { recursive: true, force: true });
+	}
 });

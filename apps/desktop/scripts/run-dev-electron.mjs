@@ -1,13 +1,30 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { Socket } from "node:net";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import electronPath from "electron";
 import { applyDevExeIcon } from "./embed-exe-icon.mjs";
 import { resolveSystemPluginSelection } from "./stage-system-plugins.mjs";
 
 const projectRoot = join(import.meta.dirname, "..");
+
+// Electron 安装被截断（缺 .pak / snapshot）时，渲染层会在启动几十秒后崩掉，只留下一个
+// render-process-gone 的退出码，现场看不出是运行时文件没了。启动前先把这件事说清楚。
+const requiredElectronRuntimeFiles = [
+	"resources.pak",
+	"chrome_100_percent.pak",
+	"snapshot_blob.bin",
+	"v8_context_snapshot.bin",
+];
+
+export function findMissingElectronRuntimeFiles(electronBinaryPath, platform = process.platform) {
+	// macOS 的 dist 下是 Electron.app 包，布局不同；那边缺文件 Electron 自己会明确报错。
+	if (platform === "darwin") return [];
+	const distDir = dirname(electronBinaryPath);
+	return requiredElectronRuntimeFiles.filter((name) => !existsSync(join(distDir, name)));
+}
 
 function resolveRendererPort() {
 	const rawPort = process.env.ASTRAVIA_DESKTOP_DEV_PORT ?? "3020";
@@ -115,6 +132,14 @@ async function main() {
 	electronArgs.push(join(projectRoot, "dist", "main", "index.js"));
 
 	console.log(`[dev] data home: ${homePath}`);
+	const missingRuntimeFiles = findMissingElectronRuntimeFiles(electronPath);
+	if (missingRuntimeFiles.length > 0) {
+		throw new Error(
+			`Electron 运行时被截断，缺少 ${missingRuntimeFiles.join("、")}（${dirname(electronPath)}）。` +
+				"渲染进程会在启动后崩溃或界面缺资源；用 `node node_modules/electron/install.js` 重装，" +
+				"下载不通时把本地缓存里的 electron-<版本>-<平台>.zip 解压到该目录。",
+		);
+	}
 	// 任务栏固定项的图标取自目标 exe 的内嵌资源，不是窗口 setIcon。dev 跑的
 	// electron.exe 自带 Electron 图标，固定到任务栏后看起来像 React 图标。
 	if (process.platform === "win32") {
