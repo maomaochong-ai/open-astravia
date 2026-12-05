@@ -724,3 +724,20 @@ func TestIntegration_RealChatDB(t *testing.T) {
 		t.Fatalf("pollOnce: %v", err)
 	}
 }
+
+func TestIsDirectChatGUID(t *testing.T) {
+	cases := []struct {
+		guid string
+		want bool
+	}{
+		{"iMessage;-;+15551234567", true},
+		{"SMS;-;+15551234567", true},
+		{"iMessage;+;chat123456789", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := isDirectChatGUID(c.guid); got != c.want {
+			t.Errorf("isDirectChatGUID(%q) = %v, want %v", c.guid, got, c.want)
+		}
+	}
+}
