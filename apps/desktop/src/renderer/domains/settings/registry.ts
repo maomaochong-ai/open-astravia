@@ -19,6 +19,8 @@ export type SettingsTabLabelKey =
 	| "tabRemote"
 	| "tabSshHosts"
 	| "tabLauncher"
+	| "tabUsage"
+	| "tabStorage"
 	| "tabSpaces";
 
 export interface SettingsTabRegistration {
@@ -45,6 +47,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 	{ key: "account", label: "账户", labelKey: "tabAccount", icon: "icon-[mdi--account-outline]", requireAuth: true },
 	{ key: "general", label: "通用设置", labelKey: "tabGeneral", icon: "icon-[mdi--cog-outline]" },
 	{ key: "launcher", label: "启动器", labelKey: "tabLauncher", icon: "icon-[solar--rocket-2-linear]" },
+	{ key: "usage", label: "用量", labelKey: "tabUsage", icon: "icon-[solar--chart-2-linear]" },
 	{
 		key: "remote",
 		label: "远程连接",
@@ -52,6 +55,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		icon: "icon-[solar--smartphone-rotate-angle-linear]",
 	},
 	{ key: "appearance", label: "外观", labelKey: "tabAppearance", icon: "icon-[mdi--palette-outline]" },
+	{ key: "storage", label: "存储空间", labelKey: "tabStorage", icon: "icon-[solar--ssd-square-linear]" },
 	{ key: "context", label: "Agent配置", labelKey: "tabContext", icon: "icon-[mdi--robot-outline]" },
 	{ key: "models", label: "模型配置", labelKey: "tabModels", icon: "icon-[mdi--brain]" },
 	{
@@ -94,6 +98,12 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 
 export const SETTINGS_SECTIONS = [
 	{ tab: "general", id: "general-basics", title: "基础", titleKey: "section_general-basics" },
+	{ tab: "launcher", id: "launcher-features", title: "能做什么", titleKey: "section_launcher-features" },
+	{ tab: "launcher", id: "launcher-shortcut", title: "快捷键", titleKey: "section_launcher-shortcut" },
+	{ tab: "usage", id: "usage-overview", title: "概览", titleKey: "section_usage-overview" },
+	{ tab: "usage", id: "usage-trend", title: "用量趋势", titleKey: "section_usage-trend" },
+	{ tab: "usage", id: "usage-models", title: "模型明细", titleKey: "section_usage-models" },
+	{ tab: "usage", id: "usage-heatmap", title: "每日活跃", titleKey: "section_usage-heatmap" },
 	{ tab: "general", id: "general-notifications", title: "通知", titleKey: "section_general-notifications" },
 	{ tab: "general", id: "general-network", title: "网络代理", titleKey: "section_general-network" },
 	{ tab: "general", id: "general-app", title: "应用", titleKey: "section_general-app" },
@@ -142,6 +152,9 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "environment", id: "environment-runtime", title: "运行时", titleKey: "section_environment-runtime" },
 	{ tab: "environment", id: "environment-tools", title: "开发工具", titleKey: "section_environment-tools" },
 	{ tab: "environment", id: "environment-mirrors", title: "镜像源", titleKey: "section_environment-mirrors" },
+	{ tab: "storage", id: "storage-overview", title: "占用概览", titleKey: "section_storage-overview" },
+	{ tab: "storage", id: "storage-clean", title: "清理", titleKey: "section_storage-clean" },
+	{ tab: "storage", id: "storage-largest", title: "占用最大的对话和项目", titleKey: "section_storage-largest" },
 	{ tab: "permissions", id: "permissions-system", title: "系统权限", titleKey: "section_permissions-system" },
 	{ tab: "im", id: "imbridge-basics", title: "基础", titleKey: "section_imbridge-basics" },
 	{ tab: "im", id: "imbridge-channels", title: "消息渠道", titleKey: "section_imbridge-channels" },
@@ -161,8 +174,9 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "knowledge", id: "knowledge-processing", title: "后台加工", titleKey: "section_knowledge-processing" },
 	{ tab: "knowledge", id: "knowledge-actions", title: "手动操作", titleKey: "section_knowledge-actions" },
 	{ tab: "pet", id: "pet-display", title: "显示与窗口", titleKey: "section_pet-display" },
+	{ tab: "pet", id: "pet-behavior", title: "行为", titleKey: "section_pet-behavior" },
+	{ tab: "pet", id: "pet-actions", title: "动作", titleKey: "section_pet-actions" },
 	{ tab: "pet", id: "pet-decoration", title: "桌宠装饰", titleKey: "section_pet-decoration" },
-	{ tab: "pet", id: "pet-bubble", title: "气泡样式", titleKey: "section_pet-bubble" },
 	{ tab: "pet", id: "pet-developer", title: "开发调试", titleKey: "section_pet-developer" },
 ] as const satisfies readonly SettingsSectionRegistration[];
 

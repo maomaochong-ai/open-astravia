@@ -60,6 +60,8 @@ export const pageHeaderTitleHiddenAtom = atom<boolean>(false);
 export type SettingsTab =
 	| "general"
 	| "launcher"
+	| "usage"
+	| "storage"
 	| "appearance"
 	| "account"
 	| "models"

@@ -16,6 +16,7 @@ import { parseWorkspaceViewRef, workspaceViewNavKey } from "../../plugins/runtim
 import { filterVisibleSettingsTabs, findSettingsSection, SETTINGS_TABS } from "../registry";
 import type { SettingsNavigationItem, SettingsPageModel } from "./types";
 import { useExtensionsSettingsModel } from "./useExtensionsSettingsModel";
+import { reconcileSettingsTab } from "./reconcile-settings-tab";
 
 export function useSettingsPageModel(): SettingsPageModel {
 	const { t } = useTranslation("settings");
@@ -85,16 +86,19 @@ export function useSettingsPageModel(): SettingsPageModel {
 	}, [navigate, rawTab, targetSection]);
 
 	useEffect(() => {
-		if (!targetSection || targetSection.tab === activeTab || !validTabKeys.has(targetSection.tab)) {
+		const action = reconcileSettingsTab({ activeTab, targetSection, validTabKeys, navigationNonce });
+		if (action.kind === "follow-section") {
+			void navigate({
+				to: "/settings/$tab",
+				params: { tab: action.tab },
+				search: { section: action.section },
+			});
 			return;
 		}
-		if (targetSection.tab === "mcp") return;
-		void navigate({
-			to: "/settings/$tab",
-			params: { tab: targetSection.tab },
-			search: { section: targetSection.id },
-		});
-	}, [activeTab, navigate, targetSection, validTabKeys]);
+		if (action.kind === "drop-section") {
+			void navigate({ to: "/settings/$tab", params: { tab: action.tab }, replace: true });
+		}
+	}, [activeTab, navigate, navigationNonce, targetSection, validTabKeys]);
 
 	useEffect(() => {
 		if (!targetSection || targetSection.tab !== activeTab || highlightingRef.current) return;

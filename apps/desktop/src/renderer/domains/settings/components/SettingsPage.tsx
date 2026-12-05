@@ -11,6 +11,8 @@ import "./settings-highlight.css";
 const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<ComponentType>> = {
 	general: lazy(SETTINGS_TAB_LOADERS.general),
 	launcher: lazy(SETTINGS_TAB_LOADERS.launcher),
+	usage: lazy(SETTINGS_TAB_LOADERS.usage),
+	storage: lazy(SETTINGS_TAB_LOADERS.storage),
 	appearance: lazy(SETTINGS_TAB_LOADERS.appearance),
 	account: lazy(SETTINGS_TAB_LOADERS.account),
 	models: lazy(SETTINGS_TAB_LOADERS.models),

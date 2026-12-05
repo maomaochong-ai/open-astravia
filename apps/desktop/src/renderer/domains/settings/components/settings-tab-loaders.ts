@@ -23,6 +23,8 @@ export const SETTINGS_TAB_LOADERS = {
 	shortcuts: async () => ({ default: (await import("./ShortcutsSettings")).ShortcutsSettings }),
 	spaces: async () => ({ default: (await import("./WorkspacesSettings")).WorkspacesSettings }),
 	launcher: async () => ({ default: (await import("./LauncherSettings")).LauncherSettings }),
+	usage: async () => ({ default: (await import("./usage/UsageSettings")).UsageSettings }),
+	storage: async () => ({ default: (await import("./StorageSettings")).StorageSettings }),
 	team: async () => ({ default: (await import("./TeamSettings")).TeamSettings }),
 	webhook: async () => ({ default: (await import("./WebhookSettings")).WebhookSettings }),
 } satisfies Record<Exclude<SettingsTab, "mcp">, SettingsTabLoader>;
