@@ -34,4 +34,4 @@ Out of scope here (do not send to this advisory):
 - Astravia Serv (accounts, billing, hosted marketplace) — that is a separate private repository
 - Vulnerabilities that exist only in a third-party model provider, MCP server, or user-installed plugin, unless this client fails to enforce a declared permission or ships the vulnerable code
 
-Product privacy and outbound network behavior are summarized in the README [Network Behavior](README.md#network-behavior) section and in [docs.astravia.dev](https://docs.astravia.dev/reference/security-and-data/).
+Product privacy and outbound network behavior are summarized in the [Data and build modes](README.md#data-and-build-modes) section of the English README and in [docs.astravia.dev](https://docs.astravia.dev/reference/security-and-data/).

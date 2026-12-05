@@ -1,57 +1,67 @@
 <p align="center">
-  <img src="docs/assets/banner.webp" alt="Astravia" width="160">
+  <img src="docs/assets/banner-en.webp" alt="Astravia — an open-source desktop AI agent for real work">
 </p>
 
-<h1 align="center">Astravia · 星轨</h1>
+<h1 align="center">Astravia</h1>
 
 <p align="center">
-  面向真实工作的开源桌面 AI Agent——本地优先、可扩展，由你掌控。
-</p>
-
-<p align="center">
-  <a href="https://www.astravia.dev"><img src="https://img.shields.io/badge/官网-astravia.dev-0b7285" alt="官网"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/许可-Apache--2.0-blue" alt="Apache-2.0 许可"></a>
-  <img src="https://img.shields.io/badge/平台-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS、Windows 与 Linux">
+  An open-source desktop AI agent for real work — local-first, extensible, and under your control.
 </p>
 
 <p align="center">
-  <b>简体中文</b> ·
-  <a href="README.zh-CN.md">English</a> ·
-  <a href="https://www.astravia.dev/#download">下载</a>
+  <a href="https://www.astravia.dev"><img src="https://img.shields.io/badge/website-astravia.dev-0b7285" alt="Website"></a>
+  <a href="https://docs.astravia.dev"><img src="https://img.shields.io/badge/docs-docs.astravia.dev-f06449" alt="Documentation"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 license"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS, Windows, and Linux">
+</p>
+
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <b>English</b> ·
+  <a href="https://www.astravia.dev/#download">Download</a> ·
+  <a href="https://docs.astravia.dev/getting-started/">Get started</a> ·
+  <a href="https://github.com/maomaochong-ai/open-astravia/discussions">Discussions</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
 
-Astravia 把模型、项目文件、本机工具和可复用能力放进同一个桌面工作区。它适用于编码、文档、数据、研究、创意生产和可重复工作流，同时让工作继续发生在你选择的环境中。
+Astravia brings models, project files, local tools, and reusable capabilities into one desktop workspace. Use it for coding, documents, data, research, creative work, and repeatable workflows without giving up control of the environment where the work happens.
 
-它不只是聊天界面：Astravia 能理解工作区、在可见的权限边界内调用工具、交付真实文件，并保留可供检查的执行过程。
+It is more than a chat interface: Astravia can inspect a workspace, use tools with visible permission boundaries, produce real files, and keep the execution trail available for review.
 
 <p align="center">
-  <img src="docs/assets/screenshot-main.png" alt="Astravia 桌面工作区">
+  <img src="docs/assets/screenshot-main.webp" alt="Astravia desktop workspace">
 </p>
 
-## 为什么选择 Astravia
+## Why Astravia
 
-- **本地优先的工作区** —— 项目、会话、文件与执行过程留在你选择的环境中。
-- **自带模型** —— 通过 BYOK 连接受支持的 Provider、OpenAI 兼容端点或本地推理服务。
-- **真实工具与产物** —— 在同一条任务流中处理代码、文档、表格、媒体、命令和生成文件。
-- **过程可检查** —— 工具调用、计划、权限、进度、结果和恢复路径都有记录。
-- **方法可复用** —— 使用技能、MCP、插件、主题、知识库、批量任务和自动化持续积累能力。
-- **开放的客户端栈** —— 桌面端、CLI、SDK、插件系统、主题、移动端与 IM 网关都在本仓库开发。
+| | What it means |
+|---|---|
+| **Local-first workspace** | Projects, sessions, files, and execution live in the environment you choose. |
+| **Bring your own models** | Connect supported providers, OpenAI-compatible endpoints, or local inference through BYOK. |
+| **Real tools and artifacts** | Work with code, documents, spreadsheets, media, commands, and generated files in one task flow. |
+| **Reviewable execution** | Tool calls, plans, permissions, progress, results, and recovery paths remain visible. |
+| **Reusable workflows** | Extend the agent with skills, MCP servers, plugins, themes, knowledge, batch tasks, and automation. |
+| **Open client stack** | The desktop app, CLI, SDK, plugin system, themes, mobile client, and IM gateway are developed in this repository. |
 
-## 从这里开始
+## Start here
 
-- **使用桌面应用** —— [下载 macOS、Windows 或 Linux 客户端](https://www.astravia.dev/#download)，完成应用内首次设置。
-- **理解产品能力** —— 阅读下面的核心能力介绍。
-- **开发扩展** —— 跳转到 [插件开发](#插件开发)。
-- **参与代码开发** —— 阅读 [`QUICKSTART.zh-CN.md`](QUICKSTART.zh-CN.md) 与 [`CONTRIBUTING.zh-CN.md`](CONTRIBUTING.zh-CN.md)。
+| I want to… | Start with |
+|---|---|
+| Use the desktop app | [Download for macOS, Windows, or Linux](https://www.astravia.dev/#download), then follow [installation and first setup](https://docs.astravia.dev/getting-started/installation-and-updates/). |
+| Complete a real task | Follow the [first-task walkthrough](https://docs.astravia.dev/getting-started/first-task/). |
+| Understand the product | Read the [product guide](https://docs.astravia.dev/product/overview/) and [security and data boundaries](https://docs.astravia.dev/reference/security-and-data/). |
+| Put work on a schedule | Start with [batch tasks](https://docs.astravia.dev/product/batch-tasks/) and [automation](https://docs.astravia.dev/product/automation/). |
+| Build an extension | Choose between [skills, MCP, plugins, themes, SDK, RPC, and CLI](https://docs.astravia.dev/developers/overview/). |
+| Contribute code | Read [`QUICKSTART.md`](QUICKSTART.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). |
 
-### 从源码运行
+### Run from source
 
-需要 **Bun 1.3+** 与 **Node.js 20+**。
+Requires **Bun 1.3+** and **Node.js 20+**.
 
 ```bash
-git clone git@github.com:maomaochong-ai/open-astravia.git
+git clone https://github.com/maomaochong-ai/open-astravia.git
 cd open-astravia
 git switch dev
 bun install
@@ -59,181 +69,293 @@ cd apps/desktop
 bun run dev
 ```
 
-开发应用默认使用 `~/.astravia-dev`，不会改动正式安装版位于 `~/.astravia` 的数据。仓库根目录的 `bun run dev` 只监听核心库，不会启动 Electron。完整环境准备与检查命令见 [`QUICKSTART.zh-CN.md`](QUICKSTART.zh-CN.md)。
+The development app uses `~/.astravia-dev` by default, keeping installed-app data in `~/.astravia` untouched. Root-level `bun run dev` watches core libraries; it does not launch Electron. See [`QUICKSTART.md`](QUICKSTART.md) for the complete setup and validation commands.
 
-## 可以用它做什么
+## What you can do
 
-- **在项目和会话中工作。** 把任务历史、文件、上下文、产物和执行详情放在一起。
-- **使用本机与外部工具。** 运行命令、检查文件、连接 MCP 服务，并显式批准敏感操作。
-- **处理专业产物。** 预览和处理源码、PDF、Office 文件、表格、图片、音视频、SVG 与生成式 UI。
-- **放大已经跑通的任务。** 用批量任务处理多个目录，或把稳定流程交给自动化定时执行。
-- **复用组织知识。** 建立本地知识库，安装可复用的技能和场景。
-- **离开电脑也能继续。** 使用受支持的 IM 桥接、Webhook、通知、快捷输入和桌面原生集成。
+- **Work in projects and sessions.** Keep task history, files, context, artifacts, and execution details together, and return to where you left off.
+- **Use local and external tools.** Run commands, inspect files, connect MCP services, drive a real browser, and approve sensitive operations explicitly.
+- **Handle professional artifacts.** Preview and work with source code, PDF, Office files, spreadsheets, images, audio, video, SVG, and generated UI on the design canvas.
+- **Scale a proven task.** Run the same workflow across directories with [batch tasks](https://docs.astravia.dev/product/batch-tasks/), schedule it as [automation](https://docs.astravia.dev/product/automation/), or split the work with [agent teams](https://docs.astravia.dev/product/agent-teams/).
+- **Reuse organizational knowledge.** Build local [knowledge bases](https://docs.astravia.dev/product/knowledge-base/) and install skills, MCP servers, plugins, and bundles from [Capabilities](https://docs.astravia.dev/product/abilities/).
+- **Keep working away from the desk.** Reach your sessions through the IM gateway or follow them from your [phone](https://docs.astravia.dev/product/remote-control/).
 
-## 核心能力
+The public documentation has the current task guides and screenshots: [browse all product capabilities](https://docs.astravia.dev/product/overview/).
 
-### 对话与工作区
-消息流、工具调用、生成结果同屏可见；文件在应用内直接预览（PDF、Word、PPT、表格、图片、音视频、SVG）；扫描版 PDF 离线 OCR。内置 coding-agent 可读写工程文件、运行命令、截图。
+## Git and code review
 
-### 数据库工作台
-内置 40+ 数据库连接（PostgreSQL、MySQL、SQLite、SQL Server、Oracle、Doris、OceanBase…），SQL 工作台多标签查询、历史记录、CSV/JSON 导出；AI 可在对话中直接查数；写操作分级授权，prod 连接默认只读。
+Review what the agent changed, write the commit message, and commit without leaving the session.
 
-### 批量任务 & 定时调度
-一个 Prompt 对多目录批量执行；内置 Cron 调度，托盘后台运行，历史可查、可重试。
+<p align="center">
+  <img src="docs/assets/git-graph.webp" alt="Git panel in Astravia with the conversation on the left, a release-version timeline of commits in the middle, and the selected commit's changed files on the right">
+</p>
 
-### 通知与远程控制
-批量 / 定时任务完成或异常推送飞书、钉钉机器人（凭据本地加密）；飞书 IM 遥控本机 Agent（Telegram、钉钉规划中）。
+- **AI commit messages.** Click ✨ in the commit box and Astravia writes the message from your diff. It follows the rules in the project's `AGENTS.md` / `CLAUDE.md` first, then your own template, and matches the style of recent commits. Stop it at any time or edit the result, and pick the model it uses in settings. It never adds a session to your sidebar.
+- **Review each turn.** See only the files changed in the last turn. Revert or restore them one by one, comment on specific lines, and send all your comments back to the agent at once.
+- **Everyday Git in one panel.** Stage, discard, resolve conflicts, commit, amend, pull, and push. Switch branches and commit from the session's top bar too.
+- **Commit graph.** Browse local and remote branches, and open any commit to see its files and diffs. Right-click to create a branch, check out, or reset; checkout and reset ask for confirmation first.
 
-### 扩展生态
-从 GitHub 仓库安装 Skill、MCP Server、插件与主题；本地文档加工成可检索知识库，全程不出本机。插件权限系统：每项能力必须声明权限，宿主单独授权、运行时校验。
+Staging only part of a file is not supported yet; use the built-in terminal for that.
 
-### UI 设计工作区
-无限画布上的设计稿即真实可运行界面，共享色彩系统，可导出渲染图或只读分享包。
+### GitHub Workbench
 
-### 桌面集成
-全局快捷键唤起快捷面板；macOS Appshot 手势截图 + 屏上文字交给 Agent；Node / Python 运行时配置；托盘常驻；electron-updater 自动更新；中英双语界面。
+The GitHub Workbench plugin lets you handle issues and pull requests without leaving Astravia. It is not preinstalled: open **Capabilities** in the sidebar, search for **GitHub Workbench**, and add it.
 
-## 插件开发
+<p align="center">
+  <img src="docs/assets/github-workbench.webp" width="49%" alt="GitHub Workbench page in Astravia with a queue of pull requests and issues that need you on the left and an open issue on the right">
+  <img src="docs/assets/github-repository.webp" width="49%" alt="GitHub tab in an Astravia project showing the repository summary, stars and forks, the current branch, and open issues">
+</p>
 
-Astravia 自身的设计画布、Git、图表、文件预览都是插件，同一套扩展点对第三方开放。插件用 Vite + Module Federation 构建成独立 bundle，宿主运行时按需加载、沙箱执行、权限校验。
+- **See what needs you.** Review requests, your own pull requests with failing CI or requested changes, mentions, and assignments, all in one list.
+- **Hand it to the AI.** Triage an issue, draft a reply, review a pull request, or fix CI in a new session inside your local clone. The AI is told to draft first and wait for your confirmation before it posts, merges, or pushes.
+- **Keep the repository beside your code.** The GitHub tab shows repository stats, the current branch's pull request and checks, and every issue. It can also draft a pull request with AI.
+- **Confirm before anything changes.** Commenting, approving, merging, labeling, and closing from the workbench show the exact command first.
 
-### 能扩展什么
+It needs Astravia 0.6.32 or later and the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`.
 
-| 域 | 可用扩展点 |
+## Remote development
+
+Open a folder on an SSH host as a project. The agent's commands, file edits, and searches run on that machine, while model keys and session history stay on your computer.
+
+<p align="center">
+  <img src="docs/assets/remote-development.webp" alt="Add SSH host dialog in Astravia with fields for host address, port, username, private key file, and display name">
+</p>
+
+- **Uses your existing SSH setup.** If `ssh host` works in your terminal, Astravia can connect. Import aliases from `~/.ssh/config`; jump hosts keep working.
+- **Map remote ports to your computer.** The port mapping panel lists services running on the host with their process, command line, and start time. Map one with a click and preview it in the built-in browser, or stop the process holding a port.
+- **A terminal on the host.** The session terminal opens in the remote project folder, and the Git panel works on the remote repository.
+- **Background tasks keep running.** Dev servers the agent starts survive a dropped connection when Astravia's small helper can run on the host.
+
+Remote hosts need Linux or macOS; you can connect from macOS, Windows, or Linux. Remote projects have no sandbox, so commands run with the permissions of your login account. See [platform support](https://docs.astravia.dev/reference/compatibility/).
+
+## Design canvas
+
+The design canvas is built into the desktop app. Describe the screens you need, and Astravia lays them out side by side. Every frame is a real React page rather than a picture.
+
+<p align="center">
+  <img src="docs/assets/design-gallery.webp" width="49%" alt="Design gallery in Astravia with ready-made styles">
+  <img src="docs/assets/design-canvas.webp" width="49%" alt="Design canvas in Astravia with the conversation on the left and a selected landing page frame on the right">
+</p>
+
+- **Design more than app screens.** Make mobile, watch, and desktop interfaces, landing pages, slides, and posters, and mix sizes in one design.
+- **Point at what to change.** Select a frame or a single element and say what you want, or pin notes on the canvas for Astravia to work through.
+- **Click through it.** Switch to interaction mode to follow real links between screens at preset device sizes.
+- **Go back to any version.** Astravia saves a version after each change it completes, and restoring one keeps your current state too.
+- **Take it with you.** Export images, PDF, or mockups, or send an `.astd` share file. The design itself is a folder of source files that can live in Git.
+
+Open **Design** in the sidebar to start from a blank design or a ready-made style. See the [design canvas guide](https://docs.astravia.dev/product/design/).
+
+### Designs for every device
+
+The design canvas also covers multi-device work, with frames sized for each screen.
+
+**Watch**
+
+<p align="center">
+  <img src="docs/assets/design-watch-sleep.webp" width="49%" alt="Sleep summary screen on a watch, made with the design canvas">
+  <img src="docs/assets/design-watch-recorder.webp" width="49%" alt="Meeting recorder screen on a watch, made with the design canvas">
+</p>
+
+**iPad & iPhone**
+
+<p align="center">
+  <img src="docs/assets/design-ipad-meeting.webp" width="72%" alt="Learning dashboard on an iPad in Astravia's design canvas interaction mode">
+  <img src="docs/assets/design-iphone-community.webp" width="25%" alt="Learning app home screen on an iPhone, made with the design canvas">
+</p>
+
+### Logos
+
+The design canvas works for logos and app icons as well.
+
+<p align="center">
+  <img src="docs/assets/design-logo-play.webp" width="49%" alt="App icon with a white play symbol on a blue gradient shape, made with the design canvas">
+  <img src="docs/assets/design-logo-hexagon.webp" width="49%" alt="App icon with a white letter G made of folded strips on a blue hexagon, made with the design canvas">
+</p>
+
+## Automation and batch tasks
+
+Once a task works in a normal session, put it on a schedule or run it across many folders.
+
+
+**Automation: one task, on a schedule**
+
+- **Pick when it runs.** Once, every few minutes, hourly, daily, weekly, monthly, or with a cron expression.
+- **Start fresh or keep the context.** Each run can open a new session or continue in the same one.
+- **Get the result where you chat.** Send it to an IM conversation or a group bot webhook.
+- **Check what happened.** The run history shows successes, failures, and skipped or missed runs, and opens the session behind each run.
+
+**Batch tasks: one prompt, many folders**
+
+- **Every folder gets its own session.** Set the prompt, model, and timeout once, and choose how many run at the same time.
+- **Check for real files.** List the files each folder must end up with; a task only counts as done when they exist.
+- **Rerun only the failures.** Reset the failed folders without touching the finished ones.
+
+Automations run on your computer, so Astravia must be open and the computer awake. Missed runs are recorded but not made up later. See the [automation](https://docs.astravia.dev/product/automation/) and [batch task](https://docs.astravia.dev/product/batch-tasks/) guides.
+
+## Plugins
+
+Plugins add new pages, panels, and agent tools to Astravia. Find them under **Capabilities** in the sidebar, next to skills, MCP connectors, and bundles.
+
+<p align="center">
+  <img src="docs/assets/abilities.webp" width="49%" alt="Capabilities page in Astravia listing plugins, skills, and connectors to add">
+  <img src="docs/assets/plugin-detail.webp" width="49%" alt="Detail page of the novel studio plugin with buttons to disable, reload, review permissions, and remove it">
+</p>
+
+- **Change more than the chat.** A plugin can add a full page, an activity or bottom panel, file previews, message cards, and top bar buttons.
+- **Give the agent new abilities.** Plugins can register tools and hooks, and bundle skills, MCP servers, agents, and teams. They can also connect model, image, video, and OCR services.
+- **You approve the permissions.** Each plugin declares what it needs. You grant permissions when you enable it and can review them later.
+- **Use your own sources.** Add a GitHub repository as an ability source, including private ones, or import an `.astraviapkg` file.
+
+Git, the design canvas, and the built-in browser are plugins too. Preinstalled plugins also include charts, Office/media/SVG previews, the plugin workbench, content creation, and action recording; they use the same extension points as third-party plugins.
+
+## Extension model
+
+Astravia exposes several extension levels so a simple workflow does not need to become a full plugin:
+
+| Extension | Use it for | Guide |
+|---|---|---|
+| **Skill** | Teach the agent a repeatable method or domain workflow. | [Abilities](https://docs.astravia.dev/product/abilities/) |
+| **MCP** | Connect external tools and data over a standard protocol. | [MCP connectors](https://docs.astravia.dev/product/mcp/) |
+| **Plugin** | Extend the desktop UI, files, messages, tools, and host actions. | [Plugin development](https://docs.astravia.dev/plugins/overview/) |
+| **Theme** | Replace the visual system and provide theme-specific pages. | [Theme development](https://docs.astravia.dev/themes/overview/) |
+| **SDK / RPC / CLI** | Embed or drive the agent from another application or process. | [Developer paths](https://docs.astravia.dev/developers/overview/) |
+
+### Build a plugin from any directory
+
+You do not need this repository, or an Astravia source checkout, to build a plugin. Nor does an agent:
+
+```bash
+npx @astravia-org/plugin-cli init --id my-plugin --name "My Plugin"
+cd my-plugin && npm install
+npx astravia-plugin-cli docs      # where the manual is, and which SDK version it documents
+npm run install:astravia          # build, package, install into the running desktop app
+npx astravia-plugin-cli watch     # hot reload: the host loads the plugin from this directory
+```
+
+`init` also writes an `AGENTS.md`, so **any** coding agent — Claude Code, Cursor, or Astravia's own — picks the project up without host-side setup. The plugin manual ships inside `@astravia-org/plugin-sdk`, so the contract an agent reads is the contract the project compiles against; `docs` locates it rather than anyone hard-coding a `node_modules` path.
+
+To publish several abilities from one repository, scaffold a marketplace:
+
+```bash
+npx @astravia-org/plugin-cli init hub --name my-market \
+  --repository https://github.com/me/my-market --min-app-version 0.55.0
+```
+
+That lays down the index, the `abilities/` layout, a repository-level `AGENTS.md`, and CI running `astravia-plugin-cli sync --check`, which keeps `.astravia/marketplace.json` reconciled with each ability package. Development commands always act on the nearest ability directory, so working inside a marketplace is identical to working on a standalone plugin.
+
+Plugins declare capabilities in `plugin.json`; privileged operations are authorized by the host and checked again at runtime. Plugins run inside the desktop renderer and should be treated as curated code, not as an arbitrary-code sandbox. Read the [plugin trust and permission model](https://docs.astravia.dev/plugins/manifest-and-permissions/) before distributing one.
+
+## Data and build modes
+
+A source checkout produces the **serv-less** build by default. It has no dependency on an Astravia-operated backend: no account, subscription, remote administration, or hosted marketplace is required. Model requests go to the endpoint you configure, and credentials remain in local credential storage.
+
+Official installers may enable the optional Astravia Serv integration for accounts, subscriptions, and a hosted marketplace. That integration is selected at build time; it is not silently enabled in a serv-less build.
+
+Local-first does not mean zero network traffic. Model providers, MCP servers, plugins, webhooks, IM integrations, and update sources can each create their own data boundary. Review:
+
+- [Security and data boundaries](https://docs.astravia.dev/reference/security-and-data/)
+- [Configuration paths](https://docs.astravia.dev/reference/configuration-paths/)
+- [Build modes and environment variables](docs/desktop/build-modes.en.md)
+- [Security policy](SECURITY.md)
+
+## Repository map
+
+This is a Bun/TypeScript monorepo with additional Swift, Kotlin and Go applications. Dependencies point from applications toward reusable packages; `packages/*` never depend on `apps/*`.
+
+| Area | Responsibility |
 |---|---|
-| **界面 (ctx.ui)** | 全局悬浮面板、活动面板标签、文件预览器、消息卡片、工具调用插槽、快捷键、通知、文件浏览器工具栏与右键菜单 |
-| **Agent (ctx.agent)** | 注册 JS 工具（JSON Schema 入参）、动态系统提示词 provider、Skill 目录注入、MCP Server 随插件声明、Continuation provider（会话尾自动追问） |
-| **宿主能力** | 文件读写 (ctx.fs)、命令执行 (ctx.command)、HTTP 请求 (ctx.network)、持久化存储 (ctx.storage)、设置页 (ctx.settings)、i18n (ctx.i18n)、官方 API（模型 / 提供商 / MCP / 批量 / 调度…） |
-| **权限系统** | 每项能力都必须在 plugin.json 的 permissions 中声明，宿主安装时弹窗让用户逐条授权，运行时再次校验 |
+| [`apps/desktop`](apps/desktop) | Electron desktop host and renderer |
+| [`apps/cli-host`](apps/cli-host) | CLI host for the coding agent |
+| [`apps/docs-site`](apps/docs-site) | Next.js documentation site published at `docs.astravia.dev` |
+| [`apps/mobile/client-apple`](apps/mobile/client-apple) | Native iOS client in Swift/SwiftUI (pairs with the desktop over LAN or relay, end-to-end encrypted) |
+| [`apps/mobile/client-android`](apps/mobile/client-android) | Kotlin Multiplatform Android client (remote protocol v2; view and drive the desktop) |
+| [`apps/im-gateway`](apps/im-gateway) | Go IM sidecar gateway |
+| [`apps/remote-relay`](apps/remote-relay) | Cloudflare Worker / Durable Object relay that only forwards ciphertext |
+| [`apps/ssh-helper`](apps/ssh-helper) | Remote helper for SSH projects (single static Go binary over SSH stdio) |
+| [`apps/ssh-askpass`](apps/ssh-askpass) | SSH askpass helper for Windows (static Go build) |
+| [`packages/ai`](packages/ai) · [`packages/agent`](packages/agent) | Provider abstraction and the agent loop |
+| [`packages/coding-agent`](packages/coding-agent) · `packages/runtime-*` | Product composition, runtime contracts, tools, storage, MCP, and host adapters |
+| [`packages/plugins`](packages/plugins) · [`packages/themes`](packages/themes) | Extension SDKs, presets, and themes |
 
-### 目录结构
+Architecture details and public integration contracts live in the [developer documentation](https://docs.astravia.dev/developers/architecture/) and [`docs/adr/`](docs/adr/).
 
-```
-my-plugin/
-├── plugin.json          ← 必须，声明元数据、权限、Agent 贡献路径
-├── package.json
-├── vite.config.ts       ← 用 @astravia-org/plugin-vite 的 astraviaPluginFederation
-├── src/
-│   ├── index.tsx        ← 入口，导出 definePlugin({ activate })
-│   └── style.css
-├── locales/zh.json      ← 可选，i18n 文案
-├── agent/
-│   └── skills/          ← 可选，随插件打包的 Skill
-├── mcp.json             ← 可选，随插件声明的 MCP Server
-└── icon.png             ← 可选，列表展示用
-```
+## Develop and contribute
 
-### 入口代码
-
-```tsx
-import { definePlugin } from "@astravia-org/plugin-sdk";
-
-export default definePlugin({
-  activate(ctx) {
-    ctx.ui.registerActivityTab({ id: "my-tab", label: "我的面板", component: MyPanel });
-
-    ctx.agent.registerTool({
-      id: "greet",
-      name: "greet_user",
-      description: "向用户打招呼",
-      parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
-      handler: async ({ trigger }) => `Hello, ${trigger.input.name}!`,
-    });
-  },
-
-  deactivate() { /* 可选，卸载时清理 */ },
-});
-```
-
-### 构建与安装
+Use Bun and the repository scripts; do not run bare `bun test` in this monorepo.
 
 ```bash
-# package.json
-{
-  "scripts": { "build": "vite build" },
-  "dependencies": { "@astravia-org/plugin-sdk": "latest" },
-  "devDependencies": { "@astravia-org/plugin-vite": "latest", "vite": "^7" }
-}
-
-# vite.config.ts
-import { astraviaPluginFederation } from "@astravia-org/plugin-vite";
-export default defineConfig({ plugins: [astraviaPluginFederation({ name: "my_plugin", entry: "./src/index.tsx" })] });
+bun run check:quick              # changed-file lint and architecture guards
+bun run check                    # full lint, types, and architecture guards
+bun run test:pkg <package-name>  # focused package tests
+bun run test:changed             # tests affected by the current diff
 ```
 
-```bash
-bun install
-bun run build           # 产物：dist/mf-manifest.json + dist/remoteEntry.js + dist/style.css
-zip -r my-plugin.zip .  # 打包整个插件目录（含 plugin.json）
-```
+Pull requests target the **`dev`** branch. The contribution map, test expectations, and review bar are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Architecture and Agent collaboration rules are in [`AGENTS.md`](AGENTS.md).
 
-安装：在 Astravia 内「设置 → 插件 → 安装本地插件」选择 zip 即可。也可以把插件放到 GitHub Release，用仓库 URL 在应用内一键安装。
+Questions and early ideas belong in [GitHub Discussions](https://github.com/maomaochong-ai/open-astravia/discussions). Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/maomaochong-ai/open-astravia/security/advisories/new).
 
-**内置插件**：astravia-ui-design、content-creation、plugin-workbench、git、image-gen、chart-renderer、office-viewer、media-viewer、svg-viewer、astravia-actions。
+## Documentation
 
-## 数据与构建模式
+- [User and product guides](https://docs.astravia.dev/product/overview/)
+- [Plugin development](https://docs.astravia.dev/plugins/overview/)
+- [Theme development](https://docs.astravia.dev/themes/overview/)
+- [SDK, RPC, CLI, and architecture](https://docs.astravia.dev/developers/overview/)
+- [Troubleshooting](https://docs.astravia.dev/troubleshooting/)
+- [`QUICKSTART.md`](QUICKSTART.md) for repository setup
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) for contributions
+- [`docs/adr/`](docs/adr/) for architecture decisions
 
-源码检出默认生成 **lite** 构建，不依赖托管后端：不要求账号、订阅、远程管理或托管市场。模型请求直达你配置的端点，凭据保存在本地凭据存储中。
+The documentation site also publishes [`llms.txt`](https://docs.astravia.dev/llms.txt), [`llms-full.txt`](https://docs.astravia.dev/llms-full.txt), and a Markdown representation of each page for Agent consumption.
 
-本地优先不等于完全没有网络流量。模型 Provider、MCP、插件、Webhook、IM、更新源和可选遥测分别形成自己的数据边界。
+## Community
 
-## 仓库结构
-
-本仓库是 Bun/TypeScript Monorepo，同时包含 Swift、Kotlin 与 Go 应用。依赖从应用指向可复用包，`packages/*` 不反向依赖 `apps/*`。
-
-| 范围 | 职责 |
-|---|---|
-| [`apps/desktop`](apps/desktop) | Electron 桌面宿主与渲染层 |
-| [`apps/cli-host`](apps/cli-host) | Coding Agent 的 CLI 宿主 |
-| [`apps/docs-site`](apps/docs-site) | 文档站 |
-| [`apps/mobile/client-apple`](apps/mobile/client-apple) | Swift/SwiftUI 原生 iOS 客户端 |
-| [`apps/mobile/client-android`](apps/mobile/client-android) | Kotlin Multiplatform Android 客户端 |
-| [`apps/im-gateway`](apps/im-gateway) | Go 编写的 IM 旁路网关 |
-| [`packages/ai`](packages/ai) · [`packages/agent`](packages/agent) | Provider 抽象与 Agent Loop |
-| [`packages/coding-agent`](packages/coding-agent) · `packages/runtime-*` | 产品组合、运行时合同、工具、存储、MCP 与宿主适配 |
-| [`packages/plugins`](packages/plugins) · [`packages/themes`](packages/themes) | 扩展 SDK、内置扩展与主题 |
-
-架构细节与公共集成合同见 [`docs/adr/`](docs/adr/)。
-
-## 开发与贡献
-
-统一使用 Bun 和仓库脚本；不要在这个 Monorepo 中运行裸 `bun test`。
-
-```bash
-bun run check:quick              # 检查改动文件与架构边界
-bun run check                    # 完整 lint、类型和架构守卫
-bun run test:pkg <package-name>  # 定向包测试
-bun run test:changed             # 运行当前 diff 影响的测试
-```
-
-Pull Request 发往 **`dev`** 分支。贡献地图、测试要求与评审门槛见 [`CONTRIBUTING.zh-CN.md`](CONTRIBUTING.zh-CN.md)。架构和 Agent 协作规则见 [`AGENTS.md`](AGENTS.md)。
-
-问题和早期想法请发到 GitHub Discussions。安全漏洞请通过 GitHub Security Advisories 私下报告。
-
-## 加入社群
-
-<p align="center" style="color:#656d76;font-size:14px;margin-bottom:20px;">扫码加入，交流使用经验、反馈问题、获取最新动态</p>
+Scan the codes to join, share usage notes, report problems, and follow releases.
 
 <p align="center">
   <table width="100%" style="border-collapse:separate;border-spacing:16px 0;">
     <tr>
       <td align="center" style="border:1px solid #d0d7de;border-radius:12px;padding:20px 16px;background:#f6f8fa;vertical-align:top;">
         <div style="display:inline-block;padding:3px 10px;border-radius:20px;background:#12b7f5;color:#fff;font-size:12px;font-weight:600;margin-bottom:12px;">QQ</div><br />
-        <img src="docs/assets/community/qq-group.png" width="200" alt="QQ 群" style="border-radius:6px;" /><br />
-        <p style="margin:12px 0 0 0;font-weight:600;font-size:15px;">QQ 官方群</p>
-        <p style="margin:4px 0 0 0;color:#656d76;font-size:13px;">日常交流 · 问题反馈</p>
+        <img src="docs/assets/community/qq-group.png" width="200" alt="QQ group" style="border-radius:6px;" /><br />
+        <p style="margin:12px 0 0 0;font-weight:600;font-size:15px;">QQ group</p>
+        <p style="margin:4px 0 0 0;color:#656d76;font-size:13px;">Daily chat · problem reports</p>
       </td>
       <td align="center" style="border:1px solid #d0d7de;border-radius:12px;padding:20px 16px;background:#f6f8fa;vertical-align:top;">
-        <div style="display:inline-block;padding:3px 10px;border-radius:20px;background:#07c160;color:#fff;font-size:12px;font-weight:600;margin-bottom:12px;">微信</div><br />
-        <img src="docs/assets/community/wechat-group.png" width="200" alt="微信群" style="border-radius:6px;" /><br />
-        <p style="margin:12px 0 0 0;font-weight:600;font-size:15px;">微信官方群</p>
-        <p style="margin:4px 0 0 0;color:#656d76;font-size:13px;">版本更新 · 内测招募</p>
+        <div style="display:inline-block;padding:3px 10px;border-radius:20px;background:#07c160;color:#fff;font-size:12px;font-weight:600;margin-bottom:12px;">WeChat</div><br />
+        <img src="docs/assets/community/wechat-group.png" width="200" alt="WeChat group" style="border-radius:6px;" /><br />
+        <p style="margin:12px 0 0 0;font-weight:600;font-size:15px;">WeChat group</p>
+        <p style="margin:4px 0 0 0;color:#656d76;font-size:13px;">Release news · beta recruiting</p>
       </td>
     </tr>
   </table>
 </p>
 
-## 致谢与许可
+Longer, searchable threads still belong in [GitHub Discussions](https://github.com/maomaochong-ai/open-astravia/discussions), and vulnerabilities go through [GitHub Security Advisories](https://github.com/maomaochong-ai/open-astravia/security/advisories/new) — please do not report them in the chat groups.
 
-Astravia 建立在广泛的开源生态之上，包括 pi、Codex CLI、MCP、Electron、React、Bun、models.dev，以及 [`NOTICE`](NOTICE) 中列出的项目。完整第三方清单与原始版权声明以该文件为准。
+## Credits and license
 
-本项目采用 [Apache-2.0](LICENSE) 许可。
+**Special thanks to [Open Vetta](https://github.com/maomaochong-ai/open-vetta).** Astravia is a derivative work of that project: the desktop application, agent-team runtime, plugin SDK, theme system, and preset plugins originate from it, and have been rebranded, localized, and substantially extended here. Astravia would not exist without the foundation Open Vetta laid; its copyright and Apache-2.0 license terms are retained, with full attribution in [`NOTICE`](NOTICE).
+
+Astravia also builds on work from the wider open-source ecosystem, including pi, Codex CLI, MCP, Electron, React, Bun, models.dev, and the projects listed in [`NOTICE`](NOTICE). The complete third-party inventory and original notices live there.
+
+Licensed under [Apache-2.0](LICENSE).
+
+- **Friends & Links:** [LINUX DO](https://linux.do/) — a Chinese community for technology enthusiasts.
+
+## Contributors
+
+Thanks to everyone who has contributed to Astravia. Want to join them? Start with [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+<a href="https://github.com/maomaochong-ai/open-astravia/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=maomaochong-ai/open-astravia" alt="Astravia contributors">
+</a>
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=maomaochong-ai%2Fopen-astravia&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=maomaochong-ai/open-astravia&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=maomaochong-ai/open-astravia&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=maomaochong-ai/open-astravia&type=date&legend=top-left" />
+ </picture>
+</a>
