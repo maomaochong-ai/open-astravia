@@ -7,7 +7,6 @@ import type {
 } from "@astravia-org/theme-ui";
 import { AgentAvatarView } from "@astravia-org/theme-ui/chat/AgentAvatarView";
 import { type CSSProperties, useRef } from "react";
-import { GuideBadgeSwiper } from "../GuideBadgeSwiper";
 import { easeOut } from "./constants";
 import "./NewSessionHero.css";
 import { HeroOrnamentSlot } from "./ornament/HeroOrnamentSlot";
@@ -75,9 +74,6 @@ export function DefaultNewSessionHero({
 				transition={{ duration: 0.5, ease: easeOut }}
 				className="flex w-full flex-col items-start"
 			>
-				{/* 欢迎语上方：引导 badge 轮播。工作模式切换已移到输入框上方的选项行。 */}
-				<GuideBadgeSwiper mounted={mounted} />
-
 				{/* 标题块：身份头像组压在标题上方 + 问候语/身份名 + 副标题（装饰件改为绝对定位，见下） */}
 				<div className="flex w-full min-w-0 flex-col">
 					<div

@@ -32,7 +32,6 @@ function domProps(props: Record<string, unknown>): Record<string, unknown> {
 	const motionOnly = new Set(["animate", "exit", "initial", "transition", "variants", "whileHover", "whileTap"]);
 	return Object.fromEntries(Object.entries(props).filter(([key]) => !motionOnly.has(key)));
 }
-vi.mock("../GuideBadgeSwiper", () => ({ GuideBadgeSwiper: () => null }));
 vi.mock("./ornament/HeroOrnamentSlot", () => ({ HeroOrnamentSlot: () => null }));
 vi.mock("@astravia-org/theme-sdk", () => ({ useThemeComponent: (_key: string, fallback: unknown) => fallback }));
 vi.mock("react-i18next", () => ({
@@ -69,6 +68,15 @@ describe("new session hero identity", () => {
 	if (!team || !agent) throw new Error("missing Agent Team fixture");
 
 	beforeEach(() => {
+		// 浮层里的列表靠 ResizeObserver 判断要不要渐隐，jsdom 没有它。
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe(): void {}
+				unobserve(): void {}
+				disconnect(): void {}
+			},
+		);
 		resetAgentTeamDirectoryForTest();
 		Object.defineProperty(window, "astravia", {
 			configurable: true,

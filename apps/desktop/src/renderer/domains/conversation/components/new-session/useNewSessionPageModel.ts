@@ -2,6 +2,7 @@ import type { NewSessionHeroIdentity } from "@astravia-org/theme-ui";
 import { useProjectActions } from "@domains/project/hooks/useProjects";
 import { decodeNewSessionCwd } from "@shared/app-shell/new-session-route";
 import { i18n } from "@shared/i18n";
+import { resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import {
 	abortMessageFnRef,
 	activeSessionAtom,
@@ -241,7 +242,6 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		surface: "commandPalette",
 		prefetch: true,
 	});
-
 	// 进入页面：草稿按 `new:${cwd}` 隔离恢复；其它上下文仍重置，避免串会话。
 	useEffect(() => {
 		// 会话对象只是发送路由，不改变当前新会话的草稿身份。这样切换普通
@@ -259,7 +259,11 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		//    否则残留 "batch" 会让 fail-closed 过滤把默认 action 全部隐藏。
 		// 2) 激活工具集置 null（未知 → 按 scope 默认显示），否则残留批量会话的工具集
 		//    不含 generate_image，会让 requiresActiveTool 闸门继续隐藏「图像生成」。
-		if (!isTeamTarget(targetKey)) setCurrentScenario("conversation");
+		// 场景按「即将建出的会话」下发，而不是恒置 conversation：选中的是普通项目时就是 project，
+		// 否则按 conversation 过滤会让项目里已有的插件面板（如 Git）在这页整片消失。
+		if (!isTeamTarget(targetKey)) {
+			setCurrentScenario(resolveConversationScenario({ cwd: decodedCwd, defaultConversationCwd }));
+		}
 		setActiveToolNames(null);
 		// 清掉上一个会话残留的上下文用量，避免 ContextRing 显示旧会话的百分比。
 		setContextUsage(null);
@@ -281,8 +285,8 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		setPendingSessionCreation,
 		setLastActiveSession,
 		setCompactionEligibility,
+		defaultConversationCwd,
 	]);
-
 	useEffect(() => {
 		setHeaderTitle(t("appShell.routeTitles.chat"));
 		setHeaderTitleBadge(contextLabel);

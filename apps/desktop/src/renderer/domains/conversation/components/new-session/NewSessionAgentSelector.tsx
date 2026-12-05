@@ -2,9 +2,11 @@ import { teamMemberAvatarUrls, useAgentAvatarResolver } from "@shared/agent-team
 import { useLocalizedAgentTeamDocument } from "@shared/agent-teams/agent-team-localization";
 import { BotAvatar } from "@shared/components/BotAvatar";
 import { type AgentTeamDocument, listLibraryAgentProfiles } from "@astravia/agent-team";
-import { NewSessionPicker } from "@astravia-org/theme-ui/chat/NewSessionPicker";
-import type { NewSessionPickerRootProps } from "@astravia-org/theme-ui/chat";
+import { cn } from "@shared/lib/utils";
+import { StagePickerListView, type StagePickerOptionView } from "@astravia-org/theme-ui/chat/StagePickerListView";
+import { StageDialogContent } from "@astravia-org/theme-ui/shared";
 import { AvatarStackView } from "@astravia-org/theme-ui/shared/AvatarStackView";
+import { Dialog as DialogPrimitive } from "radix-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { loadAgentTeamDocument } from "./agent-team-directory";
@@ -26,8 +28,8 @@ const SEARCH_THRESHOLD = 5;
 
 /**
  * 「切换智能体」入口：未选时是 BotAvatar + 文案的 chip，选中后原地变成头像（团队是成员头像组、
- * 单个智能体是它自己的头像）+ 名字，再次点击可换。下拉里团队与智能体分两组，
- * 搜索一次跨两组过滤。三枚 chip 行为与同一行的项目/模式选择器一致。
+ * 单个智能体是它自己的头像）+ 名字，再次点击可换。点开是舞台浮层而不是下拉：团队与智能体
+ * 分两组单列竖排，搜索一次跨两组过滤。
  */
 export function NewSessionAgentSelector({
 	selectedKey,
@@ -95,9 +97,8 @@ export function NewSessionAgentSelector({
 	const visibleAgents = useMemo(() => filterTargetOptions(agentOptions, query), [agentOptions, query]);
 	const selectedOption = [...teamOptions, ...agentOptions].find((option) => option.targetKey === selectedKey);
 	const searchVisible = teamOptions.length + agentOptions.length > SEARCH_THRESHOLD;
-	const nothingVisible = visibleTeams.length === 0 && visibleAgents.length === 0;
 
-	const handleOpenChange: NonNullable<NewSessionPickerRootProps["onOpenChange"]> = useCallback((next) => {
+	const handleOpenChange = useCallback((next: boolean) => {
 		setOpen(next);
 		if (!next) setQuery("");
 	}, []);
@@ -113,46 +114,20 @@ export function NewSessionAgentSelector({
 		? t("newSession.agentSelector.switchTitle")
 		: t("newSession.agentSelector.pickTitle");
 
-	const renderOption = (option: NewSessionTargetOption): JSX.Element => (
-		<NewSessionPicker.Item key={option.targetKey} value={option.targetKey}>
-			{option.avatarUrls?.length ? (
-				<AvatarStackView avatarUrls={option.avatarUrls} />
-			) : (
-				<NewSessionPicker.ItemIcon>
-					<span className="icon-[solar--users-group-rounded-linear]" />
-				</NewSessionPicker.ItemIcon>
-			)}
-			<NewSessionPicker.ItemText>
-				<span className="flex min-w-0 flex-col">
-					<span className="truncate">{option.title}</span>
-					{option.subtitle && (
-						<span className="truncate text-[11px] font-normal text-muted-foreground/70">{option.subtitle}</span>
-					)}
-				</span>
-			</NewSessionPicker.ItemText>
-			{option.selected && <NewSessionPicker.ItemIndicator />}
-		</NewSessionPicker.Item>
-	);
-
 	return (
-		<NewSessionPicker.Root
-			open={open}
-			onOpenChange={handleOpenChange}
-			value={selectedKey}
-			onValueChange={handleSelect}
-		>
-			{/* BotAvatar 自身是 <button>，套在默认 button 触发器里会被 HTML 解析器提前闭合，
+		<DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
+			{/* BotAvatar 自身是 <button>，套在 button 触发器里会被 HTML 解析器提前闭合，
 			    因此这里用 asChild + div 手写键盘行为。 */}
-			<NewSessionPicker.Trigger
-				asChild
-				className={className}
-				aria-label={triggerLabel}
-				title={selectedOption?.title ?? triggerLabel}
-			>
+			<DialogPrimitive.Trigger asChild>
 				<div
 					role="button"
 					tabIndex={0}
-					className="cursor-pointer"
+					aria-label={triggerLabel}
+					title={selectedOption?.title ?? triggerLabel}
+					className={cn(
+						"no-drag flex h-7 max-w-[16rem] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg bg-muted px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground dark:bg-card dark:data-[state=open]:bg-accent",
+						className,
+					)}
 					onKeyDown={(event) => {
 						if (event.key !== "Enter" && event.key !== " ") return;
 						event.preventDefault();
@@ -165,52 +140,53 @@ export function NewSessionAgentSelector({
 						<BotAvatar size="sm" className="pointer-events-none -ml-1" />
 					)}
 					<span className="min-w-0 truncate">{selectedOption?.title ?? t("newSession.agentSelector.pick")}</span>
-					<span className="icon-[solar--alt-arrow-down-linear] h-3 w-3 shrink-0 opacity-70" aria-hidden />
+					<span className="icon-[solar--arrow-right-up-linear] h-3 w-3 shrink-0 opacity-70" aria-hidden />
 				</div>
-			</NewSessionPicker.Trigger>
-			<NewSessionPicker.Content>
-				{searchVisible && (
-					<NewSessionPicker.Search
-						value={query}
-						onValueChange={setQuery}
-						placeholder={t("newSession.agentSelector.searchPlaceholder")}
-					/>
-				)}
-				<NewSessionPicker.Viewport>
-					{selectedKey && <NewSessionPicker.Clear>{t("newSession.agentSelector.clear")}</NewSessionPicker.Clear>}
-					{loading ? (
-						<NewSessionPicker.Loading>{t("newSession.agentSelector.loading")}</NewSessionPicker.Loading>
-					) : error ? (
-						<>
-							<NewSessionPicker.Error>{t("newSession.agentSelector.error")}</NewSessionPicker.Error>
-							<button
-								type="button"
-								className="flex w-full items-center rounded-md px-2 py-[5px] text-left text-[12px] text-foreground hover:bg-accent"
-								onClick={() => void load()}
-							>
-								{t("newSession.agentSelector.retry")}
-							</button>
-						</>
-					) : nothingVisible ? (
-						<NewSessionPicker.Group>
-							<NewSessionPicker.Empty>{t("newSession.agentSelector.empty")}</NewSessionPicker.Empty>
-						</NewSessionPicker.Group>
-					) : (
-						<>
-							{visibleTeams.length > 0 && (
-								<NewSessionPicker.Group label={t("newSession.agentSelector.groupTeams")}>
-									{visibleTeams.map(renderOption)}
-								</NewSessionPicker.Group>
-							)}
-							{visibleAgents.length > 0 && (
-								<NewSessionPicker.Group label={t("newSession.agentSelector.groupAgents")}>
-									{visibleAgents.map(renderOption)}
-								</NewSessionPicker.Group>
-							)}
-						</>
-					)}
-				</NewSessionPicker.Viewport>
-			</NewSessionPicker.Content>
-		</NewSessionPicker.Root>
+			</DialogPrimitive.Trigger>
+			<StageDialogContent
+				closeLabel={t("newSession.agentSelector.close")}
+				onOpenAutoFocus={(event) => {
+					// 有搜索框时让它接住焦点，方便直接打字；没有时不要把焦点环落在第一张卡片上。
+					if (!searchVisible) event.preventDefault();
+				}}
+				artwork={
+					<>
+						<DialogPrimitive.Title className="sr-only">{t("newSession.agentSelector.pick")}</DialogPrimitive.Title>
+						<DialogPrimitive.Description className="sr-only">{triggerLabel}</DialogPrimitive.Description>
+						<StagePickerListView
+							status={loading ? "loading" : error ? "error" : "ready"}
+							sections={[
+								{ label: t("newSession.agentSelector.groupTeams"), options: visibleTeams.map(toStageOption) },
+								{ label: t("newSession.agentSelector.groupAgents"), options: visibleAgents.map(toStageOption) },
+							]}
+							labels={{
+								searchPlaceholder: t("newSession.agentSelector.searchPlaceholder"),
+								clear: t("newSession.agentSelector.clear"),
+								empty: t("newSession.agentSelector.empty"),
+								loading: t("newSession.agentSelector.loading"),
+								error: t("newSession.agentSelector.error"),
+								retry: t("newSession.agentSelector.retry"),
+							}}
+							searchVisible={searchVisible}
+							query={query}
+							clearVisible={selectedKey !== null}
+							onQueryChange={setQuery}
+							onSelect={handleSelect}
+							onRetry={() => void load()}
+						/>
+					</>
+				}
+			/>
+		</DialogPrimitive.Root>
 	);
+}
+
+function toStageOption(option: NewSessionTargetOption): StagePickerOptionView {
+	return {
+		key: option.targetKey,
+		title: option.title,
+		selected: option.selected,
+		...(option.subtitle ? { subtitle: option.subtitle } : {}),
+		...(option.avatarUrls ? { avatarUrls: option.avatarUrls } : {}),
+	};
 }

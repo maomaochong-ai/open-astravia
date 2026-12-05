@@ -30,7 +30,18 @@ describe("NewSessionAgentSelector", () => {
 		});
 	}
 
-	beforeEach(() => mockCatalog());
+	beforeEach(() => {
+		mockCatalog();
+		// 浮层里的列表靠 ResizeObserver 判断要不要渐隐，jsdom 没有它。
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe(): void {}
+				unobserve(): void {}
+				disconnect(): void {}
+			},
+		);
+	});
 
 	function Harness({ onSelect }: { onSelect: (key: NewSessionTargetKey | null) => void }): JSX.Element {
 		const [selectedKey, setSelectedKey] = useState<NewSessionTargetKey | null>(null);
@@ -55,10 +66,11 @@ describe("NewSessionAgentSelector", () => {
 		await user.click(trigger);
 
 		const option = await screen.findByRole("option", { name: new RegExp(team.name) });
-		const optionStack = option.querySelector('[data-avatar-stack="true"]');
-		expect(optionStack).not.toBeNull();
-		expect(optionStack?.querySelectorAll("img")).toHaveLength(3);
-		expect(optionStack?.querySelector('[data-avatar-overflow="1"]')?.textContent).toBe("+1");
+		// 浮层里团队用 2×2 拼贴：四位成员正好铺满，不需要 +n。
+		const optionMosaic = option.querySelector('[data-avatar-mosaic="true"]');
+		expect(optionMosaic).not.toBeNull();
+		expect(optionMosaic?.querySelectorAll("img")).toHaveLength(4);
+		expect(optionMosaic?.querySelector("[data-avatar-overflow]")).toBeNull();
 
 		await user.click(option);
 		expect(onSelect).toHaveBeenCalledWith(teamTargetKey(team.id));
@@ -83,6 +95,25 @@ describe("NewSessionAgentSelector", () => {
 		const selectedTrigger = screen.getByRole("button", { name: "newSession.agentSelector.switchTitle" });
 		expect(within(selectedTrigger).getByText(agent.name)).toBeDefined();
 		expect(selectedTrigger.querySelectorAll("img")).toHaveLength(1);
+	});
+
+	it("marks the current pick when the stage reopens and offers to clear it", async () => {
+		const onSelect = vi.fn();
+		const user = userEvent.setup();
+		render(<Harness onSelect={onSelect} />);
+
+		await user.click(screen.getByRole("button", { name: "newSession.agentSelector.pickTitle" }));
+		expect(screen.queryByRole("button", { name: "newSession.agentSelector.clear" })).toBeNull();
+		await user.click(await screen.findByRole("option", { name: new RegExp(agent.name) }));
+
+		await user.click(screen.getByRole("button", { name: "newSession.agentSelector.switchTitle" }));
+		const picked = await screen.findByRole("option", { name: new RegExp(agent.name) });
+		expect(picked.getAttribute("aria-selected")).toBe("true");
+		expect(screen.getByRole("option", { name: new RegExp(team.name) }).getAttribute("aria-selected")).toBe("false");
+
+		await user.click(screen.getByRole("button", { name: "newSession.agentSelector.clear" }));
+		expect(onSelect).toHaveBeenLastCalledWith(null);
+		expect(screen.getByRole("button", { name: "newSession.agentSelector.pickTitle" })).toBeDefined();
 	});
 
 	it("splits teams and agents into their own labelled groups", async () => {

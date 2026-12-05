@@ -1,4 +1,4 @@
-import { OrphanRemoteProjectGuard } from "@domains/project/components/orphan-remote/OrphanRemoteProjectGuard";
+﻿import { OrphanRemoteProjectGuard } from "@domains/project/components/orphan-remote/OrphanRemoteProjectGuard";
 import { pageHeaderRightSlotAtom } from "@shared/store/atoms";
 import { decodeNewSessionCwd } from "@shared/app-shell/new-session-route";
 import { useSearch } from "@tanstack/react-router";
@@ -34,6 +34,7 @@ function NewSessionPageContent(): JSX.Element {
 				panelTitle={model.panelTitle}
 				pinTitle={model.pinTitle}
 				pinned={model.pinned}
+				cwd={model.cwd}
 			/>
 		),
 		[
@@ -43,6 +44,7 @@ function NewSessionPageContent(): JSX.Element {
 			model.panelTitle,
 			model.pinTitle,
 			model.pinned,
+			model.cwd,
 		],
 	);
 

@@ -1,9 +1,9 @@
-import { AnimatePresence, motion } from "motion/react";
-import type { JSX, KeyboardEvent } from "react";
-import { useEffect, useRef } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popover";
+import { Button } from "@astravia-org/ui/button";
 import { cn } from "@astravia-org/ui/utils";
-import { ThemeSurface } from "../appearance/ThemeSurface";
+import { Dialog } from "radix-ui";
+import type { JSX, KeyboardEvent } from "react";
+import { StageDialogContent } from "../shared/StageDialogContent";
+import { StagePickerListView } from "./StagePickerListView";
 
 export interface ProjectSelectorOptionView {
 	readonly cwd: string;
@@ -25,6 +25,10 @@ export interface ProjectSelectorViewLabels {
 	/** 点发送后、项目正在落盘时替换 trigger 的文案。 */
 	readonly creating: string;
 	readonly triggerTitle: string;
+	/** 舞台右上角关闭按钮的读屏名称。 */
+	readonly close: string;
+	/** 舞台右侧说明栏里标题下的一句话。 */
+	readonly description: string;
 }
 
 export interface ProjectSelectorViewProps {
@@ -44,9 +48,6 @@ export interface ProjectSelectorViewProps {
 	readonly classNames?: {
 		readonly root?: string;
 		readonly trigger?: string;
-		readonly content?: string;
-		readonly contentInner?: string;
-		readonly item?: string;
 	};
 	readonly onOpenChange: (open: boolean) => void;
 	readonly onQueryChange: (query: string) => void;
@@ -60,10 +61,8 @@ export interface ProjectSelectorViewProps {
 }
 
 /**
- * 新会话页 hero 与输入框之间的项目选择器。
- *
- * 与输入框内的执行模式 / 模型选择器同构：Popover + 一条 0.12s 的 opacity 过渡，
- * 不做位移与缩放——这一行的三个 popover 必须看起来是同一套东西。
+ * 新会话页 hero 与输入框之间的项目选择器：chip 点开是舞台浮层（与切换智能体同一套），
+ * 左栏单列列出项目，右栏是说明与新建 / 打开本地项目。
  */
 export function ProjectSelectorView({
 	open,
@@ -85,12 +84,6 @@ export function ProjectSelectorView({
 	onCreateProject,
 	onOpenProject,
 }: ProjectSelectorViewProps): JSX.Element {
-	const searchRef = useRef<HTMLInputElement>(null);
-
-	useEffect(() => {
-		if (open && searchVisible) searchRef.current?.focus();
-	}, [open, searchVisible]);
-
 	const triggerLabel = creating ? labels.creating : (selectedName ?? labels.placeholder);
 	const triggerIcon = pendingCreate
 		? "icon-[solar--add-folder-linear]"
@@ -117,18 +110,18 @@ export function ProjectSelectorView({
 
 	return (
 		<div className={cn("min-w-0", className, classNames?.root)}>
-			<Popover open={open} onOpenChange={creating ? undefined : onOpenChange}>
-				<PopoverTrigger asChild>
+			<Dialog.Root open={open} onOpenChange={creating ? undefined : onOpenChange}>
+				<Dialog.Trigger asChild>
 					<button
 						type="button"
 						disabled={creating}
 						title={labels.triggerTitle}
 						aria-label={labels.triggerTitle}
 						className={cn(
-							// 与同一行的模式切换、智能体选择共用 card 底色：半透明底会透出背景纹理，
-							// 三枚 chip 看起来像浮在页面上而不是一组控件。
-							"no-drag flex h-7 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-lg bg-card px-2.5 text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-60",
-							open ? "bg-accent text-foreground" : "text-foreground hover:bg-accent",
+							// 与同一行的模式切换、智能体选择共用实色底：半透明底会透出背景纹理，
+							// 浅色下 card 又与页面背景几乎同亮，所以浅色用深一档的 muted。
+							"no-drag flex h-7 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-lg bg-muted px-2.5 dark:bg-card text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-60",
+							open ? "bg-accent text-foreground dark:bg-accent" : "text-foreground hover:bg-accent",
 							!selectedName && !creating && "text-muted-foreground/80 hover:text-foreground",
 							classNames?.trigger,
 						)}
@@ -140,115 +133,57 @@ export function ProjectSelectorView({
 								{labels.pendingHint}
 							</span>
 						)}
-						<span className="icon-[solar--alt-arrow-down-linear] h-3 w-3 shrink-0 opacity-70" aria-hidden />
+						<span className="icon-[solar--arrow-right-up-linear] h-3 w-3 shrink-0 opacity-70" aria-hidden />
 					</button>
-				</PopoverTrigger>
-				<AnimatePresence>
-					{open && (
-						<PopoverContent
-							forceMount
-							asChild
-							side="bottom"
-							align="start"
-							sideOffset={6}
-							className={cn(
-								"w-[228px] gap-0 overflow-visible rounded-lg border border-border p-0",
-								classNames?.content,
-							)}
-							style={{ animation: "none" }}
-						>
-							<motion.div
-								initial={{ opacity: 0 }}
-								animate={{ opacity: 1 }}
-								exit={{ opacity: 0 }}
-								transition={{ duration: 0.12, ease: "easeOut" }}
-								className="relative overflow-visible rounded-[inherit]"
-							>
-								<ThemeSurface slot="chat.projectSelectorMenu" />
-								<div className={cn("relative z-10 rounded-[inherit] p-1", classNames?.contentInner)}>
-									{searchVisible && (
-										<input
-											ref={searchRef}
-											type="text"
-											value={query}
-											onChange={(event) => onQueryChange(event.target.value)}
-											onKeyDown={handleSearchKeyDown}
-											placeholder={labels.searchPlaceholder}
-											aria-label={labels.searchPlaceholder}
-											className="mb-1 w-full rounded-md border border-border bg-background px-2 py-1 text-[12px] text-foreground outline-none placeholder:text-muted-foreground/50 focus:border-input"
-										/>
-									)}
-									<div className="max-h-[260px] overflow-y-auto">
-										<button
-											type="button"
-											onClick={() => onSelect(null)}
-											className={cn(
-												"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-												classNames?.item,
-											)}
-										>
-											<span className="icon-[solar--close-circle-linear] h-3.5 w-3.5 shrink-0" aria-hidden />
-											<span className="truncate">{labels.clear}</span>
-										</button>
-										{options.length === 0 ? (
-											<p className="px-2 py-2 text-[12px] text-muted-foreground/70">{labels.empty}</p>
-										) : (
-											options.map((option, index) => (
-												<button
-													key={option.cwd}
-													type="button"
-													title={option.name}
-													onClick={() => onSelect(option.cwd)}
-													className={cn(
-														"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium transition-colors",
-														option.selected || index === highlightIndex
-															? "bg-accent text-foreground"
-															: "text-foreground hover:bg-accent",
-														classNames?.item,
-													)}
-												>
-													<span className="icon-[solar--folder-linear] h-3.5 w-3.5 shrink-0" aria-hidden />
-													<span className="truncate">{option.name}</span>
-													{option.selected && (
-														<span
-															className="icon-[solar--check-circle-linear] ml-auto h-3.5 w-3.5 shrink-0 text-primary"
-															aria-hidden
-														/>
-													)}
-												</button>
-											))
-										)}
-									</div>
-									<div className="mt-1 border-t border-border pt-1">
-										<button
-											type="button"
-											onClick={onCreateProject}
-											className={cn(
-												"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium text-foreground transition-colors hover:bg-accent",
-												classNames?.item,
-											)}
-										>
-											<span className="icon-[solar--add-folder-linear] h-3.5 w-3.5 shrink-0" aria-hidden />
-											<span className="truncate">{labels.newProject}</span>
-										</button>
-										<button
-											type="button"
-											onClick={onOpenProject}
-											className={cn(
-												"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium text-foreground transition-colors hover:bg-accent",
-												classNames?.item,
-											)}
-										>
-											<span className="icon-[solar--folder-open-linear] h-3.5 w-3.5 shrink-0" aria-hidden />
-											<span className="truncate">{labels.openProject}</span>
-										</button>
-									</div>
-								</div>
-							</motion.div>
-						</PopoverContent>
-					)}
-				</AnimatePresence>
-			</Popover>
+				</Dialog.Trigger>
+				<StageDialogContent
+					closeLabel={labels.close}
+					onOpenAutoFocus={(event) => {
+						// 有搜索框时让它接住焦点，方便直接打字；没有时不要把焦点环落在第一张卡片上。
+						if (!searchVisible) event.preventDefault();
+					}}
+					artwork={
+						<StagePickerListView
+							sections={[
+								{
+									listLabel: labels.placeholder,
+									options: options.map((option, index) => ({
+										key: option.cwd,
+										title: option.name,
+										icon: "icon-[solar--folder-linear]",
+										selected: option.selected,
+										highlighted: index === highlightIndex,
+									})),
+								},
+							]}
+							labels={{
+								searchPlaceholder: labels.searchPlaceholder,
+								clear: labels.clear,
+								empty: labels.empty,
+							}}
+							searchVisible={searchVisible}
+							query={query}
+							clearVisible={selectedName !== null}
+							onQueryChange={onQueryChange}
+							onSearchKeyDown={handleSearchKeyDown}
+							onSelect={onSelect}
+						/>
+					}
+				>
+					<Dialog.Title className="text-[20px] font-semibold text-foreground">{labels.placeholder}</Dialog.Title>
+					<Dialog.Description className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+						{labels.description}
+					</Dialog.Description>
+					<Button variant="primary" className="mt-7 w-full" onClick={onCreateProject}>
+						<span className="icon-[solar--add-folder-linear] h-4 w-4" aria-hidden />
+						{labels.newProject}
+					</Button>
+					<Button variant="field" className="mt-2 w-full" onClick={onOpenProject}>
+						<span className="icon-[solar--folder-open-linear] h-4 w-4" aria-hidden />
+						{labels.openProject}
+					</Button>
+				</StageDialogContent>
+			</Dialog.Root>
 		</div>
 	);
 }
