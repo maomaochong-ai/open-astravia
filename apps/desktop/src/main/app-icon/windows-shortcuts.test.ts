@@ -78,7 +78,7 @@ describe("syncWindowsShortcutIcons", () => {
 		let refreshed = 0;
 
 		const result = await syncWindowsShortcutIcons({
-			iconSourcePath: "C:/app/resources/build/app-icon-icos/coding.ico",
+			iconSourcePath: "C:/app/resources/build/icons/pixel/coding.ico",
 			userDataDir: "C:/tmp/astravia-user-data",
 			appExecutables: ["Astravia.exe"],
 			directories: ["C:/pin"],
@@ -95,7 +95,7 @@ describe("syncWindowsShortcutIcons", () => {
 
 		// 图标落到稳定路径（不是版本目录），快捷方式才有长期有效的指向。
 		expect(copied).toEqual([
-			["C:/app/resources/build/app-icon-icos/coding.ico", join("C:/tmp/astravia-user-data", "app-icon.ico")],
+			["C:/app/resources/build/icons/pixel/coding.ico", join("C:/tmp/astravia-user-data", "app-icon.ico")],
 		]);
 		expect(runs).toHaveLength(1);
 		expect(runs[0]).toContain(`${join("C:/tmp/astravia-user-data", "app-icon.ico")},0`);
@@ -106,7 +106,7 @@ describe("syncWindowsShortcutIcons", () => {
 	it("does not refresh the icon cache when nothing was rewritten", async () => {
 		let refreshed = 0;
 		const result = await syncWindowsShortcutIcons({
-			iconSourcePath: "C:/app/resources/build/app-icon-icos/sleep.ico",
+			iconSourcePath: "C:/app/resources/build/icons/pixel/sleep.ico",
 			userDataDir: "C:/tmp/astravia-user-data",
 			appExecutables: ["Astravia.exe"],
 			directories: [],

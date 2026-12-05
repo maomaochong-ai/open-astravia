@@ -3,20 +3,34 @@
  * 启动时 `applyAppIcon` 套用一次。
  *
  * 运行时只能换 Dock / 窗口图标；访达里 `.app` 文件的图标与安装包图标由打包决定，这里改不了。
+ *
+ * Windows 多一层：任务栏按钮的图标不只看 `BrowserWindow.setIcon`，还会看窗口绑定的
+ * AppUserModelID 所指向的图标路径。固定项读的是快捷方式自己的 IconLocation，
+ * 两者都不随 setIcon 变，所以换图标时要额外同步（见 windows-shortcuts）。
  */
 
 import { basename, join } from "node:path";
 import { app, BrowserWindow, type NativeImage, nativeImage } from "electron";
-import { APP_ICON_DEFAULT, type AppIconId, appIconFileSuffix, normalizeAppIconId } from "../../shared/app-icon.js";
+import {
+	APP_ICON_DEFAULT,
+	APP_USER_MODEL_ID,
+	type AppIconId,
+	appIconAssetDir,
+	appIconFileSuffix,
+	appIconIcoFile,
+	normalizeAppIconId,
+} from "../../shared/app-icon.js";
 import { readAppIconIdSync, updateDesktopConfig } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
-import { shortcutDirectories, syncWindowsShortcutIcons } from "./windows-shortcuts.js";
+import { shortcutDirectories, stableAppIconPath, syncWindowsShortcutIcons } from "./windows-shortcuts.js";
 
 export const APP_ICON_CHANGED_CHANNEL = "astravia:app-icon:changed";
 
 const buildDir = app.isPackaged ? join(process.resourcesPath, "build") : join(process.cwd(), "build");
 
 let currentId: AppIconId | undefined;
+/** 本进程是否用 setIcon 覆盖过 Dock 图标。 */
+let dockIconOverridden = false;
 
 export function getAppIconId(): AppIconId {
 	currentId ??= normalizeAppIconId(readAppIconIdSync());
@@ -26,10 +40,10 @@ export function getAppIconId(): AppIconId {
 /** 出厂图标走打包默认（Dock 用 icon-dock.png，自带 824 本体与边距），返回 undefined 表示「用默认」。 */
 function appIconImage(id: AppIconId): NativeImage | undefined {
 	if (id === APP_ICON_DEFAULT) return undefined;
-	// Dock / 任务栏不会给 setIcon 的图片加遮罩，所以三套取景各自准备好：macOS 用带 8.6%
-	// 边距的 `-mac` 贴 Apple 网格；Windows 用贴满画布的 `-win`，否则任务栏图标会比
-	// 周围应用小一圈；Linux 桌面环境对圆角处理不一致，同样用贴满版。
-	const image = nativeImage.createFromPath(join(buildDir, "app-icons", `${id}${appIconFileSuffix()}.png`));
+	// Dock / 任务栏都不会给 setIcon 的图片加遮罩，所以每个图标都按平台取好景：
+	// macOS 用自带留白的 `-mac`，其余平台用自带圆角的 `-round`。
+	const dir = appIconAssetDir(id);
+	const image = nativeImage.createFromPath(join(buildDir, dir, `${id}${appIconFileSuffix(id)}.png`));
 	return image.isEmpty() ? undefined : image;
 }
 
@@ -38,12 +52,40 @@ export function getWindowIconOverride(): NativeImage | undefined {
 	return process.platform === "darwin" ? undefined : appIconImage(getAppIconId());
 }
 
-/** 把当前图标套到 Dock（macOS）与所有已开窗口（Windows / Linux）。 */
+/**
+ * Windows 任务栏按钮的图标绑定。
+ *
+ * 光靠 `setIcon` 不够：任务栏按钮与固定项优先取 AppUserModelID 对应的图标路径。
+ * 这里把当前选中图标的 .ico 指向稳定路径（与快捷方式同步的是同一份），
+ * 窗口一创建就绑定上；换图标时重新绑一次即可。
+ */
+function bindWindowsTaskbarIcon(win: BrowserWindow): void {
+	if (process.platform !== "win32" || win.isDestroyed()) return;
+	// 只给 appIconPath：图标由同步好的稳定 .ico 提供，换图标后重新绑一次即可生效。
+	win.setAppDetails({
+		appId: APP_USER_MODEL_ID,
+		appIconPath: stableAppIconPath(app.getPath("userData")),
+		appIconIndex: 0,
+	});
+}
+
 export function applyAppIcon(): void {
 	const id = getAppIconId();
 	const image = appIconImage(id);
+	// 稳定 .ico 由调用方在套用前先落盘（见 `prepareWindowsAppIcon`）：任务栏按钮只认那个
+	// 路径，若在它还是上一版时就绑定，重启后看到的就是旧图标。
 	if (process.platform === "darwin") {
-		app.dock?.setIcon(image ?? nativeImage.createFromPath(join(buildDir, "icon-dock.png")));
+		if (image) {
+			dockIconOverridden = true;
+			app.dock?.setIcon(image);
+		} else if (!app.isPackaged) {
+			// 开发态没有我们的 .app 包，Dock 只能手动给图。
+			app.dock?.setIcon(nativeImage.createFromPath(join(buildDir, "icon-dock.png")));
+		} else if (dockIconOverridden) {
+			// 出厂图标由系统按 Assets.car 绘制，不能自己 setIcon；从自定义切回时清掉覆盖。
+			dockIconOverridden = false;
+			app.dock?.setIcon(nativeImage.createEmpty());
+		}
 		return;
 	}
 	const fallback = nativeImage.createFromPath(join(buildDir, process.platform === "win32" ? "icon.ico" : "icon.png"));
@@ -53,7 +95,10 @@ export function applyAppIcon(): void {
 		getAppLogger("app-icon").warn("fallback window icon is empty", { platform: process.platform, buildDir });
 	}
 	for (const win of BrowserWindow.getAllWindows()) {
-		if (!win.isDestroyed()) win.setIcon(image ?? fallback);
+		if (win.isDestroyed()) continue;
+		win.setIcon(image ?? fallback);
+		// 任务栏按钮读的是 AppUserModelID 指向的图标，光 setIcon 改不了它。
+		bindWindowsTaskbarIcon(win);
 	}
 }
 
@@ -71,7 +116,7 @@ async function syncWindowsShortcuts(id: AppIconId): Promise<void> {
 	const executables = app.isPackaged ? ["Astravia.exe"] : [basename(process.execPath)];
 	try {
 		await syncWindowsShortcutIcons({
-			iconSourcePath: join(buildDir, "app-icon-icos", `${id}.ico`),
+			iconSourcePath: join(buildDir, appIconIcoFile(id)),
 			userDataDir: app.getPath("userData"),
 			appExecutables: executables,
 			directories: shortcutDirectories(),
@@ -82,15 +127,23 @@ async function syncWindowsShortcuts(id: AppIconId): Promise<void> {
 	}
 }
 
-/** 设置图标：立即生效、广播给所有窗口，再落盘。返回实际生效的 id。 */
+/**
+ * 启动阶段：把用户选中的图标先落成稳定 `.ico`，再由调用方 `applyAppIcon()` 绑定。
+ * 分开两步是因为绑定是同步的，而写文件是异步的——先绑会指向上一版图标。
+ */
+export async function prepareWindowsAppIcon(): Promise<void> {
+	if (process.platform !== "win32") return;
+	await syncWindowsShortcuts(getAppIconId());
+}
+
 export async function setAppIconId(value: unknown): Promise<AppIconId> {
 	const next = normalizeAppIconId(value);
 	if (next === getAppIconId()) return next;
 	currentId = next;
-	applyAppIcon();
-	// 固定到任务栏的按钮与桌面快捷方式读的是快捷方式自己的 IconLocation，
-	// setIcon 改了它们也不会跟着变，这里把选中图标落成稳定 .ico 再改写指向。
+	// 先把选中图标落成稳定 .ico，再套用：任务栏按钮绑的是那个路径，
+	// 反过来先绑定就会先指向上一版图标，要等下次切换才正。
 	if (process.platform === "win32") await syncWindowsShortcuts(next);
+	applyAppIcon();
 	for (const win of BrowserWindow.getAllWindows()) {
 		if (!win.isDestroyed()) win.webContents.send(APP_ICON_CHANGED_CHANNEL, next);
 	}

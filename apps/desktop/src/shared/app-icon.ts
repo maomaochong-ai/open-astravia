@@ -1,13 +1,35 @@
 /**
  * 应用图标（设置 → 外观 → 应用图标）。
  *
- * 主进程持久化并套用，renderer 只读写同一个 id；预览图与打包用的图标资源
- * 分别位于 `settings/assets/app-icons/` 与 `build/app-icons/`。
+ * 主进程持久化并套用，renderer 只读写同一个 id。图标按设置页的三个分组分目录，
+ * 一个分组一个目录，png 源图与 Windows 的 `.ico` 产物同组存放：
+ * - 经典：`build/icons/classic/`，出厂图标（`default`）与配色变体；
+ * - 动物：`build/icons/animals/`，黑底毛绒动物头像；
+ * - 像素：`build/icons/pixel/`，按工作内容挑的像素白鼬。
+ *
+ * 每个分组目录里放 `<id>{,-mac,-round}.png` 与 `<id>.ico`；`default` 没有 png（出厂图标
+ * 直接用 `build/icon.*`），只有从它复制来的 `default.ico`。
+ *
+ * 设置页预览图与打包用的图标资源是两套，预览图在 `settings/assets/app-icons/`。
  */
 
-/** 可选图标：`default` 是出厂图标，其余是场景图标（图片在 `build/app-icons/<id>.png`）。 */
-export const APP_ICON_IDS = [
-	"default",
+/** 经典组：出厂图标与配色变体。`default` 是出厂图标（蓝底眼镜水滴），固定排在第一枚。 */
+export const CLASSIC_APP_ICON_IDS = ["default", "red", "black", "light", "dark", "binary"] as const;
+
+/** 动物组：黑底毛绒动物头像（柯基、猫头鹰、狐狸等）。 */
+export const ANIMALS_APP_ICON_IDS = [
+	"router",
+	"researcher",
+	"architect",
+	"executor",
+	"auditor",
+	"optimizer",
+	"synthesizer",
+	"translator",
+] as const;
+
+/** 像素组：按工作内容挑的像素白鼬。 */
+export const PIXEL_APP_ICON_IDS = [
 	"coding",
 	"design",
 	"work",
@@ -20,30 +42,59 @@ export const APP_ICON_IDS = [
 	"sleep",
 ] as const;
 
+export const APP_ICON_IDS = [...CLASSIC_APP_ICON_IDS, ...ANIMALS_APP_ICON_IDS, ...PIXEL_APP_ICON_IDS] as const;
+
 export type AppIconId = (typeof APP_ICON_IDS)[number];
 
+export type AppIconGroupId = "classic" | "animals" | "pixel";
+
+/** 设置页按这三组做分段切换，`default` 属于经典组。 */
+export const APP_ICON_GROUPS = [
+	{ id: "classic", icons: CLASSIC_APP_ICON_IDS },
+	{ id: "animals", icons: ANIMALS_APP_ICON_IDS },
+	{ id: "pixel", icons: PIXEL_APP_ICON_IDS },
+] as const satisfies readonly { id: AppIconGroupId; icons: readonly AppIconId[] }[];
+
 export const APP_ICON_DEFAULT: AppIconId = "default";
+
+/**
+ * Windows 任务栏身份。必须与 electron-builder 的 `appId`、安装器快捷方式的 AppUserModelID
+ * 保持同一值：三处不一致时任务栏会把同一个应用当成两个，图标与固定项都会对不上。
+ */
+export const APP_USER_MODEL_ID = "com.astravia.desktop";
 
 export function isAppIconId(value: unknown): value is AppIconId {
 	return typeof value === "string" && (APP_ICON_IDS as readonly string[]).includes(value);
 }
 
 /** 未知或缺失的值回落默认，兼容将来删减图标后的旧配置。 */
-
 export function normalizeAppIconId(value: unknown): AppIconId {
 	return isAppIconId(value) ? value : APP_ICON_DEFAULT;
+}
+
+export function appIconGroupId(id: AppIconId): AppIconGroupId {
+	if ((CLASSIC_APP_ICON_IDS as readonly string[]).includes(id)) return "classic";
+	if ((ANIMALS_APP_ICON_IDS as readonly string[]).includes(id)) return "animals";
+	return "pixel";
+}
+
+/** 图标资源所在目录：一个设置页分组一个目录。 */
+export function appIconAssetDir(id: AppIconId): `icons/${AppIconGroupId}` {
+	return `icons/${appIconGroupId(id)}`;
+}
+
+/** 同一图标的 Windows `.ico`：与它的 png 同组，换图标时直接取这一份。 */
+export function appIconIcoFile(id: AppIconId): `icons/${AppIconGroupId}/${AppIconId}.ico` {
+	return `${appIconAssetDir(id)}/${id}.ico`;
 }
 
 /**
  * 图标文件名的平台后缀。
  *
- * 三套取景对应三个平台的排版规则：
- * - `-win`：圆角瓦片贴满画布（Windows 任务栏/桌面不做额外留白，留白会显得小一圈）
- * - `-mac`：瓦片留 8.6% 边距，贴 Apple 图标网格
- * - 无后缀：Linux 桌面环境对圆角处理不一致，用同 `-win` 的贴满版本
+ * Dock、Windows 任务栏与 Linux 窗口图标都不会给 `setIcon` 的图片加遮罩，所以每个图标都按平台取好景：
+ * - `-mac`：瓦片留边距，贴 Apple 图标网格；
+ * - `-round`：自带圆角的贴满版本，Windows 任务栏与 Linux 窗口都用它。
  */
-export function appIconFileSuffix(platform: NodeJS.Platform = process.platform): "" | "-win" | "-mac" {
-	if (platform === "win32") return "-win";
-	if (platform === "darwin") return "-mac";
-	return "";
+export function appIconFileSuffix(_id: AppIconId, platform: NodeJS.Platform = process.platform): "-round" | "-mac" {
+	return platform === "darwin" ? "-mac" : "-round";
 }

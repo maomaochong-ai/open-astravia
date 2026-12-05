@@ -1,6 +1,7 @@
 export function resolveBuildResourceFilters(families) {
-	// 应用图标：设置里选中的场景图标要在运行时从 resources/build/app-icons 读取。
-	const filters = new Set(["pet/**/*", "app-icons/**/*", "app-icon-icos/**/*"]);
+	// 应用图标：设置里选中的图标要在运行时从 resources/build 读取。
+	// 按设置页的三个分组分目录，png 源图与 Windows 的 .ico 都在组里。
+	const filters = new Set(["pet/**/*", "icons/**/*"]);
 	if (families.has("darwin")) {
 		filters.add("icon.icns");
 		filters.add("icon.png");

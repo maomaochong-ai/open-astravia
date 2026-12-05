@@ -123,7 +123,8 @@ electron-builder 阶段设置，否则编译产物与打包资源可能不一致
 
 - `coding-agent`: 排除 `**/*.map`
 - `vendor`: 排除 `**/*.pdb`
-- `build`: 按目标平台只复制运行时会查找的图标文件，桌宠资源 `pet/**/*` 保留。
+- `build`: 按目标平台只复制运行时会查找的图标文件；应用图标集中在 `icons/**`（按设置页三个分组分子目录，
+  png 源图与 Windows 的 `.ico` 同组），桌宠资源 `pet/**/*` 保留。
 - `sandbox`: 按目标平台只复制对应沙箱运行时，Windows 包不带 Linux `bwrap`，Linux 包不带 Windows sandbox host。
 
 原因：
@@ -217,6 +218,8 @@ bun run package:win:msi
 bun run package:win:zip
 bun run package:win:portable
 ```
+
+Windows ARM64 用 `bun run package:win:arm64`，同样一次生成 Inno、MSI 和 ZIP，产物名带 `win-arm64`。它必须在 ARM64 Windows 主机上原生构建：node-pty 等原生依赖只按主机架构安装，跨架构构建会悄悄缺包。ARM64 包不带语音输入（`sherpa-onnx` 只有 x64 版），Windows 沙箱目前只发布了 x64 二进制，在 ARM64 上靠系统的 x64 仿真运行。
 
 这些入口也都有 `:test` 变体，原有 `dist:win:*` 是兼容别名。`latest.yml` 始终只引用支持现有版本目录切换和差分更新的 Inno 安装器；MSI 与 ZIP 是同版本的补充分发制品，不会改写自动更新清单。
 
