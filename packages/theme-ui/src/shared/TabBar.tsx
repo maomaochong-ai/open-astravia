@@ -565,6 +565,15 @@ export function TabBar<T extends string>({
 	const [overflowKeys, setOverflowKeys] = useState<T[]>([]);
 	const responsive = onOverflowChange != null;
 
+	// 页签数组与选中项每次父级渲染都可能是新引用（面板的 metaById 每帧重建 Map）。
+	// 若让 recompute 直接依赖它们，effect 会随之重跑：拆掉 ResizeObserver 再挂上、
+	// 并立刻同步读 offsetWidth 重算一遍——没有尺寸变化也会持续强制布局，页签栏看起来在抖。
+	// 把这两个值放进 ref，recompute 只由尺寸变化驱动。
+	const renderItemsRef = useRef(renderItems);
+	renderItemsRef.current = renderItems;
+	const activeValueRef = useRef(value);
+	activeValueRef.current = value;
+
 	const recompute = useCallback(() => {
 		const row = rowRef.current;
 		const mz = measureRef.current;
@@ -578,15 +587,22 @@ export function TabBar<T extends string>({
 			if (k != null) widths.set(k, c.offsetWidth);
 		}
 		const widthOf = (key: T) => (widths.get(key) ?? 0) + TAB_GAP;
-		const next = computeOverflow(renderItems, value, avail, widthOf);
+		const next = computeOverflow(renderItemsRef.current, activeValueRef.current, avail, widthOf);
 		setOverflowKeys((prev) => (sameKeys(prev, next) ? prev : next));
-	}, [renderItems, value]);
+	}, []);
+
+	// 页签集合或选中项变了要重算溢出，但不必重建 ResizeObserver。
+	// 依赖 key 序列而不是数组引用：父级每帧换一份新 items 时序列不变，就不该再量一次。
+	const itemKeys = renderItems.map((item) => item.key).join("\u0000");
+	useEffect(() => {
+		if (!responsive) return;
+		recompute();
+	}, [responsive, itemKeys, value, recompute]);
 
 	useEffect(() => {
 		if (!responsive) return;
 		const row = rowRef.current;
 		if (!row) return;
-		recompute();
 		const scheduleRecompute = () => {
 			if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
 			rafRef.current = requestAnimationFrame(() => {

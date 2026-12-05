@@ -425,6 +425,10 @@
 			"types": "./src/chat/NewSessionPicker.tsx",
 			"import": "./src/chat/NewSessionPicker.tsx"
 		},
+		"./chat/StagePickerListView": {
+			"types": "./src/chat/StagePickerListView.tsx",
+			"import": "./src/chat/StagePickerListView.tsx"
+		},
 		"./chat/ProgressGroupView": {
 			"types": "./src/chat/ProgressGroupView.tsx",
 			"import": "./src/chat/ProgressGroupView.tsx"
@@ -609,6 +613,10 @@
 			"types": "./src/overlays/ConfirmDialogView.tsx",
 			"import": "./src/overlays/ConfirmDialogView.tsx"
 		},
+		"./overlays/SplashPanel": {
+			"types": "./src/overlays/SplashPanel.tsx",
+			"import": "./src/overlays/SplashPanel.tsx"
+		},
 		"./overlays/KnowledgeDropOverlayView": {
 			"types": "./src/overlays/KnowledgeDropOverlayView.tsx",
 			"import": "./src/overlays/KnowledgeDropOverlayView.tsx"
@@ -689,9 +697,9 @@
 			"types": "./src/project/SessionRowView.tsx",
 			"import": "./src/project/SessionRowView.tsx"
 		},
-		"./project/SidebarProjectsSectionView": {
-			"types": "./src/project/SidebarProjectsSectionView.tsx",
-			"import": "./src/project/SidebarProjectsSectionView.tsx"
+		"./project/SidebarProjectDisclosure": {
+			"types": "./src/project/SidebarProjectDisclosure.tsx",
+			"import": "./src/project/SidebarProjectDisclosure.tsx"
 		},
 		"./project/types": {
 			"types": "./src/project/types.ts",
@@ -816,6 +824,10 @@
 		"./sidebar/SidebarFilterSelectView": {
 			"types": "./src/sidebar/SidebarFilterSelectView.tsx",
 			"import": "./src/sidebar/SidebarFilterSelectView.tsx"
+		},
+		"./sidebar/SidebarSectionActionButton": {
+			"types": "./src/sidebar/SidebarSectionActionButton.tsx",
+			"import": "./src/sidebar/SidebarSectionActionButton.tsx"
 		},
 		"./sidebar/SidebarSectionTriggerLabel": {
 			"types": "./src/sidebar/SidebarSectionTriggerLabel.tsx",

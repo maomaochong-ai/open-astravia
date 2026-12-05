@@ -11,6 +11,8 @@ export interface ResizeHandleProps {
 	onResizeStart?: () => void;
 	onResize: (delta: number) => void;
 	onResizeEnd?: () => void;
+	/** 双击把手：宿主把尺寸恢复成默认值。 */
+	onReset?: () => void;
 }
 
 export interface ResizeHandleAxis {
@@ -58,7 +60,7 @@ export function resizeHandleDelta(side: ResizeHandleSide, pointerDelta: number):
 	return side === "right" || side === "bottom" ? pointerDelta : -pointerDelta;
 }
 
-export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd }: ResizeHandleProps): JSX.Element {
+export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onReset }: ResizeHandleProps): JSX.Element {
 	const startRef = useRef(0);
 	const axis = resolveResizeHandleAxis(side);
 
@@ -125,6 +127,7 @@ export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd }: Res
 		<div
 			data-resize-handle={side}
 			onPointerDown={onPointerDown}
+			onDoubleClick={onReset}
 			className={`group absolute z-30 ${axis.cursorClass} ${axis.track} ${axis.edge}`}
 		>
 			<div

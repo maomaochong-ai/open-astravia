@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { AnimatePresence, motion, useAnimation } from "motion/react";
+import { useWindowActive } from "./useWindowActive";
 
 type AvatarMood = "idle" | "left" | "right" | "think" | "blink" | "bounce" | "sleep";
 
@@ -268,6 +269,8 @@ export const BotAvatar = memo(function BotAvatar({
 				: 1;
 	const showThoughtBubble = mood === "think";
 	const showSleepZ = mood === "sleep";
+	// 睡觉的「z」是无限动画：窗口不在前台时停住，别在没人看的时候继续出帧。
+	const windowActive = useWindowActive();
 
 	const button = (
 		<button
@@ -360,12 +363,16 @@ export const BotAvatar = memo(function BotAvatar({
 							fontSize: size === "lg" ? 13 : size === "md" ? 10 : 7,
 						}}
 						initial={{ opacity: 0, scale: 0.4, y: 0 }}
-						animate={{
-							opacity: [0, 1, 1, 0],
-							scale: [0.4, 1, 1.05, 0.8],
-							y: [0, -3 * f, -7 * f, -11 * f],
-							x: [0, 1 * f, -1 * f, 1 * f],
-						}}
+						animate={
+							windowActive
+								? {
+										opacity: [0, 1, 1, 0],
+										scale: [0.4, 1, 1.05, 0.8],
+										y: [0, -3 * f, -7 * f, -11 * f],
+										x: [0, 1 * f, -1 * f, 1 * f],
+									}
+								: undefined
+						}
 						// 退场必须自带有限 transition：否则会继承下方的 repeat: Infinity，
 						// 退场永远结束不了，「z」不卸载并一直以 60fps 驱动整窗重绘。
 						exit={{ opacity: 0, transition: { duration: 0.2 } }}

@@ -15,25 +15,28 @@ export interface ScrollFadeProps extends Omit<HTMLAttributes<HTMLDivElement>, "c
 	children: ReactNode;
 	/** Callback ref for the scroll element (e.g. Virtuoso customScrollParent). */
 	onScrollRef?: (el: HTMLDivElement | null) => void;
-	/** Bottom fade height in px. Default 28. */
+	/** Fade height in px. Default 28. */
 	fadeSize?: number;
+	/** Which edges fade while there is more content beyond them. Default `"bottom"`. */
+	edges?: "bottom" | "both";
 }
 
 /**
- * Scroll container that applies a bottom edge fade (via mask-image) when content
- * overflows and the user is not scrolled to the bottom — a scroll affordance
- * without showing a scrollbar.
+ * Scroll container that fades an edge (via mask-image) while more content lies beyond it —
+ * a scroll affordance without showing a scrollbar. The top edge only fades with `edges="both"`.
  */
 export function ScrollFade({
 	children,
 	className,
 	fadeSize = DEFAULT_FADE_SIZE,
+	edges = "bottom",
 	onScrollRef,
 	style,
 	...rest
 }: ScrollFadeProps): JSX.Element {
 	const [el, setEl] = useState<HTMLDivElement | null>(null);
 	const [canScrollMore, setCanScrollMore] = useState(false);
+	const [canScrollBack, setCanScrollBack] = useState(false);
 
 	const setRef = useCallback(
 		(node: HTMLDivElement | null) => {
@@ -46,12 +49,15 @@ export function ScrollFade({
 	useEffect(() => {
 		if (!el) {
 			setCanScrollMore(false);
+			setCanScrollBack(false);
 			return;
 		}
 
 		const sync = () => {
 			const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
 			setCanScrollMore((prev) => (prev === more ? prev : more));
+			const back = el.scrollTop > 1;
+			setCanScrollBack((prev) => (prev === back ? prev : back));
 		};
 
 		// 与 QuickScrollOverlay 同款合帧：高频 DOM 变动下每帧至多一次布局读取。
@@ -92,9 +98,13 @@ export function ScrollFade({
 		};
 	}, [el]);
 
-	const maskImage = canScrollMore
-		? `linear-gradient(to bottom, black 0%, black calc(100% - ${fadeSize}px), transparent 100%)`
-		: undefined;
+	const fadeTop = edges === "both" && canScrollBack;
+	const maskImage =
+		canScrollMore || fadeTop
+			? `linear-gradient(to bottom, ${fadeTop ? `transparent 0%, black ${fadeSize}px` : "black 0%"}, ${
+					canScrollMore ? `black calc(100% - ${fadeSize}px), transparent 100%` : "black 100%"
+				})`
+			: undefined;
 
 	const mergedStyle: CSSProperties = {
 		...style,
