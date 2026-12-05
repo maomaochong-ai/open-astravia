@@ -115,6 +115,13 @@ export interface CommandPanelActionItem {
 	icon?: React.ReactNode;
 	active: boolean;
 	onToggle: () => void;
+	/**
+	 * 宿主自带的模式开关（知识检索 / 计划模式 / 目标模式）。
+	 *
+	 * 这几颗不参与「更多」的收纳：它们是并列的模式，被插件动作挤出动作条后，用户开一个
+	 * 就会以为另一个丢了。插件的动作才应该先收起来。
+	 */
+	pinned?: boolean;
 }
 
 export interface CommandPanelOperationItem {
@@ -126,6 +133,48 @@ export interface CommandPanelOperationItem {
 	onSelect: () => void;
 }
 
+/** MCP 服务行；`drillable` 时行尾带箭头，选中是进入工具列表，否则直接引用整个服务。 */
+export interface CommandPanelMcpServerRow {
+	id: string;
+	label: string;
+	iconUrl?: string;
+	/** 来源小标签（如「项目」）；全局与内置不显示。 */
+	tag?: string;
+	drillable: boolean;
+	onSelect: () => void;
+}
+
+export interface CommandPanelMcpToolRow {
+	id: string;
+	label: string;
+	description?: string;
+	onSelect: () => void;
+}
+
+/**
+ * 斜杠面板里的 MCP 部分。没有它就是原来的面板（连接器宫格 + skills）。
+ * - list：服务行排在 skills 前，接在压缩操作之后的键盘序号上；
+ * - server：下钻到一个服务，整块内容换成「服务本身 + 工具」，序号从 0 起。
+ */
+export type CommandPanelMcpModel =
+	| {
+			kind: "list";
+			title: string;
+			servers: readonly CommandPanelMcpServerRow[];
+			/** 第一行服务的键盘序号。 */
+			indexOffset: number;
+	  }
+	| {
+			kind: "server";
+			server: CommandPanelMcpServerRow;
+			/** 第一行：引用整个服务时的说明文字。 */
+			serverHint: string;
+			backHint: string;
+			tools:
+				| { status: "loading"; message: string }
+				| { status: "error"; message: string }
+				| { status: "ready"; rows: readonly CommandPanelMcpToolRow[]; emptyMessage: string };
+	  };
 export interface CommandPanelProps {
 	/** 展开 / 收缩：面板是输入卡片的形态切换，不是浮层节点。 */
 	open: boolean;

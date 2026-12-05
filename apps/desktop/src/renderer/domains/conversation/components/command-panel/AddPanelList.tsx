@@ -1,4 +1,5 @@
 import { cn } from "@astravia-org/ui/utils";
+import { memo, useMemo } from "react";
 import {
 	type AddPanelEntry,
 	type AddPanelSection,
@@ -19,7 +20,7 @@ import type { CommandPanelLabels, CommandPanelOperationItem } from "./types";
  * 它只是一批可点的东西。默认给某一行上选中底会被读成「这个已经选好了」，而且每次
  * hover 换行都像在列表里移动焦点。选中只由键盘产生。
  */
-function EntryRow({
+const EntryRow = memo(function EntryRow({
 	entry,
 	active,
 	favorite,
@@ -32,9 +33,11 @@ function EntryRow({
 	readonly active: boolean;
 	readonly favorite: boolean;
 	readonly labels: CommandPanelLabels;
-	readonly onActivate: () => void;
-	readonly onOpenPreview: () => void;
-	readonly onToggleFavorite: () => void;
+	// 回调接 key 而不是闭包好的零参函数：后者每次渲染都是新引用，会把 memo 打穿，
+	// 搜索时每敲一个字就等于整列表重建一遍。
+	readonly onActivate: (key: string) => void;
+	readonly onOpenPreview: (key: string) => void;
+	readonly onToggleFavorite: (key: string) => void;
 }): JSX.Element {
 	return (
 		<div
@@ -42,11 +45,11 @@ function EntryRow({
 			aria-selected={active}
 			tabIndex={-1}
 			data-entry-key={entry.key}
-			onClick={onActivate}
+			onClick={() => onActivate(entry.key)}
 			onKeyDown={(event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
-					onActivate();
+					onActivate(entry.key);
 				}
 			}}
 			className={cn(
@@ -74,7 +77,7 @@ function EntryRow({
 				title={labels.details}
 				onClick={(event) => {
 					event.stopPropagation();
-					onOpenPreview();
+					onOpenPreview(entry.key);
 				}}
 				// 一直挂着、只切透明度：`hidden` ↔ `inline-flex` 会在 hover 时改变行内宽度，
 				// 文字被挤动一次，看起来就像「悬停时长出一个框」。同时显式去掉描边与轮廓，
@@ -91,7 +94,7 @@ function EntryRow({
 				title={favorite ? labels.favoriteRemove : labels.favoriteAdd}
 				onClick={(event) => {
 					event.stopPropagation();
-					onToggleFavorite();
+					onToggleFavorite(entry.key);
 				}}
 				className={cn(
 					"inline-flex size-5 shrink-0 items-center justify-center rounded border-0 outline-none transition-opacity hover:bg-foreground/10",
@@ -108,7 +111,7 @@ function EntryRow({
 			</button>
 		</div>
 	);
-}
+});
 
 /**
  * 中栏列表：分组头 + 条目。
@@ -150,17 +153,18 @@ export function AddPanelList({
 	readonly onOpenPreview: (key: string) => void;
 	readonly onToggleFavorite: (key: string) => void;
 }): JSX.Element {
-	const allRows = buildAddPanelRows(sections, {
-		searching,
-		categoryLabel: labels.categoryLabel,
-		groupLabel: labels.groupLabel,
-	});
+	// 搜索时每敲一个字都会重渲染面板：把拍平与收藏集合稳住，行组件才真能命中 memo。
+	const { categoryLabel, groupLabel } = labels;
+	const allRows = useMemo(
+		() => buildAddPanelRows(sections, { searching, categoryLabel, groupLabel }),
+		[sections, searching, categoryLabel, groupLabel],
+	);
 	/*
 	 * `limit` 只裁「首帧要布局多少行」：揭幕动画期间铺十几行就够填满可视区，
 	 * 动画结束后一次性补齐。裁的是渲染，不是数据——键盘索引仍按全量算。
 	 */
 	const rows = limit === undefined ? allRows : allRows.slice(0, limit);
-	const favoriteKeys = new Set(favorites);
+	const favoriteKeys = useMemo(() => new Set(favorites), [favorites]);
 
 	return (
 		<div
@@ -226,9 +230,9 @@ export function AddPanelList({
 							active={row.entry.key === activeKey}
 							favorite={favoriteKeys.has(row.entry.key)}
 							labels={labels}
-							onActivate={() => onActivateEntry(row.entry.key)}
-							onOpenPreview={() => onOpenPreview(row.entry.key)}
-							onToggleFavorite={() => onToggleFavorite(row.entry.key)}
+							onActivate={onActivateEntry}
+							onOpenPreview={onOpenPreview}
+							onToggleFavorite={onToggleFavorite}
 						/>
 					),
 				)}

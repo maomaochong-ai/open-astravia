@@ -146,25 +146,40 @@ describe("CommandPanelView 两栏面板", () => {
 
 	// 回归：动作条此前按容器宽度划分（宽容器全平铺、`更多` 被容器查询隐藏），而这一行是
 	// 横向滚动的——非触控屏上第 3 个起的动作既滚不到也没有「更多」可点。
-	it("动作条固定平铺 2 个，其余进常驻的「更多」", () => {
+	it("动作条优先平铺模式开关，插件动作从「更多」开始收", () => {
 		const actions = [
-			{ id: "knowledge", label: "知识检索", active: false, onToggle: vi.fn() },
-			{ id: "plan", label: "计划模式", active: false, onToggle: vi.fn() },
-			{ id: "goal", label: "目标模式", active: true, onToggle: vi.fn() },
+			{ id: "knowledge", label: "知识检索", active: false, onToggle: vi.fn(), pinned: true },
+			{ id: "plan", label: "计划模式", active: false, onToggle: vi.fn(), pinned: true },
+			{ id: "goal", label: "目标模式", active: true, onToggle: vi.fn(), pinned: true },
+			{ id: "plugin-canvas", label: "Open AI Canvas", active: false, onToggle: vi.fn() },
 		];
 		renderPanel({ actions });
 
-		// 前两个在动作条里，第三个只在菜单里。
+		// 三颗模式开关全部留在动作条上：开一个不会把另一个挤进菜单。
 		expect(screen.getByText("知识检索")).toBeTruthy();
 		expect(screen.getByText("计划模式")).toBeTruthy();
-		expect(screen.queryByText("目标模式")).toBeNull();
+		expect(screen.getByText("目标模式")).toBeTruthy();
+		// 溢出的那一颗是插件动作，而不是某个模式开关。
+		expect(screen.queryByText("Open AI Canvas")).toBeNull();
 
 		// 「更多」常驻：不再被容器查询隐藏（此前宽容器下它 `@[32rem]:hidden`，条目够不着）。
-		const more = screen.getByRole("button", { name: "更多动作 (1)" });
+		const more = screen.getByRole("button", { name: "更多动作" });
 		expect(more.className).not.toContain("@[32rem]:hidden");
 		// 动作条本身也不横向滚动：溢出必须靠「更多」，不能靠滚。
 		const row = more.closest('[role="group"]')?.parentElement;
 		expect(row?.className ?? "").not.toContain("overflow-x-auto");
+	});
+
+	it("只有两颗动作时全部平铺，不出「更多」", () => {
+		const actions = [
+			{ id: "knowledge", label: "知识检索", active: false, onToggle: vi.fn(), pinned: true },
+			{ id: "plan", label: "计划模式", active: false, onToggle: vi.fn(), pinned: true },
+		];
+		renderPanel({ actions });
+
+		expect(screen.getByText("知识检索")).toBeTruthy();
+		expect(screen.getByText("计划模式")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /更多动作/ })).toBeNull();
 	});
 
 	it("行只有名字，点行即插入、点星标只收藏、点详情只开预览", () => {
@@ -210,7 +225,7 @@ describe("CommandPanelView 两栏面板", () => {
 		expect(props.onClosePreview).toHaveBeenCalledOnce();
 	});
 
-	// 内置能力与其它条目一样可点：上游就是这么做的，点「安装技能」这类内置技能要能进输入框。
+	// 内置能力与其它条目一样可点：参照实现就是这么做的，点「安装技能」这类内置技能要能进输入框。
 	it("内置能力的行可以点击插入", () => {
 		const builtinSection: AddPanelSection = {
 			category: "skill",

@@ -26,7 +26,7 @@ const TOP_MARGIN = 16;
 /**
  * 与输入卡片之间的间隙：**8**。
  *
- * 面板是与输入卡片**分离**的独立圆角浮层（见 ADR-0183）：四角圆角 + 四边描边 + 毛玻璃，
+ * 面板是与输入卡片**分离**的独立圆角浮层：四角圆角 + 四边描边 + 毛玻璃，
  * 与模型选择器同一套浮层语言，不再「长高」压过卡片上描边。
  */
 const CARD_GAP = 8;
@@ -135,20 +135,6 @@ export function CommandPanelView({
 		document.addEventListener("keydown", handler, true);
 		return () => document.removeEventListener("keydown", handler, true);
 	}, [onPanelKeyDown, open]);
-
-	/*
-	 * 揭幕结束的判定用定时器，不用 `onAnimationComplete`：
-	 * `AnimatePresence initial={false}` 会让第一次展开**不播动画**，回调因此不触发，
-	 * 列表就永远停在「前 12 行」。定时器与动画时长同源，掉帧与否都按时补齐。
-	 */
-	useEffect(() => {
-		if (!open) {
-			setRevealed(false);
-			return;
-		}
-		const timer = window.setTimeout(() => setRevealed(true), PANEL_REVEAL_MS + 24);
-		return () => window.clearTimeout(timer);
-	}, [open]);
 
 	/*
 	 * 揭幕结束的判定用定时器，不用 `onAnimationComplete`：

@@ -9,7 +9,7 @@ import type { CommandPanelLabels, CommandPanelPreviewModel } from "./types";
  * 实心主色按钮，在半透明表面上非常扎眼。
  *
  * 现在预览只回答「它是什么」：图标、名称、来源、状态、插入方式、一句后果说明。
- * 没有动作按钮——要插入就点列表里的那一行（ADR-0175 §2）。
+ * 没有动作按钮——要插入就点列表里的那一行。
  */
 export function AddPanelPreviewView({
 	preview,

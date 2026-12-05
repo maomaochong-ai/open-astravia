@@ -33,7 +33,7 @@ export function CommandPanel(props: CommandPanelProps): JSX.Element {
 	const model = useCommandPanelModel({
 		...props,
 		// 能力广场只保留一个全局出口（左栏底部）。条目级的「在广场查看」已删除：
-		// 预览页只回答「它是什么」，多一个跳转入口只会让人犹豫点哪个（ADR-0175 §5.1）。
+		// 预览页只回答「它是什么」，多一个跳转入口只会让人犹豫点哪个。
 		onOpenAbilityPlaza: props.onOpenAbilityPlaza ?? (() => void navigate({ to: "/abilities" })),
 	});
 	const ThemedCommandPanelView = useThemeComponent("chat.commandPanelView", CommandPanelView);

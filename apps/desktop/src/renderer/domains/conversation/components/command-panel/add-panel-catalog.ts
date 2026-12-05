@@ -4,7 +4,7 @@ import { isRenderableImageIcon } from "@domains/abilities/lib/ability-presentati
  * 「添加面板」的目录模型：把能力条目投影成「分类 → 分组 → 条目」，供两栏面板渲染。
  *
  * 这里只做**结构投影与分组**，不判断条目该属于哪一类、也不判断它该不该出现——
- * 那些都由能力页同一套组装结果决定（见 `useAddPanelAbilityEntries` 与 ADR-0177）。
+ * 那些都由能力页同一套组装结果决定（见 `useAddPanelAbilityEntries` 与 ）。
  * 命名刻意不叫 `Capability*`：本仓 `Capability` 是授权契约（`docs/capabilities/`），
  * 与「能往消息里加什么」是两件事；术语见 CONTEXT.md「添加面板」词条。
  */
