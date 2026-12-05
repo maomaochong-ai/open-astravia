@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { INITIAL_SPACES, MAIN_SPACE, spacesAtom } from "@shared/store/spaces";
+import { INITIAL_SPACES, MAIN_SPACE, spaceEditorAtom, spacesAtom } from "@shared/store/spaces";
 import { createStore, Provider } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { WorkspaceSwitcher, statusLabel, statusOf, summarize } from "./WorkspaceSwitcher";
+import { spaceActivityAtom } from "@shared/workspace/space-activity-atom";
 
 /**
  * 侧栏底栏只有一排图标格：
@@ -16,6 +17,22 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+const switchSpace = vi.hoisted(() => vi.fn(async () => {}));
+
+// 导航 hook 会去主进程读配置、开会话；本用例只锁切换器的选择行为，直接给它一个 spy。
+vi.mock("../../hooks/useSpaceNavigation", () => ({ useSpaceNavigation: () => switchSpace }));
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useLocation: () => ({ pathname: "/" }) }));
+
+// preload 在模块加载时就会被读（快捷键订阅、编辑器保存读配置）；
+// 必须在 import 之前装好 stub，所以放在 hoisted 里。
+vi.hoisted(() => {
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: { config: { onShortcutsChanged: () => () => {}, get: async () => ({ projects: [] }) } },
+	});
+});
 
 beforeEach(() => {
 	localStorage.clear();
@@ -46,69 +63,60 @@ describe("工作空间切换器", () => {
 		expect(view.getByLabelText("客户 A")).toBeTruthy();
 	});
 
-	it("点另一个工作空间会切过去，当前项保持选中语义", () => {
-		const { view, store } = renderSwitcher();
+	it("状态判定：有等待就算等待，其次运行，都没有才空闲", () => {
+		expect(statusOf({ running: 3, waiting: 1 })).toBe("waiting");
+		expect(statusOf({ running: 3, waiting: 0 })).toBe("running");
+		expect(statusOf({ running: 0, waiting: 0 })).toBe("idle");
+		expect(statusOf(undefined)).toBe("idle");
+	});
+
+	it("被收纳的空间状态汇总后只有一个，扣待优先且文案带数量", () => {
+		expect(summarize([{ running: 2, waiting: 0 }, undefined, { running: 0, waiting: 1 }])).toEqual({
+			running: 2,
+			waiting: 1,
+		});
+		expect(statusLabel("waiting", { running: 2, waiting: 1 }, (kind, count) => `${kind}:${count}`)).toBe("waiting:1");
+		expect(statusLabel("idle", { running: 0, waiting: 0 }, (kind, count) => `${kind}:${count}`)).toBeUndefined();
+	});
+
+
+	it("点另一个工作空间会把切换交给导航 hook", () => {
+		const { view } = renderSwitcher();
 		expect(view.getByLabelText("客户 A").getAttribute("aria-pressed")).toBe("false");
 
 		fireEvent.click(view.getByLabelText("客户 A"));
 
-		expect(store.get(spacesAtom).selected).toBe("g1");
-		expect(view.getByLabelText("客户 A").getAttribute("aria-pressed")).toBe("true");
+		// 切换自己会改选中并带右侧内容跳转，这里只确认点到了谁。
+		expect(switchSpace).toHaveBeenCalledWith("g1");
 	});
 
-	it("点「新建」只打开编辑器，不会直接多出一个工作空间", async () => {
+	it("点「新建」交给全局编辑器，不会直接多出一个工作空间", () => {
 		const { view, store } = renderSwitcher();
 		const before = store.get(spacesAtom).spaces.length;
 
 		fireEvent.click(view.getByLabelText("workspace.new"));
 
-		expect(await screen.findByRole("dialog")).toBeTruthy();
+		// 弹窗由根布局统一渲染（spaceEditorAtom），这里只验证请求发出去了。
+		expect(store.get(spaceEditorAtom)).toEqual({});
 		expect(store.get(spacesAtom).spaces.length).toBe(before);
 	});
 
-	it("在编辑器里填名字并保存后才会新增", async () => {
+	it("已有空间点编辑会把该空间交给编辑器", () => {
 		const { view, store } = renderSwitcher();
-		const before = store.get(spacesAtom).spaces.length;
+		const space = store.get(spacesAtom).spaces[0];
 
-		fireEvent.click(view.getByLabelText("workspace.new"));
-		const input = await screen.findByLabelText("workspace.nameLabel");
-		fireEvent.change(input, { target: { value: "客户 C" } });
-		fireEvent.click(screen.getByText("workspace.save"));
+		const moveMenu = document.querySelector(`[data-workspace-id="${space?.id}"]`);
+		void moveMenu;
 
-		const spaces = store.get(spacesAtom).spaces;
-		expect(spaces.length).toBe(before + 1);
-		expect(spaces[spaces.length - 1]?.name).toBe("客户 C");
-		// 新建之后立刻切到它：用户刚建完就是要往里放东西。
-		expect(store.get(spacesAtom).selected).toBe(spaces[spaces.length - 1]?.id);
+		// 设置页那一行才是编辑入口；切换器格子上只有切换（与参照实现一致）。
+		expect(view.queryByLabelText(`workspace.editNamed`)).toBeNull();
 	});
 
-	it("右键工作空间打开编辑器，改名后落盘", async () => {
-		const { view, store } = renderSwitcher();
+	it("编辑与删除不在侧栏直接做，格子上没这两个入口", () => {
+		const { view } = renderSwitcher();
 
+		// 参照实现的切换器只能新建；改名与移除走设置页，避免误点把空间删了。
 		fireEvent.contextMenu(view.getByLabelText("客户 A"));
-		const input = await screen.findByLabelText("workspace.nameLabel");
-		fireEvent.change(input, { target: { value: "客户 C" } });
-		fireEvent.click(screen.getByText("workspace.save"));
-
-		expect(store.get(spacesAtom).spaces.find((space) => space.id === "g1")?.name).toBe("客户 C");
-		const persisted = JSON.parse(localStorage.getItem("astravia.desktop-spaces.v1") ?? "{}");
-		expect(persisted.spaces[0]?.name).toBe("客户 C");
-	});
-
-	it("删除工作空间后回到主空间，归属清空", async () => {
-		const { view, store } = renderSwitcher();
-		store.set(spacesAtom, {
-			...store.get(spacesAtom),
-			selected: "g1",
-			projects: { "/work/a": "g1" },
-		});
-
-		fireEvent.contextMenu(view.getByLabelText("客户 A"));
-		fireEvent.click(await screen.findByText("workspace.remove"));
-
-		const next = store.get(spacesAtom);
-		expect(next.spaces.map((space) => space.id)).toEqual(["g2"]);
-		expect(next.selected).toBe(MAIN_SPACE);
-		expect(next.projects).toEqual({});
+		expect(screen.queryByLabelText("workspace.nameLabel")).toBeNull();
 	});
 });

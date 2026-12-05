@@ -16,7 +16,7 @@ export interface SettingsMenuTriggerViewProps extends ComponentPropsWithoutRef<"
  * 侧栏底栏设置按钮：与工作空间切换同一个按钮组语言，只画图标。
  *
  * 底栏高度有限，头像 + 昵称 + Claw 徽章挤成一排会把工作空间图标组压窄；身份信息移进
- * 展开列表的账号区块，这里只保留入口与在线圆点（见 ADR-0193）。
+ * 展开列表的账号区块，这里只保留入口与在线圆点。
  */
 export const SettingsMenuTriggerView = forwardRef<HTMLButtonElement, SettingsMenuTriggerViewProps>(
 	function SettingsMenuTriggerView(
@@ -26,7 +26,7 @@ export const SettingsMenuTriggerView = forwardRef<HTMLButtonElement, SettingsMen
 		const label = clawOnline && clawTitle ? `${settingsFallbackLabel} · ${clawTitle}` : settingsFallbackLabel;
 
 		return (
-			<ButtonGroup variant="glass" className={cn("no-drag shrink-0", className)}>
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} className={cn("no-drag shrink-0", className)}>
 				<ButtonGroupItem
 					ref={ref}
 					active={open}

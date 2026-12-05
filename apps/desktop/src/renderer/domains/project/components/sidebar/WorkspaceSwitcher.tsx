@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
@@ -11,11 +11,10 @@ import { RunningPulseDot } from "@astravia-org/theme-ui/sidebar/RunningPulseDot"
 import { WaitingPulseBadge } from "@astravia-org/theme-ui/sidebar/WaitingPulseBadge";
 import { useShortcutBindings } from "@shared/hooks/useShortcuts";
 import { getEffectiveShortcut } from "@shared/lib/shortcuts";
-import { MAIN_SPACE, MAIN_SPACE_ICON, reorderSpace, SPACE_ICONS, spacesAtom } from "@shared/store/spaces";
+import { MAIN_SPACE, MAIN_SPACE_ICON, reorderSpace, SPACE_ICONS, spaceEditorAtom, spacesAtom } from "@shared/store/spaces";
 import type { SpaceIcon } from "@shared/store/spaces";
 import { spaceActivityAtom } from "@shared/workspace/space-activity-atom";
 import { useSpaceNavigation } from "../../hooks/useSpaceNavigation";
-import { WorkspaceEditorDialog } from "./WorkspaceEditorDialog";
 
 const DRAG_TYPE = "application/x-astravia-space";
 
@@ -29,7 +28,7 @@ interface SpaceListItem {
 type SpaceStatus = "waiting" | "running" | "idle";
 
 /** 有等待就是等待（画面上的问号优先），其次是运行；两者都没有就是空闲。 */
-function statusOf(totals: { running: number; waiting: number } | undefined): SpaceStatus {
+export function statusOf(totals: { running: number; waiting: number } | undefined): SpaceStatus {
 	if (!totals) return "idle";
 	if (totals.waiting > 0) return "waiting";
 	if (totals.running > 0) return "running";
@@ -37,7 +36,7 @@ function statusOf(totals: { running: number; waiting: number } | undefined): Spa
 }
 
 /** 把若干空间的状态收成一个：任何一个在等人就算等待，否则任何一个在跑就算运行。 */
-function summarize(totals: readonly ({ running: number; waiting: number } | undefined)[]): {
+export function summarize(totals: readonly ({ running: number; waiting: number } | undefined)[]): {
 	running: number;
 	waiting: number;
 } {
@@ -51,7 +50,7 @@ function summarize(totals: readonly ({ running: number; waiting: number } | unde
 }
 
 /** 状态对应的悬停文案；空闲时没有文案。 */
-function statusLabel(
+export function statusLabel(
 	status: SpaceStatus,
 	totals: { running: number; waiting: number } | undefined,
 	countLabelOf: (status: "waiting" | "running", count: number) => string,
@@ -114,7 +113,9 @@ export function WorkspaceSwitcher(): JSX.Element {
 	const row = useRef<HTMLDivElement>(null);
 	const [slots, setSlots] = useState(4);
 	const [open, setOpen] = useState(false);
-	const [editor, setEditor] = useState<{ id?: string } | null>(null);
+	// 新建与改名都走全局那一份弹窗（spaceEditorAtom）：移动菜单里的「新建工作空间」
+	// 也要用同一份，否则那个入口点下去什么也不会发生。
+	const editSpace = useSetAtom(spaceEditorAtom);
 
 	useEffect(() => {
 		if (!row.current || typeof ResizeObserver === "undefined") return;
@@ -139,7 +140,7 @@ export function WorkspaceSwitcher(): JSX.Element {
 	const hiddenSelected = hidden.some(({ id }) => id === state.selected);
 	const createSpace = (): void => {
 		setOpen(false);
-		setEditor({});
+		editSpace({});
 	};
 
 	const countLabelOf = (status: "waiting" | "running", count: number): string =>
@@ -178,15 +179,6 @@ export function WorkspaceSwitcher(): JSX.Element {
 							setSpaces((current) => reorderSpace(current, source, space.id));
 						}}
 						onClick={() => void switchSpace(space.id)}
-						onDoubleClick={() => {
-							if (space.id === MAIN_SPACE) return;
-							setEditor({ id: space.id });
-						}}
-						onContextMenu={(event) => {
-							if (space.id === MAIN_SPACE) return;
-							event.preventDefault();
-							setEditor({ id: space.id });
-						}}
 					/>
 				))}
 				{overflow ? (
@@ -232,10 +224,10 @@ export function WorkspaceSwitcher(): JSX.Element {
 								<SpaceSideAction icon="icon-[solar--add-linear]" label={t("workspace.new")} onClick={createSpace} />
 								<SpaceSideAction
 									icon="icon-[solar--settings-minimalistic-linear]"
-									label={t("workspace.settingsTitle")}
+									label={t("workspace.spaceSettings")}
 									onClick={() => {
 										setOpen(false);
-										void navigate({ to: "/settings/$tab", params: { tab: "spaces" }, search: {} });
+										void navigate({ to: "/settings/$tab", params: { tab: "spaces" } });
 									}}
 								/>
 							</div>
@@ -250,7 +242,6 @@ export function WorkspaceSwitcher(): JSX.Element {
 					/>
 				)}
 			</ButtonGroup>
-			{editor ? <WorkspaceEditorDialog target={editor} onClose={() => setEditor(null)} /> : null}
 		</div>
 	);
 }
