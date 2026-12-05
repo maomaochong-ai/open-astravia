@@ -6,11 +6,12 @@
 所以这里先把透明区域按最近的边缘颜色填满，再按各平台尺寸导出，保证每端都是同一张图。
 
 用法：
-    python3 scripts/build-app-icon.py                  # 用默认源图（docs/assets/banner.webp）
+    python3 scripts/build-app-icon.py                  # 用默认源图（iOS AppIcon.png）
     python3 scripts/build-app-icon.py <源图.png|webp>   # 换一张源图
 
-默认源图取自仓库的 docs/assets/banner.webp（512×512，与桌面端打包图标同一枚图形），
-这样桌面、iOS、Android、官网不会各用一套图标。banner.png 只有 160，细节不够 1024 图标用。
+默认源图直接取 iOS 的 AppIcon.png（1024×1024、满幅不透明），它本身就是这套图标的定稿：
+源图已无透明边，crop_to_content 与 fill_transparency 都是空操作，重复运行结果不变。
+换成一张带透明边距的设计稿也能跑，脚本会先裁到内容再补满。
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from pathlib import Path
 
 APPLE_ROOT = Path(__file__).resolve().parent.parent            # apps/mobile/client-apple
 REPO_ROOT = APPLE_ROOT.parents[2]                               # 仓库根
-DEFAULT_SOURCE = REPO_ROOT / "docs/assets/banner.webp"
+DEFAULT_SOURCE = APPLE_ROOT / "Astravia/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 WORK = APPLE_ROOT / "build/icon-work"
 
 # iOS：一张 1024 的满幅方图，系统负责圆角与投影
