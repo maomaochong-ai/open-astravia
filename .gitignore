@@ -120,3 +120,7 @@ agent-tools
 /.recon/
 .ego-scratch/
 /reports/
+
+# Python 字节码缓存（构建产物，不入库）
+__pycache__/
+*.pyc
