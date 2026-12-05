@@ -1,4 +1,4 @@
-import type { McpClientHandle } from "@astravia/runtime-mcp";
+import type { McpClientHandle, McpServerConfig } from "@astravia/runtime-mcp";
 import { describe, expect, it, vi } from "vitest";
 import { McpToolsService } from "./mcp-tools-service.js";
 
@@ -59,6 +59,27 @@ describe("McpToolsService", () => {
 		await expect(service.list("disabled")).rejects.toThrow("disabled");
 		await expect(service.list("missing")).rejects.toThrow("not found");
 		expect(createClient).not.toHaveBeenCalled();
+	});
+	it("resolves the server for the session's project and keeps projects apart", async () => {
+		const loadServer = vi.fn(async (_name: string, cwd: string | undefined) =>
+			cwd ? ({ command: `${cwd}/mcp` } as const) : undefined,
+		);
+		// 每个项目的服务只暴露一个以自身启动命令命名的工具，结果能看出连的是哪份配置。
+		const createClient = (_name: string, config: McpServerConfig) =>
+			({
+				initialize: async () => ({ capabilities: { tools: {} } }),
+				listTools: async () => ({
+					tools: [{ name: `tool from ${"command" in config ? config.command : config.url}` }],
+				}),
+				close: async () => undefined,
+			}) as unknown as McpClientHandle;
+		const service = new McpToolsService({ loadServer, createClient });
+		const first = service.list("docs", "/a");
+		const second = service.list("docs", "/b");
+		expect(second).not.toBe(first);
+		await expect(first).resolves.toEqual([{ name: "tool from /a/mcp", description: undefined }]);
+		await expect(second).resolves.toEqual([{ name: "tool from /b/mcp", description: undefined }]);
+		await expect(service.list("docs")).rejects.toThrow("not found");
 	});
 	it("rejects looping pagination and releases the client", async () => {
 		const { service, listTools, close } = fixture();

@@ -44,6 +44,7 @@ import {
 	normalizeExperimental,
 	normalizeImageGeneration,
 	normalizeKnowledgeBase,
+	normalizeLinkOpenTarget,
 	normalizeQuickPanel,
 	normalizeShortcuts,
 	type ProjectEntry,
@@ -74,7 +75,7 @@ import { watchRemoteDirectory } from "../filesystem/remote-directory-watch.js";
 import { getDesktopMcpOAuthService } from "../mcp/mcp-oauth-service.js";
 import { getDesktopMcpSettingsService, readMcpConfig, writeMcpConfig } from "../mcp/mcp-settings-service.js";
 import { getDesktopMcpSetupLoginService } from "../mcp/mcp-setup-login-service.js";
-import { getDesktopMcpToolsService } from "../mcp/mcp-tools-service.js";
+import { getDesktopMcpToolsService, listDesktopReferenceableMcpServers } from "../mcp/mcp-tools-service.js";
 import { fetchProviderModels } from "../models/fetch-models.js";
 import { lookupModelMetadata } from "../models/lookup-model-metadata.js";
 import { getDesktopModelSettingsService, onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
@@ -170,6 +171,7 @@ const CHANNELS = {
 	MODELS_FETCH_PROVIDER_MODELS: "astravia:models:fetch-provider-models",
 	MODELS_LOOKUP_MODEL_METADATA: "astravia:models:lookup-model-metadata",
 	MCP_LIST_TOOLS: "astravia:mcp:list-tools",
+	MCP_LIST_REFERENCEABLE: "astravia:mcp:list-referenceable",
 	MCP_GET: "astravia:mcp:get",
 	MCP_SET: "astravia:mcp:set",
 	MCP_LOGIN: "astravia:mcp:login",
@@ -496,6 +498,10 @@ export function registerFsIpc(): () => void {
 								},
 							})
 						: current.notificationPreferences,
+				linkOpenTarget:
+					patch.linkOpenTarget !== undefined
+						? normalizeLinkOpenTarget(patch.linkOpenTarget)
+						: current.linkOpenTarget,
 				language: patch.language ?? current.language,
 				experimental:
 					patch.experimental !== undefined
@@ -571,9 +577,13 @@ export function registerFsIpc(): () => void {
 		return lookupModelMetadata(modelId.trim());
 	});
 
-	ipcMain.handle(CHANNELS.MCP_LIST_TOOLS, async (_event, serverName: unknown) => {
+	ipcMain.handle(CHANNELS.MCP_LIST_TOOLS, async (_event, serverName: unknown, cwd: unknown) => {
 		if (typeof serverName !== "string" || !serverName.trim()) throw new Error("Invalid server name");
-		return getDesktopMcpToolsService().list(serverName.trim());
+		return getDesktopMcpToolsService().list(serverName.trim(), typeof cwd === "string" ? cwd : undefined);
+	});
+
+	ipcMain.handle(CHANNELS.MCP_LIST_REFERENCEABLE, async (_event, cwd: unknown) => {
+		return listDesktopReferenceableMcpServers(typeof cwd === "string" ? cwd : undefined);
 	});
 
 	ipcMain.handle(CHANNELS.MCP_GET, async (): Promise<McpConfig> => {
@@ -725,6 +735,7 @@ export function registerFsIpc(): () => void {
 		ipcMain.removeHandler(CHANNELS.MODELS_FETCH_PROVIDER_MODELS);
 		ipcMain.removeHandler(CHANNELS.MODELS_LOOKUP_MODEL_METADATA);
 		ipcMain.removeHandler(CHANNELS.MCP_LIST_TOOLS);
+		ipcMain.removeHandler(CHANNELS.MCP_LIST_REFERENCEABLE);
 		ipcMain.removeHandler(CHANNELS.MCP_GET);
 		ipcMain.removeHandler(CHANNELS.MCP_SET);
 		ipcMain.removeHandler(CHANNELS.MCP_LOGIN);

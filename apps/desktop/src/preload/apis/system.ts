@@ -208,6 +208,7 @@ export function createSystemApi(
 			copyApiKey: (providerId) => ipc.invoke("astravia:models:copy-api-key", providerId),
 			fetchRemote: () => ipc.invoke("astravia:models:fetch-remote"),
 			listPresets: () => ipc.invoke("astravia:models:list-presets"),
+			takeMagpieHandoverNotice: () => ipc.invoke("astravia:models:take-magpie-handover-notice"),
 			refreshPresetModels: (providerId, apiKey, baseUrl) =>
 				ipc.invoke("astravia:models:refresh-preset-models", providerId, apiKey, baseUrl),
 			refreshPresetCatalog: () => ipc.invoke("astravia:models:refresh-preset-catalog"),
@@ -218,7 +219,8 @@ export function createSystemApi(
 			onChanged: (handler) => onIpcEvent(ipc, "astravia:models:changed", handler),
 		},
 		mcp: {
-			listTools: (serverName) => ipc.invoke("astravia:mcp:list-tools", serverName),
+			listTools: (serverName, cwd) => ipc.invoke("astravia:mcp:list-tools", serverName, cwd),
+			listReferenceable: (cwd) => ipc.invoke("astravia:mcp:list-referenceable", cwd),
 			get: () => ipc.invoke("astravia:mcp:get"),
 			set: (config) => ipc.invoke("astravia:mcp:set", config),
 			login: (serverName, options) => ipc.invoke("astravia:mcp:login", serverName, options),
