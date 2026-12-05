@@ -1,11 +1,11 @@
-# Codex 与 OpenAstravia：多轮任务执行的效率与速度对比
+﻿# Codex 与 OpenAstravia：多轮任务执行的效率与速度对比
 
 > 分析对象：本地 `codex`（Rust 单体工作区 `codex-rs`）与 `open-astravia`（Bun/TS monorepo）。
 > 方法：源码走读 + 结构对照，未运行端到端基准。除标注“实测”的两三项外，
 > 其余“量级”均为按已读代码结构推导的估算区间，不能替代实测。
 >
 > **已被取代**：本文的 shell 启动开销与并行收益是估算值，实测后已修正。
-> 请看 [codex-vs-open-astravia-rea-analysis.md](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/analysis/codex-vs-open-astravia-rea-analysis.md>)，以那份为准。
+> 请看 [codex-vs-open-astravia-rea-analysis.md]（仓库内同文件），以那份为准。
 
 ---
 

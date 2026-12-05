@@ -1,4 +1,4 @@
-# ADR-0157 登记表 / ADR-0168 / ADR-0166 抽验报告
+﻿# ADR-0157 登记表 / ADR-0168 / ADR-0166 抽验报告
 
 审计对象：ADR-0157「0.5.72–0.5.81 全量对齐登记」的状态列，以及声称已落实的
 ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽度）。
@@ -31,18 +31,18 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 ### D1【P0】模型菜单「打开时当前模型对齐到顶部」仍未接线，登记表却写「已对齐」
 
-- 声明：[0157 第 222 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+- 声明：[0157 第 222 行]（上游参照仓库同文件）
   「模型选择菜单列表边缘渐隐，打开时当前模型对齐到顶部 → 已对齐（B3 续）」。
-- 实际：[ModelSelectorView.tsx 第 171 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/chat/ModelSelectorView.tsx>)
+- 实际：[ModelSelectorView.tsx 第 171 行]（上游参照仓库同文件）
   声明 `const modelListRef = useRef<HTMLDivElement>(null)`，
-  [第 199–204 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/chat/ModelSelectorView.tsx>)
+  [第 199–204 行]（上游参照仓库同文件）
   在读 `modelListRef.current?.querySelectorAll(...)`，但该 ref **从未挂到任何 DOM 节点**
   （全文件无 `ref={modelListRef}`），`ModelSelectorMenuPanel` 的 props 也不接受 ref
-  （[第 230–250 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/chat/ModelSelectorMenuPanel.tsx>)）。
+  （[第 230–250 行]（上游参照仓库同文件））。
   于是 `querySelectorAll` 恒为空、`scrollIntoView` 恒不执行。
-- 同一处连带失效：[第 217–222 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/chat/ModelSelectorView.tsx>)
+- 同一处连带失效：[第 217–222 行]（上游参照仓库同文件）
   搜索框 `↓` 键同样读这个 ref，永远拿不到 `target`，等同于没有该快捷键。
-- 这正是 [ADR-0170 §3](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0170-alignment-audit-revisions.md>)
+- 这正是 [ADR-0170 §3]（上游参照仓库同文件）
   已给出的修法：「接受要露出的模型 key，内部按行高与下标算 scrollTop」，但代码里不存在
   `revealKey` 一类入参，说明该修订**未实施**。
 - 影响：超过 60 行窗口化后，当前模型大概率不在已挂载区间内，打开菜单就停在列表顶部，
@@ -53,9 +53,9 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 ### D2【P0】`theme-ui` 的管理会话组件用例仍然无法运行，「验证」一节不成立
 
-- 声明：[ADR-0170 §1](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0170-alignment-audit-revisions.md>)
+- 声明：[ADR-0170 §1]（上游参照仓库同文件）
   「需要 testing-library 的面板级用例移到 `apps/desktop`」。
-- 实际：[ManageSessionsSplashView.test.tsx 第 2 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/project/ManageSessionsSplashView.test.tsx>)
+- 实际：[ManageSessionsSplashView.test.tsx 第 2 行]（上游参照仓库同文件）
   仍 `import { render, screen, waitFor } from "@testing-library/react"`，文件仍在 `theme-ui` 内。
 - 实测（`packages/theme-ui` 目录）：
 
@@ -80,9 +80,9 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
     [186] expected [] to have a length of 3
   ```
 
-- 根因与 [alignment-review-0160-0166.md 阻断 B2](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/dev/alignment-review-0160-0166.md>)
+- 根因与 [alignment-review-0160-0166.md 阻断 B2]（上游参照仓库同文件）
   一致：桩件没有模拟「删除后列表变短」，且用例用的是普通项目而非「对话」档
-  （[useManageSessionsModel.ts 第 91 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/project/hooks/useManageSessionsModel.ts>)
+  （[useManageSessionsModel.ts 第 91 行]（上游参照仓库同文件）
   `canTag = isDefault && !isClaw`）。
 - 影响：ADR-0170 §2 声称已按设计改写用例，实际一字未动。
 - 修法：桩件删除后真的缩短 `rows`；标签页用例改用「对话」档，并补一条「普通/Claw 无标签页」的反向断言。
@@ -94,11 +94,11 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 ### D4【P1】能力页横幅仍随安装进度重排并跳回第一张（ADR-0170 §4 未实施）
 
 - 声明：登记表「安装进度刷新不再重算目录并重渲染全部卡片 → 已对齐（B6）」。
-- 实际：[useAbilitiesModel.ts 第 184–195 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/abilities/hooks/useAbilitiesModel.ts>)
+- 实际：[useAbilitiesModel.ts 第 184–195 行]（上游参照仓库同文件）
   的 `bannerIcons` 依赖是 `[allItems]`，而 `allItems` 依赖 `operationProgressById`
-  （[第 118–142 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/abilities/hooks/useAbilitiesModel.ts>)）。
-  [AbilitiesBanner.tsx 第 68 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/abilities/components/AbilitiesBanner.tsx>)
-  据此 `shuffleIcons`，[第 99–101 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/abilities/components/AbilitiesBanner.tsx>)
+  （[第 118–142 行]（上游参照仓库同文件））。
+  [AbilitiesBanner.tsx 第 68 行]（上游参照仓库同文件）
+  据此 `shuffleIcons`，[第 99–101 行]（上游参照仓库同文件）
   `useEffect(() => setActive(0), [pool])`。
 - 影响：安装期间每个进度 tick 都会重新洗牌并回到第 1 张，用户点到第 3 张会被不断弹回。
 - 修法：按 ADR-0170 §4 用「id/标题/图标/简介」签名 memo，而不是 `allItems` 引用。
@@ -106,9 +106,9 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 ### D5【P1】矮窗口下列表选中行会滚出视口（ADR-0170 §5 未实施）
 
 - 声明：ADR-0170 §5「按容器实测高度算可见行数与 overscan」。
-- 实际：[manage-sessions-range.ts 第 46 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/project/manage-sessions-range.ts>)
+- 实际：[manage-sessions-range.ts 第 46 行]（上游参照仓库同文件）
   仍是常量 `MANAGE_SESSIONS_LIST_HEIGHT = 420`，
-  [ManageSessionsSplashView.tsx 第 233、249 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/project/ManageSessionsSplashView.tsx>)
+  [ManageSessionsSplashView.tsx 第 233、249 行]（上游参照仓库同文件）
   直接用它当 `viewportHeight`；容器实际是 `max-h-[min(420px,56vh)]`。
 - 影响：窗口高度 < 750px 时 56vh < 420px，按 420 算出的可见区间比真实视口大，
   `manageSessionsScrollTopFor` 会让选中行落在可视区之外，方向键继续走也回不来。
@@ -117,7 +117,7 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 ### D6【P1】「清空默认模型」没有清掉新会话读取的那份记忆（ADR-0170 §6 未实施）
 
 - 声明：ADR-0170 §6「清空默认模型时一并删除 `astravia-selected-model`」。
-- 实际：[useModelsSettingsModel.ts 第 403–419 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/settings/components/useModelsSettingsModel.ts>)
+- 实际：[useModelsSettingsModel.ts 第 403–419 行]（上游参照仓库同文件）
   只在 `next` 为真时 `localStorage.setItem(...)`，`next === undefined` 时直接跳过，
   旧键原样保留。
 - 影响：设置页显示「未设置」，新会话仍按记忆的模型发消息——正是 ADR-0170 描述的缺陷。
@@ -125,14 +125,14 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 ### D7【P1】从外部应用打开：登记表写「未安装置灰、已对齐」，与 ADR-0171 及实现相反
 
-- 声明：[0157 第 449 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+- 声明：[0157 第 449 行]（上游参照仓库同文件）
   「菜单列出全部应用，没装的置灰…… 已对齐（B2 续）」。
-- 实际：[ADR-0171 第 27–30、52–53 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0171-open-in-app-via-host-shell.md>)
+- 实际：[ADR-0171 第 27–30、52–53 行]（上游参照仓库同文件）
   明确写「不存在『列出全部应用、未安装的置灰』这一形态…… 这一条要写进 ADR-0157 的状态列，
   **不能记成「已对齐」**」。
-  代码侧：[shell.ts 第 11–21 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/plugins/plugin-sdk/src/shell.ts>)
+  代码侧：[shell.ts 第 11–21 行]（上游参照仓库同文件）
   的 `PluginExternalApplication` 只有 `id/name/kind/iconUrl/isDefault`，没有表示「未安装」的字段；
-  [OpenInApp.tsx 第 110–129 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/plugins/presets/open-in-app/src/OpenInApp.tsx>)
+  [OpenInApp.tsx 第 110–129 行]（上游参照仓库同文件）
   只渲染 `listExternalApplications` 返回的已安装应用。
 - 结论：这是**有意差异**，登记表状态必须改成「等价实现（有意差异）」并注明原因，
   不能继续写「已对齐 + 未安装置灰」。
@@ -141,12 +141,12 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 ### D8【P1】`SplashPanel` 抽取条目标「已对齐」，同一份文档的 §13 却写「未做」
 
-- 声明：[0157 第 410 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+- 声明：[0157 第 410 行]（上游参照仓库同文件）
   「把 ⌘K 面板的外壳抽成公共 SplashPanel → 已对齐（B4：新增 SplashPanel，⌘K 面板迁移见 0160 §1 未做说明）」。
-- 实际：[CommandMenuView.tsx](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/overlays/CommandMenuView.tsx>)
-  没有引用 `SplashPanel`，仍是自己的外壳；[0157 第 197 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+- 实际：[CommandMenuView.tsx]（上游参照仓库同文件）
+  没有引用 `SplashPanel`，仍是自己的外壳；[0157 第 197 行]（上游参照仓库同文件）
   也把这条列为「未做」。
-- 另外 [ADR-0160 §1](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0160-sidebar-project-alignment.md>)
+- 另外 [ADR-0160 §1]（上游参照仓库同文件）
   引用「ADR-0157 的 `xa9m`」——该 ID 在 ADR-0157 中不存在（登记表已无条目 ID 列）。
 - 修法：状态改「部分对齐（原语已抽出，⌘K 外壳未迁移）」，并修掉悬空引用。
 
@@ -156,14 +156,14 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 | 决策 | 声明 | 实际 |
 | --- | --- | --- |
-| §1 宿主收敛 | `useModelPickerModel` + `ModelSelect` 改渲染 `ModelSelectorView` | 全仓无 `useModelPickerModel`；[ModelSelect.tsx](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/shared/components/ModelSelect/ModelSelect.tsx>) 仍是 385 行自绘 `DropdownMenu` |
+| §1 宿主收敛 | `useModelPickerModel` + `ModelSelect` 改渲染 `ModelSelectorView` | 全仓无 `useModelPickerModel`；[ModelSelect.tsx]（上游参照仓库同文件） 仍是 385 行自绘 `DropdownMenu` |
 | §1 触发器形态 | `variant: "inline" \| "field"` | 无此参数 |
 | §2 SDK `ModelPicker` | 新增 `model-picker.ts` | 文件不存在（`packages/plugins/plugin-sdk/src/` 下无该文件） |
-| §3 版本推进 | `0.3.11 → 0.3.13` 等价档 | [package.json 第 3 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/plugins/plugin-sdk/package.json>) 仍是 `0.3.11` |
+| §3 版本推进 | `0.3.11 → 0.3.13` 等价档 | [package.json 第 3 行]（上游参照仓库同文件） 仍是 `0.3.11` |
 | §4 三个插件 | 改用 SDK `ModelPicker` | 三者仍各自实现：`kanban/src/components/ModelPicker.tsx`、`chinese-chess/src/components/ModelPicker.tsx`、content-creation 自绘 |
 
 - 「验证」一节的四条（五条调用路径用例、SDK 桥接单测、三个插件 vitest）当前都不存在；
-  [ModelsDefaultModelSection.test.tsx 第 17–18 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/settings/components/ModelsDefaultModelSection.test.tsx>)
+  [ModelsDefaultModelSection.test.tsx 第 17–18 行]（上游参照仓库同文件）
   仍 `vi.mock("@shared/components/ModelSelect")`。
 - 严重性说明：ADR-0157 把这 6 条正确记为「待对齐」，因此**不是假「已对齐」**；但 ADR-0168
   的状态是「已接受」且「验证」写成完成态，容易被后续批次当成已落地。建议状态改为
@@ -178,30 +178,30 @@ ADR-0168（宿主模型选择器）、ADR-0166（常驻侧栏与活动面板宽�
 
 ### D10【P2】§15 复核表有两处**反向**误判（把已实现的判成未做）
 
-[0157 第 628–629 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)：
+[0157 第 628–629 行]（上游参照仓库同文件）：
 
 | 条目 | §15 结论 | 代码事实 |
 | --- | --- | --- |
-| chat `2ux7` | 「`useActiveConversation` 仍订阅整份会话」→ 部分对齐 | [plugin-host-bridge.ts 第 795–803 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/plugins/runtime/plugin-host-bridge.ts>) 已分别订阅 `activeSessionRuntimeIdAtom` / `activeSessionCwdAtom` / `activeSessionPathAtom` / `isStreamingAtom` / `selectedModelAtom`，再用 `useMemo` 组装 |
-| plugin `egco` | 「`plugin-ui` 四个设置组件与组件速查未开」→ 部分对齐 | [plugin-ui/index.ts 第 29–32 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/plugin-ui/index.ts>) 已导出 `MotionSelect` / `SettingSection` / `SettingRow` / `SettingHeading`；[exports.test.ts 第 19–22 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/plugin-ui/exports.test.ts>) 有出口清单守卫；[styling-and-pitfalls.md 第 198、218 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/plugin/styling-and-pitfalls.md>) 两节都在 |
+| chat `2ux7` | 「`useActiveConversation` 仍订阅整份会话」→ 部分对齐 | [plugin-host-bridge.ts 第 795–803 行]（上游参照仓库同文件） 已分别订阅 `activeSessionRuntimeIdAtom` / `activeSessionCwdAtom` / `activeSessionPathAtom` / `isStreamingAtom` / `selectedModelAtom`，再用 `useMemo` 组装 |
+| plugin `egco` | 「`plugin-ui` 四个设置组件与组件速查未开」→ 部分对齐 | [plugin-ui/index.ts 第 29–32 行]（上游参照仓库同文件） 已导出 `MotionSelect` / `SettingSection` / `SettingRow` / `SettingHeading`；[exports.test.ts 第 19–22 行]（上游参照仓库同文件） 有出口清单守卫；[styling-and-pitfalls.md 第 198、218 行]（上游参照仓库同文件） 两节都在 |
 
 两者都在 22:26 前后完成，而 §15 沿用的是 21:20–21:45 的证据快照。相应地，
-[第 436 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+[第 436 行]（上游参照仓库同文件）
 的 `egco` 也应改回「已对齐」。§15 自己的方法论是「以源码为事实源」，这两条却没按它执行。
 
 ### D11【P2】`hhe6` 引用了不存在的符号
 
-[0157 第 627 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)
+[0157 第 627 行]（上游参照仓库同文件）
 称由 `MessageFeedLayoutTopInset` 留白；全仓无此符号。真实实现是
-[MessageFeedLayoutView.tsx 第 112 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/chat/MessageFeedLayoutView.tsx>)
+[MessageFeedLayoutView.tsx 第 112 行]（上游参照仓库同文件）
 的 `h-0 shrink-0 [[data-header-overlay=true]_&]:h-[80px]`，以及
-[DefaultChatView.tsx 第 100–106 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/conversation/components/chat-view/DefaultChatView.tsx>)
+[DefaultChatView.tsx 第 100–106 行]（上游参照仓库同文件）
 的 `pt-11` / `-mt-11` 补偿。行为成立，引用需改正。
 
 ### D12【P2】批次编号 B8–B14 在 ADR-0157 内没有定义
 
-ADR-0157 §2 的分批表只到 B7（[第 38–46 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0157-reference-alignment-0.5.72-0.5.81.md>)），
-但状态列与 §15 大量引用「B8」「B10」「B14」，[ADR-0168 第 5 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/adr/0168-model-picker-single-source.md>)
+ADR-0157 §2 的分批表只到 B7（[第 38–46 行]（上游参照仓库同文件）），
+但状态列与 §15 大量引用「B8」「B10」「B14」，[ADR-0168 第 5 行]（上游参照仓库同文件）
 还写「对应 ADR-0157 登记表 B10」——在 ADR-0157 里查不到 B10。补一张 B8–B14 的批次表，
 或把状态列改成直接引用 ADR 编号。
 
@@ -212,9 +212,9 @@ ADR-0157 §2 的分批表只到 B7（[第 38–46 行](</Users/zhugeyue/Desktop/
 - **ADR-0166 真实落地。** `reconcileSidebarForWidth`、`widthCollapsedSidebarRef`、
   `prevSidebarCollapsedRef` 全仓已无残留；`activityPanelMaxWidth` / `resolveActivityPanelWidth`
   已接收 `sidebarReserve`，上限为 `窗口 − 侧栏 − 384`
-  （[activity-atoms.ts 第 53–54、92–100 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/shared/store/activity-atoms.ts>)）；
+  （[activity-atoms.ts 第 53–54、92–100 行]（上游参照仓库同文件））；
   `useActivityPanelModel` 在侧栏宽度变化时写占位
-  （[第 199–202 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/renderer/domains/activity-panel/hooks/useActivityPanelModel.ts>)）。
+  （[第 199–202 行]（上游参照仓库同文件））。
   实测 `activity-panel-width.test.ts` + `useActivityPanelModel.width.test.ts`：**13 passed**。
 - 沉浸式顶栏三个状态（`44o7` / `hhe6` / `vld7`）行为成立：`pageHeaderImmersiveAtom` →
   `MainContentFrame.headerOverlay` → `data-header-overlay` → 80px 留白与遮罩渐变。
@@ -223,12 +223,12 @@ ADR-0157 §2 的分批表只到 B7（[第 38–46 行](</Users/zhugeyue/Desktop/
 - 登记表中标「部分对齐」的条目（沙箱权限、@ 面板目录、插件设置页组件等）与代码一致，
   没有夸大。
 - 更新器 12 条抽样成立（B7）：`stripReleaseNoteHeader` 由主进程与渲染共用
-  （[updater-engine.ts 第 131、140 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/main/updater-engine.ts>)、
-  [current-release-note.ts 第 24 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/apps/desktop/src/main/current-release-note.ts>)）；
+  （[updater-engine.ts 第 131、140 行]（上游参照仓库同文件）、
+  [current-release-note.ts 第 24 行]（上游参照仓库同文件））；
   对话框 600px 宽、`rounded-3xl`、正文 `no-scrollbar` 并内嵌 `ReleaseNoteMarkdown`
-  （[UpdateRestartDialogView.tsx 第 88、104、124 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/overlays/UpdateRestartDialogView.tsx>)）；
+  （[UpdateRestartDialogView.tsx 第 88、104、124 行]（上游参照仓库同文件））；
   `b49e` 的 `busy = checking || downloading` 逐字对应
-  （[UpdateCheckerView.tsx 第 57–59 行](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/packages/theme-ui/src/overlays/UpdateCheckerView.tsx>)）。
+  （[UpdateCheckerView.tsx 第 57–59 行]（上游参照仓库同文件））。
   注意更新器界面在 `theme-ui/src/overlays/`，`renderer/domains/updater/` 目录不存在，
   按目录找不到不等于未实现。
 

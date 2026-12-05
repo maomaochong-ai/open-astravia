@@ -1,4 +1,4 @@
-# B10 移植规格：宿主模型选择器收敛
+﻿# B10 移植规格：宿主模型选择器收敛
 
 > 本文件只补**实现细节**：上游最终源码形态、本仓对应位置、逐项照搬 / 改写判定、批次顺序与最小验证口径。
 > 结论级判断（哪些已做、哪些没做、为什么）见 [alignment-evidence-b8-b13.md](./alignment-evidence-b8-b13.md)，此处不重复。
@@ -7,7 +7,7 @@
 
 ## 0. 取源口径
 
-- 上游 `/Users/zhugeyue/Desktop/project/bigdate/source-code/open-vetta`，取 **`v0.5.81` = `488724ad8`** 的工作区文件（即三条提交之后的最终态，不是 diff 片段）。
+- 上游 `上游参照仓库`，取 **`v0.5.81` = `488724ad8`** 的工作区文件（即三条提交之后的最终态，不是 diff 片段）。
 - 三条提交与本文件的对应关系：
 
 | 提交 | 内容 | 本文件章节 |
@@ -349,8 +349,8 @@ export function useModelPickerModel({
 
 ```tsx
 // 上游 ModelSelect.tsx:1-94
-import { useThemeComponent } from "@vetta-org/theme-sdk";
-import { type ModelSelectorTriggerVariant, ModelSelectorView } from "@vetta-org/theme-ui/chat";
+import { useThemeComponent } from "@‹上游组织›/theme-sdk";
+import { type ModelSelectorTriggerVariant, ModelSelectorView } from "@‹上游组织›/theme-ui/chat";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { type ModelPickerReasoning, useModelPickerModel } from "./useModelPickerModel";
@@ -423,7 +423,7 @@ export function ModelSelect({ /* …全部 props… */ }: ModelSelectProps): JSX
 
 #### 本仓版本（可落地）
 
-只需两处调整：包名 `@vetta-org` → `@astravia-org`；`t("modelSelect.unset")` 本仓已有该键
+只需两处调整：包名 `@‹上游组织›` → `@astravia-org`；`t("modelSelect.unset")` 本仓已有该键
 （`locales/zh/common.json:979`、`en` 同名）。其余逐字相同，因此可直接按上面写。
 
 **必须删掉的东西**（重写后不再需要，逐项核对，避免留死代码）：
@@ -474,8 +474,8 @@ export {
 
 ```tsx
 // 上游 ModelSelectorTrigger.tsx:1-33
-import { SELECT_TRIGGER_CLASS } from "@vetta-org/ui";
-import { cn } from "@vetta-org/ui/utils";
+import { SELECT_TRIGGER_CLASS } from "@‹上游组织›/ui";
+import { cn } from "@‹上游组织›/ui/utils";
 import type { ComponentPropsWithoutRef } from "react";
 import { forwardRef } from "react";
 import { ProviderIcon } from "../shared/provider-icon";
@@ -619,7 +619,7 @@ export function useModelSelectorModel({ updateActiveSession = true, scope }: {..
 			setSelectedModel(key);
 			persistSelectedModel(key);
 			if (!scope && updateActiveSession && activeSession?.runtimeId) {
-				void window.vetta.session.updateSettings(activeSession.runtimeId, { modelKey: key });
+				void window.‹上游宿主›.session.updateSettings(activeSession.runtimeId, { modelKey: key });
 			}
 		},
 		[setSelectedModel, activeSession, updateActiveSession, scope],
@@ -640,7 +640,7 @@ export function useModelSelectorModel({ updateActiveSession = true, scope }: {..
 
 **本仓改写点**（逐条）：
 
-1. `window.vetta.session.updateSettings` → `window.astravia.session.updateSettings`（本仓现文
+1. `window.‹上游宿主›.session.updateSettings` → `window.astravia.session.updateSettings`（本仓现文
    `:148` 已经是 `astravia`，保持）。
 2. `isValidLevel` 局部函数删除，改用 `isValidReasoningLevel`（从 `useModelPickerModel` 导入）。
 3. `t` / `fmtMultiplier` / `levelLabel` / `multiplierLabelFor` / `labels` / `groups` /
@@ -855,7 +855,7 @@ export { ModelPicker } from "./model-picker.js";
 
 ```tsx
 import { ModelSelect } from "@shared/components/ModelSelect";
-import type { PluginModelPickerProps } from "@vetta-org/plugin-sdk";
+import type { PluginModelPickerProps } from "@‹上游组织›/plugin-sdk";
 import type { JSX } from "react";
 
 /**
@@ -898,7 +898,7 @@ export function PluginModelPicker({
 }
 ```
 
-**本仓改写点**：`@vetta-org/plugin-sdk` → `@astravia-org/plugin-sdk`。其余逐字。
+**本仓改写点**：`@‹上游组织›/plugin-sdk` → `@astravia-org/plugin-sdk`。其余逐字。
 注释里的「同一份收藏」在本仓成立（收藏在视图内部，`ModelSelect` 也走同一个视图），无需改。
 
 ### 3.5 宿主 bridge 装配
@@ -1009,7 +1009,7 @@ export const ModelPicker = sdk.ModelPicker;
 上游那段原文（可直接用）：
 
 > 只是要让用户选一个模型时，不要用这里的 `ModelSelectorView` 自己拼数据，直接用
-> `@vetta-org/plugin-sdk` 的 `ModelPicker`（见 [ai](./ai.md#让用户选模型modelpicker)）：
+> `@‹上游组织›/plugin-sdk` 的 `ModelPicker`（见 [ai](./ai.md#让用户选模型modelpicker)）：
 > 数据和行为都由宿主提供，与输入栏的模型选择器完全一致，也不需要开启 `hostThemeUi`。
 > `ModelSelectorView` 只留给需要完全自定义清单的场景。
 
@@ -1177,7 +1177,7 @@ import { ModelPicker, useTranslation } from "@astravia-org/plugin-sdk";
 | 删除 | `src/components/ModelPicker.tsx`（118 行，自拼 `ModelSelectorView`） | 同路径 | 直接删（含 `INHERIT_KEY` 哨兵） |
 | 改写 | `src/components/CardEditorDialog.tsx` | 本仓 `:211-224` | 照搬 |
 | 改写 | `src/components/Composer.tsx` | 本仓 `:161-175` | 照搬 |
-| 依赖 | `package.json` 删 `@vetta-org/theme-ui` | 本仓 `package.json` devDependencies 的 `@astravia-org/theme-ui` | 照搬 |
+| 依赖 | `package.json` 删 `@‹上游组织›/theme-ui` | 本仓 `package.json` devDependencies 的 `@astravia-org/theme-ui` | 照搬 |
 | 构建 | `vite.config.ts` 删 `hostThemeUi: true` | 本仓 `vite.config.ts`（需核对是否已开） | 照搬 |
 | i18n | 删 `model.*` 九条（中英） | 本仓 `locales/{zh,en}.json` | 照搬 |
 | lock | `bun.lock` 删 kanban 的 theme-ui 与 `@iconify-json/solar` 传递条目 | 本仓 `bun.lock` | `bun install` 后核对 |

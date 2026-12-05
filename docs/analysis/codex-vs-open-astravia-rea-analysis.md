@@ -1,4 +1,4 @@
-# REA 逆向分析：Codex 的多轮执行机制，以及 OpenAstravia 该吸收什么
+﻿# REA 逆向分析：Codex 的多轮执行机制，以及 OpenAstravia 该吸收什么
 
 > 流程：路由 → 接入 → 分析 → 提升 → 验证 → 证据。
 > 目标类型判定为**原生（native）**：Mach-O arm64，Rust 编译产物。
@@ -219,7 +219,7 @@ FeatureSpec { id: Feature::CodeModeHost, key: "code_mode_host", stage: Stage::St
 
 ## 5. 验证：三项实测（本机，可复跑）
 
-脚本：[turn-cost-bench.mjs](</Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia/docs/analysis/bench/turn-cost-bench.mjs>)，`node docs/analysis/bench/turn-cost-bench.mjs`，5 轮取中位数。它验证的是上面每条建议的"值不值得做"，也是后续改造前后的对照基线。
+脚本：[turn-cost-bench.mjs]（仓库内同文件），`node docs/analysis/bench/turn-cost-bench.mjs`，5 轮取中位数。它验证的是上面每条建议的"值不值得做"，也是后续改造前后的对照基线。
 
 ### 5.1 本地只读工具并行，省多少？
 

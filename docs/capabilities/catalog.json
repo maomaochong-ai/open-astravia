@@ -13897,6 +13897,450 @@
       "version": 1
     },
     {
+      "id": "cap.domain.astravia.storage-usage.scan",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "kind": "query",
+      "layer": "domain",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "scannedAt",
+          "home",
+          "totalBytes",
+          "groups",
+          "candidates",
+          "largest"
+        ],
+        "properties": {
+          "scannedAt": {
+            "type": "number"
+          },
+          "home": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "number"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "bytes"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "group",
+                "path",
+                "bytes",
+                "lastActiveAt",
+                "tier",
+                "disposal",
+                "restoreCommand",
+                "evidence"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                },
+                "lastActiveAt": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "tier": {
+                  "anyOf": [
+                    {
+                      "const": "manual",
+                      "type": "string"
+                    },
+                    {
+                      "const": "review",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "disposal": {
+                  "anyOf": [
+                    {
+                      "const": "delete",
+                      "type": "string"
+                    },
+                    {
+                      "const": "trash",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "restoreCommand": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blocked": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "largest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "group",
+                "bytes",
+                "lastActiveAt"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                },
+                "lastActiveAt": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sessionPath": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.storage-usage.last-scan.get",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "kind": "query",
+      "layer": "domain",
+      "outputSchema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "scannedAt",
+              "home",
+              "totalBytes",
+              "groups",
+              "candidates",
+              "largest"
+            ],
+            "properties": {
+              "scannedAt": {
+                "type": "number"
+              },
+              "home": {
+                "type": "string"
+              },
+              "totalBytes": {
+                "type": "number"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "bytes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "group",
+                    "path",
+                    "bytes",
+                    "lastActiveAt",
+                    "tier",
+                    "disposal",
+                    "restoreCommand",
+                    "evidence"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "group": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "number"
+                    },
+                    "lastActiveAt": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tier": {
+                      "anyOf": [
+                        {
+                          "const": "manual",
+                          "type": "string"
+                        },
+                        {
+                          "const": "review",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "disposal": {
+                      "anyOf": [
+                        {
+                          "const": "delete",
+                          "type": "string"
+                        },
+                        {
+                          "const": "trash",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "restoreCommand": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "blocked": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "largest": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "group",
+                    "bytes",
+                    "lastActiveAt"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "group": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "number"
+                    },
+                    "lastActiveAt": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sessionPath": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.storage-usage.clean",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "freedBytes",
+          "trashedBytes",
+          "items"
+        ],
+        "properties": {
+          "freedBytes": {
+            "type": "number"
+          },
+          "trashedBytes": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "path",
+                "bytes",
+                "disposal",
+                "ok"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                },
+                "disposal": {
+                  "anyOf": [
+                    {
+                      "const": "delete",
+                      "type": "string"
+                    },
+                    {
+                      "const": "trash",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "version": 1
+    },
+    {
       "id": "cap.domain.astravia.webhook.endpoint.list",
       "inputSchema": {
         "additionalProperties": false,

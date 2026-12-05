@@ -146,6 +146,9 @@
 | `cap.domain.astravia.updater.install` | domain | command | 1 |
 | `cap.domain.astravia.updater.dismiss` | domain | command | 1 |
 | `cap.domain.astravia.updater.cancel` | domain | command | 1 |
+| `cap.domain.astravia.storage-usage.scan` | domain | query | 1 |
+| `cap.domain.astravia.storage-usage.last-scan.get` | domain | query | 1 |
+| `cap.domain.astravia.storage-usage.clean` | domain | command | 1 |
 | `cap.domain.astravia.webhook.endpoint.list` | domain | query | 1 |
 | `cap.domain.astravia.webhook.provider.list` | domain | query | 1 |
 | `cap.domain.astravia.webhook.endpoint.create` | domain | command | 1 |

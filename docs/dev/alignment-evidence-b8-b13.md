@@ -1,6 +1,6 @@
-# B8–B13 上游对齐证据报告
+﻿# B8–B13 上游对齐证据报告
 
-> 目标：把 ADR-0157 登记表中 B8–B13 的每一条，映射到上游 `open-vetta` 仓库 `v0.5.73..v0.5.81`
+> 目标：把 ADR-0157 登记表中 B8–B13 的每一条，映射到上游 `上游参照仓库` 仓库 `v0.5.73..v0.5.81`
 > 的具体提交，并核实本仓 `open-astravia` 的真实落地状态。
 >
 > 本报告只读代码，不修改任何源码。
@@ -9,9 +9,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 上游仓库 | `/Users/zhugeyue/Desktop/project/bigdate/source-code/open-vetta`，标签 `v0.5.72` … `v0.5.81` |
+| 上游仓库 | `上游参照仓库`，标签 `v0.5.72` … `v0.5.81` |
 | 上游基线 | `v0.5.81` = `488724ad8`（`chore(release): 合并 dev 发布 v0.5.81`） |
-| 本仓 | `/Users/zhugeyue/Desktop/project/bigdate/source-code/open-astravia` |
+| 本仓 | `本仓库根` |
 | 本仓 HEAD | `367cb3ea0`（B3 三栏模型选择器） |
 | 证据采集时间 | 2026-11-14 21:20–21:45 |
 | 判定口径 | 只按源码、类型定义、i18n 资源、测试与文档实际内容判定；不按提交标题或 ADR 状态列判定 |
@@ -363,7 +363,7 @@ ADR-0165 的「保留 / 放弃」段落也把它当作未实施方案在论证�
 
 - `packages/theme-ui/src/plugin-ui/index.ts` 新增导出：`MotionSelect`、
   `SettingSection` / `SettingRow` / `SettingHeading`（含类型）。
-- `packages/plugins/plugin-sdk/CHANGELOG.md` 说明 `@vetta-org/ui` 的 `ButtonGroup` /
+- `packages/plugins/plugin-sdk/CHANGELOG.md` 说明 `@‹上游组织›/ui` 的 `ButtonGroup` /
   `ButtonGroupItem` 与 `Button` 的 `field` 变体随宿主发布（Desktop 0.5.79+）。
 - `docs/plugin/styling-and-pitfalls.md` 新增两块：**「可用组件速查」**（`Button` variants/sizes、
   `ButtonGroup*`、`DropdownMenu*`、`Select*`、`POPover`/`Dialog` 等）与
@@ -538,7 +538,7 @@ ADR-0165 的「保留 / 放弃」段落也把它当作未实施方案在论证�
 **上游提交**：`cc2d14711`（10 文件，+49/−129，删掉 `usePromptOptimizationModels.ts` 59 行）
 
 **上游改动实质**：删掉插件自己的模型清单拉取与原生下拉，改用
-`import { ModelPicker } from "@vetta-org/plugin-sdk"`；`plugin.json` 去掉对应权限/依赖；
+`import { ModelPicker } from "@‹上游组织›/plugin-sdk"`；`plugin.json` 去掉对应权限/依赖；
 文案 key 清理。
 
 **本仓现状：未实现**
@@ -741,7 +741,7 @@ kanban 是**最小改动对象**（换 import + 传受控 props），但要保�
   **无 `mcp-approval-target.ts`**，弹窗不显示配置落点、也不回传 `scope`。
 
 **结构差异**：本仓的项目层配置文件是 `.astravia/mcp.json`（`docs-site` 文档 :8-10 与
-`FileMcpConfigSourceOptions.projectConfigPath` 都按这个），上游是 `.vetta/mcp.json`；
+`FileMcpConfigSourceOptions.projectConfigPath` 都按这个），上游是 `‹上游配置目录›/mcp.json`；
 层级语义可以直接照搬，路径常量不要照抄。
 
 **落地难点：高（本批最重的一条）**
@@ -795,7 +795,7 @@ kanban 是**最小改动对象**（换 import + 传受控 props），但要保�
 **上游改动实质**
 
 - 通用前置新增一条：**查看已装内容只用 `*.query` 动作**（`mcp.query` / `skills.query` /
-  `plugins.query`），不要读 `~/.vetta/agent/mcp.json` 等配置文件——里面有明文密钥，
+  `plugins.query`），不要读 `~/.‹上游配置›/agent/mcp.json` 等配置文件——里面有明文密钥，
   读进来就进了上下文并发给模型供应商；查询动作返回值已脱敏。
 - 「校验」一条改写：**不要主动启动用户的可执行文件做握手探测**，`get` 能返回配置就算装好；
   只有用户要求排错、或工具确实起不来时才手跑 `command args`。
