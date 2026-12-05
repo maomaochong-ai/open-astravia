@@ -22,7 +22,12 @@ const mocks = vi.hoisted(() => {
 	};
 });
 
-vi.mock("electron", () => ({ Notification: mocks.Notification }));
+// 通知服务会经过 Dock 角标：`app.dock` 只在 macOS 上存在，其余平台是空操作。
+// 少给 `app` 会让 Vitest 对未知具名导出直接报错（不是运行时 undefined）。
+vi.mock("electron", () => ({
+	Notification: mocks.Notification,
+	app: { dock: { setBadge: vi.fn(), bounce: vi.fn() } },
+}));
 vi.mock("../ipc/fs.js", () => ({ readConfigSync: mocks.readConfigSync }));
 vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
 vi.mock("../window-manager.js", () => ({

@@ -12,6 +12,8 @@ import { decideNotificationDelivery } from "./notification-policy.js";
 export const NOTIFICATION_SET_FOREGROUND_CHANNEL = "astravia:notification:set-foreground-session";
 /** 需要用户回来看的会话集合（与 Dock 角标同一份）：invoke 取快照，事件推送变化。 */
 export const NOTIFICATION_LIST_ATTENTION_CHANNEL = "astravia:notification:list-attention-sessions";
+/** 渲染端→主进程：把一批会话标为已读（启动器「全部已读」）。 */
+export const NOTIFICATION_MARK_SEEN_CHANNEL = "astravia:notification:mark-sessions-seen";
 export const NOTIFICATION_ATTENTION_CHANGED_CHANNEL = "astravia:notification:attention-sessions-changed";
 /** 主进程→渲染端：用户点击系统通知后下发的路由意图。 */
 export const NOTIFICATION_NAVIGATE_CHANNEL = "astravia:notification:navigate";
@@ -104,6 +106,10 @@ export function listAttentionSessionPaths(): readonly string[] {
 
 function isViewingSession(sessionPath: string): boolean {
 	return (getMainWindow()?.isFocused() ?? false) && foregroundSessionPath === sessionPath;
+}
+
+export function markAttentionSessionsSeen(sessionPaths: readonly string[]): void {
+	dockAttention.markManySeen(sessionPaths);
 }
 
 /** 让不走系统横幅的来源（如定时任务失败）也计入 Dock 角标。 */

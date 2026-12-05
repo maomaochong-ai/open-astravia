@@ -20,17 +20,19 @@ export interface CommandMenuItemView {
 	/** iconify 类名，例如 `icon-[solar--folder-linear]`。 */
 	readonly icon: string;
 	readonly badge?: string;
+	/** badge 的色调：accent 用主题强调色（如「技能」），默认是中性灰。 */
+	readonly badgeTone?: "neutral" | "accent";
 	/**
 	 * 会话的进行中状态：有值时行首图标换成与侧栏一致的状态图标，并在行尾显示 statusLabel。
+	 * waiting 指会话正等着用户处理（提问 / 审批 / 询问 / 授权）；unread 指一轮已跑完、用户还没打开看。
 	 */
 	readonly status?: "running" | "waiting" | "unread";
-	/** status 的本地化说明（「在转」「等你处理」「未读」）。 */
 	readonly statusLabel?: string;
+	/** 行尾的标签色点（管理会话用），按给定顺序排列。 */
+	readonly tagColors?: readonly string[];
 	/** 命中了但当前打不开（例如无权限的会话）：显示但禁用，不静默过滤。 */
 	readonly disabled?: boolean;
 	readonly disabledReason?: string;
-	/** 行首的标签色点（管理会话用），按给定顺序排列；给了就替掉图标。 */
-	readonly tagColors?: readonly string[];
 }
 
 export interface CommandMenuGroupView {
@@ -53,8 +55,9 @@ export interface CommandMenuViewLabels {
 	readonly actionsLabel: string;
 	/** 左下角「新会话」按钮文案。 */
 	readonly newSession: string;
-	/** 上方向下选择只靠方向键，这个文案留给需要读出来的场景。 */
-	readonly hintNavigate: string;
+	/** 「新会话」同组的「全部已读」；没传回调时不渲染。 */
+	readonly markAllRead?: string;
+	/** 按钮文案只写动作（「打开」），键帽由视图按平台渲染。 */
 	readonly hintSelect: string;
 	readonly hintClose: string;
 }

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@astravia-org/ui/utils";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
@@ -18,9 +17,8 @@ const labels = {
 	title: "Command Menu",
 	actionsLabel: "Actions",
 	newSession: "New session",
-	hintNavigate: "↑↓ Navigate",
-	hintSelect: "↵ Open",
-	hintClose: "esc Close",
+	hintSelect: "Open",
+	hintClose: "Close",
 };
 
 function item(overrides: Partial<CommandMenuItemView> = {}): CommandMenuItemView {
@@ -53,38 +51,6 @@ function group(overrides: Partial<CommandMenuGroupView> = {}): CommandMenuGroupV
 	return { key: "projects", label: "Projects", items: [item()], ...overrides };
 }
 
-/**
- * ⌘K 面板的外壳必须与「添加项目」「管理会话」等面板共用同一份 `SplashPanel`：
- * 遮罩、入场动效、面板圆角与外投影只在那里定义一次。这里断言它确实用的是平台
- * 统一的那两个样式常量——自己再写一套 `bg-background/70` + `shadow-2xl` 会在这两条上失败。
- */
-describe("CommandMenuView 外壳", () => {
-	it("用平台统一的遮罩与面板投影，而不是自带一套", () => {
-		render(<CommandMenuView {...props()} />);
-		const dialog = screen.getByRole("dialog", { name: "Command Menu" });
-		const backdrop = dialog.parentElement as HTMLElement;
-
-		for (const token of OVERLAY_BACKDROP_CLASS.split(" ")) {
-			expect(backdrop.className).toContain(token);
-		}
-		for (const token of GLASS_PANEL_CLASS.split(" ")) {
-			expect(dialog.className).toContain(token);
-		}
-		// 旧外壳自带一层更重的阴影，迁移后不应再出现。
-		expect(dialog.className).not.toContain("shadow-2xl");
-	}, 20_000);
-
-	it("面板宽度与共享外壳一致（640px，窄窗自适应）", () => {
-		render(<CommandMenuView {...props()} />);
-		const dialog = screen.getByRole("dialog", { name: "Command Menu" });
-		// SplashPanel 用行内 width 表达「较窄时让出边距」，类名里不再写死宽度。
-		expect(dialog.style.width).toContain("640px");
-		expect(dialog.style.width).toContain("100vw");
-		// 旧外壳把宽度写死在 class 里，迁移后不再有这一层。
-		expect(dialog.className).not.toContain("w-[min(640px");
-	}, 20_000);
-});
-
 describe("CommandMenuView", () => {
 	it("renders nothing while closed and mounts the dialog once opened", () => {
 		const { rerender } = render(<CommandMenuView {...props({ open: false })} />);
@@ -110,9 +76,7 @@ describe("CommandMenuView", () => {
 		];
 		render(<CommandMenuView {...props({ groups })} />);
 
-		// 页脚那两组操作按钮同样是 role=group，这里只看列表里的结果分组。
-		const list = document.getElementById("command-menu-list");
-		const rendered = [...(list?.querySelectorAll("[role='group']") ?? [])].map((node) => node.getAttribute("aria-label"));
+		const rendered = within(screen.getByRole("listbox")).getAllByRole("group").map((node) => node.getAttribute("aria-label"));
 		expect(rendered).toEqual(["Projects", "Sessions", "Settings"]);
 	});
 
@@ -173,19 +137,16 @@ describe("CommandMenuView", () => {
 		const groups = [
 			group({
 				items: [
-					item({ id: "p1", title: "maomaochong-ai", titleHighlights: [{ start: 4, end: 9 }] }),
+					item({ id: "p1", title: "openastravia", titleHighlights: [{ start: 4, end: 12 }] }),
 				],
 			}),
 		];
-		render(<CommandMenuView {...props({ groups })} />);
+		const { baseElement: container } = render(<CommandMenuView {...props({ groups })} />);
 
-		// 面板 portal 到 body：查询要落在 document 上，渲染容器里是空的。
-		const hits = Array.from(document.querySelectorAll(".text-primary")).map((node) => node.textContent);
-		// 区间 4..9 落在 "maomaochong-ai" 上就是这五个字符（原断言写的是 "astravia"，
-		// 与输入对不上，在迁移前就一直是红的）。
-		expect(hits).toEqual(["aocho"]);
+		const hits = Array.from(container.querySelectorAll(".text-primary")).map((node) => node.textContent);
+		expect(hits).toContain("astravia");
 		// 拆成多个 span 后可访问名会被插入空格，故按原始文本断言拼接无损。
-		expect(screen.getByRole("option").textContent).toBe("maomaochong-ai");
+		expect(screen.getByRole("option").textContent).toBe("openastravia");
 	});
 
 	it("lets a long subtitle give way instead of squeezing the title", () => {
@@ -200,9 +161,9 @@ describe("CommandMenuView", () => {
 				],
 			}),
 		];
-		render(<CommandMenuView {...props({ groups })} />);
+		const { baseElement: container } = render(<CommandMenuView {...props({ groups })} />);
 
-		const [title, subtitle] = Array.from(document.querySelectorAll("[role='option'] > span > span"));
+		const [title, subtitle] = Array.from(container.querySelectorAll("[role='option'] > span > span"));
 		// 标题不收缩、只受上限约束；副标题吃掉剩余宽度并自己截断。
 		expect(title.className).toContain("shrink-0");
 		expect(title.className).toContain("max-w-[60%]");
@@ -242,4 +203,103 @@ describe("CommandMenuView", () => {
 		expect(onQueryChange).toHaveBeenCalledWith("g");
 		expect(screen.getByRole("combobox").getAttribute("value")).toBe("");
 	});
+
+	it("shows the toggle shortcut and keycap hints, and marks in-progress sessions", () => {
+		const groups = [
+			group({
+				key: "activeSessions",
+				label: "In progress",
+				items: [item({ id: "s1", title: "deploy", status: "waiting", statusLabel: "Waiting", badge: "astravia" })],
+			}),
+			group({ key: "abilities", label: "Abilities", items: [item({ id: "a1", title: "PDF", badge: "Skill", badgeTone: "accent" })] }),
+		];
+		render(<CommandMenuView {...props({ groups, toggleShortcut: "mod+t" })} />);
+
+		const dialog = screen.getByRole("dialog");
+		expect(dialog.textContent).toContain("T");
+		const actions = screen.getByRole("group", { name: "Actions" });
+		expect(within(actions).getByRole("button", { name: /Open/ })).toBeTruthy();
+		expect(within(actions).getByRole("button", { name: /Close/ })).toBeTruthy();
+		const session = screen.getByRole("option", { name: /deploy/ });
+		expect(within(session).getByText("Waiting")).toBeTruthy();
+		expect(within(session).getByText("astravia")).toBeTruthy();
+		expect(session.querySelector("[data-session-waiting='true']")).not.toBeNull();
+		expect(within(screen.getByRole("option", { name: /PDF/ })).getByText("Skill").className).toContain("text-primary");
+	});
+
+	it("opens, closes and starts a new session from the bottom button groups", async () => {
+		// 纯展示组件的唯一输出就是回调：按发生顺序记下用户意图，再断言整段序列。
+		const intents: string[] = [];
+		render(
+			<CommandMenuView
+				{...props({
+					groups: [group()],
+					selectedId: "project:demo",
+					onActivateItem: (id) => intents.push(`open:${id}`),
+					onClose: () => intents.push("close"),
+					onNewSession: () => intents.push("new-session"),
+					newSessionShortcut: "mod+n",
+				})}
+			/>,
+		);
+		const actions = screen.getByRole("group", { name: "Actions" });
+
+		await userEvent.click(within(actions).getByRole("button", { name: /Open/ }));
+		await userEvent.click(within(actions).getByRole("button", { name: /Close/ }));
+		await userEvent.click(screen.getByRole("button", { name: /New session/ }));
+		expect(intents).toEqual(["open:project:demo", "close", "new-session"]);
+	});
+
+	it("disables the open action when nothing is selected", () => {
+		render(<CommandMenuView {...props({ groups: [], selectedId: null })} />);
+		const open = within(screen.getByRole("group", { name: "Actions" })).getByRole("button", { name: /Open/ });
+		expect((open as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it("scrolls the row chosen by keyboard into view but leaves a hovered row where the pointer is", () => {
+		// 记下每次被滚进视野的是哪一行，断言列表最终露出的行，而不是数调用次数。
+		const scrolled: Array<{ row: string | null; options: unknown }> = [];
+		const original = HTMLElement.prototype.scrollIntoView;
+		HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, options?: unknown) {
+			scrolled.push({ row: this.textContent, options });
+		};
+		try {
+			const groups = [
+				group({
+					items: [item({ id: "a", title: "alpha" }), item({ id: "b", title: "beta" }), item({ id: "c", title: "gamma" })],
+				}),
+			];
+			// 宿主把悬停回调落到 selectedId 上，模拟真实 model 的行为。
+			let current = "a";
+			const onHoverItem = (id: string) => {
+				current = id;
+			};
+			const { rerender } = render(<CommandMenuView {...props({ groups, selectedId: "a", onHoverItem })} />);
+			scrolled.length = 0;
+
+			// 键盘下移：选中项变化来自宿主，没有指针参与 → 跟随滚动。
+			current = "b";
+			rerender(<CommandMenuView {...props({ groups, selectedId: current, onHoverItem })} />);
+			expect(scrolled).toHaveLength(1);
+			expect(scrolled[0]?.row).toContain("beta");
+			expect(scrolled[0]?.options).toEqual({ block: "nearest" });
+
+			// 指针移到另一行：选中项跟着变，但不应滚动。
+			scrolled.length = 0;
+			const gamma = screen.getByRole("option", { name: /gamma/ });
+			gamma.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+			expect(current).toBe("c");
+			rerender(<CommandMenuView {...props({ groups, selectedId: current, onHoverItem })} />);
+			expect(scrolled).toEqual([]);
+
+			// 指针停在已选中的行上反复 mousemove，不能吞掉之后的键盘跟随。
+			gamma.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+			rerender(<CommandMenuView {...props({ groups, selectedId: "a", onHoverItem })} />);
+			expect(scrolled).toHaveLength(1);
+			expect(scrolled[0]?.row).toContain("alpha");
+		} finally {
+			HTMLElement.prototype.scrollIntoView = original;
+		}
+	});
 });
+

@@ -8,9 +8,6 @@ import type { CommandMenuHighlightRange, CommandMenuItemView } from "./command-m
 /**
  * 结果行。选中态是一块与 ButtonGroup 选中项同语言的玻璃圆角底（前景色低透明度叠层 + 上沿亮线），
  * 只在用户上下移动选中项时让这块底滑过去；结果重算时直接落位，不逐击键播放。
- *
- * 不要给选中行再加一条左侧竖条：整块圆角底已经把选中态说清楚了，多一条竖线和玻璃底在
- * 视觉上互相打架，也把行首图标挤离边缘。
  */
 
 /** 把命中区间渲染成高亮片段；区间由调用方保证已排序且互不重叠。 */
@@ -46,10 +43,10 @@ export interface CommandMenuRowProps {
 	readonly suppressSelectionAnimation: boolean;
 	readonly onActivate: (id: string) => void;
 	readonly onHover: (id: string) => void;
-	readonly registerRef: (id: string, element: HTMLButtonElement | null) => void;
 	/** 给了就在悬停 / 选中时于行尾显示「更多」按钮，给不爱用键盘的人。 */
 	readonly onMore?: (id: string) => void;
 	readonly moreLabel?: string;
+	readonly registerRef: (id: string, element: HTMLButtonElement | null) => void;
 }
 
 export const CommandMenuRow = memo(function CommandMenuRow({
@@ -58,9 +55,9 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 	suppressSelectionAnimation,
 	onActivate,
 	onHover,
-	registerRef,
 	onMore,
 	moreLabel,
+	registerRef,
 }: CommandMenuRowProps): JSX.Element {
 	const disabled = Boolean(item.disabled);
 	return (
@@ -86,6 +83,7 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 		>
 			{active && (
 				<motion.span
+					aria-hidden="true"
 					layoutId="command-menu-active-marker"
 					// 结果重算时 layout 动画会把指示条从旧行“弹”到新行，逐击键播放既抖又费；
 					// 只有用户主动上下移动选中项时才让它滑动。
@@ -100,13 +98,9 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 			)}
 			{item.status === "unread" ? (
 				// 跑完未看：保留会话图标，右上角叠一颗强调色圆点，和「在转 / 问号」区分开。
-				<span
-					aria-hidden="true"
-					data-session-unread="true"
-					className="relative flex size-4 shrink-0 items-center justify-center"
-				>
+				<span aria-hidden="true" data-session-unread="true" className="relative flex size-4 shrink-0 items-center justify-center">
 					<span className={cn(item.icon, "size-4", active ? "text-foreground" : "text-muted-foreground")} />
-					<span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary" />
+					<span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-primary" />
 				</span>
 			) : item.status ? (
 				<span aria-hidden="true" className="relative flex size-4 shrink-0 items-center justify-center">
@@ -126,7 +120,7 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 					className={cn(item.icon, "relative size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
 				/>
 			)}
-			<span className="flex min-w-0 flex-1 items-baseline gap-2">
+			<span className="relative flex min-w-0 flex-1 items-baseline gap-2">
 				{/*
 				 * 标题不参与收缩（shrink-0），只受 max-w 约束：标题和副标题都可收缩时，
 				 * flex 会按内容等比压缩，一条长描述能把名字挤成两三个字。让副标题先让位。
@@ -141,7 +135,6 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 				)}
 			</span>
 			{item.status && item.statusLabel && (
-				// 状态说明跟在标题之后、徽标之前：读得出来的同时不抢行首图标的视觉重量。
 				<span
 					className={cn(
 						"relative shrink-0 text-[11px]",
@@ -152,7 +145,14 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 				</span>
 			)}
 			{item.badge && (
-				<span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground">
+				<span
+					className={cn(
+						"relative max-w-[40%] shrink-0 truncate rounded-[5px] px-1.5 py-px text-[10px] font-medium leading-4",
+						item.badgeTone === "accent"
+							? "bg-primary/15 text-primary"
+							: "bg-foreground/[0.06] text-muted-foreground dark:bg-white/[0.08]",
+					)}
+				>
 					{item.badge}
 				</span>
 			)}
@@ -167,7 +167,7 @@ export const CommandMenuRow = memo(function CommandMenuRow({
 						onMore(item.id);
 					}}
 					className={cn(
-						"-mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
+						"relative -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
 						active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
 					)}
 				>
