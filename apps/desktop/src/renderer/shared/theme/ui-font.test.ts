@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * 字体偏好只有一个档位，一次写入同时落 `--font-sans` 与 `--font-mono`：
- * 界面、消息正文（`--font-content: var(--font-sans)`）、代码块、diff 与终端共用同一份字形。
+ * 字体偏好只有一个档位：`--font-sans` 跟用户选择，`--font-mono` 恒为等宽栈。
+ * 界面与消息正文（`--font-content: var(--font-sans)`）跟随所选字形，代码块、diff 与终端
+ * 始终等宽 —— 选到宋体 / 楷体这类比例字体时，若代码侧也跟随，字符列会错位、行距会忽宽忽窄。
  *
  * 几条关键约定：
  * - system 档必须把内联变量清掉，否则选回「系统默认」后上一次的字体栈会一直压在根节点上；
@@ -17,6 +18,8 @@ import {
 	fontStack,
 	getStoredFont,
 	isUiFontFamily,
+	MONO_FALLBACK_STACK,
+	monoFontStack,
 	setStoredFont,
 	watchStoredFont,
 } from "./ui-font";
@@ -42,7 +45,7 @@ describe("全局字体偏好", () => {
 		expect(DEFAULT_FONT).toBe("system");
 	});
 
-	it("存过的值在下次启动时被应用，界面与代码两侧同时落到同一个字体栈", () => {
+	it("存过的值在下次启动时被应用，界面跟随所选字形、代码侧固定等宽", () => {
 		localStorage.setItem(FONT_STORAGE_KEY, "serif");
 
 		applyStoredFont();
@@ -50,7 +53,15 @@ describe("全局字体偏好", () => {
 		const stack = fontStack("serif") as string;
 		expect(document.documentElement.dataset.font).toBe("serif");
 		expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe(stack);
-		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(stack);
+		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(MONO_FALLBACK_STACK);
+	});
+
+	it("等宽档下代码侧跟随该字族，比例字体档一律回落到等宽栈", () => {
+		expect(monoFontStack("mono")).toBe(fontStack("mono"));
+		expect(monoFontStack("mono-code")).toBe(fontStack("mono-code"));
+		for (const family of ["system", "sans", "serif", "song", "kai", "hei"] as const) {
+			expect(monoFontStack(family)).toBe(MONO_FALLBACK_STACK);
+		}
 	});
 
 	it("选回系统默认会清掉两侧内联字体栈，把令牌交还给样式表", () => {
@@ -60,7 +71,8 @@ describe("全局字体偏好", () => {
 		applyFont("system");
 
 		expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe("");
-		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe("");
+		// 代码侧仍写等宽栈：清掉内联变量会让代码块回落到样式表默认值，与终端不是同一份字形。
+		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(MONO_FALLBACK_STACK);
 		expect(document.documentElement.dataset.font).toBe("system");
 		expect(fontStack("system")).toBeNull();
 	});
@@ -129,7 +141,7 @@ describe("全局字体偏好", () => {
 		expect(localStorage.getItem(FONT_STORAGE_KEY)).toBe("system");
 		expect(localStorage.getItem("astravia-custom-font")).toBeNull();
 		expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe("");
-		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe("");
+		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(MONO_FALLBACK_STACK);
 	});
 
 	it("setStoredFont 会清掉上一版的旧键", () => {
@@ -156,7 +168,7 @@ describe("全局字体偏好", () => {
 		const stack = fontStack("song") as string;
 		expect(document.documentElement.dataset.font).toBe("song");
 		expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe(stack);
-		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(stack);
+		expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(MONO_FALLBACK_STACK);
 		stop();
 	});
 

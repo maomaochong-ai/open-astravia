@@ -34,8 +34,33 @@ const LEGACY_CONTENT_FONT_TOKEN = "--font-content";
 
 export const DEFAULT_FONT: UiFontFamily = "system";
 
-/** 一个设置写两个令牌，这是「全局生效」的机械保证。 */
-const FONT_TOKENS = ["--font-sans", "--font-mono"] as const;
+/**
+ * 代码块、diff、终端与代码编辑器共用的等宽回退栈。
+ *
+ * 与 `--font-sans` 分开写：全局字体只有一个档位，但选到宋体 / 楷体这类比例字体时，
+ * 代码块若跟着换字族就会出现两种字体（比例字体的中文行距、代码列对齐全乱），
+ * 而终端本来就必须等宽。所以 `--font-sans` 跟用户选择，`--font-mono` 永远是等宽栈。
+ *
+ * 顺序按「真的等宽」排：Windows 没有 SF Mono / Fira Code，会把字体求值继续往下走，
+ * 若中文回退（雅黑、苹方）排在前面就会被选中——它们是比例字体，xterm 按它量字符宽，
+ * 屏幕上就是字距散开。中文回退只放在最后兵底，且它之前已用各平台自带的等宽字体占位。
+ */
+export const MONO_FALLBACK_STACK =
+	'ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", "Fira Code", Menlo, Monaco, "Courier New", monospace';
+
+/** 这些档位本身就是等宽字体，代码块与终端可以直接跟随。 */
+export const MONOSPACE_FONT_FAMILIES: ReadonlySet<UiFontFamily> = new Set<UiFontFamily>(["mono", "mono-code"]);
+/**
+ * `--font-mono` 该写哪份栈。
+ *
+ * 等宽档（mono / mono-code）用它自己的字族；其余档位——包括 system——一律回落到
+ * {@link MONO_FALLBACK_STACK}。这样代码块、diff、终端在用户选了宋体 / 楷体之后
+ * 仍然是等宽排列，不会因为跟随比例字体而出现字符列错位、中文行距忽宽忽窄。
+ */
+export function monoFontStack(family: UiFontFamily): string {
+	if (family === "system" || !MONOSPACE_FONT_FAMILIES.has(family)) return MONO_FALLBACK_STACK;
+	return FONT_STACKS[family as Exclude<UiFontFamily, "system">] ?? MONO_FALLBACK_STACK;
+}
 
 /**
  * 每一档的字体栈。system 用 null 表示「不写内联变量」，把令牌交还给 styles.css 的默认值，
@@ -87,12 +112,12 @@ export function fontStack(family: UiFontFamily): string | null {
 	if (family === "system") return null;
 	return FONT_STACKS[family];
 }
-
 export function applyFont(family: UiFontFamily): void {
 	const root = document.documentElement;
 	root.dataset.font = family;
-	const stack = fontStack(family);
-	for (const token of FONT_TOKENS) writeStack(root, token, stack);
+	// 两个令牌分开写：界面跟用户选的字族，代码与终端始终是等宽栈。
+	writeStack(root, "--font-sans", fontStack(family));
+	writeStack(root, "--font-mono", monoFontStack(family));
 }
 
 /** 只应用已存的值；启动时调一次。旧键在这里就地迁移到新键，之后不再参与读取。 */

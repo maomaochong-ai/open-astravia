@@ -64,6 +64,11 @@ textarea::placeholder {
 	opacity: 0.5;
 }
 
+/* 截图标记要在 guest 页面上保持鲜明，与宿主主题无关。 */
+@theme {
+	--color-browser-selection: #008cff;
+}
+
 @theme inline {
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);

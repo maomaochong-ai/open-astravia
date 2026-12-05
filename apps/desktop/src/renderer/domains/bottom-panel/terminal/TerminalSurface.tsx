@@ -16,6 +16,7 @@ import { useBottomPanelInstance } from "../registry/instance-context";
 import { detectWebgl2Support, selectTerminalRenderer } from "./select-terminal-renderer";
 import { claimTerminalLaunch, readTerminalLaunchPayload } from "./terminal-launch";
 import { buildTerminalTheme, createDocumentCssVariableReader } from "./terminal-theme";
+import { applyTerminalFont, terminalFontMetrics } from "./terminal-font";
 import { teardownTerminal } from "./terminal-teardown";
 
 /** xterm 自己的回滚历史；主进程那份尾部缓冲只负责补断连期间的输出，不是历史。 */
@@ -75,9 +76,8 @@ export function TerminalSurface(): JSX.Element {
 		const terminal = new Terminal({
 			allowProposedApi: true,
 			cursorBlink: true,
-			fontSize: 12,
-			fontFamily: getComputedStyle(container).getPropertyValue("--font-mono") || "monospace",
-			lineHeight: 1.2,
+			// 终端只认等宽栈（见 terminal-font.ts）：比例字体在 xterm 里量出的字宽对不上列宽。
+			...terminalFontMetrics(font),
 			macOptionIsMeta: true,
 			scrollback: SCROLLBACK,
 			theme: buildTerminalTheme(createDocumentCssVariableReader(document.documentElement)),
@@ -263,12 +263,16 @@ export function TerminalSurface(): JSX.Element {
 	}, [active]);
 
 	// 用户改字体后终端要立即跟上：xterm 只在建实例时读一次字体族，不重算就成局部失效。
+	// 度量整组一起写（字体 / 字号 / 行高 / 字距 / 字重）：只换字体族会让行高与字距停在
+	// 旧字体的比例上，表现就是「字贴着、行挤在一起」。
 	useEffect(() => {
 		const terminal = terminalRef.current;
 		if (!terminal) return;
-		terminal.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
-		// 字形变了字符宽也变了，行列得重算，否则光标位置会偏。
+		applyTerminalFont(terminal, font);
+		// 字形变了字符宽也变了，行列得重算，否则光标位置会偏。字体文件可能还没加载完，
+		// 那时量到的是回退字体的宽度——等 fonts.ready 再排一次。
 		const frame = requestAnimationFrame(() => refitRef.current?.());
+		void document.fonts?.ready.then(() => refitRef.current?.());
 		return () => cancelAnimationFrame(frame);
 	}, [font]);
 
