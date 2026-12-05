@@ -5,6 +5,7 @@ export {
 	type ButtonGroupItemProps,
 	type ButtonGroupProps,
 	type ButtonGroupShape,
+	type ButtonGroupVariant,
 	useInButtonGroup,
 } from "./button-group";
 export type { CalendarProps } from "./calendar";
@@ -91,6 +92,8 @@ export {
 export { Slider, type SliderProps } from "./slider";
 export { Spin, type SpinProps, type SpinSize } from "./spin";
 export { StepSlider, type StepSliderProps } from "./step-slider";
+export type { StepperLabels, StepperProps, StepperSize } from "./stepper";
+export { Stepper } from "./stepper";
 export { Switch } from "./switch";
 export {
 	type ClassValue,
