@@ -197,9 +197,21 @@ function createCompletedBackgroundResult(
 		details = { pathCorrections };
 	}
 
+	outputText = appendDetachedProcessNote(outputText, task);
 	outputText = prependPathCorrectionNotes(outputText, pathCorrections);
 	if (task.exitCode !== 0 && task.exitCode !== undefined) {
 		throw new Error(`${outputText}\n\nCommand exited with code ${task.exitCode}`);
 	}
 	return { content: [{ type: "text", text: outputText }], details };
+}
+
+/** Tells the model that processes it left running were adopted, and how to manage them. */
+export function appendDetachedProcessNote(text: string, task: BackgroundCommandSnapshot): string {
+	if (!task.detachedTaskId) return text;
+	return (
+		`${text}\n\n` +
+		`[The command left processes running after the shell exited. They are now tracked as background task ${task.detachedTaskId}, ` +
+		"visible to the user and kept running across sessions until stopped. Use task_output to read their output and task_stop to stop them. " +
+		"For long-running processes, prefer run_in_background over shell backgrounding (&, nohup, disown).]"
+	);
 }

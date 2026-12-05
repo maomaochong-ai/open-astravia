@@ -1,5 +1,6 @@
 import stripAnsi from "strip-ansi";
 import { createNodeCommandToolEnvironment, type NodeCommandToolEnvironment } from "../node-tool-environment.js";
+import type { DetachedProcessRegistry } from "../shared/background-command-host.js";
 import type { ForegroundCommandOperations } from "../shared/foreground-command-executor.js";
 import { sanitizeBinaryOutput } from "../shared/text-decoding.js";
 import {
@@ -15,6 +16,8 @@ export interface NodeHostSessionCommandEnvironmentOptions {
 	readonly sessionEnvironment?: Readonly<Record<string, string>>;
 	readonly protectedDirectories?: readonly string[];
 	readonly normalizeOutput?: (value: string) => string;
+	/** Lets processes a command left running reappear in this session after a host restart. */
+	readonly detachedProcessRegistry?: DetachedProcessRegistry;
 }
 
 export interface NodeHostSessionCommandEnvironment extends NodeCommandToolEnvironment {
@@ -41,6 +44,7 @@ export function createNodeHostSessionCommandEnvironment(
 		backgroundCommandHost: createNodeBackgroundCommandHost({
 			resolveShell: options.resolveShell,
 			normalizeOutput: options.normalizeOutput ?? ((value) => sanitizeBinaryOutput(stripAnsi(value))),
+			detachedProcessRegistry: options.detachedProcessRegistry,
 		}),
 	});
 	if (!environment.backgroundService) {

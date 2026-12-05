@@ -15,6 +15,10 @@ export {
 } from "./bash-executor.js";
 export { createNodeCommandProcessHost, NodeCommandProcessAbortedError } from "./command-process.js";
 export {
+	createNodeDetachedProcessRegistry,
+	type NodeDetachedProcessRegistryOptions,
+} from "./detached-process-registry.js";
+export {
 	createNodeDocToPdfOperations,
 	type NodeDocToPdfOperationsOptions,
 } from "./doc-to-pdf-operations.js";

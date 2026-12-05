@@ -1,6 +1,6 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localToolPathHost, remotePosixToolPathHost } from "../../../src/coding/index.js";
 import {
@@ -14,7 +14,7 @@ import { rewriteQuotedPathLiterals } from "../../../src/coding/shared/quoted-pat
 describe("本机路径宿主（缺省）", () => {
 	it("~ 展开为本机家目录，相对路径落到 cwd 下", () => {
 		expect(resolveToCwd("~/notes.md", "/work")).toBe(`${homedir()}/notes.md`);
-		expect(resolveToCwd("src/a.ts", "/work", localToolPathHost)).toBe(join("/work", "src/a.ts"));
+		expect(resolveToCwd("src/a.ts", "/work", localToolPathHost)).toBe(resolve("/work", "src/a.ts"));
 	});
 
 	it("照旧按磁盘上的真实文件名纠正弯引号写法", () => {
@@ -29,8 +29,10 @@ describe("远端路径宿主", () => {
 		// 本机恰好有弯引号版本：若仍探本机，远端的读写目标会被悄悄换成这个名字。
 		const dir = mkdtempSync(join(tmpdir(), "astravia-path-"));
 		writeFileSync(join(dir, "it’s.md"), "x");
-		expect(resolveExistingPath("it's.md", dir, remotePosixToolPathHost)).toBe(`${dir}/it's.md`);
-		expect(resolveWritablePath("it's.md", dir, remotePosixToolPathHost)).toBe(`${dir}/it's.md`);
+		// Windows 的临时目录不是 POSIX 绝对路径，期望值须按同一套 POSIX 规则得出。
+		const expected = posix.resolve(dir, "it's.md");
+		expect(resolveExistingPath("it's.md", dir, remotePosixToolPathHost)).toBe(expected);
+		expect(resolveWritablePath("it's.md", dir, remotePosixToolPathHost)).toBe(expected);
 	});
 
 	it("~ 不按本机家目录展开，也不被拼成 cwd 下名叫 ~ 的目录", () => {

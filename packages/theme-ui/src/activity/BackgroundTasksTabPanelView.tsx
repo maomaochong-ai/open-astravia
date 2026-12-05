@@ -19,6 +19,9 @@ export interface BackgroundTaskViewItem {
 	statusLabel: string;
 	statusClassName: string;
 	durationLabel: string;
+	/** Replaces the default `bash` badge, e.g. for processes a command left running. */
+	badgeLabel?: string;
+	badgeTitle?: string;
 }
 
 /** Subagent child row (explorer / future types) — same tab, different card. */
@@ -126,9 +129,18 @@ function WorkCardHeader({
 	);
 }
 
-function KindBadge({ tone, children }: { tone: "neutral" | "primary"; children: ReactNode }): JSX.Element {
+function KindBadge({
+	tone,
+	title,
+	children,
+}: {
+	tone: "neutral" | "primary";
+	title?: string;
+	children: ReactNode;
+}): JSX.Element {
 	return (
 		<span
+			title={title}
 			className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
 				tone === "primary" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
 			}`}
@@ -203,7 +215,11 @@ function BashTaskCard({
 				statusClassName={task.statusClassName}
 				statusLabel={task.statusLabel}
 				durationLabel={task.durationLabel}
-				badge={<KindBadge tone="neutral">bash</KindBadge>}
+				badge={
+					<KindBadge tone="neutral" title={task.badgeTitle}>
+						{task.badgeLabel ?? "bash"}
+					</KindBadge>
+				}
 				identity={
 					<span className="block truncate font-mono text-[10px] text-muted-foreground/70" title={task.id}>
 						{task.id}
