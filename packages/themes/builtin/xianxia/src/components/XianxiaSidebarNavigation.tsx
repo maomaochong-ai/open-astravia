@@ -3,7 +3,7 @@ import {
 	SidebarNavigation,
 	type SidebarNavigationProps,
 	type SidebarNavItem,
-} from "@astravia/desktop-theme-ui/sidebar";
+} from "@astravia-org/theme-ui/sidebar";
 import { useThemePagesModel } from "@astravia-org/theme-sdk/pages";
 import type { JSX } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
