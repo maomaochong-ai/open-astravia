@@ -10,13 +10,22 @@ import type {
 	RuntimeSessionFileHistoryReader,
 	SessionHistoryInfo,
 } from "@astravia/runtime-core";
-import { projectConversationDocumentHistory } from "@astravia/runtime-core/conversation";
+import { type ConversationDocument, projectConversationDocumentHistory } from "@astravia/runtime-core/conversation";
 import {
 	type ConversationOwnershipManager,
 	isConversationFileHeader,
 	type ReadConversationFileHeader,
 } from "@astravia/runtime-storage/conversation";
-import { documentFromFile, encodeConversationSessionId, parseConversationFile } from "./conversation-file-codec.js";
+import {
+	appendConversationFileText,
+	applyConversationRecords,
+	type ConversationFileParseAccumulator,
+	conversationFileFromAccumulator,
+	createConversationFileParseAccumulator,
+	documentFromFile,
+	encodeConversationSessionId,
+	parseConversationFile,
+} from "./conversation-file-codec.js";
 import { acquireConversationFileLock } from "./conversation-file-lock.js";
 import { resolveSessionIdFromPath } from "./conversation-file-path.js";
 import { FileConversationOwnershipManager } from "./conversation-ownership-lease.js";
@@ -42,11 +51,6 @@ const SESSION_INFO_CACHE_LIMIT = 512;
  */
 const sessionInfoCache = new Map<string, CachedSessionHistoryInfo>();
 
-interface CachedSessionHistory {
-	readonly history: readonly HistoryEntry[];
-	readonly mtimeNs: bigint;
-	readonly size: bigint;
-}
 /**
  * 完整历史投影的缓存。
  *
@@ -65,36 +69,125 @@ const HISTORY_CACHE_LIMIT = 12;
  */
 const HISTORY_CACHE_BYTE_BUDGET = 40 * 1024 * 1024;
 let historyCacheBytes = 0;
+interface CachedSessionHistory {
+	readonly history: readonly HistoryEntry[];
+	readonly mtimeNs: bigint;
+	readonly size: bigint;
+	readonly ino: bigint;
+	/**
+	 * 已投影的文档与继续追加的解析状态。
+	 *
+	 * 解析 worker 只回传历史，那份缓存没有这部分，只能命中「文件未变」，变长时回退整份解析。
+	 */
+	readonly projection?: {
+		readonly sessionId: string;
+		readonly document: ConversationDocument;
+		readonly accumulator: ConversationFileParseAccumulator;
+		/** `accumulator.records` 里已经并入 `document` 的条数。 */
+		readonly appliedRecords: number;
+	};
+}
+
+/** 整份解析的结果；缓存需要它的全部组成部分，不只是历史。 */
+interface ProjectedSessionFile {
+	readonly history: HistoryEntry[];
+	readonly sessionId: string;
+	readonly document: ConversationDocument;
+	readonly accumulator: ConversationFileParseAccumulator;
+	readonly appliedRecords: number;
+}
 const historyCache = new Map<string, CachedSessionHistory>();
 
 function readCachedHistory(path: string): { history: HistoryEntry[] } | undefined {
 	const cached = historyCache.get(path);
 	if (!cached) return undefined;
-	let stats: { size: bigint; mtimeNs: bigint };
+	let stats: { size: bigint; mtimeNs: bigint; ino: bigint };
 	try {
 		stats = statSyncBigInt(path);
 	} catch {
 		return undefined;
 	}
-	if (stats.size !== cached.size || stats.mtimeNs !== cached.mtimeNs) return undefined;
-	// 命中也要交出独立的数组：调用方只读单个条目，但不该被允许原地重排缓存里的顺序。
-	return { history: [...cached.history] };
+	if (stats.size === cached.size && stats.mtimeNs === cached.mtimeNs) {
+		// 命中也要交出独立的数组：调用方只读单个条目，但不该被允许原地重排缓存里的顺序。
+		return { history: [...cached.history] };
+	}
+	// 会话文件只追加写：同一个文件变长时只解析新增的整行。
+	if (stats.ino === cached.ino && stats.size > cached.size) {
+		const extended = extendCachedHistory(path, cached, stats);
+		if (extended) return { history: [...extended.history] };
+	}
+	return undefined;
 }
 
-function writeCachedHistory(path: string, history: readonly HistoryEntry[]): void {
-	let stats: { size: bigint; mtimeNs: bigint };
+/**
+ * 在缓存投影上叠加文件新增的整行。
+ *
+ * 读到的末尾不满一行时保留缓存等下次写入（返回原缓存）；新增内容校验不过（序号不对、被整份改写、
+ * 切换了文件）返回 undefined，由调用方回退整份解析。
+ */
+function extendCachedHistory(
+	path: string,
+	cached: CachedSessionHistory,
+	stats: { size: bigint; mtimeNs: bigint; ino: bigint },
+): CachedSessionHistory | undefined {
+	const projection = cached.projection;
+	// 没有文档投影（解析 worker 缓存的历史）时无法接着增量。
+	if (!projection) return undefined;
+	const appendedBytes = Number(stats.size - cached.size);
+	const buffer = Buffer.alloc(appendedBytes);
+	let bytesRead: number;
 	try {
-		stats = statSyncBigInt(path);
+		const descriptor = openSync(path, "r");
+		try {
+			bytesRead = readSync(descriptor, buffer, 0, buffer.length, Number(cached.size));
+		} finally {
+			closeSync(descriptor);
+		}
 	} catch {
-		return;
+		return undefined;
 	}
+	const lastNewline = buffer.lastIndexOf(0x0a, bytesRead - 1);
+	// 还没写完整行：保持原缓存，下次写入再读。
+	if (lastNewline < 0) return cached;
+	const complete = buffer.subarray(0, lastNewline + 1);
+	// 累加器是可变状态，失败时不能污染缓存里的那份。
+	const accumulator: ConversationFileParseAccumulator = {
+		...projection.accumulator,
+		records: [...projection.accumulator.records],
+		eventRecords: [...projection.accumulator.eventRecords],
+		documentEntryIds: new Set(projection.accumulator.documentEntryIds),
+	};
+	try {
+		appendConversationFileText(accumulator, complete.toString("utf8"), projection.sessionId);
+	} catch {
+		return undefined;
+	}
+	const added = accumulator.records.slice(projection.appliedRecords);
+	const document = applyConversationRecords(projection.sessionId, projection.document, added);
+	const extended: CachedSessionHistory = {
+		history: projectConversationDocumentHistory(document),
+		// 只并入了一部分新增字节时，让下次的身份比较必然不等，从新的偏移继续读。
+		mtimeNs: complete.length === appendedBytes ? stats.mtimeNs : 0n,
+		size: cached.size + BigInt(complete.length),
+		ino: cached.ino,
+		projection: {
+			sessionId: projection.sessionId,
+			document,
+			accumulator,
+			appliedRecords: accumulator.records.length,
+		},
+	};
+	writeCachedHistory(path, extended);
+	return extended;
+}
+
+function writeCachedHistory(path: string, entry: CachedSessionHistory): void {
 	if (historyCache.has(path)) {
 		historyCacheBytes -= Number(historyCache.get(path)?.size ?? 0n);
 		historyCache.delete(path);
 	}
-	const entrySize = Number(stats.size);
-	historyCache.set(path, { history, size: stats.size, mtimeNs: stats.mtimeNs });
-	historyCacheBytes += entrySize;
+	historyCache.set(path, entry);
+	historyCacheBytes += Number(entry.size);
 	// 先按条目数上限，再按字节预算：两次裁剪都只丢最久未用的那一份。
 	while (
 		historyCache.size > HISTORY_CACHE_LIMIT ||
@@ -107,10 +200,44 @@ function writeCachedHistory(path: string, history: readonly HistoryEntry[]): voi
 	}
 }
 
-function statSyncBigInt(path: string): { size: bigint; mtimeNs: bigint } {
+/** 把整份解析结果与当前文件身份一并入缓存。 */
+function cacheProjectedFile(path: string, projected: ProjectedSessionFile): void {
+	let stats: { size: bigint; mtimeNs: bigint; ino: bigint };
+	try {
+		stats = statSyncBigInt(path);
+	} catch {
+		return;
+	}
+	writeCachedHistory(path, {
+		history: projected.history,
+		size: stats.size,
+		mtimeNs: stats.mtimeNs,
+		ino: stats.ino,
+		projection: {
+			sessionId: projected.sessionId,
+			document: projected.document,
+			accumulator: projected.accumulator,
+			appliedRecords: projected.appliedRecords,
+		},
+	});
+}
+
+/** 只有历史（解析 worker 的产物）：只能命中「文件未变」，变长时回退整份解析。 */
+function cacheHistoryOnly(path: string, history: readonly HistoryEntry[]): void {
+	let stats: { size: bigint; mtimeNs: bigint; ino: bigint };
+	try {
+		stats = statSyncBigInt(path);
+	} catch {
+		return;
+	}
+	writeCachedHistory(path, { history, size: stats.size, mtimeNs: stats.mtimeNs, ino: stats.ino });
+}
+
+function statSyncBigInt(path: string): { size: bigint; mtimeNs: bigint; ino: bigint } {
 	const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
 	if (!stats) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
-	return { size: stats.size, mtimeNs: stats.mtimeNs };
+	// ino 用来区分「同一文件变长」与「被另一份文件换掉」：后者不能接着增量。
+	return { size: stats.size, mtimeNs: stats.mtimeNs, ino: stats.ino };
 }
 
 /** 测试与诊断用：清空历史缓存，避免跨用例互相影响。 */
@@ -281,8 +408,8 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
 		const cached = readCachedHistory(sessionPath);
 		if (cached) return cached;
 		const result = projectFile(sessionPath, readFileSync(sessionPath, "utf8"));
-		writeCachedHistory(sessionPath, result.history);
-		return result;
+		cacheProjectedFile(sessionPath, result);
+		return { history: result.history };
 	}
 
 	async readAsync(sessionPath: string): Promise<{ history: HistoryEntry[] }> {
@@ -295,7 +422,8 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
 		if (await isLargeSessionFile(sessionPath)) {
 			const offThread = await readHistoryOffThread(sessionPath);
 			if (offThread) {
-				writeCachedHistory(sessionPath, offThread.history);
+				// 解析 worker 只回传历史；没有文档投影就不能接着增量，只能当纯历史缓存用。
+				cacheHistoryOnly(sessionPath, offThread.history);
 				return offThread;
 			}
 		}
@@ -303,8 +431,8 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
 		// worker 不可用（被裁剪的发行版、构造失败、超时）：回退到调用线程。
 		// 宁可慢一点，也不能因为线程策略打不开会话。
 		const result = projectFile(sessionPath, await readFile(sessionPath, "utf8"));
-		writeCachedHistory(sessionPath, result.history);
-		return result;
+		cacheProjectedFile(sessionPath, result);
+		return { history: result.history };
 	}
 }
 
@@ -427,13 +555,23 @@ export function projectSessionFileText(sessionPath: string, text: string): { his
 }
 
 /** 同步与异步两条入口共用同一套标题、格式与分支投影，避免两条路各写一遍。 */
-function projectFile(sessionPath: string, text: string): { history: HistoryEntry[] } {
+function projectFile(sessionPath: string, text: string): ProjectedSessionFile {
 	const header = parseConversationHeader(text);
 	if (!header || !isCanonicalConversationPath(sessionPath, header.sessionId)) {
 		throw new Error(`Unsupported native conversation file: ${sessionPath}`);
 	}
-	const file = parseConversationFile(text, header.sessionId);
-	return { history: projectConversationDocumentHistory(documentFromFile(header.sessionId, file)) };
+	// 累加器与整份解析共用同一套校验：它是后续只追加新行的起点。
+	const accumulator = createConversationFileParseAccumulator();
+	appendConversationFileText(accumulator, text, header.sessionId);
+	const file = conversationFileFromAccumulator(accumulator, header.sessionId);
+	const document = documentFromFile(header.sessionId, file);
+	return {
+		history: projectConversationDocumentHistory(document),
+		sessionId: header.sessionId,
+		document,
+		accumulator,
+		appliedRecords: accumulator.records.length,
+	};
 }
 
 function sessionInfoCacheKey(sessionPath: string, fallbackCwd: string): string {

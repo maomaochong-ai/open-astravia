@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@astravia/runtime-core/kernel";
@@ -358,5 +358,55 @@ describe("会话历史投影缓存", () => {
 
 		const third = reader.read(path);
 		expect(third.history.length).toBeGreaterThan(first.history.length);
+	});
+
+	it("正在追加的半行不影响上一次结果，文件复原后仍与首次一致", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "cache-partial", createdAt: 10, cwd });
+		await repository.append("cache-partial", 0, [
+			started("cache-partial", 100),
+			userMessage("cache-partial", "第一问", 110),
+		]);
+		const path = repository.resolveConversationPath("cache-partial");
+		await repository.close();
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		const original = await readFile(path, "utf8");
+		const first = reader.read(path);
+
+		// 写盘写到一半（行尾没有换行）：只增量读到的那半行不成记录，应继续沿用上一次结果。
+		await appendFile(path, '{"recordType":"conversation.event","schemaVersion":2,', "utf8");
+		expect(reader.read(path).history).toEqual(first.history);
+
+		// 复原成原文件：内容回到上一版，仍要能读到同样的历史。
+		await writeFile(path, original, "utf8");
+		expect(reader.read(path).history).toEqual(first.history);
+	});
+
+	it("文件被整份改写（不是追加）时重建投影，不沿用旧内容", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "cache-rewrite", createdAt: 10, cwd });
+		await repository.append("cache-rewrite", 0, [
+			started("cache-rewrite", 100),
+			userMessage("cache-rewrite", "old text", 110),
+		]);
+		const path = repository.resolveConversationPath("cache-rewrite");
+		await repository.close();
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		expect(reader.read(path).history.length).toBeGreaterThan(0);
+
+		const original = await readFile(path, "utf8");
+		await writeFile(path, original.replace("old text", "new text"), "utf8");
+
+		const serialized = JSON.stringify(reader.read(path).history);
+		expect(serialized).toContain("new text");
+		expect(serialized).not.toContain("old text");
 	});
 });

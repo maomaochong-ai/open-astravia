@@ -551,6 +551,10 @@ export class FileConversationRepository
 
 	/**
 	 * 缓存按源文件字节数封顶，超出后按访问顺序淘汰，避免长会话把内存吃光。
+	 *
+	 * 单条也能被淘汰：只有一份缓存时也要看字节上限——长会话单文件就能超预算，
+	 * 留着它等于把几百 MB 的解析结果常驻在主进程里。代价是下次读要重新解析，
+	 * 但这比“开着一个大会话就把主进程内存抬到 GB 级”可控。
 	 */
 	private rememberParsedFile(sessionId: string, entry: CachedConversationFile): void {
 		const previous = this.parsedFiles.get(sessionId);
@@ -558,7 +562,7 @@ export class FileConversationRepository
 		this.parsedFiles.delete(sessionId);
 		this.parsedFiles.set(sessionId, entry);
 		this.cachedBytes += entry.offset;
-		while (this.parsedFiles.size > 1 && this.cachedBytes > MAX_CACHED_CONVERSATION_BYTES) {
+		while (this.cachedBytes > MAX_CACHED_CONVERSATION_BYTES && this.parsedFiles.size > 0) {
 			const oldest = this.parsedFiles.keys().next();
 			if (oldest.done) break;
 			this.forgetParsedFile(oldest.value);
