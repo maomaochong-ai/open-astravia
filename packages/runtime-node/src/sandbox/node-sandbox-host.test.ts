@@ -1,10 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import type { SandboxShellGrant } from "@astravia/runtime-core/sandbox";
 import type { ForegroundCommandOperations } from "@astravia/runtime-tools";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildWindowsSandboxPolicy } from "./commands/windows-policy.js";
+import { findLinuxBubblewrapBinary, resolveLinuxBubblewrapPath } from "./executables.js";
 import { createNodeSandboxHost } from "./node-sandbox-host.js";
 import { clearSessionGrants, getSandboxShellGrant } from "./sandbox-permissions.js";
 
@@ -26,6 +27,35 @@ describe("Node sandbox host", () => {
 
 	it("does not claim unsupported Node platforms", () => {
 		expect(createNodeSandboxHost({ platform: "aix", commandOperations: createOperations() })).toBeUndefined();
+	});
+
+	it("selects configured, bundled and system Bubblewrap without an external which command", async () => {
+		const root = await mkdtemp(join(tmpdir(), "astravia-sandbox-binaries-"));
+		const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
+		try {
+			const bin = join(root, "bin");
+			await mkdir(bin);
+			await mkdir(join(root, "bwrap"));
+			const system = join(bin, "bwrap");
+			const bundledPath = join(root, "bundled");
+			await writeFile(system, "", { mode: 0o755 });
+			await writeFile(bundledPath, "", { mode: 0o755 });
+			vi.stubEnv("PATH", [root, bin].join(delimiter));
+			vi.stubEnv("ASTRAVIA_LINUX_BWRAP_PATH", "");
+
+			expect(resolveLinuxBubblewrapPath()).toBe(system);
+			expect(findLinuxBubblewrapBinary({ bundledPath })).toEqual({ path: bundledPath, backend: "bundled-bwrap" });
+
+			vi.stubEnv("ASTRAVIA_LINUX_BWRAP_PATH", "bwrap");
+			expect(findLinuxBubblewrapBinary({ bundledPath })).toEqual({ path: system, backend: "system-bwrap" });
+			vi.stubEnv("PATH", bin);
+			expect(resolveLinuxBubblewrapPath("./bundled")).toBe(bundledPath);
+			expect(() => resolveLinuxBubblewrapPath("bundled")).toThrow("Linux sandbox requires bubblewrap");
+		} finally {
+			cwd.mockRestore();
+			vi.unstubAllEnvs();
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 
 	it("resolves workspace boundaries and propagates shell grants through the Node context", async () => {
