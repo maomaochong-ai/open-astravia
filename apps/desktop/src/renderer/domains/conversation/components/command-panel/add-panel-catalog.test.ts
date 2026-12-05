@@ -80,7 +80,7 @@ describe("splitIcon", () => {
 		expect(splitIcon("./skills/a.png")).toEqual({ iconUrl: "./skills/a.png" });
 		// `solar:` 是 iconify **名称**，不是 URL——当成 URL 塞进 <img> 会落成灰块。
 		expect(splitIcon("solar:magic-stick-3-bold")).toEqual({ icon: "solar:magic-stick-3-bold" });
-		expect(splitIcon("icon-[solar--x]")).toEqual({ icon: "icon-[solar--x]" });
+		expect(splitIcon("icon-[solar--close-circle-linear]")).toEqual({ icon: "icon-[solar--close-circle-linear]" });
 		expect(splitIcon(undefined)).toEqual({});
 	});
 });

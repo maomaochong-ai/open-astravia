@@ -3,7 +3,7 @@ import { SkillDefaultIcon, SkillTypeIcon } from "@astravia-org/theme-ui/skills";
 import { cn } from "@astravia-org/ui/utils";
 import { useState } from "react";
 
-/** `icon-[solar--x]` / `icon-solar-x` 这类 Tailwind 图标 class（不是 URL，不是 iconify 名）。 */
+/** `icon-[solar--close-circle-linear]` / `icon-solar-close-circle-linear` 这类 Tailwind 图标 class（不是 URL，不是 iconify 名）。 */
 function isIconClass(value: string | undefined): boolean {
 	return Boolean(value && /^icon-/.test(value.trim()));
 }
@@ -13,7 +13,7 @@ function isIconClass(value: string | undefined): boolean {
  *
  * 1. 图片 URL（`https://` / `astravia-plugin://` / `./x.png` / `data:`）→ `<img>`；
  * 2. `solar:xxx` 这类 iconify **名称** → `SkillTypeIcon` 渲染成矢量图；
- * 3. `icon-[solar--x]` 这类 **class**（文件动作与面板自带图标）→ 直接当 class 用；
+ * 3. `icon-[solar--close-circle-linear]` 这类 **class**（文件动作与面板自带图标）→ 直接当 class 用；
  * 4. 都没有、或图片加载失败 → 分类兜底图标。
  *
  * 之前只有 1/3 两条分支：`solar:xxx` 被当成 URL 塞进 `<img>`，加载失败后落成灰色方块

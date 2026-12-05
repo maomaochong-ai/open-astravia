@@ -171,7 +171,7 @@ function ModelTestButton({
 			{state?.status === "ok" ? (
 				<span aria-hidden="true" className="icon-[mdi--check-circle] size-3.5 text-emerald-500" />
 			) : state?.status === "fail" ? (
-				<span aria-hidden="true" className="icon-[mdi--alert-triangle] size-3.5 text-amber-500" />
+				<span aria-hidden="true" className="icon-[solar--danger-triangle-linear] size-3.5 text-amber-500" />
 			) : (
 				<span
 					aria-hidden="true"

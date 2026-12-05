@@ -325,7 +325,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y build-essential libcap-dev meson ninja-build pkg-config xz-utils rpm
+          sudo apt-get install --no-install-recommends -y build-essential libcap-dev meson ninja-build pkg-config xz-utils rpm xvfb
 
       - name: Configure macOS signing and notarization
         if: matrix.macArch != ''
@@ -434,7 +434,10 @@ jobs:
           # fork 不配任何值就得到开源版。空 optional 键不会写入 GITHUB_ENV。
           ASTRAVIA_UPDATE_GITHUB_OWNER: ${{ github.repository_owner }}
           ASTRAVIA_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}
-        run: bun run ${{ matrix.command }}
+        # Linux 构建要在没有显示服务器的 runner 上跑 Electron：应用图标的多尺寸 ICO
+        # 靠 nativeImage.resize 生成，没有 X 时 Electron 直接起不来。用 xvfb 给它一个
+        # 虚拟显示，其余步骤与其它平台保持一致。
+        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} bun run ${{ matrix.command }}
 
       # 更新清单改名前校验：verify-update-artifacts 按 latest-mac.yml 识别 macOS。
       # Windows 的校验会真实安装一遍，发版不做（与此前在 Linux 发布任务里跳过一致）。

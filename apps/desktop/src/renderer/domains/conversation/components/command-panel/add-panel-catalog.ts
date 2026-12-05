@@ -82,7 +82,7 @@ export interface AddPanelEntry {
 	readonly key: string;
 	readonly label: string;
 	readonly description?: string;
-	/** iconify 名称（`solar:xxx`）或 iconify class（`icon-[solar--x]`）。 */
+	/** iconify 名称（`solar:xxx`）或 iconify class（`icon-[solar--close-circle-linear]`）。 */
 	readonly icon?: string;
 	/** 图片图标（市场技能 png、连接器预置图、插件资源 URL）。 */
 	readonly iconUrl?: string;
