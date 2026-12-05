@@ -10,6 +10,36 @@ function line(type: string, extra: Record<string, unknown> = {}): string {
  * 这几条决定「首屏能否在几十毫秒内出现」，也决定坏了半行时会不会整块空白。
  */
 describe("会话文件尾部解析", () => {
+	// 回归：会话文件每行是 `{ recordType, event }` 信封，`event` 是 Runtime 事件而不是
+	// HistoryEntry。只 JSON.parse 就把行当历史用，渲染层投影时会抛错，首屏两段式整块失效，
+	// 切换回退到完整创建路径（实测 1s → 8s）。
+	it("把 message.appended 事件还原成 message 条目", () => {
+		const record = JSON.stringify({
+			recordType: "conversation.event",
+			sequence: 2,
+			event: {
+				type: "message.appended",
+				turnId: "turn-1",
+				messageId: "user-1",
+				message: { role: "user", content: [{ type: "text", text: "hi" }], timestamp: 1 },
+			},
+			documentEntry: null,
+		});
+		const entries = parseHistoryTailText(`{"recordType":"conversation.header"}\n${record}\n`, false);
+		expect(entries).toHaveLength(1);
+		expect(entries[0]).toMatchObject({ type: "message", turnId: "turn-1", messageId: "user-1" });
+		expect((entries[0] as { message: { role: string } }).message.role).toBe("user");
+	});
+
+	it("丢掉依赖前后文的事件（turn 边界、用量、文件头）", () => {
+		const text = [
+			JSON.stringify({ recordType: "conversation.header", schemaVersion: 2 }),
+			JSON.stringify({ recordType: "conversation.event", event: { type: "turn.started", turnId: "t1" } }),
+			JSON.stringify({ recordType: "conversation.event", event: { type: "usage.update", inputTokens: 5 } }),
+		].join("\n");
+		expect(parseHistoryTailText(text, false)).toEqual([]);
+	});
+
 	it("丢掉被切断的首行，其余按原样返回", () => {
 		const text = `{"type":"mess${"\n"}${line("message", { a: 1 })}\n${line("message", { a: 2 })}\n`;
 		const entries = parseHistoryTailText(text);

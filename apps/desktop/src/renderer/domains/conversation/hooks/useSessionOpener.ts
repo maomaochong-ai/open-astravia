@@ -41,6 +41,7 @@ import {
 	sessionsMapAtom,
 } from "@shared/store/atoms";
 import { setQueueForSessionAtom, setQueuePausedAtom } from "@shared/store/message-queue-atoms";
+import { showToast } from "@shared/store/toast-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { type MutableRefObject, startTransition, useCallback, useRef } from "react";
@@ -63,6 +64,7 @@ import {
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
 import { presentSessionPreview } from "../services/session-preview-presenter";
 import { reclaimableSupersededSessionPath } from "../services/superseded-session-reclaim";
+import { isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
 import { useSessionEventController } from "./useSessionEventController";
 
 export interface SessionOpenerController {
@@ -341,8 +343,11 @@ export function useSessionOpener(): SessionOpenerController {
 							);
 						}
 					},
-				}).catch(() => {
+				}).catch((error: unknown) => {
 					// 预览是尽力而为：失败时不阻塞打开，下面的 Runtime 水合会给出真正的错误与内容。
+					// 但不能静默吞掉：一旦两段式失效，切换会回退到完整创建路径（实测 1s → 8s），
+					// 没有错误文本就只能猜。
+					console.warn("[session-preview] preview failed", error);
 					markSessionSwitch("session-preview-history-failed");
 				});
 			}
@@ -401,7 +406,17 @@ export function useSessionOpener(): SessionOpenerController {
 				activeSessionRef.current = null;
 				setChatStreamOwner(null);
 				clearOwnPendingTransition();
+				const notifyOpenFailure = () =>
+					showToast(
+						sessionOpenFailureToast({
+							message,
+							t: (key) => i18n.t(key),
+							openModelSettings: () =>
+								void navigate({ to: "/settings/$tab", params: { tab: "models" }, search: {} }),
+						}),
+					);
 				if (navigateBeforeCreate) {
+					if (isNoAvailableModelError(message)) notifyOpenFailure();
 					try {
 						options?.onCreateError?.(error);
 					} catch (restoreError) {
@@ -414,6 +429,8 @@ export function useSessionOpener(): SessionOpenerController {
 					if (isUnknownSshHostError(message)) {
 						void navigate({ to: "/new-session", search: { cwd: encodeURIComponent(cwd) } });
 					} else {
+						// 会话流里那条错误会随退回欢迎页清掉，只留它用户会以为「点了没反应」。
+						notifyOpenFailure();
 						void navigate({ to: "/" });
 					}
 				}
