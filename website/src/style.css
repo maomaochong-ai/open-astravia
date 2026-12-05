@@ -6699,17 +6699,17 @@ code {
 	max-width: 820px;
 	margin: 0 -44px 0 auto;
 	list-style: none;
-	/* 拼贴原先停在文案中线，脚底离插图的雪坡还差一截，看着像悬在半空。
-	   雪坡脊线高约 6% 视口宽（实测 0.126 px/px），压下去正好让脚底踩在坡上，
-	   同时给页脚第一行文字留出十几像素。 */
-	transform: translateY(clamp(48px, 6vw, 118px));
+	/* 拼贴原先停在文案中线，脚底离插图的雪线还差一截，看着像悬在半空。
+	   1928 版心宽时雪线落在 y≈800、脚底在 733；这一压把五张都踩进雪里
+	   十来个像素，离页脚顶边还余七十多像素。 */
+	transform: translateY(clamp(76px, 9.6vw, 190px));
 }
 
 .collage__frame {
 	position: relative;
 	flex: 1 1 0;
 	min-width: 0;
-	/* 坡度：每档水平 158px，按 0.126 px/px 的雪坡斜率换算约 20px，一排下来约 7° */
+	/* 坡度：每档水平 162px，按实测 0.15 px/px 的雪线斜率换算 24px，一排下来约 8.5° */
 	transform: translateY(calc(var(--rise, 0) * -1px));
 }
 
@@ -6728,22 +6728,22 @@ code {
 }
 
 .collage__frame--b {
-	--rise: 20;
+	--rise: 24;
 	z-index: 4;
 }
 
 .collage__frame--c {
-	--rise: 40;
+	--rise: 48;
 	z-index: 3;
 }
 
 .collage__frame--d {
-	--rise: 60;
+	--rise: 72;
 	z-index: 2;
 }
 
 .collage__frame--e {
-	--rise: 80;
+	--rise: 96;
 	z-index: 1;
 }
 

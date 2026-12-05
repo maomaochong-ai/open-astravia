@@ -53,6 +53,22 @@ describe("收尾区块压在插图上", () => {
 		}
 	});
 
+	it("拼贴踩在雪线上，不悬在插图前面", () => {
+		// 用户连续两轮报「插图没有落地」：拼贴的纵向位置一直是手调的，压浅一点就悬空。
+		// 实测 1928 版心下雪线在 y≈800、脚底在 733，所以下沉量必须够一个身位；
+		// 这里锁住下限，把「再调回浅一点」这类改动直接钉成红的。
+		const sink = declarations(".collage").match(/translateY\(clamp\([^,]+,\s*([\d.]+)vw/);
+		expect(sink).not.toBeNull();
+		expect(Number(sink?.[1])).toBeGreaterThanOrEqual(9);
+
+		// 五张的抬升要跟着雪线斜率走（水平 162px 对应 24px），步长太小就又会浮起来
+		const rises = [...css.matchAll(/--rise:\s*(\d+)/g)].map(([, v]) => Number(v));
+		expect(rises).toHaveLength(5);
+		expect(rises.some((v) => v === 0)).toBe(true);
+		const steps = rises.map((v, i) => (i === 0 ? 0 : v - rises[i - 1])).slice(1);
+		for (const step of steps) expect(step).toBeGreaterThanOrEqual(20);
+	});
+
 	it("压在蓝色山体上的页脚文字用 fg-strong 混色拿对比度", () => {
 		for (const selector of [
 			".close-band--art .footer__brand-desc",
