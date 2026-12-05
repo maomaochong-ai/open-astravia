@@ -8,19 +8,24 @@ export function Link({
 	children,
 	className,
 	ariaLabel,
+	ariaCurrent,
 	onClick,
 }: {
 	to: string;
 	children: ReactNode;
 	className?: string;
 	ariaLabel?: string;
+	/** 当前所处的页面：写 aria-current，交给 CSS 做高亮，读屏器也能读出来。 */
+	ariaCurrent?: boolean;
 	onClick?: () => void;
 }) {
+	const current = ariaCurrent ? ("page" as const) : undefined;
 	return (
 		<a
 			href={to}
 			className={className}
 			aria-label={ariaLabel}
+			aria-current={current}
 			onClick={(event) => {
 				onClick?.();
 				if (event.defaultPrevented) return;

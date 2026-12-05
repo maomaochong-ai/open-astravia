@@ -32,7 +32,10 @@ describe("产品首页", () => {
 	});
 
 	it("首屏是「文字 + 吉祥物」两栏，服务商条循环滚动", () => {
-		const hero = home.slice(home.indexOf('class="hero"'), home.indexOf("你的数据。"));
+		// 首屏现在挂着雪景舞台（class="hero stage"），所以按前缀匹配而不是整串相等
+		const start = home.indexOf('class="hero');
+		expect(start).toBeGreaterThan(-1);
+		const hero = home.slice(start, home.indexOf("你的数据。"));
 		expect(hero).toContain("/mascot/hero.webp");
 		expect(hero).toContain('class="hero__marquee-track"');
 		// 跑马灯靠两份相同清单首尾相接，缺一份就会在拼接处出现空档。
@@ -69,17 +72,27 @@ describe("产品首页", () => {
 	it("首屏有可读的产品主张与下载入口", () => {
 		const h1 = home.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
 		const text = (h1?.[1] ?? "").replace(/<[^>]+>/g, "").trim();
-		expect(text).toContain("开源 Agent");
+		// h1 分两行：第一行「硬核 Harness 平台，」，第二行是那句「顺手到不想关。」。
+		// 品牌名不在标题里重复，框选只框住 Harness 这个词。
+		expect(text).toContain("硬核");
+		expect(text).toContain("Harness 平台");
+		expect(text).not.toContain("Astravia");
+		expect(text).toContain("顺手到不想关");
 		expect(home.slice(0, home.indexOf("你的数据。"))).toContain('href="/download"');
 	});
 
-	it("任务走查是五个步骤，点一步换一块面板", () => {
+	it("任务走查是五个步骤，面板还原真实客户端并自动演示", () => {
 		const html = section(home, "journey");
 		expect([...html.matchAll(/class="step-card[ "]/g)]).toHaveLength(5);
 		expect(html).toContain("提出需求");
 		expect(html).toContain("知识沉淀");
-		// 默认停在第 1 步，面板里应该出现对应的应用首页 mock。
-		expect(html).toContain("今天想完成什么？");
+		// 默认停在第 1 步：面板是产品里真实存在的新会话页，而不是自造的模板卡片。
+		expect(html).toContain('class="appwin"');
+		expect(html).toContain("向 Astravia 提问，使用 / 唤出技能，@ 引用文件");
+		expect(html).toContain("沙盒受限");
+		// 自动演示默认开启，服务端就该输出播放态；开启「减少动态效果」时由客户端改为暂停。
+		expect(html).toContain("自动演示中");
+		expect(html).toContain('aria-pressed="true"');
 	});
 
 	it("扩展区是三段面板 + 连接图 + 11 个预装插件", () => {
@@ -104,7 +117,7 @@ describe("产品首页", () => {
 
 	it("FAQ 是五个问题，默认回答第一个", () => {
 		const html = section(home, "faq");
-		expect([...html.matchAll(/class="faq-q/g)]).toHaveLength(5);
+		expect([...html.matchAll(/class="faq-q(?=[ "])/g)]).toHaveLength(5);
 		expect(html).toContain("什么是星轨 Astravia？");
 		// 默认展开第一条：会话区里应当已经带着它的回答。
 		expect(html).toContain("本地优先的 AI Agent 桌面应用");
@@ -148,13 +161,19 @@ describe("下载页", () => {
 		expect(download).toContain('id="dlPrimaryText"');
 	});
 
-	it("桌面三平台与手机端入口都在", () => {
-		for (const name of ["macOS", "Windows", "Linux"]) {
-			expect(download).toContain(`>${name}</h2>`);
+	it("桌面三平台的下载入口都在，收在主按钮与「其他版本」里", () => {
+		for (const ext of [".dmg", "-win-x64.exe", ".AppImage"]) {
+			expect(download).toContain(ext);
 		}
+		expect(download).toContain("其他版本");
 		expect(download).toContain('id="dlMobile"');
 		expect(download).toContain('id="mobIosHref"');
 		expect(download).toContain('id="mobAndroidHref"');
+	});
+
+	it("平台矩阵不再单独铺一屏，改成一段说明加下来", () => {
+		expect(download).toContain("第一次装上它，可能遇到的几件事");
+		expect(download).not.toContain("dl-matrix");
 	});
 
 	it("手机端文案说清楚签名与配对，不再罗列多余步骤", () => {
@@ -188,6 +207,6 @@ describe("品牌口径", () => {
 
 	it("保留开源与本地优先的事实表述", () => {
 		expect(home).toContain("Apache-2.0");
-		expect(home).toContain("本地优先 · 模型自配 · 数据自持");
+		expect(home).toContain("一切跑在你自己的机器上。");
 	});
 });

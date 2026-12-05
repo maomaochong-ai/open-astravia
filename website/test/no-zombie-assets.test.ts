@@ -24,22 +24,38 @@ function readSources(): { files: string[]; text: string } {
 	return { files, text: files.map((path) => readFileSync(path, "utf8")).join("\n") };
 }
 
-const { text: sourceText } = readSources();
+const { text: rawSourceText } = readSources();
+/** 注释里提到的路径不是引用：图片名常被写进说明文字，那不能算「有人在用」。 */
+const sourceText = rawSourceText
+	.replace(/\/\*[\s\S]*?\*\//g, "")
+	.replace(/(^|[^:])\/\/[^\n]*/g, "$1")
+	.replace(/<!--[\s\S]*?-->/g, "");
 const css = readFileSync(join(ROOT, "src/style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** 资源路径允许被拼出来（`/download/${file}.webp`），所以文件名出现过就算被引用。 */
+/** 源码里以模板拼接方式引用的目录前缀，例如 `/download/${file}.webp` → `/download`。 */
+const dynamicDirs = new Set(
+	[...sourceText.matchAll(/["'`](\/[A-Za-z0-9._\-/]*?)\/\$\{[^}]+\}/g)].map((match) => match[1]),
+);
+
+/**
+ * 精确路径命中就算引用；只有模板拼接的目录才允许按文件名匹配。
+ * 不把「裸文件名出现在任何地方」当作引用——注释里提一句图片名不会让页面真的用到它。
+ */
 function isReferenced(path: string): boolean {
 	const rel = `/${relative(PUBLIC, path).replace(/\\/g, "/")}`;
+	if (sourceText.includes(rel)) return true;
+	const dir = rel.slice(0, rel.lastIndexOf("/"));
 	const name = rel.split("/").pop() ?? rel;
-	return sourceText.includes(rel) || sourceText.includes(name);
+	return dynamicDirs.has(dir) && sourceText.includes(name);
 }
 
 describe("静态资源不得有僵尸", () => {
 	it("public/ 下每个文件都被页面、源码或样式表引用", () => {
 		const orphans = walk(PUBLIC)
 			.map((path) => ({ path, rel: `/${relative(PUBLIC, path).replace(/\\/g, "/")}` }))
-			// robots.txt 由爬虫直接请求；banner.png 只出现在 meta 的 og:image 里；_redirects 给托管方读。
-			.filter(({ rel }) => rel !== "/robots.txt" && rel !== "/banner.png" && rel !== "/_redirects")
+			// robots.txt 与 sitemap.xml 由 vite.config.ts 在构建时生成，不进 public/；
+			// _redirects 给托管方读，不经由页面引用。
+			.filter(({ rel }) => rel !== "/_redirects")
 			.filter(({ path }) => !isReferenced(path))
 			.map(({ rel }) => rel);
 

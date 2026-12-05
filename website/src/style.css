@@ -64,6 +64,10 @@
 	--sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 	--mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	--ease: cubic-bezier(0.16, 1, 0.3, 1);
+	/* 参考站的信号橙：只做高亮，不当主色。主色仍是 ink / fg-strong */
+	--signal: #ff5a2a;
+	--ember: #c8401a;
+
 	color-scheme: dark;
 }
 
@@ -79,7 +83,9 @@
 	--fg: #1d1d1d;
 	--fg-strong: #000000;
 	--fg-muted: #5b5b5b;
-	--fg-faint: #8a8a8a;
+	/* 浅色下 #8a8a8a 对白底只有 3.45:1，不到 WCAG AA 的 4.5；#737373 是 4.74:1，
+	   既过线又保留与 --fg-muted(#5b5b5b) 的层级差 */
+	--fg-faint: #737373;
 	--line: rgba(17, 24, 39, 0.1);
 	--line-soft: rgba(17, 24, 39, 0.06);
 	--line-card: rgba(15, 30, 60, 0.12);
@@ -89,7 +95,44 @@
 	--ok: #1a7f37;
 	--warn: #9a6700;
 	--danger: #c9251a;
+
 	color-scheme: light;
+}
+
+/* ---------- 演示面板的固定墨水 ----------
+   这些卡片（应用面板、问答窗、知识库面板、生态节点、三段面板）在两种主题下
+   都是黑色界面：它们是「产品截图」，不是页面正文。但内部文字与描边走
+   --fg* / --mock-*，浅色主题下会翻成深灰，压在黑底上直接读不出字。
+   在容器上把深色那一套重新声明一遍，后代继承到的就是深色主题的值，
+   不需要给任何一处 JSX 加开关。
+   --mock-edge* 与 --mock-inner-glow 由 --fg-strong 混色而来，且在 :root 上
+   已经算成了具体值，所以必须一起重新声明，否则浅色主题下是黑描边压黑底。 */
+.appwin,
+.chat,
+.kb-panels,
+.kb-card,
+.hub-node,
+.eco-rail {
+	--bg: #0a0a0a;
+	--bg-raise: rgba(10, 10, 12, 0.72);
+	--surface: rgba(20, 20, 23, 0.52);
+	--surface-2: rgba(30, 30, 34, 0.58);
+	--surface-3: rgba(44, 44, 52, 0.62);
+	--fg: #ececec;
+	--fg-strong: #ffffff;
+	--fg-muted: #a5a5a8;
+	--fg-faint: #8b8b91;
+	--line: rgba(255, 255, 255, 0.1);
+	--line-soft: rgba(255, 255, 255, 0.055);
+	--line-card: rgba(214, 235, 253, 0.12);
+	--accent: #79c0ff;
+	--accent-dim: #a5d6ff;
+	--ok: #3fb950;
+	--warn: #d29922;
+	--danger: #ff7b72;
+	--mock-edge: color-mix(in srgb, #ffffff 14%, transparent);
+	--mock-edge-soft: color-mix(in srgb, #ffffff 6%, transparent);
+	--mock-inner-glow: inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent);
 }
 
 /* ---------- 基础 ---------- */
@@ -124,20 +167,17 @@ body {
 	overflow-x: hidden;
 }
 
-/* 玻璃面板：页面上每一块「持物」用同一档模糊与描边，避免同屏出现两种质感 */
+/* 玻璃面板：页面上每一块「持物」用同一档模糊与描边，避免同屏出现两种质感。
+   对话、知识库与生态节点不在此列：它们是实心面板，要压住背后的图，再透一层模糊只会糊。 */
 .nav__pill,
 .window,
-.chat,
 .choice,
 .queue,
 .git-panel,
 .code-panel,
-.kb-panels,
 .tool-card,
 .pillar,
 .mob-card,
-.dl-card,
-.hub-node,
 .workflow__pane,
 .mail-mock,
 .doc-mock,
@@ -326,8 +366,14 @@ code {
 	text-align: center;
 }
 
+/* 默认按内容宽度：只有居中标题需要固定行宽，其余交给父容器 */
 .section-head {
 	max-width: 760px;
+}
+
+/* 下载页的手机端标题要与下方两列网格同宽，760px 会右侧空掉 464px */
+.mob-band .section-head {
+	max-width: none;
 }
 
 .section-head--center {
@@ -401,7 +447,15 @@ code {
 	color: var(--fg-strong);
 }
 
+/* 图标装在 span 里时，svg 默认按 inline 参与行盒，下面会留一截字母的降部，
+   居中后整体看起来就偏下。span 收成 flex、svg 转块级，两者才真正同轴。 */
+.link-arrow > span {
+	display: inline-flex;
+	align-items: center;
+}
+
 .link-arrow svg {
+	display: block;
 	transition: transform 0.2s var(--ease);
 }
 
@@ -448,16 +502,6 @@ code {
 .pill--muted {
 	color: var(--fg-faint);
 	background: var(--surface-3);
-}
-
-.status-dot {
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--ok);
-	margin-right: 7px;
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 /* ---------- 导航 ---------- */
@@ -538,16 +582,13 @@ code {
 	background: var(--surface-3);
 }
 
-body[data-page="home"] .nav__link[data-nav="home"],
-body[data-page="features"] .nav__link[data-nav="features"],
-body[data-page="download"] .nav__link[data-nav="download"] {
+/* 当前页高亮：以 Link 写出的 aria-current 为唯一依据，不再依赖页面级的 body 属性开关 */
+.nav__link[aria-current="page"] {
 	color: var(--fg-strong);
 	background: var(--surface-3);
 }
 
-body[data-page="home"] .nav__link[data-nav="home"] svg,
-body[data-page="features"] .nav__link[data-nav="features"] svg,
-body[data-page="download"] .nav__link[data-nav="download"] svg {
+.nav__link[aria-current="page"] svg {
 	opacity: 1;
 }
 
@@ -558,7 +599,59 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	justify-self: end;
 }
 
-.nav__gh,
+/* 只给读屏器的文字：页头星星数需要一个人能听懂的名字 */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* GitHub 入口：徽标 + 星形 + 数字三段 */
+.nav__gh {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	height: 34px;
+	padding: 0 11px;
+	border-radius: 999px;
+	border: 1px solid var(--line-card);
+	background: transparent;
+	color: var(--fg-muted);
+	font-family: var(--mono);
+	font-size: 12px;
+	letter-spacing: 0.01em;
+	transition:
+		color 0.18s ease,
+		border-color 0.18s ease;
+}
+
+.nav__gh:hover {
+	color: var(--fg-strong);
+	border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+/* GitHub 徽标：不参与悬停位移，否则会和旁边的数字一起抽动 */
+.nav__gh-logo {
+	flex: none;
+}
+
+/* 星形小图标：用 accent 色，读起来是「图标 + 值」 */
+.nav__gh-star {
+	display: inline-flex;
+	align-items: center;
+	color: color-mix(in srgb, var(--accent) 75%, var(--fg-muted));
+}
+
+.nav__gh-count {
+	font-variant-numeric: tabular-nums;
+}
+
 .nav__theme {
 	display: inline-flex;
 	align-items: center;
@@ -575,8 +668,30 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		border-color 0.18s ease;
 }
 
-.nav__gh:hover,
 .nav__theme:hover {
+	color: var(--fg-strong);
+	border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+/* 语言切换：纯图标按钮，与主题按钮同一尺寸档 */
+.nav__lang {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border-radius: 50%;
+	border: 1px solid var(--line-card);
+	background: transparent;
+	color: var(--fg-muted);
+	cursor: pointer;
+	transition:
+		color 0.18s ease,
+		border-color 0.18s ease;
+}
+
+.nav__lang:hover {
 	color: var(--fg-strong);
 	border-color: color-mix(in srgb, var(--fg) 22%, transparent);
 }
@@ -624,14 +739,16 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 /* 底是从纯黑往下提亮的斜向渐变：首屏结束后与下一段衔接处不再是硬切。 */
 .hero {
 	position: relative;
+	/* 插图是 480×400、按 1440×1200 的 3 倍网格作画的像素画。
+	   首屏取 1080：1440×1080 只裁掉顶上 10% 的纯渐变天空，
+	   抬到 1200 反而会在 CTA 与角色之间撑出 320px 空白雪地。 */
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	min-height: 1080px;
 	overflow: hidden;
-	padding: 120px 0 0;
-	background-image: linear-gradient(
-		to bottom,
-		var(--bg) 0%,
-		color-mix(in srgb, var(--bg) 88%, #ffffff 12%) 62%,
-		color-mix(in srgb, var(--bg) 82%, #ffffff 18%) 100%
-	);
+	padding: 176px 0 120px;
+	background: var(--bg);
 }
 
 .hero__grid {
@@ -647,26 +764,17 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	pointer-events: none;
 }
 
-.hero__glow {
-	position: absolute;
-	top: -220px;
-	right: -160px;
-	width: 780px;
-	height: 780px;
-	border-radius: 50%;
-	background: radial-gradient(circle, color-mix(in srgb, var(--accent) 13%, transparent) 0%, transparent 66%);
-	filter: blur(20px);
-	pointer-events: none;
-}
-
+/* 上游首屏是单列居中：内容 1200 宽、水平居中、文字也居中 */
 .hero__inner {
 	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr);
+	display: flex;
+	flex-direction: column;
 	align-items: center;
-	gap: 40px;
-	min-height: 520px;
-	padding-bottom: 12px;
+	text-align: center;
+	width: 100%;
+	max-width: 1200px;
+	margin: 0 auto;
+	gap: 0;
 }
 
 /* 首屏给图更多位置：内容是配角，角色本身才是封面 */
@@ -674,41 +782,61 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	max-width: 1280px;
 }
 
+/* 标题：上游实测 72px / 行高 72px / 600 / 0.02em。
+   窄屏按 vw 收，但不低于 34px——再小就撑不出那两行的气势。 */
 .hero__title {
-	font-size: clamp(40px, 4.2vw, 58px);
-	letter-spacing: -0.045em;
-	line-height: 1.1;
-	background-image: linear-gradient(166deg, var(--fg-strong) 6%, var(--fg-strong) 58%, color-mix(in srgb, var(--fg-strong) 72%, transparent) 98%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
+	font-size: clamp(34px, 5.2vw, 72px);
+	line-height: 1.02;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--fg-strong);
+	text-wrap: balance;
+	/* 上游标题是纯色，不做渐变裁字 */
+	background: none;
+	-webkit-background-clip: border-box;
+	background-clip: border-box;
 }
 
+.hero__line {
+	display: block;
+}
+
+/* 副标题：上游 18px / 27px / ink 色 / 最大宽 644px */
 .hero__sub {
-	margin-top: 26px;
-	font-size: 16px;
-	line-height: 1.75;
-	color: var(--fg-muted);
-	max-width: 30em;
+	margin-top: 28px;
+	font-size: 18px;
+	line-height: 1.5;
+	color: color-mix(in srgb, var(--fg-strong) 82%, transparent);
+	max-width: 644px;
+	/* 外层 .hero__copy 是收缩到标题宽度的 flex 子项，644px 的盒子会贴左；
+	   居中得靠自己的 auto 外边距，别去动和别的页共用的 .hero__copy */
+	margin-inline: auto;
+	/* 中文在 644px 内容易从词中间断开（上一版断成「可扩/展」）；
+	   balance 把两行长度拉平，断点自然落到标点处 */
+	text-wrap: balance;
 }
 
 .hero__actions {
 	display: flex;
 	align-items: center;
-	gap: 24px;
-	margin-top: 32px;
+	justify-content: center;
+	gap: 16px;
+	margin-top: 40px;
 	flex-wrap: wrap;
 }
 
 .hero__meta {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 10px 16px;
-	margin: 30px 0 0;
+	justify-content: center;
+	gap: 10px 18px;
+	margin: 34px 0 0;
 	padding: 0;
 	list-style: none;
 	font-size: 13px;
-	color: var(--fg-faint);
+	/* 这行贴着下载按钮，落在插图天空与地平线的过渡带上：
+	   --fg-muted 在浅色主题下几乎看不见，取 fg-strong 的高比例混色 */
+	color: color-mix(in srgb, var(--fg-strong) 88%, transparent);
 }
 
 .hero__meta li {
@@ -717,14 +845,10 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	gap: 7px;
 }
 
-/* 用细描边的小方块代替项目符号，和页内其它 meta 行保持同一套语言 */
-.hero__meta li::before {
-	content: "";
-	width: 13px;
-	height: 13px;
-	border-radius: 3.5px;
-	border: 1px solid var(--line);
-	background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+/* 图标颜色跟着文字走，不再另画一个空盒子 */
+.hero__meta svg {
+	flex: none;
+	color: color-mix(in srgb, var(--fg-strong) 55%, transparent);
 }
 
 .hero__providers {
@@ -761,26 +885,22 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .appshot__frame {
 	position: relative;
 	margin: 0;
-	border-radius: 16px;
-	border: 1px solid color-mix(in srgb, var(--fg-strong) 12%, transparent);
-	background: var(--surface);
-	padding: 8px;
-	box-shadow:
-		0 60px 140px rgba(0, 0, 0, 0.7),
-		0 0 0 1px color-mix(in srgb, var(--fg-strong) 5%, transparent);
+	/* 封面自带透明圆角：不再套 1px 描边与内边距，否则会出现双层边 */
+	border-radius: 14px;
+	padding: 0;
+	filter: drop-shadow(0 40px 90px rgba(0, 0, 0, 0.55));
 }
 
 [data-theme="light"] .appshot__frame {
-	box-shadow:
-		0 40px 90px rgba(20, 30, 60, 0.18),
-		0 0 0 1px color-mix(in srgb, #000 6%, transparent);
+	filter: drop-shadow(0 30px 70px rgba(20, 30, 60, 0.16));
 }
 
 .appshot__img {
 	display: block;
 	width: 100%;
 	height: auto;
-	border-radius: 10px;
+	/* 与图片自身的 14px 圆角对齐；多写一层避免旧浏览器漏切 */
+	border-radius: 14px;
 }
 
 .appshot__facts {
@@ -801,12 +921,9 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	gap: 8px;
 }
 
-.appshot__facts li::before {
-	content: "";
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--accent) 70%, transparent);
+.appshot__facts svg {
+	flex: none;
+	color: color-mix(in srgb, var(--accent) 85%, transparent);
 }
 
 .provider-strip {
@@ -819,11 +936,14 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	list-style: none;
 }
 
-/* 首屏服务商条：一条循环滚动的跑马灯，鼠标不参与，也不会把首屏撑宽 */
+/* 首屏服务商条：一条循环滚动的跑马灯，鼠标不参与，也不会把首屏撑宽。
+   320px 宽的条子必须自己居中，否则贴着上方那行卖点的左沿拉开——
+   上面那行是 flex + justify-content:center 排的，居中轴在容器中线。 */
 .hero__marquee {
 	position: relative;
 	overflow: hidden;
 	max-width: 420px;
+	margin-inline: auto;
 	mask-image: linear-gradient(to right, transparent, #000 9%, #000 88%, transparent);
 	-webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 88%, transparent);
 }
@@ -849,7 +969,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	}
 }
 
-/* 服务商图标：不做圆底板。图标自带底色，再套一圈深底会把它压成模糊的圆片 */
+/* 服务商图标：不做圆底板。图标本身就是 128×128 的整块不透明图（自带底色），
+   再套一层深色芯片等于在品牌色外面又描一圈，浅色主题下第一眼就是一排黑块。 */
 .provider-strip li {
 	width: 30px;
 	height: 30px;
@@ -857,6 +978,10 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	place-items: center;
 	border-radius: 8px;
 	overflow: hidden;
+}
+
+[data-theme="light"] .provider-strip img {
+	filter: none;
 }
 
 .provider-strip img {
@@ -890,15 +1015,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 [data-theme="light"] .hero__mascot-spot {
 	opacity: 0.45;
 }
-
-.hero__mascot-img {
-	position: relative;
-	display: block;
-	width: 100%;
-	height: auto;
-	filter: drop-shadow(0 30px 48px rgba(0, 0, 0, 0.45));
-}
-
 
 /* ---------- 隐私承诺 ---------- */
 .privacy {
@@ -992,254 +1108,14 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-muted);
 }
 
-.window__tag {
-	margin-left: auto;
-	font-family: var(--mono);
-	padding: 1px 7px;
-	border-radius: 999px;
-	border: 1px solid var(--line);
-}
-
 .window__body {
 	padding: 26px;
-}
-
-.window--split {
-	display: grid;
-	grid-template-columns: 0.9fr 1.1fr;
-}
-
-.window__pane {
-	min-width: 0;
-}
-
-.window__pane + .window__pane {
-	border-left: 1px solid var(--line-soft);
-}
-
-.window__body--home {
-	padding: 42px 34px 34px;
-	text-align: center;
-}
-
-.mock-h1 {
-	font-size: 24px;
-	font-weight: 600;
-	color: var(--fg-strong);
-	letter-spacing: -0.02em;
-}
-
-.mock-sub {
-	margin-top: 6px;
-	font-size: 12.5px;
-	color: var(--fg-faint);
-}
-
-.mock-foot {
-	margin-top: 16px;
-	font-size: 12px;
-	color: var(--fg-faint);
-}
-
-.flow-cards {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 10px;
-	margin-top: 26px;
-	text-align: left;
-}
-
-.flow-card {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	min-height: 92px;
-	padding: 14px;
-	border: 1px solid var(--line-soft);
-	border-radius: 12px;
-	background: var(--surface-2);
-	position: relative;
-}
-
-.flow-card.is-on {
-	border-color: color-mix(in srgb, #4a7fd4 55%, var(--line-card));
-	box-shadow: 0 0 0 1px color-mix(in srgb, #4a7fd4 25%, transparent) inset;
-}
-
-.flow-card.is-on::after {
-	content: "✓";
-	position: absolute;
-	top: 10px;
-	right: 10px;
-	width: 16px;
-	height: 16px;
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	background: var(--accent);
-	color: #04121f;
-	font-size: 10px;
-	font-weight: 700;
-}
-
-.flow-card__name {
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--fg-strong);
-}
-
-.flow-card__desc {
-	font-size: 11.5px;
-	line-height: 1.5;
-	color: var(--fg-muted);
-}
-
-.flow-card__meta {
-	margin-top: auto;
-	font-family: var(--mono);
-	font-size: 10.5px;
-	color: var(--fg-faint);
-}
-
-.chip-row {
-	display: flex;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: 7px;
-	margin-top: 22px;
-}
-
-.chip-row span {
-	padding: 4px 11px;
-	border: 1px solid var(--line-soft);
-	border-radius: 999px;
-	font-size: 11.5px;
-	color: var(--fg-muted);
-	background: var(--surface-2);
-}
-
-.input-box {
-	margin-top: 18px;
-	padding: 14px 16px 10px;
-	border: 1px solid var(--line-card);
-	border-radius: 14px;
-	background: var(--surface-2);
-	text-align: left;
-}
-
-.input-box__placeholder {
-	font-size: 12.5px;
-	color: var(--fg-faint);
-}
-
-.input-box__foot {
-	display: flex;
-	justify-content: space-between;
-	margin-top: 24px;
-	font-size: 11px;
-	color: var(--fg-faint);
-}
-
-.input-box__tools {
-	font-family: var(--mono);
-	letter-spacing: 0.08em;
-}
-
-.input-box__mode::before {
-	content: "◍ ";
-	opacity: 0.7;
 }
 
 /* 计划 / 工具日志 */
 .plan {
 	display: grid;
 	gap: 2px;
-}
-
-.plan__row {
-	display: grid;
-	grid-template-columns: 18px 1fr auto;
-	align-items: center;
-	gap: 10px;
-	padding: 11px 10px;
-	border-radius: 8px;
-	font-size: 13px;
-}
-
-.plan__row.is-done {
-	background: color-mix(in srgb, var(--ok) 5%, transparent);
-}
-
-.plan__tick {
-	width: 15px;
-	height: 15px;
-	border-radius: 50%;
-	border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent);
-	position: relative;
-}
-
-.plan__row.is-done .plan__tick::after {
-	content: "";
-	position: absolute;
-	left: 4px;
-	top: 4px;
-	width: 5px;
-	height: 5px;
-	border-radius: 50%;
-	background: var(--ok);
-}
-
-.plan__text {
-	color: var(--fg);
-}
-
-.plan__meta {
-	font-family: var(--mono);
-	font-size: 10.5px;
-	color: var(--fg-faint);
-}
-
-.tool-log {
-	margin-top: 18px;
-	padding-top: 16px;
-	border-top: 1px solid var(--line-soft);
-	display: grid;
-	gap: 7px;
-}
-
-.tool-log__row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	font-size: 11.5px;
-	color: var(--fg-muted);
-}
-
-.tool-log__name {
-	font-family: var(--mono);
-	color: var(--fg-faint);
-	min-width: 88px;
-}
-
-.tool-log__row code {
-	flex: 1;
-	color: var(--fg-muted);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.tool-log__ok {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	color: var(--ok);
-	font-size: 10.5px;
-}
-
-.ico-check {
-	color: var(--ok);
-	flex: none;
 }
 
 /* 折叠与展开的尖角：全站同一枚，旋转交给容器状态 */
@@ -1255,8 +1131,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .chat__who img,
 .answer-mock__who img,
 .hub-core__ring img,
-.drop-tile__ico,
-.file-ico,
 .mkt-row__ico,
 .pillar__ico {
 	border-radius: 9px;
@@ -1304,251 +1178,1119 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	transform: translateY(-1px);
 }
 
-/* 文件 */
-.file-list {
-	padding: 10px;
+/* ---------- 任务走查 · 右侧应用面板 ----------
+   不是插画：标题栏 / 侧栏 / 主区 / 状态栏 都按客户端的信息架构摆，
+   每一步只换主区内容。玻璃厚度沿用 .window 那套 --mock-* 变量。 */
+
+.appwin {
+	--app-bg: color-mix(in srgb, var(--bg) 94%, var(--fg-strong));
+	--app-rail: color-mix(in srgb, var(--bg) 86%, var(--fg-strong));
 	display: grid;
-	gap: 2px;
+	grid-template-rows: 36px minmax(0, 1fr);
+	height: 640px;
+	overflow: hidden;
+	border: 1px solid var(--mock-edge);
+	border-radius: 14px;
+	background: var(--app-bg);
+	box-shadow:
+		var(--mock-inner-glow),
+		var(--mock-shadow-near),
+		0 20px 50px rgba(0, 0, 0, 0.4),
+		0 60px 140px rgba(0, 0, 0, 0.55);
 }
 
-.file-row {
-	display: grid;
-	grid-template-columns: auto 44px 1fr auto;
+.appwin__bar {
+	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 9px 10px;
-	border-radius: 8px;
-	font-size: 12.5px;
+	padding: 0 14px;
+	border-bottom: 1px solid var(--line-soft);
+	background:
+		linear-gradient(180deg, color-mix(in srgb, var(--fg-strong) 5%, transparent), transparent 70%),
+		var(--app-rail);
+	font-size: 11.5px;
+}
+
+.appwin__dots {
+	display: inline-flex;
+	gap: 5px;
+}
+
+.appwin__dots i {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--line);
+	animation: dot-breathe 3.6s ease-in-out infinite;
+}
+
+.appwin__dots i:nth-child(2) {
+	animation-delay: 0.4s;
+}
+
+.appwin__dots i:nth-child(3) {
+	animation-delay: 0.8s;
+}
+
+.appwin__brand {
+	font-weight: 600;
+	letter-spacing: 0.01em;
 	color: var(--fg-muted);
 }
 
-.file-list--select .file-row {
-	grid-template-columns: auto 44px 1fr;
+.appwin__crumb {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
 }
 
-.file-row.is-on,
-.file-row.is-checked {
-	background: var(--surface-3);
+.appwin__tag {
+	margin-left: auto;
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	font-family: var(--mono);
+	font-size: 9.5px;
+	color: var(--fg-muted);
+	white-space: nowrap;
+}
+
+.appwin__grid {
+	display: grid;
+	grid-template-columns: 168px minmax(0, 1fr);
+	min-height: 0;
+}
+
+.appwin__side {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
+	padding: 12px 9px;
+	border-right: 1px solid var(--line-soft);
+	background: var(--app-rail);
+}
+
+.appwin__proj {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--fg-strong) 5%, transparent);
+	font-size: 11.5px;
+	font-weight: 600;
 	color: var(--fg);
 }
 
-.file-check {
-	width: 14px;
-	height: 14px;
-	border-radius: 4px;
-	border: 1px solid var(--line);
-	position: relative;
-}
-
-.file-row.is-checked .file-check {
-	background: var(--accent);
-	border-color: var(--accent);
-}
-
-.file-row.is-checked .file-check::after {
-	content: "✓";
-	position: absolute;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	font-size: 9px;
-	color: #04121f;
-	font-weight: 700;
-}
-
-.file-ico {
-	display: inline-grid;
-	place-items: center;
-	height: 20px;
-	border-radius: 4px;
-	font-family: var(--mono);
-	font-size: 8.5px;
-	font-weight: 500;
-	border: 1px solid var(--line-card);
-	color: var(--fg-muted);
-}
-
-.file-ico--md {
-	color: #6ea8fe;
-}
-
-.file-ico--ts {
-	color: #79c0ff;
-}
-
-.file-ico--css {
-	color: #c297ff;
-}
-
-.file-ico--html {
-	color: #ffa657;
-}
-
-.file-name {
+.appwin__proj-name {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.file-meta {
-	font-family: var(--mono);
-	font-size: 10.5px;
+.appwin__caret {
+	margin-left: auto;
 	color: var(--fg-faint);
 }
 
-.preview-bar {
+.appwin__new {
 	display: flex;
-	justify-content: space-between;
-	padding: 12px 14px;
-	border-bottom: 1px solid var(--line-soft);
+	align-items: center;
+	gap: 7px;
+	padding: 6px 8px;
+	border: 1px solid color-mix(in srgb, var(--fg-strong) 14%, transparent);
+	border-radius: 8px;
 	font-size: 11.5px;
-	color: var(--fg-muted);
-	background: var(--surface-2);
+	font-weight: 500;
+	color: var(--fg-strong);
 }
 
-.preview-bar__tag {
-	font-family: var(--mono);
+.appwin__side-label {
+	margin: 8px 0 0;
+	padding: 0 8px;
+	font-size: 9.5px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
 	color: var(--fg-faint);
 }
 
-.preview-canvas {
-	margin: 14px;
-	border: 1px solid var(--line-soft);
-	border-radius: 10px;
-	background: var(--surface-2);
-	padding: 12px;
-	min-height: 196px;
-}
-
-.preview-canvas__bar {
-	height: 6px;
-	width: 44px;
-	border-radius: 3px;
-	background: var(--line);
-	margin-bottom: 18px;
-}
-
-.preview-canvas__hero {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-
-.preview-canvas__title {
-	height: 16px;
-	width: 62%;
-	border-radius: 4px;
-	background: color-mix(in srgb, var(--fg) 26%, transparent);
-}
-
-.preview-canvas__line {
-	height: 6px;
-	width: 88%;
-	border-radius: 3px;
-	background: var(--line);
-}
-
-.preview-canvas__line--short {
-	width: 54%;
-}
-
-.preview-canvas__btn {
-	margin-top: 6px;
-	height: 18px;
-	width: 76px;
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--fg) 70%, transparent);
-}
-
-.preview-canvas__grid {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 8px;
-	margin-top: 22px;
-}
-
-.preview-canvas__grid i {
-	height: 46px;
-	border-radius: 6px;
-	border: 1px solid var(--line-soft);
-	background: var(--surface-3);
-}
-
-.preview-foot {
-	padding: 0 14px 14px;
-	font-size: 11px;
-	color: var(--fg-faint);
-	font-family: var(--mono);
-}
-
-.context-menu {
-	margin: 0 10px 12px auto;
-	width: 186px;
-	border: 1px solid var(--line-card);
-	border-radius: 10px;
-	background: var(--surface-3);
-	padding: 5px;
-	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+.appwin__sessions {
 	display: grid;
 	gap: 1px;
 }
 
-.context-menu__item {
-	padding: 7px 10px;
-	border-radius: 6px;
-	font-size: 12px;
+.appwin__session {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 8px;
+	border-radius: 7px;
+	font-size: 11.5px;
 	color: var(--fg-muted);
 }
 
-.context-menu__item.is-on {
-	background: color-mix(in srgb, var(--accent) 16%, transparent);
+.appwin__session.is-on {
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
 	color: var(--fg-strong);
 }
 
-.kb-mini {
-	display: grid;
-	gap: 8px;
+.appwin__session-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.kb-mini__note {
+.appwin__session-meta {
+	margin-left: auto;
+	font-size: 9.5px;
+	color: var(--fg-faint);
+}
+
+.appwin__side-foot {
 	display: grid;
-	grid-template-columns: auto 1fr auto;
+	gap: 1px;
+	margin-top: auto;
+	padding-top: 8px;
+	border-top: 1px solid var(--line-soft);
+}
+
+.appwin__side-foot li {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 5px 8px;
+	border-radius: 7px;
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.appwin__side-foot li.is-on {
+	background: color-mix(in srgb, var(--fg-strong) 5%, transparent);
+	color: var(--fg);
+}
+
+.appwin__side-foot em {
+	margin-left: auto;
+	font-family: var(--mono);
+	font-size: 9.5px;
+	font-style: normal;
+	color: var(--accent);
+}
+
+.appwin__main {
+	display: grid;
+	grid-template-rows: 40px minmax(0, 1fr) 34px 28px;
+	min-width: 0;
+}
+
+.appwin__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--line-soft);
+}
+
+.appwin__view {
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--fg-strong);
+}
+
+.appwin__tools {
+	display: inline-flex;
+	gap: 2px;
+	margin-left: auto;
+	color: var(--fg-faint);
+}
+
+.appwin__tool {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+}
+
+.appwin__body {
+	padding: 16px 18px;
+	overflow: hidden;
+}
+
+/* 输入条：应用里它一直在底部，少了这一条，主区看起来就是个文档阅读器 */
+.appwin__composer {
+	display: flex;
+	align-items: center;
+	padding: 0 16px;
+}
+
+.appwin__composer-pill {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	height: 28px;
+	padding: 0 9px;
+	border: 1px solid var(--line-soft);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+	font-size: 11px;
+	color: var(--fg-faint);
+}
+
+.appwin__composer-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.appwin__composer-send {
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	margin-left: auto;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--fg-strong) 10%, transparent);
+	color: var(--fg-muted);
+}
+
+.appwin__status {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 0 16px;
+	border-top: 1px solid var(--line-soft);
+	background: color-mix(in srgb, var(--app-rail) 55%, transparent);
+	font-size: 10px;
+	color: var(--fg-faint);
+}
+
+.appwin__status-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.appwin__status-num {
+	margin-left: auto;
+	font-family: var(--mono);
+}
+
+/* 01 新会话：一段问候 + 一行选项 + 输入卡 + 技能条 */
+.ns {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 400px;
+	margin: 0 auto;
+}
+
+.ns__hero {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ns__avatars {
+	display: flex;
+	align-items: center;
+	margin-bottom: 4px;
+}
+
+/* 字母牌头像：圆片叠一点，字母就是内容，不用位图 */
+.ns__avatar {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	margin-left: -7px;
+	border: 2px solid var(--app-bg);
+	border-radius: 50%;
+	font-family: var(--mono);
+	font-size: 10px;
+	font-weight: 600;
+	color: #0b0b0d;
+}
+
+.ns__avatar:first-child {
+	margin-left: 0;
+}
+
+.ns__avatar--a {
+	background: linear-gradient(150deg, #ffd8a8, #ff9f68);
+}
+
+.ns__avatar--b {
+	background: linear-gradient(150deg, #b8e6c9, #7fd0a6);
+}
+
+.ns__avatar--c {
+	background: linear-gradient(150deg, #cfd8ff, #9fb2ff);
+}
+
+.ns__more {
+	margin-left: 8px;
+	font-size: 10px;
+	color: var(--fg-faint);
+}
+
+.ns__greet {
+	font-size: 21px;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	background: linear-gradient(180deg, var(--fg-strong), color-mix(in srgb, var(--fg-strong) 62%, transparent));
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+.ns__sub {
+	max-width: 30em;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--fg-faint);
+}
+
+.ns__options {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.ns__seg {
+	display: inline-flex;
+	align-items: center;
+	gap: 1px;
+	height: 26px;
+	padding: 2px;
+	border-radius: 8px;
+	background: var(--surface-3);
+}
+
+.ns__seg-item {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 6px;
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--fg-faint);
+}
+
+.ns__seg-item.is-on {
+	background: var(--bg);
+	color: var(--fg-strong);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.ns__chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 9px;
+	border-radius: 8px;
+	background: var(--surface-3);
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.ns__composer {
+	padding: 11px 12px 8px;
+	border: 1px solid color-mix(in srgb, var(--fg-strong) 10%, transparent);
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: 0 8px 28px -14px rgba(0, 0, 0, 0.45);
+}
+
+.ns__placeholder {
+	font-size: 12px;
+	color: var(--fg-faint);
+}
+
+.ns__files {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	margin-top: 10px;
+}
+
+.ns__files li {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 7px;
+	border-radius: 6px;
+	background: var(--surface-3);
+	font-size: 10.5px;
+	color: var(--fg-muted);
+}
+
+.ns__files li svg:last-child {
+	opacity: 0.45;
+}
+
+.ns__toolbar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 12px;
+}
+
+.ns__tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.ns__icon-btn {
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 6px;
+	color: var(--fg-faint);
+}
+
+.ns__model {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	margin-left: 4px;
+	padding: 0 7px;
+	border-radius: 6px;
+	background: var(--surface-3);
+	font-size: 10.5px;
+	color: var(--fg-muted);
+}
+
+.ns__send {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	margin-left: auto;
+	border-radius: 50%;
+	background: var(--fg-strong);
+	color: var(--bg);
+}
+
+.ns__ledge {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+}
+
+.ns__ledge li {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 8px;
+	border-radius: 8px;
+	font-size: 11px;
+	color: var(--fg-faint);
+}
+
+.ns__ledge li.is-on {
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	color: var(--accent);
+}
+
+/* 02 执行：待办清单 + 工具调用记录 */
+.run {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.run__todo {
+	padding: 11px 13px;
+	border: 1px solid var(--line-soft);
+	border-radius: 12px;
+	background: var(--surface-2);
+}
+
+.run__todo-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.run__todo-count {
+	margin-left: auto;
+	font-family: var(--mono);
+	font-size: 10px;
+	color: var(--fg-faint);
+}
+
+.run__bar {
+	height: 3px;
+	margin: 9px 0 8px;
+	overflow: hidden;
+	border-radius: 2px;
+	background: var(--surface-3);
+}
+
+.run__bar i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, color-mix(in srgb, var(--ok) 55%, transparent), var(--ok));
+	transform-origin: left center;
+	animation: bar-fill 0.9s var(--ease) both;
+}
+
+.run__steps {
+	display: grid;
+	gap: 1px;
+}
+
+.run__step {
+	display: grid;
+	grid-template-columns: 15px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 0;
+}
+
+.run__tick {
+	display: grid;
+	place-items: center;
+	width: 15px;
+	height: 15px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--ok) 16%, transparent);
+	color: var(--ok);
+}
+
+.run__step-text {
+	font-size: 12px;
+	color: var(--fg);
+}
+
+.run__step-meta {
+	font-family: var(--mono);
+	font-size: 9.5px;
+	color: var(--fg-faint);
+	white-space: nowrap;
+}
+
+.run__calls {
+	display: grid;
+	gap: 2px;
+}
+
+.run__label {
+	margin-bottom: 4px;
+	padding-left: 2px;
+	font-size: 9.5px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--fg-faint);
+}
+
+.run__call {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 9px;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+
+.run__call-ico {
+	display: grid;
+	place-items: center;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--ok) 16%, transparent);
+	color: var(--ok);
+}
+
+.run__call-name {
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--fg-muted);
+}
+
+.run__call-arg {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+}
+
+.run__call-meta {
+	margin-left: auto;
+	font-family: var(--mono);
+	font-size: 9.5px;
+	color: var(--fg-faint);
+	white-space: nowrap;
+}
+
+@keyframes bar-fill {
+	from {
+		transform: scaleX(0);
+	}
+
+	to {
+		transform: scaleX(1);
+	}
+}
+
+/* 03 交付：浏览器壳里是画出来的页面，不再贴一张重复的产品截图 */
+.pv {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	height: 100%;
+}
+
+.pv__bar {
+	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 11px 12px;
+}
+
+.pv__tab {
+	font-size: 11.5px;
+	color: var(--fg-faint);
+}
+
+.pv__tab.is-on {
+	font-weight: 500;
+	color: var(--fg-strong);
+}
+
+.pv__url {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 10px;
+	border-radius: 999px;
+	background: var(--surface-3);
+	font-family: var(--mono);
+	font-size: 10px;
+	color: var(--fg-muted);
+}
+
+.pv__open {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin-left: auto;
+	font-size: 10.5px;
+	color: var(--fg-faint);
+}
+
+/* 预览的是一份刚写出来的网页，但它属于面板，得跟面板的墨水走：
+   早先这里写死 #faf9f6 当「白纸」，浅色主题下会跳出一大块纯白，
+   和周围的黑界面直接打架。改成由 surface 混出来的深底，既像网页又不出白色。 */
+.pv__frame {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	border: 1px solid var(--line-soft);
+	border-radius: 12px;
+	background:
+		radial-gradient(120% 84% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+		color-mix(in srgb, var(--surface-2) 74%, var(--bg));
+}
+
+.pv__site {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	height: 100%;
+	padding: 16px 18px;
+	color: var(--fg-muted);
+}
+
+.pv__nav {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 9.5px;
+}
+
+.pv__logo {
+	width: 12px;
+	height: 12px;
+	border-radius: 4px;
+	background: var(--accent);
+}
+
+.pv__brand {
+	font-size: 10.5px;
+	font-weight: 600;
+	color: var(--fg-strong);
+}
+
+.pv__links {
+	display: flex;
+	gap: 10px;
+	margin-left: auto;
+}
+
+.pv__cta {
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--accent) 22%, transparent);
+	color: var(--accent);
+	font-size: 8.5px;
+}
+
+.pv__title {
+	max-width: 15ch;
+	margin-top: 20px;
+	font-size: 21px;
+	font-weight: 600;
+	line-height: 1.18;
+	letter-spacing: -0.02em;
+	color: var(--fg-strong);
+}
+
+.pv__sub {
+	max-width: 34ch;
+	margin-top: 7px;
+	font-size: 10.5px;
+	line-height: 1.6;
+	color: var(--fg-muted);
+}
+
+.pv__btn {
+	display: inline-block;
+	align-self: flex-start;
+	margin-top: 11px;
+	padding: 5px 11px;
+	border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
+	color: var(--accent);
+	font-size: 9.5px;
+}
+
+.pv__cards {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 7px;
+	margin-top: 18px;
+}
+
+.pv__card {
+	padding: 9px 10px;
+	border: 1px solid var(--line-soft);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--surface-3) 58%, transparent);
+	font-size: 9px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+.pv__card b {
+	display: block;
+	margin-bottom: 2px;
+	font-size: 10px;
+	color: var(--fg-strong);
+}
+
+.pv__checks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	font-size: 10px;
+	color: var(--fg-faint);
+}
+
+.pv__checks li {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.pv__checks svg {
+	color: var(--ok);
+}
+
+/* 04 沉淀：多选文件 + 右键菜单停在「添加到知识库」 */
+.ff {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	height: 100%;
+}
+
+.ff__head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+}
+
+.ff__badge {
+	margin-left: auto;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--ok) 15%, transparent);
+	font-size: 9.5px;
+	color: var(--ok);
+}
+
+.ff__list {
+	display: grid;
+	gap: 1px;
+	overflow: hidden;
 	border: 1px solid var(--line-soft);
 	border-radius: 10px;
 	background: var(--surface-2);
 }
 
-.kb-mini__tag {
+.ff__row {
+	display: grid;
+	grid-template-columns: 13px 26px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 9px;
+	padding: 8px 11px;
+	background: color-mix(in srgb, var(--app-bg) 55%, transparent);
+	font-size: 11.5px;
+}
+
+.ff__check {
+	display: grid;
+	place-items: center;
+	width: 13px;
+	height: 13px;
+	border-radius: 4px;
+	background: var(--accent);
+	color: var(--bg);
+}
+
+.ff__ext {
+	display: grid;
+	place-items: center;
+	height: 17px;
+	border: 1px solid var(--line-card);
+	border-radius: 4px;
 	font-family: var(--mono);
-	font-size: 9.5px;
-	padding: 2px 7px;
-	border-radius: 999px;
-	background: var(--surface-3);
+	font-size: 8px;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--fg-faint);
+}
+
+.ff__ext--html {
+	border-color: color-mix(in srgb, #e8865a 40%, transparent);
+	color: #e8865a;
+}
+
+.ff__ext--css {
+	border-color: color-mix(in srgb, #6fa8ea 40%, transparent);
+	color: #6fa8ea;
+}
+
+.ff__ext--ts {
+	border-color: color-mix(in srgb, #7fb7d8 40%, transparent);
+	color: #7fb7d8;
+}
+
+.ff__ext--md {
 	color: var(--fg-muted);
 }
 
-.kb-mini__title {
-	font-size: 12.5px;
+.ff__name {
+	font-family: var(--mono);
+	font-size: 11px;
 	color: var(--fg);
 }
 
-.kb-mini__meta {
-	font-size: 10.5px;
-	color: var(--fg-faint);
+.ff__meta {
 	font-family: var(--mono);
+	font-size: 9.5px;
+	color: var(--fg-faint);
+}
+
+.ff__menu {
+	position: absolute;
+	right: 2px;
+	bottom: 8px;
+	width: 176px;
+	padding: 4px;
+	border: 1px solid var(--line-card);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--bg) 96%, var(--fg-strong));
+	box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+.ff__menu-item {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: 6px;
+	font-size: 11px;
+	color: var(--fg-muted);
+}
+
+.ff__menu-item.is-on {
+	background: color-mix(in srgb, var(--accent) 14%, transparent);
+	color: var(--accent);
+}
+
+/* 05 知识：检索框 + 加工中 + 带标签的条目 */
+.kbp {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.kbp__top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.kbp__search {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 9px;
+	border: 1px solid var(--line-soft);
+	border-radius: 7px;
+	background: var(--surface-2);
+	font-size: 11px;
+	color: var(--fg-faint);
+}
+
+.kbp__spin {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	font-size: 10px;
+	color: var(--accent);
+	white-space: nowrap;
+}
+
+.kbp__spin svg {
+	animation: appwin-spin 1.1s linear infinite;
+}
+
+@keyframes appwin-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.kbp__list {
+	display: grid;
+	gap: 5px;
+}
+
+.kbp__row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: 9px;
+	padding: 8px 11px;
+	border: 1px solid var(--line-soft);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+
+.kbp__tag {
+	padding: 1px 6px;
+	border-radius: 5px;
+	background: var(--surface-3);
+	font-size: 9.5px;
+	color: var(--fg-muted);
+}
+
+.kbp__title {
+	display: block;
+	font-size: 11.5px;
+	color: var(--fg);
+}
+
+.kbp__from {
+	display: block;
+	margin-top: 2px;
+	font-family: var(--mono);
+	font-size: 9px;
+	color: var(--fg-faint);
+}
+
+.kbp__note {
+	font-size: 10.5px;
+	line-height: 1.6;
+	color: var(--fg-faint);
+}
+
+/* 减少动态效果：面板里的入场、进度条与加载图标一律停住 */
+@media (prefers-reduced-motion: reduce) {
+	.ns__files li,
+	.run__step,
+	.run__call,
+	.ff__row,
+	.kbp__row {
+		animation: none;
+		opacity: 1;
+		transform: none;
+	}
+
+	.run__bar i {
+		animation: none;
+		transform: none;
+	}
+
+	.kb__spin svg {
+		animation: none;
+	}
 }
 
 /* ---------- 任务走查 ----------
    左栏是一条竖向时间线（只展开当前步），右栏是同一时刻的应用窗口。 */
+/* 两栏共用同一行高：左栏把余量摊进步与步之间，右栏定高，底边才会齐平 */
 .journey {
 	position: relative;
 	display: grid;
 	grid-template-columns: 284px minmax(0, 1fr);
 	gap: 40px;
-	align-items: start;
+	align-items: stretch;
+}
+
+/* 装饰光斑与 mascot 光晕都会溢出到页面右侧：在分段层裁掉，避免横向滚动条 */
+[data-section="journey"],
+[data-section="ecosystem"],
+[data-section="app"] {
+	overflow: hidden;
 }
 
 /* 段底的一道斜向暖光，把右侧的窗口从纯黑里拉出来 */
@@ -1563,6 +2305,9 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 
 .journey__rail {
 	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
 	padding-top: 4px;
 }
 
@@ -1572,24 +2317,48 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	line-height: 1.16;
 }
 
+/* 每题一行、行间不留缝：连线由每一步自己画，段与段才能首尾相接 */
 .journey__steps {
 	position: relative;
 	display: grid;
-	gap: 2px;
+	flex: 1;
+	gap: 0;
+	align-content: stretch;
 	margin: 30px 0 0;
 	padding: 0 0 0 26px;
 	list-style: none;
 }
 
-/* 时间线主干：从第一颗点拉到最后一颗点 */
-.journey__steps::before {
-	content: "";
+/* 连线由每一步自己画一段：段与段首尾相接，进度才能真的跟着当前步走。
+   top 取圆点下沿（14 + 11），bottom 越过行底 14px 顶到下一枚圆点，
+   中间不留缝，线才会从一枚圆点穿到下一枚，而不是每两步断一次 */
+.journey__seg {
 	position: absolute;
-	left: 5px;
-	top: 10px;
-	bottom: 10px;
+	left: -21px;
+	top: 25px;
+	bottom: -14px;
 	width: 1px;
 	background: var(--line);
+}
+
+.journey__item.is-done .journey__seg {
+	background: color-mix(in srgb, var(--fg-strong) 32%, transparent);
+}
+
+/* 当前这一步往下的那段是正在走的路：虚线朝下一步流动 */
+.journey__item.is-active .journey__seg {
+	background-image: repeating-linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--accent) 80%, transparent) 0 5px,
+		transparent 5px 11px
+	);
+	animation: journey-dash 0.9s linear infinite;
+}
+
+@keyframes journey-dash {
+	to {
+		background-position: 0 11px;
+	}
 }
 
 .journey__item {
@@ -1608,6 +2377,11 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	transition:
 		border-color 0.2s ease,
 		box-shadow 0.2s ease;
+}
+
+.journey__item.is-done .journey__dot {
+	border-color: color-mix(in srgb, var(--fg-strong) 40%, transparent);
+	background: color-mix(in srgb, var(--fg-strong) 40%, var(--bg));
 }
 
 .journey__item.is-active .journey__dot {
@@ -1702,22 +2476,45 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .journey__stage {
 	position: relative;
 	display: grid;
-	align-items: center;
+	gap: 10px;
+	align-content: start;
 	min-height: 640px;
+	/* 舞台里有一圈超出边界的装饰光斑：不裁掉就会把整页撑出横向滚动条 */
+	overflow: hidden;
+}
+
+/* 自动演示的开关：默认在转，点一下就彻底停下 */
+.journey__stagebar {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.journey__auto {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--surface);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+	transition:
+		color 0.2s ease,
+		border-color 0.2s ease;
+}
+
+.journey__auto.is-on {
+	border-color: color-mix(in srgb, var(--ok) 38%, transparent);
+	color: var(--fg-muted);
+}
+
+.journey__auto.is-on svg {
+	color: var(--ok);
 }
 
 .journey__stage-glow {
-/* 交付那一步直接看真截图：深浅主题各一张，随主题切换 */
-.window__body--shot {
-	padding: 0;
-}
-
-.shot-img {
-	display: block;
-	width: 100%;
-	height: auto;
-}
-
 	position: absolute;
 	inset: -6% -4% -2%;
 	background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%);
@@ -1731,20 +2528,12 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	animation: panel-fade 0.16s ease-out;
 }
 
-.stage-panel .window {
-	display: flex;
-	flex-direction: column;
-	height: 640px;
-	min-height: 0;
-	border-radius: 14px;
+.stage-panel .appwin {
 	box-shadow:
-		0 60px 140px rgba(0, 0, 0, 0.7),
-		0 0 0 1px color-mix(in srgb, var(--fg-strong) 6%, transparent);
-}
-
-.stage-panel .window__body {
-	flex: 1;
-	overflow: hidden;
+		var(--mock-inner-glow),
+		var(--mock-shadow-near),
+		0 20px 50px rgba(0, 0, 0, 0.4),
+		0 60px 140px rgba(0, 0, 0, 0.7);
 }
 
 @keyframes panel-fade {
@@ -1789,8 +2578,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .hub-col {
-
-/* 两列节点的竖向间距：紧凑一档，整段高度才能贴近参考站 */
 	position: relative;
 	z-index: 1;
 	display: grid;
@@ -1799,6 +2586,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
 
 /* 左右两列只差一个对齐意图：技能从右侧贴向中心，插件从左侧贴向中心 */
 .hub-col--left {
@@ -1808,8 +2596,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .hub-col--right {
 	justify-items: start;
 }
-}
 
+/* 节点用实心底色：玻璃在深色画布上会糊掉图标，也看不出谁亮着 */
 .hub-node {
 	display: grid;
 	grid-template-columns: 30px minmax(0, 1fr);
@@ -1817,10 +2605,23 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	padding: 13px 14px;
 	border: 1px solid color-mix(in srgb, var(--fg-strong) 10%, transparent);
 	border-radius: 12px;
-	background: color-mix(in srgb, #0c0c0e 92%, transparent);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	background: #0c0c0e;
 	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+	transition:
+		border-color 0.45s var(--ease),
+		background-color 0.45s var(--ease),
+		box-shadow 0.45s var(--ease),
+		transform 0.45s var(--ease);
+}
+
+/* 轮到谁，谁就亮一格：连线同时通电，静态接线图才看得出「在扩展」 */
+.hub-node.is-live {
+	border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+	background: color-mix(in srgb, #0c0c0e 86%, var(--accent));
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent),
+		0 18px 40px rgba(0, 0, 0, 0.45);
+	transform: translateY(-1px);
 }
 
 .hub-node__ico {
@@ -1832,6 +2633,14 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	border: 1px solid color-mix(in srgb, var(--fg-strong) 8%, transparent);
 	background: color-mix(in srgb, var(--fg-strong) 5%, transparent);
 	color: var(--fg);
+	transition:
+		border-color 0.45s var(--ease),
+		color 0.45s var(--ease);
+}
+
+.hub-node.is-live .hub-node__ico {
+	border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+	color: var(--accent);
 }
 
 .hub-node__text {
@@ -1881,23 +2690,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	object-fit: cover;
 }
 
-.hub-core__pill {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 7px 16px;
-	border-radius: 999px;
-	border: 1px solid var(--line-card);
-	background: var(--surface-2);
-	font-size: 12.5px;
-	font-weight: 500;
-	color: var(--fg-strong);
-}
-
-.hub-core__pill svg {
-	color: var(--fg-muted);
-}
-
 .hub-core__note {
 	font-size: 11px;
 	color: var(--fg-faint);
@@ -1911,11 +2703,50 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	width: 100%;
 	height: 100%;
 	fill: none;
-	stroke: color-mix(in srgb, var(--fg-strong) 16%, transparent);
-	stroke-width: 1;
 	/* 横向拉伸时线宽保持不变，细线不会被拉粗 */
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
+}
+
+/* 连接图：两层线。底下是常亮的走线，上面一小段火花沿同一条路径往前跑，
+   比整条虚线闪动更接近「信号正在流向中心」。pathLength=100 让火花长度按
+   路径百分比计算，长短线的观感才一致。 */
+.orbit__links path {
+	fill: none;
+	vector-effect: non-scaling-stroke;
+}
+
+.orbit__wire {
+	stroke: color-mix(in srgb, var(--fg-strong) 13%, transparent);
+	stroke-width: 1;
+	transition:
+		stroke 0.5s var(--ease),
+		stroke-width 0.5s var(--ease);
+}
+
+.orbit__link.is-live .orbit__wire {
+	stroke: color-mix(in srgb, var(--accent) 40%, transparent);
+	stroke-width: 1.4;
+}
+
+.orbit__spark {
+	stroke: var(--accent);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-dasharray: 9 91;
+	stroke-dashoffset: 0;
+	opacity: 0;
+}
+
+.orbit__link.is-live .orbit__spark {
+	opacity: 1;
+	animation: hub-flow 2.2s linear infinite;
+}
+
+@keyframes hub-flow {
+	to {
+		stroke-dashoffset: -100;
+	}
 }
 
 .eco-tools {
@@ -1960,48 +2791,34 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	border-radius: 6px;
 }
 
-/* 三段面板：一个外框 + 两条内分隔，而不是三张独立卡片 */
+/* 三段能力：三栏等宽，每栏底部一件在动的小场景，底边对齐成一排仪表 */
 .eco-rail {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 240px 240px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	margin-top: 28px;
 	border: 1px solid var(--line-soft);
 	border-radius: 16px;
-	background: color-mix(in srgb, #0c0c0e 92%, transparent);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	/* 实心：三栏是这张图的正文，透出背后的图只会让边界读不清 */
+	background: #0c0c0e;
 	overflow: hidden;
 }
 
 .rail-panel {
 	display: flex;
 	flex-direction: column;
-	padding: 22px 20px;
-	min-height: 262px;
+	min-width: 0;
+	padding: 22px 20px 0;
 }
 
 .rail-panel + .rail-panel {
 	border-left: 1px solid var(--line-soft);
 }
 
-.rail-panel--wide {
-	display: grid;
-	grid-template-columns: 212px minmax(0, 1fr);
-	align-items: start;
-	padding: 0;
-}
-
-.rail-panel__copy {
-	display: flex;
-	flex-direction: column;
-	padding: 22px 20px;
-}
-
 .rail-panel__head {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	margin-bottom: 16px;
+	margin-bottom: 14px;
 }
 
 .rail-panel__ico {
@@ -2023,7 +2840,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .rail-panel__title {
-	margin-top: 14px;
 	font-size: 15px;
 	font-weight: 600;
 	letter-spacing: -0.01em;
@@ -2031,47 +2847,393 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .rail-panel__desc {
-	margin-top: 6px;
+	margin: 6px 0 18px;
 	font-size: 12px;
 	line-height: 1.6;
 	color: color-mix(in srgb, var(--fg-strong) 70%, transparent);
 }
 
-/* 窄栏底部的半透明堆叠：表达「后面还有很多」，不展开成列表 */
-.rail-stack {
+/* 场景槽：三栏共用一个高度和一条上边界，读起来像同一台仪器的三块表 */
+.rail-scene {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 142px;
+	/* 上外边距吃满余量：三栏文案长短不一，场景也永远落在同一条底线上 */
+	margin: auto -20px 0;
+	padding: 12px 20px 14px;
+	border-top: 1px solid var(--line-soft);
+	background: color-mix(in srgb, var(--fg-strong) 2.5%, transparent);
+	overflow: hidden;
+}
+
+.rail-scene__bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: var(--mono);
+	font-size: 10px;
+	color: var(--fg-faint);
+}
+
+.rail-scene__file {
+	color: var(--fg-muted);
+}
+
+.rail-scene__bar .window__dots i {
+	width: 6px;
+	height: 6px;
+}
+
+.rail-scene__chip {
+	margin-left: auto;
+	padding: 2px 7px;
+	border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--ok) 12%, transparent);
+	font-size: 9.5px;
+	letter-spacing: 0;
+	color: color-mix(in srgb, var(--ok) 88%, var(--fg-strong));
+}
+
+/* 第一格：技能定义逐行浮出来，像正在被读进上下文 */
+.rail-scene .code-lines {
+	flex: 1;
+	max-height: none;
+	margin-top: 6px;
+	padding: 0;
+	font-size: 10.5px;
+	line-height: 1.9;
+	overflow: hidden;
+}
+
+.rail-scene .code-lines li {
+	padding: 0 0 0 30px;
+	opacity: 0;
+	animation: rail-line-cycle 5.4s var(--ease) infinite;
+	animation-delay: calc(var(--i, 0) * 0.34s);
+}
+
+.rail-scene .code-lines li::before {
+	width: 18px;
+	opacity: 0.45;
+}
+
+@keyframes rail-line-cycle {
+	0% {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	7%,
+	92% {
+		opacity: 1;
+		transform: none;
+	}
+	100% {
+		opacity: 0;
+		transform: none;
+	}
+}
+
+/* 第二格：插件一条条装完，按钮里的进度填满就把「安装」换成「已安装」 */
+.rail-install {
 	display: grid;
-	gap: 6px;
-	margin: auto 0 0;
+	gap: 7px;
+	margin: auto 0;
 	padding: 0;
 	list-style: none;
 }
 
-.rail-stack li {
+.rail-install li {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	height: 34px;
-	padding: 0 12px;
+	height: 30px;
+	padding: 0 8px;
 	border: 1px solid var(--line-soft);
 	border-radius: 8px;
 	background: color-mix(in srgb, var(--fg-strong) 3%, transparent);
-	font-size: 12px;
+	font-size: 11.5px;
 	color: var(--fg-muted);
 }
 
-.rail-stack li:nth-child(2) {
-	opacity: 0.55;
+.rail-install__ico {
+	display: grid;
+	place-items: center;
+	color: color-mix(in srgb, var(--fg-strong) 45%, transparent);
 }
 
-.rail-stack li:nth-child(3) {
-	opacity: 0.3;
+.rail-install__name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.rail-stack i {
-	width: 8px;
-	height: 8px;
-	border-radius: 2px;
-	background: color-mix(in srgb, var(--fg-strong) 35%, transparent);
+.rail-install__btn {
+	position: relative;
+	display: grid;
+	margin-left: auto;
+	padding: 2px 8px;
+	border: 1px solid color-mix(in srgb, var(--fg-strong) 12%, transparent);
+	border-radius: 999px;
+	font-size: 9.5px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	overflow: hidden;
+}
+
+.rail-install__btn > * {
+	grid-area: 1 / 1;
+	justify-self: center;
+	align-self: center;
+}
+
+.rail-install__fill {
+	justify-self: stretch;
+	align-self: stretch;
+	background: color-mix(in srgb, var(--ok) 26%, transparent);
+	transform: scaleX(0);
+	transform-origin: left center;
+	animation: rail-install-fill 4.8s linear infinite;
+	animation-delay: calc(var(--i, 0) * 0.6s);
+}
+
+.rail-install__label {
+	animation: rail-install-label 4.8s linear infinite;
+	animation-delay: calc(var(--i, 0) * 0.6s);
+}
+
+.rail-install__done {
+	opacity: 0;
+	color: color-mix(in srgb, var(--ok) 90%, var(--fg-strong));
+	animation: rail-install-done 4.8s linear infinite;
+	animation-delay: calc(var(--i, 0) * 0.6s);
+}
+
+@keyframes rail-install-fill {
+	0% {
+		transform: scaleX(0);
+	}
+	52% {
+		transform: scaleX(1);
+	}
+	96% {
+		transform: scaleX(1);
+	}
+	100% {
+		transform: scaleX(0);
+	}
+}
+
+@keyframes rail-install-label {
+	0%,
+	48% {
+		opacity: 1;
+	}
+	56%,
+	100% {
+		opacity: 0;
+	}
+}
+
+@keyframes rail-install-done {
+	0%,
+	52% {
+		opacity: 0;
+	}
+	60%,
+	96% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+/* 第三格：中心一颗枢纽，下来一根主干、一条母线，母线再垂三根短柱接胶囊。
+   走线全部改用 DOM 画——主干是 flex:1 的竖线，母线是居中的横线，
+   三根短柱与胶囊共用同一套三列网格，横坐标由网格自己保证，不看两个盒子的百分比。
+   （上一版把 100×100 的 viewBox 非等比拉满整个场景，结果只有中间那条主干画了出来，
+   两条支路和母线整根消失——这类走线交给布局，才不会因视口宽度而断。）
+   光分两层：底层线常亮，说明「接在哪」；上层一小段亮光顺着柱子往下走，
+   说明「信号正从这里流向那里」。 */
+.rail-graph {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 100%;
+	height: 100%;
+}
+
+.rail-graph__trunk,
+.rail-graph__bus,
+.rail-graph__drop {
+	background: color-mix(in srgb, var(--fg-strong) 14%, transparent);
+}
+
+.rail-graph__trunk {
+	position: relative;
+	flex: 1 1 auto;
+	width: 1px;
+	min-height: 16px;
+}
+
+.rail-graph__bus {
+	flex: none;
+	width: calc(66.667% + 4px);
+	height: 1px;
+}
+
+.rail-graph__drops {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+	flex: none;
+	width: 100%;
+	height: 16px;
+}
+
+.rail-graph__drop {
+	position: relative;
+	justify-self: center;
+	width: 1px;
+	height: 100%;
+}
+
+/* 柱子落在胶囊上沿，补一个小圆点，读起来才是插头接上了插座 */
+.rail-graph__drop::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	width: 5px;
+	height: 5px;
+	margin: 0 0 -2px -2.5px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.rail-graph__spark {
+	position: absolute;
+	left: 50%;
+	top: -9px;
+	width: 3px;
+	height: 9px;
+	margin-left: -1.5px;
+	border-radius: 999px;
+	/* 让光在暗底上带一点晕，细线才看得出在动 */
+	background: var(--accent);
+	box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
+	animation: rail-flow 2.4s linear infinite;
+	animation-delay: calc(var(--i, 0) * 0.3s);
+}
+
+@keyframes rail-flow {
+	0% {
+		top: -9px;
+		opacity: 0;
+	}
+	12% {
+		opacity: 1;
+	}
+	88% {
+		opacity: 1;
+	}
+	100% {
+		top: 100%;
+		opacity: 0;
+	}
+}
+
+.rail-graph__hub {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+	background: color-mix(in srgb, var(--accent) 14%, #0c0c0e);
+	animation: rail-hub-pulse 2.8s var(--ease) infinite;
+}
+
+.rail-graph__hub img {
+	border-radius: 50%;
+}
+
+@keyframes rail-hub-pulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 26%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent);
+	}
+}
+
+.rail-graph__chips {
+	display: grid;
+	/* 与上面的短柱网格严格同宽同列，柱子才落在胶囊正中间 */
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	justify-items: center;
+	gap: 6px;
+	flex: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rail-graph__chips li {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 4px 8px;
+	border: 1px solid var(--line-soft);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--fg-strong) 4%, transparent);
+	font-size: 10px;
+	color: var(--fg-muted);
+	white-space: nowrap;
+}
+
+.rail-graph__chips svg {
+	flex: none;
+	color: color-mix(in srgb, var(--fg-strong) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rail-scene .code-lines li {
+		opacity: 1;
+		animation: none;
+	}
+
+	.rail-install__fill {
+		transform: scaleX(1);
+		animation: none;
+	}
+
+	.rail-install__label {
+		opacity: 0;
+		animation: none;
+	}
+
+	.rail-install__done {
+		opacity: 1;
+		animation: none;
+	}
+
+	.rail-graph__spark {
+		/* 停住时别留一个悬在半空的光点 */
+		display: none;
+		animation: none;
+	}
+
+	.rail-graph__hub {
+		animation: none;
+	}
 }
 
 /* 代码面板：首页技能示例与功能页插件示例共用 */
@@ -2134,26 +3296,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: #9ecbff;
 }
 
-.code-panel--rail {
-	align-self: stretch;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	max-height: none;
-	border: 0;
-	border-left: 1px solid var(--line-soft);
-	border-radius: 0;
-	background: color-mix(in srgb, #000 42%, transparent);
-}
-
-.code-panel--rail .code-lines {
-	flex: 1;
-	max-height: none;
-	overflow: hidden;
-	mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
-	-webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
-}
-
 /* 信任条：三项对等，用间隔点分隔，不画线 */
 .trust-strip {
 	display: flex;
@@ -2173,10 +3315,10 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	gap: 7px;
 }
 
-.trust-strip li + li::before {
-	content: "·";
-	margin-right: 11px;
-	opacity: 0.5;
+/* 三项之间不再用间隔点：每项自带图标，再加圆点会变成两层分隔 */
+.trust-strip svg {
+	flex: none;
+	color: color-mix(in srgb, var(--fg-strong) 45%, transparent);
 }
 
 /* ---------- 知识库 ---------- */
@@ -2210,12 +3352,9 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	gap: 7px;
 }
 
-.kb__chips li::before {
-	content: "";
-	width: 12px;
-	height: 12px;
-	border-radius: 3px;
-	border: 1px solid var(--line);
+.kb__chips svg {
+	flex: none;
+	color: color-mix(in srgb, var(--fg-strong) 50%, transparent);
 }
 
 /* 右侧：一叠「手头的文件」+ 角色，像参考站那样把材料当作台上的道具 */
@@ -2333,6 +3472,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .kb-tab {
+	position: relative;
+	overflow: hidden;
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -2368,6 +3509,25 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	font-size: 13.5px;
 }
 
+/* 自动轮播的节拍器：横条走完就换下一段 */
+.kb-tab__bar {
+	position: absolute;
+	inset: auto 0 0 0;
+	height: 2px;
+	transform-origin: left center;
+	background: color-mix(in srgb, var(--accent) 85%, transparent);
+	animation: tab-progress linear both;
+}
+
+@keyframes tab-progress {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
 .kb-tab:hover {
 	color: var(--fg);
 }
@@ -2388,17 +3548,27 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	padding: 10px;
 	border: 1px solid var(--line-soft);
 	border-radius: var(--radius-lg);
-	background: var(--surface);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	background: color-mix(in srgb, var(--bg) 94%, var(--fg-strong));
 }
 
+/* 换段时整块重挂：淡入 + 微微上浮，比硬切一屏内容舒服 */
 .kb-panel {
 	padding: 18px;
 	border-radius: 12px;
 	border: 1px solid var(--line-soft);
-	background: color-mix(in srgb, #000 24%, transparent);
-	animation: panel-fade 0.16s ease-out;
+	background: color-mix(in srgb, #000 22%, transparent);
+	animation: kb-swap 0.5s var(--ease) both;
+}
+
+@keyframes kb-swap {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 .kb-panel__head {
@@ -2451,54 +3621,171 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 
 .drop-grid {
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
-	gap: 10px;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 12px;
+	padding: 4px 2px 10px;
 }
 
+/* 每张卡各带一个倾斜角，偶数张错半格，摆得随意才有层次——不是一排方框 */
 .drop-tile {
 	display: grid;
-	place-items: center;
-	aspect-ratio: 1 / 0.78;
+	gap: 8px;
+	justify-items: center;
+	padding: 9px 7px 8px;
 	border: 1px solid var(--line-soft);
-	border-radius: 10px;
-	background: var(--surface-2);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--bg) 92%, var(--fg-strong));
+	box-shadow: 0 12px 22px rgba(0, 0, 0, 0.28);
+	transform: rotate(var(--tilt, 0deg));
+	translate: 0 var(--drop-offset, 0);
+	transition:
+		transform 0.35s var(--ease),
+		border-color 0.35s ease,
+		box-shadow 0.35s ease;
 }
 
-.drop-tile__ico {
-	width: 28px;
-	height: 28px;
+.drop-tile:nth-child(2n) {
+	--drop-offset: 10px;
+}
+
+.drop-tile:hover {
+	transform: rotate(0deg) translateY(-3px);
+	border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+	box-shadow: 0 16px 30px rgba(0, 0, 0, 0.34);
+}
+
+/* 纸页本体：折角、类型条、三条假文字，全是盒模型，不拉位图 */
+.drop-tile__sheet {
+	position: relative;
 	display: grid;
-	place-items: center;
-	border-radius: 7px;
+	align-content: start;
+	gap: 4px;
+	width: 100%;
+	aspect-ratio: 1 / 1.16;
+	padding: 9px 8px 8px;
+	border-radius: 4px 12px 4px 4px;
+	background: linear-gradient(160deg, #efece2, #e6e3d8 62%, #d9d5c8);
+	box-shadow: 0 5px 12px rgba(0, 0, 0, 0.24);
+	overflow: hidden;
+}
+
+/* 右上角折角 */
+.drop-tile__sheet::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 15px;
+	height: 15px;
+	background: linear-gradient(225deg, var(--bg) 0 50%, #c0bab0 50% 100%);
+	border-bottom-left-radius: 4px;
+}
+
+.drop-tile__ext {
+	justify-self: start;
+	padding: 2px 5px;
+	border-radius: 4px;
+	background: #6b7280;
+	color: #ffffff;
 	font-family: var(--mono);
+	font-size: 8.5px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+}
+
+
+/* 纸页里真的写上东西：一条标题 + 逐行不等宽的正文，表格类换成迷你表格。
+   每张的折行节奏由 DROP_TILES 里的宽度数组给出，六张不会长成同一个模子。 */
+.drop-tile__text,
+.drop-tile__table {
+	display: grid;
+	gap: 3px;
+	align-content: start;
+	margin-top: 1px;
+}
+
+.drop-tile__heading {
+	width: 54%;
+	height: 4px;
+	border-radius: 2px;
+	background: #8d8574;
+}
+
+.drop-tile__line {
+	height: 3px;
+	border-radius: 2px;
+	background: #bab4a6;
+}
+
+.drop-tile__tr {
+	display: grid;
+	grid-template-columns: 1.3fr 1fr 1fr;
+	gap: 2px;
+}
+
+.drop-tile__td {
+	height: 3px;
+	border-radius: 1px;
+	background: #b9c6b9;
+}
+
+/* 表头行压深一档，一眼看出是张表 */
+.drop-tile__tr:first-child .drop-tile__td {
+	background: #8ea98e;
+}
+
+.drop-tile__name {
+	max-width: 100%;
+	overflow: hidden;
 	font-size: 11px;
-	font-weight: 600;
 	color: var(--fg-muted);
-	border: 1px solid var(--line-card);
+	text-align: center;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
-.drop-tile__ico--doc {
-	color: #6ea8fe;
+.drop-tile--doc .drop-tile__sheet {
+	background: linear-gradient(160deg, #eaeff9, #dfe6f6 62%, #cfd9ef);
 }
 
-.drop-tile__ico--note {
-	color: #e6e6e6;
+.drop-tile--doc .drop-tile__ext {
+	background: #2f6feb;
 }
 
-.drop-tile__ico--xls {
-	color: #3fb950;
+.drop-tile--note .drop-tile__ext {
+	background: #6b7280;
 }
 
-.drop-tile__ico--csv {
-	color: #3fb950;
+.drop-tile--xls .drop-tile__sheet {
+	background: linear-gradient(160deg, #e9f3e7, #dcecdb 62%, #cbe1cd);
 }
 
-.drop-tile__ico--pdf {
-	color: #ff7b72;
+.drop-tile--xls .drop-tile__ext {
+	background: #2f8f4e;
 }
 
-.drop-tile__ico--md {
-	color: #c297ff;
+.drop-tile--csv .drop-tile__sheet {
+	background: linear-gradient(160deg, #e7f2ef, #d9ebe6 62%, #c7e0da);
+}
+
+.drop-tile--csv .drop-tile__ext {
+	background: #17826f;
+}
+
+.drop-tile--pdf .drop-tile__sheet {
+	background: linear-gradient(160deg, #f7e9e6, #f1dcd8 62%, #e7cac5);
+}
+
+.drop-tile--pdf .drop-tile__ext {
+	background: #d9534f;
+}
+
+.drop-tile--md .drop-tile__sheet {
+	background: linear-gradient(160deg, #efeaf8, #e7def6 62%, #d9ccef);
+}
+
+.drop-tile--md .drop-tile__ext {
+	background: #7c4dd1;
 }
 
 .drop-zone__hint {
@@ -2637,41 +3924,65 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	opacity: 0.5;
 }
 
-
 /* ---------- FAQ ---------- */
+/* 两栏等高：左列把余量摊进条目间距，右列撑满整行，底部不会再错开一截 */
 .faq-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 	gap: 32px;
 	margin-top: 56px;
-	align-items: start;
+	align-items: stretch;
 }
 
 .faq-list {
 	display: grid;
 	gap: 10px;
+	align-content: space-between;
+	height: 100%;
 }
 
 .faq-q {
 	position: relative;
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	padding: 20px 20px 20px 22px;
+	display: grid;
+	gap: 6px;
+	padding: 18px 18px 18px 16px;
 	border: 1px solid var(--line-soft);
-	border-radius: 11px;
+	border-radius: 13px;
 	background: var(--surface);
 	color: var(--fg);
 	font-family: inherit;
 	font-size: 13.5px;
+	line-height: 1.5;
 	text-align: left;
 	cursor: pointer;
+	overflow: hidden;
 	transition:
-		border-color 0.2s ease,
-		background-color 0.2s ease;
+		border-color 0.3s var(--ease),
+		background-color 0.3s var(--ease),
+		transform 0.3s var(--ease);
+}
+
+/* 编号与问题分成两栏，长问题换行时和第一行对齐 */
+.faq-q__ask {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	gap: 10px;
+	align-items: baseline;
+}
+
+.faq-q__num {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+	transition: color 0.3s ease;
+}
+
+.faq-q__text {
+	font-weight: 500;
 }
 
 .faq-q em {
+	padding-left: 34px;
 	font-style: normal;
 	font-size: 11.5px;
 	color: var(--fg-faint);
@@ -2681,32 +3992,42 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	border-color: var(--line);
 }
 
+/* 选中只换底色和描边：既不加左侧竖条，也不横向位移——位移会让整列看起来在抖 */
 .faq-q.is-active {
 	border-color: color-mix(in srgb, var(--fg) 24%, transparent);
 	background: var(--surface-2);
 }
 
-/* 选中项左侧一道高亮竖条，和参考站的列表一致 */
-.faq-q.is-active::before {
-	content: "";
-	position: absolute;
-	left: 0;
-	top: 14px;
-	bottom: 14px;
-	width: 2px;
-	border-radius: 2px;
-	background: var(--fg-strong);
+.faq-q.is-active .faq-q__num {
+	color: var(--accent);
 }
 
 .faq-q.is-active em {
 	color: var(--fg-muted);
 }
 
+/* 当前这一问的读秒条：走完就换下一问，和知识库分段用同一套节拍 */
+.faq-q__bar {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	width: 100%;
+	height: 2px;
+	transform-origin: left center;
+	background: color-mix(in srgb, var(--accent) 70%, transparent);
+	animation: tab-progress linear both;
+}
+
 .chat {
 	border: 1px solid var(--line-card);
 	border-radius: var(--radius-lg);
-	background: var(--surface);
+	/* 实心：这扇窗里在演一段对话，透出背后的图会把两件事读混 */
+	background: color-mix(in srgb, var(--bg) 93%, var(--fg-strong));
 	overflow: hidden;
+	/* 跟左列一起拉高：回答区吃掉剩下的高度 */
+	display: flex;
+	flex-direction: column;
+	height: 100%;
 	box-shadow: var(--glow-card);
 }
 
@@ -2741,6 +4062,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .chat__body {
 	padding: 22px;
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: 18px;
 	min-height: 430px;
@@ -2791,6 +4113,51 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg);
 }
 
+/* 回答前的动手过程：像真实会话里的工具调用，逐条落下，说明这段话是怎么来的 */
+.chat__trace {
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+}
+
+.chat__trace li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 0;
+	font-size: 11.5px;
+	color: var(--fg-muted);
+	animation: chat-trace-in 0.42s var(--ease) both;
+	animation-delay: calc(0.72s + var(--i, 0) * 0.16s);
+}
+
+.chat__trace-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--ok) 78%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.chat__trace-time {
+	margin-left: auto;
+	font-family: var(--mono);
+	font-size: 10px;
+	letter-spacing: 0.04em;
+	color: var(--fg-faint);
+}
+
+@keyframes chat-trace-in {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
 .chat__step {
 	display: inline-flex;
 	align-items: center;
@@ -2827,23 +4194,134 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-faint);
 }
 
-.chat__input i {
+/* 发送按钮：换成真箭头图标，不再用两条 border 拼一个尖角 */
+.chat__send {
 	display: grid;
 	place-items: center;
 	width: 24px;
 	height: 24px;
 	border-radius: 50%;
 	background: var(--surface-3);
+	color: var(--fg-muted);
 }
 
-/* 输入框的发送图标：与列表行尾同一枚尖角，只是转向朝上 */
-.chat__input i::before {
-	content: "";
-	width: 7px;
-	height: 7px;
-	border-top: 1.6px solid var(--fg-muted);
-	border-right: 1.6px solid var(--fg-muted);
-	transform: translateY(2px) rotate(-45deg);
+/* 一次问答的节奏：问题先落位，助手「打点」当作思考，再吐出回答。
+   三处都用 animation-fill-mode: both，动画排完就停在终态，不靠 JS 收尾。 */
+.chat__body {
+	animation: chat-body-in 0.42s var(--ease) both;
+}
+
+@keyframes chat-body-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.chat__typing {
+	display: flex;
+	gap: 5px;
+	width: fit-content;
+	padding: 10px 14px;
+	border: 1px solid var(--line-soft);
+	border-radius: 4px 13px 13px 13px;
+	background: var(--surface-2);
+	overflow: hidden;
+	animation: chat-typing 0.78s var(--ease) both;
+}
+
+.chat__typing i {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--fg-faint);
+	animation: chat-blink 0.84s ease-in-out infinite;
+}
+
+.chat__typing i:nth-child(2) {
+	animation-delay: 0.14s;
+}
+
+.chat__typing i:nth-child(3) {
+	animation-delay: 0.28s;
+}
+
+/* 高度一起收：思考条消失后不能留下一条空行 */
+@keyframes chat-typing {
+	0% {
+		opacity: 0;
+		height: 0;
+		padding-block: 0;
+	}
+	22% {
+		opacity: 1;
+		height: 33px;
+		padding-block: 10px;
+	}
+	68% {
+		opacity: 1;
+		height: 33px;
+		padding-block: 10px;
+	}
+	100% {
+		opacity: 0;
+		height: 0;
+		padding-block: 0;
+	}
+}
+
+@keyframes chat-blink {
+	0%,
+	100% {
+		opacity: 0.35;
+		transform: translateY(0);
+	}
+	50% {
+		opacity: 1;
+		transform: translateY(-2px);
+	}
+}
+
+.chat__answer {
+	animation: chat-answer-in 0.5s var(--ease) 0.64s both;
+}
+
+@keyframes chat-answer-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* 回答下方的依据条：说明这段话是从产品文档里取的 */
+.chat__srcs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+	padding-left: 2px;
+	font-size: 11px;
+	color: var(--fg-faint);
+}
+
+.chat__srcs span:last-child {
+	padding: 3px 9px;
+	border: 1px solid var(--line-soft);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--fg-muted);
+}
+
+.chat__srcs-label {
+	letter-spacing: 0.02em;
 }
 
 /* ---------- 页脚 ---------- */
@@ -2987,17 +4465,38 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	background: #07c160;
 }
 
-
+/* ---------- 页脚底栏 ----------
+   原来是一条贯通整宽的实线，把页脚横切成两段，压在插图上尤其难看。
+   改成两端化开的细线，两段事实各占一头，读起来是一行落款而不是一条分界线。 */
 .footer__bottom {
+	position: relative;
 	display: flex;
+	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
 	flex-wrap: wrap;
 	margin-top: 56px;
-	padding-top: 22px;
-	border-top: 1px solid var(--line-soft);
+	padding-top: 26px;
 	font-size: 11.5px;
+	letter-spacing: 0.01em;
+	font-variant-numeric: tabular-nums;
 	color: var(--fg-faint);
+}
+
+.footer__bottom::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 1px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		color-mix(in srgb, var(--fg-strong) 16%, transparent) 16%,
+		color-mix(in srgb, var(--fg-strong) 16%, transparent) 84%,
+		transparent
+	);
 }
 
 /* ---------- 二级页首屏 ---------- */
@@ -3175,7 +4674,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	position: relative;
 	min-height: 380px;
 }
-
 
 .work-panel {
 	position: relative;
@@ -3408,51 +4906,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	max-width: 30em;
 }
 
-.num-list {
-	margin-top: 28px;
-	display: grid;
-	gap: 2px;
-}
-
-.num-item {
-	display: grid;
-	grid-template-columns: 78px auto;
-	grid-template-areas:
-		"idx tag"
-		"idx desc";
-	gap: 2px 10px;
-	padding: 14px 16px;
-	border-left: 1px solid var(--line-soft);
-	transition: background-color 0.2s ease;
-}
-
-.num-item.is-active {
-	border-left-color: var(--accent);
-	background: var(--surface-2);
-}
-
-.num-item__idx {
-	grid-area: idx;
-	font-size: 12.5px;
-	color: var(--fg-strong);
-	font-weight: 500;
-	padding-top: 1px;
-}
-
-.num-item__tag {
-	grid-area: tag;
-	font-family: var(--mono);
-	font-size: 10px;
-	color: var(--fg-faint);
-}
-
-.num-item__desc {
-	grid-area: desc;
-	font-size: 12.5px;
-	line-height: 1.65;
-	color: var(--fg-muted);
-}
-
 .chart-card {
 	margin-top: 12px;
 	padding: 14px;
@@ -3539,14 +4992,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	background: var(--surface);
 }
 
-.bulk__ico {
-	grid-row: span 2;
-	display: flex;
-	align-items: flex-start;
-	padding-top: 3px;
-	color: var(--fg-faint);
-}
-
 .bulk__name {
 	font-size: 13px;
 	font-weight: 600;
@@ -3558,7 +5003,12 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-muted);
 }
 
+/* 队列面板本身按列排：标题栏 / 行区 / 提问气泡 / 底栏依次落下来，
+   气泡不再绝对定位压在行上，任何宽度都不会盖住文字。 */
 .queue {
+	position: relative;
+	display: flex;
+	flex-direction: column;
 	border: 1px solid var(--line-card);
 	border-radius: var(--radius-lg);
 	background: var(--surface);
@@ -3634,36 +5084,19 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-faint);
 }
 
-/* 队列底部淡出 + 浮起的对话气泡：表达「还有更多在跑」而不把列表拉长 */
-.queue {
-	position: relative;
-}
-
-.queue__veil {
-	position: absolute;
-	left: 1px;
-	right: 1px;
-	bottom: 44px;
-	height: 92px;
-	pointer-events: none;
-	background: linear-gradient(to top, var(--surface-2) 8%, transparent);
-}
-
+/* 提问气泡贴在行区右下角收尾：靠边、留白、不压任何一行 */
 .queue__bubble {
-	position: absolute;
-	right: 18px;
-	bottom: 76px;
-	max-width: 250px;
-	padding: 12px 14px;
+	align-self: flex-end;
+	max-width: min(280px, calc(100% - 36px));
+	margin: 2px 18px 14px;
+	padding: 11px 14px;
 	border-radius: 13px 13px 3px 13px;
 	border: 1px solid var(--line-card);
 	background: var(--surface-3);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
 	font-size: 12px;
 	line-height: 1.5;
 	color: var(--fg);
-	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+	box-shadow: 0 12px 26px rgba(0, 0, 0, 0.26);
 }
 
 .queue__foot {
@@ -3677,8 +5110,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	font-family: var(--mono);
 }
 
-.queue__pulse::before {
-	content: "● ";
+/* 「实时」前面的小圆点换成心跳图标，和运行中的语义一致 */
+.queue__pulse svg {
 	color: var(--ok);
 }
 
@@ -3763,9 +5196,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	height: 24px;
 	border-radius: 6px;
 	border: 1px solid var(--line-soft);
-	font-family: var(--mono);
-	font-size: 8.5px;
-	color: var(--fg-faint);
+	color: color-mix(in srgb, var(--fg-strong) 55%, transparent);
 }
 
 .mkt-row__meta {
@@ -3800,6 +5231,18 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	opacity: 0.7;
 }
 
+/* 带图标的条目：图标占原来小方块的位置，标题与正文照旧堆叠 */
+.bullet-list__ico {
+	position: absolute;
+	left: 0;
+	top: 3px;
+	color: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.bullet-list:has(.bullet-list__ico) li::before {
+	display: none;
+}
+
 .bullet-list__title {
 	display: block;
 	font-size: 13.5px;
@@ -3809,21 +5252,13 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .bullet-list--check li::before {
-	border-radius: 50%;
-	background: none;
-	border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
-	width: 13px;
-	height: 13px;
-	top: 4px;
+	display: none;
 }
 
-.bullet-list--check li::after {
-	content: "✓";
-	position: absolute;
-	left: 2px;
-	top: 3px;
-	font-size: 9px;
-	color: var(--accent);
+/* 勾选标记改用真图标，不再用字符「✓」画一个 9px 的字 */
+.bullet-list--check .bullet-list__ico {
+	top: 2px;
+	color: color-mix(in srgb, var(--accent) 90%, transparent);
 }
 
 /* Git diff */
@@ -4275,6 +5710,23 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	margin-top: 48px;
 }
 
+.tool-card__ico {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	margin-bottom: 4px;
+	border-radius: 8px;
+	border: 1px solid var(--line-soft);
+	background: color-mix(in srgb, var(--fg-strong) 4%, transparent);
+	color: color-mix(in srgb, var(--fg-strong) 62%, transparent);
+}
+
+.tool-card:hover .tool-card__ico {
+	border-color: var(--line);
+	color: var(--fg-strong);
+}
+
 .tool-card {
 	display: flex;
 	flex-direction: column;
@@ -4331,38 +5783,11 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	transform: translateX(2px) rotate(45deg);
 }
 
-.feature-cta {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 24px;
-	flex-wrap: wrap;
-	margin-top: 56px;
-	padding-top: 32px;
-	border-top: 1px solid var(--line-soft);
-}
-
-.feature-cta .lede {
-	margin-top: 0;
-}
-
-.feature-cta__actions {
-	display: flex;
-	align-items: center;
-	gap: 20px;
-	flex-wrap: wrap;
-}
-
 /* ---------- 下载页 ---------- */
-/* 首屏之后的平台矩阵是补充信息，留白比首屏小一档，避免和参考站的首屏节奏抢重点 */
-.dl-matrix {
-	padding: 24px 0 72px;
-}
-
-/* 首屏与参考站一致：服务商图标排成一道弧压在标题上方，底下一个大字与描边胶囊 */
+/* 首屏：服务商图标撒在标题两侧的空白里，中间一列留给大字与描边胶囊 */
 .dl-hero {
 	position: relative;
-	padding: 128px 0 56px;
+	padding: 184px 0 84px;
 	overflow: hidden;
 }
 
@@ -4374,15 +5799,17 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	text-align: center;
 }
 
-/* 8 个图标沿一条上凸的弧摆开：每个的位置写在 nth-child 里，不靠 JS 算 */
+/* 8 个图标不再排成一条弧，而是撒在标题与描述两侧的空白里——中间那列永远是文字。
+   位置全部锚在 .dl-hero__inner 上（它已经是 position: relative）：横向按百分比，
+   纵向按像素，左右各四枚、高低错开，读起来像随手撒下而不是摆盘。
+   窄到 1120px 以下两侧就没有余量了，那里退回标题上方的一行网格。 */
 .dl-arc {
-	position: relative;
-	display: block;
-	width: min(560px, 92vw);
-	height: 168px;
-	margin: 0 0 -26px;
+	position: absolute;
+	inset: 0;
+	margin: 0;
 	padding: 0;
 	list-style: none;
+	pointer-events: none;
 }
 
 .dl-arc li {
@@ -4409,51 +5836,59 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .dl-arc li:nth-child(1) {
-	left: 2%;
-	top: 74px;
-	width: 46px;
-	height: 46px;
+	left: 1%;
+	top: 4px;
+	width: 44px;
+	height: 44px;
 }
 
 .dl-arc li:nth-child(2) {
-	left: 13%;
-	top: 30px;
+	left: 6%;
+	top: 96px;
+	width: 38px;
+	height: 38px;
 }
 
 .dl-arc li:nth-child(3) {
-	left: 27%;
-	top: 4px;
+	left: 0;
+	top: 188px;
+	width: 48px;
+	height: 48px;
 }
 
 .dl-arc li:nth-child(4) {
-	left: 41%;
-	top: -12px;
-	width: 56px;
-	height: 56px;
+	left: 7%;
+	top: 274px;
+	width: 40px;
+	height: 40px;
 }
 
 .dl-arc li:nth-child(5) {
-	right: 41%;
-	top: -12px;
-	width: 56px;
-	height: 56px;
+	right: 1%;
+	top: 16px;
+	width: 46px;
+	height: 46px;
 }
 
 .dl-arc li:nth-child(6) {
-	right: 27%;
-	top: 4px;
+	right: 6%;
+	top: 108px;
+	width: 40px;
+	height: 40px;
 }
 
 .dl-arc li:nth-child(7) {
-	right: 13%;
-	top: 30px;
+	right: 0;
+	top: 200px;
+	width: 50px;
+	height: 50px;
 }
 
 .dl-arc li:nth-child(8) {
-	right: 2%;
-	top: 74px;
-	width: 46px;
-	height: 46px;
+	right: 7%;
+	top: 286px;
+	width: 36px;
+	height: 36px;
 }
 
 .dl-hero__title {
@@ -4469,16 +5904,21 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 
 .dl-hero__sub {
 	margin-top: 22px;
-	max-width: 34em;
+	/* 34em 时末行只剩「平台。」两个字；38em 实测两行 599/560，填充率 94% */
+	max-width: 38em;
 	font-size: 15px;
 	line-height: 1.85;
 	color: var(--fg-muted);
+	text-wrap: pretty;
 }
 
+/* 副标题 / 弧 / 按钮 / 版本 / 开关共用同一条宽度轴：560px 与弧同宽，
+   不再出现 510 / 560 / 220 / 86 四种宽度混在一起 */
 .dl-hero__cta {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	width: min(560px, 92vw);
 	margin-top: 34px;
 }
 
@@ -4513,6 +5953,15 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-muted);
 }
 
+/* 版本号是元数据，不是标题：继承 body 的 16px 会比主按钮（14px）还大。
+   降到 13px 并用等宽字，与「其他版本」开关同档 */
+.dl__version {
+	font-family: var(--mono);
+	font-size: 13px;
+	letter-spacing: 0.01em;
+	color: var(--fg-muted);
+}
+
 .dl-hero__cta .dl__version {
 	margin-top: 14px;
 }
@@ -4526,17 +5975,105 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	opacity: 0.92;
 }
 
-/* 其他版本展开后仍居中，列表本身按两列排 */
+/* 每个图标的初速、初始倾角都不一样，落下只占前 13%，之后一直停住；
+   整条动画 9 秒一轮，首屏滚动到眼前时总能看见它正在落，不用赶时间。 */
+.dl-arc li {
+	--drop-rot: -10deg;
+	--drop-delay: 0s;
+	animation: dl-icon-drop 9s var(--ease) var(--drop-delay) infinite backwards;
+}
+
+.dl-arc li:nth-child(2) {
+	--drop-rot: 9deg;
+	--drop-delay: 0.15s;
+}
+
+.dl-arc li:nth-child(3) {
+	--drop-rot: -7deg;
+	--drop-delay: 0.3s;
+}
+
+.dl-arc li:nth-child(4) {
+	--drop-rot: 13deg;
+	--drop-delay: 0.08s;
+}
+
+.dl-arc li:nth-child(5) {
+	--drop-rot: -12deg;
+	--drop-delay: 0.24s;
+}
+
+.dl-arc li:nth-child(6) {
+	--drop-rot: 6deg;
+	--drop-delay: 0.38s;
+}
+
+.dl-arc li:nth-child(7) {
+	--drop-rot: -14deg;
+	--drop-delay: 0.19s;
+}
+
+.dl-arc li:nth-child(8) {
+	--drop-rot: 11deg;
+	--drop-delay: 0.33s;
+}
+
+@keyframes dl-icon-drop {
+	0% {
+		opacity: 0;
+		transform: translateY(-150px) rotate(var(--drop-rot)) scale(0.86);
+	}
+	4% {
+		opacity: 1;
+	}
+	9% {
+		transform: translateY(5px) rotate(0deg) scale(1);
+	}
+	11% {
+		transform: translateY(-3px);
+	}
+	13% {
+		opacity: 1;
+		transform: none;
+	}
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* 两侧留白不到 210px 时图标落不到文字旁边，回到标题上方的一行 */
+@media (max-width: 1120px) {
+	.dl-arc {
+		position: relative;
+		inset: auto;
+		display: grid;
+		grid-template-columns: repeat(8, auto);
+		justify-content: center;
+		width: auto;
+		margin: 0 auto 30px;
+	}
+
+	.dl-arc li {
+		position: static;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dl-arc li {
+		animation: none;
+	}
+}
+
+/* 展开后两列：10 个产物单列排会把首屏从 678px 撑到 1122px */
 .dl-hero__cta .dl__others {
-	width: min(560px, 92vw);
+	width: min(720px, 92vw);
 }
 
 .dl-hero__cta .dl__others-list {
-	grid-template-columns: 1fr;
-	margin-top: 10px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	text-align: left;
 }
-
 
 .dl__others-toggle {
 	display: inline-flex;
@@ -4559,20 +6096,25 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	transform: rotate(180deg);
 }
 
+/* 关闭态高度必须真的是 0：间距改用容器 padding（只在展开时生效），
+   否则列表自己的 margin-top 会顶穿 0fr 轨道，留出 10px 空隙 */
 .dl__others {
 	display: grid;
 	grid-template-rows: 0fr;
-	transition: grid-template-rows 0.3s var(--ease);
+	transition:
+		grid-template-rows 0.3s var(--ease),
+		padding-top 0.3s var(--ease);
 }
 
 .dl__others.is-open {
 	grid-template-rows: 1fr;
+	padding-top: 10px;
 }
 
 .dl__others-list {
 	overflow: hidden;
 	display: grid;
-	grid-template-columns: repeat(2, 1fr);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 4px 24px;
 }
 
@@ -4581,9 +6123,12 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
-	padding: 10px 12px;
+	/* 两列排时最长标签是「macOS Apple Silicon · DMG」：收紧左右内边距并禁止折行，
+	   否则会在 360px 列里断成两行 */
+	padding: 10px;
 	border-radius: 9px;
-	font-size: 13px;
+	font-size: 12.5px;
+	white-space: nowrap;
 	color: var(--fg-muted);
 	transition:
 		background-color 0.18s ease,
@@ -4595,9 +6140,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	color: var(--fg-strong);
 }
 
-/* 列表行尾的小尖角：全站共用一个几何，不用字符箭头 */
-.dl__others-item::after,
-.dl-links a::after {
+/* 列表行尾的小尖角：其他版本列表用几何尖角收尾，和主按钮的箭头区分开 */
+.dl__others-item::after {
 	content: "";
 	flex: none;
 	width: 6px;
@@ -4612,8 +6156,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		transform 0.2s var(--ease);
 }
 
-.dl__others-item:hover::after,
-.dl-links a:hover::after {
+.dl__others-item:hover::after {
 	opacity: 1;
 	transform: translateX(2px) rotate(45deg);
 }
@@ -4627,58 +6170,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	font-size: 9.5px;
 	font-family: var(--mono);
 }
-
-.dl-split {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 14px;
-	margin-top: 24px;
-}
-
-.dl-card {
-	padding: 24px;
-	border: 1px solid var(--line-soft);
-	border-radius: var(--radius-lg);
-	background: var(--surface);
-}
-
-.dl-card__title {
-	font-size: 15px;
-	font-weight: 600;
-	margin-bottom: 8px;
-}
-
-.dl-card__desc {
-	font-size: 13px;
-	line-height: 1.6;
-	color: var(--fg-muted);
-}
-
-.dl-links {
-	margin-top: 16px;
-	display: grid;
-	gap: 2px;
-}
-
-.dl-links a {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 10px;
-	padding: 9px 10px;
-	border-radius: 9px;
-	font-size: 13px;
-	color: var(--fg-muted);
-	transition:
-		background-color 0.18s ease,
-		color 0.18s ease;
-}
-
-.dl-links a:hover {
-	background: var(--surface-2);
-	color: var(--fg-strong);
-}
-
 
 .mob-grid {
 	display: grid;
@@ -4698,9 +6189,10 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
+/* 标题与右侧 tag 按基线对齐时底边差 4px；改成两端对齐 + 垂直居中 */
 .mob-card__head {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
 	margin-bottom: 10px;
@@ -4780,14 +6272,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	text-underline-offset: 2px;
 }
 
-
-
-
-
-
-
-
-
 /* ---------- 显现动画 ---------- */
 .reveal {
 	opacity: 0;
@@ -4811,8 +6295,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 .marketplace__mock,
 .marketplace__copy,
 .code-split__copy,
-.clarify__copy,
-.window__pane--preview {
+.clarify__copy {
 	min-width: 0;
 }
 
@@ -4853,20 +6336,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.rail-panel {
-		min-height: 0;
-	}
-
 	.rail-panel + .rail-panel {
-		border-left: 0;
-		border-top: 1px solid var(--line-soft);
-	}
-
-	.rail-panel--wide {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.code-panel--rail {
 		border-left: 0;
 		border-top: 1px solid var(--line-soft);
 	}
@@ -4900,7 +6370,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	}
 
 	.collage {
-		grid-template-rows: repeat(2, 200px);
+		max-width: 600px;
+		margin-inline: auto;
 	}
 
 	.journey {
@@ -4916,13 +6387,8 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		min-height: 0;
 	}
 
-	.stage-panel .window {
+	.stage-panel .appwin {
 		height: 560px;
-	}
-
-	.journey__stage,
-	.stage-panel .window {
-		min-height: 0;
 	}
 
 	.workflow {
@@ -4950,10 +6416,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 
 	.footer__grid {
 		grid-template-columns: 1fr 1fr;
-	}
-
-	.dl-split {
-		grid-template-columns: 1fr;
 	}
 
 }
@@ -4991,10 +6453,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 
 	.nav__toggle {
 		display: block;
-	}
-
-	.journey__steps {
-		grid-template-columns: 1fr;
 	}
 
 	.promises {
@@ -5052,24 +6510,13 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		grid-template-columns: 1fr;
 	}
 
-	.window--split {
-		grid-template-columns: 1fr;
-	}
-
-	.window__pane + .window__pane {
-		border-left: 0;
-		border-top: 1px solid var(--line-soft);
-	}
-
 	.footer__grid {
 		grid-template-columns: 1fr;
 	}
 
-	.flow-cards,
-	.queue__grid {
+	.queue__grid{
 		grid-template-columns: repeat(2, 1fr);
 	}
-
 
 	.hero,
 	.page-hero {
@@ -5077,60 +6524,44 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	}
 
 	.collage {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		grid-template-rows: repeat(3, 150px);
-	}
-
-	.collage__frame--e {
-		grid-area: 3 / 1 / 4 / 3;
+		/* 单列时不再整体下沉：这一档下面没有雪脊线可踩，坡度交给每张自己 */
+		gap: 4px;
+		padding-top: 24px;
+		transform: none;
 	}
 }
 
 @media (max-width: 560px) {
-	/* 窄屏下弧线收紧：图标降一档，位置按比例往里收，避免相互挤在一起 */
+	/* 一行五张在 390px 上只剩七十来像素，退回三列两行；
+	   窄屏没有横向余量给坡度，叠压与抬升一并取消 */
+	.collage {
+		width: 100%;
+		max-width: none;
+		margin: 0;
+		flex-wrap: wrap;
+		gap: 6px;
+		transform: none;
+	}
+
+	.collage__frame {
+		flex: 1 1 28%;
+		transform: none;
+	}
+
+	/* 窄屏落到四列两行；尺寸仍沿用上面的 nth-child，高低大小错开一点 */
 	.dl-arc {
-		height: 140px;
-		margin-bottom: -18px;
+		grid-template-columns: repeat(4, auto);
+		gap: 8px;
+		margin-bottom: 22px;
 	}
 
-	.dl-arc li {
-		width: 42px;
-		height: 42px;
+	/* 手机宽度上两列只剩 167px，长标签会顶出格子；退回单列 */
+	.dl-hero__cta .dl__others-list {
+		grid-template-columns: 1fr;
 	}
 
-	.dl-arc li:nth-child(1) {
-		top: 62px;
-		width: 38px;
-		height: 38px;
-	}
-
-	.dl-arc li:nth-child(2) {
-		top: 26px;
-	}
-
-	.dl-arc li:nth-child(3) {
-		top: 4px;
-	}
-
-	.dl-arc li:nth-child(4),
-	.dl-arc li:nth-child(5) {
-		top: -8px;
-		width: 46px;
-		height: 46px;
-	}
-
-	.dl-arc li:nth-child(6) {
-		top: 4px;
-	}
-
-	.dl-arc li:nth-child(7) {
-		top: 26px;
-	}
-
-	.dl-arc li:nth-child(8) {
-		top: 62px;
-		width: 38px;
-		height: 38px;
+	.dl__others-item {
+		white-space: normal;
 	}
 
 	.dl-arc img {
@@ -5155,8 +6586,7 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	}
 
 	.hero__actions,
-	.close-actions,
-	.feature-cta__actions {
+	.close-actions {
 		gap: 14px;
 	}
 
@@ -5164,20 +6594,12 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		font-size: 14px;
 	}
 
-	.toolbox,
-	.bulk__grid,
-	.flow-cards,
-	.queue__grid,
-	.drop-grid {
+	.toolbox,.bulk__grid,.queue__grid,.drop-grid{
 		grid-template-columns: 1fr;
 	}
 
 	.window__body {
 		padding: 18px;
-	}
-
-	.window__body--home {
-		padding: 26px 18px 20px;
 	}
 
 	.footer__bottom {
@@ -5189,17 +6611,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		padding: 0 16px;
 	}
 
-	.file-row {
-		grid-template-columns: auto 38px 1fr;
-	}
-
-	.file-meta {
-		display: none;
-	}
-
-	.collage__frame {
-		border-radius: 14px;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5275,59 +6686,65 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	flex-wrap: wrap;
 }
 
-/* 五张片子排成 3+2 的马赛克：行高固定、间距统一，不旋转也不重叠。
-   行高必须写死 px：一旦用 1fr 或 auto，img 的 100% 会退回自身 520px 把行撑开。 */
+/* 收尾拼贴：五张插图坐在雪坡上，沿坡往右、往上排开，近的在左、远的在右。
+   片子本身必须透明——垫实心底就成了一张贴纸，分离感只靠 drop-shadow
+   沿着像素图的外轮廓投一层影。脚下共用一条底线（flex-end 对齐），再按 --rise
+   逐张抬升贴住雪坡；片子之间留白不叠压，指针经过没有任何位移。 */
 .collage {
-	position: relative;
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: repeat(2, 228px);
-	gap: 14px;
-	margin: 0;
-	padding: 0;
+	display: flex;
+	align-items: flex-end;
+	gap: clamp(8px, 0.95vw, 18px);
+	width: calc(100% + 44px);
+	min-width: 0;
+	max-width: 820px;
+	margin: 0 -44px 0 auto;
 	list-style: none;
+	/* 拼贴原先停在文案中线，脚底离插图的雪坡还差一截，看着像悬在半空。
+	   雪坡脊线高约 6% 视口宽（实测 0.126 px/px），压下去正好让脚底踩在坡上，
+	   同时给页脚第一行文字留出十几像素。 */
+	transform: translateY(clamp(48px, 6vw, 118px));
 }
 
 .collage__frame {
 	position: relative;
-	overflow: hidden;
-	border-radius: 16px;
-	border: 1px solid color-mix(in srgb, var(--fg-strong) 8%, transparent);
-	/* 卡片底色用一圈暖光：角色是透明图，实底会让它看起来像贴纸 */
-	background:
-		radial-gradient(120% 90% at 50% 30%, rgba(255, 170, 130, 0.1), transparent 70%),
-		color-mix(in srgb, var(--surface-2) 80%, transparent);
-	box-shadow: 0 22px 44px rgba(0, 0, 0, 0.5);
+	flex: 1 1 0;
+	min-width: 0;
+	/* 坡度：每档水平 158px，按 0.126 px/px 的雪坡斜率换算约 20px，一排下来约 7° */
+	transform: translateY(calc(var(--rise, 0) * -1px));
 }
 
 .collage__frame img {
 	display: block;
 	width: 100%;
-	height: 100%;
-	/* 角色是透明图：contain 保留头部与手，不切边；空出来的地方靠卡片底色补 */
-	object-fit: contain;
-	padding: 6px;
+	height: auto;
+	/* 贴地的接触影：纵向更短、模糊更小，像踩在雪上而不是飘在半空 */
+	filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
 }
 
-/* 三上两下：最后一张横向跨两列，右下不空 */
+/* z 序与坡度反向：左边这张离观者最近，压在右边那张身上 */
 .collage__frame--a {
-	grid-area: 1 / 1 / 2 / 2;
+	--rise: 0;
+	z-index: 5;
 }
 
 .collage__frame--b {
-	grid-area: 1 / 2 / 2 / 3;
+	--rise: 20;
+	z-index: 4;
 }
 
 .collage__frame--c {
-	grid-area: 1 / 3 / 2 / 4;
+	--rise: 40;
+	z-index: 3;
 }
 
 .collage__frame--d {
-	grid-area: 2 / 1 / 3 / 2;
+	--rise: 60;
+	z-index: 2;
 }
 
 .collage__frame--e {
-	grid-area: 2 / 2 / 3 / 4;
+	--rise: 80;
+	z-index: 1;
 }
 
 /* ---------- 多形态回答的形态列表 ---------- */
@@ -5410,29 +6827,45 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	overflow: hidden;
 }
 
+/* 首屏横向铺满：标题占左栏，副标题与按钮占右栏。
+   单栏 720px 会把副标题挤成三行、右侧留一大片空白。 */
 .about-hero__inner {
 	position: relative;
-	max-width: 720px;
+	display: grid;
+	grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+	column-gap: 72px;
+	align-items: start;
+}
+
+.about-hero__inner > .eyebrow {
+	grid-column: 1;
+	grid-row: 1;
 }
 
 .about-hero__title {
+	grid-column: 1;
+	grid-row: 2;
 	margin-top: 18px;
 	font-size: clamp(34px, 3.8vw, 52px);
 }
 
 .about-hero__sub {
-	margin-top: 22px;
+	grid-column: 2;
+	grid-row: 1 / span 2;
 	font-size: 16px;
 	line-height: 1.8;
 	color: var(--fg-muted);
-	max-width: 34em;
+	/* 行数按列宽自然折行，只做孤行修正，不再限制死宽度 */
+	text-wrap: pretty;
 }
 
 .about-hero__actions {
+	grid-column: 2;
+	grid-row: 3;
 	display: flex;
 	align-items: center;
 	gap: 22px;
-	margin-top: 30px;
+	margin-top: 26px;
 	flex-wrap: wrap;
 }
 
@@ -5460,11 +6893,18 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	padding-top: 8px;
 }
 
+/* 正文不再挤在左侧 46em：标题单独占一列，段落铺满剩余宽度。 */
 .story-block__body {
-	max-width: 46em;
+	display: grid;
+	/* 标题列固定会在窄屏上抢走正文宽度：宽屏取 260px，窄屏最多占 22% */
+	grid-template-columns: min(260px, 22%) minmax(0, 1fr);
+	column-gap: 56px;
+	align-items: start;
 }
 
 .story-block__title {
+	grid-column: 1;
+	grid-row: 1;
 	font-size: clamp(20px, 1.8vw, 26px);
 	font-weight: 600;
 	color: var(--fg-strong);
@@ -5472,20 +6912,30 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .story-block__para {
+	grid-column: 2;
 	margin-top: 14px;
 	font-size: 15px;
 	line-height: 1.85;
 	color: var(--fg-muted);
+	/* pretty 只挪动换行点来避免末行孤字，不会像 balance 那样把整段行宽收窄 */
+	text-wrap: pretty;
+}
+
+/* 标题列里的第一段不需要再让一次上边距 */
+.story-block__body > .story-block__para:first-of-type {
+	margin-top: 0;
 }
 
 /* 段落里的一句结论：左边一道竖线，和参考站的行内引语一致 */
 .story-quote {
+	grid-column: 2;
 	margin-top: 20px;
 	padding: 2px 0 2px 16px;
 	border-left: 2px solid color-mix(in srgb, var(--fg-strong) 40%, transparent);
 	font-size: 15px;
 	line-height: 1.85;
 	color: var(--fg-strong);
+	text-wrap: pretty;
 }
 
 .about-vision {
@@ -5497,7 +6947,10 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 }
 
 .about-vision .lede {
-	max-width: 40em;
+	/* 这段是短促的收束语：放开 .lede 的 36em 上限，让它在一行内说完，
+	   否则会在 640px 处折成两行、末行只剩几个字，右侧又空出一块 */
+	max-width: none;
+	text-wrap: pretty;
 }
 
 /* ---------- 手机端区块 ---------- */
@@ -5524,7 +6977,20 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	padding-top: 16px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px) {
+	/* 窄屏收回双栏：标题在上，副标题与按钮回到同一条流里 */
+	.about-hero__inner {
+		display: block;
+	}
+
+	.about-hero__sub {
+		margin-top: 22px;
+	}
+
+	.about-hero__actions {
+		margin-top: 30px;
+	}
+
 	.story-block {
 		grid-template-columns: 1fr;
 		gap: 8px;
@@ -5534,6 +7000,13 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 		padding-top: 0;
 	}
 
+	.story-block__body {
+		display: block;
+	}
+
+	.story-block__body > .story-block__para:first-of-type {
+		margin-top: 14px;
+	}
 }
 
 /* ---------- 页脚布局补齐 ---------- */
@@ -5654,11 +7127,6 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	min-height: 104px;
 }
 
-.page-features .feature-cta {
-	margin-top: 64px;
-	padding-top: 40px;
-}
-
 @media (max-width: 1120px) {
 	.page-features .band,
 	.page-features .band--tight {
@@ -5692,18 +7160,9 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	flex: 0 0 auto;
 	max-height: 252px;
 	overflow: hidden;
-}
-
-.page-features .queue__veil {
-	bottom: 44px;
-	height: 132px;
-	background: linear-gradient(to top, var(--surface) 22%, transparent);
-}
-
-.page-features .queue__bubble {
-	top: 300px;
-	bottom: auto;
-	max-width: 230px;
+	/* 行本身还在，只是往下淡出——比盖一层渐变更干净，也不会糊住最后几行 */
+	mask-image: linear-gradient(180deg, #000 62%, transparent);
+	-webkit-mask-image: linear-gradient(180deg, #000 62%, transparent);
 }
 
 /* 下载页尾部说明：一个容器两列，比两张对等的卡片更省空间也更好读 */
@@ -5774,5 +7233,1219 @@ body[data-page="download"] .nav__link[data-nav="download"] svg {
 	.dl-faq__col + .dl-faq__col {
 		border-left: 0;
 		border-top: 1px solid var(--line-soft);
+	}
+}
+
+/* ---------- Mock 高级感与动效 ----------
+   目标：让窗口与卡片看起来有厚度，让列表看起来在「运行」，而不是一张静态截图。
+   原则：
+   - 只用 transform / opacity / filter 做动画，不触发布局；
+   - 每一层动效都在 prefers-reduced-motion 下关闭；
+   - 错峰用 CSS 变量 --i 计算，不写死每个子项的 delay。 */
+
+:root {
+	/* 玻璃厚度：外层描边 + 内层高光，替代原来单一 1px 边框 */
+	--mock-edge: color-mix(in srgb, var(--fg-strong) 14%, transparent);
+	--mock-edge-soft: color-mix(in srgb, var(--fg-strong) 6%, transparent);
+	--mock-inner-glow: inset 0 1px 0 color-mix(in srgb, var(--fg-strong) 8%, transparent);
+	--mock-shadow-near: 0 1px 2px rgba(0, 0, 0, 0.28);
+	--mock-shadow-mid: 0 12px 32px rgba(0, 0, 0, 0.34);
+	--mock-shadow-far: 0 40px 90px rgba(0, 0, 0, 0.42);
+}
+
+/* 窗口：三层阴影 + 内高光，悬浮时轻微抬升 */
+.window {
+	border-color: var(--mock-edge);
+	box-shadow:
+		var(--mock-inner-glow),
+		var(--mock-shadow-near),
+		var(--mock-shadow-mid),
+		var(--mock-shadow-far);
+	transition:
+		transform 0.4s var(--ease),
+		box-shadow 0.4s var(--ease),
+		border-color 0.3s ease;
+}
+
+.window:hover {
+	transform: translateY(-3px);
+	border-color: color-mix(in srgb, var(--fg-strong) 20%, transparent);
+	box-shadow:
+		var(--mock-inner-glow),
+		var(--mock-shadow-near),
+		0 18px 44px rgba(0, 0, 0, 0.38),
+		0 52px 110px rgba(0, 0, 0, 0.46);
+}
+
+/* 窗口标题栏：顶边一条极细高光，读起来像真窗体的内斜面 */
+.window__bar {
+	position: relative;
+	background:
+		linear-gradient(180deg, color-mix(in srgb, var(--fg-strong) 5%, transparent), transparent 70%),
+		var(--surface-2);
+}
+
+.window__bar::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 0;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, var(--mock-edge-soft) 18%, var(--mock-edge-soft) 82%, transparent);
+}
+
+/* 三个窗口圆点：轻微错峰呼吸，暗示「窗口是活的」 */
+.window__dots i {
+	animation: dot-breathe 3.6s ease-in-out infinite;
+}
+
+.window__dots i:nth-child(2) {
+	animation-delay: 0.4s;
+}
+
+.window__dots i:nth-child(3) {
+	animation-delay: 0.8s;
+}
+
+@keyframes dot-breathe {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+.mail-row,
+.todo-row,
+.queue-row,
+.kind-row,
+.wf-row,
+.note-row,
+.ns__files li,
+.run__step,
+.run__call,
+.ff__row,
+.kbp__row {
+	animation: row-in 0.52s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes row-in {
+	from {
+		opacity: 0;
+		transform: translate3d(-6px, 4px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* 队列状态：运行中脉动、排队变暗、完成稳定 */
+.queue-row.is-run {
+	animation:
+		row-in 0.52s var(--ease) backwards,
+		queue-pulse 2.2s ease-in-out infinite;
+	animation-delay: calc(var(--i, 0) * 55ms), 0s;
+}
+
+@keyframes queue-pulse {
+	0%,
+	100% {
+		border-color: var(--line-soft);
+	}
+	50% {
+		border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+	}
+}
+
+/* 数据里的排队态是 is-wait（不是 is-queue）：两个都覆盖 */
+.queue-row.is-wait,
+.queue-row.is-queue {
+	opacity: 0.62;
+}
+
+.queue-row.is-done .queue-row__state {
+	color: var(--ok);
+}
+
+/* 队列进度条：一条从左到右的不定长光带 */
+.queue__foot {
+	position: relative;
+	overflow: hidden;
+}
+
+.queue__foot::after {
+	content: "";
+	position: absolute;
+	left: -30%;
+	top: 0;
+	height: 1px;
+	width: 30%;
+	background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 70%, transparent), transparent);
+	animation: sweep 2.8s linear infinite;
+}
+
+@keyframes sweep {
+	from {
+		left: -30%;
+	}
+	to {
+		left: 100%;
+	}
+}
+
+/* 雷达图：描边绘制。
+   只对「实线描边」那条做绘制动画；上季对照是 strokeDasharray="3 3"，
+   覆盖它会把虚线变成实线，所以用 :not() 排除。 */
+.radar > path[stroke][stroke-width]:not([stroke-dasharray]) {
+	stroke-dasharray: 620;
+	stroke-dashoffset: 620;
+	animation: draw-line 1.6s var(--ease) forwards;
+}
+
+@keyframes draw-line {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+.radar {
+	filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+
+/* 能力广场与工具箱：悬停时图标与标题一起上浮，边框点亮 */
+.tool-card,
+.pillar,
+.kind-row,
+.mkt-row {
+	transition:
+		transform 0.3s var(--ease),
+		border-color 0.3s ease,
+		background-color 0.3s ease;
+}
+
+.tool-card:hover,
+.pillar:hover,
+.kind-row:hover,
+.mkt-row:hover {
+	transform: translateY(-2px);
+	border-color: color-mix(in srgb, var(--fg-strong) 16%, transparent);
+}
+
+/* 邮件行：悬停时右侧浮出一个「回复」暗示 */
+.mail-row {
+	position: relative;
+	transition: background-color 0.24s ease;
+}
+
+.mail-row:hover {
+	background: color-mix(in srgb, var(--fg-strong) 4%, transparent);
+}
+
+/* 知识库卡片：叠放的文件有轻微浮动，像真的「一叠」 */
+.kb-card {
+	animation: stack-float 6s ease-in-out infinite;
+}
+
+@keyframes stack-float {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-4px);
+	}
+}
+
+/* 对话气泡：助手回答的出场带一点上浮 */
+.chat__answer {
+	animation: bubble-in 0.5s var(--ease) backwards;
+	animation-delay: 0.18s;
+}
+
+@keyframes bubble-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* 输入框里的光标：呼吸而不是硬闪 */
+.chat__input::after {
+	animation: caret-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes caret-breathe {
+	0%,
+	100% {
+		opacity: 0.15;
+	}
+	50% {
+		opacity: 0.6;
+	}
+}
+
+/* 下拉与折叠：统一走同一条缓动，避免每处手感不同 */
+.dl__others,
+.dl__others.is-open {
+	transition-timing-function: var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.window,
+	.window:hover,
+	.tool-card:hover,
+	.pillar:hover,
+	.kind-row:hover,
+	.mkt-row:hover {
+		transform: none;
+	}
+
+	.window__dots i,.mail-row,.todo-row,.queue-row,.kind-row,.wf-row,.note-row,.queue__foot::after,.radar > path[stroke][stroke-width]:not([stroke-dasharray]),.kb-card,.chat__answer,.chat__input::after{
+		animation: none;
+		opacity: 1;
+		stroke-dashoffset: 0;
+	}
+}
+
+/* ---------- Mock 动效（功能页补充） ----------
+   表格 / Git diff / 澄清面板 / 插件卡片：同样只用 transform + opacity，
+   不改变原有布局与配色。 */
+
+/* 表格：行错峰淡入，异常值单元格一次性高亮后回落 */
+.sheet-mock tbody tr {
+	animation: row-in 0.5s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* Git diff：每一行从左侧滑入，新增/删除各自带一条左侧色条 */
+.git-panel .diff__row {
+	position: relative;
+	animation: diff-in 0.42s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 32ms);
+}
+
+@keyframes diff-in {
+	from {
+		opacity: 0;
+		transform: translateX(-8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.git-panel .diff__row--add::before,
+.git-panel .diff__row--del::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 1px;
+	bottom: 1px;
+	width: 2px;
+	border-radius: 1px;
+}
+
+.git-panel .diff__row--add::before {
+	background: color-mix(in srgb, var(--ok) 70%, transparent);
+}
+
+.git-panel .diff__row--del::before {
+	background: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+
+/* 澄清面板：选项依次浮现，单选圈在选中时扩散 */
+.choice__list > * {
+	animation: row-in 0.5s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.choice-item{
+	transition:
+		transform 0.28s var(--ease),
+		border-color 0.28s ease,
+		background-color 0.28s ease;
+}
+
+.choice-item:hover{
+	transform: translateX(3px);
+}
+
+.choice-item.is-on .choice-item__radio{
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* 插件生态的支柱卡：图标在悬停时轻微上浮并点亮 */
+.pillar__ico {
+	transition:
+		transform 0.32s var(--ease),
+		color 0.28s ease;
+}
+
+.pillar:hover .pillar__ico {
+	transform: translateY(-2px);
+	color: var(--fg-strong);
+}
+
+/* 工具箱图标：悬停轻微旋转，读起来像「被点亮」 */
+.tool-card__ico {
+	transition:
+		transform 0.34s var(--ease),
+		color 0.28s ease,
+		border-color 0.28s ease;
+}
+
+.tool-card:hover .tool-card__ico {
+	transform: translateY(-2px) rotate(-4deg);
+}
+
+/* 并行工作流的轨道行：进度条从左填满 */
+.wf-row--tool::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	height: 1.5px;
+	width: 100%;
+	transform-origin: left;
+	transform: scaleX(0);
+	background: linear-gradient(90deg, var(--accent), transparent);
+	animation: track-fill 1.1s var(--ease) 0.3s forwards;
+}
+
+.wf-row--tool {
+	position: relative;
+}
+
+@keyframes track-fill {
+	to {
+		transform: scaleX(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sheet-mock tbody tr,
+	.git-panel .diff__row,
+	.choice__list > *,
+	.wf-row--tool::after {
+		animation: none;
+		opacity: 1;
+		transform: none;
+	}
+
+	.choice-item:hover,
+	.pillar:hover .pillar__ico,
+	.tool-card:hover .tool-card__ico {
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.orbit__links path.is-live,
+	.kb-tab__bar,
+	.kb-panel,
+	.faq-q__bar,
+	.chat__body,
+	.chat__typing,
+	.chat__typing i,
+	.chat__answer {
+		animation: none;
+		opacity: 1;
+		transform: none;
+		height: auto;
+	}
+
+	.chat__typing {
+		display: none;
+	}
+
+	.collage__frame {
+		transition: none;
+	}
+}
+
+/* ---------- 页面级过渡 ----------
+   路由切换时整页不是「瞬间替换」，而是轻微上浮淡入；
+   卡片与章节再按索引错峰，读起来有层次而不是一次全亮。 */
+
+.main-enter {
+	animation: page-enter 0.44s var(--ease) both;
+}
+
+@keyframes page-enter {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes card-enter {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* 手机端两张卡与 FAQ 两栏：同样错峰 */
+.mob-grid > .mob-card {
+	animation: card-enter 0.52s var(--ease) backwards;
+}
+
+.mob-grid > .mob-card:nth-child(2) {
+	animation-delay: 0.1s;
+}
+
+.dl-faq__col {
+	animation: card-enter 0.52s var(--ease) backwards;
+}
+
+.dl-faq__col:nth-child(2) {
+	animation-delay: 0.1s;
+}
+
+/* 关于页：四个编号段落按顺序浮起，收尾 CTA 最后到位 */
+.story-block {
+	animation: card-enter 0.56s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.about-vision,
+.close-band__inner {
+	animation: card-enter 0.6s var(--ease) 0.18s backwards;
+}
+
+/* 关于页编号：从左侧滑入 */
+.story-block__num {
+	animation: num-in 0.5s var(--ease) backwards;
+	animation-delay: calc(var(--i, 0) * 90ms + 60ms);
+}
+
+@keyframes num-in {
+	from {
+		opacity: 0;
+		transform: translateX(-8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.main-enter,
+	.mob-grid > .mob-card,
+	.dl-faq__col,
+	.story-block,
+	.about-vision,
+	.close-band__inner,
+	.story-block__num {
+		animation: none;
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ---------- 雪景 / 噪点 / 信号区（照搬参考站的做法） ----------
+   参考站的视觉系统可以拆成三层，这里逐层照搬做法：
+     1. 区块背景插图 —— 位图像素画铺满 + `image-rendering: pixelated`，顶部遮罩淡入
+     2. 飘雪 —— canvas 画 3px 网格上的白色小方块，铺在插图之上   → <PixelSnow>
+     3. 信号区 —— 整块 signal 橙 + ASCII 字符噪点 + 横向遮罩      → <AsciiNoise>
+   插图不再自己画：位图就是参考站那张，深浅主题各一张、窄屏一张竖版。 */
+
+/* ---- 区块背景：插图 + 上下淡出 ---- */
+.scene {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* 只在顶部淡入、底部保持实——参考站的 scene-fade-top 同款 */
+.scene--fade-top {
+	-webkit-mask-image: linear-gradient(#0000, rgba(0, 0, 0, 0.35) 14%, #000 34%);
+	mask-image: linear-gradient(#0000, rgba(0, 0, 0, 0.35) 14%, #000 34%);
+}
+
+/* 像素雪：canvas 尺寸用 CSS 像素（不乘 DPR），3px 吸附的方块才是硬边；
+   乘 DPR 会把雪点磨成一团半透明白雾。填充色直接读这里的 `color`。 */
+.scene__snow {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	width: 100%;
+	height: 100%;
+	color: #fff;
+}
+
+/* ---- 插图位图 ----
+   480×400 / 480×300 的 32 色像素画，按 3~4 倍放大铺满区块。
+   必须关掉插值，否则会被磨成一张糊掉的渐变；这也是参考站
+   `.grain{image-rendering:pixelated}` 的唯一作用。
+
+   对齐取 `50% 100%`，对应参考站的 `object-cover object-bottom`：
+   cover 在宽屏下只裁纵向，居中会把插图底部那几行本色裁掉，
+   区块下沿就落在插图中间的高山蓝上，和下一块底色撞出一条硬边。
+   底部对齐则永远保留插图自己画好的地平线，只裁顶部那片空的天空。 */
+.hero > .scene,
+.close-band > .scene {
+	background-color: var(--bg);
+	background-position: 50% 100%;
+	background-repeat: no-repeat;
+	background-size: cover;
+	image-rendering: pixelated;
+}
+
+.hero > .scene {
+	background-image: url("/scene/hero-night.png");
+}
+
+/* 插图最后几行是纯雪地本色（250,250,250），和浅色主题的底色（#fff）差 2%。
+   给一条短渐变把它收到页面底色，接缝处不会留下一条极淡的横线；
+   渐变只覆盖最后 6%，雪坡脊线与脚印都在更靠上的位置，不会被削掉。 */
+.hero > .scene::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 0;
+	height: 6%;
+	background: linear-gradient(to bottom, transparent, var(--bg));
+}
+
+[data-theme="light"] .hero > .scene {
+	background-image: url("/scene/hero-day.png");
+}
+
+.close-band > .scene {
+	background-image: url("/scene/close-night.png");
+}
+
+[data-theme="light"] .close-band > .scene {
+	background-image: url("/scene/close-day.png");
+}
+
+/* 窄屏换竖版：竖构图是 195×450 / 195×500，横版投进手机比例的盒子会把两边的山形裁掉 */
+@media (max-width: 768px) {
+	.hero > .scene {
+		background-image: url("/scene/hero-mobile-night.png");
+	}
+
+	[data-theme="light"] .hero > .scene {
+		background-image: url("/scene/hero-mobile-day.png");
+	}
+
+	.close-band > .scene {
+		background-image: url("/scene/close-mobile-night.png");
+	}
+
+	[data-theme="light"] .close-band > .scene {
+		background-image: url("/scene/close-mobile-day.png");
+	}
+}
+
+/* ---- 信号区：整块橙色 + ASCII 噪点 ---- */
+.signal-band {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	color: var(--signal-ink, #1a0c06);
+	/* 从页面底色升到信号橙、再落回页面底色；两段渐变都在上下留白里走完，
+	   正文不会落在半调的底色上，也不会出现一条抹开的过渡带 */
+	background: linear-gradient(
+		to bottom,
+		var(--bg) 0,
+		var(--signal) 132px,
+		var(--signal) calc(100% - 140px),
+		var(--bg) 100%
+	);
+}
+
+.signal-band__noise {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	/* 深赭色 + 较高不透明度：参考站里这层字符是能"看见"的纹理，
+	   第一版用 --ember + 0.34 在橙底上完全消失 */
+	color: #7a2306;
+	opacity: 0.7;
+	pointer-events: none;
+	z-index: 1;
+	/* 横向遮罩：只在中间带出现字符，上下留白 */
+	-webkit-mask-image: linear-gradient(#0000, #000 14%, #000 86%, #0000);
+	mask-image: linear-gradient(#0000, #000 14%, #000 86%, #0000);
+}
+
+.signal-band__inner {
+	position: relative;
+	z-index: 3;
+	/* 留白要长过 132px/140px 的渐变段，正文才完全落在纯色里 */
+	padding: 150px 0 158px;
+}
+
+/* 橙色底上的文字与卡片：底色太浅，正文改成近黑 */
+.signal-band .lede,
+.signal-band .display,
+.signal-band h2,
+.signal-band h3,
+.signal-band p {
+	color: #1f0d05;
+}
+
+.signal-band .display {
+	background-image: none;
+	-webkit-background-clip: border-box;
+	background-clip: border-box;
+	color: #1f0d05;
+}
+
+/* 橙色底上的玻璃卡片：白底更透，描边更深 */
+.signal-band .window,
+.signal-band .queue,
+.signal-band .tool-card {
+	background: color-mix(in srgb, #ffffff 62%, transparent);
+	border-color: color-mix(in srgb, #1f0d05 18%, transparent);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.5),
+		0 12px 32px rgba(120, 40, 10, 0.28),
+		0 40px 90px rgba(120, 40, 10, 0.22);
+}
+
+/* 图标在橙底上会糊掉：换成白底芯片 + 深色描边，与卡片同一套语言 */
+.signal-band .promise__ico {
+	background: color-mix(in srgb, #ffffff 84%, transparent);
+	border-color: color-mix(in srgb, #1f0d05 14%, transparent);
+	color: #1f0d05;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* 小标题在橙底上要再重一档，否则读起来像灰字 */
+.signal-band .promise__title {
+	color: #140803;
+}
+
+.signal-band .promise__desc {
+	color: color-mix(in srgb, #1f0d05 78%, transparent);
+}
+
+.signal-band .eyebrow {
+	color: color-mix(in srgb, #1f0d05 62%, transparent);
+}
+
+/* 首屏与收尾的插图舞台：内容压在插图之上。
+   图层顺序（必须钉死，否则雪会落到文字底下）：
+     0 插图 .scene → 2 飘雪 → 3 内容 */
+.stage {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+}
+
+.stage > .scene {
+	z-index: 0;
+}
+
+.stage__content {
+	position: relative;
+	z-index: 3;
+}
+
+/* ---------- 首屏：严格对齐参考站 ----------
+   参考站的三条硬规矩（实测）：
+     1. 插图是贴顶的固定高度盒子，底边自己收到页面底色，不做遮罩；
+     2. 飘雪 canvas 与插图**完全同盒**；
+     3. 内容 max-width 1200、水平居中、文字也居中。
+   位图的最后几行就是页面底色，所以接缝交给图自己——
+   加 mask 反而会把雪坡的脊线切掉。 */
+
+/* 首屏内容要压在插图之上 */
+.hero__inner {
+	z-index: 3;
+}
+
+/* 上游用 app 窗口 + 角色压住首屏下沿；Astravia 只留角色。
+   第一版给到 420px 宽、643px 高，直接顶穿首屏上沿变成一张巨型贴纸；
+   这里收到 260px 并贴住右下角，脚踩在雪坡上。 */
+.hero__mascot {
+	position: absolute;
+	right: 4%;
+	bottom: 0;
+	z-index: 2;
+	width: clamp(150px, 19vw, 260px);
+	margin: 0;
+	pointer-events: none;
+}
+
+.hero__mascot img {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: auto;
+	filter: drop-shadow(0 24px 42px rgba(0, 0, 0, 0.32));
+}
+
+/* ---- 选中框装饰：2px signal 描边 + 四角手柄 + 光标标签 ---- */
+.hero__sel {
+	position: relative;
+	display: inline-block;
+	/* 给描边留出空间，避免被行盒裁掉 */
+	padding: 0 0.06em;
+}
+
+.hero__sel-box {
+	position: absolute;
+	/* 上游的 -inset-x-[0.14em]：左右各外扩 0.14em */
+	inset: 0.02em -0.14em;
+	border: 2px solid var(--signal);
+	pointer-events: none;
+}
+
+.hero__sel-handle {
+	position: absolute;
+	width: 8px;
+	height: 8px;
+	border: 1.5px solid var(--signal);
+	background: var(--bg);
+	pointer-events: none;
+}
+
+.hero__sel-handle--tl {
+	left: -0.14em;
+	top: 0.02em;
+	transform: translate(-50%, -50%);
+}
+
+.hero__sel-handle--tr {
+	right: -0.14em;
+	top: 0.02em;
+	transform: translate(50%, -50%);
+}
+
+.hero__sel-handle--bl {
+	left: -0.14em;
+	bottom: 0.02em;
+	transform: translate(-50%, 50%);
+}
+
+.hero__sel-handle--br {
+	right: -0.14em;
+	bottom: 0.02em;
+	transform: translate(50%, 50%);
+}
+
+/* ---- CTA：上游 48px 高、圆角 12px、纯 ink 底 ---- */
+.hero .btn--lg {
+	height: 48px;
+	padding: 0 20px;
+	border-radius: 12px;
+	font-size: 16px;
+}
+
+/* 次按钮在上游是白底 + 细描边的胶囊 */
+.hero__actions .link-arrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 48px;
+	padding: 0 20px;
+	border: 1px solid var(--line-card);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--bg) 72%, transparent);
+	font-size: 15px;
+}
+
+/* ---- 首屏在窄屏上：标题换成三行也不至于压到角色 ---- */
+@media (max-width: 900px) {
+	.hero {
+		min-height: 0;
+		padding: 132px 0 96px;
+	}
+
+	.hero__mascot {
+		position: relative;
+		right: auto;
+		bottom: auto;
+		width: min(72vw, 320px);
+		margin: 40px auto 0;
+	}
+}
+
+/* ---------- 收尾：插图、内容与页脚同处一个区块 ----------
+   参考站把页脚做成插图区块的最后一个子元素（`mt-auto` 顶到插图下沿），
+   于是页面以插图的蓝色山脊收尾，而不是在插图下面再接一条纯色页脚。
+   高度取 1080：480x300 在 1440 宽时是 3.6 倍，山脊与雪坡都完整。 */
+.close-band--art {
+	display: flex;
+	min-height: 1080px;
+	flex-direction: column;
+	padding: 0;
+	border-top: 0;
+}
+
+.close-band--art .close-band__inner {
+	padding-top: 240px;
+	padding-bottom: 96px;
+}
+
+/* 页脚直接压在蓝色山体上，和插图之间不做任何渐变：参考站就是让插图一路压到页面底边，
+   页脚叠在上面。渐变会把像素山体的下沿晕成一团空气刷，反而最不自然。
+   代价是山体是饱和蓝，--fg-muted / --fg-faint 在上面只剩 2:1–3:1，
+   所以页脚内部换成 fg-strong 的混色：浅色主题压到近黑，深色主题提到近白。
+   fg-strong 的 84% / 72% 在两种主题的蓝上都过 4.5:1。 */
+.close-band--art .footer {
+	position: relative;
+	z-index: 2;
+	margin-top: auto;
+	border-top: 0;
+	background: none;
+}
+
+.close-band--art .footer__brand-desc,
+.close-band--art .footer__link-group a,
+.close-band--art .footer__social a,
+.close-band--art .qr-card__label {
+	color: color-mix(in srgb, var(--fg-strong) 84%, transparent);
+}
+
+.close-band--art .footer__bottom {
+	color: color-mix(in srgb, var(--fg-strong) 72%, transparent);
+}
+
+/* 蓝山上的同一条细线要亮一档，否则整行落款像浮在半空 */
+.close-band--art .footer__bottom::before {
+	background: linear-gradient(
+		90deg,
+		transparent,
+		color-mix(in srgb, var(--fg-strong) 26%, transparent) 16%,
+		color-mix(in srgb, var(--fg-strong) 26%, transparent) 84%,
+		transparent
+	);
+}
+
+.close-band--art .footer__social a,
+.close-band--art .qr-card {
+	border-color: color-mix(in srgb, var(--fg-strong) 22%, transparent);
+}
+
+.close-band--art .qr-card {
+	background: color-mix(in srgb, var(--bg) 52%, transparent);
+}
+
+@media (max-width: 900px) {
+	.close-band--art {
+		min-height: 0;
+	}
+
+	.close-band--art .close-band__inner {
+		padding-top: 176px;
+		padding-bottom: 72px;
+	}
+}
+
+/* ---------- 首屏服务商图标压在雪坡上 ----------
+   这些 logo 大多是白色标记；浅色主题的雪坡接近 #c8d8e8，
+   白色 logo 直接消失在坡上（实测整排读不出一枚）。
+   给每枚一枚半透明深色玻璃底：形状仍完整，但不抢插图的画面。 */
+[data-theme="light"] .hero .provider-strip li {
+	background: color-mix(in srgb, #0f2434 58%, transparent);
+	border: 1px solid color-mix(in srgb, #ffffff 30%, transparent);
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+
+[data-theme="light"] .hero .provider-strip img {
+	filter: none;
+}
+
+/* meta 行同样压在坡上，提深一档 */
+.hero__meta {
+	color: color-mix(in srgb, var(--fg-strong) 74%, transparent);
+}
+
+/* ---------- 封面叠在插图背景上 ----------
+   首屏的插图画到 1080，但内容只到 604，中间 476px 是纯插画；
+   「真实界面」区块从 1080 才开始，读起来是「插图上、封面下」两块拼在一起。
+   这里把整个区块（标题 + 封面）上移 560px，让它压进插图的下半段，
+   与参考站「插图画到底、app 窗口叠在上面」的舞台感一致。
+   上移量用 vw 参与计算：窄屏插图更矮，固定 560px 会把标题顶到副标题上。 */
+
+.appshot {
+	/* 与首屏插图的底边对齐：插图高 1080，内容底 604，留 36px 呼吸 */
+	margin-top: clamp(-380px, -38vw, -180px);
+	padding-top: 0;
+	background: transparent;
+	z-index: 2;
+}
+
+/* 上移后这层蓝色光晕会和插图打架，去掉 */
+.appshot__glow {
+	display: none;
+}
+
+/* 标题叠在雪坡上。
+   实测：--fg-muted(#5b5b5b) 压在浅色雪坡上只有 2.97:1，达不到 AA 的 4.5；
+   这里把 eyebrow / lede 都往 --fg-strong 靠，实测提到 8~9:1（标题本身 9.11:1）。 */
+.appshot__head {
+	margin-bottom: 28px;
+}
+
+.appshot__head .eyebrow {
+	color: color-mix(in srgb, var(--fg-strong) 84%, transparent);
+}
+
+.appshot__head .lede {
+	color: color-mix(in srgb, var(--fg-strong) 88%, transparent);
+}
+
+/* facts 行同理，压在插图下沿时不能太淡 */
+.appshot__facts {
+	color: color-mix(in srgb, var(--fg-strong) 72%, transparent);
+}
+
+@media (max-width: 900px) {
+	/* 窄屏首屏是 760 高、内容到 700 上下，只上移一小段避免压字 */
+	.appshot {
+		margin-top: -60px;
+	}
+}
+
+/* ---------- 演示面板的自动操作 ----------
+   每一步切进来时，面板按 step.id 重新挂载，下面这些动画就重放一遍「真实应用里发生的事」，
+   而不是摆一份静态清单：
+     01 提示词被打进输入框、材料逐个挂上、发送键亮起
+     02 进度条推满、待办逐条打勾、工具调用一条条流出
+     03 预览页自上而下渲染、检查项随后落位
+     04 文件逐条落盘、右键菜单随后弹出并停在「添加到知识库」
+     05 条目逐条进入索引、备注收尾
+   全部用 CSS 动画重放，不引入计时器；延迟必须压过 7259 行那条统一入场，
+   所以这一段放在文件最后。减少动态效果时整段停住。 */
+
+@keyframes mock-rise {
+	from {
+		opacity: 0;
+		transform: translateY(7px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes mock-tick {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes mock-type {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+
+@keyframes mock-caret {
+	0%,
+	49% {
+		opacity: 1;
+	}
+
+	50%,
+	100% {
+		opacity: 0;
+	}
+}
+
+@keyframes mock-send {
+	0%,
+	100% {
+		transform: none;
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg-strong) 30%, transparent);
+	}
+
+	55% {
+		transform: translateY(-1.5px);
+		box-shadow: 0 0 0 5px transparent;
+	}
+}
+
+@keyframes mock-glow {
+	0%,
+	100% {
+		background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+	}
+
+	50% {
+		background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+	}
+}
+
+/* 01 新会话 */
+.ns__typed {
+	display: block;
+	animation: mock-type 1.2s steps(28, end) 0.2s both;
+}
+
+.ns__typed::after {
+	content: "";
+	display: inline-block;
+	width: 1px;
+	height: 0.95em;
+	margin-left: 2px;
+	vertical-align: -0.12em;
+	background: var(--accent);
+	animation: mock-caret 0.86s steps(1) 0.2s 3 both;
+}
+
+.ns__files li {
+	animation-delay: calc(1.15s + var(--i, 0) * 0.16s);
+}
+
+.ns__send {
+	animation: mock-send 2.6s var(--ease) 1.9s infinite;
+}
+
+/* 02 执行 */
+.run__bar i {
+	animation: bar-fill 3.4s var(--ease) 0.1s both;
+}
+
+.run__tick {
+	animation: mock-tick 0.34s var(--ease) backwards;
+	animation-delay: calc(0.55s + var(--i, 0) * 0.55s);
+}
+
+.run__call {
+	animation-delay: calc(2.35s + var(--i, 0) * 0.26s);
+}
+
+/* 03 交付 */
+.pv__nav,
+.pv__title,
+.pv__sub,
+.pv__btn,
+.pv__card,
+.pv__checks li {
+	animation: mock-rise 0.5s var(--ease) backwards;
+}
+
+.pv__nav {
+	animation-delay: 0.12s;
+}
+
+.pv__title {
+	animation-delay: 0.34s;
+}
+
+.pv__sub {
+	animation-delay: 0.5s;
+}
+
+.pv__btn {
+	animation-delay: 0.62s;
+}
+
+.pv__card:nth-child(1) {
+	animation-delay: 0.78s;
+}
+
+.pv__card:nth-child(2) {
+	animation-delay: 0.9s;
+}
+
+.pv__card:nth-child(3) {
+	animation-delay: 1.02s;
+}
+
+.pv__checks li:nth-child(1) {
+	animation-delay: 1.28s;
+}
+
+.pv__checks li:nth-child(2) {
+	animation-delay: 1.4s;
+}
+
+.pv__checks li:nth-child(3) {
+	animation-delay: 1.52s;
+}
+
+/* 04 沉淀 */
+.ff__check {
+	animation: mock-tick 0.34s var(--ease) backwards;
+	animation-delay: calc(0.4s + var(--i, 0) * 0.22s);
+}
+
+.ff__badge {
+	animation: mock-rise 0.45s var(--ease) 1.35s backwards;
+}
+
+.ff__menu {
+	animation: mock-rise 0.4s var(--ease) 1.55s backwards;
+}
+
+.ff__menu-item.is-on {
+	animation: mock-glow 2.4s ease-in-out 2s infinite;
+}
+
+/* 05 知识 */
+.kbp__row {
+	animation-delay: calc(0.22s + var(--i, 0) * 0.3s);
+}
+
+.kbp__note {
+	animation: mock-rise 0.5s var(--ease) 1.5s backwards;
+}
+
+.kbp__spin {
+	animation: mock-glow 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ns__typed,
+	.ns__typed::after,
+	.ns__send,
+	.ns__files li,
+	.run__tick,
+	.run__call,
+	.pv__nav,
+	.pv__title,
+	.pv__sub,
+	.pv__btn,
+	.pv__card,
+	.pv__checks li,
+	.ff__check,
+	.ff__badge,
+	.ff__menu,
+	.ff__menu-item.is-on,
+	.kbp__row,
+	.kbp__note,
+	.kbp__spin {
+		animation: none;
+		opacity: 1;
+		transform: none;
+		clip-path: none;
 	}
 }

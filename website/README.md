@@ -1,6 +1,6 @@
 # 星轨 Astravia 官网
 
-官网源码。产品与下载信息以仓库根 [README.md](../README.md) 为准。
+官网源码。产品与下载信息以仓库根 [README.zh-CN.md](../README.zh-CN.md) 为准。
 
 ## 技术栈
 

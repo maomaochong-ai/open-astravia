@@ -14,16 +14,19 @@ describe("路由表", () => {
 		expect([...ROUTES]).toEqual(["/", "/features", "/download", "/about"]);
 	});
 
-	it("每个路径都有标题与描述", () => {
+	it("每个路径在中英两套里都有标题与描述", () => {
 		for (const path of ROUTES) {
-			expect(ROUTE_META[path].title.length).toBeGreaterThan(4);
-			expect(ROUTE_META[path].description.length).toBeGreaterThan(10);
+			for (const lang of ["zh", "en"] as const) {
+				expect(ROUTE_META[path][lang].title.length).toBeGreaterThan(4);
+				expect(ROUTE_META[path][lang].description.length).toBeGreaterThan(10);
+			}
 		}
 		// 首页标题带完整的品牌主张，其余页面用「栏目 · 品牌」的形状。
-		expect(ROUTE_META["/"].title).toContain("Astravia");
-		expect(ROUTE_META["/features"].title).toBe("功能 · Astravia");
-		expect(ROUTE_META["/about"].title).toBe("关于 · Astravia");
-	});
+		expect(ROUTE_META["/"].zh.title).toContain("Astravia");
+		expect(ROUTE_META["/"].en.title).toContain("Astravia");
+		expect(ROUTE_META["/features"].zh.title).toBe("功能 · 星轨 Astravia");
+		expect(ROUTE_META["/about"].zh.title).toBe("关于 · 星轨 Astravia");
+	})
 
 	it("未知路径回落到首页，尾斜杠被规范化", () => {
 		expect(normalizePath("/nope")).toBe("/");
