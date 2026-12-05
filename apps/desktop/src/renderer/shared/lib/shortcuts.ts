@@ -4,7 +4,9 @@
  */
 
 import {
+	CUSTOMIZABLE_SHORTCUT_ACTIONS,
 	getEffectiveShortcut as getEffectiveFromShared,
+	isCustomizableShortcutActionId,
 	isShortcutActionId,
 	listShortcutBindingsSnapshot,
 	normalizeShortcutBindings,
@@ -13,7 +15,13 @@ import {
 	type ShortcutBindings,
 } from "@/shared/shortcuts";
 
-export { SHORTCUT_ACTIONS, type ShortcutActionId, type ShortcutBindings, listShortcutBindingsSnapshot };
+export {
+	CUSTOMIZABLE_SHORTCUT_ACTIONS,
+	SHORTCUT_ACTIONS,
+	type ShortcutActionId,
+	type ShortcutBindings,
+	listShortcutBindingsSnapshot,
+};
 export type { ShortcutActionDef } from "@/shared/shortcuts";
 
 /** @deprecated 使用 ShortcutBindings；保留别名避免旧 import 断裂。 */
@@ -77,7 +85,7 @@ export function getEffectiveShortcut(actionId: string, customMap: ShortcutBindin
 }
 
 export async function resetShortcut(actionId: string, customMap: ShortcutBindings): Promise<ShortcutBindings> {
-	if (!isShortcutActionId(actionId)) return customMap;
+	if (!isCustomizableShortcutActionId(actionId)) return customMap;
 	const next: ShortcutBindings = { ...customMap };
 	delete next[actionId];
 	await saveShortcutBindings(next);

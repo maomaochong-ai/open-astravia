@@ -1,6 +1,7 @@
 // Re-export hub — all domain atoms are in separate files
 
 export * from "./action-approval-atoms";
+export * from "./action-approval-atoms";
 export * from "./activity-atoms";
 export * from "./auth-atoms";
 export * from "./background-tasks-atoms";
@@ -8,6 +9,7 @@ export * from "./batch-tasks-atoms";
 export * from "./bottom-panel-atoms";
 export * from "./bottom-panel-layout";
 export * from "./browser-atoms";
+export * from "./browser-capture-atoms";
 export * from "./chat-atoms";
 export * from "./conversation-tags-atoms";
 export * from "./debug-atoms";

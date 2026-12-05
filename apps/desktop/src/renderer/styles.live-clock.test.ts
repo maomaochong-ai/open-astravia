@@ -21,12 +21,12 @@ describe("streaming-time animations stay low-rate", () => {
 		expect(stylesCss).not.toContain("@keyframes tool-call-text-breathe");
 	});
 
-	it("streaming chunks use currentColor (no dimming — color-mix 半透明在毛玻璃上透出背景形成视觉层差)", () => {
+	it("streaming fade is a compositor animation, not a per-frame CSS rule", () => {
+		// 新文字用 Web Animations API 的 opacity 淡入（由合成器按屏幕刷新率插值），
+		// 不写 @keyframes，也不在样式里逐帧插值——毛玻璃窗口每出一帧都要整窗重合成。
 		expect(stylesCss).not.toContain("@keyframes streaming-chunk-fade");
-		expect(stylesCss).not.toMatch(/\.streaming-chunk \{[^}]*animation/);
-		expect(ruleBody(".markdown-streaming-tail .streaming-chunk-latest")).not.toContain("opacity");
-		expect(ruleBody(".markdown-streaming-tail .streaming-chunk-recent")).not.toContain("opacity");
-		expect(ruleBody(".markdown-streaming-tail .streaming-chunk-latest")).toContain("currentColor");
-		expect(ruleBody(".markdown-streaming-tail .streaming-chunk-recent")).toContain("currentColor");
+		expect(stylesCss).not.toContain("@keyframes streaming-fade");
+		expect(ruleBody(".streaming-fade")).not.toMatch(/animation\s*:/);
+		expect(ruleBody(".streaming-fade")).toContain("display: inline");
 	});
 });

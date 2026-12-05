@@ -86,7 +86,7 @@ export interface Space {
 	name: string;
 	icon: SpaceIcon;
 	/**
-	 * 空间内的会话能否看见同空间的兄弟项目（ADR-0159）。缺省视为开启，旧配置无需迁移；
+	 * 空间内的会话能否看见同空间的兄弟项目。缺省视为开启，旧配置无需迁移；
 	 * 只有明确关闭时才写 `false`。
 	 */
 	siblingProjects?: boolean;
@@ -184,8 +184,8 @@ export function readSpaces(value: unknown): SpaceState {
 		spaces.push({
 			id: item.id,
 			name: item.name,
-			// 不认识的图标（例如更新版本新增的）回退为文件夹而不是丢掉整个空间：丢弃会在下次
-			// 保存时把它从配置里删掉。
+			// 不认识的图标（例如更新版本新增的）回退为文件夹而不是丢掉整个空间：空间数据
+			// 跨版本共享，丢弃会在下次保存时把它从共享存储里删掉。
 			icon: isIcon(item.icon) ? item.icon : FALLBACK_SPACE_ICON,
 			...(item.siblingProjects === false ? { siblingProjects: false } : {}),
 		});

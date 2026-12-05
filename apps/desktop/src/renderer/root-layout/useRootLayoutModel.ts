@@ -5,7 +5,8 @@ import type {
 	DesktopMcpTasksChangedEvent,
 	DesktopUserQuestionRequest,
 } from "@preload/api";
-import { jumpToWorkspaceAtom, stepWorkspaceAtom } from "@shared/workspace/workspace-atoms";
+import { MAIN_SPACE, spacesAtom } from "@shared/store/spaces";
+import { stepWorkspaceAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,10 +16,17 @@ import { useAppInit } from "../domains/conversation/hooks/useAppInit";
 import { useSessionManager } from "../domains/conversation/hooks/useSessionManager";
 import { useNotificationInit } from "../domains/message/hooks/useNotificationInit";
 import { useProjectActions } from "../domains/project/hooks/useProjects";
+import {
+	decodeRouteValue,
+	rememberSpaceLocation,
+	useSpaceNavigation,
+} from "../domains/project/hooks/useSpaceNavigation";
 import { newSessionTarget } from "../shared/app-shell/new-session-route";
 import { playNotificationSound } from "../shared/audio/notification-sound-player";
+import { useAttentionSessionsSync } from "../shared/hooks/useAttentionSessionsSync";
 import { useModelCatalogSync } from "../shared/hooks/useModelCatalogSync";
 import { useNarrowScreen } from "../shared/hooks/useNarrowScreen";
+import { usePendingInteractionsSync } from "../shared/hooks/usePendingInteractionsSync";
 import { useRunningSessionsSync } from "../shared/hooks/useRunningSessionsSync";
 import { useSessionPinsSync } from "../shared/hooks/useSessionPinsSync";
 import { useGlobalShortcuts } from "../shared/hooks/useShortcuts";
@@ -45,6 +53,8 @@ import {
 	sidebarCollapsedAtom,
 	sidebarWidthAtom,
 } from "../shared/store/atoms";
+import { recordRecentSessionVisitAtom } from "../shared/store/recent-sessions-atoms";
+import { startSpaceStoreSync } from "../shared/store/space-store-sync";
 import { showToast } from "../shared/store/toast-atoms";
 import { shouldShowChatRoutePending } from "./chat-route-pending";
 import { syncPendingInteractions } from "./pending-interaction-sync";
@@ -58,8 +68,9 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const navigate = useNavigate();
 	const setSandboxPermissionDrawer = useSetAtom(sandboxPermissionDrawerAtom);
 	const setCommandMenuOpen = useSetAtom(commandMenuOpenAtom);
+	const recordRecentSessionVisit = useSetAtom(recordRecentSessionVisitAtom);
 	const stepWorkspace = useSetAtom(stepWorkspaceAtom);
-	const jumpToWorkspace = useSetAtom(jumpToWorkspaceAtom);
+	const switchSpace = useSpaceNavigation();
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const activeSession = useAtomValue(activeSessionAtom);
 	const pendingSessionCreation = useAtomValue(pendingSessionCreationAtom);
@@ -68,6 +79,39 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const [lastActiveSession, setLastActiveSession] = useAtom(lastActiveSessionAtom);
 	const matchesForGuard = useMatches();
 	const currentPath = matchesForGuard[matchesForGuard.length - 1]?.pathname ?? "/";
+	const activeSessionForLocation = activeSession;
+
+	// 记住每个工作空间最后停在哪儿（会话 / 项目 / 团队会话），切回去时才有的可恢复。
+	useEffect(() => {
+		if (!defaultConversationCwd) return;
+		const store = getDefaultStore();
+		if (currentPath === "/" && activeSessionForLocation?.sessionPath && activeSessionForLocation.cwd) {
+			rememberSpaceLocation(store, {
+				kind: "conversation",
+				path: activeSessionForLocation.sessionPath,
+				cwd: activeSessionForLocation.cwd,
+			});
+			return;
+		}
+		if (currentPath.startsWith("/project/")) {
+			rememberSpaceLocation(store, { kind: "project", cwd: decodeRouteValue(currentPath.slice(9)) });
+		}
+	}, [currentPath, defaultConversationCwd, activeSessionForLocation]);
+
+	// 工作空间的事实源在主进程的 ~/.astravia；本地 localStorage 只作首帧缓存与降级兼容。
+	useEffect(
+		() =>
+			startSpaceStoreSync(
+				getDefaultStore(),
+				{
+					sync: (request) => window.astravia.project.syncSpaces(request),
+					save: (data) => window.astravia.project.saveSpaces(data),
+					onChanged: (handler) => window.astravia.project.onSpacesChanged(handler),
+				},
+				{ onError: (error) => console.warn("[RootLayout] sync workspace store failed", error) },
+			),
+		[],
+	);
 	const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom);
 	// 左栏占位宽度与侧边栏面板读同一个 atom（拖拽改宽时逐帧同步），见 SidebarDock。
 	const sidebarWidth = useAtomValue(sidebarWidthAtom);
@@ -118,6 +162,10 @@ export function useRootLayoutModel(): RootLayoutModel {
 	// 全局 running-sessions 订阅必须挂在始终挂载的 App 上：它是 streaming 状态真值
 	// 来源之一，挂在会被卸载的 Sidebar 上会在卸载期间丢 RUNNING_CHANGED 事件。
 	useRunningSessionsSync();
+	// 「需要回来看」的会话集合同样在主进程（与 Dock 角标同一份），必须常驻订阅。
+	useAttentionSessionsSync();
+	// 「进行中」里的等待态：提问 / 计划复核 / 授权询问都算，同样必须常驻订阅。
+	usePendingInteractionsSync();
 	// 会话置顶以主进程为准（手机也会改它），同理挂在根部。
 	useSessionPinsSync();
 	// 队列的出队/续发已收归主进程 kernel：followUp 在 turn 自然停止点
@@ -201,10 +249,12 @@ export function useRootLayoutModel(): RootLayoutModel {
 
 	// 上报「聊天页当前所在 session」给主进程：仅在聊天路由 "/" 且有 activeSession
 	// 时报其 sessionPath，否则 null。主进程据此 + 窗口聚焦态做系统通知抑制判定。
+	// 同一时机记一次「最近打开」：命令面板据此把打开过的会话排在前面。
 	useEffect(() => {
 		const sessionPath = currentPath === "/" ? activeSession?.sessionPath || null : null;
 		void window.astravia.notification.setForegroundSession(sessionPath);
-	}, [currentPath, activeSession]);
+		if (sessionPath) recordRecentSessionVisit(sessionPath);
+	}, [currentPath, activeSession, recordRecentSessionVisit]);
 
 	// 点击系统通知 → 主进程已前台化窗口，这里把对应 session 打开并路由到聊天页。
 	useEffect(() => {
@@ -470,9 +520,11 @@ export function useRootLayoutModel(): RootLayoutModel {
 					case "switch-space-7":
 					case "switch-space-8":
 					case "switch-space-9": {
-						// Ctrl/Cmd+1..9 直达第 N 个工作空间（主空间是 1）。
+						// Ctrl/Cmd+1..9 直达第 N 个工作空间（主空间是 1）；与点格子走同一条导航路径。
 						const index = Number(actionId.slice("switch-space-".length)) - 1;
-						jumpToWorkspace(index);
+						const state = getDefaultStore().get(spacesAtom);
+						const target = [MAIN_SPACE, ...state.spaces.map((space) => space.id)][index];
+						if (target) void switchSpace(target);
 						break;
 					}
 					case "workspace-next":
@@ -504,7 +556,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 					}
 				}
 			},
-			[openProject, navigate, setCommandMenuOpen, stepWorkspace],
+			[openProject, navigate, setCommandMenuOpen, stepWorkspace, switchSpace],
 		),
 	);
 	return {

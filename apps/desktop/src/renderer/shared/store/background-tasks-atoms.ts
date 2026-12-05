@@ -14,6 +14,11 @@ export interface BackgroundTask {
 	tail: string;
 	/** status 为 killed 时，记录终止来源（caller / agent / dispose）。 */
 	endedBy?: "caller" | "agent" | "dispose";
+	/** `detached-process`: processes a command left running, adopted by the host. */
+	kind?: "command" | "detached-process";
+	processGroupId?: number;
+	/** On a command whose leftover processes became that `detached-process` task. */
+	detachedTaskId?: string;
 }
 
 /**

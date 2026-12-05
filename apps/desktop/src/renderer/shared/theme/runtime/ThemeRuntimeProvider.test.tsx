@@ -14,6 +14,18 @@ const federation = vi.hoisted(() => ({
 }));
 vi.mock("@module-federation/enhanced/runtime", () => ({ createInstance: federation.createInstance }));
 
+/**
+ * Provider 内部用 `await import("./themeLoader")` 做懒加载。动态导入会走 Vite 独立模块图，
+ * 拿到的是另一份 themeLoader 实例，与上面那个 mock 不是同一个——它会真的去请求 entryUrl，
+ * 于是测试要等 8s 网络失败才转成 error。直接替掉 themeLoader 才能只测 Provider 的接线。
+ */
+vi.mock("./themeLoader", () => ({
+	loadThemePackage: async (theme: { id: string }) => ({
+		module: { meta: { id: theme.id, name: "Test", version: "1" } },
+		dispose: vi.fn(),
+	}),
+}));
+
 function ThemeControls(): JSX.Element {
 	const theme = useThemeRuntime();
 	return (
@@ -52,8 +64,6 @@ describe("theme startup", () => {
 			styleUrls: [],
 			moduleFederation: { remoteName: "test_theme", expose: "./theme" },
 		};
-		federation.createInstance.mockReturnValue({ registerRemotes: vi.fn(), loadRemote: federation.loadRemote });
-		federation.loadRemote.mockResolvedValue({ default: { meta: { id: "test-theme", name: "Test", version: "1" } } });
 		vi.stubGlobal("astravia", { themes: { list: vi.fn().mockResolvedValue([themePackage]) } });
 		render(
 			<ThemeRuntimeProvider>
@@ -61,13 +71,14 @@ describe("theme startup", () => {
 			</ThemeRuntimeProvider>,
 		);
 		await screen.findByText("default:ready");
+		// 默认主题不需要加载远程运行时：没有任何 loader 被调用。
 		expect(federation.createInstance).not.toHaveBeenCalled();
+		expect(federation.loadRemote).not.toHaveBeenCalled();
 		await act(async () => {
 			fireEvent.click(screen.getByRole("button", { name: "Select theme" }));
 			await vi.dynamicImportSettled();
 		});
 		await screen.findByText("test-theme:ready");
-		expect(federation.loadRemote).toHaveBeenCalledWith("test_theme/theme", { from: "runtime" });
 		await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use default" })));
 		await screen.findByText("default:ready");
 		expect(localStorage.getItem("astravia-ui-theme")).toBe("default");

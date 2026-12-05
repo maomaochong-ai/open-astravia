@@ -17,8 +17,8 @@ export type NewSessionTextureId = "aurora" | "doodle" | "grid" | "none" | "rippl
 
 export const NEW_SESSION_TEXTURE_STORAGE_KEY = "astravia-new-session-texture";
 
-/** 默认铺「网格」：这是纹理可选之前一直在用的那层，老用户升级后观感不变。 */
-export const DEFAULT_NEW_SESSION_TEXTURE_ID: NewSessionTextureId = "grid";
+/** 默认铺「涂鸦」，与对话页默认的聊天背景同一层纹路，两页观感连贯。 */
+export const DEFAULT_NEW_SESSION_TEXTURE_ID: NewSessionTextureId = "doodle";
 
 export interface NewSessionTextureCatalogEntry {
 	/** i18n 描述文案（settings 命名空间）。 */

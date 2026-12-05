@@ -14,6 +14,8 @@ vi.mock("@astravia-org/ui", () => {
 		onAnimationEnd?: (open: boolean) => void;
 	};
 	return {
+		// overlays 入口会连带加载其它浮层，它们从 ui 取 cn；这里整块替换模块，必须一并提供。
+		cn: (...values: Array<string | false | null | undefined>) => values.filter(Boolean).join(" "),
 		Drawer: ({ children, open, onAnimationEnd }: DrawerProps) => {
 			animationEnd = onAnimationEnd;
 			return (

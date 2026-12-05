@@ -78,7 +78,9 @@
 	   这一层别名只留给历史主题与 [data-message-root] 引用。 */
 	--font-content: var(--font-sans);
 	--font-serif: Georgia, serif;
-	--font-mono: "SF Mono", "Fira Code", monospace;
+	/* 代码块、diff、终端共用；与 ui-font.ts 的 MONO_FALLBACK_STACK 同一份。
+	   顺序按「真的等宽」排：中文回退字体是比例字体，排在前面会被 xterm 选中、字距散开。 */
+	--font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", "Fira Code", Menlo, Monaco, "Courier New", monospace;
 	--radius: 0.5rem;
 
 	--shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
@@ -533,6 +535,18 @@ textarea:disabled,
 	border-right-width: 1px;
 }
 
+/* Windows 上玻璃按钮组按扁平画：窗口 chrome 由 DWM 平涂，没有 macOS 那层透明与阴影做过渡，
+   深色下的内高光、投影和背景模糊会显得突兀。按钮组组件本身不判断平台，这是应用层的取舍。 */
+:root[data-platform="windows"] [data-slot="button-group"][data-variant="glass"] {
+	backdrop-filter: none;
+}
+
+/* 阴影只在深色下清：浅色玻璃本来就不加阴影，调用方自带的阴影（如启动器的浮动按钮组）要留着。 */
+:root[data-platform="windows"][data-mode="dark"] [data-slot="button-group"][data-variant="glass"] {
+	box-shadow: none;
+}
+
+
 /* 顶栏内容与 macOS 红绿灯对齐。h-11 自身居中时中线偏上，补一侧内边距把中线挪到实测位置。
    padding 记在 h-11 元素自身（border-box，总高不变），drag-region 仍覆盖整条顶栏。
    数值是照实机目测调的，要挪就改这两个。 */
@@ -834,19 +848,13 @@ textarea:focus {
 	color: var(--muted-foreground);
 }
 
-/* Streaming tail: 短语分段保留（DOM 结构供未来扩展），但统一 currentColor 不做亮度分层。
-   之前用 color-mix 做「最新短语偏暗」，半透明文字在毛玻璃窗口上透出模糊背景，
-   与全亮文字形成视觉层差（用户反馈"分层"）。去掉压暗后流式状态由文字逐字出现本身表达。 */
-.markdown-streaming-tail .streaming-chunk-recent {
-	color: currentColor;
-}
-.markdown-streaming-tail .streaming-chunk-latest {
-	color: currentColor;
+/* Streaming tail: 新放出的文字由 streaming-fade 挂平滑淡入（合成器插值），不再按短语压暗。 */
+.streaming-fade {
+	display: inline;
 }
 @media (prefers-reduced-motion: reduce) {
-	.markdown-streaming-tail .streaming-chunk-recent,
-	.markdown-streaming-tail .streaming-chunk-latest {
-		color: currentColor;
+	.streaming-fade {
+		opacity: 1;
 	}
 }
 
@@ -1417,26 +1425,6 @@ a {
 	margin-bottom: 0 !important;
 }
 
-/* Streaming tail: 逐短语渐亮（参照 Gemini 网页端）。TextBlockView 只放出已写完的短语，一次一个、
-   间隔 50~300ms 随积压变化；rehype 插件把流式末尾消息的文字按短语包成 .streaming-chunk，
-   并给最新的两个短语打上 -latest / -recent。
-   不用 CSS 动画：每个短语各跑一段淡入意味着流式全程连续出帧，而毛玻璃窗口每帧都要整窗重合成
-   （steps() 也只是打折）。改成「最新短语偏暗、次新略暗、再往前全亮」，亮度只在下一次放出短语时
-   随 React 重渲染一起变，出帧数与放出节奏完全一致，不多一帧。
-   只动 opacity：保持 inline 排版，不用 inline-block / transform，避免换行位置变化和上下跳动；
-   也不加 will-change，免得长回复里几百个片段被永久提升成合成层。 */
-.markdown-streaming-tail .streaming-chunk-recent {
-	opacity: 0.8;
-}
-.markdown-streaming-tail .streaming-chunk-latest {
-	opacity: 0.55;
-}
-@media (prefers-reduced-motion: reduce) {
-	.markdown-streaming-tail .streaming-chunk-recent,
-	.markdown-streaming-tail .streaming-chunk-latest {
-		opacity: 1;
-	}
-}
 
 /* Markdown unordered list: tree connector (matches NewSession guiding words) */
 .md-bullet-list {
@@ -1591,7 +1579,7 @@ a {
    radix 在 overlay/content 上写 data-state="open"|"closed"，关闭时 Presence
    会等动画结束再卸载，因此出场动画也能完整播放。content 的 to 态保持
    translate(-50%,-50%) 与 Tailwind 的居中类一致，动画结束后无跳动。 */
-@keyframes vetta-dialog-overlay-in {
+@keyframes astravia-dialog-overlay-in {
 	from {
 		opacity: 0;
 	}
@@ -1600,7 +1588,7 @@ a {
 	}
 }
 
-@keyframes vetta-dialog-overlay-out {
+@keyframes astravia-dialog-overlay-out {
 	from {
 		opacity: 1;
 	}
@@ -1609,7 +1597,7 @@ a {
 	}
 }
 
-@keyframes vetta-dialog-content-in {
+@keyframes astravia-dialog-content-in {
 	from {
 		opacity: 0;
 		transform: translate(-50%, -50%) scale(0.96);
@@ -1620,7 +1608,7 @@ a {
 	}
 }
 
-@keyframes vetta-dialog-content-out {
+@keyframes astravia-dialog-content-out {
 	from {
 		opacity: 1;
 		transform: translate(-50%, -50%) scale(1);
@@ -1632,11 +1620,11 @@ a {
 }
 
 [data-slot="dialog-overlay"][data-state="open"] {
-	animation: vetta-dialog-overlay-in 200ms ease-out;
+	animation: astravia-dialog-overlay-in 200ms ease-out;
 }
 
 [data-slot="dialog-overlay"][data-state="closed"] {
-	animation: vetta-dialog-overlay-out 150ms ease-in;
+	animation: astravia-dialog-overlay-out 150ms ease-in;
 }
 
 /* ─── 首次启动引导：步骤/按钮入场 ───
@@ -1663,7 +1651,7 @@ a {
 }
 
 /*
-  Safety net for DialogContent width after primitives moved to @vetta-org/ui.
+  Safety net for DialogContent width after primitives moved to @astravia-org/ui.
   Utility max-w-* / sm:max-w-* (utilities layer) still override this when present.
   Without a cap, only w-full may apply and dialogs span nearly the full viewport.
 */
@@ -1675,16 +1663,16 @@ a {
 }
 
 [data-slot="dialog-content"][data-state="open"] {
-	animation: vetta-dialog-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	animation: astravia-dialog-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-slot="dialog-content"][data-state="closed"] {
-	animation: vetta-dialog-content-out 150ms ease-in;
+	animation: astravia-dialog-content-out 150ms ease-in;
 }
 
 /* Full-screen dialog stages (e.g. the usage ticket maker): same timing as dialog-content, but the
    element fills the viewport, so it scales in place instead of from a translate(-50%, -50%) centre. */
-@keyframes vetta-dialog-stage-in {
+@keyframes astravia-dialog-stage-in {
 	from {
 		opacity: 0;
 		transform: scale(0.96);
@@ -1695,7 +1683,7 @@ a {
 	}
 }
 
-@keyframes vetta-dialog-stage-out {
+@keyframes astravia-dialog-stage-out {
 	from {
 		opacity: 1;
 		transform: scale(1);
@@ -1707,11 +1695,11 @@ a {
 }
 
 [data-slot="dialog-stage"][data-state="open"] {
-	animation: vetta-dialog-stage-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	animation: astravia-dialog-stage-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-slot="dialog-stage"][data-state="closed"] {
-	animation: vetta-dialog-stage-out 150ms ease-in;
+	animation: astravia-dialog-stage-out 150ms ease-in;
 }
 
 @media (prefers-reduced-motion: reduce) {

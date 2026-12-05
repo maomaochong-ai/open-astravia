@@ -20,7 +20,7 @@ function setWindowWidth(width: number): void {
 }
 
 /**
- * 模块加载时就会读取持久化的宽度意图，所以每个用例都重新导入一次，
+ * 模块加载时就会读取持久化的宽度，所以每个用例都重新导入一次，
  * 以便在导入前预置 localStorage 与窗口宽度。
  */
 async function loadAtoms() {
@@ -28,140 +28,203 @@ async function loadAtoms() {
 	return await import("./activity-atoms");
 }
 
-/** 该窗口宽度下面板能达到的最大宽度（= 窗口宽 - 常驻侧栏 220 - 聊天区最小宽 384）。 */
+/** 该窗口宽度下面板能达到的最大宽度（= 窗口宽 - 聊天区最小宽 384）。 */
 function maxAt(windowWidth: number): number {
-	return windowWidth - 220 - 384;
+	return windowWidth - 384;
 }
 
-/**
- * 侧栏占位宽度由活动面板模型在挂载时写入；atom 层的用例直接写 220（默认侧栏宽度），
- * 等价于「侧栏常驻在左栏」。
- */
-function createPanelStore(atoms: typeof import("./activity-atoms")) {
+const CANVAS = "plugin:astravia-ui-design:canvas";
+
+/** 准备一个注册了画布（默认拉满）的面板，选中卡由参数决定。 */
+async function panel(initialTab = "todo") {
+	const atoms = await loadAtoms();
 	const store = createStore();
-	store.set(atoms.setActivityPanelSidebarReserveAtom, 220);
-	return store;
+	store.set(atoms.setActivityTabDefaultWidthAtom, { tab: CANVAS, width: "max" });
+	store.set(atoms.setActivityPanelWidthTabAtom, initialTab);
+	const show = (tab: string) => store.set(atoms.setActivityPanelWidthTabAtom, tab);
+	const width = () => store.get(atoms.activityPanelWidthAtom);
+	/** 用户拖动分隔条到 px 并松手。 */
+	const drag = (px: number) => {
+		store.set(atoms.setTransientActivityPanelWidthAtom, px);
+		store.set(atoms.activityPanelWidthAtom, px);
+	};
+	return { atoms, store, show, width, drag };
 }
 
-describe("活动面板宽度意图", () => {
+describe("宽度跟着标签卡走（场景表）", () => {
 	beforeEach(() => {
 		installStorage();
 		setWindowWidth(1200);
 	});
 
-	it('写入 "max" 后，窗口变宽时面板宽度跟着变大', async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
+	it("1. 画布拉满之后，别处打开待办仍是默认 360", async () => {
+		const { show, width } = await panel(CANVAS);
+		expect(width()).toBe(maxAt(1200));
+		show("todo");
+		expect(width()).toBe(360);
+	});
 
+	it("2/3. 同一面板里画布与待办来回切，各用各的宽度", async () => {
+		const { show, width } = await panel("todo");
+		show(CANVAS);
+		expect(width()).toBe(maxAt(1200));
+		show("todo");
+		expect(width()).toBe(360);
+		show(CANVAS);
+		expect(width()).toBe(maxAt(1200));
+	});
+
+	it("4. 把画布拖窄只记在画布上，普通卡不受影响", async () => {
+		const { show, width, drag } = await panel(CANVAS);
+		drag(700);
+		show("todo");
+		expect(width()).toBe(360);
+		show(CANVAS);
+		expect(width()).toBe(700);
+	});
+
+	it("5. 内置浏览器默认拉满，切回别的卡恢复各自宽度", async () => {
+		const { show, width } = await panel("todo");
+		show("browser");
+		expect(width()).toBe(maxAt(1200));
+		show("todo");
+		expect(width()).toBe(360);
+	});
+
+	it("6. 自己把普通卡拖宽算偏好：所有普通卡共用、重新加载后仍在", async () => {
+		const first = await panel("todo");
+		first.drag(800);
+		first.show("plan");
+		expect(first.width()).toBe(800);
+		first.show(CANVAS);
+		expect(first.width()).toBe(maxAt(1200));
+
+		const reloaded = await panel("todo");
+		expect(reloaded.width()).toBe(800);
+	});
+
+	it("7/8. 双击分隔条：当前这张卡回到它的默认宽度，别的卡不变", async () => {
+		const { atoms, store, show, width, drag } = await panel("todo");
+		drag(800);
+		show(CANVAS);
+		drag(600);
+
+		store.set(atoms.resetActivityPanelWidthAtom);
+		expect(width()).toBe(maxAt(1200));
+		show("todo");
+		expect(width()).toBe(800);
+		store.set(atoms.resetActivityPanelWidthAtom);
+		expect(width()).toBe(360);
+	});
+
+	it("9. 重新加载后每张卡保留用户拖出的宽度，没拖过的用默认", async () => {
+		const first = await panel(CANVAS);
+		first.drag(640);
+		const reloaded = await panel("todo");
+		expect(reloaded.width()).toBe(360);
+		reloaded.show(CANVAS);
+		expect(reloaded.width()).toBe(640);
+	});
+
+	it("14. 插件给的默认宽度不改用户宽度；用户拖过就以用户为准", async () => {
+		const { atoms, store, show, width, drag } = await panel(CANVAS);
+		drag(700);
+		// 插件每次打开都重申默认宽度（activate 重放、工具调用）：不该冲掉用户的 700。
+		store.set(atoms.setActivityTabDefaultWidthAtom, { tab: CANVAS, width: "max" });
+		expect(width()).toBe(700);
+		show("todo");
+		expect(width()).toBe(360);
+	});
+});
+
+describe("临时宽度（标签卡内部切换模式）", () => {
+	beforeEach(() => {
+		installStorage();
+		setWindowWidth(1200);
+	});
+
+	it("只作用于当前卡，切走即失效，不落盘、不改用户宽度", async () => {
+		const { atoms, store, show, width } = await panel("git");
+		store.set(atoms.setActivityPanelWidthAtom, "max");
+		expect(width()).toBe(maxAt(1200));
+		show("todo");
+		expect(width()).toBe(360);
+		show("git");
+		expect(width()).toBe(360);
+		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTHS_STORAGE_KEY)).toBeNull();
+	});
+
+	it("可以先给还没选中的卡定好，切过去才生效（文件预览从聊天附件打开）", async () => {
+		const { atoms, store, show, width } = await panel(CANVAS);
+		store.set(atoms.setActivityTabTransientWidthAtom, { tab: "file", width: "max" });
+		show("file");
+		expect(width()).toBe(maxAt(1200));
+		store.set(atoms.setActivityTabTransientWidthAtom, { tab: "file", width: null });
+		expect(width()).toBe(360);
+	});
+
+	it("用户拖动压过当前卡的临时宽度", async () => {
+		const { atoms, store, width, drag } = await panel("git");
+		store.set(atoms.setActivityPanelWidthAtom, "max");
+		drag(500);
+		expect(width()).toBe(500);
+		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "fixed", px: 500 });
+	});
+
+	it("tab 拖拽期间挂起，结束时只应用最后一次请求", async () => {
+		const { atoms, store, width } = await panel("git");
+		store.set(atoms.setActivityPanelTabDraggingAtom, true);
+		store.set(atoms.setActivityPanelWidthAtom, 600);
+		store.set(atoms.setActivityPanelWidthAtom, "max");
+		expect(width()).toBe(360);
+
+		store.set(atoms.setActivityPanelTabDraggingAtom, false);
+		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "max" });
+	});
+});
+
+describe("窗口尺寸与阈值", () => {
+	beforeEach(() => {
+		installStorage();
+		setWindowWidth(1200);
+	});
+
+	it("拉满的卡跟着窗口涨落", async () => {
+		const { atoms, store, width } = await panel(CANVAS);
 		setWindowWidth(1600);
 		store.set(atoms.syncActivityPanelWidthToWindowAtom, 1600);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1600));
-
+		expect(width()).toBe(maxAt(1600));
 		setWindowWidth(900);
 		store.set(atoms.syncActivityPanelWidthToWindowAtom, 900);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(900));
-	});
-
-	it("侧栏常驻：占位宽度变化时面板让位，但不改写宽度意图", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
-
-		// 手动收起侧栏：可用宽度变大，拉满态跟着变宽。
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 0);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(1200 - 384);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "max" });
-
-		// 展开回来：面板让出侧栏宽度，而不是把侧栏挤走。
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 220);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
-
-		// 固定宽度同理：窗口放到 1400（上限 796 / 1016），能看出「夹紧」与「回到原值」两侧。
-		setWindowWidth(1400);
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 220);
-		store.set(atoms.setActivityPanelWidthAtom, 1000);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(1400 - 220 - 384);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "fixed", px: 1000 });
-
-		// 收起侧栏后可用宽度回到 1016，固定宽度回到用户原值（就是这里丢了意图）。
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 0);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(1000);
-	});
-
-	it("占位宽度没变时不重解析（避免每轮渲染白白重算）", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
-
-		// 窗口变小但还没人驱动同步：重复写同一个占位必须 no-op，宽度保持不变。
-		setWindowWidth(800);
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 220);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
-
-		// 占位真的变了才按当下窗口重解析。
-		store.set(atoms.setActivityPanelSidebarReserveAtom, 0);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(800 - 384);
-	});
-
-	it("用户拖动分隔条即退出拉满态，之后不再跟随窗口", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "max" });
-
-		store.set(atoms.setTransientActivityPanelWidthAtom, 500);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "fixed", px: 500 });
-
-		setWindowWidth(1600);
-		store.set(atoms.syncActivityPanelWidthToWindowAtom, 1600);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(500);
+		expect(width()).toBe(maxAt(900));
 	});
 
 	it("固定宽度在窗口变窄时夹紧、变宽时回到用户指定的宽度", async () => {
 		setWindowWidth(1600);
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, 900);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(900);
-
+		const { atoms, store, width, drag } = await panel("todo");
+		drag(900);
 		setWindowWidth(1000);
 		store.set(atoms.syncActivityPanelWidthToWindowAtom, 1000);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1000));
-
+		expect(width()).toBe(maxAt(1000));
 		setWindowWidth(1600);
 		store.set(atoms.syncActivityPanelWidthToWindowAtom, 1600);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(900);
+		expect(width()).toBe(900);
 	});
 
-	it("持久化的是意图：拉满存哨兵值，固定宽度存像素", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTH_STORAGE_KEY)).toBe("max");
-
-		store.set(atoms.activityPanelWidthAtom, 480);
-		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTH_STORAGE_KEY)).toBe("480");
-	});
-
-	it("拖拽中的瞬时宽度不落盘，拖拽结束才写入最终值", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, 480);
-		store.set(atoms.setTransientActivityPanelWidthAtom, (prev) => prev + 60);
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(540);
-		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTH_STORAGE_KEY)).toBe("480");
-
+	it("拖拽中的瞬时宽度不落盘，松手才记下", async () => {
+		const { atoms, store, width } = await panel("todo");
+		store.set(atoms.setTransientActivityPanelWidthAtom, 540);
+		expect(width()).toBe(540);
+		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTHS_STORAGE_KEY)).toBeNull();
 		store.set(atoms.persistActivityPanelWidthAtom);
-		expect(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTH_STORAGE_KEY)).toBe("540");
+		expect(JSON.parse(localStorage.getItem(atoms.ACTIVITY_PANEL_WIDTHS_STORAGE_KEY) ?? "{}")).toEqual({
+			shared: 540,
+		});
 	});
 
 	it("预览可用状态只在跨过宽度阈值时通知内容消费者", async () => {
 		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
+		const store = createStore();
 		const changes: boolean[] = [];
 		const unsubscribe = store.sub(atoms.activityPanelPreviewAvailableAtom, () => {
 			changes.push(store.get(atoms.activityPanelPreviewAvailableAtom));
@@ -182,44 +245,36 @@ describe("活动面板宽度意图", () => {
 	});
 });
 
-describe("tab 拖拽期间的宽度请求", () => {
-	beforeEach(() => {
-		installStorage();
-		setWindowWidth(1200);
-	});
-
-	it("拖拽中挂起，结束时只应用最后一次请求，且拉满态照样生效", async () => {
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		store.set(atoms.setActivityPanelWidthAtom, 480);
-
-		store.set(atoms.setActivityPanelTabDraggingAtom, true);
-		store.set(atoms.setActivityPanelWidthAtom, 600);
-		store.set(atoms.setActivityPanelWidthAtom, "max");
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(480);
-
-		store.set(atoms.setActivityPanelTabDraggingAtom, false);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "max" });
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1200));
-	});
-});
-
-describe("历史 localStorage 记录", () => {
-	it("旧版存的裸数字仍按固定宽度读入", async () => {
+describe("改版前的记录", () => {
+	it("旧版存的像素宽度迁移成普通卡的用户宽度", async () => {
 		installStorage({ "astravia-activity-panel-width": "820" });
 		setWindowWidth(1600);
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "fixed", px: 820 });
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(820);
+		const { show, width } = await panel("todo");
+		expect(width()).toBe(820);
+		show(CANVAS);
+		expect(width()).toBe(maxAt(1600));
 	});
 
-	it('"max" 哨兵值读回拉满态，并按当前窗口求值', async () => {
+	// 旧版的「拉满」几乎都是画布、浏览器替用户设的，带过来正是这次要修的问题。
+	it('旧版的 "max" 不迁移，普通卡回到默认宽度', async () => {
 		installStorage({ "astravia-activity-panel-width": "max" });
 		setWindowWidth(1600);
-		const atoms = await loadAtoms();
-		const store = createPanelStore(atoms);
-		expect(store.get(atoms.activityPanelWidthModeAtom)).toEqual({ kind: "max" });
-		expect(store.get(atoms.activityPanelWidthAtom)).toBe(maxAt(1600));
+		const { width } = await panel("todo");
+		expect(width()).toBe(360);
+	});
+
+	it("新记录已存在时不再看旧记录", async () => {
+		installStorage({
+			"astravia-activity-panel-width": "820",
+			"astravia-activity-panel-widths.v1": JSON.stringify({ shared: 500 }),
+		});
+		const { width } = await panel("todo");
+		expect(width()).toBe(500);
+	});
+
+	it("新记录损坏时按默认宽度开始", async () => {
+		installStorage({ "astravia-activity-panel-widths.v1": "{oops" });
+		const { width } = await panel("todo");
+		expect(width()).toBe(360);
 	});
 });

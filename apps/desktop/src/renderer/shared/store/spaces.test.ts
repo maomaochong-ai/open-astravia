@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_SPACES, MAIN_SPACE, reorderSpace, SPACE_ICON_VALUES, type SpaceState } from "./spaces";
+import { INITIAL_SPACES, MAIN_SPACE, readSpaces, reorderSpace, SPACE_ICON_VALUES, type SpaceState } from "./spaces";
 import { migrateLegacyWorkspaces } from "./spaces-migration";
 
 /**
- * 旧版「自研分组」配置到上游同构 SpaceState 的迁移。
+ * 旧版「自研分组」配置到参照实现同构 SpaceState 的迁移。
  *
  * 三种结局：空新配置 + 有旧数据 → 迁移；新配置已有内容 → 不动（避免覆盖用户后来做的改动）；
  * 旧数据坏了 → 不动。
@@ -94,5 +94,32 @@ describe("工作空间排序", () => {
 		};
 		expect(reorderSpace(state, "gone", "a")).toBe(state);
 		expect(reorderSpace(state, "a", "gone")).toBe(state);
+	});
+});
+
+describe("工作空间配置读取", () => {
+	it("保留不认识的图标并回退为文件夹，不丢掉整个空间", () => {
+		// 空间数据跨安装共享：丢掉会在下次保存时把它从共享存储里删掉。
+		const state = readSpaces({
+			spaces: [
+				{ id: "future", name: "未来版本", icon: { kind: "solar", value: "hologram" } },
+				{ id: "named", name: "  " },
+			],
+			projects: { "/work/a": "future", "/work/b": "named" },
+		});
+
+		expect(state.spaces).toEqual([{ id: "future", name: "未来版本", icon: { kind: "solar", value: "folder" } }]);
+		expect(state.projects).toEqual({ "/work/a": "future" });
+	});
+
+	it("丢弃指向已不存在空间的归属，选中项失效时回到主空间", () => {
+		const state = readSpaces({
+			spaces: [{ id: "keep", name: "保留", icon: { kind: "solar", value: "star" } }],
+			projects: { "/work/a": "keep", "/work/b": "gone" },
+			selected: "gone",
+		});
+
+		expect(state.projects).toEqual({ "/work/a": "keep" });
+		expect(state.selected).toBe(MAIN_SPACE);
 	});
 });

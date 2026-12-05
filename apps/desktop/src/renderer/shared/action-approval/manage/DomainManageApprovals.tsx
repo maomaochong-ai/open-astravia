@@ -55,6 +55,7 @@ import {
 	SkillsSetEnabledApproval,
 	SkillsUninstallApproval,
 } from "./skills";
+import { StorageCleanApproval } from "./storage";
 import {
 	UpdaterCancelApproval,
 	UpdaterCheckApproval,
@@ -139,6 +140,8 @@ export function DomainManageApprovals(): JSX.Element {
 			<WebhookSendApproval />
 
 			<DownloadsCancelApproval />
+
+			<StorageCleanApproval />
 
 			<UpdaterCheckApproval />
 			<UpdaterDownloadApproval />

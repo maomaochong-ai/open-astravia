@@ -26,7 +26,7 @@ interface UserBubbleAppearance {
 }
 
 const STORAGE_KEY = "astravia-user-bubble-appearance";
-const DEFAULT_APPEARANCE: UserBubbleAppearance = { shape: "default", color: "default", weight: "default" };
+const DEFAULT_APPEARANCE: UserBubbleAppearance = { shape: "default", color: "default", weight: "medium" };
 
 export function isUserBubbleShape(value: unknown): value is UserBubbleShape {
 	return USER_BUBBLE_SHAPES.some((shape) => shape === value);
@@ -59,7 +59,7 @@ function readAppearance(): UserBubbleAppearance {
 			return {
 				shape: "shape" in value && isUserBubbleShape(value.shape) ? value.shape : "default",
 				color: "color" in value && isUserBubbleColorChoice(value.color) ? value.color : "default",
-				weight: "weight" in value && isUserBubbleWeight(value.weight) ? value.weight : "default",
+				weight: "weight" in value && isUserBubbleWeight(value.weight) ? value.weight : DEFAULT_APPEARANCE.weight,
 			};
 		}
 	} catch {

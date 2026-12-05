@@ -15,6 +15,8 @@
 import { deriveAttachments, type InputSegment, parseInputSegments } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
 import { atom, getDefaultStore } from "jotai";
+import type { BrowserCapture } from "../../../shared/browser-capture";
+import { browserCapturesAtom } from "./browser-capture-atoms";
 import {
 	type AppshotAttachment,
 	appshotAttachmentAtom,
@@ -42,6 +44,8 @@ export interface SessionInputDraft {
 	/** Structured editor snapshot; absent on legacy/programmatic text-only drafts. */
 	segments?: InputSegment[];
 	appshot: AppshotAttachment | null;
+	/** 草稿里待发送的浏览器截图（含用户写过的说明）。 */
+	captures?: BrowserCapture[];
 }
 
 /** sessionPath 或 `new:${cwd}` → 未发送草稿。 */
@@ -100,6 +104,7 @@ export function captureSessionInputDraft(): SessionInputDraft {
 	return {
 		text: store.get(inputValueAtom),
 		segments: store.get(inputSegmentsAtom),
+		captures: store.get(browserCapturesAtom),
 		appshot: store.get(appshotAttachmentAtom),
 	};
 }
@@ -109,6 +114,7 @@ export function applySessionInputDraft(draft: SessionInputDraft): void {
 	store.set(inputSegmentsAtom, draft.segments ?? parseInputSegments(draft.text).segments);
 	store.set(inputValueAtom, draft.text);
 	store.set(appshotAttachmentAtom, draft.appshot);
+	store.set(browserCapturesAtom, draft.captures ?? []);
 	// 附图已并入文本 token；旧 atom 仅兜底清空，避免串会话。
 	store.set(attachedImagesAtom, []);
 	// 无编辑器时也要从文本还原 @ 文件，避免发送链路读到上一会话残留。
@@ -137,6 +143,7 @@ export function persistSessionInputDraft(key: string, draft: SessionInputDraft):
 	if (
 		existing &&
 		existing.text === draft.text &&
+		existing.captures === draft.captures &&
 		existing.segments === draft.segments &&
 		existing.appshot === draft.appshot
 	) {

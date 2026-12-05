@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { pathBasename } from "../lib/utils";
+import { isSubPath, pathBasename, pathJoin } from "../lib/utils";
 import {
 	ACTIVITY_PANEL_DEFAULT_WIDTH,
 	ACTIVITY_PANEL_PREVIEW_MIN_WIDTH,
@@ -132,6 +132,26 @@ export const openFileInActivityWorkspaceAtom = atom(null, (_get, set, input: { w
 function contextShowsPath(ctx: FilePreviewContext | null, path: string): boolean {
 	return ctx?.items.some((item) => item.path === path) ?? false;
 }
+
+/**
+ * 重命名 / 移动之后，把内嵌预览里落在被搬走子树下的条目换到新路径。
+ *
+ * 不跟着搬的话，预览还按旧路径去读，改名前正开着的文件当场变成读不到。
+ */
+export const remapInlineFilePreviewPathAtom = atom(null, (get, set, move: { from: string; to: string }) => {
+	const ctx = get(inlineFilePreviewContextAtom);
+	if (!ctx) return;
+	let changed = false;
+	const items = ctx.items.map((item) => {
+		const path = item.path;
+		if (path === undefined) return item;
+		if (path !== move.from && !isSubPath(path, move.from)) return item;
+		changed = true;
+		const next = path === move.from ? move.to : pathJoin(move.to, path.slice(move.from.length + 1));
+		return { ...item, path: next, name: pathBasename(next) };
+	});
+	if (changed) set(inlineFilePreviewContextAtom, { ...ctx, items });
+});
 
 /**
  * 在「正在显示这段源文件」的那个预览面里打开它引用的文件（markdown 内部引用）。

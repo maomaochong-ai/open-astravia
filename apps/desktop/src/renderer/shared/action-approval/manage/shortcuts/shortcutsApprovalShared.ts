@@ -1,5 +1,11 @@
 import { formatShortcut } from "@shared/lib/platform";
-import { isShortcutActionId, SHORTCUT_ACTIONS, type ShortcutActionId } from "@/shared/shortcuts";
+import {
+	isCustomizableShortcutActionId as isShortcutActionId,
+	CUSTOMIZABLE_SHORTCUT_ACTIONS as SHORTCUT_ACTIONS,
+	type CustomizableShortcutActionId as ShortcutActionId,
+} from "@/shared/shortcuts";
+
+// 审批卡只涉及可自定义的动作；固定的工作空间切换键（Ctrl+1~9）不出现在这里。
 
 export const SHORTCUTS_APPROVAL_ICON = "icon-[mdi--keyboard-outline]";
 export const QUICK_PANEL_APPROVAL_ICON = "icon-[mdi--lightning-bolt-outline]";

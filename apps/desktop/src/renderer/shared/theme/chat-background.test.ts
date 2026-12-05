@@ -18,20 +18,20 @@ beforeEach(() => {
 });
 
 describe("聊天背景", () => {
-	it("没选过时是「无」，选过之后读回选的那档", () => {
-		expect(getStoredChatBackgroundId()).toBe("none");
-		expect(DEFAULT_CHAT_BACKGROUND_ID).toBe("none");
-
-		setStoredChatBackgroundId("doodle");
-
+	it("没选过时是「涂鸦」，选过之后读回选的那档", () => {
 		expect(getStoredChatBackgroundId()).toBe("doodle");
+		expect(DEFAULT_CHAT_BACKGROUND_ID).toBe("doodle");
+
+		setStoredChatBackgroundId("none");
+
+		expect(getStoredChatBackgroundId()).toBe("none");
 	});
 
-	it("存了别处写进来的脏值时回落到「无」，而不是画不出东西", () => {
+	it("存了别处写进来的脏值时回落到默认的「涂鸦」，而不是画不出东西", () => {
 		window.localStorage.setItem("astravia-chat-background", "not-a-background");
 
 		expect(isChatBackgroundId("not-a-background")).toBe(false);
-		expect(getStoredChatBackgroundId()).toBe("none");
+		expect(getStoredChatBackgroundId()).toBe("doodle");
 	});
 
 	it("目录与实现表逐项对齐：漏挂组件的那档在设置页点得到却画不出东西", () => {

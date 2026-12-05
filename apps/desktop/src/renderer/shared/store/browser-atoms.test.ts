@@ -2,7 +2,7 @@
 
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
-import { activityPanelOpenAtom, activityPanelTabByProjectAtom, attachedPluginTabsAtom } from "./activity-atoms";
+import { activityPanelOpenAtom, activityPanelTabByProjectAtom, hiddenActivityTabsAtom } from "./activity-atoms";
 import { browserUrlByWorkspaceAtom, openUrlInActivityWorkspaceAtom } from "./browser-atoms";
 
 describe("workspace browser state", () => {
@@ -18,20 +18,16 @@ describe("workspace browser state", () => {
 		expect(store.get(activityPanelOpenAtom)).toBe(true);
 	});
 
-	it("attaches the builtin browser tab so the preview has somewhere to show up", () => {
+	// 浏览器页签可以被关进「+」；点链接又把它带回来，否则面板打开了却没有这个页签。
+	it("restores a hidden browser tab when a URL is opened", () => {
 		const store = createStore();
-		store.set(openUrlInActivityWorkspaceAtom, { workspaceId: "/repo", url: "https://example.com" });
+		store.set(hiddenActivityTabsAtom, new Map([["agent-team:delivery", ["browser", "todo"]]]));
 
-		expect(store.get(attachedPluginTabsAtom).get("/repo")).toEqual(["browser"]);
-	});
+		store.set(openUrlInActivityWorkspaceAtom, {
+			workspaceId: "agent-team:delivery",
+			url: "https://example.com/team",
+		});
 
-	it("leaves the attach record untouched when the tab is already attached", () => {
-		const store = createStore();
-		const before = new Map([["/repo", ["browser"]]]);
-		store.set(attachedPluginTabsAtom, before);
-
-		store.set(openUrlInActivityWorkspaceAtom, { workspaceId: "/repo", url: "https://example.com/next" });
-
-		expect(store.get(attachedPluginTabsAtom)).toBe(before);
+		expect(store.get(hiddenActivityTabsAtom).get("agent-team:delivery")).toEqual(["todo"]);
 	});
 });

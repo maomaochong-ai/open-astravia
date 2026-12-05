@@ -12,6 +12,7 @@ import type {
 import type { InputSegment } from "@shared/lib/input-tokens";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
+import type { BrowserCapture } from "../../../shared/browser-capture";
 import type { LastActiveSession } from "./last-active-session-storage";
 import { LAST_ACTIVE_SESSION_STORAGE_KEY, readLastActiveSession } from "./last-active-session-storage";
 import { runningSessionPathsAtom } from "./running-sessions-atoms";
@@ -394,6 +395,12 @@ export const pendingMcpElicitationsAtom = atom<Record<string, DesktopMcpElicitat
  * 隐藏、切回恢复；纯内存态，不持久化。首条同时作为 InputBar placeholder。
  */
 export const promptSuggestionsAtom = atom<Record<string, string[]>>({});
+/**
+ * 输入框里那条预测（第一条）已被放弃的会话：记下当时那组预测的数组引用。
+ * 用户打字、按 Esc 或按 Tab 填入后，这一组的第一条不再出现在输入框里；
+ * 新一轮预测会换一个新数组，自然重新显示，不需要另外清理。
+ */
+export const promptSuggestionDismissedAtom = atom<Record<string, readonly string[]>>({});
 
 /**
  * 输入预测「生成中」状态，按会话 runtimeId 索引。生成调用在飞时为 true，
@@ -505,6 +512,8 @@ export interface OpenSessionOptions {
 
 /** Immutable input captured before a new session has a runtimeId. */
 export interface StagedSendInput {
+	/** 这条消息随行的浏览器截图（已固定图片，不含草稿态）。 */
+	browserCaptures?: BrowserCapture[];
 	/** Draft scope that owned the input when the user submitted it. */
 	draftKey: string | null;
 	rawText: string;
@@ -515,6 +524,8 @@ export interface StagedSendInput {
 	mentionedFiles: MentionedFile[];
 	appshot: AppshotAttachment | null;
 	selectedModel: string | null;
+	/** Image support of `selectedModel`, captured with it so a later model switch cannot change the payload. */
+	modelSupportsImages?: boolean;
 	optimisticMessage: ConversationUserMessageViewModel;
 }
 
@@ -548,6 +559,8 @@ export interface SendMessageOptions {
 	source?: "plugin";
 	/** New-session input already rendered optimistically before runtime creation. */
 	stagedInput?: StagedSendInput;
+	/** Identifies staged input whose owner is the newly-created session draft. */
+	stagedInputOrigin?: "new-session";
 	/** 用户发送意图：Ctrl+Enter 走 steer，Enter 走 followUp。 */
 	streamingBehavior?: "steer" | "followUp";
 }

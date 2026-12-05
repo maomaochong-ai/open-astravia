@@ -42,7 +42,10 @@ export const ACTIVITY_PANEL_MIN_CHAT_AREA = 384;
  */
 export const ACTIVITY_PANEL_PREVIEW_MIN_WIDTH = 520;
 
+/** 改版前的单一宽度记录。只在首次读取时迁移一次，之后不再写。 */
 export const ACTIVITY_PANEL_WIDTH_STORAGE_KEY = "astravia-activity-panel-width";
+/** 按标签卡区分的「用户拖出的宽度」。 */
+export const ACTIVITY_PANEL_WIDTHS_STORAGE_KEY = "astravia-activity-panel-widths.v1";
 
 /**
  * 当前窗口宽度下，活动面板能占据的最大宽度。
@@ -61,31 +64,68 @@ export function activityPanelMaxWidth(windowWidth: number, sidebarReserve = 0): 
  */
 export type ActivityPanelWidthMode = { kind: "fixed"; px: number } | { kind: "max" };
 
-/** localStorage 里 `max` 意图的哨兵值；其余情况仍写裸数字，兼容历史记录。 */
-const PERSISTED_MAX_WIDTH = "max";
+/**
+ * 宽度怎么决定（按当前选中的停靠标签卡）：
+ *
+ * 1. **临时宽度**：标签卡内部切换模式时要的宽度（文件预览展开、git 图谱、插件
+ *    `setActivityPanelWidth`）。只属于这张卡，切走就失效，不落盘。
+ * 2. **用户拖出的宽度**：普通标签卡共用一份（`shared`），声明了默认宽度的「宽内容」卡
+ *    （画布、浏览器……）各记一份。只有用户拖动分隔条会写它，跳会话、跳项目、重启都保留。
+ * 3. **标签卡的默认宽度**：注册时声明或插件 `openActivityTab(width)` 给出，没拖过时用它。
+ * 4. 都没有：{@link ACTIVITY_PANEL_DEFAULT_WIDTH}。
+ *
+ * 这样内容要求的宽度（画布要拉满）永远不会覆盖用户的设置，也不会带到别的标签卡、别的会话。
+ * 双击分隔条清掉当前卡的 2 与 1，回到默认。
+ */
+export const SHARED_ACTIVITY_PANEL_WIDTH_KEY = "shared";
 
-function readPersistedWidthMode(): ActivityPanelWidthMode {
-	try {
-		const raw = localStorage.getItem(ACTIVITY_PANEL_WIDTH_STORAGE_KEY);
-		if (raw == null) return { kind: "fixed", px: ACTIVITY_PANEL_DEFAULT_WIDTH };
-		if (raw === PERSISTED_MAX_WIDTH) return { kind: "max" };
-		const value = Number(raw);
-		if (!Number.isFinite(value)) return { kind: "fixed", px: ACTIVITY_PANEL_DEFAULT_WIDTH };
-		return { kind: "fixed", px: Math.max(ACTIVITY_PANEL_MIN_WIDTH, value) };
-	} catch {
-		return { kind: "fixed", px: ACTIVITY_PANEL_DEFAULT_WIDTH };
-	}
+/** localStorage 里 `max` 意图的哨兵值。 */
+const PERSISTED_MAX_WIDTH = "max";
+const DEFAULT_WIDTH_MODE: ActivityPanelWidthMode = { kind: "fixed", px: ACTIVITY_PANEL_DEFAULT_WIDTH };
+
+function parsePersistedMode(raw: unknown): ActivityPanelWidthMode | null {
+	if (raw === PERSISTED_MAX_WIDTH) return { kind: "max" };
+	const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+	if (!Number.isFinite(value)) return null;
+	return { kind: "fixed", px: Math.max(ACTIVITY_PANEL_MIN_WIDTH, value) };
 }
 
-function persistWidthMode(mode: ActivityPanelWidthMode): void {
+function readPersistedWidthPrefs(): Map<string, ActivityPanelWidthMode> {
+	const prefs = new Map<string, ActivityPanelWidthMode>();
 	try {
-		localStorage.setItem(
-			ACTIVITY_PANEL_WIDTH_STORAGE_KEY,
-			mode.kind === "max" ? PERSISTED_MAX_WIDTH : String(mode.px),
-		);
+		const raw = localStorage.getItem(ACTIVITY_PANEL_WIDTHS_STORAGE_KEY);
+		if (raw != null) {
+			const parsed: unknown = JSON.parse(raw);
+			if (parsed && typeof parsed === "object") {
+				for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+					const mode = parsePersistedMode(value);
+					if (mode) prefs.set(key, mode);
+				}
+			}
+			return prefs;
+		}
+		// 迁移旧的单一记录：只认具体像素。旧版里「拉满」几乎都是画布、浏览器替用户设的，
+		// 不是用户的偏好，带过来正是这次要修的问题。
+		const legacy = parsePersistedMode(localStorage.getItem(ACTIVITY_PANEL_WIDTH_STORAGE_KEY));
+		if (legacy?.kind === "fixed") prefs.set(SHARED_ACTIVITY_PANEL_WIDTH_KEY, legacy);
+	} catch {
+		// 损坏或不可用：按默认宽度开始。
+	}
+	return prefs;
+}
+
+function persistWidthPrefs(prefs: ReadonlyMap<string, ActivityPanelWidthMode>): void {
+	try {
+		const record: Record<string, number | string> = {};
+		for (const [key, mode] of prefs) record[key] = mode.kind === "max" ? PERSISTED_MAX_WIDTH : mode.px;
+		localStorage.setItem(ACTIVITY_PANEL_WIDTHS_STORAGE_KEY, JSON.stringify(record));
 	} catch {
 		// ignore quota / private mode
 	}
+}
+
+function toWidthMode(width: number | "max"): ActivityPanelWidthMode {
+	return width === "max" ? { kind: "max" } : { kind: "fixed", px: width };
 }
 
 /** 把意图落到当前窗口下的实际像素宽度。 */
@@ -104,7 +144,32 @@ function sameWidthMode(a: ActivityPanelWidthMode, b: ActivityPanelWidthMode): bo
 	return b.kind === "fixed" && a.px === b.px;
 }
 
-const initialWidthMode = readPersistedWidthMode();
+/** 内置的「宽内容」标签卡。插件卡在注册（`defaultWidth`）或 `openActivityTab(width)` 时登记。 */
+const BUILTIN_TAB_DEFAULT_WIDTHS: ReadonlyArray<[string, ActivityPanelWidthMode]> = [["browser", { kind: "max" }]];
+
+const initialWidthPrefs = readPersistedWidthPrefs();
+const widthPrefsAtom = atom<Map<string, ActivityPanelWidthMode>>(initialWidthPrefs);
+const tabDefaultWidthsAtom = atom<Map<string, ActivityPanelWidthMode>>(new Map(BUILTIN_TAB_DEFAULT_WIDTHS));
+/** 当前决定面板宽度的停靠标签卡（由挂载中的面板上报）。 */
+const widthTabAtom = atom<string | null>(null);
+const transientWidthAtom = atom<{ tab: string; mode: ActivityPanelWidthMode } | null>(null);
+
+/** 这张卡的「用户拖出的宽度」记在哪：宽内容卡各记一份，其余共用。 */
+function widthKeyOf(get: Getter, tab: string | null): string {
+	return tab !== null && get(tabDefaultWidthsAtom).has(tab) ? tab : SHARED_ACTIVITY_PANEL_WIDTH_KEY;
+}
+
+function resolveCurrentMode(get: Getter): ActivityPanelWidthMode {
+	const tab = get(widthTabAtom);
+	const transient = get(transientWidthAtom);
+	if (transient && transient.tab === tab) return transient.mode;
+	const pref = get(widthPrefsAtom).get(widthKeyOf(get, tab));
+	if (pref) return pref;
+	return (tab !== null ? get(tabDefaultWidthsAtom).get(tab) : undefined) ?? DEFAULT_WIDTH_MODE;
+}
+
+/** 启动时还没有选中的卡：先按共用宽度排版，面板挂载上报选中卡后再重算。 */
+const initialWidthMode = initialWidthPrefs.get(SHARED_ACTIVITY_PANEL_WIDTH_KEY) ?? DEFAULT_WIDTH_MODE;
 
 /** Internal primitive stores; public API is {@link activityPanelWidthAtom} / {@link activityPanelWidthModeAtom}. */
 const activityPanelWidthModeBaseAtom = atom<ActivityPanelWidthMode>(initialWidthMode);
@@ -136,12 +201,30 @@ export const syncActivityPanelPreviewAvailabilityAtom = atom(null, (get, set, wi
 export const activityPanelWidthModeAtom = atom((get) => get(activityPanelWidthModeBaseAtom));
 
 /** 同时更新意图与解析后的像素宽度；夹紧在此统一完成。 */
-function applyWidthMode(get: Getter, set: Setter, mode: ActivityPanelWidthMode, persist: boolean): void {
+function applyWidthMode(get: Getter, set: Setter, mode: ActivityPanelWidthMode): void {
 	if (!sameWidthMode(get(activityPanelWidthModeBaseAtom), mode)) set(activityPanelWidthModeBaseAtom, mode);
 	const next = resolveActivityPanelWidth(mode, window.innerWidth, get(activityPanelSidebarReserveBaseAtom));
 	if (next !== get(activityPanelWidthBaseAtom)) set(activityPanelWidthBaseAtom, next);
 	set(syncActivityPanelPreviewAvailabilityAtom, next);
-	if (persist) persistWidthMode(mode);
+}
+
+/** 任一输入（选中卡、用户宽度、默认宽度、临时宽度）变了就重新求当前宽度。 */
+function reapplyWidth(get: Getter, set: Setter): void {
+	applyWidthMode(get, set, resolveCurrentMode(get));
+}
+
+function writeUserWidth(get: Getter, set: Setter, mode: ActivityPanelWidthMode | null): void {
+	const tab = get(widthTabAtom);
+	const prefs = new Map(get(widthPrefsAtom));
+	const key = widthKeyOf(get, tab);
+	if (mode) prefs.set(key, mode);
+	else prefs.delete(key);
+	set(widthPrefsAtom, prefs);
+	persistWidthPrefs(prefs);
+	// 用户亲手定的宽度压过这张卡当下的临时宽度。
+	const transient = get(transientWidthAtom);
+	if (transient && transient.tab === tab) set(transientWidthAtom, null);
+	reapplyWidth(get, set);
 }
 
 type ActivityPanelWidthUpdate = number | ((prev: number) => number);
@@ -151,43 +234,99 @@ function resolvePanelWidthUpdate(prev: number, update: ActivityPanelWidthUpdate)
 }
 
 /**
- * 活动面板宽度。读写均经此 atom；写入具体像素即退出「跟随窗口」并同步 localStorage，
- * 避免 reload/热更新后回到默认值。
+ * 活动面板宽度。读的是当前选中卡解析出的像素宽度；写入表示**用户**定下的宽度（拖动结束、
+ * 展开侧边栏时的让位），记到当前卡对应的那一份并落盘。
  */
 export const activityPanelWidthAtom = atom(
 	(get) => get(activityPanelWidthBaseAtom),
 	(get, set, update: ActivityPanelWidthUpdate) => {
 		const next = resolvePanelWidthUpdate(get(activityPanelWidthBaseAtom), update);
-		applyWidthMode(get, set, { kind: "fixed", px: next }, true);
+		writeUserWidth(get, set, { kind: "fixed", px: next });
 	},
 );
+
+/** 双击分隔条：当前这张卡回到它的默认宽度（清掉用户宽度与临时宽度）。 */
+export const resetActivityPanelWidthAtom = atom(null, (get, set) => {
+	writeUserWidth(get, set, null);
+});
 
 const activityPanelTabDraggingAtom = atom(false);
 const pendingActivityPanelWidthAtom = atom<number | "max" | null>(null);
 
-/** 拖拽中的瞬时宽度：实时更新布局，但不在每一帧同步写 localStorage。 */
+/** 拖拽中的瞬时宽度：实时更新布局，但不改任何记录。 */
 export const setTransientActivityPanelWidthAtom = atom(null, (get, set, update: ActivityPanelWidthUpdate) => {
 	const next = resolvePanelWidthUpdate(get(activityPanelWidthBaseAtom), update);
-	applyWidthMode(get, set, { kind: "fixed", px: next }, false);
+	applyWidthMode(get, set, { kind: "fixed", px: next });
 });
 
-/** 拖拽结束时把最终宽度持久化一次。 */
-export const persistActivityPanelWidthAtom = atom(null, (get) => {
-	persistWidthMode(get(activityPanelWidthModeBaseAtom));
+/** 拖拽结束时把最终宽度记成用户宽度。 */
+export const persistActivityPanelWidthAtom = atom(null, (get, set) => {
+	writeUserWidth(get, set, get(activityPanelWidthModeBaseAtom));
 });
 
 /**
- * 写入活动面板宽度并夹到 [MIN, max] 内。传 "max" 表示「跟随窗口拉满」——它是一种会随
- * 窗口尺寸重新求值的持续状态，直到用户拖动分隔条或有人写入具体像素为止。
- * 供插件 API（openActivityTab 的 width 选项）与 ResizeHandle 复用同一套约束。
+ * 当前选中卡的**临时**宽度（像素或 "max"）：标签卡内部切换模式时用，切走这张卡即失效、
+ * 不落盘、不改用户宽度。供插件 `setActivityPanelWidth` 与 Tab 拖拽结束后的补发复用。
  */
 export const setActivityPanelWidthAtom = atom(null, (get, set, width: number | "max") => {
 	if (get(activityPanelTabDraggingAtom)) {
 		set(pendingActivityPanelWidthAtom, width);
 		return;
 	}
-	applyWidthMode(get, set, width === "max" ? { kind: "max" } : { kind: "fixed", px: width }, true);
+	const tab = get(widthTabAtom);
+	if (tab === null) return;
+	set(transientWidthAtom, { tab, mode: toWidthMode(width) });
+	reapplyWidth(get, set);
 });
+
+/** 指定标签卡的临时宽度；`null` 撤掉。目标卡不在前台时先记下，切过去才生效。 */
+export const setActivityTabTransientWidthAtom = atom(
+	null,
+	(get, set, input: { tab: string; width: number | "max" | null }) => {
+		const current = get(transientWidthAtom);
+		if (input.width === null) {
+			if (current?.tab !== input.tab) return;
+			set(transientWidthAtom, null);
+		} else {
+			set(transientWidthAtom, { tab: input.tab, mode: toWidthMode(input.width) });
+		}
+		reapplyWidth(get, set);
+	},
+);
+
+/**
+ * 登记标签卡的默认宽度（`null` 撤销）。登记过默认宽度的卡算「宽内容」卡，用户在它上面拖出的
+ * 宽度单独记一份，不影响普通卡。
+ */
+export const setActivityTabDefaultWidthAtom = atom(
+	null,
+	(get, set, input: { tab: string; width: number | "max" | null }) => {
+		const previous = get(tabDefaultWidthsAtom);
+		const existing = previous.get(input.tab);
+		if (input.width === null) {
+			if (!existing) return;
+		} else if (existing && sameWidthMode(existing, toWidthMode(input.width))) {
+			return;
+		}
+		const next = new Map(previous);
+		if (input.width === null) next.delete(input.tab);
+		else next.set(input.tab, toWidthMode(input.width));
+		set(tabDefaultWidthsAtom, next);
+		reapplyWidth(get, set);
+	},
+);
+
+/** 挂载中的面板上报当前选中的停靠标签卡；离开某张卡时它的临时宽度随之失效。 */
+export const setActivityPanelWidthTabAtom = atom(null, (get, set, tab: string | null) => {
+	if (get(widthTabAtom) === tab) return;
+	set(widthTabAtom, tab);
+	const transient = get(transientWidthAtom);
+	if (transient && transient.tab !== tab) set(transientWidthAtom, null);
+	reapplyWidth(get, set);
+});
+
+/** 当前决定面板宽度的标签卡，供插件 API 判断「这次宽度请求是不是冲着我自己的卡」。 */
+export const activityPanelWidthTabAtom = atom((get) => get(widthTabAtom));
 
 /**
  * 窗口宽度或侧栏占位宽度变化时按当前意图重解析：`max` 跟着可用宽度涨落，`fixed` 在可用
@@ -234,13 +373,17 @@ export const setActivityPanelTabDraggingAtom = atom(null, (get, set, dragging: b
  * Team 的工作空间 id 与 cwd 不同。插件写入前用本表把 cwd 翻成真正的工作空间键，
  * 表里没有时退回 cwd（既有普通对话记录因此原样可用）。
  */
-export const mountedActivityWorkspacesAtom = atom<readonly { readonly id: string; readonly cwd: string | null }[]>([]);
+export interface MountedActivityWorkspace {
+	readonly id: string;
+	readonly cwd: string | null;
+	/** 这个面板里正在显示的运行时会话；插件据此判断自己的会话是不是在用户眼前。 */
+	readonly runtimeIds?: readonly string[];
+}
+
+export const mountedActivityWorkspacesAtom = atom<readonly MountedActivityWorkspace[]>([]);
 
 /** cwd → 已挂载工作空间键；没有对应面板时返回 cwd 本身。 */
-export function resolveActivityWorkspaceKey(
-	mounted: readonly { readonly id: string; readonly cwd: string | null }[],
-	cwd: string,
-): string {
+export function resolveActivityWorkspaceKey(mounted: readonly MountedActivityWorkspace[], cwd: string): string {
 	return mounted.find((workspace) => workspace.cwd === cwd)?.id ?? cwd;
 }
 

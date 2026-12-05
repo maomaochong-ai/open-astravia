@@ -85,6 +85,14 @@ export function useGlobalShortcuts(handler: ShortcutHandler): {
 
 /** 输入组件读取可配置快捷键；默认值同步可用，配置加载后热更新。 */
 export function useEffectiveShortcut(actionId: Parameters<typeof getEffectiveShortcut>[0]): string {
+	return getEffectiveShortcut(actionId, useShortcutBindings());
+}
+
+/**
+ * 全量快捷键绑定；需要在列表里逐行取不同 action 时用它，
+ * 不要在循环里调 `useEffectiveShortcut`（那是在 map 里调 hook）。
+ */
+export function useShortcutBindings(): ShortcutBindings {
 	const [customShortcuts, setCustomShortcuts] = useState<ShortcutBindings>({});
 
 	useEffect(() => {
@@ -101,5 +109,5 @@ export function useEffectiveShortcut(actionId: Parameters<typeof getEffectiveSho
 		};
 	}, []);
 
-	return getEffectiveShortcut(actionId, customShortcuts);
+	return customShortcuts;
 }

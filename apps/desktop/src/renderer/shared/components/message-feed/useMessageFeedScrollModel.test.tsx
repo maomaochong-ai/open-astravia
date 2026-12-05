@@ -5,6 +5,17 @@ import type { VirtuosoHandle } from "react-virtuoso";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useMessageFeedScrollModel } from "./useMessageFeedScrollModel";
 
+/** 跑完挂载时排队的帧（时间递增，跟随循环能自然停下）；有上限，防止循环不收敛时卡死测试。 */
+function drainFrames(frames: FrameRequestCallback[]): void {
+	let now = 0;
+	for (let guard = 0; frames.length > 0; guard++) {
+		if (guard > 200) throw new Error("animation frames did not settle");
+		const frame = frames.shift();
+		act(() => frame?.(now));
+		now += 16;
+	}
+}
+
 describe("useMessageFeedScrollModel", () => {
 	afterEach(() => {
 		vi.useRealTimers();
@@ -259,7 +270,11 @@ describe("useMessageFeedScrollModel", () => {
 	});
 
 	it("returns to the tail and resumes streaming follow from the bottom shortcut", () => {
-		vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
 		vi.stubGlobal("cancelAnimationFrame", vi.fn());
 		vi.stubGlobal(
 			"ResizeObserver",
@@ -280,15 +295,146 @@ describe("useMessageFeedScrollModel", () => {
 			scrollToIndex,
 		} as unknown as VirtuosoHandle;
 		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
 
 		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
 		act(() => element.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })));
 		expect(result.current.followOutput).toBe(false);
 
 		act(() => result.current.scrollToBottom());
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1024 });
+		act(() => result.current.onTotalListHeightChange(1024));
 
-		expect(result.current.followOutput).toBe("auto");
 		expect(scrollToIndex).toHaveBeenCalledWith({ index: "LAST", align: "end", behavior: "smooth" });
+		// 流式期间由滑动跟随接管，不交给 Virtuoso 瞬间贴底；跟随意图恢复后，新长出的内容滑到底。
+		expect(result.current.followOutput).toBe(false);
+		drainFrames(frames);
+		expect(element.scrollTop).toBe(624);
+	});
+
+	it("glides to the growing tail while streaming instead of jumping a whole line at once", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const { result } = renderHook(() =>
+			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-glide" }),
+		);
+		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
+		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
+
+		// 新长出一行。
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1024 });
+		act(() => result.current.onTotalListHeightChange(1024));
+		const positions: number[] = [];
+		let now = 1000;
+		while (frames.length > 0 && positions.length < 100) {
+			act(() => frames.shift()?.(now));
+			positions.push(element.scrollTop);
+			now += 16;
+		}
+
+		// 第一帧只走一小段，之后逐帧逼近，约 200ms 内到底。
+		expect(positions[0]).toBeGreaterThan(600);
+		expect(positions[0]).toBeLessThan(610);
+		for (let index = 1; index < positions.length; index++) {
+			expect(positions[index]).toBeGreaterThanOrEqual(positions[index - 1] as number);
+		}
+		expect(positions.at(-1)).toBe(624);
+		expect(positions.length * 16).toBeLessThanOrEqual(320);
+	});
+
+	it("caps the glide at about 60 updates per second on high refresh displays", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const { result } = renderHook(() =>
+			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-glide-cap" }),
+		);
+		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
+		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1200 });
+		act(() => result.current.onTotalListHeightChange(1200));
+
+		let moves = 0;
+		let previous = element.scrollTop;
+		for (let frame = 0; frame < 24 && frames.length > 0; frame++) {
+			act(() => frames.shift()?.(1000 + frame * 8.33));
+			if (element.scrollTop !== previous) moves++;
+			previous = element.scrollTop;
+		}
+		// 120Hz 下 24 帧约 200ms，推进次数约为一半。
+		expect(moves).toBeLessThanOrEqual(13);
+		expect(moves).toBeGreaterThanOrEqual(10);
+	});
+
+	it("snaps straight to the tail when streaming content grows by more than a screen", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const { result } = renderHook(() =>
+			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-glide-snap" }),
+		);
+		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
+		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 3000 });
+		act(() => result.current.onTotalListHeightChange(3000));
+		act(() => frames.shift()?.(1000));
+
+		expect(element.scrollTop).toBe(2600);
+		expect(frames).toHaveLength(0);
 	});
 
 	it("recognizes an upward scrollbar drag as history-browsing intent", () => {

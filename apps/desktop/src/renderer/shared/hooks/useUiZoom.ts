@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeUiZoomFactor, UI_ZOOM_DEFAULT } from "../../../shared/ui-zoom";
 
 /**
  * 主窗口界面缩放。比例的事实源在主进程（滑块与 Cmd +/- 都改它），这里只镜像：
- * 主进程广播（含快捷键触发）同步回来，本地只做乐观更新，避免松手后等一次 IPC 往返。
+ * 拖动时本地值立即跟手，写主进程按帧节流；主进程广播（含快捷键触发）再同步回来。
  */
 export function useUiZoom(): {
 	factor: number;
@@ -14,6 +14,8 @@ export function useUiZoom(): {
 	const [factor, setFactorState] = useState(UI_ZOOM_DEFAULT);
 	// factor 在读到主进程的值之前只是占位默认值，不能拿它去纠正实际缩放。
 	const [loaded, setLoaded] = useState(false);
+	const pendingRef = useRef<number | null>(null);
+	const frameRef = useRef<number | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -26,20 +28,24 @@ export function useUiZoom(): {
 		return () => {
 			cancelled = true;
 			off();
+			if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
 		};
 	}, []);
 
 	const setFactor = useCallback((value: number) => {
 		const next = normalizeUiZoomFactor(value);
 		setFactorState(next);
-		// 写入失败时以主进程广播为准：它带着当前实际比例，这里不吞掉也不回滚。
-		void window.astravia.uiZoom.set(next);
+		pendingRef.current = next;
+		if (frameRef.current !== null) return;
+		frameRef.current = requestAnimationFrame(() => {
+			frameRef.current = null;
+			const pending = pendingRef.current;
+			pendingRef.current = null;
+			if (pending !== null) void window.astravia.uiZoom.set(pending);
+		});
 	}, []);
 
-	const reset = useCallback(() => {
-		setFactorState(UI_ZOOM_DEFAULT);
-		void window.astravia.uiZoom.reset();
-	}, []);
+	const reset = useCallback(() => setFactor(UI_ZOOM_DEFAULT), [setFactor]);
 
 	return { factor, loaded, setFactor, reset };
 }

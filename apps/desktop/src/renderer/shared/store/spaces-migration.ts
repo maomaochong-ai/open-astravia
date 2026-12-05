@@ -21,7 +21,7 @@ interface LegacyWorkspaceState {
 }
 
 /**
- * 把旧版「自研分组」配置翻成上游同构的 SpaceState。
+ * 把旧版「自研分组」配置翻成参照实现同构的 SpaceState。
  *
  * 旧模型：`groups` 含主分组、`assignments` 用带类型前缀的键、`activeId`。
  * 新模型：`spaces` 不含主分组、项目与会话分两张表、`selected`。

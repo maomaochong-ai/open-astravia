@@ -12,6 +12,7 @@ import { useThemeComponent, useThemeSurface } from "@astravia-org/theme-sdk";
 import { useAtomValue } from "jotai";
 import { memo, useCallback } from "react";
 import { CommandMenu } from "../domains/command-menu/components/CommandMenu";
+import { SpaceEditorDialog } from "../domains/project/components/SpaceEditorDialog";
 import { useActiveWorkspaceViewHeader } from "../domains/plugins/components/WorkspaceViewHeaderSlot";
 import { Sidebar } from "../domains/project/components/sidebar/Sidebar";
 import { PageHeader } from "../shared/app-shell/page-header";
@@ -160,6 +161,9 @@ export function RootLayoutView({ model }: RootLayoutViewProps): JSX.Element {
 						headerOverlay={!activityFocus && (workspaceViewHeader?.immersive === true || pageImmersive)}
 					>
 						<RouteContent routePending={routePending} onOpenSession={onOpenSession} />
+				{/* 工作空间新建/编辑：入口散在切换器、设置页与「移动到工作空间」，
+				    由根布局统一渲染一份，避免每个入口各挂一个弹窗。 */}
+				<SpaceEditorDialog />
 					</MainContentFrame>
 				)}
 				{/* 复用 Sidebar 那条 onOpenSession：会话打开的落点逻辑只应有一处宿主实现。 */}

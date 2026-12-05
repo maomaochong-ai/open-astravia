@@ -1,3 +1,4 @@
+export * from "./attachment-only-text";
 export * from "./content-blocks";
 export * from "./item-key";
 export * from "./message-factories";

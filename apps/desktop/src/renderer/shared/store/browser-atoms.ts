@@ -1,9 +1,8 @@
-import { withTabVisibility } from "@shared/lib/tab-visibility";
 import { atom } from "jotai";
 import {
 	activityPanelOpenAtom,
 	activityPanelTabByProjectAtom,
-	attachedPluginTabsAtom,
+	hiddenActivityTabsAtom,
 	setActivityPanelWidthAtom,
 } from "./activity-atoms";
 import { activeSessionAtom } from "./chat-atoms";
@@ -24,6 +23,42 @@ export function getBrowserUrlForWorkspace(map: Map<string, string>, workspaceId:
 /** @deprecated Use getBrowserUrlForWorkspace. */
 export const getBrowserUrlForSession = getBrowserUrlForWorkspace;
 
+const BROWSER_TAB_KEY = "browser";
+
+export type LinkOpenTarget = "builtin" | "system";
+
+export const LINK_OPEN_TARGET_STORAGE_KEY = "astravia-link-open-target";
+
+function readCachedLinkOpenTarget(): LinkOpenTarget {
+	try {
+		return localStorage.getItem(LINK_OPEN_TARGET_STORAGE_KEY) === "system" ? "system" : "builtin";
+	} catch {
+		return "builtin";
+	}
+}
+
+/**
+ * 对话里网址链接的默认打开位置（设置 → 通用）。真相源是桌面配置文件，
+ * localStorage 只做首屏缓存，启动后由 useAppInit 用配置值覆盖。
+ */
+export const linkOpenTargetAtom = atom<LinkOpenTarget>(readCachedLinkOpenTarget());
+
+/** 写入内存与首屏缓存；落盘由调用方经 config.set 完成。 */
+export const setLinkOpenTargetAtom = atom(null, (_get, set, target: LinkOpenTarget) => {
+	set(linkOpenTargetAtom, target);
+	try {
+		localStorage.setItem(LINK_OPEN_TARGET_STORAGE_KEY, target);
+	} catch {
+		// 缓存写不进去不影响本次会话
+	}
+});
+
+/** 右键「另一种方式」或 ⌘/Ctrl+点击时取反。 */
+export function resolveLinkOpenTarget(preference: LinkOpenTarget, alternate: boolean): LinkOpenTarget {
+	if (!alternate) return preference;
+	return preference === "builtin" ? "system" : "builtin";
+}
+
 /** 在显式工作空间打开 URL：写入预览地址 + 展开面板 + 切到浏览器 tab。 */
 export const openUrlInActivityWorkspaceAtom = atom(null, (get, set, input: { workspaceId: string; url: string }) => {
 	set(browserUrlByWorkspaceAtom, (prev) => {
@@ -32,11 +67,21 @@ export const openUrlInActivityWorkspaceAtom = atom(null, (get, set, input: { wor
 		return next;
 	});
 	set(activityPanelOpenAtom, true);
-	// 浏览器 tab 默认不在栏上（用户要从「+」菜单添加），点会话里的链接得先把它挂上去。
-	const attached = withTabVisibility(get(attachedPluginTabsAtom), input.workspaceId, "browser", true);
-	if (attached) set(attachedPluginTabsAtom, attached);
+	// 从消息链接展开浏览器时默认拉到最大宽度，给预览页面足够空间。
 	set(setActivityPanelWidthAtom, "max");
-	set(activityPanelTabByProjectAtom, (prev) => new Map(prev).set(input.workspaceId, "browser"));
+	// 用户把浏览器页签关进「+」之后，链接/端口预览仍要能把它带回来：
+	// 否则这里把激活 tab 设成 browser，面板打开了却看不到这个 tab。
+	const hiddenMap = get(hiddenActivityTabsAtom);
+	const hidden = hiddenMap.get(input.workspaceId);
+	if (hidden?.includes(BROWSER_TAB_KEY)) {
+		const next = new Map(hiddenMap);
+		next.set(
+			input.workspaceId,
+			hidden.filter((key) => key !== BROWSER_TAB_KEY),
+		);
+		set(hiddenActivityTabsAtom, next);
+	}
+	set(activityPanelTabByProjectAtom, (prev) => new Map(prev).set(input.workspaceId, BROWSER_TAB_KEY));
 });
 
 /** Ordinary-conversation adapter retained for callers that intentionally use activeSessionAtom. */

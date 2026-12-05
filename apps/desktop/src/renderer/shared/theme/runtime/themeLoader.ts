@@ -95,7 +95,6 @@ async function loadThemeModuleUncached(theme: DesktopThemePackage): Promise<Them
 
 	const remote = {
 		name: theme.moduleFederation.remoteName,
-		alias: theme.id,
 		entry: theme.entryUrl,
 	};
 	const registerStart = performance.now();
