@@ -20,6 +20,7 @@ interface ActivityPanelContextValue {
 	readonly close: () => void;
 	readonly resize: (delta: number) => void;
 	readonly resizeEnd: () => void;
+	readonly resizeReset?: () => void;
 	readonly resizeStart: () => void;
 }
 
@@ -37,6 +38,8 @@ export interface ActivityPanelRootProps {
 	/** Reports the absolute live width while the local shell follows the pointer. */
 	readonly onResize?: (width: number) => void;
 	readonly onResizeEnd?: (width: number) => void;
+	/** 双击分隔条：宿主把宽度恢复成默认值。 */
+	readonly onResizeReset?: () => void;
 }
 
 /** Owns controlled panel state and resize behavior. Layout remains explicit children. */
@@ -51,6 +54,7 @@ export function ActivityPanelRoot({
 	onResizeStart,
 	onResize,
 	onResizeEnd,
+	onResizeReset,
 }: ActivityPanelRootProps): JSX.Element {
 	const liveWidthRef = useRef(width);
 	const [liveWidth, setLiveWidth] = useState(width);
@@ -94,6 +98,7 @@ export function ActivityPanelRoot({
 				isResizing: locallyResizing || isResizing,
 				resize,
 				resizeEnd,
+				resizeReset: onResizeReset,
 				resizeStart,
 			}}
 		>
@@ -197,7 +202,7 @@ export const ActivityPanelBody = forwardRef<HTMLDivElement, ActivityPanelBodyPro
 );
 
 export function ActivityPanelResizeHandle(): JSX.Element | null {
-	const { isOpen, resize, resizeEnd, resizeStart } = useActivityPanelContext("ResizeHandle");
+	const { isOpen, resize, resizeEnd, resizeReset, resizeStart } = useActivityPanelContext("ResizeHandle");
 	if (!isOpen) return null;
 	return (
 		<ResizeHandle
@@ -205,6 +210,7 @@ export function ActivityPanelResizeHandle(): JSX.Element | null {
 			onResizeStart={resizeStart}
 			onResize={resize}
 			onResizeEnd={resizeEnd}
+			onReset={resizeReset}
 		/>
 	);
 }

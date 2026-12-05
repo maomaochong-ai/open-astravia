@@ -2,7 +2,7 @@ import { useMarkdownHost } from "@shared/hooks/useMarkdownHost";
 import { pathDirname } from "@shared/lib/utils";
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import { openReferencedFileAtom } from "@shared/store/file-preview-atoms";
-import { MarkdownPreviewView } from "@astravia-org/theme-ui/activity/markdown-preview";
+import { MarkdownPreviewView } from "@astravia-org/theme-ui/activity";
 import { useSetAtom } from "jotai";
 import { memo, useCallback } from "react";
 import { useMarkdownLabels } from "@shared/hooks/useMarkdownLabels";

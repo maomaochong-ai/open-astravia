@@ -2,7 +2,7 @@
 
 import { TabBar } from "@shared/components/ui/tab-bar";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
-import { activityPanelWidthAtom, setActivityPanelWidthAtom } from "@shared/store/atoms";
+import { activityPanelWidthAtom, setActivityPanelWidthAtom, setActivityPanelWidthTabAtom } from "@shared/store/atoms";
 import { createStore, Provider } from "jotai";
 import { act, createElement, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -200,6 +200,8 @@ describe("useFloatingActivityTabs", () => {
 		const overlay = document.querySelector<HTMLElement>("[data-tab-drag-overlay]");
 		if (!overlay) throw new Error("drag overlay not found");
 
+		// 面板正停在文件卡上（真实面板会上报选中卡）；插件的宽度请求是这张卡的临时宽度。
+		act(() => store.set(setActivityPanelWidthTabAtom, "file"));
 		act(() => store.set(setActivityPanelWidthAtom, 480));
 		expect(store.get(activityPanelWidthAtom)).toBe(360);
 

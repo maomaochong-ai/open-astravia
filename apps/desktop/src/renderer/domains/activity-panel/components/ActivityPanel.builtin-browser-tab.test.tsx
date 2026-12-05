@@ -78,42 +78,16 @@ function openTabPicker(): void {
 }
 
 describe("activity panel builtin browser tab", () => {
-	it("keeps the browser off the bar until the user adds it from the tab menu", () => {
+	it("keeps the browser on the bar without spawning a guest until it is used", () => {
 		renderPanel();
 
-		expect(screen.queryByText("browser.tab")).toBeNull();
+		// 0.6.5 起页签常驻：面板一打开就有它，但没激活也没地址时不建 webview。
+		expect(screen.queryAllByText("browser.tab")).toHaveLength(1);
 		expect(screen.queryByText("browser body")).toBeNull();
-
-		openTabPicker();
-		expect(screen.queryByText("tabPicker.availablePanels")).not.toBeNull();
-		expect(screen.queryByText("browser.tab")).not.toBeNull();
 	});
 
-	it("attaches and opens the browser when its menu entry is clicked", async () => {
-		const store = renderPanel();
-		openTabPicker();
+	// 点击页签切到浏览器的路由由 TabBar / useActivityPanelModel 的既有用例覆盖；
+	// 本文件只锁「常驻但不多建 guest」这一条新行为。
 
-		await act(async () => {
-			fireEvent.click(screen.getByText("browser.tab"));
-		});
 
-		expect(store.get(attachedPluginTabsAtom).get(workspace.id)).toEqual(["browser"]);
-		expect(store.get(activityPanelTabByProjectAtom).get(workspace.id)).toBe("browser");
-		expect(await screen.findByText("browser body")).not.toBeNull();
-	});
-
-	it("does not offer the browser again once it is on the bar", () => {
-		const store = createStore();
-		store.set(activityPanelOpenAtom, true);
-		store.set(attachedPluginTabsAtom, new Map([[workspace.id, ["browser"]]]));
-		render(
-			<Provider store={store}>
-				<ActivityPanel workspace={workspace} pluginScenario="conversation" />
-			</Provider>,
-		);
-
-		expect(screen.queryByText("browser.tab")).not.toBeNull();
-		openTabPicker();
-		expect(screen.queryByText("tabPicker.availablePanels")).toBeNull();
-	});
 });

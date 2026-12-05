@@ -79,12 +79,12 @@ export function ActivityPanel(props: ActivityPanelProps): JSX.Element {
  */
 function useMountedActivityWorkspace(workspace: ActivityWorkspace): void {
 	const setMounted = useSetAtom(mountedActivityWorkspacesAtom);
-	const { id, cwd } = workspace;
+	const { id, cwd, runtimeIds } = workspace;
 	useEffect(() => {
-		const entry = { id, cwd };
+		const entry = { id, cwd, runtimeIds };
 		setMounted((previous) => [entry, ...previous.filter((item) => item.id !== id)]);
 		return () => setMounted((previous) => previous.filter((item) => item.id !== id));
-	}, [id, cwd, setMounted]);
+	}, [id, cwd, runtimeIds, setMounted]);
 }
 
 /** Conversation-page adapter. The generic panel itself never reads conversation state. */

@@ -60,6 +60,8 @@ export interface ActivityPanelActions {
 	onResizeStart: () => void;
 	onResize: (width: number) => void;
 	onResizeEnd: (width: number) => void;
+	/** 双击分隔条：把面板宽度恢复成默认值。 */
+	onResizeReset: () => void;
 	onRestoreTab: (key: string) => void;
 	onTabChange: (key: ActivityTabKey) => void;
 	onTabDragEnd: (event: TabBarDragEvent<ActivityTabKey>) => boolean | undefined;

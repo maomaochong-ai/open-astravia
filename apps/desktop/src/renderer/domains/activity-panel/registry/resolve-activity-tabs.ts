@@ -7,7 +7,8 @@ function toResolved(def: ActivityTabDefinition, meta: ActivityTabMeta): Resolved
 		label: meta.label,
 		icon: meta.icon,
 		badge: meta.badge,
-		removable: def.removable !== false,
+		// pinned 优先于注册声明：宿主不再提供移除，也不再走可见性记录。
+		removable: def.removable !== false && meta.pinned !== true,
 		source: def.source,
 		pluginId: def.pluginId,
 		pluginName: def.pluginName,

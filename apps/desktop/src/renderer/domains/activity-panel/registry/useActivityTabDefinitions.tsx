@@ -8,12 +8,12 @@ import {
 	type RegisteredActivityTab,
 } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
-import { type ComponentType, useMemo } from "react";
+import { type ComponentType, useMemo, useRef } from "react";
 import { BUILTIN_ACTIVITY_TABS } from "../builtins";
 import { DEFAULT_PLUGIN_TAB_ICON } from "../components/PluginTabPicker";
 import { useActivityTabActivation } from "./activation-context";
 import { useActivityPanelCwd } from "./context";
-import type { ActivityTabDefinition } from "./types";
+import type { ActivityTabDefinition, ActivityTabMeta } from "./types";
 
 /** 缓存插件 tab 内容组件类型，避免每次 render 新建 Component 导致整树 remount。 */
 const pluginComponentCache = new Map<string, ComponentType>();
@@ -38,6 +38,25 @@ function getPluginTabComponent(pluginId: string, tabId: string): ComponentType {
 /** 插件标签卡能自报的最靠前位置：紧随「文件」(0) 与批量进度 (10)。 */
 const PLUGIN_TAB_MIN_ORDER = 10;
 
+/**
+ * 插件的动态 meta：声明了 `useMeta` 就由它决定这一帧（返回 null 即不参与候选）。
+ * 无条件调用（不放在条件分支里）——hook 顺序必须与注册时一致。
+ */
+function usePluginTabMeta(
+	tab: RegisteredActivityTab,
+	trPlugin: (pluginId: string, text: string) => string,
+): ActivityTabMeta | null {
+	const cwd = useActivityPanelCwd();
+	const dynamic = tab.useMeta ? tab.useMeta({ cwd }) : null;
+	if (tab.useMeta && dynamic === null) return null;
+	return {
+		label: dynamic?.label ?? trPlugin(tab.pluginId, tab.label),
+		icon: dynamic?.icon ?? (tab.icon ?? DEFAULT_PLUGIN_TAB_ICON),
+		...(dynamic?.badge !== undefined ? { badge: dynamic.badge } : {}),
+		...(dynamic?.pinned !== undefined ? { pinned: dynamic.pinned } : {}),
+	};
+}
+
 export function toPluginDefinition(
 	tab: RegisteredActivityTab,
 	trPlugin: (pluginId: string, text: string) => string,
@@ -56,10 +75,7 @@ export function toPluginDefinition(
 		initiallyVisible: tab.initiallyVisible,
 		retention: tab.retention,
 		keepAliveWhenAvailable: tab.keepAliveWhenAvailable,
-		useMeta: () => ({
-			label: trPlugin(tab.pluginId, tab.label),
-			icon: tab.icon ?? DEFAULT_PLUGIN_TAB_ICON,
-		}),
+		useMeta: () => usePluginTabMeta(tab, trPlugin),
 		component: getPluginTabComponent(tab.pluginId, tab.tabId),
 	};
 }
@@ -97,6 +113,11 @@ export function useActivityTabDefinitions({
 		return off;
 	}, [pluginInputActions, activeInputActionIds]);
 
+	// 插件 definition 按 id 复用同一个对象：它的 `useMeta` 是内联闭包，每次重建都会换引用，
+	// 而标签栏的折叠层用对象身份做 React key——换引用就整排标签卸载重挂（看起来在跳）。
+	// 只在影响渲染的字段真的变了时才造新对象。
+	const pluginDefinitionCache = useRef(new Map<string, ActivityTabDefinition>());
+
 	return useMemo(() => {
 		if (knowledgeHistory) {
 			return BUILTIN_ACTIVITY_TABS.filter((tab) => tab.id === "knowledge-history");
@@ -112,12 +133,20 @@ export function useActivityTabDefinitions({
 			return [...builtins];
 		}
 
+		const cache = pluginDefinitionCache.current;
 		const plugins = registeredPluginTabs
 			.filter(
 				(tab) =>
 					tab.scope_use?.includes(pluginScenario) && !hardIsolationOffPluginIds.has(tab.pluginId),
 			)
-			.map((tab) => toPluginDefinition(tab, trPlugin));
+			.map((tab) => {
+				const key = `plugin:${tab.pluginId}:${tab.tabId}`;
+				const cached = cache.get(key);
+				if (cached && cached.pluginName === trPlugin(tab.pluginId, tab.pluginName)) return cached;
+				const next = toPluginDefinition(tab, trPlugin);
+				cache.set(key, next);
+				return next;
+			});
 
 		return [...builtins, ...plugins];
 	}, [

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import * as explorerHost from "@domains/plugins/runtime/plugin-file-explorer-host";
-import { inlineFilePreviewAtom, openInlineFilePreviewAtom } from "@shared/store/atoms";
+import { inlineFilePreviewAtom, openInlineFilePreviewAtom, setActivityPanelWidthTabAtom } from "@shared/store/atoms";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { PropsWithChildren } from "react";
@@ -33,6 +33,8 @@ async function paintFrame(): Promise<void> {
 
 function setup() {
 	const store = createStore();
+	// 文件卡内容只在文件卡被选中时渲染，面板会把选中卡上报给宽度状态。
+	store.set(setActivityPanelWidthTabAtom, "file");
 	function Wrapper({ children }: PropsWithChildren) {
 		return <Provider store={store}>{children}</Provider>;
 	}
