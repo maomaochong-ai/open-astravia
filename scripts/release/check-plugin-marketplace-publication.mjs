@@ -98,7 +98,28 @@ function artifactAuthorization(url, repository, token) {
 		path[4] === "assets" && /^[0-9]+$/.test(path[5] ?? "") ? `Bearer ${token}` : undefined;
 }
 
-async function verifyArtifact(fetcher, artifact, repository, token) {
+/** Read digests from release metadata: every package download by CI would inflate the public download count. */
+async function publishedDigest(fetcher, artifactUrl, repository, token, releaseAssets) {
+	const prefix = `${repository.replace(/\/$/, "")}/releases/download/`;
+	if (!prefix.startsWith("https://github.com/") || !artifactUrl.startsWith(prefix)) return undefined;
+	const tag = artifactUrl.slice(prefix.length).split("/")[0];
+	if (!releaseAssets.has(tag)) {
+		const coordinates = new URL(repository).pathname.replace(/\/$/, "").slice(1);
+		const response = await fetcher(`https://api.github.com/repos/${coordinates}/releases/tags/${tag}`, { headers: headers(token) });
+		const release = response.ok ? await response.json() : undefined;
+		releaseAssets.set(tag, Array.isArray(release?.assets) ? release.assets : []);
+	}
+	const asset = releaseAssets.get(tag).find((item) => item.browser_download_url === artifactUrl && item.state === "uploaded");
+	return /^sha256:([a-f0-9]{64})$/.exec(asset?.digest ?? "")?.[1];
+}
+
+async function verifyArtifact(fetcher, artifact, repository, token, releaseAssets) {
+	const digest = await publishedDigest(fetcher, artifact.url, repository, token, releaseAssets);
+	if (digest) {
+		if (digest !== artifact.sha256) throw new Error(`Plugin artifact SHA-256 mismatch: ${artifact.url}`);
+		return;
+	}
+	// Unpublished candidates, private asset URLs and assets without a digest still need their bytes hashed.
 	let url = new URL(artifact.url);
 	let response;
 	for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
@@ -164,6 +185,7 @@ export async function verifyMarketplacePublication(manifest, {
 		});
 	});
 	const hostVersions = new Map();
+	const releaseAssets = new Map();
 	for (const { slug, release } of releases) {
 		if (!hostVersions.has(release.minAppVersion)) {
 			hostVersions.set(release.minAppVersion, await publishedHostCapabilities(
@@ -177,7 +199,7 @@ export async function verifyMarketplacePublication(manifest, {
 		if (!compatibleApi(hostVersions.get(release.minAppVersion), release.pluginApiVersion)) {
 			throw new Error(`${slug}@${release.version} requires Plugin API ${release.pluginApiVersion}, unavailable in published Desktop ${release.minAppVersion}`);
 		}
-		await verifyArtifact(fetcher, release.artifact, manifest.repository, token);
+		await verifyArtifact(fetcher, release.artifact, manifest.repository, token, releaseAssets);
 	}
 	return { releases: releases.length, appVersions: [...hostVersions.keys()] };
 }

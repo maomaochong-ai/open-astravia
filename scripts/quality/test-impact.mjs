@@ -98,6 +98,10 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	["packages/theme-ui/src/chat/InlineModelPicker.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
 	["packages/theme-ui/src/chat/ReasoningStepSlider.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
 	[
+		"packages/theme-ui/src/overlays/UpdateCheckerView.tsx",
+		desktopTests("src/renderer/shared/components/UpdateChecker.test.tsx"),
+	],
+	[
 		"packages/theme-ui/src/settings/ModelsFetchedModelsDrawerView.tsx",
 		desktopTests("src/renderer/domains/settings/components/ModelsFetchedModelsDrawer.test.tsx"),
 	],

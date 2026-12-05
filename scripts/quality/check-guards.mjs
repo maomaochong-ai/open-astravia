@@ -23,7 +23,9 @@ const FULL_STEPS = Object.freeze([
 	["skill-frontmatter", "scripts/quality/check-skill-frontmatter.mjs"],
 	["vitest-runner", "scripts/quality/check-vitest-runner.mjs"],
 	["source-path-maps", "scripts/quality/check-source-path-maps.mjs"],
+	["package-instances", "scripts/quality/check-single-package-instances.mjs"],
 	["turbo-config", "scripts/quality/check-turbo-config.mjs"],
+	["theme-ui-subpath-exports", "packages/theme-ui/scripts/verify-subpath-exports.mjs"],
 ]);
 
 const MAX_SELECTED_ARGUMENT_CHARS = 12_000;
@@ -151,6 +153,9 @@ export function createQuickGuardPlan(inputFiles) {
 		])
 	) {
 		add("turbo-config");
+	}
+	if (matchesAny(files, [/^packages\/theme-ui\//u, /^apps\/desktop\/src\/renderer\//u])) {
+		add("theme-ui-subpath-exports");
 	}
 	return steps;
 }

@@ -285,6 +285,7 @@ describe("quick check selection", () => {
 			"package-boundaries",
 			"session-event-tombstones",
 			"conversation-architecture",
+			"theme-ui-subpath-exports",
 		]);
 		expect(rendererPlan.find(([id]) => id === "package-boundaries")).toContain(
 			"apps/desktop/src/renderer/domains/conversation/ConversationView.tsx",

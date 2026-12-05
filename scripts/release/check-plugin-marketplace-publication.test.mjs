@@ -138,3 +138,60 @@ test("checks releases of bundle-only plugins before publication", async () => {
 	source.abilities = [{ type: "bundle", slug: "starter", config: { members: [{ type: "plugin", slug: plugin.slug, source: { path: "abilities/plugins/demo" }, releases: plugin.releases }] } }];
 	assert.deepEqual(await verifyMarketplacePublication(source, { fetcher: fixture().fetcher }), { releases: 1, appVersions: ["0.5.58"] });
 });
+
+const downloadUrl = "https://github.com/example/market/releases/download/plugin-demo/demo-1.2.0.astraviapkg";
+
+function publicFixture({ assets, status = 200, archive = bytes }) {
+	const source = manifest();
+	const [plugin] = source.abilities;
+	const older = structuredClone(plugin.releases[0]);
+	older.version = "1.1.0";
+	older.artifact.url = downloadUrl.replace("1.2.0", "1.1.0");
+	plugin.releases[0].artifact.url = downloadUrl;
+	plugin.releases.unshift(older);
+	const requests = [];
+	const base = fixture();
+	const fetcher = async (input, init) => {
+		const url = String(input);
+		requests.push(url);
+		if (url === "https://api.github.com/repos/example/market/releases/tags/plugin-demo") {
+			return status === 200 ? Response.json({ assets }) : new Response(null, { status });
+		}
+		if (url.startsWith("https://github.com/example/market/releases/download/")) return new Response(new Uint8Array(archive));
+		return base.fetcher(input, init);
+	};
+	return {
+		source,
+		fetcher,
+		downloads: () => requests.filter((url) => url.includes("/releases/download/")),
+		lookups: () => requests.filter((url) => url.endsWith("/releases/tags/plugin-demo")),
+	};
+}
+
+const publishedAsset = (url, value = `sha256:${digest}`) => ({ browser_download_url: url, state: "uploaded", digest: value });
+
+test("verifies published packages by GitHub digest without adding to their download counts", async () => {
+	const market = publicFixture({ assets: [publishedAsset(downloadUrl), publishedAsset(downloadUrl.replace("1.2.0", "1.1.0"))] });
+	assert.equal((await verifyMarketplacePublication(market.source, { fetcher: market.fetcher })).releases, 2);
+	assert.deepEqual(market.downloads(), []);
+	assert.equal(market.lookups().length, 1);
+});
+
+test("blocks a published package whose GitHub digest differs from the index", async () => {
+	const market = publicFixture({ assets: [publishedAsset(downloadUrl.replace("1.2.0", "1.1.0")), publishedAsset(downloadUrl, `sha256:${"0".repeat(64)}`)] });
+	await assert.rejects(verifyMarketplacePublication(market.source, { fetcher: market.fetcher }), /SHA-256 mismatch/);
+});
+
+test("downloads and hashes packages when GitHub cannot supply their digest", async () => {
+	for (const options of [
+		{ assets: [publishedAsset(downloadUrl, null)] },
+		{ status: 404 },
+		{ status: 403 },
+	]) {
+		const market = publicFixture(options);
+		await verifyMarketplacePublication(market.source, { fetcher: market.fetcher });
+		assert.equal(market.downloads().length, 2);
+		const changed = publicFixture({ ...options, archive: Buffer.from("changed") });
+		await assert.rejects(verifyMarketplacePublication(changed.source, { fetcher: changed.fetcher }), /SHA-256 mismatch/);
+	}
+});
