@@ -741,6 +741,18 @@ export async function endPetWindowResize(size: number): Promise<void> {
 	await persistPetWindowSize(nextSize);
 }
 
+/** 设置页的动作预览要用的素材清单：每个动作一条，素材缺失也要列出来（卡片上标「缺素材」）。 */
+export function listPetActionVideos(): Array<{ id: (typeof PET_ACTIONS)[number]["id"]; found: boolean; url?: string }> {
+	return PET_ACTIONS.map((action) => {
+		const video = resolvePetVideo(action);
+		return {
+			id: action.id,
+			found: video.found,
+			...(video.url ? { url: video.url } : {}),
+		};
+	});
+}
+
 export async function resizePetVideoByWheel(
 	actionId: (typeof PET_ACTIONS)[number]["id"],
 	deltaY: number,

@@ -32,4 +32,20 @@ describe("releaseNotesHtmlToMarkdown", () => {
 		const html = "<ul><li><p>第一行内容</p><p>第二行内容</p></li><li>另一条</li></ul>";
 		expect(releaseNotesHtmlToMarkdown(html)).toBe("- 第一行内容\n  第二行内容\n- 另一条");
 	});
+
+	it("keeps release images, preferring the original address over GitHub's camo proxy", () => {
+		const url = "https://github.com/openastravia/open-astravia/releases/download/v0.6.34/whats-new-zh.webp";
+		const html = [
+			"<h2>中文</h2>",
+			`<p><a target="_blank" rel="noopener noreferrer" href="${url}"><img src="https://camo.githubusercontent.com/abc" data-canonical-src="${url}" alt="本版[介绍]" style="max-width: 100%;"></a></p>`,
+			"<ul>\n<li>一条</li>\n</ul>",
+		].join("\n");
+		expect(releaseNotesHtmlToMarkdown(html)).toBe(
+			["## 中文", "", `[![本版介绍](${url})](${url})`, "", "- 一条"].join("\n"),
+		);
+	});
+
+	it("drops an image tag that has no address", () => {
+		expect(releaseNotesHtmlToMarkdown('<p>文字<img alt="x"></p>')).toBe("文字");
+	});
 });

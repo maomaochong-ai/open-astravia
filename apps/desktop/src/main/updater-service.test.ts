@@ -398,7 +398,7 @@ describe("UpdaterService", () => {
 		});
 
 		await service.check();
-		expect(service.getState()).toMatchObject({ phase: "idle", error: "updater.errors.checkFailed" });
+		expect(service.getState()).toMatchObject({ phase: "error", error: "updater.errors.checkFailed" });
 
 		// 发布后元数据补齐，重试自己就能拿到结果，用户不用再点一次。
 		engine.checkError = null;

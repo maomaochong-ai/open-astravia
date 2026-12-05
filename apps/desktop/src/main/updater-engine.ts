@@ -4,7 +4,12 @@ import type { ProgressInfo, UpdateInfo } from "builder-util-runtime";
 import { CancellationToken, CURRENT_APP_INSTALLER_FILE_NAME } from "builder-util-runtime";
 import type { AppUpdater, ResolvedUpdateFileInfo } from "electron-updater";
 
-import { stripReleaseNoteHeader } from "../shared/release-note-header.js";
+import {
+	splitReleaseNotesByVersion,
+	stripReleaseNoteHeader,
+	type VersionedReleaseNote,
+} from "../shared/release-note-header.js";
+import { type ReleaseNoteLanguage, selectReleaseNoteLanguage } from "../shared/release-note-language.js";
 
 import type { InnoWindowsUpdateController } from "./inno-windows-update.js";
 import { launchMacUnsignedInstaller } from "./mac-unsigned-installer.js";
@@ -12,7 +17,10 @@ import { releaseNotesHtmlToMarkdown } from "./release-notes-markdown.js";
 
 export interface UpdateEngineInfo {
 	version: string;
+	/** 最新一版的说明。 */
 	releaseNote?: string;
+	/** 跨多个版本更新时，当前版本之后、最新版之前的各版说明（从新到旧）。 */
+	earlierReleaseNotes?: VersionedReleaseNote[];
 	assetFileName?: string;
 	totalBytes?: number;
 }
@@ -128,20 +136,23 @@ async function promoteDownloadedInstaller(updater: AppUpdater, installerPath: st
 	}
 }
 
-function normalizeReleaseNotes(releaseNotes: UpdateInfo["releaseNotes"]): string | undefined {
-	if (typeof releaseNotes === "string")
-		return stripReleaseNoteHeader(releaseNotesHtmlToMarkdown(releaseNotes)) || undefined;
-	if (!Array.isArray(releaseNotes)) return undefined;
+function normalizeReleaseNotes(
+	releaseNotes: UpdateInfo["releaseNotes"],
+	language: ReleaseNoteLanguage,
+): Pick<UpdateEngineInfo, "releaseNote" | "earlierReleaseNotes"> {
+	// 双语说明只留界面语言那一段；正文开头的「# Astravia x.y.z」对话框已有，一并去掉。
+	const toMarkdown = (note: string) =>
+		stripReleaseNoteHeader(selectReleaseNoteLanguage(releaseNotesHtmlToMarkdown(note), language));
+	if (typeof releaseNotes === "string") return { releaseNote: toMarkdown(releaseNotes) || undefined };
+	if (!Array.isArray(releaseNotes)) return {};
 
-	const notes = releaseNotes
-		.map((item) => item.note)
-		.filter((note): note is string => typeof note === "string" && note.length > 0)
-		.map(releaseNotesHtmlToMarkdown);
-	if (notes.length === 0) return undefined;
-	// 单个版本：对话框已有版本标题，去掉正文开头的「# Astravia x.y.z」。
-	// 跨多个版本时各段的标题是区分版本的唯一线索，原样保留。
-	if (notes.length === 1) return stripReleaseNoteHeader(notes[0] ?? "") || undefined;
-	return notes.join("\n\n");
+	// fullChangelog 下是「当前版本之后到最新版」的每一版，已按版本从新到旧排好。
+	return splitReleaseNotesByVersion(
+		releaseNotes.map((item) => ({
+			version: item.version,
+			note: typeof item.note === "string" ? toMarkdown(item.note) : "",
+		})),
+	);
 }
 
 function getAssetFileName(url: string): string | undefined {
@@ -155,11 +166,11 @@ function getAssetFileName(url: string): string | undefined {
 	}
 }
 
-function mapUpdateInfo(info: UpdateInfo): UpdateEngineInfo {
+function mapUpdateInfo(info: UpdateInfo, language: ReleaseNoteLanguage): UpdateEngineInfo {
 	const file = info.files[0];
 	return {
 		version: info.version,
-		releaseNote: normalizeReleaseNotes(info.releaseNotes),
+		...normalizeReleaseNotes(info.releaseNotes, language),
 		assetFileName: file ? getAssetFileName(file.url) : undefined,
 		totalBytes: file?.size,
 	};
@@ -208,8 +219,12 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 		private readonly nativeMacUpdateEvents?: NativeMacUpdateEvents,
 		private readonly quitHooks: UpdateEngineQuitHooks = {},
 		private readonly macInstallTarget?: MacUnsignedInstallOptions,
+		// 发布说明是双语的：GitHub 上两段同现，应用内只显示界面语言对应的一段。
+		private readonly getLanguage: () => ReleaseNoteLanguage = () => "en",
 	) {
 		this.updater.autoDownload = false;
+		// 跨多个版本更新时带上中间每一版的说明，而不只是最新一版。
+		this.updater.fullChangelog = true;
 		// 已判定为未签名的包自己换包：退出时再让 Squirrel 试一次只会重现验签失败。
 		this.updater.autoInstallOnAppQuit = !innoWindowsUpdate && !this.preferBuiltInInstall;
 		this.updater.allowDowngrade = false;
@@ -234,7 +249,7 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 	async checkForUpdates(): Promise<UpdateEngineCheckResult | null> {
 		const result = await this.updater.checkForUpdates();
 		if (!result) return null;
-		const info = mapUpdateInfo(result.updateInfo);
+		const info = mapUpdateInfo(result.updateInfo, this.getLanguage());
 		const innoAsset = result.isUpdateAvailable
 			? this.innoWindowsUpdate?.select(result.updateInfo, resolveUpdateFiles(this.updater, result.updateInfo))
 			: null;

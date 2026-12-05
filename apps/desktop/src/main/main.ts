@@ -6,6 +6,7 @@ import { URL } from "node:url";
 import { ASTRAVIA_HOME_ENV, getAstraviaHomePath } from "@astravia/action-rpc";
 import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import type { ExternalApplicationKind } from "../preload/api-types/system.js";
+import { APP_USER_MODEL_ID } from "../shared/app-icon.js";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { isCloudBuildEnabled } from "../shared/feature-flags.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
@@ -16,7 +17,7 @@ import { APP_ASSET_PROTOCOL_PRIVILEGE, registerAppAssetProtocol } from "./app-as
 import { createAppDebugRuntime } from "./app-debug/index.js";
 import { createDebugRpcRuntime } from "./app-debug/rpc.js";
 import { configureRendererCdp } from "./app-debug/ui/renderer-cdp.js";
-import { applyAppIcon } from "./app-icon/app-icon-service.js";
+import { applyAppIcon, prepareWindowsAppIcon } from "./app-icon/app-icon-service.js";
 import { registerAppLifecycleIpc } from "./app-lifecycle.js";
 import { installApplicationMenu } from "./app-menu.js";
 import { initializeAppMonitor, shutdownAppMonitor } from "./app-monitor/app-monitor-service.js";
@@ -103,6 +104,7 @@ import {
 	rebuildTrayContextMenu,
 	setHideToTrayOnClose,
 } from "./tray-manager.js";
+import { resetUiZoom, stepUiZoom } from "./ui-zoom/ui-zoom-service.js";
 import { consumePendingUpdateRelaunch, hasPendingUpdateRelaunch } from "./update-relaunch-marker.js";
 import { getAppVersion, runUpgradeE2e, updaterService } from "./updater.js";
 import {
@@ -113,7 +115,6 @@ import {
 	setMainWindow,
 	showMainWindow,
 } from "./window-manager.js";
-import { isZoomDirection, nextZoomLevel } from "./window-zoom.js";
 
 configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions.chrome ?? "");
 
@@ -122,8 +123,8 @@ configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions
 fixPath();
 
 const PROTOCOL = "astravia";
-/** 与 electron-builder 的 `appId`、安装器快捷方式的 AppUserModelID 保持同一值。 */
-const APP_USER_MODEL_ID = "com.astravia.desktop";
+// AppUserModelID 定义在 shared/app-icon：图标服务绑定窗口时用的是同一份。
+// 三处（打包 appId、安装器、窗口绑定）不一致时任务栏会把同一个应用当成两个。
 // registerSchemesAsPrivileged 整个进程只能调用一次且须在 ready 前：
 // 所有自定义 scheme（插件、主题、应用资源、媒体流）的特权声明在此合并注册。
 protocol.registerSchemesAsPrivileged([
@@ -683,15 +684,13 @@ if (!gotSingleLock) {
 			return getMainWindow()?.isAlwaysOnTop() ?? false;
 		});
 
-		// 界面缩放：Windows/Linux 没有菜单栏（`app-menu.ts` 在非 mac 上不建菜单），
-		// 所以缩放只能由渲染端的可配置快捷键发起；级别由 Electron 按 origin 记住，
-		// 这里只算下一级并写回，不在应用侧另行持久化。
-		ipcMain.handle("astravia:window:zoom", (event, direction: unknown) => {
-			const contents = event.sender;
-			if (!isZoomDirection(direction)) return contents.getZoomLevel();
-			const level = nextZoomLevel(contents.getZoomLevel(), direction);
-			contents.setZoomLevel(level);
-			return level;
+		// 界面缩放：非 mac 平台没有菜单栏，缩放只能由渲染端的可配置快捷键发起。
+		// 这里统一转给 ui-zoom-service，与设置页滑块共用同一个事实源（会落盘、会广播、
+		// 窗口还原/重新显示时重新套用）；不要在 Chromium 的 zoom level 上另存一份，
+		// 那份不会被持久化，最小化再恢复后就回到旧档位。
+		ipcMain.handle("astravia:window:zoom", async (_event, direction: unknown) => {
+			if (direction === "reset") return resetUiZoom();
+			return stepUiZoom(direction === "out" ? -1 : 1);
 		});
 
 		// 截取窗口内指定区域（DIP 坐标）为 PNG 并经保存对话框落盘。
@@ -748,6 +747,9 @@ if (!gotSingleLock) {
 		}
 
 		// 启动时套用一次用户选过的应用图标；出厂图标即 icon-dock.png（自带 824 本体与边距）。
+		// Windows 任务栏按钮绑的是 userData 下的稳定 .ico，先把选中图标写进去再绑定，
+		// 否则重启后会沿用上一次的图标（开发壳甚至退回 Electron 默认图标）。
+		await prepareWindowsAppIcon();
 		applyAppIcon();
 
 		// 默认「对话」项目目录：保证一直存在。

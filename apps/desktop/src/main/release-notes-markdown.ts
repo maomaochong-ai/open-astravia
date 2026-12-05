@@ -26,6 +26,10 @@ function decodeEntities(text: string): string {
 	});
 }
 
+function attribute(attrs: string, name: string): string | undefined {
+	return new RegExp(`\\s${name}="([^"]*)"`, "i").exec(attrs)?.[1];
+}
+
 function convertLists(html: string): string {
 	// 由内向外处理，嵌套列表按层缩进。
 	let result = html;
@@ -57,6 +61,14 @@ export function releaseNotesHtmlToMarkdown(input: string): string {
 
 	text = text.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, level: string, body: string) => {
 		return `\n\n${"#".repeat(Number(level))} ${body.replace(/<[^>]+>/g, "").trim()}\n\n`;
+	});
+
+	// 配图：GitHub 可能把地址换成 camo 代理，原地址留在 data-canonical-src 里，优先用原地址。
+	text = text.replace(/<img\b([^>]*)>/gi, (_m, attrs: string) => {
+		const src = attribute(attrs, "data-canonical-src") ?? attribute(attrs, "src");
+		if (!src) return "";
+		const alt = (attribute(attrs, "alt") ?? "").replace(/[[\]]/g, "");
+		return `![${alt}](${src})`;
 	});
 
 	text = text

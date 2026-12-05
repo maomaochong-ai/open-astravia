@@ -8,7 +8,7 @@ import { getAstraviaHomePath } from "@astravia/action-rpc";
 import { app, autoUpdater as nativeAutoUpdater, powerMonitor } from "electron";
 import electronUpdater from "electron-updater";
 
-import { mainT } from "./i18n/index.js";
+import { getAppLanguage, mainT } from "./i18n/index.js";
 import {
 	InnoWindowsUpdateController,
 	isVersionedWindowsExecutable,
@@ -195,6 +195,7 @@ const updaterEngine = new ElectronUpdaterEngine(
 		exit: exitForInstall,
 	},
 	macInstallTarget,
+	() => getAppLanguage(),
 );
 // powerMonitor 只能在 app ready 之后订阅，因此这里只传订阅函数，
 // 由 UpdaterService.onAppReady() 在合适的时机调用。

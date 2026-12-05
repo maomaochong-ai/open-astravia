@@ -3,7 +3,8 @@ import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, rmSync, writ
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve as resolvePath } from "node:path";
 import type { SessionExecutionMode } from "@astravia/runtime-core";
-import { type LinuxSandboxBackend, resolveLinuxBubblewrapBinary } from "./binary-resolver.js";
+import { findUnixExecutableOnPath, type LinuxSandboxBackend } from "@astravia/runtime-node/sandbox";
+import { resolveLinuxBubblewrapBinary } from "./binary-resolver.js";
 import { resolveWindowsSandboxHostBinary } from "./windows-binary-resolver.js";
 
 export type SandboxStatus = "unknown" | "available" | "unavailable";
@@ -116,25 +117,6 @@ function classifyLinuxProbeFailure(stderr: string, errorCode?: string): { reason
 	};
 }
 
-function findOnPathUnix(binary: string): string | undefined {
-	const pathValue = process.env.PATH;
-	if (!pathValue) return undefined;
-
-	for (const entry of pathValue.split(":")) {
-		if (!entry) continue;
-		const candidate = resolvePath(entry, binary);
-		if (!existsSync(candidate)) continue;
-		try {
-			accessSync(candidate, constants.X_OK);
-			return candidate;
-		} catch {
-			// Ignore non-executable matches.
-		}
-	}
-
-	return undefined;
-}
-
 function resolveMacosSandboxExecPath(): string | undefined {
 	const explicitPath = process.env.ASTRAVIA_MACOS_SANDBOX_EXEC_PATH?.trim();
 	if (explicitPath) {
@@ -145,12 +127,12 @@ function resolveMacosSandboxExecPath(): string | undefined {
 			accessSync(explicitPath, constants.X_OK);
 			return explicitPath;
 		}
-		const resolved = findOnPathUnix(explicitPath);
+		const resolved = findUnixExecutableOnPath(explicitPath);
 		if (resolved) return resolved;
 		throw new Error(`Configured macOS sandbox-exec binary does not exist on PATH: ${explicitPath}`);
 	}
 	if (existsSync("/usr/bin/sandbox-exec")) return "/usr/bin/sandbox-exec";
-	return findOnPathUnix("sandbox-exec");
+	return findUnixExecutableOnPath("sandbox-exec");
 }
 
 function buildMacosProbeProfile(): string {
@@ -495,6 +477,9 @@ function probeLinuxSandbox(): SandboxCapability {
 		};
 	}
 
+	if (!existsSync(resolved.path)) {
+		throw new Error(`Configured Linux sandbox binary does not exist: ${resolved.path}`);
+	}
 	const probeCommandPath = resolveLinuxProbeCommandPath();
 	if (!probeCommandPath) {
 		return {
@@ -660,6 +645,13 @@ export function getSandboxCapability(): SandboxCapability {
 	return { ...sandboxCapability };
 }
 
+/**
+ * 已解析到的 Linux bubblewrap 二进制路径；没有时 undefined。
+ * 运行时组装沙箱命令要用它，而不是重新探一次能力。
+ */
+export function getAvailableLinuxBubblewrapPath(): string | undefined {
+	return resolveLinuxBubblewrapBinary()?.path;
+}
 export function getLinuxSandboxCapability(): LinuxSandboxCapability {
 	return {
 		...sandboxCapability,
@@ -668,12 +660,6 @@ export function getLinuxSandboxCapability(): LinuxSandboxCapability {
 				? sandboxCapability.backend
 				: null,
 	};
-}
-
-export function getAvailableLinuxBubblewrapPath(): string | undefined {
-	return sandboxCapability.backend === "bundled-bwrap" || sandboxCapability.backend === "system-bwrap"
-		? sandboxCapability.binaryPath
-		: undefined;
 }
 
 export function getAvailableMacosSandboxExecPath(): string | undefined {

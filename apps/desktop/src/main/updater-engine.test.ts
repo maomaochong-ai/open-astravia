@@ -9,6 +9,9 @@ import { ElectronUpdaterEngine, type NativeMacUpdateEvents } from "./updater-eng
 
 const temporaryRoots: string[] = [];
 
+// 内置安装器的回退分支只在 macOS 上走，其它平台跑到这条用例只会是假失败。
+const macOnly = it.skipIf(process.platform !== "darwin");
+
 describe("ElectronUpdaterEngine", () => {
 	afterEach(async () => {
 		await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -252,7 +255,9 @@ describe("ElectronUpdaterEngine", () => {
 		expect(vi.mocked(updater.quitAndInstall)).not.toHaveBeenCalled();
 	});
 
-	it("falls back to the built-in installer when the Squirrel handoff never starts", async () => {
+	// 内置安装器的回退分支只在 macOS 上走（win 上模式固定为 electron-updater），
+	// 在其它平台跑这条用例只会得到假失败。
+	macOnly("falls back to the built-in installer when the Squirrel handoff never starts", async () => {
 		// 实测失败形态：验签失败 → ShipIt 作业没提交 → handOff 返回 job-missing。
 		// 旧实现此时直接 app.exit(0)，用户看到的就是「应用退出、什么都没装、重开还是旧版」。
 		const root = await mkdtemp(join(tmpdir(), "astravia-unsigned-engine-"));
@@ -311,7 +316,10 @@ describe("ElectronUpdaterEngine", () => {
 
 		// 内置安装器必须真的被拉起来，而且进程最后才算退出。
 		expect(launch).toHaveBeenCalledWith(
-			expect.objectContaining({ appPath: "/Applications/Astravia.app", archivePath: join(pendingDir, assetName) }),
+			expect.objectContaining({
+				appPath: "/Applications/Astravia.app",
+				archivePath: join(pendingDir, assetName),
+			}),
 		);
 		expect(order).toEqual(["prepare", "handOff:mac-squirrel", "handOff:mac-built-in", "exit"]);
 	});
@@ -444,6 +452,118 @@ describe("ElectronUpdaterEngine", () => {
 		await expect(engine.downloadUpdate(vi.fn()).promise).resolves.toEqual([
 			join(pendingDir, "Astravia-1.2.3-arm64-mac.zip"),
 		]);
+	});
+
+	it("去掉更新源说明开头的版本标题，其余内容原样保留", async () => {
+		const updateInfo = {
+			version: "1.2.3",
+			files: [],
+			path: "x",
+			sha512: "x",
+			releaseDate: new Date().toISOString(),
+			releaseNotes: "<h1>Astravia 1.2.3</h1><h2>新增</h2><ul><li>功能 A</li></ul>",
+		} as unknown as UpdateInfo;
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			checkForUpdates: vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo }),
+		} as unknown as AppUpdater;
+		const result = await new ElectronUpdaterEngine(updater).checkForUpdates();
+		expect(result?.hasUpdate && result.info.releaseNote).toBe("## 新增\n\n- 功能 A");
+	});
+
+	it("跨多个版本更新时最新一版作正文，更早的各版单独列出", async () => {
+		const bilingual = (version: string, en: string, zh: string) =>
+			[
+				`<h1>Astravia ${version}</h1>`,
+				`<h2>English</h2><h3>New</h3><ul><li>${en}</li></ul>`,
+				`<h2>中文</h2><h3>新增</h3><ul><li>${zh}</li></ul>`,
+			].join("");
+		const updateInfo = {
+			version: "0.6.25",
+			files: [],
+			path: "x",
+			sha512: "x",
+			releaseDate: new Date().toISOString(),
+			releaseNotes: [
+				{ version: "0.6.25", note: bilingual("0.6.25", "Feature C", "功能 C") },
+				{ version: "0.6.24", note: null },
+				{ version: "0.6.23", note: bilingual("0.6.23", "Feature B", "功能 B") },
+			],
+		} as unknown as UpdateInfo;
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			checkForUpdates: vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo }),
+		} as unknown as AppUpdater;
+
+		const engine = new ElectronUpdaterEngine(updater, undefined, undefined, undefined, undefined, () => "zh");
+		expect(updater.fullChangelog).toBe(true);
+		const result = await engine.checkForUpdates();
+		expect(result?.hasUpdate && result.info.releaseNote).toBe("### 新增\n\n- 功能 C");
+		// 没有正文的 0.6.24 跳过。
+		expect(result?.hasUpdate && result.info.earlierReleaseNotes).toEqual([
+			{ version: "0.6.23", note: "### 新增\n\n- 功能 B" },
+		]);
+	});
+
+	it("只有一版说明时不列更早的版本", async () => {
+		const updateInfo = {
+			version: "0.6.25",
+			files: [],
+			path: "x",
+			sha512: "x",
+			releaseDate: new Date().toISOString(),
+			releaseNotes: [{ version: "0.6.25", note: "<h1>Astravia 0.6.25</h1><h2>新增</h2><ul><li>功能 A</li></ul>" }],
+		} as unknown as UpdateInfo;
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			checkForUpdates: vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo }),
+		} as unknown as AppUpdater;
+		const result = await new ElectronUpdaterEngine(updater).checkForUpdates();
+		expect(result?.hasUpdate && result.info.releaseNote).toBe("## 新增\n\n- 功能 A");
+		expect(result?.hasUpdate && result.info.earlierReleaseNotes).toBeUndefined();
+	});
+
+	it("双语说明只保留界面语言那一段", async () => {
+		const updateInfo = {
+			version: "1.2.3",
+			files: [],
+			path: "x",
+			sha512: "x",
+			releaseDate: new Date().toISOString(),
+			releaseNotes: [
+				"<h1>Astravia 1.2.3</h1>",
+				"<h2>English</h2><h3>New</h3><ul><li>A keycap component.</li></ul>",
+				"<h2>中文</h2><h3>新增</h3><ul><li>新的键帽组件。</li></ul>",
+			].join(""),
+		} as unknown as UpdateInfo;
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			checkForUpdates: vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo }),
+		} as unknown as AppUpdater;
+
+		const zh = await new ElectronUpdaterEngine(
+			updater,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			() => "zh",
+		).checkForUpdates();
+		expect(zh?.hasUpdate && zh.info.releaseNote).toBe("### 新增\n\n- 新的键帽组件。");
+
+		const en = await new ElectronUpdaterEngine(
+			updater,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			() => "en",
+		).checkForUpdates();
+		expect(en?.hasUpdate && en.info.releaseNote).toBe("### New\n\n- A keycap component.");
 	});
 
 	it("passes provider-resolved asset URLs to the Inno updater", async () => {

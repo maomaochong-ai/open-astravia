@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripReleaseNoteHeader } from "../shared/release-note-header.js";
+import { type ReleaseNoteLanguage, selectReleaseNoteLanguage } from "../shared/release-note-language.js";
 
 export { stripReleaseNoteHeader };
 
@@ -26,16 +27,19 @@ export function currentReleaseNotePath(options: CurrentReleaseNoteOptions): stri
 }
 
 /**
- * 当前版本的发布说明（Markdown，已去掉标题）。
+ * 当前版本的发布说明（Markdown，已去掉标题，只留界面语言对应的一段）。
  *
  * 文件名与 `app.getVersion()` 必须逐字一致：版本升了却没建对应文件时，界面上只会显示
  * 「暂无这个版本的介绍」。这种失败在用户侧看不出来，所以由调用方把路径打进日志。
  */
-export function readCurrentReleaseNote(options: CurrentReleaseNoteOptions): string | undefined {
+export function readCurrentReleaseNote(
+	options: CurrentReleaseNoteOptions & { readonly language: ReleaseNoteLanguage },
+): string | undefined {
 	const filePath = currentReleaseNotePath(options);
 	if (!existsSync(filePath)) return undefined;
 	try {
-		return stripReleaseNoteHeader(readFileSync(filePath, "utf-8")) || undefined;
+		const markdown = selectReleaseNoteLanguage(readFileSync(filePath, "utf-8"), options.language);
+		return stripReleaseNoteHeader(markdown) || undefined;
 	} catch {
 		return undefined;
 	}
