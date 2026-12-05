@@ -8,7 +8,6 @@ import {
 	RemotionStudioProjectError,
 	startRemotionStudio,
 } from "./studio-manager";
-import { applyStudioPanelWidth } from "./studio-panel-width";
 
 type PanelState =
 	| { kind: "no-cwd" }
@@ -31,9 +30,6 @@ export function RemotionStudioPanel(): JSX.Element {
 	const [state, setState] = useState<PanelState>(cwd ? { kind: "starting" } : { kind: "no-cwd" });
 	const [reloadToken, setReloadToken] = useState(0);
 
-	useEffect(() => {
-		applyStudioPanelWidth(getPluginContext(), active);
-	}, [active]);
 
 	useEffect(() => {
 		let cancelled = false;

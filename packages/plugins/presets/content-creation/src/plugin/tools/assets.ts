@@ -1,4 +1,4 @@
-import type { PluginContext } from "@astravia-org/plugin-sdk";
+﻿import type { PluginContext } from "@astravia-org/plugin-sdk";
 import type { ContentLocalAssetService } from "../../generation/local-asset-service";
 import {
 	CONTENT_PROJECT_DIR_PROPERTY,
@@ -62,7 +62,7 @@ export const CONTENT_ASSETS_INPUT_SCHEMA = {
 export async function executeContentAssets(
 	ctx: PluginContext,
 	localAssets: ContentLocalAssetService,
-	sessionCwd: string,
+	session: { readonly id: string; readonly cwd: string },
 	input: AssetsInput,
 ) {
 	try {
@@ -71,7 +71,7 @@ export async function executeContentAssets(
 			return { ok: true, status: "listed", count: candidates.length, candidates };
 		}
 		const imported = await localAssets.import({
-			projectDir: resolveContentProjectCwd(input, sessionCwd),
+			projectDir: resolveContentProjectCwd(input, session.cwd),
 			paths: input.paths,
 			recursive: input.recursive,
 			directoryMode: input.directoryMode,
@@ -80,7 +80,7 @@ export async function executeContentAssets(
 			nodeName: input.nodeName,
 			nodePurpose: input.nodePurpose,
 		});
-		ctx.ui.openActivityTab(CONTENT_WORKSPACE_TAB_ID, { width: "max" });
+		ctx.ui.openActivityTab(CONTENT_WORKSPACE_TAB_ID, { width: "max", cwd: session.cwd, sessionId: session.id });
 		const generationSources = imported.assets.map(({ id, kind }) => ({
 			sourceNodeId: imported.assetNodeId,
 			assetIds: [id],

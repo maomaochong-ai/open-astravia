@@ -14,6 +14,8 @@ export default definePlugin({
 			label: "%tab.studio%",
 			component: RemotionStudioPanel,
 			scope_use: ["conversation", "project"],
+			// Studio 很吃宽度：这张卡默认拉满；用户拖过就以用户为准，也不影响别的标签卡。
+			defaultWidth: "max",
 			retention: "pinned",
 		});
 		ctx.media.registerProvider(createRemotionProvider(ctx));

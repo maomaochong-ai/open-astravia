@@ -1,4 +1,4 @@
-import { Kind, type TSchema } from "@sinclair/typebox";
+﻿import { Kind, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { PluginContext } from "@astravia-org/plugin-sdk";
 import type { ContentCreationAgentService } from "../../agent/service";
@@ -67,9 +67,9 @@ export function registerContentExecuteTool(
 				case "inspect":
 					return executeContentInspect(agent, session.cwd, trigger.input.input as unknown as InspectInput);
 				case "assets":
-					return executeContentAssets(ctx, localAssets, session.cwd, trigger.input.input as unknown as AssetsInput);
+					return executeContentAssets(ctx, localAssets, session, trigger.input.input as unknown as AssetsInput);
 				case "edit":
-					return executeContentEdit(ctx, agent, session.cwd, trigger.input.input as unknown as EditInput);
+					return executeContentEdit(ctx, agent, session, trigger.input.input as unknown as EditInput);
 				case "run":
 					return executeContentRun(agent, runApprovals, session.cwd, trigger.input.input as unknown as RunInput);
 			}

@@ -1,4 +1,4 @@
-import type {
+﻿import type {
 	PluginContext,
 	PluginImageRef,
 	PluginMediaArtifact,
@@ -261,6 +261,14 @@ async function generateThroughMedia(
 	}
 }
 
+/**
+ * 生成完跳到历史标签卡。带上触发会话：用户同时开着别的会话时，后台会话不会在用户
+ * 眼前打开面板，宿主等用户切过去再打开。
+ */
+function openHistoryTab(ctx: PluginContext, session: { readonly id: string; readonly cwd: string }): void {
+	ctx.ui.openActivityTab(HISTORY_TAB_ID, { cwd: session.cwd, sessionId: session.id });
+}
+
 export function registerImageTools(ctx: PluginContext, repository: ImageRepository): void {
 	ctx.agent.registerTool<GenerateImageInput>({
 		id: "generate-image",
@@ -282,7 +290,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 				providerId: generated.providerId,
 				sessionId: session.id,
 			});
-			ctx.ui.openActivityTab(HISTORY_TAB_ID);
+			openHistoryTab(ctx, session);
 			return result("generated", [image]);
 		},
 	});
@@ -344,7 +352,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 				providerId: generated.providerId,
 				sessionId: session.id,
 			});
-			ctx.ui.openActivityTab(HISTORY_TAB_ID);
+			openHistoryTab(ctx, session);
 			return result("edited", [image]);
 		},
 	});

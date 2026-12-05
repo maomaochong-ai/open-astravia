@@ -57,8 +57,6 @@ function ContentCreationPanelContent() {
 		return createContentSelectionPromptAttachment(project, selectedNodeIds, label, names);
 	}, [project, selectedNodeIds, t]);
 
-	// Match the design canvas: maximize on each tab activation, then leave resizing to the user.
-	useEffect(() => runtime.maximizeActivityPanel(), [runtime]);
 	useEffect(
 		() => runtime.subscribeModels(() => setModelRevision((revision) => revision + 1)),
 		[runtime],

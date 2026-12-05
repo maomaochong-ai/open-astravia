@@ -1,4 +1,4 @@
-import type { PluginContext } from "@astravia-org/plugin-sdk";
+﻿import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { CONTENT_AGENT_OPERATION_SCHEMA } from "../../agent/operations";
 import type { ContentCreationAgentService } from "../../agent/service";
 import {
@@ -41,14 +41,14 @@ export const CONTENT_EDIT_INPUT_SCHEMA = {
 export async function executeContentEdit(
 	ctx: PluginContext,
 	agent: ContentCreationAgentService,
-	sessionCwd: string,
+	session: { readonly id: string; readonly cwd: string },
 	input: EditInput,
 ) {
 	try {
-		const cwd = resolveContentProjectCwd(input, sessionCwd);
+		const cwd = resolveContentProjectCwd(input, session.cwd);
 		const project = await agent.edit(cwd, input.operations, input.expectedRevision);
 		const state = await agent.inspect(cwd);
-		ctx.ui.openActivityTab(CONTENT_WORKSPACE_TAB_ID, { width: "max" });
+		ctx.ui.openActivityTab(CONTENT_WORKSPACE_TAB_ID, { width: "max", cwd: session.cwd, sessionId: session.id });
 		return {
 			ok: true,
 			status: "applied",

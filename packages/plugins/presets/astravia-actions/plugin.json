@@ -2,14 +2,17 @@
 	"id": "astravia-actions",
 	"name": "%plugin.name%",
 	"icon": "icon.png",
-	"version": "0.1.1",
+	"version": "0.1.3",
 	"pluginApiVersion": "^2.0.0",
 	"entry": "dist/mf-manifest.json",
 	"moduleFederation": {
 		"remoteName": "astravia_actions",
 		"expose": "./plugin"
 	},
-	"permissions": ["app.actions.register", "app.actionHandler.execute"],
+	"permissions": ["app.actions.register", "app.actionHandler.execute", "agent.skills.control"],
+	"agent": {
+		"skillPaths": ["agent/skills/astravia-storage-cleanup"]
+	},
 	"description": "%plugin.description%",
 	"author": "Astravia",
 	"defaultLocale": "zh"

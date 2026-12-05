@@ -17,6 +17,7 @@ export default definePlugin({
 			} finally {
 				runtime.dispose();
 			}
+
 		};
 		try {
 			// Each contribution closes over this activation's runtime instead of reading module state.
@@ -28,6 +29,8 @@ export default definePlugin({
 				label: "%tab.workspace.label%",
 				component: WorkspacePanel,
 				scope_use: ["conversation", "project"],
+				// 工作台画布很吃宽度：这张卡默认拉满；用户拖过就以用户为准，也不影响别的标签卡。
+				defaultWidth: "max",
 				// 默认上栏；工具注入由 agent.tools 与路由独立贡献，不再经输入栏开关门控。
 				initiallyVisible: true,
 			});

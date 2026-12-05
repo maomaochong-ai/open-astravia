@@ -85,9 +85,6 @@ export class ContentCreationPluginRuntime {
 	registerShortcutScope: PluginRegisterShortcutScope = (contribution) =>
 		this.ctx.ui.registerShortcutScope(contribution);
 
-	maximizeActivityPanel(): void {
-		this.ctx.ui.setActivityPanelWidth("max");
-	}
 
 	/** 面板里的「设置」入口：跳到本插件自己的工作区配置页。 */
 	openSettings = (): void => {

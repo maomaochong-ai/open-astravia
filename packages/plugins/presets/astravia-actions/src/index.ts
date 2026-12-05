@@ -14,6 +14,7 @@ import { registerProjectsActions } from "./domains/projects";
 import { registerSchedulerActions } from "./domains/scheduler";
 import { registerShortcutsActions } from "./domains/shortcuts";
 import { registerSkillsActions } from "./domains/skills";
+import { registerStorageActions } from "./domains/storage";
 import { registerUpdaterActions } from "./domains/updater";
 import { registerWebhookActions } from "./domains/webhook";
 
@@ -22,6 +23,7 @@ export default definePlugin({
 		registerGeneralActions(ctx);
 		registerAgentActions(ctx);
 		registerDownloadsActions(ctx);
+		registerStorageActions(ctx);
 		registerUpdaterActions(ctx);
 		registerWebhookActions(ctx);
 		registerSkillsActions(ctx);
