@@ -2,11 +2,12 @@ import { constants } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
 import type { RuntimeToolDefinition } from "@astravia/runtime-core/kernel";
 import { resolveExistingPath } from "../../shared/path-resolution.js";
-import { formatStrippedPrefixNotice, prepareAnchorEdits } from "./anchor-edit.js";
+import { prepareBlockEdits } from "./block-edit.js";
 import { EDIT_TOOL_DESCRIPTION } from "./description.js";
 import type { EditOperations, EditToolDetails, EditToolOptions } from "./edit-contracts.js";
 import { generateDiffString, prepareExactTextEdit } from "./edit-text.js";
 import { type EditToolInput, EditToolInputSchema } from "./schema.js";
+import { detectStructuralRegression, hasJsx, isStructuredSource } from "./structural.js";
 
 const defaultEditOperations: EditOperations = {
 	readFile: (path) => readFile(path),
@@ -19,14 +20,29 @@ interface EditToolResult {
 	readonly details: EditToolDetails;
 }
 
-async function executeAnchorMode(
+/**
+ * Refuse an edit that leaves the file more structurally broken than it was. Runs on the whole file,
+ * before anything is written, so a rejected batch leaves the file untouched.
+ */
+function assertNoStructuralRegression(before: string, after: string, displayPath: string): void {
+	if (!isStructuredSource(displayPath)) return;
+	const regression = detectStructuralRegression(before, after, { jsx: hasJsx(displayPath) });
+	if (regression === undefined) return;
+	throw new Error(
+		`Edit rejected — it would leave ${displayPath} structurally broken (${regression.issue.message}); NO changes were made.\n\n` +
+			"The text you replaced lost part of the structure it opened or closed. Common causes: the block ended with a closing `}`, `)`, `]` or `</Tag>` that the replacement no longer contains, or the replacement stops mid-element.\n\n" +
+			"Fix the replacement so what it opens is also closed. For a block this size, `write` for the whole file or a short `bash` + python3 script is often the safer call.",
+	);
+}
+
+async function executeBlockMode(
 	operations: EditOperations,
 	absolutePath: string,
 	displayPath: string,
 	edits: NonNullable<EditToolInput["edits"]>,
 	signal: AbortSignal,
 ): Promise<EditToolResult> {
-	if (edits.length === 0) throw new Error("edits array is empty — provide at least one anchor edit.");
+	if (edits.length === 0) throw new Error("edits array is empty — provide at least one block edit.");
 	try {
 		await operations.access(absolutePath);
 	} catch {
@@ -34,7 +50,8 @@ async function executeAnchorMode(
 	}
 	const rawContent = (await operations.readFile(absolutePath)).toString("utf-8");
 	if (signal.aborted) throw new Error("Operation aborted");
-	const edit = prepareAnchorEdits(rawContent, displayPath, edits);
+	const edit = prepareBlockEdits(rawContent, displayPath, edits);
+	assertNoStructuralRegression(rawContent, edit.content, displayPath);
 	if (signal.aborted) throw new Error("Operation aborted");
 	await operations.writeFile(absolutePath, edit.content);
 	return {
@@ -77,6 +94,7 @@ function executeExactTextMode(
 				const rawContent = (await operations.readFile(absolutePath)).toString("utf-8");
 				if (aborted) return;
 				const edit = prepareExactTextEdit(rawContent, oldText, newText, displayPath);
+				assertNoStructuralRegression(rawContent, edit.content, displayPath);
 				if (aborted) return;
 				await operations.writeFile(absolutePath, edit.content);
 				if (aborted) return;
@@ -88,7 +106,9 @@ function executeExactTextMode(
 							type: "text",
 							text:
 								`Successfully replaced text in ${displayPath}.` +
-								formatStrippedPrefixNotice(edit.strippedPrefixCount),
+								(edit.strippedPrefixCount > 0
+									? `\n\nNote: removed ${edit.strippedPrefixCount} leaked line-number prefix(es) from the replacement text.`
+									: ""),
 						},
 					],
 					details: { diff: diff.diff, firstChangedLine: diff.firstChangedLine },
@@ -115,14 +135,14 @@ export function createEditTool(cwd: string, options: EditToolOptions): RuntimeTo
 			const rejectionReason = pathPolicy.getRejectionReason(absolutePath);
 			if (rejectionReason !== undefined) throw new Error(rejectionReason);
 			if (edits !== undefined && (oldText !== undefined || newText !== undefined)) {
-				throw new Error("Use either `edits` (anchor mode) or `oldText`/`newText` (exact-text mode), not both.");
+				throw new Error("Use either `edits` (block mode) or `oldText`/`newText` (exact-text mode), not both.");
 			}
 			if (edits !== undefined) {
-				return executeAnchorMode(operations, absolutePath, path, edits, request.signal);
+				return executeBlockMode(operations, absolutePath, path, edits, request.signal);
 			}
 			if (oldText === undefined || newText === undefined) {
 				throw new Error(
-					"Missing edit payload: provide `edits` (anchor mode, preferred) or both `oldText` and `newText`.",
+					"Missing edit payload: provide `edits` (block mode, preferred) or both `oldText` and `newText`.",
 				);
 			}
 			return executeExactTextMode(operations, absolutePath, path, oldText, newText, request.signal);
