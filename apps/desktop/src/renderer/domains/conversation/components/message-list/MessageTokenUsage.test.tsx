@@ -100,7 +100,7 @@ describe("MessageTokenUsage", () => {
 		await user.click(trigger);
 		const panel = await screen.findByRole("dialog");
 		expect(within(panel).getByText("会话 Token")).toBeTruthy();
-		expect(within(panel).getByRole("tab", { name: "会话总计" }).getAttribute("aria-selected")).toBe("true");
+		expect(within(panel).getByRole("button", { name: "会话总计" }).getAttribute("aria-pressed")).toBe("true");
 		expect(within(panel).getByText("2 次模型调用")).toBeTruthy();
 		expect(within(panel).getByText("230")).toBeTruthy();
 		expect(within(panel).getByText("60%")).toBeTruthy();
@@ -135,11 +135,11 @@ describe("MessageTokenUsage", () => {
 		expect(within(panel).getByText("200")).toBeTruthy();
 		expect(within(panel).getByText("2 次模型调用")).toBeTruthy();
 
-		await user.click(within(panel).getByRole("tab", { name: "当前消息" }));
+		await user.click(within(panel).getByRole("button", { name: "当前消息" }));
 		expect(within(panel).getByText("当前消息 Token")).toBeTruthy();
 		expect(within(panel).getByText("30")).toBeTruthy();
 		expect(within(panel).getByText("1 次模型调用")).toBeTruthy();
-		expect(within(panel).getByRole("tab", { name: "当前消息" }).getAttribute("aria-selected")).toBe("true");
+		expect(within(panel).getByRole("button", { name: "当前消息" }).getAttribute("aria-pressed")).toBe("true");
 	});
 
 	it("explains that write metrics are unavailable for read-only providers", async () => {

@@ -14,6 +14,8 @@ import { usePluginTokenMeta } from "../../hooks/usePluginTokenMeta";
 import { useSkillTokenMeta } from "../../hooks/useSkillTokenMeta";
 import { AppshotCard } from "../AppshotCard";
 import { TextBlockView } from "../blocks/TextBlock";
+import { MessageBrowserCapture } from "./MessageBrowserCapture";
+import { MessageThumbnail } from "./MessageThumbnail";
 import { isSettingsAssistTabId, projectUserMessage, userMessagePreviewSource } from "./userMessageProjection";
 
 export interface UserMessageProps {
@@ -80,11 +82,23 @@ export const UserMessage = memo(function UserMessage({
 					: "messageList.userMessage.settingsAssist.unknown",
 			)
 		: "";
-	const hasImages = projection.imageItems.length > 0;
+	const captures = message.browserCaptures ?? [];
+	// 截图和图片同属「随这条消息发出去的图」，排在同一排缩略图里。
+	const hasThumbnails = captures.length > 0 || projection.imageItems.length > 0;
 	const hasFileBadges = projection.fileBadges.length > 0;
 	const hasAppshot = Boolean(projection.appshot);
-	const empty = !projection.displayText && !hasSettingsAssistBadge && !hasFileBadges && !hasImages && !hasAppshot;
-	const hasBubble = Boolean(projection.displayText) || empty;
+	const empty =
+		!projection.displayText && !hasSettingsAssistBadge && !hasFileBadges && !hasThumbnails && !hasAppshot;
+	// 只发了截图或附件、没写字：气泡仍然留着，免得缩略图孤零零地悬着，文案替用户说一句「请看…」。
+	const attachmentOnly = !projection.displayText.trim() && (hasThumbnails || hasFileBadges || hasAppshot);
+	const attachmentOnlyText = attachmentOnly
+		? t(
+				captures.length > 0 && projection.imageItems.length === 0 && !hasFileBadges && !hasAppshot
+					? "messageList.userMessage.seeScreenshots"
+					: "messageList.userMessage.seeAttachments",
+			)
+		: "";
+	const hasBubble = Boolean(projection.displayText) || empty || attachmentOnly;
 
 	return (
 		<>
@@ -97,31 +111,24 @@ export const UserMessage = memo(function UserMessage({
 					>
 						<MessageLayout.OutgoingContent>
 							{hasSettingsAssistBadge ? <SettingsAssistBadgeView label={settingsLabel} /> : null}
-							{hasImages ? (
+							{hasThumbnails ? (
 								<div className="flex max-w-full justify-end gap-2 overflow-x-auto">
+									{captures.map((capture) => (
+										<MessageBrowserCapture key={capture.id} capture={capture} />
+									))}
 									{projection.imageItems.map((item, index) => (
-										<button
+										<MessageThumbnail
 											key={item.path ?? item.url ?? `${item.name}-${index}`}
-											type="button"
-											onClick={() => setFilePreview({ items: [...projection.imageItems], index })}
-											className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border/60 bg-muted/60 transition-colors hover:border-primary/50"
+											src={userMessagePreviewSource(item)}
+											alt={item.name}
 											title={item.path ?? item.name}
-										>
-											<img
-												src={userMessagePreviewSource(item)}
-												alt={item.name}
-												className="h-full w-full object-cover"
-											/>
-											<span className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors group-hover:bg-foreground/10" />
-											<span className="pointer-events-none absolute bottom-1 right-1 rounded bg-foreground/45 px-1 text-[9px] font-medium leading-[1.4] text-background/90">
-												{t("inputBar.capsule.imageBadge", {
-													index:
-														(item.path
-															? projection.imageIndexByPath.get(toTokenPath(item.path))
-															: undefined) ?? index + 1,
-												})}
-											</span>
-										</button>
+											onOpen={() => setFilePreview({ items: [...projection.imageItems], index })}
+											badge={t("inputBar.capsule.imageBadge", {
+												index:
+													(item.path ? projection.imageIndexByPath.get(toTokenPath(item.path)) : undefined) ??
+													index + 1,
+											})}
+										/>
 									))}
 								</div>
 							) : null}
@@ -130,9 +137,9 @@ export const UserMessage = memo(function UserMessage({
 							    没有气泡时退回按整条消息居中。 */}
 							{hasBubble ? (
 								<div
-									className={`relative flex max-w-full flex-col items-end ${hasImages || hasAppshot || hasSettingsAssistBadge ? "mt-2" : ""}`}
+									className={`relative flex max-w-full flex-col items-end ${hasThumbnails || hasAppshot || hasSettingsAssistBadge ? "mt-2" : ""}`}
 								>
-									{projection.displayText ? (
+									{projection.displayText && !attachmentOnly ? (
 										<MessageVisual.OutgoingBubble
 											className={`cursor-text ${pending ? "ring-1 ring-primary/40" : ""}`}
 											style={{ wordBreak: "break-word" }}
@@ -148,6 +155,11 @@ export const UserMessage = memo(function UserMessage({
 													className="max-w-full overflow-x-auto [overflow-wrap:anywhere] [&_code]:break-all"
 												/>
 											</UserMessagePrimitive.Text>
+										</MessageVisual.OutgoingBubble>
+									) : null}
+									{attachmentOnly ? (
+										<MessageVisual.OutgoingBubble className={pending ? "ring-1 ring-primary/40" : undefined}>
+											{attachmentOnlyText}
 										</MessageVisual.OutgoingBubble>
 									) : null}
 									{empty ? (

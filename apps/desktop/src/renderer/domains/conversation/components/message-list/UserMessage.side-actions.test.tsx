@@ -59,7 +59,7 @@ it("带图片的用户消息，侧边操作与文字气泡同处一个包裹层"
 	expect(document.querySelector("img")).not.toBeNull();
 });
 
-it("只有图片没有文字时，侧边操作退回按整条消息居中", () => {
+it("只有图片没有文字时，气泡替用户说一句，图片仍在包裹层外", () => {
 	render(
 		<UserMessage
 			message={createConversationUserMessage({
@@ -73,5 +73,9 @@ it("只有图片没有文字时，侧边操作退回按整条消息居中", () =
 	);
 
 	const parent = actionsContainer();
-	expect(parent.querySelector("[data-message-visual='outgoingbubble']")).toBeNull();
+	// 只有附件时气泡仍然留着（写「请看附件」），侧边操作对准这颗气泡；
+	// 但图片不能进包裹层，否则操作会跟着图片一起被拉高。
+	expect(parent.querySelector("[data-message-visual='outgoingbubble']")).not.toBeNull();
+	expect(parent.querySelector("img")).toBeNull();
+	expect(document.querySelector("img")).not.toBeNull();
 });

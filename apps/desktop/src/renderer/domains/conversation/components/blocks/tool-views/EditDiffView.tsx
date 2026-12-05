@@ -10,20 +10,43 @@ interface EditDiffBlock {
 	uiDetails?: { diff?: string };
 }
 
-/** edit 锚点模式的单条编辑（与 coding-agent anchorEditSchema 对齐，宽松解析）。 */
-interface AnchorEditArg {
+/**
+ * edit 分块模式的单条编辑。当前字段是 oldText / oldEndText / newText；
+ * 旧会话里还留着哈希锚点时代的 anchor / end_anchor / new_text / insert_after，一并宽松解析。
+ */
+interface BlockEditArg {
+	oldText?: unknown;
+	oldEndText?: unknown;
+	newText?: unknown;
 	anchor?: unknown;
 	end_anchor?: unknown;
 	new_text?: unknown;
 	insert_after?: unknown;
 }
 
-/** 从工具参数里取锚点编辑数组；非锚点模式返回 null。 */
-function getAnchorEdits(args: Record<string, unknown>): AnchorEditArg[] | null {
-	return Array.isArray(args.edits) ? (args.edits as AnchorEditArg[]) : null;
+/** 从工具参数里取分块编辑数组；精确文本模式返回 null。 */
+function getBlockEdits(args: Record<string, unknown>): BlockEditArg[] | null {
+	return Array.isArray(args.edits) ? (args.edits as BlockEditArg[]) : null;
 }
 
-function DiffPreview({ diff, anchorMode }: { diff: string; anchorMode: boolean }): JSX.Element {
+const TARGET_LABEL_MAX = 60;
+
+/** 定位文本可能是多行，徽标里只放首个非空行，过长截断。 */
+function targetLabel(text: string): string {
+	const firstLine =
+		text
+			.split("\n")
+			.map((line) => line.trim())
+			.find((line) => line.length > 0) ?? "";
+	return firstLine.length > TARGET_LABEL_MAX ? `${firstLine.slice(0, TARGET_LABEL_MAX)}…` : firstLine;
+}
+
+function stringField(...values: unknown[]): string | null {
+	for (const value of values) if (typeof value === "string") return value;
+	return null;
+}
+
+function DiffPreview({ diff, blockMode }: { diff: string; blockMode: boolean }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const { lines, stats } = parseDiff(diff);
 	const net = stats.added - stats.removed;
@@ -61,36 +84,38 @@ function DiffPreview({ diff, anchorMode }: { diff: string; anchorMode: boolean }
 			statsAdded={stats.added}
 			statsRemoved={stats.removed}
 			netLabel={t("editDiff.netChangeLabel", { net: formatSignedCount(net) })}
-			modeBadge={anchorMode ? t("editDiff.anchor.badge") : undefined}
+			modeBadge={blockMode ? t("editDiff.block.badge") : undefined}
 		/>
 	);
 }
 
-/** 锚点模式流式降级：diff 尚未产出时展示每条锚点编辑的目标与新文本。 */
-function AnchorEditsFallback({ edits }: { edits: AnchorEditArg[] }): JSX.Element | null {
+/** 分块模式降级视图：diff 尚未产出（流式中或编辑被拒）时展示每块的定位文本与新文本。 */
+function BlockEditsFallback({ edits }: { edits: BlockEditArg[] }): JSX.Element | null {
 	const { t } = useTranslation("chat");
 	const items: AnchorEditItemView[] = edits.map((edit) => {
-		const anchor = typeof edit.anchor === "string" ? edit.anchor : "?";
-		const endAnchor = typeof edit.end_anchor === "string" ? edit.end_anchor : null;
-		const newText = typeof edit.new_text === "string" ? edit.new_text : "";
+		const start = stringField(edit.oldText, edit.anchor);
+		const end = stringField(edit.oldEndText, edit.end_anchor);
+		// 流式中 newText 可能还没到：未知不等于删除，只有明确的空串才是删除。
+		const newText = stringField(edit.newText, edit.new_text);
 		const isInsert = edit.insert_after === true;
-		const isDelete = !isInsert && newText.length === 0;
+		const isDelete = !isInsert && newText === "";
+		const startLabel = start !== null && start.trim().length > 0 ? targetLabel(start) : t("editDiff.block.unknownTarget");
 		return {
-			anchorLabel: endAnchor !== null ? `${anchor} – ${endAnchor}` : anchor,
+			anchorLabel: end !== null ? `${startLabel} – ${targetLabel(end)}` : startLabel,
 			actionLabel: isInsert
-				? t("editDiff.anchor.insertAfter")
+				? t("editDiff.block.insertAfter")
 				: isDelete
-					? t("editDiff.anchor.delete")
-					: endAnchor !== null
-						? t("editDiff.anchor.replaceRange")
-						: t("editDiff.anchor.replace"),
-			text: isDelete ? null : newText,
+					? t("editDiff.block.delete")
+					: end !== null
+						? t("editDiff.block.replaceRange")
+						: t("editDiff.block.replace"),
+			text: isDelete || newText === null ? null : newText,
 		};
 	});
 
 	return (
 		<AnchorEditsFallbackView
-			badge={t("editDiff.anchor.badge")}
+			badge={t("editDiff.block.badge")}
 			items={items}
 			textPreviewLabels={{
 				characterUnit: t("textPreview.characterUnit"),
@@ -124,8 +149,8 @@ function EditTextFallback({ block }: { block: EditDiffBlock }): JSX.Element | nu
 
 /** Desktop adapter: parse tool block + i18n into props-driven theme-ui views. */
 export function EditDiffView({ block }: { block: EditDiffBlock }): JSX.Element | null {
-	const anchorEdits = getAnchorEdits(block.args);
-	if (block.uiDetails?.diff) return <DiffPreview diff={block.uiDetails.diff} anchorMode={anchorEdits !== null} />;
-	if (anchorEdits !== null) return <AnchorEditsFallback edits={anchorEdits} />;
+	const blockEdits = getBlockEdits(block.args);
+	if (block.uiDetails?.diff) return <DiffPreview diff={block.uiDetails.diff} blockMode={blockEdits !== null} />;
+	if (blockEdits !== null) return <BlockEditsFallback edits={blockEdits} />;
 	return <EditTextFallback block={block} />;
 }

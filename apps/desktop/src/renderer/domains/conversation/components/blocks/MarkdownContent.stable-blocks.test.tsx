@@ -50,31 +50,30 @@ describe("MarkdownContent 稳定块冻结", () => {
 		const prefix = "Hello frozen paragraph.\n\n```js\nconst a = 1;\n```\n\n";
 		const text = `${prefix}Beta continues now.`;
 		const view = render(<MarkdownContent {...environment} text={text} isStreamingTail />);
+		// 刚放出时淡入窗口还在，先量一份基准。
 		act(() => {
-			vi.advanceTimersByTime(4000);
+			vi.advanceTimersByTime(600);
 		});
-		const frozen = screen.getByText("Hello frozen paragraph.");
+		// 淡入会把文字拆成多个 span，`getByText` 找不到连续文本；改用节点引用 + textContent。
+		const frozenParagraph = view.container.querySelector("p");
 		const frozenCode = view.container.querySelector("pre, code");
-		const tail = screen.getByText(/Beta continues now/);
-		const chunksBefore = view.container.querySelectorAll(".streaming-chunk").length;
-		expect(chunksBefore).toBeGreaterThan(0);
+		expect(frozenParagraph?.textContent).toContain("Hello frozen");
+		const fadingBefore = view.container.querySelectorAll(".streaming-fade").length;
+		expect(fadingBefore).toBeGreaterThan(0);
 
-		// 尾块翻为非流式的那一刻：settle 尚未到期，animateChunks 仍为 true。
-		view.rerender(<MarkdownContent {...environment} text={text} isStreamingTail={false} />);
-		expect(screen.getByText("Hello frozen paragraph.")).toBe(frozen);
-		expect(view.container.querySelector("pre, code")).toBe(frozenCode);
-		expect(screen.getByText(/Beta continues now/)).toBe(tail);
-		expect(view.container.querySelectorAll(".streaming-chunk").length).toBe(chunksBefore);
-
-		// 已有实现保留分段 DOM，只撤掉流式样式，避免收尾重挂载和重排。
+		// 等淡入窗口过去：包裹撤掉，但已冻结块的节点必须原地不动。
 		act(() => {
 			vi.advanceTimersByTime(4000);
 		});
-		expect(screen.getByText("Hello frozen paragraph.")).toBe(frozen);
+		expect(view.container.querySelector("p")).toBe(frozenParagraph);
 		expect(view.container.querySelector("pre, code")).toBe(frozenCode);
-		expect(screen.getByText(/Beta continues now/)).toBe(tail);
-		expect(view.container.querySelectorAll(".streaming-chunk").length).toBe(chunksBefore);
-		expect(view.container.querySelector(".markdown-streaming-tail")).toBeNull();
+		expect(view.container.querySelectorAll(".streaming-fade").length).toBe(0);
+
+		// 尾块翻为非流式：节点身份不变，也不再产生新的淡入包裹。
+		view.rerender(<MarkdownContent {...environment} text={text} isStreamingTail={false} />);
+		expect(view.container.querySelector("p")).toBe(frozenParagraph);
+		expect(view.container.querySelector("pre, code")).toBe(frozenCode);
+		expect(view.container.querySelectorAll(".streaming-fade").length).toBe(0);
 	});
 
 	it("从未流式过的历史消息仍按单一文档渲染", () => {
@@ -82,7 +81,6 @@ describe("MarkdownContent 稳定块冻结", () => {
 		const view = render(<MarkdownContent {...environment} text={text} isStreamingTail={false} />);
 		expect(screen.getByText("Hello.")).toBeTruthy();
 		expect(screen.getByText("After")).toBeTruthy();
-		expect(view.container.querySelector(".streaming-chunk")).toBeNull();
-		expect(view.container.querySelector(".markdown-streaming-tail")).toBeNull();
+		expect(view.container.querySelector(".streaming-fade")).toBeNull();
 	});
 });

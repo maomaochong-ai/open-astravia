@@ -1,4 +1,4 @@
-import { parseInputSegments } from "@shared/lib/input-tokens";
+import { connectorTokenValue, parseInputSegments } from "@shared/lib/input-tokens";
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
 import {
 	getBuiltinMcpPresetByName,
@@ -34,17 +34,25 @@ interface MarkdownContentProps {
 
 /** 语法住在 shared/lib/input-tokens，theme-ui 只认结构，因此解析器由宿主注入。 */
 function parseTokens(text: string): InlineTokenPiece[] {
-	return parseInputSegments(text).segments.flatMap((piece): InlineTokenPiece[] =>
-		piece.kind === "member" ? [{ kind: "text", text: `@${piece.handle}` }] : [piece],
-	);
+	return parseInputSegments(text).segments.flatMap((piece): InlineTokenPiece[] => {
+		if (piece.kind === "member") return [{ kind: "text", text: `@${piece.handle}` }];
+		if (piece.kind === "connector") return [{ kind: "connector", name: connectorTokenValue(piece.name, piece.tool) }];
+		return [piece];
+	});
 }
 
-/** 连接器的展示名与 logo 来自内置预设表；查不到（已删除的条目）就用真实名兜底。 */
-function lookupConnector(name: string): { label: string; iconUrl?: string } | undefined {
-	const preset = getBuiltinMcpPresetByName(name);
-	if (!preset) return undefined;
-	const iconUrl = resolveMcpPresetIconUrl(preset);
-	return { label: preset.name, ...(iconUrl ? { iconUrl } : {}) };
+/**
+ * 连接器的展示名与 logo 来自内置预设表；查不到（自定义服务、已删除的条目）就用服务名兜底。
+ * theme-ui 只认一个 name，指定工具时它是 `服务名/工具名`，胶囊显示成「展示名 · 工具名」。
+ */
+function lookupConnector(value: string): { label: string; iconUrl?: string } {
+	const slash = value.indexOf("/");
+	const server = slash > 0 ? value.slice(0, slash) : value;
+	const tool = slash > 0 ? value.slice(slash + 1) : "";
+	const preset = getBuiltinMcpPresetByName(server);
+	const iconUrl = preset ? resolveMcpPresetIconUrl(preset) : undefined;
+	const label = preset?.name ?? server;
+	return { label: tool ? `${label} · ${tool}` : label, ...(iconUrl ? { iconUrl } : {}) };
 }
 
 /**

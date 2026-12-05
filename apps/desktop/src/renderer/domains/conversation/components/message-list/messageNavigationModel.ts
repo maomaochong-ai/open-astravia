@@ -20,6 +20,22 @@ function visibleMessageText(message: ChatConversationItem): string {
 		.join("\n");
 }
 
+type NavigationText = ReturnType<typeof createMessageFeedNavigationText>;
+
+/**
+ * feed item 是不可变的，身份在内容变化前保持不变；所以回复流式时只有尾条消息重新投影，
+ * 而不是整份会话。
+ */
+const navigationTextCache = new WeakMap<ChatConversationItem, NavigationText>();
+
+function navigationTextOf(message: ChatConversationItem): NavigationText {
+	const cached = navigationTextCache.get(message);
+	if (cached) return cached;
+	const text = createMessageFeedNavigationText(visibleMessageText(message));
+	navigationTextCache.set(message, text);
+	return text;
+}
+
 /** Chat adapter: projects the domain message schema into the shared navigation contract. */
 export function buildMessageNavigationTurns(messages: readonly ChatConversationItem[]): MessageFeedNavigationTurn[] {
 	const turns: Array<{
@@ -42,7 +58,7 @@ export function buildMessageNavigationTurns(messages: readonly ChatConversationI
 			turns.push(current);
 		}
 
-		const navigationText = createMessageFeedNavigationText(visibleMessageText(message));
+		const navigationText = navigationTextOf(message);
 		current.entries.push({
 			id: message.id,
 			itemIndex: messageIndex,

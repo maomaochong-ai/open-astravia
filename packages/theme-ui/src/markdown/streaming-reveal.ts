@@ -8,7 +8,6 @@
  * - 未闭合的行内语法（`[链接](…)`、行内代码、加粗）先扣着不放，闭合后整体出现，
  *   避免先看到原始标记再翻转成徽标；扣太久或太长就当普通文字放出。
  * - 尾部未写完的词先不显示；停顿太久就不再等。
- * - 分段给 rehype 用的短语切分（`splitStreamingSegments`）保持按标点切，供「最新短语略暗」使用。
  */
 
 /** 放出 tick 的兜底间隔，与宿主增量刷新同周期（100ms）。 */
@@ -26,78 +25,12 @@ const MIN_RATE_PER_MS = 0.02;
 /** 未闭合行内语法最多扣这么久 / 这么长，之后当普通文字放出。 */
 export const HOLD_MAX_MS = 800;
 const HOLD_MAX_CHARS = 240;
-/** 无标点长片段的切分上限（UTF-16 code units），供 rehype 分段。 */
-const MAX_PHRASE_LENGTH = 48;
-/** 按上限切分时，优先在这个长度之后的最后一个空白处断开。 */
-const MIN_SOFT_BREAK_LENGTH = 16;
 
-/** 最后一个片放出后，等这么久再撤掉「最新短语略暗」的包裹类。 */
-export const STREAMING_SETTLE_MS = 150;
-/**
- * 流还没结束、但已全部放出且这么久没有新文本时，也撤掉暗色：正文写完到回合结束事件之间常有
- * 近一秒的空档，不能让末尾短语一直暗着。新文本到达时会重新挂上包裹类。
- */
-export const STREAMING_IDLE_SETTLE_MS = 300;
 /** 尾部未完成的词超过这么久没有新内容，就不再等，直接放出，避免模型停顿时文字「卡住」。 */
 export const STREAMING_STALL_FLUSH_MS = 800;
 
-const CJK_BREAK = new Set(["，", "。", "；", "：", "！", "？", "、", "…"]);
-const CJK_TRAILING = new Set(["，", "。", "；", "：", "！", "？", "、", "…", "”", "’", "）", "」", "』", "》", "】"]);
-const LATIN_BREAK = new Set([",", ".", ";", ":", "!", "?"]);
-const WHITESPACE = /\s/;
-
 function isHighSurrogate(code: number): boolean {
 	return code >= 0xd800 && code <= 0xdbff;
-}
-
-/**
- * 从 `from` 开始的下一个短语的结束位置；尾部还没写完时返回 null。
- * `final` 表示文本不会再增长，此时末尾剩余内容也算一个完整短语。
- */
-export function nextPhraseEnd(text: string, from: number, final: boolean): number | null {
-	const length = text.length;
-	if (from >= length) return null;
-
-	for (let index = from; index < length; index++) {
-		const char = text[index] as string;
-		if (char === "\n") return index + 1;
-
-		if (CJK_BREAK.has(char)) {
-			let end = index + 1;
-			while (end < length && CJK_TRAILING.has(text[end] as string)) end++;
-			return end;
-		}
-
-		// 英文标点只有后面跟着空白才算断句：`3.14`、`e.g.x`、URL 里的点都不断开；
-		// 标点正好在末尾时还不知道后面是什么，先当作未完成。
-		if (LATIN_BREAK.has(char)) {
-			if (index + 1 < length) {
-				if (WHITESPACE.test(text[index + 1] as string)) return index + 1;
-			} else if (!final) {
-				return null;
-			}
-		}
-
-		if (index + 1 - from >= MAX_PHRASE_LENGTH) {
-			for (let back = index; back >= from + MIN_SOFT_BREAK_LENGTH; back--) {
-				if (WHITESPACE.test(text[back] as string)) return back;
-			}
-			return isHighSurrogate(text.charCodeAt(index)) ? index + 2 : index + 1;
-		}
-	}
-
-	return final ? length : null;
-}
-
-/** 把一段文本切成可逐个淡入的短语；拼接结果恒等于输入，文本末尾总是结束最后一个短语。 */
-export function splitStreamingSegments(value: string): string[] {
-	const segments: string[] = [];
-	for (let start = 0; start < value.length; ) {
-		const end = nextPhraseEnd(value, start, true) ?? value.length;
-		segments.push(value.slice(start, end));
-		start = end;
-	}
-	return segments;
 }
 
 function isWordChar(char: string | undefined): boolean {

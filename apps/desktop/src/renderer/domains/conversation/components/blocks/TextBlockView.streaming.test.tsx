@@ -77,14 +77,18 @@ describe("TextBlockView streaming tail", () => {
 		expect(text.length - shownText(container).length).toBeLessThan(100);
 	});
 
-	it("wraps revealed phrases in segments and dims the newest ones", () => {
+	it("wraps only freshly revealed text for its fade-in and unwraps it once the fade is over", () => {
 		const { container } = renderView(FULL_TEXT, true);
-		advance(1200);
+		advance(100);
 
-		const chunks = Array.from(container.querySelectorAll(".streaming-chunk"), (node) => node.textContent);
-		expect(chunks[0]).toBe("As twilight falls,");
-		expect(chunks.join("")).toBe(shownText(container));
-		expect(container.querySelector(".streaming-chunk-latest")).not.toBeNull();
+		const fading = Array.from(container.querySelectorAll(".streaming-fade"), (node) => node.textContent ?? "");
+		expect(fading.length).toBeGreaterThan(0);
+		// 包裹的是最近放出的部分，拼起来正好是已显示文字的结尾。
+		expect(shownText(container).endsWith(fading.join(""))).toBe(true);
+
+		advance(5000);
+		expect(shownText(container)).toBe(FULL_TEXT);
+		expect(container.querySelector(".streaming-fade")).toBeNull();
 	});
 
 	it("holds back an unfinished word until it completes", () => {
@@ -127,53 +131,22 @@ describe("TextBlockView streaming tail", () => {
 		expect(shownText(container)).toBe("See [report](/tmp/rep");
 	});
 
-	it("shows the rest at once when the tail ends, then only lifts the dimming without rebuilding", () => {
+	it("shows the rest at once when the tail ends", () => {
 		const { container, rerender } = renderView(FULL_TEXT, true);
 		advance(1);
 		expect(shownText(container).length).toBeLessThan(FULL_TEXT.length);
 
 		rerender(`${FULL_TEXT} The end`, false);
 		expect(shownText(container)).toBe(`${FULL_TEXT} The end`);
-		const lastChunk = container.querySelector(".streaming-chunk-latest");
-		expect(lastChunk).not.toBeNull();
-		expect(container.querySelector(".markdown-streaming-tail")).not.toBeNull();
 
-		advance(200);
-		// 分段 span 留在原地（不重建 DOM），只是包裹类没了，暗色随之消失。
-		expect(container.querySelector(".markdown-streaming-tail")).toBeNull();
-		expect(container.querySelector(".streaming-chunk-latest")).toBe(lastChunk);
+		// 流结束后不再产生淡入包裹。
+		advance(5000);
+		expect(container.querySelector(".streaming-fade")).toBeNull();
 	});
 
-	it("lifts the dimming once the text stops growing, even before the turn ends", () => {
-		// 正文已全部到达，但回合结束事件要晚一会儿才来，宿主仍把它当流式尾块。
-		const { container } = renderView("这是最后一句话。到这里就结束了。", true);
-		for (let step = 0; step < 20; step++) advance(50);
-		expect(shownText(container)).toBe("这是最后一句话。到这里就结束了。");
-		expect(container.querySelector(".markdown-streaming-tail")).toBeNull();
-	});
-
-	it("does not dim again when the turn ends after the dimming was already lifted", () => {
-		const text = "这是最后一句话。到这里就结束了。";
-		const { container, rerender } = renderView(text, true);
-		for (let step = 0; step < 20; step++) advance(50);
-		expect(container.querySelector(".markdown-streaming-tail")).toBeNull();
-
-		rerender(text, false);
-		expect(container.querySelector(".markdown-streaming-tail")).toBeNull();
-	});
-
-	it("dims newly arrived phrases again after an idle pause", () => {
-		const { container, rerender } = renderView("先说一句。", true);
-		for (let step = 0; step < 20; step++) advance(50);
-		expect(container.querySelector(".markdown-streaming-tail")).toBeNull();
-
-		rerender("先说一句。再来一句。", true);
-		expect(container.querySelector(".markdown-streaming-tail")).not.toBeNull();
-	});
-
-	it("renders non-streaming text immediately without segments", () => {
+	it("renders non-streaming text immediately without fade wrappers", () => {
 		const { container } = renderView(FULL_TEXT, false);
 		expect(shownText(container)).toBe(FULL_TEXT);
-		expect(container.querySelector(".streaming-chunk")).toBeNull();
+		expect(container.querySelector(".streaming-fade")).toBeNull();
 	});
 });

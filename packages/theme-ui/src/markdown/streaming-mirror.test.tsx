@@ -33,8 +33,8 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 			const state = useStreamingDisplayText(text, false);
 			renders += 1;
 			return createElement("span", {
-				"data-shown": String(state.displayText.length),
-				"data-animate": String(state.animateChunks),
+				"data-shown": String(state.text.length),
+				"data-reveals": String(state.reveals.length),
 			});
 		}
 
@@ -51,9 +51,8 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 			expect(shown(container)).toBe(String(text.length));
 		}
 
-		// 镜像态的分段暗色仍由 `animateChunks` 的 state 决定；从未逐字推进过时它一直是 false。
-		// （尾部收束时「暗色停留一拍再撤」的行为由 TextBlockView.streaming 的用例守，不在本文件。）
-		expect(container.firstElementChild?.getAttribute("data-animate")).toBe("false");
+		// 镜像态不淡入：从未逐字推进过时没有任何放出记录。
+		expect(container.firstElementChild?.getAttribute("data-reveals")).toBe("0");
 		flushSync(() => root.unmount());
 		container.remove();
 	});
@@ -65,7 +64,7 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 			// 真实宿主就是这条规则：超过 CROSS 个字符不再逐字 reveal，直接镜像。
 			const state = useStreamingDisplayText(text, text.length <= CROSS);
 			renders += 1;
-			return createElement("span", { "data-shown": String(state.displayText.length) });
+			return createElement("span", { "data-shown": String(state.text.length) });
 		}
 
 		let text = "诊断记录。".repeat(2_400);
@@ -99,21 +98,21 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 		}): ReturnType<typeof createElement> {
 			const displayed = useStreamingDisplayText(text, active);
 			state.value = displayed;
-			return createElement("span", { "data-shown": String(displayed.displayText.length) });
+			return createElement("span", { "data-shown": String(displayed.text.length) });
 		}
 
 		flushSync(() => root.render(createElement(Probe, { text: LONG, active: false })));
-		expect(current(state).displayText).toBe(LONG);
-		expect(current(state).animateChunks).toBe(false);
+		expect(current(state).text).toBe(LONG);
+		expect(current(state).reveals).toEqual([]);
 
 		const appended = `${LONG}追加`;
 		flushSync(() => root.render(createElement(Probe, { text: appended, active: false })));
-		expect(current(state).displayText).toBe(appended);
+		expect(current(state).text).toBe(appended);
 		expect(shown(container)).toBe(String(appended.length));
 
 		const rewritten = "宿主整体改写过的短文本";
 		flushSync(() => root.render(createElement(Probe, { text: rewritten, active: false })));
-		expect(current(state).displayText).toBe(rewritten);
+		expect(current(state).text).toBe(rewritten);
 		expect(shown(container)).toBe(String(rewritten.length));
 
 		flushSync(() => root.unmount());
@@ -132,18 +131,18 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 		}): ReturnType<typeof createElement> {
 			const displayed = useStreamingDisplayText(text, active);
 			state.value = displayed;
-			return createElement("span", { "data-shown": String(displayed.displayText.length) });
+			return createElement("span", { "data-shown": String(displayed.text.length) });
 		}
 
 		flushSync(() => root.render(createElement(Probe, { text: LONG, active: false })));
 		const mirrored = `${LONG}追`;
 		flushSync(() => root.render(createElement(Probe, { text: mirrored, active: false })));
-		expect(current(state).displayText).toBe(mirrored);
+		expect(current(state).text).toBe(mirrored);
 
 		// 宿主把同一段文本交回逐字 reveal。镜像期没有写过显示文本的 state，
 		// 这一刻必须仍然显示镜像期已经放出的全部文本：不倒退到旧副本，也不从空串重放。
 		flushSync(() => root.render(createElement(Probe, { text: mirrored, active: true })));
-		const flipped = current(state).displayText;
+		const flipped = current(state).text;
 		expect(flipped.length).toBe(mirrored.length);
 		expect(mirrored.startsWith(flipped)).toBe(true);
 		expect(shown(container)).toBe(String(mirrored.length));
@@ -151,7 +150,7 @@ describe("useStreamingDisplayText 镜像态（不逐字 reveal）", () => {
 		// 继续追加时从当前位置往前走，不倒退。
 		const continued = `${mirrored}。后续一句`;
 		flushSync(() => root.render(createElement(Probe, { text: continued, active: true })));
-		const resumed = current(state).displayText;
+		const resumed = current(state).text;
 		expect(resumed.length).toBeGreaterThanOrEqual(mirrored.length);
 		expect(continued.startsWith(resumed)).toBe(true);
 

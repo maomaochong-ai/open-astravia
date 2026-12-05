@@ -11,7 +11,7 @@ interface SuggestionBubblesProps {
 }
 
 /**
- * 输入预测建议气泡：渲染在 MessageList 下方、InputBar 上方，垂直排列 0-3 个。
+ * 输入预测建议气泡：渲染在 MessageList 下方、InputBar 上方，垂直排列 0-2 个（第一条在输入框里）。
  *
  * 两条路径：点条目本体直接发；悬停浮出的「编辑」把建议填进输入框，让用户改完再发。
  * 建议为空时整块不渲染动画内容。
