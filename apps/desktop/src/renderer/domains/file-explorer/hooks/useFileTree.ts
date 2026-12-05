@@ -1,7 +1,7 @@
 import { createFileExplorerVisibility } from "@shared/lib/file-explorer-preferences";
 import { alignPathSeparators, isSubPath, pathBasename, pathDirname, pathJoin } from "@shared/lib/utils";
 import {
-	activeSessionAtom,
+	activeSessionCwdAtom,
 	expandedDirsAtom,
 	type FsEntry,
 	fileExplorerPreferencesAtom,
@@ -14,6 +14,33 @@ import { emitPluginFileExplorerFilesChanged } from "../../plugins/runtime/plugin
 import { createFileTreeVisibleCache, type FileTreeVisibleCache } from "./file-tree-visible-cache";
 import { createDirectoryReloadScheduler, watchPathKey } from "./file-tree-watch-coalesce";
 
+/** 把 path 落在 from 子树下的那一段换成 to；不在该子树里则原样返回。 */
+function remapSubtreePath(target: string, from: string, to: string): string {
+	if (target === from) return to;
+	if (!isSubPath(target, from)) return target;
+	return pathJoin(to, target.slice(from.length + 1));
+}
+
+/**
+ * 目录改名后把整份缓存搬到新路径下。
+ *
+ * 只搬键不够：子层列表里的 `entry.path` 也还写着旧路径，照原样留下来，点其中一行就会按
+ * 不存在的旧路径去打开文件。
+ */
+function remapCacheSubtree(cache: ReadonlyMap<string, FsEntry[]>, from: string, to: string): Map<string, FsEntry[]> {
+	const next = new Map<string, FsEntry[]>();
+	for (const [directory, entries] of cache) {
+		next.set(
+			remapSubtreePath(directory, from, to),
+			entries.map((entry) => {
+				const path = remapSubtreePath(entry.path, from, to);
+				return path === entry.path ? entry : { ...entry, path, name: pathBasename(path) };
+			}),
+		);
+	}
+	return next;
+}
+
 /**
  * @param cwdOverride 显式指定的根目录。不传则回退到当前活动 session 的 cwd，
  *                    用于"项目详情页"等没有 active session 的场景。
@@ -22,9 +49,17 @@ export function useFileTree(cwdOverride?: string | null) {
 	const [cache, setCache] = useAtom(fileTreeCacheAtom);
 	const [expandedDirs, setExpandedDirs] = useAtom(expandedDirsAtom);
 	const [loadingDirs, setLoadingDirs] = useAtom(loadingDirsAtom);
-	const activeSession = useAtomValue(activeSessionAtom);
-	const rootCwd = cwdOverride ?? activeSession?.cwd ?? null;
+	// 只订阅 cwd，不订阅整个 activeSession：会话对象在流式期间每条消息都换实例，
+	// 订整个对象会让文件树随每条消息重算可见列表（整树闪烁）。
+	const activeCwd = useAtomValue(activeSessionCwdAtom);
+	const requestedCwd = cwdOverride ?? activeCwd ?? null;
 	const prevCwdRef = useRef<string | null>(null);
+	// 切会话时打开器会先把 activeSession 置 null（等运行时回填），紧接着再填回同一个 cwd。
+	// 若把中间那一瞬当成「换成空目录」，下面就会清空缓存、折叠所有目录、重新读盘，
+	// 表现就是进入会话后文件树闪一下。这里记住上一个有效根目录，空值不覆盖它。
+	const lastRootRef = useRef<string | null>(null);
+	if (requestedCwd) lastRootRef.current = requestedCwd;
+	const rootCwd = requestedCwd ?? lastRootRef.current;
 	const preferences = useAtomValue(fileExplorerPreferencesAtom);
 	const visibleCacheFactoryRef = useRef<FileTreeVisibleCache | null>(null);
 	const visibleCache = useMemo(() => {
@@ -87,11 +122,19 @@ export function useFileTree(cwdOverride?: string | null) {
 			const newPath = pathJoin(pathDirname(oldPath), newName);
 			await window.astravia.fs.rename(oldPath, newPath);
 			emitPluginFileExplorerFilesChanged([{ type: "moved", oldPath, path: newPath }]);
+			// 目录改名后，它自己的缓存键、子层缓存键与展开状态都还挂在旧路径上。不一起搬的话
+			// 目录会当场塌回去，子层要重新展开才回来。
+			setCache((prev) => remapCacheSubtree(prev, oldPath, newPath));
+			setExpandedDirs((prev) => {
+				const next = new Set<string>();
+				for (const key of prev) next.add(remapSubtreePath(key, oldPath, newPath));
+				return next;
+			});
 			// Refresh parent directory
 			const parentDir = pathDirname(oldPath);
 			await loadDir(parentDir);
 		},
-		[loadDir],
+		[loadDir, setCache, setExpandedDirs],
 	);
 
 	const deleteEntry = useCallback(
@@ -164,14 +207,22 @@ export function useFileTree(cwdOverride?: string | null) {
 
 			try {
 				await window.astravia.fs.move(srcPath, destDir);
-				emitPluginFileExplorerFilesChanged([{ type: "moved", oldPath: srcPath, path: pathJoin(destDir, name) }]);
+				const movedTo = pathJoin(destDir, name);
+				emitPluginFileExplorerFilesChanged([{ type: "moved", oldPath: srcPath, path: movedTo }]);
+				// 搬目录时，它自己的子层缓存与展开状态也跟着走，否则搬完得手动重新展开。
+				setCache((prev) => remapCacheSubtree(prev, srcPath, movedTo));
+				setExpandedDirs((prev) => {
+					const next = new Set<string>();
+					for (const key of prev) next.add(remapSubtreePath(key, srcPath, movedTo));
+					return next;
+				});
 			} catch (err) {
 				console.error("Move failed, refreshing:", err);
 				// Rollback by reloading both directories
 				await Promise.all([loadDir(srcParent), loadDir(destDir)]);
 			}
 		},
-		[setCache, loadDir],
+		[setCache, setExpandedDirs, loadDir],
 	);
 
 	const refreshDir = useCallback(
@@ -210,14 +261,16 @@ export function useFileTree(cwdOverride?: string | null) {
 		[rootCwd, loadDir, setExpandedDirs, preferences],
 	);
 
-	// When the resolved cwd changes, clear cache and load new root
+	// 切根目录：清掉上一份缓存，并立即把新根标为加载中。
+	// 若只清空不标 loading，渲染层会看到「有根目录、零行、不在加载」，于是先画一帧
+	// 「空文件夹」再把新树填上——用户看到的就是切项目时文件树闪一下。
 	useEffect(() => {
 		if (rootCwd === prevCwdRef.current) return;
 		prevCwdRef.current = rootCwd;
 
 		setCache(new Map());
 		setExpandedDirs(new Set());
-		setLoadingDirs(new Set());
+		setLoadingDirs(rootCwd ? new Set([rootCwd]) : new Set());
 
 		if (rootCwd) {
 			void loadDir(rootCwd);

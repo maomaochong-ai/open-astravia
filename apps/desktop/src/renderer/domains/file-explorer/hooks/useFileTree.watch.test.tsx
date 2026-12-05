@@ -5,6 +5,7 @@ import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activeSessionAtom, type ActiveSession } from "@shared/store/atoms";
 import { useFileTree } from "./useFileTree";
 
 /**
@@ -148,5 +149,133 @@ describe("useFileTree 目录监听", () => {
 		// 登记者是个 Map 且每次换目录都会整体替换：清理时若用挂载那一刻的快照，
 		// 这里一次 unwatch 都不会发，主进程那边就留着永远不再有人关的 watcher。
 		expect(fs.unwatchDir).toHaveBeenCalledWith("/repo/two");
+	});
+	/*
+	 * 会话对象在流式期间每条消息都会换实例（流式事件、历史同步都写 activeSessionAtom）。
+	 * 文件树若直接订阅整个对象，每来一条消息就重算一次可见列表，用户看到的就是整树闪动。
+	 * 这里断言：cwd 没变时，换实例不得重新读目录，也不得重建 watcher。
+	 */
+	it("会话对象换实例但 cwd 没变时不重读目录、不重建 watcher", async () => {
+		const { store } = mountTree("/repo/one");
+		await act(async () => {
+			await Promise.resolve();
+		});
+		const readsAfterMount = fs.readDir.mock.calls.length;
+		const watchesAfterMount = fs.watchDir.mock.calls.length;
+
+		await act(async () => {
+			for (let turn = 0; turn < 5; turn++) {
+				store.set(activeSessionAtom, {
+					runtimeId: "runtime-1",
+					cwd: "/repo/one",
+					sessionPath: "/repo/one/sessions/a.jsonl",
+					lastMessageAt: turn,
+				} as unknown as ActiveSession);
+				await Promise.resolve();
+			}
+		});
+
+		expect(fs.readDir.mock.calls.length).toBe(readsAfterMount);
+		expect(fs.watchDir.mock.calls.length).toBe(watchesAfterMount);
+	});
+
+	/*
+	 * 打开已有会话时，打开器会先把 activeSession 置 null（等运行时回填），紧接着再填回同一个 cwd。
+	 * 若把中间那一瞬当成「换成空目录」，文件树就会清空缓存、折叠所有目录、重新读盘。
+	 * 用户看到的就是进入会话后文件树闪一下。
+	 *
+	 * 必须走 activeSessionAtom 这条路径（不传 cwdOverride），否则测不到根目录的推导。
+	 */
+	it("进入会话时 activeSession 短暂为 null，不重读目录", async () => {
+		const store = createStore();
+		function Harness(): ReactNode {
+			useFileTree();
+			return null;
+		}
+		render(
+			<Provider store={store}>
+				<Harness />
+			</Provider>,
+		);
+
+		const session = (lastMessageAt: number) =>
+			({
+				runtimeId: "runtime-1",
+				cwd: "/repo/one",
+				sessionPath: "/repo/one/sessions/a.jsonl",
+				lastMessageAt,
+			}) as unknown as ActiveSession;
+
+		await act(async () => {
+			store.set(activeSessionAtom, session(1));
+			await Promise.resolve();
+		});
+		const readsAfterOpen = fs.readDir.mock.calls.length;
+		expect(readsAfterOpen).toBeGreaterThan(0);
+
+		// 打开器在切会话时先清空 activeSession，运行时回填后才重新有值。
+		await act(async () => {
+			store.set(activeSessionAtom, null);
+			await Promise.resolve();
+		});
+		await act(async () => {
+			store.set(activeSessionAtom, session(2));
+			await Promise.resolve();
+		});
+
+		// 空值那一下不能把缓存洗掉，回填同一目录时也不应再读一次盘。
+		expect(fs.readDir.mock.calls.length).toBe(readsAfterOpen);
+	});
+
+	/*
+	 * 从一个项目的会话切到另一个项目的会话：打开器同样会先置 null 再回填。
+	 * 上一份实现用 lastRootRef 把空值挡成「还是旧项目」，于是先按旧项目读一次、
+	 * 回填新项目后再清缓存重读——用户看到的是旧树消失、新树长出，即「切项目时闪一下」。
+	 * 期望：整个切换过程中只按新项目读盘一次，不先读旧项目。
+	 */
+	it("跨项目切会话时不先读旧项目再读新项目", async () => {
+		const store = createStore();
+		function Harness(): ReactNode {
+			useFileTree();
+			return null;
+		}
+		render(
+			<Provider store={store}>
+				<Harness />
+			</Provider>,
+		);
+
+		const session = (cwd: string, lastMessageAt: number) =>
+			({
+				runtimeId: "runtime-1",
+				cwd,
+				sessionPath: `${cwd}/sessions/a.jsonl`,
+				lastMessageAt,
+			}) as unknown as ActiveSession;
+
+		// 先打开项目 A 的会话。
+		await act(async () => {
+			store.set(activeSessionAtom, session("/repo/a", 1));
+			await Promise.resolve();
+		});
+		expect(fs.readDir).toHaveBeenCalledWith("/repo/a");
+
+		const readsBeforeSwitch = fs.readDir.mock.calls.length;
+
+		// 切到项目 B：先置 null，再回填 B。
+		await act(async () => {
+			store.set(activeSessionAtom, null);
+			await Promise.resolve();
+		});
+		await act(async () => {
+			store.set(activeSessionAtom, session("/repo/b", 2));
+			await Promise.resolve();
+		});
+
+		// 空值那一下不能按旧项目 A 再读一次。
+		const readsDuringSwitch = fs.readDir.mock.calls.slice(readsBeforeSwitch).map((call) => call[0]);
+		expect(readsDuringSwitch).not.toContain("/repo/a");
+		// 新项目 B 必须读到。
+		expect(readsDuringSwitch).toContain("/repo/b");
 	});
 });

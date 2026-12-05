@@ -12,7 +12,7 @@ import type {
 } from "@preload/fs-types";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
 import { isMac, isWindows } from "@shared/lib/platform";
-import { isSubPath, pathBasename, pathDirname } from "@shared/lib/utils";
+import { isSubPath, pathBasename, pathDirname, pathJoin } from "@shared/lib/utils";
 import {
 	activityPanelPreviewAvailableAtom,
 	confirmDialogAtom,
@@ -30,6 +30,7 @@ import {
 	type FilePreviewItem,
 	type FsEntry,
 	pluginFileExplorerToolbarActionsAtom,
+	remapInlineFilePreviewPathAtom,
 	renamingPathAtom,
 } from "@shared/store/atoms";
 import type {
@@ -98,6 +99,7 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 	const revealRequest = useAtomValue(fileExplorerRevealRequestAtom);
 	const clearRevealRequest = useSetAtom(clearFileExplorerRevealRequestAtom);
 	const openInlinePreview = useSetAtom(openInlineFilePreviewAtom);
+	const remapInlinePreviewPath = useSetAtom(remapInlineFilePreviewPathAtom);
 	const setGlobalPreview = useSetAtom(filePreviewAtom);
 	const narrow = useNarrowScreen();
 	const previewCtx = useAtomValue(inlineFilePreviewContextReadonlyAtom);
@@ -170,7 +172,12 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 				size: e.size,
 			}));
 			const idx = items.findIndex((it) => it.path === entry.path);
-			const ctx = { items, index: idx >= 0 ? idx : 0 };
+			// 点的是树上已经过期的一行（目录刚被重新读取、或刚改过名）：同级列表里找不到它，
+			// 只能打开它自己。按 index 0 落到同级第一个文件，就成了「点 A 打开 B」。
+			const ctx =
+				idx >= 0
+					? { items, index: idx }
+					: { items: [{ name: entry.name, path: entry.path, size: entry.size }], index: 0 };
 			if (narrow) {
 				setGlobalPreview(ctx);
 			} else {
@@ -261,6 +268,8 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 		async (oldPath: string, newName: string) => {
 			try {
 				await renameEntry(oldPath, newName);
+				// 预览里正指着它（或它的子层）时，路径要跟着搬到新位置，否则预览会去读已经不存在的旧路径。
+				remapInlinePreviewPath({ from: oldPath, to: pathJoin(pathDirname(oldPath), newName) });
 			} catch (error) {
 				const message = String(error).includes(FILE_EXPLORER_ENTRY_EXISTS_ERROR)
 					? t("fileExplorer.renameAlreadyExists")
@@ -270,7 +279,7 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 				await refreshDir(pathDirname(oldPath)).catch(() => {});
 			}
 		},
-		[refreshDir, renameEntry, t],
+		[refreshDir, remapInlinePreviewPath, renameEntry, t],
 	);
 
 	const handleCreateSubmit = useCallback(
@@ -439,6 +448,8 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 				for (const srcPath of srcPaths) {
 					try {
 						await moveEntry(srcPath, destDir);
+						// 搬完后预览里的路径同样要跟过去，否则刚才拿着的文件场景当场变成读不到。
+						remapInlinePreviewPath({ from: srcPath, to: pathJoin(destDir, pathBasename(srcPath)) });
 					} catch (err: unknown) {
 						setErrorToast(err instanceof Error ? err.message : t("fileExplorer.moveFailed"));
 						break;
@@ -446,7 +457,7 @@ export function useFilesPanelModel(cwd?: string | null): FilesPanelViewProps {
 				}
 			})();
 		},
-		[moveEntry, t],
+		[moveEntry, remapInlinePreviewPath, t],
 	);
 
 	const onExternalDrop = useCallback(

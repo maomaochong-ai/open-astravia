@@ -14,10 +14,11 @@ import {
 	resolvedThemeAtom,
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue } from "jotai";
-import { createElement, type KeyboardEvent, useCallback, useMemo, useSyncExternalStore } from "react";
+import { createElement, type KeyboardEvent, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginInlineI18nBoundary, usePluginTextResolver } from "../../plugins/runtime/plugin-i18n";
 import { resolveFileIconTheme } from "../services/file-icon-theme";
+import { thumbnailFor } from "../services/file-thumbnails";
 import { createFileExplorerDecorations } from "../services/plugin-contributions";
 import { gitStatusColor, useGitStatus } from "./useGitStatus";
 
@@ -96,6 +97,10 @@ export function useFileTreeViewModel(input: {
 		setRenamingPath(null);
 	}, [setRenamingPath]);
 
+	// 缩略图是异步读出来的：读完把计数加一，让树重渲一次把图换上。
+	const [, setThumbnailTick] = useState(0);
+	const invalidateThumbnails = useCallback(() => setThumbnailTick((tick) => tick + 1), []);
+
 	const getDecoration = useCallback(
 		(entry: FsEntry) => {
 			const relPath = input.rootDir ? relativePath(entry.path, input.rootDir) : entry.path;
@@ -111,6 +116,12 @@ export function useFileTreeViewModel(input: {
 						highContrast ? "highContrast" : mode,
 					)
 				: undefined;
+			// 图片文件用缩略图代替类型图标：一堆截图、插画在树上长得一模一样，只能靠文件名猜。
+			// 插件主题图标仍然优先（那是用户明确选的图标集）。
+			const thumbnail =
+				themeIcon == null && decoration?.icon == null && !entry.isDirectory
+					? thumbnailFor(entry.path, entry.size, invalidateThumbnails)
+					: null;
 			const icon = themeIcon ?? decoration?.icon;
 			const iconPlugin = themeIcon != null ? iconTheme?.pluginId : resolved?.pluginId;
 			return {
@@ -119,11 +130,30 @@ export function useFileTreeViewModel(input: {
 				color: decoration?.color ?? gitColor ?? undefined,
 				tooltip:
 					decoration?.tooltip && resolved ? resolvePluginText(resolved.pluginId, decoration.tooltip) : undefined,
-				icon:
-					icon && iconPlugin ? createElement(PluginInlineI18nBoundary, { pluginId: iconPlugin }, icon) : undefined,
+				icon: thumbnail
+					? createElement("img", {
+							src: thumbnail,
+							alt: "",
+							"aria-hidden": true,
+							draggable: false,
+							className: "h-3.5 w-3.5 shrink-0 rounded-[3px] object-cover",
+						})
+					: icon && iconPlugin
+						? createElement(PluginInlineI18nBoundary, { pluginId: iconPlugin }, icon)
+						: undefined,
 			};
 		},
-		[decorations, resolvePluginText, iconTheme, input.expandedDirs, mode, highContrast, gitStatus, input.rootDir],
+		[
+			decorations,
+			resolvePluginText,
+			iconTheme,
+			input.expandedDirs,
+			mode,
+			highContrast,
+			gitStatus,
+			input.rootDir,
+			invalidateThumbnails,
+		],
 	);
 
 	return {
