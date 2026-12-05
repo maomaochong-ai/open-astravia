@@ -6,12 +6,14 @@ import type { RuntimeHostSessionEventRelay } from "./runtime-host-session-event-
 import type { RuntimeHostSessionOperations } from "./runtime-host-session-operations.js";
 import type { RuntimeSessionCreateRequest } from "./session-backend.js";
 import type { RuntimeSandboxGrantStore, RuntimeSharedModelController } from "./session-services.js";
-import type { RuntimeHostSessionRecord } from "./types.js";
+import type { RuntimeHostSessionRecord, RuntimeSessionPathResolveRequest } from "./types.js";
 
 export interface RuntimeHostSessionLifecycleOptions {
 	readonly directory: RuntimeHostSessionDirectory;
 	/** 与 Session Directory 使用同一规范化规则，确保 Windows 路径大小写/分隔符变体共享创建锁。 */
 	readonly normalizeSessionPath?: (sessionPath: string) => string;
+	/** 组合根提供的路径换算；去重以换算后的路径为准。 */
+	readonly resolveSessionPath?: (request: RuntimeSessionPathResolveRequest) => Promise<string>;
 	readonly events: RuntimeHostSessionEventRelay;
 	readonly queueSidecar: RuntimeHostQueueSidecar;
 	readonly backend: RuntimeHostAgentBackendRegistry;
@@ -44,31 +46,63 @@ export class RuntimeHostSessionLifecycle {
 
 	async createSession(config: SessionConfig = {}): Promise<{ sessionId: string }> {
 		const sessionPath = config.sessionPath?.trim() || undefined;
-		if (sessionPath) {
-			const creationKey = this.sessionCreationKey(sessionPath);
-			const pending = this.pendingSessionCreations.get(creationKey);
-			if (pending) {
-				const result = await pending;
-				await this.applyPendingExecutionMode(sessionPath, config.executionMode);
-				return result;
-			}
-
-			const creation = this.createSessionWithAdmission(config);
-			this.pendingSessionCreations.set(creationKey, creation);
-			try {
-				return await creation;
-			} finally {
-				if (this.pendingSessionCreations.get(creationKey) === creation) {
-					this.pendingSessionCreations.delete(creationKey);
+		if (!sessionPath) return this.createSessionWithAdmission(config);
+		// 先按请求路径合并，再按换算后的路径合并：旧格式文件与它导入出的新文件指向
+		// 同一个 Session，必须落到同一个活动组合上。
+		return this.coalesceByPath(sessionPath, config, () =>
+			this.withAdmission(async () => {
+				const resolvedPath = await this.resolveSessionPath(sessionPath, config.sessionDir);
+				if (this.sessionCreationKey(resolvedPath) === this.sessionCreationKey(sessionPath)) {
+					return this.createSessionWithAdmission(config);
 				}
+				const resolvedConfig = { ...config, sessionPath: resolvedPath };
+				return this.coalesceByPath(resolvedPath, resolvedConfig, () =>
+					this.createSessionWithAdmission(resolvedConfig),
+				);
+			}),
+		);
+	}
+
+	private async coalesceByPath(
+		sessionPath: string,
+		config: SessionConfig,
+		create: () => Promise<{ sessionId: string }>,
+	): Promise<{ sessionId: string }> {
+		const creationKey = this.sessionCreationKey(sessionPath);
+		const pending = this.pendingSessionCreations.get(creationKey);
+		if (pending) {
+			const result = await pending;
+			await this.applyPendingExecutionMode(result.sessionId, config.executionMode);
+			return result;
+		}
+
+		const creation = create();
+		this.pendingSessionCreations.set(creationKey, creation);
+		try {
+			return await creation;
+		} finally {
+			if (this.pendingSessionCreations.get(creationKey) === creation) {
+				this.pendingSessionCreations.delete(creationKey);
 			}
 		}
-		return this.createSessionWithAdmission(config);
+	}
+
+	private async resolveSessionPath(sessionPath: string, sessionDir: string | undefined): Promise<string> {
+		if (!this.options.resolveSessionPath) return sessionPath;
+		const resolved = (
+			await this.options.resolveSessionPath({ sessionPath, ...(sessionDir ? { sessionDir } : {}) })
+		).trim();
+		if (!resolved) throw new Error(`RuntimeHost session path resolved to an empty path: ${sessionPath}`);
+		return resolved;
 	}
 
 	private createSessionWithAdmission(config: SessionConfig): Promise<{ sessionId: string }> {
+		return this.withAdmission(() => this.createSessionInternal(config));
+	}
+
+	private withAdmission<T>(operation: () => Promise<T>): Promise<T> {
 		const releaseAdmission = this.beginCreation();
-		return this.createSessionInternal(config).finally(releaseAdmission);
+		return Promise.resolve().then(operation).finally(releaseAdmission);
 	}
 
 	private sessionCreationKey(sessionPath: string): string {
@@ -76,13 +110,21 @@ export class RuntimeHostSessionLifecycle {
 	}
 
 	private async applyPendingExecutionMode(
-		sessionPath: string,
+		sessionId: string,
 		executionMode: SessionExecutionMode | undefined,
 	): Promise<void> {
 		if (executionMode === undefined) return;
-		const existing = this.findBySessionPath(sessionPath);
-		if (existing && existing.handle.executionMode !== executionMode) {
-			await this.options.operations.setExecutionMode(existing.sessionId, executionMode);
+		const handle = this.findBySessionId(sessionId);
+		if (handle && handle.executionMode !== executionMode) {
+			await this.options.operations.setExecutionMode(sessionId, executionMode);
+		}
+	}
+
+	private findBySessionId(sessionId: string): RuntimeHostSessionRecord | undefined {
+		try {
+			return this.options.directory.getByKey(this.options.directory.resolveSessionKey(sessionId));
+		} catch {
+			return undefined;
 		}
 	}
 
