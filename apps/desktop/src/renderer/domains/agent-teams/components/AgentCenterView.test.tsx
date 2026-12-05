@@ -23,6 +23,8 @@ vi.mock("@astravia-org/ui", () => ({
 	),
 	Input: (props: Record<string, unknown>) => <input {...props} />,
 	cn: (...values: readonly unknown[]) => values.filter(Boolean).join(" "),
+	// 编辑器经由 AppearanceSettingsView 引用了这个常量；mock 缺导出会让整个 suite 在收集阶段挂掉。
+	SELECT_TRIGGER_CLASS: "select-trigger",
 }));
 vi.mock("./AgentProfileSheet", () => ({ AgentProfileSheet: () => <div>sheet</div> }));
 
@@ -40,6 +42,8 @@ function agent(id: string): AgentProfile {
 		updatedAt: 1,
 	};
 }
+
+
 
 function buildModel(overrides: Partial<AgentCenterModel> = {}): AgentCenterModel {
 	const agents = [agent("alpha"), agent("beta")];

@@ -141,12 +141,12 @@ export function TeamSettingsSheet({
 											{draft.name || team.name}
 										</h1>
 										<div className="mt-1.5 flex flex-wrap items-center gap-2">
-											<p className="text-[11px] text-muted-foreground/70">
+											<p className="text-[12px] text-muted-foreground">
 												{t("teams.memberCount", { count: members.length })}
 											</p>
 											{providerName && (
 												<span
-													className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+													className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground"
 													title={t("center.providedByHint")}
 												>
 													<span className="icon-[solar--box-minimalistic-linear] h-3 w-3" aria-hidden="true" />
@@ -158,7 +158,7 @@ export function TeamSettingsSheet({
 								</div>
 
 								{readOnly ? (
-									<p className="flex items-start gap-1.5 rounded-lg bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
+									<p className="flex items-start gap-1.5 rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground">
 										<span className="icon-[solar--lock-keyhole-linear] mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 										<span>{t("settings.providedDefinitionReadOnly")}</span>
 									</p>
@@ -219,7 +219,7 @@ export function TeamSettingsSheet({
 									</ReadOnlyField>
 									{team.description.trim() && (
 										<ReadOnlyField label={t("settings.description")}>
-											<p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/90">
+											<p className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
 												{team.description}
 											</p>
 										</ReadOnlyField>
@@ -228,7 +228,7 @@ export function TeamSettingsSheet({
 							) : (
 								<>
 									<label className="flex flex-col gap-1.5">
-										<span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+										<span className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
 											{t("teams.name")}
 										</span>
 										<Input
@@ -241,7 +241,7 @@ export function TeamSettingsSheet({
 										/>
 									</label>
 									<label className="flex flex-col gap-1.5">
-										<span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+										<span className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
 											{t("settings.description")}
 										</span>
 										<textarea
@@ -250,7 +250,7 @@ export function TeamSettingsSheet({
 											rows={3}
 											placeholder={t("settings.descriptionPlaceholder")}
 											aria-label={t("settings.description")}
-											className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+											className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
 										/>
 									</label>
 									<label className="flex flex-col gap-1.5">
@@ -263,7 +263,7 @@ export function TeamSettingsSheet({
 											aria-describedby="team-automatic-retries-help"
 											className="h-9"
 										/>
-										<span id="team-automatic-retries-help" className="text-[11px] text-muted-foreground">{t("settings.automaticRetriesHelp")}</span>
+										<span id="team-automatic-retries-help" className="text-[12px] text-muted-foreground">{t("settings.automaticRetriesHelp")}</span>
 									</label>
 								</>
 							)}
@@ -306,13 +306,13 @@ export function TeamSettingsSheet({
 													<span className="flex items-center gap-1.5">
 														<span className="truncate text-[13px] font-medium text-foreground">{member.name}</span>
 														{isLeader && (
-															<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-400">
+															<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[12px] font-medium text-amber-400">
 																<span className="icon-[solar--crown-star-bold] h-3 w-3" aria-hidden="true" />
 																{t("settings.leader")}
 															</span>
 														)}
 													</span>
-													<span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground/80">
+													<span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
 														{member.description}
 													</span>
 												</button>
@@ -367,7 +367,7 @@ export function TeamSettingsSheet({
 												/>
 											)}
 											{memberId ? <div className="flex flex-col gap-1.5 border-t border-border/40 pt-2">
-												<span className="text-[11px] font-medium text-muted-foreground">{t("settings.memberModel")}</span>
+												<span className="text-[12px] font-medium text-muted-foreground">{t("settings.memberModel")}</span>
 												<TeamMemberModelSelector
 													value={selectedModel ?? null}
 													onChange={(value) => {
@@ -383,8 +383,8 @@ export function TeamSettingsSheet({
 														if (selectedModel) void setMemberModel(memberId, { modelKey: selectedModel, reasoning });
 													}}
 												/>
-												<span className="text-[11px] text-muted-foreground/70">{!modelState?.models ? t("models.loading") : selectedModel ? t("settings.memberModelFixedHint") : t("settings.memberModelInheritHint")}</span>
-												{modelUnavailable ? <span role="status" className="text-[11px] text-destructive">{t("settings.memberModelUnavailable", { model: selectedModel })}</span> : null}
+												<span className="text-[12px] text-muted-foreground">{!modelState?.models ? t("models.loading") : selectedModel ? t("settings.memberModelFixedHint") : t("settings.memberModelInheritHint")}</span>
+												{modelUnavailable ? <span role="status" className="text-[12px] text-destructive">{t("settings.memberModelUnavailable", { model: selectedModel })}</span> : null}
 											</div> : null}
 										</li>
 									);
@@ -428,7 +428,7 @@ export function TeamSettingsSheet({
 									/>
 									<div className="min-w-0 flex-1">
 										<div className="truncate text-[13px] font-medium text-foreground">{agent.name}</div>
-										<div className="truncate text-[11.5px] text-muted-foreground/80">{agent.description}</div>
+										<div className="truncate text-[12px] text-muted-foreground">{agent.description}</div>
 									</div>
 									<Button variant="outline" size="sm" className="shrink-0" onClick={() => addMember(agent)}>
 										<span className="text-[12px] font-medium">{t("settings.add")}</span>
@@ -470,7 +470,7 @@ function MemberAssignmentRow({
 				type="button"
 				aria-label={t("settings.editAssignment", { name: agent.name })}
 				onClick={onOpen}
-				className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5 text-left text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary"
+				className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary"
 			>
 				<span className="icon-[solar--clipboard-add-linear] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 				<span className="truncate">{t("settings.assignmentEmpty")}</span>
@@ -487,14 +487,14 @@ function MemberAssignmentRow({
 			<span className="icon-[solar--clipboard-text-bold] mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
 			<span className="min-w-0 flex-1">
 				<span className="flex items-center gap-1.5">
-					<span className="text-[11px] font-medium text-primary">{t("settings.assignmentBadge")}</span>
+					<span className="text-[12px] font-medium text-primary">{t("settings.assignmentBadge")}</span>
 					{assignment.instructions && (
-						<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+						<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[12px] font-medium text-primary">
 							{t("settings.assignmentHasInstructions")}
 						</span>
 					)}
 				</span>
-				<span className="mt-0.5 block truncate text-[11.5px] text-foreground/90">
+				<span className="mt-0.5 block truncate text-[13px] text-foreground">
 					{assignment.responsibility ?? agent.description}
 				</span>
 			</span>
@@ -536,14 +536,14 @@ function MemberAssignmentEditor({
 	return (
 		<div className="flex flex-col gap-3 rounded-lg border border-border/50 bg-background/40 p-3">
 			<div className="flex flex-col gap-1">
-				<h3 className="text-[12.5px] font-semibold text-foreground">
+				<h3 className="text-[13px] font-semibold text-foreground">
 					{t("settings.assignmentTitle", { name: agent.name })}
 				</h3>
-				<p className="text-[11px] leading-relaxed text-muted-foreground">{t("settings.assignmentDescription")}</p>
+				<p className="text-[12px] leading-relaxed text-muted-foreground">{t("settings.assignmentDescription")}</p>
 			</div>
 
 			<label className="flex flex-col gap-1.5">
-				<span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+				<span className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
 					{t("settings.assignmentResponsibility")}
 				</span>
 				<Input
@@ -553,19 +553,19 @@ function MemberAssignmentEditor({
 					aria-label={t("settings.assignmentResponsibility")}
 					className="h-9"
 				/>
-				<span className="text-[11px] text-muted-foreground/60">{t("settings.assignmentResponsibilityHint")}</span>
+				<span className="text-[12px] text-muted-foreground">{t("settings.assignmentResponsibilityHint")}</span>
 			</label>
 
 			<div className="flex flex-col gap-1.5">
 				<div className="flex items-center justify-between gap-2">
-					<span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">
+					<span className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
 						{t("settings.assignmentInstructions")}
 					</span>
 					{!editingInstructions && (
 						<Button
 							variant="ghost"
 							size="sm"
-							className="h-6 gap-1 px-2 text-[11px] text-muted-foreground"
+							className="h-6 gap-1 px-2 text-[12px] text-muted-foreground"
 							onClick={() => setEditingInstructions(true)}
 						>
 							<span className="icon-[solar--pen-2-linear] h-3 w-3" aria-hidden="true" />
@@ -581,12 +581,12 @@ function MemberAssignmentEditor({
 						autoFocus={Boolean(assignment?.instructions?.trim())}
 						placeholder={t("settings.assignmentInstructionsPlaceholder")}
 						aria-label={t("settings.assignmentInstructions")}
-						className="min-h-60 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+						className="min-h-60 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 font-mono text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
 					/>
 				) : (
 					<InstructionsMarkdown text={instructions} />
 				)}
-				<span className="text-[11px] text-muted-foreground/60">{t("settings.assignmentInstructionsHint")}</span>
+				<span className="text-[12px] text-muted-foreground">{t("settings.assignmentInstructionsHint")}</span>
 			</div>
 
 			<div className="flex justify-end gap-2">
@@ -614,12 +614,12 @@ function MemberAssignmentView({
 	const { t } = useTranslation("agent-teams");
 	return (
 		<div className="flex flex-col gap-3 rounded-lg border border-border/50 bg-background/40 p-3">
-			<h3 className="text-[12.5px] font-semibold text-foreground">
+			<h3 className="text-[13px] font-semibold text-foreground">
 				{t("settings.assignmentTitle", { name: agent.name })}
 			</h3>
 			{assignment?.responsibility && (
 				<ReadOnlyField label={t("settings.assignmentResponsibility")}>
-					<p className="text-[12.5px] leading-relaxed text-foreground/90">{assignment.responsibility}</p>
+					<p className="text-[13px] leading-relaxed text-foreground">{assignment.responsibility}</p>
 				</ReadOnlyField>
 			)}
 			{assignment?.instructions && (
@@ -641,7 +641,7 @@ function InstructionsMarkdown({ text }: { readonly text: string }): JSX.Element 
 	return (
 		<div
 			data-testid="assignment-instructions-markdown"
-			className="max-h-[28rem] min-h-24 overflow-y-auto rounded-xl border border-border/40 bg-background/30 px-3.5 py-2.5 text-[12.5px] leading-relaxed"
+			className="max-h-[28rem] min-h-24 overflow-y-auto rounded-xl border border-border/40 bg-background/30 px-3.5 py-2.5 text-[13px] leading-relaxed"
 		>
 			<RendererMarkdownContent text={text} />
 		</div>
@@ -651,7 +651,7 @@ function InstructionsMarkdown({ text }: { readonly text: string }): JSX.Element 
 function ReadOnlyField({ label, children }: { readonly label: string; readonly children: ReactNode }): JSX.Element {
 	return (
 		<div className="flex flex-col gap-1.5">
-			<span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">{label}</span>
+			<span className="text-[12px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
 			{children}
 		</div>
 	);

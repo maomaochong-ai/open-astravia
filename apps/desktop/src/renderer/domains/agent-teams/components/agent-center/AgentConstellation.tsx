@@ -2,6 +2,7 @@ import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import type { AgentProfile } from "@astravia/agent-team";
 import { AgentAvatarView } from "@astravia-org/theme-ui/chat";
 import { motion, useReducedMotion } from "motion/react";
+import { useWindowActive } from "@astravia-org/theme-ui/shared";
 
 /** 头像沿一段弧线排开：直径 36 的头像每隔 30 放一枚，故意留 6px 交叠。 */
 const AVATAR = 36;
@@ -22,6 +23,8 @@ export interface AgentConstellationProps {
 export function AgentConstellation({ agents }: AgentConstellationProps): JSX.Element | null {
 	const resolveAvatar = useAgentAvatarResolver();
 	const reduceMotion = useReducedMotion();
+	// 星座里的上下漂浮是无限动画；窗口失焦时停住，别在没人看的时候继续出帧。
+	const windowActive = useWindowActive();
 	const shown = agents.slice(0, MAX_AVATARS);
 	if (shown.length === 0) return null;
 
@@ -63,12 +66,12 @@ export function AgentConstellation({ agents }: AgentConstellationProps): JSX.Ele
 						style={{ left: x - AVATAR / 2, top: y - AVATAR / 2, zIndex: shown.length - index }}
 						initial={reduceMotion ? false : { opacity: 0, scale: 0.6, y: 8 }}
 						animate={
-							reduceMotion
+							reduceMotion || !windowActive
 								? { opacity: 1, scale: 1, y: 0 }
 								: { opacity: 1, scale: 1, y: [0, -3.5, 0] }
 						}
 						transition={
-							reduceMotion
+							reduceMotion || !windowActive
 								? { duration: 0 }
 								: {
 										opacity: { duration: 0.4, delay: 0.1 + index * 0.09 },

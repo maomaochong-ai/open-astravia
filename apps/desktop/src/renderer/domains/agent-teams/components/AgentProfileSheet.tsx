@@ -107,13 +107,13 @@ export function AgentProfileSheet({
 												{displayName}
 											</h1>
 											{roleLabel && (
-												<span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+												<span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[12px] font-medium text-primary">
 													{roleLabel}
 												</span>
 											)}
 											{providerName && (
 												<span
-													className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+													className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground"
 													title={t("center.providedByHint")}
 												>
 													<span className="icon-[solar--box-minimalistic-linear] h-3 w-3" aria-hidden="true" />
@@ -121,7 +121,7 @@ export function AgentProfileSheet({
 												</span>
 											)}
 										</div>
-										<p className="mt-1.5 text-[11px] text-muted-foreground/70">
+										<p className="mt-1.5 text-[12px] text-muted-foreground">
 											{mode === "edit" ? t("center.sheetEditTitle") : t("center.sheetCreateTitle")}
 										</p>
 									</div>
@@ -134,7 +134,7 @@ export function AgentProfileSheet({
 								)}
 
 								{readOnly ? (
-									<p className="flex items-start gap-1.5 rounded-lg bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
+									<p className="flex items-start gap-1.5 rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground">
 										<span className="icon-[solar--lock-keyhole-linear] mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 										<span>{t("center.providedReadOnly")}</span>
 									</p>

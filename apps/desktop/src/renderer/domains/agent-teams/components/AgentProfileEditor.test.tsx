@@ -35,6 +35,8 @@ vi.mock("@astravia-org/ui", () => ({
 			{...props}
 		/>
 	),
+	// 编辑器经由 AppearanceSettingsView 引用了这个常量；mock 缺导出会让整个 suite 在收集阶段挂掉。
+	SELECT_TRIGGER_CLASS: "select-trigger",
 }));
 vi.mock("react-virtuoso", () => ({
 	GroupedVirtuoso: ({
