@@ -16,6 +16,11 @@ import {
 	type GitHubMarketplaceCredentialStore,
 	getGitHubMarketplaceCredentialStore,
 } from "./github-marketplace-credentials.js";
+import {
+	type MarketplaceDownloadCounts,
+	MarketplaceDownloadStats,
+	marketplaceDownloadStatsUrl,
+} from "./marketplace-download-stats.js";
 import { MarketplaceSourceStore } from "./marketplace-source-store.js";
 import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
 import { OpenMarketplaceService } from "./open-marketplace-service.js";
@@ -46,6 +51,20 @@ export interface OpenMarketplaceManagerOptions {
 	cacheRoot?: string;
 	workerFactory?: MarketplaceWorkerFactory;
 	credentialStore?: GitHubMarketplaceCredentialStore;
+	fetchDownloadStats?: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
+function withDownloadCounts(
+	snapshot: OpenMarketplaceSnapshot,
+	counts: MarketplaceDownloadCounts,
+): OpenMarketplaceSnapshot {
+	return {
+		...snapshot,
+		abilities: snapshot.abilities.map((ability) => {
+			const downloadCount = ability.type === "plugin" ? counts[ability.slug] : undefined;
+			return downloadCount === undefined ? ability : { ...ability, downloadCount };
+		}),
+	};
 }
 
 export class OpenMarketplaceManager {
@@ -54,12 +73,15 @@ export class OpenMarketplaceManager {
 	private readonly workerFactory: MarketplaceWorkerFactory;
 	private readonly credentialStore: GitHubMarketplaceCredentialStore;
 	private readonly workers = new Map<string, { fingerprint: string; worker: MarketplaceWorker }>();
+	private readonly downloadStats = new Map<string, MarketplaceDownloadStats>();
+	private readonly fetchDownloadStats: OpenMarketplaceManagerOptions["fetchDownloadStats"];
 	private readonly updateListeners = new Set<(sourceId: string) => void>();
 
 	constructor(options: OpenMarketplaceManagerOptions) {
 		const marketplaceCache = getApplicationCacheService().namespace("marketplace");
 		this.store = options.store ?? new MarketplaceSourceStore();
 		this.credentialStore = options.credentialStore ?? getGitHubMarketplaceCredentialStore();
+		this.fetchDownloadStats = options.fetchDownloadStats;
 		this.cacheRoot = options.cacheRoot ?? marketplaceCache.rootDir;
 		this.workerFactory =
 			options.workerFactory ??
@@ -193,7 +215,9 @@ export class OpenMarketplaceManager {
 					: source.autoUpdate
 						? await worker.list()
 						: await worker.listCached();
-				return { ...snapshot, source } satisfies OpenMarketplaceSourceSnapshot;
+				// 只有内置官方源发布下载统计；第三方仓库不做额外请求。
+				const counts = source.builtin ? await this.downloadStatsFor(source).read(forceRefresh) : {};
+				return { ...withDownloadCounts(snapshot, counts), source } satisfies OpenMarketplaceSourceSnapshot;
 			}),
 		);
 		const snapshots: OpenMarketplaceSourceSnapshot[] = [];
@@ -240,13 +264,30 @@ export class OpenMarketplaceManager {
 		return this.credentialStore.has(source.id) ? { ...source, credentialConfigured: true } : source;
 	}
 
+	private notifyUpdated(sourceId: string): void {
+		for (const listener of this.updateListeners) listener(sourceId);
+	}
+
+	private downloadStatsFor(source: MarketplaceSource): MarketplaceDownloadStats {
+		const existing = this.downloadStats.get(source.id);
+		if (existing) return existing;
+		const stats = new MarketplaceDownloadStats({
+			url: marketplaceDownloadStatsUrl(source.repository),
+			cachePath: join(this.cacheRoot, source.id, "download-stats.json"),
+			onChange: () => this.notifyUpdated(source.id),
+			fetcher: this.fetchDownloadStats,
+		});
+		this.downloadStats.set(source.id, stats);
+		return stats;
+	}
+
 	private workerFor(source: MarketplaceSource): MarketplaceWorker {
 		const fingerprint = `${source.repository}\n${source.archiveUrl}\n${source.ref}`;
 		const existing = this.workers.get(source.id);
 		if (existing?.fingerprint === fingerprint) return existing.worker;
 		const cacheRoot = join(this.cacheRoot, source.id, createHash("sha256").update(fingerprint).digest("hex"));
 		const worker = this.workerFactory(source, cacheRoot, () => {
-			for (const listener of this.updateListeners) listener(source.id);
+			this.notifyUpdated(source.id);
 		});
 		this.workers.set(source.id, { fingerprint, worker });
 		return worker;

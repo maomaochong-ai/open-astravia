@@ -25,13 +25,13 @@ import {
 	RUNTIME_HOST_LIFECYCLE_OBSERVATION,
 	RUNTIME_TURN_RETRY_LIFECYCLE_OBSERVATION,
 	type RuntimeAgentRuntime,
-	RuntimeHost,
 	type RuntimeHostSessionBackendRouteDecision,
 	RuntimeObservationHub,
 	type RuntimeObservationPublisher,
 } from "@astravia/runtime-core";
 import {
 	createDesktopHistoricalSessionFormat,
+	createDesktopHistoricalSessionPathResolver,
 	createDesktopResultArtifactRuntime,
 	createDesktopRuntimeHostPlatformServices,
 	createRuntimeSessionCompactionLogger,
@@ -54,6 +54,7 @@ import {
 	NodeTextFileStorage,
 } from "@astravia/runtime-node/host";
 import { loadAstraviaCredentials } from "@astravia/runtime-node/mcp";
+import { setSandboxSessionReadRootResolver } from "@astravia/runtime-node/sandbox";
 import { getModePrompt } from "../agent-modes/index.js";
 import { createDesktopAgentObservability } from "../agent-observability/composition.js";
 import {
@@ -75,8 +76,10 @@ import { getDesktopCodingAgentPluginRuntimeSource } from "../plugins/plugin-runt
 import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
 import { getAvailableLinuxBubblewrapPath, getAvailableMacosSandboxExecPath } from "../sandbox/capability.js";
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
+import { getSiblingProjectsService } from "../spaces/sibling-projects-instance.js";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
 import { createCodingAgentObservationLogPort } from "./coding-agent-observation-log-port.js";
+import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
 import { getOrCreateSharedModelRuntime, readDesktopMcpDebug } from "./host-services.js";
 import { DesktopMcpResourceManager } from "./mcp-resource-manager.js";
@@ -265,8 +268,10 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 		});
 		return { mcpResources, runtimeBackendPool };
 	};
-	const runtime = new RuntimeHost({
+	const siblingProjects = getSiblingProjectsService();
+	const runtime = new DesktopRuntimeHost({
 		...platformServices,
+		decoratePromptRequest: (sessionId, request) => siblingProjects.decoratePrompt(sessionId, request),
 		getDefaultExecutionMode,
 		linuxBubblewrapPath,
 		macosSandboxExecPath,
@@ -308,6 +313,8 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				},
 			});
 		},
+		// 旧格式会话先换算成导入后的文件，已打开的同一会话直接复用，不会被组合第二次。
+		resolveSessionPath: createDesktopHistoricalSessionPathResolver(historicalFormat.sessionCatalog),
 		sessionCatalog: new CompositeRuntimeSessionCatalog(
 			[historicalFormat.sessionCatalog, conversationCatalog],
 			platformServices.pathServices.normalize,
@@ -349,6 +356,9 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 		sessionErrorObserver: (event) => logRuntimeSessionError(event, log),
 		sessionCompactionObserver: createRuntimeSessionCompactionLogger(log),
 	});
+	// 同空间兄弟项目：prompt 前按变化告知，read 越界时实时放行。
+	siblingProjects.attachRuntime(runtime);
+	setSandboxSessionReadRootResolver((sessionId) => siblingProjects.readRoots(sessionId));
 	return { runtime };
 }
 

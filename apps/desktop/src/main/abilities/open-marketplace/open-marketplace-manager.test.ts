@@ -107,6 +107,45 @@ describe("OpenMarketplaceManager", () => {
 		);
 	});
 
+	it("shows official plugin download counts once fetched without delaying or probing other sources", async () => {
+		const root = await temporaryRoot();
+		const official = { ...source("official", 100), builtin: true };
+		const ability = (type: "plugin" | "skill") =>
+			({ type, slug: "demo" }) as unknown as OpenMarketplaceSnapshot["abilities"][number];
+		const list = async (id: string) => ({ ...snapshot(id), abilities: [ability("plugin"), ability("skill")] });
+		const fetchDownloadStats = vi.fn(
+			async (_url: string) => new Response(JSON.stringify({ schemaVersion: 1, downloads: { demo: 42 } })),
+		);
+		const manager = new OpenMarketplaceManager({
+			appVersion: "0.5.11",
+			store: new MarketplaceSourceStore({
+				filePath: join(root, "sources.json"),
+				defaultSources: [official, source("community", 200)],
+			}),
+			cacheRoot: join(root, "cache"),
+			credentialStore: memoryCredentialStore().store,
+			fetchDownloadStats,
+			workerFactory: (item) => ({
+				list: () => list(item.id),
+				listCached: () => list(item.id),
+				refresh: () => list(item.id),
+				install: vi.fn(async () => undefined),
+				prepareMcp: vi.fn(async () => ({ type: "http" as const, url: "https://mcp.example.com" })),
+				mcpSetupStatus: vi.fn(async () => ({})),
+			}),
+		});
+		const updated: string[] = [];
+		manager.subscribeToUpdates((sourceId) => updated.push(sourceId));
+		const counts = async () => (await manager.list()).abilities.map((item) => item.downloadCount);
+
+		expect(await counts()).toEqual([undefined, undefined, undefined, undefined]);
+		await vi.waitFor(() => expect(updated).toContain("official"));
+		expect(await counts()).toEqual([42, undefined, undefined, undefined]);
+		expect(fetchDownloadStats.mock.calls.map(([url]) => url)).toEqual([
+			"https://github.com/example/official/raw/refs/heads/stats/stats.json",
+		]);
+	});
+
 	it("uses cached data when auto update is disabled and routes installs by source", async () => {
 		const root = await temporaryRoot();
 		const cached = source("cached", 100, false);

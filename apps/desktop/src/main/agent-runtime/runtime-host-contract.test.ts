@@ -1,12 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { Api, Message, Model } from "@astravia/ai";
 import { createCodingAgentRuntimeSessionSelection } from "@astravia/coding-agent/composition";
 import type { CodingAgentRuntimeModelSource } from "@astravia/coding-agent/host-services";
 import type { ConversationScenario } from "@astravia/coding-agent/profile";
 import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@astravia/coding-agent/session-extensions";
-import { type HistoryEntry, RuntimeHost, type SessionEvent } from "@astravia/runtime-core";
+import type { HistoryEntry, RuntimeHost, SessionEvent } from "@astravia/runtime-core";
 import { DesktopRuntimeBackendPool } from "@astravia/runtime-desktop";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,7 +14,16 @@ import {
 	textResponseEvents,
 	toolCallResponseEvents,
 } from "../../../../cli-host/test/support/openai-responses-test-server.js";
+import { createDesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createDesktopPromptRuntimeSources } from "./resource-runtime.js";
+
+vi.mock("electron", () => ({
+	app: {
+		get isPackaged() {
+			return Boolean(process.resourcesPath);
+		},
+	},
+}));
 
 interface RuntimeFixture {
 	readonly runtime: RuntimeHost;
@@ -45,7 +54,64 @@ describe("Desktop RuntimeHost production contract", () => {
 			await rm(directory, { recursive: true, force: true });
 		}
 		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
 	});
+
+	it.runIf(process.platform === "linux")(
+		"creates a sandbox session with packaged Bubblewrap before the startup probe",
+		async () => {
+			const cwd = await temporaryDirectory("desktop-runtime-sandbox-");
+			const agentDir = join(cwd, "agent");
+			vi.stubGlobal("process", { ...process, resourcesPath: join(cwd, "resources") });
+			const binary = join(process.resourcesPath, "sandbox", "linux", process.arch, "bwrap");
+			await mkdir(dirname(binary), { recursive: true });
+			await writeFile(binary, "#!/bin/sh\necho packaged-bubblewrap\n", { mode: 0o755 });
+			await mkdir(agentDir);
+			await writeFile(join(agentDir, "settings.json"), JSON.stringify({ shellPath: "/bin/sh" }));
+			vi.stubEnv("ASTRAVIA_CODING_AGENT_DIR", agentDir);
+			vi.stubEnv("PATH", "");
+			vi.stubEnv("ASTRAVIA_LINUX_BWRAP_PATH", "");
+			const fixture = createRuntimeFixture("runtime", agentDir);
+			fixtures.push(fixture);
+			const { sessionId } = await fixture.runtime.createSession({
+				cwd,
+				sessionDir: join(cwd, "sessions"),
+				model: MODEL,
+				agent: codingAgentSelection("conversation", false),
+				executionMode: "sandbox",
+			});
+			const bash = fixture.runtime.readSessionAvailableTools(sessionId).get("bash");
+			const result = await bash?.execute({
+				sessionId,
+				turnId: "sandbox-turn",
+				toolCallId: "sandbox-command",
+				input: { command: "true" },
+				signal: new AbortController().signal,
+			});
+			expect(result?.content).toEqual([{ type: "text", text: expect.stringContaining("packaged-bubblewrap") }]);
+		},
+	);
+
+	it.runIf(process.platform === "linux")(
+		"keeps full access available when the configured Bubblewrap is missing",
+		async () => {
+			const cwd = await temporaryDirectory("desktop-runtime-missing-bwrap-");
+			const missing = join(cwd, "missing");
+			vi.stubEnv("ASTRAVIA_LINUX_BWRAP_PATH", relative(process.cwd(), missing));
+			const fixture = createRuntimeFixture("runtime", join(cwd, "agent"));
+			fixtures.push(fixture);
+			const { sessionId } = await fixture.runtime.createSession({
+				cwd,
+				sessionDir: join(cwd, "sessions"),
+				agent: codingAgentSelection("conversation", false),
+				model: MODEL,
+				executionMode: "full-access",
+			});
+			await expect(fixture.runtime.setExecutionMode(sessionId, "sandbox")).rejects.toThrow(
+				`Configured Linux sandbox binary does not exist: ${missing}`,
+			);
+		},
+	);
 
 	for (const backend of ["runtime"] as const) {
 		it(`${backend} preserves the common Desktop host lifecycle contract`, async () => {
@@ -550,7 +616,8 @@ describe("Desktop RuntimeHost production contract", () => {
 					createDesktopPromptRuntimeSources({ ...context, agentDir: agentStateDir }),
 			},
 		});
-		const runtime = new RuntimeHost({
+		const runtime = createDesktopRuntimeHost({
+			decoratePromptRequest: async (_id, request) => request,
 			sessionBackend: pool,
 			getDefaultExecutionMode: () => "full-access",
 		});

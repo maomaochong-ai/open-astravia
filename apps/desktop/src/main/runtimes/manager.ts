@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chmod } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
 import { downloadToFile } from "./download.js";
@@ -37,6 +37,59 @@ const RUNTIME_TYPES: RuntimeType[] = ["node", "python"];
 
 /** 重新获取运行时的总尝试次数：占用通常是瞬时的，重试一次就够绝大多数场景。 */
 const RUNTIME_REINSTALL_ATTEMPTS = 3;
+
+/**
+ * 找一份能跑的 npm CLI。
+ *
+ * 优先用运行时自己带的那份；有些 node 归档包不带 npm（官方 zip 就需要单独装），此时
+ * 退到本机已有的 npm——**不改用户装的 node 版本，只在找不到时换用一份可用实现**，
+ * 且仍然用运行时自己的 node 去执行它（npm 只是普通 JS，跨版本运行是安全的）。
+ *
+ * 两处都找不到时返回 null：调用方会清掉旧 shim，让 `npm` 回到 PATH 上的系统安装，
+ * 而不是继续指向一个不存在的文件。
+ */
+function resolveNpmCli(): { readonly npm: string; readonly npx: string } | null {
+	const candidates: string[] = [join(installDir("node"), "node_modules", "npm", "bin")];
+	if (process.platform === "win32") {
+		// 本机 Node 官方安装包（Program Files / nvm 等）把 npm 放在 node 安装目录的
+		// `node_modules/npm` 下，与 `node.exe` 同层。
+		candidates.push(join(dirname(process.execPath), "node_modules", "npm", "bin"));
+		candidates.push(join(process.env.ProgramFiles ?? "C:\\Program Files", "nodejs", "node_modules", "npm", "bin"));
+	}
+	// PATH 上的 node 安装（nvm / fnm / 自定义目录）：取每个目录下的 `node_modules/npm`。
+	for (const dir of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+		candidates.push(join(dir, "node_modules", "npm", "bin"));
+	}
+	return pickNpmCli(candidates, existsSync);
+}
+
+/** 从候选目录里挑出第一份同时有 `npm-cli.js` 与 `npx-cli.js` 的。 */
+export function pickNpmCli(
+	candidates: readonly string[],
+	exists: (path: string) => boolean,
+): { readonly npm: string; readonly npx: string } | null {
+	for (const binDir of candidates) {
+		const npm = join(binDir, "npm-cli.js");
+		const npx = join(binDir, "npx-cli.js");
+		if (exists(npm) && exists(npx)) return { npm, npx };
+	}
+	return null;
+}
+
+/** 删掉指向不存在 CLI 的旧 shim：它们排在 PATH 前面，会遮住能用的那一份。 */
+function removeStaleNpmShims(): void {
+	const dir = npmGlobalBinDir();
+	for (const name of process.platform === "win32" ? ["npm.cmd", "npx.cmd"] : ["npm", "npx"]) {
+		const path = join(dir, name);
+		if (!existsSync(path)) continue;
+		try {
+			rmSync(path, { force: true });
+			log.warn(`removed stale npm shim (no CLI behind it): ${path}`);
+		} catch {
+			// 删不掉就算了：下一次安装会以真实报错告知用户。
+		}
+	}
+}
 
 /** 目标文件被别的进程占用时 Windows / unix 给出的错误码。 */
 export function isBusyFileError(error: unknown): boolean {
@@ -244,9 +297,15 @@ export class RuntimeManager {
 
 	private async writeNpmShimScripts(): Promise<void> {
 		if (!this.isReady("node")) return;
-		const npmCli = join(installDir("node"), "node_modules", "npm", "bin", "npm-cli.js");
-		const npxCli = join(installDir("node"), "node_modules", "npm", "bin", "npx-cli.js");
-		if (!existsSync(npmCli) || !existsSync(npxCli)) return;
+		const cli = resolveNpmCli();
+		if (!cli) {
+			// 运行时里没有 npm：把旧 shim 清掉，别留一个指向不存在文件的 `npm.cmd`。
+			// 留着它比没有更坑——PATH 里它排在系统 npm 前面，之后所有安装都报 MODULE_NOT_FOUND。
+			removeStaleNpmShims();
+			return;
+		}
+		const npmCli = cli.npm;
+		const npxCli = cli.npx;
 
 		const shimDir = npmGlobalBinDir();
 		mkdirSync(shimDir, { recursive: true });

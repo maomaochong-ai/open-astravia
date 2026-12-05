@@ -15,6 +15,10 @@ import type {
 	AgentPluginSystemPromptInvocation,
 	AgentPluginToolInvocation,
 } from "@astravia/coding-agent/plugin-runtime";
+import {
+	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
+	CODING_AGENT_SESSION_TITLE_GENERATE,
+} from "@astravia/coding-agent/session-extensions";
 import { RuntimeHost } from "@astravia/runtime-core";
 import { DesktopRuntimeBackendPool } from "@astravia/runtime-desktop";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +37,57 @@ describe("Desktop RuntimeHost capabilities", () => {
 		for (const directory of directories.splice(0).reverse()) {
 			await rm(directory, { recursive: true, force: true });
 		}
+	});
+
+	it("applies updated assistance settings to an open Desktop session without following its chat reasoning", async () => {
+		const cwd = await temporaryDirectory("desktop-runtime-assistance-workspace-");
+		const sessionDir = await temporaryDirectory("desktop-runtime-assistance-sessions-");
+		const agentDir = await temporaryDirectory("desktop-runtime-assistance-agent-");
+		const preferred = { ...MODEL, id: "assistance-model" };
+		const calls: [string, string | undefined][] = [];
+		let predictionPreference: { modelKey: string; reasoning: string } | undefined;
+		const pool = new DesktopRuntimeBackendPool({
+			compositionDefaults: {
+				activation: { mode: "explicit", toolNames: [] },
+				modelRegistry: { ...modelRegistry(), getAvailable: () => [MODEL, preferred] },
+				initialModel: MODEL,
+				resolveSystemPromptOptions: () => ({ customPrompt: "Session assistance test", scenario: "conversation" }),
+				readSessionAssistancePreference: async (task) =>
+					task === "next-prompts.generate" ? predictionPreference : undefined,
+				streamFn: (model, context, options) => {
+					calls.push([model.id, options?.reasoning]);
+					const response = context.tools?.some(({ name }) => name === "provide_prompt_suggestions")
+						? assistantToolCall("provide_prompt_suggestions", { suggestions: ["Continue"] })
+						: assistantText("Recorded answer");
+					return new RecordedAssistantStream({ ...response, model: model.id });
+				},
+			},
+		});
+		const runtime = new RuntimeHost({ sessionBackend: pool, getDefaultExecutionMode: () => "full-access" });
+		registerDisposal(runtime, pool);
+		const { sessionId } = await runtime.createSession({ cwd, sessionDir, agentDir, thinkingLevel: "high" });
+		await expect(
+			runtime.invokeSessionExtension(sessionId, CODING_AGENT_SESSION_TITLE_GENERATE, {
+				userText: "Write release notes",
+				assistantText: "",
+			}),
+		).resolves.toBe("Recorded answer");
+		predictionPreference = { modelKey: `${preferred.provider}/${preferred.id}`, reasoning: "medium" };
+		await expect(
+			runtime.invokeSessionExtension(sessionId, CODING_AGENT_NEXT_PROMPT_SUGGESTIONS, { conversation: "Hello" }),
+		).resolves.toEqual(["Continue"]);
+		await runtime.prompt(sessionId, { text: "Proceed with the release notes" });
+		runtime.setSessionThinkingLevel(sessionId, "off");
+		predictionPreference = undefined;
+		await expect(
+			runtime.invokeSessionExtension(sessionId, CODING_AGENT_NEXT_PROMPT_SUGGESTIONS, { conversation: "Proceed" }),
+		).resolves.toEqual(["Continue"]);
+		expect(calls).toEqual([
+			[MODEL.id, "minimal"],
+			[preferred.id, "medium"],
+			[MODEL.id, "high"],
+			[MODEL.id, "minimal"],
+		]);
 	});
 
 	it("passes plugin prompt, tool and continuation capabilities through the Desktop backend pool", async () => {

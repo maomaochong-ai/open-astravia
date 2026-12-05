@@ -24,6 +24,14 @@ export const FRAME_SIGNAL_BIND_START = "signal_bind_start" as const;
 export const FRAME_SIGNAL_LOGOUT = "signal_logout" as const;
 export const FRAME_FEISHU_BIND_START = "feishu_bind_start" as const;
 export const FRAME_FEISHU_LOGOUT = "feishu_logout" as const;
+/** 只向 ready 事件里声明 CAPABILITY_AUTOMATION_DELIVERY 的 sidecar 发送。 */
+export const FRAME_AUTOMATION_DELIVERY = "automation_delivery" as const;
+export const CAPABILITY_AUTOMATION_DELIVERY = "automation_delivery" as const;
+
+/** 自动化结果的投递回执，与投递帧的 requestId 对应。 */
+export const EVENT_AUTOMATION_DELIVERY_RESULT = "automation_delivery_result" as const;
+/** sidecar 提议的接收对话（首个私聊，或 /notify 指定的对话）。 */
+export const EVENT_DELIVERY_CHAT = "delivery_chat" as const;
 
 export const EVENT_READY = "ready" as const;
 export const EVENT_LOG = "log" as const;
@@ -340,6 +348,17 @@ export interface FeishuLogoutFrame {
 	type: typeof FRAME_FEISHU_LOGOUT;
 }
 
+/**
+ * 把一次自动化运行的结果文本发到当前渠道的 `chatId`。接收对话由父进程
+ * 决定（见 DeliveryChatEvent），sidecar 只负责发送。
+ */
+export interface AutomationDeliveryFrame {
+	type: typeof FRAME_AUTOMATION_DELIVERY;
+	requestId: string;
+	chatId: string;
+	text: string;
+}
+
 export type InboundFrame =
 	| InitFrame
 	| ConfigUpdateFrame
@@ -351,7 +370,8 @@ export type InboundFrame =
 	| SignalBindStartFrame
 	| SignalLogoutFrame
 	| FeishuBindStartFrame
-	| FeishuLogoutFrame;
+	| FeishuLogoutFrame
+	| AutomationDeliveryFrame;
 
 // =============================================================================
 // Outbound events (child → parent)
@@ -365,6 +385,32 @@ export interface ReadyEvent {
 	type: typeof EVENT_READY;
 	version: string;
 	transport: string;
+	/** sidecar 额外支持的入站帧；旧 sidecar 不带此字段。 */
+	capabilities?: string[];
+}
+
+/**
+ * sidecar 提议把 `chatId` 作为自动化结果的接收对话。`explicit` 表示用户在
+ * 该对话执行了 /notify，提议总是被采纳；否则它来自私聊（每条私聊消息都会
+ * 发送一次），仅在该渠道还没有目标时被采纳。
+ */
+export interface DeliveryChatEvent {
+	type: typeof EVENT_DELIVERY_CHAT;
+	chatId: string;
+	userId: string;
+	explicit: boolean;
+}
+
+/**
+ * 对一帧 AutomationDeliveryFrame 的应答。帧里没带对话时 `code` 为
+ * "no_chat"；`error` 携带发送失败的原因。
+ */
+export interface AutomationDeliveryResultEvent {
+	type: typeof EVENT_AUTOMATION_DELIVERY_RESULT;
+	requestId: string;
+	ok: boolean;
+	code?: string;
+	error?: string;
 }
 
 export interface LogEvent {
@@ -555,6 +601,8 @@ export interface FeishuUnboundEvent {
 
 export type OutboundEvent =
 	| ReadyEvent
+	| AutomationDeliveryResultEvent
+	| DeliveryChatEvent
 	| LogEvent
 	| StatusEvent
 	| StatePatchEvent
@@ -601,6 +649,8 @@ export function decodeEvent(line: string): OutboundEvent | null {
 	}
 	switch (parsed.type) {
 		case EVENT_READY:
+		case EVENT_AUTOMATION_DELIVERY_RESULT:
+		case EVENT_DELIVERY_CHAT:
 		case EVENT_LOG:
 		case EVENT_STATUS:
 		case EVENT_STATE_PATCH:

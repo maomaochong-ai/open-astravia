@@ -13,6 +13,8 @@ export interface ImBridgeStatus {
 	sidecarStartedAt?: string;
 	consecutiveStartFailures: number;
 	binaryPath?: string;
+	/** 当前渠道的自动化结果接收对话；未选定时不出现。 */
+	automationDeliveryChat?: { explicit: boolean; setAt: string };
 }
 
 export function defaultStatus(): ImBridgeStatus {
