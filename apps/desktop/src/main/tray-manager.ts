@@ -1,11 +1,10 @@
 import { app, Menu, nativeImage, Tray } from "electron";
 import { mainT } from "./i18n/index.js";
 import { getAppLogger } from "./logger.js";
-import { getMainWindow, iconPath, macTrayIconPath, showMainWindow } from "./window-manager.js";
+import { getMainWindow, iconPath, showMainWindow } from "./window-manager.js";
 
 const log = getAppLogger("tray");
 
-const isWindows = process.platform === "win32";
 const isMac = process.platform === "darwin";
 
 let tray: Tray | null = null;
@@ -77,15 +76,14 @@ function buildTrayMenu(): Electron.Menu {
 	]);
 }
 
+/**
+ * 托盘图标用应用默认图标。
+ *
+ * 不 resize：缩放会丢掉 @2x 与 .ico 的多尺寸，图标重新变糊。
+ * 也不声明模板图：`icon.icns` 是彩色应用图标，按模板处理会被系统画成单色剪影。
+ */
 function loadTrayIcon(): Electron.NativeImage {
-	if (isMac) {
-		const image = nativeImage.createFromPath(macTrayIconPath);
-		if (image.isEmpty()) return image;
-		return image.resize({ width: 22, height: 22 });
-	}
-	const icon = nativeImage.createFromPath(iconPath[process.platform]);
-	if (icon.isEmpty()) return icon;
-	return isWindows ? icon.resize({ width: 16, height: 16 }) : icon.resize({ width: 22, height: 22 });
+	return nativeImage.createFromPath(iconPath[process.platform] ?? iconPath.linux!);
 }
 
 export function createTray(): void {
@@ -102,7 +100,6 @@ export function createTray(): void {
 	log.info("Created successfully");
 	tray.setToolTip("Astravia");
 	tray.setContextMenu(buildTrayMenu());
-
 	// Mac 状态栏惯例：左/右键都由 setContextMenu 默认弹菜单，不另绑 click。
 	// Win/Linux：左键切换主窗口显隐，右键走上下文菜单。
 	if (!isMac) {
