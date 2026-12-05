@@ -17,6 +17,7 @@ import {
 	pendingSessionOpenAtom,
 } from "@shared/store/atoms";
 import { sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
+import { spaceOf, spacesAtom } from "@shared/store/spaces";
 import { showToast } from "@shared/store/toast-atoms";
 import { assignmentKey, groupOf, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate, useSearch } from "@tanstack/react-router";
@@ -174,13 +175,16 @@ export function useProjectsPanelModel({
 	// 默认区的会话来源 cwd：claw 过滤读 im-gateway 自己的 cwd，
 	// 与 defaultProject.cwd 是两个物理目录，选中 / 重命名都必须用这个值。
 	const defaultSessionsCwd = defaultConversationSource === "claw" ? imCwd : defaultProject?.cwd;
-	// 工作空间过滤：只显示属于当前分组的项目（未归属的落在主分组，见 ADR-0192）。
+	// 工作空间过滤：只显示属于当前分组的项目（未归属的落在主分组）。
 	const workspaceState = useAtomValue(workspaceStateAtom);
+	// 会话可以单独归到某个工作空间：默认对话区必须与项目区用同一套归属判定，否则切空间后
+	// 别人的会话仍然留在列表里（看着像没切）。团队会话用 teamSessionId，普通会话用文件路径。
+	const spacesState = useAtomValue(spacesAtom);
 
 	const filteredProjects = useMemo(() => {
 		const visible = projects
 			.filter((project) => project.type !== "batch" && !project.isDefault)
-			// 只显示属于当前分组的项目；未归属的落在主分组（ADR-0192）。
+			// 只显示属于当前分组的项目；未归属的落在主分组。
 			.filter(
 				(project) => groupOf(workspaceState, assignmentKey("project", project.cwd)) === workspaceState.activeId,
 			);
@@ -520,8 +524,14 @@ export function useProjectsPanelModel({
 				ordinaryDefaultSessions,
 				defaultConversationSource === "conversation" ? teamSidebar.conversations : [],
 				{ kind: "default" },
+			).filter(
+				(session) =>
+					spaceOf(spacesState, {
+						kind: "conversation",
+						key: session.kind === "agent-team" ? session.teamSessionId : session.path,
+					}) === spacesState.selected,
 			),
-		[defaultConversationSource, ordinaryDefaultSessions, teamSidebar.conversations],
+		[defaultConversationSource, ordinaryDefaultSessions, teamSidebar.conversations, spacesState],
 	);
 	const projectSidebarSessions = useMemo(() => {
 		const result = new Map<string, SidebarConversationInfo[]>();

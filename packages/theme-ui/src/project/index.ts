@@ -97,8 +97,10 @@ export type { SessionRowMoreButtonProps } from "./SessionRowMoreButton";
 export { SessionRowMoreButton } from "./SessionRowMoreButton";
 export type { SessionRowViewProps } from "./SessionRowView";
 export { SessionRowView } from "./SessionRowView";
-export type { SidebarProjectsSectionViewProps } from "./SidebarProjectsSectionView";
-export { SidebarProjectsSectionView } from "./SidebarProjectsSectionView";
+export {
+	SidebarProjectDisclosureContent,
+	SidebarProjectDisclosureTrigger,
+} from "./SidebarProjectDisclosure";
 export type { ProjectSessionRowItem, ProjectTypeIconKey } from "./types";
 export {
 	DEFAULT_VISIBLE_SESSIONS,

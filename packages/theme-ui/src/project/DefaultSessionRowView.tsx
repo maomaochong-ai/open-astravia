@@ -88,7 +88,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 	const title = renaming ? undefined : titleExtra ? `${label}\n${titleExtra}` : label;
 	// 标签色点让位于「正在运行 / 已排期」这类瞬时状态——那两个是需要立刻读到的信号，
 	// 标签则是长期归属，挤掉钉住/分叉图标即可。
-	const showTagDots = !running && !scheduled && tagColors !== undefined && tagColors.length > 0;
+	const showTagDots = !waiting && !running && !scheduled && tagColors !== undefined && tagColors.length > 0;
 	const leadingIconClassName = running
 		? "project-running-icon icon-[solar--refresh-linear] animate-spin"
 		: scheduled
@@ -97,7 +97,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 				? "icon-[mdi--source-fork]"
 				: pinned
 					? "icon-[solar--pin-linear] text-primary/80"
-					: iconClassName ?? "icon-[solar--chat-round-line-linear]";
+					: iconClassName;
 	return (
 		<div className="group/session-row relative">
 			<button
@@ -142,7 +142,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 							<SessionStatusIcon active={active} running={running} scheduled={scheduled} waiting />
 						) : showTagDots ? (
 							<ConversationTagDotsView colors={tagColors} />
-						) : (
+						) : leadingIconClassName ? (
 							<span
 								data-session-leading-icon="true"
 								aria-hidden="true"
@@ -152,7 +152,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 									active ? "text-foreground/70" : "text-muted-foreground/50",
 								)}
 							/>
-						)}
+						) : null}
 						<SessionTitleMarquee
 							className={cn(
 								"text-[13px]",

@@ -1,7 +1,6 @@
 import { cn } from "@astravia-org/ui/utils";
 import { useId, type JSX, type Ref } from "react";
 import { RunningPulseDot } from "../sidebar/RunningPulseDot";
-import { SidebarSectionTriggerLabel } from "../sidebar/SidebarSectionTriggerLabel";
 import { WaitingPulseBadge } from "../sidebar/WaitingPulseBadge";
 import { PROJECT_TYPE_ICONS, type ProjectTypeIconKey, REMOTE_PROJECT_ICON } from "./types";
 
@@ -79,9 +78,18 @@ export function ProjectRowView({
 				aria-expanded={expanded}
 				aria-busy={expanded && loading}
 			>
+				{/* 同一个 4×4 槽位三态切换：加载→转圈、展开→下方箭头、折叠→项目（或服务器）图标。
+				   名称是纯文本，不把箭头塞进名字里——那会让每行文字起点跟着状态跑。 */}
 				<span
+					aria-hidden="true"
 					className={cn(
-						remote ? REMOTE_PROJECT_ICON : PROJECT_TYPE_ICONS[projectType],
+						expanded && loading
+							? "icon-[mdi--loading] motion-safe:animate-spin"
+							: expanded
+								? "icon-[solar--alt-arrow-down-linear]"
+								: remote
+									? REMOTE_PROJECT_ICON
+									: PROJECT_TYPE_ICONS[projectType],
 						"h-4 w-4 text-foreground",
 					)}
 				/>
@@ -101,9 +109,7 @@ export function ProjectRowView({
 					isActive ? "font-semibold text-foreground" : "text-foreground",
 				)}
 			>
-				<span id={labelId}>
-					<SidebarSectionTriggerLabel label={displayName} open={expanded} />
-				</span>
+				<span id={labelId}>{displayName}</span>
 			</button>
 			<div className="relative flex shrink-0 items-center">
 				{remote && (

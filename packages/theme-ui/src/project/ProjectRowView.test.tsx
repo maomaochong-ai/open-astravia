@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectRowView, type ProjectRowViewProps } from "./ProjectRowView";
+import { PROJECT_TYPE_ICONS, REMOTE_PROJECT_ICON } from "./types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -13,6 +14,11 @@ afterEach(() => {
 	if (root) act(() => root.unmount());
 	container?.remove();
 });
+
+/** Tailwind 的任意值类名带 `[` `]`，直接拼进选择器要转义。 */
+function cssEscapeClass(className: string): string {
+	return className.replaceAll(/([[\]])/g, "\\$1");
+}
 
 function renderRow(overrides: Partial<ProjectRowViewProps> = {}): HTMLDivElement {
 	const props: ProjectRowViewProps = {
@@ -47,7 +53,7 @@ describe("ProjectRowView 远程项目标识", () => {
 
 	it("折叠态用服务器图标而不是文件夹图标", () => {
 		const view = renderRow({ remote: true, expanded: false });
-		expect(view.querySelector(".icon-\\[solar--server-2-linear\\]")).not.toBeNull();
+		expect(view.querySelector(`.${cssEscapeClass(REMOTE_PROJECT_ICON)}`)).not.toBeNull();
 	});
 
 	it("本地项目不出现远程标识", () => {
@@ -56,6 +62,6 @@ describe("ProjectRowView 远程项目标识", () => {
 		// 折叠态用项目类型图标（普通项目是文件夹），不应该被服务器图标替掉。
 		const collapsed = renderRow({ expanded: false });
 		expect(collapsed.querySelector("[data-remote-project-marker]")).toBeNull();
-		expect(collapsed.querySelector(".icon-\\[solar--folder-linear\\]")).not.toBeNull();
+		expect(collapsed.querySelector(`.${cssEscapeClass(PROJECT_TYPE_ICONS.normal)}`)).not.toBeNull();
 	});
 });

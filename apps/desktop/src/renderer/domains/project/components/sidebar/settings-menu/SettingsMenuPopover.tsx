@@ -28,7 +28,7 @@ export function SettingsMenuPopover({ model, messageUnread, onOpenMessages }: Se
 			side="top"
 			align="start"
 			sideOffset={6}
-			// 小浮层用上游的浮层面板 + 毛玻璃底色：柔和双层影、没有内高光与描边，
+			// 小浮层用参照实现的浮层面板 + 毛玻璃底色：柔和双层影、没有内高光与描边，
 			// 所以不会在面板周围留一圈亮边（那是大面板 GLASS_PANEL_CLASS 才需要的光圈）。
 			// 不要拼 FLOATING_SURFACE_CLASS：它的 bg-popover 是不透明底，与 bg-background/40 冲突后
 			// 会按生成顺序取胜，玻璃就变成一块实色。圆角与投影单独给，底色只由毛玻璃那层决定。

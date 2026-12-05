@@ -175,9 +175,8 @@ describe("DefaultSessionRowView leading icon", () => {
 		expect(stack?.querySelectorAll("img")).toHaveLength(3);
 		expect(stack?.textContent).toBe("+29");
 		expect(stack?.querySelector('[data-avatar-overflow="29"]')).not.toBeNull();
-		expect(view.container.querySelector('[data-session-leading-icon="true"]')?.className).toContain(
-			"icon-[solar--chat-round-line-linear]",
-		);
+		// 有头像时不再另画前导图标：头像本身就是这条会话的标识（与参照实现一致）。
+		expect(view.container.querySelector('[data-session-leading-icon="true"]')).toBeNull();
 	});
 
 	it("falls back to the source icon when no avatars are available", () => {

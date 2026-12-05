@@ -304,10 +304,13 @@ export function useProjectActions() {
 	 *
 	 * `path` 既可以是本地绝对路径，也可以是远程项目的 `ssh://<hostId>/<路径>`——
 	 * 两者走同一个服务，校验、授权根登记和变更广播才不会有两套行为。
+	 *
+	 * `name` 是侧边栏里显示的名字：远程目录常是 `app`、`wwwroot` 这类通用名，
+	 * 不传时主进程回退到目录名；已登记过的路径不会因为再次打开而改名。
 	 */
 	const openProjectPath = useCallback(
-		async (path: string): Promise<string> => {
-			await window.astravia.project.open({ path });
+		async (path: string, { name }: { name?: string } = {}): Promise<string> => {
+			await window.astravia.project.open({ path, name });
 			await refreshProjects();
 			setExpandedProjects((prev) => new Set([...prev, path]));
 			placeInCurrentWorkspace([path]);

@@ -1,18 +1,29 @@
+import {
+	SidebarProjectDisclosureContent,
+	SidebarProjectDisclosureTrigger,
+} from "@astravia-org/theme-ui/project/SidebarProjectDisclosure";
 import { ProjectsLoadingView } from "@astravia-org/theme-ui/project/ProjectsLoadingView";
 import { ProjectsPanelView } from "@astravia-org/theme-ui/project/ProjectsPanelView";
-import { useState } from "react";
+import { cn } from "@astravia-org/ui/utils";
+import { sidebarProjectsOpenAtom } from "@shared/store/sidebar-disclosure-atoms";
+import { useAtom } from "jotai";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AddProjectMenu } from "../../add-project/AddProjectMenu";
+import { SidebarSessionViewMenuButton } from "../../SidebarSessionViewMenuButton";
+import { useConversationTagsSync } from "../../../../hooks/useConversationTagsSync";
 import { DefaultConversationSection } from "./DefaultConversationSection";
 import { ProjectGroupsSection } from "./ProjectGroupsSection";
 import { ProjectsPanelEmptyState } from "./ProjectsPanelEmptyState";
 import { ProjectsPanelMenus } from "./ProjectsPanelMenus";
-import { useConversationTagsSync } from "../../../../hooks/useConversationTagsSync";
 import { useProjectsPanelModel } from "./useProjectsPanelModel";
 import type { ProjectsPanelProps } from "./types";
 
 export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 	const { t } = useTranslation("project");
 	const model = useProjectsPanelModel(props);
+	const [projectsOpen, setProjectsOpen] = useAtom(sidebarProjectsOpenAtom);
+	const projectsContentId = useId();
 	useConversationTagsSync();
 	const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
 
@@ -22,9 +33,8 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 	const showDefaultRegion = Boolean(model.defaultProject);
 	// Full-panel empty only when neither region has content (rare: no default project either).
 	const showEmpty = !hasUserProjects && !showDefaultRegion;
-	// 没有用户项目时整个项目区隐藏，引导卡片改放在对话区下方。
-	// 平铺时所有会话都已经在对话区里，项目区再列一遍就是重复。
-	const showProjectsRegion = hasUserProjects && model.grouping !== "flat";
+	// 平铺时所有会话都已经在对话区里，项目区不再列一遍；标题行仍保留，加号是唯一的「添加项目」入口。
+	const showProjectsContent = hasUserProjects && model.grouping !== "flat";
 
 	const defaultCwd = model.defaultProject?.cwd;
 	const newConversation = (): void => {
@@ -68,11 +78,31 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 			onScrollRef={setScrollEl}
 			scrollElement={scrollEl}
 			projectsSection={
-				showProjectsRegion && props.projectsOpen !== false ? (
-					<div id="sidebar-projects-content">
-						<ProjectGroupsSection model={model} scrollParent={scrollEl} />
+				<>
+					{/*
+					 * 标题行与下方列表都在这层容器里，水平内缩只由容器（ProjectsPanelView 的 px-1.5）
+					 * 提供：左端与对话区标题行同源，右端 pr-1 让图标行与对话区「更多」按钮落同一列
+					 * （对话区标题行是 -mx-1.5 + pr-2.5，净距同为本行 pr-1 的值）。这里不再写
+					 * pl-* / px-*，否则就又回到「靠常量凑齐两段标题行」。
+					 */}
+					<div className={cn("group relative z-20 flex items-center gap-1 pb-1 pr-1", props.projectsToolbarClassName)}>
+						<SidebarProjectDisclosureTrigger
+							contentId={projectsContentId}
+							label={t("sidebar.projects.title")}
+							open={projectsOpen}
+							onOpenChange={setProjectsOpen}
+						/>
+						<div className="ml-auto flex shrink-0 items-center">
+							<SidebarSessionViewMenuButton />
+							<AddProjectMenu className="shrink-0" reveal={hasUserProjects ? "hover" : "always"} />
+						</div>
 					</div>
-				) : null
+					{showProjectsContent ? (
+						<SidebarProjectDisclosureContent id={projectsContentId} open={projectsOpen}>
+							<ProjectGroupsSection model={model} scrollParent={scrollEl} />
+						</SidebarProjectDisclosureContent>
+					) : null}
+				</>
 			}
 			quickScrollLabels={{
 				bottom: t("sidebar.projects.scrollToBottom"),
@@ -80,7 +110,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 			}}
 			showDefaultRegion={showDefaultRegion}
 			showEmpty={showEmpty}
-			showProjectsRegion={showProjectsRegion}
+			showProjectsRegion
 		/>
 	);
 }

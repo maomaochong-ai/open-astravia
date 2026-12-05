@@ -2,8 +2,8 @@ import { useAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astravia-org/ui";
 import { ContextMenuView, type ContextMenuNode } from "@astravia-org/theme-ui/shared";
+import { SidebarSectionActionButton } from "@astravia-org/theme-ui/sidebar/SidebarSectionActionButton";
 import {
 	DEFAULT_SIDEBAR_SESSION_GROUPING,
 	DEFAULT_SIDEBAR_SESSION_SORT,
@@ -98,23 +98,19 @@ export function SidebarSessionViewMenuButton(): JSX.Element {
 
 	return (
 		<>
-			<Button
+			{/* 与对话区「更多」用同一个组件：项目区与对话区的标题行图标按钮必须同尺寸、同内边距，
+			    否则悬停背景与图标位置差一两像素，两段标题行看上去就不齐。 */}
+			<SidebarSectionActionButton
 				ref={triggerRef}
-				type="button"
-				variant="ghost"
-				size="icon-sm"
 				aria-haspopup="menu"
-				aria-expanded={anchor !== null}
-				aria-label={t("sidebar.view.menu")}
-				title={t("sidebar.view.menu")}
-				className="text-muted-foreground hover:text-foreground"
+				expanded={anchor !== null}
+				iconClassName="icon-[solar--menu-dots-bold]"
+				label={t("sidebar.view.menu")}
 				onClick={(event) => {
 					const rect = event.currentTarget.getBoundingClientRect();
 					setAnchor({ x: rect.left, y: rect.bottom + 4 });
 				}}
-			>
-				<span aria-hidden="true" className="icon-[solar--menu-dots-bold] h-4 w-4" />
-			</Button>
+			/>
 			{anchor ? createPortal(<ContextMenuView items={items} onClose={close} x={anchor.x} y={anchor.y} />, document.body) : null}
 		</>
 	);
