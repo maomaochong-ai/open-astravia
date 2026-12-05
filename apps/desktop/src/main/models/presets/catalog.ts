@@ -10,12 +10,13 @@ export interface PresetProviderDef {
 	readonly api: string;
 	readonly baseUrl: string;
 	readonly fetcher: PresetFetcher;
-	/** 本机回环地址上的代理：密钥有默认值，且只允许改端口，不改主机。 */
 	/**
-	 * 密钥默认值。本机代理不需要用户去申请 key，创建时预填它即可；
-	 * 这不是「免密」，只是省掉一次空填。
+	 * 由外部程序接入并管理:Astravia 不能启用、改 key 或删除,只展示它写进 models.json 的那一条。
+	 * Magpie 由其 Astravia 插件在 Agents 页写入 `providers.magpie`(source: "magpie"),关掉即还原。
 	 */
-	readonly defaultApiKey?: string;
+	readonly managedBy?: "magpie";
+	/** 与另一个预设共用 models.dev 目录时填它的 id(同一家的不同区域站点,模型阵容一致)。 */
+	readonly catalogId?: string;
 	/** 上游 /models 会混入 embedding / tts / 图像等非对话模型,按此过滤。 */
 	readonly isChatModel: (id: string) => boolean;
 }
@@ -64,12 +65,24 @@ export const PRESET_PROVIDERS: readonly PresetProviderDef[] = [
 		isChatModel: (id) => !NON_CHAT.test(id),
 	},
 	{
+		// 国际站 platform.moonshot.ai 与国内站 platform.moonshot.cn 的 key 互不通用,
+		// 填错站点只会得到 401,所以分成两个预设并在名字上标明区域。
 		id: "kimi",
-		displayName: "Kimi",
+		displayName: "Kimi (Global)",
 		icon: "kimi",
 		api: "openai-completions",
 		baseUrl: "https://api.moonshot.ai/v1",
 		fetcher: "openai-compatible",
+		isChatModel: (id) => !NON_CHAT.test(id),
+	},
+	{
+		id: "kimi-cn",
+		displayName: "Kimi (China)",
+		icon: "kimi",
+		api: "openai-completions",
+		baseUrl: "https://api.moonshot.cn/v1",
+		fetcher: "openai-compatible",
+		catalogId: "kimi",
 		isChatModel: (id) => !NON_CHAT.test(id),
 	},
 	{
@@ -104,17 +117,22 @@ export const PRESET_PROVIDERS: readonly PresetProviderDef[] = [
 		isChatModel: (id) => !NON_CHAT.test(id),
 	},
 	{
-		// 本机代理：模型清单以它自己的 /models 为准，不在公共目录里。
+		// Magpie 是用户本机的代理,由 Magpie 在其 Agents 页接入 Astravia 并写入模型清单,是唯一事实源。
 		id: "magpie",
 		displayName: "Magpie",
 		icon: "magpie",
 		api: "openai-completions",
 		baseUrl: "http://127.0.0.1:3425/v1",
 		fetcher: "openai-compatible",
-		defaultApiKey: "magpie",
+		managedBy: "magpie",
 		isChatModel: (id) => !NON_CHAT.test(id),
 	},
 ];
+
+/** 该预设在 models.dev 目录里的 key。 */
+export function presetCatalogId(def: PresetProviderDef): string {
+	return def.catalogId ?? def.id;
+}
 
 export function getPresetProvider(id: string): PresetProviderDef | undefined {
 	return PRESET_PROVIDERS.find((provider) => provider.id === id);

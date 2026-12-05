@@ -1,7 +1,7 @@
 import { ProviderIcon } from "@astravia-org/theme-ui/shared";
 import { PresetProviderRowView } from "@astravia-org/theme-ui/settings";
-import { PresetProviderModelsList } from "./PresetProviderModelsList";
 import type { PresetProviderModelTestState } from "@astravia-org/theme-ui/settings";
+import { PresetProviderModelsList } from "./PresetProviderModelsList";
 import type {
 	PresetProviderRow as PresetProviderRowModel,
 	PresetProvidersSectionLabels,
@@ -18,7 +18,7 @@ export function PresetProviderRow({
 	onAdopt,
 	onRemove,
 	onToggleEnabled,
-	onSetPort,
+	onOpenManagedGuide,
 	onTestModel,
 	testStates,
 	onRefreshModels,
@@ -34,7 +34,7 @@ export function PresetProviderRow({
 	onAdopt: (row: PresetProviderRowModel) => Promise<void>;
 	onRemove: (row: PresetProviderRowModel) => Promise<void>;
 	onToggleEnabled: (row: PresetProviderRowModel, enabled: boolean) => Promise<void>;
-	onSetPort: (row: PresetProviderRowModel, port: string) => Promise<void>;
+	onOpenManagedGuide: () => void;
 	onTestModel: (rowId: string, model: string) => Promise<void>;
 	testStates: Readonly<Record<string, PresetProviderModelTestState>>;
 	onRefreshModels: (row: PresetProviderRowModel) => Promise<void>;
@@ -52,7 +52,7 @@ export function PresetProviderRow({
 			onAdopt={() => void onAdopt(row)}
 			onRemove={() => void onRemove(row)}
 			onToggleEnabled={(enabled) => void onToggleEnabled(row, enabled)}
-			onSetPort={(port) => void onSetPort(row, port)}
+			onOpenManagedGuide={row.managedBy ? onOpenManagedGuide : undefined}
 			onRefreshModels={() => void onRefreshModels(row)}
 			onCopyApiKey={() => void onCopyApiKey(row)}
 			icon={<ProviderIcon symbol={row.icon} className="h-7 w-7 shrink-0" />}

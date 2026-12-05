@@ -392,3 +392,71 @@ describe("ModelSettingsService 暂停的服务商", () => {
 		expect(config.providers.paused?.models).toEqual([{ id: "gpt" }]);
 	});
 });
+
+describe("ModelSettingsService.reloadAfterExternalChange", () => {
+	it("外部改动后让运行时重读，并只通知改动了的服务商，不写盘", async () => {
+		const events: string[] = [];
+		const writes: ModelsConfig[] = [];
+		const service = new ModelSettingsService({
+			readConfig: async () => ({ providers: {} }),
+			writeConfig: async (next) => {
+				writes.push(next);
+			},
+			refreshRegistry: async () => {
+				events.push("registry refreshed");
+			},
+			credentials: createCredentialStore(),
+			onConfigChanged: (ids) => events.push(`config changed: ${ids.join(",")}`),
+			onProviderAccessChanged: (ids) => events.push(`access changed: ${ids.join(",")}`),
+		});
+		await service.reloadAfterExternalChange(["magpie"]);
+		expect(events).toEqual(["registry refreshed", "access changed: magpie", "config changed: magpie"]);
+		expect(writes).toEqual([]);
+	});
+});
+
+describe("Magpie 写入的服务商", () => {
+	function setup(initial: ModelsConfig) {
+		let config = initial;
+		const credentials = createCredentialStore();
+		const service = new ModelSettingsService({
+			readConfig: async () => config,
+			writeConfig: async (next) => {
+				config = next;
+			},
+			refreshRegistry: async () => {},
+			credentials,
+		});
+		return { service, credentials, current: () => config };
+	}
+
+	const magpie = {
+		source: "magpie" as const,
+		baseUrl: "http://127.0.0.1:3425/v1",
+		apiKey: "mk-astravia",
+		models: [{ id: "codex/gpt-6.1-sol" }],
+	};
+
+	it("启动迁移不把 Magpie 的密钥挪进钥匙串,其它明文密钥照常迁移", async () => {
+		const { service, credentials, current } = setup({
+			providers: { magpie: { ...magpie }, kimi: { apiKey: "sk-kimi" } },
+		});
+		await service.getConfig();
+		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-astravia" });
+		expect(current().providers.magpie?.credentialRef).toBeUndefined();
+		expect(current().providers.kimi?.apiKey).toBeUndefined();
+		expect([...credentials.values.values()]).toEqual(["sk-kimi"]);
+	});
+
+	it("Astravia 其它保存(如改默认模型、设置页整份写回)也保留 Magpie 的明文密钥", async () => {
+		const { service, current } = setup({ providers: { magpie: { ...magpie } } });
+		await service.setDefault("magpie/codex/gpt-6.1-sol");
+		expect(current().providers.magpie?.apiKey).toBe("mk-astravia");
+
+		const rendererView = await service.getRendererConfig();
+		expect(rendererView.providers.magpie?.apiKey).toBe("***");
+		await service.replaceConfig(rendererView);
+		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-astravia", source: "magpie" });
+		expect(current().providers.magpie?.credentialRef).toBeUndefined();
+	});
+});

@@ -1,75 +1,89 @@
 // @vitest-environment jsdom
-/**
- * Magpie（本机代理）启用时的密钥取值回归测试。
- *
- * 根因（见 ADR-0172）：`adoptPreset` 的草稿 key 取值漏了 `?? row.defaultApiKey`，
- * 于是 `autoKey` 只决定了「行内不给密钥按钮」，但启用时 `apiKey` 仍落成空串，
- * 实际使用时被要求重新填密钥——与上游「不需要填密钥」的承诺相悖。
- *
- * 这个用例从 hook 的 `onAdopt` 进入，断言 saveConfig 收到的 `apiKey` 是 `"magpie"`
- * 而不是空串。改回旧实现（去掉 fallback）会立刻变红。
- */
+import type { ModelsConfigData, PresetProviderInfo } from "@preload/api.js";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelsConfigData } from "@preload/api-types/models.js";
 import { usePresetProvidersSectionModel } from "./usePresetProvidersSectionModel";
 
-// t 必须是模块级稳定引用：hook 的 load 依赖 t，若 useTranslation 每次返回新函数会导致无限重渲。
-const { stableT } = vi.hoisted(() => ({ stableT: (key: string) => key }));
-vi.mock("react-i18next", () => ({
-	useTranslation: () => ({ t: stableT, i18n: { language: "zh" } }),
-}));
-
+vi.mock("react-i18next", () => {
+	// 引用要稳定:t 每次渲染都换新,目录加载的 effect 会反复重跑。
+	const translation = { t: (key: string) => key, i18n: { language: "zh-CN" } };
+	return { useTranslation: () => translation };
+});
 vi.mock("@shared/store/toast-atoms", () => ({ showToast: vi.fn() }));
 
-const refreshPresetModels = vi.fn(async () => ({ models: [{ id: "magpie-model", name: "Magpie Model" }] }));
-const listPresets = vi.fn(async () => ({
-	providers: [
-		{
-			id: "magpie",
-			displayName: "Magpie",
-			api: "openai-completions",
-			baseUrl: "http://127.0.0.1:3425/v1",
-			icon: "magpie",
-			defaultApiKey: "magpie",
-			catalogModels: [],
-		},
-	],
-	catalogSource: "snapshot" as const,
-}));
+const deepseekPreset: PresetProviderInfo = {
+	id: "deepseek",
+	displayName: "DeepSeek",
+	api: "openai-completions-deepseek",
+	baseUrl: "https://api.deepseek.com",
+	icon: "deepseek",
+	catalogModels: [],
+};
 
-beforeEach(() => {
-	refreshPresetModels.mockClear();
-	listPresets.mockClear();
-	(window as unknown as { astravia: unknown }).astravia = {
-		models: {
-			listPresets,
-			refreshPresetModels,
-			onPresetsUpdated: vi.fn(() => () => undefined),
-		},
-	};
-});
+const magpiePreset: PresetProviderInfo = {
+	id: "magpie",
+	displayName: "Magpie",
+	api: "openai-completions",
+	baseUrl: "http://127.0.0.1:3425/v1",
+	icon: "magpie",
+	managedBy: "magpie",
+	catalogModels: [],
+};
 
-describe("usePresetProvidersSectionModel 启用 Magpie", () => {
-	it("用 defaultApiKey 作为 apiKey，而不是落成空串", async () => {
-		const saveConfig = vi.fn<(config: ModelsConfigData) => Promise<void>>(async () => undefined);
-		const config: ModelsConfigData = { providers: {} };
+const models = {
+	listPresets: vi.fn(async () => ({ providers: [deepseekPreset, magpiePreset], catalogSource: "live" as const })),
+	onPresetsUpdated: vi.fn(() => () => {}),
+	refreshPresetModels: vi.fn(async () => ({ models: [{ id: "deepseek-chat" }] })),
+};
 
+vi.stubGlobal("window", Object.assign(globalThis.window, { astravia: { models } }));
+
+describe("预设服务商启用", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("改 key 重新启用时保留用户手加的请求头", async () => {
+		const saved: ModelsConfigData[] = [];
+		const saveConfig = async (next: ModelsConfigData) => {
+			saved.push(next);
+		};
+		const config: ModelsConfigData = {
+			providers: {
+				deepseek: { source: "template", templateId: "deepseek", apiKey: "old", headers: { "X-Trace": "1" } },
+			},
+		};
 		const { result } = renderHook(() => usePresetProvidersSectionModel({ config, saveConfig }));
-		await waitFor(() => expect(result.current.rows.some((row) => row.id === "magpie")).toBe(true));
-
-		const magpie = result.current.rows.find((row) => row.id === "magpie");
-		expect(magpie?.autoKey).toBe(true);
-
+		await waitFor(() => expect(result.current.rows.some((row) => row.id === "deepseek")).toBe(true));
+		act(() => result.current.onDraftKeyChange("deepseek", "sk-new"));
+		const row = result.current.rows.find((item) => item.id === "deepseek");
+		if (!row) throw new Error("missing deepseek row");
 		await act(async () => {
-			await result.current.onAdopt(magpie!);
+			await result.current.onAdopt(row);
+		});
+		expect(saved).toHaveLength(1);
+		expect(saved[0]?.providers.deepseek).toMatchObject({
+			apiKey: "sk-new",
+			headers: { "X-Trace": "1" },
+		});
+	});
+
+	it("Magpie 写进来的条目算已接入并展示它的模型,同名的自建条目不算", async () => {
+		const saveConfig = vi.fn(async (_next: ModelsConfigData) => {});
+		const connected: ModelsConfigData = {
+			providers: { magpie: { source: "magpie", apiKey: "***", models: [{ id: "codex/gpt-6.1-sol" }] } },
+		};
+		const { result, rerender } = renderHook(({ config }) => usePresetProvidersSectionModel({ config, saveConfig }), {
+			initialProps: { config: connected },
+		});
+		await waitFor(() => expect(result.current.rows.some((row) => row.id === "magpie")).toBe(true));
+		expect(result.current.rows.find((row) => row.id === "magpie")).toMatchObject({
+			managedBy: "magpie",
+			adopted: true,
+			models: [{ id: "codex/gpt-6.1-sol" }],
 		});
 
-		expect(saveConfig).toHaveBeenCalledTimes(1);
-		const saved = saveConfig.mock.calls[0]?.[0];
-		expect(saved).toBeDefined();
-		expect(saved?.providers.magpie?.apiKey).toBe("magpie");
-		// 拉模型用的也是默认密钥，而不是空串；baseUrl 一并透传，本机代理端口才能被真正用到。
-		expect(refreshPresetModels).toHaveBeenCalledWith("magpie", "magpie", "http://127.0.0.1:3425/v1");
+		rerender({ config: { providers: { magpie: { baseUrl: "http://127.0.0.1:3425/v1", models: [{ id: "x" }] } } } });
+		expect(result.current.rows.find((row) => row.id === "magpie")).toMatchObject({ adopted: false, models: [] });
 	});
 });

@@ -24,7 +24,12 @@ function Harness() {
 	);
 }
 
-it("adds an HTTP MCP, reopens it, and keeps the key and manual headers synchronized", async () => {
+// 这条用例走完整新建 → 重开 → 改表头 → 保存，二十多次 userEvent 在 jsdom 里
+// 默认 5s 不够；超时与产品行为无关，只影响这个慢交互场景。
+it(
+	"adds an HTTP MCP, reopens it, and keeps the key and manual headers synchronized",
+	{ timeout: 20_000 },
+	async () => {
 	const user = userEvent.setup();
 	const set = vi.fn(async () => undefined);
 	(window as unknown as { astravia: unknown }).astravia = {

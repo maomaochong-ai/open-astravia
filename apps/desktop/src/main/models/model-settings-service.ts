@@ -13,7 +13,6 @@ import type {
 	ModelProviderUpsertData,
 } from "@astravia-org/capability-sdk";
 import type { ModelCredentialStore } from "./model-credential-store.js";
-import { getPresetProvider } from "./presets/catalog.js";
 
 export interface ModelsConfig {
 	defaultModel?: string;
@@ -29,11 +28,13 @@ export interface ProviderConfig {
 	headers?: Record<string, string>;
 	authHeader?: boolean;
 	displayName?: string;
-	source?: "template";
+	/**
+	 * "template" = 由预设服务商采纳而来;"magpie" = 由 Magpie 在其 Agents 页写入并负责还原,
+	 * Astravia 只读不改,密钥也留在文件里(Magpie 以此判断是否仍连接着)。
+	 */
+	source?: "template" | "magpie";
 	templateId?: string;
 	icon?: string;
-	/** 暂停该服务商：配置与密钥都保留，只是不再参与模型列表与默认模型解析。 */
-	disabled?: boolean;
 	/** 预设服务商模型列表最近一次从上游 /models 同步的时间(ISO)。 */
 	modelsSyncedAt?: string;
 	/**
@@ -41,6 +42,8 @@ export interface ProviderConfig {
 	 * 开启后默认走代理；显式 false 才排除。应用代理未启用时本字段无效。
 	 */
 	useProxy?: boolean;
+	/** 用户手动停用:保留配置与密钥,但不参与模型列表与请求。缺省视为启用。 */
+	disabled?: boolean;
 	models?: ModelDefinition[];
 	modelOverrides?: Record<string, Record<string, unknown>>;
 }
@@ -70,7 +73,7 @@ export interface ModelSettingsServiceOptions {
 	readonly onConfigChanged?: (providerIds: readonly string[]) => void;
 }
 
-const MODELS_CONFIG_PATH = join(getAstraviaHomePath(), "agent", "models.json");
+export const MODELS_CONFIG_PATH = join(getAstraviaHomePath(), "agent", "models.json");
 const DEFAULT_MODELS_CONFIG: ModelsConfig = { providers: {} };
 export const MASKED_MODEL_API_KEY = "***";
 
@@ -85,8 +88,18 @@ function stripLegacyPeripheralFields(config: ModelsConfig): ModelsConfig {
 }
 
 export function readModelsConfigSync(): ModelsConfig {
+	return readModelsConfigFileSync() ?? { providers: {} };
+}
+
+/** 同 readModelsConfigSync，但文件存在却不是合法 JSON 时返回 null，供监听外部改动时跳过写到一半的文件。 */
+export function readModelsConfigFileSync(): ModelsConfig | null {
+	let raw: string;
 	try {
-		const raw = readFileSync(MODELS_CONFIG_PATH, "utf8");
+		raw = readFileSync(MODELS_CONFIG_PATH, "utf8");
+	} catch {
+		return { providers: {} };
+	}
+	try {
 		const parsed = JSON.parse(raw) as Partial<ModelsConfig>;
 		return stripLegacyPeripheralFields({
 			...DEFAULT_MODELS_CONFIG,
@@ -97,7 +110,7 @@ export function readModelsConfigSync(): ModelsConfig {
 					: {},
 		});
 	} catch {
-		return { providers: {} };
+		return null;
 	}
 }
 
@@ -269,25 +282,40 @@ export class ModelSettingsService {
 		});
 	}
 
+	/**
+	 * models.json 被应用外的程序改过（如 Magpie 在 Agents 页接入或断开 Astravia）之后调用：
+	 * 不写盘，只让运行时重读并通知各处刷新，否则要重启 Astravia 才看得到。
+	 */
+	async reloadAfterExternalChange(providerIds: readonly string[]): Promise<void> {
+		await this.runMutation(async () => {
+			await this.options.refreshRegistry();
+			if (providerIds.length === 0) return;
+			this.notifyProviderAccessChanged(providerIds);
+			this.options.onConfigChanged?.(providerIds);
+		});
+	}
+
 	async list(): Promise<ModelListResult> {
 		const config = await this.getConfig();
 		return {
 			defaultModel: config.defaultModel ?? null,
-			providers: Object.entries(config.providers).map(([id, provider]) => ({
-				id,
-				displayName: provider.displayName ?? id,
-				...(provider.baseUrl === undefined ? {} : { baseUrl: provider.baseUrl }),
-				...(provider.api === undefined ? {} : { api: provider.api }),
-				hasApiKey: Boolean(provider.apiKey),
-				...(provider.icon === undefined ? {} : { icon: provider.icon }),
-				modelCount: provider.models?.length ?? 0,
-				models: (provider.models ?? []).map((model) => ({
-					id: model.id,
-					...(model.name === undefined ? {} : { name: model.name }),
-					...(model.api === undefined ? {} : { api: model.api }),
-					...(model.reasoning === undefined ? {} : { reasoning: model.reasoning }),
+			providers: Object.entries(config.providers)
+				.filter(([, provider]) => !provider.disabled)
+				.map(([id, provider]) => ({
+					id,
+					displayName: provider.displayName ?? id,
+					...(provider.baseUrl === undefined ? {} : { baseUrl: provider.baseUrl }),
+					...(provider.api === undefined ? {} : { api: provider.api }),
+					hasApiKey: Boolean(provider.apiKey),
+					...(provider.icon === undefined ? {} : { icon: provider.icon }),
+					modelCount: provider.models?.length ?? 0,
+					models: (provider.models ?? []).map((model) => ({
+						id: model.id,
+						...(model.name === undefined ? {} : { name: model.name }),
+						...(model.api === undefined ? {} : { api: model.api }),
+						...(model.reasoning === undefined ? {} : { reasoning: model.reasoning }),
+					})),
 				})),
-			})),
 		};
 	}
 
@@ -336,11 +364,6 @@ export class ModelSettingsService {
 			if (data.useProxy !== undefined) next.useProxy = data.useProxy;
 			if (data.headers !== undefined) next.headers = { ...data.headers };
 			if (data.models !== undefined) next.models = data.models.map((model) => ({ ...model }));
-			// 内置密钥默认值的预设（如本机代理）不必让用户先造一个假 key：写入时补上。
-			if (next.apiKey === undefined && next.templateId) {
-				const preset = getPresetProvider(next.templateId);
-				if (preset?.defaultApiKey) next.apiKey = preset.defaultApiKey;
-			}
 			const persisted = await this.persist(
 				{ ...config, providers: { ...config.providers, [providerId]: next } },
 				config,
@@ -454,6 +477,7 @@ export class ModelSettingsService {
 				delete provider.credentialRef;
 				continue;
 			}
+			if (isManagedByMagpie(provider)) continue;
 
 			if (!this.options.credentials.isAvailable() && !currentRef && currentProvider?.apiKey === value) {
 				provider.apiKey = value;
@@ -532,7 +556,7 @@ export class ModelSettingsService {
 		const changedProviderIds: string[] = [];
 		try {
 			for (const [providerId, provider] of Object.entries(migrated.providers)) {
-				if (!provider.apiKey) continue;
+				if (!provider.apiKey || isManagedByMagpie(provider)) continue;
 				const externalSource = normalizeExternalApiKeySource(provider.apiKey);
 				if (externalSource) {
 					if (provider.apiKey !== externalSource || provider.credentialRef !== undefined) changed = true;
@@ -593,6 +617,14 @@ export class ModelSettingsService {
 		);
 		return result;
 	}
+}
+
+/**
+ * Magpie 写进来的服务商:密钥必须原样留在文件里。Magpie 以「它写的密钥还在」判断 Astravia 是否仍连接,
+ * 挪进钥匙串会让它认为被手改过;关闭时它还要按原值还原。这把密钥只在本机网关上有效。
+ */
+function isManagedByMagpie(provider: ProviderConfig): boolean {
+	return provider.source === "magpie";
 }
 
 function sameProviderAccess(left: ProviderConfig | undefined, right: ProviderConfig | undefined): boolean {

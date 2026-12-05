@@ -5,6 +5,12 @@ const mocks = vi.hoisted(() => ({
 	fetch: vi.fn(),
 	readFile: vi.fn(),
 	send: vi.fn(),
+	snapshot: {
+		version: 8,
+		fetchedAt: "2020-01-01T00:00:00.000Z",
+		providers: {} as Record<string, unknown>,
+		lookup: {},
+	},
 }));
 
 vi.mock("node:fs/promises", () => ({ readFile: mocks.readFile }));
@@ -25,14 +31,7 @@ vi.mock("../model-settings-host.js", () => ({
 		replaceConfig: vi.fn(),
 	}),
 }));
-vi.mock("./models-dev-snapshot.generated.js", () => ({
-	MODELS_DEV_SNAPSHOT: {
-		version: 8,
-		fetchedAt: "2020-01-01T00:00:00.000Z",
-		providers: {},
-		lookup: {},
-	},
-}));
+vi.mock("./models-dev-snapshot.generated.js", () => ({ MODELS_DEV_SNAPSHOT: mocks.snapshot }));
 
 async function flushBackgroundRefresh(): Promise<void> {
 	await new Promise<void>((resolve) => setImmediate(resolve));
@@ -43,6 +42,7 @@ describe("preset catalog background refresh", () => {
 	beforeEach(() => {
 		vi.resetModules();
 		vi.clearAllMocks();
+		mocks.snapshot.providers = {};
 		mocks.readFile.mockRejectedValue(Object.assign(new Error("missing cache"), { code: "ENOENT" }));
 	});
 
@@ -85,24 +85,29 @@ describe("preset catalog background refresh", () => {
 		expect(mocks.send).toHaveBeenCalledOnce();
 		expect(mocks.send).toHaveBeenCalledWith("astravia:models:presets-updated");
 	});
+});
 
-	/**
-	 * 本机代理必须在合同里带上预填密钥，渲染层据此派生 `autoKey` 并隐藏「修改密钥」按钮。
-	 *
-	 * 这是跨进程合同的一部分：主进程漏发时渲染层不会报错，只会让那一行多出一颗钥匙按钮
-	 * ——正是这个 bug 的形态（字段名换过一次，旧字段留在主进程时表现完全一致）。
-	 */
-	it("本机代理带上 defaultApiKey，普通预设不带", async () => {
+describe("Kimi 国际站与国内站", () => {
+	beforeEach(() => {
+		vi.resetModules();
+		vi.clearAllMocks();
+		mocks.readFile.mockRejectedValue(Object.assign(new Error("missing cache"), { code: "ENOENT" }));
+		mocks.fetch.mockRejectedValue(new Error("network unavailable"));
+		mocks.snapshot.providers = {
+			kimi: { "kimi-k3": { model: { id: "kimi-k3", name: "Kimi K3" } } },
+		};
+	});
+
+	it("分成两个预设、各连各的站点，未填 key 时都能看到同一份模型目录", async () => {
 		const { listPresetProviders } = await import("./sync.js");
-		const { providers } = await listPresetProviders();
-		const magpie = providers.find((provider) => provider.id === "magpie");
 
-		expect(magpie).toMatchObject({ id: "magpie", defaultApiKey: "magpie" });
-		expect(magpie).not.toHaveProperty("localProxy");
-		expect(magpie).not.toHaveProperty("autoKey");
-		// 普通预设不该被误标成内置密钥，否则它们的密钥按钮会跟着消失。
-		for (const provider of providers.filter((entry) => entry.id !== "magpie")) {
-			expect(provider).not.toHaveProperty("defaultApiKey");
-		}
+		const { providers } = await listPresetProviders();
+		const global = providers.find((provider) => provider.id === "kimi");
+		const china = providers.find((provider) => provider.id === "kimi-cn");
+
+		expect(global).toMatchObject({ displayName: "Kimi (Global)", baseUrl: "https://api.moonshot.ai/v1" });
+		expect(china).toMatchObject({ displayName: "Kimi (China)", baseUrl: "https://api.moonshot.cn/v1" });
+		expect(china?.catalogModels.map((model) => model.id)).toEqual(["kimi-k3"]);
+		expect(global?.catalogModels.map((model) => model.id)).toEqual(["kimi-k3"]);
 	});
 });

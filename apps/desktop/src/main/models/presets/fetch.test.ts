@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getPresetProvider } from "./catalog.js";
-import { type FetchImpl, fetchPresetModels, parseOpenAICompatibleModel } from "./fetch.js";
+import { type FetchImpl, fetchPresetModels } from "./fetch.js";
 
 function jsonResponse(body: unknown, init?: { ok?: boolean; status?: number }): Response {
 	return {
@@ -179,32 +179,59 @@ describe("fetchPresetModels", () => {
 	});
 });
 
-describe("预设拉取复用统一模型解析", () => {
-	it("聚合网关用 reasoning_levels / modalities 写法时，档位与模态不再被丢弃", () => {
-		const parsed = parseOpenAICompatibleModel({
-			id: "gw/model-a",
-			reasoning_levels: ["low", "medium", "high"],
-			modalities: { input: ["text", "image"] },
-			max_output_tokens: 8192,
-			context_length: 200000,
-		});
+describe("Magpie 本机代理预设", () => {
+	it("由 Magpie 接入管理,不再预填密钥;/models 仍按 OpenAI 兼容格式解析", async () => {
+		const magpie = def("magpie");
+		expect(magpie.managedBy).toBe("magpie");
 
-		expect(parsed).toMatchObject({
-			id: "gw/model-a",
-			contextWindow: 200000,
-			reasoningLevels: ["low", "medium", "high"],
-			input: ["text", "image"],
-			maxTokens: 8192,
-		});
+		const calls: string[] = [];
+		const result = await fetchPresetModels(
+			magpie,
+			"magpie",
+			async (url) => {
+				calls.push(url);
+				return jsonResponse({ data: [{ id: "gpt-5" }, { id: "text-embedding-3" }] });
+			},
+			new AbortController().signal,
+			1000,
+		);
+		expect(calls).toEqual(["http://127.0.0.1:3425/v1/models"]);
+		expect(result.models.map((m) => m.id)).toEqual(["gpt-5"]);
 	});
 
-	it("旧字段优先：显式 supports_reasoning=false 不被网关写法覆盖", () => {
-		const parsed = parseOpenAICompatibleModel({
-			id: "gw/model-b",
-			supports_reasoning: false,
-			reasoning_levels: ["low", "high"],
+	it("保留 Magpie /models 带的思考档位、模态与上下文,而不是只认 supports_* 写法", async () => {
+		const result = await fetchPresetModels(
+			def("magpie"),
+			"magpie",
+			async () =>
+				jsonResponse({
+					data: [
+						{
+							id: "auto/mimo-v2.6-pro",
+							display_name: "MiMo-V2.6-Pro",
+							context_length: 1048576,
+							max_output_tokens: 131072,
+							modalities: { input: ["text", "image"] },
+							reasoning: true,
+							reasoning_levels: ["low", "high", "max"],
+							supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }, { effort: "max" }],
+						},
+						{ id: "plain-chat", modalities: { input: ["text"] } },
+					],
+				}),
+			new AbortController().signal,
+			1000,
+		);
+		const byId = new Map(result.models.map((m) => [m.id, m]));
+		expect(byId.get("auto/mimo-v2.6-pro")).toMatchObject({
+			name: "MiMo-V2.6-Pro",
+			reasoning: true,
+			reasoningLevels: ["low", "high", "max"],
+			input: ["text", "image"],
+			contextWindow: 1048576,
+			maxTokens: 131072,
 		});
-
-		expect(parsed?.reasoning).toBe(false);
+		expect(byId.get("plain-chat")?.reasoning).toBeUndefined();
+		expect(byId.get("plain-chat")?.reasoningLevels).toBeUndefined();
 	});
 });

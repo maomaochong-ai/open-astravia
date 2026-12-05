@@ -1,6 +1,7 @@
 import type { PresetProviderModelTestState } from "@astravia-org/theme-ui/settings";
 import type { ModelsConfigData, PresetError, PresetProviderInfo } from "@preload/api.js";
 import { confirmDialogAtom } from "@shared/store/atoms";
+import { magpieHandoverDialogAtom } from "@shared/store/magpie-handover-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import type { TFunction } from "i18next";
 import { useSetAtom } from "jotai";
@@ -28,16 +29,14 @@ export interface PresetProviderRow {
 	api: string;
 	baseUrl?: string;
 	icon?: string;
+	/** 由外部程序接入并管理(如 Magpie):只展示是否已接入与模型,不能启用、改 key 或删除。 */
+	managedBy?: "magpie";
 	models: NonNullable<ProviderEntry["models"]>;
 	modelRows: PresetProviderModelRow[];
 	offline: boolean;
 	adopted: boolean;
 	/** 已采纳且未被暂停；徽标与开关都看这一个值。 */
 	enabled: boolean;
-	/** 预填密钥（本机代理类预置）：草稿为空时也能启用。 */
-	defaultApiKey?: string;
-	/** 内置密钥（本机代理）：只给开关与端口，不给密钥按钮。派生自 `defaultApiKey`。 */
-	autoKey: boolean;
 	isOpen: boolean;
 	isExpanded: boolean;
 	refreshing: boolean;
@@ -62,16 +61,18 @@ export interface PresetProvidersSectionLabels {
 	enable: string;
 	/** 行尾开关的无障碍名称，含服务商名便于区分。 */
 	toggleProvider: (provider: string) => string;
-	/** 本机代理改端口时的输入框名称。 */
-	port: string;
 	/** 逐行连通测试的按钮名称与结果提示。 */
 	testModel: (model: string) => string;
 	testOk: string;
 	testFailed: string;
+	/** 外部管理且已接入时，副标题里模型数后面的说明，如「由 Magpie 管理」。 */
+	managedConnected: string;
+	/** 外部管理但还没接入时的副标题，告诉用户去哪里接入。 */
+	managedNotConnected: string;
+	/** 外部管理的行右侧按钮，打开接入说明。 */
+	managedGuide: string;
 	/** API Key 弹窗里的字段名。 */
 	apiKeyLabel: string;
-	/** 本机代理改端口的按钮名与弹窗说明。 */
-	portLabel: string;
 	apiKeyDirect: (provider: string) => string;
 	apiKeyPlaceholder: string;
 	encryptedApiKeyPlaceholder: string;
@@ -104,13 +105,13 @@ export interface PresetProvidersSectionModel {
 	onRemove: (row: PresetProviderRow) => Promise<void>;
 	/** 暂停 / 恢复一个已采纳的服务商：只翻 disabled，密钥与模型都保留。 */
 	onToggleEnabled: (row: PresetProviderRow, enabled: boolean) => Promise<void>;
-	/** 本机代理：改端口即重新启用，主机固定回环。 */
-	onSetPort: (row: PresetProviderRow, port: string) => Promise<void>;
 	/** 逐行测试某个模型能否连通。 */
 	onTestModel: (rowId: string, model: string) => Promise<void>;
 	modelTestStates: Readonly<Record<string, PresetProviderModelTestState>>;
 	onRefreshModels: (row: PresetProviderRow) => Promise<void>;
 	onCopyApiKey: (row: PresetProviderRow) => Promise<void>;
+	/** 外部管理的行(Magpie)打开接入说明弹窗。 */
+	onOpenManagedGuide: () => void;
 	/** 手动重拉公共目录(models.dev)。 */
 	refreshingCatalog: boolean;
 	onRefreshCatalog: () => Promise<void>;
@@ -125,6 +126,7 @@ export function usePresetProvidersSectionModel({
 }): PresetProvidersSectionModel {
 	const { t, i18n } = useTranslation("settings");
 	const setConfirm = useSetAtom(confirmDialogAtom);
+	const setMagpieHandoverDialog = useSetAtom(magpieHandoverDialogAtom);
 	const [presets, setPresets] = useState<PresetProviderInfo[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -185,24 +187,27 @@ export function usePresetProvidersSectionModel({
 			id: preset.id,
 			displayName: preset.displayName,
 			api: preset.api,
-			baseUrl: preset.baseUrl,
+			baseUrl: config.providers[preset.id]?.baseUrl ?? preset.baseUrl,
 			icon: preset.icon,
+			managedBy: preset.managedBy,
 			// 已启用的用账号实际可用的 /models 结果,未启用的展示 models.dev 公共目录。
-			models: config.providers[preset.id]?.models ?? preset.catalogModels,
+			// 外部管理的只认它自己写进来的那一条,没接入就是空的。
+			models: preset.managedBy
+				? config.providers[preset.id]?.source === preset.managedBy
+					? (config.providers[preset.id]?.models ?? [])
+					: []
+				: (config.providers[preset.id]?.models ?? preset.catalogModels),
 			offline: false,
-			...(preset.defaultApiKey ? { defaultApiKey: preset.defaultApiKey } : {}),
 		}));
 
 		return [...presetRows, ...orphaned].map((row) => {
-			const providerConfig = config.providers[row.id];
-			const adopted = providerConfig?.source === "template";
+			// 外部管理的以它写进来的条目为准,其余以 Astravia 采纳的预设为准。
+			const adopted = config.providers[row.id]?.source === (row.managedBy ?? "template");
 			return {
 				...row,
 				modelRows: row.models.map((model) => toModelRow(model, t)),
 				adopted,
-				// 内置密钥由目录数据派生，与上游同一处推导：只有本机代理类预置带 defaultApiKey。
-				autoKey: Boolean(row.defaultApiKey),
-				enabled: adopted && !providerConfig?.disabled,
+				enabled: adopted && !config.providers[row.id]?.disabled,
 				isOpen: openId === row.id,
 				isExpanded: expandedId === row.id,
 				refreshing: refreshingId === row.id,
@@ -247,22 +252,18 @@ export function usePresetProvidersSectionModel({
 		[t],
 	);
 
-	const adoptPreset = useCallback(
-		async (row: PresetProviderRow, overrides?: { baseUrl?: string }): Promise<void> => {
-			// 与上游一致：本机代理类预置（Magpie）自带 defaultApiKey，草稿为空时用它作为默认密钥，
-			// 不需要用户手动输入。此前这里漏了 `?? row.defaultApiKey`，导致 Magpie 启用后 apiKey 落成
-			// 空串、实际使用时被要求重新填密钥。
-			const key = (draftKeys[row.id] ?? row.defaultApiKey ?? "").trim();
-			// 内置了密钥默认值的预设（本机代理）不必先让用户造一个 key。
-			if (!key && !row.autoKey) return;
+	const adopt = useCallback(
+		async (row: PresetProviderRow): Promise<void> => {
+			const baseUrl = row.baseUrl;
+			const key = (draftKeys[row.id] ?? "").trim();
+			if (!key) return;
 			setSaving(true);
 			try {
 				// 填 key 即校验:拉不到模型一律不落盘、不启用。
 				// 预设服务商全是云端 API,拉不通时启用它也没有任何模型可用;放行「非认证类失败」
 				// 会让用户以为已生效,还得自己去发现它是个空壳。面板与草稿保留,改完再点一次即可。
 				// 已下线的旧条目不在内置目录里,没有可校验的上游,只改 key 不校验。
-				// baseUrl 显式透传：本机代理类预置的端口只写在目录里，不传的话主进程只能猜。
-				const fetched = row.offline ? null : await refreshModels(row.id, key, overrides?.baseUrl ?? row.baseUrl);
+				const fetched = row.offline ? null : await refreshModels(row.id, key, baseUrl);
 				if (fetched && (fetched.error || fetched.models.length === 0)) {
 					const error = fetched.error ?? { code: "empty-models" as const };
 					notifyKeyRejected(row.displayName, error, t);
@@ -270,6 +271,8 @@ export function usePresetProvidersSectionModel({
 					return;
 				}
 				setModelsErrors((prev) => withError(prev, row.id, undefined, t));
+				// 改 key 重新启用时整条重写,用户手加的请求头要带过来。
+				const headers = config.providers[row.id]?.headers;
 				await saveConfig({
 					...config,
 					providers: {
@@ -280,8 +283,9 @@ export function usePresetProvidersSectionModel({
 							displayName: row.displayName,
 							icon: row.icon,
 							api: row.api,
-							baseUrl: overrides?.baseUrl ?? row.baseUrl,
+							baseUrl,
 							apiKey: key,
+							...(headers ? { headers } : {}),
 							models: fetched?.models ?? row.models,
 							...(fetched ? { modelsSyncedAt: new Date().toISOString() } : {}),
 						},
@@ -298,24 +302,6 @@ export function usePresetProvidersSectionModel({
 			}
 		},
 		[config, draftKeys, saveConfig, t],
-	);
-
-	const adopt = useCallback((row: PresetProviderRow): Promise<void> => adoptPreset(row), [adoptPreset]);
-
-	/**
-	 * 本机代理只开放端口：主机固定回环，端口越界或非数字一律不落盘。
-	 * 复用采纳流程，把它当作「以新地址重新启用」，因此也会重新拉一次模型清单。
-	 */
-	const setPresetPort = useCallback(
-		async (row: PresetProviderRow, rawPort: string): Promise<void> => {
-			const port = Number(rawPort.trim());
-			if (!Number.isInteger(port) || port < 1 || port > 65535) {
-				showToast({ variant: "error", title: t("invalidPort"), message: t("invalidPortHint") });
-				return;
-			}
-			await adoptPreset(row, { baseUrl: `http://127.0.0.1:${port}/v1` });
-		},
-		[adoptPreset, t],
 	);
 
 	const refresh = useCallback(
@@ -426,14 +412,10 @@ export function usePresetProvidersSectionModel({
 	const toggleEnabled = useCallback(
 		async (row: PresetProviderRow, enabled: boolean): Promise<void> => {
 			const provider = config.providers[row.id];
-			// 未采纳时开关是「关」，拨开等于启用：有内置密钥直接采纳，否则打开填 key 的弹窗。
+			// 未采纳时开关是「关」，拨开等于启用：打开填 key 的弹窗。
 			// 只关闭是空操作——没启用过的东西没有「暂停」可言。
 			if (!row.adopted || provider?.source !== "template") {
 				if (!enabled) return;
-				if (row.autoKey) {
-					await adoptPreset(row);
-					return;
-				}
 				handleToggleEditor(row);
 				return;
 			}
@@ -446,7 +428,7 @@ export function usePresetProvidersSectionModel({
 				!enabled && config.defaultModel?.startsWith(`${row.id}/`) ? undefined : config.defaultModel;
 			await saveConfig({ ...config, defaultModel, providers });
 		},
-		[adoptPreset, config, handleToggleEditor, saveConfig],
+		[config, handleToggleEditor, saveConfig],
 	);
 
 	const remove = useCallback(
@@ -485,13 +467,6 @@ export function usePresetProvidersSectionModel({
 			changeKey: t("changeKey"),
 			remove: t("remove"),
 			enable: t("enable"),
-			port: t("port"),
-			portLabel: t("portLabel"),
-			apiKeyLabel: t("apiKeyLabel"),
-			testModel: (model: string) => t("testModel", { model }),
-			testOk: t("testOk"),
-			testFailed: t("testFailed"),
-			toggleProvider: (provider: string) => t("toggleProvider", { provider }),
 			apiKeyDirect: (provider: string) => t("apiKeyDirect", { provider }),
 			apiKeyPlaceholder: t("presetApiKeyPlaceholder"),
 			encryptedApiKeyPlaceholder: t("replaceApiKeyPlaceholder"),
@@ -507,6 +482,14 @@ export function usePresetProvidersSectionModel({
 			refreshingModels: t("refreshingModels"),
 			refreshCatalog: t("refreshCatalog"),
 			copyApiKey: t("copyApiKey"),
+			apiKeyLabel: t("apiKeyLabel"),
+			testModel: (model: string) => t("testModel", { model }),
+			testOk: t("testOk"),
+			testFailed: t("testFailed"),
+			toggleProvider: (provider: string) => t("toggleProvider", { provider }),
+			managedConnected: t("managedByMagpie"),
+			managedNotConnected: t("connectInMagpie"),
+			managedGuide: t("magpieGuide"),
 		},
 		onToggleExpanded: handleToggleExpanded,
 		onToggleEditor: handleToggleEditor,
@@ -514,11 +497,11 @@ export function usePresetProvidersSectionModel({
 		onAdopt: adopt,
 		onRemove: remove,
 		onToggleEnabled: toggleEnabled,
-		onSetPort: setPresetPort,
 		onTestModel: testModel,
 		modelTestStates,
 		onRefreshModels: refresh,
 		onCopyApiKey: copyApiKey,
+		onOpenManagedGuide: () => setMagpieHandoverDialog({ reason: "guide" }),
 		refreshingCatalog,
 		onRefreshCatalog: refreshCatalog,
 	};
@@ -545,10 +528,9 @@ interface BaseRow {
 	api: string;
 	baseUrl?: string;
 	icon?: string;
+	managedBy?: "magpie";
 	models: NonNullable<ProviderEntry["models"]>;
 	offline: boolean;
-	/** 预填密钥（本机代理类预置）。 */
-	defaultApiKey?: string;
 }
 
 async function refreshModels(

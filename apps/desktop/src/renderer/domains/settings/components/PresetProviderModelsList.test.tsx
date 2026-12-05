@@ -20,6 +20,7 @@ const labels: PresetProvidersSectionLabels = {
 	remove: "Remove",
 	enable: "Enable",
 	apiKeyDirect: (provider) => `${provider} API key`,
+	apiKeyLabel: "API Key",
 	apiKeyPlaceholder: "API key",
 	encryptedApiKeyPlaceholder: "Saved API key",
 	save: "Save",
@@ -34,13 +35,13 @@ const labels: PresetProvidersSectionLabels = {
 	refreshingModels: "Refreshing models",
 	refreshCatalog: "Refresh catalog",
 	copyApiKey: "Copy API key",
-	toggleProvider: (provider: string) => `Enable ${provider}`,
-	port: "Port",
-	portLabel: "Change port",
-	apiKeyLabel: "API key",
-	testModel: (model: string) => `Test ${model}`,
-	testOk: "Reachable",
-	testFailed: "Connection failed",
+	testModel: (model) => `Test ${model}`,
+	testOk: "OK",
+	testFailed: "Failed",
+	toggleProvider: (provider) => `Toggle ${provider}`,
+	managedConnected: "Managed by Magpie",
+	managedNotConnected: "Not connected · switch Astravia on in Magpie",
+	managedGuide: "How to connect",
 };
 
 const row: PresetProviderRow = {
@@ -73,12 +74,11 @@ const row: PresetProviderRow = {
 	],
 	offline: false,
 	adopted: false,
-	autoKey: false,
+	enabled: false,
 	isOpen: false,
 	isExpanded: true,
 	refreshing: false,
 	hasApiKey: false,
-	enabled: true,
 	modelsError: null,
 };
 
