@@ -28,8 +28,8 @@ export interface OrnamentCatalogEntry {
 	readonly preview?: string;
 }
 
-/** Vivi 静帧：与动画素材同目录，走 public 相对路径。 */
-const VIVI_PREVIEW_URL = "./new-session/ferret.webp";
+/** MaoMao 静态图：与新会话页用的是同一张，走 public 相对路径。 */
+const VIVI_PREVIEW_URL = "./new-session/maomao.webp";
 
 /**
  * 装饰件目录：新增装饰件只要在这里加一项，再在 ornament-registry 里挂上组件。

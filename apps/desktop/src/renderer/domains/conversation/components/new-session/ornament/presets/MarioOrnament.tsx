@@ -23,7 +23,8 @@ interface MarioOrnamentProps {
  * 再顶一下把蘑菇收回去。
  *
  * 与 Vivi 同一套插槽约定：容器锚在 hero 上、下探 75px（hero mb-3 + 选项行 h-7 +
- * 行 mb-4 = 56，再加 19），所以 `bottom-[19px]` 正好让整排砖块坐在输入框顶边上，不进框。
+ * 行 mb-4 = 56，再加 19）。按算的 `bottom-[19px]` 砖块正好坐在输入框顶边上，但看着离框有缝，
+ * 实际用 `bottom-[15px]` 往框线里压 4px。
  * 命中区只盖住中间那块问号砖：两侧的砖块在游戏里也顶不出东西来，给它们做成可点的会骗人。
  */
 export function MarioOrnament({ autoplay, mounted }: MarioOrnamentProps): JSX.Element {
@@ -52,7 +53,7 @@ export function MarioOrnament({ autoplay, mounted }: MarioOrnamentProps): JSX.El
 			ref={slot.ref}
 		>
 			{slot.visible ? (
-				<div className="absolute right-2 bottom-[19px] flex">
+				<div className="absolute right-2 bottom-[15px] flex">
 					<PixelMarioBlocks animate={springy} popped={popped} unit={MARIO_UNIT} />
 					{/* 透明命中区盖在问号砖块上：砖块本身是 SVG，直接当按钮会把焦点框描成方框外一圈。 */}
 					<button
