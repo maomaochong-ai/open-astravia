@@ -21,6 +21,7 @@ describe("Coding Agent session initialization profile", () => {
 		const streamFn = (() => {
 			throw new Error("not called by profile projection");
 		}) as NonNullable<CodingAgentRuntimeCompositionOptions["streamFn"]>;
+		const readSessionAssistancePreference = async () => ({ modelKey: "test/title" });
 		const options = {
 			...createBaseOptions(),
 			promptResourceSource,
@@ -29,6 +30,7 @@ describe("Coding Agent session initialization profile", () => {
 			createPluginRuntime,
 			createSessionHookAdapterFactories,
 			createContextRuntime,
+			readSessionAssistancePreference,
 			streamFn,
 			enableSubagents: false,
 			subagentMaxConcurrent: 4,
@@ -66,6 +68,7 @@ describe("Coding Agent session initialization profile", () => {
 			"ocrMaxConcurrent",
 			"promptResourceSource",
 			"promptSettingsSource",
+			"readSessionAssistancePreference",
 			"resolveCompactionSettings",
 			"resolveModePrompt",
 			"resolvePromptResource",
@@ -85,6 +88,7 @@ describe("Coding Agent session initialization profile", () => {
 		expect(profile.createPromptRuntimeSources).toBe(createPromptRuntimeSources);
 		expect(profile.createPluginRuntime).toBe(createPluginRuntime);
 		expect(profile.createContextRuntime).toBe(createContextRuntime);
+		expect(profile.readSessionAssistancePreference).toBe(readSessionAssistancePreference);
 		expect(profile.streamFn).toBe(streamFn);
 		expect(profile.initialModel).toBe(MODEL);
 		expect("conversationDir" in profile).toBe(false);

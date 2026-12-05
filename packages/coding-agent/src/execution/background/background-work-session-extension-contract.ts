@@ -68,6 +68,9 @@ const BackgroundCommandSnapshotSchema = Type.Object(
 		toolCallId: Type.Optional(Type.String()),
 		tail: Type.String(),
 		endedBy: Type.Optional(Type.Union([Type.Literal("caller"), Type.Literal("agent"), Type.Literal("dispose")])),
+		kind: Type.Optional(Type.Union([Type.Literal("command"), Type.Literal("detached-process")])),
+		processGroupId: Type.Optional(Type.Number()),
+		detachedTaskId: Type.Optional(Type.String()),
 	},
 	{ additionalProperties: false },
 );

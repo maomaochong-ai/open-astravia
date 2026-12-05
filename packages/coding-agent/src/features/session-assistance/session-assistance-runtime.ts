@@ -1,6 +1,7 @@
 import type { StreamFn } from "@astravia/agent-core";
 import {
 	type Api,
+	getModelReasoningPreset,
 	getReasoningPreset,
 	type Model,
 	normalizeAssistantMessageError,
@@ -13,6 +14,11 @@ import {
 import type { RuntimeSessionModelView } from "@astravia/runtime-core";
 import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@astravia/runtime-core/observation";
 import { CODING_AGENT_SESSION_ASSISTANCE_OBSERVATION } from "../../runtime-contracts/session-assistance-observability.js";
+import type {
+	CodingAgentSessionAssistanceOperation,
+	CodingAgentSessionAssistancePreference,
+	CodingAgentSessionAssistancePreferenceReader,
+} from "./session-assistance-contract.js";
 
 const MAX_CANDIDATES = 3;
 const MODEL_COOLDOWN_MS = 2 * 60 * 1000;
@@ -21,6 +27,7 @@ const modelCooldownUntil = new Map<string, number>();
 export interface CodingAgentSessionAssistanceRuntimeOptions {
 	readonly models: RuntimeSessionModelView;
 	readonly readSessionId: () => string;
+	readonly readPreference?: CodingAgentSessionAssistancePreferenceReader;
 	readonly streamFn?: StreamFn;
 	readonly observationPublisher?: RuntimeObservationPublisher;
 	readonly now?: () => number;
@@ -127,14 +134,15 @@ export class CodingAgentSessionAssistanceRuntime {
 	}
 
 	private async runWithFailover<T>(
-		operation: "title.generate" | "next-prompts.generate",
+		operation: CodingAgentSessionAssistanceOperation,
 		run: (candidate: CodingAgentSessionAssistanceCandidate) => Promise<T | null>,
 	): Promise<T | null> {
 		this.options.observationPublisher?.record(CODING_AGENT_SESSION_ASSISTANCE_OBSERVATION, {
 			operation,
 			phase: "started",
 		});
-		const candidates = await resolveSessionAssistanceCandidates(this.options.models, this.now);
+		const preference = this.options.readPreference ? await this.options.readPreference(operation) : undefined;
+		const candidates = await resolveSessionAssistanceCandidates(this.options.models, this.now, preference);
 		for (const [index, candidate] of candidates.entries()) {
 			const startedAt = this.now();
 			try {
@@ -186,26 +194,41 @@ export class CodingAgentSessionAssistanceRuntime {
 export async function resolveSessionAssistanceCandidates(
 	source: RuntimeSessionModelView,
 	now: () => number = Date.now,
+	preference?: CodingAgentSessionAssistancePreference,
 ): Promise<readonly CodingAgentSessionAssistanceCandidate[]> {
 	source.refreshAvailableModels();
 	const candidates: CodingAgentSessionAssistanceCandidate[] = [];
 	const seen = new Set<string>();
-	const add = async (model: Model<Api> | undefined): Promise<void> => {
+	const add = async (model: Model<Api> | undefined, level?: string): Promise<void> => {
 		if (!model || candidates.length >= MAX_CANDIDATES) return;
 		const key = `${model.provider}/${model.id}`;
 		if (seen.has(key) || isModelCoolingDown(key, now)) return;
 		const apiKey = await source.resolveApiKey(model);
 		if (!apiKey) return;
 		seen.add(key);
-		const level = getReasoningPreset(model.api)?.levels[0] || "minimal";
-		candidates.push({ model, apiKey, reasoning: level === "off" ? undefined : level, key });
+		const effort = level ?? (getReasoningPreset(model.api)?.levels[0] || "minimal");
+		candidates.push({ model, apiKey, reasoning: effort === "off" ? undefined : effort, key });
 	};
-	await add(source.readCurrentModel());
-	for (const model of source.readAvailableModels()) {
+	const currentModel = source.readCurrentModel();
+	const availableModels = source.readAvailableModels();
+	if (preference) {
+		const preferred = availableModels.find((model) => `${model.provider}/${model.id}` === preference.modelKey);
+		if (preferred) await add(preferred, resolvePreferredReasoning(preferred, preference.reasoning));
+	}
+	// 未指定专用模型时仍用最低档：标题和预测要快、要省，不随会话的思考强度升档。
+	await add(currentModel);
+	for (const model of availableModels) {
 		await add(model);
 		if (candidates.length >= MAX_CANDIDATES) break;
 	}
 	return candidates;
+}
+
+function resolvePreferredReasoning(model: Model<Api>, requested: string | undefined): string {
+	const preset = getModelReasoningPreset(model);
+	if (!preset) return "off";
+	if (requested === "off" || (requested !== undefined && preset.levels.includes(requested))) return requested;
+	return preset.default;
 }
 
 export function cleanSuggestionList(items: readonly unknown[]): string[] {
@@ -246,14 +269,32 @@ export function sanitizeAutoTitle(raw: string): string {
 	const candidate = Array.from(lastLine.trim()).length <= 60 ? lastLine : lines[0];
 	const stripped = candidate.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
 	if (!stripped) return "";
-	const hasCjk = /[㐀-鿿豈-﫿぀-ヿ가-힯]/u.test(stripped);
-	const limit = hasCjk ? 14 : 40;
 	const chars = Array.from(stripped);
-	if (chars.length <= limit) return stripped;
-	const cut = chars.slice(0, limit).join("");
-	if (hasCjk) return cut;
-	const lastSpace = cut.lastIndexOf(" ");
-	return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd();
+	let width = 0;
+	let end = 0;
+	while (end < chars.length) {
+		const next = width + titleCharWidth(chars[end]);
+		if (next > AUTO_TITLE_WIDTH_BUDGET) break;
+		width = next;
+		end += 1;
+	}
+	if (end === chars.length) return stripped;
+	let keep = end;
+	// 切点落在英文单词或标识符中间时整词丢弃，不留半截词；整条只有一个超长 token 时退回硬切。
+	if (TITLE_WORD_CHAR.test(chars[end]) && TITLE_WORD_CHAR.test(chars[end - 1] ?? "")) {
+		while (keep > 0 && TITLE_WORD_CHAR.test(chars[keep - 1])) keep -= 1;
+	}
+	const trimTail = (text: string) => text.replace(/[^\p{L}\p{N}]+$/u, "");
+	return trimTail(chars.slice(0, keep).join("")) || trimTail(chars.slice(0, end).join(""));
+}
+
+/** 侧边栏标题的视觉宽度预算：中日韩/全角字符记 2，其余记 1，约等于 20 个汉字或 40 个英文字符。 */
+const AUTO_TITLE_WIDTH_BUDGET = 40;
+const TITLE_WORD_CHAR = /^[A-Za-z0-9]$/;
+const TITLE_WIDE_CHAR = /^[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{20000}-\u{3FFFD}]$/u;
+
+function titleCharWidth(char: string): number {
+	return TITLE_WIDE_CHAR.test(char) ? 2 : 1;
 }
 
 function readText(content: readonly unknown[]): string {

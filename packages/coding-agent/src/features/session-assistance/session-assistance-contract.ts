@@ -2,6 +2,17 @@ import { defineSessionExtensionEndpoint } from "@astravia/runtime-core/session-e
 
 export const CODING_AGENT_SESSION_ASSISTANCE_EXTENSION_ID = "coding-agent.session-assistance";
 
+export type CodingAgentSessionAssistanceOperation = "title.generate" | "next-prompts.generate";
+
+export interface CodingAgentSessionAssistancePreference {
+	readonly modelKey: string;
+	readonly reasoning?: string;
+}
+
+export type CodingAgentSessionAssistancePreferenceReader = (
+	operation: CodingAgentSessionAssistanceOperation,
+) => Promise<CodingAgentSessionAssistancePreference | undefined>;
+
 export interface CodingAgentSessionTitleRequest {
 	readonly userText: string;
 	readonly assistantText: string;
