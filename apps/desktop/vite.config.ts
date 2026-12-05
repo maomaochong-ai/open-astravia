@@ -240,6 +240,11 @@ export default defineConfig(({ mode }) => {
 			format: "es",
 		},
 		build: {
+			// renderer 必须落到 dist/renderer：prepare-pack 按 DESKTOP_BUILD_OUTPUTS 从
+			// 那里拷贝，sentry 的来源映射也盯这个目录。不写 outDir 时 vite 会按 root
+			// （src/renderer）输出到 src/renderer/dist，打包阶段直接 ENOENT。
+			outDir: resolve(__dirname, "dist/renderer"),
+			emptyOutDir: false,
 			emptyOutDir: false,
 			sourcemap: sentry.enabled ? "hidden" : false,
 			rollupOptions: {
