@@ -1,6 +1,6 @@
 {
 	"settings": {
-		"pageTitle": "Astravia Vivi",
+		"pageTitle": "Astravia MaoMao",
 		"showPet": "Show Pet",
 		"showPetDesc": "When off, the pet window is hidden and stays hidden on next launch.",
 		"alwaysOnTop": "Always on Top",
@@ -22,66 +22,55 @@
 				"dragonBoat": "Dragon Boat decoration"
 			}
 		},
-		"bubble": {
-			"sectionDescription": "Choose the desktop pet speech bubble style. Each style can define its own background, dimensions, and decoration placement.",
-			"styleTitle": "Bubble style",
-			"styleDescription": "The selected style is applied to the pet window immediately.",
-			"styles": {
-				"plain": {
-					"label": "Plain bubble",
-					"description": "Basic bubble that follows the app theme."
+		"size": "Size",
+		"sizeDesc": "Change how big MaoMao appears on your desktop. You can also scroll over MaoMao to fine-tune.",
+		"autoMode": "Switch actions automatically",
+		"autoModeDesc": "MaoMao picks actions based on the time and your sessions. Turn off to keep the action you chose.",
+		"actions": {
+			"sectionDescription": "Hover an action to preview it, then click Play to have MaoMao perform it on your desktop.",
+			"play": "Play",
+			"played": "Playing",
+			"previewHint": "Hover an action to preview",
+			"needShowPet": "Turn on Show Pet to play actions",
+			"videoMissing": "Animation missing",
+			"groups": {
+				"idle": "Idle",
+				"working": "Working",
+				"resting": "Resting",
+				"feedback": "Feedback"
+			},
+			"items": {
+				"stoat_sleep_lie_on_cushion": {
+					"label": "Sleep",
+					"description": "Naps on a cushion after a long idle stretch or late at night."
 				},
-				"springFestival": {
-					"label": "Spring Festival bubble",
-					"description": "Warm red background with Spring Festival corner decorations."
+				"stoat_stand_lift_barbell_one_hand_fast": {
+					"label": "Lift weights",
+					"description": "A cheerful reaction when a task finishes or during a short break."
 				},
-				"dragonBoat": {
-					"label": "Dragon Boat bubble",
-					"description": "Green background with Dragon Boat Festival corner decorations."
+				"stoat_work_laptop_typing_desk_cushion": {
+					"label": "Type",
+					"description": "Keeps busy alongside you while you code or the app is active."
 				},
-				"midAutumn": {
-					"label": "Mid-Autumn bubble",
-					"description": "Moonlit yellow background with Mid-Autumn corner decorations."
+				"stoat_listen_music_headphones_nod": {
+					"label": "Listen to music",
+					"description": "Nods along with headphones in the evening or when relaxing."
 				},
-				"qingming": {
-					"label": "Qingming bubble",
-					"description": "Light green background with Qingming corner decorations."
+				"stoat_spin_color_hula_hoop": {
+					"label": "Hula hoop",
+					"description": "A lively move while idling."
 				},
-				"winterSolstice": {
-					"label": "Winter Solstice bubble",
-					"description": "Ice blue background with Winter Solstice corner decorations."
+				"stoat_skip_rope_jump": {
+					"label": "Jump rope",
+					"description": "A nudge to get up and move after sitting for a while."
 				},
-				"aprilFools": {
-					"label": "April Fools' bubble",
-					"description": "Light purple background with April Fools' corner decorations."
+				"stoat_sit_cushion_drink_tea_slow": {
+					"label": "Drink tea",
+					"description": "Sips tea while waiting for a model reply or idling quietly."
 				},
-				"childrenDay": {
-					"label": "Children's Day bubble",
-					"description": "Bright yellow background with Children's Day corner decorations."
-				},
-				"christmas": {
-					"label": "Christmas bubble",
-					"description": "Light green background with Christmas corner decorations."
-				},
-				"halloween": {
-					"label": "Halloween bubble",
-					"description": "Warm orange background with Halloween corner decorations."
-				},
-				"laborDay": {
-					"label": "Labor Day bubble",
-					"description": "Warm orange background with Labor Day corner decorations."
-				},
-				"nationalDay": {
-					"label": "National Day bubble",
-					"description": "Warm red background with National Day corner decorations."
-				},
-				"songkran": {
-					"label": "Songkran bubble",
-					"description": "Light blue background with Songkran corner decorations."
-				},
-				"valentineDay": {
-					"label": "Valentine's Day bubble",
-					"description": "Light pink background with Valentine's Day corner decorations."
+				"stoat_wave_backflip_smoke_fade_exit": {
+					"label": "Goodbye",
+					"description": "Waves, backflips, and vanishes in a puff of smoke."
 				}
 			}
 		}
@@ -111,7 +100,9 @@
 			"runningWithDescription": "{{description}}",
 			"completed": "Tool completed"
 		},
-		"retry": { "running": "Retrying ({{attempt}}/{{maxAttempts}})" },
+		"retry": {
+			"running": "Retrying ({{attempt}}/{{maxAttempts}})"
+		},
 		"background": {
 			"running": "Background task is running",
 			"completed": "Background task completed",

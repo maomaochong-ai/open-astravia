@@ -1,4 +1,4 @@
-{
+﻿{
 	"appName": "Astravia",
 	"actions": {
 		"cancel": "取消",
@@ -40,6 +40,9 @@
 		"currentTitle": "Astravia {{version}} 版本介绍",
 		"currentSubtitle": "这一版带来了什么",
 		"currentEmpty": "暂无这个版本的介绍。",
+		"earlierTitle": "更早的版本",
+		"versionHeading": "Astravia {{version}}",
+		"viewAll": "查看全部更新记录",
 		"updateNow": "立即更新",
 		"viewMore": "查看更多"
 	},
@@ -700,6 +703,33 @@
 			"dingtalk": "钉钉",
 			"botSuffix": "机器人"
 		},
+		"storage": {
+			"ops": {
+				"clean": {
+					"title": "清理 Astravia 存储",
+					"summary": "只清理你勾选的内容。大小、路径和恢复方式由 Astravia 应用核对。",
+					"confirm": "清理所选",
+					"badge": "存储",
+					"selected": "已选 {{count}} 项：直接删除 {{deleted}}，移到废纸篓 {{trashed}}。",
+					"outdated": "扫描结果已过期，无法核对这些内容。请拒绝，并让 Astravia 重新扫描。"
+				}
+			},
+			"kinds": {
+				"npm-cache": "npm 下载缓存",
+				"pip-cache": "pip 下载缓存",
+				"app-cache": "界面缓存",
+				"dependencies": "项目依赖",
+				"npx-package": "npx 临时安装的工具",
+				"python-venv": "Python 虚拟环境",
+				"build-output": "构建产物"
+			},
+			"restore": {
+				"command": "恢复方式：{{command}}",
+				"auto": "需要时会自动重新生成或下载。",
+				"trash": "不保证能重新生成，会移到废纸篓；清空废纸篓后才释放空间。",
+				"blocked": "正在使用，现在不能清理。"
+			}
+		},
 		"downloads": {
 			"ops": {
 				"cancel": {
@@ -1065,6 +1095,24 @@
 			}
 		}
 	},
+	"magpieHandover": {
+		"eyebrow": "接入方式已更新",
+		"title": "Magpie 的模型改在 Magpie 里接入",
+		"description": "之前在 Astravia 设置里启用的 Magpie 已移除。今后由 Magpie 统一管理：在 Magpie 里打开 Astravia，模型自动出现在这里；关掉即移除。",
+		"stepInstall": "在 Magpie 的插件页搜索并安装 Astravia 官方插件",
+		"stepConnect": "到 Magpie 的 Agents 页打开 Astravia",
+		"stepUse": "回到 Astravia，在模型选择器里选择 Magpie 的模型，无需重启",
+		"pluginPublisher": "发布者 openastravia",
+		"copy": "复制插件名",
+		"copied": "已复制",
+		"defaultModelCleared": "你的默认模型原本是 Magpie 的模型，接入后需要重新选一次。",
+		"noProvidersLeft": "Magpie 是你唯一的模型来源。接入之前没有可用模型，旧对话只能查看，不能继续发消息；也可以在设置里另配一个服务商。",
+		"primary": "知道了",
+		"close": "关闭",
+		"guideEyebrow": "Magpie 接入指南",
+		"guideTitle": "在 Magpie 里接入 Astravia",
+		"guideDescription": "Magpie 的模型由 Magpie 统一管理：在 Magpie 里打开 Astravia，模型自动出现在这里；关掉即移除。Astravia 这里只展示接入状态。"
+	},
 	"routeError": {
 		"bannerTitle": "当前页面遇到问题",
 		"pageTitle": "页面内容没有正常加载",
@@ -1093,8 +1141,10 @@
 		"empty": "没有匹配结果",
 		"emptyHint": "换个关键词试试",
 		"loading": "正在搜索会话",
-		"title": "命令面板",
-		"hintNavigate": "选择",
+		"title": "启动器",
+		"actionsLabel": "操作",
+		"newSession": "新会话",
+		"markAllRead": "全部已读",
 		"hintSelect": "打开",
 		"hintClose": "关闭",
 		"overflow": "还有 {{count}} 条",
@@ -1102,12 +1152,13 @@
 		"searchMarketplace": "在能力市场中搜索",
 		"trigger": "搜索",
 		"groups": {
+			"activeSessions": "进行中",
+			"recentSessions": "最近打开",
 			"projects": "项目",
 			"sessions": "会话",
 			"abilities": "能力",
 			"settings": "设置",
-			"workspaceViews": "插件视图",
-			"inProgress": "进行中"
+			"workspaceViews": "插件视图"
 		},
 		"badges": {
 			"skill": "技能",
@@ -1123,32 +1174,30 @@
 			"running": "运行中",
 			"waiting": "等你回答",
 			"unread": "刚完成"
-		},
-		"actionsLabel": "面板操作",
-		"newSession": "新会话"
+		}
 	},
 	"diagnosticsExport": {
-		"eyebrow": "诊断与反馈",
+		"eyebrow": "反馈问题",
 		"title": "导出诊断包",
-		"description": "把最近的日志与系统信息打包，方便定位问题。你可以自己选择保存位置。",
-		"noCollection": "Astravia 不会收集你的数据。诊断包只存在你的电脑上，只有你主动发出去，开发者才会看到。",
+		"description": "遇到问题时，把诊断包发给开发者，能更快找到原因。",
+		"noCollection": "Astravia 不会收集你的任何数据，也不会自动上传诊断包。只有你自己把它发出去，别人才看得到。",
 		"contentsTitle": "诊断包里有什么",
-		"contentsLogs": "应用日志：启动、设置变更与错误记录",
-		"contentsRecentLogs": "最近几轮运行的详细日志",
-		"contentsSystem": "系统信息：版本、平台与内存占用",
-		"privacyNote": "诊断包里可能包含项目路径、文件名与报错内容，发出前请先确认一遍，按需删减。",
+		"contentsLogs": "最近的应用日志文件",
+		"contentsRecentLogs": "本次运行期间内存里的最近日志",
+		"contentsSystem": "系统信息：Astravia 版本、操作系统、处理器架构和界面语言",
+		"privacyNote": "注意：诊断包里可能有项目路径、文件名和报错内容，请酌情发送。",
 		"stepsTitle": "怎么反馈",
-		"stepExport": "导出诊断包，并选择一个你记得住的位置保存",
-		"stepDescribe": "简单描述你遇到的问题，以及什么时候出现的",
-		"stepAttach": "把诊断包和描述一起发给开发者，Issue 或私聊都可以",
-		"export": "导出诊断包",
-		"exporting": "正在打包…",
+		"stepExport": "点下面的按钮，选好位置保存诊断包",
+		"stepDescribe": "写下遇到的问题和复现步骤",
+		"stepAttach": "把诊断包和问题描述一起发给开发者：可以附在 GitHub Issue 里，也可以通过私聊等你们平时沟通的方式发送",
+		"export": "导出诊断包…",
+		"exporting": "正在导出…",
 		"saved": "已保存到 ",
 		"showInFinder": "在访达中显示",
 		"showInExplorer": "在资源管理器中显示",
 		"showInFolder": "在文件夹中显示",
 		"failed": "导出失败",
-		"openIssue": "打开反馈页",
+		"openIssue": "去 GitHub 反馈问题",
 		"close": "关闭",
 		"saveDialogTitle": "保存诊断包"
 	}

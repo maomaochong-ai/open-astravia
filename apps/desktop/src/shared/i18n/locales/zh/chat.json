@@ -26,6 +26,11 @@
 		}
 	},
 	"markdown": {
+		"fileMissing": "文件不存在：{{path}}",
+		"openFile": "打开",
+		"revealInFinder": "在访达中显示",
+		"revealInExplorer": "在资源管理器中显示",
+		"revealInFileManager": "在文件管理器中显示",
 		"preview": "预览",
 		"source": "源码",
 		"run": "在独立窗口运行",
@@ -41,10 +46,14 @@
 		"loading": "正在生成预览…",
 		"retry": "重试",
 		"enlarge": "放大",
+		"copyImage": "复制图片",
 		"save": "另存为",
 		"diagram": "图表",
 		"imageFailed": "图片加载失败。",
-		"actionFailed": "操作失败，请重试。"
+		"actionFailed": "操作失败，请重试。",
+		"openLinkInAstravia": "在应用内浏览器中打开",
+		"openLinkInSystemBrowser": "在系统浏览器中打开",
+		"copyLink": "复制链接"
 	},
 	"activityPanel": {
 		"tabs": {
@@ -63,6 +72,9 @@
 			"statusCompleted": "已完成",
 			"statusFailed": "失败",
 			"statusKilled": "已终止",
+			"statusExited": "已退出",
+			"detachedBadge": "后台进程",
+			"detachedHint": "命令结束后仍在运行的进程（进程组 {{processGroupId}}）。关闭 Astravia 也不会停止，回到这个对话可以随时终止。",
 			"subagentStatusPending": "排队中",
 			"subagentStatusInterrupted": "已中断",
 			"durationSec": "{{sec}} 秒",
@@ -525,6 +537,14 @@
 			"replace": "替换该行",
 			"replaceRange": "替换区间"
 		},
+		"block": {
+			"badge": "分块编辑",
+			"delete": "删除",
+			"insertAfter": "插入到其后",
+			"replace": "替换该行",
+			"replaceRange": "替换区间",
+			"unknownTarget": "未指定位置"
+		},
 		"netChangeLabel": "净 {{net}}",
 		"newTextEmpty": "空替换文本",
 		"oldTextEmpty": "空匹配文本"
@@ -562,7 +582,9 @@
 		"imageLabel": "图片",
 		"originalLabel": "原图",
 		"processedLabel": "模型使用图",
-		"showInFolderButton": "在文件管理器中显示原图"
+		"showInFolderButton": "在文件管理器中显示原图",
+		"showInFinderButton": "在访达中显示原图",
+		"showInExplorerButton": "在资源管理器中显示原图"
 	},
 	"inputActionBar": {
 		"chip": {
@@ -617,7 +639,7 @@
 				"粘贴截图或 @ 引用文件，直接开始"
 			],
 			"noSession": "选择或创建会话以开始",
-			"suggestion": "↵ {{suggestion}}",
+			"suggestion": "Tab ⇥  {{suggestion}}",
 			"thinking": "Astravia 正在思考…"
 		},
 		"mention": {
@@ -682,6 +704,8 @@
 	"messageList": {
 		"scrollToBottom": "滚动到底部",
 		"userMessage": {
+			"seeScreenshots": "请看截图",
+			"seeAttachments": "请看附件",
 			"expand": "展开消息",
 			"skillBadge": "技能",
 			"settingsAssist": {
@@ -991,7 +1015,9 @@
 			"creating": "正在创建…",
 			"preparing": "正在准备项目",
 			"triggerTitle": "选择本次会话所属的项目",
-			"createFailedTitle": "项目创建失败"
+			"createFailedTitle": "项目创建失败",
+			"close": "关闭",
+			"description": "选择本次会话所属的项目；选中后文件、命令与搜索都在该项目目录下进行。"
 		},
 		"agentSelector": {
 			"clear": "不指定智能体",
@@ -1007,7 +1033,8 @@
 			"groupAgents": "智能体",
 			"pick": "切换智能体",
 			"pickTitle": "指定一个团队或单个智能体来完成这次任务",
-			"switchTitle": "更换本次会话的团队或智能体"
+			"switchTitle": "更换本次会话的团队或智能体",
+			"close": "关闭"
 		}
 	},
 	"planMode": {
@@ -1095,6 +1122,11 @@
 	"session": {
 		"emptyMessageLabel": "(图片)",
 		"unavailableNotice": "这个会话的文件已经损坏，打不开。可以在它的右键菜单里删除。"
+	},
+	"sessionOpenFailed": {
+		"noModel": "没有可用的模型。可以在设置里添加模型服务商，或在 Magpie 里接入 Astravia。",
+		"openModelSettings": "去配置模型",
+		"title": "打不开这个对话"
 	},
 	"subagentCard": {
 		"back": "返回父会话",
@@ -1306,5 +1338,27 @@
 		"actionCreate": "新建页面",
 		"actionUpdate": "更新页面",
 		"originalLocation": "原位置：{{path}}"
+	},
+	"browserCapture": {
+		"save": "保存说明",
+		"select": "选择并截图",
+		"restartRequired": "截图功能尚未加载，请完整重启桌面应用后重试。开发环境需要重新启动 Electron，仅刷新页面无法更新截图接口。",
+		"element": "选择元素",
+		"region": "框选区域",
+		"confirm": "确认截图",
+		"close": "关闭",
+		"cancel": "取消",
+		"expand": "扩大选区",
+		"shrink": "缩小选区",
+		"add": "添加到对话",
+		"note": "注释（选填）",
+		"preview": "预览截图",
+		"remove": "删除截图",
+		"busy": "正在截图…",
+		"failed": "页面截图失败，请重试。",
+		"cancelled": "对话或工作空间已切换，当前截图操作已取消。",
+		"budget": "截图总体积过大，请移除部分截图后重试。",
+		"hint": "悬停高亮元素，单击选中，按住左键拖动框选区域，按 Esc 取消。",
+		"changed": "页面已变化，请重新选择目标。"
 	}
 }

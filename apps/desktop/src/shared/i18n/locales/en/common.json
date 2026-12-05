@@ -1,4 +1,4 @@
-{
+﻿{
 	"appName": "Astravia",
 	"actions": {
 		"cancel": "Cancel",
@@ -40,6 +40,9 @@
 		"currentTitle": "What's New in Astravia {{version}}",
 		"currentSubtitle": "What this release brings",
 		"currentEmpty": "No notes for this version.",
+		"earlierTitle": "Earlier versions",
+		"versionHeading": "Astravia {{version}}",
+		"viewAll": "View all release notes",
 		"updateNow": "Update Now",
 		"viewMore": "View more"
 	},
@@ -700,6 +703,33 @@
 			"dingtalk": "DingTalk",
 			"botSuffix": "bot"
 		},
+		"storage": {
+			"ops": {
+				"clean": {
+					"title": "Clean up Astravia storage",
+					"summary": "Only the items you select are cleaned up. The Astravia app verifies sizes, paths and how to restore them.",
+					"confirm": "Clean up selected",
+					"badge": "Storage",
+					"selected": "Selected: {{count}}. Deleted directly: {{deleted}}. Moved to Trash: {{trashed}}.",
+					"outdated": "The scan is out of date, so these items can't be verified. Reject this and ask Astravia to scan again."
+				}
+			},
+			"kinds": {
+				"npm-cache": "npm download cache",
+				"pip-cache": "pip download cache",
+				"app-cache": "Interface cache",
+				"dependencies": "Project dependencies",
+				"npx-package": "Tool installed by npx",
+				"python-venv": "Python virtual environment",
+				"build-output": "Build output"
+			},
+			"restore": {
+				"command": "To restore: {{command}}",
+				"auto": "Recreated or downloaded again when needed.",
+				"trash": "May not be possible to recreate, so it goes to the Trash. Space is freed after you empty the Trash.",
+				"blocked": "In use and can't be cleaned up now."
+			}
+		},
 		"downloads": {
 			"ops": {
 				"cancel": {
@@ -1065,6 +1095,24 @@
 			}
 		}
 	},
+	"magpieHandover": {
+		"eyebrow": "Connection updated",
+		"title": "Magpie's models now connect from Magpie",
+		"description": "The Magpie provider you enabled in Astravia's settings has been removed. Magpie manages it from now on: switch Astravia on in Magpie and its models appear here; switch it off and they're removed.",
+		"stepInstall": "Search for and install the official Astravia plugin on Magpie's Plugins page",
+		"stepConnect": "Switch Astravia on in Magpie's Agents page",
+		"stepUse": "Back in Astravia, pick a Magpie model in the model picker. No restart needed",
+		"pluginPublisher": "Published by openastravia",
+		"copy": "Copy plugin name",
+		"copied": "Copied",
+		"defaultModelCleared": "Your default model was a Magpie model; pick it again after connecting.",
+		"noProvidersLeft": "Magpie was your only model source. Until you connect it, no model is available: you can still read past conversations but not send messages. You can also add another provider in Settings.",
+		"primary": "Got it",
+		"close": "Close",
+		"guideEyebrow": "Magpie connection guide",
+		"guideTitle": "Connect Astravia from Magpie",
+		"guideDescription": "Magpie manages its models for Astravia: switch Astravia on in Magpie and its models appear here; switch it off and they're removed. Astravia only shows the connection status."
+	},
 	"routeError": {
 		"bannerTitle": "This page ran into a problem",
 		"pageTitle": "Page content didn't load properly",
@@ -1093,8 +1141,10 @@
 		"empty": "No matches",
 		"emptyHint": "Try a different keyword",
 		"loading": "Searching sessions",
-		"title": "Command menu",
-		"hintNavigate": "Navigate",
+		"title": "Launcher",
+		"actionsLabel": "Actions",
+		"newSession": "New session",
+		"markAllRead": "Mark all read",
 		"hintSelect": "Open",
 		"hintClose": "Close",
 		"overflow": "{{count}} more",
@@ -1102,12 +1152,13 @@
 		"searchMarketplace": "Search the ability marketplace",
 		"trigger": "Search",
 		"groups": {
+			"activeSessions": "In progress",
+			"recentSessions": "Recently opened",
 			"projects": "Projects",
 			"sessions": "Sessions",
 			"abilities": "Abilities",
 			"settings": "Settings",
-			"workspaceViews": "Plugin views",
-			"inProgress": "In progress"
+			"workspaceViews": "Plugin views"
 		},
 		"badges": {
 			"skill": "Skill",
@@ -1123,33 +1174,31 @@
 			"running": "Running",
 			"waiting": "Waiting for you",
 			"unread": "Just finished"
-		},
-		"actionsLabel": "Panel actions",
-		"newSession": "New session"
+		}
 	},
 	"diagnosticsExport": {
-		"eyebrow": "Diagnostics",
+		"eyebrow": "Report a problem",
 		"title": "Export diagnostics",
-		"description": "Bundle recent logs and system information so a problem can be traced. You choose where it is saved.",
-		"noCollection": "Astravia does not collect your data. The bundle stays on your computer; the developers only see it if you send it.",
-		"contentsTitle": "What is inside",
-		"contentsLogs": "App logs: startup, settings changes and errors",
-		"contentsRecentLogs": "Detailed logs of recent sessions",
-		"contentsSystem": "System information: version, platform and memory use",
-		"privacyNote": "The bundle may contain project paths, file names and error text. Check it before sending and remove anything you do not want to share.",
+		"description": "When something goes wrong, send the diagnostics package to the developers so they can find the cause faster.",
+		"noCollection": "Astravia doesn't collect any of your data and never uploads the diagnostics package on its own. Nobody else sees it unless you send it yourself.",
+		"contentsTitle": "What's inside",
+		"contentsLogs": "Recent app log files",
+		"contentsRecentLogs": "Recent in-memory logs from this run",
+		"contentsSystem": "System info: Astravia version, operating system, CPU architecture and UI language",
+		"privacyNote": "Note: the package may contain project paths, file names and error details. Use your judgment before sending it.",
 		"stepsTitle": "How to report",
-		"stepExport": "Export the bundle and save it somewhere you can find again",
-		"stepDescribe": "Describe what went wrong and when it happened",
-		"stepAttach": "Send the bundle together with that description, by issue or direct message",
-		"export": "Export diagnostics",
-		"exporting": "Bundling…",
+		"stepExport": "Click the button below and choose where to save the package",
+		"stepDescribe": "Write down what went wrong and how to reproduce it",
+		"stepAttach": "Send the package along with your description to the developers: attach it to a GitHub issue, or share it through a direct message or however you usually reach them",
+		"export": "Export diagnostics…",
+		"exporting": "Exporting…",
 		"saved": "Saved to ",
 		"showInFinder": "Show in Finder",
-		"showInExplorer": "Show in Explorer",
+		"showInExplorer": "Show in File Explorer",
 		"showInFolder": "Show in folder",
 		"failed": "Export failed",
-		"openIssue": "Open the report page",
+		"openIssue": "Report on GitHub",
 		"close": "Close",
-		"saveDialogTitle": "Save diagnostics bundle"
+		"saveDialogTitle": "Save diagnostics package"
 	}
 }

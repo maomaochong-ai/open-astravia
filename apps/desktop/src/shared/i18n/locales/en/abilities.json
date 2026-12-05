@@ -49,7 +49,8 @@
 		"builtin": "Built-in"
 	},
 	"card": {
-		"noDescription": "No description"
+		"noDescription": "No description",
+		"downloads": "{{value}} downloads"
 	},
 	"operation": {
 		"processing": "Working…",
@@ -400,6 +401,7 @@
 			"uiSidebarControl": "Lets the plugin collapse or expand the left sidebar.",
 			"workspaceRead": "Views metadata for open workspaces, folders, and file lists without directly reading file contents.",
 			"agentSessionRead": "Reads messages, state, and related context from the current Agent session.",
+			"agentSessionMetrics": "Reads generation speed, time to first token, and token usage for the current session. Cannot see conversation content.",
 			"agentSessionWrite": "Changes current Agent session state or content and may affect later conversation behavior.",
 			"agentCommandRun": "Runs Agent commands declared and requested by the plugin through the host.",
 			"agentCommandSpawn": "Starts background processes that can keep running until the plugin or host stops them.",
@@ -466,6 +468,7 @@
 		"uiSidebarControl": "Collapse or expand the sidebar",
 		"workspaceRead": "Read workspace and file-list metadata",
 		"agentSessionRead": "Read agent session",
+		"agentSessionMetrics": "Read generation speed and usage",
 		"agentSessionWrite": "Modify agent session",
 		"agentCommandRun": "Run agent commands",
 		"agentCommandSpawn": "Run long-lived background processes",

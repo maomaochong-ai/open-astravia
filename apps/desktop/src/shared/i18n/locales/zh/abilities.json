@@ -49,7 +49,8 @@
 		"builtin": "内建"
 	},
 	"card": {
-		"noDescription": "暂无能力说明"
+		"noDescription": "暂无能力说明",
+		"downloads": "下载 {{value}} 次"
 	},
 	"operation": {
 		"processing": "正在处理…",
@@ -400,6 +401,7 @@
 			"uiSidebarControl": "允许插件收起或展开左侧侧边栏。",
 			"workspaceRead": "查看已打开工作区、目录和文件列表等元数据，不直接读取文件正文。",
 			"agentSessionRead": "读取当前 Agent 会话中的消息、状态和相关上下文。",
+			"agentSessionMetrics": "读取当前会话的生成速度、首字延迟和 token 用量，看不到对话内容。",
 			"agentSessionWrite": "修改当前 Agent 会话的状态或内容，可能改变后续对话行为。",
 			"agentCommandRun": "通过宿主执行插件声明并发起的 Agent 命令。",
 			"agentCommandSpawn": "启动可持续运行的后台进程，直到插件或宿主将其停止。",
@@ -466,6 +468,7 @@
 		"uiSidebarControl": "控制侧边栏收起与展开",
 		"workspaceRead": "读取工作区与文件列表元数据",
 		"agentSessionRead": "读取 Agent 会话",
+		"agentSessionMetrics": "读取生成速度与用量",
 		"agentSessionWrite": "修改 Agent 会话",
 		"agentCommandRun": "执行 Agent 命令",
 		"agentCommandSpawn": "运行长驻后台进程",

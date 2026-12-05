@@ -26,6 +26,11 @@
 		}
 	},
 	"markdown": {
+		"fileMissing": "File not found: {{path}}",
+		"openFile": "Open",
+		"revealInFinder": "Reveal in Finder",
+		"revealInExplorer": "Show in Explorer",
+		"revealInFileManager": "Show in File Manager",
 		"preview": "Preview",
 		"source": "Source",
 		"run": "Run in separate window",
@@ -41,10 +46,14 @@
 		"loading": "Preparing preview…",
 		"retry": "Retry",
 		"enlarge": "Enlarge",
+		"copyImage": "Copy image",
 		"save": "Save as",
 		"diagram": "Diagram",
 		"imageFailed": "Could not load image.",
-		"actionFailed": "Action failed. Please retry."
+		"actionFailed": "Action failed. Please retry.",
+		"openLinkInAstravia": "Open in the built-in browser",
+		"openLinkInSystemBrowser": "Open in the system browser",
+		"copyLink": "Copy link"
 	},
 	"activityPanel": {
 		"tabs": {
@@ -63,6 +72,9 @@
 			"statusCompleted": "Completed",
 			"statusFailed": "Failed",
 			"statusKilled": "Killed",
+			"statusExited": "Exited",
+			"detachedBadge": "Detached",
+			"detachedHint": "Processes still running after their command finished (process group {{processGroupId}}). They keep running when Astravia quits; come back to this conversation to stop them.",
 			"subagentStatusPending": "Pending",
 			"subagentStatusInterrupted": "Interrupted",
 			"durationSec": "{{sec}}s",
@@ -525,6 +537,14 @@
 			"replace": "Replace line",
 			"replaceRange": "Replace range"
 		},
+		"block": {
+			"badge": "Block edit",
+			"delete": "Delete",
+			"insertAfter": "Insert after",
+			"replace": "Replace line",
+			"replaceRange": "Replace range",
+			"unknownTarget": "No target position"
+		},
 		"netChangeLabel": "Net {{net}}",
 		"newTextEmpty": "Empty replacement text",
 		"oldTextEmpty": "Empty match text"
@@ -562,7 +582,9 @@
 		"imageLabel": "Image",
 		"originalLabel": "Original",
 		"processedLabel": "Model input",
-		"showInFolderButton": "Show original in file manager"
+		"showInFolderButton": "Show original in file manager",
+		"showInFinderButton": "Show original in Finder",
+		"showInExplorerButton": "Show original in Explorer"
 	},
 	"inputActionBar": {
 		"chip": {
@@ -617,7 +639,7 @@
 				"Paste a screenshot or @ a file to get started"
 			],
 			"noSession": "Select or create a session to start",
-			"suggestion": "↵ {{suggestion}}",
+			"suggestion": "Tab ⇥  {{suggestion}}",
 			"thinking": "Astravia is thinking…"
 		},
 		"mention": {
@@ -682,6 +704,8 @@
 	"messageList": {
 		"scrollToBottom": "Scroll to bottom",
 		"userMessage": {
+			"seeScreenshots": "See the screenshots",
+			"seeAttachments": "See the attachments",
 			"expand": "Expand message",
 			"skillBadge": "Skill",
 			"settingsAssist": {
@@ -993,7 +1017,9 @@
 			"creating": "Creating…",
 			"preparing": "Preparing project",
 			"triggerTitle": "Choose the project for this session",
-			"createFailedTitle": "Failed to create project"
+			"createFailedTitle": "Failed to create project",
+			"close": "Close",
+			"description": "Pick the project this session belongs to. Files, commands and search then run in that project's folder."
 		},
 		"agentSelector": {
 			"clear": "No agent",
@@ -1009,7 +1035,8 @@
 			"groupAgents": "Agents",
 			"pick": "Switch agent",
 			"pickTitle": "Pick a team or a single agent for this task",
-			"switchTitle": "Switch the team or agent for this session"
+			"switchTitle": "Switch the team or agent for this session",
+			"close": "Close"
 		}
 	},
 	"planMode": {
@@ -1097,6 +1124,11 @@
 	"session": {
 		"emptyMessageLabel": "(image)",
 		"unavailableNotice": "This session's file is damaged and can't be opened. You can delete it from its context menu."
+	},
+	"sessionOpenFailed": {
+		"noModel": "No model is available. Add a model provider in Settings, or connect Astravia in Magpie.",
+		"openModelSettings": "Set up models",
+		"title": "Couldn't open the conversation"
 	},
 	"subagentCard": {
 		"back": "Back to parent session",
@@ -1308,5 +1340,27 @@
 		"actionCreate": "Create page",
 		"actionUpdate": "Update page",
 		"originalLocation": "Original: {{path}}"
+	},
+	"browserCapture": {
+		"save": "Save annotation",
+		"select": "Select and capture",
+		"restartRequired": "Screenshot support is not loaded. Fully restart the desktop app and try again. In development, restart Electron; refreshing the page does not update the screenshot bridge.",
+		"element": "Select element",
+		"region": "Select region",
+		"confirm": "Confirm screenshot",
+		"close": "Close",
+		"cancel": "Cancel",
+		"expand": "Expand selection",
+		"shrink": "Shrink selection",
+		"add": "Add to conversation",
+		"note": "Annotation (optional)",
+		"preview": "Preview screenshot",
+		"remove": "Remove screenshot",
+		"busy": "Capturing…",
+		"failed": "Could not capture the page. Please try again.",
+		"cancelled": "Screenshot selection cancelled because the conversation or workspace changed.",
+		"budget": "These screenshots are too large to send together. Remove some and try again.",
+		"hint": "Hover to highlight, click to select, or drag with the left mouse button to draw a region. Escape cancels.",
+		"changed": "The page changed. Select the target again."
 	}
 }
