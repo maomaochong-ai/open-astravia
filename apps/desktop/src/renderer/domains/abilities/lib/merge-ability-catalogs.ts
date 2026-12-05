@@ -31,7 +31,7 @@ function toMarketAbility(
 		category_i18n: ability.categoryI18n,
 		tags: ability.tags,
 		sha256: "",
-		download_count: 0,
+		download_count: ability.downloadCount ?? 0,
 		config: ability.config,
 		detail: ability.detail,
 		updated_at: snapshot.syncedAt ?? "",

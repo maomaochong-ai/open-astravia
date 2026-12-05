@@ -287,6 +287,16 @@ describe("queryAbilityCatalog", () => {
 		expect(after.items.map((item) => item.id)).toEqual([popular.id, other.id]);
 	});
 
+	it("does not let GitHub download counts reorder skills and MCPs behind plugins", () => {
+		const catalogSource = { kind: "github", id: "official", name: "Official", repository: "" } as const;
+		const skill = ability(1, { catalogSource, title: "A skill" });
+		const plugin = pluginAbility(2, { catalogSource, title: "B plugin", downloadCount: 103 });
+
+		const page = queryAbilityCatalog([plugin, skill], { scope: "discover", page: 1, pageSize: 60 });
+
+		expect(page.items.map((item) => item.id)).toEqual([skill.id, plugin.id]);
+	});
+
 	it("filters by type and treats an empty type list as no filter", () => {
 		const skill = ability(1);
 		const plugin = pluginAbility(2);

@@ -24,9 +24,15 @@ export interface AbilityCatalogPage {
 	pageCount: number;
 }
 
+/** GitHub 来源只有插件带下载次数，参与排序会把技能与 MCP 整体挤到后面，因此只用于展示。 */
+function popularity(item: AbilityItem): number {
+	return item.catalogSource.kind === "github" ? 0 : item.downloadCount;
+}
+
 /** 只使用不会随安装操作变化的字段排序，避免卡片在操作后跳位。 */
 export function compareAbilities(a: AbilityItem, b: AbilityItem): number {
-	if (a.downloadCount !== b.downloadCount) return b.downloadCount - a.downloadCount;
+	const popularityOrder = popularity(b) - popularity(a);
+	if (popularityOrder !== 0) return popularityOrder;
 	const titleOrder = a.title.localeCompare(b.title);
 	return titleOrder || a.id.localeCompare(b.id);
 }

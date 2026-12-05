@@ -108,8 +108,8 @@ export function AbilityDetailHeader({
 									·
 								</span>
 								<span>
-									<dt className="sr-only">{t("detail.meta.downloads")}</dt>
-									<dd className="inline tabular-nums text-foreground/80">{item.downloadCount}</dd>
+									<dt className="mr-1 inline">{t("detail.meta.downloads")}</dt>
+									<dd className="inline tabular-nums text-foreground/80">{item.downloadCount.toLocaleString()}</dd>
 								</span>
 							</>
 						) : null}

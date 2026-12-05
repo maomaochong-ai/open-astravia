@@ -120,8 +120,8 @@ function terms(...values: Array<string | undefined | string[]>): string[] {
 
 /**
  * @param surface 可见性判定用的界面表面。能力页用 `abilityCatalog`（插件贡献的技能默认隐藏，
- * 由插件条目统一呈现）；对话区的添加面板用 `commandPalette`——那是上游「插件能被插进消息」
- * 的唯一通道，插件显式声明可见的技能要作为可插入行出现（见 ADR-0183）。
+ * 由插件条目统一呈现）；对话区的添加面板用 `commandPalette`——那是参照实现「插件能被插进消息」
+ * 的唯一通道，插件显式声明可见的技能要作为可插入行出现。
  */
 export function buildSkillAbilities(
 	market: MarketAbility[],

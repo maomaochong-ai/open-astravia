@@ -93,6 +93,13 @@ describe("mergeAbilityCatalogs", () => {
 			"github:official:skill:member",
 		]);
 	});
+	it("carries GitHub download counts and treats missing ones as zero", () => {
+		const merged = mergeAbilityCatalogs(
+			[],
+			[snapshot("official", [{ ...openAbility("counted"), downloadCount: 42 }, openAbility("uncounted")])],
+		);
+		expect(merged.map((entry) => entry.download_count)).toEqual([42, 0]);
+	});
 	it("preserves GitHub category translations alongside cloud translations", () => {
 		const github = { ...openAbility("document"), category: "Documents", categoryI18n: { zh: "文档" } };
 		const cloud = { ...serverAbility("cloud-document"), category: "Documents", category_i18n: { en: "Documents" } };
