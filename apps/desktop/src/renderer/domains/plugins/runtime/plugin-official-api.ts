@@ -18,6 +18,7 @@ import { createOfficialSessionsApi } from "./plugin-official-sessions";
 import { createOfficialShellApi } from "./plugin-official-shell";
 import { createOfficialShortcutsApi } from "./plugin-official-shortcuts";
 import { createOfficialSkillsApi } from "./plugin-official-skills";
+import { createOfficialStorageUsageApi } from "./plugin-official-storage-usage";
 import { createOfficialUpdaterApi } from "./plugin-official-updater";
 import { createOfficialWebhookApi } from "./plugin-official-webhook";
 import { pluginRendererCapabilityHost } from "./plugin-renderer-capability-host";
@@ -34,6 +35,7 @@ export function createPluginOfficialApi(plugin: InstalledPlugin, capabilitySessi
 		dialog: createOfficialDialogApi(assertOfficial),
 		shell: createOfficialShellApi(assertOfficial),
 		updater: createOfficialUpdaterApi(assertOfficial, capabilitySessionId),
+		storageUsage: createOfficialStorageUsageApi(assertOfficial, capabilitySessionId),
 		webhook: createOfficialWebhookApi(assertOfficial, capabilitySessionId),
 		skills: createOfficialSkillsApi(assertOfficial, capabilitySessionId),
 		shortcuts: createOfficialShortcutsApi(assertOfficial, capabilitySessionId),

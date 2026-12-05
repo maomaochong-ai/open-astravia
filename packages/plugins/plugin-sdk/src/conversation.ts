@@ -1,4 +1,5 @@
 import type { Disposable } from "./disposable.js";
+import type { GenerationMetricsSnapshot } from "./generation-metrics.js";
 
 export interface ConversationState {
 	/** Active session runtimeId, or null when no conversation is active. */
@@ -14,6 +15,12 @@ export interface ConversationMessage {
 	role: "user" | "assistant" | "compaction";
 	text: string;
 	timestamp?: number;
+	/**
+	 * 这条助手消息里调用过的工具名（去重，按首次出现顺序）。没有调用工具时省略。
+	 * 来自对话记录本身，打开历史会话同样有，插件可据此判断「这个会话做过某类事」。
+	 * Plugin API `^2.14.0`；旧宿主不提供这个字段。
+	 */
+	toolNames?: string[];
 }
 
 export type ConversationEvent =
@@ -95,4 +102,14 @@ export interface PluginConversationApi {
 	 * waiting for the next session switch.
 	 */
 	on(listener: (event: ConversationEvent) => void): Disposable;
+	/**
+	 * 当前活动会话的生成指标快照（首字延迟、tok/s、token 用量），口径见 {@link GenerationMetricsSnapshot}。
+	 * 需要 `agent.session.metrics`（或 `agent.session.read`）。Plugin API `^2.12.0`；旧宿主上为 `undefined`。
+	 */
+	getGenerationMetrics(): GenerationMetricsSnapshot;
+	/**
+	 * 订阅生成指标。生成中宿主限频推送（约每 250ms 一次），阶段切换、调用结束、切换会话时立即推送；
+	 * 订阅后在微任务里回放一次当前快照。权限与版本要求同 {@link getGenerationMetrics}。
+	 */
+	onGenerationMetrics(listener: (snapshot: GenerationMetricsSnapshot) => void): Disposable;
 }

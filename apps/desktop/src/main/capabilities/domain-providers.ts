@@ -16,9 +16,12 @@ import {
 	DOMAIN_SESSION_CAPABILITIES,
 	DOMAIN_SHORTCUT_CAPABILITIES,
 	DOMAIN_SKILL_CAPABILITIES,
+	DOMAIN_STORAGE_USAGE_CAPABILITIES,
 	DOMAIN_UPDATER_CAPABILITIES,
 	DOMAIN_WEBHOOK_CAPABILITIES,
 } from "@astravia-org/capability-sdk";
+import type { ScheduledTask } from "../../shared/automation.js";
+import type { StorageScan } from "../../shared/storage.js";
 import { getDesktopAgentSettingsService } from "../agent-settings/agent-settings-service.js";
 import type { ArtifactStore } from "../artifacts/artifact-store.js";
 import { getDesktopBatchTaskService } from "../batch-tasks/batch-task-service.js";
@@ -26,6 +29,7 @@ import { listRuntimeSessionProjects, listSessionHistory } from "../conversations
 import { getDesktopDownloadService } from "../downloads/download-service.js";
 import { getDesktopGeneralSettingsService } from "../general-settings/general-settings-service.js";
 import { getImHost } from "../im-host/index.js";
+import type { ImBridgeStatus } from "../im-host/status-store.js";
 import type { JobManager } from "../jobs/job-manager.js";
 import { getKnowledgeService } from "../knowledge/knowledge-service.js";
 import { getPluginBlobFile } from "../plugins/plugin-storage-service.js";
@@ -33,6 +37,7 @@ import { getDesktopProjectService } from "../projects/project-service-instance.j
 import { getDesktopSchedulerService } from "../scheduler/scheduler-service.js";
 import { getDesktopShortcutService } from "../shortcuts/shortcut-service.js";
 import { getDesktopSkillService } from "../skills/skill-service.js";
+import { getDesktopStorageService } from "../storage/host.js";
 import { getAppVersion, updaterService } from "../updater.js";
 import { getWebhookManager } from "../webhook/index.js";
 import { registerDesktopAiProviders } from "./ai-providers.js";
@@ -56,11 +61,27 @@ const DOMAIN_KNOWLEDGE_PROVIDER_OWNER = "astravia.domain.knowledge";
 const DOMAIN_SCHEDULER_PROVIDER_OWNER = "astravia.domain.scheduler";
 const DOMAIN_WEBHOOK_PROVIDER_OWNER = "astravia.domain.webhook";
 const DOMAIN_OCR_PROVIDER_OWNER = "astravia.domain.ocr";
+const DOMAIN_STORAGE_USAGE_PROVIDER_OWNER = "astravia.domain.storage-usage";
 
 function assertNotAborted(signal: AbortSignal): void {
 	if (signal.aborted) {
 		throw new CapabilityError(CAPABILITY_ERROR_CODES.ABORTED, "Capability invocation was aborted");
 	}
+}
+
+/** 目录树只给设置页用，不放进插件和模型能拿到的结果。 */
+function withoutExplorer({ explorer: _explorer, ...scan }: StorageScan): Omit<StorageScan, "explorer"> {
+	return scan;
+}
+
+/** 定时任务的能力接口不含 Claw 发送设置，只在桌面自动化页配置。 */
+function schedulerTaskForCapability({ notifyClaw: _notifyClaw, ...task }: ScheduledTask) {
+	return task;
+}
+
+/** IM 能力接口的运行状态不含自动化接收对话，只在 Claw 设置页展示。 */
+function imStatusForCapability({ automationDeliveryChat: _automationDeliveryChat, ...status }: ImBridgeStatus) {
+	return status;
 }
 
 export function registerDesktopDomainProviders(
@@ -213,7 +234,7 @@ export function registerDesktopDomainProviders(
 					agentModel: config.agentModel ?? null,
 					wechatBound: config.wechat.bound,
 					feishuAppId: config.feishu.appId || null,
-					runtime: im.getStatus(),
+					runtime: imStatusForCapability(im.getStatus()),
 				};
 			},
 		}),
@@ -236,14 +257,14 @@ export function registerDesktopDomainProviders(
 				assertNotAborted(context.signal);
 				const result = await im.setConfig({ enabled });
 				if (!result.ok) throw new Error(result.error ?? "Failed to update IM config");
-				return im.getStatus();
+				return imStatusForCapability(im.getStatus());
 			},
 		}),
 		bindCapability(DOMAIN_IM_CAPABILITIES.RESTART, {
 			execute: async (_input, context) => {
 				assertNotAborted(context.signal);
 				await im.restart();
-				return im.getStatus();
+				return imStatusForCapability(im.getStatus());
 			},
 		}),
 		bindCapability(DOMAIN_IM_CAPABILITIES.SET_AGENT_MODEL, {
@@ -252,7 +273,7 @@ export function registerDesktopDomainProviders(
 				const config = im.getPublicConfig();
 				const result = await im.setConfig({ enabled: config.enabled, agentModel });
 				if (!result.ok) throw new Error(result.error ?? "Failed to set IM agent model");
-				return im.getStatus();
+				return imStatusForCapability(im.getStatus());
 			},
 		}),
 	]);
@@ -454,6 +475,27 @@ export function registerDesktopDomainProviders(
 			},
 		}),
 	]);
+	const storageUsageRegistration = registry.registerOwner(DOMAIN_STORAGE_USAGE_PROVIDER_OWNER, [
+		bindCapability(DOMAIN_STORAGE_USAGE_CAPABILITIES.SCAN, {
+			execute: async (_input, context) => {
+				assertNotAborted(context.signal);
+				return withoutExplorer(await getDesktopStorageService().scan());
+			},
+		}),
+		bindCapability(DOMAIN_STORAGE_USAGE_CAPABILITIES.GET_LAST_SCAN, {
+			execute: async (_input, context) => {
+				assertNotAborted(context.signal);
+				const scan = getDesktopStorageService().getLastScan();
+				return scan && withoutExplorer(scan);
+			},
+		}),
+		bindCapability(DOMAIN_STORAGE_USAGE_CAPABILITIES.CLEAN, {
+			execute: async ({ ids }, context) => {
+				assertNotAborted(context.signal);
+				return getDesktopStorageService().clean(ids, "agent");
+			},
+		}),
+	]);
 	const updaterRegistration = registry.registerOwner(DOMAIN_UPDATER_PROVIDER_OWNER, [
 		bindCapability(DOMAIN_UPDATER_CAPABILITIES.GET_STATE, {
 			execute: async (_input, context) => {
@@ -576,13 +618,13 @@ export function registerDesktopDomainProviders(
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.LIST_TASKS, {
 			execute: async (_input, context) => {
 				assertNotAborted(context.signal);
-				return scheduler.listTasks();
+				return (await scheduler.listTasks()).map(schedulerTaskForCapability);
 			},
 		}),
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.GET_TASK, {
 			execute: async ({ taskId }, context) => {
 				assertNotAborted(context.signal);
-				return scheduler.getTask(taskId);
+				return schedulerTaskForCapability(await scheduler.getTask(taskId));
 			},
 		}),
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.LIST_HISTORY, {
@@ -594,13 +636,13 @@ export function registerDesktopDomainProviders(
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.CREATE_TASK, {
 			execute: async ({ data }, context) => {
 				assertNotAborted(context.signal);
-				return scheduler.createTask({ ...data });
+				return schedulerTaskForCapability(await scheduler.createTask({ ...data }));
 			},
 		}),
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.UPDATE_TASK, {
 			execute: async ({ taskId, data }, context) => {
 				assertNotAborted(context.signal);
-				return scheduler.updateTask(taskId, { ...data });
+				return schedulerTaskForCapability(await scheduler.updateTask(taskId, { ...data }));
 			},
 		}),
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.DELETE_TASK, {
@@ -612,7 +654,7 @@ export function registerDesktopDomainProviders(
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.SET_ENABLED, {
 			execute: async ({ taskId, enabled }, context) => {
 				assertNotAborted(context.signal);
-				return scheduler.setEnabled(taskId, enabled);
+				return schedulerTaskForCapability(await scheduler.setEnabled(taskId, enabled));
 			},
 		}),
 		bindCapability(DOMAIN_SCHEDULER_CAPABILITIES.RUN_TASK, {
@@ -690,6 +732,7 @@ export function registerDesktopDomainProviders(
 			schedulerRegistration.dispose();
 			knowledgeRegistration.dispose();
 			updaterRegistration.dispose();
+			storageUsageRegistration.dispose();
 			downloadRegistration.dispose();
 			batchTaskRegistration.dispose();
 			quickPanelRegistration.dispose();

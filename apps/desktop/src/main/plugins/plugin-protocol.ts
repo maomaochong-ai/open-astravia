@@ -109,6 +109,7 @@ export const PLUGIN_PERMISSIONS = sdk.PLUGIN_PERMISSIONS;
 export const definePlugin = sdk.definePlugin;
 export const useActiveConversation = sdk.useActiveConversation;
 export const useConversationMessages = sdk.useConversationMessages;
+export const useGenerationMetrics = sdk.useGenerationMetrics;
 export const usePromptAttachment = sdk.usePromptAttachment;
 export const useActivityTab = sdk.useActivityTab;
 export const useBottomPanel = sdk.useBottomPanel;
@@ -143,6 +144,10 @@ export const fmtMultiplier = themeUi.fmtMultiplier;
 export const ProviderIcon = themeUi.ProviderIcon;
 export const PROVIDER_ICONS = themeUi.PROVIDER_ICONS;
 export const getProviderIcon = themeUi.getProviderIcon;
+export const MotionSelect = themeUi.MotionSelect;
+export const SettingHeading = themeUi.SettingHeading;
+export const SettingRow = themeUi.SettingRow;
+export const SettingSection = themeUi.SettingSection;
 export const SegmentedControl = themeUi.SegmentedControl;
 `);
 	}
@@ -221,12 +226,15 @@ export const Spin = ui.Spin;
 export const StepSlider = ui.StepSlider;
 export const Switch = ui.Switch;
 export const TEXTAREA_FILL_CLASS = ui.TEXTAREA_FILL_CLASS;
+export const ColorPickerPanel = ui.ColorPickerPanel;
+export const ColorSwatchPicker = ui.ColorSwatchPicker;
+export const Stepper = ui.Stepper;
+export const useInButtonGroup = ui.useInButtonGroup;
 export const cn = ui.cn;
 `);
 	}
 	return new Response("Not found", { status: 404 });
 }
-
 /**
  * registerSchemesAsPrivileged 整个进程只能调用一次，
  * 故此处只导出特权声明，由 main.ts 合并所有自定义 scheme 统一注册。

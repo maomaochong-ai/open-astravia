@@ -88,7 +88,7 @@ Examples:
   npx @astravia-org/plugin-cli reload demo
   npx @astravia-org/plugin-cli docs
   npx @astravia-org/plugin-cli init --id my-plugin --name "My Plugin"
-  npx @astravia-org/plugin-cli init hub --name my-market --repository https://github.com/me/my-market --min-app-version 0.55.0
+  npx @astravia-org/plugin-cli init hub --name my-market --repository https://github.com/me/my-market --min-app-version 0.6.35
   npx @astravia-org/plugin-cli watch          # 让宿主改从工程目录加载，改完即生效
   npx @astravia-org/plugin-cli uninstall      # 卸载当前插件工程对应的插件
   npx @astravia-org/plugin-cli sync           # 在市场仓库根对账 .astravia/marketplace.json

@@ -293,7 +293,7 @@ export function initHubRepository(input: InitHubInput): InitHubResult {
 	}
 	if (repository.protocol !== "https:") throw new Error("Repository URL must use https://");
 	if (!APP_VERSION_PATTERN.test(input.minAppVersion)) {
-		throw new Error(`Invalid --min-app-version ${JSON.stringify(input.minAppVersion)}: expected a version like 0.55.0`);
+		throw new Error(`Invalid --min-app-version ${JSON.stringify(input.minAppVersion)}: expected a version like 0.6.35`);
 	}
 
 	const root = resolve(input.targetDir);

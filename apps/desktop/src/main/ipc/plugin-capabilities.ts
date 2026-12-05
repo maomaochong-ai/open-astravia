@@ -626,6 +626,15 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DOWNLOAD_CANCEL, (_event, sessionId: unknown, id: unknown) =>
 		adapter.cancelDownload(requireString(sessionId, "sessionId"), requireString(id, "id")),
 	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_SCAN, (_event, sessionId: unknown) =>
+		adapter.scanStorageUsage(requireString(sessionId, "sessionId")),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_LAST_SCAN_GET, (_event, sessionId: unknown) =>
+		adapter.getLastStorageScan(requireString(sessionId, "sessionId")),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.STORAGE_USAGE_CLEAN, (_event, sessionId: unknown, ids: unknown) =>
+		adapter.cleanStorageUsage(requireString(sessionId, "sessionId"), requireStringArray(ids, "ids")),
+	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.UPDATER_STATE_GET, (_event, sessionId: unknown) =>
 		adapter.getUpdaterState(requireString(sessionId, "sessionId")),
 	);

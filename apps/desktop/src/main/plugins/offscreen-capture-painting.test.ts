@@ -5,6 +5,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
+	screen: { getPrimaryDisplay: () => ({ scaleFactor: 2 }) },
 	BrowserWindow: class {
 		webContents = {
 			loadURL: vi.fn(async () => undefined),
@@ -15,6 +16,7 @@ vi.mock("electron", () => ({
 				toPNG: () => Buffer.from("png"),
 			})),
 			stopPainting: vi.fn(),
+			setZoomFactor: vi.fn(),
 			on: vi.fn(),
 		};
 		loadURL = this.webContents.loadURL;

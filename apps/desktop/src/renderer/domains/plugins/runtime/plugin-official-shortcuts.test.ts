@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CUSTOMIZABLE_SHORTCUT_ACTIONS } from "../../../../shared/shortcuts";
 import { createOfficialShortcutsApi } from "./plugin-official-shortcuts.js";
 
 afterEach(() => {
@@ -32,18 +33,15 @@ describe("createOfficialShortcutsApi", () => {
 		const assertOfficial = vi.fn();
 		const api = createOfficialShortcutsApi(assertOfficial, "capability-session");
 
-		expect(api.listAvailableActions()).toEqual([
-			{ id: "new-session", defaultShortcut: "mod+n" },
-			{ id: "open-project", defaultShortcut: "mod+o" },
-			{ id: "open-settings", defaultShortcut: "mod+," },
-			{ id: "open-command-menu", defaultShortcut: "mod+k" },
-			{ id: "save-file", defaultShortcut: "mod+s" },
-			{ id: "zoom-in", defaultShortcut: "mod+=" },
-			{ id: "zoom-out", defaultShortcut: "mod+-" },
-			{ id: "zoom-reset", defaultShortcut: "mod+0" },
-			{ id: "steer-message", defaultShortcut: "mod+enter" },
-			{ id: "toggle-plan-mode", defaultShortcut: "shift+tab" },
-		]);
+		// 目录由本地 CUSTOMIZABLE_SHORTCUT_ACTIONS 定义，测试直接对照它：写死一份清单会在加新动作时变成假红。
+		// 固定的工作空间切换键（Ctrl+1~9）不在插件可见目录里。
+		const actions = api.listAvailableActions();
+		expect(actions).toEqual(
+			CUSTOMIZABLE_SHORTCUT_ACTIONS.map((action) => ({ id: action.id, defaultShortcut: action.defaultShortcut })),
+		);
+		// 已知的默认值抽一条盯住：命令面板是 mod+t。
+		expect(actions).toContainEqual({ id: "open-command-menu", defaultShortcut: "mod+t" });
+		expect(actions.some((action) => action.id.startsWith("switch-space-"))).toBe(false);
 		await expect(api.get()).resolves.toEqual(settings);
 		await expect(api.setBinding("new-session", "mod+shift+n")).resolves.toEqual({ bindings: [] });
 		await expect(api.resetBinding("new-session")).resolves.toEqual({ bindings: [], shortcut: "mod+n" });

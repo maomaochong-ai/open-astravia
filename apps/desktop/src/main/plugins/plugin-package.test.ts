@@ -1,7 +1,14 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import AdmZip from "adm-zip";
 import { describe, expect, it } from "vitest";
 import type { InstalledPlugin, PluginManifest } from "../../preload/api-types/plugins.js";
-import { createInstalledPluginFromManifest, readPluginManifestFromArchive } from "./plugin-package.js";
+import {
+	createInstalledPluginFromManifest,
+	readPluginLocales,
+	readPluginManifestFromArchive,
+} from "./plugin-package.js";
 
 const manifest: PluginManifest = {
 	id: "demo",
@@ -119,5 +126,44 @@ describe("readPluginManifestFromArchive", () => {
 		archive.addFile("other/readme.md", Buffer.from("unexpected second root"));
 
 		expect(() => readPluginManifestFromArchive(archive.toBuffer())).toThrow("plugin.json not found");
+	});
+});
+
+describe("readPluginLocales", () => {
+	const logger = { warn: () => {} };
+
+	function pluginDirWithLocales(files: Record<string, string>): string {
+		const dir = mkdtempSync(join(tmpdir(), "plugin-locales-"));
+		mkdirSync(join(dir, "locales"));
+		for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, "locales", name), content);
+		return dir;
+	}
+
+	it("带 UTF-8 BOM 的语言包照样能读，不会让整份 %key% 原样泄漏到界面", () => {
+		// 编辑器另存为 UTF-8 with BOM 很常见；JSON.parse 不认 BOM，一旦整个文件被跳过，
+		// 插件清单里的 %agent.designer.name% 就会原样渲染给用户。
+		const dir = pluginDirWithLocales({
+			"zh.json": `\uFEFF${JSON.stringify({ "agent.designer.name": "设计师" })}`,
+		});
+
+		expect(readPluginLocales(dir, logger)).toEqual({ zh: { "agent.designer.name": "设计师" } });
+	});
+
+	it("正常语言包按语言分组成扁平 key → 文案", () => {
+		const dir = pluginDirWithLocales({
+			"zh.json": JSON.stringify({ a: "甲" }),
+			"en.json": JSON.stringify({ a: "A" }),
+		});
+
+		expect(readPluginLocales(dir, logger)).toEqual({ zh: { a: "甲" }, en: { a: "A" } });
+	});
+
+	it("非字符串值与损坏的 JSON 不会拖垮其他语言包", () => {
+		const dir = pluginDirWithLocales({
+			"zh.json": JSON.stringify({ a: "甲", bad: 1 }),
+			"en.json": "{ not json",
+		});
+
+		expect(readPluginLocales(dir, logger)).toEqual({ zh: { a: "甲" } });
 	});
 });

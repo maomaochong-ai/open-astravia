@@ -143,6 +143,9 @@ describe("PluginCapabilityAdapter community plugins", () => {
 		expect(() => adapter.getShortcutSettings(sessionId)).toThrowError(
 			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
 		);
+		expect(() => adapter.cleanStorageUsage(sessionId, ["npm-cache:a"])).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
+		);
 		expect(() => adapter.listDownloads(sessionId)).toThrowError(
 			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
 		);

@@ -6,6 +6,7 @@ import type {
 	ConversationState,
 	CreateSessionOptions,
 	Disposable,
+	GenerationMetricsSnapshot,
 	OcrProgress,
 	OcrProviderRegistration,
 	OcrProviderResult,
@@ -29,6 +30,7 @@ import type {
 } from "@astravia-org/plugin-sdk";
 import { __setPluginHostBridge, PluginAppActionError } from "@astravia-org/plugin-sdk";
 import { useSidebarState } from "@shared/app-shell/sidebar-state";
+import type { ChatConversationItem } from "@shared/store/atoms";
 import {
 	activeSessionAtom,
 	activeSessionCwdAtom,
@@ -45,8 +47,9 @@ import {
 	sessionExecutionModeAtom,
 } from "@shared/store/atoms";
 import { getDefaultStore, useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { PluginModelPicker } from "./PluginModelPicker";
+import { GenerationMetricsHub } from "./plugin-generation-metrics.js";
 import { pluginHandlerGenerationKey as handlerKey } from "./plugin-handler-generation-key.js";
 import {
 	getPluginHostBridgeRuntimeState,
@@ -104,6 +107,14 @@ function createAgentActions(): {
 
 type Listener = (event: ConversationEvent) => void;
 const listeners = runtimeState.conversationListeners;
+
+// 生成指标与事件桥同源（同一个 session.subscribe），单独挂一个全局键，HMR 重新求值模块时不丢读数。
+const GENERATION_METRICS_KEY = "__astraviaPluginGenerationMetricsHub_v1";
+const generationMetrics: GenerationMetricsHub = (() => {
+	const holder = globalThis as unknown as Record<string, GenerationMetricsHub | undefined>;
+	holder[GENERATION_METRICS_KEY] ??= new GenerationMetricsHub();
+	return holder[GENERATION_METRICS_KEY];
+})();
 
 function emit(event: ConversationEvent): void {
 	for (const listener of listeners) {
@@ -251,9 +262,13 @@ function startTranslator(): void {
 		runtimeState.currentConversationUnsubscribe?.();
 		runtimeState.currentConversationUnsubscribe = null;
 		emit({ type: "conversation-changed", conversation: snapshot() });
+		generationMetrics.setActiveSession(runtimeId);
 		if (!runtimeId) return;
 		void window.astravia.session
-			.subscribe(runtimeId, translate)
+			.subscribe(runtimeId, (event) => {
+				generationMetrics.handle(runtimeId, event);
+				translate(event);
+			})
 			.then((unsub) => {
 				// The active session may have changed again before subscribe resolved.
 				if (runtimeState.currentRuntimeId === runtimeId) runtimeState.currentConversationUnsubscribe = unsub;
@@ -767,6 +782,26 @@ const conversation: PluginConversationApi = {
 		const active = store.get(activeSessionAtom);
 		if (active?.runtimeId) await window.astravia.session.abort(active.runtimeId);
 	},
+	getGenerationMetrics: (): GenerationMetricsSnapshot => generationMetrics.getSnapshot(),
+	onGenerationMetrics: (listener: (snapshot: GenerationMetricsSnapshot) => void): Disposable => {
+		const unsubscribe = generationMetrics.subscribe(listener);
+		// 与 on() 一样订阅即回放：插件 activate 时这一轮可能早就在生成了。
+		let disposed = false;
+		void Promise.resolve().then(() => {
+			if (disposed) return;
+			try {
+				listener(generationMetrics.getSnapshot());
+			} catch (error) {
+				console.error("Plugin generation metrics listener threw", error);
+			}
+		});
+		return {
+			dispose: () => {
+				disposed = true;
+				unsubscribe();
+			},
+		};
+	},
 	on: (listener: Listener): Disposable => {
 		listeners.add(listener);
 		// 订阅即回放一次当前会话状态：插件在 activate 里订阅时，本轮的
@@ -803,17 +838,45 @@ function useActiveConversation(): ConversationState {
 	return useMemo(() => ({ id, cwd, sessionPath, model, isStreaming }), [id, cwd, sessionPath, model, isStreaming]);
 }
 
+/**
+ * 对话流里没变的消息保持同一个对象，这里按对象缓存映射结果：流式输出时每次更新只重算
+ * 正在变的那一条，而不是把整段历史（连同工具调用）重扇一遍。
+ */
+const pluginMessageCache = new WeakMap<object, ConversationMessage>();
+
+export function toPluginConversationMessage(message: ChatConversationItem): ConversationMessage | null {
+	if (message.kind === "event") return null;
+	const cached = pluginMessageCache.get(message);
+	if (cached) return cached;
+	const toolNames =
+		message.kind === "agent"
+			? [...new Set(message.blocks.flatMap((block) => (block.type === "tool_call" ? [block.toolName] : [])))]
+			: [];
+	const mapped: ConversationMessage = {
+		id: message.id,
+		role: message.role,
+		text: message.text ?? "",
+		timestamp: message.timestamp,
+		...(toolNames.length > 0 ? { toolNames } : {}),
+	};
+	pluginMessageCache.set(message, mapped);
+	return mapped;
+}
+
 function useConversationMessages(): ConversationMessage[] {
 	const messages = useAtomValue(chatMessagesAtom);
 	return useMemo(
 		() =>
-			messages.flatMap((message) =>
-				message.kind === "event"
-					? []
-					: [{ id: message.id, role: message.role, text: message.text ?? "", timestamp: message.timestamp }],
-			),
+			messages.flatMap((message) => {
+				const mapped = toPluginConversationMessage(message);
+				return mapped ? [mapped] : [];
+			}),
 		[messages],
 	);
+}
+
+function useGenerationMetrics(): GenerationMetricsSnapshot {
+	return useSyncExternalStore(generationMetrics.subscribe, generationMetrics.getSnapshot);
 }
 
 function usePromptAttachment(): PluginPromptAttachment | null {
@@ -828,6 +891,7 @@ function useLocale(): string {
 export const pluginHostBridge: PluginHostBridge = {
 	useActiveConversation,
 	useConversationMessages,
+	useGenerationMetrics,
 	usePromptAttachment,
 	useLocale,
 	useSidebarState,

@@ -245,8 +245,46 @@ export interface PluginFilePreviewContribution {
  */
 /** Host residency policy for an activity-panel tab. */
 export type PluginActivityTabRetention = "active-only" | "warm" | "pinned";
+/**
+ * 活动面板标签卡此刻所在的工作空间。`cwd` 与面板自己的作用域一致（项目详情页是项目根，
+ * 会话页是会话 cwd），插件据此判断这个工作空间该不该出现自己的标签卡。
+ */
+export interface PluginActivityTabScope {
+	readonly cwd: string | null;
+}
+
+/**
+ * 一帧的标签卡状态，由 {@link PluginActivityTabContribution.useMeta} 按当前工作空间返回。
+ * 只影响「在不在栏上」这类摆放语义；名字与图标仍以注册时声明为默认值。
+ */
+export interface PluginActivityTabMeta {
+	/** 覆盖注册时的 label（已本地化）；省略时用注册值。 */
+	readonly label?: string;
+	/** 覆盖注册时的 icon；省略时用注册值。 */
+	readonly icon?: ReactNode;
+	/** 标签卡角标；0 / 省略表示不显示。 */
+	readonly badge?: number;
+	/**
+	 * 固定上栏：只要本帧返回的 meta 非空且 `pinned` 为 true，标签卡就一直在标签栏里，
+	 * 用户无法用减号移除，也不受「+」可添加池与历史隐藏记录左右。
+	 * 省略 = 按用户的上栏记录 / `initiallyVisible` 决定，用户仍可移除。
+	 */
+	readonly pinned?: boolean;
+}
+
+/** {@link PluginActivityTabContribution.useMeta} 的返回：null = 本帧不进入候选。 */
+export type PluginActivityTabMetaResult = PluginActivityTabMeta | null;
+
 
 export interface PluginActivityTabContribution {
+	/**
+	 * 这张卡需要的面板宽度：像素值，或 `"max"`（跟随窗口拉满）。画布、预览这类宽内容卡声明它。
+	 *
+	 * 面板宽度按选中的标签卡决定：声明了 `defaultWidth` 的卡用它自己的宽度，用户在它上面拖出的
+	 * 宽度也只记在这张卡上；没声明的卡共用用户给普通卡定的宽度（默认 360）。用户拖过就以用户为准，
+	 * 双击分隔条回到这里声明的值。Plugin API `^2.14.0`；旧宿主忽略。
+	 */
+	defaultWidth?: number | "max";
 	/**
 	 * 标签栏上的默认相对位置，越小越靠前；缺省 100（排在全部内置标签卡之后）。
 	 *
@@ -289,6 +327,14 @@ export interface PluginActivityTabContribution {
 	 * maps to `"pinned"`; `false` maps to `"active-only"`.
 	 */
 	keepAliveWhenAvailable?: boolean;
+	/**
+	 * 按当前工作面决定这一帧的 meta：返回 `null` 表示本帧不进入候选（既不上栏，也不在
+	 * 「+」里），返回 `{ pinned: true }` 表示固定上栏且不可移除。
+	 *
+	 * 这是一个 **React hook**：宿主每次解析标签栏时按「已注册定义」各调用一次。约束：
+	 * 渲染期必须是纯计算，探测一类的异步工作放进 `useEffect`；抛错与 `null` 同效。
+	 */
+	useMeta?: (scope: PluginActivityTabScope) => PluginActivityTabMetaResult;
 }
 
 /**
@@ -334,6 +380,11 @@ export interface PluginActivityTabTargetOptions {
 	 * navigation change cannot redirect the command to another conversation.
 	 */
 	cwd?: string;
+	/**
+	 * 触发本次命令的会话 id（工具 handler 传 `session.id`）。宿主据此判断请求来自后台会话时
+	 * 只上栏、不抢前台面板（Plugin API `^2.14.0`）。用户点击触发的调用不传。
+	 */
+	sessionId?: string;
 }
 
 /** Options for {@link PluginUiApi.openActivityTab}. */
@@ -620,20 +671,74 @@ export interface PluginNewSessionContextContribution {
 }
 
 /**
- * 顶栏动作的下拉菜单项。点击一项执行 `onSelect` 并关闭菜单。
+ * 菜单项的类型。省略即普通命令项；其余类型让「列表就是状态」的场景（分支列表、开关、
+ * 加载中、空态）不必退化成纯文字：
+ * - `checkbox` / `radio`：`checked` 决定勾选标记，点它触发 `onSelect` 后菜单不自动关；
+ * - `label`：分组标题，不可点；
+ * - `loading` / `empty`：占位行，自动禁用、不可点；
+ * - `submenu`：`children` 是下一级菜单项（只支持一层）。
  */
+export type PluginHeaderActionMenuItemKind =
+	| "item"
+	| "checkbox"
+	| "radio"
+	| "label"
+	| "loading"
+	| "empty"
+	| "submenu";
+
+/** 顶栏动作的下拉菜单项。点击一项执行 `onSelect` 并关闭菜单（`checkbox` / `radio` 例外）。 */
 export interface PluginHeaderActionMenuItem {
 	/** 项在菜单内唯一的 id。 */
 	id: string;
+	/** 默认 `item`。 */
+	kind?: PluginHeaderActionMenuItemKind;
 	label: string;
-	/** 菜单项前的图标，16px 方框内显示。 */
+	/** 菜单项前的图标，16px 方框内显示。`checkbox` / `radio` 已选中时换成勾选标记。 */
 	icon?: ReactNode;
-	onSelect: () => void;
+	/** `submenu` 且给了 `children` 时可省略。 */
+	onSelect?: () => void;
+	/** `submenu` 的下一级菜单项。 */
+	children?: readonly PluginHeaderActionMenuItem[];
+	/** `checkbox` / `radio` 是否已选中。 */
+	checked?: boolean;
 	disabled?: boolean;
+	/** 禁用原因：禁用时排在 `title` 之前显示，用户才知道为什么点不了。 */
+	disabledReason?: string;
 	/** 危险操作（红色）。 */
 	destructive?: boolean;
 	/** 在这一项之前画一条分隔线。 */
 	separatorBefore?: boolean;
+}
+
+/** 角标与图标的语义色，跟随宿主主题；`neutral` 为默认。 */
+export type PluginHeaderActionTone = "neutral" | "info" | "success" | "warning" | "danger";
+
+/** 气泡尺寸：`sm` 约 16rem，`md`（默认）约 24rem，`lg` 约 32rem。 */
+export type PluginHeaderActionPopoverSize = "sm" | "md" | "lg";
+
+/** 气泡的容器形态：默认 `popover`；需要专注的界面用 `dialog`。 */
+export type PluginHeaderActionPopoverHost = "popover" | "dialog";
+
+/** 气泡声明：直接给组件，或给组件加容器参数。 */
+export type PluginHeaderActionPopover =
+	| ComponentType<PluginHeaderActionPopoverProps>
+	| {
+			component: ComponentType<PluginHeaderActionPopoverProps>;
+			size?: PluginHeaderActionPopoverSize;
+			host?: PluginHeaderActionPopoverHost;
+			title?: string;
+	  };
+
+/** 顶栏动作可以出现的页面。 */
+export type PluginHeaderActionSurface = "conversation" | "new-session";
+
+/** 顶栏动作此刻能拿到的上下文：它在哪个页面、当前工作目录是什么。 */
+export interface PluginHeaderActionContext {
+	/** 当前页面。`conversation` = 会话页；`new-session` = 新会话页。 */
+	surface: PluginHeaderActionSurface;
+	/** 当前工作目录；没有项目（例如空白新会话）时为 `null`。 */
+	cwd: string | null;
 }
 
 /** 顶栏动作气泡里的内容组件拿到的 props。 */
@@ -666,6 +771,25 @@ export interface PluginHeaderActionState {
 	/** 选中态（例如面板已打开）。 */
 	active?: boolean;
 	disabled?: boolean;
+	/** 禁用原因：禁用时替代 `title` 显示，用户才知道为什么点不了。 */
+	disabledReason?: string;
+	/** 角标与图标的语义色，默认 `neutral`。 */
+	tone?: PluginHeaderActionTone;
+	/**
+	 * 图标右侧的文字，用于「状态本身就是文字」的动作（分支名、当前模型、同步落后数）。
+	 * 最长 24 字；顶栏有位置时显示，被收纳、页头挤窄、顶栏超过 4 格时自动退回纯图标
+	 * （`labelRole: "readout"` 不受 4 格限制，见下）。
+	 */
+	label?: string;
+	/**
+	 * 文字的角色。默认 `"caption"`：文字是按钮名称的补充，顶栏超过 4 格时收起。
+	 * `"readout"`：文字就是要展示的、随时间变化的状态值（如 `≈123 tok/s`），顶栏超过 4 格时仍显示，
+	 * 被 `promoteWhenActive` 露出时也显示；被收纳或页头挤窄时照样只剩图标，所以读数仍要写进 `title`。
+	 * 只给读数用，命令名称不要标成 readout。Plugin API `^2.13.0`；旧宿主忽略此字段，表现与 `"caption"` 相同。
+	 */
+	labelRole?: "caption" | "readout";
+	/** 选中态时即使被收纳也要在活动面板开关左侧露出来。 */
+	promoteWhenActive?: boolean;
 	/** 点击直接执行。 */
 	onClick?: () => void;
 	/** 点击向下弹出下拉菜单。 */
@@ -674,7 +798,7 @@ export interface PluginHeaderActionState {
 	 * 点击弹出气泡，内容是你自己的组件。气泡的背景、圆角、投影由宿主固定，宽高随内容自适应；
 	 * 被收纳时它会在收纳托盘里**内联展开**（宽约 260px），内容请能在这个宽度下正常显示。
 	 */
-	popover?: ComponentType<PluginHeaderActionPopoverProps>;
+	popover?: PluginHeaderActionPopover;
 }
 
 /**
@@ -688,7 +812,7 @@ export interface PluginHeaderActionState {
  * - 新装插件的动作：顶栏还有空位就排进去，否则进收纳，不会挤走用户已有的布局。
  * 所以插件**不能**假定自己一定在顶栏上，也不能依赖相邻的是谁。
  *
- * 当前仅出现在会话页。
+ * 默认出现在会话页与新会话页；`surfaces` 可收窄。
  */
 export interface PluginHeaderActionContribution {
 	/** 贡献 id，在本插件内唯一，最长 64 字符。用户的布局按 `${插件 id}:${id}` 记忆，请不要随意改名。 */
@@ -698,6 +822,13 @@ export interface PluginHeaderActionContribution {
 	 * 同值按插件 id、贡献 id 稳定排序。
 	 */
 	order?: number;
+	/** 能出现在哪些页面；省略 = 会话页 + 新会话页。 */
+	surfaces?: readonly PluginHeaderActionSurface[];
+	/**
+	 * 用户还没调整过布局时的偏好：`prefer` 表示优先上顶栏（「我在哪个分支」这类信息藏在收纳里等于没有）。
+	 * 仍然受 7 格上限与用户布局约束。
+	 */
+	pin?: "prefer";
 	/**
 	 * 返回动作此刻的声明，返回 `null` 表示当前不适用（例如没有项目目录），宿主不显示也不占位。
 	 *
@@ -708,7 +839,7 @@ export interface PluginHeaderActionContribution {
 	 * - 抛错只会让这一项消失（错误边界隔离），不会影响其它动作；
 	 * - 每次渲染都可以返回新对象，宿主不依赖引用相等。
 	 */
-	useAction: () => PluginHeaderActionState | null;
+	useAction: (context: PluginHeaderActionContext) => PluginHeaderActionState | null;
 }
 
 /**
@@ -880,7 +1011,14 @@ export interface PluginUiApi {
 	 * 时生效（避免 activate 重放覆盖用户手拖的宽度）；这个是命令式的，每次调用都
 	 * 生效，供插件在自己的标签卡被激活、进入某种视图时按需调整。用户随后仍可拖动。
 	 */
-	setActivityPanelWidth(width: number | "max"): void;
+	setActivityPanelWidth(width: number | "max", options?: PluginActivityTabTargetOptions): void;
+	/**
+	 * 这个会话此刻是否在用户眼前：普通会话就是正在显示的那一个，团队会话里任一成员都算。
+	 * 传工具 handler 上下文里的 `session.id`。用来决定一个工具的副作用该不该落到用户
+	 * 眼前的界面上（例如把画布切到刚建好的设计），同时跑着几个会话时尤其要分清。
+	 * Plugin API `^2.14.0`；旧宿主没有这个方法，调用前先判断是否存在。
+	 */
+	isSessionInView?(sessionId: string): boolean;
 	/**
 	 * Bind or clear plugin-owned context for outgoing prompts. The host renders
 	 * its label/icon and carries a structured `context` as a versioned snapshot.

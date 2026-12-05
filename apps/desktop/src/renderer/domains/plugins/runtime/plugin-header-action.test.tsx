@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import type { InstalledPlugin } from "@preload/api";
 import { activeSessionAtom } from "@shared/store/chat-atoms";
 import { pluginHeaderActionsAtom } from "@shared/store/plugin-atoms";
@@ -8,7 +8,7 @@ import { act, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
-import { headerActionLayoutAtom } from "@domains/header-actions/layout-store";
+import { headerActionLayoutAtomFor } from "@domains/header-actions/layout-store";
 import { pluginHostBridge } from "./plugin-host-bridge";
 import { PluginLocalContributions } from "./plugin-local-contributions";
 import { createPluginUiApi } from "./plugin-ui-context";
@@ -97,7 +97,7 @@ describe("ConversationHeaderActions", () => {
 	) {
 		const store = createStore();
 		store.set(pluginHeaderActionsAtom, actions as never);
-		store.set(headerActionLayoutAtom, saved as never);
+		store.set(headerActionLayoutAtomFor("conversation"), saved as never);
 		const app = document.createElement("div");
 		document.body.append(app);
 		await act(async () => {
@@ -288,7 +288,7 @@ describe("ConversationHeaderActions", () => {
 		const session = { cwd: "/work/demo", sessionPath: "/work/demo/.astravia/demo.jsonl", runtimeId: "rt-1" };
 		store.set(activeSessionAtom, session as never);
 		store.set(pluginHeaderActionsAtom, [action("conv", hook)] as never);
-		store.set(headerActionLayoutAtom, { top: [], tray: [] } as never);
+		store.set(headerActionLayoutAtomFor("conversation"), { top: [], tray: [] } as never);
 		const app = document.createElement("div");
 		document.body.append(app);
 		await act(async () => {

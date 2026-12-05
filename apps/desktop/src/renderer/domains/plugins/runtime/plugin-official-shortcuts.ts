@@ -1,5 +1,5 @@
 import type { PluginOfficialApi } from "@astravia-org/plugin-sdk";
-import { SHORTCUT_ACTIONS } from "../../../../shared/shortcuts";
+import { CUSTOMIZABLE_SHORTCUT_ACTIONS } from "../../../../shared/shortcuts";
 
 export function createOfficialShortcutsApi(
 	assertOfficial: () => void,
@@ -9,7 +9,7 @@ export function createOfficialShortcutsApi(
 	return {
 		listAvailableActions: () => {
 			assertOfficial();
-			return SHORTCUT_ACTIONS.map((action) => ({
+			return CUSTOMIZABLE_SHORTCUT_ACTIONS.map((action) => ({
 				id: action.id,
 				defaultShortcut: action.defaultShortcut,
 			}));

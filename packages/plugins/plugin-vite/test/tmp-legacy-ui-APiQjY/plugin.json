@@ -1,0 +1,1 @@
+{"id":"legacy-ui-fixture","name":"Legacy UI fixture","version":"0.1.0","pluginApiVersion":"^2.0.0","entry":"dist/mf-manifest.json","moduleFederation":{"remoteName":"legacy_ui_fixture","expose":"./plugin"},"permissions":[]}

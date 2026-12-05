@@ -50,4 +50,41 @@ describe("installPluginHostShim", () => {
 		installPluginHostShim();
 		expect(globalThis.__ASTRAVIA_PLUGIN_HOST__?.themeUiPlugin.ModelSelectorView).toBeDefined();
 	});
+
+	/*
+	 * `theme-ui-plugin` 的导出是手写清单，必须与 theme-ui/src/plugin-ui 的运行时导出一一对应。
+	 * 漏一个不会报类型错，只会在插件加载时抛 "does not provide an export named X"，
+	 * 整个插件（连同它的面板）静默消失——`SegmentedControl` 就这样让 git 面板整块不见了。
+	 */
+	it("theme-ui-plugin shim 列出的每个导出都能解析", () => {
+		installPluginHostShim();
+		const source = readFileSync(PROTOCOL_SOURCE, "utf-8");
+		const block = source.match(/moduleName === "theme-ui-plugin"[\s\S]*?`([\s\S]*?)`/);
+		expect(block, "未找到 theme-ui-plugin 的 shim 代码块").not.toBeNull();
+
+		const exported = [...(block?.[1] ?? "").matchAll(/export const (\w+) = themeUi\.(\w+);/g)];
+		// 解析必须真的抓到东西，否则正则失效会让这条测试变成空跑。
+		expect(exported.length).toBeGreaterThan(5);
+
+		const themeUi = globalThis.__ASTRAVIA_PLUGIN_HOST__?.themeUiPlugin as Record<string, unknown> | undefined;
+		for (const [, localName, sourceName] of exported) {
+			expect(themeUi?.[sourceName], `themeUi.${sourceName}（shim 里的 ${localName}）不存在`).toBeDefined();
+		}
+	});
+
+	it("plugin-ui 的每个运行时导出都进了 shim，否则插件加载会直接失败", () => {
+		const source = readFileSync(PROTOCOL_SOURCE, "utf-8");
+		const block = source.match(/moduleName === "theme-ui-plugin"[\s\S]*?`([\s\S]*?)`/);
+		const listed = new Set(
+			[...(block?.[1] ?? "").matchAll(/export const \w+ = themeUi\.(\w+);/g)].map((match) => match[1]),
+		);
+
+		const themeUi = globalThis.__ASTRAVIA_PLUGIN_HOST__?.themeUiPlugin as Record<string, unknown> | undefined;
+		// 只比较运行时可导出的值（函数/对象/常量），类型导出在运行时不存在。
+		const runtimeExports = Object.keys(themeUi ?? {}).filter((key) => key !== "default");
+		expect(runtimeExports.length).toBeGreaterThan(5);
+		for (const name of runtimeExports) {
+			expect(listed.has(name), `plugin-ui 导出了 ${name}，但 theme-ui-plugin shim 没列——插件会加载失败`).toBe(true);
+		}
+	});
 });

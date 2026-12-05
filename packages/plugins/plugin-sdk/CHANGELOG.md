@@ -4,6 +4,21 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
+- 离屏截图新增 `pixelRatio`：期望的设备像素比（只升不降，上限 4）。此前离屏窗口只能按显示器缩放出图，要更锐的交付图（放大合成的渲染图）只能退回 html-to-image 这类 DOM 克隆方案，既会出现克隆重排导致的多余换行，又依赖插件渲染进程不被节流——应用退到后台就截不动。宿主用窗口与页面缩放同时放大实现，页面布局与不传时一致，实际倍率看结果的 `scaleFactor`。旧宿主忽略这个字段、照常按显示器缩放出图，不需要为它提高 `pluginApiVersion` 下限。
+
+- 顶栏动作新增 `labelRole: "readout"`，需要 Plugin API `^2.13.0`：把 `label` 标成读数（tok/s、费用这类随时间变化的状态值）后，顶栏超过 4 格时文字仍显示，被 `promoteWhenActive` 露出时也显示，并用等宽数字渲染。此前顶栏一过 4 格所有文字一起收起，读数只剩图标，按钮就失去了意义。收纳和页头挤窄时仍只剩图标，读数照旧要写进 `title`。旧宿主忽略这个字段，不需要为它提高 `pluginApiVersion` 下限。
+
+- `openActivityTab` 与 `setActivityPanelWidth` 新增 `sessionId`，需要 Plugin API `^2.14.0`：工具 handler 传入 `session.id` 后，请求来自后台会话时宿主只把标签卡上到那个会话的标签栏，不在用户正在看的会话里打开面板、切走标签卡、拉宽。不传 `sessionId` 的调用（用户点击触发的打开）行为不变；旧宿主忽略这个字段、照常立即打开。
+
+- 新增 `ui.isSessionInView(sessionId)`，需要 Plugin API `^2.14.0`：查询某个会话此刻是否在用户眼前（普通会话即正在显示的那一个，团队会话含全部成员），供工具决定副作用该不该落到用户眼前的界面上。方法是可选的，旧宿主上不存在，调用前先判断。
+
+- 新增生成指标，需要 Plugin API `^2.12.0`：`useGenerationMetrics()` hook，以及 `ctx.conversation.getGenerationMetrics()` / `onGenerationMetrics()`。快照给出当前活动会话的阶段（等待首字 / 思考 / 正文 / 工具参数 / 两次调用之间）、本次模型调用与本轮的首字延迟、输出 token、tok/s 和 provider 报回的用量。此前插件只能从 `message-updated` 的正文增量数字符、自己打时间戳：思考和工具参数的生成期间收不到任何事件，量到的是跨进程派发的节奏，字符换算 token 在中英文之间能差好几倍，不同插件各算各的。现在时间戳取自运行时、token 取自 provider，生成中的估算值带 `estimated: true`，结束后换成真实值，口径写在 `docs/plugin/conversation-and-agent.md#生成指标`。
+  - 实时读数用 `recentTokensPerSecond`（最近 2 秒）：首字以来的平均速度生成越久越迟钝，模型停顿时也只会慢慢下降，做不了实时表。生成中宿主即使没有新事件也按 250ms 心跳重算，停顿时近期速度会降到 0；快照带 `sampledAt` 与 `lastTokenAt`，用同一时钟算停顿时长。
+  - 新权限 `agent.session.metrics`：只读速度与用量，看不到对话内容，安装时给用户的提示也是这个意思；已声明 `agent.session.read` 的插件不必再加。
+  - 用 `useGenerationMetrics` 的插件要声明 `^2.12.0`：插件运行时 import 的是宿主的 SDK 模块，旧宿主没有这个导出，插件会整个加载失败。要兼容旧宿主只能用命令式方法，并先判断它是否存在。团队会话和没有活动会话时为 `supported: false`。
+
+- 顶栏动作可自定义声明：`useAction` 的返回值多了 `label`（图标右侧的文字）、`tone`（角标的语义色）、`disabledReason`（禁用原因）与 `promoteWhenActive`（选中时即使被收纳也露出来）；`menuItems` 支持 `checkbox` / `radio` / `label` / `loading` / `empty` / `submenu` 六种类型，`popover` 可给 `size` 与 `host: "dialog"`，贡献本身可声明 `surfaces` 与 `pin: "prefer"`。需要 Plugin API `^2.11.0`。
+
 ## [0.3.13] — 2026-11-15
 
 - 新增 `ModelPicker` 组件：宿主渲染的模型选择器，与会话输入栏右下角、知识库设置等处是同一个组件、同一份模型清单（含登录后的云端目录、收藏、推理档位与主题定制）。插件只传受控的 `value` / `onChange`，可选 `reasoning`、`emptyOption`、`defaultModelKey`、`autoSelectDefault`、`variant`、`menuClassName`（选择器放在层级更高的浮层里时抬高菜单）。不需要权限，也不需要 `hostThemeUi`；此前插件只能自己调 `official.models.list()` / `ctx.ai.listModels()` 再拼 `ModelSelectorView` 或原生 `<select>`，字段不全且不会随宿主目录更新。需要 Desktop 0.5.94+，`PluginHostBridge` 相应新增 `ModelPicker`。

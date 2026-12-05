@@ -17,6 +17,7 @@ import {
 	DOMAIN_SESSION_CAPABILITIES,
 	DOMAIN_SHORTCUT_CAPABILITIES,
 	DOMAIN_SKILL_CAPABILITIES,
+	DOMAIN_STORAGE_USAGE_CAPABILITIES,
 	DOMAIN_UPDATER_CAPABILITIES,
 	DOMAIN_WEBHOOK_CAPABILITIES,
 	FOUNDATION_ARTIFACT_CAPABILITIES,
@@ -372,6 +373,13 @@ function domainOutput(capabilityId: CapabilityId): unknown {
 				completedAt: 2,
 			},
 		];
+	}
+	if (capabilityId === DOMAIN_STORAGE_USAGE_CAPABILITIES.SCAN.id) {
+		return { scannedAt: 1, home: "C:/astravia", totalBytes: 1, groups: [], candidates: [], largest: [] };
+	}
+	if (capabilityId === DOMAIN_STORAGE_USAGE_CAPABILITIES.GET_LAST_SCAN.id) return null;
+	if (capabilityId === DOMAIN_STORAGE_USAGE_CAPABILITIES.CLEAN.id) {
+		return { freedBytes: 1, trashedBytes: 0, items: [] };
 	}
 	if (capabilityId === DOMAIN_UPDATER_CAPABILITIES.GET_CURRENT_VERSION.id) return "1.0.0";
 	if (

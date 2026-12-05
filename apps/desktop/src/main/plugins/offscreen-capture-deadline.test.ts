@@ -8,11 +8,13 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
+	screen: { getPrimaryDisplay: () => ({ scaleFactor: 2 }) },
 	BrowserWindow: class {
 		webContents = {
 			loadURL: hooks.loadURL,
 			executeJavaScript: hooks.executeJavaScript,
 			capturePage: hooks.capturePage,
+			setZoomFactor: vi.fn(),
 			stopPainting: vi.fn(),
 			on: vi.fn(),
 		};

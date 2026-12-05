@@ -47,6 +47,38 @@ export interface PluginOfficialDownloadItem {
 	speedBytesPerSec?: number;
 }
 
+export interface PluginOfficialStorageScan {
+	scannedAt: number;
+	/** 数据目录的绝对路径；其余 path 都相对它。 */
+	home: string;
+	totalBytes: number;
+	groups: { id: string; bytes: number }[];
+	candidates: {
+		id: string;
+		kind: string;
+		group: string;
+		path: string;
+		owner?: string;
+		bytes: number;
+		lastActiveAt: number | null;
+		tier: "manual" | "review";
+		/** delete：可还原，直接删除；trash：只移到系统废纸篓。 */
+		disposal: "delete" | "trash";
+		restoreCommand: string | null;
+		evidence: string[];
+		/** 有值表示现在不能清理。 */
+		blocked?: string;
+	}[];
+	largest: { path: string; group: string; bytes: number; lastActiveAt: number | null; sessionPath?: string }[];
+}
+
+export interface PluginOfficialStorageCleanResult {
+	/** 真正释放的体积，不含移到废纸篓的部分。 */
+	freedBytes: number;
+	trashedBytes: number;
+	items: { id: string; path: string; bytes: number; disposal: "delete" | "trash"; ok: boolean; reason?: string }[];
+}
+
 export interface PluginOfficialUpdaterState {
 	phase: "idle" | "checking" | "available" | "downloading" | "ready" | "installing" | "error";
 	currentVersion: string;
@@ -487,6 +519,12 @@ export interface PluginOfficialApi {
 	downloads: {
 		list(): Promise<PluginOfficialDownloadItem[]>;
 		cancel(id: string): Promise<void>;
+	};
+	storageUsage: {
+		scan(): Promise<PluginOfficialStorageScan>;
+		getLastScan(): Promise<PluginOfficialStorageScan | null>;
+		/** 只接受最近一次扫描给出的条目 id，不接受路径。 */
+		clean(ids: string[]): Promise<PluginOfficialStorageCleanResult>;
 	};
 	updater: {
 		getState(): Promise<PluginOfficialUpdaterState>;

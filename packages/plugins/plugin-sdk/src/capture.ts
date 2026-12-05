@@ -37,13 +37,24 @@ export interface PluginOffscreenCaptureOptions {
 	format?: "jpeg" | "png";
 	/** 仅 jpeg 生效，0–1。 */
 	quality?: number;
+	/**
+	 * 期望的设备像素比，用于需要比屏幕更锐的交付图（如放大合成的渲染图）。
+	 *
+	 * 宿主把窗口放大、页面缩放同样倍数来实现：页面看到的 CSS 视口与不传时完全一致，
+	 * 只有位图更密。只升不降（显示器本身已够就按显示器出），上限 4；放大后的窗口边长
+	 * 超出宿主上限时自动降到放得下的倍率。实际倍率以结果的 `scaleFactor` 为准。
+	 *
+	 * 缩放按会话键隔离；不带 `sessionKey` 的一次性请求共用一个分区，倍率不同的并发
+	 * 一次性请求可能互相影响，需要指定倍率时请带 `sessionKey`。旧宿主忽略此字段。
+	 */
+	pixelRatio?: number;
 }
 
 export interface PluginOffscreenCaptureResult {
 	dataUrl: string;
 	/**
-	 * 实际生效的设备像素比：位图物理像素 = CSS 尺寸 × 此值。离屏窗口跟随主显示器
-	 * 的缩放（Retina 为 2），插件不可指定——按需自行缩放位图。
+	 * 实际生效的设备像素比：位图物理像素 = CSS 尺寸 × 此值。不传 `pixelRatio` 时跟随
+	 * 主显示器的缩放（Retina 为 2）。
 	 */
 	scaleFactor: number;
 	/**

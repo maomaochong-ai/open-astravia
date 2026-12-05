@@ -35,6 +35,13 @@ export function resolvePluginIcon(
 	return isPluginPassthroughIconRef(icon) ? icon : toUrl(icon);
 }
 
+/**
+ * 读插件语言包。
+ *
+ * UTF-8 BOM 必须先剔掉：`JSON.parse` 不接受 BOM，带 BOM 的文件会整个抛错并被下面那行 warn 跳过，
+ * 结果是插件的 `%key%` 全部原样送到界面上——用户看到的是 `agent.designer.name`，而不是漏了一条
+ * 译文。这类失败不能只记一条 warn 就算完：它会把整个插件的文案一起打碎。
+ */
 export function readPluginLocales(dir: string, logger: PluginPackageLogger): PluginLocales {
 	const localesDir = join(dir, "locales");
 	if (!existsSync(localesDir)) return {};
@@ -43,7 +50,8 @@ export function readPluginLocales(dir: string, logger: PluginPackageLogger): Plu
 		if (!file.endsWith(".json")) continue;
 		const lang = file.slice(0, -".json".length);
 		try {
-			const parsed: unknown = JSON.parse(readFileSync(join(localesDir, file), "utf-8"));
+			const text = readFileSync(join(localesDir, file), "utf-8").replace(/^\uFEFF/, "");
+			const parsed: unknown = JSON.parse(text);
 			if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
 			const catalog: PluginLocaleCatalog = {};
 			for (const [key, value] of Object.entries(parsed)) {
