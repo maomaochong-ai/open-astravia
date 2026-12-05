@@ -63,7 +63,7 @@ const electronVersion = JSON.parse(readFileSync(electronPkgPath, "utf8")).versio
 
 // 正式发布以 apps/desktop/package.json 为唯一真源。本地更新闭环测试可用
 // ASTRAVIA_DESKTOP_BUILD_VERSION 生成更高版本产物，不修改源码版本或创建 tag。
-const { version: packageVersion, desktopName } = JSON.parse(
+const { version: packageVersion } = JSON.parse(
 	readFileSync(join(projectRoot, "package.json"), "utf8"),
 );
 const buildVersionOverride = process.env.ASTRAVIA_DESKTOP_BUILD_VERSION?.trim();
@@ -813,8 +813,9 @@ const builderConfig = {
 	productName: "Astravia",
 	executableName: "Astravia",
 	// Linux 桌面入口名与 Wayland/X11 的 app_id 必须一致，否则固定到程序坞后找不到窗口。
-	// 名称取自 package.json 的 desktopName，不在这里再拼一份。
-	desktopName,
+	// 这件事由下文的 linux.syncDesktopName 完成：它读应用 package.json 的 desktopName。
+	// 不要在这里再放一份 desktopName——electron-builder 的顶层 schema 不接受这个键，
+	// 多带一个顶层字段会让整份配置校验失败。
 	afterPack: join(projectRoot, "scripts", "windows-version-layout.mjs"),
 	electronVersion,
 	electronLanguages: ["zh-CN", "en-US"],

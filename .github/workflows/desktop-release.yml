@@ -436,8 +436,13 @@ jobs:
           ASTRAVIA_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}
         # Linux 构建要在没有显示服务器的 runner 上跑 Electron：应用图标的多尺寸 ICO
         # 靠 nativeImage.resize 生成，没有 X 时 Electron 直接起不来。用 xvfb 给它一个
-        # 虚拟显示，其余步骤与其它平台保持一致。
-        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} bun run ${{ matrix.command }}
+        # 虚拟显示；其它平台直接用 bun。
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum bun run ${{ matrix.command }}
+          else
+            bun run ${{ matrix.command }}
+          fi
 
       # 更新清单改名前校验：verify-update-artifacts 按 latest-mac.yml 识别 macOS。
       # Windows 的校验会真实安装一遍，发版不做（与此前在 Linux 发布任务里跳过一致）。
