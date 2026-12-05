@@ -47,6 +47,12 @@ type Router struct {
 	onDeliveryChat DeliveryChatHandler
 
 	wg sync.WaitGroup
+
+	// turnCtx 是 Turn 的生命周期上下文。Shutdown 先 cancel 它，仍卡在 Send 里的
+	// Turn 才能返回；只关队列拦不住已经取走消息、正在等应答的那一个，wg.Wait
+	// 会一直等下去（发布流水线的 router 用例就这样超时了 10 分钟）。
+	turnCtx    context.Context
+	cancelTurn context.CancelFunc
 }
 
 // New constructs a Router. None of the arguments may be nil; conversationCwd
@@ -58,6 +64,7 @@ func New(
 	pool *hostclient.ProcessPool,
 	conversationCwd string,
 ) *Router {
+	turnCtx, cancelTurn := context.WithCancel(context.Background())
 	return &Router{
 		tr:              tr,
 		commands:        commands,
@@ -65,6 +72,8 @@ func New(
 		pool:            pool,
 		conversationCwd: conversationCwd,
 		queues:          make(map[string]chan transport.InboundMessage),
+		turnCtx:         turnCtx,
+		cancelTurn:      cancelTurn,
 	}
 }
 
@@ -147,6 +156,9 @@ func (r *Router) Shutdown() {
 	}
 	r.queues = nil
 	r.mu.Unlock()
+	// 先取消 Turn 的上下文：关队列只能拦住还在队列上的消息，已经取走消息、正在等
+	// host 应答的那一个不会被队列关闭唤醒，不 cancel 就是无限等。
+	r.cancelTurn()
 	r.wg.Wait()
 }
 
@@ -162,6 +174,13 @@ func convKey(userID, chatID string) string {
 // afterwards. The turn ends at agent_end; the next message starts a fresh one.
 func (r *Router) processConversation(ctx context.Context, queue chan transport.InboundMessage) {
 	defer r.wg.Done()
+
+	// 让调用方给的 ctx 同时受 Router 生命周期约束：Shutdown 时 r.turnCtx 被取消，
+	// 这里的 ctx 跟着取消，卡在 host 应答上的 Send 才能返回。
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(r.turnCtx, cancel)
+	defer stop()
 
 	// pending carries a message that was dequeued but turned out to belong to
 	// the next turn — set by runTurn when a turn ends in the narrow window
