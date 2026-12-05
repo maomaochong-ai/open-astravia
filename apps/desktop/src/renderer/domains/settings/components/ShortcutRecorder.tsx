@@ -25,7 +25,6 @@ export function ShortcutRecorder({
 			placeholder={placeholder}
 			resetLabel={resetLabel}
 			eventToShortcut={eventToShortcut}
-			formatShortcut={formatShortcut}
 		/>
 	);
 }

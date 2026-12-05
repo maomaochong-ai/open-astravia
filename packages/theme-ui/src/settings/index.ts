@@ -99,6 +99,15 @@ export type { ImStatusBadgeStatus, ImStatusBadgeViewProps } from "./ImStatusBadg
 export { ImStatusBadgeView } from "./ImStatusBadgeView";
 export type { JsonConfigInputViewProps } from "./JsonConfigInputView";
 export { JsonConfigInputView } from "./JsonConfigInputView";
+export type {
+	LauncherFeatureView,
+	LauncherPreviewGroupView,
+	LauncherPreviewRowView,
+	LauncherPreviewStatusView,
+	LauncherSettingsViewLabels,
+	LauncherSettingsViewProps,
+} from "./LauncherSettingsView";
+export { LauncherSettingsView } from "./LauncherSettingsView";
 export { McpDefaultIcon } from "./McpDefaultIcon";
 export type { McpJsonEditorViewProps } from "./McpJsonEditorView";
 export { McpJsonEditorView } from "./McpJsonEditorView";
@@ -135,13 +144,18 @@ export type {
 	PermissionsSettingsViewProps,
 } from "./PermissionsSettingsView";
 export { PermissionsSettingsView } from "./PermissionsSettingsView";
-export type { PetBubbleStylePreviewViewProps } from "./PetBubbleStylePreviewView";
-export { PetBubbleStylePreviewView } from "./PetBubbleStylePreviewView";
 export type {
-	PetBubbleStyleOptionView,
+	PetActionGalleryViewLabels,
+	PetActionGalleryViewProps,
+	PetActionGroupView,
+	PetActionView,
+} from "./PetActionGalleryView";
+export { PetActionGalleryView } from "./PetActionGalleryView";
+export type {
 	PetDecorationView,
 	PetSettingsViewLabels,
 	PetSettingsViewProps,
+	PetSizeControlView,
 } from "./PetSettingsView";
 export { PetSettingsView } from "./PetSettingsView";
 export type {
@@ -212,6 +226,28 @@ export type { ShortcutRecorderViewProps } from "./ShortcutRecorderView";
 export { ShortcutRecorderView } from "./ShortcutRecorderView";
 export type { ShortcutActionRowView, ShortcutsSettingsViewProps } from "./ShortcutsSettingsView";
 export { ShortcutsSettingsView } from "./ShortcutsSettingsView";
+export type { SpaceEditorDialogViewLabels, SpaceEditorDialogViewProps } from "./SpaceEditorDialogView";
+export { SpaceEditorDialogView } from "./SpaceEditorDialogView";
+export type { StorageBarSegment } from "./StorageBar";
+export { hatch, StorageBar } from "./StorageBar";
+export type {
+	StorageEntryView,
+	StorageExplorerLabels,
+	StorageExplorerProps,
+	StorageOwnerView,
+} from "./StorageExplorer";
+export { StorageExplorer } from "./StorageExplorer";
+export { StorageReadout } from "./StorageReadout";
+export type {
+	StorageCleanActionView,
+	StorageSettingsViewLabels,
+	StorageSettingsViewProps,
+	StorageShareItemView,
+	StorageShareKindView,
+	StorageShareView,
+	StorageTabView,
+} from "./StorageSettingsView";
+export { StorageSettingsView } from "./StorageSettingsView";
 export { SubscriptionActionsView } from "./SubscriptionActionsView";
 export type {
 	RemoteModel as SubscriptionRemoteModel,
@@ -219,6 +255,8 @@ export type {
 	SubscriptionWindowViewModel,
 } from "./SubscriptionCardsView";
 export { SubscriptionCardsView } from "./SubscriptionCardsView";
+export type { TreemapTile } from "./storage-treemap-layout";
+export { layoutTreemap } from "./storage-treemap-layout";
 export type {
 	TeamDetailViewData,
 	TeamDetailViewLabels,
@@ -253,12 +291,3 @@ export type {
 	WechatBindDialogViewProps,
 } from "./WechatBindDialogView";
 export { WechatBindDialogView } from "./WechatBindDialogView";
-export type {
-	LauncherFeatureView,
-	LauncherPreviewGroupView,
-	LauncherPreviewRowView,
-	LauncherPreviewStatusView,
-	LauncherSettingsViewLabels,
-	LauncherSettingsViewProps,
-} from "./LauncherSettingsView";
-export { LauncherSettingsView } from "./LauncherSettingsView";

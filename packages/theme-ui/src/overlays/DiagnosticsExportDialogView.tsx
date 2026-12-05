@@ -3,14 +3,14 @@ import { type JSX, useRef } from "react";
 import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
 import diagnosticsBannerUrl from "./assets/diagnostics-banner.webp";
 
-/** idle：还没导出；exporting：保存位置已确认，正在打包；done：已写到用户选的位置；error：打包或写盘失败。 */
+/** idle：还没导出；exporting：保存对话框已确认，正在打包；done：已写到用户选的位置；error：打包或写盘失败。 */
 export type DiagnosticsExportDialogPhase = "idle" | "exporting" | "done" | "error";
 
 export interface DiagnosticsExportDialogViewLabels {
 	readonly eyebrow: string;
 	readonly title: string;
 	readonly description: string;
-	/** 讲明应用不收集用户数据、诊断包只在用户主动附上时才被看到。 */
+	/** 讲明 Astravia 不收集用户数据、诊断包只在用户主动附上时才被看到。 */
 	readonly noCollection: string;
 	/** 「诊断包里有什么」小标题与三项内容。 */
 	readonly contentsTitle: string;
@@ -19,18 +19,18 @@ export interface DiagnosticsExportDialogViewLabels {
 	readonly contentsSystem: string;
 	/** 提醒诊断包里可能有项目路径、文件名和报错内容，由用户酌情发送。 */
 	readonly privacyNote: string;
-	/** 「怎么反馈」小标题与三步；最后一步不限渠道。 */
+	/** 「怎么反馈」小标题与三步；最后一步不限渠道，GitHub Issue 与私聊都行。 */
 	readonly stepsTitle: string;
 	readonly stepExport: string;
 	readonly stepDescribe: string;
 	readonly stepAttach: string;
 	readonly export: string;
 	readonly exporting: string;
-	/** 导出成功后的提示，后面接文件名。 */
+	/** 导出成功后的提示，前缀接文件名。 */
 	readonly saved: string;
 	readonly showInFolder: string;
 	readonly failed: string;
-	/** 次要入口：打开反馈页，只是渠道之一。 */
+	/** 次要入口：打开 GitHub 的 Bug 反馈页，只是渠道之一。 */
 	readonly openIssue: string;
 	readonly close: string;
 }
@@ -39,7 +39,7 @@ export interface DiagnosticsExportDialogViewProps {
 	readonly visible: boolean;
 	readonly phase: DiagnosticsExportDialogPhase;
 	readonly labels: DiagnosticsExportDialogViewLabels;
-	/** phase 为 done 时保存下来的文件路径。 */
+	/** phase 为 done 时保存下来的文件名。 */
 	readonly savedFileName?: string;
 	/** phase 为 error 时的原因。 */
 	readonly errorMessage?: string;
@@ -49,15 +49,12 @@ export interface DiagnosticsExportDialogViewProps {
 	readonly onClose: () => void;
 }
 
-const PILL_CLASS =
+const pillClass =
 	"inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-[14px] font-medium whitespace-nowrap text-primary-foreground shadow-lg shadow-black/15 transition-all outline-none select-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-70";
 
 /**
- * 「导出诊断包」引导弹窗：先说明包里有什么、不上传、怎么发出去，再由用户决定导出到哪里。
- *
- * 横幅用纯 CSS 渐变而不是插画资源：这是一次性装饰，为它引一张位图会把主题包绑在一份
- * 二进制资产上（见 ADR-0189 的自持资产原则）。
- *
+ * 「导出诊断包」引导弹窗：说明 Astravia 不收集数据、包里有什么、怎么把它发给开发者。
+ * 外观沿用 Magpie 接入弹窗：大圆角面板、静态横幅、编号步骤、通栏胶囊主按钮。
  * 主按钮随阶段变化：导出 → 正在打包 → 在文件夹中显示。
  */
 export function DiagnosticsExportDialogView({
@@ -79,7 +76,7 @@ export function DiagnosticsExportDialogView({
 		{ icon: "icon-[mdi--monitor]", text: labels.contentsSystem },
 	];
 	const steps = [labels.stepExport, labels.stepDescribe, labels.stepAttach];
-	const close = (): void => {
+	const close = () => {
 		if (!exporting) onClose();
 	};
 
@@ -92,10 +89,7 @@ export function DiagnosticsExportDialogView({
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.15 }}
-					className={cn(
-						"pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center",
-						OVERLAY_BACKDROP_CLASS,
-					)}
+					className={cn("pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center", OVERLAY_BACKDROP_CLASS)}
 					onClick={(event) => {
 						if (event.target === overlayRef.current) close();
 					}}
@@ -130,9 +124,7 @@ export function DiagnosticsExportDialogView({
 							<DiagnosticsBanner />
 
 							<div className="px-7 pt-5 pb-5">
-								<p className="text-[11px] font-semibold tracking-[0.08em] text-primary uppercase">
-									{labels.eyebrow}
-								</p>
+								<p className="text-[11px] font-semibold tracking-[0.08em] text-primary uppercase">{labels.eyebrow}</p>
 								<h3 className="mt-1.5 text-[19px] leading-snug font-semibold tracking-tight text-foreground">
 									{labels.title}
 								</h3>
@@ -202,12 +194,12 @@ export function DiagnosticsExportDialogView({
 
 						<div className="flex flex-col items-center gap-2 px-7 pt-2 pb-6">
 							{phase === "done" ? (
-								<button type="button" onClick={onShowInFolder} className={PILL_CLASS}>
+								<button type="button" onClick={onShowInFolder} className={pillClass}>
 									<span className="icon-[mdi--folder-open-outline] h-4 w-4" />
 									{labels.showInFolder}
 								</button>
 							) : (
-								<button type="button" onClick={onExport} disabled={exporting} className={PILL_CLASS}>
+								<button type="button" onClick={onExport} disabled={exporting} className={pillClass}>
 									{exporting && <span className="icon-[mdi--loading] h-4 w-4 animate-spin" />}
 									{exporting ? labels.exporting : labels.export}
 								</button>
@@ -229,16 +221,16 @@ export function DiagnosticsExportDialogView({
 	);
 }
 
-/**
- * 静态横幅：上游用一张像素风插画位图，本仓按「资产自持」原则改画等效渐变——
- * 尺寸、位置与遮罩行为与上游一致（`aspect-[8/3]` 通栏），但不引入外部位图。
- * 纯装饰，读屏跳过。
- */
+/** 静态横幅：海底像素风插画，小气泡拿放大镜查找故障。纯装饰，读屏跳过。 */
 function DiagnosticsBanner(): JSX.Element {
 	return (
-		<div
+		<img
+			src={diagnosticsBannerUrl}
+			alt=""
 			aria-hidden
-			className="block aspect-[8/3] w-full bg-[radial-gradient(120%_140%_at_20%_0%,var(--primary)_0%,color-mix(in_srgb,var(--primary)_45%,var(--popover))_45%,var(--popover)_100%)]"
+			draggable={false}
+			decoding="async"
+			className="block aspect-[8/3] w-full object-cover select-none"
 		/>
 	);
 }

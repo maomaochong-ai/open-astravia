@@ -15,71 +15,20 @@ export interface ShortcutActionDef {
 
 export const FILE_EDITOR_SAVE_EVENT = "astravia:file-editor-save";
 
-/** 可配置的全局快捷键动作（白名单）。as const 保留字面量类型。 */
-export const SHORTCUT_ACTIONS = [
-	{
-		id: "switch-space-1",
-		labelKey: "shortcutSwitchSpace1Label",
-		descriptionKey: "shortcutSwitchSpace1Desc",
-		defaultShortcut: "mod+1",
-		scope: "app",
-	},
-	{
-		id: "switch-space-2",
-		labelKey: "shortcutSwitchSpace2Label",
-		descriptionKey: "shortcutSwitchSpace2Desc",
-		defaultShortcut: "mod+2",
-		scope: "app",
-	},
-	{
-		id: "switch-space-3",
-		labelKey: "shortcutSwitchSpace3Label",
-		descriptionKey: "shortcutSwitchSpace3Desc",
-		defaultShortcut: "mod+3",
-		scope: "app",
-	},
-	{
-		id: "switch-space-4",
-		labelKey: "shortcutSwitchSpace4Label",
-		descriptionKey: "shortcutSwitchSpace4Desc",
-		defaultShortcut: "mod+4",
-		scope: "app",
-	},
-	{
-		id: "switch-space-5",
-		labelKey: "shortcutSwitchSpace5Label",
-		descriptionKey: "shortcutSwitchSpace5Desc",
-		defaultShortcut: "mod+5",
-		scope: "app",
-	},
-	{
-		id: "switch-space-6",
-		labelKey: "shortcutSwitchSpace6Label",
-		descriptionKey: "shortcutSwitchSpace6Desc",
-		defaultShortcut: "mod+6",
-		scope: "app",
-	},
-	{
-		id: "switch-space-7",
-		labelKey: "shortcutSwitchSpace7Label",
-		descriptionKey: "shortcutSwitchSpace7Desc",
-		defaultShortcut: "mod+7",
-		scope: "app",
-	},
-	{
-		id: "switch-space-8",
-		labelKey: "shortcutSwitchSpace8Label",
-		descriptionKey: "shortcutSwitchSpace8Desc",
-		defaultShortcut: "mod+8",
-		scope: "app",
-	},
-	{
-		id: "switch-space-9",
-		labelKey: "shortcutSwitchSpace9Label",
-		descriptionKey: "shortcutSwitchSpace9Desc",
-		defaultShortcut: "mod+9",
-		scope: "app",
-	},
+/** 切换工作空间固定为 Ctrl+1~9，不进设置页、不接受自定义；冲突检测仍会把它们算上。 */
+export const SPACE_SHORTCUT_ACTIONS = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map(
+	(position) =>
+		({
+			id: `switch-space-${position}`,
+			labelKey: `shortcutSwitchSpace${position}Label`,
+			descriptionKey: `shortcutSwitchSpace${position}Desc`,
+			defaultShortcut: `mod+${position}`,
+			scope: "app",
+		}) as const satisfies ShortcutActionDef,
+);
+
+/** 用户可自定义的快捷键动作（白名单）。as const 保留字面量类型。 */
+export const CUSTOMIZABLE_SHORTCUT_ACTIONS = [
 	{
 		id: "new-session",
 		labelKey: "shortcutNewSessionLabel",
@@ -175,21 +124,30 @@ export const SHORTCUT_ACTIONS = [
 	},
 ] as const satisfies readonly ShortcutActionDef[];
 
+/** 全部生效的快捷键动作：固定的工作空间切换 + 可自定义的动作。 */
+export const SHORTCUT_ACTIONS = [...SPACE_SHORTCUT_ACTIONS, ...CUSTOMIZABLE_SHORTCUT_ACTIONS] as const;
+
 export type ShortcutActionId = (typeof SHORTCUT_ACTIONS)[number]["id"];
+export type CustomizableShortcutActionId = (typeof CUSTOMIZABLE_SHORTCUT_ACTIONS)[number]["id"];
 
 /** 自定义绑定：actionId → 序列化组合键（如 mod+shift+n）。缺省 id 表示用默认键。 */
-export type ShortcutBindings = Partial<Record<ShortcutActionId, string>>;
+export type ShortcutBindings = Partial<Record<CustomizableShortcutActionId, string>>;
 
 export interface ShortcutsConfig {
 	bindings?: ShortcutBindings;
 }
 
 const SHORTCUT_ACTION_IDS = new Set<string>(SHORTCUT_ACTIONS.map((action) => action.id));
+const CUSTOMIZABLE_SHORTCUT_ACTION_IDS = new Set<string>(CUSTOMIZABLE_SHORTCUT_ACTIONS.map((action) => action.id));
 
 const MODIFIER_TOKENS = new Set(["mod", "shift", "alt", "ctrl"]);
 
 export function isShortcutActionId(value: unknown): value is ShortcutActionId {
 	return typeof value === "string" && SHORTCUT_ACTION_IDS.has(value);
+}
+
+export function isCustomizableShortcutActionId(value: unknown): value is CustomizableShortcutActionId {
+	return typeof value === "string" && CUSTOMIZABLE_SHORTCUT_ACTION_IDS.has(value);
 }
 
 export function getShortcutActionDef(id: ShortcutActionId): (typeof SHORTCUT_ACTIONS)[number] {
@@ -236,17 +194,17 @@ export function normalizeShortcutCombo(value: string): string {
 }
 
 export function getEffectiveShortcut(actionId: ShortcutActionId, bindings: ShortcutBindings = {}): string {
-	const custom = bindings[actionId];
+	const custom = isCustomizableShortcutActionId(actionId) ? bindings[actionId] : undefined;
 	if (typeof custom === "string" && custom.length > 0) return custom;
 	return getShortcutActionDef(actionId).defaultShortcut;
 }
 
-/** 仅保留合法 actionId + 合法 combo 的绑定；非法项丢弃。 */
+/** 仅保留可自定义 actionId + 合法 combo 的绑定；非法项与旧版存下的工作空间键丢弃。 */
 export function normalizeShortcutBindings(value: unknown): ShortcutBindings {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
 	const raw = value as Record<string, unknown>;
 	const result: ShortcutBindings = {};
-	for (const action of SHORTCUT_ACTIONS) {
+	for (const action of CUSTOMIZABLE_SHORTCUT_ACTIONS) {
 		const combo = raw[action.id];
 		if (typeof combo !== "string") continue;
 		const normalized = normalizeShortcutCombo(combo);
@@ -268,7 +226,7 @@ export function normalizeShortcutsConfig(value: unknown): ShortcutsConfig {
 
 /** 查找与 candidate 冲突的其它 action（比较生效后的键）。 */
 export function findShortcutBindingConflict(
-	actionId: ShortcutActionId,
+	actionId: CustomizableShortcutActionId,
 	candidate: string,
 	bindings: ShortcutBindings,
 ): ShortcutActionId | null {
@@ -284,7 +242,7 @@ export function findShortcutBindingConflict(
 }
 
 export function listShortcutBindingsSnapshot(bindings: ShortcutBindings = {}) {
-	return SHORTCUT_ACTIONS.map((action) => {
+	return CUSTOMIZABLE_SHORTCUT_ACTIONS.map((action) => {
 		const shortcut = getEffectiveShortcut(action.id, bindings);
 		const isDefault = bindings[action.id] === undefined;
 		return {

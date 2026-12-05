@@ -60,6 +60,8 @@ export function GeneralSettingsView({ model }: GeneralSettingsViewProps): JSX.El
 				/>
 			}
 
+			linkOpenTarget={model.linkOpenTarget}
+			onLinkOpenTargetChange={model.actions.changeLinkOpenTarget}
 			executionMode={model.executionMode}
 			onExecutionModeChange={(mode) => void model.actions.changeExecutionMode(mode)}
 			sandboxUnavailableReason={model.sandboxUnavailableReason}

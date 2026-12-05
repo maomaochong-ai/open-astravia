@@ -31,7 +31,6 @@ import appIconPreview_cook from "../assets/app-icons/cook.png";
 import appIconPreview_dark from "../assets/app-icons/dark.png";
 import appIconPreview_default from "../assets/app-icons/default.png";
 import appIconPreview_design from "../assets/app-icons/design.png";
-import appIconPreview_ermine from "../assets/app-icons/ermine.png";
 import appIconPreview_executor from "../assets/app-icons/executor.png";
 import appIconPreview_game from "../assets/app-icons/game.png";
 import appIconPreview_light from "../assets/app-icons/light.png";
@@ -58,7 +57,6 @@ const APP_ICON_PREVIEWS: Record<AppIconId, string> = {
 	red: appIconPreview_red,
 	black: appIconPreview_black,
 	binary: appIconPreview_binary,
-	ermine: appIconPreview_ermine,
 	router: appIconPreview_router,
 	researcher: appIconPreview_researcher,
 	architect: appIconPreview_architect,

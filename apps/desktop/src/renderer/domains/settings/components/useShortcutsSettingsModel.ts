@@ -1,7 +1,7 @@
 import {
+	CUSTOMIZABLE_SHORTCUT_ACTIONS,
 	getEffectiveShortcut,
 	loadShortcutBindings,
-	SHORTCUT_ACTIONS,
 	type ShortcutBindings,
 	saveShortcutBindings,
 } from "@shared/lib/shortcuts";
@@ -128,7 +128,7 @@ export function useShortcutsSettingsModel(): ShortcutsSettingsModel {
 
 	const shortcutActions = useMemo(
 		() =>
-			SHORTCUT_ACTIONS.map((action) => ({
+			CUSTOMIZABLE_SHORTCUT_ACTIONS.map((action) => ({
 				id: action.id,
 				label: t(action.labelKey),
 				description: t(action.descriptionKey),

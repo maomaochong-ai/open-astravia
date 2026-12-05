@@ -51,7 +51,6 @@ function stubModel(): GeneralSettingsModel {
 		},
 		debugMode: false,
 		executionMode: "full-access",
-		exportingDiagnostics: false,
 		labels: {
 			appVersion: "当前版本",
 			debugMode: "调试模式",
@@ -59,7 +58,6 @@ function stubModel(): GeneralSettingsModel {
 			export: "导出",
 			exportDiagnostics: "导出诊断",
 			exportDiagnosticsDescription: "d",
-			exporting: "导出中",
 			fullAccess: "完全访问",
 			notificationPreview: "预览",
 			notificationPreviewAction: "试听",

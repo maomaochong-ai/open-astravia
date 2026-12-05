@@ -15,6 +15,10 @@ export interface GeneralSettingsViewLabels {
 	readonly workspaceDescription: string;
 	readonly sandboxTitle: string;
 	readonly sandboxDescription: string;
+	readonly linkOpenTarget: string;
+	readonly linkOpenTargetDescription: string;
+	readonly linkOpenTargetBuiltin: string;
+	readonly linkOpenTargetSystem: string;
 	readonly debugMode: string;
 	readonly debugModeDescription: string;
 	readonly exportDiagnostics: string;
@@ -27,7 +31,6 @@ export interface GeneralSettingsViewLabels {
 	readonly fullAccess: string;
 	readonly useSandbox: string;
 	readonly export: string;
-	readonly exporting: string;
 	readonly reset: string;
 }
 
@@ -45,16 +48,16 @@ export interface GeneralSettingsViewProps {
 	/** 与 App 引导同构：description + 右侧 action；有更新时 detail 挂在行下。 */
 	readonly updatesDescription: string;
 	readonly updatesAction: ReactNode;
-	/** 更新详情卡片（版本号 + 下载/重启 + 更新内容预览）；不传则不渲染，更新内容由对话框承载。 */
 	readonly updatesDetail?: ReactNode;
 	readonly executionMode: string;
 	readonly onExecutionModeChange: (mode: string) => void;
 	readonly sandboxUnavailableReason: string | null;
+	/** 对话里网址链接的默认打开位置（设置 → 通用 → 基础）。 */
+	readonly linkOpenTarget: "builtin" | "system";
+	readonly onLinkOpenTargetChange: (target: "builtin" | "system") => void;
 	readonly notifications: Omit<NotificationSettingsViewProps, "section">;
 	readonly debugMode: boolean;
 	readonly onDebugChange: (checked: boolean) => void;
-	/** 导出进行中：入口留作可选项，阶段展示已交给引导弹窗。 */
-	readonly exportingDiagnostics?: boolean;
 	readonly onExportDiagnostics: () => void;
 	readonly onStartAppGuide: () => void;
 	/** 网络代理区块，由宿主注入（需要读 models.json 的服务商列表）。 */
@@ -83,10 +86,11 @@ export function GeneralSettingsView({
 	executionMode,
 	onExecutionModeChange,
 	sandboxUnavailableReason,
+	linkOpenTarget,
+	onLinkOpenTargetChange,
 	notifications,
 	debugMode,
 	onDebugChange,
-	exportingDiagnostics = false,
 	onExportDiagnostics,
 	onStartAppGuide,
 	networkSection,
@@ -98,15 +102,14 @@ export function GeneralSettingsView({
 			<SettingSection title={labels.sections.basics} section={sections.basics}>
 				<SettingRow title={labels.workspaceTitle} description={labels.workspaceDescription}>
 					<div className="flex items-center gap-2">
-						<button
+						<Button variant="field"
 							type="button"
 							onClick={onSelectWorkspace}
-							className="flex items-center gap-2 rounded-lg border border-input bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent"
 						>
 							<span className="icon-[mdi--folder-outline] h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 							<span className="max-w-[180px] truncate">{workspacePath}</span>
 							<span className="icon-[mdi--chevron-down] h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-						</button>
+						</Button>
 						<button
 							type="button"
 							onClick={onResetWorkspace}
@@ -121,7 +124,6 @@ export function GeneralSettingsView({
 					<MotionSelect
 						value={executionMode}
 						onValueChange={onExecutionModeChange}
-						triggerClassName="min-w-[120px]"
 						options={[
 							{ value: "full-access", label: labels.fullAccess },
 							{
@@ -130,6 +132,16 @@ export function GeneralSettingsView({
 								disabled: Boolean(sandboxUnavailableReason),
 								title: sandboxUnavailableReason ?? undefined,
 							},
+						]}
+					/>
+				</SettingRow>
+				<SettingRow title={labels.linkOpenTarget} description={labels.linkOpenTargetDescription} border={false}>
+					<MotionSelect
+						value={linkOpenTarget}
+						onValueChange={(value) => onLinkOpenTargetChange(value === "system" ? "system" : "builtin")}
+						options={[
+							{ value: "builtin", label: labels.linkOpenTargetBuiltin },
+							{ value: "system", label: labels.linkOpenTargetSystem },
 						]}
 					/>
 				</SettingRow>
@@ -150,7 +162,7 @@ export function GeneralSettingsView({
 				</SettingRow>
 				{updatesDetail ? <div className="border-b border-border px-5 pb-4">{updatesDetail}</div> : null}
 				<SettingRow title={labels.startAppGuide} description={labels.startAppGuideDescription} border={false}>
-					<Button size="sm" variant="field" onClick={onStartAppGuide}>
+					<Button variant="field" onClick={onStartAppGuide}>
 						{labels.startAppGuideAction}
 					</Button>
 				</SettingRow>
@@ -165,8 +177,8 @@ export function GeneralSettingsView({
 					description={labels.exportDiagnosticsDescription}
 					border={false}
 				>
-					<Button size="sm" variant="field" disabled={exportingDiagnostics} onClick={onExportDiagnostics}>
-						{exportingDiagnostics ? labels.exporting : labels.export}
+					<Button variant="field" onClick={onExportDiagnostics}>
+						{labels.export}
 					</Button>
 				</SettingRow>
 			</SettingSection>

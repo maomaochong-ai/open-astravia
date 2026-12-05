@@ -1,4 +1,4 @@
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, cn } from "@astravia-org/ui";
@@ -7,10 +7,12 @@ import {
 	MAIN_SPACE_ICON,
 	reorderSpace,
 	SPACE_ICONS,
+	spaceEditorAtom,
 	spacesAtom,
+	forgetSpace,
 	type SpaceIcon,
 } from "@shared/store/spaces";
-import { WorkspaceEditorDialog } from "@domains/project/components/sidebar/WorkspaceEditorDialog";
+import { confirmDialogAtom } from "@shared/store/ui-atoms";
 import { SettingSection } from "@astravia-org/theme-ui/settings";
 
 /**
@@ -23,13 +25,26 @@ import { SettingSection } from "@astravia-org/theme-ui/settings";
 export function WorkspacesSettings(): JSX.Element {
 	const { t } = useTranslation("settings");
 	const [state, setSpaces] = useAtom(spacesAtom);
-	const [editor, setEditor] = useState<{ id?: string } | null>(null);
+	const setConfirm = useSetAtom(confirmDialogAtom);
+	// 弹窗由根布局统一渲染（spaceEditorAtom），这里只负责把「新建 / 编辑」交出去。
+	const editSpace = useSetAtom(spaceEditorAtom);
 
 	const features = [
 		{ icon: "icon-[solar--layers-minimalistic-linear]", title: t("workspaces.featureGroupTitle"), description: t("workspaces.featureGroupDescription") },
 		{ icon: "icon-[solar--widget-4-linear]", title: t("workspaces.featureSwitcherTitle"), description: t("workspaces.featureSwitcherDescription") },
 		{ icon: "icon-[solar--trash-bin-minimalistic-linear]", title: t("workspaces.featureRemoveTitle"), description: t("workspaces.featureRemoveDescription") },
 	];
+
+	/** 删除前先问一句：空间本身可重建，但归属会消失，误点一次要手动再摆一遍。 */
+	const confirmRemove = (space: { id: string; name: string }): void => {
+		setConfirm({
+			title: t("workspaces.removeTitle", { name: space.name }),
+			message: t("workspaces.removeDescription"),
+			confirmLabel: t("workspaces.remove"),
+			variant: "danger",
+			onConfirm: () => setSpaces((current) => forgetSpace(current, space.id)),
+		});
+	};
 
 	const iconOf = (icon: SpaceIcon): JSX.Element => (
 		<span aria-hidden="true" className={cn(icon.kind === "solar" ? SPACE_ICONS[icon.value] : "", "size-3.5")}>
@@ -64,7 +79,7 @@ export function WorkspacesSettings(): JSX.Element {
 				title={
 					<div className="flex items-center justify-between gap-3">
 						<span>{t("workspaces.listTitle")}</span>
-						<Button size="sm" onClick={() => setEditor({})}>
+						<Button size="sm" onClick={() => editSpace({})}>
 							<span className="icon-[solar--add-circle-linear] size-4" aria-hidden="true" />
 							{t("workspaces.new")}
 						</Button>
@@ -106,15 +121,24 @@ export function WorkspacesSettings(): JSX.Element {
 								size="icon-xs"
 								aria-label={t("workspaces.editNamed", { name: space.name })}
 								title={t("workspaces.editNamed", { name: space.name })}
-								onClick={() => setEditor({ id: space.id })}
+								onClick={() => editSpace({ space })}
 							>
 								<span className="icon-[solar--pen-2-linear] size-3.5" aria-hidden="true" />
+							</Button>
+							{/* 删除与编辑并排：参照实现把移除放在行上，而不是藏在编辑卡片里。 */}
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								aria-label={t("workspaces.removeNamed", { name: space.name })}
+								title={t("workspaces.removeNamed", { name: space.name })}
+								onClick={() => confirmRemove(space)}
+							>
+								<span className="icon-[solar--trash-bin-minimalistic-linear] size-3.5" aria-hidden="true" />
 							</Button>
 						</div>
 					</div>
 				))}
 			</SettingSection>
-			{editor ? <WorkspaceEditorDialog target={editor} onClose={() => setEditor(null)} /> : null}
 		</div>
 	);
 }

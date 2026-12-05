@@ -10,13 +10,16 @@ import { useSandboxAvailability } from "@shared/hooks/useSandboxAvailability";
 import {
 	confirmDialogAtom,
 	debugModeAtom,
+	type LinkOpenTarget,
+	linkOpenTargetAtom,
 	type SessionExecutionMode,
 	sessionExecutionModeAtom,
+	setLinkOpenTargetAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
 import { diagnosticsExportDialogOpenAtom } from "@shared/store/diagnostics-export-atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/shared/notification-preferences";
@@ -26,6 +29,7 @@ import { recordSettingsUsage } from "./recordSettingsUsage";
 export interface GeneralSettingsModel {
 	actions: {
 		changeExecutionMode: (mode: string) => Promise<void>;
+		changeLinkOpenTarget: (target: LinkOpenTarget) => void;
 		exportDiagnostics: () => Promise<void>;
 		resetWorkspace: () => Promise<void>;
 		selectWorkspace: () => Promise<void>;
@@ -42,6 +46,7 @@ export interface GeneralSettingsModel {
 	};
 	debugMode: boolean;
 	executionMode: SessionExecutionMode;
+	linkOpenTarget: LinkOpenTarget;
 	labels: GeneralSettingsLabels;
 	notificationsEnabled: boolean;
 	notificationPreferences: DesktopNotificationPreferences;
@@ -56,8 +61,11 @@ interface GeneralSettingsLabels {
 	export: string;
 	exportDiagnostics: string;
 	exportDiagnosticsDescription: string;
-	exporting: string;
 	fullAccess: string;
+	linkOpenTarget: string;
+	linkOpenTargetDescription: string;
+	linkOpenTargetBuiltin: string;
+	linkOpenTargetSystem: string;
 	reset: string;
 	sandboxDescription: string;
 	sandboxTitle: string;
@@ -98,6 +106,8 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	const [workspacePath, setWorkspacePath] = useAtom(workspacePathAtom);
 	const [debugMode, setDebugMode] = useAtom(debugModeAtom);
 	const [executionMode, setExecutionMode] = useAtom(sessionExecutionModeAtom);
+	const linkOpenTarget = useAtomValue(linkOpenTargetAtom);
+	const setLinkOpenTarget = useSetAtom(setLinkOpenTargetAtom);
 	const setConfirmDialog = useSetAtom(confirmDialogAtom);
 	const setDiagnosticsExportOpen = useSetAtom(diagnosticsExportDialogOpenAtom);
 	// 沙盒可用性统一由共享 hook 判定：设置页与模型选择器不再各读一份快照。
@@ -258,6 +268,18 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		recordSettingsUsage({ tab: "general", action: "selected", target: "setup-guide" });
 	}, []);
 
+	const changeLinkOpenTarget = useCallback(
+		(target: LinkOpenTarget) => {
+			if (target === linkOpenTarget) return;
+			setLinkOpenTarget(target);
+			void window.astravia.config.set({ linkOpenTarget: target }).catch((error: unknown) => {
+				console.error("[GeneralSettings] failed to save link open target:", error);
+			});
+			recordSettingsUsage({ tab: "general", action: "changed", target: "link-open-target", value: target });
+		},
+		[linkOpenTarget, setLinkOpenTarget],
+	);
+
 	const labels = useMemo<GeneralSettingsLabels>(
 		() => ({
 			debugMode: t("debugMode"),
@@ -265,8 +287,11 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			export: t("export"),
 			exportDiagnostics: t("exportDiagnostics"),
 			exportDiagnosticsDescription: t("exportDiagnosticsDescription"),
-			exporting: t("exporting"),
 			fullAccess: t("fullAccess"),
+			linkOpenTarget: t("linkOpenTarget"),
+			linkOpenTargetDescription: t("linkOpenTargetDescription"),
+			linkOpenTargetBuiltin: t("linkOpenTargetBuiltin"),
+			linkOpenTargetSystem: t("linkOpenTargetSystem"),
 			reset: t("reset"),
 			sandboxDescription: t("sandboxDescription"),
 			sandboxTitle: t("sandbox.title"),
@@ -317,6 +342,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	return {
 		actions: {
 			changeExecutionMode,
+			changeLinkOpenTarget,
 			exportDiagnostics,
 			resetWorkspace,
 			selectWorkspace,
@@ -339,6 +365,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		},
 		debugMode,
 		executionMode,
+		linkOpenTarget,
 		labels,
 		notificationsEnabled,
 		notificationPreferences,

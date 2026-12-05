@@ -75,6 +75,38 @@ describe("UpdateRestartDialogView", () => {
 		expect(withoutMore).not.toContain("查看更多");
 	});
 
+	// 跨多个版本更新时，最新一版的正文在上面，中间各版折叠在下面；只有真的存在时才出现。
+	it("带上更早版本的说明时列出折叠项，并给出完整更新记录入口", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				bannerSrc={undefined}
+				closeLabel="关闭"
+				earlierReleaseNotes={[
+					{ id: "0.6.23", note: "### 新增\n\n- 功能 B", title: "Astravia 0.6.23" },
+				]}
+				earlierTitle="更早的版本"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				releaseNote="### 新增\n\n- 功能 C"
+				title="发现新版本"
+				viewAll={{ label: "查看全部更新记录", onClick: () => {} }}
+				visible
+			/>,
+		);
+
+		expect(html).toContain("更早的版本");
+		expect(html).toContain("Astravia 0.6.23");
+		expect(html).toContain("查看全部更新记录");
+		// 折叠项的正文要展开后才渲染，静态首帧里不出现。
+		expect(html).not.toContain("功能 B");
+	});
+
+	it("没有更早版本时不渲染折叠区与完整记录入口", () => {
+		const html = renderDialog("## 新增\n\n- 一条改动");
+
+		expect(html).not.toContain("更早的版本");
+	});
+
 	it("没有正文时显示占位文案", () => {
 		const html = renderToStaticMarkup(
 			<UpdateRestartDialogView

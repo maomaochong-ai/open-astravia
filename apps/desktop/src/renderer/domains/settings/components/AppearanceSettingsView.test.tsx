@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * 外观设置页的「新会话页装饰」这块区域：装饰件与纹理收在同一块里，
  * 用户点纹理卡片能把选择交回模型，选中态跟着走。
@@ -99,7 +99,23 @@ function model(
 		mode: "dark",
 		modeOptions: [],
 		narrow: true,
-		appIconOptions: [{ active: true, id: "default", label: "默认", preview: "default.png" }],
+		appIconGroups: [
+			{
+				id: "classic",
+				label: "经典",
+				options: [{ active: true, id: "default", label: "默认", preview: "default.png" }],
+			},
+			{
+				id: "animals",
+				label: "动物",
+				options: [{ active: false, id: "router", label: "路由", preview: "router.png" }],
+			},
+			{
+				id: "pixel",
+				label: "像素",
+				options: [{ active: false, id: "coding", label: "编程", preview: "coding.png" }],
+			},
+		],
 		ornamentId: "none",
 		ornamentOptions: [{ active: true, hint: "ornamentNoneHint", id: "none", label: "无" }],
 		showUiTheme: false,
@@ -126,6 +142,50 @@ function model(
 describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 	// 整页渲染要挂载主题、字体与装饰预览；CI 上并发跑时 5s 默认值会偶发不够。
 	const RENDER_TIMEOUT = 20_000;
+
+	it("图标按风格分组：打开时停在当前图标那组，可切到另一组", async () => {
+		const view = render(<AppearanceSettingsView model={model()} />);
+
+		// 当前选的是「默认」（经典组），打开后只看得到经典组那几个。
+		await userEvent.click(view.getByRole("button", { name: "默认" }));
+		expect(view.getByTitle("默认")).toBeTruthy();
+		expect(view.queryByTitle("编程")).toBeNull();
+
+		// 分段器切到像素组后，网格换成场景图标，两组不会同时出现。
+		await userEvent.click(view.getByRole("button", { name: "像素" }));
+		expect(view.getByTitle("编程")).toBeTruthy();
+		expect(view.queryByTitle("默认")).toBeNull();
+	}, RENDER_TIMEOUT);
+
+	it("当前图标在动物组时，打开就停在动物组", async () => {
+		const view = render(
+			<AppearanceSettingsView
+				model={model({
+					appIconGroups: [
+						{
+							id: "classic",
+							label: "经典",
+							options: [{ active: false, id: "default", label: "默认", preview: "default.png" }],
+						},
+						{
+							id: "animals",
+							label: "动物",
+							options: [{ active: true, id: "router", label: "路由", preview: "router.png" }],
+						},
+						{
+							id: "pixel",
+							label: "像素",
+							options: [{ active: false, id: "coding", label: "编程", preview: "coding.png" }],
+						},
+					],
+				})}
+			/>,
+		);
+
+		await userEvent.click(view.getByRole("button", { name: "路由" }));
+		expect(view.getByTitle("路由")).toBeTruthy();
+		expect(view.queryByTitle("默认")).toBeNull();
+	}, RENDER_TIMEOUT);
 
 	it("装饰件与纹理收在同一张卡片的两行里，不与其它分区混排", () => {
 		const view = render(<AppearanceSettingsView model={model()} />);

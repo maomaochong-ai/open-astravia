@@ -1,6 +1,7 @@
 import { PixelMarioBlocks } from "@shared/components/mario/PixelMarioBlocks";
 import { Button } from "@shared/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
+import { SegmentedControl } from "@shared/components/ui/segmented-control";
 import { SELECT_TRIGGER_CLASS } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
 import {
@@ -22,6 +23,7 @@ import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astra
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
 import type { AppIconId } from "@/shared/app-icon";
 import type {
+	AppearanceAppIconGroup,
 	AppearanceAppIconOption,
 	AppearanceOrnamentOption,
 	AppearanceFontOption,
@@ -125,7 +127,9 @@ const ThemeCard = memo(function ThemeCard({
 				style={{ background: palette.background }}
 			>
 				<div className="absolute inset-0 flex items-center justify-center">
-					<div className="relative aspect-square w-[180%]" style={{ filter: "blur(28px) saturate(115%)" }}>
+					{/* 色斑的柔边用径向渐变画，不用 filter: blur——大半径模糊要整块离屏栅格化，
+					    冷启动后首次进外观页会叠在首帧上明显卡一下。 */}
+					<div className="relative aspect-square w-[180%]">
 						{BLOB_LAYOUT.map((b, i) => (
 							<div
 								key={`${theme.id}-${i}`}
@@ -139,12 +143,8 @@ const ThemeCard = memo(function ThemeCard({
 								}}
 							>
 								<div
-									className="h-full w-full rounded-full"
-									style={{
-										background: colors[i],
-										animationDuration: `${5 + i * 1.3}s`,
-										animationDelay: `${i * -1.7}s`,
-									}}
+									className="h-full w-full"
+									style={{ background: `radial-gradient(closest-side, ${colors[i]} 45%, transparent)` }}
 								/>
 							</div>
 						))}
@@ -538,19 +538,31 @@ function SquircleIcon({ className, src }: { className?: string; src: string }): 
 	);
 }
 
-/** 单个入口：显示当前图标与名字，点开 popover 在里面挑。 */
+/**
+ * 单个入口：显示当前图标与名字，点开 popover 在里面挑。无背景卡片。
+ * 图标按风格分组，popover 顶部用分段器切换，每次打开先停在当前图标所在的那组。
+ */
 function AppIconPicker({
+	groups,
 	onSelect,
-	options,
 }: {
+	groups: AppearanceAppIconGroup[];
 	onSelect: (id: AppIconId) => void;
-	options: AppearanceAppIconOption[];
 }): JSX.Element | null {
 	const [open, setOpen] = useState(false);
-	const current = options.find((option) => option.active) ?? options[0];
+	const activeGroup = groups.find((group) => group.options.some((option) => option.active)) ?? groups[0];
+	const [tabId, setTabId] = useState(activeGroup?.id);
+	const current = activeGroup?.options.find((option) => option.active) ?? activeGroup?.options[0];
 	if (!current) return null;
+	const shownGroup = groups.find((group) => group.id === tabId) ?? activeGroup;
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				if (next) setTabId(activeGroup?.id);
+				setOpen(next);
+			}}
+		>
 			<PopoverTrigger asChild>
 				<button
 					type="button"
@@ -564,9 +576,16 @@ function AppIconPicker({
 					<span className="icon-[mdi--chevron-down] ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
 				</button>
 			</PopoverTrigger>
-			<PopoverContent align="end" className="w-[320px] p-3">
-				<div className="grid grid-cols-4 gap-x-3 gap-y-3">
-					{options.map((option) => (
+			<PopoverContent align="end" className="w-[380px] p-3">
+				<SegmentedControl
+					className="mb-3 flex w-full [&>button]:flex-1"
+					items={groups.map((group) => ({ key: group.id, label: group.label }))}
+					value={shownGroup?.id ?? groups[0]?.id ?? "classic"}
+					onChange={setTabId}
+				/>
+				{/* 五列下每组都正好两行，切换分组时 popover 高度不变。 */}
+				<div className="grid grid-cols-5 gap-x-3 gap-y-3">
+					{shownGroup?.options.map((option) => (
 						<button
 							key={option.id}
 							type="button"
@@ -686,8 +705,8 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 						id={SETTINGS_SECTION["appearance-app-icon"].id}
 						data-setting-section-id={SETTINGS_SECTION["appearance-app-icon"].id}
 					>
-						<SettingRow title={model.labels.sections.appIcon}>
-							<AppIconPicker options={model.appIconOptions} onSelect={model.actions.setAppIcon} />
+						<SettingRow title={model.labels.sections.appIcon} border={false}>
+							<AppIconPicker groups={model.appIconGroups} onSelect={model.actions.setAppIcon} />
 						</SettingRow>
 					</div>
 					{/*
@@ -738,6 +757,14 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 				</div>
 			)}
 
+			<div className="mb-10">
+				<ChatAppearanceSettings
+					chatBackgroundId={model.chatBackgroundId}
+					chatBackgroundOptions={model.chatBackgroundOptions}
+					onBackgroundChange={model.actions.setChatBackground}
+				/>
+			</div>
+
 			{/* 新会话页装饰：装饰件与纹理两个设置项，点开 popover 挑选；两项都只影响新会话页。 */}
 			<div className="mb-10">
 				<SettingSection
@@ -775,14 +802,6 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 						</SettingRow>
 					</div>
 				</SettingSection>
-			</div>
-
-			<div className="mb-10">
-				<ChatAppearanceSettings
-					chatBackgroundId={model.chatBackgroundId}
-					chatBackgroundOptions={model.chatBackgroundOptions}
-					onBackgroundChange={model.actions.setChatBackground}
-				/>
 			</div>
 		</div>
 	);

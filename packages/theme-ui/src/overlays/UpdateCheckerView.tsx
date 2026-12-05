@@ -32,7 +32,7 @@ export interface UpdateCheckerViewProps {
 	readonly currentVersion: string;
 	readonly labels: UpdateCheckerViewLabels;
 	readonly latestVersion?: string;
-	readonly onCheck: () => void;
+	readonly onCheck?: () => void;
 	readonly onPrimary: () => void;
 	readonly onViewMore?: () => void;
 	readonly onViewCurrent?: () => void;
@@ -65,20 +65,22 @@ export function UpdateCheckerAction({
 					{labels.viewCurrent}
 				</Button>
 			)}
-			<Button
-				variant="field"
-				onClick={onCheck}
-				disabled={busy}
-				data-testid="updater-check"
-				data-updater-phase={phase}
-			>
-				<span className={`icon-[mdi--refresh] h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
-				{downloading
-					? labels.downloading(Math.round((progress ?? 0) * 100))
-					: checking
-						? labels.checkingBtn
-						: labels.check}
-			</Button>
+			{onCheck && (
+				<Button
+					variant="field"
+					onClick={onCheck}
+					disabled={busy}
+					data-testid="updater-check"
+					data-updater-phase={phase}
+				>
+					<span className={`icon-[mdi--refresh] h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+					{downloading
+						? labels.downloading(Math.round((progress ?? 0) * 100))
+						: checking
+							? labels.checkingBtn
+							: labels.check}
+				</Button>
+			)}
 		</div>
 	);
 }

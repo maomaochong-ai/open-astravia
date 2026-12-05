@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import type { JSX, RefObject } from "react";
+import { type JSX, type RefObject, useId } from "react";
 import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
@@ -41,6 +41,7 @@ export function ConfirmDialogView({
 	overlayRef,
 	state,
 }: ConfirmDialogViewProps): JSX.Element {
+	const titleId = useId();
 	return (
 		<AnimatePresence>
 			{state && (
@@ -59,6 +60,10 @@ export function ConfirmDialogView({
 					}}
 				>
 					<motion.div
+						// 确认框是模态：读屏与键盘用户需要知道焦点被圈在这里，标题作为可访问名称。
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby={titleId}
 						initial={{ opacity: 0, scale: 0.95 }}
 						animate={{ opacity: 1, scale: 1 }}
 						exit={{ opacity: 0, scale: 0.95 }}
@@ -72,7 +77,9 @@ export function ConfirmDialogView({
 						<ThemeSurface slot="root.confirmDialog.panel" />
 						<div className="relative z-10">
 							<div className="p-6">
-								<h3 className="text-[17px] leading-snug font-semibold tracking-tight text-foreground">{state.title}</h3>
+								<h3 id={titleId} className="text-[17px] leading-snug font-semibold tracking-tight text-foreground">
+									{state.title}
+								</h3>
 								<p className="mt-2 max-h-[45vh] overflow-auto text-[13px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
 									{state.message}
 								</p>
