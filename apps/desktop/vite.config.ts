@@ -245,7 +245,6 @@ export default defineConfig(({ mode }) => {
 			// （src/renderer）输出到 src/renderer/dist，打包阶段直接 ENOENT。
 			outDir: resolve(__dirname, "dist/renderer"),
 			emptyOutDir: false,
-			emptyOutDir: false,
 			sourcemap: sentry.enabled ? "hidden" : false,
 			rollupOptions: {
 				input: {
