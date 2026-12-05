@@ -1,4 +1,12 @@
-import type { PluginAiApi, PluginCommandApi, PluginFsApi, PluginOfficialApi, PluginStorageApi, PluginUiApi } from "@astravia-org/plugin-sdk";
+import type {
+	PluginAiApi,
+	PluginCommandApi,
+	PluginConversationApi,
+	PluginFsApi,
+	PluginOfficialApi,
+	PluginStorageApi,
+	PluginUiApi,
+} from "@astravia-org/plugin-sdk";
 import type { ChangeCode, TurnChangeDelta } from "./types";
 
 /**
@@ -55,6 +63,7 @@ interface GitRuntime {
 	ai: PluginAiApi | null;
 	ui: PluginUiApi | null;
 	resizePanel: PanelResizer | null;
+	conversation: PluginConversationApi | null;
 	openPanel: PanelOpener | null;
 	/** Pending focus request, kept here so a not-yet-mounted panel still picks it up. */
 	panelFocus: PanelFocusRequest | null;
@@ -75,6 +84,12 @@ interface GitRuntime {
 	commitRequestListeners: Set<(root: string) => void>;
 	/** cwds whose tab this session already auto-attached (see {@link claimTabAttach}). */
 	attachedCwds: Set<string>;
+	/** 本轮评审面板状态（按需惰性创建，见 {@link turnReviewSlot}）。 */
+	turnReview: unknown;
+	/** 串行化快照写盘的链尾（见 {@link enqueueSnapshot}）。 */
+	snapshotQueue: Promise<void>;
+	/** 仓库根目录 → 它的私有快照索引路径。 */
+	snapshotIndexes: Map<string, string>;
 }
 
 const KEY = "__astraviaGitPluginRuntime__";
@@ -90,6 +105,7 @@ function runtime(): GitRuntime {
 			ai: null,
 			ui: null,
 			resizePanel: null,
+			conversation: null,
 			openPanel: null,
 			panelFocus: null,
 			panelFocusListeners: new Set<(request: PanelFocusRequest) => void>(),
@@ -103,9 +119,31 @@ function runtime(): GitRuntime {
 			settingsListeners: new Set<(settings: unknown) => void>(),
 			commitRequestListeners: new Set<(root: string) => void>(),
 			attachedCwds: new Set<string>(),
+			turnReview: null,
+			snapshotQueue: Promise.resolve(),
+			snapshotIndexes: new Map<string, string>(),
 		} satisfies GitRuntime;
 	}
 	return g[KEY] as GitRuntime;
+}
+
+/**
+ * 串行化一次快照写盘（turnSnapshot）。与 {@link enqueueWrite} 分开一条链：
+ * 快照要读工作区现状，跟在 index 写入后面会拿到中间态。
+ */
+export function enqueueSnapshot<T>(task: () => Promise<T>): Promise<T> {
+	const rt = runtime();
+	const result = rt.snapshotQueue.then(task, task);
+	rt.snapshotQueue = result.then(
+		() => undefined,
+		() => undefined,
+	);
+	return result;
+}
+
+/** 仓库根目录 → 它的私有快照索引路径。 */
+export function snapshotIndexCache(): Map<string, string> {
+	return runtime().snapshotIndexes;
 }
 
 /**
@@ -158,6 +196,18 @@ export function setTurnDelta(cwd: string, delta: TurnChangeDelta | null): void {
 	turnCardState(cwd).delta = delta;
 }
 
+/**
+ * 惰性创建并缓存一份本轮评审状态。
+ *
+ * 状态放在插件 runtime 而不是模块变量：插件被热重载时模块会重新求值，
+ * 而 runtime 挂在 globalThis 上，已打开的评审面板不会丢掉当前这一轮。
+ */
+export function turnReviewSlot<T>(create: () => T): T {
+	const rt = runtime();
+	if (rt.turnReview === null) rt.turnReview = create();
+	return rt.turnReview as T;
+}
+
 export function setGitCommand(api: PluginCommandApi): void {
 	runtime().command = api;
 }
@@ -170,6 +220,16 @@ export function getGitCommand(): PluginCommandApi {
 
 export function setFsApi(api: PluginFsApi): void {
 	runtime().fs = api;
+}
+
+export function setConversationApi(api: PluginConversationApi): void {
+	runtime().conversation = api;
+}
+
+export function getConversationApi(): PluginConversationApi {
+	const api = runtime().conversation;
+	if (!api) throw new Error("Git plugin conversation API not initialized");
+	return api;
 }
 
 export function getFsApi(): PluginFsApi {
@@ -252,6 +312,43 @@ export function claimTabAttach(cwd: string): boolean {
 /** Register the host-backed panel resizer (wired in activate from ctx.ui). */
 export function setPanelResizer(resize: PanelResizer): void {
 	runtime().resizePanel = resize;
+}
+/**
+ * 标签卡探测缓存：`probeGitTab` 会跑 `git` 命令，标签栏每帧都要问「上不上栏」，
+ * 所以把结论按 cwd 记下来，仓库状态变了再作废。
+ */
+const tabProbeCache = new Map<string, string>();
+const gitTabProbeListeners = new Set<() => void>();
+
+export function peekGitTabProbe(cwd: string): string | undefined {
+	return tabProbeCache.get(cwd);
+}
+
+/** 订阅探测结论变化（标签卡显隐随它重算）。 */
+export function onGitTabProbeChange(listener: () => void): () => void {
+	gitTabProbeListeners.add(listener);
+	return () => gitTabProbeListeners.delete(listener);
+}
+
+/** 写入探测结论并广播；结论未变时不广播，避免无意义的整栏重渲。 */
+export function publishGitTabProbe(cwd: string, probe: string): void {
+	if (tabProbeCache.get(cwd) === probe) return;
+	tabProbeCache.set(cwd, probe);
+	for (const listener of gitTabProbeListeners) listener();
+}
+
+/**
+ * 丢弃缓存结论。仓库是可变的：`git init` 与 agent 自己跑的命令都会让「不是仓库」
+ * 变成「是仓库」，缓存必须能被显式作废，否则标签卡会一直沿用旧判断。
+ */
+export function invalidateGitTabProbe(cwd?: string): void {
+	if (cwd === undefined) {
+		if (tabProbeCache.size === 0) return;
+		tabProbeCache.clear();
+	} else if (!tabProbeCache.delete(cwd)) {
+		return;
+	}
+	for (const listener of gitTabProbeListeners) listener();
 }
 
 /** Resize the activity panel (no-op until the resizer is registered). */

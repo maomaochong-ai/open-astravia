@@ -52,6 +52,7 @@ function createHostContext(workspaceRoot: string): {
 		ai: {},
 		ui: {
 			registerActivityTab: () => disposable,
+			registerHeaderAction: () => disposable,
 			registerWorkspaceView: () => disposable,
 			registerTurnCard: () => disposable,
 			setActivityTabVisible: () => {},

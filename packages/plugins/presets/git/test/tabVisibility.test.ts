@@ -90,4 +90,24 @@ describe("probeGitTab", () => {
 		const host = gitHost({ revParse: null, version: null });
 		await expect(probeGitTab(host, fsWith([]), "/plain")).resolves.toBe("not-repo");
 	});
+
+	it("throws instead of caching \"not-repo\" when the command channel is temporarily unavailable", async () => {
+		// 通道被拒 / 超时 与「没装 git」不是一回事：前者只代表当时判断不了。
+		// 把它当成 not-repo 会被永久缓存，那个目录的 Git 标签与顶栏分支直到重启都不会再出现。
+		const host: PluginCommandApi = {
+			run: async () => {
+				throw new Error("Plugin permission denied: agent.command.run");
+			},
+		};
+		await expect(probeGitTab(host, fsWith([]), "/repo")).rejects.toThrow("git probe unavailable");
+	});
+
+	it("still reports no-git when only the binary is missing but the folder is a repository", async () => {
+		const host: PluginCommandApi = {
+			run: async () => {
+				throw new Error("Command failed to start: git (ENOENT)");
+			},
+		};
+		await expect(probeGitTab(host, fsWith(["/repo/.git"]), "/repo")).resolves.toBe("no-git");
+	});
 });

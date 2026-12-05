@@ -59,9 +59,11 @@ describe("git status → file tree badges", () => {
 
 		const anchor = await resolveRepoAnchor(root);
 		expect(anchor?.prefix).toBe("");
-		// macOS 的 /var 是 /private/var 的软链接：git 给出的是真实路径，宿主看到的是软链接路径，
-		// 标记必须仍然对得上。
-		expect(anchor?.root.endsWith(root.replace(/^\/var\//, "/private/var/"))).toBe(true);
+		// git 输出正斜杠，宿主拿到的可能是反斜杠（Windows）：两边归一化后比对。
+		// macOS 的 /var 是 /private/var 的软链接，同一路径也有两种写法。
+		const normalize = (value: string): string =>
+			value.replace(/\\/g, "/").replace(/^\/var\//, "/private/var/");
+		expect(normalize(anchor?.root ?? "")).toBe(normalize(root));
 
 		const badges = new FileStatusBadges();
 		badges.replace([

@@ -222,3 +222,52 @@ export function CommitIcon({ className }: IconProps): JSX.Element {
 		</svg>
 	);
 }
+
+/** Undo: put a file back to how it was before the turn. */
+export function UndoIcon({ className }: IconProps): JSX.Element {
+	return (
+		<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M9 14 4 9l5-5" />
+			<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+		</svg>
+	);
+}
+
+/** Redo: put a reverted file forward to how the turn left it. */
+export function RedoIcon({ className }: IconProps): JSX.Element {
+	return (
+		<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="m15 14 5-5-5-5" />
+			<path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+		</svg>
+	);
+}
+
+/** Speech bubble: review comments. */
+export function CommentIcon({ className }: IconProps): JSX.Element {
+	return (
+		<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />
+		</svg>
+	);
+}
+
+/** Paper plane: hand the review to the agent. */
+export function SendIcon({ className }: IconProps): JSX.Element {
+	return (
+		<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M21.5 2.5 10.5 13.5" />
+			<path d="m21.5 2.5-7 19-4-8-8-4 19-7Z" />
+		</svg>
+	);
+}
+
+/** Eye: open a review. */
+export function ReviewIcon({ className }: IconProps): JSX.Element {
+	return (
+		<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+			<circle cx="12" cy="12" r="3" />
+		</svg>
+	);
+}

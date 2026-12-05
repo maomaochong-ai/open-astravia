@@ -202,36 +202,50 @@ export async function diffStat(root: string): Promise<{ additions: number; delet
 	return { additions, deletions, untrackedTruncated: files.length > counted.length };
 }
 
+
 /**
- * Added/deleted line totals for a specific set of change entries (not the whole
- * tree) — used by the turn card to stat only THIS turn's files. Untracked
- * entries count every line as an addition via `--no-index`.
+ * 指定条目的增删行数：把本轮真正变过的文件挑出来只 diff 它们。
+ *
+ * 全量 {@link diffStat} 算的是工作区总账，用在「本轮改了什么」上会把上一轮的改动
+ * 也算进去；这里按路径逐个取 numstat。未跟踪文件没有 HEAD 版本，改用 --no-index
+ * 与 /dev/null 对比，每行都算新增——与 {@link diffStat} 的处理一致。
  */
 export async function diffStatForEntries(
 	root: string,
 	entries: readonly ChangeEntry[],
 ): Promise<{ additions: number; deletions: number }> {
-	const per = await mapLimit(entries, FANOUT_CONCURRENCY, async (entry) => {
-		if (entry.code === "U") {
-			const r = await git(root, ["diff", "--no-index", "--numstat", "--", "/dev/null", entry.path]).catch(() => null);
-			return r ? { a: sumNumstat(r.stdout, true).a, d: 0 } : { a: 0, d: 0 };
-		}
-		const head = await git(root, ["diff", "HEAD", "--numstat", "--", entry.path]);
-		if (head.exitCode === 0 || head.exitCode === 1) return sumNumstat(head.stdout);
-		// No HEAD yet: combine staged + unstaged for this path.
-		const cached = sumNumstat((await git(root, ["diff", "--cached", "--numstat", "--", entry.path])).stdout);
-		const unstaged = sumNumstat((await git(root, ["diff", "--numstat", "--", entry.path])).stdout);
-		return { a: cached.a + unstaged.a, d: cached.d + unstaged.d };
-	});
 	let additions = 0;
 	let deletions = 0;
-	for (const p of per) {
-		additions += p.a;
-		deletions += p.d;
+	if (entries.length === 0) return { additions, deletions };
+
+	// 未跟踪文件在 porcelain 里是 `??`，`mapCode` 已把它归成 "A"，并且没有 origPath；
+	// 它们没有 HEAD 版本，走 `git diff HEAD` 会报 untracked，必须单独数。
+	const isUntracked = (entry: ChangeEntry): boolean => entry.code === "A" && entry.origPath === undefined;
+	const untracked = entries.filter(isUntracked).map((entry) => entry.path);
+	const tracked = entries.filter((entry) => !isUntracked(entry)).map((entry) => entry.path);
+
+	if (tracked.length > 0) {
+		// 一次传全部路径：git 会在一次调用里逐个输出，比每文件一次快得多。
+		const result = await git(root, ["diff", "HEAD", "--numstat", "--", ...tracked]);
+		if (result.exitCode === 0) {
+			const s = sumNumstat(result.stdout);
+			additions += s.a;
+			deletions += s.d;
+		}
 	}
+
+	if (untracked.length > 0) {
+		const counted = untracked.slice(0, UNTRACKED_STAT_LIMIT);
+		const adds = await mapLimit(counted, FANOUT_CONCURRENCY, (f) =>
+			git(root, ["diff", "--no-index", "--numstat", "--", "/dev/null", f])
+				.then((r) => sumNumstat(r.stdout, true).a)
+				.catch(() => 0),
+		);
+		additions += adds.reduce((sum, n) => sum + n, 0);
+	}
+
 	return { additions, deletions };
 }
-
 /**
  * Run a mutating git command. NOT queued — callers inside an {@link enqueueWrite}
  * task must use this one, since enqueuing from within a queued task would wait

@@ -4,11 +4,14 @@ import { GitPanel } from "./components/GitPanel";
 import { GitSettingsView } from "./components/GitSettingsView";
 import { GitTurnCard } from "./components/GitTurnCard";
 import { GitIcon } from "./components/icons";
+import { useGitHeaderAction } from "./components/HeaderStatusAction";
+import { useGitTabMeta } from "./components/useGitTabMeta";
 import {
-	claimTabAttach,
 	emitRefreshSignal,
 	emitTurnPhase,
+	invalidateGitTabProbe,
 	onRefreshSignal,
+	publishGitTabProbe,
 	setAiApi,
 	setFsApi,
 	setGitCommand,
@@ -103,6 +106,8 @@ export default definePlugin({
 			} else if (event.type === "turn-end") {
 				emitTurnPhase("end");
 				emitRefreshSignal();
+				// 仓库状态可能变了（agent 可能刚跑过 git init）：作废探测缓存让标签卡重新判定。
+				invalidateGitTabProbe();
 			} else if (event.type === "conversation-changed") {
 				statusBadges?.schedule();
 				const { cwd } = event.conversation;
@@ -111,15 +116,9 @@ export default definePlugin({
 				void probeGitTab(ctx.command, ctx.fs, cwd).then((probe) => {
 					// 探测是异步的，期间可能已切走——切走后再写就会写到别人的 cwd 上。
 					if (latestCwd !== cwd) return;
-					// 必须显式带上 cwd：不带时宿主拿「前台工作区」当作用域，而会话切换回放
-					// 时前台未必已经就绪，那次写入会被直接丢弃，标签卡也就永远不上栏。
-					// 仓库目录但本机没装 git 时也上栏，面板里给出安装引导。
-					if (probe === "not-repo") {
-						ctx.ui.setActivityTabVisible(CHANGES_TAB_ID, false, { cwd });
-						return;
-					}
-					// 每个 cwd 只自动上栏一次：用户手动关掉之后不该被下一次会话切换顶回来。
-					if (claimTabAttach(cwd)) ctx.ui.setActivityTabVisible(CHANGES_TAB_ID, true, { cwd });
+					// 写入缓存即广播：标签卡由 useMeta 按同一份结论决定上不上栏，
+					// 不再由这里直接调 setActivityTabVisible（两套驱动会互相顶掉）。
+					publishGitTabProbe(cwd, probe);
 				});
 			}
 		});
@@ -131,10 +130,23 @@ export default definePlugin({
 			component: GitPanel,
 			// 排在计划/待办之后、后台任务之前：写代码的项目里，Git 比后台任务更常看。
 			order: 25,
-			// 仅在普通项目对话里出现。
-			scope_use: ["project"],
-			// 出现条件由插件自己驱动：上面的 conversation-changed 探测到 git 工作区才上栏。
+			// 凡是可能出现真实代码目录的场景都放开：项目会话、新会话页、项目详情页、批量与自动化。
+			scope_use: ["project", "batch", "automation"],
+			// 默认不上栏：由 useMeta 按工作空间决定——Git 工作区里固定上栏且不可移除，
+			// 其它目录只留在「+」可添加池里（「初始化仓库」仍需从那里进入）。
 			initiallyVisible: false,
+			useMeta: useGitTabMeta,
+		});
+
+		// 顶栏状态：分支名 + 未提交文件数，点开就能切分支 / 提交 / 拉推。
+		// `pin: "prefer"`：用户没调整过布局时它优先上顶栏——「我在哪个分支」这类信息
+		// 藏在收纳托盘里就等于没有。仍然受 7 格上限与用户布局的约束。
+		ctx.ui.registerHeaderAction({
+			id: "status",
+			order: 40,
+			surfaces: ["conversation"],
+			pin: "prefer",
+			useAction: useGitHeaderAction,
 		});
 
 		// Git 相关配置（提交信息模板、常用行为开关）。纯配置页，配好之后很少再来：

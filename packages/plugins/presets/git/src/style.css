@@ -123,3 +123,10 @@
 .git-file-icon[data-icon-token="yml"] { color: var(--git-icon-red); }
 .git-file-icon[data-icon-token="zig"] { color: var(--git-icon-orange); }
 .git-file-icon[data-icon-token="zip"] { color: var(--git-icon-orange); }
+
+/* 审阅意见卡挂在 diff 的行网格里，会继承渲染器的等宽、pre 排版；这里还原成界面正文。 */
+.git-annotation {
+	font-family: var(--font-sans, system-ui, sans-serif);
+	white-space: normal;
+	line-height: 1.5;
+}

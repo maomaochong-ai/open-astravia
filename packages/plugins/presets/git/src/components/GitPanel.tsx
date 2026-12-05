@@ -1,18 +1,23 @@
 import { useActivityTab, useTranslation } from "@astravia-org/plugin-sdk";
+import { SegmentedControl } from "@astravia-org/theme-ui/plugin-ui";
 import { Button } from "@astravia-org/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countChanges, parseStatus } from "../git/parseStatus";
 import { initRepo, resolveRepoRoot, statusPorcelain } from "../git/run";
-import { getGitCommand, onRefreshSignal } from "../git/runtime";
+import { getGitCommand, invalidateGitTabProbe, onRefreshSignal } from "../git/runtime";
 import { isGitAvailable } from "../git/tab-visibility";
+import { onReviewRequest, takeReviewRequest } from "../git/turnReview";
 import type { StatusGroups } from "../git/types";
+import { DiffStat } from "./DiffStat";
 import { GitChanges } from "./GitChanges";
 import { GraphView } from "./graph/GraphView";
-import { GitIcon, GraphIcon, RefreshIcon } from "./icons";
+import { GitIcon, RefreshIcon } from "./icons";
 import { InitRepoCta } from "./InitRepoCta";
 import { NoGitCta } from "./NoGitCta";
+import { TurnReviewView } from "./TurnReviewView";
+import { useTurnReview } from "./useTurnReview";
 
-type ViewTab = "changes" | "graph";
+type ViewTab = "review" | "changes" | "graph";
 
 type State =
 	| { kind: "loading" }
@@ -28,7 +33,25 @@ export function GitPanel(): JSX.Element {
 	const [state, setState] = useState<State>({ kind: "loading" });
 	const [view, setView] = useState<ViewTab>("changes");
 	const [graphReloadToken, setGraphReloadToken] = useState(0);
+	const [reviewFocus, setReviewFocus] = useState<string | null>(null);
 	const loadIdRef = useRef(0);
+	const review = useTurnReview(cwd);
+
+	// 会话里的 turn 卡点「审阅」或某个文件：切到本轮视图并定位到那个文件。
+	// 面板可能是被这次点击才打开的，挂载时先领一次停放的请求。
+	useEffect(() => {
+		const claim = (): void => {
+			const request = takeReviewRequest(cwd);
+			if (!request) return;
+			setView("review");
+			if (request.path) setReviewFocus(request.path);
+		};
+		claim();
+		return onReviewRequest(claim);
+	}, [cwd]);
+
+	// 本轮视图跟着审阅走：新一轮开始（或没有改动）时它消失，回到变更视图。
+	const activeView: ViewTab = view === "review" && !review ? "changes" : view;
 
 	const load = useCallback(async (): Promise<void> => {
 		const id = ++loadIdRef.current;
@@ -75,45 +98,54 @@ export function GitPanel(): JSX.Element {
 	const handleInit = useCallback(async (): Promise<void> => {
 		if (!cwd) return;
 		await initRepo(cwd);
+		// 仓库刚被初始化：标签卡要从未上栏的「+」池挪到栏上，探测结论必须重算。
+		invalidateGitTabProbe(cwd);
+		await load();
 		await load();
 	}, [cwd, load]);
 
 	const count = state.kind === "ready" ? countChanges(state.groups) : null;
 
 	const handleRefresh = useCallback(() => {
-		if (view === "graph") setGraphReloadToken((n) => n + 1);
+		if (activeView === "graph") setGraphReloadToken((n) => n + 1);
 		else void load();
-	}, [view, load]);
+	}, [activeView, load]);
 
-	const seg = (active: boolean): string =>
-		`flex items-center gap-1 rounded px-2 py-0.5 transition-colors ${
-			active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-		}`;
+	// 视图切换与提交图的作用域切换共用宿主的 SegmentedControl，勾选滑块与宿主设置页一致。
+	// 「本轮」只在上一轮确实改了文件时出现，排在最前：它是刚发生的事。
+	const viewItems = useMemo(
+		() => [
+			...(review ? [{ key: "review" as ViewTab, label: t("view.tabReview"), count: review.files.length }] : []),
+			{ key: "changes" as ViewTab, label: t("view.tabChanges"), count: count ?? undefined },
+			{ key: "graph" as ViewTab, label: t("view.tabGraph") },
+		],
+		[review, count, t],
+	);
 
 	return (
 		<div className="flex h-full flex-col">
-			<div className="flex h-9 shrink-0 items-center justify-between px-3">
+			{/*
+			 * px-2 与下方内容列（提交卡片、分支行）对齐：分段控件的左缘正好压在分支下拉的
+			 * 左缘上，右侧刷新键也与 diff 卡片的 mr-2 同一条线。
+			 * 分段控件再加 h-7，与分支下拉（SelectTrigger size="sm"）等高——两个胶囊一上
+			 * 一下，高度差 2px 就会读成两套控件。
+			 */}
+			<div className="flex h-9 shrink-0 items-center justify-between px-2">
 				{state.kind === "ready" ? (
-					<div className="flex items-center rounded-md bg-muted/60 p-0.5 text-[11px] font-medium">
-						<button type="button" onClick={() => setView("changes")} className={seg(view === "changes")}>
-							<GitIcon className="h-3 w-3" />
-							{t("view.tabChanges")}
-							{count !== null && <span className="text-muted-foreground">{count}</span>}
-						</button>
-						<button type="button" onClick={() => setView("graph")} className={seg(view === "graph")}>
-							<GraphIcon className="h-3 w-3" />
-							{t("view.tabGraph")}
-						</button>
-					</div>
+					<SegmentedControl items={viewItems} value={activeView} onChange={setView} className="h-7" />
 				) : (
 					<div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
 						<GitIcon className="h-3.5 w-3.5 text-muted-foreground" />
 						{t("panel.title")}
 					</div>
 				)}
-				<Button type="button" variant="ghost" size="icon-xs" onClick={handleRefresh} title={t("action.refresh")}>
-					<RefreshIcon className="h-3.5 w-3.5" />
-				</Button>
+				<div className="flex shrink-0 items-center gap-2">
+					{/* 行数统计紧挨刷新键：这个数字是「截至刚才那次刷新」的快照。 */}
+					{state.kind === "ready" && activeView === "changes" ? <DiffStat root={state.root} /> : null}
+					<Button type="button" variant="ghost" size="icon-xs" onClick={handleRefresh} title={t("action.refresh")}>
+						<RefreshIcon className="h-3.5 w-3.5" />
+					</Button>
+				</div>
 			</div>
 
 			{state.kind === "loading" && <div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.loading")}</div>}
@@ -122,8 +154,10 @@ export function GitPanel(): JSX.Element {
 			{state.kind === "not-repo" && <InitRepoCta onInit={handleInit} />}
 			{state.kind === "no-git" && <NoGitCta onRecheck={load} />}
 			{state.kind === "ready" &&
-				(view === "graph" ? (
+				(activeView === "graph" ? (
 					<GraphView root={state.root} reloadToken={graphReloadToken} />
+				) : activeView === "review" && review ? (
+					<TurnReviewView review={review} focusPath={reviewFocus} onFocusPath={setReviewFocus} />
 				) : (
 					<GitChanges root={state.root} groups={state.groups} onOpenGraph={() => setView("graph")} />
 				))}
