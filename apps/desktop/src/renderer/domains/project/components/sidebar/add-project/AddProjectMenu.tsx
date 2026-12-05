@@ -4,15 +4,29 @@ import { AddProjectSplash } from "./AddProjectSplash";
 import type { AddProjectMenuProps } from "./types";
 import { useAddProjectMenuModel } from "./useAddProjectMenuModel";
 
-export function AddProjectMenu({ className, variant = "icon", reveal = "always" }: AddProjectMenuProps): JSX.Element {
+/**
+ * 「添加项目」入口：图标按钮 + 统一的 Splash。
+ *
+ * `reveal` 决定图标按钮在标题行上是常驻还是悬停才出现——还没有项目时必须常驻，
+ * 否则「从这里开始」无处可点；有项目后收成悬停，免得常驻的「+」抢标题行的位置。
+ */
+export function AddProjectMenu({
+	className,
+	iconClassName,
+	reveal = "hover",
+	variant = "icon",
+}: AddProjectMenuProps): JSX.Element {
 	const model = useAddProjectMenuModel();
-
-	// hover 档：不占位时仍保留 DOM（键盘可达），只是视觉上淡出。
-	const revealClass = reveal === "hover" ? "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" : "";
 	return (
 		<>
-			<div className={cn("relative", revealClass, className)}>
-				<AddProjectMenuTrigger open={model.open} onClick={model.openSplash} variant={variant} />
+			<div className={cn("relative", className)}>
+				<AddProjectMenuTrigger
+					open={model.open}
+					onClick={model.openSplash}
+					variant={variant}
+					reveal={reveal}
+					iconClassName={iconClassName}
+				/>
 			</div>
 			<AddProjectSplash
 				open={model.open}

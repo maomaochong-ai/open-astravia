@@ -1,13 +1,17 @@
 import { Button } from "@astravia-org/ui/button";
 import { SplashFooter, SplashTitleHeader } from "@astravia-org/theme-ui/overlays";
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type RemoteProjectPickerModel, useRemoteProjectPickerModel } from "./useRemoteProjectPickerModel";
+import { AddProjectNameStep } from "./AddProjectNameStep";
 import { useEscapeKey } from "./useEscapeKey";
+import { type RemoteProjectPickerModel, useRemoteProjectPickerModel } from "./useRemoteProjectPickerModel";
 
 interface AddProjectRemoteStepProps {
-	onConfirm: (hostId: string, remotePath: string) => void;
+	onConfirm: (hostId: string, remotePath: string, name: string) => void;
 	onBack: () => void;
+	/** 第二个参数是正在添加的项目路径：重新添加已登记的目录时，它自己的名字不算重名。 */
+	isNameTaken: (name: string, exceptPath?: string) => boolean;
 }
 
 type Translate = ReturnType<typeof useTranslation<"project">>["t"];
@@ -15,13 +19,62 @@ type Translate = ReturnType<typeof useTranslation<"project">>["t"];
 const ROW_CLASS =
 	"flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-primary/10 focus-visible:bg-primary/10";
 
+/** 远程项目在配置里的标识：`ssh://<hostId><绝对路径>`。 */
+export function remoteProjectPath(hostId: string, remotePath: string): string {
+	return `ssh://${hostId}${remotePath}`;
+}
+
+/** 远端目录名，用作项目名的预填值；根目录没有名字，留空让用户自己填。 */
+export function remoteDirectoryName(remotePath: string): string {
+	return remotePath.split("/").filter(Boolean).pop() ?? "";
+}
+
 /**
- * 从远程主机添加：先选主机，再浏览目录，两步都在 Splash 里完成。
+ * 从远程主机添加：先选主机，再浏览目录，最后给项目命名，三步都在 Splash 里完成。
  * 主机列表为空时不留一个空面板，而是解释为什么空并指路去设置页登记。
+ *
+ * 命名这一步不能省：远端目录常是 `app`、`wwwroot` 这类通用名，两台主机上的同名目录
+ * 登记进来后在侧边栏里分不清。
  */
-export function AddProjectRemoteStep({ onConfirm, onBack }: AddProjectRemoteStepProps): JSX.Element {
+export function AddProjectRemoteStep({ onConfirm, onBack, isNameTaken }: AddProjectRemoteStepProps): JSX.Element {
 	const { t } = useTranslation("project");
+	// 选目录的状态放在这一层：从命名退回时仍停在刚才浏览的目录，不必重新连主机。
 	const model = useRemoteProjectPickerModel();
+	const [picked, setPicked] = useState<{ hostId: string; remotePath: string } | null>(null);
+
+	if (picked !== null) {
+		const host = model.hosts.find((item) => item.id === picked.hostId);
+		return (
+			<AddProjectNameStep
+				icon="icon-[solar--server-linear]"
+				label={t("remotePicker.nameLabel")}
+				initialName={remoteDirectoryName(picked.remotePath)}
+				description={t("remotePicker.nameDescription", {
+					location: `${host?.label ?? picked.hostId}:${picked.remotePath}`,
+				})}
+				submitHint={t("addProjectSplash.hintAdd")}
+				isNameTaken={(name) => isNameTaken(name, remoteProjectPath(picked.hostId, picked.remotePath))}
+				onBack={() => setPicked(null)}
+				onConfirm={(name) => onConfirm(picked.hostId, picked.remotePath, name)}
+			/>
+		);
+	}
+
+	return (
+		<RemoteBrowser model={model} onPick={(hostId, remotePath) => setPicked({ hostId, remotePath })} onBack={onBack} />
+	);
+}
+
+function RemoteBrowser({
+	model,
+	onPick,
+	onBack,
+}: {
+	model: RemoteProjectPickerModel;
+	onPick: (hostId: string, remotePath: string) => void;
+	onBack: () => void;
+}): JSX.Element {
+	const { t } = useTranslation("project");
 	const navigate = useNavigate();
 	const inDirectory = model.selectedHostId !== null;
 	// 目录浏览里 Esc / 返回键先退回选主机，再退回入口列表。
@@ -58,7 +111,7 @@ export function AddProjectRemoteStep({ onConfirm, onBack }: AddProjectRemoteStep
 							className="ml-auto"
 							disabled={!model.canSubmit}
 							onClick={() => {
-								if (model.selectedHostId !== null) onConfirm(model.selectedHostId, model.remotePath);
+								if (model.selectedHostId !== null) onPick(model.selectedHostId, model.remotePath);
 							}}
 						>
 							{t("remotePicker.confirm")}

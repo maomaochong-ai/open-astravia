@@ -6,6 +6,7 @@ import { getDefaultStore, useSetAtom } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useProjectActions } from "../../../hooks/useProjects";
+import { remoteProjectPath } from "./AddProjectRemoteStep";
 import type { AddProjectMenuItemModel, AddProjectStep } from "./types";
 
 export function useAddProjectMenuModel(): {
@@ -17,8 +18,8 @@ export function useAddProjectMenuModel(): {
 	backToRoot: () => void;
 	confirmNewProject: (name: string) => void;
 	confirmGitClone: (path: string) => void;
-	confirmRemoteProject: (hostId: string, remotePath: string) => void;
-	isProjectNameTaken: (name: string) => boolean;
+	confirmRemoteProject: (hostId: string, remotePath: string, name: string) => void;
+	isProjectNameTaken: (name: string, exceptPath?: string) => boolean;
 } {
 	const { t } = useTranslation("project");
 	// 判重只在点确认时读一次项目列表：这里刻意不订阅 projectsAtom，保持菜单模型零订阅面。
@@ -137,11 +138,13 @@ export function useAddProjectMenuModel(): {
 		},
 		closeSplash: () => setOpen(false),
 		backToRoot: () => setStep("root"),
-		isProjectNameTaken: (name: string) =>
+		isProjectNameTaken: (name: string, exceptPath?: string) =>
 			isDuplicateProjectName(
 				name,
 				store
 					.get(projectsAtom)
+					// 重新添加已登记的目录时，它自己现有的名字不算重名。
+					.filter((project) => project.cwd !== exceptPath)
 					.map((project) => project.name)
 					.filter((name): name is string => Boolean(name)),
 			),
@@ -170,10 +173,10 @@ export function useAddProjectMenuModel(): {
 				});
 			});
 		},
-		confirmRemoteProject: (hostId: string, remotePath: string) => {
+		confirmRemoteProject: (hostId: string, remotePath: string, name: string) => {
 			setOpen(false);
 			// 远程项目的标识是 ssh URI；登记走与本地项目同一个服务，校验和广播才一致。
-			void openProjectPath(`ssh://${hostId}${remotePath}`).catch((error: unknown) => {
+			void openProjectPath(remoteProjectPath(hostId, remotePath), { name }).catch((error: unknown) => {
 				// 主机被删掉、选中的目录其实是文件——这些都要说清楚，否则用户只会看到
 				// 对话框关了但项目没出现。
 				setConfirm({

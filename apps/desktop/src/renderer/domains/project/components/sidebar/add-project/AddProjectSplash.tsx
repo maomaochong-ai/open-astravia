@@ -12,10 +12,10 @@ interface AddProjectSplashProps {
 	items: AddProjectMenuItemModel[];
 	onClose: () => void;
 	onBack: () => void;
-	isProjectNameTaken: (name: string) => boolean;
+	isProjectNameTaken: (name: string, exceptPath?: string) => boolean;
 	onCreateProject: (name: string) => void;
 	onCloned: (path: string) => void;
-	onRemoteConfirm: (hostId: string, remotePath: string) => void;
+	onRemoteConfirm: (hostId: string, remotePath: string, name: string) => void;
 }
 
 /**
@@ -43,7 +43,9 @@ export function AddProjectSplash({
 					<AddProjectNameStep onConfirm={onCreateProject} onBack={onBack} isNameTaken={isProjectNameTaken} />
 				)}
 				{step === "cloneFromGit" && <AddProjectGitStep onCloned={onCloned} onBack={onBack} />}
-				{step === "remoteHost" && <AddProjectRemoteStep onConfirm={onRemoteConfirm} onBack={onBack} />}
+				{step === "remoteHost" && (
+					<AddProjectRemoteStep onConfirm={onRemoteConfirm} onBack={onBack} isNameTaken={isProjectNameTaken} />
+				)}
 			</SplashStep>
 		</SplashPanel>
 	);
