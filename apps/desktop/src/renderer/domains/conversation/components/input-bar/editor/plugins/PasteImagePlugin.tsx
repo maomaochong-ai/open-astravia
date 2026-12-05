@@ -1,18 +1,29 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { activeSessionAtom } from "@shared/store/atoms";
-import { recordInputImagesAdded } from "@shared/lib/app-monitor-events";
+import { recordInputFilesAdded, recordInputImagesAdded } from "@shared/lib/app-monitor-events";
+import { isImagePath } from "@shared/lib/input-tokens";
 import { useAtomValue } from "jotai";
 import { COMMAND_PRIORITY_CRITICAL, PASTE_COMMAND } from "lexical";
 import { useEffect } from "react";
 import { createClipboardInsertionParts } from "../clipboard-message-parts";
 import { insertClipboardMessage } from "../clipboard-message";
-import { $insertInputParts } from "../inputEditorHandle";
+import { $insertInputParts, type InputInsertionPart, insertInputParts } from "../inputEditorHandle";
 import { persistBase64Images, persistImageFiles } from "../persistImages";
 import {
+	type ClipboardDiskFile,
 	type ClipboardImages,
+	readClipboardDiskFiles,
 	readClipboardImageFiles,
 	readClipboardImages,
 } from "./clipboard-images";
+
+/**
+ * 访达里复制的文件、文件夹按原路径插成文件 token（与拖入一致）；只有图片才落盘成缩略图。
+ * 混着一批粘贴时顺序不变：非图片在前、图片在后。
+ */
+function isReferencedByPath(file: ClipboardDiskFile): boolean {
+	return file.isDirectory || !isImagePath(file.path);
+}
 
 /**
  * 粘贴图片 → 立即落盘 → 插入行内缩略图 token。Astravia 富消息剪贴板还会
@@ -51,10 +62,39 @@ export function PasteImagePlugin({
 			});
 		};
 
+		const insertParts = (parts: readonly InputInsertionPart[]): void => {
+			if (parts.length === 0) return;
+			if (local) editor.update(() => $insertInputParts(parts));
+			else insertInputParts(parts);
+		};
+		const pasteDiskFiles = (diskFiles: readonly ClipboardDiskFile[]): void => {
+			const referenced = diskFiles.filter(isReferencedByPath);
+			const images = diskFiles.filter((file) => !isReferencedByPath(file)).map((file) => file.file);
+			recordInputFilesAdded(
+				"paste",
+				referenced.map(({ path, name, isDirectory, sizeBytes }) => ({ path, name, isDirectory, sizeBytes })),
+			);
+			void persistImageFiles(images, effectiveRuntimeId, "paste").then((imagePaths) => {
+				insertParts([
+					...referenced.map((file) => ({ kind: "file" as const, path: file.path, isDirectory: file.isDirectory })),
+					...imagePaths.map((path) => ({ kind: "image" as const, path })),
+				]);
+			});
+		};
+
 		return editor.registerCommand(
 			PASTE_COMMAND,
 			(event) => {
 				if (!("clipboardData" in event) || !event.clipboardData) return false;
+				const diskFiles = readClipboardDiskFiles(
+					event.clipboardData,
+					(file) => window.astravia.fs?.pathForFile(file) ?? "",
+				);
+				if (diskFiles.some(isReferencedByPath)) {
+					event.preventDefault();
+					pasteDiskFiles(diskFiles);
+					return true;
+				}
 				const nativeImageFiles = readClipboardImageFiles(event.clipboardData);
 				if (nativeImageFiles.length > 0) {
 					event.preventDefault();

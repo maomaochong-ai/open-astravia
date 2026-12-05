@@ -64,6 +64,32 @@ describe("parseInputSegments", () => {
 		expect(segmentsToText(segments)).toBe("用 @mcp:notion 查一下 @notion 这个词");
 	});
 
+	it("@mcp:服务名/工具名 引用某个工具；按第一个 / 切开，工具名里的 / 留给工具", () => {
+		const { segments } = parseInputSegments("先 @mcp:github/list_issues 再 @mcp:fs/a/b 最后 @mcp:github");
+		expect(segments).toEqual([
+			{ kind: "text", text: "先 " },
+			{ kind: "connector", name: "github", tool: "list_issues" },
+			{ kind: "text", text: " 再 " },
+			{ kind: "connector", name: "fs", tool: "a/b" },
+			{ kind: "text", text: " 最后 " },
+			{ kind: "connector", name: "github" },
+		]);
+	});
+
+	it("MCP 工具引用含空白时整段加引号，往返不变", () => {
+		const segments: InputSegment[] = [
+			{ kind: "connector", name: "my server", tool: "list issues" },
+			{ kind: "text", text: " 查一下" },
+		];
+		const text = segmentsToText(segments);
+		expect(text).toBe('@mcp:"my server/list issues" 查一下');
+		expect(parseInputSegments(text).segments).toEqual(segments);
+	});
+
+	it("@mcp:服务名/ 结尾没有工具名时引用整个服务", () => {
+		expect(parseInputSegments("@mcp:github/").segments).toEqual([{ kind: "connector", name: "github" }]);
+	});
+
 	it("中文名与带空格的路径用引号包裹", () => {
 		const { segments } = parseInputSegments('@skill:"审查文件" 看 @"/Users/a/my file.ts"');
 		expect(segments).toEqual([

@@ -9,7 +9,7 @@ export type SerializedPluginTokenNode = Spread<{ name: string; label?: string; i
  *
  * 插件是能力包（工具 + 若干技能），不是一个可执行单元：把插件放进消息意味着
  * 「让 Agent 用这个包干活」，所以这里只记插件身份，不展开成包里某个技能
- * （见 ADR-0183）。文本形态 `@plugin:slug` 与 `@skill:` / `@mcp:` 同构。
+ * 。文本形态 `@plugin:slug` 与 `@skill:` / `@mcp:` 同构。
  */
 export class PluginTokenNode extends DecoratorNode<JSX.Element> {
 	__name: string;

@@ -2,7 +2,7 @@ import { InputBarToolbar } from "./InputBarToolbarActions";
 import { InputBarModelAction } from "./InputBarToolbar";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
-import { currentScenarioAtom } from "@shared/store/atoms";
+import { browserCapturesAtom, currentScenarioAtom } from "@shared/store/atoms";
 import type { InputBarContextMenuViewProps } from "@astravia-org/theme-ui/chat";
 import { useAtomValue } from "jotai";
 import { memo, useCallback, useMemo } from "react";
@@ -23,9 +23,9 @@ import {
 	useInputBarInteractionSource,
 	useInputBarQueueSource,
 	useInputBarSessionSource,
-	useInputBarSuggestionSource,
 	useInputBarTodoSource,
 } from "./useInputBarSources";
+import { useInlinePromptSuggestion } from "./useInlinePromptSuggestion";
 import { useInputBarTriggerModel } from "./useInputBarTriggerModel";
 import { useSpeechInput } from "./useSpeechInput";
 import { useSessionDropZoneModel } from "../../hooks/useSessionDropZoneModel";
@@ -41,9 +41,17 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	const { t } = useTranslation("chat");
 	const session = useInputBarSessionSource(props.cwdOverride);
 	const draft = useInputBarDraftSource();
+	const captures = useAtomValue(browserCapturesAtom);
 	const runtimeId = session.activeSession?.runtimeId;
 	const interactions = useInputBarInteractionSource(runtimeId);
-	const firstSuggestion = useInputBarSuggestionSource(runtimeId);
+	// 输入框里的灰字预测：占位显示首条，Tab 填入。
+	const inlineSuggestion = useInlinePromptSuggestion({
+		runtimeId,
+		hasSession: session.hasSession,
+		isStreaming: session.isStreaming,
+		placeholderVisible: session.placeholderVisible,
+	});
+	const firstSuggestion = inlineSuggestion.visible ? inlineSuggestion.suggestion : undefined;
 	const queue = useInputBarQueueSource(runtimeId);
 	const todoItems = useInputBarTodoSource(runtimeId);
 	const currentScenario = useAtomValue(currentScenarioAtom);
@@ -64,7 +72,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		? session.hasSession && !session.isStreaming && !session.isBlank && !goalMode.busy
 		: session.hasSession &&
 			!session.isStreaming &&
-			(!session.isBlank || Boolean(draft.appshotAttachment));
+			(!session.isBlank || captures.length > 0 || Boolean(draft.appshotAttachment));
 	const handleSend = useCallback(
 		async (overrideText?: string, context?: Parameters<ConnectedInputBarProps["onSend"]>[1]): Promise<void> => {
 			if (composingGoal) {
@@ -82,7 +90,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		firstSuggestion: firstSuggestion,
 		focusInputRequest: session.focusInputRequest,
 		hasSession: session.hasSession,
-		isEmpty: session.isBlank,
+		isEmpty: session.isBlank && captures.length === 0,
 		isStreaming: session.isStreaming,
 		onAbort: props.onAbort,
 		onExpandedChange: props.onExpandedChange,
@@ -117,7 +125,11 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		],
 		[actionBar],
 	);
-	const hasCapsules = imageAttachments.length > 0 || Boolean(draft.appshotAttachment) || Boolean(draft.pendingMessageEdit);
+	const hasCapsules =
+		captures.length > 0 ||
+		imageAttachments.length > 0 ||
+		Boolean(draft.appshotAttachment) ||
+		Boolean(draft.pendingMessageEdit);
 	const drawerItems = useMemo<InputBarDrawerItem[]>(() => {
 		const items: InputBarDrawerItem[] = [];
 		if (interactions.sandboxPermission) {
@@ -161,6 +173,16 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	}), [t]);
 	const contextMenu: InputBarContextMenuViewProps | null = contextMenuModel.contextMenu;
 
+	const handleKeyDown = useCallback(
+		(event: KeyboardEvent): boolean => {
+			// `/`、`@` 菜单打开时 Tab / Esc 归菜单。
+			if (!trigger.slashOpen && !trigger.atOpen && inlineSuggestion.handleKeyDown(event)) return true;
+			return planMode.handleKeyDown(event);
+		},
+		[inlineSuggestion.handleKeyDown, planMode.handleKeyDown, trigger.atOpen, trigger.slashOpen],
+	);
+
+
 	const model: InputBarModel = {
 		contentWidth: props.contentWidth ?? "compact",
 		dropZone,
@@ -174,7 +196,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		appshotAttachment: draft.appshotAttachment,
 		hasSession: session.hasSession,
 		canSend: canSend,
-		isEmpty: session.isBlank,
+		isEmpty: session.isBlank && captures.length === 0,
 		showPlaceholder: session.placeholderVisible,
 		hasCapsules,
 		effectiveCwd: session.effectiveCwd,
@@ -214,7 +236,9 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		promptAttachmentLabel: draft.promptAttachment?.label,
 		promptAttachmentLabels: draft.promptAttachment?.labels ?? (draft.promptAttachment ? [draft.promptAttachment.label] : undefined),
 		pendingMessageEdit: Boolean(draft.pendingMessageEdit),
-		pendingEditHint: t("messageList.edit.pendingHint"),
+		pendingEditHint: t(
+			draft.pendingMessageEdit?.mode === "branch" ? "messageList.edit.pendingBranchHint" : "messageList.edit.pendingHint",
+		),
 		cancelPendingEditLabel: t("messageList.interrupt.cancel"),
 		contextMenu,
 		editor: { namespace: "chat-input" },
@@ -226,7 +250,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 			setFocused: trigger.setIsFocused,
 			setDrawerActiveTab: trigger.setDrawerActiveTab,
 			handleEnter: trigger.handleEnter,
-			handleKeyDown: planMode.handleKeyDown,
+			handleKeyDown,
 			handleContextMenu: contextMenuModel.onContextMenu,
 			removeImage: attachments.removeImage,
 			openImagePreview: attachments.openImagePreview,

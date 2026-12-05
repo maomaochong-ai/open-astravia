@@ -46,11 +46,20 @@ export function useInputBarAttachmentModel({
 	const handleSelectFiles = useCallback(async () => {
 		if (!hasSession) return;
 		const paths = await window.astravia.dialog.selectFiles(effectiveCwd || undefined);
+		if (paths.length === 0) {
+			// 取消选择：没有可插入的内容，不必再抢焦点。
+			focusInputEditor();
+			return;
+		}
+		// 先并发把尺寸读完，再顺序插 token。
+		// 之前是「插入 → await 读尺寸 → 插入 → await …」：每多选一个文件就多一次串行 IPC 往返，
+		// 选几十个文件时光读尺寸就要好几秒。插入必须先后的（每次都改文档），但读尺寸可以并行。
+		const sizes = await Promise.all(paths.map((path) => readFileSize(path)));
 		const additions: Array<{ path: string; name: string; isDirectory: false; sizeBytes?: number }> = [];
-		for (const path of paths) {
+		for (const [index, path] of paths.entries()) {
 			if (isImagePath(path)) insertImageToken(path);
 			else insertFileToken(path, false);
-			const sizeBytes = await readFileSize(path);
+			const sizeBytes = sizes[index];
 			additions.push({
 				path,
 				name: pathBasename(path),

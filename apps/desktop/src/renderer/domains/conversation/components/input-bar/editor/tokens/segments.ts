@@ -60,6 +60,7 @@ function collect(node: LexicalNode, out: InputSegment[]): void {
 			kind: "connector",
 			name: node.getName(),
 			label: node.getLabel(),
+			...(node.getTool() ? { tool: node.getTool() } : {}),
 			...(node.getIconUrl() ? { iconUrl: node.getIconUrl() } : {}),
 		});
 		return;

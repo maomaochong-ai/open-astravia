@@ -67,6 +67,14 @@ function takeLegacyPrefixes(text: string): {
 	return { legacyRef, paths, body: remaining };
 }
 
+/** `服务名/工具名` 按第一个 `/` 切开；没有工具名时引用整个服务。 */
+function connectorSegment(body: string): InputSegment {
+	const slash = body.indexOf("/");
+	if (slash <= 0) return { kind: "connector", name: body };
+	const tool = body.slice(slash + 1);
+	const name = body.slice(0, slash);
+	return tool ? { kind: "connector", name, tool } : { kind: "connector", name };
+}
 /** 扫描正文中的行内 token；不认识的 `@…` 原样留作文本。 */
 function scanInline(body: string, segments: InputSegment[]): void {
 	let cursor = 0;
@@ -79,8 +87,13 @@ function scanInline(body: string, segments: InputSegment[]): void {
 			const name = quotedName ?? bareName ?? "";
 			if (name === "") continue;
 			pushText(segments, body.slice(cursor, start));
-			const kind = namespace === "mcp" ? "connector" : namespace === "plugin" ? "plugin" : "skill";
-			segments.push({ kind, name });
+			const segment: InputSegment =
+				namespace === "mcp"
+					? connectorSegment(name)
+					: namespace === "plugin"
+						? { kind: "plugin", name }
+						: { kind: "skill", name };
+			segments.push(segment);
 			cursor = start + raw.length;
 			continue;
 		}

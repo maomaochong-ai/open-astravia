@@ -33,6 +33,7 @@ function inputSegmentsEqual(left: readonly InputSegment[], right: readonly Input
 				return (
 					candidate.kind === "connector" &&
 					segment.name === candidate.name &&
+					segment.tool === candidate.tool &&
 					segment.label === candidate.label &&
 					segment.iconUrl === candidate.iconUrl
 				);

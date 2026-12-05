@@ -53,10 +53,17 @@ export interface InsertTokenOptions {
 	replaceTrigger?: boolean;
 }
 
-export type InputInsertionPart = { kind: "text"; text: string } | { kind: "image"; path: string };
+export type InputInsertionPart =
+	| { kind: "text"; text: string }
+	| { kind: "image"; path: string }
+	| { kind: "file"; path: string; isDirectory: boolean };
 
 export function $insertInputParts(parts: readonly InputInsertionPart[]): void {
 	for (const part of parts) {
+		if (part.kind === "file") {
+			$insertTokenNodes([$createFileTokenNode(part.path, part.isDirectory)]);
+			continue;
+		}
 		if (part.kind === "image") {
 			$insertTokenNodes([$createImageTokenNode(part.path)]);
 			continue;
@@ -77,18 +84,25 @@ export function insertSkillToken(name: string, alias?: string, icon?: string, op
 	insert(() => [$createSkillTokenNode(name, alias, icon)], options);
 }
 
-/** 插入插件引用：插件是能力包，插入的是它本身而不是包内某个技能（见 ADR-0183）。 */
+/** 插入插件引用：插件是能力包，插入的是它本身而不是包内某个技能。 */
 export function insertPluginToken(name: string, label?: string, icon?: string, options?: InsertTokenOptions): void {
 	insert(() => [$createPluginTokenNode(name, label, icon)], options);
 }
 
-export function insertConnectorToken(
-	name: string,
-	label: string,
-	iconUrl?: string,
-	options?: InsertTokenOptions,
-): void {
-	insert(() => [$createConnectorTokenNode(name, label, iconUrl)], options);
+export interface ConnectorTokenInput {
+	/** mcp.json 里的服务名。 */
+	name: string;
+	label: string;
+	iconUrl?: string;
+	/** 只引用该服务的某个工具时传入。 */
+	tool?: string;
+}
+
+export function insertConnectorToken(connector: ConnectorTokenInput, options?: InsertTokenOptions): void {
+	insert(
+		() => [$createConnectorTokenNode(connector.name, connector.label, connector.iconUrl, connector.tool)],
+		options,
+	);
 }
 
 export function insertFileToken(path: string, isDirectory = false, options?: InsertTokenOptions): void {

@@ -3,18 +3,19 @@ import { DecoratorNode, type LexicalNode, type NodeKey, type SerializedLexicalNo
 import { TokenChip } from "./TokenChip";
 
 export type SerializedConnectorTokenNode = Spread<
-	{ name: string; label: string; iconUrl?: string },
+	{ name: string; tool?: string; label: string; iconUrl?: string },
 	SerializedLexicalNode
 >;
 
 /**
- * 行内连接器（内置 MCP）引用，序列化为 `@mcp:名字`。
+ * 行内 MCP 引用，序列化为 `@mcp:服务名`；指定工具时为 `@mcp:服务名/工具名`。
  *
  * 与 skill 一样是软引用：宿主不做任何工具门控，只是把「用哪个连接器」写进文本，
  * 由模型自行决定是否调用该 MCP 的工具。
  */
 export class ConnectorTokenNode extends DecoratorNode<JSX.Element> {
 	__name: string;
+	__tool?: string;
 	/** 展示名（本地化后的 displayName）；序列化仍用 mcp.json 里的真实 name。 */
 	__label: string;
 	__iconUrl?: string;
@@ -24,12 +25,13 @@ export class ConnectorTokenNode extends DecoratorNode<JSX.Element> {
 	}
 
 	static clone(node: ConnectorTokenNode): ConnectorTokenNode {
-		return new ConnectorTokenNode(node.__name, node.__label, node.__iconUrl, node.__key);
+		return new ConnectorTokenNode(node.__name, node.__label, node.__iconUrl, node.__tool, node.__key);
 	}
 
-	constructor(name: string, label: string, iconUrl?: string, key?: NodeKey) {
+	constructor(name: string, label: string, iconUrl?: string, tool?: string, key?: NodeKey) {
 		super(key);
 		this.__name = name;
+		this.__tool = tool;
 		this.__label = label;
 		this.__iconUrl = iconUrl;
 	}
@@ -54,11 +56,15 @@ export class ConnectorTokenNode extends DecoratorNode<JSX.Element> {
 	}
 
 	getTextContent(): string {
-		return connectorTokenText(this.__name);
+		return connectorTokenText(this.__name, this.__tool);
 	}
 
 	getName(): string {
 		return this.__name;
+	}
+
+	getTool(): string | undefined {
+		return this.__tool;
 	}
 
 	getLabel(): string {
@@ -70,13 +76,14 @@ export class ConnectorTokenNode extends DecoratorNode<JSX.Element> {
 	}
 
 	static importJSON(serialized: SerializedConnectorTokenNode): ConnectorTokenNode {
-		return $createConnectorTokenNode(serialized.name, serialized.label, serialized.iconUrl);
+		return $createConnectorTokenNode(serialized.name, serialized.label, serialized.iconUrl, serialized.tool);
 	}
 
 	exportJSON(): SerializedConnectorTokenNode {
 		return {
 			...super.exportJSON(),
 			name: this.__name,
+			...(this.__tool ? { tool: this.__tool } : {}),
 			label: this.__label,
 			...(this.__iconUrl ? { iconUrl: this.__iconUrl } : {}),
 		};
@@ -87,15 +94,20 @@ export class ConnectorTokenNode extends DecoratorNode<JSX.Element> {
 			<TokenChip
 				icon="icon-[solar--plug-circle-linear]"
 				iconUrl={this.__iconUrl}
-				label={this.__label}
-				title={this.__name}
+				label={this.__tool ? `${this.__label} · ${this.__tool}` : this.__label}
+				title={this.__tool ? `${this.__name}/${this.__tool}` : this.__name}
 			/>
 		);
 	}
 }
 
-export function $createConnectorTokenNode(name: string, label: string, iconUrl?: string): ConnectorTokenNode {
-	return new ConnectorTokenNode(name, label, iconUrl);
+export function $createConnectorTokenNode(
+	name: string,
+	label: string,
+	iconUrl?: string,
+	tool?: string,
+): ConnectorTokenNode {
+	return new ConnectorTokenNode(name, label, iconUrl, tool);
 }
 
 export function $isConnectorTokenNode(node: LexicalNode | null | undefined): node is ConnectorTokenNode {

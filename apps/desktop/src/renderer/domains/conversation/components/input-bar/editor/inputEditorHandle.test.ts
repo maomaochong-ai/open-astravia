@@ -2,8 +2,9 @@
 
 import { $createParagraphNode, $createTextNode, $getRoot, createEditor } from "lexical";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { insertInputParts, prependPlainText, setInputEditor } from "./inputEditorHandle";
-import { ImageTokenNode } from "./nodes";
+import { insertConnectorToken, insertInputParts, prependPlainText, setInputEditor } from "./inputEditorHandle";
+import { ConnectorTokenNode, ImageTokenNode } from "./nodes";
+import { $readSegments } from "./tokens/segments";
 import { $removeTriggerBeforeCaret } from "./tokens/trigger";
 
 describe("insertInputParts", () => {
@@ -140,4 +141,42 @@ describe("trigger replacement", () => {
 			setInputEditor(null);
 		},
 	);
+});
+
+describe("insertConnectorToken", () => {
+	afterEach(() => setInputEditor(null));
+
+	it("指定工具的 MCP 引用写成 @mcp:服务名/工具名，读回时保留服务名与工具名", async () => {
+		const editor = createEditor({
+			namespace: "input-editor-connector-test",
+			nodes: [ConnectorTokenNode],
+			onError: (error) => {
+				throw error;
+			},
+		});
+		editor.update(
+			() => {
+				const paragraph = $createParagraphNode();
+				$getRoot().append(paragraph);
+				paragraph.selectEnd();
+			},
+			{ discrete: true },
+		);
+		setInputEditor(editor);
+		const committed = new Promise<void>((resolve) => {
+			const unregister = editor.registerUpdateListener(() => {
+				unregister();
+				resolve();
+			});
+		});
+
+		insertConnectorToken({ name: "github", label: "GitHub", tool: "list_issues" });
+		await committed;
+
+		expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe("@mcp:github/list_issues ");
+		expect(editor.getEditorState().read(() => $readSegments())).toEqual([
+			{ kind: "connector", name: "github", tool: "list_issues", label: "GitHub" },
+			{ kind: "text", text: " " },
+		]);
+	});
 });

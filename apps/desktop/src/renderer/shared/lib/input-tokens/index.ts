@@ -3,6 +3,7 @@ export { isAttachmentPath, isImagePath } from "./paths";
 export { type PreparedInputPrompt, prepareInputPrompt } from "./prepare";
 export {
 	connectorTokenText,
+	connectorTokenValue,
 	type DerivedAttachment,
 	deriveAttachments,
 	deriveSkillNames,

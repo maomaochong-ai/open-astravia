@@ -17,9 +17,14 @@ export function pluginTokenText(name: string): string {
 	return `@plugin:${quoteIfNeeded(name)}`;
 }
 
-/** 单个连接器 token 的文本形式。 */
-export function connectorTokenText(name: string): string {
-	return `@mcp:${quoteIfNeeded(name)}`;
+/** `@mcp:` 之后的那段：`服务名` 或 `服务名/工具名`。 */
+export function connectorTokenValue(name: string, tool?: string): string {
+	return tool ? `${name}/${tool}` : name;
+}
+
+/** 单个连接器 token 的文本形式：`@mcp:服务名` 或 `@mcp:服务名/工具名`。 */
+export function connectorTokenText(name: string, tool?: string): string {
+	return `@mcp:${quoteIfNeeded(connectorTokenValue(name, tool))}`;
 }
 
 /**
@@ -50,7 +55,7 @@ function segmentToText(segment: InputSegment): string {
 		case "plugin":
 			return pluginTokenText(segment.name);
 		case "connector":
-			return connectorTokenText(segment.name);
+			return connectorTokenText(segment.name, segment.tool);
 		case "file":
 		case "image":
 			return pathTokenText(segment.path);

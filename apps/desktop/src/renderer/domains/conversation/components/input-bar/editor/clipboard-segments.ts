@@ -30,7 +30,12 @@ function isInputSegment(value: unknown): value is InputSegment {
 		case "skill":
 			return typeof value.name === "string" && optionalString(value, "alias") && optionalString(value, "icon");
 		case "connector":
-			return typeof value.name === "string" && optionalString(value, "label") && optionalString(value, "iconUrl");
+			return (
+				typeof value.name === "string" &&
+				optionalString(value, "tool") &&
+				optionalString(value, "label") &&
+				optionalString(value, "iconUrl")
+			);
 		case "file":
 			return (
 				typeof value.path === "string" &&

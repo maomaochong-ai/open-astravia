@@ -27,7 +27,15 @@ export type InputSegment =
 	 * 插入后模型看到 `@plugin:slug`，由它按需调用该插件提供的工具。
 	 */
 	| { kind: "plugin"; name: string; label?: string; icon?: string }
-	| { kind: "connector"; name: string; label?: string; iconUrl?: string }
+	| {
+			kind: "connector";
+			/** mcp.json 里的服务名。 */
+			name: string;
+			/** 只引用该服务的某个工具时才有；缺省表示整个服务。 */
+			tool?: string;
+			label?: string;
+			iconUrl?: string;
+	  }
 	| { kind: "file"; path: string; isDirectory?: boolean }
 	| { kind: "image"; path: string };
 
