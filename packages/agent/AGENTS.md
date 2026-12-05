@@ -1,6 +1,6 @@
 # Team: AI Core
 
-> 本包属于 AI Core，所有修改同时服从根 `AGENTS.md` 与 ADR-0077。
+> 本包属于 AI Core，所有修改同时服从根 `AGENTS.md` 与 `docs/adr/` 中的架构决策记录。
 
 ## 职责范围
 

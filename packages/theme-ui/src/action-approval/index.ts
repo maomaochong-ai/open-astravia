@@ -80,6 +80,8 @@ export type {
 export { SchedulerEditApprovalDrawerView } from "./SchedulerEditApprovalDrawerView";
 export type { SchedulerUpdateApprovalViewProps } from "./SchedulerUpdateApprovalView";
 export { SchedulerUpdateApprovalView } from "./SchedulerUpdateApprovalView";
+export type { StorageCleanListItemView, StorageCleanListViewProps } from "./StorageCleanListView";
+export { StorageCleanListView } from "./StorageCleanListView";
 export type { ThemeChangeApprovalViewProps } from "./ThemeChangeApprovalView";
 export { ThemeChangeApprovalView } from "./ThemeChangeApprovalView";
 export type { WebhookDeleteApprovalViewProps } from "./WebhookDeleteApprovalView";
