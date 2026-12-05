@@ -165,7 +165,7 @@ export class DesktopRuntimeBackendPool implements RuntimeHostSessionBackend {
 			);
 		}
 		const model = resolveAvailableModel(request, this.options.compositionDefaults);
-		// 新会话没有模型就没法用，照旧报错；恢复已有会话则放行，让用户至少能看历史（ADR-0197）。
+		// 新会话没有模型就没法用，照旧报错；恢复已有会话则放行，让用户至少能看历史。
 		if (!model && !request.sessionPath?.trim()) {
 			throw new Error("Desktop Runtime requires at least one available model");
 		}

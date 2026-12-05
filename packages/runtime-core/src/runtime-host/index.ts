@@ -234,4 +234,5 @@ export type {
 	RuntimeHostAgentInstallationRetirement,
 	RuntimeHostCompositionContext,
 	RuntimeHostOptions,
+	RuntimeSessionPathResolveRequest,
 } from "./types.js";

@@ -1,5 +1,6 @@
 export type {
 	BackgroundCommandEvent,
+	BackgroundCommandKind,
 	BackgroundCommandService,
 	BackgroundCommandSnapshot,
 	BackgroundCommandStatus,

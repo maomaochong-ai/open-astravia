@@ -136,6 +136,12 @@ export interface RuntimeHostAgentInstallation {
 	retire(): RuntimeHostAgentInstallationRetirement;
 }
 
+/** 打开既有会话前交给组合根换算的请求；只含定位持久化文件所需的字段。 */
+export interface RuntimeSessionPathResolveRequest {
+	readonly sessionPath: string;
+	readonly sessionDir?: string;
+}
+
 export interface RuntimeHostOptions {
 	/**
 	 * 会话组合后端。生产宿主应在 Composition Root 显式注入；未注入时只有
@@ -159,6 +165,12 @@ export interface RuntimeHostOptions {
 	sessionFileHistoryReader?: RuntimeSessionFileHistoryReader;
 	/** 既有会话文件到宿主可用能力的显式映射。 */
 	sessionAccessResolver?: RuntimeSessionAccessResolver;
+	/**
+	 * 把请求打开的会话文件换成 Backend 实际会打开的文件（如旧格式导入后的新文件）。
+	 * Host 按换算后的路径复用已打开的 Session，避免同一会话被组合两次；同一请求路径
+	 * 的并发调用只触发一次。未注入时按原路径打开。
+	 */
+	resolveSessionPath?: (request: RuntimeSessionPathResolveRequest) => Promise<string>;
 	/** 进程级共享模型资源。 */
 	sharedModelController?: RuntimeSharedModelController;
 	/** Platform path and directory operations. Omit in non-filesystem hosts. */

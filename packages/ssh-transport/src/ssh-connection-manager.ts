@@ -6,8 +6,12 @@ import type { SshConnectionStatus, SshHost } from "./ssh-host.js";
 
 export interface SshConnectionManagerOptions {
 	readonly runner: SshProcessRunner;
-	/** ControlMaster socket 所在目录。必须短，见 {@link buildControlPath}。 */
-	readonly controlDirectory: string;
+	/**
+	 * ControlMaster socket 所在目录。必须短，见 {@link buildControlPath}。
+	 *
+	 * 不给就不复用连接：本机的 ssh 不支持时（Windows 自带的 OpenSSH）只能这样。
+	 */
+	readonly controlDirectory?: string;
 	/** 查主机。返回 undefined 表示这台主机已经被用户删掉。 */
 	readonly resolveHost: (hostId: string) => SshHost | undefined;
 	/**
@@ -18,8 +22,6 @@ export interface SshConnectionManagerOptions {
 	 * 要在 loopback 上先监听出一个端口才能写出地址。
 	 */
 	readonly resolveEnv?: (hostId: string) => Promise<Readonly<Record<string, string>> | undefined>;
-	/** 是否启用 ControlMaster 连接复用。Windows 上传 false（见 {@link buildSshArgv}）。 */
-	readonly controlMaster?: boolean;
 	/** 远端 helper 的部署方式，透传给每条连接。不给就始终走 `ssh exec`。 */
 	readonly helper?: SshConnectionOptions["helper"];
 	/** 诊断钩子，透传给每条连接。见 {@link SshConnectionOptions.onTrace}。 */
@@ -59,11 +61,13 @@ export class SshConnectionManager {
 		}
 		const connection = new SshConnection(host, {
 			runner: this.options.runner,
-			controlPath: buildControlPath(this.options.controlDirectory, hostId),
+			controlPath:
+				this.options.controlDirectory === undefined
+					? undefined
+					: buildControlPath(this.options.controlDirectory, hostId),
 			env: await this.options.resolveEnv?.(hostId),
 			onTrace: this.options.onTrace,
 			helper: this.options.helper,
-			controlMaster: this.options.controlMaster,
 		});
 		this.connections.set(hostId, connection);
 		return connection;

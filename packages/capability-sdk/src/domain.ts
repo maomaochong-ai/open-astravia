@@ -299,6 +299,13 @@ export {
 	SkillVisibilitySchema,
 } from "./domain/skill.js";
 export {
+	DOMAIN_STORAGE_USAGE_CAPABILITIES,
+	DOMAIN_STORAGE_USAGE_CAPABILITY_CATALOG,
+	type StorageUsageCleanInput,
+	type StorageUsageCleanResult,
+	type StorageUsageScan,
+} from "./domain/storage-usage.js";
+export {
 	DOMAIN_UPDATER_CAPABILITIES,
 	DOMAIN_UPDATER_CAPABILITY_CATALOG,
 	UPDATER_PHASES,

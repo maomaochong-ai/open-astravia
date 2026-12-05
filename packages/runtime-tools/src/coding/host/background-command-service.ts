@@ -1,6 +1,14 @@
 export type BackgroundCommandStatus = "running" | "completed" | "failed" | "killed";
 export type BackgroundCommandStopReason = "caller" | "agent" | "dispose";
 
+/**
+ * `command`: a shell command the service spawned itself.
+ * `detached-process`: processes a command left running in its process group after the shell
+ * exited (`cmd &`, `nohup`, `disown`). The service adopts them so they stay visible and stoppable;
+ * they are not stopped when the session is disposed.
+ */
+export type BackgroundCommandKind = "command" | "detached-process";
+
 export interface BackgroundCommandSnapshot {
 	readonly id: string;
 	readonly command: string;
@@ -13,6 +21,12 @@ export interface BackgroundCommandSnapshot {
 	readonly toolCallId?: string;
 	readonly tail: string;
 	readonly endedBy?: BackgroundCommandStopReason;
+	/** Absent means `command`. */
+	readonly kind?: BackgroundCommandKind;
+	/** Process group that a `detached-process` task tracks. */
+	readonly processGroupId?: number;
+	/** Set on a command whose leftover processes were adopted as this `detached-process` task. */
+	readonly detachedTaskId?: string;
 }
 
 export type BackgroundCommandEvent =
