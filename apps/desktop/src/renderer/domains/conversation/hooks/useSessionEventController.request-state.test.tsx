@@ -32,7 +32,10 @@ describe("conversation request preparation", () => {
 		store.set(conversationFeedAtom, createConversationFeedState("session-1"));
 		store.set(activeSessionStreamingAtom, false);
 		vi.stubGlobal("astravia", {
-			session: { getFullHistory: () => new Promise(() => undefined) },
+			session: {
+				getFullHistory: () => new Promise(() => undefined),
+				getHistorySince: () => new Promise(() => undefined),
+			},
 			config: { get: async () => ({ experimental: { promptPrediction: false } }) },
 		});
 	});

@@ -309,6 +309,63 @@ it(
 	},
 );
 
+it.each(["读取截图", "保存图片"])(
+	"%s期间添加图片时，保留完整草稿供用户重新发送",
+	{ timeout: 30_000 },
+	async (phase) => {
+		const store = await mount("检查页面", false);
+		const { attachedImagesAtom, browserCapturesAtom, chatMessagesAtom, inputValueAtom, modelSupportsImagesAtom } =
+			await import("@shared/store/atoms");
+		const captures = [
+			{
+				version: 1 as const,
+				id: "capture-edit",
+				imagePath: "/cache/selection.png",
+				url: "https://example.test/",
+				title: "Example",
+				mode: "region" as const,
+				width: 100,
+				height: 100,
+				viewport: { width: 100, height: 100 },
+				rect: { x: 0, y: 0, width: 20, height: 20 },
+				note: "check this",
+			},
+		];
+		const image = { id: "pasted", data: "aW1n", mimeType: "image/png", name: "pasted.png" };
+		const existingImages = phase === "保存图片" ? [{ ...image, id: "initial" }] : [];
+		await act(async () => {
+			store.set(attachedImagesAtom, existingImages);
+			store.set(browserCapturesAtom, captures);
+			store.set(modelSupportsImagesAtom, true);
+		});
+		const started = deferred<void>();
+		const release = deferred<void>();
+		const waitForEdit = async () => {
+			started.resolve(undefined);
+			await release.promise;
+		};
+		vi.stubGlobal("fetch", async () => {
+			if (phase === "读取截图") await waitForEdit();
+			return { ok: true, blob: async () => new Blob(["png"]) };
+		});
+		vi.mocked(window.astravia.dialog.persistImages).mockImplementation(async () => {
+			if (phase === "保存图片") await waitForEdit();
+			return [];
+		});
+		await act(async () => {
+			const pendingSend = manager!.sendMessage();
+			await started.promise;
+			store.set(attachedImagesAtom, [...existingImages, image]);
+			release.resolve(undefined);
+			await pendingSend;
+		});
+		expect(store.get(attachedImagesAtom)).toEqual([...existingImages, image]);
+		expect(store.get(browserCapturesAtom)).toEqual(captures);
+		expect(store.get(inputValueAtom)).toBe("检查页面");
+		expect(store.get(chatMessagesAtom)).toEqual([]);
+	},
+);
+
 it("失步竞态：以为空闲实则已在跑（回执 queued）时撤掉抢先的乐观气泡", async () => {
 	mocks.prompt.mockImplementation(async () => ({ status: "queued", pendingCount: 1, queueItemId: "q-2" }));
 	const store = await mount("竞态消息", false);
@@ -536,6 +593,51 @@ it("空闲发送：正常上屏乐观气泡并返回 sent", async () => {
 	expect(store.get(chatMessagesAtom).flatMap((message) => (message.kind === "event" ? [] : [message.text]))).toContain(
 		"普通消息",
 	);
+});
+
+it("编辑较早的消息后发送：退回到它之前另开分支再发，不删后续对话", async () => {
+	const sessionApi = (window as unknown as { astravia: { session: Record<string, unknown> } }).astravia.session;
+	// 主进程边界按到达顺序记账：先回退历史，再发 prompt。
+	const historyLog: string[] = [];
+	sessionApi.navigateForEdit = async (_sessionId: string, entryId: string) => {
+		historyLog.push(`branch-from:${entryId}`);
+		return { text: "原来的问题", cancelled: false };
+	};
+	sessionApi.replaceLastUserMessage = async (_sessionId: string, entryId: string) => {
+		historyLog.push(`delete:${entryId}`);
+		return { leafId: null };
+	};
+	mocks.prompt.mockImplementation(async (...args: unknown[]) => {
+		historyLog.push(`prompt:${(args[1] as { text: string }).text}`);
+		return { status: "completed" };
+	});
+	const store = await mount("改过的问题", false);
+	const { chatMessagesAtom, pendingMessageEditAtom } = await import("@shared/store/atoms");
+	// 本地在发送前会校验编辑态是否仍指向 feed 里的消息，先放回被编辑的那条。
+	store.set(chatMessagesAtom, [
+		{
+			kind: "user",
+			id: "entry-early",
+			entryId: "entry-early",
+			deliveryPhase: "completed",
+			text: "原来的问题",
+			timestamp: 0,
+		} as never,
+	]);
+	store.set(pendingMessageEditAtom, { entryId: "entry-early", mode: "branch" });
+
+	let result: Awaited<ReturnType<SessionManagerProbe["sendMessage"]>>;
+	await act(async () => {
+		result = await manager?.sendMessage();
+	});
+
+	expect(result).toEqual({ status: "sent" });
+	expect(historyLog).toEqual(["branch-from:entry-early", "prompt:改过的问题"]);
+	expect(store.get(pendingMessageEditAtom)).toBeNull();
+	const users = store.get(chatMessagesAtom).flatMap((message) => (message.kind === "user" ? [message] : []));
+	// 分支：新消息上屏；回退历史只长新分支，旧消息一条都不删（删除条目绝不能出现）。
+	expect(users.map((message) => message.text)).toContain("改过的问题");
+	expect(historyLog.some((entry) => entry.startsWith("delete:"))).toBe(false);
 });
 
 it("失败回执：即使 error 事件未到达也上屏错误并返回 failed", async () => {

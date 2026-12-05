@@ -6,7 +6,7 @@ export type MessageEditMode = PendingMessageEdit["mode"];
  * 编辑的是最后一条用户消息，还是更早的一条。
  *
  * 最后一条就地替换（连同它的回复）；更早的一条必须走分支——在那里的就地替换会静默删掉
- * 它之后的所有轮次，而用户只是想改一句话（见 ADR-0198）。
+ * 它之后的所有轮次，而用户只是想改一句话。
  */
 export function messageEditMode(isLastUserMessage: boolean): MessageEditMode {
 	return isLastUserMessage ? "replace" : "branch";

@@ -1,7 +1,7 @@
 import { AgentMessage } from "../conversation-view";
 
 /**
- * A reply in the active session: its work and text, then copy, time, usage and
+ * A reply in the active session: its work and text, then copy, usage, time and
  * the next-prompt prediction status, then the cards it produced.
  */
 export function SessionAgentMessage() {
@@ -16,8 +16,8 @@ export function SessionAgentMessage() {
 			<AgentMessage.Actions>
 				<AgentMessage.ActionBar>
 					<AgentMessage.CopyAction />
-					<AgentMessage.Time />
 					<AgentMessage.TokenUsage />
+					<AgentMessage.Time />
 				</AgentMessage.ActionBar>
 				<AgentMessage.PredictingStatus />
 			</AgentMessage.Actions>

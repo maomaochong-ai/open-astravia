@@ -88,7 +88,7 @@ export function useCommandPanelModel({
 	const resolveIcon = useCallback((skill: SkillInfo) => skillIconOf(iconMap, skill), [iconMap]);
 	const favorites = useAddPanelFavorites();
 	/**
-	 * 面板的条目直接来自能力页的同一套组装结果（ADR-0177）：技能 / 连接器 / 插件 / 应用
+	 * 面板的条目直接来自能力页的同一套组装结果：技能 / 连接器 / 插件 / 应用
 	 * 的名称、图标、是否出现都跟能力页一致，面板不再自己扫 `mcp.json` 或猜技能来源。
 	 */
 	const abilityEntries = useAddPanelAbilityEntries(open);
@@ -191,7 +191,7 @@ export function useCommandPanelModel({
 					/*
 					 * 插件是能力包（工具 + 若干技能），不是一个可插入的文本单元，也不是
 					 * 「挑包里某个技能顶上来」——替用户挑一个会让其余技能失去入口
-					 * （见 ADR-0183）。这里插入的是**插件引用**：`@plugin:slug` 胶囊，
+					 * 。这里插入的是**插件引用**：`@plugin:slug` 胶囊，
 					 * 模型据此按需调用该插件提供的工具。
 					 */
 					const slug = entry.id.split(":").pop() ?? entry.id;
@@ -212,7 +212,7 @@ export function useCommandPanelModel({
 				}
 				default:
 					// 套装是一组能力的集合，不是可插入对象：成员技能各自有可插入的行，
-					// 点套装行打开预览，说明包里有什么、成员在哪一类（见 ADR-0183）。
+					// 点套装行打开预览，说明包里有什么、成员在哪一类。
 					setPreviewKey(entry.key);
 					return;
 			}
@@ -382,6 +382,8 @@ export function useCommandPanelModel({
 				icon: <span className={`${builtin.iconClass} flex size-3.5 items-center justify-center`} />,
 				active: builtin.active,
 				onToggle: builtin.onToggle,
+				// 模式开关不参与「更多」收纳：被插件动作挤出去会让人以为丢了一个。
+				pinned: true,
 			})),
 			...actionBar.items.map((item) => ({
 				id: item.id,

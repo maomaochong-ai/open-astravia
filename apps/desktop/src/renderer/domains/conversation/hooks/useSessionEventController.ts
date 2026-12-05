@@ -2,6 +2,7 @@ import type { SessionEvent } from "@astravia/runtime-core";
 import { activeSessionStreamingAtom, retryProgressAtom } from "@shared/store/atoms";
 import { useSetAtom } from "jotai";
 import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import type { HistoryCursor } from "@/shared/history-delta";
 import { fullHistoryToChat, getChatStreamOwner } from "../services/chat-service";
 import type { ConversationFeedAction } from "../services/conversation-feed";
 import { dispatchConversationFeed, nextConversationHistoryRevision } from "../services/conversation-feed-store";
@@ -36,6 +37,13 @@ function isDeferrableFeedEvent(event: SessionEvent): boolean {
 }
 
 /**
+ * `start` 可能先于可用连接到达，`error` 是又一次失败；其余事件都意味着真的收到了输出。
+ */
+function provesModelReconnected(event: SessionEvent): boolean {
+	return event.channel === "assistant" && event.type !== "start" && event.type !== "error";
+}
+
+/**
  * Routes one active session's Runtime events: message list events to the
  * conversation feed (batched), session-wide state to its atoms, and Turn
  * lifecycle facts to streaming state, history sync and prompt prediction.
@@ -48,10 +56,17 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 	const flushTimerRef = useRef<number | null>(null);
 	const heldWritesRef = useRef<{ runtimeId: string; actions: ConversationFeedAction[] } | null>(null);
 	const activeTurnIdRef = useRef<string | null>(null);
-	// 全量历史重载是 O(历史长度) 的构建（IPC 反序列化 + fullHistoryToChat），Turn 密集收尾
-	// 时两次重载会同时在飞，大上下文下两份峰值叠在一起正是渲染进程被打崩的那条路径。
-	// 同一 Runtime 串行化：在飞期间只记「还要再来一次」，回来后再跑最新快照。
-	const historySyncRef = useRef(new Map<string, { inFlight: boolean; queued: boolean }>());
+	// 历史重载是 O(历史长度) 的构建（IPC 反序列化 + fullHistoryToChat），Turn 密集收尾
+	// 时两次同时在飞，大上下文下两份峰值叠在一起正是渲染进程被打崩的那条路径。
+	// 同一 Runtime 串行化：在飞期间只记「还要再来一次」，回来后再跑最新一份。
+	// `cursor` 是「已经看到哪里」，有了它每回合只收新增条目。
+	const historySyncRef = useRef(new Map<string, HistorySyncEntry>());
+	/** 每个 Runtime 的历史同步状态：飞行中的节流 + 已看到的游标。 */
+	interface HistorySyncEntry {
+		inFlight: boolean;
+		queued: boolean;
+		cursor: HistoryCursor | null;
+	}
 
 	const writeFeed = useCallback((action: ConversationFeedAction & { readonly runtimeId: string }) => {
 		const held = heldWritesRef.current;
@@ -124,7 +139,9 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 	/** Durable history supplies entry ids, branches and timing that live events do not carry. */
 	const syncDurableHistory = useCallback(
 		(runtimeId: string, context: string) => {
-			const entry = historySyncRef.current.get(runtimeId) ?? { inFlight: false, queued: false };
+			const entry =
+				historySyncRef.current.get(runtimeId) ??
+				({ inFlight: false, queued: false, cursor: null } satisfies HistorySyncEntry);
 			historySyncRef.current.set(runtimeId, entry);
 			if (entry.inFlight) {
 				// 已经有一次重载在飞：它落地时读的就是最新持久化结果，这里只确保「再来一次」。
@@ -134,12 +151,23 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 			const run = (reason: string): void => {
 				entry.inFlight = true;
 				const revision = nextConversationHistoryRevision();
+				// 带游标要增量：每回合结束都全量重传会让「历史越长、每轮越慢」不可摊薄。
+				// 主进程无法用增量表达时（改写/变短/游标失效）会回 full，那条依旧是快照语义。
 				void window.astravia.session
-					.getFullHistory(runtimeId)
-					.then((history) => {
-						writeFeed({ type: "history.loaded", runtimeId, items: fullHistoryToChat(history), revision });
+					.getHistorySince(runtimeId, entry.cursor)
+					.then((delta) => {
+						if (delta.mode === "unchanged") {
+							entry.cursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };
+							return;
+						}
+						const items = fullHistoryToChat(delta.items);
+						if (delta.mode === "delta") writeFeed({ type: "history.appended", runtimeId, items, revision });
+						else writeFeed({ type: "history.loaded", runtimeId, items, revision });
+						entry.cursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };
 					})
 					.catch((error) => {
+						// 失败时丢掉游标：下一次争取一次性对齐，而不是沿着一个可疑的切点继续增量。
+						entry.cursor = null;
 						console.warn(`[useSessionManager] history refresh after ${reason} failed`, error);
 					})
 					.finally(() => {
@@ -199,6 +227,8 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 			if (getChatStreamOwner() !== sessionId) return;
 			switch (routeSessionEvent(event)) {
 				case "conversation-feed":
+					// retry.end 要等整个重试回合（含后续工具调用）跑完才到，界面不能只靠它收起提示。
+					if (provesModelReconnected(event)) setRetryProgress(null);
 					enqueueFeedEvent(sessionId, event);
 					applyTurnLifecycle(sessionId, event);
 					return;
@@ -213,7 +243,7 @@ export function useSessionEventController({ activeSessionRef }: SessionEventCont
 					return;
 			}
 		},
-		[activeSessionRef, applySessionStateEvent, applyTurnLifecycle, enqueueFeedEvent],
+		[activeSessionRef, applySessionStateEvent, applyTurnLifecycle, enqueueFeedEvent, setRetryProgress],
 	);
 
 	return { bumpSuggestionToken, createSessionEventHandler, resetEventBuffers, holdFeedWrites, releaseFeedWrites };

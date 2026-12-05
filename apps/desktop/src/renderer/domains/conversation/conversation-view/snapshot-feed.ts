@@ -1,8 +1,8 @@
 import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ChatConversationItem } from "@shared/store/chat-atoms";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
-import { atom } from "jotai";
-import { useMemo } from "react";
+import { atom, useStore } from "jotai";
+import { useLayoutEffect, useMemo } from "react";
 import { type ConversationFeed, createConversationFeed } from "./feed";
 
 export interface SnapshotConversationFeedInput {
@@ -19,7 +19,7 @@ export interface SnapshotConversationFeedInput {
 /**
  * A feed over messages the caller already holds (a transcript read from disk, a
  * Team timeline). It offers no session commands; a new message array replaces
- * the feed's items.
+ * the feed's items while the feed object itself stays the same.
  */
 export function useSnapshotConversationFeed({
 	key,
@@ -30,8 +30,20 @@ export function useSnapshotConversationFeed({
 	pendingLabel,
 	openTeamMember,
 }: SnapshotConversationFeedInput): ConversationFeed {
-	const items = useMemo(() => atom(messages), [messages]);
-	const streaming = useMemo(() => atom(isStreaming), [isStreaming]);
+	const store = useStore();
+	// 一次列表生命周期内只允许一个 feed：行从 context 读它，每个 token 都新建一份
+	// 会让所有可见行重渲染。所以 atom 按列表身份建一次，值在下面写入。
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 每个 key 只初始化一次，之后由 layout effect 更新
+	const items = useMemo(() => atom<readonly ChatConversationItem[]>(messages), [key]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 每个 key 只初始化一次，之后由 layout effect 更新
+	const streaming = useMemo(() => atom(isStreaming), [key]);
+	// 在绘制前写入，列表不会闪一帧旧消息。
+	useLayoutEffect(() => {
+		store.set(items, messages);
+	}, [store, items, messages]);
+	useLayoutEffect(() => {
+		store.set(streaming, isStreaming);
+	}, [store, streaming, isStreaming]);
 	return useMemo(
 		() =>
 			createConversationFeed({

@@ -1,4 +1,5 @@
 import type { ReadImageViewProps } from "@astravia-org/theme-ui/chat";
+import { isMac, isWindows } from "@shared/lib/platform";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes, formatDimensions } from "../components/blocks/tool-views/shared/format";
@@ -47,7 +48,13 @@ export function useReadImageViewModel(image: ToolImagePreviewLike): ReadImageVie
 			unknownDimsLabel: formatDimensions(undefined, undefined),
 			originalLine,
 			originalPath,
-			showInFolderLabel: t("imagePreview.showInFolderButton"),
+			showInFolderLabel: t(
+				isMac
+					? "imagePreview.showInFinderButton"
+					: isWindows
+						? "imagePreview.showInExplorerButton"
+						: "imagePreview.showInFolderButton",
+			),
 			onOpenOriginal: originalPath
 				? () => {
 						void window.astravia.shell.showItemInFolder(originalPath);

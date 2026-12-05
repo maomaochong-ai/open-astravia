@@ -27,6 +27,7 @@ describe("staged new-session send", () => {
 		store.set(atoms.appshotAttachmentAtom, null);
 		store.set(atoms.selectedModelAtom, "openai/test-model");
 		store.set(atoms.chatMessagesAtom, []);
+		store.set(atoms.browserCapturesAtom, []);
 	});
 
 	it("renders the first user bubble and clears the composer before a runtime exists", () => {
@@ -79,6 +80,20 @@ describe("staged new-session send", () => {
 		expect(getDefaultStore().get(atoms.inputValueAtom)).toBe("inspect this");
 		expect(getDefaultStore().get(atoms.inputSegmentsAtom)).toEqual([{ kind: "text", text: "inspect this" }]);
 		expect(getDefaultStore().get(atoms.mentionedFilesAtom)).toEqual(staged.mentionedFiles);
+	});
+
+	it("新会话发送失败时保留较新的编辑，丢弃未发出的消息", () => {
+		const store = getDefaultStore();
+		const staged = stageNewSessionSend(undefined, "interaction-1");
+		expect(staged).not.toBeNull();
+		if (!staged) return;
+		store.set(atoms.inputValueAtom, "newer edits");
+		store.set(atoms.inputSegmentsAtom, [{ kind: "text", text: "newer edits" }]);
+
+		restoreStagedNewSessionSend(staged);
+
+		expect(store.get(atoms.inputValueAtom)).toBe("newer edits");
+		expect(store.get(atoms.inputSegmentsAtom)).toEqual([{ kind: "text", text: "newer edits" }]);
 	});
 
 	it("appends an accepted pending-session send without replacing visible history", () => {

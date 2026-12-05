@@ -23,7 +23,7 @@ import {
 } from "@shared/lib/input-tokens";
 import { persistBase64Images } from "@shared/lib/persist-input-images";
 import { pathBasename } from "@shared/lib/utils";
-import { reasoningByModelAtom, selectedModelAtom } from "@shared/store/atoms";
+import { type ChatConversationItem, reasoningByModelAtom, selectedModelAtom } from "@shared/store/atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { assignWorkspaceAtom, PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -329,7 +329,7 @@ export function useTeamChatModel(
 		try {
 			const loaded = await createTeamChatSession(teamId, document, sessions);
 			applyLoadedSession(loaded);
-			// 新建的团队会话记进当前分组：否则在分组里开完立刻从列表消失（ADR-0192）。
+			// 新建的团队会话记进当前分组：否则在分组里开完立刻从列表消失。
 			placeInCurrentWorkspace(loaded.snapshot.session.id);
 			notifyTeamSessionsChanged(teamId);
 			return loaded.snapshot.session.id;
@@ -592,35 +592,38 @@ export function useTeamChatModel(
 		visiblePending && !pendingHasVisibleStream
 			? t(modelRequestedIds.has(visiblePending.requestId) ? "chat.waitingModel" : "chat.teamLoading")
 			: undefined;
-	const feedItems = useMemo(
-		() =>
-			placeTeamErrorInTimeline(
-				projectTeamConversationTimeline({
-					snapshot,
-					pending: visiblePending,
-					streams,
-					members,
-					labels: {
-						delegation: (from, to) => t("chat.delegation", { from, to }),
-						unknownMember: t("chat.member"),
-					},
-					memberId: memberViewId,
-				}),
-				error,
-				session?.leaderMemberId ?? team?.leaderMemberId ?? "leader",
-			),
-		[
+	// 上一次的投影结果：行内容未变时沿用旧对象，成员回复时只重绘真正变了的那几行。
+	const previousFeedRef = useRef<readonly ChatConversationItem[]>([]);
+	const feedItems = useMemo(() => {
+		const items = placeTeamErrorInTimeline(
+			projectTeamConversationTimeline({
+				snapshot,
+				pending: visiblePending,
+				streams,
+				members,
+				labels: {
+					delegation: (from, to) => t("chat.delegation", { from, to }),
+					unknownMember: t("chat.member"),
+				},
+				memberId: memberViewId,
+				previousTimeline: previousFeedRef.current,
+			}),
 			error,
-			memberViewId,
-			members,
-			session?.leaderMemberId,
-			snapshot,
-			streams,
-			t,
-			team?.leaderMemberId,
-			visiblePending,
-		],
-	);
+			session?.leaderMemberId ?? team?.leaderMemberId ?? "leader",
+		);
+		previousFeedRef.current = items;
+		return items;
+	}, [
+		error,
+		memberViewId,
+		members,
+		session?.leaderMemberId,
+		snapshot,
+		streams,
+		t,
+		team?.leaderMemberId,
+		visiblePending,
+	]);
 
 	const addAttachments = useCallback(
 		(additions: readonly TeamAttachmentViewModel[]) => {

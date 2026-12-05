@@ -4,7 +4,7 @@ import { projectConnectorItems } from "./useConnectorGrid";
 
 const translate = (key: string): string => key;
 
-describe("projectConnectorItems（ADR-0177 分类契约）", () => {
+describe("projectConnectorItems", () => {
 	it("没有内置预置的自定义 MCP server 也要出现：标签退化为 mcp.json 的 key", () => {
 		const servers: Record<string, McpServerConfigData> = {
 			"my-own-server": { command: "node", args: ["server.js"] } as McpServerConfigData,

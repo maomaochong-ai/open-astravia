@@ -28,7 +28,7 @@ import { useSkillIconMap } from "./useSkillIconMap";
 /**
  * 添加面板的分类目录**直接来自能力页的同一套组装结果**。
  *
- * 这是 ADR-0177 §1「分类只由数据来源决定」的落地方式：面板不再自己扫 `mcp.json`、
+ * 这是  §1「分类只由数据来源决定」的落地方式：面板不再自己扫 `mcp.json`、
  * 自己读插件清单、自己猜技能来源，而是复用能力页的 `build*Abilities()`。两者因此
  * **条目集合、名称、图标完全一致**——用户看到的「能力页有什么，这里就有什么」，
  * 不是靠两处规则写得像，而是同一份事实源。
@@ -74,7 +74,7 @@ export function projectAbilityEntries(
 	const entries: AddPanelEntry[] = [];
 	for (const item of items) {
 		if (!item.installed || !item.enabled) continue;
-		// 分类＝能力类型本身（见 ADR-0183）：四种类型各归一类，套装也是独立分类，
+		// 分类＝能力类型本身：四种类型各归一类，套装也是独立分类，
 		// 不列它会让「已安装的套装」在左栏永远是一片空白。
 		const category: AddPanelCategory = item.type;
 		const icon = item.icon ?? (item.type === "skill" ? skillIcons?.get(item.slug) : undefined);
@@ -211,10 +211,10 @@ export function useAddPanelAbilityEntries(open: boolean): readonly AddPanelEntry
 			mcpSetupStatus: {},
 			skillManifest: state.skillManifest,
 			/*
-			 * 技能条目按**表面可见性**收录，与上游同一判据：`commandPalette` 上可见才进列表。
+			 * 技能条目按**表面可见性**收录，与参照实现同一判据：`commandPalette` 上可见才进列表。
 			 *
 			 * 不能按来源排除插件贡献的技能——插件声明的可见技能正是「插件能被插进对话」的
-			 * 唯一通道（插件本身不产出文本，见 ADR-0183「行的一等公民」）。此前整体排除
+			 * 唯一通道（插件本身不产出文本「行的一等公民」）。此前整体排除
 			 * `source !== "plugin"`，结果插件的技能一律消失，只剩一行只读的插件条目。
 			 *
 			 * 组合包（如 Pocock 工程流）内的成员技能由扫描器报成 `user` 来源、不在清单里，
@@ -287,7 +287,7 @@ export function useAddPanelAbilityEntries(open: boolean): readonly AddPanelEntry
 				 */
 				const { skillProvenance } = skillMeta(item);
 				// 插件贡献的技能在能力页以「插件」条目呈现，自身不进两个分区；但它们在
-				// `commandPalette` 上可见时就是可插入行（见 ADR-0183），面板不能漏掉。
+				// `commandPalette` 上可见时就是可插入行，面板不能漏掉。
 				if (skillProvenance?.kind === "provided") {
 					// 由普通插件提供的技能：插件条目本身已代表它，不单列。
 					// 由组合包提供的成员技能：包已把它列为成员、可单独插入，保留。

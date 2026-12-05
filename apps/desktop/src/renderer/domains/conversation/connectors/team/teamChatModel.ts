@@ -456,6 +456,45 @@ export function resolveTeamMembers(
 	});
 }
 
+/**
+ * 时间线每次流式变化都会重投影，而投影会给每一行包上新对象。行组件按 item 身份做 memo，
+ * 所以字段全同的那一行沿用上一次的对象；整表都没变时连数组本身也沿用，
+ * 避免元素回复时把整块历史重绘一遍。
+ */
+export function reuseUnchangedTimelineItems(
+	previous: readonly ChatConversationItem[],
+	next: ChatConversationItem[],
+): ChatConversationItem[] {
+	if (previous.length === 0) return next;
+	const previousById = new Map(previous.map((item) => [item.id, item]));
+	let changed = previous.length !== next.length;
+	const result = next.map((item, index) => {
+		const prior = previousById.get(item.id);
+		const kept = prior !== undefined && prior !== item && shallowEqualItems(prior, item) ? prior : item;
+		if (kept !== previous[index]) changed = true;
+		return kept;
+	});
+	return changed ? result : (previous as ChatConversationItem[]);
+}
+
+function shallowEqualItems(left: ChatConversationItem, right: ChatConversationItem): boolean {
+	const leftRecord = left as unknown as Record<string, unknown>;
+	const rightRecord = right as unknown as Record<string, unknown>;
+	const leftKeys = Object.keys(leftRecord);
+	if (leftKeys.length !== Object.keys(rightRecord).length) return false;
+	return leftKeys.every((key) => Object.hasOwn(rightRecord, key) && sameValue(leftRecord[key], rightRecord[key]));
+}
+
+/**
+ * 投影每帧都会重建 `blocks` 这类数组，直接比引用等于永远不相等。这里只多往下比一层：
+ * 数组长度与元素引用都相同就当同一份——元素本身来自快照缓存，未变时是同一对象。
+ */
+function sameValue(left: unknown, right: unknown): boolean {
+	if (Object.is(left, right)) return true;
+	if (!Array.isArray(left) || !Array.isArray(right)) return false;
+	return left.length === right.length && left.every((item, index) => Object.is(item, right[index]));
+}
+
 export function projectTeamConversationTimeline({
 	snapshot,
 	pending,
@@ -463,6 +502,7 @@ export function projectTeamConversationTimeline({
 	members,
 	labels,
 	memberId,
+	previousTimeline,
 }: {
 	readonly snapshot: DesktopTeamSessionSnapshot | undefined;
 	readonly pending: TeamPendingRequest | undefined;
@@ -471,6 +511,8 @@ export function projectTeamConversationTimeline({
 	readonly labels: TeamTimelineLabels;
 	/** When set, render only this member's native conversation inside the Team shell. */
 	readonly memberId?: string;
+	/** 上一次的投影结果：行身份未变时直接复用，流式重渲不会整表重绘。 */
+	readonly previousTimeline?: readonly ChatConversationItem[];
 }): ChatConversationItem[] {
 	if (!snapshot && !pending) return [];
 	const session = snapshot?.session;
@@ -780,7 +822,7 @@ export function projectTeamConversationTimeline({
 	// once more so a Ctrl+Enter request keeps its chronological place instead of
 	// being rendered below an older delegation/result card until the next snapshot.
 	sortTeamTimelineItems(items);
-	return items;
+	return reuseUnchangedTimelineItems(previousTimeline ?? [], items);
 }
 
 export function placeTeamErrorInTimeline(

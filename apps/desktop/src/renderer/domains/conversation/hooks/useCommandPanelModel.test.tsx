@@ -318,7 +318,7 @@ describe("useCommandPanelModel skill insertion", () => {
 	});
 
 	// 回归：插件是能力包，不是「挑一个技能顶上来」。点插件插入的是插件引用令牌——
-	// 替用户挑第一个技能会让包里其余技能没法用（见 ADR-0183）。
+	// 替用户挑第一个技能会让包里其余技能没法用。
 	it("点击插件行插入插件令牌，而不是它旗下的某个技能", () => {
 		const first: SkillInfo = {
 			name: "alpha",
@@ -363,7 +363,7 @@ describe("useCommandPanelModel skill insertion", () => {
 		});
 	});
 
-	// 回归：内置能力（随 App 分发）与其它条目一样可插入——上游就是这么做的，
+	// 回归：内置能力（随 App 分发）与其它条目一样可插入——参照实现就是这么做的，
 	// 用户点「安装技能」这类内置技能要能进输入框，而不是只能看。
 	it("内置能力行可插入，并参与键盘导航", () => {
 		const builtin: SkillInfo = { name: "builtin-skill", type: "skill", description: "", source: "builtin" };

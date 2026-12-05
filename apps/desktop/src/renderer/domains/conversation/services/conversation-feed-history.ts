@@ -58,6 +58,52 @@ export function mergeHistorySnapshot(
 }
 
 /**
+ * 合并「只在尾部追加」的持久历史。
+ *
+ * 与 {@link mergeHistorySnapshot} 的关键区别：快照把 `incoming` 当作全部持久内容（没出现的视为已删除），
+ * 而增量只带新增的那几条。用快照语义合并增量会把前面所有消息当成已删除。
+ *
+ * 插入位置取「最后一条持久条目之后」：未落盘的本地草稿、失败条仍待在原处，不会被新增内容跨过去。
+ */
+export function mergeAppendedHistory(
+	state: ConversationFeedState,
+	incoming: readonly ChatConversationItem[],
+	revision: number,
+): ConversationFeedState {
+	if (revision < state.historyRevision) return state;
+	if (incoming.length === 0) return { ...state, historyRevision: revision };
+	const byId = new Map(incoming.map((item) => [item.id, item]));
+	const seen = new Set<string>();
+	const merged = state.items.map((item) => {
+		const durable = byId.get(item.id);
+		if (!durable) return item;
+		seen.add(item.id);
+		return mergeDurableItem(item, durable, state.activeTurnId);
+	});
+	// 新条目保持 incoming 的相对顺序，追加到最后一条持久条目之后。
+	const appended = incoming.filter((item) => !seen.has(item.id));
+	let insertAt = merged.length;
+	for (let index = merged.length - 1; index >= 0; index -= 1) {
+		const item = merged[index];
+		if (item && state.durableIds.has(item.id)) {
+			insertAt = index + 1;
+			break;
+		}
+		insertAt = index;
+	}
+	const items = appended.length > 0 ? [...merged.slice(0, insertAt), ...appended, ...merged.slice(insertAt)] : merged;
+	const durableIds = new Set(state.durableIds);
+	for (const item of incoming) durableIds.add(item.id);
+	return {
+		...state,
+		items: sameItems(items, state.items) ? state.items : items,
+		durableIds,
+		historyRevision: revision,
+		queuedUsers: state.queuedUsers.filter((user) => !byId.has(user.id)),
+	};
+}
+
+/**
  * Durable metadata always wins. A message of the running Turn keeps its live
  * content; a settled message takes persisted content unless the snapshot is
  * older than what is already shown.

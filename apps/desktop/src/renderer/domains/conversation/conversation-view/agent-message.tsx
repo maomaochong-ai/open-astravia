@@ -416,7 +416,7 @@ function AgentMessageActions({ children }: { readonly children?: ReactNode }) {
 	);
 }
 
-/** One row of reply actions (copy, time, usage); collapses when empty. */
+/** One row of reply actions (copy, usage, then time); collapses when empty. */
 function AgentMessageActionBar({ children }: { readonly children?: ReactNode }) {
 	return <div className="flex items-center gap-1 empty:hidden">{children}</div>;
 }
@@ -475,8 +475,8 @@ export function AgentMessageBody() {
 			<AgentMessageActions>
 				<AgentMessageActionBar>
 					<AgentMessageCopyAction />
-					<AgentMessageTime />
 					<AgentMessageTokenUsage />
+					<AgentMessageTime />
 				</AgentMessageActionBar>
 				<AgentMessagePredictingStatus />
 			</AgentMessageActions>

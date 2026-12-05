@@ -16,7 +16,8 @@ export function useSuggestionBubblesModel(): SuggestionBubblesModel {
 	const suggestionsMap = useAtomValue(promptSuggestionsAtom);
 	const suggestions = useMemo(() => {
 		const list = activeSession?.runtimeId ? suggestionsMap[activeSession.runtimeId] : undefined;
-		return list ?? [];
+		// 第一条显示在输入框里（Tab 填入），气泡只放其余几条，免得重复。
+		return list?.slice(1) ?? [];
 	}, [activeSession?.runtimeId, suggestionsMap]);
 
 	return {

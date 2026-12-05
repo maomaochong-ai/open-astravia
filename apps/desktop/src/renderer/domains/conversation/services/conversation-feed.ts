@@ -22,7 +22,7 @@ import {
 } from "./chat-service";
 import { classifyChatError } from "./classifyChatError";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
-import { mergeHistorySnapshot, withStableRenderKey } from "./conversation-feed-history";
+import { mergeAppendedHistory, mergeHistorySnapshot, withStableRenderKey } from "./conversation-feed-history";
 import { conversationAssistantMessageId } from "./conversation-message-identity";
 
 type AgentItem = Extract<ChatConversationItem, { readonly kind: "agent" }>;
@@ -45,6 +45,15 @@ export type ConversationFeedAction =
 	/** A durable history snapshot. Merged by id; never removes items that are not yet durable. */
 	| (RuntimeScoped & {
 			readonly type: "history.loaded";
+			readonly items: readonly ChatConversationItem[];
+			readonly revision: number;
+	  })
+	/**
+	 * 只在尾部追加的持久历史。与 `history.loaded` 的区别是**不丢弃**已有条目：
+	 * 增量同步只带新增的那几条，若按快照语义合并会把前面所有消息当成已删除。
+	 */
+	| (RuntimeScoped & {
+			readonly type: "history.appended";
 			readonly items: readonly ChatConversationItem[];
 			readonly revision: number;
 	  })
@@ -102,6 +111,8 @@ export function reduceConversationFeed(
 			return bindFeed(state, action.runtimeId, action.outbox);
 		case "history.loaded":
 			return mergeHistorySnapshot(state, action.items, action.revision);
+		case "history.appended":
+			return mergeAppendedHistory(state, action.items, action.revision);
 		case "feed.attached":
 			return attachFeed(state, action.items, action.revision, action.runningTurnId);
 		case "runtime.events": {

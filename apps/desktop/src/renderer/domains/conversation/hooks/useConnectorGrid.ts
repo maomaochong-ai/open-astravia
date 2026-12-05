@@ -47,7 +47,7 @@ function isAvailable(name: string, config: McpServerConfigData): boolean {
 /**
  * 把 mcp.json 的服务器列表投影成面板里的连接器条目。
  *
- * 抽成纯函数是为了能直接验证分类契约（见 ADR-0177）：**任何**用户可用的 server 都要
+ * 抽成纯函数是为了能直接验证分类契约：**任何**用户可用的 server 都要
  * 出现，内置预置只影响名称与图标。放在 hook 里就必须靠渲染才能测到。
  */
 export function projectConnectorItems(
