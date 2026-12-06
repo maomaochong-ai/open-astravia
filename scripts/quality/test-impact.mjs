@@ -218,8 +218,20 @@ const RETIRED_FULLSCREEN_TOGGLE_TESTS = desktopTests(
 	"src/renderer/domains/activity-panel/hooks/useActivityTabMaximize.test.tsx",
 	"src/renderer/domains/activity-panel/components/FullScreenToggleButton.test.tsx",
 );
+/**
+ * 侧栏更新入口搬进 `update/` 并自带进度环后，旧的按钮实现与主题层图标组件一起下线。
+ * 入口的各阶段行为由 hook 单测钉，位置与「只保留一份实现」由结构断言钉。
+ */
+const RETIRED_SIDEBAR_UPDATE_TESTS = desktopTests(
+	"src/renderer/domains/project/components/sidebar/update/useSidebarUpdateButtonModel.test.ts",
+	"src/renderer/domains/project/components/sidebar/sidebar-update-entry.test.ts",
+);
 const RETIRED_SOURCE_TESTS = new Map([
 	["apps/desktop/src/renderer/domains/activity-panel/hooks/useFullScreenToggle.ts", RETIRED_FULLSCREEN_TOGGLE_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/project/components/sidebar/SidebarUpdateButton.tsx",
+		RETIRED_SIDEBAR_UPDATE_TESTS,
+	],
 	["apps/desktop/src/renderer/domains/skills/components/SceneCard.tsx", RETIRED_SCENE_TESTS],
 	["apps/desktop/src/renderer/domains/skills/components/ScenesPage.tsx", RETIRED_SCENE_TESTS],
 	["apps/desktop/src/renderer/domains/skills/components/SkillCard.tsx", RETIRED_SCENE_TESTS],
@@ -232,6 +244,7 @@ const RETIRED_SOURCE_TESTS = new Map([
 	["apps/desktop/src/renderer/domains/skills/lib/merge-scenes.ts", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/chat/DefaultSceneCarousel.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/chat/SceneCard.tsx", RETIRED_SCENE_TESTS],
+	["packages/theme-ui/src/sidebar/SidebarUpdateIcon.tsx", RETIRED_SIDEBAR_UPDATE_TESTS],
 	["packages/theme-ui/src/skills/SceneCardView.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/skills/SkillCardView.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/skills/SkillDetailDialogView.tsx", RETIRED_SCENE_TESTS],
