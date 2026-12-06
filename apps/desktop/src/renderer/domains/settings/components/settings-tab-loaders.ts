@@ -29,6 +29,7 @@ export const SETTINGS_TAB_LOADERS = {
 	webhook: async () => ({ default: (await import("./WebhookSettings")).WebhookSettings }),
 } satisfies Record<Exclude<SettingsTab, "mcp">, SettingsTabLoader>;
 
+/** 预取一个标签的代码。重复调用由模块缓存吸收，失败留给 React.lazy 处理。 */
 export function prefetchSettingsTab(tab: string): void {
 	const load = (SETTINGS_TAB_LOADERS as Record<string, SettingsTabLoader>)[tab];
 	if (!load) return;
@@ -38,28 +39,58 @@ export function prefetchSettingsTab(tab: string): void {
 }
 
 /**
- * 进入设置页后空闲期预取的标签。
+ * 进入设置页后最优先预取的标签。
  *
  * 悬停预取只比点击早几百毫秒，冷启动后首次点开这些标签仍要现付「下载 + 解析 + 求值」，
  * 内容区在 Suspense 下空白一拍，体感是点了没反应。外观页最明显，常用的通用、模型页一并带上。
  */
 export const SETTINGS_IDLE_PREFETCH_TABS = ["appearance", "general", "models"] as const;
 
-/** 设置页首帧之后的空闲时间里依次预取常用标签；当前标签已在加载，跳过。卸载前未触发则取消。 */
+/** 常用标签排在前面，其余标签按注册顺序跟在后面。 */
+const SETTINGS_PREFETCH_ORDER: readonly string[] = [
+	...SETTINGS_IDLE_PREFETCH_TABS,
+	...(Object.keys(SETTINGS_TAB_LOADERS) as string[]).filter(
+		(tab) => !(SETTINGS_IDLE_PREFETCH_TABS as readonly string[]).includes(tab),
+	),
+];
+
+const IDLE_PREFETCH_TIMEOUT_MS = 2000;
+const FALLBACK_PREFETCH_DELAY_MS = 200;
+
+/**
+ * 设置页首帧之后，在空闲期把全部标签按顺序预取完；当前标签已在加载，跳过。卸载前未触发则取消。
+ *
+ * 一个空闲回调只取一个标签。这样用户一动，`requestIdleCallback` 就不再回调，预取自然让路，
+ * 不会和交互抢主线程；窗口在后台时同样跳过，免得白烧 CPU。
+ */
 export function useIdleSettingsTabPrefetch(activeTab: string): void {
 	// 只在进入设置页时安排一次：切换标签不该重新排队。
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 以挂载时的标签为准
 	useEffect(() => {
-		const run = (): void => {
-			for (const tab of SETTINGS_IDLE_PREFETCH_TABS) {
-				if (tab !== activeTab) prefetchSettingsTab(tab);
-			}
+		const queue = SETTINGS_PREFETCH_ORDER.filter((tab) => tab !== activeTab);
+		const useIdleCallback = typeof window.requestIdleCallback === "function";
+		let cancelled = false;
+		let handle: number | undefined;
+		let index = 0;
+		const schedule = (): void => {
+			if (cancelled || index >= queue.length) return;
+			const run = (): void => {
+				handle = undefined;
+				if (cancelled) return;
+				if (document.visibilityState !== "hidden") prefetchSettingsTab(queue[index]);
+				index += 1;
+				schedule();
+			};
+			handle = useIdleCallback
+				? window.requestIdleCallback(run, { timeout: IDLE_PREFETCH_TIMEOUT_MS })
+				: window.setTimeout(run, FALLBACK_PREFETCH_DELAY_MS);
 		};
-		if (typeof window.requestIdleCallback === "function") {
-			const id = window.requestIdleCallback(run, { timeout: 1500 });
-			return () => window.cancelIdleCallback(id);
-		}
-		const id = window.setTimeout(run, 500);
-		return () => window.clearTimeout(id);
+		schedule();
+		return () => {
+			cancelled = true;
+			if (handle === undefined) return;
+			if (useIdleCallback) window.cancelIdleCallback(handle);
+			else window.clearTimeout(handle);
+		};
 	}, []);
 }

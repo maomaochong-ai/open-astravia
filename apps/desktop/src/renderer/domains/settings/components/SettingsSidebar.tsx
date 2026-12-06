@@ -1,4 +1,5 @@
 import { SettingsSidebarView } from "@astravia-org/theme-ui/settings";
+import { markSettingsTabSwitch } from "./settings-tab-perf";
 import { prefetchSettingsTab } from "./settings-tab-loaders";
 import type { SettingsPageModel } from "./types";
 
@@ -12,7 +13,10 @@ export function SettingsSidebar({ model }: SettingsSidebarProps): JSX.Element {
 			activeTab={model.activeTab}
 			betaBadgeLabel={model.betaBadgeLabel}
 			narrow={model.narrow}
-			onSelectTab={(tab) => model.onSelectTab(tab as typeof model.activeTab)}
+			onSelectTab={(tab) => {
+				markSettingsTabSwitch(tab);
+				model.onSelectTab(tab as typeof model.activeTab);
+			}}
 			onTabIntent={prefetchSettingsTab}
 			tabs={model.tabs}
 			onSelectChild={model.onSelectNavigationChild}
