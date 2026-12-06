@@ -837,10 +837,6 @@
 			"types": "./src/sidebar/SidebarTopBar.tsx",
 			"import": "./src/sidebar/SidebarTopBar.tsx"
 		},
-		"./sidebar/SidebarUpdateIcon": {
-			"types": "./src/sidebar/SidebarUpdateIcon.tsx",
-			"import": "./src/sidebar/SidebarUpdateIcon.tsx"
-		},
 		"./sidebar/WaitingPulseBadge": {
 			"types": "./src/sidebar/WaitingPulseBadge.tsx",
 			"import": "./src/sidebar/WaitingPulseBadge.tsx"

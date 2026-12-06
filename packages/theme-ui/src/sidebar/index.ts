@@ -100,8 +100,6 @@ export type {
 	SidebarTopBarProps,
 } from "./SidebarTopBar";
 export { SidebarTopBar } from "./SidebarTopBar";
-export type { SidebarUpdateIconProps } from "./SidebarUpdateIcon";
-export { SidebarUpdateIcon } from "./SidebarUpdateIcon";
 export type {
 	SidebarNavDragHandlers,
 	SidebarNavDragState,
