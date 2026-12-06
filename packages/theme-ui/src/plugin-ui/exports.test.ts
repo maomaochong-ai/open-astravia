@@ -14,6 +14,7 @@ const RUNTIME_EXPORTS = [
 	"MultiplierTag",
 	"PROVIDER_ICONS",
 	"ProviderIcon",
+	"SegmentedControl",
 	"fmtMultiplier",
 	"getProviderIcon",
 	"MotionSelect",
