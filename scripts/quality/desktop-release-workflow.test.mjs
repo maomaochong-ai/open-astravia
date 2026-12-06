@@ -323,14 +323,11 @@ describe("Desktop release workflow contracts", () => {
 		expect(configure.run).toMatch(/SITE_SECRET_ACCESS_KEY:-\$\{DOWNLOAD_SECRET_ACCESS_KEY\}/);
 		expect(configure.run).toContain("exit 1");
 
-		// 桶是共用的，安装包与插件就挂在同一个根目录下：产物里不允许出现那三个目录，
-		// 清理只在镜像自己拥有的命名空间（根目录文件 + assets/）里算差集，
-		// 万一差集里漏进安装包前缀就立即中止。
+		// 桶是共用的，安装包与插件就挂在同一个根目录下：清理候选只含站点独占的目录，
+		// 那三个前缀永不进候选；万一以后有人把白名单改宽了，断言会拦下来。
 		expect(upload.env.DOWNLOAD_BUCKET).toBeUndefined();
-		expect(upload.run).toContain("MANAGED_RE='^(assets/|[^/]+$)'");
+		expect(upload.run).toContain("MANAGED_RE='^(assets/|community/|download/|fonts/|mascot/|scene/|[^/]+$)'");
 		expect(upload.run).toContain("PROTECTED_RE='^(app|client-mobile|plugins)/'");
-		expect(upload.run).toContain("for guard in app client-mobile plugins; do");
-		expect(upload.run).toMatch(/\[ -e "\$\{DIST\}\/\$\{guard\}" \]/);
 		expect(upload.run).toMatch(/grep -E "\$\{MANAGED_RE\}"/);
 		expect(upload.run).toMatch(/grep -Eq "\$\{PROTECTED_RE\}" \/tmp\/r2-stale\.txt/);
 		// 不带 --files-only 时 lsf 会把目录也列进差集，deletefile 删不掉就直接红。
