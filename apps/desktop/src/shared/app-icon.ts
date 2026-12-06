@@ -7,8 +7,8 @@
  * - 动物：`build/icons/animals/`，黑底毛绒动物头像；
  * - 像素：`build/icons/pixel/`，按工作内容挑的像素白鼬。
  *
- * 每个分组目录里放 `<id>{,-mac,-round}.png` 与 `<id>.ico`；`default` 没有 png（出厂图标
- * 直接用 `build/icon.*`），只有从它复制来的 `default.ico`。
+ * 每个分组目录里放 `<id>{,-mac,-round}.png` 与 `<id>.ico`；`default` 也有一份 `classic/default.png`
+ * （出厂图的满幅版本），它的 `.ico` 由 `build/icon.ico` 直接复制而来。
  *
  * 设置页预览图与打包用的图标资源是两套，预览图在 `settings/assets/app-icons/`。
  */
@@ -62,6 +62,21 @@ export const APP_ICON_DEFAULT: AppIconId = "default";
  * 保持同一值：三处不一致时任务栏会把同一个应用当成两个，图标与固定项都会对不上。
  */
 export const APP_USER_MODEL_ID = "com.astravia.desktop";
+
+/**
+ * 未打包（开发壳）用的任务栏身份。
+ *
+ * Windows 按 AppUserModelID 把窗口归成同一个任务栏按钮，一个按钮只有一张图。开发壳跑的是
+ * `electron.exe`，若与已安装的正式版共用同一个 id，两个应用的窗口会被并到一个按钮上，
+ * 图标取的是系统给那个 id 记住的那一张（正式版的），于是无论选了什么图标，开发壳的任务栏
+ * 都显示「之前的旧图标」。拆成独立的 id，开发壳才有自己的按钮与自己的图。
+ */
+export const APP_USER_MODEL_ID_DEV = `${APP_USER_MODEL_ID}.dev`;
+
+/** 按是否打包选择任务栏身份：正式包沿用安装器那个 id，开发壳用自己的。 */
+export function resolveAppUserModelId(isPackaged: boolean): string {
+	return isPackaged ? APP_USER_MODEL_ID : APP_USER_MODEL_ID_DEV;
+}
 
 export function isAppIconId(value: unknown): value is AppIconId {
 	return typeof value === "string" && (APP_ICON_IDS as readonly string[]).includes(value);

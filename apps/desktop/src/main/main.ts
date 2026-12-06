@@ -6,7 +6,7 @@ import { URL } from "node:url";
 import { ASTRAVIA_HOME_ENV, getAstraviaHomePath } from "@astravia/action-rpc";
 import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import type { ExternalApplicationKind } from "../preload/api-types/system.js";
-import { APP_USER_MODEL_ID } from "../shared/app-icon.js";
+import { resolveAppUserModelId } from "../shared/app-icon.js";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { isCloudBuildEnabled } from "../shared/feature-flags.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
@@ -417,8 +417,12 @@ if (!gotSingleLock) {
 	 * 认成同一个应用。不设时 Electron 用自己的默认 id，用户把应用固定到任务栏后，那个
 	 * 快捷方式与运行中的窗口分属两个应用，图标只能退到 Electron 的内建图（看起来像
 	 * React 图标）。安装器的 [Icons] 段写同一个 id，两边才对齐。
+	 *
+	 * 同一个 id 也意味着「同一个任务栏按钮只有一张图」：开发壳跑的是 electron.exe，跟已安装
+	 * 的正式版共用一个 id 时会被并到一起，图标取系统给那个 id 记住的那张。所以开发壳用
+	 * `.dev` 的独立 id（见 resolveAppUserModelId），它才能跟在设置里选的图标走。
 	 */
-	if (process.platform === "win32") app.setAppUserModelId(APP_USER_MODEL_ID);
+	if (process.platform === "win32") app.setAppUserModelId(resolveAppUserModelId(app.isPackaged));
 
 	app.whenReady().then(async () => {
 		startupTrace.mark("app-ready");

@@ -1,13 +1,12 @@
 import { MagpieHandoverDialogView } from "@astravia-org/theme-ui/overlays";
 import { ProviderIcon } from "@astravia-org/theme-ui/shared";
+// 直接引用设置页里「默认」那张预览图：它就是要显示的出厂图标。
+// 不再拷一份到 public/——拷贝会随品牌改版分叉，而这里引用的是同一个文件。
+import appIconPreview from "@domains/settings/assets/app-icons/default.png";
 import { useMagpieHandoverDialogModel } from "./useMagpieHandoverDialogModel";
 
-/**
- * 弹窗顶部展示的应用图标。
- *
- * 与 `build/icon.png` 同一张：应用图标改版时两者要一起换（这是构建产物与渲染层唯一的接触面）。
- */
-const ASTRAVIA_ICON_SRC = "./icon.png";
+/** 弹窗顶部展示的应用图标（出厂图标，与设置页预览同一张）。 */
+const ASTRAVIA_ICON_SRC = appIconPreview;
 
 /** 升级后告诉老用户:Magpie 改由 Magpie 在其 Agents 页接入 Astravia。 */
 export function MagpieHandoverDialog(): JSX.Element {

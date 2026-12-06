@@ -92,22 +92,12 @@ export async function buildAppIconIcos({ buildDir, run = execFileSync } = {}) {
 		await rm(join(buildDir, appIconAssetDir(id), `${id}.ico`), { force: true });
 	}
 
-	// default 没有 png：直接拿打包图标的 ico 放进经典组。
-	const defaultIcon = join(buildDir, "icon.ico");
-	if (existsSync(defaultIcon)) {
-		const defaultDir = join(buildDir, appIconAssetDir("default"));
-		await mkdir(defaultDir, { recursive: true });
-		await copyFile(defaultIcon, join(defaultDir, "default.ico"));
-		built.push("default");
-	} else {
-		missing.push("icon.ico");
-	}
-
+	// default 与其它图标同一套流程：它的源图是 `default-win.png`（1024）。
+	// 之前直接拷 `build/icon.ico`，于是「打包图标」一旦与设置页预览不是同一张，
+	// 选完默认就会变成旧图——两条路径各自持有一份图标，改了一边另一边不变。
 	for (const id of APP_ICON_IDS) {
-		if (id === "default") continue;
-		// 源图与产物同组：分组目录由运行时同一个函数决定，不在这里写死。
 		const groupDir = join(buildDir, appIconAssetDir(id));
-		const source = join(groupDir, appIconSourceName(id));
+		const source = join(groupDir, id === "default" ? "default-win.png" : appIconSourceName(id));
 		if (!existsSync(source)) {
 			missing.push(basename(source));
 			continue;
@@ -120,6 +110,7 @@ export async function buildAppIconIcos({ buildDir, run = execFileSync } = {}) {
 				return { width: size.width, height: size.height, png };
 			}),
 		);
+		await mkdir(groupDir, { recursive: true });
 		await writeFile(join(groupDir, `${id}.ico`), ico);
 		built.push(id);
 	}

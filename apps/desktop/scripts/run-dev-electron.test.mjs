@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { findMissingElectronRuntimeFiles, resolveDevLaunchEnvironment } from "./run-dev-electron.mjs";
+import {
+	findMissingElectronRuntimeFiles,
+	readDevAppIconId,
+	resolveDevExeIconPath,
+	resolveDevLaunchEnvironment,
+} from "./run-dev-electron.mjs";
 
 const home = "/Users/tester";
 
@@ -68,6 +73,51 @@ test("expands a tilde-prefixed dev home against the passed home directory", () =
 	const env = resolveDevLaunchEnvironment({ ASTRAVIA_DEV_HOME: "~/scratch/dev-home" }, home);
 
 	assert.equal(env.homePath, "/Users/tester/scratch/dev-home");
+});
+
+// explorer 给任务栏按钮/固定项/Alt+Tab 取的是目标 exe 的内嵌图标，而 dev 跑的 electron.exe
+// 每次启动都会被重写一次图标。写死出厂图标时，设置里换成红/动物/像素后任务栏仍是出厂水滴。
+test("dev 壳把当前选中的图标嵌入 electron.exe", () => {
+	const projectRoot = mkdtempSync(join(tmpdir(), "astravia-dev-icon-"));
+	const homePath = mkdtempSync(join(tmpdir(), "astravia-dev-home-"));
+	try {
+		mkdirSync(join(projectRoot, "build", "icons", "pixel"), { recursive: true });
+		writeFileSync(join(projectRoot, "build", "icons", "pixel", "coding.ico"), "x");
+		writeFileSync(join(homePath, "desktop-config.json"), JSON.stringify({ appIconId: "coding" }));
+
+		assert.equal(readDevAppIconId(homePath), "coding");
+		assert.equal(
+			resolveDevExeIconPath({ projectRoot, homePath }),
+			join(projectRoot, "build", "icons", "pixel", "coding.ico"),
+		);
+	} finally {
+		rmSync(projectRoot, { recursive: true, force: true });
+		rmSync(homePath, { recursive: true, force: true });
+	}
+});
+
+test("配置缺失、损坏或 id 没有产物时回退出厂图标", () => {
+	const projectRoot = mkdtempSync(join(tmpdir(), "astravia-dev-icon-"));
+	const homePath = mkdtempSync(join(tmpdir(), "astravia-dev-home-"));
+	try {
+		mkdirSync(join(projectRoot, "build", "icons", "pixel"), { recursive: true });
+		writeFileSync(join(projectRoot, "build", "icons", "pixel", "coding.ico"), "x");
+		const fallback = join(projectRoot, "build", "icon.ico");
+
+		// 还没选过（没有配置文件）。
+		assert.equal(resolveDevExeIconPath({ projectRoot, homePath }), fallback);
+
+		// 配置被截断，读不出一份 JSON。
+		writeFileSync(join(homePath, "desktop-config.json"), "{oops");
+		assert.equal(resolveDevExeIconPath({ projectRoot, homePath }), fallback);
+
+		// 图标 id 被新版删掉了，同组没这个 .ico。
+		writeFileSync(join(homePath, "desktop-config.json"), JSON.stringify({ appIconId: "removed-icon" }));
+		assert.equal(resolveDevExeIconPath({ projectRoot, homePath }), fallback);
+	} finally {
+		rmSync(projectRoot, { recursive: true, force: true });
+		rmSync(homePath, { recursive: true, force: true });
+	}
 });
 
 // Electron 安装被截断时只会在启动几十秒后报一个 render-process-gone 退出码，
