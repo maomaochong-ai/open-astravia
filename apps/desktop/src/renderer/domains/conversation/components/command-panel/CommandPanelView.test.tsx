@@ -170,6 +170,20 @@ describe("CommandPanelView 两栏面板", () => {
 		expect(row?.className ?? "").not.toContain("overflow-x-auto");
 	});
 
+	it("两颗模式开关加一颗插件动作时，条上只有两颗", () => {
+		const actions = [
+			{ id: "plan", label: "计划模式", active: false, onToggle: vi.fn(), pinned: true },
+			{ id: "goal", label: "目标模式", active: false, onToggle: vi.fn(), pinned: true },
+			{ id: "plugin-maker", label: "制作插件", active: false, onToggle: vi.fn() },
+		];
+		renderPanel({ actions });
+
+		expect(screen.getByText("计划模式")).toBeTruthy();
+		expect(screen.getByText("目标模式")).toBeTruthy();
+		expect(screen.queryByText("制作插件")).toBeNull();
+		expect(screen.getByRole("button", { name: "更多动作" })).toBeTruthy();
+	});
+
 	it("只有两颗动作时全部平铺，不出「更多」", () => {
 		const actions = [
 			{ id: "knowledge", label: "知识检索", active: false, onToggle: vi.fn(), pinned: true },
