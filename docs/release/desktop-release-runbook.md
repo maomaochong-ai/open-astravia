@@ -176,7 +176,7 @@ GitHub target 的手动发布会以当前 workflow SHA 创建对应版本 Releas
 `release_target=github` 的正式发布（tag 或 `channel=stable`）在三个桌面平台构建完成后自己把剩下几步跑完，不需要再手动 dispatch：
 
 1. `publish-update-metadata`（`needs: [prepare, build]`，与 `publish-r2` 并行）调用 [desktop-publish-update-metadata.yml](../../.github/workflows/desktop-publish-update-metadata.yml)：把各平台构建产物里的 `latest.yml` / `latest-linux.yml` / `latest-mac-<arch>.yml` 汇总，macOS 两个架构合并成一份 `latest-mac.yml`，再附到同一个 GitHub Release，最后从公网地址复核清单与它引用的产物。开源版客户端的更新源就是这几份资产，缺任何一份，`electron-updater` 都会以 `ERR_UPDATER_CHANNEL_FILE_NOT_FOUND` 失败——用户看到的只有「检查更新失败」，而这不会随重试自行好转。
-2. `publish-r2`（`needs: [prepare, build]`）调用 [upload-release-to-r2.yml](../../.github/workflows/upload-release-to-r2.yml)，把 GitHub Release 上的安装包传到 `app/v<version>`。它只依赖桌面的 `build`，手机端产物不在这条链上（见下文「手机端发布」）。
+2. `publish-r2`（`needs: [prepare, build]`）调用 [upload-release-to-r2.yml](../../.github/workflows/upload-release-to-r2.yml)，把 GitHub Release 上的安装包和更新清单（`latest*.yml`）传到 `app/v<version>`。清单引用的安装包和 blockmap 都在同一个目录，所以这份镜像自成一份可用的更新源。它只依赖桌面的 `build`，手机端产物不在这条链上（见下文「手机端发布」）。客户端实际的更新源仍是 GitHub Release 资产，`app/v<version>/` 只是下载与镜像用的副本。
 3. `publish-website`（`needs: [prepare, publish-r2]`）在 `dev` 上跑 [bump-website-version.mjs](../../scripts/release/bump-website-version.mjs)，把官网 5 个文件的版本号对齐到新版本，推 `release/website-v<version>` 分支并向 `dev` 开 PR。版本号已经是新版本时不提交，直接部署 `dev`。
 下载桶根目录同时存着 `app/`、`client-mobile/`、`plugins/`，站点也住在同一层的根目录。清理只在站点独占的目录（根目录文件与 `assets/`、`community/`、`download/`、`fonts/`、`mascot/`、`scene/`）里算差集，那三个前缀永不进候选，所以最坏情况也只会让站点自己的旧文件滞留。
 

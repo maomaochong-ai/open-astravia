@@ -205,7 +205,9 @@ describe("Desktop release workflow contracts", () => {
 		}
 		// 同一个 Release 上还有手机端 IPA / APK，桌面只拉自己的格式；这份清单必须与
 		// publish-github-installers 的桌面白名单一致，否则新增格式会静默传不上 CDN。
-		expect(r2.with.patterns).toBe("*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.zip");
+		// 末尾的 *.yml 是更新清单：它引用的安装包与 blockmap 就在同一目录，缺了它这份
+		// 镜像就不能单独当更新源用。
+		expect(r2.with.patterns).toBe("*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.yml,*.zip");
 		const installerScript = readFileSync(
 			join(import.meta.dirname, "../../scripts/release/publish-github-installers.mjs"),
 			"utf8",

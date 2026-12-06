@@ -531,7 +531,9 @@ jobs:
       version: ${{ needs.prepare.outputs.release-version }}
       # 同一个 tag 的 Release 上还挂着手机端 IPA / APK（由 client-mobile-release 上传）。这里限定
       # 桌面格式，否则它们会被一并拷到 app/v<version>/，跟桌面下载目录搅在一起。
-      patterns: "*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.zip"
+      # *.yml 是更新清单：它引用的安装包和 blockmap 都在同一个目录，一起放才自洽，
+      # 也让 dl.astravia.dev 能独立当一份完整的更新源。
+      patterns: "*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.yml,*.zip"
     secrets: inherit
 
   # 把官网 5 个文件的版本号推到发布分支并开 PR。分支由 CI 拥有，和 tag 一一对应，
