@@ -238,14 +238,7 @@
 		"newVersion": "New version {{version}} available — click to download in the background",
 		"downloading": "Downloading {{version}} ({{pct}}%)",
 		"ready": "Update {{version}} is ready — click to restart",
-		"checkFailed": "Update check failed, click to retry",
-		"downloadProgress": "Download progress",
-		"bannerAvailable": "Version {{version}} is available",
-		"bannerDownload": "Download",
-		"bannerDownloading": "Downloading {{percent}}%",
-		"bannerReady": "Version {{version}} is ready",
-		"bannerRestart": "Restart",
-		"bannerDismiss": "Dismiss"
+		"checkFailed": "Update check failed, click to retry"
 	},
 	"tabPicker": {
 		"moreTabs": "More tabs",

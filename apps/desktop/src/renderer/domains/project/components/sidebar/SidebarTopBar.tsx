@@ -1,7 +1,7 @@
 import { SidebarTopBar as ThemeSidebarTopBar } from "@astravia-org/theme-ui/sidebar/SidebarTopBar";
 import { useTranslation } from "react-i18next";
 import { SidebarCommandMenuTrigger } from "./SidebarCommandMenuTrigger";
-import { SidebarUpdateButton } from "./SidebarUpdateButton";
+import { SidebarUpdateButton } from "./update/SidebarUpdateButton";
 
 interface SidebarTopBarProps {
 	className?: string;
@@ -24,10 +24,10 @@ export function SidebarTopBar({ className, classNames, floating, onCollapse }: S
 			classNames={classNames}
 			actions={
 				<>
+					<SidebarUpdateButton />
 					<SidebarCommandMenuTrigger />
 				</>
 			}
-			brandTrailing={<SidebarUpdateButton />}
 			floating={floating}
 			labels={{
 				hide: t("sidebar.hide"),

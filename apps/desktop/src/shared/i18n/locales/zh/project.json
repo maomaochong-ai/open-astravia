@@ -262,14 +262,7 @@
 		"newVersion": "发现新版本 {{version}}，点击后台下载",
 		"downloading": "正在下载 {{version}}（{{pct}}%）",
 		"ready": "更新 {{version}} 已就绪，点击重启",
-		"checkFailed": "更新检查失败，点击重试",
-		"downloadProgress": "下载进度",
-		"bannerAvailable": "新版本 {{version}} 可用",
-		"bannerDownload": "下载",
-		"bannerDownloading": "下载中 {{percent}}%",
-		"bannerReady": "新版本 {{version}} 已就绪",
-		"bannerRestart": "重启更新",
-		"bannerDismiss": "忽略"
+		"checkFailed": "更新检查失败，点击重试"
 	},
 	"tabPicker": {
 		"moreTabs": "更多标签页",
