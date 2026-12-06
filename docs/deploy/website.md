@@ -6,51 +6,56 @@
 | 目标 | 状态 | 作用 |
 | --- | --- | --- |
 | Cloudflare Pages `astravia-website` | 始终执行 | 当前对外域名 `www.astravia.dev` / `astravia.dev` |
-| Cloudflare R2 桶 | 配好才执行 | 可挂自定义域名的静态镜像，与 Pages 同一份产物 |
+| Cloudflare R2 桶 | 桶名可解析时执行 | 可挂自定义域名的静态镜像，与 Pages 同一份产物 |
 
 两者的关系是「同一份内容投递两次」，不是主备切换：Pages 负责 SPA 回落，R2 只存文件。
 把对外域名指到 R2 之前，必须先补上回落规则（见文末）。
 
-## 启用 R2 镜像
+## R2 镜像
 
-R2 这一步默认跳过：变量 `ASTRAVIA_WEBSITE_R2_BUCKET` 为空就整体跳过，不拿猜出来的桶名去撞
-`AccessDenied` 把每次部署都弄红。启用分两步：
+镜像默认跟着下载桶走。桶名按 `r2_bucket` 输入 → 仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` → secret
+`ASTRAVIA_R2_BUCKET` 依次取值，三者都空时整体跳过（只会在没配任何 R2 的 fork 里发生）。
 
-1. 在 Cloudflare 控制台建一个**专用**桶，名字随意（推荐 `astravia-website`）。
-2. 在仓库 **Variables** 里加 `ASTRAVIA_WEBSITE_R2_BUCKET`，值填第 1 步的桶名。
+凭据优先用官网镜像专用的 `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID` / `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`，
+没配就回落到下载桶那套 `ASTRAVIA_R2_*`（账号 ID 两种情形都复用 `ASTRAVIA_R2_ACCOUNT_ID`）。
 
-凭据是可选配置：不填就回落到下载桶那套 `ASTRAVIA_R2_ACCESS_KEY_ID` /
-`ASTRAVIA_R2_SECRET_ACCESS_KEY`（账号 ID 两种情形都复用 `ASTRAVIA_R2_ACCOUNT_ID`）。回落只需
-一条前提——那套令牌能写目标桶。R2 令牌分两种授权范围：账号级（能写任何桶）和单桶级
-（只能写签名时选的那个桶）。单桶级令牌会在可达性检查上报 `AccessDenied`（R2 不区分「桶不存在」
-与「无权」，两种都是 403），这时才需要给目标桶单独发一套 **Object Read & Write** 令牌并填进：
+这套下载桶令牌是**单桶授权**的：`rclone lsd r2:` 列桶直接返回 403 `AccessDenied`，它能写的只有
+签名时选定的那一个桶。所以「回落到下载桶令牌」等价于「镜像写到下载桶」；想把镜像放到独立的桶，
+必须三步都做：
 
-- `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID`
-- `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`
+1. 在 Cloudflare 控制台建桶。
+2. 给这个桶发一套 **Object Read & Write** 令牌，填进 `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID` 与
+   `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`。
+3. 在仓库 **Variables** 里加 `ASTRAVIA_WEBSITE_R2_BUCKET`，值填第 1 步的桶名。
 
-下一次部署就会带上镜像，运行摘要里会写出桶名和对象数。临时换桶可以手动触发工作流并填
-`r2_bucket` 输入，它的优先级高于仓库变量。
+每次部署后运行摘要的 `### Website → R2` 会写出桶名、站点对象数与桶内总对象数。临时换桶可以手动
+触发工作流并填 `r2_bucket` 输入，它的优先级高于仓库变量。
 
-**不能指向安装包桶的根目录。** 陈旧对象清理按整桶差集删除（远端有、本次产物里没有的都删），
-站点写进安装包桶根目录会把 `app/` 与 `client-mobile/` 下的安装包一并删掉。这两个桶名相同时
-工作流会直接拒绝并报错：要给站点换个专用桶。
+### 与安装包共用一个桶
+
+下载桶根目录下挂着 `app/`（历史版本安装包）、`client-mobile/`（IPA / APK）、`plugins/`（插件包），
+站点住在同一个根目录。镜像只拥有自己的命名空间：
+
+- 上传三趟都带 `--exclude "/app/**"`、`/client-mobile/**`、`/plugins/**`，站点产物里即使混进同名
+  目录也覆盖不了安装包。
+- 陈旧对象清理只在「根目录文件 + `assets/`」里算差集，安装包与插件前缀根本不进候选清单。
+- 差集里万一流进这三个前缀，工作流中止并打印命中的键，而不是删除。
 
 ### 为什么不把下载桶令牌换成账号级
 
 让现有发布链保持单桶授权，它自己那条路就更不容易被官网镜像的改动影响：换账号级会让一条已经
-在跑的发布链多出一份本不需要的写权限。真正需要账号级时，回落到共用令牌也能跑，但权限边界随之
-变大，这个取舍写在仓库变量里而不是写在代码里。
+在跑的发布链多出一份本不需要的写权限。
 
 ### 配置没生效时的表现
 
 | 现象 | 含义 |
 | --- | --- |
-| 步骤显示 `Skip R2 mirror (not configured)`，运行摘要里有提示 | `ASTRAVIA_WEBSITE_R2_BUCKET` 没设，镜像被跳过，Pages 正常 |
-| `::error::缺少 R2 凭据` | 变量设了，但官网专用令牌与下载桶令牌都没配齐 |
-| `::error::R2 桶 <name> 不可达` | 桶名写错、桶不在该账号下，或令牌没有授权到这个桶（单桶级令牌回落到别桶时就是这一条） |
-| `::error::目标桶 <name> 同时存放安装包` | 桶名填成了下载桶；站点不能写进安装包桶根目录，换专用桶 |
+| 步骤显示 `Skip R2 mirror (not configured)`，摘要里有提示 | 三个桶名来源都空，镜像被跳过，Pages 正常 |
+| `::error::缺少 R2 凭据` | 桶名有，但官网专用令牌与下载桶令牌都没配齐 |
+| `::error::R2 桶 <name> 不可达` | 桶名写错，或所用令牌没被授权到这个桶（单桶级令牌去写别的桶就是这一条） |
+| `::error::待删清单里出现了安装包或插件前缀` | 保护名单被突破，清理已中止，需人工核对后重跑 |
 
-最后两行会让整个作业失败，而这时 Pages 通常已经更新完成——修好配置重跑即可。
+这几行都会让整个作业失败，而这时 Pages 通常已经更新完成——修好配置重跑即可。
 
 ## 缓存策略
 
@@ -64,7 +69,8 @@ R2 这一步默认跳过：变量 `ASTRAVIA_WEBSITE_R2_BUCKET` 为空就整体�
 
 用 `copy` 而不是 `sync`，是因为三趟的过滤条件只决定「谁拿到哪个头」，任何一趟都不该删掉另外
 两趟刚传的对象。上一版遗留的哈希资源靠清单差集清理：`rclone lsf --recursive` 与本地
-`find | sort` 求差，逐条 `rclone deletefile`。
+`find | sort` 求差，逐条 `rclone deletefile`；作为陈旧候选的远端清单先按镜像命名空间
+（根目录文件与 `assets/`）过滤，安装包与插件前缀不会进入差集。
 
 ## 自定义域名与 SPA
 

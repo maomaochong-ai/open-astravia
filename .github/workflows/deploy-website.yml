@@ -4,20 +4,18 @@ description: |
   构建官网（Vite + TypeScript 静态站），同时投递到两个目标：
   1. Cloudflare Pages 的 `astravia-website` 项目，绑定 www.astravia.dev / astravia.dev，
      当前对外域名由它提供；
-  2. R2 桶（仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 指定的桶名）的站点根目录，作为可挂
-     自定义域名的静态镜像。未设置该变量时跳过这一步——桶与凭据必须先准备好，
-     否则每次部署都会红。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html`
-     不缓存，其余一小时。
+  2. R2 桶的站点根目录，作为可挂自定义域名的静态镜像。桶名按 `r2_bucket` 输入 →
+     仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET → secret ASTRAVIA_R2_BUCKET 依次取值，都没有就
+     跳过这一步。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html` 不缓存，其余一小时。
 
-  R2 这一步优先用官网镜像专用的 ASTRAVIA_WEBSITE_R2_* 凭据；没配时回落到下载桶那套
-  ASTRAVIA_R2_*（账号 ID 两种情形都复用 ASTRAVIA_R2_ACCOUNT_ID）。回落能否成功取决于
-  那套令牌的授权范围：账号级令牌能写任何桶，单桶级令牌会在可达性检查上报
-  AccessDenied，届时还是得给目标桶单独发一套 Object Read & Write 令牌。启用镜像：
-  在 Cloudflare 建好桶 → 在仓库变量里填桶名（可选：填该桶专用令牌的 secrets）。站点
-  不能写进安装包桶的根目录——陈旧对象清理按整桶差集删除，会连带删掉 app/ 与
-  client-mobile/ 下的安装包，那个组合会被直接拒绝。桶上没有自定义域名时上传
-  成功也访问不到。SPA 深链接（/features、/download、/about）需要托管方回落到 index.html，
-  纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
+  R2 凭据优先用官网镜像专用的 ASTRAVIA_WEBSITE_R2_*，没配就回落到下载桶那套
+  ASTRAVIA_R2_*（账号 ID 两种情形都复用 ASTRAVIA_R2_ACCOUNT_ID）。这套回落在本仓库
+  只能写下载桶自己：那套令牌是单桶授权的，`rclone lsd r2:` 列桶会直接 403。
+
+  下载桶根目录同时挂着 `app/`、`client-mobile/`、`plugins/`，所以上传与陈旧对象清理
+  都只处理镜像自己拥有的命名空间（根目录文件和 `assets/` 下），三个安装包前缀永不碰。
+  桶上没有自定义域名时上传成功也访问不到。SPA 深链接（/features、/download、/about）
+  需要托管方回落到 index.html，纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
   2. workflow_dispatch 手动触发
@@ -62,6 +60,9 @@ jobs:
     name: build & deploy → Cloudflare Pages + R2
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # 在 if: 里读不到 secrets，所以只能在作业层把桶名导成环境变量。
+      R2_SHARED_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
 
     steps:
       - uses: actions/checkout@v4
@@ -124,13 +125,13 @@ jobs:
           done
 
       - name: Skip R2 mirror (not configured)
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' }}
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' && env.R2_SHARED_BUCKET == '' }}
         shell: bash
         run: |
-          echo "::notice::未配置 R2 镜像：建好桶并把桶名写进仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 后，官网会自动同步一份到 R2。"
+          echo "::notice::没有可用的 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或配好 ASTRAVIA_R2_BUCKET，官网才会同步一份到 R2。"
 
       - name: Install rclone
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
         shell: bash
         run: |
           sudo apt-get update -qq
@@ -138,7 +139,7 @@ jobs:
           rclone version
 
       - name: Configure R2 remote
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
         shell: bash
         env:
           ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
@@ -175,60 +176,63 @@ jobs:
           EOF
 
       - name: Upload website to R2
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
         shell: bash
         env:
           INPUT_BUCKET: ${{ inputs.r2_bucket }}
           VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
-          DOWNLOAD_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
         run: |
-          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET}}"
+          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET:-${R2_SHARED_BUCKET}}}"
           DIST=website/dist
           if [[ -z "${BUCKET}" ]]; then
             echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
             exit 1
           fi
-          # 下载桶根目录挂着 app/ 与 client-mobile/，而下面的陈旧对象清理按整桶差集
-          # 删除（远端有、本次产物里没有的都删）。站点写进同一个根目录会把安装包
-          # 全部删掉，所以这里直接拒绝，而不是靠桶权限碰运气。
-          if [[ -n "${DOWNLOAD_BUCKET}" && "${BUCKET}" == "${DOWNLOAD_BUCKET}" ]]; then
-            echo "::error::目标桶 ${BUCKET} 同时存放安装包（app/、client-mobile/）：站点写进根目录会连带删掉安装包。请换一个专用桶，再用 ASTRAVIA_WEBSITE_R2_BUCKET 指过去。" >&2
-            exit 1
-          fi
+          # 镜像只拥有根目录文件和 assets/：安装包与插件挂在 app/、client-mobile/、
+          # plugins/ 下，那三个前缀无论是上传还是清理都不能碰。
+          MANAGED_RE='^(assets/|[^/]+$)'
+          PROTECTED_RE='^(app|client-mobile|plugins)/'
           if [[ ! -f "${DIST}/index.html" ]]; then
             echo "::error::${DIST}/index.html 不存在，构建没有产出可上传的站点。" >&2
             exit 1
           fi
           rclone mkdir "r2:${BUCKET}" || true
           rclone lsd "r2:${BUCKET}" >/dev/null || {
-            echo "::error::R2 桶 ${BUCKET} 不可达：桶不存在，或 ASTRAVIA_R2_* 凭据只被授权写入其它桶（R2 的 AccessDenied 即此情况）。" >&2
+            echo "::error::R2 桶 ${BUCKET} 不可达：桶名写错，或所用的令牌没有被授权到这个桶（R2 的 AccessDenied 即此情况，单桶令牌无法访问别的桶）。" >&2
             exit 1
           }
           echo "Uploading ${DIST} → r2:${BUCKET}/"
+          SKIP_PROTECTED=(--exclude "/app/**" --exclude "/client-mobile/**" --exclude "/plugins/**")
 
           # 分三档缓存：Vite 产出的 assets/ 带内容哈希可以长缓存，入口 HTML 必须
           # 每次回源，其余资源（图片、字体、robots/sitemap）折中一小时。
           # 用 copy 而不是 sync：三趟的过滤条件只决定谁拿到哪个 Cache-Control，
           # 谁都不会删掉另外两趟的对象。
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --include "/assets/**" \
+            --include "/assets/**" "${SKIP_PROTECTED[@]}" \
             --header-upload "Cache-Control: public, max-age=31536000, immutable" \
             --transfers 8 --checkers 8
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --include "*.html" \
+            --include "*.html" "${SKIP_PROTECTED[@]}" \
             --header-upload "Cache-Control: no-cache" \
             --transfers 8 --checkers 8
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --exclude "/assets/**" --exclude "*.html" \
+            --exclude "/assets/**" --exclude "*.html" "${SKIP_PROTECTED[@]}" \
             --header-upload "Cache-Control: public, max-age=3600" \
             --transfers 8 --checkers 8
 
           # 陈旧对象：远端有、本次产物里没有的（旧哈希资源、删掉的页面）。
           # 用清单差集而不是 sync 的 --delete-excluded，行为不依赖过滤器的删除语义。
-          rclone lsf "r2:${BUCKET}" --recursive > /tmp/r2-remote.txt
+          # 差集只算镜像自己那一层（根目录文件与 assets/）；安装包与插件前缀不进候选。
+          rclone lsf "r2:${BUCKET}" --recursive | grep -E "${MANAGED_RE}" > /tmp/r2-managed.txt || true
           ( cd "${DIST}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > /tmp/r2-local.txt
-          LC_ALL=C sort /tmp/r2-remote.txt > /tmp/r2-remote-sorted.txt
-          comm -23 /tmp/r2-remote-sorted.txt /tmp/r2-local.txt > /tmp/r2-stale.txt
+          LC_ALL=C sort /tmp/r2-managed.txt > /tmp/r2-managed-sorted.txt
+          comm -23 /tmp/r2-managed-sorted.txt /tmp/r2-local.txt > /tmp/r2-stale.txt
+          if grep -Eq "${PROTECTED_RE}" /tmp/r2-stale.txt; then
+            echo "::error::待删清单里出现了安装包或插件前缀，拒绝执行：" >&2
+            grep -E "${PROTECTED_RE}" /tmp/r2-stale.txt >&2
+            exit 1
+          fi
           STALE=$(wc -l < /tmp/r2-stale.txt)
           if [[ "${STALE}" -gt 0 ]]; then
             echo "Removing ${STALE} stale object(s):"
@@ -244,13 +248,15 @@ jobs:
             exit 1
           fi
           OBJECTS=$(rclone lsf "r2:${BUCKET}" --recursive | wc -l)
-          echo "Uploaded ${OBJECTS} objects to r2:${BUCKET}"
+          MANAGED=$(wc -l < /tmp/r2-managed-sorted.txt)
+          echo "Uploaded ${MANAGED} site object(s) to r2:${BUCKET} (bucket holds ${OBJECTS} in total)"
           {
             echo ""
             echo "### Website → R2"
             echo ""
             echo "- Bucket: \`${BUCKET}\`"
-            echo "- Objects: ${OBJECTS} (removed ${STALE} stale)"
+            echo "- Site objects: ${MANAGED} of ${OBJECTS} (removed ${STALE} stale)"
+            echo "- Untouched prefixes: \`app/\`、\`client-mobile/\`、\`plugins/\`"
             echo "- Entry point: 桶绑定的自定义域名根路径，或 \`index.html\`"
           } >> "${GITHUB_STEP_SUMMARY}"
 

@@ -281,20 +281,28 @@ describe("Desktop release workflow contracts", () => {
 		expect(upload.run).toContain("Cache-Control: public, max-age=3600");
 		expect(upload.run).toContain('--include "/assets/**"');
 
-		// 桶名：手动输入的 r2_bucket → 仓库变量。没有默认值：没配就跳过，
-		// 不能拿一个猜出来的桶名去撞 AccessDenied 把每次部署都弄红。
+		// 桶名：手动输入的 r2_bucket → 仓库变量 → 下载桶那个 secret。不写死任何桶名：
+		// 本仓库拿到的 R2 令牌是单桶授权的，列桶会 403，所以能选的只有下载桶本身。
 		const resolve = upload.run.split("\n").find((line) => line.startsWith('BUCKET="'));
 		expect(resolve).toContain("INPUT_BUCKET");
+		expect(resolve).toContain("VAR_BUCKET");
+		expect(resolve).toContain("R2_SHARED_BUCKET");
 		expect(resolve.indexOf("INPUT_BUCKET")).toBeLessThan(resolve.indexOf("VAR_BUCKET"));
+		expect(resolve.indexOf("VAR_BUCKET")).toBeLessThan(resolve.indexOf("R2_SHARED_BUCKET"));
 		expect(resolve).not.toContain("astravia-website");
 		expect(upload.env.VAR_BUCKET).toBe("$" + "{{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}");
 		expect(site.on.workflow_dispatch.inputs.r2_bucket.default).toBe("");
+		// if: 拿不到 secrets 上下文，所以要先把桶名导到作业级 env，才能用同一个条件门住。
+		expect(site.jobs.deploy.env.R2_SHARED_BUCKET).toBe("$" + "{{ secrets.ASTRAVIA_R2_BUCKET }}");
 
-		// 未配置时三个 R2 步骤全跳过，并留一条提示；配置后必须失败得响。
+		// 没有可用桶时三个 R2 步骤全跳过，并留一条提示；有桶时任何失败都必须响。
 		for (const name of ["Install rclone", "Configure R2 remote", "Upload website to R2"]) {
 			expect(steps[index(name)].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+			expect(steps[index(name)].if).toContain("env.R2_SHARED_BUCKET");
 		}
-		expect(steps[index("Skip R2 mirror (not configured)")].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+		const skip = steps[index("Skip R2 mirror (not configured)")];
+		expect(skip.if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+		expect(skip.if).toContain("env.R2_SHARED_BUCKET");
 		expect(upload.run).toContain("R2 桶");
 
 		// 缺凭据、缺首页、写错桶都要当场失败，而不是给桶留一份残缺的站点。
@@ -315,10 +323,17 @@ describe("Desktop release workflow contracts", () => {
 		expect(configure.run).toMatch(/SITE_SECRET_ACCESS_KEY:-\$\{DOWNLOAD_SECRET_ACCESS_KEY\}/);
 		expect(configure.run).toContain("exit 1");
 
-		// 站点绝不能写进安装包桶：陈旧对象清理按整桶差集删除，会连带删掉 app/ 与
-		// client-mobile/ 下的安装包。
-		expect(upload.env.DOWNLOAD_BUCKET).toBe("$" + "{{ secrets.ASTRAVIA_R2_BUCKET }}");
-		expect(upload.run).toMatch(/"\$\{BUCKET\}" == "\$\{DOWNLOAD_BUCKET\}"/);
+		// 桶是共用的，安装包与插件就挂在同一个根目录下：上传跳过那三个前缀，
+		// 清理只在镜像自己拥有的命名空间（根目录文件 + assets/）里算差集，
+		// 万一差集里漏进安装包前缀就立即中止。
+		expect(upload.env.DOWNLOAD_BUCKET).toBeUndefined();
+		expect(upload.run).toContain("MANAGED_RE='^(assets/|[^/]+$)'");
+		expect(upload.run).toContain("PROTECTED_RE='^(app|client-mobile|plugins)/'");
+		for (const prefix of ["app", "client-mobile", "plugins"]) {
+			expect(upload.run).toContain(`--exclude "/${prefix}/**"`);
+		}
+		expect(upload.run).toMatch(/grep -E "\$\{MANAGED_RE\}"/);
+		expect(upload.run).toMatch(/grep -Eq "\$\{PROTECTED_RE\}" \/tmp\/r2-stale\.txt/);
 		expect(upload.run).toContain('grep -qx "index.html"');
 	});
 

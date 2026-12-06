@@ -95,14 +95,15 @@ website/
 
 - **Cloudflare Pages**（当前对外域名）：构建命令 `cd website && bun install && bun run build`，输出目录 `website/dist`；
   在 Pages 里配置 `/*  /index.html  200` 的重写规则，或直接在 `dist` 里放 `_redirects`（当前构建脚本尚未生成）。
-- **R2 镜像**（需先配好才启用）：把构建产物 `rclone copy` 到仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` 指向的桶根目录。
+- **R2 镜像**（桶名默认为下载桶）：把构建产物 `rclone copy` 到桶根目录。桶名按 `r2_bucket` 输入 →
+  仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` → secret `ASTRAVIA_R2_BUCKET` 依次取值，都没有时这一步整体跳过。
   `assets/**` 缓存一年且不可变，`*.html` 不缓存，其余资源一小时；上一版遗留的哈希资源按清单差集删除。
-  变量为空时这一步整体跳过，运行摘要里留一条提示。启用只需要先在 Cloudflare 建一个**专用**桶，
-  再把桶名写进仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET`。凭据优先用该桶专用的
-  `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID` / `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`；没配时回落到
-  下载桶的 `ASTRAVIA_R2_*`（账号 ID 复用 `ASTRAVIA_R2_ACCOUNT_ID`），回落能否写进去取决于那套
-  令牌是账号级还是单桶级，单桶级会在可达性检查上报 `AccessDenied`。刻意不允许指向安装包桶的
-  根目录：陈旧对象清理按整桶差集删除，会把 `app/` 与 `client-mobile/` 下的安装包一并删掉。
+  凭据优先用官网镜像专用的 `ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID` / `ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY`；
+  没配时回落到下载桶的 `ASTRAVIA_R2_*`（账号 ID 复用 `ASTRAVIA_R2_ACCOUNT_ID`）。本仓库拿到的这套令牌是
+  **单桶授权**的（`rclone lsd r2:` 会 403），所以回落到它时只能写它自己那个桶——想把镜像放到别的桶，
+  必须给那个桶单独发一套令牌并填上 `ASTRAVIA_WEBSITE_R2_*`。
+  下载桶根目录同时存着安装包与插件，因此上传不碰 `app/`、`client-mobile/`、`plugins/` 三个前缀，
+  陈旧对象清理也只在自己那一层（根目录文件与 `assets/`）算差集；差集里万一流进这三个前缀会直接中止。
   桶没有绑定自定义域名就访问不到；纯 R2 自定义域名也不做 SPA 回落，所以它是镜像而不是对外域名。
 
 ## 质量
