@@ -281,13 +281,21 @@ describe("Desktop release workflow contracts", () => {
 		expect(upload.run).toContain("Cache-Control: public, max-age=3600");
 		expect(upload.run).toContain('--include "/assets/**"');
 
-		// 桶名：手动输入的 r2_bucket → 仓库变量 → 默认值。
+		// 桶名：手动输入的 r2_bucket → 仓库变量。没有默认值：没配就跳过，
+		// 不能拿一个猜出来的桶名去撞 AccessDenied 把每次部署都弄红。
 		const resolve = upload.run.split("\n").find((line) => line.startsWith('BUCKET="'));
 		expect(resolve).toContain("INPUT_BUCKET");
 		expect(resolve.indexOf("INPUT_BUCKET")).toBeLessThan(resolve.indexOf("VAR_BUCKET"));
-		expect(resolve).toContain("astravia-website");
+		expect(resolve).not.toContain("astravia-website");
 		expect(upload.env.VAR_BUCKET).toBe("$" + "{{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}");
 		expect(site.on.workflow_dispatch.inputs.r2_bucket.default).toBe("");
+
+		// 未配置时三个 R2 步骤全跳过，并留一条提示；配置后必须失败得响。
+		for (const name of ["Install rclone", "Configure R2 remote", "Upload website to R2"]) {
+			expect(steps[index(name)].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+		}
+		expect(steps[index("Skip R2 mirror (not configured)")].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+		expect(upload.run).toContain("R2 桶");
 
 		// 缺凭据、缺首页都要当场失败，而不是给桶留一份残缺的站点。
 		const configure = steps[index("Configure R2 remote")];

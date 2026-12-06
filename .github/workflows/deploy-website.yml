@@ -4,13 +4,16 @@ description: |
   构建官网（Vite + TypeScript 静态站），同时投递到两个目标：
   1. Cloudflare Pages 的 `astravia-website` 项目，绑定 www.astravia.dev / astravia.dev，
      当前对外域名由它提供；
-  2. R2 桶（仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET，默认 astravia-website）的站点根目录，
-     作为可挂自定义域名的静态镜像。R2 对象按类型分组缓存：`assets/**` 一年不可变，
-     `*.html` 不缓存，其余一小时。
+  2. R2 桶（仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 指定的桶名）的站点根目录，作为可挂
+     自定义域名的静态镜像。未设置该变量时跳过这一步——桶与凭据必须先准备好，
+     否则每次部署都会红。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html`
+     不缓存，其余一小时。
 
-  R2 这一步复用与桌面产物相同的 ASTRAVIA_R2_* 凭据；桶必须已存在，桶上没有自定义域名
-  时上传成功也访问不到。SPA 深链接（/features、/download、/about）需要托管方回落到
-  index.html，纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
+  R2 这一步复用与桌面产物相同的 ASTRAVIA_R2_* 凭据，但那些凭据通常只被授权写入
+  单个桶（R2 的 AccessDenied 就来自这里）：要在新桶上传，必须在 Cloudflare 上先建桶
+  并给这套凭据授予该桶的读写。桶上没有自定义域名时上传成功也访问不到。SPA 深链接
+  （/features、/download、/about）需要托管方回落到 index.html，纯 R2 自定义域名不做
+  回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
   2. workflow_dispatch 手动触发
@@ -36,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       r2_bucket:
-        description: "R2 bucket for the site mirror (default: vars.ASTRAVIA_WEBSITE_R2_BUCKET or astravia-website)"
+        description: "R2 bucket for the site mirror (default: vars.ASTRAVIA_WEBSITE_R2_BUCKET)"
         type: string
         required: false
         default: ""
@@ -116,7 +119,14 @@ jobs:
             true
           done
 
+      - name: Skip R2 mirror (not configured)
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' }}
+        shell: bash
+        run: |
+          echo "::notice::未配置 R2 镜像：建好桶并把桶名写进仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 后，官网会自动同步一份到 R2。"
+
       - name: Install rclone
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
         shell: bash
         run: |
           sudo apt-get update -qq
@@ -124,6 +134,7 @@ jobs:
           rclone version
 
       - name: Configure R2 remote
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
         shell: bash
         env:
           ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
@@ -148,20 +159,25 @@ jobs:
           EOF
 
       - name: Upload website to R2
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' }}
         shell: bash
         env:
           INPUT_BUCKET: ${{ inputs.r2_bucket }}
           VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
         run: |
-          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET:-astravia-website}}"
+          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET}}"
           DIST=website/dist
+          if [[ -z "${BUCKET}" ]]; then
+            echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
+            exit 1
+          fi
           if [[ ! -f "${DIST}/index.html" ]]; then
             echo "::error::${DIST}/index.html 不存在，构建没有产出可上传的站点。" >&2
             exit 1
           fi
           rclone mkdir "r2:${BUCKET}" || true
           rclone lsd "r2:${BUCKET}" >/dev/null || {
-            echo "::error::R2 桶 ${BUCKET} 不可达：桶不存在或凭据无权访问。" >&2
+            echo "::error::R2 桶 ${BUCKET} 不可达：桶不存在，或 ASTRAVIA_R2_* 凭据只被授权写入其它桶（R2 的 AccessDenied 即此情况）。" >&2
             exit 1
           }
           echo "Uploading ${DIST} → r2:${BUCKET}/"

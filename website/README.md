@@ -94,9 +94,12 @@ website/
 
 - **Cloudflare Pages**（当前对外域名）：构建命令 `cd website && bun install && bun run build`，输出目录 `website/dist`；
   在 Pages 里配置 `/*  /index.html  200` 的重写规则，或直接在 `dist` 里放 `_redirects`（当前构建脚本尚未生成）。
-- **R2 镜像**：`rclone sync` 到 `ASTRAVIA_WEBSITE_R2_BUCKET`（默认 `astravia-website`）的桶根目录，复用桌面产物的
-  `ASTRAVIA_R2_*` 凭据。`assets/**` 缓存一年且不可变，`*.html` 不缓存，其余资源一小时。桶没有绑定自定义域名就访问不到；
-  纯 R2 自定义域名也不做 SPA 回落，所以它是镜像而不是对外域名。
+- **R2 镜像**（需先配好才启用）：把构建产物 `rclone copy` 到仓库变量 `ASTRAVIA_WEBSITE_R2_BUCKET` 指向的桶根目录，
+  复用桌面产物的 `ASTRAVIA_R2_*` 凭据。`assets/**` 缓存一年且不可变，`*.html` 不缓存，其余资源一小时；
+  上一版遗留的哈希资源按清单差集删除。变量为空时这一步整体跳过并在运行摘要里留一条提示。
+  **新增桶前必须先在 Cloudflare 建桶并给这套凭据授予该桶的读写**——R2 的凭据通常只授权到单个桶，
+  直接改一个桶名只会拿到 `AccessDenied`。桶没有绑定自定义域名就访问不到；纯 R2 自定义域名也不做 SPA
+  回落，所以它是镜像而不是对外域名。
 
 ## 质量
 
