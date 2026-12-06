@@ -11,7 +11,7 @@ export type UpdateRestartDialogModel = UpdateRestartDialogViewProps;
 
 const BANNER_SRC = "./update-banner.webp";
 // GitHub 的发布列表只带最近约 10 版说明，落后更多版本时由这里看完整记录。
-const RELEASES_URL = "https://github.com/openastravia/open-astravia/releases";
+const RELEASES_URL = "https://github.com/maomaochong-ai/open-astravia/releases";
 
 /**
  * 更新对话框的数据：同一个视图承载两种内容。
