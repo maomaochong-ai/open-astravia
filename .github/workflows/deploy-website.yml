@@ -9,10 +9,13 @@ description: |
      否则每次部署都会红。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html`
      不缓存，其余一小时。
 
-  R2 这一步使用官网镜像专用的 ASTRAVIA_WEBSITE_R2_* 凭据（账号 ID 仍复用
-  ASTRAVIA_R2_ACCOUNT_ID）：下载桶那套令牌通常只授权到单个桶，既不能列出别的桶也不能
-  建桶，所以不去改它。要启用镜像：在 Cloudflare 建好桶 → 给该桶发一套 Object Read & Write
-  令牌 → 在仓库 secrets 里填两个新键 → 在仓库变量里填桶名。桶上没有自定义域名时上传
+  R2 这一步优先用官网镜像专用的 ASTRAVIA_WEBSITE_R2_* 凭据；没配时回落到下载桶那套
+  ASTRAVIA_R2_*（账号 ID 两种情形都复用 ASTRAVIA_R2_ACCOUNT_ID）。回落能否成功取决于
+  那套令牌的授权范围：账号级令牌能写任何桶，单桶级令牌会在可达性检查上报
+  AccessDenied，届时还是得给目标桶单独发一套 Object Read & Write 令牌。启用镜像：
+  在 Cloudflare 建好桶 → 在仓库变量里填桶名（可选：填该桶专用令牌的 secrets）。站点
+  不能写进安装包桶的根目录——陈旧对象清理按整桶差集删除，会连带删掉 app/ 与
+  client-mobile/ 下的安装包，那个组合会被直接拒绝。桶上没有自定义域名时上传
   成功也访问不到。SPA 深链接（/features、/download、/about）需要托管方回落到 index.html，
   纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
@@ -139,11 +142,23 @@ jobs:
         shell: bash
         env:
           ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
-          ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID }}
-          SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY }}
+          SITE_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID }}
+          SITE_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY }}
+          DOWNLOAD_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
+          DOWNLOAD_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
         run: |
+          # 官网镜像优先用自己的令牌；没配就回落到下载桶那套，省掉一次另发令牌的操作。
+          # 回落是否成立取决于那套令牌能不能写目标桶（账号级可以，单桶级不行），
+          # 单桶级会在下一步的 lsd 上以 AccessDenied 失败，错误文案已写明这个可能。
+          ACCESS_KEY_ID="${SITE_ACCESS_KEY_ID:-${DOWNLOAD_ACCESS_KEY_ID}}"
+          SECRET_ACCESS_KEY="${SITE_SECRET_ACCESS_KEY:-${DOWNLOAD_SECRET_ACCESS_KEY}}"
+          if [[ -n "${SITE_ACCESS_KEY_ID}" ]]; then
+            echo "R2 凭据：ASTRAVIA_WEBSITE_R2_*（官网镜像专用）。"
+          elif [[ -n "${DOWNLOAD_ACCESS_KEY_ID}" ]]; then
+            echo "::notice::ASTRAVIA_WEBSITE_R2_* 未配置，R2 凭据回落到下载桶令牌 ASTRAVIA_R2_*。"
+          fi
           if [[ -z "${ACCOUNT_ID}" || -z "${ACCESS_KEY_ID}" || -z "${SECRET_ACCESS_KEY}" ]]; then
-            echo "::error::缺少 ASTRAVIA_R2_ACCOUNT_ID / ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID / ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY，无法上传官网到 R2。官网镜像用独立凭据，不去动下载桶那套令牌。" >&2
+            echo "::error::缺少 R2 凭据：需要 ASTRAVIA_R2_ACCOUNT_ID，以及 ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID/ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY 或 ASTRAVIA_R2_ACCESS_KEY_ID/ASTRAVIA_R2_SECRET_ACCESS_KEY 任意一组。" >&2
             exit 1
           fi
           mkdir -p "${HOME}/.config/rclone"
@@ -165,11 +180,19 @@ jobs:
         env:
           INPUT_BUCKET: ${{ inputs.r2_bucket }}
           VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
+          DOWNLOAD_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
         run: |
           BUCKET="${INPUT_BUCKET:-${VAR_BUCKET}}"
           DIST=website/dist
           if [[ -z "${BUCKET}" ]]; then
             echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
+            exit 1
+          fi
+          # 下载桶根目录挂着 app/ 与 client-mobile/，而下面的陈旧对象清理按整桶差集
+          # 删除（远端有、本次产物里没有的都删）。站点写进同一个根目录会把安装包
+          # 全部删掉，所以这里直接拒绝，而不是靠桶权限碰运气。
+          if [[ -n "${DOWNLOAD_BUCKET}" && "${BUCKET}" == "${DOWNLOAD_BUCKET}" ]]; then
+            echo "::error::目标桶 ${BUCKET} 同时存放安装包（app/、client-mobile/）：站点写进根目录会连带删掉安装包。请换一个专用桶，再用 ASTRAVIA_WEBSITE_R2_BUCKET 指过去。" >&2
             exit 1
           fi
           if [[ ! -f "${DIST}/index.html" ]]; then

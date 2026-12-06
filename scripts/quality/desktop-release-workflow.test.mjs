@@ -297,13 +297,28 @@ describe("Desktop release workflow contracts", () => {
 		expect(steps[index("Skip R2 mirror (not configured)")].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
 		expect(upload.run).toContain("R2 桶");
 
-		// 缺凭据、缺首页都要当场失败，而不是给桶留一份残缺的站点。
-		// 官网镜像用独立令牌：不去扩权下载桶那套凭据，不然一次配错就会拖断产物上传。
+		// 缺凭据、缺首页、写错桶都要当场失败，而不是给桶留一份残缺的站点。
+		// 凭据优先用官网镜像专用令牌，没配才回落到下载桶那套（少发一套令牌）；
+		// 回落能不能成立取决于那套令牌的授权范围，失败留给 lsd 报 AccessDenied。
 		const configure = steps[index("Configure R2 remote")];
-		expect(Object.keys(configure.env)).toEqual(["ACCOUNT_ID", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY"]);
-		expect(configure.env.ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID");
-		expect(configure.env.SECRET_ACCESS_KEY).toContain("secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY");
+		expect(Object.keys(configure.env)).toEqual([
+			"ACCOUNT_ID",
+			"SITE_ACCESS_KEY_ID",
+			"SITE_SECRET_ACCESS_KEY",
+			"DOWNLOAD_ACCESS_KEY_ID",
+			"DOWNLOAD_SECRET_ACCESS_KEY",
+		]);
+		expect(configure.env.SITE_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID");
+		expect(configure.env.SITE_SECRET_ACCESS_KEY).toContain("secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY");
+		expect(configure.env.DOWNLOAD_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_R2_ACCESS_KEY_ID");
+		expect(configure.run).toMatch(/SITE_ACCESS_KEY_ID:-\$\{DOWNLOAD_ACCESS_KEY_ID\}/);
+		expect(configure.run).toMatch(/SITE_SECRET_ACCESS_KEY:-\$\{DOWNLOAD_SECRET_ACCESS_KEY\}/);
 		expect(configure.run).toContain("exit 1");
+
+		// 站点绝不能写进安装包桶：陈旧对象清理按整桶差集删除，会连带删掉 app/ 与
+		// client-mobile/ 下的安装包。
+		expect(upload.env.DOWNLOAD_BUCKET).toBe("$" + "{{ secrets.ASTRAVIA_R2_BUCKET }}");
+		expect(upload.run).toMatch(/"\$\{BUCKET\}" == "\$\{DOWNLOAD_BUCKET\}"/);
 		expect(upload.run).toContain('grep -qx "index.html"');
 	});
 
