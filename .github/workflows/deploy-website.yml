@@ -202,29 +202,38 @@ jobs:
             exit 1
           }
           echo "Uploading ${DIST} → r2:${BUCKET}/"
-          SKIP_PROTECTED=(--exclude "/app/**" --exclude "/client-mobile/**" --exclude "/plugins/**")
+          # 安装包与插件就挂在同一个桶根目录下，站点产物里不该出现这几个目录。
+          # 先断言再上传：真的出现了说明构建方案变了，宁可当场停下也不能覆盖安装包。
+          for guard in app client-mobile plugins; do
+            if [ -e "${DIST}/${guard}" ]; then
+              echo "::error::站点产物里出现了 ${guard}/，会占住安装包的前缀：先确认构建为什么生成这个目录。" >&2
+              exit 1
+            fi
+          done
 
           # 分三档缓存：Vite 产出的 assets/ 带内容哈希可以长缓存，入口 HTML 必须
           # 每次回源，其余资源（图片、字体、robots/sitemap）折中一小时。
           # 用 copy 而不是 sync：三趟的过滤条件只决定谁拿到哪个 Cache-Control，
           # 谁都不会删掉另外两趟的对象。
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --include "/assets/**" "${SKIP_PROTECTED[@]}" \
+            --include "/assets/**" \
             --header-upload "Cache-Control: public, max-age=31536000, immutable" \
             --transfers 8 --checkers 8
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --include "*.html" "${SKIP_PROTECTED[@]}" \
+            --include "*.html" \
             --header-upload "Cache-Control: no-cache" \
             --transfers 8 --checkers 8
           rclone copy "${DIST}" "r2:${BUCKET}" \
-            --exclude "/assets/**" --exclude "*.html" "${SKIP_PROTECTED[@]}" \
+            --exclude "/assets/**" --exclude "*.html" \
             --header-upload "Cache-Control: public, max-age=3600" \
             --transfers 8 --checkers 8
 
           # 陈旧对象：远端有、本次产物里没有的（旧哈希资源、删掉的页面）。
           # 用清单差集而不是 sync 的 --delete-excluded，行为不依赖过滤器的删除语义。
           # 差集只算镜像自己那一层（根目录文件与 assets/）；安装包与插件前缀不进候选。
-          rclone lsf "r2:${BUCKET}" --recursive | grep -E "${MANAGED_RE}" > /tmp/r2-managed.txt || true
+          # --files-only 必不可少：不带它 lsf 会把 assets/ 这样的目录也列成一条，
+          # 差集里就会出现删不掉的伪对象。
+          rclone lsf "r2:${BUCKET}" --recursive --files-only | grep -E "${MANAGED_RE}" > /tmp/r2-managed.txt || true
           ( cd "${DIST}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > /tmp/r2-local.txt
           LC_ALL=C sort /tmp/r2-managed.txt > /tmp/r2-managed-sorted.txt
           comm -23 /tmp/r2-managed-sorted.txt /tmp/r2-local.txt > /tmp/r2-stale.txt
@@ -247,7 +256,7 @@ jobs:
             echo "::error::r2:${BUCKET} 上没有 index.html，上传不完整。" >&2
             exit 1
           fi
-          OBJECTS=$(rclone lsf "r2:${BUCKET}" --recursive | wc -l)
+          OBJECTS=$(rclone lsf "r2:${BUCKET}" --recursive --files-only | wc -l)
           MANAGED=$(wc -l < /tmp/r2-managed-sorted.txt)
           echo "Uploaded ${MANAGED} site object(s) to r2:${BUCKET} (bucket holds ${OBJECTS} in total)"
           {
