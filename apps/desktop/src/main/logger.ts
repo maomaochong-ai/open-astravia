@@ -328,11 +328,26 @@ function formatChinaDateKey(date: Date): string {
 	});
 }
 
+/**
+ * 中国时区格式化器缓存。
+ *
+ * 构造 `Intl.DateTimeFormat` 要解析 locale 与时区规则，比格式化本身贵一个量级；
+ * 探针风暴期间每秒都有几十条日志，每条都要时间戳和日期键，现构造会把这笔开销
+ * 直接加在已经卡住的主线程上。这里按参数形状缓存，总共只有三种。
+ */
+const chinaTimeZoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getChinaTimeZoneFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+	const key = `${options.hour === undefined ? "date" : "datetime"}:${options.fractionalSecondDigits ?? ""}`;
+	const cached = chinaTimeZoneFormatters.get(key);
+	if (cached) return cached;
+	const formatter = new Intl.DateTimeFormat("en-CA", { ...options, timeZone: APP_LOG_TIME_ZONE });
+	chinaTimeZoneFormatters.set(key, formatter);
+	return formatter;
+}
+
 function formatInChinaTimeZone(date: Date, options: Intl.DateTimeFormatOptions): string {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		...options,
-		timeZone: APP_LOG_TIME_ZONE,
-	}).formatToParts(date);
+	const parts = getChinaTimeZoneFormatter(options).formatToParts(date);
 	const values = new Map(parts.map((part) => [part.type, part.value]));
 	const year = values.get("year") ?? "0000";
 	const month = values.get("month") ?? "00";

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * 渲染层 long task 探针：只在开发构建工作，观察超过阈值的 long task，
- * 记录 duration 与 attribution（脚本来源）。生产构建（import.meta.env.PROD）直接不装观察者。
+ * 渲染层 long task 探针：开发构建默认工作，生产构建需显式开关键；
+ * 观察超过阈值的 long task，记录 duration 与 attribution（脚本来源）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PerformanceLongTaskTiming, PerformanceScriptTiming } from "./long-task-probe";
-import { initializeLongTaskProbe } from "./long-task-probe";
+import { initializeLongTaskProbe, isLongTaskProbeEnabled } from "./long-task-probe";
 
 // jsdom 没有 PerformanceObserver，测试里手工造一个可捕获回调的替身。
 class FakePerformanceObserver {
@@ -54,6 +54,28 @@ function longTask(durationMs: number, attribution?: PerformanceScriptTiming[]): 
 		toJSON: () => ({}),
 	} as unknown as PerformanceLongTaskTiming;
 }
+
+describe("isLongTaskProbeEnabled", () => {
+	it("开发构建恒开，不读开关", () => {
+		const readOptInFlag = vi.fn(() => null);
+		expect(isLongTaskProbeEnabled({ DEV: true }, readOptInFlag)).toBe(true);
+		expect(readOptInFlag).not.toHaveBeenCalled();
+	});
+
+	it("生产构建只有开关为 \"1\" 时开启", () => {
+		expect(isLongTaskProbeEnabled({ DEV: false }, () => "1")).toBe(true);
+		expect(isLongTaskProbeEnabled({ DEV: false }, () => "0")).toBe(false);
+		expect(isLongTaskProbeEnabled({ DEV: false }, () => null)).toBe(false);
+	});
+
+	it("读开关抛错（存储被禁用）时按未开启处理", () => {
+		expect(
+			isLongTaskProbeEnabled({ DEV: false }, () => {
+				throw new Error("SecurityError");
+			}),
+		).toBe(false);
+	});
+});
 
 describe("initializeLongTaskProbe", () => {
 	it("观察 longtask 并记录超过阈值的项", () => {

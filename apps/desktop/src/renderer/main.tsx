@@ -18,7 +18,8 @@ import "./styles.css";
 
 initializeViteHmrDiagnostics();
 initializeRendererErrorMonitoring("main");
-// 渲染层 long task 探针：只在开发构建工作，观察超过阈值的 long task 并交主进程写诊断日志。
+// 渲染层 long task 探针：开发构建默认开启，生产构建需在 localStorage 里显式打开开关；
+// 观察超过阈值的 long task 并交主进程写诊断日志。
 initializeLongTaskProbe((record) => {
 	void window.astravia.diagnostics.logRendererEvent("long-task", record);
 });

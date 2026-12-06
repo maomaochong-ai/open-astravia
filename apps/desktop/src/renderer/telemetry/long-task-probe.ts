@@ -7,11 +7,16 @@
  * `attribution`（哪个脚本 / 容器触发的）记录下来——排查「长会话首屏慢、切会话卡、
  * 点按钮延迟」这类渲染层症状时的第一手证据。
  *
- * 只在开发构建工作（`import.meta.env.DEV`），生产构建零成本；探针自身是浏览器原生
- * 观察者，不额外计时。记录通过宿主通道交主进程写进诊断日志，随「导出诊断包」一起回收。
+ * 开发构建默认开启；生产构建默认关闭，但保留一个显式开关：用户在「诊断」里遇到渲染层
+ * 卡顿却拿不到证据时，可以在开发者工具里执行一次
+ * `localStorage.setItem("astravia:diagnostics:long-task-probe", "1")`，刷新后生效。
+ * 探针自身是浏览器原生观察者，不额外计时。记录通过宿主通道交主进程写进诊断日志，
+ * 随「导出诊断包」一起回收。
  */
 
 const DEFAULT_LONG_TASK_THRESHOLD_MS = 50;
+/** 生产构建的显式开关键；值等于 "1" 时启用。 */
+export const LONG_TASK_PROBE_STORAGE_KEY = "astravia:diagnostics:long-task-probe";
 /** attribution 容器名里最长的两个 URL 段，够定位「哪个脚本」又不会太长。 */
 const MAX_ATTRIBUTION_URL_SEGMENTS = 2;
 
@@ -53,11 +58,28 @@ function shortenUrl(url: string): string {
 	}
 }
 
+/** 是否装配探针：开发构建恒开，生产构建只在显式开关存在时开。 */
+export function isLongTaskProbeEnabled(
+	env: { readonly DEV: boolean },
+	readOptInFlag: () => string | null,
+): boolean {
+	if (env.DEV) return true;
+	try {
+		return readOptInFlag() === "1";
+	} catch {
+		// 存储被禁用（隐私模式/受限沙箱）：当作没开，不能因为读开关失败让渲染层起不来。
+		return false;
+	}
+}
+
 export function initializeLongTaskProbe(
 	logEvent: (record: LongTaskRecord) => void,
 	options?: { readonly thresholdMs?: number },
 ): () => void {
-	if (import.meta.env.PROD) return () => undefined;
+	const enabled = isLongTaskProbeEnabled(import.meta.env, () =>
+		window.localStorage.getItem(LONG_TASK_PROBE_STORAGE_KEY),
+	);
+	if (!enabled) return () => undefined;
 	if (typeof PerformanceObserver === "undefined") return () => undefined;
 
 	const threshold = options?.thresholdMs ?? DEFAULT_LONG_TASK_THRESHOLD_MS;

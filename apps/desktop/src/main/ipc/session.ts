@@ -61,6 +61,8 @@ import {
 	reconcileIdleInteractiveSessions,
 } from "../conversations/idle-session-residency.js";
 import { startLoopLagProbe, tagLoopPhase } from "../conversations/main-loop-lag-probe";
+import { createLagProfiler } from "../conversations/main-loop-lag-profiler";
+import { createLoopLagReporter } from "../conversations/main-loop-lag-reporter";
 import { getDesktopMcpElicitationBroker } from "../conversations/mcp-elicitation-broker.js";
 import { PendingInteractions } from "../conversations/pending-interactions.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
@@ -288,6 +290,11 @@ const CHANNELS = {
 const VIEWER_DEBOUNCE_MS = 200;
 const VIEWER_MIN_INTERVAL_MS = 400;
 
+/**
+ * 成片阻塞时抓一段 CPU 采样。窗口要盖住至少两次阻塞，否则采到的全是「等下一次定时器」的空转。
+ */
+const LOOP_LAG_PROFILE_WINDOW_MS = 3_000;
+
 /** 向所有存活窗口（含独立的快捷面板窗口）广播一个事件。 */
 function broadcastToAllWindows(channel: string, payload: unknown): void {
 	for (const win of BrowserWindow.getAllWindows()) {
@@ -456,10 +463,34 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 * 主线程阻塞探针：活跃会话把应用卡住时，仅凭用户描述无法定位是哪一段同步工作。
 	 * 这里每 100 ms 醒一次，醒来晚了 300 ms 以上就记一条带标签的日志——用户把日志发回来，
 	 * 我们就能知道是「读历史」「写配置」还是别的阶段占住了主线程。
+	 *
+	 * 日志按 10 s 窗口聚合：会话流式输出时阻塞每 1–2 s 一次，逐条写会让日志被上千行
+	 * 「main loop blocked」淹没（实测占主日志六成），反而读不出哪一段最糟。
+	 * 成片阻塞时再抓一段 CPU 采样——大量阻塞没有标签，只有采样能指出真正的热点。
 	 */
+	const lagProfiler = createLagProfiler();
+	const loopLagReporter = createLoopLagReporter({
+		onWindow: (summary) => {
+			sessionLog.warn("main loop blocked", summary);
+		},
+	});
 	const loopLagProbe = startLoopLagProbe({
 		onLag: (lagMs, tag) => {
-			sessionLog.warn("main loop blocked", { lagMs: Math.round(lagMs), ...(tag ? { phase: tag } : {}) });
+			loopLagReporter.record(lagMs, tag);
+		},
+		onStorm: (storm) => {
+			void lagProfiler.capture(LOOP_LAG_PROFILE_WINDOW_MS).then((digest) => {
+				if (!digest || digest.hot.length === 0) return;
+				sessionLog.warn("main loop profile", {
+					maxLagMs: Math.round(storm.maxMs),
+					windowMs: digest.windowMs,
+					samples: digest.samples,
+					hot: digest.hot.map(
+						(frame) =>
+							`${Math.round(frame.share * 100)}% ${frame.frame}${frame.trace ? ` ← ${frame.trace}` : ""}`,
+					),
+				});
+			});
 		},
 	});
 	const unsubscribeConversationListChanged = onConversationListChanged((event) => {
@@ -1975,6 +2006,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		webContents.removeListener("did-start-navigation", onDidStartNavigation);
 		webContents.removeListener("render-process-gone", onRenderGone);
 		loopLagProbe.stop();
+		loopLagReporter.dispose();
 		ipcMain.removeHandler(CHANNELS.VIEWER_OPEN_TAIL);
 		pluginToolRendererHost.dispose();
 		for (const sub of viewerSubs.values()) {
