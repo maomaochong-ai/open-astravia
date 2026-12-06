@@ -44,16 +44,19 @@ jobs:
 
       - name: List buckets
         shell: bash
+        env:
+          SHARED_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
         run: |
           set +e
           echo "=== rclone lsd r2: ==="
           rclone lsd r2:
           echo "lsd_exit=$?"
-          echo "=== buckets and their top level ==="
-          BUCKETS=$(rclone lsf r2: --dirs-only --max-depth 1 2>/dev/null)
-          echo "bucket_count=$(echo "$BUCKETS" | grep -c .)"
-          for b in $BUCKETS; do
-            b="${b%/}"
-            echo "--- bucket: ${b}"
-            rclone lsf "r2:${b}" --max-depth 1 2>&1 | sed 's/^/    /'
-          done
+          echo "=== shared bucket top level (depth 2) ==="
+          rclone lsf "r2:${SHARED_BUCKET}" --max-depth 2 | sed 's/^/    /'
+          echo "lsf_exit=$?"
+          echo "=== shared bucket root files (outside app/ and client-mobile/) ==="
+          OUTSIDE=$(rclone lsf "r2:${SHARED_BUCKET}" --files-only --max-depth 1 2>&1 | grep -v -E '^(app|client-mobile)/')
+          echo "outside_count=$(echo "$OUTSIDE" | grep -c .)"
+          echo "$OUTSIDE" | sed 's/^/    /'
+          echo "=== shared bucket total object count ==="
+          rclone lsf "r2:${SHARED_BUCKET}" --recursive --files-only 2>/dev/null | grep -c .
