@@ -334,7 +334,7 @@ Longer, searchable threads still belong in [GitHub Discussions](https://github.c
 
 ## Credits and license
 
-**Special thanks to [Open Vetta](https://github.com/maomaochong-ai/open-vetta).** Astravia is a derivative work of that project: the desktop application, agent-team runtime, plugin SDK, theme system, and preset plugins originate from it, and have been rebranded, localized, and substantially extended here. Astravia would not exist without the foundation Open Vetta laid; its copyright and Apache-2.0 license terms are retained, with full attribution in [`NOTICE`](NOTICE).
+**Special thanks to [Open Vetta](https://github.com/openvetta/open-vetta).** Astravia is a derivative work of that project: the desktop application, agent-team runtime, plugin SDK, theme system, and preset plugins originate from it, and have been rebranded, localized, and substantially extended here. Astravia would not exist without the foundation Open Vetta laid; its copyright and Apache-2.0 license terms are retained, with full attribution in [`NOTICE`](NOTICE).
 
 Astravia also builds on work from the wider open-source ecosystem, including pi, Codex CLI, MCP, Electron, React, Bun, models.dev, and the projects listed in [`NOTICE`](NOTICE). The complete third-party inventory and original notices live there.
 

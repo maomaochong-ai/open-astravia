@@ -334,7 +334,7 @@ Pull Request 发往 **`dev`** 分支。贡献地图、测试要求与评审门�
 
 ## 致谢与许可
 
-**特别致谢 [Open Vetta](https://github.com/maomaochong-ai/open-vetta)。** Astravia 是它的衍生项目：桌面应用、智能体团队运行时、插件 SDK、主题系统与预设插件都源自该项目，在此之上完成了品牌化、本地化与大量功能扩展。没有 Open Vetta 打下的基础，就没有今天的 Astravia；其版权与 Apache-2.0 许可条款一并保留，完整署名见 [`NOTICE`](NOTICE)。
+**特别致谢 [Open Vetta](https://github.com/openvetta/open-vetta)。** Astravia 是它的衍生项目：桌面应用、智能体团队运行时、插件 SDK、主题系统与预设插件都源自该项目，在此之上完成了品牌化、本地化与大量功能扩展。没有 Open Vetta 打下的基础，就没有今天的 Astravia；其版权与 Apache-2.0 许可条款一并保留，完整署名见 [`NOTICE`](NOTICE)。
 
 Astravia 同时也建立在更广泛的开源生态之上，包括 pi、Codex CLI、MCP、Electron、React、Bun、models.dev，以及 [`NOTICE`](NOTICE) 中列出的项目。完整第三方清单与原始版权声明以该文件为准。
 
