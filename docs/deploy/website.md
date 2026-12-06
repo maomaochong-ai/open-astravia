@@ -78,7 +78,12 @@
 
 ## 自定义域名与 SPA
 
-R2 桶绑定自定义域名后可以直接访问静态文件，但**纯 R2 域名不做 SPA 回落**：`/features`、
-`/download`、`/about` 这些路径在 R2 上并不存在对应对象，请求会 404。要让 R2 承担对外域名，
-需要额外加一层 Worker（或等价的重写规则）把未知路径改写成 `index.html`。在补齐之前，R2 只是
-镜像，对外域名继续由 Cloudflare Pages 提供。
+R2 桶绑定自定义域名后可以直接访问静态文件，但纯 R2 域名不做两件事：
+
+- **不解析目录索引**。`https://dl.astravia.dev/` 请求的是键为空的对象，实测回 404；`index.html`
+  只能写全访问。
+- **不做 SPA 回落**。`/features`、`/download`、`/about` 这些路径在 R2 上并不存在对应对象，
+  请求同样 404。
+
+要让 R2 承担对外域名，需要额外加一层 Worker（或等价的重写规则）把 `/` 改写成 `/index.html`、
+把未知路径改写成 `index.html`。在补齐之前，R2 只是镜像，对外域名继续由 Cloudflare Pages 提供。
