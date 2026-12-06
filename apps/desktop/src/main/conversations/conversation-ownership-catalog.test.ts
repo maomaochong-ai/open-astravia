@@ -104,9 +104,7 @@ describe("ConversationOwnershipCatalog", () => {
 			"utf8",
 		);
 
-		await expect(catalog.filterUserSessions([{ path: first }, { path: second }])).resolves.toEqual([
-			{ path: first },
-		]);
+		await expect(catalog.filterUserSessions([{ path: first }, { path: second }])).resolves.toEqual([{ path: first }]);
 	});
 
 	it("updates an existing path instead of duplicating its owner record", async () => {

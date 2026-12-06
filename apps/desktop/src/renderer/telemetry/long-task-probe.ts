@@ -59,10 +59,7 @@ function shortenUrl(url: string): string {
 }
 
 /** 是否装配探针：开发构建恒开，生产构建只在显式开关存在时开。 */
-export function isLongTaskProbeEnabled(
-	env: { readonly DEV: boolean },
-	readOptInFlag: () => string | null,
-): boolean {
+export function isLongTaskProbeEnabled(env: { readonly DEV: boolean }, readOptInFlag: () => string | null): boolean {
 	if (env.DEV) return true;
 	try {
 		return readOptInFlag() === "1";

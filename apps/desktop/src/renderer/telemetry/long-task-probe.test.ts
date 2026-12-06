@@ -62,7 +62,7 @@ describe("isLongTaskProbeEnabled", () => {
 		expect(readOptInFlag).not.toHaveBeenCalled();
 	});
 
-	it("生产构建只有开关为 \"1\" 时开启", () => {
+	it('生产构建只有开关为 "1" 时开启', () => {
 		expect(isLongTaskProbeEnabled({ DEV: false }, () => "1")).toBe(true);
 		expect(isLongTaskProbeEnabled({ DEV: false }, () => "0")).toBe(false);
 		expect(isLongTaskProbeEnabled({ DEV: false }, () => null)).toBe(false);
