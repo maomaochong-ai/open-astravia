@@ -9,11 +9,12 @@ description: |
      否则每次部署都会红。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html`
      不缓存，其余一小时。
 
-  R2 这一步复用与桌面产物相同的 ASTRAVIA_R2_* 凭据，但那些凭据通常只被授权写入
-  单个桶（R2 的 AccessDenied 就来自这里）：要在新桶上传，必须在 Cloudflare 上先建桶
-  并给这套凭据授予该桶的读写。桶上没有自定义域名时上传成功也访问不到。SPA 深链接
-  （/features、/download、/about）需要托管方回落到 index.html，纯 R2 自定义域名不做
-  回落——切换对外域名前要先补这层规则。
+  R2 这一步使用官网镜像专用的 ASTRAVIA_WEBSITE_R2_* 凭据（账号 ID 仍复用
+  ASTRAVIA_R2_ACCOUNT_ID）：下载桶那套令牌通常只授权到单个桶，既不能列出别的桶也不能
+  建桶，所以不去改它。要启用镜像：在 Cloudflare 建好桶 → 给该桶发一套 Object Read & Write
+  令牌 → 在仓库 secrets 里填两个新键 → 在仓库变量里填桶名。桶上没有自定义域名时上传
+  成功也访问不到。SPA 深链接（/features、/download、/about）需要托管方回落到 index.html，
+  纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
   2. workflow_dispatch 手动触发
@@ -138,11 +139,11 @@ jobs:
         shell: bash
         env:
           ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
-          ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
-          SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
+          ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID }}
+          SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY }}
         run: |
           if [[ -z "${ACCOUNT_ID}" || -z "${ACCESS_KEY_ID}" || -z "${SECRET_ACCESS_KEY}" ]]; then
-            echo "::error::缺少 ASTRAVIA_R2_ACCOUNT_ID / ASTRAVIA_R2_ACCESS_KEY_ID / ASTRAVIA_R2_SECRET_ACCESS_KEY，无法上传官网到 R2。" >&2
+            echo "::error::缺少 ASTRAVIA_R2_ACCOUNT_ID / ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID / ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY，无法上传官网到 R2。官网镜像用独立凭据，不去动下载桶那套令牌。" >&2
             exit 1
           fi
           mkdir -p "${HOME}/.config/rclone"

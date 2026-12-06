@@ -298,8 +298,11 @@ describe("Desktop release workflow contracts", () => {
 		expect(upload.run).toContain("R2 桶");
 
 		// 缺凭据、缺首页都要当场失败，而不是给桶留一份残缺的站点。
+		// 官网镜像用独立令牌：不去扩权下载桶那套凭据，不然一次配错就会拖断产物上传。
 		const configure = steps[index("Configure R2 remote")];
 		expect(Object.keys(configure.env)).toEqual(["ACCOUNT_ID", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY"]);
+		expect(configure.env.ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID");
+		expect(configure.env.SECRET_ACCESS_KEY).toContain("secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY");
 		expect(configure.run).toContain("exit 1");
 		expect(upload.run).toContain('grep -qx "index.html"');
 	});
