@@ -334,8 +334,11 @@ export interface DesktopSessionApi {
 	openViewerTail(path: string, tailBytes?: number): Promise<{ history: HistoryEntry[]; truncated: boolean }>;
 	/**
 	 * Subscribe to live updates for a viewer-mode session. Handler fires
-	 * whenever the underlying .jsonl is written. Returns an unsubscribe
+	 * whenever the underlying .jsonl is written, carrying only the entries
+	 * appended since the previous push (`mode: "delta"`); `mode: "full"`
+	 * means the caller must replace what it has (rewrite, truncation, or a
+	 * cursor the main process could not honour). Returns an unsubscribe
 	 * function — caller MUST call it on unmount to release the fs.watch.
 	 */
-	subscribeViewer(path: string, handler: (snapshot: { history: HistoryEntry[] }) => void): Promise<() => void>;
+	subscribeViewer(path: string, handler: (delta: HistoryDelta) => void): Promise<() => void>;
 }

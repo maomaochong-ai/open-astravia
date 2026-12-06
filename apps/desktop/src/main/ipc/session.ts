@@ -1954,6 +1954,10 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// （4 MB 约 190 ms，20 MB 上秒级）。流式输出期间文件每几百毫秒变一次，
 		// 同步读等于持续把主线程按住——用户看到的就是整个应用转圈/无响应。
 		let reading = false;
+		// 上一次推出去的游标：之后只推新增条目。整份历史过 IPC 是一次按体积线性增长的
+		// 结构化克隆（实测 76 MB 会话单次序列化 460–690 ms），而驱动这次推送的往往只是
+		// 尾部追加的一条消息。主进程算不出增量时（改写/变短/游标失效）自动回 full。
+		let sentCursor: HistoryCursor | null = null;
 		// 文件没变就不重读、不推送：fs.watch 会为一次写入报多个事件，而每推一次都要
 		// 把整份历史结构化克隆过 IPC。
 		const changed = createViewerChangeGate(abs);
@@ -1968,9 +1972,15 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				void Promise.resolve(readAsync ? readAsync.call(runtime, abs) : runtime.readSessionHistoryFromFile(abs))
 					.then((snapshot) => {
 						if (webContents.isDestroyed()) return;
+						const delta = historyDelta(snapshot.history, sentCursor);
+						if (delta.mode === "unchanged") {
+							changed.commit();
+							return;
+						}
+						sentCursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };
 						// 先记账再发：只有读取成功的那个版本才算「已推送」。
 						changed.commit();
-						webContents.send(CHANNELS.VIEWER_EVENT, subscriptionId, snapshot);
+						webContents.send(CHANNELS.VIEWER_EVENT, subscriptionId, delta);
 					})
 					.catch(() => {
 						// 文件可能正好被删除或替换；下一次变更会再来一次。

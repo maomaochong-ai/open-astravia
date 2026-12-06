@@ -11,6 +11,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../services/chat-service";
+import { applyViewerHistoryDelta } from "../services/viewer-history-delta";
 
 /**
  * 判断 filePath 是否位于 dir 目录之下，分隔符无关（Windows 上 session path 用反斜杠、
@@ -84,8 +85,8 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 				if (cancelled) return;
 				setMessages(fullHistoryToChat(initial.history));
 
-				unsubscribe = await window.astravia.session.subscribeViewer(path, (snapshot) => {
-					setMessages(fullHistoryToChat(snapshot.history));
+				unsubscribe = await window.astravia.session.subscribeViewer(path, (delta) => {
+					setMessages((prev) => applyViewerHistoryDelta(prev, delta));
 				});
 				if (cancelled) unsubscribe?.();
 			} catch (err) {
