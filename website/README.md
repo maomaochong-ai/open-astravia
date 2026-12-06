@@ -90,7 +90,8 @@ website/
 ## 部署
 
 静态产物目录为 `website/dist`，但**需要托管方把未知路径回落到 `index.html`**（SPA 必须）。
-自动化在 [.github/workflows/deploy-website.yml](../.github/workflows/deploy-website.yml)，一次构建投递到两个目标：
+自动化在 [.github/workflows/deploy-website.yml](../.github/workflows/deploy-website.yml)，一次构建投递到两个目标；
+启用 R2 镜像的四步清单、缓存档位与排错表在 [docs/deploy/website.md](../docs/deploy/website.md)：
 
 - **Cloudflare Pages**（当前对外域名）：构建命令 `cd website && bun install && bun run build`，输出目录 `website/dist`；
   在 Pages 里配置 `/*  /index.html  200` 的重写规则，或直接在 `dist` 里放 `_redirects`（当前构建脚本尚未生成）。
