@@ -388,13 +388,14 @@ describe("GenerationMetricsHub", () => {
 		expect(clock.pending()).toBe(0);
 	});
 
-	it("ignores events from a session that is no longer active and restores a session's results when switching back", () => {
+	it("keeps separate books per session and restores them when switching back", () => {
 		const hub = new GenerationMetricsHub(fakeTimers().timers);
 		hub.setActiveSession(SESSION);
 		hub.handle(SESSION, runtimeEvent("conversation.turn.started", 0, { turnId: TURN }));
 		hub.handle(SESSION, assistantEvent("done", 1_000, { reason: "stop", message: assistantMessage(20) }));
 		hub.setActiveSession("runtime-2");
-		hub.handle(SESSION, runtimeEvent("conversation.turn.started", 2_000, { turnId: "turn-2" }));
+		// 别的会话的事件不会污染当前读数，但会记进它自己的账上。
+		hub.handle("runtime-3", runtimeEvent("conversation.turn.started", 2_000, { turnId: "turn-3" }));
 		expect(hub.getSnapshot()).toMatchObject({ sessionId: "runtime-2", call: null, turn: null });
 
 		hub.setActiveSession(SESSION);
@@ -402,6 +403,26 @@ describe("GenerationMetricsHub", () => {
 			sessionId: SESSION,
 			turn: { turnId: TURN },
 			call: { outputTokens: 20 },
+		});
+	});
+
+	it("keeps recording a session while the user is looking at another one", () => {
+		const hub = new GenerationMetricsHub(fakeTimers().timers);
+		hub.setActiveSession(SESSION);
+		hub.handle(SESSION, runtimeEvent("conversation.turn.started", 0, { turnId: TURN }));
+		hub.handle(SESSION, runtimeEvent("model.request.started", 10, { turnId: TURN, modelCallIndex: 0 }));
+
+		// 用户切走时回复还在跑：这一段事件过去会被丢掉，切回来就是一张冻结的「等待首字」。
+		hub.setActiveSession("runtime-2");
+		hub.handle(SESSION, assistantEvent("text_delta", 500, { delta: "hello" }));
+		hub.handle(SESSION, assistantEvent("done", 1_500, { reason: "stop", message: assistantMessage(30) }));
+		hub.handle(SESSION, runtimeEvent("conversation.turn.completed", 1_500, { turnId: TURN, stopReason: "stop" }));
+
+		hub.setActiveSession(SESSION);
+		expect(hub.getSnapshot()).toMatchObject({
+			phase: "idle",
+			call: { status: "done", outputTokens: 30 },
+			turn: { turnId: TURN, status: "completed", outputTokens: 30 },
 		});
 	});
 });

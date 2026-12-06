@@ -382,12 +382,18 @@ export class GenerationMetricsHub {
 		else this.cancelTimer();
 	}
 
-	/** 活动会话的一条事件。 */
+	/**
+	 * 任一记过账的会话的一条事件。
+	 *
+	 * 非活动会话也要照常记账：用户切去看别的会话时，回复还在后台跑；只记活动会话的话，
+	 * 切回来拿到的是切换那一刻冻结的读数——生成中的「等待首字」会永远停在原地。
+	 * 这份账不影响当前快照（`dirty` 只管活动会话），切回来时 `setActiveSession` 会重算一次。
+	 */
 	handle(runtimeId: string, event: SessionEvent): void {
-		const tracker = this.active;
-		if (tracker?.sessionId !== runtimeId) return;
-		if (this.listeners.size === 0) {
-			if (tracker.handle(event)) this.dirty = true;
+		const tracker = this.trackers.get(runtimeId);
+		if (!tracker) return;
+		if (this.active !== tracker || this.listeners.size === 0) {
+			tracker.handle(event);
 			return;
 		}
 		const before = tracker.stateKey();

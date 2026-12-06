@@ -1,6 +1,8 @@
 import type { InstalledPlugin } from "@preload/api";
+import { languageAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { resolvePluginTokenLabel } from "./plugin-token-meta";
 
 /**
  * 行内插件 token 的展示解析：slug → 「标题 + 图标」。
@@ -41,10 +43,8 @@ async function load(language: string): Promise<InstalledPlugin[]> {
 
 /** 每个 token 各持一份订阅，但 IPC 走模块级缓存：整屏只发一次请求。 */
 export function usePluginTokenMeta(): (name: string) => PluginTokenMeta | undefined {
-	// 语言键只用来让缓存跟着界面语言失效；没有 i18n 实例时（单元测试、独立渲染）
-	// 退回固定键，不要因为读不到 `language` 而让整条消息渲染崩掉。
-	const { i18n } = useTranslation();
-	const language = i18n?.language ?? "default";
+	// 语言既决定缓存键（插件标题来自自带语料，切语言要重取），也喂给下面的解析。
+	const language = useAtomValue(languageAtom);
 	const [plugins, setPlugins] = useState<InstalledPlugin[]>(() => cache.get(cacheKey(language)) ?? []);
 
 	useEffect(() => {
@@ -70,12 +70,13 @@ export function usePluginTokenMeta(): (name: string) => PluginTokenMeta | undefi
 		const map = new Map<string, PluginTokenMeta>();
 		for (const plugin of plugins) {
 			map.set(plugin.id, {
-				label: plugin.name || plugin.id,
+				// `name` 可能是 `%catalogKey%`：气泡里必须显示解析后的标题。
+				label: resolvePluginTokenLabel(plugin, language),
 				...(plugin.iconUrl ? { icon: plugin.iconUrl } : {}),
 			});
 		}
 		return map;
-	}, [plugins]);
+	}, [plugins, language]);
 
 	return useCallback((name: string) => metaById.get(name), [metaById]);
 }
