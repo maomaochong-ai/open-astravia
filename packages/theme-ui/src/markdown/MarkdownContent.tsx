@@ -52,6 +52,15 @@ import { splitStableMarkdownBlocks } from "./stable-blocks";
 const LINK_BADGE_CLASS =
 	"inline-flex max-w-full items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-1.5 py-px align-middle text-[13px] font-medium text-primary no-underline transition-colors hover:bg-primary/20";
 
+/**
+ * 用户气泡里的网址改按正文排版。胶囊是 `inline-flex` + 单行 `truncate`：GFM 会把「网址 + 紧挨着的
+ * 中文」整段识别成一个 autolink，文字再长也只留第一行，其余整句被省略号吞掉——气泡里看起来就是
+ * 一块读不到内容的色条。这里换成可跨行的行内盒，链接文字始终完整可见，仍保留主题色与右键菜单；
+ * 胶囊靠 `gap-1` 分开图标与文字，行内盒没有 gap，改由末位的选择器给 favicon 盒补同样的间距。
+ */
+const LINK_INLINE_CLASS =
+	"inline rounded bg-primary/10 px-1 font-medium text-primary no-underline transition-colors hover:bg-primary/20 [&>span:first-child]:mr-1";
+
 const remarkPlugins = [remarkGfm, ...richRemarkPlugins];
 
 const MarkdownCodeLiveContext = createContext(false);
@@ -76,6 +85,11 @@ export interface MarkdownContentProps {
 	onOpenUrl: OpenUrlHandler;
 	/** 传入即启用行内 token 渲染；仅用户消息需要，助手 markdown 不受影响。 */
 	inlineTokens?: InlineTokenSupport;
+	/**
+	 * 用户气泡传入：网址按正文排版（可跨行、不截断）。胶囊是单行 `truncate`，而 GFM 会把
+	 * 「网址 + 紧邻的中文」识别成一个链接，长消息会只剩第一行可见；助手回复没有气泡底色，保持胶囊。
+	 */
+	wrapLinks?: boolean;
 }
 
 /** 绝对路径形式的链接文字（POSIX、Windows 盘符、UNC、~/）。相对路径保留原样，用于同名文件的区分。 */
@@ -190,6 +204,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 	onRevealFile,
 	onOpenUrl,
 	inlineTokens,
+	wrapLinks = false,
 	definition: definitionOverride,
 	host,
 }: MarkdownContentProps): JSX.Element {
@@ -222,12 +237,14 @@ export const MarkdownContent = memo(function MarkdownContent({
 	const onRevealFileRef = useRef(onRevealFile);
 	const onOpenUrlRef = useRef(onOpenUrl);
 	const inlineTokensRef = useRef(inlineTokens);
+	const wrapLinksRef = useRef(wrapLinks);
 	labelsRef.current = labels;
 	getFileIconClassRef.current = getFileIconClass;
 	onOpenFileRef.current = onOpenFile;
 	onRevealFileRef.current = onRevealFile;
 	onOpenUrlRef.current = onOpenUrl;
 	inlineTokensRef.current = inlineTokens;
+	wrapLinksRef.current = wrapLinks;
 
 	const components = useMemo<Components>(
 		() => ({
@@ -305,12 +322,12 @@ export const MarkdownContent = memo(function MarkdownContent({
 					return (
 						<UrlLinkBadge
 							url={kind.url}
-							className={LINK_BADGE_CLASS}
+							className={wrapLinksRef.current ? LINK_INLINE_CLASS : LINK_BADGE_CLASS}
 							menuLabels={labelsRef.current.urlLink}
 							onOpen={(...args) => onOpenUrlRef.current(...args)}
 						>
 							<WebsiteIcon href={kind.url} />
-							<span className="truncate">{children}</span>
+							{wrapLinksRef.current ? children : <span className="truncate">{children}</span>}
 						</UrlLinkBadge>
 					);
 				}

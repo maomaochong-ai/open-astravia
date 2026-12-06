@@ -10,6 +10,8 @@ export interface RendererMarkdownContentProps {
 	readonly isStreamingTail?: boolean;
 	readonly className?: string;
 	readonly inlineTokens?: InlineTokenSupport;
+	/** 用户气泡传入：网址改按正文排版，不单行截断（见 theme-ui `MarkdownContentProps.wrapLinks`）。 */
+	readonly wrapLinks?: boolean;
 }
 
 /** Renderer adapter for the public props-driven markdown view. */
@@ -25,6 +27,7 @@ export const RendererMarkdownContent = memo(function RendererMarkdownContent(
 				isStreamingTail={props.isStreamingTail}
 				className={props.className}
 				inlineTokens={props.inlineTokens}
+				wrapLinks={props.wrapLinks}
 			/>
 		);
 	}
@@ -37,6 +40,7 @@ function ConnectedMarkdownContent({
 	isStreamingTail = false,
 	className,
 	inlineTokens,
+	wrapLinks,
 }: RendererMarkdownContentProps): JSX.Element {
 	const model = useRendererMarkdownModel(cwdOverride);
 
@@ -47,6 +51,7 @@ function ConnectedMarkdownContent({
 			isStreamingTail={isStreamingTail}
 			className={className}
 			inlineTokens={inlineTokens}
+			wrapLinks={wrapLinks}
 		/>
 	);
 }
