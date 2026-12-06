@@ -30,7 +30,7 @@ import { acquireConversationFileLock } from "./conversation-file-lock.js";
 import { resolveSessionIdFromPath } from "./conversation-file-path.js";
 import { FileConversationOwnershipManager } from "./conversation-ownership-lease.js";
 import { FileConversationRepository } from "./file-conversation-repository.js";
-import type { HistoryParseRequest, HistoryParseResponse } from "./history-parse-worker.js";
+import type { HistoryParseRequest, HistoryParseRequestPayload, HistoryParseResponse } from "./history-parse-worker.js";
 import { nodeErrorCode } from "./node-error-code.js";
 
 const CONVERSATION_FILE_SUFFIX = ".conversation.jsonl";
@@ -96,6 +96,13 @@ interface ProjectedSessionFile {
 	readonly accumulator: ConversationFileParseAccumulator;
 	readonly appliedRecords: number;
 }
+/** 列表摘要所需的最小投影视图：会话身份、文档（标题与父子关系）与历史（首尾消息）。 */
+interface CachedProjectionView {
+	readonly history: readonly HistoryEntry[];
+	readonly sessionId: string;
+	readonly document: ConversationDocument;
+}
+
 const historyCache = new Map<string, CachedSessionHistory>();
 
 function readCachedHistory(path: string): { history: HistoryEntry[] } | undefined {
@@ -117,6 +124,32 @@ function readCachedHistory(path: string): { history: HistoryEntry[] } | undefine
 		if (extended) return { history: [...extended.history] };
 	}
 	return undefined;
+}
+
+/**
+ * 命中缓存里那份可继续增量的文档投影。
+ *
+ * 列表只要摘要，但摘要的标题来自文档里的 `session.name.set`：只靠文件头与尾部读不出来，
+ * 所以这里复用「打开会话」那条路已经投影好的文档，而不是把整份文件再解析一遍。
+ */
+function readCachedProjection(path: string): CachedProjectionView | undefined {
+	const cached = historyCache.get(path);
+	if (!cached?.projection) return undefined;
+	let stats: { size: bigint; mtimeNs: bigint; ino: bigint };
+	try {
+		stats = statSyncBigInt(path);
+	} catch {
+		return undefined;
+	}
+	let entry: CachedSessionHistory | undefined;
+	if (stats.size === cached.size && stats.mtimeNs === cached.mtimeNs) {
+		entry = cached;
+	} else if (stats.ino === cached.ino && stats.size > cached.size) {
+		entry = extendCachedHistory(path, cached, stats);
+	}
+	const projection = entry?.projection;
+	if (!entry || !projection) return undefined;
+	return { history: entry.history, sessionId: projection.sessionId, document: projection.document };
 }
 
 /**
@@ -513,7 +546,7 @@ async function isLargeSessionFile(sessionPath: string): Promise<boolean> {
 	}
 }
 
-async function readHistoryOffThread(sessionPath: string): Promise<{ history: HistoryEntry[] } | undefined> {
+async function requestHistoryWorker(request: HistoryParseRequestPayload): Promise<HistoryParseResponse | undefined> {
 	const worker = ensureHistoryWorker();
 	if (!worker) return undefined;
 	historyRequestId += 1;
@@ -529,19 +562,42 @@ async function readHistoryOffThread(sessionPath: string): Promise<{ history: His
 			resolve(value);
 		});
 		try {
-			worker.postMessage({ id, sessionPath } satisfies HistoryParseRequest);
+			worker.postMessage({ ...request, id } satisfies HistoryParseRequest);
 		} catch {
 			historyPending.delete(id);
 			clearTimeout(timer);
 			resolve(null);
 		}
 	});
+	return response ?? undefined;
+}
+
+async function readHistoryOffThread(sessionPath: string): Promise<{ history: HistoryEntry[] } | undefined> {
+	const response = await requestHistoryWorker({ kind: "history", sessionPath });
 	if (!response) return undefined;
 	if (!response.ok) {
 		// worker 读到了文件但解析失败：这是真实错误，交给调用方决定怎么报。
 		throw new Error(`Failed to parse session history: ${response.error}`);
 	}
+	if (response.kind !== "history") return undefined;
 	return { history: response.history };
+}
+
+/**
+ * 列表摘要也可以在线程外算：大会话整份解析要一秒以上，而侧栏在每个 Turn 边界都会重列。
+ *
+ * 与 `readHistoryOffThread` 的差别只在回传内容：这里不回传历史对象图，避免为了几个字段
+ * 把几十 MB 搬回主线程。
+ */
+async function readSessionInfoOffThread(
+	sessionPath: string,
+	fallbackCwd: string,
+): Promise<SessionHistoryInfo | undefined> {
+	const response = await requestHistoryWorker({ kind: "session-info", sessionPath, fallbackCwd });
+	if (!response) return undefined;
+	if (!response.ok) throw new Error(`Failed to parse session history: ${response.error}`);
+	if (response.kind !== "session-info") return undefined;
+	return response.info;
 }
 
 /**
@@ -608,7 +664,7 @@ async function readListedSessionHistoryInfo(sessionPath: string, fallbackCwd: st
 	const path = resolve(sessionPath);
 	const key = sessionInfoCacheKey(path, fallbackCwd);
 	const cached = sessionInfoCache.get(key);
-	let stats: { size: number; mtimeMs: number };
+	let stats: { size: number; mtimeMs: number; birthtimeMs: number };
 	try {
 		stats = await stat(path);
 	} catch (error) {
@@ -617,22 +673,75 @@ async function readListedSessionHistoryInfo(sessionPath: string, fallbackCwd: st
 		throw error;
 	}
 	if (cached && cached.size === stats.size && cached.mtimeMs === stats.mtimeMs) return cached.info;
+	// 同一份文件已经被「打开会话」那条路解析过时，直接拿那份文档投影拼摘要：不再读一遍、解析一遍。
+	const projection = readCachedProjection(path);
+	if (projection) {
+		const info = sessionInfoFromDocument(
+			path,
+			projection.sessionId,
+			projection.document,
+			projection.history,
+			fallbackCwd,
+			stats,
+		);
+		rememberSessionInfo(key, stats, info);
+		return info;
+	}
+	// 大会话整份解析要一秒以上：把它留在工作线程，否则侧栏每重列一次就把所有窗口卡一次。
+	if (stats.size >= HISTORY_WORKER_MIN_BYTES) {
+		const offThread = await readSessionInfoOffThread(path, fallbackCwd);
+		if (offThread) {
+			rememberSessionInfo(key, stats, offThread);
+			return offThread;
+		}
+	}
 	const info = await readSessionHistoryInfo(path, fallbackCwd);
 	rememberSessionInfo(key, stats, info);
 	return info;
 }
 
 async function readSessionHistoryInfo(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo> {
-	const text = await readFile(sessionPath, "utf8");
+	return await projectSessionFileInfo(sessionPath, await readFile(sessionPath, "utf8"), fallbackCwd);
+}
+
+/**
+ * 一份会话文件的列表摘要。
+ *
+ * 公开是因为解析 worker 要走同一条实现：一条路算历史、一条路算摘要，各写一遍迟早会给出
+ * 不同的标题与预览。
+ */
+export async function projectSessionFileInfo(
+	sessionPath: string,
+	text: string,
+	fallbackCwd: string,
+): Promise<SessionHistoryInfo> {
+	const path = resolve(sessionPath);
 	const header = parseConversationHeader(text);
-	if (!header || !isCanonicalConversationPath(sessionPath, header.sessionId)) {
+	if (!header || !isCanonicalConversationPath(path, header.sessionId)) {
 		throw new Error(`Unsupported native conversation file: ${sessionPath}`);
 	}
 	const document = documentFromFile(
 		header.sessionId,
 		parseConversationFile(dropIncompleteTail(text), header.sessionId),
 	);
-	const history = projectConversationDocumentHistory(document);
+	return sessionInfoFromDocument(
+		path,
+		header.sessionId,
+		document,
+		projectConversationDocumentHistory(document),
+		fallbackCwd,
+		await stat(path),
+	);
+}
+
+function sessionInfoFromDocument(
+	path: string,
+	sessionId: string,
+	document: ConversationDocument,
+	history: readonly HistoryEntry[],
+	fallbackCwd: string,
+	fileStats: { readonly birthtimeMs: number; readonly mtimeMs: number },
+): SessionHistoryInfo {
 	const conversationMessages = history.flatMap((entry) => {
 		if (entry.type !== "message" || (entry.message.role !== "user" && entry.message.role !== "assistant")) {
 			return [];
@@ -656,13 +765,12 @@ async function readSessionHistoryInfo(sessionPath: string, fallbackCwd: string):
 		if (!Number.isFinite(message.timestamp) || message.timestamp <= 0) return earliest;
 		return Math.min(earliest ?? Number.MAX_SAFE_INTEGER, message.timestamp);
 	}, undefined);
-	const fileStats = await stat(sessionPath);
 	const modifiedAt = lastMessageActivityAt ?? fileStats.mtimeMs;
 	// Windows 上部分文件系统不填 birthtime（返回 0），那时不给 createdAt，让读方回退。
 	const createdAt = firstMessageActivityAt ?? (fileStats.birthtimeMs > 0 ? fileStats.birthtimeMs : undefined);
 	return {
-		id: header.sessionId,
-		path: resolve(sessionPath),
+		id: sessionId,
+		path,
 		agentId: document.identity.agentId,
 		cwd: document.identity.cwd ?? fallbackCwd,
 		name: document.name,

@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import type { TeamSessionWorkspaceKind } from "@astravia/agent-team";
@@ -29,6 +30,23 @@ interface ConversationOwnershipDocument {
 	readonly records: readonly ConversationOwnershipRecord[];
 }
 
+/** 目录文件的解析结果按 (size, mtime, ino) 记一份：列表每重列一次都要过一遍归属过滤。 */
+interface CachedOwnershipDocument {
+	readonly ino: number;
+	readonly size: number;
+	readonly mtimeMs: number;
+	readonly document: ConversationOwnershipDocument;
+}
+
+/**
+ * 写入用「临时文件 + rename」完成，因此 ino 一定会变。
+ *
+ * 只比 size 与 mtime 会在同一毫秒内等长重写时读到旧内容，ino 把这种情形挡掉。
+ */
+function isUnchanged(cached: CachedOwnershipDocument, stats: Stats): boolean {
+	return cached.ino === stats.ino && cached.size === stats.size && cached.mtimeMs === stats.mtimeMs;
+}
+
 export interface ConversationOwnershipCatalogPort {
 	register(records: readonly ConversationOwnershipRecord[]): Promise<void>;
 	removeByTeamSession?(teamId: string, teamSessionId: string): Promise<void>;
@@ -43,6 +61,7 @@ export interface ConversationOwnershipCatalogPort {
  */
 export class ConversationOwnershipCatalog implements ConversationOwnershipCatalogPort {
 	private mutationTail: Promise<void> = Promise.resolve();
+	private cachedRead: CachedOwnershipDocument | undefined;
 
 	constructor(private readonly path = CATALOG_PATH) {}
 
@@ -62,6 +81,7 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 					schemaVersion: 1,
 					records: [...byPath.values()],
 				} satisfies ConversationOwnershipDocument);
+				this.cachedRead = undefined;
 			});
 		this.mutationTail = operation;
 		return operation;
@@ -80,6 +100,7 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 					schemaVersion: 1,
 					records,
 				} satisfies ConversationOwnershipDocument);
+				this.cachedRead = undefined;
 			});
 		this.mutationTail = operation;
 		return operation;
@@ -106,11 +127,27 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 	}
 
 	private async read(): Promise<ConversationOwnershipDocument> {
+		let stats: Stats;
 		try {
-			const parsed: unknown = JSON.parse(await readFile(this.path, "utf8"));
-			return parseDocument(parsed);
+			stats = await stat(this.path);
 		} catch (error) {
-			if (isMissingFile(error)) return { schemaVersion: 1, records: [] };
+			if (isMissingFile(error)) {
+				this.cachedRead = undefined;
+				return { schemaVersion: 1, records: [] };
+			}
+			throw error;
+		}
+		const cached = this.cachedRead;
+		if (cached && isUnchanged(cached, stats)) return cached.document;
+		try {
+			const document = parseDocument(JSON.parse(await readFile(this.path, "utf8")));
+			this.cachedRead = { ino: stats.ino, size: stats.size, mtimeMs: stats.mtimeMs, document };
+			return document;
+		} catch (error) {
+			if (isMissingFile(error)) {
+				this.cachedRead = undefined;
+				return { schemaVersion: 1, records: [] };
+			}
 			throw error;
 		}
 	}
