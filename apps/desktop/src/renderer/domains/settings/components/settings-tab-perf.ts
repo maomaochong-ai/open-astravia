@@ -13,6 +13,9 @@ const PREFIX = "[PERF-settings-tab]";
 
 const ENABLED = import.meta.env.DEV;
 
+/** 窗口被遮挡或挂着超过这个量级的帧间隔，就不是绘制慢，是 rAF 停发了。 */
+const THROTTLED_MS = 5000;
+
 interface PendingSwitch {
 	readonly tab: string;
 	readonly at: number;
@@ -76,6 +79,8 @@ export interface SettingsTabPaintSample {
 	/** 提交到两帧之后：一帧等布局与样式，一帧等合成落地。 */
 	readonly commitToPaintMs: number;
 	readonly clickToPaintMs?: number;
+	/** 窗口被遮挡时 rAF 会停发，两帧回来的间隔不再代表绘制耗时。 */
+	readonly throttled?: boolean;
 	readonly longTaskMs: number;
 	readonly longTaskCount: number;
 }
@@ -87,8 +92,11 @@ function round(value: number): number {
 export function formatSettingsTabPaint(sample: SettingsTabPaintSample): string {
 	const fields: string[] = [`tab=${sample.tab}`];
 	if (sample.clickToCommitMs !== undefined) fields.push(`clickToCommit=${round(sample.clickToCommitMs)}`);
-	fields.push(`commitToPaint=${round(sample.commitToPaintMs)}`);
-	if (sample.clickToPaintMs !== undefined) fields.push(`clickToPaint=${round(sample.clickToPaintMs)}`);
+	// 被节流时两帧间隔从秒到分钟都有可能，打出来只会误导；长任务那边仍然可信。
+	fields.push(sample.throttled ? "commitToPaint=throttled" : `commitToPaint=${round(sample.commitToPaintMs)}`);
+	if (sample.clickToPaintMs !== undefined) {
+		fields.push(sample.throttled ? "clickToPaint=throttled" : `clickToPaint=${round(sample.clickToPaintMs)}`);
+	}
 	fields.push(`longTask=${sample.longTaskMs}ms/${sample.longTaskCount}`);
 	return `${PREFIX} ${fields.join(" ")}`;
 }
@@ -113,6 +121,7 @@ export function useSettingsTabPaintTiming(tab: string): void {
 						clickToCommitMs: clickAt === undefined ? undefined : commitAt - clickAt,
 						commitToPaintMs: paintAt - commitAt,
 						clickToPaintMs: clickAt === undefined ? undefined : paintAt - clickAt,
+						throttled: paintAt - commitAt > THROTTLED_MS,
 						longTaskMs: sample.totalMs,
 						longTaskCount: sample.count,
 					}),

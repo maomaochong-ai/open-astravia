@@ -35,4 +35,18 @@ describe("formatSettingsTabPaint", () => {
 		});
 		expect(line).toBe("[PERF-settings-tab] tab=general commitToPaint=8.2 longTask=0ms/0");
 	});
+
+	it("帧被节流时标记为 throttled，不把秒级空档当成绘制耗时", () => {
+		const line = formatSettingsTabPaint({
+			tab: "context",
+			commitToPaintMs: 2063039.6,
+			clickToPaintMs: 2063100,
+			throttled: true,
+			longTaskMs: 2952,
+			longTaskCount: 9,
+		});
+		expect(line).toBe(
+			"[PERF-settings-tab] tab=context commitToPaint=throttled clickToPaint=throttled longTask=2952ms/9",
+		);
+	});
 });
