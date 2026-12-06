@@ -1,7 +1,16 @@
-name: Deploy Website to Cloudflare Pages
+name: Deploy Website
 
 description: |
-  构建官网（Vite + TypeScript 静态站），用 wrangler 部署到 Cloudflare Pages。
+  构建官网（Vite + TypeScript 静态站），同时投递到两个目标：
+  1. Cloudflare Pages 的 `astravia-website` 项目，绑定 www.astravia.dev / astravia.dev，
+     当前对外域名由它提供；
+  2. R2 桶（仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET，默认 astravia-website）的站点根目录，
+     作为可挂自定义域名的静态镜像。R2 对象按类型分组缓存：`assets/**` 一年不可变，
+     `*.html` 不缓存，其余一小时。
+
+  R2 这一步复用与桌面产物相同的 ASTRAVIA_R2_* 凭据；桶必须已存在，桶上没有自定义域名
+  时上传成功也访问不到。SPA 深链接（/features、/download、/about）需要托管方回落到
+  index.html，纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
   2. workflow_dispatch 手动触发
@@ -25,6 +34,12 @@ on:
         required: false
         default: ""
   workflow_dispatch:
+    inputs:
+      r2_bucket:
+        description: "R2 bucket for the site mirror (default: vars.ASTRAVIA_WEBSITE_R2_BUCKET or astravia-website)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,7 +52,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: build & deploy → Cloudflare Pages
+    name: build & deploy → Cloudflare Pages + R2
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -100,6 +115,104 @@ jobs:
             # 不让 "已存在" 阻塞 workflow
             true
           done
+
+      - name: Install rclone
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+          rclone version
+
+      - name: Configure R2 remote
+        shell: bash
+        env:
+          ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
+          ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
+          SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [[ -z "${ACCOUNT_ID}" || -z "${ACCESS_KEY_ID}" || -z "${SECRET_ACCESS_KEY}" ]]; then
+            echo "::error::缺少 ASTRAVIA_R2_ACCOUNT_ID / ASTRAVIA_R2_ACCESS_KEY_ID / ASTRAVIA_R2_SECRET_ACCESS_KEY，无法上传官网到 R2。" >&2
+            exit 1
+          fi
+          mkdir -p "${HOME}/.config/rclone"
+          cat > "${HOME}/.config/rclone/rclone.conf" <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          endpoint = https://${ACCOUNT_ID}.r2.cloudflarestorage.com
+          env_auth = false
+          access_key_id = ${ACCESS_KEY_ID}
+          secret_access_key = ${SECRET_ACCESS_KEY}
+          no_check_bucket = true
+          chunk_size = 32M
+          EOF
+
+      - name: Upload website to R2
+        shell: bash
+        env:
+          INPUT_BUCKET: ${{ inputs.r2_bucket }}
+          VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
+        run: |
+          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET:-astravia-website}}"
+          DIST=website/dist
+          if [[ ! -f "${DIST}/index.html" ]]; then
+            echo "::error::${DIST}/index.html 不存在，构建没有产出可上传的站点。" >&2
+            exit 1
+          fi
+          rclone mkdir "r2:${BUCKET}" || true
+          rclone lsd "r2:${BUCKET}" >/dev/null || {
+            echo "::error::R2 桶 ${BUCKET} 不可达：桶不存在或凭据无权访问。" >&2
+            exit 1
+          }
+          echo "Uploading ${DIST} → r2:${BUCKET}/"
+
+          # 分三档缓存：Vite 产出的 assets/ 带内容哈希可以长缓存，入口 HTML 必须
+          # 每次回源，其余资源（图片、字体、robots/sitemap）折中一小时。
+          # 用 copy 而不是 sync：三趟的过滤条件只决定谁拿到哪个 Cache-Control，
+          # 谁都不会删掉另外两趟的对象。
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --include "/assets/**" \
+            --header-upload "Cache-Control: public, max-age=31536000, immutable" \
+            --transfers 8 --checkers 8
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --include "*.html" \
+            --header-upload "Cache-Control: no-cache" \
+            --transfers 8 --checkers 8
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --exclude "/assets/**" --exclude "*.html" \
+            --header-upload "Cache-Control: public, max-age=3600" \
+            --transfers 8 --checkers 8
+
+          # 陈旧对象：远端有、本次产物里没有的（旧哈希资源、删掉的页面）。
+          # 用清单差集而不是 sync 的 --delete-excluded，行为不依赖过滤器的删除语义。
+          rclone lsf "r2:${BUCKET}" --recursive > /tmp/r2-remote.txt
+          ( cd "${DIST}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > /tmp/r2-local.txt
+          LC_ALL=C sort /tmp/r2-remote.txt > /tmp/r2-remote-sorted.txt
+          comm -23 /tmp/r2-remote-sorted.txt /tmp/r2-local.txt > /tmp/r2-stale.txt
+          STALE=$(wc -l < /tmp/r2-stale.txt)
+          if [[ "${STALE}" -gt 0 ]]; then
+            echo "Removing ${STALE} stale object(s):"
+            while IFS= read -r key; do
+              [[ -z "${key}" ]] && continue
+              echo "  - ${key}"
+              rclone deletefile "r2:${BUCKET}/${key}"
+            done < /tmp/r2-stale.txt
+          fi
+
+          if ! rclone lsf "r2:${BUCKET}" | grep -qx "index.html"; then
+            echo "::error::r2:${BUCKET} 上没有 index.html，上传不完整。" >&2
+            exit 1
+          fi
+          OBJECTS=$(rclone lsf "r2:${BUCKET}" --recursive | wc -l)
+          echo "Uploaded ${OBJECTS} objects to r2:${BUCKET}"
+          {
+            echo ""
+            echo "### Website → R2"
+            echo ""
+            echo "- Bucket: \`${BUCKET}\`"
+            echo "- Objects: ${OBJECTS} (removed ${STALE} stale)"
+            echo "- Entry point: 桶绑定的自定义域名根路径，或 \`index.html\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Verify website responds
         shell: bash

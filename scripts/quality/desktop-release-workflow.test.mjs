@@ -259,6 +259,43 @@ describe("Desktop release workflow contracts", () => {
 		const checkout = site.jobs.deploy.steps.find((step) => step.uses?.startsWith("actions/checkout"));
 		expect(checkout.with.ref).toBe("$" + "{{ inputs.ref || github.ref }}");
 	});
+	it("mirrors the built site to R2 after the Pages deploy", () => {
+		const site = parse(readFileSync(join(import.meta.dirname, "../../.github/workflows/deploy-website.yml"), "utf8"));
+		const steps = site.jobs.deploy.steps;
+		const index = (name) => steps.findIndex((step) => step.name === name);
+		const upload = steps[index("Upload website to R2")];
+
+		// 一次构建两个目标：Pages 仍然是在线域名，R2 是镜像，顺序不能反。
+		expect(index("Install & build website")).toBeLessThan(index("Deploy to Cloudflare Pages"));
+		expect(index("Deploy to Cloudflare Pages")).toBeLessThan(index("Upload website to R2"));
+
+		// 分档缓存靠三趟 copy：任何一趟都不能删掉另外两趟刚传的对象，
+		// 陈旧对象由清单差集单独清，不依赖过滤器的删除语义。
+		expect(upload.run).toContain("rclone copy");
+		expect(upload.run).not.toContain("rclone sync");
+		expect(upload.run).toContain("rclone deletefile");
+		expect(upload.run).toContain("comm -23");
+
+		expect(upload.run).toContain("Cache-Control: public, max-age=31536000, immutable");
+		expect(upload.run).toContain("Cache-Control: no-cache");
+		expect(upload.run).toContain("Cache-Control: public, max-age=3600");
+		expect(upload.run).toContain('--include "/assets/**"');
+
+		// 桶名：手动输入的 r2_bucket → 仓库变量 → 默认值。
+		const resolve = upload.run.split("\n").find((line) => line.startsWith('BUCKET="'));
+		expect(resolve).toContain("INPUT_BUCKET");
+		expect(resolve.indexOf("INPUT_BUCKET")).toBeLessThan(resolve.indexOf("VAR_BUCKET"));
+		expect(resolve).toContain("astravia-website");
+		expect(upload.env.VAR_BUCKET).toBe("$" + "{{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}");
+		expect(site.on.workflow_dispatch.inputs.r2_bucket.default).toBe("");
+
+		// 缺凭据、缺首页都要当场失败，而不是给桶留一份残缺的站点。
+		const configure = steps[index("Configure R2 remote")];
+		expect(Object.keys(configure.env)).toEqual(["ACCOUNT_ID", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY"]);
+		expect(configure.run).toContain("exit 1");
+		expect(upload.run).toContain('grep -qx "index.html"');
+	});
+
 	it("promotes automatically only after every platform build succeeds", () => {
 		expect(jobs.promote.needs).toEqual(["prepare", "build"]);
 		expect(jobs.promote.uses).toBe("./.github/workflows/desktop-promote.yml");

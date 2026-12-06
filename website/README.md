@@ -85,14 +85,18 @@ website/
   （`src/pages/download.tsx` 的 `DOWNLOAD_VERSION` 与产物链接、`package.json` 的 `version`、
   `test/download-target.test.ts` 的 `VERSION`）。只有手工补发时才需要自己跑（`--check` 可校对）
 - **下载链接**：指向 R2 直链 `https://dl.astravia.dev/app/v<版本>/<产物名>`，必须在产物上传完成后再改版本号，
-  否则链接 404。顺序见 [docs/deploy/launch/installer-r2-distribution.md](../docs/deploy/launch/installer-r2-distribution.md) 第 4 节
+  否则链接 404。顺序见 [docs/release/desktop-release-runbook.md](../docs/release/desktop-release-runbook.md) 的「顺序不能换」
 
 ## 部署
 
 静态产物目录为 `website/dist`，但**需要托管方把未知路径回落到 `index.html`**（SPA 必须）。
-Cloudflare Pages：构建命令 `cd website && bun install && bun run build`，输出目录 `website/dist`；
-在 Pages 里配置 `/*  /index.html  200` 的重写规则，或直接在 `dist` 里放 `_redirects`（当前构建脚本尚未生成）。
-详见 [docs/deploy/launch/cloudflare-setup-checklist.md](../docs/deploy/launch/cloudflare-setup-checklist.md)。
+自动化在 [.github/workflows/deploy-website.yml](../.github/workflows/deploy-website.yml)，一次构建投递到两个目标：
+
+- **Cloudflare Pages**（当前对外域名）：构建命令 `cd website && bun install && bun run build`，输出目录 `website/dist`；
+  在 Pages 里配置 `/*  /index.html  200` 的重写规则，或直接在 `dist` 里放 `_redirects`（当前构建脚本尚未生成）。
+- **R2 镜像**：`rclone sync` 到 `ASTRAVIA_WEBSITE_R2_BUCKET`（默认 `astravia-website`）的桶根目录，复用桌面产物的
+  `ASTRAVIA_R2_*` 凭据。`assets/**` 缓存一年且不可变，`*.html` 不缓存，其余资源一小时。桶没有绑定自定义域名就访问不到；
+  纯 R2 自定义域名也不做 SPA 回落，所以它是镜像而不是对外域名。
 
 ## 质量
 
