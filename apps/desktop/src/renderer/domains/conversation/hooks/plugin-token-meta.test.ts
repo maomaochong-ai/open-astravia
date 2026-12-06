@@ -2,7 +2,9 @@ import type { InstalledPlugin } from "@preload/api";
 import { describe, expect, it } from "vitest";
 import { resolvePluginTokenLabel } from "./plugin-token-meta";
 
-function plugin(overrides: Partial<InstalledPlugin> = {}): Pick<InstalledPlugin, "id" | "name" | "locales" | "defaultLocale"> {
+function plugin(
+	overrides: Partial<InstalledPlugin> = {},
+): Pick<InstalledPlugin, "id" | "name" | "locales" | "defaultLocale"> {
 	return {
 		id: "astravia-generative-ui",
 		name: "%name%",
@@ -22,7 +24,9 @@ describe("resolvePluginTokenLabel", () => {
 	});
 
 	it("当前语言缺译时回落到 defaultLocale，而不是露出语料键", () => {
-		expect(resolvePluginTokenLabel(plugin({ locales: { en: { name: "Generative UI" } } }), "zh")).toBe("Generative UI");
+		expect(resolvePluginTokenLabel(plugin({ locales: { en: { name: "Generative UI" } } }), "zh")).toBe(
+			"Generative UI",
+		);
 	});
 
 	it("两份语料都缺译时退回 slug", () => {
