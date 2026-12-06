@@ -30,7 +30,7 @@ describe("replaceLastPathSegment", () => {
 });
 
 describe("resolveDesktopReleaseConfig", () => {
-	it("defaults a fork-style tag run to open-source + GitHub Releases", () => {
+	it("defaults a fork-style tag run to open-source + the R2 update channel", () => {
 		expect(resolveDesktopReleaseConfig({ eventName: "push", refType: "tag", vars: {} })).toMatchObject({
 			channel: "default",
 			cloudEnabled: "false",
@@ -38,7 +38,8 @@ describe("resolveDesktopReleaseConfig", () => {
 			marketplaceRef: "",
 			releaseTarget: "github",
 			shouldPublish: true,
-			updateProvider: "github",
+			updateProvider: "generic",
+			updateUrl: "https://dl.astravia.dev/app",
 			serverUrl: "",
 		});
 		expect(toGithubEnv(resolveDesktopReleaseConfig({ eventName: "push", refType: "tag", vars: {} }))).not.toContain(
@@ -260,6 +261,7 @@ describe("resolveDesktopReleaseConfig", () => {
 		);
 		expect(output).toContain("release_target=github");
 		expect(output).toContain("notes=rehearsal");
-		expect(output).toContain("update_provider=github");
+		expect(output).toContain("update_provider=generic");
+		expect(output).toContain("update_url=https://dl.astravia.dev/app");
 	});
 });

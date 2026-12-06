@@ -4,12 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
-import {
-	parsePlatforms,
-	preparePromotion,
-	verifyLiveFeed,
-	verifyStoredArtifacts,
-} from "./promote-update-metadata-r2.mjs";
+import { parsePlatforms, preparePromotion, verifyStoredArtifacts } from "./promote-update-metadata-r2.mjs";
+import { verifyLiveFeed } from "./verify-update-feed.mjs";
 
 const sha = (text) => Buffer.from(text).toString("base64");
 const hex = (text) => Buffer.from(text).toString("hex");

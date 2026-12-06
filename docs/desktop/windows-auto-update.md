@@ -46,7 +46,8 @@ Windows 只需要发布一个 EXE 安装包及其 blockmap，不需要为了自�
 |---|---|---|---|
 | 官方稳定版 | `generic` | R2 + Cloudflare CDN | `https://releases.astravia.dev/desktop/stable` |
 | 本地闭环测试 | `generic` | R2 独立前缀 | `https://releases.astravia.dev/desktop/test` |
-| 开源版本 | `github` | 公开 GitHub Releases | 仓库 Release |
+| 开源版本 | `generic` | R2 公开清单目录 | `https://dl.astravia.dev/app` |
+| 开源版本（fork 自行发 GitHub Release） | `github` | 自己的 GitHub Releases | 仓库 Release |
 | 未配置 provider | (默认) | R2 + Cloudflare CDN | 使用 stable 默认地址 |
 
 R2 推荐对象布局：
@@ -413,7 +414,14 @@ test 与 stable 是两个独立版本序列：`ASTRAVIA_DESKTOP_BUILD_VERSION` �
 
 ### 9.2 GitHub Releases
 
-开源包构建配置：
+开源包的默认构建配置（从 R2 的公开清单目录更新）：
+
+```text
+ASTRAVIA_UPDATE_PROVIDER=generic
+ASTRAVIA_UPDATE_URL=https://dl.astravia.dev/app
+```
+
+fork 如果自己发 GitHub Release，改成：
 
 ```text
 ASTRAVIA_UPDATE_PROVIDER=github

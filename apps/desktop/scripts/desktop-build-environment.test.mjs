@@ -24,26 +24,52 @@ test("accepts a commercial Windows build with the default generic updater", () =
 	assert.deepEqual(config.platformTags, ["win32-x64"]);
 });
 
-test("creates deterministic open-source defaults while preserving fork coordinates", () => {
+test("creates deterministic open-source defaults while preserving fork overrides", () => {
 	const env = createOpenSourceBuildEnvironment({
 		ASTRAVIA_CLOUD_ENABLED: "true",
 		ASTRAVIA_SERVER_URL: "https://commercial.example.com",
+		ASTRAVIA_UPDATE_PROVIDER: "github",
 		ASTRAVIA_UPDATE_GITHUB_OWNER: "example",
 		ASTRAVIA_UPDATE_GITHUB_REPO: "example-desktop",
+		ASTRAVIA_UPDATE_URL: "https://updates.example.com/desktop",
 		ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY: "example/marketplace",
 	});
 	assert.equal(env.ASTRAVIA_CLOUD_ENABLED, "false");
 	assert.equal(env.ASTRAVIA_SERVER_URL, "");
 	assert.equal(env.ASTRAVIA_UPDATE_PROVIDER, "github");
+	assert.equal(env.ASTRAVIA_UPDATE_URL, "https://updates.example.com/desktop");
 	assert.equal(env.ASTRAVIA_UPDATE_GITHUB_OWNER, "example");
 	assert.equal(env.ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY, "example/marketplace");
+});
+
+test("points the default open-source build at the R2 update channel", () => {
+	assert.equal(openSourceEnv.ASTRAVIA_UPDATE_PROVIDER, "generic");
+	assert.equal(openSourceEnv.ASTRAVIA_UPDATE_URL, "https://dl.astravia.dev/app");
+	assert.equal(openSourceEnv.ASTRAVIA_UPDATE_GITHUB_OWNER, undefined);
+	assert.equal(
+		validateDesktopBuildEnvironment({ env: openSourceEnv, platform: "linux", arch: "x64" }).updateConfig.url,
+		"https://dl.astravia.dev/app",
+	);
 });
 
 test("accepts an open-source Linux build", () => {
 	const config = validateDesktopBuildEnvironment({ env: openSourceEnv, platform: "linux", arch: "x64" });
 	assert.equal(config.edition, "opensource");
-	assert.equal(config.updateConfig.provider, "github");
+	assert.equal(config.updateConfig.provider, "generic");
 	assert.deepEqual(config.platformTags, ["linux-x64"]);
+});
+
+test("lets an open-source build choose its own updater provider", () => {
+	const github = {
+		...openSourceEnv,
+		ASTRAVIA_UPDATE_PROVIDER: "github",
+		ASTRAVIA_UPDATE_GITHUB_OWNER: "example",
+		ASTRAVIA_UPDATE_GITHUB_REPO: "desktop",
+	};
+	assert.equal(
+		validateDesktopBuildEnvironment({ env: github, platform: "linux", arch: "x64" }).updateConfig.provider,
+		"github",
+	);
 });
 
 test("does not supply a hard-coded marketplace in open-source build environments", () => {
@@ -117,7 +143,12 @@ test("requires a secure production updater and valid GitHub coordinates", () => 
 	assert.throws(
 		() =>
 			validateDesktopBuildEnvironment({
-				env: { ...openSourceEnv, ASTRAVIA_UPDATE_GITHUB_OWNER: "invalid/owner" },
+				env: {
+					...openSourceEnv,
+					ASTRAVIA_UPDATE_PROVIDER: "github",
+					ASTRAVIA_UPDATE_GITHUB_OWNER: "invalid/owner",
+					ASTRAVIA_UPDATE_GITHUB_REPO: "desktop",
+				},
 			}),
 		/ASTRAVIA_UPDATE_GITHUB_OWNER/,
 	);

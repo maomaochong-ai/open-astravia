@@ -34,7 +34,7 @@ GitHub 提交不会自动发布到 Astravia Serv 市场。来源与升级语义�
 
 ## 开源版构建
 
-Windows、macOS、Linux 使用同一个入口；脚本按当前宿主选择平台，关闭 cloud，并通过 `maomaochong-ai/open-astravia` 的 GitHub Releases 更新。GitHub 能力来源仅取环境配置，不由脚本自动补充。
+Windows、macOS、Linux 使用同一个入口；脚本按当前宿主选择平台，关闭 cloud，并通过 `https://dl.astravia.dev/app` 的更新清单更新（安装包和 `latest*.yml` 都在同一个 R2 目录下，客户端不访问 GitHub）。GitHub 能力来源仅取环境配置，不由脚本自动补充。
 
 ```bash
 cd apps/desktop
@@ -47,12 +47,20 @@ bun run dist:opensource
 bun run dist:opensource -- --target dir
 ```
 
-fork 可在 `apps/desktop/.env.opensource` 覆盖 GitHub 仓库和 Marketplace 坐标；版本类型与 provider 不能覆盖：
+fork 可在 `apps/desktop/.env.opensource` 覆盖更新源和 Marketplace 坐标；版本类型（`ASTRAVIA_BUILD_ENV`）不能覆盖：
 
 ```bash
+# 默认把构建产物指向 R2 的公开更新源；换成自己的静态托管或 CDN 根路径即可
+ASTRAVIA_UPDATE_URL=https://updates.example.com/app
+ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
+```
+
+要是把安装包发到自己的 GitHub Release，把 provider 换成 `github` 并给出仓库坐标（这种方式没有稳定的渠道清单目录，所以必须显式覆盖，不会自动继承官方开源版的 R2 更新源）：
+
+```bash
+ASTRAVIA_UPDATE_PROVIDER=github
 ASTRAVIA_UPDATE_GITHUB_OWNER=your-org
 ASTRAVIA_UPDATE_GITHUB_REPO=your-fork
-ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
 ```
 
 开源版**不接受** `ASTRAVIA_SERVER_URL` / `ASTRAVIA_SITE_URL`——登录、官方市场与远程模型目录都不在产物里，它们没有实际消费方。
@@ -152,8 +160,8 @@ ASTRAVIA_UPDATE_URL=https://releases.astravia.dev/desktop/test
 
 | 变量 | 说明 |
 | --- | --- |
-| `ASTRAVIA_UPDATE_PROVIDER` | 商业版必须为 `generic`（缺省即此值）；开源版必须为 `github` |
-| `ASTRAVIA_UPDATE_URL` | `generic` 用，适用于 R2、自建对象存储或任意静态 HTTP/CDN 根路径 |
+| `ASTRAVIA_UPDATE_PROVIDER` | `generic`（缺省即此值）；商业版必须是 `generic`。开源版默认 `generic` 指向 R2，也可自行改成 `github` |
+| `ASTRAVIA_UPDATE_URL` | `generic` 用，适用于 R2、自建对象存储或任意静态 HTTP/CDN 根路径；开源版缺省为 `https://dl.astravia.dev/app` |
 | `ASTRAVIA_UPDATE_GITHUB_OWNER` · `ASTRAVIA_UPDATE_GITHUB_REPO` | `github` 用 |
 | `ASTRAVIA_R2_BUCKET` · `ASTRAVIA_R2_PREFIX` | R2 上传目标，仅 `publish:updates:r2` 使用 |
 

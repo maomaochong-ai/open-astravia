@@ -43,6 +43,7 @@ describe("Desktop release workflow contracts", () => {
 			"build",
 			"publish-update-metadata",
 			"publish-r2",
+			"publish-update-channel",
 			"publish-website",
 			"deploy-website",
 			"promote",
@@ -85,9 +86,9 @@ describe("Desktop release workflow contracts", () => {
 		expect(JSON.stringify(jobs.build)).not.toContain("verify-update-feed");
 	});
 
-	// 开源版客户端的更新源就是 GitHub Release 资产：客户端直接请求 v<版本> 下的
-	// latest*.yml，缺清单时 electron-updater 报 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，
-	// 用户点「检查更新」只会看到失败（0.5.78 的 Release 里只有安装包，就是这个现象）。
+	// 开源版的更新源是 R2 的 `app/latest*.yml`（由 publish-update-channel 改写并发布），
+	// Release 上的清单仍然保留：旧版本客户端和 fork 读的还是 GitHub 资产，缺清单时
+	// electron-updater 报 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，用户点「检查更新」只会看到失败。
 	it("attaches merged update metadata to the GitHub Release for the github target", () => {
 		const publish = jobs["publish-update-metadata"];
 		expect(publish.needs).toEqual(["prepare", "build"]);
@@ -197,7 +198,7 @@ describe("Desktop release workflow contracts", () => {
 		expect(r2.with.version).toBe("$" + "{{ needs.prepare.outputs.release-version }}");
 		expect(r2.secrets).toBe("inherit");
 		// 手机端产物在 client-mobile-release 里，桌面这条链只跑自己的构建；也不在测试渠道里跑。
-		for (const name of ["publish-r2", "publish-website", "deploy-website"]) {
+		for (const name of ["publish-r2", "publish-update-channel", "publish-website", "deploy-website"]) {
 			expect(jobs[name].if).toContain("needs.prepare.outputs.should-publish == 'true'");
 			expect(jobs[name].if).toContain("needs.prepare.outputs.release_target == 'github'");
 			expect(jobs[name].if).toContain("needs.prepare.outputs.channel != 'test'");
@@ -218,8 +219,27 @@ describe("Desktop release workflow contracts", () => {
 		for (const extension of extensions) {
 			expect(r2.with.patterns).toContain(`*${extension.slice(1, -1)}`);
 		}
+		const channel = jobs["publish-update-channel"];
+		// 清单里的产物引用要改写成同目录的相对路径，源只能是已经合并定稿的 Release 清单；
+		// 它又要校验引用的安装包已在 R2，所以必须排在 publish-r2 之后。
+		expect(channel.needs).toEqual(["prepare", "publish-r2"]);
+		expect(channel.steps.map((step) => step.uses).filter(Boolean)).toEqual([
+			"actions/checkout@v4",
+			"oven-sh/setup-bun@v2",
+			"./.github/actions/install-bun-dependencies",
+		]);
+		const versionRef = "$" + "{RELEASE_VERSION#v}";
+		const runnerTemp = "$" + "{RUNNER_TEMP}";
+		const download = channel.steps.find((step) => step.name === "Download published update metadata");
+		expect(download.run).toContain(`gh release download "v${versionRef}"`);
+		expect(download.run).toContain('--pattern "latest*.yml"');
+		const publish = channel.steps.find((step) => step.name === "Publish channel manifests");
+		expect(publish.run).toBe(
+			`node scripts/publish-update-channel-r2.mjs --metadata-dir "${runnerTemp}/update-channel" --expect-version "${versionRef}"`,
+		);
+		// 官网不能被指向一个清单还没上线的版本。
 		const website = jobs["publish-website"];
-		expect(website.needs).toEqual(["prepare", "publish-r2"]);
+		expect(website.needs).toEqual(["prepare", "publish-update-channel"]);
 		expect(website.permissions).toEqual({ contents: "write", "pull-requests": "write" });
 		expect(website.outputs.ref).toBe("$" + "{{ steps.publish.outputs.ref }}");
 		const bump = website.steps.find((step) => step.name?.startsWith("Bump website version"));

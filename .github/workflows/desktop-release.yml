@@ -432,8 +432,6 @@ jobs:
         env:
           # 由 prepare 解析：dispatch 表单 > desktop-production Environment/仓库 Variables。
           # fork 不配任何值就得到开源版。空 optional 键不会写入 GITHUB_ENV。
-          ASTRAVIA_UPDATE_GITHUB_OWNER: ${{ github.repository_owner }}
-          ASTRAVIA_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}
           # Linux runner 上的 chrome-sandbox 不是 root:4755，非交互发起的 Electron
           # 会直接 FATAL。这一步只需要 nativeImage 把源图缩成各档 PNG，不需要沙箱。
           ELECTRON_DISABLE_SANDBOX: "1"
@@ -503,8 +501,9 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
         run: node scripts/release/publish-github-installers.mjs --platform desktop --directory apps/desktop/release
 
-  # 开源版的更新源是 GitHub Release 资产，客户端直接请求 v<版本> 下的 latest*.yml；清单缺失
-  # 时 electron-updater 报 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，用户点「检查更新」只会看到失败。
+  # 开源版的更新源是 R2 的 `app/latest*.yml`（由 publish-update-channel 发布），Release 上的
+  # 清单仍然保留：旧版本客户端和 fork 走的还是 GitHub 资产，缺失时 electron-updater 报
+  # ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，用户点「检查更新」只会看到失败。
   # R2 目标由 desktop-promote 从暂存目录提升清单，这条路径没有 R2 目录，所以必须单独汇总上传。
   publish-update-metadata:
     name: publish update metadata → GitHub Release
@@ -536,11 +535,58 @@ jobs:
       patterns: "*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.yml,*.zip"
     secrets: inherit
 
+  # 开源版的更新清单从 R2 读取：客户端把 `https://dl.astravia.dev/app` 当 generic 源，
+  # 只请求 `app/latest*.yml`，所以清单里的产物引用要改成相对当前版本的 `v<版本>/<文件>`，
+  # 而安装包本身已经是 `app/v<版本>/` 下的对象，不需要再拷一份。
+  # Release 上的清单是各平台合并后的定稿字节，直接取来改写，避免重新合并 macOS 两个架构。
+  publish-update-channel:
+    name: publish update channel → R2
+    needs: [prepare, publish-r2]
+    if: needs.prepare.outputs.should-publish == 'true' && needs.prepare.outputs.release_target == 'github' && needs.prepare.outputs.channel != 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      ASTRAVIA_R2_ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
+      ASTRAVIA_R2_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
+      ASTRAVIA_R2_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
+      ASTRAVIA_R2_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
+      ASTRAVIA_UPDATE_PROVIDER: generic
+      ASTRAVIA_UPDATE_URL: ${{ needs.prepare.outputs.update_url }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-bun-dependencies
+
+      - name: Download published update metadata
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/update-channel"
+          gh release download "v${RELEASE_VERSION#v}" \
+            --pattern "latest*.yml" \
+            --dir "${RUNNER_TEMP}/update-channel" \
+            --clobber
+
+      - name: Publish channel manifests
+        working-directory: apps/desktop
+        shell: bash
+        run: node scripts/publish-update-channel-r2.mjs --metadata-dir "${RUNNER_TEMP}/update-channel" --expect-version "${RELEASE_VERSION#v}"
+
   # 把官网 5 个文件的版本号推到发布分支并开 PR。分支由 CI 拥有，和 tag 一一对应，
   # 重跑就覆盖；升版 PR 只是把版本号送回 dev，上线用的分支另从 main 派生。
   publish-website:
     name: prepare website release branches
-    needs: [prepare, publish-r2]
+    needs: [prepare, publish-update-channel]
     if: needs.prepare.outputs.should-publish == 'true' && needs.prepare.outputs.release_target == 'github' && needs.prepare.outputs.channel != 'test'
     runs-on: ubuntu-latest
     timeout-minutes: 10
