@@ -368,6 +368,15 @@ describe("Desktop release workflow contracts", () => {
 		}
 	});
 
+	it("builds Linux without the Electron sandbox in packaged and release builds", () => {
+		// 构建期要起 Electron 用 nativeImage 缩应用图标：runner 的 chrome-sandbox
+		// 不是 root:4755，且没有显示服务器。两条流水线要同一套处理，否则一条绿一条红。
+		for (const workflowSource of [packagedWorkflow, workflow]) {
+			expect(workflowSource).toContain('ELECTRON_DISABLE_SANDBOX: "1"');
+			expect(workflowSource).toContain("xvfb-run --auto-servernum bun run");
+		}
+	});
+
 	it("builds and uploads all Linux release formats", () => {
 		expect(workflow).toContain("command: dist:linux");
 		expect(workflow).toContain("pkg-config xz-utils rpm");
