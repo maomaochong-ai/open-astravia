@@ -260,6 +260,8 @@ export function useProjectGroupModel({
 				session,
 				allowMutations: true,
 				canTag: false,
+				// 项目行下的会话跟着项目走，不能单独换空间。
+				independent: false,
 			});
 		},
 		[setContextMenu],

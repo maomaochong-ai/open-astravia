@@ -1,4 +1,5 @@
 import type { SessionInfo } from "@shared/store/atoms";
+import { type SpaceState, spaceOf } from "@shared/store/spaces";
 import type { DesktopTeamSidebarConversation } from "../../../../shared/sidebar-conversation";
 
 export type SidebarConversationInfo =
@@ -102,6 +103,28 @@ export function isSidebarConversationActive(
 		return session.kind === "agent-team" && activeTeamSessionId === session.teamSessionId;
 	}
 	return session.kind === "conversation" && activeSessionPath === session.path;
+}
+
+/**
+ * 会话在工作空间里的记名键：团队会话按 teamSessionId 记，普通会话按文件路径记。
+ * 展示（默认对话区）与清除（「清除对话」）必须用同一个键，否则两边判定会分叉。
+ */
+export function sidebarConversationSpaceKey(session: SidebarConversationInfo): string {
+	return session.kind === "agent-team" ? session.teamSessionId : session.path;
+}
+
+/**
+ * 只保留归在当前选中空间的会话。默认对话目录由所有空间共用，任何跨越整批会话的
+ * 操作（展示、清除）都必须先过这一层，否则会把别的空间的会话一并露出或删掉。
+ */
+export function sessionsInSelectedSpace<T extends SidebarConversationInfo>(
+	sessions: readonly T[],
+	state: SpaceState,
+): T[] {
+	return sessions.filter(
+		(session) =>
+			spaceOf(state, { kind: "conversation", key: sidebarConversationSpaceKey(session) }) === state.selected,
+	);
 }
 
 function samePlacement(

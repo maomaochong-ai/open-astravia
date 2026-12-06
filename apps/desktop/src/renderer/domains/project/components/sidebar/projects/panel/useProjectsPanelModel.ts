@@ -17,7 +17,7 @@ import {
 	pendingSessionOpenAtom,
 } from "@shared/store/atoms";
 import { sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
-import { spaceOf, spacesAtom } from "@shared/store/spaces";
+import { MAIN_SPACE, spacesAtom } from "@shared/store/spaces";
 import { showToast } from "@shared/store/toast-atoms";
 import { assignmentKey, groupOf, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useMatches, useNavigate, useSearch } from "@tanstack/react-router";
@@ -28,10 +28,12 @@ import { useTranslation } from "react-i18next";
 import { resolveProjectGoneCleanup } from "../../../../hooks/project-gone-cleanup";
 import { resolveSessionOpenTarget } from "../../../../hooks/session-open-target";
 import { useProjects } from "../../../../hooks/useProjects";
+import { rememberSpaceLocation } from "../../../../hooks/useSpaceNavigation";
 import { useTeamSidebarConversations } from "../../../../hooks/useTeamSidebarConversations";
 import {
 	projectSidebarConversations,
 	type SidebarConversationInfo,
+	sessionsInSelectedSpace,
 } from "../../../../services/sidebar-conversation-projection";
 import { flattenSidebarConversations } from "../../../../services/sidebar-flat-conversations";
 import { resolveSidebarSelectionState } from "./sidebar-selection-state";
@@ -39,6 +41,7 @@ import type { BatchProjectEntry, ProjectsPanelModel, ProjectsPanelProps } from "
 import { useSidebarSelectionIntent } from "./useSidebarSelectionIntent";
 
 const EMPTY_SESSIONS: SessionInfo[] = [];
+const EMPTY_BATCH_PROJECTS: BatchProjectEntry[] = [];
 
 /**
  * 侧栏只关心当前会话的 path / cwd。订阅 activeSession 整个对象会让 session 上任何字段
@@ -111,7 +114,16 @@ export function useProjectsPanelModel({
 	const batchProjects = useAtomValue(batchProjectsAtom);
 	const [expandedBatchProjects, setExpandedBatchProjects] = useAtom(expandedBatchProjectsAtom);
 	const { deleteTask: deleteBatchTask, deleteProject: deleteBatchProject } = useBatchTasks();
-	const defaultConversationFilter = useAtomValue(defaultConversationFilterAtom);
+	const storedConversationFilter = useAtomValue(defaultConversationFilterAtom);
+	// 会话可以单独归到某个工作空间：默认对话区必须与项目区用同一套归属判定，否则切空间后
+	// 别人的会话仍然留在列表里（看着像没切）。团队会话用 teamSessionId，普通会话用文件路径。
+	const spacesState = useAtomValue(spacesAtom);
+	// claw 会话属于 im-gateway 自己的目录，不归任何空间；非主空间不提供这个档，
+	// 否则切到别的空间仍能看到并点开它们。
+	const defaultConversationFilter =
+		spacesState.selected !== MAIN_SPACE && storedConversationFilter === "claw"
+			? "conversation"
+			: storedConversationFilter;
 	// 标签档只是「对话」的一个子集视图，会话来源仍取普通对话目录。
 	const defaultConversationSource = conversationFilterSource(defaultConversationFilter);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
@@ -177,9 +189,6 @@ export function useProjectsPanelModel({
 	const defaultSessionsCwd = defaultConversationSource === "claw" ? imCwd : defaultProject?.cwd;
 	// 工作空间过滤：只显示属于当前分组的项目（未归属的落在主分组）。
 	const workspaceState = useAtomValue(workspaceStateAtom);
-	// 会话可以单独归到某个工作空间：默认对话区必须与项目区用同一套归属判定，否则切空间后
-	// 别人的会话仍然留在列表里（看着像没切）。团队会话用 teamSessionId，普通会话用文件路径。
-	const spacesState = useAtomValue(spacesAtom);
 
 	const filteredProjects = useMemo(() => {
 		const visible = projects
@@ -246,13 +255,17 @@ export function useProjectsPanelModel({
 			}
 			if (target === "viewer") {
 				selectAfterPaint({ kind: "conversation", path }, () =>
-					navigate({ to: "/viewer/$path", params: { path: encodeURIComponent(path) } }),
+					(async () => {
+						// 记住这个空间上次停在哪个只读会话，切走再回来才不会落到另一个会话上。
+						rememberSpaceLocation(store, { kind: "conversation", cwd, path, viewer: true });
+						await navigate({ to: "/viewer/$path", params: { path: encodeURIComponent(path) } });
+					})(),
 				);
 				return;
 			}
 			selectAfterPaint({ kind: "conversation", path }, () => openInteractiveSession(cwd, path));
 		},
-		[navigate, openInteractiveSession, selectAfterPaint],
+		[navigate, openInteractiveSession, selectAfterPaint, store],
 	);
 
 	const selectSidebarSession = useCallback(
@@ -422,15 +435,29 @@ export function useProjectsPanelModel({
 
 	const clearConversation = useCallback(
 		(cwd: string) => {
-			const allSessions = sessionsMap.get(cwd) ?? [];
+			// 默认对话目录由所有工作空间共用：不算清当前空间的会话，就会把别的空间的会话一起删掉。
+			// 先过侧栏投影：它才是「一个会话行算哪种会话」的唯一来源，这里不再另写一套键规则。
+			const allSessions = sessionsInSelectedSpace(
+				projectSidebarConversations(sessionsMap.get(cwd) ?? EMPTY_SESSIONS, [], { kind: "default" }),
+				spacesState,
+			);
 			setConfirm({
 				title: t("sidebar.dialogs.clearConversationTitle"),
 				message: t("sidebar.dialogs.clearConversationMessage", { count: allSessions.length }),
 				confirmLabel: t("sidebar.dialogs.clearConfirm"),
 				variant: "danger",
 				onConfirm: async () => {
-					await window.astravia.session.clearDefaultConversation("conversation");
-					const removedPaths = new Set(allSessions.map((session) => session.path));
+					const current = store.get(spacesAtom);
+					const paths = sessionsInSelectedSpace(allSessions, current);
+					// 运行中的会话正在往自己的历史里追加，先删文件只会让 runtime 继续往已删除的路径写。
+					const running = new Set(await window.astravia.session.listRunning());
+					if (paths.some((session) => running.has(session.path))) return;
+					if (current.selected === MAIN_SPACE && Object.keys(current.conversations).length === 0) {
+						await window.astravia.session.clearDefaultConversation("conversation");
+					} else {
+						for (const session of paths) await window.astravia.session.delete(session.path);
+					}
+					const removedPaths = new Set(paths.map((session) => session.path));
 					removePinnedSessions(removedPaths);
 					if (removedPaths.has(activeSessionPathValue) || (activeSessionCwd === cwd && !removedPaths.size)) {
 						setActiveSession(null);
@@ -441,8 +468,10 @@ export function useProjectsPanelModel({
 			});
 		},
 		[
+			store,
 			setConfirm,
 			sessionsMap,
+			spacesState,
 			activeSessionPathValue,
 			activeSessionCwd,
 			setActiveSession,
@@ -507,7 +536,13 @@ export function useProjectsPanelModel({
 
 	const isProjectActive = useCallback((cwd: string) => activeProjectCandidates.has(cwd), [activeProjectCandidates]);
 
-	const noOtherProjects = filteredProjects.length === 0 && (!showBatchGroup || batchAsProjects.length === 0);
+	// 批量任务不属于任何空间；切到非主空间时整组隐藏（与项目区、对话区一致）。
+	const spaceScopedBatchProjects = useMemo(
+		() => (spacesState.selected === MAIN_SPACE ? batchAsProjects : EMPTY_BATCH_PROJECTS),
+		[batchAsProjects, spacesState.selected],
+	);
+
+	const noOtherProjects = filteredProjects.length === 0 && (!showBatchGroup || spaceScopedBatchProjects.length === 0);
 
 	useEffect(() => {
 		if (defaultConversationSource === "claw" && imCwd) {
@@ -520,16 +555,13 @@ export function useProjectsPanelModel({
 		: EMPTY_SESSIONS;
 	const defaultSessions = useMemo(
 		() =>
-			projectSidebarConversations(
-				ordinaryDefaultSessions,
-				defaultConversationSource === "conversation" ? teamSidebar.conversations : [],
-				{ kind: "default" },
-			).filter(
-				(session) =>
-					spaceOf(spacesState, {
-						kind: "conversation",
-						key: session.kind === "agent-team" ? session.teamSessionId : session.path,
-					}) === spacesState.selected,
+			sessionsInSelectedSpace(
+				projectSidebarConversations(
+					ordinaryDefaultSessions,
+					defaultConversationSource === "conversation" ? teamSidebar.conversations : [],
+					{ kind: "default" },
+				),
+				spacesState,
 			),
 		[defaultConversationSource, ordinaryDefaultSessions, teamSidebar.conversations, spacesState],
 	);
@@ -549,7 +581,10 @@ export function useProjectsPanelModel({
 
 	// 平铺：把各项目会话并进默认对话区；项目区随之隐藏。首帧之后再逐个项目补读，避免打开侧栏就卡。
 	const grouping = useAtomValue(sidebarSessionGroupingAtom);
-	const flatSessions = useMemo(
+	// 平铺列表里的行来自不同项目，选中/重命名必须回到行所属项目的 cwd。
+	// 合并结果里的 projectOrigins 就是这个映射，早先只取 .sessions 把它丢掉了，
+	// 导致项目会话被当成默认区会话：查不到 access，于是用默认区 cwd 起了一次错误的运行时。
+	const flatConversations = useMemo(
 		() =>
 			grouping === "flat"
 				? flattenSidebarConversations(
@@ -558,10 +593,12 @@ export function useProjectsPanelModel({
 							project,
 							sessions: projectSidebarSessions.get(project.cwd) ?? [],
 						})),
-					).sessions
-				: defaultSessions,
+					)
+				: undefined,
 		[defaultSessions, filteredProjects, grouping, projectSidebarSessions],
 	);
+	const flatSessions = flatConversations?.sessions ?? defaultSessions;
+	const defaultProjectOrigins = flatConversations?.projectOrigins;
 	useEffect(() => {
 		if (grouping !== "flat") return;
 		for (const project of filteredProjects) {
@@ -585,11 +622,12 @@ export function useProjectsPanelModel({
 	return {
 		activeSessionPath,
 		activeTeamSessionId,
-		batchProjects: batchAsProjects,
+		batchProjects: spaceScopedBatchProjects,
 		defaultConversationFilter,
 		defaultProject,
 		// 平铺时这里已经是合并后的列表；按项目分组时就是默认对话区自己的会话。
 		defaultSessions: flatSessions,
+		defaultProjectOrigins,
 		defaultSessionsCwd: defaultSessionsCwd ?? "",
 		defaultSessionsLoading:
 			Boolean(

@@ -5,6 +5,7 @@ import { DefaultConversationFilterSelect } from "../../filters/SidebarFilterSele
 import { useDefaultConversationSectionModel } from "../../../../hooks/useDefaultConversationSectionModel";
 import { DefaultSessionList } from "./DefaultSessionList";
 import type { SidebarConversationInfo } from "../../../../services/sidebar-conversation-projection";
+import type { SidebarConversationOrigin } from "../../../../services/sidebar-flat-conversations";
 
 interface DefaultConversationSectionProps {
 	activeSessionPath: string;
@@ -15,6 +16,8 @@ interface DefaultConversationSectionProps {
 	onNewSession: (cwd: string) => void;
 	onRenameSession: (cwd: string, sessionPath: string, name: string) => void;
 	onSelectSession: (cwd: string, session: SidebarConversationInfo) => void;
+	/** 平铺视图里每行会话真正所属的项目；选中 / 重命名要回到行自己的 cwd。 */
+	projectOrigins?: ReadonlyMap<string, SidebarConversationOrigin>;
 	project: Project;
 	scrollParent: HTMLElement | null;
 	sessions: SidebarConversationInfo[];
@@ -54,6 +57,7 @@ export function DefaultConversationSection(
 					scrollParent={props.scrollParent}
 					onRenameSession={props.onRenameSession}
 					onSelectSession={props.onSelectSession}
+					projectOrigins={props.projectOrigins}
 					sessions={props.sessions}
 					loading={props.sessionsLoading}
 				/>

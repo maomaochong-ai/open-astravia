@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { INITIAL_SPACES, MAIN_SPACE, spaceOf, spacesAtom } from "@shared/store/spaces";
+import { selectWorkspaceAtom } from "@shared/workspace/workspace-atoms";
 import { useProjectActions } from "./useProjects";
 
 /**
@@ -17,6 +20,13 @@ const project = {
 	readMeta: vi.fn(async () => null),
 	create: vi.fn(async ({ name }: { name: string }) => ({ path: `/workspace/${name}`, name })),
 	open: vi.fn(async () => ({ path: "/picked/repo", name: "repo" })),
+	list: vi.fn(
+		async (): Promise<{
+			workspacePath: string;
+			projects: { path: string; name: string }[];
+			archivedProjects: { path: string; name: string }[];
+		}> => ({ workspacePath: "/workspace", projects: [], archivedProjects: [] }),
+	),
 	archive: vi.fn(async () => {}),
 	unarchive: vi.fn(async () => {}),
 	remove: vi.fn(async () => {}),
@@ -60,6 +70,8 @@ describe("侧边栏的项目写入", () => {
 			await expect(result.current.openProject()).resolves.toBe("/picked/repo");
 		});
 		expect(selectFolder).toHaveBeenCalledOnce();
+		// 打开前先取一次列表快照：只有这样才能分清「刚登记的」与「早就在的」项目。
+		expect(project.list).toHaveBeenCalledOnce();
 		expect(project.open).toHaveBeenCalledWith({ path: "/picked/repo" });
 
 		await act(async () => {
@@ -84,5 +96,38 @@ describe("侧边栏的项目写入", () => {
 
 		expect(project.open).not.toHaveBeenCalled();
 		expect(configSet).not.toHaveBeenCalled();
+	});
+
+	it("再次打开已登记的项目只切过去，不把它搬进当前空间", async () => {
+		const store = getDefaultStore();
+		const spaceId = "space-a";
+		store.set(spacesAtom, {
+			...INITIAL_SPACES,
+			spaces: [{ id: spaceId, name: "A", icon: { kind: "solar", value: "folder" } }],
+			selected: spaceId,
+		});
+		const { result } = renderHook(() => useProjectActions());
+
+		// 新项目落在当前空间，否则刚打开就在分组里找不到。
+		project.list.mockResolvedValueOnce({ workspacePath: "/ws", projects: [], archivedProjects: [] });
+		project.open.mockResolvedValueOnce({ path: "/picked/new", name: "new" });
+		await act(async () => {
+			await result.current.openProjectPath("/picked/new");
+		});
+		expect(spaceOf(store.get(spacesAtom), { kind: "project", key: "/picked/new" })).toBe(spaceId);
+
+		// 已在别的空间里的项目，再次打开只是去用它：归属不能变，界面跟它走。
+		store.set(selectWorkspaceAtom, MAIN_SPACE);
+		project.list.mockResolvedValueOnce({
+			workspacePath: "/ws",
+			projects: [{ path: "/picked/new", name: "new" }],
+			archivedProjects: [],
+		});
+		project.open.mockResolvedValueOnce({ path: "/picked/new", name: "new" });
+		await act(async () => {
+			await result.current.openProjectPath("/picked/new");
+		});
+		expect(spaceOf(store.get(spacesAtom), { kind: "project", key: "/picked/new" })).toBe(spaceId);
+		expect(store.get(spacesAtom).selected).toBe(spaceId);
 	});
 });

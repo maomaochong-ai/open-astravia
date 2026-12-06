@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { activeSessionAtom, pendingSessionOpenAtom, type SessionInfo } from "@shared/store/atoms";
+import { activeSessionAtom, pendingSessionOpenAtom, type Project, type SessionInfo } from "@shared/store/atoms";
+import { DEFAULT_SIDEBAR_SESSION_GROUPING, sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
 import { act, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,9 +54,9 @@ function makeSession(path: string, cwd: string): SessionInfo {
 	} as SessionInfo;
 }
 
-function projectsState(sessionsMap: Map<string, SessionInfo[]>) {
+function projectsState(sessionsMap: Map<string, SessionInfo[]>, projects: Project[] = []) {
 	return {
-		projects: [],
+		projects,
 		projectsInitialized: true,
 		sessionsMap,
 		sessionLoadingCwds: new Set<string>(),
@@ -77,6 +78,40 @@ function deferred<T>() {
 	});
 	return { promise, resolve };
 }
+
+describe("useProjectsPanelModel 平铺会话归属", () => {
+	it("平铺视图透出每行会话真正所属的项目，而不是默认区 cwd", () => {
+		const defaultCwd = "/default/conversations";
+		const projectCwd = "/repo/b";
+		getDefaultStore().set(sidebarSessionGroupingAtom, "flat");
+		useProjectsMock.mockReturnValue(
+			projectsState(
+				new Map([
+					[defaultCwd, [makeSession("d1", defaultCwd)]],
+					[projectCwd, [makeSession("p1", projectCwd)]],
+				]),
+				[
+					{ cwd: defaultCwd, isDefault: true, name: "对话", sessionCount: 1, type: "normal" } as Project,
+					{ cwd: projectCwd, name: "B", sessionCount: 1, type: "normal" } as Project,
+				],
+			),
+		);
+		const { result } = renderHook(() =>
+			useProjectsPanelModel({ filter: "all", onOpenSession: vi.fn().mockResolvedValue(undefined) }),
+		);
+
+		expect(result.current.grouping).toBe("flat");
+		expect(result.current.defaultSessions.map((session) => session.path)).toEqual(
+			expect.arrayContaining(["d1", "p1"]),
+		);
+		expect(result.current.defaultProjectOrigins?.get("conversation:p1")).toEqual({
+			cwd: projectCwd,
+			projectLabel: "B",
+		});
+		expect(result.current.defaultProjectOrigins?.has("conversation:d1")).toBe(false);
+		getDefaultStore().set(sidebarSessionGroupingAtom, DEFAULT_SIDEBAR_SESSION_GROUPING);
+	});
+});
 
 describe("useProjectsPanelModel.selectSession", () => {
 	beforeEach(() => {

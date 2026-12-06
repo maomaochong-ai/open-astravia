@@ -29,6 +29,7 @@ import {
 	sidebarConversationIdentity,
 	sidebarConversationKey,
 } from "../services/sidebar-conversation-projection";
+import type { SidebarConversationOrigin } from "../services/sidebar-flat-conversations";
 import { buildSidebarSessionOrdering } from "../services/sidebar-session-order";
 import { reuseUnchangedSessionViews } from "./stableSessionViews";
 
@@ -79,6 +80,8 @@ interface UseDefaultSessionListModelArgs {
 	onNewSession?: () => void;
 	onRenameSession: (cwd: string, sessionPath: string, name: string) => void;
 	onSelectSession: (cwd: string, session: SidebarConversationInfo) => void;
+	/** 平铺视图里每行会话真正所属的项目；不在表里的行用 `cwd`。 */
+	projectOrigins?: ReadonlyMap<string, SidebarConversationOrigin>;
 	sessions: SidebarConversationInfo[];
 }
 
@@ -90,6 +93,7 @@ export function useDefaultSessionListModel({
 	onNewSession,
 	onRenameSession,
 	onSelectSession,
+	projectOrigins,
 	sessions,
 }: UseDefaultSessionListModelArgs) {
 	const { t, i18n } = useTranslation("project");
@@ -282,6 +286,12 @@ export function useDefaultSessionListModel({
 	const visibleViews = allViews.filter(({ key }) => visibleKeys.has(key));
 
 	// per-row 回调必须引用稳定，否则行组件的 memo 永远命中不了。
+	// 平铺列表里同一列混着多个项目的会话：选中 / 重命名必须回到行自己的 cwd。
+	// 用默认区 cwd 去查会查不到 access，回退成「交互式恢复」后用错目录起运行时。
+	const sessionCwd = useCallback(
+		(session: SidebarConversationInfo) => projectOrigins?.get(sidebarConversationKey(session))?.cwd ?? cwd,
+		[cwd, projectOrigins],
+	);
 	const openContextMenu = useCallback(
 		(event: React.MouseEvent, session: SidebarConversationInfo) => {
 			setContextMenu({
@@ -290,14 +300,17 @@ export function useDefaultSessionListModel({
 				session,
 				allowMutations: !isClaw,
 				canTag: !isClaw,
+				// 平铺列表里的项目会话也要跟着项目走，否则菜单里能把会话单独搬到别的空间，
+				// 而它其实只在原空间的项目行下显示。
+				independent: !isClaw && !projectOrigins?.has(sidebarConversationKey(session)),
 			});
 		},
-		[isClaw, setContextMenu],
+		[isClaw, projectOrigins, setContextMenu],
 	);
 	const rename = useCallback(
 		(session: SidebarConversationInfo, name: string) => {
 			if (session.kind === "conversation") {
-				onRenameSession(cwd, session.path, name);
+				onRenameSession(sessionCwd(session), session.path, name);
 				return;
 			}
 			void window.astravia.agentTeams
@@ -306,12 +319,12 @@ export function useDefaultSessionListModel({
 					notifyTeamSessionsChanged(session.teamId);
 				});
 		},
-		[cwd, onRenameSession],
+		[onRenameSession, sessionCwd],
 	);
 	const renameDone = useCallback(() => setRenamingSessionPath(null), [setRenamingSessionPath]);
 	const select = useCallback(
-		(session: SidebarConversationInfo) => onSelectSession(cwd, session),
-		[cwd, onSelectSession],
+		(session: SidebarConversationInfo) => onSelectSession(sessionCwd(session), session),
+		[onSelectSession, sessionCwd],
 	);
 	const toggleShowAll = useCallback(() => setShowAll((value) => !value), []);
 	const toggleGroup = useCallback((taskId: string) => {

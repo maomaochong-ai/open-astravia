@@ -4,7 +4,10 @@ import { createStore, Provider } from "jotai";
 import type { PropsWithChildren } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { SidebarConversationInfo } from "../services/sidebar-conversation-projection";
+import {
+	type SidebarConversationInfo,
+	sidebarConversationKey,
+} from "../services/sidebar-conversation-projection";
 import { useDefaultSessionListModel } from "./useDefaultSessionListModel";
 import { useProjectGroupModel } from "./useProjectGroupModel";
 
@@ -154,6 +157,7 @@ describe("sidebar conversation selection", () => {
 			allowMutations: true,
 			// 下方对话列表里的 Team 会话与普通会话一样可打标签。
 			canTag: true,
+			independent: true,
 		});
 	});
 
@@ -193,6 +197,7 @@ describe("sidebar conversation selection", () => {
 			allowMutations: true,
 			// 项目内的会话行没有承载标签筛选的入口，不给打标。
 			canTag: false,
+			independent: false,
 		});
 	});
 
@@ -221,5 +226,63 @@ describe("sidebar conversation selection", () => {
 			{ id: teamSession.teamSessionId, coordinationSessionPath: teamSession.path },
 			"Renamed team",
 		));
+	});
+
+	it("平铺列表里项目会话的选中与重命名按行所属项目的 cwd 路由", () => {
+		const defaultCwd = "C:/default-conversations";
+		const projectCwd = "C:/project-b";
+		const projectSession: SidebarConversationInfo = {
+			kind: "conversation",
+			id: "project-session",
+			path: "C:/sessions/project.jsonl",
+			cwd: projectCwd,
+			firstMessage: "Work on B",
+			modifiedAt: 4,
+		};
+		const onSelectSession = vi.fn();
+		const onRenameSession = vi.fn();
+		const store = createStore();
+		const { result } = renderHook(
+			() =>
+				useDefaultSessionListModel({
+					activeSessionPath: "",
+					activeTeamSessionId: "",
+					cwd: defaultCwd,
+					filter: "conversation",
+					onRenameSession,
+					onSelectSession,
+					projectOrigins: new Map([
+						[sidebarConversationKey(projectSession), { cwd: projectCwd, projectLabel: "B" }],
+					]),
+				sessions: [projectSession, ordinarySession],
+			}),
+		{ wrapper: ({ children }) => <Provider store={store}>{children}</Provider> },
+	);
+
+		act(() => result.current.actions.select(projectSession));
+		expect(onSelectSession).toHaveBeenCalledWith(projectCwd, projectSession);
+
+		act(() => result.current.actions.rename(projectSession, "Renamed"));
+		expect(onRenameSession).toHaveBeenCalledWith(projectCwd, projectSession.path, "Renamed");
+
+		// 默认区自己的会话不在表里，仍用传入的默认区 cwd 路由。
+		act(() => result.current.actions.select(ordinarySession));
+		expect(onSelectSession).toHaveBeenLastCalledWith(defaultCwd, ordinarySession);
+
+		// 项目会话不能在菜单里单独换空间，默认区自己的会话可以。
+		act(() =>
+			result.current.actions.openContextMenu(
+				{ clientX: 1, clientY: 2 } as React.MouseEvent,
+				projectSession,
+			),
+		);
+		expect(store.get(sessionContextMenuAtom)?.independent).toBe(false);
+		act(() =>
+			result.current.actions.openContextMenu(
+				{ clientX: 1, clientY: 2 } as React.MouseEvent,
+				ordinarySession,
+			),
+		);
+		expect(store.get(sessionContextMenuAtom)?.independent).toBe(true);
 	});
 });

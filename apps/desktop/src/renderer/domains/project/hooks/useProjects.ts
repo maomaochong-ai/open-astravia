@@ -15,7 +15,14 @@ import {
 	sessionLoadingCwdsAtom,
 	sessionsMapAtom,
 } from "@shared/store/atoms";
-import { assignWorkspaceAtom, PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
+import { spaceOf } from "@shared/store/spaces";
+import {
+	assignWorkspaceAtom,
+	PRIMARY_WORKSPACE_ID,
+	selectWorkspaceAtom,
+	spacesAtom,
+	workspaceStateAtom,
+} from "@shared/workspace/workspace-atoms";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -310,14 +317,25 @@ export function useProjectActions() {
 	 */
 	const openProjectPath = useCallback(
 		async (path: string, { name }: { name?: string } = {}): Promise<string> => {
-			await window.astravia.project.open({ path, name });
+			// 先取快照再登记：open 之后新项目必然在列表里，就分不出「刚登记的」与「早就有的」了。
+			const before = await window.astravia.project.list();
+			const known = new Set([...before.projects, ...before.archivedProjects].map((project) => project.path));
+			const entry = await window.astravia.project.open({ path, name });
+			const resolvedPath = entry.path;
 			await refreshProjects();
-			setExpandedProjects((prev) => new Set([...prev, path]));
-			placeInCurrentWorkspace([path]);
-			await loadSessions(path);
-			return path;
+			const state = store.get(spacesAtom);
+			if (known.has(resolvedPath)) {
+				// 已登记过的项目保持它原来的空间：再次打开只是去用它，不是把它搬到当前空间，
+				// 否则它在原空间里会凭空消失，看着就像串了空间。
+				store.set(selectWorkspaceAtom, spaceOf(state, { kind: "project", key: resolvedPath }));
+			} else {
+				placeInCurrentWorkspace([resolvedPath]);
+			}
+			setExpandedProjects((prev) => new Set([...prev, resolvedPath]));
+			await loadSessions(resolvedPath);
+			return resolvedPath;
 		},
-		[loadSessions, placeInCurrentWorkspace, refreshProjects, setExpandedProjects],
+		[loadSessions, placeInCurrentWorkspace, refreshProjects, setExpandedProjects, store],
 	);
 
 	/** Open an existing directory and register it */

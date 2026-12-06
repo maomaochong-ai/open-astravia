@@ -274,6 +274,8 @@ export const sessionContextMenuAtom = atom<{
 	allowMutations: boolean;
 	/** 仅侧边栏下方的普通会话可打标签；项目内会话没有承载标签筛选的入口。 */
 	canTag: boolean;
+	/** 项目内会话跟着项目走，不能单独换空间；只有不归属任何项目的会话可以。 */
+	independent: boolean;
 } | null>(null);
 export const renamingSessionPathAtom = atom<string | null>(null);
 export const projectContextMenuAtom = atom<{ x: number; y: number; project: Project } | null>(null);
