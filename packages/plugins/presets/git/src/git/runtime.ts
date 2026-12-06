@@ -7,7 +7,6 @@ import type {
 	PluginStorageApi,
 	PluginUiApi,
 } from "@astravia-org/plugin-sdk";
-import type { ChangeCode, TurnChangeDelta } from "./types";
 
 /**
  * Module Federation may duplicate this module across remote/host boundaries, so
@@ -41,20 +40,6 @@ export interface PanelShowAllRequest {
  */
 export type PanelOpener = (options?: { cwd?: string }) => void;
 
-/** Agent turn lifecycle phase, surfaced from `ctx.conversation.on` to plugin components. */
-export type TurnPhase = "start" | "end";
-
-/**
- * Per-cwd turn-card state, persisted on the runtime so it survives session
- * switches and component remounts: `baseline` = git status before the current
- * turn (to diff against), `delta` = the last computed "this turn's changes" to
- * re-show when the user switches back to this conversation.
- */
-interface TurnCardState {
-	baseline: Map<string, ChangeCode> | null;
-	delta: TurnChangeDelta | null;
-}
-
 interface GitRuntime {
 	command: PluginCommandApi | null;
 	fs: PluginFsApi | null;
@@ -72,8 +57,6 @@ interface GitRuntime {
 	panelShowAll: PanelShowAllRequest | null;
 	panelShowAllListeners: Set<(request: PanelShowAllRequest) => void>;
 	refreshListeners: Set<() => void>;
-	turnPhaseListeners: Set<(phase: TurnPhase) => void>;
-	turnCardStates: Map<string, TurnCardState>;
 	/** Tail of the serialized write chain (see {@link enqueueWrite}). */
 	writeQueue: Promise<void>;
 	/** Pending debounce timer for {@link emitRefreshSignal}. */
@@ -112,8 +95,6 @@ function runtime(): GitRuntime {
 			panelShowAll: null,
 			panelShowAllListeners: new Set<(request: PanelShowAllRequest) => void>(),
 			refreshListeners: new Set<() => void>(),
-			turnPhaseListeners: new Set<(phase: TurnPhase) => void>(),
-			turnCardStates: new Map<string, TurnCardState>(),
 			writeQueue: Promise.resolve(),
 			refreshTimer: null,
 			settingsListeners: new Set<(settings: unknown) => void>(),
@@ -166,34 +147,6 @@ export function enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
 		() => undefined,
 	);
 	return result;
-}
-
-function turnCardState(cwd: string): TurnCardState {
-	const states = runtime().turnCardStates;
-	let state = states.get(cwd);
-	if (!state) {
-		state = { baseline: null, delta: null };
-		states.set(cwd, state);
-	}
-	return state;
-}
-
-/** Read the persisted pre-turn baseline for a cwd (null = not yet established). */
-export function getTurnBaseline(cwd: string): Map<string, ChangeCode> | null {
-	return turnCardState(cwd).baseline;
-}
-
-export function setTurnBaseline(cwd: string, baseline: Map<string, ChangeCode> | null): void {
-	turnCardState(cwd).baseline = baseline;
-}
-
-/** Read the persisted last-turn change delta for a cwd (re-shown on session switch-back). */
-export function getTurnDelta(cwd: string): TurnChangeDelta | null {
-	return turnCardState(cwd).delta;
-}
-
-export function setTurnDelta(cwd: string, delta: TurnChangeDelta | null): void {
-	turnCardState(cwd).delta = delta;
 }
 
 /**
@@ -450,17 +403,6 @@ export function emitRefreshSignal(): void {
 }
 
 /**
- * Subscribe to agent turn lifecycle phases (start / end). The turn card uses
- * this to snapshot a baseline at turn-start and diff against it at turn-end so
- * it shows only THIS turn's changes (not all pre-existing uncommitted files).
- */
-export function onTurnPhase(listener: (phase: TurnPhase) => void): () => void {
-	const set = runtime().turnPhaseListeners;
-	set.add(listener);
-	return () => set.delete(listener);
-}
-
-/**
  * Subscribe to commit requests raised elsewhere (the turn card's "commit this
  * turn"), so the commit box can take focus and draft a message for them.
  */
@@ -473,9 +415,4 @@ export function onCommitRequest(listener: (root: string) => void): () => void {
 /** Ask the commit box for `root` to take over (it is the one that owns drafting). */
 export function requestCommit(root: string): void {
 	for (const listener of runtime().commitRequestListeners) listener(root);
-}
-
-/** Fire a turn lifecycle phase to subscribers. */
-export function emitTurnPhase(phase: TurnPhase): void {
-	for (const listener of runtime().turnPhaseListeners) listener(phase);
 }

@@ -8,13 +8,13 @@ import { useGitHeaderAction } from "./components/HeaderStatusAction";
 import { useGitTabMeta } from "./components/useGitTabMeta";
 import {
 	emitRefreshSignal,
-	emitTurnPhase,
 	invalidateGitTabProbe,
 	onRefreshSignal,
 	publishGitTabProbe,
 	setAiApi,
 	setFsApi,
 	setGitCommand,
+	setConversationApi,
 	setOfficialApi,
 	setPanelOpener,
 	setPanelResizer,
@@ -25,6 +25,7 @@ import { parseStatus } from "./git/parseStatus";
 import { resolveRepoAnchor, statusPorcelain } from "./git/run";
 import { FileStatusBadges } from "./git/statusBadges";
 import { createStatusRefresher, type StatusRefresher } from "./git/statusRefresher";
+import { handleConversationEvent, hydrateTurnReviews } from "./git/turnReview";
 import { CHANGES_TAB_ID, probeGitTab } from "./git/tab-visibility";
 
 /**
@@ -81,6 +82,10 @@ export default definePlugin({
 		setAiApi(ctx.ai);
 		// 失败统一走宿主 toast（自带「复制堆栈」），不在面板里长期占位。
 		setUiApi(ctx.ui);
+		// 「发给 Agent」要一串会话 API；本轮变更卡的快照也要读工作区。
+		setConversationApi(ctx.conversation);
+		// 上次进程里留存的评审先回读：重启后卡片还能找回上一轮的改动与留言。
+		void hydrateTurnReviews();
 
 		statusBadges = startStatusBadges(ctx);
 
@@ -96,15 +101,14 @@ export default definePlugin({
 		// turn 卡所在的会话不是前台时，打开动作会被丢弃或落到别人身上。
 		setPanelOpener((options) => ctx.ui.openActivityTab(CHANGES_TAB_ID, options?.cwd ? { cwd: options.cwd } : undefined));
 
-		// Refresh the panel after each agent turn (it may have edited files), and
-		// surface turn start/end phases for the turn card's per-turn baseline diff.
+		// 每轮开始前给工作区拍快照、结束后 diff 出「这一轮改了什么」，是本轮变更卡的
+		// 唯一数据源；面板的刷新信号另走 emitRefreshSignal，两者不互相替代。
+		// Refresh the panel after each agent turn (it may have edited files).
 		// 会话切换（含订阅时的首次回放）按 cwd 判定是不是 git 仓库：是才把「Git 面板」
 		// 放进标签栏，非仓库项目不占位。setActivityTabVisible 不会抢焦点弹开面板。
 		ctx.conversation.on((event) => {
-			if (event.type === "turn-start") {
-				emitTurnPhase("start");
-			} else if (event.type === "turn-end") {
-				emitTurnPhase("end");
+			void handleConversationEvent(event);
+			if (event.type === "turn-end") {
 				emitRefreshSignal();
 				// 仓库状态可能变了（agent 可能刚跑过 git init）：作废探测缓存让标签卡重新判定。
 				invalidateGitTabProbe();
@@ -113,13 +117,16 @@ export default definePlugin({
 				const { cwd } = event.conversation;
 				if (!cwd) return;
 				latestCwd = cwd;
-				void probeGitTab(ctx.command, ctx.fs, cwd).then((probe) => {
-					// 探测是异步的，期间可能已切走——切走后再写就会写到别人的 cwd 上。
-					if (latestCwd !== cwd) return;
-					// 写入缓存即广播：标签卡由 useMeta 按同一份结论决定上不上栏，
-					// 不再由这里直接调 setActivityTabVisible（两套驱动会互相顶掉）。
-					publishGitTabProbe(cwd, probe);
-				});
+				void probeGitTab(ctx.command, ctx.fs, cwd)
+					.then((probe) => {
+						// 探测是异步的，期间可能已切走——切走后再写就会写到别人的 cwd 上。
+						if (latestCwd !== cwd) return;
+						// 写入缓存即广播：标签卡由 useMeta 按同一份结论决定上不上栏，
+						// 不再由这里直接调 setActivityTabVisible（两套驱动会互相顶掉）。
+						publishGitTabProbe(cwd, probe);
+					})
+					// 结论只决定标签卡上不上栏：拿不到就不上栏，不拿一个探测去打扰用户。
+					.catch(() => {});
 			}
 		});
 
