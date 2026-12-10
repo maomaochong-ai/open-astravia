@@ -70,6 +70,16 @@
 	--context-segment-3: oklch(0.72 0.12 165);
 	--context-segment-4: oklch(0.72 0.12 95);
 	--context-segment-5: oklch(0.72 0.12 25);
+	/* 设置侧栏入口的彩色图标底：等亮度、等饱和，只靠色相区分，
+	   深浅主题共用（亮度卡在 0.6 附近，才能端稳白前景的图标）。 */
+	--settings-icon-1: oklch(0.62 0.17 268);
+	--settings-icon-2: oklch(0.63 0.15 232);
+	--settings-icon-3: oklch(0.62 0.13 205);
+	--settings-icon-4: oklch(0.62 0.15 160);
+	--settings-icon-5: oklch(0.62 0.15 135);
+	--settings-icon-6: oklch(0.66 0.16 80);
+	--settings-icon-7: oklch(0.64 0.18 45);
+	--settings-icon-8: oklch(0.62 0.19 350);
 
 	/* Windows 上前面的 macOS 字体都不存在：不显式写 Segoe UI / 微软雅黑 UI 的话会退回通用
 	   sans-serif，Electron 又没有中文版 Chrome 的地区默认字体，中英文可能落到发虚的字体上。 */
@@ -643,6 +653,17 @@ textarea:disabled,
 	.sidebar-dock:not([inert])
 	~ .app-main-frame::before {
 	left: 0;
+}
+
+/* 设置页也走沉浸式页头：内容从窗口顶边开始，页头浮在上面。
+ * 滚动容器顶部让出页头高度，滚到页头底下的内容用一段渐变微微淡出。 */
+[data-header-overlay] .settings-scroll-surface {
+	padding-top: 2.75rem;
+}
+
+/* 设置侧栏同样让出页头高度，入口从返回/搜索下面开始。 */
+[data-header-overlay] .settings-sidebar-surface {
+	padding-top: 2.75rem;
 }
 
 /* 沉浸式页头（插件工作区视图声明 immersive）：主内容帧吃掉 AppFrame 的 p-2 留白，

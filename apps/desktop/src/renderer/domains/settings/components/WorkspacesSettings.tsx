@@ -59,7 +59,7 @@ export function WorkspacesSettings(): JSX.Element {
 
 			<div className="mb-8">
 				<h2 className="mb-3 text-[15px] font-semibold text-foreground">{t("workspaces.featuresTitle")}</h2>
-				<ul className="overflow-hidden rounded-xl border border-border bg-card">
+				<ul className="overflow-hidden rounded-xl bg-card">
 					{features.map((feature) => (
 						<li key={feature.title} className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
 							<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

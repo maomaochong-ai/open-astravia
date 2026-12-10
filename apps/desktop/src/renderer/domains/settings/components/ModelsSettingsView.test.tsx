@@ -40,4 +40,27 @@ describe("ModelsSettingsView", () => {
 			"transport",
 		]);
 	});
+
+	it("shows a file-level alert when models.json failed to parse and surfaces non-custom provider errors", () => {
+		const model = {
+			config: { providers: {} },
+			providerNames: ["local"],
+			fileConfigError: "Failed to parse models.json: Unexpected token",
+			providerErrors: {
+				local: "shown on custom row",
+				deepseek: "models/0/contextWindow: Expected number",
+			},
+			saveConfig: vi.fn(),
+		} as unknown as ModelsSettingsModel;
+		const transport = {} as ModelTransportSettingsModel;
+
+		render(<ModelsSettingsView model={model} transport={transport} />);
+
+		const alerts = screen.getAllByRole("alert");
+		expect(alerts).toHaveLength(2);
+		expect(alerts[0]?.textContent).toContain("modelsConfigFileInvalidTitle");
+		expect(alerts[0]?.textContent).toContain("Failed to parse models.json: Unexpected token");
+		expect(alerts[1]?.textContent).toContain("deepseek: models/0/contextWindow: Expected number");
+		expect(alerts[1]?.textContent).not.toContain("shown on custom row");
+	});
 });

@@ -3,7 +3,7 @@ import { useCallback, useMemo } from "react";
 import { buildCreateTeamInput, buildUpdateTeamInput, type TeamAssemblyDraft } from "../lib/team-assembly";
 import { type AgentTeamResources, agentTeamErrorMessage } from "./useAgentTeamResources";
 
-/** 团队编队的读写；智能体本身的编辑由 `useAgentLibraryModel` 负责。 */
+/** 团队编队的读写；专家本身的编辑由 `useAgentLibraryModel` 负责。 */
 export function useTeamRosterModel(resources: AgentTeamResources, agents: readonly AgentProfile[]) {
 	const { document, setDocument, setError, reload } = resources;
 	const teams = useMemo(() => document?.teams ?? [], [document]);

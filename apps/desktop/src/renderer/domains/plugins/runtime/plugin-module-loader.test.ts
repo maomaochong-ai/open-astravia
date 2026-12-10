@@ -42,8 +42,11 @@ describe("loadPluginDefinition", () => {
 		const definition = await loadPluginDefinition(plugin);
 
 		expect(fetchMock).toHaveBeenCalledWith(plugin.entryUrl, { cache: "no-store" });
+		// 不带 alias：federation 注册时拒绝「某个 remote 的 alias 是另一个 remote 名字的前缀」，
+		// 而插件 id 恰好会构成这种前缀（`github-workbench` 曾因此把系统 `git` 顶掉）。
+		// 查找走 `remoteName/expose`，不需要 alias。
 		expect(mocks.registerRemotes).toHaveBeenCalledWith(
-			[{ name: "single_loader", alias: "single-loader", entry: plugin.entryUrl }],
+			[{ name: "single_loader", entry: plugin.entryUrl }],
 			undefined,
 		);
 		expect(mocks.loadRemote).toHaveBeenCalledWith("single_loader/plugin", { from: "runtime" });

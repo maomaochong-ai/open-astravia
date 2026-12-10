@@ -35,7 +35,7 @@ vi.mock("@astravia-org/ui", () => {
 
 const { DetailDrawer } = await import("@astravia-org/theme-ui/overlays");
 
-/** 能力详情、智能体档案与团队设置共用这枚抽屉壳，生命周期只在这里验证一次。 */
+/** 能力详情、专家档案与团队设置共用这枚抽屉壳，生命周期只在这里验证一次。 */
 describe("DetailDrawer", () => {
 	beforeEach(() => {
 		cleanup();

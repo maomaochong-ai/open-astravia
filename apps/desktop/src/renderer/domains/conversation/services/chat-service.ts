@@ -247,12 +247,16 @@ export function extractToolUiDetails(result: unknown, details: unknown): ToolCal
 	const askUserQuestion = extractAskUserQuestion(detailsRecord);
 	const knowledge = extractKnowledge(detailsRecord);
 	const planReview = extractPlanReview(detailsRecord);
+	// 检索结果按形状识别：有 activated / alreadyActive / totalDeferred 任一个即当作检索卡。
+	// 原样透传，具体渲染交给检索卡自己解析（旧会话没有这份字段就退回通用结果块）。
+	const toolSearch = extractToolSearchDetails(detailsRecord);
 	if (
 		diff === undefined &&
 		firstChangedLine === undefined &&
 		askUserQuestion === undefined &&
 		knowledge === undefined &&
-		planReview === undefined
+		planReview === undefined &&
+		toolSearch === undefined
 	)
 		return undefined;
 
@@ -262,7 +266,20 @@ export function extractToolUiDetails(result: unknown, details: unknown): ToolCal
 		...(askUserQuestion !== undefined ? { askUserQuestion } : {}),
 		...(planReview !== undefined ? { planReview } : {}),
 		...(knowledge !== undefined ? { knowledge } : {}),
+		...(toolSearch !== undefined ? { toolSearch } : {}),
 	};
+}
+
+/**
+ * `tool_search` 的 details 原样带过去：检索卡自己解析并做兼容。
+ * 这里只判断「看起来像不像一次检索」，避免给每个工具结果都挂一个空对象。
+ */
+function extractToolSearchDetails(details: Record<string, unknown>): unknown {
+	const looksLikeSearch =
+		Array.isArray(details.activated) ||
+		Array.isArray(details.alreadyActive) ||
+		typeof details.totalDeferred === "number";
+	return looksLikeSearch ? details : undefined;
 }
 
 /** 从知识库工具的 details 里识别结构（按字段形状判别工具种类）。 */
@@ -595,6 +612,26 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 	/** Automatic compaction recorded before its Turn's reply exists (Turn start), keyed by Turn. */
 	const pendingCompactions = new Map<string, CompactionBlock[]>();
 
+	/**
+	 * 自动重试把失败的 Turn 当成新 Turn 重跑，每一次失败的尝试都会落盘。紧接在某个 Turn 失败之后
+	 * 出现的那条回复就是它的重试：它接着失败的那条回复继续写，被它取代的失败折成它的重试次数。
+	 */
+	let failedTurnId: string | undefined;
+	const retriedReplies = new Map<string, { readonly attempts: number; readonly startedAt?: number }>();
+
+	function continueRetriedReply(reply: ConversationAgentMessageViewModel, turnId: string): void {
+		const previous = retriedReplies.get(reply.id);
+		retriedReplies.delete(reply.id);
+		reply.blocks = reply.blocks.filter((block) => block.type !== "error");
+		reply.text = reply.blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+		reply.id = conversationAssistantMessageId(turnId, turnSegments.get(turnId) ?? 0);
+		reply.turnId = turnId;
+		retriedReplies.set(reply.id, {
+			attempts: (previous?.attempts ?? 0) + 1,
+			startedAt: previous?.startedAt ?? reply.startedAt,
+		});
+	}
+
 	function currentAssistant(turnId?: string): ConversationAgentMessageViewModel {
 		const last = messages.at(-1);
 		const stableId = turnId ? conversationAssistantMessageId(turnId, turnSegments.get(turnId) ?? 0) : undefined;
@@ -635,6 +672,8 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 	let pendingCaptures: ReturnType<typeof parseBrowserCaptureContext> = null;
 
 	for (const entry of entries) {
+		const retriedTurnId = failedTurnId;
+		if (entry.type !== "assistant_turn_timing") failedTurnId = undefined;
 		if (entry.type === "compaction" && entry.turnId) {
 			// Automatic compaction is a step of the reply whose Turn triggered it.
 			const block: CompactionBlock = {
@@ -704,11 +743,13 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 			for (let i = messages.length - 1; i >= 0; i--) {
 				const message = messages[i];
 				if (!patchedAssistant && message.kind === "agent") {
+					// A retried reply spans every attempt, as it did live.
+					const firstStartedAt = retriedReplies.get(message.id)?.startedAt;
 					messages[i] = {
 						...message,
-						startedAt,
+						startedAt: firstStartedAt ?? startedAt,
 						endedAt,
-						durationSeconds: durationMs / 1000,
+						durationSeconds: firstStartedAt === undefined ? durationMs / 1000 : (endedAt - firstStartedAt) / 1000,
 					};
 					patchedAssistant = true;
 					continue;
@@ -751,6 +792,12 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 			);
 			if (!target.text) target.text = entry.message;
 			if (target.timestamp === undefined) target.timestamp = new Date(entry.timestamp).getTime();
+			if (entry.turnId && target.turnId === entry.turnId) {
+				failedTurnId = entry.turnId;
+				const attempts = retriedReplies.get(target.id)?.attempts;
+				const failure = target.blocks.find((block) => block.type === "error" && block.turnId === entry.turnId);
+				if (attempts !== undefined && failure?.type === "error") failure.attempts = attempts;
+			}
 			continue;
 		}
 
@@ -817,6 +864,10 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 			pendingCaptures = null;
 			const entryId = entry.type === "message" ? entry.entryId : undefined;
 			const turnId = entry.type === "message" ? entry.turnId : undefined;
+			const failedReply = messages.at(-1);
+			if (retriedTurnId && turnId && turnId !== retriedTurnId && failedReply?.kind === "agent") {
+				continueRetriedReply(failedReply, turnId);
+			}
 			const target = currentAssistant(turnId);
 			if (m.usage) target.usages = [...(target.usages ?? []), m.usage];
 			if (target.timestamp === undefined && m.timestamp !== undefined) target.timestamp = m.timestamp;

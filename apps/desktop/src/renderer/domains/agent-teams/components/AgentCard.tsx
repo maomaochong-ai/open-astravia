@@ -23,7 +23,7 @@ export interface AgentCardProps {
 	readonly onRemove?: () => void;
 }
 
-/** 智能体卡片：智能体中心与团队花名册共用同一套视觉。 */
+/** 专家卡片：专家团与团队花名册共用同一套视觉。 */
 export function AgentCard({
 	agent,
 	blueprint,

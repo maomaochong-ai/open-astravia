@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Fragment, useState } from "react";
 import { RemoteRelayDialog } from "./RemoteRelayDialog";
 import type { RemotePairingSettingsModel } from "./useRemotePairingSettingsModel";
+import { useSettingsPageHeader } from "./useSettingsPageHeader";
 
 /**
  * A code shown the way it is typed on the phone: each `-`-separated group in one box,
@@ -21,7 +22,7 @@ function CodeBoxes({ label, value }: { label: string; value: string }): JSX.Elem
 					{groups.map((group, groupIndex) => (
 						<Fragment key={groupIndex}>
 							{groupIndex > 0 ? <span className="h-0.5 w-3 rounded-full bg-muted-foreground/50" /> : null}
-							<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
+							<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg bg-card">
 								{[...group].map((char, index) => (
 									<span
 										key={index}
@@ -56,7 +57,7 @@ function PreparingQr({ label }: { label: string }): JSX.Element {
 	return (
 		<div
 			role="status"
-			className="relative flex h-full w-full flex-col items-center justify-center rounded-2xl border border-border bg-card px-6 text-center"
+			className="relative flex h-full w-full flex-col items-center justify-center rounded-2xl bg-card px-6 text-center"
 		>
 			<QrFrameMarks />
 			<span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -88,14 +89,14 @@ function PreparingCodes({ codeLabel, passwordLabel }: { codeLabel: string; passw
 			<div className="flex flex-col">
 				<div className="text-[11px] text-muted-foreground">{codeLabel}</div>
 				<div className="mt-1.5 flex items-center gap-2" aria-hidden="true">
-					<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
+					<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg bg-card">
 						<PlaceholderGlyph />
 						<PlaceholderGlyph />
 						<PlaceholderGlyph />
 						<PlaceholderGlyph />
 					</span>
 					<span className="h-0.5 w-3 rounded-full bg-muted-foreground/50" />
-					<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
+					<span className="flex h-11 divide-x divide-border overflow-hidden rounded-lg bg-card">
 						<PlaceholderGlyph />
 						<PlaceholderGlyph />
 						<PlaceholderGlyph />
@@ -106,7 +107,7 @@ function PreparingCodes({ codeLabel, passwordLabel }: { codeLabel: string; passw
 			<div className="flex flex-col">
 				<div className="text-[11px] text-muted-foreground">{passwordLabel}</div>
 				<div
-					className="relative mt-1.5 flex h-11 items-center self-start rounded-lg border border-border bg-card pr-[calc(1rem-0.3em)] pl-4"
+					className="relative mt-1.5 flex h-11 items-center self-start rounded-lg bg-card pr-[calc(1rem-0.3em)] pl-4"
 					aria-hidden="true"
 				>
 					<span className="invisible font-mono text-[20px] font-semibold tracking-[0.3em]">000000</span>
@@ -246,7 +247,7 @@ function PairingPanel({ model }: { model: RemotePairingSettingsModel }): JSX.Ele
 								<CodeBoxes label={labels.pairing.code} value={code.code} />
 								<div className="flex flex-col">
 									<dt className="text-[11px] text-muted-foreground">{labels.pairing.password}</dt>
-									<dd className="mt-1.5 flex h-11 items-center self-start rounded-lg border border-border bg-card pr-[calc(1rem-0.3em)] pl-4 font-mono text-[20px] font-semibold tracking-[0.3em] text-foreground select-all">
+									<dd className="mt-1.5 flex h-11 items-center self-start rounded-lg bg-card pr-[calc(1rem-0.3em)] pl-4 font-mono text-[20px] font-semibold tracking-[0.3em] text-foreground select-all">
 										{code.password}
 									</dd>
 								</div>
@@ -254,7 +255,7 @@ function PairingPanel({ model }: { model: RemotePairingSettingsModel }): JSX.Ele
 						) : code?.status === "preparing" ? (
 							<PreparingCodes codeLabel={labels.pairing.code} passwordLabel={labels.pairing.password} />
 						) : (
-							<div className="flex h-[144px] flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card px-4 text-center text-[12px] leading-relaxed text-muted-foreground">
+							<div className="flex h-[144px] flex-col items-center justify-center gap-3 rounded-xl bg-card px-4 text-center text-[12px] leading-relaxed text-muted-foreground">
 								<p>{codeStatus}</p>
 								{pairing.canCreate ? (
 									<Button size="sm" variant="field" disabled={model.busy} onClick={model.actions.createInvite}>
@@ -358,10 +359,9 @@ function Row({
 export function RemotePairingSettingsView({ model }: { model: RemotePairingSettingsModel }): JSX.Element {
 	const [relayOpen, setRelayOpen] = useState(false);
 	const { labels } = model;
+	useSettingsPageHeader({ title: labels.title, description: labels.description });
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-12">
-			<h1 className="text-[20px] font-bold text-foreground">{labels.title}</h1>
-			<p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{labels.description}</p>
 
 			{model.error ? (
 				<div role="alert" className="mt-5 rounded-xl bg-destructive/10 px-4 py-3 text-[12px] text-destructive">

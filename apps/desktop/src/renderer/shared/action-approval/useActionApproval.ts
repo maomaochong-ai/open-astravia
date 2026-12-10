@@ -1,6 +1,7 @@
 import type { DesktopActionApprovalRequest, DesktopActionJsonValue } from "@preload/api.js";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import {
 	actionApprovalStateAtom,
 	beginActionApprovalResponseAtom,
@@ -21,6 +22,7 @@ export interface ActiveActionApproval {
 }
 
 export function useActionApproval(presentation: string): ActiveActionApproval | null {
+	const { t } = useTranslation("common");
 	const state = useAtomValue(actionApprovalStateAtom);
 	const registerPresenter = useSetAtom(registerActionApprovalPresenterAtom);
 	const beginResponse = useSetAtom(beginActionApprovalResponseAtom);
@@ -59,11 +61,11 @@ export function useActionApproval(presentation: string): ActiveActionApproval | 
 					const message = error instanceof Error ? error.message : String(error);
 					failResponse({
 						approvalId: request.approvalId,
-						error: `提交审批结果失败：${message}`,
+						error: t("actionApproval.respondFailed", { message }),
 					});
 				});
 		},
-		[beginResponse, completeResponse, failResponse, request],
+		[beginResponse, completeResponse, failResponse, request, t],
 	);
 
 	if (!request || targetPresentation !== presentation) return null;

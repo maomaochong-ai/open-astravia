@@ -6,6 +6,7 @@
 		"saved": "View {{count}} Q&A notes",
 		"close": "Close note",
 		"contextHint": "Uses the text conversation up to this message. This separate discussion does not affect the main conversation. Q&A is saved automatically.",
+		"historyHint": "All Q&A notes saved in this conversation. Open one to keep asking.",
 		"source": "Back to source message",
 		"sourceUnavailable": "The source message is not in the current branch. Saved notes are still available.",
 		"question": "Your question",
@@ -476,6 +477,13 @@
 		"remoteBadge": "Remote"
 	},
 	"contextRing": {
+		"hint": {
+			"title": "Context",
+			"used": "{{tokens}} / {{window}} tokens",
+			"unknown": "Window {{window}}, usage unknown",
+			"compacting": "Compacting context…",
+			"openDetails": "See breakdown"
+		},
 		"tooltip": {
 			"compacting": "Compacting context...",
 			"unknown": "Context window {{window}} (usage unknown)",
@@ -484,6 +492,12 @@
 		},
 		"details": {
 			"title": "Context composition (latest call)",
+			"description": "What the last call sent to the model, grouped by source. Open a group to see each item.",
+			"model": "Model",
+			"stageTitle": "Context composition",
+			"close": "Close",
+			"sessionCost": "Estimated cost of this chat",
+			"sessionCostHint": "Estimated from the prices configured per model; calls on a model without a price are not counted",
 			"actual": "Actual input",
 			"section": "Section",
 			"category": "Category",
@@ -623,7 +637,8 @@
 			"queueLabel": "Queued",
 			"queuePaused": "Last turn was interrupted — queued messages are on hold",
 			"queuePausedDesc": "Paused · {{count}} queued",
-			"queueRecall": "Edit in composer",
+			"queueEdit": "Recall & edit",
+			"queueEditOverwriteBody": "The input already has content. Recalling this queued message will replace your draft.",
 			"queueResume": "Resume sending",
 			"queueSendNow": "Send now"
 		},
@@ -703,6 +718,9 @@
 	},
 	"messageList": {
 		"scrollToBottom": "Scroll to bottom",
+		"actionFailed": "Something went wrong. Please try again.",
+		"forkFailed": "Failed to fork session. Please try again.",
+		"forkOpenFailed": "The fork was created, but it could not be opened.",
 		"userMessage": {
 			"seeScreenshots": "See the screenshots",
 			"seeAttachments": "See the attachments",
@@ -754,6 +772,10 @@
 		},
 		"navigation": {
 			"title": "Questions",
+			"description": "Pick one to jump to that question; you can search by content.",
+			"totalLabel": "Total",
+			"currentLabel": "Current",
+			"current": "#{{turnNumber}}",
 			"count": "{{count}}",
 			"open": "View questions",
 			"scrollToolsLeft": "Scroll tools left",
@@ -767,6 +789,8 @@
 		},
 		"tokenUsage": {
 			"trigger": "View token usage",
+			"description": "Tokens sent to the model and its replies. Cache hits cost less and come back faster.",
+			"close": "Close",
 			"sessionTitle": "Session tokens",
 			"messageTitle": "Current message tokens",
 			"scopeLabel": "Token usage scope",
@@ -775,6 +799,8 @@
 			"modelCalls": "{{count}} model calls",
 			"total": "Total",
 			"prompt": "Prompt tokens",
+			"cost": "Estimated cost",
+			"costHint": "Estimated from the prices configured per model; calls without a price are not counted",
 			"uncachedInput": "Input",
 			"output": "Output",
 			"cacheRead": "Cache hit",
@@ -1022,20 +1048,20 @@
 			"description": "Pick the project this session belongs to. Files, commands and search then run in that project's folder."
 		},
 		"agentSelector": {
-			"clear": "No agent",
-			"searchPlaceholder": "Search teams and agents",
-			"empty": "No matching teams or agents",
+			"clear": "No expert",
+			"searchPlaceholder": "Search teams and experts",
+			"empty": "No matching teams or experts",
 			"loading": "Loading…",
 			"error": "Failed to load the list",
 			"invalid": "This team is no longer available. Choose another team.",
-			"agentInvalid": "This agent is no longer available. Choose another one.",
+			"agentInvalid": "This expert is no longer available. Choose another one.",
 			"retry": "Retry",
 			"memberCount": "{{count}} members",
 			"groupTeams": "Teams",
-			"groupAgents": "Agents",
-			"pick": "Switch agent",
-			"pickTitle": "Pick a team or a single agent for this task",
-			"switchTitle": "Switch the team or agent for this session",
+			"groupAgents": "Experts",
+			"pick": "Switch expert",
+			"pickTitle": "Pick a team or a single expert for this task",
+			"switchTitle": "Switch the team or expert for this session",
 			"close": "Close"
 		}
 	},
@@ -1126,6 +1152,8 @@
 		"unavailableNotice": "This session's file is damaged and can't be opened. You can delete it from its context menu."
 	},
 	"sessionOpenFailed": {
+		"allProvidersDisabled": "All configured model providers are currently disabled. Enable one in Settings or add a new provider.",
+		"invalidModelConfig": "Configured model providers have invalid settings, so no model is available: {{reason}}",
 		"noModel": "No model is available. Add a model provider in Settings, or connect Astravia in Magpie.",
 		"openModelSettings": "Set up models",
 		"title": "Couldn't open the conversation"
@@ -1362,5 +1390,10 @@
 		"budget": "These screenshots are too large to send together. Remove some and try again.",
 		"hint": "Hover to highlight, click to select, or drag with the left mouse button to draw a region. Escape cancels.",
 		"changed": "The page changed. Select the target again."
+	},
+	"toolSearch": {
+		"activated": "Activated {{count}} tool(s) — callable from now on",
+		"alreadyActive": "Already available ({{count}})",
+		"empty": "No tools matched ({{count}} tool(s) in the index)."
 	}
 }

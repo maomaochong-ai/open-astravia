@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { createStore } from "jotai";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	filePreviewAtom,
 	filePreviewContextReadonlyAtom,
@@ -70,5 +70,65 @@ describe("openReferencedFileAtom", () => {
 			items: [{ name: "other.md", path: referenced }],
 			index: 0,
 		});
+	});
+});
+
+/**
+ * 打开/关闭内嵌预览只动文件卡的临时宽度：用户自己拖出来的面板宽度、以及它落盘的记录都不该变。
+ * 以前点一下文件就把全局宽度改成「拉满」并落盘，关掉又改回默认，面板宽度会被来回拽动。
+ */
+describe("内嵌预览的宽度", () => {
+	function installStorage(): void {
+		const store = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			clear: () => store.clear(),
+			getItem: (key: string) => store.get(key) ?? null,
+			removeItem: (key: string) => void store.delete(key),
+			setItem: (key: string, value: string) => void store.set(key, value),
+		});
+	}
+
+	beforeEach(() => {
+		installStorage();
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200, writable: true });
+	});
+
+	async function panel() {
+		vi.resetModules();
+		const activity = await import("./activity-atoms");
+		const preview = await import("./file-preview-atoms");
+		const store = createStore();
+		store.set(activity.setActivityPanelWidthTabAtom, "file");
+		store.set(activity.activityPanelWidthAtom, 360);
+		return { activity, preview, store, width: () => store.get(activity.activityPanelWidthAtom) };
+	}
+
+	it("点开预览只借文件卡拉满，关掉后回到用户自己定的宽度", async () => {
+		const { activity, preview, store, width } = await panel();
+		expect(width()).toBe(360);
+
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+		expect(width()).toBe(activity.activityPanelMaxWidth(1200));
+
+		// 切走再切回来时必须还是用户宽度：临时宽度不落盘。
+		store.set(activity.setActivityPanelWidthTabAtom, "todo");
+		store.set(activity.setActivityPanelWidthTabAtom, "file");
+		expect(width()).toBe(360);
+
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+		store.set(preview.closeInlineFilePreviewAtom);
+		expect(width()).toBe(360);
+	});
+
+	it("用户把面板拖宽到阈值以上时，关掉预览仍会收回默认宽度（否则宽度驱动会立刻重开）", async () => {
+		const { activity, preview, store, width } = await panel();
+		store.set(activity.setActivityPanelWidthTabAtom, "file");
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+		// 用户亲手拖动压过临时宽度。
+		store.set(activity.activityPanelWidthAtom, 700);
+		expect(width()).toBe(700);
+
+		store.set(preview.closeInlineFilePreviewAtom);
+		expect(width()).toBe(activity.ACTIVITY_PANEL_DEFAULT_WIDTH);
 	});
 });

@@ -48,6 +48,13 @@ export function projectConversationAgentMessage(input: {
 		phase,
 		text: message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""),
 		blocks: projectAssistantMessageBlocks(message, messageId, toolStatus),
+		// 持久化的消息自带 usage：不带过来，历史与团队回复的底部就少掉「Token 用量」按钮，
+		// 于是同一条回复在实时流里是三个按钮、重开或团队里只剩复制。
+		...(message.usage ? { usages: [message.usage] } : {}),
+		// 结束时间：气泡底部的「相对时间」按钮要求 endedAt 存在。持久化消息本身没有这一项，
+		// 但一条已经结束的 assistant 回复，其结束时间就是它自己的时间戳——补齐之后团队回复与
+		// 重开的历史会话才会和实时流一样有「复制 / Token 用量 / 相对时间」三个按钮。
+		endedAt: timestamp ?? message.timestamp,
 	});
 	for (const execution of executions.filter((item) => item.messageId === messageId)) {
 		const hasCall = projected.blocks.some(

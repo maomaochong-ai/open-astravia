@@ -20,7 +20,7 @@
 			"batchTasks": "Batch Tasks",
 			"knowledge": "Knowledge",
 			"skills": "Capabilities",
-			"agents": "Agents",
+			"agents": "Experts",
 			"plugins": "Plugins",
 			"modelSettings": "Model Settings",
 			"agentSettings": "Agent Settings",
@@ -235,9 +235,9 @@
 		"failedTitle": "Could not create project"
 	},
 	"update": {
-		"newVersion": "New version {{version}} available — click to download in the background",
+		"newVersion": "New version {{version}} available — click to update",
 		"downloading": "Downloading {{version}} ({{pct}}%)",
-		"ready": "Update {{version}} is ready — click to restart",
+		"ready": "Update {{version}} is ready — click to finish",
 		"checkFailed": "Update check failed, click to retry"
 	},
 	"tabPicker": {

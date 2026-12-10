@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import { resolvePluginText } from "@astravia-org/plugin-sdk";
 import type { AppMonitorResourceOperation } from "../../preload/api-types/app-monitor.js";
@@ -25,12 +25,17 @@ import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { getAppLanguage } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
-import { findOwningMarketPackageEntry, resolveSkillOrigin, shouldListSkill } from "./skill-list-policy.js";
+import { shouldListSkill } from "./skill-list-policy.js";
 import { buildPluginSkillSources, findPluginSkillSource, resolvePluginSkillPresentation } from "./skill-provenance.js";
 
 const skillsLog = getAppLogger("skills");
 const skillsBaseDir = join(getAstraviaHomePath(), "skills");
 const manifestPath = join(getAstraviaHomePath(), "skills-manifest.json");
+
+function isManagedSkillFile(filePath: string): boolean {
+	const path = relative(skillsBaseDir, filePath);
+	return path !== "" && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
 
 export type InstalledSkillType = "skill";
 
@@ -169,20 +174,16 @@ export class SkillService {
 		const pluginSources = buildPluginSkillSources(skillPathContributions, pluginIconById);
 		const language = getAppLanguage();
 		const listed = skills
-			.filter((skill) => {
-				if (isBuiltinSkillFile(skill.filePath)) return builtinManifest[skill.name]?.enabled ?? false;
-				// 组合包内的成员技能不在清单里，按包的位置归到所属包（见 findOwningMarketPackageEntry）。
-				const entry = manifest[skill.name] ?? findOwningMarketPackageEntry(skill.filePath, skillsBaseDir, manifest);
-				// 过滤也要看清单里的真实来源：扫描器只报目录类型（通常 `path`），
-				// 拿它判断「市场装的技能是否停用」会漏掉停用状态。
-				return shouldListSkill({ name: skill.name, source: entry?.source ?? skill.source }, entry);
-			})
-			.map((skill): ListedSkill => {
+			.map((skill) => {
 				const isBuiltin = isBuiltinSkillFile(skill.filePath);
 				const builtinEntry = isBuiltin ? builtinManifest[skill.name] : undefined;
-				// 自己的清单条目负责展示文案；`owner` 只是组合包成员的归属，只决定来源 / 启停 / 分组。
-				const entry = isBuiltin ? undefined : manifest[skill.name];
-				const owner = entry ? undefined : findOwningMarketPackageEntry(skill.filePath, skillsBaseDir, manifest);
+				const entry = !isBuiltin && isManagedSkillFile(skill.filePath) ? manifest[skill.name] : undefined;
+				return { skill, isBuiltin, builtinEntry, entry };
+			})
+			.filter(({ skill, isBuiltin, builtinEntry, entry }) =>
+				isBuiltin ? builtinEntry?.enabled : shouldListSkill(skill, entry),
+			)
+			.map(({ skill, isBuiltin, builtinEntry, entry }): ListedSkill => {
 				const pluginSource = isBuiltin ? undefined : findPluginSkillSource(skill.filePath, pluginSources);
 				const sourcePlugin = pluginSource ? pluginById.get(pluginSource.pluginId) : undefined;
 				const presentation =
@@ -223,14 +224,12 @@ export class SkillService {
 					description: isBuiltin
 						? (builtinSkillText(skill.name, "description", builtinEntry?.description) ?? skill.description)
 						: (entry?.source === "market" ? entry.marketDescription : entry?.description) || skill.description,
-					// 来源与 provenance 都按「谁装的」判定（见 resolveSkillOrigin）。
-					...resolveSkillOrigin({
-						builtin: isBuiltin,
-						...(pluginSource ? { pluginId: pluginSource.pluginId } : {}),
-						manifestEntry: entry ?? owner,
-						scannedSource: skill.source,
-						...(skill.provenance ? { scannedProvenance: skill.provenance } : {}),
-					}),
+					source: isBuiltin ? "builtin" : pluginSource ? "plugin" : skill.source,
+					provenance: isBuiltin
+						? { kind: "builtin", providerId: "vetta" }
+						: pluginSource
+							? { kind: "provided", providerType: "plugin", providerId: pluginSource.pluginId }
+							: (skill.provenance ?? { kind: "native", scope: skill.source }),
 					...(presentation ? { presentation } : {}),
 					...(pluginSource ? { sourcePluginId: pluginSource.pluginId } : {}),
 					type: "skill",

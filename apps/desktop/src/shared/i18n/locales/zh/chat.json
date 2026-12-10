@@ -6,6 +6,7 @@
 		"saved": "查看 {{count}} 条问答批注",
 		"close": "关闭批注",
 		"contextHint": "参考截至此处的文字对话，单独讨论，不影响主对话。问答自动保存。",
+		"historyHint": "这个对话里保存的全部问答批注，点开一条可以接着追问。",
 		"source": "回到原消息",
 		"sourceUnavailable": "原消息不在当前分支中，仍可查看已保存的批注。",
 		"question": "你的问题",
@@ -476,6 +477,13 @@
 		"remoteBadge": "远程"
 	},
 	"contextRing": {
+		"hint": {
+			"title": "上下文",
+			"used": "{{tokens}} / {{window}} tokens",
+			"unknown": "窗口 {{window}}，用量未知",
+			"compacting": "正在压缩上下文…",
+			"openDetails": "查看构成"
+		},
 		"tooltip": {
 			"compacting": "正在压缩上下文...",
 			"unknown": "上下文窗口 {{window}}（使用量未知）",
@@ -484,6 +492,12 @@
 		},
 		"details": {
 			"title": "上下文构成（最近一次调用）",
+			"description": "最近一次调用发给模型的内容，按来源分组。点一组可以看到里面每一项。",
+			"model": "模型",
+			"stageTitle": "上下文构成",
+			"close": "关闭",
+			"sessionCost": "本会话估算花费",
+			"sessionCostHint": "按模型配置的单价估算，未配置单价的调用不计入",
 			"actual": "实际输入",
 			"section": "区块",
 			"category": "分类",
@@ -623,7 +637,8 @@
 			"queueLabel": "队列",
 			"queuePaused": "上一轮已中断，排队消息暂停发送",
 			"queuePausedDesc": "已暂停 · {{count}} 条待发",
-			"queueRecall": "撤回到输入框",
+			"queueEdit": "撤回修改",
+			"queueEditOverwriteBody": "输入框中已有内容。撤回这条排队消息进行修改将覆盖当前草稿。",
 			"queueResume": "继续发送",
 			"queueSendNow": "立即发送"
 		},
@@ -703,6 +718,9 @@
 	},
 	"messageList": {
 		"scrollToBottom": "滚动到底部",
+		"actionFailed": "操作失败，请重试",
+		"forkFailed": "分叉会话失败，请重试",
+		"forkOpenFailed": "分叉已创建，但打开失败",
 		"userMessage": {
 			"seeScreenshots": "请看截图",
 			"seeAttachments": "请看附件",
@@ -754,6 +772,10 @@
 		},
 		"navigation": {
 			"title": "提问",
+			"description": "挑一条跳到那次提问；可以按内容搜索。",
+			"totalLabel": "共",
+			"currentLabel": "当前",
+			"current": "第 {{turnNumber}} 条",
 			"count": "{{count}}",
 			"open": "查看提问",
 			"close": "关闭提问目录",
@@ -765,6 +787,8 @@
 		},
 		"tokenUsage": {
 			"trigger": "查看 Token 用量",
+			"description": "发给模型和模型回复的 Token。命中缓存的部分计价更低、回得更快。",
+			"close": "关闭",
 			"sessionTitle": "会话 Token",
 			"messageTitle": "当前消息 Token",
 			"scopeLabel": "Token 统计范围",
@@ -773,6 +797,8 @@
 			"modelCalls": "{{count}} 次模型调用",
 			"total": "总计",
 			"prompt": "Prompt Token",
+			"cost": "估算花费",
+			"costHint": "按模型配置的单价估算，未配置单价的调用不计入",
 			"uncachedInput": "输入",
 			"output": "输出",
 			"cacheRead": "缓存命中",
@@ -1020,20 +1046,20 @@
 			"description": "选择本次会话所属的项目；选中后文件、命令与搜索都在该项目目录下进行。"
 		},
 		"agentSelector": {
-			"clear": "不指定智能体",
-			"searchPlaceholder": "搜索团队或智能体",
-			"empty": "没有匹配的团队或智能体",
+			"clear": "不指定专家",
+			"searchPlaceholder": "搜索团队或专家",
+			"empty": "没有匹配的团队或专家",
 			"loading": "正在加载…",
 			"error": "列表加载失败",
 			"invalid": "这个团队已不可用，请选择其他团队",
-			"agentInvalid": "这个智能体已不可用，请重新选择",
+			"agentInvalid": "这个专家已不可用，请重新选择",
 			"retry": "重试",
 			"memberCount": "{{count}} 位成员",
 			"groupTeams": "团队",
-			"groupAgents": "智能体",
-			"pick": "切换智能体",
-			"pickTitle": "指定一个团队或单个智能体来完成这次任务",
-			"switchTitle": "更换本次会话的团队或智能体",
+			"groupAgents": "专家",
+			"pick": "切换专家",
+			"pickTitle": "指定一个团队或单个专家来完成这次任务",
+			"switchTitle": "更换本次会话的团队或专家",
 			"close": "关闭"
 		}
 	},
@@ -1124,6 +1150,8 @@
 		"unavailableNotice": "这个会话的文件已经损坏，打不开。可以在它的右键菜单里删除。"
 	},
 	"sessionOpenFailed": {
+		"allProvidersDisabled": "已配置的模型服务商当前均已停用。请在设置里启用至少一个服务商，或添加新的模型服务商。",
+		"invalidModelConfig": "已配置的模型服务商存在无效项，当前没有可用模型：{{reason}}",
 		"noModel": "没有可用的模型。可以在设置里添加模型服务商，或在 Magpie 里接入 Astravia。",
 		"openModelSettings": "去配置模型",
 		"title": "打不开这个对话"
@@ -1360,5 +1388,10 @@
 		"budget": "截图总体积过大，请移除部分截图后重试。",
 		"hint": "悬停高亮元素，单击选中，按住左键拖动框选区域，按 Esc 取消。",
 		"changed": "页面已变化，请重新选择目标。"
+	},
+	"toolSearch": {
+		"activated": "已加载 {{count}} 个工具，现在可以直接调用",
+		"alreadyActive": "本来就可调用（{{count}}）",
+		"empty": "没有匹配的工具（索引里共 {{count}} 个延后工具）。"
 	}
 }

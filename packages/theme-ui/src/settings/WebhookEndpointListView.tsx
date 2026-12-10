@@ -63,7 +63,7 @@ export function WebhookEndpointListView({
 							type="button"
 							onClick={() => onTest(endpoint.id)}
 							disabled={testingId === endpoint.id}
-							className="whitespace-nowrap rounded-md border border-input bg-secondary px-2.5 py-1 text-[11px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+							className="whitespace-nowrap rounded-md bg-muted px-2.5 py-1 text-[11px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
 							title={labels.test}
 						>
 							{testingId === endpoint.id ? labels.testing : labels.test}

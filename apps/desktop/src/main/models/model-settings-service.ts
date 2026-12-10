@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAstraviaHomePath } from "@astravia/action-rpc";
+import { getAgentDir } from "@astravia/coding-agent/config";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import type {
 	ModelConfigSnapshot,
@@ -73,7 +73,12 @@ export interface ModelSettingsServiceOptions {
 	readonly onConfigChanged?: (providerIds: readonly string[]) => void;
 }
 
-export const MODELS_CONFIG_PATH = join(getAstraviaHomePath(), "agent", "models.json");
+/** 与运行时模型注册表共用同一路径解析（尊重 ASTRAVIA_CODING_AGENT_DIR / ASTRAVIA_HOME）。 */
+export function getModelsConfigPath(): string {
+	return join(getAgentDir(), "models.json");
+}
+
+export const MODELS_CONFIG_PATH = getModelsConfigPath();
 const DEFAULT_MODELS_CONFIG: ModelsConfig = { providers: {} };
 export const MASKED_MODEL_API_KEY = "***";
 
@@ -95,7 +100,7 @@ export function readModelsConfigSync(): ModelsConfig {
 export function readModelsConfigFileSync(): ModelsConfig | null {
 	let raw: string;
 	try {
-		raw = readFileSync(MODELS_CONFIG_PATH, "utf8");
+		raw = readFileSync(getModelsConfigPath(), "utf8");
 	} catch {
 		return { providers: {} };
 	}
@@ -119,7 +124,7 @@ export async function readModelsConfig(): Promise<ModelsConfig> {
 }
 
 export async function writeModelsConfig(config: ModelsConfig): Promise<void> {
-	atomicWriteJSON(MODELS_CONFIG_PATH, stripLegacyPeripheralFields(config));
+	atomicWriteJSON(getModelsConfigPath(), stripLegacyPeripheralFields(config));
 }
 
 function maskSecret(value: string | undefined): string | undefined {

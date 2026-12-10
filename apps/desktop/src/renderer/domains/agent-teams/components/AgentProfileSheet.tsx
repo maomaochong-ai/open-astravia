@@ -14,7 +14,7 @@ import { AgentProfileEditor, type AgentProfileTab } from "./AgentProfileEditor";
 export interface AgentProfileSheetProps {
 	readonly open: boolean;
 	readonly mode: "create" | "edit";
-	/** 编辑既有智能体时给出档案；创建时为空，浮层内部起草一份未落盘的草稿。 */
+	/** 编辑既有专家时给出档案；创建时为空，浮层内部起草一份未落盘的草稿。 */
 	readonly agent?: AgentProfile;
 	readonly blueprints: readonly AgentBlueprint[];
 	/** 解析提供方与角色名用；缺省视为没有任何扩展在位。 */
@@ -22,14 +22,14 @@ export interface AgentProfileSheetProps {
 	readonly capabilities: readonly AgentCapabilityOption[];
 	readonly onClose: () => void;
 	readonly onExited?: () => void;
-	/** 落盘成功后通知外层刷新依赖该智能体的团队视图。 */
+	/** 落盘成功后通知外层刷新依赖该专家的团队视图。 */
 	readonly onSaved: () => void;
 	readonly onPreview: (agentId: string) => Promise<AgentProfileUpdateImpact>;
 	readonly onSave: (
 		agent: AgentProfile,
 		input: AgentProfileEditInput,
 	) => Promise<{ updated: AgentProfile; impact: AgentProfileUpdateImpact }>;
-	/** 创建模式必填：确认创建时把草稿写入智能体库。 */
+	/** 创建模式必填：确认创建时把草稿写入专家库。 */
 	readonly onCreate?: (input: AgentProfileEditInput) => Promise<AgentProfile | undefined>;
 	/** 省略时底部不出现删除入口。 */
 	readonly onDelete?: () => void;
@@ -41,7 +41,7 @@ const SHEET_TABS = [
 	{ id: "abilities", labelKey: "center.tabAbilities", icon: "icon-[solar--bolt-circle-linear]" },
 ] as const;
 
-/** 智能体档案抽屉：与能力详情共用同一枚抽屉壳，表单主体复用 `AgentProfileEditor`。 */
+/** 专家档案抽屉：与能力详情共用同一枚抽屉壳，表单主体复用 `AgentProfileEditor`。 */
 export function AgentProfileSheet({
 	open,
 	mode,
@@ -235,7 +235,7 @@ async function previewNoop(): Promise<AgentProfileUpdateImpact> {
 	return { agentProfileId: "", teamIds: [], teamNames: [] };
 }
 
-/** 创建模式下的未落盘草稿：确认创建时才写入智能体库。 */
+/** 创建模式下的未落盘草稿：确认创建时才写入专家库。 */
 function buildDraftAgent(blueprints: readonly AgentBlueprint[]): AgentProfile | undefined {
 	const blueprint = blueprints[0];
 	if (!blueprint) return undefined;

@@ -107,4 +107,14 @@ describe("createSessionApi trace propagation", () => {
 			limit: 20,
 		});
 	});
+
+	it("exposes recall of a queued message as its own channel", async () => {
+		const invoke = vi.fn(async () => ({ id: "m1", text: "hello" }));
+		const ipc = { invoke } as unknown as IpcRenderer;
+		const session = createSessionApi(ipc).session;
+
+		await session.recallQueuedMessage("session-1", "m1");
+
+		expect(invoke).toHaveBeenCalledWith("astravia:session:queue-recall", "session-1", "m1");
+	});
 });

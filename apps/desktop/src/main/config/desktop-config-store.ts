@@ -30,6 +30,8 @@ export interface ExperimentalConfig {
 	promptPrediction?: boolean;
 	/** 适配通用 Agent Skill。缺省开。 */
 	agentSkills?: boolean;
+	/** 按需加载工具：非核心工具只留索引。缺省开。 */
+	deferredTools?: boolean;
 }
 
 /** Agent 图片生成 Provider 偏好；未设置时沿用内置 Provider 优先策略。 */

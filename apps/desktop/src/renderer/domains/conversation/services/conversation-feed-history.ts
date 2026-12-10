@@ -25,7 +25,10 @@ export function mergeHistorySnapshot(
 	const incomingIds = new Set(incoming.map((item) => item.id));
 	const merged = incoming.map((durable) => {
 		const current = currentById.get(durable.id);
-		return current ? mergeDurableItem(current, durable, state.activeTurnId) : durable;
+		if (!current) return durable;
+		// A reply waiting for an automatic retry stays in progress; history only holds the failed attempt.
+		if (current.id === state.awaitingRetry?.id) return current;
+		return mergeDurableItem(current, durable, state.activeTurnId);
 	});
 
 	const localsAfter = new Map<string | null, ChatConversationItem[]>();
@@ -78,6 +81,8 @@ export function mergeAppendedHistory(
 		const durable = byId.get(item.id);
 		if (!durable) return item;
 		seen.add(item.id);
+		// 等待自动重试的回复保持进行中：增量里只有失败那一次，合进来会把它改回失败。
+		if (item.id === state.awaitingRetry?.id) return item;
 		return mergeDurableItem(item, durable, state.activeTurnId);
 	});
 	// 新条目保持 incoming 的相对顺序，追加到最后一条持久条目之后。

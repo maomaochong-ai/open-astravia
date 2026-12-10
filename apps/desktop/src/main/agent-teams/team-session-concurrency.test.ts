@@ -41,7 +41,7 @@ vi.mock("../runtime.js", () => ({ getSharedRuntime: vi.fn() }));
 vi.mock("../ipc/fs.js", () => ({ readDesktopConfig: vi.fn(async () => ({})) }));
 
 describe("Team member concurrency", () => {
-	// 装机团队的队长是插件智能体，注册表空着就取不到人设。
+	// 装机团队的队长是插件专家，注册表空着就取不到人设。
 	beforeEach(() => registerPresetPluginBlueprints());
 
 	it.each([

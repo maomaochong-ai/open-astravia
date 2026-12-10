@@ -1,12 +1,8 @@
 {
-	"title": "消息中心",
-	"triggerTitle": "消息中心",
-	"tabs": {
-		"all": "全部",
-		"notifications": "通知"
-	},
+	"title": "通知",
+	"openButton": "通知",
+	"openButtonWithUnread": "通知（{{count}} 条未读）",
 	"empty": {
-		"all": "暂无消息",
 		"notifications": "暂无通知"
 	},
 	"notification": {

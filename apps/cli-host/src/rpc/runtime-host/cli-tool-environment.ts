@@ -15,11 +15,21 @@ import {
 	createNodeHostCodingToolEnvironment,
 	createNodeHostSessionCommandEnvironment,
 	createNodePathBoundaryClassifier,
+	createNodePdfTextReader,
 	createNodeSandboxCodingToolEnvironment,
 	createNodeShellEnvironment,
 	getNodeShellCommandPrefix,
 	resolveNodeShell,
 } from "@astravia/runtime-node/coding";
+
+/**
+ * `read` 直读 PDF：文本层优先，扫不动走 OCR。懒建，只影响真的读到 `.pdf` 的那一次调用。
+ */
+let pdfTextReaderLazy: ((absolutePath: string) => Promise<string | null>) | undefined;
+const pdfTextReader = (absolutePath: string): Promise<string | null> => {
+	pdfTextReaderLazy ??= createNodePdfTextReader();
+	return pdfTextReaderLazy(absolutePath);
+};
 
 export interface CliCodingAgentToolEnvironmentOptions {
 	readonly agentDir: string;
@@ -41,7 +51,7 @@ export function createCliCodingAgentToolEnvironmentFactory(
 			editPathPolicy: host.editPathPolicy,
 			writePathPolicy: host.writePathPolicy,
 			configurationSource: context.configurationSource,
-			readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+			readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 		});
 	};
 }
@@ -66,7 +76,7 @@ export function createCliCodingAgentSessionExecutionEnvironmentFactory(
 					editPathPolicy: host.editPathPolicy,
 					writePathPolicy: host.writePathPolicy,
 					configurationSource: context.configurationSource,
-					readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+					readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 				}),
 				...command.registrations,
 			],
@@ -82,7 +92,7 @@ export function createCliCodingAgentSessionExecutionEnvironmentFactory(
 						editPathPolicy: host.editPathPolicy,
 						writePathPolicy: host.writePathPolicy,
 						configurationSource: context.configurationSource,
-						readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+						readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 					}),
 			},
 			dispose: () => command.dispose(),

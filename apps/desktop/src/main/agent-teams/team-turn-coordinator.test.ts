@@ -1,5 +1,6 @@
 import {
 	AGENT_TEAM_SCHEMA_VERSION,
+	type AgentTeamDocument,
 	type AgentTeamExtensionRegistry,
 	type TeamMemberTurnAttempt,
 	type TeamSessionDocument,
@@ -139,7 +140,61 @@ describe("TeamTurnCoordinator", () => {
 		await expect(delegation).rejects.toThrow("stopped");
 		expect(enqueueAssignment).not.toHaveBeenCalled();
 	});
+
+	it("lists member tools by name and label only, so the roster stays small", async () => {
+		const longDescription = "description-".repeat(400);
+		const runtime = {
+			readSessionActiveToolNames: () => ["read", "bash"],
+			readSessionAvailableTools: () =>
+				new Map([
+					["read", { name: "read", label: "read", description: longDescription }],
+					["bash", { name: "bash", label: "bash", description: longDescription }],
+				]),
+		} as unknown as RuntimeHost;
+		const coordinator = new TeamTurnCoordinator({
+			runtime: () => runtime,
+			extensions: {} as AgentTeamExtensionRegistry,
+			collaborationStore: {} as TeamCollaborationStore,
+			sessionState: { get: () => session, values: () => [session] } as unknown as TeamSessionStateRepository,
+			eventHub: { isTurnActive: () => false } as unknown as TeamSessionEventHub,
+			readSession: async () => session,
+			readDocument: async () => rosterDocument,
+			observations: () => undefined,
+			publishSessionUpdated: () => undefined,
+		});
+
+		const serialized = JSON.stringify(await coordinator.listMembers(session.id, "leader-runtime"));
+
+		expect(serialized).not.toContain(longDescription);
+		expect(serialized).toContain('"id":"read"');
+	});
 });
+
+const rosterDocument = {
+	schemaVersion: AGENT_TEAM_SCHEMA_VERSION,
+	revision: 1,
+	agents: [
+		{ id: "profile-leader", name: "Leader", blueprintId: "master", description: "leads", revision: 1 },
+		{ id: "profile-member", name: "Member", blueprintId: "developer", description: "codes", revision: 1 },
+	],
+	teams: [
+		{
+			id: "team",
+			revision: 1,
+			name: "Team",
+			description: "team",
+			leaderMemberId: "leader",
+			members: [
+				{ id: "leader", handle: "leader", binding: { kind: "reference", agentProfileId: "profile-leader" } },
+				{ id: "member", handle: "member", binding: { kind: "reference", agentProfileId: "profile-member" } },
+			],
+			orchestrationPolicyId: "leader-delegates-v1",
+			contextPolicyId: "shared",
+			createdAt: 1,
+			updatedAt: 1,
+		},
+	],
+} as unknown as AgentTeamDocument;
 
 const session: TeamSessionDocument = {
 	schemaVersion: AGENT_TEAM_SCHEMA_VERSION,

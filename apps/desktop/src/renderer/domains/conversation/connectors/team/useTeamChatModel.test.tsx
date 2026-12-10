@@ -14,6 +14,7 @@ import { createStore, Provider } from "jotai";
 import { StrictMode, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEAM_SESSIONS_CHANGED_EVENT } from "../../../../shared/agent-teams/team-session-events";
+import { resetTeamInputWorkSet } from "./team-input-workset";
 import { useTeamChatModel } from "./useTeamChatModel";
 import {
 	createReservedTeamChatSession,
@@ -109,6 +110,8 @@ describe("useTeamChatModel streaming flow", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		// 输入工作集是模块级状态：每个用例从干净的草稿开始。
+		resetTeamInputWorkSet();
 		streamListener = undefined;
 		vi.mocked(waitForCommittedPaint).mockResolvedValue("painted");
 		vi.mocked(loadTeamChatBootstrap).mockResolvedValue({ document, sessions: [] });
@@ -1070,8 +1073,16 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.status).toBe("sending");
 		expect(result.current.model.draft).toBe("the next message");
 		expect(result.current.model.canSend).toBe(false);
+		// 上一轮还没结束时发新消息不能被丢掉：交给 kernel 排队（followUp），
+		// 界面表现与普通会话一致——消息会在这轮结束后按顺序发出。
 		await act(async () => result.current.actions.send());
-		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(1);
+		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(2);
+		expect(window.astravia.agentTeams.sendMessage).toHaveBeenLastCalledWith(
+			baseSession.id,
+			expect.objectContaining({ text: "the next message", streamingBehavior: "followUp" }),
+		);
+		// 排队消息不接管当前 pending：界面仍停在上一轮，等它结束再按顺序执行。
+		expect(result.current.model.status).toBe("sending");
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
 			baseSession.id,
 			expect.objectContaining({ requestId, text: submittedText }),
@@ -1117,19 +1128,16 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.canSend).toBe(false);
 		await act(async () => resolveSend?.(finalSnapshot));
 		expect(result.current.model.status).toBe("ready");
-		expect(result.current.model.canSend).toBe(true);
-		expect(result.current.model.draft).toBe("the next message");
+		// 排队那条消息已经把草稿消费掉，输入框回到空。
+		expect(result.current.model.draft).toBe("");
 		expect(result.current.model.feedItems).toEqual([
 			expect.objectContaining({ kind: "user", text: submittedText }),
 			expect.objectContaining({ kind: "agent", phase: "completed" }),
 		]);
 		vi.mocked(window.astravia.agentTeams.sendMessage).mockResolvedValue(finalSnapshot);
+		// 空草稿再点发送是无操作：排队那条已经在上一轮结束时发出去了。
 		await act(async () => result.current.actions.send());
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(2);
-		expect(window.astravia.agentTeams.sendMessage).toHaveBeenLastCalledWith(
-			baseSession.id,
-			expect.objectContaining({ text: "the next message" }),
-		);
 	});
 
 	it("aborts a team that is still streaming after the send request already resolved", async () => {
@@ -1628,3 +1636,30 @@ function contextCompositionReport(callId: string): ContextCompositionReport {
 		sections: [],
 	};
 }
+
+// 回归：团队模式下把草稿写到一半切到别的会话，回来时文本不能丢。
+// 以前草稿放在组件 state 里，页面卸载即归零，表现是「切走再回来输入框空了」。
+describe("团队输入草稿的跨页面保留", () => {
+	it("卸载后重新挂载仍保留同一团队的草稿", async () => {
+		const first = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(first.result.current.model.status).not.toBe("loading"));
+		act(() => first.result.current.actions.setDraft("写一半的指令"));
+		expect(first.result.current.model.draft).toBe("写一半的指令");
+		first.unmount();
+
+		const second = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(second.result.current.model.status).not.toBe("loading"));
+		expect(second.result.current.model.draft).toBe("写一半的指令");
+	});
+
+	it("不同团队的草稿互不影响", async () => {
+		const first = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(first.result.current.model.status).not.toBe("loading"));
+		act(() => first.result.current.actions.setDraft("A 队的草稿"));
+		first.unmount();
+
+		const other = renderHook(() => useTeamChatModel("another-team", undefined, undefined, false, 0));
+		await waitFor(() => expect(other.result.current.model).toBeDefined());
+		expect(other.result.current.model.draft).toBe("");
+	});
+});

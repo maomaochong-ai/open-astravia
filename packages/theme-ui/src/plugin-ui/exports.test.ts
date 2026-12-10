@@ -10,6 +10,10 @@ import * as pluginUi from "./index";
  * 它们由 `tsc` 的出口面保证，这里只管运行时值。
  */
 const RUNTIME_EXPORTS = [
+	"FileIcon",
+	"FilePreview",
+	"Kbd",
+	"Markdown",
 	"ModelSelectorView",
 	"MultiplierTag",
 	"PROVIDER_ICONS",
@@ -21,6 +25,10 @@ const RUNTIME_EXPORTS = [
 	"SettingHeading",
 	"SettingRow",
 	"SettingSection",
+	"ScrollFade",
+	"StageChoiceCard",
+	"StageDialog",
+	"StageDialogContent",
 ] as const;
 
 describe("plugin-ui export surface", () => {

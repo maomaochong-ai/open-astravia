@@ -98,6 +98,43 @@ export interface ModelSelectorProviderGroup {
 	models: readonly ModelSelectorOptionView[];
 }
 
+/** 「给谁选」左侧一栏的一项：会话默认、某个成员、某个对象。 */
+export interface ModelSelectorTargetItem {
+	readonly id: string;
+	readonly label: string;
+	/** 第二行说明，例如「claude-opus · 中」或「跟随会话默认」。 */
+	readonly detail?: string;
+	readonly icon?: string;
+	/** 头像图片（成员）；给了就不显示 icon。 */
+	readonly avatar?: string;
+	/** 该目标当前指向的模型已不在目录里。 */
+	readonly warning?: boolean;
+	readonly disabled?: boolean;
+}
+
+/**
+ * 左侧「给谁选」栏。团队会话用它区分「会话默认」与各成员；
+ * 没有这份数据时整栏不渲染，单专家会话的菜单一个像素都不变。
+ */
+export interface ModelSelectorTargets {
+	readonly label: string;
+	readonly activeId: string;
+	readonly onSelect: (id: string) => void;
+	readonly sections: readonly {
+		readonly id: string;
+		readonly label?: string;
+		readonly items: readonly ModelSelectorTargetItem[];
+	}[];
+}
+
+/** 触发器的文案覆盖：选择器要显示「已配置」而非某个模型名时用它。 */
+export interface ModelSelectorTriggerOverride {
+	readonly label: string;
+	readonly icon?: string;
+	readonly reasoningLabel?: string;
+}
+
+
 export interface ModelSelectorViewProps {
 	selectedModel?: string;
 	selectedOption: ModelSelectorOptionView | null;
@@ -115,6 +152,11 @@ export interface ModelSelectorViewProps {
 		readonly label: string;
 		readonly onSelect: () => void;
 	};
+	/**
+	 * 菜单展开方向。默认向下；选择器位于页面底部（设置页最后几行）时传 `top`，
+	 * 免得菜单顶出可视区后再被碰撞推回来。
+	 */
+	menuSide?: "top" | "bottom";
 	/** 面板底栏：左侧放权限/模式这类低频入口，右侧放辅助动作。 */
 	footerStart?: ReactNode;
 	footerEnd?: ReactNode;
@@ -134,6 +176,12 @@ export interface ModelSelectorViewProps {
 	refresh?: { onRefresh: () => void; refreshing: boolean; label: string };
 	/** 受控开合：宿主用自己的快捷键（Cmd/Ctrl+P）打开同一面板时传这个。 */
 	open?: boolean;
+	/** 左侧「给谁选」栏；不传则与单专家会话完全一致。 */
+	targets?: ModelSelectorTargets;
+	/** 触发器文案覆盖（例如团队成员全部自定义后显示「已配置」）。 */
+	trigger?: ModelSelectorTriggerOverride;
+	/** 选中模型后不自动关面板：调用方还要在同一个面板里切换「给谁选」。 */
+	keepOpenOnSelect?: boolean;
 }
 
 /** 紧凑行：覆盖 @astravia-org/ui 默认的 px-3 py-2 text-[13px]，让模型多时列表不至于过长。 */
@@ -155,6 +203,7 @@ export function ModelSelectorView({
 	disabled = false,
 	triggerVariant = "inline",
 	emptyOption,
+	menuSide,
 	footerStart,
 	footerEnd,
 	className,
@@ -164,6 +213,9 @@ export function ModelSelectorView({
 	onOpenChange,
 	refresh,
 	open: controlledOpen,
+	targets,
+	trigger,
+	keepOpenOnSelect = false,
 }: ModelSelectorViewProps): JSX.Element {
 	const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
 	const open = controlledOpen ?? uncontrolledOpen;
@@ -275,9 +327,11 @@ export function ModelSelectorView({
 			setSearchQuery("");
 			// 有思考档位时保持打开：用户接下来还要在同一面板里选强度（右栏）。
 			// 没有档位就关掉——此时选中即完成，留着面板只会挡视线。
+			// 「给谁选」的调用方明确要求别关：它还要继续给下一个成员指定。
+			if (keepOpenOnSelect) return;
 			if (menuLevels.length === 0) handleOpenChange(false);
 		},
-		[menuLevels.length, onModelSelect],
+		[handleOpenChange, keepOpenOnSelect, menuLevels.length, onModelSelect],
 	);
 
 	/**
@@ -346,11 +400,17 @@ export function ModelSelectorView({
 					aria-label={ariaLabel}
 					disabled={disabled}
 					variant={triggerVariant}
-					label={selectedOption?.displayName ?? labels.placeholder}
+					label={trigger?.label ?? selectedOption?.displayName ?? labels.placeholder}
 					icon={
-						selectedOption ? groups.find((group) => group.provider === selectedOption.provider)?.icon : undefined
+						trigger
+							? trigger.icon
+							: selectedOption
+								? groups.find((group) => group.provider === selectedOption.provider)?.icon
+								: undefined
 					}
-					reasoningLabel={currentLevel ? labels.levelLabel(currentLevel) : undefined}
+					reasoningLabel={
+						trigger?.reasoningLabel ?? (currentLevel ? labels.levelLabel(currentLevel) : undefined)
+					}
 					className={cn(className, classNames?.trigger)}
 				/>
 			</PopoverTrigger>
@@ -366,6 +426,9 @@ export function ModelSelectorView({
 						forceMount
 						portalContainer={portalContainer}
 						align="start"
+						// 默认向下；放在页面底部（如设置页最后一行）时由调用方要求向上展开，
+						// 否则菜单会顶出可视区、被推到屏幕里再翻回来。
+						side={menuSide ?? "bottom"}
 						// 菜单贴窗口右缘时会被推到边上：留出边距让它整体往左收。
 						collisionPadding={16}
 						className={cn(
@@ -390,6 +453,7 @@ export function ModelSelectorView({
 										ref={panelRef}
 										searchSlot={searchField}
 										groups={groups}
+										{...(targets ? { targets } : {})}
 										selectedModel={selectedModel}
 										revealModelKey={open ? selectedModel : null}
 										currentLevel={currentLevel}

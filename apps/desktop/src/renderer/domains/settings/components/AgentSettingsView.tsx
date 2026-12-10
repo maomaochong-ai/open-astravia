@@ -21,6 +21,7 @@ import { ImageGenerationSettingsSection } from "./ImageGenerationSettingsSection
 import type { ImageGenerationSettingsModel } from "./useImageGenerationSettingsModel";
 import { SessionAssistanceModelRow } from "./SessionAssistanceModelRow";
 import type { SessionAssistanceSettingsModel } from "./useSessionAssistanceSettingsModel";
+import { useSettingsPageHeader } from "./useSettingsPageHeader";
 
 export interface AgentSettingsViewProps {
 	model: AgentSettingsModel;
@@ -59,7 +60,7 @@ function CustomInstructionsDialog({ model }: { model: AgentSettingsModel }): JSX
 					onChange={(event) => model.actions.setCustomPrompt(event.target.value)}
 					placeholder={model.labels.customInstructionsPlaceholder}
 					className={cn(
-						"w-full resize-y rounded-lg border border-border bg-card px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none transition-colors focus:border-primary/50",
+						"w-full resize-y rounded-lg bg-card px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none transition-colors focus:border-primary/50",
 					)}
 					style={{ minHeight: "200px" }}
 				/>
@@ -88,6 +89,7 @@ export function AgentSettingsView({
 	runtimeConfiguration,
 	sessionAssistance,
 }: AgentSettingsViewProps): JSX.Element {
+	useSettingsPageHeader({ title: model.labels.title, action: <SettingsAiAssist tabId="agent" /> });
 	const personaOptions = useMemo(
 		() => model.personas.map((persona) => ({ value: persona.id, label: persona.label })),
 		[model.personas],
@@ -95,10 +97,6 @@ export function AgentSettingsView({
 
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-4">
-			<div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-				<h1 className="text-[20px] font-bold text-foreground">{model.labels.title}</h1>
-				<SettingsAiAssist tabId="agent" />
-			</div>
 
 			<SettingSection
 				title={model.labels.sections.personalization}
@@ -158,9 +156,15 @@ export function AgentSettingsView({
 					<SettingRow
 						title={model.labels.agentSkill}
 						description={model.labels.agentSkillDescription}
-						border={false}
 					>
 						<Switch checked={model.agentSkillsEnabled} onCheckedChange={model.actions.toggleAgentSkills} />
+					</SettingRow>
+					<SettingRow
+						title={model.labels.deferredTools}
+						description={model.labels.deferredToolsDescription}
+						border={false}
+					>
+						<Switch checked={model.deferredToolsEnabled} onCheckedChange={model.actions.toggleDeferredTools} />
 					</SettingRow>
 				</SettingSection>
 			</div>

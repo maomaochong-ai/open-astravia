@@ -22,6 +22,7 @@ const CLEAN_ACTIONS = [
 	{ id: "downloads", kinds: ["npm-cache", "pip-cache"] },
 	{ id: "interface", kinds: ["app-cache"] },
 	{ id: "dependencies", kinds: ["dependencies"] },
+	{ id: "snapshots", kinds: ["turn-snapshot"] },
 ] as const satisfies readonly { id: string; kinds: readonly StorageCandidate["kind"][] }[];
 type CleanActionId = (typeof CLEAN_ACTIONS)[number]["id"];
 

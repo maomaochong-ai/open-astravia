@@ -22,7 +22,7 @@ import { showToast } from "@shared/store/toast-atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/shared/notification-preferences";
+import { DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_NOTIFICATION_SOUND_ID } from "@/shared/notification-preferences";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
 
@@ -41,8 +41,8 @@ export interface GeneralSettingsModel {
 		changeNotificationSoundScope: (scope: NotificationDeliveryScope) => void;
 		changeNotificationSoundVolume: (volume: number) => void;
 		changeNotificationEventSystem: (event: NotificationEventType, enabled: boolean) => void;
-		changeNotificationEventSound: (event: NotificationEventType, soundId: BuiltinNotificationSoundId | null) => void;
-		previewNotificationSound: (soundId?: BuiltinNotificationSoundId) => void;
+		/** 一次选择同时用于三种事件，并立刻试听：选择器本身就是预览。 */
+		changeNotificationSound: (soundId: BuiltinNotificationSoundId) => void;
 	};
 	debugMode: boolean;
 	executionMode: SessionExecutionMode;
@@ -50,8 +50,16 @@ export interface GeneralSettingsModel {
 	labels: GeneralSettingsLabels;
 	notificationsEnabled: boolean;
 	notificationPreferences: DesktopNotificationPreferences;
+	notificationSoundId: BuiltinNotificationSoundId;
+	/** 选择器正在播放的音；`key` 每次都换，重复点同一个音也会重新播。 */
+	notificationSoundPlayback: NotificationSoundPlayback | null;
 	sandboxUnavailableReason: string | null;
 	workspacePath: string;
+}
+
+export interface NotificationSoundPlayback {
+	soundId: BuiltinNotificationSoundId;
+	key: number;
 }
 
 interface GeneralSettingsLabels {
@@ -90,11 +98,12 @@ interface GeneralSettingsLabels {
 	notificationEventFailed: string;
 	notificationEventActionRequired: string;
 	notificationSystemBanner: string;
-	notificationPreview: string;
-	notificationPreviewAction: string;
-	notificationNoSound: string;
+	notificationSoundPicker: string;
+	notificationSoundPickerDescription: string;
+	notificationSoundPickerClose: string;
 	notificationScopes: Record<NotificationDeliveryScope, string>;
 	notificationSounds: Record<BuiltinNotificationSoundId, string>;
+	notificationSoundDescriptions: Record<BuiltinNotificationSoundId, string>;
 	title: string;
 	useSandbox: string;
 	workspaceDescription: string;
@@ -114,6 +123,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	const { reason: sandboxUnavailableReason } = useSandboxAvailability();
 	const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 	const [notificationPreferences, setNotificationPreferences] = useState(DEFAULT_NOTIFICATION_PREFERENCES);
+	const [notificationSoundPlayback, setNotificationSoundPlayback] = useState<NotificationSoundPlayback | null>(null);
 
 	/** 沙盒不可用的统一提示：同一句文案既做选项标题，也做点击后的 toast。 */
 	const notifySandboxUnavailable = useCallback(
@@ -317,9 +327,9 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			notificationEventFailed: t("notificationEventFailed"),
 			notificationEventActionRequired: t("notificationEventActionRequired"),
 			notificationSystemBanner: t("notificationSystemBanner"),
-			notificationPreview: t("notificationPreview"),
-			notificationPreviewAction: t("notificationPreviewAction"),
-			notificationNoSound: t("notificationNoSound"),
+			notificationSoundPicker: t("notificationSoundPicker.title"),
+			notificationSoundPickerDescription: t("notificationSoundPicker.description"),
+			notificationSoundPickerClose: t("notificationSoundPicker.close"),
 			notificationScopes: {
 				"background-only": t("notificationScopeBackground"),
 				"away-from-session": t("notificationScopeAway"),
@@ -327,9 +337,23 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			},
 			notificationSounds: {
 				"soft-chime": t("notificationSoundSoftChime"),
-				"single-bell": t("notificationSoundSingleBell"),
-				"wood-tap": t("notificationSoundWoodTap"),
-				"digital-pulse": t("notificationSoundDigitalPulse"),
+				"warm-tone": t("notificationSoundWarmTone"),
+				"quick-double": t("notificationSoundQuickDouble"),
+				"crisp-drop": t("notificationSoundCrispDrop"),
+				"falling-chime": t("notificationSoundFallingChime"),
+				"crystal-bell": t("notificationSoundCrystalBell"),
+				bounce: t("notificationSoundBounce"),
+				"rising-triad": t("notificationSoundRisingTriad"),
+			},
+			notificationSoundDescriptions: {
+				"soft-chime": t("notificationSoundSoftChimeDescription"),
+				"warm-tone": t("notificationSoundWarmToneDescription"),
+				"quick-double": t("notificationSoundQuickDoubleDescription"),
+				"crisp-drop": t("notificationSoundCrispDropDescription"),
+				"falling-chime": t("notificationSoundFallingChimeDescription"),
+				"crystal-bell": t("notificationSoundCrystalBellDescription"),
+				bounce: t("notificationSoundBounceDescription"),
+				"rising-triad": t("notificationSoundRisingTriadDescription"),
 			},
 			title: t("general"),
 			useSandbox: t("useSandbox"),
@@ -358,10 +382,23 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 				updateNotificationPreferences((current) => ({ ...current, soundVolume })),
 			changeNotificationEventSystem: (event, systemEnabled) =>
 				changeNotificationEvent(event, (current) => ({ ...current, systemEnabled })),
-			changeNotificationEventSound: (event, soundId) =>
-				changeNotificationEvent(event, (current) => ({ ...current, soundId })),
-			previewNotificationSound: (soundId?: BuiltinNotificationSoundId) =>
-				void playNotificationSound(soundId ?? "soft-chime", notificationPreferences.soundVolume),
+			changeNotificationSound: (soundId) => {
+				// 选中即试听：每次点击都换一个 key，重复点同一个音也会重新播。
+				const playback = { soundId, key: Date.now() };
+				setNotificationSoundPlayback(playback);
+				void playNotificationSound(soundId, notificationPreferences.soundVolume).then(() =>
+					setNotificationSoundPlayback((current) => (current === playback ? null : current)),
+				);
+				// 三种事件共用同一个提示音：换音不必逐个事件去设。
+				updateNotificationPreferences((current) => ({
+					...current,
+					events: {
+						completed: { ...current.events.completed, soundId },
+						failed: { ...current.events.failed, soundId },
+						actionRequired: { ...current.events.actionRequired, soundId },
+					},
+				}));
+			},
 		},
 		debugMode,
 		executionMode,
@@ -369,6 +406,8 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		labels,
 		notificationsEnabled,
 		notificationPreferences,
+		notificationSoundId: notificationPreferences.events.completed.soundId ?? DEFAULT_NOTIFICATION_SOUND_ID,
+		notificationSoundPlayback,
 		sandboxUnavailableReason,
 		workspacePath,
 	};

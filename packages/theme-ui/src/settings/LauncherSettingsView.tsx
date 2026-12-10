@@ -92,7 +92,7 @@ export function LauncherSettingsView({
 			<h1 className="mb-1.5 text-[20px] font-bold text-foreground">{labels.title}</h1>
 			<p className="mb-6 text-[13px] leading-relaxed text-muted-foreground">{labels.subtitle}</p>
 
-			<section className="mb-8 overflow-hidden rounded-2xl border border-border bg-card">
+			<section className="mb-8 overflow-hidden rounded-2xl bg-card">
 				<div className="relative px-6 pt-10 pb-8">
 					<LiquidBackdrop />
 					<LauncherPreview groups={previewGroups} labels={labels} shortcut={shortcut} />
@@ -116,7 +116,7 @@ export function LauncherSettingsView({
 			 */}
 			<div className="mb-6" data-setting-section-highlight-target={featuresSection.id}>
 				<SettingHeading section={featuresSection} title={labels.featuresTitle} className="mb-3" />
-				<ul className="overflow-hidden rounded-xl border border-border bg-card">
+				<ul className="overflow-hidden rounded-xl bg-card">
 					{features.map((feature) => (
 						<li
 							key={feature.title}

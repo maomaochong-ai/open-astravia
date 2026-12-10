@@ -12,6 +12,8 @@ import {
 	type PluginI18nEntry,
 	type RegisteredHeaderAction,
 	pluginI18nByIdAtom,
+	type RegisteredComposerButton,
+	pluginComposerButtonsAtom,
 	pluginInputActionsAtom,
 	pluginHeaderActionsAtom,
 	pluginNewSessionContextsAtom,
@@ -65,6 +67,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	const setActivityTabs = useSetAtom(pluginActivityTabsAtom);
 	const setBottomPanels = useSetAtom(pluginBottomPanelsAtom);
 	const setInputActions = useSetAtom(pluginInputActionsAtom);
+	const setComposerButtons = useSetAtom(pluginComposerButtonsAtom);
 	const setNewSessionContexts = useSetAtom(pluginNewSessionContextsAtom);
 	const setHeaderActions = useSetAtom(pluginHeaderActionsAtom);
 	const setCardRenderers = useSetAtom(pluginCardRenderersAtom);
@@ -311,6 +314,26 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		}
 	}, [plugins, revision, hostLoading, setInputActions]);
 
+	// Publish composer buttons (left of the input bar's model selector).
+	useEffect(() => {
+		const buttons: RegisteredComposerButton[] = plugins.flatMap((plugin) =>
+			plugin.composerButtons.map((button) => ({
+				pluginId: plugin.id,
+				buttonId: button.id,
+				label: button.label,
+				description: button.description,
+				icon: button.icon,
+				disabled: button.disabled === true,
+				scope_use: button.scope_use,
+				onClick: button.onClick,
+				onOpenSettings: button.onOpenSettings,
+				settingsLabel: button.settingsLabel,
+				canShowCard: button.canShowCard,
+			})),
+		);
+		if (buttons.length > 0 || !hostLoading) setComposerButtons(buttons);
+	}, [plugins, revision, hostLoading, setComposerButtons]);
+
 	// Publish new-session context blocks. 激活裁决在宿主那边做，这里只发布注册表。
 	useEffect(() => {
 		const contexts: RegisteredNewSessionContext[] = plugins.flatMap((plugin) =>
@@ -428,6 +451,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			setActivityTabs([]);
 			setBottomPanels([]);
 			setInputActions([]);
+			setComposerButtons([]);
 			setCardRenderers([]);
 			setToolCallSlots([]);
 			setTurnCards([]);
@@ -444,6 +468,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		setActivityTabs,
 		setBottomPanels,
 		setInputActions,
+		setComposerButtons,
 		setCardRenderers,
 		setToolCallSlots,
 		setTurnCards,

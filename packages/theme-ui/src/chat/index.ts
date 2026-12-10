@@ -22,7 +22,13 @@ export type { ActionButtonBarItem, ActionButtonBarViewProps } from "./ActionButt
 export { ActionButtonBarView } from "./ActionButtonBarView";
 export type { AgentAvatarSize, AgentAvatarViewProps } from "./AgentAvatarView";
 export { AgentAvatarView } from "./AgentAvatarView";
-export { AnnotationComposer, AnnotationHistoryView, AnnotationTurnView } from "./AnnotationViews";
+export {
+	AnnotationAnswerPlaceholder,
+	AnnotationComposer,
+	AnnotationHistoryView,
+	AnnotationQuoteView,
+	AnnotationTurnView,
+} from "./AnnotationViews";
 export type { AppshotCardViewLabels, AppshotCardViewProps } from "./AppshotCardView";
 export { AppshotCardView } from "./AppshotCardView";
 export type {
@@ -128,7 +134,6 @@ export type {
 	HeaderActionZone,
 } from "./HeaderActionBarView";
 export { HeaderActionBarView } from "./HeaderActionBarView";
-export { InlineModelPicker } from "./InlineModelPicker";
 export type { InlineTokenChipProps } from "./InlineTokenChip";
 export { InlineTokenChip } from "./InlineTokenChip";
 export type {
@@ -276,7 +281,9 @@ export {
 	MessageTimelineEmpty,
 	MessageTimelineEntry,
 	MessageTimelineEntryMatch,
+	MessageTimelineEntryNumber,
 	MessageTimelineEntryPreview,
+	MessageTimelineEntryText,
 	MessageTimelineNavigation,
 	MessageTimelinePanel,
 	MessageTimelinePanelHeader,
@@ -284,6 +291,8 @@ export {
 	MessageTimelinePanelPositioner,
 	MessageTimelineRail,
 	MessageTimelineRoot,
+	MessageTimelineSearch,
+	MessageTimelineSearchInput,
 	MessageTimelineTick,
 	MessageTimelineTickPreview,
 	MessageTimelineTitle,
@@ -302,12 +311,13 @@ export {
 	MessageVisualEventBubble,
 	MessageVisualOutgoingBubble,
 } from "./MessageVisualView";
-export type { ModelConfigurationGroup, ModelConfigurationMember } from "./ModelConfiguration";
-export { ModelConfigurationOverview, ModelConfigurationPopover } from "./ModelConfiguration";
 export type {
 	ModelSelectorLabels,
 	ModelSelectorOptionView,
 	ModelSelectorProviderGroup,
+	ModelSelectorTargetItem,
+	ModelSelectorTargets,
+	ModelSelectorTriggerOverride,
 	ModelSelectorTriggerVariant,
 	ModelSelectorViewProps,
 } from "./ModelSelectorView";

@@ -1,4 +1,5 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
+import { ComposerPluginActions } from "../../components/input-bar/ComposerPluginActions";
 import { TeamModelSelector } from "./TeamModelSelector";
 import { type InputSegment, isImagePath, parseInputSegments } from "@shared/lib/input-tokens";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
@@ -89,7 +90,7 @@ export function TeamComposerConnector({
 }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const setFilePreview = useSetAtom(filePreviewAtom);
-	// 插件挂在输入框上的引用：团队会话与单智能体共用同一个 atom，展示与摘除都得接上，
+	// 插件挂在输入框上的引用：团队会话与单专家共用同一个 atom，展示与摘除都得接上，
 	// 否则用户在落地区点了一下，输入框这边毫无反应。
 	const [promptAttachment, setPromptAttachment] = useAtom(promptAttachmentAtom);
 	const setPluginConversation = useSetAtom(pluginConversationOverrideAtom);
@@ -154,7 +155,7 @@ export function TeamComposerConnector({
 		onSend: (_overrideText, context) => {
 			// 团队会话没有插件可订阅的单一 runtime，轮次开始由这里直报。
 			publishPluginTurnStart();
-			// 发出去就摘掉，与单智能体一致：附件描述的是「这一条带着什么」，留在下沿会
+			// 发出去就摘掉，与单专家一致：附件描述的是「这一条带着什么」，留在下沿会
 			// 让用户以为下一条还带着它。`sticky` 由插件自己决定何时清。
 			if (promptAttachment && promptAttachment.lifecycle !== "sticky") setPromptAttachment(null);
 			console.info("[agent-team] input trigger send", {
@@ -443,6 +444,8 @@ export function TeamComposerConnector({
 	return (
 		<InputBar model={inputModel}>
 			<InputBarToolbar model={inputModel}>
+				{/* 与普通会话同款：插件动作按钮排在模型选择器左侧。 */}
+				<ComposerPluginActions />
 				<TeamModelSelector key={`${model.teamId}:${model.activeSessionId ?? "new"}`} model={model} actions={actions} />
 			</InputBarToolbar>
 		</InputBar>

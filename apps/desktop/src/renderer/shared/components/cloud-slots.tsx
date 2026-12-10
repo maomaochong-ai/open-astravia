@@ -34,7 +34,7 @@ export function CloudAuthBoot(): JSX.Element | null {
 	);
 }
 
-/** 授权登录浮层：与设置菜单同锚在侧边栏底部。lite 构建渲染 null。 */
+/** 授权登录浮层：锚在窗口左下角，入口在设置 → 账号。lite 构建渲染 null。 */
 export function CloudLoginPopover(): JSX.Element | null {
 	if (!LazyLoginPopover) return null;
 	return (

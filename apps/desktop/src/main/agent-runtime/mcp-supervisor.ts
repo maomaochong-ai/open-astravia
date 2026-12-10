@@ -112,6 +112,8 @@ export function createDesktopMcpSupervisor(options: DesktopMcpSupervisorOptions)
 		projectConfigDirectoryName: CONFIG_DIR_NAME,
 		debug: options.debug,
 		enabled: true,
+		// 开会话不等 MCP 握手：首帧先出，各 server 自己在后台就绪。
+		backgroundStart: true,
 		configSource,
 		includeBuiltinServers: !options.dynamicOnly && options.resourceScope !== "workspace",
 		clientFactory: (name, config, clientOptions) => {

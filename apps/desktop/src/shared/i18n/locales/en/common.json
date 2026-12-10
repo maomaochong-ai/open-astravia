@@ -1,4 +1,4 @@
-﻿{
+{
 	"appName": "Astravia",
 	"actions": {
 		"cancel": "Cancel",
@@ -7,7 +7,8 @@
 		"delete": "Delete",
 		"close": "Close",
 		"apply": "Apply",
-		"back": "Back"
+		"back": "Back",
+		"search": "Search"
 	},
 	"tour": {
 		"next": "Next",
@@ -64,6 +65,7 @@
 		"reject": "Reject",
 		"confirm": "Confirm",
 		"processing": "Processing...",
+		"respondFailed": "Could not submit the approval result: {{message}}",
 		"permission": "Permission: {{permission}}",
 		"permissionPrefix": "Permission: ",
 		"whyConfirm": "The AI is requesting this action. It will run only after you confirm.",
@@ -207,7 +209,10 @@
 			"shortcutActionId": "Shortcut action",
 			"shortcutCombo": "Key combo",
 			"quickpanelTrigger": "Summon trigger",
-			"quickpanelBehavior": "After send"
+			"quickpanelBehavior": "After send",
+			"expectedVersion": "Expected version",
+			"expectedSha256": "Expected digest",
+			"permissions": "Permissions"
 		},
 		"shortcuts": {
 			"ops": {
@@ -606,6 +611,63 @@
 					"badge": "Reload",
 					"impact": "The plugin will be reloaded."
 				}
+			},
+			"install": {
+				"eyebrow": "Plugin install request",
+				"edit": "Edit address",
+				"insecure": {
+					"label": "Connection",
+					"value": "Plain HTTP"
+				},
+				"sources": {
+					"url": "From a URL",
+					"archive": "Local package",
+					"npm": "npm package"
+				}
+			},
+			"stage": {
+				"eyebrows": {
+					"install": "Plugin install request",
+					"manage": "Plugin request"
+				},
+				"tags": {
+					"reload": "Reload",
+					"uninstall": "Uninstall",
+					"enable": "Turn on",
+					"disable": "Turn off"
+				},
+				"titles": {
+					"reload": "Reload plugin",
+					"uninstall": "Uninstall plugin",
+					"enable": "Turn on plugin",
+					"disable": "Turn off plugin"
+				},
+				"summaries": {
+					"reload": "Load the plugin again so it picks up its latest files.",
+					"uninstall": "The plugin is removed from the app, along with the screens and abilities it provides.",
+					"enable": "Turning it on makes the screens and abilities it provides available again.",
+					"disable": "Turning it off stops the plugin; it stays installed and can be turned back on."
+				},
+				"confirms": {
+					"enable": "Turn on plugin",
+					"disable": "Turn off plugin"
+				},
+				"states": {
+					"enabled": "On",
+					"disabled": "Off"
+				},
+				"sources": {
+					"url": "URL",
+					"archive": "Local package",
+					"npm": "npm",
+					"system": "Built-in"
+				},
+				"facts": {
+					"state": "Current state",
+					"source": "Source",
+					"author": "Author",
+					"willBecome": "Change to"
+				}
 			}
 		},
 		"im": {
@@ -721,7 +783,8 @@
 				"dependencies": "Project dependencies",
 				"npx-package": "Tool installed by npx",
 				"python-venv": "Python virtual environment",
-				"build-output": "Build output"
+				"build-output": "Build output",
+				"turn-snapshot": "Turn review snapshots"
 			},
 			"restore": {
 				"command": "To restore: {{command}}",

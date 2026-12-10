@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * 新会话页底衬按「设置 - 外观 - 纹理」的选择决定画哪一档：
- * 选「网格」（含未选过、存了脏值）时画网格那档，选「流光」「涟漪」时各画各的，
- * 选「无」时整块背景什么都不画。
+ * 未选过、或存了脏值时铺默认的「涂鸦」（与对话页默认聊天背景同一层纹路），
+ * 选「网格」「流光」「涟漪」时各画各的，选「无」时整块背景什么都不画。
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -48,10 +48,11 @@ afterEach(() => {
 describe("NewSessionBackground", () => {
 	// 这条要重新 import 整棵背景树（含涂鸦与主题包），首轮转换比其余用例重：
 	// 给显式余量，避免把「首次加载慢」当成断言失败。
-	it("未选过时画默认的网格", { timeout: 20_000 }, async () => {
+	it("未选过时铺默认的涂鸦", { timeout: 20_000 }, async () => {
 		await renderBackground(null);
 
-		expect(screen.getByTestId("grid")).toBeTruthy();
+		expect(screen.getByTestId("doodle")).toBeTruthy();
+		expect(screen.queryByTestId("grid")).toBeNull();
 	});
 
 	it("选「无」时整块背景一个节点都不留", async () => {
@@ -81,10 +82,10 @@ describe("NewSessionBackground", () => {
 		expect(screen.queryByTestId("grid")).toBeNull();
 	});
 
-	it("存了未知纹理时回落到默认的网格", async () => {
+	it("存了未知纹理时回落到默认的涂鸦", async () => {
 		await renderBackground("not-a-texture");
 
-		expect(screen.getByTestId("grid")).toBeTruthy();
+		expect(screen.getByTestId("doodle")).toBeTruthy();
 	});
 
 	it("在设置页改选「无」：底衬当场清空，重开应用后仍是「无」", async () => {
@@ -108,7 +109,7 @@ describe("NewSessionBackground", () => {
 				<NewSessionBackground />
 			</>,
 		);
-		expect(screen.getByTestId("grid")).toBeTruthy();
+		expect(screen.getByTestId("doodle")).toBeTruthy();
 
 		await userEvent.click(screen.getByRole("button", { name: "无" }));
 

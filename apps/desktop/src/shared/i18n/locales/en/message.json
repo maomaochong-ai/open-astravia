@@ -1,12 +1,8 @@
 {
-	"title": "Message Center",
-	"triggerTitle": "Message Center",
-	"tabs": {
-		"all": "All",
-		"notifications": "Notifications"
-	},
+	"title": "Notifications",
+	"openButton": "Notifications",
+	"openButtonWithUnread": "Notifications ({{count}} unread)",
 	"empty": {
-		"all": "No messages",
 		"notifications": "No notifications"
 	},
 	"notification": {

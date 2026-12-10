@@ -1,4 +1,4 @@
-﻿{
+{
 	"appName": "Astravia",
 	"actions": {
 		"cancel": "取消",
@@ -7,7 +7,8 @@
 		"delete": "删除",
 		"close": "关闭",
 		"apply": "应用",
-		"back": "返回"
+		"back": "返回",
+		"search": "搜索"
 	},
 	"tour": {
 		"next": "下一步",
@@ -64,6 +65,7 @@
 		"reject": "拒绝",
 		"confirm": "确认执行",
 		"processing": "处理中...",
+		"respondFailed": "提交审批结果失败：{{message}}",
 		"permission": "权限：{{permission}}",
 		"permissionPrefix": "权限：",
 		"whyConfirm": "AI 请求执行此操作，需你确认后才会生效。",
@@ -207,7 +209,10 @@
 			"shortcutActionId": "快捷键动作",
 			"shortcutCombo": "组合键",
 			"quickpanelTrigger": "呼出触发",
-			"quickpanelBehavior": "发送后行为"
+			"quickpanelBehavior": "发送后行为",
+			"expectedVersion": "预期版本",
+			"expectedSha256": "预期摘要",
+			"permissions": "权限数量"
 		},
 		"shortcuts": {
 			"ops": {
@@ -606,6 +611,63 @@
 					"badge": "重载",
 					"impact": "插件将重新加载。"
 				}
+			},
+			"install": {
+				"eyebrow": "插件安装请求",
+				"edit": "修改地址",
+				"insecure": {
+					"label": "连接",
+					"value": "明文 HTTP"
+				},
+				"sources": {
+					"url": "从网址安装",
+					"archive": "本地插件包",
+					"npm": "npm 包"
+				}
+			},
+			"stage": {
+				"eyebrows": {
+					"install": "插件安装请求",
+					"manage": "插件管理请求"
+				},
+				"tags": {
+					"reload": "重载",
+					"uninstall": "卸载",
+					"enable": "开启",
+					"disable": "关闭"
+				},
+				"titles": {
+					"reload": "重载插件",
+					"uninstall": "卸载插件",
+					"enable": "开启插件",
+					"disable": "关闭插件"
+				},
+				"summaries": {
+					"reload": "重新加载插件，让它读入最新的文件。",
+					"uninstall": "插件会从应用中移除，它提供的界面和能力随之消失。",
+					"enable": "开启后插件提供的界面与能力恢复可用。",
+					"disable": "关闭后插件停止工作，但它仍然安装着、随时可以再开启。"
+				},
+				"confirms": {
+					"enable": "开启插件",
+					"disable": "关闭插件"
+				},
+				"states": {
+					"enabled": "已开启",
+					"disabled": "已关闭"
+				},
+				"sources": {
+					"url": "网络地址",
+					"archive": "本地插件包",
+					"npm": "npm",
+					"system": "内置"
+				},
+				"facts": {
+					"state": "当前状态",
+					"source": "来源",
+					"author": "作者",
+					"willBecome": "改为"
+				}
 			}
 		},
 		"im": {
@@ -721,7 +783,8 @@
 				"dependencies": "项目依赖",
 				"npx-package": "npx 临时安装的工具",
 				"python-venv": "Python 虚拟环境",
-				"build-output": "构建产物"
+				"build-output": "构建产物",
+				"turn-snapshot": "本轮审阅快照"
 			},
 			"restore": {
 				"command": "恢复方式：{{command}}",

@@ -4,14 +4,12 @@
 import { updaterRestartDialogOpenAtom, updaterStateAtom } from "@shared/store/atoms";
 import { act, renderHook } from "@testing-library/react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useSidebarUpdateButtonModel } from "./useSidebarUpdateButtonModel";
 
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
-
-const download = vi.fn(async () => undefined);
 
 function setup() {
 	return renderHook(() => ({
@@ -20,11 +18,6 @@ function setup() {
 		dialogOpen: useAtomValue(updaterRestartDialogOpenAtom),
 	}));
 }
-
-beforeEach(() => {
-	download.mockClear();
-	(window as unknown as { astravia: unknown }).astravia = { updater: { download } };
-});
 
 describe("useSidebarUpdateButtonModel", () => {
 	it("空闲、检查中、安装中都不出现图标", () => {
@@ -38,7 +31,7 @@ describe("useSidebarUpdateButtonModel", () => {
 		expect(result.current.model).toBeNull();
 	});
 
-	it("发现新版本时点击直接开始后台下载", () => {
+	it("发现新版本时点击打开更新对话框，不在侧栏直接下载", () => {
 		const { result } = setup();
 		act(() => result.current.setState({ phase: "available", currentVersion: "1.0.0", latestVersion: "1.1.0" }));
 
@@ -46,11 +39,10 @@ describe("useSidebarUpdateButtonModel", () => {
 		expect(result.current.model?.label).toBe("update.newVersion");
 
 		act(() => result.current.model?.onOpen());
-		expect(download).toHaveBeenCalledTimes(1);
-		expect(result.current.dialogOpen).toBe(false);
+		expect(result.current.dialogOpen).toBe(true);
 	});
 
-	it("下载中显示进度，点击只打开对话框而不重复下载", () => {
+	it("下载中显示进度，点击打开对话框看进度", () => {
 		const { result } = setup();
 		act(() =>
 			result.current.setState({
@@ -66,7 +58,6 @@ describe("useSidebarUpdateButtonModel", () => {
 		expect(result.current.model?.percent).toBe(42);
 
 		act(() => result.current.model?.onOpen());
-		expect(download).not.toHaveBeenCalled();
 		expect(result.current.dialogOpen).toBe(true);
 	});
 

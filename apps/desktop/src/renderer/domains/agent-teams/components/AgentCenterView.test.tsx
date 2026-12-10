@@ -239,7 +239,7 @@ describe("AgentCenterView", () => {
 		const user = userEvent.setup();
 		renderView(model);
 
-		// 阵容栏与智能体卡片是组队操作区，点这些不能把人踢出组队模式。
+		// 阵容栏与专家卡片是组队操作区，点这些不能把人踢出组队模式。
 		await user.click(screen.getByText("center.assemblyTitle"));
 		await user.click(screen.getByRole("button", { name: "alpha" }));
 		expect(model.actions.cancelAssembly).not.toHaveBeenCalled();

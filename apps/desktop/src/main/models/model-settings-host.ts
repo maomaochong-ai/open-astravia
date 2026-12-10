@@ -1,10 +1,10 @@
-import { getOrCreateSharedModelRuntime, syncSharedModelRuntimeCredentials } from "../agent-runtime/host-services.js";
+import { refreshSharedModelRuntime, syncSharedModelRuntimeCredentials } from "../agent-runtime/host-services.js";
 import { agentTeamExternalConditionChanges } from "../agent-teams/team-external-condition-channel.js";
 import { getAppLogger } from "../logger.js";
 import { invalidateProxyProviderRouting } from "../proxy/proxy-host.js";
 import { getDesktopModelCredentialStore } from "./model-credential-store.js";
 import {
-	MODELS_CONFIG_PATH,
+	getModelsConfigPath,
 	ModelSettingsService,
 	readModelsConfig,
 	readModelsConfigFileSync,
@@ -35,7 +35,7 @@ export function getDesktopModelSettingsService(): ModelSettingsService {
 			credentials,
 			refreshRegistry: async () => {
 				syncSharedModelRuntimeCredentials(credentials, readModelsConfigSync().providers);
-				getOrCreateSharedModelRuntime().refresh();
+				refreshSharedModelRuntime();
 			},
 			onProviderAccessChanged: (providerIds) => {
 				for (const provider of providerIds) {
@@ -61,7 +61,7 @@ export function getDesktopModelSettingsService(): ModelSettingsService {
  */
 export function startModelsConfigWatcher(): () => void {
 	const service = getDesktopModelSettingsService();
-	modelsConfigWatcher ??= new ModelsConfigWatcher(MODELS_CONFIG_PATH, readModelsConfigFileSync, (providerIds) => {
+	modelsConfigWatcher ??= new ModelsConfigWatcher(getModelsConfigPath(), readModelsConfigFileSync, (providerIds) => {
 		modelSettingsLog.info(`models.json 被外部改动，刷新服务商：${providerIds.join(", ")}`);
 		void service.reloadAfterExternalChange(providerIds).catch((error) => {
 			modelSettingsLog.warn("外部改动后刷新模型配置失败:", error);

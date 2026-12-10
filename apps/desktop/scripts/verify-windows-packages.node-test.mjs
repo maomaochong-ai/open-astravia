@@ -9,7 +9,7 @@ import {
 	verifyExtractedWindowsLayout,
 } from "./verify-windows-packages.mjs";
 
-async function createLayout(root, version) {
+async function createLayout(root, version, { withUpdateFeed = true } = {}) {
 	const versionDir = join(root, "versions", version);
 	await mkdir(join(versionDir, "resources"), { recursive: true });
 	await Promise.all([
@@ -17,6 +17,9 @@ async function createLayout(root, version) {
 		writeFile(join(root, "current.json"), `${JSON.stringify({ version })}\n`),
 		writeFile(join(versionDir, "Astravia.exe"), "application"),
 		writeFile(join(versionDir, "resources", "app.asar"), "archive"),
+		...(withUpdateFeed
+			? [writeFile(join(versionDir, "resources", "app-update.yml"), "provider: generic\n")]
+			: []),
 	]);
 }
 
@@ -42,6 +45,20 @@ test("Windows package inspection rejects an incomplete or wrong-version layout",
 	const root = await mkdtemp(join(tmpdir(), "astravia-windows-package-layout-"));
 	try {
 		await createLayout(root, "1.2.2");
+		await assert.rejects(
+			() => verifyExtractedWindowsLayout(root, "1.2.3"),
+			/expected one complete 1\.2\.3 layout/,
+		);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+// 装了却不能自更新的包等于发了个死版本；MSI / ZIP 缺 app-update.yml 时必须当不合格处理。
+test("Windows package inspection rejects a layout without the update feed", async () => {
+	const root = await mkdtemp(join(tmpdir(), "astravia-windows-package-layout-"));
+	try {
+		await createLayout(root, "1.2.3", { withUpdateFeed: false });
 		await assert.rejects(
 			() => verifyExtractedWindowsLayout(root, "1.2.3"),
 			/expected one complete 1\.2\.3 layout/,

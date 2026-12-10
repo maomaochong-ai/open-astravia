@@ -22,6 +22,7 @@ import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astra
 
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
 import type { AppIconId } from "@/shared/app-icon";
+import { useSettingsPageHeader } from "./useSettingsPageHeader";
 import type {
 	AppearanceAppIconGroup,
 	AppearanceAppIconOption,
@@ -90,8 +91,10 @@ function SelectionCheckBadge(): JSX.Element {
  * 选中态只改 border 颜色（1px），不要叠 ring——border + ring-inset 会叠成约 2px 双线。
  * 与 ImChannelCard 等设置页一致：idle/active 都走同一根 border。
  */
-const SELECTION_ACTIVE = "border-primary/50 bg-primary/10";
-const SELECTION_IDLE = "border-border/60 hover:border-primary/40 hover:bg-accent/40";
+// 无边框卡片合同：选中用「环 + 底色」表达，不再画描边。
+// 用 ring 而不是 border，环画在盒子外侧，选中前后不会把格子挤动一格。
+const SELECTION_ACTIVE = "ring-2 ring-primary/60 bg-primary/10";
+const SELECTION_IDLE = "ring-1 ring-border/50 bg-card hover:ring-primary/40 hover:bg-accent/40";
 
 const BLOB_LAYOUT: { left: string; top: string; w: string; h: string; rotate: number }[] = [
 	{ left: "-15%", top: "-20%", w: "75%", h: "75%", rotate: -8 },
@@ -190,6 +193,7 @@ const UiThemeCard = memo(function UiThemeCard({
 	id,
 	label,
 	onSelect,
+	palette,
 	preview,
 	unavailable,
 }: AppearanceUiThemeOption & {
@@ -201,14 +205,41 @@ const UiThemeCard = memo(function UiThemeCard({
 			disabled={disabled}
 			onClick={() => onSelect(id)}
 			className={cn(
-				"group relative rounded-xl border bg-card text-left transition-all",
+				"group relative rounded-xl bg-card text-left transition-all",
 				active ? SELECTION_ACTIVE : SELECTION_IDLE,
 				disabled && "cursor-not-allowed",
 			)}
 		>
 			<div className="overflow-hidden rounded-xl">
-				<div className="relative aspect-[16/9] overflow-hidden border-b border-border/50">
-					<img src={preview} alt="" className={cn("h-full w-full object-cover", disabled && "opacity-50")} />
+				{/* 分隔线两端各让出 px-4，与卡片内容的缩进对齐；以前通栏的一条线在无边框卡片里显得很重。 */}
+				<div className="relative aspect-[16/9] overflow-hidden after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 dark:after:bg-border">
+					{palette ? (
+						// 用主题自己的颜色画一块迷你窗口：底色、两张卡片、三枚色点。
+						// 与聊天主题卡同一思路——预览随主题定义变，不是一张固定截图。
+						<div
+							aria-hidden="true"
+							className={cn("flex h-full w-full flex-col justify-between p-3", disabled && "opacity-50")}
+							style={{ backgroundColor: palette.background }}
+						>
+							<div className="flex flex-col gap-1.5">
+								<div className="h-2 w-2/3 rounded-full" style={{ backgroundColor: palette.foreground, opacity: 0.7 }} />
+								<div className="h-1.5 w-1/2 rounded-full" style={{ backgroundColor: palette.mutedForeground, opacity: 0.6 }} />
+							</div>
+							<div className="flex items-end justify-between gap-2">
+								<div
+									className="h-8 flex-1 rounded-md"
+									style={{ backgroundColor: palette.card, border: `1px solid ${palette.border}` }}
+								/>
+								<div className="flex gap-1">
+									<span className="size-2.5 rounded-full" style={{ backgroundColor: palette.primary }} />
+									<span className="size-2.5 rounded-full" style={{ backgroundColor: palette.accent }} />
+									<span className="size-2.5 rounded-full" style={{ backgroundColor: palette.ring }} />
+								</div>
+							</div>
+						</div>
+					) : (
+						<img src={preview} alt="" className={cn("h-full w-full object-cover", disabled && "opacity-50")} />
+					)}
 					{unavailable ? (
 						<span className="absolute inset-0 flex items-center justify-center">
 							<img src={themeLock} alt="" className="h-14 w-auto object-contain" />
@@ -308,7 +339,7 @@ function DecorCard({
 		>
 			<div
 				className={cn(
-					"relative aspect-square w-full overflow-hidden rounded-lg border bg-card transition-all",
+					"relative aspect-square w-full overflow-hidden rounded-lg bg-card transition-all",
 					active ? SELECTION_ACTIVE : SELECTION_IDLE,
 				)}
 			>
@@ -662,12 +693,9 @@ function DecorPicker({
 }
 
 export function AppearanceSettingsView({ model }: { model: AppearanceSettingsModel }): JSX.Element {
+	useSettingsPageHeader({ title: model.labels.title, action: <SettingsAiAssist tabId="appearance" /> });
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-4">
-			<div className="mb-8 flex min-w-0 flex-wrap items-center justify-between gap-3">
-				<h1 className="text-[20px] font-bold text-foreground">{model.labels.title}</h1>
-				<SettingsAiAssist tabId="appearance" />
-			</div>
 
 			{/* 语言 / 外观模式 / 界面大小 / 应用图标：同一张卡片里的四行；后三个分区锚点挂在各自行的包裹层上，供设置搜索定位。 */}
 			<div className="mb-10">

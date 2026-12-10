@@ -92,6 +92,8 @@ export async function resolveDesktopSessionConfig(
 	const desktopConfig = preloadedDesktopConfig ?? (await readDesktopConfig());
 	const enableBackgroundTasks = source === "interactive" && scenario !== "batch";
 	const includeAgentSkills = config?.includeAgentSkills ?? desktopConfig.experimental?.agentSkills !== false;
+	// 按需加载默认开（与产品对齐）：非核心工具只留索引，用到再加载；用户可在设置里关掉退回全量下发。
+	const deferredTools = desktopConfig.experimental?.deferredTools !== false;
 	const appendSystemPrompt =
 		isConversation && desktopConfig.experimental?.astraviaCli === true
 			? config?.appendSystemPrompt
@@ -131,6 +133,7 @@ export async function resolveDesktopSessionConfig(
 					systemPromptVolatileAddon: config?.systemPromptVolatileAddon,
 					enableBackgroundTasks,
 					includeAgentSkills,
+					deferredTools,
 					automaticRetry: config?.automaticRetry,
 					agentConfiguration: config?.agentConfiguration,
 					sessionRuntimeTools: config?.sessionRuntimeTools,

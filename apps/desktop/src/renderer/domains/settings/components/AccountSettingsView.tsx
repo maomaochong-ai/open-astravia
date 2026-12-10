@@ -53,6 +53,9 @@ export function AccountSettingsView({ model }: AccountSettingsViewProps): JSX.El
 		return (
 			<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-10">
 				<p className="text-[13px] text-muted-foreground">{model.labels.pleaseLogin}</p>
+				<Button type="button" size="sm" className="mt-3" onClick={model.actions.login}>
+					{model.labels.login}
+				</Button>
 			</div>
 		);
 	}
@@ -116,7 +119,7 @@ export function AccountSettingsView({ model }: AccountSettingsViewProps): JSX.El
 			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
 				<DialogContent
 					showCloseButton={false}
-					className="flex flex-col gap-0 overflow-hidden rounded-xl border border-border/60 bg-card/95 p-0 backdrop-blur-md sm:max-w-[420px]"
+					className="flex flex-col gap-0 overflow-hidden rounded-xl bg-card/95 p-0 backdrop-blur-md sm:max-w-[420px]"
 				>
 					<div className="flex items-center gap-3 px-6 pt-5 pb-3">
 						<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 ring-1 ring-inset ring-primary/20">

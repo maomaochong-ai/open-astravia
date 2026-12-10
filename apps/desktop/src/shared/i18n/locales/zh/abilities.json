@@ -446,7 +446,7 @@
 			"settingsRead": "读取宿主向插件开放的应用设置。",
 			"settingsWrite": "修改宿主向插件开放的应用设置，可能改变应用行为。",
 			"shellOpenExternal": "使用系统默认浏览器或应用打开插件指定的外部链接。",
-			"uiSlotNewSessionContext": "允许插件在新会话页输入框下方展示一块内容，仅当用户选中该插件的智能体、团队，或在输入框里提到它的能力时出现。",
+			"uiSlotNewSessionContext": "允许插件在新会话页输入框下方展示一块内容，仅当用户选中该插件的专家、团队，或在输入框里提到它的能力时出现。",
 			"conversationDraftRead": "允许插件读取你在输入框里尚未发送的内容。仅在该插件的上下文区处于展示状态时提供。",
 			"uiSlotHeaderAction": "允许插件在会话页顶栏放一个动作，与内置按钮同一排。",
 			"shellOpenExternalApp": "把某个路径交给本机的编辑器、文件管理器或终端打开。"

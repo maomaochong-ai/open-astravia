@@ -14,13 +14,24 @@ vi.mock("./ModelsProviderForm", () => ({ ModelsProviderForm: () => null }));
 
 const MANY_MODELS = Array.from({ length: 25 }, (_, index) => ({ id: `model-${index + 1}` }));
 
-function stubModel(overrides: { expandedProvider?: string | null } = {}): ModelsSettingsModel {
+function stubModel(
+	overrides: {
+		expandedProvider?: string | null;
+		api?: string;
+		providerErrors?: Record<string, string>;
+	} = {},
+): ModelsSettingsModel {
 	return {
 		config: {
 			providers: {
-				local: { baseUrl: "http://localhost:11434/v1", models: MANY_MODELS },
+				local: {
+					baseUrl: "http://localhost:11434/v1",
+					...(overrides.api === undefined ? { api: "openai-completions" } : overrides.api ? { api: overrides.api } : {}),
+					models: MANY_MODELS,
+				},
 			},
 		},
+		providerErrors: overrides.providerErrors ?? {},
 		expandedProvider: overrides.expandedProvider !== undefined ? overrides.expandedProvider : "local",
 		editingProvider: null,
 		fetchingModelsFor: null,
@@ -71,5 +82,27 @@ describe("ModelsProviderRow model list pagination", () => {
 		rerender(<ModelsProviderRow name="local" model={stubModel()} />);
 
 		expect(visibleRowCount()).toBe(MODEL_PAGE_SIZE);
+	});
+
+	it("shows a missing API warning instead of pretending openai-completions when api is absent", () => {
+		render(<ModelsProviderRow name="local" model={stubModel({ api: "", expandedProvider: null })} />);
+
+		expect(screen.getByText("missingApiType")).toBeTruthy();
+		expect(screen.queryByText(/openai-completions/)).toBeNull();
+	});
+
+	it("surfaces an invalid config badge and error alert when the provider failed runtime validation", () => {
+		render(
+			<ModelsProviderRow
+				name="local"
+				model={stubModel({
+					expandedProvider: null,
+					providerErrors: { local: "models/0/contextWindow: Expected number" },
+				})}
+			/>,
+		);
+
+		expect(screen.getByText("providerConfigInvalid")).toBeTruthy();
+		expect(screen.getByRole("alert").textContent).toContain("models/0/contextWindow: Expected number");
 	});
 });

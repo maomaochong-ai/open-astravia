@@ -27,12 +27,27 @@ export type {
 	ModelSelectorViewProps,
 } from "../chat/ModelSelectorView";
 export { ModelSelectorView } from "../chat/ModelSelectorView";
+export type { FilePreviewProps } from "../file-preview/host-file-preview";
+export { FilePreview } from "../file-preview/host-file-preview";
+export type { MarkdownProps } from "../markdown/host-markdown";
+export { Markdown } from "../markdown/host-markdown";
 export type { MotionSelectOption, MotionSelectProps } from "../settings/MotionSelect";
 export { MotionSelect } from "../settings/MotionSelect";
 export type { SettingSectionMeta } from "../settings/SettingChrome";
 export { SettingHeading, SettingRow, SettingSection } from "../settings/SettingChrome";
+export type { FileIconProps } from "../shared/FileIcon";
+export { FileIcon } from "../shared/FileIcon";
+export type { KbdProps, KbdSize, KbdVariant } from "../shared/Kbd";
+export { Kbd } from "../shared/Kbd";
+export type { KbdKey, KbdPlatform } from "../shared/kbd-keys";
 export type { MultiplierTagProps } from "../shared/MultiplierTag";
 export { fmtMultiplier, MultiplierTag } from "../shared/MultiplierTag";
 export { getProviderIcon, PROVIDER_ICONS, ProviderIcon } from "../shared/provider-icon";
+export type { ScrollFadeProps } from "../shared/ScrollFade";
+export { ScrollFade } from "../shared/ScrollFade";
 export type { SegmentedControlItem, SegmentedControlProps } from "../shared/SegmentedControl";
 export { SegmentedControl } from "../shared/SegmentedControl";
+export type { StageChoiceCardProps } from "../shared/StageChoiceCard";
+export { StageChoiceCard } from "../shared/StageChoiceCard";
+export type { StageDialogContentProps, StageDialogProps } from "../shared/StageDialogContent";
+export { StageDialog, StageDialogContent } from "../shared/StageDialogContent";

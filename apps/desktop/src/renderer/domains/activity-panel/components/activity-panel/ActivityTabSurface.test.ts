@@ -99,6 +99,7 @@ describe("ActivityTabSurface", () => {
 			label: "A",
 			icon: createElement("span", { "data-custom-tab-icon": "" }),
 			removable: false,
+			pinned: false,
 			source: "builtin",
 			definition,
 		};
@@ -182,6 +183,7 @@ describe("ActivityTabSurface", () => {
 			id: definition.id,
 			label: "Studio",
 			removable: true,
+			pinned: false,
 			source: "plugin",
 			definition,
 		};

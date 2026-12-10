@@ -199,7 +199,10 @@ export function useChatViewModel(): ChatViewModelResult {
 		actions,
 		model: {
 			// 未绑定会话（新建页）时回退到默认工作区，否则「在外部应用打开工作区」只启动应用、不带目录。
-			cwd: activeSessionCwd ?? defaultCwd,
+			// 打开已有会话的过渡期（activeSession 已清空、新会话还没 hydrate）用 pending 的目标 cwd：
+			// 否则这一帧会退到默认工作区，活动面板整列页签连同文件树 / Git 卡都按另一个目录重挂，
+			// 等新会话到位再拆回来。
+			cwd: pendingSessionOpen?.cwd ?? pendingSessionCreation?.cwd ?? activeSessionCwd ?? defaultCwd,
 			exporting,
 			exportTitle: sessionTitle ?? t("chatView.defaultSessionTitle"),
 			header,

@@ -767,7 +767,6 @@ export class TeamTurnCoordinator {
 								kind: "tool" as const,
 								id: tool.name,
 								label: tool.label,
-								summary: tool.description,
 							})),
 					];
 				}),

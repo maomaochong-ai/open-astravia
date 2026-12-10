@@ -16,7 +16,7 @@ export function QueueCard({ runtimeId, onSendNow }: QueueCardProps): JSX.Element
 			onReorder={model.onReorder}
 			onSendNow={onSendNow}
 			onRemove={model.onRemove}
-			onRecall={model.onRecall}
+			onEdit={model.onEdit}
 			onGuide={model.onGuide}
 			paused={model.paused}
 		/>

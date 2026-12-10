@@ -110,7 +110,7 @@ function RuntimeCard({
 						type="button"
 						disabled={busy}
 						onClick={onReinstall}
-						className="flex items-center gap-1.5 rounded-lg border border-input bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+						className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
 					>
 						{busy ? (
 							<span className="icon-[mdi--loading] h-3.5 w-3.5 animate-spin" />

@@ -1,10 +1,11 @@
-import { activeSessionAtom, currentScenarioAtom, mountedActivityWorkspacesAtom } from "@shared/store/atoms";
+import { activeSessionAtom, mountedActivityWorkspacesAtom } from "@shared/store/atoms";
 import { useActiveSessionRuntimeIds } from "@shared/workspace/active-session-runtime";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo } from "react";
 import { useActivityPanelModel } from "../hooks/useActivityPanelModel";
+import { useActivityPluginScenario } from "../hooks/useActivityPluginScenario";
 import { ActivityTabMetaHost } from "../registry/ActivityTabMetaHost";
 import { ActivityPanelContextProvider } from "../registry/context";
 import type { ActivityTabDefinition, ActivityTabId, ActivityTabMeta } from "../registry/types";
@@ -90,7 +91,7 @@ function useMountedActivityWorkspace(workspace: ActivityWorkspace): void {
 /** Conversation-page adapter. The generic panel itself never reads conversation state. */
 export function ConversationActivityPanel(): JSX.Element {
 	const activeSession = useAtomValue(activeSessionAtom);
-	const pluginScenario = useAtomValue(currentScenarioAtom) ?? undefined;
+	const pluginScenario = useActivityPluginScenario();
 	const runtimeIds = useActiveSessionRuntimeIds();
 	const workspace = useMemo(
 		() =>
@@ -108,6 +109,6 @@ export function ConversationActivityPanel(): JSX.Element {
 export function CurrentScenarioActivityPanel(
 	props: Omit<ActivityPanelProps, "pluginScenario">,
 ): JSX.Element {
-	const pluginScenario = useAtomValue(currentScenarioAtom) ?? undefined;
+	const pluginScenario = useActivityPluginScenario();
 	return <ActivityPanel {...props} pluginScenario={pluginScenario} />;
 }

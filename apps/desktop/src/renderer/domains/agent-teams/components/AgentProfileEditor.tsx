@@ -69,7 +69,7 @@ export function AgentProfileEditor({
 	const [name, setName] = useState(agent.name);
 	const [description, setDescription] = useState(agent.description);
 	// blueprint 上那份是运行时真正生效的提示词，档案里的只是覆盖。面板必须显示生效值，
-	// 否则插件预设的智能体看起来像「没有系统提示词」。
+	// 否则插件预设的专家看起来像「没有系统提示词」。
 	const inheritedPrompt = blueprint?.systemPrompt ?? "";
 	const [systemPrompt, setSystemPrompt] = useState(agent.systemPrompt ?? inheritedPrompt);
 	// 只存用户自己挑的那张：提供方给的头像是现场解析出来的，落进档案会在提供方换图后永远停在旧图，

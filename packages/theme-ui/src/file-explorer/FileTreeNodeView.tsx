@@ -194,16 +194,21 @@ export function FileTreeNodeView({
 		handleRenameSubmit();
 	}
 
-	function handleRenameKeyDown(e: React.KeyboardEvent) {
-		// 中文等组合输入的回车用于确认候选词，不能当作提交；Escape 也交还给输入法取消候选。
-		if (ime.shouldIgnoreKey(e)) return;
-		if (e.key === "Enter") {
-			e.preventDefault();
-			handleRenameSubmit();
-		} else if (e.key === "Escape") {
-			onRenameCancel();
-		}
+function handleRenameKeyDown(e: React.KeyboardEvent) {
+	// 中文等组合输入的回车用于确认候选词，不能当作提交；Escape 也交还给输入法取消候选。
+	if (ime.shouldIgnoreKey(e)) return;
+	if (e.key === "Enter") {
+		e.preventDefault();
+		// 行嵌在树容器里：不拦截冒泡的话，宿主的树级 Enter（激活/折叠焦点行）
+		// 会对同一次按键再动作一次。重命名目录时那一下正好把目录折起来，
+		// 看起来就是「回车没改成名」。
+		e.stopPropagation();
+		handleRenameSubmit();
+	} else if (e.key === "Escape") {
+		e.stopPropagation();
+		onRenameCancel();
 	}
+}
 
 	function resolveDragEntries(): FileExplorerDragEntry[] {
 		if (dragEntries && dragEntries.length > 0) return [...dragEntries];

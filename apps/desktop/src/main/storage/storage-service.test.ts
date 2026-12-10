@@ -97,6 +97,7 @@ beforeEach(async () => {
 	await write("plugin-data/astravia-ui-design/design-engine/0.4.0/node_modules/vite/index.js", 2 * MB);
 	await write("plugin-data/astravia-ui-design/.storage/objects/a.bin", 2 * MB);
 	await write("knowledges/raws/book.pdf", 2 * MB);
+	await write("turn-snapshots/svn-app-0123456789abcdef.git/objects/pack/a.pack", 2 * MB);
 	await write("agent/auth.json");
 });
 
@@ -117,6 +118,7 @@ describe("存储扫描", () => {
 			["electron-user-data/Cache", "manual", "delete"],
 			["runtimes/.npm-cache/_cacache", "manual", "delete"],
 			["runtimes/.npm-cache/_npx/abc", "review", "delete"],
+			["turn-snapshots/svn-app-0123456789abcdef.git", "manual", "delete"],
 			["workspace/app/dist", "review", "trash"],
 			["workspace/py/.venv", "review", "trash"],
 		]);
@@ -129,6 +131,21 @@ describe("存储扫描", () => {
 			.filter((candidate) => candidate.tier === "manual")
 			.reduce((sum, candidate) => sum + candidate.bytes, 0);
 		expect(groups + manual).toBe(scan.totalBytes);
+	});
+
+	it("本轮审阅快照可以清理，但有会话在跑时跳过", async () => {
+		const service = createService();
+		const snapshot = byPath((await service.scan()).candidates, "turn-snapshots/svn-app-0123456789abcdef.git");
+		expect(snapshot).toMatchObject({ kind: "turn-snapshot", group: "plugins", tier: "manual", disposal: "delete" });
+		running.push(join(home, "conversation/.astravia/sessions/recent.jsonl"));
+		expect((await service.clean([snapshot?.id ?? ""], "settings")).items[0]).toMatchObject({
+			ok: false,
+			reason: "running-session",
+		});
+		expect(existsSync(join(home, "turn-snapshots/svn-app-0123456789abcdef.git"))).toBe(true);
+		running.length = 0;
+		expect((await service.clean([snapshot?.id ?? ""], "settings")).items[0]).toMatchObject({ ok: true });
+		expect(existsSync(join(home, "turn-snapshots/svn-app-0123456789abcdef.git"))).toBe(false);
 	});
 
 	it("不跟随符号链接，链接指向的外部目录既不计入也不可清理", async () => {

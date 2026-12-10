@@ -335,11 +335,11 @@ describe("CommandPanelView 与压缩队列的既有契约", () => {
 		render(
 			<QueueCardView
 				items={[{ id: "compact-1", kind: "context_compaction", displayText: "压缩上下文" }]}
-				labels={{ empty: "空", sendNow: "立即发送", delete: "删除", recall: "撤回到输入框", guide: "引导" }}
+				labels={{ empty: "空", sendNow: "立即发送", delete: "删除", edit: "撤回修改", guide: "引导" }}
 				onReorder={vi.fn()}
 				onSendNow={onSendNow}
 				onRemove={onRemove}
-				onRecall={vi.fn()}
+				onEdit={vi.fn()}
 				onGuide={vi.fn()}
 			/>,
 		);

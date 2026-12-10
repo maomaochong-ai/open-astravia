@@ -21,7 +21,7 @@ export function CloudAuthBoot(): null {
 	return null;
 }
 
-/** 授权登录浮层（含主题覆写），锚定在侧边栏底部设置菜单同一位置。 */
+/** 授权登录浮层（含主题覆写），锚在窗口左下角。 */
 export function CloudLoginPopover(): JSX.Element {
 	const ThemedLoginPopover = useThemeComponent("root.loginPopover", LoginPopover);
 	return <ThemedLoginPopover />;

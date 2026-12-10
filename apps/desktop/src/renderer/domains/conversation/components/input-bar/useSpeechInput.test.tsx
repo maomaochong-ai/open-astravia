@@ -32,6 +32,8 @@ vi.mock("./editor/inputEditorHandle", () => ({
 }));
 vi.mock("../../services/microphone-pcm-capture", () => ({
 	MicrophonePcmCapture: class {
+		// 采集对象向调用方暴露设备实际采样率；测试里固定 16 kHz，重采样直通。
+		inputSampleRate = 16_000;
 		start = mocks.captureStart;
 		stop = mocks.captureStop;
 	},

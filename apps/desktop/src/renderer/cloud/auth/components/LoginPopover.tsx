@@ -9,10 +9,13 @@ import { useOAuthLogin } from "../hooks/useOAuthLogin";
 import { LoginPopoverView } from "./LoginPopoverView";
 
 /**
- * 授权登录的等待浮层，挂在侧边栏底部（设置菜单同一位置）。
+ * 授权登录的等待浮层，锚在窗口左下角。
  *
- * 打开即发起授权——设置菜单里点「登录」只需一次点击就能跳到浏览器，
+ * 打开即发起授权——从设置页点「登录」只需一次点击就能跳到浏览器，
  * 这里不再放一个「授权登录」按钮让用户点第二次。
+ *
+ * 锚点用 fixed 定位而不是跟着挂载位置：入口已经从侧栏设置浮层移到设置页，
+ * 侧栏收起或换页时浮层不应该跟着跑。
  */
 export function LoginPopover(): JSX.Element {
 	const [open, setOpen] = useAtom(loginPopoverOpenAtom);
@@ -20,9 +23,9 @@ export function LoginPopover(): JSX.Element {
 
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			{/* 零高度锚点：贴着侧边栏底部，浮层朝上左对齐弹出 */}
+			{/* 零高度锚点：贴着窗口左下角，浮层朝上左对齐弹出 */}
 			<PopoverAnchor asChild>
-				<span className="block h-0 w-full" />
+				<span className="pointer-events-none fixed bottom-14 left-2 h-0 w-[228px]" />
 			</PopoverAnchor>
 			<AnimatePresence>
 				{open && (

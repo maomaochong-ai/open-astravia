@@ -5,6 +5,14 @@
 	"main": "./src/index.ts",
 	"types": "./src/index.ts",
 	"exports": {
+		"./markdown/host-markdown": {
+			"types": "./src/markdown/host-markdown.tsx",
+			"import": "./src/markdown/host-markdown.tsx"
+		},
+		"./file-preview/host-file-preview": {
+			"types": "./src/file-preview/host-file-preview.tsx",
+			"import": "./src/file-preview/host-file-preview.tsx"
+		},
 		".": {
 			"types": "./src/index.ts",
 			"import": "./src/index.ts"
@@ -297,6 +305,10 @@
 			"types": "./src/chat/CompactionStepView.tsx",
 			"import": "./src/chat/CompactionStepView.tsx"
 		},
+		"./chat/ComposerPluginButton": {
+			"types": "./src/chat/ComposerPluginButton.tsx",
+			"import": "./src/chat/ComposerPluginButton.tsx"
+		},
 		"./chat/ContextRingView": {
 			"types": "./src/chat/ContextRingView.tsx",
 			"import": "./src/chat/ContextRingView.tsx"
@@ -328,10 +340,6 @@
 		"./chat/HeaderActionBarView": {
 			"types": "./src/chat/HeaderActionBarView.tsx",
 			"import": "./src/chat/HeaderActionBarView.tsx"
-		},
-		"./chat/InlineModelPicker": {
-			"types": "./src/chat/InlineModelPicker.tsx",
-			"import": "./src/chat/InlineModelPicker.tsx"
 		},
 		"./chat/InputBarBackground": {
 			"types": "./src/chat/InputBarBackground.tsx",
@@ -400,10 +408,6 @@
 		"./chat/MessageVisualView": {
 			"types": "./src/chat/MessageVisualView.tsx",
 			"import": "./src/chat/MessageVisualView.tsx"
-		},
-		"./chat/ModelConfiguration": {
-			"types": "./src/chat/ModelConfiguration.tsx",
-			"import": "./src/chat/ModelConfiguration.tsx"
 		},
 		"./chat/ModelSelectorMenuPanel": {
 			"types": "./src/chat/ModelSelectorMenuPanel.tsx",
@@ -793,10 +797,6 @@
 			"types": "./src/sidebar/RunningPulseDot.tsx",
 			"import": "./src/sidebar/RunningPulseDot.tsx"
 		},
-		"./sidebar/SettingsMenuAccountSection": {
-			"types": "./src/sidebar/SettingsMenuAccountSection.tsx",
-			"import": "./src/sidebar/SettingsMenuAccountSection.tsx"
-		},
 		"./sidebar/SettingsMenuActionButton": {
 			"types": "./src/sidebar/SettingsMenuActionButton.tsx",
 			"import": "./src/sidebar/SettingsMenuActionButton.tsx"
@@ -804,10 +804,6 @@
 		"./sidebar/SettingsMenuDivider": {
 			"types": "./src/sidebar/SettingsMenuDivider.tsx",
 			"import": "./src/sidebar/SettingsMenuDivider.tsx"
-		},
-		"./sidebar/SettingsMenuQuotaSection": {
-			"types": "./src/sidebar/SettingsMenuQuotaSection.tsx",
-			"import": "./src/sidebar/SettingsMenuQuotaSection.tsx"
 		},
 		"./sidebar/SettingsMenuSettingsItem": {
 			"types": "./src/sidebar/SettingsMenuSettingsItem.tsx",

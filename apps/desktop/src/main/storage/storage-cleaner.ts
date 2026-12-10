@@ -48,6 +48,8 @@ export function findBlockReason(
 ): StorageBlockReason | undefined {
 	// 主进程的模型请求走 Chromium 网络栈，清缓存会掐断进行中的请求。
 	if (candidate.kind === "app-cache") return usage.hasRunningSession ? "running-session" : undefined;
+	// 生成中的回合结束时要拿开头的快照比对，删掉它这一轮就没有审阅了。
+	if (candidate.kind === "turn-snapshot" && usage.hasRunningSession) return "running-session";
 	const owners = candidate.owner ? homes.map((home) => join(home, candidate.owner ?? "")) : [];
 	if (owners.some((owner) => usage.runningCwds.some((cwd) => isWithin(cwd, owner) || isWithin(owner, cwd)))) {
 		return "running-session";

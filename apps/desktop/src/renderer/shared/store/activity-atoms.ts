@@ -382,9 +382,25 @@ export interface MountedActivityWorkspace {
 
 export const mountedActivityWorkspacesAtom = atom<readonly MountedActivityWorkspace[]>([]);
 
+/**
+ * 两个 cwd 是不是同一个目录。
+ *
+ * 同一个目录会以两种写法到达：会话给的 `C:\\repo`（反斜杠）与宿主 / git 回的 `C:/repo`
+ * （正斜杠）；Windows 路径还常常大小写不一。只做严格字符串比较，`openActivityTab` 就会
+ * 把标签卡挂到一个没有任何面板在用的键上——用户看到的是「面板开了，但停在原来那页」，
+ * 标签卡也从来不上栏。这里归一化分隔符、末尾斜杠与（仅 Windows 盘符路径的）大小写。
+ */
+export function isSameWorkspacePath(left: string, right: string): boolean {
+	const normalize = (value: string): string => {
+		const unified = value.replace(/\\/g, "/").replace(/\/+$/, "");
+		return /^[a-z]:\//i.test(unified) ? unified.toLowerCase() : unified;
+	};
+	return normalize(left) === normalize(right);
+}
+
 /** cwd → 已挂载工作空间键；没有对应面板时返回 cwd 本身。 */
 export function resolveActivityWorkspaceKey(mounted: readonly MountedActivityWorkspace[], cwd: string): string {
-	return mounted.find((workspace) => workspace.cwd === cwd)?.id ?? cwd;
+	return mounted.find((workspace) => workspace.cwd !== null && isSameWorkspacePath(workspace.cwd, cwd))?.id ?? cwd;
 }
 
 /**

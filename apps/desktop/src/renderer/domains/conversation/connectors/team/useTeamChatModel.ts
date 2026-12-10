@@ -36,8 +36,19 @@ import {
 	loadTeamChatBootstrap,
 	loadTeamChatSession,
 	mergeTeamChatBootstrapSessions,
+	type TeamChatBootstrap,
 	withTeamChatSnapshot,
 } from "./team-chat-session-service";
+import {
+	readTeamAttachments,
+	readTeamDrafts,
+	readTeamHistory,
+	readTeamMemberMentions,
+	writeTeamAttachments,
+	writeTeamDrafts,
+	writeTeamHistory,
+	writeTeamMemberMentions,
+} from "./team-input-workset";
 import {
 	claimTeamSessionHandoff,
 	clearTeamSessionHandoff,
@@ -91,15 +102,49 @@ export function useTeamChatModel(
 	const effectiveModelKey = session?.modelSettings?.modelKey ?? selectedModel;
 	const effectiveReasoning =
 		session?.modelSettings?.reasoning ?? (effectiveModelKey ? reasoningByModel[effectiveModelKey] : undefined);
-	const [draftsByTeam, setDraftsByTeam] = useState<Readonly<Record<string, string>>>({});
-	const [historyByTeam, setHistoryByTeam] = useState<Readonly<Record<string, readonly string[]>>>({});
-	const [attachmentsByTeam, setAttachmentsByTeam] = useState<
-		Readonly<Record<string, readonly TeamAttachmentViewModel[]>>
-	>({});
+
+	const [draftsByTeam, setDraftsByTeamState] = useState<Readonly<Record<string, string>>>(readTeamDrafts);
+	const setDraftsByTeam = useCallback(
+		(update: (current: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) => {
+			setDraftsByTeamState((current) => writeTeamDrafts(update(current)));
+		},
+		[],
+	);
+	const [historyByTeam, setHistoryByTeamState] =
+		useState<Readonly<Record<string, readonly string[]>>>(readTeamHistory);
+	const setHistoryByTeam = useCallback(
+		(
+			update: (current: Readonly<Record<string, readonly string[]>>) => Readonly<Record<string, readonly string[]>>,
+		) => {
+			setHistoryByTeamState((current) => writeTeamHistory(update(current)));
+		},
+		[],
+	);
+	const [attachmentsByTeam, setAttachmentsByTeamState] =
+		useState<Readonly<Record<string, readonly TeamAttachmentViewModel[]>>>(readTeamAttachments);
+	const setAttachmentsByTeam = useCallback(
+		(
+			update: (
+				current: Readonly<Record<string, readonly TeamAttachmentViewModel[]>>,
+			) => Readonly<Record<string, readonly TeamAttachmentViewModel[]>>,
+		) => {
+			setAttachmentsByTeamState((current) => writeTeamAttachments(update(current)));
+		},
+		[],
+	);
 	const [selectedMemberIds, setSelectedMemberIds] = useState<readonly string[]>([]);
-	const [memberMentionsByTeam, setMemberMentionsByTeam] = useState<
-		Readonly<Record<string, readonly SerializedMemberMention[]>>
-	>({});
+	const [memberMentionsByTeam, setMemberMentionsByTeamState] =
+		useState<Readonly<Record<string, readonly SerializedMemberMention[]>>>(readTeamMemberMentions);
+	const setMemberMentionsByTeam = useCallback(
+		(
+			update: (
+				current: Readonly<Record<string, readonly SerializedMemberMention[]>>,
+			) => Readonly<Record<string, readonly SerializedMemberMention[]>>,
+		) => {
+			setMemberMentionsByTeamState((current) => writeTeamMemberMentions(update(current)));
+		},
+		[],
+	);
 	const [failedMemberIds, setFailedMemberIds] = useState<ReadonlySet<string>>(() => new Set());
 	const [pending, setPending] = useState<TeamPendingRequest>();
 	const [modelRequestedIds, setModelRequestedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -116,6 +161,15 @@ export function useTeamChatModel(
 	const snapshotRef = useRef(snapshot);
 	snapshotRef.current = snapshot;
 	const loadedSessionRef = useRef<{ readonly teamId: string; readonly sessionId: string } | undefined>(undefined);
+	// 当前这份团队文档与会话列表已经在本页了。同团队换会话时把它们交给
+	// loadTeamChatSession，免得每次点侧栏都重新拉整份团队文档与 ownership catalog。
+	const teamBootstrapRef = useRef<TeamChatBootstrap | undefined>(undefined);
+	useEffect(() => {
+		teamBootstrapRef.current =
+			document && sessions.length > 0 && loadedSessionRef.current?.teamId === teamId
+				? { document, sessions }
+				: undefined;
+	}, [document, sessions, teamId]);
 	const sessionCreationRef = useRef<Promise<Awaited<ReturnType<typeof createTeamChatSession>>> | undefined>(undefined);
 	const cancelledRequests = useRef(new Set<string>());
 	// A steer request is allowed while another request is still settling. Keep
@@ -140,7 +194,7 @@ export function useTeamChatModel(
 		(update: string | ((current: string) => string)) => {
 			setDraftsByTeam((current) => updateScopedTeamDraft(current, draftScope, update));
 		},
-		[draftScope],
+		[draftScope, setDraftsByTeam],
 	);
 	const updateAttachments = useCallback(
 		(update: (current: readonly TeamAttachmentViewModel[]) => readonly TeamAttachmentViewModel[]) => {
@@ -149,7 +203,7 @@ export function useTeamChatModel(
 				[draftScope]: update(current[draftScope] ?? []),
 			}));
 		},
-		[draftScope],
+		[draftScope, setAttachmentsByTeam],
 	);
 	const setDraft = useCallback(
 		(next: string, segments?: readonly InputSegment[]) => {
@@ -169,7 +223,7 @@ export function useTeamChatModel(
 			}));
 			updateAttachments(() => derived);
 		},
-		[draftScope, updateAttachments, updateDraft],
+		[draftScope, updateAttachments, updateDraft, setMemberMentionsByTeam],
 	);
 
 	const team = useMemo(
@@ -283,7 +337,7 @@ export function useTeamChatModel(
 						});
 					return;
 				}
-				const opened = await loadTeamChatSession(teamId, preferredSessionId);
+				const opened = await loadTeamChatSession(teamId, preferredSessionId, teamBootstrapRef.current);
 				if (cancelled) return;
 				applyLoadedSession(opened);
 			} catch (cause) {
@@ -304,7 +358,7 @@ export function useTeamChatModel(
 			setStatus("loading");
 			setError(undefined);
 			try {
-				applyLoadedSession(await loadTeamChatSession(teamId, sessionId));
+				applyLoadedSession(await loadTeamChatSession(teamId, sessionId, teamBootstrapRef.current));
 			} catch (cause) {
 				setError({ message: errorMessage(cause) });
 				setStatus("error");
@@ -378,7 +432,7 @@ export function useTeamChatModel(
 		if (!session?.id) return;
 		let mounted = true;
 		let unsubscribe: (() => void) | undefined;
-		// Token 增量立刻写进 ref，但每秒最多推给 React 十次（与单智能体会话一致）：第一个增量
+		// Token 增量立刻写进 ref，但每秒最多推给 React 十次（与单专家会话一致）：第一个增量
 		// 立即发布（lastStreamsFlushAt 初值为 -Infinity，wait 必 <= 0），让回复不延迟出现；
 		// 其余事件（回合状态、工具结果）一律立刻发布。
 		let streamsFlushTimer: number | undefined;
@@ -680,19 +734,18 @@ export function useTeamChatModel(
 				pendingRequestId: pendingRef.current?.requestId,
 			};
 			console.info("[agent-team] send attempted", attempt);
+			// 上一轮还没结束时仍要能发出去：和普通会话一样交给 kernel 排队（followUp），
+			// 而不是静默丢弃。以前这里直接把消息吞掉，界面表现就是「点发送没反应」。
+			const queueBehindInFlight = inFlightRequestIds.current.size > 0 && streamingBehavior !== "steer";
+			const effectiveBehavior: "steer" | "followUp" | undefined =
+				streamingBehavior ?? (queueBehindInFlight ? "followUp" : undefined);
 			if (
 				(!session && !createNewSession && !activeHandoff) ||
-				(!draftText && (activeHandoff?.attachments.length ?? attachments.length) === 0) ||
-				(inFlightRequestIds.current.size > 0 && streamingBehavior !== "steer")
+				(!draftText && (activeHandoff?.attachments.length ?? attachments.length) === 0)
 			) {
 				console.info("[agent-team] send ignored", {
 					...attempt,
-					reason:
-						!session && !createNewSession && !activeHandoff
-							? "session-unavailable"
-							: !draftText && (activeHandoff?.attachments.length ?? attachments.length) === 0
-								? "empty-input"
-								: "request-pending",
+					reason: !session && !createNewSession && !activeHandoff ? "session-unavailable" : "empty-input",
 				});
 				return;
 			}
@@ -724,6 +777,41 @@ export function useTeamChatModel(
 				leaderMemberId: session?.leaderMemberId ?? team?.leaderMemberId ?? "leader",
 				timestamp: activeHandoff?.timestamp ?? Date.now(),
 			};
+			if (queueBehindInFlight) {
+				// 上一轮还没结束：这条消息以 followUp 直接发出去（kernel 排队），
+				// 但**不**接管当前 pending —— 界面继续显示上一轮，等它结束后按顺序执行。
+				// 以前这里直接把消息吞掉，界面表现就是「点发送没反应」。
+				updateDraft("");
+				draftRef.current = "";
+				setMemberMentionsByTeam((current) => ({ ...current, [draftScope]: [] }));
+				updateAttachments(() => []);
+				void window.astravia.agentTeams
+					.sendMessage((session ?? { id: "" }).id, {
+						requestId,
+						text,
+						memberMentions: sentMemberMentions,
+						targetMemberIds,
+						...(promptAttachments.length ? { attachments: promptAttachments } : {}),
+						...(requestModelKey ? { modelKey: requestModelKey } : {}),
+						...(requestReasoning ? { reasoning: requestReasoning } : {}),
+						streamingBehavior: "followUp",
+					})
+					.then((queuedSnapshot) => {
+						// 采纳排队后的快照，排队中的消息才会出现在时间线上。
+						queueMicrotask(() => {
+							const current = snapshotRef.current;
+							const adopted = adoptTeamSessionSnapshot(current, queuedSnapshot);
+							if (!adopted) return;
+							snapshotRef.current = adopted;
+							setSnapshot(adopted);
+							setSessions((sessions) => withTeamChatSnapshot(sessions, adopted));
+						});
+					})
+					.catch((error: unknown) => {
+						setError({ message: errorMessage(error) });
+					});
+				return;
+			}
 			pendingRef.current = nextPending;
 			inFlightRequestIds.current.add(requestId);
 			setModelRequestedIds((current) => {
@@ -826,7 +914,7 @@ export function useTeamChatModel(
 					...(promptAttachments.length ? { attachments: promptAttachments } : {}),
 					...(requestModelKey ? { modelKey: requestModelKey } : {}),
 					...(requestReasoning ? { reasoning: requestReasoning } : {}),
-					...(streamingBehavior ? { streamingBehavior } : {}),
+					...(effectiveBehavior ? { streamingBehavior: effectiveBehavior } : {}),
 				});
 				// 发送返回的快照也可能带着旧会话文档（发送期间用户换过模型）：只采纳它更新的部分。
 				setSnapshot((current) => adoptTeamSessionSnapshot(current, next) ?? current);
@@ -911,6 +999,8 @@ export function useTeamChatModel(
 			handoffDocument,
 			preferredSessionId,
 			sessions,
+			setHistoryByTeam,
+			setMemberMentionsByTeam,
 		],
 	);
 

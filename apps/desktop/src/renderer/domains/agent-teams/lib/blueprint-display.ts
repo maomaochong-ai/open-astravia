@@ -43,7 +43,7 @@ export function agentUnavailableReason(
 /**
  * Blueprint 的角色名。内置的走宿主 i18n key，插件的带 `%key%` 字面量，按插件 locales 现场解析。
  *
- * 现场解析而不是在主进程定死：切换语言时插件智能体的角色名要跟着动。`locale` 必须是应用里选定的
+ * 现场解析而不是在主进程定死：切换语言时插件专家的角色名要跟着动。`locale` 必须是应用里选定的
  * 界面语言，而不是系统语言——两者不一致时插件文案会和宿主文案各说各话。
  */
 export function agentBlueprintLabel(
@@ -87,7 +87,7 @@ function stripPlaceholder(raw: string): string {
 }
 
 /**
- * 资源提供方的显示名：智能体与团队的详情里要说清「这份东西是谁给的」。
+ * 资源提供方的显示名：专家与团队的详情里要说清「这份东西是谁给的」。
  *
  * 提供方已卸载时只剩 id——那也是实话，比装作没有来源强。
  */

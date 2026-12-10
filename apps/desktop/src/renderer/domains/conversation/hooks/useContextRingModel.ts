@@ -1,14 +1,12 @@
-import { CIRCUMFERENCE as CONTEXT_RING_CIRCUMFERENCE } from "@astravia-org/theme-ui/chat/ContextRingView";
+import {
+	CIRCUMFERENCE as CONTEXT_RING_CIRCUMFERENCE,
+	type ContextRingHint,
+} from "@astravia-org/theme-ui/chat/ContextRingView";
 import { type ContextUsageData, contextUsageAtom, isCompactingAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	buildContextRingDetails,
-	type ContextRingDetailsModel,
-	formatTokens,
-	formatUsagePercent,
-} from "../services/context-ring-details";
+import { buildContextRingDetails, type ContextRingDetailsModel, formatTokens } from "../services/context-ring-details";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -18,6 +16,8 @@ export interface ContextRingModel {
 	color: string;
 	isCompacting: boolean;
 	tooltip: string;
+	/** 悬停卡片的内容。 */
+	hint: ContextRingHint;
 	details: ContextRingDetailsModel | null;
 }
 
@@ -132,8 +132,7 @@ function contextRingDetailLabels(t: Translate) {
 	} as const;
 }
 
-/** 纯函数，公开给测试：颜色/提示直接由用量与压缩阈值决定。 */
-export function buildContextRingModel(
+function buildContextRingModel(
 	binding: ContextRingBinding,
 	t: Translate,
 	details: ContextRingDetailsModel | null,
@@ -150,41 +149,41 @@ export function buildContextRingModel(
 		: (composition?.estimate.tokens ??
 			composition?.estimate.knownTokens ??
 			((ctx.percent ?? 0) * ctx.contextWindow) / 100);
-	const rawPercent = ctx.contextWindow > 0 ? (contextTokens / ctx.contextWindow) * 100 : (ctx.percent ?? 0);
-	// 圆环的 `percent` 就是进度（0–100），与 `offset` 同一口径：写成未截断值时
-	// 消费方各自再 clamp 一遍，两处比例一旦分叉就会出现「环满了但数字还在涨」。
-	// 超窗的真实占用仍由 tooltip 用 `rawPercent` 显示。
-	const percent = Math.min(100, Math.max(0, rawPercent));
-	const offset = CONTEXT_RING_CIRCUMFERENCE - (percent / 100) * CONTEXT_RING_CIRCUMFERENCE;
+	const percent = ctx.contextWindow > 0 ? (contextTokens / ctx.contextWindow) * 100 : (ctx.percent ?? 0);
+	const clamped = Math.min(100, Math.max(0, percent));
+	const offset = CONTEXT_RING_CIRCUMFERENCE - (clamped / 100) * CONTEXT_RING_CIRCUMFERENCE;
 
-	// 红色必须代表「已经到了或过了自动压缩的触发线」，而不是一个写死的百分比：压缩策略的
-	// 触发线是 max(窗口 - 预留, 窗口 × (1 - 最小空闲比例))，1M 窗口上就是 96.4%，而写死的 90%
-	// 会让环先变红，然后久等不见压缩。拿不到阈值时才退回 90%。
-	const thresholdPercent =
-		ctx.compactionThresholdTokens !== undefined && ctx.contextWindow > 0
-			? (ctx.compactionThresholdTokens / ctx.contextWindow) * 100
-			: 90;
-	const willCompact =
-		ctx.compactionThresholdTokens !== undefined
-			? contextTokens >= ctx.compactionThresholdTokens
-			: rawPercent > thresholdPercent;
-	const color = isCompacting || willCompact ? "var(--destructive)" : "var(--primary)";
+	const color = percent > 90 ? "var(--destructive)" : "var(--primary)";
 
 	const tooltip = isCompacting
 		? t("contextRing.tooltip.compacting")
 		: hasActualTokens || ctx.percent !== null
-			? t(
-					ctx.compactionThresholdTokens === undefined
-						? "contextRing.tooltip.usage"
-						: "contextRing.tooltip.usageWithThreshold",
-					{
-						percent: formatUsagePercent(percent),
-						threshold: formatUsagePercent(thresholdPercent),
-						window: formatTokens(ctx.contextWindow),
-						tokens: formatTokens(contextTokens),
-					},
-				)
+			? t("contextRing.tooltip.usage", {
+					percent: percent.toFixed(1),
+					window: formatTokens(ctx.contextWindow),
+					tokens: formatTokens(contextTokens),
+				})
 			: t("contextRing.tooltip.unknown", { window: formatTokens(ctx.contextWindow) });
+
+	const known = hasActualTokens || ctx.percent !== null;
+	const window = formatTokens(ctx.contextWindow);
+	const hint: ContextRingHint = isCompacting
+		? { title: t("contextRing.hint.title"), detail: t("contextRing.hint.compacting") }
+		: known
+			? {
+					title: t("contextRing.hint.title"),
+					// 个位数时留一位小数，免得刚开始的对话一直显示 0%。
+					value: `${clamped < 10 ? clamped.toFixed(1) : Math.round(clamped)}%`,
+					detail: t("contextRing.hint.used", { tokens: formatTokens(contextTokens), window }),
+					action: t("contextRing.hint.openDetails"),
+					percent: clamped,
+					critical: percent > 90,
+				}
+			: {
+					title: t("contextRing.hint.title"),
+					detail: t("contextRing.hint.unknown", { window }),
+					action: t("contextRing.hint.openDetails"),
+				};
 
 	return {
 		percent,
@@ -192,6 +191,7 @@ export function buildContextRingModel(
 		color,
 		isCompacting,
 		tooltip,
+		hint,
 		details,
 	};
 }

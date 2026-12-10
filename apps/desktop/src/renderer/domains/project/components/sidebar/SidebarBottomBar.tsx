@@ -12,8 +12,8 @@ interface SidebarBottomBarProps {
 /**
  * 侧栏底栏：左侧工作空间图标组，右侧设置入口。
  *
- * 只留这两个入口——消息中心、更新提示都收进设置展开列表，底栏才不会在窄侧栏里被挤成两行
- * 。更新入口仍由设置菜单内部承担，不再单独占一格。
+ * 设置入口与上游一致：一个按钮，点击直达设置页（不再是展开浮层）。站内信移到对话区
+ * 顶栏的通知按钮，更新入口由侧栏更新卡片承担，底栏因此只有这两格。
  */
 export function SidebarBottomBar({ className, classNames }: SidebarBottomBarProps): JSX.Element {
 	return (

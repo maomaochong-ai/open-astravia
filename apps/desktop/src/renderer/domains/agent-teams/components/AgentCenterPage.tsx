@@ -11,7 +11,7 @@ import { AgentProfileSheet } from "./AgentProfileSheet";
 import { TeamSettingsSheet } from "./TeamSettingsSheet";
 
 /**
- * 侧栏「智能体」入口页：团队编队与智能体库的统一管理入口。
+ * 侧栏「专家」入口页：团队编队与专家库的统一管理入口。
  * 两个抽屉都由 `?agent=` / `?team=` 驱动，Esc 与返回键就是关闭。
  */
 export function AgentCenterPage(): JSX.Element {

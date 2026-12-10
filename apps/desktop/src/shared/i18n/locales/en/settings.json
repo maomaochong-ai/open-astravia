@@ -253,16 +253,30 @@
 	"notificationEventFailed": "Task failed",
 	"notificationEventActionRequired": "Action required",
 	"notificationSystemBanner": "System banner",
-	"notificationPreview": "Audition sound",
-	"notificationPreviewAction": "Play",
-	"notificationNoSound": "No sound",
+	"notificationSoundPicker": {
+		"title": "Choose sound",
+		"description": "Click one to hear it and switch to it.",
+		"close": "Close"
+	},
 	"notificationScopeBackground": "Only in background",
 	"notificationScopeAway": "When away from session",
 	"notificationScopeAlways": "Always",
 	"notificationSoundSoftChime": "Soft chime",
-	"notificationSoundSingleBell": "Single bell",
-	"notificationSoundWoodTap": "Wood tap",
-	"notificationSoundDigitalPulse": "Digital pulse",
+	"notificationSoundWarmTone": "Warm tone",
+	"notificationSoundQuickDouble": "Quick double",
+	"notificationSoundCrispDrop": "Crisp drop",
+	"notificationSoundFallingChime": "Falling chime",
+	"notificationSoundCrystalBell": "Crystal bell",
+	"notificationSoundBounce": "Bounce",
+	"notificationSoundRisingTriad": "Rising triad",
+	"notificationSoundSoftChimeDescription": "Two soft chimes, one after the other - the quietest cue, fine to leave on all day.",
+	"notificationSoundWarmToneDescription": "One rounded mid note that settles gently; good for long stretches of focus.",
+	"notificationSoundQuickDoubleDescription": "Two short taps that pass in a blink and barely break your train of thought.",
+	"notificationSoundCrispDropDescription": "A clean high-then-low drop, easy to pick out.",
+	"notificationSoundFallingChimeDescription": "Bright then settling, with a slightly longer tail; it reads as done.",
+	"notificationSoundCrystalBellDescription": "A long glassy bell whose overtones ring on, the easiest to hear over background noise.",
+	"notificationSoundBounceDescription": "Up once and back down, light and playful.",
+	"notificationSoundRisingTriadDescription": "Three notes climbing, with a little lift at the finish.",
 	"debugMode": "Debug mode",
 	"debugModeDescription": "Enable debug mode to help developers diagnose issues",
 	"exportDiagnostics": "Export diagnostics",
@@ -804,6 +818,8 @@
 		"petEnableDesc": "When disabled, hides the pet window and keeps it hidden on next startup."
 	},
 	"agentSettings": {
+		"deferredTools": "Load tools on demand",
+		"deferredToolsDesc": "Send tool definitions only when they are needed: rarely used built-in and MCP tools are listed as a one-line index and loaded on first use. Turn off to send every definition with each request.",
 		"title": "Agent Settings",
 		"customInstructions": "Custom Instructions",
 		"customInstructionsEdit": "Edit",
@@ -1012,6 +1028,10 @@
 	"jsonErrorProviders": "JSON must contain a providers object",
 	"jsonErrorParse": "JSON parse error",
 	"configFilePath": "Config file path",
+	"modelsConfigFileInvalidTitle": "Model config file could not be loaded",
+	"modelsConfigOtherInvalidTitle": "Some provider configurations are invalid and inactive",
+	"missingApiType": "Missing API type",
+	"providerConfigInvalid": "Invalid config",
 	"noCustomModels": "No custom models",
 	"modelsThinkingGlobal": "Global setting, applied to all sessions immediately. Automatically degrades when model does not support it.",
 	"thinkingOff": "Off",
@@ -1266,6 +1286,7 @@
 	},
 	"saveFailed": "Save failed",
 	"pleaseLogin": "Please log in first",
+	"loginAction": "Log in",
 	"tokenActivity": {
 		"title": "Token activity",
 		"daily": "Daily",
@@ -1487,6 +1508,7 @@
 		"medium": "Medium",
 		"semibold": "Semibold"
 	},
+	"chatAppearancePreview": "Preview",
 	"userBubblePreview": "This is how your own messages look.",
 	"userBubbleShapes": {
 		"default": "Default",
@@ -1776,6 +1798,11 @@
 				"title": "Dependencies in idle chats",
 				"description": "node_modules in chats unused for more than 14 days. They can be reinstalled from the lockfile.",
 				"confirm": "This deletes {{size}} of dependencies. Folders: {{count}}. Chat history and other files are kept. You need to be online to reinstall the dependencies before using them again."
+			},
+			"snapshots": {
+				"title": "Turn review snapshots",
+				"description": "Snapshots kept for non-Git projects (such as SVN) so each turn can be reviewed and reverted. After cleaning, the last turn can no longer be reverted; the next turn records again.",
+				"confirm": "This deletes turn review snapshots for {{count}} projects, {{size}} in total. The last turn in those projects can no longer be reverted. Project files are not affected."
 			}
 		},
 		"assistTitle": "Clean up with Astravia",
@@ -2714,6 +2741,10 @@
 	"shortcutSwitchSpace9Label": "Switch to workspace 9",
 	"shortcutSwitchSpace9Desc": "Jump to the workspace at that position.",
 	"tabUsage": "Usage",
+	"navGroupApp": "App",
+	"navGroupAgent": "Agent",
+	"navGroupConnection": "Connections",
+	"navGroupData": "Data",
 	"tabStorage": "Storage",
 	"section_usage-overview": "Overview",
 	"section_usage-trend": "Usage trend",
@@ -2739,7 +2770,9 @@
 			"requests": "Model requests",
 			"inputHint": "{{rate}} cache hits · {{value}}",
 			"outputHint": "{{rate}} of total",
-			"requestsHint": "Includes each follow-up after a tool call"
+			"requestsHint": "Includes each follow-up after a tool call",
+			"cost": "Estimated cost",
+			"costHint": "Estimated from model prices; models without a price are not counted"
 		},
 		"sections": {
 			"trend": "Usage trend",
@@ -2755,7 +2788,8 @@
 		"table": {
 			"model": "Model",
 			"total": "Total",
-			"share": "Share"
+			"share": "Share",
+			"cost": "Estimated cost"
 		},
 		"series": {
 			"unknown": "Unknown model",
@@ -2836,6 +2870,9 @@
 	"archivedDeleteSelectedConfirm": "Delete Archived Projects",
 	"archivedBatchFailed": "{{count}} could not be processed. You can try again.",
 	"archivedClearSelection": "Clear selection",
+	"archivedSelectMode": "Select",
+	"archivedSelectDone": "Done",
+	"archivedDeselectAll": "Deselect all",
 	"archivedDeleteSelected": "Delete selected",
 	"archivedSelectAll": "Select all",
 	"archivedSelectedCount": "{{count}} selected",

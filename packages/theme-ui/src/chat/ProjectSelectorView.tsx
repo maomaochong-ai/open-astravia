@@ -61,7 +61,7 @@ export interface ProjectSelectorViewProps {
 }
 
 /**
- * 新会话页 hero 与输入框之间的项目选择器：chip 点开是舞台浮层（与切换智能体同一套），
+ * 新会话页 hero 与输入框之间的项目选择器：chip 点开是舞台浮层（与切换专家同一套），
  * 左栏单列列出项目，右栏是说明与新建 / 打开本地项目。
  */
 export function ProjectSelectorView({
@@ -118,7 +118,7 @@ export function ProjectSelectorView({
 						title={labels.triggerTitle}
 						aria-label={labels.triggerTitle}
 						className={cn(
-							// 与同一行的模式切换、智能体选择共用实色底：半透明底会透出背景纹理，
+							// 与同一行的模式切换、专家选择共用实色底：半透明底会透出背景纹理，
 							// 浅色下 card 又与页面背景几乎同亮，所以浅色用深一档的 muted。
 							"no-drag flex h-7 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-lg bg-muted px-2.5 dark:bg-card text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-60",
 							open ? "bg-accent text-foreground dark:bg-accent" : "text-foreground hover:bg-accent",

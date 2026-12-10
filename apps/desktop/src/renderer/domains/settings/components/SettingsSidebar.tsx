@@ -18,10 +18,9 @@ export function SettingsSidebar({ model }: SettingsSidebarProps): JSX.Element {
 				model.onSelectTab(tab as typeof model.activeTab);
 			}}
 			onTabIntent={prefetchSettingsTab}
-			tabs={model.tabs}
+			groups={model.groups}
 			onSelectChild={model.onSelectNavigationChild}
 			activeChildKey={model.activeNavigationChildKey}
-			title={model.title}
 		/>
 	);
 }

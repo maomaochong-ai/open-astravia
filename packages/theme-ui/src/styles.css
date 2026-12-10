@@ -93,6 +93,15 @@ textarea::placeholder {
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-ring: var(--ring);
+	/* 设置侧栏图标的彩色底：值由主题变量 `--settings-icon-N` 给出，深浅主题共用。 */
+	--color-settings-icon-1: var(--settings-icon-1);
+	--color-settings-icon-2: var(--settings-icon-2);
+	--color-settings-icon-3: var(--settings-icon-3);
+	--color-settings-icon-4: var(--settings-icon-4);
+	--color-settings-icon-5: var(--settings-icon-5);
+	--color-settings-icon-6: var(--settings-icon-6);
+	--color-settings-icon-7: var(--settings-icon-7);
+	--color-settings-icon-8: var(--settings-icon-8);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
 }

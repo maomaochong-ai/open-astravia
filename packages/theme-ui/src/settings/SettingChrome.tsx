@@ -8,6 +8,18 @@ export interface SettingSectionMeta {
 	readonly titleKey?: string;
 }
 
+/**
+ * 卡片行分隔线：两端各让出 `px-4`（与内容缩进对齐）。浅色下 `border` 色偏重，降到 60%
+ * 才不抢内容；深色维持原色。由 `SettingRow` 的 `border` 显式控制，不靠 `last:` 收线：
+ * 调用方常在外面包一层搜索锚点 div，那样末行就不是最后一个子节点了。
+ */
+const SETTING_ROW_LINE_CLASS =
+	"after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 dark:after:bg-border";
+
+/** 自有列表的行分隔线：行是直接兄弟节点时，末行自动收线。 */
+export const settingRowDividerClass = cn(SETTING_ROW_LINE_CLASS, "last:after:hidden");
+
+
 export function SettingRow({
 	title,
 	description,
@@ -20,7 +32,9 @@ export function SettingRow({
 	border?: boolean;
 }): JSX.Element {
 	return (
-		<div className={cn("flex items-center justify-between gap-6 px-4 py-2.5", border && "border-b border-border")}>
+		<div
+			className={cn("relative flex items-center justify-between gap-6 px-4 py-2.5", border && SETTING_ROW_LINE_CLASS)}
+		>
 			<div className="min-w-0 flex-1 basis-0">
 				<div className="truncate text-[13px] font-medium text-foreground" title={title}>
 					{title}
@@ -75,7 +89,7 @@ export function SettingSection({
 			{description && <p className="mb-3 text-[12px] text-muted-foreground">{description}</p>}
 			<div
 				id={hasTitle ? undefined : section.id}
-				className="overflow-hidden rounded-xl border border-border bg-card"
+				className="overflow-hidden rounded-xl bg-card"
 				data-setting-section-id={section.id}
 			>
 				{children}

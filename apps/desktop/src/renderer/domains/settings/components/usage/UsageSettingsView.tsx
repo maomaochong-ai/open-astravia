@@ -241,7 +241,9 @@ function UsageTable({ model }: { model: UsageSettingsModel }): JSX.Element {
 				<tr>
 					<th>{table.model}</th>
 					<th>{table.share}</th>
-					<th>{table.total}</th>
+					<th>
+						{table.total} / {table.cost}
+					</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -275,8 +277,9 @@ function UsageTable({ model }: { model: UsageSettingsModel }): JSX.Element {
 								{row.shareLabel}
 							</span>
 						</td>
-						<td className="w-[72px] py-2.5 pr-1 pl-2 text-right text-[13px] font-semibold tabular-nums text-foreground">
-							{row.total}
+						<td className="w-[88px] py-2.5 pr-1 pl-2 text-right tabular-nums">
+							<div className="text-[13px] font-semibold text-foreground">{row.total}</div>
+							{row.cost ? <div className="mt-0.5 text-[11px] text-muted-foreground">{row.cost}</div> : null}
 						</td>
 					</tr>
 				))}

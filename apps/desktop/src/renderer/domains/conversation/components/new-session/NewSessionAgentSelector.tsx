@@ -27,8 +27,8 @@ export interface NewSessionAgentSelectorProps {
 const SEARCH_THRESHOLD = 5;
 
 /**
- * 「切换智能体」入口：未选时是 BotAvatar + 文案的 chip，选中后原地变成头像（团队是成员头像组、
- * 单个智能体是它自己的头像）+ 名字，再次点击可换。点开是舞台浮层而不是下拉：团队与智能体
+ * 「切换专家」入口：未选时是 BotAvatar + 文案的 chip，选中后原地变成头像（团队是成员头像组、
+ * 单个专家是它自己的头像）+ 名字，再次点击可换。点开是舞台浮层而不是下拉：团队与专家
  * 分两组单列竖排，搜索一次跨两组过滤。
  */
 export function NewSessionAgentSelector({
@@ -80,7 +80,7 @@ export function NewSessionAgentSelector({
 			})),
 		[agentsById, blueprintAvatars, document?.teams, selectedKey, t],
 	);
-	// 只列智能体库里的 Agent：团队 `copy` 绑定产生的 team scope 副本是团队私有的，
+	// 只列专家库里的 Agent：团队 `copy` 绑定产生的 team scope 副本是团队私有的，
 	// 摆进来会变成一堆同名影子条目。
 	const agentOptions = useMemo<readonly NewSessionTargetOption[]>(
 		() =>

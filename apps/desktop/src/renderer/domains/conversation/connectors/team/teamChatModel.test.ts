@@ -2004,4 +2004,23 @@ describe("team turn timing", () => {
 			]),
 		);
 	});
+
+	// 底部「相对时间」只在 hasActions && endedAt 时渲染；快照里没打点的回合也必须有一个结束时间，
+	// 否则同一条回复在团队里会比普通会话少一个按钮。
+	it("falls back to the record timestamp when a snapshot has no message timing", () => {
+		const leaderResult = agentMessage("leader-result", "leader-turn", "leader", "Overall result", 30);
+		const items = projectTeamConversationTimeline({
+			snapshot: snapshot({
+				messages: [leaderResult],
+				display: { memberConversations: [], messageTimings: [] },
+			}),
+			pending: undefined,
+			streams: {},
+			members: [member],
+			labels: { delegation: (from, to) => `${from} -> ${to}`, unknownMember: "Unknown" },
+		});
+
+		const leader = items.find((item) => item.kind === "agent");
+		expect(leader).toMatchObject({ endedAt: leaderResult.timestamp });
+	});
 });

@@ -4,15 +4,24 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsSidebarView } from "@astravia-org/theme-ui/settings";
 
-const TABS = [
-	{ key: "general", icon: "icon-[solar--settings-linear]", label: "通用设置" },
+const GROUPS = [
 	{
-		key: "extensions",
-		icon: "icon-[solar--widget-linear]",
-		label: "更多选项",
-		children: [
-			{ key: "workspace:browser/console", icon: "icon-[solar--globus-linear]", label: "浏览器操作" },
-			{ key: "workspace:astravia-ui-design/gallery", icon: "icon-[solar--palette-linear]", label: "设计" },
+		key: "app",
+		label: "应用",
+		items: [{ key: "general", icon: "icon-[solar--settings-linear]", label: "通用设置" }],
+	},
+	{
+		key: "data",
+		items: [
+			{
+				key: "extensions",
+				icon: "icon-[solar--widget-linear]",
+				label: "更多选项",
+				children: [
+					{ key: "workspace:browser/console", icon: "icon-[solar--globus-linear]", label: "浏览器操作" },
+					{ key: "workspace:astravia-ui-design/gallery", icon: "icon-[solar--palette-linear]", label: "设计" },
+				],
+			},
 		],
 	},
 ];
@@ -29,8 +38,7 @@ function renderSidebar(overrides: SidebarOverrides = {}) {
 			narrow={false}
 			onSelectTab={onSelectTab}
 			onSelectChild={onSelectChild}
-			tabs={TABS}
-			title="设置"
+			groups={GROUPS}
 			{...overrides}
 			{...extra}
 		/>
@@ -108,6 +116,16 @@ describe("SettingsSidebarView", () => {
 		expect(screen.getByText("通用设置").closest("button")?.getAttribute("aria-expanded")).toBeNull();
 	});
 
+	it("宽态显示分组标题，窄态只靠分隔线分组", () => {
+		const wide = renderSidebar();
+		expect(screen.getByText("应用")).toBeTruthy();
+		// 尾段（「更多选项」）不带标题，只靠留白与上方组隔开。
+		expect(screen.queryByText("更多选项")).toBeTruthy();
+		wide.rerender({ narrow: true });
+		expect(screen.queryByText("应用")).toBeNull();
+	});
+
+
 	it("标签超出视口时导航区可滚动、隐藏滚动条，并只在有内容的一侧渐隐", () => {
 		const { container } = render(
 			<SettingsSidebarView
@@ -115,8 +133,7 @@ describe("SettingsSidebarView", () => {
 				betaBadgeLabel="BETA"
 				narrow={false}
 				onSelectTab={vi.fn()}
-				tabs={TABS}
-				title="设置"
+				groups={GROUPS}
 			/>,
 		);
 		const nav = container.querySelector("nav") as HTMLElement;

@@ -2,7 +2,12 @@ import { cn } from "@astravia-org/ui/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popover";
 import type { JSX, ReactNode } from "react";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { ModelSelectorLabels, ModelSelectorOptionView, ModelSelectorProviderGroup } from "./ModelSelectorView";
+import type {
+	ModelSelectorLabels,
+	ModelSelectorOptionView,
+	ModelSelectorProviderGroup,
+	ModelSelectorTargets,
+} from "./ModelSelectorView";
 import {
 	buildModelColumns,
 	computeVirtualRange,
@@ -10,6 +15,58 @@ import {
 } from "./model-selector-columns";
 import { MultiplierTag } from "../shared/MultiplierTag";
 import { ProviderIcon } from "../shared/provider-icon";
+
+/** 「给谁选」栏：分组的可点项，选中项带底色，头像优先于图标。 */
+function ModelSelectorTargetsColumn({ targets }: { readonly targets: ModelSelectorTargets }): JSX.Element {
+	return (
+		<div
+			role="group"
+			aria-label={targets.label}
+			className="no-scrollbar flex w-40 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border/40 p-1"
+		>
+			{targets.sections.map((section) => (
+				<div key={section.id} className="flex flex-col gap-0.5">
+					{section.label ? (
+						<p className="px-2 pb-0.5 pt-1 text-[10px] text-muted-foreground/60">{section.label}</p>
+					) : null}
+					{section.items.map((item) => {
+						const active = item.id === targets.activeId;
+						return (
+							<button
+								key={item.id}
+								type="button"
+								disabled={item.disabled === true}
+								aria-pressed={active}
+								title={item.detail ? `${item.label} · ${item.detail}` : item.label}
+								onClick={() => targets.onSelect(item.id)}
+								className={cn(
+									"flex h-8 w-full items-center gap-1.5 rounded-md px-1.5 text-left transition-colors",
+									active ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-foreground/5",
+									item.disabled === true && "opacity-50",
+								)}
+							>
+								{item.avatar ? (
+									<img src={item.avatar} alt="" className="size-4 shrink-0 rounded-full object-cover" />
+								) : item.icon ? (
+									<ProviderIcon symbol={item.icon} className="size-4 shrink-0" />
+								) : (
+									<span aria-hidden="true" className="size-4 shrink-0" />
+								)}
+								<span className="min-w-0 flex-1 truncate text-xs">{item.label}</span>
+								{item.warning ? (
+									<span
+										aria-hidden="true"
+										className="icon-[solar--danger-triangle-linear] size-3 shrink-0 text-amber-500"
+									/>
+								) : null}
+							</button>
+						);
+					})}
+				</div>
+			))}
+		</div>
+	);
+}
 
 /**
  * 模型选择菜单的三栏内容：服务商｜模型｜思考强度（有档位时）。
@@ -22,6 +79,8 @@ import { ProviderIcon } from "../shared/provider-icon";
  */
 export interface ModelSelectorMenuPanelProps {
 	readonly groups: readonly ModelSelectorProviderGroup[];
+	/** 「给谁选」左栏；不传则整栏不渲染，单专家会话的面板宽度不变。 */
+	readonly targets?: ModelSelectorTargets;
 	readonly selectedModel?: string;
 	readonly currentLevel?: string;
 	readonly menuLevels: readonly string[];
@@ -251,6 +310,7 @@ const ModelRow = memo(function ModelRowInner({
 export const ModelSelectorMenuPanel = forwardRef<ModelSelectorMenuPanelHandle, ModelSelectorMenuPanelProps>(
 	function ModelSelectorMenuPanel({
 		groups,
+		targets,
 		selectedModel,
 		currentLevel,
 		menuLevels,
@@ -385,6 +445,8 @@ export const ModelSelectorMenuPanel = forwardRef<ModelSelectorMenuPanelHandle, M
 
 	return (
 		<div className="flex h-[min(340px,60vh)] min-h-0">
+			{/* 「给谁选」栏：团队会话里区分会话默认与各成员；单专家会话没有这份数据，整栏不渲染。 */}
+			{targets ? <ModelSelectorTargetsColumn targets={targets} /> : null}
 			{/* 第一栏：服务商（含收藏）。图标竖排，宽度固定 44px——名字放不下，悬停与无障碍名称补齐。 */}
 			<div
 				role="group"

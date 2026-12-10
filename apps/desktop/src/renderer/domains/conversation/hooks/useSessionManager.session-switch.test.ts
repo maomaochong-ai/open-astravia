@@ -12,7 +12,7 @@ import { withSessionAttach } from "./session-attach.fixture";
 const mocks = vi.hoisted(() => ({
 	applyLocalRename: vi.fn(),
 	ensureLocalSession: vi.fn(),
-	loadSessions: vi.fn(async () => undefined),
+	loadSessions: vi.fn(async (_cwd: string) => undefined),
 	navigate: vi.fn(async () => undefined),
 	perfSessionSwitchBegin: vi.fn(() => "00000000-0000-4000-8000-000000000001"),
 	perfSessionSwitchComplete: vi.fn(),
@@ -886,6 +886,85 @@ it("新会话在 create 返回前被取代时回收刚建出来的空壳", { tim
 		frames.shift()?.(16);
 		await existingOpening;
 	});
+});
+
+it("打开侧栏已收录的会话时不再重扫会话列表", { timeout: 10_000 }, async () => {
+	const { activeSessionAtom, sessionsMapAtom } = await import("@shared/store/atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const store = getDefaultStore();
+	const sessionApi = {
+		autoTitle: vi.fn(),
+		create: vi.fn(async (config: { sessionPath?: string }) => ({
+			cwd,
+			sessionId: config.sessionPath === firstSessionPath ? "runtime-first" : "runtime-second",
+			sessionPath: config.sessionPath === firstSessionPath ? firstCanonicalPath : secondSessionPath,
+		})),
+		delete: vi.fn(async () => undefined),
+		getFullHistory: vi.fn(async () => []),
+		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
+		getSessionPath: vi.fn(async (sessionId: string) =>
+			sessionId === "runtime-first" ? firstCanonicalPath : secondSessionPath,
+		),
+		openViewer: vi.fn(async () => ({ history: userHistory("preview", "preview-user") })),
+		openViewerTail: vi.fn(async () => ({ history: [], truncated: false })),
+		getState: vi.fn(async () => ({
+			activeToolNames: [],
+			contextPercent: null,
+			contextWindow: 128_000,
+			executionMode: "full-access" as const,
+			isStreaming: false,
+			messageCount: 1,
+			model: null,
+			scenario: "project" as const,
+		})),
+		prompt: vi.fn(),
+		subscribe: vi.fn(async () => vi.fn()),
+		updateSettings: vi.fn(async () => undefined),
+	};
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: {
+			batchTasks: { resumeTaskWithText: vi.fn() },
+			config: { get: vi.fn() },
+			dialog: { persistImages: vi.fn() },
+			session: withSessionAttach(sessionApi),
+		},
+	});
+
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+
+	store.set(activeSessionAtom, null);
+	store.set(sessionsMapAtom, new Map());
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+
+	// 打开一条侧栏还没收录的会话：必须刷新一次列表把它补上。
+	await act(async () => {
+		await manager?.openSession(cwd, firstSessionPath, undefined, { interactionId: "open-unlisted" });
+	});
+	expect(mocks.loadSessions).toHaveBeenCalledTimes(1);
+	// 测试里没有默认「对话」根目录，opener 的 bucket 归一结果就是项目 cwd 本身。
+	const bucket = cwd;
+
+	// 侧栏已经渲染出这条会话：再 list 一趟只会让主进程重扫会话目录。
+	mocks.loadSessions.mockClear();
+	store.set(
+		sessionsMapAtom,
+		new Map([
+			[bucket, [{ id: "runtime-second", path: secondSessionPath, cwd, firstMessage: "preview", modifiedAt: 1 }]],
+		]),
+	);
+	await act(async () => {
+		await manager?.openSession(cwd, secondSessionPath, undefined, { interactionId: "open-listed" });
+	});
+
+	expect(mocks.loadSessions).not.toHaveBeenCalled();
+	expect(store.get(activeSessionAtom)?.runtimeId).toBe("runtime-second");
 });
 
 it("已有会话的 create 在返回前被取代时不会删掉它的文件", { timeout: 10_000 }, async () => {

@@ -6,6 +6,7 @@ import type {
 	PluginActivityTabTargetOptions,
 	PluginBottomPanelContribution,
 	PluginCardRendererContribution,
+	PluginComposerButtonContribution,
 	PluginContext,
 	PluginFilePreviewContribution,
 	PluginGlobalSlotContribution,
@@ -109,21 +110,8 @@ function writePluginTabVisibility(scopeKey: string, pluginId: string, tabId: str
 	const store = getDefaultStore();
 	const key = `${pluginId}:${tabId}`;
 	const previous = store.get(attachedPluginTabsAtom);
-	const recordsBefore = previous.get(scopeKey) ?? [];
 	const next = withPluginTabVisibility(previous, scopeKey, key, visible);
 	if (next) store.set(attachedPluginTabsAtom, next);
-	console.debug(
-		`[activity-tab-debug] set-visible ${JSON.stringify({
-			pluginId,
-			tabId,
-			key,
-			visible,
-			scopeKey,
-			changed: next !== null,
-			recordsBefore,
-			recordsAfter: next?.get(scopeKey) ?? recordsBefore,
-		})}`,
-	);
 }
 
 function setPluginActivityTabVisible(
@@ -134,9 +122,6 @@ function setPluginActivityTabVisible(
 ): boolean {
 	const scopeKey = resolveActivityTabScopeKey(requestedCwd);
 	if (!scopeKey) {
-		console.debug(
-			`[activity-tab-debug] set-visible skipped ${JSON.stringify({ pluginId, tabId, visible, scopeKey: null })}`,
-		);
 		return false;
 	}
 	writePluginTabVisibility(scopeKey, pluginId, tabId, visible);
@@ -203,7 +188,6 @@ function openPluginActivityTab(
 	const alreadyAttached = explicitTabVisibility(recordsBefore, key) === true;
 	writePluginTabVisibility(scopeKey, pluginId, tabId, true);
 	const active = new Map(store.get(activityPanelTabByProjectAtom));
-	const activeBefore = active.get(scopeKey) ?? null;
 	active.set(scopeKey, `plugin:${key}` as ActivityTabKey);
 	store.set(activityPanelTabByProjectAtom, active);
 	registerOpenWidth(pluginId, tabId, options?.width);
@@ -211,22 +195,6 @@ function openPluginActivityTab(
 	// transform 滑出的，等面板挂载后再按选中卡重算，就是滑完之后再猛地一拉。
 	if (isForegroundActivityScope(scopeKey)) store.set(setActivityPanelWidthTabAtom, `plugin:${key}`);
 	store.set(activityPanelOpenAtom, true);
-	console.debug(
-		`[activity-tab-debug] open ${JSON.stringify({
-			pluginId,
-			tabId,
-			key,
-			scopeKey,
-			width: options?.width ?? null,
-			requestedCwd: options?.cwd ?? null,
-			alreadyAttached,
-			recordsBefore,
-			recordsAfter: store.get(attachedPluginTabsAtom).get(scopeKey) ?? [],
-			activeBefore,
-			activeAfter: active.get(scopeKey) ?? null,
-			panelOpen: store.get(activityPanelOpenAtom),
-		})}`,
-	);
 	console.info(
 		`[activity-tab] opened ${JSON.stringify({
 			pluginId,
@@ -284,6 +252,7 @@ export function createPluginUiApi({
 		activityTabs,
 		bottomPanels,
 		inputActions,
+		composerButtons,
 		newSessionContexts,
 		headerActions,
 		cardRenderers,
@@ -420,22 +389,11 @@ export function createPluginUiApi({
 			useMeta: contribution.useMeta,
 		};
 		activityTabs.push(normalized);
-		console.debug(
-			`[activity-tab-debug] registered ${JSON.stringify({
-				pluginId: plugin.id,
-				tabId: normalized.id,
-				initiallyVisible: normalized.initiallyVisible ?? true,
-				scopeUse: normalized.scope_use ?? [],
-			})}`,
-		);
 		onChanged();
 		return {
 			dispose: () => {
 				const index = activityTabs.indexOf(normalized);
 				if (index >= 0) activityTabs.splice(index, 1);
-				console.debug(
-					`[activity-tab-debug] disposed ${JSON.stringify({ pluginId: plugin.id, tabId: normalized.id })}`,
-				);
 				onChanged();
 			},
 		};
@@ -606,6 +564,50 @@ export function createPluginUiApi({
 				if (hardIsolation) {
 					void window.astravia.plugins.setContributionMode(plugin.id, false);
 				}
+				onChanged();
+			},
+		};
+	};
+	/**
+	 * 输入栏模型选择器左侧的按钮。与 input action 共用 `ui.slot.input-action` 权限：
+	 * 两者都是「输入区的一枚入口」，单独开一个权限只会让插件为了同一块区域要两次授权。
+	 * 这里不参与工作集、不写 contribution mode，因为它不是开关。
+	 */
+	const registerComposerButton = (contribution: PluginComposerButtonContribution): Disposable => {
+		createPluginPermissionApi(plugin).require("ui.slot.input-action");
+		if (typeof contribution.id !== "string" || contribution.id.trim().length === 0) {
+			throw new Error("Composer button id is required");
+		}
+		if (typeof contribution.label !== "string" || contribution.label.trim().length === 0) {
+			throw new Error("Composer button label is required");
+		}
+		if (typeof contribution.onClick !== "function") {
+			throw new Error("Composer button onClick is required");
+		}
+		const canReadDraft = hasPluginPermission(plugin, "conversation.draft.read");
+		const normalized: PluginComposerButtonContribution = {
+			id: `${plugin.id}:${contribution.id}`,
+			label: contribution.label,
+			description: contribution.description,
+			icon: resolvePluginContributionIcon(contribution.icon, plugin.iconUrl),
+			disabled: contribution.disabled === true,
+			scope_use: contribution.scope_use,
+			onClick: (context) =>
+				contribution.onClick({
+					...context,
+					// 草稿是敏感输入：没授予 read 权限时给 null，而不是空串——空串会让人以为「用户没打东西」。
+					draft: canReadDraft ? context.draft : null,
+				}),
+			onOpenSettings: contribution.onOpenSettings,
+			settingsLabel: contribution.settingsLabel,
+			canShowCard: contribution.canShowCard,
+		};
+		composerButtons.push(normalized);
+		onChanged();
+		return {
+			dispose: () => {
+				const index = composerButtons.findIndex((button) => button.id === normalized.id);
+				if (index >= 0) composerButtons.splice(index, 1);
 				onChanged();
 			},
 		};
@@ -1097,6 +1099,7 @@ export function createPluginUiApi({
 		registerActivityTab,
 		registerBottomPanel,
 		registerInputAction,
+		registerComposerButton,
 		registerNewSessionContext,
 		registerHeaderAction,
 		registerCardRenderer,

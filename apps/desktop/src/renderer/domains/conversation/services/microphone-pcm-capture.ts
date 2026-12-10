@@ -1,6 +1,6 @@
 import pcmCaptureWorkletUrl from "./pcm-capture-worklet.ts?worker&url";
 
-const SPEECH_SAMPLE_RATE = 16_000;
+// 识别器固定 16 kHz；重采样由 pcm-capture-worklet 负责，这里不再约束上下文采样率。
 
 export class MicrophonePcmCapture {
 	private stream: MediaStream | null = null;
@@ -8,6 +8,8 @@ export class MicrophonePcmCapture {
 	private source: MediaStreamAudioSourceNode | null = null;
 	private worklet: AudioWorkletNode | null = null;
 	private sink: GainNode | null = null;
+	/** 采集设备的实际采样率；重采样目标固定 16 kHz。 */
+	inputSampleRate = 48_000;
 
 	async start(onSamples: (samples: Float32Array) => void): Promise<void> {
 		if (this.stream) return;
@@ -21,12 +23,12 @@ export class MicrophonePcmCapture {
 				},
 				video: false,
 			});
-			this.context = new AudioContext({ sampleRate: SPEECH_SAMPLE_RATE });
-			if (this.context.sampleRate !== SPEECH_SAMPLE_RATE) {
-				throw new Error("AudioContext did not honor the requested speech sample rate");
-			}
+			// 不要求上下文改成 16 kHz：Windows 的设备实际采样率常是 44.1/48 kHz，浏览器会忽略
+			// 这个要求（或直接报错），导致采样被当成 16 kHz 送进识别器。重采样放在 worklet 里做。
+			this.context = new AudioContext();
 			await this.context.audioWorklet.addModule(pcmCaptureWorkletUrl);
 			this.source = this.context.createMediaStreamSource(this.stream);
+			this.inputSampleRate = this.context.sampleRate;
 			this.worklet = new AudioWorkletNode(this.context, "astravia-pcm-capture", {
 				numberOfInputs: 1,
 				numberOfOutputs: 1,

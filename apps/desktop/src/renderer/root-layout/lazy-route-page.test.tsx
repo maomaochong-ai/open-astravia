@@ -17,6 +17,9 @@ vi.mock("../domains/abilities/components/AbilitiesPage", () => {
 // 不需要真的求值整张会话页依赖图——那会让本用例的耗时取决于无关模块的编译量，
 // 并行跑全量时容易撞上 5s 超时。
 vi.mock("../domains/conversation/components/NewSessionPage", () => ({ NewSessionPage: () => null }));
+// 活动面板的文件卡同理：它自己就是一棵目录树 + 预览的依赖树，这里只需要「被预取过」
+// 这个事实，不需要真的把它求值一遍。
+vi.mock("../domains/activity-panel/builtins/file-tab", () => ({ preloadFileTabContent: () => Promise.resolve() }));
 
 afterEach(() => {
 	cleanup();

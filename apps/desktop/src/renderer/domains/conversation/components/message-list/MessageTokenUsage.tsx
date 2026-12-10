@@ -1,7 +1,10 @@
 import { Button } from "@shared/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
+import { formatUsdCost } from "@shared/lib/format-cost";
+import { ScrollFade, StageDialogContent } from "@astravia-org/theme-ui/shared";
+import { cn } from "@astravia-org/ui/utils";
 import { aggregatePromptCacheUsage, type Usage } from "@astravia/ai/protocol";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Dialog } from "radix-ui";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface MessageTokenUsageProps {
@@ -24,6 +27,16 @@ interface TokenUsageDetails {
 	writeCallCoverage: number | null;
 	diagnosedCalls: number;
 	latestPromptCache: NonNullable<Usage["promptCache"]> | null;
+	/** 按模型单价估算的花费（美元）；所选范围内没有任何计价时为 null。 */
+	cost: UsageCost | null;
+}
+
+interface UsageCost {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	total: number;
 }
 
 export function MessageTokenUsage({ usages, sessionUsages = usages }: MessageTokenUsageProps): JSX.Element | null {
@@ -42,21 +55,6 @@ export function MessageTokenUsage({ usages, sessionUsages = usages }: MessageTok
 		[language],
 	);
 	const [detailsExpanded, setDetailsExpanded] = useState(false);
-	const [open, setOpen] = useState(false);
-	const contentRef = useRef<HTMLDivElement>(null);
-
-	// 面板锚定在消息气泡上：列表一滚动锚点就跑掉了，此时关闭比跟随更符合预期。
-	useEffect(() => {
-		if (!open) return;
-		const closeOnOutsideScroll = (event: Event) => {
-			const target = event.target;
-			if (target instanceof Node && contentRef.current?.contains(target)) return;
-			setOpen(false);
-		};
-		window.addEventListener("scroll", closeOnOutsideScroll, true);
-		return () => window.removeEventListener("scroll", closeOnOutsideScroll, true);
-	}, [open]);
-
 	if (!details) return null;
 	const title =
 		scope === "session"
@@ -103,10 +101,30 @@ export function MessageTokenUsage({ usages, sessionUsages = usages }: MessageTok
 	const changedTools = formatDefinitionChanges(latestPromptCache?.changedTools);
 
 	const parts = [
-		{ key: "uncachedInput", label: t("messageList.tokenUsage.uncachedInput"), value: details.input },
-		{ key: "cacheRead", label: t("messageList.tokenUsage.cacheRead"), value: details.cacheRead },
-		{ key: "cacheWrite", label: t("messageList.tokenUsage.cacheWrite"), value: details.cacheWrite },
-		{ key: "output", label: t("messageList.tokenUsage.output"), value: details.output },
+		{
+			key: "uncachedInput",
+			label: t("messageList.tokenUsage.uncachedInput"),
+			value: details.input,
+			cost: details.cost?.input ?? 0,
+		},
+		{
+			key: "cacheRead",
+			label: t("messageList.tokenUsage.cacheRead"),
+			value: details.cacheRead,
+			cost: details.cost?.cacheRead ?? 0,
+		},
+		{
+			key: "cacheWrite",
+			label: t("messageList.tokenUsage.cacheWrite"),
+			value: details.cacheWrite,
+			cost: details.cost?.cacheWrite ?? 0,
+		},
+		{
+			key: "output",
+			label: t("messageList.tokenUsage.output"),
+			value: details.output,
+			cost: details.cost?.output ?? 0,
+		},
 	] as const;
 	const partsTotal = parts.reduce((sum, part) => sum + part.value, 0);
 
@@ -164,8 +182,8 @@ export function MessageTokenUsage({ usages, sessionUsages = usages }: MessageTok
 	];
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger asChild>
+		<Dialog.Root>
+			<Dialog.Trigger asChild>
 				<Button
 					type="button"
 					variant="ghost"
@@ -175,134 +193,157 @@ export function MessageTokenUsage({ usages, sessionUsages = usages }: MessageTok
 				>
 					<span className="icon-[solar--chart-square-linear] h-3.5 w-3.5" aria-hidden />
 				</Button>
-			</PopoverTrigger>
-			<PopoverContent
-				ref={contentRef}
-				side="top"
-				align="start"
-				sideOffset={6}
-				className="w-64 max-w-64 gap-0 border-border/60 shadow-md"
+			</Dialog.Trigger>
+			<StageDialogContent
+				closeLabel={t("messageList.tokenUsage.close")}
+				// 焦点留在舞台上，不落到第一个按钮：免得一打开就带着焦点环。
+				onOpenAutoFocus={(event) => event.preventDefault()}
+				artwork={
+					<ScrollFade
+						edges="both"
+						fadeSize={24}
+						className="max-h-[calc(100vh-112px)] w-[min(480px,calc(100vw-64px))] overflow-y-auto"
+					>
+						<div className="flex flex-col gap-6 p-1">
+							<div className="flex items-end justify-between gap-6">
+								<div className="flex min-w-0 flex-col gap-2">
+									<span className="text-[12px] text-muted-foreground">
+										{t("messageList.tokenUsage.cacheHitRate")}
+									</span>
+									<span
+										className="text-[56px] leading-none font-semibold tracking-tight tabular-nums"
+										style={{ color: SEGMENT_COLORS[1] }}
+									>
+										{hitRateText}
+									</span>
+								</div>
+								<div className="flex shrink-0 flex-col items-end gap-2">
+									<span className="text-[12px] text-muted-foreground">{t("messageList.tokenUsage.total")}</span>
+									<span
+										className="text-[32px] leading-none font-semibold tracking-tight tabular-nums text-foreground"
+										title={numberFormatter.format(details.totalTokens)}
+									>
+										{formatCompactTokens(details.totalTokens)}
+									</span>
+								</div>
+							</div>
+							<div className="flex flex-col gap-2">
+								<div className="flex h-12 gap-[3px]" aria-hidden>
+									{parts.map((part, index) =>
+										part.value > 0 ? (
+											<span
+												key={part.key}
+												className="h-full min-w-1 rounded-[6px]"
+												style={{
+													width: `${partsTotal > 0 ? (part.value / partsTotal) * 100 : 0}%`,
+													backgroundColor: SEGMENT_COLORS[index],
+												}}
+											/>
+										) : null,
+									)}
+								</div>
+								<div className="flex items-center justify-between gap-4 text-[12px] tabular-nums text-muted-foreground">
+									<span title={numberFormatter.format(details.promptTokens)}>
+										{t("messageList.tokenUsage.prompt")} {formatCompactTokens(details.promptTokens)}
+									</span>
+									{details.cost ? (
+										<span title={t("messageList.tokenUsage.costHint")}>
+											{t("messageList.tokenUsage.cost")} {formatUsdCost(details.cost.total, language)}
+										</span>
+									) : null}
+								</div>
+							</div>
+							<dl className="grid grid-cols-2 gap-2">
+								{parts.map((part, index) => (
+									<div key={part.key} className="flex flex-col gap-2 rounded-xl bg-muted px-4 py-3 dark:bg-card">
+										<dt className="flex items-center gap-2 text-[12px] text-muted-foreground">
+											<span
+												className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+												style={{ backgroundColor: SEGMENT_COLORS[index] }}
+												aria-hidden
+											/>
+											<span className="truncate">{part.label}</span>
+										</dt>
+										<dd
+											className="text-[20px] leading-none font-semibold tabular-nums text-foreground"
+											title={numberFormatter.format(part.value)}
+										>
+											{formatCompactTokens(part.value)}
+										</dd>
+										{part.cost > 0 ? (
+											<dd className="-mt-1 text-[12px] leading-none tabular-nums text-muted-foreground">
+												{formatUsdCost(part.cost, language)}
+											</dd>
+										) : null}
+									</div>
+								))}
+							</dl>
+							<div className="flex flex-col gap-2">
+								<button
+									type="button"
+									className="-mx-1 flex items-center gap-1.5 self-start rounded-lg px-1 py-0.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
+									aria-expanded={detailsExpanded}
+									onClick={() => setDetailsExpanded((expanded) => !expanded)}
+								>
+									<span
+										className={cn(
+											"icon-[solar--alt-arrow-right-linear] h-3.5 w-3.5 transition-transform",
+											detailsExpanded && "rotate-90",
+										)}
+										aria-hidden
+									/>
+									{t("messageList.tokenUsage.moreParameters")}
+								</button>
+								{detailsExpanded ? (
+									<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-1 text-[12px]">
+										{developerRows.map(([label, value]) => (
+											<div key={label} className="contents">
+												<dt className="truncate text-muted-foreground" title={label}>
+													{label}
+												</dt>
+												<dd className="max-w-56 truncate text-right tabular-nums text-foreground" title={value}>
+													{value}
+												</dd>
+											</div>
+										))}
+									</dl>
+								) : null}
+							</div>
+						</div>
+					</ScrollFade>
+				}
 			>
+				<Dialog.Title className="text-[20px] font-semibold text-foreground">{title}</Dialog.Title>
+				<p className="mt-1 text-[12px] tabular-nums text-muted-foreground">
+					{t("messageList.tokenUsage.modelCalls", { count: details.modelCalls })}
+				</p>
+				<Dialog.Description className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+					{t("messageList.tokenUsage.description")}
+				</Dialog.Description>
 				<div
-					role="tablist"
+					role="group"
 					aria-label={t("messageList.tokenUsage.scopeLabel")}
-					className="mb-2 flex rounded-md bg-muted/50 p-0.5"
+					className="mt-6 flex rounded-full bg-muted p-1 dark:bg-card"
 				>
 					{(["session", "message"] as const).map((value) => (
 						<button
 							key={value}
 							type="button"
-							role="tab"
-							aria-selected={scope === value}
-							className={`flex-1 rounded-sm px-1.5 py-1 text-[10px] transition-colors ${
-								scope === value
-									? "bg-background text-foreground"
-									: "text-muted-foreground hover:text-foreground"
-							}`}
+							aria-pressed={scope === value}
 							onClick={() => setScope(value)}
+							className={cn(
+								"h-7 flex-1 rounded-full text-[12px] transition-colors",
+								scope === value
+									? "bg-background font-medium text-foreground shadow-sm dark:bg-accent"
+									: "text-muted-foreground hover:text-foreground",
+							)}
 						>
 							{t(`messageList.tokenUsage.${value}`)}
 						</button>
 					))}
 				</div>
-				<div className="flex items-baseline justify-between gap-2">
-					<span className="text-[11px] font-semibold">{title}</span>
-					<span className="text-[10px] text-muted-foreground">
-						{t("messageList.tokenUsage.modelCalls", { count: details.modelCalls })}
-					</span>
-				</div>
-				<div className="mt-2 flex items-end justify-between gap-3 rounded-md bg-muted/50 px-2 py-1.5">
-					<div className="min-w-0">
-						<div className="truncate text-[10px] text-muted-foreground">
-							{t("messageList.tokenUsage.cacheHitRate")}
-						</div>
-						<div
-							className="mt-0.5 text-[22px] font-semibold leading-none tabular-nums"
-							style={{ color: SEGMENT_COLORS[1] }}
-						>
-							{hitRateText}
-						</div>
-					</div>
-					<div className="shrink-0 text-right">
-						<div className="text-[10px] text-muted-foreground">{t("messageList.tokenUsage.total")}</div>
-						<div
-							className="mt-0.5 text-[13px] font-semibold leading-none tabular-nums"
-							title={numberFormatter.format(details.totalTokens)}
-						>
-							{formatCompactTokens(details.totalTokens)}
-						</div>
-					</div>
-				</div>
-				<div className="mt-2 flex items-baseline gap-1.5">
-					<span
-						className="truncate text-[10px] text-muted-foreground"
-						title={numberFormatter.format(details.promptTokens)}
-					>
-						{t("messageList.tokenUsage.prompt")} {formatCompactTokens(details.promptTokens)}
-					</span>
-				</div>
-				<div className="mt-1.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-muted/50">
-					{parts.map((part, index) => (
-						<span
-							key={part.key}
-							style={{
-								width: `${partsTotal > 0 ? (part.value / partsTotal) * 100 : 0}%`,
-								backgroundColor: SEGMENT_COLORS[index],
-							}}
-							aria-hidden
-						/>
-					))}
-				</div>
-				<dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
-					{parts.map((part, index) => (
-						<div key={part.key} className="flex items-center gap-1">
-							<span
-								className="h-1.5 w-1.5 shrink-0 rounded-full"
-								style={{ backgroundColor: SEGMENT_COLORS[index] }}
-								aria-hidden
-							/>
-							<dt className="truncate text-muted-foreground">{part.label}</dt>
-							<dd className="ml-auto tabular-nums" title={numberFormatter.format(part.value)}>
-								{formatCompactTokens(part.value)}
-							</dd>
-						</div>
-					))}
-				</dl>
-				<div className="mt-2 border-t border-border/50 pt-1.5">
-					<button
-						type="button"
-						className="flex w-full items-center gap-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
-						aria-expanded={detailsExpanded}
-						onClick={() => setDetailsExpanded((expanded) => !expanded)}
-					>
-						<span
-							className={`icon-[solar--alt-arrow-right-linear] h-3 w-3 transition-transform ${
-								detailsExpanded ? "rotate-90" : ""
-							}`}
-							aria-hidden
-						/>
-						{t("messageList.tokenUsage.moreParameters")}
-					</button>
-					{detailsExpanded ? (
-						<dl className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 text-[10px]">
-							{developerRows.map(([label, value]) => (
-								<div key={label} className="contents">
-									<dt className="truncate text-muted-foreground" title={label}>
-										{label}
-									</dt>
-									<dd
-										className="max-w-32 truncate text-right tabular-nums text-popover-foreground"
-										title={value}
-									>
-										{value}
-									</dd>
-								</div>
-							))}
-						</dl>
-					) : null}
-				</div>
-			</PopoverContent>
-		</Popover>
+			</StageDialogContent>
+		</Dialog.Root>
 	);
 }
 
@@ -336,6 +377,7 @@ export function calculateTokenUsageDetails(usages: readonly Usage[]): TokenUsage
 	let cacheWrite = 0;
 	let totalTokens = 0;
 	let diagnosedCalls = 0;
+	const cost: UsageCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 	let latestPromptCache: NonNullable<Usage["promptCache"]> | null = null;
 	for (const usage of usages) {
 		input += usage.input;
@@ -343,6 +385,12 @@ export function calculateTokenUsageDetails(usages: readonly Usage[]): TokenUsage
 		cacheRead += usage.cacheRead;
 		cacheWrite += usage.cacheWrite;
 		totalTokens += usage.totalTokens;
+		// 早期持久化的 usage 可能没有 cost。
+		cost.input += usage.cost?.input ?? 0;
+		cost.output += usage.cost?.output ?? 0;
+		cost.cacheRead += usage.cost?.cacheRead ?? 0;
+		cost.cacheWrite += usage.cost?.cacheWrite ?? 0;
+		cost.total += usage.cost?.total ?? 0;
 		if (usage.promptCache) {
 			diagnosedCalls += 1;
 			latestPromptCache = usage.promptCache;
@@ -361,5 +409,6 @@ export function calculateTokenUsageDetails(usages: readonly Usage[]): TokenUsage
 		writeCallCoverage: promptCache.writeCallCoverage,
 		diagnosedCalls,
 		latestPromptCache,
+		cost: cost.total > 0 ? cost : null,
 	};
 }

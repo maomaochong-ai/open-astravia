@@ -1,6 +1,8 @@
 import { PluginWorkspaceViewSurface } from "@domains/plugins/components/PluginWorkspaceViewRoute";
 import { useThemeSurface } from "@astravia-org/theme-sdk/appearance";
 import type { SettingsTab } from "@shared/store/atoms";
+import { settingsOverlayAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
 import { SettingsPageView } from "./SettingsPageView";
 import { useSettingsTabPaintTiming } from "./settings-tab-perf";
@@ -36,6 +38,8 @@ const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<
 
 export function SettingsPage(): JSX.Element {
 	const model = useSettingsPageModel();
+	// 内容列底部的悬浮层由当前页面写入（如「已归档」的多选操作条）。
+	const overlay = useAtomValue(settingsOverlayAtom);
 	const contentSurface = useThemeSurface("settings.pageContent");
 	const Content =
 		model.activeTab === "mcp" ? SETTINGS_CONTENT.general : SETTINGS_CONTENT[model.activeTab];
@@ -69,6 +73,7 @@ export function SettingsPage(): JSX.Element {
 			content={content}
 			contentSurfaceRootClassName={contentSurface?.rootClassName}
 			fillContent={Boolean(embedded)}
+			overlay={overlay}
 			model={model}
 		/>
 	);

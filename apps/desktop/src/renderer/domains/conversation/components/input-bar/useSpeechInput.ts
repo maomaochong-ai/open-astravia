@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isSpeechInputBuildEnabled } from "@/shared/feature-flags";
 import { MicrophonePcmCapture } from "../../services/microphone-pcm-capture";
+import { PcmResampler } from "../../services/resample-pcm";
 import { clearSpeechText, focusInputEditor, replaceSpeechText } from "./editor/inputEditorHandle";
 import type { SpeechInputModel } from "./types";
 
@@ -129,29 +130,37 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 			const capture = new MicrophonePcmCapture();
 			captureRef.current = capture;
 			silenceRef.current = { chunks: 0, maxRms: 0, warned: false };
+			let resampler: PcmResampler | undefined;
 			try {
-				await capture.start((samples) => {
-					const probe = silenceRef.current;
-					if (probe.warned) return;
-					probe.chunks += 1;
-					if (probe.maxRms < SILENCE_RMS_THRESHOLD) {
-						let sum = 0;
-						for (const value of samples) sum += value * value;
-						probe.maxRms = Math.max(probe.maxRms, Math.sqrt(sum / samples.length));
-						// 够久仍然全静音：不是「还没开口」，是根本收不到声音。
-						if (probe.chunks >= SILENCE_CHUNKS_BEFORE_WARNING && probe.maxRms < SILENCE_RMS_THRESHOLD) {
-							// 只报一次：stop 后 worklet 可能还有一两块已在队列里，未设防会重复弹 toast。
-							probe.warned = true;
-							void stop();
-							setStatus((current) => ({ ...current, phase: "error", errorCode: "microphone-silent" }));
-							showToast({
-								variant: "error",
-								title: t("inputBar.speech.errors.title"),
-								message: t("inputBar.speech.errors.silent"),
-							});
+				await capture.start((rawSamples) => {
+					// 设备实际采样率可能不是 16 kHz（Windows 几乎总是 44.1/48 kHz）。
+					// 直接送进去会把波形拉伸三倍，识别器一个字也出不来；先重采样再推。
+					resampler ??= new PcmResampler(capture.inputSampleRate);
+					const blocks = resampler.push(rawSamples);
+					for (const samples of blocks) {
+						const probe = silenceRef.current;
+						if (probe.warned) return;
+						probe.chunks += 1;
+						if (probe.maxRms < SILENCE_RMS_THRESHOLD) {
+							let sum = 0;
+							for (const value of samples) sum += value * value;
+							probe.maxRms = Math.max(probe.maxRms, Math.sqrt(sum / samples.length));
+							// 够久仍然全静音：不是「还没开口」，是根本收不到声音。
+							if (probe.chunks >= SILENCE_CHUNKS_BEFORE_WARNING && probe.maxRms < SILENCE_RMS_THRESHOLD) {
+								// 只报一次：stop 后 worklet 可能还有一两块已在队列里，未设防会重复弹 toast。
+								probe.warned = true;
+								void stop();
+								setStatus((current) => ({ ...current, phase: "error", errorCode: "microphone-silent" }));
+								showToast({
+									variant: "error",
+									title: t("inputBar.speech.errors.title"),
+									message: t("inputBar.speech.errors.silent"),
+								});
+								return;
+							}
 						}
+						window.astravia.speechInput.pushAudio(sessionId, samples);
 					}
-					window.astravia.speechInput.pushAudio(sessionId, samples);
 				});
 			} catch {
 				captureRef.current = null;

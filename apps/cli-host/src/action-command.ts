@@ -91,6 +91,12 @@ Output:
   stdout contains one JSON object:
     {"ok":true,"result":...}
     {"ok":false,"error":{"code":"...","message":"..."}}
+
+Exit codes:
+  0  Success or help displayed.
+  2  Invalid command line arguments.
+  3  Running GUI action server not found or unreachable.
+  4  Action RPC error.
 `;
 
 function writeJson(response: unknown): void {
@@ -274,7 +280,9 @@ export async function runActionCommand(command: ActionCommand): Promise<number> 
 	} catch (error) {
 		if (error instanceof ActionRpcError) {
 			writeJson({ ok: false, error: { code: error.code, message: error.message } });
-			return 4;
+			// 「动作服务连不上」与「动作本身报错」是两件事：前者在桌面端也返回 3（没开 GUI），
+			// 脚本据此区分「去打开应用」与「动作失败」，两边口径必须一致。
+			return error.code === "ACTION_RPC_UNREACHABLE" ? 3 : 4;
 		}
 		const message = error instanceof Error ? error.message : String(error);
 		const code = isConnectionError(error) ? "ACTION_SERVER_UNREACHABLE" : "ACTION_SERVER_NOT_FOUND";

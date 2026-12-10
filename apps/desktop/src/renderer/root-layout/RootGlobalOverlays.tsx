@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { ActionApprovalCenter } from "../shared/action-approval/ActionApprovalCenter";
+import { CloudLoginPopover } from "../shared/components/cloud-slots";
 import { SshPromptDialog } from "../shared/components/SshPromptDialog";
 import { UiZoomHud } from "../shared/components/UiZoomHud";
 import { useAtomValue } from "jotai";
@@ -17,6 +18,8 @@ export function RootGlobalOverlays(): JSX.Element {
 			<ActionApprovalCenter />
 			<SshPromptDialog />
 			<UiZoomHud />
+			{/* 登录浮层入口现在是设置页的「登录」，浮层本身锚在窗口左下角，与侧栏是否展开无关。 */}
+			<CloudLoginPopover />
 			{routePainted && (
 				<Suspense fallback={null}>
 					<RootOverlayViews />

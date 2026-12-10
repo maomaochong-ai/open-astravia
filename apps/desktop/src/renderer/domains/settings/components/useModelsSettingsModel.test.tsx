@@ -195,3 +195,133 @@ describe("useModelsSettingsModel 清空默认模型", () => {
 		expect(localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)).toBeNull();
 	});
 });
+
+describe("useModelsSettingsModel form sanitization and diagnostics", () => {
+	it("strips empty reasoning levels and drops stale defaultReasoningLevel when saving a model", async () => {
+		let persisted: unknown;
+		(window as unknown as { astravia: unknown }).astravia = {
+			models: {
+				set: async (next: unknown) => {
+					persisted = next;
+				},
+				fetchProviderModels: vi.fn(async () => ({ models: FETCHED })),
+				probe: vi.fn(async () => ({ ok: true })),
+			},
+		};
+
+		const { result } = renderHook(() => useModelsSettingsModel());
+		act(() => result.current.onStartAddModel("local"));
+		act(() =>
+			result.current.setModelForm({
+				id: "deepseek-v4.1-flash-1017",
+				name: "",
+				api: "",
+				reasoning: true,
+				reasoningLevels: [" max ", "", "   ", "max"],
+				defaultReasoningLevel: "nonexistent",
+				input: ["text", "image"],
+				contextWindow: "1048576",
+				maxTokens: "",
+			}),
+		);
+		await act(() => result.current.onAddModel("local"));
+
+		expect(persisted).toEqual({
+			providers: {
+				local: {
+					baseUrl: "http://localhost:11434/v1",
+					models: [
+						{ id: "qwen3" },
+						{
+							id: "deepseek-v4.1-flash-1017",
+							reasoning: true,
+							reasoningLevels: ["max"],
+							input: ["text", "image"],
+							contextWindow: 1048576,
+						},
+					],
+				},
+			},
+		});
+	});
+
+	it("omits reasoningLevels when all entries are blank", async () => {
+		let persisted: unknown;
+		(window as unknown as { astravia: unknown }).astravia = {
+			models: {
+				set: async (next: unknown) => {
+					persisted = next;
+				},
+				fetchProviderModels: vi.fn(async () => ({ models: FETCHED })),
+				probe: vi.fn(async () => ({ ok: true })),
+			},
+		};
+
+		const { result } = renderHook(() => useModelsSettingsModel());
+		act(() => result.current.onStartAddModel("local"));
+		act(() =>
+			result.current.setModelForm({
+				id: "reasoner",
+				name: "",
+				api: "",
+				reasoning: true,
+				reasoningLevels: ["", "   "],
+				defaultReasoningLevel: "",
+				input: ["text"],
+				contextWindow: "",
+				maxTokens: "",
+			}),
+		);
+		await act(() => result.current.onAddModel("local"));
+
+		expect(persisted).toEqual({
+			providers: {
+				local: {
+					baseUrl: "http://localhost:11434/v1",
+					models: [{ id: "qwen3" }, { id: "reasoner", reasoning: true, input: ["text"] }],
+				},
+			},
+		});
+	});
+
+	it("loads provider and file diagnostics from main and refreshes them after save", async () => {
+		let snapshot = {
+			availableModelCount: 0,
+			configuredProviderCount: 1,
+			enabledProviderCount: 1,
+			issues: [{ scope: "provider" as const, provider: "local", message: "models/0/contextWindow: Expected number" }],
+		};
+		(window as unknown as { astravia: unknown }).astravia = {
+			models: {
+				set: async () => {
+					snapshot = {
+						availableModelCount: 1,
+						configuredProviderCount: 1,
+						enabledProviderCount: 1,
+						issues: [],
+					};
+				},
+				getDiagnostics: async () => snapshot,
+				onChanged: () => () => undefined,
+				fetchProviderModels: vi.fn(async () => ({ models: [] })),
+				probe: vi.fn(async () => ({ ok: true })),
+			},
+		};
+
+		const { result } = renderHook(() => useModelsSettingsModel());
+		await waitFor(() =>
+			expect(result.current.providerErrors).toEqual({
+				local: "models/0/contextWindow: Expected number",
+			}),
+		);
+
+		await act(() =>
+			result.current.saveConfig({
+				providers: {
+					local: { baseUrl: "http://localhost:11434/v1", api: "openai-completions", models: [{ id: "qwen3" }] },
+				},
+			}),
+		);
+		await waitFor(() => expect(result.current.providerErrors).toEqual({}));
+	});
+});

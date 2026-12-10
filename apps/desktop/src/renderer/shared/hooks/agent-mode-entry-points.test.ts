@@ -18,7 +18,7 @@ const REMOVED_ENTRY_POINTS = [
 
 const HOSTS_WITHOUT_MODE_ENTRY = [
 	"domains/project/components/sidebar/SidebarTopBar.tsx",
-	"domains/project/components/sidebar/settings-menu/SettingsMenuPopover.tsx",
+	"domains/project/components/sidebar/settings-menu/SettingsMenu.tsx",
 ];
 
 it.each(REMOVED_ENTRY_POINTS)("%s is gone", (relative) => {

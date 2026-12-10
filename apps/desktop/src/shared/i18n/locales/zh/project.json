@@ -20,7 +20,7 @@
 			"batchTasks": "批量任务",
 			"knowledge": "知识库",
 			"skills": "能力",
-			"agents": "智能体",
+			"agents": "专家团",
 			"plugins": "插件",
 			"modelSettings": "模型设置",
 			"agentSettings": "Agent 设置",
@@ -259,9 +259,9 @@
 		"failedTitle": "新建项目失败"
 	},
 	"update": {
-		"newVersion": "发现新版本 {{version}}，点击后台下载",
+		"newVersion": "发现新版本 {{version}}，点击更新",
 		"downloading": "正在下载 {{version}}（{{pct}}%）",
-		"ready": "更新 {{version}} 已就绪，点击重启",
+		"ready": "更新 {{version}} 已就绪，点击完成",
 		"checkFailed": "更新检查失败，点击重试"
 	},
 	"tabPicker": {

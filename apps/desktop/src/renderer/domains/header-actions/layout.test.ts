@@ -48,11 +48,17 @@ describe("resolveHeaderLayout defaults for a user who never customised", () => {
 		"builtin:pin",
 		"builtin:terminal",
 		"builtin:bottom-panel",
+		"builtin:notifications",
 	];
 
 	it("shows only the default actions, in the default order, and stows the rest", () => {
 		const layout = resolveHeaderLayout(all, null, MAX_TOP_ACTIONS, DEFAULT_TOP_ACTIONS);
-		expect(layout.top).toEqual(["builtin:terminal", "builtin:bottom-panel", "builtin:export"]);
+		expect(layout.top).toEqual([
+			"builtin:terminal",
+			"builtin:bottom-panel",
+			"builtin:export",
+			"builtin:notifications",
+		]);
 		expect(layout.tray).toEqual(["p:other", "open-in-app:open-in-app", "builtin:pin"]);
 	});
 
@@ -63,7 +69,7 @@ describe("resolveHeaderLayout defaults for a user who never customised", () => {
 			MAX_TOP_ACTIONS,
 			DEFAULT_TOP_ACTIONS,
 		);
-		expect(layout.top).toEqual(["builtin:bottom-panel", "builtin:export"]);
+		expect(layout.top).toEqual(["builtin:bottom-panel", "builtin:export", "builtin:notifications"]);
 	});
 
 	it("ignores the defaults once the user has a saved layout", () => {

@@ -39,7 +39,7 @@ export interface NewSessionSkillBadgeRowProps extends Omit<ComponentPropsWithout
 	readonly skills: readonly NewSessionSkillItem[];
 }
 
-/** Hero 身份头像：单个智能体是它自己，团队是全部成员（不截断，由渲染方决定显示上限）。 */
+/** Hero 身份头像：单个专家是它自己，团队是全部成员（不截断，由渲染方决定显示上限）。 */
 export interface NewSessionHeroAvatar {
 	readonly avatar?: string;
 	readonly blueprintId?: string;
@@ -47,7 +47,7 @@ export interface NewSessionHeroAvatar {
 }
 
 /**
- * 选中的会话对象（单个智能体或团队）在 hero 上的身份展示。
+ * 选中的会话对象（单个专家或团队）在 hero 上的身份展示。
  * 未选中时 host 传 null，hero 回到问候语 + 默认副标题。
  */
 export interface NewSessionHeroIdentity {
@@ -64,7 +64,7 @@ export interface NewSessionHeroProps extends Omit<ComponentPropsWithoutRef<"div"
 	/** 默认实现里 BotAvatar 的 idle 手势循环；主题若不渲染头像可忽略。 */
 	readonly avatarAutoplay: boolean;
 	readonly greetingTitle: string;
-	/** 选中的智能体/团队身份；为 null 时展示 `greetingTitle` / `subtitle` 问候语。 */
+	/** 选中的专家/团队身份；为 null 时展示 `greetingTitle` / `subtitle` 问候语。 */
 	readonly identity?: NewSessionHeroIdentity | null;
 	readonly mounted: boolean;
 	readonly subtitle: string;

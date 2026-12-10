@@ -204,6 +204,29 @@ describe("FileTreeView rename draft", () => {
 		fireEvent.blur(input);
 		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/f-5.ts", "blurred.ts");
 	});
+
+	it("重命名输入框里的回车不再冒泡到树，宿主的树级 Enter 不会对同一次按键再动作", () => {
+		const onRenameSubmit = vi.fn();
+		const onTreeKeyDown = vi.fn();
+		const src: FileExplorerEntry = { name: "src", path: "/proj/src", isDirectory: true, size: 0, modifiedAt: 0 };
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [src]]]),
+					expandedDirs: new Set(["/proj"]),
+					renamingPath: "/proj/src",
+					onRenameSubmit,
+					onTreeKeyDown,
+				})}
+			/>,
+		);
+		const input = screen.getByRole<HTMLInputElement>("textbox");
+		fireEvent.change(input, { target: { value: "lib" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+
+		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/src", "lib");
+		expect(onTreeKeyDown).not.toHaveBeenCalled();
+	});
 });
 
 describe("FileTreeView keyboard focus", () => {

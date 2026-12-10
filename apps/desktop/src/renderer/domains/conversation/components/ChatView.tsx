@@ -12,6 +12,7 @@ import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { useBoundAgentParticipants } from "../hooks/useBoundAgentParticipants";
 import { useChatViewModel } from "../hooks/useChatViewModel";
 import { useWindowPinAction } from "../hooks/useWindowPinAction";
+import { useNotificationHeaderAction } from "@domains/message/hooks/useNotificationHeaderAction";
 import { useBottomPanelToggle } from "@domains/bottom-panel/hooks/useBottomPanelToggle";
 import { useOpenTerminal } from "@domains/bottom-panel/hooks/useOpenTerminal";
 import { ChatHeaderActions } from "@astravia-org/theme-ui/chat";
@@ -54,6 +55,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const participants = useBoundAgentParticipants();
 	const runtimeIds = useActiveSessionRuntimeIds();
 	const pin = useWindowPinAction();
+	const notifications = useNotificationHeaderAction();
 	const terminal = useOpenTerminal(model.workSurface);
 	const bottomPanel = useBottomPanelToggle(model.workSurface);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
@@ -111,8 +113,9 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				icon: <span className="icon-[solar--window-frame-linear]" />,
 				behavior: { type: "click", onClick: bottomPanel.toggle },
 			},
+			notifications,
 		],
-		[actions.openExport, bottomPanel, model.exporting, model.header, pin, t, terminal],
+		[actions.openExport, bottomPanel, model.exporting, model.header, notifications, pin, t, terminal],
 	);
 	const headerActions = useMemo(
 		() => (

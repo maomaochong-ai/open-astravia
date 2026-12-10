@@ -89,6 +89,11 @@ export interface DesktopConfigData {
 		promptPrediction?: boolean;
 		/** 适配通用 Agent Skill 开关。发现 ~/.agents/skills 与 <cwd>/.agents/skills，缺省开。 */
 		agentSkills?: boolean;
+		/**
+		 * 按需加载工具：每次请求只带核心工具，其余列一行索引、用到再加载。缺省开。
+		 * 关掉等于全量下发（旧行为）。
+		 */
+		deferredTools?: boolean;
 	};
 	/** 图片生成 Provider 偏好；空值表示自动选择。 */
 	imageGeneration?: {

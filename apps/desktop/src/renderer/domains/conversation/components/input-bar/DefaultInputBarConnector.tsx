@@ -1,3 +1,4 @@
+import { ComposerPluginActions } from "./ComposerPluginActions";
 import { InputBarToolbar } from "./InputBarToolbarActions";
 import { InputBarModelAction } from "./InputBarToolbar";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
@@ -270,6 +271,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		<ModelMenuFooterContext.Provider value={executionModeModel}>
 			<InputBar model={model}>
 				<InputBarToolbar model={model}>
+					{model.commands?.slashOpen ? null : <ComposerPluginActions />}
 					<InputBarModelAction visible={!model.commands?.slashOpen} />
 				</InputBarToolbar>
 			</InputBar>

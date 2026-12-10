@@ -128,7 +128,7 @@ export function TokenActivityChartView({
 			className={
 				embedded
 					? undefined
-					: "rounded-xl border border-border/50 bg-card/40 p-4 backdrop-blur-sm"
+					: "rounded-xl bg-card/40 p-4 backdrop-blur-sm"
 			}
 		>
 			<div className="mb-3 flex flex-wrap items-center justify-between gap-2">

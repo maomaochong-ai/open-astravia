@@ -7,11 +7,12 @@ import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
 import { MotionSelect, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 import type { KnowledgeBaseSettingsModel } from "./useKnowledgeBaseSettingsModel";
+import { useSettingsPageHeader } from "./useSettingsPageHeader";
 
 export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSettingsModel }): JSX.Element {
 	const [howItWorksOpen, setHowItWorksOpen] = useState(false);
 	const btnClass =
-		"inline-flex items-center gap-1.5 rounded-md border border-input bg-secondary px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50";
+		"inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50";
 
 	const intervalOptions = useMemo(
 		() => [
@@ -32,22 +33,25 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 		[model.agentConcurrencyOptions, model.labels],
 	);
 
+	useSettingsPageHeader({
+		title: model.labels.title,
+		action: (
+			<div className="flex flex-wrap items-center gap-2">
+				<SettingsAiAssist tabId="knowledge" />
+				<button
+					type="button"
+					onClick={() => setHowItWorksOpen(true)}
+					className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+				>
+					<span className="icon-[mdi--lightbulb-on-outline] h-4 w-4" />
+					<span>{model.labels.howItWorks}</span>
+				</button>
+			</div>
+		),
+	});
+
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-4">
-			<div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-				<h1 className="text-[20px] font-bold text-foreground">{model.labels.title}</h1>
-				<div className="flex flex-wrap items-center gap-2">
-					<SettingsAiAssist tabId="knowledge" />
-					<button
-						type="button"
-						onClick={() => setHowItWorksOpen(true)}
-						className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<span className="icon-[mdi--lightbulb-on-outline] h-4 w-4" />
-						<span>{model.labels.howItWorks}</span>
-					</button>
-				</div>
-			</div>
 
 			<SettingSection
 				title={model.labels.sections.processing}
@@ -94,7 +98,7 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 								type="button"
 								onClick={() => void model.actions.probe()}
 								disabled={!model.enabled || model.probing || !model.modelKey}
-								className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-input bg-secondary px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+								className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-muted px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
 							>
 								<span>{model.labels.testConnect}</span>
 								{model.probing ? (

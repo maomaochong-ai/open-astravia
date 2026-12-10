@@ -40,8 +40,22 @@ export async function loadTeamChatBootstrap(teamId: string): Promise<TeamChatBoo
 	return { document, sessions };
 }
 
-export async function loadTeamChatSession(teamId: string, preferredSessionId?: string): Promise<LoadedTeamChatSession> {
-	const { document, sessions } = await loadTeamChatBootstrap(teamId);
+export async function loadTeamChatSession(
+	teamId: string,
+	preferredSessionId?: string,
+	knownBootstrap?: TeamChatBootstrap,
+): Promise<LoadedTeamChatSession> {
+	// 页内换会话（以及同一团队内从侧栏换会话）时，调用方已经握着这份团队文档与会话列表。
+	// 再拉一遍 `list` + `listSessions` 会重复读整份团队文档和 ownership catalog，
+	// 而这两次 IPC 正好排在打开会话的关键路径上。目标会话确实在那份已知列表里时才复用。
+	const bootstrap: TeamChatBootstrap =
+		preferredSessionId !== undefined &&
+		knownBootstrap !== undefined &&
+		knownBootstrap.document.teams.some((candidate) => candidate.id === teamId) &&
+		knownBootstrap.sessions.some((session) => session.id === preferredSessionId)
+			? knownBootstrap
+			: await loadTeamChatBootstrap(teamId);
+	const { document, sessions } = bootstrap;
 	const storageKey = `${SESSION_STORAGE_PREFIX}${teamId}`;
 	const preferred = preferredSessionId ? sessions.find((session) => session.id === preferredSessionId) : undefined;
 	if (preferredSessionId && !preferred) throw new Error(`Agent Team session not found: ${preferredSessionId}`);

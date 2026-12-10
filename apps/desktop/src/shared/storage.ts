@@ -20,7 +20,8 @@ export type StorageCandidateKind =
 	| "dependencies"
 	| "npx-package"
 	| "python-venv"
-	| "build-output";
+	| "build-output"
+	| "turn-snapshot";
 
 /** manual：规则就能判定，设置页可直接清；review：要结合上下文判断，只经 Agent 提议、用户审批后清理。 */
 export type StorageCandidateTier = "manual" | "review";

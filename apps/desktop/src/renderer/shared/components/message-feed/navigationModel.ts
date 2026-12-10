@@ -24,7 +24,11 @@ export interface MessageFeedNavigationOutlineItem {
 export interface MessageFeedNavigationLabels {
 	readonly open: string;
 	readonly title: string;
+	readonly description: string;
 	readonly count: (count: number) => string;
+	readonly totalLabel: string;
+	readonly currentLabel: string;
+	readonly current: (turnNumber: number) => string;
 	readonly noResults: string;
 	readonly close: string;
 	readonly searchPlaceholder: string;

@@ -200,3 +200,72 @@ describe("resolveActivityTabs", () => {
 		expect(thenHidden.restorable.map((t) => t.id)).toEqual(["browser"]);
 	});
 });
+
+describe("resolveActivityTabs with pinned tabs", () => {
+	const file = def({ id: "file", source: "builtin", order: 0 });
+	const gitTab = def({
+		id: "plugin:git:changes",
+		source: "plugin",
+		pluginId: "git",
+		pluginName: "Git",
+		order: 30,
+		initiallyVisible: false,
+	});
+	const pinnedMeta: ActivityTabMeta = { label: "Changes", pinned: true };
+
+	it("puts a pinned plugin tab on the bar without any user action", () => {
+		const result = resolveActivityTabs({
+			definitions: [file, gitTab],
+			metaById: metaMap({ file: { label: "Files" }, "plugin:git:changes": pinnedMeta }),
+			tabVisibilityRecords: [],
+			hiddenKeys: [],
+			tabOrder: [],
+		});
+		expect(result.onBar.map((t) => t.id)).toEqual(["file", "plugin:git:changes"]);
+		expect(result.available).toEqual([]);
+		const resolved = result.onBar.find((t) => t.id === "plugin:git:changes");
+		expect(resolved?.pinned).toBe(true);
+		expect(resolved?.removable).toBe(false);
+	});
+
+	it("keeps pinned above the user's detach / hide records", () => {
+		// 用户可能在非仓库目录里移除过一次；进仓库后 pin 属于本帧现状，不能被旧记录否定。
+		const detached = resolveActivityTabs({
+			definitions: [file, gitTab],
+			metaById: metaMap({ file: { label: "Files" }, "plugin:git:changes": pinnedMeta }),
+			tabVisibilityRecords: ["-git:changes"],
+			hiddenKeys: [],
+			tabOrder: [],
+		});
+		expect(detached.onBar.map((t) => t.id)).toEqual(["file", "plugin:git:changes"]);
+		expect(detached.available).toEqual([]);
+	});
+
+	it("keeps unpinned plugin tabs in the available pool", () => {
+		const result = resolveActivityTabs({
+			definitions: [file, gitTab],
+			metaById: metaMap({
+				file: { label: "Files" },
+				"plugin:git:changes": { label: "Changes", pinned: false },
+			}),
+			tabVisibilityRecords: [],
+			hiddenKeys: [],
+			tabOrder: [],
+		});
+		expect(result.onBar.map((t) => t.id)).toEqual(["file"]);
+		expect(result.available.map((t) => t.id)).toEqual(["plugin:git:changes"]);
+	});
+
+	it("does not resurrect a hidden builtin tab", () => {
+		// pin 只对插件 tab 生效；内置面板的隐藏记录仍然一票否决，否则用户永远关不掉它们。
+		const result = resolveActivityTabs({
+			definitions: [file],
+			metaById: metaMap({ file: { label: "Files", pinned: true } }),
+			tabVisibilityRecords: [],
+			hiddenKeys: ["file"],
+			tabOrder: [],
+		});
+		expect(result.onBar).toEqual([]);
+		expect(result.restorable.map((t) => t.id)).toEqual(["file"]);
+	});
+});

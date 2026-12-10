@@ -66,6 +66,8 @@ export interface ResolvedActivityTab {
 	icon?: string | ReactNode;
 	badge?: number;
 	removable: boolean;
+	/** 本帧固定上栏：忽略可见性记录与 `initiallyVisible`，且不提供减号移除。 */
+	pinned: boolean;
 	source: "builtin" | "plugin";
 	pluginId?: string;
 	pluginName?: string;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Usage } from "@astravia/ai";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ vi.stubGlobal("ResizeObserver", TestResizeObserver);
 
 const labels: Record<string, string> = {
 	"messageList.tokenUsage.trigger": "查看 Token 用量",
+	"messageList.tokenUsage.close": "关闭",
 	"messageList.tokenUsage.sessionTitle": "会话 Token",
 	"messageList.tokenUsage.messageTitle": "当前消息 Token",
 	"messageList.tokenUsage.scopeLabel": "Token 统计范围",
@@ -21,6 +22,8 @@ const labels: Record<string, string> = {
 	"messageList.tokenUsage.message": "当前消息",
 	"messageList.tokenUsage.total": "总计",
 	"messageList.tokenUsage.prompt": "Prompt Token",
+	"messageList.tokenUsage.cost": "估算花费",
+	"messageList.tokenUsage.costHint": "按模型配置的单价估算，未配置单价的调用不计入",
 	"messageList.tokenUsage.uncachedInput": "输入",
 	"messageList.tokenUsage.output": "输出",
 	"messageList.tokenUsage.cacheRead": "缓存命中",
@@ -183,15 +186,65 @@ describe("MessageTokenUsage", () => {
 		expect(within(panel).getAllByText("--")).toHaveLength(2);
 	});
 
-	it("closes when the message list scrolls behind the panel", async () => {
+	it("opens on a stage named by the scope title and closes with the round button", async () => {
+		const user = userEvent.setup();
+		render(<MessageTokenUsage usages={[usage({ input: 40, output: 10 })]} />);
+
+		const trigger = screen.getByRole("button", { name: "查看 Token 用量" });
+		await user.click(trigger);
+		expect(await screen.findByRole("dialog", { name: "会话 Token" })).toBeTruthy();
+
+		await user.click(screen.getByRole("button", { name: "关闭" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(document.activeElement).toBe(trigger);
+	});
+
+	it("shows the estimated cost per segment and switches with the scope", async () => {
+		const user = userEvent.setup();
+		const currentMessage = [pricedUsage({ input: 0.001, output: 0.0025, cacheRead: 0, cacheWrite: 0.0005 })];
+		const session = [
+			...currentMessage,
+			pricedUsage({ input: 0.01, output: 0.02, cacheRead: 0.003, cacheWrite: 0 }),
+		];
+		render(<MessageTokenUsage usages={currentMessage} sessionUsages={session} />);
+
+		await user.click(screen.getByRole("button", { name: "查看 Token 用量" }));
+		const panel = await screen.findByRole("dialog");
+		expect(within(panel).getByText("估算花费 $0.0370")).toBeTruthy();
+		expect(within(panel).getByText("估算花费 $0.0370").getAttribute("title")).toBe(
+			"按模型配置的单价估算，未配置单价的调用不计入",
+		);
+		expect(within(panel).getByText("$0.0110")).toBeTruthy();
+		expect(within(panel).getByText("$0.0030")).toBeTruthy();
+		expect(within(panel).getByText("$0.0005")).toBeTruthy();
+		expect(within(panel).getByText("$0.0225")).toBeTruthy();
+
+		await user.click(within(panel).getByRole("button", { name: "当前消息" }));
+		expect(within(panel).getByText("估算花费 $0.0040")).toBeTruthy();
+		expect(within(panel).getByText("$0.0010")).toBeTruthy();
+		expect(within(panel).getByText("$0.0025")).toBeTruthy();
+		// 当前消息没有缓存命中的花费，该段不显示金额。
+		expect(within(panel).queryByText("$0.0030")).toBeNull();
+	});
+
+	it("shows no amount when no call has a price", async () => {
 		const user = userEvent.setup();
 		render(<MessageTokenUsage usages={[usage({ input: 40, output: 10 })]} />);
 
 		await user.click(screen.getByRole("button", { name: "查看 Token 用量" }));
-		await screen.findByRole("dialog");
+		const panel = await screen.findByRole("dialog");
+		expect(within(panel).queryByText(/估算花费/)).toBeNull();
+		expect(within(panel).queryByText(/\$/)).toBeNull();
+	});
 
-		fireEvent.scroll(document.body);
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	it("tolerates old persisted usages without a cost field", async () => {
+		const user = userEvent.setup();
+		const legacy = { ...usage({ input: 40, output: 10 }), cost: undefined } as unknown as Usage;
+		render(<MessageTokenUsage usages={[legacy]} />);
+
+		await user.click(screen.getByRole("button", { name: "查看 Token 用量" }));
+		const panel = await screen.findByRole("dialog");
+		expect(within(panel).queryByText(/估算花费/)).toBeNull();
 	});
 
 	it("renders nothing when a historical message has no usage", () => {
@@ -214,6 +267,13 @@ function usage(overrides: Partial<Usage>): Usage {
 		cacheUsageReporting: overrides.cacheUsageReporting,
 		promptCache: overrides.promptCache,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+}
+
+function pricedUsage(cost: Omit<Usage["cost"], "total">): Usage {
+	return {
+		...usage({ input: 100, output: 50, cacheRead: 100, cacheWrite: 10 }),
+		cost: { ...cost, total: cost.input + cost.output + cost.cacheRead + cost.cacheWrite },
 	};
 }
 

@@ -13,6 +13,14 @@ const DEFAULT_GLIDE_FRAME_MS = 16;
 const MAX_GLIDE_FRAME_MS = 100;
 const MAX_CACHED_FEED_STATES = 24;
 const SCROLL_SETTLE_DELAY_MS = 180;
+/**
+ * 用户滚轮刚动过的这一小段时间里不代他写 scrollTop。
+ *
+ * 自动贴底与浏览器自身的滚轮滚动叠在一起时两者各走一段：滚轮推一下、贴底又拉回去，
+ * 手感就是“拉扯”。这段时间交给滚轮自己跑；用户明确要求回到最新（滚到底、点箭头）
+ * 或手停下后（滚动定格）再恢复跟随。
+ */
+const WHEEL_QUIET_MS = 140;
 const SCROLL_TO_BOTTOM_VISIBILITY_THRESHOLD_PX = 500;
 const INITIAL_TAIL_LOCATION: IndexLocationWithAlign = { index: "LAST", align: "end" };
 
@@ -158,6 +166,9 @@ export function useMessageFeedScrollModel<T>({
 	const activeRef = useRef(active);
 	activeRef.current = active;
 	const skipNextLerpRef = useRef(false);
+	/** 滚轮手势进行中：不让自动贴底和它抢同一个 scrollTop。 */
+	const wheelGestureRef = useRef(false);
+	const wheelQuietTimerRef = useRef<number | null>(null);
 	const scrollSettleTimerRef = useRef<number | null>(null);
 	const interactionResetKeyRef = useRef(resetKey);
 	if (interactionResetKeyRef.current !== resetKey) {
@@ -222,6 +233,11 @@ export function useMessageFeedScrollModel<T>({
 			lastGlideAtRef.current = null;
 			return;
 		}
+		if (wheelGestureRef.current) {
+			// 滚轮刚推过：让原生滚动先走完这一段，只保持跟随意图，不写 scrollTop。
+			lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
+			return;
+		}
 		const lastGlideAt = lastGlideAtRef.current;
 		if (lastGlideAt !== null && now - lastGlideAt < MIN_GLIDE_FRAME_MS) {
 			lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
@@ -278,6 +294,7 @@ export function useMessageFeedScrollModel<T>({
 	);
 	const scrollToItem = useCallback(
 		(index: number) => {
+			wheelGestureRef.current = false;
 			stopFollowingBottom();
 			skipNextLerpRef.current = true;
 			virtuosoRef.current?.scrollToIndex({ index, align: "start", behavior: "smooth" });
@@ -285,6 +302,8 @@ export function useMessageFeedScrollModel<T>({
 		[stopFollowingBottom],
 	);
 	const scrollToBottom = useCallback(() => {
+		// 用户主动要求回到最新：立刻恢复跟随，不等滚轮窗口到期。
+		wheelGestureRef.current = false;
 		browsingHistoryRef.current = false;
 		lastUserScrollDirectionRef.current = null;
 		setShouldFollowBottom(true);
@@ -293,6 +312,13 @@ export function useMessageFeedScrollModel<T>({
 
 	const onWheel = useCallback(
 		(event: WheelEvent) => {
+			// 手势窗口用定时器结束：与 rAF 用自己的时间轴，不依赖两个时钟对齐。
+			wheelGestureRef.current = true;
+			if (wheelQuietTimerRef.current !== null) window.clearTimeout(wheelQuietTimerRef.current);
+			wheelQuietTimerRef.current = window.setTimeout(() => {
+				wheelQuietTimerRef.current = null;
+				wheelGestureRef.current = false;
+			}, WHEEL_QUIET_MS);
 			if (event.deltaY < 0) {
 				lastUserScrollDirectionRef.current = "up";
 				stopFollowingBottom();
@@ -329,6 +355,8 @@ export function useMessageFeedScrollModel<T>({
 		pointerScrollingRef.current = false;
 	}, []);
 	const settleScroll = useCallback(() => {
+		// 手停下来了：滚轮窗口一并结束，之后的增长重新跟上。
+		wheelGestureRef.current = false;
 		if (scrollSettleTimerRef.current !== null) {
 			window.clearTimeout(scrollSettleTimerRef.current);
 			scrollSettleTimerRef.current = null;
@@ -420,7 +448,12 @@ export function useMessageFeedScrollModel<T>({
 		scrollerElementRef.current = next;
 		lastScrollTopRef.current = next?.scrollTop ?? 0;
 		setScrollerElement(next);
-		if (next) next.style.overflowAnchor = "none";
+		if (next) {
+			// 滚动到底/顶时不再把滚轮交给外层容器：否则外层（会话页、侧栏）跟着滚，
+			// 而列表又被程序化贴底拉回来，鼠标滚起来就是「一下跟一下不跟」的拉扯感。
+			next.style.overscrollBehavior = "contain";
+			next.style.overflowAnchor = "none";
+		}
 	}, []);
 
 	const snapToBottom = useCallback(() => {

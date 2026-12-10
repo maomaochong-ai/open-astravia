@@ -45,7 +45,10 @@ beforeEach(() => {
 });
 
 describe("plugin conversation bridge: team sessions", () => {
-	it("publishes the team workspace as the current conversation", async () => {
+	// 每个用例前都 resetModules，再动态 import 一次整张 bridge 图；本机实测这一条 7–30s
+	// 抖动（纯 CPU 成本，不是挂住）。5s 默认值把它当超时，30s 也擦着边——给到 120s，
+	// 真挂住时仍能失败，且失败时能看清是它。
+	it("publishes the team workspace as the current conversation", { timeout: 120_000 }, async () => {
 		const { getDefaultStore } = await import("jotai");
 		const store = getDefaultStore();
 		store.set(atoms.pluginConversationOverrideAtom, null);
@@ -72,7 +75,7 @@ describe("plugin conversation bridge: team sessions", () => {
 		});
 	});
 
-	it("treats a different team workspace as a new conversation", async () => {
+	it("treats a different team workspace as a new conversation", { timeout: 120_000 }, async () => {
 		const { getDefaultStore } = await import("jotai");
 		const store = getDefaultStore();
 		store.set(atoms.pluginConversationOverrideAtom, { id: "team-1", cwd: "/w/a" });
@@ -92,7 +95,7 @@ describe("plugin conversation bridge: team sessions", () => {
 		);
 	});
 
-	it("broadcasts turn-start on behalf of the team composer", async () => {
+	it("broadcasts turn-start on behalf of the team composer", { timeout: 120_000 }, async () => {
 		const bridge = await import("./plugin-host-bridge.js");
 		bridge.installPluginHostBridge();
 

@@ -253,16 +253,30 @@
 	"notificationEventFailed": "任务失败",
 	"notificationEventActionRequired": "等待处理",
 	"notificationSystemBanner": "系统通知",
-	"notificationPreview": "试听提示音",
-	"notificationPreviewAction": "播放",
-	"notificationNoSound": "无提示音",
+	"notificationSoundPicker": {
+		"title": "选择提示音",
+		"description": "点一下即可试听并换上。",
+		"close": "关闭"
+	},
 	"notificationScopeBackground": "仅应用在后台",
 	"notificationScopeAway": "离开当前会话时",
 	"notificationScopeAlways": "始终",
 	"notificationSoundSoftChime": "柔和和弦",
-	"notificationSoundSingleBell": "单音铃声",
-	"notificationSoundWoodTap": "木质轻敲",
-	"notificationSoundDigitalPulse": "数字脉冲",
+	"notificationSoundWarmTone": "温润单音",
+	"notificationSoundQuickDouble": "轻快双响",
+	"notificationSoundCrispDrop": "清脆落点",
+	"notificationSoundFallingChime": "回落铃音",
+	"notificationSoundCrystalBell": "晶莹长铃",
+	"notificationSoundBounce": "弹跳音",
+	"notificationSoundRisingTriad": "上行三音",
+	"notificationSoundSoftChimeDescription": "两声和弦一前一后，最安静的一款，整天开着也不打扰。",
+	"notificationSoundWarmToneDescription": "一声圆润的中音，轻轻落下，适合长时间专注时。",
+	"notificationSoundQuickDoubleDescription": "短促的两下轻点，一闪而过，几乎不打断思路。",
+	"notificationSoundCrispDropDescription": "一高一低的清脆落点，干净利落，很好分辨。",
+	"notificationSoundFallingChimeDescription": "先亮后沉的两声铃音，尾音稍长，像在说「好了」。",
+	"notificationSoundCrystalBellDescription": "晶莹的长铃，泛音绵延，最容易从背景里听出来。",
+	"notificationSoundBounceDescription": "一下弹起再落回，轻快俏皮。",
+	"notificationSoundRisingTriadDescription": "三个音一路向上，带点完成时的雀跃。",
 	"debugMode": "调试模式",
 	"debugModeDescription": "打开调试模式，可以协助开发者定位问题",
 	"exportDiagnostics": "导出诊断包",
@@ -803,6 +817,8 @@
 		"petEnableDesc": "关闭后隐藏桌宠窗口，并在下次启动时保持隐藏。"
 	},
 	"agentSettings": {
+		"deferredTools": "按需加载工具",
+		"deferredToolsDesc": "只在需要时才把工具定义发给模型：不常用的内置工具与 MCP 工具先列成一行索引，用到再加载。关掉则每次请求都带完整定义。",
 		"title": "Agent 设置",
 		"customInstructions": "自定义指令",
 		"customInstructionsEdit": "编辑",
@@ -1011,6 +1027,10 @@
 	"jsonErrorProviders": "JSON 必须包含 providers 对象",
 	"jsonErrorParse": "JSON 解析错误",
 	"configFilePath": "配置文件路径",
+	"modelsConfigFileInvalidTitle": "模型配置文件无法加载",
+	"modelsConfigOtherInvalidTitle": "以下服务商配置无效，当前未生效",
+	"missingApiType": "未设置 API 类型",
+	"providerConfigInvalid": "配置无效",
 	"noCustomModels": "暂无自定义模型",
 	"modelsThinkingGlobal": "全局设置，所有会话立即生效。模型不支持时自动降级。",
 	"thinkingOff": "关闭",
@@ -1265,6 +1285,7 @@
 	},
 	"saveFailed": "保存失败",
 	"pleaseLogin": "请先登录",
+	"loginAction": "登录",
 	"tokenActivity": {
 		"title": "Token 活动",
 		"daily": "每日",
@@ -1486,6 +1507,7 @@
 		"medium": "适中",
 		"semibold": "偏粗"
 	},
+	"chatAppearancePreview": "预览",
 	"userBubblePreview": "这是你发出的消息的显示效果。",
 	"userBubbleShapes": {
 		"default": "默认",
@@ -1775,6 +1797,11 @@
 				"title": "闲置对话的依赖",
 				"description": "超过 14 天没用过的对话里的 node_modules，可以按锁文件重新安装。",
 				"confirm": "将删除 {{count}} 处依赖，共 {{size}}。对话记录和其他文件会保留；再次使用这些依赖前需要联网重新安装。"
+			},
+			"snapshots": {
+				"title": "本轮审阅快照",
+				"description": "非 Git 项目（如 SVN）为审阅和撤回每轮改动存的快照。清理后上一轮改动不能再撤回，下一轮会重新记录。",
+				"confirm": "将删除 {{count}} 个项目的本轮审阅快照，共 {{size}}。这些项目上一轮的改动将不能再撤回，项目文件本身不受影响。"
 			}
 		},
 		"assistTitle": "让 Astravia 清理",
@@ -2713,6 +2740,10 @@
 	"shortcutSwitchSpace9Label": "切换到第 9 个工作空间",
 	"shortcutSwitchSpace9Desc": "按序号切换到对应的工作空间。",
 	"tabUsage": "用量",
+	"navGroupApp": "应用",
+	"navGroupAgent": "Agent",
+	"navGroupConnection": "连接",
+	"navGroupData": "数据",
 	"tabStorage": "存储空间",
 	"section_usage-overview": "概览",
 	"section_usage-trend": "用量趋势",
@@ -2738,7 +2769,9 @@
 			"requests": "模型请求",
 			"inputHint": "缓存命中 {{rate}} · {{value}}",
 			"outputHint": "占总用量 {{rate}}",
-			"requestsHint": "含工具调用后的每轮续写"
+			"requestsHint": "含工具调用后的每轮续写",
+			"cost": "估算花费",
+			"costHint": "按模型单价估算，未配置单价的不计入"
 		},
 		"sections": {
 			"trend": "用量趋势",
@@ -2754,7 +2787,8 @@
 		"table": {
 			"model": "模型",
 			"total": "合计",
-			"share": "占比"
+			"share": "占比",
+			"cost": "估算花费"
 		},
 		"series": {
 			"unknown": "未知模型",
@@ -2829,6 +2863,9 @@
 	"archivedDeleteSelectedConfirm": "删除归档项目",
 	"archivedBatchFailed": "有 {{count}} 个未能处理，可以重试。",
 	"archivedClearSelection": "取消选择",
+	"archivedSelectMode": "选择",
+	"archivedSelectDone": "完成",
+	"archivedDeselectAll": "取消全选",
 	"archivedDeleteSelected": "删除所选",
 	"archivedSelectAll": "全选",
 	"archivedSelectedCount": "已选 {{count}} 个",

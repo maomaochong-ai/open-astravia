@@ -12,6 +12,7 @@ import {
 	type LocalAbilityState,
 	type PluginTextResolver,
 } from "./build-ability-items";
+import { withLocalAbilityPresentation } from "./local-ability-presentation";
 
 const t = ((key: string) => key) as unknown as TFunction<"settings">;
 
@@ -95,14 +96,14 @@ const trPlugin: PluginTextResolver = (_pluginId, raw, catalog) => {
 
 function installedPlugin(overrides?: Partial<InstalledPlugin>): InstalledPlugin {
 	return {
-		id: "cowart-astravia",
+		id: "cowart-vetta",
 		name: "%plugin.name%",
 		description: "%plugin.description%",
 		version: "0.1.7",
 		activeVersion: "0.1.7",
 		pluginApiVersion: "^2.0.0",
-		entryUrl: "astravia-plugin://cowart-astravia/mf-manifest.json",
-		moduleFederation: { remoteName: "cowart_astravia", expose: "./plugin" },
+		entryUrl: "vetta-plugin://cowart-vetta/mf-manifest.json",
+		moduleFederation: { remoteName: "cowart_vetta", expose: "./plugin" },
 		styleUrls: [],
 		permissions: [],
 		grantedPermissions: [],
@@ -139,9 +140,9 @@ describe("buildPluginAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "astravia-open-abilities",
+				marketplace: "vetta-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 		};
 
@@ -159,9 +160,9 @@ describe("buildSkillAbilities", () => {
 			slug: "open-skill",
 			origin: {
 				kind: "github-marketplace" as const,
-				marketplace: "astravia-open-abilities",
+				marketplace: "vetta-open-abilities",
 				marketplaceVersion: "2026.07.1",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 		};
 
@@ -224,7 +225,7 @@ describe("buildSkillAbilities", () => {
 		expect(items.map((item) => [item.slug, item.skillProvenance])).toEqual([
 			["explicit-sdk", { kind: "provided", providerType: "sdk", providerId: "dynamic" }],
 			["plugin-legacy", { kind: "provided", providerType: "plugin", providerId: "design" }],
-			["builtin", { kind: "builtin", providerId: "astravia" }],
+			["builtin", { kind: "builtin", providerId: "vetta" }],
 			["user", { kind: "native", scope: "user" }],
 		]);
 	});
@@ -236,13 +237,13 @@ describe("buildSkillAbilities", () => {
 				localSkills: [
 					{ name: "internal", description: "Internal", source: "plugin", type: "skill" },
 					{
-						name: "astravia-ui-design",
+						name: "vetta-ui-design",
 						description: "Internal description",
 						source: "plugin",
 						type: "skill",
 						presentation: {
 							defaultVisibility: "visible",
-							displayName: "Astravia 设计",
+							displayName: "Vetta 设计",
 							displayDescription: "设计产品界面",
 						},
 					},
@@ -252,8 +253,8 @@ describe("buildSkillAbilities", () => {
 
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({
-			slug: "astravia-ui-design",
-			title: "Astravia 设计",
+			slug: "vetta-ui-design",
+			title: "Vetta 设计",
 			description: "设计产品界面",
 		});
 	});
@@ -284,23 +285,23 @@ describe("buildSkillAbilities", () => {
 						description: "",
 						source: "builtin",
 						type: "skill",
-						icon: "astravia-file://local/system-skills/create-skill/assets/icon.svg",
+						icon: "vetta-file://local/system-skills/create-skill/assets/icon.svg",
 					},
 				],
 			}),
 		);
 
-		expect(item?.icon).toBe("astravia-file://local/system-skills/create-skill/assets/icon.svg");
+		expect(item?.icon).toBe("vetta-file://local/system-skills/create-skill/assets/icon.svg");
 	});
 
 	it("uses host plugin icon for plugin-contributed skills", () => {
-		const pluginIcon = "astravia-plugin://astravia-ui-design/versions/0.1.0/icon.png?v=0.1.0";
+		const pluginIcon = "vetta-plugin://vetta-ui-design/versions/0.1.0/icon.png?v=0.1.0";
 		const items = buildSkillAbilities(
 			[],
 			createState({
 				localSkills: [
 					{
-						name: "astravia-ui-design",
+						name: "vetta-ui-design",
 						description: "",
 						source: "plugin",
 						type: "skill",
@@ -336,6 +337,35 @@ describe("buildSkillAbilities", () => {
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ slug: "translator", installed: true, isBuiltin: false });
 	});
+
+	it("shows an available Agent Skill alongside a same-name managed installation", () => {
+		const items = buildSkillAbilities(
+			[],
+			createState({
+				skillManifest: {
+					translator: {
+						name: "translator",
+						source: "custom",
+						enabled: false,
+						version: "1.0.0",
+						type: "skill",
+						installedAt: "2026-07-31T00:00:00.000Z",
+						description: "Managed translator",
+					},
+				},
+				localSkills: [
+					{ name: "translator", description: "Shared translator", source: "agents-user", type: "skill" },
+				],
+			}),
+		).map((item) => withLocalAbilityPresentation(item, { "skill:translator": { icon: "managed-icon.png" } }));
+
+		expect(items).toMatchObject([
+			{ slug: "translator", enabled: false, readonly: false, icon: "managed-icon.png" },
+			{ slug: "translator", enabled: true, readonly: true, skillSource: "agents-user" },
+		]);
+		expect(items[1]?.icon).toBeUndefined();
+		expect(new Set(items.map(({ id }) => id)).size).toBe(2);
+	});
 });
 
 describe("buildMcpAbilities", () => {
@@ -359,9 +389,9 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "astravia-open-abilities",
+				marketplace: "vetta-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 		};
 
@@ -429,15 +459,15 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "official",
-				marketplace: "astravia-open-abilities",
+				marketplace: "vetta-open-abilities",
 				marketplaceVersion: "2026.09.1",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 			catalogSource: {
 				kind: "github" as const,
 				id: "official",
 				name: "official",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 		} as unknown as MarketAbility;
 		const installed = {
@@ -557,15 +587,15 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "astravia-open-abilities",
+				marketplace: "vetta-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 			catalogSource: {
 				kind: "github" as const,
 				id: "test-source",
 				name: "Test source",
-				repository: "https://github.com/example/astravia-abilities",
+				repository: "https://github.com/example/vetta-abilities",
 			},
 		};
 		const state = createState({

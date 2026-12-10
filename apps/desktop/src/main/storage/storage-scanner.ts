@@ -56,6 +56,7 @@ const TOP_LEVEL_GROUPS: Record<string, StorageGroupId> = {
 	"desktop-app": "app",
 	cache: "app",
 	"image-cache": "app",
+	"turn-snapshots": "plugins",
 };
 
 interface OwnerWalk {
@@ -269,6 +270,28 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		});
 	}
 
+	/** 每个非 Git 项目一个影子仓库；删掉只丢上一轮的撤回能力，下一轮重新建立。 */
+	function scanTurnSnapshots(): void {
+		const root = "turn-snapshots";
+		for (const entry of entriesOf(abs(root))) {
+			if (!entry.isDirectory()) continue;
+			const path = `${root}/${entry.name}`;
+			const bytes = measure(path);
+			if (bytes === 0) continue;
+			addCandidate(candidates, {
+				kind: "turn-snapshot",
+				group: "plugins",
+				path,
+				bytes,
+				lastActiveAt: statOf(abs(path))?.mtimeMs ?? null,
+				tier: "manual",
+				disposal: "delete",
+				restoreCommand: null,
+				evidence: ["recreated on the next turn; the last turn of that folder can no longer be reverted"],
+			});
+		}
+	}
+
 	function scanNpxPackages(): void {
 		const root = "runtimes/.npm-cache/_npx";
 		for (const entry of entriesOf(abs(root))) {
@@ -325,6 +348,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		scanCacheDir(`${input.appDataDir}/Cache`, "app-cache", "app");
 		scanCacheDir(`${input.appDataDir}/Code Cache`, "app-cache", "app");
 	}
+	scanTurnSnapshots();
 	scanNpxPackages();
 
 	for (const candidate of candidates) {

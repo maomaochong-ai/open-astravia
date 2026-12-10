@@ -44,8 +44,10 @@ export interface AgentSettingsModel {
 		toggleInputMcpReferences: (checked: boolean) => void;
 		togglePromptPrediction: (checked: boolean) => void;
 		toggleAstraviaCli: (checked: boolean) => void;
+		toggleDeferredTools: (checked: boolean) => void;
 	};
 	agentSkillsEnabled: boolean;
+	deferredToolsEnabled: boolean;
 	inputMcpReferencesEnabled: boolean;
 	customPrompt: string;
 	dirty: boolean;
@@ -63,6 +65,8 @@ interface AgentSettingsLabels {
 	agentDescription: string;
 	agentSkill: string;
 	agentSkillDescription: string;
+	deferredTools: string;
+	deferredToolsDescription: string;
 	inputMcpReferences: string;
 	inputMcpReferencesDescription: string;
 	appOp: string;
@@ -97,6 +101,8 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 	const [astraviaCliEnabled, setAstraviaCliEnabled] = useState(true);
 	const [promptPredictionEnabled, setPromptPredictionEnabled] = useState(false);
 	const [agentSkillsEnabled, setAgentSkillsEnabled] = useState(true);
+	// 按需加载默认开：非核心工具收进索引，用到再加载；用户可关掉退回全量下发。
+	const [deferredToolsEnabled, setDeferredToolsEnabled] = useState(true);
 	const [inputMcpReferencesEnabled, setInputMcpReferencesEnabled] = useState(false);
 
 	useEffect(() => {
@@ -110,6 +116,7 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			setAstraviaCliEnabled(config.experimental?.astraviaCli === true);
 			setPromptPredictionEnabled(config.experimental?.promptPrediction === true);
 			setAgentSkillsEnabled(config.experimental?.agentSkills !== false);
+			setDeferredToolsEnabled(config.experimental?.deferredTools !== false);
 			setInputMcpReferencesEnabled(config.inputMcpReferences === true);
 		});
 	}, []);
@@ -130,6 +137,12 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 		setAgentSkillsEnabled(checked);
 		void window.astravia.config.set({ experimental: { agentSkills: checked } });
 		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "agent-skills" });
+	}, []);
+
+	const toggleDeferredTools = useCallback((checked: boolean) => {
+		setDeferredToolsEnabled(checked);
+		void window.astravia.config.set({ experimental: { deferredTools: checked } });
+		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "deferred-tools" });
 	}, []);
 
 	const toggleInputMcpReferences = useCallback((checked: boolean) => {
@@ -183,6 +196,8 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			agentDescription: t("agentDescription"),
 			agentSkill: t("agentSettings.agentSkill"),
 			agentSkillDescription: t("agentSettings.agentSkillDesc"),
+			deferredTools: t("agentSettings.deferredTools"),
+			deferredToolsDescription: t("agentSettings.deferredToolsDesc"),
 			inputMcpReferences: t("agentSettings.inputMcpReferences"),
 			inputMcpReferencesDescription: t("agentSettings.inputMcpReferencesDesc"),
 			appOp: t("agentSettings.appOp"),
@@ -216,11 +231,13 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			setCustomPrompt,
 			setPersonaId,
 			toggleAgentSkills,
+			toggleDeferredTools,
 			togglePromptPrediction,
 			toggleAstraviaCli,
 			toggleInputMcpReferences,
 		},
 		agentSkillsEnabled,
+		deferredToolsEnabled,
 		inputMcpReferencesEnabled,
 		customPrompt,
 		dirty,

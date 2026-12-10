@@ -436,7 +436,7 @@ describe("plugin agent presets", () => {
 	});
 
 	// 真实 manifest 的守卫：路径写错、提示词文件漏带、头像格式不对，都在这里断掉，
-	// 而不是等用户装上插件后发现智能体压根没出现。
+	// 而不是等用户装上插件后发现专家压根没出现。
 	describe("the shipped astravia-ui-design manifest", () => {
 		const root = join(process.cwd(), "..", "..", "packages", "plugins", "presets", "astravia-ui-design");
 		const manifest = JSON.parse(readFileSync(join(root, "plugin.json"), "utf-8")) as Record<string, unknown>;

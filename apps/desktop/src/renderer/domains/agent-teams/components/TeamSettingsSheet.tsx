@@ -53,7 +53,7 @@ export interface TeamSettingsSheetProps {
 	readonly onOpenMember: (agentId: string) => void;
 }
 
-/** 团队设置抽屉：与智能体档案、能力详情共用同一枚抽屉壳。 */
+/** 团队设置抽屉：与专家档案、能力详情共用同一枚抽屉壳。 */
 export function TeamSettingsSheet({
 	open,
 	team,
@@ -514,7 +514,7 @@ function MemberAssignmentRow({
  *
  * 刻意内联在抽屉里而不是再开一个 Dialog：DetailDrawer 底层是 modal 的 vaul/Radix
  * Content，会 trap focus 并 hideOthers，portal 到 body 的嵌套弹窗里输入框拿不住焦点
- * ——按钮点得动、字打不进去。表单长在抽屉内也与智能体档案抽屉的既有写法一致。
+ * ——按钮点得动、字打不进去。表单长在抽屉内也与专家档案抽屉的既有写法一致。
  */
 function MemberAssignmentEditor({
 	agent,

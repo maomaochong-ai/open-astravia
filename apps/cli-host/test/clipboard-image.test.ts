@@ -54,7 +54,8 @@ describe("readClipboardImage", () => {
 		mocks.clipboard.getImageBinary.mockReset();
 	});
 
-	test("Wayland: uses wl-paste and never calls clipboard", async () => {
+	// 每个用例都 `resetModules()` 后动态 import，Windows 冷启动要 4–5s，默认 5s 会偶发超时。
+	test("Wayland: uses wl-paste and never calls clipboard", { timeout: 20_000 }, async () => {
 		mocks.clipboard.hasImage.mockImplementation(() => {
 			throw new Error("clipboard.hasImage should not be called on Wayland");
 		});
@@ -76,7 +77,7 @@ describe("readClipboardImage", () => {
 		expect(Array.from(result?.bytes ?? [])).toEqual([1, 2, 3]);
 	});
 
-	test("Wayland: falls back to xclip when wl-paste is missing", async () => {
+	test("Wayland: falls back to xclip when wl-paste is missing", { timeout: 20_000 }, async () => {
 		mocks.clipboard.hasImage.mockImplementation(() => {
 			throw new Error("clipboard.hasImage should not be called on Wayland");
 		});
@@ -107,7 +108,7 @@ describe("readClipboardImage", () => {
 		expect(Array.from(result?.bytes ?? [])).toEqual([9, 8]);
 	});
 
-	test("Non-Wayland: uses clipboard", async () => {
+	test("Non-Wayland: uses clipboard", { timeout: 20_000 }, async () => {
 		mocks.spawnSync.mockImplementation(() => {
 			throw new Error("spawnSync should not be called for non-Wayland sessions");
 		});
@@ -122,7 +123,7 @@ describe("readClipboardImage", () => {
 		expect(Array.from(result?.bytes ?? [])).toEqual([7]);
 	});
 
-	test("Non-Wayland: returns null when clipboard has no image", async () => {
+	test("Non-Wayland: returns null when clipboard has no image", { timeout: 20_000 }, async () => {
 		mocks.spawnSync.mockImplementation(() => {
 			throw new Error("spawnSync should not be called for non-Wayland sessions");
 		});

@@ -1,6 +1,7 @@
 import type { HeaderActionBarItem } from "@astravia-org/theme-ui/chat";
 import { ChatHeaderActions } from "@astravia-org/theme-ui/chat/ChatHeaderActionsView";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
+import { useNotificationHeaderAction } from "@domains/message/hooks/useNotificationHeaderAction";
 
 interface NewSessionHeaderActionsProps {
 	activityOpen: boolean;
@@ -28,6 +29,7 @@ export function NewSessionHeaderActions({
 	pinned,
 	cwd = null,
 }: NewSessionHeaderActionsProps): JSX.Element {
+	const notifications = useNotificationHeaderAction();
 	const builtins: HeaderActionBarItem[] = [
 		{
 			key: "builtin:pin",
@@ -38,6 +40,7 @@ export function NewSessionHeaderActions({
 			icon: <span className={pinned ? "icon-[solar--pin-bold]" : "icon-[solar--pin-linear]"} />,
 			behavior: { type: "click", onClick: onTogglePin },
 		},
+		notifications,
 	];
 	return (
 		<ConversationHeaderActions

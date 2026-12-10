@@ -18,6 +18,7 @@ import type {
 	HistoryEntry,
 	ProjectInfo,
 	PromptRequest,
+	RuntimeRecalledQueuedMessage,
 	RuntimeSandboxGrantInfo,
 	RuntimeSessionQueueStateView,
 	RuntimeTurnPromptOutcome,
@@ -167,6 +168,7 @@ export interface DesktopSessionApi {
 	/** 在当前回复自然结束后压缩上下文；空闲时立即从队列执行。 */
 	queueContextCompaction(sessionId: string): Promise<{ status: "queued"; id?: string; pendingCount: number }>;
 	removeQueuedMessage(sessionId: string, itemId: string): Promise<boolean>;
+	recallQueuedMessage(sessionId: string, itemId: string): Promise<RuntimeRecalledQueuedMessage | null>;
 	reorderQueuedMessages(sessionId: string, itemIds: string[]): Promise<void>;
 	/** streaming 中打断当前回合并立刻以该条目开新回合；空闲时直接开新回合。不等待回合结束。 */
 	sendQueuedMessageNow(sessionId: string, itemId: string): Promise<"promoted" | "started" | "missing">;

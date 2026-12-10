@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * 选项行在窄插槽下要把项目选择器整枚让出去：留在行里会先把「切换智能体」截成省略号，
- * 再和右锚的装饰件叠在一起。让出去之后，模式与智能体两枚 chip 必须原样还在。
+ * 选项行在窄插槽下要把项目选择器整枚让出去：留在行里会先把「切换专家」截成省略号，
+ * 再和右锚的装饰件叠在一起。让出去之后，模式与专家两枚 chip 必须原样还在。
  */
 import { render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";

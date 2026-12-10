@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type {
-	CreateTeamSessionRecordOptions,
-	TeamSessionDocument,
-	TeamSessionReference,
-	TeamSessionSnapshot,
-} from "@astravia/agent-team";
+import type { CreateTeamSessionRecordOptions, TeamSessionReference, TeamSessionSnapshot } from "@astravia/agent-team";
 import {
 	parseCreateAgentProfileInput,
 	parseCreateTeamInput,
@@ -18,13 +13,16 @@ import {
 import type { SessionExecutionMode } from "@astravia/runtime-core";
 import { dialog, ipcMain, webContents } from "electron";
 import type {
-	DesktopTeamConversationDisplay,
 	DesktopTeamSessionSnapshot,
 	DesktopTeamSessionStreamEvent,
 } from "../../preload/api-types/team-conversation-display.js";
 import { storeAgentAvatarFile } from "../agent-teams/agent-avatar-store.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { initPluginAgentPresetSync } from "../agent-teams/plugin-agent-preset-sync.js";
+import {
+	memoizeTeamDisplayProjection,
+	type TeamDisplayProjection,
+} from "../agent-teams/team-display-projection-cache.js";
 import {
 	parseTeamMemberModelSelection,
 	teamMemberModelPreferences,
@@ -126,10 +124,6 @@ export interface AgentTeamsIpcDependencies {
 		Partial<Pick<typeof agentTeamSessionService, "displayProjection" | "createRecord">>;
 }
 
-type TeamDisplayProjection = (
-	session: TeamSessionDocument,
-) => DesktopTeamConversationDisplay | Promise<DesktopTeamConversationDisplay>;
-
 function teamSessionMutationReference(value: unknown): TeamSessionReference {
 	const reference = teamSessionReference(value);
 	if (!reference.coordinationSessionPath) throw new Error("coordinationSessionPath must be a non-empty string");
@@ -171,10 +165,12 @@ export function registerAgentTeamsIpc(
 	initPluginAgentPresetSync();
 	// `displayProjection` is invoked later by IPC callbacks. Bind it once here so
 	// the service keeps its runtime/repository context when passed as a callback.
-	const displayProjection = sessions.displayProjection?.bind(sessions);
+	const displayProjection = sessions.displayProjection
+		? memoizeTeamDisplayProjection(sessions.displayProjection.bind(sessions))
+		: undefined;
 	const subscriptions = new Map<string, () => void>();
 	// 插件重铺预设后必须推给渲染进程：那一份文档是它自己缓存的，没有这条广播，侧边栏要等到下次
-	// 重启 App 才跟上新的智能体与团队。
+	// 重启 App 才跟上新的专家与团队。
 	const broadcastChanged = (channel: string, teamId?: string): void => {
 		for (const contents of webContents.getAllWebContents()) {
 			if (contents.isDestroyed()) continue;

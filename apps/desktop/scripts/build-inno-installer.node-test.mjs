@@ -4,33 +4,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	assertAppUpdateConfig,
 	innoCompilerArguments,
 	unpackedDirectory,
-	writeAppUpdateConfig,
 	writeInnoVerificationManifest,
 } from "./build-inno-installer.mjs";
 import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
 import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
+import { createWindowsVersionLayout, writeWindowsAppUpdateConfig } from "./windows-version-layout.mjs";
 
-test("writes updater config into the version directory installed by Inno", async () => {
+test("refuses to build an installer whose packed version lost the update feed", async () => {
 	const sourceDir = await mkdtemp(join(tmpdir(), "astravia-inno-test-"));
 	const version = "0.5.42";
 	const resourcesDir = join(sourceDir, "versions", version, "resources");
 	await mkdir(resourcesDir, { recursive: true });
+	const publishConfig = resolveUpdatePublishConfig({
+		ASTRAVIA_UPDATE_PROVIDER: "generic",
+		ASTRAVIA_UPDATE_URL: "https://releases.astravia.dev/desktop/test",
+	});
+	assert.ok(publishConfig);
 
 	try {
-		const publishConfig = resolveUpdatePublishConfig({
-			ASTRAVIA_UPDATE_PROVIDER: "generic",
-			ASTRAVIA_UPDATE_URL: "https://releases.astravia.dev/desktop/test",
-		});
-		assert.ok(publishConfig);
-		await writeAppUpdateConfig(sourceDir, version, publishConfig);
+		// 版本目录里还没有更新源：必须直接中止，不能打出一个装上就无法自更新的安装包。
+		assert.throws(() => assertAppUpdateConfig(sourceDir, version, publishConfig), /updater config missing/);
 
-		const config = await readFile(join(resourcesDir, "app-update.yml"), "utf8");
-		assert.match(config, /provider: generic/);
-		assert.match(config, /url: https:\/\/releases\.astravia\.dev\/desktop\/test/);
-		assert.match(config, /useMultipleRangeRequest: true/);
-		assert.match(config, /updaterCacheDirName: astravia-updater/);
+		await writeWindowsAppUpdateConfig({ appOutDir: sourceDir, version, publishConfig });
+		assertAppUpdateConfig(sourceDir, version, publishConfig);
 	} finally {
 		await rm(sourceDir, { recursive: true, force: true });
 	}

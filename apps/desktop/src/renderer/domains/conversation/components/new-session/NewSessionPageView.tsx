@@ -40,7 +40,7 @@ interface NewSessionPageViewProps {
 	commandPanelShift: boolean;
 	cwd: string;
 	greetingTitle: string;
-	/** 选中的智能体/团队身份；null 时 hero 展示问候语。 */
+	/** 选中的专家/团队身份；null 时 hero 展示问候语。 */
 	heroIdentity: NewSessionHeroIdentity | null;
 	isShort: boolean;
 	mounted: boolean;

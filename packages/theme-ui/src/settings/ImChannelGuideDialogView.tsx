@@ -98,7 +98,7 @@ export function ImChannelGuideDialogView({
 							className={
 								note.tone === "warning"
 									? "mt-4 flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] p-3.5"
-									: "mt-4 flex items-start gap-2.5 rounded-xl border border-border bg-card/40 p-3.5"
+									: "mt-4 flex items-start gap-2.5 rounded-xl bg-card/40 p-3.5"
 							}
 						>
 							<span

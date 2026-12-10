@@ -982,15 +982,21 @@ function projectLegacySnapshotMessages(snapshot: DesktopTeamSessionSnapshot): Ch
 				? patchLegacyPendingTools(projected, record.message.stopReason === "aborted")
 				: projected;
 		const timing = messageTimings.get(record.id);
+		// 没打点的回合（老快照、只落了终态的回合）也要有结束时间：底部「相对时间」只在
+		// `hasActions && endedAt` 时渲染，缺 `endedAt` 会让同一条回复在团队里比普通会话少一个按钮。
+		// 回退到记录自身的时间戳：它与消息实体几乎同时写入，比「不显示」更接近事实。
+		const endedAt = timing?.endedAt ?? record.timestamp;
 		return {
 			...normalized,
 			...(timing
 				? {
 						startedAt: timing.startedAt,
-						endedAt: timing.endedAt,
+						endedAt,
 						durationSeconds: timing.durationMs / 1000,
 					}
-				: {}),
+				: endedAt
+					? { endedAt }
+					: {}),
 			// Public Team records intentionally omit private tool-result entries.
 			// Once the terminal assistant record is persisted, a pending tool block
 			// is no longer running and must not render as an endless spinner.

@@ -1,4 +1,6 @@
 import { useUpdateCheckerModel } from "@shared/hooks/useUpdateCheckerModel";
+import { NOTIFICATION_SOUND_WAVEFORMS } from "@shared/audio/notification-sound-waveforms";
+import { BUILTIN_NOTIFICATION_SOUND_IDS, isBuiltinNotificationSoundId } from "@/shared/notification-preferences";
 import { UpdateCheckerAction, UpdateCheckerDetail } from "@astravia-org/theme-ui/overlays";
 import { GeneralSettingsView as ThemeGeneralSettingsView } from "@astravia-org/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
@@ -73,8 +75,9 @@ export function GeneralSettingsView({ model }: GeneralSettingsViewProps): JSX.El
 					soundNotifications: model.labels.notificationSound,
 					soundNotificationsDescription: model.labels.notificationSoundDescription,
 					soundTiming: model.labels.notificationSoundTiming,
-					preview: model.labels.notificationPreview,
-					previewAction: model.labels.notificationPreviewAction,
+					soundPicker: model.labels.notificationSoundPicker,
+					soundPickerDescription: model.labels.notificationSoundPickerDescription,
+					close: model.labels.notificationSoundPickerClose,
 					scopes: model.labels.notificationScopes,
 				},
 				notificationsEnabled: model.notificationsEnabled,
@@ -83,7 +86,17 @@ export function GeneralSettingsView({ model }: GeneralSettingsViewProps): JSX.El
 				onNotificationsEnabledChange: model.actions.toggleNotifications,
 				onSoundEnabledChange: model.actions.toggleSound,
 				onSoundScopeChange: model.actions.changeNotificationSoundScope,
-				onPreview: () => model.actions.previewNotificationSound(),
+				soundOptions: BUILTIN_NOTIFICATION_SOUND_IDS.map((id) => ({
+					id,
+					label: model.labels.notificationSounds[id],
+					description: model.labels.notificationSoundDescriptions[id],
+					...NOTIFICATION_SOUND_WAVEFORMS[id],
+				})),
+				soundId: model.notificationSoundId,
+				soundPlayback: model.notificationSoundPlayback,
+				onSoundSelect: (soundId) => {
+					if (isBuiltinNotificationSoundId(soundId)) model.actions.changeNotificationSound(soundId);
+				},
 			}}
 			debugMode={model.debugMode}
 			onDebugChange={model.actions.toggleDebug}

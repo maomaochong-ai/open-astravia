@@ -13,7 +13,7 @@ import { COLOR_THEME_LABEL_KEYS } from "@shared/theme/color-theme-label-keys";
 import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/theme/new-session-texture";
 import { ORNAMENT_CATALOG, type OrnamentId } from "@shared/theme/ornament";
 import { useThemeRuntime } from "@shared/theme/runtime";
-import { THEMES } from "@shared/theme/themes";
+import { THEME_MAP, THEMES } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
 import { useMemo } from "react";
@@ -105,6 +105,11 @@ export interface AppearanceUiThemeOption {
 	id: string;
 	label: string;
 	preview: string;
+	/**
+	 * 内置主题的调色板（`ThemeDef.dark`）。卡片用它画实时预览，与聊天主题卡同一思路；
+	 * 外部主题包在装载前拿不到调色板，此时为 `undefined`，卡片退回静态图。
+	 */
+	palette?: ThemeDef["dark"];
 	unavailable: boolean;
 }
 
@@ -370,6 +375,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 					label: t(theme.labelKey),
 					hint: unavailable ? t("uiThemeUnavailable") : t(theme.hintKey),
 					preview: theme.preview,
+					palette: THEME_MAP[theme.id]?.dark,
 					unavailable,
 				};
 			}),

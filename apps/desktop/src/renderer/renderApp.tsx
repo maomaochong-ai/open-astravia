@@ -11,6 +11,8 @@ import { ThemeRuntimeProvider } from "./shared/theme/runtime";
 import { ThemeColorOverrideBridge } from "./shared/theme/ThemeColorOverrideBridge";
 import { ThemeController } from "./shared/theme/ThemeController";
 import { initializeProductAnalytics } from "./telemetry/product-analytics";
+import { PluginFilePreviewProvider } from "./domains/plugins/components/PluginFilePreviewProvider";
+import { PluginMarkdownProvider } from "./domains/plugins/components/PluginMarkdownProvider";
 
 export function renderApp(root: Root): void {
 	initializeProductAnalytics();
@@ -24,7 +26,11 @@ export function renderApp(root: Root): void {
 					<ThemeRuntimeProvider>
 						<ThemeController />
 						<ThemeColorOverrideBridge />
-						<RouterProvider router={router} />
+						<PluginMarkdownProvider>
+							<PluginFilePreviewProvider>
+								<RouterProvider router={router} />
+							</PluginFilePreviewProvider>
+						</PluginMarkdownProvider>
 					</ThemeRuntimeProvider>
 				</ThemeHostProvider>
 			</I18nextProvider>

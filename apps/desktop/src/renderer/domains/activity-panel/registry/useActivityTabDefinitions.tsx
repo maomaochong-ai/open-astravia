@@ -88,6 +88,35 @@ export interface UseActivityTabDefinitionsOptions {
 	pluginScenario?: ConversationScenario;
 }
 
+interface CachedPluginDefinition {
+	/** 造 definition 时捕获的注册对象；字段变了就必须重建，否则 `useMeta` 闭包冻在旧对象上。 */
+	tab: RegisteredActivityTab;
+	trPlugin: (pluginId: string, text: string) => string;
+	definition: ActivityTabDefinition;
+}
+
+/**
+ * 缓存命中判据。宿主每次 publish 都会 flatMap 出新对象（`pluginActivityTabsAtom` 里没有一个是
+ * 恒等引用的），所以不能比对象身份；反过来漏比字段，插件重载或切语言后旧的 `useMeta` 闭包会
+ * 把 label / icon / pinned / order 冻住。这里只比 `toPluginDefinition` 真正捕获的字段。
+ */
+function samePluginDefinitionSource(cached: CachedPluginDefinition, tab: RegisteredActivityTab): boolean {
+	const prev = cached.tab;
+	return (
+		prev.useMeta === tab.useMeta &&
+		prev.label === tab.label &&
+		prev.pluginName === tab.pluginName &&
+		prev.icon === tab.icon &&
+		prev.order === tab.order &&
+		prev.initiallyVisible === tab.initiallyVisible &&
+		prev.retention === tab.retention &&
+		prev.keepAliveWhenAvailable === tab.keepAliveWhenAvailable &&
+		prev.scope_use === tab.scope_use
+	);
+}
+
+const EMPTY_PLUGIN_DEFINITION_CACHE = new Map<string, CachedPluginDefinition>();
+
 /**
  * 合并内置注册表 + 当前场景下可用的插件 tab。
  * hardIsolation / scope_use 在此过滤；可见性（hidden / attach）留给 resolve 管道。
@@ -116,7 +145,7 @@ export function useActivityTabDefinitions({
 	// 插件 definition 按 id 复用同一个对象：它的 `useMeta` 是内联闭包，每次重建都会换引用，
 	// 而标签栏的折叠层用对象身份做 React key——换引用就整排标签卸载重挂（看起来在跳）。
 	// 只在影响渲染的字段真的变了时才造新对象。
-	const pluginDefinitionCache = useRef(new Map<string, ActivityTabDefinition>());
+	const pluginDefinitionCache = useRef(EMPTY_PLUGIN_DEFINITION_CACHE);
 
 	return useMemo(() => {
 		if (knowledgeHistory) {
@@ -137,15 +166,17 @@ export function useActivityTabDefinitions({
 		const plugins = registeredPluginTabs
 			.filter(
 				(tab) =>
-					tab.scope_use?.includes(pluginScenario) && !hardIsolationOffPluginIds.has(tab.pluginId),
+				tab.scope_use?.includes(pluginScenario) && !hardIsolationOffPluginIds.has(tab.pluginId),
 			)
 			.map((tab) => {
 				const key = `plugin:${tab.pluginId}:${tab.tabId}`;
 				const cached = cache.get(key);
-				if (cached && cached.pluginName === trPlugin(tab.pluginId, tab.pluginName)) return cached;
-				const next = toPluginDefinition(tab, trPlugin);
-				cache.set(key, next);
-				return next;
+				if (cached && cached.trPlugin === trPlugin && samePluginDefinitionSource(cached, tab)) {
+					return cached.definition;
+				}
+				const definition = toPluginDefinition(tab, trPlugin);
+				cache.set(key, { tab, trPlugin, definition });
+				return definition;
 			});
 
 		return [...builtins, ...plugins];

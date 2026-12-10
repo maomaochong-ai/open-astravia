@@ -18,6 +18,8 @@ export function createCliMcpSupervisor(options: CliMcpSupervisorOptions): McpSer
 		projectConfigDirectoryName: CONFIG_DIR_NAME,
 		debug: options.debug,
 		enabled: true,
+		// 开会话不等 MCP 握手：首帧先出，各 server 自己在后台就绪。
+		backgroundStart: true,
 		configSource: options.dynamicOnly ? EMPTY_MCP_CONFIG_SOURCE : undefined,
 		includeBuiltinServers: !options.dynamicOnly,
 		onDiagnostic: (message) => {

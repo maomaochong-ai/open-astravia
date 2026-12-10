@@ -48,7 +48,7 @@ export interface EnvironmentGitRowViewProps {
 }
 
 const BUTTON_CLASS =
-	"flex items-center gap-1.5 rounded-lg border border-input bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50";
+	"flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50";
 const LINK_CLASS = "text-primary underline-offset-2 hover:underline";
 
 function GitInstallHint({

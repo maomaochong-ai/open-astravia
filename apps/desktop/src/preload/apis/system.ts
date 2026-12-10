@@ -205,6 +205,7 @@ export function createSystemApi(
 		models: {
 			get: () => ipc.invoke("astravia:models:get"),
 			set: (config) => ipc.invoke("astravia:models:set", config),
+			getDiagnostics: () => ipc.invoke("astravia:models:get-diagnostics"),
 			copyApiKey: (providerId) => ipc.invoke("astravia:models:copy-api-key", providerId),
 			fetchRemote: () => ipc.invoke("astravia:models:fetch-remote"),
 			listPresets: () => ipc.invoke("astravia:models:list-presets"),

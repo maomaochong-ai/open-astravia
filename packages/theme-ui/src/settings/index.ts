@@ -138,6 +138,12 @@ export type {
 } from "./NotificationSettingsView";
 export { NotificationSettingsView } from "./NotificationSettingsView";
 export type {
+	NotificationSoundOptionView,
+	NotificationSoundPlaybackView,
+	NotificationSoundStageProps,
+} from "./NotificationSoundStage";
+export { NotificationSoundStage } from "./NotificationSoundStage";
+export type {
 	PermissionItemView,
 	PermissionStatusView,
 	PermissionsSettingsViewLabels,
@@ -202,7 +208,7 @@ export type {
 } from "./RemoteMcpSectionView";
 export { RemoteMcpSectionView } from "./RemoteMcpSectionView";
 export type { SettingSectionMeta } from "./SettingChrome";
-export { SettingHeading, SettingRow, SettingSection } from "./SettingChrome";
+export { SettingHeading, SettingRow, SettingSection, settingRowDividerClass } from "./SettingChrome";
 export type { SettingsAiAssistButtonViewProps } from "./SettingsAiAssistButtonView";
 export { SettingsAiAssistButtonView } from "./SettingsAiAssistButtonView";
 export type {

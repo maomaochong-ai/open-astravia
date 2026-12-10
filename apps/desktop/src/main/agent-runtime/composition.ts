@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { getAstraviaHomePath } from "@astravia/action-rpc";
 import {
 	CODING_AGENT_COMPACTION_PREFIRE_OBSERVATION,
 	CODING_AGENT_LIFECYCLE_ISSUE_OBSERVATION,
@@ -45,6 +46,7 @@ import {
 	setDesktopSshConnectionResolver,
 } from "@astravia/runtime-desktop";
 import {
+	createFileSessionInfoIndex,
 	FileConversationOwnershipManager,
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "@astravia/runtime-node/conversation";
@@ -142,9 +144,19 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	const sessionExtensionFunctions = createDesktopCodingAgentFunctionSource();
 	const historicalFormat = createDesktopHistoricalSessionFormat();
 	const defaultResultArtifacts = createDesktopResultArtifactRuntime(getAgentDir());
+	/** 同一会话文件只允许一个进程持有：Runtime 与目录操作共用这一份管理器。 */
+	const conversationOwnershipManager = new FileConversationOwnershipManager();
+	// 侧栏摘要落在 `~/.astravia` 而不是 versions 目录：应用更新后第一次重启正是它最值钱的时候。
+	const sessionInfoIndex = createFileSessionInfoIndex({
+		filePath: join(getAstraviaHomePath(), "desktop-app", "cache", "session-info-index.v1.json"),
+	});
 	const conversationCatalog = new DesktopRuntimeSessionCatalog({
 		resolveRoots: resolveDesktopRuntimeSessionRoots,
 		artifactCleaner: defaultResultArtifacts.sessionArtifactCleaner,
+		sessionInfoIndex,
+		// 会话在内存中存活期间持有进程级所有权：改名、删除与 Runtime 写入走同一把锁，
+		// 另一个实例（正式版与 dev:home 共用 ~/.astravia）不能把这边正在跑的回合判为中断。
+		ownershipManager: conversationOwnershipManager,
 	});
 	const imConversationCatalog = new PathFilteredRuntimeSessionCatalog(conversationCatalog, (sessionPath) =>
 		isSessionPathInDirectory(sessionPath, DEFAULT_IM_CONVERSATION_SESSION_DIR),
@@ -199,7 +211,7 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				modelRegistry: modelRuntime,
 				// 同一会话文件只允许一个 Runtime 持有：多个实例共享 ~/.astravia 时，
 				// 第二个写入者必须拿到明确的冲突错误，而不是把对方正在跑的 Turn 写成中断。
-				conversationOwnershipManager: new FileConversationOwnershipManager(),
+				conversationOwnershipManager,
 				// 摘要卡是摆在界面上给人读的，所以摘要语言取界面语言，而不是会话语言。
 				// 不在这里缓存：压缩设置随每次 Turn 准入重新解析，切语言后下一个 Turn 的压缩就换语言。
 				resolveCompactionSettings: () => ({

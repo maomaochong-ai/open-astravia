@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
 
-const t = (key: string) => key;
+const t = (key: string, params?: { reason?: string }) => (params?.reason ? `${key}:${params.reason}` : key);
 // 主进程经 IPC 抛回来的原样报错。
 const NO_MODEL_IPC_ERROR =
 	"Error invoking remote method 'astravia:session:create': Error: Desktop Runtime requires at least one available model";
@@ -30,6 +30,48 @@ describe("打开会话失败的提示", () => {
 		});
 		toast.action?.onClick();
 		expect(settingsOpened).toBe(1);
+	});
+
+	it("已配置服务商但校验未生效时，给出具体原因而不是误导用户去添加服务商", () => {
+		const toast = sessionOpenFailureToast({
+			message: NO_MODEL_IPC_ERROR,
+			diagnostics: {
+				availableModelCount: 0,
+				configuredProviderCount: 1,
+				enabledProviderCount: 1,
+				issues: [{ scope: "provider", provider: "local", message: "models/0/contextWindow: Expected number" }],
+			},
+			t,
+			openModelSettings: () => {},
+		});
+
+		expect(toast).toMatchObject({
+			variant: "error",
+			title: "chat:sessionOpenFailed.title",
+			message: "chat:sessionOpenFailed.invalidModelConfig:local: models/0/contextWindow: Expected number",
+			action: { label: "chat:sessionOpenFailed.openModelSettings" },
+		});
+	});
+
+	it("已配置服务商但全部停用时，明确提示启用服务商", () => {
+		const toast = sessionOpenFailureToast({
+			message: NO_MODEL_IPC_ERROR,
+			diagnostics: {
+				availableModelCount: 0,
+				configuredProviderCount: 2,
+				enabledProviderCount: 0,
+				issues: [],
+			},
+			t,
+			openModelSettings: () => {},
+		});
+
+		expect(toast).toMatchObject({
+			variant: "error",
+			title: "chat:sessionOpenFailed.title",
+			message: "chat:sessionOpenFailed.allProvidersDisabled",
+			action: { label: "chat:sessionOpenFailed.openModelSettings" },
+		});
 	});
 
 	it("其它失败照实给出原因，不带设置入口", () => {

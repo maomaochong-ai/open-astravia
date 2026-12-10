@@ -15,10 +15,10 @@ export interface SidebarUpdateButtonModel {
 }
 
 /**
- * 每个阶段能在侧栏直接做的事不同：
- * - available：文案就是「点击后台下载」，所以直接开始下载，不必先开对话框；
- * - downloading：只能看进度，再点一次不会重复下载，改为打开对话框；
- * - ready：立即重启放在更新对话框里，图标负责把人带到那里；
+ * 点击行为与上游一致：只负责把人带到更新对话框，不在侧栏直接动手。
+ * - available：对话框里有版本介绍和「立即更新」（主进程本来也会自动下载）；
+ * - downloading：对话框里看进度，再点一次不会重复下载；
+ * - ready：立即重启放在对话框里；
  * - error：打开对话框才能看到失败原因，对话框里同时给「重试」。
  */
 export function useSidebarUpdateButtonModel(): SidebarUpdateButtonModel | null {
@@ -28,12 +28,8 @@ export function useSidebarUpdateButtonModel(): SidebarUpdateButtonModel | null {
 	const version = state.latestVersion ?? "";
 
 	const onOpen = useCallback(() => {
-		if (state.phase === "available") {
-			void window.astravia.updater.download();
-			return;
-		}
 		openDialog(true);
-	}, [openDialog, state.phase]);
+	}, [openDialog]);
 
 	switch (state.phase) {
 		case "available":

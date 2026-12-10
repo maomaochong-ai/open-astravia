@@ -2,20 +2,45 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { initI18n } from "@shared/i18n";
-import { isCompactingAtom } from "@shared/store/atoms";
-import { inputValueAtom } from "@shared/store/chat-atoms";
+import {
+	activeSessionAtom,
+	appshotAttachmentAtom,
+	attachedImagesAtom,
+	browserCapturesAtom,
+	confirmDialogAtom,
+	inputSegmentsAtom,
+	inputValueAtom,
+	isCompactingAtom,
+	mentionedFilesAtom,
+} from "@shared/store/atoms";
 import {
 	getQueueForSession,
+	getStashedRecalledForSession,
 	messageQueueBySessionAtom,
 	setQueueForSessionAtom,
+	stashedRecalledBySessionAtom,
 } from "@shared/store/message-queue-atoms";
-import { appendToSessionInputDraft } from "@shared/store/session-input-draft";
 import { createStore, getDefaultStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQueueCardModel } from "./useQueueCardModel";
 
 initI18n();
+
+beforeEach(() => {
+	const store = getDefaultStore();
+	store.set(inputValueAtom, "");
+	store.set(inputSegmentsAtom, []);
+	store.set(attachedImagesAtom, []);
+	store.set(mentionedFilesAtom, []);
+	store.set(appshotAttachmentAtom, null);
+	store.set(browserCapturesAtom, []);
+	store.set(activeSessionAtom, null);
+	store.set(confirmDialogAtom, null);
+	store.set(messageQueueBySessionAtom, new Map());
+	store.set(stashedRecalledBySessionAtom, new Map());
+	vi.unstubAllGlobals();
+});
 
 describe("useQueueCardModel compaction barrier", () => {
 	it("只允许压缩屏障前的消息立即发送，并在压缩执行中禁用所有立即发送入口", () => {
@@ -52,11 +77,10 @@ describe("useQueueCardModel compaction barrier", () => {
 		expect(result.current.items.find((item) => item.id === "before")?.canSendNow).toBe(false);
 	});
 
-	it("撤回把消息移出队列并把原文写回输入草稿", async () => {
-		const removeQueuedMessage = vi.fn(async () => true);
-		vi.stubGlobal("astravia", { session: { removeQueuedMessage } });
+	it("撤回把消息移出队列并把完整内容写回输入草稿", async () => {
+		const recallQueuedMessage = vi.fn(async () => ({ id: "m1", text: "把这句话改一下" }));
+		vi.stubGlobal("astravia", { session: { recallQueuedMessage } });
 
-		// 生产环境没有 jotai Provider，草稿工具直接写默认 store，测试必须跟着用同一份。
 		const store = getDefaultStore();
 		store.set(
 			messageQueueBySessionAtom,
@@ -72,22 +96,21 @@ describe("useQueueCardModel compaction barrier", () => {
 		);
 		const { result } = renderHook(() => useQueueCardModel("session-1"));
 
-		await act(async () => result.current.onRecall("m1"));
+		await act(async () => result.current.onEdit("m1"));
 
-		expect(removeQueuedMessage).toHaveBeenCalledWith("session-1", "m1");
+		expect(recallQueuedMessage).toHaveBeenCalledWith("session-1", "m1");
 		expect(getQueueForSession(store.get(messageQueueBySessionAtom), "session-1").map((item) => item.id)).toEqual(["keep"]);
 		expect(store.get(inputValueAtom)).toBe("把这句话改一下");
 	});
 
-	it("出队失败时既不改草稿，也不把消息从队列里抹掉", async () => {
-		const removeQueuedMessage = vi.fn(async () => {
+	it("撤回失败时既不改草稿，也不把消息从队列里抹掉", async () => {
+		const recallQueuedMessage = vi.fn(async () => {
 			throw new Error("host gone");
 		});
-		vi.stubGlobal("astravia", { session: { removeQueuedMessage } });
+		vi.stubGlobal("astravia", { session: { recallQueuedMessage } });
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 
 		const store = getDefaultStore();
-		store.set(inputValueAtom, "");
 		store.set(
 			messageQueueBySessionAtom,
 			new Map([
@@ -102,7 +125,7 @@ describe("useQueueCardModel compaction barrier", () => {
 		);
 		const { result } = renderHook(() => useQueueCardModel("session-1"));
 
-		await act(async () => result.current.onRecall("m2"));
+		await act(async () => result.current.onEdit("m2"));
 
 		expect(store.get(inputValueAtom)).toBe("");
 		expect(getQueueForSession(store.get(messageQueueBySessionAtom), "session-1").map((item) => item.id)).toEqual([
@@ -111,14 +134,69 @@ describe("useQueueCardModel compaction barrier", () => {
 		]);
 	});
 
-	it("撤回时草稿已有内容则另起一行追加，不覆盖正在写的内容", () => {
-		vi.stubGlobal("astravia", { session: { removeQueuedMessage: vi.fn(async () => true) } });
+	it("草稿非空时先确认，确认后才把撤回内容写回输入框", async () => {
+		const recallQueuedMessage = vi.fn(async () => ({ id: "m1", text: "排队那句" }));
+		vi.stubGlobal("astravia", { session: { recallQueuedMessage } });
+
 		const store = getDefaultStore();
 		store.set(inputValueAtom, "我正在写");
+		store.set(
+			messageQueueBySessionAtom,
+			new Map([["session-1", [{ id: "m1", behavior: "followUp", kind: "message", displayText: "排队那句" }]]]),
+		);
+		const { result } = renderHook(() => useQueueCardModel("session-1"));
 
-		act(() => appendToSessionInputDraft("排队那句"));
+		await act(async () => result.current.onEdit("m1"));
 
-		expect(store.get(inputValueAtom)).toBe("我正在写\n排队那句");
+		expect(recallQueuedMessage).not.toHaveBeenCalled();
+		expect(store.get(inputValueAtom)).toBe("我正在写");
+		const dialog = store.get(confirmDialogAtom);
+		expect(dialog).not.toBeNull();
+
+		await act(async () => dialog?.onConfirm(false));
+
+		expect(recallQueuedMessage).toHaveBeenCalledWith("session-1", "m1");
+		expect(store.get(inputValueAtom)).toBe("排队那句");
+	});
+
+	it("撤回途中用户新写了草稿，取消覆盖时把撤回内容暂存回抽屉而不是丢掉", async () => {
+		let resolveRecall: ((value: { id: string; text: string }) => void) | undefined;
+		const recallQueuedMessage = vi.fn(
+			() =>
+				new Promise<{ id: string; text: string }>((resolve) => {
+					resolveRecall = resolve;
+				}),
+		);
+		vi.stubGlobal("astravia", { session: { recallQueuedMessage } });
+
+		const store = getDefaultStore();
+		store.set(
+			messageQueueBySessionAtom,
+			new Map([["session-1", [{ id: "m1", behavior: "followUp", kind: "message", displayText: "撤回那句" }]]]),
+		);
+		const { result } = renderHook(() => useQueueCardModel("session-1"));
+
+		act(() => result.current.onEdit("m1"));
+		act(() => store.set(inputValueAtom, "新写的"));
+		await act(async () => {
+			resolveRecall?.({ id: "m1", text: "撤回那句" });
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+
+		const dialog = store.get(confirmDialogAtom);
+		expect(dialog).not.toBeNull();
+		act(() => dialog?.onCancel?.());
+
+		expect(store.get(inputValueAtom)).toBe("新写的");
+		const stashed = getStashedRecalledForSession(store.get(stashedRecalledBySessionAtom), "session-1");
+		expect(stashed.map((item) => item.id)).toEqual(["m1"]);
+		expect(result.current.items.find((item) => item.id === "m1")?.canSendNow).toBe(false);
+
+		// 暂存条目再次点「撤回修改」时直接回到输入框，并从暂存里移除。
+		act(() => store.set(inputValueAtom, ""));
+		act(() => result.current.onEdit("m1"));
+		expect(store.get(inputValueAtom)).toBe("撤回那句");
+		expect(getStashedRecalledForSession(store.get(stashedRecalledBySessionAtom), "session-1")).toEqual([]);
 	});
 
 	it("引导直接交给内核通道，条目原样搬运、不在渲染端重发文本", async () => {

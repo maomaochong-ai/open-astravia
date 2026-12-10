@@ -1,5 +1,6 @@
 import { useActiveWorkspaceViewHeader } from "@domains/plugins/components/WorkspaceViewHeaderSlot";
 import {
+	pageHeaderInfoAtom,
 	pageHeaderLeftActionsAtom,
 	pageHeaderLeftSlotAtom,
 	pageHeaderRightSlotAtom,
@@ -38,6 +39,7 @@ export function usePageHeaderModel({
 	const titleOverride = useAtomValue(pageHeaderTitleAtom);
 	const titleHidden = useAtomValue(pageHeaderTitleHiddenAtom);
 	const titleBadge = useAtomValue(pageHeaderTitleBadgeAtom);
+	const titleInfo = useAtomValue(pageHeaderInfoAtom);
 	const rightSlot = useAtomValue(pageHeaderRightSlotAtom);
 	const leftSlot = useAtomValue(pageHeaderLeftSlotAtom);
 	const leftActions = useAtomValue(pageHeaderLeftActionsAtom);
@@ -60,6 +62,7 @@ export function usePageHeaderModel({
 		sidebarTriggerTitle,
 		title,
 		titleBadge,
+		...(titleInfo ? { titleInfo } : {}),
 		titleHidden: titleHidden || workspaceViewHeader?.hideTitle === true,
 		triggerVisible,
 	};

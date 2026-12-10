@@ -43,6 +43,11 @@ const SAMPLES: ReadonlyArray<{ text: string; kind: ChatErrorKind }> = [
 	{ text: "TypeError: fetch failed", kind: "network" },
 	{ text: "connect ECONNREFUSED 127.0.0.1:8080", kind: "network" },
 	{ text: "terminated", kind: "network" },
+	// 本地错误串里带着一个看起来像状态码的数字：它是端口或重试间隔，不是 5xx。
+	// 这类串以前会被归成 server，界面把一次本地超时说成「服务故障」。
+	{ text: "TypeError: fetch failed after 500 ms", kind: "network" },
+	{ text: "connect ECONNREFUSED 127.0.0.1:5000", kind: "network" },
+	{ text: "Request timed out after 500ms", kind: "network" },
 	// truncated：模型撞上输出上限，自动续接也救不回来
 	{
 		text: "Provider reported a length stop before any visible output (reported output: 1 tokens). Automatic continuation cannot recover this.",

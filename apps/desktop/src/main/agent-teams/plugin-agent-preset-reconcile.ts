@@ -16,7 +16,7 @@ import type { PluginAgentPreset, PluginTeamPreset, PluginTeamPresetMember } from
  * 预设整体不解析，照后者会把用户只是临时关掉的插件资产一次清光。
  */
 export interface PluginPresetDeclarations {
-	/** 智能体的 blueprint id，含提供方声明的历史 id。 */
+	/** 专家的 blueprint id，含提供方声明的历史 id。 */
 	readonly agentBlueprintIds: ReadonlySet<string>;
 	/** 团队 id，含历史 id。 */
 	readonly teamIds: ReadonlySet<string>;
@@ -24,7 +24,7 @@ export interface PluginPresetDeclarations {
 
 export interface PluginPresetReconcileInput {
 	readonly document: AgentTeamDocument;
-	/** 当前已启用插件贡献的智能体。 */
+	/** 当前已启用插件贡献的专家。 */
 	readonly agents: readonly PluginAgentPreset[];
 	/** 当前已启用插件贡献的团队。 */
 	readonly teams: readonly PluginTeamPreset[];
@@ -44,7 +44,7 @@ export interface PluginPresetReconcileResult {
 /**
  * 把用户配置里属于插件的那一部分，对齐成插件清单此刻的样子。
  *
- * 插件贡献的智能体与团队由提供方 1:1 维护：用户改不动、删不掉，插件升级就用新的整体覆盖旧的
+ * 插件贡献的专家与团队由提供方 1:1 维护：用户改不动、删不掉，插件升级就用新的整体覆盖旧的
  * ——名字、说明、阵容、任务书全部以清单为准。这是**声明式**的：清单里没有的插件资产会被清掉，
  * 否则「上一版铺下的团队」会永远活在用户机器上，作者再也收不回。
  *
@@ -181,7 +181,7 @@ function applyPluginPresets(
 		claimed.add(index);
 	}
 
-	// @handle 要在整个智能体库里唯一。先占掉不被重铺的那些，插件档案再按清单里的短名让号。
+	// @handle 要在整个专家库里唯一。先占掉不被重铺的那些，插件档案再按清单里的短名让号。
 	const handles = new Set(
 		agents
 			.filter((agent, index) => agent.scope.kind === "library" && !claimed.has(index))
@@ -453,7 +453,7 @@ function pluginTeamMemberId(pluginId: string, teamId: string, slotKey: string): 
  * 由插件与预设 id 推导出稳定的资源 id。
  *
  * 必须是确定性的：插件卸载重装、换版本，铺出来的都得是同一份档案，否则用户会收到一堆
- * 重复的智能体。形状取 UUID 是为了和用户自建的资源长得一样——布局 v2 之后，装机资源
+ * 重复的专家。形状取 UUID 是为了和用户自建的资源长得一样——布局 v2 之后，装机资源
  * 与用户数据本就不该能一眼区分。
  */
 function deterministicId(namespace: string, value: string): string {

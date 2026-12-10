@@ -138,6 +138,7 @@ export const ModelPicker = sdk.ModelPicker;
 		// 漏列会在插件模块求值时抛 "does not provide an export named ..." 导致整个插件加载失败。
 		return moduleResponse(`
 const themeUi = globalThis.__ASTRAVIA_PLUGIN_HOST__.themeUiPlugin;
+export const Kbd = themeUi.Kbd;
 export const ModelSelectorView = themeUi.ModelSelectorView;
 export const MultiplierTag = themeUi.MultiplierTag;
 export const fmtMultiplier = themeUi.fmtMultiplier;
@@ -149,6 +150,13 @@ export const SettingHeading = themeUi.SettingHeading;
 export const SettingRow = themeUi.SettingRow;
 export const SettingSection = themeUi.SettingSection;
 export const SegmentedControl = themeUi.SegmentedControl;
+export const ScrollFade = themeUi.ScrollFade;
+export const StageChoiceCard = themeUi.StageChoiceCard;
+export const StageDialog = themeUi.StageDialog;
+export const StageDialogContent = themeUi.StageDialogContent;
+export const FileIcon = themeUi.FileIcon;
+export const FilePreview = themeUi.FilePreview;
+export const Markdown = themeUi.Markdown;
 `);
 	}
 	if (moduleName === "ui" || moduleName === "astravia-ui") {
@@ -156,6 +164,11 @@ export const SegmentedControl = themeUi.SegmentedControl;
 		// share scope; keep this export list in sync with packages/ui/src/index.ts.
 		return moduleResponse(`
 const ui = globalThis.__ASTRAVIA_PLUGIN_HOST__.astraviaUi;
+// 与 theme-ui 侧同一条规则：公开面新增的组件必须逐个转发，漏一个插件就会加载失败。
+export const Tooltip = ui.Tooltip;
+export const TooltipContent = ui.TooltipContent;
+export const TooltipProvider = ui.TooltipProvider;
+export const TooltipTrigger = ui.TooltipTrigger;
 export const Button = ui.Button;
 export const ButtonGroup = ui.ButtonGroup;
 export const ButtonGroupItem = ui.ButtonGroupItem;

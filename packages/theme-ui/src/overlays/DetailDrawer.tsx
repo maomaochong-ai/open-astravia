@@ -27,7 +27,7 @@ export interface DetailDrawerProps {
 
 /**
  * 全应用统一的详情抽屉：宽屏右侧 60vw 滑出、窄屏底部 85vh 弹出，
- * 遮罩点击 / Esc / 路由返回都走同一条关闭路径。能力详情、智能体档案、
+ * 遮罩点击 / Esc / 路由返回都走同一条关闭路径。能力详情、专家档案、
  * 团队设置共用这一枚壳层，改动画或尺寸只用改这里。
  */
 export function DetailDrawer({

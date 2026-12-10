@@ -1,5 +1,6 @@
 import { FilePreviewDialog } from "../domains/file-preview/components/FilePreviewDialog";
 import { KnowledgeDropOverlay } from "../domains/knowledge-base/components/KnowledgeDropOverlay";
+import { NotificationCenterDialog } from "../domains/message/components/notification-center/NotificationCenterDialog";
 import { PluginGlobalSlotHost } from "../domains/plugins/components/PluginGlobalSlotHost";
 import { SetupWizard } from "../domains/setup-wizard";
 import { AppearancePickerApproval } from "../shared/action-approval/appearance/AppearancePickerApproval";
@@ -72,6 +73,8 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedSchedulerToggleApproval />
 			<ThemedSchedulerExecutionApproval />
 			<PluginGlobalSlotHost />
+			{/* 通知中心：入口在对话区顶栏按钮组里，对话框挂在根级，任何一页打开都落同一处 */}
+			<NotificationCenterDialog />
 			<ThemedKnowledgeDropOverlay />
 			<ThemedToaster />
 			{/* 首次启动引导：盖在其它 overlay 之上；完成后写 localStorage 并通知 SidebarTour */}

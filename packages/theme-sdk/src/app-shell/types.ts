@@ -43,6 +43,8 @@ export interface PageHeaderModel {
 	readonly rightSlot: ReactNode;
 	readonly sidebarTriggerTitle: string;
 	readonly title: string;
+	/** 标题右侧 info 图标的说明；不传则不显示图标。 */
+	readonly titleInfo?: ReactNode;
 	readonly titleBadge: ReactNode;
 	readonly titleHidden: boolean;
 	readonly triggerVisible: boolean;

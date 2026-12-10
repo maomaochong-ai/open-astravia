@@ -1,22 +1,26 @@
+import { ModelSelectorView } from "@astravia-org/theme-ui/chat/ModelSelectorView";
+import type { ModelSelectorTargets } from "@astravia-org/theme-ui/chat";
 import { useSetAtom } from "jotai";
-import { selectedModelAtom, modelSupportsImagesAtom } from "@shared/store/atoms";
-import { persistSelectedModel } from "../../hooks/useModelSelectorModel";
+import { modelSupportsImagesAtom, selectedModelAtom } from "@shared/store/atoms";
 import { useTeamMemberModels } from "@shared/agent-teams/useTeamMemberModels";
-import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
-import { useModelOptions } from "@shared/components/ModelSelect/useModelOptions";
-import { Button } from "@shared/components/ui/button";
-import { InlineModelPicker } from "@astravia-org/theme-ui/chat/InlineModelPicker";
-import { ModelConfigurationPopover, ModelConfigurationOverview } from "@astravia-org/theme-ui/chat/ModelConfiguration";
-import type { ModelConfigurationGroup } from "@astravia-org/theme-ui/chat";
-import { fmtMultiplier } from "@astravia-org/theme-ui/shared/MultiplierTag";
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
-import { modelCatalog } from "@shared/store/model-catalog";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fallbackOptionFromKey, useModelPickerModel } from "@shared/components/ModelSelect/useModelPickerModel";
+import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveTeamMemberModel } from "../../../../../shared/agent-team-member-model";
+import { ExecutionModeSelector } from "../../components/ExecutionModeSelector";
+import { useModelMenuFooter } from "../../components/input-bar/model-menu-footer-context";
+import { persistSelectedModel } from "../../hooks/useModelSelectorModel";
 import type { TeamChatActions, TeamComposerViewModel } from "./teamChatModel";
 
-/** Preferences belong to the team; the fallback model belongs to this conversation. */
+const DEFAULT_TARGET = "default";
+
+/**
+ * 团队会话输入栏的模型选择器：与单专家会话同一个 ModelSelectorView，
+ * 只在左边多一栏「给谁选」——会话默认与各成员。
+ * 成员的设置属于团队（所有会话生效）；会话默认只属于当前会话。
+ */
 export function TeamModelSelector({
 	model,
 	actions,
@@ -25,37 +29,22 @@ export function TeamModelSelector({
 	readonly actions: Pick<TeamChatActions, "selectModel" | "selectReasoning">;
 }): JSX.Element {
 	const { t } = useTranslation(["agent-teams", "common"]);
+	// 输入栏把沙箱权限交给模型菜单的底栏，与单专家会话同一处。
+	const executionMode = useModelMenuFooter();
 	const { state, select, reload } = useTeamMemberModels(model.teamId);
-	const { options, grouped, defaultKey, iconFor, labelFor } = useModelOptions();
+	const preferences = state?.models;
 	const [open, setOpen] = useState(false);
-	const [target, setTarget] = useState<{ kind: "default" } | { kind: "member"; id: string }>();
-	const [returnFocus, setReturnFocus] = useState<string>();
-	const back = () => {
-		setReturnFocus(target?.kind === "member" ? `member:${target.id}` : "default");
-		setTarget(undefined);
-	};
-	useEffect(() => {
-		if (open) void modelCatalog.revalidate();
-	}, [open]);
+	const [targetId, setTargetId] = useState(DEFAULT_TARGET);
+	const member = model.members.find((candidate) => candidate.id === targetId);
+	const pinned = member ? preferences?.[member.id] : undefined;
+	const memberBusy = !preferences || Boolean(state?.saving || state?.loading);
+
 	const rememberModel = useSetAtom(selectedModelAtom);
 	const setSupportsImages = useSetAtom(modelSupportsImagesAtom);
-	// 模型数量可能上百，按 key 建一次索引，避免每次渲染、每个行回调都线性扫一遍。
-	const optionsByKey = useMemo(
-		() => new Map(options.map((option) => [option.key, option] as const)),
-		[options],
-	);
-	const lookup = useCallback(
-		(key?: string | null) => (key ? optionsByKey.get(key) : undefined),
-		[optionsByKey],
-	);
-	const catalogOption = lookup(model.modelKey);
-	useEffect(() => {
-		if (options.length > 0) setSupportsImages(catalogOption?.supportsImage ?? false);
-	}, [options.length, catalogOption, setSupportsImages]);
 	const [defaultSaving, setDefaultSaving] = useState(false);
 	const [defaultError, setDefaultError] = useState<string>();
 	const savingRef = useRef(false);
-	const initializedRef = useRef<string | undefined>(undefined);
+	// 保存是串行的：连点两个成员时，第二个请求要等第一个写完，否则后写的那份会拿旧快照。
 	const updateDefault = useCallback(async (update: () => Promise<void>) => {
 		if (savingRef.current) return;
 		savingRef.current = true;
@@ -71,279 +60,189 @@ export function TeamModelSelector({
 		}
 	}, []);
 	const selectDefault = useCallback(
-		(key: string) =>
+		(key: string, reasoning: string | undefined) =>
 			updateDefault(async () => {
-				await actions.selectModel(key, resolveReasoning(lookup(key))?.default);
+				await actions.selectModel(key, reasoning);
 				rememberModel(key);
 				persistSelectedModel(key);
 			}),
-		[actions, options, rememberModel, updateDefault],
+		[actions, rememberModel, updateDefault],
 	);
-	useEffect(() => {
-		if (model.modelKey || !defaultKey) return;
-		const identity = `${model.teamId}:${model.activeSessionId ?? "new"}:${defaultKey}`;
-		if (initializedRef.current === identity) return;
-		initializedRef.current = identity;
-		void selectDefault(defaultKey);
-	}, [defaultKey, model.activeSessionId, model.modelKey, model.teamId, selectDefault]);
 
-	const preferences = state?.models;
-	const fixedCount = model.members.filter((member) => preferences?.[member.id]).length;
-	const nameFor = (key?: string | null) =>
-		lookup(key)?.displayName ?? key ?? t("common:modelSelect.placeholder");
-	const unavailable = (key?: string | null) =>
-		Boolean(key && options.length > 0 && !optionsByKey.has(key));
-	const triggerLabel = !preferences
-		? t("common:modelSelect.placeholder")
-		: fixedCount > 0
-			? t("models.configured")
-			: nameFor(model.modelKey);
-	const disabled = !preferences || Boolean(state?.saving || state?.loading);
-
+	const picker = useModelPickerModel({
+		value: member ? (pinned?.modelKey ?? null) : model.modelKey,
+		onChange: (key, option) => {
+			const reasoning = resolveReasoning(option)?.default;
+			if (!member) {
+				if (key) void selectDefault(key, reasoning);
+				return;
+			}
+			if (memberBusy) return;
+			void select(member.id, key ? { modelKey: key, reasoning } : null);
+		},
+		reasoning: {
+			value: member ? pinned?.reasoning : model.reasoning,
+			onChange: (level) => {
+				if (!member) return void updateDefault(() => actions.selectReasoning(level));
+				if (pinned && !memberBusy) void select(member.id, { modelKey: pinned.modelKey, reasoning: level });
+			},
+		},
+		emptyOption: member ? { label: t("settings.memberModelInherit") } : undefined,
+	});
+	const { options, globalDefaultKey } = picker;
+	const optionFor = (key?: string | null) => (key ? options.find((option) => option.key === key) : undefined);
+	const nameFor = (key?: string | null) => optionFor(key)?.displayName ?? key ?? t("common:modelSelect.placeholder");
+	const iconFor = (key?: string | null) => {
+		if (!key) return undefined;
+		const provider = (optionFor(key) ?? fallbackOptionFromKey(key)).provider;
+		return picker.viewProps.groups.find((group) => group.provider === provider)?.icon;
+	};
+	const unavailable = (key?: string | null) => Boolean(key && options.length > 0 && !optionFor(key));
 	const levelLabel = (level: string) => t(`common:modelSelect.reasoningLevel.${level}`, { defaultValue: level });
-	const reasoningFor = (key: string | undefined, value: string | undefined) => {
-		const resolved = resolveReasoning(lookup(key));
+	const effectiveLevel = (key: string | undefined, value: string | undefined) => {
+		const resolved = resolveReasoning(optionFor(key));
 		return resolved ? (value ?? resolved.default) : undefined;
 	};
-	const groups = new Map<string, { group: ModelConfigurationGroup; levels: Set<string>; fixed: number }>();
-	for (const member of model.members) {
-		const preference = preferences?.[member.id];
-		const effective = resolveTeamMemberModel({
-			preference,
-			agentProfileId: preference?.agentProfileId,
-			sessionModelKey: model.modelKey ?? undefined,
-			sessionReasoning: model.reasoning,
-		});
-		const key = effective.modelKey ?? "";
-		const level = reasoningFor(effective.modelKey, effective.reasoning);
-		const name = member.name || `@${member.handle}`;
-		const entry = groups.get(key) ?? {
-			group: {
-				key,
-				label: nameFor(key || undefined),
-				members: [],
-				usageLabel: "",
-				unavailable: unavailable(key) ? t("models.unavailable", { model: nameFor(key) }) : undefined,
-			},
-			levels: new Set<string>(),
-			fixed: 0,
-		};
-		entry.levels.add(level ? levelLabel(level) : "");
-		if (preference) entry.fixed += 1;
-		const selectionLabel = preference ? nameFor(key) : t("settings.memberModelInherit");
-		entry.group = {
-			...entry.group,
-			members: [
-				...entry.group.members,
-				{
-					id: member.id,
-					name,
-					avatar: agentAvatarUrl(member),
-					selectionLabel,
-					selectionDetail: level ? t("models.reasoning", { level: levelLabel(level) }) : undefined,
-					editLabel: t("models.memberLabel", { member: name }),
-				},
-			],
-		};
-		groups.set(key, entry);
-	}
-	const viewGroups = [...groups.values()].map(({ group, levels, fixed }) => ({
-		...group,
-		detail:
-			levels.size > 1
-				? t("models.mixedReasoning")
-				: [...levels][0]
-					? t("models.reasoning", { level: [...levels][0] })
-					: undefined,
-		usageLabel: [
-			fixed > 0 ? t("models.fixedCount", { count: fixed }) : undefined,
-			levels.size > 1 && fixedCount < model.members.length && group.key === model.modelKey
-				? t("models.mixedReasoning")
-				: undefined,
-		]
-			.filter(Boolean)
-			.join(" · "),
-	}));
-	const triggerModelKey =
-		viewGroups.length === 1 ? viewGroups[0]?.key : model.members.length === 0 ? model.modelKey : undefined;
-	const triggerProvider = triggerModelKey?.split("/")[0];
-	const defaultLevel = reasoningFor(model.modelKey ?? undefined, model.reasoning);
-	const selectedMember =
-		target?.kind === "member" ? model.members.find((member) => member.id === target.id) : undefined;
+	const describe = (key: string | undefined, level: string | undefined) =>
+		[nameFor(key), level ? levelLabel(level) : undefined].filter(Boolean).join(" · ");
+
+	const catalogOption = optionFor(model.modelKey);
 	useEffect(() => {
-		if (target?.kind === "member" && !selectedMember) setTarget(undefined);
-	}, [target, selectedMember]);
-	const pinned = selectedMember ? preferences?.[selectedMember.id] : undefined;
-	const selectedKey = selectedMember ? pinned?.modelKey : (model.modelKey ?? undefined);
-	const selectedReasoning = selectedMember ? pinned?.reasoning : model.reasoning;
-	const resolved = resolveReasoning(lookup(selectedKey));
-	const levels = !resolved
-		? []
-		: resolved.levels.includes("none")
-			? ["none", ...resolved.levels.filter((level) => level !== "none" && level !== "off")]
-			: ["off", ...resolved.levels.filter((level) => level !== "off")];
-	const busy = disabled || defaultSaving || (target?.kind === "member" && !selectedMember);
-	const editorTitle = selectedMember
-		? t("models.memberLabel", { member: selectedMember.name || `@${selectedMember.handle}` })
-		: t("models.default");
+		if (options.length > 0) setSupportsImages(catalogOption?.supportsImage ?? false);
+	}, [options.length, catalogOption, setSupportsImages]);
+
+	// 本会话还没有模型时跟随全局默认，与单专家会话同一行为；同一会话只做一次。
+	const initializedRef = useRef<string | undefined>(undefined);
+	useEffect(() => {
+		if (model.modelKey || !globalDefaultKey) return;
+		const identity = `${model.teamId}:${model.activeSessionId ?? "new"}:${globalDefaultKey}`;
+		if (initializedRef.current === identity) return;
+		initializedRef.current = identity;
+		const option = options.find((candidate) => candidate.key === globalDefaultKey);
+		void selectDefault(globalDefaultKey, resolveReasoning(option)?.default);
+	}, [globalDefaultKey, model.activeSessionId, model.modelKey, model.teamId, options, selectDefault]);
+
+	const defaultLevel = effectiveLevel(model.modelKey ?? undefined, model.reasoning);
+	const followingCount = model.members.filter((candidate) => !preferences?.[candidate.id]).length;
+	const effectiveKeys = new Set(
+		model.members.map(
+			(candidate) =>
+				resolveTeamMemberModel({
+					preference: preferences?.[candidate.id],
+					agentProfileId: preferences?.[candidate.id]?.agentProfileId,
+					sessionModelKey: model.modelKey ?? undefined,
+					sessionReasoning: model.reasoning,
+				}).modelKey,
+		),
+	);
+	const sharedKey =
+		effectiveKeys.size === 0 ? model.modelKey : effectiveKeys.size === 1 ? [...effectiveKeys][0] : undefined;
+	const customized = model.members.length > followingCount;
+	const trigger = !preferences
+		? { label: t("common:modelSelect.placeholder") }
+		: customized
+			? { label: t("models.configured"), icon: iconFor(sharedKey) }
+			: {
+					label: nameFor(model.modelKey),
+					icon: iconFor(model.modelKey),
+					reasoningLabel: defaultLevel ? levelLabel(defaultLevel) : undefined,
+				};
+
+	const targets: ModelSelectorTargets = {
+		label: t("models.title"),
+		activeId: member ? member.id : DEFAULT_TARGET,
+		onSelect: setTargetId,
+		sections: [
+			{
+				id: DEFAULT_TARGET,
+				items: [
+					{
+						id: DEFAULT_TARGET,
+						label: t("models.default"),
+						detail: describe(model.modelKey ?? undefined, defaultLevel),
+						icon: iconFor(model.modelKey),
+						warning: unavailable(model.modelKey),
+					},
+				],
+			},
+			{
+				id: "members",
+				label: t("models.members"),
+				items: model.members.map((candidate) => {
+					const preference = preferences?.[candidate.id];
+					return {
+						id: candidate.id,
+						label: candidate.name || `@${candidate.handle}`,
+						avatar: agentAvatarUrl(candidate),
+						detail: preference
+							? describe(preference.modelKey, effectiveLevel(preference.modelKey, preference.reasoning))
+							: t("settings.memberModelInherit"),
+						warning: unavailable(preference?.modelKey),
+						disabled: !preferences,
+					};
+				}),
+			},
+		],
+	};
+
+	const activeKey = member ? pinned?.modelKey : model.modelKey;
+	const error = state?.error
+		? t("models.loadOrSaveError", { error: state.error })
+		: (defaultError ?? (unavailable(activeKey) ? t("models.unavailable", { model: nameFor(activeKey) }) : undefined));
+	const status = error
+		? undefined
+		: state?.loading
+			? t("models.loading")
+			: state?.saving || defaultSaving
+				? t("models.saving")
+				: member
+					? t("models.memberScopeHint")
+					: t("models.defaultHint", { count: followingCount });
 
 	return (
-		<ModelConfigurationPopover
-			triggerLabel={triggerLabel}
-			triggerIcon={triggerProvider ? iconFor(triggerProvider) : undefined}
-			title={t("models.title")}
+		<ModelSelectorView
+			{...picker.viewProps}
+			// 跟随默认的成员没有自己的模型：第二栏落在默认模型的供应商上，方便改成单独指定。
+			selectedOption={
+				picker.viewProps.selectedOption ?? (member && model.modelKey ? (optionFor(model.modelKey) ?? null) : null)
+			}
 			open={open}
 			onOpenChange={(next) => {
 				setOpen(next);
-				if (!next) {
-					setTarget(undefined);
-					setReturnFocus(undefined);
-				}
+				// 收起时把「给谁选」放回会话默认，下次打开看到的是它。
+				if (!next) setTargetId(DEFAULT_TARGET);
+				picker.viewProps.onOpenChange?.(next);
 			}}
-			onBack={target ? back : undefined}
-		>
-			{target ? (
-				<InlineModelPicker
-					key={target.kind === "member" ? target.id : "default"}
-					title={editorTitle}
-					avatar={
-						selectedMember
-							? { src: agentAvatarUrl(selectedMember), alt: selectedMember.name || `@${selectedMember.handle}` }
-							: undefined
-					}
-					description={
-						selectedMember
-							? t("models.memberScopeHint")
-							: t("models.defaultHint", { count: model.members.length - fixedCount })
-					}
-					status={state?.loading ? t("models.loading") : undefined}
-					backLabel={t("models.back")}
-					onBack={back}
-					groups={[...grouped].map(([provider, models]) => ({
-						provider,
-						models,
-						label: labelFor(provider),
-						icon: iconFor(provider),
-					}))}
-					selectedModel={selectedKey}
-					defaultKey={defaultKey}
-					disabled={busy}
-					labels={{
-						placeholder: t("common:modelSelect.placeholder"),
-						searchPlaceholder: t("common:modelSelect.searchPlaceholder"),
-						clearSearch: t("common:modelSelect.clearSearch"),
-						noResults: t("common:modelSelect.noResults"),
-						noResultsHint: t("common:modelSelect.noResultsHint"),
-						reasoningHeader: t("common:modelSelect.reasoningHeader"),
-						modelHeader: t("common:modelSelect.modelHeader"),
-						providerHeader: t("common:modelSelect.providerHeader"),
-						cloudOnly: t("common:modelSelect.cloudOnly"),
-				favoritesHeader: t("common:modelSelect.favoritesHeader"),
-				favorite: t("common:modelSelect.favorite"),
-				unfavorite: t("common:modelSelect.unfavorite"),
-				searchResultsHeader: t("common:modelSelect.searchResultsHeader"),
-						visionBadge: t("common:modelSelect.visionBadge"),
-						defaultBadge: t("common:modelSelect.defaultBadge"),
-						levelLabel,
-						multiplierLabel: (option) => {
-							const multiplier = lookup(option.key)?.multiplier;
-							return multiplier
-								? multiplier.input === 0 && multiplier.output === 0
-									? t("common:modelSelect.free")
-									: t("common:modelSelect.multiplier", { value: fmtMultiplier(multiplier.input) })
-								: undefined;
-						},
-					}}
-					onModelSelect={(key) => {
-						if (selectedMember)
-							void select(selectedMember.id, {
-								modelKey: key,
-								reasoning: resolveReasoning(options.find((option) => option.key === key))?.default,
-							});
-						else void selectDefault(key);
-					}}
-					inheritance={
-						selectedMember
-							? {
-									label: t("settings.memberModelInherit"),
-									selected: !pinned,
-									disabled: !pinned && !model.modelKey,
-									onChange: (checked) => {
-										if (checked) void select(selectedMember.id, null);
-										else if (model.modelKey)
-											void select(selectedMember.id, { modelKey: model.modelKey, reasoning: model.reasoning });
-									},
-								}
-							: undefined
-					}
-					reasoning={
-						resolved && selectedKey
-							? {
-									value: selectedReasoning ?? resolved.default,
-									levels,
-									onChange: (value) => {
-										if (selectedMember) return select(selectedMember.id, { modelKey: selectedKey, reasoning: value });
-										return updateDefault(() => actions.selectReasoning(value));
-									},
-								}
-							: undefined
-					}
-				/>
-			) : null}
-			{preferences ? (
-				<div hidden={Boolean(target)}>
-					<ModelConfigurationOverview
-						groups={viewGroups}
-						defaultKey={model.modelKey ?? ""}
-						defaultInUse={fixedCount < model.members.length}
-						disabled={busy}
-						title={t("models.title")}
-						defaultModelLabel={nameFor(model.modelKey)}
-						defaultDetail={defaultLevel ? t("models.reasoning", { level: levelLabel(defaultLevel) }) : undefined}
-						defaultUnavailable={
-							unavailable(model.modelKey) ? t("models.unavailable", { model: nameFor(model.modelKey) }) : undefined
-						}
-						defaultLabel={t("models.default")}
-						defaultHint={t("models.defaultHint", { count: model.members.length - fixedCount })}
-						customLabel={t("models.custom")}
-						expandLabel={t("models.expand")}
-						collapseLabel={t("models.collapse")}
-						returnFocus={target ? undefined : returnFocus}
-						onDefaultSelect={() => setTarget({ kind: "default" })}
-						onMemberSelect={(id) => setTarget({ kind: "member", id })}
-					/>
-				</div>
-			) : (
-				<h2 className="text-[13px] font-medium">{t("models.title")}</h2>
-			)}
-			{!target && state?.loading ? (
-				<p role="status" className="mt-2 text-[12px] text-muted-foreground">
-					{t("models.loading")}
-				</p>
-			) : null}
-			{!target && (state?.saving || defaultSaving) ? (
-				<p role="status" className="mt-2 text-[12px] text-muted-foreground">
-					{t("models.saving")}
-				</p>
-			) : null}
-			{state?.error ? (
-				<div role="alert" className="mt-2 text-[12px] text-destructive">
-					<p>{t("models.loadOrSaveError", { error: state.error })}</p>
-					<Button variant="ghost" size="sm" onClick={() => void reload()}>
-						{t("models.retry")}
-					</Button>
-				</div>
-			) : null}
-			{defaultError ? (
-				<p role="alert" className="mt-2 text-[12px] text-destructive">
-					{defaultError}
-				</p>
-			) : null}
-			{target && unavailable(selectedKey) ? (
-				<p role="status" className="mt-2 text-[11px] text-destructive">
-					{t("models.unavailable", { model: nameFor(selectedKey) })}
-				</p>
-			) : null}
-		</ModelConfigurationPopover>
+			keepOpenOnSelect
+			targets={targets}
+			trigger={trigger}
+			footerStart={
+				error ? (
+					<span role="alert" title={error} className="truncate text-[11px] text-destructive">
+						{error}
+					</span>
+				) : (
+					<span role="status" title={status} className="truncate text-[11px] text-muted-foreground">
+						{status}
+					</span>
+				)
+			}
+			footerEnd={
+				state?.error || executionMode ? (
+					<span className="flex shrink-0 items-center gap-1">
+						{state?.error ? (
+							<button
+								type="button"
+								onClick={() => void reload()}
+								className="rounded-md px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
+							>
+								{t("models.retry")}
+							</button>
+						) : null}
+						{executionMode ? <ExecutionModeSelector model={{ ...executionMode, showLabel: true }} /> : null}
+					</span>
+				) : undefined
+			}
+		/>
 	);
 }

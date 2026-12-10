@@ -138,6 +138,14 @@ export function useActivityPanelModel({
 		for (const def of definitions) map.set(def.id, def);
 		return map;
 	}, [definitions]);
+	/**
+	 * 本帧固定上栏的页签。可关闭性只认解析结果：注册声明里的 `removable` 对插件恒为 true，
+	 * 而 `pinned` 是 useMeta 每帧算出来的，两者不同步时以解析结果为准。
+	 */
+	const pinnedKeys = useMemo(
+		() => new Set(resolved.candidates.filter((item) => item.pinned).map((item) => item.id)),
+		[resolved.candidates],
+	);
 	const onTabChange = useCallback(
 		(next: ActivityTabKey) => {
 			setTabByProject((previous) => {
@@ -253,46 +261,6 @@ export function useActivityPanelModel({
 	useLayoutEffect(() => {
 		setWidthTab(activeTab);
 	}, [activeTab, setWidthTab]);
-	useEffect(() => {
-		console.debug(
-			`[activity-tab-debug] resolved ${JSON.stringify({
-				cwd,
-				workspaceId,
-				panelOpen: isOpen,
-				remembered: tabByProject.get(workspaceId) ?? null,
-				activeTab,
-				visibilityRecords: tabVisibilityRecords,
-				hiddenKeys,
-				tabOrder,
-				definitions: definitions.map((definition) => ({
-					id: definition.id,
-					source: definition.source,
-					pluginId: definition.pluginId ?? null,
-					initiallyVisible: definition.initiallyVisible ?? true,
-					metaAvailable: metaById.get(definition.id) != null,
-				})),
-				candidates: resolved.candidates.map((tab) => tab.id),
-				onBar: resolved.onBar.map((tab) => tab.id),
-				available: resolved.available.map((tab) => tab.id),
-				docked: dockedTabItems.map((tab) => tab.key),
-			})}`,
-		);
-	}, [
-		activeTab,
-		cwd,
-		workspaceId,
-		definitions,
-		dockedTabItems,
-		hiddenKeys,
-		isOpen,
-		metaById,
-		resolved.available,
-		resolved.candidates,
-		resolved.onBar,
-		tabByProject,
-		tabOrder,
-		tabVisibilityRecords,
-	]);
 	// 程序切到某 tab 时若它在 hidden 列表，自动恢复（与旧行为一致）。
 	useEffect(() => {
 		const remembered = tabByProject.get(workspaceId);
@@ -329,6 +297,7 @@ export function useActivityPanelModel({
 		(keys: readonly ActivityTabKey[]) => {
 			const targets = keys.filter((key) => {
 				if (NON_HIDEABLE_TABS.has(key)) return false;
+				if (pinnedKeys.has(key)) return false;
 				const def = definitionById.get(key);
 				return !(def && def.removable === false);
 			});
@@ -363,6 +332,7 @@ export function useActivityPanelModel({
 		[
 			workspaceId,
 			definitionById,
+			pinnedKeys,
 			attachedPluginTabsMap,
 			setAttachedPluginTabsMap,
 			hiddenTabsMap,

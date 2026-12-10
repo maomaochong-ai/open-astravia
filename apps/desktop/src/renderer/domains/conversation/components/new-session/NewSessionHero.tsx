@@ -85,7 +85,7 @@ export function DefaultNewSessionHero({
 						}
 					>
 						{shownIdentity && (
-							// key 换了就重播入场：切到另一个智能体/团队时头像要重新落位。
+							// key 换了就重播入场：切到另一个专家/团队时头像要重新落位。
 							<div key={shownIdentity.key} className="flex items-center">
 								{shownIdentity.avatars.slice(0, AVATAR_LIMIT).map((avatar, index) => (
 									<AgentAvatarView

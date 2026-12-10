@@ -52,7 +52,12 @@ export function SplashPanel({
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.14 }}
 					// 与 CommandMenuView / ConfirmDialogView 同因：portal 到 body 后需显式恢复指针事件。
-					className={cn("pointer-events-auto fixed inset-0 z-[100] flex items-start justify-center pt-[12vh]", OVERLAY_BACKDROP_CLASS)}
+					className={cn(
+						// no-drag：窗口顶部是 -webkit-app-region: drag，系统会抢走那里的鼠标事件，
+						// 蒙层盖在上面也点不掉。标成 no-drag 后这块空白才归页面，与文件预览等模态一致。
+						"no-drag pointer-events-auto fixed inset-0 z-[100] flex items-start justify-center pt-[12vh]",
+						OVERLAY_BACKDROP_CLASS,
+					)}
 					onMouseDown={(event) => {
 						if (event.target === overlayRef.current) onClose();
 					}}

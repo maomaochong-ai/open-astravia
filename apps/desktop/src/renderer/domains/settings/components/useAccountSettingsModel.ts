@@ -1,6 +1,6 @@
 import { updateProfile } from "@shared/lib/api";
-import { authTokenAtom, authUserAtom, subscriptionStatusAtom } from "@shared/store/auth-atoms";
-import { useAtom, useAtomValue } from "jotai";
+import { authTokenAtom, authUserAtom, loginPopoverOpenAtom, subscriptionStatusAtom } from "@shared/store/auth-atoms";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { recordSettingsUsage } from "./recordSettingsUsage";
@@ -8,6 +8,8 @@ import { recordSettingsUsage } from "./recordSettingsUsage";
 export interface AccountSettingsModel {
 	actions: {
 		saveNickname: (nickname: string) => Promise<{ error?: string; ok: boolean }>;
+		/** 未登录时的登录入口：打开左下角的授权登录浮层（侧栏设置不再承载它）。 */
+		login: () => void;
 	};
 	badge?: {
 		color: string;
@@ -19,6 +21,7 @@ export interface AccountSettingsModel {
 		cancel: string;
 		editNickname: string;
 		enterNickname: string;
+		login: string;
 		pleaseLogin: string;
 		save: string;
 		saving: string;
@@ -36,6 +39,7 @@ export function useAccountSettingsModel(): AccountSettingsModel {
 	const token = useAtomValue(authTokenAtom);
 	const [user, setUser] = useAtom(authUserAtom);
 	const subscription = useAtomValue(subscriptionStatusAtom);
+	const setLoginOpen = useSetAtom(loginPopoverOpenAtom);
 
 	const saveNickname = useCallback(
 		async (nickname: string): Promise<{ error?: string; ok: boolean }> => {
@@ -67,6 +71,7 @@ export function useAccountSettingsModel(): AccountSettingsModel {
 			cancel: t("cancel"),
 			editNickname: t("editNickname"),
 			enterNickname: t("enterNickname"),
+			login: t("loginAction"),
 			pleaseLogin: t("pleaseLogin"),
 			save: t("save"),
 			saving: t("saving"),
@@ -75,7 +80,7 @@ export function useAccountSettingsModel(): AccountSettingsModel {
 	);
 
 	return {
-		actions: { saveNickname },
+		actions: { saveNickname, login: () => setLoginOpen(true) },
 		badge,
 		displayName: user ? user.nickname || user.username : undefined,
 		labels,

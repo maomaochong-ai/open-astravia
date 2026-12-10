@@ -1,6 +1,6 @@
 /**
  * 市场行 + 本地状态 → AbilityItem。全部为纯函数，便于单独推理与测试。
- * installed / localVersion / needsUpdate 一律以安装台账为准，
+ * installed / localVersion / needsUpdate 一律以安装台账为准（ADR-0049），
  * enabled 才回各自运行时读（skills 清单 / mcp.json / 插件注册表）。
  */
 
@@ -38,10 +38,11 @@ import type {
 	PluginAbility,
 	SkillAbility,
 } from "../types";
+import { isReadonlyLocalSkillSource } from "./local-skill-source-policy";
 import { buildMarketAbilityId, getMarketCatalogSource, getOpenCatalogOrigin } from "./merge-ability-catalogs";
 
 /**
- * 解析插件 manifest 里的 `%key%` NLS 占位符。已装插件走它自带的
+ * 解析插件 manifest 里的 `%key%` NLS 占位符（ADR-0033）。已装插件走它自带的
  * catalog（第三参，来自 InstalledPlugin）；未装的市场条目没有 catalog，回落为裸
  * key —— 那种情况由服务端在上传时就把占位符解析成真实文案来兜底，客户端这里不做
  * 二次猜测。
@@ -119,15 +120,10 @@ function terms(...values: Array<string | undefined | string[]>): string[] {
 // ─── skill ───
 
 /**
- * @param surface 可见性判定用的界面表面。能力页用 `abilityCatalog`（插件贡献的技能默认隐藏，
- * 由插件条目统一呈现）；对话区的添加面板用 `commandPalette`——那是参照实现「插件能被插进消息」
- * 的唯一通道，插件显式声明可见的技能要作为可插入行出现。
+ * @param surface 可见性判定用的界面表面。能力页用 bilityCatalog（插件贡献的技能默认隐藏，
+ * 由插件条目统一呈现）；对话区的添加面板用 commandPalette——插件显式声明可见的技能要作为可插入行出现。
  */
-export function buildSkillAbilities(
-	market: MarketAbility[],
-	state: LocalAbilityState,
-	surface: "abilityCatalog" | "commandPalette" = "abilityCatalog",
-): SkillAbility[] {
+export function buildSkillAbilities(market: MarketAbility[], state: LocalAbilityState): SkillAbility[] {
 	const { ledger, skillManifest, localSkills, busyIds } = state;
 	const items: SkillAbility[] = [];
 	const seen = new Set<string>();
@@ -220,13 +216,15 @@ export function buildSkillAbilities(
 	}
 
 	// 运行时列出、但不进台账的只读 skill：随 App 分发的内置（source=builtin）走 builtin 来源，
-	// `~/.agents/skills` 里用户自己放的、插件贡献的都是本地来源，不能算 Astravia 内置。
+	// `~/.agents/skills` 里用户自己放的、插件贡献的都是本地来源，不能算内置。
 	for (const skill of localSkills) {
-		if (claimedNames.has(`${skill.type}:${skill.name}`)) continue;
-		if (!isSkillVisibleOnSurface(skill, surface)) continue;
 		const isBuiltin = skill.source === "builtin";
+		const isExternal = !isBuiltin && isReadonlyLocalSkillSource(skill.source);
+		if (!isExternal && claimedNames.has(`${skill.type}:${skill.name}`)) continue;
+		if (!isSkillVisibleOnSurface(skill, "abilityCatalog")) continue;
 		const source = isBuiltin ? BUILTIN_SOURCE : LOCAL_SOURCE;
-		const id = abilityId(skill.type, skill.name, source);
+		const localId = abilityId(skill.type, skill.name, source);
+		const id = isExternal ? `${localId}:${skill.source}` : localId;
 		if (seen.has(id)) continue;
 		seen.add(id);
 		items.push({
@@ -259,7 +257,7 @@ export function buildSkillAbilities(
 				(skill.source === "plugin" && skill.sourcePluginId
 					? { kind: "provided", providerType: "plugin", providerId: skill.sourcePluginId }
 					: skill.source === "builtin"
-						? { kind: "builtin", providerId: "astravia" }
+						? { kind: "builtin", providerId: "vetta" }
 						: { kind: "native", scope: skill.source }),
 			searchTerms: terms(skill.name, getSkillDisplayName(skill), getSkillDisplayDescription(skill)),
 		});
@@ -499,26 +497,6 @@ function toPluginPermissions(values: string[] | undefined): PluginPermission[] {
 	return (values ?? []) as PluginPermission[];
 }
 
-/**
- * 插件显示名兜底。manifest 的 name 绝大多数是 `%key%` NLS 占位符，trPlugin 会解析；
- * 个别插件把 name 写成了字面量（如英文缩写），此时 trPlugin 原样返回，但插件自带的
- * locales 里有 `plugin.name` 的完整翻译。这里兜底用翻译，避免面板里显示成缩写。
- */
-function resolvePluginName(
-	slug: string,
-	rawName: string | undefined,
-	plugin: InstalledPlugin | null,
-	trPlugin: PluginTextResolver,
-): string {
-	const resolved = trPlugin(slug, rawName, plugin ?? undefined);
-	if (resolved && resolved === rawName && plugin && rawName && !rawName.includes("%")) {
-		const catalog = plugin.locales?.[plugin.defaultLocale ?? "zh"] ?? {};
-		const localized = catalog["plugin.name"] ?? catalog.name;
-		if (localized) return localized;
-	}
-	return resolved;
-}
-
 export function buildPluginAbilities(
 	market: MarketAbility[],
 	state: LocalAbilityState,
@@ -540,11 +518,10 @@ export function buildPluginAbilities(
 		const installedPlugin = installed ? plugin : null;
 		const isSystem = installedPlugin?.source === "system";
 		const localVersion = installed ? (ledgerEntry?.version ?? plugin?.activeVersion) : undefined;
-		// manifest 的 name/description 可能是 `%key%` NLS 占位符，必须过 catalog 解析。
+		// manifest 的 name/description 可能是 `%key%` NLS 占位符（ADR-0033），必须过 catalog 解析。
 		// 已装插件一律用它自带的 catalog：注册表只有已启用且加载成功的插件，刚装完（默认未启用）
 		// 查不到就会把裸 key 显示成名字。
-		const rawName = installedPlugin?.name ?? entry?.name;
-		const title = resolvePluginName(slug, rawName, installedPlugin, trPlugin) || slug;
+		const title = trPlugin(slug, installedPlugin?.name ?? entry?.name, installedPlugin ?? undefined) || slug;
 		const description = trPlugin(
 			slug,
 			installedPlugin?.description ?? entry?.description,

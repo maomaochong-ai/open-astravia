@@ -68,7 +68,7 @@ describe("AgentTeamStore plugin preset sync", () => {
 });
 
 describe("AgentTeamStore transaction boundary", () => {
-	// master / developer / researcher 的人设住在「预设智能体」插件里，装机档案要靠它解析。
+	// master / developer / researcher 的人设住在「预设专家」插件里，装机档案要靠它解析。
 	beforeEach(() => registerPresetPluginBlueprints());
 
 	it("persists recovery configuration through create, update and reload", async () => {

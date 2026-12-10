@@ -151,7 +151,7 @@ function snapshot(): ConversationState {
 /**
  * 广播一次 turn-start。
  *
- * 单智能体会话的轮次事件从 `session.subscribe` 翻译而来；团队会话没有插件能订阅的单一
+ * 单专家会话的轮次事件从 `session.subscribe` 翻译而来；团队会话没有插件能订阅的单一
  * runtime（成员各有各的），所以由团队侧在用户按下发送的那一刻直接广播。插件那边只关心
  * 「这一轮开始了」，来源是订阅还是宿主直报并不影响语义。
  */
