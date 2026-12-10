@@ -1,5 +1,5 @@
 import type { PluginCommandApi, PluginFsApi } from "@astravia-org/plugin-sdk";
-import { getFsApi, getGitCommand, peekGitTabProbe, publishGitTabProbe } from "./runtime";
+import { getFsApi, getGitCommand, peekGitTabProbe, probeKey, publishGitTabProbe } from "./runtime";
 
 /** 活动面板标签卡 id（与 registerActivityTab 的 contribution id 一致）。 */
 export const CHANGES_TAB_ID = "changes";
@@ -106,21 +106,22 @@ const retries = new Map<string, number>();
  * 只能重启应用才能恢复。所以抛错时什么都不写，隔几秒重试，用完后保留最后一次结论。
  */
 export function ensureGitTabProbe(cwd: string): void {
-	if (peekGitTabProbe(cwd) !== undefined || inFlight.has(cwd)) return;
-	inFlight.add(cwd);
+	const key = probeKey(cwd);
+	if (peekGitTabProbe(cwd) !== undefined || inFlight.has(key)) return;
+	inFlight.add(key);
 	void probeGitTab(getGitCommand(), getFsApi(), cwd)
 		.then((probe) => {
-			retries.delete(cwd);
+			retries.delete(key);
 			publishGitTabProbe(cwd, probe);
 		})
 		.catch(() => {
-			const attempt = (retries.get(cwd) ?? 0) + 1;
+			const attempt = (retries.get(key) ?? 0) + 1;
 			if (attempt > MAX_RETRIES) {
-				retries.delete(cwd);
+				retries.delete(key);
 				return;
 			}
-			retries.set(cwd, attempt);
+			retries.set(key, attempt);
 			setTimeout(() => ensureGitTabProbe(cwd), RETRY_DELAY_MS * attempt);
 		})
-		.finally(() => inFlight.delete(cwd));
+		.finally(() => inFlight.delete(key));
 }

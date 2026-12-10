@@ -417,6 +417,48 @@ export interface PluginPromptDecoration {
 }
 
 /**
+ * 输入栏模型选择器左侧的一枚按钮。与 `PluginInputActionContribution` 的区别：那个是**开关**
+ * （激活后进 prompt decoration），这个是**动作**（点一下就执行），所以不参与工作集与 decoratePrompt。
+ */
+export interface PluginComposerButtonContribution {
+	id: string;
+	label: string;
+	/** 悬停提示卡里的那一行说明。不写就不出卡（只剩按钮的原生 title）。 */
+	description?: string;
+	/** 按钮图标。省略则继承 `plugin.json#icon`。 */
+	icon?: ReactNode;
+	/** 当前不可用（例如草稿为空）。按钮变灰但仍可悬停读说明。 */
+	disabled?: boolean;
+	/** 允许出现的对话场景（fail-closed：缺省/空 = 任何会话都不显示）。 */
+	scope_use?: readonly ConversationScenario[];
+	/** 点击时执行。`context` 是点击当下的会话坐标。 */
+	onClick(context: PluginComposerButtonContext): void;
+	/** 提示卡右上角的设置入口。 */
+	onOpenSettings?(): void;
+	/** 设置入口的无障碍名（如「优化提示词设置」）。缺省时宿主退到按钮名。 */
+	settingsLabel?: string;
+	/**
+	 * 此刻允不允许弹说明卡；缺省允许。宿主在**要开卡的那一刻**问一次，不是订阅。
+	 *
+	 * 用途：动作已经开始执行（按钮图标换成进度、转圈之类）时返回 `false`——那时弹出
+	 * 「这个按钮能做什么」会挡住输入框，答的也不是用户当下关心的事。
+	 */
+	canShowCard?(): boolean;
+}
+
+export interface PluginComposerButtonContext {
+	readonly sessionPath: string | null;
+	readonly cwd: string | null;
+	/**
+	 * 点击那一刻输入框里的草稿。需要 `conversation.draft.read`；未授予时为 `null`。
+	 *
+	 * 只给这一次点击的快照，不是订阅：插件拿不到用户逐键输入的全程内容。回写用
+	 * `ctx.conversation.insertText()`（它替换草稿，不是追加）。
+	 */
+	readonly draft: string | null;
+}
+
+/**
  * An action button shown in a row beneath the AI input bar. Rendered as a
  * toggle: clicking activates, clicking again deactivates. While active, the
  * host calls `decoratePrompt()` before each send and merges the returned
@@ -587,13 +629,13 @@ export interface PluginNotifyOptions {
 /**
  * 新会话上下文区的激活条件。**只能写本插件自己的东西**——填别人的 id 一律不生效。
  *
- * 这条限制是故意的：否则插件 A 可以声明「只要用户选了 B 的智能体我就上屏」，把别人的
+ * 这条限制是故意的：否则插件 A 可以声明「只要用户选了 B 的专家我就上屏」，把别人的
  * 使用场景劫持过来。
  *
  * 各字段取并集：任意一条命中即激活。至少要声明一条——全空等于「任何新会话都上屏」，宿主拒掉。
  */
 export interface PluginNewSessionContextActivation {
-	/** 本插件在 manifest 里声明的智能体 id（不带 `plugin:` 前缀）。 */
+	/** 本插件在 manifest 里声明的专家 id（不带 `plugin:` 前缀）。 */
 	agents?: readonly string[];
 	/** 本插件在 manifest 里声明的团队 id。省略则任意「含本插件成员的团队」都算命中。 */
 	teams?: readonly string[];
@@ -943,6 +985,11 @@ export interface PluginUiApi {
 	 * its `decoratePrompt()` annotates the next outgoing prompt.
 	 */
 	registerInputAction(contribution: PluginInputActionContribution): Disposable;
+	/**
+	 * Register a one-shot button shown left of the input bar's model selector.
+	 * Unlike an input action this is not a toggle: clicking runs `onClick`.
+	 */
+	registerComposerButton(contribution: PluginComposerButtonContribution): Disposable;
 	/**
 	 * Register a card renderer keyed by `type`. Cards rendered beneath a message
 	 * come from tool results' out-of-band `details.cards` (or `pendingFor` for

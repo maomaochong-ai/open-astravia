@@ -20,6 +20,7 @@ import {
 	setPanelResizer,
 	setStorageApi,
 	setUiApi,
+	setI18nApi,
 } from "./git/runtime";
 import { parseStatus } from "./git/parseStatus";
 import { resolveRepoAnchor, statusPorcelain } from "./git/run";
@@ -82,6 +83,8 @@ export default definePlugin({
 		setAiApi(ctx.ai);
 		// 失败统一走宿主 toast（自带「复制堆栈」），不在面板里长期占位。
 		setUiApi(ctx.ui);
+		// 后台快照（影子仓库停用）弹的提示不在 React 里，翻译走 ctx.i18n。
+		setI18nApi(ctx.i18n);
 		// 「发给 Agent」要一串会话 API；本轮变更卡的快照也要读工作区。
 		setConversationApi(ctx.conversation);
 		// 上次进程里留存的评审先回读：重启后卡片还能找回上一轮的改动与留言。

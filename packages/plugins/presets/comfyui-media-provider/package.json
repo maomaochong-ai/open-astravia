@@ -15,6 +15,8 @@
 		"@types/react-dom": "^19.1.1",
 		"@astravia-org/plugin-sdk": "workspace:*",
 		"@astravia-org/plugin-vite": "workspace:*",
+		"@astravia-org/theme-ui": "workspace:*",
+		"@astravia-org/ui": "workspace:*",
 		"jsdom": "26.1.0",
 		"react": "19.1.1",
 		"react-dom": "19.1.1",

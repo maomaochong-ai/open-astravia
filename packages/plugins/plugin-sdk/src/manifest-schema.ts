@@ -258,7 +258,7 @@ export const PluginSkillPresentationSchema = Type.Object(
 	{ additionalProperties: false },
 );
 
-/** 角色 slug。跨插件引用的唯一词汇表，格式与智能体 id 一致。 */
+/** 角色 slug。跨插件引用的唯一词汇表，格式与专家 id 一致。 */
 export const PluginAgentRoleSchema = Type.String({ pattern: "^[a-z0-9][a-z0-9-]{0,63}$" });
 
 /**
@@ -278,7 +278,7 @@ export const BUILTIN_PLUGIN_AGENT_ROLES = [
 
 export type BuiltinPluginAgentRole = (typeof BUILTIN_PLUGIN_AGENT_ROLES)[number];
 
-/** 插件贡献的智能体（blueprint）。人设、头像、职责都由插件提供，宿主只负责铺档案。 */
+/** 插件贡献的专家（blueprint）。人设、头像、职责都由插件提供，宿主只负责铺档案。 */
 export const PluginAgentProfileManifestSchema = Type.Object(
 	{
 		/** 插件内唯一；全局 id 由宿主拼成 `plugin:<pluginId>:<id>`。 */
@@ -299,15 +299,15 @@ export const PluginAgentProfileManifestSchema = Type.Object(
 		 */
 		abilities: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("own")])),
 		/**
-		 * 本智能体接管的历史 blueprint id。
+		 * 本专家接管的历史 blueprint id。
 		 *
-		 * 用于「人设从别处迁进插件」：宿主解析不到这些 id 时折算到本智能体，回填时也据此
+		 * 用于「人设从别处迁进插件」：宿主解析不到这些 id 时折算到本专家，回填时也据此
 		 * 认领用户已有的同角色档案，而不是再铺一份新的。宿主因此不必知道是哪个插件接管了
 		 * 哪个老角色。
 		 */
 		legacyIds: Type.Optional(Type.Array(NonWhitespaceStringSchema, { maxItems: 16 })),
 		/**
-		 * 本智能体能顶的角色 slug（≤ 8 个）。
+		 * 本专家能顶的角色 slug（≤ 8 个）。
 		 *
 		 * 声明了角色，别的插件就能用 `teams[].members[].role` 槽位引用到它，而不必知道它属于
 		 * 哪个插件。这是提供方唯一要做的事——被谁引用、引用几次，提供方都不需要知道。
@@ -320,11 +320,11 @@ export const PluginAgentProfileManifestSchema = Type.Object(
 /**
  * 插件贡献的团队成员。`agent` 与 `role` 二选一，必须恰好写一个。
  *
- * - `agent`：**实体引用**。`<agentId>` 指本插件的智能体，`<pluginId>/<agentId>` 指别的插件的。
+ * - `agent`：**实体引用**。`<agentId>` 指本插件的专家，`<pluginId>/<agentId>` 指别的插件的。
  * - `role`：**角色槽位**。只声明「这里需要一个什么角色」，由宿主在全部已启用插件里解析。
  *
  * 推荐用角色槽位：消费方只耦合到一个角色名，提供方换人、换插件、被第三方取代都不影响它，
- * 用户还能把槽位改绑到自己调教过的智能体。实体引用留给「就是要那个人」的场合。
+ * 用户还能把槽位改绑到自己调教过的专家。实体引用留给「就是要那个人」的场合。
  *
  * 跨插件引用不再被拒，但它带来的「提供方可能不在」由 `optional` 兜底，而不是让整支团队消失。
  */

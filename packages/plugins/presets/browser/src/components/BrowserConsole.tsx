@@ -8,18 +8,8 @@ import { RuntimeSection } from "./RuntimeSection";
 export const UPSTREAM_REPO_URL = "https://github.com/vercel-labs/agent-browser";
 
 /**
- * 插件图标走宿主的 `astravia-plugin://` 协议，而**不是** `import icon from "../../icon.png"`。
- *
- * 打包资源的内联（assetsInlineLimit）只在 build 时生效，dev 链接下 Vite 会把它变成一个
- * 路径 URL；而插件 remote 跑在宿主页面里，该 URL 会按宿主 origin 解析而不是插件自己的
- * dev server，结果就是开发态图标 404 空白。协议地址由主进程解析（dev 链接指向源码目录、
- * 打包后指向安装目录），两种形态都成立。
- */
-export const PLUGIN_ICON_URL = "astravia-plugin://browser/icon.png";
-
-/**
  * 面板需要的副作用出口。全部走 props 注入，组件本身不 import ctx——
- * 这样整页可以在 jsdom 里用窄 fake 测出来，不必挂真实宿主。
+ * 这样整页可以在 DOM 测试里用窄 fake 测出来，不必挂真实宿主。
  */
 export interface BrowserConsolePorts {
 	runtime: BrowserRuntimeController;
@@ -27,42 +17,45 @@ export interface BrowserConsolePorts {
 	openExternal: (url: string) => void;
 }
 
-function Hero({ onOpenRepo }: { onOpenRepo: () => void }): JSX.Element {
-	const { t } = useTranslation();
+/** 行内外链：沿用宿主正文链接的写法，不另做一套下划线样式。 */
+function ExternalLink({ onClick, children }: { onClick: () => void; children: string }): JSX.Element {
 	return (
-		<header className="flex flex-col gap-4">
-			<div className="flex items-start gap-4">
-				<span className="browser-icon-plate">
-					<img src={PLUGIN_ICON_URL} alt="" className="size-10" />
-				</span>
-				<div className="flex min-w-0 flex-col gap-1.5 pt-1">
-					<h1 className="text-xl font-semibold tracking-tight">{t("console.title")}</h1>
-					<p className="text-sm leading-relaxed text-muted-foreground">{t("hero.tagline")}</p>
-				</div>
-			</div>
-			<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-				<span>{t("hero.upstream")}</span>
-				<span aria-hidden="true">·</span>
-				<span>{t("hero.license")}</span>
-				<span aria-hidden="true">·</span>
-				<button type="button" className="browser-link" onClick={onOpenRepo}>
-					{t("hero.openRepo")}
-				</button>
-			</div>
-		</header>
+		<button
+			type="button"
+			className="text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline"
+			onClick={onClick}
+		>
+			{children}
+		</button>
 	);
 }
 
+/**
+ * 页面骨架与「设置 → 更多选项」里的其他插件页一致：同宽的居中栏、15px 标题加一行说明，
+ * 分组卡片与按钮全部来自宿主（SettingSection / Button），不自绘。
+ */
 export function BrowserConsole({ ports }: { ports: BrowserConsolePorts }): JSX.Element {
 	const { t } = useTranslation();
 	const [status, setStatus] = useState<RuntimeStatus>(() => ports.runtime.current());
+	const openRepo = (): void => ports.openExternal(UPSTREAM_REPO_URL);
 
 	useEffect(() => ports.runtime.subscribe(setStatus), [ports.runtime]);
 
 	return (
-		<div className="browser-page" data-testid="browser-console">
-			<div className="browser-page-inner">
-				<Hero onOpenRepo={() => ports.openExternal(UPSTREAM_REPO_URL)} />
+		// 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
+		<div className="min-h-0 flex-1 overflow-y-auto" data-testid="browser-console">
+			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 pt-10 pb-5">
+				<div className="mb-4">
+					<h1 className="text-[15px] font-semibold text-foreground">{t("console.title")}</h1>
+					<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{t("hero.tagline")}</p>
+					<p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted-foreground">
+						<span>{t("hero.upstream")}</span>
+						<span aria-hidden="true">·</span>
+						<span>{t("hero.license")}</span>
+						<span aria-hidden="true">·</span>
+						<ExternalLink onClick={openRepo}>{t("hero.openRepo")}</ExternalLink>
+					</p>
+				</div>
 
 				<RuntimeSection
 					status={status}
@@ -76,15 +69,12 @@ export function BrowserConsole({ ports }: { ports: BrowserConsolePorts }): JSX.E
 				<ComparisonSection />
 				<CliSection />
 
-				<footer className="flex flex-col gap-2 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+				<div className="flex flex-col gap-1 px-4 text-[12px] leading-relaxed text-muted-foreground">
 					<p>{t("guide.newSession")}</p>
 					<p>
-						{t("footer.credit")}{" "}
-						<button type="button" className="browser-link" onClick={() => ports.openExternal(UPSTREAM_REPO_URL)}>
-							{UPSTREAM_REPO_URL}
-						</button>
+						{t("footer.credit")} <ExternalLink onClick={openRepo}>{UPSTREAM_REPO_URL}</ExternalLink>
 					</p>
-				</footer>
+				</div>
 			</div>
 		</div>
 	);

@@ -134,7 +134,7 @@ export default definePlugin({
 
 见 `manifest.md` → agent 侧贡献。
 
-## G. 贡献智能体 / 团队（清单声明，无需权限）
+## G. 贡献专家 / 团队（清单声明，无需权限）
 
 人设、头像、提示词由插件维护；宿主铺成普通档案，停用插件时档案灰着留在原地。
 
@@ -166,7 +166,7 @@ export default definePlugin({
 - 头像单张 ≤ 512 KB；提示词优先用 `systemPromptPath` 指向 Markdown。
 - 迁移已有人设时用 `legacyIds` 认领用户已有档案，别铺重复的一份。
 
-见 `manifest.md` → 贡献智能体与团队。
+见 `manifest.md` → 贡献专家与团队。
 
 ## H. 新会话上下文区（落地区素材）
 
@@ -176,7 +176,7 @@ export default definePlugin({
 ctx.ui.registerNewSessionContext({
   id: "design-styles",
   label: "%tab.label%",
-  // 至少声明一条激活条件，且只能写本插件自己的智能体 / skill / MCP。
+  // 至少声明一条激活条件，且只能写本插件自己的专家 / skill / MCP。
   activateWhen: { agents: ["designer"], skills: ["astravia-ui-design"] },
   width: "wide", // 画廊类内容才用 wide；补充说明用默认的 "input"
   render: (context) => <StyleLibrary context={context} />,

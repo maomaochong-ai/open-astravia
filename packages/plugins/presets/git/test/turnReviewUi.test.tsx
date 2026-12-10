@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginCommandApi, PluginConversationApi } from "@astravia-org/plugin-sdk";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { awaitCommandsIdle, gitAsync, gitOk } from "./git-run";
 import { GitPanel } from "../src/components/GitPanel";
 import { GitTurnCard } from "../src/components/GitTurnCard";
 import { ReviewCommentComposer } from "../src/components/ReviewAnnotations";
 import { setConversationApi, setGitCommand, setPanelOpener, setPanelResizer } from "../src/git/runtime";
-import { addReviewComment, getTurnReview, handleConversationEvent, requestReview, resetTurnReviews } from "../src/git/turnReview";
+import {
+	addReviewComment,
+	getTurnReview,
+	handleConversationEvent,
+	requestReview,
+	resetTurnReviews,
+	settleTurnReviews,
+} from "../src/git/turnReview";
 
 let root = "";
 
@@ -28,8 +35,7 @@ vi.mock("@astravia-org/plugin-sdk", async (importOriginal) => {
 	};
 });
 
-const git = (...args: string[]): string =>
-	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (...args: string[]): Promise<string> => gitOk(args, { cwd: root });
 const write = (path: string, content: string): void => writeFileSync(join(root, path), content);
 const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
@@ -44,18 +50,7 @@ function fixtureCommand(): PluginCommandApi {
 			const sameRepo = (a: string | undefined): boolean =>
 				a !== undefined && a.replace(/\\/g, "/").toLowerCase() === root.replace(/\\/g, "/").toLowerCase();
 			if (!sameRepo(options?.cwd)) throw new Error("Fixture command escaped temporary repository");
-			try {
-				const stdout = execFileSync("git", args, {
-					cwd: root,
-					encoding: "utf8",
-					env: { ...process.env, ...options.env },
-					stdio: ["ignore", "pipe", "pipe"],
-				});
-				return { exitCode: 0, stdout, stderr: "" };
-			} catch (error) {
-				const failed = error as { status?: number; stdout?: string; stderr?: string };
-				return { exitCode: failed.status ?? 1, stdout: failed.stdout ?? "", stderr: failed.stderr ?? "" };
-			}
+			return gitAsync(args, { cwd: root, env: { ...process.env, ...options.env } });
 		},
 	};
 }
@@ -78,17 +73,17 @@ beforeEach(async () => {
 	setPanelResizer(() => {});
 
 	root = realpathSync(mkdtempSync(join(tmpdir(), "astravia-git-review-ui-")));
-	git("init", "-b", "main");
-	git("config", "user.name", "Fixture");
-	git("config", "user.email", "fixture@example.com");
-	git("config", "core.hooksPath", join(root, "no-hooks"));
-	git("config", "commit.gpgsign", "false");
+	await git("init", "-b", "main");
+	await git("config", "user.name", "Fixture");
+	await git("config", "user.email", "fixture@example.com");
+	await git("config", "core.hooksPath", join(root, "no-hooks"));
+	await git("config", "commit.gpgsign", "false");
 	// Windows 默认 autocrlf 会把检出的换行改成 CRLF，与用例写入的 LF 字面量对不上。
-	git("config", "core.autocrlf", "false");
+	await git("config", "core.autocrlf", "false");
 	write("app.ts", "one\ntwo\n");
 	write("notes.md", "draft\n");
-	git("add", "--", "app.ts", "notes.md");
-	git("commit", "-m", "initial");
+	await git("add", "--", "app.ts", "notes.md");
+	await git("commit", "-m", "initial");
 	setGitCommand(fixtureCommand());
 	resetTurnReviews();
 
@@ -103,12 +98,14 @@ beforeEach(async () => {
 	await handleConversationEvent({ type: "turn-end", stopReason: "stop" });
 });
 
-afterEach(() => {
+afterEach(async () => {
 	cleanup();
+	await settleTurnReviews();
 	resetTurnReviews();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
-	if (root.startsWith(realpathSync(tmpdir()))) rmSync(root, { recursive: true, force: true });
+	await awaitCommandsIdle();
+	if (root.startsWith(realpathSync(tmpdir()))) rmSync(root, { recursive: true, force: true, maxRetries: 60, retryDelay: 100 });
 });
 
 describe("reviewing a turn from the card and the panel", () => {

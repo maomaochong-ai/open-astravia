@@ -73,6 +73,10 @@ interface GitRuntime {
 	snapshotQueue: Promise<void>;
 	/** 仓库根目录 → 它的私有快照索引路径。 */
 	snapshotIndexes: Map<string, string>;
+	/** 工作区 → 影子仓库的打开结果（见 `snapshotRepo.ts`）。 */
+	shadowRepos: Map<string, unknown>;
+	/** 非组件文案走的 i18n（`activate` 里从 ctx.i18n 注入）。 */
+	i18n: { t: (key: string, params?: Record<string, string | number>) => string } | null;
 }
 
 const KEY = "__astraviaGitPluginRuntime__";
@@ -103,6 +107,8 @@ function runtime(): GitRuntime {
 			turnReview: null,
 			snapshotQueue: Promise.resolve(),
 			snapshotIndexes: new Map<string, string>(),
+			shadowRepos: new Map<string, unknown>(),
+			i18n: null,
 		} satisfies GitRuntime;
 	}
 	return g[KEY] as GitRuntime;
@@ -125,6 +131,24 @@ export function enqueueSnapshot<T>(task: () => Promise<T>): Promise<T> {
 /** 仓库根目录 → 它的私有快照索引路径。 */
 export function snapshotIndexCache(): Map<string, string> {
 	return runtime().snapshotIndexes;
+}
+
+/**
+ * 工作区 → 影子仓库。挂在 runtime 上而不是模块变量：Module Federation 可能把同一个
+ * 模块求值两次，两份缓存会让同一个目录开出两个影子仓库。
+ */
+export function shadowRepoCache<T>(): Map<string, T> {
+	return runtime().shadowRepos as Map<string, T>;
+}
+
+/** 注入宿主的 i18n（非 React 上下文里的提示文案）。 */
+export function setI18nApi(api: { t: (key: string, params?: Record<string, string | number>) => string }): void {
+	runtime().i18n = api;
+}
+
+/** 解析插件文案；i18n 还没注入时退回键名（DEV 里一眼能看出漏翻）。 */
+export function translate(key: string, params?: Record<string, string | number>): string {
+	return runtime().i18n?.t(key, params) ?? key;
 }
 
 /**
@@ -228,6 +252,24 @@ export function notifyError(message: string, error?: unknown): void {
 	ui.notify({ message, error, variant: "error" });
 }
 
+/** Surface a non-failure notice (e.g. snapshots switched off for a directory). */
+export function notifyInfo(message: string): void {
+	const ui = runtime().ui;
+	if (!ui) return;
+	ui.notify({ message, variant: "info" });
+}
+
+/**
+ * 同一目录在审阅状态里的键：只归一化路径分隔符。
+ *
+ * 会话给的 `C:\\repo`（反斜杠）与 git 回的 `C:/repo`（正斜杠）是同一个目录：
+ * 用原字符串做键会让写入与读取落在两个槽上（表现为「本轮改了什么」永远是空的）。
+ * 不改大小写：大小写敏感的文件系统上后者是不同目录。内存与落盘必须用同一个键。
+ */
+export function reviewStateKey(cwd: string): string {
+	return cwd.replace(/\\/g, "/");
+}
+
 export function setOfficialApi(api: PluginOfficialApi): void {
 	runtime().official = api;
 }
@@ -269,12 +311,20 @@ export function setPanelResizer(resize: PanelResizer): void {
 /**
  * 标签卡探测缓存：`probeGitTab` 会跑 `git` 命令，标签栏每帧都要问「上不上栏」，
  * 所以把结论按 cwd 记下来，仓库状态变了再作废。
+ *
+ * 键归一化分隔符（`probeKey`）：同一个目录会以 `C:\\repo` 与 `C:/repo` 两种写法到达，
+ * 用原字符串做键会让一种写法得到结论、另一种永远是「没探测过」。
  */
 const tabProbeCache = new Map<string, string>();
 const gitTabProbeListeners = new Set<() => void>();
 
+/** 探测缓存的键：只归一化分隔符，不改大小写（见 probeKey 的使用处）。 */
+export function probeKey(cwd: string): string {
+	return cwd.replace(/\\/g, "/");
+}
+
 export function peekGitTabProbe(cwd: string): string | undefined {
-	return tabProbeCache.get(cwd);
+	return tabProbeCache.get(probeKey(cwd));
 }
 
 /** 订阅探测结论变化（标签卡显隐随它重算）。 */
@@ -285,8 +335,9 @@ export function onGitTabProbeChange(listener: () => void): () => void {
 
 /** 写入探测结论并广播；结论未变时不广播，避免无意义的整栏重渲。 */
 export function publishGitTabProbe(cwd: string, probe: string): void {
-	if (tabProbeCache.get(cwd) === probe) return;
-	tabProbeCache.set(cwd, probe);
+	const key = probeKey(cwd);
+	if (tabProbeCache.get(key) === probe) return;
+	tabProbeCache.set(key, probe);
 	for (const listener of gitTabProbeListeners) listener();
 }
 
@@ -298,7 +349,7 @@ export function invalidateGitTabProbe(cwd?: string): void {
 	if (cwd === undefined) {
 		if (tabProbeCache.size === 0) return;
 		tabProbeCache.clear();
-	} else if (!tabProbeCache.delete(cwd)) {
+	} else if (!tabProbeCache.delete(probeKey(cwd))) {
 		return;
 	}
 	for (const listener of gitTabProbeListeners) listener();

@@ -2,7 +2,9 @@ import type { DiffLineAnnotation, SelectedLineRange } from "@pierre/diffs";
 import { PatchDiff, Virtualizer } from "@pierre/diffs/react";
 import type { ReactNode } from "react";
 import { Component, useMemo } from "react";
+import type { FileVersions } from "../git/fileVersions";
 import { parseDiff } from "../git/parseDiff";
+import { BinaryFilePreview } from "./BinaryFilePreview";
 import { DiffView } from "./DiffView";
 import { useHostMode } from "./hostTheme";
 
@@ -44,6 +46,7 @@ export function PatchContent<A = undefined>({
 	annotations,
 	renderAnnotation,
 	onCommentRange,
+	binaryVersions,
 }: {
 	patch: string;
 	diffStyle?: "unified" | "split";
@@ -56,6 +59,12 @@ export function PatchContent<A = undefined>({
 	 * first picks a range. Called with the lines the user wants to comment on.
 	 */
 	onCommentRange?: (range: SelectedLineRange) => void;
+	/**
+	 * Where the two versions of the file can be read. When git reports the change
+	 * as binary, the file itself is previewed instead of the "cannot diff" notice.
+	 * Keep the object stable across renders: a new one reloads the preview.
+	 */
+	binaryVersions?: FileVersions | null;
 }): JSX.Element {
 	const mode = useHostMode();
 	const parsed = useMemo(() => parseDiff(patch), [patch]);
@@ -81,6 +90,7 @@ export function PatchContent<A = undefined>({
 		"--diffs-bg-separator-override": "var(--background)",
 	} as React.CSSProperties;
 
+	if (parsed.binary && binaryVersions) return <BinaryFilePreview versions={binaryVersions} />;
 	if (parsed.binary || parsed.lines.length === 0) return <DiffView patch={patch} />;
 	const diff = (
 		<PatchDiff

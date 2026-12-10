@@ -1,5 +1,7 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { type JSX, useEffect, useState } from "react";
+import { SettingSection } from "@astravia-org/theme-ui/plugin-ui";
+import { Button, cn, INPUT_FILL_CLASS, Input } from "@astravia-org/ui";
+import { Fragment, type JSX, useEffect, useState } from "react";
 import {
 	CONTENT_SECRET_KEYS,
 	type ContentPlainKey,
@@ -21,6 +23,11 @@ const PROVIDER_GROUPS: readonly ProviderGroup[] = [
 	{ id: "custom", secrets: ["customApiKey"], plains: ["customBaseUrl", "customModel", "customVideoModel"] },
 ];
 
+/** 卡片内的行分隔：与宿主设置行一样两端让出 px-4，1px 实线而不是描边。 */
+function RowDivider(): JSX.Element {
+	return <div className="mx-4 h-px bg-border/60 dark:bg-border" aria-hidden="true" />;
+}
+
 function useSettingsRevision(store: ContentSettingsStore): number {
 	const [revision, setRevision] = useState(0);
 	useEffect(() => store.subscribe(() => setRevision((value) => value + 1)), [store]);
@@ -41,13 +48,14 @@ function PlainField({
 	const [draft, setDraft] = useState(value);
 	useEffect(() => setDraft(value), [value]);
 	return (
-		<div className="content-settings-field">
-			<div className="flex flex-col gap-1">
-				<span className="text-[13px] leading-none">{label}</span>
-				{description ? <span className="text-xs leading-relaxed text-muted-foreground">{description}</span> : null}
-			</div>
-			<input
-				className="content-settings-input"
+		<div className="px-4 py-3">
+			<div className="text-[13px] font-medium text-foreground">{label}</div>
+			{description ? (
+				<div className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">{description}</div>
+			) : null}
+			<Input
+				className={cn(INPUT_FILL_CLASS, "mt-2")}
+				aria-label={label}
 				value={draft}
 				spellCheck={false}
 				autoComplete="off"
@@ -71,10 +79,10 @@ function SecretField({
 	label,
 	description,
 	saved,
-	savedText,
 	emptyText,
 	clearText,
 	saveText,
+	savedText,
 	onSave,
 }: {
 	label: string;
@@ -88,25 +96,27 @@ function SecretField({
 }): JSX.Element {
 	const [draft, setDraft] = useState("");
 	return (
-		<div className="content-settings-field">
+		<div className="px-4 py-3">
 			<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<span className="text-[13px] leading-none">{label}</span>
+				<span className="text-[13px] font-medium text-foreground">{label}</span>
 				<span
-					className="content-settings-dot"
-					style={{ background: saved ? "#22c55e" : "var(--muted-foreground)" }}
+					className={cn("size-2 shrink-0 rounded-full", saved ? "bg-emerald-500" : "bg-muted-foreground")}
 					aria-hidden="true"
 				/>
-				<span className="text-xs text-muted-foreground">{saved ? savedText : emptyText}</span>
+				<span className="text-[12px] text-muted-foreground">{saved ? savedText : emptyText}</span>
 				{saved ? (
-					<button type="button" className="content-settings-link ms-auto" onClick={() => onSave("")}>
+					<Button type="button" size="xs" variant="ghost" className="ms-auto" onClick={() => onSave("")}>
 						{clearText}
-					</button>
+					</Button>
 				) : null}
 			</div>
-			{description ? <span className="text-xs leading-relaxed text-muted-foreground">{description}</span> : null}
-			<div className="flex items-center gap-2">
-				<input
-					className="content-settings-input"
+			{description ? (
+				<div className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">{description}</div>
+			) : null}
+			<div className="mt-2 flex items-center gap-2">
+				<Input
+					className={INPUT_FILL_CLASS}
+					aria-label={label}
 					type="password"
 					value={draft}
 					autoComplete="off"
@@ -118,9 +128,9 @@ function SecretField({
 						setDraft("");
 					}}
 				/>
-				<button
+				<Button
 					type="button"
-					className="content-settings-button"
+					size="sm"
 					disabled={!draft.trim()}
 					onClick={() => {
 						onSave(draft);
@@ -128,13 +138,13 @@ function SecretField({
 					}}
 				>
 					{saveText}
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
 }
 
-/** 工作区配置页：按服务商分组的密钥与模型设置。 */
+/** 工作区配置页：按服务商分组的密钥与模型设置。分组卡片、输入框与按钮都来自宿主。 */
 export function ContentSettingsView({ store }: { store: ContentSettingsStore }): JSX.Element {
 	const { t } = useTranslation();
 	useSettingsRevision(store);
@@ -144,46 +154,58 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 	const plain = store.plainValues();
 
 	return (
-		<div className="content-settings-page" data-testid="content-settings">
-			<div className="content-settings-inner">
-				<header className="flex flex-col gap-1.5">
-					<h1 className="text-xl font-semibold tracking-tight">{t("settings.page.title")}</h1>
-					<p className="text-sm leading-relaxed text-muted-foreground">{t("settings.page.tagline")}</p>
-				</header>
+		// 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
+		<div className="min-h-0 flex-1 overflow-y-auto" data-testid="content-settings">
+			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 pt-10 pb-5">
+				<div className="mb-4">
+					<h1 className="text-[15px] font-semibold text-foreground">{t("settings.page.title")}</h1>
+					<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{t("settings.page.tagline")}</p>
+				</div>
 
-				{PROVIDER_GROUPS.map((group) => (
-					<section key={group.id} className="flex flex-col gap-2.5">
-						<span className="content-settings-label">{t(`settings.group.${group.id}.title`)}</span>
-						<div className="content-settings-card">
-							{group.secrets.map((key) => (
-								<SecretField
-									key={key}
-									label={t(`settings.${key}.title`)}
-									description={t(`settings.${key}.description`)}
-									saved={store.hasSecret(key)}
-									savedText={t("settings.secret.saved")}
-									emptyText={t("settings.secret.empty")}
-									clearText={t("settings.secret.clear")}
-									saveText={t("settings.secret.save")}
-									onSave={(value) => void store.setSecret(key, value)}
-								/>
+				{PROVIDER_GROUPS.map((group) => {
+					const rows: readonly (
+						| { kind: "secret"; key: ContentSecretKey }
+						| { kind: "plain"; key: ContentPlainKey }
+					)[] = [
+						...group.secrets.map((key) => ({ kind: "secret" as const, key })),
+						...group.plains.map((key) => ({ kind: "plain" as const, key })),
+					];
+					return (
+						<SettingSection
+							key={group.id}
+							section={{ id: `content-provider-${group.id}`, title: t(`settings.group.${group.id}.title`) }}
+						>
+							{rows.map((row, index) => (
+								<Fragment key={row.key}>
+									{index > 0 ? <RowDivider /> : null}
+									{row.kind === "secret" ? (
+										<SecretField
+											label={t(`settings.${row.key}.title`)}
+											description={t(`settings.${row.key}.description`)}
+											saved={store.hasSecret(row.key)}
+											savedText={t("settings.secret.saved")}
+											emptyText={t("settings.secret.empty")}
+											clearText={t("settings.secret.clear")}
+											saveText={t("settings.secret.save")}
+											onSave={(value) => void store.setSecret(row.key, value)}
+										/>
+									) : (
+										<PlainField
+											label={t(`settings.${row.key}.title`)}
+											description={t(`settings.${row.key}.description`)}
+											value={plain[row.key]}
+											onCommit={(next) => void store.updatePlain({ [row.key]: next })}
+										/>
+									)}
+								</Fragment>
 							))}
-							{group.plains.map((key) => (
-								<PlainField
-									key={key}
-									label={t(`settings.${key}.title`)}
-									description={t(`settings.${key}.description`)}
-									value={plain[key]}
-									onCommit={(next) => void store.updatePlain({ [key]: next })}
-								/>
-							))}
-						</div>
-					</section>
-				))}
+						</SettingSection>
+					);
+				})}
 
-				<footer className="border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+				<p className="px-4 text-[12px] leading-relaxed text-muted-foreground">
 					{t("settings.page.footer", { count: CONTENT_SECRET_KEYS.length })}
-				</footer>
+				</p>
 			</div>
 		</div>
 	);

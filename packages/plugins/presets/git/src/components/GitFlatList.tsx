@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
+import { splitPath } from "../git/paths";
 import type { ChangeEntry } from "../git/types";
 import type { MenuPoint } from "./ChangeMenu";
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -75,9 +76,7 @@ export function GitFlatList({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
 			{sorted.map((entry) => {
-				const slash = entry.path.lastIndexOf("/");
-				const dir = slash < 0 ? "" : entry.path.slice(0, slash + 1);
-				const name = slash < 0 ? entry.path : entry.path.slice(slash + 1);
+				const { dir, name } = splitPath(entry.path);
 				const selected = selectedPaths.includes(entry.path);
 				return (
 					<button

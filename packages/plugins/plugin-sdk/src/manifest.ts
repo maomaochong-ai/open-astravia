@@ -269,7 +269,7 @@ function normalizeTeamMember(
 	}
 	if (index === 0 && (!agent || !OWN_PLUGIN_AGENT_REF.test(agent))) {
 		// 队长是用户在团队会话里唯一的对话入口。允许它落在别的插件上，那个插件一卸载，这支
-		// 团队就成了打不开的壳——比少一名队员严重得多，所以队长只能是本插件自己的智能体。
+		// 团队就成了打不开的壳——比少一名队员严重得多，所以队长只能是本插件自己的专家。
 		throw new Error(`Invalid ${where}: the team leader must be one of this plugin's own agents`);
 	}
 	return {
@@ -582,7 +582,7 @@ export function listPluginManifestResources(
 	}
 	for (const agent of manifest.agent?.agents ?? []) {
 		// 人设与头像是插件包里的真实文件：不登记就不会被打进包，装到用户机器上时这个
-		// 智能体会因为「提示词读不出来」被整个跳过。
+		// 专家会因为「提示词读不出来」被整个跳过。
 		if (agent.avatar) resources.push({ field: "agent.agents.avatar", path: agent.avatar, kind: "file" });
 		if (agent.systemPromptPath) {
 			resources.push({ field: "agent.agents.systemPromptPath", path: agent.systemPromptPath, kind: "file" });

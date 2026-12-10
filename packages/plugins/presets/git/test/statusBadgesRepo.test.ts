@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginFileExplorerEntry } from "@astravia-org/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { awaitCommandsIdle, gitAsync, gitOk, runAsync } from "./git-run";
 import { parseStatus } from "../src/git/parseStatus";
 import { resolveRepoAnchor, statusPorcelain } from "../src/git/run";
 import { setGitCommand } from "../src/git/runtime";
@@ -11,50 +11,39 @@ import { FileStatusBadges, buildStatusCodes } from "../src/git/statusBadges";
 
 let root: string;
 
-const git = (...args: string[]) =>
-	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (...args: string[]): Promise<string> => gitOk(args, { cwd: root });
 
 function entry(path: string, isDirectory = false): PluginFileExplorerEntry {
 	return { name: path.slice(path.lastIndexOf("/") + 1), path, isDirectory, size: 0, modifiedAt: 0 };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "astravia-status-badges-"));
-	git("init", "-b", "main");
-	git("config", "user.name", "Fixture");
-	git("config", "user.email", "fixture@example.com");
-	git("config", "core.hooksPath", join(root, "no-hooks"));
-	git("config", "commit.gpgsign", "false");
-	git("config", "core.autocrlf", "false");
+	await git("init", "-b", "main");
+	await git("config", "user.name", "Fixture");
+	await git("config", "user.email", "fixture@example.com");
+	await git("config", "core.hooksPath", join(root, "no-hooks"));
+	await git("config", "commit.gpgsign", "false");
+	await git("config", "core.autocrlf", "false");
 	setGitCommand({
 		run: async (command: string, args: string[], options?: { cwd?: string }) => {
-			try {
-				const stdout = execFileSync(command, args, {
-					cwd: options?.cwd ?? root,
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "pipe"],
-				});
-				return { stdout, stderr: "", exitCode: 0 };
-			} catch (error) {
-				const failed = error as { stdout?: string; stderr?: string; status?: number };
-				return { stdout: failed.stdout ?? "", stderr: failed.stderr ?? "", exitCode: failed.status ?? 1 };
-			}
+			return runAsync(command, args, { cwd: options?.cwd ?? root });
 		},
 	} as never);
 });
 
-afterEach(() => {
-	rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+	rmSync(root, { recursive: true, force: true, maxRetries: 60, retryDelay: 100 });
 });
 
 describe("git status → file tree badges", () => {
 	it("marks edited, staged-new and untracked files on their absolute paths", async () => {
 		writeFileSync(join(root, "edited.ts"), "export const a = 1;\n");
-		git("add", "edited.ts");
-		git("commit", "-m", "init");
+		await git("add", "edited.ts");
+		await git("commit", "-m", "init");
 		writeFileSync(join(root, "edited.ts"), "export const a = 2;\n");
 		writeFileSync(join(root, "added.ts"), "export const b = 1;\n");
-		git("add", "added.ts");
+		await git("add", "added.ts");
 		writeFileSync(join(root, "untracked.md"), "# note\n");
 
 		const anchor = await resolveRepoAnchor(root);

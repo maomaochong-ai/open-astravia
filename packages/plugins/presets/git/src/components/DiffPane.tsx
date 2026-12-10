@@ -1,6 +1,8 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { workingFileVersions } from "../git/fileVersions";
+import { basename } from "../git/paths";
 import { fileDiff } from "../git/run";
 import type { ChangeEntry, ChangeSection } from "../git/types";
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -8,10 +10,6 @@ import { SplitViewIcon, UnifiedViewIcon } from "./icons";
 import { PatchContent } from "./PatchContent";
 import { StatusBadge } from "./StatusBadge";
 
-function basename(path: string): string {
-	const i = path.lastIndexOf("/");
-	return i < 0 ? path : path.slice(i + 1);
-}
 
 /** Right-hand diff view for the selected change. Loads the patch and renders it. */
 /** 记住上次选择的 diff 版式，跨文件与跨会话保持一致。 */
@@ -34,6 +32,8 @@ export function DiffPane({
 	const [patch, setPatch] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	// git 判定为二进制时改用宿主文件预览：改后/改前两版都在时才给切换。
+	const binaryVersions = useMemo(() => workingFileVersions(root, entry, section), [root, entry, section]);
 
 	useEffect(() => {
 		let alive = true;
@@ -109,7 +109,7 @@ export function DiffPane({
 					(patch.trim().length === 0 ? (
 						<div className="px-3 py-2 text-[12px] text-muted-foreground">{t("diff.empty")}</div>
 					) : (
-						<PatchContent patch={patch} diffStyle={diffStyle} virtualize />
+						<PatchContent patch={patch} diffStyle={diffStyle} virtualize binaryVersions={binaryVersions} />
 					))}
 			</div>
 		</div>

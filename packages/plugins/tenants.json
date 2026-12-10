@@ -18,7 +18,8 @@
         "comfyui-media-provider",
         "content-creation",
         "browser",
-        "open-in-app"
+        "open-in-app",
+        "prompt-optimize"
       ]
     },
     "production": {
@@ -37,7 +38,8 @@
         "comfyui-media-provider",
         "content-creation",
         "browser",
-        "open-in-app"
+        "open-in-app",
+        "prompt-optimize"
       ]
     }
   }

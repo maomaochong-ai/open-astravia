@@ -129,7 +129,11 @@ describe("ComfyUI media provider", () => {
 			uploadInputMock(inputId, request);
 			return response({ name: "input.png", subfolder: "uploads" }) as PluginMediaTransferResponse<T>;
 		};
-		const context: PluginMediaProviderHandlerContext = { invocationId: "invocation-1", uploadInput };
+		const context: PluginMediaProviderHandlerContext = {
+			invocationId: "invocation-1",
+			readInput: async () => ({ mimeType: "image/png", data: new Uint8Array() }),
+			uploadInput,
+		};
 		const provider = createComfyUiProvider(ctx);
 		expect(provider.capabilities[0]).toMatchObject({
 			modes: ["text-to-video", "image-to-video", "reference-to-video"],
@@ -238,7 +242,11 @@ describe("ComfyUI media provider", () => {
 				durationSeconds: 5,
 				inputs: [],
 			},
-			{ invocationId: "invocation-text", uploadInput },
+			{
+				invocationId: "invocation-text",
+				readInput: async () => ({ mimeType: "image/png", data: new Uint8Array() }),
+				uploadInput: uploadInput as PluginMediaProviderHandlerContext["uploadInput"],
+			},
 		)).resolves.toEqual({ id: "text-job", status: "queued" });
 
 		expect(uploadInput).not.toHaveBeenCalled();
@@ -267,7 +275,11 @@ describe("ComfyUI media provider", () => {
 					resolution: "8k",
 					inputs: [],
 				},
-				{ invocationId: "invalid-resolution", uploadInput },
+				{
+					invocationId: "invalid-resolution",
+					readInput: async () => ({ mimeType: "image/png", data: new Uint8Array() }),
+					uploadInput: uploadInput as PluginMediaProviderHandlerContext["uploadInput"],
+				},
 			),
 		).resolves.toMatchObject({
 			status: "failed",

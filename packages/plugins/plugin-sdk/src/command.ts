@@ -5,6 +5,13 @@ export interface PluginCommandRunOptions {
 	env?: Record<string, string>;
 	/** Hard timeout in ms; the host clamps to its own maximum. */
 	timeoutMs?: number;
+	/**
+	 * How `stdout` is decoded. `"utf8"` (default) suits text; `"base64"` returns
+	 * the raw bytes base64-encoded, for binary output such as `git cat-file blob`,
+	 * which UTF-8 decoding would corrupt. `stderr` is always UTF-8.
+	 * Plugin API `^2.17.0`; older hosts ignore it and return UTF-8.
+	 */
+	stdoutEncoding?: "utf8" | "base64";
 }
 
 export interface PluginCommandRunResult {

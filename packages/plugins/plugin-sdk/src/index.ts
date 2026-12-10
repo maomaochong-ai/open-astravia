@@ -90,6 +90,8 @@ export type {
 	PluginCaptureRegion,
 	PluginOpenActivityTabOptions,
 	PluginPromptDecoration,
+	PluginComposerButtonContext,
+	PluginComposerButtonContribution,
 	PluginInputActionContribution,
 	PluginNewSessionContext,
 	PluginNewSessionContextActivation,

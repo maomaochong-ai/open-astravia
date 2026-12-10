@@ -56,25 +56,27 @@ export function GitTurnCard(): JSX.Element | null {
 		}
 	}, [t]);
 
-	const kept = review ? review.files.filter((file) => !review.reverted.has(file.path)) : [];
+	const kept = review ? review.files.filter((file) => !review.reverted.has(file.path) && !file.skipped) : [];
+	// 非 Git 目录的快照存在影子仓库里：能审阅、能撤回，但没有可提交的仓库。
+	const repoRoot = review?.repo.kind === "repo" ? review.repo.root : null;
 
 	const commitThisTurn = useCallback((): void => {
-		if (!review || committing || kept.length === 0) return;
+		if (!repoRoot || committing || kept.length === 0) return;
 		const paths = touchedPaths(kept);
 		void (async () => {
 			try {
-				const groups = parseStatus(await statusPorcelain(review.root));
+				const groups = parseStatus(await statusPorcelain(repoRoot));
 				// 暂存区里已经躺着别的文件：直接提交会把它们一起带走，违背原子提交。
 				if (groups.staged.length > 0) {
-					setAskMixed({ root: review.root, paths });
+					setAskMixed({ root: repoRoot, paths });
 					return;
 				}
-				await stageAndCommit(review.root, paths, false);
+				await stageAndCommit(repoRoot, paths, false);
 			} catch (error) {
 				notifyError(t("turnCard.commitFailed"), error);
 			}
 		})();
-	}, [review, committing, kept, stageAndCommit, t]);
+	}, [repoRoot, committing, kept, stageAndCommit, t]);
 
 	if (!review || !cwd) return null;
 
@@ -154,15 +156,17 @@ export function GitTurnCard(): JSX.Element | null {
 						{t("turnCard.revertAll")}
 					</button>
 				)}
-				<button
-					type="button"
-					disabled={committing || allReverted}
-					onClick={commitThisTurn}
-					className={`${FOOTER_BUTTON} ml-auto text-sky-500 hover:bg-sky-500/10 hover:text-sky-400`}
-				>
-					<CommitIcon className="h-3.5 w-3.5" />
-					{t("turnCard.commitTurn")}
-				</button>
+				{repoRoot ? (
+					<button
+						type="button"
+						disabled={committing || allReverted}
+						onClick={commitThisTurn}
+						className={`${FOOTER_BUTTON} ml-auto text-sky-500 hover:bg-sky-500/10 hover:text-sky-400`}
+					>
+						<CommitIcon className="h-3.5 w-3.5" />
+						{t("turnCard.commitTurn")}
+					</button>
+				) : null}
 			</div>
 
 			{files.dialog}

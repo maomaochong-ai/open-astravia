@@ -1,21 +1,17 @@
 import type { ConversationEvent } from "@astravia-org/plugin-sdk";
-import { resolveRepoRoot } from "./run";
-import { emitRefreshSignal, turnReviewSlot } from "./runtime";
+import { emitRefreshSignal, reviewStateKey, turnReviewSlot } from "./runtime";
+import { loadSettings, onSettingsChanged, type TurnReviewScope } from "./settings";
+import { forgetShadowRepo, resolveSnapshotRepo, ShadowRepoDisabled, type SnapshotRepo } from "./snapshotRepo";
 import type { TurnFileChange } from "./turnSnapshot";
-import { applyTreeToPaths, diffSnapshots, pathsChangedSince, snapshotWorktree, touchedPaths } from "./turnSnapshot";
+import {
+	applyTreeToPaths,
+	diffSnapshots,
+	pathsChangedSince,
+	releaseSnapshots,
+	snapshotWorktree,
+	touchedPaths,
+} from "./turnSnapshot";
 import { loadSavedReviews, saveReviews } from "./turnReviewStore";
-
-/**
- * 仓库根目录在 Map 里的键。
- *
- * 同一个目录可能以两种写法到达这里：会话给的 `C:\\repo`（反斜杠）与 git
- * `rev-parse --show-toplevel` 回的 `C:/repo`（正斜杠）。两者是同一个仓库，
- * 用原字符串做键会让写入与读取落在两个槽上（表现为「本轮改了什么」永远是空的）。
- * 只归一化分隔符，不改大小写：大小写敏感的文件系统上后者是不同目录。
- */
-function reviewKey(cwd: string): string {
-	return cwd.replace(/\\/g, "/");
-}
 
 /**
  * What the last agent turn changed in a working directory, and what the user is
@@ -49,7 +45,8 @@ export interface ReviewComment {
 
 export interface TurnReview {
 	cwd: string;
-	root: string;
+	/** 快照存在哪里：项目自己的 Git 仓库，或者数据目录里的影子仓库。 */
+	repo: SnapshotRepo;
 	/** Snapshot tree from before the turn. */
 	before: string;
 	/** Snapshot tree from after the turn. */
@@ -65,7 +62,7 @@ export interface TurnReview {
 }
 
 interface Snapshot {
-	root: string;
+	repo: SnapshotRepo;
 	tree: string;
 }
 
@@ -91,6 +88,17 @@ interface ReviewState {
 	/** Tail of the save chain, so two saves never interleave their read-modify-write. */
 	saving: Promise<void>;
 	hydration: Promise<void> | null;
+	/** Where turns are snapshotted, from the settings page. */
+	scope: TurnReviewScope;
+	/** Settles once the saved scope is known; snapshots wait for it so an "off" is never missed. */
+	scopeLoaded: Promise<void>;
+	/**
+	 * 只因当前设置把这类目录排除掉而收起的审阅（按 cwd 键）。
+	 *
+	 * 它们仍然是「上一轮」的审阅，只是刚才按设置不显示。把设置改回来时应当直接把卡片
+	 * 放回去，而不是等下一轮——否则用户看到的就是「改成仅 Git 仓库再改回来，卡片没了」。
+	 */
+	hidden: Map<string, TurnReview>;
 }
 
 function state(): ReviewState {
@@ -107,6 +115,9 @@ function state(): ReviewState {
 		saveTimer: null,
 		saving: Promise.resolve(),
 		hydration: null,
+		scope: "all",
+		scopeLoaded: Promise.resolve(),
+		hidden: new Map(),
 	}));
 }
 
@@ -123,27 +134,41 @@ function scheduleSave(): void {
 
 function publish(cwd: string, review: TurnReview | null): void {
 	const s = state();
+	const key = reviewStateKey(cwd);
 	// Marked even when there was nothing to clear: a turn that started here must
 	// not have an older saved review resurrected under it by a late hydration.
-	s.changedAt.set(reviewKey(cwd), Date.now());
-	if (review) s.reviews.set(reviewKey(cwd), review);
-	else if (!s.reviews.delete(reviewKey(cwd))) return;
+	s.changedAt.set(key, Date.now());
+	if (review) {
+		// 新的一轮顶替旧的：藏起来的旧审阅再放回去就是错的。
+		s.hidden.delete(key);
+		s.reviews.set(key, review);
+	} else if (!s.reviews.delete(key)) return;
 	scheduleSave();
 	for (const listener of s.listeners) listener();
 }
 
+/** 这个来源的审阅在当前设置下还该不该存在。 */
+function allowedIn(scope: TurnReviewScope, repo: SnapshotRepo): boolean {
+	return scope === "all" || (scope === "git" && repo.kind === "repo");
+}
+
 /**
- * Read saved reviews back (once per process; wired from `activate`). A directory
- * whose review already changed in this process keeps the newer state.
+ * Read saved reviews back (once per process; wired from `activate`), then follow
+ * the settings page. A directory whose review already changed in this process
+ * keeps the newer state.
  */
 export function hydrateTurnReviews(): Promise<void> {
 	const s = state();
 	if (!s.hydration) {
-		s.hydration = loadSavedReviews().then((saved) => {
+		// 先拿到设置再看盘：设置里的「关闭」必须比分恢复更早生效。
+		s.scopeLoaded = loadSettings().then((settings) => setTurnReviewScope(settings.turnReview));
+		onSettingsChanged((settings) => setTurnReviewScope(settings.turnReview));
+		s.hydration = Promise.all([loadSavedReviews(), s.scopeLoaded]).then(([saved]) => {
 			let added = false;
 			for (const [cwd, review] of saved) {
-				if (s.changedAt.has(reviewKey(cwd)) || s.reviews.has(reviewKey(cwd))) continue;
-				s.reviews.set(reviewKey(cwd), review);
+				const key = reviewStateKey(cwd);
+				if (s.changedAt.has(key) || s.reviews.has(key) || !allowedIn(s.scope, review.repo)) continue;
+				s.reviews.set(key, review);
 				added = true;
 				for (const comment of review.comments) {
 					const n = Number(/^c(\d+)$/.exec(comment.id)?.[1]);
@@ -169,13 +194,60 @@ export async function flushTurnReviewSaves(): Promise<void> {
 	await s.saving;
 }
 
+/**
+ * Test hook：等已经排队的快照与写盘全部结束。
+ *
+ * 快照是后台工作（`lastKnown` 里挂着 promise）。测试拆夹具目录时如果还有 git 子进程在
+ * 读写那个目录，Windows 会报 `EBUSY: resource busy or locked`——那不是用例失败。
+ * 等完再删，就没有这个窗口；真泄漏了仍然会红。
+ */
+export async function settleTurnReviews(): Promise<void> {
+	const s = state();
+	const queued = [...s.lastKnown.values(), ...(s.pending ? [s.pending.before] : [])];
+	await Promise.all(queued.map((pending) => pending.catch(() => null)));
+	await flushTurnReviewSaves();
+}
+
 function update(cwd: string, change: (review: TurnReview) => TurnReview): void {
-	const current = state().reviews.get(reviewKey(cwd));
+	const current = state().reviews.get(reviewStateKey(cwd));
 	if (current) publish(cwd, change(current));
 }
 
 export function getTurnReview(cwd: string | null | undefined): TurnReview | null {
-	return cwd ? (state().reviews.get(reviewKey(cwd)) ?? null) : null;
+	return cwd ? (state().reviews.get(reviewStateKey(cwd)) ?? null) : null;
+}
+
+/**
+ * Follow the settings page: snapshot every directory, Git repositories only, or
+ * nothing. Reviews the new scope no longer covers disappear at once, together
+ * with the baselines they would have been compared against.
+ */
+export function setTurnReviewScope(scope: TurnReviewScope): void {
+	const s = state();
+	s.scope = scope;
+	for (const [key, review] of [...s.reviews]) {
+		if (allowedIn(scope, review.repo)) continue;
+		// 只是不显示，不丢：同一次设置改回来时它要能原样回来。
+		s.hidden.set(key, review);
+		s.lastKnown.delete(key);
+		publish(key, null);
+	}
+	// 放宽作用范围：把因设置收起的审阅放回去。已有更新的审阅占着同一个 cwd 时不恢复
+	// （那一轮已经过去了）。基线不在这里提前取：下一轮 `turn-start` 没有基线时会自己
+	// 拍一份，那就是它该比的起点；在这里多拍一份只是白扫一遍磁盘。
+	let restored = false;
+	for (const [key, review] of [...s.hidden]) {
+		if (!allowedIn(scope, review.repo)) continue;
+		s.hidden.delete(key);
+		if (s.reviews.has(key)) continue;
+		s.reviews.set(key, review);
+		restored = true;
+	}
+	if (scope === "off") s.lastKnown.clear();
+	if (restored) {
+		scheduleSave();
+		for (const listener of s.listeners) listener();
+	}
 }
 
 /** Subscribe to review changes (for `useSyncExternalStore`). */
@@ -186,49 +258,66 @@ export function subscribeTurnReviews(listener: () => void): () => void {
 }
 
 async function takeSnapshot(cwd: string): Promise<Snapshot | null> {
+	const s = state();
+	// 设置里的「关闭 / 仅 Git 仓库」在取样这一步生效：没有基线就没有卡片，
+	// 也省掉一次全量读盘。
+	await s.scopeLoaded;
+	if (s.scope === "off") return null;
 	try {
-		const root = await resolveRepoRoot(cwd);
-		if (!root) return null;
-		return { root, tree: await snapshotWorktree(root) };
+		const repo = await resolveSnapshotRepo(cwd, { allowShadow: s.scope === "all" });
+		if (!repo) return null;
+		return { repo, tree: await snapshotWorktree(repo) };
 	} catch {
 		// Snapshots are best effort: a failure costs the review of one turn, never the turn.
+		// 影子仓库可能刚在「设置 → 存储空间」里被删掉：下一轮重新打开它，而不是一直失败。
+		forgetShadowRepo(cwd);
 		return null;
 	}
 }
 
 async function finishTurn(cwd: string, beforePromise: Promise<Snapshot | null>): Promise<void> {
 	const afterPromise = takeSnapshot(cwd);
-	state().lastKnown.set(cwd, afterPromise);
+	state().lastKnown.set(reviewStateKey(cwd), afterPromise);
 	const [before, after] = await Promise.all([beforePromise, afterPromise]);
 	// A newer turn has started meanwhile; its own end will publish.
 	if (state().pending?.cwd === cwd) return;
-	if (!before || !after || before.root !== after.root) {
+	if (!before || !after || !sameRepo(before.repo, after.repo)) {
 		publish(cwd, null);
 		return;
 	}
 	let files: TurnFileChange[];
 	try {
-		files = await diffSnapshots(after.root, before.tree, after.tree);
+		files = await diffSnapshots(after.repo, before.tree, after.tree);
 	} catch {
 		files = [];
 	}
 	if (state().pending?.cwd === cwd) return;
-	if (files.length === 0) {
+	// Prune before publishing: past the size cap the store is switched off and these
+	// very trees are dropped, and a card that cannot show or revert anything must not appear.
+	// A shadow store serves one directory, whose only review is the one being replaced.
+	const kept = await releaseSnapshots(after.repo, [before.tree, after.tree]).catch(() => true);
+	if (state().pending?.cwd === cwd) return;
+	if (files.length === 0 || !kept) {
 		publish(cwd, null);
-		return;
+	} else {
+		publish(cwd, {
+			cwd,
+			repo: after.repo,
+			before: before.tree,
+			after: after.tree,
+			files,
+			additions: files.reduce((sum, f) => sum + f.additions, 0),
+			deletions: files.reduce((sum, f) => sum + f.deletions, 0),
+			reverted: new Set(),
+			comments: [],
+			note: "",
+		});
 	}
-	publish(cwd, {
-		cwd,
-		root: after.root,
-		before: before.tree,
-		after: after.tree,
-		files,
-		additions: files.reduce((sum, f) => sum + f.additions, 0),
-		deletions: files.reduce((sum, f) => sum + f.deletions, 0),
-		reverted: new Set(),
-		comments: [],
-		note: "",
-	});
+}
+
+/** 影子仓库的位置由它的根推出，所以 kind + root 就能确定一个存储。 */
+function sameRepo(a: SnapshotRepo, b: SnapshotRepo): boolean {
+	return a.kind === b.kind && a.root === b.root;
 }
 
 /**
@@ -242,9 +331,9 @@ export function handleConversationEvent(event: ConversationEvent): Promise<void>
 		s.activeCwd = cwd;
 		// Prime the private index for this directory so the turn-start snapshot is
 		// a stat sweep rather than a full hash of the repository.
-		if (cwd && !s.lastKnown.has(cwd)) {
+		if (cwd && !s.lastKnown.has(reviewStateKey(cwd))) {
 			const snap = takeSnapshot(cwd);
-			s.lastKnown.set(cwd, snap);
+			s.lastKnown.set(reviewStateKey(cwd), snap);
 			return snap.then(() => undefined);
 		}
 		return Promise.resolve();
@@ -263,10 +352,10 @@ export function handleConversationEvent(event: ConversationEvent): Promise<void>
 		s.pending = null;
 		const cwd = pending?.cwd ?? s.activeCwd;
 		if (!cwd) return Promise.resolve();
-		const before = pending?.before ?? s.lastKnown.get(cwd);
+		const before = pending?.before ?? s.lastKnown.get(reviewStateKey(cwd));
 		if (!before) {
 			// Never saw this directory before: this end becomes the next turn's baseline.
-			s.lastKnown.set(cwd, takeSnapshot(cwd));
+			s.lastKnown.set(reviewStateKey(cwd), takeSnapshot(cwd));
 			return Promise.resolve();
 		}
 		return finishTurn(cwd, before);
@@ -293,17 +382,24 @@ export async function applyTurnFiles(
 	const review = getTurnReview(cwd);
 	if (!review) return { status: "done" };
 	const wanted = new Set(paths);
+	// 影子快照没收进来的大文件没有可回写的内容：既不撤回也不恢复。
 	const changes = review.files.filter(
-		(file) => wanted.has(file.path) && review.reverted.has(file.path) === (direction === "restore"),
+		(file) => wanted.has(file.path) && !file.skipped && review.reverted.has(file.path) === (direction === "restore"),
 	);
 	if (changes.length === 0) return { status: "done" };
 	const touched = touchedPaths(changes);
 	const [expected, target] = direction === "revert" ? [review.after, review.before] : [review.before, review.after];
-	if (!force) {
-		const edited = await pathsChangedSince(review.root, expected, touched);
-		if (edited.length > 0) return { status: "conflict", paths: edited };
+	try {
+		if (!force) {
+			const edited = await pathsChangedSince(review.repo, expected, touched);
+			if (edited.length > 0) return { status: "conflict", paths: edited };
+		}
+		await applyTreeToPaths(review.repo, target, touched);
+	} catch (error) {
+		// 这份审阅背后的快照随存储一起被清掉了：没有可审的东西了。
+		if (error instanceof ShadowRepoDisabled) publish(cwd, null);
+		throw error;
 	}
-	await applyTreeToPaths(review.root, target, touched);
 	update(cwd, (current) => {
 		const reverted = new Set(current.reverted);
 		for (const change of changes) {
@@ -343,14 +439,15 @@ export function clearReviewFeedback(cwd: string): void {
  */
 export function requestReview(cwd: string, path: string | null = null): void {
 	const s = state();
-	s.pendingRequest = { cwd, path };
+	// 存归一化后的键：请求来自 turn 卡的会话 cwd，领取来自面板的 cwd，两者可能只差分隔符。
+	s.pendingRequest = { cwd: reviewStateKey(cwd), path };
 	for (const listener of s.reviewRequests) listener();
 }
 
 /** Claim a parked request for `cwd`; `undefined` when there is none. */
 export function takeReviewRequest(cwd: string | null | undefined): { path: string | null } | undefined {
 	const s = state();
-	if (!cwd || s.pendingRequest?.cwd !== cwd) return undefined;
+	if (!cwd || s.pendingRequest?.cwd !== reviewStateKey(cwd)) return undefined;
 	const { path } = s.pendingRequest;
 	s.pendingRequest = null;
 	return { path };
@@ -372,6 +469,9 @@ export function resetTurnReviews(): void {
 	s.activeCwd = null;
 	s.changedAt.clear();
 	s.hydration = null;
+	s.scope = "all";
+	s.scopeLoaded = Promise.resolve();
+	s.hidden.clear();
 	if (s.saveTimer !== null) clearTimeout(s.saveTimer);
 	s.saveTimer = null;
 	for (const listener of s.listeners) listener();
