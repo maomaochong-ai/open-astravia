@@ -94,9 +94,6 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	],
 	["packages/ui/src/dropdown-menu.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
 	["packages/theme-ui/src/chat/ModelSelectorView.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
-	["packages/theme-ui/src/chat/ModelConfiguration.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
-	["packages/theme-ui/src/chat/InlineModelPicker.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
-	["packages/theme-ui/src/chat/ReasoningStepSlider.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
 	[
 		"packages/theme-ui/src/overlays/UpdateCheckerView.tsx",
 		desktopTests("src/renderer/shared/components/UpdateChecker.test.tsx"),
