@@ -45,6 +45,22 @@ describe("context composition report", () => {
 		]);
 	});
 
+	it("counts characters by code point so emoji count once", async () => {
+		const report = await buildContextCompositionReport(
+			{
+				callId: "call-1",
+				snapshotId: "snapshot-1",
+				createdAt: 1,
+				model,
+				sections: [instructionSection({ id: "emoji", source: { owner: "core", id: "emoji" }, content: "a🙂b" })],
+			},
+			new HeuristicTokenEstimator(),
+		);
+
+		// "a🙂b" 是 3 个 code point、4 个 UTF-16 单元；报告里的 characters 跟以前一样按 code point 计。
+		expect(report.sections[0]?.characters).toBe(3);
+	});
+
 	it.each([
 		[[2, null], { tokens: null, knownTokens: 2, coverage: "partial" }],
 		[[null, null], { tokens: null, knownTokens: 0, coverage: "none" }],

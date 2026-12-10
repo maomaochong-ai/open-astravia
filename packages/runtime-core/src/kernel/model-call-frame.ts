@@ -195,10 +195,20 @@ function createModelCallFrame(
 		.sort(compareInstruction)
 		.map(freezeInstruction);
 	const tools = orderTools(uniqueValues("tool", toolValues, ({ name }) => name)).map(freezeTool);
+	const listed: RuntimeToolDefinition[] = [];
+	const unlisted: RuntimeToolDefinition[] = [];
+	for (const tool of tools) {
+		// 「不下发」只对 provider 生效，工具本体仍然可执行；两边同名必然是一处配置错。
+		if (tool.unlisted === true) unlisted.push(tool);
+		else listed.push(tool);
+	}
 
 	return Object.freeze({
 		instructions: Object.freeze(instructions),
-		tools: new ImmutableReadonlyMap(tools.map((tool) => [tool.name, tool])),
+		tools: new ImmutableReadonlyMap(listed.map((tool) => [tool.name, tool])),
+		...(unlisted.length > 0
+			? { unlistedTools: new ImmutableReadonlyMap(unlisted.map((tool) => [tool.name, tool])) }
+			: {}),
 		...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
 		contextCompositionSections: contextCompositionSections
 			? Object.freeze(

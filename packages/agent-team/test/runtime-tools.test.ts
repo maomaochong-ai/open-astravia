@@ -88,6 +88,56 @@ describe("team task runtime tools", () => {
 		]);
 	});
 
+	it("tells the model only what it needs to decide, and keeps the full snapshot in details", async () => {
+		const task = snapshot("queued");
+		const port = {
+			delegateTask: vi.fn().mockResolvedValue({
+				...task,
+				workItem: { ...task.workItem, objective: "Build\nthe whole thing" },
+			}),
+		} as unknown as TeamTaskControlPort;
+
+		const result = await createTeamDelegateTaskTool(port).execute({
+			sessionId: "leader-runtime",
+			turnId: "turn",
+			toolCallId: "call",
+			signal: new AbortController().signal,
+			input: { requestId: "build", target: "member", objective: "Build" },
+		});
+
+		const text = result.content[0] as { type: string; text: string };
+		const forModel = JSON.parse(text.text) as Record<string, unknown>;
+		expect(forModel).toEqual({
+			teamTaskId: "work:task:member",
+			status: "queued",
+			assignedTo: "member",
+			title: "Build",
+		});
+		// 完整快照仍然給界面与审计。
+		expect(result.details).toMatchObject({ workItem: { requestTurnId: "task", createdAt: 1 } });
+	});
+
+	it("summarizes wait results the same way", async () => {
+		const task = snapshot("completed");
+		const port = {
+			waitTasks: vi.fn().mockResolvedValue({ reason: "state-changed", tasks: [task] }),
+		} as unknown as TeamTaskControlPort;
+
+		const result = await createTeamWaitTasksTool(port).execute({
+			sessionId: "leader-runtime",
+			turnId: "turn",
+			toolCallId: "call",
+			signal: new AbortController().signal,
+			input: { teamTaskIds: [task.teamTaskId], timeoutMs: 0 },
+		});
+
+		const text = result.content[0] as { type: string; text: string };
+		expect(JSON.parse(text.text)).toEqual({
+			reason: "state-changed",
+			tasks: [{ teamTaskId: "work:task:member", status: "completed", assignedTo: "member", title: "Build" }],
+		});
+	});
+
 	it("documents non-blocking Team semantics and the subagent boundary", () => {
 		const port = {} as TeamTaskControlPort;
 		expect(createTeamDelegateTaskTool(port).description).toContain("without waiting");

@@ -32,6 +32,7 @@ import { FileConversationOwnershipManager } from "./conversation-ownership-lease
 import { FileConversationRepository } from "./file-conversation-repository.js";
 import type { HistoryParseRequest, HistoryParseRequestPayload, HistoryParseResponse } from "./history-parse-worker.js";
 import { nodeErrorCode } from "./node-error-code.js";
+import type { SessionInfoIndexPort } from "./session-info-index.js";
 
 const CONVERSATION_FILE_SUFFIX = ".conversation.jsonl";
 /** 与 renderer 的 NO_MESSAGES_SENTINEL 同值：那里靠它判定“还没取到可用标题”。 */
@@ -278,6 +279,11 @@ export function clearSessionHistoryCache(): void {
 	historyCache.clear();
 	historyCacheBytes = 0;
 }
+
+/** 测试与诊断用：清空列表摘要的内存缓存，用来验证摘要真的走了落盘索引。 */
+export function clearSessionListSummaryCache(): void {
+	sessionInfoCache.clear();
+}
 interface CachedSessionHeader {
 	readonly size: number;
 	readonly mtimeMs: number;
@@ -298,6 +304,8 @@ export interface FileConversationRuntimeSessionCatalogOptions {
 	readonly roots?: readonly RuntimeConversationSessionRoot[];
 	readonly ownershipManager?: ConversationOwnershipManager;
 	readonly artifactCleaner?: ConversationSessionArtifactCleaner;
+	/** 跨进程复用列表摘要（见 session-info-index）；宿主不提供时行为与以前完全一致。 */
+	readonly sessionInfoIndex?: SessionInfoIndexPort;
 }
 
 export interface ConversationSessionArtifactCleaner {
@@ -309,11 +317,13 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 	private readonly roots: readonly RuntimeConversationSessionRoot[];
 	private readonly ownershipManager: ConversationOwnershipManager;
 	private readonly artifactCleaner: ConversationSessionArtifactCleaner | undefined;
+	private readonly sessionInfoIndex: SessionInfoIndexPort | undefined;
 
 	constructor(options: FileConversationRuntimeSessionCatalogOptions = {}) {
 		this.roots = options.roots ?? [];
 		this.ownershipManager = options.ownershipManager ?? new FileConversationOwnershipManager();
 		this.artifactCleaner = options.artifactCleaner;
+		this.sessionInfoIndex = options.sessionInfoIndex;
 	}
 
 	/**
@@ -389,6 +399,7 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 			await rm(`${path}.queue.json`, { force: true });
 			await rm(path, { force: true });
 			forgetSessionCaches(path);
+			this.sessionInfoIndex?.forget(path);
 		} finally {
 			await releaseFileLock?.();
 			await lease.release();
@@ -409,7 +420,7 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 				.map(async (entry) => {
 					const sessionPath = join(sessionDir, entry.name);
 					try {
-						return await readListedSessionHistoryInfo(sessionPath, cwd);
+						return await readListedSessionHistoryInfo(sessionPath, cwd, this.sessionInfoIndex);
 					} catch (error) {
 						// 文件真的没了才是删除了。其它失败（比如另一写入者正在替换/追写，这一趟读不出完整文件）
 						// 只是暂时读不到：返回上一次的结果，否则会话会从侧栏凭空消失。
@@ -660,11 +671,15 @@ function forgetSessionCaches(path: string): void {
 	sessionHeaderCache.delete(path);
 }
 
-async function readListedSessionHistoryInfo(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo> {
+async function readListedSessionHistoryInfo(
+	sessionPath: string,
+	fallbackCwd: string,
+	sessionInfoIndex: SessionInfoIndexPort | undefined,
+): Promise<SessionHistoryInfo> {
 	const path = resolve(sessionPath);
 	const key = sessionInfoCacheKey(path, fallbackCwd);
 	const cached = sessionInfoCache.get(key);
-	let stats: { size: number; mtimeMs: number; birthtimeMs: number };
+	let stats: { size: number; mtimeMs: number; birthtimeMs: number; ino: number };
 	try {
 		stats = await stat(path);
 	} catch (error) {
@@ -673,31 +688,37 @@ async function readListedSessionHistoryInfo(sessionPath: string, fallbackCwd: st
 		throw error;
 	}
 	if (cached && cached.size === stats.size && cached.mtimeMs === stats.mtimeMs) return cached.info;
+	// 重启后内存缓存是空的，但摘要随大小与时间戳落了盘：命中就不必再读一遍文件。
+	const indexed = sessionInfoIndex?.lookup(key, stats);
+	if (indexed) {
+		rememberSessionInfo(key, stats, indexed);
+		return indexed;
+	}
+	const remember = (info: SessionHistoryInfo): SessionHistoryInfo => {
+		rememberSessionInfo(key, stats, info);
+		sessionInfoIndex?.remember(key, path, stats, info);
+		return info;
+	};
 	// 同一份文件已经被「打开会话」那条路解析过时，直接拿那份文档投影拼摘要：不再读一遍、解析一遍。
 	const projection = readCachedProjection(path);
 	if (projection) {
-		const info = sessionInfoFromDocument(
-			path,
-			projection.sessionId,
-			projection.document,
-			projection.history,
-			fallbackCwd,
-			stats,
+		return remember(
+			sessionInfoFromDocument(
+				path,
+				projection.sessionId,
+				projection.document,
+				projection.history,
+				fallbackCwd,
+				stats,
+			),
 		);
-		rememberSessionInfo(key, stats, info);
-		return info;
 	}
 	// 大会话整份解析要一秒以上：把它留在工作线程，否则侧栏每重列一次就把所有窗口卡一次。
 	if (stats.size >= HISTORY_WORKER_MIN_BYTES) {
 		const offThread = await readSessionInfoOffThread(path, fallbackCwd);
-		if (offThread) {
-			rememberSessionInfo(key, stats, offThread);
-			return offThread;
-		}
+		if (offThread) return remember(offThread);
 	}
-	const info = await readSessionHistoryInfo(path, fallbackCwd);
-	rememberSessionInfo(key, stats, info);
-	return info;
+	return remember(await readSessionHistoryInfo(path, fallbackCwd));
 }
 
 async function readSessionHistoryInfo(sessionPath: string, fallbackCwd: string): Promise<SessionHistoryInfo> {

@@ -16,6 +16,11 @@ export interface RuntimeSessionIdentity {
 	readonly sessionDirectory?: string;
 	readonly sessionPath?: string;
 	readonly parentSessionPath?: string;
+	/**
+	 * 分叉来源在**父会话**中的 entry id，命名空间属于父会话，不是本会话的文档节点 id。
+	 * 分叉写盘时若为避让事件编号冲突而改名（`fork-event-N`），该字段仍保持父会话原值；
+	 * 需要在本会话内定位该节点时必须自行做同样的映射，不能假定两处 id 一致。
+	 */
 	readonly parentEntryId?: string;
 }
 

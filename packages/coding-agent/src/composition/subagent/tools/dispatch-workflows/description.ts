@@ -18,5 +18,7 @@ export const DISPATCH_WORKFLOWS_TOOL_DESCRIPTION = [
 	"RESUME, don't re-dispatch: an interrupted workflow keeps its full context and todo progress.",
 	"To continue it, call followup_task(target: task_name, message: 'continue the remaining todos').",
 	"Only dispatch NEW workflows for NEW scopes — dispatching again resets nothing for interrupted ones",
-	"(their names stay reserved) and would duplicate work.",
+	"(their names stay reserved) and would duplicate work. A child inherits your capabilities but remains a",
+	"leaf worker: it cannot delegate further. After dispatching, do not sit in a wait loop — end your turn or",
+	"continue useful root work; completion arrives as a notification.",
 ].join("\n");

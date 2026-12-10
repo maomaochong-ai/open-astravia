@@ -181,10 +181,26 @@ function instructionsMatchContext(
 	);
 }
 
+/**
+ * 找出「本次用户输入」在上下文里的下标。
+ *
+ * 旧实现从尾部逐条 `stableJsonStringify` 再与输入比整个字符串：最坏是 O(历史条数 × 单条体积)，
+ * 而且把整段历史重新排序序列化一遍。实际上 `prepared()` 拿到的上下文里，这条消息就是同一个
+ * 对象引用（消息数组由会话状态直接拼出来），所以先按引用从尾部命中；引用对不上时才做有限次
+ *（只扫尾部）结构比较，不整段字符串化。
+ */
+const CURRENT_INPUT_SCAN_LIMIT = 32;
+
 function findCurrentInputIndex(messages: readonly Message[], input: Message | undefined): number {
 	if (!input) return -1;
-	const inputKey = stableJsonStringify(input);
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		if (messages[index] === input) return index;
+	}
+	// 引用不同（例如消息在进入上下文前被复制过）时回退到全量比较，但只扫尾部：
+	// 本次输入不可能是三十条以前的历史，有上限才能保证不会退化成 O(历史)。
+	const inputKey = stableJsonStringify(input);
+	const floor = Math.max(0, messages.length - CURRENT_INPUT_SCAN_LIMIT);
+	for (let index = messages.length - 1; index >= floor; index -= 1) {
 		if (stableJsonStringify(messages[index]) === inputKey) return index;
 	}
 	return -1;

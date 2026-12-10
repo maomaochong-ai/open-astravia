@@ -4,7 +4,8 @@ import {
 	type CodingAgentConfigurationValueResolver,
 	literalCodingAgentConfigurationValueResolver,
 } from "../../runtime-contracts/configuration-runtime.js";
-import { type ModelOverride, type ModelsConfig, ModelsConfigSchema } from "./model-config-schema.js";
+import type { LocalModelConfigIssue } from "../model-contracts.js";
+import { type ModelOverride, type ModelsConfig, ProviderModelConfigSchema } from "./model-config-schema.js";
 import { mergeCompat, type ProviderOverride } from "./model-merge.js";
 
 export interface LocalModelConfigResult {
@@ -14,6 +15,7 @@ export interface LocalModelConfigResult {
 	readonly apiKeys: ReadonlyMap<string, string>;
 	readonly providerNames: ReadonlySet<string>;
 	readonly error: string | undefined;
+	readonly issues: readonly LocalModelConfigIssue[];
 }
 
 export interface ModelConfigFileSource {
@@ -30,26 +32,63 @@ export function loadLocalModelConfig(
 	path: string | undefined,
 	fileSource: ModelConfigFileSource | undefined,
 	configurationValueResolver: CodingAgentConfigurationValueResolver = literalCodingAgentConfigurationValueResolver,
+	runtimeApiKey: (provider: string) => string | undefined = () => undefined,
 ): LocalModelConfigResult {
 	if (!path || !fileSource?.exists(path)) return emptyResult();
 	try {
 		const parsed: unknown = JSON.parse(fileSource.read(path));
 		stripRetiredFields(parsed);
-		if (!Value.Check(ModelsConfigSchema, parsed)) {
-			const errors = [...Value.Errors(ModelsConfigSchema, parsed)]
-				.map((error) => `  - ${error.path || "root"}: ${error.message}`)
-				.join("\n");
-			return emptyResult(`Invalid models.json schema:\n${errors || "Unknown schema error"}\n\nFile: ${path}`);
+		if (!isPlainObject(parsed)) {
+			const message = "Invalid models.json schema: root must be a JSON object.";
+			return emptyResult(`${message}\n\nFile: ${path}`, [{ scope: "file", message, filePath: path }]);
+		}
+		const rawProviders = parsed.providers;
+		if (!isPlainObject(rawProviders)) {
+			const message = 'Invalid models.json schema: "providers" must be an object.';
+			return emptyResult(`${message}\n\nFile: ${path}`, [{ scope: "file", message, filePath: path }]);
 		}
 
-		const config = parsed as ModelsConfig;
-		const validation = validateProviders(config);
-		const providers = Object.fromEntries(
-			Object.entries(config.providers).filter(
-				([name, provider]) => !validation.skip.has(name) && !provider.disabled,
-			),
-		);
-		const validConfig: ModelsConfig = { ...config, providers };
+		// 按服务商独立校验与加载：单条配置损坏只跳过自己，不连坐其他合法服务商；
+		// 显式停用的服务商不参与运行，跳过校验以避免历史脏数据制造噪音或误伤启用项。
+		const validProviders: ModelsConfig["providers"] = {};
+		const issues: LocalModelConfigIssue[] = [];
+		for (const [name, rawProvider] of Object.entries(rawProviders)) {
+			if (!isPlainObject(rawProvider)) {
+				issues.push({
+					scope: "provider",
+					provider: name,
+					message: "Expected provider configuration to be an object.",
+					filePath: path,
+				});
+				continue;
+			}
+			if (rawProvider.disabled === true) continue;
+			if (!Value.Check(ProviderModelConfigSchema, rawProvider)) {
+				const details = formatSchemaErrors(rawProvider);
+				issues.push({
+					scope: "provider",
+					provider: name,
+					message: details,
+					filePath: path,
+				});
+				continue;
+			}
+			const provider = rawProvider as ModelsConfig["providers"][string];
+			try {
+				validateProvider(name, provider);
+			} catch (error) {
+				issues.push({
+					scope: "provider",
+					provider: name,
+					message: error instanceof Error ? error.message : String(error),
+					filePath: path,
+				});
+				continue;
+			}
+			validProviders[name] = provider;
+		}
+
+		const validConfig: ModelsConfig = { providers: validProviders };
 		const overrides = new Map<string, ProviderOverride>();
 		const modelOverrides = new Map<string, ReadonlyMap<string, ModelOverride>>();
 		const apiKeys = new Map<string, string>();
@@ -67,10 +106,10 @@ export function loadLocalModelConfig(
 			}
 		}
 		const error =
-			validation.errors.length > 0
-				? `Some providers in models.json were skipped:\n${validation.errors.map((issue) => `  - ${issue}`).join("\n")}\n\nFile: ${path}`
+			issues.length > 0
+				? `Some providers in models.json were skipped:\n${issues.map((issue) => `  - ${formatIssueLine(issue)}`).join("\n")}\n\nFile: ${path}`
 				: undefined;
-		const parsedModels = parseModels(validConfig, configurationValueResolver);
+		const parsedModels = parseModels(validConfig, configurationValueResolver, runtimeApiKey);
 		return {
 			models: parsedModels.models,
 			overrides,
@@ -78,20 +117,22 @@ export function loadLocalModelConfig(
 			apiKeys,
 			providerNames: parsedModels.providerNames,
 			error,
+			issues,
 		};
 	} catch (error) {
 		if (error instanceof SyntaxError) {
-			return emptyResult(`Failed to parse models.json: ${error.message}\n\nFile: ${path}`);
+			const message = `Failed to parse models.json: ${error.message}`;
+			return emptyResult(`${message}\n\nFile: ${path}`, [{ scope: "file", message, filePath: path }]);
 		}
-		return emptyResult(
-			`Failed to load models.json: ${error instanceof Error ? error.message : String(error)}\n\nFile: ${path}`,
-		);
+		const message = `Failed to load models.json: ${error instanceof Error ? error.message : String(error)}`;
+		return emptyResult(`${message}\n\nFile: ${path}`, [{ scope: "file", message, filePath: path }]);
 	}
 }
 
 function parseModels(
 	config: ModelsConfig,
 	configurationValueResolver: CodingAgentConfigurationValueResolver,
+	runtimeApiKey: (provider: string) => string | undefined,
 ): { models: Model<Api>[]; providerNames: Set<string> } {
 	const models: Model<Api>[] = [];
 	const providerNames = new Set<string>();
@@ -105,8 +146,13 @@ function parseModels(
 			const providerHeaders = configurationValueResolver.resolveHeaders(provider.headers);
 			const modelHeaders = configurationValueResolver.resolveHeaders(definition.headers);
 			let headers = providerHeaders || modelHeaders ? { ...providerHeaders, ...modelHeaders } : undefined;
-			if (provider.authHeader && provider.apiKey) {
-				const key = configurationValueResolver.resolve(provider.apiKey);
+			if (provider.authHeader) {
+				// 与请求时取密钥的顺序一致：宿主注入的优先。桌面端把密钥迁进安全存储后
+				// models.json 里只剩 credentialRef，只认 provider.apiKey 会让认证头被静默跳过，
+				// 只认 Bearer 的中转网关就一直 401。
+				const key =
+					runtimeApiKey(providerName) ??
+					(provider.apiKey ? configurationValueResolver.resolve(provider.apiKey) : undefined);
 				if (key) headers = { ...headers, Authorization: `Bearer ${key}` };
 			}
 			models.push({
@@ -132,20 +178,6 @@ function parseModels(
 	return { models, providerNames };
 }
 
-function validateProviders(config: ModelsConfig): { skip: Set<string>; errors: string[] } {
-	const skip = new Set<string>();
-	const errors: string[] = [];
-	for (const [name, provider] of Object.entries(config.providers)) {
-		try {
-			validateProvider(name, provider);
-		} catch (error) {
-			errors.push(error instanceof Error ? error.message : String(error));
-			skip.add(name);
-		}
-	}
-	return { skip, errors };
-}
-
 function validateProvider(name: string, provider: ModelsConfig["providers"][string]): void {
 	const models = provider.models ?? [];
 	const hasModelOverrides = provider.modelOverrides && Object.keys(provider.modelOverrides).length > 0;
@@ -169,6 +201,27 @@ function validateProvider(name: string, provider: ModelsConfig["providers"][stri
 	}
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatSchemaErrors(rawProvider: Record<string, unknown>): string {
+	const details = [...Value.Errors(ProviderModelConfigSchema, rawProvider)]
+		.map((error) => {
+			const fieldPath = error.path ? error.path.replace(/^\//, "") : "provider";
+			return `${fieldPath}: ${error.message}`;
+		})
+		.filter((line, index, list) => list.indexOf(line) === index);
+	return details.length > 0 ? details.join("; ") : "Unknown schema error";
+}
+
+function formatIssueLine(issue: LocalModelConfigIssue): string {
+	if (issue.scope === "file") return issue.message;
+	return issue.message.startsWith(`Provider ${issue.provider}`)
+		? issue.message
+		: `Provider ${issue.provider}: ${issue.message}`;
+}
+
 function stripRetiredFields(value: unknown): void {
 	if (!value || typeof value !== "object") return;
 	const record = value as Record<string, unknown>;
@@ -176,7 +229,7 @@ function stripRetiredFields(value: unknown): void {
 	delete record.peripheralModelReasoningLevel;
 }
 
-function emptyResult(error?: string): LocalModelConfigResult {
+function emptyResult(error?: string, issues: readonly LocalModelConfigIssue[] = []): LocalModelConfigResult {
 	return {
 		models: [],
 		overrides: new Map(),
@@ -184,5 +237,6 @@ function emptyResult(error?: string): LocalModelConfigResult {
 		apiKeys: new Map(),
 		providerNames: new Set(),
 		error,
+		issues,
 	};
 }

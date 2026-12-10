@@ -31,7 +31,6 @@ export interface CreateTestResourcePackageRuntimeOptions {
 	readonly resourceAccess?: ResourceAccessPort;
 	readonly files?: ResourcePackageFilePort;
 	readonly managedSkillsDir?: string;
-	readonly includeAgentSkills?: boolean;
 	readonly registry?: ResourcePackageRegistryPort;
 	readonly environment?: ResourcePackageEnvironmentPort;
 }
@@ -52,7 +51,6 @@ export function createTestResourcePackageRuntime(
 		resourceAccess: options.resourceAccess ?? host.resourceAccess,
 		files: options.files ?? host.files,
 		managedSkillsDir: options.managedSkillsDir ?? getUserSkillsDir(),
-		includeAgentSkills: options.includeAgentSkills ?? true,
 		registry: options.registry ?? host.registry,
 		environment: options.environment ?? host.environment,
 	});
@@ -95,7 +93,7 @@ export function createTestSessionResourceRuntime(
 			agentDir,
 			settings,
 			resourceAccess,
-			includeAgentSkills: options.includeAgentSkills ?? true,
+			managedSkillsDir: options.skillLocations?.managedSkillsDir,
 		});
 	return createSessionResourceRuntime({
 		...options,

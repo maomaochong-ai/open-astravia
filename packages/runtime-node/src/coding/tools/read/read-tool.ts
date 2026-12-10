@@ -72,6 +72,11 @@ export interface ReadToolOptions {
 	readonly imageResizeOptions?: ImageResizeOptions;
 	readonly preserveFullText?: (absolutePath: string) => boolean;
 	readonly binaryContentHint?: (extension: string) => string | undefined;
+	/**
+	 * 直接读 PDF 的文本（文本层优先，扫不动走 OCR）。缺省时不提供：`read` 仍把 `.pdf`
+	 * 当二进制拒绝，并提示改用文档工具。
+	 */
+	readonly readPdf?: (absolutePath: string) => Promise<string | null>;
 	/** 路径在哪台机器上解析；缺省为本机。远端项目必须换掉，见 {@link ToolPathHost}。 */
 	readonly pathHost?: ToolPathHost;
 }
@@ -126,6 +131,7 @@ export function createReadTool(cwd: string, options: ReadToolOptions = {}): Runt
 	const imageResizeOptions = options.imageResizeOptions;
 	const preserveFullText = options.preserveFullText;
 	const binaryContentHint = options.binaryContentHint;
+	const readPdf = options.readPdf;
 
 	return {
 		name: "read",
@@ -161,7 +167,25 @@ export function createReadTool(cwd: string, options: ReadToolOptions = {}): Runt
 							: undefined;
 						let result: RuntimeToolResult;
 
-						if (mimeType) {
+						if (!mimeType && readPdf && extname(absolutePath).toLowerCase() === ".pdf") {
+							// PDF 优先走文本提取：文本层直接读，扫描页才渲染成图做 OCR。
+							const pdfText = await readPdf(absolutePath);
+							result =
+								pdfText === null
+									? await readText(
+											absolutePath,
+											path,
+											offset,
+											limit,
+											operations,
+											preserveFullText,
+											binaryContentHint,
+										)
+									: {
+											content: [{ type: "text", text: pdfText }],
+											details: { pdf: { path: path, absolutePath } },
+										};
+						} else if (mimeType) {
 							result = await readImage(
 								absolutePath,
 								mimeType,

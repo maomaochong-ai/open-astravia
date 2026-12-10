@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { McpCatalogCachePort } from "@astravia/runtime-mcp";
 import {
 	MCP_DEFAULT_PROTOCOL_VERSION,
 	type McpClientCapabilities,
@@ -13,6 +14,7 @@ import {
 	loadAstraviaCredentials,
 	McpOAuthProvider,
 } from "./auth/index.js";
+import { createFileMcpCatalogCache, defaultMcpCatalogCachePath } from "./catalog/index.js";
 import { createMcpClient } from "./client/index.js";
 import { FileMcpConfigSource } from "./config/index.js";
 
@@ -34,6 +36,10 @@ export interface NodeMcpSupervisorOptions {
 	readonly onDiagnostic?: (message: string) => void;
 	readonly interactionHandlers?: McpServerInteractionHandlers;
 	readonly clientCapabilities?: McpClientCapabilities;
+	/** 初始化不等握手：会话首帧不被 MCP 启动拖住（见 runtime-mcp 的 McpServerSupervisorOptions）。 */
+	readonly backgroundStart?: boolean;
+	/** 目录缓存：提供时 stdio server 先按上次结果以 idle 发布，首次调用才起进程。传 false 可关掉。 */
+	readonly catalogCache?: McpCatalogCachePort | false;
 }
 
 export interface NodeMcpSupervisorComposition {
@@ -63,6 +69,12 @@ export function createNodeMcpSupervisor(options: NodeMcpSupervisorOptions): Node
 						loadCredentials: () => loadAstraviaCredentials(options.agentDir),
 					}),
 		configSource,
+		backgroundStart: options.backgroundStart ?? false,
+		catalogCache:
+			options.catalogCache === false
+				? undefined
+				: (options.catalogCache ??
+					createFileMcpCatalogCache({ filePath: defaultMcpCatalogCachePath(options.agentDir) })),
 		clientFactory: (name, config, clientOptions) =>
 			clientFactory(name, config, {
 				...clientOptions,

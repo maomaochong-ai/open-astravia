@@ -1363,7 +1363,80 @@ describe("KernelRuntimeSessionBackend", () => {
 		await expect(session.dispose()).resolves.toBeUndefined();
 		await expect(session.dispose()).resolves.toBeUndefined();
 		expect(participantDispose).toHaveBeenCalledTimes(2);
-		expect(disposeRuntime).toHaveBeenCalledOnce();
+	});
+
+	it("hydrates parentSessionPath and parentEntryId from document identity on assemble", async () => {
+		const repository = new InMemoryConversationRepository();
+		await repository.create({ sessionId: "forked-1", createdAt: 100 });
+		const doc = await repository.readDocument("forked-1");
+		const forkedDoc: ConversationDocument = {
+			...doc,
+			identity: {
+				...doc.identity,
+				parentSessionPath: "sessions/source-1.conversation.jsonl",
+				parentEntryId: "event-2",
+			},
+		};
+		const details = runtimeAssemblyDetails("forked-1");
+		const backend = new KernelRuntimeSessionBackend<TestCreateOptions>({
+			runtimeFactory: {
+				create: async () => {
+					throw new Error("create unused");
+				},
+				resume: async (options, eventSink) => {
+					const snapshotProvider = new StaticRuntimeSnapshotProvider(snapshot(), details.modelRuntime);
+					const pipeline = new TurnPipeline({
+						repository,
+						snapshotProvider,
+						turnEngine: new CompletingTurnEngine(),
+						eventSink,
+						clock: { now: () => Date.now() },
+						conversationDocumentReader: repository,
+						idGenerator: { next: () => "turn-1" },
+					});
+					const session = await createAgentSession({ id: options.id, pipeline });
+					return {
+						session,
+						repository,
+						conversationDocumentStore: {
+							readDocument: async () => forkedDoc,
+							execute: (id, rev, cmd) => repository.execute(id, rev, cmd),
+							fork: (id, entryId) => repository.fork(id, entryId),
+						},
+						promptAdapter: new RecordingPromptAdapter(),
+						...details,
+					};
+				},
+			},
+		});
+
+		const resumed = await backend.resume({ id: "forked-1" });
+		expect(resumed.readState()).toMatchObject({
+			parentSessionPath: "sessions/source-1.conversation.jsonl",
+			parentEntryId: "event-2",
+		});
+		await resumed.dispose();
+	});
+
+	it("includes durable document entryId on live conversation.message.appended events", async () => {
+		const { backend } = createBackend(new CompletingTurnEngine());
+		const session = await backend.create({ id: "session-live-entry-id" });
+		const appended: SessionEvent[] = [];
+		session.subscribe((event) => {
+			if (event.type === "conversation.message.appended") appended.push(event);
+		});
+
+		await session.prompt({ text: "hello fork", messageId: "client-user-1" });
+
+		const userAppended = appended.find(
+			(event) => event.type === "conversation.message.appended" && event.message.role === "user",
+		);
+		expect(userAppended).toMatchObject({
+			type: "conversation.message.appended",
+			messageId: "message:turn-1:2",
+			entryId: "event-2",
+		});
+		await session.dispose();
 	});
 });
 

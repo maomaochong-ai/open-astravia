@@ -67,15 +67,14 @@ describe("Coding Agent Tool projection policy", () => {
 		const validateInput = projected?.validateInput;
 		if (!validateInput) throw new Error("Projected Tool is missing input validation");
 
-		expect(() => validateInput(input)).toThrow(
-			`Runtime Tool sample input rejected by projection coding-agent.call-description: ${expectedIssue}`,
-		);
+		expect(() => validateInput(input)).toThrow(`Validation failed for tool "sample": ${expectedIssue}`);
 		try {
 			validateInput(input);
 		} catch (error) {
 			expect(error).toBeInstanceOf(Error);
 			if (!(error instanceof Error)) return;
 			expect(error.message).not.toContain("private body");
+			expect(error.message).not.toContain("coding-agent.call-description");
 			expect(error.message).not.toContain("Received arguments");
 		}
 	});

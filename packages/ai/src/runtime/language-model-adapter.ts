@@ -9,6 +9,7 @@ import {
 	createAssistantMessage,
 	getAIErrorDetails,
 	isAIError,
+	toProtocolAssistantMessage,
 } from "../protocol/index.js";
 import type { ModelCapabilities } from "../protocol/model-capabilities.js";
 import type { Model, SimpleStreamOptions, StreamOptions } from "../types.js";
@@ -43,10 +44,11 @@ export function failLanguageModelStream<TApi extends Api>(
 	message?: AssistantMessage,
 ): void {
 	const failure = isAIError(error) ? getAIErrorDetails(error) : undefined;
-	const terminalMessage = message
+	const partial = message ? toProtocolAssistantMessage(message) : undefined;
+	const terminalMessage = partial
 		? failure === undefined
-			? message
-			: { ...message, failure }
+			? partial
+			: { ...partial, failure }
 		: createCompatibilityErrorMessage(model, error, reason);
 	stream.push({
 		type: "error",

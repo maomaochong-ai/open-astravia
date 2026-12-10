@@ -216,6 +216,8 @@ Content`,
 			const repoRootSkill = join(repoRoot, ".agents", "skills", "repo-root", "SKILL.md");
 			mkdirSync(join(repoRoot, ".agents", "skills", "repo-root"), { recursive: true });
 			writeFileSync(repoRootSkill, "---\nname: repo-root\ndescription: repo\n---\n");
+			const looseRootSkill = join(repoRoot, ".agents", "skills", "SKILL.md");
+			writeFileSync(looseRootSkill, "---\nname: loose\ndescription: loose root file\n---\n");
 
 			const nestedSkill = join(repoRoot, "packages", ".agents", "skills", "nested", "SKILL.md");
 			mkdirSync(join(repoRoot, "packages", ".agents", "skills", "nested"), { recursive: true });
@@ -231,6 +233,7 @@ Content`,
 			expect(result.skills.some((r) => r.path === repoRootSkill && r.enabled)).toBe(true);
 			expect(result.skills.some((r) => r.path === nestedSkill && r.enabled)).toBe(true);
 			expect(result.skills.some((r) => r.path === aboveRepoSkill)).toBe(false);
+			expect(result.skills.some((r) => r.path === looseRootSkill)).toBe(false);
 		});
 
 		it("should scan .agents/skills up to filesystem root when not in a git repo", async () => {
@@ -440,7 +443,7 @@ Content`,
 			expect(settings.packages?.[0]).toBe(expected);
 		});
 
-		it("should store project local packages relative to .astravia settings base", () => {
+		it("should store project local packages relative to .vetta settings base", () => {
 			const projectPkgDir = join(tempDir, "project-local-pkg");
 			mkdirSync(join(projectPkgDir, "extensions"), { recursive: true });
 			writeFileSync(join(projectPkgDir, "extensions", "index.ts"), "export default function() {}");
@@ -449,7 +452,7 @@ Content`,
 			expect(added).toBe(true);
 
 			const settings = settingsManager.getProjectSettings();
-			const rel = relative(join(tempDir, ".astravia"), projectPkgDir);
+			const rel = relative(join(tempDir, ".vetta"), projectPkgDir);
 			const expected = rel.startsWith(".") ? rel : `./${rel}`;
 			expect(settings.packages?.[0]).toBe(expected);
 		});

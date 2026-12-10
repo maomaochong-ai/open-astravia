@@ -11,6 +11,9 @@ import type {
 	McpServerStatus,
 	McpTool,
 } from "../protocol/index.js";
+import { isStdioServerConfig } from "../protocol/index.js";
+import type { McpCatalogCachePort } from "./catalog-cache.js";
+import { mcpServerConfigFingerprint } from "./catalog-cache.js";
 import type {
 	McpDynamicServerSet,
 	McpServerBinding,
@@ -20,6 +23,7 @@ import type {
 	McpServerSupervisorStats,
 	McpServerView,
 } from "./contracts.js";
+import { LazyMcpClient } from "./lazy-client.js";
 
 interface ManagedMcpServer {
 	name: string;
@@ -33,6 +37,10 @@ interface ManagedMcpServer {
 	pid?: number;
 	startedAt?: number;
 	activeLeases: number;
+	/** 惰性启动的代理句柄；进程真的起来后由 ensureStarted 填上真实客户端。 */
+	lazyClient?: LazyMcpClient;
+	/** 正在进行的惰性启动；并发调用合并到同一个 promise。 */
+	startPromise?: Promise<void>;
 	retired: boolean;
 	closePromise?: Promise<void>;
 	readonly unusedWaiters: Array<() => void>;
@@ -52,6 +60,18 @@ export interface McpServerSupervisorOptions {
 	readonly authRequiredErrorMatcher?: (error: unknown) => boolean;
 	/** Product-owned defaults. File config may override the same name. */
 	readonly builtinServers?: Readonly<Record<string, McpServerConfig>>;
+	/**
+	 * 初始化时不等待握手：把每个 server 的启动放到后台，`initialize()` 立即返回。
+	 *
+	 * 开会话时不再为了「MCP 全部就绪」把首帧拖住；各 server 自己是 `starting`，
+	 * 就绪后由现有的 refresh 路径把工具推上来。失败与鉴权仍走原有状态。
+	 */
+	readonly backgroundStart?: boolean;
+	/**
+	 * 目录缓存端口。提供时，stdio server 先按上次的 `listTools` 结果以 `idle` 发布，
+	 * 进程等到第一次真正调用才起；没有缓存或指纹不符时退回正常启动。
+	 */
+	readonly catalogCache?: McpCatalogCachePort;
 }
 
 const MCP_CANDIDATE_RETRY_BACKOFF_MS = 30_000;
@@ -73,6 +93,8 @@ export class McpServerSupervisor {
 	private readonly clientCapabilities?: McpClientCapabilities;
 	private readonly authRequiredErrorMatcher: (error: unknown) => boolean;
 	private enabled: boolean;
+	private readonly backgroundStart: boolean;
+	private readonly catalogCache: McpCatalogCachePort | undefined;
 	private readonly builtinServers = new Map<string, McpServerConfig>();
 	private dynamicServers = new Map<string, McpServerConfig>();
 	private dynamicSignature = "none";
@@ -90,6 +112,8 @@ export class McpServerSupervisor {
 		this.protocolVersion = options.protocolVersion;
 		this.clientInfo = options.clientInfo;
 		this.enabled = options.enabled ?? true;
+		this.backgroundStart = options.backgroundStart ?? false;
+		this.catalogCache = options.catalogCache;
 		this.debug = options.debug ?? false;
 		this.onDiagnostic = options.onDiagnostic;
 		this.interactionHandlers = options.interactionHandlers;
@@ -116,7 +140,20 @@ export class McpServerSupervisor {
 					this.log(`Skipping disabled server: ${name}`);
 					continue;
 				}
+				if (this.publishIdleFromCache(name, serverConfig)) {
+					this.log(`Server ${name} is idle; its catalog comes from cache until first use`);
+					continue;
+				}
 				starts.push(this.startServer(name, serverConfig));
+			}
+			if (this.backgroundStart) {
+				// 不阻塞首帧：每个 server 先以 `starting` 发布，握手完成后自己变 `ready`。
+				// 配置签名立即记下来，否则并发的 reloadIfChanged 会把同一批 server 再启一遍。
+				this.lastSignature = this.combinedSignature();
+				void Promise.allSettled(starts).then(() => {
+					this.log(`Initialized ${this.servers.size} MCP servers in the background`);
+				});
+				return;
 			}
 			await Promise.allSettled(starts);
 			this.lastSignature = this.combinedSignature();
@@ -237,9 +274,15 @@ export class McpServerSupervisor {
 		return [...this.servers.values()].map((server) => toBinding(server, () => this.acquireServerLease(server)));
 	}
 
+	/**
+	 * 可以被模型看到并调用的 server。
+	 *
+	 * `idle` 也算：它的工具来自目录缓存，进程还没起；第一次调用会经惰性句柄把进程唤醒。
+	 * 这正是「开会话不等 MCP」与「工具照常可见」同时成立的地方。
+	 */
 	getReadyServerBindings(): McpServerBinding[] {
 		return [...this.servers.values()]
-			.filter((server) => server.status === "ready" && server.client !== undefined)
+			.filter((server) => (server.status === "ready" || server.status === "idle") && server.client !== undefined)
 			.map((server) => toBinding(server, () => this.acquireServerLease(server)));
 	}
 
@@ -304,6 +347,78 @@ export class McpServerSupervisor {
 		return `${this.configSource.getMergedSignature()}|dynamic:${this.dynamicSignature}`;
 	}
 
+	/**
+	 * 有目录缓存时先以 `idle` 发布：模型照常看到工具，进程等到第一次调用才起。
+	 * 返回 true 表示已经接管，不需要再启动。
+	 */
+	private publishIdleFromCache(name: string, config: McpServerConfig): boolean {
+		const cache = this.catalogCache;
+		if (!cache || !isStdioServerConfig(config)) return false;
+		const fingerprint = mcpServerConfigFingerprint(config);
+		const snapshot = cache.read(name, fingerprint);
+		if (!snapshot || snapshot.tools.length === 0) return false;
+		const server = createManagedServer(name, config, "idle");
+		const lazy = new LazyMcpClient(name, async () => {
+			await this.ensureStarted(server);
+			const client = server.client;
+			// 起不来时 `server.client` 仍然是这个代理自己。把它当成已连上的实例返回，
+			// 代理会在自己的 resolve 里再走一遍 connect，形成无限重试外加重启进程。
+			if (!client || client === server.lazyClient) {
+				throw new Error(
+					server.error
+						? `MCP server ${name} failed to start: ${server.error}`
+						: `MCP server ${name} is not connected`,
+				);
+			}
+			return client;
+		});
+		server.client = lazy;
+		server.lazyClient = lazy;
+		server.tools = [...snapshot.tools];
+		server.resources = [...snapshot.resources];
+		this.servers.set(name, server);
+		return true;
+	}
+
+	/** 把 idle 的 server 真正起来；并发调用合并成一次启动。 */
+	private ensureStarted(server: ManagedMcpServer): Promise<void> {
+		if (server.status !== "idle" || !server.lazyClient) return Promise.resolve();
+		server.startPromise ??= this.startLazily(server).finally(() => {
+			server.startPromise = undefined;
+		});
+		return server.startPromise;
+	}
+
+	/**
+	 * 真实启动一次，并把结果合并回同一个 generation：模型的工具句柄绑在 `server` 的惰性代理上，
+	 * 换成 `startServer` 自己那份对象会让已经发出去的句柄指向旧的一份。
+	 */
+	private async startLazily(server: ManagedMcpServer): Promise<void> {
+		server.status = "starting";
+		const started = await this.startServer(server.name, server.config, false);
+		const target = this.servers.get(server.name) ?? server;
+		target.tools = started.tools;
+		target.resources = started.resources;
+		target.status = started.status;
+		target.error = started.error;
+		target.serverInfo = started.serverInfo;
+		target.pid = started.pid;
+		target.startedAt = started.startedAt;
+		if (started.client) {
+			target.client = started.client;
+			target.lazyClient?.attach(started.client);
+		}
+		this.rememberCatalog(target.name, target.config, target);
+	}
+
+	private rememberCatalog(name: string, config: McpServerConfig, server: ManagedMcpServer): void {
+		if (!this.catalogCache || server.status !== "ready") return;
+		this.catalogCache.write(name, mcpServerConfigFingerprint(config), {
+			tools: server.tools,
+			resources: server.resources,
+		});
+	}
+
 	private async startServer(name: string, config: McpServerConfig, publish = true): Promise<ManagedMcpServer> {
 		this.log(`Initializing server: ${name}`);
 		const startedAt = Date.now();
@@ -355,6 +470,8 @@ export class McpServerSupervisor {
 
 			server.status = "ready";
 			server.error = undefined;
+			server.lazyClient?.attach(client);
+			this.rememberCatalog(name, config, server);
 			if (publish && this.servers.get(name) !== server) {
 				await this.retireServer(server);
 				return server;
@@ -460,6 +577,8 @@ export class McpServerSupervisor {
 
 	private acquireServerLease(server: ManagedMcpServer): McpServerBindingLease {
 		if (server.retired) throw new Error(`MCP server generation is retired: ${server.name}`);
+		// 惰性 server 的真实进程还没起：先把连接拉起来，让绑定的句柄不是空的。
+		if (server.status === "idle") void this.ensureStarted(server);
 		server.activeLeases += 1;
 		let released = false;
 		return {

@@ -92,6 +92,48 @@ describe("runAgentTurn abort salvage", () => {
 		expect(text).toBe("部分回复");
 	});
 
+	it("中断在工具调用参数流式途中时，挽救的消息不带 provider 的流式暂存字段", async () => {
+		const partial = abortedAssistant("");
+		(partial as { stopReason: string }).stopReason = "stop";
+		const stream = new LanguageModelStream();
+		const controller = new AbortController();
+
+		const run = runAgentTurn({
+			messages: [{ role: "user", content: "start", timestamp: 1 }],
+			resolveModelCall: async () => ({
+				callId: "call-1",
+				snapshotId: "snapshot-1",
+				response: { events: stream, result: stream.result() },
+			}),
+			resolveTools: async () => [],
+			toolPolicy: { authorize: async () => undefined },
+			limits: { maxModelCalls: 10, maxToolCalls: 10, maxRecoveryAttempts: 2, checkpointTimeoutMs: 50 },
+			signal: controller.signal,
+			observer: (event) => {
+				if (event.type === "model_event" && event.event.type === "toolcall_delta") {
+					controller.abort("user interrupted");
+					setTimeout(() => stream.fail(new Error("aborted by provider")), 0);
+				}
+			},
+		} satisfies AgentTurnRequest);
+
+		stream.push({ type: "start", partial } as never);
+		// openai-completions 的 reducer 在参数收齐前把原始 JSON 挂在 partialArgs 上。
+		partial.content.push({
+			type: "toolCall",
+			id: "call-1",
+			name: "bash",
+			arguments: { command: "curl" },
+			partialArgs: '{"command":"curl',
+		} as never);
+		stream.push({ type: "toolcall_delta", partial, contentIndex: 0, delta: '{"command":"curl' } as never);
+
+		const result = await run.result;
+		const salvaged = result.messages.find((message) => message.role === "assistant");
+		const toolCall = salvaged && Array.isArray(salvaged.content) ? salvaged.content[0] : undefined;
+		expect(toolCall).toEqual({ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "curl" } });
+	});
+
 	it("abort 后不再向 observer 转发事件流中已经积压的 delta", async () => {
 		const partial = abortedAssistant("部分回复");
 		(partial as { stopReason: string }).stopReason = "stop";

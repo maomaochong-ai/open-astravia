@@ -5,8 +5,10 @@ import {
 	getAIErrorDetails,
 	isAIError,
 	type Message,
+	toProtocolAssistantMessage,
 } from "@astravia/ai";
 import { validateAgentRunLimits } from "./limits.js";
+import { toolsAdvertisedToModel } from "./model-tool-surface.js";
 import { executeRuntimeToolCalls } from "./tool-executor.js";
 import type {
 	AgentCheckpointResult,
@@ -94,7 +96,8 @@ async function executeRun(
 					.resolveModelCall({
 						modelCallIndex,
 						messages: [...modelMessages],
-						tools,
+						// 不下发的工具仍留在 tools 里供执行分派，只是不占这次请求的 tool 定义。
+						tools: toolsAdvertisedToModel(tools),
 						signal,
 					})
 					.then((modelCall) => {
@@ -299,7 +302,7 @@ async function consumeModelResponse(
 		]);
 		if (salvaged?.status === "fulfilled") return { message: salvaged.value };
 		if (lastPartial && lastPartial.content.length > 0) {
-			return { message: { ...lastPartial, stopReason: "aborted" as const } };
+			return { message: { ...toProtocolAssistantMessage(lastPartial), stopReason: "aborted" as const } };
 		}
 		throw error;
 	}

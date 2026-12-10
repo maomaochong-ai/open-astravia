@@ -26,6 +26,7 @@ import type {
 	RuntimeContextCompactionState,
 	RuntimeContextSummaryRequest,
 	RuntimeContextSummaryResult,
+	RuntimeRecalledQueuedMessage,
 	RuntimeSessionContextDeliveryMode,
 	RuntimeSessionContextUsage,
 	RuntimeSessionExecutionObservation,
@@ -226,6 +227,10 @@ export class RuntimeHostSessionOperations {
 
 	removeQueuedMessage(sessionId: string, itemId: string): boolean {
 		return this.requireSession(sessionId).queueController?.removeQueued(itemId) ?? false;
+	}
+
+	recallQueuedMessage(sessionId: string, itemId: string): RuntimeRecalledQueuedMessage | null {
+		return this.requireSession(sessionId).queueController?.recallQueued?.(itemId) ?? null;
 	}
 
 	reorderQueuedMessages(sessionId: string, itemIds: readonly string[]): void {

@@ -29,7 +29,9 @@ describe("coding tool description routing", () => {
 	});
 
 	it("keeps the platform read description product-neutral", () => {
-		expect(READ_TOOL_DESCRIPTION).toContain("stable edit anchors");
+		// 「行号前缀」是 edit 能定位的错点，所以它必须写在描述里；但不得带出
+		// 任何产品自己的工具名（那是响应式描述的事，不归 Runtime 边界）。
+		expect(READ_TOOL_DESCRIPTION).toContain("line number");
 		expect(READ_TOOL_DESCRIPTION).toContain("offset and limit");
 		expect(READ_TOOL_DESCRIPTION).toContain("vision-capable model can inspect");
 		expect(READ_TOOL_DESCRIPTION).toContain("prefer this tool when visual understanding");

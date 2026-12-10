@@ -23,6 +23,7 @@ import {
 } from "../index.js";
 import { computePrefireLeadPercent } from "../prefire.js";
 import { resolveCompactionSummaryModel } from "../summary-model.js";
+import { runCompactionHook } from "./compaction-hook-limit.js";
 import type { CompactionPrefireCache } from "./compaction-prefire-cache.js";
 import type { CodingAgentCompactionRecordFactoryOptions } from "./compaction-record-factory.js";
 import { createCodingAgentCompactionRecord } from "./compaction-record-factory.js";
@@ -256,8 +257,11 @@ export class CodingAgentAutomaticCompactionStrategy {
 				});
 				return unchanged(callMessages, assembledTokens);
 			}
-			const preHookOutcome = await this.options.hookRuntime.runPreCompact("auto", signal);
-			if (preHookOutcome.shouldStop || preHookOutcome.shouldBlock) {
+			const preHookOutcome = await runCompactionHook(
+				(hookSignal) => this.options.hookRuntime.runPreCompact("auto", hookSignal),
+				signal,
+			);
+			if (preHookOutcome?.shouldStop || preHookOutcome?.shouldBlock) {
 				await input.reportObservation({
 					type: "compaction.end",
 					success: false,

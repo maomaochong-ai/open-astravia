@@ -9,10 +9,18 @@ const toolSearchSchema = Type.Object({
 			maxLength: 100,
 		}),
 	),
-	query: Type.String({
-		description:
-			"Space-separated keywords matched (case-insensitive) against MCP tool names, server names, and descriptions.",
-	}),
+	query: Type.Optional(
+		Type.String({
+			description:
+				"Space-separated keywords matched (case-insensitive) against MCP tool names, server names, and descriptions.",
+		}),
+	),
+	select: Type.Optional(
+		Type.Array(Type.String(), {
+			description:
+				"Exact tool names to load. Use this when the index listed a name you want as-is; a tool a plugin keeps switched off is still loaded and becomes callable once the plugin opens it.",
+		}),
+	),
 	max_results: Type.Optional(
 		Type.Number({ description: "Maximum number of tools to activate in this call (default 5, max 10)." }),
 	),
@@ -23,6 +31,13 @@ export type McpToolSearchInput = Static<typeof toolSearchSchema>;
 export interface McpToolSearchResult {
 	readonly activated: readonly McpRuntimeToolDescriptor[];
 	readonly alreadyActive: readonly string[];
+	/**
+	 * 会话知道、但此刻被插件门禁挡住的工具：已经记进已加载名单，开关打开后直接可用。
+	 * 与「不存在」分开报告，否则模型会误判工具不存在，白白多走一步。
+	 */
+	readonly hidden: readonly string[];
+	/** `select` 里既不在索引、也不是会话已知的名字。 */
+	readonly unknown: readonly string[];
 	readonly totalDeferred: number;
 }
 
@@ -66,6 +81,13 @@ export function scoreMcpDeferredTools(
 
 export function createMcpToolSearchRuntimeTool(
 	search: (query: string, maxResults: number) => McpToolSearchResult,
+	load: (names: readonly string[]) => McpToolSearchResult = () => ({
+		activated: [],
+		alreadyActive: [],
+		hidden: [],
+		unknown: [],
+		totalDeferred: 0,
+	}),
 ): RuntimeToolDefinition<McpToolSearchInput> {
 	return {
 		name: "tool_search",
@@ -75,7 +97,9 @@ export function createMcpToolSearchRuntimeTool(
 		async execute(request) {
 			const input = request.input;
 			const maxResults = Math.min(Math.max(1, Math.floor(input.max_results ?? 5)), 10);
-			const result = search(input.query, maxResults);
+			// 两种用法：按名字加载（select），或按关键词检索。名字给定时以名字为准。
+			const result =
+				input.select && input.select.length > 0 ? load(input.select) : search(input.query ?? "", maxResults);
 			const lines: string[] = [];
 			if (result.activated.length > 0) {
 				lines.push(`Activated ${result.activated.length} MCP tool(s) — callable from now on:`);
@@ -86,15 +110,30 @@ export function createMcpToolSearchRuntimeTool(
 			if (result.alreadyActive.length > 0) {
 				lines.push(`Already active: ${result.alreadyActive.join(", ")}`);
 			}
-			if (result.activated.length === 0 && result.alreadyActive.length === 0) {
+			if (result.hidden.length > 0) {
+				// 如实说明「暂未开放」，而不是报「不存在」：模型据此知道不必改道。
 				lines.push(
-					`No MCP tools matched "${input.query}" (${result.totalDeferred} deferred tool(s) indexed). ` +
+					`Loaded but not open yet (a plugin switch keeps ${result.hidden.length === 1 ? "it" : "them"} off): ${result.hidden.join(", ")}. ` +
+						"Callable as soon as the switch is on; no need to look for another tool.",
+				);
+			}
+			if (result.unknown.length > 0) {
+				lines.push(`Not found: ${result.unknown.join(", ")}`);
+			}
+			if (
+				result.activated.length === 0 &&
+				result.alreadyActive.length === 0 &&
+				result.hidden.length === 0 &&
+				result.unknown.length === 0
+			) {
+				lines.push(
+					`No MCP tools matched "${input.query ?? input.select?.join(", ") ?? ""}" (${result.totalDeferred} deferred tool(s) indexed). ` +
 						"Try different keywords taken from the MCP tool list in the system prompt.",
 				);
 			}
 			return {
 				content: [{ type: "text", text: lines.join("\n") }],
-				details: { query: input.query, ...result } satisfies McpToolSearchDetails,
+				details: { query: input.query ?? input.select?.join(", ") ?? "", ...result } satisfies McpToolSearchDetails,
 			};
 		},
 	};

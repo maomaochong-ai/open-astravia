@@ -238,6 +238,61 @@ describe("legacy session migration", () => {
 		await reopened.close();
 	});
 
+	it("promotes the seeded prefix when a shifted implicit entry sits after the migrated seed", async () => {
+		const fixture = await createMixedTreeFixture();
+		const sessionId = "mixed-target";
+		// Abandoned turn so the kept turns no longer replay at their original sequence.
+		await appendTurn(fixture.repository, sessionId, 0, "turn-abandoned", "abandoned question", "abandoned answer");
+		const abandoned = await fixture.repository.readDocument(sessionId);
+		await fixture.repository.execute(sessionId, abandoned.revision, {
+			type: "active_leaf.set",
+			entryId: "tail-user",
+		});
+		await appendTurn(fixture.repository, sessionId, 4, "turn-kept", "kept question", "kept answer");
+		await fixture.repository.append(sessionId, 8, [
+			{ type: "turn.started", sessionId, turnId: "turn-retry", snapshotId: "snapshot-1", timestamp: 20 },
+			{
+				type: "turn.failed",
+				sessionId,
+				turnId: "turn-retry",
+				error: { code: "model_error", message: "boom", retryable: true, origin: "provider" },
+				timestamp: 21,
+			},
+		]);
+
+		const fork = await fixture.repository.fork(sessionId, "event-6");
+		const forkedDocument = await fixture.repository.readDocument(fork.sessionId);
+		const ids = forkedDocument.entries.map((entry) => entry.id);
+
+		expect(fork.text).toBe("kept question");
+		// The migrated seed entries keep their ids; replayed entries are renumbered into
+		// the fork-safe namespace because the fork journal restarts at sequence 0.
+		expect(ids).toEqual([
+			"user-root",
+			"assistant-root",
+			"user-new",
+			"assistant-new",
+			"branch-summary",
+			"compaction",
+			"tail-user",
+			"fork-event-6",
+			"fork-event-7",
+			"fork-event-10",
+		]);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(forkedDocument.activeLeafId).toBe("fork-event-10");
+		expect((await fixture.repository.load(fork.sessionId)).version).toBe(0);
+
+		// Appending into the fork must allocate fresh native ids instead of colliding
+		// with the promoted seed entries.
+		await appendTurn(fixture.repository, fork.sessionId, 0, "turn-follow-up", "follow up", "follow up answer");
+		const continued = await fixture.repository.load(fork.sessionId);
+		expect(continued.messages.map(messageText)).toContain("follow up");
+		const continuedDocument = await fixture.repository.readDocument(fork.sessionId);
+		expect(continuedDocument.entries.at(-2)?.id).toBe("event-2");
+		await fixture.repository.close();
+	});
+
 	it("fails closed when the target already exists and keeps both files unchanged", async () => {
 		const root = await createTemporaryRoot();
 		const sourcePath = join(root, "legacy.jsonl");

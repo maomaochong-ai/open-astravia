@@ -88,6 +88,15 @@ export interface CodingAgentTurnCapabilitySessionIdentity {
 	readonly promptCacheKey?: string;
 }
 
+export interface CodingAgentTurnCapabilityToolDisclosurePort {
+	/** 是否把非核心工具移出发送集合、只留索引。 */
+	isEnabled(): boolean;
+	/** 本会话已加载的工具名；命中检索或直接调用过都算。 */
+	readLoadedToolNames(): readonly string[];
+	/** 把工具标记为本会话已加载（模型在加载前直接叫出它的名字时由替身调用）。 */
+	activateToolName?(toolName: string): void;
+}
+
 export interface CodingAgentTurnCapabilityActivationPort {
 	readonly resolve: (context: ModelCallContributionContext) => CodingAgentToolActivation;
 	readonly readAgentMode: () => string | undefined;
@@ -121,6 +130,10 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	readonly readAllAgentPlugins: () => AgentPluginRuntimeConfig | undefined;
 	readonly session: CodingAgentTurnCapabilitySessionIdentity;
 	readonly activation: CodingAgentTurnCapabilityActivationPort;
+	/**
+	 * 按需加载（ADR-0208）的宿主裁决。缺省 = 关闭：非核心工具照旧全量下发，行为与今天一致。
+	 */
+	readonly toolDisclosure?: CodingAgentTurnCapabilityToolDisclosurePort;
 	readonly prompt: CodingAgentTurnCapabilityPromptOptions;
 	readonly baseCapabilities: RuntimeCapabilityDefinition;
 	readonly codingTools: CodingToolsRuntimeComposition;
@@ -382,6 +395,11 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		readMcpPromptState: mcpController ? () => mcpController.readPromptState() : undefined,
 		readAvailableTools,
 		readActiveToolNamesOverride: options.activation.readActiveToolNamesOverride,
+		deferNonCoreTools: options.toolDisclosure ? () => options.toolDisclosure!.isEnabled() : undefined,
+		readLoadedToolNames: options.toolDisclosure ? () => options.toolDisclosure!.readLoadedToolNames() : undefined,
+		activateDeferredTool: options.toolDisclosure?.activateToolName
+			? (toolName) => options.toolDisclosure!.activateToolName!(toolName)
+			: undefined,
 		pluginRunOrchestrator,
 		pluginMcpRuntime: options.pluginMcpRuntime,
 		pluginToolRuntime,

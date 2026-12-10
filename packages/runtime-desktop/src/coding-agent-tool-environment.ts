@@ -21,6 +21,7 @@ import {
 	createNodeHostCodingToolEnvironment,
 	createNodeHostSessionCommandEnvironment,
 	createNodePathBoundaryClassifier,
+	createNodePdfTextReader,
 	createNodeSandboxCodingToolEnvironment,
 	createNodeShellEnvironment,
 	createNodeSpecializedToolRegistrations,
@@ -32,6 +33,17 @@ import { createSshCodingToolEnvironment, createSshPathPolicies } from "@astravia
 import { parseProjectLocation } from "@astravia/ssh-transport";
 import { resolveProjectSettingsPath } from "./project-settings-path.js";
 import { resolveDesktopSshConnection } from "./ssh-connection-resolver.js";
+
+/**
+ * 
+ead 直读 PDF 用的文本入口。懒加载：只有真的读到 .pdf 时才会去找桌面 OCR 命令，
+ * 普通读取路径不受影响。
+ */
+let pdfTextReaderLazy: ((absolutePath: string) => Promise<string | null>) | undefined;
+const pdfTextReader = (absolutePath: string): Promise<string | null> => {
+	pdfTextReaderLazy ??= createNodePdfTextReader();
+	return pdfTextReaderLazy(absolutePath);
+};
 
 /**
  * Desktop Composition Root selection of Coding Agent's tool implementations.
@@ -48,7 +60,7 @@ export const createDesktopCodingAgentToolEnvironment: CodingAgentToolEnvironment
 			remoteCwd: location.remotePath,
 			editPathPolicy: policies.editPathPolicy,
 			writePathPolicy: policies.writePathPolicy,
-			readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+			readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 			localReadRoots: resolveLocalReadRoots(context.agentDir),
 			// PDF / OCR / 文档转换依赖本机的引擎：远端文件取回本机处理，产物再传回去。
 			createLocalFileToolRegistrations: (localCwd, { ocrExecutionGate }) =>
@@ -65,7 +77,7 @@ export const createDesktopCodingAgentToolEnvironment: CodingAgentToolEnvironment
 		editPathPolicy: host.editPathPolicy,
 		writePathPolicy: host.writePathPolicy,
 		configurationSource: context.configurationSource,
-		readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+		readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 	});
 };
 
@@ -86,7 +98,7 @@ export const createDesktopCodingAgentSessionExecutionEnvironment: CodingAgentSes
 				remoteCwd: location.remotePath,
 				editPathPolicy: policies.editPathPolicy,
 				writePathPolicy: policies.writePathPolicy,
-				readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+				readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 				localReadRoots: resolveLocalReadRoots(context.agentDir),
 			});
 			return {
@@ -113,7 +125,7 @@ export const createDesktopCodingAgentSessionExecutionEnvironment: CodingAgentSes
 					editPathPolicy: host.editPathPolicy,
 					writePathPolicy: host.writePathPolicy,
 					configurationSource: context.configurationSource,
-					readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+					readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 				}),
 				...command.registrations,
 			],
@@ -129,7 +141,7 @@ export const createDesktopCodingAgentSessionExecutionEnvironment: CodingAgentSes
 						editPathPolicy: host.editPathPolicy,
 						writePathPolicy: host.writePathPolicy,
 						configurationSource: context.configurationSource,
-						readOptions: CODING_AGENT_READ_TOOL_OPTIONS,
+						readOptions: { ...CODING_AGENT_READ_TOOL_OPTIONS, readPdf: pdfTextReader },
 					}),
 			},
 			dispose: () => command.dispose(),

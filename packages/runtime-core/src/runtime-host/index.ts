@@ -162,6 +162,7 @@ export type {
 	RuntimeContextSummaryResult,
 	RuntimeExecutionModeUpdate,
 	RuntimeModelSelectionStrategy,
+	RuntimeRecalledQueuedMessage,
 	RuntimeSessionConfigurationController,
 	RuntimeSessionContextController,
 	RuntimeSessionContextDeliveryController,

@@ -120,6 +120,9 @@ export interface CapabilityBinding {
 	readonly revision: string;
 }
 
+/** 工具来源；按需加载决定「常驻下发」还是「可延后进索引」时用它。 */
+export type ToolDisclosureOrigin = "builtin" | "session" | "extension" | "plugin" | "mcp";
+
 export interface RuntimeToolDefinition<TInput extends object = Readonly<Record<string, unknown>>> {
 	readonly name: string;
 	readonly label: string;
@@ -130,8 +133,20 @@ export interface RuntimeToolDefinition<TInput extends object = Readonly<Record<s
 	/** Optional provenance used by context composition reports. */
 	readonly contextSource?: ContextSectionSource;
 	readonly contextCategory?: string;
+	/**
+	 * 工具来源。按需加载靠它区分「一定下发」与「可延后」：会话级工具（团队、子代理）
+	 * 与未知来源的工具必须常驻，只有内置长尾与 MCP 才延后。缺省视为未知（保守常驻）。
+	 */
+	readonly disclosureOrigin?: ToolDisclosureOrigin;
 	/** 模型工具数组中的可选稳定顺序；未声明时保持贡献顺序并排在已声明工具之后。 */
 	readonly modelOrder?: number;
+	/**
+	 * 可执行但不下发给模型（按需加载）。
+	 *
+	 * 这类工具由调用方保留在本 Frame 的 `unlistedTools` 里：不占每次请求的 tool 定义，
+	 * 但模型叫得出名字时仍然执行。缺省 false，即与既有行为完全一致。
+	 */
+	readonly unlisted?: boolean;
 	/**
 	 * 在 Turn admission 获取实现身份及其 owner lease；普通 reload 只退休旧实体。
 	 * Lease 不保证进程、连接或远端服务健康，物理失败仍由 execute() 传播。
@@ -412,6 +427,12 @@ export interface ModelCallContributionProvider {
 export interface ModelCallFrame {
 	readonly instructions: readonly InstructionBlock[];
 	readonly tools: ReadonlyMap<string, RuntimeToolDefinition>;
+	/**
+	 * 可执行但不下发给模型的工具（按需加载：工具的声明留在索引里，只有用到时才进 `tools`）。
+	 *
+	 * 与 `tools` 互斥：同一个名字不能同时出现在两边。执行分派两边都查；请求只带 `tools`。
+	 */
+	readonly unlistedTools?: ReadonlyMap<string, RuntimeToolDefinition>;
 	/**
 	 * `instructions` 合成后的系统提示词中，稳定前缀的字符长度。Provider 可据此切出缓存断点。
 	 *

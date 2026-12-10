@@ -4,9 +4,7 @@ import type { ResourceAccessPort, ResourceFileInfo } from "../src/resources/cont
 import { computeSkillsFingerprint } from "../src/resources/runtime/skill-resource-state.js";
 
 const OPTIONS = {
-	cwd: "/workspace",
-	agentDir: "/agent",
-	includeDefaults: false,
+	projectCwd: "/workspace",
 	includeAgentSkills: false,
 	manifestPath: "/manifest",
 };

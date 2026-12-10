@@ -2,6 +2,7 @@
 
 import { renderMcpToolsPromptSection } from "@astravia/runtime-mcp";
 import type { ConversationScenario } from "../profiles/index.js";
+import { SKILL_SELECTION_GUIDANCE } from "../resources/skills/usage-guidance.js";
 import type { AgentPluginRuntimeConfig } from "./plugin-runtime.js";
 import {
 	applySystemPromptOperations,
@@ -274,54 +275,14 @@ function buildGuidelines(tools: string[], scenario?: ConversationScenario): stri
 	const hasSelectedCommandTool = tools.includes("bash") || tools.includes("shell");
 	const hasEdit = tools.includes("edit");
 	const hasWrite = tools.includes("write");
-	const hasDirTree = tools.includes("dir_tree");
-	const hasRead = tools.includes("read");
-
-	// 只点名本次真实可用的探索工具，避免引导模型去调用不存在的 find/ls。
-	const explorationTools = ["grep", "glob", "find", "ls", "dir_tree"].filter((tool) => tools.includes(tool));
-	if (hasSelectedCommandTool && explorationTools.length === 0) {
+	// 工具自己的用法（何时后台运行、用 dir_tree/current_time/read 代替哪些命令、edit 的块模式、何时改用
+	// python3、write 的适用范围）只写在各工具描述里：工具在场时描述必在请求里，这里再写一遍只是重复
+	// （每次请求多约 540 tokens）。只保留描述覆盖不到的一条：没有任何专用探索工具时，文件操作交给命令工具。
+	const hasExplorationTool = ["grep", "glob", "find", "ls", "dir_tree"].some((tool) => tools.includes(tool));
+	if (hasSelectedCommandTool && !hasExplorationTool) {
 		guidelinesList.push("Use the shell tool for file operations like ls, rg, find");
-	} else if (hasSelectedCommandTool) {
-		guidelinesList.push(
-			`Prefer ${explorationTools.join("/")} over the shell tool for file exploration (faster, respects .gitignore)`,
-		);
 	}
 
-	if (hasSelectedCommandTool) {
-		guidelinesList.push(
-			"Before bash/shell: if the process may not exit on its own (dev server, watcher, docker compose up without -d, make dev), MUST set run_in_background: true. Foreground blocks the entire agent turn until exit (or auto-promote after the soft wait).",
-		);
-	}
-
-	if (hasDirTree) {
-		guidelinesList.push(
-			'Use dir_tree (not bash "tree", "ls -R", "find", "fd", or "rg --files") whenever you need to view directory structure or explore a codebase. Only fall back to bash if dir_tree cannot fulfill the specific requirement (e.g., custom output formatting)',
-		);
-	}
-
-	if (tools.includes("dispatch_workflows")) {
-		guidelinesList.push(
-			"PARALLEL WORKFLOWS ARE EXPENSIVE: use dispatch_workflows only for an extremely complex request with multiple unrelated, non-overlapping workflows that are each independently complex. Never use subagents for a simple task, an ambiguous request, sequential steps, or work the root can complete directly with a small number of tool calls. Before dispatch, account for child startup and token cost, close ambiguities yourself, and give every child a detailed structured task contract covering relevant history, verified current state, one objective, exact scope, constraints, context, deliverables, and functional validation. Completion means those validations pass, not merely that code was written. Children inherit parent capabilities by default but remain leaf workers. After dispatching, do not sit in wait_agent: end your turn or continue useful root work and react to notifications passively. Resume interrupted work with followup_task instead of duplicating it.",
-		);
-	}
-
-	if (tools.includes("current_time")) {
-		guidelinesList.push(
-			'Use the current_time tool (not bash "date", "timedatectl", or other shell commands) when you need to know the current date or time. Only fall back to bash if current_time cannot fulfill the specific requirement (e.g., timezone conversion, date arithmetic)',
-		);
-	}
-
-	if (hasRead && hasEdit) {
-		guidelinesList.push("Use read to examine files before editing. You must use this tool instead of cat or sed.");
-	}
-	if (hasEdit) {
-		guidelinesList.push(
-			"Use edit for precise changes. Prefer anchor mode: pass `edits` with the `line:hash` anchors from read/grep output (copy verbatim, never fabricate); the batch is atomic and stale-anchor errors return fresh anchors for immediate retry",
-		);
-	}
-	if (hasWrite) {
-		guidelinesList.push("Use write only for new files or complete rewrites");
-	}
 	if (hasEdit || hasWrite) {
 		guidelinesList.push(
 			"When summarizing your actions, output plain text directly - do NOT use cat or shell commands to display what you did",
@@ -406,7 +367,14 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 	const blocks: SystemPromptBlock[] = [];
 	const hasInvokeSkill = tools.includes("invoke_skill");
 	const hasRead = tools.includes("read");
-	const skillsSection = (hasRead || hasInvokeSkill) && skills.length > 0 ? formatModelVisibleSkills(skills) : "";
+	// 技能选择规则若已由本次请求的 invoke_skill 工具描述带上，技能段就不再逐字重复。
+	const skillsSection =
+		(hasRead || hasInvokeSkill) && skills.length > 0
+			? formatModelVisibleSkills(skills, {
+					selectionGuidanceInToolDescription:
+						hasInvokeSkill && (resolvedToolDescriptions.invoke_skill ?? "").includes(SKILL_SELECTION_GUIDANCE),
+				})
+			: "";
 
 	blocks.push(coreBlock("core.subconscious", "subconscious", SUBCONSCIOUS, 100));
 	blocks.push(coreBlock("core.base", "base", customPrompt ?? "", 150));

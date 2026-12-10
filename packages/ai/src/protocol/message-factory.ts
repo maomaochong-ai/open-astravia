@@ -41,3 +41,45 @@ export function createAssistantMessage(
 		timestamp: options.timestamp ?? Date.now(),
 	};
 }
+
+/**
+ * Copies a provider's live partial message down to protocol fields.
+ *
+ * Adapters hang streaming scratch state (`partialArgs`, `partialJson`, `index`) on content
+ * blocks and only remove it when a block ends normally. A stream that breaks or is aborted
+ * mid-block would otherwise carry that state into the terminal message, which hosts persist
+ * against a closed schema.
+ */
+export function toProtocolAssistantMessage(message: AssistantMessage): AssistantMessage {
+	return { ...message, content: message.content.map(protocolContentBlock) };
+}
+
+function protocolContentBlock(block: AssistantMessage["content"][number]): AssistantMessage["content"][number] {
+	switch (block.type) {
+		case "text":
+			return {
+				type: "text",
+				text: block.text,
+				...(block.textSignature === undefined ? {} : { textSignature: block.textSignature }),
+			};
+		case "thinking":
+			return {
+				type: "thinking",
+				thinking: block.thinking,
+				...(block.thinkingSignature === undefined ? {} : { thinkingSignature: block.thinkingSignature }),
+			};
+		case "toolCall":
+			return {
+				type: "toolCall",
+				id: block.id,
+				name: block.name,
+				// Partial JSON can parse to a bare string or array before the object opens.
+				arguments: isPlainObject(block.arguments) ? block.arguments : {},
+				...(block.thoughtSignature === undefined ? {} : { thoughtSignature: block.thoughtSignature }),
+			};
+	}
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}

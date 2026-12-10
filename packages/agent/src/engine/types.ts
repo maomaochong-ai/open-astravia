@@ -103,6 +103,13 @@ export interface RuntimeToolDefinition<TSchemaDef extends TSchema = TSchema, TDe
 	readonly inputSchema: TSchemaDef;
 	/** Optional host validator for standard JSON Schema or other schema dialects. */
 	readonly validateInput?: (input: ToolCall["arguments"]) => Static<TSchemaDef>;
+	/**
+	 * 只可执行、不随本次请求下发。
+	 *
+	 * 用于按需加载：这类工具不出现在 provider 的 tools 里（省 token），但模型若叫得出名字
+	 * （例如历史里用过、或从索引里查到），仍然按正常路径执行。缺省 false。
+	 */
+	readonly unlisted?: boolean;
 	execute(
 		input: Static<TSchemaDef>,
 		context: RuntimeToolExecutionContext<TDetails>,

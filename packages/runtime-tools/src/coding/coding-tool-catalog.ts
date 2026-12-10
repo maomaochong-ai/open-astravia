@@ -324,6 +324,7 @@ function freezeToolDefinition(tool: RuntimeToolDefinition): RuntimeToolDefinitio
 		validateInput: tool.validateInput,
 		contextSource: tool.contextSource,
 		contextCategory: tool.contextCategory,
+		disclosureOrigin: tool.disclosureOrigin,
 		modelOrder: tool.modelOrder,
 		bindForTurn: tool.bindForTurn,
 		execute: (request: RuntimeToolExecutionRequest) => tool.execute(request),

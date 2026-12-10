@@ -1,7 +1,8 @@
-import ignore from "ignore";
+import { APP_NAME, CONFIG_DIR_NAME } from "../../identity.js";
 import type { ResourceDiagnostic } from "../contracts/diagnostics.js";
 import type { ResourceAccessPort } from "../contracts/resource-access.js";
 import { parseFrontmatter } from "../shared/frontmatter.js";
+import { resolveAgentSkillDirectories } from "./agent-skill-directories.js";
 import type {
 	LoadSkillsFromDirOptions,
 	LoadSkillsOptions,
@@ -10,64 +11,17 @@ import type {
 	SkillFrontmatter,
 	SkillProvenance,
 } from "./contracts.js";
+import { collectSkillFiles } from "./skill-files.js";
 
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
-const IGNORE_FILE_NAMES = [".gitignore", ".ignore", ".fdignore"];
-const PROJECT_CONFIG_DIRECTORY = ".astravia";
-type IgnoreMatcher = ReturnType<typeof ignore>;
 
 function provenanceForSource(source: string): SkillProvenance {
-	if (source === "builtin") return { kind: "builtin", providerId: "astravia" };
+	if (source === "builtin") return { kind: "builtin", providerId: APP_NAME };
 	if (source.startsWith("sdk:")) return { kind: "provided", providerType: "sdk", providerId: source.slice(4) };
 	if (source.startsWith("plugin:")) return { kind: "provided", providerType: "plugin", providerId: source.slice(7) };
 	if (source.startsWith("runtime:")) return { kind: "provided", providerType: "runtime", providerId: source.slice(8) };
 	return { kind: "native", scope: source };
-}
-
-function toPosixPath(path: string, separator: string): string {
-	return path.split(separator).join("/");
-}
-
-function prefixIgnorePattern(line: string, prefix: string): string | null {
-	const trimmed = line.trim();
-	if (!trimmed || (trimmed.startsWith("#") && !trimmed.startsWith("\\#"))) return null;
-	let pattern = line;
-	let negated = false;
-	if (pattern.startsWith("!")) {
-		negated = true;
-		pattern = pattern.slice(1);
-	} else if (pattern.startsWith("\\!")) {
-		pattern = pattern.slice(1);
-	}
-	if (pattern.startsWith("/")) pattern = pattern.slice(1);
-	const prefixed = prefix ? `${prefix}${pattern}` : pattern;
-	return negated ? `!${prefixed}` : prefixed;
-}
-
-async function addIgnoreRules(
-	access: ResourceAccessPort,
-	matcher: IgnoreMatcher,
-	dir: string,
-	rootDir: string,
-	signal?: AbortSignal,
-): Promise<void> {
-	const relativeDir = access.paths.relative(rootDir, dir);
-	const prefix = relativeDir ? `${toPosixPath(relativeDir, access.paths.separator)}/` : "";
-	for (const filename of IGNORE_FILE_NAMES) {
-		const ignorePath = access.paths.join(dir, filename);
-		try {
-			if ((await access.files.stat(ignorePath, { signal }))?.kind !== "file") continue;
-			const content = await access.files.readText(ignorePath, { signal });
-			const patterns = content
-				.split(/\r?\n/)
-				.map((line) => prefixIgnorePattern(line, prefix))
-				.filter((line): line is string => Boolean(line));
-			if (patterns.length > 0) matcher.add(patterns);
-		} catch {
-			signal?.throwIfAborted();
-		}
-	}
 }
 
 function validateName(name: string, parentDirName: string): string[] {
@@ -135,72 +89,14 @@ async function loadSkillsFromDirInternal(
 	access: ResourceAccessPort,
 	dir: string,
 	source: string,
-	includeRootFiles: boolean,
+	includeRootMarkdown: boolean,
 	signal?: AbortSignal,
-	ignoreMatcher?: IgnoreMatcher,
-	rootDir?: string,
-	visitedDirectories = new Set<string>(),
 ): Promise<LoadSkillsResult> {
 	const skills: Skill[] = [];
 	const diagnostics: ResourceDiagnostic[] = [];
-	try {
-		if ((await access.files.stat(dir, { signal }))?.kind !== "directory") return { skills, diagnostics };
-		let identity = access.paths.resolve(dir);
-		try {
-			identity = await access.files.realPath(dir, { signal });
-		} catch {
-			signal?.throwIfAborted();
-		}
-		if (visitedDirectories.has(identity)) return { skills, diagnostics };
-		visitedDirectories.add(identity);
-	} catch {
-		signal?.throwIfAborted();
-		return { skills, diagnostics };
-	}
-	const root = rootDir ?? dir;
-	const matcher = ignoreMatcher ?? ignore();
-	await addIgnoreRules(access, matcher, dir, root, signal);
-	let entries: Awaited<ReturnType<ResourceAccessPort["files"]["readDirectory"]>>;
-	try {
-		entries = await access.files.readDirectory(dir, { signal });
-	} catch {
-		signal?.throwIfAborted();
-		return { skills, diagnostics };
-	}
-	for (const entry of entries) {
-		if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-		const fullPath = access.paths.join(dir, entry.name);
-		let kind = entry.kind;
-		if (entry.symbolicLink) {
-			try {
-				kind = (await access.files.stat(fullPath, { signal }))?.kind ?? "other";
-			} catch {
-				signal?.throwIfAborted();
-				continue;
-			}
-		}
-		const relativePath = toPosixPath(access.paths.relative(root, fullPath), access.paths.separator);
-		if (matcher.ignores(kind === "directory" ? `${relativePath}/` : relativePath)) continue;
-		if (kind === "directory") {
-			const nested = await loadSkillsFromDirInternal(
-				access,
-				fullPath,
-				source,
-				false,
-				signal,
-				matcher,
-				root,
-				visitedDirectories,
-			);
-			skills.push(...nested.skills);
-			diagnostics.push(...nested.diagnostics);
-			continue;
-		}
-		if (kind !== "file") continue;
-		const isRootMarkdown = includeRootFiles && entry.name.endsWith(".md");
-		const isSkillMarkdown = !includeRootFiles && entry.name === "SKILL.md";
-		if (!isRootMarkdown && !isSkillMarkdown) continue;
-		const result = await loadSkillFromFile(access, fullPath, source, signal);
+	const files = await collectSkillFiles({ resourceAccess: access, dir, includeRootMarkdown, signal });
+	for (const path of files) {
+		const result = await loadSkillFromFile(access, path, source, signal);
 		if (result.skill) skills.push(result.skill);
 		diagnostics.push(...result.diagnostics);
 	}
@@ -227,8 +123,8 @@ function resolveSkillPath(access: ResourceAccessPort, input: string, cwd: string
 export async function loadSkills(options: LoadSkillsOptions): Promise<LoadSkillsResult> {
 	const access = options.resourceAccess;
 	const cwd = access.paths.resolve(options.cwd);
-	const agentDir =
-		options.agentDir ?? access.paths.join(access.paths.homeDirectory(), PROJECT_CONFIG_DIRECTORY, "agent");
+	const projectCwd = options.scope === "global" ? undefined : cwd;
+	const agentDir = options.agentDir ?? access.paths.join(access.paths.homeDirectory(), CONFIG_DIR_NAME, "agent");
 	const includeDefaults = options.includeDefaults ?? true;
 	const includeAgentSkills = options.includeAgentSkills ?? true;
 	const skillMap = new Map<string, Skill>();
@@ -238,6 +134,7 @@ export async function loadSkills(options: LoadSkillsOptions): Promise<LoadSkills
 	const addSkills = async (result: LoadSkillsResult): Promise<void> => {
 		diagnostics.push(...result.diagnostics);
 		for (const skill of result.skills) {
+			if (options.isSkillEnabled && !options.isSkillEnabled(skill)) continue;
 			let realPath = skill.filePath;
 			try {
 				realPath = await access.files.realPath(skill.filePath, { signal: options.signal });
@@ -266,10 +163,13 @@ export async function loadSkills(options: LoadSkillsOptions): Promise<LoadSkills
 	};
 
 	const userSkillsDir = access.paths.join(agentDir, "skills");
-	const projectSkillsDir = access.paths.resolve(cwd, PROJECT_CONFIG_DIRECTORY, "skills");
+	const projectSkillsDir =
+		projectCwd === undefined ? undefined : access.paths.join(projectCwd, CONFIG_DIR_NAME, "skills");
 	if (includeDefaults) {
 		await addSkills(await loadSkillsFromDirInternal(access, userSkillsDir, "user", true, options.signal));
-		await addSkills(await loadSkillsFromDirInternal(access, projectSkillsDir, "project", true, options.signal));
+		if (projectSkillsDir) {
+			await addSkills(await loadSkillsFromDirInternal(access, projectSkillsDir, "project", true, options.signal));
+		}
 	}
 
 	const isUnderPath = (target: string, root: string): boolean => {
@@ -283,7 +183,7 @@ export async function loadSkills(options: LoadSkillsOptions): Promise<LoadSkills
 	const getSource = (path: string): "user" | "project" | "path" => {
 		if (!includeDefaults) {
 			if (isUnderPath(path, userSkillsDir)) return "user";
-			if (isUnderPath(path, projectSkillsDir)) return "project";
+			if (projectSkillsDir && isUnderPath(path, projectSkillsDir)) return "project";
 		}
 		return "path";
 	};
@@ -313,24 +213,9 @@ export async function loadSkills(options: LoadSkillsOptions): Promise<LoadSkills
 	}
 
 	if (includeAgentSkills) {
-		await addSkills(
-			await loadSkillsFromDirInternal(
-				access,
-				access.paths.join(access.paths.homeDirectory(), ".agents", "skills"),
-				"agents-user",
-				false,
-				options.signal,
-			),
-		);
-		await addSkills(
-			await loadSkillsFromDirInternal(
-				access,
-				access.paths.resolve(cwd, ".agents", "skills"),
-				"agents-project",
-				false,
-				options.signal,
-			),
-		);
+		for (const { directory, source } of await resolveAgentSkillDirectories(access, projectCwd, options.signal)) {
+			await addSkills(await loadSkillsFromDirInternal(access, directory, source, false, options.signal));
+		}
 	}
 	return { skills: [...skillMap.values()], diagnostics: [...diagnostics, ...collisions] };
 }

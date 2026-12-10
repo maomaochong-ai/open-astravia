@@ -159,7 +159,10 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 			observer: () => eventDelivery.recordEmission(),
 			resolveTools: async ({ modelCallIndex, messages: frameMessages, signal }) => {
 				const frame = await resolveFrame(modelCallIndex, frameMessages, signal);
-				return [...frame.tools.values()].map((tool) => toAgentTool(tool, request, identities));
+				// 未列出的工具同样交给 agent 执行分派：它们不下发给模型，但模型叫得出名字就得能跑。
+				return [...frame.tools.values(), ...(frame.unlistedTools?.values() ?? [])].map((tool) =>
+					toAgentTool(tool, request, identities),
+				);
 			},
 			resolveModelCall: async ({ modelCallIndex, messages: callMessages, tools, signal }) => {
 				const frame = frames.get(modelCallIndex);
@@ -706,6 +709,8 @@ function toAgentTool(
 		name: tool.name,
 		description: tool.description,
 		inputSchema: modelTool.parameters,
+		// 未列出 → 不进 provider 的 tools，但执行分派保留；agent 引擎据此只过滤下发。
+		...(tool.unlisted === true ? { unlisted: true } : {}),
 		validateInput: validateInput
 			? (input) => validateInput(input)
 			: (input) =>

@@ -128,7 +128,10 @@ export interface CompactionKeepPlanInput {
 export function planCompactionKeepTokens(input: CompactionKeepPlanInput): number {
 	const { contextWindow, settings } = input;
 	if (!Number.isFinite(contextWindow) || contextWindow <= 0)
-		return Math.max(COMPACTION_KEEP_TOKENS_FLOOR, settings.keepRecentTokens);
+		// 同样尊重显式的 0：窗口长度拿不到时退回配置值，而不是借下限把 0 抬成一段。
+		return settings.keepRecentTokens <= 0
+			? Math.max(0, settings.keepRecentTokens)
+			: Math.max(COMPACTION_KEEP_TOKENS_FLOOR, settings.keepRecentTokens);
 
 	const threshold = getCompactThreshold(contextWindow, settings);
 	const target = threshold - (contextWindow * COMPACTION_HEADROOM_PERCENT) / 100;
@@ -142,10 +145,14 @@ export function planCompactionKeepTokens(input: CompactionKeepPlanInput): number
 			? base
 			: previousKeep - (previousAfter - target);
 
+	// 下限只在「配置要求留一段」时生效。`keepRecentTokens: 0` 是明确的「压缩后只留最近一步」，
+	// 抬回 2000 会直接改写这个语义，压缩也就不再压到目标线。
 	const keepFloor =
-		(COMPACTION_KEEP_TOKENS_FLOOR * 100) / contextWindow <= KEEP_FLOOR_MAX_WINDOW_PERCENT
-			? COMPACTION_KEEP_TOKENS_FLOOR
-			: 0;
+		settings.keepRecentTokens <= 0
+			? 0
+			: (COMPACTION_KEEP_TOKENS_FLOOR * 100) / contextWindow <= KEEP_FLOOR_MAX_WINDOW_PERCENT
+				? COMPACTION_KEEP_TOKENS_FLOOR
+				: 0;
 	return Math.max(keepFloor, Math.floor(Math.min(base, budget)));
 }
 

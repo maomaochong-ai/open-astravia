@@ -40,17 +40,13 @@ async function loadContextFilesFromDir(
 
 export async function loadProjectContextFiles(
 	access: ResourceAccessPort,
-	cwd: string,
+	cwd: string | undefined,
 	agentDir: string,
 	signal?: AbortSignal,
 ): Promise<Array<{ path: string; content: string }>> {
-	const files: Array<{ path: string; content: string }> = [];
-	const seen = new Set<string>();
-	const globalContext = await loadContextFilesFromDir(access, agentDir, signal);
-	for (const context of globalContext) {
-		files.push(context);
-		seen.add(context.path);
-	}
+	const files = await loadContextFilesFromDir(access, agentDir, signal);
+	if (cwd === undefined) return files;
+	const seen = new Set(files.map((file) => file.path));
 	const ancestors: Array<Array<{ path: string; content: string }>> = [];
 	let currentDir = access.paths.resolve(cwd);
 	while (true) {
@@ -67,13 +63,15 @@ export async function loadProjectContextFiles(
 
 export async function discoverPromptFile(
 	access: ResourceAccessPort,
-	cwd: string,
+	cwd: string | undefined,
 	agentDir: string,
 	filename: string,
 	signal?: AbortSignal,
 ): Promise<string | undefined> {
-	const projectPath = access.paths.join(cwd, CONFIG_DIR_NAME, filename);
-	if (await access.files.stat(projectPath, { signal })) return projectPath;
+	if (cwd !== undefined) {
+		const projectPath = access.paths.join(cwd, CONFIG_DIR_NAME, filename);
+		if (await access.files.stat(projectPath, { signal })) return projectPath;
+	}
 	const globalPath = access.paths.join(agentDir, filename);
 	return (await access.files.stat(globalPath, { signal })) ? globalPath : undefined;
 }

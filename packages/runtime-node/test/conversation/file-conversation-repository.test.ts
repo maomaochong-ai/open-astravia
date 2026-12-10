@@ -447,6 +447,159 @@ describe("FileConversationRepository", () => {
 		expect(forkedDocument).toMatchObject({ journalVersion: 4, revision: 2, activeLeafId: "event-3" });
 	});
 
+	it("forks a branch containing shifted turn.failed entries without losing parents or colliding IDs", async () => {
+		const { repository } = await createRepository();
+		const sessionId = "fork-with-turn-failed";
+		await repository.create({ sessionId, createdAt: 100 });
+		// Abandoned branch (seq 1..3) so later kept turns shift sequence numbers.
+		await repository.append(sessionId, 0, [
+			started(sessionId, "turn-abandoned"),
+			message(sessionId, "turn-abandoned", "abandoned"),
+			completed(sessionId, "turn-abandoned"),
+		]);
+		await repository.execute(sessionId, 1, { type: "active_leaf.set", entryId: null });
+		// Replacement turn 1: seq 4 (turn.started), seq 5 (event-5 user), seq 6 (completed)
+		await repository.append(sessionId, 3, [
+			started(sessionId, "turn-1"),
+			message(sessionId, "turn-1", "kept turn 1"),
+			completed(sessionId, "turn-1"),
+		]);
+		// Retry-only turn 2 with NO message.appended: seq 7 (turn.started), seq 8 (implicit turn.failed -> event-8)
+		// When seq 1..3 are skipped, seq 8 would shift to seq 5 and collide with event-5 if replayed as an event!
+		await repository.append(sessionId, 6, [
+			started(sessionId, "turn-2"),
+			{
+				type: "turn.failed",
+				sessionId,
+				turnId: "turn-2",
+				error: { code: "model_error", message: "boom", retryable: true, origin: "provider" },
+				timestamp: 10,
+			},
+		]);
+		// Turn 3 after turn.failed (parentId = event-8): seq 9..12
+		await repository.append(sessionId, 8, [
+			started(sessionId, "turn-3"),
+			message(sessionId, "turn-3", "after failure"),
+			assistant(sessionId, "turn-3", "recovered"),
+			completed(sessionId, "turn-3"),
+		]);
+
+		const fork = await repository.fork(sessionId, "event-10");
+		const forkedConversation = await repository.load(fork.sessionId);
+		const forkedDocument = await repository.readDocument(fork.sessionId);
+
+		expect(fork.text).toBe("after failure");
+		expect(forkedConversation.messages.map(messageText)).toEqual(["kept turn 1", "after failure", "recovered"]);
+		expect(
+			forkedDocument.entries.some((entry) => entry.type === "custom" && entry.customType === "turn_failed"),
+		).toBe(true);
+		expect(forkedDocument.activeLeafId).toBe(forkedDocument.entries.at(-1)?.id);
+
+		// Appending subsequent turns (including implicit turn.failed) must not collide
+		// with seeded or replayed event-* IDs whose original sequence exceeded the fork's journalVersion.
+		const nextStartVersion = forkedConversation.version;
+		const appendResult = await repository.append(fork.sessionId, nextStartVersion, [
+			started(fork.sessionId, "turn-follow-up"),
+			message(fork.sessionId, "turn-follow-up", "follow up after fork"),
+			assistant(fork.sessionId, "turn-follow-up", "follow up answer"),
+			completed(fork.sessionId, "turn-follow-up"),
+		]);
+		await repository.append(fork.sessionId, appendResult.version, [
+			started(fork.sessionId, "turn-follow-up-fail"),
+			{
+				type: "turn.failed",
+				sessionId: fork.sessionId,
+				turnId: "turn-follow-up-fail",
+				error: { code: "model_error", message: "transient", retryable: true, origin: "provider" },
+				timestamp: 30,
+			},
+		]);
+		const updatedConversation = await repository.load(fork.sessionId);
+		expect(updatedConversation.messages.map(messageText)).toEqual([
+			"kept turn 1",
+			"after failure",
+			"recovered",
+			"follow up after fork",
+			"follow up answer",
+		]);
+	});
+
+	it("forks a branch containing branch_summary.append and message.append document operations", async () => {
+		const { repository } = await createRepository();
+		const sessionId = "fork-with-doc-ops";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, [
+			started(sessionId, "turn-1"),
+			message(sessionId, "turn-1", "first"),
+			assistant(sessionId, "turn-1", "first answer"),
+			completed(sessionId, "turn-1"),
+		]);
+		const doc1 = await repository.readDocument(sessionId);
+		const summaryResult = await repository.execute(sessionId, doc1.revision, {
+			type: "branch_summary.append",
+			entryId: "bs-1",
+			parentId: "event-3",
+			summary: "branch summary",
+			timestamp: new Date(20).toISOString(),
+		});
+		await repository.execute(sessionId, summaryResult.document.revision, {
+			type: "message.append",
+			record: {
+				kind: "user",
+				id: "msg-appended-1",
+				turnId: "turn-doc-op",
+				author: { kind: "user", id: "u1" },
+				message: { role: "user", content: "appended user", timestamp: 21 },
+				timestamp: 21,
+			},
+		});
+
+		const fork = await repository.fork(sessionId, "msg-appended-1");
+		const forkedConversation = await repository.load(fork.sessionId);
+		const forkedDocument = await repository.readDocument(fork.sessionId);
+
+		expect(fork.text).toBe("appended user");
+		expect(forkedDocument.entries.map((entry) => entry.id)).toEqual(["event-2", "event-3", "bs-1", "msg-appended-1"]);
+		expect(forkedConversation.messages.map(messageText)).toEqual(["first", "first answer", "appended user"]);
+	});
+
+	it("does not leak next turn's leading context.appended into a forked earlier turn", async () => {
+		const { repository } = await createRepository();
+		const sessionId = "fork-no-context-leak";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, [
+			started(sessionId, "turn-1"),
+			message(sessionId, "turn-1", "turn 1"),
+			assistant(sessionId, "turn-1", "answer 1"),
+			completed(sessionId, "turn-1"),
+		]);
+		await repository.append(sessionId, 4, [
+			started(sessionId, "turn-2"),
+			{
+				type: "context.appended",
+				sessionId,
+				turnId: "turn-2",
+				record: {
+					type: "prompt_attachment_context",
+					content: "attachment for turn 2",
+					display: false,
+					modelVisible: true,
+				},
+				timestamp: 5,
+			},
+			message(sessionId, "turn-2", "turn 2"),
+			assistant(sessionId, "turn-2", "answer 2"),
+			completed(sessionId, "turn-2"),
+		]);
+
+		const fork = await repository.fork(sessionId, "event-2");
+		const forkedDocument = await repository.readDocument(fork.sessionId);
+		const forkedConversation = await repository.load(fork.sessionId);
+
+		expect(forkedDocument.entries.map((entry) => entry.id)).toEqual(["event-2", "event-3"]);
+		expect(forkedConversation.events.some((event) => event.turnId === "turn-2")).toBe(false);
+	});
+
 	it("rejects document mutations for a v1 conversation", async () => {
 		const { repository } = await createRepository();
 		const sessionId = "read-only-v1";

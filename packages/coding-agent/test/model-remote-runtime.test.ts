@@ -17,6 +17,10 @@ class EmptyCredentialStore implements ModelCredentialStore {
 		return Promise.resolve(undefined);
 	}
 
+	getRuntimeApiKey(): string | undefined {
+		return undefined;
+	}
+
 	getOAuthProviders(): readonly OAuthProviderInterface[] {
 		return [];
 	}

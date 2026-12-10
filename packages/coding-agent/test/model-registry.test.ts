@@ -903,6 +903,118 @@ describe("CodingAgentModelRuntime", () => {
 			});
 		});
 	});
+
+	describe("per-provider validation isolation and structured issues", () => {
+		test("keeps valid providers available when another provider fails schema validation", () => {
+			writeRawModelsJson({
+				broken: {
+					baseUrl: "https://broken.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "bad-ctx", contextWindow: "1048576" }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model", contextWindow: 1048576 }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.find("broken", "bad-ctx")).toBeUndefined();
+			expect(runtime.getError()).toContain("broken");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "broken",
+					filePath: modelsJsonPath,
+				}),
+			]);
+		});
+
+		test("skips a provider with an empty reasoning level without dropping other valid providers", () => {
+			writeRawModelsJson({
+				"bad-reasoning": {
+					baseUrl: "https://bad.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "deepseek-v4.1-flash-1017", reasoning: true, reasoningLevels: ["max", ""] }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "bad-reasoning",
+				}),
+			]);
+		});
+
+		test("ignores schema errors on explicitly disabled providers without reporting noise or breaking valid ones", () => {
+			writeRawModelsJson({
+				"old-disabled": {
+					disabled: true,
+					baseUrl: "https://old.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "legacy", contextWindow: "bad-number" }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.getError()).toBeUndefined();
+			expect(runtime.getLoadIssues()).toEqual([]);
+		});
+
+		test("reports a provider-level issue when api is missing at both provider and model levels", () => {
+			writeRawModelsJson({
+				"no-api": {
+					baseUrl: "https://no-api.example.com/v1",
+					models: [{ id: "m1" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable()).toEqual([]);
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "no-api",
+				}),
+			]);
+			expect(runtime.getLoadIssues()[0]?.message).toContain('no "api" specified');
+		});
+
+		test("reports a file-level issue when models.json has invalid JSON syntax", () => {
+			writeFileSync(modelsJsonPath, "{ invalid json");
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable()).toEqual([]);
+			expect(runtime.getError()).toContain("Failed to parse models.json");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "file",
+					filePath: modelsJsonPath,
+				}),
+			]);
+		});
+	});
 });
 
 function createCounterCommand(directory: string, counterFile: string, name: string, fail = false): string {

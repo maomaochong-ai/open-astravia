@@ -80,9 +80,18 @@ describe("Coding Agent model context", () => {
 	it("rebuilds the system prompt and skill index from current inputs", () => {
 		const readPrompt = buildSystemPrompt({ selectedTools: ["read"], skills: [] });
 		const writePrompt = buildSystemPrompt({ selectedTools: ["write"], skills: [] });
-		// 工具清单已不进提示词，随工具集变化的是 guidelines。
+		// 工具用法不再是重复的 guidelines：每个工具的说明只出现在它自己的 description 里
+		// （工具在场时 description 必在请求里）。这里锁住「提示词不再重复一遍」，
+		// 否则每次请求都要为同一句话付两次 token。
 		expect(readPrompt).not.toContain("Use write only for new files");
-		expect(writePrompt).toContain("Use write only for new files or complete rewrites");
+		expect(writePrompt).not.toContain("Use write only for new files");
+		// 描述覆盖不到的那一条仍随工具集变化：没有专用探索工具时，文件操作交给命令工具。
+		expect(buildSystemPrompt({ selectedTools: ["bash"], skills: [] })).toContain(
+			"Use the shell tool for file operations",
+		);
+		expect(buildSystemPrompt({ selectedTools: ["bash", "grep"], skills: [] })).not.toContain(
+			"Use the shell tool for file operations",
+		);
 
 		expect(
 			formatModelVisibleSkills([{ name: "a&b", description: "<read>", disableModelInvocation: false }]),

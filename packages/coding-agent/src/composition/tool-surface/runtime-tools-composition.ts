@@ -209,12 +209,19 @@ function toRuntimeToolRegistration(registration: CodingAgentRuntimeToolRegistrat
 	const {
 		scopeUse: _scopeUse,
 		requires: _requires,
-		category: _category,
+		category,
 		availabilityPolicy: _availabilityPolicy,
 		resultProjection,
 		...runtimeRegistration
 	} = registration;
+	// 来源得带进 Catalog：按需加载只能延后「确实可延后」的工具，而判定必须在
+	// 策略字段被剥离之前完成——外部（MCP）之外的都归内置，其余来源保持缺省（常驻）。
+	const tool: typeof runtimeRegistration.tool = {
+		...runtimeRegistration.tool,
+		disclosureOrigin: runtimeRegistration.tool.disclosureOrigin ?? (category === "external" ? "mcp" : "builtin"),
+	};
+	const withOrigin = { ...runtimeRegistration, tool };
 	return resultProjection === "preserve"
-		? { ...runtimeRegistration, resultPolicy: PRESERVE_CODING_TOOL_RESULT_POLICY }
-		: runtimeRegistration;
+		? { ...withOrigin, resultPolicy: PRESERVE_CODING_TOOL_RESULT_POLICY }
+		: withOrigin;
 }

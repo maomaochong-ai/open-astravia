@@ -53,6 +53,12 @@ describe("applyImageBudget", () => {
 		expect(estimateModelMessageRequestBytes(messages)).toBeGreaterThan(JSON.stringify(messages).length);
 	});
 
+	it("没有图片的会话原样返回，不做任何序列化", () => {
+		const messages = [user(text("hello")), assistant(), toolResult(text("done"))];
+
+		expect(applyImageBudget(messages)).toBe(messages);
+	});
+
 	it("keeps any number of seen and unseen images while the request remains below the byte watermark", () => {
 		const messages = [
 			toolResult(img("p1")),
@@ -150,5 +156,36 @@ describe("applyImageBudget", () => {
 
 		expect(result.flatMap(imageDataIds)).toEqual([]);
 		expect(omittedCount(result)).toBe(1);
+	});
+
+	// 省略量是按「每张图省下的字节」累减出来的，必须与逐张重算的结果一致：
+	// 停在低水位，且少省一张就会超。
+	it("stops exactly at the low watermark, matching per-image recomputation", () => {
+		const messages = [
+			toolResult(img("a".repeat(400))),
+			toolResult(img("b".repeat(400))),
+			toolResult(img("c".repeat(400))),
+			toolResult(img("d".repeat(400))),
+			assistant(),
+		];
+		const omitTwo = [
+			toolResult(text(OMITTED)),
+			toolResult(text(OMITTED)),
+			toolResult(img("c".repeat(400))),
+			toolResult(img("d".repeat(400))),
+			assistant(),
+		];
+		const omitOne = [toolResult(text(OMITTED)), ...messages.slice(1)];
+		const lowWatermarkBytes = estimateModelMessageRequestBytes(omitTwo);
+
+		const result = applyImageBudget(messages, {
+			highWatermarkBytes: lowWatermarkBytes + 1,
+			lowWatermarkBytes,
+		});
+
+		expect(omittedCount(result)).toBe(2);
+		expect(result.flatMap(imageDataIds)).toEqual(["c".repeat(400), "d".repeat(400)]);
+		expect(estimateModelMessageRequestBytes(result)).toBe(lowWatermarkBytes);
+		expect(estimateModelMessageRequestBytes(omitOne)).toBeGreaterThan(lowWatermarkBytes);
 	});
 });

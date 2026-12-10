@@ -22,6 +22,7 @@ import {
 	type RuntimeSessionContextBuffer,
 	type RuntimeSnapshot,
 	type RuntimeTurnModelBindingProvider,
+	resumeAgentSession,
 	StaticRuntimeSnapshotProvider,
 	type StoredConversation,
 	type StoredSessionEvent,
@@ -899,6 +900,47 @@ describe("greenfield runtime kernel", () => {
 		expect(outcome).toBe("running");
 		await harness.session.cancel("cleanup");
 		await next.catch(() => undefined);
+	});
+
+	it("publishes the stored terminal fact when another process already ended the running turn", async () => {
+		let markStarted: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			markStarted = resolve;
+		});
+		let releaseModel: (() => void) | undefined;
+		const modelReturned = new Promise<void>((resolve) => {
+			releaseModel = resolve;
+		});
+		const engine: TurnEnginePort = {
+			async *execute() {
+				markStarted?.();
+				await modelReturned;
+				yield { type: "message", message: assistantMessage("late reply") };
+				yield { type: "completed", stopReason: "stop" };
+			},
+		};
+		const harness = await createHarness({ turnEngine: engine });
+		const turn = harness.session.send({ message: userMessage("long task") });
+		await started;
+
+		// 第二个应用实例共用同一个会话存储：恢复会话时把仍在跑的回合按「中断」收尾。
+		const otherProcess = new TurnPipeline({
+			repository: harness.repository,
+			snapshotProvider: new StaticRuntimeSnapshotProvider(snapshot(new RecordingContextStrategy())),
+			turnEngine: engine,
+			eventSink: new CollectingEventSink(),
+			clock: new TestClock(),
+			idGenerator: new TestIdGenerator(),
+		});
+		await resumeAgentSession({ id: "session-1", pipeline: otherProcess });
+		releaseModel?.();
+
+		await expect(turn).resolves.toMatchObject({ status: "failed" });
+		expect(harness.session.state).toBe("idle");
+		const stored = (await harness.repository.load("session-1")).events.at(-1);
+		expect(stored).toMatchObject({ type: "turn.failed", turnId: "turn-1" });
+		const liveEvents = (harness.eventSink as CollectingEventSink).events;
+		expect(liveEvents.filter((event) => event.type === "turn.failed")).toEqual([stored]);
 	});
 
 	it("enters recovery_required when a terminal turn event cannot be persisted", async () => {

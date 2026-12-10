@@ -363,7 +363,6 @@ async function produceOpenAICompletions(
 		);
 		stream.push({ type: "done", reason: output.stopReason, message: output });
 	} catch (error) {
-		for (const block of output.content) Reflect.deleteProperty(block, "index");
 		// 空闲看门狗超时：SDK 会把内部 abort 包成 APIUserAbortError 抹掉 reason，
 		// 因此以 idleTimedOut 标记为准；不能走 signal.aborted 的归类把它当「用户中止」，
 		// 否则永远不可重试且 UI 不提示。

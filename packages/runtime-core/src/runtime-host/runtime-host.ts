@@ -50,6 +50,7 @@ import type {
 	RuntimeContextCompactionState,
 	RuntimeContextSummaryRequest,
 	RuntimeContextSummaryResult,
+	RuntimeRecalledQueuedMessage,
 	RuntimeSessionContextDeliveryMode,
 	RuntimeSessionContextUsage,
 	RuntimeSessionExecutionObservation,
@@ -338,6 +339,10 @@ export class RuntimeHost implements SessionFacade {
 
 	removeQueuedMessage(sessionId: string, itemId: string): boolean {
 		return this.sessionOperations.removeQueuedMessage(sessionId, itemId);
+	}
+
+	recallQueuedMessage(sessionId: string, itemId: string): RuntimeRecalledQueuedMessage | null {
+		return this.sessionOperations.recallQueuedMessage(sessionId, itemId);
 	}
 
 	reorderQueuedMessages(sessionId: string, itemIds: readonly string[]): void {

@@ -1,8 +1,9 @@
-import type { ResourceDiagnostic } from "../contracts/diagnostics.js";
 import type { ResourceAccessPort, ResourceFileInfo } from "../contracts/resource-access.js";
-import { loadSkills, type Skill } from "../skills/index.js";
+import type { SessionResourceRuntimeOptions, SkillResourceLocations } from "../contracts/resource-runtime.js";
+import { resolveAgentSkillDirectories } from "../skills/agent-skill-directories.js";
+import { type LoadSkillsOptions, type LoadSkillsResult, loadSkills } from "../skills/index.js";
+import { SKILL_IGNORE_FILES } from "../skills/skill-files.js";
 
-const PROJECT_CONFIG_DIRECTORY = ".astravia";
 const FINGERPRINT_READ_CONCURRENCY = 8;
 
 interface SkillPathInspection {
@@ -15,9 +16,7 @@ export async function computeSkillsFingerprint(
 	access: ResourceAccessPort,
 	paths: readonly string[],
 	options: {
-		cwd: string;
-		agentDir: string;
-		includeDefaults: boolean;
+		projectCwd: string | undefined;
 		includeAgentSkills: boolean;
 		manifestPath: string;
 		signal?: AbortSignal;
@@ -55,7 +54,11 @@ export async function computeSkillsFingerprint(
 			parts.push(`D:${resolved}:${info.modifiedAtMs}`);
 			try {
 				const entries = [...(await access.files.readDirectory(resolved, { signal: options.signal }))]
-					.filter((entry) => !entry.name.startsWith(".") && entry.name !== "node_modules")
+					.filter(
+						(entry) =>
+							SKILL_IGNORE_FILES.has(entry.name) ||
+							(!entry.name.startsWith(".") && entry.name !== "node_modules"),
+					)
 					.sort((a, b) => a.name.localeCompare(b.name));
 				for (let offset = 0; offset < entries.length; offset += FINGERPRINT_READ_CONCURRENCY) {
 					options.signal?.throwIfAborted();
@@ -77,7 +80,10 @@ export async function computeSkillsFingerprint(
 						}),
 					);
 					for (const [index, result] of results.entries()) {
-						if (result.status === "rejected") throw result.reason;
+						if (result.status === "rejected" || result.value.info.status === "rejected") {
+							options.signal?.throwIfAborted();
+							continue;
+						}
 						await walk(paths[index], result.value);
 					}
 				}
@@ -89,13 +95,10 @@ export async function computeSkillsFingerprint(
 		}
 	};
 	for (const path of paths) await walk(path);
-	if (options.includeDefaults) {
-		await walk(access.paths.join(options.agentDir, "skills"));
-		await walk(access.paths.join(options.cwd, PROJECT_CONFIG_DIRECTORY, "skills"));
-	}
 	if (options.includeAgentSkills) {
-		await walk(access.paths.join(access.paths.homeDirectory(), ".agents", "skills"));
-		await walk(access.paths.join(options.cwd, ".agents", "skills"));
+		for (const { directory } of await resolveAgentSkillDirectories(access, options.projectCwd, options.signal)) {
+			await walk(directory);
+		}
 	}
 	const manifest = await access.files.stat(options.manifestPath, { signal: options.signal });
 	parts.push(
@@ -104,51 +107,34 @@ export async function computeSkillsFingerprint(
 	return parts.join("\n");
 }
 
-export async function loadSkillResources(options: {
-	resourceAccess: ResourceAccessPort;
-	cwd: string;
-	agentDir: string;
-	managedSkillsDir: string;
-	manifestPath: string;
-	paths: readonly string[];
-	includeAgentSkills: boolean;
-	disabled: boolean;
-	signal?: AbortSignal;
-	override?: (base: { skills: Skill[]; diagnostics: ResourceDiagnostic[] }) => {
-		skills: Skill[];
-		diagnostics: ResourceDiagnostic[];
-	};
-}): Promise<{ skills: Skill[]; diagnostics: ResourceDiagnostic[] }> {
-	const loaded =
-		options.disabled && options.paths.length === 0
-			? { skills: [], diagnostics: [] }
-			: await loadSkills({
-					resourceAccess: options.resourceAccess,
-					cwd: options.cwd,
-					agentDir: options.agentDir,
-					skillPaths: options.paths,
-					includeDefaults: false,
-					includeAgentSkills: options.includeAgentSkills,
-					signal: options.signal,
-				});
-	const paths = options.resourceAccess.paths;
-	let { skills } = loaded;
-	const disabledNames = await readDisabledMarketSkillNames(
-		options.resourceAccess,
-		options.manifestPath,
-		options.signal,
-	);
-	if (disabledNames.size > 0) {
-		const managedSkillsDir = paths.resolve(options.managedSkillsDir);
-		skills = skills.filter((skill) => {
-			const filePath = paths.resolve(skill.filePath);
-			const managed = filePath === managedSkillsDir || filePath.startsWith(`${managedSkillsDir}${paths.separator}`);
-			return !managed || !disabledNames.has(skill.name);
-		});
-	}
-	const result = options.override
-		? options.override({ skills, diagnostics: loaded.diagnostics })
-		: { skills, diagnostics: loaded.diagnostics };
+export async function loadSkillResources(
+	options: LoadSkillsOptions,
+	locations: SkillResourceLocations,
+	override: SessionResourceRuntimeOptions["skillsOverride"],
+): Promise<LoadSkillsResult> {
+	const { resourceAccess, isSkillEnabled, signal } = options;
+	const { paths } = resourceAccess;
+	const managedSkillsDir = paths.resolve(locations.managedSkillsDir);
+	const disabledNames = await readDisabledManagedSkillNames(resourceAccess, locations.manifestPath, signal);
+	const loaded = await loadSkills({
+		...options,
+		isSkillEnabled: (skill) => {
+			if (disabledNames.has(skill.name)) {
+				const relativePath = paths.relative(managedSkillsDir, skill.filePath);
+				const managed =
+					relativePath !== ".." &&
+					!relativePath.startsWith(`..${paths.separator}`) &&
+					!paths.isAbsolute(relativePath);
+				if (managed) return false;
+			}
+			return isSkillEnabled?.(skill) ?? true;
+		},
+	});
+	const overridden = override?.(loaded);
+	const result =
+		overridden && isSkillEnabled
+			? { ...overridden, skills: overridden.skills.filter(isSkillEnabled) }
+			: (overridden ?? loaded);
 	const bySource: Record<string, number> = {};
 	for (const skill of result.skills) bySource[skill.source] = (bySource[skill.source] ?? 0) + 1;
 	console.info("[skills] loaded", {
@@ -160,7 +146,7 @@ export async function loadSkillResources(options: {
 	return result;
 }
 
-async function readDisabledMarketSkillNames(
+async function readDisabledManagedSkillNames(
 	access: ResourceAccessPort,
 	manifestPath: string,
 	signal?: AbortSignal,

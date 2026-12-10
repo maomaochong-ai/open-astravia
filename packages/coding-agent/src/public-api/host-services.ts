@@ -22,7 +22,11 @@ import {
 	type CodingAgentMcpRuntimeToolSourceOptions,
 	createCodingAgentMcpRuntimeToolSource,
 } from "../mcp/runtime/tool-source.js";
-import { type CodingAgentModelRuntime, createCodingAgentModelRuntime } from "../models/index.js";
+import {
+	type CodingAgentModelRuntime,
+	createCodingAgentModelRuntime,
+	type LocalModelConfigIssue,
+} from "../models/index.js";
 import {
 	type CodingAgentPluginMcpCompositionOptions,
 	type CodingAgentPluginMcpRuntimeOptions,
@@ -64,6 +68,7 @@ export type {
 	CodingAgentPluginRuntimeSource,
 	CodingAgentRuntimeModelSource,
 	CodingAgentSharedModelSource,
+	LocalModelConfigIssue,
 };
 
 export function createCodingAgentSharedModelController(

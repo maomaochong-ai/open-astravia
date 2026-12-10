@@ -37,6 +37,9 @@ describe("Coding Agent native MCP runtime source", () => {
 				configSource: source,
 				clientFactory,
 				includeBuiltinServers: false,
+				// 关掉默认的目录缓存：它会写到固定路径，第二次运行会把 stdio server 当成
+				// idle，客户端就不再在 refresh 时创建，用例失去确定性。
+				catalogCache: false,
 			}).supervisor,
 		});
 

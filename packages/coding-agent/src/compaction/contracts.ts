@@ -87,5 +87,6 @@ export const DEFAULT_COMPACTION_SETTINGS: CompactionSettings = {
 	enabled: true,
 	reserveTokens: 36000,
 	minFreePercent: 20,
-	keepRecentTokens: 20000,
+	// 只保留最近一步原文：更早的内容由摘要承载，短尾巴给下一次压缩留出空间。
+	keepRecentTokens: 0,
 };

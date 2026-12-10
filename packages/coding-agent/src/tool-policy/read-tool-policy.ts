@@ -16,6 +16,11 @@ const BINARY_EXTENSION_SKILLS: Readonly<Record<string, string>> = Object.freeze(
 export interface CodingAgentReadToolOptions {
 	readonly preserveFullText: (absolutePath: string) => boolean;
 	readonly binaryContentHint: (extension: string) => string;
+	/**
+	 * 直读 PDF 的文本入口（文本层优先，扫不动走 OCR）。由宿主组合根注入：CLI 与桌面
+	 * 各自知道怎么找到本机的 OCR 命令，这一层只声明形状。
+	 */
+	readonly readPdf?: (absolutePath: string) => Promise<string | null>;
 }
 
 export const CODING_AGENT_READ_TOOL_OPTIONS: CodingAgentReadToolOptions = Object.freeze({

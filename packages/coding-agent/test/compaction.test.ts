@@ -368,6 +368,22 @@ describe("findCutPoint", () => {
 		expect(result).toEqual({ firstKeptEntryIndex: 3, turnStartIndex: 0, isSplitTurn: true });
 	});
 
+	it("预算为 0 时只保留最近一步（默认压缩后的行为）", () => {
+		const entries: SessionEntry[] = [
+			createMessageEntry(createUserMessage("Turn 1")),
+			createMessageEntry(createAssistantMessage("A1")),
+			createMessageEntry(createUserMessage("Turn 2")),
+			createMessageEntry(createAssistantMessage("A2")),
+			createMessageEntry(createUserMessage("Turn 3")),
+			createMessageEntry(createAssistantMessage("A3")),
+		];
+
+		const result = findCutPoint(entries, 0, entries.length, 0);
+
+		// 默认只留最近一步：切点落在最后一轮里，而不是把更早的轮次也留下。
+		expect(result.firstKeptEntryIndex).toBeGreaterThanOrEqual(4);
+	});
+
 	it("should indicate split turn when cutting at assistant message", () => {
 		// Create a scenario where we cut at an assistant message mid-turn
 		const entries: SessionEntry[] = [

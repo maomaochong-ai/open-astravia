@@ -77,6 +77,8 @@ export interface ConversationMessageAppendedEvent extends SessionEventBase {
 	readonly type: "conversation.message.appended";
 	readonly turnId: string;
 	readonly messageId: string;
+	/** Durable ConversationDocument entry ID when the message has been persisted. */
+	readonly entryId?: string;
 	readonly message: Message;
 }
 

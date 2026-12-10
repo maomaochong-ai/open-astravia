@@ -29,6 +29,7 @@ export function createSessionResourceRuntime(options: SessionResourceRuntimeOpti
 
 class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 	private readonly options: SessionResourceRuntimeOptions;
+	private readonly projectCwd: string | undefined;
 	private readonly metadata: ResourceMetadataIndex;
 	private readonly eventBus: EventBus;
 	private additionalExtensionPaths: string[];
@@ -56,6 +57,7 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 
 	constructor(options: SessionResourceRuntimeOptions) {
 		this.options = options;
+		this.projectCwd = options.scope === "global" ? undefined : options.cwd;
 		this.metadata = new ResourceMetadataIndex(options.resourceAccess.paths, options.cwd, options.agentDir);
 		this.eventBus = options.eventBus ?? createExtensionEventBus();
 		this.additionalExtensionPaths = options.additionalExtensionPaths ?? [];
@@ -118,8 +120,7 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 			this.additionalSkillPaths,
 		);
 		this.lastSkillPaths = this.merge(this.nonRuntimeSkillPaths, this.runtimeSkillPaths);
-		await this.updateSkills(this.lastSkillPaths, [], signal);
-		this.skillsFingerprint = await this.computeFingerprint(signal);
+		await this.reloadSkillsNow(signal);
 	}
 
 	setRuntimeSkillPaths(paths: string[], signal?: AbortSignal): Promise<void> {
@@ -136,8 +137,7 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 		}
 		this.runtimeSkillPaths = nextPaths;
 		this.lastSkillPaths = this.merge(this.nonRuntimeSkillPaths, this.runtimeSkillPaths);
-		await this.updateSkills(this.lastSkillPaths, [], signal);
-		this.skillsFingerprint = await this.computeFingerprint(signal);
+		await this.reloadSkillsNow(signal);
 	}
 
 	setAdditionalExtensionPaths(paths: string[]): void {
@@ -148,9 +148,14 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 		return this.enqueueSkillOperation(() => this.reloadSkillsNow(signal));
 	}
 
-	private async reloadSkillsNow(signal?: AbortSignal): Promise<void> {
-		await this.updateSkills(this.lastSkillPaths, [], signal);
-		this.skillsFingerprint = await this.computeFingerprint(signal);
+	private async reloadSkillsNow(
+		signal?: AbortSignal,
+		extensionPaths: NonNullable<ResourceExtensionPaths["skillPaths"]> = [],
+	): Promise<void> {
+		// Capture the baseline before loading so edits during the load remain visible to the next refresh.
+		const fingerprint = await this.computeFingerprint(signal);
+		await this.updateSkills(this.lastSkillPaths, extensionPaths, signal);
+		this.skillsFingerprint = fingerprint;
 	}
 
 	async extendResources(paths: ResourceExtensionPaths, signal?: AbortSignal): Promise<void> {
@@ -164,8 +169,7 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 					skills.map((entry) => entry.path),
 				);
 				this.lastSkillPaths = this.merge(this.nonRuntimeSkillPaths, this.runtimeSkillPaths);
-				await this.updateSkills(this.lastSkillPaths, skills, signal);
-				this.skillsFingerprint = await this.computeFingerprint(signal);
+				await this.reloadSkillsNow(signal, skills);
 			});
 		}
 		if (prompts.length > 0) {
@@ -191,7 +195,11 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 	}
 
 	async reload(): Promise<void> {
-		const resolved = await this.options.packages.resolve();
+		// Convention-based Agent Skills are loaded with their own scope and switch in updateSkills.
+		const resolved = await this.options.packages.resolve(undefined, {
+			scope: this.options.scope,
+			includeAncestorAgentSkills: false,
+		});
 		const additional = await this.options.packages.resolveAdditionalSources(this.additionalExtensionPaths, {
 			temporary: true,
 		});
@@ -229,8 +237,7 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 		await this.enqueueSkillOperation(async () => {
 			this.nonRuntimeSkillPaths = skillPaths;
 			this.lastSkillPaths = this.merge(this.nonRuntimeSkillPaths, this.runtimeSkillPaths);
-			await this.updateSkills(this.lastSkillPaths);
-			this.skillsFingerprint = await this.computeFingerprint();
+			await this.reloadSkillsNow();
 		});
 		const promptPaths = this.options.noPromptTemplates
 			? this.merge(additionalPrompts, this.options.additionalPromptTemplatePaths ?? [])
@@ -295,29 +302,22 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 		extensionPaths: Array<{ path: string; metadata: ResourcePathMetadata }> = [],
 		signal?: AbortSignal,
 	): Promise<void> {
-		const pathPort = this.options.resourceAccess.paths;
-		const resolvedPaths = this.options.noSkills
-			? resourcePaths
-			: this.merge(
-					[
-						pathPort.resolve(this.options.cwd, CONFIG_DIR_NAME, "skills"),
-						pathPort.join(this.options.agentDir, "skills"),
-					],
-					resourcePaths,
-				);
-		const result = await loadSkillResources({
-			resourceAccess: this.options.resourceAccess,
-			cwd: this.options.cwd,
-			agentDir: this.options.agentDir,
-			managedSkillsDir: this.options.skillLocations.managedSkillsDir,
-			manifestPath: this.options.skillLocations.manifestPath,
-			paths: resolvedPaths,
-			includeAgentSkills: this.options.includeAgentSkills ?? true,
-			disabled: this.options.noSkills ?? false,
-			signal,
-			override: this.options.skillsOverride,
-		});
-		this.skills = this.filterDefaultSkillOverrides(result.skills).map((skill) => Object.freeze({ ...skill }));
+		const result = await loadSkillResources(
+			{
+				resourceAccess: this.options.resourceAccess,
+				cwd: this.options.cwd,
+				scope: this.options.scope,
+				agentDir: this.options.agentDir,
+				skillPaths: this.merge(this.defaultSkillPaths(), resourcePaths),
+				includeDefaults: false,
+				includeAgentSkills: this.includeAgentSkills(),
+				isSkillEnabled: this.createSkillOverrideFilter(),
+				signal,
+			},
+			this.options.skillLocations,
+			this.options.skillsOverride,
+		);
+		this.skills = result.skills.map((skill) => Object.freeze({ ...skill }));
 		this.skillDiagnostics = result.diagnostics;
 		this.metadata.apply(
 			extensionPaths,
@@ -326,26 +326,22 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 		for (const skill of this.skills) this.metadata.addDefault(skill.filePath);
 	}
 
-	private filterDefaultSkillOverrides(skills: Skill[]): Skill[] {
-		if (!this.options.settings) return skills;
-		const projectSettings = this.options.settings.getProjectSettings();
-		const globalSettings = this.options.settings.getGlobalSettings();
+	private createSkillOverrideFilter(): ((skill: Skill) => boolean) | undefined {
+		const { settings, agentDir } = this.options;
+		if (!settings) return undefined;
+		const globalOverrides = settings.getGlobalSettings().skills ?? [];
+		const projectOverrides = this.projectCwd === undefined ? [] : (settings.getProjectSettings().skills ?? []);
 		const pathPort = this.options.resourceAccess.paths;
 		const projectBaseDir = pathPort.resolve(this.options.cwd, CONFIG_DIR_NAME);
-		return skills.filter((skill) => {
-			if (skill.source === "project") {
-				return isResourceEnabledByOverrides(pathPort, skill.filePath, projectSettings.skills ?? [], projectBaseDir);
+		return (skill) => {
+			if (skill.source === "project" || skill.source === "agents-project") {
+				return isResourceEnabledByOverrides(pathPort, skill.filePath, projectOverrides, projectBaseDir);
 			}
 			if (skill.source === "user") {
-				return isResourceEnabledByOverrides(
-					pathPort,
-					skill.filePath,
-					globalSettings.skills ?? [],
-					this.options.agentDir,
-				);
+				return isResourceEnabledByOverrides(pathPort, skill.filePath, globalOverrides, agentDir);
 			}
 			return true;
-		});
+		};
 	}
 
 	private async updatePrompts(
@@ -402,18 +398,18 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 
 	private async readContextResources(signal?: AbortSignal): Promise<ContextResourcesSnapshot> {
 		const access = this.options.resourceAccess;
-		const agentsFiles = await loadProjectContextFiles(access, this.options.cwd, this.options.agentDir, signal);
+		const agentsFiles = await loadProjectContextFiles(access, this.projectCwd, this.options.agentDir, signal);
 		const systemPrompt = await resolvePromptInput(
 			access,
 			this.options.systemPrompt ??
-				(await discoverPromptFile(access, this.options.cwd, this.options.agentDir, "SYSTEM.md", signal)),
+				(await discoverPromptFile(access, this.projectCwd, this.options.agentDir, "SYSTEM.md", signal)),
 			"system prompt",
 			signal,
 		);
 		const append = await resolvePromptInput(
 			access,
 			this.options.appendSystemPrompt ??
-				(await discoverPromptFile(access, this.options.cwd, this.options.agentDir, "APPEND_SYSTEM.md", signal)),
+				(await discoverPromptFile(access, this.projectCwd, this.options.agentDir, "APPEND_SYSTEM.md", signal)),
 			"append system prompt",
 			signal,
 		);
@@ -444,14 +440,29 @@ class DefaultSessionResourceRuntime implements SessionResourceRuntime {
 	}
 
 	private computeFingerprint(signal?: AbortSignal): Promise<string> {
-		return computeSkillsFingerprint(this.options.resourceAccess, this.lastSkillPaths, {
-			cwd: this.options.cwd,
-			agentDir: this.options.agentDir,
-			includeDefaults: !(this.options.noSkills ?? false),
-			includeAgentSkills: this.options.includeAgentSkills ?? true,
-			manifestPath: this.options.skillLocations.manifestPath,
-			signal,
-		});
+		return computeSkillsFingerprint(
+			this.options.resourceAccess,
+			this.merge(this.defaultSkillPaths(), this.lastSkillPaths),
+			{
+				projectCwd: this.projectCwd,
+				includeAgentSkills: this.includeAgentSkills(),
+				manifestPath: this.options.skillLocations.manifestPath,
+				signal,
+			},
+		);
+	}
+
+	private defaultSkillPaths(): string[] {
+		if (this.options.noSkills) return [];
+		const { paths } = this.options.resourceAccess;
+		const userSkills = paths.join(this.options.agentDir, "skills");
+		return this.projectCwd === undefined
+			? [userSkills]
+			: [paths.resolve(this.projectCwd, CONFIG_DIR_NAME, "skills"), userSkills];
+	}
+
+	private includeAgentSkills(): boolean {
+		return !this.options.noSkills && (this.options.includeAgentSkills ?? true);
 	}
 
 	private enqueueSkillOperation<T>(operation: () => Promise<T>): Promise<T> {

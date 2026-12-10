@@ -22,7 +22,12 @@ import {
 	sessionClosedError,
 	turnPersistenceError,
 } from "./errors.js";
-import { type ClearedSessionInputs, SessionInputQueue, type SessionInputQueueSnapshot } from "./session-input-queue.js";
+import {
+	type ClearedSessionInputs,
+	SessionInputQueue,
+	type SessionInputQueueEntry,
+	type SessionInputQueueSnapshot,
+} from "./session-input-queue.js";
 import type { TurnPipeline } from "./turn-pipeline.js";
 
 export interface CreateAgentSessionOptions {
@@ -322,6 +327,11 @@ export class AgentSession {
 
 	removeQueued(id: string): boolean {
 		return this.inputQueue.remove(id);
+	}
+
+	/** 原子撤回一条排队消息供宿主回填编辑；条目已被消费或不可编辑时返回 undefined。 */
+	recallQueued(id: string): SessionInputQueueEntry | undefined {
+		return this.inputQueue.recall(id);
 	}
 
 	reorderQueuedFollowUps(ids: readonly string[]): void {

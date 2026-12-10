@@ -52,6 +52,8 @@ export interface ContextCompositionSectionInput {
 	readonly source: ContextSectionSource;
 	/** Sensitive content is used only during estimation and is never copied into the report. */
 	readonly content?: string;
+	/** `<content>` 之外携带的二进制附件（图片）的固定成本，加到这次估算上。 */
+	readonly attachmentTokens?: number;
 }
 
 export interface TokenEstimateRequest {

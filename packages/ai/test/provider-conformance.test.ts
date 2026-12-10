@@ -20,6 +20,8 @@ interface ProviderConformanceFixture {
 	createErrorResponse(): Response;
 	createOverflowResponse(): Response;
 	createMalformedResponse(): Response;
+	/** A tool call whose arguments are still streaming when the wire breaks. */
+	createInterruptedToolResponse(): Response;
 	stream(fetch: FetchFunction, signal?: AbortSignal): AssistantMessageEventStream;
 }
 
@@ -66,6 +68,21 @@ const fixtures: ProviderConformanceFixture[] = [
 				error: { type: "invalid_request_error", message: "Your input exceeds the context window of this model" },
 			}),
 		createMalformedResponse: () => openAISse([{ choices: "invalid" }]),
+		createInterruptedToolResponse: () =>
+			openAISse([
+				openAIChunk({
+					role: "assistant",
+					tool_calls: [
+						{
+							index: 0,
+							id: "call-1",
+							type: "function",
+							function: { name: "lookup", arguments: '{"query":' },
+						},
+					],
+				}),
+				{ choices: "invalid" },
+			]),
 		stream: (fetch, signal) => streamOpenAICompletions(openAIModel, context, { apiKey: "test", fetch, signal }),
 	},
 	{
@@ -126,6 +143,27 @@ const fixtures: ProviderConformanceFixture[] = [
 						content_block: { type: "text", text: "" },
 					},
 				},
+			]),
+		createInterruptedToolResponse: () =>
+			anthropicSse([
+				anthropicMessageStart(),
+				{
+					event: "content_block_start",
+					data: {
+						type: "content_block_start",
+						index: 0,
+						content_block: { type: "tool_use", id: "call-1", name: "lookup", input: {} },
+					},
+				},
+				{
+					event: "content_block_delta",
+					data: {
+						type: "content_block_delta",
+						index: 0,
+						delta: { type: "input_json_delta", partial_json: '{"query":' },
+					},
+				},
+				{ event: "content_block_delta", data: { type: "content_block_delta", index: "zero" } },
 			]),
 		stream: (fetch, signal) => streamAnthropic(anthropicModel, context, { apiKey: "test", fetch, signal }),
 	},
@@ -225,6 +263,16 @@ function providerConformanceSuite(fixture: ProviderConformanceFixture): void {
 			expect(result.stopReason).toBe("error");
 			expect(result.errorMessage).toContain("response validation failed");
 			expect(events.at(-1)?.type).toBe("error");
+		});
+
+		it("keeps only protocol fields on a tool call interrupted mid-stream", async () => {
+			const transport = createProviderTestTransport([fixture.createInterruptedToolResponse()]);
+			const { result } = await collect(fixture.stream(transport.fetch));
+			const toolCall = result.content.find((block) => block.type === "toolCall");
+
+			expect(result.stopReason).toBe("error");
+			expect(toolCall).toBeDefined();
+			expect(Object.keys(toolCall ?? {}).sort()).toEqual(["arguments", "id", "name", "type"]);
 		});
 
 		it("rejects an empty successful SSE response", async () => {

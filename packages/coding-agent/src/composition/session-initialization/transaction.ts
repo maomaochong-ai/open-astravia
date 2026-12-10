@@ -16,6 +16,7 @@ import {
 import { AGENT_SESSION_CONFIGURATION } from "../../agent-configuration/session-configuration-extension.js";
 import { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
+import { activationLedgerForSession } from "../../features/tool-disclosure/activation-ledger.js";
 import { CodingAgentPluginConfigurationRuntime } from "../../plugins/runtime/plugin-configuration-runtime.js";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentToolActivation } from "../../runtime-contracts/index.js";
@@ -289,6 +290,24 @@ async function initializeSession<TOwnershipBinding>(
 					systemPromptVolatileAddon: sessionOptions.systemPromptVolatileAddon,
 					promptCacheKey: sessionOptions.promptCacheKey,
 				},
+				// 按需加载（ADR-0208）：开启时非核心工具只留索引。已加载名单 = MCP 的
+				// tool_search 激活记录 + 本会话账本（模型直接叫名也会记进去）。
+				toolDisclosure: sessionOptions.deferredTools
+					? (() => {
+							// 按会话 id 复用：同一进程内重开对话不必重新检索同一批工具。
+							const ledger = activationLedgerForSession(sessionOptions.sessionId);
+							return {
+								isEnabled: () => true,
+								readLoadedToolNames: () => [
+									...(mcpController?.readActivatedToolNames() ?? []),
+									...ledger.read(),
+								],
+								activateToolName: (toolName: string) => {
+									ledger.activate(toolName);
+								},
+							};
+						})()
+					: undefined,
 				activation: {
 					resolve: (context) =>
 						options.resolveActivation(context, configurationState.readActiveToolNamesOverride()),

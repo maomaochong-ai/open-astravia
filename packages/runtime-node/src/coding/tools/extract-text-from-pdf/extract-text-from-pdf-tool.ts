@@ -143,6 +143,14 @@ function metaString(document: OcrJsonDocument, key: string): string {
 	return typeof value === "string" ? value : "?";
 }
 
+/**
+ * 把 OCR 结果排成模型读的那段文本。`read` 直读 PDF 与 `extract_text_from_pdf` 共用它，
+ * 两处的页标记与元信息不能分叉。
+ */
+export function formatOcrDocumentForAgent(document: OcrJsonDocument, maxChars: number, outputPath: string): string {
+	return buildAgentText(document, maxChars, outputPath);
+}
+
 function buildAgentText(document: OcrJsonDocument, maxChars: number, outputPath: string): string {
 	const fullText = document.pages.map(formatPageBlock).join("\n\n");
 	const body =

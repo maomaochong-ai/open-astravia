@@ -160,6 +160,17 @@ export class SessionInputQueue implements TurnInputQueue {
 	}
 
 	/**
+	 * 原子撤回一条可编辑的排队消息并返回其完整条目，供宿主回填输入框修改。
+	 * 内部控制信号与非消息操作（如压缩屏障）不可撤回修改；不受 paused 或压缩屏障阻塞。
+	 */
+	recall(id: string): SessionInputQueueEntry | undefined {
+		const entry =
+			takeRecallableById(this.steeringQueue, "steer", id) ?? takeRecallableById(this.followUpQueue, "followUp", id);
+		if (entry) this.notifyChange();
+		return entry;
+	}
+
+	/**
 	 * 按给定 id 顺序重排 followUp 队列。未出现在 ids 里的条目保持相对顺序排在末尾；
 	 * 未知 id 忽略。steering 队列表达「尽快插入」，不参与重排。
 	 */
@@ -341,6 +352,19 @@ function removeById(queue: QueueSlot[], id: string): boolean {
 	if (index < 0) return false;
 	queue.splice(index, 1);
 	return true;
+}
+
+function takeRecallableById(
+	queue: QueueSlot[],
+	behavior: SessionStreamingBehavior,
+	id: string,
+): SessionInputQueueEntry | undefined {
+	const index = queue.findIndex(
+		(slot) => slot.id === id && !slot.internal && !slot.input.operation && isExecutableInput(slot.input),
+	);
+	if (index < 0) return undefined;
+	const [slot] = queue.splice(index, 1);
+	return toEntry(behavior, slot);
 }
 
 function isSessionInput(input: QueuedSessionInput): input is SessionInput {
