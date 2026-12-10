@@ -1,6 +1,6 @@
 ---
-title: Use agent teams
-description: Run a task with a standing team of specialists under one owner, and understand the delegation and sharing model behind it.
+title: Use expert teams
+description: Run a task with a standing team of experts under one owner, and understand the delegation and sharing model behind it.
 ---
 
 <Takeaways>
@@ -11,7 +11,7 @@ description: Run a task with a standing team of specialists under one owner, and
 
 An ordinary session has one Agent: it plans, builds, and checks its own work. Once a task needs a design step, an implementation step, and someone to attack the result, that single Agent is both author and reviewer — and it rarely finds its own blind spots.
 
-An **agent team** splits the work across several members. Each member is an independent Agent with its own responsibility, its own capability switches, and its own private conversation. One of them is the **owner** (the leader): your single point of contact, responsible for breaking the goal down, delegating each step to the member that fits it, accepting or reworking what comes back, and standing behind the final delivery.
+An **expert team** splits the work across several members. Each member is an independent Agent with its own responsibility, its own capability switches, and its own private conversation. One of them is the **owner** (the leader): your single point of contact, responsible for breaking the goal down, delegating each step to the member that fits it, accepting or reworking what comes back, and standing behind the final delivery.
 
 ## A team member is not a subagent
 
@@ -43,11 +43,11 @@ So a team member cannot reach for subagent tooling to drive another member: thos
 
 ## What you get by default
 
-The entry point is **Agents** in the sidebar. Teams sit at the top, the agent library below — a team is assembled from agents, and one agent can serve in several teams at once.
+The entry point is **Experts** in the sidebar. Teams sit at the top, the expert library below — a team is assembled from experts, and one expert can serve in several teams at once.
 
-On first launch the built-in **Preset Agents** extension lays down five general-purpose personas:
+On first launch the built-in **Preset Experts** extension lays down five general-purpose personas:
 
-| Agent | Role | What it owns |
+| Expert | Role | What it owns |
 | --- | --- | --- |
 | Master | Owner | Breaks down the goal, delegates, accepts or reworks results, delivers |
 | Developer | Production | Produces the core asset: code, a substantive draft, or a worked analysis |
@@ -62,7 +62,7 @@ Plus two preset teams, both led by the Master:
 | Dev Team | Master · Developer · Researcher · Auditor | Establish the evidence, implement and self-verify, then review; blocking findings go back to the implementation or the plan |
 | Planning Team | Master · Researcher · Auditor · Business | Research first, turn it into requirements and a business model, and ship only once the audit finds no fatal flaw |
 
-These personas and teams are maintained by the extension, not by the host, which ships no presets of its own: the Agents page labels where each came from, they cannot be deleted, and disabling the extension puts them away together. Anything you create yourself is untouched.
+These personas and teams are maintained by the extension, not by the host, which ships no presets of its own: the Experts page labels where each came from, they cannot be deleted, and disabling the extension puts them away together. Anything you create yourself is untouched.
 
 None of those pipelines is hardcoded. Each lives in the **team assignment** written on that team's Master (see "Configure a team" below), so changing the workflow means editing a paragraph of text, not waiting for a release.
 
@@ -74,7 +74,7 @@ The preset content is materialized into ordinary team files on first launch. Fro
   <Step>
     ### Pick the team
 
-    On the **new session** page, use the selector above the composer to **pick a team or a single agent**; you can also select a team card on the Agents page and start a session from it. Choosing a single agent is still an ordinary session with a different persona — only a team enters team collaboration.
+    On the **new session** page, use the selector above the composer to **pick a team or a single expert**; you can also select a team card on the Experts page and start a session from it. Choosing a single expert is still an ordinary session with a different persona — only a team enters team collaboration.
   </Step>
   <Step>
     ### Settle the workspace
@@ -191,17 +191,17 @@ Event ids are also derived from stable fields such as the session, request, and 
 
 ## Configure a team: assignments, capabilities, owner
 
-There are two layers to adjust: **the agent itself** (open its profile on the Agents page) and **how it behaves inside one team** (edit it in team settings).
+There are two layers to adjust: **the expert itself** (open its profile on the Experts page) and **how it behaves inside one team** (edit it in team settings).
 
-### The agent profile
+### The expert profile
 
 | Field | What it does |
 | --- | --- |
 | Responsibilities | One line that enters the shared roster and drives how the owner delegates |
 | System prompt | Overrides the role blueprint's own prompt; leave it empty to keep the blueprint default |
-| Abilities | The skills, MCP servers, and plugins this agent may use. It inherits **every** globally available capability until you touch a switch, which materializes a custom set |
+| Abilities | The skills, MCP servers, and plugins this expert may use. It inherits **every** globally available capability until you touch a switch, which materializes a custom set |
 
-When an agent is referenced by several teams, saving first lists the affected teams for confirmation; after that, those teams use the new configuration **from their next turn**.
+When an expert is referenced by several teams, saving first lists the affected teams for confirmation; after that, those teams use the new configuration **from their next turn**.
 
 ### Team settings: members and assignments
 
@@ -212,13 +212,13 @@ The gear icon opens team settings, where you add or remove members, change the o
 | Responsibility in this team | Overrides the profile's responsibilities, for this team only | The shared roster |
 | Additional team instructions | Team-specific direction appended to its persona | That member only |
 
-An assignment is an **increment**: an empty field falls back to the agent profile, and nothing here affects the same agent in another team. It is appended after the persona and the role's collaboration rules rather than replacing them — so there is no need to restate rules like "report back to the owner".
+An assignment is an **increment**: an empty field falls back to the expert profile, and nothing here affects the same expert in another team. It is appended after the persona and the role's collaboration rules rather than replacing them — so there is no need to restate rules like "report back to the owner".
 
 The preset teams' fixed pipelines are built exactly this way: the workflow lives in the Master's additional instructions. Changing the pipeline means editing that paragraph.
 
 Adding a member also asks how it binds:
 
-- **Follows the agent library** (reference): edits to the profile flow into this team. This is the default.
+- **Follows the expert library** (reference): edits to the profile flow into this team. This is the default.
 - **This team only** (copy): a private copy of the profile, independent from the library version afterwards.
 
 ### When a change takes effect
@@ -244,7 +244,7 @@ Team sessions use the same underlying storage format as ordinary conversations, 
 
 ### A team is a set of files
 
-Teams and agents live under `ASTRAVIA_HOME/agent-teams/` (`~/.astravia` by default in production):
+Teams and experts live under `ASTRAVIA_HOME/agent-teams/` (`~/.astravia` by default in production):
 
 <Files>
   <Folder name="agent-teams" defaultOpen>
@@ -275,17 +275,17 @@ Writes use a revision check plus atomic replacement: when the same configuration
 
 - **Put the acceptance bar in your first message.** The owner accepts against the goal you gave it; "build this and send it over" and "build this, have the Auditor review it, and deliver only with no blocking findings" produce very different pipelines.
 - **Publish the conclusions that matter.** Teammates only see published content; a judgement buried in one member's intermediate work does not travel.
-- **Change behaviour through the assignment first.** It affects this team only, and leaves the same agent untouched everywhere else.
+- **Change behaviour through the assignment first.** It affects this team only, and leaves the same expert untouched everywhere else.
 - **More members is not better.** Each one adds model cost and a handoff; the preset teams are four people for a reason.
-- **Skip the team for simple work.** If one or two turns would finish it, an ordinary session or a single agent is faster and cheaper.
+- **Skip the team for simple work.** If one or two turns would finish it, an ordinary session or a single expert is faster and cheaper.
 
 ## Troubleshooting
 
 - **A task sits in "waiting"**: waiting is not failure. Check whether it is blocked on an external condition such as expired credentials or exhausted credit — fix that and the affected tasks are woken for retry. Otherwise it is simply queued or still running.
-- **A member keeps drifting off target**: edit its assignment in **this team** (responsibility plus additional instructions) rather than its agent profile, which would affect every team referencing it.
+- **A member keeps drifting off target**: edit its assignment in **this team** (responsibility plus additional instructions) rather than its expert profile, which would affect every team referencing it.
 - **A configuration change seems to do nothing**: profile and assignment edits apply from the **next turn**; a turn already in flight is unaffected.
 - **You need to add a requirement mid-flight**: just send another message in the team session, and `@` someone to address them specifically.
-- **Deleting an agent**: the affected teams are listed before you confirm. It is then removed from them; if it was the owner, ownership passes to the next remaining member, and a team left with no members at all is deleted too.
+- **Deleting an expert**: the affected teams are listed before you confirm. It is then removed from them; if it was the owner, ownership passes to the next remaining member, and a team left with no members at all is deleted too.
 - **A team session is missing from the conversation list**: team sessions appear in the sidebar under their team identity and are deliberately kept out of the ordinary list and search results.
 
 <Continue>

@@ -5,7 +5,7 @@ description: 按产品目标选择界面、文件、Agent、Provider 或 App Act
 
 先选择最接近用户任务的扩展点，再在 `activate(ctx)` 中注册。一个插件可以组合多个扩展点，但每项都应有明确用途和独立权限。
 
-清单声明面（技能、MCP、智能体、引导词）在插件安装时就生效，不依赖 `activate()` 执行；运行时注册面需要插件被启用并加载。
+清单声明面（技能、MCP、专家、引导词）在插件安装时就生效，不依赖 `activate()` 执行；运行时注册面需要插件被启用并加载。
 
 <Callout title="宿主不再提供设置页配置槽" type="warn">
   `plugin.json` 的 `contributes.settings` 与只读的 `ctx.settings` 已在 Plugin API 1.6.0 移除。配置界面由插件自己渲染：完整配置页用 `ctx.ui.registerWorkspaceView`，一两个开关直接放进已有的活动 Tab 或全局槽；普通配置值存 `ctx.storage`，API Key 等密钥存 `ctx.secrets`。
@@ -74,7 +74,7 @@ description: 按产品目标选择界面、文件、Agent、Provider 或 App Act
 | 追加系统提示词文件 | `agent.systemPrompt.promptPaths` | `agent.systemPrompt.write` |
 | 工具策略 | `agent.toolPolicy` | `agent.tools.control` |
 | 插件内聚 MCP Server | `agent.mcpServers` | `agent.mcp.control` |
-| 贡献智能体与团队 | `agent.agents`、`agent.teams` | 无需权限 |
+| 贡献专家与团队 | `agent.agents`、`agent.teams` | 无需权限 |
 | 新会话引导词 | `guidingWords` | 无需权限 |
 
 工具输入使用结构化 schema，并把外部 I/O 错误映射为稳定结果。需要宿主文件、网络或模型能力时，先在清单中声明最小权限。
@@ -85,13 +85,13 @@ description: 按产品目标选择界面、文件、Agent、Provider 或 App Act
 
 设置页的 MCP 编辑器只读写用户文件，不会列出也无法编辑插件内聚的 Server。
 
-### 智能体与团队
+### 专家与团队
 
-插件在清单里贡献的智能体与团队会被铺成普通档案，与用户自己创建的并列。人设、头像和提示词由插件维护：停用插件时档案灰着留在原地，重新启用即恢复。
+插件在清单里贡献的专家与团队会被铺成普通档案，与用户自己创建的并列。人设、头像和提示词由插件维护：停用插件时档案灰着留在原地，重新启用即恢复。
 
-团队有两条硬约束：队长必须是本插件自己的智能体（否则被引用的插件一卸载，这支团队就成了打不开的壳），队长的任务书写在团队的 `workflow` 而不是成员条目上（两处都写就无法确定哪份生效）。其余成员可以用 `<插件 id>/<智能体 id>` 引用别的插件的智能体。
+团队有两条硬约束：队长必须是本插件自己的专家（否则被引用的插件一卸载，这支团队就成了打不开的壳），队长的任务书写在团队的 `workflow` 而不是成员条目上（两处都写就无法确定哪份生效）。其余成员可以用 `<插件 id>/<agent id>` 引用别的插件的专家。
 
-选中这类智能体后还可以用新会话上下文区在输入框下方摆出接下来要用的素材，激活条件只能写本插件自己的东西。
+选中这类专家后还可以用新会话上下文区在输入框下方摆出接下来要用的素材，激活条件只能写本插件自己的东西。
 
 ## Provider 扩展点
 

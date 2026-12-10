@@ -75,7 +75,7 @@ UI 抽象层负责把内部状态整理成适合渲染的 model。
 apps/desktop/src/renderer/domains/project/components/sidebar/useSidebarModel.ts
 apps/desktop/src/renderer/domains/project/components/sidebar/projects/panel/useProjectsPanelModel.ts
 apps/desktop/src/renderer/domains/project/components/sidebar/settings-menu/useSettingsMenuModel.ts
-apps/desktop/src/renderer/domains/project/components/sidebar/message-center/useMessageCenterModel.ts
+apps/desktop/src/renderer/domains/message/hooks/useNotificationCenter.ts
 ```
 
 model hook 对外提供：
@@ -205,7 +205,7 @@ regions: {
 
 `regions["app.pageHeader"]` 是页面头部入口。主题可以替换标题栏区域，但继续使用应用提供的路由标题、侧边栏触发动作和窗口控制边界。
 
-`regions.sidebar` 是完整侧边栏入口。主题提供它时，应用直接渲染主题侧边栏；主题可以在里面自由添加新组件、重排布局，也可以复用默认 `SidebarPanel`、`SidebarNavigation`、`ProjectsPanel`、`SettingsMenu`、`MessageCenter` 等公开组件。
+`regions.sidebar` 是完整侧边栏入口。主题提供它时，应用直接渲染主题侧边栏；主题可以在里面自由添加新组件、重排布局，也可以复用默认 `SidebarPanel`、`SidebarNavigation`、`ProjectsPanel`、`SettingsMenu` 等公开组件。
 
 Region 替换不是唯一方式。主题如果只是替换一个按钮，不应该被迫重写整个侧边栏。
 
