@@ -1,5 +1,5 @@
-﻿/**
- * v1（`x.astravia-design` 文件 + `x.astravia-design.d/` 目录）→ v2 设计包（`x.astravia-design/` 目录）的就地迁移。
+/**
+ * v1（`x.astd` 文件 + `x.astd.d/` 目录）→ v2 设计包（`x.astd/` 目录）的就地迁移。
  *
  * 关注三件事：迁完之后 discover 认得出、源码一个不少、打包分享文件不会被当成设计
  * 拆掉。中断重跑的幂等性单独覆盖——用户的设计只有一份，迁移不能有丢内容的窗口。
@@ -52,12 +52,16 @@ function fakeFs(initial: Record<string, string>, dirs: string[] = []) {
 			if (explicitDirs.delete(from)) explicitDirs.add(to);
 			return Promise.resolve();
 		},
-		listFilesRecursive: (root: string) =>
-			Promise.resolve(
+		// 与宿主一致：`names` 按文件名精确匹配，空数组等于不过滤。
+		listFilesRecursive: (root: string, options?: { names?: readonly string[] }) => {
+			const wanted = options?.names?.length ? new Set(options.names) : null;
+			return Promise.resolve(
 				[...files.keys()]
 					.filter((path) => path.startsWith(`${root}/`))
-					.map((path) => ({ name: path.split("/").pop() ?? path, path, relPath: path.slice(root.length + 1) })),
-			),
+					.map((path) => ({ name: path.split("/").pop() ?? path, path, relPath: path.slice(root.length + 1) }))
+					.filter((file) => !wanted || wanted.has(file.name)),
+			);
+		},
 	} as unknown as PluginFsApi;
 
 	return { fs, files };
@@ -68,81 +72,88 @@ const MANIFEST = '{\n\t"version": 1,\n\t"type": "astravia-design",\n\t"frames": 
 describe("migrateLegacyDesign", () => {
 	it("把 manifest 收进旁挂目录，再让目录顶替原来的名字", async () => {
 		const { fs, files } = fakeFs({
-			"/proj/app.astravia-design": MANIFEST,
-			"/proj/app.astravia-design.d/theme.css": ":root{}",
-			"/proj/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/proj/app.astd": MANIFEST,
+			"/proj/app.astd.d/theme.css": ":root{}",
+			"/proj/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
-		expect(await migrateLegacyDesign(fs, "/proj/app.astravia-design")).toBe(true);
+		expect(await migrateLegacyDesign(fs, "/proj/app.astd")).toBe(true);
 
-		expect(files.get("/proj/app.astravia-design/design.json")).toBe(MANIFEST);
-		expect(files.get("/proj/app.astravia-design/frames/home.tsx")).toBe("export default null;");
-		expect(files.get("/proj/app.astravia-design/theme.css")).toBe(":root{}");
+		expect(files.get("/proj/app.astd/design.json")).toBe(MANIFEST);
+		expect(files.get("/proj/app.astd/frames/home.tsx")).toBe("export default null;");
+		expect(files.get("/proj/app.astd/theme.css")).toBe(":root{}");
 		// 旧的两个条目都不复存在——留着任何一个都会让下一次扫描再迁移一遍。
-		expect([...files.keys()].some((path) => path.includes(".astravia-design.d/"))).toBe(false);
-		expect(await fs.readFile("/proj/app.astravia-design").then(() => "file", () => "dir")).toBe("dir");
+		expect([...files.keys()].some((path) => path.includes(".astd.d/"))).toBe(false);
+		expect(await fs.readFile("/proj/app.astd").then(() => "file", () => "dir")).toBe("dir");
 	});
 
 	it("没有源码目录的空设计也能迁移，全程不删内容", async () => {
-		const { fs, files } = fakeFs({ "/proj/empty.astravia-design": MANIFEST });
+		const { fs, files } = fakeFs({ "/proj/empty.astd": MANIFEST });
 
-		expect(await migrateLegacyDesign(fs, "/proj/empty.astravia-design")).toBe(true);
+		expect(await migrateLegacyDesign(fs, "/proj/empty.astd")).toBe(true);
 
-		expect(files.get("/proj/empty.astravia-design/design.json")).toBe(MANIFEST);
-		expect(files.has("/proj/empty.astravia-design.migrating")).toBe(false);
+		expect(files.get("/proj/empty.astd/design.json")).toBe(MANIFEST);
+		expect(files.has("/proj/empty.astd.migrating")).toBe(false);
 	});
 
 	it("中断后重跑是幂等的：manifest 已经进了目录、旧文件还在", async () => {
 		const { fs, files } = fakeFs({
-			"/proj/app.astravia-design": MANIFEST,
-			"/proj/app.astravia-design.d/design.json": MANIFEST,
-			"/proj/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/proj/app.astd": MANIFEST,
+			"/proj/app.astd.d/design.json": MANIFEST,
+			"/proj/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
-		expect(await migrateLegacyDesign(fs, "/proj/app.astravia-design")).toBe(true);
+		expect(await migrateLegacyDesign(fs, "/proj/app.astd")).toBe(true);
 
-		expect(files.get("/proj/app.astravia-design/design.json")).toBe(MANIFEST);
-		expect(files.get("/proj/app.astravia-design/frames/home.tsx")).toBe("export default null;");
+		expect(files.get("/proj/app.astd/design.json")).toBe(MANIFEST);
+		expect(files.get("/proj/app.astd/frames/home.tsx")).toBe("export default null;");
 	});
 
 	it("中断在「旧 manifest 已删、目录还没改名」时，重跑能把最后一步补上", async () => {
 		const { fs, files } = fakeFs({
-			"/proj/app.astravia-design.d/design.json": MANIFEST,
-			"/proj/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/proj/app.astd.d/design.json": MANIFEST,
+			"/proj/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
-		expect(await migrateLegacyDesign(fs, "/proj/app.astravia-design")).toBe(true);
+		expect(await migrateLegacyDesign(fs, "/proj/app.astd")).toBe(true);
 
-		expect(files.get("/proj/app.astravia-design/design.json")).toBe(MANIFEST);
-		expect(files.get("/proj/app.astravia-design/frames/home.tsx")).toBe("export default null;");
+		expect(files.get("/proj/app.astd/design.json")).toBe(MANIFEST);
+		expect(files.get("/proj/app.astd/frames/home.tsx")).toBe("export default null;");
 	});
 
 	it("既没有旧文件也没有旧目录时什么都不做", async () => {
 		const { fs, files } = fakeFs({ "/proj/other.txt": "x" });
-		expect(await migrateLegacyDesign(fs, "/proj/ghost.astravia-design")).toBe(false);
+		expect(await migrateLegacyDesign(fs, "/proj/ghost.astd")).toBe(false);
 		expect([...files.keys()]).toEqual(["/proj/other.txt"]);
 	});
 
 	it("已经是设计包时什么都不做", async () => {
-		const { fs, files } = fakeFs({ "/proj/app.astravia-design/design.json": MANIFEST });
-		expect(await migrateLegacyDesign(fs, "/proj/app.astravia-design")).toBe(false);
-		expect(files.get("/proj/app.astravia-design/design.json")).toBe(MANIFEST);
+		const { fs, files } = fakeFs({ "/proj/app.astd/design.json": MANIFEST });
+		expect(await migrateLegacyDesign(fs, "/proj/app.astd")).toBe(false);
+		expect(files.get("/proj/app.astd/design.json")).toBe(MANIFEST);
 	});
 
 	it("打包分享文件不是设计，不迁移", async () => {
-		const { fs, files } = fakeFs({ "/proj/app-share.astravia-design": "PKbinary" });
-		expect(await migrateLegacyDesign(fs, "/proj/app-share.astravia-design")).toBe(false);
-		expect(files.get("/proj/app-share.astravia-design")).toBe("PKbinary");
+		const { fs, files } = fakeFs({ "/proj/app-share.astd": "PKbinary" });
+		expect(await migrateLegacyDesign(fs, "/proj/app-share.astd")).toBe(false);
+		expect(files.get("/proj/app-share.astd")).toBe("PKbinary");
 	});
 });
 
 describe("findAstraviaDesignFiles", () => {
+	it("只有 v1 单文件 x.astd 的目录也能被发现并迁移", async () => {
+		const { fs, files } = fakeFs({ "/proj/x.astd": MANIFEST, "/proj/notes.md": "# hi" });
+
+		expect(await findAstraviaDesignFiles(fs, "/proj")).toEqual(["/proj/x.astd"]);
+		expect(files.get("/proj/x.astd/design.json")).toBe(MANIFEST);
+	});
+
 	it("同时列出设计包与刚被迁移的旧设计，并排除分享文件", async () => {
 		const { fs } = fakeFs({
 			"/proj/new.astd/design.json": MANIFEST,
-			"/proj/old.astravia-design": MANIFEST,
-			"/proj/old.astravia-design.d/frames/home.tsx": "export default null;",
-			"/proj/old-share.astravia-design": "PKbinary",
+			"/proj/old.astd": MANIFEST,
+			"/proj/old.astd.d/frames/home.tsx": "export default null;",
+			"/proj/old-share.astd": "PKbinary",
 			"/proj/notes.md": "# hi",
 		});
 
@@ -150,10 +161,10 @@ describe("findAstraviaDesignFiles", () => {
 	});
 
 	it("迁移停在「旧 manifest 已删、目录还没改名」时仍能找到并救回这份设计", async () => {
-		// 这个中间态里磁盘上没有任何叫 `.astravia-design` 的条目，只按后缀找设计会彻底看不见它。
+		// 这个中间态里磁盘上没有任何叫 `.astd` 的条目，只按后缀找设计会彻底看不见它。
 		const { fs, files } = fakeFs({
-			"/proj/app.astravia-design.d/design.json": MANIFEST,
-			"/proj/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/proj/app.astd.d/design.json": MANIFEST,
+			"/proj/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
 		expect(await findAstraviaDesignFiles(fs, "/proj")).toEqual(["/proj/app.astd"]);
@@ -163,9 +174,9 @@ describe("findAstraviaDesignFiles", () => {
 	it("旁挂目录里有 manifest 但旧文件还在时，仍走正常的 v1 迁移路径、不重复上报", async () => {
 		// 迁移停在第 1 步之后：两份 manifest 并存。这不是「落单的旁挂目录」。
 		const { fs } = fakeFs({
-			"/proj/app.astravia-design": MANIFEST,
-			"/proj/app.astravia-design.d/design.json": MANIFEST,
-			"/proj/app.astravia-design.d/theme.css": ":root{}",
+			"/proj/app.astd": MANIFEST,
+			"/proj/app.astd.d/design.json": MANIFEST,
+			"/proj/app.astd.d/theme.css": ":root{}",
 		});
 
 		expect(await findAstraviaDesignFiles(fs, "/proj")).toEqual(["/proj/app.astd"]);
@@ -189,11 +200,11 @@ describe("findAstraviaDesignFiles", () => {
 
 	it("同名设计包已经存在时，残留的旁挂目录不被当成另一份设计", async () => {
 		const { fs, files } = fakeFs({
-			"/proj/app.astravia-design/design.json": MANIFEST,
-			"/proj/app.astravia-design.d/design.json": MANIFEST,
+			"/proj/app.astd/design.json": MANIFEST,
+			"/proj/app.astd.d/design.json": MANIFEST,
 		});
 
 		expect(await findAstraviaDesignFiles(fs, "/proj")).toEqual(["/proj/app.astd"]);
-		expect(files.get("/proj/app.astravia-design.d/design.json")).toBe(MANIFEST);
+		expect(files.get("/proj/app.astd.d/design.json")).toBe(MANIFEST);
 	});
 });

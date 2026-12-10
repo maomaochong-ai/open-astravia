@@ -11,8 +11,10 @@ vi.mock("../src/plugin-context", () => ({
 vi.mock("../src/mockup/load-image", () => ({
 	loadImage: () => Promise.resolve({} as HTMLImageElement),
 }));
+/** 画布留下的缩略层：默认一张都没有，个别用例往里放。 */
+const thumbs = vi.hoisted(() => ({ map: new Map<string, Blob>() }));
 vi.mock("../src/canvas/raster-cache", () => ({
-	loadRasters: () => Promise.resolve(new Map<string, string>()),
+	loadFrameThumbnails: () => Promise.resolve(thumbs.map),
 }));
 
 import { act } from "react";
@@ -48,7 +50,7 @@ function frame(id: string, x: number) {
 
 function makeRequest(initialFrameIds: string[] = []): MockupExportRequest {
 	const session = {
-		astraviaDesignPath: "/tmp/demo.astravia-design",
+		astraviaDesignPath: "/tmp/demo.astd",
 		name: "demo",
 		manifest: { frames: [frame("a", 0), frame("b", 500), frame("c", 1000)] },
 		readThemeCss: () => Promise.resolve(""),
@@ -129,6 +131,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	thumbs.map = new Map();
 	act(() => requestMockupExport(null));
 	act(() => root.unmount());
 	host.remove();
@@ -307,13 +310,28 @@ describe("ExportMockupDialog", () => {
 	 * 预览加载慢/加载不出来的根因：每加一帧都排进画布的串行截图锁、临时拉起活体 iframe
 	 * 重截一遍。画布已经有这一帧的位图时直接用，一次截图都不排。
 	 */
+	it("shows the canvas's thumbnails in the rail and lets go of them when closed", async () => {
+		thumbs.map = new Map([["a", new Blob(["thumb"], { type: "image/jpeg" })]]);
+		const revoked: string[] = [];
+		const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void revoked.push(url));
+		act(() => root.render(<ExportMockupDialog />));
+		act(() => requestMockupExport(makeRequest()));
+		await flush();
+		const src = railItem("A")?.querySelector("img")?.getAttribute("src") ?? "";
+		expect(src).toMatch(/^blob:/);
+		expect(railItem("B")?.querySelector("img")).toBeNull();
+		act(() => requestMockupExport(null));
+		expect(revoked).toContain(src);
+		revoke.mockRestore();
+	});
+
 	it("previews with the canvas raster instead of queueing a capture", async () => {
 		const capture = vi.fn(() => Promise.resolve("data:image/png;base64,AA=="));
 		act(() => root.render(<ExportMockupDialog />));
 		act(() =>
 			requestMockupExport({
 				...makeRequest(["a", "b"]),
-				cachedImage: () => "data:image/jpeg;base64,AA==",
+				cachedImage: async () => new Blob(["jpeg"], { type: "image/jpeg" }),
 				capture,
 			}),
 		);
@@ -329,7 +347,7 @@ describe("ExportMockupDialog", () => {
 		act(() =>
 			requestMockupExport({
 				...makeRequest(["a", "b"]),
-				cachedImage: (frameId) => (frameId === "a" ? "data:image/jpeg;base64,AA==" : null),
+				cachedImage: async (frameId) => (frameId === "a" ? new Blob(["jpeg"], { type: "image/jpeg" }) : null),
 				capture,
 			}),
 		);

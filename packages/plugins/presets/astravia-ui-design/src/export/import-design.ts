@@ -1,9 +1,12 @@
 import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { strFromU8, unzipSync } from "fflate";
 import { HISTORY_ENTRY, unpackHistoryFromShare } from "../history/history-transfer";
+import { bytesToBase64 } from "../shared/binary";
 import { manifestPathOf } from "../astravia-design/manifest-types";
 import { sanitizeDesignName } from "../astravia-design/scaffold";
 import { repairPackagedSnapshot } from "./snapshot-repair";
+
+const WRITE_CONCURRENCY = 12;
 
 export interface PackagedAstraviaDesign {
 	manifestJson: string;
@@ -33,15 +36,6 @@ export function parsePackagedAstraviaDesign(bytes: Uint8Array): PackagedAstravia
 	};
 }
 
-function base64FromBytes(bytes: Uint8Array): string {
-	let binary = "";
-	const chunk = 0x8000;
-	for (let i = 0; i < bytes.length; i += chunk) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-	}
-	return btoa(binary);
-}
-
 /**
  * Unpack a share file into a working design bundle (`x.astd/`) inside
  * `targetDir`. Returns the new bundle path.
@@ -52,21 +46,35 @@ export async function importPackagedAstraviaDesign(
 	targetDir: string,
 	sourceFileName: string,
 ): Promise<string> {
-	const baseName = sanitizeDesignName(sourceFileName.replace(/\.(?:astravia-design-share|astravia-design)$/i, "").replace(/-share$/i, ""));
+	const baseName = sanitizeDesignName(
+		sourceFileName
+			.replace(/\.(?:astravia-design-share|astravia-designz|astravia-design)$/i, "")
+			.replace(/-share$/i, ""),
+	);
 	let astraviaDesignPath = `${targetDir}/${baseName}.astd`;
 	let suffix = 1;
 	while ((await ctx.fs.stat(astraviaDesignPath)) !== null) {
 		astraviaDesignPath = `${targetDir}/${baseName}-${suffix}.astd`;
 		suffix += 1;
 	}
-	for (const [rel, bytes] of packaged.designFiles) {
-		await ctx.fs.writeFile(`${astraviaDesignPath}/${rel}`, base64FromBytes(bytes), "base64");
-	}
+	const entries = [...packaged.designFiles.entries()];
+	let cursor = 0;
+	const workers = Math.min(WRITE_CONCURRENCY, entries.length);
+	await Promise.all(
+		Array.from({ length: workers }, async () => {
+			while (cursor < entries.length) {
+				const index = cursor;
+				cursor += 1;
+				const [rel, bytes] = entries[index]!;
+				await ctx.fs.writeFile(`${astraviaDesignPath}/${rel}`, bytesToBase64(bytes), "base64");
+			}
+		}),
+	);
 	await ctx.fs.writeFile(manifestPathOf(astraviaDesignPath), packaged.manifestJson);
 	// 历史在源码之后还原：`.history/` 里存的就是这些文件的旧版本，先落地内容再接上历史，
 	// 之后第一次打开这份设计时不会因为「工作区与 HEAD 不一致」而多出一个空版本。
 	if (packaged.historyZip) {
-		await unpackHistoryFromShare(ctx, astraviaDesignPath, base64FromBytes(packaged.historyZip));
+		await unpackHistoryFromShare(ctx, astraviaDesignPath, bytesToBase64(packaged.historyZip));
 	}
 	return astraviaDesignPath;
 }

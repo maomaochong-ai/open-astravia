@@ -1,32 +1,31 @@
-import { type CardDescriptor, definePlugin, type PluginPendingToolCall } from "@astravia-org/plugin-sdk";
+import { type CardDescriptor, definePlugin, type PluginContext, type PluginPendingToolCall } from "@astravia-org/plugin-sdk";
 import { type ComponentType, lazy, Suspense } from "react";
 import "./style.css";
 import { SCREENSHOT_CARD_TYPE, SCREENSHOT_TOOL_NAME, screenshotCardDescriptor } from "./cards/screenshot-card";
 import {
 	getCanvasController,
+	markEngineUsed,
 	notifyAgentToolArgs,
 	notifyAgentToolEnd,
 	notifyAgentToolStart,
 	notifyFrameSettled,
 	setDisplayedConversation,
 	setPendingDesignPath,
+	wasEngineUsed,
 } from "./canvas/design-runtime";
-import { refreshDesignCatalog } from "./design-systems/index";
-import { sessionDesignOf } from "./astravia-design/design-target";
-import { stopAllDesignServers } from "./engine/engine-manager";
 import { SHARE_EXTENSION, SHARE_PREVIEW_EXTENSIONS } from "./export/share-format";
 import { claimCanvasReveal } from "./gallery/open-project";
+import { DesignIcon, useCanvasHeaderAction } from "./header/canvas-header-action";
 import { registerTurnHistory } from "./history/turn-history";
-import { watchPickedSystem } from "./new-session/picked-system";
 import { setPluginCtx } from "./plugin-context";
+import { openCanvasTab } from "./canvas/open-canvas-tab";
 import { CANVAS_TAB_ID, GALLERY_VIEW_ID } from "./tab-ids";
 import { registerDesignTools } from "./tools";
 import { openCanvasAfterWarmup } from "./astravia-design/auto-open";
-import { setDesignPaths, setDesignPresence } from "./astravia-design/design-presence";
-import { registerToolGate } from "./astravia-design/tool-gate";
-import { pickDesignPaths } from "./astravia-design/discover";
+import { cachedDesignPaths, refreshDesignPaths } from "./astravia-design/design-presence";
+import { sessionDesignOf } from "./astravia-design/design-target";
 import { OpenCanvasTurnCard } from "./turn-card/OpenCanvasTurnCard";
-import { useCanvasHeaderAction } from "./header/canvas-header-action";
+import { registerToolGate } from "./astravia-design/tool-gate";
 
 /**
  * 大件 UI 面组件全部懒加载：App 启动时宿主会整包求值本插件的入口 chunk，
@@ -45,7 +44,10 @@ function lazySurface<P extends object>(load: () => Promise<{ default: ComponentT
 	};
 }
 
-const loadCanvasTab = () => import("./canvas/CanvasTab");
+const loadCanvasTab = () => {
+	markEngineUsed();
+	return import("./canvas/CanvasTab");
+};
 const CanvasTab = lazySurface(async () => ({ default: (await loadCanvasTab()).CanvasTab }));
 const GalleryView = lazySurface(async () => ({ default: (await import("./gallery/GalleryView")).GalleryView }));
 const ExportMockupDialog = lazySurface(async () => ({
@@ -54,15 +56,8 @@ const ExportMockupDialog = lazySurface(async () => ({
 const AstraviaDesignPreview = lazySurface(async () => ({ default: (await import("./preview/AstraviaDesignPreview")).AstraviaDesignPreview }));
 const ScreenshotCard = lazySurface(async () => ({ default: (await import("./cards/ScreenshotCard")).ScreenshotCard }));
 
-function DesignIcon() {
-	return (
-		<svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-			<rect x="3" y="3" width="8" height="12" rx="1" />
-			<rect x="14" y="6" width="7" height="9" rx="1" />
-			<path d="M7 19h10" strokeLinecap="round" />
-		</svg>
-	);
-}
+const CATALOG_REFRESH_DELAY_MS = 1_500;
+let catalogRefreshTimer: number | null = null;
 
 function ScreenshotIcon() {
 	return (
@@ -87,68 +82,98 @@ function pendingScreenshotCard(toolCall: PluginPendingToolCall): CardDescriptor 
 	if (toolCall.toolName !== SCREENSHOT_TOOL_NAME) return null;
 	const raw = toolCall.args.frame;
 	const frameId = typeof raw === "string" ? raw.replace(/\.tsx$/, "") : "";
-	const session = getCanvasController()?.session;
-	if (!frameId || !session) return null;
-	return screenshotCardDescriptor(session.astraviaDesignPath, session.dirPath, frameId);
+	// 显式指定了设计就按它出卡；否则按画布那份——用户看得到的进行中卡片只属于前台会话，
+	// 而前台会话的截图目标正是画布上的设计（见 astravia-design/design-target）。
+	const design = typeof toolCall.args.design === "string" ? toolCall.args.design : null;
+	const astraviaDesignPath = design ?? getCanvasController()?.session.astraviaDesignPath ?? null;
+	if (!frameId || !astraviaDesignPath) return null;
+	return screenshotCardDescriptor(astraviaDesignPath, astraviaDesignPath, frameId);
 }
 
-const DesignStyleLibrary = lazy(() =>
-	import("./new-session/DesignStyleLibrary").then((module) => ({ default: module.DesignStyleLibrary })),
-);
+let pickedSystemReady: (() => void) | null = null;
+
+const DesignStyleLibrary = lazy(() => {
+	pickedSystemReady?.();
+	return import("./new-session/DesignStyleLibrary").then((module) => ({ default: module.DesignStyleLibrary }));
+});
 
 export default definePlugin({
 	activate(ctx) {
 		setPluginCtx(ctx);
-		// 设计体系清单：先用打包内置那份渲染，随后静默换成缓存/远端的最新版本。
-		// 拉不到就一直用内置的，用户不感知「源」，所以这里不等待、不报错。
-		void refreshDesignCatalog(ctx);
+		// 设计体系清单：冷启动延迟 1.5s 再动态加载拉取，避免启动瞬间解析整个清单同步模块。
+		// 拉不到就一直用内置/已有状态，用户不感知「源」，所以这里不等待、不报错。
+		if (catalogRefreshTimer !== null) window.clearTimeout(catalogRefreshTimer);
+		catalogRefreshTimer = window.setTimeout(() => {
+			catalogRefreshTimer = null;
+			void import("./design-systems/catalog-sync").then((module) => module.refreshDesignCatalog(ctx));
+		}, CATALOG_REFRESH_DELAY_MS);
 		// 品牌图由宿主从 plugin.json#icon 解析后注入；插件不拼宿主协议、不 import 包内 png。
 		const packageIcon = ctx.plugin.iconUrl ? <AstraviaDesignFileIcon src={ctx.plugin.iconUrl} /> : undefined;
 
-		/** 最近一次 conversation-changed 的 cwd 与会话 id，用于丢弃过期的探测结果。 */
+		/** 最近一次 conversation-changed 的 cwd 与会话状态，用于丢弃过期的探测结果及补放。 */
 		let latestCwd: string | null = null;
 		let latestSessionId: string | null = null;
+		let latestConversation: Parameters<Parameters<PluginContext["conversation"]["on"]>[0]>[0] | null = null;
+		let pickedSystemWatched = false;
+		const ensurePickedSystemWatcher = (): void => {
+			if (pickedSystemWatched) return;
+			pickedSystemWatched = true;
+			void import("./new-session/picked-system").then(({ watchPickedSystem }) => {
+				// 若在懒加载前已经收到过 conversation-changed，补放一次最新事件，确保首轮发送能落盘。
+				const replayCtx: PluginContext = {
+					...ctx,
+					conversation: {
+						...ctx.conversation,
+						on(listener) {
+							if (latestConversation !== null) {
+								listener(latestConversation);
+							}
+							return ctx.conversation.on(listener);
+						},
+					},
+				};
+				watchPickedSystem(replayCtx);
+			});
+		};
+		pickedSystemReady = ensurePickedSystemWatcher;
+
+		const applyDiscoveredDesigns = (cwd: string, sessionId: string | null, paths: readonly string[]): void => {
+			if (latestCwd !== cwd || latestSessionId !== sessionId) return;
+			const found = paths.length;
+			ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, found > 0);
+			if (found === 0) return;
+			// 从画廊点进来的这一次，用户已经说清楚要看设计了：混合项目也铺开，
+			// 且不受「同一会话只弹一次」的去重影响（那是给自动判断兜底的）。
+			const openCanvas = (): void => {
+				void openCanvasAfterWarmup(
+					loadCanvasTab,
+					() => latestCwd !== cwd || latestSessionId !== sessionId,
+					() => openCanvasTab(ctx.ui),
+				);
+			};
+			if (claimCanvasReveal(cwd)) openCanvas();
+		};
 
 		/**
 		 * cwd 里有 .astd 才把画布 Tab 上栏。
 		 *
-		 * 纯设计项目（除设计稿和 README 之类外没有别的文件）额外自动展开画布：
-		 * 这种目录打开就是为了看设计，先给面板。混合项目不抢；每次打开（切入）
-		 * 会话都展开一次，同一会话内关掉后不再反复弹。
+		 * 切入会话不自动展开画布（哪怕是纯设计项目）：切换会话从不替用户打开面板。
+		 * 自动打开只发生在用户正在看的会话新建设计时（astravia_design_create）；其余时候由顶栏
+		 * 「打开画布」和做过设计的会话底部的 turn 卡给入口。唯一例外是从画廊点进来的
+		 * 那一次——用户已经明说要看设计了。
 		 */
 		const revealTabForCwd = (cwd: string | null, sessionId: string | null): void => {
 			if (!cwd) return;
-			void ctx.fs
-				.listFilesRecursive(cwd)
-				.catch(() => [])
-				.then((files) => {
-					if (latestCwd !== cwd || latestSessionId !== sessionId) return;
-					// 还没迁移的旧格式也算数：Tab 先亮出来，真正的迁移在画布打开时发生。
-					const { bundles, legacyFiles } = pickDesignPaths(files);
-					const found = bundles.length + legacyFiles.length;
-					// 这趟全量列举同时是设计工具闸门的判定依据，顺手喂进去，
-					// 免得闸门在每次模型调用前自己再扫一遍工作区。
-					setDesignPresence(cwd, found > 0);
-					// 同一趟扇描的结论：这个项目里到底有哪几份设计。顶栏入口与 turn 卡
-					// 都只读这份缓存（渲染期不能跑全量列举）。
-					setDesignPaths(cwd, bundles);
-					ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, found > 0);
-					if (found === 0) return;
-					// 从画廊点进来的这一次，用户已经说清楚要看设计了：混合项目也铺开，
-					// 且不受「同一会话只弹一次」的去重影响（那是给自动判断兜底的）。
-					const openCanvas = (): void => {
-						void openCanvasAfterWarmup(
-							loadCanvasTab,
-							() => latestCwd !== cwd || latestSessionId !== sessionId,
-							() => ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max" }),
-						);
-					};
-					if (claimCanvasReveal(cwd)) openCanvas();
-				});
+			const cached = cachedDesignPaths(cwd);
+			if (cached !== undefined) {
+				applyDiscoveredDesigns(cwd, sessionId, cached);
+				return;
+			}
+			void refreshDesignPaths(ctx.fs, cwd).then((paths) => applyDiscoveredDesigns(cwd, sessionId, paths));
 		};
 
 		/**
-		 * 这批 UI 一律常驻，不按工作模式装卸（修订：模式只做提示词软引导，
+		 * 这批 UI 一律常驻，不按工作模式装卸（见 ADR-0046 修订：模式只做提示词软引导，
 		 * 系统里不再有任何模式硬闸）。是否露出由「cwd 里有没有 .astd」决定——那本来
 		 * 就是比模式更准的条件：在代码仓库里写着写着要看设计稿，画布就该在。
 		 */
@@ -164,11 +189,21 @@ export default definePlugin({
 			// 也不会带到待办这类普通卡上（所以不能在挂载时调 setActivityPanelWidth 强行拉满）。
 			defaultWidth: "max",
 		});
+		// 会话顶栏的「打开画布」：cwd 里有 .astd 才出现，一份直接开、多份列出来选。
+		// 声明 `pin: "prefer"`：有设计稿的会话里，进画布是最主要的动作，藏在收纳托盘
+		// 里等于让用户自己去找标签卡（仍然受 7 格上限与用户布局约束）。
+		ctx.ui.registerHeaderAction({
+			id: "canvas",
+			order: 60,
+			surfaces: ["conversation"],
+			pin: "prefer",
+			useAction: useCanvasHeaderAction,
+		});
 		// 导出渲染图的 dialog 走全局插槽：设计画布在活动面板里太窄，
 		// 判断圆角/边框需要整窗口的预览面积。
 		// 新会话页的风格库：选中设计师/设计团队，或提到本插件的 skill 时由宿主唤起。
 		// 选风格是这条链路上最容易被省略、却最影响产出的一步，摆在开工前最后一屏。
-		watchPickedSystem(ctx);
+		// picked-system 仅在风格库加载时按需接入，避免冷启动把 gallery-actions / fflate / engine-manager 拖进入口包。
 		ctx.ui.registerNewSessionContext({
 			id: "design-styles",
 			label: "%tab.label%",
@@ -178,6 +213,8 @@ export default definePlugin({
 			render: (context) => <DesignStyleLibrary context={context} />,
 		});
 		ctx.ui.registerGlobalSlot({ id: "export-mockup-dialog", component: ExportMockupDialog });
+		// 做过设计、画布又不在眼前时，消息列表底部给一个「打开画布」入口（切入会话不再自动展开）。
+		ctx.ui.registerTurnCard({ id: "open-canvas", component: OpenCanvasTurnCard, scope_use: ["project", "conversation"] });
 		ctx.ui.registerCardRenderer({
 			type: SCREENSHOT_CARD_TYPE,
 			component: ScreenshotCard,
@@ -185,30 +222,21 @@ export default definePlugin({
 			icon: <ScreenshotIcon />,
 			pendingFor: pendingScreenshotCard,
 		});
-		// 会话顶栏的「打开画布」：cwd 里有设计稿才出现，一份直接开，多份列出来选。
-		ctx.ui.registerHeaderAction({
-			id: "canvas",
-			order: 60,
-			pin: "prefer",
-			surfaces: ["conversation"],
-			useAction: useCanvasHeaderAction,
-		});
-		// 做过设计、画布又不在眼前时，消息列表底部给一个「打开画布」入口（切入会话不再自动展开）。
-		ctx.ui.registerTurnCard({ id: "open-canvas", component: OpenCanvasTurnCard, scope_use: ["project", "conversation"] });
 		// 画廊：跨项目的设计注册中心，整页 surface + 侧边栏入口。
 		ctx.ui.registerWorkspaceView({
 			id: GALLERY_VIEW_ID,
 			label: "%gallery.nav.label%",
-			icon: "icon-[solar--ruler-pen-linear]",
+			icon: "icon-[solar--palette-2-linear]",
 			description: "%gallery.nav.description%",
 			component: GalleryView,
 		});
-		// 设计版本历史的自动提交。commitTurn 只遍历 cwd 下真实存在的
+		// 设计版本历史的自动提交（ADR-0069）。commitTurn 只遍历 cwd 下真实存在的
 		// .astd 目录，纯代码仓库里是空操作，所以无条件注册不会产生噪音提交。
 		registerTurnHistory(ctx);
 
 		ctx.conversation.on((event) => {
 			if (event.type === "conversation-changed") {
+				latestConversation = event;
 				const { cwd, id } = event.conversation;
 				// 新会话页等还没有会话（或项目）的页面：没有哪个会话在前台，工具都不该认画布。
 				setDisplayedConversation(id && cwd ? { id, cwd } : null);
@@ -255,12 +283,12 @@ export default definePlugin({
 		ctx.fileExplorer.registerContextMenuAction({
 			id: "astravia-design-open-canvas",
 			label: "%fileExplorer.openCanvas%",
-			icon: <DesignIcon />,
+			icon: <DesignIcon className="h-4 w-4" />,
 			when: { resourceType: "directory", extensions: ["astravia-design"] },
 			run: ({ entry }) => {
 				setPendingDesignPath(entry.path);
 				ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, true);
-				ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max" });
+				openCanvasTab(ctx.ui);
 			},
 		});
 
@@ -269,6 +297,13 @@ export default definePlugin({
 		registerToolGate(ctx);
 	},
 	deactivate() {
-		void stopAllDesignServers();
+		pickedSystemReady = null;
+		if (catalogRefreshTimer !== null) {
+			window.clearTimeout(catalogRefreshTimer);
+			catalogRefreshTimer = null;
+		}
+		if (wasEngineUsed() || getCanvasController() !== null) {
+			void import("./engine/engine-manager").then((module) => module.stopAllDesignServers());
+		}
 	},
 });

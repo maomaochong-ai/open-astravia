@@ -6,51 +6,55 @@
  * 真实外部边界只有宿主的离屏截图，用假的代替；captureFrameOffscreen 本身是真的，
  * 断言落在它交给宿主的参数上。
  */
-import type { PluginContext, PluginOffscreenCaptureOptions } from "@astravia-org/plugin-sdk";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PluginOffscreenCaptureOptions } from "@astravia-org/plugin-sdk";
+import { describe, expect, it } from "vitest";
 import { captureDeliveryShot } from "../src/canvas/delivery-capture";
-import { setPluginCtx } from "../src/plugin-context";
+import { captureFrameOffscreen } from "../src/canvas/offscreen-raster";
 
 const frame = { id: "index", width: 1080, height: 1440 };
 
-/** 装一个只提供离屏截图的宿主，并把每次请求记下来。 */
-function installHost(): PluginOffscreenCaptureOptions[] {
+function fakeHost() {
 	const calls: PluginOffscreenCaptureOptions[] = [];
-	setPluginCtx({
-		capture: {
-			offscreen: async (options: PluginOffscreenCaptureOptions) => {
+	const offscreen: typeof captureFrameOffscreen = (request) =>
+		captureFrameOffscreen(request, {
+			capture: async (options) => {
 				calls.push(options);
 				return { dataUrl: "data:image/png;base64,b2Zm", scaleFactor: 4 };
 			},
-			releaseOffscreen: async () => undefined,
+			loadImage: async () => {
+				throw new Error("single shot must not decode");
+			},
+		});
+	return { calls, offscreen };
+}
+
+/** 假画布 iframe：记着用 html-to-image 截过几次。 */
+function fakeCanvas() {
+	const canvas = {
+		shots: 0,
+		captureInCanvas: async () => {
+			canvas.shots += 1;
+			return "data:image/png;base64,aW4=";
 		},
-	} as unknown as PluginContext);
-	return calls;
+	};
+	return canvas;
 }
 
 describe("captureDeliveryShot", () => {
-	beforeEach(() => {
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-	});
-
-	afterEach(() => {
-		vi.restoreAllMocks();
-	});
-
 	it("宿主有离屏能力时按请求的倍率出 png，不碰画布 iframe", async () => {
-		const calls = installHost();
-		const captureInCanvas = vi.fn(async () => "data:image/png;base64,aW4=");
+		const host = fakeHost();
+		const canvas = fakeCanvas();
 
 		const dataUrl = await captureDeliveryShot(
 			{ port: 4321, frame, pixelRatio: 4 },
-			{ captureInCanvas, supported: () => true },
+			{ captureInCanvas: canvas.captureInCanvas, offscreen: host.offscreen, supported: () => true },
 		);
 
 		expect(dataUrl).toBe("data:image/png;base64,b2Zm");
-		expect(captureInCanvas).not.toHaveBeenCalled();
-		expect(calls).toHaveLength(1);
-		expect(calls[0]).toMatchObject({
-			url: "http://127.0.0.1:4321/",
+		expect(canvas.shots).toBe(0);
+		expect(host.calls).toHaveLength(1);
+		expect(host.calls[0]).toMatchObject({
+			url: "http://127.0.0.1:4321/?astravia-design-offscreen=1",
 			width: 1080,
 			height: 1440,
 			format: "png",
@@ -61,29 +65,32 @@ describe("captureDeliveryShot", () => {
 	});
 
 	it("旧宿主没有离屏能力时退回画布内截图", async () => {
-		const calls = installHost();
-		const captureInCanvas = vi.fn(async () => "data:image/png;base64,aW4=");
+		const host = fakeHost();
+		const canvas = fakeCanvas();
 
 		const dataUrl = await captureDeliveryShot(
 			{ port: 4321, frame, pixelRatio: 2 },
-			{ captureInCanvas, supported: () => false },
+			{ captureInCanvas: canvas.captureInCanvas, offscreen: host.offscreen, supported: () => false },
 		);
 
 		expect(dataUrl).toBe("data:image/png;base64,aW4=");
-		expect(calls).toHaveLength(0);
+		expect(canvas.shots).toBe(1);
+		expect(host.calls).toHaveLength(0);
 	});
 
 	it("调用方已放弃（工作台关了）就不再截", async () => {
-		const calls = installHost();
+		const host = fakeHost();
+		const canvas = fakeCanvas();
 		const controller = new AbortController();
 		controller.abort(new Error("closed"));
 
 		await expect(
 			captureDeliveryShot(
 				{ port: 4321, frame, pixelRatio: 2, signal: controller.signal },
-				{ captureInCanvas: vi.fn(), supported: () => true },
+				{ captureInCanvas: canvas.captureInCanvas, offscreen: host.offscreen, supported: () => true },
 			),
 		).rejects.toThrow("closed");
-		expect(calls).toHaveLength(0);
+		expect(host.calls).toHaveLength(0);
+		expect(canvas.shots).toBe(0);
 	});
 });

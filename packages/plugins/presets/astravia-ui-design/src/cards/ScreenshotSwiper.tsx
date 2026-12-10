@@ -54,6 +54,8 @@ export function ScreenshotSwiper({
 						<img
 							src={ref.url}
 							alt={t("card.screenshot.title")}
+							loading="lazy"
+							decoding="async"
 							className={`block w-auto cursor-zoom-in object-contain ${ITEM_HEIGHT}`}
 						/>
 					</button>

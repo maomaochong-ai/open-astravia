@@ -1,5 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
+import { type CSSProperties, memo, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 
 export type RadiusCorner = "nw" | "ne" | "sw" | "se";
 
@@ -68,12 +68,27 @@ interface FrameRadiusHandlesProps {
  * frame 中心拖就变大，四角一起变。悬停和拖拽时旁边浮出当前圆角数值。
  * 手柄在 frame 内侧，缩放手柄在角外侧，两者不抢位置。
  */
-export function FrameRadiusHandles({ radius, max, getZoom, onDraft, onCommit }: FrameRadiusHandlesProps) {
+export const FrameRadiusHandles = memo(function FrameRadiusHandles({
+	radius,
+	max,
+	getZoom,
+	onDraft,
+	onCommit,
+}: FrameRadiusHandlesProps) {
 	const { t } = useTranslation();
 	const [hovered, setHovered] = useState<RadiusCorner | null>(null);
 	const [dragging, setDragging] = useState<RadiusCorner | null>(null);
 	const dragRef = useRef<{ pointerId: number; startX: number; startY: number; startRadius: number; last: number } | null>(
 		null,
+	);
+	const rafRef = useRef<number>(0);
+	const pendingDraftRef = useRef<number | null>(null);
+
+	useEffect(
+		() => () => {
+			if (rafRef.current !== 0) cancelAnimationFrame(rafRef.current);
+		},
+		[],
 	);
 
 	const begin = (event: ReactPointerEvent<HTMLElement>, corner: RadiusCorner): void => {
@@ -104,14 +119,30 @@ export function FrameRadiusHandles({ radius, max, getZoom, onDraft, onCommit }: 
 			getZoom(),
 			max,
 		);
+		if (next === drag.last) return;
 		drag.last = next;
-		onDraft(next);
+		if (rafRef.current === 0) {
+			onDraft(next);
+			rafRef.current = requestAnimationFrame(() => {
+				rafRef.current = 0;
+				const queued = pendingDraftRef.current;
+				pendingDraftRef.current = null;
+				if (queued !== null && dragRef.current) onDraft(queued);
+			});
+		} else {
+			pendingDraftRef.current = next;
+		}
 	};
 
 	const end = (event: ReactPointerEvent<HTMLElement>): void => {
 		const drag = dragRef.current;
 		if (!drag || drag.pointerId !== event.pointerId) return;
 		event.stopPropagation();
+		if (rafRef.current !== 0) {
+			cancelAnimationFrame(rafRef.current);
+			rafRef.current = 0;
+		}
+		pendingDraftRef.current = null;
 		dragRef.current = null;
 		setDragging(null);
 		onDraft(null);
@@ -151,4 +182,4 @@ export function FrameRadiusHandles({ radius, max, getZoom, onDraft, onCommit }: 
 			})}
 		</>
 	);
-}
+});

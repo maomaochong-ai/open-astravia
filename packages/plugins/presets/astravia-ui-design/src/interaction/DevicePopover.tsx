@@ -54,8 +54,7 @@ function Item({
  *
  * 预设与画布底部的尺寸面板同源（SIZE_CATEGORIES：Phone / Desktop / Watch / 纸张 / iPad），
  * 名称、像素、圆角、iPad 的横竖屏都一样，都能选。选了预设，交互视图的视口就是它的尺寸。
- * 配色完全走宿主主题（bg-popover / text-foreground）：浮层是盖在舞台上的一层，不该再沿用舞台底色，
- * 也不该比宿主的其他菜单暗一档。
+ * 配色完全走宿主主题（bg-card / text-foreground）：浮层是盖在舞台上的一层，不该再沿用舞台底色。
  */
 export function DevicePopover({ mode, device, boundaryRef, onPickDevice, onClose }: DevicePopoverProps) {
 	const { t } = useTranslation();
@@ -86,7 +85,7 @@ export function DevicePopover({ mode, device, boundaryRef, onPickDevice, onClose
 		<div
 			role="menu"
 			aria-label={t("interaction.deviceMenu")}
-			className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-lg"
+			className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-border bg-card p-1.5 text-foreground shadow-lg"
 		>
 			<div className="flex items-center justify-between gap-2 px-2 pb-1 pt-0.5">
 				<span className="text-[11px] text-muted-foreground">{t("interaction.device")}</span>

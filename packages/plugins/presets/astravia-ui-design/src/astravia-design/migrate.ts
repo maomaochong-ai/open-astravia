@@ -2,8 +2,8 @@ import type { PluginFsApi } from "@astravia-org/plugin-sdk";
 import { legacySidecarDirOf, manifestPathOf, sniffAstraviaDesignKind } from "./manifest-types";
 
 /**
- * 把 v1 工作态（`x.astd` manifest 文件 + `x.astravia-design-dir/` 旁挂目录）就地升级成 v2
- * 设计包（`x.astd/` 目录，manifest 落在里面的 design.json）。
+ * 把 v1 工作态（`x.astd` manifest 文件 + `x.astd.d/` 旁挂目录）就地升级成 v2
+ * 设计包（`x.astd/` 目录，manifest 落在里面的 design.json）。见 ADR-0066。
  *
  * 步骤顺序保证任何一步中断都不丢内容，且重跑幂等：
  * 1. manifest 先复制进旁挂目录（此时两份都在，删谁都不致命）；
@@ -14,15 +14,18 @@ import { legacySidecarDirOf, manifestPathOf, sniffAstraviaDesignKind } from "./m
  */
 export async function migrateLegacyDesign(fs: PluginFsApi, astraviaDesignPath: string): Promise<boolean> {
 	const legacyDir = legacySidecarDirOf(astraviaDesignPath);
-	const hasLegacyDir = (await fs.stat(legacyDir)) !== null;
-	const exists = (await fs.stat(astraviaDesignPath)) !== null;
-	// 目录读不成文件（EISDIR），所以 readFile 被拒即说明 `x.astd` 已经是设计包。
-	// 注意宿主对**不存在**的路径返回空串而不是抛错，所以先看 exists 再解释内容。
-	const manifestJson = await fs.readFile(astraviaDesignPath).then(
-		(result) => result.content,
-		() => null,
-	);
+	// 并行探测旁挂目录、目标路径与文件内容（目录读不成文件会拒为 EISDIR，直接短路返回 false）。
+	const [legacyStat, astraviaDesignStat, manifestJson] = await Promise.all([
+		fs.stat(legacyDir),
+		fs.stat(astraviaDesignPath),
+		fs.readFile(astraviaDesignPath).then(
+			(result) => result.content,
+			() => null,
+		),
+	]);
 	if (manifestJson === null) return false;
+	const hasLegacyDir = legacyStat !== null;
+	const exists = astraviaDesignStat !== null;
 
 	if (!exists) {
 		// 上一次迁移停在第 2 步与第 3 步之间：manifest 已经在旁挂目录里，接着改名即可。

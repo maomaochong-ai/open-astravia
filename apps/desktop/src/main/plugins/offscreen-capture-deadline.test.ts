@@ -17,6 +17,8 @@ vi.mock("electron", () => ({
 			setZoomFactor: vi.fn(),
 			stopPainting: vi.fn(),
 			on: vi.fn(),
+			once: vi.fn(),
+			removeListener: vi.fn(),
 		};
 		loadURL = hooks.loadURL;
 		getContentSize(): [number, number] {

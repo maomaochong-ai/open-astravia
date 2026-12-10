@@ -183,11 +183,8 @@ export function stitchPagesVertically(pages: readonly HTMLCanvasElement[], optio
 	return canvas;
 }
 
-/**
- * JPEG has no alpha, and Chromium encodes transparent pixels as black — flatten
- * onto white first, matching where a transparent export usually ends up.
- */
-export function canvasToJpegDataUrl(canvas: HTMLCanvasElement): string {
+/** Flatten a transparent canvas onto white for JPEG encoding. */
+export function flattenCanvasToWhite(canvas: HTMLCanvasElement): HTMLCanvasElement {
 	const flat = document.createElement("canvas");
 	flat.width = canvas.width;
 	flat.height = canvas.height;
@@ -196,5 +193,22 @@ export function canvasToJpegDataUrl(canvas: HTMLCanvasElement): string {
 	g.fillStyle = "#ffffff";
 	g.fillRect(0, 0, flat.width, flat.height);
 	g.drawImage(canvas, 0, 0);
-	return flat.toDataURL("image/jpeg", 0.94);
+	return flat;
+}
+
+/**
+ * JPEG has no alpha, and Chromium encodes transparent pixels as black — flatten
+ * onto white first, matching where a transparent export usually ends up.
+ * Pass `opaque = true` when the canvas is already filled with an opaque background
+ * to skip allocating a duplicate full-size canvas.
+ */
+export function canvasToJpegDataUrl(canvas: HTMLCanvasElement, quality = 0.94, opaque = false): string {
+	if (opaque) return canvas.toDataURL("image/jpeg", quality);
+	const flat = flattenCanvasToWhite(canvas);
+	try {
+		return flat.toDataURL("image/jpeg", quality);
+	} finally {
+		flat.width = 0;
+		flat.height = 0;
+	}
 }

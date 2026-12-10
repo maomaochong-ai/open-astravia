@@ -43,6 +43,21 @@ export function fluidCanvasSize(frameWidth: number, frameHeight: number): { widt
 	return { width: Math.max(4, Math.round(w * scale)), height: Math.max(4, Math.round(h * scale)) };
 }
 
+/** 遮罩渐变定义在单位圆里，只与 context 绑定，按 context 缓存免得每帧重建。 */
+const maskCache = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
+
+function maskGradientOf(ctx: CanvasRenderingContext2D): CanvasGradient {
+	const cached = maskCache.get(ctx);
+	if (cached) return cached;
+	const mask = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+	mask.addColorStop(0, "rgba(0,0,0,0)");
+	mask.addColorStop(0.42, `rgba(0,0,0,${0.22 * FLUID_ALPHA})`);
+	mask.addColorStop(0.72, `rgba(0,0,0,${0.72 * FLUID_ALPHA})`);
+	mask.addColorStop(1, `rgba(0,0,0,${FLUID_ALPHA})`);
+	maskCache.set(ctx, mask);
+	return mask;
+}
+
 /** 画一帧。colors 是五个 blob 的颜色（#rrggbb）。 */
 export function drawFluid(
 	ctx: CanvasRenderingContext2D,
@@ -58,7 +73,8 @@ export function drawFluid(
 	const field = Math.max(width, height) * 1.8;
 	ctx.translate(width / 2, height / 2);
 	ctx.rotate(((time % SPIN_PERIOD_MS) / SPIN_PERIOD_MS) * Math.PI * 2);
-	for (const [index, blob] of BLOBS.entries()) {
+	for (let index = 0; index < BLOBS.length; index += 1) {
+		const blob = BLOBS[index];
 		const t = (time / blob.drift) * Math.PI * 2 + blob.phase;
 		// 漂移幅度约为自身尺寸的两成、缩放 0.82～1.22，与原 keyframes 的量级一致。
 		const x = (blob.cx + blob.r * 0.22 * Math.sin(t)) * field;
@@ -79,42 +95,91 @@ export function drawFluid(
 	ctx.globalCompositeOperation = "destination-in";
 	ctx.translate(width / 2, height / 2);
 	ctx.scale(width * 0.72, height * 0.62);
-	const mask = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-	mask.addColorStop(0, "rgba(0,0,0,0)");
-	mask.addColorStop(0.42, `rgba(0,0,0,${0.22 * FLUID_ALPHA})`);
-	mask.addColorStop(0.72, `rgba(0,0,0,${0.72 * FLUID_ALPHA})`);
-	mask.addColorStop(1, `rgba(0,0,0,${FLUID_ALPHA})`);
-	ctx.fillStyle = mask;
+	ctx.fillStyle = maskGradientOf(ctx);
 	ctx.fillRect(-2, -2, 4, 4);
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.globalCompositeOperation = "source-over";
+}
+
+interface HostWatch {
+	interacting: boolean;
+	count: number;
+	observer: MutationObserver | null;
 }
 
 interface FluidEntry {
 	canvas: HTMLCanvasElement;
 	draw(time: number): void;
 	visible: boolean;
+	host: Element | null;
+	hostWatch: HostWatch | null;
 }
 
-const entries = new Set<FluidEntry>();
+const entries = new Map<Element, FluidEntry>();
+const hostWatches = new Map<Element, HostWatch>();
 let rafId = 0;
 let lastFrame = 0;
 let observer: IntersectionObserver | null = null;
 
-function entryOf(canvas: Element): FluidEntry | undefined {
-	for (const entry of entries) if (entry.canvas === canvas) return entry;
-	return undefined;
+function hasRunnableEntry(): boolean {
+	for (const entry of entries.values()) {
+		if (!entry.visible) continue;
+		if (entry.hostWatch?.interacting) continue;
+		return true;
+	}
+	return false;
+}
+
+function syncLoop(): void {
+	if (hasRunnableEntry()) {
+		if (rafId === 0) rafId = requestAnimationFrame(tick);
+	} else if (rafId !== 0) {
+		cancelAnimationFrame(rafId);
+		rafId = 0;
+	}
+}
+
+function acquireHostWatch(host: Element): HostWatch {
+	const existing = hostWatches.get(host);
+	if (existing) {
+		existing.count += 1;
+		return existing;
+	}
+	const watch: HostWatch = {
+		interacting: host.classList.contains("astravia-design-interacting"),
+		count: 1,
+		observer: null,
+	};
+	if (typeof MutationObserver !== "undefined") {
+		const mo = new MutationObserver(() => {
+			const next = host.classList.contains("astravia-design-interacting");
+			if (watch.interacting === next) return;
+			watch.interacting = next;
+			syncLoop();
+		});
+		mo.observe(host, { attributes: true, attributeFilter: ["class"] });
+		watch.observer = mo;
+	}
+	hostWatches.set(host, watch);
+	return watch;
+}
+
+function releaseHostWatch(host: Element, watch: HostWatch): void {
+	watch.count -= 1;
+	if (watch.count > 0) return;
+	watch.observer?.disconnect();
+	hostWatches.delete(host);
 }
 
 function tick(now: number): void {
 	rafId = 0;
-	if (entries.size === 0) return;
+	if (!hasRunnableEntry()) return;
 	if (now - lastFrame >= FRAME_INTERVAL_MS) {
 		lastFrame = now;
-		for (const entry of entries) {
+		for (const entry of entries.values()) {
 			if (!entry.visible) continue;
 			// 缩放/平移途中不画：那时 world 的 scale 每帧都在变，少一张纹理上传是一张。
-			if (entry.canvas.closest(".astravia-design-interacting")) continue;
+			if (entry.hostWatch?.interacting) continue;
 			entry.draw(now);
 		}
 	}
@@ -124,10 +189,15 @@ function tick(now: number): void {
 function ensureObserver(): IntersectionObserver | null {
 	if (observer || typeof IntersectionObserver === "undefined") return observer;
 	observer = new IntersectionObserver((records) => {
+		let changed = false;
 		for (const record of records) {
-			const entry = entryOf(record.target);
-			if (entry) entry.visible = record.isIntersecting;
+			const entry = entries.get(record.target);
+			if (entry && entry.visible !== record.isIntersecting) {
+				entry.visible = record.isIntersecting;
+				changed = true;
+			}
 		}
+		if (changed) syncLoop();
 	});
 	return observer;
 }
@@ -147,17 +217,17 @@ export function startFluid(canvas: HTMLCanvasElement, colors: readonly string[])
 	draw(performance.now());
 	if (prefersReducedMotion()) return () => {};
 
-	const entry: FluidEntry = { canvas, draw, visible: true };
-	entries.add(entry);
+	const host = typeof canvas.closest === "function" ? canvas.closest(".astravia-design-canvas-bg") : null;
+	const hostWatch = host ? acquireHostWatch(host) : null;
+	const entry: FluidEntry = { canvas, draw, visible: true, host, hostWatch };
+	entries.set(canvas, entry);
 	ensureObserver()?.observe(canvas);
-	if (rafId === 0) rafId = requestAnimationFrame(tick);
+	syncLoop();
 	return () => {
-		entries.delete(entry);
+		entries.delete(canvas);
 		observer?.unobserve(canvas);
-		if (entries.size === 0 && rafId !== 0) {
-			cancelAnimationFrame(rafId);
-			rafId = 0;
-		}
+		if (entry.host && entry.hostWatch) releaseHostWatch(entry.host, entry.hostWatch);
+		syncLoop();
 	};
 }
 

@@ -8,7 +8,7 @@ import { pendingNotes } from "./types";
  * 「让 Astravia 处理」的会话闸口与发送动作。抽屉与气泡 thread 弹层共用，保证两个
  * 入口的可用性判断和提示词完全一致。
  *
- * 备注内容不进 prompt：agent 收到指令后自己调 astravia-design_notes 拉全量（含现截的编号
+ * 备注内容不进 prompt：agent 收到指令后自己调 astravia_design_notes 拉全量（含现截的编号
  * 标注图），prompt 只负责把它指过去。
  */
 /**
@@ -48,15 +48,21 @@ export function useNotesHandoff(cwd: string | null): NotesHandoff {
 	useEffect(() => {
 		const handle = getPluginCtx().conversation.on((event) => {
 			if (event.type === "conversation-changed") {
-				setConversation({
-					id: event.conversation.id,
-					cwd: event.conversation.cwd,
-					isStreaming: event.conversation.isStreaming,
-				});
+				const nextId = event.conversation.id ?? null;
+				const nextCwd = event.conversation.cwd;
+				const nextStreaming = event.conversation.isStreaming;
+				setConversation((current) =>
+					current &&
+					current.id === nextId &&
+					current.cwd === nextCwd &&
+					current.isStreaming === nextStreaming
+						? current
+						: { id: nextId, cwd: nextCwd, isStreaming: nextStreaming },
+				);
 			} else if (event.type === "turn-start") {
-				setConversation((current) => (current ? { ...current, isStreaming: true } : current));
+				setConversation((current) => (current && !current.isStreaming ? { ...current, isStreaming: true } : current));
 			} else if (event.type === "turn-end") {
-				setConversation((current) => (current ? { ...current, isStreaming: false } : current));
+				setConversation((current) => (current && current.isStreaming ? { ...current, isStreaming: false } : current));
 			}
 		});
 		return () => handle.dispose();
@@ -123,7 +129,7 @@ function dispatchAllPrompt(): string {
 		// 刻意不写数量：它是发出这条消息那一刻的快照，而用户随时还在往画布上贴。
 		// 写死「3 条」等于给了 agent 一个做完就收工的借口。数量只能实时查。
 		"The user has pinned notes on the design canvas.",
-		"Call astravia-design_notes with no arguments to list every pending note — each comes with its position, a freshly re-resolved source anchor, and an annotated screenshot.",
+		"Call astravia_design_notes with no arguments to list every pending note — each comes with its position, a freshly re-resolved source anchor, and an annotated screenshot.",
 		"Work through them ONE AT A TIME: make the change, verify it with astravia_design_screenshot, then resolve that single note before starting the next.",
 		"Each resolve tells you what is still pending — keep going until it reports `pendingRemaining: 0`, including notes the user adds while you work.",
 		"Write each reply in the language the user wrote that note in.",
@@ -134,7 +140,7 @@ function dispatchAllPrompt(): string {
 function dispatchOnePrompt(noteId: string): string {
 	return [
 		`Handle the note pinned on the design canvas with id \`${noteId}\`:`,
-		"call astravia-design_notes with that id to see its position, anchor and annotated screenshot, make the change, verify it with astravia_design_screenshot, then resolve it.",
+		"call astravia_design_notes with that id to see its position, anchor and annotated screenshot, make the change, verify it with astravia_design_screenshot, then resolve it.",
 		"The resolve reports whatever is still pending — if anything is, handle those too before you finish.",
 		"Write your reply in the language the user wrote the note in.",
 	].join(" ");
@@ -156,7 +162,7 @@ const AUTO_DISPATCH_DEBOUNCE_MS = 1_500;
  *
  * agent 正在跑的时候落下的备注一律不派，也不会等它跑完再补一条 prompt 去催——那
  * 会变成一条突兀的「继续」消息，而备注的被动特性本来就是为这个场景设计的：它收尾
- * 自检时（SKILL.md 要求动过 .astd 的那一轮在报告前跑一次 astravia-design_notes）会自己把这些捞走。
+ * 自检时（SKILL.md 要求动过 .astd 的那一轮在报告前跑一次 astravia_design_notes）会自己把这些捞走。
  *
  * 派过的记在 store 上（`markDispatched`），所以 agent 处理了却忘记 resolve 的备注
  * 不会被一轮轮重新派出去空转。

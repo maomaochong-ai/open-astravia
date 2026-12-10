@@ -172,12 +172,14 @@ export function ColorPicker({ label, color, palette, disabled, onPick }: ColorPi
 	 */
 	const swatches = useMemo(() => {
 		const seen = new Set<string>();
-		return palette.filter((value) => {
+		const result: Array<{ raw: string; hex: string }> = [];
+		for (const value of palette) {
 			const key = toHex(value).toLowerCase();
-			if (seen.has(key)) return false;
+			if (seen.has(key)) continue;
 			seen.add(key);
-			return true;
-		});
+			result.push({ raw: value, hex: key });
+		}
+		return result;
 	}, [palette]);
 
 	const commitDraft = (value: string): void => {
@@ -218,7 +220,7 @@ export function ColorPicker({ label, color, palette, disabled, onPick }: ColorPi
 				<PluginPortal>
 					<div
 						ref={panelRef}
-						className="fixed z-[1010] flex flex-col gap-3 rounded-xl border border-border bg-popover p-3 shadow-2xl"
+						className="fixed z-[1010] flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-2xl"
 						style={{ left: anchor.left, top: anchor.top, width: POPOVER_WIDTH }}
 					>
 						<ShadeArea
@@ -244,21 +246,18 @@ export function ColorPicker({ label, color, palette, disabled, onPick }: ColorPi
 							<div className="flex flex-col gap-1.5">
 								<span className="text-[11px] text-muted-foreground">{t("mockup.color.theme")}</span>
 								<div className="flex flex-wrap gap-1.5">
-									{swatches.map((swatch) => {
-										const swatchHex = toHex(swatch);
-										return (
-											<button
-												key={swatch}
-												type="button"
-												title={swatch}
-												onClick={() => onPick(swatchHex)}
-												style={{ background: swatch }}
-												className={`size-5 rounded-md border ${
-													swatchHex === hex ? "border-primary ring-1 ring-primary" : "border-border"
-												}`}
-											/>
-										);
-									})}
+									{swatches.map((swatch) => (
+										<button
+											key={swatch.raw}
+											type="button"
+											title={swatch.raw}
+											onClick={() => onPick(swatch.hex)}
+											style={{ background: swatch.raw }}
+											className={`size-5 rounded-md border ${
+												swatch.hex === hex ? "border-primary ring-1 ring-primary" : "border-border"
+											}`}
+										/>
+									))}
 								</div>
 							</div>
 						) : null}

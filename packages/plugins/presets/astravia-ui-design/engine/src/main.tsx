@@ -2,9 +2,7 @@ import "./styles.css";
 import {
 	Component,
 	type ComponentType,
-	lazy,
 	type ReactNode,
-	StrictMode,
 	Suspense,
 	useEffect,
 	useLayoutEffect,
@@ -21,6 +19,8 @@ import {
 	notifyNavigated,
 	onBuildError,
 } from "./bridge";
+import { consumeOffscreenMark } from "./offscreen-mark";
+import { type Preloadable, preloadable } from "./preloadable";
 import { HOME_FRAME_ID, LAYOUT_FILE, frameOfPath, homeFrameId, isFrameFile, pathOfFrame } from "./routes";
 import { applyStorageSeed } from "./storage-sync";
 // 由 vite.config 的 astraviaDesignFrames 插件生成；不用 import.meta.glob 的原因见那里（Windows 跨盘符）。
@@ -32,6 +32,8 @@ import { frameLoaders } from "virtual:astravia-design-frames";
  * 只在 dev server 下认这个参数：导出与部署出去的站点不该被一个查询串清空存储。
  */
 if (import.meta.env.DEV) applyStorageSeed(window);
+/** 这个页面是不是离屏截图窗口（见 offscreen-mark.ts）。只有开发服务器会被离屏窗口打开。 */
+const offscreenWindow = import.meta.env.DEV && consumeOffscreenMark(window);
 
 interface FrameModule {
 	default?: ComponentType;
@@ -60,14 +62,15 @@ for (const [path, load] of Object.entries(loaders)) {
  * 设计稿不需要外壳时（海报、幻灯片、单屏）不建这个文件即可，链路对它们无感。
  */
 const layoutLoad = Object.entries(loaders).find(([path]) => path.endsWith(`/${LAYOUT_FILE}`))?.[1] ?? null;
-const Layout = layoutLoad
-	? lazy(async () => {
+const layout = layoutLoad
+	? preloadable(async () => {
 			const mod = await layoutLoad();
 			// 外壳必须自己渲染 <Outlet />（react-router 的标准写法）；忘了写的话
 			// 内容区整片消失，退回裸 Outlet 至少还看得见页面。
 			return { default: mod.default ?? Outlet };
 		})
 	: null;
+const Layout = layout?.Component ?? null;
 
 const frameIds = [...frames.keys()].sort();
 
@@ -99,15 +102,15 @@ function FrameMissing({ id }: { id: string | null }) {
 	return <Placeholder text={id ? `Frame not found: ${id}` : "No frame selected"} />;
 }
 
-const lazyFrames = new Map<string, ComponentType>();
+const lazyFrames = new Map<string, Preloadable>();
 
-function frameComponent(id: string): ComponentType | null {
+function framePreloadable(id: string): Preloadable | null {
 	const load = frames.get(id);
 	if (!load) return null;
 	const cached = lazyFrames.get(id);
 	if (cached) return cached;
 	// 失败的 promise 会被 lazy 记住，但错误态的恢复走整页重载，缓存不用作废。
-	const Frame = lazy(async () => {
+	const Frame = preloadable(async () => {
 		const mod = await load();
 		return { default: mod.default ?? (() => <FrameMissing id={id} />) };
 	});
@@ -195,10 +198,6 @@ class FrameBoundary extends Component<BoundaryProps, { failed: boolean }> {
 
 	private report(message: string): void {
 		this.message = message;
-		// 供宿主离屏截图轮询的「这一帧已经确定画不出来」标记。抛错的帧永远不会提交，
-		// 绘制信号也就永远不来；不留这个标记，每张坏帧都要耗满宿主超时，画布上
-		// 停的是「无预览 / 正在截图…」，而不是「构建失败」。
-		(window as { __astraviaDesignBuildFailed?: string | null }).__astraviaDesignBuildFailed = this.props.frameId;
 		notifyFrameError(this.props.frameId, message);
 	}
 
@@ -209,7 +208,7 @@ class FrameBoundary extends Component<BoundaryProps, { failed: boolean }> {
 }
 
 function FrameRoute({ id }: { id: string }) {
-	const Frame = frameComponent(id);
+	const Frame = framePreloadable(id)?.Component ?? null;
 	// 渲染期就把错误清掉，而不是放进 effect：边界的 componentDidUpdate 在 commit
 	// 阶段补发真正的错误，而 commit 晚于 render——顺序反过来的话，这条清空会把
 	// 边界刚报上去的错误抹掉，画布上的「构建失败」徽标就再也亮不起来。
@@ -347,12 +346,20 @@ container.__astraviaDesignRoot = root;
  */
 const Router = window.location.protocol === "about:" || window.location.protocol === "blob:" ? MemoryRouter : BrowserRouter;
 
-root.render(
-	<StrictMode>
-		<Router>
+// 首屏要用的外壳与 frame 先拉下来再 render：首次渲染不挂起，就躲开了 React 19 在
+// Suspense fallback 之后强加的 300ms 揭示节流（见 preloadable）。preload 本身不会
+// reject，失败的模块照旧在渲染期由 lazy 抛给 FrameBoundary。
+// 不用顶层 await：导出快照走 vite build，构建目标未必支持。
+void Promise.all([layout?.preload(), currentFrameId ? framePreloadable(currentFrameId)?.preload() : undefined]).then(() => {
+	// 离屏截图窗口里导航不包 startTransition：transition 优先级最低，上一帧若每个动画帧都
+	// setState（rAF 驱动的图表、轨道），切帧永远轮不上，地址变了画面不变，截图耗满超时
+	// （实测 orbit-long 之后切 panorama）。有人看的页面照旧走 transition：新一帧的代码没
+	// 拉下来之前留着旧画面，不闪一下空白。
+	root.render(
+		<Router useTransitions={offscreenWindow ? false : undefined}>
 			<App />
-		</Router>
-	</StrictMode>,
-);
+		</Router>,
+	);
+});
 
 installBridge({ getFrameId: () => currentFrameId });

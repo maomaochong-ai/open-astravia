@@ -7,6 +7,12 @@
  * is the only parser that knows every syntax.
  */
 
+const MAX_HEX_CACHE = 512;
+const hexCache = new Map<string, string>();
+const HEX_6 = /^#[0-9a-f]{6}$/i;
+const HEX_3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i;
+const RGB_FUNC = /^rgb\(\s*(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*\)$/i;
+
 let probe: CanvasRenderingContext2D | null | undefined;
 
 function context(): CanvasRenderingContext2D | null {
@@ -25,13 +31,43 @@ function channel(value: number): string {
 		.padStart(2, "0");
 }
 
+function rememberHex(key: string, hex: string): string {
+	if (hexCache.size >= MAX_HEX_CACHE) {
+		const oldest = hexCache.keys().next().value;
+		if (oldest !== undefined) hexCache.delete(oldest);
+	}
+	hexCache.set(key, hex);
+	return hex;
+}
+
 export function rgbToHex(r: number, g: number, b: number): string {
 	return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
 
 /** Normalize any CSS color to `#rrggbb`; unparseable input falls back to black. */
 export function toHex(value: string): string {
-	if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase();
+	const cached = hexCache.get(value);
+	if (cached !== undefined) return cached;
+
+	const trimmed = value.trim();
+	if (HEX_6.test(trimmed)) return rememberHex(value, trimmed.toLowerCase());
+
+	const shortHex = HEX_3.exec(trimmed);
+	if (shortHex) {
+		const r = shortHex[1]!;
+		const g = shortHex[2]!;
+		const b = shortHex[3]!;
+		return rememberHex(value, `#${r}${r}${g}${g}${b}${b}`.toLowerCase());
+	}
+
+	const rgbMatch = RGB_FUNC.exec(trimmed);
+	if (rgbMatch) {
+		return rememberHex(
+			value,
+			rgbToHex(Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])),
+		);
+	}
+
 	const ctx = context();
 	if (!ctx) return "#000000";
 	ctx.clearRect(0, 0, 1, 1);
@@ -40,7 +76,7 @@ export function toHex(value: string): string {
 	ctx.fillStyle = value;
 	ctx.fillRect(0, 0, 1, 1);
 	const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-	return rgbToHex(r, g, b);
+	return rememberHex(value, rgbToHex(r, g, b));
 }
 
 export interface Hsv {

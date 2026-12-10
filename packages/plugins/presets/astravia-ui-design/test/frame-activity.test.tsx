@@ -20,7 +20,7 @@ import { FrameActivityOverlay } from "../src/canvas/FrameActivityOverlay";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const DIR = "/w/demo.astravia-design";
+const DIR = "/w/demo.astd";
 
 function useFakeController(): void {
 	setCanvasController({
@@ -107,7 +107,7 @@ it("ignores streamed arguments that do not resolve to a frame yet", () => {
 
 it("lights up every frame when the agent touches shared chrome", () => {
 	// components/、theme.css、frames/_layout.tsx 影响的是每一屏，依赖关系无从判断。
-	// 新的 .astravia-design 目录包 + skill 要求「先写共享外壳再逐屏填充」，agent 大部分编辑
+	// 新的 .astd 目录包 + skill 要求「先写共享外壳再逐屏填充」，agent 大部分编辑
 	// 都落在这里；只认 frames/*.tsx 的话画布整段时间毫无反应。
 	notifyAgentToolStart("c1", "edit", { file_path: `${DIR}/components/Shell.tsx` });
 	expect(seen.get("home")).toBe("modifying");
@@ -130,14 +130,14 @@ it("stays quiet for generated files — screenshots and the manifest are not sou
 
 it("resolves paths relative to the conversation cwd", () => {
 	// agent 常传相对于会话 cwd 的路径；只认绝对路径时这类调用一个 frame 都点不亮。
-	notifyAgentToolArgs("c1", "write", { path: "demo.astravia-design/frames/home.tsx" }, "/w");
+	notifyAgentToolArgs("c1", "write", { path: "demo.astd/frames/home.tsx" }, "/w");
 	expect(seen.get("home")).toBe("creating");
-	notifyAgentToolStart("c2", "read", { path: "./demo.astravia-design/frames/detail.tsx" }, "/w/");
+	notifyAgentToolStart("c2", "read", { path: "./demo.astd/frames/detail.tsx" }, "/w/");
 	expect(seen.get("detail")).toBe("reading");
 });
 
 it("ignores relative paths when the conversation cwd is unknown", () => {
-	notifyAgentToolStart("c1", "edit", { path: "demo.astravia-design/frames/home.tsx" });
+	notifyAgentToolStart("c1", "edit", { path: "demo.astd/frames/home.tsx" });
 	expect(seen.size).toBe(0);
 });
 

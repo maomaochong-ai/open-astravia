@@ -58,21 +58,6 @@ export const ALL_EDGES: readonly SnapEdge[] = ["start", "end", "center"];
 /** 浮点比较容差，单位是世界像素。 */
 const EPSILON = 0.01;
 
-function startOf(rect: SnapRect, axis: Axis): number {
-	return axis === "x" ? rect.x : rect.y;
-}
-
-function sizeOf(rect: SnapRect, axis: Axis): number {
-	return axis === "x" ? rect.width : rect.height;
-}
-
-function lineOf(rect: SnapRect, axis: Axis, edge: SnapEdge): number {
-	const start = startOf(rect, axis);
-	if (edge === "start") return start;
-	const size = sizeOf(rect, axis);
-	return edge === "center" ? start + size / 2 : start + size;
-}
-
 /** 一组矩形的包围盒。多选拖动时被吸附的是它，不是各个成员。 */
 export function boundsOf(rects: readonly SnapRect[]): SnapRect | null {
 	if (rects.length === 0) return null;
@@ -96,22 +81,66 @@ function solveAxis(
 	threshold: number,
 	edges: readonly SnapEdge[],
 ): SnapAxis | null {
-	let best: { offset: number; position: number; delta: number } | null = null;
-	// 两层都按 ALL_EDGES 的顺序走，配合下面的「严格更优才替换」实现平局仲裁。
-	for (const movingEdge of ALL_EDGES) {
-		if (!edges.includes(movingEdge)) continue;
-		const from = lineOf(moving, axis, movingEdge);
-		for (const target of targets) {
-			for (const targetEdge of ALL_EDGES) {
-				const to = lineOf(target, axis, targetEdge);
-				const delta = Math.abs(to - from);
-				if (delta > threshold) continue;
-				if (best && delta >= best.delta - EPSILON) continue;
-				best = { offset: to - from, position: to, delta };
+	let useStart = false;
+	let useEnd = false;
+	let useCenter = false;
+	for (let i = 0; i < edges.length; i += 1) {
+		const edge = edges[i];
+		if (edge === "start") useStart = true;
+		else if (edge === "end") useEnd = true;
+		else useCenter = true;
+	}
+	if (!useStart && !useEnd && !useCenter) return null;
+
+	const isX = axis === "x";
+	const mStart = isX ? moving.x : moving.y;
+	const mSize = isX ? moving.width : moving.height;
+	const mEnd = mStart + mSize;
+	const mCenter = mStart + mSize / 2;
+
+	let found = false;
+	let bestOffset = 0;
+	let bestPosition = 0;
+	let bestDelta = Number.POSITIVE_INFINITY;
+
+	const consider = (from: number): void => {
+		for (let i = 0; i < targets.length; i += 1) {
+			const target = targets[i];
+			const tStart = isX ? target.x : target.y;
+			const tSize = isX ? target.width : target.height;
+			const tEnd = tStart + tSize;
+			const tCenter = tStart + tSize / 2;
+
+			let delta = Math.abs(tStart - from);
+			if (delta <= threshold && (!found || delta < bestDelta - EPSILON)) {
+				found = true;
+				bestOffset = tStart - from;
+				bestPosition = tStart;
+				bestDelta = delta;
+			}
+			delta = Math.abs(tEnd - from);
+			if (delta <= threshold && (!found || delta < bestDelta - EPSILON)) {
+				found = true;
+				bestOffset = tEnd - from;
+				bestPosition = tEnd;
+				bestDelta = delta;
+			}
+			delta = Math.abs(tCenter - from);
+			if (delta <= threshold && (!found || delta < bestDelta - EPSILON)) {
+				found = true;
+				bestOffset = tCenter - from;
+				bestPosition = tCenter;
+				bestDelta = delta;
 			}
 		}
-	}
-	return best ? { offset: best.offset, position: best.position } : null;
+	};
+
+	// 按 start → end → center 顺序走，配合「严格更优才替换」保持边缘优先的平局仲裁。
+	if (useStart) consider(mStart);
+	if (useEnd) consider(mEnd);
+	if (useCenter) consider(mCenter);
+
+	return found ? { offset: bestOffset, position: bestPosition } : null;
 }
 
 export interface SnapRequest {
@@ -137,6 +166,60 @@ export function solveSnap({ moving, targets, threshold, edges }: SnapRequest): S
 	};
 }
 
+function describeAxis(
+	axis: Axis,
+	snapped: SnapRect,
+	targets: readonly SnapRect[],
+	hit: SnapAxis,
+	guides: SnapGuide[],
+	gaps: SnapGap[],
+): void {
+	const isX = axis === "x";
+	const cross: Axis = isX ? "y" : "x";
+	const pos = hit.position;
+	const movingStart = isX ? snapped.y : snapped.x;
+	const movingEnd = movingStart + (isX ? snapped.height : snapped.width);
+	let from = movingStart;
+	let to = movingEnd;
+	let nearest = Number.POSITIVE_INFINITY;
+	let gapFrom = 0;
+	let gapTo = 0;
+	let hasGap = false;
+
+	for (let i = 0; i < targets.length; i += 1) {
+		const target = targets[i];
+		const tStart = isX ? target.x : target.y;
+		const tSize = isX ? target.width : target.height;
+		if (
+			Math.abs(tStart - pos) >= EPSILON &&
+			Math.abs(tStart + tSize - pos) >= EPSILON &&
+			Math.abs(tStart + tSize / 2 - pos) >= EPSILON
+		) {
+			continue;
+		}
+		const targetStart = isX ? target.y : target.x;
+		const targetEnd = targetStart + (isX ? target.height : target.width);
+		if (targetStart < from) from = targetStart;
+		if (targetEnd > to) to = targetEnd;
+		const after = targetStart - movingEnd;
+		const before = movingStart - targetEnd;
+		const distance = after > before ? after : before;
+		if (distance <= 0 || distance >= nearest) continue;
+		nearest = distance;
+		hasGap = true;
+		if (after > 0) {
+			gapFrom = movingEnd;
+			gapTo = targetStart;
+		} else {
+			gapFrom = targetEnd;
+			gapTo = movingStart;
+		}
+	}
+
+	guides.push({ axis, position: pos, from, to });
+	if (hasGap) gaps.push({ axis: cross, at: pos, from: gapFrom, to: gapTo });
+}
+
 /**
  * 按已经落定的矩形产出引导线与缝隙标注。
  *
@@ -151,34 +234,7 @@ export function describeSnap(
 ): SnapDecoration {
 	const guides: SnapGuide[] = [];
 	const gaps: SnapGap[] = [];
-	for (const axis of ["x", "y"] as const) {
-		const hit = solution[axis];
-		if (!hit) continue;
-		const cross: Axis = axis === "x" ? "y" : "x";
-		const movingStart = startOf(snapped, cross);
-		const movingEnd = movingStart + sizeOf(snapped, cross);
-		let from = movingStart;
-		let to = movingEnd;
-		let nearest = Number.POSITIVE_INFINITY;
-		let gap: SnapGap | null = null;
-		for (const target of targets) {
-			if (!ALL_EDGES.some((edge) => Math.abs(lineOf(target, axis, edge) - hit.position) < EPSILON)) continue;
-			const targetStart = startOf(target, cross);
-			const targetEnd = targetStart + sizeOf(target, cross);
-			from = Math.min(from, targetStart);
-			to = Math.max(to, targetEnd);
-			const after = targetStart - movingEnd;
-			const before = movingStart - targetEnd;
-			const distance = Math.max(after, before);
-			if (distance <= 0 || distance >= nearest) continue;
-			nearest = distance;
-			gap =
-				after > 0
-					? { axis: cross, at: hit.position, from: movingEnd, to: targetStart }
-					: { axis: cross, at: hit.position, from: targetEnd, to: movingStart };
-		}
-		guides.push({ axis, position: hit.position, from, to });
-		if (gap) gaps.push(gap);
-	}
+	if (solution.x) describeAxis("x", snapped, targets, solution.x, guides, gaps);
+	if (solution.y) describeAxis("y", snapped, targets, solution.y, guides, gaps);
 	return { guides, gaps };
 }

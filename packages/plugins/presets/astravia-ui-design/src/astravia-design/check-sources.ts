@@ -12,8 +12,9 @@
  */
 
 import { isFrameFile } from "../../engine/src/routes";
-import { ENGINE_PROVIDED_PACKAGES } from "../engine/engine-files";
-import { parseFrameMeta } from "./frame-meta";
+import { ENGINE_PROVIDED_PACKAGES } from "../engine/engine-constants";
+import { type ParsedFrameMeta, parseFrameMeta } from "./frame-meta";
+import { PLACEHOLDER_THEME_MARK } from "./scaffold";
 
 export interface SourceIssue {
 	/** 相对设计包目录的路径，如 `frames/login.tsx`。 */
@@ -180,23 +181,27 @@ export function themeColorTokens(themeCss: string | null): ReadonlySet<string> |
  *
  * 只在 theme.css 真的解析出了 token 时才启用：拿不到事实源就宁可不报。
  */
-function checkThemeTokens(file: SourceFile, tokens: ReadonlySet<string>): SourceIssue[] {
+function checkThemeTokens(filePath: string, lines: readonly string[], tokens: ReadonlySet<string>): SourceIssue[] {
 	const issues: SourceIssue[] = [];
 	const seen = new Set<string>();
-	for (const [index, line] of file.content.split("\n").entries()) {
+	let tokenSample: string | null = null;
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index] as string;
 		if (!/className\s*=/.test(line)) continue;
 		for (const match of line.matchAll(BG_TOKEN_CLASS)) {
 			const name = match[1];
 			if (BG_NON_COLOR.has(name) || BUILTIN_COLORS.has(name) || tokens.has(name)) continue;
 			// 复合内置值（bg-gradient-to-r / bg-clip-text）第一段就在名单里，整串不是。
-			if (BG_NON_COLOR.has(name.split("-")[0])) continue;
+			const dash = name.indexOf("-");
+			if (dash > 0 && BG_NON_COLOR.has(name.slice(0, dash))) continue;
 			if (seen.has(name)) continue;
 			seen.add(name);
+			tokenSample ??= [...tokens].slice(0, 12).join(", ");
 			issues.push({
-				file: file.path,
+				file: filePath,
 				line: index + 1,
 				rule: "undefined-theme-token",
-				message: `Uses \`bg-${name}\`, but \`--color-${name}\` is not declared in theme.css \`@theme\`. Tailwind emits no CSS for a class it cannot resolve, so this element renders with no background at all while the source reads fine. Declare the token in theme.css, or use one that exists: ${[...tokens].slice(0, 12).join(", ")}.`,
+				message: `Uses \`bg-${name}\`, but \`--color-${name}\` is not declared in theme.css \`@theme\`. Tailwind emits no CSS for a class it cannot resolve, so this element renders with no background at all while the source reads fine. Declare the token in theme.css, or use one that exists: ${tokenSample}.`,
 			});
 		}
 	}
@@ -218,9 +223,10 @@ const FONT_TOKEN = /--font-([a-z][a-z0-9-]*)\s*:\s*["']([^"']+)["']/;
  * 比 frame 里的 uninstalled-import 严重一档：theme.css 由引擎样式表整体引入，它
  * 解析失败时坏的是**整张画布**的样式，不是某一帧。
  */
-function checkThemeImports(themeCss: string, installed: ReadonlySet<string>): SourceIssue[] {
+function checkThemeImports(themeLines: readonly string[], installed: ReadonlySet<string>): SourceIssue[] {
 	const issues: SourceIssue[] = [];
-	for (const [index, line] of themeCss.split("\n").entries()) {
+	for (let index = 0; index < themeLines.length; index += 1) {
+		const line = themeLines[index] as string;
 		const source = CSS_IMPORT.exec(line)?.[1];
 		// 带协议的是远程地址，不是包名；那是另一类问题，这条规则不管。
 		const pkg = source && !source.includes("://") ? packageNameOf(source) : null;
@@ -247,22 +253,27 @@ function checkThemeImports(themeCss: string, installed: ReadonlySet<string>): So
  *   后缀，`@fontsource/x` 不带，写反了就是找不到。
  */
 function checkFontTokens(
-	themeCss: string,
-	files: readonly SourceFile[],
+	themeLines: readonly string[],
+	fileLinesList: readonly (readonly string[])[],
 	installed: ReadonlySet<string>,
 ): SourceIssue[] {
 	const imported = new Set<string>();
-	const sourceImports = [
-		...themeCss.split("\n").map((line) => CSS_IMPORT.exec(line)?.[1]),
-		...files.flatMap((file) => file.content.split("\n").map((line) => IMPORT_SOURCE.exec(line)?.[1])),
-	];
-	for (const source of sourceImports) {
+	for (const line of themeLines) {
+		const source = CSS_IMPORT.exec(line)?.[1];
 		const pkg = source ? packageNameOf(source) : null;
 		if (pkg) imported.add(pkg);
 	}
+	for (const lines of fileLinesList) {
+		for (const line of lines) {
+			const source = IMPORT_SOURCE.exec(line)?.[1];
+			const pkg = source ? packageNameOf(source) : null;
+			if (pkg) imported.add(pkg);
+		}
+	}
 
 	const issues: SourceIssue[] = [];
-	for (const [index, line] of themeCss.split("\n").entries()) {
+	for (let index = 0; index < themeLines.length; index += 1) {
+		const line = themeLines[index] as string;
 		const match = FONT_TOKEN.exec(line);
 		if (!match) continue;
 		const [, token, family] = match;
@@ -300,10 +311,15 @@ function packageNameOf(source: string): string | null {
 	return source.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
+interface FileCheckContext {
+	readonly file: SourceFile;
+	readonly importsIos: boolean;
+}
+
 interface Rule {
 	id: string;
 	/** 命中行的判据。 */
-	test(line: string, file: SourceFile): boolean;
+	test(line: string, ctx: FileCheckContext): boolean;
 	/** 函数形式用于把命中的具体内容（比如包名）写进报错。 */
 	message: string | ((line: string) => string);
 	/**
@@ -318,7 +334,7 @@ interface Rule {
  * 规则表按「这份设计装了什么」现建。
  *
  * 只有 `uninstalled-import` 需要这个信息，但它需要的是**这一份设计**的依赖清单
- * （包装在 x.astd/node_modules/ 里，各设计不同），所以整张表不能再是
+ * （ADR-0068：包装在 x.astd/node_modules/ 里，各设计不同），所以整张表不能再是
  * 模块级常量。重建成本是几个对象字面量，正则都还是模块级的。
  */
 function rulesFor(installedPackages: ReadonlySet<string>): Rule[] {
@@ -371,6 +387,14 @@ function rulesFor(installedPackages: ReadonlySet<string>): Rule[] {
 			"Defines its own Icon component. Icons are Iconify classes: <span className=\"icon-[lucide--search] size-4\" />. Hand-rolled icon components drift between frames and usually render one fallback glyph everywhere.",
 	},
 	{
+		id: "hand-drawn-status-bar",
+		// 只认 Apple 约定的 9:41：手绘的假状态栏几乎都写它，而真实的时间文案（日程、
+		// 倒计时）不会恰好写成这个。文件里已经 import 了预设就不再报。
+		test: (line, ctx) => !ctx.importsIos && /(?:>|["'`])\s*0?9:41\s*(?:<|["'`])/.test(line),
+		message:
+			"Draws its own iOS status bar (a hand-written 9:41). Use the preset instead: `import { StatusBar } from \"@astravia/ios\"` and render <StatusBar /> — it carries the real signal, Wi-Fi and battery glyphs, the Dynamic Island or notch, and the safe-area height. See references/taste/app/phone.md.",
+	},
+	{
 		id: "hardcoded-color",
 		test: (line) => HEX_IN_CLASSNAME.test(line),
 		message:
@@ -397,6 +421,12 @@ function frameIdOf(path: string): string | null {
 	return name.replace(/\.tsx$/, "");
 }
 
+interface ParsedFrameEntry {
+	readonly file: SourceFile;
+	readonly id: string;
+	readonly meta: ParsedFrameMeta;
+}
+
 /**
  * 画框应该自己声明尺寸。
  *
@@ -407,19 +437,16 @@ function frameIdOf(path: string): string | null {
  * 报错里带上同一份设计里其他画框的尺寸：agent 补声明时多半是想跟已有屏保持一致，
  * 让它自己再去把文件读一遍是白跑一趟。
  */
-function checkFrameSize(file: SourceFile, others: readonly SourceFile[]): SourceIssue | null {
-	const id = frameIdOf(file.path);
-	if (!id) return null;
-	const meta = parseFrameMeta(file.content, id);
+function checkFrameSize(
+	entry: ParsedFrameEntry,
+	knownSizedFrames: readonly { file: SourceFile; label: string }[],
+): SourceIssue | null {
+	const { file, meta } = entry;
 	if (meta.width !== null && meta.height !== null) return null;
 
 	const known: string[] = [];
-	for (const other of others) {
-		const otherId = other === file ? null : frameIdOf(other.path);
-		if (!otherId) continue;
-		const otherMeta = parseFrameMeta(other.content, otherId);
-		if (otherMeta.width === null || otherMeta.height === null) continue;
-		known.push(`${otherId} ${otherMeta.width}x${otherMeta.height}`);
+	for (const other of knownSizedFrames) {
+		if (other.file !== file) known.push(other.label);
 	}
 	const missing = [meta.width === null && "width", meta.height === null && "height"].filter(Boolean).join(" and ");
 	const reference =
@@ -438,6 +465,25 @@ function checkFrameSize(file: SourceFile, others: readonly SourceFile[]): Source
  * 每条规则每个文件只报一次：同一个毛病在一个文件里往往命中几十行，全报出来会把
  * astravia_design_status 的返回撑爆，而 agent 需要的信息第一条就给全了。
  */
+export const THEME_PLACEHOLDER_RULE = "theme-placeholder";
+
+/**
+ * 画框已经开写，theme.css 却还是脚手架的占位：配色字体没人定过，画出来的就是默认样子。
+ * 整份设计级的问题，截图时报给每一帧。
+ */
+function checkPlaceholderTheme(themeCss: string, hasAnyFrame: boolean): SourceIssue[] {
+	if (!hasAnyFrame || !themeCss.includes(PLACEHOLDER_THEME_MARK)) return [];
+	return [
+		{
+			file: "theme.css",
+			line: 1,
+			rule: THEME_PLACEHOLDER_RULE,
+			message:
+				"theme.css is still the scaffold's neutral placeholder, so every frame sits on colours and type nobody chose. Write the direction's theme.css over the whole file (astravia_design_direction `show` reprints it), or for a slide or poster set your own palette and faces.",
+		},
+	];
+}
+
 export function checkSources(
 	files: readonly SourceFile[],
 	themeCss: string | null = null,
@@ -447,18 +493,47 @@ export function checkSources(
 	const tokens = themeColorTokens(themeCss);
 	const installed = new Set([...ENGINE_PACKAGES, ...designDependencies]);
 	const rules = rulesFor(installed);
-	if (themeCss !== null) {
-		issues.push(...checkThemeImports(themeCss, installed), ...checkFontTokens(themeCss, files, installed));
-	}
+
+	// 每个文件只 split("\n") 一次，且预先解析所有画框 meta，避免 O(F²) 重复解析。
+	const fileLinesList = files.map((file) => file.content.split("\n"));
+	const parsedByFile = new Map<SourceFile, ParsedFrameEntry>();
+	const knownSizedFrames: { file: SourceFile; label: string }[] = [];
 	for (const file of files) {
-		const sizeIssue = checkFrameSize(file, files);
-		if (sizeIssue) issues.push(sizeIssue);
-		if (tokens) issues.push(...checkThemeTokens(file, tokens));
-		const lines = file.content.split("\n");
+		const id = frameIdOf(file.path);
+		if (!id) continue;
+		const meta = parseFrameMeta(file.content, id);
+		parsedByFile.set(file, { file, id, meta });
+		if (meta.width !== null && meta.height !== null) {
+			knownSizedFrames.push({ file, label: `${id} ${meta.width}x${meta.height}` });
+		}
+	}
+
+	if (themeCss !== null) {
+		const themeLines = themeCss.split("\n");
+		issues.push(
+			...checkPlaceholderTheme(themeCss, parsedByFile.size > 0),
+			...checkThemeImports(themeLines, installed),
+			...checkFontTokens(themeLines, fileLinesList, installed),
+		);
+	}
+	for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
+		const file = files[fileIndex] as SourceFile;
+		const lines = fileLinesList[fileIndex] as readonly string[];
+		const parsedFrame = parsedByFile.get(file);
+		if (parsedFrame) {
+			const sizeIssue = checkFrameSize(parsedFrame, knownSizedFrames);
+			if (sizeIssue) issues.push(sizeIssue);
+		}
+		if (tokens) issues.push(...checkThemeTokens(file.path, lines, tokens));
+		const checkCtx: FileCheckContext = {
+			file,
+			importsIos: /from\s+["']@astravia\/ios["']/.test(file.content),
+		};
 		const reported = new Set<string>();
-		for (const [index, line] of lines.entries()) {
+		for (let index = 0; index < lines.length; index += 1) {
+			const line = lines[index] as string;
 			for (const rule of rules) {
-				if (!rule.test(line, file)) continue;
+				if (!rule.test(line, checkCtx)) continue;
 				const key = rule.dedupeBy ? `${rule.id}:${rule.dedupeBy(line)}` : rule.id;
 				if (reported.has(key)) continue;
 				reported.add(key);

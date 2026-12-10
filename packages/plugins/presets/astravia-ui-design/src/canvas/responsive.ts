@@ -39,6 +39,20 @@ export const CORNER_RESERVE: Record<CornerDensity, number> = { full: 400, icons:
 /** 底部预设面板窄于这个宽度，分类 tab 收成下拉（5 个 tab + 横竖屏开关大约 560px）。 */
 export const PANEL_NARROW_BELOW = 640;
 
+function shallowEqual<T>(a: T, b: T): boolean {
+	if (Object.is(a, b)) return true;
+	if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) return false;
+	const recordA = a as Record<string, unknown>;
+	const recordB = b as Record<string, unknown>;
+	const keysA = Object.keys(recordA);
+	if (keysA.length !== Object.keys(recordB).length) return false;
+	for (let i = 0; i < keysA.length; i += 1) {
+		const key = keysA[i];
+		if (!Object.is(recordA[key], recordB[key])) return false;
+	}
+	return true;
+}
+
 /**
  * 订阅元素宽度并换算成档位：`pick` 把像素映射成离散值，只有档位变了才触发重渲染。
  * 没有 ResizeObserver 的环境（测试）一直用 `initial`。
@@ -52,9 +66,7 @@ export function useWidthLevel<T>(ref: RefObject<HTMLElement | null>, pick: (widt
 		const apply = (width: number): void => {
 			if (width <= 0) return;
 			const next = pick(width);
-			setLevel((current) =>
-				Object.is(current, next) || JSON.stringify(current) === JSON.stringify(next) ? current : next,
-			);
+			setLevel((current) => (shallowEqual(current, next) ? current : next));
 		};
 		apply(element.getBoundingClientRect().width);
 		const observer = new ResizeObserver((entries) => {

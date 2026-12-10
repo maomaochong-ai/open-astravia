@@ -20,6 +20,7 @@ import {
 	FRAME_PAINTED_EXPRESSION,
 	NAVIGATE_TO_FRAME_STATEMENTS,
 	SHOWING_FRAME_EXPRESSION,
+	TILE_CLEAR_STATEMENTS,
 } from "../canvas/offscreen-raster";
 
 /** 被选中的滚动容器打上这个标记，翻页脚本据此找回它（离屏窗口在两次请求之间保留 DOM）。 */
@@ -113,6 +114,7 @@ export function parseScrollProbe(probe: unknown): ScrollProbe | null {
  * 可能把页面切到了别的 frame。所以不能假设 DOM 还是量高度时的那份：先看地址栏
  * 显示的是不是目标 frame，不是就重新切帧、等它画完再滚；标记丢了就按同一套
  * 规则重新找滚动容器。滚动完成的信号是 `__astraviaDesignScrollAt`，readyExpression 等它。
+ * 同理，上一个请求留下的分块摆法（定死的根元素宽高与平移）先撤掉再滚。
  */
 export function scrollPrepareScript(frameId: string, scrollTop: number): string {
 	const id = JSON.stringify(frameId);
@@ -121,6 +123,7 @@ export function scrollPrepareScript(frameId: string, scrollTop: number): string 
 	var ID = ${id};
 	var TOP = ${top};
 	window.__astraviaDesignScrollAt = null;
+	${TILE_CLEAR_STATEMENTS}
 	var apply = function () {
 		var el = document.querySelector("[${SCROLLER_ATTR}]");
 		if (!el) {
@@ -140,11 +143,15 @@ export function scrollPrepareScript(frameId: string, scrollTop: number): string 
 		return;
 	}
 	${NAVIGATE_TO_FRAME_STATEMENTS}
-	var timer = setInterval(function () {
-		if (!${FRAME_PAINTED_EXPRESSION}) return;
-		clearInterval(timer);
+	var SCROLL_DEADLINE = Date.now() + 60000;
+	(function waitPaint() {
+		if (window.__astraviaDesignPrepareToken !== TOKEN) return;
+		if (!${FRAME_PAINTED_EXPRESSION}) {
+			if (Date.now() < SCROLL_DEADLINE) requestAnimationFrame(waitPaint);
+			return;
+		}
 		apply();
-	}, 50);`)}
+	})();`)}
 })()`;
 }
 

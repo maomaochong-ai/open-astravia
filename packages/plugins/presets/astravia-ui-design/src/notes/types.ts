@@ -42,7 +42,7 @@ export interface DesignNote {
 	createdAt: number;
 }
 
-/** `.notes.json` 的持久化形态（插件是唯一写者，agent 走 astravia-design_notes 工具）。 */
+/** `.notes.json` 的持久化形态（插件是唯一写者，agent 走 astravia_design_notes 工具）。 */
 export interface NotesFile {
 	version: 1;
 	notes: DesignNote[];
@@ -67,7 +67,7 @@ export function noteActivityAt(note: DesignNote): number {
 	return note.messages[note.messages.length - 1]?.at ?? note.createdAt;
 }
 
-/** 待处理备注，按进入待处理的时间排序——画布气泡编号与 astravia-design_notes 返回列表共用这个序。 */
+/** 待处理备注，按进入待处理的时间排序——画布气泡编号与 astravia_design_notes 返回列表共用这个序。 */
 export function pendingNotes(notes: readonly DesignNote[]): DesignNote[] {
 	return notes.filter((note) => noteStatus(note) === "pending").sort((a, b) => noteActivityAt(a) - noteActivityAt(b));
 }

@@ -44,8 +44,8 @@ export function basenameOf(path: string): string {
 	return parts[parts.length - 1] || path;
 }
 
-/** v1 遗留的旁挂目录后缀（`x.astd` 文件 + `x.astravia-design.d/` 目录）。 */
-const LEGACY_SIDECAR_SUFFIX = ".astravia-design.d";
+/** v1 遗留的旁挂目录后缀（`x.astd` 文件 + `x.astd.d/` 目录，见 ADR-0066）。 */
+const LEGACY_SIDECAR_SUFFIX = ".astd.d";
 
 /**
  * 扫一个项目根，返回其中的设计（最近改动在前），顺手把遇到的 v1 遗留形态就地迁移。
@@ -136,7 +136,7 @@ async function collectDesigns(fs: PluginFsApi, entries: readonly DirEntry[], des
  *
  * 两种形态：
  * - `x.astd` **文件**：完整的 v1 工作态（或一个分享包，交给 migrate 去甄别）。
- * - 落单的 `x.astravia-design-dir/` **目录**：上一次迁移停在「旧 manifest 已删、旁挂目录还没改名」
+ * - 落单的 `x.astd.d/` **目录**：上一次迁移停在「旧 manifest 已删、旁挂目录还没改名」
  *   之间。此时磁盘上没有任何叫 `.astd` 的条目，只按文件名找设计的扫描器会彻底看不见
  *   它——这是唯一能把这份设计捞回来的地方，所以这里认它。
  */

@@ -1,5 +1,6 @@
 import { parseThemeTokens } from "../canvas/theme-tokens";
 import type { FrameSize } from "../astravia-design/manifest-types";
+import { PLACEHOLDER_THEME_MARK } from "../astravia-design/scaffold";
 
 /**
  * 顶部条按面板宽度逐级收，保证始终一行、不换行：
@@ -57,7 +58,7 @@ export const GLOW_REACH = 75;
  * 由调用方落到宿主的 primary。
  */
 export function themeStagePrimary(themeCss: string | null): string | null {
-	if (!themeCss) return null;
+	if (!themeCss || themeCss.includes(PLACEHOLDER_THEME_MARK)) return null;
 	return parseThemeTokens(themeCss).find((entry) => entry.name === "primary")?.value ?? null;
 }
 

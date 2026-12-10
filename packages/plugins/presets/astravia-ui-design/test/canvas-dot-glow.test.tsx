@@ -1,90 +1,70 @@
-// @vitest-environment jsdom
+/**
+ * 点阵光晕：监听挂在父容器上，位置只写 CSS 变量、每帧最多一次，不走 React 状态。
+ * 视觉（点距、遮罩）是 CSS，测不了；这里钉住的是「不卡」的那几条行为约束。
+ */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CanvasDotGlow } from "../src/canvas/CanvasDotGlow";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let root: Root | undefined;
-let container: HTMLDivElement | undefined;
+let frames: FrameRequestCallback[];
+let host: HTMLDivElement;
+let unmount: () => void;
 
-afterEach(() => {
-	if (root) act(() => root?.unmount());
-	container?.remove();
-	root = undefined;
-	container = undefined;
-	vi.unstubAllGlobals();
-	vi.restoreAllMocks();
+beforeEach(() => {
+	frames = [];
+	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+	vi.stubGlobal("cancelAnimationFrame", () => {});
+	host = document.createElement("div");
+	host.getBoundingClientRect = () => ({ left: 100, top: 50 }) as DOMRect;
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	act(() => root.render(<CanvasDotGlow />));
+	unmount = () => act(() => root.unmount());
 });
 
-/** jsdom 没有 PointerEvent：用普通 Event 补上组件读到的字段。 */
-function pointer(type: string, init: { clientX?: number; clientY?: number } = {}): Event {
-	const event = new Event(type);
-	for (const [key, value] of Object.entries(init)) Object.defineProperty(event, key, { value });
-	return event;
+afterEach(() => {
+	unmount();
+	host.remove();
+	vi.unstubAllGlobals();
+});
+
+function move(x: number, y: number): void {
+	host.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
 }
 
-/**
- * 光晕挂在父元素（画布容器）的指针事件上，位置只写自己的两个 CSS 变量。
- * 这里验的是接线：进入点亮、移动换算成容器内坐标、离开熄灭、卸载时摘掉监听。
- */
-describe("CanvasDotGlow", () => {
-	function mount(): { host: HTMLDivElement; glow: HTMLElement } {
-		// rAF 合并：测试里同步执行，免得等一帧。
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			callback(0);
-			return 1;
-		});
-		vi.stubGlobal("cancelAnimationFrame", () => undefined);
+it("coalesces pointer moves into one CSS-variable write per frame, relative to the host", () => {
+	const glow = host.querySelector<HTMLElement>(".astravia-design-dot-glow");
+	host.dispatchEvent(new MouseEvent("pointerenter"));
+	move(150, 90);
+	move(180, 120);
+	move(210, 150);
+	// 三次移动只排一帧，而且这一帧还没跑：此刻一个变量都没写。
+	expect(frames).toHaveLength(1);
+	expect(glow?.style.getPropertyValue("--astravia-design-glow-x")).toBe("");
+	frames[0]?.(0);
+	// 取最后一次位置，换算成容器内坐标。
+	expect(glow?.style.getPropertyValue("--astravia-design-glow-x")).toBe("110px");
+	expect(glow?.style.getPropertyValue("--astravia-design-glow-y")).toBe("100px");
+	// 下一次移动重新排帧。
+	move(160, 60);
+	expect(frames).toHaveLength(2);
+});
 
-		container = document.createElement("div");
-		document.body.append(container);
-		root = createRoot(container);
-		act(() => root?.render(<CanvasDotGlow />));
-		// 组件把监听挂在 parentElement 上。
-		const host = container as HTMLDivElement;
-		vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
-			left: 100,
-			top: 40,
-			right: 900,
-			bottom: 640,
-			width: 800,
-			height: 600,
-			x: 100,
-			y: 40,
-			toJSON: () => ({}),
-		} as DOMRect);
-		const glow = container.querySelector(".astravia-design-dot-glow") as HTMLElement;
-		return { host, glow };
-	}
+it("fades in on enter and out on leave through a CSS variable", () => {
+	const glow = host.querySelector<HTMLElement>(".astravia-design-dot-glow");
+	host.dispatchEvent(new MouseEvent("pointerenter"));
+	expect(glow?.style.getPropertyValue("--astravia-design-glow-on")).toBe("1");
+	host.dispatchEvent(new MouseEvent("pointerleave"));
+	expect(glow?.style.getPropertyValue("--astravia-design-glow-on")).toBe("0");
+});
 
-	it("不接收指针事件，且对读屏隐藏", () => {
-		const { glow } = mount();
-		expect(glow.getAttribute("aria-hidden")).toBe("true");
-	});
-
-	it("进入点亮、移动按容器位置换算、离开熄灭", () => {
-		const { host, glow } = mount();
-
-		act(() => host.dispatchEvent(pointer("pointerenter")));
-		expect(glow.style.getPropertyValue("--astravia-design-glow-on")).toBe("1");
-
-		act(() => host.dispatchEvent(pointer("pointermove", { clientX: 130, clientY: 90 })));
-		expect(glow.style.getPropertyValue("--astravia-design-glow-x")).toBe("30px");
-		expect(glow.style.getPropertyValue("--astravia-design-glow-y")).toBe("50px");
-
-		act(() => host.dispatchEvent(pointer("pointerleave")));
-		expect(glow.style.getPropertyValue("--astravia-design-glow-on")).toBe("0");
-	});
-
-	it("卸载时摘掉画布容器上的监听", () => {
-		const { host } = mount();
-		const remove = vi.spyOn(host, "removeEventListener");
-		act(() => root?.unmount());
-		root = undefined;
-		expect(remove).toHaveBeenCalledWith("pointermove", expect.any(Function));
-		expect(remove).toHaveBeenCalledWith("pointerenter", expect.any(Function));
-		expect(remove).toHaveBeenCalledWith("pointerleave", expect.any(Function));
-	});
+it("removes its listeners on unmount", () => {
+	unmount();
+	move(150, 90);
+	expect(frames).toHaveLength(0);
+	// afterEach 会再卸载一次：给它一个空实现。
+	unmount = () => {};
 });

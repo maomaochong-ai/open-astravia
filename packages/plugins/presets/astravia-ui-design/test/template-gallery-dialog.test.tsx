@@ -102,8 +102,9 @@ describe("设计资源 Dialog 的 iframe 预算", () => {
 		...document.body.querySelectorAll<HTMLButtonElement>("[role=dialog] .grid > button"),
 	];
 
-	// 每张卡一进视口就挂一个 1280px 的 iframe 并解析整份文档，几十张连排滚动必卡。
-	it("静止时一个 iframe 都不挂：列表里的卡片只铺封面", () => {
+	// 和画廊风格墙同一个病：每张卡进视口就挂一个 1280px 的 iframe 并解析整份文档，
+	// 几十张连排，滚动必卡。
+	it("静止时一个 iframe 都不挂：滚动经过的卡片只铺封面", () => {
 		setDesignSystems([withDemo("a"), withDemo("b"), withDemo("c")]);
 		act(() => {
 			root.render(<TemplateGalleryDialog onApply={vi.fn()} onClose={vi.fn()} />);

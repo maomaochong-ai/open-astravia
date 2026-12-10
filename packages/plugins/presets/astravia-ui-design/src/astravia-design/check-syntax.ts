@@ -14,8 +14,7 @@
  * 凭空造出一条 issue 让 agent 去改本来正确的代码（同 check-sources 的取舍）。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
-import { engineRootDir } from "../engine/engine-manager";
-import type { SourceIssue } from "./check-sources";
+import type { SourceFile, SourceIssue } from "./check-sources";
 import { machineLocalPath, routeOf } from "../history/machine";
 
 /** 语法错误用的规则名，与 check-sources 的规则同池，一起走 `issues`。 */
@@ -25,6 +24,33 @@ interface RawSyntaxError {
 	file: string;
 	line: number | null;
 	message: string;
+}
+
+const MAX_SYNTAX_CACHE = 32;
+const syntaxCache = new Map<string, { fingerprint: string; issues: SourceIssue[] }>();
+
+function fingerprintSources(sources: readonly SourceFile[]): string {
+	let h1 = 0x811c9dc5;
+	let h2 = 0x9e3779b1;
+	const sorted = [...sources].sort((a, b) => a.path.localeCompare(b.path));
+	for (const file of sorted) {
+		const combined = `${file.path}\0${file.content}\0`;
+		const len = combined.length;
+		let i = 0;
+		const end4 = len - 3;
+		while (i < end4) {
+			const k1 = combined.charCodeAt(i) | (combined.charCodeAt(i + 1) << 16);
+			const k2 = combined.charCodeAt(i + 2) | (combined.charCodeAt(i + 3) << 16);
+			h1 = Math.imul(h1 ^ k1, 0x01000193);
+			h2 = Math.imul(h2 ^ k2, 0x85ebca6b);
+			i += 4;
+		}
+		while (i < len) {
+			h1 = Math.imul(h1 ^ combined.charCodeAt(i), 0x01000193);
+			i += 1;
+		}
+	}
+	return `${sorted.length}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
 }
 
 /**
@@ -75,9 +101,19 @@ function parseScanOutput(stdout: string): RawSyntaxError[] {
  * 报错文案里带上「画布不会渲染」这句：光给一条 esbuild 原文，模型容易当成风格
  * 建议排到后面，而这一条是硬阻塞——不修，这一帧在画布上永远停在上一张图。
  */
-export async function checkSyntax(ctx: PluginContext, dirPath: string): Promise<SourceIssue[]> {
+export async function checkSyntax(
+	ctx: PluginContext,
+	dirPath: string,
+	sources?: readonly SourceFile[],
+): Promise<SourceIssue[]> {
+	const fingerprint = sources ? fingerprintSources(sources) : null;
+	if (fingerprint !== null) {
+		const cached = syntaxCache.get(dirPath);
+		if (cached && cached.fingerprint === fingerprint) return cached.issues;
+	}
 	let engineRoot: string;
 	try {
+		const { engineRootDir } = await import("../engine/engine-manager");
 		engineRoot = await engineRootDir(ctx, dirPath);
 	} catch {
 		return [];
@@ -98,12 +134,17 @@ export async function checkSyntax(ctx: PluginContext, dirPath: string): Promise<
 	} catch {
 		return [];
 	}
-	return parseScanOutput(stdout).map((error) => ({
+	const issues = parseScanOutput(stdout).map((error) => ({
 		file: error.file,
 		line: error.line,
 		rule: SYNTAX_RULE,
 		message: `Does not parse: ${error.message}. The canvas cannot build this file, so the frame is frozen on its last good rendering — fix it before anything else, and edit the broken region rather than rewriting the whole file.`,
 	}));
+	if (fingerprint !== null) {
+		if (syntaxCache.size >= MAX_SYNTAX_CACHE) syntaxCache.clear();
+		syntaxCache.set(dirPath, { fingerprint, issues });
+	}
+	return issues;
 }
 
 /** 这一帧当前是否被语法错误挡住：它自己的源码，或它必然依赖的 components/。 */

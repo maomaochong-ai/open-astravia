@@ -1,6 +1,6 @@
 // Astravia Design Engine — shared vite template (materialized to ~/.astravia/design-engine/<version>/).
-// The design bundle dir (x.astravia-design/) is mounted via the ASTRAVIA_DESIGN_SRC env var; the engine itself
-// never contains user content.
+// The design bundle dir (x.astd/) is mounted via the ASTRAVIA_DESIGN_SRC env var; the engine itself
+// never contains user content. See ADR-0053.
 import { readdirSync, watch } from "node:fs";
 import { dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,14 +40,25 @@ function astraviaDesignSourceAttr({ types: t }) {
 	};
 }
 
-/** Inject the design dir as a Tailwind `@source` so utility classes in frames are detected. */
+/**
+ * Inject the design dir as a Tailwind `@source` so utility classes in frames are detected.
+ *
+ * design.json is carved out: @tailwindcss/vite answers a change to any scanned file
+ * that is not a JS/CSS module with a full-reload of every page, and the canvas
+ * rewrites that manifest after every zoom, pan and frame move. Left in, each
+ * gesture reloaded every live frame ~1s after it ended — a white flash on the
+ * selected frame. The manifest holds layout only, never class names.
+ */
 function astraviaDesignThemeSource() {
 	return {
 		name: "astravia-design-theme-source",
 		enforce: "pre",
 		transform(code, id) {
 			if (!id.replaceAll("\\", "/").endsWith("src/styles.css")) return null;
-			return code.replace("/*__ASTRAVIA_DESIGN_SOURCE__*/", `@source "${designRootPosix}";`);
+			return code.replace(
+				"/*__ASTRAVIA_DESIGN_SOURCE__*/",
+				`@source "${designRootPosix}";\n@source not "${designRootPosix}/design.json";`,
+			);
 		},
 	};
 }
@@ -96,7 +107,6 @@ function astraviaDesignFrames() {
 	};
 }
 
-
 /**
  * Reload when a design source file is ADDED or REMOVED (anywhere under the
  * design dir — frames/, components/, assets/, the root files).
@@ -105,8 +115,8 @@ function astraviaDesignFrames() {
  * one at a time as they are served (`ensureWatchedFile`). A brand-new file is
  * therefore watched by nobody, and two things go stale at once:
  *
- * - The frame table (`virtual:astravia-design-frames`, see {@link astraviaDesignFrames})
- *   is built once and cached in the module graph. Without an invalidation, every
+ * - The frame table (`virtual:astravia-design-frames`, see {@link astraviaDesignFrames}) is built
+ *   once and cached in the module graph. Without an invalidation, every
  *   freshly loaded iframe keeps getting the stale frame table
  *   ("Frame not found") until the server restarts.
  * - src/styles.css rescans the whole `@source` dir on every re-transform, but
@@ -115,8 +125,8 @@ function astraviaDesignFrames() {
  *   utility class only that file introduces is missing, which reads as a
  *   scrambled layout until the server restarts.
  *
- * Handing the directory to vite's own watcher does not help: an `add` during
- * `configureServer` is dropped (it only takes effect once `listen` has
+ * Handing the directory to vite's own watcher does not help: an `add()` during
+ * `configureServer` is dropped (it only takes effect once `listen()` has
  * resolved, which no plugin hook lines up with). So watch the directory
  * directly and invalidate by hand.
  *
@@ -129,15 +139,24 @@ function astraviaDesignWatchDesign() {
 	 * Dot-prefixed entries are skipped on purpose: `.snapshots/` is written on
 	 * every canvas capture, and reloading on it would loop capture ↔ reload.
 	 *
-	 * `node_modules/` is skipped for cost, not correctness: a design
+	 * `node_modules/` is skipped for cost, not correctness (ADR-0068): a design
 	 * declaring two libraries goes from 4 files to 7000+, and this walk runs on
 	 * every settle. Nothing in there is a design source, and a dependency change
 	 * already reaches the client through package.json moving in this same set.
 	 */
+	// 非渲染文档/元数据文件不触发整页 full-reload（点开头文件如 .notes.json / .snapshots/ / .history/ 已由前缀跳过）。
+	const IGNORED_NON_RENDER_FILES = new Set(["DESIGN.md", "direction.json"]);
+	const isIgnoredPath = (relPath) =>
+		relPath
+			.replaceAll("\\", "/")
+			.split("/")
+			.some((seg) => seg.startsWith(".") || seg === "node_modules") ||
+		IGNORED_NON_RENDER_FILES.has(relPath.replaceAll("\\", "/"));
 	const listSources = (dir, prefix, out) => {
 		for (const entry of readdirSync(dir, { withFileTypes: true })) {
 			if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
 			const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+			if (!prefix && IGNORED_NON_RENDER_FILES.has(entry.name)) continue;
 			if (entry.isDirectory()) listSources(`${dir}/${entry.name}`, rel, out);
 			else out.push(rel);
 		}
@@ -163,7 +182,7 @@ function astraviaDesignWatchDesign() {
 			let timer = null;
 			let watcher;
 			/**
-			 * 依赖清单变了（`astravia_design_install`）。
+			 * 依赖清单变了（ADR-0068 的 astravia_design_install）。
 			 *
 			 * 单独一个标记，因为下面的判据是**文件集合**变没变：第一次装包会新增
 			 * package-lock.json 所以能被看见，第二次装包只是改写这两个文件的内容，
@@ -177,14 +196,7 @@ function astraviaDesignWatchDesign() {
 					// An npm install writes thousands of files under node_modules; on
 					// platforms whose recursive watch reports them individually, every
 					// one would schedule another full-tree walk.
-					if (
-						filename &&
-						filename
-							.replaceAll("\\", "/")
-							.split("/")
-							.some((seg) => seg.startsWith(".") || seg === "node_modules")
-					)
-						return;
+					if (filename && isIgnoredPath(filename)) return;
 					const base = (filename ?? "").replaceAll("\\", "/").split("/").pop();
 					if (base === "package.json" || base === "package-lock.json") dependenciesChanged = true;
 					// fs.watch fires several times per write; settle first, then diff.
@@ -249,9 +261,11 @@ export default defineConfig(({ command }) => ({
 		},
 		dedupe: ["react", "react-dom", "react-router"],
 	},
-	// 设计源码在引擎 root 之外，vite 的依赖扫描够不到，得点名预构建：lucide-react
-	// 是一个图标一个模块，不预构建的话第一次 import 会几百个请求逐个打过来。
-	optimizeDeps: { include: ["lucide-react"] },
+	// 设计源码在引擎 root 之外，vite 的依赖扫描够不到，得点名预构建核心依赖：
+	// 避免首次进帧时临时发现依赖触发整页 reload，且 lucide-react 按单文件请求会打几百次。
+	optimizeDeps: {
+		include: ["react", "react-dom", "react-dom/client", "react/jsx-dev-runtime", "react-router", "lucide-react"],
+	},
 	server: {
 		host: "127.0.0.1",
 		strictPort: true,
@@ -266,7 +280,7 @@ export default defineConfig(({ command }) => ({
 		// Single chunk so the export snapshot can inline everything into one HTML.
 		rollupOptions: { output: { inlineDynamicImports: true } },
 		modulePreload: { polyfill: false },
-		// 字体一律内联进 CSS。设计装的字体包（@fontsource/*）在 x.astravia-design/node_modules/
+		// 字体一律内联进 CSS。设计装的字体包（@fontsource/*）在 x.astd/node_modules/
 		// 里，而分享包快照只能从设计自己的文件里找回 /assets/ 引用（见
 		// snapshot-assets.ts，node_modules 不进包）——不内联的话，分享出去的预览全部
 		// 退回系统字体。字体包按 unicode-range 分片，拉丁字体全部分片也就一两百 KB。

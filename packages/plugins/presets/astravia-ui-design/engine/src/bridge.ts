@@ -7,17 +7,16 @@
  *
  * Message contract (both directions carry the shared marker envelope, see ./bridge-protocol):
  *   parent → iframe: set-mode | show-frame | navigate | reload | clear-selection | capture
- *                    | resolve-element | frame-radius
+ *                    | resolve-element | interaction-config | frame-radius
  *   iframe → parent: ready | rendered | selected | exit-inspect | captured | hmr-updated
  *                    | frame-error | context-menu | navigated | wheel | space | element-resolved
  *                    | storage | status-bar-kind
  */
-import { toJpeg, toPng } from "html-to-image";
-import { isRoundFrame } from "./round-frame";
+import { pathOfFrame } from "./routes";
 import { isBridgeMessage, withBridgeMarker } from "./bridge-protocol";
+import { isRoundFrame } from "./round-frame";
 import { watchCustomStatusBar } from "./status-bar-probe";
 import { setTouchMode } from "./touch";
-import { pathOfFrame } from "./routes";
 import { watchLocalStorage } from "./storage-sync";
 
 type InspectMode = "off" | "inspect";
@@ -352,7 +351,9 @@ function captureStyleProperties(): string[] {
  * 自身文字决定，误差最多挪动段内断点，不会溢出重叠。
  */
 function pinSingleLineText(): () => void {
-	const touched: Array<[HTMLElement, string]> = [];
+	// 先批量完成所有布局读取，再统一写 inline style，避免读写交错触发 O(N) 强制重排。
+	const toPin: Array<[HTMLElement, string]> = [];
+	const range = document.createRange();
 	for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
 		if (!el.textContent?.trim()) continue;
 		const style = window.getComputedStyle(el);
@@ -362,17 +363,26 @@ function pinSingleLineText(): () => void {
 		}
 		const ws = style.whiteSpace;
 		if (ws.includes("nowrap") || ws.includes("pre") || ws.includes("break-spaces")) continue;
-		const range = document.createRange();
 		range.selectNodeContents(el);
-		const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
-		if (rects.length === 0) continue;
-		const tops = new Set(rects.map((rect) => Math.round(rect.top)));
-		if (tops.size !== 1) continue;
-		touched.push([el, el.style.whiteSpace]);
+		let firstTop: number | null = null;
+		let multiLine = false;
+		for (const rect of range.getClientRects()) {
+			if (rect.width <= 0 || rect.height <= 0) continue;
+			const top = Math.round(rect.top);
+			if (firstTop === null) firstTop = top;
+			else if (top !== firstTop) {
+				multiLine = true;
+				break;
+			}
+		}
+		if (firstTop === null || multiLine) continue;
+		toPin.push([el, el.style.whiteSpace]);
+	}
+	for (const [el] of toPin) {
 		el.style.whiteSpace = "nowrap";
 	}
 	return () => {
-		for (const [el, previous] of touched) el.style.whiteSpace = previous;
+		for (const [el, previous] of toPin) el.style.whiteSpace = previous;
 	};
 }
 
@@ -543,8 +553,12 @@ export function installBridge(host: BridgeHost): void {
 			case "set-mode":
 				setMode(data.mode === "inspect" ? "inspect" : "off");
 				return;
-			// 交互模式的外壳配置：手机把鼠标当手指用；外壳自带灵动岛 / 刘海，所以把设计稿
-			// 状态栏里的挖孔藏掉（时间、电量保留）。设计手写的状态栏拆不开，探测到就回报宿主，
+			// 导出快照走 srcdoc（没有 URL 可以拼），选帧只能靠这条消息。
+			case "show-frame":
+				if (typeof data.id === "string") go(pathOfFrame(data.id));
+				return;
+			// 交互模式的外壳配置：手机要触摸手势；外壳自带灵动岛 / 刘海，所以把设计稿状态栏里
+			// 的挖孔藏掉（时间、电量保留）。设计手写的状态栏拆不开，探测到就回报宿主，
 			// 由宿主把外壳自己的灵动岛去掉。
 			case "interaction-config":
 				setTouchMode(data.touch === true);
@@ -552,18 +566,12 @@ export function installBridge(host: BridgeHost): void {
 				else document.documentElement.removeAttribute("data-astravia-design-hide-cutout");
 				stopStatusBarWatch?.();
 				stopStatusBarWatch =
-					data.hideCutout === true
-						? watchCustomStatusBar((custom) => post({ type: "status-bar-kind", custom }))
-						: null;
+					data.hideCutout === true ? watchCustomStatusBar((custom) => post({ type: "status-bar-kind", custom })) : null;
 				return;
 			// 画框的圆角（外层裁出来的）：圆角大时页面里的 backdrop-filter 会漏出圆角，见 round-frame.ts。
 			case "frame-radius":
 				if (isRoundFrame(data.radius)) document.documentElement.setAttribute("data-astravia-design-round", "");
 				else document.documentElement.removeAttribute("data-astravia-design-round");
-				return;
-			// 导出快照走 srcdoc（没有 URL 可以拼），选帧只能靠这条消息。
-			case "show-frame":
-				if (typeof data.id === "string") go(pathOfFrame(data.id));
 				return;
 			case "navigate":
 				if (typeof data.to === "string") go(data.to);
@@ -622,24 +630,26 @@ export function installBridge(host: BridgeHost): void {
 				// 设备像素比、让位图不再糊的前提。jpeg 没有透明通道，必须显式铺白底，
 				// 否则透明处会变黑。交付物（导出渲染图 / 发给 agent）继续走 png。
 				const includeStyleProperties = captureStyleProperties();
-				const encode = (): Promise<string> =>
-					data.format === "jpeg"
-						? toJpeg(document.documentElement, {
-								pixelRatio,
-								onImageErrorHandler,
-								includeStyleProperties,
-								quality: typeof data.quality === "number" ? data.quality : 0.92,
-								backgroundColor: "#ffffff",
-							})
-						: toPng(document.documentElement, { pixelRatio, onImageErrorHandler, includeStyleProperties });
+				// 按需加载 html-to-image：正常渲染帧与离屏截图完全用不到它，不必在每个 iframe 启动时编译求值。
+				const htmlToImagePromise = import("html-to-image");
 				// 字体没就绪就截，量到的是后备字体的断行；页面随后换上真字体重排，位图
 				// 与活动态就对不上了——每行最后一个字被挤到下一行正是这么来的。rendered
 				// 信号那边已经等过一次（见 main.tsx 的 FramePainted），这里再挡一道：
 				// 交付物那条路（astravia_design_screenshot / 导出 / 复制）不经过那个信号。
-				document.fonts.ready
-					.then(() => {
+				Promise.all([document.fonts.ready, htmlToImagePromise])
+					.then(([, { toJpeg, toPng }]) => {
 						const restore = pinSingleLineText();
-						return encode().finally(restore);
+						const shot =
+							data.format === "jpeg"
+								? toJpeg(document.documentElement, {
+										pixelRatio,
+										onImageErrorHandler,
+										includeStyleProperties,
+										quality: typeof data.quality === "number" ? data.quality : 0.92,
+										backgroundColor: "#ffffff",
+									})
+								: toPng(document.documentElement, { pixelRatio, onImageErrorHandler, includeStyleProperties });
+						return shot.finally(restore);
 					})
 					.then((dataUrl) => post({ type: "captured", requestId, dataUrl }))
 					.catch((error: unknown) => post({ type: "captured", requestId, error: describeCaptureError(error) }))

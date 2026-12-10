@@ -95,7 +95,7 @@ beforeEach(async () => {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	store = new NotesStore(fs, "/w/design.astravia-design-dir");
+	store = new NotesStore(fs, "/w/design.astd.d");
 	await store.load();
 });
 
@@ -114,7 +114,7 @@ it("打开设计稿时磁盘上躺着的存量备注不会凭空派出去", asyn
 	};
 	const loaded = new NotesStore(
 		{ readFile: () => Promise.resolve({ content: JSON.stringify(existing) }), writeFile: () => Promise.resolve() } as unknown as PluginFsApi,
-		"/w/design.astravia-design-dir",
+		"/w/design.astd.d",
 	);
 	await loaded.load();
 	store = loaded;

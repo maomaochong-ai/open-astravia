@@ -69,9 +69,11 @@ export function buildImagePdf(pages: PdfPageImage[], pageWidth: number): Uint8Ar
 		push(page.jpeg);
 		push("\nendstream\nendobj\n");
 
-		const content = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q\n`;
+		const contentBytes = encoder.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q\n`);
 		startObject(objectId(index, 1));
-		push(`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream\nendobj\n`);
+		push(`<< /Length ${contentBytes.length} >>\nstream\n`);
+		push(contentBytes);
+		push("endstream\nendobj\n");
 
 		startObject(objectId(index, 2));
 		push(

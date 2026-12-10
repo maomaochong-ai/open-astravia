@@ -66,8 +66,10 @@ export function shouldCheckTopAlignment(alignItems: string): boolean {
 export const LAYOUT_PROBE_SCRIPT = `(() => {
 	const MAX = ${MAX_PER_RULE};
 	const out = [];
+	const counts = {};
 	const push = (rule, el, detail) => {
-		if (out.filter((item) => item.rule === rule).length >= MAX) return;
+		counts[rule] = (counts[rule] || 0) + 1;
+		if (counts[rule] > MAX) return;
 		let node = el;
 		let source = null;
 		while (node && !source) {
@@ -84,109 +86,136 @@ export const LAYOUT_PROBE_SCRIPT = `(() => {
 	const root = document.body;
 	if (!root) return [];
 
-	// 图标位没有任何图形。Iconify 的 tailwind4 预设把图标编译成 mask-image；类名没被
-	// 解析出来时元素照样在，只是什么都不画——图里表现为一块空白，源码怎么读都是对的。
-	safe(() => {
-		for (const el of root.querySelectorAll('[class*="icon-["]')) {
-			const style = getComputedStyle(el);
-			if (paints(style.maskImage) || paints(style.webkitMaskImage) || paints(style.backgroundImage)) continue;
-			const cls = (el.getAttribute("class") || "").split(/\\s+/).find((c) => c.indexOf("icon-[") === 0) || "";
-			push("icon-missing", el, cls);
-		}
-	});
-
-	// bg-<token> 写了却没上色。theme.css 的 @theme 里没定义这个 token 时，Tailwind
-	// 一行 CSS 都不生成，元素保持透明——源码读起来完全正常。这里不猜类名合不合法，
-	// 直接看渲染结果：写了背景色却量到全透明，就是没生效。
-	safe(() => {
-		for (const el of root.querySelectorAll('[class*="bg-"]')) {
-			const cls = el.getAttribute("class") || "";
-			const token = (cls.split(/\\s+/).find((c) => /^bg-[a-z][a-z-]*$/.test(c)) || "").slice(3);
-			if (!token || token === "transparent" || token === "inherit" || token === "current" || token === "none") {
-				continue;
-			}
-			const style = getComputedStyle(el);
-			if (paints(style.backgroundImage)) continue;
-			// 同理反过来：颜色读不出来时不能当作「透明」去报，那是凭空造一条 issue。
-			const bg = style.backgroundColor;
-			if (typeof bg !== "string" || bg === "") continue;
-			if (bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") continue;
-			push("bg-token-undefined", el, "bg-" + token);
-		}
-	});
-
-	// 文字真的被容器裁掉了。只认 overflow 明确藏起来的情况：可滚动的区域超出是正常的。
-	safe(() => {
-		for (const el of root.querySelectorAll("*")) {
-			if (!el.firstChild || el.children.length > 0) continue;
-			const style = getComputedStyle(el);
-			const clipsX = style.overflowX === "hidden" || style.overflowX === "clip";
-			const clipsY = style.overflowY === "hidden" || style.overflowY === "clip";
-			const overX = clipsX && el.scrollWidth > el.clientWidth + 1;
-			const overY = clipsY && el.scrollHeight > el.clientHeight + 1;
-			if (!overX && !overY) continue;
-			if (style.textOverflow === "ellipsis") continue;
-			const by = overX ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
-			push("text-clipped", el, (overX ? "horizontally" : "vertically") + " by " + by + "px");
-		}
-	});
-
-	// 短文本控件排到了第二行。段落换行是正常的，所以只看这几类「一行放不下就是设计
-	// 出问题」的元素。
-	safe(() => {
-		const selector = 'button, th, label, [role="tab"], [role="button"], nav a';
-		for (const el of root.querySelectorAll(selector)) {
-			const style = getComputedStyle(el);
-			if (style.whiteSpace === "nowrap" || style.whiteSpace === "pre" || style.whiteSpace === "pre-wrap") continue;
-			const tops = [];
-			const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-			let node = walker.nextNode();
-			while (node) {
-				if ((node.textContent || "").trim()) {
-					const range = document.createRange();
-					range.selectNodeContents(node);
-					for (const rect of range.getClientRects()) {
-						if (rect.width > 0 && rect.height > 0) tops.push(rect.top);
-					}
-					range.detach && range.detach();
-				}
-				node = walker.nextNode();
-			}
-			tops.sort((a, b) => a - b);
-			let lines = 0;
-			let lastTop = null;
-			for (const top of tops) {
-				if (lastTop === null || top - lastTop > 1) {
-					lines += 1;
-					lastTop = top;
-				}
-			}
-			if (lines <= 1) continue;
-			push("unintended-wrap", el, "renders on " + lines + " lines");
-		}
-	});
-
-	// 只检查声明为顶部/拉伸对齐的行。center、baseline、flex-end 下 top edge 本就可以
-	// 不同，拿它们互相比会把正常的不同高度图标和文字误报成错位。
-	safe(() => {
-		for (const parent of root.querySelectorAll("*")) {
-			const style = getComputedStyle(parent);
-			if (style.display !== "flex" && style.display !== "inline-flex") continue;
-			if (style.flexDirection !== "row") continue;
-			if (style.alignItems !== "normal" && style.alignItems !== "stretch" && style.alignItems !== "flex-start") continue;
-			const kids = Array.from(parent.children).filter((k) => {
-				const r = k.getBoundingClientRect();
-				return r.width > 0 && r.height > 0;
+	const shared = window.__astraviaDesignProbeCache && window.__astraviaDesignProbeCache.root === root
+		? window.__astraviaDesignProbeCache
+		: (() => {
+			const next = { root, all: root.querySelectorAll("*"), styles: new WeakMap(), rects: new WeakMap() };
+			window.__astraviaDesignProbeCache = next;
+			Promise.resolve().then(() => {
+				if (window.__astraviaDesignProbeCache === next) window.__astraviaDesignProbeCache = null;
 			});
-			if (kids.length < 2) continue;
-			const tops = kids.map((k) => k.getBoundingClientRect().top);
-			const min = Math.min(...tops);
-			const max = Math.max(...tops);
-			const delta = max - min;
-			if (delta <= ${MISALIGN_MIN_PX} || delta > ${MISALIGN_MAX_PX}) continue;
-			push("edge-misaligned", parent, "children top edges differ by " + delta.toFixed(1) + "px");
+			return next;
+		})();
+	const all = shared.all;
+	const styleCache = shared.styles;
+	const rectCache = shared.rects;
+	const getStyle = (el) => {
+		let s = styleCache.get(el);
+		if (!s) {
+			s = getComputedStyle(el);
+			styleCache.set(el, s);
 		}
-	});
+		return s;
+	};
+	const getRect = (el) => {
+		let r = rectCache.get(el);
+		if (!r) {
+			r = el.getBoundingClientRect();
+			rectCache.set(el, r);
+		}
+		return r;
+	};
+	const WRAP_SELECTOR = 'button, th, label, [role="tab"], [role="button"], nav a';
+
+	for (let i = 0; i < all.length; i += 1) {
+		const el = all[i];
+		const cls = (el.getAttribute && el.getAttribute("class")) || "";
+
+		// 图标位没有任何图形。
+		if (cls.indexOf("icon-[") !== -1) {
+			safe(() => {
+				const style = getStyle(el);
+				if (paints(style.maskImage) || paints(style.webkitMaskImage) || paints(style.backgroundImage)) return;
+				const token = cls.split(/\\s+/).find((c) => c.indexOf("icon-[") === 0) || "";
+				push("icon-missing", el, token);
+			});
+		}
+
+		// bg-<token> 写了却没上色。
+		if (cls.indexOf("bg-") !== -1) {
+			safe(() => {
+				const token = (cls.split(/\\s+/).find((c) => /^bg-[a-z][a-z-]*$/.test(c)) || "").slice(3);
+				if (!token || token === "transparent" || token === "inherit" || token === "current" || token === "none") return;
+				const style = getStyle(el);
+				if (paints(style.backgroundImage)) return;
+				const bg = style.backgroundColor;
+				if (typeof bg !== "string" || bg === "") return;
+				if (bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return;
+				push("bg-token-undefined", el, "bg-" + token);
+			});
+		}
+
+		// 文字真的被容器裁掉了。只认 overflow 明确藏起来的情况。
+		if (el.firstChild && el.children.length === 0) {
+			safe(() => {
+				const style = getStyle(el);
+				const clipsX = style.overflowX === "hidden" || style.overflowX === "clip";
+				const clipsY = style.overflowY === "hidden" || style.overflowY === "clip";
+				const overX = clipsX && el.scrollWidth > el.clientWidth + 1;
+				const overY = clipsY && el.scrollHeight > el.clientHeight + 1;
+				if (!overX && !overY) return;
+				if (style.textOverflow === "ellipsis") return;
+				const by = overX ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+				push("text-clipped", el, (overX ? "horizontally" : "vertically") + " by " + by + "px");
+			});
+		}
+
+		// 短文本控件排到了第二行。
+		if (el.matches && el.matches(WRAP_SELECTOR)) {
+			safe(() => {
+				const style = getStyle(el);
+				if (style.whiteSpace === "nowrap" || style.whiteSpace === "pre" || style.whiteSpace === "pre-wrap") return;
+				const tops = [];
+				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+				let node = walker.nextNode();
+				while (node) {
+					if ((node.textContent || "").trim()) {
+						const range = document.createRange();
+						range.selectNodeContents(node);
+						for (const rect of range.getClientRects()) {
+							if (rect.width > 0 && rect.height > 0) tops.push(rect.top);
+						}
+						range.detach && range.detach();
+					}
+					node = walker.nextNode();
+				}
+				tops.sort((a, b) => a - b);
+				let lines = 0;
+				let lastTop = null;
+				for (const top of tops) {
+					if (lastTop === null || top - lastTop > 1) {
+						lines += 1;
+						lastTop = top;
+					}
+				}
+				if (lines > 1) push("unintended-wrap", el, "renders on " + lines + " lines");
+			});
+		}
+
+		// 只检查声明为顶部/拉伸对齐的行，每个子元素只量一次 getBoundingClientRect()。
+		if (el.children.length >= 2) {
+			safe(() => {
+				const style = getStyle(el);
+				if (style.display !== "flex" && style.display !== "inline-flex") return;
+				if (style.flexDirection !== "row") return;
+				if (style.alignItems !== "normal" && style.alignItems !== "stretch" && style.alignItems !== "flex-start") return;
+				let visibleCount = 0;
+				let min = Infinity;
+				let max = -Infinity;
+				for (let j = 0; j < el.children.length; j += 1) {
+					const r = getRect(el.children[j]);
+					if (r.width <= 0 || r.height <= 0) continue;
+					visibleCount += 1;
+					if (r.top < min) min = r.top;
+					if (r.top > max) max = r.top;
+				}
+				if (visibleCount < 2) return;
+				const delta = max - min;
+				if (delta <= ${MISALIGN_MIN_PX} || delta > ${MISALIGN_MAX_PX}) return;
+				push("edge-misaligned", el, "children top edges differ by " + delta.toFixed(1) + "px");
+			});
+		}
+	}
 
 	return out;
 })()`;

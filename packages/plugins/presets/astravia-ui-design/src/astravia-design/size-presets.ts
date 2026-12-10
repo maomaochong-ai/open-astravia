@@ -1,4 +1,4 @@
-﻿import type { AstraviaDesignFrameEntry } from "./manifest-types";
+import type { AstraviaDesignFrameEntry } from "./manifest-types";
 
 /**
  * Frame 的预设尺寸——画布底部面板和 agent 的 `astravia_design_sizes` 工具共用的唯一一份数据。

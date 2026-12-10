@@ -38,44 +38,44 @@ beforeEach(() => {
 
 describe("bootstrapHistory", () => {
 	it("没有历史的老设计先补 .gitignore 再落基础版本", async () => {
-		await bootstrapHistory(ctx, sessionAt("/w/login.astravia-design"));
-		expect(ensureDesignIgnored).toHaveBeenCalledWith(ctx.fs, "/w/login.astravia-design");
-		expect(commitHistory).toHaveBeenCalledWith(ctx, "/w/login.astravia-design", "初始状态");
+		await bootstrapHistory(ctx, sessionAt("/w/login.astd"));
+		expect(ensureDesignIgnored).toHaveBeenCalledWith(ctx.fs, "/w/login.astd");
+		expect(commitHistory).toHaveBeenCalledWith(ctx, "/w/login.astd", "初始状态");
 	});
 
 	it("已经有历史的设计不再落基础版本", async () => {
 		ensureHistory.mockResolvedValue({ hasCommits: true });
-		await bootstrapHistory(ctx, sessionAt("/w/login.astravia-design"));
+		await bootstrapHistory(ctx, sessionAt("/w/login.astd"));
 		expect(commitHistory).not.toHaveBeenCalled();
 	});
 
 	it("同一个设计反复打开只初始化一次", async () => {
 		await Promise.all([
-			bootstrapHistory(ctx, sessionAt("/w/login.astravia-design")),
-			bootstrapHistory(ctx, sessionAt("/w/login.astravia-design")),
-			bootstrapHistory(ctx, sessionAt("/w/login.astravia-design")),
+			bootstrapHistory(ctx, sessionAt("/w/login.astd")),
+			bootstrapHistory(ctx, sessionAt("/w/login.astd")),
+			bootstrapHistory(ctx, sessionAt("/w/login.astd")),
 		]);
 		expect(ensureHistory).toHaveBeenCalledTimes(1);
 	});
 
 	it("不同设计各自初始化", async () => {
-		await bootstrapHistory(ctx, sessionAt("/w/a.astravia-design"));
-		await bootstrapHistory(ctx, sessionAt("/w/b.astravia-design"));
+		await bootstrapHistory(ctx, sessionAt("/w/a.astd"));
+		await bootstrapHistory(ctx, sessionAt("/w/b.astd"));
 		expect(ensureHistory).toHaveBeenCalledTimes(2);
 	});
 
 	it("上次查看旧版本时崩溃了，打开设计先退回最新版", async () => {
-		await bootstrapHistory(ctx, sessionAt("/w/login.astravia-design"));
+		await bootstrapHistory(ctx, sessionAt("/w/login.astd"));
 		// 不自愈的话，用户会以为自己的设计被改回去了——工作区里装的是那一版旧内容。
 		expect(exitPeek).toHaveBeenCalledTimes(1);
 	});
 
 	it("历史不可用时不抛出——设计照常打开，下次再试", async () => {
 		ensureHistory.mockRejectedValue(new Error("node 挂了"));
-		await expect(bootstrapHistory(ctx, sessionAt("/w/login.astravia-design"))).resolves.toBeUndefined();
+		await expect(bootstrapHistory(ctx, sessionAt("/w/login.astd"))).resolves.toBeUndefined();
 		// 失败不该被记成「已初始化」，否则这个会话内再也不会重试。
 		ensureHistory.mockResolvedValue({ hasCommits: true });
-		await bootstrapHistory(ctx, sessionAt("/w/login.astravia-design"));
+		await bootstrapHistory(ctx, sessionAt("/w/login.astd"));
 		expect(ensureHistory).toHaveBeenCalledTimes(2);
 	});
 });

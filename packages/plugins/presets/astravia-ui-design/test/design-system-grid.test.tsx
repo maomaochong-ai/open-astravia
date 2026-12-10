@@ -16,6 +16,17 @@ import type { DesignSystem } from "../src/design-systems/types";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// happy-dom 没有 IntersectionObserver；demo 预览的懒挂载需要它存在。
+class ImmediateIntersectionObserver {
+	constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {}
+	observe(): void {
+		this.callback([{ isIntersecting: true }]);
+	}
+	disconnect(): void {}
+	unobserve(): void {}
+}
+vi.stubGlobal("IntersectionObserver", ImmediateIntersectionObserver);
+
 function system(id: string, name: string): DesignSystem {
 	return {
 		id,
@@ -62,13 +73,11 @@ describe("DesignSystemGrid", () => {
 		expect(document.body.textContent).toContain("Stripe");
 	});
 
-	it("跟在项目宫格之后时多一层间距，当首屏主角时不加", () => {
+	it("跟在项目宫格之后时画分隔线，当首屏主角时不画", () => {
 		render(<DesignSystemGrid divided busy={false} onPick={() => {}} />);
-		// 去掉分区之间的分隔线，只靠间距区分。
-		expect(document.body.querySelector("section")?.className).toContain("mt-8");
-		expect(document.body.querySelector("section")?.className).not.toContain("border-t");
+		expect(document.body.querySelector("section")?.className).toContain("border-t");
 		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
-		expect(document.body.querySelector("section")?.className).not.toContain("mt-8");
+		expect(document.body.querySelector("section")?.className).not.toContain("border-t");
 	});
 
 	it("和项目卡片用同一套宫格，不是横向滚动条", () => {
@@ -105,8 +114,81 @@ describe("DesignSystemGrid", () => {
 		]);
 	});
 
-	// 悬停 demo 预览已随  移除：风格卡预览固定用纯 token 骨架（DesignSystemPreview），
-	// 不再挂 iframe demo，也不再需要「悬停才挂」的懒加载与对应状态。
+	it("悬停点燃对应卡片的 demo 预览，移开熄灭", () => {
+		const html = "<!doctype html><html><body>demo</body></html>";
+		setDesignSystems([
+			{
+				...system("linear", "Linear"),
+				resources: [{ path: "demo.html", role: "demo", encoding: "text", content: html, bytes: html.length }],
+			},
+			system("stripe", "Stripe"),
+		]);
+		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
+		const active = (): number => document.body.querySelectorAll("[data-active]").length;
+		expect(active()).toBe(0);
+		// React 的 onMouseEnter/Leave 由委托的 mouseover/mouseout 驱动。
+		vi.useFakeTimers();
+		act(() => {
+			tiles()[0].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		act(() => {
+			vi.advanceTimersByTime(300);
+		});
+		vi.useRealTimers();
+		expect(active()).toBe(1);
+		act(() => {
+			tiles()[0].dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+		});
+		expect(active()).toBe(0);
+	});
+});
+
+describe("预览容器的尺寸", () => {
+	it("预览容器必须带 w-full——卡片是 button，交叉轴不会 stretch，子元素又全是 absolute", () => {
+		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
+		// happy-dom 没有布局，宽度塌成 0 只能靠类名断言（同 DesignSystemDemo 的同类回归）。
+		const preview = tiles()[0].querySelector("div.relative");
+		expect(preview?.className).toContain("w-full");
+		expect(preview?.className).toContain("flex-1");
+	});
+});
+
+describe("风格墙的 iframe 预算", () => {
+	const html = "<!doctype html><html><body>demo</body></html>";
+	const withDemo = (id: string, name: string): DesignSystem => ({
+		...system(id, name),
+		resources: [{ path: "demo.html", role: "demo", encoding: "text", content: html, bytes: html.length }],
+	});
+	const frames = (): number => document.body.querySelectorAll("iframe").length;
+
+	it("静止时一个 iframe 都不挂：滚动经过的卡片只铺色板", () => {
+		setDesignSystems([withDemo("a", "A"), withDemo("b", "B"), withDemo("c", "C")]);
+		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
+		expect(frames()).toBe(0);
+	});
+
+	it("悬停停留后只挂被悬停那一张，移开即卸", () => {
+		vi.useFakeTimers();
+		try {
+			setDesignSystems([withDemo("a", "A"), withDemo("b", "B")]);
+			render(<DesignSystemGrid busy={false} onPick={() => {}} />);
+			act(() => {
+				tiles()[0].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			});
+			// 刚掠过（比如滚动时光标下的卡片不断换）不该立刻付解析一份文档的代价。
+			expect(frames()).toBe(0);
+			act(() => {
+				vi.advanceTimersByTime(300);
+			});
+			expect(frames()).toBe(1);
+			act(() => {
+				tiles()[0].dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+			});
+			expect(frames()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe("目录拿不到时的状态", () => {
@@ -131,66 +213,5 @@ describe("目录拿不到时的状态", () => {
 		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
 		expect(tiles()).toHaveLength(2);
 		expect(document.body.textContent).not.toContain("gallery.styles.offline.title");
-	});
-});
-
-/**
- * 布局宽度与滚动位置都得自己造：happy-dom 没有排版，不造就永远是「宽度 0、全量渲染」，
- * 窗口化写得再对也测不出来。
- */
-function stubWallLayout(top: number): void {
-	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1072);
-	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-		top,
-		bottom: top + 1000,
-		left: 0,
-		right: 1072,
-		width: 1072,
-		height: 1000,
-		x: 0,
-		y: top,
-		toJSON: () => ({}),
-	} as DOMRect);
-}
-
-describe("风格墙窗口化", () => {
-	afterEach(() => {
-		vi.restoreAllMocks();
-	});
-
-	it("只铺视口附近的行，不把整墙八十多套全挂上", () => {
-		setDesignSystems(Array.from({ length: 40 }, (_, index) => system(`s${index}`, `S${index}`)));
-		stubWallLayout(0);
-		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
-		const mounted = tiles();
-		// 1072px 宽做三列 → 行高 276px；视口 800px 加下上各一行 ≈ 5 行 15 张。
-		expect(mounted.length).toBeGreaterThan(0);
-		expect(mounted.length).toBeLessThanOrEqual(21);
-		expect(mounted[0].getAttribute("aria-label")).toBe("gallery.styles.view:S0");
-	});
-
-	it("向下滚后换成后面的行，首行不再挂载", async () => {
-		setDesignSystems(Array.from({ length: 40 }, (_, index) => system(`s${index}`, `S${index}`)));
-		stubWallLayout(0);
-		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
-		expect(tiles()[0].getAttribute("aria-label")).toBe("gallery.styles.view:S0");
-
-		// 滚过 10 行：宫格顶已经在视口上方 2760px。
-		vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({
-			top: -2760,
-			bottom: -1760,
-		} as DOMRect);
-		await act(async () => {
-			window.dispatchEvent(new Event("scroll"));
-			// 滚动回调合到下一帧（rAF），等它落地再断言。
-			await new Promise((resolve) => setTimeout(resolve, 80));
-		});
-
-		const mounted = tiles();
-		// 首行早就没挂载了，而且窗口仍然只有几行：不是把整份换成另一堆。
-		const firstIndex = Number(mounted[0].getAttribute("aria-label")?.replace("gallery.styles.view:S", ""));
-		expect(firstIndex).toBeGreaterThan(6);
-		expect(firstIndex).toBeLessThanOrEqual(30);
-		expect(mounted.length).toBeLessThanOrEqual(21);
 	});
 });

@@ -38,15 +38,15 @@ function makeProps(pending: boolean) {
 	return {
 		descriptor: {
 			type: SCREENSHOT_CARD_TYPE,
-			key: `d.astravia-design#frame${frameSeq}`,
-			payload: { dirPath: "/w/d.astravia-design", frameId: `frame${frameSeq}` },
+			key: `d.astd#frame${frameSeq}`,
+			payload: { dirPath: "/w/d.astd", frameId: `frame${frameSeq}` },
 		},
 		pending,
 	} as never;
 }
 
 function entry(name: string) {
-	return { name, path: `/w/d.astravia-design/.snapshots/${name}`, isDirectory: false };
+	return { name, path: `/w/d.astd/.snapshots/${name}`, isDirectory: false };
 }
 
 /** 让所有已排队的 promise 回调跑完。 */

@@ -9,9 +9,9 @@
  * 怎么落盘由入口决定——画布弹另存为对话框（{@link saveMaterialsAs}），agent 工具
  * 直接写进工作区。截图函数由调用方注入：这里只管顺序、命名与打包。
  */
-import { zipSync, type Zippable } from "fflate";
-import { bytesToBase64, dataUrlToBytes } from "../mockup/binary";
+import { type Zippable, zip } from "fflate";
 import { buildImagePdf, type PdfPageImage } from "../mockup/pdf";
+import { base64ToBytes, bytesToBase64, bytesToBase64Async, dataUrlBase64Payload, dataUrlToBytes } from "../shared/binary";
 import type { FullFrameImage, MaterialFormat } from "./capture-full-frame";
 
 export type MaterialKind = "images" | "pdf";
@@ -29,7 +29,10 @@ export interface MaterialSaveOptions {
 export interface MaterialFile {
 	frameId: string;
 	fileName: string;
-	bytes: Uint8Array;
+	/** 原始 base64 载荷（避免 dataUrl → Uint8Array → base64 往返）。 */
+	base64?: string;
+	/** 原始二进制字节（仅在打 zip 或外部构造 MaterialFile 时按需使用）。 */
+	bytes?: Uint8Array;
 }
 
 export type MaterialBundle =
@@ -57,6 +60,25 @@ export interface ExportMaterialsRequest extends RenderMaterialsRequest {
 }
 
 const RESERVED_FILE_CHARS = '\\/:*?"<>|';
+
+function zipAsync(entries: Zippable): Promise<Uint8Array> {
+	return new Promise((resolve, reject) => {
+		zip(entries, (error, data) => {
+			if (error) reject(error);
+			else resolve(data);
+		});
+	});
+}
+
+export function materialFileBase64(file: MaterialFile): string {
+	if (file.base64 !== undefined) return file.base64;
+	return file.bytes ? bytesToBase64(file.bytes) : "";
+}
+
+function materialFileBytes(file: MaterialFile): Uint8Array {
+	if (file.bytes !== undefined) return file.bytes;
+	return file.base64 ? base64ToBytes(file.base64) : new Uint8Array();
+}
 
 /**
  * 文件名里的标题：去掉各系统都不接受的字符，空了就退回 frame id。
@@ -113,7 +135,7 @@ export async function renderMaterials(request: RenderMaterialsRequest): Promise<
 		files: frames.map((frame, index) => ({
 			frameId: frame.id,
 			fileName: materialFileName(index, frame, "png"),
-			bytes: dataUrlToBytes(shots[index]?.dataUrl ?? ""),
+			base64: dataUrlBase64Payload(shots[index]?.dataUrl ?? ""),
 		})),
 	};
 }
@@ -129,22 +151,23 @@ export async function saveMaterialsAs(
 	title: string,
 ): Promise<string | null> {
 	if (bundle.kind === "pdf") {
-		return saveAs(bundle.fileName, bytesToBase64(bundle.bytes), {
+		return saveAs(bundle.fileName, await bytesToBase64Async(bundle.bytes), {
 			title,
 			filters: [{ name: "PDF", extensions: ["pdf"] }],
 		});
 	}
 	const [only] = bundle.files;
 	if (bundle.files.length === 1 && only) {
-		return saveAs(only.fileName, bytesToBase64(only.bytes), {
+		return saveAs(only.fileName, materialFileBase64(only), {
 			title,
 			filters: [{ name: "PNG", extensions: ["png"] }],
 		});
 	}
 	// png 自身已压缩，zip 只做归档（level 0），省掉一次徒劳的 deflate。
 	const entries: Zippable = {};
-	for (const file of bundle.files) entries[file.fileName] = [file.bytes, { level: 0 }];
-	return saveAs(`${designName}-frames.zip`, bytesToBase64(zipSync(entries)), {
+	for (const file of bundle.files) entries[file.fileName] = [materialFileBytes(file), { level: 0 }];
+	const zipped = await zipAsync(entries);
+	return saveAs(`${designName}-frames.zip`, await bytesToBase64Async(zipped), {
 		title,
 		filters: [{ name: "ZIP", extensions: ["zip"] }],
 	});

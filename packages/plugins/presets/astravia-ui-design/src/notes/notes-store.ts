@@ -32,7 +32,7 @@ function nextNoteId(): string {
 }
 
 /**
- * 一份设计的备注。单写者：画布 UI 和 astravia-design_notes 工具都通过这里做定点 patch，
+ * 一份设计的备注。单写者：画布 UI 和 astravia_design_notes 工具都通过这里做定点 patch，
  * `.notes.json` 永远不被整体覆盖，用户在 agent 干活期间新加的备注不可能被抹掉。
  * 写盘与 DesignSession.persist 同一套串行化。
  */
@@ -42,6 +42,9 @@ export class NotesStore {
 	private file: NotesFile = { version: 1, notes: [] };
 	private readonly listeners = new Set<() => void>();
 	private writing = Promise.resolve();
+	private persistScheduled = false;
+	private batchDepth = 0;
+	private batchDirty = false;
 	/**
 	 * 已经交给 agent 的备注快照（`id:消息数`）。刻意不落盘：它是运行期状态，重开画布
 	 * 重置。
@@ -107,8 +110,27 @@ export class NotesStore {
 		for (const listener of this.listeners) listener();
 	}
 
+	/** 批量变更：块内多次改动合并为一次通知和一次落盘。 */
+	batch(fn: () => void): void {
+		this.batchDepth += 1;
+		try {
+			fn();
+		} finally {
+			this.batchDepth -= 1;
+			if (this.batchDepth === 0 && this.batchDirty) {
+				this.batchDirty = false;
+				this.emit();
+				this.persist();
+			}
+		}
+	}
+
 	private commit(notes: DesignNote[]): void {
 		this.file = { version: 1, notes };
+		if (this.batchDepth > 0) {
+			this.batchDirty = true;
+			return;
+		}
 		this.emit();
 		this.persist();
 	}
@@ -167,7 +189,7 @@ export class NotesStore {
 	}
 
 	/**
-	 * 放置时的后台 hit-test 落地，或 astravia-design_notes 读取时的锚点保鲜：把 frame 锚升级成
+	 * 放置时的后台 hit-test 落地，或 astravia_design_notes 读取时的锚点保鲜：把 frame 锚升级成
 	 * 元素锚 / 刷新元素快照。free 锚不动——它没有元素语义。
 	 */
 	upgradeAnchor(id: string, element: NoteElementAnchor): void {
@@ -188,12 +210,21 @@ export class NotesStore {
 	}
 
 	private persist(): void {
-		const snapshot = `${JSON.stringify(this.file, null, "\t")}\n`;
-		this.writing = this.writing
-			.then(() => this.fs.writeFile(this.path, snapshot))
-			.catch((error: unknown) => {
-				console.error("astravia-design notes write failed", error);
+		if (this.persistScheduled) return;
+		this.persistScheduled = true;
+		const previous = this.writing;
+		this.writing = new Promise<void>((resolve) => {
+			queueMicrotask(() => {
+				this.persistScheduled = false;
+				const snapshot = `${JSON.stringify(this.file, null, "\t")}\n`;
+				void previous
+					.then(() => this.fs.writeFile(this.path, snapshot))
+					.catch((error: unknown) => {
+						console.error("astravia-design notes write failed", error);
+					})
+					.finally(resolve);
 			});
+		});
 	}
 
 	/** 测试与工具侧等待写盘落定。 */

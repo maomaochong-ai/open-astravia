@@ -1,5 +1,5 @@
 /**
- * Shared design-engine lifecycle:
+ * Shared design-engine lifecycle (ADR-0053/0054):
  *
  * 1. Migrate the legacy ~/.astravia/design-engine directory into this plugin's
  *    data namespace, then materialize the engine template there via `node -e`.
@@ -17,17 +17,30 @@ import type {
 } from "@astravia-org/plugin-sdk";
 import { designPackageJson, needsDependencyInstall, PACKAGE_FILE } from "../astravia-design/design-package";
 import { sanitizeDesignName } from "../astravia-design/scaffold";
-import { ENGINE_FILES, engineFilesHash } from "./engine-files";
 import { ENGINE_VERSION } from "./engine-version";
-import { createServerHolds } from "./server-holds";
+import { CANVAS_IDLE_GRACE_MS, createServerHolds } from "./server-holds";
 import { machineLocalPath, machineOf, qualifyLike, routeOf } from "../history/machine";
-import { base64FromText, transferPayload } from "../shared/payload-transfer";
+import { bytesToBase64 } from "../shared/binary";
+import { transferPayload } from "../shared/payload-transfer";
+
+interface EngineFilesModule {
+	readonly ENGINE_FILES: Record<string, string>;
+	engineFilesHash(): string;
+}
+
+let engineFilesPromise: Promise<EngineFilesModule> | null = null;
+
+/** 懒加载 173 KB 的引擎模板源码，避免入口 chunk 同步求值它们。 */
+function loadEngineFiles(): Promise<EngineFilesModule> {
+	engineFilesPromise ??= import("./engine-files");
+	return engineFilesPromise;
+}
 
 export type EngineProgress =
 	| { phase: "checking" }
 	| { phase: "materializing" }
 	| { phase: "installing"; outputTail: string }
-	/** 这份设计自己声明的第三方依赖，与引擎依赖分开报：等的是两件事。 */
+	/** 这份设计自己声明的第三方依赖（ADR-0068），与引擎依赖分开报：等的是两件事。 */
 	| { phase: "installing-design"; outputTail: string }
 	| { phase: "starting" };
 
@@ -40,12 +53,14 @@ export interface EngineServer {
 }
 
 const BOOTSTRAP_SCRIPT = [
-	"const fs=require('fs'),p=require('path');",
+	"const fs=require('fs'),p=require('path'),z=require('zlib');",
 	"const root=process.env.ASTRAVIA_DESIGN_ENGINE_ROOT;",
 	"if(!root)throw new Error('ASTRAVIA_DESIGN_ENGINE_ROOT missing');",
 	"const payload=process.env.ASTRAVIA_DESIGN_ENGINE_PAYLOAD;",
 	"if(!payload)throw new Error('ASTRAVIA_DESIGN_ENGINE_PAYLOAD missing');",
-	"const files=JSON.parse(fs.readFileSync(payload,'utf8'));",
+	"const raw=fs.readFileSync(payload);",
+	"const text=process.env.ASTRAVIA_DESIGN_ENGINE_GZIP==='1'?z.gunzipSync(raw).toString('utf8'):raw.toString('utf8');",
+	"const files=JSON.parse(text);",
 	"for(const[rel,content]of Object.entries(files)){",
 	"const t=p.join(root,rel);fs.mkdirSync(p.dirname(t),{recursive:true});fs.writeFileSync(t,content,'utf8');",
 	"}",
@@ -169,13 +184,46 @@ export async function migrateLegacyEngine(ctx: PluginContext, home: string, rout
 export const materializeEngineForTest = (ctx: PluginContext, engineRoot: string, route: string): Promise<void> =>
 	materializeEngine(ctx, engineRoot, route);
 
+async function compressUtf8Payload(text: string): Promise<{ base64: string; gzipped: boolean }> {
+	const rawBytes = new TextEncoder().encode(text);
+	if (typeof CompressionStream === "function") {
+		try {
+			const stream = new CompressionStream("gzip");
+			const writer = stream.writable.getWriter();
+			const writeDone = writer.write(rawBytes).then(() => writer.close());
+			const reader = stream.readable.getReader();
+			const chunks: Uint8Array[] = [];
+			let total = 0;
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				chunks.push(value);
+				total += value.byteLength;
+			}
+			await writeDone;
+			const merged = new Uint8Array(total);
+			let offset = 0;
+			for (const chunk of chunks) {
+				merged.set(chunk, offset);
+				offset += chunk.byteLength;
+			}
+			return { base64: bytesToBase64(merged), gzipped: true };
+		} catch {
+			// Fallback to raw UTF-8 JSON if CompressionStream fails in the host runtime.
+		}
+	}
+	return { base64: bytesToBase64(rawBytes), gzipped: false };
+}
+
 async function materializeEngine(ctx: PluginContext, engineRoot: string, route: string): Promise<void> {
-	// 模板有几百 KB，塞不进一个环境变量（Linux 单个字符串上限 128 KB），先分块送成一个文件。
-	const payloadPath = `${machineLocalPath(engineRoot)}.files.json`;
+	const { ENGINE_FILES, engineFilesHash } = await loadEngineFiles();
+	// 模板压缩后约 50 KB，塞进单次多变量分块传输，免掉十几次 node 启动开销。
+	const { base64, gzipped } = await compressUtf8Payload(JSON.stringify(ENGINE_FILES));
+	const payloadPath = `${machineLocalPath(engineRoot)}.files.json${gzipped ? ".gz" : ""}`;
 	await transferPayload(ctx, {
 		route,
 		target: payloadPath,
-		payload: base64FromText(JSON.stringify(ENGINE_FILES)),
+		payload: base64,
 		label: "engine materialize",
 	});
 	const result = await ctx.command.run("node", ["-e", BOOTSTRAP_SCRIPT], {
@@ -185,6 +233,7 @@ async function materializeEngine(ctx: PluginContext, engineRoot: string, route: 
 		env: {
 			ASTRAVIA_DESIGN_ENGINE_ROOT: machineLocalPath(engineRoot),
 			ASTRAVIA_DESIGN_ENGINE_PAYLOAD: payloadPath,
+			ASTRAVIA_DESIGN_ENGINE_GZIP: gzipped ? "1" : "0",
 			ASTRAVIA_DESIGN_ENGINE_HASH: engineFilesHash(),
 		},
 		timeoutMs: 30_000,
@@ -250,12 +299,12 @@ async function installDependencies(
 }
 
 /**
- * 把第三方包装进这一份设计。
+ * 把第三方包装进这一份设计（ADR-0068）。
  *
  * cwd 是设计包目录本身，所以 npm 会就地改写 `x.astd/package.json` 的 dependencies
  * 并写出 lock——两者都是设计源码，跟着设计走。装进去的 node_modules 是生成物。
  *
- * 不带 `--ignore-scripts`：与用户在自己项目里装依赖同一个信任层级，。
+ * 不带 `--ignore-scripts`：与用户在自己项目里装依赖同一个信任层级，见 ADR-0068。
  */
 export async function installDesignDependencies(
 	ctx: PluginContext,
@@ -282,12 +331,12 @@ export async function ensureDesignDependencies(
 ): Promise<void> {
 	if (!(await needsDependencyInstall(ctx.fs, designDir))) return;
 	onProgress({ phase: "installing-design", outputTail: "" });
-	await runNpm(ctx, designDir, ["install", "--no-audit", "--no-fund"], (outputTail) => {
+	await runNpm(ctx, designDir, ["install", "--no-audit", "--no-fund", "--prefer-offline"], (outputTail) => {
 		onProgress({ phase: "installing-design", outputTail });
 	});
 }
 
-/** 老设计（之前建的）没有 package.json，装第一个包时补上。 */
+/** 老设计（ADR-0068 之前建的）没有 package.json，装第一个包时补上。 */
 async function ensureDesignPackageFile(ctx: PluginContext, designDir: string): Promise<void> {
 	if ((await ctx.fs.stat(`${designDir}/${PACKAGE_FILE}`)) !== null) return;
 	const base = designDir.replaceAll("\\", "/").split("/").pop() ?? "design";
@@ -328,6 +377,7 @@ export async function engineReady(ctx: PluginContext, engineRoot: string, route:
 	) {
 		throw new Error("engine readiness check returned invalid output");
 	}
+	const { engineFilesHash } = await loadEngineFiles();
 	return readiness.hash === engineFilesHash() && readiness.vite;
 }
 
@@ -347,9 +397,9 @@ export function ensureEngine(
 		onProgress({ phase: "checking" });
 		const engineRoot = await engineRootDir(ctx, route);
 		if (await engineReady(ctx, engineRoot, route)) {
-			// 回收旧版本要真的删掉一份 90M+ 的 node_modules，用户等的是画布，不是磁盘。
-			// 丢到后台跑：删不掉只是占着磁盘，下次打开再试一次。
-			void pruneOldEngines(ctx, route).catch(() => undefined);
+			void pruneOldEngines(ctx, route).catch(() => {
+				// 清不掉只是占着磁盘，不该拦住画布。
+			});
 			return engineRoot;
 		}
 		onProgress({ phase: "materializing" });
@@ -362,7 +412,9 @@ export function ensureEngine(
 		if (!(await engineReady(ctx, engineRoot, route))) {
 			throw new Error("engine install incomplete (vite missing after npm install)");
 		}
-		void pruneOldEngines(ctx, route).catch(() => undefined);
+		void pruneOldEngines(ctx, route).catch(() => {
+			// 同上：新版本已经能跑了，回收失败不值得让整条链路失败。
+		});
 		return engineRoot;
 	};
 	const pending = run().catch((error: unknown) => {
@@ -374,9 +426,12 @@ export function ensureEngine(
 	return pending;
 }
 
+const HTTP_READY_BACKOFF_MS = [25, 40, 60, 100, 150, 200] as const;
+
 async function waitForHttpReady(port: number, timeoutMs: number): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	let lastError: unknown = null;
+	let attempt = 0;
 	while (Date.now() < deadline) {
 		try {
 			const response = await fetch(`http://127.0.0.1:${port}/`, { cache: "no-store" });
@@ -385,7 +440,9 @@ async function waitForHttpReady(port: number, timeoutMs: number): Promise<void> 
 		} catch (error) {
 			lastError = error;
 		}
-		await new Promise((resolveDelay) => window.setTimeout(resolveDelay, 400));
+		const delay = HTTP_READY_BACKOFF_MS[Math.min(attempt, HTTP_READY_BACKOFF_MS.length - 1)] ?? 200;
+		attempt += 1;
+		await new Promise((resolveDelay) => window.setTimeout(resolveDelay, delay));
 	}
 	throw new Error(`design engine did not become ready: ${String(lastError)}`);
 }
@@ -431,6 +488,7 @@ export const LEASED_SERVER_IDLE_MS = 60_000;
 const holds = createServerHolds<EngineServer>({
 	shutDown: (designDir) => shutDownDesignServer(designDir),
 	idleMs: LEASED_SERVER_IDLE_MS,
+	canvasIdleMs: CANVAS_IDLE_GRACE_MS,
 });
 
 /** Start (or reuse) the vite dev server serving one design dir, held by the canvas. */

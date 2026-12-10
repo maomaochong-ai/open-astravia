@@ -1,7 +1,8 @@
 import type { PluginContext } from "@astravia-org/plugin-sdk";
-import { strToU8, zipSync, type Zippable } from "fflate";
+import { strToU8, type Zippable, zip, zipSync } from "fflate";
 import { buildDesign } from "../engine/engine-manager";
 import { HISTORY_ENTRY, packHistoryForShare } from "../history/history-transfer";
+import { base64ToBytes, bytesToBase64 } from "../shared/binary";
 import type { DesignSession } from "../astravia-design/design-session";
 import { MANIFEST_FILE } from "../astravia-design/manifest-types";
 import { SHARE_EXTENSION } from "./share-format";
@@ -9,25 +10,65 @@ import { SHARE_EXTENSION } from "./share-format";
 const BUILD_DIR = ".astravia-design-build";
 // `.notes.json` 是用户和 Astravia 之间的工作批注，不是设计内容，分享包不带。
 // `design.json` 在包里单独以 manifest.json 落一份，不重复进 design/。
-const EXCLUDED_PREFIXES = [`${BUILD_DIR}/`, "node_modules/", ".snapshots/", ".notes.json", MANIFEST_FILE];
-
-function base64FromBytes(bytes: Uint8Array): string {
-	let binary = "";
-	const chunk = 0x8000;
-	for (let i = 0; i < bytes.length; i += chunk) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-	}
-	return btoa(binary);
-}
-
-function bytesFromBase64(base64: string): Uint8Array {
-	const binary = atob(base64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-	return bytes;
-}
+// `.history-pack.zip` 是并行打包历史时可能存在的临时中转文件。
+const EXCLUDED_PREFIXES = [
+	`${BUILD_DIR}/`,
+	"node_modules/",
+	".snapshots/",
+	".notes.json",
+	".history-pack.zip",
+	MANIFEST_FILE,
+];
 
 const TEXT_EXTENSIONS = new Set(["tsx", "ts", "css", "json", "html", "svg", "md", "txt", "js", "mjs"]);
+/** 自身已经压缩过的格式：zip 直接 STORE（level 0），避免徒劳 deflate。 */
+const ALREADY_COMPRESSED_EXTENSIONS = new Set([
+	"png",
+	"jpg",
+	"jpeg",
+	"webp",
+	"gif",
+	"avif",
+	"woff2",
+	"mp4",
+	"webm",
+	"zip",
+	"gz",
+	"br",
+]);
+
+const FILE_IO_CONCURRENCY = 12;
+
+const ASYNC_ZIP_COMPRESSIBLE_THRESHOLD = 2 * 1024 * 1024;
+
+function zipSmart(entries: Zippable, compressibleBytes: number): Promise<Uint8Array> {
+	// 小于 2MB 可压缩内容走同步 zipSync：避免 fflate.zip 为单文件起 worker_threads 的 ~25ms 固定开销。
+	// 已经压缩过的 PNG/WebP/history.zip 都是 level 0 STORE，几乎零 CPU 耗时。
+	if (compressibleBytes < ASYNC_ZIP_COMPRESSIBLE_THRESHOLD) {
+		return Promise.resolve(zipSync(entries));
+	}
+	return new Promise((resolve, reject) => {
+		zip(entries, (error, data) => {
+			if (error) reject(error);
+			else resolve(data);
+		});
+	});
+}
+
+async function runBounded<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+	if (items.length === 0) return;
+	let cursor = 0;
+	const workers = Math.min(limit, items.length);
+	await Promise.all(
+		Array.from({ length: workers }, async () => {
+			while (cursor < items.length) {
+				const index = cursor;
+				cursor += 1;
+				await worker(items[index]!);
+			}
+		}),
+	);
+}
 
 /**
  * 把 `needle` 换成 `replacement` 的**字面量**版本。
@@ -50,17 +91,24 @@ function replaceOnce(source: string, needle: string, replacement: string): strin
 export async function buildSnapshotHtml(ctx: PluginContext, outDir: string): Promise<string> {
 	let html = (await ctx.fs.readFile(`${outDir}/index.html`)).content;
 	const scriptMatch = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"[^>]*><\/script>/);
-	if (scriptMatch) {
-		const src = scriptMatch[1].replace(/^\//, "");
-		const js = (await ctx.fs.readFile(`${outDir}/${src}`)).content.replaceAll("</script>", "<\\/script>");
-		html = replaceOnce(html, scriptMatch[0], `<script type="module">${js}</script>`);
-	}
 	const linkPattern = /<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g;
 	const links = [...html.matchAll(linkPattern)];
-	for (const link of links) {
-		const href = link[1].replace(/^\//, "");
-		const css = (await ctx.fs.readFile(`${outDir}/${href}`)).content;
-		html = replaceOnce(html, link[0], `<style>${css}</style>`);
+
+	const [jsContent, cssContents] = await Promise.all([
+		scriptMatch
+			? ctx.fs.readFile(`${outDir}/${scriptMatch[1].replace(/^\//, "")}`).then((file) => file.content)
+			: Promise.resolve(null),
+		Promise.all(
+			links.map((link) => ctx.fs.readFile(`${outDir}/${link[1].replace(/^\//, "")}`).then((file) => file.content)),
+		),
+	]);
+
+	if (scriptMatch && jsContent !== null) {
+		const js = jsContent.replaceAll("</script>", "<\\/script>");
+		html = replaceOnce(html, scriptMatch[0], `<script type="module">${js}</script>`);
+	}
+	for (let i = 0; i < links.length; i += 1) {
+		html = replaceOnce(html, links[i]![0], `<style>${cssContents[i]!}</style>`);
 	}
 	return html;
 }
@@ -79,29 +127,45 @@ export interface DesignPackage {
  */
 export async function buildDesignPackage(ctx: PluginContext, session: DesignSession): Promise<DesignPackage> {
 	const outDir = `${session.dirPath}/${BUILD_DIR}`;
-	await buildDesign(ctx, session.dirPath, outDir);
-	const snapshotHtml = await buildSnapshotHtml(ctx, outDir);
-
+	let compressibleBytes = 0;
+	const manifestBytes = strToU8(`${JSON.stringify(session.manifest, null, "\t")}\n`);
+	compressibleBytes += manifestBytes.byteLength;
 	const zipEntries: Zippable = {
-		"manifest.json": strToU8(`${JSON.stringify(session.manifest, null, "\t")}\n`),
-		"snapshot.html": strToU8(snapshotHtml),
+		"manifest.json": [manifestBytes, { level: 1 }],
 	};
-	const files = await ctx.fs.listFilesRecursive(session.dirPath);
-	for (const file of files) {
-		const rel = file.relPath.replaceAll("\\", "/");
-		if (EXCLUDED_PREFIXES.some((prefix) => rel.startsWith(prefix))) continue;
-		const extension = rel.split(".").pop()?.toLowerCase() ?? "";
-		if (TEXT_EXTENSIONS.has(extension)) {
-			const text = await ctx.fs.readFile(file.path);
-			zipEntries[`design/${rel}`] = strToU8(text.content);
-		} else {
-			const binary = await ctx.fs.readBinaryFile(file.path);
-			zipEntries[`design/${rel}`] = bytesFromBase64(binary.data);
-		}
-	}
-	// 版本历史跟着分享包走：收包方导入后能看到这份设计是怎么长成这样的。
-	const history = await packHistoryForShare(ctx, session.dirPath);
-	if (history.kind === "ok") zipEntries[HISTORY_ENTRY] = bytesFromBase64(history.base64);
+
+	// 并行推进三条独立链路：1) 构建并内联快照；2) 并发读取设计文件；3) 打包版本历史。
+	const snapshotPromise = buildDesign(ctx, session.dirPath, outDir).then(() => buildSnapshotHtml(ctx, outDir));
+	const historyPromise = packHistoryForShare(ctx, session.dirPath);
+	const filesPromise = ctx.fs.listFilesRecursive(session.dirPath).then(async (files) => {
+		const included = files
+			.map((file) => ({ file, rel: file.relPath.replaceAll("\\", "/") }))
+			.filter(({ rel }) => !EXCLUDED_PREFIXES.some((prefix) => rel.startsWith(prefix)));
+		await runBounded(included, FILE_IO_CONCURRENCY, async ({ file, rel }) => {
+			const extension = rel.split(".").pop()?.toLowerCase() ?? "";
+			if (TEXT_EXTENSIONS.has(extension)) {
+				const text = await ctx.fs.readFile(file.path);
+				const bytes = strToU8(text.content);
+				compressibleBytes += bytes.byteLength;
+				zipEntries[`design/${rel}`] = [bytes, { level: 1 }];
+			} else {
+				const binary = await ctx.fs.readBinaryFile(file.path);
+				const bytes = base64ToBytes(binary.data);
+				const level = ALREADY_COMPRESSED_EXTENSIONS.has(extension) ? 0 : 1;
+				if (level > 0) compressibleBytes += bytes.byteLength;
+				zipEntries[`design/${rel}`] = [bytes, { level }];
+			}
+		});
+	});
+
+	const [snapshotHtml, history] = await Promise.all([snapshotPromise, historyPromise, filesPromise]);
+	const snapshotBytes = strToU8(snapshotHtml);
+	compressibleBytes += snapshotBytes.byteLength;
+	zipEntries["snapshot.html"] = [snapshotBytes, { level: 1 }];
+
+	// 版本历史跟着分享包走（ADR-0069）：收包方导入后能看到这份设计是怎么长成这样的。
+	// history.zip 本身已经是 zip，STORE（level 0）直接归档。
+	if (history.kind === "ok") zipEntries[HISTORY_ENTRY] = [base64ToBytes(history.base64), { level: 0 }];
 	if (history.kind === "too-large") {
 		ctx.ui.notify({
 			variant: "warning",
@@ -109,11 +173,11 @@ export async function buildDesignPackage(ctx: PluginContext, session: DesignSess
 		});
 	}
 
-	const zipped = zipSync(zipEntries, { level: 6 });
+	const zipped = await zipSmart(zipEntries, compressibleBytes);
 	await ctx.fs.delete(outDir).catch(() => {});
 	return {
 		fileName: `${session.name}-share.${SHARE_EXTENSION}`,
-		base64: base64FromBytes(zipped),
+		base64: bytesToBase64(zipped),
 	};
 }
 

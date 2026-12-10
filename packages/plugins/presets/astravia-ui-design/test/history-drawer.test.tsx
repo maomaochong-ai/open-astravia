@@ -24,7 +24,7 @@ import type { DesignSession } from "../src/astravia-design/design-session";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const session = { dirPath: "/w/a.astravia-design" } as unknown as DesignSession;
+const session = { dirPath: "/w/a.astd" } as unknown as DesignSession;
 const onPeek = vi.fn();
 const onRestored = vi.fn();
 
@@ -183,7 +183,7 @@ describe("HistoryDrawer", () => {
 			...commits(),
 		]);
 		await act(async () => {
-			notifyHistoryChanged("/w/a.astravia-design");
+			notifyHistoryChanged("/w/a.astd");
 		});
 		expect(rows()).toHaveLength(4);
 		expect(rows()[0]?.getAttribute("aria-label")).toBe("agent 刚改完");
@@ -193,7 +193,7 @@ describe("HistoryDrawer", () => {
 		await render();
 		listHistory.mockClear();
 		await act(async () => {
-			notifyHistoryChanged("/w/别的.astravia-design");
+			notifyHistoryChanged("/w/别的.astd");
 		});
 		expect(listHistory).not.toHaveBeenCalled();
 	});

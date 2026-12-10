@@ -3,10 +3,10 @@
  * `import.meta.glob` 会把命中的文件改写成「相对 importer」的 POSIX 路径，跨盘符时
  * 拼出 `../../../D:/…/frames/x.tsx`，入口 main.tsx 直接 500，画布整片空白。
  *
- * frame 表因此改由引擎自己的 `virtual:astravia-design-frames` 生成，每个 frame 都走
- * `@design` 别名导入（解析成绝对路径，开发态服务为 `/@fs/D:/…`）。这里锁住两头：
- * 入口不再对设计目录做 glob，虚拟模块的导入经由别名而不是相对路径。真正的接缝是
- * 跑起来的 vite 引擎，本包装不了它的依赖。
+ * frame 表因此改由引擎自己的 `virtual:astravia-design-frames` 生成，每个 frame 都走 `@design`
+ * 别名导入（解析成绝对路径，开发态服务为 `/@fs/D:/…`）。这里锁住两头：入口不再
+ * 对设计目录做 glob，虚拟模块的导入经由别名而不是相对路径。真正的接缝是跑起来的
+ * vite 引擎，本包装不了它的依赖。
  */
 import { expect, it } from "vitest";
 import { ENGINE_FILES } from "../src/engine/engine-files";

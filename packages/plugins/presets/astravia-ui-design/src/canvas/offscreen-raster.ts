@@ -6,13 +6,26 @@
  * 一致。同一个引擎 dev server 复用一个离屏窗口（SPA 客户端路由切帧），每帧只付
  * React 渲染 + 静置的成本，且完全不占画布渲染进程的主线程。
  *
- * 旧宿主没有这个能力（ctx.capture 为 undefined），调用方据 supported() 回落到
- * html-to-image 老路。
+ * 旧宿主没有这个能力（ctx.capture 为 undefined）：交付物截图据 supported() 回落到
+ * html-to-image 老路，画布位图则不截、挂活体兜底。
  */
+import type { PluginOffscreenCaptureOptions, PluginOffscreenCaptureResult } from "@astravia-org/plugin-sdk";
+import { OFFSCREEN_PARAM } from "../../engine/src/offscreen-mark";
 import { HOME_FRAME_ID } from "../../engine/src/routes";
 import { STORAGE_SEED_PARAM, type StorageEntries } from "../../engine/src/storage-sync";
+import { planTiles } from "../materials/tile-plan";
 import { getPluginCtx } from "../plugin-context";
+import { reducedCaptureRatio, reducedRatioOptions, startStitch } from "./delivery-stitch";
+import type { TileRect } from "./raster/types";
 import { LAYOUT_PROBE_SCRIPT } from "../astravia-design/layout-probe";
+import { TELLS_PROBE_SCRIPT } from "../astravia-design/tells-probe";
+
+/**
+ * 交付截图上跑的探针：渲染缺陷与生成感两组规则拼成一个数组返回。分属两个模块，是因为
+ * 判据性质不同（一定画错了 vs 审美规则），各自由 layoutIssues / tellIssues 只认自己的
+ * 规则名去解释。
+ */
+const DELIVERY_PROBE_SCRIPT = `[...(${LAYOUT_PROBE_SCRIPT}), ...(${TELLS_PROBE_SCRIPT})]`;
 
 /**
  * 画布位图队列可以并行占用的离屏会话数。
@@ -22,6 +35,15 @@ import { LAYOUT_PROBE_SCRIPT } from "../astravia-design/layout-probe";
  * 导出时会撞上「Too many capture sessions」。
  */
 export const OFFSCREEN_RASTER_SLOTS = 3;
+
+/**
+ * 宿主离屏窗口的单边上限（offscreen-capture-service 的 MAX_VIEWPORT_PX）。
+ * 超过会被宿主静默夹到这个数，位图就少一截，所以这边必须自己知道这条线在哪。
+ *
+ * 宿主那边不能往上放：离屏合成的纹理按物理像素算，2 倍屏下 4096 已是 8192，
+ * 再高就会撞上 GPU 的最大纹理边长（常见 16384），GPU 进程直接退出重启。
+ */
+export const OFFSCREEN_MAX_VIEWPORT_PX = 4_096;
 
 export interface OffscreenRasterRequest {
 	port: number;
@@ -51,6 +73,11 @@ export interface OffscreenRasterResult {
 	dataUrl: string;
 	/** `probeLayout` 时探针的原始结果，交给 layoutIssues 解释；宿主不支持时为 undefined。 */
 	probe: unknown;
+}
+
+/** 宿主边界：测试用假的截图函数代替离屏窗口。 */
+export interface OffscreenRasterDeps {
+	capture(options: PluginOffscreenCaptureOptions): Promise<PluginOffscreenCaptureResult>;
 }
 
 export function offscreenRasterSupported(): boolean {
@@ -88,11 +115,14 @@ export function setOffscreenStorageSeed(port: number, entries: StorageEntries): 
 	return changed;
 }
 
-/** 离屏窗口要加载的引擎地址：恒为根路径，带上画布状态的快照（有的话）。 */
+/**
+ * 离屏窗口要加载的引擎地址：恒为根路径，带上离屏标记（引擎据此切帧不走 transition，见
+ * engine/src/main.tsx）和画布状态的快照（有的话）。
+ */
 export function offscreenEngineUrl(port: number): string {
-	const base = `http://127.0.0.1:${port}/`;
+	const base = `http://127.0.0.1:${port}/?${OFFSCREEN_PARAM}=1`;
 	const seed = storageSeeds.get(port);
-	return seed ? `${base}?${STORAGE_SEED_PARAM}=${encodeURIComponent(seed)}` : base;
+	return seed ? `${base}&${STORAGE_SEED_PARAM}=${encodeURIComponent(seed)}` : base;
 }
 
 function sessionKeyOf(port: number, slot: number | null): string {
@@ -132,33 +162,14 @@ export const FRAME_PAINTED_EXPRESSION = `(function () {
 	return painted === ${SHOWN_FRAME_EXPRESSION};
 })()`;
 
-/**
- * 帧构建失败时引擎写下的标记（见 engine/src/main.tsx 的 FrameBoundary）。
- *
- * 抛错的帧永远不会提交，绘制信号也就永远不会出现。只等绘制的话，每张坏帧都要
- * 耗满宿主超时，画布上留下的是「无预览 / 正在截图…」而不是「构建失败」。同样要求
- * 切帧已经发生，避免把上一帧迟到的失败当成这一帧的。
- */
-export const FRAME_BUILD_FAILED_EXPRESSION = `(function () {
-	var failed = window.__astraviaDesignBuildFailed;
-	if (typeof failed !== "string") return false;
-	if (window.__astraviaDesignNavFrom === null) return false;
-	if (window.__astraviaDesignNavFrom && ${HISTORY_KEY_EXPRESSION} === window.__astraviaDesignNavFrom) return false;
-	return failed === ${SHOWN_FRAME_EXPRESSION};
-})()`;
-
-/** 截图就绪：帧画完（或已确定构建失败），且图片都已解码。 */
-export const FRAME_READY_EXPRESSION = `((${FRAME_PAINTED_EXPRESSION}) || (${FRAME_BUILD_FAILED_EXPRESSION})) && Array.from(document.querySelectorAll("img")).every((img) => img.complete)`;
+/** 截图就绪：帧画完，且图片都已解码。 */
+export const FRAME_READY_EXPRESSION = `${FRAME_PAINTED_EXPRESSION} && Array.from(document.querySelectorAll("img")).every((img) => img.complete)`;
 
 /**
  * 页面里切到目标帧的语句片段（供切帧与分块翻页脚本共用，调用处需先定义变量 `ID`）。
  * 记下出发时的历史 key，让 {@link FRAME_PAINTED_EXPRESSION} 能认出切帧是否已经发生。
- *
- * 这里是注入页面执行的源码字符串，取不到插件里的常量；`astraviaDesign: true` 必须与
- * `engine/src/bridge-protocol.ts` 的 `BRIDGE_MARKER` 一致（`test/bridge-protocol.test.ts` 盯着它）。
  */
 export const NAVIGATE_TO_FRAME_STATEMENTS = `window.__astraviaDesignPainted = null;
-	window.__astraviaDesignBuildFailed = null;
 	window.__astraviaDesignNavFrom = ${HISTORY_KEY_EXPRESSION};
 	window.postMessage({ astraviaDesign: true, type: "show-frame", id: ID }, "*");`;
 
@@ -201,6 +212,32 @@ export function afterEngineBoot(body: string): string {
 }
 
 /**
+ * 给就绪表达式套上「页面重载过就重新准备」。
+ *
+ * 等就绪的过程中页面可能整页重载：引擎首次加载时 Vite 预构建出新依赖会 reload。准备
+ * 脚本留在 window 上的状态（切帧出发的历史 key、滚动目标）随之清空，首页再重定向到
+ * 第一帧画完，「地址 = 绘制标记」就成立了——不套这一层，截到的是第一帧而不是目标帧。
+ * 准备脚本都经过 {@link afterEngineBoot}，会同步写下 `__astraviaDesignPrepareToken`；它不见了
+ * 就说明这是重载后的新页面，在这里重跑一遍准备脚本，本轮判为未就绪。
+ */
+export function rearmOnReload(prepareScript: string, readyExpression: string): string {
+	return `(function () {
+	if (window.__astraviaDesignPrepareToken === undefined) {
+		${prepareScript};
+		return false;
+	}
+	return (${readyExpression});
+})()`;
+}
+
+/** 截图请求里成对的准备脚本与就绪表达式，按 {@link rearmOnReload} 合成。 */
+export function withReloadRearm<T extends { prepareScript?: string; readyExpression?: string }>(options: T): T {
+	const { prepareScript, readyExpression } = options;
+	if (!prepareScript || !readyExpression) return options;
+	return { ...options, readyExpression: rearmOnReload(prepareScript, readyExpression) };
+}
+
+/**
  * 复用离屏窗口前先清掉上一帧的完成标记，再等这一帧重新画出来。
  *
  * 不清的话连续截同一个 frame 时 readyExpression 会立刻命中旧值，截图可能发生在本轮
@@ -214,8 +251,18 @@ export function afterEngineBoot(body: string): string {
  *   白等一整个超时。这时脚本照 FramePainted 的顺序（一帧 → 字体 → 一帧）自己写回。
  *
  * 判断看地址而不看标记：标记可能刚被上一次（超时的）截图清空，看标记会再走进死等。
+ *
+ * 开头先撤掉分块的摆法（见 {@link TILE_CLEAR_STATEMENTS}）：交付会话是共用的，长图拼到一半
+ * 时别的截图可以插进来，不撤的话这一帧会排在上一帧定死的宽高里、还带着它的平移。
  */
 export function framePrepareScript(frameId: string): string {
+	return `(() => {
+	${TILE_CLEAR_STATEMENTS}
+	${armFrameScript(frameId)};
+})()`;
+}
+
+function armFrameScript(frameId: string): string {
 	const id = JSON.stringify(frameId);
 	return `(() => {
 	var ID = ${id};
@@ -241,28 +288,236 @@ export function isOffscreenServerUnavailable(error: unknown): boolean {
 	return message.includes("ERR_CONNECTION_REFUSED") || message.includes("ECONNREFUSED");
 }
 
-export async function captureFrameOffscreen(request: OffscreenRasterRequest): Promise<OffscreenRasterResult> {
+function hostDeps(): OffscreenRasterDeps {
 	const capture = getPluginCtx().capture;
 	if (!capture) throw new Error("offscreen capture unavailable");
-	const result = await capture.offscreen({
-		// 恒定加载根路径，切帧走 show-frame 消息（bridge 的既有协议）：url 不变
-		// 才能命中宿主的窗口复用，免掉每帧一次整页加载。只有存储快照变了地址才变。
-		url: offscreenEngineUrl(request.port),
+	return { capture: (options) => capture.offscreen(options) };
+}
+
+export async function captureFrameOffscreen(
+	request: OffscreenRasterRequest,
+	deps: OffscreenRasterDeps = hostDeps(),
+): Promise<OffscreenRasterResult> {
+	const viewportHeight = Math.min(request.height, OFFSCREEN_MAX_VIEWPORT_PX);
+	const shoot = (extra: Partial<PluginOffscreenCaptureOptions>): Promise<PluginOffscreenCaptureResult> =>
+		deps.capture(withReloadRearm({
+			// 恒定加载根路径，切帧走 show-frame 消息（bridge 的既有协议）：url 不变
+			// 才能命中宿主的窗口复用，免掉每帧一次整页加载。只有存储快照变了地址才变。
+			url: offscreenEngineUrl(request.port),
+			width: request.width,
+			height: viewportHeight,
+			sessionKey: sessionKeyOf(request.port, request.slot ?? null),
+			prepareScript: framePrepareScript(request.frameId),
+			// __astraviaDesignPainted 由引擎在「chunk 到齐 + 字体就绪 + 绘制过一帧」后写入
+			// （见 engine/src/main.tsx 的 FramePainted）；图片解码另等 complete。
+			readyExpression: FRAME_READY_EXPRESSION,
+			settleMs: 50,
+			timeoutMs: 20_000,
+			format: request.format ?? "jpeg",
+			quality: request.quality,
+			...(request.pixelRatio === undefined ? {} : { pixelRatio: request.pixelRatio }),
+			...extra,
+		}));
+	const probe = request.probeLayout === true ? { probeScript: DELIVERY_PROBE_SCRIPT } : {};
+	if (request.height <= OFFSCREEN_MAX_VIEWPORT_PX) {
+		const result = await shoot(probe);
+		return { dataUrl: result.dataUrl, probe: result.probe };
+	}
+	return stitchTallFrame(request, viewportHeight, shoot, probe);
+}
+
+/**
+ * 比宿主上限还高的 frame（长落地页）：视口钉在上限，逐块截，再在 Worker 里拼成一张正好是
+ * frame 尺寸的图（见 delivery-stitch）。
+ *
+ * 直接把高度交给宿主的话会被静默夹到上限，图比 frame 矮；画布上的位图是 object-cover
+ * 铺满 frame 的，矮图会被等比放大、左右裁掉。
+ *
+ * 每一块与画布位图的块同一种摆法（{@link tilePrepareScript}）：根元素定成 frame 的尺寸、
+ * 平移到这一块，滚动停在原点。sticky 与 fixed 元素因此只在它们在 frame 里的位置出现一次，
+ * 不会每块都贴一份；拼出的图也与画布上看到的位图同一套版面。与活体仍有的差异：按视口高度
+ * （vh、min-h-screen）布局的元素按这一块的视口算，比 frame 矮。
+ *
+ * 拼出的图长边不超过上限，超高的 frame 要整体缩小；截图倍率就按缩小后的需要来定（见
+ * reducedCaptureRatio），不截用不上的像素。
+ */
+async function stitchTallFrame(
+	request: OffscreenRasterRequest,
+	viewportHeight: number,
+	shoot: (extra: Partial<PluginOffscreenCaptureOptions>) => Promise<PluginOffscreenCaptureResult>,
+	probe: { probeScript?: string },
+): Promise<OffscreenRasterResult> {
+	const plan = planTiles({ viewportHeight, top: 0, bottom: viewportHeight, hidden: request.height - viewportHeight });
+	const frame = { width: request.width, height: request.height };
+	const scaled = reducedRatioOptions(reducedCaptureRatio(request.width, plan.height, request.pixelRatio));
+	const stitch = startStitch({
 		width: request.width,
-		height: request.height,
-		sessionKey: sessionKeyOf(request.port, request.slot ?? null),
-		prepareScript: framePrepareScript(request.frameId),
-		// __astraviaDesignPainted 由引擎在「chunk 到齐 + 字体就绪 + 绘制过一帧」后写入
-		// （见 engine/src/main.tsx 的 FramePainted）；图片解码另等 complete。
-		readyExpression: FRAME_READY_EXPRESSION,
-		settleMs: 300,
-		...(request.probeLayout === true ? { probeScript: LAYOUT_PROBE_SCRIPT } : {}),
-		timeoutMs: 20_000,
+		height: plan.height,
 		format: request.format ?? "jpeg",
 		quality: request.quality,
-		...(request.pixelRatio === undefined ? {} : { pixelRatio: request.pixelRatio }),
 	});
-	return { dataUrl: result.dataUrl, probe: result.probe };
+	let probed: unknown;
+	try {
+		for (const [index, tile] of plan.tiles.entries()) {
+			const first = index === 0;
+			const last = index === plan.tiles.length - 1;
+			const rect = { x: 0, y: tile.scrollTop, width: request.width, height: viewportHeight };
+			const shot = await shoot({
+				...scaled,
+				prepareScript: tilePrepareScript(request.frameId, frame, rect, !first),
+				readyExpression: tileReadyExpression(rect),
+				// 布局探针只跑第一块：这一块平移量为 0，探针量到的坐标就是 frame 坐标。
+				...(first ? probe : {}),
+				...(last ? { probeScript: TILE_RESET_SCRIPT } : {}),
+			});
+			if (first) probed = shot.probe;
+			stitch.add({
+				dataUrl: shot.dataUrl,
+				scaleFactor: shot.scaleFactor,
+				srcTop: tile.srcTop,
+				rows: tile.srcBottom - tile.srcTop,
+				destTop: tile.destTop,
+			});
+		}
+	} catch (error) {
+		stitch.cancel();
+		throw error;
+	}
+	const { dataUrl } = await stitch.finish();
+	return { dataUrl, probe: probed };
+}
+
+/** 分块截图用的样式节点：画布位图与超高交付图共用，交付那边截完最后一块会撤掉它。 */
+const TILE_STYLE_ID = "astravia-design-raster-tile";
+
+/**
+ * 撤掉分块的摆法（页面语句）。整屏截图和按滚动分块的脚本开头都带上：它们与长图拼接共用
+ * 交付会话，可能排在两块之间，或排在一次没截完的拼接后面。
+ */
+export const TILE_CLEAR_STATEMENTS = `var tileStyle = document.getElementById("${TILE_STYLE_ID}");
+	if (tileStyle) tileStyle.remove();
+	window.__astraviaDesignTileAt = null;`;
+
+/**
+ * 画布位图一块的准备脚本：照常切帧，把根元素定成 frame 的尺寸、整体平移，让这一块落进
+ * 视口。就绪信号见 {@link tileReadyExpression}。
+ *
+ * 不滚动文档：滚到这一块的话，sticky 的标题和 fixed 的元素在每一块里都会画一遍（视口
+ * 每块一换，它们就跟着贴到这一块的顶上），高倍层的块又比基础层的矮，两层对不上。改成
+ * 平移根元素、滚动停在 0,0：变换过的根是 fixed 后代的包含块，它们落在 frame 坐标上；
+ * 不滚动，sticky 就停在它在文档流里的位置。
+ *
+ * 根元素用确切的宽高而不只是下限：`h-full` 一路往下按 frame 的高度解析，与活体 iframe
+ * （视口就是 frame 那么大）一致；内容比 frame 短时下面露出的也是页面背景。vh / vw 仍按
+ * 这一块的视口算，与活体不一致，这是接受了的差距：分块视口不可能同时是整个 frame。
+ *
+ * 滚动条一律隐藏：基础层按 1 倍截，2 倍屏上宿主把页面缩放到 0.5，经典滚动条占的窗口像素不变、
+ * 折成 CSS 像素宽了一倍，内容区就比活体窄一截、折行跟着变。所有元素都藏，免得内部滚动
+ * 容器在不同倍率下排出不同的版面。
+ *
+ * `continued`：同一次拼接里接着截的下一块。窗口已经显示这一帧、也画完了（上一块刚截过），
+ * 就不再清标记、等整帧重画一遍，只换平移、等一帧绘制——每块省下三四帧的等待，38,800px 的
+ * 长卷十块下来快六七百毫秒。窗口被别的请求切走了的话照常切帧。
+ */
+export function tilePrepareScript(
+	frameId: string,
+	frame: { width: number; height: number },
+	rect: TileRect,
+	continued = false,
+): string {
+	const x = Math.round(rect.x);
+	const y = Math.round(rect.y);
+	const css =
+		`html{width:${Math.round(frame.width)}px !important;height:${Math.round(frame.height)}px !important;` +
+		`min-width:0 !important;min-height:0 !important;transform:translate(${-x}px,${-y}px) !important}` +
+		"*{scrollbar-width:none !important}";
+	return `(() => {
+	var AT = ${JSON.stringify(tileMarker(rect))};
+	window.__astraviaDesignTileAt = null;
+	// 先定尺寸再切帧：目标帧一次就按最终尺寸排版、画完。反过来的话超宽/超高的重页面要
+	// 整页排两遍，负载高时会拖过截图时限。
+	var style = document.getElementById("${TILE_STYLE_ID}");
+	if (!style) {
+		style = document.createElement("style");
+		style.id = "${TILE_STYLE_ID}";
+		document.head.appendChild(style);
+	}
+	style.textContent = ${JSON.stringify(css)};
+	var ID = ${JSON.stringify(frameId)};
+	if (${continued} && ${SHOWING_FRAME_EXPRESSION} && window.__astraviaDesignPainted === ID) {
+		window.__astraviaDesignPrepareToken = {};
+		window.__astraviaDesignNavFrom = "";
+	} else {
+		${armFrameScript(frameId)};
+	}
+	var TILE_TOKEN = window.__astraviaDesignPrepareToken;
+	var TILE_DEADLINE = Date.now() + 20000;
+	(function waitPaint() {
+		if (window.__astraviaDesignPrepareToken !== TILE_TOKEN) return;
+		if (!${FRAME_PAINTED_EXPRESSION}) {
+			if (Date.now() < TILE_DEADLINE) requestAnimationFrame(waitPaint);
+			return;
+		}
+		// 页面自己滚过（锚点、聚焦）的话平移就对不上了：滚动恒在原点。
+		if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+		requestAnimationFrame(function () {
+			if (window.__astraviaDesignPrepareToken === TILE_TOKEN) window.__astraviaDesignTileAt = AT;
+		});
+	})();
+})()`;
+}
+
+/**
+ * 交付截图拼完最后一块后撤掉块的摆法：交付会话接下来还要整屏截别的帧（或按滚动截完整内容），
+ * 不能接手一个被定死尺寸、平移过的根元素。挂在最后一块的 probeScript 上，出图之后才跑。
+ */
+const TILE_RESET_SCRIPT = `(() => {
+	${TILE_CLEAR_STATEMENTS}
+	return true;
+})()`;
+
+function tileMarker(rect: TileRect): string {
+	return `${Math.round(rect.x)},${Math.round(rect.y)}`;
+}
+
+/** 与 {@link tilePrepareScript} 配对的就绪表达式：帧画完、图片解码完、这一块的平移已经画过一帧。 */
+export function tileReadyExpression(rect: TileRect): string {
+	return `${FRAME_READY_EXPRESSION} && window.__astraviaDesignTileAt === ${JSON.stringify(tileMarker(rect))}`;
+}
+
+export interface OffscreenTileRequest {
+	port: number;
+	frameId: string;
+	frame: { width: number; height: number };
+	rect: TileRect;
+	/** 要的倍率；按原样出图（exactPixelRatio），旧宿主忽略、按显示器缩放出图。 */
+	pixelRatio: number;
+	quality: number;
+	/** 位图队列的槽位，见 {@link OffscreenRasterRequest.slot}。 */
+	slot: number;
+}
+
+/** 截画布位图的一块：一个视口、一次截图，不拼接。实际倍率看结果的 scaleFactor。 */
+export function captureTileOffscreen(
+	request: OffscreenTileRequest,
+	capture: OffscreenRasterDeps["capture"] = hostDeps().capture,
+): Promise<PluginOffscreenCaptureResult> {
+	return capture(
+		withReloadRearm({
+			url: offscreenEngineUrl(request.port),
+			width: Math.round(request.rect.width),
+			height: Math.round(request.rect.height),
+			sessionKey: sessionKeyOf(request.port, request.slot),
+			prepareScript: tilePrepareScript(request.frameId, request.frame, request.rect),
+			readyExpression: tileReadyExpression(request.rect),
+			settleMs: 50,
+			timeoutMs: 20_000,
+			format: "jpeg",
+			quality: request.quality,
+			pixelRatio: request.pixelRatio,
+			exactPixelRatio: true,
+		}),
+	);
 }
 
 /**

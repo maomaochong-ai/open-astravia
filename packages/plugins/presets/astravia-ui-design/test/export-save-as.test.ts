@@ -21,8 +21,8 @@ interface SaveAsCall {
 
 function fakeSession() {
 	return {
-		dirPath: "/proj/checkout.astravia-design",
-		astraviaDesignPath: "/proj/checkout.astravia-design",
+		dirPath: "/proj/checkout.astd",
+		astraviaDesignPath: "/proj/checkout.astd",
 		name: "checkout",
 		manifest: { version: 2, frames: [] },
 	} as never;
@@ -38,7 +38,7 @@ function fakeCtx(saveAs: (call: SaveAsCall) => string | null) {
 				return { content: "x" };
 			},
 			readBinaryFile: async () => ({ data: "", mimeType: "application/octet-stream", size: 0 }),
-			listFilesRecursive: async () => [{ name: "app.tsx", path: "/proj/checkout.astravia-design/app.tsx", relPath: "app.tsx" }],
+			listFilesRecursive: async () => [{ name: "app.tsx", path: "/proj/checkout.astd/app.tsx", relPath: "app.tsx" }],
 			writeFile: async (path: string) => {
 				writes.push(path);
 			},

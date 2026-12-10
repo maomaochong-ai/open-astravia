@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { memo, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 /**
  * Frame Menu：单独选中的 frame 左侧外部、与顶边对齐的一列胶囊按钮（主题色，图标 +
@@ -24,11 +24,10 @@ export interface FrameMenuItem {
 interface FrameMenuProps {
 	items: readonly FrameMenuItem[];
 	/**
-	/**
-	 * 按钮下方的浮层挂载点（留给把追问输入框挂回菜单的位置；当前面板仍锤在选框角，见
-	 * SelectionAskBadge）。不传就只是一个空节点。
+	 * 按钮下方的浮层挂载点（追问输入框经 portal 挂进来，见 SelectionAskBadge）。
+	 * 挂在菜单里，浮层就紧贴着点开它的按钮，而且跟菜单一起反向缩放。
 	 */
-	onSlot?(element: HTMLElement | null): void;
+	onSlot(element: HTMLElement | null): void;
 }
 
 /** 按下不能冒泡到画布：那边会当成点了空白处，清掉选中、起一个框选。 */
@@ -36,7 +35,7 @@ function stopPointer(event: ReactPointerEvent): void {
 	event.stopPropagation();
 }
 
-export function FrameMenu({ items, onSlot }: FrameMenuProps) {
+export const FrameMenu = memo(function FrameMenu({ items, onSlot }: FrameMenuProps) {
 	return (
 		<div
 			// z-40：菜单伸在 frame 左边，DOM 上排在后面的 frame 不能把它（和下面的浮层）盖住。
@@ -44,9 +43,8 @@ export function FrameMenu({ items, onSlot }: FrameMenuProps) {
 			data-astravia-design-frame-menu=""
 			style={{
 				right: "100%",
-				transform: "scale(var(--astravia-design-lscale, 1))",
+				transform: "scale(var(--astravia-design-lscale, 1)) translateX(-8px)",
 				transformOrigin: "right top",
-				marginRight: "calc(8px * var(--astravia-design-lscale, 1))",
 			}}
 		>
 			{items.map((item) =>
@@ -89,7 +87,7 @@ export function FrameMenu({ items, onSlot }: FrameMenuProps) {
 			<div ref={onSlot} data-astravia-design-frame-menu-slot="" />
 		</div>
 	);
-}
+});
 
 const iconProps = {
 	viewBox: "0 0 24 24",

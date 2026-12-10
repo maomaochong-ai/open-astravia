@@ -40,9 +40,11 @@ const HEAVY_TOOLS = [
 	"astravia_design_screenshot",
 	"astravia_design_status",
 	"astravia_design_install",
-	"astravia-design_notes",
-	"astravia-design_restore",
-	"astravia-design_export",
+	"astravia_design_notes",
+	"astravia_design_restore",
+	"astravia_design_export",
+	"astravia_design_direction",
+	"astravia_design_assets",
 ] as const;
 
 describe("重工具描述", () => {
@@ -60,10 +62,18 @@ describe("重工具描述", () => {
 		expect(description).toMatch(/implement the page directly in that repo's own framework instead/);
 	});
 
-	it("astravia-design_notes 明确排除「与设计无关的收尾习惯」", () => {
-		// 真实故障：普通前端改页面时，agent 每轮结尾照旧补一发 astravia-design_notes。
+	it("astravia_design_create 的描述对任何 agent 都带着先读 skill 的要求和八荣八耻", () => {
+		// 大多数人用默认 agent，不会选「设计师」；工具描述每轮都在系统提示里，是它们唯一一定读到的地方。
+		const description = descriptions.get("astravia_design_create") ?? "";
+		expect(description).toMatch(/load it first/);
+		expect(description).toMatch(/Core principles/);
+		expect(description).toMatch(/only the user's words outrank them/);
+	});
+
+	it("astravia_design_notes 明确排除「与设计无关的收尾习惯」", () => {
+		// 真实故障：普通前端改页面时，agent 每轮结尾照旧补一发 astravia_design_notes。
 		// 工具表闸门（astravia-design/tool-gate）是硬防线，描述这条是软防线，两条都要在。
-		const description = descriptions.get("astravia-design_notes") ?? "";
+		const description = descriptions.get("astravia_design_notes") ?? "";
 		expect(description).toMatch(/end-of-turn habit/);
 		expect(description).toMatch(/touched no \.astd design/);
 	});

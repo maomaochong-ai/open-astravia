@@ -7,28 +7,27 @@ function ref(relPath: string): { name: string; path: string; relPath: string } {
 	return { name, path: `/proj/${relPath}`, relPath };
 }
 
-
 describe("pickDesignPaths", () => {
 	it("按 design.json 反推设计包目录并排序", () => {
 		expect(
 			pickDesignPaths([
-				ref("b.astravia-design/design.json"),
-				ref("a.astravia-design/design.json"),
-				ref("a.astravia-design/frames/home.tsx"),
+				ref("b.astd/design.json"),
+				ref("a.astd/design.json"),
+				ref("a.astd/frames/home.tsx"),
 				ref("x.ts"),
 			]).bundles,
-		).toEqual(["/proj/a.astravia-design", "/proj/b.astravia-design"]);
+		).toEqual(["/proj/a.astd", "/proj/b.astd"]);
 	});
 
 	it("旧格式文件单独归类，包内部的同名文件不算设计", () => {
 		const picked = pickDesignPaths([
-			ref("legacy.astravia-design"),
-			ref("legacy.astravia-design-dir/frames/home.tsx"),
-			ref("a.astravia-design/design.json"),
-			ref("a.astravia-design/assets/inner.astravia-design"),
+			ref("legacy.astd"),
+			ref("legacy.astd.d/frames/home.tsx"),
+			ref("a.astd/design.json"),
+			ref("a.astd/assets/inner.astd"),
 		]);
-		expect(picked.bundles).toEqual(["/proj/a.astravia-design"]);
-		expect(picked.legacyFiles).toEqual(["/proj/legacy.astravia-design"]);
+		expect(picked.bundles).toEqual(["/proj/a.astd"]);
+		expect(picked.legacyFiles).toEqual(["/proj/legacy.astd"]);
 	});
 });
 

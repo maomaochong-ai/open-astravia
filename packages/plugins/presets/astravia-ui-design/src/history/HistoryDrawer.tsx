@@ -1,11 +1,11 @@
 /**
- * 版本历史抽屉：一条时间线，最新在上，每条给「查看」和「恢复」。
+ * 版本历史抽屉（ADR-0069）：一条时间线，最新在上，每条给「查看」和「恢复」。
  *
  * 悬浮在画布右上角，入口按钮就在它正上方——面板与开关同处一角。开关不放进 ControlBar：
  * 那一排是「用什么工具画」，翻历史不属于那件事。
  */
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../canvas/ConfirmDialog";
 import { getPluginCtx } from "../plugin-context";
 import type { DesignSession } from "../astravia-design/design-session";
@@ -61,6 +61,7 @@ export function HistoryDrawer({ session, peekSha, onPeek, onRestored, offsetTop,
 	const [failed, setFailed] = useState(false);
 	const [confirming, setConfirming] = useState<HistoryCommit | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
+	const notifiedDuringRestoreRef = useRef(false);
 
 	const refresh = useCallback(async () => {
 		try {
@@ -80,17 +81,27 @@ export function HistoryDrawer({ session, peekSha, onPeek, onRestored, offsetTop,
 
 	// 版本是在回合结束的 hook 里落的，与这个面板没有父子关系。不订阅的话，agent 干完
 	// 活面板还停在旧列表上，用户得关掉重开才看得到新版本。
-	useEffect(() => onHistoryChanged((designDir) => {
-		if (designDir === session.dirPath) void refresh();
-	}), [refresh, session.dirPath]);
+	useEffect(
+		() =>
+			onHistoryChanged((designDir) => {
+				if (designDir === session.dirPath) {
+					notifiedDuringRestoreRef.current = true;
+					void refresh();
+				}
+			}),
+		[refresh, session.dirPath],
+	);
 
 	const restore = async (target: HistoryCommit): Promise<void> => {
 		setConfirming(null);
 		setBusy(target.sha);
+		notifiedDuringRestoreRef.current = false;
 		try {
 			await restoreDesign(getPluginCtx(), session.dirPath, target, { session });
 			onRestored();
-			await refresh();
+			// restoreDesign 成功落版本时会同步触发 notifyHistoryChanged → refresh()，
+			// 不再重复拉一次；仅当未收到事件通知（例如无新提交或测试桩）时兜底刷新。
+			if (!notifiedDuringRestoreRef.current) await refresh();
 		} catch {
 			setFailed(true);
 		} finally {

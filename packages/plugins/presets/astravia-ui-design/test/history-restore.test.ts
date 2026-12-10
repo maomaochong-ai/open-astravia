@@ -31,7 +31,7 @@ const { restoreDesign } = await import("../src/history/restore");
 
 const ctx = {} as PluginContext;
 const reload = vi.fn();
-const session = { dirPath: "/w/a.astravia-design", reload } as unknown as DesignSession;
+const session = { dirPath: "/w/a.astd", reload } as unknown as DesignSession;
 
 function commit(overrides: Partial<{ sha: string; title: string; files: string[] }> = {}) {
 	return { sha: "new", title: "恢复到：初始设计", timestamp: 0, files: ["frames/login.tsx"], ...overrides };
@@ -52,12 +52,12 @@ describe("restoreDesign", () => {
 		await restoreDesign(ctx, session.dirPath, target, { session });
 		// 顺序反了的话，被中断的那一轮改动会在写回时被覆盖掉，再也找不回来。
 		expect(calls).toEqual(["stash", "restore"]);
-		expect(commitHistory).toHaveBeenCalledWith(ctx, "/w/a.astravia-design", "恢复前的状态");
+		expect(commitHistory).toHaveBeenCalledWith(ctx, "/w/a.astd", "恢复前的状态");
 	});
 
 	it("用目标版本的标题构造恢复提交", async () => {
 		await restoreDesign(ctx, session.dirPath, target, { session });
-		expect(restoreHistory).toHaveBeenCalledWith(ctx, "/w/a.astravia-design", "old", "恢复到：初始设计");
+		expect(restoreHistory).toHaveBeenCalledWith(ctx, "/w/a.astd", "old", "恢复到：初始设计");
 	});
 
 	it("写回后重载画布——design.json 被整份换掉了，增量对账认不出来", async () => {

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { SnapDecoration, SnapGap, SnapGuide } from "./snap";
 
 interface SnapGuidesProps extends SnapDecoration {
@@ -19,7 +20,7 @@ const CAP = 4;
  * z-20 是必需的：FrameView 的根节点没有 z-index，同级后画虽然本来就在上层，但 frame
  * 内部的手柄是 z-10，不抬上去会被手柄压住。
  */
-export function SnapGuides({ guides, gaps, scale }: SnapGuidesProps) {
+export const SnapGuides = memo(function SnapGuides({ guides, gaps, scale }: SnapGuidesProps) {
 	const thickness = scale;
 	return (
 		<div className="pointer-events-none absolute left-0 top-0 z-20">
@@ -31,7 +32,7 @@ export function SnapGuides({ guides, gaps, scale }: SnapGuidesProps) {
 			))}
 		</div>
 	);
-}
+});
 
 function GuideLine({ guide, thickness }: { guide: SnapGuide; thickness: number }) {
 	const vertical = guide.axis === "x";

@@ -30,7 +30,7 @@ class ManualIntersectionObserver {
 vi.stubGlobal("IntersectionObserver", ManualIntersectionObserver);
 
 function card(index: number): GalleryCard {
-	const design = { astraviaDesignPath: `/p${index}/a.astravia-design`, name: "a", modifiedAt: index };
+	const design = { astraviaDesignPath: `/p${index}/a.astd`, name: "a", modifiedAt: index };
 	return {
 		cwd: `/p${index}`,
 		name: `project-${index}`,

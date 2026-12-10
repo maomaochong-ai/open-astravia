@@ -33,6 +33,25 @@ it("scripts are self-contained expressions that mark and reset the scroller", ()
 	expect(SCROLL_RESET_SCRIPT).toContain("__astraviaDesignScrollAt = null");
 });
 
+it("prepare script drops the tile placement an unfinished stitch left on the shared window", () => {
+	const page = window as Window & { __astraviaDesignBooted?: boolean; __astraviaDesignPainted?: string | null };
+	window.history.replaceState(null, "", "/detail");
+	page.__astraviaDesignBooted = true;
+	page.__astraviaDesignPainted = "detail";
+	const style = document.createElement("style");
+	style.id = "astravia-design-raster-tile";
+	document.head.appendChild(style);
+	try {
+		new Function(scrollPrepareScript("detail", 0))();
+		expect(document.getElementById("astravia-design-raster-tile")).toBeNull();
+	} finally {
+		style.remove();
+		page.__astraviaDesignBooted = undefined;
+		page.__astraviaDesignPainted = undefined;
+		window.history.replaceState(null, "", "/");
+	}
+});
+
 it("prepare script re-targets the frame before scrolling and the ready expression waits for that scroll", () => {
 	const script = scrollPrepareScript('detail"quoted', 1200.6);
 	expect(script).toContain('var ID = "detail\\"quoted"');

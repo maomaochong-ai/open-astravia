@@ -21,10 +21,15 @@ export interface ServerHolds<TServer> {
 	clear(): void;
 }
 
+/** 画布关闭/切换标签后的宽限期：短时间内切回直接复用热 Vite，避免每次冷启数秒。 */
+export const CANVAS_IDLE_GRACE_MS = 30_000;
+
 export interface ServerHoldsDeps {
 	shutDown(dir: string): Promise<void>;
 	/** 租用结束后多留多久：agent 常连着截几张，每次冷启动 vite 要好几秒。 */
 	idleMs: number;
+	/** 画布释放后的宽限期（默认 0，立即关闭）。 */
+	canvasIdleMs?: number;
 	setTimer?(callback: () => void, ms: number): unknown;
 	clearTimer?(handle: unknown): void;
 }
@@ -67,6 +72,17 @@ export function createServerHolds<TServer>(deps: ServerHoldsDeps): ServerHolds<T
 			canvasHolds.delete(dir);
 			if (held(dir)) return;
 			cancelIdleStop(dir);
+			const graceMs = deps.canvasIdleMs ?? 0;
+			if (graceMs > 0) {
+				idleStops.set(
+					dir,
+					setTimer(() => {
+						idleStops.delete(dir);
+						if (!held(dir)) void deps.shutDown(dir).catch(() => undefined);
+					}, graceMs),
+				);
+				return;
+			}
 			await deps.shutDown(dir);
 		},
 		async lease(dir, boot) {

@@ -295,6 +295,8 @@ export class BridgeHub {
 		else this.modes.set(frameId, mode);
 		this.post(frameId, { type: "set-mode", mode });
 	}
+
+
 	/** 告诉画框它外层被裁成了多大的圆角（见 engine/src/round-frame.ts）。 */
 	setRadius(frameId: string, radius: number): void {
 		this.radii.set(frameId, radius);

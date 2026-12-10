@@ -109,7 +109,7 @@ export function CardContextMenu({ anchor, onExport, onReveal, onArchive, onClose
 	return (
 		<div
 			ref={ref}
-			className="absolute z-40 min-w-44 rounded-xl border border-border bg-popover p-1 shadow-xl"
+			className="absolute z-40 min-w-44 rounded-xl border border-border bg-card p-1 shadow-xl"
 			style={{ left: position.x, top: position.y }}
 			onContextMenu={(event) => event.preventDefault()}
 		>

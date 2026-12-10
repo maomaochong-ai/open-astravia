@@ -1,7 +1,7 @@
-import { designBaseNameOf } from "./bundle-name";
 import type { InteractionMode } from "./interaction-mode";
 import type { StatusBarSetting } from "./status-bar";
 
+/** A canvas frame's pixel size. */
 export interface FrameSize {
 	width: number;
 	height: number;
@@ -12,14 +12,17 @@ export interface FrameMeta {
 	width: number;
 	height: number;
 	title: string;
-	/** tsx 里声明的屏幕圆角；没声明就是 undefined。 */
+	/**
+	 * 屏幕圆角（px）。可选声明：agent 建设备画框时写进 `frame = {…, radius: 62}`，
+	 * 没写就是「没意见」，不会动用户在画布上调的圆角（见 reconcile）。
+	 */
 	radius?: number;
 }
 
 /**
  * One canvas frame in the manifest. `meta` is the last frame-meta snapshot the
  * plugin synced from the tsx: current width/height follow the manifest (user
- * drags win) until the tsx meta CHANGES again (last writer wins).
+ * drags win) until the tsx meta CHANGES again (last writer wins, ADR-0053).
  */
 export interface AstraviaDesignFrameEntry {
 	id: string;
@@ -76,12 +79,15 @@ export interface AstraviaDesignManifest {
 	 */
 	defaultFrameSize?: FrameSize;
 	/**
-	 * 交互模式下按哪一类设备呈现（手机带机身外壳与触摸，桌面和其他是裸画面）。
-	 * 创建时最清楚，之后只剩尺寸可推，所以存下来（见 interaction-mode.ts）。
+	 * 手机界面的状态栏：`island` / `notch` / `flat` 是 `@astravia/ios` 的变体，`none` 是用户
+	 * 明确不要。只在移动端设计里有，老文档没有——读不到就当默认的灵动岛（见 status-bar.ts）。
+	 */
+	statusBar?: StatusBarSetting;
+	/**
+	 * 交互模式按哪类设备呈现：手机带机身外壳和触摸手势，桌面和其他是裸画面（见 interaction-mode.ts）。
+	 * 老文档没有这个字段，运行时按首页画框尺寸推断，不回写；用户在交互模式工具条里改了才写入。
 	 */
 	interactionMode?: InteractionMode;
-	/** 这份设计的 iOS 状态栏设置；老文档没有，按首页尺寸推断。 */
-	statusBar?: StatusBarSetting;
 }
 
 export function emptyManifest(): AstraviaDesignManifest {
@@ -95,11 +101,11 @@ export function emptyManifest(): AstraviaDesignManifest {
 
 /**
  * 一份设计 = 一个 `x.astd/` 目录（bundle）。manifest 是它里面的一个文件，不再是
- * 目录旁边的兄弟节点：从前 `x.astd` + `x.astravia-design-dir/` 是两个条目，移动、复制、删除、
+ * 目录旁边的兄弟节点：从前 `x.astd` + `x.astd.d/` 是两个条目，移动、复制、删除、
  * `git mv` 都要成对操作，漏一个就剩下半份设计。
  *
  * 目录而不是单文件容器：引擎（vite dev server）要的是磁盘上的真实文件树，agent
- * 也要能用普通读写工具改 tsx。
+ * 也要能用普通读写工具改 tsx —— 见 ADR-0053、ADR-0066。
  */
 export const MANIFEST_FILE = "design.json";
 
@@ -125,5 +131,6 @@ export function sniffAstraviaDesignKind(head: string): "working" | "packaged" | 
 }
 
 export function designNameOf(designPath: string): string {
-	return designBaseNameOf(designPath);
+	const base = designPath.split("/").pop() ?? designPath;
+	return base.replace(/\.astd$/, "");
 }

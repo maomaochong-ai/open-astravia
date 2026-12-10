@@ -15,14 +15,15 @@ export function StyleCover({ system }: { system: DesignSystem }) {
 	// 依赖用原始值：found 每次渲染都是新对象，直接放进依赖数组会让 effect 每次重跑。
 	const url = found?.url ?? null;
 	const bytes = found?.bytes ?? 0;
+	const version = found?.version ?? "";
 	const boxRef = useRef<HTMLDivElement | null>(null);
 	const [src, setSrc] = useState<string | null>(() => (found ? cachedStyleCover(found) : null));
 	/** 图片真的解码完成才淡入，避免在解码期间露出半截图。 */
 	const [shown, setShown] = useState(false);
 
 	useEffect(() => {
-		const ref = url ? { url, bytes } : null;
-		// 体积变了（上游重生成封面）就换成新键对应的图：命中缓存直接用，否则先退回色板再取。
+		const ref = url ? { url, bytes, version } : null;
+		// 版本或体积变了（上游更新）就换成新键对应的图：命中缓存直接用，否则先退回色板再取。
 		setSrc(ref ? cachedStyleCover(ref) : null);
 		setShown(false);
 		const box = boxRef.current;
@@ -43,7 +44,7 @@ export function StyleCover({ system }: { system: DesignSystem }) {
 			cancelled = true;
 			observer.disconnect();
 		};
-	}, [url, bytes]);
+	}, [url, bytes, version]);
 
 	return (
 		// absolute inset-0：由调用方的相对定位容器决定尺寸，不依赖百分比高度（flex 子项里不可靠）。

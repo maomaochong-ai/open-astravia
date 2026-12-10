@@ -5,7 +5,7 @@
  * 还可能在同一个项目里各做各的设计。工具若一律去拿「画布上那份」，后台会话就会改到
  * 别人的设计，或者因为画布没开而一直重试。这里把两件事分开：
  *
- * - 目标按会话解析（见 {@link resolveDesignPathForSession}），不看谁的画布开着；
+ * - 目标按会话解析（见 {@link resolveAstraviaDesignPathForSession}），不看谁的画布开着；
  * - 画布正好开着这份设计就复用它（manifest 的唯一写者、实时帧错误、锚点保鲜都在那边），
  *   否则读一份只读快照，截图走离屏、引擎按租用启动（{@link withDesignPort}）。
  */
@@ -15,10 +15,14 @@ import {
 	getCanvasController,
 	getDisplayedConversation,
 	getFrameError,
+	markEngineUsed,
 } from "../canvas/design-runtime";
 import { getPluginCtx } from "../plugin-context";
-import { DesignSession } from "./design-session";
+import { type DesignNote, parseNotesFile } from "../notes/types";
+import { cachedDesignPaths } from "./design-presence";
+import type { DesignSession } from "./design-session";
 import { findAstraviaDesignFiles } from "./discover";
+import { manifestPathOf } from "./manifest-types";
 
 /** 工具共用的 `design` 参数：同一项目里有好几份设计、或会话还没认领过设计时用来指定。 */
 export const DESIGN_PARAMETER = {
@@ -45,8 +49,8 @@ export interface DesignTarget {
 /** 会话 id → 它在做的那份设计。astravia_design_create、显式 `design`、前台跟随画布时记下。 */
 const designBySession = new Map<string, string>();
 
-export function rememberSessionDesign(sessionId: string, designPath: string): void {
-	designBySession.set(sessionId, designPath);
+export function rememberSessionDesign(sessionId: string, astraviaDesignPath: string): void {
+	designBySession.set(sessionId, astraviaDesignPath);
 }
 
 /** 这个会话在做的那份设计；切换会话时画布据此跟过去。 */
@@ -58,9 +62,9 @@ export function sessionDesignOf(sessionId: string): string | null {
  * 画布打开了一份设计（用户在下拉里换、点开画廊、或切会话时跟过来）：记到用户正在看的
  * 那个会话名下。用户眼前是哪份，前台会话的工具就操作哪份。
  */
-export function noteCanvasOpened(cwd: string, designPath: string): void {
+export function noteCanvasOpened(cwd: string, astraviaDesignPath: string): void {
 	const displayed = getDisplayedConversation();
-	if (displayed && displayed.cwd === cwd) rememberSessionDesign(displayed.id, designPath);
+	if (displayed && displayed.cwd === cwd) rememberSessionDesign(displayed.id, astraviaDesignPath);
 }
 
 /** 仅测试用。 */
@@ -106,23 +110,45 @@ function canvasDesignForDisplayedSession(toolSession: DesignToolSession): string
  * 都不成立就报错让 agent 传 `design`，而不是猜画布上别的会话的设计。解析结果记到会话名下，
  * 这样会话转到后台后仍然操作同一份。
  */
-async function resolveDesignPathForSession(
+export async function resolveAstraviaDesignPathForSession(
 	fs: PluginContext["fs"],
 	toolSession: DesignToolSession,
 	explicit?: string,
 	/** 调用方已经扫过工作区时传进来，省一次全量列举。 */
 	knownDesigns?: readonly string[],
 ): Promise<string> {
-	const pick = (designPath: string): string => {
-		rememberSessionDesign(toolSession.id, designPath);
-		return designPath;
+	const pick = (astraviaDesignPath: string): string => {
+		rememberSessionDesign(toolSession.id, astraviaDesignPath);
+		return astraviaDesignPath;
 	};
 	if (explicit) return pick(explicit);
-	const designs = knownDesigns ?? (await findAstraviaDesignFiles(fs, toolSession.cwd));
 	const remembered = designBySession.get(toolSession.id);
-	if (remembered && designs.includes(remembered)) return remembered;
+	let designs: readonly string[] | undefined = knownDesigns;
+	if (remembered) {
+		if (designs) {
+			if (designs.includes(remembered)) return remembered;
+		} else if (getCanvasController()?.session.astraviaDesignPath === remembered) {
+			return remembered;
+		} else {
+			const cached = cachedDesignPaths(toolSession.cwd);
+			if (cached) {
+				if (cached.includes(remembered)) return remembered;
+				designs = cached;
+			} else {
+				const exists =
+					typeof fs.stat === "function" ? await fs.stat(manifestPathOf(remembered)).catch(() => null) : null;
+				if (exists !== null) return remembered;
+				designs = await findAstraviaDesignFiles(fs, toolSession.cwd);
+				if (designs.includes(remembered)) return remembered;
+			}
+		}
+	}
 	const onCanvas = canvasDesignForDisplayedSession(toolSession);
 	if (onCanvas) return pick(onCanvas);
+	if (!designs) {
+		const cached = cachedDesignPaths(toolSession.cwd);
+		designs = cached && cached.length > 0 ? cached : await findAstraviaDesignFiles(fs, toolSession.cwd);
+	}
 	if (designs.length === 1) return pick(designs[0]);
 	throw new Error(
 		designs.length === 0
@@ -132,14 +158,15 @@ async function resolveDesignPathForSession(
 }
 
 /** 打开目标：画布开着这份就用活体，否则读只读快照（不写 design.json，不与画布抢写）。 */
-async function openDesignTarget(ctx: PluginContext, designPath: string): Promise<DesignTarget> {
+export async function openDesignTarget(ctx: PluginContext, astraviaDesignPath: string): Promise<DesignTarget> {
 	const controller = getCanvasController();
-	if (controller && controller.session.astraviaDesignPath === designPath) {
-		return { astraviaDesignPath: designPath, dirPath: controller.session.dirPath, session: controller.session, live: controller };
+	if (controller && controller.session.astraviaDesignPath === astraviaDesignPath) {
+		return { astraviaDesignPath, dirPath: controller.session.dirPath, session: controller.session, live: controller };
 	}
-	const snapshot = new DesignSession(ctx, designPath);
+	const { DesignSession } = await import("./design-session");
+	const snapshot = new DesignSession(ctx, astraviaDesignPath);
 	await snapshot.loadSnapshot();
-	return { astraviaDesignPath: designPath, dirPath: snapshot.dirPath, session: snapshot, live: null };
+	return { astraviaDesignPath, dirPath: snapshot.dirPath, session: snapshot, live: null };
 }
 
 export async function resolveDesignTarget(
@@ -149,7 +176,7 @@ export async function resolveDesignTarget(
 	explicit?: string,
 	knownDesigns?: readonly string[],
 ): Promise<DesignTarget> {
-	return openDesignTarget(ctx, await resolveDesignPathForSession(fs, toolSession, explicit, knownDesigns));
+	return openDesignTarget(ctx, await resolveAstraviaDesignPathForSession(fs, toolSession, explicit, knownDesigns));
 }
 
 /**
@@ -161,6 +188,42 @@ export function frameErrorOf(target: DesignTarget, frameId: string): string | nu
 	return target.live ? getFrameError(frameId) : null;
 }
 
+/**
+ * 拿到能渲染这份设计的引擎端口执行 fn：画布开着就用画布的，否则租一个，用完释放。
+ */
+export async function withDesignPort<T>(
+	ctx: PluginContext,
+	target: DesignTarget,
+	fn: (port: number) => Promise<T>,
+): Promise<T> {
+	if (target.live) return fn(target.live.port);
+	markEngineUsed();
+	const { leaseDesignServer } = await import("../engine/engine-manager");
+	const lease = await leaseDesignServer(ctx, target.dirPath);
+	try {
+		return await fn(lease.port);
+	} finally {
+		lease.release();
+	}
+}
+
 /** 后台会话的截图、导出全靠离屏窗口；旧宿主没有这个能力时要把原因说清楚。 */
 export const HEADLESS_CAPTURE_UNSUPPORTED =
 	"This design is not open on the canvas, and this version of Astravia cannot render it without the canvas. Ask the user to open this conversation and the Design tab, then retry.";
+
+/** 宿主每个插件最多 4 个离屏窗口，画布正忙着出位图时可能暂时没有空位。 */
+export function describeCaptureFailure(error: unknown): string {
+	const reason = error instanceof Error ? error.message : String(error);
+	return /too many capture sessions/i.test(reason)
+		? `${reason}. Other renders are using every capture window right now; wait a few seconds and retry.`
+		: reason;
+}
+
+/** 无画布时的备注：直接读 `.notes.json`（画布开着这份设计时改用它的 NotesStore）。 */
+export async function readNotesFile(fs: PluginContext["fs"], dirPath: string): Promise<DesignNote[]> {
+	const raw = await fs.readFile(`${dirPath}/.notes.json`).then(
+		(result) => result.content,
+		() => "",
+	);
+	return parseNotesFile(raw).notes;
+}

@@ -97,7 +97,7 @@ it("parses a corrupt notes file as empty", () => {
 
 it("agent resolve patches in place and keeps notes added meanwhile", async () => {
 	const { fs, files } = fakeFs();
-	const store = new NotesStore(fs, "/design.astravia-design-dir");
+	const store = new NotesStore(fs, "/design.astd.d");
 	await store.load();
 	const first = store.addNote({ kind: "frame", frameId: "login", fx: 1, fy: 2 }, "按钮太小");
 	// agent 干活期间用户又加了一条
@@ -106,7 +106,7 @@ it("agent resolve patches in place and keeps notes added meanwhile", async () =>
 	expect(store.appendMessage(first.id, "agent", "已放大到 44px")).toBe(true);
 	await store.flush();
 
-	const persisted = parseNotesFile(files.get(notesFilePath("/design.astravia-design-dir")) ?? "");
+	const persisted = parseNotesFile(files.get(notesFilePath("/design.astd.d")) ?? "");
 	expect(persisted.notes).toHaveLength(2);
 	expect(noteStatus(persisted.notes[0])).toBe("resolved");
 	expect(persisted.notes[1].id).toBe(second.id);

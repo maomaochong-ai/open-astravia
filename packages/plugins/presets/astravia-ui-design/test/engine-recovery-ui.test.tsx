@@ -1,4 +1,4 @@
-﻿import type { PluginCommandSpawnExit } from "@astravia-org/plugin-sdk";
+import type { PluginCommandSpawnExit } from "@astravia-org/plugin-sdk";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -73,7 +73,7 @@ vi.mock("../src/plugin-context", () => ({
 	notify: mocks.notify,
 }));
 
-vi.mock("../src/astravia-design/discover", () => ({ findAstraviaDesignFiles: () => Promise.resolve(["C:/project/demo.astravia-design"]) }));
+vi.mock("../src/astravia-design/discover", () => ({ findAstraviaDesignFiles: () => Promise.resolve(["C:/project/demo.astd"]) }));
 vi.mock("../src/astravia-design/scaffold", () => ({ scaffoldDesign: vi.fn() }));
 vi.mock("../src/export/export-design", () => ({ exportDesign: vi.fn() }));
 vi.mock("../src/canvas/cover-compose", () => ({ refreshCover: () => Promise.resolve() }));
@@ -82,16 +82,19 @@ vi.mock("../src/canvas/design-runtime", () => ({
 	setCanvasController: mocks.setCanvasController,
 	setPendingDesignPath: vi.fn(),
 	takePendingDesignPath: () => null,
+	// 画布挂载后订阅「打开另一份设计」：这个用例只关心引擎恢复，订阅实现留空即可。
 	onPendingDesignPath: () => () => {},
-	setCanvasVisibility: vi.fn(),
-	// 设计目标按会话解析时会问「当前显示的是哪个会话」。
+	// 画布打开设计时记到前台会话名下（astravia-design/design-target）：这个用例没有前台会话。
 	getDisplayedConversation: () => null,
-	getVisibleCanvasCwd: () => null,
+	// 画布向 turn 卡上报自己是否在用户眼前：这个用例不关心。
+	setCanvasVisibility: vi.fn(),
+	getCanvasController: () => null,
 }));
 vi.mock("../src/canvas/bridge-client", () => ({ BridgeHub: class {} }));
 vi.mock("../src/canvas/DesignCanvas", () => ({
 	DesignCanvas: ({ port }: { port: number }) => <div data-testid="design-canvas" data-port={port} />,
 }));
+vi.mock("../src/interaction/InteractionView", () => ({ InteractionView: () => null }));
 
 import { CanvasTab } from "../src/canvas/CanvasTab";
 
@@ -129,7 +132,7 @@ beforeEach(() => {
 	mocks.startDesignServer.mockImplementation(async () => {
 		const server = mocks.servers.shift();
 		if (!server) throw new Error("no queued engine server");
-		return { ...server, handle: {}, designDir: "C:/project/demo.astravia-design" };
+		return { ...server, handle: {}, designDir: "C:/project/demo.astd" };
 	});
 	host = document.createElement("div");
 	document.body.appendChild(host);

@@ -118,24 +118,29 @@ async function applyRemote(ctx: PluginContext, cached: CachedCatalog | null, now
 			});
 
 			// 内容没变：不重新解析，只把「刚查过」记下来，下一个 TTL 周期前不再打扰。
+			// 使用紧凑 JSON 序列化，省去 300+ KB 缩进排版带来的 CPU 与写入体积开销。
 			if (response.status === 304 && cached) {
 				await ctx.storage
-					.writeFile(CACHE_KEY, JSON.stringify({ ...cached, fetchedAt: new Date(now).toISOString() }, null, 2), "utf8")
+					.writeFile(CACHE_KEY, JSON.stringify({ ...cached, fetchedAt: new Date(now).toISOString() }), "utf8")
 					.catch(() => {});
 				return true;
 			}
 			if (!response.ok) continue;
 
-				const parsed = parseRemoteCatalog(response.body, repoRootUrl(url));
+			const parsed = parseRemoteCatalog(response.body, repoRootUrl(url));
 			if (!parsed) continue;
 			if (!setDesignSystems(parsed.systems)) continue;
 			await ctx.storage
-				.writeFile(CACHE_KEY, JSON.stringify({
-					catalog: response.body,
-					fetchedAt: new Date(now).toISOString(),
-					sourceUrl: url,
-					etag: headerValue(response.headers, "etag"),
-				} satisfies CachedCatalog, null, 2), "utf8")
+				.writeFile(
+					CACHE_KEY,
+					JSON.stringify({
+						catalog: response.body,
+						fetchedAt: new Date(now).toISOString(),
+						sourceUrl: url,
+						etag: headerValue(response.headers, "etag"),
+					} satisfies CachedCatalog),
+					"utf8",
+				)
 				.catch(() => {});
 			return true;
 		} catch {

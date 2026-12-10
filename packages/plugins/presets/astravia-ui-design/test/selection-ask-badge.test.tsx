@@ -5,6 +5,8 @@
  * 备注、不自己发消息（派活统一交给 useNotesAutoDispatch），以及按钮文案不会在用户
  * 打字期间被 streaming 掀翻。
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@astravia-org/plugin-sdk", () => ({
@@ -65,7 +67,7 @@ beforeEach(async () => {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	store = new NotesStore(storeFs, "/d/design.astravia-design-dir");
+	store = new NotesStore(storeFs, "/d/design.astd.d");
 	await store.load();
 });
 
@@ -75,12 +77,17 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-function render({ blockedReason = null, open = true }: { blockedReason?: string | null; open?: boolean } = {}): void {
+function render({
+	blockedReason = null,
+	open = true,
+	target = selection,
+	slot = null,
+}: { blockedReason?: string | null; open?: boolean; target?: CanvasSelection; slot?: HTMLElement | null } = {}): void {
 	act(() => {
 		root.render(
 			<SelectionAskBadge
 				notes={store}
-				selection={selection}
+				selection={target}
 				frames={frames}
 				visible
 				blockedReason={blockedReason}
@@ -89,6 +96,7 @@ function render({ blockedReason = null, open = true }: { blockedReason?: string 
 				onSubmitted={() => {
 					submitted += 1;
 				}}
+				frameMenuSlot={slot}
 			/>,
 		);
 	});
@@ -153,4 +161,54 @@ it("按钮文案在打开那一刻定下，agent 中途收工也不改口", () =
 	// agent 收工了，但 popover 已经开着，用户正照着「添加备注」在写。
 	render({ blockedReason: null });
 	expect(host.textContent).toContain("canvas.ask.note.submit");
+});
+
+it("选中整个 frame 时不画徽标，popover 挂进 Frame Menu 的挂载点", () => {
+	const slot = document.createElement("div");
+	document.body.appendChild(slot);
+	render({ target: { kind: "frames", ids: ["login"] }, slot });
+	// 入口在 Frame Menu 里（画布负责放），这里不再在 frame 右上角另画一枚。
+	expect(host.querySelector("button")).toBeNull();
+	expect(host.querySelector("textarea")).toBeNull();
+	expect(slot.querySelector("textarea")).not.toBeNull();
+	expect(slot.textContent).toContain("登录页");
+});
+
+/** 浮层外壳入场动画的关键帧原文：按它身上的 class 到样式表里找。 */
+function entryKeyframes(panel: Element): string {
+	const css = readFileSync(resolve(process.cwd(), "src/style.css"), "utf8");
+	const names = [...panel.classList].flatMap((name) => {
+		const rule = new RegExp(`\\.${name} \\{\\s*animation: ([\\w-]+)`).exec(css);
+		return rule ? [rule[1]] : [];
+	});
+	if (names.length !== 1) throw new Error(`expected one entry animation, found ${names.length}`);
+	const start = css.indexOf(`@keyframes ${names[0]} {`);
+	return css.slice(start, css.indexOf("\n}\n", start));
+}
+
+/**
+ * Frame Menu 整个已经按 --astravia-design-lscale 反向缩放过。挂在里面的浮层入场时再乘一遍，那 180ms 里它
+ * 就被多放大一次：画布缩到 30% 时先是三倍多宽（实测 886px），再跳回 274px。
+ */
+it("挂进 Frame Menu 的 popover 入场时不再乘一遍画布的反向缩放", () => {
+	const slot = document.createElement("div");
+	document.body.appendChild(slot);
+	render({ target: { kind: "frames", ids: ["login"] }, slot });
+	const inMenu = slot.querySelector(".astravia-design-note-surface");
+	if (!inMenu) throw new Error("popover not rendered");
+	expect(entryKeyframes(inMenu)).not.toContain("--astravia-design-lscale");
+	slot.remove();
+
+	// 钉在元素选框上的那个自己反向缩放，入场的每一帧都得带着它。
+	render({});
+	const onCanvas = host.querySelector(".astravia-design-note-surface");
+	if (!onCanvas) throw new Error("popover not rendered");
+	expect(entryKeyframes(onCanvas)).toContain("--astravia-design-lscale");
+});
+
+it("选中 frame 里的元素时徽标照旧钉在元素选框上", () => {
+	const slot = document.createElement("div");
+	render({ open: false, slot });
+	expect(host.querySelector("button")?.textContent).toBe("canvas.ask.badge");
+	expect(slot.childElementCount).toBe(0);
 });

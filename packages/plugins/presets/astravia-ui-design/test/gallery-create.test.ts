@@ -1,7 +1,7 @@
 /**
  * 新建设计稿的落地方式：只建空项目 + 进新会话页，设计交给 agent。
  *
- * 回归的行为：曾经在这里预铺一份 `.astravia-design`，用户还没说要画什么，画廊里就先多出一张
+ * 回归的行为：曾经在这里预铺一份 `.astd`，用户还没说要画什么，画廊里就先多出一张
  * 空卡片。现在改成把设计 skill 的 badge 预置到输入框，由用户的第一句提示词驱动。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 describe("createDesignProject", () => {
-	it("只建项目目录，不预铺 .astravia-design —— 设计结构由用户的提示词决定", async () => {
+	it("只建项目目录，不预铺 .astd —— 设计结构由用户的提示词决定", async () => {
 		await expect(createDesignProject(" My Design ")).resolves.toEqual({ cwd: "/w/My-Design" });
 		expect(createProject).toHaveBeenCalledWith("My-Design");
 		expect(writeFile).not.toHaveBeenCalled();
