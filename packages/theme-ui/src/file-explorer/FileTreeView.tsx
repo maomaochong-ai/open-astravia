@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type VirtuosoHandle, Virtuoso } from "react-virtuoso";
 import { FILE_TREE_ROOT_DROP_CLASS, isDragLeavingElement } from "./drag-target";
+import { detectFileTreeDropKind, readDroppedFilePaths } from "./drop-payload";
 import { fileTreeRowDomId, isFileTreeEditableTarget } from "./file-tree-dom";
 import { FileTreeCreateRow } from "./FileTreeCreateRow";
 import { FileTreeNodeView } from "./FileTreeNodeView";
@@ -71,17 +72,12 @@ export interface FileTreeViewProps {
 	onTreeKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
-function parseInternalDragPaths(raw: string): string[] {
-	if (!raw) return [];
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		if (Array.isArray(parsed)) {
-			return parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
-		}
-	} catch {
-		// legacy single-path payload
-	}
-	return raw ? [raw] : [];
+function isSubPath(path: string, parent: string): boolean {
+	const normalize = (value: string): string => value.replace(/\\/g, "/").replace(/\/+$/, "");
+	const candidate = normalize(path);
+	const base = normalize(parent);
+	if (!base) return false;
+	return candidate === base || candidate.startsWith(`${base}/`);
 }
 
 function isTreeBackgroundTarget(target: EventTarget | null): boolean {
@@ -264,11 +260,10 @@ export function FileTreeView({
 	}
 
 	function handleRootDragOver(event: DragEvent): void {
-		const types = Array.from(event.dataTransfer.types);
-		const internal = types.includes("application/astravia-path");
-		if (!internal && !types.includes("Files")) return;
+		const kind = detectFileTreeDropKind(event);
+		if (kind === null) return;
 		event.preventDefault();
-		event.dataTransfer.dropEffect = internal ? "move" : "copy";
+		event.dataTransfer.dropEffect = kind === "internal" ? "move" : "copy";
 		setRootDragOver(true);
 	}
 
@@ -280,10 +275,9 @@ export function FileTreeView({
 	function handleRootDrop(event: DragEvent): void {
 		setRootDragOver(false);
 		event.preventDefault();
-		const sourceRaw = event.dataTransfer.getData("application/astravia-path");
-		if (sourceRaw) {
-			const paths = parseInternalDragPaths(sourceRaw);
-			if (paths.length > 0) onFileMove(paths, rootDir);
+		const moved = readDroppedFilePaths(event.dataTransfer).filter((path) => isSubPath(path, rootDir));
+		if (moved.length > 0) {
+			onFileMove(moved, rootDir);
 			return;
 		}
 		const files = Array.from(event.dataTransfer.files);
@@ -349,6 +343,7 @@ export function FileTreeView({
 				onFileMove={onFileMove}
 				onExternalDrop={onExternalDrop}
 				onNativeDragStart={onNativeDragStart}
+				rootDir={rootDir}
 				onPrefetchNativeDragIcons={onPrefetchNativeDragIcons}
 			/>
 		);

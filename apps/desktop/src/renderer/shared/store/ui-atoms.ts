@@ -84,7 +84,8 @@ export type SettingsTab =
 	| "pet"
 	| "remote"
 	| "sshHosts"
-	| "spaces";
+	| "spaces"
+	| "about";
 
 // ─── Theme ───
 
@@ -107,6 +108,20 @@ export const heroOrnamentAtom = atom<OrnamentId>(getStoredOrnamentId());
 export type { NewSessionTextureId };
 /** 新会话页背后当前铺着哪层纹理。 */
 export const newSessionTextureAtom = atom<NewSessionTextureId>(getStoredNewSessionTextureId());
+
+/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示；默认显示，关了记住。 */
+const GITHUB_STAR_STORAGE_KEY = "astravia-new-session-github-star";
+// 非浏览器环境（node 里的纯逻辑测试）没有 localStorage：默认显示，不让导入阶段就抛。
+const githubStarVisibleAtom = atom<boolean>(
+	typeof localStorage === "undefined" ? true : localStorage.getItem(GITHUB_STAR_STORAGE_KEY) !== "off",
+);
+export const newSessionGithubStarVisibleAtom = atom(
+	(get) => get(githubStarVisibleAtom),
+	(_get, set, visible: boolean) => {
+		localStorage.setItem(GITHUB_STAR_STORAGE_KEY, visible ? "on" : "off");
+		set(githubStarVisibleAtom, visible);
+	},
+);
 export type { ChatBackgroundId };
 /**
  * 聊天外观的四组取值。

@@ -5,9 +5,18 @@ import { useMessageSelectionContextMenu } from "../../hooks/useMessageSelectionC
 import { useAnnotations } from "../annotations/AnnotationScope";
 import { useTranslation } from "react-i18next";
 
-/** Selection-to-composer is a session capability, not a feed capability. */
-export function SessionSelection({ children }: { children: ReactNode }) {
-	const menu = useMessageSelectionContextMenu();
+/**
+ * Selection-to-composer is a session capability, not a feed capability.
+ * Team passes its own draft writer: its composer state is not the global session atom.
+ */
+export function SessionSelection({
+	children,
+	onAddToInput,
+}: {
+	children: ReactNode;
+	onAddToInput?: (text: string) => void;
+}) {
+	const menu = useMessageSelectionContextMenu(onAddToInput);
 	const annotations = useAnnotations();
 	const { t } = useTranslation("chat");
 	return (

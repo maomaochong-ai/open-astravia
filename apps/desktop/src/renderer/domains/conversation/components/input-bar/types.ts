@@ -10,6 +10,7 @@ import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import type { ConnectorGridItem } from "../../hooks/useConnectorGrid";
 import type { ContextRingModel } from "../../hooks/useContextRingModel";
+import type { QueueRecallTarget } from "../../hooks/useQueueCardModel";
 import type { StartNewSessionGoal } from "../../services/goal-mode-entry";
 import type { AtPanelItem, AtPanelSelection } from "../AtPanel";
 import type { ExecutionModeSelectorViewProps } from "../execution-mode-selector/types";
@@ -109,6 +110,8 @@ export type InputBarDrawerItem =
 			pulsing?: boolean;
 			runtimeId: string;
 			onSendNow: (id: string) => void;
+			/** 撤回内容的落地处；不传则写回全局输入框（普通会话）。 */
+			recallTarget?: QueueRecallTarget;
 	  };
 
 /** 输入卡片下方的待办条；无待办时为 null。 */

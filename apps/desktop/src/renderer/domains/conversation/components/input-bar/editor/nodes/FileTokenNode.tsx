@@ -1,5 +1,7 @@
+import { activeSessionCwdAtom, useOpenFilePreview } from "@shared/hooks/useOpenFilePreview";
 import { pathTokenText } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
+import { useAtomValue } from "jotai";
 import { DecoratorNode, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread } from "lexical";
 import { TokenChip } from "./TokenChip";
 
@@ -7,6 +9,21 @@ export type SerializedFileTokenNode = Spread<
 	{ path: string; isDirectory: boolean },
 	SerializedLexicalNode
 >;
+
+/** 点开的效果与消息里的文件徽标一致：项目内进活动面板，其余全屏预览。 */
+function FileTokenView({ path, isDirectory }: { path: string; isDirectory: boolean }): JSX.Element {
+	const cwd = useAtomValue(activeSessionCwdAtom);
+	const openFile = useOpenFilePreview(cwd, cwd);
+	return (
+		<TokenChip
+			asButton
+			icon={isDirectory ? "icon-[solar--folder-linear]" : "icon-[solar--file-linear]"}
+			label={pathBasename(path)}
+			title={path}
+			onClick={() => openFile(path)}
+		/>
+	);
+}
 
 /** 行内文件 / 目录引用，序列化为 `@<绝对路径>`。 */
 export class FileTokenNode extends DecoratorNode<JSX.Element> {
@@ -71,13 +88,7 @@ export class FileTokenNode extends DecoratorNode<JSX.Element> {
 	}
 
 	decorate(): JSX.Element {
-		return (
-			<TokenChip
-				icon={this.__isDirectory ? "icon-[solar--folder-linear]" : "icon-[solar--file-linear]"}
-				label={pathBasename(this.__path)}
-				title={this.__path}
-			/>
-		);
+		return <FileTokenView path={this.__path} isDirectory={this.__isDirectory} />;
 	}
 }
 

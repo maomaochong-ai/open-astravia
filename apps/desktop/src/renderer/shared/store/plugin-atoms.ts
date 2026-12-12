@@ -230,6 +230,10 @@ export interface RegisteredComposerButton {
 	settingsLabel?: string;
 	/** 要开说明卡的那一刻问一次：`false` 表示这次不弹（例如动作正在执行）。 */
 	canShowCard?: () => boolean;
+	/** 正在执行：按钮换转圈、不可点，也不弹卡。 */
+	busy?: () => boolean;
+	/** 忙态变化通知，宿主据此重渲染按钮。 */
+	subscribeState?: (listener: () => void) => () => void;
 }
 
 /** Composer buttons published by PluginGlobalSlotHost. */

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { useImeCompositionGuard } from "../shared/useImeCompositionGuard";
 import { FILE_TREE_NODE_DROP_CLASS, isDragLeavingElement } from "./drag-target";
 import { getFileIcon } from "./fileIcons";
+import { detectFileTreeDropKind, parseInternalDragPaths, readDroppedFilePaths } from "./drop-payload";
 import { beginNativeFileDrag } from "./nativeFileDrag";
 import type {
 	FileExplorerDragEntry,
@@ -11,7 +12,6 @@ import type {
 	FileExplorerSelectOptions,
 } from "./types";
 
-const DRAG_MIME = "application/astravia-path";
 const DECORATION_COLORS = {
 	foreground: "text-foreground",
 	muted: "text-muted-foreground",
@@ -51,6 +51,8 @@ export interface FileTreeNodeViewProps {
 	onFileMove: (srcPaths: readonly string[], destDir: string) => void;
 	onExternalDrop: (files: readonly File[], destDir: string) => void;
 	onNativeDragStart: (paths: readonly string[]) => void;
+	/** Project root, used to tell an in-project path drop from an external one. */
+	rootDir?: string;
 	/** Warm app file-type drag icons before dragstart (pointerdown). */
 	onPrefetchNativeDragIcons?: (entries: readonly FileExplorerDragEntry[]) => void;
 }
@@ -86,19 +88,6 @@ function shouldReclaimRenameFocus(input: HTMLInputElement): boolean {
 	return tree !== null && tree.contains(active);
 }
 
-function parseInternalDragPaths(raw: string): string[] {
-	if (!raw) return [];
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		if (Array.isArray(parsed)) {
-			return parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
-		}
-	} catch {
-		// legacy single-path payload
-	}
-	return raw ? [raw] : [];
-}
-
 /**
  * Single file-tree row: chevron, icon, name / rename input, drag-drop.
  */
@@ -124,6 +113,7 @@ export function FileTreeNodeView({
 	onFileMove,
 	onExternalDrop,
 	onNativeDragStart,
+	rootDir,
 	onPrefetchNativeDragIcons,
 }: FileTreeNodeViewProps): JSX.Element {
 	const [dragOver, setDragOver] = useState(false);
@@ -196,7 +186,9 @@ export function FileTreeNodeView({
 
 function handleRenameKeyDown(e: React.KeyboardEvent) {
 	// 中文等组合输入的回车用于确认候选词，不能当作提交；Escape 也交还给输入法取消候选。
-	if (ime.shouldIgnoreKey(e)) return;
+	// 这里用「此刻是否真的在组合输入」，不带 shouldIgnoreKey 的 80ms 上屏窗口：
+	// 打完中文立刻回车是改名最常见的动作，那个窗口会把这一下吃掉，表现就是回车没反应。
+	if (ime.isComposing(e)) return;
 	if (e.key === "Enter") {
 		e.preventDefault();
 		// 行嵌在树容器里：不拦截冒泡的话，宿主的树级 Enter（激活/折叠焦点行）
@@ -226,13 +218,15 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 	}
 
 	function handleDragOver(e: React.DragEvent) {
-		if (!entry.isDirectory) return;
-		const types = Array.from(e.dataTransfer.types);
-		const internal = types.includes(DRAG_MIME);
-		if (!internal && !types.includes("Files")) return;
+		// 非目录行不接落点，也不能把事件放给树根——否则拖到文件名上松手会被当成「拖到项目根」。
+		const kind = detectFileTreeDropKind(e);
+		if (!entry.isDirectory || kind === null) {
+			e.stopPropagation();
+			return;
+		}
 		e.preventDefault();
 		e.stopPropagation();
-		e.dataTransfer.dropEffect = internal ? "move" : "copy";
+		e.dataTransfer.dropEffect = kind === "internal" ? "move" : "copy";
 		setDragOver(true);
 	}
 
@@ -244,18 +238,19 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 
 	function handleDrop(e: React.DragEvent) {
 		setDragOver(false);
-		if (!entry.isDirectory) return;
-		const raw = e.dataTransfer.getData(DRAG_MIME);
+		// 落点永远由本行决定：冒泡到树根会让「拖到文件名上」变成移动到项目根目录。
 		e.preventDefault();
 		e.stopPropagation();
-		if (raw) {
-			const srcPaths = parseInternalDragPaths(raw);
-			const valid = srcPaths.filter((srcPath) => {
-				if (isSubPath(entry.path, srcPath)) return false;
-				const srcParent = pathDirname(srcPath);
-				return srcParent !== entry.path;
-			});
-			if (valid.length > 0) onFileMove(valid, entry.path);
+		if (!entry.isDirectory) return;
+		const paths = readDroppedFilePaths(e.dataTransfer);
+		const moved = paths.filter((srcPath) => {
+			if (rootDir && !isSubPath(srcPath, rootDir)) return false;
+			if (isSubPath(entry.path, srcPath)) return false;
+			const srcParent = pathDirname(srcPath);
+			return srcParent !== entry.path;
+		});
+		if (moved.length > 0) {
+			onFileMove(moved, entry.path);
 			return;
 		}
 		const files = Array.from(e.dataTransfer.files);
@@ -315,10 +310,19 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 				)}
 
 				{isRenaming ? (
+					/*
+					 * 非受控：值由浏览器自己维护，React 只在挂载时给一次默认值（父层草稿，
+					 * 用于虚拟列表把行回收再挂回来时恢复内容）。
+					 *
+					 * 受控写法在这里会移动光标——每敲一个字符都要走「父层 setState → 重渲染 →
+					 * React 把 value 写回 DOM」，只要哪一帧的 value 落后于 DOM（另一处状态先
+					 * 更新、渲染被调度到下一帧），浏览器就会把光标推到末尾：表现为在中间打字
+					 * 字符跳到结尾、退格也跳。输入框自己的内容只有用户能改，不需要 React 接管。
+					 */
 					<input
 						ref={inputRef}
 						type="text"
-						value={renameValue}
+						defaultValue={draftValue ?? entry.name}
 						onChange={(e) => setRenameValue(e.target.value)}
 						onBlur={handleRenameBlur}
 						onKeyDown={handleRenameKeyDown}

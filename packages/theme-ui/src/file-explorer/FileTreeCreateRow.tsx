@@ -79,7 +79,8 @@ export function FileTreeCreateRow({
 					}}
 					onKeyDown={(event) => {
 						// 回车在组合输入中用于上屏候选词，此时既不能提交也不能 preventDefault。
-						if (ime.shouldIgnoreKey(event)) return;
+						// 只用「此刻是否在组合」，不带 80ms 窗口——新建文件同样要求回车立刻生效。
+						if (ime.isComposing(event)) return;
 						if (event.key === "Enter") {
 							event.preventDefault();
 							submit();

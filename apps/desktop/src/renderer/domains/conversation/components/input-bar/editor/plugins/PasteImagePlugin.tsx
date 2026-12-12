@@ -2,6 +2,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { activeSessionAtom } from "@shared/store/atoms";
 import { recordInputFilesAdded, recordInputImagesAdded } from "@shared/lib/app-monitor-events";
 import { isImagePath } from "@shared/lib/input-tokens";
+import { isLongPastedText, persistPastedText } from "@shared/lib/persist-pasted-text";
 import { useAtomValue } from "jotai";
 import { COMMAND_PRIORITY_CRITICAL, PASTE_COMMAND } from "lexical";
 import { useEffect } from "react";
@@ -27,7 +28,8 @@ function isReferencedByPath(file: ClipboardDiskFile): boolean {
 
 /**
  * 粘贴图片 → 立即落盘 → 插入行内缩略图 token。Astravia 富消息剪贴板还会
- * 恢复正文并用新落盘路径替换旧图片 token；纯文本仍走 Lexical 默认实现。
+ * 恢复正文并用新落盘路径替换旧图片 token。超长纯文本落盘成 .txt 后按文件
+ * token 插入，其余纯文本仍走 Lexical 默认实现。
  */
 export function PasteImagePlugin({
 	runtimeId,
@@ -66,6 +68,11 @@ export function PasteImagePlugin({
 			if (parts.length === 0) return;
 			if (local) editor.update(() => $insertInputParts(parts));
 			else insertInputParts(parts);
+		};
+		const pasteLongText = (text: string): void => {
+			void persistPastedText(text, effectiveRuntimeId).then((path) => {
+				insertParts(path ? [{ kind: "file", path, isDirectory: false }] : [{ kind: "text", text }]);
+			});
 		};
 		const pasteDiskFiles = (diskFiles: readonly ClipboardDiskFile[]): void => {
 			const referenced = diskFiles.filter(isReferencedByPath);
@@ -122,9 +129,15 @@ export function PasteImagePlugin({
 					clipboardImages.kind === "astravia-message"
 						? clipboardImages.images.length > 0
 						: clipboardImages.files.length > 0;
-				if (!hasImages) return false;
+				if (hasImages) {
+					event.preventDefault();
+					persistClipboardImages(clipboardImages);
+					return true;
+				}
+				const text = event.clipboardData.getData("text/plain");
+				if (!isLongPastedText(text)) return false;
 				event.preventDefault();
-				persistClipboardImages(clipboardImages);
+				pasteLongText(text);
 				return true;
 			},
 			COMMAND_PRIORITY_CRITICAL,

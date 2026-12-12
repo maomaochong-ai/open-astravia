@@ -76,30 +76,22 @@ describe("FileTreeCreateRow", () => {
 		expect(onCancel).toHaveBeenCalled();
 	});
 
-	it("组合输入的回车只负责上屏候选词，不提前提交", () => {
-		vi.useFakeTimers();
-		try {
-			const { onCancel, onSubmit } = createRow();
-			const input = screen.getByRole("textbox");
+	it("组合输入中的回车只负责上屏候选词；上屏后立刻回车就提交", () => {
+		const { onCancel, onSubmit } = createRow();
+		const input = screen.getByRole("textbox");
 
-			fireEvent.compositionStart(input);
-			fireEvent.change(input, { target: { value: "zhong" } });
-			fireEvent.keyDown(input, { key: "Enter" });
-			expect(onSubmit).not.toHaveBeenCalled();
+		fireEvent.compositionStart(input);
+		fireEvent.change(input, { target: { value: "zhong" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onSubmit).not.toHaveBeenCalled();
 
-			// compositionend 与紧随其后的那次 keydown 顺序在各引擎不一致，仍不能当作提交。
-			fireEvent.compositionEnd(input);
-			fireEvent.change(input, { target: { value: "中文笔记.md" } });
-			fireEvent.keyDown(input, { key: "Enter" });
-			expect(onSubmit).not.toHaveBeenCalled();
-			expect(onCancel).not.toHaveBeenCalled();
-
-			vi.advanceTimersByTime(120);
-			fireEvent.keyDown(input, { key: "Enter" });
-			expect(onSubmit).toHaveBeenCalledWith("中文笔记.md");
-		} finally {
-			vi.useRealTimers();
-		}
+		// 上屏完成后用户按的回车就是「确认新建」——以前这里有个 80ms 的兜底窗口会把这一下吃掉，
+		// 表现就是打完中文按回车没反应。现在只按「此刻是否还在组合」判断。
+		fireEvent.compositionEnd(input);
+		fireEvent.change(input, { target: { value: "中文笔记.md" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onSubmit).toHaveBeenCalledWith("中文笔记.md");
+		expect(onCancel).not.toHaveBeenCalled();
 	});
 
 	it("浏览器已标记 isComposing 的回车也不提交", () => {
@@ -190,27 +182,22 @@ describe("FileTreeNodeView rename", () => {
 		expect(onRenameCancel).toHaveBeenCalled();
 	});
 
-	it("中文重命名的回车只上屏候选词，不会被当成提交", () => {
-		vi.useFakeTimers();
-		try {
-			const { onRenameCancel, onRenameSubmit } = renameRow();
-			const input = screen.getByRole("textbox");
+	it("中文重命名：组合中的回车不提交，上屏后的回车立刻提交", () => {
+		const { onRenameCancel, onRenameSubmit } = renameRow();
+		const input = screen.getByRole("textbox");
 
-			fireEvent.compositionStart(input);
-			fireEvent.keyDown(input, { key: "Enter" });
-			fireEvent.compositionEnd(input);
-			fireEvent.keyDown(input, { key: "Enter" });
+		fireEvent.compositionStart(input);
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onRenameSubmit).not.toHaveBeenCalled();
 
-			expect(onRenameSubmit).not.toHaveBeenCalled();
-			expect(onRenameCancel).not.toHaveBeenCalled();
+		// 用户确认候选词之后再按回车，就是要改名。80ms 的兜底窗口会把这一下吞掉，
+		// 中文名重命名最常见的「打完就回车」因此表现为回车失效。
+		fireEvent.compositionEnd(input);
+		fireEvent.change(input, { target: { value: "app.ts" } });
+		fireEvent.keyDown(input, { key: "Enter" });
 
-			vi.advanceTimersByTime(120);
-			fireEvent.keyDown(input, { key: "Enter" });
-
-			expect(onRenameSubmit).toHaveBeenCalledWith("/ws/src/main.ts", "app.ts");
-		} finally {
-			vi.useRealTimers();
-		}
+		expect(onRenameSubmit).toHaveBeenCalledWith("/ws/src/main.ts", "app.ts");
+		expect(onRenameCancel).not.toHaveBeenCalled();
 	});
 
 	it("组合输入中的 Escape 留给输入法取消候选，不放弃重命名", () => {

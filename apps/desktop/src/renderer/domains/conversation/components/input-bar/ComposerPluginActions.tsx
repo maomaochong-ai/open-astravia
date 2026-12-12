@@ -51,6 +51,8 @@ export function ComposerPluginActions(): JSX.Element | null {
 					icon={button.icon}
 					disabled={button.disabled}
 					canShowCard={button.canShowCard}
+					busy={button.busy}
+					subscribeState={button.subscribeState}
 					card={
 						button.description
 							? {

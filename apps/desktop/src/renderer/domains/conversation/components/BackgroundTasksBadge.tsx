@@ -8,11 +8,13 @@ import { useBackgroundTasksBadgeModel } from "../hooks/useBackgroundTasksBadgeMo
 export function BackgroundTasksBadge({
 	runtimeIds,
 	activityWorkspaceId,
+	runningCommands = 0,
 }: {
 	readonly runtimeIds: readonly string[];
 	readonly activityWorkspaceId: string;
+	readonly runningCommands?: number;
 }): JSX.Element | null {
-	const model = useBackgroundTasksBadgeModel(runtimeIds, activityWorkspaceId);
+	const model = useBackgroundTasksBadgeModel(runtimeIds, activityWorkspaceId, runningCommands);
 	if (model.runningCount === null) return null;
 
 	return (

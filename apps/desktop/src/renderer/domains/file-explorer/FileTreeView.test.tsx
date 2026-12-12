@@ -59,6 +59,10 @@ function file(path: string): FileExplorerEntry {
 	return { name: path.slice(path.lastIndexOf("/") + 1), path, isDirectory: false, size: 1, modifiedAt: 0 };
 }
 
+function dir(path: string): FileExplorerEntry {
+	return { name: path.slice(path.lastIndexOf("/") + 1), path, isDirectory: true, size: 0, modifiedAt: 0 };
+}
+
 function makeProps(overrides: Partial<FileTreeViewProps> = {}): FileTreeViewProps {
 	return {
 		rootDir: "/proj",
@@ -196,6 +200,30 @@ describe("FileTreeView rename draft", () => {
 		expect(onRenameSubmit).not.toHaveBeenCalled();
 	});
 
+	it("重命名输入期间不改写选区：输入法上屏的字符不会被补一遍，退格也不会跳光标", () => {
+		// 历史回归：曾经为了「保持光标位置」在每次 onChange 里 setSelectionRange，
+		// 与受控 value 互相打架——Windows 上输入 `(` 会被补成 `()`，光标跳到末尾，
+		// 退格时来回跳。现在只允许挂载时定位一次选区。
+		const onRenameSubmit = vi.fn();
+		render(<FileTreeView {...makeProps({ renamingPath: "/proj/f-5.ts", onRenameSubmit })} />);
+		const input = screen.getByRole<HTMLInputElement>("textbox");
+		const setSelectionRange = vi.spyOn(HTMLInputElement.prototype, "setSelectionRange");
+
+		fireEvent.compositionStart(input);
+		fireEvent.change(input, { target: { value: "（" } });
+		fireEvent.compositionEnd(input);
+		expect(input.value).toBe("（");
+
+		fireEvent.change(input, { target: { value: "（（" } });
+		expect(input.value).toBe("（（");
+		fireEvent.change(input, { target: { value: "（" } });
+		expect(input.value).toBe("（");
+		expect(setSelectionRange).not.toHaveBeenCalled();
+
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/f-5.ts", "（");
+	});
+
 	it("用户点到别处让输入框失焦时仍然提交重命名", () => {
 		const onRenameSubmit = vi.fn();
 		render(<FileTreeView {...makeProps({ renamingPath: "/proj/f-5.ts", onRenameSubmit })} />);
@@ -289,5 +317,67 @@ describe("FileTreeView keyboard focus", () => {
 		rerender(<FileTreeView {...props} onTreeKeyDown={(event) => event.preventDefault()} />);
 		fireEvent.keyDown(tree, { key: "Enter" });
 		expect(onSelectEntry).not.toHaveBeenCalled();
+	});
+});
+
+describe("FileTreeView drag and drop", () => {
+	function nativeTransfer(paths: readonly string[], types: readonly string[] = ["text/plain"]) {
+		const uriList = paths
+			.map((path) => `file://${path.startsWith("/") ? "" : "/"}${path.replace(/\\/g, "/")}`)
+			.join("\r\n");
+		return {
+			types,
+			files: { length: 0 },
+			dropEffect: "none",
+			getData: (mime: string) => (mime === "text/uri-list" ? uriList : mime === "text/plain" ? uriList : ""),
+		};
+	}
+
+	it("Windows 原生拖拽只报 text/plain / 空 types 时，dragover 仍然接受落点", () => {
+		render(<FileTreeView {...makeProps({ cache: new Map([["/proj", [dir("/proj/src")]]]) })} />);
+		const row = screen.getByRole("treeitem");
+
+		// 返回 false 表示默认行为被阻止，也就是浏览器会把它当成可放置目标。
+		expect(fireEvent.dragOver(row, { dataTransfer: nativeTransfer(["/proj/a.ts"], ["text/plain"]) })).toBe(false);
+		expect(fireEvent.dragOver(row, { dataTransfer: nativeTransfer(["/proj/a.ts"], []) })).toBe(false);
+	});
+
+	it("拖到目录行松手时按 URI 列表里的本机路径移动文件", () => {
+		const onFileMove = vi.fn();
+		const onExternalDrop = vi.fn();
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [dir("/proj/src")]]]),
+					onFileMove,
+					onExternalDrop,
+				})}
+			/>,
+		);
+		const row = screen.getByRole("treeitem");
+		fireEvent.drop(row, { dataTransfer: nativeTransfer(["/proj/a.ts"]) });
+
+		expect(onFileMove).toHaveBeenCalledWith(["/proj/a.ts"], "/proj/src");
+		expect(onExternalDrop).not.toHaveBeenCalled();
+	});
+
+	it("拖到文件名上松手不会冒泡成「移动到项目根」", () => {
+		const onFileMove = vi.fn();
+		const onExternalDrop = vi.fn();
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [dir("/proj/src"), file("/proj/b.ts")]]]),
+					onFileMove,
+					onExternalDrop,
+				})}
+			/>,
+		);
+		const fileRow = screen.getAllByRole("treeitem")[1];
+		expect(fileRow?.getAttribute("data-file-path")).toBe("/proj/b.ts");
+		fireEvent.drop(fileRow, { dataTransfer: nativeTransfer(["/proj/a.ts"]) });
+
+		expect(onFileMove).not.toHaveBeenCalled();
+		expect(onExternalDrop).not.toHaveBeenCalled();
 	});
 });

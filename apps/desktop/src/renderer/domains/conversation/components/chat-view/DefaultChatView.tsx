@@ -118,6 +118,7 @@ export function DefaultChatView({
 						 */}
 						<div
 							aria-hidden
+							data-feed-fade
 							className="pointer-events-none absolute inset-0 -z-10 bg-background/60"
 							style={{
 								maskImage:

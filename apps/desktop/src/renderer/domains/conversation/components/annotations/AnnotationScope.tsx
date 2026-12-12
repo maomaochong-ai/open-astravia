@@ -6,7 +6,6 @@ import { Dialog } from "radix-ui";
 import { Button } from "@shared/components/ui/button";
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
 import { pendingScrollToEntryAtom } from "@shared/store/atoms";
-import type { ActiveSession } from "@shared/store/atoms";
 import { useShortcutScope } from "@shared/shortcuts";
 import {
 	AnnotationAnswerPlaceholder,
@@ -16,7 +15,7 @@ import {
 	AnnotationTurnView,
 } from "@astravia-org/theme-ui/chat";
 import { ScrollFade, StageDialogContent } from "@astravia-org/theme-ui/shared";
-import { useAnnotationModel } from "./useAnnotationModel";
+import { useAnnotationModel, type AnnotationSessionRef } from "./useAnnotationModel";
 import type { MessageAnnotation } from "../../../../../shared/message-annotations";
 
 interface AnnotationActions {
@@ -39,7 +38,7 @@ export function AnnotationScope({
 	sourceEntryIds,
 	children,
 }: {
-	session: ActiveSession | null;
+	session: AnnotationSessionRef | null;
 	sourceEntryIds: readonly string[];
 	children: ReactNode;
 }) {
@@ -65,7 +64,7 @@ function AnnotationPanel({
 	sourceEntryIds,
 	onActions,
 }: {
-	session: ActiveSession;
+	session: AnnotationSessionRef;
 	sourceEntryIds: readonly string[];
 	onActions: (actions: AnnotationActions | null) => void;
 }) {

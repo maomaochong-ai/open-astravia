@@ -30,7 +30,14 @@ export function SessionAnnotations({ children }: { readonly children: ReactNode 
 		[items],
 	);
 	return (
-		<AnnotationScope session={session?.sessionPath === feed.key ? session : null} sourceEntryIds={sourceEntryIds}>
+		<AnnotationScope
+			session={
+				session?.sessionPath === feed.key
+					? { runtimeId: session.runtimeId, sessionPath: session.sessionPath }
+					: null
+			}
+			sourceEntryIds={sourceEntryIds}
+		>
 			{children}
 		</AnnotationScope>
 	);
