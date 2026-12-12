@@ -65,10 +65,19 @@ function isWithinRecallOriginScope(scope: RecallOriginScope, store: ReturnType<t
 }
 
 /**
+ * 撤回内容的落地处。团队会话的草稿不在全局输入框 atom 里，由调用方接管写入。
+ * 不提供时走默认路径（写回当前活跃输入框并聚焦）。
+ */
+export interface QueueRecallTarget {
+	hasDraft: () => boolean;
+	applyDraft: (draft: RecalledComposerDraft) => void;
+}
+
+/**
  * 队列抽屉数据模型。队列属主在主进程 kernel：本地 atom 只是镜像，
  * 增删排序与撤回修改全部走 IPC；镜像同时做乐观更新，等 queue.changed 回流校正。
  */
-export function useQueueCardModel(runtimeId: string): QueueCardModel {
+export function useQueueCardModel(runtimeId: string, recallTarget?: QueueRecallTarget): QueueCardModel {
 	const { t } = useTranslation("chat");
 	const store = useStore();
 	const queueMap = useAtomValue(messageQueueBySessionAtom);
@@ -82,6 +91,23 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 	const isCompacting = useAtomValue(isCompactingAtom);
 	// 单飞锁：同一会话一次只允许一条撤回在途，避免连续点两条不同消息互相覆盖。
 	const recallingRef = useRef(false);
+	// 当前输入框里是否已有内容。团队会话由调用方判断自己的草稿。
+	const hasComposerDraft = useCallback(
+		() => (recallTarget ? recallTarget.hasDraft() : composerHasDraft(store)),
+		[recallTarget, store],
+	);
+	const applyRecalledDraft = useCallback(
+		(draft: RecalledComposerDraft) => {
+			if (recallTarget) recallTarget.applyDraft(draft);
+			else applyRecalledDraftToComposer(draft, store);
+		},
+		[recallTarget, store],
+	);
+	// 团队会话不写全局 activeSession，所以「用户是否已切走」要按它自己的 runtime 判断。
+	const withinScope = useCallback(
+		(scope: RecallOriginScope) => (recallTarget ? true : isWithinRecallOriginScope(scope, store)),
+		[recallTarget, store],
+	);
 
 	const items = useMemo<QueueCardItem[]>(() => {
 		const compactionIndex = fullItems.findIndex((item) => item.kind === "context_compaction");
@@ -187,12 +213,16 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 				setQueue({ runtimeId, items: latestQueue.filter((item) => item.id !== id) });
 				const draft = buildRecalledComposerDraft(runtimeId, recalled, store);
 
-				if (!isWithinRecallOriginScope(originScope, store)) {
+				if (!withinScope(originScope)) {
 					// 用户已在 IPC 飞行期间切走会话（含新建会话页）：不污染新界面输入框，保存到原会话草稿桶。
 					saveRecalledDraftToSession(originScope.originDraftKey, draft, store);
 					return;
 				}
-				if (composerDraftChangedSince(beforeSnapshot, store) && composerHasDraft(store)) {
+				if (
+					recallTarget
+						? recallTarget.hasDraft()
+						: composerDraftChangedSince(beforeSnapshot, store) && composerHasDraft(store)
+				) {
 					// IPC 飞行期间用户在输入框新敲了内容：不静默覆盖，弹确认框让用户决定；
 					// 若用户取消/Esc，将已撤回内容暂存到抽屉可恢复条目，防止消息丢失。
 					setConfirmDialog({
@@ -201,11 +231,11 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 						confirmLabel: t("messageList.edit.overwriteDraftConfirm"),
 						cancelLabel: t("messageList.interrupt.cancel"),
 						onConfirm: () => {
-							if (!isWithinRecallOriginScope(originScope, store)) {
+							if (!withinScope(originScope)) {
 								saveRecalledDraftToSession(originScope.originDraftKey, draft, store);
 								return;
 							}
-							applyRecalledDraftToComposer(draft, store);
+							applyRecalledDraft(draft);
 						},
 						onCancel: () => {
 							stashRecalledDraft(recalled.id, originDisplayText || draft.text || recalled.text, draft);
@@ -213,14 +243,24 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 					});
 					return;
 				}
-				applyRecalledDraftToComposer(draft, store);
+				applyRecalledDraft(draft);
 			} catch (err) {
 				console.warn("[useQueueCardModel] recall failed", err);
 			} finally {
 				recallingRef.current = false;
 			}
 		},
-		[runtimeId, setConfirmDialog, setQueue, stashRecalledDraft, store, t],
+		[
+			runtimeId,
+			setConfirmDialog,
+			setQueue,
+			stashRecalledDraft,
+			store,
+			t,
+			applyRecalledDraft,
+			recallTarget,
+			withinScope,
+		],
 	);
 
 	const applyOrSaveStashed = useCallback(
@@ -229,23 +269,25 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 				(item) => item.id !== stashed.id,
 			);
 			setStashedForSession({ runtimeId, items: latest });
-			if (!isWithinRecallOriginScope(originScope, store)) {
+			if (!withinScope(originScope)) {
 				saveRecalledDraftToSession(originScope.originDraftKey, stashed.draft, store);
 				return;
 			}
-			applyRecalledDraftToComposer(stashed.draft, store);
+			applyRecalledDraft(stashed.draft);
 		},
-		[runtimeId, setStashedForSession, store],
+		[runtimeId, setStashedForSession, store, applyRecalledDraft, withinScope],
 	);
 
 	const onEdit = useCallback(
 		(id: string) => {
 			if (recallingRef.current) return;
-			const originScope = captureRecallOriginScope(runtimeId, store);
+			const originScope = recallTarget
+				? { runtimeId, hadActiveSession: false, originDraftKey: "" }
+				: captureRecallOriginScope(runtimeId, store);
 			if (!originScope) return;
 			const stashed = stashedItems.find((item) => item.id === id);
 			if (stashed) {
-				if (composerHasDraft(store)) {
+				if (hasComposerDraft()) {
 					setConfirmDialog({
 						title: t("messageList.edit.overwriteDraftTitle"),
 						message: t("inputBar.drawer.queueEditOverwriteBody"),
@@ -259,10 +301,10 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 				return;
 			}
 			const start = (): void => {
-				if (!isWithinRecallOriginScope(originScope, store)) return;
+				if (!withinScope(originScope)) return;
 				void performRecall(id, originScope);
 			};
-			if (composerHasDraft(store)) {
+			if (hasComposerDraft()) {
 				setConfirmDialog({
 					title: t("messageList.edit.overwriteDraftTitle"),
 					message: t("inputBar.drawer.queueEditOverwriteBody"),
@@ -274,7 +316,18 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 			}
 			start();
 		},
-		[applyOrSaveStashed, performRecall, runtimeId, setConfirmDialog, stashedItems, store, t],
+		[
+			applyOrSaveStashed,
+			hasComposerDraft,
+			performRecall,
+			runtimeId,
+			recallTarget,
+			setConfirmDialog,
+			stashedItems,
+			store,
+			t,
+			withinScope,
+		],
 	);
 
 	const labels = useMemo<QueueCardViewLabels>(
@@ -284,6 +337,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 			edit: t("inputBar.drawer.queueEdit"),
 			delete: t("inputBar.drawer.queueDelete"),
 			guide: t("inputBar.drawer.queueGuide"),
+			blocked: t("inputBar.drawer.queueBlocked"),
 		}),
 		[t],
 	);

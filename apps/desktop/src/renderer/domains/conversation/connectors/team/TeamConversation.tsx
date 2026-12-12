@@ -1,7 +1,12 @@
 import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ChatConversationItem } from "@shared/store/chat-atoms";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
-import { Conversation, useSnapshotConversationFeed } from "../../conversation-view";
+import { useMemo } from "react";
+import { AnnotationScope } from "../../components/annotations/AnnotationScope";
+import type { AnnotationSessionRef } from "../../components/annotations/useAnnotationModel";
+import { SessionSelection } from "../../components/message-list/SessionSelection";
+import { type ConversationCapabilities, Conversation, useSnapshotConversationFeed } from "../../conversation-view";
+import { TeamUserMessage } from "./TeamUserMessage";
 
 export interface TeamConversationProps {
 	readonly feedKey: string;
@@ -11,6 +16,11 @@ export interface TeamConversationProps {
 	readonly participants: readonly ConversationParticipantViewModel[];
 	readonly pendingLabel?: string;
 	readonly onOpenMember: (memberId: string) => void;
+	/** 与单会话一致：选中文本后右键可复制或加入输入框。 */
+	readonly onInsertText?: (text: string) => void;
+	/** 批注作用在协调会话上；缺省时右键菜单不出「问问 AI」（与单会话同一能力）。 */
+	readonly annotationSession?: AnnotationSessionRef;
+	readonly capabilities?: ConversationCapabilities;
 }
 
 /**
@@ -25,6 +35,9 @@ export function TeamConversation({
 	participants,
 	pendingLabel,
 	onOpenMember,
+	onInsertText,
+	annotationSession,
+	capabilities,
 }: TeamConversationProps) {
 	const feed = useSnapshotConversationFeed({
 		key: feedKey,
@@ -34,15 +47,28 @@ export function TeamConversation({
 		participants,
 		...(pendingLabel ? { pendingLabel } : {}),
 		openTeamMember: onOpenMember,
+		...(capabilities ? { capabilities } : {}),
 	});
+	const sourceEntryIds = useMemo(
+		() => messages.flatMap((message) => (message.entryId ? [message.entryId] : [])),
+		[messages],
+	);
 	return (
 		<Conversation.Root feed={feed}>
-			<Conversation.Viewport>
-				<Conversation.Messages />
-				<Conversation.Footer />
-				<Conversation.TimelineRail />
-				<Conversation.ScrollToBottom />
-			</Conversation.Viewport>
+			<AnnotationScope session={annotationSession ?? null} sourceEntryIds={sourceEntryIds}>
+				<SessionSelection {...(onInsertText ? { onAddToInput: onInsertText } : {})}>
+				<Conversation.Viewport>
+					<Conversation.Messages>
+						<Conversation.UserMessage>
+							<TeamUserMessage />
+						</Conversation.UserMessage>
+					</Conversation.Messages>
+					<Conversation.Footer />
+					<Conversation.TimelineRail />
+					<Conversation.ScrollToBottom />
+				</Conversation.Viewport>
+				</SessionSelection>
+			</AnnotationScope>
 		</Conversation.Root>
 	);
 }

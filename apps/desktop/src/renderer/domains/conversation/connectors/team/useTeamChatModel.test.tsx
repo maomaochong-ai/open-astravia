@@ -1073,15 +1073,12 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.status).toBe("sending");
 		expect(result.current.model.draft).toBe("the next message");
 		expect(result.current.model.canSend).toBe(false);
-		// 上一轮还没结束时发新消息不能被丢掉：交给 kernel 排队（followUp），
-		// 界面表现与普通会话一致——消息会在这轮结束后按顺序发出。
+		// 上一轮还没结束时发新消息不会被丢掉，也不再另开一轮：与普通会话一致，
+		// 它进队列（抽屉里看得到），等这一轮结束再按顺序发出。
 		await act(async () => result.current.actions.send());
-		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(2);
-		expect(window.astravia.agentTeams.sendMessage).toHaveBeenLastCalledWith(
-			baseSession.id,
-			expect.objectContaining({ text: "the next message", streamingBehavior: "followUp" }),
-		);
-		// 排队消息不接管当前 pending：界面仍停在上一轮，等它结束再按顺序执行。
+		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(1);
+		expect(result.current.model.queuedSends?.map((item) => item.displayText)).toEqual(["the next message"]);
+		expect(result.current.model.draft).toBe("");
 		expect(result.current.model.status).toBe("sending");
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
 			baseSession.id,
@@ -1156,6 +1153,48 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.feedItems).toEqual([
 			expect.objectContaining({ kind: "agent", phase: "aborted", text: "member still working" }),
 		]);
+	});
+
+	it("rewinds the coordination conversation before sending an edited user message", async () => {
+		const coordinationSessionPath = "C:/sessions/team.conversation.jsonl";
+		const snapshot: DesktopTeamSessionSnapshot = {
+			...baseSnapshot,
+			session: {
+				...baseSession,
+				coordinationRuntime: { sessionId: "coord-runtime", sessionPath: coordinationSessionPath },
+			},
+		};
+		vi.mocked(loadTeamChatSession).mockResolvedValueOnce({ document, snapshot, sessions: [] });
+		const navigateForEdit = vi.fn(async () => undefined);
+		const getSession = vi.fn(async () => snapshot);
+		Object.assign(window.astravia.agentTeams, { getSession });
+		Object.assign(window.astravia as unknown as Record<string, unknown>, {
+			session: { navigateForEdit, replaceLastUserMessage: vi.fn(async () => undefined) },
+		});
+
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
+		await waitFor(() => expect(result.current.model.status).toBe("ready"));
+
+		act(() =>
+			result.current.actions.beginEdit({
+				entryId: "entry-1",
+				mode: "branch",
+				text: "把超时降到 8 秒",
+				attachments: [],
+			}),
+		);
+		expect(result.current.model.draft).toBe("把超时降到 8 秒");
+		expect(result.current.model.pendingEdit).toEqual({ entryId: "entry-1", mode: "branch" });
+
+		await act(async () => result.current.actions.send());
+
+		expect(navigateForEdit).toHaveBeenCalledWith("coord-runtime", "entry-1");
+		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
+			baseSession.id,
+			expect.objectContaining({ text: "把超时降到 8 秒" }),
+		);
+		// 发送后待编辑状态清掉：后续消息不再回退历史。
+		expect(result.current.model.pendingEdit).toBeUndefined();
 	});
 
 	it("immediately marks an in-flight tool cancelled when the user stops the Team", async () => {

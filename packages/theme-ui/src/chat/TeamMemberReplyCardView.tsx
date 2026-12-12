@@ -116,7 +116,7 @@ export function TeamMemberReplyCardView({
 						</span>
 					) : (
 						<span
-							className={`min-w-0 overflow-y-auto whitespace-pre-wrap break-words text-[12px] leading-6 ${state === "streaming" ? "tool-call-shimmer-text" : "text-muted-foreground/75"}`}
+							className={`min-w-0 select-text overflow-y-auto whitespace-pre-wrap break-words text-[12px] leading-6 ${state === "streaming" ? "tool-call-shimmer-text" : "text-muted-foreground/75"}`}
 						>
 							{activity}
 						</span>

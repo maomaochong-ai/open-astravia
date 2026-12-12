@@ -2,16 +2,22 @@ import { DefaultChatView, ChatComposer } from "../../components/chat-view/Defaul
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
-import { memo, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TeamComposerConnector } from "./TeamComposerConnector";
 import { TeamConversation } from "./TeamConversation";
+import type { AnnotationSessionRef } from "../../components/annotations/useAnnotationModel";
 import { TeamMemberRoster } from "./TeamMemberRoster";
+import {
+	createTeamUserMessageCommands,
+	type TeamMessageCommandHost,
+} from "./team-user-message-commands";
 import {
 	isTeamChatStreaming,
 	type TeamChatActions,
 	type TeamChatViewModel,
 	type TeamComposerViewModel,
 } from "./teamChatModel";
+import type { ConversationCapabilities } from "../../conversation-view";
 
 export interface TeamChatViewProps {
 	readonly model: TeamChatViewModel;
@@ -34,6 +40,9 @@ const TeamTimelinePane = memo(function TeamTimelinePane({
 	members,
 	pendingLabel,
 	onOpenMember,
+	onInsertText,
+	capabilities,
+	annotationSession,
 }: {
 	readonly messages: TeamChatViewModel["feedItems"];
 	readonly workspace: ActivityWorkspace;
@@ -42,6 +51,9 @@ const TeamTimelinePane = memo(function TeamTimelinePane({
 	readonly members: TeamChatViewModel["members"];
 	readonly pendingLabel?: string;
 	readonly onOpenMember: (memberId: string) => void;
+	readonly onInsertText: (text: string) => void;
+	readonly capabilities: ConversationCapabilities;
+	readonly annotationSession?: AnnotationSessionRef;
 }): JSX.Element {
 	return (
 		<TeamConversation
@@ -52,6 +64,9 @@ const TeamTimelinePane = memo(function TeamTimelinePane({
 			participants={members}
 			{...(pendingLabel ? { pendingLabel } : {})}
 			onOpenMember={onOpenMember}
+			onInsertText={onInsertText}
+			capabilities={capabilities}
+			{...(annotationSession ? { annotationSession } : {})}
 		/>
 	);
 });
@@ -89,10 +104,12 @@ const TeamComposer = memo(function TeamComposer({
 	model,
 	actions,
 	workSurface,
+	focusRequest,
 }: {
 	readonly model: TeamComposerViewModel;
 	readonly actions: TeamChatActions;
 	readonly workSurface: WorkSurfaceScope | null;
+	readonly focusRequest: number;
 }): JSX.Element {
 	return (
 		<TeamComposerConnector
@@ -100,6 +117,7 @@ const TeamComposer = memo(function TeamComposer({
 			actions={actions}
 			workSurface={workSurface}
 			contentWidth="message"
+			focusRequest={focusRequest}
 		/>
 	);
 });
@@ -117,7 +135,44 @@ export function TeamChatView({
 		() => model.workspace ?? createActivityWorkspace(`agent-team:${model.feedKey}`, null),
 		[model.feedKey, model.workspace],
 	);
+	// 与单会话一样，消息文字右键菜单需要批注能力（「问问 AI」）。团队的时间线住在
+	// 协调会话里，按它的 Runtime / 路径归属。
+	const annotationSession = useMemo<AnnotationSessionRef | undefined>(
+		() =>
+			model.coordinationRuntimeId && model.coordinationSessionPath
+				? { runtimeId: model.coordinationRuntimeId, sessionPath: model.coordinationSessionPath }
+				: undefined,
+		[model.coordinationRuntimeId, model.coordinationSessionPath],
+	);
 	const activity = useMemo(() => ({ pluginScenario: model.pluginScenario }), [model.pluginScenario]);
+	// 输入框的聚焦请求：文本选择菜单把内容送进草稿后，光标要落在输入框里。
+	const [focusRequest, setFocusRequest] = useState(0);
+	const insertIntoDraft = useCallback(
+		(text: string) => {
+			actions.setDraft(text);
+			setFocusRequest((current) => current + 1);
+		},
+		[actions],
+	);
+	// 命令对象保持稳定身份：能力一变，消息行就会整列重渲染。
+	// 写入放在 effect 里而不是渲染期间：并发渲染下渲染可能被丢弃，ref 不能指向未提交的 actions。
+	const commandHost = useMemo<TeamMessageCommandHost>(
+		() => ({
+			beginEdit: actions.beginEdit,
+			deleteMessage: actions.deleteTeamMessage,
+			forkAtMessage: actions.forkTeamMessage,
+		}),
+		[actions.beginEdit, actions.deleteTeamMessage, actions.forkTeamMessage],
+	);
+	const commandHostRef = useRef<TeamMessageCommandHost>(commandHost);
+	useEffect(() => {
+		commandHostRef.current = commandHost;
+	}, [commandHost]);
+	const commands = useMemo(() => createTeamUserMessageCommands(commandHostRef), []);
+	const capabilities = useMemo<ConversationCapabilities>(
+		() => ({ userMessageCommands: commands }),
+		[commands],
+	);
 	const composerModel = useMemo<TeamComposerViewModel>(
 		() => ({
 			teamId: model.teamId,
@@ -142,6 +197,8 @@ export function TeamChatView({
 			runtimeSessionIds: model.runtimeSessionIds,
 			status: model.status,
 			workspace,
+			...(model.pendingEdit ? { pendingEdit: model.pendingEdit } : {}),
+			...(model.coordinationRuntimeId ? { coordinationRuntimeId: model.coordinationRuntimeId } : {}),
 		}),
 		[
 			model.teamId,
@@ -162,6 +219,8 @@ export function TeamChatView({
 			model.memberRuntimeIds,
 			model.members,
 			model.modelKey,
+			model.pendingEdit,
+			model.coordinationRuntimeId,
 			model.reasoning,
 			model.runtimeSessionIds,
 			model.status,
@@ -184,7 +243,7 @@ export function TeamChatView({
 					onBackToTeam={onBackToTeam}
 					onOpenSettings={onOpenSettings}
 				/>
-		}
+			}
 		>
 			<TeamTimelinePane
 				messages={model.feedItems}
@@ -194,10 +253,18 @@ export function TeamChatView({
 				members={model.members}
 				pendingLabel={model.pendingLabel}
 				onOpenMember={onOpenMember}
+				onInsertText={insertIntoDraft}
+				capabilities={capabilities}
+				annotationSession={annotationSession}
 			/>
 			{model.memberViewId ? null : (
 				<ChatComposer>
-					<TeamComposer model={composerModel} actions={actions} workSurface={workSurface} />
+					<TeamComposer
+						model={composerModel}
+						actions={actions}
+						workSurface={workSurface}
+						focusRequest={focusRequest}
+					/>
 				</ChatComposer>
 			)}
 		</DefaultChatView>

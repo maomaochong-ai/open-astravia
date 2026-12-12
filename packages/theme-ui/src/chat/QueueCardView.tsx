@@ -18,6 +18,8 @@ export interface QueueCardViewLabels {
 	delete: string;
 	/** 把这条排队消息立即注入当前回合（steer），不打断正在跑的回答。 */
 	guide: string;
+	/** 此刻不能立即发送 / 引导时的说明（压缩进行中、位于压缩屏障之后等）。 */
+	blocked: string;
 }
 
 /** abort/error 后队列暂停时的提示条：说明原因并提供「继续发送」入口。 */
@@ -91,6 +93,7 @@ export function QueueCardView({
 						editTitle={labels.edit}
 						deleteTitle={labels.delete}
 						guideTitle={labels.guide}
+						blockedTitle={labels.blocked}
 						onSendNow={onSendNow}
 						onRemove={onRemove}
 						onEdit={onEdit}
@@ -108,6 +111,7 @@ function QueueItemRow({
 	editTitle,
 	deleteTitle,
 	guideTitle,
+	blockedTitle,
 	onSendNow,
 	onRemove,
 	onEdit,
@@ -118,6 +122,7 @@ function QueueItemRow({
 	editTitle: string;
 	deleteTitle: string;
 	guideTitle: string;
+	blockedTitle: string;
 	onSendNow: (id: string) => void;
 	onRemove: (id: string) => void;
 	onEdit: (id: string) => void;
@@ -154,36 +159,34 @@ function QueueItemRow({
 				) : null}
 				<span className="truncate">{item.displayText}</span>
 			</div>
+			{/* 四个槽位始终在位：压缩屏障之后、或压缩正在执行时按钮改为禁用并说明原因，
+			    而不是消失——否则同一行会突然少两颗图标，看起来像功能丢了。
+			    引导与「立即发送」同一道闸：把消息插进当前回合会绕过屏障建立的顺序，内核也会以 missing 回绝。 */}
 			<ButtonGroup blur={false} shape="square" variant="flat" className="shrink-0">
-				{canSendNow ? (
-					<ButtonGroupItem
-						title={sendNowTitle}
-						aria-label={sendNowTitle}
-						icon={<span className="icon-[solar--arrow-up-linear] size-3.5" aria-hidden="true" />}
-						className="size-6 hover:text-primary"
-						onClick={() => onSendNow(item.id)}
-					/>
-				) : null}
-				{/* 引导与「立即发送」同一道闸：压缩屏障之后、或压缩正在执行时，把消息插进当前回合
-				    会绕过屏障建立的顺序，内核也会以 missing 回绝——所以按钮不出现，而不是点了没反应。 */}
-				{canSendNow ? (
-					<ButtonGroupItem
-						title={guideTitle}
-						aria-label={guideTitle}
-						icon={<span className="icon-[solar--routing-2-linear] size-3.5" aria-hidden="true" />}
-						className="size-6 hover:text-primary"
-						onClick={() => onGuide(item.id)}
-					/>
-				) : null}
-				{isCompaction ? null : (
-					<ButtonGroupItem
-						title={editTitle}
-						aria-label={editTitle}
-						icon={<span className="icon-[solar--pen-2-linear] size-3.5" aria-hidden="true" />}
-						className="size-6"
-						onClick={() => onEdit(item.id)}
-					/>
-				)}
+				<ButtonGroupItem
+					title={canSendNow ? sendNowTitle : blockedTitle}
+					aria-label={canSendNow ? sendNowTitle : blockedTitle}
+					disabled={!canSendNow}
+					icon={<span className="icon-[solar--arrow-up-linear] size-3.5" aria-hidden="true" />}
+					className="size-6 hover:text-primary"
+					onClick={() => onSendNow(item.id)}
+				/>
+				<ButtonGroupItem
+					title={canSendNow ? guideTitle : blockedTitle}
+					aria-label={canSendNow ? guideTitle : blockedTitle}
+					disabled={!canSendNow}
+					icon={<span className="icon-[solar--routing-2-linear] size-3.5" aria-hidden="true" />}
+					className="size-6 hover:text-primary"
+					onClick={() => onGuide(item.id)}
+				/>
+				<ButtonGroupItem
+					title={isCompaction ? blockedTitle : editTitle}
+					aria-label={isCompaction ? blockedTitle : editTitle}
+					disabled={isCompaction}
+					icon={<span className="icon-[solar--pen-2-linear] size-3.5" aria-hidden="true" />}
+					className="size-6"
+					onClick={() => onEdit(item.id)}
+				/>
 				<ButtonGroupItem
 					title={deleteTitle}
 					aria-label={deleteTitle}

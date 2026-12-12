@@ -23,13 +23,22 @@ import {
 } from "@shared/lib/input-tokens";
 import { persistBase64Images } from "@shared/lib/persist-input-images";
 import { pathBasename } from "@shared/lib/utils";
-import { type ChatConversationItem, reasoningByModelAtom, selectedModelAtom } from "@shared/store/atoms";
+import {
+	type ChatConversationItem,
+	openSessionFnRef,
+	reasoningByModelAtom,
+	selectedModelAtom,
+	type TeamPendingEdit,
+	teamCommandStateAtom,
+	teamPendingEditAtom,
+} from "@shared/store/atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { assignWorkspaceAtom, PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveSessionContextComposition } from "../../services/context-composition-cache";
+import { rewindForMessageEdit } from "../../services/message-edit";
 import {
 	createReservedTeamChatSession,
 	createTeamChatSession,
@@ -49,6 +58,7 @@ import {
 	writeTeamHistory,
 	writeTeamMemberMentions,
 } from "./team-input-workset";
+import { enqueueTeamOutbox, removeTeamOutboxEntry, shouldQueueTeamSend, takeTeamOutboxHead } from "./team-send-queue";
 import {
 	claimTeamSessionHandoff,
 	clearTeamSessionHandoff,
@@ -68,6 +78,7 @@ import {
 	type TeamChatStatus,
 	type TeamChatViewModel,
 	type TeamDisplayError,
+	type TeamOutboxSend,
 	type TeamPendingRequest,
 	type TeamStreamState,
 	updateScopedTeamDraft,
@@ -177,8 +188,26 @@ export function useTeamChatModel(
 	// request's pending state or flip the composer back to ready prematurely.
 	const inFlightRequestIds = useRef(new Set<string>());
 	const pendingRef = useRef<TeamPendingRequest | undefined>(undefined);
+	// 团队自己的发送队列：与普通会话一致，忙碌时的消息进这里，等空闲了按序发出。
+	// 不存在团队会话文档里（普通会话的 kernel 队列同样只活在内存里）。
+	const [outbox, setOutbox] = useState<readonly TeamOutboxSend[]>([]);
+	const outboxRef = useRef<readonly TeamOutboxSend[]>([]);
+	outboxRef.current = outbox;
 	const streamsRef = useRef<TeamStreamState>({});
 	pendingRef.current = pending;
+	const setTeamPendingEdit = useSetAtom(teamPendingEditAtom);
+	const setTeamCommandState = useSetAtom(teamCommandStateAtom);
+	const teamPendingEditRef = useRef<TeamPendingEdit | null>(null);
+	const abortRef = useRef<() => Promise<void>>(async () => undefined);
+	const [pendingEdit, setPendingEditState] = useState<TeamPendingEdit | null>(null);
+	const applyPendingEdit = useCallback(
+		(next: TeamPendingEdit | null) => {
+			teamPendingEditRef.current = next;
+			setPendingEditState(next);
+			setTeamPendingEdit((current) => (current === next ? current : next));
+		},
+		[setTeamPendingEdit],
+	);
 	const routeHandoff = preferredSessionId ? peekTeamSessionHandoff(preferredSessionId) : undefined;
 	// 发往会话创建的是原始文档；本地化后的只用于渲染。
 	const handoffDocument = routeHandoff?.document ?? document;
@@ -225,6 +254,66 @@ export function useTeamChatModel(
 		},
 		[draftScope, updateAttachments, updateDraft, setMemberMentionsByTeam],
 	);
+
+	/** 历史被改写后从主进程重拉一份快照：团队时间线只认快照里的协调会话。 */
+	const reloadSnapshot = useCallback(async () => {
+		const current = sessionRef.current;
+		if (!current) return;
+		const next = await window.astravia.agentTeams.getSession(current.id);
+		snapshotRef.current = next;
+		setSnapshot(next);
+		setSessions((sessions) => withTeamChatSnapshot(sessions, next));
+	}, []);
+	const beginEdit = useCallback(
+		(input: {
+			readonly entryId: string;
+			readonly mode: "replace" | "branch";
+			readonly text: string;
+			readonly attachments: readonly { readonly kind: "file" | "directory" | "image"; readonly path: string }[];
+		}) => {
+			const current = sessionRef.current;
+			if (!current) return;
+			// 与普通会话一致：点编辑只把内容装回输入框，历史改写留到发送时。
+			applyPendingEdit({ sessionId: current.id, entryId: input.entryId, mode: input.mode });
+			setDraft(input.text);
+			updateAttachments(() =>
+				input.attachments.map((attachment) => ({
+					path: attachment.path,
+					name: pathBasename(attachment.path),
+					kind: attachment.kind === "image" ? ("image" as const) : ("file" as const),
+				})),
+			);
+		},
+		[applyPendingEdit, setDraft, updateAttachments],
+	);
+	const cancelEdit = useCallback(() => applyPendingEdit(null), [applyPendingEdit]);
+	const deleteMessage = useCallback(
+		async (entryId: string) => {
+			const current = sessionRef.current;
+			const runtimeSessionId = current?.coordinationRuntime?.sessionId;
+			if (!current || !runtimeSessionId) return;
+			try {
+				if (pendingRef.current || inFlightRequestIds.current.size > 0) await abortRef.current();
+				await window.astravia.session.deleteMessage(runtimeSessionId, entryId);
+				if (teamPendingEditRef.current?.entryId === entryId) applyPendingEdit(null);
+				await reloadSnapshot();
+			} catch (cause) {
+				setError({ message: errorMessage(cause) });
+			}
+		},
+		[applyPendingEdit, reloadSnapshot],
+	);
+	const forkAtMessage = useCallback(async (entryId: string) => {
+		const current = sessionRef.current;
+		const runtimeSessionId = current?.coordinationRuntime?.sessionId;
+		if (!current || !runtimeSessionId) return;
+		try {
+			const { path } = await window.astravia.session.forkSession(runtimeSessionId, entryId);
+			await openSessionFnRef.current?.(current.cwd, path);
+		} catch (cause) {
+			setError({ message: errorMessage(cause) });
+		}
+	}, []);
 
 	const team = useMemo(
 		() => displayDocument?.teams.find((candidate) => candidate.id === teamId),
@@ -606,19 +695,33 @@ export function useTeamChatModel(
 		return leaderRuntimeId ? compactingByRuntime[leaderRuntimeId] === true : false;
 	}, [activeContextRuntimeId, compactingByRuntime, memberRuntimeIds, session?.leaderMemberId]);
 
+	// 性能：`streams` 每个 token 增量都会换新对象。直接把它放进 members 的依赖会让
+	// 成员胶囊条与输入框（它们读 members）在每次流式刷新时重建——团队会话里这能达到
+	// 每秒十次。真正影响成员展示的只有「谁正在工作」这个集合，所以把依赖收敛成它的
+	// 稳定签名，流式正文变化不再冒泡到成员列表。
+	const workingAuthorsKey = useMemo(() => {
+		const authors = new Set<string>();
+		for (const turn of Object.values(streams)) {
+			if (turn.message.phase === "streaming") authors.add(turn.message.authorId);
+		}
+		return [...authors].sort().join("\u0000");
+	}, [streams]);
+	const durableWorkingKey = (snapshot?.display?.workingMemberIds ?? []).join("\u0000");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: streams 只通过 workingAuthorsKey 参与，避免每个 token 重建成员
 	const members = useMemo(
 		() =>
 			resolveTeamMembers(
 				displayDocument,
 				team,
 				selectedMemberIds,
-				streams,
+				// 只把仍在 streaming 的行交给解析器，其余信息由签名已经覆盖。
+				Object.fromEntries(Object.entries(streams).filter(([, turn]) => turn.message.phase === "streaming")),
 				(profileId, fallbackHandle) => {
 					const profile = displayDocument?.agents.find((candidate) => candidate.id === profileId);
 					return profile ? agentDisplayName(profile, t) : fallbackHandle;
 				},
 				failedMemberIds,
-				snapshot?.display?.workingMemberIds ?? [],
+				durableWorkingKey ? durableWorkingKey.split("\u0000") : [],
 				resolveAvatar,
 			),
 		[
@@ -626,8 +729,8 @@ export function useTeamChatModel(
 			failedMemberIds,
 			resolveAvatar,
 			selectedMemberIds,
-			snapshot?.display?.workingMemberIds,
-			streams,
+			durableWorkingKey,
+			workingAuthorsKey,
 			t,
 			team,
 		],
@@ -720,29 +823,38 @@ export function useTeamChatModel(
 		async (
 			handoffOrBehavior?: TeamSessionSendHandoff | "steer" | "followUp",
 			explicitBehavior?: "steer" | "followUp",
+			/** 排队出队时传入的那一条：与 handoff 同形，但不再是「新会话交接」。 */
+			override?: TeamOutboxSend,
 		) => {
 			const handoff = typeof handoffOrBehavior === "string" ? undefined : handoffOrBehavior;
 			const streamingBehavior = typeof handoffOrBehavior === "string" ? handoffOrBehavior : explicitBehavior;
 			const activeHandoff =
 				handoff ?? (!session && preferredSessionId ? claimTeamSessionHandoff(preferredSessionId) : undefined);
-			const draftText = (activeHandoff?.text ?? draft).trim();
+			const draftText = (override?.text ?? activeHandoff?.text ?? draft).trim();
+			// 出队的那一条带自己的附件：只看得见当前草稿的附件数，会把「只有图片的排队消息」
+			// 当成空输入丢掉。
+			const availableAttachmentCount = override
+				? override.promptAttachments.length
+				: (activeHandoff?.attachments.length ?? attachments.length);
 			const attempt = {
 				teamId,
 				teamSessionId: session?.id,
 				draftLength: draftText.length,
-				attachmentCount: activeHandoff?.attachments.length ?? attachments.length,
+				attachmentCount: availableAttachmentCount,
 				pendingRequestId: pendingRef.current?.requestId,
 			};
 			console.info("[agent-team] send attempted", attempt);
-			// 上一轮还没结束时仍要能发出去：和普通会话一样交给 kernel 排队（followUp），
-			// 而不是静默丢弃。以前这里直接把消息吞掉，界面表现就是「点发送没反应」。
-			const queueBehindInFlight = inFlightRequestIds.current.size > 0 && streamingBehavior !== "steer";
-			const effectiveBehavior: "steer" | "followUp" | undefined =
-				streamingBehavior ?? (queueBehindInFlight ? "followUp" : undefined);
-			if (
-				(!session && !createNewSession && !activeHandoff) ||
-				(!draftText && (activeHandoff?.attachments.length ?? attachments.length) === 0)
-			) {
+			// 上一轮还没时也要能发出去，并且和普通会话一样**先进队列**：以前这里直接调
+			// IPC 以 followUp 发出，看起来就是「没排队、直接发出去」，抽屉里也永远空。
+			const shouldQueue =
+				!override &&
+				shouldQueueTeamSend({
+					status,
+					hasInFlightSend: inFlightRequestIds.current.size > 0,
+					...(streamingBehavior ? { behavior: streamingBehavior } : {}),
+					hasSession: Boolean(session || createNewSession || preferredSessionId),
+				});
+			if ((!session && !createNewSession && !activeHandoff) || (!draftText && availableAttachmentCount === 0)) {
 				console.info("[agent-team] send ignored", {
 					...attempt,
 					reason: !session && !createNewSession && !activeHandoff ? "session-unavailable" : "empty-input",
@@ -750,23 +862,29 @@ export function useTeamChatModel(
 				return;
 			}
 			const text = draftText;
-			const requestId = activeHandoff?.requestId ?? crypto.randomUUID();
-			const sentAttachments = activeHandoff
-				? activeHandoff.attachments.map((attachment) => ({
-						path: attachment.path,
-						name: pathBasename(attachment.path),
-						kind: attachment.kind === "image" ? ("image" as const) : ("file" as const),
-					}))
-				: attachments;
-			const sentMemberMentions = projectMemberMentionsToTrimmedText(
-				activeHandoff?.text ?? draft,
-				text,
-				activeHandoff?.memberMentions ?? memberMentions,
-			);
+			const requestId = override?.requestId ?? activeHandoff?.requestId ?? crypto.randomUUID();
+			const sentAttachments = override
+				? override.attachments
+				: activeHandoff
+					? activeHandoff.attachments.map((attachment) => ({
+							path: attachment.path,
+							name: pathBasename(attachment.path),
+							kind: attachment.kind === "image" ? ("image" as const) : ("file" as const),
+						}))
+					: attachments;
+			const sentMemberMentions = override
+				? override.memberMentions
+				: projectMemberMentionsToTrimmedText(
+						activeHandoff?.text ?? draft,
+						text,
+						activeHandoff?.memberMentions ?? memberMentions,
+					);
 			const targetMemberIds = [...new Set(sentMemberMentions.map((mention) => mention.participantId))];
-			const promptAttachments = activeHandoff?.attachments ?? attachments.map(toPromptAttachment);
-			const requestModelKey = activeHandoff?.modelKey ?? effectiveModelKey;
-			const requestReasoning = activeHandoff?.reasoning ?? effectiveReasoning;
+			const promptAttachments = override
+				? override.promptAttachments
+				: (activeHandoff?.attachments ?? attachments.map(toPromptAttachment));
+			const requestModelKey = override?.modelKey ?? activeHandoff?.modelKey ?? effectiveModelKey;
+			const requestReasoning = override?.reasoning ?? activeHandoff?.reasoning ?? effectiveReasoning;
 			const nextPending = {
 				requestId,
 				text,
@@ -777,39 +895,26 @@ export function useTeamChatModel(
 				leaderMemberId: session?.leaderMemberId ?? team?.leaderMemberId ?? "leader",
 				timestamp: activeHandoff?.timestamp ?? Date.now(),
 			};
-			if (queueBehindInFlight) {
-				// 上一轮还没结束：这条消息以 followUp 直接发出去（kernel 排队），
-				// 但**不**接管当前 pending —— 界面继续显示上一轮，等它结束后按顺序执行。
-				// 以前这里直接把消息吞掉，界面表现就是「点发送没反应」。
+			if (shouldQueue) {
+				// 与普通会话同一个语义：忙碌时这条消息进队列（抽屉里看得到、可立即发送、可
+				// 撤回到输入框），而不是开一轮新的团队请求。
+				setOutbox((current) =>
+					enqueueTeamOutbox(current, {
+						requestId,
+						text,
+						displayText: draftText,
+						attachments: sentAttachments,
+						promptAttachments,
+						memberMentions: sentMemberMentions,
+						targetMemberIds,
+						...(requestModelKey ? { modelKey: requestModelKey } : {}),
+						...(requestReasoning ? { reasoning: requestReasoning } : {}),
+					}),
+				);
 				updateDraft("");
 				draftRef.current = "";
 				setMemberMentionsByTeam((current) => ({ ...current, [draftScope]: [] }));
 				updateAttachments(() => []);
-				void window.astravia.agentTeams
-					.sendMessage((session ?? { id: "" }).id, {
-						requestId,
-						text,
-						memberMentions: sentMemberMentions,
-						targetMemberIds,
-						...(promptAttachments.length ? { attachments: promptAttachments } : {}),
-						...(requestModelKey ? { modelKey: requestModelKey } : {}),
-						...(requestReasoning ? { reasoning: requestReasoning } : {}),
-						streamingBehavior: "followUp",
-					})
-					.then((queuedSnapshot) => {
-						// 采纳排队后的快照，排队中的消息才会出现在时间线上。
-						queueMicrotask(() => {
-							const current = snapshotRef.current;
-							const adopted = adoptTeamSessionSnapshot(current, queuedSnapshot);
-							if (!adopted) return;
-							snapshotRef.current = adopted;
-							setSnapshot(adopted);
-							setSessions((sessions) => withTeamChatSnapshot(sessions, adopted));
-						});
-					})
-					.catch((error: unknown) => {
-						setError({ message: errorMessage(error) });
-					});
 				return;
 			}
 			pendingRef.current = nextPending;
@@ -901,6 +1006,20 @@ export function useTeamChatModel(
 					setStatus("ready");
 					return;
 				}
+				// 编辑重发：先把协调会话回退到被编辑那条之前，再把新文本发出去。
+				// 与普通会话同一时机（发送时而非点编辑时），取消编辑不会动历史。
+				const edit = teamPendingEditRef.current;
+				const coordinationRuntimeId = readySession.coordinationRuntime?.sessionId;
+				if (edit && edit.sessionId === readySession.id && coordinationRuntimeId) {
+					try {
+						await rewindForMessageEdit(window.astravia.session, coordinationRuntimeId, edit);
+						applyPendingEdit(null);
+						await reloadSnapshot();
+					} catch (cause) {
+						setError({ message: errorMessage(cause), turnId: requestId });
+						throw cause;
+					}
+				}
 				console.info("[agent-team] send-message IPC started", {
 					teamSessionId: readySession.id,
 					requestId,
@@ -914,7 +1033,7 @@ export function useTeamChatModel(
 					...(promptAttachments.length ? { attachments: promptAttachments } : {}),
 					...(requestModelKey ? { modelKey: requestModelKey } : {}),
 					...(requestReasoning ? { reasoning: requestReasoning } : {}),
-					...(effectiveBehavior ? { streamingBehavior: effectiveBehavior } : {}),
+					...(streamingBehavior ? { streamingBehavior } : {}),
 				});
 				// 发送返回的快照也可能带着旧会话文档（发送期间用户换过模型）：只采纳它更新的部分。
 				setSnapshot((current) => adoptTeamSessionSnapshot(current, next) ?? current);
@@ -1001,6 +1120,9 @@ export function useTeamChatModel(
 			sessions,
 			setHistoryByTeam,
 			setMemberMentionsByTeam,
+			applyPendingEdit,
+			reloadSnapshot,
+			status,
 		],
 	);
 
@@ -1010,6 +1132,39 @@ export function useTeamChatModel(
 		if (!handoff) return;
 		void send(handoff);
 	}, [createNewSession, preferredSessionId, send]);
+
+	// 空闲下来就把队首发出去：与普通会话的队列一样，按到达顺序、一次一条。
+	useEffect(() => {
+		const head = outbox[0];
+		if (!head) return;
+		if (
+			shouldQueueTeamSend({
+				status,
+				hasInFlightSend: inFlightRequestIds.current.size > 0,
+				hasSession: Boolean(session || createNewSession || preferredSessionId),
+			})
+		)
+			return;
+		setOutbox((current) => takeTeamOutboxHead(current).rest);
+		void send(undefined, undefined, head);
+	}, [createNewSession, outbox, preferredSessionId, send, session, status]);
+
+	const sendQueuedNow = useCallback(
+		async (requestId: string) => {
+			const entry = outboxRef.current.find((item) => item.requestId === requestId);
+			if (!entry) return;
+			setOutbox((current) => removeTeamOutboxEntry(current, requestId));
+			await send(undefined, undefined, entry);
+		},
+		[send],
+	);
+
+	const recallQueuedSend = useCallback((requestId: string): TeamOutboxSend | undefined => {
+		const entry = outboxRef.current.find((item) => item.requestId === requestId);
+		if (!entry) return undefined;
+		setOutbox((current) => removeTeamOutboxEntry(current, requestId));
+		return entry;
+	}, []);
 
 	// 终止是最高优先级动作：无论本地是否还持有在飞的 send 请求（leader 的 IPC 早已
 	// 返回，成员任务仍在跑），都必须发出终止并立刻解锁输入。本地状态不等流事件回灌。
@@ -1041,6 +1196,22 @@ export function useTeamChatModel(
 			setStatus("error");
 		}
 	}, []);
+	abortRef.current = abort;
+
+	// 行内动作按钮读这个 atom：它跟着流式状态变化，而消息行本身按 item 身份 memo。
+	useEffect(() => {
+		setTeamCommandState({
+			sessionId: session?.id ?? null,
+			isStreaming: status === "sending" || status === "streaming" || status === "cancelling",
+			editorEnabled: Boolean(session || createNewSession || preferredSessionId) && !memberViewId,
+		});
+	}, [createNewSession, memberViewId, preferredSessionId, session, setTeamCommandState, status]);
+	// 换会话/换成员视图时待编辑状态属于上一条时间线，不能带过去。
+	const shownSessionId = session?.id ?? null;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: memberViewId 属于同一条时间线的身份，变化时同样要清掉待编辑
+	useEffect(() => {
+		applyPendingEdit(null);
+	}, [applyPendingEdit, shownSessionId, memberViewId]);
 
 	const labels = useMemo(
 		() => ({
@@ -1128,6 +1299,16 @@ export function useTeamChatModel(
 			...(effectiveReasoning ? { reasoning: effectiveReasoning } : {}),
 			sessions: sessionOptions,
 			sessionActionsDisabled: status === "loading" || Boolean(visiblePending),
+			...(pendingEdit && pendingEdit.sessionId === session?.id
+				? { pendingEdit: { entryId: pendingEdit.entryId, mode: pendingEdit.mode } }
+				: {}),
+			...(session?.coordinationRuntime?.sessionId
+				? { coordinationRuntimeId: session.coordinationRuntime.sessionId }
+				: {}),
+			...(session?.coordinationRuntime?.sessionPath
+				? { coordinationSessionPath: session.coordinationRuntime.sessionPath }
+				: {}),
+			...(outbox.length > 0 ? { queuedSends: outbox } : {}),
 			labels,
 		}),
 		[
@@ -1160,8 +1341,11 @@ export function useTeamChatModel(
 			createNewSession,
 			snapshot?.display?.executionMode,
 			visiblePending,
+			outbox,
+			outbox.length,
 			runtimeSessionIds,
 			workspace,
+			pendingEdit,
 		],
 	);
 	const actions = useMemo<TeamChatActions>(
@@ -1178,6 +1362,12 @@ export function useTeamChatModel(
 			selectModel,
 			selectReasoning,
 			setExecutionMode,
+			beginEdit,
+			cancelEdit,
+			deleteTeamMessage: deleteMessage,
+			forkTeamMessage: forkAtMessage,
+			sendQueuedNow,
+			recallQueuedSend,
 		}),
 		[
 			setDraft,
@@ -1186,12 +1376,18 @@ export function useTeamChatModel(
 			removeAttachment,
 			addAttachments,
 			send,
+			sendQueuedNow,
+			recallQueuedSend,
 			abort,
 			createSession,
 			openSession,
 			selectModel,
 			selectReasoning,
 			setExecutionMode,
+			beginEdit,
+			cancelEdit,
+			deleteMessage,
+			forkAtMessage,
 		],
 	);
 

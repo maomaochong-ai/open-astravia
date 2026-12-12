@@ -463,17 +463,20 @@ export function ModelSelectorView({
 										favoriteKeys={favorites}
 										searchQuery={searchQuery}
 										{...(initialProviderId ? { initialProviderId } : {})}
-										emptyOption={
-											emptyOption
-												? {
-														label: emptyOption.label,
-														onSelect: () => {
-															emptyOption.onSelect();
-															handleOpenChange(false);
-														},
-													}
-												: undefined
-										}
+									emptyOption={
+										emptyOption
+											? {
+												label: emptyOption.label,
+												onSelect: () => {
+													emptyOption.onSelect();
+													// 与上游一致：选择「跟随会话默认」也要尊重「选完不关菜单」，
+													// 否则给成员恢复继承时会直接把面板收回去。
+													if (keepOpenOnSelect) return;
+													handleOpenChange(false);
+												},
+											}
+											: undefined
+									}
 										classNames={panelClassNames}
 										onSelectModel={handleModelSelect}
 										onSelectReasoning={(level) => {

@@ -12,6 +12,7 @@ const LABELS: QueueCardViewLabels = {
 	edit: "edit",
 	delete: "delete",
 	guide: "guide",
+	blocked: "blocked",
 };
 
 let container: HTMLDivElement;
@@ -61,24 +62,31 @@ describe("QueueCardView", () => {
 		}
 	});
 
-	it("puts the guide action immediately left of edit, and omits both on a compaction barrier", () => {
+	it("puts the guide action immediately left of edit, and disables both on a compaction barrier", () => {
 		// 引导是对「这条消息」的动作，必须贴着撤回，而不是另起一个工具栏按钮。
 		act(() => mount([{ id: "q1", displayText: "first queued message" }]));
 
 		const guide = buttonByLabel(LABELS.guide);
 		expect(guide.nextElementSibling).toBe(buttonByLabel(LABELS.edit));
 
+		// 压缩屏障行没有「撤回 / 引导 / 立即发送」的语义，但槽位仍然在位（禁用），
+		// 这样同一行不会突然少两颗图标。
 		act(() => mount([{ id: "c1", displayText: "compaction", kind: "context_compaction" }]));
-		expect(container.querySelector(`button[aria-label="${LABELS.guide}"]`)).toBeNull();
-		expect(container.querySelector(`button[aria-label="${LABELS.edit}"]`)).toBeNull();
+		expect(container.querySelectorAll('[data-slot="button-group-item"]')).toHaveLength(4);
+		expect(buttonByLabel(LABELS.blocked).disabled).toBe(true);
+		expect(buttonByLabel(LABELS.delete).disabled).toBe(false);
 	});
 
-	it("hides guide behind a compaction barrier instead of leaving a button that does nothing", () => {
+	it("keeps the guide slot and disables it behind a compaction barrier", () => {
 		// 屏障之后的条目被插进当前回合会绕过它建立的顺序，内核也会以 missing 回绝；
-		// 所以引导与「立即发送」用同一道闸，宁可不出按钮。
+		// 引导与「立即发送」共用同一道闸，但按钮不消失——只会禁用并说明原因，
+		// 否则队列行会从 4 颗图标缩成 2 颗，看起来像功能丢了。
 		act(() => mount([{ id: "q1", displayText: "blocked", canSendNow: false }]));
 
-		expect(container.querySelector(`button[aria-label="${LABELS.guide}"]`)).toBeNull();
+		expect(container.querySelectorAll('[data-slot="button-group-item"]')).toHaveLength(4);
+		expect(buttonByLabel(LABELS.blocked).disabled).toBe(true);
+		expect(buttonByLabel(LABELS.edit).disabled).toBe(false);
+		expect(buttonByLabel(LABELS.delete).disabled).toBe(false);
 	});
 
 	it("keeps the three row actions on one spacing rhythm", () => {

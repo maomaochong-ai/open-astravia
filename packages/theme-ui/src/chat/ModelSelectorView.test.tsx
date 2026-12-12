@@ -242,3 +242,102 @@ describe("模型选择面板的外观与底栏", () => {
 		expect(document.querySelector("[data-model-selector-footer]")).toBeNull();
 	});
 });
+
+/**
+ * 团队会话的「给谁选」栏：两件事都曾看着正常、实际不生效。
+ *
+ * 一是成员当前用的模型只写在 title 里，应用完左栏看不出变化；
+ * 二是选中模型后面板跟着收起，用户得重新点开才能给下一位成员指定。
+ */
+describe("团队「给谁选」左栏与选中后保持打开", () => {
+	beforeEach(() => {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+	});
+
+	afterEach(() => {
+		act(() => root.unmount());
+		container.remove();
+		document.body.replaceChildren();
+	});
+
+	type TargetOverrides = { readonly memberDetail?: string };
+
+	function targets(overrides: TargetOverrides = {}) {
+		return {
+			label: "给谁选",
+			activeId: "member-1",
+			onSelect: () => undefined,
+			sections: [
+				{
+					id: "default",
+					items: [{ id: "default", label: "会话默认", detail: "Model 0" }],
+				},
+				{
+					id: "members",
+					label: "成员",
+					items: [
+						{
+							id: "member-1",
+							label: "研究员",
+							detail: overrides.memberDetail ?? "跟随会话默认",
+						},
+					],
+				},
+			],
+		};
+	}
+
+	function renderWithTargets(extra: Partial<Parameters<typeof renderView>[0]> = {}): void {
+		renderView({ targets: targets(), ...extra });
+	}
+
+	it("成员那一行直接显示它当前用的模型，而不只是悬停提示", () => {
+		renderWithTargets();
+
+		const row = document.querySelector<HTMLElement>("[data-target-id='member-1']");
+		expect(row?.textContent).toContain("研究员");
+		// 可见的第二行：只放进 title 时 textContent 里不会有它。
+		expect(row?.textContent).toContain("跟随会话默认");
+	});
+
+	it("成员模型改变后左栏那一行跟着换成新模型", () => {
+		renderWithTargets();
+
+		act(() => {
+			root.render(
+				<ModelSelectorView
+					open
+					selectedModel={SELECTED_KEY}
+					selectedOption={null}
+					menuLevels={[]}
+					groups={groups()}
+					labels={LABELS}
+					onModelSelect={() => undefined}
+					onReasoningSelect={() => undefined}
+					targets={targets({ memberDetail: "Opus" })}
+				/>,
+			);
+		});
+
+		expect(document.querySelector<HTMLElement>("[data-target-id='member-1']")?.textContent).toContain("Opus");
+	});
+
+	it("keepOpenOnSelect 下选中模型不收起面板，可以接着给下一位成员指定", () => {
+		const changes: boolean[] = [];
+		renderWithTargets({
+			keepOpenOnSelect: true,
+			onOpenChange: (next: boolean) => changes.push(next),
+		});
+
+		const row = document.querySelector<HTMLElement>("[data-model-key] button");
+		expect(row).not.toBeNull();
+		act(() => {
+			row?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		});
+
+		expect(changes).not.toContain(false);
+		expect(document.querySelector("[data-model-key]")).not.toBeNull();
+	});
+});

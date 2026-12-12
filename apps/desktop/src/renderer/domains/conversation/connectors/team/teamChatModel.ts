@@ -37,6 +37,24 @@ export interface TeamChatLabels {
 	readonly attachImage: string;
 }
 
+/** 团队发送队列里的一条：与 handoff 同形，但不再是「新会话交接」。 */
+export interface TeamOutboxSend {
+	readonly requestId: string;
+	readonly text: string;
+	readonly displayText: string;
+	readonly attachments: readonly TeamAttachmentViewModel[];
+	readonly promptAttachments: readonly PromptAttachmentRef[];
+	readonly memberMentions: readonly {
+		readonly participantId: string;
+		readonly handle: string;
+		readonly start: number;
+		readonly end: number;
+	}[];
+	readonly targetMemberIds: readonly string[];
+	readonly modelKey?: string;
+	readonly reasoning?: string;
+}
+
 export interface TeamChatViewModel {
 	readonly teamId: string;
 	readonly feedKey: string;
@@ -76,6 +94,14 @@ export interface TeamChatViewModel {
 	readonly sessionActionsDisabled: boolean;
 	readonly modelKey: string | null;
 	readonly reasoning?: string;
+	/** 正在输入框里编辑的用户消息；发送时改写历史。 */
+	readonly pendingEdit?: { readonly entryId: string; readonly mode: "replace" | "branch" };
+	/** 协调 Runtime：团队输入队列、用户消息编辑与批注都作用在它身上。 */
+	readonly coordinationRuntimeId?: string;
+	/** 协调会话的文件路径；批注按它归属。 */
+	readonly coordinationSessionPath?: string;
+	/** 排队中的发送（与普通会话同款抽屉）。 */
+	readonly queuedSends?: readonly TeamOutboxSend[];
 	readonly labels: TeamChatLabels;
 }
 
@@ -100,6 +126,10 @@ export type TeamComposerViewModel = Pick<
 	| "memberRuntimeIds"
 	| "members"
 	| "modelKey"
+	| "pendingEdit"
+	| "coordinationRuntimeId"
+	| "coordinationSessionPath"
+	| "queuedSends"
 	| "reasoning"
 	| "runtimeSessionIds"
 	| "status"
@@ -108,6 +138,9 @@ export type TeamComposerViewModel = Pick<
 
 export interface TeamChatActions {
 	readonly setDraft: (draft: string, segments?: readonly InputSegment[]) => void;
+	/** 忙碌时入队、空闲时直发；队列条目的立即发送与撤回见下。 */
+	readonly sendQueuedNow: (requestId: string) => Promise<void>;
+	readonly recallQueuedSend: (requestId: string) => TeamOutboxSend | undefined;
 	readonly selectFiles: () => Promise<void>;
 	readonly selectImages: () => Promise<void>;
 	readonly removeAttachment: (path: string) => void;
@@ -119,6 +152,16 @@ export interface TeamChatActions {
 	readonly selectModel: (modelKey: string, defaultReasoning?: string) => Promise<void>;
 	readonly selectReasoning: (reasoning: string) => Promise<void>;
 	readonly setExecutionMode?: (mode: SessionExecutionMode) => Promise<void>;
+	/** 把一条用户消息装回输入框，发送时按 mode 改写协调会话历史。 */
+	readonly beginEdit: (input: {
+		readonly entryId: string;
+		readonly mode: "replace" | "branch";
+		readonly text: string;
+		readonly attachments: readonly { readonly kind: "file" | "directory" | "image"; readonly path: string }[];
+	}) => void;
+	readonly cancelEdit: () => void;
+	readonly deleteTeamMessage: (entryId: string) => Promise<void>;
+	readonly forkTeamMessage: (entryId: string) => Promise<void>;
 }
 
 export function isTeamChatStreaming(model: Pick<TeamChatViewModel, "feedItems" | "memberViewId" | "status">): boolean {

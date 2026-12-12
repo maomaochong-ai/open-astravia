@@ -56,12 +56,18 @@ function actions(): TeamChatActions {
 		removeAttachment: vi.fn(),
 		addAttachments: vi.fn(),
 		send: vi.fn(async () => undefined),
+			sendQueuedNow: vi.fn(async () => undefined),
+			recallQueuedSend: vi.fn(),
 		abort: vi.fn(async () => undefined),
 		createSession: vi.fn(async () => undefined),
 		openSession: vi.fn(async () => undefined),
 		selectModel: vi.fn(async () => undefined),
 		selectReasoning: vi.fn(async () => undefined),
 		setExecutionMode: vi.fn(async () => undefined),
+		beginEdit: vi.fn(),
+		cancelEdit: vi.fn(),
+		deleteTeamMessage: vi.fn(async () => undefined),
+		forkTeamMessage: vi.fn(async () => undefined),
 	};
 }
 
@@ -265,3 +271,5 @@ describe("TeamComposerConnector", () => {
 		]);
 	});
 });
+
+

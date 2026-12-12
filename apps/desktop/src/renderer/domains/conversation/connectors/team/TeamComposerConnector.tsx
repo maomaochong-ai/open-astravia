@@ -1,20 +1,24 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
 import { ComposerPluginActions } from "../../components/input-bar/ComposerPluginActions";
 import { TeamModelSelector } from "./TeamModelSelector";
-import { type InputSegment, isImagePath, parseInputSegments } from "@shared/lib/input-tokens";
+import { type InputSegment, isImagePath, parseInputSegments, segmentsToText } from "@shared/lib/input-tokens";
+import { persistBase64Images } from "@shared/lib/persist-input-images";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
-import { pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
-import { useAtom, useSetAtom } from "jotai";
+import { appshotAttachmentAtom, browserCapturesAtom, pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { publishPluginTurnStart } from "@domains/plugins/runtime/plugin-host-bridge";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
+import { useTeamQueueSource } from "./useTeamQueueSource";
+import type { QueueRecallTarget } from "../../hooks/useQueueCardModel";
+import { ModelMenuFooterContext } from "../../components/input-bar/model-menu-footer-context";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { InputBar } from "../../components/InputBar";
 import { ContextRing } from "../../components/ContextRing";
 import type { AtPanelItem } from "../../components/AtPanel";
-import type { InputBarContentWidth, InputBarModel } from "../../components/input-bar/types";
+import type { InputBarContentWidth, InputBarDrawerItem, InputBarModel } from "../../components/input-bar/types";
 import { useInputBarContextMenuModel } from "../../components/input-bar/useInputBarContextMenuModel";
 import { useInputBarTriggerModel } from "../../components/input-bar/useInputBarTriggerModel";
 import { useSpeechInput } from "../../components/input-bar/useSpeechInput";
@@ -80,6 +84,7 @@ export function TeamComposerConnector({
 	workSurface,
 	onExpandedChange,
 	contentWidth = "compact",
+	focusRequest = 0,
 }: {
 	readonly model: TeamComposerViewModel;
 	readonly actions: TeamChatActions;
@@ -87,12 +92,16 @@ export function TeamComposerConnector({
 	readonly contentWidth?: InputBarContentWidth;
 	/** 命令区展开回调：新会话页据此淡出 hero，否则 hero（含装饰件）会压住向上生长的面板。 */
 	readonly onExpandedChange?: (expanded: boolean) => void;
+	/** 外部请求把焦点移回输入框（文本选择菜单插入后）。 */
+	readonly focusRequest?: number;
 }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const setFilePreview = useSetAtom(filePreviewAtom);
 	// 插件挂在输入框上的引用：团队会话与单专家共用同一个 atom，展示与摘除都得接上，
 	// 否则用户在落地区点了一下，输入框这边毫无反应。
 	const [promptAttachment, setPromptAttachment] = useAtom(promptAttachmentAtom);
+	const appshotAttachment = useAtomValue(appshotAttachmentAtom);
+	const browserCaptures = useAtomValue(browserCapturesAtom);
 	const setPluginConversation = useSetAtom(pluginConversationOverrideAtom);
 	const teamCwd = model.workspace?.cwd ?? null;
 	const teamSessionId = model.activeSessionId ?? null;
@@ -145,7 +154,7 @@ export function TeamComposerConnector({
 				: null,
 		canSend: model.canSend,
 		firstSuggestion: undefined,
-		focusInputRequest: 0,
+		focusInputRequest: focusRequest,
 		hasSession: model.editorEnabled,
 		isEmpty,
 		isStreaming,
@@ -232,8 +241,112 @@ export function TeamComposerConnector({
 		[model.attachments, t],
 	);
 	const bottomPanelPills = useBottomPanelPills(workSurface);
+	// 与普通会话同款的队列抽屉：镜像协调 Runtime 的 kernel 队列。
+	const queue = useTeamQueueSource(model.coordinationRuntimeId);
+	const queueRuntimeId = model.coordinationRuntimeId;
+	// 撤回落到团队自己的草稿（draftsByTeam），而不是全局输入框：团队会话不写 activeSession。
+	const teamModelRef = useRef(model);
+	teamModelRef.current = model;
+	const recallTarget = useMemo<QueueRecallTarget | undefined>(() => {
+		if (!queueRuntimeId) return undefined;
+		const scope = model.activeSessionId;
+		return {
+			hasDraft: () => {
+				const current = teamModelRef.current;
+				// 与单会话 composerHasDraft 同口径：文本、附件、插件粘贴件都算「已有内容」，
+				// 少算一种就会在撤回时静默覆盖用户正在写的东西。
+				return (
+					current.draft.trim().length > 0 ||
+					current.attachments.length > 0 ||
+					Boolean(promptAttachment) ||
+					Boolean(appshotAttachment) ||
+					browserCaptures.length > 0
+				);
+			},
+			applyDraft: (draft) => {
+				// 撤回期间切走会话：内容属于上一个会话的草稿桶，不能写进当前输入框。
+				if (teamModelRef.current.activeSessionId !== scope) return;
+				// 团队草稿里的图片是路径段：内联 base64 附件先落盘再并进段落，
+				// 否则带图的排队消息撤回后只剩文字（单会话走全局 atom，不会丢）。
+				const applyWithImages = (paths: readonly string[]): void => {
+					const segments = [
+						...draft.segments,
+						...paths.map((imagePath) => ({ kind: "image" as const, path: imagePath })),
+					];
+					actions.setDraft(segmentsToText(segments), segments);
+				};
+				if (draft.attachedImages.length === 0) {
+					applyWithImages([]);
+					return;
+				}
+				void persistBase64Images(
+					draft.attachedImages.map((image) => ({ data: image.data, mimeType: image.mimeType, name: image.name })),
+					model.activeSessionId,
+					// 内联 base64 图只可能来自剪贴板（拖放进来自带路径），所以照实记作 paste；
+					// 统计分析里没有「队列撤回」这个来源。
+					"paste",
+				).then(applyWithImages);
+			},
+		};
+	}, [
+		actions,
+		appshotAttachment,
+		browserCaptures,
+		model.activeSessionId,
+		promptAttachment,
+		queueRuntimeId,
+	]);
+	const handleSendQueued = useCallback(
+		(itemId: string) => {
+			if (!queueRuntimeId) return;
+			void window.astravia.session.sendQueuedMessageNow(queueRuntimeId, itemId).catch((cause: unknown) => {
+				console.warn("[agent-team] send queued message failed", { queueRuntimeId, itemId, cause });
+			});
+		},
+		[queueRuntimeId],
+	);
 
-	const detectDragKind = useCallback((event: DragEvent): DropDragKind | null => detectDropKind(readDropSnapshot(event)), []);
+	const drawerItems = useMemo<InputBarDrawerItem[]>(() => {
+		const items: InputBarDrawerItem[] = [];
+		if (interactions.sandboxPermission) {
+			items.push({
+				kind: "sandbox-permission",
+				id: interactions.sandboxPermission.requestId,
+				label: t("inputBar.drawer.permissionLabel"),
+				desc: t("inputBar.drawer.permissionDesc"),
+				pulsing: true,
+				request: interactions.sandboxPermission,
+			});
+		}
+		if (queue.items.length > 0 && queueRuntimeId) {
+			items.push({
+				kind: "queue",
+				id: "queue",
+				label: t("inputBar.drawer.queueLabel"),
+				desc: queue.paused
+					? t("inputBar.drawer.queuePausedDesc", { count: queue.items.length })
+					: t("inputBar.drawer.queueDesc", { count: queue.items.length }),
+				pulsing: queue.paused,
+				runtimeId: queueRuntimeId,
+				onSendNow: handleSendQueued,
+				...(recallTarget ? { recallTarget } : {}),
+			});
+		}
+		return items;
+	}, [
+		handleSendQueued,
+		interactions.sandboxPermission,
+		queue.items.length,
+		queue.paused,
+		queueRuntimeId,
+		recallTarget,
+		t,
+	]);
+
+	const detectDragKind = useCallback(
+		(event: DragEvent): DropDragKind | null => detectDropKind(readDropSnapshot(event)),
+		[],
+	);
 	const onDragEnter = useCallback((event: DragEvent<Element>) => {
 		const kind = detectDragKind(event);
 		if (!kind || !model.editorEnabled) return;
@@ -349,16 +462,7 @@ export function TeamComposerConnector({
 		placeholderTexts: [model.labels.placeholder],
 		placeholderRotating: false,
 		isFocused: trigger.isFocused,
-		drawerItems: interactions.sandboxPermission
-			? [{
-				kind: "sandbox-permission",
-				id: interactions.sandboxPermission.requestId,
-				label: t("inputBar.drawer.permissionLabel"),
-				desc: t("inputBar.drawer.permissionDesc"),
-				pulsing: true,
-				request: interactions.sandboxPermission,
-			}]
-			: [],
+		drawerItems,
 		drawerActiveTab: null,
 		todo: null,
 		goal: null,
@@ -370,8 +474,10 @@ export function TeamComposerConnector({
 		promptAttachmentLabel: promptAttachment?.label,
 		promptAttachmentLabels:
 			promptAttachment?.labels ?? (promptAttachment ? [promptAttachment.label] : undefined),
-		pendingMessageEdit: false,
-		pendingEditHint: t("messageList.edit.pendingHint"),
+		pendingMessageEdit: Boolean(model.pendingEdit),
+		pendingEditHint: t(
+			model.pendingEdit?.mode === "branch" ? "messageList.edit.pendingBranchHint" : "messageList.edit.pendingHint",
+		),
 		cancelPendingEditLabel: t("messageList.interrupt.cancel"),
 		contextMenu: contextMenu.contextMenu,
 			editor: {
@@ -400,7 +506,7 @@ export function TeamComposerConnector({
 		routing,
 		leadingTools: [{ kind: "execution-mode", model: executionModeModel }],
 		trailingTools: contextRingModel ? [{ kind: "context-usage", model: contextRingModel, render: renderContextRing }] : [],
-		sendBehavior: "direct",
+		sendBehavior: "queueable",
 		labels: {
 			capsule: {
 				removeDefault: t("inputBar.capsule.removeDefault"),
@@ -437,17 +543,25 @@ export function TeamComposerConnector({
 			handleSend: trigger.handleSend,
 			handleGuide: trigger.handleGuide,
 			handleAbort: trigger.handleAbort,
-			cancelPendingEdit: () => undefined,
+			cancelPendingEdit: actions.cancelEdit,
 		},
 	};
 
 	return (
-		<InputBar model={inputModel}>
-			<InputBarToolbar model={inputModel}>
-				{/* 与普通会话同款：插件动作按钮排在模型选择器左侧。 */}
-				<ComposerPluginActions />
-				<TeamModelSelector key={`${model.teamId}:${model.activeSessionId ?? "new"}`} model={model} actions={actions} />
-			</InputBarToolbar>
-		</InputBar>
+		// 与单专家会话同一处：权限模式（沙箱 / 完全访问）交给模型菜单底栏渲染。
+		// 团队输入栏此前没接这个 context，团队模型菜单的底栏因此既没有沙箱、也没有设置齿轮。
+		<ModelMenuFooterContext.Provider value={executionModeModel}>
+			<InputBar model={inputModel}>
+				<InputBarToolbar model={inputModel}>
+					{/* 与普通会话同款：插件动作按钮排在模型选择器左侧。 */}
+					<ComposerPluginActions />
+					<TeamModelSelector
+						key={`${model.teamId}:${model.activeSessionId ?? "new"}`}
+						model={model}
+						actions={actions}
+					/>
+				</InputBarToolbar>
+			</InputBar>
+		</ModelMenuFooterContext.Provider>
 	);
 }

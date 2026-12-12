@@ -309,13 +309,15 @@ export class TeamCollaborationStore {
 			const workItemId = workItem.id;
 			const priorAttempts = this.read(input.session).attempts.filter((attempt) => attempt.workItemId === workItemId);
 			const attemptNumber = priorAttempts.reduce((maximum, attempt) => Math.max(maximum, attempt.attempt), 0) + 1;
+			const resumed = priorAttempts.find((attempt) => attempt.id === workItem.currentAttemptId);
 			const attempt: TeamMemberTurnAttempt = {
 				id: `attempt:${workItemId}:${attemptNumber}`,
 				workItemId,
 				participantConversationId: input.session.memberRuntime[input.memberId]?.sessionId ?? "",
 				sourceTurnId: input.sourceTurnId,
 				attempt: attemptNumber,
-				mode: input.mode,
+				// Retrying or continuing needs the member to hold the earlier input; replay it when it never arrived.
+				mode: resumed?.failedBeforeRuntime ? resumed.mode : input.mode,
 				state: "running",
 				lastProgressAt: Date.now(),
 			};

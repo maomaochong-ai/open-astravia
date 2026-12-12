@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveTeamMemberModel } from "../../../../../shared/agent-team-member-model";
 import { ExecutionModeSelector } from "../../components/ExecutionModeSelector";
+import { ModelSettingsButton } from "../../components/ModelSettingsButton";
 import { useModelMenuFooter } from "../../components/input-bar/model-menu-footer-context";
 import { persistSelectedModel } from "../../hooks/useModelSelectorModel";
 import type { TeamChatActions, TeamComposerViewModel } from "./teamChatModel";
@@ -185,6 +186,13 @@ export function TeamModelSelector({
 		],
 	};
 
+	const handleOpenChange = (next: boolean): void => {
+		setOpen(next);
+		// 收起时把「给谁选」放回会话默认，下次打开看到的是它。
+		if (!next) setTargetId(DEFAULT_TARGET);
+		picker.viewProps.onOpenChange?.(next);
+	};
+
 	const activeKey = member ? pinned?.modelKey : model.modelKey;
 	const error = state?.error
 		? t("models.loadOrSaveError", { error: state.error })
@@ -207,12 +215,7 @@ export function TeamModelSelector({
 				picker.viewProps.selectedOption ?? (member && model.modelKey ? (optionFor(model.modelKey) ?? null) : null)
 			}
 			open={open}
-			onOpenChange={(next) => {
-				setOpen(next);
-				// 收起时把「给谁选」放回会话默认，下次打开看到的是它。
-				if (!next) setTargetId(DEFAULT_TARGET);
-				picker.viewProps.onOpenChange?.(next);
-			}}
+			onOpenChange={handleOpenChange}
 			keepOpenOnSelect
 			targets={targets}
 			trigger={trigger}
@@ -228,20 +231,24 @@ export function TeamModelSelector({
 				)
 			}
 			footerEnd={
-				state?.error || executionMode ? (
-					<span className="flex shrink-0 items-center gap-1">
-						{state?.error ? (
-							<button
-								type="button"
-								onClick={() => void reload()}
-								className="rounded-md px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
-							>
-								{t("models.retry")}
-							</button>
-						) : null}
-						{executionMode ? <ExecutionModeSelector model={{ ...executionMode, showLabel: true }} /> : null}
-					</span>
-				) : undefined
+				<span className="flex shrink-0 items-center gap-1">
+					{state?.error ? (
+						<button
+							type="button"
+							onClick={() => void reload()}
+							className="rounded-md px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
+						>
+							{t("models.retry")}
+						</button>
+					) : null}
+					{executionMode ? (
+						<ExecutionModeSelector
+							model={{ ...executionMode, showLabel: true, contentAlign: "end", className: "ml-0" }}
+						/>
+					) : null}
+					{/* 与单会话同一个齿轮：低频的「改模型设置」和「用哪个模型」属于同一次决策。 */}
+					<ModelSettingsButton onBeforeNavigate={() => handleOpenChange(false)} />
+				</span>
 			}
 		/>
 	);
