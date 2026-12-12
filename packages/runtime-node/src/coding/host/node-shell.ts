@@ -21,9 +21,64 @@ export const WINDOWS_POWERSHELL_UTF8_COMMAND_PREFIX = [
 	'$PSDefaultParameterValues["Get-Content:Encoding"] = "UTF8"',
 ].join("\n");
 
+/**
+ * 一个 shell 程序属于哪一族。决定「用什么参数把一条命令交给它」。
+ *
+ * - `powershell`：`-NoLogo -NoProfile -NonInteractive -Command`，外加 UTF-8 输出前缀。
+ * - `posix`：`-lc`。`-l` 不是装饰：`-c` 不读 profile，用户装在 `~/.cargo/bin`、
+ *   nvm 或 brew 前缀下的工具就都不在 PATH 里。远端 SSH 那条链路用的是同一个形状
+ *   （`$SHELL -l -c`），两边因此对「哪条命令能在哪找到」给出一致答案。
+ * - `cmd`：`/d /s /c`。
+ * - `wsl-launcher`：**不是 shell**，见 {@link resolveNodeShell}。
+ * - `unknown`：保持既有行为 `-c`，不猜。
+ */
+export type NodeShellKind = "powershell" | "posix" | "cmd" | "wsl-launcher" | "unknown";
+
+const POWERSHELL_NAMES = new Set(["pwsh", "pwsh.exe", "powershell", "powershell.exe"]);
+const CMD_NAMES = new Set(["cmd", "cmd.exe"]);
+const WSL_LAUNCHER_NAMES = new Set(["wsl", "wsl.exe"]);
+/**
+ * 只放真 POSIX 家族：fish、nushell 之类不接受 `-lc` 的语义，落回 `unknown` 的 `-c`。
+ * 用户真要给它们额外参数，用 `shellPath` 指向一层包装脚本。
+ */
+const POSIX_NAMES = new Set([
+	"bash",
+	"bash.exe",
+	"sh",
+	"sh.exe",
+	"zsh",
+	"zsh.exe",
+	"dash",
+	"dash.exe",
+	"ksh",
+	"ksh.exe",
+	"mksh",
+	"ash",
+	"yash",
+]);
+
+/**
+ * WSL 的 `bash.exe` 启动器与 Git Bash 同名，只能靠位置区分：前者在
+ * `System32` 或应用别名目录下，只转发进发行版，不接受本机的路径语义。
+ */
+function isWslBashLauncher(shellPath: string): boolean {
+	const normalized = shellPath.replace(/\//g, "\\").toLowerCase();
+	if (!/(?:^|\\)bash(?:\.exe)?$/.test(normalized)) return false;
+	return normalized.includes("\\windows\\system32\\") || normalized.includes("\\windowsapps\\");
+}
+
+export function classifyNodeShell(shellPath: string): NodeShellKind {
+	if (isWslBashLauncher(shellPath)) return "wsl-launcher";
+	const name = basename(shellPath.replace(/\\/g, "/")).toLowerCase();
+	if (WSL_LAUNCHER_NAMES.has(name)) return "wsl-launcher";
+	if (POWERSHELL_NAMES.has(name)) return "powershell";
+	if (CMD_NAMES.has(name)) return "cmd";
+	if (POSIX_NAMES.has(name)) return "posix";
+	return "unknown";
+}
+
 export function isWindowsPowerShellShell(shellPath: string): boolean {
-	const shellName = basename(shellPath).toLowerCase();
-	return ["powershell.exe", "powershell", "pwsh.exe", "pwsh"].includes(shellName);
+	return classifyNodeShell(shellPath) === "powershell";
 }
 
 export function getNodeShellCommandPrefix(
@@ -39,6 +94,39 @@ export function prependCommandPrefixes(command: string, prefixes: Array<string |
 	return [...prefixes.filter((prefix): prefix is string => Boolean(prefix?.trim())), command].join("\n");
 }
 
+/**
+ * 一次命令执行真正要加在命令前面的东西：用户配置的 `shellCommandPrefix` 与按 shell 种类
+ * 必需的前缀（PowerShell 的 UTF-8 输出编码）。
+ *
+ * `shellCommandPrefix` 是文档里给出的「让别名/初始化片段生效」入口，它必须真的进到命令
+ * 路径里——只被设置页读写、却没人用的配置项比没有更糟。
+ */
+export function resolveNodeShellCommandPrefix(
+	shellPath: string,
+	userPrefix?: string,
+	platform: NodeJS.Platform = process.platform,
+): string | undefined {
+	const parts = [userPrefix, getNodeShellCommandPrefix(shellPath, platform)]
+		.map((part) => part?.trim())
+		.filter((part): part is string => Boolean(part));
+	return parts.length > 0 ? parts.join("\n") : undefined;
+}
+
+/** 把 `<shell> <args> <command>` 拼成一次非交互执行。 */
+function invocationArgs(kind: NodeShellKind): string[] {
+	if (kind === "powershell") return ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"];
+	if (kind === "cmd") return ["/d", "/s", "/c"];
+	if (kind === "posix") return ["-lc"];
+	return ["-c"];
+}
+
+/**
+ * 用户显式配置的 shell 用什么参数。
+ *
+ * 只有自定义路径才按种类分派：内置默认值（Windows 的 pwsh/powershell/cmd、
+ * POSIX 的 `/bin/bash -c`）保持不变——换默认值会让所有 macOS/Linux 用户的命令忽然
+ * 开始读 profile，那是另一件事。
+ */
 export function resolveNodeShell(options: ResolveNodeShellOptions = {}): NodeShellCommand {
 	const platform = options.platform ?? process.platform;
 	const fileExists = options.fileExists ?? existsSync;
@@ -48,20 +136,27 @@ export function resolveNodeShell(options: ResolveNodeShellOptions = {}): NodeShe
 			const location = options.settingsPath ? ` in ${options.settingsPath}` : "";
 			throw new Error(`Custom shell path not found: ${options.customShellPath}\nPlease update shellPath${location}`);
 		}
-		return { executable: options.customShellPath, args: ["-c"] };
+		const kind = classifyNodeShell(options.customShellPath);
+		if (kind === "wsl-launcher") {
+			// 宁可当场报错，也不要让之后每条命令都失败：`wsl.exe -c` 不是有效选项，
+			// 而 WSL 的路径语义与本机的工具（read/write/edit 用的是 Windows 路径）
+			// 不兼容，它不是「另一个 shell」而是「另一台机器」。
+			throw new Error(
+				`${options.customShellPath} is a WSL launcher, not a shell. ` +
+					"WSL is a separate POSIX machine; open the project through a WSL host instead of setting shellPath.",
+			);
+		}
+		return { executable: options.customShellPath, args: invocationArgs(kind) };
 	}
 
 	if (platform === "win32") {
 		const pwsh = findExecutable("pwsh.exe", platform);
-		if (pwsh) return { executable: pwsh, args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"] };
+		if (pwsh) return { executable: pwsh, args: invocationArgs("powershell") };
 		const powershell = findExecutable("powershell.exe", platform);
 		if (powershell) {
-			return {
-				executable: powershell,
-				args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"],
-			};
+			return { executable: powershell, args: invocationArgs("powershell") };
 		}
-		return { executable: findExecutable("cmd.exe", platform) ?? "cmd.exe", args: ["/d", "/s", "/c"] };
+		return { executable: findExecutable("cmd.exe", platform) ?? "cmd.exe", args: invocationArgs("cmd") };
 	}
 
 	if (fileExists("/bin/bash")) return { executable: "/bin/bash", args: ["-c"] };

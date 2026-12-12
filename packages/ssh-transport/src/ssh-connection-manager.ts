@@ -2,7 +2,8 @@ import { SshTransportError } from "./errors.js";
 import type { SshProcessRunner } from "./process-runner.js";
 import { buildControlPath } from "./ssh-argv.js";
 import { SshConnection, type SshConnectionOptions } from "./ssh-connection.js";
-import type { SshConnectionStatus, SshHost } from "./ssh-host.js";
+import { isWslHost, type SshConnectionStatus, type SshHost } from "./ssh-host.js";
+import { WslConnection } from "./wsl-connection.js";
 
 export interface SshConnectionManagerOptions {
 	readonly runner: SshProcessRunner;
@@ -59,16 +60,19 @@ export class SshConnectionManager {
 		if (!host) {
 			throw new SshTransportError(`Unknown SSH host: ${hostId}`, hostId, "");
 		}
-		const connection = new SshConnection(host, {
-			runner: this.options.runner,
-			controlPath:
-				this.options.controlDirectory === undefined
-					? undefined
-					: buildControlPath(this.options.controlDirectory, hostId),
-			env: await this.options.resolveEnv?.(hostId),
-			onTrace: this.options.onTrace,
-			helper: this.options.helper,
-		});
+		// 主机种类决定传输：本机 WSL 发行版与 ssh 主机共用同一套远端语义，只换 transport。
+		const connection = isWslHost(host)
+			? new WslConnection({ id: host.id, label: host.label, distro: host.target })
+			: new SshConnection(host, {
+					runner: this.options.runner,
+					controlPath:
+						this.options.controlDirectory === undefined
+							? undefined
+							: buildControlPath(this.options.controlDirectory, hostId),
+					env: await this.options.resolveEnv?.(hostId),
+					onTrace: this.options.onTrace,
+					helper: this.options.helper,
+				});
 		this.connections.set(hostId, connection);
 		return connection;
 	}

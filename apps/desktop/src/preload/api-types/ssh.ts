@@ -16,7 +16,15 @@ export interface SshHostSummary extends SshHost {
 	status: SshConnectionStatus;
 }
 
+/** 本机一个 WSL 发行版。`internal` 是容器运行时自建的机器，设置页默认藏起来。 */
+export interface WslDistroInfo {
+	name: string;
+	internal: boolean;
+}
+
 export interface SshHostFormInput {
+	/** 主机种类，缺省 `"ssh"`。`"wsl"` 时 `target` 是发行版名。 */
+	kind?: "ssh" | "wsl";
 	label: string;
 	/** `~/.ssh/config` 的别名，或 `user@host`。 */
 	target: string;
@@ -82,6 +90,8 @@ export interface DesktopSshApi {
 	listConfigAliases(): Promise<string[]>;
 	/** 按别名导入，只新增不覆盖已有条目。返回本次新增的主机。 */
 	importFromConfig(aliases: readonly string[]): Promise<SshHost[]>;
+	/** 本机 WSL 发行版，供新建「本机 WSL」主机时直接选。 */
+	listWslDistros(): Promise<WslDistroInfo[]>;
 	/** 「测试连接」：一次往返取回系统、shell 与 git/rg 是否可用。 */
 	testHost(hostId: string): Promise<SshHostProbe>;
 	getHostStatus(hostId: string): Promise<SshConnectionStatus>;

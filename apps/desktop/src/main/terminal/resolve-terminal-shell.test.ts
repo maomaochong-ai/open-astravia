@@ -6,6 +6,8 @@ function exists(...paths: string[]): (path: string) => boolean {
 	return (path) => set.has(path);
 }
 
+const noExecutable = (): undefined => undefined;
+
 describe("resolveTerminalShell（posix）", () => {
 	it("优先用 $SHELL，并以登录 shell 启动", () => {
 		const shell = resolveTerminalShell({
@@ -47,15 +49,37 @@ describe("resolveTerminalShell（posix）", () => {
 describe("resolveTerminalShell（windows）", () => {
 	it("优先 pwsh，且不带 -NonInteractive / -Command", () => {
 		const pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
-		const shell = resolveTerminalShell({ platform: "win32", env: {}, fileExists: exists(pwsh) });
+		const shell = resolveTerminalShell({
+			platform: "win32",
+			env: {},
+			fileExists: exists(pwsh),
+			findExecutable: (command) => (command === "pwsh.exe" ? pwsh : undefined),
+		});
 
 		expect(shell.file).toBe(pwsh);
 		expect(shell.args).toEqual(["-NoLogo"]);
 	});
 
+	it("按 PATH 找壳，而不是只看写死的安装路径", () => {
+		const installedElsewhere = "C:\\softwares\\powershell\\7\\pwsh.exe";
+		const shell = resolveTerminalShell({
+			platform: "win32",
+			env: {},
+			fileExists: () => false,
+			findExecutable: (command) => (command === "pwsh.exe" ? installedElsewhere : undefined),
+		});
+
+		expect(shell.file).toBe(installedElsewhere);
+	});
+
 	it("没有 pwsh 时退到系统 powershell", () => {
 		const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-		const shell = resolveTerminalShell({ platform: "win32", env: {}, fileExists: exists(powershell) });
+		const shell = resolveTerminalShell({
+			platform: "win32",
+			env: {},
+			fileExists: exists(powershell),
+			findExecutable: noExecutable,
+		});
 
 		expect(shell.file).toBe(powershell);
 	});
@@ -65,6 +89,7 @@ describe("resolveTerminalShell（windows）", () => {
 			platform: "win32",
 			env: { COMSPEC: "D:\\cmd.exe" },
 			fileExists: () => false,
+			findExecutable: noExecutable,
 		});
 
 		expect(shell).toEqual({ file: "D:\\cmd.exe", args: [] });
@@ -86,6 +111,24 @@ describe("自定义 shell", () => {
 		expect(() =>
 			resolveTerminalShell({ platform: "darwin", customShellPath: "/nope", fileExists: () => false }),
 		).toThrow(/\/nope/);
+	});
+
+	it("Git Bash 作为自定义 shell 时按 POSIX 登录 shell 启动", () => {
+		const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
+		const shell = resolveTerminalShell({
+			platform: "win32",
+			customShellPath: bash,
+			fileExists: exists(bash),
+		});
+
+		expect(shell).toEqual({ file: bash, args: ["-l"] });
+	});
+
+	it("shellPath 指向 WSL 启动器时报错，并指向 WSL 主机这条路径", () => {
+		const launcher = "C:\\Windows\\System32\\bash.exe";
+		expect(() =>
+			resolveTerminalShell({ platform: "win32", customShellPath: launcher, fileExists: exists(launcher) }),
+		).toThrow(/WSL/);
 	});
 });
 

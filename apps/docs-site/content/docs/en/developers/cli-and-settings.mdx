@@ -46,7 +46,9 @@ Common settings include the default model, thinking level, message queue, contex
 
 ## Windows shell
 
-On Windows, the CLI looks for Git Bash or `bash` on `PATH` by default. You can configure it explicitly:
+On Windows the CLI uses `pwsh.exe` from `PATH` first, then `powershell.exe`, and finally falls back to `cmd.exe`; PowerShell commands get a UTF-8 output prefix. macOS and Linux use `/bin/bash`, falling back to `bash` or `sh` on `PATH`.
+
+To switch to a POSIX shell such as Git Bash, set it explicitly. `shellPath` drives both the **command tool** and the **built-in terminal**; a path that does not exist fails command execution instead of silently switching shells:
 
 ```json
 {
@@ -55,7 +57,17 @@ On Windows, the CLI looks for Git Bash or `bash` on `PATH` by default. You can c
 }
 ```
 
-Do not put an API key in `shellCommandPrefix` or in commands that may be logged. Prefer credential configuration or a controlled environment variable.
+Arguments follow the shell family: POSIX shells (bash, zsh, dash) get `-lc`, PowerShell gets `-NoProfile -NonInteractive -Command`, `cmd` gets `/d /s /c`. The `-l` in `-lc` is a login shell: it reads `~/.bash_profile` / `~/.zprofile`, which is how tools installed under `~/.cargo/bin`, nvm or a Homebrew prefix reach `PATH`. The trade-off is that `bash -lc` does **not** read `~/.bashrc` — aliases defined only there need `shellCommandPrefix`.
+
+Git for Windows can live anywhere, and its installer only puts `<root>\cmd` on `PATH` — that directory has `git.exe` but **not** `bash.exe`, so `where bash` only finds the WSL launcher. To find the right path, strip `\cmd\git.exe` from what `where git` prints to get the install root; bash is at `<root>\bin\bash.exe`. The `.claude` `.sh` hooks locate Git Bash with the same rule and need no configuration.
+
+`shellCommandPrefix` runs before every command: never put commands that may be logged or an API key in it; use credential configuration or a controlled environment variable instead.
+
+The built-in terminal starts an interactive login shell (`bash -l`, `pwsh -NoLogo`) so it inherits the `PATH` from the user's profile. It reads `shellPath` as well, but only the global setting, not per-project overrides.
+
+### WSL is not a `shellPath`
+
+`wsl.exe` and `C:\Windows\System32\bash.exe` are launchers, not shells, and either one in `shellPath` is rejected. Path semantics are the reason: the file tools (read / write / edit) work on Windows paths locally, while commands inside the distribution only see `/mnt/c/...` — two different views of the filesystem. Treat WSL as another machine and use a WSL project (Settings → SSH hosts → add "Local WSL") instead of changing the shell.
 
 ## Install resource packages
 

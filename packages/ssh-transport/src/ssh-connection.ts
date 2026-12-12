@@ -116,7 +116,26 @@ export interface SshConnectionOptions {
 }
 
 /**
- * 一台主机上的远端操作。
+ * 连接描述的最小形状：只要身份与展示名。
+ *
+ * 本机 WSL 发行版同样是一条 POSIX 远端主机（见 ADR-0169），但它没有 ssh 的
+ * target/port/认证字段。构造参数只要求这一层，需要 ssh 专有字段的操作在调用点用
+ * {@link SshConnection.requireSshHost} 收窄——好过一个 WSL 主机为了复用这类方法
+ * 而塞进一份假的 `target`。
+ */
+export interface RemoteHostRef {
+	/** 稳定 id。项目通过它引用主机。 */
+	readonly id: string;
+	/** 用户可见名称，出现在错误与诊断信息里。 */
+	readonly label: string;
+}
+
+function isSshHost(host: RemoteHostRef): host is SshHost {
+	return "target" in host;
+}
+
+/**
+ * 一台 POSIX 主机上的远端操作。
  *
  * 文件读写刻意**不**经过登录 shell：`$SHELL -l` 会 source `~/.profile`，而 profile
  * 里任何一句 echo 都会混进 stdout，把文件内容污染成「前面多了一行欢迎语」。只有用户
@@ -125,6 +144,10 @@ export interface SshConnectionOptions {
  * 读写都走原始字节流而不是 base64：`ssh -T` 的 stdin/stdout 是 8-bit clean 的，
  * `cat` 本身不会往 stdout 写别的东西。绕开 base64 也就绕开了 GNU 的 `-d` 与 BSD 的
  * `-D` 不兼容这类远端差异。
+ *
+ * 这里的操作都建立在「把一段 POSIX 命令串交给远端 `/bin/sh`」之上，与传输无关：
+ * 传输由 {@link buildArgv} 决定。默认是用 `ssh` 起一条连接；继承者可以换成别的
+ * 本机 POSIX 主机（例如 `wsl.exe`），无需重写任何文件操作。
  */
 export class SshConnection {
 	private platform: RemotePlatform | undefined;
@@ -136,9 +159,37 @@ export class SshConnection {
 	private readonly forwardProcesses = new Map<string, SshProcessChannel>();
 
 	constructor(
-		readonly host: SshHost,
+		readonly host: RemoteHostRef,
 		private readonly options: SshConnectionOptions,
 	) {}
+
+	/**
+	 * 需要 ssh 专有字段（target、port、认证）的地方在这里收窄。
+	 *
+	 * 抛而不是断言：一个非 ssh 主机被错误地带进端口转发或交互终端时，用户看到的应当是
+	 * 「这台主机不是 SSH 主机」，而不是半小时后一条莫名其妙的连接失败。
+	 */
+	protected requireSshHost(): SshHost {
+		if (!isSshHost(this.host)) {
+			throw new SshTransportError(`${this.host.label} is not an SSH host.`, this.host.id, "");
+		}
+		return this.host;
+	}
+
+	/**
+	 * 把一条远端命令串变成要 spawn 的 argv。
+	 *
+	 * 唯一的传输扩展点：所有文件操作与命令执行都经 {@link run} 走到这里，因此换一条
+	 * 传输（本机 WSL 发行版）只需重写这个方法，cwd 处理、超时取消、进程组回收与
+	 * 输出解析全部原样复用。
+	 */
+	protected buildArgv(remoteCommand: string): string[] {
+		return buildSshArgv(
+			this.requireSshHost(),
+			{ controlPath: this.options.controlPath, connectTimeoutSeconds: this.options.connectTimeoutSeconds },
+			wrapForLoginShell(remoteCommand),
+		);
+	}
 
 	/** 探测远端平台，结果缓存到连接对象上——同一台机器不会中途换系统。 */
 	async probePlatform(signal?: AbortSignal): Promise<RemotePlatform> {
@@ -492,7 +543,7 @@ export class SshConnection {
 			return;
 		}
 		const result = await this.options.runner.run({
-			argv: buildPortForwardArgv(this.host, { controlPath }, { localPort, remotePort }),
+			argv: buildPortForwardArgv(this.requireSshHost(), { controlPath }, { localPort, remotePort }),
 			signal,
 			env: this.options.env,
 		});
@@ -510,7 +561,7 @@ export class SshConnection {
 		}
 		await this.options.runner
 			.run({
-				argv: buildPortForwardArgv(this.host, { controlPath }, { localPort, remotePort, cancel: true }),
+				argv: buildPortForwardArgv(this.requireSshHost(), { controlPath }, { localPort, remotePort, cancel: true }),
 				env: this.options.env,
 			})
 			.catch(() => undefined);
@@ -530,7 +581,7 @@ export class SshConnection {
 		}
 		const channel = this.options.runner.open({
 			argv: buildPortForwardProcessArgv(
-				this.host,
+				this.requireSshHost(),
 				{ connectTimeoutSeconds: this.options.connectTimeoutSeconds },
 				{ localPort, remotePort },
 			),
@@ -610,7 +661,9 @@ export class SshConnection {
 			scan = { tool: parsed.tool, ports: selectForwardablePorts(parsed.ports) };
 		}
 		const ports = await this.withProcessInfo(scan.ports, signal);
-		const sshPort = this.host.port ?? 22;
+		// 非 ssh 主机（本机 WSL 发行版）没有「ssh 端口」这个概念，按 22 标记特权端口即可：
+		// 这个值只用来把系统端口收进「敏感」分组。
+		const sshPort = isSshHost(this.host) ? (this.host.port ?? 22) : 22;
 		return {
 			tool: scan.tool,
 			ports: ports.map((port) => ({ ...port, sensitive: isSensitiveListenerPort(port.port, sshPort) })),
@@ -680,7 +733,7 @@ export class SshConnection {
 	): SshProcessChannel | undefined {
 		if (!this.options.runner.open) return undefined;
 		const argv = buildSshArgv(
-			this.host,
+			this.requireSshHost(),
 			{
 				controlPath: this.options.controlPath,
 				connectTimeoutSeconds: this.options.connectTimeoutSeconds,
@@ -854,14 +907,7 @@ export class SshConnection {
 			onStderr?: (chunk: Uint8Array) => void;
 		},
 	): Promise<SshProcessResult> {
-		const argv = buildSshArgv(
-			this.host,
-			{
-				controlPath: this.options.controlPath,
-				connectTimeoutSeconds: this.options.connectTimeoutSeconds,
-			},
-			wrapForLoginShell(remoteCommand),
-		);
+		const argv = this.buildArgv(remoteCommand);
 		const result = await this.options.runner.run({
 			argv,
 			stdin: options.stdin,

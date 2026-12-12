@@ -1,5 +1,5 @@
-import { accessSync, constants } from "node:fs";
 import { extname, isAbsolute, resolve } from "node:path";
+import { findGitBash } from "@astravia/runtime-node/coding";
 import { NodeHookCommandExecutor } from "../../hooks/node-command-executor.js";
 import type { HookCommandExecutionRequest, HookCommandExecutor, HookCommandResult } from "../../hooks/types.js";
 
@@ -14,7 +14,7 @@ export class ClaudeHookCommandExecutor implements HookCommandExecutor {
 	private readonly bashExecutor: HookCommandExecutor | undefined;
 
 	constructor() {
-		const bashPath = findBashExecutable();
+		const bashPath = findGitBash();
 		this.bashExecutor = bashPath
 			? new NodeHookCommandExecutor({ shellProgram: bashPath, shellArgs: ["-lc"] })
 			: undefined;
@@ -71,46 +71,6 @@ function normalizeShellCommand(command: string, cwd: string): string {
 		return trimmed.replace(token, `"${absolute}"`);
 	}
 	return `"${absolute}"${trimmed.slice(token.length)}`;
-}
-
-function findBashExecutable(): string | undefined {
-	const candidates = [
-		process.env.ASTRAVIA_BASH,
-		process.env.GIT_BASH,
-		"C:\\Program Files\\Git\\bin\\bash.exe",
-		"C:\\Program Files\\Git\\usr\\bin\\bash.exe",
-		"C:\\Program Files (x86)\\Git\\bin\\bash.exe",
-	].filter((value): value is string => typeof value === "string" && value.length > 0);
-
-	for (const candidate of candidates) {
-		if (isExecutable(candidate)) return candidate;
-	}
-
-	// Avoid Windows Store / WSL launcher stubs that only forward into WSL without Git tools.
-	if (process.platform === "win32") {
-		const pathEntries = (process.env.PATH ?? "").split(";");
-		for (const entry of pathEntries) {
-			const candidate = resolve(entry, "bash.exe");
-			if (candidate.toLowerCase().includes("windows\\system32")) continue;
-			if (isExecutable(candidate)) return candidate;
-		}
-		return undefined;
-	}
-
-	for (const candidate of ["/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash"]) {
-		if (isExecutable(candidate)) return candidate;
-	}
-	return undefined;
-}
-
-function isExecutable(path: string): boolean {
-	try {
-		accessSync(path, constants.F_OK);
-		// On Windows access X_OK is unreliable; existence is enough for known bash paths.
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 function runtimeFailure(message: string): HookCommandResult {

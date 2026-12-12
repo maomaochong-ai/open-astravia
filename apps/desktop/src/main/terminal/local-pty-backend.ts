@@ -134,19 +134,45 @@ export function hangUpPty(target: HangUpTarget): void {
 	}
 }
 
+export interface SpawnLocalPtyOptions {
+	readonly file: string;
+	readonly args: readonly string[];
+	/** pty 的宿主进程工作目录（必须是 Windows 路径）。远端目录由命令自己 `cd` 或 `--cd` 处理。 */
+	readonly cwd: string;
+	readonly cols: number;
+	readonly rows: number;
+	readonly env?: Record<string, string>;
+}
+
+/**
+ * 在本地 pty 里起一个进程。
+ *
+ * 本机终端与 WSL 终端共用这一层：两者都是「本机 spawn 一个程序 + ConPTY 提供 tty」，
+ * 区别只在文件名与参数。
+ */
+export function spawnLocalPty(options: SpawnLocalPtyOptions): TerminalBackend {
+	const pty = loadNodePty();
+	const spawned = pty.spawn(options.file, [...options.args], {
+		cwd: options.cwd,
+		cols: options.cols,
+		rows: options.rows,
+		env: options.env ?? createTerminalEnvironment(),
+		name: "xterm-256color",
+	});
+	return new LocalPtyBackend(spawned, spawned.process);
+}
+
 export function createLocalPtyBackendFactory(): TerminalBackendFactory {
 	return {
 		async open(options: OpenTerminalBackendOptions): Promise<TerminalBackend> {
-			const pty = loadNodePty();
 			const shell = resolveTerminalShell({ customShellPath: options.shellPath });
-			const spawned = pty.spawn(shell.file, [...shell.args], {
+			return spawnLocalPty({
+				file: shell.file,
+				args: shell.args,
 				cwd: options.cwd,
 				cols: options.cols,
 				rows: options.rows,
-				env: createTerminalEnvironment(),
-				name: "xterm-256color",
 			});
-			return new LocalPtyBackend(spawned, spawned.process);
 		},
 	};
 }

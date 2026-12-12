@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ForegroundCommandOperations } from "@astravia/runtime-tools";
-import { getNodeShellCommandPrefix, prependCommandPrefixes } from "../../coding/host/node-shell.js";
+import { classifyNodeShell, getNodeShellCommandPrefix, prependCommandPrefixes } from "../../coding/host/node-shell.js";
 import { getSandboxShellGrant } from "../sandbox-permissions.js";
-import type { NodeSandboxEnvironment } from "./contracts.js";
+import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
 import { buildWindowsSandboxPolicy } from "./windows-policy.js";
 
 const WINDOWS_SANDBOX_HOST_FILENAME = "codex-windows-sandbox-host.exe";
@@ -21,6 +21,9 @@ const ENV_WHITELIST = [
 	"PATH",
 	"SystemRoot",
 	"COMSPEC",
+	// POSIX 壳（Git Bash）要靠它展开 `~` 与定位用户配置；PowerShell 自己也会用它。
+	"USERPROFILE",
+	"HOME",
 	"npm_config_registry",
 	"npm_config_prefix",
 	"npm_config_cache",
@@ -116,7 +119,14 @@ function resolveWindowsSandboxBackend(): WindowsSandboxBackend {
 	return raw === "auto" || raw === "elevated" || raw === "unelevated" ? raw : "auto";
 }
 
-function resolveWindowsShellCommand(): { command: string; args: string[] } {
+function resolveWindowsShellCommand(resolveShell?: () => NodeSandboxShell): { command: string; args: string[] } {
+	if (resolveShell) {
+		// 用户在设置里选的 shell 必须沿用：沙盒开关不该悄悄把 Git Bash 换回 PowerShell。
+		// 解析失败（路径不存在、是 WSL 启动器）就让错误浮出去，那是用户能修的一条配置。
+		const resolved = resolveShell();
+		return { command: resolved.executable, args: [...resolved.args] };
+	}
+
 	const findOnPath = (binary: string): string | undefined => {
 		try {
 			const result = spawnSync("where", [binary], { encoding: "utf-8", timeout: 5000 });
@@ -137,7 +147,23 @@ function resolveWindowsShellCommand(): { command: string; args: string[] } {
 	return { command: findOnPath("cmd.exe") ?? "cmd.exe", args: ["/d", "/s", "/c"] };
 }
 
-export function createWindowsSandboxCommandOperations(sandboxHostPath?: string): ForegroundCommandOperations {
+/**
+ * POSIX 壳在沙盒里要读得到的安装根目录。
+ *
+ * `bin\bash.exe` 只是入口，真正的 MSYS 运行时（`msys-2.0.dll`）与 `/usr/bin` 下的工具在
+ * 安装根的 `usr\bin`；只放开 `bin` 时子进程会以加载 DLL 失败退出，报错还看不出原因。
+ */
+export function shellInstallReadRoots(shellCommandPath: string): string[] {
+	if (classifyNodeShell(shellCommandPath) !== "posix") return [];
+	const binDirectory = dirname(shellCommandPath);
+	const installRoot = dirname(binDirectory);
+	return installRoot === binDirectory ? [binDirectory] : [binDirectory, installRoot];
+}
+
+export function createWindowsSandboxCommandOperations(
+	sandboxHostPath?: string,
+	resolveShell?: () => NodeSandboxShell,
+): ForegroundCommandOperations {
 	const resolvedSandboxHostPath = resolveWindowsSandboxHostPath(sandboxHostPath);
 	return {
 		exec: (command, cwd, { onData, signal, timeout, env }) =>
@@ -146,13 +172,14 @@ export function createWindowsSandboxCommandOperations(sandboxHostPath?: string):
 					const tempRoot = await mkdtemp(join(tmpdir(), "astravia-windows-sandbox-"));
 					await mkdir(join(tempRoot, "home"), { recursive: true });
 					const astraviaShimDir = await createAstraviaCliShim(tempRoot, env);
-					const shellCommand = resolveWindowsShellCommand();
+					const shellCommand = resolveWindowsShellCommand(resolveShell);
 					const policy = buildWindowsSandboxPolicy({
 						cwd,
 						shellCommandPath: shellCommand.command,
 						tempRoot,
 						grant: getSandboxShellGrant(cwd),
 						env,
+						extraReadRoots: shellInstallReadRoots(shellCommand.command),
 					});
 					const args = [
 						"--backend",

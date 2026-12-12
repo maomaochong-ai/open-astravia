@@ -8,6 +8,7 @@ import {
 	type SshConnection,
 	SshConnectionManager,
 	type SshConnectionStatus,
+	type SshHost,
 } from "@astravia/ssh-transport";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
@@ -85,6 +86,11 @@ export function getSshConnectionManager(): SshConnectionManager {
 
 export async function getSshConnection(hostId: string): Promise<SshConnection> {
 	return getSshConnectionManager().connection(hostId);
+}
+
+/** 主机配置（含 `kind`），供终端等需要「这台主机是不是 WSL」的地方读取。 */
+export function getSshHost(hostId: string): SshHost | undefined {
+	return readConfigSync().sshHosts?.find((host) => host.id === hostId);
 }
 
 export function getSshHostStatus(hostId: string): SshConnectionStatus {

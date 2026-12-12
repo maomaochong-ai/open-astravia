@@ -11,7 +11,7 @@ import type {
 import { createCodingAgentEditPathPolicy } from "../../../tool-policy/path/edit-path-policy.js";
 import { createCodingAgentWritePathPolicy } from "../../../tool-policy/path/write-path-policy.js";
 import { CODING_AGENT_READ_TOOL_OPTIONS } from "../../../tool-policy/read-tool-policy.js";
-import { getDefaultShellCommandPrefix, getShellConfig, getShellEnv } from "../../command-execution/shell-runtime.js";
+import { getShellCommandPrefix, getShellConfig, getShellEnv } from "../../command-execution/shell-runtime.js";
 import { getBinDir } from "../../node-config.js";
 import { createCodingAgentNodePathPolicy } from "./node-path-policy.js";
 
@@ -32,7 +32,7 @@ export function createCodingAgentNodeToolEnvironment(
 		toolsDirectory: getBinDir(),
 		resolveShell: () => {
 			const { shell, args } = getShellConfig();
-			return { executable: shell, args, commandPrefix: getDefaultShellCommandPrefix(shell) };
+			return { executable: shell, args, commandPrefix: getShellCommandPrefix() };
 		},
 		environment: getShellEnv,
 		protectedDirectories: pathPolicy.protectedCommandDirectories,

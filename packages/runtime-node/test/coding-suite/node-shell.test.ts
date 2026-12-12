@@ -1,6 +1,7 @@
 import { delimiter } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	classifyNodeShell,
 	createNodeShellEnvironment,
 	getNodeShellCommandPrefix,
 	resolveNodeShell,
@@ -9,8 +10,14 @@ import {
 
 describe("Node shell runtime", () => {
 	it("validates and selects a custom shell", () => {
+		// POSIX 壳按种类分派到登录 shell：`-c` 不读 profile，用户装的工具不在 PATH 里。
 		expect(resolveNodeShell({ customShellPath: "C:/tools/bash.exe", fileExists: () => true })).toEqual({
 			executable: "C:/tools/bash.exe",
+			args: ["-lc"],
+		});
+		// 认不出的程序保持既有行为 `-c`，不猜。
+		expect(resolveNodeShell({ customShellPath: "C:/tools/fish.exe", fileExists: () => true })).toEqual({
+			executable: "C:/tools/fish.exe",
 			args: ["-c"],
 		});
 		expect(() =>
@@ -20,6 +27,20 @@ describe("Node shell runtime", () => {
 				fileExists: () => false,
 			}),
 		).toThrow("Please update shellPath in C:/astravia/settings.json");
+	});
+
+	it("rejects a WSL launcher as a shell", () => {
+		expect(() =>
+			resolveNodeShell({ customShellPath: "C:/Windows/System32/wsl.exe", fileExists: () => true }),
+		).toThrow(/WSL launcher/);
+	});
+
+	it("classifies shell families", () => {
+		expect(classifyNodeShell("C:\\Program Files\\PowerShell\\7\\pwsh.exe")).toBe("powershell");
+		expect(classifyNodeShell("C:\\Program Files\\Git\\bin\\bash.exe")).toBe("posix");
+		expect(classifyNodeShell("/bin/zsh")).toBe("posix");
+		expect(classifyNodeShell("C:\\Windows\\System32\\cmd.exe")).toBe("cmd");
+		expect(classifyNodeShell("C:\\Windows\\System32\\bash.exe")).toBe("wsl-launcher");
 	});
 
 	it("uses the stable Windows shell preference and fallback", () => {

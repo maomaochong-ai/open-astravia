@@ -10,7 +10,7 @@ import type {
 import { createCodingAgentSessionCommandEnvironment } from "../../../composition/session-command-environment.js";
 import { createCodingAgentEditPathPolicy } from "../../../tool-policy/path/edit-path-policy.js";
 import { createCodingAgentWritePathPolicy } from "../../../tool-policy/path/write-path-policy.js";
-import { getDefaultShellCommandPrefix, getShellConfig, getShellEnv } from "../../command-execution/shell-runtime.js";
+import { getShellCommandPrefix, getShellConfig, getShellEnv } from "../../command-execution/shell-runtime.js";
 import { createCodingAgentNodePathPolicy } from "./node-path-policy.js";
 
 /** @deprecated Node SDK compatibility composition; application hosts must select their own platform environment. */
@@ -20,7 +20,7 @@ export function createCodingAgentNodeSessionExecutionEnvironment(
 	const pathPolicy = createCodingAgentNodePathPolicy(context.cwd);
 	const resolveShell = () => {
 		const { shell, args } = getShellConfig();
-		return { executable: shell, args, commandPrefix: getDefaultShellCommandPrefix(shell) };
+		return { executable: shell, args, commandPrefix: getShellCommandPrefix() };
 	};
 	const command = createNodeHostSessionCommandEnvironment({
 		cwd: context.cwd,

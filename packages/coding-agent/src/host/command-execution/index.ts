@@ -1,6 +1,6 @@
 import { createNodeHostBashExecutor, type NodeHostBashExecutor } from "@astravia/runtime-node/coding";
 import type { HostBashExecutor } from "./contracts.js";
-import { getDefaultShellCommandPrefix, getShellConfig, getShellEnv } from "./shell-runtime.js";
+import { getShellCommandPrefix, getShellConfig, getShellEnv } from "./shell-runtime.js";
 
 export type {
 	HostBashExecutionOptions,
@@ -15,7 +15,7 @@ export function createHostBashExecutor(): HostBashExecutor {
 	const nodeExecutor: NodeHostBashExecutor = createNodeHostBashExecutor({
 		resolveShell: () => {
 			const { shell, args } = getShellConfig();
-			return { executable: shell, args, commandPrefix: getDefaultShellCommandPrefix(shell) };
+			return { executable: shell, args, commandPrefix: getShellCommandPrefix() };
 		},
 		environment: getShellEnv,
 	});

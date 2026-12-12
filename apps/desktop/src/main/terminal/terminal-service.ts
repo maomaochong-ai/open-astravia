@@ -10,6 +10,7 @@ import { createLocalPtyBackendFactory, probeLocalPty } from "./local-pty-backend
 import { createRemotePtyBackendFactory } from "./remote-pty-backend.js";
 import type { OpenTerminalBackendOptions, TerminalBackend, TerminalBackendFactory } from "./terminal-backend.js";
 import { TerminalSession } from "./terminal-session.js";
+import { readTerminalShellPath } from "./terminal-shell-settings.js";
 
 /**
  * 同时存在的终端上限。到顶时拒绝新建而不是回收最旧的：
@@ -37,6 +38,8 @@ export interface TerminalServiceOptions {
 	readonly maxSessions?: number;
 	readonly newId?: () => string;
 	readonly probeLocal?: () => { available: boolean; reason?: string };
+	/** 终端 shell；缺省读用户设置。见 `readTerminalShellPath`。 */
+	readonly readShellPath?: () => string | undefined;
 }
 
 export class TerminalOpenError extends Error {}
@@ -54,6 +57,7 @@ export class TerminalService {
 	private readonly maxSessions: number;
 	private readonly newId: () => string;
 	private readonly probeLocalPtyFn: () => { available: boolean; reason?: string };
+	private readonly readShellPath: () => string | undefined;
 
 	constructor(options: TerminalServiceOptions = {}) {
 		this.localFactory = options.localFactory ?? createLocalPtyBackendFactory();
@@ -61,6 +65,7 @@ export class TerminalService {
 		this.maxSessions = options.maxSessions ?? MAX_SESSIONS;
 		this.newId = options.newId ?? (() => randomUUID());
 		this.probeLocalPtyFn = options.probeLocal ?? probeLocalPty;
+		this.readShellPath = options.readShellPath ?? readTerminalShellPath;
 	}
 
 	capabilities(): TerminalCapabilities {
@@ -91,7 +96,14 @@ export class TerminalService {
 			backendKind = opened.degraded ? "ssh-tty" : "ssh-helper";
 			if (opened.degraded) degraded = { reason: "helper-unavailable", noResize: true };
 		} else {
-			backend = await this.localFactory.open({ cwd: location.path, cols: size.cols, rows: size.rows });
+			backend = await this.localFactory.open({
+				cwd: location.path,
+				cols: size.cols,
+				rows: size.rows,
+				// 用户配置的 shell 必须真的传下去：`OpenTerminalBackendOptions.shellPath`
+				// 曾经是一个从来没人赋值的参数，终端因此永远拿默认壳。
+				shellPath: this.readShellPath(),
+			});
 			backendKind = "local";
 		}
 

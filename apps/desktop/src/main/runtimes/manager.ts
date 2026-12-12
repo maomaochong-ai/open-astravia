@@ -1,7 +1,8 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
 import { downloadToFile } from "./download.js";
@@ -34,6 +35,8 @@ const log = getAppLogger("runtimes");
 const SYSTEM_PATH_SNAPSHOT = process.env.PATH ?? process.env.Path ?? "";
 
 const RUNTIME_TYPES: RuntimeType[] = ["node", "python"];
+
+const execFileAsync = promisify(execFile);
 
 /** 重新获取运行时的总尝试次数：占用通常是瞬时的，重试一次就够绝大多数场景。 */
 const RUNTIME_REINSTALL_ATTEMPTS = 3;
@@ -137,25 +140,31 @@ export class RuntimeManager {
 		}
 	}
 
-	/** 探测系统已安装的同名运行时(用系统 PATH 快照,不含我们的注入)。 */
-	private detectSystem(type: RuntimeType): void {
+	/**
+	 * 探测系统已安装的同名运行时(用系统 PATH 快照,不含我们的注入)。
+	 *
+	 * 走异步 `execFile` 而不是 `spawnSync`：在装有杀毒/安全软件的 Windows 上，一次
+	 * `node --version` 可能阻塞数百毫秒到数秒，两个运行时的探测串起来曾把主线程卡住
+	 * 近 10 秒，期间窗口、IPC 与回合事件全部停摆。
+	 */
+	private async detectSystem(type: RuntimeType): Promise<void> {
 		const candidates = type === "python" ? ["python3", "python"] : ["node"];
 		const env = { ...process.env, PATH: SYSTEM_PATH_SNAPSHOT, Path: SYSTEM_PATH_SNAPSHOT };
 		for (const cmd of candidates) {
 			try {
-				const res = spawnSync(cmd, ["--version"], { encoding: "utf-8", timeout: 5000, env });
-				if (res.status === 0) {
-					const version = parseVersion(`${res.stdout}${res.stderr}`);
-					const whichRes = spawnSync(process.platform === "win32" ? "where" : "which", [cmd], {
-						encoding: "utf-8",
-						timeout: 5000,
-						env,
-					});
-					const path = whichRes.stdout?.trim().split(/\r?\n/)[0];
-					if (version && path && existsSync(path)) {
-						this.data.systemDetection[type] = { path, version, detectedAt: Date.now() };
-						return;
-					}
+				const versionRes = await execFileAsync(cmd, ["--version"], { encoding: "utf-8", timeout: 5000, env });
+				const version = parseVersion(`${String(versionRes.stdout)}${String(versionRes.stderr)}`);
+				const whichRes = await execFileAsync(process.platform === "win32" ? "where" : "which", [cmd], {
+					encoding: "utf-8",
+					timeout: 5000,
+					env,
+				});
+				const path = String(whichRes.stdout ?? "")
+					.trim()
+					.split(/\r?\n/)[0];
+				if (version && path && existsSync(path)) {
+					this.data.systemDetection[type] = { path, version, detectedAt: Date.now() };
+					return;
 				}
 			} catch {
 				// 继续尝试下一个候选名
@@ -593,7 +602,7 @@ export class RuntimeManager {
 		this.loadRegistry();
 		for (const type of RUNTIME_TYPES) {
 			try {
-				this.detectSystem(type);
+				await this.detectSystem(type);
 			} catch (err) {
 				log.warn(`detect system ${type} failed`, err);
 			}
@@ -747,8 +756,8 @@ export class RuntimeManager {
 	}
 
 	/** 面板「重新探测系统运行时」。 */
-	redetect(): RuntimesStatus {
-		for (const type of RUNTIME_TYPES) this.detectSystem(type);
+	async redetect(): Promise<RuntimesStatus> {
+		for (const type of RUNTIME_TYPES) await this.detectSystem(type);
 		this.saveRegistry();
 		this.git.detect();
 		return this.getStatus();

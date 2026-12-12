@@ -25,8 +25,8 @@ import {
 	createNodeSandboxCodingToolEnvironment,
 	createNodeShellEnvironment,
 	createNodeSpecializedToolRegistrations,
-	getNodeShellCommandPrefix,
 	resolveNodeShell,
+	resolveNodeShellCommandPrefix,
 } from "@astravia/runtime-node/coding";
 import { NodeScopedTextStorage } from "@astravia/runtime-node/host";
 import { createSshCodingToolEnvironment, createSshPathPolicies } from "@astravia/runtime-ssh";
@@ -177,7 +177,10 @@ function createDesktopNodeToolHost(cwd: string, configuredAgentDir?: string) {
 	};
 	const resolveShell = () => {
 		const shell = resolveNodeShell({ customShellPath: settings.getShellPath(), settingsPath });
-		return { ...shell, commandPrefix: getNodeShellCommandPrefix(shell.executable) };
+		return {
+			...shell,
+			commandPrefix: resolveNodeShellCommandPrefix(shell.executable, settings.getShellCommandPrefix()),
+		};
 	};
 
 	return {
