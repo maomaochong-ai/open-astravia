@@ -7,7 +7,7 @@
  * 用例从宿主适配层进入，断言「查看版本介绍 / 检查更新」都在、点了真的打开当前版本说明，
  * 以及关于页顶部的应用图标与三条外链入口（GitHub / 反馈 / 版本历史）。
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore, useAtomValue } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updaterCurrentNotesDialogOpenAtom, updaterStateAtom } from "@shared/store/updater-atoms";
@@ -112,14 +112,19 @@ describe("设置页「关于」", () => {
 		appIconId = "coding";
 		render(<AboutSettings />);
 
-		const icon = await screen.findByRole("img", { name: "Astravia" });
-		expect(icon.querySelector("img")?.getAttribute("src")).toContain("coding");
+		// 图标 id 在主进程，首次渲染先是出厂图标，`appIcon.get()` 回来后才换成选中的那个。
+		await waitFor(() => {
+			const icon = screen.getByRole("img", { name: "Astravia" });
+			expect(icon.querySelector("img")?.getAttribute("src")).toContain("coding");
+		});
 
 		// 外观页换图标时主进程广播新 id，关于页不用重开也要换。
 		act(() => appIconChanged?.("router"));
-		expect(screen.getByRole("img", { name: "Astravia" }).querySelector("img")?.getAttribute("src")).toContain(
-			"router",
-		);
+		await waitFor(() => {
+			expect(screen.getByRole("img", { name: "Astravia" }).querySelector("img")?.getAttribute("src")).toContain(
+				"router",
+			);
+		});
 	});
 
 	it("应用图标按 80px 方框渲染，三条外链点了会交给系统浏览器", async () => {
