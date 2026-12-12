@@ -7,14 +7,21 @@
  * - 动物：`build/icons/animals/`，黑底毛绒动物头像；
  * - 像素：`build/icons/pixel/`，按工作内容挑的像素白鼬。
  *
- * 每个分组目录里放 `<id>{,-mac,-round}.png` 与 `<id>.ico`；`default` 也有一份 `classic/default.png`
- * （出厂图的满幅版本），它的 `.ico` 由 `build/icon.ico` 直接复制而来。
+ * 每个分组目录里放 `<id>{,-mac,-round}.png` 与 `<id>.ico`；出厂图标是 `monogram-m`，
+ * 它的 `.ico` 与 `build/icon.ico` 是同一张图。
  *
- * 设置页预览图与打包用的图标资源是两套，预览图在 `settings/assets/app-icons/`。
+ * 设置页预览图与打包用的图标资源是两套，预览图在 `settings/assets/app-icons/`；
+ * 展示「本应用」标识的地方统一取 `APP_ICON_DEFAULT_PREVIEW` / `APP_ICON_DEFAULT_DATA_URL`。
  */
 
-/** 经典组：出厂图标与配色变体。`default` 是出厂图标（蓝底眼镜水滴），固定排在第一枚。 */
-export const CLASSIC_APP_ICON_IDS = ["default", "red", "black", "light", "dark", "binary"] as const;
+/**
+ * 经典组：出厂图标与配色变体。
+ *
+ * `monogram-m` 是出厂图标（砖块字母 M），固定排在第一枚；`monogram-a` 是它的字母 A 同族。
+ * 旧的 `default`（蓝底眼镜水滴）已退场：出厂图标换成了 M，留着它只会让经典组出现两枚同一张图，
+ * 旧配置里的 `default` 由 `normalizeAppIconId` 回落到 `monogram-m`，选出来的还是同一张。
+ */
+export const CLASSIC_APP_ICON_IDS = ["monogram-m", "monogram-a", "red", "black", "light", "dark", "binary"] as const;
 
 /** 动物组：黑底毛绒动物头像（柯基、猫头鹰、狐狸等）。 */
 export const ANIMALS_APP_ICON_IDS = [
@@ -48,14 +55,15 @@ export type AppIconId = (typeof APP_ICON_IDS)[number];
 
 export type AppIconGroupId = "classic" | "animals" | "pixel";
 
-/** 设置页按这三组做分段切换，`default` 属于经典组。 */
+/** 设置页按这三组做分段切换，`monogram-m` 属于经典组。 */
 export const APP_ICON_GROUPS = [
 	{ id: "classic", icons: CLASSIC_APP_ICON_IDS },
 	{ id: "animals", icons: ANIMALS_APP_ICON_IDS },
 	{ id: "pixel", icons: PIXEL_APP_ICON_IDS },
 ] as const satisfies readonly { id: AppIconGroupId; icons: readonly AppIconId[] }[];
 
-export const APP_ICON_DEFAULT: AppIconId = "default";
+/** 首次启动与未知配置的回落图标：砖块字母 M，与打包图标同一张。 */
+export const APP_ICON_DEFAULT: AppIconId = "monogram-m";
 
 /**
  * Windows 任务栏身份。必须与 electron-builder 的 `appId`、安装器快捷方式的 AppUserModelID

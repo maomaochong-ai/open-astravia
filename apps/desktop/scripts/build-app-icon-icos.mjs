@@ -92,12 +92,11 @@ export async function buildAppIconIcos({ buildDir, run = execFileSync } = {}) {
 		await rm(join(buildDir, appIconAssetDir(id), `${id}.ico`), { force: true });
 	}
 
-	// default 与其它图标同一套流程：它的源图是 `default-win.png`（1024）。
-	// 之前直接拷 `build/icon.ico`，于是「打包图标」一旦与设置页预览不是同一张，
-	// 选完默认就会变成旧图——两条路径各自持有一份图标，改了一边另一边不变。
+	// 每个 id 的 ico 源图都是同组的 `<id>-round.png`：出厂图标（monogram-m）也一样，
+	// 之前它单独吃一份 1024 的 `default-win.png`，于是目录里只有它没有 `-round` 命名。
 	for (const id of APP_ICON_IDS) {
 		const groupDir = join(buildDir, appIconAssetDir(id));
-		const source = join(groupDir, id === "default" ? "default-win.png" : appIconSourceName(id));
+		const source = join(groupDir, appIconSourceName(id));
 		if (!existsSync(source)) {
 			missing.push(basename(source));
 			continue;

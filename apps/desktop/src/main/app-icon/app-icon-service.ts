@@ -12,7 +12,6 @@
 import { basename, join } from "node:path";
 import { app, BrowserWindow, type NativeImage, nativeImage } from "electron";
 import {
-	APP_ICON_DEFAULT,
 	type AppIconId,
 	appIconAssetDir,
 	appIconFileSuffix,
@@ -41,21 +40,15 @@ export function getAppIconId(): AppIconId {
 }
 
 /**
- * 每个图标 id 对应的 PNG。出厂图标也要给出一张真图：
- * - macOS 用 `icon-dock.png`（1024 画布、824 本体，与系统图标同一网格）；
- * - 其余平台用分组里的 `default.png`，与别的图标同样口径。
+ * 每个图标 id 对应的 PNG，出厂图标（`monogram-m`）与其它图标同一套口径：
+ * - macOS 用贴 Apple 网格的 `-mac`（1024 画布 / 824 本体）；
+ * - 其余平台用自带圆角的 `-round`。
  *
- * 之前默认返回 undefined、交给打包默认去画，结果是两头都不一致：Dock 上那张是满幅图，
- * 比旁边图标大一圈；Windows 切回默认时没有图可套，只能落回打包的 fallback。
+ * 之前出厂图标走的是另一条路径（Dock 吃 `icon-dock.png`、别处吃 `default.png`），于是同一张图
+ * 在两处取景不同：Dock 上是 824 本体，任务栏上是满幅方图，切图标时还会出现「预览一张、套用另一张」。
  */
 function appIconSource(id: AppIconId): string {
-	if (id === APP_ICON_DEFAULT) {
-		return process.platform === "darwin"
-			? join(buildDir, "icon-dock.png")
-			: join(buildDir, appIconAssetDir(id), `${id}.png`);
-	}
-	// Dock / 任务栏都不会给 setIcon 的图片加遮罩，所以每个图标都按平台取好景：
-	// macOS 用自带留白的 `-mac`，其余平台用自带圆角的 `-round`。
+	// Dock / 任务栏都不会给 setIcon 的图片加遮罩，所以每个图标都按平台取好景。
 	return join(buildDir, appIconAssetDir(id), `${id}${appIconFileSuffix(id)}.png`);
 }
 

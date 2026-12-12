@@ -1,5 +1,6 @@
 import { useAppIcon } from "@shared/hooks/useAppIcon";
 import { useChatBackground } from "@shared/hooks/useChatBackground";
+import { useCursorStyle } from "@shared/hooks/useCustomCursor";
 import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { useLanguage } from "@shared/hooks/useLanguage";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
@@ -7,76 +8,25 @@ import { useNewSessionTexture } from "@shared/hooks/useNewSessionTexture";
 import { useTheme } from "@shared/hooks/useTheme";
 import { useUiFont } from "@shared/hooks/useUiFont";
 import { useUiZoom } from "@shared/hooks/useUiZoom";
-import type { ThemeMode } from "@shared/store/atoms";
+import { newSessionGithubStarVisibleAtom, type ThemeMode } from "@shared/store/atoms";
 import { CHAT_BACKGROUND_CATALOG, type ChatBackgroundId } from "@shared/theme/chat-appearance";
 import { COLOR_THEME_LABEL_KEYS } from "@shared/theme/color-theme-label-keys";
+import { type CursorStyle, STOAT_CURSOR_PREVIEW_URL } from "@shared/theme/cursor";
 import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/theme/new-session-texture";
 import { ORNAMENT_CATALOG, type OrnamentId } from "@shared/theme/ornament";
 import { useThemeRuntime } from "@shared/theme/runtime";
 import { THEME_MAP, THEMES } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
+import { useAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_ICON_GROUPS, type AppIconGroupId, type AppIconId } from "@/shared/app-icon";
 import { isAppearanceUiThemeEnabled } from "@/shared/feature-flags";
 import type { LanguagePreference } from "@/shared/i18n/config";
 import { UI_ZOOM_DEFAULT, UI_ZOOM_STEPS, uiZoomStepIndex } from "@/shared/ui-zoom";
-import appIconPreview_architect from "../assets/app-icons/architect.png";
-import appIconPreview_auditor from "../assets/app-icons/auditor.png";
-import appIconPreview_binary from "../assets/app-icons/binary.png";
-import appIconPreview_black from "../assets/app-icons/black.png";
-import appIconPreview_coding from "../assets/app-icons/coding.png";
-import appIconPreview_cook from "../assets/app-icons/cook.png";
-import appIconPreview_dark from "../assets/app-icons/dark.png";
-import appIconPreview_default from "../assets/app-icons/default.png";
-import appIconPreview_design from "../assets/app-icons/design.png";
-import appIconPreview_executor from "../assets/app-icons/executor.png";
-import appIconPreview_game from "../assets/app-icons/game.png";
-import appIconPreview_light from "../assets/app-icons/light.png";
-import appIconPreview_optimizer from "../assets/app-icons/optimizer.png";
-import appIconPreview_read from "../assets/app-icons/read.png";
-import appIconPreview_red from "../assets/app-icons/red.png";
-import appIconPreview_researcher from "../assets/app-icons/researcher.png";
-import appIconPreview_router from "../assets/app-icons/router.png";
-import appIconPreview_sleep from "../assets/app-icons/sleep.png";
-import appIconPreview_sport from "../assets/app-icons/sport.png";
-import appIconPreview_study from "../assets/app-icons/study.png";
-import appIconPreview_synthesizer from "../assets/app-icons/synthesizer.png";
-import appIconPreview_translator from "../assets/app-icons/translator.png";
-import appIconPreview_travel from "../assets/app-icons/travel.png";
-import appIconPreview_work from "../assets/app-icons/work.png";
-import defaultThemePreview from "../assets/default.webp";
-import xianxiaThemePreview from "../assets/xianxia.webp";
 
-/** 设置页预览图：build 下同名 id 才是真正套用的资源，这里只要缩略图。 */
-const APP_ICON_PREVIEWS: Record<AppIconId, string> = {
-	default: appIconPreview_default,
-	dark: appIconPreview_dark,
-	light: appIconPreview_light,
-	red: appIconPreview_red,
-	black: appIconPreview_black,
-	binary: appIconPreview_binary,
-	router: appIconPreview_router,
-	researcher: appIconPreview_researcher,
-	architect: appIconPreview_architect,
-	executor: appIconPreview_executor,
-	auditor: appIconPreview_auditor,
-	optimizer: appIconPreview_optimizer,
-	synthesizer: appIconPreview_synthesizer,
-	translator: appIconPreview_translator,
-	coding: appIconPreview_coding,
-	design: appIconPreview_design,
-	work: appIconPreview_work,
-	study: appIconPreview_study,
-	read: appIconPreview_read,
-	game: appIconPreview_game,
-	sport: appIconPreview_sport,
-	cook: appIconPreview_cook,
-	travel: appIconPreview_travel,
-	sleep: appIconPreview_sleep,
-};
-
+import { APP_ICON_PREVIEWS } from "../app-icon-previews";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
 
@@ -98,18 +48,29 @@ export interface AppearanceLanguageOption {
 	value: LanguagePreference;
 }
 
+/** 主题卡片画预览时要用的那几个颜色；不必是整套 TokenSet（圆角与阴影跟预览无关）。 */
+export interface AppearanceThemePreviewPalette {
+	background: string;
+	foreground: string;
+	card: string;
+	mutedForeground: string;
+	border: string;
+	primary: string;
+	accent: string;
+	ring: string;
+}
+
 export interface AppearanceUiThemeOption {
 	active: boolean;
 	disabled: boolean;
 	hint: string;
 	id: string;
 	label: string;
-	preview: string;
 	/**
-	 * 内置主题的调色板（`ThemeDef.dark`）。卡片用它画实时预览，与聊天主题卡同一思路；
-	 * 外部主题包在装载前拿不到调色板，此时为 `undefined`，卡片退回静态图。
+	 * 主题自己的调色板。卡片用它画一块迷你窗口：预览随主题定义变，不是一张固定截图。
+	 * 拿不到调色板时退回一格中性底纹——不再读那张带着别的应用品牌的上游截图。
 	 */
-	palette?: ThemeDef["dark"];
+	palette?: AppearanceThemePreviewPalette;
 	unavailable: boolean;
 }
 
@@ -127,6 +88,15 @@ export interface AppearanceTextureOption {
 	hint: string;
 	id: NewSessionTextureId;
 	label: string;
+}
+
+export interface AppearanceCursorOption {
+	active: boolean;
+	hint: string;
+	id: CursorStyle;
+	label: string;
+	/** 白鼬指针的预览图；默认档没有预览，卡片改画系统箭头图标。 */
+	preview?: string;
 }
 
 /** 形状 / 配色 / 字重三组共用的选项形状：只有 id 不同。 */
@@ -171,6 +141,7 @@ export interface AppearanceSettingsModel {
 		selectUiTheme: (id: string) => void;
 		setOrnament: (id: OrnamentId) => void;
 		setTexture: (id: NewSessionTextureId) => void;
+		setCursor: (style: CursorStyle) => void;
 		/** 全局字体：界面、消息正文、代码与终端一起换。 */
 		setFont: (family: UiFontFamily) => void;
 		/** 应用图标：主进程立即换 Dock / 窗口图标并落盘。 */
@@ -179,6 +150,8 @@ export interface AppearanceSettingsModel {
 		setUiZoom: (factor: number) => void;
 		resetUiZoom: () => void;
 		setChatBackground: (id: ChatBackgroundId) => void;
+		/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示。 */
+		setGithubStarVisible: (visible: boolean) => void;
 	};
 	activeUiThemeId: string;
 	labels: {
@@ -194,13 +167,17 @@ export interface AppearanceSettingsModel {
 			font: string;
 			ornament: string;
 			texture: string;
+			cursor: string;
 			chatBackground: string;
 			theme: string;
 			uiTheme: string;
 		};
 		textureHint: string;
+		cursorHint: string;
 		chatBackgroundHint: string;
 		title: string;
+		githubStarPrompt: string;
+		githubStarPromptHint: string;
 		uiZoomSliderLabel: string;
 		uiZoomReset: string;
 	};
@@ -219,8 +196,12 @@ export interface AppearanceSettingsModel {
 	showUiTheme: boolean;
 	textureId: NewSessionTextureId;
 	textureOptions: AppearanceTextureOption[];
+	cursorStyle: CursorStyle;
+	cursorOptions: AppearanceCursorOption[];
 	chatBackgroundId: ChatBackgroundId;
 	chatBackgroundOptions: AppearanceChatBackgroundOption[];
+	/** 新会话页右上角是否显示「给 Astravia 点 Star」。 */
+	githubStarVisible: boolean;
 	themeName: string;
 	themes: ThemeDef[];
 	uiThemes: AppearanceUiThemeOption[];
@@ -271,18 +252,35 @@ const FIXED_LANGUAGE_OPTIONS: ReadonlyArray<{
 	{ value: "en", native: "English", alt: "英文" },
 ];
 
+/**
+ * 仙侠主题的预览调色板。
+ *
+ * 它是外置主题包（Module Federation），设置页拿不到它的 tokens，而卡片只能用调色板画预览。
+ * 这里按 `packages/themes/builtin/xianxia/src/appearance.ts` 的 `colors.common` 拄一份品牌色，
+ * 换来一张不带任何上游应用截图的预览。主题包改色时两边要一起改。
+ */
+const XIANXIA_PREVIEW_PALETTE: AppearanceThemePreviewPalette = {
+	background: "rgb(225, 230, 242)",
+	foreground: "rgb(39, 45, 67)",
+	card: "rgb(244, 245, 249)",
+	mutedForeground: "rgb(99, 106, 128)",
+	border: "rgb(196, 202, 219)",
+	primary: "rgb(105, 117, 153)",
+	accent: "rgb(219, 223, 236)",
+	ring: "rgb(127, 139, 174)",
+};
+
 const UI_THEME_OPTIONS = [
 	{
 		id: "default",
 		labelKey: "uiThemeDefault",
 		hintKey: "uiThemeDefaultHint",
-		preview: defaultThemePreview,
 	},
 	{
 		id: "xianxia",
 		labelKey: "uiThemeXianxia",
 		hintKey: "uiThemeXianxiaHint",
-		preview: xianxiaThemePreview,
+		palette: XIANXIA_PREVIEW_PALETTE,
 	},
 ] as const;
 
@@ -317,6 +315,8 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 	const { iconId: appIconId, setIcon: setAppIcon } = useAppIcon();
 	const { ornamentId, setOrnament } = useHeroOrnament();
 	const { textureId, setTexture } = useNewSessionTexture();
+	const [githubStarVisible, setGithubStarVisible] = useAtom(newSessionGithubStarVisibleAtom);
+	const { style: cursorStyle, setStyle: setCursorStyle } = useCursorStyle();
 	const { backgroundId, setBackground } = useChatBackground();
 	const { t } = useTranslation("settings");
 	const narrow = useNarrowScreen();
@@ -374,8 +374,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 					disabled: themeRuntimeStatus === "loading" || unavailable,
 					label: t(theme.labelKey),
 					hint: unavailable ? t("uiThemeUnavailable") : t(theme.hintKey),
-					preview: theme.preview,
-					palette: THEME_MAP[theme.id]?.dark,
+					palette: THEME_MAP[theme.id]?.dark ?? ("palette" in theme ? theme.palette : undefined),
 					unavailable,
 				};
 			}),
@@ -416,6 +415,25 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		[t, textureId],
 	);
 
+	const cursorOptions = useMemo<AppearanceCursorOption[]>(
+		() => [
+			{
+				id: "default",
+				active: cursorStyle === "default",
+				label: t("cursorDefaultTitle"),
+				hint: t("cursorDefaultHint"),
+			},
+			{
+				id: "stoat",
+				active: cursorStyle === "stoat",
+				label: t("cursorStoatTitle"),
+				hint: t("cursorStoatHint"),
+				preview: STOAT_CURSOR_PREVIEW_URL,
+			},
+		],
+		[cursorStyle, t],
+	);
+
 	const fontOptions = useMemo<AppearanceFontOption[]>(
 		() => FONT_FAMILY_OPTIONS.map((o) => toFontOption(o.id, font === o.id, t(o.labelKey), t(o.hintKey))),
 		[t, font],
@@ -446,11 +464,15 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 				font: t(SETTINGS_SECTION["appearance-font"].titleKey),
 				ornament: t(SETTINGS_SECTION["appearance-ornament"].titleKey),
 				texture: t(SETTINGS_SECTION["appearance-texture"].titleKey),
+				cursor: t(SETTINGS_SECTION["appearance-cursor"].titleKey),
 				chatBackground: t(SETTINGS_SECTION["appearance-chat-background"].titleKey),
 				theme: t(SETTINGS_SECTION["appearance-theme"].titleKey),
 				uiTheme: t(SETTINGS_SECTION["appearance-ui-theme"].titleKey),
 			},
+			githubStarPrompt: t("githubStarPrompt"),
+			githubStarPromptHint: t("githubStarPromptHint"),
 			textureHint: t("textureHint"),
+			cursorHint: t("cursorHint"),
 			chatBackgroundHint: t("chatBackgroundHint"),
 			title: t("appearanceTitle"),
 			uiZoomSliderLabel: t("uiZoomSliderLabel"),
@@ -484,9 +506,22 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 				setBackground(id);
 				recordSettingsUsage({ tab: "appearance", action: "changed", target: "chat-background", value: id });
 			},
+			setGithubStarVisible: (visible) => {
+				setGithubStarVisible(visible);
+				recordSettingsUsage({
+					tab: "appearance",
+					action: "changed",
+					target: "github-star",
+					value: visible ? "shown" : "hidden",
+				});
+			},
 			setTexture: (id) => {
 				setTexture(id);
 				recordSettingsUsage({ tab: "appearance", action: "changed", target: "new-session-texture", value: id });
+			},
+			setCursor: (style) => {
+				setCursorStyle(style);
+				recordSettingsUsage({ tab: "appearance", action: "changed", target: "cursor", value: style });
 			},
 			setAppIcon: (id) => {
 				setAppIcon(id);
@@ -517,11 +552,13 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 			setMode,
 			setOrnament,
 			setTexture,
+			setCursorStyle,
 			setBackground,
 			setThemeName,
 			setFont,
 			setUiZoomFactor,
 			resetUiZoomFactor,
+			setGithubStarVisible,
 		],
 	);
 
@@ -540,8 +577,11 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		showUiTheme: isAppearanceUiThemeEnabled(),
 		textureId,
 		textureOptions,
+		cursorStyle,
+		cursorOptions,
 		chatBackgroundId: backgroundId,
 		chatBackgroundOptions,
+		githubStarVisible,
 		themeName,
 		themes,
 		font,

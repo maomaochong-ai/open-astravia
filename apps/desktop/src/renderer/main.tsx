@@ -4,6 +4,7 @@ import { preloadStartupPage } from "./root-layout/preload-startup-page";
 import { installInactiveWindowAnimationPause } from "./shared/lib/inactive-window-animations";
 import { installLiveAnimations } from "./shared/lib/live-animations";
 import { applyPlatformAttribute } from "./shared/lib/platform";
+import { installScopedSelectAll } from "./shared/lib/scoped-select-all";
 import { applyInitialTheme } from "./shared/theme/apply";
 import { applyStoredCursorStyle } from "./shared/theme/cursor";
 import { getDefaultStore } from "jotai";
@@ -41,6 +42,8 @@ applyStoredFont();
 installInactiveWindowAnimationPause();
 // 「进行中」指示器的呼吸/波纹由这里统一挂 steps(16) 合成器动画并锁同一相位：整页每秒最多多出 10 帧。
 installLiveAnimations();
+// ⌘A 只全选用户最后点过的那块内容；界面文字默认不可选（styles.css）。
+installScopedSelectAll();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

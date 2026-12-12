@@ -2,7 +2,7 @@ import { PixelMarioBlocks } from "@shared/components/mario/PixelMarioBlocks";
 import { Button } from "@shared/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
 import { SegmentedControl } from "@shared/components/ui/segmented-control";
-import { SELECT_TRIGGER_CLASS } from "@astravia-org/ui";
+import { SELECT_TRIGGER_CLASS, Switch } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
 import {
 	NEW_SESSION_TEXTURE_COMPONENTS,
@@ -14,7 +14,6 @@ import { StepSlider } from "@astravia-org/ui/step-slider";
 import { memo, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { SettingsAiAssist } from "../ai-assist";
-import themeLock from "../assets/theme-lock.webp";
 import type { ChatBackgroundId } from "@shared/theme/chat-appearance";
 import { SETTINGS_SECTION } from "../registry";
 import { ChatAppearanceSettings } from "./ChatAppearanceSettings";
@@ -26,6 +25,7 @@ import { useSettingsPageHeader } from "./useSettingsPageHeader";
 import type {
 	AppearanceAppIconGroup,
 	AppearanceAppIconOption,
+	AppearanceCursorOption,
 	AppearanceOrnamentOption,
 	AppearanceFontOption,
 	AppearanceLanguageOption,
@@ -194,7 +194,6 @@ const UiThemeCard = memo(function UiThemeCard({
 	label,
 	onSelect,
 	palette,
-	preview,
 	unavailable,
 }: AppearanceUiThemeOption & {
 	onSelect: (id: string) => void;
@@ -238,11 +237,18 @@ const UiThemeCard = memo(function UiThemeCard({
 							</div>
 						</div>
 					) : (
-						<img src={preview} alt="" className={cn("h-full w-full object-cover", disabled && "opacity-50")} />
+						// 拿不到调色板：画一格中性底纹，不再回退到任何截图。
+						<div
+							aria-hidden="true"
+							className={cn("h-full w-full bg-muted/60", disabled && "opacity-50")}
+						/>
 					)}
 					{unavailable ? (
 						<span className="absolute inset-0 flex items-center justify-center">
-							<img src={themeLock} alt="" className="h-14 w-auto object-contain" />
+							<span
+								aria-hidden="true"
+								className="icon-[mdi--lock-outline] h-8 w-8 text-muted-foreground"
+							/>
 						</span>
 					) : null}
 				</div>
@@ -406,6 +412,34 @@ const OrnamentCard = memo(function OrnamentCard({
 	return (
 		<DecorCard active={active} hint={hint} label={label} onSelect={() => onSelect(id)}>
 			<OrnamentPreview id={id} preview={preview} />
+		</DecorCard>
+	);
+});
+
+const CursorCard = memo(function CursorCard({
+	active,
+	hint,
+	id,
+	label,
+	preview,
+	onSelect,
+}: AppearanceCursorOption & {
+	onSelect: (id: AppearanceCursorOption["id"]) => void;
+}): JSX.Element {
+	return (
+		<DecorCard active={active} hint={hint} label={label} onSelect={() => onSelect(id)}>
+			<div className="flex h-full w-full items-center justify-center">
+				{preview ? (
+					<img
+						alt=""
+						className="pointer-events-none h-auto w-16 select-none object-contain"
+						draggable={false}
+						src={preview}
+					/>
+				) : (
+					<span className="icon-[mdi--cursor-default-outline] h-10 w-10 text-muted-foreground" />
+				)}
+			</div>
 		</DecorCard>
 	);
 });
@@ -625,7 +659,7 @@ function AppIconPicker({
 								onSelect(option.id);
 								setOpen(false);
 							}}
-							className="group flex flex-col items-center gap-1.5 outline-none"
+							className="group flex w-full min-w-0 flex-col items-center gap-1.5 outline-none"
 						>
 							<span className="relative">
 								<SquircleIcon
@@ -641,9 +675,10 @@ function AppIconPicker({
 									</span>
 								)}
 							</span>
+							{/* 名字放在图标宽度内截断：长名字（历史配置里的原始 id）不能横向压到邻格上。 */}
 							<span
 								className={cn(
-									"text-[11px]",
+									"block w-full truncate text-center text-[11px]",
 									option.active ? "font-medium text-foreground" : "text-muted-foreground",
 								)}
 							>
@@ -814,7 +849,7 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 						id={SETTINGS_SECTION["appearance-texture"].id}
 						data-setting-section-id={SETTINGS_SECTION["appearance-texture"].id}
 					>
-						<SettingRow title={model.labels.sections.texture} description={model.labels.textureHint} border={false}>
+						<SettingRow title={model.labels.sections.texture} description={model.labels.textureHint}>
 							<DecorPicker
 								active={model.textureOptions.find((option) => option.active)?.label}
 								ariaLabel={model.labels.sections.texture}
@@ -826,10 +861,36 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 										onSelect={(value) => model.actions.setTexture(value as NewSessionTextureId)}
 									/>
 								))}
-							</DecorPicker>
+								</DecorPicker>
+							</SettingRow>
+						</div>
+						<div
+							id={SETTINGS_SECTION["appearance-cursor"].id}
+							data-setting-section-id={SETTINGS_SECTION["appearance-cursor"].id}
+						>
+							<SettingRow title={model.labels.sections.cursor} description={model.labels.cursorHint}>
+								<DecorPicker
+									active={model.cursorOptions.find((option) => option.active)?.label}
+									ariaLabel={model.labels.sections.cursor}
+								>
+									{model.cursorOptions.map((option) => (
+										<CursorCard key={option.id} {...option} onSelect={model.actions.setCursor} />
+									))}
+								</DecorPicker>
+							</SettingRow>
+						</div>
+						<SettingRow
+							title={model.labels.githubStarPrompt}
+							description={model.labels.githubStarPromptHint}
+							border={false}
+						>
+							<Switch
+								checked={model.githubStarVisible}
+								onCheckedChange={(checked) => model.actions.setGithubStarVisible(checked)}
+								aria-label={model.labels.githubStarPrompt}
+							/>
 						</SettingRow>
-					</div>
-				</SettingSection>
+					</SettingSection>
 			</div>
 		</div>
 	);

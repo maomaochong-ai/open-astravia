@@ -1,10 +1,14 @@
 /**
  * 从一张源图重建「出厂应用图标」的全部产物。
  *
- * 为什么需要这个脚本：出厂图标散在七个地方（打包用的 ico/icns/png、Dock 专用 png、
- * 设置页经典组的 png 与 win 取景、以及经典组的 ico）。改品牌时只换其中几个，
- * 就会出现「设置里预览是新图标，选完变成旧图标」这种前后不一致——而且看不出来是哪一层漏了。
- * 这里只认一个源图，其余全部现算。
+ * 为什么需要这个脚本：出厂图标散在多个地方（打包用的 ico/icns/png、Dock 专用 png、
+ * 设置页经典组里那份可再选的同款图标）。改品牌时只换其中几个，就会出现「设置里预览是
+ * 新图标，选完变成旧图标」这种前后不一致——而且看不出来是哪一层漏了。
+ *
+ * 目录约定（与 `icons/classic/black.*` 那批一致，每个 id 四种格式）：
+ *   `<id>.png` 512 满幅 / `<id>-round.png` 512 圆角 / `<id>-mac.png` 1024 画布 824 本体 / `<id>.ico`
+ * 出厂图标就是设置页经典组里的第一枚 `APP_ICON_DEFAULT`（现在是 `monogram-m`），它的这四份
+ * 与打包产物必须是同一张图：本脚本只重建打包产物，再核对出厂 id 的四份是否齐全。
  *
  * 用法（在 apps/desktop 下）：
  *   bun run build:app-icon-assets                      # 源图默认用设置页预览
@@ -15,22 +19,21 @@
  *   build/icon.ico               7 档（Windows 打包图标与托盘）
  *   build/icon.icns              7 档（macOS 打包图标）
  *   build/icon-dock.png          1024 画布 / 824 本体（Dock 用，带 Apple 网格留白）
- *   build/icons/classic/default.png      512（经典组源图，设置页取值靠它）
- *   build/icons/classic/default-win.png  1024（Windows 窗口图标取景）
- *   build/icons/classic/default.ico      7 档（任务栏按钮与固定项）
  */
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { buildIco, pngSize } from "./ico-container.mjs";
 import { ICNS_ENTRY_TYPES, buildIcns } from "./icns-container.mjs";
+import { APP_ICON_DEFAULT, appIconAssetDir, appIconFileSuffix, appIconIcoFile } from "../src/shared/app-icon.ts";
 
 const require = createRequire(import.meta.url);
 
-/** 默认源图：设置页里「默认」那一格的预览图，就是用户看到的出厂图标。 */
+/** 默认源图：设置页里出厂那一格的预览图，就是用户看到的出厂图标。 */
 export const DEFAULT_SOURCE = join(
 	import.meta.dirname,
 	"..",
@@ -40,7 +43,7 @@ export const DEFAULT_SOURCE = join(
 	"settings",
 	"assets",
 	"app-icons",
-	"default.png",
+	`${APP_ICON_DEFAULT}.png`,
 );
 
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
@@ -70,24 +73,28 @@ function resize(sourcePath, sizes) {
 	});
 }
 
+/** 出厂 id 在设置页经典组里的四份资源，必须与打包产物同一张图。 */
+function factoryIconFiles() {
+	const dir = appIconAssetDir(APP_ICON_DEFAULT);
+	return [
+		`${dir}/${APP_ICON_DEFAULT}.png`,
+		`${dir}/${APP_ICON_DEFAULT}${appIconFileSuffix(APP_ICON_DEFAULT, "win32")}.png`,
+		`${dir}/${APP_ICON_DEFAULT}${appIconFileSuffix(APP_ICON_DEFAULT, "darwin")}.png`,
+		appIconIcoFile(APP_ICON_DEFAULT),
+	];
+}
+
 export async function buildAppIconAssets({ buildDir, source = DEFAULT_SOURCE, run = execFileSync } = {}) {
 	if (!existsSync(source)) throw new Error(`源图不存在：${source}`);
 
-	// 512：打包通用图标 + 经典组源图。
+	// 512：打包通用图标。
 	const [large] = resize(source, [512]);
 	await writeFile(join(buildDir, "icon.png"), large.png);
-	await mkdir(join(buildDir, "icons", "classic"), { recursive: true });
-	await writeFile(join(buildDir, "icons", "classic", "default.png"), large.png);
 
-	// 1024：Windows 窗口图标取景。
-	const [huge] = resize(source, [1024]);
-	await writeFile(join(buildDir, "icons", "classic", "default-win.png"), huge.png);
-
-	// ico：打包图标与经典组各一份，内容同源。
+	// ico：Windows 打包图标与托盘，内容与 icon.png 同源。
 	const icoFrames = resize(source, ICO_SIZES);
 	const ico = buildIco(icoFrames.map(({ png, size }) => ({ width: size.width, height: size.height, png })));
 	await writeFile(join(buildDir, "icon.ico"), ico);
-	await writeFile(join(buildDir, "icons", "classic", "default.ico"), ico);
 
 	// icns：macOS 各档。
 	const icnsEntries = ICNS_ENTRY_TYPES.flatMap(({ type, size }) => {
@@ -97,22 +104,28 @@ export async function buildAppIconAssets({ buildDir, source = DEFAULT_SOURCE, ru
 	await writeFile(join(buildDir, "icon.icns"), buildIcns(icnsEntries));
 
 	// Dock：1024 画布 / 824 本体，四周按 Apple 图标网格留白。
-	run(resolveElectron(), [join(import.meta.dirname, "build-dock-icon.cjs"), join(buildDir, "icons", "classic", "default-win.png"), join(buildDir, "icon-dock.png"), "1024", "824"], {
-		stdio: "inherit",
-	});
+	// 中间那份 1024 源图只给这一个子进程用，写完就删，不留在 build 目录里当第二个真源。
+	const scratch = await mkdtemp(join(tmpdir(), "astravia-dock-"));
+	const flat1024 = join(scratch, "source-1024.png");
+	const [huge] = resize(source, [1024]);
+	await writeFile(flat1024, huge.png);
+	try {
+		run(resolveElectron(), [join(import.meta.dirname, "build-dock-icon.cjs"), flat1024, join(buildDir, "icon-dock.png"), "1024", "824"], {
+			stdio: "inherit",
+		});
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
 
 	return {
 		source,
-		files: [
-			"icon.png",
-			"icon.ico",
-			"icon.icns",
-			"icon-dock.png",
-			"icons/classic/default.png",
-			"icons/classic/default-win.png",
-			"icons/classic/default.ico",
-		],
+		files: ["icon.png", "icon.ico", "icon.icns", "icon-dock.png"],
 	};
+}
+
+/** 出厂 id 的四份资源由谁维护：它们与打包产物必须一致，缺一份就是设置页会踩空。 */
+export function missingFactoryIconFiles({ buildDir }) {
+	return factoryIconFiles().filter((file) => !existsSync(join(buildDir, file)));
 }
 
 if (process.argv[1] && import.meta.url.endsWith(basename(process.argv[1]))) {
@@ -128,4 +141,12 @@ if (process.argv[1] && import.meta.url.endsWith(basename(process.argv[1]))) {
 		if (bytes.length === 0) throw new Error(`产物为空：${file}`);
 	}
 	console.log(`[app-icon-assets] ${result.files.length} 个文件已重建`);
+
+	const missing = missingFactoryIconFiles({ buildDir });
+	if (missing.length > 0) {
+		console.warn(`[app-icon-assets] 出厂图标 ${APP_ICON_DEFAULT} 缺少分组资源：${missing.join(", ")}`);
+		process.exitCode = 1;
+	} else {
+		for (const file of factoryIconFiles()) console.log(`  出厂 id 资源 ${file}`);
+	}
 }

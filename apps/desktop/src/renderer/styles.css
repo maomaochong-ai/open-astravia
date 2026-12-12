@@ -243,6 +243,42 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+
+	/*
+	 * 像原生应用一样，界面文字（侧边栏、按钮、标题、设置项名）选不中，只有用户会复制的内容放开。
+	 * 放在 base 层，组件上的 select-text / select-none 工具类仍能逐处覆盖。
+	 * ⌘A 只全选其中一块，见 shared/lib/scoped-select-all.ts。
+	 */
+	body {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	.markdown-body,
+	[data-message-visual="outgoingbubble"],
+	.code-preview,
+	.text-preview-content,
+	pre,
+	code,
+	kbd,
+	samp,
+	[role="alert"] {
+		-webkit-user-select: text;
+		user-select: text;
+	}
+
+	/* 内容里的按钮不跟着选中，复制时不带出「复制」「展开」这类按钮文字。 */
+	button,
+	[role="button"] {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	/* 界面里的图片和链接不能被拖出半透明残影；显式 draggable 的照常可拖。 */
+	img:not([draggable="true"]),
+	a:not([draggable="true"]) {
+		-webkit-user-drag: none;
+	}
 }
 
 /* 黑白主题浅色：纯黑 primary 的 15%/10% 叠色作侧栏选中过深，压到约 7%/5%。
@@ -545,16 +581,77 @@ textarea:disabled,
 	border-right-width: 1px;
 }
 
-/* Windows 上玻璃按钮组按扁平画：窗口 chrome 由 DWM 平涂，没有 macOS 那层透明与阴影做过渡，
-   深色下的内高光、投影和背景模糊会显得突兀。按钮组组件本身不判断平台，这是应用层的取舍。 */
-:root[data-platform="windows"] [data-slot="button-group"][data-variant="glass"] {
+/* 玻璃只在 macOS 上画，其余平台按扁平画：Windows / Linux 的窗口底是不透明平涂，没有 macOS 毛玻璃窗口
+   那层透明与阴影做过渡，深色下的内高光、投影和背景模糊会显得突兀。组件本身不判断平台，这是应用层的取舍。 */
+:root:not([data-platform="mac"]) [data-slot="button-group"][data-variant="glass"] {
 	backdrop-filter: none;
 }
 
 /* 阴影只在深色下清：浅色玻璃本来就不加阴影，调用方自带的阴影（如启动器的浮动按钮组）要留着。 */
-:root[data-platform="windows"][data-mode="dark"] [data-slot="button-group"][data-variant="glass"] {
+:root:not([data-platform="mac"])[data-mode="dark"] [data-slot="button-group"][data-variant="glass"] {
 	box-shadow: none;
 }
+
+/* 页头右上角：活动面板开关与窗口控制器同一组，与左边的操作栏都是幽灵态，连成一排分不出组。
+   在两组之间的 8px 空隙正中画一条与按钮组分隔线同款的竖线；用伪元素，不改变布局。 */
+:root:not([data-platform="mac"]) [data-header-action-pinned][data-header-action-divided]::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: -4.5px;
+	width: 1px;
+	height: 0.875rem;
+	transform: translateY(-50%);
+	background-color: color-mix(in srgb, var(--foreground) 15%, transparent);
+	pointer-events: none;
+}
+
+/* Splash 面板（⌘T 启动器、添加项目、管理会话、新会话选项目）在非 mac 上不要玻璃：实色底、不模糊，
+   去掉内高光和打开时扫过的高光，只留外投影和一圈细边。背后的遮罩照常模糊，与 mac 一致。 */
+:root:not([data-platform="mac"]) [data-slot="splash-panel"] {
+	background-color: var(--popover);
+	backdrop-filter: none;
+	box-shadow:
+		0 0 0 1px rgb(0 0 0 / 0.08),
+		0 10px 24px -10px rgb(0 0 0 / 0.16),
+		0 32px 72px -20px rgb(0 0 0 / 0.28);
+}
+
+:root:not([data-platform="mac"])[data-mode="dark"] [data-slot="splash-panel"] {
+	box-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.1),
+		0 24px 64px rgb(0 0 0 / 0.45);
+}
+
+:root:not([data-platform="mac"]) [data-slot="splash-panel"]::after {
+	display: none;
+}
+
+/* 拖动侧边栏 / 活动面板 / 底部面板时（ResizeHandle 在 <html> 上挂 data-resizing），宽度逐帧变化，
+   带蒙版的大图层每帧都要整张重新光栅化：Windows 虚拟机 2.7x 缩放下实测会话页消息流渐隐把拖动拖到 13fps、
+   新会话页涂鸦底纹拖到 7fps，去掉后都回到 60fps。所以非 mac 在拖动期间临时关掉这两层，松手即恢复。 */
+:root:not([data-platform="mac"])[data-resizing] [data-feed-fade] {
+	mask-image: none !important;
+	-webkit-mask-image: none !important;
+}
+
+:root:not([data-platform="mac"])[data-resizing] [data-chat-doodle] {
+	visibility: hidden;
+}
+
+/* ⌘T 里浮在列表上的按钮组：没有模糊时半透明底会透出下面的列表文字，改成实色。 */
+:root:not([data-platform="mac"]) [data-slot="button-group"][data-splash-floating] {
+	background-color: var(--popover);
+	box-shadow:
+		0 0 0 1px rgb(0 0 0 / 0.08),
+		0 6px 18px -6px rgb(0 0 0 / 0.18);
+}
+
+:root:not([data-platform="mac"])[data-mode="dark"] [data-slot="button-group"][data-splash-floating] {
+	background-color: color-mix(in srgb, #fff 8%, var(--popover));
+	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
 
 
 /* 顶栏内容与 macOS 红绿灯对齐。h-11 自身居中时中线偏上，补一侧内边距把中线挪到实测位置。
@@ -569,6 +666,12 @@ textarea:disabled,
 	.sidebar-top-bar {
 	padding-top: 0.875rem;
 	padding-bottom: 0;
+}
+
+/* Windows / Linux 没有红绿灯要对，顶栏内容下移 2px，与主页头的内容行对齐（Windows 上目测对齐的值）。 */
+:root:not([data-platform="mac"]) .sidebar-dock .sidebar-top-bar {
+	position: relative;
+	top: 2px;
 }
 
 /* macOS 经典侧边栏用系统原生毛玻璃（窗口已带 vibrancy: "sidebar"，见 main/window-manager.ts）。

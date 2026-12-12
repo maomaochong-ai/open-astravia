@@ -157,11 +157,11 @@ describe("Windows 任务栏图标绑定", () => {
 		windows.push(win);
 		await withPlatform("win32", async () => {
 			const { applyAppIcon } = await load();
-			icons.id = "default";
+			icons.id = "monogram-a";
 			applyAppIcon();
 
 			expect(setAppDetails).toHaveBeenCalledWith(
-				expect.objectContaining({ appIconPath: "/user-data/app-icon-default.ico" }),
+				expect.objectContaining({ appIconPath: "/user-data/app-icon-monogram-a.ico" }),
 			);
 		});
 	});
@@ -327,24 +327,28 @@ describe("通知区域（任务栏抽屉）也跟着选中的图标", () => {
 	});
 });
 
-describe("出厂图标（default）也要给出一张真图", () => {
+describe("出厂图标（monogram-m）也要给出一张真图", () => {
 	// 回归：之前 default 直接返回 undefined，把「画什么」交给打包默认。结果是 macOS 的
 	// Dock 用了满幅图，比旁边图标大一圈；Windows 切回默认时没有图可套，只剩 fallback。
-	it("macOS 用带 Apple 网格留白的 icon-dock.png", async () => {
-		icons.id = "default";
+	it("macOS 用带 Apple 网格留白的 -mac.png", async () => {
+		icons.id = "monogram-m";
 		await withPlatform("darwin", async () => {
 			const { applyAppIcon } = await load();
 			applyAppIcon();
 
-			expect(requestedPaths().some((path) => path.endsWith("icon-dock.png"))).toBe(true);
+			expect(
+				requestedPaths()
+					.map((path) => path.replaceAll("\\", "/"))
+					.some((path) => path.endsWith("classic/monogram-m-mac.png")),
+			).toBe(true);
 			expect(dockSetIcon).toHaveBeenCalled();
 		});
 	});
 
-	it("Windows 用分组里的 default.png，而不是留空等 fallback", async () => {
+	it("Windows 用分组里自带圆角的 -round.png，而不是留空等 fallback", async () => {
 		const win = fakeWindow();
 		windows.push(win);
-		icons.id = "default";
+		icons.id = "monogram-m";
 		await withPlatform("win32", async () => {
 			const { applyAppIcon } = await load();
 			applyAppIcon();
@@ -352,7 +356,7 @@ describe("出厂图标（default）也要给出一张真图", () => {
 			expect(
 				requestedPaths()
 					.map((path) => path.replaceAll("\\", "/"))
-					.some((path) => path.endsWith("classic/default.png")),
+					.some((path) => path.endsWith("classic/monogram-m-round.png")),
 			).toBe(true);
 			expect(setIcon).toHaveBeenCalledWith(expect.objectContaining({ isEmpty: expect.any(Function) }));
 		});

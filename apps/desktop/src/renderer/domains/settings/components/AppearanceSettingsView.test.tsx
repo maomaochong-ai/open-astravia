@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * 外观设置页的「新会话页装饰」这块区域：装饰件与纹理收在同一块里，
  * 用户点纹理卡片能把选择交回模型，选中态跟着走。
@@ -64,10 +64,12 @@ function model(
 				selectUiTheme: vi.fn(),
 				setOrnament: vi.fn(),
 				setTexture: vi.fn(),
+				setCursor: vi.fn(),
 				setAppIcon: vi.fn(),
 				setFont: vi.fn(),
 				setUiZoom: vi.fn(),
 				resetUiZoom: vi.fn(),
+				setGithubStarVisible: vi.fn(),
 			},
 			overrides.actions,
 		),
@@ -83,13 +85,17 @@ function model(
 				font: "字体",
 				ornament: "装饰件",
 				texture: "纹理",
+				cursor: "鼠标指针",
 				chatBackground: "聊天背景",
 				theme: "主题颜色",
 				uiTheme: "界面主题",
 				uiZoom: "界面大小",
 			},
 			textureHint: "textureHint",
+			cursorHint: "cursorHint",
 			chatBackgroundHint: "chatBackgroundHint",
+			githubStarPrompt: "githubStarPrompt",
+			githubStarPromptHint: "githubStarPromptHint",
 			title: "外观",
 			uiZoomSliderLabel: "界面大小",
 			uiZoomReset: "恢复默认大小",
@@ -103,7 +109,7 @@ function model(
 			{
 				id: "classic",
 				label: "经典",
-				options: [{ active: true, id: "default", label: "默认", preview: "default.png" }],
+				options: [{ active: true, id: "monogram-m", label: "默认", preview: "monogram-m.png" }],
 			},
 			{
 				id: "animals",
@@ -119,10 +125,16 @@ function model(
 		ornamentId: "none",
 		ornamentOptions: [{ active: true, hint: "ornamentNoneHint", id: "none", label: "无" }],
 		showUiTheme: false,
+		githubStarVisible: true,
 		textureId: "grid",
 		textureOptions: [
 			{ active: false, hint: "textureNoneHint", id: "none", label: "无" },
 			{ active: true, hint: "textureGridHint", id: "grid", label: "网格" },
+		],
+		cursorStyle: "default",
+		cursorOptions: [
+			{ active: true, hint: "cursorDefaultHint", id: "default", label: "默认指针" },
+			{ active: false, hint: "cursorStoatHint", id: "stoat", label: "白鼬", preview: "stoat.png" },
 		],
 		chatBackgroundId: "none",
 		chatBackgroundOptions: [{ active: true, hint: "chatBackgroundNoneHint", id: "none", label: "无" }],
@@ -165,7 +177,7 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 						{
 							id: "classic",
 							label: "经典",
-							options: [{ active: false, id: "default", label: "默认", preview: "default.png" }],
+							options: [{ active: false, id: "monogram-m", label: "默认", preview: "monogram-m.png" }],
 						},
 						{
 							id: "animals",
@@ -187,7 +199,7 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		expect(view.queryByTitle("默认")).toBeNull();
 	}, RENDER_TIMEOUT);
 
-	it("装饰件与纹理收在同一张卡片的两行里，不与其它分区混排", () => {
+	it("装饰件、纹理与鼠标指针收在同一张卡片里，不与其它分区混排", () => {
 		const view = render(<AppearanceSettingsView model={model()} />);
 
 		// 断言分组关系本身（谁归在这条标题之下），不锁具体的盒子。
@@ -195,6 +207,7 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		expect(view.getByText("newSessionDecorHint")).toBeTruthy();
 		expect(view.getByRole("button", { name: "装饰件" })).toBeTruthy();
 		expect(view.getByRole("button", { name: "纹理" })).toBeTruthy();
+		expect(view.getByRole("button", { name: "鼠标指针" })).toBeTruthy();
 		// 选项列表收在 popover 里，默认不占版面。
 		expect(view.queryByTitle("textureGridHint")).toBeNull();
 	}, RENDER_TIMEOUT);
@@ -221,6 +234,23 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		expect(none.querySelector('[class*="mdi--check"]')).toBeNull();
 	}, RENDER_TIMEOUT);
 
+	it("鼠标指针排在纹理下方，选「白鼬」把样式交回模型", async () => {
+		const setCursor = vi.fn();
+		const view = render(<AppearanceSettingsView model={model({ actions: { setCursor } })} />);
+
+		const cursorRow = view.container.querySelector('[data-setting-section-id="appearance-cursor"]') as HTMLElement;
+		expect(cursorRow).not.toBeNull();
+		// 入口在纹理之后：用户从「新会话页装饰」这一块往下就能找到。
+		const textureRow = view.container.querySelector('[data-setting-section-id="appearance-texture"]') as HTMLElement;
+		expect(textureRow.compareDocumentPosition(cursorRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+		await userEvent.click(within(cursorRow).getByRole("button", { name: "鼠标指针" }));
+		// popover 走 portal，选项不在行内；按标题找卡片。
+		await userEvent.click(view.getByTitle("cursorStoatHint"));
+
+		expect(setCursor).toHaveBeenCalledWith("stoat");
+	}, RENDER_TIMEOUT);
+
 	it("切换外观模式时不会重新渲染无关的装饰预览", async () => {
 		const initial = model({
 			ornamentId: "mario",
@@ -237,6 +267,57 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		view.rerender(<AppearanceSettingsView model={{ ...initial, mode: "light" }} />);
 
 		expect(renderMarioPreview).toHaveBeenCalledTimes(1);
+	}, RENDER_TIMEOUT);
+});
+
+describe("AppearanceSettingsView 的界面主题卡片", () => {
+	const RENDER_TIMEOUT = 20_000;
+
+	it("用主题调色板画预览，未安装的主题显示锁图标而不是任何截图", () => {
+		const view = render(
+			<AppearanceSettingsView
+				model={model({
+					showUiTheme: true,
+					uiThemes: [
+						{
+							active: true,
+							disabled: false,
+							hint: "uiThemeDefaultHint",
+							id: "default",
+							label: "默认主题",
+							palette: {
+								background: "rgb(1, 2, 3)",
+								foreground: "rgb(9, 9, 9)",
+								card: "rgb(4, 5, 6)",
+								mutedForeground: "rgb(120, 120, 120)",
+								border: "rgb(70, 70, 70)",
+								primary: "rgb(10, 20, 30)",
+								accent: "rgb(40, 50, 60)",
+									ring: "rgb(80, 90, 100)",
+								},
+								unavailable: false,
+						},
+						{
+							active: false,
+							disabled: true,
+							hint: "uiThemeUnavailable",
+							id: "xianxia",
+							label: "仙侠主题",
+							unavailable: true,
+						},
+					],
+				})}
+			/>,
+		);
+
+		const defaultCard = view.getByRole("button", { name: /默认主题/ });
+		// 预览是一块用主题色染过的迷你窗口，不是图片。
+		expect(defaultCard.querySelector("img")).toBeNull();
+		expect(defaultCard.querySelector('[style*="background-color"]')).not.toBeNull();
+
+		const unavailableCard = view.getByRole("button", { name: /仙侠主题/ });
+		expect(unavailableCard.querySelector("img")).toBeNull();
+		expect(unavailableCard.querySelector('[class*="mdi--lock"]')).not.toBeNull();
 	}, RENDER_TIMEOUT);
 });
 
@@ -262,3 +343,5 @@ describe("AppearanceSettingsView 的字体区域", () => {
 		expect(setFont).toHaveBeenCalledWith("serif");
 	}, 20_000);
 });
+
+
