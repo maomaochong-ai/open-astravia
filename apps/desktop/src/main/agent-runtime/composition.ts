@@ -219,6 +219,12 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 					summaryLanguage: getAppLanguage(),
 				}),
 				createPromptRuntimeSources: createDesktopPromptRuntimeSources,
+				// 自动标题与输入预测可各自指定模型（设置 → Agent 配置 → 个性化）。
+				// 每次调用现读配置：用户改完下一轮就生效，不必重启会话。
+				readSessionAssistancePreference: async (operation) => {
+					const { sessionAssistance } = await readDesktopConfig();
+					return operation === "title.generate" ? sessionAssistance?.title : sessionAssistance?.promptPrediction;
+				},
 				createPluginRuntime: () => getDesktopCodingAgentPluginRuntimeSource(),
 				// 工作模式注册表归 desktop 所有（修订）：coding-agent 只保留 core.mode
 				// 槽位，正文由这里按会话固化的 agentMode 解析注入。

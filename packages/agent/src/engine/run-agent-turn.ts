@@ -214,9 +214,12 @@ async function executeRun(
 				signal,
 			);
 			state.messages.push(...batch.results);
-			if (batch.steeringMessages && batch.steeringMessages.length > 0) {
-				pendingInput = { kind: "steering", messages: batch.steeringMessages };
-			}
+			// 批次内任一工具结束后都可能已到达后台任务通知；整批结束后并入本次回合，
+			// 让模型在下一次调用就看到结果，而不是等到整轮结束再续跑。
+			pendingInput =
+				batch.steeringMessages && batch.steeringMessages.length > 0
+					? { kind: "steering", messages: batch.steeringMessages }
+					: await takeInput(request, "context", state, signal);
 		}
 	} catch (error) {
 		finish(signal.aborted ? "aborted" : "failed", state, emit, error);
@@ -229,7 +232,12 @@ async function takeInput(
 	state: RunState,
 	signal: AbortSignal,
 ): Promise<PendingInput | undefined> {
-	const collector = kind === "steering" ? request.takeSteeringMessages : request.takeContinuationMessages;
+	const collector =
+		kind === "steering"
+			? request.takeSteeringMessages
+			: kind === "continuation"
+				? request.takeContinuationMessages
+				: request.takeContextMessages;
 	if (!collector) return undefined;
 	const messages = await interruptible(
 		collector({ modelCallIndex: state.modelCalls, messages: [...state.messages], signal }),

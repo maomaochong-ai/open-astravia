@@ -171,6 +171,53 @@ describe("CodingAgentSessionAssistanceRuntime", () => {
 		// 单个超长 token 退回硬切，不清空。
 		expect(sanitizeAutoTitle("a".repeat(41))).toBe("a".repeat(40));
 	});
+
+	/**
+	 * 回归：网关上的轻量模型不一定接受 tools 参数（或拒绝工具调用）。
+	 * 此前该模型会被直接打上两分钟冷却，界面毫无反馈——看起来就是「输入预测打开了但没效果」。
+	 * 现在同一候选会改用「只回 JSON 数组」的约定再试一次。
+	 */
+	it("falls back to a text-only request when the provider rejects the suggestions tool", async () => {
+		const model = createModel("session-assistance-no-tools", "flash");
+		const view = createView(model, [model], async () => "test-key");
+		const calls: Array<boolean> = [];
+		const runtime = new CodingAgentSessionAssistanceRuntime({
+			models: view,
+			readSessionId: () => "conversation",
+			streamFn: (requestModel, context) => {
+				const withTools = Boolean(context.tools?.length);
+				calls.push(withTools);
+				if (withTools) {
+					throw new Error("tools are not supported by this model");
+				}
+				return completedStream({
+					...createAssistantMessage({
+						api: requestModel.api,
+						provider: requestModel.provider,
+						model: requestModel.id,
+					}),
+					content: [{ type: "text", text: '["继续", "把测试补上"]' }],
+				});
+			},
+		});
+
+		await expect(runtime.generateNextPrompts("用户：你好")).resolves.toEqual(["继续", "把测试补上"]);
+		expect(calls).toEqual([true, false]);
+	});
+
+	it("reports failure only after both attempts fail, so one unsupported model cannot dead-end the feature", async () => {
+		const model = createModel("session-assistance-always-fails", "broken");
+		const view = createView(model, [model], async () => "test-key");
+		const runtime = new CodingAgentSessionAssistanceRuntime({
+			models: view,
+			readSessionId: () => "conversation",
+			streamFn: () => {
+				throw new Error("provider down");
+			},
+		});
+
+		await expect(runtime.generateNextPrompts("用户：你好")).resolves.toEqual([]);
+	});
 });
 
 function completedStream(message: AssistantMessage | undefined) {

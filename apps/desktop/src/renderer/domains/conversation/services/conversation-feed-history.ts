@@ -20,10 +20,12 @@ export function mergeHistorySnapshot(
 	revision: number,
 ): ConversationFeedState {
 	if (revision < state.historyRevision) return state;
+	// 一份投影里出现重复 id（历史重建的边界情况）会在列表里渲染两行同一个条目：按 id 收一次。
+	const durableItems = dedupeById(incoming);
 	const currentById = new Map<string, ChatConversationItem>(state.items.map((item) => [item.id, item]));
 	for (const user of state.queuedUsers) if (!currentById.has(user.id)) currentById.set(user.id, user);
-	const incomingIds = new Set(incoming.map((item) => item.id));
-	const merged = incoming.map((durable) => {
+	const incomingIds = new Set(durableItems.map((item) => item.id));
+	const merged = durableItems.map((durable) => {
 		const current = currentById.get(durable.id);
 		if (!current) return durable;
 		// A reply waiting for an automatic retry stays in progress; history only holds the failed attempt.
@@ -75,7 +77,9 @@ export function mergeAppendedHistory(
 ): ConversationFeedState {
 	if (revision < state.historyRevision) return state;
 	if (incoming.length === 0) return { ...state, historyRevision: revision };
-	const byId = new Map(incoming.map((item) => [item.id, item]));
+	// 增量回包里重复的条目（游标重算、两次推送交错）只收一次，否则同一行会出现两遍。
+	const unique = dedupeById(incoming);
+	const byId = new Map(unique.map((item) => [item.id, item]));
 	const seen = new Set<string>();
 	const merged = state.items.map((item) => {
 		const durable = byId.get(item.id);
@@ -86,7 +90,7 @@ export function mergeAppendedHistory(
 		return mergeDurableItem(item, durable, state.activeTurnId);
 	});
 	// 新条目保持 incoming 的相对顺序，追加到最后一条持久条目之后。
-	const appended = incoming.filter((item) => !seen.has(item.id));
+	const appended = unique.filter((item) => !seen.has(item.id));
 	let insertAt = merged.length;
 	for (let index = merged.length - 1; index >= 0; index -= 1) {
 		const item = merged[index];
@@ -98,7 +102,7 @@ export function mergeAppendedHistory(
 	}
 	const items = appended.length > 0 ? [...merged.slice(0, insertAt), ...appended, ...merged.slice(insertAt)] : merged;
 	const durableIds = new Set(state.durableIds);
-	for (const item of incoming) durableIds.add(item.id);
+	for (const item of unique) durableIds.add(item.id);
 	return {
 		...state,
 		items: sameItems(items, state.items) ? state.items : items,
@@ -224,6 +228,18 @@ export function withStableRenderKey<T extends ChatConversationItem>(previous: Ch
 
 function sameItems(left: readonly ChatConversationItem[], right: readonly ChatConversationItem[]): boolean {
 	return left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+/** 投影可能把同一条目带多次：保留首次出现，后续同 id 的重复在列表里只会重复渲染。 */
+function dedupeById(items: readonly ChatConversationItem[]): ChatConversationItem[] {
+	const seen = new Set<string>();
+	const unique: ChatConversationItem[] = [];
+	for (const item of items) {
+		if (seen.has(item.id)) continue;
+		seen.add(item.id);
+		unique.push(item);
+	}
+	return unique.length === items.length ? (items as ChatConversationItem[]) : unique;
 }
 
 /** Structural equality of JSON-like view models; undefined fields count as absent. */

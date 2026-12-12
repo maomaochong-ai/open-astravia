@@ -86,17 +86,21 @@ type WindowsProcessInspection =
 
 function inspectWindowsProcess(pid: number): WindowsProcessInspection {
 	try {
+		// 受保护进程（例如服务宿主、容器运行时）会让 Get-Process 拿到对象但读 StartTime 抛错，
+		// 这时进程仍然活着，只是我们判断不了它的启动时间。把它当成「已死」会让 PID 复用后的
+		// 陈旧锁永远回收不掉（SESSION_LOCKED 卡死），所以单独回一个 UNKNOWN。
 		const output = execFileSync(
 			"powershell.exe",
 			[
 				"-NoProfile",
 				"-NonInteractive",
 				"-Command",
-				`$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.StartTime) { 'DEAD' } else { [int64]([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() }`,
+				`$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($null -eq $p) { 'DEAD' } else { try { $s = $p.StartTime; if ($null -eq $s) { 'UNKNOWN' } else { [int64](([DateTimeOffset]$s).ToUnixTimeMilliseconds()) } } catch { 'UNKNOWN' } }`,
 			],
 			{ encoding: "utf8", timeout: 5000, windowsHide: true },
 		).trim();
 		if (!output || output === "DEAD") return { kind: "dead" };
+		if (output === "UNKNOWN") return { kind: "unknown" };
 		const startedAtMs = Number(output);
 		return Number.isFinite(startedAtMs) && startedAtMs > 0
 			? { kind: "alive", startedAtMs: Math.floor(startedAtMs) }

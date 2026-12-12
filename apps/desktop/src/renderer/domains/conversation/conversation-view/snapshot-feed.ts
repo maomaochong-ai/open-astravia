@@ -3,7 +3,7 @@ import type { ChatConversationItem } from "@shared/store/chat-atoms";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { atom, useStore } from "jotai";
 import { useLayoutEffect, useMemo } from "react";
-import { type ConversationFeed, createConversationFeed } from "./feed";
+import { type ConversationCapabilities, type ConversationFeed, createConversationFeed } from "./feed";
 
 export interface SnapshotConversationFeedInput {
 	/** Scope of view state and the list identity, e.g. a transcript path or a Team feed key. */
@@ -14,6 +14,8 @@ export interface SnapshotConversationFeedInput {
 	readonly participants?: readonly ConversationParticipantViewModel[];
 	readonly pendingLabel?: string;
 	readonly openTeamMember?: (memberId: string) => void;
+	/** 团队会话也有自己的用户消息命令（编辑/删除/分叉），不是只读快照。 */
+	readonly capabilities?: ConversationCapabilities;
 }
 
 /**
@@ -29,6 +31,7 @@ export function useSnapshotConversationFeed({
 	participants,
 	pendingLabel,
 	openTeamMember,
+	capabilities,
 }: SnapshotConversationFeedInput): ConversationFeed {
 	const store = useStore();
 	// 一次列表生命周期内只允许一个 feed：行从 context 读它，每个 token 都新建一份
@@ -53,8 +56,11 @@ export function useSnapshotConversationFeed({
 				workspace,
 				...(participants ? { participants } : {}),
 				...(pendingLabel ? { pendingLabel } : {}),
-				capabilities: openTeamMember ? { openTeamMember } : {},
+				capabilities: {
+					...(openTeamMember ? { openTeamMember } : {}),
+					...(capabilities ?? {}),
+				},
 			}),
-		[key, items, streaming, workspace, participants, pendingLabel, openTeamMember],
+		[key, items, streaming, workspace, participants, pendingLabel, openTeamMember, capabilities],
 	);
 }

@@ -59,6 +59,23 @@ export interface CodingAgentAutomaticCompactionStrategyOptions {
  */
 const NO_PROGRESS_GROWTH_PERCENT = 5;
 
+/**
+ * 回合开始时上下文已经越过窗口上限。
+ *
+ * 此时这一轮请求必被 provider 拒绝（实测 1,056,405 / 1,048,576 tokens），而 prefire 只是
+ * 异步预热，来不及救场；有的渠道还会把这次拒绝当成整轮失败，用户看到的就是「上下文超限、
+ * 任务未完成」。必须在这轮请求发出前先压缩。
+ */
+export function isContextOverWindowAtTurnStart(
+	estimatedTokens: number,
+	contextWindow: number,
+	settings: CompactionSettings,
+): boolean {
+	if (!settings.enabled) return false;
+	if (!Number.isFinite(contextWindow) || contextWindow <= 0) return false;
+	return estimatedTokens > contextWindow;
+}
+
 /** Coding-specific automatic compaction policy used behind Runtime Core's ContextStrategy contract. */
 export class CodingAgentAutomaticCompactionStrategy {
 	/** 会话级：上一次模型调用的上下文估算（增速记忆，见调用处注释）。 */
@@ -145,7 +162,11 @@ export class CodingAgentAutomaticCompactionStrategy {
 				? estimate.tokens - this.lastEstimateTokens
 				: undefined;
 		this.lastEstimateTokens = estimate.tokens;
-		if (reason === "turn_start") return unchanged(callMessages, assembledTokens);
+		// 回合开始不按「阈值」压缩（那交给 prefire，免得每轮都跑一次摘要），但已越过窗口时
+		// 没有余地：继续发请求只会拿到一次溢出错误，压完再发才是唯一能成功的第一步。
+		if (reason === "turn_start" && !isContextOverWindowAtTurnStart(estimate.tokens, contextWindow, settings)) {
+			return unchanged(callMessages, assembledTokens);
+		}
 		if (!model || !input.document || contextWindow <= 0 || !settings.enabled) {
 			return unchanged(callMessages, assembledTokens);
 		}

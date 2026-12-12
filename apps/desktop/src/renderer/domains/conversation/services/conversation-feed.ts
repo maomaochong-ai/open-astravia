@@ -115,6 +115,10 @@ export function reduceConversationFeed(
 		case "feed.bound":
 			return bindFeed(state, action.runtimeId, action.outbox);
 		case "history.loaded":
+			// 空投影不是「对话被删光了」：删除、回退、编辑重发都走 feed.replaced（或
+			// items.truncated），而历史同步读失败、文件信封没解开时会回一份空列表。
+			// 按快照语义合并会把屏上整段对话抹掉——用户看到的就是断流后对话区空白。
+			if (action.items.length === 0 && state.items.length > 0) return state;
 			return mergeHistorySnapshot(state, action.items, action.revision);
 		case "history.appended":
 			return mergeAppendedHistory(state, action.items, action.revision);

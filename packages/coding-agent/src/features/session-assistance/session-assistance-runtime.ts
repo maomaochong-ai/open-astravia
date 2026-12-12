@@ -89,48 +89,59 @@ export class CodingAgentSessionAssistanceRuntime {
 	async generateNextPrompts(conversation: string): Promise<readonly string[]> {
 		const trimmed = conversation.trim().slice(0, 4000);
 		if (!trimmed) return [];
-		const promptText =
-			`Below is the recent conversation between a user and an AI assistant. Take the USER's point of view and predict the next message the user is most likely to type and send.\n\n` +
-			`Rules:\n` +
-			`- Write every suggestion in the SAME LANGUAGE the user is using in the conversation. If the user writes in English, the suggestions are in English.\n` +
-			`- Each one must be a sentence the user would literally send: first person, conversational, concrete.\n` +
-			`- Never output analysis of the user's intent, third-person descriptions, reasoning or explanation. Only what the user would say.\n` +
-			`- 0 to 3 items, most likely first; return an empty array when no follow-up makes sense. Keep each under ~30 characters of CJK or ~15 words.\n` +
-			`- You MUST submit the result by calling the provide_prompt_suggestions tool.\n\n` +
-			`<conversation>\n${trimmed}\n</conversation>`;
 
-		const result = await this.runWithFailover("next-prompts.generate", async ({ model, apiKey, reasoning }) => {
-			const stream = await (this.options.streamFn ?? streamSimple)(
-				model,
-				{
-					systemPrompt:
-						"You are an input predictor. Imitate the user's voice to predict their next message, in the language the user is writing in. You MUST call the provide_prompt_suggestions tool and submit 0-3 concrete first-person questions or instructions in the suggestions field, with no analysis or reasoning.",
-					messages: [
-						{
-							role: "user" as const,
-							content: [{ type: "text" as const, text: promptText }],
-							timestamp: this.now(),
-						},
-					],
-					tools: [SUGGESTIONS_TOOL],
-				},
-				{ apiKey, maxTokens: 800, reasoning, sessionId: this.options.readSessionId() },
-			);
-			const response = await stream.result();
-			if (response.stopReason === "error") {
-				throw toModelFailure(normalizeAssistantMessageError(response, model));
+		const result = await this.runWithFailover("next-prompts.generate", async (candidate) => {
+			try {
+				return await this.runPrediction(candidate, trimmed, true);
+			} catch {
+				// 网关上的轻量模型未必接受 tools 参数（或直接拒掉工具调用）。
+				// 退回纯文本 + JSON 数组约定再试一次，否则该模型会被冷却两分钟、界面毫无反馈，
+				// 用户看到的就是「打开输入预测但没有效果」。
+				return await this.runPrediction(candidate, trimmed, false);
 			}
-			const toolCall = response.content.find(
-				(content): content is ToolCall => content.type === "toolCall" && content.name === SUGGESTIONS_TOOL.name,
-			);
-			if (toolCall) {
-				const rawList = (toolCall.arguments as { suggestions?: unknown }).suggestions;
-				return Array.isArray(rawList) ? cleanSuggestionList(rawList) : [];
-			}
-			const fromText = sanitizeSuggestions(readText(response.content));
-			return fromText.length > 0 ? fromText : sanitizeSuggestions(readThinking(response.content));
 		});
 		return result ?? [];
+	}
+
+	/** 一次预测请求。`withTools` 为 false 时用「只回 JSON 数组」的约定，不向 provider 声明工具。 */
+	private async runPrediction(
+		candidate: CodingAgentSessionAssistanceCandidate,
+		conversation: string,
+		withTools: boolean,
+	): Promise<readonly string[]> {
+		const stream = await (this.options.streamFn ?? streamSimple)(
+			candidate.model,
+			{
+				systemPrompt: withTools ? PREDICTION_SYSTEM_WITH_TOOLS : PREDICTION_SYSTEM_TEXT_ONLY,
+				messages: [
+					{
+						role: "user" as const,
+						content: [{ type: "text" as const, text: predictionPrompt(conversation, withTools) }],
+						timestamp: this.now(),
+					},
+				],
+				...(withTools ? { tools: [SUGGESTIONS_TOOL] } : {}),
+			},
+			{
+				apiKey: candidate.apiKey,
+				maxTokens: 800,
+				reasoning: candidate.reasoning,
+				sessionId: this.options.readSessionId(),
+			},
+		);
+		const response = await stream.result();
+		if (response.stopReason === "error") {
+			throw toModelFailure(normalizeAssistantMessageError(response, candidate.model));
+		}
+		const toolCall = response.content.find(
+			(content): content is ToolCall => content.type === "toolCall" && content.name === SUGGESTIONS_TOOL.name,
+		);
+		if (toolCall) {
+			const rawList = (toolCall.arguments as { suggestions?: unknown }).suggestions;
+			return Array.isArray(rawList) ? cleanSuggestionList(rawList) : [];
+		}
+		const fromText = sanitizeSuggestions(readText(response.content));
+		return fromText.length > 0 ? fromText : sanitizeSuggestions(readThinking(response.content));
 	}
 
 	private async runWithFailover<T>(
@@ -347,3 +358,28 @@ const SUGGESTIONS_TOOL: Tool = {
 		suggestions: Type.Array(Type.String(), { maxItems: 3 }),
 	}),
 };
+
+const PREDICTION_SYSTEM_BASE =
+	"You are an input predictor. Imitate the user's voice to predict their next message, in the language the user is writing in.";
+
+const PREDICTION_SYSTEM_WITH_TOOLS = `${PREDICTION_SYSTEM_BASE} You MUST call the provide_prompt_suggestions tool and submit 0-3 concrete first-person questions or instructions in the suggestions field, with no analysis or reasoning.`;
+
+/** 模型不接受工具时的约定：只回一个 JSON 字符串数组，解析走 `sanitizeSuggestions`。 */
+const PREDICTION_SYSTEM_TEXT_ONLY = `${PREDICTION_SYSTEM_BASE} Reply with a JSON array of 0-3 concrete first-person strings and nothing else.`;
+
+function predictionPrompt(conversation: string, withTools: boolean): string {
+	return [
+		"Below is the recent conversation between a user and an AI assistant. Take the USER's point of view and predict the next message the user is most likely to type and send.",
+		"",
+		"Rules:",
+		"- Write every suggestion in the SAME LANGUAGE the user is using in the conversation. If the user writes in English, the suggestions are in English.",
+		"- Each one must be a sentence the user would literally send: first person, conversational, concrete.",
+		"- Never output analysis of the user's intent, third-person descriptions, reasoning or explanation. Only what the user would say.",
+		"- 0 to 3 items, most likely first; return an empty array when no follow-up makes sense. Keep each under ~30 characters of CJK or ~15 words.",
+		withTools
+			? "- You MUST submit the result by calling the provide_prompt_suggestions tool."
+			: '- Reply with a JSON array of strings only, for example ["继续"].',
+		"",
+		`<conversation>\n${conversation}\n</conversation>`,
+	].join("\n");
+}

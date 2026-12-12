@@ -6,6 +6,20 @@ import { SKILL_IGNORE_FILES } from "../skills/skill-files.js";
 
 const FINGERPRINT_READ_CONCURRENCY = 8;
 
+/**
+ * 一个目录下的哪些文件会影响 Skill 发现结果。
+ *
+ * 指纹只用来回答「需不需要重新跑一次发现」，而发现只读两类文件：Skill 根目录下的
+ * `*.md`，以及任意层级下的 `SKILL.md`（外加各级 ignore 文件）。把 `references/`、
+ * `scripts/` 里的每个文件都统计一遍曾经是每轮模型调用前的固定开销——一个带 20 个
+ * 参考文件的 Skill 目录就有二十多次 stat，15 个 Skill 就是几百次，而它们不会改变
+ * 发现结果。少统计这些文件不会漏掉任何会影响清单的改动。
+ */
+function affectsSkillDiscovery(name: string, atRoot: boolean): boolean {
+	if (SKILL_IGNORE_FILES.has(name)) return true;
+	return atRoot ? name.endsWith(".md") : name === "SKILL.md";
+}
+
 interface SkillPathInspection {
 	readonly resolved: string;
 	readonly identity: string;
@@ -38,7 +52,7 @@ export async function computeSkillsFingerprint(
 		const [info] = await Promise.allSettled([access.files.stat(resolved, { signal: options.signal })]);
 		return { resolved, identity, info };
 	};
-	const walk = async (target: string, inspected?: SkillPathInspection): Promise<void> => {
+	const walk = async (target: string, inspected?: SkillPathInspection, atRoot = false): Promise<void> => {
 		options.signal?.throwIfAborted();
 		const entry = inspected ?? (await inspect(target));
 		const { resolved, identity } = entry;
@@ -84,7 +98,10 @@ export async function computeSkillsFingerprint(
 							options.signal?.throwIfAborted();
 							continue;
 						}
-						await walk(paths[index], result.value);
+						const child = batch[index];
+						const isDirectory = child?.kind === "directory" || child?.symbolicLink === true;
+						if (!isDirectory && child && !affectsSkillDiscovery(child.name, atRoot)) continue;
+						await walk(paths[index], result.value, false);
 					}
 				}
 			} catch {
@@ -94,10 +111,10 @@ export async function computeSkillsFingerprint(
 			parts.push(`F:${resolved}:${info.modifiedAtMs}:${info.size}`);
 		}
 	};
-	for (const path of paths) await walk(path);
+	for (const path of paths) await walk(path, undefined, true);
 	if (options.includeAgentSkills) {
 		for (const { directory } of await resolveAgentSkillDirectories(access, options.projectCwd, options.signal)) {
-			await walk(directory);
+			await walk(directory, undefined, true);
 		}
 	}
 	const manifest = await access.files.stat(options.manifestPath, { signal: options.signal });

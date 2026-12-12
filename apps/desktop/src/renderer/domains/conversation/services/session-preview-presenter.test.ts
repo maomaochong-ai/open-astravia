@@ -68,14 +68,19 @@ describe("会话首屏的两段式编排", () => {
 
 	it("片段就是整份文件时不重复渲染（truncated=false）", async () => {
 		const onTail = vi.fn();
+		const onFull = vi.fn();
+		const readFull = vi.fn(async () => ({ history: [entry("a")] }));
 		await presentSessionPreview({
 			readTail: async () => ({ history: [entry("a")], truncated: false }),
-			readFull: async () => ({ history: [entry("a")] }),
+			readFull,
 			onTail,
-			onFull: vi.fn(),
+			onFull,
 		});
 
 		expect(onTail).not.toHaveBeenCalled();
+		// 片段已含全部内容：不要再读一遍整文件、再投影一遍同一份历史。
+		expect(readFull).not.toHaveBeenCalled();
+		expect(onFull).toHaveBeenCalledWith([entry("a")]);
 	});
 
 	it("读尾部失败时退化成原路径：只提交完整历史", async () => {

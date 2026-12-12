@@ -97,7 +97,7 @@ export class TeamMemberAttemptRunner {
 			requestId,
 			workItemId: collaboration.workItem.id,
 			attemptId: collaboration.attempt.id,
-			mode,
+			mode: collaboration.attempt.mode,
 		});
 		try {
 			return await this.executeMemberAttempt(configuredSession, input, collaboration);
@@ -163,7 +163,12 @@ export class TeamMemberAttemptRunner {
 			...(result.workItem.originToolCallId ? { toolCallId: result.workItem.originToolCallId } : {}),
 			requestTurnId: input.requestId,
 			sourceTurnId: input.sourceTurnId,
-			phase: input.mode === "initial" ? "start" : input.mode === "recovery" ? "recover" : input.mode,
+			phase:
+				result.attempt.mode === "initial"
+					? "start"
+					: result.attempt.mode === "recovery"
+						? "recover"
+						: result.attempt.mode,
 			attempt: result.attempt.attempt,
 		});
 		return result;
@@ -174,16 +179,8 @@ export class TeamMemberAttemptRunner {
 		input: TeamMemberTurnRequest,
 		collaboration: { readonly workItem: TeamWorkItem; readonly attempt: TeamMemberTurnAttempt },
 	): Promise<TeamSessionDocument> {
-		const {
-			memberId,
-			promptText,
-			requestId,
-			sourceTurnId,
-			signal,
-			attachments,
-			mode = "initial",
-			streamingBehavior,
-		} = input;
+		const { memberId, promptText, requestId, sourceTurnId, signal, attachments, streamingBehavior } = input;
+		const { mode } = collaboration.attempt;
 		let configuredSession = session;
 		let preparedContext: Awaited<ReturnType<TeamSharedContextService["prepareMemberContext"]>>;
 		try {
@@ -204,7 +201,16 @@ export class TeamMemberAttemptRunner {
 				cancelled,
 				...(failure ? { issue: classifyTeamExecutionIssue(failure) } : {}),
 			});
-			await this.options.settleAttempt(configuredSession, collaboration.workItem, collaboration.attempt, terminal);
+			const settled = await this.options.settleAttempt(
+				configuredSession,
+				collaboration.workItem,
+				{ ...collaboration.attempt, failedBeforeRuntime: true },
+				terminal,
+			);
+			// Like a failed model call, an automatic retry is still in flight: not a failure for the sender yet.
+			if (terminal.state === "waiting-retry" && settled.state === "waiting") {
+				return this.options.sessionState.get(configuredSession.id) ?? configuredSession;
+			}
 			throw error;
 		}
 		configuredSession = preparedContext.session;

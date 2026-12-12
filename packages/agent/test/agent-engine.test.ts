@@ -508,6 +508,63 @@ describe("runAgentTurn", () => {
 		expect(events).toContainEqual({ type: "input_message", kind: "continuation", message: continuation });
 	});
 
+	it("delivers async context after the whole tool batch without skipping remaining tools", async () => {
+		const executions: string[] = [];
+		const notification = { role: "user", content: "background task finished", timestamp: 2 } as const;
+		const contexts: Message[][] = [];
+		let contextCalls = 0;
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(
+						assistant(
+							[toolCall("first", "typed", { value: "one" }), toolCall("second", "typed", { value: "two" })],
+							"toolUse",
+						),
+					),
+					successResponse(assistant([{ type: "text", text: "noticed" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+			takeContextMessages: async () => {
+				contextCalls += 1;
+				return contextCalls === 1 ? [notification] : [];
+			},
+		});
+		const events = await collect(run.events);
+		const result = await run.result;
+
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2, toolCalls: 2 });
+		expect(executions).toEqual(["one", "two"]);
+		expect(contexts[1]?.slice(-3)).toMatchObject([
+			{ role: "toolResult", toolCallId: "first", isError: false },
+			{ role: "toolResult", toolCallId: "second", isError: false },
+			notification,
+		]);
+		expect(events).toContainEqual({ type: "input_message", kind: "context", message: notification });
+	});
+
+	it("leaves async context to the continuation turn when the model stops without tools", async () => {
+		let contextCalls = 0;
+		const run = runAgentTurn({
+			...request([successResponse(assistant([{ type: "text", text: "finished" }]))]),
+			resolveTools: async () => [typedTool(() => undefined)],
+			takeContextMessages: async () => {
+				contextCalls += 1;
+				return [];
+			},
+		});
+
+		await expect(run.result).resolves.toMatchObject({ status: "completed", modelCalls: 1 });
+		expect(contextCalls).toBe(0);
+	});
+
 	it("does not consume continuation input after a model failure", async () => {
 		let continuationCalls = 0;
 		const run = runAgentTurn({

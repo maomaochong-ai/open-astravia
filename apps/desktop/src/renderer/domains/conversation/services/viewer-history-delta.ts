@@ -13,5 +13,10 @@ export function applyViewerHistoryDelta(previous: ChatConversationItem[], delta:
 	if (delta.mode === "unchanged") return previous;
 	const next = fullHistoryToChat(delta.items);
 	if (delta.mode === "full") return next;
-	return previous.length === 0 ? next : [...previous, ...next];
+	if (previous.length === 0) return next;
+	// 增量按「上一推之后新增」承诺，但订阅刚建立、主进程重算游标或两次推送交错时，
+	// 回包可能把已有条目再带一次。按条目身份去重，否则同一条回复会在页面上出现两遍。
+	const seen = new Set(previous.map((item) => item.id));
+	const fresh = next.filter((item) => !seen.has(item.id));
+	return fresh.length === 0 ? previous : [...previous, ...fresh];
 }

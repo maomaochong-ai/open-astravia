@@ -24,6 +24,15 @@ export interface SessionPreviewStages {
 export async function presentSessionPreview(stages: SessionPreviewStages): Promise<void> {
 	const tail = await stages.readTail().catch(() => null);
 	const stillCurrent = (): boolean => stages.isCurrent?.() ?? true;
+	if (!stillCurrent()) return;
+
+	// 文件本身就装得进片段（truncated=false）：片段即完整历史。
+	// 小会话占了「切换会话」的绝大多数，再读一遍整文件、再把同一份历史投影一遍纯属浪费；
+	// 直接提交这一份，完整读取根本不发起。
+	if (tail && !tail.truncated && tail.history.length > 0) {
+		await stages.onFull(tail.history);
+		return;
+	}
 
 	// 完整历史的读取在这里就发起，**不等片段提交完**。
 	// 片段提交里通常含一次「等这一帧真的画出来」的屏障；那个屏障在窗口被遮挡或 rAF
@@ -33,7 +42,7 @@ export async function presentSessionPreview(stages: SessionPreviewStages): Promi
 
 	// 片段本身没有价值（读不到、或就是整份文件）时不做第二次渲染：
 	// 否则会先画一遍、再画一遍同样的内容。
-	if (tail?.truncated && tail.history.length > 0 && stillCurrent()) {
+	if (tail?.truncated && tail.history.length > 0) {
 		await stages.onTail(tail.history);
 	}
 

@@ -483,6 +483,74 @@ describe("StatelessAgentCoreTurnEngine", () => {
 		);
 		expect(userFollowUp).toMatchObject({ messageId: "user-follow-up-id" });
 	});
+
+	it("merges async context into the next model call after the tool batch completes", async () => {
+		const responses = [
+			assistant(
+				[
+					{ type: "toolCall", id: "call-1", name: "echo", arguments: {} },
+					{ type: "toolCall", id: "call-2", name: "echo", arguments: {} },
+				],
+				"toolUse",
+			),
+			assistant([{ type: "text", text: "done" }]),
+		];
+		const contexts: Message[][] = [];
+		let responseIndex = 0;
+		const engine = new StatelessAgentCoreTurnEngine({
+			model: model(),
+			streamFn: (_model, context) => {
+				contexts.push([...context.messages]);
+				const response = responses[responseIndex];
+				if (!response) throw new Error(`Missing response at index ${responseIndex}`);
+				responseIndex += 1;
+				return recordedStream(response);
+			},
+		});
+		const tool: RuntimeToolDefinition = {
+			name: "echo",
+			label: "Echo",
+			description: "Echo",
+			inputSchema: { type: "object" },
+			async execute() {
+				return { content: [{ type: "text", text: "echoed" }] };
+			},
+		};
+		const notification = contextRecord("background command finished");
+		let taken = false;
+		const inputQueue = {
+			takeSteering: () => [],
+			takeFollowUps: () => [],
+			enqueueFollowUps: () => {},
+			takeAsyncContext: () => {
+				if (taken) return [];
+				taken = true;
+				return [notification];
+			},
+		};
+		const appended: (readonly SessionContextRecord[])[] = [];
+
+		const events: TurnEngineEvent[] = [];
+		for await (const event of engine.execute({
+			sessionId: "session-1",
+			turnId: "turn-1",
+			snapshot: snapshot([tool]),
+			messages: [user("hello")],
+			signal: new AbortController().signal,
+			inputQueue,
+			appendQueuedContext: async (records) => {
+				appended.push(records);
+			},
+		})) {
+			events.push(event);
+		}
+
+		// 上下文只在整批工具结束后取走一次，并且进入下一次模型调用。
+		expect(contexts).toHaveLength(2);
+		expect(contexts[1]?.some(({ content }) => content === notification.content)).toBe(true);
+		expect(appended).toEqual([[notification]]);
+		expect(events.at(-1)).toMatchObject({ type: "completed" });
+	});
 });
 
 function options(responses: readonly AssistantMessage[]) {
@@ -558,6 +626,10 @@ function snapshot(tools: readonly RuntimeToolDefinition[] = []): RuntimeSnapshot
 
 function user(content: string): UserMessage {
 	return { role: "user", content, timestamp: 1 };
+}
+
+function contextRecord(text: string): SessionContextRecord {
+	return { type: "task-notification", content: [{ type: "text", text }], modelVisible: true };
 }
 
 function assistant(

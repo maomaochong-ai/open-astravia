@@ -540,6 +540,9 @@ Content`,
 		});
 
 		it("uses the generic fallback when a managed skill is disabled during reload", async () => {
+			// 临时目录自成项目边界：否则祖先搜索会走到开发者主目录，把 ~/.agents/skills
+			// 也当成这一层的技能，本机装没装技能会改变断言结果。
+			writeFileSync(join(tempDir, ".git"), "gitdir: /tmp/gitdir\n");
 			const genericSkill = writeSkill(join(agentDir, ".agents", "skills"), "shared-workflow");
 			const managedSkill = writeSkill(join(agentDir, "managed-skills"), "shared-workflow");
 			const manifest = join(agentDir, "skills-manifest.json");
@@ -580,6 +583,7 @@ Content`,
 		});
 
 		it("refreshes a skill when a sibling ignore-file stat fails", async () => {
+			writeFileSync(join(tempDir, ".git"), "gitdir: /tmp/gitdir\n");
 			const skillDir = join(agentDir, ".agents", "skills");
 			writeSkill(skillDir, "global-workflow", "Original description");
 			const ignoreFile = join(skillDir, ".ignore");

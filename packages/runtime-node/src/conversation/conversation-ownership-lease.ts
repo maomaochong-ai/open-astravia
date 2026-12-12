@@ -161,7 +161,10 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 			// 同一进程且不是仍在生效的租约：上一次异常收尾遗留的文件，回收而不是报冲突。
 			if (holder.pid === this.pid && !liveOwnershipTokens.has(holder.token)) return true;
 			const liveStartedAt = this.readProcessStartedAtMs(holder.pid);
-			if (liveStartedAt === undefined) return false;
+			// 对方的启动时间读不到（受保护进程、powershell 被策略拦掉）：拿不到就证明不了
+			// 「还是同一个进程实例」。PID 被无关进程复用后，这里若一律报冲突，锁就再也回收不了，
+			// 用户看到的是永久 SESSION_LOCKED。退回心跳判定：持有者每 30 s 续一次 mtime。
+			if (liveStartedAt === undefined) return this.isStaleByHeartbeat(lockPath);
 			const recordedStartedAt = holder.processStartedAt ? Date.parse(holder.processStartedAt) : Number.NaN;
 			if (Number.isFinite(recordedStartedAt)) {
 				return Math.abs(liveStartedAt - recordedStartedAt) > PROCESS_START_TOLERANCE_MS;
@@ -169,6 +172,11 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 			const acquiredAt = Date.parse(holder.acquiredAt);
 			return Number.isFinite(acquiredAt) && liveStartedAt > acquiredAt + PROCESS_START_TOLERANCE_MS;
 		}
+		return this.isStaleByHeartbeat(lockPath);
+	}
+
+	/** 锁文件 mtime 超过 staleAfterMs 即认为持有者已经不再续心跳。 */
+	private async isStaleByHeartbeat(lockPath: string): Promise<boolean> {
 		try {
 			return this.now() - (await stat(lockPath)).mtimeMs >= this.staleAfterMs;
 		} catch (error) {

@@ -6,6 +6,9 @@ All notable changes to `@astravia/runtime-core` are documented in this file.
 
 ### Fixed
 
+- 后台任务与子代理通知不再缓冲到整轮结束才续跑：AgentSession 把续跑上下文交给活动 Turn，Engine 在工具批次全部结束后、下一次模型调用前并入，等待者跟随该 Turn 结束；队列上下文写回存储前先等待前置事件落盘，避免版本冲突中断回合。
+
+
 - 会话初始化、切模、设置档位与 Turn 绑定保留推理模型请求的原始 effort，修复 GPT-5.6 / GPT-6 及模型别名的 `xhigh` 在发送前被静默降为 `high`；非推理模型仍关闭推理。
 
 - 手动与自动上下文压缩提交后会立即刷新 Context Usage，并通过一次 `compaction.end` 事件通知宿主；队列压缩不再重复发送成功事件。

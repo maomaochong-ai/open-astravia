@@ -4,7 +4,12 @@
  * enabled 才回各自运行时读（skills 清单 / mcp.json / 插件注册表）。
  */
 
-import { getSkillDisplayDescription, getSkillDisplayName, isSkillVisibleOnSurface } from "@astravia-org/capability-sdk";
+import {
+	CAPABILITY_PUBLISHERS,
+	getSkillDisplayDescription,
+	getSkillDisplayName,
+	isSkillVisibleOnSurface,
+} from "@astravia-org/capability-sdk";
 import type {
 	AbilityLedger,
 	AbilityLedgerEntry,
@@ -165,7 +170,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 			needsUpdate: installed && Boolean(localVersion) && localVersion !== entry.version,
 			setupRequired: false,
 			busy: busyIds.has(id),
-			downloadCount: entry.download_count,
+			downloadCount: entry.download_count ?? 0,
 			isCustom: false,
 			isBuiltin: false,
 			fromMarket: true,
@@ -257,7 +262,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 				(skill.source === "plugin" && skill.sourcePluginId
 					? { kind: "provided", providerType: "plugin", providerId: skill.sourcePluginId }
 					: skill.source === "builtin"
-						? { kind: "builtin", providerId: "vetta" }
+						? { kind: "builtin", providerId: CAPABILITY_PUBLISHERS.ASTRAVIA }
 						: { kind: "native", scope: skill.source }),
 			searchTerms: terms(skill.name, getSkillDisplayName(skill), getSkillDisplayDescription(skill)),
 		});
@@ -654,7 +659,7 @@ export function buildBundleAbilities(
 			needsUpdate: installable.some((item) => item.needsUpdate),
 			setupRequired: installable.some((item) => item.installed && item.setupRequired),
 			busy: state.busyIds.has(buildMarketAbilityId(entry)) || installable.some((item) => item.busy),
-			downloadCount: entry.download_count,
+			downloadCount: entry.download_count ?? 0,
 			isCustom: false,
 			isBuiltin: false,
 			fromMarket: true,

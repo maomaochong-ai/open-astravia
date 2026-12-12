@@ -11,7 +11,6 @@ const MIN_GLIDE_FRAME_MS = 15;
 /** 首帧或长时间未推进时按这个间隔计步，避免一次跨太远。 */
 const DEFAULT_GLIDE_FRAME_MS = 16;
 const MAX_GLIDE_FRAME_MS = 100;
-const MAX_CACHED_FEED_STATES = 24;
 const SCROLL_SETTLE_DELAY_MS = 180;
 /**
  * 用户滚轮刚动过的这一小段时间里不代他写 scrollTop。
@@ -24,58 +23,9 @@ const WHEEL_QUIET_MS = 140;
 const SCROLL_TO_BOTTOM_VISIBILITY_THRESHOLD_PX = 500;
 const INITIAL_TAIL_LOCATION: IndexLocationWithAlign = { index: "LAST", align: "end" };
 
-interface CachedFeedState {
-	readonly itemIdentity: string | null;
-	readonly itemCount: number;
-	readonly snapshot: StateSnapshot;
-}
-
 interface InitialViewportSelection {
 	readonly resetKey: string | null | undefined;
-	readonly snapshot?: StateSnapshot;
 	readonly initialTopMostItemIndex?: IndexLocationWithAlign | number;
-}
-
-const feedStateCache = new Map<string, CachedFeedState>();
-
-function readCachedFeedState(
-	key: string | null | undefined,
-	itemCount: number,
-	itemIdentity: string | null,
-): StateSnapshot | undefined {
-	if (!key || itemCount === 0) return undefined;
-	const cached = feedStateCache.get(key);
-	return cached?.itemCount === itemCount && cached.itemIdentity === itemIdentity ? cached.snapshot : undefined;
-}
-
-function cacheFeedState(
-	key: string | null | undefined,
-	itemCount: number,
-	itemIdentity: string | null,
-	snapshot: StateSnapshot,
-): void {
-	if (!key || itemCount === 0) return;
-	feedStateCache.delete(key);
-	feedStateCache.set(key, {
-		itemIdentity,
-		itemCount,
-		snapshot: {
-			scrollTop: snapshot.scrollTop,
-			ranges: snapshot.ranges.map((range) => ({ ...range })),
-		},
-	});
-	while (feedStateCache.size > MAX_CACHED_FEED_STATES) {
-		const oldestKey = feedStateCache.keys().next().value;
-		if (oldestKey === undefined) break;
-		feedStateCache.delete(oldestKey);
-	}
-}
-
-function getItemIdentity<T>(items: readonly T[], getItemKey?: (item: T) => string | null): string | null {
-	if (!getItemKey || items.length === 0) return null;
-	const first = getItemKey(items[0]);
-	const last = getItemKey(items[items.length - 1]);
-	return `${items.length}:${first ?? ""}:${last ?? ""}`;
 }
 
 /** 本帧应滑过的距离：时间衰减，至少 1px（不足 1px 时直接到位），避免尾巴拖很久。 */
@@ -121,19 +71,17 @@ export function useMessageFeedScrollModel<T>({
 	shouldFollowOnAppend,
 }: MessageFeedScrollModelInput<T>): MessageFeedScrollModel {
 	const virtuosoRef = useRef<VirtuosoHandle>(null);
-	const itemIdentity = getItemIdentity(items, getItemKey);
 	const initialViewportSelectionRef = useRef<InitialViewportSelection | null>(null);
 	if (initialViewportSelectionRef.current === null || initialViewportSelectionRef.current.resetKey !== resetKey) {
-		// Virtuoso 的 restoreStateFrom 是初始化输入。会话先以空列表挂载、随后再补齐历史时，
-		// 不应在中途注入旧快照或改写初始索引，否则会覆盖正在进行的底部定位。
-		const snapshot = readCachedFeedState(resetKey, items.length, itemIdentity);
+		// 打开会话总是落在最新一条：不恢复上次停留的位置。Virtuoso 的初始索引只在
+		// 列表挂载时生效，明确给出了定位目标（如打开分叉的父条目）时交给下面的 effect 居中。
 		initialViewportSelectionRef.current = {
 			resetKey,
-			snapshot,
-			initialTopMostItemIndex: snapshot === undefined ? INITIAL_TAIL_LOCATION : undefined,
+			initialTopMostItemIndex: initialTargetKey ? undefined : INITIAL_TAIL_LOCATION,
 		};
 	}
-	const { initialTopMostItemIndex, snapshot: restoreStateFrom } = initialViewportSelectionRef.current;
+	const { initialTopMostItemIndex } = initialViewportSelectionRef.current;
+	const restoreStateFrom: StateSnapshot | undefined = undefined;
 	const scrollerElementRef = useRef<HTMLElement | null>(null);
 	const [scrollerElement, setScrollerElement] = useState<HTMLElement | null>(null);
 	const [scrollToBottomVisibilityState, setScrollToBottomVisibilityState] = useState(() => ({
@@ -145,7 +93,7 @@ export function useMessageFeedScrollModel<T>({
 	const layoutResizingRef = useRef(layoutResizing);
 	const previousLayoutResizingRef = useRef(layoutResizing);
 	layoutResizingRef.current = layoutResizing;
-	const shouldInitiallyFollowBottom = !initialTargetKey && restoreStateFrom === undefined;
+	const shouldInitiallyFollowBottom = !initialTargetKey;
 	const [followOutputState, setFollowOutputState] = useState(() => ({
 		resetKey,
 		enabled: shouldInitiallyFollowBottom,
@@ -178,11 +126,7 @@ export function useMessageFeedScrollModel<T>({
 		pointerScrollingRef.current = false;
 	}
 	const stateKeyRef = useRef(resetKey);
-	const stateItemCountRef = useRef(items.length);
-	const stateItemIdentityRef = useRef(itemIdentity);
 	stateKeyRef.current = resetKey;
-	stateItemCountRef.current = items.length;
-	stateItemIdentityRef.current = itemIdentity;
 	const setShouldFollowBottom = useCallback((shouldFollow: boolean) => {
 		shouldFollowBottomRef.current = shouldFollow;
 		const currentResetKey = stateKeyRef.current;
@@ -191,22 +135,6 @@ export function useMessageFeedScrollModel<T>({
 				? current
 				: { resetKey: currentResetKey, enabled: shouldFollow },
 		);
-	}, []);
-	// Only a position the reader chose is remembered. While the feed follows its tail the
-	// viewport may be anywhere on the way to the bottom (estimated heights, content still
-	// measuring); remembering that would bring the feed back mid-way with following off.
-	const captureState = useCallback(() => {
-		const key = stateKeyRef.current;
-		const itemCount = stateItemCountRef.current;
-		const identity = stateItemIdentityRef.current;
-		if (!key || itemCount === 0) return;
-		if (shouldFollowBottomRef.current) {
-			feedStateCache.delete(key);
-			return;
-		}
-		const handle = virtuosoRef.current;
-		if (!handle || typeof handle.getState !== "function") return;
-		handle.getState((snapshot) => cacheFeedState(key, itemCount, identity, snapshot));
 	}, []);
 	const updateScrollToBottomVisibility = useCallback(() => {
 		visibilityAnimationFrameRef.current = null;
@@ -361,8 +289,7 @@ export function useMessageFeedScrollModel<T>({
 			window.clearTimeout(scrollSettleTimerRef.current);
 			scrollSettleTimerRef.current = null;
 		}
-		captureState();
-	}, [captureState]);
+	}, []);
 	const scheduleScrollSettle = useCallback(() => {
 		if (scrollSettleTimerRef.current !== null) window.clearTimeout(scrollSettleTimerRef.current);
 		scrollSettleTimerRef.current = window.setTimeout(settleScroll, SCROLL_SETTLE_DELAY_MS);
@@ -382,6 +309,32 @@ export function useMessageFeedScrollModel<T>({
 		scheduleScrollToBottomVisibilityUpdate();
 		scheduleScrollSettle();
 	}, [scheduleScrollSettle, scheduleScrollToBottomVisibilityUpdate, stopFollowingBottom]);
+
+	/**
+	 * 会话先以空列表挂载、历史随后补齐时，Virtuoso 的 initialTopMostItemIndex 已经失效
+	 * （它只在首次挂载时读取，空列表上的 LAST 解析成第 0 条）。这里在第一批发历史到达时
+	 * 明确滚到最后一条，否则长列表会停在按估算高度算出的中部。
+	 */
+	const hydrationTailRef = useRef<{ resetKey: string | null | undefined; pending: boolean }>({
+		resetKey,
+		pending: items.length === 0 && !initialTargetKey,
+	});
+	if (hydrationTailRef.current.resetKey !== resetKey) {
+		hydrationTailRef.current = {
+			resetKey,
+			pending: items.length === 0 && !initialTargetKey,
+		};
+	}
+	useEffect(() => {
+		const hydration = hydrationTailRef.current;
+		if (!hydration.pending || items.length === 0) return;
+		hydration.pending = false;
+		if (initialTargetKey) return;
+		setShouldFollowBottom(true);
+		requestAnimationFrame(() => {
+			virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end", behavior: "auto" });
+		});
+	}, [initialTargetKey, items.length, setShouldFollowBottom]);
 
 	const previousResetKeyRef = useRef<string | null | undefined>(resetKey);
 	useEffect(() => {
@@ -523,14 +476,12 @@ export function useMessageFeedScrollModel<T>({
 				window.clearTimeout(scrollSettleTimerRef.current);
 				scrollSettleTimerRef.current = null;
 			}
-			captureState();
 			if (snapAnimationFrameRef.current !== null) {
 				cancelAnimationFrame(snapAnimationFrameRef.current);
 				snapAnimationFrameRef.current = null;
 			}
 		};
 	}, [
-		captureState,
 		onPointerDown,
 		onPointerEnd,
 		onScroll,
@@ -551,9 +502,8 @@ export function useMessageFeedScrollModel<T>({
 				cancelAnimationFrame(visibilityAnimationFrameRef.current);
 			}
 			if (scrollSettleTimerRef.current !== null) window.clearTimeout(scrollSettleTimerRef.current);
-			captureState();
 		},
-		[captureState],
+		[],
 	);
 
 	// Virtuoso 的 followOutput 只短暂观察内容增长。总高度事件覆盖延迟挂载、

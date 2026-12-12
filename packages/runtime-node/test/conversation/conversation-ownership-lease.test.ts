@@ -113,7 +113,38 @@ describe("FileConversationOwnershipManager", () => {
 		await lease.release();
 	});
 
-	it("reclaims a reused pid when the process start time no longer matches", async () => {
+	it("reclaims a reused pid whose start time cannot be read once the heartbeat stops", async () => {
+		const conversationPath = await temporaryConversationPath();
+		const lockPath = `${conversationPath}.owner.lock`;
+		// Windows 上 PID 被受保护进程（如容器运行时）复用时，进程活着但读不到 StartTime：
+		// 既证明不了是同一个实例，也不能因而永久占死。心跳停了就该回收。
+		const manager = new FileConversationOwnershipManager({
+			heartbeatIntervalMs: 10_000,
+			staleAfterMs: 20_000,
+			hostname: "test-host",
+			now: () => Date.now() + 60_000,
+			isProcessAlive: () => true,
+			readProcessStartedAtMs: () => undefined,
+		});
+		await writeFile(
+			lockPath,
+			JSON.stringify({
+				token: "unreadable-holder",
+				pid: 19116,
+				hostname: "test-host",
+				acquiredAt: new Date().toISOString(),
+				processStartedAt: new Date(Date.now() - 60_000).toISOString(),
+			}),
+			"utf8",
+		);
+
+		const lease = await manager.acquire(conversationPath);
+
+		expect(lease.holder.token).not.toBe("unreadable-holder");
+		await lease.release();
+	});
+
+	it("keeps a fresh lock whose holder start time cannot be read", async () => {
 		const conversationPath = await temporaryConversationPath();
 		const lockPath = `${conversationPath}.owner.lock`;
 		const manager = new FileConversationOwnershipManager({
@@ -121,23 +152,22 @@ describe("FileConversationOwnershipManager", () => {
 			staleAfterMs: 20_000,
 			hostname: "test-host",
 			isProcessAlive: () => true,
-			readProcessStartedAtMs: () => Date.parse("2026-01-01T00:00:00.000Z"),
+			readProcessStartedAtMs: () => undefined,
 		});
 		await writeFile(
 			lockPath,
 			JSON.stringify({
-				token: "reused",
-				pid: 1234,
+				token: "still-holding",
+				pid: 19116,
 				hostname: "test-host",
-				acquiredAt: "2025-01-01T00:00:00.000Z",
-				processStartedAt: "2025-01-01T00:00:00.000Z",
+				acquiredAt: new Date().toISOString(),
 			}),
 			"utf8",
 		);
 
-		const lease = await manager.acquire(conversationPath);
-		expect(lease.holder.token).not.toBe("reused");
-		await lease.release();
+		await expect(manager.acquire(conversationPath)).rejects.toMatchObject({
+			code: CONVERSATION_STORAGE_ERROR_CODES.OWNERSHIP_CONFLICT,
+		});
 	});
 });
 

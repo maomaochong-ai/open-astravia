@@ -121,7 +121,7 @@ export interface AgentToolPhase {
 	readonly atMs: number;
 }
 
-export type AgentPendingInputKind = "steering" | "continuation";
+export type AgentPendingInputKind = "steering" | "continuation" | "context";
 
 export interface AgentInputCollectionContext {
 	readonly modelCallIndex: number;
@@ -175,6 +175,11 @@ export interface AgentTurnRequest {
 	readonly checkpoint?: AgentCheckpointHandler;
 	readonly takeSteeringMessages?: AgentInputCollector;
 	readonly takeContinuationMessages?: AgentInputCollector;
+	/**
+	 * 工具批次全部完成、下一次模型调用之前收集的补充上下文（如后台任务完成通知）。
+	 * 与 steering 不同，它不会让同批剩余工具被跳过；回合末尾不再收集，留给宿主自行续跑。
+	 */
+	readonly takeContextMessages?: AgentInputCollector;
 	readonly limits: AgentRunLimits;
 	readonly signal: AbortSignal;
 	readonly observer?: (event: AgentExecutionEvent) => void;

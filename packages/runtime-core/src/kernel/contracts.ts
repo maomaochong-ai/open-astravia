@@ -99,6 +99,11 @@ export interface TurnInputQueue {
 	takeSteeringInputs?(): readonly QueuedSessionInput[];
 	takeFollowUpInputs?(): readonly QueuedSessionInput[];
 	enqueueFollowUps(messages: readonly UserMessage[], options?: { readonly internal?: boolean }): void;
+	/**
+	 * 取走回合进行中到达的异步上下文（后台任务、子代理通知）。Engine 只在工具批次全部结束、
+	 * 下一次模型调用之前调用；取走后这些记录随当前 Turn 落盘，不再另起续跑。
+	 */
+	takeAsyncContext?(): readonly SessionContextRecord[];
 }
 
 export type InstructionCacheability = "stable" | "volatile";

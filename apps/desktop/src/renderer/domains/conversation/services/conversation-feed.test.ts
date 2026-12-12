@@ -388,6 +388,64 @@ describe("conversation feed", () => {
 		expect(reduce(newer, { type: "history.loaded", items: [], revision: 1 })).toBe(newer);
 	});
 
+	it("keeps the shown conversation when a history read comes back empty", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: fullHistoryToChat([
+				{
+					type: "message",
+					entryId: "e1",
+					messageId: "u1",
+					turnId: "t1",
+					message: { role: "user", content: "go", timestamp: 1 },
+				},
+				{
+					type: "message",
+					entryId: "e2",
+					turnId: "t1",
+					message: assistant([{ type: "text", text: "done" }], "stop"),
+				},
+			] as HistoryEntry[]),
+			revision: 1,
+		});
+
+		// 断流后同步历史时读回空投影（读取失败 / 信封没解开）：不能把屏上整段对话抹掉。
+		expect(reduce(shown, { type: "history.loaded", items: [], revision: 2 })).toBe(shown);
+	});
+
+	it("still clears the feed when the conversation itself was emptied", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: [createConversationUserMessage({ id: "u1", text: "go" })],
+			revision: 1,
+		});
+
+		// 删除 / 回退 / 重发走 feed.replaced，空列表仍是明确的「清空」意图。
+		expect(reduce(shown, { type: "feed.replaced", items: [] }).items).toEqual([]);
+	});
+
+	it("keeps one row when a history delta repeats an entry", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: [createConversationUserMessage({ id: "u1", entryId: "e1", turnId: "t1", text: "go" })],
+			revision: 1,
+		});
+		const repeated = createConversationUserMessage({ id: "u2", entryId: "e2", turnId: "t1", text: "again" });
+
+		// 游标重算 / 两次推送交错时同一条目可能带两次：页面上只能有一行。
+		const state = reduce(shown, { type: "history.appended", items: [repeated, repeated], revision: 2 });
+
+		expect(state.items.map((item) => item.id)).toEqual(["u1", "u2"]);
+	});
+
+	it("keeps one row when a history snapshot carries a duplicate entry", () => {
+		const user = createConversationUserMessage({ id: "u1", entryId: "e1", turnId: "t1", text: "go" });
+
+		const state = reduce(freshFeed(), { type: "history.loaded", items: [user, user], revision: 1 });
+
+		expect(state.items.map((item) => item.id)).toEqual(["u1"]);
+	});
+
 	it("ignores writes scoped to another Runtime", () => {
 		const state = freshFeed();
 		expect(reduce(state, { type: "runtime.events", runtimeId: "runtime-2", events: [turnStarted("t9", 1)] })).toBe(

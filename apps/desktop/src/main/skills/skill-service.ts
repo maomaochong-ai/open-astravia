@@ -25,7 +25,7 @@ import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { getAppLanguage } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
-import { shouldListSkill } from "./skill-list-policy.js";
+import { classifyListedSkill } from "./skill-list-policy.js";
 import { buildPluginSkillSources, findPluginSkillSource, resolvePluginSkillPresentation } from "./skill-provenance.js";
 
 const skillsLog = getAppLogger("skills");
@@ -176,15 +176,26 @@ export class SkillService {
 		const listed = skills
 			.map((skill) => {
 				const isBuiltin = isBuiltinSkillFile(skill.filePath);
+				const pluginSource = isBuiltin ? undefined : findPluginSkillSource(skill.filePath, pluginSources);
 				const builtinEntry = isBuiltin ? builtinManifest[skill.name] : undefined;
 				const entry = !isBuiltin && isManagedSkillFile(skill.filePath) ? manifest[skill.name] : undefined;
-				return { skill, isBuiltin, builtinEntry, entry };
+				// 来源与启停只由 classifyListedSkill 判定：名字命中清单用清单，组合包成员按
+				// 文件位置归到所属市场包（包停用 → 成员一并隐藏，来源也不落成「我的」）。
+				const classified = classifyListedSkill({
+					name: skill.name,
+					filePath: skill.filePath,
+					builtin: isBuiltin,
+					...(builtinEntry ? { builtinEnabled: builtinEntry.enabled === true } : {}),
+					manifest,
+					managedBaseDir: skillsBaseDir,
+					scannedSource: skill.source,
+					...(skill.provenance ? { scannedProvenance: skill.provenance } : {}),
+					...(pluginSource ? { pluginId: pluginSource.pluginId } : {}),
+				});
+				return { skill, isBuiltin, builtinEntry, entry, pluginSource, classified };
 			})
-			.filter(({ skill, isBuiltin, builtinEntry, entry }) =>
-				isBuiltin ? builtinEntry?.enabled : shouldListSkill(skill, entry),
-			)
-			.map(({ skill, isBuiltin, builtinEntry, entry }): ListedSkill => {
-				const pluginSource = isBuiltin ? undefined : findPluginSkillSource(skill.filePath, pluginSources);
+			.filter(({ classified }) => classified.listed)
+			.map(({ skill, isBuiltin, builtinEntry, entry, pluginSource, classified }): ListedSkill => {
 				const sourcePlugin = pluginSource ? pluginById.get(pluginSource.pluginId) : undefined;
 				const presentation =
 					pluginSource && sourcePlugin
@@ -224,12 +235,8 @@ export class SkillService {
 					description: isBuiltin
 						? (builtinSkillText(skill.name, "description", builtinEntry?.description) ?? skill.description)
 						: (entry?.source === "market" ? entry.marketDescription : entry?.description) || skill.description,
-					source: isBuiltin ? "builtin" : pluginSource ? "plugin" : skill.source,
-					provenance: isBuiltin
-						? { kind: "builtin", providerId: "vetta" }
-						: pluginSource
-							? { kind: "provided", providerType: "plugin", providerId: pluginSource.pluginId }
-							: (skill.provenance ?? { kind: "native", scope: skill.source }),
+					source: classified.origin.source,
+					provenance: classified.origin.provenance,
 					...(presentation ? { presentation } : {}),
 					...(pluginSource ? { sourcePluginId: pluginSource.pluginId } : {}),
 					type: "skill",

@@ -236,7 +236,9 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		],
 	});
 	const promptSources = options.initializationTimeline
-		? await options.initializationTimeline.measure("prompt-runtime", () => createPromptRuntime(options))
+		? await options.initializationTimeline.measure("prompt-runtime", () =>
+				createPromptRuntime(options, options.initializationTimeline),
+			)
 		: await createPromptRuntime(options);
 	const { runtime: promptRuntime, resourceSource: promptResourceSource, rawResourceSource } = promptSources;
 	const resolveSystemPromptOptions =
@@ -555,13 +557,19 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 	};
 }
 
-async function createPromptRuntime(options: CodingAgentTurnCapabilitySessionAssemblyOptions) {
-	const factorySources =
+async function createPromptRuntime(
+	options: CodingAgentTurnCapabilitySessionAssemblyOptions,
+	timeline?: CodingAgentSessionInitializationTimeline,
+) {
+	// 宿主的事实源（技能发现、AGENTS.md、资源包）与后续装配是两段独立开销：
+	// 不分开计时时，一个 7 秒的 prompt-runtime 排查不出是哪一段在花时间。
+	const buildSources = async () =>
 		options.prompt.resourceSource && options.prompt.settingsSource
 			? undefined
 			: await options.prompt.runtimeSourceFactory?.({
 					runtimeSkillPaths: readPluginSkillPaths(options.activation.readAgentPlugins()),
 				});
+	const factorySources = timeline ? await timeline.measure("prompt-sources", buildSources) : await buildSources();
 	const rawResourceSource = options.prompt.resourceSource ?? factorySources?.resourceSource;
 	const admittedResources = rawResourceSource ? new AdmittedPromptResources(rawResourceSource) : undefined;
 	const resourceSource = admittedResources

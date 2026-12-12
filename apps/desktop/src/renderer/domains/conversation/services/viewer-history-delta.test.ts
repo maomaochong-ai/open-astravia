@@ -23,6 +23,37 @@ describe("applyViewerHistoryDelta", () => {
 		expect(next.map((item) => item.kind)).toEqual(["user", "user"]);
 	});
 
+	it("drops entries the previous push already holds", () => {
+		const first: HistoryDelta = {
+			mode: "delta",
+			items: [userEntry("a", "1"), userEntry("b", "2")],
+			length: 2,
+			anchorEntryId: "b",
+		};
+		const previous = applyViewerHistoryDelta([], first);
+		// 订阅重连时主进程把最后一条又带了一次：它不该在页面上出现两遍。
+		const overlapping: HistoryDelta = {
+			mode: "delta",
+			items: [userEntry("b", "2"), userEntry("c", "3")],
+			length: 3,
+			anchorEntryId: "c",
+		};
+
+		const next = applyViewerHistoryDelta(previous, overlapping);
+
+		expect(next.map((item) => item.kind)).toEqual(["user", "user", "user"]);
+		expect(next.map((item) => item.id)).toEqual(["a", "b", "c"]);
+	});
+
+	it("keeps the previous reference when a delta only repeats entries", () => {
+		const first: HistoryDelta = { mode: "delta", items: [userEntry("a", "1")], length: 1, anchorEntryId: "a" };
+		const previous = applyViewerHistoryDelta([], first);
+
+		const next = applyViewerHistoryDelta(previous, { ...first });
+
+		expect(next).toBe(previous);
+	});
+
 	it("replaces the list when the main process cannot express a delta", () => {
 		const previous = applyViewerHistoryDelta([], {
 			mode: "full",

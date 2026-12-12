@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findOwningMarketPackageEntry, resolveSkillOrigin, shouldListSkill } from "./skill-list-policy";
+import {
+	classifyListedSkill,
+	findOwningMarketPackageEntry,
+	resolveSkillOrigin,
+	shouldListSkill,
+} from "./skill-list-policy";
 
 describe("shouldListSkill", () => {
 	it("本地来源未登记清单时直接列出，已登记则由清单控制启停", () => {
@@ -105,5 +110,70 @@ describe("findOwningMarketPackageEntry", () => {
 				manifest,
 			),
 		).toEqual({ enabled: true, source: "market" });
+	});
+});
+
+describe("classifyListedSkill（列表唯一的归属判定）", () => {
+	const base = "/home/me/.astravia/skills";
+	const manifest = {
+		"mattpocock-skills": { enabled: true, source: "market" },
+		"paused-pack": { enabled: false, source: "market" },
+	};
+	const member = (pack: string, name: string) => ({
+		name,
+		filePath: `${base}/${pack}/references/engineering/${name}/SKILL.md`,
+		builtin: false,
+		manifest,
+		managedBaseDir: base,
+		// 扫描器只看得到目录：包内成员一律被报成 user。
+		scannedSource: "user",
+	});
+
+	// 回归：成员名字不在清单里，以前会落成 user/「我的」，且包停用后仍能插入。
+	it("组合包成员跟着包走：来源、provenance 与启停全部取所属市场包", () => {
+		const result = classifyListedSkill(member("mattpocock-skills", "code-review"));
+		expect(result.listed).toBe(true);
+		expect(result.origin).toEqual({ source: "market", provenance: { kind: "native", scope: "market" } });
+	});
+
+	it("包停用后成员不再列出", () => {
+		expect(classifyListedSkill(member("paused-pack", "code-review")).listed).toBe(false);
+	});
+
+	it("包外文件与自定义包不归入市场渠道", () => {
+		const loose = classifyListedSkill({
+			name: "loose",
+			filePath: `${base}/loose/SKILL.md`,
+			builtin: false,
+			manifest: { ...manifest, "my-own-pack": { enabled: true, source: "custom" } },
+			managedBaseDir: base,
+			scannedSource: "user",
+		});
+		expect(loose.origin.source).toBe("user");
+	});
+
+	it("插件提供的技能仍优先于清单", () => {
+		const result = classifyListedSkill({
+			...member("mattpocock-skills", "code-review"),
+			pluginId: "demo",
+		});
+		expect(result.origin).toEqual({
+			source: "plugin",
+			provenance: { kind: "provided", providerType: "plugin", providerId: "demo" },
+		});
+	});
+
+	it("内置技能只在清单启用时列出", () => {
+		expect(
+			classifyListedSkill({
+				name: "create-skill",
+				filePath: "/app/builtin-skills/create-skill/SKILL.md",
+				builtin: true,
+				builtinEnabled: false,
+				manifest,
+				managedBaseDir: base,
+				scannedSource: "builtin",
+			}).listed,
+		).toBe(false);
 	});
 });
