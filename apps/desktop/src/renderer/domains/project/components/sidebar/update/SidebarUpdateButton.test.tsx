@@ -50,7 +50,7 @@ describe("SidebarUpdateButton", () => {
 		expect(store.get(updaterRestartDialogOpenAtom)).toBe(true);
 	});
 
-	it("下载中把进度环画在同一个图标位上，且不再叠加涟漪", () => {
+	it("下载中不再画环也不放图标，改成主色盘里的液面：暗面高度 = 未下载比例", () => {
 		const { container } = renderButton({
 			phase: "downloading",
 			currentVersion: "1.0.0",
@@ -59,12 +59,21 @@ describe("SidebarUpdateButton", () => {
 		});
 		const button = container.querySelector("button");
 
-		expect(container.querySelector("svg")).not.toBeNull();
+		// 25px 里图标与进度环会互相挤压：进度只由液面表达，读数交给 aria-label。
+		expect(container.querySelector("svg")).toBeNull();
+		expect(glyphOf(container)).toBeNull();
 		expect(button?.className).not.toContain("update-entry-ripple");
 		expect(button?.getAttribute("aria-label")).toBe("update.downloading");
+
+		// 42% 已下载 → 暗面压住上面 58%。
+		const mask = container.querySelector<HTMLElement>('[style*="height"]');
+		expect(mask?.style.height).toBe("58%");
+		// 暗面走 background Token，不写死黑色：浅色主题下才不会糊成一块脏色。
+		expect(mask?.className).toContain("bg-background/50");
+		expect(mask?.className).not.toContain("bg-black");
 	});
 
-	it("下载就绪时与上游一致：同一枚箭头加涟漪实底", () => {
+	it("已就绪换成重启箭头 + 光晕，不再用「还能下载」的向下箭头", () => {
 		const { container } = renderButton({
 			phase: "ready",
 			currentVersion: "1.0.0",
@@ -72,11 +81,12 @@ describe("SidebarUpdateButton", () => {
 		});
 		const button = container.querySelector("button");
 
-		expect(glyphOf(container)).toContain("icon-[solar--arrow-down-linear]");
-		expect(button?.className).toContain("update-entry-ripple");
+		expect(glyphOf(container)).toContain("icon-[solar--restart-linear]");
+		expect(button?.className).toContain("update-entry-halo");
+		expect(button?.className).not.toContain("update-entry-ripple");
 	});
 
-	it("下载失败时用危险色实底与上游的危险圆圈图标", () => {
+	it("下载失败时用危险色描边而不是实底：保留主色给「有新版本」", () => {
 		const { container } = renderButton({
 			phase: "error",
 			currentVersion: "1.0.0",
@@ -85,7 +95,8 @@ describe("SidebarUpdateButton", () => {
 		});
 
 		expect(glyphOf(container)).toContain("icon-[solar--danger-circle-linear]");
-		expect(container.querySelector(".bg-destructive")).not.toBeNull();
+		expect(container.querySelector("button")?.className).toContain("inset_0_0_0_1.5px_var(--color-destructive)");
+		expect(container.querySelector(".bg-destructive")).toBeNull();
 		expect(container.querySelector(".bg-primary")).toBeNull();
 	});
 });

@@ -1943,6 +1943,22 @@ a {
 	animation-delay: 1.8s;
 }
 
+/* 已就绪：不再往外扩涟漪，改成一圈光晕向外散开后收住——它表达的是「停在这里等你」，
+   不是「还在往下拿」。 */
+@keyframes update-entry-halo {
+	0% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
+	}
+	70%,
+	100% {
+		box-shadow: 0 0 0 7px color-mix(in srgb, var(--primary) 0%, transparent);
+	}
+}
+
+.update-entry-halo {
+	animation: update-entry-halo 1.9s cubic-bezier(0.3, 0, 0.4, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.update-entry-glow {
 		animation: none;
@@ -1952,6 +1968,10 @@ a {
 	.update-entry-ripple::after {
 		animation: none;
 		opacity: 0;
+	}
+
+	.update-entry-halo {
+		animation: none;
 	}
 }
 

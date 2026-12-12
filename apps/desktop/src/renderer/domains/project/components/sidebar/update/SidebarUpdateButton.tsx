@@ -5,42 +5,47 @@ import { type SidebarUpdatePhase, useSidebarUpdateButtonModel } from "./useSideb
 const UPDATE_ENTRY_CLASS =
 	"no-drag relative rounded-full text-primary-foreground update-entry-ripple hover:bg-transparent hover:text-primary-foreground";
 
-/** 下载中不叠涟漪：进度环本身就是动效，两层一起晃反而看不清进度。 */
+/** 下载中的动效是液面本身，不叠涟漪：两层一起动反而看不清走到哪。 */
 const UPDATE_ENTRY_STILL_CLASS =
 	"no-drag relative rounded-full text-primary-foreground hover:bg-transparent hover:text-primary-foreground";
 
-/** 失败态用危险色实底，前景色跟随它自己的前景 Token，不借用主色的。 */
+/** 已就绪要表达「等你重启」，不是「还有东西可下」：换重启箭头，外圈光晕呼吸一次。 */
+const UPDATE_ENTRY_READY_CLASS =
+	"no-drag relative rounded-full text-primary-foreground update-entry-halo hover:bg-transparent hover:text-primary-foreground";
+
+/** 失败不进主色实底：1.5px 危险色描边即可，不与「有新版本」抢同一块高亮。
+    描边走内阴影而不是 ring：ring 默认画在盒外，会让 25px 的图标位在行里凭空变粗一圈。 */
 const UPDATE_ENTRY_FAILED_CLASS =
-	"no-drag relative rounded-full text-destructive-foreground hover:bg-transparent hover:text-destructive-foreground";
+	"no-drag relative rounded-full text-destructive shadow-[inset_0_0_0_1.5px_var(--color-destructive)] hover:bg-transparent hover:text-destructive";
 
 const BUTTON_CLASS: Record<SidebarUpdatePhase, string> = {
 	available: UPDATE_ENTRY_CLASS,
 	downloading: UPDATE_ENTRY_STILL_CLASS,
-	ready: UPDATE_ENTRY_CLASS,
+	ready: UPDATE_ENTRY_READY_CLASS,
 	error: UPDATE_ENTRY_FAILED_CLASS,
 };
 
-const BACKGROUND_CLASS: Record<SidebarUpdatePhase, string> = {
-	available: "update-entry-glow absolute inset-0 rounded-full bg-primary",
-	downloading: "absolute inset-0 rounded-full bg-primary",
-	ready: "update-entry-glow absolute inset-0 rounded-full bg-primary",
-	error: "absolute inset-0 rounded-full bg-destructive",
+/** 底盘：圆裁切层。下载中的液面必须被它裁住，否则会露出方角。 */
+const SURFACE_CLASS = "absolute inset-0 overflow-hidden rounded-full";
+
+const FACE_CLASS: Record<SidebarUpdatePhase, string> = {
+	available: "absolute inset-0 bg-primary",
+	downloading: "absolute inset-0 bg-primary",
+	ready: "absolute inset-0 bg-primary",
+	error: "hidden",
 };
 
-/** 图标沿用上游：有新版本可以装就是同一枚箭头向下，失败态用危险圆圈；下载中交给进度环。 */
+/** 图标沿用上游箭头；就绪换成重启，失败态用危险圆圈。下载中没有图标，交给液面。 */
 const GLYPH_CLASS: Record<Exclude<SidebarUpdatePhase, "downloading">, string> = {
 	available: "icon-[solar--arrow-down-linear]",
-	ready: "icon-[solar--arrow-down-linear]",
+	ready: "icon-[solar--restart-linear]",
 	error: "icon-[solar--danger-circle-linear]",
 };
-
-const RING_RADIUS = 10;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /**
  * 侧栏顶部的更新入口：图标与样式对齐上游（主色实底 + 箭头向下），点击一律打开更新对话框，
  * 下载、看进度、重启、重试都在那里完成。与上游不同的是它在「发现新版本 → 下载完成」这段常驻，
- * 下载中还把进度画在图标上，所以更新过程随时能看到走到哪一步。
+ * 下载中把进度画成**液面**：亮面自下而上长满，既不是转圈的环，25px 内也能读出走到哪。
  */
 export function SidebarUpdateButton(): JSX.Element | null {
 	const model = useSidebarUpdateButtonModel();
@@ -57,33 +62,33 @@ export function SidebarUpdateButton(): JSX.Element | null {
 			aria-label={model.label}
 			className={BUTTON_CLASS[model.phase]}
 		>
-			<span aria-hidden="true" className={BACKGROUND_CLASS[model.phase]} />
-			{model.phase === "downloading" ? (
-				<ProgressRing percent={model.percent} />
-			) : (
+			<span aria-hidden="true" className={SURFACE_CLASS}>
+				<span className={FACE_CLASS[model.phase]} />
+				{model.phase === "downloading" && <WaterLevel percent={model.percent} />}
+			</span>
+			{model.phase === "downloading" ? null : (
 				<span aria-hidden="true" className={`${GLYPH_CLASS[model.phase]} relative size-3.5`} />
 			)}
 		</Button>
 	);
 }
 
-/** 下载进度：实底圆上叠一圈与文字同色的弧，读数由按钮的 aria-label 承担。 */
-function ProgressRing({ percent }: { percent: number }): JSX.Element {
+/**
+ * 液面进度：未下载的那部分压到画布色（暗面），剩下的亮面就是已下载量。
+ * 用 background 而不是黑色：深色主题下它就是「空掉的暗面」，浅色主题下变成「还没填的部分」，
+ * 两边都不需要第二套色值。分界处留 1px 液面线；100% 时高度归零，亮线一起消失。
+ */
+function WaterLevel({ percent }: { percent: number }): JSX.Element {
+	const remaining = 100 - percent;
 	return (
-		<svg aria-hidden="true" viewBox="0 0 24 24" className="absolute inset-0 size-6 -rotate-90 text-primary-foreground">
-			<circle cx="12" cy="12" r={RING_RADIUS} fill="none" stroke="currentColor" strokeWidth="2" opacity={0.3} />
-			<circle
-				cx="12"
-				cy="12"
-				r={RING_RADIUS}
-				fill="none"
-				stroke="currentColor"
-				strokeDasharray={RING_CIRCUMFERENCE}
-				strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
-				strokeLinecap="round"
-				strokeWidth="2"
-				style={{ transition: "stroke-dashoffset 200ms ease-out" }}
-			/>
-		</svg>
+		<>
+			<span className="absolute inset-x-0 top-0 bg-background/50" style={{ height: `${remaining}%` }} />
+			{percent > 0 && percent < 100 && (
+				<span
+					className="absolute inset-x-0 h-px -translate-y-px bg-primary-foreground/60"
+					style={{ top: `${remaining}%` }}
+				/>
+			)}
+		</>
 	);
 }
