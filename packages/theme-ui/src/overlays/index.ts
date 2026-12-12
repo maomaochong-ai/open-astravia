@@ -71,6 +71,7 @@ export {
 } from "./UpdateCheckerView";
 export type {
 	UpdateRestartDialogAction,
+	UpdateRestartDialogBadge,
 	UpdateRestartDialogEarlierNote,
 	UpdateRestartDialogStatus,
 	UpdateRestartDialogViewProps,

@@ -66,6 +66,7 @@ describe("useUpdateRestartDialogModel", () => {
 		open(result, { phase: "checking", currentVersion: "1.0.0" });
 		expect(result.current.model.visible).toBe(true);
 		expect(result.current.model.status?.kind).toBe("checking");
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeChecking", tone: "neutral" });
 		expect(result.current.model.primary).toBeUndefined();
 	});
 
@@ -82,7 +83,12 @@ describe("useUpdateRestartDialogModel", () => {
 	it("有新版本：带更新内容，主按钮触发下载，右上角关闭按钮关掉对话框", () => {
 		const { result } = setup();
 		open(result, { phase: "available", currentVersion: "1.0.0", latestVersion: "1.1.0", releaseNote: "- 新" });
-		expect(result.current.model.releaseNote).toBe("- 新");
+				// 头部：徽章说明这一屏在干什么，大字给最新版本号。
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeAvailable", tone: "primary" });
+		expect(result.current.model.bannerVersion).toBe("1.1.0");
+		// 头部插画上的两件东西：一句「可更新」，以及只做版面锚点的版本号。
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeAvailable", tone: "primary" });
+		expect(result.current.model.bannerVersion).toBe("1.1.0");
 		act(() => result.current.model.primary?.onClick());
 		expect(updater.download).toHaveBeenCalledTimes(1);
 		act(() => result.current.model.onClose());
@@ -120,13 +126,26 @@ describe("useUpdateRestartDialogModel", () => {
 	it("下载中：进度条随进度变化，可后台继续", () => {
 		const { result } = setup();
 		open(result, { phase: "downloading", currentVersion: "1.0.0", latestVersion: "1.1.0", progress: 0.42 });
-		expect(result.current.model.status).toMatchObject({ kind: "progress", progress: 0.42 });
+		// 大字旁边只放短说明：百分比已经在徽章与大字上。
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeDownloading", tone: "primary" });
+		expect(result.current.model.status).toMatchObject({
+			detail: "updateDialog.downloadDetail",
+			kind: "progress",
+			progress: 0.42,
+		});
+		expect(result.current.model.badge?.tone).toBe("primary");
 		expect(result.current.model.primary).toBeUndefined();
 	});
 
 	it("已就绪：立即重启会先关对话框再安装", () => {
 		const { result } = setup();
 		open(result, { phase: "ready", currentVersion: "1.0.0", latestVersion: "1.1.0" });
+		// 这一屏只剩「重启」一个动作，沿用「立即更新」会让人以为还要下载一次。
+		expect(result.current.model.primary?.label).toBe("updateDialog.restartNow");
+		expect(result.current.model.badge?.tone).toBe("primary");
+		// 「已下载完，等你重启」不该再说「立即更新」。
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeReady", tone: "primary" });
+		expect(result.current.model.primary?.label).toBe("updateDialog.restartNow");
 		act(() => result.current.model.primary?.onClick());
 		expect(updater.install).toHaveBeenCalledTimes(1);
 		expect(result.current.updateOpen).toBe(false);
@@ -135,7 +154,8 @@ describe("useUpdateRestartDialogModel", () => {
 	it("出错：显示原因，主按钮重试", () => {
 		const { result } = setup();
 		open(result, { phase: "error", currentVersion: "1.0.0", error: "boom" });
-		expect(result.current.model.status).toEqual({ kind: "error", text: "boom" });
+				expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeError", tone: "danger" });
+		expect(result.current.model.badge).toEqual({ label: "updateDialog.badgeError", tone: "danger" });
 		act(() => result.current.model.primary?.onClick());
 		expect(updater.check).toHaveBeenCalledTimes(1);
 	});

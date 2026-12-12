@@ -45,6 +45,16 @@
 		"versionHeading": "Astravia {{version}}",
 		"viewAll": "View all release notes",
 		"updateNow": "Update Now",
+		"restartNow": "Restart now",
+		"badgeAvailable": "Update available",
+		"badgeDownloading": "Downloading {{progress}}%",
+		"badgeReady": "Ready to restart",
+		"badgeChecking": "Checking",
+		"badgeLatest": "Up to date",
+		"badgeInstalling": "Installing",
+		"badgeError": "Update failed",
+		"badgeCurrent": "Release notes",
+		"downloadDetail": "You can close this window; the download continues in the background",
 		"viewMore": "View more"
 	},
 	"filePreview": {

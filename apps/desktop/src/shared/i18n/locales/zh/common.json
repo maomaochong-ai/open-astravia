@@ -45,6 +45,16 @@
 		"versionHeading": "Astravia {{version}}",
 		"viewAll": "查看全部更新记录",
 		"updateNow": "立即更新",
+		"restartNow": "立即重启",
+		"badgeAvailable": "可更新",
+		"badgeDownloading": "下载中 {{progress}}%",
+		"badgeReady": "已就绪",
+		"badgeChecking": "检查中",
+		"badgeLatest": "已是最新",
+		"badgeInstalling": "正在安装",
+		"badgeError": "更新失败",
+		"badgeCurrent": "版本介绍",
+		"downloadDetail": "可关闭窗口，下载会在后台继续",
 		"viewMore": "查看更多"
 	},
 	"filePreview": {

@@ -134,3 +134,43 @@ textarea::placeholder {
 		transform: translateY(0) scale(1);
 	}
 }
+
+/*
+ * 更新对话框「等你动手」的呼吸：下载彻底就绪后，主按钮外面散开一圈光环再淡掉。
+ *
+ * 光环画在 ::after 上，不去动按钮自身的 box-shadow —— 胶囊带着 Tailwind 的静态投影，
+ * animation 会整条覆盖 box-shadow，投影会在呼吸期间凭空消失，按钮像浮不起来。
+ * 颜色走 --primary，四套彩色主题各自动跟着变，不写死任何色值。
+ */
+@keyframes update-cta-ring {
+	0% {
+		opacity: 0.9;
+		transform: scale(1);
+	}
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale(1.06);
+	}
+}
+
+.update-cta-breathe {
+	position: relative;
+}
+
+.update-cta-breathe::after {
+	animation: update-cta-ring 2.1s cubic-bezier(0.3, 0, 0.4, 1) infinite;
+	border-radius: inherit;
+	box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary) 70%, transparent);
+	content: "";
+	inset: 0;
+	pointer-events: none;
+	position: absolute;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.update-cta-breathe::after {
+		animation: none;
+		opacity: 0;
+	}
+}

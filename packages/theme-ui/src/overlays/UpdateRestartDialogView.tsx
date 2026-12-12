@@ -11,11 +11,29 @@ import { ReleaseNoteMarkdown } from "./ReleaseNoteMarkdown";
  */
 export type UpdateRestartDialogStatus =
 	| { readonly kind: "checking"; readonly text: string }
-	| { readonly kind: "progress"; readonly text: string; readonly progress: number }
+	| {
+			readonly kind: "progress";
+			readonly text: string;
+			readonly progress: number;
+			/** 进度数字旁边的短说明；缺省时退回 text。给的是「可关闭窗口」这类不带百分比的句子。 */
+			readonly detail?: string;
+	  }
 	| { readonly kind: "error"; readonly text: string };
+
+/** 头部插画上的徽章：一句话说明这一屏在干什么。 */
+export interface UpdateRestartDialogBadge {
+	readonly label: string;
+	/** primary = 有进展，danger = 出问题了，neutral = 检查中 / 已是最新 / 版本介绍。 */
+	readonly tone: "primary" | "danger" | "neutral";
+}
 
 export interface UpdateRestartDialogAction {
 	readonly disabled?: boolean;
+	/**
+	 * 让这一个按钮呼吸（外面散开一圈 --primary 光环）。
+	 * 只给「已经可以动手了」的那个阶段——下载完成后的重启，而不是每个底部按钮都晃。
+	 */
+	readonly emphasis?: boolean;
 	readonly label: string;
 	readonly onClick: () => void;
 }
@@ -28,8 +46,15 @@ export interface UpdateRestartDialogEarlierNote {
 }
 
 export interface UpdateRestartDialogViewProps {
-	/** 顶部横幅图；省略时不渲染横幅（无图主题或精简外壳）。 */
+	/** 顶部横幅图；省略时不渲染插画，头部只留一条徽章条。 */
 	readonly bannerSrc?: string;
+	/** 头部蒙版上的徽章；省略时不渲染。 */
+	readonly badge?: UpdateRestartDialogBadge;
+	/**
+	 * 头部右下角的版本号大字。它只做版面锚点（不做可读信息），读屏忽略；
+	 * 省略时不渲染，用在没有插画的头部。
+	 */
+	readonly bannerVersion?: string;
 	/** 无正文时的占位文案（如「暂无版本介绍」）；有 releaseNote 时不显示。 */
 	readonly emptyText?: string;
 	readonly closeLabel: string;
@@ -65,10 +90,18 @@ export interface UpdateRestartDialogViewProps {
 
 // 底部主按钮：通栏胶囊，悬浮在正文之上。
 const pillClass =
-	"pointer-events-auto inline-flex h-11 w-full items-center justify-center rounded-full bg-primary px-5 text-[14px] font-medium whitespace-nowrap text-primary-foreground shadow-lg shadow-black/15 transition-all outline-none select-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50";
+	"pointer-events-auto relative inline-flex h-11 w-full items-center justify-center rounded-full bg-primary px-5 text-[14px] font-medium whitespace-nowrap text-primary-foreground shadow-lg transition-all outline-none select-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50";
+
+const BADGE_TONE: Record<UpdateRestartDialogBadge["tone"], string> = {
+	primary: "bg-primary text-primary-foreground",
+	danger: "bg-destructive text-destructive-foreground",
+	neutral: "bg-background/85 text-foreground",
+};
 
 export function UpdateRestartDialogView({
 	bannerSrc,
+	bannerVersion,
+	badge,
 	closeLabel,
 	earlierReleaseNotes,
 	earlierTitle,
@@ -94,6 +127,8 @@ export function UpdateRestartDialogView({
 		if (!visible) setScrolled(false);
 	}, [visible]);
 	const showEmpty = !loading && !releaseNote && !!emptyText;
+	const progress =
+		status?.kind === "progress" ? Math.max(0, Math.min(100, Math.round(status.progress * 100))) : null;
 
 	return (
 		<AnimatePresence>
@@ -136,15 +171,14 @@ export function UpdateRestartDialogView({
 									className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
 									onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
 								>
-									{bannerSrc ? (
-										<img
-											src={bannerSrc}
-											alt=""
-											draggable={false}
-											className="h-[176px] w-full object-cover select-none"
-										/>
-									) : null}
-									<div className={cn("px-7 pt-6", primary ? "pb-32" : "pb-12")}>
+									<DialogHeader
+										badge={badge}
+										bannerSrc={bannerSrc}
+										bannerVersion={bannerVersion}
+										isError={status?.kind === "error"}
+										progress={progress}
+									/>
+									<div className={cn("px-7", bannerSrc ? "pt-5" : "pt-6", primary ? "pb-32" : "pb-12")}>
 										<h3 className="text-[19px] leading-snug font-semibold tracking-tight text-foreground">
 											{title}
 										</h3>
@@ -157,7 +191,8 @@ export function UpdateRestartDialogView({
 										)}
 										{status && <StatusLine status={status} />}
 										{releaseNote && (
-											<div className="mt-5">
+											// 下载中把更新说明压暗：进度是这一屏的主角，说明退成背景信息。
+											<div className={cn("mt-5", status?.kind === "progress" && "opacity-60")}>
 												<div className="markdown-body text-[13px] leading-[1.6] break-words text-muted-foreground">
 													<ReleaseNoteMarkdown>{releaseNote}</ReleaseNoteMarkdown>
 												</div>
@@ -229,7 +264,7 @@ export function UpdateRestartDialogView({
 											type="button"
 											onClick={primary.onClick}
 											disabled={primary.disabled}
-											className={pillClass}
+											className={cn(pillClass, primary.emphasis && "update-cta-breathe")}
 										>
 											{primary.label}
 										</button>
@@ -241,6 +276,74 @@ export function UpdateRestartDialogView({
 				</motion.div>
 			)}
 		</AnimatePresence>
+	);
+}
+
+/**
+ * 头部：插画原样保留，只压一层蒙版，把徽章、版本号大字托到画面上。
+ * 顶部那道 3px 细线是下载进度（出错时整条转红）——它跟着插画滚走，不抢正文。
+ */
+function DialogHeader({
+	badge,
+	bannerSrc,
+	bannerVersion,
+	isError = false,
+	progress,
+}: {
+	readonly badge?: UpdateRestartDialogBadge;
+	readonly bannerSrc?: string;
+	readonly bannerVersion?: string;
+	readonly isError?: boolean;
+	readonly progress: number | null;
+}): JSX.Element | null {
+	if (!bannerSrc) {
+		// 没有插画的主题只留一条徽章带：头部不该空出一块 176px 的方框。
+		return badge ? (
+			<div className="flex h-14 items-center bg-secondary px-7">
+				<Badge badge={badge} />
+			</div>
+		) : null;
+	}
+
+	return (
+		<div className="relative isolate overflow-hidden">
+			<img src={bannerSrc} alt="" draggable={false} className="h-[176px] w-full object-cover select-none" />
+			{/* 蒙版只压暗四周，不动画面本身：颜色跟背景 Token 走，深浅主题各自成立，不写死黑色。 */}
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/80 via-background/15 to-background/45"
+			/>
+			{isError ? (
+				<span aria-hidden className="absolute top-0 left-0 h-[3px] w-full bg-destructive" />
+			) : progress !== null ? (
+				<span aria-hidden className="absolute top-0 left-0 h-[3px] bg-primary" style={{ width: `${progress}%` }} />
+			) : null}
+			<div className="absolute top-5 left-7">
+				{badge && <Badge badge={badge} />}
+			</div>
+			{bannerVersion && (
+				<span
+					aria-hidden
+					className="pointer-events-none absolute right-4 -bottom-2 max-w-[62%] truncate text-[64px] leading-none font-bold tracking-tighter text-foreground/15 tabular-nums select-none"
+				>
+					{bannerVersion}
+				</span>
+			)}
+		</div>
+	);
+}
+
+function Badge({ badge }: { readonly badge: UpdateRestartDialogBadge }): JSX.Element {
+	return (
+		<span
+			className={cn(
+				"inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold",
+				BADGE_TONE[badge.tone],
+			)}
+		>
+			<span aria-hidden className="size-1 rounded-full bg-current opacity-70" />
+			{badge.label}
+		</span>
 	);
 }
 
@@ -275,14 +378,19 @@ function StatusLine({ status }: { readonly status: UpdateRestartDialogStatus }):
 	if (status.kind === "progress") {
 		const percent = Math.max(0, Math.min(100, Math.round(status.progress * 100)));
 		return (
-			<div className="mt-4">
-				<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-					<div
-						className="h-full rounded-full bg-primary transition-[width] duration-300"
-						style={{ width: `${percent}%` }}
-					/>
-				</div>
-				<p className="mt-2 text-[12px] text-muted-foreground">{status.text}</p>
+			<div className="mt-5 flex items-end gap-3">
+				{/* 完整句子给读屏；视觉上拆成「大字百分比 + 短说明」，避免同一个数字念两遍。 */}
+				<p className="sr-only">{status.text}</p>
+				<span
+					aria-hidden
+					className="text-[44px] leading-none font-semibold tracking-tight text-foreground tabular-nums"
+				>
+					{percent}
+					<span className="ml-0.5 text-[19px] font-medium text-muted-foreground">%</span>
+				</span>
+				<span aria-hidden className="pb-1 text-[12px] leading-snug text-muted-foreground">
+					{status.detail ?? status.text}
+				</span>
 			</div>
 		);
 	}
@@ -294,5 +402,9 @@ function StatusLine({ status }: { readonly status: UpdateRestartDialogStatus }):
 			</p>
 		);
 	}
-	return <p className="mt-4 text-[13px] break-words text-destructive">{status.text}</p>;
+	return (
+		<div className="mt-4 rounded-r-lg border-l-2 border-destructive bg-destructive/10 py-2.5 pr-3 pl-3">
+			<p className="text-[12.5px] leading-relaxed break-words text-destructive">{status.text}</p>
+		</div>
+	);
 }
