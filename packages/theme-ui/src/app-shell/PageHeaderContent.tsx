@@ -8,6 +8,7 @@ import { PageHeaderSidebarTrigger } from "./PageHeaderSidebarTrigger";
 import { PageHeaderTitle } from "./PageHeaderTitle";
 import { PageHeaderWindowActions } from "./PageHeaderWindowActions";
 import { HeaderCrowdingProvider, useHeaderCrowding } from "./header-crowding";
+import { PageHeaderTrailingProvider } from "./page-header-trailing";
 
 export interface PageHeaderContentProps extends SdkPageHeaderContentProps {
 	/** Host-provided window chrome (connected WindowControls). */
@@ -101,9 +102,13 @@ export function PageHeaderContent({
 				)}
 			</div>
 			<div ref={crowding.rightRef} className="flex shrink-0">
-				<ThemePageHeaderWindowActions className={classNames?.actions} trailing={windowControls}>
-					<HeaderCrowdingProvider crowded={crowding.crowded}>{model.rightSlot}</HeaderCrowdingProvider>
-				</ThemePageHeaderWindowActions>
+				<PageHeaderTrailingProvider trailing={windowControls}>
+					{(trailing) => (
+						<ThemePageHeaderWindowActions className={classNames?.actions} trailing={trailing}>
+							<HeaderCrowdingProvider crowded={crowding.crowded}>{model.rightSlot}</HeaderCrowdingProvider>
+						</ThemePageHeaderWindowActions>
+					)}
+				</PageHeaderTrailingProvider>
 			</div>
 		</>
 	);

@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popover";
-import { type JSX, type ReactNode, useCallback, useRef, useState } from "react";
+import { type JSX, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 function cn(...parts: Array<string | false | null | undefined>): string {
 	return parts.filter(Boolean).join(" ");
@@ -39,6 +39,15 @@ export interface ComposerPluginButtonViewProps {
 	 * 还压在输入框上。
 	 */
 	readonly canShowCard?: () => boolean;
+	/**
+	 * 动作正在执行：按钮换成转圈并置为不可点，因此悬停/聚焦都收不到事件，卡片不可能出现。
+	 *
+	 * 与 `canShowCard` 的分工：后者只能拦「开卡」这一步，按钮仍可悬停、可再点。点击后立刻进入
+	 * 进度态靠的是这一条 + {@link subscribeState}。
+	 */
+	readonly busy?: () => boolean;
+	/** 忙态变化通知；缺省只读一次（静态忙态），仍能正确禁用与转圈。 */
+	readonly subscribeState?: (listener: () => void) => () => void;
 	readonly onClick: () => void;
 }
 
@@ -60,6 +69,32 @@ function cardAllowed(canShowCard: (() => boolean) | undefined): boolean {
 	}
 }
 
+const NEVER_SUBSCRIBE = (): (() => void) => () => undefined;
+
+/** 插件是不可信边界：订阅抛错就当「不会变」，仍能正常渲染。 */
+function safeSubscribe(
+	subscribe: ((listener: () => void) => () => void) | undefined,
+	listener: () => void,
+): () => void {
+	if (typeof subscribe !== "function") return NEVER_SUBSCRIBE();
+	try {
+		const unsubscribe = subscribe(listener);
+		return typeof unsubscribe === "function" ? unsubscribe : NEVER_SUBSCRIBE();
+	} catch {
+		return NEVER_SUBSCRIBE();
+	}
+}
+
+/** 读忙态：判定抛错按「不忙」处理，至少不会把按钮永久禁用。 */
+function readBusy(busy: (() => boolean) | undefined): boolean {
+	if (typeof busy !== "function") return false;
+	try {
+		return busy() === true;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * 输入栏里的插件按钮：模型选择器左侧一枚图标按钮，悬停出提示卡。
  *
@@ -75,12 +110,21 @@ export function ComposerPluginButtonView({
 	disabled = false,
 	card,
 	canShowCard,
+	busy,
+	subscribeState,
 	onClick,
 }: ComposerPluginButtonViewProps): JSX.Element {
 	const [open, setOpen] = useState(false);
 	const openTimerRef = useRef<number | null>(null);
 	const closeTimerRef = useRef<number | null>(null);
 	const cardRef = useRef<HTMLDivElement | null>(null);
+
+	const busyNow = useSyncExternalStore(
+		useCallback((listener: () => void) => safeSubscribe(subscribeState, listener), [subscribeState]),
+		useCallback(() => readBusy(busy), [busy]),
+		useCallback(() => false, []),
+	);
+	const inert = disabled || busyNow;
 
 	const clearTimers = useCallback((): void => {
 		if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current);
@@ -90,15 +134,15 @@ export function ComposerPluginButtonView({
 	}, []);
 
 	const scheduleOpen = useCallback((): void => {
-		if (!card) return;
+		if (!card || busyNow) return;
 		clearTimers();
 		openTimerRef.current = window.setTimeout(() => {
 			openTimerRef.current = null;
 			// 判定放在这一刻：延迟期间动作可能已经开始（那时按钮上是转圈，不该再弹卡）。
-			if (!cardAllowed(canShowCard)) return;
+			if (readBusy(busy) || !cardAllowed(canShowCard)) return;
 			setOpen(true);
 		}, OPEN_DELAY_MS);
-	}, [card, canShowCard, clearTimers]);
+	}, [busy, canShowCard, card, busyNow, clearTimers]);
 
 	const scheduleClose = useCallback((): void => {
 		clearTimers();
@@ -114,9 +158,17 @@ export function ComposerPluginButtonView({
 		onClick();
 	}, [clearTimers, onClick]);
 
+	// 忙态一旦开始就收起卡片并停掉待执行的打开定时器：
+	// 只靠「点按钮时关一次」拦不住键盘回车与流式重渲染造成的迟到定时器。
+	useEffect(() => {
+		if (!busyNow) return;
+		clearTimers();
+		setOpen(false);
+	}, [busyNow, clearTimers]);
+
 	return (
 		<Popover
-			open={open}
+			open={open && !busyNow}
 			onOpenChange={(next) => {
 				// 打开由悬停/聚焦的延迟决定；这里只处理「请求关闭」（点空白、按 Esc）。
 				if (next) return;
@@ -129,9 +181,11 @@ export function ComposerPluginButtonView({
 					type="button"
 					data-composer-plugin-button={id}
 					aria-label={label}
+					aria-busy={busyNow || undefined}
 					// 不设 title：原生提示与提示卡会同时出现，看起来像弹框在跳。
 					// 键盘用户可以聚焦出卡（与悬停同一条路径），说明仍然读得到。
-					disabled={disabled}
+					// 忙态禁用：disabled 的元素收不到悬停与聚焦，卡片因此不可能在进度期间冒出来。
+					disabled={inert}
 					onClick={handleClick}
 					onFocus={scheduleOpen}
 					onBlur={(event) => {
@@ -150,12 +204,19 @@ export function ComposerPluginButtonView({
 						"disabled:pointer-events-none disabled:opacity-40",
 					)}
 				>
-					<span className="flex h-3.5 w-3.5 items-center justify-center [&>svg]:h-full [&>svg]:w-full">
-						{icon}
+					<span
+						className="flex h-3.5 w-3.5 items-center justify-center [&>svg]:h-full [&>svg]:w-full"
+						data-composer-plugin-busy={busyNow ? "true" : undefined}
+					>
+						{busyNow ? (
+							<span aria-hidden className="icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin" />
+						) : (
+							icon
+						)}
 					</span>
 				</button>
 			</PopoverTrigger>
-			{card ? (
+			{card && !busyNow ? (
 				<PopoverContent
 					side="top"
 					align="start"

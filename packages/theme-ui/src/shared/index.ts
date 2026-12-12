@@ -12,6 +12,8 @@ export type { CollapsePanelProps } from "./CollapsePanel";
 export { CollapsePanel } from "./CollapsePanel";
 export type { ContextMenuNode, ContextMenuViewProps } from "./ContextMenuView";
 export { ContextMenuView } from "./ContextMenuView";
+export type { GithubStarLinkProps } from "./GithubStarLink";
+export { GithubStarLink } from "./GithubStarLink";
 export type { KbdProps, KbdSize, KbdVariant } from "./Kbd";
 export { Kbd } from "./Kbd";
 export type { KbdKey, KbdPlatform } from "./kbd-keys";

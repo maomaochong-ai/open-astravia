@@ -10,7 +10,7 @@ export function AnnotationQuoteView({ quote }: { quote: string }) {
 	return (
 		<figure className="flex flex-col gap-2 px-1">
 			<span className="icon-[mdi--format-quote-open] h-7 w-7 -translate-x-1 text-primary/50" aria-hidden />
-			<blockquote className="line-clamp-6 whitespace-pre-wrap break-words text-[17px] font-medium leading-[1.65] text-foreground">
+			<blockquote className="line-clamp-6 select-text whitespace-pre-wrap break-words text-[17px] font-medium leading-[1.65] text-foreground">
 				{quote}
 			</blockquote>
 		</figure>
@@ -102,7 +102,7 @@ export function AnnotationTurnView({ question, children }: { question: string; c
 			<p
 				className={cn(
 					STAGE_SURFACE,
-					"max-w-[85%] self-end rounded-[18px] px-3.5 py-2 leading-relaxed whitespace-pre-wrap break-words text-foreground",
+					"max-w-[85%] select-text self-end rounded-[18px] px-3.5 py-2 leading-relaxed whitespace-pre-wrap break-words text-foreground",
 				)}
 			>
 				{question}

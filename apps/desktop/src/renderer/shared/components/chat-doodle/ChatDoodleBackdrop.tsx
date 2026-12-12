@@ -295,6 +295,7 @@ export function ChatDoodleBackdrop({ fade = "chat" }: ChatDoodleBackdropProps): 
 		<div
 			ref={containerRef}
 			aria-hidden
+			data-chat-doodle
 			className="pointer-events-none absolute inset-0 overflow-hidden"
 			style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
 		>

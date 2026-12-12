@@ -29,7 +29,7 @@ export function SandboxPermissionCard({ labels, request }: SandboxPermissionCard
 				</div>
 				<div className="min-w-0 flex-1">
 					<div className="text-[13px] font-medium text-foreground">{request.title}</div>
-					<div className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
+					<div className="mt-1 max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
 						{request.message}
 					</div>
 				</div>

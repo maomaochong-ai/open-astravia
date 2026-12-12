@@ -163,6 +163,64 @@ describe("ComposerPluginButtonView", () => {
 		expect(text()).not.toContain("把草稿改写成更清晰的指令");
 	});
 
+	it("忙态：按钮禁用、换转圈、不弹卡（不靠 canShowCard）", () => {
+		let busy = true;
+		renderButton({ busy: () => busy });
+
+		expect(trigger().disabled).toBe(true);
+		expect(trigger().getAttribute("aria-busy")).toBe("true");
+		expect(trigger().querySelector(".animate-spin")).not.toBeNull();
+
+		hover();
+		expect(text()).not.toContain("把草稿改写成更清晰的指令");
+
+		busy = false;
+		act(() => {
+			vi.advanceTimersByTime(50);
+		});
+	});
+
+	it("点击后立刻进入忙态：订阅通知一到，卡片就被收起且不再可开", () => {
+		let busy = false;
+		const listeners = new Set<() => void>();
+		renderButton({
+			busy: () => busy,
+			subscribeState: (listener) => {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+		});
+		hover();
+		expect(text()).toContain("把草稿改写成更清晰的指令");
+
+		// 插件开始生成：同一次点击里就置忙并通知宿主。
+		act(() => {
+			busy = true;
+			for (const listener of listeners) listener();
+		});
+
+		expect(text()).not.toContain("把草稿改写成更清晰的指令");
+		expect(trigger().disabled).toBe(true);
+		hover();
+		expect(text()).not.toContain("把草稿改写成更清晰的指令");
+
+		// 结束后按钮恢复可点。
+		act(() => {
+			busy = false;
+			for (const listener of listeners) listener();
+		});
+		expect(trigger().disabled).toBe(false);
+	});
+
+	it("忙态判定抛错按不忙处理，不会把按钮永久禁用", () => {
+		renderButton({
+			busy: () => {
+				throw new Error("plugin bug");
+			},
+		});
+		expect(trigger().disabled).toBe(false);
+	});
+
 	it("没有说明就不出卡，按钮仍可点", () => {
 		const { onClick } = renderButton({ card: null });
 		hover();

@@ -342,6 +342,13 @@ export function useNewSessionTeamDraft({
 			setExecutionMode: async (next: SessionExecutionMode) => {
 				setExecutionMode(next);
 			},
+			// 新会话页还没有历史可编辑/删除/分叉，也还没有排队中的发送。
+			beginEdit: () => undefined,
+			cancelEdit: () => undefined,
+			deleteTeamMessage: async () => undefined,
+			forkTeamMessage: async () => undefined,
+			sendQueuedNow: async () => undefined,
+			recallQueuedSend: () => undefined,
 		};
 	}, [addAttachments, modelKey, reasoningByModel, removeAttachment, send, setDraftAndAttachments, teamId]);
 

@@ -10,8 +10,15 @@ interface MarkdownNode {
 	data?: { hName: string; hProperties: Record<string, string> };
 }
 
-/** Keep raw markup out of the host DOM. Only standalone HTML and complete SVG become previews. */
-export function remarkRichMarkup() {
+/**
+ * Keep raw markup out of the host DOM. Only standalone HTML and complete SVG become previews.
+ *
+ * `inlineHtml` hands ordinary inline elements to the caller's sanitizer instead of turning
+ * them into a source block, which is what a document preview wants: `<p align="center">`
+ * around a banner is presentation, not a code sample. Complete documents, `<style>` blocks
+ * and SVG keep their preview/code-block treatment either way.
+ */
+export function remarkRichMarkup(options: { inlineHtml?: boolean } = {}) {
 	return (tree: MarkdownNode, file: { value: unknown }): void => {
 		const markdown = String(file.value);
 		function visit(parent: MarkdownNode) {
@@ -80,7 +87,11 @@ export function remarkRichMarkup() {
 					}
 				} else if (
 					parent.type === "root" &&
-					/^\s*(?:<!doctype\s+html|<(?:html|div|section|article|main|style|table|body|head)[\s>])/i.test(source)
+					(options.inlineHtml
+						? /^\s*(?:<!doctype\s+html|<(?:html|style)[\s>])/i.test(source)
+						: /^\s*(?:<!doctype\s+html|<(?:html|div|section|article|main|style|table|body|head)[\s>])/i.test(
+								source,
+							))
 				) {
 					children[index] = { type: "code", lang: "html", value: source };
 				}
@@ -90,4 +101,9 @@ export function remarkRichMarkup() {
 	};
 }
 
-export const richRemarkPlugins = [remarkMath, remarkMathAliases, remarkRichMarkup];
+/** `remarkRichMarkup` returns the transformer, so the plugin entry is the attacher around it. */
+export function createRichRemarkPlugins(options: { inlineHtml?: boolean } = {}) {
+	return [remarkMath, remarkMathAliases, () => remarkRichMarkup(options)];
+}
+
+export const richRemarkPlugins = createRichRemarkPlugins();

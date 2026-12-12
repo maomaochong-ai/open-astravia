@@ -107,7 +107,7 @@ export function LiveThinkingView({ text }: LiveThinkingViewProps): JSX.Element {
 					className="min-w-0 max-w-full overflow-hidden rounded-xl bg-muted/25 px-3 py-2"
 					style={viewportStyle}
 				>
-					<div className="whitespace-pre-wrap break-words text-[12px] leading-[1.6] text-muted-foreground/55">
+					<div className="select-text whitespace-pre-wrap break-words text-[12px] leading-[1.6] text-muted-foreground/55">
 						{keepPairedPunctuation(text)}
 					</div>
 				</div>

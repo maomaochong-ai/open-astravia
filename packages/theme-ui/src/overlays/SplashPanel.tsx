@@ -71,6 +71,7 @@ export function SplashPanel({
 						exit={{ opacity: 0, scale: 0.96, y: -8 }}
 						transition={{ duration: 0.16, ease: [0.25, 0.1, 0.25, 1] }}
 						style={{ width: `min(${width}, calc(100vw - 32px))` }}
+						data-slot="splash-panel"
 						className={cn("command-menu-sheen relative flex flex-col rounded-2xl", GLASS_PANEL_CLASS)}
 					>
 						<ThemeSurface slot="root.commandMenu.panel" />

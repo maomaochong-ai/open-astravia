@@ -107,7 +107,7 @@ export function HeaderActionOverflowMenu({
 	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()}>
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} data-chrome-group>
 				<DropdownMenuTrigger asChild>
 					<ButtonGroupItem
 						title={label}

@@ -63,7 +63,12 @@ export type {
 	UpdateCheckerViewLabels,
 	UpdateCheckerViewProps,
 } from "./UpdateCheckerView";
-export { UpdateCheckerAction, UpdateCheckerDetail, UpdateCheckerView } from "./UpdateCheckerView";
+export {
+	shouldShowUpdateDetail,
+	UpdateCheckerAction,
+	UpdateCheckerDetail,
+	UpdateCheckerView,
+} from "./UpdateCheckerView";
 export type {
 	UpdateRestartDialogAction,
 	UpdateRestartDialogEarlierNote,
