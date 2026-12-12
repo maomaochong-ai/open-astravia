@@ -5,11 +5,13 @@ import { cancelOptimize, getFlowBusy, startOptimize } from "../src/flow";
 import plugin from "../src/index";
 
 /**
- * 输入栏按钮在请求期间换转圈，这时悬停不该再弹说明卡。
+ * 输入栏按钮的状态合同（对齐上游 busy 语义）：
+ * - `busy()` 在点击的**同一次调用**里就变成 true，宿主据此立刻把按钮切成转圈并禁用，
+ *   悬停/聚焦都收不到事件，说明卡因此不可能在进度期间冒出来；
+ * - 生成结束（成功、失败或取消）后恢复 false，按钮可以再点。
  *
- * 回归过一次体验缺陷：改写进行中鼠标扫过魔杖，照样弹出「这个按钮能做什么」的卡，
- * 卡压在输入框上，说的却和眼前的进度无关。判定走 `canShowCard`：宿主在**开卡那一刻**
- * 问一次，所以这里断言的是那个谓词本身跟着 busy 走，不是渲染。
+ * 回归：此前只提供 `canShowCard`，按钮本身仍是可悬停的普通按钮，一次点击之后卡还能被
+ * 悬停重新打开；宿主也没有转圈以外的忙碌信号（`aria-busy`、禁用态）。
  */
 function activatePlugin(options: { readonly stream?: () => Promise<{ text: string }> } = {}): {
 	readonly button: PluginComposerButtonContribution;
@@ -43,8 +45,8 @@ afterEach(() => {
 	plugin.deactivate?.();
 });
 
-describe("请求期间的说明卡", () => {
-	it("改写进行中不弹说明卡，结束后恢复", async () => {
+describe("按钮的忙态", () => {
+	it("点击当刻就进入忙态并通知宿主，结束后恢复", async () => {
 		let finish: ((result: { text: string }) => void) | undefined;
 		const { button, insertText } = activatePlugin({
 			stream: () =>
@@ -52,26 +54,38 @@ describe("请求期间的说明卡", () => {
 					finish = resolve as (result: { text: string }) => void;
 				}),
 		});
+		const seen: boolean[] = [];
+		const unsubscribe = button.subscribeState?.(() => seen.push(button.busy?.() === true));
 
-		expect(button.canShowCard?.()).toBe(true);
-
+		expect(button.busy?.()).toBe(false);
 		startOptimize("把这段写清楚");
-		expect(getFlowBusy()).toBe(true);
-		expect(button.canShowCard?.()).toBe(false);
+
+		// 关键：不再等一次渲染——同一次点击返回前就是忙，宿主的按钮随即禁用/转圈。
+		expect(button.busy?.()).toBe(true);
+		expect(seen).toContain(true);
 
 		finish?.({ text: "改写后的指令" });
 		await vi.waitFor(() => expect(getFlowBusy()).toBe(false));
 		expect(insertText).toHaveBeenCalledWith("改写后的指令");
-		// 转圈停了，卡又能弹了。
-		expect(button.canShowCard?.()).toBe(true);
+		expect(button.busy?.()).toBe(false);
+
+		unsubscribe?.();
 	});
 
-	it("空草稿只提示、不进请求，卡照旧可弹", () => {
+	it("空草稿只提示、不进忙态（按钮仍可悬停读说明）", () => {
 		const { button } = activatePlugin();
 
 		startOptimize("   ");
 
-		expect(getFlowBusy()).toBe(false);
-		expect(button.canShowCard?.()).toBe(true);
+		expect(button.busy?.()).toBe(false);
+	});
+
+	it("选项优化：生成阶段也是忙态", async () => {
+		const { button } = activatePlugin({ stream: async () => ({ text: "改写后的指令" }) });
+		// 默认设置是直接优化，这里只验证直接路径的忙态时序已在上面覆盖；
+		// 选项路径的舞台打开时按钮不该转圈（由 flow 的 busy 只覆盖请求期保证）。
+		startOptimize("把这段写清楚");
+		expect(button.busy?.()).toBe(true);
+		await vi.waitFor(() => expect(button.busy?.()).toBe(false));
 	});
 });

@@ -54,16 +54,32 @@ describe("改写结果写回输入框", () => {
 		await vi.waitFor(() => expect(insertText).toHaveBeenCalledWith("改写后的指令"));
 	});
 
-	it("模型结果与原稿相同则不覆盖草稿", async () => {
-		const { insertText } = installRuntime();
+	it("模型结果与原稿相同时也照实写回，不再弹「和之前一样」", async () => {
+		const { insertText, notify } = installRuntime();
 		const runtime = getRuntimeOrThrow();
 		(runtime.ctx.ai as unknown as { stream: () => Promise<{ text: string }> }).stream = async () => ({
 			text: "把这段写清楚",
 		} as never) as never;
 
 		startOptimize("把这段写清楚");
-		await vi.waitFor(() => expect(getFlowState().phase).toBe("idle"));
-		expect(insertText).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(insertText).toHaveBeenCalledWith("把这段写清楚"));
+		expect(notify).not.toHaveBeenCalled();
+	});
+
+	it("发给模型的是带改写要求的系统提示词，草稿包在 <draft> 里", async () => {
+		const { insertText } = installRuntime();
+		const runtime = getRuntimeOrThrow();
+		const stream = vi.fn(async () => ({ text: "改写后的指令" }));
+		(runtime.ctx.ai as unknown as { stream: typeof stream }).stream = stream as never;
+
+		startOptimize("把这段写清楚");
+		await vi.waitFor(() => expect(insertText).toHaveBeenCalled());
+
+		const [request] = stream.mock.calls[0] as unknown as [{ systemPrompt: string; prompt: string }];
+		expect(request.systemPrompt).toContain("Make it clear and specific");
+		expect(request.prompt).toContain("<draft>\n把这段写清楚\n</draft>");
+		// 直接优化且未填指引时不能出现空的「Additional requirements」。
+		expect(request.prompt).not.toContain("Additional requirements");
 	});
 });
 

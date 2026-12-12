@@ -137,7 +137,7 @@ export function GitSettingsView(): JSX.Element {
 
   return (
     // 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
-    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-6 pt-10 pb-5">
       <div>
         <h1 className="text-[15px] font-semibold text-foreground">
           {t("settings.title")}

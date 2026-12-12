@@ -4,11 +4,11 @@ import {
 	buildPolishPrompt,
 	cleanPolishResult,
 	POLISH_SYSTEM_PROMPT,
-	shouldApplyPolish,
+	polishTemperature,
 } from "./polish-prompts";
 import { getRuntime, readRecentConversation, readSettings } from "./runtime";
 import type { OptimizerSettings } from "./settings";
-import { resolvedPresets, usablePresets } from "./settings";
+import { usablePresets } from "./settings";
 
 /**
  * 一次优化从点击到写回的全过程。
@@ -91,10 +91,7 @@ export function subscribeFlow(listener: () => void): () => void {
 
 function conversationExcerpt(settings: OptimizerSettings): string | null {
 	if (!settings.useConversation) return null;
-	const messages = readRecentConversation();
-	if (messages.length === 0) return null;
-	const picked = buildConversationContext(messages);
-	return picked.length === 0 ? null : picked.map((message) => `[${message.role}] ${message.text}`).join("\n");
+	return buildConversationContext(readRecentConversation());
 }
 
 /**
@@ -181,16 +178,10 @@ export function openSettings(): void {
 
 function apply(text: string): void {
 	const runtime = getRuntime();
-	const context = store().context;
-	const draft = context?.draft ?? "";
 	store().context = null;
 	setState(IDLE);
-	// 生成结果与原文相同（或为空）时不覆盖草稿：用户正在写的东西不该被「没改动」的改写冲掉。
-	// 但也不能一声不响——用户会以为按钮没生效。
-	if (!shouldApplyPolish(draft, text)) {
-		runtime?.ctx.ui.notify({ message: runtime.ctx.i18n.t("notice.unchanged"), variant: "info" });
-		return;
-	}
+	// 与上游一致：结果照实写回。空结果已在上游被当作失败处理，这里不再拿「和原文相同」
+	// 拦截——那正是「点完按钮提示优化结果和之前一样」的来源。
 	runtime?.ctx.conversation.insertText(text);
 }
 
@@ -220,20 +211,18 @@ async function generate(draft: string, instruction: string): Promise<void> {
 		selected: null,
 	});
 
-	const guidance = settings.guidance.trim();
-	const direction = guidance ? `${instruction}\n\nAdditional guidance: ${guidance}` : instruction;
-	const systemPrompt = conversation
-		? `${POLISH_SYSTEM_PROMPT}\n\nThis draft continues the conversation quoted in the user message; keep its intent.`
-		: POLISH_SYSTEM_PROMPT;
-	const prompt = conversation
-		? `${buildPolishPrompt(draft, direction)}\n\nRecent conversation for intent only:\n${conversation}`
-		: buildPolishPrompt(draft, direction);
+	const prompt = buildPolishPrompt(draft, instruction, conversation);
 
 	let firstError: unknown;
 	const runOne = async (index: number): Promise<string | null> => {
 		try {
 			const result = await (runtime.ctx.ai as PluginAiApi).stream(
-				{ systemPrompt, prompt, ...(settings.modelKey ? { modelKey: settings.modelKey } : {}) },
+				{
+					systemPrompt: POLISH_SYSTEM_PROMPT,
+					prompt,
+					temperature: polishTemperature(count),
+					...(settings.modelKey ? { modelKey: settings.modelKey } : {}),
+				},
 				{
 					signal: abort.signal,
 					onTextDelta: ({ text }) =>
@@ -270,8 +259,7 @@ async function generate(draft: string, instruction: string): Promise<void> {
 		cancelOptimize();
 		return;
 	}
-	// 单版本且草稿没被改过：直接写回，按钮转圈结束就出结果。
-	// 多版本（或用户在生成期间又改了草稿）：登台让用户自己挑。
+	// 单版本：直接写回，按钮转圈结束就出结果；多版本：登台让用户自己挑。
 	if (!staged) {
 		apply(candidates[firstDone].text);
 		return;

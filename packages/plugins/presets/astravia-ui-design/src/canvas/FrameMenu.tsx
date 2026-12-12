@@ -38,7 +38,8 @@ function stopPointer(event: ReactPointerEvent): void {
 export const FrameMenu = memo(function FrameMenu({ items, onSlot }: FrameMenuProps) {
 	return (
 		<div
-			// z-40：菜单伸在 frame 左边，DOM 上排在后面的 frame 不能把它（和下面的浮层）盖住。
+			// z-40 只在本 frame 内有效（根节点 will-change 自成层叠上下文）；压过相邻 frame
+			// 靠的是 FrameView 给选中的根节点加的 z-10。
 			className="absolute top-0 z-40 flex flex-col items-end gap-1.5"
 			data-astravia-design-frame-menu=""
 			style={{

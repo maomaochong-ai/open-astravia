@@ -58,6 +58,5 @@
 	"settings.resetPresets": "恢复默认方向",
 	"settings.resetPresetsDesc": "删除或改乱之后可以一键回到内置的三个方向。",
 	"notice.busy": "正在改写，请稍候",
-	"action.descriptionOptions": "先在舞台上挑一个优化方向，再把你正在写的内容改写一遍。",
-	"notice.unchanged": "改写结果和原文一样，输入框没有改动。"
+	"action.descriptionOptions": "先在舞台上挑一个优化方向，再把你正在写的内容改写一遍。"
 }

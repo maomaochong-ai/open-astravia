@@ -71,7 +71,7 @@ export function SettingsView(): JSX.Element {
 	return (
 		// 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
 		<div className="min-h-0 flex-1 overflow-y-auto">
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 py-5">
+			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 pt-10 pb-5">
 				<div>
 					<h1 className="text-[15px] font-semibold text-foreground">{t("settings.title")}</h1>
 					<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{t("settings.tagline")}</p>

@@ -601,6 +601,8 @@ export function createPluginUiApi({
 			onOpenSettings: contribution.onOpenSettings,
 			settingsLabel: contribution.settingsLabel,
 			canShowCard: contribution.canShowCard,
+			busy: contribution.busy,
+			subscribeState: contribution.subscribeState,
 		};
 		composerButtons.push(normalized);
 		onChanged();

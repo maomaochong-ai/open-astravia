@@ -4,7 +4,9 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
-- 新增 `ctx.ui.registerComposerButton()`，需要 Plugin API `^2.15.0`：在输入栏模型选择器左侧注册一枚**动作**按钮（点一下执行 `onClick`，不是开关），悬停或键盘聚焦时弹一行说明卡，卡里可放插件自己的设置入口。此前想在输入栏放按钮只能注册 toggle 动作，而 toggle 的语义是「激活后影响下一轮发送」，做不了一键执行的事，插件只能各画一套按钮与说明浮层。与 `registerInputAction` 共用 `ui.slot.input-action` 权限；`scope_use` 同为 fail-closed，`hardIsolation` 插件未激活时按钮不出现。旧宿主上这个方法不存在，用之前先判断。可选的 `canShowCard()` 决定此刻允不允许弹卡：宿主在**要开卡的那一刻**问一次，返回 `false` 就不弹。按钮自己的动作已开始执行、图标已换成进度（例如改写提示词的魔杖变成转圈）时返回 `false`——那时弹出来的是一张「这个按钮能做什么」的卡，既挡在输入框上又和眼前的进度无关。只在开卡时问、不订阅，插件不必为此重渲染宿主；旧宿主忽略这个字段、照常弹卡，不需要为它提高 `pluginApiVersion` 下限。
+- `ctx.ui.registerComposerButton()` 的贡献新增 `busy()` 与 `subscribeState(listener)`：忙态时宿主把按钮换成转圈、置为 `disabled` 并打上 `aria-busy`，因此悬停/聚焦都收不到事件，说明卡不可能在一次点击之后又出现。此前只能用 `canShowCard()` 拦「开卡」这一步，按钮仍是可悬停的普通按钮，动作已开始执行时卡还会被重新打开。不提供 `subscribeState` 时宿主只读一次 `busy()`（静态忙态），旧宿主忽略这两个字段、行为不变，不需要为它提高 `pluginApiVersion` 下限。
+
+- 新增 `ctx.ui.registerComposerButton()`
 
 - 离屏截图新增 `pixelRatio`：期望的设备像素比（只升不降，上限 4）。此前离屏窗口只能按显示器缩放出图，要更锐的交付图（放大合成的渲染图）只能退回 html-to-image 这类 DOM 克隆方案，既会出现克隆重排导致的多余换行，又依赖插件渲染进程不被节流——应用退到后台就截不动。宿主用窗口与页面缩放同时放大实现，页面布局与不传时一致，实际倍率看结果的 `scaleFactor`。旧宿主忽略这个字段、照常按显示器缩放出图，不需要为它提高 `pluginApiVersion` 下限。
 

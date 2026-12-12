@@ -30,19 +30,11 @@ import { SettingsView } from "./SettingsView";
  */
 
 /**
- * 输入栏按钮的图标：请求期间换成转圈，结果回来再换回魔杖。
- *
- * 上游就是这么做的：点下去必须有反馈，否则用户不知道有没有在用，会连点好几次。
- * 读的是流程单例的状态，所以按钮和舞台天然同步（两棵 React 树）。
+ * 输入栏按钮的图标：静态魔杖。请求期间的转圈由宿主按 `busy` 统一画——
+ * 这样「按钮进进度态」和「不再弹说明卡」由同一个状态管，不会出现图标转了卡还在的情况。
  */
 function OptimizeGlyph(): JSX.Element {
-	const [busy, setBusy] = useState(getFlowBusy);
-	useEffect(() => subscribeFlow(() => setBusy(getFlowBusy())), []);
-	return busy ? (
-		<span aria-hidden className="icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin" />
-	) : (
-		<span aria-hidden className="icon-[solar--magic-wand-2-linear] h-3.5 w-3.5" />
-	);
+	return <span aria-hidden className="icon-[solar--magic-wand-2-linear] h-3.5 w-3.5" />;
 }
 
 /**
@@ -325,9 +317,10 @@ export default definePlugin({
 			onClick: ({ draft }) => void startOptimize(draft ?? ""),
 			onOpenSettings: openSettings,
 			settingsLabel: "%action.settings%",
-			// 改写进行中按钮上已经是转圈：这时不弹说明卡——卡会压在输入框上，
-			// 说的还是「这个按钮能做什么」，与眼前的进度无关。
-			canShowCard: () => !getFlowBusy(),
+			// 与上游同一条语义：忙态把按钮切成转圈并置为不可点，悬停/聚焦都收不到事件，
+			// 卡片不可能在一次点击之后又冒出来（之前只靠 canShowCard 拦开卡，按钮仍可悬停）。
+			busy: getFlowBusy,
+			subscribeState: subscribeFlow,
 		});
 	},
 	deactivate() {

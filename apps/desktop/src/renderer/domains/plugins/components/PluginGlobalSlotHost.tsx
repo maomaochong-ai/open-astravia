@@ -329,6 +329,8 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 				onOpenSettings: button.onOpenSettings,
 				settingsLabel: button.settingsLabel,
 				canShowCard: button.canShowCard,
+				busy: button.busy,
+				subscribeState: button.subscribeState,
 			})),
 		);
 		if (buttons.length > 0 || !hostLoading) setComposerButtons(buttons);

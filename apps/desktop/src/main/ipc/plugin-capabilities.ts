@@ -83,6 +83,34 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	const adapter = getDesktopCapabilityHost().adapters.plugin;
 	const aiStreams = new Map<string, { readonly sessionId: string; readonly controller: AbortController }>();
 	const aiStreamKey = (senderId: number, requestId: string): string => `${senderId}:${requestId}`;
+	/**
+	 * 能力层的错误只报能力 id，日志里看不出是哪个插件在调。
+	 *
+	 * 文件系统类是插件最容易刷的一类（轮询 / 项目外路径）：失败时补一行带 pluginId、
+	 * 路径与能力的专属日志，同一个组合只报一次，升级后的错误对调用方仍原样抛出。
+	 */
+	const reportedFailures = new Set<string>();
+	const attributePluginFailure = <T>(
+		sessionId: string,
+		capability: string,
+		path: string,
+		run: () => Promise<T>,
+	): Promise<T> =>
+		run().catch((error: unknown) => {
+			let pluginId = "<unknown>";
+			try {
+				pluginId = adapter.pluginIdForSession(sessionId);
+			} catch {
+				// 会话已失效：保持 <unknown>，错误本身照旧抛出。
+			}
+			const message = error instanceof Error ? error.message : String(error);
+			const key = `${pluginId}|${capability}|${message}`;
+			if (!reportedFailures.has(key)) {
+				reportedFailures.add(key);
+				console.warn("[plugin-capability] call failed", { pluginId, capability, path, message });
+			}
+			throw error;
+		});
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.OPEN_SESSION, (event, pluginId: unknown) =>
 		adapter.openSession(requireString(pluginId, "pluginId"), `${event.processId}:${event.frameId}`),
 	);
@@ -464,12 +492,16 @@ export function registerPluginCapabilitiesIpc(): () => void {
 				requireStringArray(taskIds, "taskIds"),
 			),
 	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_DIRECTORY, (_event, sessionId: unknown, path: unknown) =>
-		adapter.readDirectory(requireString(sessionId, "sessionId"), requireString(path, "path")),
-	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_FILE, (_event, sessionId: unknown, path: unknown) =>
-		adapter.readFile(requireString(sessionId, "sessionId"), requireString(path, "path")),
-	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_DIRECTORY, (_event, sessionId: unknown, path: unknown) => {
+		const session = requireString(sessionId, "sessionId");
+		const target = requireString(path, "path");
+		return attributePluginFailure(session, "fs.readDirectory", target, () => adapter.readDirectory(session, target));
+	});
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_FILE, (_event, sessionId: unknown, path: unknown) => {
+		const session = requireString(sessionId, "sessionId");
+		const target = requireString(path, "path");
+		return attributePluginFailure(session, "fs.readFile", target, () => adapter.readFile(session, target));
+	});
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_READ_BINARY_FILE, (_event, sessionId: unknown, path: unknown) =>
 		adapter.readBinaryFile(requireString(sessionId, "sessionId"), requireString(path, "path")),
 	);
@@ -488,9 +520,11 @@ export function registerPluginCapabilitiesIpc(): () => void {
 			);
 		},
 	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_STAT, (_event, sessionId: unknown, path: unknown) =>
-		adapter.stat(requireString(sessionId, "sessionId"), requireString(path, "path")),
-	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.FS_STAT, (_event, sessionId: unknown, path: unknown) => {
+		const session = requireString(sessionId, "sessionId");
+		const target = requireString(path, "path");
+		return attributePluginFailure(session, "fs.stat", target, () => adapter.stat(session, target));
+	});
 	ipcMain.handle(
 		PLUGIN_CAPABILITY_CHANNELS.FS_RENAME,
 		(_event, sessionId: unknown, oldPath: unknown, newPath: unknown) =>

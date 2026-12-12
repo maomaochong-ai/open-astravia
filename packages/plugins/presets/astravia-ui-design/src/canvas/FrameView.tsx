@@ -468,11 +468,15 @@ export const FrameView = memo(function FrameView({
 			// 不再按每一档新比例重新栅格化、重新解码位图（12-04 trace：缩放途中提交被解码挡
 			// 90ms 的长帧由每趟四五次降到零）。必须常驻、不随缩放开关——起手加、停下撤的
 			// 话每次开关都要整层重画，实测比不加还卡。contain 隔离内部样式/布局重算。
+			// will-change 同时让根节点自成层叠上下文，里面的 z-index 出不去：选中时整个
+			// frame 抬到 z-10，伸在左边的 Frame Menu 才不会被 DOM 上排在后面的 frame 盖住。
+			// 不超过 SnapGuides / GapHandles 的 z-20。
 			style={{
 				left: rect.x,
 				top: rect.y,
 				width: rect.width,
 				height: rect.height,
+				zIndex: selected ? 10 : undefined,
 				willChange: "transform",
 				contain: "layout style",
 			}}

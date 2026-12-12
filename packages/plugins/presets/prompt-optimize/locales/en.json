@@ -58,6 +58,5 @@
 	"settings.resetPresets": "Restore default directions",
 	"settings.resetPresetsDesc": "Bring back the three built-in directions after editing or deleting them.",
 	"notice.busy": "Still rewriting, please wait",
-	"action.descriptionOptions": "Pick a direction on the stage first, then rewrite the draft in the input box.",
-	"notice.unchanged": "The rewrite came back the same as your draft, so the input box was left untouched."
+	"action.descriptionOptions": "Pick a direction on the stage first, then rewrite the draft in the input box."
 }

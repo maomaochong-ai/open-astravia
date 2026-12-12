@@ -162,6 +162,27 @@ describe("buildPluginRuntimeConfig", () => {
 		]);
 	});
 
+	it("treats a skill bundle that declares no presentation as visible", () => {
+		const contributions = new PluginAgentContributionRegistry(new DesktopPluginHookRegistry());
+		const config = buildPluginRuntimeConfig({
+			plugins: [
+				plugin({
+					permissions: ["agent.skills.control"],
+					grantedPermissions: ["agent.skills.control"],
+					agent: { skillPaths: ["agent/skills"] },
+				}),
+			],
+			isContributionModeActive: () => true,
+			contributions,
+			resolveResource: (_plugin, path) => `C:/plugins/demo/${path}`,
+			resolveMcpRoot: (value) => value.rootPath,
+			logger: { debug: vi.fn(), warn: vi.fn() },
+		});
+
+		// 回归：只带 SKILL.md 的组合包如果默认隐藏，装完在能力页和输入框里一个都看不到。
+		expect(config?.skillPathContributions?.[0]?.presentation).toEqual({ defaultVisibility: "visible" });
+	});
+
 	it("defers a service MCP quietly until its managed service is ready", () => {
 		const contributions = new PluginAgentContributionRegistry(new DesktopPluginHookRegistry());
 		const logger = { debug: vi.fn(), warn: vi.fn() };
