@@ -8,7 +8,7 @@ function doc(path: string, content: string, draft = content): FileEditorDocument
 		savedContent: content,
 		draftContent: draft,
 		revision: "r1",
-		hasBom: false,
+		encoding: "utf8",
 		lineEnding: "lf",
 		size: content.length,
 		modifiedAt: 0,

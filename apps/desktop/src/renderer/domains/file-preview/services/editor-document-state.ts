@@ -12,7 +12,7 @@ export function createEditorDocument(
 		savedContent: snapshot.content,
 		draftContent: snapshot.content,
 		revision: snapshot.revision,
-		hasBom: snapshot.hasBom,
+		encoding: snapshot.encoding,
 		lineEnding: snapshot.lineEnding,
 		size: snapshot.size,
 		modifiedAt: snapshot.modifiedAt,

@@ -247,13 +247,16 @@ export function registerFsIpc(): () => void {
 			if (saveOptions.force !== undefined && typeof saveOptions.force !== "boolean") {
 				throw new Error("Invalid force");
 			}
-			if (saveOptions.hasBom !== undefined && typeof saveOptions.hasBom !== "boolean") {
-				throw new Error("Invalid hasBom");
+			if (
+				saveOptions.encoding !== undefined &&
+				!["utf8", "utf8-bom", "utf16le", "utf16be"].includes(saveOptions.encoding)
+			) {
+				throw new Error("Invalid encoding");
 			}
 			return saveEditableTextFile(filePath, content, {
 				expectedRevision: saveOptions.expectedRevision,
 				force: saveOptions.force,
-				hasBom: saveOptions.hasBom,
+				encoding: saveOptions.encoding,
 			});
 		},
 	);

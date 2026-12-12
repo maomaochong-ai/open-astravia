@@ -319,7 +319,7 @@
 		"overwrite": "Overwrite",
 		"errorTooLarge": "Files larger than 2 MB cannot be edited",
 		"errorPreviewTooLarge": "This file is too large to preview",
-		"errorNotUtf8": "This file is not valid UTF-8 text and cannot be edited",
+		"errorUnsupportedEncoding": "This file uses a text encoding that cannot be edited here. Save it as UTF-8 or UTF-16 to edit it",
 		"errorRead": "Unable to read this file",
 		"errorSave": "Unable to save this file. Try again.",
 		"unsupported": "Preview is not supported for this file type",

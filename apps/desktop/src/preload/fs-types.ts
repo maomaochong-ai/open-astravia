@@ -32,16 +32,22 @@ export type FsTextPreviewResult =
 	| { status: "text"; content: string; size: number }
 	| { status: "binary"; size: number };
 
+/**
+ * 编辑器认识的文本编码。只有 BOM 能作为判据，不猜字符集。
+ * 打开时记下它，保存时原样写回，不把 UTF-16 的文件静默转成 UTF-8。
+ */
+export type FsTextEncoding = "utf8" | "utf8-bom" | "utf16le" | "utf16be";
+
 export const FS_EDITABLE_TEXT_ERROR = {
 	TOO_LARGE: "FS_EDITABLE_TEXT_TOO_LARGE",
-	NOT_UTF8: "FS_EDITABLE_TEXT_NOT_UTF8",
+	UNSUPPORTED_ENCODING: "FS_EDITABLE_TEXT_UNSUPPORTED_ENCODING",
 	NOT_FILE: "FS_EDITABLE_TEXT_NOT_FILE",
 } as const;
 
 export interface FsEditableTextSnapshot {
 	content: string;
 	revision: string;
-	hasBom: boolean;
+	encoding: FsTextEncoding;
 	lineEnding: "lf" | "crlf";
 	size: number;
 	modifiedAt: number;
@@ -50,7 +56,7 @@ export interface FsEditableTextSnapshot {
 export interface FsSaveEditableTextOptions {
 	expectedRevision: string;
 	force?: boolean;
-	hasBom?: boolean;
+	encoding?: FsTextEncoding;
 }
 
 export type FsSaveEditableTextResult =

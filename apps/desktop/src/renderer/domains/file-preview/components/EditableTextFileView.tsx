@@ -60,7 +60,8 @@ export function EditableTextFileView({
 	const getErrorText = (error: unknown): string => {
 		const message = error instanceof Error ? error.message : String(error);
 		if (message.includes(FS_EDITABLE_TEXT_ERROR.TOO_LARGE)) return t("fileEditor.errorTooLarge");
-		if (message.includes(FS_EDITABLE_TEXT_ERROR.NOT_UTF8)) return t("fileEditor.errorNotUtf8");
+		if (message.includes(FS_EDITABLE_TEXT_ERROR.UNSUPPORTED_ENCODING))
+			return t("fileEditor.errorUnsupportedEncoding");
 		return t("fileEditor.errorRead");
 	};
 

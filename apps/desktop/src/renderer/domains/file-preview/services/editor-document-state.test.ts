@@ -12,7 +12,7 @@ function snapshot(content: string, revision: string): FsEditableTextSnapshot {
 	return {
 		content,
 		revision,
-		hasBom: false,
+		encoding: "utf8",
 		lineEnding: "lf",
 		size: content.length,
 		modifiedAt: 1,

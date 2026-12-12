@@ -319,7 +319,7 @@
 		"overwrite": "覆盖保存",
 		"errorTooLarge": "文件超过 2 MB，暂不支持编辑",
 		"errorPreviewTooLarge": "文件过大，无法预览",
-		"errorNotUtf8": "此文件不是有效的 UTF-8 文本，暂不支持编辑",
+		"errorUnsupportedEncoding": "暂不支持此文件使用的文本编码，可预览的文件请另存为 UTF-8 或 UTF-16",
 		"errorRead": "无法读取此文件",
 		"errorSave": "保存失败，请稍后重试",
 		"unsupported": "暂不支持预览此文件格式",

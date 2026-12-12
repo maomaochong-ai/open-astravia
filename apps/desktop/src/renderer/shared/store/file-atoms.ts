@@ -1,3 +1,4 @@
+import type { FsTextEncoding } from "@preload/fs-types";
 import { atom } from "jotai";
 import {
 	FILE_EXPLORER_PREFERENCES_KEY,
@@ -29,7 +30,8 @@ export interface FileEditorDocumentState {
 	savedContent: string;
 	draftContent: string;
 	revision: string;
-	hasBom: boolean;
+	/** 打开时的编码，保存时原样写回。 */
+	encoding: FsTextEncoding;
 	lineEnding: "lf" | "crlf";
 	size: number;
 	modifiedAt: number;
