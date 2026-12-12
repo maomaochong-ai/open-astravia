@@ -12,10 +12,12 @@ import {
 	type DesktopNotificationPreferences,
 	normalizeNotificationPreferences,
 } from "../../shared/notification-preferences.js";
+import type { DesktopSessionAssistancePreferences } from "../../shared/session-assistance-preferences.js";
 import { normalizeShortcutsConfig, type ShortcutsConfig } from "../../shared/shortcuts.js";
 import { isAgentMode } from "../agent-modes/index.js";
 import { DEFAULT_PROXY_CONFIG, type DesktopProxyConfig, normalizeProxyConfig } from "../proxy/proxy-settings.js";
 import { DESKTOP_CONFIG_SCHEMA_VERSION, migrateDesktopConfig } from "./desktop/migrate-config.js";
+import { mergeSessionAssistancePreferences } from "./session-assistance-preferences.js";
 
 export interface ProjectEntry {
 	path: string;
@@ -66,6 +68,8 @@ export interface DesktopConfig {
 	shortcuts?: ShortcutsConfig;
 	quickPanel?: QuickPanelConfig;
 	appshot?: AppshotConfig;
+	/** 自动标题与输入预测各自使用的模型（设置 → Agent 配置 → 个性化）；缺省跟随会话。 */
+	sessionAssistance?: DesktopSessionAssistancePreferences;
 	/** 主窗口界面缩放比例（设置 → 外观 → 界面大小）。缺省按 100%。 */
 	uiZoomFactor?: number;
 	/** 应用图标 id（设置 → 外观 → 应用图标）；缺省或未知值回落到出厂图标。 */
@@ -402,6 +406,8 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		proxy: normalizeProxyConfig(parsed.proxy),
 		imageGeneration: normalizeImageGeneration(parsed.imageGeneration),
 		knowledgeBase: normalizeKnowledgeBase(parsed.knowledgeBase),
+		// 两组偏好都可缺失；存坏的条目单条丢弃，不让整份配置回退到默认。
+		sessionAssistance: mergeSessionAssistancePreferences(undefined, parsed.sessionAssistance),
 		shortcuts: normalizeShortcuts(parsed.shortcuts),
 		quickPanel: normalizeQuickPanel(parsed.quickPanel),
 		appshot: normalizeAppshot(parsed.appshot),
@@ -534,19 +540,26 @@ function normalizeSshHosts(value: unknown): SshHost[] | undefined {
 		const port = typeof input.port === "number" && Number.isInteger(input.port) ? input.port : undefined;
 		// 密码登录时私钥路径没有意义：读盘路径与写入路径用同一条规则，否则旧配置里的残留会被带回来。
 		const usePassword = input.authMethod === "password";
+		// 本机 WSL 发行版（ADR-0169）：只有发行版名有意义，端口与认证字段一律丢弃。
+		const kind = input.kind === "wsl" ? ("wsl" as const) : undefined;
 		hosts.push({
+			...(kind ? { kind } : {}),
 			id,
 			label: typeof input.label === "string" && input.label.trim().length > 0 ? input.label.trim() : target,
 			target,
-			...(port !== undefined && port > 0 && port <= 65535 ? { port } : {}),
-			...(!usePassword && typeof input.identityFile === "string" && input.identityFile.trim().length > 0
-				? { identityFile: input.identityFile.trim() }
-				: {}),
-			source: input.source === "ssh-config" ? "ssh-config" : "manual",
-			...(usePassword ? { authMethod: "password" as const } : {}),
-			...(typeof input.credentialRef === "string" && input.credentialRef.length > 0
-				? { credentialRef: input.credentialRef }
-				: {}),
+			...(kind
+				? { source: "manual" as const }
+				: {
+						...(port !== undefined && port > 0 && port <= 65535 ? { port } : {}),
+						...(!usePassword && typeof input.identityFile === "string" && input.identityFile.trim().length > 0
+							? { identityFile: input.identityFile.trim() }
+							: {}),
+						source: input.source === "ssh-config" ? ("ssh-config" as const) : ("manual" as const),
+						...(usePassword ? { authMethod: "password" as const } : {}),
+						...(typeof input.credentialRef === "string" && input.credentialRef.length > 0
+							? { credentialRef: input.credentialRef }
+							: {}),
+					}),
 		});
 	}
 	return hosts;

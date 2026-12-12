@@ -21,11 +21,17 @@ export type SettingsTabLabelKey =
 	| "tabLauncher"
 	| "tabUsage"
 	| "tabStorage"
-	| "tabSpaces";
+	| "tabSpaces"
+	| "tabAbout";
 
-export type SettingsTabGroupKey = "app" | "agent" | "connection" | "data";
+export type SettingsTabGroupKey = "app" | "agent" | "connection" | "data" | "pet";
 
-export type SettingsTabGroupLabelKey = "navGroupApp" | "navGroupAgent" | "navGroupConnection" | "navGroupData";
+export type SettingsTabGroupLabelKey =
+	| "navGroupApp"
+	| "navGroupAgent"
+	| "navGroupConnection"
+	| "navGroupData"
+	| "navGroupPet";
 
 export interface SettingsTabGroupRegistration {
 	key: SettingsTabGroupKey;
@@ -38,6 +44,7 @@ export const SETTINGS_TAB_GROUPS: readonly SettingsTabGroupRegistration[] = [
 	{ key: "agent", labelKey: "navGroupAgent" },
 	{ key: "connection", labelKey: "navGroupConnection" },
 	{ key: "data", labelKey: "navGroupData" },
+	{ key: "pet", labelKey: "navGroupPet" },
 ] as const;
 
 export interface SettingsTabRegistration {
@@ -129,11 +136,11 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 	},
 	{
 		key: "pet",
-		label: "Astravia Vivi",
+		label: "maomao",
 		labelKey: "tabPet",
 		icon: "icon-[mdi--paw-outline]",
 		iconBackgroundClass: "bg-settings-icon-6",
-		group: "app",
+		group: "pet",
 	},
 	{
 		key: "context",
@@ -239,6 +246,14 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		icon: "icon-[solar--menu-dots-circle-linear]",
 		iconBackgroundClass: "bg-settings-icon-2",
 	},
+	/** 关于固定在侧栏最末尾：它是“看产品信息”的出口，不参与功能分组，也不抢各分组的内容。 */
+	{
+		key: "about",
+		label: "关于",
+		labelKey: "tabAbout",
+		icon: "icon-[mdi--information-outline]",
+		iconBackgroundClass: "bg-settings-icon-4",
+	},
 ] as const;
 
 export const SETTINGS_SECTIONS = [
@@ -253,6 +268,8 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "general", id: "general-network", title: "网络代理", titleKey: "section_general-network" },
 	{ tab: "general", id: "general-app", title: "应用", titleKey: "section_general-app" },
 	{ tab: "general", id: "general-developer", title: "开发者", titleKey: "section_general-developer" },
+	{ tab: "about", id: "about-version", title: "版本", titleKey: "section_about-version" },
+	{ tab: "about", id: "about-community", title: "社区与链接", titleKey: "section_about-community" },
 	{ tab: "remote", id: "remote-devices", title: "已配对的手机", titleKey: "section_remote-devices" },
 	{ tab: "remote", id: "remote-pairing", title: "添加手机", titleKey: "section_remote-pairing" },
 	{ tab: "remote", id: "remote-cloud", title: "外网访问", titleKey: "section_remote-cloud" },
@@ -265,6 +282,7 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "appearance", id: "appearance-app-icon", title: "应用图标", titleKey: "section_appearance-app-icon" },
 	{ tab: "appearance", id: "appearance-ornament", title: "装饰件", titleKey: "section_appearance-ornament" },
 	{ tab: "appearance", id: "appearance-texture", title: "纹理", titleKey: "section_appearance-texture" },
+	{ tab: "appearance", id: "appearance-cursor", title: "鼠标指针", titleKey: "section_appearance-cursor" },
 	{
 		tab: "appearance",
 		id: "appearance-chat-background",

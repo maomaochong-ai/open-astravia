@@ -138,4 +138,18 @@ export interface DesktopRuntimesApi {
 	redetect(): Promise<RuntimesStatus>;
 	/** macOS 调起系统安装窗口后立即返回；Windows 下载托管 MinGit 后返回。 */
 	installGit(): Promise<GitToolStatus>;
+	/** 这台机器上可用的命令 shell 候选，按推荐顺序排列。 */
+	listShellCandidates(): Promise<ShellCandidate[]>;
+	/** 当前生效的 `shellPath`；未设置时为 null（即自动选择）。 */
+	getShellPath(): Promise<string | null>;
+	/** 写入 `shellPath`；传 null 表示回到自动选择。 */
+	setShellPath(path: string | null): Promise<void>;
+}
+
+/** 一个可选的命令 shell。`kind` 决定调用参数，见 `resolveNodeShell`。 */
+export interface ShellCandidate {
+	path: string;
+	kind: "powershell" | "posix" | "cmd" | "wsl-launcher" | "unknown";
+	name: string;
+	version?: string;
 }

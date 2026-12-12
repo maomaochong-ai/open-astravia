@@ -4,7 +4,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAGPIE_PLUGIN_NAME, useMagpieHandoverDialogModel } from "./useMagpieHandoverDialogModel";
+import {
+	MAGPIE_PLUGIN_NAME,
+	MAGPIE_PLUGIN_REPO_URL,
+	useMagpieHandoverDialogModel,
+} from "./useMagpieHandoverDialogModel";
 
 vi.mock("react-i18next", () => {
 	const translation = { t: (key: string) => key };
@@ -15,12 +19,15 @@ vi.mock("react-i18next", () => {
 let nextNotice: { defaultModelCleared: boolean; noProvidersLeft: boolean } | null = null;
 let noticesTaken = 0;
 const clipboardWrites: string[] = [];
-// 弹窗已经不再打开外部链接；这里保留 `shell` 只是让 window 的形状跟宿主一致。
+// 「查看插件说明」打开的地址按事实记下来，断言它确实指向插件仓库。
 const takeMagpieHandoverNotice = async () => {
 	noticesTaken += 1;
 	return nextNotice;
 };
-const openExternal = async (_url: string) => {};
+const openedLinks: string[] = [];
+const openExternal = async (url: string) => {
+	openedLinks.push(url);
+};
 const writeText = async (text: string) => {
 	clipboardWrites.push(text);
 };
@@ -43,6 +50,7 @@ describe("Magpie 接入方式变化提示", () => {
 		nextNotice = null;
 		noticesTaken = 0;
 		clipboardWrites.length = 0;
+		openedLinks.length = 0;
 	});
 
 	it("本次启动删过旧配置时弹出,并说明默认模型被清掉了", async () => {
@@ -70,7 +78,7 @@ describe("Magpie 接入方式变化提示", () => {
 		expect(result.current.visible).toBe(false);
 	});
 
-	it("复制官方插件名并短暂显示已复制,说明链接指向官方插件仓库", async () => {
+	it("复制官方插件名并短暂显示已复制", async () => {
 		nextNotice = { defaultModelCleared: false, noProvidersLeft: false };
 		const { result } = renderModel();
 		await waitFor(() => expect(result.current.visible).toBe(true));
@@ -80,9 +88,24 @@ describe("Magpie 接入方式变化提示", () => {
 		});
 		expect(clipboardWrites).toEqual([MAGPIE_PLUGIN_NAME]);
 		expect(result.current.copied).toBe(true);
+	});
 
-		// 弹窗不再有外链入口：曾经钉住的那个地址已经 404，加回来必须有可验证的目标。
-		expect("onOpenGuide" in result.current).toBe(false);
+	/**
+	 * 入口曾经被撤掉，因为钉住的那个地址 404。现在插件有自己的仓库，地址必须在代码里
+	 * 可验证地指向它——加回来时不能再靠手写一串没人核对的字符串。
+	 */
+	it("「查看插件说明」打开插件仓库的 README", async () => {
+		nextNotice = { defaultModelCleared: false, noProvidersLeft: false };
+		const { result } = renderModel();
+		await waitFor(() => expect(result.current.visible).toBe(true));
+
+		await act(async () => {
+			result.current.onOpenGuide();
+		});
+
+		expect(openedLinks).toEqual([MAGPIE_PLUGIN_REPO_URL]);
+		expect(MAGPIE_PLUGIN_REPO_URL).toBe("https://github.com/maomaochong-ai/magpie-astravia#readme");
+		expect(result.current.labels.guide).toBe("magpieHandover.guide");
 	});
 
 	it("从设置打开时是接入指南:不提移除,也没有默认模型提示", async () => {

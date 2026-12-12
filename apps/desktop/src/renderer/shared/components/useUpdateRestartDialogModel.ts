@@ -1,3 +1,4 @@
+import { openAstraviaGithub } from "@shared/github";
 import { openReleaseNotePreview } from "@shared/lib/open-release-note";
 import { useShortcutScope } from "@shared/shortcuts";
 import { updaterCurrentNotesDialogOpenAtom, updaterRestartDialogOpenAtom, updaterStateAtom } from "@shared/store/atoms";
@@ -73,7 +74,14 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 				} as const)
 			: {};
 
-	const base = { bannerSrc: BANNER_SRC, closeLabel: t("updateDialog.close"), onClose: close, overlayRef, visible };
+	const base = {
+		bannerSrc: BANNER_SRC,
+		closeLabel: t("updateDialog.close"),
+		githubStar: { label: t("githubStar.label"), onClick: openAstraviaGithub },
+		onClose: close,
+		overlayRef,
+		visible,
+	};
 
 	if (notesOpen) {
 		return {

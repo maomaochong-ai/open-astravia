@@ -182,6 +182,9 @@ describe("用量设置页", () => {
 		await userEvent.click(screen.getByRole("button", { name: "制作小票" }));
 		const dialog = await screen.findByRole("dialog");
 		const ticket = within(dialog).getByRole("img");
+		// 小票会存成 PNG：出厂图标必须已经是内联 data URL，不能是页面相对路径。
+		const brandIcon = ticket.querySelector("image");
+		expect(brandIcon?.getAttribute("href") ?? "").toMatch(/^data:image\/png;base64,/);
 		expect(within(ticket).getByText("FROM")).toBeTruthy();
 		expect(within(ticket).getByText("11/17")).toBeTruthy();
 		expect(within(ticket).getByText("TO")).toBeTruthy();

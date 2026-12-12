@@ -1096,6 +1096,7 @@
 		"reasoningHeader": "推理",
 		"modelHeader": "模型",
 		"providerHeader": "服务商",
+		"openSettings": "打开模型设置",
 		"multiplier": "{{value}}×",
 		"free": "免费",
 		"reasoningLevel": {
@@ -1165,13 +1166,14 @@
 		"stepInstall": "在 Magpie 的插件页搜索并安装 Astravia 官方插件",
 		"stepConnect": "到 Magpie 的 Agents 页打开 Astravia",
 		"stepUse": "回到 Astravia，在模型选择器里选择 Magpie 的模型，无需重启",
-		"pluginPublisher": "发布者 openastravia",
+		"pluginPublisher": "发布者 maomaochong-ai",
 		"copy": "复制插件名",
 		"copied": "已复制",
 		"defaultModelCleared": "你的默认模型原本是 Magpie 的模型，接入后需要重新选一次。",
 		"noProvidersLeft": "Magpie 是你唯一的模型来源。接入之前没有可用模型，旧对话只能查看，不能继续发消息；也可以在设置里另配一个服务商。",
 		"primary": "知道了",
 		"close": "关闭",
+		"guide": "查看插件说明",
 		"guideEyebrow": "Magpie 接入指南",
 		"guideTitle": "在 Magpie 里接入 Astravia",
 		"guideDescription": "Magpie 的模型由 Magpie 统一管理：在 Magpie 里打开 Astravia，模型自动出现在这里；关掉即移除。Astravia 这里只展示接入状态。"
@@ -1263,5 +1265,9 @@
 		"openIssue": "去 GitHub 反馈问题",
 		"close": "关闭",
 		"saveDialogTitle": "保存诊断包"
+	},
+	"githubStar": {
+		"label": "给 Astravia 点 Star",
+		"title": "去 GitHub 给 Astravia 点个 Star"
 	}
 }

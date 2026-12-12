@@ -21,6 +21,8 @@ export interface MagpieHandoverDialogViewLabels {
 	readonly noProvidersLeft: string;
 	readonly primary: string;
 	readonly close: string;
+	/** 「查看插件说明」：跳到插件自己的仓库。 */
+	readonly guide?: string;
 }
 
 export interface MagpieHandoverDialogViewProps {
@@ -35,6 +37,8 @@ export interface MagpieHandoverDialogViewProps {
 	readonly astraviaIcon: ReactNode;
 	readonly magpieIcon: ReactNode;
 	readonly onCopyPluginName: () => void;
+	/** 打开插件仓库；不传则不渲染入口。 */
+	readonly onOpenGuide?: () => void;
 	readonly onClose: () => void;
 }
 
@@ -59,6 +63,7 @@ export function MagpieHandoverDialogView({
 	astraviaIcon,
 	magpieIcon,
 	onCopyPluginName,
+	onOpenGuide,
 	onClose,
 }: MagpieHandoverDialogViewProps): JSX.Element {
 	const overlayRef = useRef<HTMLDivElement>(null);
@@ -170,6 +175,17 @@ export function MagpieHandoverDialogView({
 						</div>
 
 						<div className="flex flex-col items-center gap-2 px-7 pt-2 pb-6">
+							{/* 插件文档在插件仓库里单独维护：主仓库只给入口，两边的发版节奏互不牵连。 */}
+							{onOpenGuide && labels.guide ? (
+								<button
+									type="button"
+									onClick={onOpenGuide}
+									className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-border bg-background text-[13px] font-medium text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+								>
+									<span className="icon-[mdi--book-open-variant] h-4 w-4" />
+									{labels.guide}
+								</button>
+							) : null}
 							<button type="button" onClick={onClose} className={pillClass}>
 								{labels.primary}
 							</button>

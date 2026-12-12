@@ -1096,6 +1096,7 @@
 		"reasoningHeader": "Reasoning",
 		"modelHeader": "Model",
 		"providerHeader": "Providers",
+		"openSettings": "Open model settings",
 		"multiplier": "{{value}}×",
 		"free": "Free",
 		"reasoningLevel": {
@@ -1165,13 +1166,14 @@
 		"stepInstall": "Search for and install the official Astravia plugin on Magpie's Plugins page",
 		"stepConnect": "Switch Astravia on in Magpie's Agents page",
 		"stepUse": "Back in Astravia, pick a Magpie model in the model picker. No restart needed",
-		"pluginPublisher": "Published by openastravia",
+		"pluginPublisher": "Published by maomaochong-ai",
 		"copy": "Copy plugin name",
 		"copied": "Copied",
 		"defaultModelCleared": "Your default model was a Magpie model; pick it again after connecting.",
 		"noProvidersLeft": "Magpie was your only model source. Until you connect it, no model is available: you can still read past conversations but not send messages. You can also add another provider in Settings.",
 		"primary": "Got it",
 		"close": "Close",
+		"guide": "View plugin docs",
 		"guideEyebrow": "Magpie connection guide",
 		"guideTitle": "Connect Astravia from Magpie",
 		"guideDescription": "Magpie manages its models for Astravia: switch Astravia on in Magpie and its models appear here; switch it off and they're removed. Astravia only shows the connection status."
@@ -1263,5 +1265,9 @@
 		"openIssue": "Report on GitHub",
 		"close": "Close",
 		"saveDialogTitle": "Save diagnostics package"
+	},
+	"githubStar": {
+		"label": "Star Astravia",
+		"title": "Star Astravia on GitHub"
 	}
 }

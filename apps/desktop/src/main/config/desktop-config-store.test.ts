@@ -320,3 +320,43 @@ describe("linkOpenTarget", () => {
 		expect((await store.readDisk()).linkOpenTarget).toBe("system");
 	});
 });
+
+/**
+ * 设置页「自动标题 / 输入预测专用模型」落在 `sessionAssistance` 上。
+ * 它曾经既不在 `DesktopConfig` 里、也不在 CONFIG_SET 白名单里：`config.set` 返回成功、
+ * 偏好永远读不到，选项看着能选实际不起作用。
+ */
+describe("sessionAssistance 偏好", () => {
+	it("读回两组专用模型，缺省时为 undefined", async () => {
+		const store = await loadStoreWithConfig({
+			sessionAssistance: { promptPrediction: { modelKey: "provider/fast", reasoning: "low" } },
+		});
+		const config = await store.readDesktopConfig();
+		expect(config.sessionAssistance).toEqual({ promptPrediction: { modelKey: "provider/fast", reasoning: "low" } });
+
+		const empty = await loadStoreWithConfig({});
+		expect((await empty.readDesktopConfig()).sessionAssistance).toBeUndefined();
+	});
+
+	it("坏条目单条丢弃，不让整份偏好变 undefined", async () => {
+		const store = await loadStoreWithConfig({
+			sessionAssistance: {
+				title: { modelKey: "没有斜杠" },
+				promptPrediction: { modelKey: "provider/fast" },
+			},
+		});
+		expect((await store.readDesktopConfig()).sessionAssistance).toEqual({
+			promptPrediction: { modelKey: "provider/fast" },
+		});
+	});
+
+	it("写进文件后重启仍能读回", async () => {
+		const store = await loadStoreWithConfig({});
+		await store.updateDesktopConfig((current) => ({
+			...current,
+			sessionAssistance: { title: { modelKey: "provider/cheap" } },
+		}));
+		expect((await store.readDisk()).sessionAssistance).toEqual({ title: { modelKey: "provider/cheap" } });
+		expect((await store.readDesktopConfig()).sessionAssistance).toEqual({ title: { modelKey: "provider/cheap" } });
+	});
+});

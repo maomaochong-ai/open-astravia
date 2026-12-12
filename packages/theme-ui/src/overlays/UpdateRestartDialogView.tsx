@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type JSX, type RefObject, useEffect, useState } from "react";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
+import { GithubStarLink } from "../shared/GithubStarLink";
 import { ReleaseNoteMarkdown } from "./ReleaseNoteMarkdown";
 
 /**
@@ -51,6 +52,8 @@ export interface UpdateRestartDialogViewProps {
 	/** 正文末尾的「查看全部更新记录」链接。 */
 	readonly viewAll?: UpdateRestartDialogAction;
 	readonly status?: UpdateRestartDialogStatus;
+	/** 描述行末尾的「去 GitHub 点 Star」入口。 */
+	readonly githubStar?: UpdateRestartDialogAction;
 	readonly subtitle?: string;
 	readonly title: string;
 	readonly visible: boolean;
@@ -70,6 +73,7 @@ export function UpdateRestartDialogView({
 	earlierReleaseNotes,
 	earlierTitle,
 	emptyText,
+	githubStar,
 	loading = false,
 	onClose,
 	onViewMore,
@@ -144,8 +148,12 @@ export function UpdateRestartDialogView({
 										<h3 className="text-[19px] leading-snug font-semibold tracking-tight text-foreground">
 											{title}
 										</h3>
-										{subtitle && (
-											<p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{subtitle}</p>
+										{(subtitle || githubStar) && (
+											<p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+												{subtitle}
+												{subtitle && githubStar && " "}
+												{githubStar && <GithubStarLink label={githubStar.label} onClick={githubStar.onClick} />}
+											</p>
 										)}
 										{status && <StatusLine status={status} />}
 										{releaseNote && (

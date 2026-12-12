@@ -5,6 +5,10 @@ import {
 	type EnvironmentGitStatusView,
 	type EnvironmentGitViewLabels,
 } from "./EnvironmentGitRowView";
+import {
+	type EnvironmentShellRowViewProps,
+	EnvironmentShellRowView,
+} from "./EnvironmentShellRowView";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
 export type EnvironmentRuntimeKindView = "node" | "python";
@@ -50,6 +54,8 @@ export interface EnvironmentSettingsViewProps {
 		readonly pipIndexUrl: string;
 	} | null;
 	readonly onReinstall: (kind: EnvironmentRuntimeKindView) => void;
+	/** 命令 Shell 行；与 Git 行并列，都放在「工具」小节。 */
+	readonly shell: EnvironmentShellRowViewProps;
 	readonly runtimeSection: SettingSectionMeta;
 	readonly toolsSection: SettingSectionMeta;
 	readonly mirrorsSection: SettingSectionMeta;
@@ -135,6 +141,7 @@ export function EnvironmentSettingsView({
 	mirrorsSection,
 	onReinstall,
 	runtimeSection,
+	shell,
 	status,
 	toolsSection,
 }: EnvironmentSettingsViewProps): JSX.Element {
@@ -179,7 +186,10 @@ export function EnvironmentSettingsView({
 
 			<SettingSection title={labels.sections.tools} section={toolsSection}>
 				{status ? (
-					<EnvironmentGitRowView {...git} labels={labels.git} status={status.git} />
+					<>
+						<EnvironmentGitRowView {...git} labels={labels.git} status={status.git} />
+						<EnvironmentShellRowView {...shell} />
+					</>
 				) : (
 					<div className="px-5 py-4 text-[12px] text-muted-foreground">{labels.loading}</div>
 				)}

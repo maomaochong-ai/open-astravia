@@ -3,10 +3,16 @@ import { basename, extname } from "node:path";
 import { dialog, ipcMain } from "electron";
 import {
 	PERSIST_IMAGE_FILES_CHANNEL,
+	PERSIST_PASTED_TEXT_CHANNEL,
 	type PersistImageFileInput,
 	type PersistImageInput,
 } from "../../shared/image-cache.js";
-import { cleanupOldImageCaches, persistImageCache, persistImageFileCache } from "../image-cache/image-cache-service.js";
+import {
+	cleanupOldImageCaches,
+	persistImageCache,
+	persistImageFileCache,
+	persistPastedText,
+} from "../image-cache/image-cache-service.js";
 import { getAppLogger } from "../logger.js";
 import { allowProjectRoot, assertPathReadableForPreview } from "./fs.js";
 import { selectFoldersWithLinuxPortal } from "./linux-portal-dialog.js";
@@ -35,6 +41,9 @@ export function registerDialogIpc(): () => void {
 	);
 	ipcMain.handle(PERSIST_IMAGE_FILES_CHANNEL, async (_event, sessionId: string, images: PersistImageFileInput[]) =>
 		Array.isArray(images) ? persistImageFileCache(sessionId, images) : [],
+	);
+	ipcMain.handle(PERSIST_PASTED_TEXT_CHANNEL, async (_event, sessionId: string, id: string, text: string) =>
+		persistPastedText(sessionId, id, text),
 	);
 
 	ipcMain.handle("astravia:dialog:select-images", async () => {
@@ -280,6 +289,7 @@ export function registerDialogIpc(): () => void {
 	return () => {
 		ipcMain.removeHandler("astravia:dialog:persist-images");
 		ipcMain.removeHandler(PERSIST_IMAGE_FILES_CHANNEL);
+		ipcMain.removeHandler(PERSIST_PASTED_TEXT_CHANNEL);
 		ipcMain.removeHandler("astravia:dialog:select-images");
 		ipcMain.removeHandler("astravia:dialog:select-folder");
 		ipcMain.removeHandler("astravia:dialog:select-files");

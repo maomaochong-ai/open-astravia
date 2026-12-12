@@ -1,4 +1,4 @@
-import type { PersistedImageResult, PersistImageInput } from "../../shared/image-cache.js";
+import type { PersistedImageResult, PersistedTextResult, PersistImageInput } from "../../shared/image-cache.js";
 
 export interface SelectedImageFile {
 	data: string;
@@ -72,6 +72,15 @@ export interface DesktopDialogApi {
 	 * 避免在 Renderer 中生成 base64 字符串。
 	 */
 	persistImageFiles(sessionId: string, files: File[]): Promise<PersistedImageResult[]>;
+	/**
+	 * 把粘贴的超长文本存成 ~/.astravia/image-cache/<sessionId>/<id>.txt，与粘贴图片同一套过期清理。
+	 * 输入框据此插入文件引用，避免把整段文本塞进编辑器与消息气泡。
+	 */
+	persistPastedText(sessionId: string, id: string, text: string): Promise<PersistedTextResult | null>;
 }
 
-export type { PersistedImageResult, PersistImageInput } from "../../shared/image-cache.js";
+export type {
+	PersistedImageResult,
+	PersistedTextResult,
+	PersistImageInput,
+} from "../../shared/image-cache.js";

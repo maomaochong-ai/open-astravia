@@ -20,6 +20,7 @@ export const SETTINGS_TAB_LOADERS = {
 	remote: async () => ({ default: (await import("./RemotePairingSettings")).RemotePairingSettings }),
 	pet: async () => ({ default: (await import("./PetSettings")).PetSettings }),
 	sshHosts: async () => ({ default: (await import("./SshHostsSettings")).SshHostsSettings }),
+	about: async () => ({ default: (await import("./AboutSettings")).AboutSettings }),
 	shortcuts: async () => ({ default: (await import("./ShortcutsSettings")).ShortcutsSettings }),
 	spaces: async () => ({ default: (await import("./WorkspacesSettings")).WorkspacesSettings }),
 	launcher: async () => ({ default: (await import("./LauncherSettings")).LauncherSettings }),

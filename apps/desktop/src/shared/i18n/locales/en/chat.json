@@ -365,7 +365,7 @@
 		"searchResults": "{{count}} results"
 	},
 	"backgroundTasksBadge": {
-		"runningTasksTooltip": "{{count}} background tasks running"
+		"runningTasksTooltip": "{{count}} tasks running"
 	},
 	"bashHeader": {
 		"statusCancelled": "Cancelled: {{short}}",
@@ -630,6 +630,7 @@
 			"permissionDesc": "Awaiting confirmation",
 			"permissionLabel": "Permission request",
 			"queueGuide": "Guide this message (injects now without interrupting the current answer)",
+			"queueBlocked": "Can't send right now (compacting or recalled)",
 			"queueDelete": "Remove",
 			"contextCompaction": "Compact context",
 			"queueDesc": "{{count}} queued",
@@ -1016,9 +1017,9 @@
 		"visionBadge": "vision"
 	},
 	"newSession": {
-		"greetingDefault": "How's it going today?",
+		"greetingDefault": "What's today?",
 		"greetingTitle": "Hi, {{nickname}}",
-		"subtitle": "I can help you get work done. What can I do for you?",
+		"subtitle": "Just say the word and I'm on it.",
 		"defaultContext": "General conversation",
 		"teamNewWorkspaceContext": "New workspace",
 		"projectContext": "Project · {{name}}",

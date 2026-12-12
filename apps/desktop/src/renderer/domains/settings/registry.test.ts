@@ -3,6 +3,7 @@ import enSettings from "../../../shared/i18n/locales/en/settings.json";
 import zhSettings from "../../../shared/i18n/locales/zh/settings.json";
 import {
 	filterVisibleSettingsTabs,
+	groupVisibleSettingsTabs,
 	SETTINGS_SECTIONS,
 	SETTINGS_TABS,
 	type SettingsTabVisibilityContext,
@@ -45,13 +46,25 @@ describe("设置标签可见性", () => {
 });
 
 describe("更多选项入口", () => {
-	it("排在标签列表最后", () => {
-		expect(SETTINGS_TABS.at(-1)?.key).toBe("extensions");
+	it("位于「关于」之前", () => {
+		expect(SETTINGS_TABS.at(-1)?.key).toBe("about");
+		expect(SETTINGS_TABS.at(-2)?.key).toBe("extensions");
 	});
 
 	it("不带平台或登录限制，任何环境都能进插件页面", () => {
 		expect(visibleKeys({})).toContain("extensions");
 		expect(visibleKeys({ hasAuthUser: false, isPersonal: false })).toContain("extensions");
+	});
+});
+
+describe("侧栏分组", () => {
+	it("maomao 归在宠物分组，且该分组紧跟在数据分组之后", () => {
+		const visible = filterVisibleSettingsTabs(SETTINGS_TABS, BASE);
+		const groups = groupVisibleSettingsTabs(visible);
+		const keys = groups.map((group) => group.key);
+		expect(keys.indexOf("pet")).toBe(keys.indexOf("data") + 1);
+		const petGroup = groups.find((group) => group.key === "pet");
+		expect(petGroup?.tabs.map((tab) => tab.key)).toEqual(["pet"]);
 	});
 });
 

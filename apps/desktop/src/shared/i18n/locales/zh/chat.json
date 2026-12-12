@@ -365,7 +365,7 @@
 		"searchResults": "{{count}} 个结果"
 	},
 	"backgroundTasksBadge": {
-		"runningTasksTooltip": "{{count}} 个后台任务运行中"
+		"runningTasksTooltip": "{{count}} 个任务运行中"
 	},
 	"bashHeader": {
 		"statusCancelled": "已取消：{{short}}",
@@ -630,6 +630,7 @@
 			"permissionDesc": "等待确认",
 			"permissionLabel": "权限请求",
 			"queueGuide": "引导这条消息（立即注入，不中断当前回答）",
+			"queueBlocked": "暂不可立即发送（压缩上下文或已撤回）",
 			"queueDelete": "删除",
 			"contextCompaction": "压缩上下文",
 			"queueDesc": "{{count}} 条待发",
@@ -1014,9 +1015,9 @@
 		"visionBadge": "vision"
 	},
 	"newSession": {
-		"greetingDefault": "今天怎么样？",
+		"greetingDefault": "今天做点什么？",
 		"greetingTitle": "你好，{{nickname}}",
-		"subtitle": "我可以帮助你处理工作，有什么我可以帮你的吗？",
+		"subtitle": "说一声，我这就开工。",
 		"defaultContext": "普通会话",
 		"teamNewWorkspaceContext": "新工作空间",
 		"projectContext": "项目 · {{name}}",

@@ -30,3 +30,14 @@ it("spreads the on-disk config so unlisted fields survive a settings save", () =
 		/updateDesktopConfig\(\s*\(current\): DesktopConfig => \(\{\s*(?:\/\/[^\n]*\n\s*)*\.\.\.current,/,
 	);
 });
+
+/**
+ * `sessionAssistance` 是设置页「自动标题 / 输入预测专用模型」的唯一落盘处。
+ * 它不在白名单里时，`config.set` 会**成功返回**却把补丁丢掉，界面看着已保存、主进程永远读不到。
+ */
+it("accepts the sessionAssistance preference patch instead of dropping it", () => {
+	const handler = readConfigSetHandler();
+
+	expect(handler).toContain("sessionAssistance:");
+	expect(handler).toContain("mergeSessionAssistancePreferences(");
+});
