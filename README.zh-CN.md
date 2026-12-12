@@ -76,7 +76,7 @@ bun run dev
 - **在项目与会话里工作。** 任务历史、文件、上下文、产物和执行详情放在一起，随时回到上一次的现场。
 - **用本机与外部工具。** 运行命令、读写文件、连接 MCP 服务、操作真实浏览器，敏感操作逐次征求同意。
 - **处理专业产物。** 预览和编辑源码、PDF、Office 文件、表格、图片、音视频、SVG，以及在设计画布上生成可运行的界面。
-- **放大已经跑通的流程。** 同一提示扇出到多个目录做[批量任务](https://docs.astravia.dev/product/batch-tasks/)，或交给[自动化](https://docs.astravia.dev/product/automation/)按天、按小时执行，也可以用[智能体团队](https://docs.astravia.dev/product/agent-teams/)拆工。
+- **放大已经跑通的流程。** 同一提示扇出到多个目录做[批量任务](https://docs.astravia.dev/product/batch-tasks/)，或交给[自动化](https://docs.astravia.dev/product/automation/)按天、按小时执行，也可以用[专家团队](https://docs.astravia.dev/product/agent-teams/)拆工。
 - **复用组织知识。** 把本地资料做成[知识库](https://docs.astravia.dev/product/knowledge-base/)，从[能力市场](https://docs.astravia.dev/product/abilities/)安装技能、MCP、插件与套装。
 - **离开电脑也继续。** 通过 IM 网关接入飞书、钉钉、企业微信等渠道，或用[手机](https://docs.astravia.dev/product/remote-control/)接着看这台电脑上的会话。
 
@@ -202,7 +202,7 @@ Logo 和应用图标也可以用设计画布来做。
 </p>
 
 - **不只扩展对话。** 插件可以增加整页视图、活动面板和底部面板、文件预览、消息卡片和顶栏按钮。
-- **给 Agent 加本事。** 插件可以注册工具和 Hook，也可以自带技能、MCP 服务、智能体和团队，还能接入模型、图像、视频和 OCR 服务。
+- **给 Agent 加本事。** 插件可以注册工具和 Hook，也可以自带技能、MCP 服务、专家和团队，还能接入模型、图像、视频和 OCR 服务。
 - **权限由你批准。** 插件要声明自己需要什么权限，启用时由你授权，之后也能随时查看。
 - **可以用自己的来源。** 把 GitHub 仓库添加为能力来源，私有仓库也行；也可以直接导入 `.astraviapkg` 文件。
 

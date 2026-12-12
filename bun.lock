@@ -62,7 +62,7 @@
     },
     "apps/desktop": {
       "name": "@astravia/desktop",
-      "version": "0.6.47",
+      "version": "0.6.49",
       "dependencies": {
         "@astravia-org/capability-sdk": "workspace:*",
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -425,6 +425,7 @@
       "name": "@astravia/ecosystem-adapter",
       "version": "0.0.1",
       "dependencies": {
+        "@astravia/runtime-node": "workspace:*",
         "zod": "^4.4.3",
       },
       "devDependencies": {
@@ -659,7 +660,6 @@
       "name": "@astravia/plugin-astravia-ui-design",
       "version": "0.1.15",
       "dependencies": {
-        "devices.css": "0.2.0",
         "fflate": "^0.8.2",
         "isomorphic-git": "^1.41.3",
       },
@@ -670,6 +670,7 @@
         "@types/node": "^22.10.5",
         "@types/react": "^19.1.1",
         "@types/react-dom": "^19.1.1",
+        "devices.css": "0.2.0",
         "happy-dom": "^20.11.1",
         "react": "19.1.1",
         "react-dom": "19.1.1",
@@ -1224,6 +1225,7 @@
         "mdast-util-from-markdown": "^2.0.3",
         "micromark-util-types": "^2.0.2",
         "radix-ui": "^1.6.2",
+        "rehype-raw": "^7.0.0",
         "remark-math": "^6.0.0",
         "remark-parse": "^11.0.0",
         "unified": "^11.0.5",

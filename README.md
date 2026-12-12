@@ -76,7 +76,7 @@ The development app uses `~/.astravia-dev` by default, keeping installed-app dat
 - **Work in projects and sessions.** Keep task history, files, context, artifacts, and execution details together, and return to where you left off.
 - **Use local and external tools.** Run commands, inspect files, connect MCP services, drive a real browser, and approve sensitive operations explicitly.
 - **Handle professional artifacts.** Preview and work with source code, PDF, Office files, spreadsheets, images, audio, video, SVG, and generated UI on the design canvas.
-- **Scale a proven task.** Run the same workflow across directories with [batch tasks](https://docs.astravia.dev/product/batch-tasks/), schedule it as [automation](https://docs.astravia.dev/product/automation/), or split the work with [agent teams](https://docs.astravia.dev/product/agent-teams/).
+- **Scale a proven task.** Run the same workflow across directories with [batch tasks](https://docs.astravia.dev/product/batch-tasks/), schedule it as [automation](https://docs.astravia.dev/product/automation/), or split the work with [expert teams](https://docs.astravia.dev/product/agent-teams/).
 - **Reuse organizational knowledge.** Build local [knowledge bases](https://docs.astravia.dev/product/knowledge-base/) and install skills, MCP servers, plugins, and bundles from [Capabilities](https://docs.astravia.dev/product/abilities/).
 - **Keep working away from the desk.** Reach your sessions through the IM gateway or follow them from your [phone](https://docs.astravia.dev/product/remote-control/).
 
