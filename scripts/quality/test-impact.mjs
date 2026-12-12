@@ -203,6 +203,8 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/theme-sdk/src/app-shell/types.ts",
 		{ workspaceKey: "theme-ui", tests: ["src/app-shell/PageHeaderContent.test.tsx"] },
 	],
+	// plugin-sdk 没有自己的测试入口，它的公开 UI 契约由 theme-ui 的导出面测试钉住。
+	["packages/plugins/plugin-sdk/src/ui.ts", { workspaceKey: "theme-ui", tests: ["src/plugin-ui/exports.test.ts"] }],
 ]);
 
 /**
@@ -244,7 +246,34 @@ const RETIRED_SIDEBAR_UPDATE_TESTS = desktopTests(
 	"src/renderer/domains/project/components/sidebar/update/useSidebarUpdateButtonModel.test.ts",
 	"src/renderer/domains/project/components/sidebar/sidebar-update-entry.test.ts",
 );
+/**
+ * 内置图标收敛到 monogram 后，旧 classic / pixel 位图与设置页的旧预览图一起下线。
+ * 图标 id → 预览 → 主进程落盘这条链由这三条测试分别钉住。
+ */
+const RETIRED_APP_ICON_TESTS = desktopTests(
+	"src/shared/app-icon.test.ts",
+	"src/renderer/domains/settings/app-icon-previews.test.ts",
+	"src/main/app-icon/app-icon-service.test.ts",
+);
+/**
+ * 「检查更新」从通用设置搬进关于页：旧用例删除后，版本行、下载进度与更新详情
+ * 由关于页的组件测试继续钉住。
+ */
+const RETIRED_UPDATER_SETTINGS_TESTS = desktopTests("src/renderer/domains/settings/components/AboutSettings.test.tsx");
 const RETIRED_SOURCE_TESTS = new Map([
+	["apps/desktop/build/icons/classic/default-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/classic/default.ico", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/classic/default.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/pixel/travel-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/pixel/work-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/app-icons/default.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/default.webp", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/theme-lock.webp", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/xianxia.webp", RETIRED_APP_ICON_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/settings/components/GeneralSettingsView.updater.test.tsx",
+		RETIRED_UPDATER_SETTINGS_TESTS,
+	],
 	["apps/desktop/src/renderer/domains/activity-panel/hooks/useFullScreenToggle.ts", RETIRED_FULLSCREEN_TOGGLE_TESTS],
 	[
 		"apps/desktop/src/renderer/domains/project/components/sidebar/SidebarUpdateButton.tsx",
@@ -344,9 +373,16 @@ function addTargetFile(grouped, workspace, relativeFile, selectionErrors) {
 	else target.relatedSources.push(relativeFile);
 }
 
+/** CSS 的 `@import "pkg/..."` 不会被 TypeScript 解析，单独抽出来参与依赖归属。 */
+function cssImportedSpecifiers(source) {
+	return [...source.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']/gu)].map((match) => match[1]);
+}
+
 function importedSpecifiers(file) {
 	try {
-		return ts.preProcessFile(readFileSync(file, "utf8"), true, true).importedFiles.map(({ fileName }) => fileName);
+		const source = readFileSync(file, "utf8");
+		if (file.endsWith(".css")) return cssImportedSpecifiers(source);
+		return ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName);
 	} catch {
 		return [];
 	}
@@ -354,7 +390,7 @@ function importedSpecifiers(file) {
 
 function dependencyImporterFiles(workspace, dependencies) {
 	const packageRoot = join(repoRoot, workspace.dir);
-	return walkFiles(packageRoot)
+	return walkFiles(packageRoot, { extensions: [".ts", ".tsx", ".js", ".mjs", ".cjs", ".css"] })
 		.map((absolute) => ({
 			absolute,
 			relative: relative(packageRoot, absolute).replaceAll("\\", "/"),
