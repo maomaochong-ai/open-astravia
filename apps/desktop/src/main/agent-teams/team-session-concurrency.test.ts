@@ -30,6 +30,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";
 import { AgentTeamSessionService } from "./team-session-service.js";
+import { TeamSharedContextService } from "./team-shared-context-service.js";
 
 vi.mock("../conversations/resolve-session-config.js", () => ({
 	resolveDesktopSessionConfig: vi.fn(async (config: DesktopCodingAgentSessionConfig) => ({ config })),
@@ -2275,6 +2276,43 @@ describe("Team member concurrency", () => {
 		} finally {
 			first.finish.resolve();
 			second.finish.resolve();
+			await send;
+		}
+	});
+
+	it("applies the selected model before the shared context is prepared", async () => {
+		const fixture = await createFixture();
+		const [member] = fixture.members;
+		const original = TeamSharedContextService.prototype.prepareMemberContext;
+		const modelCallsAtPrepare: number[] = [];
+		const prepare = vi
+			.spyOn(TeamSharedContextService.prototype, "prepareMemberContext")
+			.mockImplementation(async function (
+				this: TeamSharedContextService,
+				input: Parameters<TeamSharedContextService["prepareMemberContext"]>[0],
+			) {
+				modelCallsAtPrepare.push(vi.mocked(fixture.runtime.updateSettings).mock.calls.length);
+				return original.call(this, input);
+			});
+		vi.mocked(fixture.runtime.updateSettings).mockClear();
+		const turn = fixture.turn(member, "continue with the selected model");
+		const send = fixture.service.send(fixture.session.id, {
+			requestId: "model-before-shared-context",
+			text: "continue with the selected model",
+			targetMemberIds: [member],
+			modelKey: "provider/healthy-model",
+		});
+		try {
+			await turn.started.promise;
+			// 共享上下文的摘要读取的是运行时当前模型；准备之前就必须换成这一轮选的模型，
+			// 否则旧模型额度耗尽时，摘要会在准备阶段直接失败，切换模型永远不生效。
+			expect(modelCallsAtPrepare[0]).toBeGreaterThan(0);
+			expect(fixture.runtime.updateSettings).toHaveBeenCalledWith(fixture.session.memberRuntime[member]!.sessionId, {
+				modelKey: "provider/healthy-model",
+			});
+		} finally {
+			prepare.mockRestore();
+			turn.finish.resolve();
 			await send;
 		}
 	});
