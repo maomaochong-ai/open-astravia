@@ -50,6 +50,10 @@ export default defineConfig({
 				replacement: resolve(__dirname, "../../packages/coding-agent/src/host/tool-environment/node/index.ts"),
 			},
 			{
+				find: "@astravia/coding-agent/codemode",
+				replacement: resolve(__dirname, "../../packages/coding-agent/src/public-api/codemode.ts"),
+			},
+			{
 				find: "@astravia/coding-agent/composition",
 				replacement: resolve(__dirname, "../../packages/coding-agent/src/composition/index.ts"),
 			},

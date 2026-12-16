@@ -49,6 +49,7 @@ const workspaceRuntimeDependencies = [
 	"@codemirror/lang-css",
 	"@codemirror/lang-html",
 	"@codemirror/lang-javascript",
+	"@codemirror/lang-json",
 	"@codemirror/lang-markdown",
 	"@codemirror/lang-python",
 	"@codemirror/lang-xml",

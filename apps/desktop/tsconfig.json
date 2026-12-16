@@ -35,6 +35,7 @@
 			"@astravia/ecosystem-adapter/*": ["../../packages/ecosystem-adapter/src/*"],
 			"@astravia/coding-agent": ["../../packages/coding-agent/src/index.ts"],
 			"@astravia/coding-agent/bootstrap": ["../../packages/coding-agent/src/public-api/bootstrap.ts"],
+			"@astravia/coding-agent/codemode": ["../../packages/coding-agent/src/public-api/codemode.ts"],
 			"@astravia/coding-agent/composition": ["../../packages/coding-agent/src/composition/index.ts"],
 			"@astravia/coding-agent/model-context": ["../../packages/coding-agent/src/public-api/model-context.ts"],
 			"@astravia/coding-agent/session-extensions": ["../../packages/coding-agent/src/public-api/session-extensions.ts"],

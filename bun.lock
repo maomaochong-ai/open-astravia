@@ -87,6 +87,15 @@
         "@astravia/runtime-tools": "workspace:*",
         "@astravia/ssh-transport": "workspace:*",
         "@astravia/toolkit": "workspace:*",
+        "@codemirror/lang-css": "^6.3.1",
+        "@codemirror/lang-html": "^6.4.11",
+        "@codemirror/lang-javascript": "^6.2.5",
+        "@codemirror/lang-json": "^6.0.2",
+        "@codemirror/lang-markdown": "^6.5.1",
+        "@codemirror/lang-python": "^6.2.1",
+        "@codemirror/lang-xml": "^6.1.0",
+        "@codemirror/lang-yaml": "^6.1.3",
+        "@codemirror/legacy-modes": "^6.5.5",
         "@dagrejs/dagre": "^3.0.0",
         "@fontsource-variable/geist": "^5.2.8",
         "@iconify-json/solar": "^1.2.10",
@@ -175,6 +184,7 @@
       "devDependencies": {
         "@aws-sdk/client-s3": "^3.1097.0",
         "@aws-sdk/lib-storage": "^3.1097.0",
+        "@earendil-works/pi-codemode": "1.9.0",
         "@iconify-json/flat-color-icons": "^1.2.3",
         "@iconify-json/mdi": "^1.2.3",
         "@iconify-json/tabler": "^1.2.46",
@@ -210,6 +220,7 @@
         "electron-builder": "^26.16.1",
         "expect-webdriverio": "^5.7.0",
         "jsdom": "26.1.0",
+        "quickjs-wasi": "3.6.2",
         "resedit": "^2.0.3",
         "tailwindcss": "^4.1.12",
         "typescript": "^5.9.2",
@@ -341,7 +352,7 @@
     },
     "packages/capability-sdk": {
       "name": "@astravia-org/capability-sdk",
-      "version": "0.1.2",
+      "version": "0.2.1",
       "dependencies": {
         "@sinclair/typebox": "^0.34.41",
       },
@@ -366,6 +377,7 @@
         "@astravia/runtime-subagents": "workspace:*",
         "@astravia/runtime-telemetry": "workspace:*",
         "@astravia/runtime-tools": "workspace:*",
+        "@earendil-works/pi-codemode": "1.9.0",
         "@modelcontextprotocol/sdk": "^1.29.0",
         "@silvia-odwyer/photon-node": "^0.3.4",
         "@sinclair/typebox": "^0.34.41",
@@ -473,6 +485,13 @@
         "vitest": "^3.2.4",
       },
     },
+    "packages/plugins/externals/classic-color-themes": {
+      "name": "@astravia/plugin-classic-color-themes",
+      "version": "0.2.0",
+      "devDependencies": {
+        "@astravia-org/plugin-vite": "workspace:*",
+      },
+    },
     "packages/plugins/externals/cowart-astravia": {
       "name": "@astravia/plugin-cowart-astravia",
       "version": "0.1.8",
@@ -500,6 +519,13 @@
         "tailwindcss": "^4.1.12",
         "typescript": "^5.9.2",
         "vite": "^7.1.7",
+      },
+    },
+    "packages/plugins/externals/editor-color-themes": {
+      "name": "@astravia/plugin-editor-color-themes",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@astravia-org/plugin-vite": "workspace:*",
       },
     },
     "packages/plugins/externals/global-slot-demo": {
@@ -564,6 +590,13 @@
         "vite": "^7.1.7",
       },
     },
+    "packages/plugins/externals/seasons-color-themes": {
+      "name": "@astravia/plugin-seasons-color-themes",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@astravia-org/plugin-vite": "workspace:*",
+      },
+    },
     "packages/plugins/externals/security-probe": {
       "name": "@astravia/plugin-security-probe",
       "version": "0.1.0",
@@ -602,7 +635,7 @@
       "name": "@astravia-org/plugin-sdk",
       "version": "0.3.18",
       "dependencies": {
-        "@astravia-org/capability-sdk": "^0.1.0",
+        "@astravia-org/capability-sdk": "^0.2.0",
         "@sinclair/typebox": "^0.34.41",
       },
       "devDependencies": {
@@ -1220,6 +1253,7 @@
         "@codemirror/view": "^6.43.7",
         "@lezer/highlight": "1.2.3",
         "@lobehub/icons-static-svg": "1.95.0",
+        "@tanstack/react-virtual": "^3.14.26",
         "codemirror": "^6.0.2",
         "katex": "^0.18.7",
         "mdast-util-from-markdown": "^2.0.3",
@@ -1408,11 +1442,15 @@
 
     "@astravia/plugin-chinese-chess": ["@astravia/plugin-chinese-chess@workspace:packages/plugins/externals/chinese-chess"],
 
+    "@astravia/plugin-classic-color-themes": ["@astravia/plugin-classic-color-themes@workspace:packages/plugins/externals/classic-color-themes"],
+
     "@astravia/plugin-comfyui-media-provider": ["@astravia/plugin-comfyui-media-provider@workspace:packages/plugins/presets/comfyui-media-provider"],
 
     "@astravia/plugin-content-creation": ["@astravia/plugin-content-creation@workspace:packages/plugins/presets/content-creation"],
 
     "@astravia/plugin-cowart-astravia": ["@astravia/plugin-cowart-astravia@workspace:packages/plugins/externals/cowart-astravia"],
+
+    "@astravia/plugin-editor-color-themes": ["@astravia/plugin-editor-color-themes@workspace:packages/plugins/externals/editor-color-themes"],
 
     "@astravia/plugin-git": ["@astravia/plugin-git@workspace:packages/plugins/presets/git"],
 
@@ -1439,6 +1477,8 @@
     "@astravia/plugin-remotion-renderer": ["@astravia/plugin-remotion-renderer@workspace:packages/plugins/presets/remotion-renderer"],
 
     "@astravia/plugin-scripts": ["@astravia/plugin-scripts@workspace:packages/plugins/presets/scripts"],
+
+    "@astravia/plugin-seasons-color-themes": ["@astravia/plugin-seasons-color-themes@workspace:packages/plugins/externals/seasons-color-themes"],
 
     "@astravia/plugin-security-probe": ["@astravia/plugin-security-probe@workspace:packages/plugins/externals/security-probe"],
 
@@ -1697,6 +1737,8 @@
     "@dotenvx/dotenvx": ["@dotenvx/dotenvx@1.75.1", "https://registry.npmmirror.com/@dotenvx/dotenvx/-/dotenvx-1.75.1.tgz", { "dependencies": { "@dotenvx/primitives": "^0.8.0", "commander": "^11.1.0", "conf": "^10.2.0", "dotenv": "^17.2.1", "enquirer": "^2.4.1", "env-paths": "^2.2.1", "execa": "^5.1.1", "fdir": "^6.2.0", "ignore": "^5.3.0", "object-treeify": "1.1.33", "open": "^8.4.2", "picomatch": "^4.0.4", "systeminformation": "^5.22.11", "undici": "^7.11.0", "which": "^4.0.0", "yocto-spinner": "^1.1.0" }, "bin": { "dotenvx": "src/cli/dotenvx.js" } }, "sha512-/BITOC9dmS/edY2zQwZNicQ059O6RKabtQfyEafV0nGtfYRNHYy1DIPiYVcov40+tob9hfmBnbR963dS+EQ1DQ=="],
 
     "@dotenvx/primitives": ["@dotenvx/primitives@0.8.0", "https://registry.npmmirror.com/@dotenvx/primitives/-/primitives-0.8.0.tgz", {}, "sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg=="],
+
+    "@earendil-works/pi-codemode": ["@earendil-works/pi-codemode@1.9.0", "https://registry.npmmirror.com/@earendil-works/pi-codemode/-/pi-codemode-1.9.0.tgz", { "dependencies": { "quickjs-wasi": "3.6.2" } }, "sha512-AWPuvCBXKFQvoQIYY0o+nx2/9F5vqveqeetRl9zqLYssIqZITs1YYLfBKXnYBTebp/pbHE/uCF78FbZoST9AQA=="],
 
     "@electron-internal/extract-zip": ["@electron-internal/extract-zip@1.0.5", "https://registry.npmmirror.com/@electron-internal/extract-zip/-/extract-zip-1.0.5.tgz", {}, "sha512-+bqFCP98pLI0Tt0XQo1TmlXtwjWchISndDOxCkEcIuUgXWpBnLyRI+2DU+mesvnMMX6L1XDqYNA0lXNDHd/yiA=="],
 
@@ -2676,9 +2718,13 @@
 
     "@tanstack/react-store": ["@tanstack/react-store@0.11.2", "https://registry.npmmirror.com/@tanstack/react-store/-/react-store-0.11.2.tgz", { "dependencies": { "@tanstack/store": "0.11.2", "use-sync-external-store": "^1.6.0" }, "peerDependencies": { "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "react-dom": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-oj5O5DmiMWE+ih+SioX2ayC1kbK7d3fpLx0B75fPJr9nY3zU+hoW010yr64qXsY/9fyiLVE2bn5mGNV3owm8RQ=="],
 
+    "@tanstack/react-virtual": ["@tanstack/react-virtual@3.15.0", "https://registry.npmmirror.com/@tanstack/react-virtual/-/react-virtual-3.15.0.tgz", { "dependencies": { "@tanstack/virtual-core": "3.21.0" }, "peerDependencies": { "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "react-dom": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-qGApCW2pcrz50lU5V4UR8PdtS6mNCH9vZq0POW64WFRn2SL/3YmqQEWuuHs1ejSUmuppi45oksqnuoygekHf6w=="],
+
     "@tanstack/router-core": ["@tanstack/router-core@1.171.34", "https://registry.npmmirror.com/@tanstack/router-core/-/router-core-1.171.34.tgz", { "dependencies": { "@tanstack/history": "1.162.4", "cookie-es": "^3.0.0", "seroval": "^1.6.7", "seroval-plugins": "^1.6.7" } }, "sha512-X+19pGuuLVPvvAvPYw9v/+ktRk5cCll8AtfpBpOhDRmVgUMrfqze0467xtq8YRVVs/mmo5rVtWn/7Tp32RDBKw=="],
 
     "@tanstack/store": ["@tanstack/store@0.11.2", "https://registry.npmmirror.com/@tanstack/store/-/store-0.11.2.tgz", {}, "sha512-sJ4mjol8uQsHV0gOJzzjwXfh2Fwm+Sz0+8deqiTm4jGbMdjzNSW+xZCFm0kUa870uhd8yi+DpKnZb5Kc4apa0Q=="],
+
+    "@tanstack/virtual-core": ["@tanstack/virtual-core@3.21.0", "https://registry.npmmirror.com/@tanstack/virtual-core/-/virtual-core-3.21.0.tgz", {}, "sha512-O0MrvjOIoDo3tyRhYiMlIb0h1eOlHvpf6olbS61ZsXUOJXNrujJ+1/1psQa53nDPubfohlpvZ3disn4KyR7Wjg=="],
 
     "@testing-library/dom": ["@testing-library/dom@10.4.2", "https://registry.npmmirror.com/@testing-library/dom/-/dom-10.4.2.tgz", { "dependencies": { "@babel/code-frame": "^7.10.4", "@babel/runtime": "^7.12.5", "@types/aria-query": "^5.0.1", "aria-query": "5.3.0", "dom-accessibility-api": "^0.5.9", "lz-string": "^1.5.0", "picocolors": "1.1.1", "pretty-format": "^27.0.2" } }, "sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q=="],
 
@@ -4805,6 +4851,8 @@
     "queue-microtask": ["queue-microtask@1.2.3", "https://registry.npmmirror.com/queue-microtask/-/queue-microtask-1.2.3.tgz", {}, "sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A=="],
 
     "quick-lru": ["quick-lru@5.1.1", "https://registry.npmmirror.com/quick-lru/-/quick-lru-5.1.1.tgz", {}, "sha512-WuyALRjWPDGtt/wzJiadO5AXY+8hZ80hVpe6MyivgraREW751X3SbhRvG3eLKOYN+8VEvqLcf3wdnt44Z4S4SA=="],
+
+    "quickjs-wasi": ["quickjs-wasi@3.6.2", "https://registry.npmmirror.com/quickjs-wasi/-/quickjs-wasi-3.6.2.tgz", {}, "sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg=="],
 
     "quickselect": ["quickselect@2.0.0", "https://registry.npmmirror.com/quickselect/-/quickselect-2.0.0.tgz", {}, "sha512-RKJ22hX8mHe3Y6wH/N3wCM6BWtjaxIyyUIkpHOvfFnxdI4yD4tBXEBKSbriGujF6jnSVkJrffuo6vxACiSSxIw=="],
 
