@@ -102,6 +102,17 @@ export interface DesktopConfigData {
 		imageToImageProviderId?: string | null;
 		imageToImageModelId?: string | null;
 	};
+	/** 视频生成 Provider 偏好；每个生成方式空值表示自动选择。 */
+	videoGeneration?: {
+		textToVideoProviderId?: string | null;
+		textToVideoModelId?: string | null;
+		imageToVideoProviderId?: string | null;
+		imageToVideoModelId?: string | null;
+		referenceToVideoProviderId?: string | null;
+		referenceToVideoModelId?: string | null;
+		videoToVideoProviderId?: string | null;
+		videoToVideoModelId?: string | null;
+	};
 	/** 默认「对话」项目的绝对路径（~/.astravia/conversation），主进程已确保目录存在。 */
 	defaultConversationCwd?: string;
 	/** im-gateway 自己的 cwd（~/.astravia/im-gateway/conversation），与桌面「对话」物理分家。 */
