@@ -10,6 +10,8 @@ export {
 	DOMAIN_AGENT_SETTINGS_CAPABILITY_CATALOG,
 	type ImageGenerationSettings,
 	type ImageGenerationSettingsUpdate,
+	type VideoGenerationSettings,
+	type VideoGenerationSettingsUpdate,
 } from "./domain/agent-settings.js";
 export {
 	type AiChatInput,

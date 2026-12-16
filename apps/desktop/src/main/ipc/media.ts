@@ -11,6 +11,7 @@ import type {
 } from "../../preload/api-types/media.js";
 import { getDesktopMediaRuntime } from "../capabilities/media-providers.js";
 import { parseCustomVideoModels } from "../media-generation/custom-video-provider-manager.js";
+import { notifyMediaProvidersChanged } from "../media-generation/media-provider-events.js";
 import { VIDEO_SERVICE_TEMPLATES } from "../media-generation/video-service-templates.js";
 import { assertPathReadableForPreview } from "./fs.js";
 
@@ -80,11 +81,14 @@ export function registerMediaIpc(): () => void {
 		}
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_PROVIDERS_SAVE, (_event, input: unknown): CustomImageProviderSummary => {
-		return getDesktopMediaRuntime().customImageProviders.save(parseCustomImageProviderInput(input));
+		const saved = getDesktopMediaRuntime().customImageProviders.save(parseCustomImageProviderInput(input));
+		notifyMediaProvidersChanged();
+		return saved;
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_PROVIDERS_REMOVE, (_event, id: unknown): void => {
 		if (typeof id !== "string" || id.length === 0) throw new Error("Invalid id");
 		getDesktopMediaRuntime().customImageProviders.remove(id);
+		notifyMediaProvidersChanged();
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_LIST, (): CustomVideoProviderSummary[] => {
 		try {
@@ -94,11 +98,14 @@ export function registerMediaIpc(): () => void {
 		}
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_SAVE, (_event, input: unknown): CustomVideoProviderSummary => {
-		return getDesktopMediaRuntime().customVideoProviders.save(parseCustomVideoProviderInput(input));
+		const saved = getDesktopMediaRuntime().customVideoProviders.save(parseCustomVideoProviderInput(input));
+		notifyMediaProvidersChanged();
+		return saved;
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_REMOVE, (_event, id: unknown): void => {
 		if (typeof id !== "string" || id.length === 0) throw new Error("Invalid id");
 		getDesktopMediaRuntime().customVideoProviders.remove(id);
+		notifyMediaProvidersChanged();
 	});
 	ipcMain.handle(
 		CHANNELS.VIDEO_SERVICE_TEMPLATES_LIST,

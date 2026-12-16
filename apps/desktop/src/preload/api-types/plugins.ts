@@ -63,6 +63,8 @@ import type {
 	StorageUsageCleanResult,
 	StorageUsageScan,
 	UpdaterState,
+	VideoGenerationSettings,
+	VideoGenerationSettingsUpdate,
 	WebhookCreateData,
 	WebhookEndpoint,
 	WebhookMessage,
@@ -510,6 +512,8 @@ export interface DesktopPluginCapabilityAgentSettingsApi {
 	setExperimental(sessionId: string, input: AgentExperimentalSettingsUpdate): Promise<AgentExperimentalSettings>;
 	getImageGeneration(sessionId: string): Promise<ImageGenerationSettings>;
 	setImageGeneration(sessionId: string, input: ImageGenerationSettingsUpdate): Promise<ImageGenerationSettings>;
+	getVideoGeneration(sessionId: string): Promise<VideoGenerationSettings>;
+	setVideoGeneration(sessionId: string, input: VideoGenerationSettingsUpdate): Promise<VideoGenerationSettings>;
 }
 
 export interface DesktopPluginCapabilityImApi {

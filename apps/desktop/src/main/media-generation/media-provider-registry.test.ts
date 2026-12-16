@@ -33,6 +33,35 @@ describe("MediaProviderRegistry", () => {
 		expect(createRegistry().listProviders()).toEqual([]);
 	});
 
+	it("filters listed providers by runtime availability while keeping hidden providers registered", () => {
+		let signedIn = false;
+		const registry = new MediaProviderRegistry(new JobManager(), undefined, {
+			isProviderAvailable: (descriptor) => descriptor.id !== "desktop-app:astravia" || signedIn,
+		});
+		for (const id of ["desktop-app:astravia", "custom-openai:images", "custom-video:video"]) {
+			registry.registerProvider({
+				descriptor: {
+					id,
+					ownerId: "desktop-app",
+					protocolVersion: MEDIA_PROTOCOL_VERSION,
+					capabilities: [{ operation: "generate", kind: "image", modes: ["text-to-image"] }],
+				},
+				submit: vi.fn(),
+			});
+		}
+
+		expect(registry.listProviders().map((provider) => provider.id)).toEqual([
+			"custom-openai:images",
+			"custom-video:video",
+		]);
+		signedIn = true;
+		expect(registry.listProviders().map((provider) => provider.id)).toEqual([
+			"custom-openai:images",
+			"custom-video:video",
+			"desktop-app:astravia",
+		]);
+	});
+
 	it("publishes cloned role-aware generation mode capabilities", () => {
 		const registry = createRegistry();
 		registry.registerProvider({

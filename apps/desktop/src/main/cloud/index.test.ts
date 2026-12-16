@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
 	registerCloudEventIpc: vi.fn(() => vi.fn()),
 	stopEventStream: vi.fn(),
 	requestAstraviaGateway: vi.fn(),
+	readUsableServerToken: vi.fn(() => "token"),
+	notifyMediaProvidersChanged: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
@@ -51,6 +53,9 @@ vi.mock("../ipc/settings.js", () => ({
 }));
 vi.mock("../runtime.js", () => ({
 	peekSharedRuntime: () => ({ reloadServerAuth: mocks.reloadServerAuth }),
+}));
+vi.mock("../media-generation/media-provider-events.js", () => ({
+	notifyMediaProvidersChanged: mocks.notifyMediaProvidersChanged,
 }));
 vi.mock("../window-manager.js", () => ({
 	getMainWindow: () => ({ isDestroyed: () => false, webContents: { send: mocks.send } }),
@@ -80,6 +85,7 @@ vi.mock("./auth-session.js", () => ({
 	clearStoredSession: mocks.clearStoredSession,
 	fetchRemoteProviders: mocks.fetchRemoteProviders,
 	forgetRefreshToken: mocks.forgetRefreshToken,
+	readUsableServerToken: mocks.readUsableServerToken,
 	registerCloudAuthIpc: mocks.registerCloudAuthIpc,
 	scheduleProactiveRefresh: mocks.scheduleProactiveRefresh,
 	tryRefreshAccessToken: mocks.tryRefreshAccessToken,

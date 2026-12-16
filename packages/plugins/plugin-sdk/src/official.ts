@@ -33,6 +33,28 @@ export type PluginOfficialImageGenerationSettingsUpdate = {
 	imageToImageModelId?: string | null;
 };
 
+export interface PluginOfficialVideoGenerationSettings {
+	textToVideoProviderId?: string;
+	textToVideoModelId?: string;
+	imageToVideoProviderId?: string;
+	imageToVideoModelId?: string;
+	referenceToVideoProviderId?: string;
+	referenceToVideoModelId?: string;
+	videoToVideoProviderId?: string;
+	videoToVideoModelId?: string;
+}
+
+export type PluginOfficialVideoGenerationSettingsUpdate = {
+	textToVideoProviderId?: string | null;
+	textToVideoModelId?: string | null;
+	imageToVideoProviderId?: string | null;
+	imageToVideoModelId?: string | null;
+	referenceToVideoProviderId?: string | null;
+	referenceToVideoModelId?: string | null;
+	videoToVideoProviderId?: string | null;
+	videoToVideoModelId?: string | null;
+};
+
 export interface PluginOfficialDownloadItem {
 	id: string;
 	url: string;
@@ -515,6 +537,10 @@ export interface PluginOfficialApi {
 		setImageGeneration(
 			input: PluginOfficialImageGenerationSettingsUpdate,
 		): Promise<PluginOfficialImageGenerationSettings>;
+		getVideoGeneration(): Promise<PluginOfficialVideoGenerationSettings>;
+		setVideoGeneration(
+			input: PluginOfficialVideoGenerationSettingsUpdate,
+		): Promise<PluginOfficialVideoGenerationSettings>;
 	};
 	downloads: {
 		list(): Promise<PluginOfficialDownloadItem[]>;

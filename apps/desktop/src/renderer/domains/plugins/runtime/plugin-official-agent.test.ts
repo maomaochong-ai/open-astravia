@@ -13,6 +13,8 @@ describe("createOfficialAgentApi", () => {
 			setExperimental: vi.fn().mockResolvedValue({ ...settings, promptPrediction: true }),
 			getImageGeneration: vi.fn().mockResolvedValue({}),
 			setImageGeneration: vi.fn().mockResolvedValue({ textToImageProviderId: "remote:images" }),
+			getVideoGeneration: vi.fn().mockResolvedValue({}),
+			setVideoGeneration: vi.fn().mockResolvedValue({ textToVideoProviderId: "custom-video:one" }),
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
@@ -39,6 +41,14 @@ describe("createOfficialAgentApi", () => {
 		expect(agentSettings.getImageGeneration).toHaveBeenCalledWith("capability-session");
 		expect(agentSettings.setImageGeneration).toHaveBeenCalledWith("capability-session", {
 			textToImageProviderId: "remote:images",
+		});
+		await expect(api.getVideoGeneration()).resolves.toEqual({});
+		await expect(api.setVideoGeneration({ textToVideoProviderId: "custom-video:one" })).resolves.toEqual({
+			textToVideoProviderId: "custom-video:one",
+		});
+		expect(agentSettings.getVideoGeneration).toHaveBeenCalledWith("capability-session");
+		expect(agentSettings.setVideoGeneration).toHaveBeenCalledWith("capability-session", {
+			textToVideoProviderId: "custom-video:one",
 		});
 	});
 });

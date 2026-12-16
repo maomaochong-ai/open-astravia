@@ -118,7 +118,7 @@ function mediaFailure(error: PluginMediaError): Record<string, unknown> {
 				return "The user's current Astravia plan does not include image generation. Tell the user to upgrade their subscription, and do not retry.";
 			case "provider-unavailable":
 			case "operation-unsupported":
-				return "No installed media provider can perform this image operation. Tell the user that image generation is unavailable, and do not retry.";
+				return "No available image provider can perform this image operation. Tell the user to sign in to their Astravia account or configure an image service in Settings → Agent → Images, and do not retry.";
 			default:
 				return `Image generation failed: ${error.message}`;
 		}
@@ -175,7 +175,9 @@ export function selectImageModel(
 	preferredModelId?: string,
 ): string | undefined {
 	const capabilities = provider.capabilities.filter(
-		(capability) =>
+		(
+			capability,
+		): capability is Extract<PluginMediaProviderDescriptor["capabilities"][number], { operation: "generate" }> =>
 			capability.operation === "generate" && capability.kind === "image" && capability.modes.includes(mode),
 	);
 	if (preferredModelId) {

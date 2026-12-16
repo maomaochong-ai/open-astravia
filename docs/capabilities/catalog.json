@@ -2997,6 +2997,218 @@
       "version": 1
     },
     {
+      "id": "cap.domain.astravia.agent-settings.video-generation.get",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "kind": "query",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "textToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "textToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "imageToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "imageToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "referenceToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "referenceToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "videoToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "videoToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.agent-settings.video-generation.set",
+      "inputSchema": {
+        "additionalProperties": false,
+        "minProperties": 1,
+        "type": "object",
+        "properties": {
+          "textToVideoProviderId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 129,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "textToVideoModelId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageToVideoProviderId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 129,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageToVideoModelId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referenceToVideoProviderId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 129,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referenceToVideoModelId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "videoToVideoProviderId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 129,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "videoToVideoModelId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "textToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "textToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "imageToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "imageToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "referenceToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "referenceToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          },
+          "videoToVideoProviderId": {
+            "minLength": 1,
+            "maxLength": 129,
+            "type": "string"
+          },
+          "videoToVideoModelId": {
+            "minLength": 1,
+            "maxLength": 256,
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
       "id": "cap.domain.astravia.ai.models.list",
       "inputSchema": {
         "additionalProperties": false,

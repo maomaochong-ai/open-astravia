@@ -2,9 +2,13 @@ import { bindCapability, type CapabilityRegistry } from "@astravia/capability-ru
 import { type Disposable, DOMAIN_MEDIA_CAPABILITIES } from "@astravia-org/capability-sdk";
 import { isCloudBuildEnabled } from "../../shared/feature-flags.js";
 import type { ArtifactStore } from "../artifacts/artifact-store.js";
+import { getCloudBridge } from "../cloud-bridge.js";
 import type { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
-import { createAstraviaImageProvider } from "../media-generation/astravia-image-provider.js";
+import {
+	ASTRAVIA_IMAGE_PROVIDER_ID,
+	createAstraviaImageProvider,
+} from "../media-generation/astravia-image-provider.js";
 import { CustomImageProviderManager } from "../media-generation/custom-image-provider-manager.js";
 import { CustomVideoProviderManager } from "../media-generation/custom-video-provider-manager.js";
 import { MediaArtifactStore } from "../media-generation/media-artifact-store.js";
@@ -33,7 +37,11 @@ export function registerDesktopMediaProviders(
 	artifactStore: ArtifactStore,
 	jobs: JobManager,
 ): Disposable {
-	const providers = new MediaProviderRegistry(jobs, getAppLogger("media-generation"));
+	const providers = new MediaProviderRegistry(jobs, getAppLogger("media-generation"), {
+		// 登录态只决定平台内置服务是否可用；用户自配的图片/视频服务不依赖账号。
+		isProviderAvailable: (descriptor) =>
+			descriptor.id !== ASTRAVIA_IMAGE_PROVIDER_ID || (getCloudBridge()?.isSignedIn() ?? false),
+	});
 	const artifacts = new MediaArtifactStore(artifactStore);
 	const customImageProviders = new CustomImageProviderManager(providers, artifacts, { fetch: globalThis.fetch });
 	const customVideoProviders = new CustomVideoProviderManager(providers, artifacts, { fetch: globalThis.fetch });

@@ -246,6 +246,11 @@ function urlWithV1(baseUrl: string, path: string): string {
 	return base.endsWith("/v1") ? joinUrl(base, path) : joinUrl(base, `v1/${path}`);
 }
 
+/** 用户常会把 API 版本段一起填进 Base URL；火山协议自己拼接 api/v3，不能重复。 */
+function volcengineArkBaseUrl(baseUrl: string): string {
+	return trimBaseUrl(baseUrl).replace(/\/api\/v3$/i, "");
+}
+
 async function readJson(response: Response): Promise<unknown> {
 	const text = await response.text();
 	if (!text.trim()) return {};
@@ -485,11 +490,15 @@ function arkVideoAdapter(version: "2.0" | "2.5"): ProtocolAdapter {
 				...(context.input.resolution ? { resolution: context.input.resolution } : {}),
 				...(context.input.durationSeconds !== undefined ? { duration: context.input.durationSeconds } : {}),
 			};
-			const result = await requestJson(context, joinUrl(context.baseUrl, "api/v3/contents/generations/tasks"), {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(body),
-			});
+			const result = await requestJson(
+				context,
+				joinUrl(volcengineArkBaseUrl(context.baseUrl), "api/v3/contents/generations/tasks"),
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(body),
+				},
+			);
 			if (!result.ok) return failed(result.failure);
 			const taskId = stringAt(result.payload, "id") ?? stringAt(result.payload, "task_id");
 			if (!taskId)
@@ -503,7 +512,10 @@ function arkVideoAdapter(version: "2.0" | "2.5"): ProtocolAdapter {
 		async getJob(context) {
 			const query = await requestJson(
 				context,
-				joinUrl(context.baseUrl, `api/v3/contents/generations/tasks/${encodeURIComponent(context.jobId)}`),
+				joinUrl(
+					volcengineArkBaseUrl(context.baseUrl),
+					`api/v3/contents/generations/tasks/${encodeURIComponent(context.jobId)}`,
+				),
 				{ method: "GET" },
 			);
 			if (!query.ok) return failed(query.failure);

@@ -19,6 +19,8 @@ interface GatewayImageResult {
 type GatewayRequest = <T>(request: AstraviaGatewayRequest, signal?: AbortSignal) => Promise<AstraviaGatewayResponse<T>>;
 type GenerateInput = Extract<MediaHostProviderSubmitInput, { readonly operation: "generate" }>;
 
+export const ASTRAVIA_IMAGE_PROVIDER_ID = "desktop-app:astravia";
+
 const DEFAULT_SIZE = "1024x1024";
 const IMAGE_ERROR_CODES = {
 	SERVICE_DISABLED: 40301,
@@ -138,7 +140,7 @@ export function createAstraviaImageProvider(
 ): MediaProviderRegistration {
 	return {
 		descriptor: {
-			id: "desktop-app:astravia",
+			id: ASTRAVIA_IMAGE_PROVIDER_ID,
 			ownerId: "desktop-app",
 			protocolVersion: MEDIA_PROTOCOL_VERSION,
 			capabilities: [

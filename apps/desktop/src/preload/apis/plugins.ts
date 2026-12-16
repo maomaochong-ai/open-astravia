@@ -107,6 +107,10 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.AGENT_SETTINGS_IMAGE_GENERATION_GET, sessionId),
 					setImageGeneration: (sessionId, input) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.AGENT_SETTINGS_IMAGE_GENERATION_SET, sessionId, input),
+					getVideoGeneration: (sessionId) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.AGENT_SETTINGS_VIDEO_GENERATION_GET, sessionId),
+					setVideoGeneration: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.AGENT_SETTINGS_VIDEO_GENERATION_SET, sessionId, input),
 				},
 				generalSettings: {
 					get: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.GENERAL_SETTINGS_GET, sessionId),

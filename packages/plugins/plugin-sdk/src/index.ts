@@ -212,6 +212,8 @@ export type {
 	PluginOfficialExperimentalSettings,
 	PluginOfficialImageGenerationSettings,
 	PluginOfficialImageGenerationSettingsUpdate,
+	PluginOfficialVideoGenerationSettings,
+	PluginOfficialVideoGenerationSettingsUpdate,
 	PluginOfficialDownloadItem,
 	PluginOfficialUpdaterState,
 	PluginOfficialWebhookKind,

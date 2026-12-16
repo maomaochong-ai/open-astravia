@@ -13,6 +13,7 @@ import { ipcMain } from "electron";
 import { setCloudBridge } from "../cloud-bridge.js";
 import { DEFAULT_SERVER_URL } from "../constants.js";
 import { readSettings, updateSettings } from "../ipc/settings.js";
+import { notifyMediaProvidersChanged } from "../media-generation/media-provider-events.js";
 import { peekSharedRuntime } from "../runtime.js";
 import { getMainWindow } from "../window-manager.js";
 import { syncCredentialFile } from "./auth/credential-store.js";
@@ -36,6 +37,7 @@ import {
 	clearStoredSession,
 	fetchRemoteProviders,
 	forgetRefreshToken,
+	readUsableServerToken,
 	registerCloudAuthIpc,
 	scheduleProactiveRefresh,
 	tryRefreshAccessToken,
@@ -140,6 +142,7 @@ export function startCloudMain(options: StartCloudMainOptions): CloudMainHandle 
 			});
 		}
 		scheduleProactiveRefresh();
+		notifyMediaProvidersChanged();
 		// 通知不带令牌：渲染层只通过主进程会话状态判断登录态并自行拉取业务数据。
 		getMainWindow()?.webContents.send("astravia:auth:oauth-callback");
 	};
@@ -302,6 +305,7 @@ export function startCloudMain(options: StartCloudMainOptions): CloudMainHandle 
 		const refreshToken = typeof settings.serverRefreshToken === "string" ? settings.serverRefreshToken : "";
 		stopEventStream();
 		clearStoredSession();
+		notifyMediaProvidersChanged();
 		if (refreshToken === "") return;
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), 5000);
@@ -333,6 +337,7 @@ export function startCloudMain(options: StartCloudMainOptions): CloudMainHandle 
 		fetchRemoteProviders,
 		requestGateway: requestAstraviaGateway,
 		tryRefreshAccessToken,
+		isSignedIn: () => readUsableServerToken() !== undefined,
 	});
 
 	return {
