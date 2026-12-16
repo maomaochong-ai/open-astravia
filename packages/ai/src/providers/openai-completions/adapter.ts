@@ -40,6 +40,8 @@ import { openAIChatCompletionChunkSchema } from "./response-schema.js";
  * 挂起，继续等待只会让 UI 停在「正在回复…」永远收不到终态。
  */
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+/** finish_reason 之后等待尾随 usage chunk / 连接关闭的宽限；超时按正常完成收尾。 */
+const POST_FINISH_GRACE_MS = 1_000;
 
 class StreamIdleTimeoutError extends AIError {
 	constructor(idleMs: number) {
@@ -123,6 +125,8 @@ export function createOpenAICompatibleAdapter<TApi extends Api>(
 			structuredOutput: false,
 			parallelToolCalls: true,
 		},
+		// Every mapped model keeps its gatewayUrl and reaches createOpenAICompletionsClient.
+		honorsGatewayUrl: true,
 		async streamSimple(request: ModelCallRequest<TApi, SimpleStreamOptions>) {
 			const { model, context, options } = request;
 			const apiKey = requireProviderCredential(model, options?.apiKey || getEnvApiKey(model.provider));
@@ -186,6 +190,7 @@ async function produceOpenAICompletions(
 			options?.headers,
 			options?.fetch,
 			options?.maxRetries,
+			options?.sessionId,
 		);
 		const params = buildOpenAICompletionsParams(model, context, options);
 		options?.onPayload?.(params);
@@ -250,97 +255,116 @@ async function produceOpenAICompletions(
 			streamSource = watchdog[0];
 			disarmWatchdog = watchdog[1];
 		}
-		for await (const chunk of streamSource) {
-			receivedProviderChunk = true;
-			responseId ??= chunk.id;
-			systemFingerprint ??= chunk.system_fingerprint ?? undefined;
-			validateWirePayload(openAIChatCompletionChunkSchema, chunk, {
-				provider: model.provider,
-				payloadType: "OpenAI chat completion chunk",
-			});
-			if (chunk.usage) updateUsage(output, model, chunk);
-			const choice = chunk.choices[0];
-			if (!choice) continue;
-			if (choice.finish_reason) {
-				rawFinishReason = choice.finish_reason;
-				output.stopReason = mapStopReason(choice.finish_reason);
-			}
-			if (!choice.delta) continue;
-
-			if (choice.delta.content) {
-				for (const segment of contentSplitter.push(choice.delta.content)) emitContentSegment(segment);
-			}
-
-			const delta = choice.delta as CompatibleDelta;
-			const reasoningField = findReasoningField(delta);
-			if (reasoningField) {
-				if (!currentBlock || currentBlock.type !== "thinking") {
-					finishCurrentBlock(currentBlock);
-					currentBlock = { type: "thinking", thinking: "", thinkingSignature: reasoningField };
-					output.content.push(currentBlock);
-					stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
+		// 某些中转在 finish_reason 之后不关闭连接，也不发 [DONE]；旧逻辑会一直等到空闲看门狗
+		// 超时，再把已完成的回复误判成可重试错误，触发整轮重跑与重复压缩。收到 finish_reason 后
+		// 只留一小段宽限给尾随 usage chunk，随后主动结束并按正常完成收尾。
+		let finishGraceTimer: ReturnType<typeof setTimeout> | undefined;
+		let finishGraceTimedOut = false;
+		const scheduleFinishGrace = (): void => {
+			if (finishGraceTimer !== undefined) return;
+			finishGraceTimer = setTimeout(() => {
+				finishGraceTimedOut = true;
+				watchdogAbort.abort(new Error("OpenAI-completions stream stayed open after finish_reason"));
+			}, POST_FINISH_GRACE_MS);
+		};
+		try {
+			for await (const chunk of streamSource) {
+				receivedProviderChunk = true;
+				responseId ??= chunk.id;
+				systemFingerprint ??= chunk.system_fingerprint ?? undefined;
+				validateWirePayload(openAIChatCompletionChunkSchema, chunk, {
+					provider: model.provider,
+					payloadType: "OpenAI chat completion chunk",
+				});
+				if (chunk.usage) updateUsage(output, model, chunk);
+				const choice = chunk.choices[0];
+				if (!choice) continue;
+				if (choice.finish_reason) {
+					rawFinishReason = choice.finish_reason;
+					output.stopReason = mapStopReason(choice.finish_reason);
+					scheduleFinishGrace();
 				}
-				const reasoningDelta = delta[reasoningField];
-				if (currentBlock.type === "thinking" && reasoningDelta) {
-					currentBlock.thinking += reasoningDelta;
-					stream.push({
-						type: "thinking_delta",
-						contentIndex: blockIndex(),
-						delta: reasoningDelta,
-						partial: output,
-					});
-				}
-			}
+				if (!choice.delta) continue;
 
-			if (choice.delta.tool_calls) {
-				for (const toolCall of choice.delta.tool_calls) {
-					const protocolIndex = typeof toolCall.index === "number" ? toolCall.index : -1;
-					let block = protocolIndex >= 0 ? toolCallByIndex.get(protocolIndex) : undefined;
-					if (!block) {
-						const hasPayload = !!(toolCall.id || toolCall.function?.name || toolCall.function?.arguments);
-						if (!hasPayload) continue;
+				if (choice.delta.content) {
+					for (const segment of contentSplitter.push(choice.delta.content)) emitContentSegment(segment);
+				}
+
+				const delta = choice.delta as CompatibleDelta;
+				const reasoningField = findReasoningField(delta);
+				if (reasoningField) {
+					if (!currentBlock || currentBlock.type !== "thinking") {
 						finishCurrentBlock(currentBlock);
-						block = {
-							type: "toolCall",
-							id: toolCall.id || "",
-							name: toolCall.function?.name || "",
-							arguments: {},
-							partialArgs: "",
-						};
-						output.content.push(block);
-						if (protocolIndex >= 0) toolCallByIndex.set(protocolIndex, block);
-						currentBlock = block;
-						stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
-					} else if (currentBlock !== block) {
-						finishCurrentBlock(currentBlock);
-						currentBlock = block;
+						currentBlock = { type: "thinking", thinking: "", thinkingSignature: reasoningField };
+						output.content.push(currentBlock);
+						stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
 					}
+					const reasoningDelta = delta[reasoningField];
+					if (currentBlock.type === "thinking" && reasoningDelta) {
+						currentBlock.thinking += reasoningDelta;
+						stream.push({
+							type: "thinking_delta",
+							contentIndex: blockIndex(),
+							delta: reasoningDelta,
+							partial: output,
+						});
+					}
+				}
 
-					if (toolCall.id) block.id = toolCall.id;
-					if (toolCall.function?.name) block.name = toolCall.function.name;
-					let argumentsDelta = "";
-					if (toolCall.function?.arguments) {
-						argumentsDelta = toolCall.function.arguments;
-						block.partialArgs = (block.partialArgs ?? "") + argumentsDelta;
-						block.arguments = parseStreamingJson(block.partialArgs);
+				if (choice.delta.tool_calls) {
+					for (const toolCall of choice.delta.tool_calls) {
+						const protocolIndex = typeof toolCall.index === "number" ? toolCall.index : -1;
+						let block = protocolIndex >= 0 ? toolCallByIndex.get(protocolIndex) : undefined;
+						if (!block) {
+							const hasPayload = !!(toolCall.id || toolCall.function?.name || toolCall.function?.arguments);
+							if (!hasPayload) continue;
+							finishCurrentBlock(currentBlock);
+							block = {
+								type: "toolCall",
+								id: toolCall.id || "",
+								name: toolCall.function?.name || "",
+								arguments: {},
+								partialArgs: "",
+							};
+							output.content.push(block);
+							if (protocolIndex >= 0) toolCallByIndex.set(protocolIndex, block);
+							currentBlock = block;
+							stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+						} else if (currentBlock !== block) {
+							finishCurrentBlock(currentBlock);
+							currentBlock = block;
+						}
+
+						if (toolCall.id) block.id = toolCall.id;
+						if (toolCall.function?.name) block.name = toolCall.function.name;
+						let argumentsDelta = "";
+						if (toolCall.function?.arguments) {
+							argumentsDelta = toolCall.function.arguments;
+							block.partialArgs = (block.partialArgs ?? "") + argumentsDelta;
+							block.arguments = parseStreamingJson(block.partialArgs);
+						}
+						stream.push({
+							type: "toolcall_delta",
+							contentIndex: blocks.indexOf(block),
+							delta: argumentsDelta,
+							partial: output,
+						});
 					}
-					stream.push({
-						type: "toolcall_delta",
-						contentIndex: blocks.indexOf(block),
-						delta: argumentsDelta,
-						partial: output,
-					});
+				}
+
+				for (const detail of delta.reasoning_details ?? []) {
+					if (detail.type === "reasoning.encrypted" && detail.id && detail.data) {
+						const matchingToolCall = output.content.find(
+							(block) => block.type === "toolCall" && block.id === detail.id,
+						);
+						if (matchingToolCall?.type === "toolCall") matchingToolCall.thoughtSignature = JSON.stringify(detail);
+					}
 				}
 			}
-
-			for (const detail of delta.reasoning_details ?? []) {
-				if (detail.type === "reasoning.encrypted" && detail.id && detail.data) {
-					const matchingToolCall = output.content.find(
-						(block) => block.type === "toolCall" && block.id === detail.id,
-					);
-					if (matchingToolCall?.type === "toolCall") matchingToolCall.thoughtSignature = JSON.stringify(detail);
-				}
-			}
+		} catch (error) {
+			if (!finishGraceTimedOut || rawFinishReason === undefined) throw error;
+		} finally {
+			if (finishGraceTimer !== undefined) clearTimeout(finishGraceTimer);
 		}
 		if (!receivedProviderChunk) throw new EmptyProviderStreamError();
 

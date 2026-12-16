@@ -218,6 +218,8 @@ export interface Model<TApi extends Api> {
 	/** Explicit capabilities. Older model records may omit this and use conservative defaults. */
 	capabilities?: ModelCapabilities;
 	headers?: Record<string, string>;
+	/** "external" means something on the request path keeps the conversation inside the context window, so the host skips its own automatic compaction for this model. */
+	contextManagement?: "external";
 	/** Compatibility overrides for OpenAI-compatible APIs. If not set, auto-detected from baseUrl. */
 	compat?: TApi extends "openai-completions"
 		? OpenAICompletionsCompat

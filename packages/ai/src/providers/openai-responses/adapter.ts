@@ -52,7 +52,7 @@ export type ResponsesAdapterExecutor<TApi extends Api, TOptions extends StreamOp
 	context: ResponsesAdapterExecutionContext<TApi, TOptions>,
 ) => Promise<void>;
 
-export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses", OpenAIResponsesOptions>(
+const openAIResponsesExecutorAdapter = createResponsesAdapter<"openai-responses", OpenAIResponsesOptions>(
 	"openai-responses",
 	async ({ request, output, stream, signal, start }) => {
 		const { model, context, options } = request;
@@ -111,6 +111,12 @@ export const openAIResponsesAdapter = createResponsesAdapter<"openai-responses",
 	},
 	normalizeOpenAISdkError,
 );
+
+/** Azure and Codex reuse `createResponsesAdapter` with executors that build the endpoint from `baseUrl` alone. */
+export const openAIResponsesAdapter: LanguageModelAdapter<"openai-responses", OpenAIResponsesOptions> = {
+	...openAIResponsesExecutorAdapter,
+	honorsGatewayUrl: true,
+};
 
 export function createResponsesAdapter<TApi extends Api, TOptions extends StreamOptions>(
 	api: TApi,

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 		fetchedAt: "2020-01-01T00:00:00.000Z",
 		providers: {} as Record<string, unknown>,
 		lookup: {},
+		modelEndpoints: {} as Record<string, unknown>,
 	},
 }));
 
@@ -109,5 +110,44 @@ describe("Kimi 国际站与国内站", () => {
 		expect(china).toMatchObject({ displayName: "Kimi (China)", baseUrl: "https://api.moonshot.cn/v1" });
 		expect(china?.catalogModels.map((model) => model.id)).toEqual(["kimi-k3"]);
 		expect(global?.catalogModels.map((model) => model.id)).toEqual(["kimi-k3"]);
+	});
+});
+
+describe("OpenCode Go 按模型分协议", () => {
+	beforeEach(() => {
+		vi.resetModules();
+		vi.clearAllMocks();
+		mocks.readFile.mockRejectedValue(Object.assign(new Error("missing cache"), { code: "ENOENT" }));
+		mocks.snapshot.providers = {};
+		mocks.snapshot.modelEndpoints = {
+			"opencode-go": {
+				"gpt-6-luna": { npm: "@ai-sdk/openai" },
+				"claude-haiku-5-5": { npm: "@ai-sdk/anthropic", baseUrl: "https://opencode.ai/inference/go/anthropic/v1" },
+				"gemini-4-argon": { npm: "@ai-sdk/google", baseUrl: "https://opencode.ai/inference/go/google/v1beta" },
+			},
+		};
+		mocks.fetch.mockImplementation(async (url: string) => {
+			if (url.includes("models.dev")) throw new Error("network unavailable");
+			return {
+				ok: true,
+				json: async () => ({
+					data: [{ id: "glm-5.4" }, { id: "gpt-6-luna" }, { id: "claude-haiku-5-5" }, { id: "gemini-4-argon" }],
+				}),
+			};
+		});
+	});
+
+	it("填 key 拉到的模型里，按模型指定协议和地址", async () => {
+		const { refreshPresetModels } = await import("./sync.js");
+
+		const { models, error } = await refreshPresetModels("opencode-go", "oc_sk_test");
+
+		expect(error).toBeUndefined();
+		expect(Object.fromEntries(models.map((model) => [model.id, [model.api, model.baseUrl]]))).toEqual({
+			"glm-5.4": [undefined, undefined],
+			"gpt-6-luna": ["openai-responses", undefined],
+			"claude-haiku-5-5": ["anthropic-messages", "https://opencode.ai/inference/go/anthropic/v1"],
+			"gemini-4-argon": ["google-generative-ai", "https://opencode.ai/inference/go/google/v1beta"],
+		});
 	});
 });

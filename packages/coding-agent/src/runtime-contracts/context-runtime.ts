@@ -78,6 +78,8 @@ export interface CodingAgentContextRuntimeOptions {
 	 * 追加 RECALL_POINTER。由 composition 按 sessionOptions.recallReader 是否存在决定。
 	 */
 	readonly recallAvailable?: boolean;
+	/** The model a call is actually sent to; compaction decisions follow it rather than the Session's snapshot. */
+	readonly resolveModelForCall?: (model: Model<Api>) => Model<Api>;
 	readonly generateCompaction?: (
 		preparation: CompactionPreparation,
 		model: Model<Api>,

@@ -35,6 +35,18 @@ function createCompletingStream() {
 	};
 }
 
+function createPostFinishHangingStream(signal: AbortSignal | undefined) {
+	return {
+		async *[Symbol.asyncIterator]() {
+			yield { choices: [{ delta: { content: "完整回复" }, finish_reason: null }] };
+			yield { choices: [{ delta: {}, finish_reason: "stop" }] };
+			await new Promise<never>((_resolve, reject) => {
+				if (signal) signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+			});
+		},
+	};
+}
+
 async function importWithMock(hang: boolean) {
 	vi.doMock("openai", () => ({
 		default: class FakeOpenAI {
@@ -72,6 +84,29 @@ describe("openai-completions stream idle watchdog", () => {
 		).result();
 
 		expect(result.stopReason).toBe("stop");
+	});
+
+	it("finishes normally when the relay keeps the connection open after finish_reason", async () => {
+		vi.doMock("openai", () => ({
+			default: class FakeOpenAI {
+				chat = {
+					completions: {
+						create: async (_params: unknown, opts?: { signal?: AbortSignal }) =>
+							createPostFinishHangingStream(opts?.signal),
+					},
+				};
+			},
+		}));
+		vi.resetModules();
+		const { streamOpenAICompletions } = await import("../src/providers/openai-completions.js");
+		const result = await streamOpenAICompletions(
+			model,
+			{ messages: [{ role: "user", content: "你好", timestamp: Date.now() }] },
+			{ apiKey: "test", streamIdleTimeoutMs: 5_000 },
+		).result();
+
+		expect(result.stopReason).toBe("stop");
+		expect(result.content).toEqual([expect.objectContaining({ type: "text", text: "完整回复" })]);
 	});
 
 	it("disables the watchdog when streamIdleTimeoutMs is 0", async () => {

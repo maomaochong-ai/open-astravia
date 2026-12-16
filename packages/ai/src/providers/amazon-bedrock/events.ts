@@ -9,6 +9,7 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError } from "../../protocol/index.js";
+import { TruncatedProviderStreamError } from "../../provider-kit/index.js";
 import type { LanguageModelStream } from "../../runtime/language-model-adapter.js";
 import type { AssistantMessage, Model, StopReason, TextContent, ThinkingContent, ToolCall } from "../../types.js";
 import { parseStreamingJson } from "../../utils/json-parse.js";
@@ -89,8 +90,8 @@ export class BedrockEventReducer {
 
 	finish(): void {
 		if (!this.#messageStarted) this.#fail("Stream ended without messageStart");
+		if (!this.#messageStopped) this.#truncated("Stream ended without messageStop");
 		if (this.#activeBlocks.size > 0) this.#fail("Stream ended with open content blocks");
-		if (!this.#messageStopped) this.#fail("Stream ended without messageStop");
 	}
 
 	#startMessage(role: string | undefined): void {
@@ -197,6 +198,10 @@ export class BedrockEventReducer {
 
 	#requireMessageStart(eventType: string): void {
 		if (!this.#messageStarted) this.#fail(`Received ${eventType} before messageStart`);
+	}
+
+	#truncated(message: string): never {
+		throw new TruncatedProviderStreamError(message, { provider: this.model.provider, modelId: this.model.id });
 	}
 
 	#fail(message: string, metadata?: Record<string, unknown>): never {

@@ -78,6 +78,29 @@ describe("Anthropic request parameters", () => {
 		expect(params.output_config).toEqual({ effort: "high" });
 	});
 
+	it("uses adaptive thinking for a proxied Claude 4.6+ model not marked as reasoning", () => {
+		const params = buildAnthropicParams(
+			{ ...model, id: "claude-opus-5-5", reasoning: false, baseUrl: "https://proxy.example.com/v1" },
+			context,
+			false,
+			{ thinkingEnabled: true, effort: "high" },
+		);
+
+		expect(params.thinking).toEqual({ type: "adaptive" });
+		expect(params.output_config).toEqual({ effort: "high" });
+	});
+
+	it("keeps a token budget for a proxied older model not marked as reasoning", () => {
+		const params = buildAnthropicParams(
+			{ ...model, id: "claude-sonnet-4-5", reasoning: false, baseUrl: "https://proxy.example.com/v1" },
+			context,
+			false,
+			{ thinkingEnabled: true, thinkingBudgetTokens: 2048 },
+		);
+
+		expect(params.thinking).toEqual({ type: "enabled", budget_tokens: 2048 });
+	});
+
 	it("uses a token budget for older reasoning models", () => {
 		const params = buildAnthropicParams({ ...model, id: "claude-sonnet-4-5" }, context, false, {
 			thinkingEnabled: true,
@@ -162,5 +185,63 @@ describe("Anthropic system prompt cache breakpoint", () => {
 		const params = buildAnthropicParams(model, { messages: [] }, false);
 
 		expect(params.system).toBeUndefined();
+	});
+
+	describe("session routing metadata", () => {
+		// The pattern pooled relays (sub2api, claude-relay-service) use to pin a session to one account.
+		const RELAY_SESSION_USER_ID = /^user_[a-f0-9]{64}_account_[a-f0-9-]*_session_([a-f0-9-]{36})$/;
+		const relayProxy = { ...model, baseUrl: "https://relay.example.com" };
+		const turn = (text: string, timestamp: number): Context => ({
+			...context,
+			messages: [...context.messages, { role: "user", content: text, timestamp }],
+		});
+
+		it("keeps one relay session across turns of the same conversation", () => {
+			const first = buildAnthropicParams(relayProxy, turn("Fix the build", 2), false, { sessionId: "session-a" });
+			const second = buildAnthropicParams(relayProxy, turn("Now add a test", 3), false, { sessionId: "session-a" });
+
+			expect(first.metadata?.user_id).toMatch(RELAY_SESSION_USER_ID);
+			expect(second.metadata?.user_id).toBe(first.metadata?.user_id);
+		});
+
+		it("gives different conversations different relay sessions", () => {
+			const a = buildAnthropicParams(relayProxy, context, false, { sessionId: "session-a" });
+			const b = buildAnthropicParams(relayProxy, context, false, { sessionId: "session-b" });
+
+			const sessionOf = (userId: string | null | undefined) => userId?.match(RELAY_SESSION_USER_ID)?.[1];
+			expect(sessionOf(a.metadata?.user_id)).toBeDefined();
+			expect(sessionOf(a.metadata?.user_id)).not.toBe(sessionOf(b.metadata?.user_id));
+		});
+
+		it("leaves the cached prompt prefix byte-identical", () => {
+			const options = { cacheRetention: "short" as const, thinkingEnabled: true, effort: "high" as const };
+			const without = buildAnthropicParams(relayProxy, context, false, options);
+			const { metadata, ...withSession } = buildAnthropicParams(relayProxy, context, false, {
+				...options,
+				sessionId: "session-a",
+			});
+
+			expect(metadata?.user_id).toMatch(RELAY_SESSION_USER_ID);
+			expect(JSON.stringify(withSession)).toBe(JSON.stringify(without));
+		});
+
+		it("keeps a caller-supplied user_id", () => {
+			const params = buildAnthropicParams(relayProxy, context, false, {
+				sessionId: "session-a",
+				metadata: { user_id: "caller-id" },
+			});
+
+			expect(params.metadata).toEqual({ user_id: "caller-id" });
+		});
+
+		it("sends no metadata without a session or to GitHub Copilot", () => {
+			const noSession = buildAnthropicParams(relayProxy, context, false, { sessionId: "  " });
+			const copilot = buildAnthropicParams({ ...model, provider: "github-copilot" }, context, false, {
+				sessionId: "session-a",
+			});
+
+			expect(noSession.metadata).toBeUndefined();
+			expect(copilot.metadata).toBeUndefined();
+		});
 	});
 });

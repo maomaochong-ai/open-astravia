@@ -93,11 +93,12 @@ export function loadLocalModelConfig(
 		const modelOverrides = new Map<string, ReadonlyMap<string, ModelOverride>>();
 		const apiKeys = new Map<string, string>();
 		for (const [providerName, provider] of Object.entries(validConfig.providers)) {
-			if (provider.baseUrl || provider.headers || provider.apiKey) {
+			if (provider.baseUrl || provider.headers || provider.apiKey || provider.contextManagement) {
 				overrides.set(providerName, {
 					baseUrl: provider.baseUrl,
 					headers: provider.headers,
 					apiKey: provider.apiKey,
+					contextManagement: provider.contextManagement,
 				});
 			}
 			if (provider.apiKey) apiKeys.set(providerName, provider.apiKey);
@@ -160,7 +161,7 @@ function parseModels(
 				name: definition.name ?? definition.id,
 				api: (API_TYPE_ALIASES[rawApi] ?? rawApi) as Api,
 				provider: providerName,
-				baseUrl: provider.baseUrl as string,
+				baseUrl: (definition.baseUrl ?? provider.baseUrl) as string,
 				reasoning: definition.reasoning ?? Boolean(definition.reasoningLevels?.length),
 				...(definition.reasoningLevels === undefined ? {} : { reasoningLevels: [...definition.reasoningLevels] }),
 				...(definition.defaultReasoningLevel === undefined
@@ -171,6 +172,7 @@ function parseModels(
 				contextWindow: definition.contextWindow ?? 128_000,
 				...(definition.maxTokens === undefined ? {} : { maxTokens: definition.maxTokens }),
 				headers,
+				...(provider.contextManagement === undefined ? {} : { contextManagement: provider.contextManagement }),
 				compat: mergeCompat(provider.compat, definition.compat),
 			});
 		}
@@ -184,7 +186,7 @@ function validateProvider(name: string, provider: ModelsConfig["providers"][stri
 	if (models.length === 0 && !provider.baseUrl && !hasModelOverrides) {
 		throw new Error(`Provider ${name}: must specify "baseUrl", "modelOverrides", or "models".`);
 	}
-	if (models.length > 0 && !provider.baseUrl) {
+	if (models.length > 0 && !provider.baseUrl && models.some((model) => !model.baseUrl)) {
 		throw new Error(`Provider ${name}: "baseUrl" is required when defining custom models.`);
 	}
 	for (const model of models) {

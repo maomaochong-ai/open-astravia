@@ -6,6 +6,8 @@ import { convertMessages } from "./messages.js";
 import type { AnthropicOptions } from "./options.js";
 import { supportsAdaptiveThinking } from "./options.js";
 import { resolveAnthropicOutputTokenLimit } from "./output-token-limit.js";
+import { sessionMetadataUserId } from "./session-user-id.js";
+import { canDisableThinking } from "./thinking-disable.js";
 import { convertTools } from "./tools.js";
 
 export function buildAnthropicParams(
@@ -41,12 +43,25 @@ export function buildAnthropicParams(
 	if (context.tools) params.tools = convertTools(context.tools, isOAuthToken);
 	applyThinkingOptions(params, model, options);
 
-	const userId = options?.metadata?.user_id;
-	if (typeof userId === "string") params.metadata = { user_id: userId };
+	const userId = resolveMetadataUserId(model, options);
+	if (userId) params.metadata = { user_id: userId };
 	if (options?.toolChoice) {
 		params.tool_choice = typeof options.toolChoice === "string" ? { type: options.toolChoice } : options.toolChoice;
 	}
 	return params;
+}
+
+/**
+ * A caller-supplied `user_id` wins; otherwise the session ID pins relay routing (see
+ * `sessionMetadataUserId`). Copilot is left as it was: it is not a pooled relay, and nobody has
+ * checked that its endpoint accepts the field.
+ */
+function resolveMetadataUserId(model: Model<"anthropic-messages">, options?: AnthropicOptions): string | undefined {
+	const explicit = options?.metadata?.user_id;
+	if (typeof explicit === "string") return explicit;
+	const sessionId = options?.sessionId?.trim();
+	if (!sessionId || model.provider === "github-copilot") return undefined;
+	return sessionMetadataUserId(sessionId);
 }
 
 /**
@@ -88,17 +103,15 @@ function applyThinkingOptions(
 ): void {
 	const isOfficialAnthropic = (model.gatewayUrl || model.baseUrl).includes("api.anthropic.com");
 	if (options?.thinkingEnabled) {
-		if (model.reasoning) {
-			if (supportsAdaptiveThinking(model.id)) {
-				params.thinking = { type: "adaptive" };
-				if (options.effort) params.output_config = { effort: options.effort };
-			} else {
-				params.thinking = { type: "enabled", budget_tokens: options.thinkingBudgetTokens || 1024 };
-			}
-		} else if (!isOfficialAnthropic) {
+		// The model ID decides adaptive thinking, not the user's "reasoning" checkbox: a custom
+		// Claude 4.6+ entry left unchecked would otherwise send `type: "enabled"`, which it rejects.
+		if (supportsAdaptiveThinking(model.id)) {
+			params.thinking = { type: "adaptive" };
+			if (options.effort) params.output_config = { effort: options.effort };
+		} else if (model.reasoning || !isOfficialAnthropic) {
 			params.thinking = { type: "enabled", budget_tokens: options.thinkingBudgetTokens || 1024 };
 		}
-	} else if (supportsAdaptiveThinking(model.id) || !isOfficialAnthropic) {
+	} else if ((supportsAdaptiveThinking(model.id) || !isOfficialAnthropic) && canDisableThinking(model.id)) {
 		params.thinking = { type: "disabled" };
 	}
 }

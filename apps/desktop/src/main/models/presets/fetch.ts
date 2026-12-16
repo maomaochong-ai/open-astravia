@@ -47,6 +47,8 @@ function fetchByAdapter(
 			return fetchAnthropicModels(def.baseUrl, apiKey, fetchImpl, signal);
 		case "gemini":
 			return fetchGeminiModels(def.baseUrl, apiKey, fetchImpl, signal);
+		case "cline-pass":
+			return fetchClinePassModels(def.baseUrl, fetchImpl, signal);
 		default:
 			return fetchOpenAICompatibleModels(def.baseUrl, apiKey, fetchImpl, signal);
 	}
@@ -184,10 +186,11 @@ export function parseOpenAICompatibleModel(raw: OpenAICompatibleModel | string):
 	const rich = parseProviderModels({ data: [raw] })[0];
 	const contextWindow = raw.context_length ?? raw.max_context_length ?? rich?.contextWindow;
 	const reasoning = raw.supports_reasoning ?? rich?.reasoning;
-	const vision = raw.supports_image_in ?? rich?.vision;
+	const vision = raw.supports_image_in ?? (rich?.vision ? true : undefined);
+	const name = raw.display_name ?? rich?.name;
 	return {
 		id: raw.id,
-		...(raw.display_name ? { name: raw.display_name } : rich?.name ? { name: rich.name } : {}),
+		...(name ? { name } : {}),
 		...(reasoning === undefined ? {} : { reasoning }),
 		...(vision === undefined ? {} : { input: vision ? ["text", "image"] : ["text"] }),
 		...(contextWindow ? { contextWindow } : {}),
@@ -216,6 +219,28 @@ async function fetchOpenAICompatibleModels(
 		if (model) models.push(model);
 	}
 	return models;
+}
+
+// ─── ClinePass: GET {baseUrl}/ai/cline/recommended-models,读 clinePass 阵容 ───
+
+/**
+ * ClinePass 的 `/models` 列的是原始厂商 id(`deepseek/...`),不含订阅里的 `cline-pass/*`;
+ * Cline 自己的客户端读的是这份阵容。它不鉴权,所以拉列表时校验不了 key——key 不对要到发消息时才报 401。
+ * 元数据(上下文、思考档位、价格)由 models.dev 的 cline-pass 目录补齐。
+ */
+async function fetchClinePassModels(
+	baseUrl: string,
+	fetchImpl: FetchImpl,
+	signal?: AbortSignal,
+): Promise<ModelDefinition[]> {
+	const url = `${trimSlash(baseUrl)}/ai/cline/recommended-models`;
+	const response = await fetchImpl(url, { method: "GET", signal, headers: { Accept: "application/json" } });
+	const body = (await readJson(response, url, AUTH_STATUSES)) as { clinePass?: unknown };
+	const lineup = Array.isArray(body.clinePass) ? body.clinePass : [];
+	return lineup.flatMap((item) => {
+		const id = (item as { id?: unknown } | null)?.id;
+		return typeof id === "string" && id ? [{ id }] : [];
+	});
 }
 
 // ─── Gemini: GET {baseUrl}/models?key=,pageToken 分页,带上下文长度与 thinking ───

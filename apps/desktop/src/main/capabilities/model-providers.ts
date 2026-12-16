@@ -7,6 +7,7 @@ import {
 } from "@astravia-org/capability-sdk";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
 import { probeModelProvider } from "../models/probe.js";
+import { getProviderGatewayService } from "../models/provider-gateway-host.js";
 
 const DOMAIN_MODEL_PROVIDER_OWNER = "astravia.domain.model";
 
@@ -77,6 +78,18 @@ export function registerDesktopModelProviders(registry: CapabilityRegistry): Dis
 			execute: async ({ owner }, context) => {
 				assertNotAborted(context.signal);
 				return { providers: await models.listOwnedProviders(owner) };
+			},
+		}),
+		bindCapability(DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS, {
+			execute: async ({ owner }, context) => {
+				assertNotAborted(context.signal);
+				return { providers: await getProviderGatewayService().listGatewayProviders(owner) };
+			},
+		}),
+		bindCapability(DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY, {
+			execute: async ({ owner, providerId, gateway }, context) => {
+				assertNotAborted(context.signal);
+				return { enabled: await getProviderGatewayService().setProviderGateway(owner, providerId, gateway) };
 			},
 		}),
 	]);

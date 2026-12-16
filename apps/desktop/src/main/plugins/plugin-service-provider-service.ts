@@ -483,6 +483,14 @@ export class PluginServiceProviderService {
 		}
 	}
 
+	/** The service's loopback origin while its plugin is enabled and it is in phase `ready`; never throws. */
+	readyBaseUrl(pluginId: string, serviceId: string): string | undefined {
+		const plugin = this.dependencies.listPlugins().find((candidate) => candidate.id === pluginId);
+		if (!plugin?.enabled) return undefined;
+		const record = this.records.get(serviceKey(pluginId, serviceId));
+		return record?.status.phase === "ready" ? record.baseUrl : undefined;
+	}
+
 	connection(pluginId: string, serviceId: string, credentialId?: string): PluginServiceConnection {
 		const record = this.requireReadyRecord(pluginId, serviceId);
 		return { baseUrl: record.baseUrl!, credential: credentialFor(record, credentialId) };

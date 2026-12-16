@@ -41,6 +41,8 @@ export const PLUGIN_CAPABILITY_CHANNELS = {
 	MODEL_PROVIDER_REMOVE: "astravia:plugins:capabilities:model:provider:remove",
 	MODEL_OWNED_PROVIDERS_REPLACE: "astravia:plugins:capabilities:model:owned-providers:replace",
 	MODEL_OWNED_PROVIDERS_LIST: "astravia:plugins:capabilities:model:owned-providers:list",
+	MODEL_GATEWAY_PROVIDERS_LIST: "astravia:plugins:capabilities:model:gateway-providers:list",
+	MODEL_PROVIDER_GATEWAY_SET: "astravia:plugins:capabilities:model:provider-gateway:set",
 	MEDIA_PROVIDER_LIST: "astravia:plugins:capabilities:media:provider:list",
 	MEDIA_SUBMIT: "astravia:plugins:capabilities:media:submit",
 	OCR_PROVIDER_LIST: "astravia:plugins:capabilities:ocr:provider:list",

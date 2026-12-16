@@ -248,6 +248,25 @@ describe("Token calculation / usage anchor", () => {
 
 		expect(estimateTextTokens(text)).toBeGreaterThan((text.length / 4) * 3);
 	});
+
+	it.each([
+		["no usage at all", createMockUsage(0, 0)],
+		["only output tokens", createMockUsage(0, 563)],
+	])("keeps the last measured context when a later call reports %s", (_label, usage) => {
+		// Magpie 把一条消息里的多个工具调用拆成多次响应，只有第一次带输入用量，其余为 0。
+		const unmeasured = createAssistantMessage("second tool call", usage);
+		const result = createToolResult("a".repeat(4_000));
+		const messages: AgentMessage[] = [
+			createAssistantMessage("first tool call", createMockUsage(18_968, 533, 81_885)),
+			unmeasured,
+			result,
+		];
+
+		expect(estimateContextTokens(messages)).toMatchObject({
+			tokens: 101_386 + estimateTokens(unmeasured) + estimateTokens(result),
+			lastUsageIndex: 0,
+		});
+	});
 });
 
 describe("getLastAssistantUsage", () => {

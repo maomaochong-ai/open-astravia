@@ -136,4 +136,32 @@ describe("parseProviderModels", () => {
 			{ id: "plain", reasoning: true, reasoningLevels: ["low", "high"] },
 		]);
 	});
+
+	it("parses OpenCode Go /models limit, MIME image modalities, and structured reasoning capabilities", () => {
+		const models = parseProviderModels({
+			data: [
+				{
+					id: "deepseek-v4.1-flash",
+					name: "DeepSeek V4.1 Flash 1214",
+					owned_by: "opencode",
+					limit: { context: 1_000_000, output: 384_000 },
+					modalities: { input: ["text", "image/jpeg", "image/webp"], output: ["text"] },
+					capabilities: { reasoning: { supported: true, effort: ["low", "high", "max"] } },
+				},
+			],
+		});
+
+		expect(models).toEqual([
+			{
+				id: "deepseek-v4.1-flash",
+				name: "DeepSeek V4.1 Flash 1214",
+				ownedBy: "opencode",
+				contextWindow: 1_000_000,
+				maxTokens: 384_000,
+				vision: true,
+				reasoning: true,
+				reasoningLevels: ["low", "high", "max"],
+			},
+		]);
+	});
 });

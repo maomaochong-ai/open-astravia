@@ -84,6 +84,7 @@ export function withModelMiddleware<TApi extends Api>(
 	return {
 		api: adapter.api,
 		...(adapter.capabilities ? { capabilities: adapter.capabilities } : {}),
+		...(adapter.honorsGatewayUrl ? { honorsGatewayUrl: true } : {}),
 		stream,
 		...(streamSimple ? { streamSimple } : {}),
 		...(generate ? { generate } : {}),

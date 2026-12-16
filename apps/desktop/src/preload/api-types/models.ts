@@ -12,6 +12,8 @@ export interface ModelsConfigData {
 			api?: string;
 			headers?: Record<string, string>;
 			authHeader?: boolean;
+			/** "external"：请求链路上的网关自行控制上下文长度，宿主不做自动压缩。 */
+			contextManagement?: "external";
 			/** 供应商显示名(如 "DeepSeek"),用于 UI 分组标题等;无则回退到 provider 标识 key。 */
 			displayName?: string;
 			/**

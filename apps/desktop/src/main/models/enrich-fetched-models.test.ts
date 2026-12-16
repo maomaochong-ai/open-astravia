@@ -8,6 +8,7 @@ const CATALOG: ModelsDevCatalog = {
 	version: 8,
 	fetchedAt: "2026-01-01T00:00:00.000Z",
 	providers: {},
+	modelEndpoints: {},
 	lookup: {
 		"cline-pass": {
 			"cline-pass/deepseek-v4.1-flash": {

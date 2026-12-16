@@ -13,6 +13,15 @@ import type { Model } from "../types.js";
 import { isContextOverflow } from "../utils/overflow.js";
 
 const RESPONSE_BODY_PREVIEW_LIMIT = 1_000;
+const NODE_NETWORK_FAILURE_CODE =
+	/^(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|UND_ERR_SOCKET)$/u;
+/**
+ * Electron's net.fetch (the desktop main-process fetch) fails with a plain Error whose message is
+ * the Chromium net error name and no `code`. Only connection-level failures are listed; certificate,
+ * cancellation and request-shape errors (ERR_CERT_*, ERR_ABORTED, ERR_UNSAFE_PORT) stay non-retryable.
+ */
+const CHROMIUM_NETWORK_FAILURE =
+	/^net::ERR_(?:CONNECTION_(?:CLOSED|RESET|REFUSED|ABORTED|FAILED|TIMED_OUT)|TIMED_OUT|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING|CONTENT_LENGTH_MISMATCH|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|INTERNET_DISCONNECTED|ADDRESS_UNREACHABLE|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|SOCKET_NOT_CONNECTED|SSL_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|HTTP2_[A-Z0-9_]+|SPDY_[A-Z0-9_]+)$/u;
 const SAFE_RESPONSE_HEADERS = new Set([
 	"content-type",
 	"retry-after",
@@ -325,10 +334,8 @@ function isKnownNetworkFailure(error: unknown): boolean | undefined {
 	const code = typeof record?.code === "string" ? record.code : "";
 	const message = readMessage(error);
 	if (/^(?:APIConnectionError|APITimeoutError|FetchError)$/u.test(name)) return true;
-	if (/^(?:ECONNRESET|ECONNREFUSED|EPIPE|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)$/u.test(code)) {
-		return true;
-	}
-	if (/^fetch failed$/iu.test(message)) return true;
+	if (NODE_NETWORK_FAILURE_CODE.test(code)) return true;
+	if (/^fetch failed$/iu.test(message) || CHROMIUM_NETWORK_FAILURE.test(message)) return true;
 	const cause = record?.cause;
 	return cause === undefined ? undefined : isKnownNetworkFailure(cause);
 }

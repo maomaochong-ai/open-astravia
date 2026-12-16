@@ -285,6 +285,23 @@ describe("PluginServiceProviderService", () => {
 		expect(status).toMatchObject({ version: "2.0.0", phase: "stopped", installed: false });
 	});
 
+	it("reports a loopback origin only while the service is ready and its plugin enabled, without throwing", async () => {
+		const f = await fixture();
+		f.manifest.health = { ...f.manifest.health, readiness: { mode: "plugin" } };
+		expect(f.service.readyBaseUrl(f.plugin.id, "bridge")).toBeUndefined();
+		expect(f.service.readyBaseUrl("other", "bridge")).toBeUndefined();
+
+		await f.service.start(f.plugin.id, "bridge");
+		expect(f.service.readyBaseUrl(f.plugin.id, "bridge")).toBeUndefined();
+		await f.service.reportReady(f.plugin.id, "bridge", true);
+		expect(f.service.readyBaseUrl(f.plugin.id, "bridge")).toBe("http://127.0.0.1:19001");
+		f.plugin.enabled = false;
+		expect(f.service.readyBaseUrl(f.plugin.id, "bridge")).toBeUndefined();
+		f.plugin.enabled = true;
+		await f.service.stop(f.plugin.id, "bridge");
+		expect(f.service.readyBaseUrl(f.plugin.id, "bridge")).toBeUndefined();
+	});
+
 	it("keeps plugin-declared services starting until semantic readiness is reported", async () => {
 		const f = await fixture();
 		f.manifest.health = { ...f.manifest.health, readiness: { mode: "plugin" } };

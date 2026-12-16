@@ -131,6 +131,10 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_OWNED_PROVIDERS_REPLACE, sessionId, providers),
 					listOwnedProviders: (sessionId) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_OWNED_PROVIDERS_LIST, sessionId),
+					listGatewayProviders: (sessionId) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_GATEWAY_PROVIDERS_LIST, sessionId),
+					setProviderGateway: (sessionId, providerId, gateway) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_PROVIDER_GATEWAY_SET, sessionId, providerId, gateway),
 					list: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_LIST, sessionId),
 					getConfig: (sessionId) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.MODEL_CONFIG_GET, sessionId),
 					getProvider: (sessionId, provider) =>

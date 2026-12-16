@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { Context, Model, Usage } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
+import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
 import { convertResponsesMessages, convertResponsesTools } from "./messages.js";
 import type { OpenAIResponsesOptions } from "./options.js";
@@ -15,7 +16,10 @@ export function resolveOpenAIResponsesHeaders(
 	context: Context,
 	options?: OpenAIResponsesOptions,
 ): Record<string, string> {
-	const headers = { ...model.headers };
+	const headers: Record<string, string> = {
+		...buildOpenCodeHeaders(model, options?.sessionId, options?.headers),
+		...model.headers,
+	};
 	if (model.provider === "github-copilot") {
 		Object.assign(
 			headers,

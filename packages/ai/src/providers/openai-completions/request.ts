@@ -4,6 +4,7 @@ import { getEnvApiKey } from "../../env-api-keys.js";
 import { requireProviderCredential } from "../../provider-kit/index.js";
 import type { Context, FetchFunction, Message, Model } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
+import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
 import { resolveOpenAICompletionsCompat } from "./compatibility.js";
 import { convertMessages, convertTools } from "./messages.js";
@@ -16,10 +17,14 @@ export function createOpenAICompletionsClient(
 	optionsHeaders?: Record<string, string>,
 	providerFetch?: FetchFunction,
 	maxRetries?: number,
+	sessionId?: string,
 ): OpenAI {
 	const resolvedApiKey = requireProviderCredential(model, apiKey || getEnvApiKey(model.provider));
 
-	const headers = { ...model.headers };
+	const headers: Record<string, string> = {
+		...buildOpenCodeHeaders(model, sessionId, optionsHeaders),
+		...model.headers,
+	};
 	if (model.provider === "github-copilot") {
 		Object.assign(
 			headers,

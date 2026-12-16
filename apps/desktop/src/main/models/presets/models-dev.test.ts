@@ -97,6 +97,50 @@ describe("models.dev 目录", () => {
 		expect(catalog.providers.claude["claude-opus-4-8"]).toBeUndefined();
 	});
 
+	it("OpenCode Go 换协议的模型：按模型指定协议与地址", () => {
+		const go = "https://opencode.ai/inference/go/openai/v1";
+		const text = { modalities: { output: ["text"] } };
+		const catalog = buildCatalog(
+			{
+				"opencode-go": {
+					npm: "@ai-sdk/openai-compatible",
+					api: go,
+					models: {
+						"glm-5.4": { ...text, provider: { api: go } },
+						"gpt-6-luna": { ...text, provider: { npm: "@ai-sdk/openai", api: go } },
+						"claude-haiku-5-5": {
+							...text,
+							family: "claude-haiku",
+							provider: { npm: "@ai-sdk/anthropic", api: "https://opencode.ai/inference/go/anthropic/v1" },
+						},
+						"gemini-4-argon": {
+							...text,
+							family: "gemini-argon",
+							provider: { npm: "@ai-sdk/google", api: "https://opencode.ai/inference/go/google/v1beta" },
+						},
+					},
+				},
+			},
+			NOW,
+		);
+
+		const listed = catalog.providers["opencode-go"];
+		expect(Object.keys(listed).sort()).toEqual(["claude-haiku-5-5", "gemini-4-argon", "glm-5.4", "gpt-6-luna"]);
+		expect(listed["glm-5.4"].model.api).toBeUndefined();
+		expect(listed["gpt-6-luna"].model.api).toBe("openai-responses");
+		expect(listed["gpt-6-luna"].model.baseUrl).toBeUndefined();
+		expect(listed["claude-haiku-5-5"].model.api).toBe("anthropic-messages");
+		expect(listed["claude-haiku-5-5"].model.baseUrl).toBe("https://opencode.ai/inference/go/anthropic/v1");
+		expect(listed["gemini-4-argon"].model.api).toBe("google-generative-ai");
+		expect(listed["gemini-4-argon"].model.baseUrl).toBe("https://opencode.ai/inference/go/google/v1beta");
+		// 带 key 拉到的 /models 也要按同一份记录分流。
+		expect(catalog.modelEndpoints["opencode-go"]).toEqual({
+			"gpt-6-luna": { npm: "@ai-sdk/openai" },
+			"claude-haiku-5-5": { npm: "@ai-sdk/anthropic", baseUrl: "https://opencode.ai/inference/go/anthropic/v1" },
+			"gemini-4-argon": { npm: "@ai-sdk/google", baseUrl: "https://opencode.ai/inference/go/google/v1beta" },
+		});
+	});
+
 	it("只保留预设服务商并折算成 ModelDefinition", async () => {
 		const catalog = await fetchCatalog();
 
@@ -183,11 +227,13 @@ describe("随包内置快照", () => {
 	it("每家都有模型,且条目字段齐全", () => {
 		expect(Object.keys(MODELS_DEV_SNAPSHOT.providers).sort()).toEqual([
 			"claude",
+			"cline-pass",
 			"deepseek",
 			"gemini",
 			"grok",
 			"kimi",
 			"openai",
+			"opencode-go",
 			"qwen",
 			"zai",
 		]);

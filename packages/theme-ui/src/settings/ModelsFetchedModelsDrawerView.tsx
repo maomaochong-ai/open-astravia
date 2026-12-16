@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, memo } from "react";
 import { Button, Input, cn } from "@astravia-org/ui";
 
 /** 单个候选模型的连通性测试结果。 */
@@ -190,7 +190,7 @@ export function ModelsFetchedModelsDrawerView({
 	);
 }
 
-function FetchedModelRow({
+const FetchedModelRow = memo(function FetchedModelRow({
 	row,
 	labels,
 	onToggle,
@@ -204,7 +204,7 @@ function FetchedModelRow({
 	const subtitle = [row.name, row.ownedBy].filter(Boolean).join(" · ");
 
 	return (
-		<div className="flex items-center gap-3 border-b border-border/50 px-5 py-2.5 last:border-b-0 hover:bg-accent/40">
+		<div className="flex items-center gap-3 border-b border-border/50 px-5 py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_44px] last:border-b-0 hover:bg-accent/40">
 			<button
 				type="button"
 				aria-pressed={row.selected}
@@ -248,7 +248,7 @@ function FetchedModelRow({
 			<FetchedModelTestControl row={row} labels={labels} onTest={onTest} />
 		</div>
 	);
-}
+});
 
 function FetchedModelTestControl({
 	row,

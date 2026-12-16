@@ -7,6 +7,7 @@ const CATALOG: ModelsDevCatalog = {
 	version: 8,
 	fetchedAt: "2026-01-01T00:00:00.000Z",
 	providers: {},
+	modelEndpoints: {},
 	lookup: {
 		anthropic: {
 			"claude-opus-5": { reasoning: true, reasoningLevels: ["low", "medium", "high"], contextWindow: 200000 },

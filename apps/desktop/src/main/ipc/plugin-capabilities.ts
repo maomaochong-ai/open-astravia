@@ -306,6 +306,18 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MODEL_OWNED_PROVIDERS_LIST, (_event, sessionId: unknown) =>
 		adapter.listOwnedModelProviders(requireString(sessionId, "sessionId")),
 	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MODEL_GATEWAY_PROVIDERS_LIST, (_event, sessionId: unknown) =>
+		adapter.listGatewayProviders(requireString(sessionId, "sessionId")),
+	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.MODEL_PROVIDER_GATEWAY_SET,
+		(_event, sessionId: unknown, providerId: unknown, gateway: unknown) =>
+			adapter.setProviderGateway(
+				requireString(sessionId, "sessionId"),
+				requireString(providerId, "providerId"),
+				gateway,
+			),
+	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MODEL_CONFIG_GET, (_event, sessionId: unknown) =>
 		adapter.getModelConfig(requireString(sessionId, "sessionId")),
 	);

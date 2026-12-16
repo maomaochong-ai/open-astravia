@@ -9,6 +9,7 @@ export interface ProviderOverride {
 	readonly baseUrl?: string;
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly apiKey?: string;
+	readonly contextManagement?: "external";
 }
 
 export function mergeModels(base: readonly Model<Api>[], additions: readonly Model<Api>[]): Model<Api>[] {
@@ -35,6 +36,9 @@ export function applyProviderAndModelOverrides(
 				...model,
 				baseUrl: providerOverride.baseUrl ?? model.baseUrl,
 				headers: headers ? { ...model.headers, ...headers } : model.headers,
+				...(providerOverride.contextManagement === undefined
+					? {}
+					: { contextManagement: providerOverride.contextManagement }),
 			};
 		}
 		const override = modelOverrides?.get(source.id);

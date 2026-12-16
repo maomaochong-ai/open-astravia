@@ -387,4 +387,37 @@ describe("default model selection", () => {
 		expect(result.model?.provider).toBe("vercel-ai-gateway");
 		expect(result.model?.id).toBe("anthropic/claude-opus-4-6");
 	});
+
+	test("findInitialModel selects opencode-go default even when another model appears first", async () => {
+		const kimiModel: Model<"openai-completions"> = {
+			id: "kimi-k3",
+			name: "Kimi K3",
+			api: "openai-completions",
+			provider: "opencode-go",
+			baseUrl: "https://opencode.ai/inference/go/openai/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 256000,
+			maxTokens: 16384,
+		};
+		const deepseekModel: Model<"openai-completions"> = {
+			...kimiModel,
+			id: "deepseek-v4.1-flash",
+			name: "DeepSeek V4.1 Flash",
+		};
+
+		const registry = {
+			getAvailable: async () => [kimiModel, deepseekModel],
+		} as unknown as Parameters<typeof findInitialModel>[0]["models"];
+
+		const result = await findInitialModel({
+			scopedModels: [],
+			isContinuing: false,
+			models: registry,
+		});
+
+		expect(result.model?.provider).toBe("opencode-go");
+		expect(result.model?.id).toBe("deepseek-v4.1-flash");
+	});
 });

@@ -27,6 +27,8 @@ export interface ProviderConfig {
 	api?: string;
 	headers?: Record<string, string>;
 	authHeader?: boolean;
+	/** "external"：请求链路上的网关自行控制上下文长度，宿主不做自动压缩。 */
+	contextManagement?: "external";
 	displayName?: string;
 	/**
 	 * "template" = 由预设服务商采纳而来;"magpie" = 由 Magpie 在其 Agents 页写入并负责还原,
@@ -53,6 +55,7 @@ export interface ModelDefinition {
 	modelId?: string;
 	name?: string;
 	api?: string;
+	baseUrl?: string;
 	reasoning?: boolean;
 	reasoningLevels?: string[];
 	defaultReasoningLevel?: string;
@@ -152,6 +155,7 @@ function copyModel(model: ModelDefinition): ModelDefinitionDetail {
 		...(model.modelId === undefined ? {} : { modelId: model.modelId }),
 		...(model.name === undefined ? {} : { name: model.name }),
 		...(model.api === undefined ? {} : { api: model.api }),
+		...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
 		...(model.reasoning === undefined ? {} : { reasoning: model.reasoning }),
 		...(model.reasoningLevels === undefined ? {} : { reasoningLevels: [...model.reasoningLevels] }),
 		...(model.defaultReasoningLevel === undefined ? {} : { defaultReasoningLevel: model.defaultReasoningLevel }),
@@ -171,6 +175,7 @@ function redactProvider(provider: ProviderConfig): ModelProviderConfigSnapshot {
 		...(provider.api === undefined ? {} : { api: provider.api }),
 		...(provider.displayName === undefined ? {} : { displayName: provider.displayName }),
 		...(provider.authHeader === undefined ? {} : { authHeader: provider.authHeader }),
+		...(provider.contextManagement === undefined ? {} : { contextManagement: provider.contextManagement }),
 		...(provider.useProxy === undefined ? {} : { useProxy: provider.useProxy }),
 		...(provider.disabled === undefined ? {} : { disabled: provider.disabled }),
 		...(headers === undefined ? {} : { headers }),
@@ -366,6 +371,7 @@ export class ModelSettingsService {
 			if (data.api !== undefined) next.api = data.api;
 			if (data.displayName !== undefined) next.displayName = data.displayName;
 			if (data.authHeader !== undefined) next.authHeader = data.authHeader;
+			if (data.contextManagement !== undefined) next.contextManagement = data.contextManagement;
 			if (data.useProxy !== undefined) next.useProxy = data.useProxy;
 			if (data.headers !== undefined) next.headers = { ...data.headers };
 			if (data.models !== undefined) next.models = data.models.map((model) => ({ ...model }));
@@ -409,6 +415,7 @@ export class ModelSettingsService {
 					...(data.api === undefined ? {} : { api: data.api }),
 					...(data.displayName === undefined ? {} : { displayName: data.displayName }),
 					...(data.authHeader === undefined ? {} : { authHeader: data.authHeader }),
+					...(data.contextManagement === undefined ? {} : { contextManagement: data.contextManagement }),
 					...(data.headers === undefined ? {} : { headers: { ...data.headers } }),
 					...(data.models === undefined ? {} : { models: data.models.map((model) => ({ ...model })) }),
 				};

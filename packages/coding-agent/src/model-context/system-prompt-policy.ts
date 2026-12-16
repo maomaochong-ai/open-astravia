@@ -147,6 +147,12 @@ const DELIVERABLES_GUIDANCE =
 const URL_LINK_GUIDANCE =
 	"Render web URLs in your prose as markdown links with descriptive text, e.g. [Vite docs](https://vitejs.dev), instead of bare URLs. Keep URLs as-is inside code blocks and shell examples.";
 
+export const CODEMODE_PREFER_GUIDELINE =
+	"Codemode is preferred in this session for work that combines tools: when a search, listing, MCP or web lookup hands you several items to read or check, or when the intermediate results are large and you only need a conclusion, write one `codemode` script that loops, filters and returns the result instead of making those calls one by one. This takes precedence over stepping through read, grep, MCP and web calls, including advice elsewhere to call them one at a time. It does not replace `bash` for a pure command-line pipeline, which stays a `bash` call. Edits and writes the user should review stay direct calls after the script returns.";
+
+export const CODEMODE_ONLY_GUIDELINE =
+	"This session runs in codemode-only mode: no tools are provided directly, so every tool call must be made inside a `codemode` script. Call the tools listed in the codemode description from the script, loop and filter inside it, and return only the result you need. Nested calls still go through the same validation, approvals and interception as direct calls.";
+
 export interface McpToolInfo {
 	name: string;
 	description: string;
@@ -169,6 +175,10 @@ export interface BuildSystemPromptOptions {
 	systemPromptVolatileAddon?: string;
 	/** Working directory. Runtime composition should provide it; direct helpers fall back to ".". */
 	cwd?: string;
+	/** `prefer` adds the codemode guideline; other levels add nothing unless `codemodeScriptOnly`. */
+	codemodePreferred?: boolean;
+	/** `only` adds the script-only guideline and keeps skill context visible. */
+	codemodeScriptOnly?: boolean;
 	/** Command tool used only when selectedTools is omitted. Default: "bash". */
 	defaultCommandTool?: "bash" | "shell";
 	/** Pre-loaded context files. */
@@ -266,9 +276,16 @@ function buildDateTime(): string {
 	});
 }
 
-function buildGuidelines(tools: string[], scenario?: ConversationScenario): string {
+function buildGuidelines(
+	tools: string[],
+	scenario?: ConversationScenario,
+	codemodePreferred = false,
+	codemodeScriptOnly = false,
+): string {
 	const guidelinesList: string[] = [INSTRUCTION_PRECEDENCE_GUIDANCE];
 	if (tools.length > 0) guidelinesList.push(TOOL_SELECTION_GUIDANCE);
+	if (codemodeScriptOnly) guidelinesList.push(CODEMODE_ONLY_GUIDELINE);
+	else if (codemodePreferred) guidelinesList.push(CODEMODE_PREFER_GUIDELINE);
 	// 渲染契约（徽章/产物块/URL 链接）只对有 UI 渲染的场景有意义；cli 场景剔除。
 	// scenario 未传（SDK 直调/测试）时保守保留，行为与旧版一致。
 	const hasUiRendering = scenario !== "cli";
@@ -356,6 +373,8 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 		agentPlugins,
 		scenario,
 		mcpDeferred,
+		codemodePreferred,
+		codemodeScriptOnly,
 	} = options;
 	const resolvedCwd = cwd ?? ".";
 	const dateTime = buildDateTime();
@@ -369,7 +388,7 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 	const hasRead = tools.includes("read");
 	// 技能选择规则若已由本次请求的 invoke_skill 工具描述带上，技能段就不再逐字重复。
 	const skillsSection =
-		(hasRead || hasInvokeSkill) && skills.length > 0
+		(hasRead || hasInvokeSkill || codemodeScriptOnly) && skills.length > 0
 			? formatModelVisibleSkills(skills, {
 					selectionGuidanceInToolDescription:
 						hasInvokeSkill && (resolvedToolDescriptions.invoke_skill ?? "").includes(SKILL_SELECTION_GUIDANCE),
@@ -388,7 +407,14 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 	// MCP 工具索引会随服务器连接、断开与工具目录刷新而变化；留在稳定段（原 priority 250）时，
 	// 任一次变动都会从该块起作废后面数万字符的项目指令缓存，而它本就排在稳定段中部。
 	blocks.push(coreBlock("core.mcp", "mcp", renderMcpToolsSection(mcpTools, false, mcpDeferred), 810));
-	blocks.push(coreBlock("core.guidelines", "guidelines", `Guidelines:\n${buildGuidelines(tools, scenario)}\n`, 300));
+	blocks.push(
+		coreBlock(
+			"core.guidelines",
+			"guidelines",
+			`Guidelines:\n${buildGuidelines(tools, scenario, codemodePreferred, codemodeScriptOnly)}\n`,
+			300,
+		),
+	);
 	blocks.push(coreBlock("core.append", "append", appendSystemPrompt ?? "", 400));
 	blocks.push(coreBlock("core.context", "context", renderContextSection(workspaceFacts, contextFiles), 500));
 	blocks.push(coreBlock("core.memory", "memory", memory ?? "", 600));

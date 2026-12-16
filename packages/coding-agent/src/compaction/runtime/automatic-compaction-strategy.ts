@@ -34,6 +34,7 @@ import {
 	removeAssistantMessage,
 	toActiveCompactionSessionEntries,
 } from "./conversation-compaction-projection.js";
+import { isContextManagedExternally } from "./external-context-management.js";
 import { hasImageRetryPlaceholder } from "./image-request-failure-recovery.js";
 import { projectPinnedConversationDocument } from "./pinned-conversation-projection.js";
 import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
@@ -41,6 +42,7 @@ import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
 export interface CodingAgentAutomaticCompactionStrategyOptions {
 	readonly resolveApiKey: CodingAgentContextRuntimeOptions["resolveApiKey"];
 	readonly resolveSummaryModel?: CodingAgentContextRuntimeOptions["resolveSummaryModel"];
+	readonly resolveModelForCall?: CodingAgentContextRuntimeOptions["resolveModelForCall"];
 	readonly hookRuntime: CodingAgentContextRuntimeOptions["hookRuntime"];
 	readonly memoryRollover: CodingAgentContextRuntimeOptions["memoryRollover"];
 	readonly generateCompaction: NonNullable<CodingAgentContextRuntimeOptions["generateCompaction"]>;
@@ -182,6 +184,10 @@ export class CodingAgentAutomaticCompactionStrategy {
 		};
 
 		if (reason === "assistant_error" && !overflow) return unchanged(callMessages, assembledTokens);
+		// Overflow still compacts: the session must survive when the external manager fails.
+		if (!overflow && isContextManagedExternally(this.options.resolveModelForCall?.(model) ?? model)) {
+			return unchanged(callMessages, assembledTokens);
+		}
 		if (!overflow && !shouldCompact(estimate.tokens, contextWindow, settings)) {
 			if (
 				shouldPrefire(

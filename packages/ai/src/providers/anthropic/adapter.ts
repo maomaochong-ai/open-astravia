@@ -21,6 +21,7 @@ import {
 import { createModelCallMetadata, type ModelWarning } from "../../runtime/model-call-result.js";
 import type { Model, SimpleStreamOptions } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
+import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { normalizeAnthropicSdkError } from "../sdk-connection-errors.js";
 import { adjustMaxTokensForThinking, buildBaseOptions } from "../simple-options.js";
 import { createAnthropicClient } from "./client.js";
@@ -30,6 +31,7 @@ import { mapThinkingLevelToEffort, supportsAdaptiveThinking } from "./options.js
 import { resolveAnthropicOutputTokenLimit } from "./output-token-limit.js";
 import { buildAnthropicParams } from "./request.js";
 import { anthropicStreamEventSchema } from "./response-schema.js";
+import { isDisabledThinkingRejection, rememberDisabledThinkingRejected } from "./thinking-disable.js";
 
 export const anthropicAdapter: LanguageModelAdapter<"anthropic-messages", AnthropicOptions> = {
 	api: "anthropic-messages",
@@ -40,6 +42,7 @@ export const anthropicAdapter: LanguageModelAdapter<"anthropic-messages", Anthro
 		reasoning: true,
 		parallelToolCalls: true,
 	},
+	honorsGatewayUrl: true,
 	async streamSimple(request: ModelCallRequest<"anthropic-messages", SimpleStreamOptions>) {
 		const { model, context, options } = request;
 		const apiKey = requireProviderCredential(model, options?.apiKey || getEnvApiKey(model.provider));
@@ -129,7 +132,7 @@ async function produceAnthropicStream(
 						messages: context.messages,
 						hasImages: model.input.includes("image") && hasCopilotVisionInput(context.messages),
 					})
-				: undefined;
+				: buildOpenCodeHeaders(model, options?.sessionId, options?.headers);
 		const { client, isOAuthToken } = createAnthropicClient(
 			model,
 			apiKey,
@@ -140,18 +143,30 @@ async function produceAnthropicStream(
 			options?.maxRetries,
 		);
 		const params = buildAnthropicParams(model, context, isOAuthToken, options);
-		options?.onPayload?.(params);
-		const response = client.messages.stream({ ...params, stream: true }, { signal: options?.signal });
 		const reducer = new AnthropicEventReducer(output, model, context, isOAuthToken, stream);
+		const consume = async (requestParams: typeof params) => {
+			options?.onPayload?.(requestParams);
+			const response = client.messages.stream({ ...requestParams, stream: true }, { signal: options?.signal });
+			for await (const event of response) {
+				receivedProviderEvent = true;
+				validateWirePayload(anthropicStreamEventSchema, event, {
+					provider: model.provider,
+					payloadType: "Anthropic stream event",
+				});
+				reducer.consume(event);
+			}
+		};
 		stream.push({ type: "start", partial: output });
 
-		for await (const event of response) {
-			receivedProviderEvent = true;
-			validateWirePayload(anthropicStreamEventSchema, event, {
-				provider: model.provider,
-				payloadType: "Anthropic stream event",
-			});
-			reducer.consume(event);
+		try {
+			await consume(params);
+		} catch (error) {
+			const rejectedDisabledThinking =
+				!receivedProviderEvent && params.thinking?.type === "disabled" && isDisabledThinkingRejection(error);
+			if (!rejectedDisabledThinking) throw error;
+			rememberDisabledThinkingRejected(model.id);
+			const { thinking: _rejected, ...withoutThinking } = params;
+			await consume(withoutThinking);
 		}
 		if (!receivedProviderEvent) throw new EmptyProviderStreamError();
 		reducer.finish();

@@ -5,6 +5,7 @@ import type { ModelDefinition, ModelsConfig } from "../model-settings-service.js
 import { getPresetProvider, PRESET_PROVIDERS, type PresetProviderDef, presetCatalogId } from "./catalog.js";
 import { type PresetError, toPresetError } from "./errors.js";
 import { fetchPresetModels, type PresetModelsResult } from "./fetch.js";
+import { applyModelEndpoint } from "./model-endpoints.js";
 import {
 	enrichModelsFromCatalog,
 	fetchModelsDevCatalog,
@@ -209,9 +210,14 @@ export async function refreshPresetModels(
 	if (result.models.length === 0) return result;
 
 	const catalog = await ensureCatalog();
+	const catalogId = presetCatalogId(def);
+	// 走不了预设协议的模型（见 model-endpoints.ts）要么改协议、要么不列出。
+	const endpoints = catalog?.modelEndpoints[catalogId];
+	const routable = result.models.flatMap((model) => applyModelEndpoint(model, endpoints?.[model.id]) ?? []);
+	if (routable.length === 0) return { models: [], error: { code: "empty-models" } };
 	// `/models` 是该账号可用模型的事实源；models.dev 只补元数据，不能按第三方 family
 	// 或发布日期把服务商明确返回的档位、预览版或账号专属模型删掉。
-	const models = enrichModelsFromCatalog(catalog, presetCatalogId(def), result.models);
+	const models = enrichModelsFromCatalog(catalog, catalogId, routable);
 	return { ...result, models };
 }
 
