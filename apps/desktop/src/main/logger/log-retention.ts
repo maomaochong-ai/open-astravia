@@ -1,4 +1,5 @@
 import { readdirSync, statSync, unlinkSync } from "node:fs";
+import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 // 日志保留策略：在原"按日期保留"基础上，叠加"归档数 + 总字节"双上限，封顶单
@@ -39,6 +40,91 @@ export function enforceRetention(dir: string, opts: RetentionOptions): void {
 	} catch {
 		// Best effort cleanup only.
 	}
+}
+
+export async function enforceRetentionAsync(dir: string, opts: RetentionOptions): Promise<void> {
+	try {
+		const entries = await collectAsync(dir, opts.currentDateKey);
+		const toDelete = planDeletions(entries, opts);
+		await Promise.all(
+			toDelete.map(async (entry) => {
+				try {
+					await unlink(entry.path);
+				} catch {
+					// Already gone or locked; best effort cleanup only.
+				}
+			}),
+		);
+	} catch {
+		// Best effort cleanup only.
+	}
+}
+
+function planDeletions(entries: LogFileEntry[], opts: RetentionOptions): LogFileEntry[] {
+	const working = [...entries];
+	const removed: LogFileEntry[] = [];
+	const markRemoved = (entry: LogFileEntry): void => {
+		const index = working.indexOf(entry);
+		if (index >= 0) {
+			working.splice(index, 1);
+			removed.push(entry);
+		}
+	};
+
+	const dated = working.filter((entry) => entry.date !== undefined);
+	const retainedDates = new Set(
+		[...new Set(dated.map((entry) => entry.date))]
+			.sort((left, right) => (right ?? "").localeCompare(left ?? ""))
+			.slice(0, opts.retentionDays),
+	);
+	for (const entry of [...working]) {
+		if (entry.date !== undefined && !retainedDates.has(entry.date)) {
+			markRemoved(entry);
+		}
+	}
+
+	const reclaimableByCount = reclaimableOldestFirst(working);
+	let removable = reclaimableByCount.length - opts.maxArchiveCount;
+	for (let index = 0; index < reclaimableByCount.length && removable > 0; index += 1, removable -= 1) {
+		markRemoved(reclaimableByCount[index]);
+	}
+
+	let total = working.reduce((sum, entry) => sum + entry.size, 0);
+	if (total > opts.maxTotalBytes) {
+		for (const entry of reclaimableOldestFirst(working)) {
+			if (total <= opts.maxTotalBytes) break;
+			total -= entry.size;
+			markRemoved(entry);
+		}
+	}
+	return removed;
+}
+
+async function collectAsync(dir: string, currentDateKey: string): Promise<LogFileEntry[]> {
+	const filenames = await readdir(dir);
+	const entries: LogFileEntry[] = [];
+	await Promise.all(
+		filenames.map(async (filename) => {
+			if (!filename.endsWith(".log")) return;
+			const path = join(dir, filename);
+			try {
+				const fileStat = await stat(path);
+				const date = /^(\d{4}-\d{2}-\d{2})(?:\.|$)/.exec(filename)?.[1];
+				const archive = isArchiveName(filename);
+				entries.push({
+					path,
+					size: fileStat.size,
+					mtimeMs: fileStat.mtimeMs,
+					date,
+					isArchive: archive,
+					isActive: !archive && date === currentDateKey,
+				});
+			} catch {
+				// File vanished between readdir and stat; skip.
+			}
+		}),
+	);
+	return entries;
 }
 
 // 归档文件名总带轮转 reason 段（`.size` 或 `.migration`）；活跃文件名（`<date>.log`

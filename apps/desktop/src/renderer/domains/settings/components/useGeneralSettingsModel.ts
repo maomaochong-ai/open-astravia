@@ -84,7 +84,6 @@ interface GeneralSettingsLabels {
 	};
 	startAppGuide: string;
 	startAppGuideAction: string;
-	startAppGuideDescription: string;
 	systemNotifications: string;
 	systemNotificationsDescription: string;
 	notificationSound: string;
@@ -312,7 +311,6 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			},
 			startAppGuide: t("startAppGuide"),
 			startAppGuideAction: t("startAppGuideAction"),
-			startAppGuideDescription: t("startAppGuideDescription"),
 			systemNotifications: t("systemNotifications"),
 			systemNotificationsDescription: t("systemNotificationsDescription"),
 			notificationSound: t("notificationSound"),

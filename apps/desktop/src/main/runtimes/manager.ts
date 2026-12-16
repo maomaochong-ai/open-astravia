@@ -1,11 +1,11 @@
-import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { chmod } from "node:fs/promises";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
 import { downloadToFile } from "./download.js";
+import { type AsyncCommandRunner, execCommandAsync } from "./exec-async.js";
+import { ensureDirIfMissing, ensureDirIfMissingSync, writeFileIfChanged, writeFileIfChangedSync } from "./fs-utils.js";
 import { GitToolManager } from "./git-tool.js";
 import {
 	binDirsFor,
@@ -35,8 +35,6 @@ const log = getAppLogger("runtimes");
 const SYSTEM_PATH_SNAPSHOT = process.env.PATH ?? process.env.Path ?? "";
 
 const RUNTIME_TYPES: RuntimeType[] = ["node", "python"];
-
-const execFileAsync = promisify(execFile);
 
 /** 重新获取运行时的总尝试次数：占用通常是瞬时的，重试一次就够绝大多数场景。 */
 const RUNTIME_REINSTALL_ATTEMPTS = 3;
@@ -110,9 +108,20 @@ function parseVersion(raw: string): string | undefined {
 	return m?.[1];
 }
 
+export interface RuntimeManagerOptions {
+	execCommand?: AsyncCommandRunner;
+	git?: GitToolManager;
+}
+
 export class RuntimeManager {
 	private data: RuntimeRegistryData = emptyRegistry();
-	private readonly git = new GitToolManager();
+	private readonly git: GitToolManager;
+	private readonly execCommand: AsyncCommandRunner;
+
+	constructor(options: RuntimeManagerOptions = {}) {
+		this.execCommand = options.execCommand ?? execCommandAsync;
+		this.git = options.git ?? new GitToolManager();
+	}
 
 	private loadRegistry(): void {
 		try {
@@ -147,24 +156,22 @@ export class RuntimeManager {
 	 * `node --version` 可能阻塞数百毫秒到数秒，两个运行时的探测串起来曾把主线程卡住
 	 * 近 10 秒，期间窗口、IPC 与回合事件全部停摆。
 	 */
+	/** 异步探测系统已安装的同名运行时(用系统 PATH 快照,不含我们的注入)。 */
 	private async detectSystem(type: RuntimeType): Promise<void> {
 		const candidates = type === "python" ? ["python3", "python"] : ["node"];
 		const env = { ...process.env, PATH: SYSTEM_PATH_SNAPSHOT, Path: SYSTEM_PATH_SNAPSHOT };
+		const whichCmd = process.platform === "win32" ? "where" : "which";
 		for (const cmd of candidates) {
 			try {
-				const versionRes = await execFileAsync(cmd, ["--version"], { encoding: "utf-8", timeout: 5000, env });
-				const version = parseVersion(`${String(versionRes.stdout)}${String(versionRes.stderr)}`);
-				const whichRes = await execFileAsync(process.platform === "win32" ? "where" : "which", [cmd], {
-					encoding: "utf-8",
-					timeout: 5000,
-					env,
-				});
-				const path = String(whichRes.stdout ?? "")
-					.trim()
-					.split(/\r?\n/)[0];
-				if (version && path && existsSync(path)) {
-					this.data.systemDetection[type] = { path, version, detectedAt: Date.now() };
-					return;
+				const res = await this.execCommand(cmd, ["--version"], { timeout: 5000, env });
+				if (res.status === 0) {
+					const version = parseVersion(`${res.stdout}${res.stderr}`);
+					const whichRes = await this.execCommand(whichCmd, [cmd], { timeout: 5000, env });
+					const path = whichRes.stdout.trim().split(/\r?\n/)[0];
+					if (version && path && existsSync(path)) {
+						this.data.systemDetection[type] = { path, version, detectedAt: Date.now() };
+						return;
+					}
 				}
 			} catch {
 				// 继续尝试下一个候选名
@@ -223,7 +230,7 @@ export class RuntimeManager {
 
 	private async finishInstall(type: RuntimeType, version: string): Promise<void> {
 		await this.makeExecutable(type, version);
-		writeFileSync(join(installDir(type, version), ".vendor-version"), version);
+		await writeFile(join(installDir(type, version), ".vendor-version"), version, "utf-8");
 	}
 
 	private readMarker(path: string): string | undefined {
@@ -259,13 +266,13 @@ export class RuntimeManager {
 		);
 
 		const tmpFile = join(runtimesDir(), ".cache", `${type}-${version}-${entry.filename}`);
-		mkdirSync(join(runtimesDir(), ".cache"), { recursive: true });
+		await mkdir(join(runtimesDir(), ".cache"), { recursive: true });
 		for (const url of urls) {
 			try {
 				log.info(`downloading ${type} from ${url}`);
 				await downloadToFile(url, tmpFile);
 				await this.installArchive(type, tmpFile, entry, version);
-				rmSync(tmpFile, { force: true });
+				await rm(tmpFile, { force: true });
 				return true;
 			} catch (err) {
 				log.warn(`download from ${url} failed`, err);
@@ -290,10 +297,9 @@ export class RuntimeManager {
 
 	private writeNpmConfig(): void {
 		if (!this.isReady("node")) return;
-		mkdirSync(runtimesDir(), { recursive: true });
-		mkdirSync(npmGlobalPrefixDir(), { recursive: true });
-		mkdirSync(npmCacheDir(), { recursive: true });
-		writeFileSync(
+		ensureDirIfMissingSync(npmGlobalPrefixDir());
+		ensureDirIfMissingSync(npmCacheDir());
+		writeFileIfChangedSync(
 			this.npmConfigPath(),
 			[
 				`registry=${RUNTIME_MANIFEST.mirrors.npmRegistry}`,
@@ -317,7 +323,7 @@ export class RuntimeManager {
 		const npxCli = cli.npx;
 
 		const shimDir = npmGlobalBinDir();
-		mkdirSync(shimDir, { recursive: true });
+		await ensureDirIfMissing(shimDir);
 		if (process.platform === "win32") {
 			const npmScript = [
 				"@echo off",
@@ -333,8 +339,10 @@ export class RuntimeManager {
 				`"${executablePathFor("node")}" "${npxCli}" %*`,
 				"",
 			].join("\r\n");
-			writeFileSync(join(shimDir, "npm.cmd"), npmScript);
-			writeFileSync(join(shimDir, "npx.cmd"), npxScript);
+			await Promise.all([
+				writeFileIfChanged(join(shimDir, "npm.cmd"), npmScript),
+				writeFileIfChanged(join(shimDir, "npx.cmd"), npxScript),
+			]);
 			return;
 		}
 
@@ -356,10 +364,12 @@ export class RuntimeManager {
 		].join("\n");
 		const npmPath = join(shimDir, "npm");
 		const npxPath = join(shimDir, "npx");
-		writeFileSync(npmPath, npmScript);
-		writeFileSync(npxPath, npxScript);
-		await chmod(npmPath, 0o755);
-		await chmod(npxPath, 0o755);
+		const [npmChanged, npxChanged] = await Promise.all([
+			writeFileIfChanged(npmPath, npmScript),
+			writeFileIfChanged(npxPath, npxScript),
+		]);
+		if (npmChanged) await chmod(npmPath, 0o755);
+		if (npxChanged) await chmod(npxPath, 0o755);
 	}
 
 	private async ensureNpm(type: RuntimeType): Promise<void> {
@@ -388,10 +398,8 @@ export class RuntimeManager {
 
 	private writePythonSiteCustomize(): void {
 		if (process.platform !== "win32" || !this.isReady("python")) return;
-		const siteCustomizePath = this.pythonSiteCustomizePath();
-		mkdirSync(this.pythonSitePackagesDir(), { recursive: true });
-		writeFileSync(
-			siteCustomizePath,
+		writeFileIfChangedSync(
+			this.pythonSiteCustomizePath(),
 			[
 				"import errno",
 				"import os",
@@ -427,9 +435,9 @@ export class RuntimeManager {
 
 	private writePipConfig(): void {
 		if (!this.isReady("python")) return;
-		mkdirSync(pipCacheDir(), { recursive: true });
+		ensureDirIfMissingSync(pipCacheDir());
 		this.writePythonSiteCustomize();
-		writeFileSync(
+		writeFileIfChangedSync(
 			this.pipConfigPath(),
 			[
 				"[global]",
@@ -458,12 +466,44 @@ export class RuntimeManager {
 		return this.pipEntryCandidates().some((path) => existsSync(path));
 	}
 
-	private runPython(args: string[], timeout: number, env?: NodeJS.ProcessEnv): boolean {
-		const res = spawnSync(executablePathFor("python"), args, {
-			encoding: "utf-8",
-			timeout,
-			env,
-		});
+	private expectedPipShimContent(): string {
+		if (process.platform === "win32") {
+			return [
+				"@echo off",
+				`if not defined PIP_CONFIG_FILE set "PIP_CONFIG_FILE=${this.pipConfigPath()}"`,
+				`if not defined PIP_INDEX_URL set "PIP_INDEX_URL=${RUNTIME_MANIFEST.mirrors.pipIndexUrl}"`,
+				`if not defined PIP_TRUSTED_HOST set "PIP_TRUSTED_HOST=${RUNTIME_MANIFEST.mirrors.pipTrustedHost}"`,
+				`if not defined PIP_CACHE_DIR set "PIP_CACHE_DIR=${pipCacheDir()}"`,
+				`"${executablePathFor("python")}" -m pip %*`,
+				"",
+			].join("\r\n");
+		}
+		return [
+			"#!/usr/bin/env sh",
+			`: "${`PIP_CONFIG_FILE:=${this.pipConfigPath()}`}"`,
+			`: "${`PIP_INDEX_URL:=${RUNTIME_MANIFEST.mirrors.pipIndexUrl}`}"`,
+			`: "${`PIP_TRUSTED_HOST:=${RUNTIME_MANIFEST.mirrors.pipTrustedHost}`}"`,
+			`: "${`PIP_CACHE_DIR:=${pipCacheDir()}`}"`,
+			"export PIP_CONFIG_FILE PIP_INDEX_URL PIP_TRUSTED_HOST PIP_CACHE_DIR",
+			`exec "${executablePathFor("python")}" -m pip "$@"`,
+			"",
+		].join("\n");
+	}
+
+	private async hasUpToDatePipShims(): Promise<boolean> {
+		const scriptsDir = this.pipScriptsDir();
+		const expected = this.expectedPipShimContent();
+		const names = process.platform === "win32" ? ["pip.cmd", "pip3.cmd"] : ["pip", "pip3"];
+		try {
+			const contents = await Promise.all(names.map((name) => readFile(join(scriptsDir, name), "utf-8")));
+			return contents.every((content) => content === expected);
+		} catch {
+			return false;
+		}
+	}
+
+	private async runPython(args: string[], timeout: number, env?: NodeJS.ProcessEnv): Promise<boolean> {
+		const res = await this.execCommand(executablePathFor("python"), args, { timeout, env });
 		if (res.status === 0) return true;
 		log.warn("python command failed", {
 			args,
@@ -475,52 +515,38 @@ export class RuntimeManager {
 		return false;
 	}
 
-	private getEnsurepipBundledDir(): string | undefined {
-		const res = spawnSync(
+	private async getEnsurepipBundledDir(): Promise<string | undefined> {
+		const res = await this.execCommand(
 			executablePathFor("python"),
 			["-c", "import ensurepip, pathlib; print(pathlib.Path(ensurepip.__file__).with_name('_bundled'))"],
-			{ encoding: "utf-8", timeout: 10_000 },
+			{ timeout: 10_000 },
 		);
 		const bundledDir = res.status === 0 ? res.stdout.trim() : "";
 		return bundledDir && existsSync(bundledDir) ? bundledDir : undefined;
 	}
 
 	private async writePipShimScripts(): Promise<void> {
-		if (!this.runPython(["-m", "pip", "--version"], 10_000)) return;
+		if (await this.hasUpToDatePipShims()) return;
+		if (!(await this.runPython(["-m", "pip", "--version"], 10_000))) return;
 
 		const scriptsDir = this.pipScriptsDir();
-		mkdirSync(scriptsDir, { recursive: true });
+		const script = this.expectedPipShimContent();
 		if (process.platform === "win32") {
-			const script = [
-				"@echo off",
-				`if not defined PIP_CONFIG_FILE set "PIP_CONFIG_FILE=${this.pipConfigPath()}"`,
-				`if not defined PIP_INDEX_URL set "PIP_INDEX_URL=${RUNTIME_MANIFEST.mirrors.pipIndexUrl}"`,
-				`if not defined PIP_TRUSTED_HOST set "PIP_TRUSTED_HOST=${RUNTIME_MANIFEST.mirrors.pipTrustedHost}"`,
-				`if not defined PIP_CACHE_DIR set "PIP_CACHE_DIR=${pipCacheDir()}"`,
-				`"${executablePathFor("python")}" -m pip %*`,
-				"",
-			].join("\r\n");
-			writeFileSync(join(scriptsDir, "pip.cmd"), script);
-			writeFileSync(join(scriptsDir, "pip3.cmd"), script);
+			await Promise.all([
+				writeFileIfChanged(join(scriptsDir, "pip.cmd"), script),
+				writeFileIfChanged(join(scriptsDir, "pip3.cmd"), script),
+			]);
 			return;
 		}
 
-		const script = [
-			"#!/usr/bin/env sh",
-			`: "${`PIP_CONFIG_FILE:=${this.pipConfigPath()}`}"`,
-			`: "${`PIP_INDEX_URL:=${RUNTIME_MANIFEST.mirrors.pipIndexUrl}`}"`,
-			`: "${`PIP_TRUSTED_HOST:=${RUNTIME_MANIFEST.mirrors.pipTrustedHost}`}"`,
-			`: "${`PIP_CACHE_DIR:=${pipCacheDir()}`}"`,
-			"export PIP_CONFIG_FILE PIP_INDEX_URL PIP_TRUSTED_HOST PIP_CACHE_DIR",
-			`exec "${executablePathFor("python")}" -m pip "$@"`,
-			"",
-		].join("\n");
 		const pipPath = join(scriptsDir, "pip");
 		const pip3Path = join(scriptsDir, "pip3");
-		writeFileSync(pipPath, script);
-		writeFileSync(pip3Path, script);
-		await chmod(pipPath, 0o755);
-		await chmod(pip3Path, 0o755);
+		const [pipChanged, pip3Changed] = await Promise.all([
+			writeFileIfChanged(pipPath, script),
+			writeFileIfChanged(pip3Path, script),
+		]);
+		if (pipChanged) await chmod(pipPath, 0o755);
+		if (pip3Changed) await chmod(pip3Path, 0o755);
 	}
 
 	/**
@@ -532,6 +558,7 @@ export class RuntimeManager {
 		if (process.platform !== "win32") return;
 		if (type !== "python" || !this.isReady(type)) return;
 		this.writePipConfig();
+		if (await this.hasUpToDatePipShims()) return;
 		if (this.hasPipEntry()) {
 			await this.writePipShimScripts();
 			return;
@@ -539,17 +566,20 @@ export class RuntimeManager {
 
 		log.info("generating pip CLI entry points");
 		try {
-			mkdirSync(this.pipScriptsDir(), { recursive: true });
+			await ensureDirIfMissing(this.pipScriptsDir());
 
-			this.runPython(["-m", "ensurepip", "--upgrade", "--default-pip"], 30_000);
-			if (this.hasPipEntry()) return;
+			await this.runPython(["-m", "ensurepip", "--upgrade", "--default-pip"], 30_000);
+			if (this.hasPipEntry()) {
+				await this.writePipShimScripts();
+				return;
+			}
 
 			await this.writePipShimScripts();
 			if (this.hasPipEntry()) return;
 
-			const bundledDir = this.getEnsurepipBundledDir();
+			const bundledDir = await this.getEnsurepipBundledDir();
 			if (bundledDir) {
-				this.runPython(
+				await this.runPython(
 					[
 						"-m",
 						"pip",
@@ -563,12 +593,15 @@ export class RuntimeManager {
 					],
 					60_000,
 				);
-				if (this.hasPipEntry()) return;
+				if (this.hasPipEntry()) {
+					await this.writePipShimScripts();
+					return;
+				}
 				await this.writePipShimScripts();
 				if (this.hasPipEntry()) return;
 			}
 
-			this.runPython(
+			await this.runPython(
 				["-m", "pip", "install", "--force-reinstall", "--no-deps", "--no-warn-script-location", "pip"],
 				60_000,
 				{
@@ -597,51 +630,64 @@ export class RuntimeManager {
 		};
 	}
 
-	/** 探测系统 + 首启 seed(失败回退下载)。不抛错:任一运行时失败不阻断启动。 */
-	async initialize(): Promise<void> {
-		this.loadRegistry();
-		for (const type of RUNTIME_TYPES) {
-			try {
-				await this.detectSystem(type);
-			} catch (err) {
-				log.warn(`detect system ${type} failed`, err);
-			}
-			try {
-				// 启动只走零网络的 vendor 归档解压;下载是面板触发的次要路径(见 reinstall),
-				// 不在启动阻塞,避免无内置 vendor 的开发态/异常环境卡在 180s 超时。
-				if (!this.isReady(type)) {
-					await this.seedFromVendor(type);
-				}
-				if (this.isReady(type)) {
-					this.recordManaged(type);
-					await this.ensureNpm(type);
-					await this.ensurePip(type);
-				} else {
-					delete this.data.binaries[type];
-					log.warn(`${type} not ready (vendor absent); deferring to panel-driven download`);
-				}
-			} catch (err) {
-				log.error(`ensure ${type} failed`, err);
-			}
-		}
-		this.saveRegistry();
+	private async detectSystemSafe(type: RuntimeType): Promise<void> {
 		try {
-			this.git.detect();
+			await this.detectSystem(type);
+		} catch (err) {
+			log.warn(`detect system ${type} failed`, err);
+		}
+	}
+
+	private async ensureManagedRuntime(type: RuntimeType): Promise<void> {
+		try {
+			// 启动只走零网络的 vendor 归档解压;下载是面板触发的次要路径(见 reinstall),
+			// 不在启动阻塞,避免无内置 vendor 的开发态/异常环境卡在 180s 超时。
+			if (!this.isReady(type)) {
+				await this.seedFromVendor(type);
+			}
+			if (this.isReady(type)) {
+				this.recordManaged(type);
+				await this.ensureNpm(type);
+				await this.ensurePip(type);
+			} else {
+				delete this.data.binaries[type];
+				log.warn(`${type} not ready (vendor absent); deferring to panel-driven download`);
+			}
+		} catch (err) {
+			log.error(`ensure ${type} failed`, err);
+		}
+	}
+
+	private async detectGitSafe(): Promise<void> {
+		try {
+			await this.git.detect();
 		} catch (err) {
 			log.warn("detect git failed", err);
 		}
 	}
 
+	/** 探测系统 + 首启 seed(失败回退下载)。不抛错:任一运行时失败不阻断启动。 */
+	async initialize(): Promise<void> {
+		this.loadRegistry();
+		await Promise.all([
+			...RUNTIME_TYPES.flatMap((type) => [this.detectSystemSafe(type), this.ensureManagedRuntime(type)]),
+			this.detectGitSafe(),
+		]);
+		this.saveRegistry();
+	}
+
 	/**
-	 * 把托管运行时注入全局 process.env。一处生效:桌面 in-process
+	 * 把托管运行时注入全局 process.env（设计记录 0011 / A1）。一处生效:桌面 in-process
 	 * bash 经 getShellEnv() spread、IM sidecar 继承 main env → coding-agent → bash。
 	 * 幂等:重复调用安全。即使运行时未就绪也安全(前置不存在目录无害)。
 	 */
 	applyEnv(): void {
+		const nodeReady = this.isReady("node");
+		const pythonReady = this.isReady("python");
+
 		const dirs: string[] = process.platform === "win32" ? [npmGlobalBinDir()] : [];
-		for (const type of RUNTIME_TYPES) {
-			if (this.isReady(type)) dirs.push(...binDirsFor(type));
-		}
+		if (nodeReady) dirs.push(...binDirsFor("node"));
+		if (pythonReady) dirs.push(...binDirsFor("python"));
 		if (process.platform !== "win32") dirs.push(npmGlobalBinDir());
 
 		const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === "path") ?? "PATH";
@@ -649,7 +695,7 @@ export class RuntimeManager {
 		const merged = [...dirs.filter((d) => !existing.includes(d)), ...existing];
 		process.env[pathKey] = merged.join(delimiter);
 
-		if (process.platform === "win32" && this.isReady("node")) {
+		if (process.platform === "win32" && nodeReady) {
 			try {
 				this.writeNpmConfig();
 				void this.writeNpmShimScripts().catch((err) => log.warn("npm shim generation failed", err));
@@ -662,7 +708,7 @@ export class RuntimeManager {
 		process.env.npm_config_registry = RUNTIME_MANIFEST.mirrors.npmRegistry;
 		process.env.npm_config_prefix = npmGlobalPrefixDir();
 		process.env.npm_config_cache = npmCacheDir();
-		if (process.platform === "win32" && this.isReady("python")) {
+		if (process.platform === "win32" && pythonReady) {
 			this.writePipConfig();
 			process.env.PIP_CONFIG_FILE = this.pipConfigPath();
 			process.env.ASTRAVIA_MANAGED_PYTHON_SITE_PACKAGES = this.pythonSitePackagesDir();
@@ -674,9 +720,9 @@ export class RuntimeManager {
 
 		// 确保 npm 全局前缀目录存在,否则首个 `npm i -g` 会因 prefix 不存在报错。
 		try {
-			mkdirSync(npmGlobalBinDir(), { recursive: true });
-			mkdirSync(npmCacheDir(), { recursive: true });
-			mkdirSync(pipCacheDir(), { recursive: true });
+			ensureDirIfMissingSync(npmGlobalBinDir());
+			ensureDirIfMissingSync(npmCacheDir());
+			ensureDirIfMissingSync(pipCacheDir());
 		} catch {
 			// best-effort
 		}
@@ -684,8 +730,8 @@ export class RuntimeManager {
 		this.git.applyEnv();
 
 		log.info("runtime env applied", {
-			node: this.isReady("node"),
-			python: this.isReady("python"),
+			node: nodeReady,
+			python: pythonReady,
 			npmRegistry: RUNTIME_MANIFEST.mirrors.npmRegistry,
 		});
 	}
@@ -706,11 +752,11 @@ export class RuntimeManager {
 		};
 	}
 
-	getStatus(): RuntimesStatus {
+	async getStatus(): Promise<RuntimesStatus> {
 		return {
 			node: this.statusFor("node"),
 			python: this.statusFor("python"),
-			git: this.git.getStatus(),
+			git: await this.git.getStatus(),
 			mirrors: {
 				npmRegistry: RUNTIME_MANIFEST.mirrors.npmRegistry,
 				pipIndexUrl: RUNTIME_MANIFEST.mirrors.pipIndexUrl,
@@ -729,7 +775,7 @@ export class RuntimeManager {
 	async reinstall(type: RuntimeType): Promise<RuntimeStatus> {
 		const target = installDir(type);
 		const seed = async (): Promise<void> => {
-			rmSync(join(target, ".vendor-version"), { force: true });
+			await rm(join(target, ".vendor-version"), { force: true });
 			const seeded = await this.seedFromVendor(type);
 			if (!seeded) await this.download(type);
 		};
@@ -757,10 +803,9 @@ export class RuntimeManager {
 
 	/** 面板「重新探测系统运行时」。 */
 	async redetect(): Promise<RuntimesStatus> {
-		for (const type of RUNTIME_TYPES) await this.detectSystem(type);
+		await Promise.all([...RUNTIME_TYPES.map((type) => this.detectSystemSafe(type)), this.detectGitSafe()]);
 		this.saveRegistry();
-		this.git.detect();
-		return this.getStatus();
+		return await this.getStatus();
 	}
 
 	/** 插件调用 git 前的宿主检查，见 GitToolManager.shouldBlockGitCommand。 */

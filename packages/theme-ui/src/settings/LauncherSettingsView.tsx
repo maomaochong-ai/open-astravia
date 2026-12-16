@@ -176,7 +176,10 @@ function LauncherPreview({
 	return (
 		<div aria-hidden="true" inert className="relative flex w-full select-none justify-center [&_*]:animate-none!">
 			<LayoutGroup id="launcher-settings-preview">
-				<div className={cn("relative w-full max-w-[460px] overflow-hidden rounded-2xl", GLASS_PANEL_CLASS)}>
+				<div
+					data-slot="splash-panel"
+					className={cn("relative w-full max-w-[460px] overflow-hidden rounded-2xl", GLASS_PANEL_CLASS)}
+				>
 					<SplashInputHeader
 						icon="icon-[solar--magnifer-linear]"
 						label={labels.title}
@@ -250,18 +253,39 @@ function LauncherPreview({
 	);
 }
 
+/** 色斑柔边用径向渐变绘制，不用 filter: blur——大半径模糊在 Windows 上会强制整块离屏光栅化并拖慢设置页滚动。 */
+const LIQUID_BLOB_GRADIENT =
+	"radial-gradient(closest-side, color-mix(in srgb, currentColor 55%, transparent) 0%, transparent 100%)";
+const LIQUID_SOFT_BLOB_GRADIENT =
+	"radial-gradient(closest-side, color-mix(in srgb, currentColor 38%, transparent) 0%, transparent 100%)";
+
 /**
- * 液态渐变底：几团互相交叠的模糊色斑，给玻璃面板一个有颜色起伏的背景，模糊与饱和度增强才看得出来。
+ * 液态渐变底：几团互相交叠的柔和色斑，给玻璃面板一个有颜色起伏的背景。
  * 只用主题色与语义白名单里的 emerald / amber；静止不动。深色下整体压一档，避免色斑透过玻璃发刺。
  */
 function LiquidBackdrop(): JSX.Element {
 	return (
 		<div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-muted/40 dark:opacity-80">
-			<span className="absolute -top-20 -left-12 h-64 w-64 rounded-full bg-primary/60 blur-3xl" />
-			<span className="absolute top-10 -right-16 h-56 w-72 rounded-full bg-emerald-500/40 blur-3xl" />
-			<span className="absolute -bottom-24 left-1/4 h-60 w-80 rounded-full bg-amber-500/40 blur-3xl" />
-			<span className="absolute right-1/4 bottom-6 h-36 w-36 rounded-full bg-primary/40 blur-2xl" />
-			<span className="absolute top-1/3 left-1/3 h-28 w-40 rounded-full bg-emerald-500/30 blur-2xl" />
+			<span
+				className="absolute -top-32 -left-24 h-96 w-96 text-primary"
+				style={{ backgroundImage: LIQUID_BLOB_GRADIENT }}
+			/>
+			<span
+				className="absolute -top-4 -right-28 h-80 w-[26rem] text-emerald-500"
+				style={{ backgroundImage: LIQUID_SOFT_BLOB_GRADIENT }}
+			/>
+			<span
+				className="absolute -bottom-36 left-[18%] h-96 w-[28rem] text-amber-500"
+				style={{ backgroundImage: LIQUID_SOFT_BLOB_GRADIENT }}
+			/>
+			<span
+				className="absolute right-[18%] -bottom-8 h-64 w-64 text-primary"
+				style={{ backgroundImage: LIQUID_SOFT_BLOB_GRADIENT }}
+			/>
+			<span
+				className="absolute top-1/4 left-1/4 h-56 w-72 text-emerald-500"
+				style={{ backgroundImage: LIQUID_SOFT_BLOB_GRADIENT }}
+			/>
 		</div>
 	);
 }

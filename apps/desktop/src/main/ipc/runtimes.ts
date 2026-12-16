@@ -1,7 +1,8 @@
-import { detectShellCandidates, type ShellCandidate } from "@astravia/runtime-node/coding";
+import { probeShellPaths, type ShellCandidate } from "@astravia/runtime-node/coding";
 import { ipcMain } from "electron";
 import { readAgentSettingsDocument, updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
+import { detectShellCandidatePathsAsync } from "../runtimes/shell-candidates.js";
 import type { RuntimeType } from "../runtimes/types.js";
 
 export const RUNTIMES_CHANNELS = {
@@ -10,6 +11,7 @@ export const RUNTIMES_CHANNELS = {
 	REDETECT: "astravia:runtimes:redetect",
 	INSTALL_GIT: "astravia:runtimes:install-git",
 	LIST_SHELL_CANDIDATES: "astravia:runtimes:list-shell-candidates",
+	PROBE_SHELL_VERSIONS: "astravia:runtimes:probe-shell-versions",
 	GET_SHELL_PATH: "astravia:runtimes:get-shell-path",
 	SET_SHELL_PATH: "astravia:runtimes:set-shell-path",
 } as const;
@@ -35,7 +37,7 @@ function writeShellPath(path: string | null): void {
 }
 
 export function registerRuntimesIpc(): () => void {
-	ipcMain.handle(RUNTIMES_CHANNELS.GET_STATUS, () => {
+	ipcMain.handle(RUNTIMES_CHANNELS.GET_STATUS, async () => {
 		return getRuntimeManager().getStatus();
 	});
 
@@ -46,16 +48,25 @@ export function registerRuntimesIpc(): () => void {
 		return getRuntimeManager().reinstall(type as RuntimeType);
 	});
 
-	ipcMain.handle(RUNTIMES_CHANNELS.REDETECT, () => {
+	ipcMain.handle(RUNTIMES_CHANNELS.REDETECT, async () => {
 		return getRuntimeManager().redetect();
 	});
 
-	ipcMain.handle(RUNTIMES_CHANNELS.INSTALL_GIT, () => {
+	ipcMain.handle(RUNTIMES_CHANNELS.INSTALL_GIT, async () => {
 		return getRuntimeManager().installGit();
 	});
 
-	ipcMain.handle(RUNTIMES_CHANNELS.LIST_SHELL_CANDIDATES, (): ShellCandidate[] => {
-		return detectShellCandidates();
+	// 两段式：这里异步并发返回候选（并发异步 `where`/`which`，不阻塞主进程），
+	// 版本号走 PROBE_SHELL_VERSIONS 异步补。
+	ipcMain.handle(RUNTIMES_CHANNELS.LIST_SHELL_CANDIDATES, async (): Promise<ShellCandidate[]> => {
+		return detectShellCandidatePathsAsync();
+	});
+
+	ipcMain.handle(RUNTIMES_CHANNELS.PROBE_SHELL_VERSIONS, async (_event, paths: unknown) => {
+		if (!Array.isArray(paths) || paths.some((path) => typeof path !== "string")) {
+			throw new Error("invalid shell paths");
+		}
+		return probeShellPaths(paths as string[]);
 	});
 
 	ipcMain.handle(RUNTIMES_CHANNELS.GET_SHELL_PATH, () => readShellPath());

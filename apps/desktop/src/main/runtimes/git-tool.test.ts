@@ -29,6 +29,8 @@ function world(platform: NodeJS.Platform, pathValue: string): FakeWorld {
 	const commands = new Map<string, CommandResult>();
 	const shaByUrl = new Map<string, string>();
 	let lastUrl = "";
+	const runSync = (command: string, args: readonly string[]): CommandResult =>
+		commands.get([command, ...args].join(" ")) ?? { status: 1, stdout: "", stderr: "missing" };
 	const fake: FakeWorld = {
 		files,
 		downloads,
@@ -39,8 +41,8 @@ function world(platform: NodeJS.Platform, pathValue: string): FakeWorld {
 			platform,
 			env: { PATH: pathValue },
 			exists: (path) => files.has(path),
-			run: (command, args) =>
-				commands.get([command, ...args].join(" ")) ?? { status: 1, stdout: "", stderr: "missing" },
+			run: async (command, args) => runSync(command, args),
+			runSync,
 			readOsRelease: () => "ID=ubuntu",
 			launchXcodeInstaller: () => {
 				fake.installerLaunches += 1;
@@ -75,7 +77,7 @@ describe("GitToolManager on Windows", () => {
 		const w = world("win32", "C:\\Windows\\System32");
 		const manager = new GitToolManager(w.deps);
 
-		expect(manager.getStatus()).toEqual({
+		await expect(manager.getStatus()).resolves.toEqual({
 			available: false,
 			install: { kind: "managed-download", version: "2.55.0.5" },
 		});
@@ -97,7 +99,7 @@ describe("GitToolManager on Windows", () => {
 		expect(w.deps.env.PATH).toBe(["C:\\Windows\\System32", MANAGED_BIN].join(delimiter));
 	});
 
-	it("prefers a system git installed later over the managed copy", () => {
+	it("prefers a system git installed later over the managed copy", async () => {
 		const w = world("win32", "C:\\Program Files\\Git\\cmd");
 		w.files.add(MANAGED_EXE);
 		w.files.add("C:\\Program Files\\Git\\cmd\\git.exe");
@@ -107,11 +109,28 @@ describe("GitToolManager on Windows", () => {
 			stderr: "",
 		});
 
-		expect(new GitToolManager(w.deps).detect()).toMatchObject({
+		await expect(new GitToolManager(w.deps).detect()).resolves.toMatchObject({
 			available: true,
 			source: "system",
 			version: "2.56.0",
 		});
+	});
+
+	it("coalesces concurrent getStatus probes while initial detection is in flight", async () => {
+		const w = world("win32", "C:\\Program Files\\Git\\cmd");
+		w.files.add("C:\\Program Files\\Git\\cmd\\git.exe");
+		let runCount = 0;
+		w.deps.run = async () => {
+			runCount += 1;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			return { status: 0, stdout: "git version 2.56.0.windows.1\n", stderr: "" };
+		};
+		const manager = new GitToolManager(w.deps);
+
+		const [first, second] = await Promise.all([manager.getStatus(), manager.getStatus()]);
+		expect(runCount).toBe(1);
+		expect(first).toEqual(second);
+		expect(first).toMatchObject({ available: true, source: "system", version: "2.56.0" });
 	});
 
 	it("leaves PATH untouched when every source fails", async () => {
@@ -121,7 +140,7 @@ describe("GitToolManager on Windows", () => {
 
 		await expect(manager.install()).rejects.toThrow("HTTP 404");
 		expect(w.deps.env.PATH).toBe("C:\\Windows");
-		expect(manager.getStatus().available).toBe(false);
+		await expect(manager.getStatus()).resolves.toMatchObject({ available: false });
 	});
 });
 
@@ -142,7 +161,11 @@ describe("GitToolManager on macOS", () => {
 		w.commands.set("/usr/bin/git --version", { status: 0, stdout: "git version 2.39.5 (Apple Git-154)", stderr: "" });
 
 		expect(manager.shouldBlockGitCommand()).toBe(false);
-		expect(manager.getStatus()).toMatchObject({ available: true, source: "system", version: "2.39.5" });
+		await expect(manager.getStatus()).resolves.toMatchObject({
+			available: true,
+			source: "system",
+			version: "2.39.5",
+		});
 	});
 });
 
@@ -151,7 +174,9 @@ describe("GitToolManager on Linux", () => {
 		const w = world("linux", "/usr/bin");
 		const manager = new GitToolManager(w.deps);
 
-		expect(manager.getStatus().install).toEqual({ kind: "package-manager", command: "sudo apt install git" });
+		await expect(manager.getStatus()).resolves.toMatchObject({
+			install: { kind: "package-manager", command: "sudo apt install git" },
+		});
 		expect(manager.shouldBlockGitCommand()).toBe(false);
 		await expect(manager.install()).rejects.toThrow("not supported");
 	});

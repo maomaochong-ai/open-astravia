@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 
 const DEFAULT_TIMEOUT_MS = 180_000;
 
@@ -9,7 +9,7 @@ export async function downloadToFile(url: string, dest: string, timeoutMs = DEFA
 	try {
 		const res = await fetch(url, { signal: controller.signal, redirect: "follow" });
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+		await writeFile(dest, Buffer.from(await res.arrayBuffer()));
 	} finally {
 		clearTimeout(timer);
 	}

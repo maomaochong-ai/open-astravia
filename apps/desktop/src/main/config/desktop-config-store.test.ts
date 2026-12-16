@@ -360,3 +360,63 @@ describe("sessionAssistance 偏好", () => {
 		expect((await store.readDesktopConfig()).sessionAssistance).toEqual({ title: { modelKey: "provider/cheap" } });
 	});
 });
+
+describe("WSL host persistence", () => {
+	it("WSL 条目读回来还是 WSL，不会变成一台叫 Ubuntu 的 ssh 主机", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		const wsl = { kind: "wsl" as const, id: "w1", label: "Ubuntu", target: "Ubuntu", source: "manual" as const };
+		await store.writeSshHosts([wsl]);
+
+		expect(store.readConfigSync().sshHosts).toEqual([wsl]);
+		expect((await store.readDesktopConfig()).sshHosts).toEqual([wsl]);
+	});
+
+	it("手工编辑出来的 WSL 条目不会连 ssh 专有字段一起读回来", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		await writeFile(
+			join(process.env[ASTRAVIA_HOME_ENV] ?? "", "ssh-hosts.json"),
+			JSON.stringify({
+				version: 1,
+				hosts: [
+					{
+						kind: "wsl",
+						id: "w1",
+						label: "Ubuntu",
+						target: "Ubuntu",
+						source: "manual",
+						port: 2222,
+						identityFile: "~/.ssh/id_ed25519",
+						authMethod: "password",
+					},
+				],
+			}),
+			"utf8",
+		);
+
+		expect(store.readConfigSync().sshHosts).toEqual([
+			{ kind: "wsl", id: "w1", label: "Ubuntu", target: "Ubuntu", source: "manual" },
+		]);
+	});
+});
+
+describe("readConfigSync mtime 缓存与一致性", () => {
+	it("连续读取隔离调用方修改，写回与外部覆盖时立即失效", async () => {
+		const store = await loadStoreWithConfig({ projects: [{ path: "/a" }], debugMode: false });
+		const first = store.readConfigSync();
+		expect(first.debugMode).toBe(false);
+		expect(first.projects).toEqual([{ path: "/a" }]);
+
+		first.projects.push({ path: "/mutated" });
+		expect(store.readConfigSync().projects).toEqual([{ path: "/a" }]);
+
+		await store.updateDesktopConfig((current) => ({ ...current, debugMode: true }));
+		expect(store.readConfigSync().debugMode).toBe(true);
+
+		await store.overwriteDisk({ projects: [{ path: "/b" }], debugMode: false });
+		expect(store.readConfigSync()).toMatchObject({ projects: [{ path: "/b" }], debugMode: false });
+
+		const host = { id: "h-cache", label: "Build", target: "build-cache", source: "manual" as const };
+		await store.writeSshHosts([host]);
+		expect(store.readConfigSync().sshHosts).toEqual([host]);
+	});
+});

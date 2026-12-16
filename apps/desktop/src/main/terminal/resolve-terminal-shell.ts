@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { classifyNodeShell, findExecutableOnPath } from "@astravia/runtime-node/coding";
+import { classifyNodeShell, findExecutableOnPath, findExecutableOnPathAsync } from "@astravia/runtime-node/coding";
 
 /**
  * 交互式终端的 shell 选择。
@@ -88,6 +88,32 @@ export function resolveTerminalShell(options: ResolveTerminalShellOptions = {}):
 	const fallback = POSIX_FALLBACKS.find((candidate) => fileExists(candidate));
 	// 兜底的 `/bin/sh` 一定是 POSIX，直接给 `-l`：这里不能再走分类，它不在候选名单里也不该报错。
 	return { file: fallback ?? "/bin/sh", args: ["-l"] };
+}
+
+/**
+ * {@link resolveTerminalShell} 的异步版，给「用户点了新建终端」这条路径用。
+ *
+ * 判定逻辑完全一致——它只把 Windows 上的两次 PATH 查找改成并行异步，再交给同步版做决定。
+ * 那两次 `where` 实测各约 100ms，同步跑就会让主进程在这段时间里无法响应窗口与其它 IPC，
+ * 而打开终端本来就是一次异步操作，没有理由为此卡住整个应用。
+ */
+export async function resolveTerminalShellAsync(
+	options: ResolveTerminalShellOptions = {},
+): Promise<TerminalShellInvocation> {
+	const platform = options.platform ?? process.platform;
+	// 自定义路径与 POSIX 都不查 PATH，直接复用同步版。
+	if (options.customShellPath || platform !== "win32" || options.findExecutable) {
+		return resolveTerminalShell(options);
+	}
+	const [pwsh, powershell] = await Promise.all([
+		findExecutableOnPathAsync("pwsh.exe", platform),
+		findExecutableOnPathAsync("powershell.exe", platform),
+	]);
+	const resolved = new Map<string, string | undefined>([
+		["pwsh.exe", pwsh],
+		["powershell.exe", powershell],
+	]);
+	return resolveTerminalShell({ ...options, findExecutable: (command) => resolved.get(command) });
 }
 
 /** Astravia 内部用的变量不该漏进用户终端，否则子进程行为会跟着宿主跑偏。 */

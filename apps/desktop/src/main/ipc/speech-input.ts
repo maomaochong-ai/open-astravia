@@ -4,7 +4,14 @@ import { SpeechInputService } from "../speech-input/speech-input-service.js";
 
 const MAX_AUDIO_SAMPLES_PER_MESSAGE = 32_000;
 
-export function registerSpeechInputIpc(webContents: WebContents): () => void {
+export interface SpeechInputIpcHandle {
+	teardown(): void;
+	/** 供主进程在首屏内容绘制完成后按需延迟预热识别宿主，不阻塞冷启动。 */
+	preload(): Promise<void>;
+}
+
+export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpcHandle {
+	let disposed = false;
 	const service = new SpeechInputService({
 		sendEvent: (event) => {
 			if (!webContents.isDestroyed()) webContents.send(SPEECH_INPUT_CHANNELS.EVENT, event);
@@ -46,16 +53,20 @@ export function registerSpeechInputIpc(webContents: WebContents): () => void {
 		return typeof sessionId === "string" ? service.cancel(sessionId) : undefined;
 	});
 
-	// IPC 注册后立即预热模型；首次点击语音输入时宿主通常已经完成初始化。
-	void service.preload();
-
-	return () => {
-		service.dispose();
-		ipcMain.removeListener(SPEECH_INPUT_CHANNELS.AUDIO, handleAudio);
-		for (const channel of Object.values(SPEECH_INPUT_CHANNELS)) {
-			if (channel !== SPEECH_INPUT_CHANNELS.AUDIO && channel !== SPEECH_INPUT_CHANNELS.EVENT) {
-				ipcMain.removeHandler(channel);
+	return {
+		preload: async () => {
+			if (disposed || webContents.isDestroyed()) return;
+			await service.preload();
+		},
+		teardown: () => {
+			disposed = true;
+			service.dispose();
+			ipcMain.removeListener(SPEECH_INPUT_CHANNELS.AUDIO, handleAudio);
+			for (const channel of Object.values(SPEECH_INPUT_CHANNELS)) {
+				if (channel !== SPEECH_INPUT_CHANNELS.AUDIO && channel !== SPEECH_INPUT_CHANNELS.EVENT) {
+					ipcMain.removeHandler(channel);
+				}
 			}
-		}
+		},
 	};
 }

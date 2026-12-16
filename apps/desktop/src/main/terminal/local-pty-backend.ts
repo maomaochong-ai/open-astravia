@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import type * as NodePty from "@lydell/node-pty";
 import { getAppLogger } from "../logger.js";
-import { createTerminalEnvironment, resolveTerminalShell } from "./resolve-terminal-shell.js";
+import { createTerminalEnvironment, resolveTerminalShellAsync } from "./resolve-terminal-shell.js";
 import type {
 	OpenTerminalBackendOptions,
 	TerminalBackend,
@@ -165,7 +165,7 @@ export function spawnLocalPty(options: SpawnLocalPtyOptions): TerminalBackend {
 export function createLocalPtyBackendFactory(): TerminalBackendFactory {
 	return {
 		async open(options: OpenTerminalBackendOptions): Promise<TerminalBackend> {
-			const shell = resolveTerminalShell({ customShellPath: options.shellPath });
+			const shell = await resolveTerminalShellAsync({ customShellPath: options.shellPath });
 			return spawnLocalPty({
 				file: shell.file,
 				args: shell.args,

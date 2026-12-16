@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import electronLog from "electron-log/main";
 import { formatErrorChain, formatErrorChainJSON } from "./logger/format-error-chain.js";
-import { enforceRetention } from "./logger/log-retention.js";
+import { enforceRetention, enforceRetentionAsync } from "./logger/log-retention.js";
 import { logRingBuffer, type RingEntry } from "./logger/log-ring-buffer.js";
 import { detectProcessRole, roleFileSuffix } from "./logger/process-role.js";
 
@@ -18,7 +18,39 @@ const APP_LOG_MAX_ARCHIVE_COUNT = 50;
 const APP_LOG_MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 const APP_LOG_ROTATION_FALLBACK_SIZE = 256 * 1024;
 const APP_LOG_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const APP_LOG_INITIAL_CLEANUP_DELAY_MS = 5_000;
 const APP_LOG_TIME_ZONE = "Asia/Shanghai";
+
+// 缓存 Intl.DateTimeFormat 实例，避免每条日志重复构造 3 次带 ICU 时区解析的 formatter。
+const CHINA_LOG_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
+	fractionalSecondDigits: 3,
+	hourCycle: "h23",
+	timeZone: APP_LOG_TIME_ZONE,
+});
+
+const CHINA_FILE_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
+	hourCycle: "h23",
+	timeZone: APP_LOG_TIME_ZONE,
+});
+
+const CHINA_DATE_KEY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	timeZone: APP_LOG_TIME_ZONE,
+});
 const APP_LOG_DIR = join(getAstraviaHomePath(), "desktop-app", "logs");
 const APP_LOG_TYPES: readonly AppLogType[] = ["main", "render", "im"];
 const FILE_SUFFIX = roleFileSuffix(detectProcessRole());
@@ -32,6 +64,7 @@ const SHOULD_MIRROR_LOGS_TO_CONSOLE =
 let appLoggingConfigured = false;
 let consolePatched = false;
 let inLoggerWrite = false;
+let logInitialCleanupTimer: NodeJS.Timeout | undefined;
 let logCleanupTimer: NodeJS.Timeout | undefined;
 
 type AppLogger = ReturnType<typeof electronLog.scope>;
@@ -52,7 +85,7 @@ export function configureAppLogging(): void {
 	}
 
 	archiveLegacyMainLog();
-	cleanupAllLogDirectories();
+	scheduleInitialLogCleanup();
 	startLogCleanupTimer();
 }
 
@@ -225,16 +258,36 @@ function getLogger(type: AppLogType): ElectronLogger {
 	return logger;
 }
 
+function scheduleInitialLogCleanup(): void {
+	if (logInitialCleanupTimer !== undefined) return;
+	// 避开模块顶层导入 / app.whenReady() 冷启动关键路径上的同步 readdirSync/statSync 风暴。
+	logInitialCleanupTimer = setTimeout(() => {
+		logInitialCleanupTimer = undefined;
+		void cleanupAllLogDirectoriesAsync();
+	}, APP_LOG_INITIAL_CLEANUP_DELAY_MS);
+	logInitialCleanupTimer.unref?.();
+}
+
 function startLogCleanupTimer(): void {
 	if (logCleanupTimer !== undefined) return;
-	logCleanupTimer = setInterval(cleanupAllLogDirectories, APP_LOG_CLEANUP_INTERVAL_MS);
+	logCleanupTimer = setInterval(() => {
+		void cleanupAllLogDirectoriesAsync();
+	}, APP_LOG_CLEANUP_INTERVAL_MS);
 	logCleanupTimer.unref?.();
 }
 
-function cleanupAllLogDirectories(): void {
-	for (const type of APP_LOG_TYPES) {
-		enforceLogRetention(join(APP_LOG_DIR, type));
-	}
+async function cleanupAllLogDirectoriesAsync(): Promise<void> {
+	const currentDateKey = formatChinaDateKey(new Date());
+	await Promise.all(
+		APP_LOG_TYPES.map((type) =>
+			enforceRetentionAsync(join(APP_LOG_DIR, type), {
+				retentionDays: APP_LOG_RETENTION_DAYS,
+				maxTotalBytes: APP_LOG_MAX_TOTAL_BYTES,
+				maxArchiveCount: APP_LOG_MAX_ARCHIVE_COUNT,
+				currentDateKey,
+			}),
+		),
+	);
 }
 
 // 保留策略入口：当日活跃文件（本进程后缀）永不删，归档由日期 + 数量 + 字节三重上限回收。
@@ -296,68 +349,52 @@ function getAvailableArchivePath(dir: string, name: string, ext: string, reason:
 }
 
 function formatChinaLogTimestamp(date: Date): string {
-	return `${formatInChinaTimeZone(date, {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		fractionalSecondDigits: 3,
-		hourCycle: "h23",
-	}).replace(" ", "T")}+08:00`;
+	return `${formatWithCachedFormatter(CHINA_LOG_TIMESTAMP_FORMATTER, date, true).replace(" ", "T")}+08:00`;
 }
 
 function formatChinaFileTimestamp(date: Date): string {
-	return `${formatInChinaTimeZone(date, {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		hourCycle: "h23",
-	}).replace(" ", "T")}+0800`;
+	return `${formatWithCachedFormatter(CHINA_FILE_TIMESTAMP_FORMATTER, date, true).replace(" ", "T")}+0800`;
 }
 
 function formatChinaDateKey(date: Date): string {
-	return formatInChinaTimeZone(date, {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	});
+	return formatWithCachedFormatter(CHINA_DATE_KEY_FORMATTER, date, false);
 }
 
-/**
- * 中国时区格式化器缓存。
- *
- * 构造 `Intl.DateTimeFormat` 要解析 locale 与时区规则，比格式化本身贵一个量级；
- * 探针风暴期间每秒都有几十条日志，每条都要时间戳和日期键，现构造会把这笔开销
- * 直接加在已经卡住的主线程上。这里按参数形状缓存，总共只有三种。
- */
-const chinaTimeZoneFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function getChinaTimeZoneFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-	const key = `${options.hour === undefined ? "date" : "datetime"}:${options.fractionalSecondDigits ?? ""}`;
-	const cached = chinaTimeZoneFormatters.get(key);
-	if (cached) return cached;
-	const formatter = new Intl.DateTimeFormat("en-CA", { ...options, timeZone: APP_LOG_TIME_ZONE });
-	chinaTimeZoneFormatters.set(key, formatter);
-	return formatter;
-}
-
-function formatInChinaTimeZone(date: Date, options: Intl.DateTimeFormatOptions): string {
-	const parts = getChinaTimeZoneFormatter(options).formatToParts(date);
-	const values = new Map(parts.map((part) => [part.type, part.value]));
-	const year = values.get("year") ?? "0000";
-	const month = values.get("month") ?? "00";
-	const day = values.get("day") ?? "00";
-	if (options.hour === undefined) {
+function formatWithCachedFormatter(formatter: Intl.DateTimeFormat, date: Date, includeTime: boolean): string {
+	let year = "0000";
+	let month = "00";
+	let day = "00";
+	let hour = "00";
+	let minute = "00";
+	let second = "00";
+	let millisecond = "";
+	for (const part of formatter.formatToParts(date)) {
+		switch (part.type) {
+			case "year":
+				year = part.value;
+				break;
+			case "month":
+				month = part.value;
+				break;
+			case "day":
+				day = part.value;
+				break;
+			case "hour":
+				hour = part.value;
+				break;
+			case "minute":
+				minute = part.value;
+				break;
+			case "second":
+				second = part.value;
+				break;
+			case "fractionalSecond":
+				millisecond = part.value;
+				break;
+		}
+	}
+	if (!includeTime) {
 		return `${year}-${month}-${day}`;
 	}
-	const hour = values.get("hour") ?? "00";
-	const minute = values.get("minute") ?? "00";
-	const second = values.get("second") ?? "00";
-	const millisecond = values.get("fractionalSecond") ?? "";
 	return `${year}-${month}-${day} ${hour}:${minute}:${second}${millisecond ? `.${millisecond}` : ""}`;
 }

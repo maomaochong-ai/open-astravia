@@ -4,7 +4,7 @@ import { INPUT_FILL_CLASS, Input, Switch } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
 import { IMAGE_CUSTOM_PRESET, type ImageNumericPreset, imageNumericPresets } from "./image-numeric-presets";
 import type { RuntimeConfigurationFieldModel, RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
-import { SETTINGS_SECTION } from "../registry";
+import { SETTINGS_SECTION, type SettingsSectionRegistration } from "../registry";
 
 function RuntimeConfigurationControl({
 	field,
@@ -149,16 +149,22 @@ function ImageNumericPresetControl({
 	);
 }
 
-/** 内置运行时配置分区，挂在 Agent 配置页下方。 */
-export function RuntimeConfigurationSections({ model }: { model: RuntimeConfigurationModel }): JSX.Element | null {
+/** 内置运行时配置分区，默认挂在 Agent 配置页下方；「实验性功能」页传入自己的 settingsSection。 */
+export function RuntimeConfigurationSections({
+	model,
+	settingsSection = SETTINGS_SECTION["agent-runtime"],
+}: {
+	model: RuntimeConfigurationModel;
+	settingsSection?: SettingsSectionRegistration;
+}): JSX.Element | null {
 	if (model.sections.length === 0) return null;
 	return (
 		<>
 			{model.sections.map((section) => (
-				<div key={section.configurationId} className="mt-6">
+				<div key={section.configurationId} className="mt-6 first:mt-0">
 					<SettingSection
 						title={section.title}
-						section={SETTINGS_SECTION["agent-runtime"]}
+						section={settingsSection}
 						description={section.description}
 					>
 						{section.fields.map((field) => (

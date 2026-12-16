@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -44,6 +44,18 @@ export interface ImageGenerationConfig {
 	imageToImageModelId?: string;
 }
 
+/** Agent 视频生成 Provider 偏好；按生成方式分别记录 providerId / modelId，空值表示自动选择。 */
+export interface VideoGenerationConfig {
+	textToVideoProviderId?: string;
+	textToVideoModelId?: string;
+	imageToVideoProviderId?: string;
+	imageToVideoModelId?: string;
+	referenceToVideoProviderId?: string;
+	referenceToVideoModelId?: string;
+	videoToVideoProviderId?: string;
+	videoToVideoModelId?: string;
+}
+
 export interface DesktopConfig {
 	schemaVersion: number;
 	projects: ProjectEntry[];
@@ -64,6 +76,7 @@ export interface DesktopConfig {
 	/** 应用代理（设置 → 通用设置 → 网络代理）。缺省不启用。 */
 	proxy?: DesktopProxyConfig;
 	imageGeneration?: ImageGenerationConfig;
+	videoGeneration?: VideoGenerationConfig;
 	knowledgeBase?: KnowledgeBaseConfig;
 	shortcuts?: ShortcutsConfig;
 	quickPanel?: QuickPanelConfig;
@@ -114,6 +127,8 @@ export interface RemoteControlDeviceRecord {
 	mobileIdentityKey?: string;
 	createdAt: number;
 	lastSeenAt?: number;
+	/** 最近一次通过设备状态告诉这部手机的中继地址；手机会跟着改，之后不必再到旧中继等它。 */
+	relayAnnounced?: string;
 }
 
 export interface RemoteControlPendingPairing {
@@ -188,6 +203,7 @@ const DEFAULT_CONFIG: DesktopConfig = {
 	experimental: { astraviaCli: true, agentSkills: true },
 	proxy: { ...DEFAULT_PROXY_CONFIG },
 	imageGeneration: {},
+	videoGeneration: {},
 	shortcuts: { bindings: {} },
 	quickPanel: { trigger: "none", postSendBehavior: "foreground" },
 	appshot: { enabled: false, gesture: "both-shift" },
@@ -302,16 +318,87 @@ export function normalizeImageGeneration(value: unknown): ImageGenerationConfig 
 	};
 }
 
+export function normalizeVideoGeneration(value: unknown): VideoGenerationConfig {
+	if (typeof value !== "object" || value === null) return {};
+	const input = value as Record<string, unknown>;
+	const text = (key: string): string | undefined => {
+		const candidate = input[key];
+		return typeof candidate === "string" && candidate.trim().length > 0 ? candidate : undefined;
+	};
+	return {
+		textToVideoProviderId: text("textToVideoProviderId"),
+		textToVideoModelId: text("textToVideoModelId"),
+		imageToVideoProviderId: text("imageToVideoProviderId"),
+		imageToVideoModelId: text("imageToVideoModelId"),
+		referenceToVideoProviderId: text("referenceToVideoProviderId"),
+		referenceToVideoModelId: text("referenceToVideoModelId"),
+		videoToVideoProviderId: text("videoToVideoProviderId"),
+		videoToVideoModelId: text("videoToVideoModelId"),
+	};
+}
+
+interface FileStatSignature {
+	readonly exists: boolean;
+	readonly mtimeNs: bigint;
+	readonly ctimeNs: bigint;
+	readonly size: bigint;
+	readonly ino: bigint;
+}
+
+interface ConfigSyncCacheEntry {
+	readonly configSig: FileStatSignature;
+	readonly sshHostsSig: FileStatSignature;
+	readonly value: DesktopConfig;
+}
+
+let readConfigSyncCache: ConfigSyncCacheEntry | null = null;
+
+function readFileStatSignature(path: string): FileStatSignature {
+	try {
+		const info = statSync(path, { bigint: true });
+		return {
+			exists: true,
+			mtimeNs: info.mtimeNs,
+			ctimeNs: info.ctimeNs,
+			size: info.size,
+			ino: info.ino,
+		};
+	} catch {
+		return {
+			exists: false,
+			mtimeNs: 0n,
+			ctimeNs: 0n,
+			size: 0n,
+			ino: 0n,
+		};
+	}
+}
+
+function sameFileStatSignature(left: FileStatSignature, right: FileStatSignature): boolean {
+	return (
+		left.exists === right.exists &&
+		left.mtimeNs === right.mtimeNs &&
+		left.ctimeNs === right.ctimeNs &&
+		left.size === right.size &&
+		left.ino === right.ino
+	);
+}
+
+function invalidateConfigSyncCache(): void {
+	readConfigSyncCache = null;
+}
+
 export function readDesktopConfig(): Promise<DesktopConfig> {
 	return enqueueDesktopConfigOperation(async () => {
 		try {
 			const raw: unknown = JSON.parse(await readFile(CONFIG_PATH, "utf8"));
 			const result = migrateDesktopConfig(raw);
-			readSshHostsSync(result.config.sshHosts);
+			const sshHosts = readSshHostsSync(result.config.sshHosts);
 			if (result.migrated) {
 				await atomicWriteJSONAsync(CONFIG_PATH, { ...result.config, sshHosts: undefined });
+				invalidateConfigSyncCache();
 			}
-			return parseDesktopConfig(result.config);
+			return parseDesktopConfig(result.config, sshHosts);
 		} catch {
 			return { ...DEFAULT_CONFIG };
 		}
@@ -354,9 +441,27 @@ export function readAppIconIdSync(): unknown {
 }
 
 export function readConfigSync(): DesktopConfig {
+	const configSig = readFileStatSignature(CONFIG_PATH);
+	const sshHostsSig = readFileStatSignature(SSH_HOSTS_PATH);
+	if (
+		readConfigSyncCache &&
+		sameFileStatSignature(readConfigSyncCache.configSig, configSig) &&
+		sameFileStatSignature(readConfigSyncCache.sshHostsSig, sshHostsSig)
+	) {
+		return structuredClone(readConfigSyncCache.value);
+	}
+	if (!configSig.exists) {
+		const fallback = { ...DEFAULT_CONFIG };
+		readConfigSyncCache = { configSig, sshHostsSig, value: structuredClone(fallback) };
+		return fallback;
+	}
 	try {
 		const raw = readFileSync(CONFIG_PATH, "utf8");
-		return migrateAndParseDesktopConfig(JSON.parse(raw));
+		const parsed = migrateAndParseDesktopConfig(JSON.parse(raw));
+		// 若读路径触发了 legacy sshHosts 迁出写盘，刷新 sshHosts 签名避免下次误判失配。
+		const nextSshHostsSig = readFileStatSignature(SSH_HOSTS_PATH);
+		readConfigSyncCache = { configSig, sshHostsSig: nextSshHostsSig, value: structuredClone(parsed) };
+		return parsed;
 	} catch {
 		return { ...DEFAULT_CONFIG };
 	}
@@ -364,8 +469,8 @@ export function readConfigSync(): DesktopConfig {
 
 function migrateAndParseDesktopConfig(value: unknown): DesktopConfig {
 	const result = migrateDesktopConfig(value);
-	readSshHostsSync(result.config.sshHosts);
-	return parseDesktopConfig(result.config);
+	const sshHosts = readSshHostsSync(result.config.sshHosts);
+	return parseDesktopConfig(result.config, sshHosts);
 }
 
 export type LinkOpenTarget = "builtin" | "system";
@@ -375,7 +480,7 @@ export function normalizeLinkOpenTarget(value: unknown): LinkOpenTarget {
 	return value === "system" ? "system" : "builtin";
 }
 
-function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
+function parseDesktopConfig(parsed: Record<string, unknown>, sshHosts: SshHost[] | undefined): DesktopConfig {
 	return {
 		schemaVersion:
 			typeof parsed.schemaVersion === "number" && Number.isInteger(parsed.schemaVersion)
@@ -405,6 +510,7 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		experimental: normalizeExperimental(parsed.experimental),
 		proxy: normalizeProxyConfig(parsed.proxy),
 		imageGeneration: normalizeImageGeneration(parsed.imageGeneration),
+		videoGeneration: normalizeVideoGeneration(parsed.videoGeneration),
 		knowledgeBase: normalizeKnowledgeBase(parsed.knowledgeBase),
 		// 两组偏好都可缺失；存坏的条目单条丢弃，不让整份配置回退到默认。
 		sessionAssistance: mergeSessionAssistancePreferences(undefined, parsed.sessionAssistance),
@@ -412,7 +518,7 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		quickPanel: normalizeQuickPanel(parsed.quickPanel),
 		appshot: normalizeAppshot(parsed.appshot),
 		remoteControl: normalizeRemoteControl(parsed.remoteControl),
-		sshHosts: readSshHostsSync(parsed.sshHosts),
+		sshHosts,
 	};
 }
 
@@ -435,6 +541,7 @@ function readSshHostsSync(legacy: unknown): SshHost[] | undefined {
 
 function writeSshHostsSync(hosts: readonly SshHost[]): void {
 	atomicWriteJSON(SSH_HOSTS_PATH, { version: 1, hosts });
+	invalidateConfigSyncCache();
 }
 
 /** SSH 主机列表的唯一写入口；调用方应是 SshHostService。 */
@@ -469,6 +576,7 @@ export function normalizeRemoteControl(value: unknown): DesktopConfig["remoteCon
 							typeof record.mobileIdentityKey === "string" ? record.mobileIdentityKey : undefined,
 						createdAt: typeof record.createdAt === "number" ? record.createdAt : 0,
 						lastSeenAt: typeof record.lastSeenAt === "number" ? record.lastSeenAt : undefined,
+						...(typeof record.relayAnnounced === "string" ? { relayAnnounced: record.relayAnnounced } : {}),
 					},
 				];
 			})
@@ -538,28 +646,30 @@ function normalizeSshHosts(value: unknown): SshHost[] | undefined {
 		const target = typeof input.target === "string" ? input.target.trim() : "";
 		if (id.length === 0 || target.length === 0) continue;
 		const port = typeof input.port === "number" && Number.isInteger(input.port) ? input.port : undefined;
+		const label = typeof input.label === "string" && input.label.trim().length > 0 ? input.label.trim() : target;
+		const source = input.source === "ssh-config" ? ("ssh-config" as const) : ("manual" as const);
 		// 密码登录时私钥路径没有意义：读盘路径与写入路径用同一条规则，否则旧配置里的残留会被带回来。
 		const usePassword = input.authMethod === "password";
-		// 本机 WSL 发行版（ADR-0169）：只有发行版名有意义，端口与认证字段一律丢弃。
-		const kind = input.kind === "wsl" ? ("wsl" as const) : undefined;
+		// `kind` 决定这条记录怎么连：`wsl` 走 `wsl.exe`，缺省的 `ssh` 走系统 ssh。丢了它，
+		// 本机发行版会变成「用 ssh 连一台名叫 Ubuntu 的主机」，报的是主机名解析失败。
+		// 与 normalizeSshHostInput 同义：wsl 条目上的 ssh 专有字段没有意义，不保留。
+		if (input.kind === "wsl") {
+			hosts.push({ kind: "wsl", id, label, target, source });
+			continue;
+		}
 		hosts.push({
-			...(kind ? { kind } : {}),
 			id,
-			label: typeof input.label === "string" && input.label.trim().length > 0 ? input.label.trim() : target,
+			label,
 			target,
-			...(kind
-				? { source: "manual" as const }
-				: {
-						...(port !== undefined && port > 0 && port <= 65535 ? { port } : {}),
-						...(!usePassword && typeof input.identityFile === "string" && input.identityFile.trim().length > 0
-							? { identityFile: input.identityFile.trim() }
-							: {}),
-						source: input.source === "ssh-config" ? ("ssh-config" as const) : ("manual" as const),
-						...(usePassword ? { authMethod: "password" as const } : {}),
-						...(typeof input.credentialRef === "string" && input.credentialRef.length > 0
-							? { credentialRef: input.credentialRef }
-							: {}),
-					}),
+			...(port !== undefined && port > 0 && port <= 65535 ? { port } : {}),
+			...(!usePassword && typeof input.identityFile === "string" && input.identityFile.trim().length > 0
+				? { identityFile: input.identityFile.trim() }
+				: {}),
+			source,
+			...(usePassword ? { authMethod: "password" as const } : {}),
+			...(typeof input.credentialRef === "string" && input.credentialRef.length > 0
+				? { credentialRef: input.credentialRef }
+				: {}),
 		});
 	}
 	return hosts;
@@ -593,8 +703,8 @@ export function updateDesktopConfig(update: DesktopConfigUpdater): Promise<Deskt
 		const raw = readRawConfigSync();
 		const migrated = migrateDesktopConfig(raw).config;
 		// 迁移没来得及发生时（文件由外部写入、本进程还没读过）先把旧字段迁出，再从这里删掉。
-		readSshHostsSync(migrated.sshHosts);
-		const current = parseDesktopConfig(migrated);
+		const sshHosts = readSshHostsSync(migrated.sshHosts);
+		const current = parseDesktopConfig(migrated, sshHosts);
 		const next = await update(current);
 		if (next === current) return current;
 		// sshHosts 由 writeSshHosts 独占：调用方手里的 DesktopConfig 只是只读投影，不能写回。
@@ -606,6 +716,7 @@ export function updateDesktopConfig(update: DesktopConfigUpdater): Promise<Deskt
 			notificationPreferences,
 			sshHosts: undefined,
 		});
+		invalidateConfigSyncCache();
 		return next;
 	});
 }
