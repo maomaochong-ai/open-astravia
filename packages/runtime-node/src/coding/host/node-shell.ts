@@ -185,6 +185,7 @@ export function createNodeShellEnvironment(
  * 所以缓存一分钟就能跟上安装。
  */
 const EXECUTABLE_LOOKUP_TTL_MS = 60_000;
+const EXECUTABLE_LOOKUP_CACHE_LIMIT = 256;
 const executableLookups = new Map<string, { path: string | undefined; expiresAt: number }>();
 
 export interface ExecutableLookupOptions {
@@ -194,26 +195,52 @@ export interface ExecutableLookupOptions {
 	readonly fileExists?: (path: string) => boolean;
 }
 
-export function findExecutableOnPath(command: string, options: ExecutableLookupOptions = {}): string | undefined {
+function currentPathEnv(env: NodeJS.ProcessEnv = process.env): string {
+	const key = Object.keys(env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+	return env[key] ?? "";
+}
+
+/**
+ * 在 PATH 上找一条命令的绝对路径。
+ *
+ * Windows 用 `where`、其余用 `which`：两条命令的搜索顺序与 `PATH` 语义都是系统自己的，
+ * 我们复刻一份必然与之漂移。交互式终端也用它——终端与命令工具必须对「pwsh 在哪」
+ * 给出一致答案，否则用户装了 PowerShell 7 却拿到 5.1。
+ *
+ * 按 `(platform, command, PATH)` 缓存结果并设置 `windowsHide: true`，避免每次执行命令
+ * 都在 Windows 主进程同步拉起 `where`。命中后一分钟过期，兼顾用户现装 shell。
+ */
+export function findExecutableOnPath(
+	command: string,
+	platformOrOptions: NodeJS.Platform | ExecutableLookupOptions = process.platform,
+): string | undefined {
+	const options = typeof platformOrOptions === "string" ? { platform: platformOrOptions } : platformOrOptions;
 	const platform = options.platform ?? process.platform;
 	const now = options.now ?? Date.now;
 	const fileExists = options.fileExists ?? existsSync;
-	const key = `${platform}\u0000${command}`;
-	const cached = executableLookups.get(key);
-	if (cached && cached.expiresAt > now()) return cached.path;
+	const cacheKey = `${platform}\0${command}\0${currentPathEnv()}`;
+	const cached = executableLookups.get(cacheKey);
+	if (cached && cached.expiresAt > now() && (cached.path === undefined || fileExists(cached.path))) {
+		return cached.path;
+	}
 	let found: string | undefined;
 	try {
-		const firstMatch = (options.runLookup ?? runPathLookup)(platform === "win32" ? "where" : "which", command);
+		const lookup = platform === "win32" ? "where" : "which";
+		const firstMatch = (options.runLookup ?? runPathLookup)(lookup, command);
 		found = firstMatch && fileExists(firstMatch) ? firstMatch : undefined;
 	} catch {
 		found = undefined;
 	}
-	executableLookups.set(key, { path: found, expiresAt: now() + EXECUTABLE_LOOKUP_TTL_MS });
+	if (executableLookups.size >= EXECUTABLE_LOOKUP_CACHE_LIMIT) {
+		const oldest = executableLookups.keys().next().value;
+		if (oldest !== undefined) executableLookups.delete(oldest);
+	}
+	executableLookups.set(cacheKey, { path: found, expiresAt: now() + EXECUTABLE_LOOKUP_TTL_MS });
 	return found;
 }
 
 function runPathLookup(lookup: string, command: string): string | undefined {
-	const result = spawnSync(lookup, [command], { encoding: "utf-8", timeout: 5_000 });
+	const result = spawnSync(lookup, [command], { encoding: "utf-8", timeout: 5_000, windowsHide: true });
 	return result.status === 0 && result.stdout ? result.stdout.trim().split(/\r?\n/)[0] : undefined;
 }
 

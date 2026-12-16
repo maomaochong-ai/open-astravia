@@ -740,6 +740,68 @@ describe("DesktopRemoteMirror", () => {
 		mirror.stop();
 	});
 
+	it("coalesces rapid toolcall_delta and tool.update events and preserves final toolcall_end / tool.end", async () => {
+		const { mirror, request, runtime, emitted } = harness();
+		await mirror.start();
+		await request("session.list");
+		const key = keyForPath(CONVERSATION_PATH);
+		await request("session.open", undefined, key);
+		emitted.length = 0;
+
+		for (let i = 1; i <= 20; i += 1) {
+			runtime.emit("rt-chat", {
+				channel: "assistant",
+				type: "toolcall_delta",
+				contentIndex: 0,
+				partial: {
+					content: [{ type: "toolCall", id: "tc-1", name: "write", arguments: { step: i } }],
+				},
+			} as never);
+		}
+		// Leading edge sends the first chunk immediately; intermediate bursts wait for the coalesce window.
+		const toolEventsBeforeEnd = emitted.filter((e) => e.name === "session.tool");
+		expect(toolEventsBeforeEnd).toHaveLength(1);
+		expect(toolEventsBeforeEnd[0]?.payload).toMatchObject({
+			toolCallId: "tc-1",
+			phase: "generating",
+			args: '{"step":1}',
+		});
+
+		// toolcall_end drops the pending intermediate delta and emits the final arguments once.
+		runtime.emit("rt-chat", {
+			channel: "assistant",
+			type: "toolcall_end",
+			contentIndex: 0,
+			partial: {
+				content: [{ type: "toolCall", id: "tc-1", name: "write", arguments: { step: 21 } }],
+			},
+		} as never);
+		await flush();
+		const generating = emitted
+			.filter((e) => e.name === "session.tool")
+			.map((e) => (e.payload as { args?: string }).args);
+		expect(generating).toEqual(['{"step":1}', '{"step":21}']);
+
+		// Rapid tool.update bursts also coalesce to leading + trailing latest snapshot.
+		emitted.length = 0;
+		for (let i = 1; i <= 15; i += 1) {
+			runtime.emit("rt-chat", {
+				channel: "runtime",
+				type: "tool.update",
+				toolCallId: "tc-1",
+				toolName: "bash",
+				partialResult: `line ${i}`,
+			} as never);
+		}
+		expect(emitted.filter((e) => e.name === "session.tool")).toHaveLength(1);
+		await flush();
+		const updated = emitted
+			.filter((e) => e.name === "session.tool")
+			.map((e) => (e.payload as { result?: string }).result);
+		expect(updated).toEqual(["line 1", "line 15"]);
+		mirror.stop();
+	});
+
 	it("stops cleanly and no longer reacts to runtime events", async () => {
 		const { mirror, request, runtime, emitted } = harness();
 		await mirror.start();

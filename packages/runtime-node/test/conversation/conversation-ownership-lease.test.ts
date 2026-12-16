@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CONVERSATION_STORAGE_ERROR_CODES, FileConversationOwnershipManager } from "../../src/conversation/index.js";
+import {
+	CONVERSATION_STORAGE_ERROR_CODES,
+	FileConversationOwnershipManager,
+	inspectLocalProcessAsync,
+} from "../../src/conversation/index.js";
 
 const temporaryRoots: string[] = [];
 
@@ -168,6 +172,72 @@ describe("FileConversationOwnershipManager", () => {
 		await expect(manager.acquire(conversationPath)).rejects.toMatchObject({
 			code: CONVERSATION_STORAGE_ERROR_CODES.OWNERSHIP_CONFLICT,
 		});
+	});
+
+	it("reclaims a reused pid when the process start time no longer matches", async () => {
+		const conversationPath = await temporaryConversationPath();
+		const lockPath = `${conversationPath}.owner.lock`;
+		const manager = new FileConversationOwnershipManager({
+			heartbeatIntervalMs: 10_000,
+			staleAfterMs: 20_000,
+			hostname: "test-host",
+			isProcessAlive: () => true,
+			readProcessStartedAtMs: () => Date.parse("2026-01-01T00:00:00.000Z"),
+		});
+		await writeFile(
+			lockPath,
+			JSON.stringify({
+				token: "reused",
+				pid: 1234,
+				hostname: "test-host",
+				acquiredAt: "2025-01-01T00:00:00.000Z",
+				processStartedAt: "2025-01-01T00:00:00.000Z",
+			}),
+			"utf8",
+		);
+
+		const lease = await manager.acquire(conversationPath);
+		expect(lease.holder.token).not.toBe("reused");
+		await lease.release();
+	});
+
+	it("inspects a foreign lock holder in a single async call without double-probing", async () => {
+		const conversationPath = await temporaryConversationPath();
+		const lockPath = `${conversationPath}.owner.lock`;
+		const inspectedPids: number[] = [];
+		const manager = new FileConversationOwnershipManager({
+			heartbeatIntervalMs: 10_000,
+			staleAfterMs: 20_000,
+			hostname: "test-host",
+			inspectProcess: async (pid) => {
+				inspectedPids.push(pid);
+				return { alive: true, startedAtMs: Date.parse("2026-01-01T00:00:00.000Z") };
+			},
+		});
+		await writeFile(
+			lockPath,
+			JSON.stringify({
+				token: "reused-single-probe",
+				pid: 1234,
+				hostname: "test-host",
+				acquiredAt: "2025-01-01T00:00:00.000Z",
+				processStartedAt: "2025-01-01T00:00:00.000Z",
+			}),
+			"utf8",
+		);
+
+		const lease = await manager.acquire(conversationPath);
+		expect(inspectedPids).toEqual([1234]);
+		expect(lease.holder.token).not.toBe("reused-single-probe");
+		await lease.release();
+	});
+
+	it("inspectLocalProcessAsync reports current pid alive with start time and invalid pid dead", async () => {
+		const self = await inspectLocalProcessAsync(process.pid);
+		expect(self.alive).toBe(true);
+		expect(typeof self.startedAtMs).toBe("number");
+		expect(await inspectLocalProcessAsync(-1)).toEqual({ alive: false });
+		expect(await inspectLocalProcessAsync(0)).toEqual({ alive: false });
 	});
 });
 

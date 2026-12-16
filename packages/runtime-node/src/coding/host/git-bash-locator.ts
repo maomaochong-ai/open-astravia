@@ -80,15 +80,34 @@ function defaultFileExists(path: string): boolean {
 	return existsSync(path);
 }
 
+const EXECUTABLE_LIST_CACHE_LIMIT = 64;
+const executableListCache = new Map<string, readonly string[]>();
+
+function currentPathValue(env: NodeJS.ProcessEnv = process.env): string {
+	const key = Object.keys(env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+	return env[key] ?? "";
+}
+
 function defaultFindExecutables(command: string): readonly string[] {
+	const cacheKey = `${process.platform}\0${command}\0${currentPathValue()}`;
+	const cached = executableListCache.get(cacheKey);
+	if (cached) return cached;
 	try {
 		const lookup = process.platform === "win32" ? "where.exe" : "which";
-		const result = spawnSync(lookup, [command], { encoding: "utf8", timeout: 10_000, windowsHide: true });
-		if (result.status !== 0 || !result.stdout) return [];
-		return result.stdout
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter((line) => line.length > 0);
+		const result = spawnSync(lookup, [command], { encoding: "utf8", timeout: 5_000, windowsHide: true });
+		const resolved =
+			result.status === 0 && result.stdout
+				? result.stdout
+						.split(/\r?\n/)
+						.map((line) => line.trim())
+						.filter((line) => line.length > 0)
+				: [];
+		if (executableListCache.size >= EXECUTABLE_LIST_CACHE_LIMIT) {
+			const oldest = executableListCache.keys().next().value;
+			if (oldest !== undefined) executableListCache.delete(oldest);
+		}
+		executableListCache.set(cacheKey, resolved);
+		return resolved;
 	} catch {
 		return [];
 	}

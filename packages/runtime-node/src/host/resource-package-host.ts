@@ -126,16 +126,30 @@ export function createNodeResourcePackageLocationFacts(
 	};
 }
 
+const globalNpmRootCache = new Map<string, string>();
+
+function currentPathKey(env: NodeJS.ProcessEnv = process.env): string {
+	const key = Object.keys(env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+	return env[key] ?? "";
+}
+
 function resolveGlobalNpmRoot(): string {
+	const pathKey = currentPathKey();
+	const cached = globalNpmRootCache.get(pathKey);
+	if (cached !== undefined) return cached;
 	const result = spawnSync("npm", ["root", "-g"], {
 		stdio: ["ignore", "pipe", "pipe"],
 		encoding: "utf-8",
 		shell: process.platform === "win32",
+		timeout: 5_000,
+		windowsHide: true,
 	});
 	if (result.status !== 0) {
 		throw new Error(`Failed to resolve global npm root: ${result.stderr || result.stdout}`);
 	}
-	return (result.stdout || result.stderr || "").trim();
+	const resolved = (result.stdout || result.stderr || "").trim();
+	globalNpmRootCache.set(pathKey, resolved);
+	return resolved;
 }
 
 export interface NpmResourcePackageRegistryOptions {

@@ -70,4 +70,10 @@ export class RendererDataChannelTransport implements RemoteTransport {
 		this.pending.length = 0;
 		this.handlers?.onClose(reason);
 	}
+
+	/** Closes an opened channel when the hidden renderer reloads; ignores initial or pre-open loads. */
+	handleRendererReload(reason = "remote desktop host reloaded"): void {
+		if (!this.open || this.closed) return;
+		this.handleClose(reason);
+	}
 }

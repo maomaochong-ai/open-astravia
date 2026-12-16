@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
 import electronLog from "electron-log/main";
 import { formatErrorChain, formatErrorChainJSON } from "./logger/format-error-chain.js";
-import { enforceRetention, enforceRetentionAsync } from "./logger/log-retention.js";
+import { enforceRetentionAsync } from "./logger/log-retention.js";
 import { logRingBuffer, type RingEntry } from "./logger/log-ring-buffer.js";
 import { detectProcessRole, roleFileSuffix } from "./logger/process-role.js";
 
@@ -66,6 +66,7 @@ let consolePatched = false;
 let inLoggerWrite = false;
 let logInitialCleanupTimer: NodeJS.Timeout | undefined;
 let logCleanupTimer: NodeJS.Timeout | undefined;
+const pendingRetentionDirs = new Set<string>();
 
 type AppLogger = ReturnType<typeof electronLog.scope>;
 type ElectronLogger = typeof electronLog;
@@ -290,13 +291,17 @@ async function cleanupAllLogDirectoriesAsync(): Promise<void> {
 	);
 }
 
-// 保留策略入口：当日活跃文件（本进程后缀）永不删，归档由日期 + 数量 + 字节三重上限回收。
-function enforceLogRetention(dir: string): void {
-	enforceRetention(dir, {
+// 轮转后异步回收归档目录，避免在 Electron 主进程 UI 线程上同步扫描和删除历史文件。
+function scheduleLogRetentionCleanup(dir: string): void {
+	if (pendingRetentionDirs.has(dir)) return;
+	pendingRetentionDirs.add(dir);
+	void enforceRetentionAsync(dir, {
 		retentionDays: APP_LOG_RETENTION_DAYS,
 		maxTotalBytes: APP_LOG_MAX_TOTAL_BYTES,
 		maxArchiveCount: APP_LOG_MAX_ARCHIVE_COUNT,
 		currentDateKey: formatChinaDateKey(new Date()),
+	}).finally(() => {
+		pendingRetentionDirs.delete(dir);
 	});
 }
 
@@ -320,7 +325,7 @@ function archiveLogFile(file: LogFile): void {
 		const pathParts = parse(file.path);
 		const archivePath = getAvailableArchivePath(pathParts.dir, pathParts.name, pathParts.ext, "size");
 		renameSync(file.path, archivePath);
-		enforceLogRetention(pathParts.dir);
+		scheduleLogRetentionCleanup(pathParts.dir);
 	} catch {
 		// Preserve the newest part of the file instead of clearing all logs
 		// when a platform temporarily prevents rename.

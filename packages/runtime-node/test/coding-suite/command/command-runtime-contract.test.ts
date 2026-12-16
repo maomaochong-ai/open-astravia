@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RuntimeToolResult } from "@astravia/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	type CommandSpawnHook,
@@ -266,5 +267,34 @@ describe("runtime command registration", () => {
 		});
 
 		expect(result.content).toEqual([{ type: "text", text: "runtime-command-ok" }]);
+	});
+
+	it("throttles rapid foreground stdout chunks instead of emitting an update per chunk", async () => {
+		const updates: RuntimeToolResult[] = [];
+		const registration = createRuntimeRegistration("bash", "C:/workspace", {
+			operations: {
+				async exec(_command, _cwd, options) {
+					for (let i = 1; i <= 50; i += 1) {
+						options.onData(Buffer.from(`line-${i}\n`));
+					}
+					return { exitCode: 0 };
+				},
+			},
+		});
+
+		const result = await registration.tool.execute({
+			sessionId: "session-1",
+			turnId: "turn-1",
+			toolCallId: "tool-call-burst",
+			input: { command: "burst" },
+			signal: new AbortController().signal,
+			onUpdate: (update) => updates.push(update),
+		});
+
+		// Leading chunk fires immediately; remaining 49 synchronous chunks coalesce instead of 50 updates.
+		expect(updates).toHaveLength(1);
+		expect(updates[0]?.content[0]).toMatchObject({ text: "line-1\n" });
+		// Final result still contains the entire output.
+		expect(result.content[0]).toMatchObject({ text: expect.stringContaining("line-50\n") });
 	});
 });

@@ -12,7 +12,13 @@ import {
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { nodeErrorCode } from "./node-error-code.js";
-import { currentProcessStartedAtMs, isLocalProcessAlive, readLocalProcessStartedAtMs } from "./process-identity.js";
+import {
+	currentProcessStartedAtMs,
+	inspectLocalProcessAsync,
+	isLocalProcessAlive,
+	type LocalProcessInspection,
+	readLocalProcessStartedAtMs,
+} from "./process-identity.js";
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
 const DEFAULT_STALE_AFTER_MS = 2 * 60_000;
@@ -47,8 +53,9 @@ export interface FileConversationOwnershipManagerOptions {
 	readonly now?: () => number;
 	readonly pid?: number;
 	readonly hostname?: string;
-	readonly isProcessAlive?: (pid: number) => boolean;
-	readonly readProcessStartedAtMs?: (pid: number) => number | undefined;
+	readonly isProcessAlive?: (pid: number) => boolean | Promise<boolean>;
+	readonly readProcessStartedAtMs?: (pid: number) => number | undefined | Promise<number | undefined>;
+	readonly inspectProcess?: (pid: number) => LocalProcessInspection | Promise<LocalProcessInspection>;
 }
 
 /**
@@ -64,8 +71,7 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 	private readonly now: () => number;
 	private readonly pid: number;
 	private readonly hostname: string;
-	private readonly isProcessAlive: (pid: number) => boolean;
-	private readonly readProcessStartedAtMs: (pid: number) => number | undefined;
+	private readonly inspectProcess: (pid: number) => Promise<LocalProcessInspection>;
 
 	constructor(options: FileConversationOwnershipManagerOptions = {}) {
 		this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
@@ -74,8 +80,19 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 		this.now = options.now ?? Date.now;
 		this.pid = options.pid ?? process.pid;
 		this.hostname = options.hostname ?? hostname();
-		this.isProcessAlive = options.isProcessAlive ?? isLocalProcessAlive;
-		this.readProcessStartedAtMs = options.readProcessStartedAtMs ?? readLocalProcessStartedAtMs;
+		if (options.inspectProcess) {
+			const inspect = options.inspectProcess;
+			this.inspectProcess = async (pid) => await inspect(pid);
+		} else if (options.isProcessAlive || options.readProcessStartedAtMs) {
+			const isAlive = options.isProcessAlive ?? isLocalProcessAlive;
+			const readStartedAt = options.readProcessStartedAtMs ?? readLocalProcessStartedAtMs;
+			this.inspectProcess = async (pid) => {
+				if (!(await isAlive(pid))) return { alive: false };
+				return { alive: true, startedAtMs: await readStartedAt(pid) };
+			};
+		} else {
+			this.inspectProcess = inspectLocalProcessAsync;
+		}
 		if (this.heartbeatIntervalMs <= 0) throw new Error("heartbeatIntervalMs must be greater than zero");
 		if (this.staleAfterMs <= this.heartbeatIntervalMs) {
 			throw new Error("staleAfterMs must be greater than heartbeatIntervalMs");
@@ -84,16 +101,14 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 
 	async acquire(conversationPath: string): Promise<ConversationOwnershipLease> {
 		const lockPath = `${conversationPath}.owner.lock`;
+		const startedAtMs =
+			this.pid === process.pid ? currentProcessStartedAtMs() : (await this.inspectProcess(this.pid)).startedAtMs;
 		const holder: ConversationOwnershipHolder = {
 			token: this.createToken(),
 			pid: this.pid,
 			hostname: this.hostname,
 			acquiredAt: new Date(this.now()).toISOString(),
-			processStartedAt: new Date(
-				this.pid === process.pid
-					? currentProcessStartedAtMs()
-					: (this.readProcessStartedAtMs(this.pid) ?? this.now()),
-			).toISOString(),
+			processStartedAt: new Date(startedAtMs ?? this.now()).toISOString(),
 		};
 		await mkdir(dirname(lockPath), { recursive: true });
 
@@ -157,10 +172,11 @@ export class FileConversationOwnershipManager implements ConversationOwnershipMa
 
 	private async canReclaim(lockPath: string, holder: ConversationOwnershipHolder | undefined): Promise<boolean> {
 		if (holder?.hostname === this.hostname) {
-			if (!this.isProcessAlive(holder.pid)) return true;
+			const inspection = await this.inspectProcess(holder.pid);
+			if (!inspection.alive) return true;
 			// 同一进程且不是仍在生效的租约：上一次异常收尾遗留的文件，回收而不是报冲突。
 			if (holder.pid === this.pid && !liveOwnershipTokens.has(holder.token)) return true;
-			const liveStartedAt = this.readProcessStartedAtMs(holder.pid);
+			const liveStartedAt = inspection.startedAtMs;
 			// 对方的启动时间读不到（受保护进程、powershell 被策略拦掉）：拿不到就证明不了
 			// 「还是同一个进程实例」。PID 被无关进程复用后，这里若一律报冲突，锁就再也回收不了，
 			// 用户看到的是永久 SESSION_LOCKED。退回心跳判定：持有者每 30 s 续一次 mtime。

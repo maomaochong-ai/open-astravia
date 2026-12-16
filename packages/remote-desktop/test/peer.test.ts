@@ -93,6 +93,65 @@ describe("remote desktop host negotiation", () => {
 		expect(peer.createOffer).toHaveBeenCalledOnce();
 	});
 
+	it("closes the control channel before replacing a disconnected viewer", async () => {
+		vi.useFakeTimers();
+		try {
+			const peer = fakePeerConnection();
+			const events: string[] = [];
+			const host = new RemoteDesktopHost(
+				{ sessionId: "pairing_0123456789abcdefghijklmnop", createPeerConnection: () => peer.connection },
+				() => undefined,
+				() => undefined,
+				{
+					onMessage: () => undefined,
+					onClose: (reason) => events.push(`close:${reason ?? ""}`),
+				},
+			);
+			await host.start(undefined, {
+				waitForPeerReady: true,
+				onViewerReplaced: () => events.push("replaced"),
+			});
+			await host.acceptSignal({ type: "peer_ready", protocolVersion: 1 });
+			Object.defineProperty(peer.channels[1], "readyState", { value: "open", configurable: true });
+			peer.setConnectionState("connected");
+
+			// Phone drops to disconnected while rejoining signaling, then never recovers within grace.
+			await host.acceptSignal({ type: "peer_ready", protocolVersion: 1 });
+			peer.setConnectionState("disconnected");
+			await vi.advanceTimersByTimeAsync(5_000);
+
+			expect(events).toEqual(["close:viewer replaced (disconnected)", "replaced"]);
+			expect(() => host.sendControl("after viewer replaced")).toThrow("not open");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("closes the control channel when peer_ready replaces a non-connected peer", async () => {
+		const peer = fakePeerConnection();
+		const events: string[] = [];
+		const host = new RemoteDesktopHost(
+			{ sessionId: "pairing_0123456789abcdefghijklmnop", createPeerConnection: () => peer.connection },
+			() => undefined,
+			() => undefined,
+			{
+				onMessage: () => undefined,
+				onClose: (reason) => events.push(`close:${reason ?? ""}`),
+			},
+		);
+		await host.start(undefined, {
+			waitForPeerReady: true,
+			onViewerReplaced: () => events.push("replaced"),
+		});
+		await host.acceptSignal({ type: "peer_ready", protocolVersion: 1 });
+		Object.defineProperty(peer.channels[1], "readyState", { value: "open", configurable: true });
+		peer.setConnectionState("disconnected");
+
+		await host.acceptSignal({ type: "peer_ready", protocolVersion: 1 });
+		expect(events).toEqual(["close:viewer replaced", "replaced"]);
+		expect(() => host.sendControl("after replacement")).toThrow("not open");
+	});
+
 	it("keeps a connected viewer that rejoins signaling, and starts over only if the connection then drops", async () => {
 		const peer = fakePeerConnection();
 		const replaced = vi.fn();

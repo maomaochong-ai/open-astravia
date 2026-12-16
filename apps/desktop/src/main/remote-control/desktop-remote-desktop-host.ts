@@ -155,6 +155,11 @@ export async function startDesktopRemoteDesktopHost(
 	ipcMain.on("astravia:remote-desktop:screen-result", onScreenResult);
 	window.webContents.on("did-start-loading", () => {
 		screenReady = false;
+		controlTransport.handleRendererReload("remote desktop host reloaded");
+	});
+	window.webContents.on("render-process-gone", (_event, details) => {
+		screenReady = false;
+		controlTransport.handleClose(`remote desktop host renderer ${details.reason}`);
 	});
 	const removeControlListeners = (): void => {
 		ipcMain.removeListener("astravia:remote-desktop:control-open", onControlOpen);

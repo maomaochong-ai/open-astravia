@@ -1,6 +1,8 @@
 import type { AssistantSessionEvent, SessionEvent } from "@astravia/runtime-core";
 
 type ToolCallDeltaEvent = Extract<AssistantSessionEvent, { type: "toolcall_delta" }>;
+type ToolUpdateEvent = Extract<Exclude<SessionEvent, { readonly channel: "assistant" }>, { type: "tool.update" }>;
+type CoalescableEvent = ToolCallDeltaEvent | ToolUpdateEvent;
 
 export interface ToolCallDeltaCoalescer {
 	push(event: SessionEvent): void;
@@ -21,16 +23,20 @@ function isToolCallDelta(event: SessionEvent): event is ToolCallDeltaEvent {
 	return event.channel === "assistant" && event.type === "toolcall_delta";
 }
 
+function isToolUpdate(event: SessionEvent): event is ToolUpdateEvent {
+	return event.channel !== "assistant" && event.type === "tool.update";
+}
+
 function sameToolCall(a: ToolCallDeltaEvent, b: ToolCallDeltaEvent): boolean {
 	return a.turnId === b.turnId && a.modelCallIndex === b.modelCallIndex && a.contentIndex === b.contentIndex;
 }
 
 /**
- * Each tool-call delta carries the arguments parsed so far, so only the latest one of
- * a burst matters to the renderer. Sending every delta makes a large `write` cost
- * quadratic structured-clone work on the main thread. Deltas of one call are held for
- * at most `intervalMs` and sent as one event whose `delta` joins the skipped chunks;
- * any other event flushes the held delta first, so ordering is unchanged.
+ * Each tool-call delta carries the arguments parsed so far and each `tool.update` carries
+ * the latest partial output snapshot, so only the newest event of a burst matters to the
+ * renderer. Sending every chunk causes quadratic structured-clone work on the main thread.
+ * Bursts of one call are held for at most `intervalMs`; any other event flushes the held
+ * event first so ordering is unchanged.
  */
 export function createToolCallDeltaCoalescer(
 	send: (event: SessionEvent) => void,
@@ -39,7 +45,7 @@ export function createToolCallDeltaCoalescer(
 	const intervalMs = options.intervalMs ?? TOOL_CALL_DELTA_INTERVAL_MS;
 	const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
 	const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
-	let pending: ToolCallDeltaEvent | null = null;
+	let pending: CoalescableEvent | null = null;
 	let timer: unknown = null;
 
 	const cancelTimer = (): void => {
@@ -57,18 +63,28 @@ export function createToolCallDeltaCoalescer(
 
 	return {
 		push(event) {
-			if (!isToolCallDelta(event)) {
+			if (isToolCallDelta(event)) {
+				if (pending && isToolCallDelta(pending) && sameToolCall(pending, event)) {
+					pending = { ...event, delta: `${pending.delta}${event.delta}` };
+					return;
+				}
 				flush();
-				send(event);
+				pending = event;
+				timer = setTimer(flush, intervalMs);
 				return;
 			}
-			if (pending && sameToolCall(pending, event)) {
-				pending = { ...event, delta: `${pending.delta}${event.delta}` };
+			if (isToolUpdate(event)) {
+				if (pending && isToolUpdate(pending) && pending.toolCallId === event.toolCallId) {
+					pending = event;
+					return;
+				}
+				flush();
+				pending = event;
+				timer = setTimer(flush, intervalMs);
 				return;
 			}
 			flush();
-			pending = event;
-			timer = setTimer(flush, intervalMs);
+			send(event);
 		},
 		dispose() {
 			cancelTimer();

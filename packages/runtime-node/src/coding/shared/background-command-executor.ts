@@ -10,7 +10,7 @@ import { DEFAULT_COMMAND_BLOCK_UNTIL_SEC } from "./foreground-command-executor.j
 import {
 	appendProtectedDirectoryWarning,
 	detectDirectoryChanges,
-	snapshotDirectories,
+	snapshotDirectoriesAsync,
 } from "./protected-directory-changes.js";
 import type { PathLiteralCorrection } from "./quoted-path-correction.js";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateTail } from "./truncation.js";
@@ -69,7 +69,7 @@ export function createBackgroundCommandToolExecutor(options: BackgroundCommandEx
 			}
 
 			const protectedDirectories = options.protectedDirectories ?? [];
-			const protectedSnapshot = snapshotDirectories(protectedDirectories);
+			const protectedSnapshot = await snapshotDirectoriesAsync(protectedDirectories);
 			const task = options.backgroundService.spawn({
 				command: spawnContext.command,
 				cwd: spawnContext.cwd,
@@ -91,7 +91,7 @@ export function createBackgroundCommandToolExecutor(options: BackgroundCommandEx
 				});
 				const protectedChanges = detectDirectoryChanges(
 					protectedSnapshot,
-					snapshotDirectories(protectedDirectories),
+					await snapshotDirectoriesAsync(protectedDirectories),
 					protectedDirectories,
 				);
 
