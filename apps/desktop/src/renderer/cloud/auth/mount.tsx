@@ -6,8 +6,7 @@
  * 所以宿主代码不得静态 import `@cloud/**`。
  */
 
-import { useThemeComponent } from "@astravia-org/theme-sdk";
-import { LoginPopover } from "./components/LoginPopover";
+import { LoginCard } from "./components/LoginCard";
 import { useAuth } from "./hooks/useAuth";
 
 export { LoginStep as CloudLoginStep } from "./components/LoginStep";
@@ -21,8 +20,7 @@ export function CloudAuthBoot(): null {
 	return null;
 }
 
-/** 授权登录浮层（含主题覆写），锚在窗口左下角。 */
-export function CloudLoginPopover(): JSX.Element {
-	const ThemedLoginPopover = useThemeComponent("root.loginPopover", LoginPopover);
-	return <ThemedLoginPopover />;
+/** 宿主内登录卡片（登录 / 首个账号注册），居中弹层。 */
+export function CloudLoginCard(): JSX.Element {
+	return <LoginCard />;
 }

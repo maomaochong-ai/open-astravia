@@ -19,9 +19,9 @@ export interface OAuthLoginModel {
 /**
  * 授权登录的发起与等待态，侧边栏授权浮层与引导页登录步共用。
  *
- * 这里不处理登录成功：token 由主进程经 `onOAuthCallback` 广播，
- * 统一在 `useAuth` 落地（写内存 atom / 主进程凭据存储）。本 hook 只管
- * 「点了按钮之后到 token 到达之前」这段用户看得见的状态。
+ * 这里不处理登录成功：主进程落盘令牌后经 `onOAuthCallback` 发出无令牌通知，
+ * 统一在 `useAuth` 同步登录态。本 hook 只管「点了按钮之后到回调到达之前」
+ * 这段用户看得见的状态。
  */
 export function useOAuthLogin(): OAuthLoginModel {
 	const { t } = useTranslation("common");
@@ -36,12 +36,12 @@ export function useOAuthLogin(): OAuthLoginModel {
 		});
 	}, []);
 
-	// state 校验未通过：浏览器那边显示成功、这边却收不到 token，
+	// 授权未完成：state 校验未通过，或授权页因账号需先改密而拒绝。
 	// 必须把等待态收掉并说明原因，否则用户会一直干等。
 	useEffect(() => {
-		return window.astravia.auth.onOAuthRejected(() => {
+		return window.astravia.auth.onOAuthRejected((info) => {
 			setPhase("idle");
-			setError(t("login.rejected"));
+			setError(info.reason === "must_change_password" ? t("login.mustChangePassword") : t("login.rejected"));
 		});
 	}, [t]);
 

@@ -1,9 +1,11 @@
+import { APP_ICON_DEFAULT_DATA_URL } from "@domains/settings/app-icon-previews";
 import { UserAvatar } from "@shared/components/UserAvatar";
 import { SubscriptionCardsView, TokenActivityChartView } from "@astravia-org/theme-ui/settings";
 import { Button, Dialog, DialogContent, DialogTitle } from "@astravia-org/ui";
 import { useEffect, useState } from "react";
 import { SubscriptionActions } from "./SubscriptionActions";
 import { SubscriptionCards } from "./SubscriptionCards";
+import { RedeemCodeCard } from "./RedeemCodeCard";
 import { TokenActivityChart } from "./TokenActivityChart";
 import { UsageStats } from "./UsageStats";
 import type { AccountSettingsModel } from "./useAccountSettingsModel";
@@ -52,37 +54,62 @@ export function AccountSettingsView({ model }: AccountSettingsViewProps): JSX.El
 	if (!model.user) {
 		return (
 			<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-10">
-				<p className="text-[13px] text-muted-foreground">{model.labels.pleaseLogin}</p>
-				<Button type="button" size="sm" className="mt-3" onClick={model.actions.login}>
-					{model.labels.login}
-				</Button>
+				{/* 未登录态：与侧栏其它分区同一套「标题 + 无边框圆角卡片 + 嵌套圆角行」，
+				    登录按钮嵌在信息行内部，不再单独占一行（设计记录 0007）。 */}
+				<div className="rounded-2xl bg-card/60 p-4">
+					<div className="flex items-center gap-4 rounded-xl bg-background/50 px-4 py-3.5">
+						<img src={APP_ICON_DEFAULT_DATA_URL} alt="" className="size-11 shrink-0 rounded-lg" />
+						<div className="min-w-0 flex-1">
+							<p className="m-0 text-[13.5px] font-semibold text-foreground">{model.labels.pleaseLogin}</p>
+							<p className="mt-1 mb-0 text-[12px] leading-relaxed text-muted-foreground">
+								{model.labels.loginHint}
+							</p>
+						</div>
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="shrink-0 gap-1.5 rounded-lg px-3"
+							onClick={model.actions.register}
+						>
+							<span className="icon-[solar--user-plus-linear] size-3.5" />
+							{model.labels.register}
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							className="shrink-0 gap-1.5 rounded-lg px-3"
+							onClick={model.actions.login}
+						>
+							<span className="icon-[solar--login-2-linear] size-3.5" />
+							{model.labels.login}
+						</Button>
+					</div>
+				</div>
 			</div>
 		);
 	}
 
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-6">
-			<div className="mb-5 flex items-center gap-5">
+			<div className="mb-5 flex items-center gap-4">
 				<div className="relative shrink-0">
-					<div className="rounded-2xl bg-gradient-to-br from-primary/40 to-primary/10 p-[2px]">
-						<UserAvatar
-							avatar={model.user.avatar}
-							nickname={model.user.nickname ?? undefined}
-							username={model.user.username}
-							className="h-20 w-20 rounded-2xl"
-							textClassName="text-3xl"
-						/>
-					</div>
+					<UserAvatar
+						avatar={model.user.avatar}
+						nickname={model.user.nickname ?? undefined}
+						username={model.user.username}
+						className="h-14 w-14 rounded-xl border border-border/60"
+					/>
 				</div>
 
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2">
-						<h1 className="truncate text-[22px] font-bold leading-tight text-foreground">
+						<h1 className="truncate text-[19px] font-semibold leading-tight text-foreground">
 							{model.displayName}
 						</h1>
 						{model.badge && (
 							<span
-								className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-primary-foreground"
+								className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-primary-foreground"
 								style={{ backgroundColor: model.badge.color }}
 								title={model.badge.title}
 							>
@@ -98,7 +125,7 @@ export function AccountSettingsView({ model }: AccountSettingsViewProps): JSX.El
 							<span className="icon-[mdi--pencil-outline] h-3.5 w-3.5" />
 						</button>
 					</div>
-					<div className="mt-0.5 truncate text-[13px] text-muted-foreground">@{model.user.username}</div>
+					<div className="mt-1 truncate font-mono text-[12px] text-muted-foreground">@{model.user.username}</div>
 					{model.user.email && (
 						<div className="mt-1 flex items-center gap-1.5 text-[12px] text-muted-foreground">
 							<span className="icon-[mdi--email-outline] h-3.5 w-3.5" />
@@ -115,6 +142,11 @@ export function AccountSettingsView({ model }: AccountSettingsViewProps): JSX.El
 			<SubscriptionCards beforeWindows={<UsageStats />}>
 				<TokenActivityChart embedded />
 			</SubscriptionCards>
+
+			<RedeemCodeCard />
+
+			{/* 退出登录已移到页头顶栏的按钮组（与搜索按钮同款）；这里不再重复一个入口，
+			    否则同一件事会有两个位置，用户也分不清哪个是「官方」的。 */}
 
 			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
 				<DialogContent

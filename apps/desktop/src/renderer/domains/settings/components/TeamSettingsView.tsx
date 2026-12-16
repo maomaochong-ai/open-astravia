@@ -8,7 +8,7 @@ import type { TeamSettingsModel } from "./useTeamSettingsModel";
 export function TeamSettingsView({ model }: { model: TeamSettingsModel }): JSX.Element {
 	return (
 		<ThemeTeamSettingsView
-			tokenPresent={Boolean(model.token)}
+			tokenPresent={model.signedIn}
 			loginRequiredLabel={model.labels.loginRequired}
 			description={model.labels.description}
 			section={SETTINGS_SECTION["team-management"]}

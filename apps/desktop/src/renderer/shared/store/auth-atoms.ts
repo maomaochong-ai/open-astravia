@@ -1,5 +1,4 @@
 import type { SubscriptionStatus } from "@preload/api.js";
-import { logoutOnServer } from "@shared/lib/api";
 import { atom } from "jotai";
 import { remoteProvidersAtom } from "./model-catalog-atoms";
 import { sseClientAtom } from "./sse-atoms";
@@ -13,36 +12,34 @@ export interface AuthUser {
 	avatar: string;
 }
 
-// 迁移旧版本遗留的明文凭据；登录 token 此后只保存在 renderer 内存与主进程凭据存储中。
+// 迁移旧版本遗留的明文凭据；登录令牌只由主进程保存，渲染层只保留登录态。
 localStorage.removeItem("astravia-auth-token");
 localStorage.removeItem("astravia-refresh-token");
 
-export const authTokenAtom = atom<string | null>(null);
+export const authSignedInAtom = atom<boolean>(false);
 export const authUserAtom = atom<AuthUser | null>(null);
 export const loginPopoverOpenAtom = atom<boolean>(false);
+/** 打开登录卡片时希望落在哪个视图（账户页「注册账号」直接进注册）。 */
+export const loginPopoverStartAtom = atom<"signin" | "register">("signin");
 
 /**
- * 登出：只清服务器侧状态（token / user / 远程 providers / SSE）。
- * 不中断正在运行的会话，也不清 selectedModel——用户可能正用本地模型
- * 离线工作，token 掉了完全不影响他们。套餐状态的重置由 cloud 模块的
- * token effect 统一处理（token 变 null 时触发）。
+ * 登出：清服务器侧状态（登录态 / user / 远程 providers / SSE），并委托主进程
+ * 清理本地凭据、通知服务端吊销 refresh token。不中断正在运行的会话，
+ * 也不清 selectedModel——用户可能正用本地模型离线工作，token 掉了完全不影响他们。
+ * 套餐状态的重置由 cloud 模块按登录态统一处理。
  *
  * 放在 shared store 而不是 cloud 模块里，是为了让宿主 UI（设置菜单）能在
  * 不 import cloud 代码的前提下触发登出；lite 构建下 user 恒为 null，
  * 登出入口不渲染，本 atom 不可达。
  */
 export const cloudLogoutAtom = atom(null, (get, set) => {
-	void window.astravia.settings
-		.getServerRefreshToken()
-		.then((storedRefresh) => logoutOnServer(storedRefresh))
-		// 服务端登出失败（网络等）不阻塞本地登出，只留痕
-		.catch((err) => console.warn("[cloudLogout] logoutOnServer failed:", err))
-		.finally(() => window.astravia.settings.setServerRefreshToken(undefined));
-	set(authTokenAtom, null);
+	set(authSignedInAtom, false);
 	set(authUserAtom, null);
-	void window.astravia.settings.setServerToken(undefined);
 	set(remoteProvidersAtom, {});
 	get(sseClientAtom).disconnect();
+	void Promise.resolve(window.astravia?.auth?.logout()).catch((err: unknown) => {
+		console.warn("[cloudLogout] logout failed:", err);
+	});
 });
 
 // ─── Remote providers (from server) ───
