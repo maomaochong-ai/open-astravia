@@ -242,7 +242,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		),
 		cancelPendingEditLabel: t("messageList.interrupt.cancel"),
 		contextMenu,
-		editor: { namespace: "chat-input" },
+		editor: { namespace: "chat-input", cwd: session.effectiveCwd || null },
 		leadingTools: [{ kind: "execution-mode", model: executionModeModel }],
 		trailingTools: contextUsageModel ? [{ kind: "context-usage", model: contextUsageModel }] : [],
 		sendBehavior: "queueable",

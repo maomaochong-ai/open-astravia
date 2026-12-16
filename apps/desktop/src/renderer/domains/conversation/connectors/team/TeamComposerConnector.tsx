@@ -1,8 +1,15 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
 import { ComposerPluginActions } from "../../components/input-bar/ComposerPluginActions";
 import { TeamModelSelector } from "./TeamModelSelector";
-import { type InputSegment, isImagePath, parseInputSegments, segmentsToText } from "@shared/lib/input-tokens";
+import {
+	type InputSegment,
+	isImagePath,
+	parseInputSegments,
+	segmentsToText,
+	toTokenPath,
+} from "@shared/lib/input-tokens";
 import { persistBase64Images } from "@shared/lib/persist-input-images";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
 import { appshotAttachmentAtom, browserCapturesAtom, pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
@@ -23,7 +30,14 @@ import { useInputBarContextMenuModel } from "../../components/input-bar/useInput
 import { useInputBarTriggerModel } from "../../components/input-bar/useInputBarTriggerModel";
 import { useSpeechInput } from "../../components/input-bar/useSpeechInput";
 import { useInputBarInteractionSource } from "../../components/input-bar/useInputBarSources";
-import { insertMemberToken, removeMemberToken } from "../../components/input-bar/editor/inputEditorHandle";
+import {
+	getInputEditor,
+	insertInputParts,
+	insertMemberToken,
+	type InputInsertionPart,
+	readInputSegments,
+	removeMemberToken,
+} from "../../components/input-bar/editor/inputEditorHandle";
 import {
 	useContextRingModel,
 	useContextRingScopeModels,
@@ -33,22 +47,60 @@ import { useExecutionModeSelectorModel } from "../../hooks/useExecutionModeSelec
 import type { TeamAttachmentViewModel, TeamChatActions, TeamComposerViewModel } from "./teamChatModel";
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
 import {
+	ASTRAVIA_PATH_META_MIME,
 	ASTRAVIA_PATH_MIME,
 	type DropDragKind,
 	detectDropKind,
+	parseDropPathMeta,
 	parseFileUriList,
 	readDropSnapshot,
 } from "../../drop-payload";
 
-function attachmentFromPath(path: string): TeamAttachmentViewModel {
+interface DroppedAttachment extends TeamAttachmentViewModel {
+	readonly isDirectory: boolean;
+}
+
+function attachmentFromPath(path: string, isDirectory = false): DroppedAttachment {
 	return {
 		path,
 		name: pathBasename(path),
-		kind: isImagePath(path) ? "image" : "file",
+		// 目录即使名字以图片扩展名结尾也要按文件节点插入，不能拿图片 token 表示。
+		kind: !isDirectory && isImagePath(path) ? "image" : "file",
+		isDirectory,
 	};
 }
 
-function projectTeamDraftSegments(model: TeamComposerViewModel): readonly InputSegment[] {
+function droppedFileIsDirectory(file: File, item: DataTransferItem | undefined): boolean {
+	if (item && typeof item.webkitGetAsEntry === "function") {
+		const entry = item.webkitGetAsEntry();
+		if (entry?.isDirectory) return true;
+	}
+	return file.type === "" && file.size === 0;
+}
+
+function insertDroppedAttachments(additions: readonly DroppedAttachment[]): void {
+	if (additions.length === 0) return;
+	const seen = new Set<string>();
+	for (const segment of readInputSegments()) {
+		if (segment.kind === "file" || segment.kind === "image") seen.add(toTokenPath(segment.path));
+	}
+	const parts: InputInsertionPart[] = [];
+	for (const attachment of additions) {
+		const path = toTokenPath(attachment.path);
+		if (!path || seen.has(path)) continue;
+		seen.add(path);
+		parts.push(
+			attachment.kind === "image"
+				? { kind: "image", path }
+				: { kind: "file", path, isDirectory: attachment.isDirectory },
+		);
+	}
+	if (parts.length > 0) insertInputParts(parts);
+}
+
+function projectTeamDraftSegments(
+	model: Pick<TeamComposerViewModel, "draft" | "draftMemberMentions" | "members">,
+): readonly InputSegment[] {
 	const mentions = [...(model.draftMemberMentions ?? [])].sort((left, right) => left.start - right.start);
 	if (mentions.length === 0) return parseInputSegments(model.draft).segments;
 	const members = new Map(model.members.map((member) => [member.id, member]));
@@ -121,7 +173,11 @@ export function TeamComposerConnector({
 	const [dragKind, setDragKind] = useState<"files" | "internal" | null>(null);
 	const isStreaming = model.status === "sending" || model.status === "streaming" || model.status === "cancelling";
 	const isEmpty = model.draft.trim().length === 0 && model.attachments.length === 0;
-	const editorSegments = useMemo(() => projectTeamDraftSegments(model), [model]);
+	const { draft, draftMemberMentions, members } = model;
+	const editorSegments = useMemo(
+		() => projectTeamDraftSegments({ draft, draftMemberMentions, members }),
+		[draft, draftMemberMentions, members],
+	);
 	const atItems = useMemo<readonly AtPanelItem[]>(
 		() => model.members.map((member) => {
 			const handle = member.handle.trim() || member.id;
@@ -247,6 +303,13 @@ export function TeamComposerConnector({
 	// 撤回落到团队自己的草稿（draftsByTeam），而不是全局输入框：团队会话不写 activeSession。
 	const teamModelRef = useRef(model);
 	teamModelRef.current = model;
+	const mountedRef = useRef(false);
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 	const recallTarget = useMemo<QueueRecallTarget | undefined>(() => {
 		if (!queueRuntimeId) return undefined;
 		const scope = model.activeSessionId;
@@ -378,22 +441,48 @@ export function TeamComposerConnector({
 		if (!kind || !model.editorEnabled) return;
 		if (kind === "internal") {
 			const path = event.dataTransfer.getData(ASTRAVIA_PATH_MIME);
-			if (path) actions.addAttachments([attachmentFromPath(path)]);
+			if (!path) return;
+			const meta = parseDropPathMeta(event.dataTransfer.getData(ASTRAVIA_PATH_META_MIME));
+			insertDroppedAttachments([attachmentFromPath(path, meta.isDirectory === true)]);
 			return;
 		}
 		const files = Array.from(event.dataTransfer.files);
 		if (files.length === 0) {
 			// Windows 原生拖拽拿不到 File 对象时退回 URI 列表。
 			const uriPaths = parseFileUriList(event.dataTransfer.getData("text/uri-list"));
-			if (uriPaths.length > 0) actions.addAttachments(uriPaths.map(attachmentFromPath));
+			if (uriPaths.length > 0) insertDroppedAttachments(uriPaths.map((path) => attachmentFromPath(path)));
 			return;
 		}
-		const additions = files
-			.map((file) => window.astravia.fs.pathForFile(file))
-			.filter((path): path is string => Boolean(path))
-			.map(attachmentFromPath);
-		if (additions.length > 0) actions.addAttachments(additions);
-	}, [actions, detectDragKind, model.editorEnabled]);
+		const items = event.dataTransfer.items ? Array.from(event.dataTransfer.items) : [];
+		const additions: DroppedAttachment[] = [];
+		for (let index = 0; index < files.length; index += 1) {
+			const file = files[index];
+			if (!file) continue;
+			const path = window.astravia.fs.pathForFile(file);
+			if (path) additions.push(attachmentFromPath(path, droppedFileIsDirectory(file, items[index])));
+		}
+		if (additions.length === 0) return;
+		const editor = getInputEditor();
+		const sessionId = model.activeSessionId;
+		const projectCwd = model.projectCwd;
+		void prepareLocalAttachments(additions, { cwd: projectCwd, sessionId })
+			.then((prepared) => {
+				if (!mountedRef.current) return;
+				const current = teamModelRef.current;
+				if (
+					!current.editorEnabled ||
+					current.activeSessionId !== sessionId ||
+					current.projectCwd !== projectCwd ||
+					getInputEditor() !== editor
+				) {
+					return;
+				}
+				insertDroppedAttachments(prepared);
+			})
+			.catch((cause: unknown) => {
+				console.error("[agent-team] prepare dropped attachments failed", cause);
+			});
+	}, [detectDragKind, model.activeSessionId, model.editorEnabled, model.projectCwd]);
 
 	const routing = useMemo<InputBarModel["routing"]>(() => {
 		const defaultRole = model.labels.memberRoleFallback;
@@ -487,6 +576,7 @@ export function TeamComposerConnector({
 			history: model.history,
 			onValueChange: actions.setDraft,
 			persistenceId: model.activeSessionId,
+			cwd: model.projectCwd,
 		},
 		commands: {
 			slashOpen: trigger.slashOpen,

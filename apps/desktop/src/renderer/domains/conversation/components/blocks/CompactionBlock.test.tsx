@@ -28,12 +28,12 @@ function scopeTree(block: { status: "running" | "success"; id: string }, mounted
 	);
 }
 
-/** 同一个 store 里另一个消费者：模拟宿主的程序化收起（全局折叠、切会话重置）。 */
+/** 同一个 store 里另一个消费者：模拟宿主的程序化展开/收起（全局折叠、切会话重置）。 */
 function ProgrammaticToggle({ expansionKey }: { expansionKey: string }) {
-	const [, toggle] = useExpansion(expansionKey, true);
+	const [, toggle] = useExpansion(expansionKey, false);
 	return (
 		<button type="button" data-testid="programmatic-toggle" onClick={toggle}>
-			collapse
+			toggle
 		</button>
 	);
 }
@@ -97,6 +97,8 @@ describe("CompactionBlockView", () => {
 		);
 		const { container, rerender } = render(scope("running"));
 
+		// 运行中默认收起，点击展开后才渲染纯文本摘要。
+		fireEvent.click(screen.getByRole("button"));
 		// 流式期间标记原样出现，没有任何解析出来的标题/加粗元素。
 		expect(screen.getByText(/##\s*已完成的工作/)).toBeTruthy();
 		expect(screen.queryByRole("heading", { name: "已完成的工作" })).toBeNull();
@@ -110,23 +112,23 @@ describe("CompactionBlockView", () => {
 		expect(container.querySelector(".markdown-body")).not.toBeNull();
 	});
 
-	it("running 中收起后卸载重挂仍保持收起", () => {
-		// 展开态写在 store 里而不是组件内：Virtuoso 卸载重挂之后不能自己弹回展开。
+	it("running 中默认收起，用户展开后卸载重挂仍保持展开", () => {
+		// 展开态写在 store 里而不是组件内：Virtuoso 卸载重挂之后不能自己弹回默认值。
 		const block = { id: "c2", status: "running" } as const;
 		const { rerender } = render(scopeTree(block, true));
 
 		const header = screen.getByRole("button");
-		// running 期间默认展开由 useExpansion 的默认值提供。
-		expect(header.getAttribute("aria-expanded")).toBe("true");
+		// 压缩过程默认收起，不再自动顶开摘要。
+		expect(header.getAttribute("aria-expanded")).toBe("false");
 
 		fireEvent.click(header);
-		expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
+		expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
 
 		rerender(scopeTree(block, false));
 		expect(screen.queryByRole("button")).toBeNull();
 
 		rerender(scopeTree(block, true));
-		expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
+		expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
 	});
 
 	it("受控显示态跟随宿主对同一 key 的程序化收起", () => {
@@ -138,11 +140,10 @@ describe("CompactionBlockView", () => {
 			</MessageExpansionScope>,
 		);
 		expect(screen.getByRole("button", { name: /messageList\.compactionStep\.running/ }).getAttribute("aria-expanded")).toBe(
-			"true",
+			"false",
 		);
 
-		// 用户手点一次再点回来，制造「组件内已经有过选择」的条件。
-		fireEvent.click(screen.getByRole("button", { name: /messageList\.compactionStep\.running/ }));
+		// 用户展开一次，再让宿主程序化收起，确认受控显示态跟随宿主。
 		fireEvent.click(screen.getByRole("button", { name: /messageList\.compactionStep\.running/ }));
 		expect(screen.getByRole("button", { name: /messageList\.compactionStep\.running/ }).getAttribute("aria-expanded")).toBe(
 			"true",

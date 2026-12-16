@@ -23,6 +23,8 @@ const RUNTIME_EVENT_ROUTES = {
 	"conversation.turn.cancelled": "conversation-feed",
 	"conversation.turn.failed": "conversation-feed",
 	"conversation.message.appended": "conversation-feed",
+	// What woke the agent, shown on the reply it starts.
+	"conversation.context.appended": "conversation-feed",
 	"model.request.started": "conversation-feed",
 	"tool.start": "conversation-feed",
 	"tool.phase": "conversation-feed",

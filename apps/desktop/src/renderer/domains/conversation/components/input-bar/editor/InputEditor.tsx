@@ -21,6 +21,7 @@ export interface InputEditorProps {
 	history?: readonly string[];
 	onValueChange?: (value: string, segments?: readonly InputSegment[]) => void;
 	persistenceId?: string | null;
+	cwd?: string | null;
 	onContextMenu: (event: MouseEvent<HTMLDivElement>) => void;
 	onEnter: (event?: KeyboardEvent) => boolean;
 	onFocusChange: (focused: boolean) => void;
@@ -44,6 +45,7 @@ export const InputEditor = memo(function InputEditor({
 	history,
 	onValueChange,
 	persistenceId,
+	cwd,
 	onContextMenu,
 	onEnter,
 	onFocusChange,
@@ -68,7 +70,7 @@ export const InputEditor = memo(function InputEditor({
 						<ControlledHistoryNavPlugin history={history ?? []} value={value} onValueChange={onValueChange} />
 						{onTriggerChange ? <TriggerPlugin onTriggerChange={onTriggerChange} /> : null}
 						<StructuredClipboardPlugin />
-						<PasteImagePlugin local runtimeId={persistenceId} />
+						<PasteImagePlugin local runtimeId={persistenceId} cwd={cwd} />
 						</>
 					) : (
 						<>
@@ -76,7 +78,7 @@ export const InputEditor = memo(function InputEditor({
 						<HistoryNavPlugin />
 						{onTriggerChange ? <TriggerPlugin onTriggerChange={onTriggerChange} /> : null}
 						<StructuredClipboardPlugin />
-						<PasteImagePlugin />
+						<PasteImagePlugin cwd={cwd} />
 						</>
 					)}
 				</>

@@ -22,6 +22,7 @@ import {
 	serializeInputSegments,
 } from "@shared/lib/input-tokens";
 import { persistBase64Images } from "@shared/lib/persist-input-images";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename } from "@shared/lib/utils";
 import {
 	type ChatConversationItem,
@@ -308,6 +309,7 @@ export function useTeamChatModel(
 		const runtimeSessionId = current?.coordinationRuntime?.sessionId;
 		if (!current || !runtimeSessionId) return;
 		try {
+			if (pendingRef.current || inFlightRequestIds.current.size > 0) await abortRef.current();
 			const { path } = await window.astravia.session.forkSession(runtimeSessionId, entryId);
 			await openSessionFnRef.current?.(current.cwd, path);
 		} catch (cause) {
@@ -797,7 +799,9 @@ export function useTeamChatModel(
 	const selectFiles = useCallback(async () => {
 		if (!session && !createNewSession && !preferredSessionId) return;
 		const paths = await window.astravia.dialog.selectFiles(session?.cwd || undefined);
-		addAttachments(paths.map(toFileAttachment));
+		addAttachments(
+			await prepareLocalAttachments(paths.map(toFileAttachment), { cwd: session?.cwd, sessionId: session?.id }),
+		);
 	}, [addAttachments, createNewSession, preferredSessionId, session]);
 	const selectImages = useCallback(async () => {
 		if (!session && !createNewSession && !preferredSessionId) return;
@@ -1203,9 +1207,10 @@ export function useTeamChatModel(
 		setTeamCommandState({
 			sessionId: session?.id ?? null,
 			isStreaming: status === "sending" || status === "streaming" || status === "cancelling",
-			editorEnabled: Boolean(session || createNewSession || preferredSessionId) && !memberViewId,
+			// 成员视图只是隐藏输入框；团队消息的编辑/删除/分叉仍作用在协调会话上。
+			editorEnabled: Boolean(session || createNewSession || preferredSessionId),
 		});
-	}, [createNewSession, memberViewId, preferredSessionId, session, setTeamCommandState, status]);
+	}, [createNewSession, preferredSessionId, session, setTeamCommandState, status]);
 	// 换会话/换成员视图时待编辑状态属于上一条时间线，不能带过去。
 	const shownSessionId = session?.id ?? null;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: memberViewId 属于同一条时间线的身份，变化时同样要清掉待编辑
@@ -1284,6 +1289,7 @@ export function useTeamChatModel(
 					!visiblePending,
 			),
 			workspace,
+			projectCwd: session?.cwd ?? null,
 			pluginScenario,
 			activeSessionId: session?.id ?? (routeHandoff || pending ? (preferredSessionId ?? null) : null),
 			runtimeSessionIds,

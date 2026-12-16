@@ -1,6 +1,7 @@
 import type { SessionDropZoneViewProps } from "@astravia-org/theme-ui/chat";
 import { recordInputFilesAdded } from "@shared/lib/app-monitor-events";
 import { isImagePath } from "@shared/lib/input-tokens";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { isSubPath, pathBasename } from "@shared/lib/utils";
 import { activeSessionAtom, type MentionedFile, mentionedFilesAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
@@ -9,14 +10,14 @@ import { useTranslation } from "react-i18next";
 import { insertFileTokens, insertImageToken } from "../components/input-bar/editor/inputEditorHandle";
 import { persistImageFiles } from "../components/input-bar/editor/persistImages";
 import {
+	ASTRAVIA_PATH_META_MIME,
 	ASTRAVIA_PATH_MIME,
 	type DropDragKind,
 	detectDropKind,
+	parseDropPathMeta,
 	parseFileUriList,
 	readDropSnapshot,
 } from "../drop-payload";
-
-const ASTRAVIA_PATH_META_MIME = "application/astravia-path-meta";
 
 export interface SessionDropZoneModel extends Omit<SessionDropZoneViewProps, "children"> {}
 
@@ -110,19 +111,8 @@ export function useSessionDropZoneModel(cwdOverride?: string): SessionDropZoneMo
 			if (kind === "internal") {
 				const path = e.dataTransfer.getData(ASTRAVIA_PATH_MIME);
 				if (!path) return;
-				let isDirectory = false;
-				let name = pathBasename(path);
-				const metaRaw = e.dataTransfer.getData(ASTRAVIA_PATH_META_MIME);
-				if (metaRaw) {
-					try {
-						const meta = JSON.parse(metaRaw) as { isDirectory?: boolean; name?: string };
-						if (typeof meta.isDirectory === "boolean") isDirectory = meta.isDirectory;
-						if (typeof meta.name === "string" && meta.name) name = meta.name;
-					} catch {
-						// ignore malformed meta — fall back to defaults
-					}
-				}
-				pushMentioned([{ path, name, isDirectory }]);
+				const meta = parseDropPathMeta(e.dataTransfer.getData(ASTRAVIA_PATH_META_MIME));
+				pushMentioned([{ path, name: meta.name ?? pathBasename(path), isDirectory: meta.isDirectory === true }]);
 				return;
 			}
 
@@ -170,7 +160,12 @@ export function useSessionDropZoneModel(cwdOverride?: string): SessionDropZoneMo
 				const paths = await persistImageFiles(imageFiles, activeSession?.runtimeId ?? null, "drop");
 				for (const path of paths) insertImageToken(path);
 			}
-			pushMentioned(otherEntries);
+			pushMentioned(
+				await prepareLocalAttachments(otherEntries, {
+					cwd: rootDirectory,
+					sessionId: activeSession?.runtimeId,
+				}),
+			);
 		},
 		[activeSession?.runtimeId, enabled, pushMentioned, resetDrag, rootDirectory],
 	);

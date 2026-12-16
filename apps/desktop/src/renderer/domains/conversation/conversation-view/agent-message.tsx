@@ -15,6 +15,7 @@ import { MessageCardsHost } from "../components/MessageCardsHost";
 import { CopyButton, formatTime, RelativeTimeLabel } from "../components/message-list/MessageActions";
 import { SegmentRenderer } from "../components/message-list/MessageBlockSegments";
 import { MessageTokenUsage } from "../components/message-list/MessageTokenUsage";
+import type { ReplySegment } from "../components/message-list/replySegments";
 import { useExpansion } from "../components/message-list/expansionStore";
 import { type BlockSegment, segmentKey } from "../components/message-list/messageBlockModel";
 import { workSegmentKey } from "../components/message-list/progressGroupModel";
@@ -22,6 +23,7 @@ import { formatTurnDuration } from "../components/message-list/turnDuration";
 import type { AssistantMessageModel } from "../components/message-list/types";
 import { WorkSegmentRenderer } from "../components/message-list/WorkSegmentRenderer";
 import { useAssistantMessageModel } from "../hooks/useAssistantMessageModel";
+import { AgentMessageWakeHeader } from "./agent-wake-header";
 import { useConversationFeed } from "./feed";
 import { useMessageRow } from "./message-scope";
 import { ConversationUsagesContext } from "./usages";
@@ -38,6 +40,8 @@ export interface AgentMessageInput {
 	readonly predicting?: boolean;
 	readonly sessionUsages?: readonly Usage[];
 	readonly openTeamMember?: (memberId: string) => void;
+	/** Place in a reply the agent resumed without a user message; absent for a reply of one message. */
+	readonly replySegment?: ReplySegment;
 }
 
 type FoldState =
@@ -59,6 +63,8 @@ interface AgentMessageState {
 	readonly isAwaitingFirstActivity: boolean;
 	readonly awaitingLabel: string;
 	readonly fold: FoldState | null;
+	/** Usage shown with the reply: the whole reply's on its last message. */
+	readonly usages: readonly Usage[];
 	readonly showTokenUsage: boolean;
 	readonly hasActions: boolean;
 	readonly presentationFor: (segment: BlockSegment) => ChatToolCallPresentationViewModel | undefined;
@@ -142,7 +148,8 @@ function useAgentMessageInputState(input: AgentMessageInput): AgentMessageState 
 		: model.foldData
 			? { kind: "complete", count: model.workFoldCount, exportPanelId: exportFoldPanelId }
 			: null;
-	const showTokenUsage = !exportMode && Boolean(message.usages?.length);
+	const usages = input.replySegment?.replyUsages ?? message.usages ?? [];
+	const showTokenUsage = !exportMode && usages.length > 0;
 	return {
 		input,
 		model,
@@ -153,6 +160,7 @@ function useAgentMessageInputState(input: AgentMessageInput): AgentMessageState 
 		isAwaitingFirstActivity,
 		awaitingLabel,
 		fold,
+		usages,
 		showTokenUsage,
 		hasActions: model.conclusionText.length > 0 || showTokenUsage,
 		presentationFor,
@@ -221,6 +229,7 @@ function AgentMessageRoot({ children }: { readonly children?: ReactNode }) {
 				sessionUsages,
 				...(awaitingOutput && feed.pendingLabel ? { pendingLabel: feed.pendingLabel } : {}),
 				...(row.participant ? { participant: row.participant } : {}),
+				...(row.replySegment ? { replySegment: row.replySegment } : {}),
 				...(feed.capabilities.openTeamMember ? { openTeamMember: feed.capabilities.openTeamMember } : {}),
 			}}
 		>
@@ -234,6 +243,19 @@ function AgentMessageHeader() {
 	const { t } = useTranslation("chat");
 	const { input, model, labels, isAwaitingFirstActivity, awaitingLabel } = useAgentMessagePart("AgentMessage.Header");
 	const { message, participant } = input;
+	const resumes = input.replySegment?.resumes;
+	if (resumes) {
+		return (
+			<AgentMessageWakeHeader
+				message={message}
+				previousEndedAt={resumes.previousEndedAt}
+				durationAvailable={model.durationAvailable}
+				status={
+					model.isCurrentlyStreaming ? (isAwaitingFirstActivity ? awaitingLabel : labels.processing) : undefined
+				}
+			/>
+		);
+	}
 	return (
 		<MessageLayout.Header>
 			<MessageLayout.HeaderLeading asChild>
@@ -405,10 +427,13 @@ function AgentMessageStreamingIndicator() {
 	);
 }
 
-/** Footer of a finished reply; hidden while it runs and when none of its parts apply. */
+/**
+ * Footer of a finished reply; hidden while it runs, when none of its parts apply, and on
+ * a message the reply continues after (the reply's last message carries it).
+ */
 function AgentMessageActions({ children }: { readonly children?: ReactNode }) {
-	const { model } = useAgentMessagePart("AgentMessage.Actions");
-	if (model.isCurrentlyStreaming) return null;
+	const { model, input } = useAgentMessagePart("AgentMessage.Actions");
+	if (model.isCurrentlyStreaming || input.replySegment?.continued) return null;
 	return (
 		<MessageLayout.Footer asChild>
 			<div className="gap-2 [&:not(:has(>:not(:empty)))]:hidden">{children}</div>
@@ -438,9 +463,9 @@ function AgentMessageTime() {
 
 /** Tokens and cost of the reply, compared with the whole conversation. */
 function AgentMessageTokenUsage() {
-	const { input, showTokenUsage } = useAgentMessagePart("AgentMessage.TokenUsage");
+	const { input, usages, showTokenUsage } = useAgentMessagePart("AgentMessage.TokenUsage");
 	if (!showTokenUsage) return null;
-	return <MessageTokenUsage usages={input.message.usages ?? []} sessionUsages={input.sessionUsages} />;
+	return <MessageTokenUsage usages={usages} sessionUsages={input.sessionUsages} />;
 }
 
 /** Shown on the newest reply while the Runtime predicts the next prompt. */

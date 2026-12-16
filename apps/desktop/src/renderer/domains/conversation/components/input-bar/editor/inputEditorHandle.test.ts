@@ -1,9 +1,24 @@
 // @vitest-environment jsdom
 
-import { $createParagraphNode, $createTextNode, $getRoot, createEditor } from "lexical";
+import {
+	$createParagraphNode,
+	$createTextNode,
+	$getRoot,
+	$setSelection,
+	createEditor,
+	type LexicalEditor,
+} from "lexical";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { insertConnectorToken, insertInputParts, prependPlainText, setInputEditor } from "./inputEditorHandle";
-import { ConnectorTokenNode, ImageTokenNode } from "./nodes";
+import {
+	insertConnectorToken,
+	insertFileToken,
+	insertFileTokens,
+	insertInputParts,
+	insertPlainText,
+	prependPlainText,
+	setInputEditor,
+} from "./inputEditorHandle";
+import { ConnectorTokenNode, FileTokenNode, ImageTokenNode } from "./nodes";
 import { $readSegments } from "./tokens/segments";
 import { $removeTriggerBeforeCaret } from "./tokens/trigger";
 
@@ -47,6 +62,156 @@ describe("insertInputParts", () => {
 		expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe(
 			"before @C:/one.png middle @C:/two.png ",
 		);
+	});
+});
+
+describe("file token spacing and caret", () => {
+	afterEach(() => setInputEditor(null));
+
+	function editorWithText(text: string, selectionOffset = text.length) {
+		const editor = createEditor({
+			namespace: "input-editor-token-spacing-test",
+			nodes: [FileTokenNode, ImageTokenNode],
+			onError: (error) => {
+				throw error;
+			},
+		});
+		editor.update(
+			() => {
+				const paragraph = $createParagraphNode();
+				const node = $createTextNode(text);
+				paragraph.append(node);
+				$getRoot().append(paragraph);
+				node.select(selectionOffset, selectionOffset);
+			},
+			{ discrete: true },
+		);
+		setInputEditor(editor);
+		return editor;
+	}
+
+	function nextCommit(editor: LexicalEditor): Promise<void> {
+		return new Promise((resolve) => {
+			const unregister = editor.registerUpdateListener(() => {
+				unregister();
+				resolve();
+			});
+		});
+	}
+
+	function textOf(editor: LexicalEditor): string {
+		return editor.getEditorState().read(() => $getRoot().getTextContent());
+	}
+
+	it("inserts a file token at the caret without duplicating existing whitespace", async () => {
+		const editor = editorWithText(" foo", 0);
+		const committed = nextCommit(editor);
+		insertFileToken("C:/workspace/notes.md");
+		await committed;
+
+		expect(textOf(editor)).toBe("@C:/workspace/notes.md foo");
+
+		const typing = nextCommit(editor);
+		insertPlainText("X");
+		await typing;
+
+		expect(textOf(editor)).toBe("@C:/workspace/notes.md Xfoo");
+	});
+
+	it("separates a token from text on both sides when dropped inside a word", async () => {
+		const editor = editorWithText("abcd", 2);
+		const committed = nextCommit(editor);
+		insertFileToken("C:/workspace/notes.md");
+		await committed;
+
+		expect(textOf(editor)).toBe("ab @C:/workspace/notes.md cd");
+	});
+
+	it("separates multiple tokens inserted in one editor update", async () => {
+		const editor = editorWithText("abc", 0);
+		const committed = nextCommit(editor);
+		insertFileTokens([
+			{ path: "C:/workspace/a.md", isDirectory: false },
+			{ path: "C:/workspace/b.md", isDirectory: false },
+		]);
+		await committed;
+
+		expect(textOf(editor)).toBe("@C:/workspace/a.md @C:/workspace/b.md abc");
+	});
+
+	it("inserts plain text at the caret in the middle of an existing draft", async () => {
+		const editor = editorWithText("abc", 1);
+		const committed = nextCommit(editor);
+		insertPlainText("X");
+		await committed;
+
+		expect(textOf(editor)).toBe("aXbc");
+	});
+
+	it("appends plain text when the editor has no selection", async () => {
+		const editor = editorWithText("abc", 1);
+		editor.update(
+			() => {
+				$setSelection(null);
+			},
+			{ discrete: true },
+		);
+		const committed = nextCommit(editor);
+		insertPlainText("X");
+		await committed;
+
+		expect(textOf(editor)).toBe("abcX");
+	});
+
+	it("replaces a selected range with plain text", async () => {
+		const editor = createEditor({
+			namespace: "input-editor-plain-replace-test",
+			onError: (error) => {
+				throw error;
+			},
+		});
+		editor.update(
+			() => {
+				const paragraph = $createParagraphNode();
+				const node = $createTextNode("old text");
+				paragraph.append(node);
+				$getRoot().append(paragraph);
+				node.select(0, 3);
+			},
+			{ discrete: true },
+		);
+		setInputEditor(editor);
+		const committed = nextCommit(editor);
+		insertPlainText("new");
+		await committed;
+
+		expect(textOf(editor)).toBe("new text");
+	});
+
+	it("replaces a selected range with the token and its separator", async () => {
+		const editor = createEditor({
+			namespace: "input-editor-token-replace-test",
+			nodes: [FileTokenNode],
+			onError: (error) => {
+				throw error;
+			},
+		});
+		editor.update(
+			() => {
+				const paragraph = $createParagraphNode();
+				const node = $createTextNode("old text");
+				paragraph.append(node);
+				$getRoot().append(paragraph);
+				node.select(0, 3);
+			},
+			{ discrete: true },
+		);
+		setInputEditor(editor);
+		const committed = nextCommit(editor);
+		insertFileToken("C:/workspace/notes.md");
+		await committed;
+
+		expect(textOf(editor)).toBe("@C:/workspace/notes.md text");
 	});
 });
 

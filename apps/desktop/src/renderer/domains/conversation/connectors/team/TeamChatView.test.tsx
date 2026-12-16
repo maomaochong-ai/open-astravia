@@ -94,6 +94,7 @@ function model(): TeamChatViewModel {
 		editorEnabled: true,
 		canSend: false,
 		workspace: null,
+		projectCwd: null,
 		pluginScenario: "conversation",
 		activeSessionId: "team-session",
 		sessions: [{ id: "team-session", label: "Conversation 1" }],

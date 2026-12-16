@@ -1,4 +1,4 @@
-import { pluginSendMessageRef } from "@domains/plugins/runtime/plugin-host-bridge";
+import { pluginSendMessageRef } from "@domains/plugins/runtime/plugin-send-message-ref";
 import {
 	abortMessageFnRef,
 	type OpenSessionOptions,

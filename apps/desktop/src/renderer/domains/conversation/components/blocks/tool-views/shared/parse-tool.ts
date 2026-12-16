@@ -1,4 +1,5 @@
 import { resolvePluginText } from "@astravia-org/plugin-sdk";
+import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import { i18n } from "@shared/i18n";
 import { languageAtom, pluginAgentToolLabelsAtom, pluginI18nByIdAtom, type ToolCallBlock } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
@@ -117,6 +118,8 @@ export function toolIcon(name: string): string {
 			return "icon-[mdi--tag-search-outline]";
 		case "kb_list_available_tags":
 			return "icon-[mdi--tag-multiple-outline]";
+		case "codemode":
+			return "icon-[solar--code-square-linear]";
 		default:
 			return "icon-[mdi--wrench-outline]";
 	}
@@ -141,7 +144,13 @@ export function toolLabel(block: ToolCallBlock, aliased = false): { name: string
 	let displayName = aliased ? toolAlias(name) : name;
 	let detail = "";
 
-	if (name === "read" || name === "write" || name === "edit") {
+	if (name === CODEMODE_TOOL) {
+		displayName = i18n.t("chat:toolLabel.codemode");
+		const calls = block.uiDetails?.codemode?.calls.length;
+		if (calls !== undefined && block.status !== "pending") {
+			detail = i18n.t("chat:toolLabel.codemodeCalls", { count: calls });
+		}
+	} else if (name === "read" || name === "write" || name === "edit") {
 		const path = args.file_path ?? args.path;
 		if (typeof path === "string") detail = shortenPath(path);
 		if (name === "edit" && block.uiDetails?.firstChangedLine !== undefined) {

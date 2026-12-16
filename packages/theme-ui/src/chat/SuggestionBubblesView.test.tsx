@@ -76,6 +76,19 @@ describe("SuggestionBubblesView", () => {
 		expect(onEdit).toHaveBeenCalledWith("总结一下这次改动");
 	});
 
+	it("编辑按钮按下时阻止默认行为，避免输入框失焦丢失光标", () => {
+		const { container } = renderView();
+		const editButton = [...container.querySelectorAll("button")].find(
+			(button) => button.getAttribute("aria-label") === "编辑",
+		);
+		if (!editButton) throw new Error("edit button not found");
+		const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+		act(() => {
+			editButton.dispatchEvent(event);
+		});
+		expect(event.defaultPrevented).toBe(true);
+	});
+
 	it("没有建议时不渲染条目", () => {
 		const html = renderToStaticMarkup(
 			<SuggestionBubblesView suggestions={[]} sendTooltip="发送" editTooltip="编辑" onSend={vi.fn()} onEdit={vi.fn()} />,

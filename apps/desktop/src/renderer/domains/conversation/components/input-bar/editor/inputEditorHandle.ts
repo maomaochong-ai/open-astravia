@@ -21,7 +21,7 @@ import {
 	ImageTokenNode,
 	MemberTokenNode,
 } from "./nodes";
-import { $applySegments, $insertTokenNodes, $readSelectedSegments } from "./tokens/segments";
+import { $applySegments, $insertTokenNodes, $readSegments, $readSelectedSegments } from "./tokens/segments";
 import { $removeTriggerBeforeCaret } from "./tokens/trigger";
 
 /**
@@ -173,6 +173,8 @@ export function replaceInputSegments(segments: readonly InputSegment[]): void {
 
 export function focusInputEditor(): void {
 	current?.focus();
+	// Lexical 的 focus() 只调度选区收敛，不保证失焦状态下 DOM 根节点重新获得焦点。
+	current?.getRootElement()?.focus({ preventScroll: true });
 }
 
 /** 执行面板内建命令后移除 `/query`，不向输入流插入任何模型可见内容。 */
@@ -196,6 +198,11 @@ export function readSelectionSegments(): InputSegment[] {
 	return current.getEditorState().read(() => $readSelectedSegments());
 }
 
+export function readInputSegments(): readonly InputSegment[] {
+	if (!current) return [];
+	return current.getEditorState().read(() => $readSegments());
+}
+
 export function removeSelection(): void {
 	current?.update(() => {
 		const selection = $getSelection();
@@ -203,11 +210,17 @@ export function removeSelection(): void {
 	});
 }
 
-/** 在光标处插入纯文本（右键粘贴）。选区非空时替换选区。 */
+/** 在光标处插入纯文本（右键粘贴、建议回填）。选区非空时替换选区，无选区时追加到末尾。 */
 export function insertPlainText(text: string): void {
 	current?.update(() => {
 		const selection = $getSelection();
-		if ($isRangeSelection(selection)) selection.insertText(text);
+		if ($isRangeSelection(selection)) {
+			selection.insertText(text);
+			return;
+		}
+		$getRoot().selectEnd();
+		const fallback = $getSelection();
+		if ($isRangeSelection(fallback)) fallback.insertText(text);
 	});
 }
 

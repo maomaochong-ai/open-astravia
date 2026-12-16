@@ -40,8 +40,8 @@ export const CompactionBlockView = memo(function CompactionBlockView({
 	const translation: typeof i18n | undefined = i18n;
 	const language = translation?.language;
 	// 展开态必须活在组件外：Virtuoso 把条目滚出视窗就会卸载重挂，组件内 state 会归零。
-	// running 的默认展开也交给 store 的默认值，组件内不再记第二份用户选择。
-	const [expanded, toggle] = useExpansion(`compaction:${block.id}`, block.status === "running");
+	// 压缩过程默认收起，只有用户点击才展开摘要；运行中的持续摘要也不会把面板顶开。
+	const [expanded, toggle] = useExpansion(`compaction:${block.id}`, false);
 	// 摘要可长达数万字符，清洗与 Markdown 重渲都只在文本变化时做一次；
 	// 内部会对「原本不含标记/标题」的增量做单次扫描短路，不需要在调用处按状态分叉。
 	const summary = useMemo(() => {

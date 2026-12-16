@@ -10,6 +10,28 @@
 export type DropDragKind = "files" | "internal";
 
 export const ASTRAVIA_PATH_MIME = "application/astravia-path";
+export const ASTRAVIA_PATH_META_MIME = "application/astravia-path-meta";
+
+export interface DropPathMeta {
+	readonly isDirectory?: boolean;
+	readonly name?: string;
+}
+
+/** 解析内部拖拽附带的路径元数据；格式异常时回退为空，由调用方用路径本身兜底。 */
+export function parseDropPathMeta(raw: string): DropPathMeta {
+	if (!raw) return {};
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (parsed === null || typeof parsed !== "object") return {};
+		const record = parsed as Record<string, unknown>;
+		const meta: { isDirectory?: boolean; name?: string } = {};
+		if (typeof record.isDirectory === "boolean") meta.isDirectory = record.isDirectory;
+		if (typeof record.name === "string" && record.name !== "") meta.name = record.name;
+		return meta;
+	} catch {
+		return {};
+	}
+}
 
 export interface DropTypeSnapshot {
 	/** `DataTransfer.types`：dragenter/dragover 阶段拿不到文件内容，只能看类型。 */

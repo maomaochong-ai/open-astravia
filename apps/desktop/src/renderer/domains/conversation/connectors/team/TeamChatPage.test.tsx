@@ -107,6 +107,7 @@ vi.mock("./useTeamChatModel", () => ({
 			editorEnabled: true,
 			canSend: false,
 			workspace: { id: "team-workspace", cwd: "/workspace", runtimeIds: ["coordination", "research-runtime"] },
+			projectCwd: "/workspace",
 			pluginScenario: "project",
 			sessionActionsDisabled: false,
 			modelKey: null,

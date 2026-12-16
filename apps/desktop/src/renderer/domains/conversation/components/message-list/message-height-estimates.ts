@@ -1,8 +1,8 @@
 import { conversationItemRenderKey } from "@shared/conversation";
+import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import type { ContentBlock } from "@shared/store/atoms";
 import type { SizeFunction } from "react-virtuoso";
-import { isApprovedPlanBlock } from "../../services/plan-review";
-import { groupBlocks } from "./messageBlockModel";
+import { groupBlocks, standaloneToolCallIdsOf } from "./messageBlockModel";
 import type { ChatConversationItem } from "./types";
 
 const DEFAULT_MESSAGE_COLUMN_WIDTH = 728;
@@ -13,6 +13,8 @@ const MAX_CACHED_MEASUREMENTS = 2_048;
 const USER_COLLAPSED_LINE_COUNT = 10;
 const COLLAPSED_TOOL_CALL_HEIGHT = 40;
 const COLLAPSED_TOOL_GROUP_HEIGHT = 36;
+// One flat line with a little air above and below; the details open on a stage, never inline.
+const CODEMODE_ENTRY_HEIGHT = 44;
 const PROGRESS_DIVIDER_HEIGHT = 32;
 const PERSISTENT_TOOL_PRESENTATION_HEIGHT = 180;
 
@@ -70,6 +72,7 @@ function estimateToolCallHeight(
 	block: Extract<ContentBlock, { type: "tool_call" }>,
 	persistentToolCallIds: ReadonlySet<string>,
 ): number {
+	if (block.toolName === CODEMODE_TOOL) return CODEMODE_ENTRY_HEIGHT;
 	// Standard tool details are collapsed on first render. Counting hidden diffs, results and
 	// previews here made a single row thousands of pixels taller than its visible transcript.
 	if (!persistentToolCallIds.has(block.toolCallId)) return COLLAPSED_TOOL_CALL_HEIGHT;
@@ -96,14 +99,10 @@ function estimateAgentBlockHeight(block: ContentBlock, persistentToolCallIds: Re
 }
 
 function estimateAgentBlocksHeight(item: Extract<ChatConversationItem, { kind: "agent" }>): number {
-	const persistentToolCallIds = new Set(
-		item.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? [],
+	const persistentToolCallIds = standaloneToolCallIdsOf(
+		item.blocks,
+		new Set(item.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? []),
 	);
-	for (const block of item.blocks) {
-		if (block.type === "tool_call" && isApprovedPlanBlock(block)) {
-			persistentToolCallIds.add(block.toolCallId);
-		}
-	}
 	const segments = groupBlocks(item.blocks, new Set(), persistentToolCallIds);
 	return segments.reduce((total, segment) => {
 		if (segment.type === "tool_group") return total + COLLAPSED_TOOL_GROUP_HEIGHT;

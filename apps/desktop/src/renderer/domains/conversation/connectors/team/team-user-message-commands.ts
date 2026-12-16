@@ -27,7 +27,7 @@ export function createTeamUserMessageCommands(
 			const entryId = message.entryId;
 			const mode = isLastUserMessage ? "replace" : "branch";
 			return {
-				available: Boolean(entryId) && state.editorEnabled && !state.isStreaming,
+				available: Boolean(entryId) && state.editorEnabled,
 				pending: Boolean(pendingEdit && entryId && pendingEdit.entryId === entryId),
 				mode,
 				onEdit: () => {
@@ -50,7 +50,7 @@ export function createTeamUserMessageCommands(
 				branchTotal: 0,
 				onPrevious: () => undefined,
 				onNext: () => undefined,
-				forkAvailable: Boolean(message.entryId) && state.editorEnabled && !state.isStreaming,
+				forkAvailable: Boolean(message.entryId) && state.editorEnabled,
 				onFork: () => {
 					if (!message.entryId) return;
 					void host.current?.forkAtMessage(message.entryId);
@@ -60,7 +60,7 @@ export function createTeamUserMessageCommands(
 		useDelete(message: ConversationUserMessageViewModel) {
 			const state = useAtomValue(teamCommandStateAtom);
 			return {
-				available: Boolean(message.entryId) && state.editorEnabled && !state.isStreaming,
+				available: Boolean(message.entryId) && state.editorEnabled,
 				onDelete: () => {
 					if (!message.entryId) return;
 					void host.current?.deleteMessage(message.entryId);

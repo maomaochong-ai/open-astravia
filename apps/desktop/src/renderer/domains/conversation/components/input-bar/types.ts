@@ -234,6 +234,8 @@ export interface InputBarModel {
 		readonly history?: readonly string[];
 		readonly onValueChange?: (value: string, segments?: readonly InputSegment[]) => void;
 		readonly persistenceId?: string | null;
+		/** 输入框所属项目；远程项目里从本机粘贴的文件要先复制进会话缓存。 */
+		readonly cwd?: string | null;
 	};
 	/** Team @ 指定成员：工具栏里的 @ 入口 + 选择面板，未选中时由负责人兜底。 */
 	routing?: {

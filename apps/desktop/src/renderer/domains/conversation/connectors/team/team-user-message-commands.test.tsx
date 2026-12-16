@@ -75,26 +75,37 @@ describe("team user message commands", () => {
 		expect(seen.earlier).toEqual({ available: true, mode: "branch" });
 	});
 
-	it("hides edit/delete/fork while streaming or in a read-only view", () => {
+	it("keeps edit/delete/fork available while streaming but hides them in a read-only view", () => {
 		setState({ isStreaming: true });
 		const commands = createTeamUserMessageCommands(host().hostRef);
 		let editAvailable: boolean | undefined;
+		let deleteAvailable: boolean | undefined;
+		let forkAvailable: boolean | undefined;
 		function Probe() {
-			editAvailable = commands.useEdit(message(), true).available;
+			const target = message();
+			editAvailable = commands.useEdit(target, true).available;
+			deleteAvailable = commands.useDelete(target).available;
+			forkAvailable = commands.useHistory(target).forkAvailable;
 			return null;
 		}
 		render(<Probe />);
-		expect(editAvailable).toBe(false);
+		expect(editAvailable).toBe(true);
+		expect(deleteAvailable).toBe(true);
+		expect(forkAvailable).toBe(true);
 
 		setState({ isStreaming: false, editorEnabled: false });
 		const second = createTeamUserMessageCommands(host().hostRef);
-		let deleteAvailable: boolean | undefined;
-		function DeleteProbe() {
-			deleteAvailable = second.useDelete(message()).available;
+		let readOnlyEdit: boolean | undefined;
+		let readOnlyDelete: boolean | undefined;
+		function ReadOnlyProbe() {
+			const target = message();
+			readOnlyEdit = second.useEdit(target, true).available;
+			readOnlyDelete = second.useDelete(target).available;
 			return null;
 		}
-		render(<DeleteProbe />);
-		expect(deleteAvailable).toBe(false);
+		render(<ReadOnlyProbe />);
+		expect(readOnlyEdit).toBe(false);
+		expect(readOnlyDelete).toBe(false);
 	});
 
 	it("forwards edit, delete and fork to the host with the message identity", () => {

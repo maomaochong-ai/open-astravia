@@ -11,9 +11,9 @@ import type { ActiveSessionHandle } from "./session-manager-types";
 import { usePromptPrediction } from "./usePromptPrediction";
 import { useSessionStateEvents } from "./useSessionStateEvents";
 
-const DELTA_FLUSH_INTERVAL_MS = 100;
-// Keep a 100ms ceiling rather than rAF: markdown re-parse of the live tail is the
-// expensive work, and a 120Hz display would otherwise commit ~2× more parses.
+// 约 25fps：100ms 一批在快速生成时肉眼可见地一格一格跳；再快会让长回复的
+// Markdown 尾块解析跟随 60/120Hz 提交。稳定块冻结后只重解析尾块，40ms 足够流畅。
+const DELTA_FLUSH_INTERVAL_MS = 40;
 
 export interface SessionEventController {
 	bumpSuggestionToken: (runtimeId: string) => void;

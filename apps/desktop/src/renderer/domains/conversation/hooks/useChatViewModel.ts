@@ -30,7 +30,7 @@ import {
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatViewModelResult } from "../components/chat-view/types";
 
@@ -132,7 +132,8 @@ export function useChatViewModel(): ChatViewModelResult {
 		return getProjectDisplayName(activeSessionCwd ?? "", defaultCwd);
 	}, [activeSessionPath, activeSessionCwd, defaultCwd, sessionsMap]);
 
-	useEffect(() => {
+	// 用 layout effect：首次挂载当帧就写入会话标题，不先露出路由回退标题再跳成会话名。
+	useLayoutEffect(() => {
 		setHeaderTitle(sessionTitle);
 		return () => setHeaderTitle(null);
 	}, [sessionTitle, setHeaderTitle]);

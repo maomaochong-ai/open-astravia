@@ -102,6 +102,31 @@ describe("useNewSessionTeamDraft", () => {
 		expect(result.current.model?.draft).toBe(sharedDraft);
 	});
 
+	it("appends a dropped attachment without rewriting the existing draft characters", async () => {
+		const original = String.raw`严格逐步（不准确）深度分析以上所有文档，给我生成一套完整的示例剧本《全球死考：刚下刑场你让我去考试》第一季，简体中文，markdown格式，格式完全遵循；文档命名为；保存到：D:\workspace1\work1\示例小说改编团剧本库；版本号定义为v0.1.0，每迭代一次版本号增加0.01，v0.1.10=v0.2.0，v0.9.10=v1.0.0；`;
+		const droppedPath = String.raw`D:\workspace1\work1\示例小说原文\《示例文档》第一季.md`;
+		const token = "@D:/workspace1/work1/示例小说原文/《示例文档》第一季.md";
+		const attachment = { path: droppedPath, name: "《示例文档》第一季.md", kind: "file" as const };
+		const { result } = renderHook(() => useNewSessionTeamDraft(options()));
+
+		await waitFor(() => expect(result.current.actions).not.toBeNull());
+		act(() => result.current.actions?.setDraft(original));
+		act(() => result.current.actions?.addAttachments([attachment]));
+
+		expect(result.current.model?.draft).toBe(`${original} ${token}`);
+		expect(result.current.model?.draft.replaceAll(" ", "")).toBe(`${original}${token}`);
+		expect(result.current.model?.attachments).toEqual([
+			{
+				path: "D:/workspace1/work1/示例小说原文/《示例文档》第一季.md",
+				name: "《示例文档》第一季.md",
+				kind: "file",
+			},
+		]);
+
+		act(() => result.current.actions?.addAttachments([attachment]));
+		expect(result.current.model?.draft).toBe(`${original} ${token}`);
+	});
+
 	it("restores member mentions only for their original team while keeping the visible text shared", async () => {
 		const member = team.members[0];
 		if (!member) throw new Error("Agent Team fixture has no member");

@@ -4,6 +4,7 @@ import type { MessageListScrollModel } from "../../hooks/useMessageListScrollMod
 import type { ModelSwitchLabel } from "./message-list-derived";
 import type { AssistantFoldData, BlockSegment } from "./messageBlockModel";
 import type { WorkSegment } from "./progressGroupModel";
+import type { ReplySegment } from "./replySegments";
 
 export type { ChatConversationItem };
 
@@ -19,6 +20,7 @@ export interface MessageListModel {
 	isStreaming: boolean;
 	messages: readonly ChatConversationItem[];
 	modelSwitchLabels: Map<string, ModelSwitchLabel>;
+	replySegments: ReadonlyMap<string, ReplySegment>;
 	scroll: MessageListScrollModel;
 	tailMessageId: string | null;
 	participantsById: ReadonlyMap<string, ConversationParticipantViewModel>;

@@ -1,6 +1,6 @@
 import {
 	focusInputEditor,
-	replaceInputSegments,
+	insertPlainText,
 } from "@domains/conversation/components/input-bar/editor/inputEditorHandle";
 import { SuggestionBubblesView } from "@astravia-org/theme-ui/chat";
 import { useSuggestionBubblesModel } from "../hooks/useSuggestionBubblesModel";
@@ -24,9 +24,9 @@ export function SuggestionBubbles({ onSend }: SuggestionBubblesProps): JSX.Eleme
 			suggestions={model.suggestions}
 			sendTooltip={model.sendTooltip}
 			editTooltip={model.editTooltip}
-			// 编辑＝把建议落到输入框：替换而不是追加，避免上一次的草稿与新建议混在一起。
+			// 编辑＝把建议插到光标处：输入框已有草稿时保留原文，用户只补需要的部分。
 			onEdit={(text) => {
-				replaceInputSegments([{ kind: "text", text }]);
+				insertPlainText(text);
 				focusInputEditor();
 			}}
 			onSend={(text) => void onSend(text)}

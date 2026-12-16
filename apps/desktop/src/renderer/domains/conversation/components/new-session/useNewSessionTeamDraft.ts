@@ -11,8 +11,10 @@ import {
 	projectMemberMentionsToTrimmedText,
 	segmentsToText,
 	serializeInputSegments,
+	toTokenPath,
 } from "@shared/lib/input-tokens";
 import { persistBase64Images } from "@shared/lib/persist-input-images";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename } from "@shared/lib/utils";
 import {
 	clearCurrentSessionInputDraft,
@@ -69,6 +71,7 @@ export function useNewSessionTeamDraft({
 	const reasoningByModel = useAtomValue(reasoningByModelAtom);
 	const store = useStore();
 	const teamId = parseTeamTargetKey(targetKey);
+	const selectedProjectCwd = projectSelection?.kind === "project" ? projectSelection.cwd : null;
 	const [loadedDocument, setDocument] = useState<AgentTeamDocument>();
 	const document = useLocalizedAgentTeamDocument(loadedDocument);
 	const memberMentionsByTeamRef = useRef<Readonly<Record<string, TeamDraftMemberMentions>>>({});
@@ -215,13 +218,17 @@ export function useNewSessionTeamDraft({
 	);
 	const addAttachments = useCallback(
 		(additions: readonly TeamAttachmentViewModel[]) => {
-			const existing = new Set(attachments.map((attachment) => attachment.path));
-			const fresh = additions.filter((attachment) => !existing.has(attachment.path));
+			const seen = new Set(attachments.map((attachment) => toTokenPath(attachment.path)));
+			const fresh: TeamAttachmentViewModel[] = [];
+			for (const attachment of additions) {
+				const path = toTokenPath(attachment.path);
+				if (seen.has(path)) continue;
+				seen.add(path);
+				fresh.push(attachment);
+			}
 			if (fresh.length === 0) return;
 			updateDraft((current) =>
-				[...current.trimEnd(), ...fresh.map((attachment) => pathTokenText(attachment.path))]
-					.filter(Boolean)
-					.join(" "),
+				[current.trimEnd(), ...fresh.map((attachment) => pathTokenText(attachment.path))].filter(Boolean).join(" "),
 			);
 		},
 		[attachments, updateDraft],
@@ -320,7 +327,12 @@ export function useNewSessionTeamDraft({
 		return {
 			setDraft: setDraftAndAttachments,
 			selectFiles: async () =>
-				addAttachments((await window.astravia.dialog.selectFiles()).map((path) => toAttachment(path, "file"))),
+				addAttachments(
+					await prepareLocalAttachments(
+						(await window.astravia.dialog.selectFiles()).map((path) => toAttachment(path, "file")),
+						{ cwd: selectedProjectCwd, sessionId: null },
+					),
+				),
 			selectImages: async () =>
 				addAttachments(
 					(await persistBase64Images(await window.astravia.dialog.selectImages(), null, "image-dialog")).map(
@@ -350,7 +362,16 @@ export function useNewSessionTeamDraft({
 			sendQueuedNow: async () => undefined,
 			recallQueuedSend: () => undefined,
 		};
-	}, [addAttachments, modelKey, reasoningByModel, removeAttachment, send, setDraftAndAttachments, teamId]);
+	}, [
+		addAttachments,
+		modelKey,
+		reasoningByModel,
+		removeAttachment,
+		selectedProjectCwd,
+		send,
+		setDraftAndAttachments,
+		teamId,
+	]);
 
 	const model = useMemo<TeamChatViewModel | null>(() => {
 		if (!teamId) return null;
@@ -374,6 +395,7 @@ export function useNewSessionTeamDraft({
 			editorEnabled: true,
 			canSend: Boolean(draft.trim() || attachments.length),
 			workspace: null,
+			projectCwd: selectedProjectCwd,
 			// 会话尚未创建，工作空间由新会话页的活动面板适配器负责；场景与 Team Runtime 一致。
 			pluginScenario: "project",
 			activeSessionId: null,
@@ -401,6 +423,7 @@ export function useNewSessionTeamDraft({
 		members,
 		modelKey,
 		reasoning,
+		selectedProjectCwd,
 		t,
 		team,
 		teamId,

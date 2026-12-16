@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { PluginTurnCardHost } from "../../plugins/components/PluginTurnCardHost";
 import { classifyChatError } from "../services/classifyChatError";
 import { StreamingIndicator } from "../components/message-list/AssistantMessage";
+import { CodemodeTurnCard } from "./CodemodeTurnCard";
 import { WorkflowFooterItems } from "./WorkflowFooterItems";
 
 export const MessageListFooter = memo(function MessageListFooter({
@@ -61,6 +62,7 @@ export const MessageListFooter = memo(function MessageListFooter({
 				</MessageListFooterPrimitive.Waiting>
 			) : null}
 			{sessionId ? <WorkflowFooterItems /> : null}
+			<CodemodeTurnCard />
 			<PluginTurnCardHost />
 		</MessageListFooterPrimitive.Root>
 	);

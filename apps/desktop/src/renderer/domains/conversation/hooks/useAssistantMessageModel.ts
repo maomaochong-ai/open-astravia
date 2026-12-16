@@ -8,10 +8,11 @@ import {
 	getAssistantFoldData,
 	groupBlocks,
 	selectLiveThinkingId,
+	standaloneToolCallIdsOf,
 } from "../components/message-list/messageBlockModel";
 import { groupBlocksForWork } from "../components/message-list/progressGroupModel";
 import type { AssistantMessageModel } from "../components/message-list/types";
-import { isApprovedPlanBlock, pinApprovedPlanBlocks } from "../services/plan-review";
+import { pinApprovedPlanBlocks } from "../services/plan-review";
 
 interface AssistantMessageModelInput {
 	expanded: boolean;
@@ -37,14 +38,11 @@ export function useAssistantMessageModel({
 		() => new Set(message.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? []),
 		[message.toolCallPresentations],
 	);
-	// 已批准的计划在列表里是独立卡片、不并入工具组；但不参与折叠分界（见 pinApprovedPlanBlocks）。
-	const standaloneToolCallIds = useMemo(() => {
-		const ids = new Set(presentationToolCallIds);
-		for (const block of message.blocks) {
-			if (block.type === "tool_call" && isApprovedPlanBlock(block)) ids.add(block.toolCallId);
-		}
-		return ids;
-	}, [message.blocks, presentationToolCallIds]);
+	// 已批准的计划与 codemode 在列表里是独立卡片、不并入工具组；但不参与折叠分界（见 pinApprovedPlanBlocks）。
+	const standaloneToolCallIds = useMemo(
+		() => standaloneToolCallIdsOf(message.blocks, presentationToolCallIds),
+		[message.blocks, presentationToolCallIds],
+	);
 	const isCurrentlyStreaming =
 		message.phase === "pending" ||
 		message.phase === "streaming" ||
