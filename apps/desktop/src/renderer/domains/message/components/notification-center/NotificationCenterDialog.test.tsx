@@ -6,6 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, describe, expect, it } from "vitest";
 import message from "@/shared/i18n/locales/en/message.json";
 import { notificationCenterOpenAtom, notificationsAtom } from "@shared/store/notification-atoms";
+import { authSignedInAtom } from "@shared/store/atoms";
 import { NotificationCenterDialog } from "./NotificationCenterDialog";
 
 const i18n = createInstance();
@@ -18,6 +19,8 @@ function renderDialog(open: boolean): void {
 	const store = createStore();
 	store.set(notificationCenterOpenAtom, open);
 	store.set(notificationsAtom, []);
+	// 登录态：未登录的空态文案是「请登录」，这里验的是登录后的普通空态。
+	store.set(authSignedInAtom, true);
 	render(
 		<Provider store={store}>
 			<I18nextProvider i18n={i18n}>

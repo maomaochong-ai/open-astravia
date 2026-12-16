@@ -1,23 +1,23 @@
 type SSEEventHandler = (data: unknown) => void;
-const HostEventSource = globalThis.EventSource;
 
 export type SSEConnectionState = "disconnected" | "connecting" | "connected";
 
 export interface SSEClient {
-	connect: (baseUrl: string, token: string) => void;
+	connect: () => void;
 	disconnect: () => void;
 	on: (eventType: string, handler: SSEEventHandler) => () => void;
 	getState: () => SSEConnectionState;
 	onStateChange: (handler: (state: SSEConnectionState) => void) => () => void;
 }
 
+/**
+ * 事件流由主进程持有上游连接（令牌只在主进程出现），渲染层只做分发。
+ * 重连与退避也在主进程完成，这里只把状态与事件同步到 atom。
+ */
 export function createSSEClient(): SSEClient {
-	let eventSource: EventSource | null = null;
 	let state: SSEConnectionState = "disconnected";
-	let retryCount = 0;
-	let retryTimer: ReturnType<typeof setTimeout> | null = null;
-	let currentBaseUrl = "";
-	let currentToken = "";
+	let started = false;
+	let detach: (() => void) | null = null;
 
 	const listeners = new Map<string, Set<SSEEventHandler>>();
 	const stateListeners = new Set<(state: SSEConnectionState) => void>();
@@ -28,12 +28,6 @@ export function createSSEClient(): SSEClient {
 		for (const listener of stateListeners) {
 			listener(newState);
 		}
-	}
-
-	function getRetryDelay(): number {
-		const base = Math.min(1000 * 2 ** retryCount, 30000);
-		// jitter: +/- 20%
-		return base * (0.8 + Math.random() * 0.4);
 	}
 
 	function emit(eventType: string, data: unknown): void {
@@ -48,100 +42,33 @@ export function createSSEClient(): SSEClient {
 		}
 	}
 
-	function addCustomEventListener(es: EventSource, eventType: string): void {
-		es.addEventListener(eventType, ((e: MessageEvent) => {
-			try {
-				const raw = JSON.parse(e.data);
-				// 统一解包：如果服务端返回 {type, payload, timestamp} 结构，只传递 payload
-				const data = raw != null && typeof raw === "object" && "payload" in raw ? raw.payload : raw;
-				emit(eventType, data);
-			} catch {
-				// ignore
-			}
-		}) as EventListener);
-	}
-
-	function doConnect(): void {
-		if (eventSource) {
-			eventSource.close();
-			eventSource = null;
-		}
-
-		setState("connecting");
-
-		const url = `${currentBaseUrl}/events/stream?token=${encodeURIComponent(currentToken)}`;
-		const es = new HostEventSource(url);
-		eventSource = es;
-
-		es.addEventListener("connected", (e) => {
-			retryCount = 0;
-			setState("connected");
-			try {
-				emit("connected", JSON.parse((e as MessageEvent).data));
-			} catch {
-				// ignore
-			}
-		});
-
-		es.addEventListener("message", (e) => {
-			try {
-				const data = JSON.parse((e as MessageEvent).data);
-				emit("message", data);
-			} catch {
-				// ignore
-			}
-		});
-
-		// 重新绑定所有已注册的自定义事件类型
-		for (const eventType of listeners.keys()) {
-			if (eventType !== "connected" && eventType !== "message") {
-				addCustomEventListener(es, eventType);
-			}
-		}
-
-		es.onerror = () => {
-			es.close();
-			if (eventSource === es) {
-				eventSource = null;
-				setState("disconnected");
-				scheduleRetry();
-			}
+	function connect(): void {
+		if (started) return;
+		const cloud = window.astravia?.cloud;
+		if (!cloud) return;
+		started = true;
+		const offEvent = cloud.onEvent((ev) => emit(ev.event, ev.data));
+		const offState = cloud.onState((next) => setState(next));
+		detach = () => {
+			offEvent();
+			offState();
 		};
-	}
-
-	function scheduleRetry(): void {
-		if (retryTimer) return;
-		if (!currentToken) return;
-		const delay = getRetryDelay();
-		retryCount++;
-		retryTimer = setTimeout(() => {
-			retryTimer = null;
-			if (currentToken) {
-				doConnect();
-			}
-		}, delay);
-	}
-
-	function connect(baseUrl: string, token: string): void {
-		currentBaseUrl = baseUrl;
-		currentToken = token;
-		retryCount = 0;
-		if (retryTimer) {
-			clearTimeout(retryTimer);
-			retryTimer = null;
-		}
-		doConnect();
+		cloud.startEvents().catch((err: unknown) => {
+			console.error("[SSE] startEvents failed:", err);
+			disconnect();
+		});
 	}
 
 	function disconnect(): void {
-		currentToken = "";
-		if (retryTimer) {
-			clearTimeout(retryTimer);
-			retryTimer = null;
+		if (detach) {
+			detach();
+			detach = null;
 		}
-		if (eventSource) {
-			eventSource.close();
-			eventSource = null;
+		if (started) {
+			started = false;
+			void window.astravia?.cloud?.stopEvents().catch((err: unknown) => {
+				console.warn("[SSE] stopEvents failed:", err);
+			});
 		}
 		setState("disconnected");
 	}
@@ -151,17 +78,11 @@ export function createSSEClient(): SSEClient {
 		if (!handlers) {
 			handlers = new Set();
 			listeners.set(eventType, handlers);
-
-			// Register on EventSource if connected
-			if (eventSource && eventType !== "connected" && eventType !== "message") {
-				addCustomEventListener(eventSource, eventType);
-			}
 		}
 		handlers.add(handler);
-
 		return () => {
-			handlers!.delete(handler);
-			if (handlers!.size === 0) {
+			handlers?.delete(handler);
+			if (handlers?.size === 0) {
 				listeners.delete(eventType);
 			}
 		};

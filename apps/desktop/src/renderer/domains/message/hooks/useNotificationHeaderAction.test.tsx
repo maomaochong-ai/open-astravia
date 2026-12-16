@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { notificationCenterOpenAtom, notificationUnreadAtom } from "@shared/store/notification-atoms";
+import { announcementUnreadAtom, notificationCenterOpenAtom, stationUnreadAtom } from "@shared/store/notification-atoms";
 import { useNotificationHeaderAction } from "./useNotificationHeaderAction";
 
 vi.mock("react-i18next", () => {
@@ -17,7 +17,7 @@ vi.mock("react-i18next", () => {
  */
 describe("useNotificationHeaderAction", () => {
 	beforeEach(() => {
-		getDefaultStore().set(notificationUnreadAtom, 0);
+		getDefaultStore().set(stationUnreadAtom, 0);
 		getDefaultStore().set(notificationCenterOpenAtom, false);
 	});
 
@@ -30,7 +30,7 @@ describe("useNotificationHeaderAction", () => {
 	});
 
 	it("shows the unread count in the badge and the title", () => {
-		getDefaultStore().set(notificationUnreadAtom, 3);
+		getDefaultStore().set(stationUnreadAtom, 3);
 		const { result } = renderHook(() => useNotificationHeaderAction());
 		expect(result.current.badge).toBe(3);
 		expect(result.current.tone).toBe("info");
@@ -44,5 +44,13 @@ describe("useNotificationHeaderAction", () => {
 			if (result.current.behavior.type === "click") result.current.behavior.onClick();
 		});
 		expect(getDefaultStore().get(notificationCenterOpenAtom)).toBe(true);
+	});
+
+	it("counts station messages and announcements together in the badge", () => {
+		getDefaultStore().set(stationUnreadAtom, 2);
+		getDefaultStore().set(announcementUnreadAtom, 1);
+		const { result } = renderHook(() => useNotificationHeaderAction());
+		expect(result.current.badge).toBe(3);
+		expect(result.current.title).toBe("openButtonWithUnread:3");
 	});
 });
