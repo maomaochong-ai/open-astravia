@@ -159,8 +159,7 @@ The design canvas also covers multi-device work, with frames sized for each scre
 **iPad & iPhone**
 
 <p align="center">
-  <img src="docs/assets/design-ipad-meeting.webp" width="72%" alt="Learning dashboard on an iPad in Astravia's design canvas interaction mode">
-  <img src="docs/assets/design-iphone-community.webp" width="25%" alt="Learning app home screen on an iPhone, made with the design canvas">
+  <img src="docs/assets/design-ipad-meeting.webp" width="74.23%" alt="Learning dashboard on an iPad in Astravia's design canvas interaction mode"><img src="docs/assets/design-iphone-community.webp" width="25.77%" alt="Learning app home screen on an iPhone, made with the design canvas">
 </p>
 
 ### Logos

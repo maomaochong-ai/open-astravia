@@ -159,8 +159,7 @@ bun run dev
 **iPad 与 iPhone**
 
 <p align="center">
-  <img src="docs/assets/design-ipad-meeting.webp" width="72%" alt="Astravia 设计画布交互模式下的 iPad 学习工作台页面">
-  <img src="docs/assets/design-iphone-community.webp" width="25%" alt="用 Astravia 设计画布制作的 iPhone 学习应用首页">
+  <img src="docs/assets/design-ipad-meeting.webp" width="74.23%" alt="Astravia 设计画布交互模式下的 iPad 学习工作台页面"><img src="docs/assets/design-iphone-community.webp" width="25.77%" alt="用 Astravia 设计画布制作的 iPhone 学习应用首页">
 </p>
 
 ### Logo 设计
