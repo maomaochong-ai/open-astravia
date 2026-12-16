@@ -42,6 +42,20 @@ describe("Coding Agent background work controller", () => {
 		expect(interruptAll).toHaveBeenCalledOnce();
 		expect(stop.mock.calls).toEqual([["running", "caller"]]);
 	});
+
+	it("reads full task output from start without advancing the agent read cursor", () => {
+		const recorded: Array<{ taskId: string; fromStart: boolean; advanceCursor: boolean }> = [];
+		const controller = new CodingAgentBackgroundWorkController({
+			...backgroundService(() => 0),
+			readOutput: (taskId, options) => {
+				recorded.push({ taskId, fromStart: options.fromStart, advanceCursor: options.advanceCursor });
+				return "line 1\nline 2\n";
+			},
+		});
+
+		expect(controller.readTaskOutput("b1")).toBe("line 1\nline 2\n");
+		expect(recorded).toEqual([{ taskId: "b1", fromStart: true, advanceCursor: false }]);
+	});
 });
 
 function backgroundService(clearFinished: () => number): BackgroundCommandService {

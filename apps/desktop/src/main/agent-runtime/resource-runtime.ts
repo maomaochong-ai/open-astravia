@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type {
 	CodingAgentPromptRuntimeSourceContext,
@@ -50,16 +51,26 @@ interface CreateDesktopSessionResourceRuntimeOptions
 		>,
 		DesktopResourceRuntimeScope {}
 
-export function createDesktopSettingsRuntime(cwd: string, agentDir: string): SettingsRuntime {
+export function createDesktopSettingsRuntime(cwd: string | undefined, agentDir: string): SettingsRuntime {
+	const global = join(agentDir, "settings.json");
+	const defaults = {
+		clearOnShrink: process.env.PI_CLEAR_ON_SHRINK === "1",
+		showHardwareCursor: process.env.PI_HARDWARE_CURSOR === "1",
+	};
+	if (cwd === undefined) {
+		const storage = new NodeScopedTextStorage({ global });
+		return createSettingsRuntimeFromStorage(
+			{
+				withLock(scope, operation) {
+					if (scope === "global") storage.withLock(scope, operation);
+				},
+			},
+			defaults,
+		);
+	}
 	return createSettingsRuntimeFromStorage(
-		new NodeScopedTextStorage({
-			global: join(agentDir, "settings.json"),
-			project: resolveProjectSettingsPath(cwd, agentDir),
-		}),
-		{
-			clearOnShrink: process.env.PI_CLEAR_ON_SHRINK === "1",
-			showHardwareCursor: process.env.PI_HARDWARE_CURSOR === "1",
-		},
+		new NodeScopedTextStorage({ global, project: resolveProjectSettingsPath(cwd, agentDir) }),
+		defaults,
 	);
 }
 
@@ -82,7 +93,6 @@ export function createDesktopSessionResourceRuntime(
 		settings: options.settings,
 		...host,
 		managedSkillsDir: getUserSkillsDir(),
-		includeAgentSkills: options.includeAgentSkills ?? true,
 	});
 	const runtime = createSessionResourceRuntime({
 		...options,
@@ -167,12 +177,13 @@ export function createDesktopSkillResourceRuntime(options: {
 	readonly includeAgentSkills: boolean;
 	readonly additionalSkillPaths: string[];
 }): SessionResourceRuntime {
-	const cwd = options.cwd ?? process.cwd();
+	const cwd = options.cwd ?? homedir();
 	const agentDir = getAgentDir();
 	return createDesktopSessionResourceRuntime({
 		cwd,
+		scope: options.cwd === undefined ? "global" : "workspace",
 		agentDir,
-		settings: createDesktopSettingsRuntime(cwd, agentDir),
+		settings: createDesktopSettingsRuntime(options.cwd, agentDir),
 		includeAgentSkills: options.includeAgentSkills,
 		additionalSkillPaths: options.additionalSkillPaths,
 		noExtensions: true,

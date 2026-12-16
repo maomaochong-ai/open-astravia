@@ -16,21 +16,19 @@ const state = vi.hoisted(() => ({
 	messages: [] as ConversationMessage[],
 }));
 vi.mock("@astravia-org/plugin-sdk", () => ({
-	useTranslation: () => ({
-		t: (key: string, params?: Record<string, string>) => (params?.name ? `${key}:${params.name}` : key),
-	}),
+	useTranslation: () => ({ t: (key: string, params?: Record<string, string>) => (params?.name ? `${key}:${params.name}` : key) }),
 	useActiveConversation: () => state.conversation,
 	useConversationMessages: () => state.messages,
 }));
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { setDesignPaths, resetDesignPaths } from "../src/astravia-design/design-presence";
-import { rememberSessionDesign, resetSessionDesignsForTest } from "../src/astravia-design/design-target";
-import { sessionDidDesignWork } from "../src/astravia-design/design-work";
 import { setCanvasVisibility, setPendingDesignPath, takePendingDesignPath } from "../src/canvas/design-runtime";
 import { setPluginCtx } from "../src/plugin-context";
 import { OpenCanvasTurnCard } from "../src/turn-card/OpenCanvasTurnCard";
+import { resetDesignPaths, setDesignPaths } from "../src/astravia-design/design-presence";
+import { rememberSessionDesign, resetSessionDesignsForTest } from "../src/astravia-design/design-target";
+import { sessionDidDesignWork } from "../src/astravia-design/design-work";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,11 +102,7 @@ afterEach(() => {
 });
 
 it("做过设计的老会话（改版前的记录，插件没有另存任何状态）也显示入口", () => {
-	state.messages = [
-		message("u"),
-		message("a1", ["astravia_design_create", "write"]),
-		message("a2", ["read"]),
-	];
+	state.messages = [message("u"), message("a1", ["astravia_design_create", "write"]), message("a2", ["read"])];
 	setDesignPaths("/work", ["/work/landing.astd"]);
 
 	const card = render();
@@ -157,11 +151,7 @@ it("多份设计时点主按钮打开这个会话自己的那份，箭头展开�
 
 	expect(card.textContent).toContain("b");
 	act(() => card.querySelector("button")?.click());
-	expect(panel.projectState("/work")).toStrictEqual({
-		visibleTabs: ["canvas"],
-		selected: "canvas",
-		canvasDesign: "/work/b.astd",
-	});
+	expect(panel.projectState("/work")).toStrictEqual({ visibleTabs: ["canvas"], selected: "canvas", canvasDesign: "/work/b.astd" });
 
 	act(() => chooser()?.click());
 	expect(menuItems().map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
@@ -169,11 +159,7 @@ it("多份设计时点主按钮打开这个会话自己的那份，箭头展开�
 		["b", "true"],
 	]);
 	act(() => menuItems()[0]?.click());
-	expect(panel.projectState("/work")).toStrictEqual({
-		visibleTabs: ["canvas"],
-		selected: "canvas",
-		canvasDesign: "/work/a.astd",
-	});
+	expect(panel.projectState("/work")).toStrictEqual({ visibleTabs: ["canvas"], selected: "canvas", canvasDesign: "/work/a.astd" });
 	expect(menuItems()).toHaveLength(0);
 });
 
@@ -225,7 +211,7 @@ it("设计稿都删掉了就不显示", () => {
 
 it("只看过画布、没调用过设计工具不算做过设计", () => {
 	expect(sessionDidDesignWork([message("a1", ["read"]), message("u")])).toBe(false);
-	expect(sessionDidDesignWork([message("a1", ["astravia-design_notes"]), message("a2")])).toBe(true);
+	expect(sessionDidDesignWork([message("a1", ["astravia_design_notes"]), message("a2")])).toBe(true);
 	// 旧宿主不带 toolNames：判断为没做过，不显示卡片，也不报错。
 	expect(sessionDidDesignWork([message("a1"), message("a2")])).toBe(false);
 });

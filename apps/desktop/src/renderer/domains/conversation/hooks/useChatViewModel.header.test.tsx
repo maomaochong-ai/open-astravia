@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
+import { useLayoutEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -133,5 +134,35 @@ describe("useChatViewModel 引用稳定性", () => {
 		rerender();
 
 		expect(result.current.model.sessionId).toBe("/sessions/b.jsonl");
+	});
+
+	it("首帧布局阶段就写入会话标题，卸载时复位，避免先露出回退标题", () => {
+		const store = getDefaultStore();
+		let titleInLayout: string | null | undefined;
+
+		function Model(): null {
+			useChatViewModel();
+			return null;
+		}
+		// 兄弟节点按挂载顺序跑 layout effect：Model 在前，Probe 在布局阶段就能读到标题。
+		function Probe(): null {
+			useLayoutEffect(() => {
+				titleInLayout = store.get(atoms.pageHeaderTitleAtom);
+			}, [store]);
+			return null;
+		}
+
+		const { unmount } = render(
+			<>
+				<Model />
+				<Probe />
+			</>,
+		);
+
+		expect(titleInLayout).toBeTruthy();
+		expect(store.get(atoms.pageHeaderTitleAtom)).toBe(titleInLayout);
+
+		unmount();
+		expect(store.get(atoms.pageHeaderTitleAtom)).toBeNull();
 	});
 });

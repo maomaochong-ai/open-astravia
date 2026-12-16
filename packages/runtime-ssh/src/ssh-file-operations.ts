@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import nodePath from "node:path";
 import {
 	detectSupportedImageMimeTypeFromBuffer,
 	detectSupportedImageMimeTypeFromFile,
@@ -9,6 +9,7 @@ import {
 	IMAGE_SNIFF_BYTES,
 	type LsOperations,
 	type ReadOperations,
+	type ToolPathSyntax,
 	type WriteOperations,
 } from "@astravia/runtime-node/coding";
 import { type SshConnection, SshHelperClosedError, SshHelperError } from "@astravia/ssh-transport";
@@ -38,6 +39,29 @@ export interface SshReadOperationsOptions {
 	 * 只影响 read。写入与命令始终作用在远端：这些目录由 Astravia 管理，模型不该往里写。
 	 */
 	readonly localReadRoots?: readonly string[];
+	/** 本机的路径语义，缺省为当前平台。只为在别的平台上测 Windows 本机而开放。 */
+	readonly localPath?: LocalPathSyntax;
+}
+
+type LocalPathSyntax = Pick<ToolPathSyntax, "isAbsolute" | "resolve" | "relative">;
+
+/**
+ * 判断一条路径是否落在 {@link SshReadOperationsOptions.localReadRoots} 之下。
+ *
+ * 按**本机**的路径语义判断：本机是 Windows 时这些路径带盘符，远端的 POSIX 语义不认它们是
+ * 绝对路径。
+ */
+export function createLocalReadRootMatcher(options: SshReadOperationsOptions): (path: string) => boolean {
+	const local = options.localPath ?? nodePath;
+	const roots = (options.localReadRoots ?? [])
+		.filter((root) => local.isAbsolute(root))
+		.map((root) => local.resolve(root));
+	return (path) =>
+		local.isAbsolute(path) &&
+		roots.some((root) => {
+			const offset = local.relative(root, local.resolve(path));
+			return offset === "" || (!offset.startsWith("..") && !local.isAbsolute(offset));
+		});
 }
 
 export function createSshReadOperations(
@@ -45,13 +69,7 @@ export function createSshReadOperations(
 	options: SshReadOperationsOptions = {},
 ): ReadOperations {
 	const expand: Expand = (path) => connection.expandRemotePath(path);
-	const roots = (options.localReadRoots ?? []).filter((root) => isAbsolute(root)).map((root) => resolve(root));
-	const isLocal = (path: string): boolean =>
-		isAbsolute(path) &&
-		roots.some((root) => {
-			const offset = relative(root, resolve(path));
-			return offset === "" || (!offset.startsWith("..") && !isAbsolute(offset));
-		});
+	const isLocal = createLocalReadRootMatcher(options);
 	return {
 		readFile: async (absolutePath) =>
 			isLocal(absolutePath)

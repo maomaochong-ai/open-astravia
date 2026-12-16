@@ -1,14 +1,13 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
-import type { InstalledPlugin } from "@preload/api";
 import { describe, expect, it } from "vitest";
-import { createPluginFederationRemote } from "./plugin-module-loader";
+import { createPluginFederationRemote, type PluginWithCode } from "./plugin-module-loader";
 
-function installedPlugin(id: string, remoteName: string): InstalledPlugin {
+function installedPlugin(id: string, remoteName: string): PluginWithCode {
 	return {
 		id,
 		entryUrl: `astravia-plugin://${id}/dist/mf-manifest.json`,
 		moduleFederation: { remoteName, expose: "./plugin" },
-	} as unknown as InstalledPlugin;
+	} as unknown as PluginWithCode;
 }
 
 function createHost() {

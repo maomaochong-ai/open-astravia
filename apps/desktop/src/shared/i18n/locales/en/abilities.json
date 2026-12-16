@@ -23,8 +23,11 @@
 	},
 	"group": {
 		"connectors": "Connections",
+		"other": "Other",
 		"astraviaBuiltin": "Built into Astravia",
-		"uncategorized": "Uncategorized"
+		"personalSkills": "My skills",
+		"personalTools": "My MCP servers and plugins",
+		"universalSkills": "Universal skills"
 	},
 	"search": {
 		"placeholder": "Search abilities"
@@ -41,6 +44,7 @@
 		"reset": "Clear filters"
 	},
 	"status": {
+		"installed": "Installed",
 		"setupRequired": "Setup required",
 		"disabled": "Disabled",
 		"updateAvailable": "Update available",
@@ -202,8 +206,8 @@
 		"setupDiscardMessage": "Closing now leaves the plugin disabled or missing permissions, so its tab and some features will not appear. You can enable it and adjust permissions later on the plugin detail page.",
 		"setupDiscardConfirm": "Discard and close",
 		"noPermissions": "This plugin declares no permissions.",
-		"commands": "Executable commands",
-		"commandsHint": "Disabling blocks calls from the plugin",
+		"commands": "Runnable commands",
+		"commandsHint": "Off means the plugin can't run them",
 		"contributions": "Included in this plugin",
 		"contributionsHint": "Installed and removed together with the plugin",
 		"contributedMcp": "MCP servers",
@@ -292,12 +296,40 @@
 			"review": "Check plugin permissions"
 		},
 		"page": {
-			"open": "Review permissions",
-			"title": "Permissions and data access",
-			"back": "Back to ability details",
-			"description": "See which host capabilities this plugin declares. Turning one off blocks the matching host API calls; it does not isolate plugin code in a security sandbox.",
+			"open": "Permission settings",
+			"title": "Permission settings",
+			"description": "Turn plugin access to Astravia capabilities on or off. Changes apply immediately.",
+			"learn": "How permissions work",
+			"infoTitle": "How permissions work",
+			"infoDescription": "What each switch controls, and what changes when you turn it off.",
+			"backToConfig": "Back to permission settings",
+			"permissionsTitle": "Permissions",
+			"commandsTitle": "Runnable commands",
+			"commandsHint": "Off means the plugin can't run them",
 			"toggleLabel": "Toggle the {{permission}} permission",
-			"hostVerified": "Astravia host API guardrail",
+			"commandToggleLabel": "Toggle the {{command}} command",
+			"countSummary": "{{granted}} of {{total}} on",
+			"empty": "This plugin has no permissions or commands to configure.",
+			"footerNote": "Permissions only limit API calls; they are not a security sandbox.",
+			"readOnly": {
+				"install": "This plugin isn't installed yet. These are the permissions it asks for; you'll confirm them during install.",
+				"system": "Built-in plugin. Permissions are always on and can't be changed."
+			},
+			"info": {
+				"controlTitle": "What the switches do",
+				"controlBody": "Each switch covers one kind of Astravia capability. Once it's off, the plugin's calls to that capability are blocked; everything else keeps working.",
+				"riskTitle": "Risk levels",
+				"risk": {
+					"low": "Only affects the plugin's own UI or declares a capability it wants to use.",
+					"medium": "Touches some data or changes how parts of Astravia behave.",
+					"high": "Can read or write files, run commands, use the network, or control the Agent. Turn it on only for plugins you trust."
+				},
+				"sandboxTitle": "This is not a security sandbox",
+				"sandboxBody": "Plugin code runs directly in the app. Permissions only block what it can do through Astravia's APIs, not malicious code. Don't install plugins from sources you don't trust.",
+				"commandsTitle": "Runnable commands",
+				"commandsBody": "These are the program names the plugin asks to run, such as git or node. Once off, the plugin can't run them.",
+				"detailsTitle": "Permission details"
+			},
 			"preview": {
 				"global": "Plugin content can appear in shared app areas that persist across pages",
 				"filePreview": "The plugin can render a specialized content viewer in the file preview area",
@@ -316,21 +348,6 @@
 			"previewFlow": "The arrow shows the data or action direction this permission enables",
 			"scopeTitle": "Scope",
 			"disabledTitle": "When disabled",
-			"status": {
-				"configureOnInstall": "Set during install",
-				"systemGranted": "System granted"
-			},
-			"readOnly": {
-				"install": "This plugin is not installed. These are the permissions it requests; you will confirm the actual grants during installation.",
-				"system": "This is a built-in system plugin. Astravia manages and grants its permissions automatically, so they cannot be disabled individually."
-			},
-			"summary": {
-				"requested": "Requested",
-				"highRisk": "High risk",
-				"granted": "Currently granted",
-				"timing": "When to configure",
-				"onInstall": "Confirm during install"
-			},
 			"flow": {
 				"plugin": "This plugin",
 				"data": "Files and app data",
@@ -449,7 +466,10 @@
 			"uiSlotNewSessionContext": "Lets the plugin show a block beneath the new-session input, only when you pick one of its agents or teams, or mention one of its abilities.",
 			"conversationDraftRead": "Lets the plugin read what you have typed but not yet sent. Provided only while that plugin's context block is on screen.",
 			"uiSlotHeaderAction": "Lets the plugin place an action in the conversation header, next to the built-in buttons.",
-			"shellOpenExternalApp": "Hands a path to an editor, file manager or terminal installed on this machine."
+			"shellOpenExternalApp": "Hands a path to an editor, file manager or terminal installed on this machine.",
+			"modelsGateway": "Sends conversations and the API key for a provider you configured through a service the plugin runs on this computer before they reach the provider. Astravia asks you separately the first time for each provider.",
+			"uiSlotComposerAction": "Lets the plugin place icon buttons to the left of the model picker in the input box. Buttons that don't fit go into the tray at the right end.",
+			"conversationDraftWrite": "Lets the plugin rewrite what you have typed but not yet sent, for example replacing it with an improved version. Sending is still up to you."
 		},
 		"uiSlotGlobal": "Global UI slot",
 		"uiSlotAbilityDetail": "Show detail configuration panel",
@@ -516,7 +536,10 @@
 		"uiSlotNewSessionContext": "New Session Context Slot",
 		"conversationDraftRead": "Read input draft",
 		"uiSlotHeaderAction": "Conversation Header Action",
-		"shellOpenExternalApp": "Open files in local apps"
+		"shellOpenExternalApp": "Open files in local apps",
+		"modelsGateway": "Route model requests",
+		"uiSlotComposerAction": "Input box button",
+		"conversationDraftWrite": "Rewrite input draft"
 	},
 	"meta": {
 		"title": "Other",

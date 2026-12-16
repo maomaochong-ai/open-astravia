@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@astravia/runtime-core/kernel";
+import { type RuntimeToolDefinition, ToolCallSupersededError } from "@astravia/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { DynamicContributionCatalog } from "../../src/interception/contribution-catalog.js";
 import type { CodingAgentToolInterceptor } from "../../src/interception/tool/contracts.js";
@@ -80,6 +80,39 @@ describe("tool interception pipeline", () => {
 
 		await expect(wrapped.execute(request({}))).rejects.toThrow("replaced");
 		expect(calls).toEqual(["outer.error:inner blocked"]);
+	});
+
+	it("does not start the tool when the user spoke up while a before handler was waiting", async () => {
+		const calls: string[] = [];
+		let superseded = false;
+		const catalog = new DynamicContributionCatalog<CodingAgentToolInterceptor>();
+		catalog.register({
+			sourceId: "approval",
+			localId: "hook",
+			revision: "1",
+			order: 1,
+			value: {
+				before: async () => {
+					superseded = true;
+					return undefined;
+				},
+				onError: async () => {
+					calls.push("approval.error");
+					return { error: new Error("rewritten") };
+				},
+			},
+		});
+		const wrapped = wrapRuntimeToolsWithInterceptionPipeline(new Map([["test", tool(calls)]]), catalog).get("test")!;
+
+		await expect(
+			wrapped.execute({
+				...request({}),
+				throwIfSuperseded: () => {
+					if (superseded) throw new ToolCallSupersededError();
+				},
+			}),
+		).rejects.toBeInstanceOf(ToolCallSupersededError);
+		expect(calls).toEqual(["approval.error"]);
 	});
 
 	it("uses one catalog snapshot for the whole tool execution", async () => {

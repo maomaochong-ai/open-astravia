@@ -82,7 +82,7 @@ describe("Preset agent manifest", () => {
 		expect(legacyIds).toEqual(
 			expect.arrayContaining(["master", "leader", "executor", "builder", "researcher", "auditor", "reviewer"]),
 		);
-		// 一个历史 id 只能由一个智能体接管，否则回填认领哪一份就成了顺序问题。
+		// 一个历史 id 只能由一个专家接管，否则回填认领哪一份就成了顺序问题。
 		expect(new Set(legacyIds).size).toBe(legacyIds.length);
 	});
 

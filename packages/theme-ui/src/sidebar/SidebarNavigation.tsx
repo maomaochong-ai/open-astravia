@@ -140,7 +140,7 @@ export function SidebarNavigation({
 							type="button"
 							title={triggerLabel}
 							className={cn(
-								"no-drag relative z-20 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+								"no-drag relative z-20 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none transition-colors focus-visible:bg-accent/50",
 								moreActive || moreOpen ? "font-semibold text-foreground" : "text-foreground hover:bg-accent/50",
 								classNames?.item,
 							)}
@@ -212,7 +212,7 @@ export function SidebarNavigation({
 										onFocus={() => onItemIntent?.(item)}
 										onMouseEnter={() => onItemIntent?.(item)}
 									className={cn(
-										"flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px]",
+										"flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none focus-visible:bg-accent/50",
 										item.active
 											? "bg-accent font-semibold text-foreground"
 											: "text-foreground hover:bg-accent/50",

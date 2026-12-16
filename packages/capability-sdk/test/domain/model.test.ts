@@ -50,7 +50,58 @@ describe("model domain capabilities", () => {
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}model.provider.remove`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}model.owned-providers.replace`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}model.owned-providers.list`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}model.gateway-providers.list`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}model.provider-gateway.set`,
 		]);
+	});
+
+	it("accepts a gateway on a root-relative service path or null, and drops credentials from listed providers", () => {
+		const gateway = { service: "proxy", path: "/route/{baseUrl}", contextManagement: "external" };
+		expect(
+			DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.parseInput({
+				owner: "billion",
+				providerId: "deepseek",
+				gateway,
+			}),
+		).toEqual({ owner: "billion", providerId: "deepseek", gateway });
+		expect(
+			DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.parseInput({
+				owner: "billion",
+				providerId: "deepseek",
+				gateway: null,
+			}).gateway,
+		).toBeNull();
+		for (const path of ["route", "//evil.test/x", "/\\evil", "/with space"]) {
+			expect(() =>
+				DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.parseInput({
+					owner: "billion",
+					providerId: "deepseek",
+					gateway: { service: "proxy", path },
+				}),
+			).toThrow();
+		}
+		const listed = DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS.parseOutput({
+			providers: [
+				{
+					id: "deepseek",
+					displayName: "DeepSeek",
+					apiKey: "sk-secret",
+					headers: { Authorization: "Bearer sk-secret" },
+					models: [
+						{
+							id: "deepseek-chat",
+							name: "DeepSeek Chat",
+							api: "openai-completions",
+							baseUrl: "https://api.deepseek.com",
+							contextWindow: 128_000,
+							headers: { Authorization: "Bearer sk-secret" },
+						},
+					],
+				},
+			],
+		});
+		expect(JSON.stringify(listed)).not.toContain("sk-secret");
+		expect(listed.providers[0]?.models[0]?.id).toBe("deepseek-chat");
 	});
 
 	it("validates sanitized model snapshots and provider mutations", () => {
@@ -143,7 +194,7 @@ describe("model domain capabilities", () => {
 	});
 
 	it("publishes provider configuration and mutation schemas", () => {
-		expect(DOMAIN_MODEL_CAPABILITY_CATALOG).toHaveLength(10);
+		expect(DOMAIN_MODEL_CAPABILITY_CATALOG).toHaveLength(12);
 		expect(DOMAIN_MODEL_CAPABILITY_CATALOG[1]?.outputSchema).toMatchObject({
 			type: "object",
 			required: ["providers"],

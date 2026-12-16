@@ -1,0 +1,30 @@
+{
+	"id": "prompt-optimize",
+	"name": "%plugin.name%",
+	"icon": "solar:magic-wand-2-linear",
+	"version": "0.1.0",
+	"pluginApiVersion": "^2.15.0",
+	"entry": "dist/mf-manifest.json",
+	"moduleFederation": {
+		"remoteName": "prompt_optimize",
+		"expose": "./plugin"
+	},
+	"styles": [
+		"dist/style.css"
+	],
+	"permissions": [
+		"ui.slot.input-action",
+		"ui.slot.global",
+		"ui.slot.workspace-view",
+		"conversation.draft.read",
+		"agent.session.write",
+		"ai.complete",
+		"storage.read",
+		"storage.write",
+		"agent.session.read"
+	],
+	"description": "%plugin.description%",
+	"author": "Astravia",
+	"defaultLocale": "zh",
+	"guidingWords": []
+}

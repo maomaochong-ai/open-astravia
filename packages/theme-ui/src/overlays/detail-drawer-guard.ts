@@ -1,4 +1,4 @@
-const DIALOG_CONTENT_SELECTOR = '[data-slot="dialog-content"]';
+const DIALOG_CONTENT_SELECTOR = '[data-slot="dialog-content"], [data-slot="dialog-stage"]';
 
 interface DialogLayerQueryRoot {
 	querySelector(selector: string): unknown;

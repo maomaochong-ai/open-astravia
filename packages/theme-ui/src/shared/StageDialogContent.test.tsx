@@ -1,61 +1,134 @@
 // @vitest-environment jsdom
-
-import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@astravia-org/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Dialog } from "radix-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { StageDialogContent } from "./StageDialogContent";
+import { StageDialog, StageDialogContent } from "./StageDialogContent";
 
-/** Uses the `@astravia-org/ui` Dialog parts, the same combination plugins are told to use. */
-describe("StageDialogContent", () => {
-	let root: Root;
-	let host: HTMLDivElement;
+/**
+ * 舞台右上角的工具位：图标入口排在关闭按钮左边，且两者同层——插件给节点，
+ * 宿主负责尺寸与顺序，否则每个插件都会各自摆一份。
+ */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-	function openStage(closeLabel?: string): void {
-		act(() =>
-			root.render(
-				<Dialog>
-					<DialogTrigger>Open poster</DialogTrigger>
-					<StageDialogContent closeLabel={closeLabel} artwork={<p>Poster</p>}>
-						<DialogTitle>Share poster</DialogTitle>
-						<DialogDescription>Save it as an image.</DialogDescription>
-					</StageDialogContent>
-				</Dialog>,
-			),
+let root: Root;
+let container: HTMLElement;
+
+beforeEach(() => {
+	container = document.createElement("div");
+	document.body.appendChild(container);
+	root = createRoot(container);
+});
+
+afterEach(() => {
+	act(() => {
+		root.unmount();
+	});
+	container.remove();
+	document.body.innerHTML = "";
+});
+
+function renderStage(headerActions?: JSX.Element, floatingSurface = false) {
+	act(() => {
+		root.render(
+			<Dialog.Root open>
+				<StageDialogContent
+					artwork={<div data-testid="artwork" />}
+					headerActions={headerActions}
+					floatingSurface={floatingSurface}
+					closeLabel="关闭"
+				>
+					<span data-testid="caption">说明</span>
+				</StageDialogContent>
+			</Dialog.Root>,
 		);
-		act(() => host.querySelector("button")?.click());
-	}
+	});
+}
 
-	const stage = () => document.querySelector<HTMLElement>('[role="dialog"]');
-	const closeButton = () => stage()?.querySelector<HTMLButtonElement>('button[aria-label="Close poster"]') ?? null;
+function headerRow(): HTMLElement | null {
+	const close = document.querySelector<HTMLElement>('button[aria-label="关闭"]');
+	return close?.parentElement ?? null;
+}
 
-	beforeEach(() => {
-		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-		host = document.createElement("div");
-		document.body.append(host);
-		root = createRoot(host);
+describe("StageDialogContent 工具位", () => {
+	it("图标入口排在关闭按钮左边，同一个容器里", () => {
+		renderStage(<button type="button" aria-label="设置" />);
+
+		const row = headerRow();
+		expect(row).not.toBeNull();
+		const labels = Array.from(row?.children ?? []).map((node) => node.getAttribute("aria-label"));
+		expect(labels).toEqual(["设置", "关闭"]);
 	});
 
-	afterEach(() => {
-		act(() => root.unmount());
-		host.remove();
+	it("没有图标入口时只剩关闭按钮", () => {
+		renderStage();
+		const row = headerRow();
+		expect(Array.from(row?.children ?? [])).toHaveLength(1);
+		expect(document.querySelector('button[aria-label="关闭"]')).not.toBeNull();
 	});
 
-	it("opens from the ui Dialog trigger and closes with the labelled close button", () => {
-		openStage("Close poster");
-		expect(stage()?.textContent).toContain("Poster");
-		expect(stage()?.textContent).toContain("Share poster");
+	it("floatingSurface 把画布与说明列包进一块悬浮面板（有底色与圆角）", () => {
+		renderStage(undefined, true);
 
-		act(() => closeButton()?.click());
-		expect(stage()).toBeNull();
+		const row = document.querySelector('[data-testid="artwork"]')?.closest("div.pointer-events-none")?.firstElementChild;
+		expect(row?.className).toContain("rounded-2xl");
+		expect(row?.className).toContain("bg-popover");
 	});
 
-	it("shows no close button without a label, and still closes on a backdrop click", () => {
-		openStage();
-		expect(stage()?.textContent).toContain("Poster");
-		expect(stage()?.querySelectorAll('button:not([aria-hidden="true"])')).toHaveLength(0);
+	it("不给 floatingSurface 时保持纯展示舞台，不套卡片", () => {
+		renderStage();
 
-		act(() => stage()?.querySelector<HTMLButtonElement>('button[aria-hidden="true"]')?.click());
-		expect(stage()).toBeNull();
+		const row = document.querySelector('[data-testid="artwork"]')?.closest("div.pointer-events-none")?.firstElementChild;
+		expect(row?.className).not.toContain("rounded-2xl");
+	});
+
+	// 插件里直接写 <Dialog><StageDialogContent/></Dialog> 会抛 "DialogPortal must be used within
+	// Dialog"（两份 radix 实例的 Context 不通），整个槽位被错误边界吞掉，表现为「点了没反应」。
+	// StageDialog 把 Root 收进内部，这条用例锁住「不依赖调用方提供 Root」。
+	it("StageDialog 自带 Root：不套外层 Dialog 也能渲染，且不抛错", () => {
+		act(() => {
+			root.render(
+				<StageDialog
+					open
+					onOpenChange={() => undefined}
+					closeLabel="关闭"
+					floatingSurface
+					artwork={<div data-testid="stage-artwork" />}
+				>
+					<span data-testid="stage-caption">说明</span>
+				</StageDialog>,
+			);
+		});
+
+		expect(document.querySelector('[data-testid="stage-artwork"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="stage-caption"]')).not.toBeNull();
+		expect(document.querySelector('button[aria-label="关闭"]')).not.toBeNull();
+	});
+
+	it("artwork 与说明列照常渲染", () => {
+		renderStage();
+		expect(document.querySelector('[data-testid="artwork"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="caption"]')).not.toBeNull();
+	});
+
+	it("preventAutoFocus 时焦点留在打开它的元素上，不被搬进舞台", () => {
+		const opener = document.createElement("button");
+		opener.type = "button";
+		document.body.appendChild(opener);
+		opener.focus();
+
+		act(() => {
+			root.render(
+				<StageDialog
+					open
+					onOpenChange={() => undefined}
+					artwork={<div data-testid="prevent-focus-artwork" />}
+					preventAutoFocus
+					closeLabel="关闭"
+				/>,
+			);
+		});
+
+		expect(document.activeElement).toBe(opener);
 	});
 });

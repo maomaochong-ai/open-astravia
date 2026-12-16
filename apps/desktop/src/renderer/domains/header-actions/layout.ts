@@ -19,8 +19,8 @@ export const MAX_TOP_ACTIONS = 7;
  */
 /** 每个页面的默认顶栏（从左到右）；其余动作一律收纳。 */
 export const DEFAULT_TOP_ACTIONS_BY_SURFACE: Record<PluginHeaderActionSurface, readonly string[]> = {
-	conversation: ["builtin:terminal", "builtin:bottom-panel", "builtin:export"],
-	"new-session": ["builtin:pin"],
+	conversation: ["builtin:terminal", "builtin:bottom-panel", "builtin:export", "builtin:notifications"],
+	"new-session": ["builtin:pin", "builtin:notifications"],
 };
 
 /** 会话页的默认顶栏，即 {@link DEFAULT_TOP_ACTIONS_BY_SURFACE} 中会话页那一份。 */

@@ -52,6 +52,13 @@ describe("Desktop Runtime composition boundary", () => {
 		expect(productionSources.composition).toContain("...runtimeConfiguration.readCompactionSettings(),");
 	});
 
+	it("binds the persisted codemode switch and sandbox assets into every session composition", () => {
+		expect(productionSources.composition).toContain(
+			"resolveCodemodeLevel: () => runtimeConfiguration.readCodemodeLevel()",
+		);
+		expect(productionSources.composition).toContain("codemodeSandboxAssets: resolveCodemodeSandboxAssets()");
+	});
+
 	// 会话文件的所有权互斥没有类型或运行时测试能覆盖：漏接这一行不会报错，
 	// 只会退回到「两个进程各写同一份 jsonl，把对方正在跑的 Turn 写成中断」。
 	it("claims exclusive ownership of each conversation file", () => {

@@ -1,10 +1,10 @@
 {
 	"id": "astravia-ui-design",
 	"name": "%plugin.name%",
-	"version": "0.7.2",
+	"version": "0.7.8",
 	"icon": "icon.png",
 	"defaultLocale": "zh",
-	"pluginApiVersion": "^2.0.0",
+	"pluginApiVersion": "^2.11.0",
 	"entry": "dist/mf-manifest.json",
 	"moduleFederation": {
 		"remoteName": "astravia_ui_design",

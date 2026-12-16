@@ -1,4 +1,7 @@
-import { BrowserWindow, screen } from "electron";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+import { BrowserWindow, type NativeImage, nativeImage, screen } from "electron";
 import type {
 	InstalledPlugin,
 	PluginOffscreenCaptureOptions,
@@ -6,6 +9,8 @@ import type {
 } from "../../preload/api-types/plugins.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins } from "./plugin-catalog.js";
+import { encodeOpaqueBgraToPng } from "./png-encode.js";
+import { PngEncodeWorkerClient } from "./png-encode-worker-client.js";
 
 const captureLog = getAppLogger("plugin");
 
@@ -15,18 +20,25 @@ const MAX_SETTLE_MS = 5_000;
 const MAX_VIEWPORT_PX = 4_096;
 /** `pixelRatio` 的上限：再高只是更大的位图，看不出更锐。 */
 const MAX_PIXEL_RATIO = 4;
+/**
+ * 页面缩放的下限，即 Chromium 允许的最小缩放。再低会被它悄悄抬回 0.25，而窗口已按
+ * 更低的倍数缩小，页面看到的 CSS 视口就比请求的小（实测 0.2 时 1440 宽只排出 1152）。
+ */
+const MIN_PAGE_ZOOM = 0.25;
 /** 就绪表达式的轮询间隔。 */
 const READY_POLL_MS = 100;
 /** 出图后那次可选度量的独立预算。 */
 const PROBE_TIMEOUT_MS = 2_000;
 /** 闲置窗口的回收时限：位图队列是突发的，截完一批就没了，不值得常驻一个 renderer。 */
 const IDLE_TTL_MS = 30_000;
-/** 每插件的并存会话上限，防泄漏（一个会话 = 一个隐藏 renderer 进程）。 */
+/** 每插件的并存会话上限，防泄漏（一个会话最多两个隐藏 renderer 进程：当前窗口和停着的那个）。 */
 const MAX_SESSIONS_PER_PLUGIN = 4;
 
 interface CaptureSession {
 	pluginId: string;
 	sessionKey: string;
+	/** 窗口所在的会话分区，换窗口时沿用（见 {@link switchWindow}）。 */
+	partition: string;
 	window: BrowserWindow;
 	/** 当前生效的页面缩放（`pixelRatio` 换算出的倍数，见 {@link pageZoomFor}）。 */
 	zoom: number;
@@ -35,9 +47,61 @@ interface CaptureSession {
 	/** 串行链：同一会话内的请求排队执行，互不交错。 */
 	chain: Promise<unknown>;
 	idleTimer: NodeJS.Timeout | null;
+	/** 换倍率时退下来的窗口（见 {@link switchWindow}）；一次性会话没有。 */
+	parked: ParkedWindow | null;
+}
+
+interface ParkedWindow {
+	window: BrowserWindow;
+	/** 它出图时用的页面缩放：只在再要这个缩放时才把它换回来。 */
+	zoom: number;
 }
 
 const sessions = new Map<string, CaptureSession>();
+
+/**
+ * PNG 编码交给工作线程。toPNG 在浏览器 UI 线程上同步做过滤和压缩，2880×1800 一张
+ * 就卡住 300–900ms，期间所有窗口的输入都在排队；挪走后 UI 线程只剩 toBitmap 那次拷贝。
+ * 线程和截图窗口一样闲置 IDLE_TTL_MS 后回收。
+ */
+const pngEncoder = new PngEncodeWorkerClient(
+	() => new Worker(join(dirname(fileURLToPath(import.meta.url)), "png-encode-worker.js")),
+	IDLE_TTL_MS,
+);
+let pngFallbackLogged = false;
+
+/**
+ * toBitmap 的通道顺序跟平台的 Skia 原生格式走，macOS 实测是 BGRA，其余平台没有逐一验证。
+ * 不靠假设：把一颗按 BGRA 写的纯红像素编码成 PNG，再让 Electron 解回位图，字节原样回来
+ * 才说明编码器读的顺序与 toBitmap 给的一致。不一致就不走编码线程，红蓝对调的图比卡
+ * 一下更糟。
+ */
+let bitmapIsBgra: boolean | null = null;
+function assertBitmapIsBgra(): void {
+	if (bitmapIsBgra === null) {
+		const back = nativeImage.createFromBuffer(encodeOpaqueBgraToPng(Uint8Array.of(0, 0, 255, 255), 1, 1)).toBitmap();
+		bitmapIsBgra = back[0] === 0 && back[2] === 255;
+	}
+	if (!bitmapIsBgra) throw new Error("NativeImage bitmap is not BGRA on this platform");
+}
+
+async function encodePngBase64(image: NativeImage): Promise<string> {
+	const { width, height } = image.getSize();
+	try {
+		assertBitmapIsBgra();
+		return await pngEncoder.encode(image.toBitmap(), width, height);
+	} catch (error) {
+		// 线程起不来或中途崩了，这一张退回同步编码：卡一下 UI，但图照样交付。
+		// 只记第一次，线程文件缺失时每张都会走到这里。
+		if (!pngFallbackLogged) {
+			pngFallbackLogged = true;
+			captureLog.warn("offscreen capture png worker failed, encoding on UI thread", {
+				reason: error instanceof Error ? error.message : String(error),
+			});
+		}
+		return image.toPNG().toString("base64");
+	}
+}
 
 function sessionId(pluginId: string, sessionKey: string): string {
 	return `${pluginId}\u0000${sessionKey}`;
@@ -75,15 +139,14 @@ function optionalScript(value: unknown, label: string): string | null {
 /**
  * 截图窗口的会话分区：每个窗口键一个**内存**分区。
  *
- * `pixelRatio` 靠页面缩放实现，而 Chromium 的缩放按「分区 + 主机」记：同一分区里同源的
- * 窗口共用一个缩放值。位图队列的窗口与交付物窗口开的是同一个引擎地址，共用分区的话，
- * 一张高倍导出会让正在截的位图跟着放大、布局宽度缩成几分之一。按会话键分开后缩放互不
- * 串扰；同一个键的窗口被回收重建时还落回同一个分区，HTTP 缓存不丢。不带 `persist:`
- * 前缀，缩放与缓存都不落盘。
+ * `pixelRatio` 靠页面缩放实现，而 Chromium 的缩放按「分区 + 主机」记：同一分区里
+ * 同源的窗口共用一个缩放值。位图队列的几个窗口和交付物窗口开的是同一个引擎地址，
+ * 共用分区的话，一张 4 倍的导出会让正在截的位图跟着放大、布局宽度缩成四分之一。
+ * 按会话键分开后缩放互不串扰；同一个键的窗口被回收重建时还落回同一个分区，HTTP
+ * 缓存不丢。不带 `persist:` 前缀，缩放与缓存都不落盘。
  */
 function partitionOf(pluginId: string, sessionKey: string | null): string {
-	const key = sessionKey === null ? "one-shot" : encodeURIComponent(sessionKey);
-	return `offscreen-capture:${encodeURIComponent(pluginId)}:${key}`;
+	return `offscreen-capture:${encodeURIComponent(pluginId)}:${sessionKey === null ? "one-shot" : encodeURIComponent(sessionKey)}`;
 }
 
 function createCaptureWindow(width: number, height: number, partition: string): BrowserWindow {
@@ -96,6 +159,8 @@ function createCaptureWindow(width: number, height: number, partition: string): 
 	});
 	return win;
 }
+
+const INERT_DOCUMENT_SCRIPT = "document.documentElement.inert = true";
 
 function createHiddenWindow(width: number, height: number, partition: string): BrowserWindow {
 	const win = new BrowserWindow({
@@ -119,13 +184,106 @@ function createHiddenWindow(width: number, height: number, partition: string): B
 	// paint：页面上只要有一个动画，几个常驻会话就能把主进程吃满。capturePage 直接向
 	// 合成器要当前帧，rAF 也照常跑，停绘不影响出图与就绪判定。
 	win.webContents.stopPainting();
+	// 离屏窗口没有人能感知，可系统一旦开了无障碍（读屏、窗口管理器、远程桌面都会触发），
+	// Chromium 照样给它的页面建无障碍树，每次切帧、每次重载都把整棵树发到浏览器 UI 线程
+	// 上处理：实测一次约 80ms，Agent 连续改稿时每 10 秒合计 1–6 秒，所有窗口的输入跟着卡。
+	// inert 的文档不进无障碍树，排版与绘制不受影响。每次文档就绪都要重设：页面自己整页
+	// 重载（HMR）后属性就没了。
+	win.webContents.on("dom-ready", () => {
+		if (win.isDestroyed()) return;
+		void win.webContents.executeJavaScript(INERT_DOCUMENT_SCRIPT).catch(() => undefined);
+	});
 	return win;
 }
 
 function destroySession(session: CaptureSession): void {
 	if (session.idleTimer) clearTimeout(session.idleTimer);
-	sessions.delete(sessionId(session.pluginId, session.sessionKey));
+	// 只摘自己：窗口崩溃后同一个键已经换了新会话时，旧会话迟到的超时不能把新会话的登记删掉。
+	const id = sessionId(session.pluginId, session.sessionKey);
+	if (sessions.get(id) === session) sessions.delete(id);
 	if (!session.window.isDestroyed()) session.window.destroy();
+	if (session.parked && !session.parked.window.isDestroyed()) session.parked.window.destroy();
+	session.parked = null;
+}
+
+function applyZoom(session: CaptureSession, zoom: number): void {
+	session.window.webContents.setZoomFactor(zoom);
+	session.zoom = zoom;
+}
+
+/** exact 模式按取整后的窗口宽反推缩放，每个宽度差一点零头（见 performCapture），不算换了缩放。 */
+const SAME_ZOOM_TOLERANCE = 0.05;
+
+function zoomChanged(current: number, next: number): boolean {
+	return Number.isFinite(current) && Math.abs(next / current - 1) > SAME_ZOOM_TOLERANCE;
+}
+
+/** 停着的窗口显示的页面，见 {@link switchWindow}。 */
+const PARKED_URL = "about:blank";
+/** 清空页面的时限：渲染进程不响应的窗口不值得留。 */
+const PARK_TIMEOUT_MS = 2_000;
+
+/**
+ * 换过页面缩放的窗口不再出图，换一个：会话里停着同一缩放的窗口就用回它，没有才新建。
+ *
+ * 实测：同一个窗口先按 1 倍、再按 2 倍截同一页，第二张里 24px 的文字比新窗口直接按 2 倍
+ * 截的窄约 3%（换成了更紧的一套字形），足以让折行与在屏的活体对不上；换窗口后两者一致。
+ * 推测是 Chromium 的字体缓存按缩放后的字号记，而系统字体的字距与光学尺寸取决于缩放前的
+ * 字号：两种缩放下字号相撞，就拿到上一种缩放留下的字形。新窗口带来新的渲染进程，代价是
+ * 重新加载一次页面，所以常换倍率的调用方应把同倍率的请求排在同一个会话键上。
+ * 新页面的缩放在它提交时就定好（见 performCapture），不会先按旧缩放排一遍。
+ *
+ * 退下来的窗口不销毁，清空页面后停在会话里。销毁离屏窗口要同步销毁它的合成器，浏览器主线程
+ * 得等 GPU 线程应答：Agent 忙着出图时实测一次 64ms，随后回收 WebContents 再来 33ms，期间
+ * 所有窗口收不到输入。在 1 倍和 2 倍之间来回的会话（长图按 1 倍、普通截图按 2 倍）每换一次
+ * 就卡这么一下。停着的窗口随会话一起回收（闲置半分钟、画布关闭、截图超时），或在来了第三种
+ * 缩放时让位销毁，不再是每换一次倍率就来一下；闲置回收时这个会话已经半分钟没出图，等 GPU
+ * 的时间短得多（Agent 不出图时实测不到 20ms）。在三种以上缩放之间轮换的会话键得不到这个好处。
+ *
+ * 停之前先清空页面，而且等它清完再让接手的窗口动：页面缩放按「分区 + 域名」记，接手的窗口
+ * 一定缩放，还停在同一个域上的窗口会跟着被改缩放，字形缓存就脏了，正是换窗口要避开的事；
+ * 空白页也不会在后台接着跑动画、跟着热更新重渲染。它的渲染进程只按自己那个缩放排过版，
+ * 所以只在再要这个缩放时用回它。清不掉页面的窗口（渲染进程不响应）直接销毁。
+ */
+async function switchWindow(
+	session: CaptureSession,
+	zoom: number,
+	width: number,
+	height: number,
+	deadline: number,
+): Promise<void> {
+	const retiring = session.window;
+	const retiringZoom = session.zoom;
+	// 先记成没加载：下面任何一步失败，留在会话里的窗口都不能被当成还显示着原来的页面。
+	session.loadedUrl = null;
+	const parkDeadline = Math.min(deadline, Date.now() + PARK_TIMEOUT_MS);
+	let blanked = true;
+	try {
+		await withDeadline(retiring.loadURL(PARKED_URL), parkDeadline, "park");
+		// 页面自己正在整页重载时，加载「完成」的可能是它那一次：以地址为准。
+		blanked = !retiring.isDestroyed() && retiring.webContents.getURL() === PARKED_URL;
+	} catch (error) {
+		// 耗尽的是请求自己的期限：不再建窗口，建了也来不及加载。按超时报出去，会话由调用方回收。
+		if (error instanceof CaptureTimeoutError && parkDeadline === deadline) throw error;
+		blanked = false;
+	}
+	// 等的这一下会话可能已被回收（插件释放、应用退出），两个窗口都销毁了：不再往下建新的，
+	// 建了也没有人回收。
+	if (sessions.get(sessionId(session.pluginId, session.sessionKey)) !== session) {
+		throw new Error("Capture session destroyed");
+	}
+	const parked = session.parked;
+	if (parked && !parked.window.isDestroyed() && !zoomChanged(parked.zoom, zoom)) {
+		session.window = parked.window;
+		// 记住它排过版的缩放：这次要是没加载成功，下一次换倍率还得照样换窗口。
+		session.zoom = parked.zoom;
+	} else {
+		if (parked && !parked.window.isDestroyed()) parked.window.destroy();
+		session.window = createCaptureWindow(width, height, session.partition);
+		session.zoom = Number.NaN;
+	}
+	session.parked = blanked ? { window: retiring, zoom: retiringZoom } : null;
+	if (!blanked && !retiring.isDestroyed()) retiring.destroy();
 }
 
 function scheduleIdleCleanup(session: CaptureSession): void {
@@ -216,28 +374,44 @@ async function runProbe(win: BrowserWindow, expression: string): Promise<unknown
 /**
  * 把调用方要的设备像素比换算成页面缩放倍数。
  *
- * 离屏窗口按显示器缩放出图（Retina 为 2）；要更高就把窗口放大 zoom 倍、页面缩放同样
- * 的倍数，页面看到的 CSS 视口不变（布局、媒体查询、vw 都与 1 倍一致），位图的物理像素
- * 却多了 zoom 倍。设备仿真的 deviceScaleFactor 只改 devicePixelRatio，capturePage 出的
- * 位图尺寸不变，所以不用它。
+ * 离屏窗口按显示器缩放出图（Retina 为 2）；要更高就把窗口放大 zoom 倍、页面缩放
+ * 同样的倍数，页面看到的 CSS 视口不变（布局、媒体查询、vw 都与 1 倍一致），位图的
+ * 物理像素却多了 zoom 倍。设备仿真的 deviceScaleFactor 只改 devicePixelRatio，
+ * capturePage 出的位图尺寸不变，所以不用它。
  *
- * 只放大不缩小：显示器本身已够的直接按 1。窗口边长受 {@link MAX_VIEWPORT_PX} 约束（超了
- * GPU 进程会崩），放不下就降到放得下为止。
+ * 默认只放大不缩小：显示器本身已够的直接按 1。`exact` 时也往下缩，给只要缩略图的
+ * 调用方省掉大位图在浏览器 UI 线程上的同步编码（2880×1800 的 JPEG 约 27ms，720×450
+ * 不到 6ms）；下限 MIN_PAGE_ZOOM。缩小后经典滚动条仍占同样的窗口像素，折成 CSS 像素
+ * 就更宽（0.25 时 15px 变 60px），要精确 CSS 宽度的页面得自己隐藏滚动条。
+ *
+ * 窗口边长受 MAX_VIEWPORT_PX 约束（超了 GPU 进程会崩），放不下就降到放得下为止。
+ *
+ * 显示器缩放不是整数（Windows 的 125%、150%）时，`exact` 一律按显示器自己的倍率出图：
+ * 边框宽度按设备像素取整，1.5 倍下 1px 边框是 1 个设备像素 = 0.67 CSS px，而 1 倍、2 倍下
+ * 都是整 1 CSS px。实测 1.5 倍屏上按 1 倍、2 倍截的图，一列带 1px 分隔线的长列表到底部
+ * 与在屏内容差出好几像素；只有同一个倍率排出的版面才对得上。整数缩放的屏没有这个问题
+ * （1 倍与 2 倍下 1px 都是整 CSS 像素）。
  */
-function pageZoomFor(pixelRatio: unknown, width: number, height: number): number {
+function pageZoomFor(pixelRatio: unknown, exact: boolean, width: number, height: number): number {
 	if (typeof pixelRatio !== "number" || !Number.isFinite(pixelRatio) || pixelRatio <= 0) return 1;
 	const native = screen.getPrimaryDisplay().scaleFactor || 1;
-	const wanted = Math.min(pixelRatio, MAX_PIXEL_RATIO) / native;
+	const fractionalDisplay = Math.abs(native - Math.round(native)) > 0.01;
+	const wanted = exact && fractionalDisplay ? 1 : Math.min(pixelRatio, MAX_PIXEL_RATIO) / native;
 	const fits = Math.min(MAX_VIEWPORT_PX / width, MAX_VIEWPORT_PX / height);
-	return Math.max(1, Math.min(wanted, fits));
+	return Math.max(exact ? MIN_PAGE_ZOOM : 1, Math.min(wanted, fits));
+}
+
+/** exact 模式的窗口宽：取整后反推的缩放不得跌破 {@link MIN_PAGE_ZOOM}，跌破就多给 1px。 */
+function snappedWindowWidth(width: number, zoom: number): number {
+	const rounded = Math.max(1, Math.round(width * zoom));
+	return rounded / width < MIN_PAGE_ZOOM ? rounded + 1 : rounded;
 }
 
 async function performCapture(
 	session: CaptureSession,
 	options: PluginOffscreenCaptureOptions,
 ): Promise<PluginOffscreenCaptureResult> {
-	const win = session.window;
-	if (win.isDestroyed()) throw new Error("Capture window destroyed");
+	if (session.window.isDestroyed()) throw new Error("Capture window destroyed");
 	const width = clampInt(options.width, 1, MAX_VIEWPORT_PX, 0);
 	const height = clampInt(options.height, 1, MAX_VIEWPORT_PX, 0);
 	if (width === 0 || height === 0) throw new Error("Capture width/height must be positive numbers");
@@ -249,9 +423,16 @@ async function performCapture(
 	const timeoutMs = clampInt(options.timeoutMs, 1, MAX_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
 	const deadline = Date.now() + timeoutMs;
 
-	const zoom = pageZoomFor(options.pixelRatio, width, height);
-	const windowWidth = Math.round(width * zoom);
-	const windowHeight = Math.round(height * zoom);
+	const exact = options.exactPixelRatio === true;
+	const wantedZoom = pageZoomFor(options.pixelRatio, exact, width, height);
+	const windowWidth = exact ? snappedWindowWidth(width, wantedZoom) : Math.max(1, Math.round(width * wantedZoom));
+	// exact 下的缩放常常不是整数倍，窗口却只能是整像素：390 宽按 0.25 缩是 97.5px，取整成
+	// 98 后页面会按 392 宽排版，与高倍率那张图的折行对不上。所以按取整后的窗口宽反推缩放，
+	// 页面看到的 CSS 宽度恰好是请求值；高度取整剩下的零头留在视口里，不影响排版。
+	const zoom = exact ? windowWidth / width : wantedZoom;
+	const windowHeight = Math.min(MAX_VIEWPORT_PX, Math.max(1, Math.round(height * zoom)));
+	if (zoomChanged(session.zoom, zoom)) await switchWindow(session, zoom, windowWidth, windowHeight, deadline);
+	const win = session.window;
 	const [currentWidth, currentHeight] = win.getContentSize();
 	if (currentWidth !== windowWidth || currentHeight !== windowHeight) {
 		win.setContentSize(windowWidth, windowHeight);
@@ -259,16 +440,20 @@ async function performCapture(
 	if (session.loadedUrl !== url) {
 		// 加载失败要把 loadedUrl 清掉：下一次请求必须重试导航，而不是把坏页面当已加载。
 		session.loadedUrl = null;
-		await withDeadline(win.loadURL(url), deadline, "loadURL");
+		// 页面一提交就定缩放，赶在它的脚本排版之前。新窗口起步用的是分区里上次记的缩放
+		// （新分区是 1）：等加载完再改，页面就先按旧缩放排过一遍，正是 switchWindow 要
+		// 避开的情形。
+		const zoomAtCommit = (): void => applyZoom(session, zoom);
+		win.webContents.once("did-navigate", zoomAtCommit);
+		try {
+			await withDeadline(win.loadURL(url), deadline, "loadURL");
+		} finally {
+			if (!win.isDestroyed()) win.webContents.removeListener("did-navigate", zoomAtCommit);
+		}
 		session.loadedUrl = url;
-		// 新页面从分区里记的缩放起步，以下面这次为准重设。
-		session.zoom = Number.NaN;
 	}
 	// 在切帧脚本之前定缩放：脚本会清掉「画完了」标记，就绪判定等的是缩放后重排出的那一帧。
-	if (session.zoom !== zoom) {
-		win.webContents.setZoomFactor(zoom);
-		session.zoom = zoom;
-	}
+	if (session.zoom !== zoom) applyZoom(session, zoom);
 	if (prepareScript !== null) {
 		await withDeadline(win.webContents.executeJavaScript(prepareScript, true), deadline, "prepareScript");
 	}
@@ -288,7 +473,7 @@ async function performCapture(
 	const quality = typeof options.quality === "number" ? Math.round(options.quality * 100) : 92;
 	const dataUrl =
 		options.format === "png"
-			? `data:image/png;base64,${image.toPNG().toString("base64")}`
+			? `data:image/png;base64,${await encodePngBase64(image)}`
 			: `data:image/jpeg;base64,${image.toJPEG(Math.min(Math.max(quality, 1), 100)).toString("base64")}`;
 	return probe === undefined ? { dataUrl, scaleFactor } : { dataUrl, scaleFactor, probe };
 }
@@ -321,15 +506,18 @@ export async function capturePluginOffscreen(
 		const width = clampInt(options.width, 1, MAX_VIEWPORT_PX, 0);
 		const height = clampInt(options.height, 1, MAX_VIEWPORT_PX, 0);
 		if (width === 0 || height === 0) throw new Error("Capture width/height must be positive numbers");
-		const win = createCaptureWindow(width, height, partitionOf(pluginId, null));
+		const partition = partitionOf(pluginId, null);
+		const win = createCaptureWindow(width, height, partition);
 		const oneShot: CaptureSession = {
 			pluginId,
 			sessionKey: "",
+			partition,
 			window: win,
 			zoom: Number.NaN,
 			loadedUrl: null,
 			chain: Promise.resolve(),
 			idleTimer: null,
+			parked: null,
 		};
 		try {
 			return await performCapture(oneShot, options);
@@ -341,22 +529,27 @@ export async function capturePluginOffscreen(
 	const id = sessionId(pluginId, sessionKey);
 	let session = sessions.get(id);
 	if (!session || session.window.isDestroyed()) {
+		// 窗口没了（渲染进程崩溃）的会话整个回收：它可能还停着一个窗口。
+		if (session) destroySession(session);
 		const alive = [...sessions.values()].filter((candidate) => candidate.pluginId === pluginId);
 		if (alive.length >= MAX_SESSIONS_PER_PLUGIN) {
 			throw new Error(`Too many capture sessions for plugin ${pluginId} (max ${MAX_SESSIONS_PER_PLUGIN})`);
 		}
+		const partition = partitionOf(pluginId, sessionKey);
 		session = {
 			pluginId,
 			sessionKey,
+			partition,
 			window: createCaptureWindow(
 				clampInt(options.width, 1, MAX_VIEWPORT_PX, 390),
 				clampInt(options.height, 1, MAX_VIEWPORT_PX, 844),
-				partitionOf(pluginId, sessionKey),
+				partition,
 			),
 			zoom: Number.NaN,
 			loadedUrl: null,
 			chain: Promise.resolve(),
 			idleTimer: null,
+			parked: null,
 		};
 		sessions.set(id, session);
 	}
@@ -386,7 +579,8 @@ export async function capturePluginOffscreen(
 	try {
 		return await next;
 	} finally {
-		if (sessions.get(id) === stable && !stable.window.isDestroyed()) scheduleIdleCleanup(stable);
+		// 窗口中途没了（渲染进程崩溃）也照排：会话里可能还停着一个窗口，得有人回收。
+		if (sessions.get(id) === stable) scheduleIdleCleanup(stable);
 	}
 }
 
@@ -407,4 +601,5 @@ export function destroyOffscreenSessionsForPlugin(pluginId: string): void {
 /** 回收全部离屏窗口（应用退出 / IPC teardown）。 */
 export function destroyAllOffscreenSessions(): void {
 	for (const session of [...sessions.values()]) destroySession(session);
+	pngEncoder.dispose();
 }

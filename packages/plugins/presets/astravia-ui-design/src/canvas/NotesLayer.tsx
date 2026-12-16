@@ -39,6 +39,8 @@ interface NotesLayerProps {
 	onOpenNote(id: string | null): void;
 	/** 指针位移换算成世界位移用（与 FrameView 同型，不把 zoom 当 prop）。 */
 	getZoom(): number;
+	/** 可选的视口裁剪矩形（世界坐标）：屏幕外的备注气泡不挂 DOM。 */
+	cullRect?: { x: number; y: number; width: number; height: number } | null;
 }
 
 /**
@@ -58,6 +60,7 @@ function NotesLayerView({
 	openNoteId,
 	onOpenNote,
 	getZoom,
+	cullRect = null,
 }: NotesLayerProps) {
 	const { t } = useTranslation();
 	const [version, setVersion] = useState(0);
@@ -87,14 +90,15 @@ function NotesLayerView({
 		for (const frame of frames) lastRectsRef.current.set(frame.id, { x: frame.x, y: frame.y });
 	}, [frames, store, version]);
 
-	const pending = pendingNotes(store.notes);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: store.notes 随 version 变更
+	const pending = useMemo(() => pendingNotes(store.notes), [store, version]);
 	const numberOf = useMemo(() => new Map(pending.map((note, index) => [note.id, index + 1])), [pending]);
 
 	/**
 	 * 刚从待处理翻成已处理的备注：播一次弹跳 + 涟漪。
 	 *
 	 * 比对上一次的已处理集合而不是监听某个事件——状态是从 thread 末条消息推导出来的，
-	 * 而 agent 的回复经 astravia-design_notes 落进 store，画布这边只看得到「集合变了」。
+	 * 而 agent 的回复经 astravia_design_notes 落进 store，画布这边只看得到「集合变了」。
 	 * 首帧不放：打开画布时已经存在的已处理备注不该集体弹一遍。
 	 */
 	const seenResolvedRef = useRef<Set<string> | null>(null);
@@ -119,6 +123,8 @@ function NotesLayerView({
 
 	/** 拖动中的气泡：id + 世界位移（提交前只改本地渲染）。 */
 	const [dragDelta, setDragDelta] = useState<{ id: string; dx: number; dy: number } | null>(null);
+	const dragCleanupRef = useRef<(() => void) | null>(null);
+	useEffect(() => () => dragCleanupRef.current?.(), []);
 
 	const beginBubbleDrag = (note: DesignNote, event: ReactPointerEvent<HTMLButtonElement>): void => {
 		if (event.button !== 0) return;
@@ -127,6 +133,20 @@ function NotesLayerView({
 		target.setPointerCapture(event.pointerId);
 		const start = { x: event.clientX, y: event.clientY };
 		let moved = false;
+		let rafId = 0;
+		let pendingDx = 0;
+		let pendingDy = 0;
+
+		const cleanup = (): void => {
+			if (rafId !== 0) {
+				cancelAnimationFrame(rafId);
+				rafId = 0;
+			}
+			target.removeEventListener("pointermove", onMove);
+			target.removeEventListener("pointerup", onUp);
+			target.removeEventListener("pointercancel", onUp);
+			dragCleanupRef.current = null;
+		};
 
 		const onMove = (move: PointerEvent): void => {
 			const dx = move.clientX - start.x;
@@ -134,12 +154,17 @@ function NotesLayerView({
 			if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
 			moved = true;
 			const zoom = getZoom();
-			setDragDelta({ id: note.id, dx: dx / zoom, dy: dy / zoom });
+			pendingDx = dx / zoom;
+			pendingDy = dy / zoom;
+			if (rafId === 0) {
+				rafId = requestAnimationFrame(() => {
+					rafId = 0;
+					setDragDelta({ id: note.id, dx: pendingDx, dy: pendingDy });
+				});
+			}
 		};
 		const onUp = (up: PointerEvent): void => {
-			target.removeEventListener("pointermove", onMove);
-			target.removeEventListener("pointerup", onUp);
-			target.removeEventListener("pointercancel", onUp);
+			cleanup();
 			if (!moved) {
 				onOpenNote(openNoteId === note.id ? null : note.id);
 				return;
@@ -154,6 +179,8 @@ function NotesLayerView({
 				store.moveNote(note.id, { x: note.anchor.fx + dx, y: note.anchor.fy + dy });
 			}
 		};
+		dragCleanupRef.current?.();
+		dragCleanupRef.current = cleanup;
 		target.addEventListener("pointermove", onMove);
 		target.addEventListener("pointerup", onUp);
 		target.addEventListener("pointercancel", onUp);
@@ -186,10 +213,21 @@ function NotesLayerView({
 				const base = noteWorldPosition(note, frameOf);
 				const delta = dragDelta?.id === note.id ? dragDelta : null;
 				const pos = delta ? { x: base.x + delta.dx, y: base.y + delta.dy } : base;
+				const opened = openNoteId === note.id;
+				if (
+					cullRect &&
+					!opened &&
+					!delta &&
+					(pos.x < cullRect.x ||
+						pos.x > cullRect.x + cullRect.width ||
+						pos.y < cullRect.y ||
+						pos.y > cullRect.y + cullRect.height)
+				) {
+					return null;
+				}
 				const resolved = noteStatus(note) === "resolved";
 				const detached = note.anchor.kind === "free" && note.anchor.detachedFrom;
 				const number = numberOf.get(note.id);
-				const opened = openNoteId === note.id;
 				const celebrating = celebratingIds.has(note.id);
 				return (
 					<button

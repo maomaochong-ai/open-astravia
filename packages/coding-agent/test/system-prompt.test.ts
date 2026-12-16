@@ -61,10 +61,13 @@ describe("buildSystemPrompt", () => {
 			});
 
 			expect(prompt).toContain("Guidelines:");
-			expect(prompt).toContain("Use dir_tree (not bash");
-			expect(prompt).toContain("Use the current_time tool");
-			expect(prompt).toContain("Use read to examine files before editing");
-			expect(prompt).toContain("Use write only for new files or complete rewrites");
+			// 工具用法只在各工具描述里说一次；guidelines 不再重复这些副本（约省 540 tokens）。
+			expect(prompt).toContain("When summarizing your actions");
+			expect(prompt).not.toContain("Use dir_tree (not bash");
+			expect(prompt).not.toContain("Use the current_time tool");
+			expect(prompt).not.toContain("Use read to examine files before editing");
+			expect(prompt).not.toContain("Use write only for new files or complete rewrites");
+			expect(prompt).not.toContain("run_in_background");
 		});
 
 		test("keeps the skills section, which is gated on the resolved tool set", () => {
@@ -98,9 +101,9 @@ describe("buildSystemPrompt", () => {
 				skills: [],
 			});
 
-			expect(prompt).toContain("Use read to examine files before editing");
-			expect(prompt).toContain("run_in_background: true");
-			expect(prompt).toContain("Use dir_tree (not bash");
+			// 默认工具集含 edit/write 与 dir_tree：有总结规则，没有「交给 shell 做文件操作」的兜底。
+			expect(prompt).toContain("When summarizing your actions");
+			expect(prompt).not.toContain("Use the shell tool for file operations");
 		});
 
 		test("accepts the host-selected default command tool without reading process state", () => {
@@ -112,18 +115,17 @@ describe("buildSystemPrompt", () => {
 			});
 
 			expect(prompt).toContain("Current working directory: C:/workspace");
-			expect(prompt).toContain("run_in_background: true");
+			expect(prompt).toContain("When summarizing your actions");
 		});
 
-		test("includes foreground vs background guideline when bash is selected", () => {
-			const prompt = buildSystemPrompt({
-				selectedTools: ["bash", "read"],
-				contextFiles: [],
-				skills: [],
-			});
+		test("routes file operations to the shell only when no exploration tool is available", () => {
+			const shellOnly = buildSystemPrompt({ selectedTools: ["bash", "read"], contextFiles: [], skills: [] });
+			const withGrep = buildSystemPrompt({ selectedTools: ["bash", "read", "grep"], contextFiles: [], skills: [] });
 
-			expect(prompt).toContain("run_in_background: true");
-			expect(prompt).toContain("auto-promote");
+			expect(shellOnly).toContain("Use the shell tool for file operations like ls, rg, find");
+			expect(withGrep).not.toContain("Use the shell tool for file operations");
+			// 前台阻塞、dir_tree 替代等细节已移到工具描述，guidelines 不再重复。
+			expect(shellOnly).not.toContain("run_in_background");
 		});
 	});
 
@@ -217,15 +219,16 @@ describe("buildSystemPrompt", () => {
 	});
 
 	describe("tool-conditional wording", () => {
-		test("names only the exploration tools that are actually available", () => {
+		test("does not repeat the prefer-exploration-tools rule when those tools are present", () => {
 			const prompt = buildSystemPrompt({
 				selectedTools: ["bash", "grep", "dir_tree"],
 				contextFiles: [],
 				skills: [],
 			});
 
-			expect(prompt).toContain("Prefer grep/dir_tree over the shell tool for file exploration");
-			expect(prompt).not.toContain("grep/glob/find/ls/dir_tree");
+			// 有探索工具时不再提示「优先用它们而不是 shell」——那句已被工具描述接管。
+			expect(prompt).not.toContain("Prefer grep/dir_tree over the shell tool");
+			expect(prompt).not.toContain("Use the shell tool for file operations");
 		});
 
 		test("file-name fidelity does not direct the model to ls or find", () => {
@@ -363,7 +366,7 @@ describe("buildSystemPrompt", () => {
 			});
 
 			expect(prompt).toContain("Custom base instruction");
-			expect(prompt).toContain("run_in_background: true");
+			expect(prompt).toContain("Use the shell tool for file operations like ls, rg, find");
 			expect(prompt).not.toContain("MANDATORY file-link format");
 		});
 	});

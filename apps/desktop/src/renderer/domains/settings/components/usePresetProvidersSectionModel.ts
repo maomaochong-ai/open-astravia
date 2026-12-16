@@ -117,6 +117,8 @@ export interface PresetProvidersSectionModel {
 	onRefreshCatalog: () => Promise<void>;
 }
 
+const EMPTY_MODEL_ROWS: PresetProviderModelRow[] = [];
+
 export function usePresetProvidersSectionModel({
 	config,
 	saveConfig,
@@ -203,13 +205,15 @@ export function usePresetProvidersSectionModel({
 		return [...presetRows, ...orphaned].map((row) => {
 			// 外部管理的以它写进来的条目为准,其余以 Astravia 采纳的预设为准。
 			const adopted = config.providers[row.id]?.source === (row.managedBy ?? "template");
+			const isExpanded = expandedId === row.id;
 			return {
 				...row,
-				modelRows: row.models.map((model) => toModelRow(model, t)),
+				// 折叠中的服务商不展示模型清单，跳过全量模型行映射，避免在展开单个服务商或切换开关时白算几百条。
+				modelRows: isExpanded ? row.models.map((model) => toModelRow(model, t)) : EMPTY_MODEL_ROWS,
 				adopted,
 				enabled: adopted && !config.providers[row.id]?.disabled,
 				isOpen: openId === row.id,
-				isExpanded: expandedId === row.id,
+				isExpanded,
 				refreshing: refreshingId === row.id,
 				hasApiKey: Boolean(config.providers[row.id]?.apiKey),
 				modelsError: modelsErrors[row.id] ?? null,

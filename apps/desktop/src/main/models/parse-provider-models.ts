@@ -55,10 +55,13 @@ function parseProviderModel(entry: unknown): FetchedProviderModel | undefined {
 	const model: FetchedProviderModel = { id };
 	if (displayName) model.name = displayName;
 
-	const contextWindow = readPositiveNumber(record, CONTEXT_WINDOW_KEYS);
+	const limit = asRecord(record.limit);
+	const contextWindow =
+		readPositiveNumber(record, CONTEXT_WINDOW_KEYS) ?? (limit ? readPositiveNumber(limit, ["context"]) : undefined);
 	if (contextWindow !== undefined) model.contextWindow = contextWindow;
 
-	const maxTokens = readPositiveNumber(record, MAX_TOKENS_KEYS);
+	const maxTokens =
+		readPositiveNumber(record, MAX_TOKENS_KEYS) ?? (limit ? readPositiveNumber(limit, ["output"]) : undefined);
 	if (maxTokens !== undefined) model.maxTokens = maxTokens;
 
 	if (readCapability(record, VISION_KEYS, VISION_CAPABILITIES)) model.vision = true;
@@ -111,13 +114,26 @@ function readCapability(
 ): boolean {
 	if (flagKeys.some((key) => record[key] === true)) return true;
 
-	const hits = (value: string): boolean => capabilityAliases.includes(value.trim().toLowerCase());
+	const hits = (value: string): boolean => {
+		const normalized = value.trim().toLowerCase();
+		if (capabilityAliases.includes(normalized)) return true;
+		// OpenCode Go 等网关在 modalities.input 中使用 MIME 类型（如 image/jpeg、image/png）。
+		return capabilityAliases.includes("image") && normalized.startsWith("image/");
+	};
 	const capabilities = record.capabilities;
 	if (Array.isArray(capabilities) && capabilities.some((item) => typeof item === "string" && hits(item))) {
 		return true;
 	}
 	const capabilityRecord = asRecord(capabilities);
-	if (capabilityRecord && capabilityAliases.some((alias) => capabilityRecord[alias] === true)) return true;
+	if (
+		capabilityRecord &&
+		capabilityAliases.some((alias) => {
+			const value = capabilityRecord[alias];
+			return value === true || asRecord(value)?.supported === true;
+		})
+	) {
+		return true;
+	}
 
 	const architecture = asRecord(record.architecture);
 	const modalities = asRecord(record.modalities);
@@ -127,13 +143,16 @@ function readCapability(
 
 /** 思考档位：支持 `supported_reasoning_levels: [{effort}]` 与 models.dev 的 effort 选项两种写法。 */
 function readReasoningLevels(record: Record<string, unknown>): string[] {
+	const capabilityReasoning = asRecord(asRecord(record.capabilities)?.reasoning);
 	const supported = Array.isArray(record.supported_reasoning_levels)
 		? record.supported_reasoning_levels
 		: Array.isArray(record.reasoning_levels)
 			? record.reasoning_levels
 			: Array.isArray(record.reasoning_options)
 				? record.reasoning_options.filter((option) => asRecord(option)?.type === "effort")
-				: [];
+				: Array.isArray(capabilityReasoning?.effort)
+					? capabilityReasoning.effort
+					: [];
 
 	const levels: string[] = [];
 	const push = (name: string | undefined): void => {

@@ -1,3 +1,4 @@
+import { APP_ICON_DEFAULT_PREVIEW } from "@domains/settings/app-icon-previews";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -98,7 +99,7 @@ export function useBuiltinMcpSecretsDialogModel({
 		const hasFields = fields.length > 0;
 		const connectorName = resolveMcpPresetDisplayName(preset, (key) => t(key));
 		return {
-			appIconUrl: "./icon.png",
+			appIconUrl: APP_ICON_DEFAULT_PREVIEW,
 			canSubmit,
 			connectorIconUrl: resolveMcpPresetIconUrl(preset),
 			connectorName,

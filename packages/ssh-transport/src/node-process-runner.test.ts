@@ -48,6 +48,29 @@ describe("ssh 子进程执行器", () => {
 		await expect(pending).resolves.toMatchObject({ aborted: true, timedOut: false });
 	});
 
+	it("GBK 的本地化报错还原成可读文字，而不是一串八进制转义", async () => {
+		// Windows 版 OpenSSH 按控制台代码页输出系统错误串，简体中文系统上就是 GBK：
+		// 「不知道这样的主机。」按 UTF-8 读是 `\262\273\326\252...`，用户完全看不懂，
+		// 而这正是「主机名解析失败」的唯一线索。
+		const gbk = [
+			0xb2, 0xbb, 0xd6, 0xaa, 0xb5, 0xc0, 0xd5, 0xe2, 0xd1, 0xf9, 0xb5, 0xc4, 0xd6, 0xf7, 0xbb, 0xfa, 0xa1, 0xa3,
+		];
+		const result = await runner.run({
+			argv: ["-e", `process.stderr.write(Buffer.from([${gbk.join(",")}]))`],
+		});
+
+		expect(result.stderr).toBe("不知道这样的主机。");
+	});
+
+	it("本来就是 UTF-8 的远端输出不受影响", async () => {
+		// 远端的 stderr 是 UTF-8：翻译器不能把正常的中文当成 GBK 再改一遍。
+		const result = await runner.run({
+			argv: ["-e", `process.stderr.write("cat: 目录不存在")`],
+		});
+
+		expect(result.stderr).toBe("cat: 目录不存在");
+	});
+
 	it.runIf(process.platform !== "win32")("取消时终止整个本地 SSH 进程组，孙进程不会继续占用输出管道", async () => {
 		const posixRunner = createNodeSshProcessRunner({ sshBinary: "/bin/sh" });
 		const controller = new AbortController();

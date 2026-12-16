@@ -38,6 +38,29 @@ describe("projectConversationAgentMessage", () => {
 		});
 	});
 
+	it("carries the persisted usage so a reloaded reply keeps its token-usage action", () => {
+		const usage = { input: 12, output: 3, cacheRead: 0, cacheWrite: 0, totalTokens: 15 };
+		const message = {
+			role: "assistant",
+			content: [{ type: "text", text: "done" }],
+			usage,
+			stopReason: "stop",
+		} as unknown as AssistantMessage;
+		const projected = projectConversationAgentMessage({ message, messageId: "message-2" });
+
+		expect(projected.kind).toBe("agent");
+		if (projected.kind !== "agent") return;
+		expect(projected.usages).toEqual([usage]);
+	});
+
+	it("omits usages when the historical record has none", () => {
+		const message = { role: "assistant", content: [{ type: "text", text: "done" }] } as unknown as AssistantMessage;
+		const projected = projectConversationAgentMessage({ message, messageId: "message-3" });
+
+		if (projected.kind !== "agent") return;
+		expect(projected.usages).toBeUndefined();
+	});
+
 	it("projects a failed persisted assistant and settles unfinished tools as errors", () => {
 		const message = {
 			...({ role: "assistant" } as AssistantMessage),

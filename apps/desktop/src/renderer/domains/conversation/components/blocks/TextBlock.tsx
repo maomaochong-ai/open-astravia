@@ -30,6 +30,8 @@ interface MarkdownContentProps {
 		annotations: readonly InlineTokenAnnotation[];
 		getMember?: (participantId: string) => { label: string; avatar?: string; meta?: string } | undefined;
 	};
+	/** 用户气泡传入：网址按正文排版可换行，不被胶囊的单行截断吞掉整句。 */
+	wrapLinks?: boolean;
 }
 
 /** 语法住在 shared/lib/input-tokens，theme-ui 只认结构，因此解析器由宿主注入。 */
@@ -65,6 +67,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 	isStreamingTail = false,
 	className,
 	inlineTokens,
+	wrapLinks = false,
 }: MarkdownContentProps) {
 	// 引用要稳定：rehype 插件数组一换，ReactMarkdown 就整树重建。
 	const inlineTokenSupport = useMemo<InlineTokenSupport | undefined>(
@@ -88,6 +91,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 			isStreamingTail={isStreamingTail}
 			className={className}
 			{...(inlineTokenSupport ? { inlineTokens: inlineTokenSupport } : {})}
+			wrapLinks={wrapLinks}
 		/>
 	);
 });

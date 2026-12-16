@@ -1,17 +1,23 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import type { PluginAppearanceImage, PluginThemeFile } from "@astravia-org/plugin-sdk/manifest";
 import {
 	isPluginApiCompatible,
 	isPluginPassthroughIconRef,
 	listPluginManifestResources,
 	parsePluginManifest,
+	parsePluginThemeFile,
 	validatePluginRelativePath,
 	validatePluginVersion,
 } from "@astravia-org/plugin-sdk/manifest";
 import AdmZip from "adm-zip";
 import type {
 	InstalledPlugin,
+	InstalledPluginBackground,
+	InstalledPluginImage,
+	InstalledPluginOrnament,
+	InstalledPluginTheme,
 	PluginInstallOptions,
 	PluginLocaleCatalog,
 	PluginLocales,
@@ -65,6 +71,29 @@ export function readPluginLocales(dir: string, logger: PluginPackageLogger): Plu
 	return result;
 }
 
+/**
+ * 读取插件声明的配色主题。安装与打包会直接拒绝坏掉的主题文件（见 validatePluginPackageResources），
+ * 这里面对的是已经在磁盘上的插件：单个主题读不出来只跳过它，不连累插件的其他能力。
+ */
+export function readPluginThemes(
+	dir: string,
+	manifest: PluginManifest,
+	logger: PluginPackageLogger,
+): InstalledPluginTheme[] {
+	return (manifest.themes ?? []).flatMap((theme) => {
+		try {
+			return [{ id: theme.id, label: theme.label, ...readPluginThemeFile(dir, theme.path) }];
+		} catch (error) {
+			logger.warn(`themes: 跳过 ${manifest.id}/${theme.id}：`, error);
+			return [];
+		}
+	});
+}
+
+function readPluginThemeFile(dir: string, path: string): PluginThemeFile {
+	return parsePluginThemeFile(JSON.parse(readFileSync(join(dir, path), "utf-8")), path);
+}
+
 export function versionedPluginPath(version: string, relativePath: string): string {
 	validatePluginVersion(version);
 	return `versions/${encodeURIComponent(version)}/${validatePluginRelativePath(relativePath, "path")}`;
@@ -88,6 +117,31 @@ export function installedPluginResourceUrl(
 	return `${toInstalledPluginUrl(pluginId, version, relativePath)}&reload=${encodeURIComponent(reloadToken)}`;
 }
 
+/** 背景与装饰件：图片路径换成可加载地址，并补齐缺省值，渲染进程不再关心清单写法。 */
+export function projectPluginDecor(
+	manifest: PluginManifest,
+	toResourceUrl: (relativePath: string) => string,
+): { backgrounds: InstalledPluginBackground[]; ornaments: InstalledPluginOrnament[] } {
+	const toImage = (image: PluginAppearanceImage): InstalledPluginImage => {
+		const { light, dark } = typeof image === "string" ? { light: image, dark: image } : image;
+		return { light: toResourceUrl(light), dark: toResourceUrl(dark) };
+	};
+	return {
+		backgrounds: (manifest.backgrounds ?? []).map((background) => ({
+			...background,
+			image: toImage(background.image),
+			opacity: background.opacity ?? 1,
+			surfaces: background.surfaces ?? ["new-session", "chat"],
+		})),
+		ornaments: (manifest.ornaments ?? []).map((ornament) => ({
+			...ornament,
+			image: toImage(ornament.image),
+			width: ornament.width ?? 128,
+			overlap: ornament.overlap ?? 0,
+		})),
+	};
+}
+
 /** manifest 决定的版本字段；用户态（启用、授权、安装时间）不在其中。 */
 export type PluginVersionProjection = Pick<
 	InstalledPlugin,
@@ -100,6 +154,9 @@ export type PluginVersionProjection = Pick<
 	| "styleUrls"
 	| "iconUrl"
 	| "moduleFederation"
+	| "themes"
+	| "backgrounds"
+	| "ornaments"
 	| "agent"
 	| "cliProviders"
 	| "serviceProviders"
@@ -122,19 +179,22 @@ export type PluginVersionProjection = Pick<
 export function projectPluginVersion(input: {
 	manifest: PluginManifest;
 	locales: PluginLocales;
+	themes: InstalledPluginTheme[];
 	toResourceUrl: (relativePath: string) => string;
 }): PluginVersionProjection {
-	const { manifest, locales, toResourceUrl } = input;
+	const { manifest, locales, themes, toResourceUrl } = input;
 	return {
 		name: manifest.name,
 		version: manifest.version,
 		pluginApiVersion: manifest.pluginApiVersion,
 		description: manifest.description,
 		author: manifest.author,
-		entryUrl: toResourceUrl(manifest.entry),
+		entryUrl: manifest.entry ? toResourceUrl(manifest.entry) : undefined,
 		styleUrls: (manifest.styles ?? []).map((style) => toResourceUrl(style)),
 		iconUrl: resolvePluginIcon(manifest.icon, toResourceUrl),
 		moduleFederation: manifest.moduleFederation,
+		themes,
+		...projectPluginDecor(manifest, toResourceUrl),
 		agent: manifest.agent,
 		cliProviders: manifest.providers?.cli ?? [],
 		serviceProviders: manifest.providers?.services ?? [],
@@ -159,11 +219,12 @@ export function createInstalledPluginFromManifest(input: {
 	options?: PluginInstallOptions;
 	previous?: InstalledPlugin;
 	locales: PluginLocales;
+	themes: InstalledPluginTheme[];
 	hostApiVersion: string;
 	rootPath: string;
 	reloadToken: string;
 }): InstalledPlugin {
-	const { manifest, options, previous, locales, hostApiVersion, rootPath, reloadToken } = input;
+	const { manifest, options, previous, locales, themes, hostApiVersion, rootPath, reloadToken } = input;
 	if (!isPluginApiCompatible(hostApiVersion, manifest.pluginApiVersion)) {
 		throw new Error(`Unsupported plugin API version: ${manifest.pluginApiVersion}`);
 	}
@@ -171,6 +232,7 @@ export function createInstalledPluginFromManifest(input: {
 	const projected = projectPluginVersion({
 		manifest,
 		locales,
+		themes,
 		toResourceUrl: (path) => installedPluginResourceUrl(manifest.id, manifest.version, path, reloadToken),
 	});
 	const trustLevel: InstalledPlugin["trustLevel"] =
@@ -281,6 +343,7 @@ export function validatePluginPackageResources(sourceDir: string, manifest: Plug
 			throw new Error(`Plugin resource is invalid: ${resource.field} (${resource.path})`);
 		}
 	}
+	for (const theme of manifest.themes ?? []) readPluginThemeFile(sourceDir, theme.path);
 }
 
 export async function copyPluginPackage(

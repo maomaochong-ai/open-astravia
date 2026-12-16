@@ -8,8 +8,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	captureFullFrame,
 	type FullFrameDeps,
+	measureFullFrameHeight,
 	OFFSCREEN_MAX_VIEWPORT_PX,
 } from "../src/materials/capture-full-frame";
+import { installStitchWorker, type StitchProbe } from "./stitch-worker-fakes";
 
 interface FakePage {
 	/** 文档滚动：内容总高。 */
@@ -23,11 +25,14 @@ interface Shot {
 	prepare: string;
 	probe: string | undefined;
 	format: string | undefined;
+	/** 要的倍率；按原样（exactPixelRatio）要时带个「!」。 */
+	ratio: string;
 }
 
 let shots: Shot[];
-let drawn: Array<{ srcY: number; srcH: number; destY: number; destH: number }>;
+let stitch: StitchProbe;
 
+/** 显示器缩放：宿主不传倍率时按它出图，传了也不低于它（exactPixelRatio 除外）。 */
 const SCALE = 2;
 
 function scrollTopOf(prepare: string): number {
@@ -61,12 +66,20 @@ function probeFor(page: FakePage, viewportHeight: number): unknown {
 function depsFor(page: FakePage): FullFrameDeps {
 	return {
 		capture: async (options: PluginOffscreenCaptureOptions): Promise<PluginOffscreenCaptureResult> => {
-			shots.push({ height: options.height, prepare: options.prepareScript ?? "", probe: options.probeScript, format: options.format });
+			const exact = options.exactPixelRatio === true;
+			shots.push({
+				height: options.height,
+				prepare: options.prepareScript ?? "",
+				probe: options.probeScript,
+				format: options.format,
+				ratio: `${options.pixelRatio ?? "-"}${exact ? "!" : ""}`,
+			});
 			const isMeasure = options.probeScript?.includes("viewportHeight") === true;
 			const scrollTop = scrollTopOf(options.prepareScript ?? "");
+			const wanted = options.pixelRatio ?? SCALE;
 			return {
 				dataUrl: `shot:${options.width}x${options.height}@${scrollTop}`,
-				scaleFactor: SCALE,
+				scaleFactor: exact ? wanted : Math.max(SCALE, wanted),
 				probe: isMeasure ? probeFor(page, options.height) : options.probeScript ? true : undefined,
 			};
 		},
@@ -80,24 +93,18 @@ function depsFor(page: FakePage): FullFrameDeps {
 
 beforeEach(() => {
 	shots = [];
-	drawn = [];
-	// happy-dom 没有 2D 上下文：记录每次 drawImage 的源/目标行段，拼接是否正确看它。
-	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-		return {
-			fillStyle: "",
-			fillRect: () => {},
-			drawImage: (_image: unknown, _sx: number, sy: number, _sw: number, sh: number, _dx: number, dy: number, _dw: number, dh: number) => {
-				drawn.push({ srcY: sy, srcH: sh, destY: dy, destH: dh });
-			},
-		} as unknown as CanvasRenderingContext2D;
+	stitch = installStitchWorker();
+	// 画布页面的主线程不做任何像素活，拼接全在 Worker 里：主线程一拿画布上下文就抛，截图跟着失败。
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
+		throw new Error("pixel work on the main thread");
 	});
-	vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(function (this: HTMLCanvasElement) {
-		return `stitched:${this.width / SCALE}x${this.height / SCALE}`;
-	});
+	vi.stubGlobal("devicePixelRatio", SCALE);
 });
 
 afterEach(() => {
+	expect(stitch.live).toBe(0);
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 const request = { port: 5173, frameId: "home", width: 1440, height: 900, format: "png" as const };
@@ -116,7 +123,7 @@ it("grows the offscreen viewport to the full content height instead of scrolling
 	expect(shots.map((shot) => shot.height)).toEqual([900, 3200]);
 	expect(image.cssHeight).toBe(3200);
 	expect(image.pixelHeight).toBe(6400);
-	expect(drawn).toHaveLength(0);
+	expect(stitch.workers).toBe(0);
 });
 
 it("lets a h-full scroller expand so the footer lands at the real bottom", async () => {
@@ -142,12 +149,17 @@ it("tiles by scrolling once the host viewport limit is reached and resets the sc
 	// 最后一块出图后把滚动归零，共用这个窗口的下一张截图不会接手一个滚到底的页面。
 	expect(shots.at(-1)?.probe).toContain("scrollTop = 0");
 	// 拼接：两块首尾相接，正好铺满 7000 行（物理像素 ×2），第二块从重叠行之后取。
-	expect(drawn.map((entry) => [entry.srcY, entry.destY, entry.destH])).toEqual([
-		[0, 0, 4096 * SCALE],
-		[1192 * SCALE, 4096 * SCALE, 2904 * SCALE],
+	expect(stitch.decoded.map((entry) => [entry.crop, entry.resize])).toEqual([
+		[[0, 0, 2880, 4096 * SCALE], null],
+		[[0, 1192 * SCALE, 2880, 2904 * SCALE], null],
 	]);
+	expect(stitch.canvases).toEqual([
+		{ width: 2880, height: 14_000, drawnAt: [0, 4096 * SCALE], encoded: { type: "image/png" } },
+	]);
+	// 2 倍也放得下：按显示器出图，不降倍率。
+	expect(shots.every((shot) => shot.ratio === "-")).toBe(true);
 	expect(image).toEqual({
-		dataUrl: "stitched:1440x7000",
+		dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
 		cssWidth: 1440,
 		cssHeight: 7000,
 		pixelWidth: 2880,
@@ -161,8 +173,49 @@ it("scales the stitched image down instead of cropping when it would exceed the 
 	expect(image.cssHeight).toBe(10_000);
 	expect(image.pixelHeight).toBe(16_384);
 	expect(image.pixelWidth).toBe(Math.round(1440 * 2 * (16_384 / 20_000)));
-	const covered = drawn.reduce((sum, entry) => sum + entry.destH, 0);
-	expect(Math.round(covered)).toBe(16_384);
+	// 块与块首尾相接，最后一块正好落到底。
+	const drawnAt = stitch.canvases[0]?.drawnAt ?? [];
+	const bottoms = stitch.decoded.map((entry, index) => (drawnAt[index] ?? 0) + (entry.resize?.[1] ?? entry.crop[3] ?? 0));
+	expect(drawnAt[0]).toBe(0);
+	expect(bottoms).toEqual([...drawnAt.slice(1), 16_384]);
+});
+
+it("captures the tiles of a very long page at ratio 1 instead of the display scale", async () => {
+	// 声明 900 高、内容 40,000 的长落地页：拼出的图长边上限 16384，出图倍率只有 0.41。
+	// 量出完整高度后，拉高视口那张起就按 1 倍截，之后每一块都是。
+	const image = await captureFullFrame(depsFor({ document: 40_000 }), { ...request, pixelRatio: 2 });
+	expect(shots[0]?.ratio).toBe("2");
+	expect(shots.slice(1).every((shot) => shot.ratio === "1!")).toBe(true);
+	expect(stitch.decoded[0]?.crop).toEqual([0, 0, 1440, 4096]);
+	expect(image.pixelHeight).toBe(16_384);
+	expect(image.pixelWidth).toBe(Math.round(1440 * (16_384 / 40_000)));
+});
+
+it("starts at the reduced ratio when the frame is declared that tall", async () => {
+	const image = await captureFullFrame(depsFor({ document: 38_800 }), { ...request, height: 38_800 });
+	expect(shots).toHaveLength(10);
+	expect(shots.every((shot) => shot.ratio === "1!")).toBe(true);
+	expect(image.pixelHeight).toBe(16_384);
+});
+
+it("re-takes the shot at the full ratio when a frame declared very tall fits one viewport", async () => {
+	const image = await captureFullFrame(depsFor({ document: 3000 }), { ...request, height: 38_800 });
+	expect(shots.map((shot) => [shot.height, shot.ratio])).toEqual([
+		[OFFSCREEN_MAX_VIEWPORT_PX, "1!"],
+		[OFFSCREEN_MAX_VIEWPORT_PX, "-"],
+	]);
+	expect(image.pixelWidth).toBe(1440 * SCALE);
+});
+
+it("produces the same image size from an old host that ignores the exact ratio", async () => {
+	const deps = depsFor({ document: 38_800 });
+	const old: FullFrameDeps = {
+		...deps,
+		capture: async (options) => ({ ...(await deps.capture(options)), scaleFactor: Math.max(SCALE, options.pixelRatio ?? SCALE) }),
+	};
+	const image = await captureFullFrame(old, { ...request, height: 38_800 });
+	expect(stitch.decoded[0]?.crop).toEqual([0, 0, 2880, 8192]);
+	expect([image.pixelWidth, image.pixelHeight]).toEqual([608, 16_384]);
 });
 
 it("retries a shot once after a host timeout and gives up on the second", async () => {
@@ -208,4 +261,18 @@ it("falls back to the viewport shot when the probe did not run", async () => {
 	const image = await captureFullFrame(broken, request);
 	expect(shots).toHaveLength(1);
 	expect(image.cssHeight).toBe(900);
+});
+
+it("measures the full content height with the same growth rules, without stitching", async () => {
+	expect(await measureFullFrameHeight(depsFor({ document: 900 }), request)).toBe(900);
+	expect(await measureFullFrameHeight(depsFor({ document: 3200 }), request)).toBe(3200);
+	expect(await measureFullFrameHeight(depsFor({ app: { header: 60, footer: 84, content: 1500 } }), { ...request, width: 390, height: 844 })).toBe(1644);
+	shots = [];
+	// 超过宿主上限：量到上限为止再加上剩下的滚动空间，不为它去截分块。
+	expect(await measureFullFrameHeight(depsFor({ document: 7000 }), request)).toBe(7000);
+	expect(shots.map((shot) => [shot.height, shot.ratio])).toEqual([
+		[900, "-"],
+		[OFFSCREEN_MAX_VIEWPORT_PX, "-"],
+	]);
+	expect(stitch.workers).toBe(0);
 });

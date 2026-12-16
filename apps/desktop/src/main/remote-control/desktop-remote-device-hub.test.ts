@@ -233,6 +233,41 @@ describe("DesktopRemoteDeviceHub", () => {
 		);
 	});
 
+	it("follows the phone to the relay while its abandoned LAN socket still looks online", async () => {
+		const hub = new DesktopRemoteDeviceHub({
+			handleRequest: async () => ({}),
+			toRemoteError: () => ({ code: "internal_error", message: "boom", retryable: false }),
+		});
+		const lan = link(hub, "device-1", "lan");
+		const relay = link(hub, "device-1", "relay");
+		const seen: string[] = [];
+		for (const [name, phone] of [
+			["lan", lan.phone],
+			["relay", relay.phone],
+		] as const) {
+			phone.onEvent((event) => {
+				if (event.type === "remote-event") seen.push(name);
+			});
+		}
+		await lan.desktop.connect();
+		await lan.phone.connect();
+		await settle();
+		await hub.emit("device-1", "session.list", {});
+		await settle();
+
+		// The phone left the Wi-Fi: it reconnects over the relay and talks there.
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		await relay.desktop.connect();
+		await relay.phone.connect();
+		await settle();
+		await relay.phone.request("session.list");
+		expect(lan.desktop.getSnapshot().state).toBe("online");
+
+		await hub.emit("device-1", "session.list", {});
+		await settle();
+		expect(seen).toEqual(["lan", "relay"]);
+	});
+
 	it("uses the next online channel when delivery on P2P fails", async () => {
 		const hub = new DesktopRemoteDeviceHub({
 			handleRequest: async () => ({}),
@@ -246,6 +281,7 @@ describe("DesktopRemoteDeviceHub", () => {
 			({
 				onEvent: () => () => undefined,
 				getSnapshot: () => ({ state: "online" }),
+				lastPeerActivityAt: () => undefined,
 				deliverEvent,
 			}) as unknown as RemoteConnection;
 		hub.attach("device-1", { channel: "p2p", connection: connection(p2pDeliver) });

@@ -6,14 +6,19 @@ import { adaptNodeWebSocket, createDesktopWebSocketFactory, type NodeRemoteWebSo
 class FakeNodeWebSocket extends EventEmitter implements NodeRemoteWebSocket {
 	readonly readyState = 1;
 	sent: string[] = [];
-	closed = false;
+	closed: { code?: number; reason?: string } | undefined;
+	terminated = false;
 
 	send(data: string): void {
 		this.sent.push(data);
 	}
 
-	close(): void {
-		this.closed = true;
+	close(code?: number, reason?: string): void {
+		this.closed = { code, reason };
+	}
+
+	terminate(): void {
+		this.terminated = true;
 	}
 }
 
@@ -23,7 +28,7 @@ describe("desktop Node WebSocket adapter", () => {
 		const socket = adaptNodeWebSocket(nodeSocket);
 		let opened = false;
 		let received = "";
-		let closed = "";
+		let closed: { code?: number; reason?: string } | undefined;
 		socket.onopen = () => {
 			opened = true;
 		};
@@ -31,20 +36,22 @@ describe("desktop Node WebSocket adapter", () => {
 			received = String(event.data);
 		};
 		socket.onclose = (event) => {
-			closed = event.reason ?? "";
+			closed = event;
 		};
 
 		nodeSocket.emit("open");
 		nodeSocket.emit("message", Buffer.from("hello\n"), false);
-		nodeSocket.emit("close", 1000, Buffer.from("done"));
+		nodeSocket.emit("close", 4001, Buffer.from("Connection replaced"));
 		socket.send("outgoing");
-		socket.close();
+		socket.close(4003, "peer is not paired");
+		socket.terminate?.();
 
 		expect(opened).toBe(true);
 		expect(received).toBe("hello\n");
-		expect(closed).toBe("done");
+		expect(closed).toEqual({ code: 4001, reason: "Connection replaced" });
 		expect(nodeSocket.sent).toEqual(["outgoing"]);
-		expect(nodeSocket.closed).toBe(true);
+		expect(nodeSocket.closed).toEqual({ code: 4003, reason: "peer is not paired" });
+		expect(nodeSocket.terminated).toBe(true);
 	});
 
 	it("connects with the Node ws implementation when no browser WebSocket global exists", async () => {

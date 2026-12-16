@@ -1,12 +1,5 @@
-import { LangfuseSpanProcessor, type LangfuseSpanProcessorParams } from "@langfuse/otel";
-import {
-	type LangfuseObservation,
-	type LangfuseObservationAttributes,
-	type PropagateAttributesParams,
-	propagateAttributes,
-	startObservation,
-} from "@langfuse/tracing";
-import { NodeSDK } from "@opentelemetry/sdk-node";
+import { randomUUID } from "node:crypto";
+import type { LangfuseSpanProcessorParams } from "@langfuse/otel";
 import type {
 	RuntimeObservation,
 	RuntimeObservationStartOptions,
@@ -19,21 +12,13 @@ export interface LangfuseRuntimeTracerOptions extends LangfuseSpanProcessorParam
 	serviceName?: string;
 }
 
-let sdk: NodeSDK | undefined;
-let spanProcessor: LangfuseSpanProcessor | undefined;
-
+/**
+ * Lazily loads `@langfuse/*` and `@opentelemetry/sdk-node` only when Langfuse tracing is actually enabled.
+ * Keeps the synchronous `RuntimeTracer` return contract while allowing bundlers to code-split the SDK out
+ * of cold-start main bundles.
+ */
 export function createLangfuseRuntimeTracer(options: LangfuseRuntimeTracerOptions = {}): RuntimeTracer {
-	if (!sdk || !spanProcessor) {
-		const { serviceName, ...processorOptions } = options;
-		spanProcessor = new LangfuseSpanProcessor(processorOptions);
-		sdk = new NodeSDK({
-			serviceName: serviceName ?? "astravia-agent",
-			spanProcessors: [spanProcessor],
-		});
-		sdk.start();
-	}
-
-	return new LangfuseRuntimeTracer(sdk, spanProcessor);
+	return new LazyLangfuseRuntimeTracer(options);
 }
 
 export function createLangfuseRuntimeTracerFromEnv(env: NodeJS.ProcessEnv = process.env): RuntimeTracer | undefined {
@@ -51,38 +36,73 @@ export function createLangfuseRuntimeTracerFromEnv(env: NodeJS.ProcessEnv = proc
 	});
 }
 
-class LangfuseRuntimeTracer implements RuntimeTracer {
-	constructor(
-		private readonly sdkInstance: NodeSDK,
-		private readonly processor: LangfuseSpanProcessor,
-	) {}
+class LazyLangfuseRuntimeTracer implements RuntimeTracer {
+	private delegate: RuntimeTracer | undefined;
+	private delegatePromise: Promise<RuntimeTracer> | undefined;
+
+	constructor(private readonly options: LangfuseRuntimeTracerOptions) {
+		void this.ensureDelegate().catch(() => undefined);
+	}
+
+	private ensureDelegate(): Promise<RuntimeTracer> {
+		if (this.delegate) return Promise.resolve(this.delegate);
+		this.delegatePromise ??= import("./langfuse-runtime.js").then(({ createImmediateLangfuseRuntimeTracer }) => {
+			this.delegate = createImmediateLangfuseRuntimeTracer(this.options);
+			return this.delegate;
+		});
+		return this.delegatePromise;
+	}
 
 	startObservation(
 		name: string,
 		update?: RuntimeObservationUpdate,
 		options?: RuntimeObservationStartOptions,
 	): RuntimeObservation {
-		return new LangfuseRuntimeObservation(startLangfuseObservation(undefined, name, update, options));
+		if (this.delegate) {
+			return this.delegate.startObservation(name, update, options);
+		}
+		return new DeferredRuntimeObservation(
+			this.ensureDelegate().then((tracer) => tracer.startObservation(name, update, options)),
+			options?.type ?? "span",
+		);
 	}
 
 	async flush(): Promise<void> {
-		await this.processor.forceFlush();
+		const tracer = await this.ensureDelegate();
+		await tracer.flush?.();
 	}
 
 	async shutdown(): Promise<void> {
-		await this.sdkInstance.shutdown();
+		const tracer = await this.ensureDelegate();
+		await tracer.shutdown?.();
 	}
 }
 
-class LangfuseRuntimeObservation implements RuntimeObservation {
+class DeferredRuntimeObservation implements RuntimeObservation {
 	readonly id: string;
 	readonly traceId: string;
 	readonly type: RuntimeObservationType;
+	private resolved: RuntimeObservation | undefined;
+	private readonly pendingActions: Array<(observation: RuntimeObservation) => void> = [];
 
-	constructor(private readonly observation: LangfuseObservation) {
-		this.id = observation.id;
-		this.traceId = observation.traceId;
-		this.type = toRuntimeObservationType(observation.type);
+	constructor(
+		private readonly targetPromise: Promise<RuntimeObservation>,
+		type: RuntimeObservationType,
+		traceId?: string,
+	) {
+		this.id = randomUUID();
+		this.traceId = traceId ?? randomUUID();
+		this.type = type;
+		void this.targetPromise
+			.then((observation) => {
+				this.resolved = observation;
+				for (const action of this.pendingActions.splice(0)) {
+					action(observation);
+				}
+			})
+			.catch(() => {
+				this.pendingActions.length = 0;
+			});
 	}
 
 	startObservation(
@@ -90,123 +110,29 @@ class LangfuseRuntimeObservation implements RuntimeObservation {
 		update?: RuntimeObservationUpdate,
 		options?: RuntimeObservationStartOptions,
 	): RuntimeObservation {
-		return new LangfuseRuntimeObservation(startLangfuseObservation(this.observation, name, update, options));
+		if (this.resolved) {
+			return this.resolved.startObservation(name, update, options);
+		}
+		return new DeferredRuntimeObservation(
+			this.targetPromise.then((observation) => observation.startObservation(name, update, options)),
+			options?.type ?? "span",
+			this.traceId,
+		);
 	}
 
 	update(update: RuntimeObservationUpdate): void {
-		updateLangfuseObservation(this.observation, update);
+		if (this.resolved) {
+			this.resolved.update(update);
+			return;
+		}
+		this.pendingActions.push((observation) => observation.update(update));
 	}
 
 	end(update?: RuntimeObservationUpdate): void {
-		if (update) {
-			this.update(update);
+		if (this.resolved) {
+			this.resolved.end(update);
+			return;
 		}
-		this.observation.end();
+		this.pendingActions.push((observation) => observation.end(update));
 	}
-}
-
-function startLangfuseObservation(
-	parent: LangfuseObservation | undefined,
-	name: string,
-	update?: RuntimeObservationUpdate,
-	options?: RuntimeObservationStartOptions,
-): LangfuseObservation {
-	const type = options?.type ?? "span";
-	const attributes = toLangfuseAttributes(update);
-
-	return propagateTraceAttributes(update, () => {
-		switch (type) {
-			case "agent":
-				return parent
-					? parent.startObservation(name, attributes, { asType: "agent" })
-					: startObservation(name, attributes, { asType: "agent" });
-			case "event":
-				return parent
-					? parent.startObservation(name, attributes, { asType: "event" })
-					: startObservation(name, attributes, { asType: "event" });
-			case "generation":
-				return parent
-					? parent.startObservation(name, attributes, { asType: "generation" })
-					: startObservation(name, attributes, { asType: "generation" });
-			case "tool":
-				return parent
-					? parent.startObservation(name, attributes, { asType: "tool" })
-					: startObservation(name, attributes, { asType: "tool" });
-			case "span":
-				return parent
-					? parent.startObservation(name, attributes, { asType: "span" })
-					: startObservation(name, attributes, { asType: "span" });
-		}
-	});
-}
-
-function updateLangfuseObservation(observation: LangfuseObservation, update: RuntimeObservationUpdate): void {
-	const attributes = toLangfuseAttributes(update);
-
-	if ("update" in observation) {
-		observation.update(attributes);
-	}
-}
-
-function toLangfuseAttributes(update: RuntimeObservationUpdate | undefined): LangfuseObservationAttributes {
-	if (!update) {
-		return {};
-	}
-
-	const attributes: LangfuseObservationAttributes = {};
-	if (update.input !== undefined) attributes.input = update.input;
-	if (update.output !== undefined) attributes.output = update.output;
-	if (update.metadata !== undefined) attributes.metadata = update.metadata;
-	if (update.level !== undefined) attributes.level = update.level;
-	if (update.statusMessage !== undefined) attributes.statusMessage = update.statusMessage;
-	if (update.version !== undefined) attributes.version = update.version;
-	if (update.model !== undefined) attributes.model = update.model;
-	if (update.modelParameters !== undefined) attributes.modelParameters = update.modelParameters;
-	if (update.usageDetails !== undefined) attributes.usageDetails = compactNumberRecord(update.usageDetails);
-	if (update.costDetails !== undefined) attributes.costDetails = compactNumberRecord(update.costDetails);
-
-	return attributes;
-}
-
-function propagateTraceAttributes<T>(update: RuntimeObservationUpdate | undefined, fn: () => T): T {
-	const params = toPropagationParams(update);
-	return params ? propagateAttributes(params, fn) : fn();
-}
-
-function toPropagationParams(update: RuntimeObservationUpdate | undefined): PropagateAttributesParams | undefined {
-	if (!update) {
-		return undefined;
-	}
-
-	const params: PropagateAttributesParams = {};
-	if (update.userId) params.userId = update.userId;
-	if (update.sessionId) params.sessionId = update.sessionId;
-	if (update.traceName) params.traceName = update.traceName;
-	if (update.tags && update.tags.length > 0) params.tags = update.tags;
-	if (update.version) params.version = update.version;
-
-	return Object.keys(params).length > 0 ? params : undefined;
-}
-
-function toRuntimeObservationType(type: LangfuseObservation["type"]): RuntimeObservationType {
-	switch (type) {
-		case "agent":
-		case "event":
-		case "generation":
-		case "tool":
-		case "span":
-			return type;
-		default:
-			return "span";
-	}
-}
-
-function compactNumberRecord(record: Record<string, number | undefined>): Record<string, number> {
-	const compacted: Record<string, number> = {};
-	for (const [key, value] of Object.entries(record)) {
-		if (typeof value === "number" && Number.isFinite(value)) {
-			compacted[key] = value;
-		}
-	}
-	return compacted;
 }

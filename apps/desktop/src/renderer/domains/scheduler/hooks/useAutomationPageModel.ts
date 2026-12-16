@@ -1,7 +1,7 @@
+import { usePageHeaderTitleHidden } from "@shared/app-shell/page-header";
 import type { ScheduledTask } from "@shared/store/atoms";
 import {
 	automationCreateRequestAtom,
-	pageHeaderTitleHiddenAtom,
 	runningTaskIdsAtom,
 	scheduledTasksAtom,
 	selectedTaskIdAtom,
@@ -53,19 +53,14 @@ export function useAutomationPageModel(): AutomationPageModel {
 	const [createRequest, setCreateRequest] = useAtom(automationCreateRequestAtom);
 	const { refreshTasks } = useScheduledTasks();
 	const setRunningTaskIds = useSetAtom(runningTaskIdsAtom);
-	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
 	const [activeFilter, setActiveFilter] = useState<AutomationListFilter>("all");
 	const [search, setSearch] = useState("");
 	const [creating, setCreating] = useState<{ draft: Partial<AutomationDraft> | undefined; key: number } | null>(null);
+	usePageHeaderTitleHidden();
 
 	useEffect(() => {
 		void refreshTasks();
 	}, [refreshTasks]);
-
-	useEffect(() => {
-		setHeaderTitleHidden(true);
-		return () => setHeaderTitleHidden(false);
-	}, [setHeaderTitleHidden]);
 
 	useEffect(() => {
 		void window.astravia.scheduler.getRunningTaskIds().then((ids) => {

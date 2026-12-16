@@ -22,18 +22,6 @@ export interface ChangeEntry {
  */
 export type ChangeSection = "conflict" | "staged" | "unstaged";
 
-/**
- * 一轮对话造成的变更：相对本轮开始时的基线新增或变过的条目，以及它们的增删行数。
- *
- * 不能用工作区总账（`diffStat`）代替：那个会把上一轮遗留的改动一起算进去，
- * 而这里只回答「这一轮动了什么」。
- */
-export interface TurnChangeDelta {
-	entries: ChangeEntry[];
-	additions: number;
-	deletions: number;
-}
-
 /** `git status` split into the three lists the panel renders. */
 export interface StatusGroups {
 	conflict: ChangeEntry[];

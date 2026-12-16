@@ -1,3 +1,4 @@
+import { PluginBackgroundLayer } from "@shared/components/plugin-decor/PluginBackgroundLayer";
 import { useNewSessionTexture } from "@shared/hooks/useNewSessionTexture";
 import { NEW_SESSION_TEXTURE_COMPONENTS } from "@shared/theme/new-session-texture";
 
@@ -8,8 +9,10 @@ import { NEW_SESSION_TEXTURE_COMPONENTS } from "@shared/theme/new-session-textur
  * 只剩页面本身的底色。
  */
 export function NewSessionBackground(): JSX.Element | null {
-	const { textureId } = useNewSessionTexture();
-	const Texture = NEW_SESSION_TEXTURE_COMPONENTS[textureId];
+	const { texture } = useNewSessionTexture();
+	if (texture.kind === "pending") return null;
+	if (texture.kind === "plugin") return <PluginBackgroundLayer background={texture.item} fade="new-session" />;
+	const Texture = NEW_SESSION_TEXTURE_COMPONENTS[texture.id];
 
 	return Texture ? <Texture /> : null;
 }

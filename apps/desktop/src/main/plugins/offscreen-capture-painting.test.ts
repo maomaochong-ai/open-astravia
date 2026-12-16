@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const hooks = vi.hoisted(() => ({
-	created: [] as Array<{ offscreen: boolean; stopPainting: ReturnType<typeof vi.fn> }>,
+	created: [] as Array<{
+		offscreen: boolean;
+		stopPainting: ReturnType<typeof vi.fn>;
+		on: ReturnType<typeof vi.fn>;
+		executeJavaScript: ReturnType<typeof vi.fn>;
+	}>,
 }));
 
 vi.mock("electron", () => ({
@@ -18,12 +23,16 @@ vi.mock("electron", () => ({
 			stopPainting: vi.fn(),
 			setZoomFactor: vi.fn(),
 			on: vi.fn(),
+			once: vi.fn(),
+			removeListener: vi.fn(),
 		};
 		loadURL = this.webContents.loadURL;
 		constructor(options: { webPreferences?: { offscreen?: boolean } }) {
 			hooks.created.push({
 				offscreen: options.webPreferences?.offscreen === true,
 				stopPainting: this.webContents.stopPainting,
+				on: this.webContents.on,
+				executeJavaScript: this.webContents.executeJavaScript,
 			});
 		}
 		getContentSize(): [number, number] {
@@ -79,5 +88,32 @@ describe("离屏截图窗口不得持续逐帧绘制", () => {
 		expect(hooks.created).toHaveLength(1);
 		expect(hooks.created[0]?.offscreen).toBe(true);
 		expect(hooks.created[0]?.stopPainting).toHaveBeenCalledTimes(1);
+	});
+});
+
+/**
+ * 系统开着无障碍时，Chromium 会为离屏窗口的页面建无障碍树并在浏览器 UI 线程上处理
+ * 每次更新，可这些窗口没有人能感知。文档标成 inert 就不进无障碍树；页面自己整页重载
+ * 后属性会丢，所以每次文档就绪都要重设。
+ */
+describe("离屏截图窗口的文档不进无障碍树", () => {
+	it("每次文档就绪都把文档标成 inert", async () => {
+		await capturePluginOffscreen("astravia-ui-design", {
+			url: "http://127.0.0.1:7788/",
+			width: 390,
+			height: 844,
+			format: "jpeg",
+			sessionKey: "design-raster:7788:0",
+		});
+		const win = hooks.created[0];
+		const onDomReady = win?.on.mock.calls.find(([event]) => event === "dom-ready")?.[1] as (() => void) | undefined;
+		expect(onDomReady).toBeTypeOf("function");
+		win?.executeJavaScript.mockClear();
+		onDomReady?.();
+		onDomReady?.();
+		expect(win?.executeJavaScript.mock.calls).toEqual([
+			["document.documentElement.inert = true"],
+			["document.documentElement.inert = true"],
+		]);
 	});
 });

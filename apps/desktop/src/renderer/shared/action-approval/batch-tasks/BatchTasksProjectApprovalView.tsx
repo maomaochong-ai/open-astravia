@@ -1,7 +1,9 @@
 import { BatchProjectFormFields } from "@domains/batch-tasks/components/BatchProjectFormFields";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 import { BatchTasksApprovalFrameView } from "@astravia-org/theme-ui/action-approval/BatchTasksApprovalFrameView";
-import { Drawer, DrawerContent } from "@astravia-org/ui/drawer";
+import { ThemeSurface } from "@astravia-org/theme-ui/appearance/ThemeSurface";
+import { StageDialogContent } from "@astravia-org/theme-ui/shared";
+import { Dialog } from "radix-ui";
 import type { BatchTasksProjectApprovalModel } from "./useBatchTasksProjectApprovalModel";
 
 function ValueRow({ label, value }: { label: string; value: string | number }): JSX.Element {
@@ -21,13 +23,23 @@ export function BatchTasksProjectApprovalView(model: BatchTasksProjectApprovalMo
 
 	if (model.phase === "loading") {
 		return (
-			<Drawer open direction="right" dismissible={false}>
-				<DrawerContent className="w-[min(560px,calc(100vw-2rem))] sm:max-w-[560px]">
-					<div className="min-h-0 flex-1 overflow-y-auto">
-						<div className="py-10 text-center text-[12px] text-muted-foreground">{model.loadingLabel}</div>
-					</div>
-				</DrawerContent>
-			</Drawer>
+			<Dialog.Root open>
+				<StageDialogContent
+					onOpenAutoFocus={(event) => event.preventDefault()}
+					artwork={
+						<>
+							<Dialog.Title className="sr-only">{model.loadingLabel}</Dialog.Title>
+							<Dialog.Description className="sr-only">{model.loadingLabel}</Dialog.Description>
+							<div className="relative w-[min(560px,calc(100vw-64px))] overflow-hidden rounded-2xl border border-border/50 bg-popover/95 shadow-lg">
+								<ThemeSurface slot="root.approval.batchTasks.panel" />
+								<div className="relative z-10 px-6 py-12 text-center text-[12px] text-muted-foreground">
+									{model.loadingLabel}
+								</div>
+							</div>
+						</>
+					}
+				/>
+			</Dialog.Root>
 		);
 	}
 

@@ -7,6 +7,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { filePreviewAtom } from "../store/file-preview-atoms";
 import { updaterStateAtom } from "../store/updater-atoms";
 import { useUpdateCheckerModel } from "./useUpdateCheckerModel";
+
+vi.mock("react-i18next", () => ({
+	useTranslation: () => ({
+		t: (key: string, params?: Record<string, unknown>) =>
+			key === "updaterExternallyManaged" && params ? `${key}:${params.version}` : key,
+		i18n: { exists: () => true },
+	}),
+}));
+
 describe("useUpdateCheckerModel", () => {
 	beforeEach(() => {
 		if (typeof URL.createObjectURL !== "function") {
@@ -43,5 +52,25 @@ describe("useUpdateCheckerModel", () => {
 		expect(globalPreview).not.toBeNull();
 		expect(globalPreview.name).toBe("v1.1.0_changelog.md");
 		expect(globalPreview.url).toMatch(/^blob:/);
+		expect(globalPreview.mime).toBe("text/markdown");
+	});
+
+	it("external update management explains the channel and hides checking", () => {
+		const { result } = renderHook(() => {
+			const setUpdaterState = useSetAtom(updaterStateAtom);
+			const model = useUpdateCheckerModel();
+			return { setUpdaterState, model };
+		});
+
+		act(() => {
+			result.current.setUpdaterState({
+				phase: "idle",
+				currentVersion: "1.0.0",
+				externallyManaged: true,
+			});
+		});
+
+		expect(result.current.model.statusText).toBe("updaterExternallyManaged:1.0.0");
+		expect(result.current.model.onCheck).toBeUndefined();
 	});
 });

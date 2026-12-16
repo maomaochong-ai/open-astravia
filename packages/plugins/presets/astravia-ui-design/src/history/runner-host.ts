@@ -1,5 +1,5 @@
 /**
- * 把历史 runner 物化到磁盘并执行。
+ * 把历史 runner 物化到磁盘并执行（ADR-0069）。
  *
  * 为什么要物化：runner 只存在于插件 bundle 里，而它必须由 node 执行，node 只认磁盘
  * 路径；插件的 `fs.write` 又是项目作用域的，写不到 `~/.astravia`。引擎模板是同一个问题
@@ -7,8 +7,9 @@
  * runner 压缩后仍有上百 KB，而 Windows 单个环境变量上限 32767 字符。所以分块写。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
-import { machineLocalPath, machineOf } from "./machine";
+import { bytesToBase64 } from "../shared/binary";
 import { transferPayload } from "../shared/payload-transfer";
+import { machineLocalPath, machineOf } from "./machine";
 
 /*
  * runner 源码 ~380KB，改为首次执行历史命令时动态 import（?raw 独立成 chunk）。
@@ -58,28 +59,34 @@ function sourceHash(text: string): string {
 async function gzipBase64(text: string): Promise<string> {
 	const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
 	const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-	let binary = "";
-	const step = 0x8000;
-	for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode(...bytes.subarray(i, i + step));
-	return btoa(binary);
+	return bytesToBase64(bytes);
 }
 
-// 按机器缓存：远程项目的 runner 物化在远端，本机那份用不上，反之亦然。
-const homeByMachine = new Map<string, string>();
+// 按机器缓存（存 Promise 以去重并发查询）：远程项目的 runner 物化在远端，本机那份用不上，反之亦然。
+const homeByMachine = new Map<string, Promise<string>>();
 
-async function resolveHome(ctx: PluginContext, cwd: string): Promise<string> {
+function resolveHome(ctx: PluginContext, cwd: string): Promise<string> {
 	const machine = machineOf(cwd);
-	const cached = homeByMachine.get(machine);
-	if (cached) return cached;
-	const result = await ctx.command.run("node", ["-p", "require('os').homedir()"], { cwd });
-	const home = result.stdout.trim();
-	if (result.exitCode !== 0 || !home) {
-		// 远端没装 node 时也走这里。说清是哪台机器，否则看起来像本机坏了。
-		const where = machine === "local" ? "this computer" : machine;
-		throw new Error(`history needs node on ${where}: ${result.stderr || result.stdout}`);
+	let pending = homeByMachine.get(machine);
+	if (!pending) {
+		pending = ctx.command
+			.run("node", ["-p", "require('os').homedir()"], { cwd })
+			.then((result) => {
+				const home = result.stdout.trim();
+				if (result.exitCode !== 0 || !home) {
+					// 远端没装 node 时也走这里。说清是哪台机器，否则看起来像本机坏了。
+					const where = machine === "local" ? "this computer" : machine;
+					throw new Error(`history needs node on ${where}: ${result.stderr || result.stdout}`);
+				}
+				return home;
+			})
+			.catch((error: unknown) => {
+				homeByMachine.delete(machine);
+				throw error;
+			});
+		homeByMachine.set(machine, pending);
 	}
-	homeByMachine.set(machine, home);
-	return home;
+	return pending;
 }
 
 const runnerByMachine = new Map<string, Promise<string>>();

@@ -193,7 +193,8 @@
 			"change": "Change",
 			"defaultTag": "Default",
 			"unset": "Not set"
-		}
+		},
+		"relayConflict": "Another Astravia on this computer, such as a development build, uses the same pairings, so phones keep switching between the two. Keep only one of them running."
 	},
 	"general": "General",
 	"appearance": {
@@ -215,7 +216,18 @@
 		"systemDefault": "System default",
 		"language": "Language",
 		"languageHint": "Defaults to System; pin Chinese or English anytime. Changes apply immediately.",
-		"fontSizeValue": "{{value}}px"
+		"fontSizeValue": "{{value}}px",
+		"downloadButtonPreview": {
+			"title": "Download button preview",
+			"hint": "How the update entry at the top of the sidebar looks in each download phase; only the selected state animates, and previews stop loading once scrolled out of view.",
+			"available": "Update available",
+			"downloading": "Downloading",
+			"ready": "Ready",
+			"error": "Failed",
+			"preview": "Preview",
+			"previewLabel": "Download button preview",
+			"state": "Button state"
+		}
 	},
 	"model": "Model",
 	"mcp": "MCP",
@@ -253,16 +265,30 @@
 	"notificationEventFailed": "Task failed",
 	"notificationEventActionRequired": "Action required",
 	"notificationSystemBanner": "System banner",
-	"notificationPreview": "Audition sound",
-	"notificationPreviewAction": "Play",
-	"notificationNoSound": "No sound",
+	"notificationSoundPicker": {
+		"title": "Choose sound",
+		"description": "Click one to hear it and switch to it.",
+		"close": "Close"
+	},
 	"notificationScopeBackground": "Only in background",
 	"notificationScopeAway": "When away from session",
 	"notificationScopeAlways": "Always",
 	"notificationSoundSoftChime": "Soft chime",
-	"notificationSoundSingleBell": "Single bell",
-	"notificationSoundWoodTap": "Wood tap",
-	"notificationSoundDigitalPulse": "Digital pulse",
+	"notificationSoundWarmTone": "Warm tone",
+	"notificationSoundQuickDouble": "Quick double",
+	"notificationSoundCrispDrop": "Crisp drop",
+	"notificationSoundFallingChime": "Falling chime",
+	"notificationSoundCrystalBell": "Crystal bell",
+	"notificationSoundBounce": "Bounce",
+	"notificationSoundRisingTriad": "Rising triad",
+	"notificationSoundSoftChimeDescription": "Two soft chimes, one after the other - the quietest cue, fine to leave on all day.",
+	"notificationSoundWarmToneDescription": "One rounded mid note that settles gently; good for long stretches of focus.",
+	"notificationSoundQuickDoubleDescription": "Two short taps that pass in a blink and barely break your train of thought.",
+	"notificationSoundCrispDropDescription": "A clean high-then-low drop, easy to pick out.",
+	"notificationSoundFallingChimeDescription": "Bright then settling, with a slightly longer tail; it reads as done.",
+	"notificationSoundCrystalBellDescription": "A long glassy bell whose overtones ring on, the easiest to hear over background noise.",
+	"notificationSoundBounceDescription": "Up once and back down, light and playful.",
+	"notificationSoundRisingTriadDescription": "Three notes climbing, with a little lift at the finish.",
 	"debugMode": "Debug mode",
 	"debugModeDescription": "Enable debug mode to help developers diagnose issues",
 	"exportDiagnostics": "Export diagnostics",
@@ -394,7 +420,10 @@
 		"installed": "Installed",
 		"enabled": "Enabled",
 		"disabled": "Disabled",
-		"pluginCount": "{{count}} plugin(s) installed"
+		"pluginCount": "{{count}} plugin(s) installed",
+		"commandDisabledTitle": "Command disabled",
+		"commandDisabledMessage": "\"{{plugin}}\" tried to run {{file}}, but you turned it off in the plugin settings.",
+		"openSettings": "Open Settings"
 	},
 	"extensions": {
 		"title": "More options",
@@ -429,6 +458,14 @@
 				"images": {
 					"title": "Image processing",
 					"description": "Configure image normalization, safety limits, compression, and model request budgets."
+				},
+				"experimental": {
+					"title": "Experimental features",
+					"description": "Features that are still being tuned and may change or be removed in later versions."
+				},
+				"tools": {
+					"title": "Tool loading",
+					"description": "Choose whether non-core tools are loaded on demand or sent in full with every request."
 				}
 			},
 			"astravia": {
@@ -525,6 +562,10 @@
 					"word": "Words",
 					"document-tree": "Document tree"
 				}
+			},
+			"loadOnDemand": {
+				"title": "Load tools on demand",
+				"description": "Send only core tools with every request and load the rest through tool search when needed. Saves tokens in long conversations; turn it off for small models that struggle to call tool search."
 			}
 		}
 	},
@@ -804,6 +845,8 @@
 		"petEnableDesc": "When disabled, hides the pet window and keeps it hidden on next startup."
 	},
 	"agentSettings": {
+		"deferredTools": "Load tools on demand",
+		"deferredToolsDesc": "Send tool definitions only when they are needed: rarely used built-in and MCP tools are listed as a one-line index and loaded on first use. Turn off to send every definition with each request.",
 		"title": "Agent Settings",
 		"customInstructions": "Custom Instructions",
 		"customInstructionsEdit": "Edit",
@@ -845,6 +888,49 @@
 			"noProviders": "No image generation services are currently available.",
 			"textToImage": "Text-to-image model",
 			"unavailable": "Unavailable"
+		},
+		"videoGeneration": {
+			"auto": "Automatic",
+			"description": "Choose the default model Agent uses to generate videos; Automatic follows available services.",
+			"custom": {
+				"add": "Add service",
+				"apiKey": "API key",
+				"apiKeyKeepHint": "Saved — leave blank to keep",
+				"autoProtocol": "Auto-detect (by model name, NewAPI compatible by default)",
+				"baseUrl": "Base URL",
+				"cancel": "Cancel",
+				"delete": "Delete",
+				"description": "Add a custom video service provider; once saved it appears in the pickers above. The API key is encrypted and stored on this machine.",
+				"edit": "Edit",
+				"errors": {
+					"apiKey": "An API key is required.",
+					"baseUrl": "Base URL must start with http:// or https://.",
+					"capability": "Select at least one video generation mode.",
+					"model": "A model name is required.",
+					"required": "Name and Base URL are required.",
+					"saveFailed": "Could not save: {{message}}"
+				},
+				"model": "Model",
+				"name": "Name",
+				"namePlaceholder": "e.g. My video service",
+				"protocol": "Protocol",
+				"protocolHint": "Providers use different video APIs; keep Auto-detect when unsure, or choose the protocol from the provider documentation.",
+				"save": "Save",
+				"serviceTemplate": "Service template",
+				"serviceTemplateCustom": "Custom",
+				"supportsImageToVideo": "Supports image-to-video",
+				"supportsReferenceToVideo": "Supports reference-to-video",
+				"supportsTextToVideo": "Supports text-to-video",
+				"supportsVideoToVideo": "Supports video-to-video",
+				"title": "Custom video services"
+			},
+			"imageToVideo": "Image-to-video model",
+			"loading": "Loading video generation services…",
+			"noProviders": "No video generation services are currently available.",
+			"referenceToVideo": "Reference-to-video model",
+			"textToVideo": "Text-to-video model",
+			"unavailable": "Unavailable",
+			"videoToVideo": "Video-to-video model"
 		},
 		"maxRecentImages": "Max recent images",
 		"images": "",
@@ -1012,6 +1098,10 @@
 	"jsonErrorProviders": "JSON must contain a providers object",
 	"jsonErrorParse": "JSON parse error",
 	"configFilePath": "Config file path",
+	"modelsConfigFileInvalidTitle": "Model config file could not be loaded",
+	"modelsConfigOtherInvalidTitle": "Some provider configurations are invalid and inactive",
+	"missingApiType": "Missing API type",
+	"providerConfigInvalid": "Invalid config",
 	"noCustomModels": "No custom models",
 	"modelsThinkingGlobal": "Global setting, applied to all sessions immediately. Automatically degrades when model does not support it.",
 	"thinkingOff": "Off",
@@ -1266,6 +1356,8 @@
 	},
 	"saveFailed": "Save failed",
 	"pleaseLogin": "Please log in first",
+	"loginAction": "Log in",
+	"registerAction": "Create account",
 	"tokenActivity": {
 		"title": "Token activity",
 		"daily": "Daily",
@@ -1326,6 +1418,32 @@
 	"tabIm": "Claw",
 	"tabWebhook": "Webhook",
 	"tabSpaces": "Workspaces",
+	"tabAbout": "About",
+	"section_about-version": "Version",
+	"section_about-community": "Community & links",
+	"aboutVersion": "Version {{version}}",
+	"aboutWebsite": "Website",
+	"aboutWebsiteDescription": "www.astravia.dev",
+	"aboutWebsiteAction": "Visit",
+	"aboutGithub": "GitHub",
+	"aboutGithubDescription": "Astravia is open source on GitHub. If it helps you, a star goes a long way",
+	"aboutGithubAction": "Star on GitHub",
+	"aboutIssues": "Feedback",
+	"aboutIssuesDescription": "Found a problem or have an idea? Open an issue on the repository",
+	"aboutIssuesAction": "Open issue",
+	"aboutReleases": "Release history",
+	"aboutReleasesDescription": "What changed in every release, with downloads",
+	"aboutReleasesAction": "View",
+	"aboutTwitter": "X (Twitter)",
+	"aboutTwitterDescription": "Follow @perfectyork",
+	"aboutTwitterAction": "Open profile",
+	"aboutEmail": "Email",
+	"aboutEmailDescription": "perfectyork@163.com",
+	"aboutEmailAction": "Send email",
+	"aboutQq": "QQ Channel",
+	"aboutQqDescription": "Channel ID pd44314803",
+	"aboutQqAction": "Copy channel ID",
+	"aboutQqCopied": "Channel ID copied",
 	"workspaces": {
 		"settingsTitle": "Workspaces",
 		"settingsIntro": "Group projects and conversations into workspaces and switch from the bottom of the sidebar. Removing a workspace only clears its grouping; projects and conversations stay.",
@@ -1403,7 +1521,7 @@
 	"tabEnvironment": "Environment",
 	"tabExtensions": "More options",
 	"tabKnowledge": "Knowledge Base",
-	"tabPet": "Astravia MaoMao",
+	"tabPet": "MaoMao",
 	"tabPermissions": "Permissions",
 	"tabRemote": "Remote access",
 	"section_remote-pairing": "Add a phone",
@@ -1459,6 +1577,7 @@
 	"ornamentMarioHint": "A row of pixel blocks — bump the question block to pop a mushroom out of it.",
 	"section_appearance-texture": "Texture",
 	"textureHint": "The backdrop behind the whole new session page",
+	"cursorHint": "The mouse pointer style used across the app",
 	"textureNoneTitle": "None",
 	"textureNoneHint": "Nothing painted behind the page — just its own tint.",
 	"textureGridTitle": "Grid",
@@ -1470,7 +1589,9 @@
 	"textureDoodleTitle": "Doodle",
 	"textureDoodleHint": "The dense field of hairline icons from the chat page, all tinted by one shared color gradient.",
 	"newSessionDecorTitle": "New session page decoration",
-	"newSessionDecorHint": "Both settings below only change the new session page: the ornament sits above the composer, the texture is the backdrop behind the whole page.",
+	"newSessionDecorHint": "The ornament and texture only change the new session page: the ornament sits above the composer, the texture is the backdrop behind the whole page. The pointer style applies across the app.",
+	"githubStarPrompt": "Show GitHub star prompt",
+	"githubStarPromptHint": "The “Star Astravia” link at the end of the new session greeting",
 	"section_appearance-chat-background": "Chat appearance",
 	"chatAppearanceBackground": "Chat background",
 	"userBubbleShape": "Bubble shape",
@@ -1487,6 +1608,7 @@
 		"medium": "Medium",
 		"semibold": "Semibold"
 	},
+	"chatAppearancePreview": "Preview",
 	"userBubblePreview": "This is how your own messages look.",
 	"userBubbleShapes": {
 		"default": "Default",
@@ -1579,9 +1701,10 @@
 	"section_appshot-gesture": "Trigger Shortcut",
 	"section_appshot-permissions": "Permissions",
 	"section_archived-list": "Archived List",
+	"section_agent-enhancements": "Enhancements",
 	"section_agent-personalization": "Personalization",
 	"section_agent-images": "Images",
-	"section_agent-experimental": "Experimental",
+	"section_agent-video": "Video",
 	"section_agent-runtime": "Runtime",
 	"section_agent-memory": "Memory",
 	"section_knowledge-processing": "Background Processing",
@@ -1776,6 +1899,11 @@
 				"title": "Dependencies in idle chats",
 				"description": "node_modules in chats unused for more than 14 days. They can be reinstalled from the lockfile.",
 				"confirm": "This deletes {{size}} of dependencies. Folders: {{count}}. Chat history and other files are kept. You need to be online to reinstall the dependencies before using them again."
+			},
+			"snapshots": {
+				"title": "Turn review snapshots",
+				"description": "Snapshots kept for non-Git projects (such as SVN) so each turn can be reviewed and reverted. After cleaning, the last turn can no longer be reverted; the next turn records again.",
+				"confirm": "This deletes turn review snapshots for {{count}} projects, {{size}} in total. The last turn in those projects can no longer be reverted. Project files are not affected."
 			}
 		},
 		"assistTitle": "Clean up with Astravia",
@@ -1890,7 +2018,8 @@
 			"pet": {
 				"show": "Show the desktop pet",
 				"size": "Make the pet window a bit larger",
-				"bubble": "Change the bubble style"
+				"bubble": "Change the bubble style",
+				"onTop": "Keep the pet on top"
 			},
 			"environment": {
 				"status": "Check Node/Python runtime status",
@@ -2628,6 +2757,30 @@
 	"sshFieldUsername": "Username",
 	"sshFieldUsernameHint": "Leave empty to use the user from ssh config, or your local username.",
 	"sshPasswordIgnoresConfigKey": "Password login ignores any private key set in ssh config.",
+	"sshKindSsh": "SSH host",
+	"sshKindWsl": "Local WSL",
+	"sshFieldDistro": "Distribution",
+	"sshFieldDistroHint": "The name shown by wsl -l -q, for example Ubuntu or Ubuntu-22.04.",
+	"shellTitle": "Command shell",
+	"shellDescription": "Used by both the agent's command tool and the built-in terminal.",
+	"shellAuto": "Automatic",
+	"shellAutoHint": "On Windows: PowerShell 7 first, then Windows PowerShell, then cmd.",
+	"shellChange": "Change",
+	"shellChooseTitle": "Choose a command shell",
+	"shellChooseDescription": "These candidates come from probing this machine. The selected shell applies to both the command tool and the built-in terminal.",
+	"shellEmpty": "No usable shell was detected.",
+	"shellCustomPath": "Custom path",
+	"shellCustomPathPlaceholder": "C:\\Program Files\\Git\\bin\\bash.exe",
+	"shellCustomPathHint": "The path must exist; otherwise command execution fails instead of silently switching shells.",
+	"shellSave": "Use",
+	"shellPosixHint": "POSIX shell: commands run with bash syntax, so `&&` and `$VAR` work.",
+	"shellRefresh": "Detect again",
+	"wslDistroLabel": "Distribution",
+	"wslDistroPlaceholder": "Ubuntu",
+	"wslDistroHint": "Pick from the distributions installed on this machine.",
+	"wslDistroShowInternal": "Show distributions created by container runtimes",
+	"wslDistroNone": "No WSL distribution is installed on this machine.",
+	"wslDistroRefresh": "Refresh list",
 	"sshFieldLabel": "Display name",
 	"sshFieldLabelHint": "Defaults to username@host.",
 	"sshFieldPort": "Port",
@@ -2665,7 +2818,8 @@
 	"appIconGroup_classic": "Classic",
 	"appIconGroup_animals": "Animals",
 	"appIconGroup_pixel": "Pixel",
-	"appIcon_default": "Default",
+	"appIcon_monogram-m": "Big M",
+	"appIcon_monogram-a": "Big A",
 	"appIcon_red": "Red",
 	"appIcon_black": "Black",
 	"appIcon_light": "Light",
@@ -2714,6 +2868,11 @@
 	"shortcutSwitchSpace9Label": "Switch to workspace 9",
 	"shortcutSwitchSpace9Desc": "Jump to the workspace at that position.",
 	"tabUsage": "Usage",
+	"navGroupApp": "App",
+	"navGroupAgent": "Agent",
+	"navGroupConnection": "Connections",
+	"navGroupData": "Data",
+	"navGroupPet": "Pet",
 	"tabStorage": "Storage",
 	"section_usage-overview": "Overview",
 	"section_usage-trend": "Usage trend",
@@ -2739,7 +2898,9 @@
 			"requests": "Model requests",
 			"inputHint": "{{rate}} cache hits · {{value}}",
 			"outputHint": "{{rate}} of total",
-			"requestsHint": "Includes each follow-up after a tool call"
+			"requestsHint": "Includes each follow-up after a tool call",
+			"cost": "Estimated cost",
+			"costHint": "Estimated from model prices; models without a price are not counted"
 		},
 		"sections": {
 			"trend": "Usage trend",
@@ -2755,7 +2916,8 @@
 		"table": {
 			"model": "Model",
 			"total": "Total",
-			"share": "Share"
+			"share": "Share",
+			"cost": "Estimated cost"
 		},
 		"series": {
 			"unknown": "Unknown model",
@@ -2836,6 +2998,9 @@
 	"archivedDeleteSelectedConfirm": "Delete Archived Projects",
 	"archivedBatchFailed": "{{count}} could not be processed. You can try again.",
 	"archivedClearSelection": "Clear selection",
+	"archivedSelectMode": "Select",
+	"archivedSelectDone": "Done",
+	"archivedDeselectAll": "Deselect all",
 	"archivedDeleteSelected": "Delete selected",
 	"archivedSelectAll": "Select all",
 	"archivedSelectedCount": "{{count}} selected",
@@ -2849,5 +3014,120 @@
 	"linkOpenTargetDescription": "Where links in the conversation open by default. Hold ⌘/Ctrl or right-click to use the other one for a single link.",
 	"linkOpenTargetBuiltin": "Built-in browser",
 	"linkOpenTargetSystem": "System browser",
-	"section_pet-actions": "Actions"
+	"section_pet-actions": "Actions",
+	"loginHint": "Sign in to see your plan and usage, and to let your administrator see this device. No account yet? Register, then an administrator enables model access.",
+	"redeemTitle": "Redeem code",
+	"redeemHint": "Enter a code from the admin console to add monthly quota or cost budget to your organization.",
+	"redeemPlaceholder": "Code (RDM-XXXX-XXXX-XXXX-XXXX)",
+	"redeemAction": "Redeem",
+	"redeemWorking": "Redeeming…",
+	"redeemSuccess": "Redeemed. Added {{amount}}.",
+	"redeemEmpty": "Enter a redeem code",
+	"logoutAction": "Sign out",
+  "logoutConfirmTitle": "Sign out?",
+	"logoutHint": "You'll need the account and password again to use your organization's quota.",
+	"section_experimental-features": "Experimental features",
+	"experimentalCodemode": {
+		"title": "Codemode",
+		"badge": "Experimental",
+		"intro": "With Codemode the model can write a small JavaScript script that calls several tools inside a sandbox. Only the script's result comes back into the conversation.",
+		"benefitsTitle": "Benefits",
+		"benefits": {
+			"roundTrips": "Fewer model round trips, so tasks finish sooner",
+			"context": "Intermediate tool output stays out of the context, so long tasks use fewer tokens",
+			"parallel": "Loops and parallel calls run in a single step"
+		},
+		"costTitle": "Cost",
+		"costs": {
+			"quality": "The model must write correct JavaScript, and weaker models produce more failing scripts",
+			"experimental": "Experimental: behaviour may change between versions"
+		},
+		"levelsLabel": "Level",
+		"levels": {
+			"off": {
+				"label": "Off",
+				"description": "Codemode is not offered. The model does everything by calling tools one at a time."
+			},
+			"auto": {
+				"label": "Auto",
+				"description": "Codemode is offered and the model decides when to use it, mostly still calling tools one by one. Fits most models."
+			},
+			"prefer": {
+				"label": "Prefer",
+				"description": "The model is told to script multi-step work, which saves the most context. Suits strong coding models; weaker ones fail more."
+			},
+			"only": {
+				"label": "Script only",
+				"description": "Codemode is the only direct tool offered; every tool call must happen inside a script. Saves the most context; suits strong coding models that write long scripts reliably."
+			}
+		},
+		"footnote": "Takes effect from the next turn. Switching level rebuilds the prompt cache once, then it hits again.",
+		"close": "Close"
+	},
+	"tabExperimental": "Experimental",
+	"section_appearance-download-button": "Download button preview",
+	"section_workspaces": "Workspaces",
+	"shortcutSpaceDesc": "Switch to a workspace by its position in the sidebar.",
+	"shortcutSpace1Label": "Workspace 1",
+	"shortcutSpace2Label": "Workspace 2",
+	"shortcutSpace3Label": "Workspace 3",
+	"shortcutSpace4Label": "Workspace 4",
+	"shortcutSpace5Label": "Workspace 5",
+	"shortcutSpace6Label": "Workspace 6",
+	"shortcutSpace7Label": "Workspace 7",
+	"shortcutSpace8Label": "Workspace 8",
+	"shortcutSpace9Label": "Workspace 9",
+	"githubStar": "GitHub",
+	"githubStarAction": "Star on GitHub",
+	"colorThemeDarkOnly": "Dark only",
+	"colorThemeLightOnly": "Light only",
+	"colorThemePicker": {
+		"description": "Click a theme to use it.",
+		"viewMore": "View more",
+		"close": "Close"
+	},
+	"appIconPicker": {
+		"close": "Close",
+		"description": "Drag to browse, click an icon to switch to it."
+	},
+	"appIcon_default": "Default",
+	"appIcon_penguin": "Plush Penguin",
+	"appIcon_mini": "Mini V",
+	"appIcon_strap": "Strap V",
+	"appIcon_rabbit": "V-Ear Bunny",
+	"appIcon_prompt": "Prompt V",
+	"appIcon_block": "Block Buddy",
+	"appIcon_droplet": "Droplet",
+	"appIcon_ermine": "Ermine",
+	"updaterExternallyManaged": "Update Astravia {{version}} through the same channel you installed it from.",
+	"jsonPasteNoServers": "No connectors found. Paste a full mcpServers config, or a named entry such as \"name\": { ... }.",
+	"shortcutPreviousSessionLabel": "Previous session",
+	"shortcutPreviousSessionDesc": "Jump back to the previously opened session; press again to return. Use the launcher to pick an older one.",
+	"aboutDiscord": "Discord community",
+	"aboutDiscordAction": "Join",
+	"aboutX": "@openastravia",
+	"aboutXAction": "Follow",
+	"shellPlatform": {
+		"mac": {
+			"autoHint": "The agent uses the system bash; the terminal uses your login shell (usually zsh).",
+			"chooseDescription": "Both the agent's commands and the built-in terminal use the shell you pick here. Automatic suits most people; pick one when commands need zsh syntax or environment variables from your login profile.",
+			"customPathPlaceholder": "/opt/homebrew/bin/bash"
+		},
+		"linux": {
+			"autoHint": "The agent uses the system bash; the terminal uses your login shell.",
+			"chooseDescription": "Both the agent's commands and the built-in terminal use the shell you pick here. Automatic suits most people; pick one when commands need zsh syntax or environment variables from your login profile.",
+			"customPathPlaceholder": "/usr/bin/zsh"
+		},
+		"windows": {
+			"autoHint": "PowerShell 7 first, then Windows PowerShell, then cmd.",
+			"chooseDescription": "Both the agent's commands and the built-in terminal use the shell you pick here. Automatic suits most people; pick Git Bash if you want bash syntax.",
+			"customPathPlaceholder": "C:\\Program Files\\Git\\bin\\bash.exe"
+		}
+	},
+	"shellHint": {
+		"zsh": "The agent's commands use zsh syntax and read ~/.zprofile, not ~/.zshrc.",
+		"bash": "The agent's commands use bash syntax and read your login profile (such as ~/.bash_profile), not ~/.bashrc directly.",
+		"windowsPosix": "Commands use bash syntax, so && and $VAR work."
+	},
+	"navSearch": "Search"
 }

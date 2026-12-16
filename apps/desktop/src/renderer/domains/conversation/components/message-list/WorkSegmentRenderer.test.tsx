@@ -31,7 +31,7 @@ vi.mock("@astravia-org/theme-ui/chat/ProgressGroupView", async (importOriginal) 
 		Title: ({ children }: { children: ReactNode }) => <span data-testid="group-title">{children}</span>,
 		Chevron: () => null,
 		Content: ({ children }: { children: ReactNode }) => <>{children}</>,
-		RowRoot: ({ children }: { children: ReactNode }) => <>{children}</>,
+		RowRoot: ({ children }: { children: ReactNode }) => <div data-testid="stage-row">{children}</div>,
 		RowFrame: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 		RowTrigger: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 		RowStatus: () => null,
@@ -49,8 +49,12 @@ vi.mock("../blocks/ThinkingBlock", () => ({
 	ConciseThinkingBlockView: ({ title }: { title?: string }) => <span data-testid="thinking-title">{title}</span>,
 }));
 vi.mock("../blocks/ToolCallBlock", () => ({
-	ToolCallBlockView: () => <span data-testid="tool-details" data-embedded="no" />,
-	EmbeddedToolCallBlockView: () => <span data-testid="tool-details" data-embedded="yes" />,
+	ToolCallBlockView: ({ block }: { block: { toolName: string } }) => (
+		<span data-testid="tool-details" data-embedded="no" data-tool={block.toolName} />
+	),
+	EmbeddedToolCallBlockView: ({ block }: { block: { toolName: string } }) => (
+		<span data-testid="tool-details" data-embedded="yes" data-tool={block.toolName} />
+	),
 }));
 vi.mock("../blocks/tool-views/shared/parse-tool", () => ({
 	toolLabel: (block: { toolName: string }) => ({ name: `工具 ${block.toolName}`, detail: "" }),
@@ -165,6 +169,16 @@ describe("WorkSegmentRenderer live activity", () => {
 		renderSegment(stage([tool("read", { status: "success" })]), false);
 
 		expect(screen.getByTestId("tool-details").getAttribute("data-embedded")).toBe("yes");
+	});
+
+	it("codemode 归入阶段组后直接渲染入口卡，不套通用工具行", () => {
+		renderSegment(stage([tool("read", { status: "success" }), tool("codemode", { status: "success" })]), false);
+
+		const details = screen.getAllByTestId("tool-details");
+		const read = details.find((element) => element.getAttribute("data-tool") === "read");
+		const codemode = details.find((element) => element.getAttribute("data-tool") === "codemode");
+		expect(read?.closest("[data-testid='stage-row']")).not.toBeNull();
+		expect(codemode?.closest("[data-testid='stage-row']")).toBeNull();
 	});
 
 	it("进行中的 thinking 在原位换成实时卡片", () => {

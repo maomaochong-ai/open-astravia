@@ -43,4 +43,34 @@ describe("useTeamSidebarConversations", () => {
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		expect(result.current.conversations).toEqual([]);
 	});
+
+	it("does not cancel or re-fetch when the project list changes during startup", async () => {
+		let resolveInitial!: (value: unknown[]) => void;
+		let fetchCount = 0;
+		const list = () => {
+			fetchCount += 1;
+			return new Promise<unknown[]>((resolve) => {
+				resolveInitial = resolve;
+			});
+		};
+		stubSidebarConversations(list);
+
+		const { result, rerender } = renderHook(({ paths }: { paths: readonly string[] }) => useTeamSidebarConversations(paths), {
+			initialProps: { paths: [] as readonly string[] },
+		});
+
+		expect(fetchCount).toBe(1);
+		expect(result.current.loading).toBe(true);
+
+		// Simulates refreshProjects() populating projects while the initial IPC is still in flight.
+		rerender({ paths: ["/default", "/project-a", "/project-b"] });
+		expect(fetchCount).toBe(1);
+
+		await act(async () => {
+			resolveInitial([{ id: "team-session-1", title: "Team chat" }]);
+		});
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		expect(result.current.conversations).toHaveLength(1);
+		expect(fetchCount).toBe(1);
+	});
 });

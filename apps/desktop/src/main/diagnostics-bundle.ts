@@ -3,15 +3,20 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
 import { app } from "electron";
+import { CRASH_DUMP_DIR, listRecentCrashDumps } from "./crash-dumps.js";
 import { logRingBuffer } from "./logger/log-ring-buffer.js";
 import { APP_LOG_TYPE_LIST, getAppLogBaseDir } from "./logger.js";
 import { memorySamplerSnapshot } from "./memory/memory-sampler.js";
+import { getDesktopModelsDiagnosticsReport } from "./models/model-diagnostics.js";
 import { startupTraceSnapshot } from "./startup-trace.js";
 
 // 单个诊断包内日志文件的总字节预算：足够带出最近上下文，又不至于产出超大 zip。
 const MAX_LOG_BYTES = 20 * 1024 * 1024;
 // 每个 type 目录最多纳入的文件数（按 mtime 取最新）。
 const MAX_FILES_PER_TYPE = 6;
+// 原生崩溃一般前几份转储就够定位；单份通常几百 KB 到几 MB。
+const MAX_CRASH_DUMPS = 5;
+const MAX_CRASH_DUMP_BYTES = 10 * 1024 * 1024;
 
 export interface DiagnosticsBundleResult {
 	zipPath: string;
@@ -29,10 +34,12 @@ export function diagnosticsBundleFileName(): string {
 export async function buildDiagnosticsBundle(): Promise<DiagnosticsBundleResult> {
 	const zip = new AdmZip();
 	addRecentLogs(zip);
+	addRecentCrashDumps(zip);
 	addRingBuffer(zip);
 	addSystemInfo(zip);
 	addStartupTrace(zip);
 	addMemorySnapshot(zip);
+	addModelsDiagnostics(zip);
 
 	const zipPath = join(app.getPath("temp"), diagnosticsBundleFileName());
 	await zip.writeZipPromise(zipPath);
@@ -65,6 +72,15 @@ function addRecentLogs(zip: AdmZip): void {
 			budget -= file.size;
 			zip.addLocalFile(file.path, `logs/${type}`);
 		}
+	}
+}
+
+function addRecentCrashDumps(zip: AdmZip): void {
+	let budget = MAX_CRASH_DUMP_BYTES;
+	for (const dump of listRecentCrashDumps(CRASH_DUMP_DIR, MAX_CRASH_DUMPS)) {
+		if (budget - dump.size < 0) continue;
+		budget -= dump.size;
+		zip.addLocalFile(dump.path, "crash-dumps");
 	}
 }
 
@@ -102,6 +118,17 @@ function addSystemInfo(zip: AdmZip): void {
 		exportedAt: new Date().toISOString(),
 	};
 	zip.addFile("system-info.json", Buffer.from(JSON.stringify(info, null, 2), "utf-8"));
+}
+
+// 模型配置诊断：服务商数/生效数/校验错误，全部脱敏，不含任何密钥或请求头值。
+function addModelsDiagnostics(zip: AdmZip): void {
+	try {
+		const report = getDesktopModelsDiagnosticsReport();
+		zip.addFile("models-diagnostics.json", Buffer.from(JSON.stringify(report, null, 2), "utf-8"));
+	} catch (error) {
+		const fallback = { error: error instanceof Error ? error.message : String(error) };
+		zip.addFile("models-diagnostics.json", Buffer.from(JSON.stringify(fallback, null, 2), "utf-8"));
+	}
 }
 
 function nowStamp(): string {

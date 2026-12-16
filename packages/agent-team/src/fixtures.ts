@@ -5,9 +5,9 @@ import { AGENT_TEAM_SCHEMA_VERSION } from "./contracts.js";
 export const INITIAL_AGENT_TEAM_ID = "7a1f5c20-8d31-4a6e-9b42-1c0d5e7f8a91";
 
 /**
- * 一份「八个智能体 + 四支团队」的完整 Agent 配置，仅供测试与开发夹具使用。
+ * 一份「八个专家 + 四支团队」的完整 Agent 配置，仅供测试与开发夹具使用。
  *
- * 产品里的预设智能体全部由扩展提供、由扩展回填（见 desktop 的 plugin-agent-preset-backfill），
+ * 产品里的预设专家全部由扩展提供、由扩展回填（见 desktop 的 plugin-agent-preset-backfill），
  * 宿主不带装机资源。这里的 blueprintId 刻意保持历史短 id：它同时是「提供方声明历史 id 后
  * 老档案还能被认领」这条路径的样本。
  */

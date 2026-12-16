@@ -138,7 +138,7 @@ export function FrameContextMenu({
 		<div
 			ref={ref}
 			// 画布根节点是 select-none，菜单里的文字保持可读的常规样式即可。
-			className="absolute z-40 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-xl"
+			className="absolute z-40 min-w-40 rounded-xl border border-border bg-card p-1 shadow-xl"
 			style={{ left: position.x, top: position.y }}
 			// 菜单落在画布之上，别让指针手势穿到画布去（平移 / 框选）。
 			onPointerDown={(event) => event.stopPropagation()}

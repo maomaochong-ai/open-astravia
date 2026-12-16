@@ -164,6 +164,36 @@ describe("StorageSettingsView", () => {
 		click(container, "View P14");
 		expect(rows(container)).toEqual(["a.md2.00 KB"]);
 	});
+
+	it("滚动期间忽略行悬停，静止时悬停仍联动读数", () => {
+		const container = render({
+			tab: "content",
+			explorer: {
+				totalBytes: 6144,
+				owners: [
+					owner("Alpha", 4096, []),
+					owner("Beta", 2048, []),
+				],
+			},
+		});
+		const listItems = [...container.querySelectorAll("li")];
+		expect(listItems).toHaveLength(2);
+		expect(container.textContent).toContain("Your content");
+
+		// 静止时悬停行会联动顶部读数
+		act(() => {
+			listItems[0]?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		expect(container.textContent).toContain("67%");
+
+		// 滚动期间经过其他行不触发 activeId 更新，避免重渲染风暴
+		act(() => {
+			window.dispatchEvent(new Event("wheel"));
+			listItems[1]?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		expect(container.textContent).toContain("67%");
+		expect(container.textContent).not.toContain("33%");
+	});
 });
 
 type Owner = NonNullable<StorageSettingsViewProps["explorer"]>["owners"][number];

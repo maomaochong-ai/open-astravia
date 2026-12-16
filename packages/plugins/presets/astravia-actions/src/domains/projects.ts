@@ -94,12 +94,12 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<ProjectsQueryInput>[] = [
-	{ description: "列出侧边栏项目", input: { operation: "list" } },
-	{ description: "列出会话", input: { operation: "list-sessions", cwd: "C:\\\\workspace\\\\demo" } },
+	{ description: "List sidebar projects", input: { operation: "list" } },
+	{ description: "List sessions", input: { operation: "list-sessions", cwd: "C:\\\\workspace\\\\demo" } },
 ];
 const manageExamples: PluginAppActionExample<ProjectsManageInput>[] = [
-	{ description: "创建项目", input: { operation: "create", name: "demo" } },
-	{ description: "归档项目", input: { operation: "archive", path: "C:\\\\workspace\\\\demo" } },
+	{ description: "Create a project", input: { operation: "create", name: "demo" } },
+	{ description: "Archive a project", input: { operation: "archive", path: "C:\\\\workspace\\\\demo" } },
 ];
 
 function samePath(a: string, b: string): boolean {
@@ -111,10 +111,10 @@ export function registerProjectsActions(ctx: PluginContext): void {
 	register<ProjectsQueryInput>({
 		id: "projects.query",
 		publicId: "projects.query",
-		title: "查询项目与会话",
-		summary: "列出侧边栏项目、runtime 项目或指定 cwd 的会话列表。",
+		title: "%action.projects.query.title%",
+		summary: "%action.projects.query.summary%",
 		description:
-			'对象参数；operation 为 "help"、"list"、"list-sessions" 或 "list-runtime-projects"。list 返回侧边栏 config 项目。',
+			'Object argument; operation is "help", "list", "list-sessions", or "list-runtime-projects". list returns the sidebar config projects.',
 		keywords: ["项目", "project", "会话", "session", "侧边栏", "归档", "workspace"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -122,7 +122,7 @@ export function registerProjectsActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "侧边栏项目与 runtime session 项目不是同一数据源；批量/定时任务另有专用 Action。",
+					guidance: "Sidebar projects and runtime session projects are different data sources; batch/scheduled tasks have their own dedicated Actions.",
 					actions: [
 						{ id: "projects.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "projects.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -142,21 +142,21 @@ export function registerProjectsActions(ctx: PluginContext): void {
 	register<ProjectsManageInput>({
 		id: "projects.manage",
 		publicId: "projects.manage",
-		title: "管理侧边栏项目",
-		summary: "创建、打开、重命名、归档或移出侧边栏项目。",
+		title: "%action.projects.manage.title%",
+		summary: "%action.projects.manage.summary%",
 		description:
-			'对象参数；operation 为 "create"、"open"、"rename"、"archive"、"unarchive" 或 "remove"。create 默认在 workspacePath 下建目录；remove 只移出侧边栏，不删磁盘。',
+			'Object argument; operation is "create", "open", "rename", "archive", "unarchive", or "remove". create makes the directory under workspacePath by default; remove only takes the project out of the sidebar and deletes nothing on disk.',
 		keywords: ["项目", "创建项目", "归档", "打开项目", "workspace"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "projects.create",
 			presentations: [
-				{ id: "projects.create", title: "创建项目确认", description: "展示并可编辑待创建项目。" },
-				{ id: "projects.open", title: "打开项目确认", description: "展示并可编辑待打开项目路径。" },
-				{ id: "projects.rename", title: "重命名项目确认", description: "展示并可编辑项目名称。" },
-				{ id: "projects.archive", title: "归档项目确认", description: "展示待归档项目。" },
-				{ id: "projects.unarchive", title: "取消归档项目确认", description: "展示待恢复项目。" },
-				{ id: "projects.remove", title: "移除项目确认", description: "展示待移除项目。" },
+				{ id: "projects.create", title: "Confirm project creation", description: "Show the project to create and allow editing it." },
+				{ id: "projects.open", title: "Confirm opening a project", description: "Show the path of the project to open and allow editing it." },
+				{ id: "projects.rename", title: "Confirm project rename", description: "Show the project name and allow editing it." },
+				{ id: "projects.archive", title: "Confirm project archive", description: "Show the project to archive." },
+				{ id: "projects.unarchive", title: "Confirm project unarchive", description: "Show the project to restore." },
+				{ id: "projects.remove", title: "Confirm project removal", description: "Show the project to remove." },
 			],
 			presentationByOperation: {
 				create: "projects.create",

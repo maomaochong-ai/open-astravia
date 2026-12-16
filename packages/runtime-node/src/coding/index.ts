@@ -41,6 +41,7 @@ export {
 	type NodeForegroundCommandHostOptions,
 	type NodeShellCommand,
 } from "./host/index.js";
+export { createNodePdfTextReader, type PdfTextReaderOptions } from "./host/pdf-text-reader.js";
 export {
 	createNodeSpecializedToolRegistrations,
 	type NodeSpecializedToolRegistrationOptions,

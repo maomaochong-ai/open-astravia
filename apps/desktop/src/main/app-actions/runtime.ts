@@ -124,7 +124,7 @@ export class AppActionRuntime {
 						status: "rejected",
 						actionId,
 						actionTitle: action.title,
-						message: `用户拒绝 action "${action.title}"（${actionId}）。授权弹窗已正常展示，但用户主动点击了"拒绝"按钮。请直接接受用户的决定，不要再尝试发起同一 action，询问用户接下来该怎么做`,
+						message: `The user rejected action "${action.title}" (${actionId}). The approval dialog was shown normally and the user deliberately clicked "Reject". Accept the user's decision, do not try the same action again, and ask the user what to do next.`,
 					};
 				}
 				if (decision.input !== undefined) {

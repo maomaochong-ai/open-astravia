@@ -6,6 +6,7 @@ import type { AbilityItem } from "../types";
  * 图标与详情在同一处叠加，避免两者经过不同的数据链路。
  */
 export function withLocalAbilityPresentation(item: AbilityItem, presentations: LocalAbilityPresentations): AbilityItem {
+	if (item.type === "skill" && item.readonly && !item.isBuiltin) return item;
 	if (!item.installed && !item.isBuiltin && item.catalogSource.kind !== "builtin") return item;
 	const presentation = presentations[`${item.type}:${item.slug}`];
 	if (!presentation) return item;

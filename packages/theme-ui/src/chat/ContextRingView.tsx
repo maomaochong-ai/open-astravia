@@ -1,4 +1,3 @@
-import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { JSX } from "react";
 
 const SIZE = 16;
@@ -19,98 +18,119 @@ const SPIN_ARC = CIRCUMFERENCE * 0.25;
 const TRACK_STROKE = "var(--muted-foreground, #888)";
 const TRACK_OPACITY = 0.35;
 
+/** 悬停卡片的内容，文案由宿主按语言拼好。 */
+export interface ContextRingHint {
+  /** 小标题，例如「上下文」。 */
+  readonly title: string;
+  /** 右上角的大号读数，例如「22%」；用量未知时不给。 */
+  readonly value?: string;
+  /** 读数下面的一行，例如「234k / 1.0M tokens」或「正在压缩…」。 */
+  readonly detail: string;
+  /** 底部的操作提示，例如「点击查看构成」。 */
+  readonly action?: string;
+  /** 进度条的比例 0–100；不给就不画进度条（用量未知、压缩中）。 */
+  readonly percent?: number;
+  /** 接近上限：读数与进度条换成警示色。 */
+  readonly critical?: boolean;
+}
+
 export interface ContextRingViewProps {
-	/** Progress 0–100; ignored while compacting. */
-	percent: number;
-	/** Precomputed dashoffset for progress arc. */
-	offset: number;
-	/** Progress arc stroke color. */
-	color: string;
-	isCompacting: boolean;
-	tooltip: string;
-	className?: string;
+  /** Progress 0–100; ignored while compacting. */
+  percent: number;
+  /** Precomputed dashoffset for progress arc. */
+  offset: number;
+  /** Progress arc stroke color. */
+  color: string;
+  isCompacting: boolean;
+  /** 一句话的用量说明：读屏名称；没有 `hint` 时也是悬停提示的内容。 */
+  tooltip: string;
+  /** 悬停卡片；给了就代替 `tooltip` 那一行字。 */
+  hint?: ContextRingHint;
+  /** 点卡片底部的操作提示（例如打开构成弹层）；不给时那一行只是文字。 */
+  onHintAction?: () => void;
+  /** 暂时不弹悬停提示（例如圈自己的弹层正开着）。 */
+  tooltipDisabled?: boolean;
+  className?: string;
 }
 
 /**
- * 提示走 Radix Portal 挂到 body，不在圈内做绝对定位。
+ * 悬停提示用通用 `Tooltip`（气泡挂到 body，不在圈内做绝对定位）。
  *
  * 输入栏所在的列带 `isolate` 与 `overflow-clip`（见 DefaultChatView 的 layout 注释），
  * 圈内绝对定位的元素既会被那圈裁掉、也压不过右邻的活动面板，靠提 z-index 救不回来；
- * 挂出文档流后两端都不成立。只对齐到圈的右缘（align end），长文案往左伸，不去挤面板。
+ * 挂出文档流后两端都不成立。
  */
 export function ContextRingView({
-	percent: _percent,
-	offset,
-	color,
-	isCompacting,
-	tooltip,
-	className,
+  percent: _percent,
+  offset,
+  color,
+  isCompacting,
+  tooltip,
+  hint,
+  onHintAction,
+  tooltipDisabled = false,
+  className,
 }: ContextRingViewProps): JSX.Element {
-	return (
-		<TooltipPrimitive.Provider delayDuration={200}>
-			<TooltipPrimitive.Root>
-				<TooltipPrimitive.Trigger asChild>
-					<div className={`relative flex items-center cursor-default${className ? ` ${className}` : ""}`}>
-						<svg
-							width={SIZE}
-							height={SIZE}
-							className={isCompacting ? "" : "rotate-[-90deg]"}
-							style={isCompacting ? { animation: "context-ring-spin 1s linear infinite" } : undefined}
-						>
-							<circle
-								cx={SIZE / 2}
-								cy={SIZE / 2}
-								r={RADIUS}
-								fill="none"
-								stroke={TRACK_STROKE}
-								strokeWidth={STROKE}
-								opacity={TRACK_OPACITY}
-							/>
-							{isCompacting ? (
-								<circle
-									cx={SIZE / 2}
-									cy={SIZE / 2}
-									r={RADIUS}
-									fill="none"
-									stroke="#f59e0b"
-									strokeWidth={STROKE}
-									strokeDasharray={`${SPIN_ARC} ${CIRCUMFERENCE - SPIN_ARC}`}
-									strokeLinecap="round"
-								/>
-							) : (
-								<circle
-									cx={SIZE / 2}
-									cy={SIZE / 2}
-									r={RADIUS}
-									fill="none"
-									stroke={color}
-									strokeWidth={STROKE}
-									strokeDasharray={CIRCUMFERENCE}
-									strokeDashoffset={offset}
-									strokeLinecap="round"
-									style={{ transition: "stroke-dashoffset 0.4s ease, stroke 0.3s ease" }}
-								/>
-							)}
-						</svg>
-					</div>
-				</TooltipPrimitive.Trigger>
-				<TooltipPrimitive.Portal>
-					<TooltipPrimitive.Content
-						side="top"
-						align="end"
-						sideOffset={8}
-						className="pointer-events-none z-50 whitespace-nowrap rounded-md px-2 py-1 text-[11px] text-foreground"
-						style={{
-							background: "var(--secondary, #2a2a2a)",
-							boxShadow: "0 2px 8px rgba(0,0,0,0.3)",
-						}}
-					>
-						{tooltip}
-					</TooltipPrimitive.Content>
-				</TooltipPrimitive.Portal>
-			</TooltipPrimitive.Root>
-		</TooltipPrimitive.Provider>
-	);
+  // 环只负责显示，点击由外层按钮接管并直接打开构成舞台——不再挂悬停提示。
+  //
+  // 悬停卡在这里有两个解决不掉的问题：指针停在圈上时它会一直盖在舞台上（看起来像「残留」），
+  // 而它挂到 body 之后又要和内联进输入栏的那层 isolate 抢层级。点开是唯一入口，读数在舞台里
+  // 看得更全，所以环本身只留一个读屏名称。
+  return (
+    <div
+      className={`relative flex items-center cursor-pointer${className ? ` ${className}` : ""}`}
+      aria-label={tooltip}
+      role="img"
+    >
+            <svg
+              width={SIZE}
+              height={SIZE}
+              className={isCompacting ? "" : "rotate-[-90deg]"}
+              style={
+                isCompacting
+                  ? { animation: "context-ring-spin 1s linear infinite" }
+                  : undefined
+              }
+            >
+              <circle
+                cx={SIZE / 2}
+                cy={SIZE / 2}
+                r={RADIUS}
+                fill="none"
+                stroke={TRACK_STROKE}
+                strokeWidth={STROKE}
+                opacity={TRACK_OPACITY}
+              />
+              {isCompacting ? (
+                <circle
+                  cx={SIZE / 2}
+                  cy={SIZE / 2}
+                  r={RADIUS}
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeWidth={STROKE}
+                  strokeDasharray={`${SPIN_ARC} ${CIRCUMFERENCE - SPIN_ARC}`}
+                  strokeLinecap="round"
+                />
+              ) : (
+                <circle
+                  cx={SIZE / 2}
+                  cy={SIZE / 2}
+                  r={RADIUS}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={STROKE}
+                  strokeDasharray={CIRCUMFERENCE}
+                  strokeDashoffset={offset}
+                  strokeLinecap="round"
+                  style={{
+                    transition: "stroke-dashoffset 0.4s ease, stroke 0.3s ease",
+                  }}
+                />
+              )}
+            </svg>
+    </div>
+  );
 }
 
 export { CIRCUMFERENCE };

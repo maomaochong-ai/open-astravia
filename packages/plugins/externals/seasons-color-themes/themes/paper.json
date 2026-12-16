@@ -1,0 +1,30 @@
+{
+	"light": {
+		"background": "#f7f3e8",
+		"foreground": "#2c2a26",
+		"card": "#fcfaf3",
+		"cardForeground": "#2c2a26",
+		"popover": "#fcfaf3",
+		"popoverForeground": "#2c2a26",
+		"primary": "#9c2b23",
+		"primaryForeground": "#ffffff",
+		"secondary": "#eee8d8",
+		"secondaryForeground": "#2c2a26",
+		"muted": "#eee8d8",
+		"mutedForeground": "#6b665b",
+		"panel": "#f2eddf",
+		"accent": "#e4dcc8",
+		"accentForeground": "#2c2a26",
+		"destructive": "#8c1d18",
+		"destructiveForeground": "#ffffff",
+		"border": "#ddd5c1",
+		"input": "#ddd5c1",
+		"inputBarBg": "#fcfaf3",
+		"ring": "#9c2b23",
+		"chart1": "#9c2b23",
+		"chart2": "#4a5d52",
+		"chart3": "#b07d2b",
+		"chart4": "#3f5876",
+		"chart5": "#7a5a6c"
+	}
+}

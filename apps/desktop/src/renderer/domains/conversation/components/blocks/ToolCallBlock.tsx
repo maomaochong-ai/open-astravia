@@ -1,3 +1,5 @@
+import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
+import { toCodemodeRun } from "@shared/conversation/codemode-runs";
 import type { ToolCallBlock } from "@shared/store/atoms";
 import { ToolCall } from "@astravia-org/theme-ui/chat/ToolCallBlockView";
 import { Component, type ErrorInfo, type ReactNode } from "react";
@@ -13,6 +15,7 @@ import {
 } from "../../hooks/useToolCallBlockCapabilities";
 import { isApprovedPlanBlock } from "../../services/plan-review";
 import { McpAppSurface } from "../mcp-app/McpAppSurface";
+import { CodemodeEntryCard } from "../codemode/CodemodeEntryCard";
 import { PlanEntryCard } from "../PlanEntryCard";
 import { MarkdownContent } from "./TextBlock";
 import { AskUserQuestionView } from "./tool-views/AskUserQuestionView";
@@ -22,6 +25,7 @@ import { EditDiffView } from "./tool-views/EditDiffView";
 import { KbFilterByTagsView, KbListTagsView, KbWritePageView } from "./tool-views/KnowledgeToolViews";
 import { ReadImageView } from "./tool-views/ReadImageView";
 import { WriteContentView } from "./tool-views/WriteContentView";
+import { ToolSearchView } from "./tool-views/ToolSearchView";
 import { formatDurationPrecise, formatPhases, formatStartedAt } from "./tool-views/shared/format";
 import { getStringArg } from "./tool-views/shared/parse-tool";
 
@@ -201,6 +205,11 @@ function ToolSpecificContent({
 	if (block.toolName === "kb_filter_by_tags") return <KbFilterByTagsView block={block} />;
 	if (block.toolName === "kb_list_available_tags") return <KbListTagsView block={block} />;
 	if (block.toolName === "kb_write_page") return <KbWritePageView block={block} />;
+	if (block.toolName === "tool_search") {
+		// 检索卡回答「这次给我加载了什么」；details 缺失时视图返回 null，落到下面的通用结果块。
+		const searchView = <ToolSearchView block={block} />;
+		if (searchView) return searchView;
+	}
 	return projection.hasResult ? (
 		<pre className="max-h-[300px] overflow-auto whitespace-pre-wrap break-words text-[11px] leading-[1.5] text-muted-foreground/60">
 			{block.result}
@@ -214,6 +223,11 @@ function ToolErrorResult({ block }: { block: ToolCallBlock }) {
 			{block.result}
 		</pre>
 	) : null;
+}
+
+/** A codemode call is its own entry in the list, not a row of the generic tool card. */
+function CodemodeToolCall({ block, exportMode }: { block: ToolCallBlock; exportMode: boolean }): JSX.Element {
+	return <CodemodeEntryCard run={toCodemodeRun(block)} phase={block.currentPhase} exportMode={exportMode} />;
 }
 
 export function ToolCallBlockViewHost({
@@ -230,6 +244,7 @@ export function ToolCallBlockViewHost({
 	const approvedPlan = approvedPlanOf(block, exportMode);
 
 	if (approvedPlan) return <PlanEntryCard plan={approvedPlan} />;
+	if (block.toolName === CODEMODE_TOOL) return <CodemodeToolCall block={block} exportMode={exportMode} />;
 	if (pluginSlot) {
 		return <PluginToolCallContent block={block} mdIntro={projection.mdIntro} pluginSlot={pluginSlot} />;
 	}
@@ -279,6 +294,7 @@ export function EmbeddedToolCallBlockView({
 	const approvedPlan = approvedPlanOf(block, exportMode);
 
 	if (approvedPlan) return <PlanEntryCard plan={approvedPlan} />;
+	if (block.toolName === CODEMODE_TOOL) return <CodemodeToolCall block={block} exportMode={exportMode} />;
 	if (pluginSlot) {
 		return <PluginToolCallContent block={block} mdIntro={projection.mdIntro} pluginSlot={pluginSlot} />;
 	}

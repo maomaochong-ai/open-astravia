@@ -46,7 +46,7 @@ export function AchievementDescriptionCard({
 		<CornerImageFrame
 			imageUrl={achievement.frameUrl}
 			decoration={achievement.frameDecoration}
-			className="rounded-xl border transition-colors duration-200"
+			className="rounded-xl transition-colors duration-200"
 			contentClassName="px-10 py-4"
 			style={achievement.surfaceColors}
 		>

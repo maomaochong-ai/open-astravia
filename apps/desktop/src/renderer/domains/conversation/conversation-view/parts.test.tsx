@@ -174,6 +174,7 @@ function props(
 			isStreaming,
 			messages: [createConversationAgentMessage({ id: "message-1", text: "full content", blocks: [] })],
 			modelSwitchLabels: new Map(),
+			replySegments: new Map(),
 			scroll: {
 				virtuosoRef: { current: null },
 				scrollerRef: vi.fn(),

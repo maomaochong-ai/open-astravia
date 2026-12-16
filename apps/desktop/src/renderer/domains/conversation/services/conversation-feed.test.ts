@@ -339,6 +339,7 @@ describe("conversation feed", () => {
 				turnEnded("conversation.turn.completed", "t1", 20),
 			),
 		);
+		expect(live.items[0]).toMatchObject({ id: "u1", entryId: undefined });
 		const keys = live.items.map(conversationItemRenderKey);
 		const durable = fullHistoryToChat([
 			{
@@ -366,6 +367,18 @@ describe("conversation feed", () => {
 		);
 	});
 
+	it("stores the durable entryId carried on conversation.message.appended", () => {
+		const live = reduce(
+			freshFeed(),
+			{ type: "user.sent", message: optimisticUser("u1", "hi") },
+			events(turnStarted("t1", 10), {
+				...userAppended("t1", "u1", "hi", 11),
+				entryId: "event-2",
+			} as SessionEvent),
+		);
+		expect(live.items[0]).toMatchObject({ id: "u1", entryId: "event-2", deliveryPhase: "completed" });
+	});
+
 	it("ignores history responses older than the snapshot it applied", () => {
 		const newer = reduce(freshFeed(), {
 			type: "history.loaded",
@@ -373,6 +386,64 @@ describe("conversation feed", () => {
 			revision: 2,
 		});
 		expect(reduce(newer, { type: "history.loaded", items: [], revision: 1 })).toBe(newer);
+	});
+
+	it("keeps the shown conversation when a history read comes back empty", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: fullHistoryToChat([
+				{
+					type: "message",
+					entryId: "e1",
+					messageId: "u1",
+					turnId: "t1",
+					message: { role: "user", content: "go", timestamp: 1 },
+				},
+				{
+					type: "message",
+					entryId: "e2",
+					turnId: "t1",
+					message: assistant([{ type: "text", text: "done" }], "stop"),
+				},
+			] as HistoryEntry[]),
+			revision: 1,
+		});
+
+		// 断流后同步历史时读回空投影（读取失败 / 信封没解开）：不能把屏上整段对话抹掉。
+		expect(reduce(shown, { type: "history.loaded", items: [], revision: 2 })).toBe(shown);
+	});
+
+	it("still clears the feed when the conversation itself was emptied", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: [createConversationUserMessage({ id: "u1", text: "go" })],
+			revision: 1,
+		});
+
+		// 删除 / 回退 / 重发走 feed.replaced，空列表仍是明确的「清空」意图。
+		expect(reduce(shown, { type: "feed.replaced", items: [] }).items).toEqual([]);
+	});
+
+	it("keeps one row when a history delta repeats an entry", () => {
+		const shown = reduce(freshFeed(), {
+			type: "history.loaded",
+			items: [createConversationUserMessage({ id: "u1", entryId: "e1", turnId: "t1", text: "go" })],
+			revision: 1,
+		});
+		const repeated = createConversationUserMessage({ id: "u2", entryId: "e2", turnId: "t1", text: "again" });
+
+		// 游标重算 / 两次推送交错时同一条目可能带两次：页面上只能有一行。
+		const state = reduce(shown, { type: "history.appended", items: [repeated, repeated], revision: 2 });
+
+		expect(state.items.map((item) => item.id)).toEqual(["u1", "u2"]);
+	});
+
+	it("keeps one row when a history snapshot carries a duplicate entry", () => {
+		const user = createConversationUserMessage({ id: "u1", entryId: "e1", turnId: "t1", text: "go" });
+
+		const state = reduce(freshFeed(), { type: "history.loaded", items: [user, user], revision: 1 });
+
+		expect(state.items.map((item) => item.id)).toEqual(["u1"]);
 	});
 
 	it("ignores writes scoped to another Runtime", () => {
@@ -606,6 +677,60 @@ describe("conversation feed", () => {
 		expect(running?.kind === "agent" && running.blocks).toEqual([]);
 	});
 
+	// 上游 0.6.44：一次回复只留一张错误卡。后来那一试成功时，这张「已重试 N 次」的卡
+	// 属于中间状态，不该留在对话上；真正失败的回合仍保留它。
+	it("drops the retry notice once a later attempt completes the turn", () => {
+		const retried = reduce(
+			freshFeed(),
+			events(turnStarted("t1", 10), {
+				...base(12),
+				channel: "runtime",
+				source: "runtime-core",
+				type: "error",
+				turnId: "t1",
+				retryAttempts: 2,
+				error: { code: "PROVIDER_ERROR", message: "rate limited", retryable: true, origin: "provider" },
+			} as SessionEvent),
+			events({
+				...base(13),
+				channel: "runtime",
+				source: "runtime-core",
+				type: "conversation.turn.completed",
+				turnId: "t1",
+			} as SessionEvent),
+		);
+		const completed = retried.items.find((item) => item.id === "assistant:t1:0");
+		expect(completed?.kind === "agent" && completed.blocks.filter((block) => block.type === "error")).toEqual([]);
+		expect(completed?.kind === "agent" && completed.phase).toBe("completed");
+	});
+
+	it("keeps the retry notice when the turn finally fails", () => {
+		const failed = reduce(
+			freshFeed(),
+			events(turnStarted("t1", 10), {
+				...base(12),
+				channel: "runtime",
+				source: "runtime-core",
+				type: "error",
+				turnId: "t1",
+				retryAttempts: 2,
+				error: { code: "PROVIDER_ERROR", message: "rate limited", retryable: true, origin: "provider" },
+			} as SessionEvent),
+			events({
+				...base(13),
+				channel: "runtime",
+				source: "runtime-core",
+				type: "conversation.turn.failed",
+				turnId: "t1",
+			} as SessionEvent),
+		);
+		const item = failed.items.find((entry) => entry.id === "assistant:t1:0");
+		expect(item?.kind === "agent" && item.blocks).toMatchObject([
+			{ type: "error", turnId: "t1", text: "rate limited", attempts: 2 },
+		]);
+		expect(item?.kind === "agent" && item.phase).toBe("failed");
+	});
+
 	it("shows the same local failure once", () => {
 		const state = reduce(
 			freshFeed(),
@@ -717,6 +842,140 @@ describe("conversation feed", () => {
 		]);
 		expect(state.items[1]).toMatchObject({ endedAt: 20 });
 		expect(state.items[3]).toMatchObject({ endedAt: 30 });
+	});
+
+	it("cancels pending tools from every segment when a steered Turn stops", () => {
+		const state = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				userAppended("t1", "u2", "wait", 20),
+				toolCallStart("t1", 1, "bash-2", 21),
+				toolStart("bash-2", 22),
+				turnEnded("conversation.turn.cancelled", "t1", 30),
+			),
+		);
+
+		const agents = state.items.filter((item) => item.kind === "agent");
+		expect(agents).toHaveLength(2);
+		for (const agent of agents) {
+			const tools = agent.kind === "agent" ? agent.blocks.filter((block) => block.type === "tool_call") : [];
+			expect(tools).not.toHaveLength(0);
+			for (const tool of tools) expect(tool).toMatchObject({ status: "cancelled", currentPhase: undefined });
+		}
+		expect(agents[0]).toMatchObject({ endedAt: 20 });
+		expect(agents[1]).toMatchObject({ phase: "aborted", endedAt: 30 });
+	});
+
+	it("settles pending tools when a Turn completes or fails without a tool.end", () => {
+		const completed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				turnEnded("conversation.turn.completed", "t1", 30),
+			),
+		);
+		const failed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				{
+					...base(30),
+					channel: "runtime",
+					source: "runtime-core",
+					type: "conversation.turn.failed",
+					turnId: "t1",
+				} as SessionEvent,
+			),
+		);
+
+		expect(visible(completed.items)).toContainEqual(
+			expect.objectContaining({ blocks: expect.arrayContaining(["tool_call:bash-1:success"]) }),
+		);
+		expect(completed.items.find((item) => item.kind === "agent")).toMatchObject({
+			phase: "completed",
+			endedAt: 30,
+		});
+		expect(visible(failed.items)).toContainEqual(
+			expect.objectContaining({ blocks: expect.arrayContaining(["tool_call:bash-1:error"]) }),
+		);
+		expect(failed.items.find((item) => item.kind === "agent")).toMatchObject({
+			phase: "failed",
+			endedAt: 30,
+		});
+	});
+
+	it("ignores late tool and assistant events after a Turn already ended", () => {
+		const completed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				turnEnded("conversation.turn.completed", "t1", 30),
+			),
+		);
+		const lateTool = { ...toolStart("bash-2", 31), toolCallId: "bash-2" } as SessionEvent;
+		const late = reduce(completed, events(lateTool, textDelta("t1", 0, "late", 32)));
+
+		const agent = late.items.find((item) => item.kind === "agent");
+		expect(agent).toMatchObject({ phase: "completed", endedAt: 30, text: "" });
+		expect(
+			agent?.kind === "agent"
+				? agent.blocks.flatMap((block) => (block.type === "tool_call" ? [block.toolCallId] : []))
+				: [],
+		).toEqual(["bash-1"]);
+	});
+
+	it("settles a terminal live tool when a shorter durable snapshot merges", () => {
+		const live = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				textDelta("t1", 0, "partial", 12),
+				toolCallStart("t1", 0, "bash-1", 13),
+				toolStart("bash-1", 14),
+			),
+		);
+		const terminalLive: ConversationFeedState = {
+			...live,
+			activeTurnId: null,
+			items: live.items.map((item) =>
+				item.kind === "agent" ? { ...item, phase: "completed" as const, endedAt: 20 } : item,
+			),
+		};
+		const durable = fullHistoryToChat([
+			{
+				type: "message",
+				entryId: "e1",
+				messageId: "u1",
+				turnId: "t1",
+				message: { role: "user", content: "go", timestamp: 11 },
+			},
+			{ type: "message", entryId: "e2", turnId: "t1", message: assistant([{ type: "text", text: "done" }], "stop") },
+		] as HistoryEntry[]);
+		const merged = reduce(terminalLive, { type: "history.loaded", items: durable, revision: 1 });
+
+		const agent = merged.items.find(
+			(item) => item.kind === "agent" && item.blocks.some((block) => block.type === "tool_call"),
+		);
+		expect(
+			agent?.kind === "agent" ? agent.blocks.find((block) => block.type === "tool_call") : undefined,
+		).toMatchObject({
+			status: "success",
+			currentPhase: undefined,
+		});
 	});
 
 	it("takes the model a Turn actually used from history and otherwise keeps the one selected at send", () => {
@@ -1046,6 +1305,310 @@ describe("conversation feed", () => {
 
 			expect(visible(rejoined.items)).toEqual(visible(stayed.items));
 			expect(rejoined.items.at(-1)?.kind).toBe("agent");
+		});
+	});
+
+	/**
+	 * 每次自动重试都把失败的 Turn 当成新 Turn 重跑，并且每次失败都会落盘。
+	 * 这里的事件顺序与历史记录照真实会话来：模型上游连不上，重试一次接一次。
+	 */
+	describe("automatic retry of a failed Turn", () => {
+		const failure = {
+			code: "AI_TRANSPORT_FAILED",
+			message: "Connection error.",
+			retryable: true,
+			origin: "provider" as const,
+		};
+
+		const failedAttempt = (turnId: string, at: number): SessionEvent[] => [
+			turnStarted(turnId, at),
+			modelRequest(turnId, 0, at + 1),
+			assistantEvent(
+				turnId,
+				0,
+				{ type: "error", reason: "error", error: { ...assistant([], "error"), errorMessage: failure.message } },
+				at + 2,
+			),
+			{
+				...base(at + 3),
+				channel: "runtime",
+				source: "runtime-core",
+				type: "conversation.turn.failed",
+				turnId,
+				error: failure,
+			} as SessionEvent,
+		];
+		const retryStart = (attempt: number, at: number): SessionEvent =>
+			({
+				...base(at),
+				channel: "runtime",
+				source: "agent",
+				type: "retry.start",
+				attempt,
+				maxAttempts: 3,
+				delayMs: 2_000,
+				errorMessage: failure.message,
+			}) as SessionEvent;
+		const retryEnd = (success: boolean, attempt: number, at: number): SessionEvent =>
+			({ ...base(at), channel: "runtime", source: "agent", type: "retry.end", success, attempt }) as SessionEvent;
+
+		const userEntry = {
+			type: "message",
+			entryId: "e-u1",
+			messageId: "u1",
+			turnId: "t1",
+			message: { role: "user", content: "hi", timestamp: 1 },
+		};
+		const timing = (at: number) => ({
+			type: "assistant_turn_timing",
+			timing: { startedAt: at, endedAt: at + 3, durationMs: 3 },
+			timestamp: new Date(at + 3).toISOString(),
+		});
+		const failedRecords = (turnId: string, at: number) => [
+			{
+				type: "message",
+				entryId: `e-${turnId}`,
+				turnId,
+				message: { ...assistant([], "error"), errorMessage: failure.message },
+			},
+			{ type: "error", entryId: `e-${turnId}-error`, turnId, ...failure, timestamp: new Date(at + 3).toISOString() },
+			timing(at),
+		];
+		const history = (...records: unknown[]) => fullHistoryToChat([userEntry, ...records] as HistoryEntry[]);
+
+		/** What the transcript shows, phase aside: live rows keep "failed" where history has no phase. */
+		function transcript(items: readonly ChatConversationItem[]) {
+			return items.map((item) =>
+				item.kind === "agent"
+					? {
+							id: item.id,
+							blocks: item.blocks.map((block) =>
+								block.type === "error" ? { error: block.text, attempts: block.attempts } : block.type,
+							),
+							text: item.text,
+							durationSeconds: item.durationSeconds,
+						}
+					: { id: item.id },
+			);
+		}
+
+		/** The reply row as the user sees it: one card, in progress or failed. */
+		function replyRow(state: ConversationFeedState) {
+			const replies = state.items.filter((item) => item.kind === "agent");
+			expect(replies).toHaveLength(1);
+			const reply = replies[0] as Extract<ChatConversationItem, { readonly kind: "agent" }>;
+			return {
+				key: conversationItemRenderKey(reply),
+				phase: reply.phase,
+				errors: reply.blocks.filter((block) => block.type === "error").length,
+			};
+		}
+
+		it("shows a Turn whose retries all failed as one reply with one error carrying the final attempt count", () => {
+			let live = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+			);
+			const records: unknown[] = [];
+			["t1", "t2", "t3", "t4"].forEach((turnId, index) => {
+				const at = 10 + index * 10;
+				if (index > 0) live = reduce(live, events(...failedAttempt(turnId, at)));
+				records.push(...failedRecords(turnId, at));
+				const settle = index < 3 ? retryStart(index + 1, at + 4) : retryEnd(false, 3, at + 4);
+				// History requested at the Turn's failure arrives while the retry waits.
+				live = reduce(live, events(settle), {
+					type: "history.loaded",
+					items: history(...records),
+					revision: index + 1,
+				});
+				expect(live.items.filter((item) => item.kind === "agent")).toHaveLength(1);
+			});
+			live = reduce(
+				live,
+				events({
+					...base(50),
+					channel: "runtime",
+					source: "runtime-core",
+					type: "error",
+					turnId: "t4",
+					retryAttempts: 3,
+					error: failure,
+				} as SessionEvent),
+			);
+
+			expect(transcript(live.items)).toEqual([
+				{ id: "u1" },
+				{
+					id: "assistant:t4:0",
+					blocks: [{ error: "Connection error.", attempts: 3 }],
+					text: "Connection error.",
+					// From the first attempt's start to the last attempt's failure.
+					durationSeconds: 0.033,
+				},
+			]);
+			expect(transcript(history(...records))).toEqual(transcript(live.items));
+		});
+
+		it("leaves no error behind when a retry succeeds", () => {
+			let live = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+				events(retryStart(1, 14)),
+				{ type: "history.loaded", items: history(...failedRecords("t1", 10)), revision: 1 },
+			);
+			live = reduce(
+				live,
+				events(
+					turnStarted("t2", 20),
+					modelRequest("t2", 0, 21),
+					textDelta("t2", 0, "hello", 22),
+					assistantEvent(
+						"t2",
+						0,
+						{ type: "done", reason: "stop", message: assistant([{ type: "text", text: "hello" }], "stop") },
+						23,
+					),
+					turnEnded("conversation.turn.completed", "t2", 23),
+					retryEnd(true, 1, 24),
+				),
+			);
+			const records = [
+				...failedRecords("t1", 10),
+				{
+					type: "message",
+					entryId: "e-t2",
+					turnId: "t2",
+					message: assistant([{ type: "text", text: "hello" }], "stop"),
+				},
+				timing(20),
+			];
+			live = reduce(live, { type: "history.loaded", items: history(...records), revision: 2 });
+
+			expect(transcript(live.items)).toEqual([
+				{ id: "u1" },
+				{ id: "assistant:t2:0", blocks: ["text"], text: "hello", durationSeconds: 0.013 },
+			]);
+			expect(transcript(history(...records))).toEqual(transcript(live.items));
+		});
+
+		it("keeps the reply in progress between attempts instead of flashing each failure", () => {
+			let live = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10)),
+			);
+			const key = replyRow(live).key;
+			const seen: ReturnType<typeof replyRow>[] = [];
+			const records: unknown[] = [];
+			["t1", "t2", "t3"].forEach((turnId, index) => {
+				const at = 10 + index * 10;
+				const attempt = failedAttempt(turnId, at);
+				records.push(...failedRecords(turnId, at));
+				// Each attempt's failure and its retry arrive together; history lands while the retry waits.
+				live = reduce(live, events(...(index === 0 ? attempt.slice(1) : attempt), retryStart(index + 1, at + 4)));
+				seen.push(replyRow(live));
+				live = reduce(live, { type: "history.loaded", items: history(...records), revision: index + 1 });
+				seen.push(replyRow(live));
+			});
+
+			expect(new Set(seen.map((row) => JSON.stringify(row)))).toEqual(
+				new Set([JSON.stringify({ key, phase: "streaming", errors: 0 })]),
+			);
+		});
+
+		it("shows the failure once a retry is cancelled while it waits", () => {
+			const state = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+				events(retryStart(1, 14), retryEnd(false, 1, 15)),
+			);
+
+			expect(replyRow(state)).toMatchObject({ phase: "failed" });
+		});
+
+		it("ends the wait when another writer settles the Turn the reply is waiting on", () => {
+			const records: unknown[] = [...failedRecords("t1", 10)];
+			const live = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+				{ type: "history.loaded", items: history(...records), revision: 1 },
+				// 另一个实例取消了这个回合，而重试还没发出下一次尝试。
+				events(retryStart(1, 14), turnEnded("conversation.turn.cancelled", "t1", 16)),
+			);
+
+			expect(live.awaitingRetry).toBeNull();
+			// 历史里那次失败仍是这个回合的事实，合并回来不再被跳过。
+			const corrected = reduce(live, { type: "history.loaded", items: history(...records), revision: 2 });
+			expect(corrected.items.map((item) => item.id)).toEqual(history(...records).map((item) => item.id));
+		});
+
+		it("settles a reply whose retried Turn never reached the feed, so history can still correct it", () => {
+			const records: unknown[] = [...failedRecords("t1", 10)];
+			let live = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+				// The Turn terminal syncs durable history, so the failed attempt is durable when the retry runs.
+				{ type: "history.loaded", items: history(...records), revision: 1 },
+				events(retryStart(1, 14)),
+			);
+
+			// The retry reports success without the feed ever seeing its Turn start.
+			live = reduce(live, events(retryEnd(true, 1, 15)));
+			expect(live.awaitingRetry).toBeNull();
+			expect(replyRow(live)).toMatchObject({ phase: "failed" });
+
+			records.push(
+				{
+					type: "message",
+					entryId: "e-t2",
+					turnId: "t2",
+					message: assistant([{ type: "text", text: "hello" }], "stop"),
+				},
+				timing(20),
+			);
+			live = reduce(live, { type: "history.loaded", items: history(...records), revision: 2 });
+
+			expect(transcript(live.items)).toEqual(transcript(history(...records)));
+			expect(transcript(live.items)).toEqual([
+				{ id: "u1" },
+				{ id: "assistant:t2:0", blocks: ["text"], text: "hello", durationSeconds: 0.013 },
+			]);
+		});
+
+		it("keeps the next prompt on its own reply after a retry is cancelled while it waits", () => {
+			const state = reduce(
+				freshFeed(),
+				{ type: "user.sent", message: optimisticUser("u1", "hi") },
+				events(turnStarted("t1", 10), userAppended("t1", "u1", "hi", 10), ...failedAttempt("t1", 10).slice(1)),
+				events(retryStart(1, 14), retryEnd(false, 1, 15), {
+					...base(15),
+					channel: "runtime",
+					source: "runtime-core",
+					type: "error",
+					turnId: "t1",
+					retryAttempts: 1,
+					error: failure,
+				} as SessionEvent),
+				{ type: "user.sent", message: optimisticUser("u2", "again") },
+				events(turnStarted("t2", 20), userAppended("t2", "u2", "again", 20), textDelta("t2", 0, "hello", 21)),
+			);
+
+			expect(transcript(state.items)).toEqual([
+				{ id: "u1" },
+				{
+					id: "assistant:t1:1",
+					blocks: [{ error: "Connection error.", attempts: 1 }],
+					text: "Connection error.",
+					durationSeconds: 0.003,
+				},
+				{ id: "u2" },
+				{ id: "assistant:t2:1", blocks: ["text"], text: "hello", durationSeconds: undefined },
+			]);
 		});
 	});
 });

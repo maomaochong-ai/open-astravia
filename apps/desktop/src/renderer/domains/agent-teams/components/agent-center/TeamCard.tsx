@@ -50,10 +50,10 @@ export function TeamCard({
 				onSelect();
 			}}
 			className={[
-				"group relative flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left outline-none transition-colors duration-200",
+				"group relative flex cursor-pointer flex-col justify-between rounded-lg p-4 text-left outline-none transition-colors duration-200",
 				selected
-					? "border-primary/40 bg-card/70 ring-1 ring-inset ring-primary/30"
-					: "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-card/60",
+					? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+					: "bg-card/40 hover:bg-accent/50",
 			].join(" ")}
 		>
 			<div className="flex flex-col">

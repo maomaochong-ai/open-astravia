@@ -61,7 +61,7 @@ export function CanvasProjectMenu({
 					</button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start" className="w-[300px]" sideOffset={8}>
-					<div className="px-3 pb-2 pt-2">
+					<div className="px-2 pb-2 pt-2">
 						<p className="m-0 truncate text-[13px] font-medium text-popover-foreground">{title}</p>
 						<p className="mb-0 mt-0.5 truncate text-[11px] text-muted-foreground">
 							{summary.workspaceName ?? t("workspace.global")}

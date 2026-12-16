@@ -985,6 +985,12 @@ export class TurnPipeline {
 		} catch (error) {
 			if (!isConversationVersionConflict(error)) throw error;
 			const conversation = await this.repository.load(state.sessionId);
+			// 另一个写入者（第二个应用实例恢复同一会话）已经给这个回合写了终态：不能再续写消息，
+			// 否则本地以「完成」收尾而订阅者已经收到那条终态。停止续写，让收尾路径发布已存的终态。
+			const turnId = events.find((event) => event.turnId !== undefined)?.turnId;
+			if (turnId !== undefined && findTerminalForTurn(conversation, turnId)) {
+				throw turnProtocolError(`Turn ${turnId} was already ended by another writer`);
+			}
 			state.version = conversation.version;
 			return this.repository.append(state.sessionId, state.version, events);
 		}
@@ -1065,8 +1071,13 @@ export class TurnPipeline {
 	): Promise<void> {
 		for (let attempt = 0; attempt < 2; attempt += 1) {
 			const conversation = await this.repository.load(state.sessionId);
-			if (hasTerminalForTurn(conversation, event.turnId)) {
+			const existingTerminal = findTerminalForTurn(conversation, event.turnId);
+			if (existingTerminal) {
+				// 另一个写入者（第二个应用实例恢复了这个会话）已经结束了这个回合。
+				// 在线订阅者只能从这里得知回合已经结束——不发出去，界面会一直停在「进行中」。
 				state.version = conversation.version;
+				await this.publishSafely(existingTerminal);
+				await this.notifyObserversSafely(state.snapshot, existingTerminal, signal);
 				return;
 			}
 			const recovery = this.recoveryPolicy.plan(conversation);
@@ -1199,8 +1210,16 @@ function isAbortError(error: unknown): boolean {
 }
 
 function hasTerminalForTurn(conversation: StoredConversation, turnId: string | undefined): boolean {
-	if (turnId === undefined) return false;
-	return conversation.events.some(
+	return findTerminalForTurn(conversation, turnId) !== undefined;
+}
+
+/** 该 Turn 已经落盘的终态事件本身；收尾时要把这条发给订阅者。 */
+function findTerminalForTurn(
+	conversation: StoredConversation,
+	turnId: string | undefined,
+): StoredSessionEvent | undefined {
+	if (turnId === undefined) return undefined;
+	return conversation.events.find(
 		(candidate) =>
 			candidate.turnId === turnId &&
 			(candidate.type === "turn.completed" ||

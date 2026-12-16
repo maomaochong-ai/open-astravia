@@ -25,7 +25,7 @@
 已完成的基座：
 
 - 侧边栏默认 UI 已按区域拆分。
-- `MessageCenter`、`SettingsMenu` 等侧边栏子组件已迁入侧边栏结构。
+- `SettingsMenu`、通知中心等子组件已按职责归位（设置入口在侧栏底栏，通知在对话区顶栏）。
 - 新增 `@astravia-org/theme-sdk`，提供 `ThemeProvider`、`ThemeHostProvider`、`ThemeModule`、`useThemeRegion`、`useThemeComponent`、appearance 协议和 public model hook facade。
 - 新增 `@astravia-org/theme-ui`，提供 `ThemeSurface`、`CornerImageFrame`、`AppFrame`、`SidebarDock`、`SidebarOverlay` 和 `MainContentFrame` 等可选 UI building blocks。
 - `CornerImageFrame` 可作为 `ThemeSurface` 的 `corner-image` frame。
@@ -46,7 +46,7 @@
 - 远程主题配置加载来源。
 - 设置页里的 UI 主题选择。
 - 远程主题包加载。
-- 项目行、会话行、消息中心等更多细粒度组件覆盖点。
+- 项目行、会话行、通知中心等更多细粒度组件覆盖点。
 - 主题包卸载时自动清理对应 storage 目录。
 
 ## 核心原则

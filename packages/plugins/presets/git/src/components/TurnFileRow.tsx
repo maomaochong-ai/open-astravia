@@ -1,13 +1,10 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { splitPath } from "../git/paths";
 import type { TurnFileChange } from "../git/turnSnapshot";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { CommentIcon, RedoIcon, UndoIcon } from "./icons";
 import { StatusBadge } from "./StatusBadge";
 
-function splitPath(path: string): { dir: string; name: string } {
-	const slash = path.lastIndexOf("/");
-	return slash < 0 ? { dir: "", name: path } : { dir: path.slice(0, slash + 1), name: path.slice(slash + 1) };
-}
 
 /**
  * One file of a turn, as listed by the turn card and the review view.
@@ -61,6 +58,10 @@ export function TurnFileRow({
 				)}
 				{reverted ? (
 					<span className="shrink-0 text-[11px] text-muted-foreground">{t("review.revertedTag")}</span>
+				) : file.skipped ? (
+					<span className="shrink-0 text-[11px] text-muted-foreground" title={t("review.skippedBanner")}>
+						{t("review.skippedTag")}
+					</span>
 				) : file.binary ? (
 					<span className="shrink-0 text-[11px] text-muted-foreground">{t("review.binaryTag")}</span>
 				) : (
@@ -71,17 +72,22 @@ export function TurnFileRow({
 				)}
 				<StatusBadge code={file.code} />
 			</button>
-			<button
-				type="button"
-				disabled={busy}
-				onClick={onToggle}
-				title={t(reverted ? "review.restoreFile" : "review.revertFile")}
-				aria-label={t(reverted ? "review.restoreFile" : "review.revertFile")}
-				className="mx-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-[opacity,color,background-color] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring/50 group-hover/row:opacity-100 disabled:pointer-events-none disabled:opacity-30 data-[pinned=true]:opacity-100"
-				data-pinned={reverted || undefined}
-			>
-				{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
-			</button>
+			{/* 快照里没有大文件的内容：既撤不回也恢复不了，占位保持行尾对齐。 */}
+			{file.skipped ? (
+				<span className="mx-0.5 size-6 shrink-0" />
+			) : (
+				<button
+					type="button"
+					disabled={busy}
+					onClick={onToggle}
+					title={t(reverted ? "review.restoreFile" : "review.revertFile")}
+					aria-label={t(reverted ? "review.restoreFile" : "review.revertFile")}
+					className="mx-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-[opacity,color,background-color] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring/50 group-hover/row:opacity-100 disabled:pointer-events-none disabled:opacity-30 data-[pinned=true]:opacity-100"
+					data-pinned={reverted || undefined}
+				>
+					{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
+				</button>
+			)}
 		</div>
 	);
 }

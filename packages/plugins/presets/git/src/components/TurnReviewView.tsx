@@ -3,6 +3,8 @@ import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
 import type { KeyboardEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { turnFileVersions } from "../git/fileVersions";
+import { basename } from "../git/paths";
 import { buildReviewPrompt, excerptFromPatch } from "../git/reviewPrompt";
 import { getConversationApi, notifyError, resizePanel } from "../git/runtime";
 import type { ReviewComment, TurnReview } from "../git/turnReview";
@@ -29,10 +31,6 @@ const DIFF_STYLE_KEY = "astravia-git-diff-style";
 
 type AnnotationData = { kind: "comment"; comment: ReviewComment } | { kind: "draft"; range: CommentRange };
 
-function basename(path: string): string {
-	const i = path.lastIndexOf("/");
-	return i < 0 ? path : path.slice(i + 1);
-}
 
 function toCommentRange(range: SelectedLineRange): CommentRange {
 	return {
@@ -81,7 +79,7 @@ export function TurnReviewView({
 	const sorted = useMemo(() => [...review.files].sort((a, b) => a.path.localeCompare(b.path)), [review.files]);
 	const active = sorted.find((file) => file.path === focusPath) ?? (wide ? sorted[0] : undefined);
 
-	const kept = sorted.filter((file) => !review.reverted.has(file.path));
+	const kept = sorted.filter((file) => !review.reverted.has(file.path) && !file.skipped);
 	const commentCounts = useMemo(() => {
 		const counts = new Map<string, number>();
 		for (const comment of review.comments) counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1);
@@ -259,13 +257,25 @@ function ReviewDiffPane({
 	const [error, setError] = useState<string | null>(null);
 	const [draft, setDraft] = useState<CommentRange | null>(null);
 	const reverted = review.reverted.has(file.path);
+	// git 判定为二进制时改用宿主文件预览：改后/改前两版按快照树取。
+	const binaryVersions = useMemo(
+		() => turnFileVersions(review.repo, review.before, review.after, file),
+		[review.repo, review.before, review.after, file],
+	);
 
 	useEffect(() => {
 		let alive = true;
 		setPatch(null);
 		setError(null);
 		setDraft(null);
-		snapshotFileDiff(review.root, review.before, review.after, file)
+		// 影子快照没收进来的大文件：内容不在对象库里，没有可对比的 diff。
+		if (file.skipped) {
+			setPatch("");
+			return () => {
+				alive = false;
+			};
+		}
+		snapshotFileDiff(review.repo, review.before, review.after, file)
 			.then((value) => {
 				if (alive) setPatch(value);
 			})
@@ -275,7 +285,7 @@ function ReviewDiffPane({
 		return () => {
 			alive = false;
 		};
-	}, [review.root, review.before, review.after, file]);
+	}, [t, review.repo, review.before, review.after, file]);
 
 	const comments = useMemo(() => review.comments.filter((comment) => comment.path === file.path), [review.comments, file.path]);
 
@@ -337,8 +347,12 @@ function ReviewDiffPane({
 					</span>
 				</div>
 				<Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onToggle}>
-					{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
-					{t(reverted ? "review.restoreFile" : "review.revertFile")}
+					{file.skipped ? null : (
+						<>
+							{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
+							{t(reverted ? "review.restoreFile" : "review.revertFile")}
+						</>
+					)}
 				</Button>
 				<Button
 					type="button"
@@ -358,7 +372,9 @@ function ReviewDiffPane({
 			</div>
 
 			{/* 撤回后 diff 仍是「本轮改了什么」，只是提示它眼下不在工作区里。 */}
-			{reverted ? (
+			{file.skipped ? (
+				<div className="mx-2 mb-1 rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">{t("review.skippedBanner")}</div>
+			) : reverted ? (
 				<div className="mx-2 mb-1 rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">{t("review.revertedBanner")}</div>
 			) : (
 				!file.binary && <div className="px-2.5 pb-1 text-[11px] text-muted-foreground/70">{t("review.commentHint")}</div>
@@ -379,6 +395,7 @@ function ReviewDiffPane({
 							annotations={annotations}
 							renderAnnotation={renderAnnotation}
 							onCommentRange={file.binary ? undefined : onCommentRange}
+							binaryVersions={binaryVersions}
 						/>
 					))}
 			</div>

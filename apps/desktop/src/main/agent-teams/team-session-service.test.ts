@@ -49,7 +49,7 @@ vi.mock("./team-session-file-reader.js", async (importOriginal) => {
 });
 
 describe("AgentTeamSessionService streaming contract", () => {
-	// 装机团队的队长是插件智能体，注册表空着就取不到人设。
+	// 装机团队的队长是插件专家，注册表空着就取不到人设。
 	beforeEach(() => registerPresetPluginBlueprints());
 
 	beforeEach(() => vi.clearAllMocks());

@@ -28,11 +28,16 @@ function hasInlineScript(html: string): boolean {
  * 还原被 `$&` 展开污染的快照。文档没被内联过、或本来就是好的，一律原样返回。
  */
 export function repairPackagedSnapshot(html: string): string {
-	if (!hasInlineScript(html)) return html;
-	const injectedScripts = html.match(INJECTED_SCRIPT);
-	const injectedLinks = html.includes("<style>") ? html.match(INJECTED_LINK) : null;
+	// 快速路径：正常的自包含快照既没有外部 script src 也没有 stylesheet link，
+	// 直接跳过 `html.replace(INJECTED_SCRIPT, "")` 避免克隆数 MB 文档字符串。
+	const hasSrc = html.includes('src="');
+	const hasStylesheetLink = html.includes("<style>") && html.includes('rel="stylesheet"') && html.includes('href="');
+	if (!hasSrc && !hasStylesheetLink) return html;
+	const injectedScripts = hasSrc ? html.match(INJECTED_SCRIPT) : null;
+	const injectedLinks = hasStylesheetLink ? html.match(INJECTED_LINK) : null;
 	if (!injectedScripts && !injectedLinks) return html;
-	let repaired = html.replace(INJECTED_SCRIPT, "$$&");
+	if (!hasInlineScript(html)) return html;
+	let repaired = injectedScripts ? html.replace(INJECTED_SCRIPT, "$$&") : html;
 	if (injectedLinks) repaired = repaired.replace(INJECTED_LINK, "$$&");
 	// 还原之后应当只剩内联脚本自己那一个结束标签。对不上说明破坏形式不止一种，
 	// 修不干净的半成品不如原样交出去（预览至少还能显示画框结构）。

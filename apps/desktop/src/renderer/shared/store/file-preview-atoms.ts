@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import type { ActivityTabKey } from "../lib/project-profile";
 import { isSubPath, pathBasename, pathJoin } from "../lib/utils";
 import {
 	ACTIVITY_PANEL_DEFAULT_WIDTH,
@@ -6,7 +7,8 @@ import {
 	activityPanelOpenAtom,
 	activityPanelTabByProjectAtom,
 	activityPanelWidthAtom,
-	setActivityPanelWidthAtom,
+	activityPanelWidthTabAtom,
+	setActivityTabTransientWidthAtom,
 } from "./activity-atoms";
 import { requestFileExplorerRevealAtom } from "./file-atoms";
 
@@ -101,18 +103,18 @@ export const inlineFilePreviewContextReadonlyAtom = atom(
 	(_get, set, ctx: FilePreviewContext | null) => set(inlineFilePreviewContextAtom, ctx),
 );
 
-/** 内嵌预览展开前的面板宽度，用于关闭/离开时回拉。null 表示当前不是「主动点开」拉宽的。 */
-const inlinePreviewRestoreWidthAtom = atom<number | null>(null);
+/** 内嵌预览所在的标签卡。 */
+const FILE_TAB_KEY = "file";
 
 /**
- * 主动点开文件预览：记住当前宽度（仅首次），经 host API 把面板拉到 max，再写入预览上下文。
+ * 主动点开文件预览：给文件卡一个「拉满」的临时宽度，再写入预览上下文。
  * 文件树点击 / 聊天附件卡片等「显式」入口走这里——会把面板拉宽以展示预览。
+ * 临时宽度只属于文件卡、不落盘，不会改用户给面板定的宽度：以前这里直接写
+ * `activityPanelWidthAtom`，点一下文件就把全局宽度改成拉满并落盘，关掉预览又改回默认，
+ * 用户自己拖出的宽度当场丢失。
  */
-export const openInlineFilePreviewAtom = atom(null, (get, set, value: FilePreviewItem | FilePreviewContext) => {
-	if (get(inlinePreviewRestoreWidthAtom) === null) {
-		set(inlinePreviewRestoreWidthAtom, get(activityPanelWidthAtom));
-	}
-	set(setActivityPanelWidthAtom, "max");
+export const openInlineFilePreviewAtom = atom(null, (_get, set, value: FilePreviewItem | FilePreviewContext) => {
+	set(setActivityTabTransientWidthAtom, { tab: FILE_TAB_KEY, width: "max" });
 	set(inlineFilePreviewAtom, value);
 });
 
@@ -173,22 +175,128 @@ export const openReferencedFileAtom = atom(null, (get, set, input: { from: strin
 	set(openInlineFilePreviewAtom, item);
 });
 /**
- * 关闭内嵌预览：清空预览上下文，并把面板宽度回拉到点开前（若有记录）。
+ * 关闭内嵌预览：清空预览上下文，撤掉文件卡的临时宽度（面板自然回到点开前的宽度）。
  * 关闭按钮、切走文件 tab、切换 session 都走这里，保证不残留「拉宽」形态。
  */
 export const closeInlineFilePreviewAtom = atom(null, (get, set) => {
 	const hadPreview = get(inlineFilePreviewContextAtom) !== null;
 	set(inlineFilePreviewAtom, null);
-	const restore = get(inlinePreviewRestoreWidthAtom);
-	set(inlinePreviewRestoreWidthAtom, null);
-	// 从未打开过内嵌预览（既无主动点开记录、当前也无预览上下文）时不碰宽度——否则切走文件
-	// tab 的卸载清理会把其它来源（如插件 openActivityTab 拉到 max）刚设的宽度误重置为默认。
-	if (!hadPreview && restore === null) return;
-	// 关闭后必须把面板收到阈值以下，否则「宽度驱动」会立刻又自动选中第一个文件。
-	// 主动点开的回拉到点开前宽度；纯靠拖宽触发的（无记录）回拉到默认宽度。
-	const target =
-		restore !== null && restore < ACTIVITY_PANEL_PREVIEW_MIN_WIDTH ? restore : ACTIVITY_PANEL_DEFAULT_WIDTH;
+	set(setActivityTabTransientWidthAtom, { tab: FILE_TAB_KEY, width: null });
+	if (!hadPreview || get(activityPanelWidthTabAtom) !== FILE_TAB_KEY) return;
+	// 用户自己把面板拖到了阈值以上：关掉后「宽度驱动」会立刻又自动选中第一个文件，
+	// 只能收回默认宽度。临时宽度本身不落盘，所以这里改的只是用户宽度。
 	if (get(activityPanelWidthAtom) >= ACTIVITY_PANEL_PREVIEW_MIN_WIDTH) {
-		set(setActivityPanelWidthAtom, target);
+		set(activityPanelWidthAtom, ACTIVITY_PANEL_DEFAULT_WIDTH);
 	}
 });
+
+export const FILE_PREVIEW_TAB_PREFIX = "file-preview:";
+
+export interface FilePreviewTab {
+	readonly path: string;
+	readonly name: string;
+}
+
+/** 每个工作空间各自记着自己打开的文件预览标签页（按打开顺序，供标签栏渲染）。 */
+export const filePreviewTabsByWorkspaceAtom = atom<Map<string, readonly FilePreviewTab[]>>(new Map());
+
+export function filePreviewTabId(path: string): ActivityTabKey {
+	return `${FILE_PREVIEW_TAB_PREFIX}${path}`;
+}
+
+export function filePreviewTabPath(tabId: string): string | null {
+	return tabId.startsWith(FILE_PREVIEW_TAB_PREFIX) ? tabId.slice(FILE_PREVIEW_TAB_PREFIX.length) : null;
+}
+
+function filePreviewTabRevealKey(workspaceId: string, path: string): string {
+	return `${workspaceId}\u0000${path}`;
+}
+
+/** 每次「在标签页打开」递增；已挂载的预览标签据此重新在树里定位（复用已有标签时也必须生效）。 */
+export const filePreviewTabRevealNonceAtom = atom<Map<string, number>>(new Map());
+
+export function filePreviewTabRevealNonce(map: ReadonlyMap<string, number>, workspaceId: string, path: string): number {
+	return map.get(filePreviewTabRevealKey(workspaceId, path)) ?? 0;
+}
+
+/** 在活动面板里为文件开一张独立标签页并切过去；同一路径复用已打开的标签页。 */
+export const openFilePreviewTabAtom = atom(
+	null,
+	(get, set, input: { readonly workspaceId: string; readonly path: string; readonly name?: string }) => {
+		const name = input.name ?? pathBasename(input.path);
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		const tabs = previous.get(input.workspaceId) ?? [];
+		const exists = tabs.some((tab) => tab.path === input.path);
+		if (!exists) {
+			const nextMap = new Map(previous);
+			nextMap.set(input.workspaceId, [...tabs, { path: input.path, name }]);
+			set(filePreviewTabsByWorkspaceAtom, nextMap);
+		}
+		const targetId = filePreviewTabId(input.path);
+		const active = get(activityPanelTabByProjectAtom);
+		if (active.get(input.workspaceId) !== targetId) {
+			set(activityPanelTabByProjectAtom, new Map(active).set(input.workspaceId, targetId));
+		}
+		if (!get(activityPanelOpenAtom)) set(activityPanelOpenAtom, true);
+		set(filePreviewTabRevealNonceAtom, (prev) => {
+			const key = filePreviewTabRevealKey(input.workspaceId, input.path);
+			return new Map(prev).set(key, (prev.get(key) ?? 0) + 1);
+		});
+	},
+);
+
+/** 关闭一张文件预览标签页；若它正在前台，则回到文件树标签页。 */
+export const closeFilePreviewTabAtom = atom(
+	null,
+	(get, set, input: { readonly workspaceId: string; readonly path: string }) => {
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		const tabs = previous.get(input.workspaceId);
+		if (!tabs) return;
+		const nextTabs = tabs.filter((tab) => tab.path !== input.path);
+		const nextMap = new Map(previous);
+		if (nextTabs.length > 0) nextMap.set(input.workspaceId, nextTabs);
+		else nextMap.delete(input.workspaceId);
+		set(filePreviewTabsByWorkspaceAtom, nextMap);
+		const active = get(activityPanelTabByProjectAtom);
+		if (
+			active.get(input.workspaceId) === filePreviewTabId(input.path) &&
+			!nextMap.get(input.workspaceId)?.some((tab) => tab.path === input.path)
+		) {
+			set(activityPanelTabByProjectAtom, new Map(active).set(input.workspaceId, "file"));
+		}
+	},
+);
+
+/** 文件被重命名或移动后，让已打开的预览标签页路径跟着走。 */
+export const remapFilePreviewTabsPathAtom = atom(
+	null,
+	(get, set, move: { readonly from: string; readonly to: string }) => {
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		let changed = false;
+		const nextMap = new Map<string, readonly FilePreviewTab[]>();
+		for (const [workspaceId, tabs] of previous) {
+			const nextTabs = tabs.map((tab) => {
+				const path = tab.path;
+				if (path !== move.from && !isSubPath(path, move.from)) return tab;
+				changed = true;
+				const nextPath = path === move.from ? move.to : pathJoin(move.to, path.slice(move.from.length + 1));
+				return { path: nextPath, name: pathBasename(nextPath) };
+			});
+			nextMap.set(workspaceId, nextTabs);
+		}
+		if (!changed) return;
+		set(filePreviewTabsByWorkspaceAtom, nextMap);
+		const active = get(activityPanelTabByProjectAtom);
+		let activeChanged = false;
+		const nextActive = new Map(active);
+		for (const [workspaceId, tabId] of active) {
+			const oldPath = filePreviewTabPath(tabId);
+			if (oldPath === null) continue;
+			if (oldPath !== move.from && !isSubPath(oldPath, move.from)) continue;
+			const nextPath = oldPath === move.from ? move.to : pathJoin(move.to, oldPath.slice(move.from.length + 1));
+			nextActive.set(workspaceId, filePreviewTabId(nextPath));
+			activeChanged = true;
+		}
+		if (activeChanged) set(activityPanelTabByProjectAtom, nextActive);
+	},
+);

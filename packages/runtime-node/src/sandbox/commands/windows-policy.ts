@@ -20,6 +20,8 @@ export interface WindowsSandboxPolicyOptions {
 	readonly tempRoot: string;
 	readonly grant?: SandboxShellGrant;
 	readonly env?: HostEnvironment;
+	/** shell 自身运行所需要的额外只读根（例如 Git Bash 的安装根）。 */
+	readonly extraReadRoots?: readonly string[];
 }
 
 function uniqueResolved(paths: readonly string[]): string[] {
@@ -85,6 +87,7 @@ export function buildWindowsSandboxPolicy(options: WindowsSandboxPolicyOptions):
 		options.cwd,
 		options.tempRoot,
 		dirname(options.shellCommandPath),
+		...(options.extraReadRoots ?? []),
 		system32Root ?? "",
 		...packageManagerReadRoots,
 		...packageManagerWriteRoots,

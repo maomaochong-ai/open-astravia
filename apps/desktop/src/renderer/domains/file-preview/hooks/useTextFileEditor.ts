@@ -115,7 +115,7 @@ export function useTextFileEditor(path: string, refreshNonce: number): TextFileE
 				const result = await window.astravia.fs.saveEditableTextFile(path, contentToSave, {
 					expectedRevision: document.revision,
 					force,
-					hasBom: document.hasBom,
+					encoding: document.encoding,
 				});
 				setDocuments((current) => {
 					const existing = current.get(path);

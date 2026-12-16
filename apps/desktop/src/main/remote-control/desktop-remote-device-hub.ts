@@ -245,10 +245,21 @@ export class DesktopRemoteDeviceHub {
 
 const CHANNEL_PRIORITY: Readonly<Record<RemoteChannel, number>> = { p2p: 0, lan: 1, relay: 2 };
 
+/**
+ * P2P first: the phone keeps it only while it works. Among the rest, the link the phone
+ * last spoke on, then LAN before relay. A phone that walked off the Wi-Fi and came back
+ * over the relay leaves a LAN socket here that still looks online until it times out;
+ * ranking LAN first would send every event into it.
+ */
 function preferredOnlineLinks(links: ReadonlySet<RemoteDeviceLink>): RemoteDeviceLink[] {
 	return [...links]
 		.filter((link) => link.connection.getSnapshot().state === "online")
-		.sort((left, right) => CHANNEL_PRIORITY[left.channel] - CHANNEL_PRIORITY[right.channel]);
+		.sort(
+			(left, right) =>
+				Number(right.channel === "p2p") - Number(left.channel === "p2p") ||
+				(right.connection.lastPeerActivityAt() ?? 0) - (left.connection.lastPeerActivityAt() ?? 0) ||
+				CHANNEL_PRIORITY[left.channel] - CHANNEL_PRIORITY[right.channel],
+		);
 }
 
 function describe(error: unknown): string {

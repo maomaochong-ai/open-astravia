@@ -164,6 +164,7 @@ export class RemoteDesktopHost {
 			}
 			if (this.offered && this.onViewerReplaced) {
 				this.logger.info("remote desktop viewer replaced", { sessionId: this.options.sessionId });
+				this.closeControl("viewer replaced");
 				this.onViewerReplaced();
 				return;
 			}
@@ -195,6 +196,7 @@ export class RemoteDesktopHost {
 		if (!this.viewerRejoined || !this.onViewerReplaced || this.closed) return;
 		this.viewerRejoined = false;
 		this.logger.info("remote desktop viewer replaced", { sessionId: this.options.sessionId, state });
+		this.closeControl(`viewer replaced (${state})`);
 		this.onViewerReplaced();
 	}
 
@@ -207,6 +209,7 @@ export class RemoteDesktopHost {
 		if (this.closed) return;
 		this.closed = true;
 		this.clearRejoinGrace();
+		this.closeControl(`host closed (${reason})`);
 		this.inputChannel?.close();
 		this.controlChannel?.close();
 		this.viewChannel?.close();

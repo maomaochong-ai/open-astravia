@@ -108,8 +108,8 @@ const BUILTIN_NAV_ITEMS = [
 ] as const;
 
 /**
- * 首次使用时的置顶区默认成员：留「能力」「智能体」和设计画廊，其余入口默认收纳。
- * 顺序由 navCatalog 决定（内置在前、插件视图在后），即「新会话 / 能力 / 智能体 / 设计」。
+ * 首次使用时的置顶区默认成员：留「能力」「专家团」和设计画廊，其余入口默认收纳。
+ * 顺序由 navCatalog 决定（内置在前、插件视图在后），即「新会话 / 能力 / 专家团 / 设计」。
  */
 const DEFAULT_PINNED_NAV_KEYS = ["/abilities", "/agents", workspaceViewNavKey("astravia-ui-design", "gallery")];
 
@@ -215,14 +215,23 @@ function toNavItem(
 }
 
 /** 插件工作区视图 → 侧边栏导航项（key 与路由都由 workspace-view-registry 给出）。 */
-function toWorkspaceNavItem(
-	view: { pluginId: string; viewId: string; icon?: string; iconUrl?: string; description?: string },
-	label: string,
-	pluginName: string,
+export function toWorkspaceNavItem(
+	view: {
+		pluginId: string;
+		pluginName: string;
+		viewId: string;
+		label: string;
+		icon?: string;
+		iconUrl?: string;
+		description?: string;
+	},
+	resolveText: (raw: string) => string,
 	currentPath: string,
 	badge?: SidebarNavBadge,
 ): SidebarNavItem {
 	const path = workspaceViewPath(view.pluginId, view.viewId);
+	const label = resolveText(view.label);
+	const subtitle = view.description ? resolveText(view.description) : resolveText(view.pluginName);
 	return {
 		key: workspaceViewNavKey(view.pluginId, view.viewId),
 		type: "custom",
@@ -230,7 +239,7 @@ function toWorkspaceNavItem(
 		icon: view.icon ?? "icon-[solar--widget-2-linear]",
 		...(view.iconUrl ? { iconUrl: view.iconUrl } : {}),
 		active: currentPath === path,
-		title: view.description ? `${label} · ${view.description}` : `${label} · ${pluginName}`,
+		title: `${label} · ${subtitle}`,
 		badge,
 		workspaceView: { pluginId: view.pluginId, viewId: view.viewId },
 	};
@@ -279,8 +288,7 @@ export function useSidebarModel({
 			...sortWorkspaceViews(workspaceViews.filter((view) => view.sidebar)).map((view) =>
 				toWorkspaceNavItem(
 					view,
-					resolvePluginText(view.pluginId, view.label),
-					view.pluginName,
+					(raw) => resolvePluginText(view.pluginId, raw),
 					currentPath,
 					toSidebarNavBadge(
 						view.badge,

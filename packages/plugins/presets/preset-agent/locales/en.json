@@ -1,6 +1,6 @@
 {
-	"plugin.name": "Preset Agents",
-	"plugin.description": "General-purpose agent personas shipped with the host: Master, Developer, Researcher",
+	"plugin.name": "Preset Experts",
+	"plugin.description": "General-purpose expert personas shipped with the host: Master, Developer, Researcher",
 	"agent.master.name": "Master",
 	"agent.master.description": "Owns the goal end to end: plans the workflow, delegates each step, accepts or reworks results.",
 	"agent.developer.name": "Developer",

@@ -200,6 +200,18 @@ describe("TerminalService", () => {
 		expect(opened[0]).toMatchObject({ cwd: "/repo", cols: 80, rows: 24 });
 	});
 
+	it("把设置里的 shellPath 交给本地 backend，而不是永远用默认壳", async () => {
+		const opened: unknown[] = [];
+		const target = service({
+			localFactory: factoryFor(new FakeBackend(), opened),
+			readShellPath: () => "C:/Program Files/Git/bin/bash.exe",
+		});
+
+		await target.open(1, { cwd: "/repo", cols: 80, rows: 24 });
+
+		expect(opened[0]).toMatchObject({ shellPath: "C:/Program Files/Git/bin/bash.exe" });
+	});
+
 	it("尺寸越界时夹回合法区间", async () => {
 		const opened: unknown[] = [];
 		const target = service({ localFactory: factoryFor(new FakeBackend(), opened) });

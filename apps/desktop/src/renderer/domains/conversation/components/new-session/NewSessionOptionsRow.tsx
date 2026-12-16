@@ -13,7 +13,7 @@ interface NewSessionOptionsRowProps {
 	readonly onSelectPendingProject: (name: string) => void;
 	readonly targetKey?: NewSessionTargetKey | null;
 	readonly onSelectTarget?: (targetKey: NewSessionTargetKey | null) => void;
-	/** 窄插槽下项目选择器改挂到输入框下方，这一行只留模式与智能体两枚 chip。 */
+	/** 窄插槽下项目选择器改挂到输入框下方，这一行只留模式与专家两枚 chip。 */
 	readonly showProjectSelector?: boolean;
 }
 

@@ -122,6 +122,26 @@ describe("TeamCollaborationStore", () => {
 		expect(store.read(session()).workItems[0]?.state).toBe("running");
 	});
 
+	it("re-sends the original input when the member never received it before failing", async () => {
+		const store = createStore();
+		const terminal = classifyTeamAttemptTerminal({
+			hasPublishableMessage: false,
+			cancelled: false,
+			issue: { category: "network", code: "AI_TIMEOUT", retryability: "automatic" },
+		});
+		const first = await store.begin({ ...workInput(), sourceTurnId: "turn", mode: "initial" });
+		// 准备上下文就失败：成员没收到这条消息，重试必须补发而不是「重跑上一轮」。
+		const waiting = await store.settle(
+			session(),
+			first.workItem,
+			{ ...first.attempt, failedBeforeRuntime: true },
+			terminal,
+		);
+		expect(waiting.state).toBe("waiting");
+		const retried = await store.begin({ ...workInput(), sourceTurnId: "retry", mode: "retry" });
+		expect(retried.attempt.mode).toBe("initial");
+	});
+
 	it("does not allow a late old attempt to overwrite a recovered attempt", async () => {
 		const store = createStore();
 		const first = await store.begin({ ...workInput(), sourceTurnId: "turn", mode: "initial" });

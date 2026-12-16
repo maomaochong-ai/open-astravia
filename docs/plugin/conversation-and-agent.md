@@ -269,6 +269,11 @@ hook.dispose();
 - `scope_use` 必填且 fail-closed；`toolNames` 是额外过滤轴。`agent_mode` 已废弃（ADR-0071）：容忍传入但被忽略，Hook 在所有工作模式下都按 `scope_use` 与 matcher 触发。
 - 单次事件 dispatch 使用注册表快照；并发注册或注销只影响下一次 dispatch。
 - handler 默认 3 秒超时，Desktop 最多接受 30 秒。异常、超时或非法返回值会记录诊断并 fail-open；只有通过事件专属校验的显式结果会改变 Agent 行为。
+- `PreToolUse` 可加 `required: true`（Plugin API `^2.18.0`），把这个检查改成必须通过：handler 抛错、超时、返回非法结果或联系不上时，这次工具调用被阻止，模型和用户会在工具结果里看到是哪个检查、为什么没完成。缺省为 `false`。几点要注意：
+  - 用 `toolNames` 把范围收到真正需要的工具；不写就是所有工具，检查一旦出故障，Agent 什么都做不了。
+  - `required` 写在别的事件上、或不是布尔值，整条 Hook 注册失败，不会悄悄降级成可选检查。
+  - 只在插件已启用且 Hook 注册成功后生效；插件被停用或没加载起来时没有这道检查。
+  - 旧宿主会忽略这个字段、照常放行，所以依赖它的插件必须把 `pluginApiVersion` 写成 `^2.18.0`。
 - Hook 不能扩大宿主工具权限，也不能绕过 execution mode / sandbox / confirmation。
 - handler 可使用受权限约束的 `host`；返回值会在 Main 进程首次进入 Hook 领域边界时做结构校验。
 
@@ -281,8 +286,9 @@ hook.dispose();
 Turn 是宿主为一次任务推进建立的执行边界，其中可以包含多次模型调用和工具调用。动态
 Provider 与 handler effect 遵循以下时序合同：
 
-- System Prompt Provider 在一个 Turn 内只执行一次，不会在该 Turn 的每次模型调用前重新执行；
-  它产生的 Prompt/Tool effects 会在同一 Turn 的后续模型调用中重放。
+- System Prompt Provider 默认在一个 Turn 内只执行一次，不会在该 Turn 的每次模型调用前重新执行；
+  它产生的 Prompt/Tool effects 会在同一 Turn 的后续模型调用中重放。提示词取决于用户最新要求时，
+  见[用户中途改要求时刷新](#用户中途改要求时刷新)。
 - 工具 handler 调用 `actions.*` 产生的 effects，在 handler **成功返回后**提交，从当前 Turn
   的下一次模型调用开始生效；handler 抛错、超时或返回非法结果时不提交这些 effects。
 - 同一 Turn 内对同一个 Prompt block 或工具连续操作时按提交顺序应用，后提交的操作覆盖先前状态。
@@ -394,6 +400,33 @@ handler 上下文按稳定职责分组。插件配置不随 handler 上下文复
 | `actions.continuation.request(result)` | 请求续跑（下一轮注入用户消息） |
 
 返回 operation 按数组顺序执行，支持 `addBlock`、`replaceBlock`、`updateBlock`、`removeBlock`、`setBlockEnabled`、`setToolEnabled`、`requestContinuation`。`write` 权限只能操作 `plugin.<本插件 id>.*`；工具开关与续跑操作还会分别校验 `agent.tools.control` 和 `agent.continuation.register`。宿主会校验所有返回值并补齐可信的 block source。handler 异常或超时只跳过该 provider，不阻止模型调用。
+
+### 用户中途改要求时刷新
+
+任务运行中用户可以继续追加要求。Provider 缺省不会因此重跑，提示词里若写着上一版要求（例如「周报周二提交」），
+模型会同时看到用户的新说法和过期的提示。注册时加 `refresh: "user-input"`（Plugin API `^2.18.0`）即可：
+
+```ts
+ctx.agent.registerSystemPromptProvider({
+  id: "report-schedule",
+  refresh: "user-input", // 缺省 "turn"：每个 Turn 只求值一次
+  handler({ plugin }) {
+    return [{
+      type: "addBlock",
+      block: { id: `plugin.${plugin.id}.schedule`, content: schedule.describe() },
+    }];
+  },
+});
+```
+
+- 追加的消息被处理、它的 `UserPromptSubmit` Hook 跑完之后才重新求值，所以可以在 Hook 里更新状态、在 Provider 里读取。
+  工具执行完继续调用模型、自动续跑、后台任务通知都不触发；排队消息要等轮到它才算。
+- 新结果整份替换这个 Provider 的旧结果，包括提示词、工具开关和尚未用掉的续跑请求；其他 Provider 和工具 handler
+  提交的 effects 不变。续跑请求会随重新求值再次提交，请带上 `idempotencyKey`。
+- 重新求值抛错、超时或结果非法时，旧结果同样作废，本 Turn 余下的调用里没有这个 Provider 的内容。
+- **内容变了就有缓存代价**：系统提示词排在对话历史前面，文本一变，模型服务商要把整段历史重新处理一次，长对话里会更慢也更贵。
+  要求没变时请返回逐字相同的内容，不要把时间戳、`runtime.runIndex`、消息条数写进提示词；改工具开关的代价更大。
+- 旧宿主忽略这个字段，仍然每个 Turn 求值一次。
 
 ## 注册 Agent 自动续跑策略
 

@@ -1,6 +1,24 @@
 import type { BackgroundCommandSnapshot } from "@astravia/runtime-tools";
 import { describe, expect, it } from "vitest";
-import { buildCodingAgentBackgroundCommandNotification } from "../../src/execution/background/notification.js";
+import {
+	buildCodingAgentBackgroundCommandNotification,
+	readCodingAgentBackgroundTaskNotification,
+} from "../../src/execution/background/notification.js";
+
+function task(overrides: Partial<BackgroundCommandSnapshot>): BackgroundCommandSnapshot {
+	return {
+		id: "b1",
+		command: "npm run build",
+		cwd: "/workspace",
+		status: "completed",
+		outputFile: "/tmp/task.log",
+		exitCode: 0,
+		startedAt: 1,
+		endedAt: 2,
+		tail: "",
+		...overrides,
+	};
+}
 
 const completed: BackgroundCommandSnapshot = {
 	id: "b1",
@@ -62,5 +80,38 @@ describe("Coding Agent background command notification", () => {
 		const notification = buildCodingAgentBackgroundCommandNotification(stopped);
 		expect(notification).toContain("The user manually stopped");
 		expect(notification).toContain("<status>killed</status>");
+	});
+
+	it.each([
+		["a completed command", task({}), { command: "npm run build", outcome: "completed", exitCode: 0 }],
+		["a failed command", task({ status: "failed", exitCode: 2 }), { outcome: "failed", exitCode: 2 }],
+		[
+			"a command the user stopped",
+			task({ status: "killed", exitCode: undefined, endedBy: "caller" }),
+			{ outcome: "stopped" },
+		],
+		[
+			"a command that was killed",
+			task({ status: "killed", exitCode: undefined, endedBy: "agent" }),
+			{ outcome: "killed" },
+		],
+		[
+			"leftover processes that exited",
+			task({ kind: "detached-process", exitCode: undefined, command: "nohup server &" }),
+			{ command: "nohup server &", outcome: "completed" },
+		],
+		[
+			"a command with quotes in it",
+			task({ command: 'echo "a" && echo "b"' }),
+			{ command: 'echo "a" && echo "b"', outcome: "completed", exitCode: 0 },
+		],
+	] as const)("reads back which command ended and how for %s", (_label, snapshot, expected) => {
+		const read = readCodingAgentBackgroundTaskNotification(buildCodingAgentBackgroundCommandNotification(snapshot));
+		expect(read).toMatchObject(expected);
+		if (!("exitCode" in expected)) expect(read?.exitCode).toBeUndefined();
+	});
+
+	it("does not read text that is not a background task notice", () => {
+		expect(readCodingAgentBackgroundTaskNotification("Subagent finished")).toBeUndefined();
 	});
 });

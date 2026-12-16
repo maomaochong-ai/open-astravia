@@ -9,11 +9,27 @@ import type {
 } from "@astravia/runtime-core/kernel";
 import type { RuntimeToolProjectionPipeline } from "@astravia/runtime-tools";
 import { filterAgentTools } from "../agent-configuration/resource-selection.js";
+import {
+	CODEMODE_TOOL_NAME,
+	type CodemodeLevel,
+	type CodemodeSandboxAssets,
+	createCodemodeTool,
+} from "../features/codemode/index.js";
+import { createUnlistedToolStub } from "../features/tool-disclosure/activation-ledger.js";
 import type {
 	CodingAgentPluginMcpToolComposer,
 	CodingAgentSystemPromptOptionsResolver,
 	CodingAgentToolActivation,
 } from "../runtime-contracts/index.js";
+
+const TOOL_SEARCH_TOOL_NAME = "tool_search";
+
+import {
+	renderDeferredToolIndex,
+	resolveToolDisclosure,
+	TOOL_INDEX_INSTRUCTION_ID,
+} from "../tool-policy/tool-disclosure.js";
+
 import { createCodingAgentToolProjectionPipeline } from "../tool-policy/tool-projection-policy.js";
 import type {
 	AgentPluginRuntimeConfig,
@@ -41,6 +57,18 @@ export interface CodingAgentModelCallFrameComposerOptions {
 	readonly allowsTool?: (name: string) => boolean;
 	readonly bindToolSelection?: () => (name: string) => boolean;
 	readonly readActiveToolNamesOverride?: () => readonly string[] | undefined;
+	/**
+	 * 按需加载（ADR-0208）：为 true 时把非核心工具从本次请求的 tool 表里移出，改为索引里一行。
+	 * 缺省 false —— 第三段接上设置开关之前，行为与今天完全一致。
+	 */
+	readonly deferNonCoreTools?: () => boolean;
+	/** 本会话已加载的工具名；未提供时一律按「都没加载」。 */
+	readonly readLoadedToolNames?: () => readonly string[];
+	/** 把延后工具标记为已加载（模型在加载前直接叫出它时由替身调用）。 */
+	readonly activateDeferredTool?: (toolName: string) => void;
+	/** Experimental: how the `codemode` tool is offered. Read on every model call; absent means `off`. */
+	readonly readCodemodeLevel?: () => CodemodeLevel;
+	readonly codemodeSandboxAssets?: CodemodeSandboxAssets;
 	readonly pluginMcpRuntime?: CodingAgentPluginMcpToolComposer;
 	readonly readAgentMode?: () => string | undefined;
 	readonly isMcpToolVisible?: (toolName: string) => boolean;
@@ -198,6 +226,8 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 				resolveSystemPromptOptions,
 				readAvailableTools: availableTools ? () => availableTools : undefined,
 				readActiveToolNamesOverride: () => activeToolNamesOverride,
+				deferNonCoreTools: this.options.deferNonCoreTools,
+				readLoadedToolNames: this.options.readLoadedToolNames,
 				readMcpPromptState: mcpPromptState ? () => mcpPromptState : undefined,
 				readAgentMode: () => agentMode,
 				isMcpToolVisible: mcpToolCandidates
@@ -258,11 +288,66 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		const projectedTools =
 			this.options.toolProjectionPipeline?.projectTools(orderedTools, prepared.effectiveContext) ?? orderedTools;
 		const tools = this.options.wrapTools?.(projectedTools, prepared.effectiveContext) ?? projectedTools;
+		const codemodeLevel = this.offeredCodemodeLevel(prepared.activation, prepared.override);
+		let toolsWithCodemode = tools;
+		if (codemodeLevel !== "off") {
+			const callable = new Map(tools);
+			callable.delete(CODEMODE_TOOL_NAME);
+			callable.delete(TOOL_SEARCH_TOOL_NAME);
+			const codemode = createCodemodeTool({
+				level: codemodeLevel,
+				callable,
+				assets: this.options.codemodeSandboxAssets,
+			});
+			const withCodemode = new Map([...tools, [CODEMODE_TOOL_NAME, codemode]]);
+			// only 档：模型只看到 codemode 一个直接工具，其余工具全部在脚本里调用。
+			toolsWithCodemode = orderModelTools(
+				codemodeLevel === "only" ? new Map([[CODEMODE_TOOL_NAME, codemode]]) : withCodemode,
+			);
+		}
+		// 按需加载：默认关闭，开启后非核心工具只留索引；已加载的回到下发集合。
+		const disclosed = this.options.deferNonCoreTools?.()
+			? resolveToolDisclosure({
+					tools: toolsWithCodemode,
+					activated: new Set(this.options.readLoadedToolNames?.() ?? []),
+				})
+			: { listed: toolsWithCodemode, deferred: new Map<string, RuntimeToolDefinition>() };
 		try {
-			await this.options.reportActiveToolNames?.([...tools.keys()]);
+			// 上报的是「本轮模型能看到什么」：延后工具不进这份名单，否则界面会把没下发的工具也算成激活。
+			await this.options.reportActiveToolNames?.([...disclosed.listed.keys()]);
 		} catch {
 			// Session observation delivery is non-critical and cannot change the admitted model-call frame.
 		}
+		// 延后的工具仍然要进调用帧：它们不下发给模型，但模型叫得出名字时必须能执行。
+		// 放进 `unlistedTools` 而不是直接丢掉，执行分派才会包含它们（见 ADR-0208 第一段）。
+		//
+		// 但“能执行”不等于“能直接跑”：模型只读过一行索引，参数很可能猜错。未加载的工具
+		// 先走替身：把工具标记为已加载并回完整 schema，让模型按真实契约重试一次。
+		const activateDeferredTool = this.options.activateDeferredTool;
+		const unlistedTools =
+			disclosed.deferred.size > 0
+				? new Map(
+						[...disclosed.deferred].map(([name, tool]) => [
+							name,
+							{
+								...(activateDeferredTool ? createUnlistedToolStub(tool, activateDeferredTool) : tool),
+								unlisted: true as const,
+							},
+						]),
+					)
+				: undefined;
+		const indexInstruction =
+			disclosed.deferred.size > 0
+				? [
+						{
+							id: TOOL_INDEX_INSTRUCTION_ID,
+							content: renderDeferredToolIndex(disclosed.deferred),
+							// 索引随本会话加载状态变化，属于易变段：不能与稳定前缀混在一起算缓存断点。
+							priority: 600,
+							cacheability: "volatile" as const,
+						},
+					]
+				: [];
 		return {
 			instructions: [
 				{
@@ -270,13 +355,15 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 					content: systemPrompt,
 					priority: 0,
 				},
+				...indexInstruction,
 			],
-			tools,
+			tools: disclosed.listed,
+			...(unlistedTools ? { unlistedTools } : {}),
 			// 整段 Prompt 只落在这一个 InstructionBlock 里，因此编译期算出的切分点可以直接透传给 Provider。
 			systemPromptStableLength: compiledPrompt.stableLength,
 			promptCacheSystemPromptBlocks: compiledPrompt.promptCacheBlocks,
 			...(this.options.promptCacheKey ? { promptCacheKey: this.options.promptCacheKey } : {}),
-			contextCompositionSections: composeContextSections(draft, tools),
+			contextCompositionSections: composeContextSections(draft, toolsWithCodemode),
 		};
 	}
 
@@ -295,17 +382,27 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		return systemPrompt;
 	}
 
+	/** The level this call offers codemode at; the prompt and the tool list read the same answer. */
+	private offeredCodemodeLevel(
+		activation: CodingAgentToolActivation,
+		override: readonly string[] | undefined,
+	): CodemodeLevel {
+		const level = this.options.readCodemodeLevel?.() ?? "off";
+		if (level === "off") return "off";
+		// An explicit tool list is the caller's complete tool surface.
+		if (activation.mode === "explicit" || override) return "off";
+		if (this.options.allowsTool && !this.options.allowsTool(CODEMODE_TOOL_NAME)) return "off";
+		return level;
+	}
+
 	private async prepare(context: ModelCallFrameCompositionContext): Promise<PreparedModelCallFrame> {
 		context.signal.throwIfAborted();
 		const baseAvailableTools = new Map(this.options.readAvailableTools?.() ?? context.frame.tools);
 		for (const [name, tool] of context.frame.tools) {
 			baseAvailableTools.set(name, tool);
 		}
-		const extensionToolSurface = this.options.extensionToolRuntime?.compose(
-			context,
-			baseAvailableTools,
-			this.options.resolveExtensionToolActivation?.(context) ?? { mode: "scope" },
-		);
+		const activation = this.options.resolveExtensionToolActivation?.(context) ?? { mode: "scope" };
+		const extensionToolSurface = this.options.extensionToolRuntime?.compose(context, baseAvailableTools, activation);
 		const extensionContext: ModelCallFrameCompositionContext = extensionToolSurface
 			? { ...context, frame: extensionToolSurface.frame }
 			: context;
@@ -348,6 +445,7 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		});
 		context.signal.throwIfAborted();
 		const mcpPromptState = this.options.readMcpPromptState?.();
+		const offeredCodemode = this.offeredCodemodeLevel(activation, override);
 		const createDraft = (selectedTools: readonly string[]): SystemPromptDraft => {
 			const advertisedTools = [
 				...new Set(
@@ -360,6 +458,8 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 				...promptOptions,
 				selectedTools: orderModelToolNames(advertisedTools, availableTools),
 				toolDescriptions: Object.fromEntries([...availableTools].map(([name, tool]) => [name, tool.description])),
+				codemodePreferred: offeredCodemode === "prefer",
+				codemodeScriptOnly: offeredCodemode === "only",
 				...(mcpPromptState
 					? {
 							mcpTools: mcpPromptState.tools.map(({ name, description }) => ({ name, description })),
@@ -378,6 +478,7 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		return {
 			effectiveContext,
 			availableTools,
+			activation,
 			override,
 			activeToolNames,
 			createDraft,
@@ -479,6 +580,7 @@ function composeContextSections(
 interface PreparedModelCallFrame {
 	readonly effectiveContext: ModelCallFrameCompositionContext;
 	readonly availableTools: ReadonlyMap<string, RuntimeToolDefinition>;
+	readonly activation: CodingAgentToolActivation;
 	readonly override: readonly string[] | undefined;
 	readonly activeToolNames: readonly string[];
 	readonly createDraft: (selectedTools: readonly string[]) => SystemPromptDraft;

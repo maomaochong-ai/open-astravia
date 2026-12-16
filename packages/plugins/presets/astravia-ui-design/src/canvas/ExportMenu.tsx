@@ -73,14 +73,7 @@ interface Item {
  * 直接落文件。二级的四个选项按「图片 / PDF」分两组，各组里先选中后全部。没选中时选中项禁用而不是隐藏——
  * 让人知道这个能力存在、要先去选。
  */
-export function ExportMenu({
-	selectedCount,
-	totalCount,
-	progress,
-	onPick,
-	onMakeMockup,
-	iconOnly = false,
-}: ExportMenuProps) {
+export function ExportMenu({ selectedCount, totalCount, progress, onPick, onMakeMockup, iconOnly = false }: ExportMenuProps) {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
 	/** 「导出 Frame」二级菜单：hover 展开，点击 / 键盘聚焦也能展开。 */
@@ -120,12 +113,7 @@ export function ExportMenu({
 	}, [busy]);
 
 	const items: Item[] = [
-		{
-			action: "selected-images",
-			icon: icons.image,
-			label: t("canvas.download.selectedImages"),
-			disabled: selectedCount === 0,
-		},
+		{ action: "selected-images", icon: icons.image, label: t("canvas.download.selectedImages"), disabled: selectedCount === 0 },
 		{ action: "all-images", icon: icons.image, label: t("canvas.download.allImages"), disabled: totalCount === 0 },
 		{ action: "selected-pdf", icon: icons.pdf, label: t("canvas.download.selectedPdf"), disabled: selectedCount === 0 },
 		{ action: "all-pdf", icon: icons.pdf, label: t("canvas.download.allPdf"), disabled: totalCount === 0 },
@@ -134,9 +122,7 @@ export function ExportMenu({
 	const itemClass =
 		"flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent";
 
-	const label = busy
-		? t("canvas.download.running", { done: progress.done, total: progress.total })
-		: t("canvas.export.label");
+	const label = busy ? t("canvas.download.running", { done: progress.done, total: progress.total }) : t("canvas.export.label");
 
 	return (
 		<div ref={rootRef} className="relative">
@@ -152,7 +138,9 @@ export function ExportMenu({
 				onClick={() => setOpen((current) => !current)}
 				className={`flex h-8 items-center justify-center gap-1.5 rounded-full border border-border text-xs font-medium transition-colors disabled:opacity-60 ${
 					iconOnly && !busy ? "w-8" : "px-3"
-				} ${open ? "bg-primary/10 text-primary" : "bg-popover text-foreground hover:bg-accent"}`}
+				} ${
+					open ? "bg-primary/10 text-primary" : "bg-popover text-foreground hover:bg-accent"
+				}`}
 			>
 				{icons.download}
 				{iconOnly && !busy ? null : (
@@ -167,7 +155,7 @@ export function ExportMenu({
 					id={menuId}
 					role="menu"
 					aria-label={t("canvas.export.label")}
-					className="absolute right-0 top-full z-50 mt-1.5 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-xl"
+					className="absolute right-0 top-full z-50 mt-1.5 min-w-40 rounded-xl border border-border bg-card p-1 shadow-xl"
 				>
 					<button
 						type="button"
@@ -204,7 +192,7 @@ export function ExportMenu({
 								<div
 									role="menu"
 									aria-label={t("canvas.export.frames")}
-									className="min-w-52 rounded-xl border border-border bg-popover p-1 shadow-xl"
+									className="min-w-52 rounded-xl border border-border bg-card p-1 shadow-xl"
 								>
 									{items.map((item, index) => (
 										<div key={item.action}>

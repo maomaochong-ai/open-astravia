@@ -5,6 +5,7 @@
  * 上游出处有没有写在页面上。断言按可见文案与按钮写，不锁 DOM 结构。
  */
 import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps, ReactNode } from "react";
 
 vi.mock("@astravia-org/plugin-sdk", () => ({
 	useTranslation: () => ({
@@ -16,14 +17,47 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 	}),
 }));
 
+/**
+ * 宿主的 plugin-ui 桶会连带拉进整个 theme-ui 表面（模型选择器、Markdown、文件预览…），
+ * 那是宿主自己的依赖图，不该为一张插件页在插件包里复刻一遍。这里只留下本页用到的
+ * 那层外壳，且与宿主 `SettingSection` 的可观察结构一致（`data-setting-section-id` + 无边框圆角卡），
+ * 所以「页面由宿主设置卡承载」这件事仍然会被断言到：自绘卡片时这些属性直接不存在。
+ */
+vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
+	SettingSection: ({
+		section,
+		title,
+		children,
+	}: {
+		section: { id: string; title?: string };
+		title?: string;
+		children?: ReactNode;
+	}) => (
+		<div data-setting-section-id={section.id}>
+			<h2>{title ?? section.title}</h2>
+			<div className="overflow-hidden rounded-xl bg-card">{children}</div>
+		</div>
+	),
+}));
+
+/** 宿主按钮同理：断言只关心文案、点击与禁用态，不关心设计系统本身。 */
+vi.mock("@astravia-org/ui", () => ({
+	cn: (...values: unknown[]): string => values.filter(Boolean).join(" "),
+	Button: ({
+		children,
+		size: _size,
+		variant: _variant,
+		...props
+	}: ComponentProps<"button"> & { size?: string; variant?: string }) => (
+		<button type="button" {...props}>
+			{children}
+		</button>
+	),
+}));
+
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import {
-	BrowserConsole,
-	type BrowserConsolePorts,
-	PLUGIN_ICON_URL,
-	UPSTREAM_REPO_URL,
-} from "../src/components/BrowserConsole";
+import { BrowserConsole, type BrowserConsolePorts, UPSTREAM_REPO_URL } from "../src/components/BrowserConsole";
 import type { RuntimeStatus } from "../src/runtime/runtime-controller";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,14 +135,21 @@ function buttonWithText(host: HTMLElement, text: string): HTMLButtonElement | un
 	return [...host.querySelectorAll("button")].find((button) => button.textContent === text);
 }
 
-describe("页头图标", () => {
-	it("走 astravia-plugin:// 协议，而不是打包器生成的资源路径", () => {
-		// 回归：`import icon from "../../icon.png"` 在 dev 链接下会变成插件 dev server 上的
-		// 路径 URL，但 remote 跑在宿主页面里、按宿主 origin 解析，开发态图标直接 404 空白。
+describe("页面外观", () => {
+	it("按运行时、能力、prompt、对比、CLI 的顺序各成一张分组卡", () => {
+		// 分组顺序即阅读顺序：先解决「能不能用」，再解释「怎么用」。
 		const { host, cleanup } = renderConsole();
-		const img = host.querySelector("img");
-		expect(img?.getAttribute("src")).toBe(PLUGIN_ICON_URL);
-		expect(PLUGIN_ICON_URL.startsWith("astravia-plugin://")).toBe(true);
+		const sections = [...host.querySelectorAll("[data-setting-section-id]")].map((element) =>
+			element.getAttribute("data-setting-section-id"),
+		);
+		expect(sections).toEqual([
+			"browser-runtime",
+			"browser-capabilities",
+			"browser-prompts",
+			"browser-vs-search",
+			"browser-cli",
+		]);
+		expect(host.textContent).toContain("console.title");
 		cleanup();
 	});
 });

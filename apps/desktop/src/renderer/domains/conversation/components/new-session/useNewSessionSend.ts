@@ -25,7 +25,7 @@ interface NewSessionSendOptions {
 	) => Promise<void>;
 	readonly sendMessage: (overrideText?: string, options?: SendMessageOptions) => Promise<unknown>;
 	/**
-	 * 选中单个智能体时带上它的身份。只传身份不传能力：主进程按身份查表裁剪
+	 * 选中单个专家时带上它的身份。只传身份不传能力：主进程按身份查表裁剪
 	 * 技能 / MCP / 插件白名单，渲染层不经手任何能力字段。
 	 */
 	readonly agentProfileId?: string;

@@ -105,7 +105,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y build-essential libcap-dev meson ninja-build pkg-config xz-utils
+          sudo apt-get install --no-install-recommends -y build-essential libcap-dev meson ninja-build pkg-config xz-utils xvfb
 
       - name: Install Linux Electron runtime dependencies
         if: runner.os == 'Linux'
@@ -122,7 +122,17 @@ jobs:
           ASTRAVIA_UPDATE_GITHUB_OWNER: maomaochong-ai
           ASTRAVIA_UPDATE_GITHUB_REPO: open-astravia
           ASTRAVIA_UPDATE_PROVIDER: github
-        run: bun run ${{ matrix.build-command }}
+          # 与 desktop-release 保持一致：Linux runner 的 chrome-sandbox 不是 root:4755，
+          # 构建期起 Electron 缩应用图标会 FATAL；图标靠 nativeImage.resize 生成，
+          # runner 又没有显示服务器，所以禁用沙箱再过一层 xvfb。
+          ELECTRON_DISABLE_SANDBOX: "1"
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum bun run ${{ matrix.build-command }}
+          else
+            bun run ${{ matrix.build-command }}
+          fi
 
       - name: Run packaged Electron smoke and updater E2E
         working-directory: apps/desktop

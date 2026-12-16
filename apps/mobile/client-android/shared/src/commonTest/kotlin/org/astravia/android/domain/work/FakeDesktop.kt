@@ -28,6 +28,7 @@ import org.astravia.android.domain.remote.protocol.RemoteFrame
 import org.astravia.android.domain.remote.protocol.RemoteHello
 import org.astravia.android.domain.remote.protocol.RemoteHelloAck
 import org.astravia.android.domain.remote.protocol.RemotePairingPending
+import org.astravia.android.domain.remote.protocol.RemotePeerStatus
 import org.astravia.android.domain.remote.protocol.RemoteRequest
 import org.astravia.android.domain.remote.protocol.RemoteResponse
 import org.astravia.android.domain.remote.protocol.RemoteResume
@@ -175,6 +176,19 @@ class FakeDesktop(private val scope: CoroutineScope) {
         sockets.clear()
     }
 
+    /**
+     * The path to the phone dies without closing: every open socket stays open but nothing the
+     * phone sends arrives, as after it left the Wi-Fi or a NAT forgot it.
+     */
+    fun silenceConnections() {
+        sockets.forEach { it.silent = true }
+    }
+
+    /** The relay tells every phone that the desktop has gone away, as when it sleeps. */
+    suspend fun reportAway() {
+        sockets.filter { it.online }.forEach { it.sendPeerStatus(online = false) }
+    }
+
     inner class Socket(private val manual: Boolean = false) : RemoteTransport {
         private val channel = Channel<RemoteFrame>(Channel.UNLIMITED)
         private val ephemeral = RemoteCrypto.generateIdentityKeyPair()
@@ -182,6 +196,7 @@ class FakeDesktop(private val scope: CoroutineScope) {
         private var hello: RemoteHello? = null
         var online = false
             private set
+        var silent = false
 
         override var closeReason: String? = null
 
@@ -190,6 +205,7 @@ class FakeDesktop(private val scope: CoroutineScope) {
         override suspend fun connect() = Unit
 
         override suspend fun send(frame: RemoteFrame) {
+            if (silent) return
             when (frame) {
                 is RemoteHello -> handshake(frame)
                 is RemoteSealed -> {
@@ -248,6 +264,10 @@ class FakeDesktop(private val scope: CoroutineScope) {
             val sessionKeys = keys ?: return
             if (!online) return
             channel.send(RemoteCrypto.sealFrame(sessionKeys.sendKey, frame))
+        }
+
+        suspend fun sendPeerStatus(online: Boolean) {
+            channel.send(RemotePeerStatus(online))
         }
 
         fun drop() {

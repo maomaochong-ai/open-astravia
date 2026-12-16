@@ -18,6 +18,7 @@ import type {
 	HistoryEntry,
 	ProjectInfo,
 	PromptRequest,
+	RuntimeRecalledQueuedMessage,
 	RuntimeSandboxGrantInfo,
 	RuntimeSessionQueueStateView,
 	RuntimeTurnPromptOutcome,
@@ -161,12 +162,14 @@ export interface DesktopSessionApi {
 		traceContext?: DesktopSessionTraceContext,
 	): Promise<RuntimeTurnPromptOutcome>;
 	continue(sessionId: string): Promise<void>;
+	retry(sessionId: string): Promise<void>;
 	abort(sessionId: string): Promise<void>;
 	/** kernel 输入队列快照。 */
 	getQueueState(sessionId: string): Promise<RuntimeSessionQueueStateView>;
 	/** 在当前回复自然结束后压缩上下文；空闲时立即从队列执行。 */
 	queueContextCompaction(sessionId: string): Promise<{ status: "queued"; id?: string; pendingCount: number }>;
 	removeQueuedMessage(sessionId: string, itemId: string): Promise<boolean>;
+	recallQueuedMessage(sessionId: string, itemId: string): Promise<RuntimeRecalledQueuedMessage | null>;
 	reorderQueuedMessages(sessionId: string, itemIds: string[]): Promise<void>;
 	/** streaming 中打断当前回合并立刻以该条目开新回合；空闲时直接开新回合。不等待回合结束。 */
 	sendQueuedMessageNow(sessionId: string, itemId: string): Promise<"promoted" | "started" | "missing">;
@@ -247,6 +250,8 @@ export interface DesktopSessionApi {
 	clearFinishedBackgroundTasks(sessionId: string): Promise<number>;
 	/** 用户从 UI 手动终止运行中的后台任务；成功后 agent 会收到 task-notification。 */
 	killBackgroundTask(sessionId: string, taskId: string): Promise<boolean>;
+	/** 读取指定后台任务的完整输出（不推进 agent 的 task_output 游标）。 */
+	readBackgroundTaskOutput(sessionId: string, taskId: string): Promise<string>;
 	/** 中断运行中的子代理（explorer 等）。 */
 	interruptSubagent(sessionId: string, target: string): Promise<boolean>;
 	getSessionPath(sessionId: string): Promise<string | undefined>;
@@ -334,8 +339,11 @@ export interface DesktopSessionApi {
 	openViewerTail(path: string, tailBytes?: number): Promise<{ history: HistoryEntry[]; truncated: boolean }>;
 	/**
 	 * Subscribe to live updates for a viewer-mode session. Handler fires
-	 * whenever the underlying .jsonl is written. Returns an unsubscribe
+	 * whenever the underlying .jsonl is written, carrying only the entries
+	 * appended since the previous push (`mode: "delta"`); `mode: "full"`
+	 * means the caller must replace what it has (rewrite, truncation, or a
+	 * cursor the main process could not honour). Returns an unsubscribe
 	 * function — caller MUST call it on unmount to release the fs.watch.
 	 */
-	subscribeViewer(path: string, handler: (snapshot: { history: HistoryEntry[] }) => void): Promise<() => void>;
+	subscribeViewer(path: string, handler: (delta: HistoryDelta) => void): Promise<() => void>;
 }

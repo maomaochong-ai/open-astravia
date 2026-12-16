@@ -1,7 +1,6 @@
 import type { NewSessionHeroProps } from "@astravia-org/theme-ui";
 import type { ModelSelectorView } from "@astravia-org/theme-ui/chat";
 import type { DiagnosticsExportDialogView } from "@astravia-org/theme-ui/overlays";
-import type { LoginPopoverView } from "@cloud/auth/components/LoginPopoverView";
 import type { ActivityPanelFrame } from "@domains/activity-panel/components/activity-panel/ActivityPanelFrame";
 import type { AtPanelView } from "@domains/conversation/components/at-panel/AtPanelView";
 import type { CommandPanelView } from "@domains/conversation/components/command-panel/CommandPanelView";
@@ -16,7 +15,6 @@ import type { SidebarNavItemButton } from "@domains/project/components/sidebar/S
 import type { SidebarNavigationProps } from "@domains/project/components/sidebar/SidebarNavigation";
 import type { SettingsMenuTrigger } from "@domains/project/components/sidebar/settings-menu/SettingsMenuTrigger";
 import type { SidebarRegionProps } from "@domains/project/components/sidebar/types";
-import type { AppearanceApprovalDrawerView } from "@shared/action-approval/appearance/AppearanceApprovalDrawerView";
 import type { BatchTasksApprovalFrameView } from "@shared/action-approval/batch-tasks/BatchTasksApprovalFrameView";
 import type { GenericActionApprovalView } from "@shared/action-approval/GenericActionApprovalView";
 import type { ManageActionApprovalFrameView } from "@shared/action-approval/manage/ManageActionApprovalFrameView";
@@ -62,8 +60,6 @@ declare module "@astravia-org/theme-sdk" {
 		readonly "chat.questionPanelView"?: typeof QuestionPanelView;
 		readonly "chat.commandPanelView"?: typeof CommandPanelView;
 		readonly "chat.skillPickerView"?: typeof SkillPickerPanelView;
-		readonly "root.approval.appearancePicker"?: ComponentType;
-		readonly "root.approval.appearanceDrawerView"?: typeof AppearanceApprovalDrawerView;
 		readonly "root.approval.batchTasksExecution"?: ComponentType;
 		readonly "root.approval.batchTasksFrameView"?: typeof BatchTasksApprovalFrameView;
 		readonly "root.approval.batchTasksProject"?: ComponentType;
@@ -89,8 +85,6 @@ declare module "@astravia-org/theme-sdk" {
 		readonly "root.genericActionApprovalView"?: typeof GenericActionApprovalView;
 		readonly "root.knowledgeDropOverlay"?: ComponentType;
 		readonly "root.knowledgeDropOverlayView"?: typeof KnowledgeDropOverlayView;
-		readonly "root.loginPopover"?: ComponentType;
-		readonly "root.loginPopoverView"?: typeof LoginPopoverView;
 		readonly "root.toaster"?: ComponentType;
 		readonly "root.updateRestartDialog"?: ComponentType;
 		readonly "root.updateRestartDialogView"?: typeof UpdateRestartDialogView;

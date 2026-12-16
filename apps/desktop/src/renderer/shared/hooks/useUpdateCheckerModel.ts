@@ -21,6 +21,7 @@ export function useUpdateCheckerModel(): UpdateCheckerViewProps {
 	const checking = busy || state.phase === "checking";
 
 	const statusText = (() => {
+		if (state.externallyManaged) return t("updaterExternallyManaged", { version: state.currentVersion });
 		if (state.phase === "checking") return t("updaterChecking");
 		if (state.phase === "error") return state.error ?? "";
 		if (state.phase === "idle") {
@@ -52,12 +53,14 @@ export function useUpdateCheckerModel(): UpdateCheckerViewProps {
 				viewMore: t("updaterViewMore"),
 			},
 			latestVersion: state.latestVersion,
-			onCheck: () => {
-				// 结果（检查中 / 已是最新 / 新版本 / 出错）都在更新对话框里展示。
-				openRestartDialog(true);
-				setBusy(true);
-				void window.astravia.updater.check().finally(() => setBusy(false));
-			},
+			onCheck: state.externallyManaged
+				? undefined
+				: () => {
+						// 结果（检查中 / 已是最新 / 新版本 / 出错）都在更新对话框里展示。
+						openRestartDialog(true);
+						setBusy(true);
+						void window.astravia.updater.check().finally(() => setBusy(false));
+					},
 			onViewCurrent: () => openCurrentNotes(true),
 			onPrimary: () => {
 				if (state.phase === "available") {

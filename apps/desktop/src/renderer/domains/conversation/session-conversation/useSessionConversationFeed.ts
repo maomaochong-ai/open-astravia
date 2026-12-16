@@ -48,6 +48,10 @@ export function useSessionConversationFeed({
 		if (!runtimeId) return;
 		void window.astravia.session.continue(runtimeId).catch(() => undefined);
 	}, [runtimeId]);
+	const retryFailedTurn = useCallback(() => {
+		if (!runtimeId) return;
+		void window.astravia.session.retry(runtimeId).catch(() => undefined);
+	}, [runtimeId]);
 	const predicting = useMemo(
 		() => selectAtom(promptPredictingAtom, (map) => (runtimeId ? Boolean(map[runtimeId]) : false)),
 		[runtimeId],
@@ -69,7 +73,7 @@ export function useSessionConversationFeed({
 				capabilities: {
 					userMessageCommands: sessionUserMessageCommands,
 					...(abort ? { abort } : {}),
-					...(canResume ? { resumeInterruptedTurn } : {}),
+					...(canResume ? { resumeInterruptedTurn, retryFailedTurn } : {}),
 					...(subagentRuntimeId ? { subagentRuntimeId } : {}),
 				},
 			}),
@@ -85,6 +89,7 @@ export function useSessionConversationFeed({
 			subagentRuntimeId,
 			canResume,
 			resumeInterruptedTurn,
+			retryFailedTurn,
 		],
 	);
 }

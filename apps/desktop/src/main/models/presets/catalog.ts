@@ -1,5 +1,5 @@
 /** 拉取模型列表的适配器种类——各家 /models 接口形状不同,按此分派。 */
-export type PresetFetcher = "anthropic" | "openai-compatible" | "gemini";
+export type PresetFetcher = "anthropic" | "openai-compatible" | "gemini" | "cline-pass";
 
 export interface PresetProviderDef {
 	/** 预设标识,同时用作 models.json 里的 provider key 与 templateId。 */
@@ -115,6 +115,26 @@ export const PRESET_PROVIDERS: readonly PresetProviderDef[] = [
 		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
 		fetcher: "gemini",
 		isChatModel: (id) => !NON_CHAT.test(id),
+	},
+	{
+		id: "opencode-go",
+		displayName: "OpenCode Go",
+		icon: "opencode",
+		api: "openai-completions",
+		baseUrl: "https://opencode.ai/inference/go/openai/v1",
+		fetcher: "openai-compatible",
+		// OpenCode Go 的 /models 会混入 decision（jev-* / *-decision*）和 embedding 模型，不能当普通对话模型调用。
+		isChatModel: (id) => !NON_CHAT.test(id) && !/(?:^|-)decision(?:-|$)|^jev-/i.test(id),
+	},
+	{
+		id: "cline-pass",
+		displayName: "ClinePass",
+		icon: "cline",
+		api: "openai-completions",
+		baseUrl: "https://api.cline.bot/api/v1",
+		fetcher: "cline-pass",
+		// 同一把 Cline key 也能调 Cline 的按量模型；这个预设只收订阅里的 cline-pass/*。
+		isChatModel: (id) => id.startsWith("cline-pass/"),
 	},
 	{
 		// Magpie 是用户本机的代理,由 Magpie 在其 Agents 页接入 Astravia 并写入模型清单,是唯一事实源。

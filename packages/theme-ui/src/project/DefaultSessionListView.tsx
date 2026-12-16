@@ -82,7 +82,7 @@ export function DefaultSessionListView<T extends DefaultSessionListViewItem>({
 					<button
 						type="button"
 						onClick={onEmptyAction}
-						className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/15"
+						className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium text-primary outline-none transition-colors hover:bg-primary/15 focus-visible:bg-primary/15"
 					>
 						<span className="icon-[solar--add-circle-linear] h-3.5 w-3.5 shrink-0" />
 						{labels.emptyAction}
@@ -114,7 +114,7 @@ export function DefaultSessionListView<T extends DefaultSessionListViewItem>({
 				<button
 					type="button"
 					onClick={onToggleShowAll}
-					className="flex w-full items-center gap-1 rounded-md px-2.5 py-[6px] text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+					className="flex w-full items-center gap-1 rounded-md px-2.5 py-[6px] text-left text-[12px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:bg-accent/50"
 				>
 					<span
 						className={cn(

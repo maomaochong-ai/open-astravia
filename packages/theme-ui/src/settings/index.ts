@@ -1,3 +1,5 @@
+export type { AboutSettingsLink, AboutSettingsViewProps } from "./AboutSettingsView";
+export { AboutSettingsView } from "./AboutSettingsView";
 export type {
 	AchievementNavigationAssets,
 	AchievementNavigationButtonViewProps,
@@ -54,6 +56,12 @@ export type {
 } from "./BuiltinMcpSectionView";
 export { BuiltinMcpSectionView } from "./BuiltinMcpSectionView";
 export type {
+	CodemodeSettingRowViewProps,
+	CodemodeSettingsSectionOption,
+	CodemodeSettingsSectionViewProps,
+} from "./CodemodeSettingsSectionView";
+export { CodemodeSettingRowView, CodemodeSettingsSectionView } from "./CodemodeSettingsSectionView";
+export type {
 	EnvironmentGitInstallGuideView,
 	EnvironmentGitRowViewProps,
 	EnvironmentGitStatusView,
@@ -67,6 +75,12 @@ export type {
 	EnvironmentSettingsViewProps,
 } from "./EnvironmentSettingsView";
 export { EnvironmentSettingsView } from "./EnvironmentSettingsView";
+export type {
+	EnvironmentShellCandidateView,
+	EnvironmentShellLabels,
+	EnvironmentShellRowViewProps,
+} from "./EnvironmentShellRowView";
+export { EnvironmentShellRowView } from "./EnvironmentShellRowView";
 export type { GeneralSettingsViewLabels, GeneralSettingsViewProps } from "./GeneralSettingsView";
 export { GeneralSettingsView } from "./GeneralSettingsView";
 export type {
@@ -138,6 +152,12 @@ export type {
 } from "./NotificationSettingsView";
 export { NotificationSettingsView } from "./NotificationSettingsView";
 export type {
+	NotificationSoundOptionView,
+	NotificationSoundPlaybackView,
+	NotificationSoundStageProps,
+} from "./NotificationSoundStage";
+export { NotificationSoundStage } from "./NotificationSoundStage";
+export type {
 	PermissionItemView,
 	PermissionStatusView,
 	PermissionsSettingsViewLabels,
@@ -202,7 +222,7 @@ export type {
 } from "./RemoteMcpSectionView";
 export { RemoteMcpSectionView } from "./RemoteMcpSectionView";
 export type { SettingSectionMeta } from "./SettingChrome";
-export { SettingHeading, SettingRow, SettingSection } from "./SettingChrome";
+export { SettingHeading, SettingRow, SettingSection, settingRowDividerClass } from "./SettingChrome";
 export type { SettingsAiAssistButtonViewProps } from "./SettingsAiAssistButtonView";
 export { SettingsAiAssistButtonView } from "./SettingsAiAssistButtonView";
 export type {
@@ -255,6 +275,7 @@ export type {
 	SubscriptionWindowViewModel,
 } from "./SubscriptionCardsView";
 export { SubscriptionCardsView } from "./SubscriptionCardsView";
+export { settingsChildIconBackground } from "./settings-child-icon";
 export type { TreemapTile } from "./storage-treemap-layout";
 export { layoutTreemap } from "./storage-treemap-layout";
 export type {
@@ -277,6 +298,11 @@ export { TeamSettingsView } from "./TeamSettingsView";
 export type { TokenActivityChartViewProps } from "./TokenActivityChartView";
 export { TokenActivityChartView } from "./TokenActivityChartView";
 export * from "./token-activity";
+export type {
+	UpdateEntryButtonPreviewState,
+	UpdateEntryButtonPreviewViewProps,
+} from "./UpdateEntryButtonPreviewView";
+export { UpdateEntryButtonPreviewView } from "./UpdateEntryButtonPreviewView";
 export type { UsageStatsMetric, UsageStatsRange, UsageStatsViewProps } from "./UsageStatsView";
 export { USAGE_STATS_RANGES, UsageStatsView } from "./UsageStatsView";
 export type {

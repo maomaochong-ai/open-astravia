@@ -258,7 +258,7 @@ export const PluginSkillPresentationSchema = Type.Object(
 	{ additionalProperties: false },
 );
 
-/** 角色 slug。跨插件引用的唯一词汇表，格式与智能体 id 一致。 */
+/** 角色 slug。跨插件引用的唯一词汇表，格式与专家 id 一致。 */
 export const PluginAgentRoleSchema = Type.String({ pattern: "^[a-z0-9][a-z0-9-]{0,63}$" });
 
 /**
@@ -278,7 +278,7 @@ export const BUILTIN_PLUGIN_AGENT_ROLES = [
 
 export type BuiltinPluginAgentRole = (typeof BUILTIN_PLUGIN_AGENT_ROLES)[number];
 
-/** 插件贡献的智能体（blueprint）。人设、头像、职责都由插件提供，宿主只负责铺档案。 */
+/** 插件贡献的专家（blueprint）。人设、头像、职责都由插件提供，宿主只负责铺档案。 */
 export const PluginAgentProfileManifestSchema = Type.Object(
 	{
 		/** 插件内唯一；全局 id 由宿主拼成 `plugin:<pluginId>:<id>`。 */
@@ -299,15 +299,15 @@ export const PluginAgentProfileManifestSchema = Type.Object(
 		 */
 		abilities: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("own")])),
 		/**
-		 * 本智能体接管的历史 blueprint id。
+		 * 本专家接管的历史 blueprint id。
 		 *
-		 * 用于「人设从别处迁进插件」：宿主解析不到这些 id 时折算到本智能体，回填时也据此
+		 * 用于「人设从别处迁进插件」：宿主解析不到这些 id 时折算到本专家，回填时也据此
 		 * 认领用户已有的同角色档案，而不是再铺一份新的。宿主因此不必知道是哪个插件接管了
 		 * 哪个老角色。
 		 */
 		legacyIds: Type.Optional(Type.Array(NonWhitespaceStringSchema, { maxItems: 16 })),
 		/**
-		 * 本智能体能顶的角色 slug（≤ 8 个）。
+		 * 本专家能顶的角色 slug（≤ 8 个）。
 		 *
 		 * 声明了角色，别的插件就能用 `teams[].members[].role` 槽位引用到它，而不必知道它属于
 		 * 哪个插件。这是提供方唯一要做的事——被谁引用、引用几次，提供方都不需要知道。
@@ -320,11 +320,11 @@ export const PluginAgentProfileManifestSchema = Type.Object(
 /**
  * 插件贡献的团队成员。`agent` 与 `role` 二选一，必须恰好写一个。
  *
- * - `agent`：**实体引用**。`<agentId>` 指本插件的智能体，`<pluginId>/<agentId>` 指别的插件的。
+ * - `agent`：**实体引用**。`<agentId>` 指本插件的专家，`<pluginId>/<agentId>` 指别的插件的。
  * - `role`：**角色槽位**。只声明「这里需要一个什么角色」，由宿主在全部已启用插件里解析。
  *
  * 推荐用角色槽位：消费方只耦合到一个角色名，提供方换人、换插件、被第三方取代都不影响它，
- * 用户还能把槽位改绑到自己调教过的智能体。实体引用留给「就是要那个人」的场合。
+ * 用户还能把槽位改绑到自己调教过的专家。实体引用留给「就是要那个人」的场合。
  *
  * 跨插件引用不再被拒，但它带来的「提供方可能不在」由 `optional` 兜底，而不是让整支团队消失。
  */
@@ -408,14 +408,79 @@ export const PluginModuleFederationManifestSchema = Type.Object(
 	{ additionalProperties: true },
 );
 
+/** A color theme shipped by the plugin; the colors live in the referenced JSON file (see `theme.ts`). */
+export const PluginThemeManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		path: NonWhitespaceStringSchema,
+	},
+	{ additionalProperties: false },
+);
+
+/**
+ * Packaged image. The charset keeps the path usable verbatim inside a URL, and the
+ * extensions are the still formats the host serves with a proper content type.
+ */
+const PluginPackagedImagePathSchema = Type.String({
+	maxLength: 256,
+	pattern: "^[A-Za-z0-9._/-]+\\.(?:webp|png|jpg|jpeg|svg)$",
+	description: "Path of a packaged .webp, .png, .jpg, .jpeg or .svg file.",
+});
+
+/** One image for both modes, or one per mode. */
+export const PluginAppearanceImageSchema = Type.Union([
+	PluginPackagedImagePathSchema,
+	Type.Object(
+		{ light: PluginPackagedImagePathSchema, dark: PluginPackagedImagePathSchema },
+		{ additionalProperties: false },
+	),
+]);
+
+export const PluginBackgroundSurfaceSchema = Type.Union([Type.Literal("new-session"), Type.Literal("chat")]);
+
+/** A still image behind a page: `cover` fills it like a wallpaper, `tile` repeats it as a texture. */
+export const PluginBackgroundManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		image: PluginAppearanceImageSchema,
+		fit: Type.Union([Type.Literal("cover"), Type.Literal("tile")]),
+		/** Edge length of one tile in CSS pixels; the image's own size when omitted. */
+		tileSize: Type.Optional(Type.Integer({ minimum: 8, maximum: 1024 })),
+		opacity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 1 })),
+		/** Pages that offer this background; both when omitted. */
+		surfaces: Type.Optional(Type.Array(PluginBackgroundSurfaceSchema, { minItems: 1, uniqueItems: true })),
+	},
+	{ additionalProperties: false },
+);
+
+/** A still image sitting on the top edge of the new-session composer. */
+export const PluginOrnamentManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		image: PluginAppearanceImageSchema,
+		/** Rendered width in CSS pixels. */
+		width: Type.Optional(Type.Integer({ minimum: 32, maximum: 240 })),
+		/** How far the image hangs below the composer's top edge, in CSS pixels. */
+		overlap: Type.Optional(Type.Integer({ minimum: 0, maximum: 48 })),
+	},
+	{ additionalProperties: false },
+);
+
 export const PluginManifestSchema = Type.Object(
 	{
 		id: PluginIdSchema,
 		name: NonWhitespaceStringSchema,
 		version: PluginVersionSchema,
 		pluginApiVersion: NonWhitespaceStringSchema,
-		entry: NonWhitespaceStringSchema,
-		moduleFederation: PluginModuleFederationManifestSchema,
+		/** Omitted together with `moduleFederation` by plugins that only ship `themes`, `backgrounds` or `ornaments`. */
+		entry: Type.Optional(NonWhitespaceStringSchema),
+		moduleFederation: Type.Optional(PluginModuleFederationManifestSchema),
+		themes: Type.Optional(Type.Array(PluginThemeManifestSchema, { maxItems: 64 })),
+		backgrounds: Type.Optional(Type.Array(PluginBackgroundManifestSchema, { maxItems: 64 })),
+		ornaments: Type.Optional(Type.Array(PluginOrnamentManifestSchema, { maxItems: 64 })),
 		agent: Type.Optional(PluginAgentManifestSchema),
 		providers: Type.Optional(PluginProvidersManifestSchema),
 		styles: Type.Optional(Type.Array(NonWhitespaceStringSchema)),
@@ -462,5 +527,10 @@ export type PluginServiceRuntimeKind = "managed-binary" | "host-node";
 export type PluginProvidersManifest = Static<typeof PluginProvidersManifestSchema>;
 export type PluginNetworkManifest = Static<typeof PluginNetworkManifestSchema>;
 export type PluginBrowserManifest = Static<typeof PluginBrowserManifestSchema>;
+export type PluginThemeManifest = Static<typeof PluginThemeManifestSchema>;
+export type PluginAppearanceImage = Static<typeof PluginAppearanceImageSchema>;
+export type PluginBackgroundSurface = Static<typeof PluginBackgroundSurfaceSchema>;
+export type PluginBackgroundManifest = Static<typeof PluginBackgroundManifestSchema>;
+export type PluginOrnamentManifest = Static<typeof PluginOrnamentManifestSchema>;
 export type PluginManifestInput = Static<typeof PluginManifestSchema>;
 export type PluginManifest = PluginManifestInput;

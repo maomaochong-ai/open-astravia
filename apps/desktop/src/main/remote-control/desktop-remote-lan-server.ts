@@ -55,9 +55,17 @@ export interface DesktopRemoteLanServerOptions {
 		link: LanAcceptedLink,
 	) => void;
 	readonly journalFor: (deviceId: string) => RemoteEventJournalPort;
+	/**
+	 * Drops an accepted socket whose phone has gone quiet this long. A phone that walked
+	 * out of the Wi-Fi leaves its socket open here for many minutes, and events sent on it
+	 * are lost. Only sockets whose phone pings are watched; this tolerates a missed ping
+	 * from a phone that pings every 25 seconds.
+	 */
+	readonly silenceTimeoutMs?: number;
 }
 
 const log = getAppLogger("remote-lan");
+const LAN_SILENCE_TIMEOUT_MS = 60_000;
 
 /**
  * Plain HTTP server on the local network that upgrades `/v2/lan/<pairingId>`
@@ -151,7 +159,7 @@ export class DesktopRemoteLanServer {
 				expected = undefined;
 			}
 		}
-		const connection = new RemoteConnection(WebSocketRemoteTransport.fromOpenSocket(adaptNodeWebSocket(client)), {
+		const connection = new RemoteConnection(this.transportFor(client), {
 			role: "desktop",
 			handshake: "accept",
 			deviceId: this.options.deviceId,
@@ -172,6 +180,12 @@ export class DesktopRemoteLanServer {
 		});
 	}
 
+	private transportFor(client: NodeWebSocket): WebSocketRemoteTransport {
+		return WebSocketRemoteTransport.fromOpenSocket(adaptNodeWebSocket(client), {
+			silenceTimeoutMs: this.options.silenceTimeoutMs ?? LAN_SILENCE_TIMEOUT_MS,
+		});
+	}
+
 	private acceptManual(client: NodeWebSocket): void {
 		answerKeepalive(client);
 		let connection: RemoteConnection;
@@ -182,7 +196,7 @@ export class DesktopRemoteLanServer {
 				approval: this.options.onManualHello(hello, snapshot.verificationCode ?? "", snapshot.connectionId),
 			};
 		};
-		connection = new RemoteConnection(WebSocketRemoteTransport.fromOpenSocket(adaptNodeWebSocket(client)), {
+		connection = new RemoteConnection(this.transportFor(client), {
 			role: "desktop",
 			handshake: "accept",
 			deviceId: this.options.deviceId,

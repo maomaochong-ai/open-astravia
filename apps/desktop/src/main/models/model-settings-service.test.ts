@@ -74,6 +74,92 @@ describe("ModelSettingsService", () => {
 		expect((await restored.getRendererConfig()).providers["cli-proxy-api.responses"]?.models).toEqual(models);
 	});
 
+	it("persists per-model api and baseUrl through capability parsing and model read-back", async () => {
+		let config: ModelsConfig = { providers: {} };
+		const service = new ModelSettingsService({
+			readConfig: async () => config,
+			writeConfig: async (next) => {
+				config = next;
+			},
+			refreshRegistry: async () => {},
+			credentials: createCredentialStore(),
+		});
+		const models = [
+			{
+				id: "claude-haiku-5-5",
+				api: "anthropic-messages",
+				baseUrl: "https://opencode.ai/inference/go/anthropic/v1",
+			},
+			{
+				id: "gemini-4-argon",
+				api: "google-generative-ai",
+				baseUrl: "https://opencode.ai/inference/go/google/v1beta",
+			},
+		];
+		const input = DOMAIN_MODEL_CAPABILITIES.REPLACE_OWNED_PROVIDERS.parseInput({
+			owner: "template",
+			providers: {
+				"opencode-go": {
+					baseUrl: "https://opencode.ai/inference/go/openai/v1",
+					api: "openai-completions",
+					models,
+				},
+			},
+		});
+		await service.replaceOwnedProviders(input.owner, input.providers);
+		expect(config.providers["template.opencode-go"]?.models).toEqual(models);
+		const snapshot = DOMAIN_MODEL_CAPABILITIES.GET_PROVIDER.parseOutput(
+			await service.getSanitizedProvider("template.opencode-go"),
+		);
+		expect(snapshot.models).toEqual(models);
+		const restarted = new ModelSettingsService({
+			readConfig: async () => config,
+			writeConfig: async (next) => {
+				config = next;
+			},
+			refreshRegistry: async () => {},
+			credentials: createCredentialStore(),
+		});
+		expect((await restarted.getRendererConfig()).providers["template.opencode-go"]?.models).toEqual(models);
+	});
+
+	it("keeps a plugin's external context management through replace and list, and drops it when omitted", async () => {
+		let config: ModelsConfig = { providers: {} };
+		const service = new ModelSettingsService({
+			readConfig: async () => config,
+			writeConfig: async (next) => {
+				config = next;
+			},
+			refreshRegistry: async () => {},
+			credentials: createCredentialStore(),
+		});
+		const replace = (providers: Record<string, unknown>) => {
+			const input = DOMAIN_MODEL_CAPABILITIES.REPLACE_OWNED_PROVIDERS.parseInput({ owner: "gateway", providers });
+			return service.replaceOwnedProviders(input.owner, input.providers);
+		};
+
+		await replace({
+			managed: { api: "openai-responses", contextManagement: "external", models: [{ id: "m" }] },
+			plain: { api: "openai-responses", models: [{ id: "p" }] },
+		});
+		const listed = DOMAIN_MODEL_CAPABILITIES.LIST_OWNED_PROVIDERS.parseOutput({
+			providers: await service.listOwnedProviders("gateway"),
+		});
+
+		expect(listed.providers.managed?.contextManagement).toBe("external");
+		expect(listed.providers.plain).not.toHaveProperty("contextManagement");
+		expect(config.providers["gateway.managed"]?.contextManagement).toBe("external");
+
+		await replace({ managed: { api: "openai-responses", models: [{ id: "m" }] } });
+		expect(config.providers["gateway.managed"]).not.toHaveProperty("contextManagement");
+		expect(() =>
+			DOMAIN_MODEL_CAPABILITIES.REPLACE_OWNED_PROVIDERS.parseInput({
+				owner: "gateway",
+				providers: { bad: { contextManagement: "host" } },
+			}),
+		).toThrow();
+	});
+
 	it("returns masked renderer config and sanitized capability data", async () => {
 		const credentials = createCredentialStore({ "openai-credential": "secret" });
 		const service = new ModelSettingsService({

@@ -3,7 +3,7 @@
 import type { FileExplorerEntry, FileTreeViewProps } from "@astravia-org/theme-ui/file-explorer";
 import { FileTreeView, findFileTreeElement } from "@astravia-org/theme-ui/file-explorer";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type MockVirtuosoProps = {
@@ -11,6 +11,7 @@ type MockVirtuosoProps = {
 	readonly itemContent: (index: number, row: { readonly key: string }) => ReactNode;
 	readonly computeItemKey: (index: number, row: { readonly key: string }) => string;
 	readonly itemSize?: (el: HTMLElement, field: "offsetHeight" | "offsetWidth") => number;
+	readonly initialTopMostItemIndex?: number;
 	readonly scrollerRef?: (ref: HTMLElement | Window | null) => void;
 	readonly rangeChanged?: (range: { startIndex: number; endIndex: number }) => void;
 };
@@ -57,6 +58,10 @@ vi.mock("react-virtuoso", async () => {
 
 function file(path: string): FileExplorerEntry {
 	return { name: path.slice(path.lastIndexOf("/") + 1), path, isDirectory: false, size: 1, modifiedAt: 0 };
+}
+
+function dir(path: string): FileExplorerEntry {
+	return { name: path.slice(path.lastIndexOf("/") + 1), path, isDirectory: true, size: 0, modifiedAt: 0 };
 }
 
 function makeProps(overrides: Partial<FileTreeViewProps> = {}): FileTreeViewProps {
@@ -196,6 +201,30 @@ describe("FileTreeView rename draft", () => {
 		expect(onRenameSubmit).not.toHaveBeenCalled();
 	});
 
+	it("重命名输入期间不改写选区：输入法上屏的字符不会被补一遍，退格也不会跳光标", () => {
+		// 历史回归：曾经为了「保持光标位置」在每次 onChange 里 setSelectionRange，
+		// 与受控 value 互相打架——Windows 上输入 `(` 会被补成 `()`，光标跳到末尾，
+		// 退格时来回跳。现在只允许挂载时定位一次选区。
+		const onRenameSubmit = vi.fn();
+		render(<FileTreeView {...makeProps({ renamingPath: "/proj/f-5.ts", onRenameSubmit })} />);
+		const input = screen.getByRole<HTMLInputElement>("textbox");
+		const setSelectionRange = vi.spyOn(HTMLInputElement.prototype, "setSelectionRange");
+
+		fireEvent.compositionStart(input);
+		fireEvent.change(input, { target: { value: "（" } });
+		fireEvent.compositionEnd(input);
+		expect(input.value).toBe("（");
+
+		fireEvent.change(input, { target: { value: "（（" } });
+		expect(input.value).toBe("（（");
+		fireEvent.change(input, { target: { value: "（" } });
+		expect(input.value).toBe("（");
+		expect(setSelectionRange).not.toHaveBeenCalled();
+
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/f-5.ts", "（");
+	});
+
 	it("用户点到别处让输入框失焦时仍然提交重命名", () => {
 		const onRenameSubmit = vi.fn();
 		render(<FileTreeView {...makeProps({ renamingPath: "/proj/f-5.ts", onRenameSubmit })} />);
@@ -203,6 +232,29 @@ describe("FileTreeView rename draft", () => {
 		fireEvent.change(input, { target: { value: "blurred.ts" } });
 		fireEvent.blur(input);
 		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/f-5.ts", "blurred.ts");
+	});
+
+	it("重命名输入框里的回车不再冒泡到树，宿主的树级 Enter 不会对同一次按键再动作", () => {
+		const onRenameSubmit = vi.fn();
+		const onTreeKeyDown = vi.fn();
+		const src: FileExplorerEntry = { name: "src", path: "/proj/src", isDirectory: true, size: 0, modifiedAt: 0 };
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [src]]]),
+					expandedDirs: new Set(["/proj"]),
+					renamingPath: "/proj/src",
+					onRenameSubmit,
+					onTreeKeyDown,
+				})}
+			/>,
+		);
+		const input = screen.getByRole<HTMLInputElement>("textbox");
+		fireEvent.change(input, { target: { value: "lib" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+
+		expect(onRenameSubmit).toHaveBeenCalledWith("/proj/src", "lib");
+		expect(onTreeKeyDown).not.toHaveBeenCalled();
 	});
 });
 
@@ -237,6 +289,11 @@ describe("FileTreeView keyboard focus", () => {
 		expect(activeRow?.getAttribute("data-file-path")).toBe("/proj/f-150.ts");
 	});
 
+	it("首次挂载时把聚焦行作为虚拟列表初始位置，避免先显示顶部再滚动", () => {
+		render(<FileTreeView {...makeProps({ focusedPath: "/proj/f-100.ts" })} />);
+		expect(virtuoso.props?.initialTopMostItemIndex).toBe(100);
+	});
+
 	it("宿主按 rootDir 找到树并聚焦时，当前焦点行会被滚入视口（插件 reveal 的路径）", () => {
 		render(<FileTreeView {...makeProps({ focusedPath: "/proj/f-100.ts" })} />);
 		mountWindow([0, 20]);
@@ -248,6 +305,33 @@ describe("FileTreeView keyboard focus", () => {
 		act(() => tree?.focus({ preventScroll: true }));
 
 		expect(document.activeElement).toBe(tree);
+		expect(virtuoso.scrollIntoView).toHaveBeenCalledWith({ index: 100 });
+	});
+
+	it("目录行异步就绪导致聚焦行索引从无到有时，自动把该行滚入视口", () => {
+		const props = makeProps({ cache: new Map(), focusedPath: "/proj/f-100.ts" });
+		const { rerender } = render(createElement(FileTreeView, props));
+		expect(screen.queryByTestId("virtuoso-scroller")).toBeNull();
+		virtuoso.scrollIntoView.mockClear();
+
+		// 根目录内容晚于 focusedPath 到达：索引由 -1 变为 100，即使 focusedPath 没变也要滚过去。
+		rerender(
+			createElement(FileTreeView, {
+				...props,
+				cache: new Map([["/proj", Array.from({ length: 200 }, (_, index) => file(`/proj/f-${index}.ts`))]]),
+			}),
+		);
+
+		expect(virtuoso.scrollIntoView).toHaveBeenCalledWith({ index: 100 });
+	});
+
+	it("同一焦点路径再次定位时，递增 revealNonce 也会重新滚入视口", () => {
+		const props = makeProps({ focusedPath: "/proj/f-100.ts" });
+		const { rerender } = render(createElement(FileTreeView, props));
+		virtuoso.scrollIntoView.mockClear();
+
+		rerender(createElement(FileTreeView, { ...props, revealNonce: 1 }));
+
 		expect(virtuoso.scrollIntoView).toHaveBeenCalledWith({ index: 100 });
 	});
 
@@ -266,5 +350,67 @@ describe("FileTreeView keyboard focus", () => {
 		rerender(<FileTreeView {...props} onTreeKeyDown={(event) => event.preventDefault()} />);
 		fireEvent.keyDown(tree, { key: "Enter" });
 		expect(onSelectEntry).not.toHaveBeenCalled();
+	});
+});
+
+describe("FileTreeView drag and drop", () => {
+	function nativeTransfer(paths: readonly string[], types: readonly string[] = ["text/plain"]) {
+		const uriList = paths
+			.map((path) => `file://${path.startsWith("/") ? "" : "/"}${path.replace(/\\/g, "/")}`)
+			.join("\r\n");
+		return {
+			types,
+			files: { length: 0 },
+			dropEffect: "none",
+			getData: (mime: string) => (mime === "text/uri-list" ? uriList : mime === "text/plain" ? uriList : ""),
+		};
+	}
+
+	it("Windows 原生拖拽只报 text/plain / 空 types 时，dragover 仍然接受落点", () => {
+		render(<FileTreeView {...makeProps({ cache: new Map([["/proj", [dir("/proj/src")]]]) })} />);
+		const row = screen.getByRole("treeitem");
+
+		// 返回 false 表示默认行为被阻止，也就是浏览器会把它当成可放置目标。
+		expect(fireEvent.dragOver(row, { dataTransfer: nativeTransfer(["/proj/a.ts"], ["text/plain"]) })).toBe(false);
+		expect(fireEvent.dragOver(row, { dataTransfer: nativeTransfer(["/proj/a.ts"], []) })).toBe(false);
+	});
+
+	it("拖到目录行松手时按 URI 列表里的本机路径移动文件", () => {
+		const onFileMove = vi.fn();
+		const onExternalDrop = vi.fn();
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [dir("/proj/src")]]]),
+					onFileMove,
+					onExternalDrop,
+				})}
+			/>,
+		);
+		const row = screen.getByRole("treeitem");
+		fireEvent.drop(row, { dataTransfer: nativeTransfer(["/proj/a.ts"]) });
+
+		expect(onFileMove).toHaveBeenCalledWith(["/proj/a.ts"], "/proj/src");
+		expect(onExternalDrop).not.toHaveBeenCalled();
+	});
+
+	it("拖到文件名上松手不会冒泡成「移动到项目根」", () => {
+		const onFileMove = vi.fn();
+		const onExternalDrop = vi.fn();
+		render(
+			<FileTreeView
+				{...makeProps({
+					cache: new Map([["/proj", [dir("/proj/src"), file("/proj/b.ts")]]]),
+					onFileMove,
+					onExternalDrop,
+				})}
+			/>,
+		);
+		const fileRow = screen.getAllByRole("treeitem")[1];
+		expect(fileRow?.getAttribute("data-file-path")).toBe("/proj/b.ts");
+		fireEvent.drop(fileRow, { dataTransfer: nativeTransfer(["/proj/a.ts"]) });
+
+		expect(onFileMove).not.toHaveBeenCalled();
+		expect(onExternalDrop).not.toHaveBeenCalled();
 	});
 });

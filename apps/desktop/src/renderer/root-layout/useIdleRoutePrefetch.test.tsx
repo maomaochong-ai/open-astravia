@@ -26,12 +26,26 @@ vi.mock("../domains/conversation/components/NewSessionPage", () => {
 	return { NewSessionPage: () => null };
 });
 
+const chatPageEvaluated = vi.fn();
+vi.mock("../domains/conversation/components/ChatPage", () => {
+	chatPageEvaluated();
+	return { ChatPage: () => null };
+});
+
+const fileTabEvaluated = vi.fn();
+vi.mock("../domains/activity-panel/components/file-tab/FileTabContent", () => {
+	fileTabEvaluated();
+	return { FileTabContent: () => null };
+});
+
 const { useIdleRoutePrefetch } = await import("./useIdleRoutePrefetch.js");
 
 describe("useIdleRoutePrefetch", () => {
 	beforeEach(() => {
 		abilitiesEvaluated.mockClear();
 		newSessionEvaluated.mockClear();
+		chatPageEvaluated.mockClear();
+		fileTabEvaluated.mockClear();
 		vi.useFakeTimers();
 	});
 	afterEach(() => {
@@ -42,12 +56,18 @@ describe("useIdleRoutePrefetch", () => {
 		const { unmount } = renderHook(() => useIdleRoutePrefetch());
 		expect(abilitiesEvaluated).not.toHaveBeenCalled();
 		expect(newSessionEvaluated).not.toHaveBeenCalled();
+		expect(chatPageEvaluated).not.toHaveBeenCalled();
+		expect(fileTabEvaluated).not.toHaveBeenCalled();
 
 		// jsdom 无 requestIdleCallback，走 setTimeout 兜底路径。
 		vi.advanceTimersByTime(3000);
 		// 动态 import 是微任务，等它落地。
 		await vi.waitFor(() => expect(abilitiesEvaluated).toHaveBeenCalledTimes(1));
 		await vi.waitFor(() => expect(newSessionEvaluated).toHaveBeenCalledTimes(1));
+		// 聊天页在启动落到新会话页时尚未加载，同样先空闲取好，点侧栏会话不再现付。
+		await vi.waitFor(() => expect(chatPageEvaluated).toHaveBeenCalledTimes(1));
+		// 活动面板默认卡（文件）的内容 chunk 同样在空闲期拉好，首次展开面板不再现付。
+		await vi.waitFor(() => expect(fileTabEvaluated).toHaveBeenCalledTimes(1));
 
 		// 再挂载一次：模块已在缓存里，不会重复求值，点击时也就不用再等。
 		unmount();
@@ -56,6 +76,8 @@ describe("useIdleRoutePrefetch", () => {
 		await Promise.resolve();
 		expect(abilitiesEvaluated).toHaveBeenCalledTimes(1);
 		expect(newSessionEvaluated).toHaveBeenCalledTimes(1);
+		expect(chatPageEvaluated).toHaveBeenCalledTimes(1);
+		expect(fileTabEvaluated).toHaveBeenCalledTimes(1);
 	});
 
 	it("空闲触发前卸载则取消预取", async () => {
@@ -65,5 +87,7 @@ describe("useIdleRoutePrefetch", () => {
 		await Promise.resolve();
 		expect(abilitiesEvaluated).not.toHaveBeenCalled();
 		expect(newSessionEvaluated).not.toHaveBeenCalled();
+		expect(chatPageEvaluated).not.toHaveBeenCalled();
+		expect(fileTabEvaluated).not.toHaveBeenCalled();
 	});
 });

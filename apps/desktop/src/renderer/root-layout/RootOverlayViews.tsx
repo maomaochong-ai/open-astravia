@@ -1,8 +1,9 @@
 import { FilePreviewDialog } from "../domains/file-preview/components/FilePreviewDialog";
 import { KnowledgeDropOverlay } from "../domains/knowledge-base/components/KnowledgeDropOverlay";
+import { NotificationCenterDialog } from "../domains/message/components/notification-center/NotificationCenterDialog";
 import { PluginGlobalSlotHost } from "../domains/plugins/components/PluginGlobalSlotHost";
+import { SpaceEditorDialog } from "../domains/project/components/SpaceEditorDialog";
 import { SetupWizard } from "../domains/setup-wizard";
-import { AppearancePickerApproval } from "../shared/action-approval/appearance/AppearancePickerApproval";
 import { ThemeChangeApproval } from "../shared/action-approval/appearance/ThemeChangeApproval";
 import { BatchTasksExecutionApproval } from "../shared/action-approval/batch-tasks/BatchTasksExecutionApproval";
 import { BatchTasksProjectApproval } from "../shared/action-approval/batch-tasks/BatchTasksProjectApproval";
@@ -27,7 +28,6 @@ export function RootOverlayViews(): JSX.Element {
 	const ThemedFilePreviewDialog = useThemeComponent("root.filePreviewDialog", FilePreviewDialog);
 	const ThemedUpdateRestartDialog = useThemeComponent("root.updateRestartDialog", UpdateRestartDialog);
 	const ThemedGenericActionApproval = useThemeComponent("root.genericActionApproval", GenericActionApproval);
-	const ThemedAppearancePickerApproval = useThemeComponent("root.approval.appearancePicker", AppearancePickerApproval);
 	const ThemedThemeChangeApproval = useThemeComponent("root.approval.themeChange", ThemeChangeApproval);
 	const ThemedNavigationOpenApproval = useThemeComponent("root.approval.navigationOpen", NavigationOpenApproval);
 	const ThemedBatchTasksProjectApproval = useThemeComponent(
@@ -60,7 +60,6 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedDiagnosticsExportDialog />
 			<ThemedGenericActionApproval />
 			<DomainManageApprovals />
-			<ThemedAppearancePickerApproval />
 			<ThemedThemeChangeApproval />
 			<ThemedNavigationOpenApproval />
 			<ThemedBatchTasksProjectApproval />
@@ -72,6 +71,9 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedSchedulerToggleApproval />
 			<ThemedSchedulerExecutionApproval />
 			<PluginGlobalSlotHost />
+			<SpaceEditorDialog />
+			{/* 通知中心
+			<NotificationCenterDialog />
 			<ThemedKnowledgeDropOverlay />
 			<ThemedToaster />
 			{/* 首次启动引导：盖在其它 overlay 之上；完成后写 localStorage 并通知 SidebarTour */}

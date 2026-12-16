@@ -151,5 +151,7 @@ describe("plugin host bridge HMR lifecycle", () => {
 				value: { protocolVersion: 1, items: [{ id: "input-1", status: "cancelled" }] },
 			});
 		});
-	});
+		// 两次动态求值要各拉一遍桥接模块的依赖图：本机实测约 24s、CI 约 6s，
+		// 默认 5s 在受影响用例集合变大时会误报超时。
+	}, 60_000);
 });

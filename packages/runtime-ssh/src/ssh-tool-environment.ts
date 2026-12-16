@@ -16,6 +16,7 @@ import {
 	type EditPathPolicy,
 	type ReadToolOptions,
 	remotePosixToolPathHost,
+	type ToolPathHost,
 	type WritePathPolicy,
 } from "@astravia/runtime-node/coding";
 import type { BackgroundCommandService, CodingToolRegistration } from "@astravia/runtime-tools";
@@ -24,6 +25,7 @@ import { createRemoteFileToolRegistrations } from "./remote-file-tool-bridge.js"
 import { createSshBackgroundCommandHost } from "./ssh-background-command-host.js";
 import { createSshForegroundCommandOperations } from "./ssh-command-operations.js";
 import {
+	createLocalReadRootMatcher,
 	createSshEditOperations,
 	createSshLsOperations,
 	createSshReadOperations,
@@ -44,7 +46,7 @@ export interface SshCodingToolEnvironmentOptions {
 	readonly remoteCwd: string;
 	readonly editPathPolicy: EditPathPolicy;
 	readonly writePathPolicy: WritePathPolicy;
-	readonly readOptions?: Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText">;
+	readonly readOptions?: Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText" | "readPdf">;
 	readonly blockUntilSec?: number;
 	/**
 	 * 以一个本机目录为 cwd 创建 PDF / OCR / 文档转换这类依赖本机引擎的工具。给出时它们经
@@ -56,6 +58,8 @@ export interface SshCodingToolEnvironmentOptions {
 	) => readonly CodingToolRegistration[];
 	/** 见 {@link SshReadOperationsOptions.localReadRoots}。 */
 	readonly localReadRoots?: readonly string[];
+	/** 见 {@link SshReadOperationsOptions.localPath}。 */
+	readonly localPath?: SshReadOperationsOptions["localPath"];
 }
 
 export interface SshCodingToolEnvironment {
@@ -81,6 +85,13 @@ export function createSshCodingToolEnvironment(options: SshCodingToolEnvironment
 	const createLocal = options.createLocalFileToolRegistrations;
 	// 路径一律按远端解析：不探本机磁盘、不按本机家目录展开 `~`、固定 POSIX 语义。
 	const pathHost = remotePosixToolPathHost;
+	const localRead: SshReadOperationsOptions = { localReadRoots: options.localReadRoots, localPath: options.localPath };
+	// 本机读取根下的路径原样交给读端口：本机是 Windows 时它们带盘符，按 POSIX 解析会被拼到远端工作目录后面。
+	const isLocalRead = createLocalReadRootMatcher(localRead);
+	const readPathHost: ToolPathHost = {
+		...pathHost,
+		path: { ...pathHost.path, isAbsolute: (path) => pathHost.path.isAbsolute(path) || isLocalRead(path) },
+	};
 	const lsOperations = createSshLsOperations(connection);
 	const isDirectory = async (absolutePath: string): Promise<boolean> =>
 		(await lsOperations.stat(absolutePath)).isDirectory();
@@ -109,8 +120,8 @@ export function createSshCodingToolEnvironment(options: SshCodingToolEnvironment
 		registrations: [
 			createReadToolRegistration(remoteCwd, {
 				...options.readOptions,
-				pathHost,
-				operations: createSshReadOperations(connection, { localReadRoots: options.localReadRoots }),
+				pathHost: readPathHost,
+				operations: createSshReadOperations(connection, localRead),
 			}),
 			createEditToolRegistration(remoteCwd, {
 				pathPolicy: options.editPathPolicy,

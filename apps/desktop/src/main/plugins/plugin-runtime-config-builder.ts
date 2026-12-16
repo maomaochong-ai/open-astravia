@@ -98,7 +98,11 @@ export function buildPluginRuntimeConfig(
 				skillPathContributions.push({
 					pluginId: plugin.id,
 					paths: agent.skillPaths.map((path) => dependencies.resolveResource(plugin, path)),
-					...(agent.skillPresentation ? { presentation: agent.skillPresentation } : {}),
+					// 声明了技能路径却一字未提展示策略的插件，默认把技能当作「可直接用」：它除了
+					// 这几份 SKILL.md 之外没有别的东西可展示，再默认隐藏就等于装完之后一个都看不到
+					// （能力页与输入框同听）。写了策略（哪怕只是 defaultVisibility: hidden）的插件
+					// 仍然完全按它自己的声明走。
+					presentation: agent.skillPresentation ?? { defaultVisibility: "visible" },
 				});
 			}
 			if (agent.toolPolicy && hasGrantedPermission(plugin, "agent.tools.control")) {

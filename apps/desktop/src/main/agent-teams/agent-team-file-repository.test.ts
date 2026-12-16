@@ -272,7 +272,7 @@ describe("Agent Team file repository", () => {
 	});
 
 	it("starts empty and lets providers lay down what the user sees first", async () => {
-		// 宿主不带装机资源：第一次打开是空的，智能体与团队都等提供方铺。
+		// 宿主不带装机资源：第一次打开是空的，专家与团队都等提供方铺。
 		const { repository } = await createRepository();
 
 		const loaded = await repository.read();
@@ -292,7 +292,7 @@ describe("Agent Team file repository", () => {
 
 		const loaded = await createAgentTeamFileRepository({ root }).read();
 
-		// 一轮重铺失败不该让用户失去全部智能体与团队，也不该改写磁盘。
+		// 一轮重铺失败不该让用户失去全部专家与团队，也不该改写磁盘。
 		expect(loaded.agents.map((agent) => agent.id).sort()).toEqual(fixture.agents.map((agent) => agent.id).sort());
 		expect(loaded.teams.map((team) => team.id).sort()).toEqual(fixture.teams.map((team) => team.id).sort());
 		expect(await readFile(join(root, "index.json"), "utf8")).toBe(indexBefore);

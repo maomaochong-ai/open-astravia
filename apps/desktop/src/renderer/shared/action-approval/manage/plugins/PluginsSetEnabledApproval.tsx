@@ -1,13 +1,9 @@
-import type { InstalledPlugin } from "@preload/api.js";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { type ActiveActionApproval, useActionApproval } from "../../useActionApproval";
-import { getToggleApprovalCopy, getToggleSharedLabels } from "../../approvalToggleCopy";
-import {
-	ApprovalImpactCard,
-	ApprovalRawFallback,
-	ApprovalToggleIntentCard,
-} from "../ApprovalParts";
-import { useManageApprovalFrame } from "../useManageApprovalShell";
+import { ApprovalRawFallback } from "../ApprovalParts";
+import { PluginApprovalStage, PluginStageChoiceRow } from "./PluginApprovalStage";
+import { pluginStageCommonCopy, usePluginStageTarget } from "./usePluginStageTarget";
 
 interface Input {
 	operation: "set-enabled";
@@ -19,9 +15,7 @@ interface Input {
 function parseInput(input: unknown): Input | null {
 	if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
 	const r = input as Record<string, unknown>;
-	if (r.operation !== "set-enabled" || typeof r.id !== "string" || typeof r.enabled !== "boolean") {
-		return null;
-	}
+	if (r.operation !== "set-enabled" || typeof r.id !== "string" || typeof r.enabled !== "boolean") return null;
 	return {
 		operation: "set-enabled",
 		id: r.id,
@@ -30,56 +24,58 @@ function parseInput(input: unknown): Input | null {
 	};
 }
 
-
-/** Model marker for inventory thin/container-with-view classification. */
-function usePluginsSetEnabledApprovalModel(approval: ActiveActionApproval): ActiveActionApproval {
-	return approval;
-}
-
 export function PluginsSetEnabledApproval(): JSX.Element | null {
 	const approval = useActionApproval("plugins.set-enabled");
 	if (!approval) return null;
-	return <PluginsSetEnabledApprovalContent key={approval.request.approvalId} approval={approval} />;
+	return <Content key={approval.request.approvalId} approval={approval} />;
 }
 
-function PluginsSetEnabledApprovalContent({ approval }: { approval: ActiveActionApproval }): JSX.Element {
-	const { ManageActionApprovalFrame, t, frameLabels } = useManageApprovalFrame();
-	const _approvalModel = usePluginsSetEnabledApprovalModel(approval);
-	void _approvalModel;
+function Content({ approval }: { approval: ActiveActionApproval }): JSX.Element {
+	const { t } = useTranslation("common");
 	const { request, responding, error, approve, reject } = approval;
 	const input = parseInput(request.input);
 	const [enabled, setEnabled] = useState(input?.enabled ?? true);
-	const [plugin, setPlugin] = useState<InstalledPlugin | null>(null);
-	const copy = getToggleApprovalCopy(t, "plugins", enabled);
-	const shared = getToggleSharedLabels(t);
+	const target = usePluginStageTarget(input?.id);
 
-	useEffect(() => {
-		if (!input?.id) return;
-		let cancelled = false;
-		void window.astravia.plugins
-			.list()
-			.then((items) => {
-				if (!cancelled) setPlugin(items.find((item) => item.id === input.id) ?? null);
-			})
-			.catch(() => undefined);
-		return () => {
-			cancelled = true;
-		};
-	}, [input?.id]);
-
-	const displayName = plugin?.name?.trim() || plugin?.id || input?.id || "";
+	const enableLabel = t("manageApproval.plugins.stage.tags.enable");
+	const disableLabel = t("manageApproval.plugins.stage.tags.disable");
 
 	return (
-		<ManageActionApprovalFrame
-			presentation="dialog"
-			title={copy.title}
-			summary={copy.summary}
-			icon={copy.icon}
-			badge={copy.badge}
-			labels={frameLabels(request.permission, copy.confirm)}
+		<PluginApprovalStage
+			tag={{
+				icon: enabled ? "icon-[solar--play-circle-linear]" : "icon-[solar--pause-circle-linear]",
+				label: enabled ? enableLabel : disableLabel,
+			}}
+			icon={target.icon}
+			name={target.name}
+			version={target.version}
+			detail={target.detail}
+			// 开/关可以在卡片里改选：请求说「关」，用户可能更想「开」。
+			rows={
+				<div className="pb-1">
+					<PluginStageChoiceRow
+						label={t("manageApproval.plugins.stage.facts.willBecome")}
+						value={enabled}
+						options={[
+							{ value: true, label: enableLabel },
+							{ value: false, label: disableLabel },
+						]}
+						onChange={setEnabled}
+					/>
+				</div>
+			}
+			facts={target.facts}
+			fallback={input ? undefined : <ApprovalRawFallback input={request.input} />}
+			copy={{
+				...pluginStageCommonCopy(t, request.permission, "manage"),
+				title: t(`manageApproval.plugins.stage.titles.${enabled ? "enable" : "disable"}`),
+				summary: t(`manageApproval.plugins.stage.summaries.${enabled ? "enable" : "disable"}`),
+				confirm: t(`manageApproval.plugins.stage.confirms.${enabled ? "enable" : "disable"}`),
+			}}
 			responding={responding}
 			countdown={approval.countdown.formatted}
 			error={error}
+			canApprove={Boolean(input)}
 			onReject={reject}
 			onApprove={() =>
 				input
@@ -91,31 +87,6 @@ function PluginsSetEnabledApprovalContent({ approval }: { approval: ActiveAction
 						})
 					: approve()
 			}
-			canApprove={Boolean(input)}
-		>
-			{input ? (
-				<>
-					<ApprovalToggleIntentCard
-						targetIcon="icon-[mdi--puzzle-outline]"
-						targetTitle={displayName}
-						targetSubtitle={input.id !== displayName ? input.id : t("manageApproval.fields.pluginId")}
-						enabled={enabled}
-						onEnabledChange={setEnabled}
-						willBecomeLabel={shared.willBecome}
-						stateOnLabel={shared.stateOn}
-						stateOffLabel={shared.stateOff}
-						stateHint={enabled ? shared.stateOnHint : shared.stateOffHint}
-						editableHint={shared.editableHint}
-					/>
-					<ApprovalImpactCard
-						icon={copy.icon}
-						title={t("manageApproval.afterActionTitle")}
-						description={copy.impact}
-					/>
-				</>
-			) : (
-				<ApprovalRawFallback input={request.input} />
-			)}
-		</ManageActionApprovalFrame>
+		/>
 	);
 }

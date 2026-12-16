@@ -1,5 +1,5 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { homeFrameId, pathOfFrame } from "../../engine/src/routes";
 import { getPluginCtx, notify } from "../plugin-context";
 import { effectiveInteractionMode, type InteractionMode } from "../astravia-design/interaction-mode";
@@ -132,7 +132,6 @@ export function InteractionView({ port, session, active, trailingSlot }: Interac
 	const edge = chromeKind === "desktop" || chromeKind === "paper" ? BARE_EDGES[chromeKind] : null;
 	const radius = shellKind ? SHELLS[shellKind].screenRadius : choice ? choice.radius : home ? frameRadius(home) : 0;
 	const touch = isTouchChrome(chromeKind);
-	// 只有手机外壳自带挖孔；其余外观没有要藏的东西。
 	const hideCutout = chromeKind === "phone";
 	const outer = shellKind
 		? shellOuterSize(shellKind, viewport)

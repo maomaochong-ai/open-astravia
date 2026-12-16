@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import * as explorerHost from "@domains/plugins/runtime/plugin-file-explorer-host";
 import { inlineFilePreviewAtom, openInlineFilePreviewAtom, setActivityPanelWidthTabAtom } from "@shared/store/atoms";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -48,6 +47,7 @@ it("opens the preview shell immediately, loads after paint, and keeps next/previ
 		index: 0,
 	}));
 	expect(result.current.showPreview).toBe(true);
+	expect(result.current.previewPath).toBe("/a.ts");
 	expect(result.current.previewMounted).toBe(false);
 	await paintFrame();
 	expect(result.current.previewMounted).toBe(false);
@@ -55,11 +55,14 @@ it("opens the preview shell immediately, loads after paint, and keeps next/previ
 	expect(result.current.previewMounted).toBe(true);
 	act(() => result.current.goNext());
 	expect(result.current.previewCtx?.index).toBe(1);
+	expect(result.current.previewPath).toBe("/b.ts");
 	expect(result.current.previewMounted).toBe(true);
 	act(() => result.current.goPrev());
 	expect(result.current.previewCtx?.index).toBe(0);
+	expect(result.current.previewPath).toBe("/a.ts");
 	act(() => result.current.closePreview());
 	expect(result.current.showPreview).toBe(false);
+	expect(result.current.previewPath).toBeNull();
 });
 
 it("does not let a closed preview's pending paint mount a newly opened preview early", async () => {
@@ -104,34 +107,27 @@ it("keeps a preview opened before the file tab mounts when the tab remounts imme
 	expect(store.get(inlineFilePreviewAtom)).toBeNull();
 });
 
-// 预览顶栏「在文件树中定位」——目录树收起时先展开，等它绑定后再定位。
-it("locate 在树展开时直接定位，收起时先展开再定位", async () => {
-	const reveal = vi.spyOn(explorerHost, "revealPluginFileExplorerPath").mockResolvedValue();
+// 预览顶栏「在文件树中定位」——局部请求交给同一标签的 FilesPanel，树收起时先展开再定位。
+it("locate 发出局部定位请求，收起目录树时先展开，重复定位递增请求 id", () => {
 	const { result } = setup();
+	expect(result.current.locateRequest).toBeNull();
 
 	act(() => result.current.locate({ name: "a.ts", path: "/a.ts" }));
-	expect(reveal).toHaveBeenCalledWith("/a.ts", { select: true, focus: true });
+	const first = result.current.locateRequest;
+	expect(first?.path).toBe("/a.ts");
 
-	reveal.mockClear();
 	act(() => result.current.toggleTree());
 	expect(result.current.treeCollapsed).toBe(true);
 	act(() => result.current.locate({ name: "a.ts", path: "/a.ts" }));
 	expect(result.current.treeCollapsed).toBe(false);
-
-	// 展开后等一次已提交的绘制，FilesPanel 绑定完成才能定位。
-	await paintFrame();
-	await paintFrame();
-	await act(async () => {
-		await vi.runAllTimersAsync();
-	});
-	expect(reveal).toHaveBeenCalledWith("/a.ts", { select: true, focus: true });
-	reveal.mockRestore();
+	expect(result.current.locateRequest?.path).toBe("/a.ts");
+	expect(result.current.locateRequest?.id).not.toBe(first?.id);
 });
 
 it("locate 对没有路径的条目不发请求", () => {
-	const reveal = vi.spyOn(explorerHost, "revealPluginFileExplorerPath").mockResolvedValue();
 	const { result } = setup();
+	act(() => result.current.locate({ name: "a.ts", path: "/a.ts" }));
+	const before = result.current.locateRequest;
 	act(() => result.current.locate({ name: "a.ts" }));
-	expect(reveal).not.toHaveBeenCalled();
-	reveal.mockRestore();
+	expect(result.current.locateRequest).toBe(before);
 });

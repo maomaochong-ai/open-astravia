@@ -1,4 +1,11 @@
-import { type AssistantMessage, type EventStream, type ToolResultMessage, validateToolArguments } from "@astravia/ai";
+import {
+	type AssistantMessage,
+	type EventStream,
+	formatToolArgumentValidationIssues,
+	ToolArgumentsValidationError,
+	type ToolResultMessage,
+	validateToolArguments,
+} from "@astravia/ai";
 import type { TSchema } from "@sinclair/typebox";
 import type { AgentObservation } from "../telemetry.js";
 import { AgentToolExecutionError } from "../tool-execution-error.js";
@@ -83,7 +90,7 @@ export async function executeToolCalls(
 			isError = result.isError === true;
 		} catch (error) {
 			result = {
-				content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }],
+				content: [{ type: "text", text: toolFailureText(toolCall.name, error) }],
 				details: error instanceof AgentToolExecutionError ? error.details : {},
 			};
 			isError = true;
@@ -191,4 +198,18 @@ function skipToolCall(
 	stream.push({ type: "message_start", message: toolResultMessage });
 	stream.push({ type: "message_end", message: toolResultMessage });
 	return toolResultMessage;
+}
+
+/**
+ * 工具失败的模型可见文本。
+ *
+ * 参数校验失败时只给字段与约束：完整 `message` 会把整个收到的参数对象回显给模型，
+ * 既长又让模型重复读一遍自己刚写的内容。上游 0.6.44 也是「短错误 + 点名哪个字段」。
+ * 其他错误保持原文（那是工具自己写的可操作信息）。
+ */
+function toolFailureText(toolName: string, error: unknown): string {
+	if (error instanceof ToolArgumentsValidationError) {
+		return `Invalid input for ${toolName}: ${formatToolArgumentValidationIssues(error.issues)}`;
+	}
+	return error instanceof Error ? error.message : String(error);
 }

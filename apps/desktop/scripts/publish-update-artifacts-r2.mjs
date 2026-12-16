@@ -29,7 +29,7 @@ export function normalizePrefix(rawPrefix) {
 		.join("/");
 }
 
-function normalizeUrlPrefix(rawUrl) {
+export function normalizeUrlPrefix(rawUrl) {
 	const url = new URL(rawUrl);
 	if (url.protocol !== "https:" && url.protocol !== "http:") {
 		throw new Error("[publish-updates-r2] ASTRAVIA_UPDATE_URL must use http or https");

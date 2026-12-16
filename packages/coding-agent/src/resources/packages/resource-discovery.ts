@@ -3,6 +3,8 @@ import { Value } from "@sinclair/typebox/value";
 import ignore from "ignore";
 import type { ResourceAccessPort, ResourceDirectoryEntry } from "../contracts/resource-access.js";
 import type { ResourceKind } from "../contracts/resource-source.js";
+import { findAncestorAgentSkillDirectories } from "../skills/agent-skill-directories.js";
+import { collectSkillFiles } from "../skills/skill-files.js";
 
 const ResourceEntriesSchema = Type.Array(Type.String());
 const ResourceManifestSchema = Type.Object(
@@ -153,55 +155,13 @@ async function collectFiles(
 	return files;
 }
 
-async function collectSkillEntries(
-	ctx: DiscoveryContext,
-	dir: string,
-	includeRootFiles = true,
-	ignoreMatcher?: IgnoreMatcher,
-	rootDir?: string,
-): Promise<string[]> {
-	const entries: string[] = [];
-	const root = rootDir ?? dir;
-	if ((await stat(ctx, dir))?.kind !== "directory") return entries;
-	const matcher = ignoreMatcher ?? ignore();
-	await addIgnoreRules(ctx, matcher, dir, root);
-	for (const entry of await readDirectory(ctx, dir)) {
-		checkAborted(ctx);
-		if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-		const fullPath = ctx.access.paths.join(dir, entry.name);
-		const kind = await resolvedEntryKind(ctx, fullPath, entry);
-		const relativePath = toPosixPath(ctx.access.paths.relative(root, fullPath));
-		if (matcher.ignores(kind === "directory" ? `${relativePath}/` : relativePath)) continue;
-		if (kind === "directory") {
-			entries.push(...(await collectSkillEntries(ctx, fullPath, false, matcher, root)));
-		} else if (kind === "file" && ((includeRootFiles && entry.name.endsWith(".md")) || entry.name === "SKILL.md")) {
-			entries.push(fullPath);
-		}
-	}
-	return entries;
-}
-
-export function collectAutoSkillEntries(
-	options: ResourceDiscoveryOptions,
-	dir: string,
-	includeRootFiles = true,
-): Promise<string[]> {
-	return collectSkillEntries(context(options), dir, includeRootFiles);
-}
-
 export async function collectAncestorAgentSkillEntries(
 	options: ResourceDiscoveryOptions,
 	cwd: string,
 ): Promise<string[]> {
-	const ctx = context(options);
 	const entries: string[] = [];
-	let current = ctx.access.paths.resolve(cwd);
-	while (true) {
-		entries.push(...(await collectSkillEntries(ctx, ctx.access.paths.join(current, ".agents", "skills"), false)));
-		if ((await stat(ctx, ctx.access.paths.join(current, ".git"))) !== undefined) break;
-		const parent = ctx.access.paths.dirname(current);
-		if (parent === current) break;
-		current = parent;
+	for (const dir of await findAncestorAgentSkillDirectories(options.resourceAccess, cwd, options.signal)) {
+		entries.push(...(await collectSkillFiles({ ...options, dir, includeRootMarkdown: false })));
 	}
 	return entries;
 }
@@ -312,7 +272,7 @@ export async function collectResourceFiles(
 	dir: string,
 	resourceKind: ResourceKind,
 ): Promise<string[]> {
-	if (resourceKind === "skills") return collectAutoSkillEntries(options, dir);
+	if (resourceKind === "skills") return collectSkillFiles({ ...options, dir });
 	if (resourceKind === "extensions") return collectAutoExtensionEntries(options, dir);
 	return collectFiles(context(options), dir, FILE_PATTERNS[resourceKind]);
 }

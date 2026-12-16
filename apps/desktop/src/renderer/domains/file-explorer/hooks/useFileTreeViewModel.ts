@@ -14,6 +14,7 @@ import {
 	resolvedThemeAtom,
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { createElement, type KeyboardEvent, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginInlineI18nBoundary, usePluginTextResolver } from "../../plugins/runtime/plugin-i18n";
@@ -21,6 +22,9 @@ import { resolveFileIconTheme } from "../services/file-icon-theme";
 import { thumbnailFor } from "../services/file-thumbnails";
 import { createFileExplorerDecorations } from "../services/plugin-contributions";
 import { gitStatusColor, useGitStatus } from "./useGitStatus";
+
+/** 文件树只需要「有新增条目时刷新 git 颜色」，不能让它随每个流式 token 重渲染。 */
+const conversationFeedItemCountAtom = selectAtom(conversationFeedAtom, (feed) => feed.items.length);
 
 const contrastQuery = "(forced-colors: active), (prefers-contrast: more)";
 function subscribeContrast(listener: () => void): () => void {
@@ -49,6 +53,7 @@ export function useFileTreeViewModel(input: {
 	loadingDirs: Set<string>;
 	selectedPaths: ReadonlySet<string>;
 	focusedPath: string | null;
+	revealNonce?: number;
 	creatingEntry: FileExplorerCreatingEntry | null;
 	onToggleDir: (path: string) => void;
 	onSelectEntry: (entry: FsEntry, options: FileExplorerSelectOptions) => void;
@@ -76,7 +81,7 @@ export function useFileTreeViewModel(input: {
 	const highContrast = useSyncExternalStore(subscribeContrast, getContrast, () => false);
 	// Agent 改完文件后要能看到 git 颜色，而 dir-changed 只覆盖被 watch 的目录。
 	// 用对话条目数当刷新信号：每轮对话都有新增消息，代价是一次节流过的 git status。
-	const toolActivity = useAtomValue(conversationFeedAtom).items.length;
+	const toolActivity = useAtomValue(conversationFeedItemCountAtom);
 	const gitStatus = useGitStatus(input.rootDir, toolActivity);
 	const iconTheme = themes.find((theme) => theme.id === preferences.iconTheme);
 	const decorations = useMemo(
@@ -163,6 +168,7 @@ export function useFileTreeViewModel(input: {
 		loadingDirs: input.loadingDirs,
 		selectedPaths: input.selectedPaths,
 		focusedPath: input.focusedPath,
+		revealNonce: input.revealNonce,
 		renamingPath,
 		creatingEntry: input.creatingEntry,
 		emptyLabel: t("fileExplorer.emptyFolder"),

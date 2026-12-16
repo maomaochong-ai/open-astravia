@@ -172,6 +172,53 @@ describe("loadTeamChatSession", () => {
 		expect(window.astravia.agentTeams.createSession).not.toHaveBeenCalled();
 	});
 
+	it("reuses the in-page Team document and session list when switching sessions", async () => {
+		const older = snapshot("older", "C:/runtime/older.jsonl");
+		vi.mocked(window.astravia.agentTeams.getSession).mockResolvedValue(older);
+		const known = {
+			document,
+			sessions: [
+				{
+					id: "older",
+					coordinationSessionPath: "C:/runtime/older.jsonl",
+					title: team.name,
+					createdAt: 1,
+					updatedAt: 2,
+				},
+			],
+		};
+
+		const loaded = await loadTeamChatSession(team.id, "older", known);
+
+		expect(loaded.snapshot.session.id).toBe("older");
+		expect(loaded.sessions).toEqual(known.sessions);
+		expect(window.astravia.agentTeams.list).not.toHaveBeenCalled();
+		expect(window.astravia.agentTeams.listSessions).not.toHaveBeenCalled();
+		expect(window.astravia.agentTeams.getSession).toHaveBeenCalledWith({
+			id: "older",
+			coordinationSessionPath: "C:/runtime/older.jsonl",
+		});
+	});
+
+	it("reloads the bootstrap when the in-page list does not know the requested session", async () => {
+		const older = snapshot("older", "C:/runtime/older.jsonl");
+		vi.mocked(window.astravia.agentTeams.listSessions).mockResolvedValue([
+			{
+				id: "older",
+				coordinationSessionPath: "C:/runtime/older.jsonl",
+				title: team.name,
+				createdAt: 1,
+				updatedAt: 2,
+			},
+		]);
+		vi.mocked(window.astravia.agentTeams.getSession).mockResolvedValue(older);
+
+		const loaded = await loadTeamChatSession(team.id, "older", { document, sessions: [] });
+
+		expect(loaded.snapshot.session.id).toBe("older");
+		expect(window.astravia.agentTeams.listSessions).toHaveBeenCalledOnce();
+	});
+
 	it("rejects an unknown deep-linked session instead of silently creating a replacement", async () => {
 		await expect(loadTeamChatSession(team.id, "missing")).rejects.toThrow("Agent Team session not found: missing");
 		expect(window.astravia.agentTeams.createSession).not.toHaveBeenCalled();

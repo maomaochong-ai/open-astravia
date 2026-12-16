@@ -128,8 +128,6 @@ export function StorageSettingsView(props: StorageSettingsViewProps): JSX.Elemen
 	const { labels, tab, largestSection } = props;
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-16">
-			<h1 className="mb-1.5 text-[20px] font-bold text-foreground">{labels.title}</h1>
-			<p className="text-[13px] text-muted-foreground">{labels.description}</p>
 			<SegmentedControl
 				className="mt-5"
 				items={[

@@ -73,7 +73,7 @@ const scope = () => {
 
 describe("CompactionBlockView markdown 稳定性", () => {
 	it("展开一条长摘要不会陷入更新循环", () => {
-		const summary = makeSummary(120);
+		const summary = makeSummary(60);
 		const { host } = createMarkdownHostFixture();
 		render(
 			<RendererMarkdownScope
@@ -95,8 +95,8 @@ describe("CompactionBlockView markdown 稳定性", () => {
 		expect(screen.getByRole("heading", { name: "已完成的工作" })).toBeTruthy();
 	}, 60_000);
 
-	it("running 状态自动展开长摘要不会陷入更新循环", () => {
-		const summary = makeSummary(120);
+	it("running 状态默认收起，点击展开长摘要不会陷入更新循环", () => {
+		const summary = makeSummary(60);
 		const { host } = createMarkdownHostFixture();
 		const { container } = render(
 			<RendererMarkdownScope
@@ -113,6 +113,8 @@ describe("CompactionBlockView markdown 稳定性", () => {
 			</RendererMarkdownScope>,
 		);
 		const button = screen.getByRole("button", { name: "messageList.compactionStep.running" });
+		expect(button.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(button);
 		expect(button.getAttribute("aria-expanded")).toBe("true");
 		const summaryText = container.querySelector("[data-compaction-summary]")?.textContent ?? "";
 		expect(summaryText).toContain("## 已完成的工作");

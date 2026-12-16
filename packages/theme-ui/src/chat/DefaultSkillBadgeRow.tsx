@@ -76,7 +76,7 @@ export function DefaultSkillBadgeRow({
 						onClick={() => scrollByPage(-1)}
 						whileHover={{ scale: 1.08 }}
 						whileTap={{ scale: 0.92 }}
-						className="absolute -left-3 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:border-primary/40 hover:text-primary"
+						className="absolute -left-3 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg bg-card text-muted-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:bg-accent/60 hover:text-primary"
 						title={labels.scrollLeft}
 					>
 						<span className="icon-[mdi--chevron-left] h-4 w-4" />
@@ -91,7 +91,7 @@ export function DefaultSkillBadgeRow({
 						onClick={() => scrollByPage(1)}
 						whileHover={{ scale: 1.08 }}
 						whileTap={{ scale: 0.92 }}
-						className="absolute -right-3 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:border-primary/40 hover:text-primary"
+						className="absolute -right-3 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg bg-card text-muted-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:bg-accent/60 hover:text-primary"
 						title={labels.scrollRight}
 					>
 						<span className="icon-[mdi--chevron-right] h-4 w-4" />

@@ -3,6 +3,7 @@ import { cn } from "@astravia-org/ui";
 import { MarkdownHostProvider } from "../markdown/host";
 import type { MarkdownHost } from "../markdown/host";
 import { MarkdownImage } from "../markdown/MarkdownImage";
+import type { MarkdownImageLayout } from "../markdown/MarkdownImage";
 import { Fragment, memo, useEffect, useMemo, useState, type JSX, type MouseEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, Options as ReactMarkdownOptions } from "react-markdown";
@@ -18,7 +19,9 @@ import {
 import { useMarkdownDefinition } from "../markdown/definition";
 import { BuiltinCodeBlock, Formula } from "../markdown/builtin-renderers";
 import { splitMarkdownForProgressiveRender } from "../markdown/progressive-chunks";
-import { richRemarkPlugins } from "../markdown/rich-syntax";
+import { createRichRemarkPlugins, richRemarkPlugins } from "../markdown/rich-syntax";
+import rehypeRaw from "rehype-raw";
+import { sanitizeInlineHtml } from "../markdown/raw-html";
 import { SvgPreview } from "../markdown/SvgPreview";
 import { WebsiteIcon } from "../markdown/WebsiteIcon";
 import { defaultRichContentLabels } from "../markdown/rich-labels";
@@ -41,9 +44,29 @@ export interface MarkdownPreviewViewProps {
 	onOpenLocalFile?: (path: string) => void;
 	labels?: MarkdownLabels;
 	className?: string;
+	/**
+	 * Render inline HTML (`<p align="center">`, `<img>`, `<b>`, …) instead of dropping it.
+	 *
+	 * Off by default: text that arrives from a model or a marketplace listing is untrusted
+	 * and stays text-only. A preview of a document on disk opts in, because a README that
+	 * wraps its banner in `<p align="center">` is normal markup the author wrote themselves.
+	 * Everything passed through is filtered by `sanitizeInlineHtml` first.
+	 */
+	allowInlineHtml?: boolean;
+	/**
+	 * How images are sized.
+	 *
+	 * `inline` (default) caps an image at 384 px so one screenshot cannot take over a chat
+	 * message. `document` lets a figure fill the text column, and a row of figures inside one
+	 * paragraph share it; badges and icons keep their natural size. A file preview uses
+	 * `document`, which is why a README banner no longer floats in the middle of the pane.
+	 */
+	imageLayout?: MarkdownImageLayout;
 }
 
 const LINK_CLASS = "text-primary underline decoration-primary/30 hover:decoration-primary";
+/** A link that is just an image keeps its image's own shape: no underline, no colour. */
+const IMAGE_LINK_CLASS = "inline-flex align-middle";
 
 /** Mirrors the chat transcript's local-file badge, so a reference looks the same in both places. */
 const FILE_LINK_CLASS =
@@ -103,7 +126,16 @@ function Frontmatter({ entries }: { entries: FrontmatterEntry[] }): JSX.Element 
 }
 
 const EXTERNAL_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
+/** The part of a hast node the media-row check reads; react-markdown passes the full `Element`. */
+interface MediaNode {
+	type: string;
+	tagName?: string;
+	value?: string;
+	children?: MediaNode[];
+}
 const MARKDOWN_REMARK_PLUGINS = [remarkGfm, ...richRemarkPlugins];
+/** Same pipeline, but ordinary inline elements stay markup for the sanitizer instead of becoming source blocks. */
+const INLINE_HTML_REMARK_PLUGINS = [remarkGfm, ...createRichRemarkPlugins({ inlineHtml: true })];
 const DEFAULT_LABELS: MarkdownLabels = { copy: "Copy code", copied: "Copied" };
 
 function isExternalLink(href: string | undefined): href is string {
@@ -115,6 +147,47 @@ function isExternalLink(href: string | undefined): href is string {
 	}
 }
 
+/**
+ * A paragraph whose content is nothing but images (optionally each wrapped in a link).
+ *
+ * Those paragraphs become one flex row, so two screenshots side by side each take half the
+ * text column instead of keeping their natural size in the middle of a wide pane. A badge
+ * line matches the same shape: its images stay at natural size because they are small, but
+ * the line itself still centres like the author asked.
+ */
+function isMediaRow(node: unknown): boolean {
+	const children = (node as { children?: MediaNode[] } | undefined)?.children;
+	if (!children || children.length === 0) return false;
+	const meaningful = children.filter((child) => child.type !== "text" || (child.value ?? "").trim() !== "");
+	if (meaningful.length === 0) return false;
+	return meaningful.every((child) => {
+		if (child.type !== "element") return false;
+		const tag = (child.tagName ?? "").toLowerCase();
+		if (tag === "img") return true;
+		if (tag !== "a") return false;
+		return (child.children ?? []).some(
+			(nested) => nested.type === "element" && (nested.tagName ?? "").toLowerCase() === "img",
+		);
+	});
+}
+
+/** A link whose whole content is one image: a badge, a logo, a linked banner. */
+function isImageLink(node: unknown): boolean {
+	const children = (node as { children?: MediaNode[] } | undefined)?.children ?? [];
+	const meaningful = children.filter((child) => child.type !== "text" || (child.value ?? "").trim() !== "");
+	return (
+		meaningful.length > 0 &&
+		meaningful.every((child) => child.type === "element" && (child.tagName ?? "").toLowerCase() === "img")
+	);
+}
+
+/** `align="center"` arrives as `text-center` from the sanitizer; carry it onto the row. */
+function justifyFor(className: string | undefined): string | undefined {
+	if (/\btext-right\b/.test(className ?? "")) return "justify-end";
+	if (/\btext-center\b/.test(className ?? "")) return "justify-center";
+	return undefined;
+}
+
 export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 	content,
 	theme,
@@ -123,6 +196,8 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 	host,
 	onOpenLocalFile,
 	className,
+	allowInlineHtml = false,
+	imageLayout = "inline",
 }: MarkdownPreviewViewProps): JSX.Element {
 	const definition = useMarkdownDefinition();
 	const parsed = parseFrontmatter(content);
@@ -136,17 +211,50 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 		};
 
 		return {
-			h1: ({ children }) => (
-				<h1 className="mb-3 mt-4 text-[18px] font-bold leading-tight text-foreground">{children}</h1>
+			h1: ({ children, className }) => (
+				<h1 className={cn("mb-3 mt-4 text-[18px] font-bold leading-tight text-foreground", className)}>
+					{children}
+				</h1>
 			),
-			h2: ({ children }) => (
-				<h2 className="mb-2 mt-3.5 text-[16px] font-bold leading-tight text-foreground">{children}</h2>
+			h2: ({ children, className }) => (
+				<h2 className={cn("mb-2 mt-3.5 text-[16px] font-bold leading-tight text-foreground", className)}>
+					{children}
+				</h2>
 			),
-			h3: ({ children }) => (
-				<h3 className="mb-2 mt-3 text-[14px] font-semibold leading-tight text-foreground">{children}</h3>
+			h3: ({ children, className }) => (
+				<h3 className={cn("mb-2 mt-3 text-[14px] font-semibold leading-tight text-foreground", className)}>
+					{children}
+				</h3>
 			),
-			h4: ({ children }) => <h4 className="mb-1.5 mt-2.5 text-[13px] font-semibold text-foreground">{children}</h4>,
-			p: ({ children }) => <p className="my-1.5 text-[13px] leading-[1.6] text-foreground">{children}</p>,
+			h4: ({ children, className }) => (
+				<h4 className={cn("mb-1.5 mt-2.5 text-[13px] font-semibold text-foreground", className)}>{children}</h4>
+			),
+			h5: ({ children, className }) => (
+				<h5 className={cn("mb-1.5 mt-2 text-[12px] font-semibold text-foreground", className)}>{children}</h5>
+			),
+			h6: ({ children, className }) => (
+				<h6 className={cn("mb-1.5 mt-2 text-[12px] font-semibold text-muted-foreground", className)}>{children}</h6>
+			),
+			p: ({ children, className, node }) => {
+				const mediaRow = imageLayout === "document" && isMediaRow(node);
+				return (
+					<p
+						className={cn(
+							"my-1.5 text-[13px] leading-[1.6] text-foreground",
+								mediaRow && "flex flex-wrap items-center gap-3",
+							mediaRow && justifyFor(className),
+							className,
+						)}
+						{...(mediaRow ? { "data-md-media-row": "" } : {})}
+					>
+						{children}
+					</p>
+				);
+			},
+			div: ({ children, className }) => <div className={className}>{children}</div>,
+			figcaption: ({ children, className }) => (
+				<figcaption className={cn("mt-1 text-[12px] text-muted-foreground", className)}>{children}</figcaption>
+			),
 			ul: ({ children }) => (
 				<ul className="md-bullet-list my-1.5 text-[13px] leading-[1.6] text-foreground">{children}</ul>
 			),
@@ -156,7 +264,9 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 				</ol>
 			),
 			li: ({ children }) => <li>{children}</li>,
-			img: ({ src, alt, title }) => <MarkdownImage src={src} alt={alt} title={title} labels={labels} />,
+			img: ({ src, alt, title }) => (
+				<MarkdownImage src={src} alt={alt} title={title} labels={labels} layout={imageLayout} />
+			),
 			code: ({ className, children }) => {
 				const raw = String(children);
 				if (className?.includes("math-inline") || className?.includes("math-display")) {
@@ -186,14 +296,17 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 			th: ({ children, style }) => <MarkdownTableHeaderCell style={style}>{children}</MarkdownTableHeaderCell>,
 			td: ({ children, style }) => <MarkdownTableCell style={style}>{children}</MarkdownTableCell>,
 			hr: () => <hr className="my-3 border-border" />,
-			a: ({ href, children }) => {
+			a: ({ href, children, node }) => {
 				const target = resolveMarkdownLinkTarget(href);
+				// A badge link is furniture on the line, not a sentence: no leading icon, no
+				// underline, and the image inside it stays inline with its siblings.
+				const imageLink = isImageLink(node);
 				if (target.kind === "file") {
 					return (
 						<button
 							type="button"
 							title={target.path}
-							className={FILE_LINK_CLASS}
+							className={imageLink ? IMAGE_LINK_CLASS : FILE_LINK_CLASS}
 							onClick={() => onOpenLocalFile?.(target.path)}
 						>
 							{children}
@@ -204,12 +317,12 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 					return (
 						<a
 							href={target.url}
-							className={LINK_CLASS}
+							className={imageLink ? IMAGE_LINK_CLASS : LINK_CLASS}
 							target="_blank"
 							rel="noopener noreferrer"
 							onClick={(event) => handleLinkClick(event, target.url)}
 						>
-							{/^https?:\/\//i.test(target.url) && (
+							{!imageLink && /^https?:\/\//i.test(target.url) && (
 								<>
 									<WebsiteIcon href={target.url} />{" "}
 								</>
@@ -220,7 +333,7 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 				}
 				if (target.kind === "anchor") {
 					return (
-						<a href={target.href} className={LINK_CLASS}>
+						<a href={target.href} className={imageLink ? IMAGE_LINK_CLASS : LINK_CLASS}>
 							{children}
 						</a>
 					);
@@ -237,11 +350,21 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 			...definition.components,
 			...definition.elements,
 		};
-	}, [theme, onOpenExternal, onOpenLocalFile, definition, labels]);
+	}, [theme, onOpenExternal, onOpenLocalFile, definition, labels, imageLayout]);
 
 	const remarkPlugins = useMemo(
-		() => [...MARKDOWN_REMARK_PLUGINS, ...(definition.remarkPlugins ?? [])],
-		[definition.remarkPlugins],
+		() => [
+			...(allowInlineHtml ? INLINE_HTML_REMARK_PLUGINS : MARKDOWN_REMARK_PLUGINS),
+			...(definition.remarkPlugins ?? []),
+		],
+		[allowInlineHtml, definition.remarkPlugins],
+	);
+	const rehypePlugins = useMemo(
+		() => [
+			...(allowInlineHtml ? [rehypeRaw, sanitizeInlineHtml] : []),
+			...(definition.rehypePlugins ?? []),
+		],
+		[allowInlineHtml, definition.rehypePlugins],
 	);
 	const chunks = useMemo(() => splitMarkdownForProgressiveRender(body), [body]);
 	const mountedChunks = useProgressiveChunkCount(chunks.length);
@@ -255,7 +378,7 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 					<MarkdownChunk
 						markdown={chunk}
 						remarkPlugins={remarkPlugins}
-						rehypePlugins={definition.rehypePlugins}
+						rehypePlugins={rehypePlugins}
 						components={components}
 					/>
 				);

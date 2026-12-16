@@ -1,5 +1,6 @@
 import type { ResourceDiagnostic } from "../contracts/diagnostics.js";
 import type { ResourceAccessPort } from "../contracts/resource-access.js";
+import type { ResourceDiscoveryScope } from "../contracts/resource-source.js";
 
 export interface SkillFrontmatter {
 	name?: string;
@@ -45,9 +46,12 @@ export interface LoadSkillsFromDirOptions {
 export interface LoadSkillsOptions {
 	readonly resourceAccess: ResourceAccessPort;
 	readonly cwd: string;
+	readonly scope?: ResourceDiscoveryScope;
 	readonly agentDir?: string;
 	readonly skillPaths?: readonly string[];
 	readonly includeDefaults?: boolean;
 	readonly includeAgentSkills?: boolean;
+	/** Filter candidates before resolving collisions. */
+	readonly isSkillEnabled?: (skill: Skill) => boolean;
 	readonly signal?: AbortSignal;
 }

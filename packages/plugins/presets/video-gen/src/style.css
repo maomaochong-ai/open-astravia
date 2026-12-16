@@ -1,0 +1,90 @@
+/* 导入 theme 层 + utilities 层（不要 preflight，避免 reset 污染宿主全局）。 */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@plugin "@iconify/tailwind4";
+
+/* 生成中骨架：与图片卡片一致的流动色块语言，使用独立的 videogen 前缀。 */
+@keyframes videogen-blob-drift {
+	0% {
+		transform: translate(0%, 0%) scale(1);
+	}
+	25% {
+		transform: translate(22%, -16%) scale(1.22);
+	}
+	50% {
+		transform: translate(-14%, 20%) scale(0.82);
+	}
+	75% {
+		transform: translate(16%, 14%) scale(1.12);
+	}
+	100% {
+		transform: translate(-20%, -10%) scale(0.94);
+	}
+}
+
+.videogen-blob-ripple {
+	animation-name: videogen-blob-drift;
+	animation-timing-function: ease-in-out;
+	animation-iteration-count: infinite;
+	animation-direction: alternate;
+	will-change: transform;
+}
+
+@keyframes videogen-blob-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.videogen-blob-spin {
+	animation: videogen-blob-spin 36s linear infinite;
+	will-change: transform;
+}
+
+@keyframes videogen-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+		transform: scale(0.94);
+	}
+	50% {
+		opacity: 0.7;
+		transform: scale(1.04);
+	}
+}
+
+.videogen-pulse {
+	animation: videogen-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes videogen-fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.videogen-fade-in {
+	animation: videogen-fade-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 横向版本 swiper：隐藏滚动条，靠左右箭头/滚动翻看 */
+.videogen-swiper {
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+.videogen-swiper::-webkit-scrollbar {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.videogen-blob-ripple,
+	.videogen-blob-spin {
+		animation: none;
+	}
+}

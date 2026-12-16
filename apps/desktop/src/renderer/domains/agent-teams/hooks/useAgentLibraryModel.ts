@@ -12,7 +12,7 @@ export interface AgentLibraryCopy {
 	readonly defaultDescription: string;
 }
 
-/** 智能体库的增删改查；团队编队由 `useTeamRosterModel` 负责，两者共用同一份文档状态。 */
+/** 专家库的增删改查；团队编队由 `useTeamRosterModel` 负责，两者共用同一份文档状态。 */
 export function useAgentLibraryModel(resources: AgentTeamResources, copy: AgentLibraryCopy) {
 	const { document, setDocument, blueprints, setError } = resources;
 

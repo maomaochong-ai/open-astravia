@@ -31,6 +31,7 @@ export const DEFAULT_GAP = 80;
 
 function median(values: readonly number[]): number | null {
 	if (values.length === 0) return null;
+	if (values.length === 1) return values[0];
 	const sorted = [...values].sort((a, b) => a - b);
 	const middle = Math.floor(sorted.length / 2);
 	return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
@@ -43,12 +44,14 @@ function median(values: readonly number[]): number | null {
  * 高、一个 812 高），用中心点或底边都会把它们判成两行。
  */
 function clusterRows(items: readonly ArrangeItem[]): ArrangeItem[][] {
+	if (items.length === 0) return [];
 	const sorted = [...items].sort((a, b) => (a.y === b.y ? a.x - b.x : a.y - b.y));
 	const rows: ArrangeItem[][] = [];
 	let current: ArrangeItem[] = [];
 	let anchorY = 0;
 	let anchorHeight = 0;
-	for (const item of sorted) {
+	for (let i = 0; i < sorted.length; i += 1) {
+		const item = sorted[i];
 		if (current.length === 0) {
 			current = [item];
 			anchorY = item.y;
@@ -58,46 +61,52 @@ function clusterRows(items: readonly ArrangeItem[]): ArrangeItem[][] {
 		const tolerance = Math.min(anchorHeight, item.height) / 2;
 		if (Math.abs(item.y - anchorY) <= tolerance) current.push(item);
 		else {
+			current.sort((a, b) => a.x - b.x);
 			rows.push(current);
 			current = [item];
 			anchorY = item.y;
 			anchorHeight = item.height;
 		}
 	}
-	if (current.length > 0) rows.push(current);
-	return rows.map((row) => [...row].sort((a, b) => a.x - b.x));
+	if (current.length > 0) {
+		current.sort((a, b) => a.x - b.x);
+		rows.push(current);
+	}
+	return rows;
 }
 
 /** 从当前摆放反推网格。items 少于 2 个时列数为 items 长度，间距取默认值。 */
 export function inferGrid(items: readonly ArrangeItem[]): GridSpec {
 	const rows = clusterRows(items);
-	const order = rows.flat().map((item) => item.id);
-	const columns = Math.max(1, ...rows.map((row) => row.length));
-
+	const order: string[] = [];
 	const horizontal: number[] = [];
-	for (const row of rows) {
-		for (let index = 1; index < row.length; index += 1) {
-			horizontal.push(row[index].x - (row[index - 1].x + row[index - 1].width));
-		}
-	}
 	const vertical: number[] = [];
-	for (let index = 1; index < rows.length; index += 1) {
-		const previousBottom = Math.max(...rows[index - 1].map((item) => item.y + item.height));
-		const currentTop = Math.min(...rows[index].map((item) => item.y));
-		vertical.push(currentTop - previousBottom);
+	let columns = 1;
+	let previousBottom = 0;
+
+	for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+		const row = rows[rowIndex];
+		if (row.length > columns) columns = row.length;
+		let rowTop = Number.POSITIVE_INFINITY;
+		let rowBottom = Number.NEGATIVE_INFINITY;
+		for (let i = 0; i < row.length; i += 1) {
+			const item = row[i];
+			order.push(item.id);
+			if (i > 0) horizontal.push(item.x - (row[i - 1].x + row[i - 1].width));
+			if (item.y < rowTop) rowTop = item.y;
+			const bottom = item.y + item.height;
+			if (bottom > rowBottom) rowBottom = bottom;
+		}
+		if (rowIndex > 0) vertical.push(rowTop - previousBottom);
+		previousBottom = rowBottom;
 	}
 
 	// 中位数为负说明现在是重叠着的，重排时按 0 处理（贴在一起），别把负间距传下去。
 	// 只有一行时垂直间距没有样本，拿水平间距顶上，比硬塞默认值更贴近现场。
-	const gapX = Math.max(0, Math.round(median(horizontal) ?? DEFAULT_GAP));
-	const gapY = Math.max(0, Math.round(median(vertical) ?? median(horizontal) ?? DEFAULT_GAP));
+	const medianX = median(horizontal);
+	const gapX = Math.max(0, Math.round(medianX ?? DEFAULT_GAP));
+	const gapY = Math.max(0, Math.round(median(vertical) ?? medianX ?? DEFAULT_GAP));
 	return { order, columns, gapX, gapY };
-}
-
-function chunk<T>(list: readonly T[], size: number): T[][] {
-	const rows: T[][] = [];
-	for (let index = 0; index < list.length; index += size) rows.push(list.slice(index, index + size));
-	return rows;
 }
 
 /**
@@ -108,32 +117,39 @@ function chunk<T>(list: readonly T[], size: number): T[][] {
  * 起点固定为原包围盒的左上角——整理不该把整块选区挪走。
  */
 export function layoutGrid(items: readonly ArrangeItem[], spec: GridSpec, origin: Placement): Map<string, Placement> {
-	const byId = new Map(items.map((item) => [item.id, item]));
-	const rows = chunk(
-		spec.order.filter((id) => byId.has(id)),
-		Math.max(1, spec.columns),
-	);
+	const byId = new Map<string, ArrangeItem>();
+	for (let i = 0; i < items.length; i += 1) byId.set(items[i].id, items[i]);
+
+	const cols = Math.max(1, spec.columns);
+	const ordered: ArrangeItem[] = [];
 	const columnWidths: number[] = [];
 	const rowHeights: number[] = [];
-	rows.forEach((row, rowIndex) => {
-		row.forEach((id, columnIndex) => {
-			const item = byId.get(id);
-			if (!item) return;
-			columnWidths[columnIndex] = Math.max(columnWidths[columnIndex] ?? 0, item.width);
-			rowHeights[rowIndex] = Math.max(rowHeights[rowIndex] ?? 0, item.height);
-		});
-	});
+
+	for (let i = 0; i < spec.order.length; i += 1) {
+		const item = byId.get(spec.order[i]);
+		if (!item) continue;
+		const slot = ordered.length;
+		ordered.push(item);
+		const rowIndex = Math.floor(slot / cols);
+		const colIndex = slot % cols;
+		const prevWidth = columnWidths[colIndex] ?? 0;
+		if (item.width > prevWidth) columnWidths[colIndex] = item.width;
+		const prevHeight = rowHeights[rowIndex] ?? 0;
+		if (item.height > prevHeight) rowHeights[rowIndex] = item.height;
+	}
 
 	const placements = new Map<string, Placement>();
 	let y = origin.y;
-	rows.forEach((row, rowIndex) => {
-		let x = origin.x;
-		row.forEach((id, columnIndex) => {
-			placements.set(id, { x: Math.round(x), y: Math.round(y) });
-			x += (columnWidths[columnIndex] ?? 0) + spec.gapX;
-		});
-		y += (rowHeights[rowIndex] ?? 0) + spec.gapY;
-	});
+	let x = origin.x;
+	for (let slot = 0; slot < ordered.length; slot += 1) {
+		const colIndex = slot % cols;
+		if (colIndex === 0 && slot > 0) {
+			y += (rowHeights[Math.floor(slot / cols) - 1] ?? 0) + spec.gapY;
+			x = origin.x;
+		}
+		placements.set(ordered[slot].id, { x: Math.round(x), y: Math.round(y) });
+		x += (columnWidths[colIndex] ?? 0) + spec.gapX;
+	}
 	return placements;
 }
 
@@ -158,34 +174,72 @@ export interface GapBand {
  * 宽度，否则贴在一起的两列就再也拉不开了。
  */
 export function gapBands(items: readonly ArrangeItem[]): GapBand[] {
-	const rows = clusterRows(items);
 	if (items.length < 2) return [];
-	const left = Math.min(...items.map((item) => item.x));
-	const right = Math.max(...items.map((item) => item.x + item.width));
-	const top = Math.min(...items.map((item) => item.y));
-	const bottom = Math.max(...items.map((item) => item.y + item.height));
+	const rows = clusterRows(items);
+	let left = Number.POSITIVE_INFINITY;
+	let right = Number.NEGATIVE_INFINITY;
+	let top = Number.POSITIVE_INFINITY;
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < items.length; i += 1) {
+		const item = items[i];
+		if (item.x < left) left = item.x;
+		const itemRight = item.x + item.width;
+		if (itemRight > right) right = itemRight;
+		if (item.y < top) top = item.y;
+		const itemBottom = item.y + item.height;
+		if (itemBottom > bottom) bottom = itemBottom;
+	}
 
 	const bands: GapBand[] = [];
-	const columns = Math.max(...rows.map((row) => row.length));
+	let columns = 0;
+	for (let r = 0; r < rows.length; r += 1) {
+		if (rows[r].length > columns) columns = rows[r].length;
+	}
 	for (let index = 1; index < columns; index += 1) {
-		const before = rows.map((row) => row[index - 1]).filter(Boolean);
-		const after = rows.map((row) => row[index]).filter(Boolean);
-		if (before.length === 0 || after.length === 0) continue;
+		let maxBeforeRight = Number.NEGATIVE_INFINITY;
+		let minAfterLeft = Number.POSITIVE_INFINITY;
+		let hasBefore = false;
+		let hasAfter = false;
+		for (let r = 0; r < rows.length; r += 1) {
+			const prev = rows[r][index - 1];
+			if (prev) {
+				hasBefore = true;
+				const edge = prev.x + prev.width;
+				if (edge > maxBeforeRight) maxBeforeRight = edge;
+			}
+			const next = rows[r][index];
+			if (next) {
+				hasAfter = true;
+				if (next.x < minAfterLeft) minAfterLeft = next.x;
+			}
+		}
+		if (!hasBefore || !hasAfter) continue;
 		bands.push({
 			axis: "x",
 			index,
-			from: Math.max(...before.map((item) => item.x + item.width)),
-			to: Math.min(...after.map((item) => item.x)),
+			from: maxBeforeRight,
+			to: minAfterLeft,
 			crossFrom: top,
 			crossTo: bottom,
 		});
 	}
 	for (let index = 1; index < rows.length; index += 1) {
+		const prevRow = rows[index - 1];
+		const currRow = rows[index];
+		let prevBottom = Number.NEGATIVE_INFINITY;
+		for (let i = 0; i < prevRow.length; i += 1) {
+			const edge = prevRow[i].y + prevRow[i].height;
+			if (edge > prevBottom) prevBottom = edge;
+		}
+		let currTop = Number.POSITIVE_INFINITY;
+		for (let i = 0; i < currRow.length; i += 1) {
+			if (currRow[i].y < currTop) currTop = currRow[i].y;
+		}
 		bands.push({
 			axis: "y",
 			index,
-			from: Math.max(...rows[index - 1].map((item) => item.y + item.height)),
-			to: Math.min(...rows[index].map((item) => item.y)),
+			from: prevBottom,
+			to: currTop,
 			crossFrom: left,
 			crossTo: right,
 		});

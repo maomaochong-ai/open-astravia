@@ -21,6 +21,7 @@ function pluginAbility(overrides: Partial<PluginAbility> = {}): PluginAbility {
 		installed: true,
 		busy: false,
 		permissions: ["workspace.read"],
+		commands: [],
 		...overrides,
 	} as unknown as PluginAbility;
 }
@@ -46,6 +47,18 @@ describe("PluginAbilityHeaderActions", () => {
 		]);
 		await userEvent.click(buttons[0]!);
 		expect(onReload).toHaveBeenCalledOnce();
+	});
+
+	it("offers permission settings from the header when only runnable commands are declared", () => {
+		render(
+			<PluginAbilityHeaderActions
+				item={pluginAbility({ installed: false, permissions: [], commands: ["git"] })}
+				onReload={vi.fn()}
+				onOpenPermissions={vi.fn()}
+			/>,
+		);
+
+		expect(screen.getByRole("button", { name: "permission.page.open" })).toBeTruthy();
 	});
 
 	it("announces the active reload instead of leaving a disabled button without feedback", () => {

@@ -45,6 +45,7 @@ describe("CompactionBlockView 摘要标题", () => {
 	// 不允许把它换成「跑字完再翻译」的视觉跳变。
 	it("流式期间同样按当前语言渲染小节标题", () => {
 		const container = renderBlock("running");
+		fireEvent.click(screen.getByRole("button"));
 		const text = container.querySelector("[data-compaction-summary]")?.textContent ?? "";
 		// 流式与落定必须结果一致：性能靠纯函数里的单次扫描短路，
 		// 不能靠「跑字完再翻译」换来标题跳变。

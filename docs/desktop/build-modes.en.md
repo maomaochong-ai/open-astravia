@@ -38,7 +38,7 @@ marketplace. See [GitHub marketplace format](../open-marketplace.md) for source 
 
 ## Building the open-source edition
 
-Windows, macOS, and Linux use the same entry point. It selects the host platform, disables cloud, and uses updates from the `maomaochong-ai/open-astravia` GitHub Releases page. GitHub ability sources come only from environment configuration, not script defaults.
+Windows, macOS, and Linux use the same entry point. It selects the host platform, disables cloud, and takes updates from the `https://dl.astravia.dev/app` channel manifests (installers and `latest*.yml` live in the same R2 directory, so the client never talks to GitHub). GitHub ability sources come only from environment configuration, not script defaults.
 
 ```bash
 cd apps/desktop
@@ -51,12 +51,20 @@ To create an unpacked directory for verification:
 bun run dist:opensource -- --target dir
 ```
 
-Forks can override GitHub and marketplace coordinates in `apps/desktop/.env.opensource`:
+Forks can override the update source and marketplace coordinates in `apps/desktop/.env.opensource`; the edition (`ASTRAVIA_BUILD_ENV`) cannot be overridden:
 
 ```bash
+# Points the built app at the public R2 channel by default; swap in your own static host or CDN root
+ASTRAVIA_UPDATE_URL=https://updates.example.com/app
+ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
+```
+
+If you publish installers to your own GitHub Releases instead, switch the provider to `github` and supply the repository coordinates (that layout has no stable channel directory, so it must be set explicitly rather than inheriting the official R2 channel):
+
+```bash
+ASTRAVIA_UPDATE_PROVIDER=github
 ASTRAVIA_UPDATE_GITHUB_OWNER=your-org
 ASTRAVIA_UPDATE_GITHUB_REPO=your-fork
-ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY=your-org/your-marketplace
 ```
 
 Open-source builds reject `ASTRAVIA_SERVER_URL` and `ASTRAVIA_SITE_URL`: login, the official marketplace, and the remote model catalog are absent from the bundle.
@@ -156,8 +164,8 @@ ASTRAVIA_UPDATE_URL=https://releases.astravia.dev/desktop/test
 
 | Variable | Description |
 | --- | --- |
-| `ASTRAVIA_UPDATE_PROVIDER` | Commercial requires `generic` (the default); open-source requires `github` |
-| `ASTRAVIA_UPDATE_URL` | For `generic`: R2, self-hosted object storage, or any static HTTP/CDN root |
+| `ASTRAVIA_UPDATE_PROVIDER` | `generic` (the default); commercial builds must be `generic`. Open-source builds default to `generic` pointing at R2, and may opt into `github` |
+| `ASTRAVIA_UPDATE_URL` | For `generic`: R2, self-hosted object storage, or any static HTTP/CDN root; open-source builds default to `https://dl.astravia.dev/app` |
 | `ASTRAVIA_UPDATE_GITHUB_OWNER` · `ASTRAVIA_UPDATE_GITHUB_REPO` | For `github` |
 | `ASTRAVIA_R2_BUCKET` · `ASTRAVIA_R2_PREFIX` | R2 upload target, used only by `publish:updates:r2` |
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAstraviaHomePath } from "@astravia/action-rpc";
+import { getAgentDir } from "@astravia/coding-agent/config";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import type {
 	ModelConfigSnapshot,
@@ -27,6 +27,8 @@ export interface ProviderConfig {
 	api?: string;
 	headers?: Record<string, string>;
 	authHeader?: boolean;
+	/** "external"：请求链路上的网关自行控制上下文长度，宿主不做自动压缩。 */
+	contextManagement?: "external";
 	displayName?: string;
 	/**
 	 * "template" = 由预设服务商采纳而来;"magpie" = 由 Magpie 在其 Agents 页写入并负责还原,
@@ -53,6 +55,7 @@ export interface ModelDefinition {
 	modelId?: string;
 	name?: string;
 	api?: string;
+	baseUrl?: string;
 	reasoning?: boolean;
 	reasoningLevels?: string[];
 	defaultReasoningLevel?: string;
@@ -73,7 +76,12 @@ export interface ModelSettingsServiceOptions {
 	readonly onConfigChanged?: (providerIds: readonly string[]) => void;
 }
 
-export const MODELS_CONFIG_PATH = join(getAstraviaHomePath(), "agent", "models.json");
+/** 与运行时模型注册表共用同一路径解析（尊重 ASTRAVIA_CODING_AGENT_DIR / ASTRAVIA_HOME）。 */
+export function getModelsConfigPath(): string {
+	return join(getAgentDir(), "models.json");
+}
+
+export const MODELS_CONFIG_PATH = getModelsConfigPath();
 const DEFAULT_MODELS_CONFIG: ModelsConfig = { providers: {} };
 export const MASKED_MODEL_API_KEY = "***";
 
@@ -95,7 +103,7 @@ export function readModelsConfigSync(): ModelsConfig {
 export function readModelsConfigFileSync(): ModelsConfig | null {
 	let raw: string;
 	try {
-		raw = readFileSync(MODELS_CONFIG_PATH, "utf8");
+		raw = readFileSync(getModelsConfigPath(), "utf8");
 	} catch {
 		return { providers: {} };
 	}
@@ -119,7 +127,7 @@ export async function readModelsConfig(): Promise<ModelsConfig> {
 }
 
 export async function writeModelsConfig(config: ModelsConfig): Promise<void> {
-	atomicWriteJSON(MODELS_CONFIG_PATH, stripLegacyPeripheralFields(config));
+	atomicWriteJSON(getModelsConfigPath(), stripLegacyPeripheralFields(config));
 }
 
 function maskSecret(value: string | undefined): string | undefined {
@@ -147,6 +155,7 @@ function copyModel(model: ModelDefinition): ModelDefinitionDetail {
 		...(model.modelId === undefined ? {} : { modelId: model.modelId }),
 		...(model.name === undefined ? {} : { name: model.name }),
 		...(model.api === undefined ? {} : { api: model.api }),
+		...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
 		...(model.reasoning === undefined ? {} : { reasoning: model.reasoning }),
 		...(model.reasoningLevels === undefined ? {} : { reasoningLevels: [...model.reasoningLevels] }),
 		...(model.defaultReasoningLevel === undefined ? {} : { defaultReasoningLevel: model.defaultReasoningLevel }),
@@ -166,6 +175,7 @@ function redactProvider(provider: ProviderConfig): ModelProviderConfigSnapshot {
 		...(provider.api === undefined ? {} : { api: provider.api }),
 		...(provider.displayName === undefined ? {} : { displayName: provider.displayName }),
 		...(provider.authHeader === undefined ? {} : { authHeader: provider.authHeader }),
+		...(provider.contextManagement === undefined ? {} : { contextManagement: provider.contextManagement }),
 		...(provider.useProxy === undefined ? {} : { useProxy: provider.useProxy }),
 		...(provider.disabled === undefined ? {} : { disabled: provider.disabled }),
 		...(headers === undefined ? {} : { headers }),
@@ -361,6 +371,7 @@ export class ModelSettingsService {
 			if (data.api !== undefined) next.api = data.api;
 			if (data.displayName !== undefined) next.displayName = data.displayName;
 			if (data.authHeader !== undefined) next.authHeader = data.authHeader;
+			if (data.contextManagement !== undefined) next.contextManagement = data.contextManagement;
 			if (data.useProxy !== undefined) next.useProxy = data.useProxy;
 			if (data.headers !== undefined) next.headers = { ...data.headers };
 			if (data.models !== undefined) next.models = data.models.map((model) => ({ ...model }));
@@ -404,6 +415,7 @@ export class ModelSettingsService {
 					...(data.api === undefined ? {} : { api: data.api }),
 					...(data.displayName === undefined ? {} : { displayName: data.displayName }),
 					...(data.authHeader === undefined ? {} : { authHeader: data.authHeader }),
+					...(data.contextManagement === undefined ? {} : { contextManagement: data.contextManagement }),
 					...(data.headers === undefined ? {} : { headers: { ...data.headers } }),
 					...(data.models === undefined ? {} : { models: data.models.map((model) => ({ ...model })) }),
 				};

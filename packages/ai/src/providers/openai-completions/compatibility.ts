@@ -1,4 +1,5 @@
 import type { Model, OpenAICompletionsCompat } from "../../types.js";
+import { isOpenCodeModel } from "../opencode-headers.js";
 
 export function resolveOpenAICompletionsCompat(model: Model<"openai-completions">): Required<OpenAICompletionsCompat> {
 	const detected = detectCompat(model);
@@ -37,8 +38,7 @@ function detectCompat(model: Model<"openai-completions">): Required<OpenAIComple
 		baseUrl.includes("chutes.ai") ||
 		baseUrl.includes("deepseek.com") ||
 		isZai ||
-		provider === "opencode" ||
-		baseUrl.includes("opencode.ai");
+		isOpenCodeModel(model);
 	const useMaxTokens = provider === "mistral" || baseUrl.includes("mistral.ai") || baseUrl.includes("chutes.ai");
 	const isGrok = provider === "xai" || baseUrl.includes("api.x.ai");
 	const isMistral = provider === "mistral" || baseUrl.includes("mistral.ai");

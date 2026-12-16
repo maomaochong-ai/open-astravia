@@ -53,6 +53,8 @@ export interface ConversationCapabilities {
 	 * network dropped mid-reply. Absent when the feed cannot write (read-only snapshots).
 	 */
 	readonly resumeInterruptedTurn?: () => void;
+	/** Retry the failed Turn behind the tail error card, e.g. after a model provider error. */
+	readonly retryFailedTurn?: () => void;
 	/** Runtime whose subagent observations belong to this conversation. */
 	readonly subagentRuntimeId?: string;
 }

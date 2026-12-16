@@ -1,7 +1,7 @@
 /**
  * 这份设计的 iOS 状态栏设置。
  *
- * 为什么存进 manifest 而不是只写在提示词里：「用户说不要状态栏」是 astravia-design_create 那一刻
+ * 为什么存进 manifest 而不是只写在提示词里：「用户说不要状态栏」是 astravia_design_create 那一刻
  * 最清楚的信息，之后每加一个页面都要沿用，而对话一长它就没有地方记着了（同 defaultFrameSize
  * 的处境，见 frame-size.ts）。取值就是 `@astravia/ios` 的变体，再加一个 `none`。
  */
@@ -24,7 +24,7 @@ export function resolveStatusBar(input: { product?: unknown; statusBar?: unknown
 	return input.product === "mobile" ? DEFAULT_STATUS_BAR : null;
 }
 
-/** astravia-design_create 结果里的那句话：每个手机画框怎么写状态栏。`none` 则明确告诉 agent 不要画。 */
+/** astravia_design_create 结果里的那句话：每个手机画框怎么写状态栏。`none` 则明确告诉 agent 不要画。 */
 export function statusBarNote(setting: StatusBarSetting): string {
 	if (setting === "none") {
 		return " This design has NO status bar (the user did not want one): do not draw one, and do not reserve space for it.";

@@ -31,7 +31,7 @@ describe("AgentSettingsService", () => {
 		});
 	});
 
-	it("atomically merges a partial update without dropping adjacent config", async () => {
+	it("atomically merges a partial update without dropping adjacent config and keeps astraviaCli always enabled", async () => {
 		const updateConfig = vi.fn(async (update: (current: DesktopConfig) => DesktopConfig | Promise<DesktopConfig>) =>
 			update(createConfig()),
 		);
@@ -40,14 +40,14 @@ describe("AgentSettingsService", () => {
 			updateConfig,
 		});
 
-		await expect(service.setExperimental({ promptPrediction: true })).resolves.toEqual({
-			astraviaCli: false,
+		await expect(service.setExperimental({ promptPrediction: true, astraviaCli: false })).resolves.toEqual({
+			astraviaCli: true,
 			promptPrediction: true,
 			agentSkills: true,
 		});
 		expect(await updateConfig.mock.results[0]?.value).toEqual({
 			...createConfig(),
-			experimental: { astraviaCli: false, promptPrediction: true, agentSkills: true },
+			experimental: { astraviaCli: true, promptPrediction: true, agentSkills: true },
 		});
 	});
 
@@ -108,6 +108,40 @@ describe("AgentSettingsService", () => {
 		).resolves.toEqual({
 			textToImageProviderId: "cpa:images",
 			textToImageModelId: "antigravity/gemini-image",
+		});
+	});
+
+	it("merges, clears and resets stale video generation routes", async () => {
+		let current: DesktopConfig = {
+			...createConfig(),
+			videoGeneration: { textToVideoProviderId: "custom-video:one", textToVideoModelId: "seedance" },
+		};
+		const service = new AgentSettingsService({
+			readConfig: async () => current,
+			updateConfig: async (update) => {
+				current = await update(current);
+				return current;
+			},
+		});
+
+		await expect(service.getVideoGeneration()).resolves.toEqual({
+			textToVideoProviderId: "custom-video:one",
+			textToVideoModelId: "seedance",
+		});
+		await expect(
+			service.setVideoGeneration({ imageToVideoProviderId: "custom-video:two", imageToVideoModelId: "hailuo" }),
+		).resolves.toEqual({
+			textToVideoProviderId: "custom-video:one",
+			textToVideoModelId: "seedance",
+			imageToVideoProviderId: "custom-video:two",
+			imageToVideoModelId: "hailuo",
+		});
+		await expect(service.setVideoGeneration({ textToVideoProviderId: null })).resolves.toEqual({
+			imageToVideoProviderId: "custom-video:two",
+			imageToVideoModelId: "hailuo",
+		});
+		await expect(service.setVideoGeneration({ imageToVideoProviderId: "custom-video:three" })).resolves.toEqual({
+			imageToVideoProviderId: "custom-video:three",
 		});
 	});
 });

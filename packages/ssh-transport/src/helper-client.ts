@@ -113,9 +113,15 @@ export class SshHelperClient {
 		return () => this.closeListeners.delete(listener);
 	}
 
-	/** 关掉 stdin 让 helper 收尾退出。它托管的后台任务不受影响——那正是它存在的意义。 */
-	close(): void {
-		this.channel.end();
+	/**
+	 * 关掉 helper 连接。
+	 *
+	 * 默认关掉 stdin 让 helper 礼貌收尾退出；退出应用时传入 `kill: true` 直接结束本地
+	 * ssh 进程，避免网络缓慢或断开时拖慢退出。远端已脱离会话的后台任务不受影响。
+	 */
+	close(options?: { readonly kill?: boolean }): void {
+		if (options?.kill === true) this.channel.kill();
+		else this.channel.end();
 		this.fail(new SshHelperClosedError("The remote helper connection was closed."));
 	}
 

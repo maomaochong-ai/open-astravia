@@ -56,6 +56,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 					activeTeamSessionId={model.activeTeamSessionId}
 					defaultConversationFilter={model.defaultConversationFilter}
 					listClassName={props.defaultSessionListClassName}
+					projectOrigins={model.defaultProjectOrigins}
 					project={model.defaultProject}
 					scrollParent={scrollEl}
 					sessionsCwd={model.defaultSessionsCwd}

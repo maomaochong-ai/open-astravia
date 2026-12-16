@@ -16,10 +16,11 @@ import {
 } from "@shared/store/atoms";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
 import {
-	getQueueForSession,
+	getCombinedQueueForSession,
 	isQueuePausedForSession,
 	messageQueueBySessionAtom,
 	messageQueuePausedBySessionAtom,
+	stashedRecalledBySessionAtom,
 } from "@shared/store/message-queue-atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
@@ -109,9 +110,13 @@ export function useInputBarInteractionSource(runtimeId?: string | readonly strin
 
 export function useInputBarQueueSource(runtimeId?: string) {
 	const queueMap = useAtomValue(messageQueueBySessionAtom);
+	const stashedMap = useAtomValue(stashedRecalledBySessionAtom);
 	const pausedMap = useAtomValue(messageQueuePausedBySessionAtom);
 	return {
-		items: useMemo(() => getQueueForSession(queueMap, runtimeId ?? null), [queueMap, runtimeId]),
+		items: useMemo(
+			() => getCombinedQueueForSession(queueMap, stashedMap, runtimeId ?? null),
+			[queueMap, runtimeId, stashedMap],
+		),
 		paused: isQueuePausedForSession(pausedMap, runtimeId ?? null),
 	};
 }

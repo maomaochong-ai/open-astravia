@@ -1,5 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { CornerDensity } from "./responsive";
 import { ExportMenu, type MaterialAction, type MaterialProgress } from "./ExportMenu";
 
@@ -70,7 +70,7 @@ function Action({
  * 不放进 ControlBar：那一排是「用什么工具画」（选择、拖手、画框、备注、缩放；备注显隐开关也在那里），
  * 这些不是画布工具，混进去还会让本来就长的 dock 再长一截。
  */
-export function CanvasCornerActions({
+export const CanvasCornerActions = memo(function CanvasCornerActions({
 	offsetTop,
 	historyOpen,
 	onExport,
@@ -103,4 +103,4 @@ export function CanvasCornerActions({
 			{trailing}
 		</div>
 	);
-}
+});

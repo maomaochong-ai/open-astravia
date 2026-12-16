@@ -9,6 +9,7 @@ import {
 	createAssistantMessage,
 	getAIErrorDetails,
 	isAIError,
+	toProtocolAssistantMessage,
 } from "../protocol/index.js";
 import type { ModelCapabilities } from "../protocol/model-capabilities.js";
 import type { Model, SimpleStreamOptions, StreamOptions } from "../types.js";
@@ -43,10 +44,11 @@ export function failLanguageModelStream<TApi extends Api>(
 	message?: AssistantMessage,
 ): void {
 	const failure = isAIError(error) ? getAIErrorDetails(error) : undefined;
-	const terminalMessage = message
+	const partial = message ? toProtocolAssistantMessage(message) : undefined;
+	const terminalMessage = partial
 		? failure === undefined
-			? message
-			: { ...message, failure }
+			? partial
+			: { ...partial, failure }
 		: createCompatibilityErrorMessage(model, error, reason);
 	stream.push({
 		type: "error",
@@ -115,6 +117,12 @@ export function normalizeLanguageModelGenerateResponse<TApi extends Api>(
 export interface LanguageModelAdapter<TApi extends Api = Api, TOptions extends StreamOptions = StreamOptions> {
 	readonly api: TApi;
 	readonly capabilities?: Partial<ModelCapabilities>;
+	/**
+	 * The adapter sends every request to `Model.gatewayUrl` when the model sets one. An adapter that
+	 * builds its endpoint from `baseUrl` alone must leave this unset: a host that put a gateway in front
+	 * of such a model would believe requests pass through it while they still go straight to the provider.
+	 */
+	readonly honorsGatewayUrl?: boolean;
 	stream(request: ModelCallRequest<TApi, TOptions>): Promise<ModelStreamResponse>;
 	streamSimple?(request: ModelCallRequest<TApi, SimpleStreamOptions>): Promise<ModelStreamResponse>;
 	/** Optional non-streaming entry point for providers that expose a native generate API. */
@@ -124,6 +132,7 @@ export interface LanguageModelAdapter<TApi extends Api = Api, TOptions extends S
 export interface RegisteredLanguageModelAdapter {
 	readonly api: Api;
 	readonly capabilities?: Partial<ModelCapabilities>;
+	readonly honorsGatewayUrl?: boolean;
 	stream(request: ModelCallRequest): Promise<ModelStreamResponse>;
 	streamSimple?(request: ModelCallRequest): Promise<ModelStreamResponse>;
 	generate?(request: ModelCallRequest): Promise<ModelGenerateResponse>;

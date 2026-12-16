@@ -56,6 +56,7 @@ import {
 	type PluginAppActionHandlerEntry,
 } from "./plugin-host-bridge-runtime-state.js";
 import { installPluginLogSink } from "./plugin-log-sink.js";
+import { pluginSendMessageRef } from "./plugin-send-message-ref.js";
 
 const store = getDefaultStore();
 const runtimeState = getPluginHostBridgeRuntimeState();
@@ -151,7 +152,7 @@ function snapshot(): ConversationState {
 /**
  * 广播一次 turn-start。
  *
- * 单智能体会话的轮次事件从 `session.subscribe` 翻译而来；团队会话没有插件能订阅的单一
+ * 单专家会话的轮次事件从 `session.subscribe` 翻译而来；团队会话没有插件能订阅的单一
  * runtime（成员各有各的），所以由团队侧在用户按下发送的那一刻直接广播。插件那边只关心
  * 「这一轮开始了」，来源是订阅还是宿主直报并不影响语义。
  */
@@ -342,7 +343,8 @@ function startHookRequestListener(): void {
 			});
 			return;
 		}
-		void Promise.resolve(
+		// 包进 async 函数：handler 同步抛错也要回报给主进程，否则对方只能等到超时。
+		void (async () =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
@@ -352,8 +354,7 @@ function startHookRequestListener(): void {
 				session: request.session as Parameters<typeof entry.handler>[0]["session"],
 				event: request.event,
 				host: entry.api,
-			}),
-		).then(
+			}))().then(
 			(value) =>
 				window.astravia.plugins.respondAgentHook(request.requestId, {
 					value,
@@ -754,8 +755,7 @@ export function registerPluginOcrProviderHandler(options: {
 
 // ─── Conversation actions ───
 
-/** Set by useSessionManager so sendPrompt reuses the full send path. */
-export const pluginSendMessageRef = runtimeState.sendMessageRef;
+export { pluginSendMessageRef };
 
 const conversation: PluginConversationApi = {
 	sendPrompt: async (text: string): Promise<SendPromptResult> => {

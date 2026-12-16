@@ -10,6 +10,7 @@ import type {
 	CodingAgentContextRuntimeOptions,
 } from "../../runtime-contracts/index.js";
 import type { CodingAgentCompactionEntry as CompactionEntry } from "../../sessions/index.js";
+import { runCompactionHook } from "./compaction-hook-limit.js";
 import { toCompactionSessionEntries } from "./conversation-compaction-projection.js";
 
 export interface CodingAgentCompactionCommitLifecycleOptions {
@@ -66,10 +67,13 @@ export class CodingAgentCompactionCommitLifecycle {
 	): Promise<ContextCompactionFinalizationResult> {
 		try {
 			await this.notifyExtensionCommitted(record, document, extensionRuntime, allowRemappedFirstKept);
-			const outcome = await this.options.hookRuntime.runPostCompact("auto", signal);
+			const outcome = await runCompactionHook(
+				(hookSignal) => this.options.hookRuntime.runPostCompact("auto", hookSignal),
+				signal,
+			);
 			this.options.hookRuntime.markSessionStart("compact");
 			this.options.circuitBreaker.recordSuccess();
-			return { continueExecution: !outcome.shouldStop };
+			return { continueExecution: !outcome?.shouldStop };
 		} catch (error) {
 			this.options.circuitBreaker.recordFailure();
 			throw error;

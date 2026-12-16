@@ -40,6 +40,8 @@ async function isValidLayoutRoot(root, expectedVersion) {
 			assertNonEmptyFile(join(root, "Astravia.exe")),
 			assertNonEmptyFile(join(root, "versions", expectedVersion, "Astravia.exe")),
 			assertNonEmptyFile(join(root, "versions", expectedVersion, "resources", "app.asar")),
+			// MSI 与 ZIP 曾经没有这张表，装上后应用内更新一律 ENOENT；缺了就当包不合格。
+			assertNonEmptyFile(join(root, "versions", expectedVersion, "resources", "app-update.yml")),
 		]);
 		return true;
 	} catch {

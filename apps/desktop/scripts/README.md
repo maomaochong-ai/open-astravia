@@ -124,7 +124,7 @@ electron-builder 阶段设置，否则编译产物与打包资源可能不一致
 - `coding-agent`: 排除 `**/*.map`
 - `vendor`: 排除 `**/*.pdb`
 - `build`: 按目标平台只复制运行时会查找的图标文件；应用图标集中在 `icons/**`（按设置页三个分组分子目录，
-  png 源图与 Windows 的 `.ico` 同组），桌宠资源 `pet/**/*` 保留。
+  png 源图与 Windows 的 `.ico` 同组）；`icon-dock.png` 只在 macOS 带上（Dock 取图靠它）；桌宠资源 `pet/**/*` 保留。
 - `sandbox`: 按目标平台只复制对应沙箱运行时，Windows 包不带 Linux `bwrap`，Linux 包不带 Windows sandbox host。
 
 原因：

@@ -14,7 +14,7 @@ export function PluginAbilityHeaderActions({
 	onOpenPermissions: () => void;
 }): JSX.Element | null {
 	const { t } = useTranslation("abilities");
-	if (!item.installed && item.permissions.length === 0) return null;
+	if (!item.installed && item.permissions.length === 0 && item.commands.length === 0) return null;
 
 	return (
 		<>
@@ -36,7 +36,7 @@ export function PluginAbilityHeaderActions({
 					)}
 				</Button>
 			) : null}
-			{item.permissions.length > 0 ? (
+			{item.permissions.length > 0 || item.commands.length > 0 ? (
 				<Button variant="secondary" size="lg" onClick={onOpenPermissions}>
 					<span className="icon-[solar--shield-keyhole-linear] h-4 w-4" />
 					{t("permission.page.open")}

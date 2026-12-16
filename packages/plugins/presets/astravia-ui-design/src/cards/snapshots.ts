@@ -1,4 +1,4 @@
-import type { PluginFsApi } from "@astravia-org/plugin-sdk";
+import type { PluginFsApi, PluginFsEntry } from "@astravia-org/plugin-sdk";
 
 /** Screenshots live beside the design sources, one flat directory per design. */
 const SNAPSHOTS_DIR = ".snapshots";
@@ -7,6 +7,28 @@ const SNAPSHOTS_DIR = ".snapshots";
 const MAX_PER_FRAME = 20;
 
 const FILE_NAME = /^(.+)-(\d+)\.png$/;
+
+/** 按 (fs, dirPath) 合并并发的 `.snapshots` 目录读：多张截图卡同时挂载只打一次 IPC。 */
+const inFlightSnapshotDirs = new WeakMap<PluginFsApi, Map<string, Promise<PluginFsEntry[]>>>();
+
+function readSnapshotsDir(fs: PluginFsApi, dirPath: string): Promise<PluginFsEntry[]> {
+	let byDir = inFlightSnapshotDirs.get(fs);
+	if (!byDir) {
+		byDir = new Map();
+		inFlightSnapshotDirs.set(fs, byDir);
+	}
+	const existing = byDir.get(dirPath);
+	if (existing) return existing;
+	const dirMap = byDir;
+	const pending = fs
+		.readDir(`${dirPath}/${SNAPSHOTS_DIR}`)
+		.catch(() => [] as PluginFsEntry[])
+		.finally(() => {
+			if (dirMap.get(dirPath) === pending) dirMap.delete(dirPath);
+		});
+	dirMap.set(dirPath, pending);
+	return pending;
+}
 
 export interface Snapshot {
 	path: string;
@@ -30,12 +52,7 @@ export function snapshotPath(dirPath: string, frameId: string, capturedAt: numbe
 
 /** This frame's screenshots, newest first. Missing/unreadable directory = none. */
 export async function listSnapshots(fs: PluginFsApi, dirPath: string, frameId: string): Promise<Snapshot[]> {
-	let entries: Awaited<ReturnType<PluginFsApi["readDir"]>>;
-	try {
-		entries = await fs.readDir(`${dirPath}/${SNAPSHOTS_DIR}`);
-	} catch {
-		return [];
-	}
+	const entries = await readSnapshotsDir(fs, dirPath);
 	const snapshots: Snapshot[] = [];
 	for (const entry of entries) {
 		if (entry.isDirectory) continue;
@@ -48,13 +65,14 @@ export async function listSnapshots(fs: PluginFsApi, dirPath: string, frameId: s
 /** Delete this frame's screenshots beyond {@link MAX_PER_FRAME} (newest kept). */
 export async function pruneSnapshots(fs: PluginFsApi, dirPath: string, frameId: string): Promise<void> {
 	const stale = (await listSnapshots(fs, dirPath, frameId)).slice(MAX_PER_FRAME);
-	for (const snapshot of stale) {
-		try {
-			await fs.delete(snapshot.path);
-		} catch {
-			// A screenshot that can't be deleted is not worth failing the capture over.
-		}
-	}
+	if (stale.length === 0) return;
+	await Promise.all(
+		stale.map((snapshot) =>
+			fs.delete(snapshot.path).catch(() => {
+				// A screenshot that can't be deleted is not worth failing the capture over.
+			}),
+		),
+	);
 }
 
 // `.gitignore` 的维护移到 astravia-design/design-ignore.ts：要忽略的早已不止截图，且必须

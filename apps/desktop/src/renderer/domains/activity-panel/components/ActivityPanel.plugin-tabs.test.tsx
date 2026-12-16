@@ -64,6 +64,11 @@ function pluginTab(): RegisteredActivityTab {
 
 const workspace = createActivityWorkspace("agent-team:workspace", "/tmp/team-cwd", ["member-runtime"]);
 
+/** 标签栏行里的页签（排除隐藏测量层）。 */
+function barTab(tabKey: string): Element | null {
+	return document.querySelector(`[role="tablist"] [data-tabkey="${tabKey}"]`);
+}
+
 function renderPanel(scenario: "conversation" | undefined, open = true) {
 	const store = createStore();
 	store.set(activityPanelOpenAtom, open);
@@ -78,6 +83,33 @@ function renderPanel(scenario: "conversation" | undefined, open = true) {
 	);
 	return store;
 }
+
+describe("pinned plugin tabs", () => {
+	// Git 页签就是这样：注册时 initiallyVisible: false，能否上栏完全由 useMeta 的 `pinned`
+	// 按当前目录一帧一判。若 pin 只当成声明字段读，它永远不会自己上栏，用户得先点「+」。
+	function renderPinned() {
+		const store = createStore();
+		store.set(activityPanelOpenAtom, true);
+		store.set(pluginActivityTabsAtom, [{ ...pluginTab(), initiallyVisible: false, useMeta: () => ({ pinned: true }) }]);
+		render(
+			<Provider store={store}>
+				<ActivityPanel workspace={workspace} pluginScenario="conversation" />
+			</Provider>,
+		);
+	}
+
+	it("puts a pinned plugin tab on the bar without an attach record", () => {
+		renderPinned();
+		expect(screen.queryByText("Demo panel")).not.toBeNull();
+	});
+
+	it("keeps an unpinned plugin tab off the bar until it is attached", () => {
+		renderPanel("conversation");
+		// 同一个 tab，取消 pin 后回到「+」可添加池：列上只有内置页签。
+		expect(document.querySelector('[role="tablist"] [data-tabkey="file"]')).not.toBeNull();
+		expect(document.querySelector('[role="tablist"] [data-tabkey="plugin:demo:panel"]')).toBeNull();
+	});
+});
 
 describe("activity panel plugin tabs outside the ordinary conversation host", () => {
 	// A Team session never drives the global scenario atom, so the host must hand the

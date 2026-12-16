@@ -213,12 +213,45 @@ astraviaPluginFederation({
 | `@astravia-org/ui` | `Popover` `PopoverTrigger` `PopoverContent` `PopoverHeader` … / `Dialog` `DialogTrigger` `DialogContent` `DialogHeader` `DialogTitle` `DialogDescription` `DialogFooter` | 浮层与对话框 |
 | `@astravia-org/theme-ui/plugin-ui` | `MotionSelect`（`MotionSelectOption` / `MotionSelectProps`） | 设置页那颗无边框底色下拉；用 `Popover` + 显式 label 实现，不依赖已挂载的 Item |
 | `@astravia-org/theme-ui/plugin-ui` | `SettingSection` / `SettingRow` / `SettingHeading`（`SettingSectionMeta`） | 设置页的分区、设置项行（41px 行高）与小标题 |
+| `@astravia-org/theme-ui/plugin-ui` | `StageChoiceCard`（`StageChoiceCardOption` / `StageChoiceCardProps`） | 舞台里的单选卡（标题 + 说明 + 选中态）；方向键移动并选中，方向键跳过禁用项 |
+| `@astravia-org/theme-ui/plugin-ui` | `StageDialogContent`（`StageDialogContentProps`） | 全窗舞台：背景模糊、点外部关闭、右上角关闭按钮左方可放图标入口（`headerActions`） |
+| `@astravia-org/theme-ui/plugin-ui` | `ScrollFade`（`ScrollFadeProps`） | 渐隐滚动容器：内容超出时才在边缘渐隐，不靠滚动条提示 |
+| `@astravia-org/theme-ui/plugin-ui` | `Kbd`（`KbdProps` / `KbdKey` / `KbdSize` / `KbdVariant`） | 快捷键键帽：`keys` 写 `"mod+shift+k"` 这类串，按平台自动换成 ⌘ / Ctrl |
 
 > 这些组件随**宿主**发布，不在你的 bundle 里。旧宿主可能没有某个导出（例如设置页
 > 那四个是后来才开放的），所以 `pluginApiVersion` 要与你实际使用的组件对齐：用到
 > `MotionSelect` / `SettingSection` / `SettingRow` / `SettingHeading` 的插件，就写那个
 > 已包含它们的宿主版本下限，而不是随手写个很低的值——旧宿主只会拿这个字段给你一条
 > 明确的版本错误，不会帮你把缺失的导出变出来。
+
+### 做一块「选点什么」的舞台
+
+需要用户先选一项再继续（风格、长度、模板）时，不要自绘弹层与选项卡：
+
+```tsx
+import { StageChoiceCard, StageDialogContent, ScrollFade } from "@astravia-org/theme-ui/plugin-ui";
+import { Dialog } from "@astravia-org/ui";
+
+<Dialog.Root open={open} onOpenChange={setOpen}>
+  <StageDialogContent
+    closeLabel={t("stage.close")}
+    headerActions={<button type="button" aria-label={t("stage.settings")} onClick={openSettings}>…</button>}
+    artwork={<Preview value={value} />}
+  >
+    <ScrollFade className="max-h-[60vh] overflow-y-auto pr-1">
+      <StageChoiceCard
+        label={t("stage.style")}
+        options={styles}
+        value={value}
+        onSelect={setValue}
+      />
+    </ScrollFade>
+  </StageDialogContent>
+</Dialog.Root>;
+```
+
+`StageChoiceCard` 只做形态与键盘语义，选中与写回由插件持有；需要分组时给每一组传不同的
+`name`，它们才各自成为独立的单选集合。
 
 ## 设置页同款组件的用法
 

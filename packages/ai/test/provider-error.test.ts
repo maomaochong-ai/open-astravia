@@ -178,6 +178,60 @@ describe("normalizeProviderError", () => {
 		});
 	});
 
+	// Electron's net.fetch (the desktop main-process fetch) rejects and errors response bodies with a
+	// plain Error whose message is the Chromium net error name; there is no `code` to match.
+	it.each([
+		"net::ERR_CONNECTION_CLOSED",
+		"net::ERR_CONNECTION_RESET",
+		"net::ERR_CONNECTION_REFUSED",
+		"net::ERR_EMPTY_RESPONSE",
+		"net::ERR_INCOMPLETE_CHUNKED_ENCODING",
+		"net::ERR_HTTP2_PING_FAILED",
+		"net::ERR_HTTP2_PROTOCOL_ERROR",
+		"net::ERR_NETWORK_CHANGED",
+		"net::ERR_TIMED_OUT",
+	])("marks the Chromium transport failure %s as retryable", (message) => {
+		expect(normalizeProviderError(new Error(message), model)).toMatchObject({
+			code: "AI_TRANSPORT_FAILED",
+			message,
+			retryable: true,
+		});
+	});
+
+	it.each(["net::ERR_CERT_AUTHORITY_INVALID", "net::ERR_ABORTED", "net::ERR_UNSAFE_PORT"])(
+		"keeps the Chromium failure %s non-retryable",
+		(message) => {
+			expect(normalizeProviderError(new Error(message), model)).toMatchObject({ retryable: false });
+		},
+	);
+
+	it("marks an undici socket closed mid-body as retryable", () => {
+		const source = Object.assign(new TypeError("terminated"), {
+			cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
+		});
+
+		expect(normalizeProviderError(source, model)).toMatchObject({ code: "AI_TRANSPORT_FAILED", retryable: true });
+	});
+
+	it.each([
+		"Upstream HTTP/2 stream failed",
+		"Concurrency limit exceeded for user, please retry later",
+		"upstream connect error or disconnect/reset before headers. reset reason: connection termination",
+		"The server is temporarily unavailable",
+	])("marks the statusless transient failure %j as retryable", (message) => {
+		expect(normalizeProviderError(new Error(message), model)).toMatchObject({
+			code: "AI_TRANSPORT_FAILED",
+			retryable: true,
+		});
+	});
+
+	it.each(["Invalid tool schema", "Unsupported parameter: reasoning.effort"])(
+		"keeps the statusless failure %j non-retryable",
+		(message) => {
+			expect(normalizeProviderError(new Error(message), model)).toMatchObject({ retryable: false });
+		},
+	);
+
 	it("does not retry quota exhaustion reported as HTTP 429", () => {
 		const source = Object.assign(new Error("insufficient_quota: account has no remaining credits"), { status: 429 });
 

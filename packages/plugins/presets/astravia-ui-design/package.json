@@ -20,6 +20,7 @@
 		"@types/react-dom": "^19.1.1",
 		"@astravia-org/plugin-sdk": "workspace:*",
 		"@astravia-org/plugin-vite": "workspace:*",
+		"devices.css": "0.2.0",
 		"happy-dom": "^20.11.1",
 		"react": "19.1.1",
 		"react-dom": "19.1.1",

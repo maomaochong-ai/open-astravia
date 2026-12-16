@@ -44,6 +44,19 @@ function shouldUseNativeSimpleAdapter(api: Api): boolean {
 	return legacySource === undefined || legacySource === "built-in";
 }
 
+/**
+ * Whether a call on this API is sent to `Model.gatewayUrl` when the model sets one.
+ *
+ * Check it before pointing a model at a gateway. On an API that answers false the request still goes
+ * to `baseUrl`, so the gateway would be skipped without any error.
+ */
+export function apiHonorsGatewayUrl(api: Api): boolean {
+	// An extension that replaced the built-in provider for this API answers the call instead of the adapter.
+	const legacySource = getApiProviderSource(api);
+	if (legacySource !== undefined && legacySource !== "built-in") return false;
+	return resolveNativeAdapter(api)?.honorsGatewayUrl === true;
+}
+
 export function stream<TApi extends Api>(
 	model: Model<TApi>,
 	context: Context,

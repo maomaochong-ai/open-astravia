@@ -41,51 +41,98 @@ export function resolveScreenshotSelection(
 	return { frameIds, single: typeof input.frame === "string" && frameIds.length === 1 };
 }
 
-/** 小而稳定的非密码学指纹；只用于判断两次本地验证输入是否相同。 */
-export function verificationHash(value: string): string {
-	let hash = 0x811c9dc5;
-	for (let index = 0; index < value.length; index += 1) {
-		hash ^= value.charCodeAt(index);
-		hash = Math.imul(hash, 0x01000193);
+/** 把 `value` 里给定的若干 `[start, end)` 区间混进同一个指纹，最后混入精确长度。 */
+function hashRanges(value: string, ranges: Iterable<readonly [number, number]>): string {
+	let h1 = 0x811c9dc5;
+	let h2 = 0x9e3779b1;
+	for (const [start, end] of ranges) {
+		let index = start;
+		const end4 = end - 3;
+		while (index < end4) {
+			const k1 = value.charCodeAt(index) | (value.charCodeAt(index + 1) << 16);
+			const k2 = value.charCodeAt(index + 2) | (value.charCodeAt(index + 3) << 16);
+			h1 = Math.imul(h1 ^ k1, 0x01000193);
+			h2 = Math.imul(h2 ^ k2, 0x85ebca6b);
+			index += 4;
+		}
+		while (index < end) {
+			h1 = Math.imul(h1 ^ value.charCodeAt(index), 0x01000193);
+			index += 1;
+		}
 	}
-	return (hash >>> 0).toString(16).padStart(8, "0");
+
+	h1 ^= h2 ^ value.length;
+	h1 = Math.imul(h1 ^ (h1 >>> 16), 0x85ebca6b);
+	h1 = Math.imul(h1 ^ (h1 >>> 13), 0xc2b2ae35);
+	h1 ^= h1 >>> 16;
+	return (h1 >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * 小而稳定的非密码学指纹，逐字符哈希；只用于判断两次本地验证输入是否相同。
+ * 源码和 issues 必须走这里：`#fff` 改成 `#000` 这类等长改动落在哪儿都得让指纹变。
+ */
+function contentHash(value: string): string {
+	return hashRanges(value, [[0, value.length]]);
+}
+
+const IMAGE_SAMPLE_EDGE = 1024;
+const IMAGE_SAMPLE_BLOCKS = 256;
+const IMAGE_SAMPLE_BLOCK = 32;
+
+/**
+ * 截图 data URL 专用的抽样指纹：头尾各 1KB 加均匀分布的 256×32 字符块，再混入精确
+ * 长度，2MB base64 的主线程耗时从 ~3ms 压到 <0.03ms。只回答「画面是不是没变」，
+ * 压缩后的图像一处变化通常牵动长度和后续字节，抽样够用；源码不能用它。
+ */
+function sampledImageHash(dataUrl: string): string {
+	const len = dataUrl.length;
+	if (len <= IMAGE_SAMPLE_EDGE * 4) return contentHash(dataUrl);
+	const tailStart = len - IMAGE_SAMPLE_EDGE;
+	const stride = Math.max(IMAGE_SAMPLE_BLOCK, Math.floor((len - 2 * IMAGE_SAMPLE_EDGE) / IMAGE_SAMPLE_BLOCKS));
+	const ranges: [number, number][] = [[0, IMAGE_SAMPLE_EDGE]];
+	for (let start = IMAGE_SAMPLE_EDGE; start < tailStart && ranges.length <= IMAGE_SAMPLE_BLOCKS; start += stride) {
+		ranges.push([start, Math.min(start + IMAGE_SAMPLE_BLOCK, tailStart)]);
+	}
+	ranges.push([tailStart, len]);
+	return hashRanges(dataUrl, ranges);
 }
 
 /**
  * 逐帧计算验证输入：改某个页面只让它自己的截图过期；改共享 layout、component、主题
- * 或依赖则让所有使用同一运行环境的页面过期。比整份设计一个总指纹少很多无效复验。
+ * 或依赖则让所有使用同一运行环境的页面过期。共享源码只哈希一次，复杂度从 O(F * shared)
+ * 降到 O(shared + F)。
  */
 export async function designSourceFingerprints(
 	fs: PluginFsApi,
 	dirPath: string,
 	frameIds: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
-	const sources = await collectSources(fs, dirPath);
-	const extras = await Promise.all(
-		["theme.css", "package.json"].map(async (path) => {
-			const content = await fs.readFile(`${dirPath}/${path}`).then((result) => result.content, () => "<missing>");
-			return { path, content };
-		}),
-	);
-	const shared = [
-		...sources.filter((source) => source.path === "frames/_layout.tsx" || source.path.startsWith("components/")),
-		...extras,
+	const [sources, themeContent, pkgContent] = await Promise.all([
+		collectSources(fs, dirPath),
+		fs.readFile(`${dirPath}/theme.css`).then((result) => result.content, () => "<missing>"),
+		fs.readFile(`${dirPath}/package.json`).then((result) => result.content, () => "<missing>"),
+	]);
+	const sourceByPath = new Map<string, string>();
+	const shared: { path: string; content: string }[] = [
+		{ path: "theme.css", content: themeContent },
+		{ path: "package.json", content: pkgContent },
 	];
-	return new Map(
-		frameIds.map((frameId) => {
-			const own = sources.find((source) => source.path === `frames/${frameId}.tsx`) ?? {
-				path: `frames/${frameId}.tsx`,
-				content: "<missing>",
-			};
-			const fingerprint = verificationHash(
-				[...shared, own]
-					.sort((a, b) => a.path.localeCompare(b.path))
-					.map((source) => `${source.path}\0${source.content}`)
-					.join("\0\0"),
-			);
-			return [frameId, fingerprint];
-		}),
-	);
+	for (const source of sources) {
+		sourceByPath.set(source.path, source.content);
+		if (source.path === "frames/_layout.tsx" || source.path.startsWith("components/")) {
+			shared.push(source);
+		}
+	}
+	shared.sort((a, b) => a.path.localeCompare(b.path));
+	const sharedFingerprint = contentHash(shared.map((source) => `${source.path}\0${source.content}`).join("\0\0"));
+	const result = new Map<string, string>();
+	for (const frameId of frameIds) {
+		const ownPath = `frames/${frameId}.tsx`;
+		const ownContent = sourceByPath.get(ownPath) ?? "<missing>";
+		result.set(frameId, contentHash(`${sharedFingerprint}\0\0${ownPath}\0${ownContent}`));
+	}
+	return result;
 }
 
 interface CaptureRecord {
@@ -111,7 +158,7 @@ function captureKey(astraviaDesignPath: string, frameId: string): string {
 }
 
 function issuesFingerprint(issues: readonly SourceIssue[]): string {
-	return verificationHash(
+	return contentHash(
 		issues
 			.map((issue) => `${issue.file}:${issue.line ?? ""}:${issue.rule}:${issue.message}`)
 			.sort()
@@ -129,7 +176,7 @@ export function recordVerificationCapture(input: {
 }): CaptureObservation {
 	const key = captureKey(input.astraviaDesignPath, input.frameId);
 	const previous = captureRecords.get(key);
-	const imageFingerprint = verificationHash(input.dataUrl);
+	const imageFingerprint = sampledImageHash(input.dataUrl);
 	const issueFingerprint = issuesFingerprint(input.issues);
 	const imageUnchanged = previous?.imageFingerprint === imageFingerprint;
 	const repeatedIssueCount =
@@ -271,8 +318,9 @@ export async function composeVerificationSheet(
 	context.fillRect(0, 0, plan.width / plan.scale, plan.height / plan.scale);
 	context.font = "600 18px system-ui, sans-serif";
 	context.textBaseline = "middle";
+	const byId = new Map(available.map((entry) => [entry.frame.id, entry]));
 	for (const piece of plan.pieces) {
-		const entry = available.find((candidate) => candidate.frame.id === piece.id);
+		const entry = byId.get(piece.id);
 		if (!entry) continue;
 		context.fillStyle = "#172033";
 		context.fillText(piece.id, piece.x, piece.y - SHEET_LABEL_HEIGHT / 2);

@@ -1,3 +1,4 @@
+import type { Api, Model } from "@astravia/ai";
 import type { EcosystemHookAdapterFactory, HookConfigLayer } from "@astravia/ecosystem-adapter";
 import type {
 	RuntimeAgentDefinition,
@@ -18,6 +19,7 @@ import type { McpRuntimeToolSource } from "@astravia/runtime-mcp";
 import type { ConversationOwnershipManager } from "@astravia/runtime-storage/conversation";
 import type { SubagentTypeRegistryLike } from "@astravia/runtime-subagents";
 import type { CodingToolResultPolicy } from "@astravia/runtime-tools";
+import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import type { CodingAgentKnowledgeRuntime } from "../../features/knowledge/contracts.js";
 import type { CodingAgentSessionAssistancePreferenceReader } from "../../features/session-assistance/session-assistance-contract.js";
 import type { CodingAgentTodoRuntime } from "../../features/todo/contracts.js";
@@ -80,6 +82,13 @@ export interface CodingAgentRuntimeModelOptions {
 	readonly initialModel: NonNullable<SessionConfig["model"]>;
 	readonly initialThinkingLevel: NonNullable<SessionConfig["thinkingLevel"]>;
 	readonly streamFn?: AgentCoreTurnEngineOptions["streamFn"];
+	/**
+	 * Where one Session model call actually goes, for example through a local gateway a plugin runs.
+	 * Asked on every call because a Session keeps a snapshot of its model; an endpoint stored there
+	 * would outlive the gateway. Applies to the Session's Turn calls and to compaction decisions only:
+	 * calls without a sessionId, titles and next-prompt suggestions keep the model as configured.
+	 */
+	readonly resolveModelForCall?: (model: Model<Api>) => Model<Api>;
 	/** 模型图片处理由最终平台选择；缺省时安全省略图片，不隐式选择 Node 实现。 */
 	readonly modelInputImageProcessor?: ModelInputImageProcessor;
 }
@@ -210,6 +219,10 @@ export interface CodingAgentRuntimeContextOptions {
 	readonly createTodoRuntime?: (sessionOptions: CodingAgentRuntimeSessionOptions) => CodingAgentTodoRuntime;
 	/** 运行中读取压缩设置；未提供时使用 Coding Agent 既有默认值。 */
 	readonly resolveCompactionSettings?: CodingAgentCompactionRuntimeOptions["resolveSettings"];
+	/** 每个模型调用读取「实验性 codemode」档位（off / auto / prefer）；未提供视为 off。 */
+	readonly resolveCodemodeLevel?: () => CodemodeLevel;
+	/** 打包后的宿主提供沙箱 worker 与 wasm 的位置；未提供时用 pi-codemode 的默认解析。 */
+	readonly codemodeSandboxAssets?: CodemodeSandboxAssets;
 	/** 读取自动标题、输入预测的专用模型与档位；未提供或未指定时用会话模型的最低档。 */
 	readonly readSessionAssistancePreference?: CodingAgentSessionAssistancePreferenceReader;
 	/** 为每个 Session 创建 Extension 压缩事件的窄适配器。 */

@@ -16,18 +16,13 @@ export interface PetSettingsViewLabels {
 	readonly decorationAvailable: string;
 	readonly decorationMissing: string;
 	readonly showPet: string;
-	readonly showPetDescription: string;
 	readonly alwaysOnTop: string;
-	readonly alwaysOnTopDescription: string;
 	readonly decorationSectionDescription: string;
 	readonly developerDescription: string;
 	readonly debugFrame: string;
 	readonly debugFrameDescription: string;
 	readonly size: string;
-	readonly sizeDescription: string;
 	readonly autoMode: string;
-	readonly autoModeDescription: string;
-	readonly actionsSectionDescription: string;
 	readonly sections: {
 		readonly display: string;
 		readonly behavior: string;
@@ -136,23 +131,23 @@ export function PetSettingsView({
 			</div>
 
 			<SettingSection title={labels.sections.display} section={sections.display}>
-				<SettingRow title={labels.showPet} description={labels.showPetDescription}>
+				<SettingRow title={labels.showPet}>
 					<Switch checked={enabled} onCheckedChange={onChangeEnabled} />
 				</SettingRow>
-				<SettingRow title={labels.alwaysOnTop} description={labels.alwaysOnTopDescription}>
+				<SettingRow title={labels.alwaysOnTop}>
 					<Switch
 						checked={alwaysOnTop}
 						onCheckedChange={onChangeAlwaysOnTop}
 						disabled={!enabled}
 					/>
 				</SettingRow>
-				<SettingRow title={labels.size} description={labels.sizeDescription} border={false}>
+				<SettingRow title={labels.size} border={false}>
 					<PetSizeSlider size={size} label={labels.size} disabled={!enabled} />
 				</SettingRow>
 			</SettingSection>
 
 			<SettingSection title={labels.sections.behavior} section={sections.behavior}>
-				<SettingRow title={labels.autoMode} description={labels.autoModeDescription} border={false}>
+				<SettingRow title={labels.autoMode} border={false}>
 					<Switch checked={autoMode} onCheckedChange={onChangeAutoMode} disabled={!enabled} />
 				</SettingRow>
 			</SettingSection>
@@ -160,7 +155,6 @@ export function PetSettingsView({
 			<SettingSection
 				title={labels.sections.actions}
 				section={sections.actions}
-				description={labels.actionsSectionDescription}
 			>
 				{actionGallery}
 			</SettingSection>
@@ -175,7 +169,7 @@ export function PetSettingsView({
 						{decorations.map((decoration) => (
 							<div
 								key={decoration.id}
-								className="overflow-hidden rounded-lg border border-border bg-card"
+								className="overflow-hidden rounded-lg bg-card"
 							>
 								<div className="flex h-28 items-center justify-center bg-muted">
 									{decoration.found ? (

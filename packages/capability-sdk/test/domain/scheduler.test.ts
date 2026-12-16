@@ -23,6 +23,29 @@ describe("scheduler domain capabilities", () => {
 		]);
 	});
 
+	it("does not let capability callers set host-only automation fields", () => {
+		const base = {
+			name: "Daily",
+			prompt: "Run",
+			schedule: { kind: "daily", hour: 9, minute: 0 },
+			runTarget: { mode: SCHEDULER_RUN_TARGET_MODES.NEW_SESSION, projectCwd: "C:/workspace" },
+			enabled: true,
+		};
+		for (const field of ["agentProfileId", "notifyClaw"]) {
+			expect(() =>
+				DOMAIN_SCHEDULER_CAPABILITIES.CREATE_TASK.parseInput({
+					data: { ...base, [field]: field === "notifyClaw" ? true : "agent-7" },
+				}),
+			).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
+			expect(() =>
+				DOMAIN_SCHEDULER_CAPABILITIES.UPDATE_TASK.parseInput({
+					taskId: "task",
+					data: { [field]: field === "notifyClaw" ? true : null },
+				}),
+			).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
+		}
+	});
+
 	it("validates scheduler inputs and preserves explicit optional-field clearing", () => {
 		expect(
 			DOMAIN_SCHEDULER_CAPABILITIES.CREATE_TASK.parseInput({

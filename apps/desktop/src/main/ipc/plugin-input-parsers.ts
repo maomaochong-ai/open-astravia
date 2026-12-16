@@ -140,6 +140,7 @@ export function asAgentHookRegistration(value: unknown): {
 	timeoutMs?: number;
 	scope_use: string[];
 	toolNames?: string[];
+	required?: true;
 } {
 	const input = asRecord(value, "agent hook registration");
 	if (!PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES.some((eventName) => eventName === input.eventName)) {
@@ -147,6 +148,13 @@ export function asAgentHookRegistration(value: unknown): {
 	}
 	const scopeUse = asStrictOptionalStringArray(input.scope_use, "agent hook scope_use");
 	if (!scopeUse?.length) throw new Error("Agent hook scope_use must not be empty");
+	// 静默降级成可选检查会让插件作者误以为受保护，认不出的值一律拒绝注册。
+	if (input.required !== undefined && typeof input.required !== "boolean") {
+		throw new Error("Invalid agent hook required");
+	}
+	if (input.required && input.eventName !== "PreToolUse") {
+		throw new Error("Only PreToolUse agent hooks can be required");
+	}
 	return {
 		id: asPluginId(input.id),
 		eventName: input.eventName as PluginCodingAgentHookEventName,
@@ -158,6 +166,7 @@ export function asAgentHookRegistration(value: unknown): {
 				: undefined,
 		scope_use: scopeUse,
 		toolNames: asStrictOptionalStringArray(input.toolNames, "agent hook toolNames"),
+		...(input.required ? { required: true as const } : {}),
 	};
 }
 
@@ -300,6 +309,7 @@ export function asSystemPromptProviderRegistration(value: unknown): {
 	handlerId: string;
 	activationId?: string;
 	timeoutMs?: number;
+	refresh?: "user-input";
 	context?: {
 		systemPrompt?: "none" | "blocks" | "rendered" | "full";
 		conversation?: "summary" | "messages";
@@ -315,6 +325,9 @@ export function asSystemPromptProviderRegistration(value: unknown): {
 			? contextInput.systemPrompt
 			: "none";
 	const conversation = contextInput?.conversation === "messages" ? "messages" : "summary";
+	if (input.refresh !== undefined && input.refresh !== "turn" && input.refresh !== "user-input") {
+		throw new Error("Invalid system prompt provider refresh");
+	}
 	return {
 		id: asPluginId(input.id),
 		handlerId: asPluginId(input.handlerId),
@@ -323,6 +336,7 @@ export function asSystemPromptProviderRegistration(value: unknown): {
 			typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
 				? Math.min(Math.floor(input.timeoutMs), 30_000)
 				: undefined,
+		...(input.refresh === "user-input" ? { refresh: input.refresh } : {}),
 		context: contextInput ? { systemPrompt, conversation } : undefined,
 	};
 }

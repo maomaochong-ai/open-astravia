@@ -185,6 +185,17 @@ export interface RuntimeSessionQueueStateView {
 	readonly entries: readonly RuntimeSessionQueueEntryView[];
 }
 
+/** 原子撤回的排队消息内容，供宿主回填输入框重新编辑。 */
+export interface RuntimeRecalledQueuedMessage {
+	readonly id: string;
+	readonly text: string;
+	readonly messageId?: PromptRequest["messageId"];
+	readonly promptRef?: PromptRequest["promptRef"];
+	readonly attachments?: PromptRequest["attachments"];
+	readonly images?: PromptRequest["images"];
+	readonly context?: PromptRequest["context"];
+}
+
 export interface RuntimeSessionQueueController extends RuntimeSessionQueueView {
 	readSteeringMode(): RuntimeSessionInputQueueMode;
 	readFollowUpMode(): RuntimeSessionInputQueueMode;
@@ -197,6 +208,9 @@ export interface RuntimeSessionQueueController extends RuntimeSessionQueueView {
 	readQueueSnapshot(): unknown;
 	restoreQueue(snapshot: unknown): void;
 	removeQueued(id: string): boolean;
+	/** 原子撤回一条排队消息并返回其可还原内容；已被消费或不可编辑（如压缩屏障）时返回 null。 */
+	recallQueued?(id: string): RuntimeRecalledQueuedMessage | null;
+
 	reorderQueuedFollowUps(ids: readonly string[]): void;
 	enqueueContextCompaction(request?: RuntimeContextCompactionRequest): {
 		readonly status: "queued";

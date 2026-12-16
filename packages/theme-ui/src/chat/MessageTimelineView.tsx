@@ -189,7 +189,42 @@ export const MessageTimelineBody = createPrimitive(
 );
 export const MessageTimelineEmpty = createPrimitive(
 	"MessageTimeline.Empty",
-	"px-2 py-2 text-[12px] text-muted-foreground",
+	"px-3 py-3 text-[13px] leading-relaxed text-muted-foreground/70",
+);
+
+/** 舞台顶部的搜索胶囊：把输入框放进去。 */
+export const MessageTimelineSearch = forwardRef<HTMLLabelElement, ComponentPropsWithoutRef<"label">>(
+	function MessageTimelineSearch({ className, children, ...props }, forwardedRef) {
+		return (
+			<label
+				ref={forwardedRef}
+				className={cn(
+					"bg-muted dark:bg-card",
+					"mx-1.5 flex h-10 shrink-0 items-center gap-2.5 rounded-xl px-3.5 text-muted-foreground",
+					className,
+				)}
+				{...props}
+			>
+				<span className="icon-[solar--magnifer-linear] h-4 w-4 shrink-0" aria-hidden />
+				{children}
+			</label>
+		);
+	},
+);
+
+export const MessageTimelineSearchInput = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<"input">>(
+	function MessageTimelineSearchInput({ className, ...props }, forwardedRef) {
+		return (
+			<input
+				ref={forwardedRef}
+				className={cn(
+					"min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/60",
+					className,
+				)}
+				{...props}
+			/>
+		);
+	},
 );
 
 export const MessageTimelineClose = forwardRef<HTMLButtonElement, MessageTimelineButtonProps>(
@@ -219,9 +254,9 @@ export const MessageTimelineEntry = forwardRef<HTMLButtonElement, MessageTimelin
 				ref={forwardedRef}
 				type={asChild ? undefined : (type ?? "button")}
 				className={cn(
-					"flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left text-foreground/80 transition-colors",
-					"hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none",
-					"aria-[current=location]:bg-primary/15 aria-[current=location]:text-foreground",
+					"group grid w-full min-w-0 grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-3 rounded-xl px-3 py-2.5 text-left outline-none transition-colors",
+					"hover:bg-muted focus-visible:bg-muted dark:hover:bg-card dark:focus-visible:bg-card",
+					"aria-[current=location]:bg-muted dark:aria-[current=location]:bg-card",
 					className,
 				)}
 				{...props}
@@ -230,13 +265,23 @@ export const MessageTimelineEntry = forwardRef<HTMLButtonElement, MessageTimelin
 	},
 );
 
+/** 条目左侧的提问序号；读者当前所在的那条变主色。 */
+export const MessageTimelineEntryNumber = createSpanPrimitive(
+	"MessageTimeline.EntryNumber",
+	"text-right text-[12px] font-medium tabular-nums text-muted-foreground/60 group-aria-[current=location]:text-primary",
+);
+export const MessageTimelineEntryText = createSpanPrimitive(
+	"MessageTimeline.EntryText",
+	"flex min-w-0 flex-col gap-1",
+);
+
 export const MessageTimelineEntryPreview = createSpanPrimitive(
 	"MessageTimeline.EntryPreview",
-	"block w-full truncate text-[12px]",
+	"line-clamp-2 break-words text-[13px] leading-relaxed text-foreground",
 );
 export const MessageTimelineEntryMatch = createSpanPrimitive(
 	"MessageTimeline.EntryMatch",
-	"block w-full truncate text-[11px] text-muted-foreground/50",
+	"block truncate text-[12px] text-muted-foreground/80",
 );
 
 export const MessageTimeline = {
@@ -256,6 +301,10 @@ export const MessageTimeline = {
 	Body: MessageTimelineBody,
 	Empty: MessageTimelineEmpty,
 	Entry: MessageTimelineEntry,
+	EntryNumber: MessageTimelineEntryNumber,
+	EntryText: MessageTimelineEntryText,
 	EntryPreview: MessageTimelineEntryPreview,
 	EntryMatch: MessageTimelineEntryMatch,
+	Search: MessageTimelineSearch,
+	SearchInput: MessageTimelineSearchInput,
 } as const;

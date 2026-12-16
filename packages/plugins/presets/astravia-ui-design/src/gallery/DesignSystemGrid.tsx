@@ -1,6 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { DesignSystemTileContent } from "../cards/DesignSystemTileContent";
-import { useStyleWallWindow } from "../cards/use-style-wall-window";
 import { refreshDesignCatalog, useCatalogState } from "../design-systems/index";
 import type { DesignSystem } from "../design-systems/types";
 import { getPluginCtx } from "../plugin-context";
@@ -8,14 +7,13 @@ import { SectionHeader } from "./SectionHeader";
 import { useDemoDwell } from "./use-demo-dwell";
 
 /**
- * 侧边栏「设计」页的风格库：与项目卡同一套卡片语言（4:3 预览 + 三行信息），作为页面内容的
- * 一部分往下滚。
+ * 侧边栏「设计」页的风格库：和项目卡片同一套宫格语言，作为页面内容的一部分往下滚。
+ *
+ * 位置由调用方决定——画廊空着时它排在引导语下面当首屏主角，已经有设计时排在项目宫格
+ * 之后、用一条分隔线隔开。
  *
  * 内容全部来自远端资源仓库，所以「一套都没有」是真实状态：还在拉时给骨架，拉不到时
  * 给解释和重试，绝不留一块没有说明的空白。
- *
- * 远端目录现在有八十多套，整份铺开就是八十多段骨架动画。所以按行窗口化
- * （`use-style-wall-window`）；预览是封面图，悬停停留够久的那一张才升级成真 demo。
  */
 export interface DesignSystemGridProps {
 	/** 上方还有别的内容时画一条分隔线，避免和项目宫格糊成一片。 */
@@ -25,43 +23,23 @@ export interface DesignSystemGridProps {
 	onPick: (system: DesignSystem) => void;
 }
 
-/** 宫格本身：`gap-4` 与行高换算共用同一个 16px，列数固定三列。 */
-const GRID_CLASS = "grid gap-4";
-const GRID_GAP = 16;
-const GRID_COLUMNS = 3;
+/** 固定三列：预览是缩小的整页网页，卡片给得大一些才看得出风格。 */
+const GRID_CLASS = "grid grid-cols-3 gap-4";
 /** 骨架格数：填满一两行即可，不必假装有多少套。 */
 const SKELETON_COUNT = 6;
 
 export function DesignSystemGrid({ divided = false, busy, onPick }: DesignSystemGridProps) {
 	const { t } = useTranslation();
 	const { systems, status } = useCatalogState();
-	// 悬停停留够久的那一张才挂 demo；风格墙几十张连排，全挂 iframe 会把滚动拖垮。
 	const { demoId, handlersFor } = useDemoDwell();
-	// 固定三列的版式，卡片随面板变窄是既定视觉，所以不按最小卡宽降列。
-	const wall = useStyleWallWindow({
-		total: systems.length,
-		gap: GRID_GAP,
-		maxColumns: GRID_COLUMNS,
-		minCardWidth: 0,
-	});
 
 	return (
-		// 分区之间只靠间距区分，不再画分隔线：宫格卡片自己带 border，
-		// 两者叠在一起时会出现一条与卡片边重合的横线。
-		<section className={divided ? "mt-8" : ""}>
+		<section className={divided ? "mt-8 border-t border-border/60 pt-6" : ""}>
 			<SectionHeader title={t("gallery.styles.title")} hint={t("gallery.styles.hint")} />
 
 			{systems.length > 0 ? (
-				<div
-					ref={wall.ref}
-					className={GRID_CLASS}
-					style={{
-						gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`,
-						paddingTop: wall.paddingTop,
-						paddingBottom: wall.paddingBottom,
-					}}
-				>
-					{systems.slice(wall.start, wall.end).map((system) => (
+				<div className={GRID_CLASS}>
+					{systems.map((system) => (
 						<button
 							key={system.id}
 							type="button"
@@ -81,7 +59,6 @@ export function DesignSystemGrid({ divided = false, busy, onPick }: DesignSystem
 				</div>
 			) : status === "loading" ? (
 				<div className={GRID_CLASS} aria-busy="true" aria-label={t("gallery.styles.loading")}>
-					{/* 骨架与真实风格卡同形（4:3 封面）：数据到了原位换卡，版面不跳。 */}
 					{Array.from({ length: SKELETON_COUNT }, (_, index) => (
 						<div
 							key={`skeleton-${index}`}

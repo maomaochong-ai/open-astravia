@@ -94,7 +94,7 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 			return await this.installPresets(document, index);
 		} catch (error) {
 			// 已存的配置刚刚完整通过了校验，预设对齐失败只说明这一轮重铺不成立。为它让整份配置
-			// 读废，用户失去的就是全部智能体、团队和团队对话；退回已存的那一份，下次启动再对齐。
+			// 读废，用户失去的就是全部专家、团队和团队对话；退回已存的那一份，下次启动再对齐。
 			log.error("agent preset reconcile failed; using stored configuration", {
 				error: error instanceof Error ? error.message : String(error),
 			});
@@ -106,7 +106,7 @@ class DirectoryAgentTeamRepository implements AgentTeamFileRepository {
 	/**
 	 * 把配置里属于扩展的那一部分对齐到清单此刻的样子，并清掉宿主留下的装机残骸。
 	 *
-	 * 宿主不带装机资源：用户第一次打开时看到的智能体与团队全部来自这一步。放在解析之后而不是
+	 * 宿主不带装机资源：用户第一次打开时看到的专家与团队全部来自这一步。放在解析之后而不是
 	 * 索引层，是因为预设是现造的，走完整的 parse + write 才能保证它们和用户自建的资源满足同一
 	 * 套不变量。
 	 *

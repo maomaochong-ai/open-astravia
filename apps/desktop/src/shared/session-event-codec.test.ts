@@ -62,8 +62,10 @@ describe("decodeSessionEvent", () => {
 
 		expect(decodeSessionEvent(started)).toBe(started);
 		expect(decodeSessionEvent(message)).toBe(message);
+		expect(decodeSessionEvent({ ...message, entryId: "event-2" })).toMatchObject({ entryId: "event-2" });
 		expect(() => decodeSessionEvent({ ...started, turnId: "" })).toThrow("conversation turnId is missing");
 		expect(() => decodeSessionEvent({ ...message, messageId: "" })).toThrow("conversation messageId is missing");
+		expect(() => decodeSessionEvent({ ...message, entryId: "" })).toThrow("conversation entryId is invalid");
 	});
 
 	it("rejects malformed raw assistant deltas", () => {

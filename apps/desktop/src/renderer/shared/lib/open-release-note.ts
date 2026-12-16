@@ -1,6 +1,6 @@
 import { normalizeReleaseNote } from "@astravia-org/theme-ui/overlays";
 
-type OpenFilePreview = (preview: { readonly name: string; readonly url: string }) => void;
+type OpenFilePreview = (preview: { readonly name: string; readonly url: string; readonly mime: string }) => void;
 
 /**
  * 把发布说明当 markdown 文件交给文件预览打开，作为「查看更多」的落点。
@@ -17,5 +17,5 @@ export function openReleaseNotePreview(
 	if (!releaseNote) return;
 	const blob = new Blob([normalizeReleaseNote(releaseNote)], { type: "text/markdown" });
 	const url = URL.createObjectURL(blob);
-	openPreview({ name: `${version ? `v${version}` : "update"}_changelog.md`, url });
+	openPreview({ name: `${version ? `v${version}` : "update"}_changelog.md`, url, mime: "text/markdown" });
 }

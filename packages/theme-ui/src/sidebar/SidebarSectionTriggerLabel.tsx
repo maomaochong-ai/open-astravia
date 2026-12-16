@@ -8,7 +8,7 @@ import type { JSX } from "react";
  * 各写一遍迟早会漂。箭头只做状态提示，点整行才是展开/收起。
  */
 export const SIDEBAR_SECTION_TRIGGER_CLASS =
-	"group/section-trigger inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md py-1 pl-2.5 pr-2 text-start text-[13px] font-medium text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:outline-offset-[-1px]";
+	"group/section-trigger inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md py-1 pl-2.5 pr-2 text-start text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50";
 
 export function SidebarSectionTriggerLabel({ label, open }: { label: string; open: boolean }): JSX.Element {
 	return (

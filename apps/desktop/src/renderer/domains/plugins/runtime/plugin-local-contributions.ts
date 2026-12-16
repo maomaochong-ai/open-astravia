@@ -3,6 +3,7 @@ import type {
 	PluginActivityTabContribution,
 	PluginBottomPanelContribution,
 	PluginCardRendererContribution,
+	PluginComposerButtonContribution,
 	PluginFileExplorerContextMenuContribution,
 	PluginFileExplorerDecorationProvider,
 	PluginFileExplorerEntry,
@@ -53,6 +54,7 @@ export interface LoadedPlugin {
 	activityTabs: PluginActivityTabContribution[];
 	bottomPanels: ResolvedPluginBottomPanelContribution[];
 	inputActions: PluginInputActionContribution[];
+	composerButtons: PluginComposerButtonContribution[];
 	newSessionContexts: ResolvedPluginNewSessionContextContribution[];
 	headerActions: PluginHeaderActionContribution[];
 	cardRenderers: PluginCardRendererContribution[];
@@ -83,6 +85,7 @@ export class PluginLocalContributions {
 	readonly activityTabs: PluginActivityTabContribution[] = [];
 	readonly bottomPanels: ResolvedPluginBottomPanelContribution[] = [];
 	readonly inputActions: PluginInputActionContribution[] = [];
+	readonly composerButtons: PluginComposerButtonContribution[] = [];
 	readonly newSessionContexts: ResolvedPluginNewSessionContextContribution[] = [];
 	readonly headerActions: PluginHeaderActionContribution[] = [];
 	readonly cardRenderers: PluginCardRendererContribution[] = [];
@@ -101,6 +104,7 @@ export class PluginLocalContributions {
 		this.activityTabs.length = 0;
 		this.bottomPanels.length = 0;
 		this.inputActions.length = 0;
+		this.composerButtons.length = 0;
 		this.newSessionContexts.length = 0;
 		this.headerActions.length = 0;
 		this.cardRenderers.length = 0;
@@ -126,6 +130,7 @@ export class PluginLocalContributions {
 			activityTabs: this.activityTabs,
 			bottomPanels: this.bottomPanels,
 			inputActions: this.inputActions,
+			composerButtons: this.composerButtons,
 			newSessionContexts: this.newSessionContexts,
 			headerActions: this.headerActions,
 			cardRenderers: this.cardRenderers,

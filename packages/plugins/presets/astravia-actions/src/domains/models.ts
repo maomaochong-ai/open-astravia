@@ -74,13 +74,13 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<ModelsQueryInput>[] = [
-	{ description: "列出模型配置", input: { operation: "list" } },
-	{ description: "探测模型可达性", input: { operation: "probe", provider: "openai", model: "gpt-4o" } },
+	{ description: "List model settings", input: { operation: "list" } },
+	{ description: "Probe model reachability", input: { operation: "probe", provider: "openai", model: "gpt-4o" } },
 ];
 const manageExamples: PluginAppActionExample<ModelsManageInput>[] = [
-	{ description: "设置默认模型", input: { operation: "set-default", modelKey: "openai/gpt-4o" } },
+	{ description: "Set the default model", input: { operation: "set-default", modelKey: "openai/gpt-4o" } },
 	{
-		description: "创建/更新服务商（API Key 由用户在审批弹窗填写，勿在参数中传真实密钥）",
+		description: "Create/update a provider (the user enters the API Key in the approval dialog; never pass a real key in the arguments)",
 		input: {
 			operation: "upsert-provider",
 			provider: "openai",
@@ -94,9 +94,9 @@ export function registerModelsActions(ctx: PluginContext): void {
 	register<ModelsQueryInput>({
 		id: "models.query",
 		publicId: "models.query",
-		title: "查询模型配置",
-		summary: "查看默认模型、provider 列表，或探测模型服务可达性。返回结果会脱敏密钥。",
-		description: '对象参数；operation 为 "help"、"list"、"get" 或 "probe"。返回结果会脱敏 apiKey/headers。',
+		title: "%action.models.query.title%",
+		summary: "%action.models.query.summary%",
+		description: 'Object argument; operation is "help", "list", "get", or "probe". apiKey/headers are redacted in results.',
 		keywords: ["模型", "model", "provider", "服务商", "defaultModel", "API Key", "probe", "默认模型"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -105,7 +105,7 @@ export function registerModelsActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"写操作使用 models.manage。list/get 返回的 apiKey 为 ***，不要把脱敏值写回 upsert。upsert-provider 时省略 apiKey，审批弹窗会让用户手填密钥。",
+						"Use models.manage for writes. list/get return apiKey as ***; never write the redacted value back through upsert. Omit apiKey for upsert-provider; the approval dialog asks the user to enter the key by hand.",
 					actions: [
 						{ id: "models.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "models.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -122,18 +122,18 @@ export function registerModelsActions(ctx: PluginContext): void {
 	register<ModelsManageInput>({
 		id: "models.manage",
 		publicId: "models.manage",
-		title: "管理模型配置",
-		summary: "设置默认模型，创建或更新 provider，删除 provider。",
+		title: "%action.models.manage.title%",
+		summary: "%action.models.manage.summary%",
 		description:
-			'对象参数；operation 为 "set-default"、"upsert-provider" 或 "remove-provider"。modelKey 格式为 "provider/modelId"。upsert 为 patch；apiKey 请省略，由审批弹窗手填。',
+			'Object argument; operation is "set-default", "upsert-provider", or "remove-provider". modelKey has the form "provider/modelId". upsert is a patch; omit apiKey, the user enters it by hand in the approval dialog.',
 		keywords: ["模型", "model", "provider", "默认模型", "API Key", "服务商", "set-default", "密钥"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "models.set-default",
 			presentations: [
-				{ id: "models.set-default", title: "设置默认模型确认", description: "确认默认对话模型变更。" },
-				{ id: "models.upsert-provider", title: "创建或更新模型服务商确认", description: "展示并可编辑服务商配置。" },
-				{ id: "models.remove-provider", title: "删除模型服务商确认", description: "展示待删除服务商。" },
+				{ id: "models.set-default", title: "Confirm default model change", description: "Confirm the change to the default chat model." },
+				{ id: "models.upsert-provider", title: "Confirm creating or updating a model provider", description: "Show the provider configuration and allow editing it." },
+				{ id: "models.remove-provider", title: "Confirm model provider deletion", description: "Show the provider to delete." },
 			],
 			presentationByOperation: {
 				"set-default": "models.set-default",

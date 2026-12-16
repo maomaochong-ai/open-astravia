@@ -5,8 +5,14 @@ import type {
 	AudioMetadata,
 	CustomImageProviderInput,
 	CustomImageProviderSummary,
+	CustomVideoProviderInput,
+	CustomVideoProviderSummary,
+	VideoServiceTemplate,
 } from "../../preload/api-types/media.js";
 import { getDesktopMediaRuntime } from "../capabilities/media-providers.js";
+import { parseCustomVideoModels } from "../media-generation/custom-video-provider-manager.js";
+import { notifyMediaProvidersChanged } from "../media-generation/media-provider-events.js";
+import { VIDEO_SERVICE_TEMPLATES } from "../media-generation/video-service-templates.js";
 import { assertPathReadableForPreview } from "./fs.js";
 
 const CHANNELS = {
@@ -15,6 +21,10 @@ const CHANNELS = {
 	CUSTOM_PROVIDERS_LIST: "astravia:media:custom-image-providers:list",
 	CUSTOM_PROVIDERS_SAVE: "astravia:media:custom-image-providers:save",
 	CUSTOM_PROVIDERS_REMOVE: "astravia:media:custom-image-providers:remove",
+	CUSTOM_VIDEO_PROVIDERS_LIST: "astravia:media:custom-video-providers:list",
+	CUSTOM_VIDEO_PROVIDERS_SAVE: "astravia:media:custom-video-providers:save",
+	CUSTOM_VIDEO_PROVIDERS_REMOVE: "astravia:media:custom-video-providers:remove",
+	VIDEO_SERVICE_TEMPLATES_LIST: "astravia:media:video-service-templates:list",
 } as const;
 
 /** 跨进程入参校验：渲染层传来的只是 unknown，字段不全就不进领域层。 */
@@ -31,6 +41,21 @@ function parseCustomImageProviderInput(value: unknown): CustomImageProviderInput
 		model: raw.model,
 		supportsTextToImage: raw.supportsTextToImage === true,
 		supportsImageToImage: raw.supportsImageToImage === true,
+		...(typeof raw.apiKey === "string" ? { apiKey: raw.apiKey } : {}),
+	};
+}
+
+function parseCustomVideoProviderInput(value: unknown): CustomVideoProviderInput {
+	if (typeof value !== "object" || value === null) throw new Error("Invalid custom video provider");
+	const raw = value as Record<string, unknown>;
+	if (typeof raw.name !== "string" || typeof raw.baseUrl !== "string") {
+		throw new Error("Invalid custom video provider");
+	}
+	return {
+		...(typeof raw.id === "string" ? { id: raw.id } : {}),
+		name: raw.name,
+		baseUrl: raw.baseUrl,
+		models: parseCustomVideoModels(raw.models),
 		...(typeof raw.apiKey === "string" ? { apiKey: raw.apiKey } : {}),
 	};
 }
@@ -56,12 +81,36 @@ export function registerMediaIpc(): () => void {
 		}
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_PROVIDERS_SAVE, (_event, input: unknown): CustomImageProviderSummary => {
-		return getDesktopMediaRuntime().customImageProviders.save(parseCustomImageProviderInput(input));
+		const saved = getDesktopMediaRuntime().customImageProviders.save(parseCustomImageProviderInput(input));
+		notifyMediaProvidersChanged();
+		return saved;
 	});
 	ipcMain.handle(CHANNELS.CUSTOM_PROVIDERS_REMOVE, (_event, id: unknown): void => {
 		if (typeof id !== "string" || id.length === 0) throw new Error("Invalid id");
 		getDesktopMediaRuntime().customImageProviders.remove(id);
+		notifyMediaProvidersChanged();
 	});
+	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_LIST, (): CustomVideoProviderSummary[] => {
+		try {
+			return getDesktopMediaRuntime().customVideoProviders.list();
+		} catch {
+			return [];
+		}
+	});
+	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_SAVE, (_event, input: unknown): CustomVideoProviderSummary => {
+		const saved = getDesktopMediaRuntime().customVideoProviders.save(parseCustomVideoProviderInput(input));
+		notifyMediaProvidersChanged();
+		return saved;
+	});
+	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_REMOVE, (_event, id: unknown): void => {
+		if (typeof id !== "string" || id.length === 0) throw new Error("Invalid id");
+		getDesktopMediaRuntime().customVideoProviders.remove(id);
+		notifyMediaProvidersChanged();
+	});
+	ipcMain.handle(
+		CHANNELS.VIDEO_SERVICE_TEMPLATES_LIST,
+		(): readonly VideoServiceTemplate[] => VIDEO_SERVICE_TEMPLATES,
+	);
 	ipcMain.handle(CHANNELS.AUDIO_METADATA, async (_event, filePath: unknown): Promise<AudioMetadata> => {
 		if (typeof filePath !== "string" || filePath.trim().length === 0) {
 			throw new Error("Invalid filePath");
@@ -90,5 +139,9 @@ export function registerMediaIpc(): () => void {
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_LIST);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_SAVE);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_REMOVE);
+		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_LIST);
+		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_SAVE);
+		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_REMOVE);
+		ipcMain.removeHandler(CHANNELS.VIDEO_SERVICE_TEMPLATES_LIST);
 	};
 }

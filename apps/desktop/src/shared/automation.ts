@@ -70,6 +70,8 @@ export interface ScheduledTask {
 	readonly schedule: AutomationSchedule;
 	readonly runTarget: AutomationRunTarget;
 	readonly model?: AutomationModel;
+	/** 指定由哪个智能体（Agent Profile）执行；缺省即普通会话。只在新建会话时生效。 */
+	readonly agentProfileId?: string;
 	readonly notification?: AutomationNotification;
 	/** 执行成功或失败后把结果发到当前 Claw 对话。 */
 	readonly notifyClaw?: boolean;
@@ -83,7 +85,7 @@ export interface ScheduledTask {
 
 export type AutomationTaskInput = Pick<
 	ScheduledTask,
-	"name" | "prompt" | "schedule" | "runTarget" | "model" | "notification" | "notifyClaw" | "enabled"
+	"name" | "prompt" | "schedule" | "runTarget" | "model" | "agentProfileId" | "notification" | "notifyClaw" | "enabled"
 >;
 
 export type AutomationTaskCreateRequest = Omit<AutomationTaskInput, "runTarget"> & {
@@ -95,7 +97,7 @@ export type AutomationTaskUpdateRequest = Omit<AutomationTaskPatch, "runTarget">
 };
 
 export type AutomationTaskPatch = {
-	readonly [Key in keyof AutomationTaskInput]?: Key extends "model" | "notification"
+	readonly [Key in keyof AutomationTaskInput]?: Key extends "model" | "agentProfileId" | "notification"
 		? AutomationTaskInput[Key] | null
 		: AutomationTaskInput[Key];
 };

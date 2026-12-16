@@ -2,7 +2,8 @@ import { SshTransportError } from "./errors.js";
 import type { SshProcessRunner } from "./process-runner.js";
 import { buildControlPath } from "./ssh-argv.js";
 import { SshConnection, type SshConnectionOptions } from "./ssh-connection.js";
-import type { SshConnectionStatus, SshHost } from "./ssh-host.js";
+import { isWslHost, type SshConnectionStatus, type SshHost } from "./ssh-host.js";
+import { WslConnection } from "./wsl-connection.js";
 
 export interface SshConnectionManagerOptions {
 	readonly runner: SshProcessRunner;
@@ -22,6 +23,13 @@ export interface SshConnectionManagerOptions {
 	 * 要在 loopback 上先监听出一个端口才能写出地址。
 	 */
 	readonly resolveEnv?: (hostId: string) => Promise<Readonly<Record<string, string>> | undefined>;
+	/**
+	 * 每条命令 spawn 之前再取一份增量环境变量。
+	 *
+	 * askpass 的轮次标识要求「每次 ssh 启动时都不一样」，静态的 {@link resolveEnv} 给不了。
+	 * Windows 上尤其需要：askpass 入口中间隔着 `cmd.exe`，拿不到 ssh 的进程号。
+	 */
+	readonly resolveNextEnv?: (hostId: string) => Readonly<Record<string, string>> | undefined;
 	/** 远端 helper 的部署方式，透传给每条连接。不给就始终走 `ssh exec`。 */
 	readonly helper?: SshConnectionOptions["helper"];
 	/** 诊断钩子，透传给每条连接。见 {@link SshConnectionOptions.onTrace}。 */
@@ -59,16 +67,25 @@ export class SshConnectionManager {
 		if (!host) {
 			throw new SshTransportError(`Unknown SSH host: ${hostId}`, hostId, "");
 		}
-		const connection = new SshConnection(host, {
-			runner: this.options.runner,
-			controlPath:
-				this.options.controlDirectory === undefined
-					? undefined
-					: buildControlPath(this.options.controlDirectory, hostId),
-			env: await this.options.resolveEnv?.(hostId),
-			onTrace: this.options.onTrace,
-			helper: this.options.helper,
-		});
+		// 主机种类决定传输：本机 WSL 发行版与 ssh 主机共用同一套远端语义，只换 transport。
+		const onReachabilityChanged = (status: "connected" | "unverifiable"): void => {
+			if (this.connections.get(hostId) !== connection) return;
+			this.setStatus(hostId, status);
+		};
+		const connection = isWslHost(host)
+			? new WslConnection({ id: host.id, label: host.label, distro: host.target }, { onReachabilityChanged })
+			: new SshConnection(host, {
+					runner: this.options.runner,
+					controlPath:
+						this.options.controlDirectory === undefined
+							? undefined
+							: buildControlPath(this.options.controlDirectory, hostId),
+					env: await this.options.resolveEnv?.(hostId),
+					nextEnv: this.options.resolveNextEnv ? () => this.options.resolveNextEnv?.(hostId) : undefined,
+					onTrace: this.options.onTrace,
+					helper: this.options.helper,
+					onReachabilityChanged,
+				});
 		this.connections.set(hostId, connection);
 		return connection;
 	}
@@ -86,10 +103,30 @@ export class SshConnectionManager {
 		return this.getStatus(hostId);
 	}
 
-	/** 主机配置变更或被删除时调用，丢弃缓存的连接与平台信息。 */
+	/**
+	 * 调用方已经用一次真实往返证明了可达性，直接记状态。
+	 *
+	 * 与 {@link probe} 的区别是不再额外发一条探测命令：Windows 上关掉了 ControlMaster，
+	 * 多一条命令就是多一次完整握手（密码认证还会二次弹口令）。
+	 */
+	markProbed(hostId: string, status: Extract<SshConnectionStatus, "connected" | "unverifiable">): void {
+		this.setStatus(hostId, status);
+	}
+
+	/** 主机配置变更或被删除时调用，销毁并丢弃缓存的连接与平台信息。 */
 	invalidate(hostId: string): void {
+		const existing = this.connections.get(hostId);
 		this.connections.delete(hostId);
+		existing?.dispose();
 		this.setStatus(hostId, "disconnected");
+	}
+
+	/** 应用退出时回收全部连接：立刻中止在途命令并杀掉常驻 helper / 端口转发进程。 */
+	disposeAll(): void {
+		const existing = [...this.connections.values()];
+		this.connections.clear();
+		this.statuses.clear();
+		for (const connection of existing) connection.dispose();
 	}
 
 	private setStatus(hostId: string, status: SshConnectionStatus): void {

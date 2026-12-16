@@ -89,6 +89,11 @@ export interface DesktopConfigData {
 		promptPrediction?: boolean;
 		/** 适配通用 Agent Skill 开关。发现 ~/.agents/skills 与 <cwd>/.agents/skills，缺省开。 */
 		agentSkills?: boolean;
+		/**
+		 * 按需加载工具：每次请求只带核心工具，其余列一行索引、用到再加载。缺省开。
+		 * 关掉等于全量下发（旧行为）。
+		 */
+		deferredTools?: boolean;
 	};
 	/** 图片生成 Provider 偏好；空值表示自动选择。 */
 	imageGeneration?: {
@@ -96,6 +101,17 @@ export interface DesktopConfigData {
 		textToImageModelId?: string | null;
 		imageToImageProviderId?: string | null;
 		imageToImageModelId?: string | null;
+	};
+	/** 视频生成 Provider 偏好；每个生成方式空值表示自动选择。 */
+	videoGeneration?: {
+		textToVideoProviderId?: string | null;
+		textToVideoModelId?: string | null;
+		imageToVideoProviderId?: string | null;
+		imageToVideoModelId?: string | null;
+		referenceToVideoProviderId?: string | null;
+		referenceToVideoModelId?: string | null;
+		videoToVideoProviderId?: string | null;
+		videoToVideoModelId?: string | null;
 	};
 	/** 默认「对话」项目的绝对路径（~/.astravia/conversation），主进程已确保目录存在。 */
 	defaultConversationCwd?: string;

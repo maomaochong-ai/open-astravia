@@ -35,7 +35,7 @@ export const SidebarSectionActionButton = forwardRef<HTMLButtonElement, SidebarS
 				data-reveal={reveal}
 				className={cn(
 					// 键盘聚焦时也要可见，不能只靠悬停才露出。
-					"flex items-center justify-center rounded-md p-1.5 text-foreground transition-opacity hover:bg-accent focus-visible:opacity-100",
+					"flex items-center justify-center rounded-md p-1.5 text-foreground outline-none transition-opacity hover:bg-accent focus-visible:bg-accent focus-visible:opacity-100",
 					expanded
 						? "opacity-100"
 						: reveal === "always"

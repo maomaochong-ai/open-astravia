@@ -1,7 +1,7 @@
 import type { AgentAbilitySelection } from "@astravia/agent-team";
 
 export interface PinnedAbilityContext {
-	/** Blueprint 强制随该智能体激活的插件。 */
+	/** Blueprint 强制随该专家激活的插件。 */
 	readonly plugins: readonly string[];
 }
 

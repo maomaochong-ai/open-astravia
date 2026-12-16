@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type VirtuosoHandle, Virtuoso } from "react-virtuoso";
 import { FILE_TREE_ROOT_DROP_CLASS, isDragLeavingElement } from "./drag-target";
+import { detectFileTreeDropKind, readDroppedFilePaths } from "./drop-payload";
 import { fileTreeRowDomId, isFileTreeEditableTarget } from "./file-tree-dom";
 import { FileTreeCreateRow } from "./FileTreeCreateRow";
 import { FileTreeNodeView } from "./FileTreeNodeView";
@@ -40,6 +41,8 @@ export interface FileTreeViewProps {
 	loadingDirs: ReadonlySet<string>;
 	selectedPaths: ReadonlySet<string>;
 	focusedPath: string | null;
+	/** 递增时即使 focusedPath 未变也重新把聚焦行滚入视口。 */
+	revealNonce?: number;
 	renamingPath: string | null;
 	creatingEntry: FileExplorerCreatingEntry | null;
 	emptyLabel: string;
@@ -71,17 +74,12 @@ export interface FileTreeViewProps {
 	onTreeKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
-function parseInternalDragPaths(raw: string): string[] {
-	if (!raw) return [];
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		if (Array.isArray(parsed)) {
-			return parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
-		}
-	} catch {
-		// legacy single-path payload
-	}
-	return raw ? [raw] : [];
+function isSubPath(path: string, parent: string): boolean {
+	const normalize = (value: string): string => value.replace(/\\/g, "/").replace(/\/+$/, "");
+	const candidate = normalize(path);
+	const base = normalize(parent);
+	if (!base) return false;
+	return candidate === base || candidate.startsWith(`${base}/`);
 }
 
 function isTreeBackgroundTarget(target: EventTarget | null): boolean {
@@ -113,6 +111,7 @@ export function FileTreeView({
 	loadingDirs,
 	selectedPaths,
 	focusedPath,
+	revealNonce = 0,
 	renamingPath,
 	creatingEntry,
 	emptyLabel,
@@ -238,6 +237,12 @@ export function FileTreeView({
 	);
 	const focusedRow = focusedIndex >= 0 ? rows[focusedIndex] : undefined;
 	const focusedEntry = focusedRow?.type === "entry" ? focusedRow.entry : null;
+	// 预览标签首次挂载时行已经在共享缓存里：直接把初始滚动位置落在聚焦行，
+	// 不再先画顶部一帧再靠 scrollIntoView 跳过去。
+	const initialTopMostItemIndexRef = useRef<number | undefined>(undefined);
+	if (initialTopMostItemIndexRef.current === undefined && focusedIndex >= 0) {
+		initialTopMostItemIndexRef.current = focusedIndex;
+	}
 	const revealFocusedRow = useCallback(() => {
 		const index = focusedPath
 			? rowsRef.current.findIndex((row) => row.type === "entry" && row.entry.path === focusedPath)
@@ -245,8 +250,8 @@ export function FileTreeView({
 		if (index >= 0) virtuosoRef.current?.scrollIntoView({ index });
 	}, [focusedPath]);
 	useEffect(() => {
-		revealFocusedRow();
-	}, [revealFocusedRow]);
+		if (focusedIndex >= 0) virtuosoRef.current?.scrollIntoView({ index: focusedIndex });
+	}, [focusedIndex, revealNonce]);
 
 	function handleTreeFocus(event: FocusEvent<HTMLDivElement>): void {
 		// Rename / create inputs manage their own visibility; only chrome focus reveals the active row.
@@ -264,11 +269,10 @@ export function FileTreeView({
 	}
 
 	function handleRootDragOver(event: DragEvent): void {
-		const types = Array.from(event.dataTransfer.types);
-		const internal = types.includes("application/astravia-path");
-		if (!internal && !types.includes("Files")) return;
+		const kind = detectFileTreeDropKind(event);
+		if (kind === null) return;
 		event.preventDefault();
-		event.dataTransfer.dropEffect = internal ? "move" : "copy";
+		event.dataTransfer.dropEffect = kind === "internal" ? "move" : "copy";
 		setRootDragOver(true);
 	}
 
@@ -280,10 +284,9 @@ export function FileTreeView({
 	function handleRootDrop(event: DragEvent): void {
 		setRootDragOver(false);
 		event.preventDefault();
-		const sourceRaw = event.dataTransfer.getData("application/astravia-path");
-		if (sourceRaw) {
-			const paths = parseInternalDragPaths(sourceRaw);
-			if (paths.length > 0) onFileMove(paths, rootDir);
+		const moved = readDroppedFilePaths(event.dataTransfer).filter((path) => isSubPath(path, rootDir));
+		if (moved.length > 0) {
+			onFileMove(moved, rootDir);
 			return;
 		}
 		const files = Array.from(event.dataTransfer.files);
@@ -349,6 +352,7 @@ export function FileTreeView({
 				onFileMove={onFileMove}
 				onExternalDrop={onExternalDrop}
 				onNativeDragStart={onNativeDragStart}
+				rootDir={rootDir}
 				onPrefetchNativeDragIcons={onPrefetchNativeDragIcons}
 			/>
 		);
@@ -380,7 +384,7 @@ export function FileTreeView({
 				onDragLeave={handleRootDragLeave}
 				onDrop={handleRootDrop}
 				onKeyDown={handleTreeKeyDown}
-				className={`flex h-full min-h-0 items-center justify-center overflow-y-auto px-4 py-6 text-center text-[11px] text-muted-foreground outline-none select-none ${rootDragOver ? FILE_TREE_ROOT_DROP_CLASS : ""}`}
+				className={`app-scrollbar flex h-full min-h-0 items-center justify-center overflow-y-auto px-4 py-6 text-center text-[11px] text-muted-foreground outline-none select-none ${rootDragOver ? FILE_TREE_ROOT_DROP_CLASS : ""}`}
 			>
 				{emptyLabel}
 			</div>
@@ -410,12 +414,13 @@ export function FileTreeView({
 				defaultItemHeight={FILE_TREE_ROW_HEIGHT}
 				itemSize={measureItemSize}
 				overscan={FILE_TREE_OVERSCAN}
+				initialTopMostItemIndex={initialTopMostItemIndexRef.current}
 				computeItemKey={(_index, row) => row.key}
 				scrollerRef={(ref) => {
 					scrollRef.current = toScrollerElement(ref);
 				}}
 				itemContent={(index, row) => renderRow(index, row)}
-				className="h-full"
+				className="app-scrollbar h-full"
 				style={{ height: "100%" }}
 			/>
 			{viewportMarquee ? (

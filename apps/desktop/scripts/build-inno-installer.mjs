@@ -50,17 +50,14 @@ export function unpackedDirectory(arch, root = releaseDir) {
 	return join(root, directory);
 }
 
-export async function writeAppUpdateConfig(sourceDir, version, publishConfig) {
+// app-update.yml 由 afterPack（windows-version-layout.mjs）写进版本目录，MSI / ZIP 也靠它；
+// 这里只确认它确实存在，避免安装包又悄悄丢了应用内更新。
+export function assertAppUpdateConfig(sourceDir, version, publishConfig) {
+	if (!publishConfig) return;
 	const appUpdateConfigPath = join(sourceDir, "versions", version, "resources", "app-update.yml");
-	if (publishConfig) {
-		await writeFile(
-			appUpdateConfigPath,
-			stringify({ ...publishConfig, updaterCacheDirName: "astravia-updater" }),
-			"utf8",
-		);
-		return;
+	if (!existsSync(appUpdateConfigPath)) {
+		throw new Error(`[build-inno] updater config missing from the packed version: ${appUpdateConfigPath}`);
 	}
-	await rm(appUpdateConfigPath, { force: true });
 }
 
 async function collectVerificationFiles(root, relativeRoot = "") {
@@ -109,10 +106,7 @@ async function main() {
 	}
 
 	const publishConfig = Array.isArray(builderConfig.publish) ? builderConfig.publish[0] : undefined;
-	await writeAppUpdateConfig(sourceDir, version, publishConfig);
-	if (publishConfig) {
-		console.log(`[build-inno] wrote app-update.yml for ${publishConfig.provider}`);
-	}
+	assertAppUpdateConfig(sourceDir, version, publishConfig);
 	const fileName = `Astravia-${version}-win-${arch}.exe`;
 	const verificationManifestPath = join(releaseDir, `${fileName}.files.json`);
 	await writeInnoVerificationManifest(join(sourceDir, "versions", version), verificationManifestPath, version);

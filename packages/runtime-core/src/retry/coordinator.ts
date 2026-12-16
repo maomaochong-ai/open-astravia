@@ -24,6 +24,7 @@ export class RuntimeTurnRetryCoordinator implements RuntimeTurnRetryController {
 	private readonly delay: RuntimeRetryDelay;
 	private retryOwner: AbortController | undefined;
 	private attempt = 0;
+	private waitingForDelay = false;
 
 	constructor(private readonly options: RuntimeTurnRetryCoordinatorOptions) {
 		this.delay = options.delay ?? new AbortableRuntimeRetryDelay();
@@ -43,6 +44,18 @@ export class RuntimeTurnRetryCoordinator implements RuntimeTurnRetryController {
 
 	abortRetry(): void {
 		for (const operation of this.activeOperations) operation.abort("Retry cancelled");
+	}
+
+	/**
+	 * Cancels a retry that is still waiting out its delay, so a newly started Turn can
+	 * replace it. A retry whose Turn already started is left alone; returns whether one
+	 * was cancelled.
+	 */
+	cancelScheduledRetry(): boolean {
+		if (!this.waitingForDelay) return false;
+		this.waitingForDelay = false;
+		this.retryOwner?.abort("Retry superseded by a new Turn");
+		return true;
 	}
 
 	async run<T>(
@@ -71,6 +84,7 @@ export class RuntimeTurnRetryCoordinator implements RuntimeTurnRetryController {
 
 				this.retryOwner = operation;
 				this.attempt = decision.attempt;
+				this.waitingForDelay = true;
 				this.options.emit?.({
 					type: "auto_retry_start",
 					attempt: decision.attempt,
@@ -95,6 +109,7 @@ export class RuntimeTurnRetryCoordinator implements RuntimeTurnRetryController {
 				try {
 					await this.delay.wait(decision.delayMs, operation.signal);
 					operation.signal.throwIfAborted();
+					this.waitingForDelay = false;
 					result = await executeRetry();
 					completedRetries = decision.attempt;
 				} catch (error) {
@@ -127,6 +142,7 @@ export class RuntimeTurnRetryCoordinator implements RuntimeTurnRetryController {
 			if (this.retryOwner === operation) {
 				this.retryOwner = undefined;
 				this.attempt = 0;
+				this.waitingForDelay = false;
 			}
 		}
 	}

@@ -248,6 +248,25 @@ describe("Token calculation / usage anchor", () => {
 
 		expect(estimateTextTokens(text)).toBeGreaterThan((text.length / 4) * 3);
 	});
+
+	it.each([
+		["no usage at all", createMockUsage(0, 0)],
+		["only output tokens", createMockUsage(0, 563)],
+	])("keeps the last measured context when a later call reports %s", (_label, usage) => {
+		// Magpie 把一条消息里的多个工具调用拆成多次响应，只有第一次带输入用量，其余为 0。
+		const unmeasured = createAssistantMessage("second tool call", usage);
+		const result = createToolResult("a".repeat(4_000));
+		const messages: AgentMessage[] = [
+			createAssistantMessage("first tool call", createMockUsage(18_968, 533, 81_885)),
+			unmeasured,
+			result,
+		];
+
+		expect(estimateContextTokens(messages)).toMatchObject({
+			tokens: 101_386 + estimateTokens(unmeasured) + estimateTokens(result),
+			lastUsageIndex: 0,
+		});
+	});
 });
 
 describe("getLastAssistantUsage", () => {
@@ -366,6 +385,22 @@ describe("findCutPoint", () => {
 		const result = findCutPoint(entries, 0, entries.length, 15_000);
 
 		expect(result).toEqual({ firstKeptEntryIndex: 3, turnStartIndex: 0, isSplitTurn: true });
+	});
+
+	it("预算为 0 时只保留最近一步（默认压缩后的行为）", () => {
+		const entries: SessionEntry[] = [
+			createMessageEntry(createUserMessage("Turn 1")),
+			createMessageEntry(createAssistantMessage("A1")),
+			createMessageEntry(createUserMessage("Turn 2")),
+			createMessageEntry(createAssistantMessage("A2")),
+			createMessageEntry(createUserMessage("Turn 3")),
+			createMessageEntry(createAssistantMessage("A3")),
+		];
+
+		const result = findCutPoint(entries, 0, entries.length, 0);
+
+		// 默认只留最近一步：切点落在最后一轮里，而不是把更早的轮次也留下。
+		expect(result.firstKeptEntryIndex).toBeGreaterThanOrEqual(4);
 	});
 
 	it("should indicate split turn when cutting at assistant message", () => {

@@ -1,6 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
-import { useWindowActive } from "../shared/useWindowActive";
-import { type JSX, type ReactNode, useState } from "react";
+import { type JSX, type ReactNode, useRef, useState } from "react";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
 export interface DrawerTab {
@@ -33,10 +31,19 @@ export interface DrawerCardProps {
 	};
 }
 
+const EASE = "ease-[cubic-bezier(0.22,0.61,0.36,1)]";
+
 /**
  * Floating drawer that sits above the input card.
  * Absolutely positioned, narrower than parent, centered.
  * Renders nothing when tabs array is empty.
+ *
+ * 动画全部是 CSS 过渡，不走 motion：motion 的 `height: auto` 每帧回主线程写内联高度，
+ * 点开那一帧又要同步挂载整张队列列表，两者叠在一起就是展开时的那一顿。
+ * 抽屉绝对定位、不挤压消息列表，展开时的 `grid-template-rows` 过渡只重排抽屉自己几行。
+ *
+ * 正文挂过一次就留在树上，收起只切到 0fr 并 `inert`：重开不再重挂子树，
+ * 收起也不必等动画结束再卸载。
  */
 export function DrawerCard({
 	tabs,
@@ -46,8 +53,7 @@ export function DrawerCard({
 	classNames,
 }: DrawerCardProps): JSX.Element | null {
 	const [internalId, setInternalId] = useState<string | null>(null);
-	// 页签的脉冲是无限动画：窗口不在前台时停住，别在没人看的时候继续出帧。
-	const windowActive = useWindowActive();
+	const lastShownIdRef = useRef<string | null>(null);
 
 	const isControlled = controlledId !== undefined;
 	const activeId = isControlled ? controlledId : internalId;
@@ -58,6 +64,10 @@ export function DrawerCard({
 	if (tabs.length === 0) return null;
 
 	const activeTab = tabs.find((t) => t.id === activeId);
+	if (activeTab) lastShownIdRef.current = activeTab.id;
+	// 收起过程中正文还要留着往回收，所以沿用最后展开的那个标签。
+	const shownTab = activeTab ?? tabs.find((t) => t.id === lastShownIdRef.current);
+	const expanded = activeTab !== undefined;
 
 	function handleTabClick(tabId: string): void {
 		setActiveId(activeId === tabId ? null : tabId);
@@ -73,12 +83,11 @@ export function DrawerCard({
 				.filter(Boolean)
 				.join(" ")}
 		>
-			<motion.div
-				initial={{ opacity: 0, y: 10 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}
+			<div
 				className={[
 					"relative overflow-visible rounded-t-2xl border-x border-t border-border bg-card/95 backdrop-blur",
+					"transition-[opacity,translate] duration-[220ms] starting:translate-y-2.5 starting:opacity-0 motion-reduce:transition-none",
+					EASE,
 					classNames?.panel,
 				]
 					.filter(Boolean)
@@ -92,14 +101,13 @@ export function DrawerCard({
 							return (
 								<div key={tab.id} className="flex items-center">
 									{i > 0 && <span className="mx-1.5 h-3 w-px bg-border/70" />}
-									<motion.button
+									<button
 										type="button"
 										onClick={() => handleTabClick(tab.id)}
-										whileHover={{ y: -1 }}
-										whileTap={{ scale: 0.97 }}
-										transition={{ type: "spring", stiffness: 480, damping: 28 }}
+										aria-expanded={isActive}
 										className={[
-											"relative flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors",
+											"relative flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+											"transition-[color,background-color,translate,scale] duration-150 ease-out hover:-translate-y-px active:scale-[0.97] motion-reduce:transition-none",
 											isActive
 												? "bg-muted/60 text-foreground"
 												: "text-muted-foreground hover:bg-muted/40",
@@ -109,44 +117,38 @@ export function DrawerCard({
 											.join(" ")}
 									>
 										<span className="relative flex h-2 w-2 shrink-0 items-center justify-center">
+											{/* 光晕的循环动画由宿主按类名统一挂载（DESIGN.md 5.4），这里只写静止态。 */}
 											{tab.pulsing && (
-												<motion.span
-													className={`absolute inset-0 rounded-full ${tab.color}`}
-													animate={windowActive ? { scale: [1, 1.9], opacity: [0, 0.5, 0] } : undefined}
-													transition={{
-														duration: 1.4,
-														times: [0, 0.15, 1],
-														repeat: Number.POSITIVE_INFINITY,
-														ease: "easeOut",
-													}}
-												/>
+												<span className={`activity-dot-halo absolute inset-0 rounded-full ${tab.color}`} />
 											)}
 											<span className={`relative h-2 w-2 rounded-full ${tab.color}`} />
 										</span>
 										<span className="font-medium">{tab.label}</span>
 										{tab.desc && <span className="max-w-[180px] truncate text-muted-foreground/60">{tab.desc}</span>}
-									</motion.button>
+									</button>
 								</div>
 							);
 						})}
 					</div>
 
-					<AnimatePresence initial={false}>
-						{activeTab && (
-							<motion.div
-								key={activeTab.id}
-								initial={{ height: 0, opacity: 0 }}
-								animate={{ height: "auto", opacity: 1 }}
-								exit={{ height: 0, opacity: 0 }}
-								transition={{ duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}
-								className="overflow-hidden border-t border-border/70"
-							>
-								<div className={["p-3", classNames?.body].filter(Boolean).join(" ")}>{activeTab.content}</div>
-							</motion.div>
-						)}
-					</AnimatePresence>
+					<div
+						className={[
+							"grid transition-[grid-template-rows,opacity] duration-[220ms] motion-reduce:transition-none",
+							EASE,
+							expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+						].join(" ")}
+						{...(expanded ? {} : { inert: true, "aria-hidden": true })}
+					>
+						<div className="min-h-0 overflow-hidden">
+							{shownTab ? (
+								<div key={shownTab.id} className={["px-1.5 pb-1.5", classNames?.body].filter(Boolean).join(" ")}>
+									{shownTab.content}
+								</div>
+							) : null}
+						</div>
+					</div>
 				</div>
-			</motion.div>
+			</div>
 		</div>
 	);
 }

@@ -1,3 +1,4 @@
+import { APP_ICON_DEFAULT_DATA_URL } from "@domains/settings/app-icon-previews";
 import { i18n } from "@shared/i18n";
 
 function escapeHtml(value: string): string {
@@ -71,16 +72,6 @@ function sanitizeSerializedTree(root: HTMLElement): void {
 	}
 }
 
-async function loadAppIconDataUrl(): Promise<string> {
-	try {
-		const response = await fetch("/icon.png");
-		if (!response.ok) return "";
-		return await blobToDataUrl(await response.blob());
-	} catch {
-		return "";
-	}
-}
-
 function buildShareNav(iconDataUrl: string, nickname?: string): string {
 	const desc = nickname
 		? i18n.t("chat:export.shareNavDescriptionWithNickname", { nickname: escapeHtml(nickname) })
@@ -134,8 +125,7 @@ export async function buildChatHtmlDocument(root: HTMLElement, title: string, ni
 
 	const styleText = collectStyleSheetText().replaceAll("</style", "<\\/style");
 	const colorScheme = getComputedStyle(document.documentElement).colorScheme;
-	const iconDataUrl = await loadAppIconDataUrl();
-	const shareNav = buildShareNav(iconDataUrl, nickname);
+	const shareNav = buildShareNav(APP_ICON_DEFAULT_DATA_URL, nickname);
 
 	return `<!doctype html>
 <html lang="zh-CN" class="${escapeHtml(document.documentElement.className)}" style="${escapeHtml(document.documentElement.getAttribute("style") ?? "")}">

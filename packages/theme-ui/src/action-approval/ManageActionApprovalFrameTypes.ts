@@ -7,9 +7,9 @@ export interface ManageActionApprovalFrameLabels {
 	readonly permission: string;
 }
 
-/** Shared frame props for manage approval shells (host Dialog/Drawer injects via Frame slot). */
+/** Shared frame props for manage approval shells (host Dialog/Stage injects via Frame slot). */
 export interface ManageActionApprovalFrameProps {
-	readonly presentation: "dialog" | "drawer";
+	readonly presentation: "dialog" | "drawer" | "stage";
 	readonly title: string;
 	readonly summary: string;
 	readonly icon: string;

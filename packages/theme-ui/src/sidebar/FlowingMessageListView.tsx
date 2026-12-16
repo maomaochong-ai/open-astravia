@@ -59,7 +59,7 @@ export function FlowingMessageListView({
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, x: -20, height: 0, marginBottom: 0, padding: 0 }}
 						transition={{ duration: 0.2, delay: index * 0.03 }}
-						className="group rounded-xl border border-border/60 bg-background p-3.5 transition-colors hover:border-primary/40 hover:bg-accent/30"
+						className="group rounded-lg bg-background p-3.5 transition-colors hover:bg-accent/50"
 					>
 						<div className="flex items-start gap-3">
 							<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">

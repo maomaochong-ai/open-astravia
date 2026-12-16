@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
+import { PANEL_NARROW_BELOW, useWidthLevel } from "./responsive";
 import {
 	formatSize,
 	type Orientation,
@@ -9,7 +10,6 @@ import {
 	type SizeCategoryId,
 	type SizePreset,
 } from "../astravia-design/size-presets";
-import { PANEL_NARROW_BELOW, useWidthLevel } from "./responsive";
 
 type Size = { width: number; height: number };
 
@@ -71,10 +71,7 @@ function matches(size: Size, other: Size): boolean {
 export function categoryOf(size: Size): SizeCategoryId | null {
 	for (const category of SIZE_CATEGORIES) {
 		for (const preset of category.presets) {
-			if (
-				matches(size, preset) ||
-				(category.orientable && matches(size, { width: preset.height, height: preset.width }))
-			) {
+			if (matches(size, preset) || (category.orientable && matches(size, { width: preset.height, height: preset.width }))) {
 				return category.id;
 			}
 		}
@@ -173,7 +170,7 @@ export function CategoryDropdown({ active, onChange }: { active: SizeCategoryId;
 				<div
 					role="listbox"
 					aria-label={t("canvas.size.panelLabel")}
-					className="absolute bottom-full left-0 z-50 mb-2 w-44 rounded-xl border border-border bg-popover p-1 shadow-xl"
+					className="absolute bottom-full left-0 z-50 mb-2 w-44 rounded-xl border border-border bg-card p-1 shadow-xl"
 				>
 					{SIZE_CATEGORIES.map((entry) => (
 						<button

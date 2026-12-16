@@ -1,20 +1,19 @@
 import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { routeOf } from "../history/machine";
+import { bytesToBase64 } from "./binary";
 
 /**
  * 把一大块内容写到目标机器上的一个文件里，分块传输。
  *
  * 插件只能通过 `command.run` 往目标机器送数据，而命令行参数与环境变量都有硬上限：
- * Linux 上单个字符串最多 128 KB（`MAX_ARG_STRLEN`），超了直接 E2BIG；远程项目还要多过一层
- * shell 命令串，限制一样。引擎模板与历史 runner 都是几百 KB 的量级，只能切开送。
+ * Linux 上单个字符串最多 128 KB（`MAX_ARG_STRLEN`），Windows 上单个环境变量上限
+ * 32,767 字符，超了直接 E2BIG；远程项目还要多过一层 shell 命令串，限制一样。
  *
- * macOS 没有这个单参数限制，所以一次性塞进环境变量在 mac 上「一直是好的」——这条路在
- * Linux 桌面端和所有远程项目上都是坏的，只是没人碰到过。
- *
- * 每块都重发一遍目标路径而不是维持一个「会话」：命令之间没有共享状态，第一块负责清掉上次
- * 中断留下的残余。
+ * 每次 `node -e` 打包最多 8 个环境变量（每块 24,000 字符 = 192,000 base64 字符 / 进程，
+ * 且 24,000 是 4 的倍数保证 base64 边界完整），把原本十几次进程启动压成 1–2 次。
  */
-const CHUNK_CHARS = 16_000;
+const CHUNK_CHARS = 24_000;
+const CHUNKS_PER_RUN = 12;
 
 const APPEND_SCRIPT = [
 	"const fs=require('fs'),p=require('path');",
@@ -22,7 +21,10 @@ const APPEND_SCRIPT = [
 	"if(!target)throw new Error('ASTRAVIA_DESIGN_PAYLOAD_TARGET missing');",
 	"fs.mkdirSync(p.dirname(target),{recursive:true});",
 	"if(process.env.ASTRAVIA_DESIGN_PAYLOAD_FIRST==='1'&&fs.existsSync(target))fs.rmSync(target);",
-	"fs.appendFileSync(target,Buffer.from(process.env.ASTRAVIA_DESIGN_PAYLOAD_CHUNK??'','base64'));",
+	"const count=Number(process.env.ASTRAVIA_DESIGN_PAYLOAD_CHUNKS||'0');",
+	"const bufs=[];",
+	"for(let i=0;i<count;i++)bufs.push(Buffer.from(process.env['ASTRAVIA_DESIGN_PAYLOAD_C'+i]??'','base64'));",
+	"if(bufs.length>0)fs.appendFileSync(target,Buffer.concat(bufs));",
 	"process.stdout.write('ok');",
 ].join("");
 
@@ -38,14 +40,22 @@ export interface TransferPayloadOptions {
 
 export async function transferPayload(ctx: PluginContext, options: TransferPayloadOptions): Promise<void> {
 	const { payload } = options;
-	for (let offset = 0, index = 0; offset < payload.length; offset += CHUNK_CHARS, index++) {
+	const batchStride = CHUNK_CHARS * CHUNKS_PER_RUN;
+	for (let batchOffset = 0, batchIndex = 0; batchOffset < payload.length; batchOffset += batchStride, batchIndex++) {
+		const env: Record<string, string> = {
+			ASTRAVIA_DESIGN_PAYLOAD_TARGET: options.target,
+			ASTRAVIA_DESIGN_PAYLOAD_FIRST: batchIndex === 0 ? "1" : "0",
+		};
+		let count = 0;
+		for (; count < CHUNKS_PER_RUN; count++) {
+			const start = batchOffset + count * CHUNK_CHARS;
+			if (start >= payload.length) break;
+			env[`ASTRAVIA_DESIGN_PAYLOAD_C${count}`] = payload.slice(start, start + CHUNK_CHARS);
+		}
+		env.ASTRAVIA_DESIGN_PAYLOAD_CHUNKS = String(count);
 		const result = await ctx.command.run("node", ["-e", APPEND_SCRIPT], {
 			cwd: routeOf(options.route),
-			env: {
-				ASTRAVIA_DESIGN_PAYLOAD_TARGET: options.target,
-				ASTRAVIA_DESIGN_PAYLOAD_CHUNK: payload.slice(offset, offset + CHUNK_CHARS),
-				ASTRAVIA_DESIGN_PAYLOAD_FIRST: index === 0 ? "1" : "0",
-			},
+			env,
 			timeoutMs: 30_000,
 		});
 		if (result.exitCode !== 0) {
@@ -56,8 +66,5 @@ export async function transferPayload(ctx: PluginContext, options: TransferPaylo
 
 /** 文本 → base64，供 {@link transferPayload} 使用。 */
 export function base64FromText(text: string): string {
-	const bytes = new TextEncoder().encode(text);
-	let binary = "";
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return btoa(binary);
+	return bytesToBase64(new TextEncoder().encode(text));
 }

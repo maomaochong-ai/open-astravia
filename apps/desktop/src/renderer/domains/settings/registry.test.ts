@@ -3,6 +3,7 @@ import enSettings from "../../../shared/i18n/locales/en/settings.json";
 import zhSettings from "../../../shared/i18n/locales/zh/settings.json";
 import {
 	filterVisibleSettingsTabs,
+	groupVisibleSettingsTabs,
 	SETTINGS_SECTIONS,
 	SETTINGS_TABS,
 	type SettingsTabVisibilityContext,
@@ -13,6 +14,7 @@ const BASE: SettingsTabVisibilityContext = {
 	hasAuthUser: true,
 	isMac: false,
 	isWindows: false,
+	cloudEnabled: true,
 };
 
 function visibleKeys(context: Partial<SettingsTabVisibilityContext>): string[] {
@@ -32,9 +34,14 @@ describe("设置标签可见性", () => {
 		expect(visibleKeys({ isWindows: true })).not.toContain("permissions");
 	});
 
-	it("未登录时隐藏需要登录的标签，与平台无关", () => {
-		expect(visibleKeys({ hasAuthUser: false, isWindows: true })).not.toContain("account");
+	it("未登录时不再一律隐藏：含云能力的构建把账户页当作登录入口", () => {
+		// 账户页是唯一的登录入口（登录浮层的触发器只挂在它上面）：含云构建必须可达。
+		expect(visibleKeys({ hasAuthUser: false, isWindows: true })).toContain("account");
 		expect(visibleKeys({ hasAuthUser: true, isWindows: true })).toContain("account");
+	});
+
+	it("开源版（无云能力）未登录时不显示账户页，与设计记录 0188 的守卫一致", () => {
+		expect(visibleKeys({ hasAuthUser: false, cloudEnabled: false })).not.toContain("account");
 	});
 
 	it("无平台限制的标签在任何平台都可见", () => {
@@ -45,13 +52,38 @@ describe("设置标签可见性", () => {
 });
 
 describe("更多选项入口", () => {
-	it("排在标签列表最后", () => {
-		expect(SETTINGS_TABS.at(-1)?.key).toBe("extensions");
+	it("位于「关于」之前", () => {
+		expect(SETTINGS_TABS.at(-1)?.key).toBe("about");
+		expect(SETTINGS_TABS.at(-2)?.key).toBe("extensions");
 	});
 
 	it("不带平台或登录限制，任何环境都能进插件页面", () => {
 		expect(visibleKeys({})).toContain("extensions");
 		expect(visibleKeys({ hasAuthUser: false, isPersonal: false })).toContain("extensions");
+	});
+});
+
+describe("实验性功能入口", () => {
+	it("没有实验性功能时隐藏，有实验性功能时排在 Agent 组最后", () => {
+		const agent = SETTINGS_TABS.filter((tab) => tab.group === "agent");
+		expect(agent.at(-1)?.key).toBe("experimental");
+		expect(visibleKeys({})).not.toContain("experimental");
+		expect(visibleKeys({ isMac: true })).not.toContain("experimental");
+		expect(visibleKeys({ isWindows: true })).not.toContain("experimental");
+		expect(visibleKeys({ hasExperimentalFeatures: true })).toContain("experimental");
+		expect(visibleKeys({ isMac: true, hasExperimentalFeatures: true })).toContain("experimental");
+		expect(visibleKeys({ isWindows: true, hasExperimentalFeatures: true })).toContain("experimental");
+	});
+});
+
+describe("侧栏分组", () => {
+	it("MaoMao 归在宠物分组，且该分组紧跟在数据分组之后", () => {
+		const visible = filterVisibleSettingsTabs(SETTINGS_TABS, BASE);
+		const groups = groupVisibleSettingsTabs(visible);
+		const keys = groups.map((group) => group.key);
+		expect(keys.indexOf("pet")).toBe(keys.indexOf("data") + 1);
+		const petGroup = groups.find((group) => group.key === "pet");
+		expect(petGroup?.tabs.map((tab) => tab.key)).toEqual(["pet"]);
 	});
 });
 

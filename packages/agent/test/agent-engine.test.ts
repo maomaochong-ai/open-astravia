@@ -445,7 +445,7 @@ describe("runAgentTurn", () => {
 	it("delivers steering before the next model call and skips remaining tool calls", async () => {
 		const executions: string[] = [];
 		const steering = { role: "user", content: "change direction", timestamp: 2 } as const;
-		const steeringBatches: Message[][] = [[], [steering], []];
+		const steeringBatches: Message[][] = [[], [], [steering], []];
 		const contexts: Message[][] = [];
 		const run = runAgentTurn({
 			...request([]),
@@ -486,6 +486,95 @@ describe("runAgentTurn", () => {
 		expect(events).toContainEqual({ type: "input_message", kind: "steering", message: steering });
 	});
 
+	it("runs no tool when steering arrived while the model was still answering", async () => {
+		const executions: string[] = [];
+		const steering = { role: "user", content: "do not run that", timestamp: 2 } as const;
+		const pending: Message[] = [];
+		const contexts: Message[][] = [];
+		const resolve = scriptedResolver(
+			[
+				successResponse(
+					assistant(
+						[toolCall("first", "typed", { value: "one" }), toolCall("second", "typed", { value: "two" })],
+						"toolUse",
+					),
+				),
+				successResponse(assistant([{ type: "text", text: "cancelled" }])),
+			],
+			(context) => contexts.push([...context.messages]),
+		);
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [typedTool((value) => void executions.push(value))],
+			resolveModelCall: async (context) => {
+				const resolved = await resolve(context);
+				if (contexts.length === 1) pending.push(steering);
+				return resolved;
+			},
+			takeSteeringMessages: async () => pending.splice(0),
+		});
+		await collect(run.events);
+
+		await expect(run.result).resolves.toMatchObject({ status: "completed", modelCalls: 2 });
+		expect(executions).toEqual([]);
+		const [before, after] = contexts;
+		// 只在末尾追加：前一次请求的消息原样保留，Provider 的前缀缓存继续命中。
+		expect(after?.slice(0, before?.length)).toEqual(before);
+		expect(after?.slice(-3)).toMatchObject([
+			{ role: "toolResult", toolCallId: "first", isError: true },
+			{ role: "toolResult", toolCallId: "second", isError: true },
+			steering,
+		]);
+	});
+
+	it.each(["authorization", "inside the tool"])("cancels a tool when steering arrives during %s", async (stage) => {
+		const executions: string[] = [];
+		const steering = { role: "user", content: "stop", timestamp: 2 } as const;
+		const pending: Message[] = [];
+		const contexts: Message[][] = [];
+		const tool = typedTool((value) => void executions.push(value));
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				{
+					...tool,
+					async execute(input: { value: string }, context) {
+						// 模拟工具内部的异步审批：批准之后、真正动手之前再核对一次。
+						if (stage === "inside the tool") pending.push(steering);
+						context.throwIfSuperseded();
+						return tool.execute(input, context);
+					},
+				},
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(assistant([toolCall("first", "typed", { value: "one" })], "toolUse")),
+					successResponse(assistant([{ type: "text", text: "cancelled" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+			toolPolicy: {
+				authorize: async () => {
+					if (stage === "authorization") pending.push(steering);
+				},
+			},
+			hasPendingSteering: () => pending.length > 0,
+			takeSteeringMessages: async () => pending.splice(0),
+		});
+		await collect(run.events);
+
+		await expect(run.result).resolves.toMatchObject({ status: "completed" });
+		expect(executions).toEqual([]);
+		expect(contexts[1]?.slice(-2)).toMatchObject([
+			{
+				role: "toolResult",
+				isError: true,
+				content: [{ type: "text", text: "Skipped due to queued user message." }],
+			},
+			steering,
+		]);
+	});
+
 	it("takes continuation input only after a natural stop", async () => {
 		const continuation = { role: "user", content: "continue", timestamp: 2 } as const;
 		const continuationBatches: Message[][] = [[continuation], []];
@@ -506,6 +595,63 @@ describe("runAgentTurn", () => {
 		await expect(run.result).resolves.toMatchObject({ status: "completed", modelCalls: 2 });
 		expect(contexts[1]?.slice(-2)).toEqual([assistant([{ type: "text", text: "first" }]), continuation]);
 		expect(events).toContainEqual({ type: "input_message", kind: "continuation", message: continuation });
+	});
+
+	it("delivers async context after the whole tool batch without skipping remaining tools", async () => {
+		const executions: string[] = [];
+		const notification = { role: "user", content: "background task finished", timestamp: 2 } as const;
+		const contexts: Message[][] = [];
+		let contextCalls = 0;
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(
+						assistant(
+							[toolCall("first", "typed", { value: "one" }), toolCall("second", "typed", { value: "two" })],
+							"toolUse",
+						),
+					),
+					successResponse(assistant([{ type: "text", text: "noticed" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+			takeContextMessages: async () => {
+				contextCalls += 1;
+				return contextCalls === 1 ? [notification] : [];
+			},
+		});
+		const events = await collect(run.events);
+		const result = await run.result;
+
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2, toolCalls: 2 });
+		expect(executions).toEqual(["one", "two"]);
+		expect(contexts[1]?.slice(-3)).toMatchObject([
+			{ role: "toolResult", toolCallId: "first", isError: false },
+			{ role: "toolResult", toolCallId: "second", isError: false },
+			notification,
+		]);
+		expect(events).toContainEqual({ type: "input_message", kind: "context", message: notification });
+	});
+
+	it("leaves async context to the continuation turn when the model stops without tools", async () => {
+		let contextCalls = 0;
+		const run = runAgentTurn({
+			...request([successResponse(assistant([{ type: "text", text: "finished" }]))]),
+			resolveTools: async () => [typedTool(() => undefined)],
+			takeContextMessages: async () => {
+				contextCalls += 1;
+				return [];
+			},
+		});
+
+		await expect(run.result).resolves.toMatchObject({ status: "completed", modelCalls: 1 });
+		expect(contextCalls).toBe(0);
 	});
 
 	it("does not consume continuation input after a model failure", async () => {

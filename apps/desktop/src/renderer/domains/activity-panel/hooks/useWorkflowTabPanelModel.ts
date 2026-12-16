@@ -15,6 +15,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../../conversation/services/chat-service";
+import { applyViewerHistoryDelta } from "../../conversation/services/viewer-history-delta";
 import { useActivityRuntimeIds } from "../registry/context";
 import { collectRuntimeScoped } from "../services/runtime-scope";
 
@@ -93,8 +94,8 @@ export function useWorkflowTabPanelModel(): WorkflowTabPanelModel {
 				const initial = await window.astravia.session.openViewer(sessionFile);
 				if (cancelled) return;
 				setMessages(fullHistoryToChat(initial.history));
-				unsubscribe = await window.astravia.session.subscribeViewer(sessionFile, (snapshot) => {
-					setMessages(fullHistoryToChat(snapshot.history));
+				unsubscribe = await window.astravia.session.subscribeViewer(sessionFile, (delta) => {
+					setMessages((prev) => applyViewerHistoryDelta(prev, delta));
 				});
 				if (cancelled) unsubscribe?.();
 			} catch {

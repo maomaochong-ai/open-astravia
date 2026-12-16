@@ -1,8 +1,10 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { commitFileVersions } from "../../git/fileVersions";
 import { commitFileDiff, commitFiles } from "../../git/log";
 import { parseNameStatus } from "../../git/parseLog";
+import { basename } from "../../git/paths";
 import type { ChangeEntry, CommitNode } from "../../git/types";
 import { GitFileTree } from "../GitFileTree";
 import { GitFlatList } from "../GitFlatList";
@@ -14,16 +16,13 @@ import { CommitMeta } from "./CommitMeta";
 type ViewMode = "tree" | "flat";
 const VIEW_MODE_KEY = "astravia-git-commit-view-mode";
 
-function basename(path: string): string {
-	const i = path.lastIndexOf("/");
-	return i < 0 ? path : path.slice(i + 1);
-}
 
 /** Loads and renders the diff of one file at a commit (vs its first parent). */
 function CommitFileDiff({ root, hash, entry }: { root: string; hash: string; entry: ChangeEntry }): JSX.Element {
 	const { t } = useTranslation();
 	const [patch, setPatch] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const binaryVersions = useMemo(() => commitFileVersions(root, hash, entry), [root, hash, entry]);
 
 	useEffect(() => {
 		let alive = true;
@@ -57,7 +56,7 @@ function CommitFileDiff({ root, hash, entry }: { root: string; hash: string; ent
 			) : patch.trim().length === 0 ? (
 				<div className="px-3 py-2 text-[12px] text-muted-foreground">{t("diff.empty")}</div>
 			) : (
-				<PatchContent patch={patch} />
+				<PatchContent patch={patch} binaryVersions={binaryVersions} />
 			)}
 		</div>
 	);

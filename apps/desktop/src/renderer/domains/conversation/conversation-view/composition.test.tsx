@@ -13,6 +13,7 @@ import { useMessage, useMessageRow } from "./message-scope";
 import { ConversationMessages } from "./parts";
 import { AgentMessageTemplate, UserMessageTemplate } from "./templates";
 import { ConversationViewportFrame } from "./viewport-frame";
+import { collectReplySegments } from "../components/message-list/replySegments";
 
 const renders = vi.hoisted(() => ({ userBubble: 0 }));
 
@@ -63,6 +64,7 @@ function model(items: readonly ChatConversationItem[] = messages): MessageListMo
 		isStreaming: false,
 		messages: items,
 		modelSwitchLabels: new Map(),
+		replySegments: collectReplySegments(items),
 		scroll: {
 			virtuosoRef: { current: null },
 			scrollerRef: vi.fn(),

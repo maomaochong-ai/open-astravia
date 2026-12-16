@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ModelSelectorScope, useModelSelectorModel } from "../hooks/useModelSelectorModel";
 import { ExecutionModeSelector } from "./ExecutionModeSelector";
+import { ModelSettingsButton } from "./ModelSettingsButton";
 import { useModelMenuFooter } from "./input-bar/model-menu-footer-context";
 
 export function ModelSelector({
@@ -59,23 +60,28 @@ export function ModelSelector({
 	}, [open, model.empty]);
 
 	/*
-	 * 底栏两个位置与参照实现一致：左侧是「怎么打开这个面板」的键帽提示，右侧是权限模式。
-	 * 权限模式这颗要显式给 showLabel（底栏不是容器查询上下文，否则只出图标）并把弹层朝左展开
-	 * （它在面板最右一格，向右开会顶出面板右缘）。
+	 * 底栏两个位置与参照实现一致：左侧是「怎么打开这个面板」的键帽提示，右侧是权限模式与
+	 * 打开模型设置页的齿轮。权限模式这颗要显式给 showLabel（底栏不是容器查询上下文，否则只出
+	 * 图标）并把弹层朝左展开（它在面板最右一格，向右开会顶出面板右缘）。
 	 */
-	const executionMode = footer ? (
-		<ExecutionModeSelector model={{ ...footer, showLabel: true, contentAlign: "end", className: "ml-0" }} />
-	) : undefined;
+	const footerEnd = (
+		<span className="flex shrink-0 items-center gap-1">
+			{footer ? (
+				<ExecutionModeSelector model={{ ...footer, showLabel: true, contentAlign: "end", className: "ml-0" }} />
+			) : null}
+			<ModelSettingsButton onBeforeNavigate={() => handleOpenChange(false)} />
+		</span>
+	);
 
 	// 没有可选模型时菜单不存在，底栏插槽退回原位：否则权限模式会随之一起消失，用户无从修改。
-	if (model.empty) return <>{executionMode}</>;
+	if (model.empty) return footer ? footerEnd : <></>;
 	return (
 		<ThemedModelSelectorView
 			{...model.viewProps}
 			open={open}
 			onOpenChange={handleOpenChange}
 			footerStart={<ModelSelectorShortcutHint shortcut={openShortcut} />}
-			footerEnd={executionMode}
+			footerEnd={footerEnd}
 		/>
 	);
 }

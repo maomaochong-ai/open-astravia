@@ -17,8 +17,17 @@
  * - 2.14.0：`openActivityTab` / `setActivityPanelWidth` 的 `sessionId`：后台会话只上栏、不打开面板；
  *   `ui.isSessionInView`：会话是否在用户眼前（团队会话含全部成员）；面板宽度按标签卡记
  *   （`registerActivityTab` 的 `defaultWidth`）。
+ * - 2.15.0：`ui.registerComposerButton`：输入栏模型选择器左侧的动作按钮（点一下执行，与输入动作
+ *   的开关语义不同），带一行说明卡与可选的设置入口。
+ * - 2.17.0：`command.run` 的 `stdoutEncoding: "base64"`，按原始字节取二进制输出。
+ * - 2.18.0：`registerHook` 的 `required`：`PreToolUse` 检查未能完成时阻止工具执行；
+ *   `registerSystemPromptProvider` 的 `refresh: "user-input"`：用户中途追加要求后重新求值。
+ * - 2.19.0：`models.replaceOwnedProviders` 的服务商级 `contextManagement: "external"`：请求链路上的网关自行控制上下文长度，宿主不做自动压缩；
+ *   `models.listGatewayProviders` / `setProviderGateway` 与 `models.gateway` 权限：用户已配置的服务商经插件本地服务转发。
+ * - 2.20.0：清单 `themes` / `backgrounds` / `ornaments`：插件携带配色主题、页面背景与装饰件，用户在外观设置里挑选；
+ *   只带外观的插件可以不声明 `entry`。
  *
  * 清单校验对未知字段 fail-closed。作者把 `pluginApiVersion` 写成用到的那一档，
  * 旧宿主才能给出明确的版本错误。
  */
-export const PLUGIN_API_VERSION = "2.14.0";
+export const PLUGIN_API_VERSION = "2.20.0";

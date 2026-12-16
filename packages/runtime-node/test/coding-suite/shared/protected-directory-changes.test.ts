@@ -6,6 +6,7 @@ import {
 	appendProtectedDirectoryWarning,
 	detectDirectoryChanges,
 	snapshotDirectories,
+	snapshotDirectoriesAsync,
 } from "../../../src/coding/shared/protected-directory-changes.js";
 
 const temporaryDirectories: string[] = [];
@@ -61,5 +62,20 @@ describe("protected directory changes", () => {
 
 		expect(changed).toEqual([]);
 		expect(appendProtectedDirectoryWarning("(no output)", changed)).toBe("(no output)");
+	});
+
+	it("snapshotDirectoriesAsync matches sync change detection without blocking", async () => {
+		const protectedDirectory = createProtectedDirectory();
+		mkdirSync(join(protectedDirectory, "installed"));
+		writeFileSync(join(protectedDirectory, "installed", "SKILL.md"), "installed");
+		const before = await snapshotDirectoriesAsync([protectedDirectory]);
+
+		const artifact = join(protectedDirectory, "installed", "output.txt");
+		writeFileSync(artifact, "artifact");
+		mkdirSync(join(protectedDirectory, "new-skill"), { recursive: true });
+		writeFileSync(join(protectedDirectory, "new-skill", "SKILL.md"), "fresh");
+		const after = await snapshotDirectoriesAsync([protectedDirectory]);
+
+		expect(detectDirectoryChanges(before, after, [protectedDirectory])).toEqual([artifact]);
 	});
 });

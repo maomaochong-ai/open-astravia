@@ -61,6 +61,19 @@ describe("defaultAgentMode 兼容旧字段名", () => {
 	});
 });
 
+describe("Astravia 应用操作始终开启", () => {
+	it("旧配置里写过 astraviaCli: false 时读出仍为 true", async () => {
+		const store = await loadStoreWithConfig({
+			experimental: { astraviaCli: false, promptPrediction: true, agentSkills: false },
+		});
+		expect((await store.readDesktopConfig()).experimental).toEqual({
+			astraviaCli: true,
+			promptPrediction: true,
+			agentSkills: false,
+		});
+	});
+});
+
 describe("desktop config schema migration", () => {
 	it("migrates an unversioned config to v2 and writes the new preferences back", async () => {
 		const store = await loadStoreWithConfig({ projects: [], fieldFromNewerVersion: { keep: true } });
@@ -318,5 +331,105 @@ describe("linkOpenTarget", () => {
 		const store = await loadStoreWithConfig({});
 		await store.updateDesktopConfig((current) => ({ ...current, linkOpenTarget: "system" }));
 		expect((await store.readDisk()).linkOpenTarget).toBe("system");
+	});
+});
+
+/**
+ * 设置页「自动标题 / 输入预测专用模型」落在 `sessionAssistance` 上。
+ * 它曾经既不在 `DesktopConfig` 里、也不在 CONFIG_SET 白名单里：`config.set` 返回成功、
+ * 偏好永远读不到，选项看着能选实际不起作用。
+ */
+describe("sessionAssistance 偏好", () => {
+	it("读回两组专用模型，缺省时为 undefined", async () => {
+		const store = await loadStoreWithConfig({
+			sessionAssistance: { promptPrediction: { modelKey: "provider/fast", reasoning: "low" } },
+		});
+		const config = await store.readDesktopConfig();
+		expect(config.sessionAssistance).toEqual({ promptPrediction: { modelKey: "provider/fast", reasoning: "low" } });
+
+		const empty = await loadStoreWithConfig({});
+		expect((await empty.readDesktopConfig()).sessionAssistance).toBeUndefined();
+	});
+
+	it("坏条目单条丢弃，不让整份偏好变 undefined", async () => {
+		const store = await loadStoreWithConfig({
+			sessionAssistance: {
+				title: { modelKey: "没有斜杠" },
+				promptPrediction: { modelKey: "provider/fast" },
+			},
+		});
+		expect((await store.readDesktopConfig()).sessionAssistance).toEqual({
+			promptPrediction: { modelKey: "provider/fast" },
+		});
+	});
+
+	it("写进文件后重启仍能读回", async () => {
+		const store = await loadStoreWithConfig({});
+		await store.updateDesktopConfig((current) => ({
+			...current,
+			sessionAssistance: { title: { modelKey: "provider/cheap" } },
+		}));
+		expect((await store.readDisk()).sessionAssistance).toEqual({ title: { modelKey: "provider/cheap" } });
+		expect((await store.readDesktopConfig()).sessionAssistance).toEqual({ title: { modelKey: "provider/cheap" } });
+	});
+});
+
+describe("WSL host persistence", () => {
+	it("WSL 条目读回来还是 WSL，不会变成一台叫 Ubuntu 的 ssh 主机", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		const wsl = { kind: "wsl" as const, id: "w1", label: "Ubuntu", target: "Ubuntu", source: "manual" as const };
+		await store.writeSshHosts([wsl]);
+
+		expect(store.readConfigSync().sshHosts).toEqual([wsl]);
+		expect((await store.readDesktopConfig()).sshHosts).toEqual([wsl]);
+	});
+
+	it("手工编辑出来的 WSL 条目不会连 ssh 专有字段一起读回来", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		await writeFile(
+			join(process.env[ASTRAVIA_HOME_ENV] ?? "", "ssh-hosts.json"),
+			JSON.stringify({
+				version: 1,
+				hosts: [
+					{
+						kind: "wsl",
+						id: "w1",
+						label: "Ubuntu",
+						target: "Ubuntu",
+						source: "manual",
+						port: 2222,
+						identityFile: "~/.ssh/id_ed25519",
+						authMethod: "password",
+					},
+				],
+			}),
+			"utf8",
+		);
+
+		expect(store.readConfigSync().sshHosts).toEqual([
+			{ kind: "wsl", id: "w1", label: "Ubuntu", target: "Ubuntu", source: "manual" },
+		]);
+	});
+});
+
+describe("readConfigSync mtime 缓存与一致性", () => {
+	it("连续读取隔离调用方修改，写回与外部覆盖时立即失效", async () => {
+		const store = await loadStoreWithConfig({ projects: [{ path: "/a" }], debugMode: false });
+		const first = store.readConfigSync();
+		expect(first.debugMode).toBe(false);
+		expect(first.projects).toEqual([{ path: "/a" }]);
+
+		first.projects.push({ path: "/mutated" });
+		expect(store.readConfigSync().projects).toEqual([{ path: "/a" }]);
+
+		await store.updateDesktopConfig((current) => ({ ...current, debugMode: true }));
+		expect(store.readConfigSync().debugMode).toBe(true);
+
+		await store.overwriteDisk({ projects: [{ path: "/b" }], debugMode: false });
+		expect(store.readConfigSync()).toMatchObject({ projects: [{ path: "/b" }], debugMode: false });
+
+		const host = { id: "h-cache", label: "Build", target: "build-cache", source: "manual" as const };
+		await store.writeSshHosts([host]);
+		expect(store.readConfigSync().sshHosts).toEqual([host]);
 	});
 });

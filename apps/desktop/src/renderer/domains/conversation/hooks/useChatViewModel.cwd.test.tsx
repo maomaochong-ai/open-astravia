@@ -60,4 +60,28 @@ describe("useChatViewModel 的工作区目录", () => {
 
 		expect(result.current.model.cwd).toBe("/repo/a");
 	});
+
+	// 切会话时 activeSession 先被清空、新会话还在 hydrate。这一帧若退回默认工作区，
+	// 活动面板的整列页签（文件树 / Git）会按另一个目录重挂，等新会话到位再拆回来。
+	it("打开已有会话的过渡期用 pending 的目标 cwd", async () => {
+		const store = getDefaultStore();
+		store.set(atoms.pendingSessionOpenAtom, {
+			cwd: "/repo/b",
+			sessionPath: "/sessions/b.jsonl",
+			interactionId: "open-1",
+		});
+
+		const { result } = renderHook(() => useChatViewModel());
+
+		expect(result.current.model.cwd).toBe("/repo/b");
+	});
+
+	it("新建会话的过渡期同样用 pending 的 cwd", async () => {
+		const store = getDefaultStore();
+		store.set(atoms.pendingSessionCreationAtom, { cwd: "/repo/c", interactionId: "create-1" });
+
+		const { result } = renderHook(() => useChatViewModel());
+
+		expect(result.current.model.cwd).toBe("/repo/c");
+	});
 });

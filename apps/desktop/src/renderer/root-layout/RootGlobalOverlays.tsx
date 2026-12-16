@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { ActionApprovalCenter } from "../shared/action-approval/ActionApprovalCenter";
+import { CloudLoginCard } from "../shared/components/cloud-slots";
 import { SshPromptDialog } from "../shared/components/SshPromptDialog";
 import { UiZoomHud } from "../shared/components/UiZoomHud";
 import { useAtomValue } from "jotai";
@@ -17,6 +18,8 @@ export function RootGlobalOverlays(): JSX.Element {
 			<ActionApprovalCenter />
 			<SshPromptDialog />
 			<UiZoomHud />
+			{/* 登录卡片：设置 → 账户 未登录时点「登录」打开，居中弹层。 */}
+			<CloudLoginCard />
 			{routePainted && (
 				<Suspense fallback={null}>
 					<RootOverlayViews />

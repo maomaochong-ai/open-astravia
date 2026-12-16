@@ -89,3 +89,41 @@ export function findOwningMarketPackageEntry(
 	}
 	return undefined;
 }
+
+/**
+ * 一个扫到的技能「要不要列」以及「算哪来的」。
+ *
+ * 这是列表唯一的事实源：名字命中清单时用清单条目，组合包成员（名字不在清单里）按文件
+ * 位置归到所属市场包。调用方不再自己拼「内置 / 插件 / 清单 / 扫描器」四选一，否则包成员
+ * 一定会漏掉归属那一支。
+ */
+export function classifyListedSkill(input: {
+	readonly name: string;
+	readonly filePath: string;
+	readonly builtin: boolean;
+	readonly builtinEnabled?: boolean;
+	readonly manifest: Record<string, SkillManifestState>;
+	readonly managedBaseDir: string;
+	readonly scannedSource: string;
+	readonly scannedProvenance?: SkillProvenance;
+	readonly pluginId?: string;
+}): { readonly listed: boolean; readonly origin: EffectiveSkillOrigin } {
+	const ownEntry = input.builtin ? undefined : input.manifest[input.name];
+	const ownerEntry =
+		input.builtin || ownEntry
+			? ownEntry
+			: findOwningMarketPackageEntry(input.filePath, input.managedBaseDir, input.manifest);
+	const listed = input.builtin
+		? input.builtinEnabled === true
+		: shouldListSkill({ name: input.name, source: ownerEntry?.source ?? input.scannedSource }, ownerEntry);
+	return {
+		listed,
+		origin: resolveSkillOrigin({
+			builtin: input.builtin,
+			...(input.pluginId ? { pluginId: input.pluginId } : {}),
+			manifestEntry: ownerEntry,
+			scannedSource: input.scannedSource,
+			...(input.scannedProvenance ? { scannedProvenance: input.scannedProvenance } : {}),
+		}),
+	};
+}

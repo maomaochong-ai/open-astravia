@@ -75,11 +75,14 @@ public struct TransportOptions: Sendable {
 	public var pairingSecret: String?
 	public var manual: Bool
 	public var keepaliveIntervalMs: Double?
+	/// Drops the socket after this long with nothing received; nil never does.
+	public var silenceTimeoutMs: Double?
 
-	public init(pairingSecret: String? = nil, manual: Bool = false, keepaliveIntervalMs: Double? = nil) {
+	public init(pairingSecret: String? = nil, manual: Bool = false, keepaliveIntervalMs: Double? = nil, silenceTimeoutMs: Double? = nil) {
 		self.pairingSecret = pairingSecret
 		self.manual = manual
 		self.keepaliveIntervalMs = keepaliveIntervalMs
+		self.silenceTimeoutMs = silenceTimeoutMs
 	}
 }
 

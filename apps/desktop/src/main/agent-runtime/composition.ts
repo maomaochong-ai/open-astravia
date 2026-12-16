@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { getAstraviaHomePath } from "@astravia/action-rpc";
 import {
 	CODING_AGENT_COMPACTION_PREFIRE_OBSERVATION,
 	CODING_AGENT_LIFECYCLE_ISSUE_OBSERVATION,
@@ -45,6 +46,7 @@ import {
 	setDesktopSshConnectionResolver,
 } from "@astravia/runtime-desktop";
 import {
+	createFileSessionInfoIndex,
 	FileConversationOwnershipManager,
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "@astravia/runtime-node/conversation";
@@ -70,6 +72,7 @@ import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
 import { getAppLogger } from "../logger.js";
 import { getDesktopMcpAppRegistry } from "../mcp/mcp-app-runtime.js";
 import { getDesktopMcpTaskCoordinator } from "../mcp/mcp-task-runtime.js";
+import { getProviderGatewayService } from "../models/provider-gateway-host.js";
 import { createDesktopPluginHookAdapterFactory } from "../plugins/coding-agent-hook-adapter.js";
 import { pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { getDesktopCodingAgentPluginRuntimeSource } from "../plugins/plugin-runtime-service.js";
@@ -78,6 +81,7 @@ import { getAvailableLinuxBubblewrapPath, getAvailableMacosSandboxExecPath } fro
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
 import { getSiblingProjectsService } from "../spaces/sibling-projects-instance.js";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
+import { resolveCodemodeSandboxAssets } from "./codemode-assets.js";
 import { createCodingAgentObservationLogPort } from "./coding-agent-observation-log-port.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
@@ -92,6 +96,21 @@ import { createRuntimeRetryLogPort } from "./runtime-retry-log-port.js";
 import { createSessionInitializationLogPort } from "./session-initialization-log-port.js";
 
 const log = getAppLogger("runtime");
+
+let activeMcpResources: DesktopMcpResourceManager | undefined;
+let applicationMcpPrewarmRequested = false;
+
+/**
+ * 在首屏内容绘制完成后触发应用级 MCP 预热，避免在冷启动关键路径上同步执行 DPAPI 解密或拉起 MCP 进程。
+ * 若在调用前尚未创建共享 runtime，则仅登记意图，待 runtime 首次建立时再启动预热。
+ */
+export function prewarmDesktopApplicationMcp(): Promise<void> {
+	applicationMcpPrewarmRequested = true;
+	if (!activeMcpResources) return Promise.resolve();
+	return activeMcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
+		log.warn("[agent-runtime] application MCP prewarm failed", error);
+	});
+}
 
 export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	// 远程项目的工具环境要按 hostId 取 SSH 连接，而主机配置属于应用层，
@@ -142,9 +161,19 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	const sessionExtensionFunctions = createDesktopCodingAgentFunctionSource();
 	const historicalFormat = createDesktopHistoricalSessionFormat();
 	const defaultResultArtifacts = createDesktopResultArtifactRuntime(getAgentDir());
+	/** 同一会话文件只允许一个进程持有：Runtime 与目录操作共用这一份管理器。 */
+	const conversationOwnershipManager = new FileConversationOwnershipManager();
+	// 侧栏摘要落在 `~/.astravia` 而不是 versions 目录：应用更新后第一次重启正是它最值钱的时候。
+	const sessionInfoIndex = createFileSessionInfoIndex({
+		filePath: join(getAstraviaHomePath(), "desktop-app", "cache", "session-info-index.v1.json"),
+	});
 	const conversationCatalog = new DesktopRuntimeSessionCatalog({
 		resolveRoots: resolveDesktopRuntimeSessionRoots,
 		artifactCleaner: defaultResultArtifacts.sessionArtifactCleaner,
+		sessionInfoIndex,
+		// 会话在内存中存活期间持有进程级所有权：改名、删除与 Runtime 写入走同一把锁，
+		// 另一个实例（正式版与 dev:home 共用 ~/.astravia）不能把这边正在跑的回合判为中断。
+		ownershipManager: conversationOwnershipManager,
 	});
 	const imConversationCatalog = new PathFilteredRuntimeSessionCatalog(conversationCatalog, (sessionPath) =>
 		isSessionPathInDirectory(sessionPath, DEFAULT_IM_CONVERSATION_SESSION_DIR),
@@ -199,14 +228,22 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				modelRegistry: modelRuntime,
 				// 同一会话文件只允许一个 Runtime 持有：多个实例共享 ~/.astravia 时，
 				// 第二个写入者必须拿到明确的冲突错误，而不是把对方正在跑的 Turn 写成中断。
-				conversationOwnershipManager: new FileConversationOwnershipManager(),
+				conversationOwnershipManager,
 				// 摘要卡是摆在界面上给人读的，所以摘要语言取界面语言，而不是会话语言。
 				// 不在这里缓存：压缩设置随每次 Turn 准入重新解析，切语言后下一个 Turn 的压缩就换语言。
 				resolveCompactionSettings: () => ({
 					...runtimeConfiguration.readCompactionSettings(),
 					summaryLanguage: getAppLanguage(),
 				}),
+				resolveCodemodeLevel: () => runtimeConfiguration.readCodemodeLevel(),
+				codemodeSandboxAssets: resolveCodemodeSandboxAssets(),
 				createPromptRuntimeSources: createDesktopPromptRuntimeSources,
+				// 自动标题与输入预测可各自指定模型（设置 → Agent 配置 → 个性化）。
+				// 每次调用现读配置：用户改完下一轮就生效，不必重启会话。
+				readSessionAssistancePreference: async (operation) => {
+					const { sessionAssistance } = await readDesktopConfig();
+					return operation === "title.generate" ? sessionAssistance?.title : sessionAssistance?.promptPrediction;
+				},
 				createPluginRuntime: () => getDesktopCodingAgentPluginRuntimeSource(),
 				// 工作模式注册表归 desktop 所有（修订）：coding-agent 只保留 core.mode
 				// 槽位，正文由这里按会话固化的 agentMode 解析注入。
@@ -233,6 +270,8 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 					onIssue: (issue) => log.warn("[runtime-observation] coding agent hub issue", issue),
 				},
 				streamFn: modelStream,
+				// Read per call: a plugin's gateway service can stop while sessions stay open.
+				resolveModelForCall: (model) => getProviderGatewayService().resolveModelForCall(model),
 				createPluginMcpRuntime: ({ cwd, agentDir }) => {
 					const resolvedAgentDir = agentDir ?? getAgentDir();
 					const resultArtifacts = createDesktopResultArtifactRuntime(resolvedAgentDir);
@@ -288,9 +327,12 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 		createSessionBackend: ({ agents, observationPublisher }) => {
 			publishCodingAgentExecutionRuntimeDefinition(agents);
 			const { mcpResources, runtimeBackendPool } = createRuntimeBackendPool(agents, observationPublisher);
-			void mcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
-				log.warn("[agent-runtime] application MCP prewarm failed", error);
-			});
+			activeMcpResources = mcpResources;
+			if (applicationMcpPrewarmRequested) {
+				void mcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
+					log.warn("[agent-runtime] application MCP prewarm failed", error);
+				});
+			}
 			const historicalSessionImportBackend = new DesktopHistoricalSessionImportBackend(runtimeBackendPool);
 			return new CatalogRoutedRuntimeHostSessionBackend({
 				defaultBackend: runtimeBackendPool,
@@ -305,6 +347,7 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				],
 				onRoute: logSessionRoute,
 				dispose: async () => {
+					if (activeMcpResources === mcpResources) activeMcpResources = undefined;
 					try {
 						await runtimeBackendPool.dispose();
 					} finally {

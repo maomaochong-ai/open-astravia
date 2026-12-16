@@ -122,6 +122,8 @@ export interface ErrorBlockViewProps {
 	onToggleExpanded: () => void;
 	/** 需要用户离开对话去处理时给一个落点（配额、鉴权）。 */
 	action?: { label: string; onClick: () => void };
+	/** 卡片右侧的快速操作（如重试失败的回复）。 */
+	retry?: { label: string; onClick: () => void };
 	/** 导出态没有交互，原文直接展开。 */
 	exportMode?: boolean;
 }
@@ -139,6 +141,7 @@ export function ErrorBlockView({
 	expanded,
 	onToggleExpanded,
 	action,
+	retry,
 	exportMode = false,
 }: ErrorBlockViewProps): JSX.Element {
 	const generatedId = useId();
@@ -187,6 +190,16 @@ export function ErrorBlockView({
 						/>
 					</div>
 				</div>
+				{retry && !exportMode ? (
+					<button
+						type="button"
+						onClick={retry.onClick}
+						className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium text-muted-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground"
+					>
+						<span className="icon-[solar--refresh-linear] h-3.5 w-3.5" />
+						{retry.label}
+					</button>
+				) : null}
 			</div>
 			<CollapsePanel open={open} id={panelId} exportPanel={exportMode}>
 				{diagnostics ? (

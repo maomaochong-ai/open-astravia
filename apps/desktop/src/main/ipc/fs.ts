@@ -47,6 +47,7 @@ import {
 	normalizeLinkOpenTarget,
 	normalizeQuickPanel,
 	normalizeShortcuts,
+	normalizeVideoGeneration,
 	type ProjectEntry,
 	persistAstraviaCliPaths,
 	type QuickPanelConfig,
@@ -55,6 +56,7 @@ import {
 	readDesktopConfig,
 	updateDesktopConfig,
 } from "../config/desktop-config-store.js";
+import { mergeSessionAssistancePreferences } from "../config/session-assistance-preferences.js";
 import {
 	allowProjectRoot,
 	createFilesystemDirectory,
@@ -78,6 +80,7 @@ import { getDesktopMcpSetupLoginService } from "../mcp/mcp-setup-login-service.j
 import { getDesktopMcpToolsService, listDesktopReferenceableMcpServers } from "../mcp/mcp-tools-service.js";
 import { fetchProviderModels } from "../models/fetch-models.js";
 import { lookupModelMetadata } from "../models/lookup-model-metadata.js";
+import { getDesktopModelsDiagnostics } from "../models/model-diagnostics.js";
 import { getDesktopModelSettingsService, onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import type { ModelsConfig } from "../models/model-settings-service.js";
 import { probeModelProvider } from "../models/probe.js";
@@ -166,6 +169,7 @@ const CHANNELS = {
 	CONFIG_SET: "astravia:config:set",
 	MODELS_GET: "astravia:models:get",
 	MODELS_SET: "astravia:models:set",
+	MODELS_GET_DIAGNOSTICS: "astravia:models:get-diagnostics",
 	MODELS_COPY_API_KEY: "astravia:models:copy-api-key",
 	MODELS_PROBE: "astravia:models:probe",
 	MODELS_FETCH_PROVIDER_MODELS: "astravia:models:fetch-provider-models",
@@ -192,6 +196,20 @@ function assertNonEmptyString(value: unknown, fieldName: string): asserts value 
 }
 
 export { allowProjectRoot, assertPathReadableForPreview } from "../filesystem/filesystem-service.js";
+
+/**
+ * 进程级远端目录监听表。
+ *
+ * 与 `disposeAllTerminals()` 同理：`before-quit` 经 `preventDefault() → 清理 → app.exit(0)`
+ * 退出，不会触发窗口 `closed` 与 `teardownFs`，必须在退出清理里显式停掉所有远端轮询与订阅，
+ * 避免清理期间继续对已关闭的 SSH 连接发起探测。
+ */
+const activeRemoteWatchers = new Map<string, { stop: () => void; count: number }>();
+
+export function disposeAllRemoteDirectoryWatchers(): void {
+	for (const entry of activeRemoteWatchers.values()) entry.stop();
+	activeRemoteWatchers.clear();
+}
 
 export function registerFsIpc(): () => void {
 	const mcp = getDesktopMcpSettingsService();
@@ -244,13 +262,16 @@ export function registerFsIpc(): () => void {
 			if (saveOptions.force !== undefined && typeof saveOptions.force !== "boolean") {
 				throw new Error("Invalid force");
 			}
-			if (saveOptions.hasBom !== undefined && typeof saveOptions.hasBom !== "boolean") {
-				throw new Error("Invalid hasBom");
+			if (
+				saveOptions.encoding !== undefined &&
+				!["utf8", "utf8-bom", "utf16le", "utf16be"].includes(saveOptions.encoding)
+			) {
+				throw new Error("Invalid encoding");
 			}
 			return saveEditableTextFile(filePath, content, {
 				expectedRevision: saveOptions.expectedRevision,
 				force: saveOptions.force,
-				hasBom: saveOptions.hasBom,
+				encoding: saveOptions.encoding,
 			});
 		},
 	);
@@ -352,7 +373,7 @@ export function registerFsIpc(): () => void {
 	// same directory. Only close the underlying watcher when the last releases it.
 	const watchers = new Map<string, { watcher: FSWatcher; count: number }>();
 	const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	const remoteWatchers = new Map<string, { stop: () => void; count: number }>();
+	const remoteWatchers = activeRemoteWatchers;
 
 	function broadcastDirChanged(dirPath: string): void {
 		for (const win of BrowserWindow.getAllWindows()) {
@@ -466,8 +487,11 @@ export function registerFsIpc(): () => void {
 
 	ipcMain.handle(CHANNELS.CONFIG_SET, async (_event, config: unknown) => {
 		if (typeof config !== "object" || config === null) throw new Error("Invalid config");
-		// proxy 走补丁语义（口令可省略），与其余整体覆盖的字段不同，故单独放宽为 unknown。
-		const patch = config as Partial<Omit<DesktopConfig, "proxy">> & { proxy?: unknown };
+		// proxy 与 sessionAssistance 走补丁语义（口令可省略 / 两组偏好分别整组替换），故单独放宽为 unknown。
+		const patch = config as Partial<Omit<DesktopConfig, "proxy" | "sessionAssistance">> & {
+			proxy?: unknown;
+			sessionAssistance?: unknown;
+		};
 		const next = await updateDesktopConfig(
 			(current): DesktopConfig => ({
 				// updater 在中央队列里拿到最新快照；这张白名单只决定哪些字段允许被补丁改写。
@@ -511,10 +535,19 @@ export function registerFsIpc(): () => void {
 					patch.imageGeneration !== undefined
 						? normalizeImageGeneration({ ...current.imageGeneration, ...patch.imageGeneration })
 						: current.imageGeneration,
+				videoGeneration:
+					patch.videoGeneration !== undefined
+						? normalizeVideoGeneration({ ...current.videoGeneration, ...patch.videoGeneration })
+						: current.videoGeneration,
 				knowledgeBase:
 					patch.knowledgeBase !== undefined
 						? normalizeKnowledgeBase({ ...current.knowledgeBase, ...patch.knowledgeBase })
 						: current.knowledgeBase,
+				// 每组整组替换，null 恢复「跟随会话」；未传的组保持原值。
+				sessionAssistance:
+					patch.sessionAssistance !== undefined
+						? mergeSessionAssistancePreferences(current.sessionAssistance, patch.sessionAssistance)
+						: current.sessionAssistance,
 				// bindings 整表替换（支持 reset 删键）；GUI/Action 均传完整 map。
 				shortcuts: patch.shortcuts !== undefined ? normalizeShortcuts(patch.shortcuts) : current.shortcuts,
 				quickPanel:
@@ -549,6 +582,8 @@ export function registerFsIpc(): () => void {
 		if (typeof config !== "object" || config === null) throw new Error("Invalid models config");
 		await models.replaceConfig(config as ModelsConfig);
 	});
+
+	ipcMain.handle(CHANNELS.MODELS_GET_DIAGNOSTICS, () => getDesktopModelsDiagnostics());
 
 	ipcMain.handle(CHANNELS.MODELS_COPY_API_KEY, async (_event, providerId: unknown): Promise<boolean> => {
 		assertNonEmptyString(providerId, "providerId");
@@ -705,6 +740,7 @@ export function registerFsIpc(): () => void {
 		// Close all directory watchers
 		for (const entry of watchers.values()) entry.watcher.close();
 		watchers.clear();
+		disposeAllRemoteDirectoryWatchers();
 		for (const timer of debounceTimers.values()) clearTimeout(timer);
 		debounceTimers.clear();
 		if (apiKeyClipboardClearTimer) clearTimeout(apiKeyClipboardClearTimer);
@@ -730,6 +766,7 @@ export function registerFsIpc(): () => void {
 		ipcMain.removeHandler(CHANNELS.CONFIG_SET);
 		ipcMain.removeHandler(CHANNELS.MODELS_GET);
 		ipcMain.removeHandler(CHANNELS.MODELS_SET);
+		ipcMain.removeHandler(CHANNELS.MODELS_GET_DIAGNOSTICS);
 		ipcMain.removeHandler(CHANNELS.MODELS_COPY_API_KEY);
 		ipcMain.removeHandler(CHANNELS.MODELS_PROBE);
 		ipcMain.removeHandler(CHANNELS.MODELS_FETCH_PROVIDER_MODELS);

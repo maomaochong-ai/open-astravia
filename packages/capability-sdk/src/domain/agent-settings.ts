@@ -43,10 +43,43 @@ const imageGenerationSettingsUpdateType = Type.Object(
 	{ additionalProperties: false, minProperties: 1 },
 );
 
+const videoGenerationSettingsType = Type.Object(
+	{
+		textToVideoProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
+		textToVideoModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		imageToVideoProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
+		imageToVideoModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		referenceToVideoProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
+		referenceToVideoModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		videoToVideoProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
+		videoToVideoModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+	},
+	{ additionalProperties: false },
+);
+
+const nullableRouteString = (maxLength: number) =>
+	Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength }), Type.Null()]));
+
+const videoGenerationSettingsUpdateType = Type.Object(
+	{
+		textToVideoProviderId: nullableRouteString(129),
+		textToVideoModelId: nullableRouteString(256),
+		imageToVideoProviderId: nullableRouteString(129),
+		imageToVideoModelId: nullableRouteString(256),
+		referenceToVideoProviderId: nullableRouteString(129),
+		referenceToVideoModelId: nullableRouteString(256),
+		videoToVideoProviderId: nullableRouteString(129),
+		videoToVideoModelId: nullableRouteString(256),
+	},
+	{ additionalProperties: false, minProperties: 1 },
+);
+
 export type AgentExperimentalSettings = Readonly<Static<typeof agentExperimentalSettingsType>>;
 export type AgentExperimentalSettingsUpdate = Readonly<Static<typeof agentExperimentalSettingsUpdateType>>;
 export type ImageGenerationSettings = Readonly<Static<typeof imageGenerationSettingsType>>;
 export type ImageGenerationSettingsUpdate = Readonly<Static<typeof imageGenerationSettingsUpdateType>>;
+export type VideoGenerationSettings = Readonly<Static<typeof videoGenerationSettingsType>>;
+export type VideoGenerationSettingsUpdate = Readonly<Static<typeof videoGenerationSettingsUpdateType>>;
 
 const agentSettingsEmptyInputSchema = defineCapabilityInputSchema(agentSettingsEmptyInputType);
 const agentExperimentalSettingsSchema = defineCapabilityOutputSchema(agentExperimentalSettingsType, { clean: true });
@@ -84,6 +117,22 @@ export const DOMAIN_AGENT_SETTINGS_CAPABILITIES = {
 		version: 1,
 		input: defineCapabilityInputSchema(imageGenerationSettingsUpdateType),
 		output: defineCapabilityOutputSchema(imageGenerationSettingsType, { clean: true }),
+	}),
+	GET_VIDEO_GENERATION: defineCapability<Record<string, never>, VideoGenerationSettings>({
+		id: "cap.domain.astravia.agent-settings.video-generation.get",
+		kind: "query",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: agentSettingsEmptyInputSchema,
+		output: defineCapabilityOutputSchema(videoGenerationSettingsType, { clean: true }),
+	}),
+	SET_VIDEO_GENERATION: defineCapability<VideoGenerationSettingsUpdate, VideoGenerationSettings>({
+		id: "cap.domain.astravia.agent-settings.video-generation.set",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: defineCapabilityInputSchema(videoGenerationSettingsUpdateType),
+		output: defineCapabilityOutputSchema(videoGenerationSettingsType, { clean: true }),
 	}),
 } as const;
 

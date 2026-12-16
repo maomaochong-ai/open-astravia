@@ -8,13 +8,13 @@ import {
 	MODE_STORAGE_KEY,
 	type ResolvedMode,
 	resolveThemeMode,
+	storeThemeId,
 	THEME_STORAGE_KEY,
 	type ThemeTransitionOptions,
 	withThemeTransition,
 } from "../theme/apply";
-import { colorThemeLabelKey } from "../theme/color-theme-label-keys";
 import { getStoredCursorStyle, setStoredCursorStyle } from "../theme/cursor";
-import { DEFAULT_THEME_ID, resolveThemeId, THEMES } from "../theme/themes";
+import { DEFAULT_THEME_ID, getTheme, listThemes, resolveThemeId, themeLabel } from "../theme/themes";
 
 function getThemeSnapshot(): DesktopThemeSnapshot {
 	const storedMode = localStorage.getItem(MODE_STORAGE_KEY);
@@ -75,13 +75,20 @@ export function useThemeActions(): ThemeActions {
 				appliedMode === "light" || appliedMode === "dark"
 					? appliedMode
 					: resolveThemeMode((localStorage.getItem(MODE_STORAGE_KEY) as ThemeMode | null) ?? "dark");
-			localStorage.setItem(THEME_STORAGE_KEY, nextName);
+			storeThemeId(nextName);
+			const onlyMode = getTheme(nextName).onlyMode;
+			if (onlyMode && onlyMode !== resolved) {
+				// 只有一种明暗的主题在另一种明暗下看不出变化，选中它就切到它能用的那一种。
+				setThemeNameAtom(nextName);
+				void setMode(onlyMode, transitionOptions, nextName);
+				return;
+			}
 			withThemeTransition(() => {
 				setThemeNameAtom(nextName);
 				applyTheme(resolved, nextName);
 			}, transitionOptions);
 		},
-		[setThemeNameAtom],
+		[setMode, setThemeNameAtom],
 	);
 
 	return useMemo(() => ({ setMode, setThemeName }), [setMode, setThemeName]);
@@ -162,7 +169,7 @@ export function useThemeController(): void {
 			if (requestedMode !== undefined) {
 				if (typeof themeId === "string") {
 					const nextThemeId = resolveThemeId(themeId);
-					localStorage.setItem(THEME_STORAGE_KEY, nextThemeId);
+					storeThemeId(nextThemeId);
 					setThemeNameAtom(nextThemeId);
 					await setMode(requestedMode, undefined, nextThemeId);
 					return getThemeSnapshot();
@@ -184,13 +191,7 @@ export function useThemeController(): void {
 	useEffect(() => {
 		return window.astravia.theme.onHelpRequested(() => ({
 			state: getThemeSnapshot(),
-			themes: THEMES.map(({ id, label }) => {
-				const labelKey = colorThemeLabelKey(id);
-				return {
-					id,
-					label: labelKey ? i18n.t(`settings:${labelKey}`) : label,
-				};
-			}),
+			themes: listThemes().map((theme) => ({ id: theme.id, label: themeLabel(theme, i18n.t) })),
 		}));
 	}, []);
 }

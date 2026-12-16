@@ -163,7 +163,7 @@ export function ThinkingBlockContent({ children }: { readonly children: ReactNod
 			hidden={exportMode && !expanded}
 		>
 			<div className="ml-4 border-l border-border/50 pl-3 pt-1 pb-2">
-				<div className="whitespace-pre-wrap break-words text-[12px] leading-[1.6] text-muted-foreground/70">
+				<div className="select-text whitespace-pre-wrap break-words text-[12px] leading-[1.6] text-muted-foreground/70">
 					{children}
 				</div>
 			</div>

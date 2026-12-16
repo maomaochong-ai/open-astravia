@@ -325,6 +325,36 @@ describe("DesktopRemoteMirror", () => {
 		expect(skillScopes).toEqual([PROJECT_CWD, undefined, undefined, undefined]);
 	});
 
+	it("sends the first piece of a reply at once and batches the rest of each window", async () => {
+		const { mirror, request, runtime, emitted } = harness();
+		await mirror.start();
+		await request("session.list");
+		await request("session.open", undefined, keyForPath(CONVERSATION_PATH));
+		const deltas = () =>
+			emitted
+				.filter((event) => (event.payload as { kind?: string }).kind === "assistant_delta")
+				.map((event) => (event.payload as { text: string }).text);
+		const say = (delta: string) =>
+			runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta } as never);
+
+		say("A");
+		await Promise.resolve();
+		expect(deltas()).toEqual(["A"]);
+		say("B");
+		say("C");
+		await Promise.resolve();
+		expect(deltas()).toEqual(["A"]);
+		await flush();
+		expect(deltas()).toEqual(["A", "BC"]);
+
+		// After a quiet window the next piece is immediate again.
+		await flush();
+		say("D");
+		await Promise.resolve();
+		expect(deltas()).toEqual(["A", "BC", "D"]);
+		mirror.stop();
+	});
+
 	it("runs a phone-originated turn: echoes the prompt, streams coalesced text and tool phases, ends the turn", async () => {
 		const { mirror, request, runtime, emitted, prompts } = harness();
 		await mirror.start();
@@ -351,7 +381,8 @@ describe("DesktopRemoteMirror", () => {
 		runtime.messages.set("rt-chat", [{ role: "user", content: "继续", timestamp: 5 } as Message]);
 		runtime.emit("rt-chat", { type: "session.lifecycle", phase: "agent_start" } as never);
 		runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta: "好" } as never);
-		runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta: "的，" } as never);
+		runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta: "的" } as never);
+		runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta: "，" } as never);
 		runtime.emit("rt-chat", {
 			type: "tool.start",
 			toolCallId: "t1",
@@ -379,7 +410,9 @@ describe("DesktopRemoteMirror", () => {
 			.filter((event) => event.name !== "session.list")
 			.map((event) => `${event.name}:${JSON.stringify(event.payload)}`);
 		expect(names.filter((name) => name.includes('"kind":"user"'))).toEqual([]);
-		expect(names).toContain('session.message:{"kind":"assistant_delta","text":"好的，"}');
+		// The first piece goes out at once; what follows inside the window is batched.
+		expect(names).toContain('session.message:{"kind":"assistant_delta","text":"好"}');
+		expect(names).toContain('session.message:{"kind":"assistant_delta","text":"的，"}');
 		expect(names).toContain(
 			'session.tool:{"toolCallId":"t1","toolName":"web_search","phase":"started","args":"{\\"q\\":\\"x\\"}"}',
 		);
@@ -494,6 +527,37 @@ describe("DesktopRemoteMirror", () => {
 		await expect(
 			request("session.prompt", { text: "again", attachments: [photo.uploadId] }, key),
 		).rejects.toMatchObject({ code: "not_found" });
+		mirror.stop();
+	});
+
+	it("keeps an upload usable when the prompt is refused as busy, and gives it to only one prompt after that", async () => {
+		const { mirror, request, prompts, runtime } = harness();
+		await mirror.start();
+		await request("session.list");
+		const key = keyForPath(CONVERSATION_PATH);
+		const { uploadId } = (await request(
+			"session.upload",
+			{ kind: "file", name: "notes.txt", mimeType: "text/plain", data: Buffer.from("hello").toString("base64") },
+			key,
+		)) as { uploadId: string };
+		const send = () => request("session.prompt", { text: "看看这个", attachments: [uploadId] }, key);
+
+		runtime.streaming.add("rt-chat");
+		await expect(send()).rejects.toMatchObject({ code: "busy" });
+		await expect(send()).rejects.toMatchObject({ code: "busy" });
+		expect(prompts).toEqual([]);
+
+		runtime.streaming.delete("rt-chat");
+		const [first, second] = await Promise.allSettled([send(), send()]);
+		expect(first).toMatchObject({ status: "fulfilled", value: { accepted: true } });
+		expect(second).toMatchObject({ status: "rejected", reason: { code: "not_found" } });
+		expect(prompts).toEqual([
+			{
+				sessionId: "rt-chat",
+				text: "看看这个",
+				attachments: [{ kind: "file", path: "/uploads/1/notes.txt" }],
+			},
+		]);
 		mirror.stop();
 	});
 
@@ -673,6 +737,68 @@ describe("DesktopRemoteMirror", () => {
 		const created = (await request("session.create")) as { session: { id: string; projectName: string } };
 		expect(created.session.projectName).toBe("对话");
 		expect(created.session.id).toMatch(/^[0-9a-f]{24}$/);
+		mirror.stop();
+	});
+
+	it("coalesces rapid toolcall_delta and tool.update events and preserves final toolcall_end / tool.end", async () => {
+		const { mirror, request, runtime, emitted } = harness();
+		await mirror.start();
+		await request("session.list");
+		const key = keyForPath(CONVERSATION_PATH);
+		await request("session.open", undefined, key);
+		emitted.length = 0;
+
+		for (let i = 1; i <= 20; i += 1) {
+			runtime.emit("rt-chat", {
+				channel: "assistant",
+				type: "toolcall_delta",
+				contentIndex: 0,
+				partial: {
+					content: [{ type: "toolCall", id: "tc-1", name: "write", arguments: { step: i } }],
+				},
+			} as never);
+		}
+		// Leading edge sends the first chunk immediately; intermediate bursts wait for the coalesce window.
+		const toolEventsBeforeEnd = emitted.filter((e) => e.name === "session.tool");
+		expect(toolEventsBeforeEnd).toHaveLength(1);
+		expect(toolEventsBeforeEnd[0]?.payload).toMatchObject({
+			toolCallId: "tc-1",
+			phase: "generating",
+			args: '{"step":1}',
+		});
+
+		// toolcall_end drops the pending intermediate delta and emits the final arguments once.
+		runtime.emit("rt-chat", {
+			channel: "assistant",
+			type: "toolcall_end",
+			contentIndex: 0,
+			partial: {
+				content: [{ type: "toolCall", id: "tc-1", name: "write", arguments: { step: 21 } }],
+			},
+		} as never);
+		await flush();
+		const generating = emitted
+			.filter((e) => e.name === "session.tool")
+			.map((e) => (e.payload as { args?: string }).args);
+		expect(generating).toEqual(['{"step":1}', '{"step":21}']);
+
+		// Rapid tool.update bursts also coalesce to leading + trailing latest snapshot.
+		emitted.length = 0;
+		for (let i = 1; i <= 15; i += 1) {
+			runtime.emit("rt-chat", {
+				channel: "runtime",
+				type: "tool.update",
+				toolCallId: "tc-1",
+				toolName: "bash",
+				partialResult: `line ${i}`,
+			} as never);
+		}
+		expect(emitted.filter((e) => e.name === "session.tool")).toHaveLength(1);
+		await flush();
+		const updated = emitted
+			.filter((e) => e.name === "session.tool")
+			.map((e) => (e.payload as { result?: string }).result);
+		expect(updated).toEqual(["line 1", "line 15"]);
 		mirror.stop();
 	});
 

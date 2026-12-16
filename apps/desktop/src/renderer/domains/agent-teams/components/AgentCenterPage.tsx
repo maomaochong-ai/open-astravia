@@ -1,8 +1,9 @@
 import { teamDisplayName } from "@shared/agent-teams/agent-team-presentation";
-import { confirmDialogAtom, pageHeaderTitleHiddenAtom } from "@shared/store/atoms";
+import { usePageHeaderTitleHidden } from "@shared/app-shell/page-header";
+import { confirmDialogAtom } from "@shared/store/atoms";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notifyAgentTeamConfigurationChanged } from "@shared/agent-teams/team-session-events";
 import { useAgentCenterModel } from "../hooks/useAgentCenterModel";
@@ -11,13 +12,12 @@ import { AgentProfileSheet } from "./AgentProfileSheet";
 import { TeamSettingsSheet } from "./TeamSettingsSheet";
 
 /**
- * 侧栏「智能体」入口页：团队编队与智能体库的统一管理入口。
+ * 侧栏「专家」入口页：团队编队与专家库的统一管理入口。
  * 两个抽屉都由 `?agent=` / `?team=` 驱动，Esc 与返回键就是关闭。
  */
 export function AgentCenterPage(): JSX.Element {
 	const { t } = useTranslation("agent-teams");
 	const confirm = useSetAtom(confirmDialogAtom);
-	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
 	const navigate = useNavigate();
 	const { agent: agentParam, team: teamParam } = useSearch({ strict: false }) as {
 		agent?: string;
@@ -29,11 +29,7 @@ export function AgentCenterPage(): JSX.Element {
 	});
 
 	// 页面内已有大号标题，隐藏顶栏左上角路由标题。
-	// 用 layout effect：普通 effect 在首帧绘制后才跑，那时顶栏标题与页内标题会同帧存在。
-	useLayoutEffect(() => {
-		setHeaderTitleHidden(true);
-		return () => setHeaderTitleHidden(false);
-	}, [setHeaderTitleHidden]);
+	usePageHeaderTitleHidden();
 
 	const openAgent = useCallback(
 		(agentId: string) => void navigate({ to: "/agents", search: { agent: agentId }, replace: true }),

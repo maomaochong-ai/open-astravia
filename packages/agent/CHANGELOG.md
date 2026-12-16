@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- 回合进行中到达的后台任务与子代理通知现在在工具批次全部结束后并入当前回合，模型在下一步就能看到完成结果，不再只能自己轮询 `task_output`；不复用 steering，因此同批剩余工具照常执行。
+
+
 - 用户取消模型流后，Agent Loop 不再继续向 observer 转发 Provider 队列中已经积压的增量事件；已产生的部分回复仍按原有中断恢复语义保留。
 - 兼容 Agent API 的 `AgentState` 继续保留 `error` 文本字段，同时新增 `errorDetails` 保存 Provider 的结构化错误诊断；旧宿主无需迁移，新宿主不再解析错误文案。
 

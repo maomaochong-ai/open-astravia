@@ -230,7 +230,7 @@ export function useAddPanelAbilityEntries(open: boolean): readonly AddPanelEntry
 		const market = (state.marketplace ? mergeAbilityCatalogs([], state.marketplace.snapshots) : []).map((entry) =>
 			localizeMarketAbility(entry, i18n.language),
 		);
-		const skills = buildSkillAbilities(market, localState, "commandPalette");
+		const skills = buildSkillAbilities(market, localState);
 		const mcps = buildMcpAbilities(market, localState, t);
 		const plugins = buildPluginAbilities(market, localState, trPlugin);
 		const bundles = buildBundleAbilities(market, [...skills, ...mcps, ...plugins], localState, t);

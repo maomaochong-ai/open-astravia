@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import {
 	CODING_AGENT_COMPACTION_CONFIGURATION,
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
+	CODING_AGENT_EXPERIMENTAL_CONFIGURATION,
+	type CodemodeLevel,
 	type CodingAgentCompactionConfiguration,
 	type ResolvedCompactionSettings,
 } from "@astravia/coding-agent/settings";
@@ -19,7 +21,10 @@ import type {
 	DesktopRuntimeConfigurationEntry,
 } from "../../preload/api.js";
 
-const BUILTIN_DEFINITION_SOURCE = { id: "desktop-builtins", revision: "coding-context-images-and-ocr-v2" } as const;
+const BUILTIN_DEFINITION_SOURCE = {
+	id: "desktop-builtins",
+	revision: "coding-context-images-ocr-and-experimental-v4",
+} as const;
 const DESKTOP_LAYER_SOURCE_ID = "desktop.runtime-configuration";
 const DESKTOP_LAYER_ID = "desktop.persisted-settings";
 
@@ -90,6 +95,24 @@ export class DesktopRuntimeConfigurationService {
 		}
 	}
 
+	/** 与工具加载同一条路径：每个 Turn 开始时同步读取快照，设置页改动下一轮生效。 */
+	readCodemodeLevel(): CodemodeLevel {
+		this.synchronize();
+		const lease = this.center.acquire();
+		try {
+			return (
+				lease.snapshot.read(CODING_AGENT_EXPERIMENTAL_CONFIGURATION) ??
+				CODING_AGENT_EXPERIMENTAL_CONFIGURATION.defaultValue
+			).codemode;
+		} finally {
+			void lease
+				.release()
+				.catch((error) =>
+					this.dependencies.logger.warn("failed to release experimental configuration snapshot", error),
+				);
+		}
+	}
+
 	async set(
 		configurationId: string,
 		patch: RuntimeConfigurationJsonObject,
@@ -97,6 +120,7 @@ export class DesktopRuntimeConfigurationService {
 		this.synchronize();
 		if (
 			configurationId !== CODING_AGENT_COMPACTION_CONFIGURATION.id &&
+			configurationId !== CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id &&
 			configurationId !== CODING_IMAGE_CONFIGURATION.id &&
 			configurationId !== ASTRAVIA_OCR_CONFIGURATION.id
 		) {
@@ -117,7 +141,8 @@ export class DesktopRuntimeConfigurationService {
 				settings.compaction = toPersistedCompactionSettings(
 					CODING_AGENT_COMPACTION_CONFIGURATION.codec.decode(decoded),
 				);
-			} else if (configurationId === CODING_IMAGE_CONFIGURATION.id) settings.images = decoded;
+			} else if (configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id) settings.experimental = decoded;
+			else if (configurationId === CODING_IMAGE_CONFIGURATION.id) settings.images = decoded;
 			else settings.ocr = decoded;
 		});
 		this.dependencies.logger.info("runtime configuration updated", { configurationId });
@@ -136,6 +161,10 @@ export class DesktopRuntimeConfigurationService {
 			});
 			this.center.definitions.upsert({
 				source: BUILTIN_DEFINITION_SOURCE,
+				definition: CODING_AGENT_EXPERIMENTAL_CONFIGURATION,
+			});
+			this.center.definitions.upsert({
+				source: BUILTIN_DEFINITION_SOURCE,
 				definition: CODING_IMAGE_CONFIGURATION,
 			});
 			this.center.definitions.upsert({
@@ -150,6 +179,10 @@ export class DesktopRuntimeConfigurationService {
 		const compaction = settings.compaction;
 		if (isRecord(compaction)) {
 			values[CODING_AGENT_COMPACTION_CONFIGURATION.id] = projectPersistedCompactionSettings(compaction);
+		}
+		const experimental = settings.experimental;
+		if (isRecord(experimental)) {
+			values[CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id] = toJsonObject(experimental);
 		}
 		const images = settings.images;
 		if (isRecord(images)) values[CODING_IMAGE_CONFIGURATION.id] = toJsonObject(images);
@@ -167,7 +200,12 @@ export class DesktopRuntimeConfigurationService {
 	}
 
 	private readPersistedValue(configurationId: string): RuntimeConfigurationJsonObject {
-		const field = configurationId === CODING_IMAGE_CONFIGURATION.id ? "images" : "ocr";
+		const field =
+			configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id
+				? "experimental"
+				: configurationId === CODING_IMAGE_CONFIGURATION.id
+					? "images"
+					: "ocr";
 		if (configurationId === CODING_AGENT_COMPACTION_CONFIGURATION.id) {
 			const compaction = this.dependencies.readAgentSettings().compaction;
 			return isRecord(compaction) ? projectPersistedCompactionSettings(compaction) : {};
@@ -240,6 +278,9 @@ function enrichOcrDescriptor(
 function resolveConsumers(configurationId: string): DesktopRuntimeConfigurationConsumer[] {
 	if (configurationId === CODING_AGENT_COMPACTION_CONFIGURATION_ID) {
 		return [{ kind: "runtime", id: "context-compaction", support: "native" }];
+	}
+	if (configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id) {
+		return [{ kind: "runtime", id: "codemode", support: "native" }];
 	}
 	if (configurationId === ASTRAVIA_OCR_CONFIGURATION.id) {
 		return [

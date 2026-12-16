@@ -8,6 +8,7 @@ import type {
 import { AgentAvatarView } from "@astravia-org/theme-ui/chat/AgentAvatarView";
 import { type CSSProperties, useRef } from "react";
 import { easeOut } from "./constants";
+import { GithubStarHeroLink } from "./GithubStarHeroLink";
 import "./NewSessionHero.css";
 import { HeroOrnamentSlot } from "./ornament/HeroOrnamentSlot";
 
@@ -36,6 +37,7 @@ export function NewSessionHero({
 			identity={identity}
 			mounted={mounted}
 			subtitle={subtitle}
+			subtitleTrailing={<GithubStarHeroLink />}
 		/>
 	);
 }
@@ -58,6 +60,7 @@ export function DefaultNewSessionHero({
 	identity = null,
 	mounted,
 	subtitle,
+	subtitleTrailing,
 	...props
 }: NewSessionHeroProps): JSX.Element {
 	// 取消选择时 identity 立刻变 null，但头像槽还要收一段宽度：留住上一个身份的头像，
@@ -85,7 +88,7 @@ export function DefaultNewSessionHero({
 						}
 					>
 						{shownIdentity && (
-							// key 换了就重播入场：切到另一个智能体/团队时头像要重新落位。
+							// key 换了就重播入场：切到另一个专家/团队时头像要重新落位。
 							<div key={shownIdentity.key} className="flex items-center">
 								{shownIdentity.avatars.slice(0, AVATAR_LIMIT).map((avatar, index) => (
 									<AgentAvatarView
@@ -117,7 +120,14 @@ export function DefaultNewSessionHero({
 						</h1>
 						{/* 描述限宽到七成、超出换行：右侧装饰件是绝对定位的，单行长文案会直接压到它身上。 */}
 						<p className="ns-hero-identity-subtitle mt-1 line-clamp-3 max-w-[70%] break-words text-[12px] leading-[1.6] text-muted-foreground/70">
-							{identity ? identity.subtitle || subtitle : subtitle}
+							{identity ? (
+								identity.subtitle || subtitle
+							) : (
+								<>
+									{subtitle}
+									{subtitleTrailing && <> {subtitleTrailing}</>}
+								</>
+							)}
 						</p>
 					</div>
 				</div>

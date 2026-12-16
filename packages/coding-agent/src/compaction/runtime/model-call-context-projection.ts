@@ -5,6 +5,7 @@ import type { ModelCallContextTransformationInput } from "@astravia/runtime-core
 import { convertToLlm, createCustomMessage } from "../../model-context/index.js";
 import type { CodingAgentContextRuntimeOptions, CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
 import { estimateContextTokens, microcompact, reduceContextByPressure, resolveContextPressure } from "../index.js";
+import { isContextManagedExternally } from "./external-context-management.js";
 import { projectPinnedMessageEnvelopes } from "./pinned-conversation-projection.js";
 import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
 
@@ -21,6 +22,7 @@ export interface ModelCallContextProjectionOptions {
 	readonly pinnedContext?: CodingAgentPinnedModelContext;
 	/** Pressure floor of the current compaction epoch; see ContextPressureReductionOptions. */
 	readonly pressureFloor?: number;
+	readonly resolveModelForCall?: CodingAgentContextRuntimeOptions["resolveModelForCall"];
 }
 
 export async function projectModelCallContext(
@@ -61,17 +63,16 @@ export async function projectModelCallContext(
 		estimatedTokens: pristineTokens,
 		pressureFloor: options.pressureFloor,
 	});
-	const messages = applyPinnedModelContext(
-		convertToLlm(
-			reduceContextByPressure(visibleMessages, {
+	const callModel = options.resolveModelForCall?.(input.modelBinding.model) ?? input.modelBinding.model;
+	const reducedMessages = isContextManagedExternally(callModel)
+		? visibleMessages
+		: reduceContextByPressure(visibleMessages, {
 				contextWindow,
 				estimatedTokens: pristineTokens,
 				pressureFloor,
 				isRealUserTurn: (message) => message.role === "user" && !continuationMessages.has(message),
-			}),
-		),
-		options.pinnedContext,
-	);
+			});
+	const messages = applyPinnedModelContext(convertToLlm(reducedMessages), options.pinnedContext);
 	return { messages, estimatedTokens: estimateContextTokens(messages).tokens, pressureFloor };
 }
 

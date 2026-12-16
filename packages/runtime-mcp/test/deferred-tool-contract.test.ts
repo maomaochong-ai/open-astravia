@@ -88,10 +88,50 @@ describe("MCP deferred tool contract", () => {
 		expect(instruction).toContain("tool_search");
 	});
 
+	// 上游口径：会话知道、只是被插件门禁暂时关掉的工具照常加载，并如实说明「暂未开放」；
+	// 报「不存在」会让模型误以为工具没了，白白多走一步甚至改道。
+	it("loads a name a plugin keeps switched off and says so instead of calling it missing", async () => {
+		const search = vi.fn(() => ({
+			activated: [],
+			alreadyActive: [],
+			hidden: [],
+			unknown: [],
+			totalDeferred: 3,
+		}));
+		const load = vi.fn(() => ({
+			activated: [],
+			alreadyActive: [],
+			hidden: ["astravia_install"],
+			unknown: ["no_such_tool"],
+			totalDeferred: 3,
+		}));
+		const tool = createMcpToolSearchRuntimeTool(search, load);
+
+		const result = await tool.execute({
+			sessionId: "session",
+			turnId: "turn",
+			toolCallId: "call",
+			input: { select: ["astravia_install", "no_such_tool"] },
+			signal: new AbortController().signal,
+		});
+
+		expect(load).toHaveBeenCalledWith(["astravia_install", "no_such_tool"]);
+		expect(search).not.toHaveBeenCalled();
+		const text = result.content[0];
+		if (text?.type !== "text") throw new Error("expected text");
+		expect(text.text).toContain("not open yet");
+		expect(text.text).toContain("astravia_install");
+		// 真不存在的仍然单独报。
+		expect(text.text).toContain("Not found: no_such_tool");
+		expect(result.details).toMatchObject({ hidden: ["astravia_install"], unknown: ["no_such_tool"] });
+	});
+
 	it("keeps the tool_search schema, clamping and model-visible result", async () => {
 		const search = vi.fn(() => ({
 			activated: [{ name: "mcp_docs_lookup", description: "Search pages" }],
 			alreadyActive: ["mcp_docs_read"],
+			hidden: [],
+			unknown: [],
 			totalDeferred: 16,
 		}));
 		const tool = createMcpToolSearchRuntimeTool(search);
@@ -102,7 +142,6 @@ describe("MCP deferred tool contract", () => {
 			description: MCP_TOOL_SEARCH_DESCRIPTION,
 			inputSchema: {
 				type: "object",
-				required: ["query"],
 			},
 		});
 		expect(tool.description).toContain("next model step in the same turn");
@@ -130,6 +169,8 @@ describe("MCP deferred tool contract", () => {
 				query: "docs",
 				activated: [{ name: "mcp_docs_lookup", description: "Search pages" }],
 				alreadyActive: ["mcp_docs_read"],
+				hidden: [],
+				unknown: [],
 				totalDeferred: 16,
 			},
 		});

@@ -1,4 +1,5 @@
 export type ResourceScope = "user" | "project" | "temporary";
+export type ResourceDiscoveryScope = "global" | "workspace";
 
 export type ResourceKind = "extensions" | "skills" | "prompts" | "themes";
 
@@ -87,8 +88,17 @@ export interface ResourcePackageEnvironmentPort {
 	isOffline(): boolean;
 }
 
+export interface ResourcePackageResolveOptions {
+	readonly scope?: ResourceDiscoveryScope;
+	/** Include ancestor Agent Skill paths in the package projection. Defaults to true. */
+	readonly includeAncestorAgentSkills?: boolean;
+}
+
 export interface ResourcePackageRuntime {
-	resolve(onMissing?: (source: string) => Promise<MissingResourceSourceAction>): Promise<ResolvedResourcePaths>;
+	resolve(
+		onMissing?: (source: string) => Promise<MissingResourceSourceAction>,
+		options?: ResourcePackageResolveOptions,
+	): Promise<ResolvedResourcePaths>;
 	resolveAdditionalSources(
 		sources: string[],
 		options?: { local?: boolean; temporary?: boolean },

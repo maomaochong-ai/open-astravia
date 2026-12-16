@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, screen } from "electron";
+import { getWindowIconOverride } from "./app-icon/app-icon-service.js";
 import { getAppLogger } from "./logger.js";
 import { iconPath } from "./window-manager.js";
 
@@ -70,7 +71,9 @@ export function createOnboardingWindow(): BrowserWindow {
 		fullscreenable: false,
 		minimizable: false,
 		maximizable: false,
-		icon: iconPath[process.platform],
+		// 这个窗口要出现在任务栏（skipTaskbar: false），图标得跟用户选过的一致；
+		// 只写死打包图标的话，引导窗在任务栏/Alt-Tab 里永远是出厂水滴。
+		icon: getWindowIconOverride() ?? iconPath[process.platform],
 		webPreferences: {
 			contextIsolation: true,
 			nodeIntegration: false,

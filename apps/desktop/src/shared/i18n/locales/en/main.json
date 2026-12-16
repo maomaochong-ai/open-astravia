@@ -84,6 +84,13 @@
 		"failedTitle": "Plugin Installation Failed",
 		"failedMessage": "{{file}} is not a valid Astravia plugin package or is incompatible with this version."
 	},
+	"providerGateway": {
+		"confirmTitle": "Route Model Requests",
+		"confirmMessage": "Let “{{pluginName}}” handle model requests to “{{providerName}}”?",
+		"confirmDetail": "Conversations sent to “{{providerName}}” and its API key will pass through a service that “{{pluginName}}” runs on this computer before reaching the provider.\n\nTurn the switch off in the plugin at any time to connect directly again.",
+		"allow": "Allow",
+		"cancel": "Cancel"
+	},
 	"mcpOAuth": {
 		"authorizationSuccessful": "Authorization successful",
 		"authorizationFailed": "Authorization failed",

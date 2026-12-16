@@ -97,8 +97,15 @@ export interface TurnInputQueue {
 	takeSteering(): readonly UserMessage[];
 	takeFollowUps(): readonly UserMessage[];
 	takeSteeringInputs?(): readonly QueuedSessionInput[];
+	/** 只探测不消费：此刻 takeSteeringInputs() 是否会取到内容。 */
+	hasPendingSteering?(): boolean;
 	takeFollowUpInputs?(): readonly QueuedSessionInput[];
 	enqueueFollowUps(messages: readonly UserMessage[], options?: { readonly internal?: boolean }): void;
+	/**
+	 * 取走回合进行中到达的异步上下文（后台任务、子代理通知）。Engine 只在工具批次全部结束、
+	 * 下一次模型调用之前调用；取走后这些记录随当前 Turn 落盘，不再另起续跑。
+	 */
+	takeAsyncContext?(): readonly SessionContextRecord[];
 }
 
 export type InstructionCacheability = "stable" | "volatile";
@@ -120,6 +127,9 @@ export interface CapabilityBinding {
 	readonly revision: string;
 }
 
+/** 工具来源；按需加载决定「常驻下发」还是「可延后进索引」时用它。 */
+export type ToolDisclosureOrigin = "builtin" | "session" | "extension" | "plugin" | "mcp";
+
 export interface RuntimeToolDefinition<TInput extends object = Readonly<Record<string, unknown>>> {
 	readonly name: string;
 	readonly label: string;
@@ -130,8 +140,20 @@ export interface RuntimeToolDefinition<TInput extends object = Readonly<Record<s
 	/** Optional provenance used by context composition reports. */
 	readonly contextSource?: ContextSectionSource;
 	readonly contextCategory?: string;
+	/**
+	 * 工具来源。按需加载靠它区分「一定下发」与「可延后」：会话级工具（团队、子代理）
+	 * 与未知来源的工具必须常驻，只有内置长尾与 MCP 才延后。缺省视为未知（保守常驻）。
+	 */
+	readonly disclosureOrigin?: ToolDisclosureOrigin;
 	/** 模型工具数组中的可选稳定顺序；未声明时保持贡献顺序并排在已声明工具之后。 */
 	readonly modelOrder?: number;
+	/**
+	 * 可执行但不下发给模型（按需加载）。
+	 *
+	 * 这类工具由调用方保留在本 Frame 的 `unlistedTools` 里：不占每次请求的 tool 定义，
+	 * 但模型叫得出名字时仍然执行。缺省 false，即与既有行为完全一致。
+	 */
+	readonly unlisted?: boolean;
 	/**
 	 * 在 Turn admission 获取实现身份及其 owner lease；普通 reload 只退休旧实体。
 	 * Lease 不保证进程、连接或远端服务健康，物理失败仍由 execute() 传播。
@@ -155,6 +177,11 @@ export interface RuntimeToolExecutionRequest<TInput extends object = Readonly<Re
 	readonly signal: AbortSignal;
 	readonly onUpdate?: (result: RuntimeToolResult) => void;
 	readonly reportPhase?: (label: string) => void;
+	/**
+	 * 异步检查或审批结束后、真正产生副作用之前调用；用户已插话时抛出 `ToolCallSupersededError`。
+	 * 包装层转发请求时必须带上它，并让该错误原样传出。
+	 */
+	readonly throwIfSuperseded?: () => void;
 }
 
 export interface RuntimeToolResult {
@@ -391,6 +418,11 @@ export interface ModelCallContributionContext {
 	readonly messages?: readonly Message[];
 	/** 当前 Turn 的不可变模型绑定。 */
 	readonly modelBinding?: RuntimeTurnModelBinding;
+	/**
+	 * 模型循环开始后并入的用户输入条数（steering 与排队消息）；首次调用为 0。
+	 * 工具续跑、策略续跑和异步上下文不推进它，依赖用户要求的内容据此判断是否需要重新求值。
+	 */
+	readonly userInputRevision?: number;
 }
 
 export interface ModelCallContribution {
@@ -412,6 +444,12 @@ export interface ModelCallContributionProvider {
 export interface ModelCallFrame {
 	readonly instructions: readonly InstructionBlock[];
 	readonly tools: ReadonlyMap<string, RuntimeToolDefinition>;
+	/**
+	 * 可执行但不下发给模型的工具（按需加载：工具的声明留在索引里，只有用到时才进 `tools`）。
+	 *
+	 * 与 `tools` 互斥：同一个名字不能同时出现在两边。执行分派两边都查；请求只带 `tools`。
+	 */
+	readonly unlistedTools?: ReadonlyMap<string, RuntimeToolDefinition>;
 	/**
 	 * `instructions` 合成后的系统提示词中，稳定前缀的字符长度。Provider 可据此切出缓存断点。
 	 *
@@ -438,6 +476,8 @@ export interface ModelCallFrameCompositionContext {
 	readonly input?: SessionInput;
 	readonly messages: readonly Message[];
 	readonly modelBinding?: RuntimeTurnModelBinding;
+	/** 见 `ModelCallContributionContext.userInputRevision`。 */
+	readonly userInputRevision?: number;
 	/** 已汇总静态和动态 Feature 贡献的只读候选 Frame。 */
 	readonly frame: ModelCallFrame;
 }

@@ -1,4 +1,5 @@
 import claudeIcon from "@lobehub/icons-static-svg/icons/claude-color.svg?url";
+import clineIcon from "@lobehub/icons-static-svg/icons/cline.svg?url";
 import deepseekIcon from "@lobehub/icons-static-svg/icons/deepseek-color.svg?url";
 import geminiIcon from "@lobehub/icons-static-svg/icons/gemini-color.svg?url";
 import grokIcon from "@lobehub/icons-static-svg/icons/grok.svg?url";
@@ -37,6 +38,7 @@ const PROVIDER_ICON_ASSETS = {
 	zai: { src: zaiIcon, appearance: "monochrome" },
 	zhipu: { src: zhipuIcon, appearance: "color" },
 	opencode: { src: opencodeIcon, appearance: "monochrome" },
+	cline: { src: clineIcon, appearance: "monochrome" },
 } as const satisfies Record<string, ProviderIconAsset>;
 
 /**

@@ -1,5 +1,6 @@
 import { ActivityPanel, CurrentScenarioActivityPanel } from "@domains/activity-panel/components/ActivityPanel";
 import { BottomPanelHost } from "@domains/bottom-panel/components/BottomPanelHost";
+import { PluginBackgroundLayer } from "@shared/components/plugin-decor/PluginBackgroundLayer";
 import { cn } from "@shared/lib/utils";
 import { PerfSendProfiler } from "@shared/lib/perf-send";
 import type { ChatConversationItem } from "@shared/store/atoms";
@@ -84,8 +85,8 @@ export function DefaultChatView({
 	exportState,
 	activity,
 }: DefaultChatViewProps): JSX.Element {
-	const { backgroundId } = useChatBackground() as { backgroundId: ChatBackgroundId };
-	const Backdrop = CHAT_BACKGROUND_COMPONENTS[backgroundId];
+	const { background } = useChatBackground();
+	const Backdrop = background.kind === "builtin" ? CHAT_BACKGROUND_COMPONENTS[background.id] : null;
 	return (
 		<PerfSendProfiler id="ChatView(total)">
 			<div className={cn("relative flex h-full min-w-0 flex-1 flex-col bg-background", rootClassName)}>
@@ -99,6 +100,7 @@ export function DefaultChatView({
 				) : null}
 				{/* 墙纸在最底层，内容整行 `relative` 盖在它上面——纹路只是背景，不参与命中与布局。 */}
 				{Backdrop ? <Backdrop /> : null}
+				{background.kind === "plugin" ? <PluginBackgroundLayer background={background.item} fade="chat" /> : null}
 				{/*
 				 * 沉浸式顶栏（main[data-header-overlay]）浮在整个内容区上：整行先让出顶栏高度，
 				 * 活动面板才不会被顶栏压住；消息列再用负 margin 抵回去，让消息流的渐隐能铺到顶栏下面。
@@ -118,6 +120,7 @@ export function DefaultChatView({
 						 */}
 						<div
 							aria-hidden
+							data-feed-fade
 							className="pointer-events-none absolute inset-0 -z-10 bg-background/60"
 							style={{
 								maskImage:

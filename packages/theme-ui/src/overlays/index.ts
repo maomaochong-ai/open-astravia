@@ -28,6 +28,7 @@ export type { KnowledgeDropOverlayViewProps } from "./KnowledgeDropOverlayView";
 export { KnowledgeDropOverlayView } from "./KnowledgeDropOverlayView";
 export type { MagpieHandoverDialogViewLabels, MagpieHandoverDialogViewProps } from "./MagpieHandoverDialogView";
 export { MagpieHandoverDialogView } from "./MagpieHandoverDialogView";
+export type { ReleaseNoteImageTarget } from "./ReleaseNoteMarkdown";
 export { ReleaseNoteMarkdown } from "./ReleaseNoteMarkdown";
 export type {
 	RouteErrorPagePreferredAction,
@@ -63,9 +64,15 @@ export type {
 	UpdateCheckerViewLabels,
 	UpdateCheckerViewProps,
 } from "./UpdateCheckerView";
-export { UpdateCheckerAction, UpdateCheckerDetail, UpdateCheckerView } from "./UpdateCheckerView";
+export {
+	shouldShowUpdateDetail,
+	UpdateCheckerAction,
+	UpdateCheckerDetail,
+	UpdateCheckerView,
+} from "./UpdateCheckerView";
 export type {
 	UpdateRestartDialogAction,
+	UpdateRestartDialogBadge,
 	UpdateRestartDialogEarlierNote,
 	UpdateRestartDialogStatus,
 	UpdateRestartDialogViewProps,

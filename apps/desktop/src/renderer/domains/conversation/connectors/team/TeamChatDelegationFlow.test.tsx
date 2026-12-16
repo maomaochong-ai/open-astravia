@@ -233,8 +233,14 @@ function assistantRows(): HTMLElement[] {
 }
 
 // A finished reply folds its process area away; the folded rows stay reachable by expanding it.
+// 只点折叠按钮：页脚现在同时有「复制」「Token 用量」「相对时间」，用量按钮也带 aria-expanded，
+// 按 expanded 找会命中多个——按折叠按钮自己的 data-export-label 定位才是唯一选择器。
 function expandFoldedProcess(): void {
-	fireEvent.click(within(screen.getByTestId("message-list")).getByRole("button", { expanded: false }));
+	const fold = screen
+		.getByTestId("message-list")
+		.querySelector<HTMLElement>("button[data-export-label-collapsed]");
+	if (!fold) throw new Error("No folded process area to expand");
+	fireEvent.click(fold);
 }
 
 function visibleConversationSignature(): readonly { readonly entryId: string | null; readonly text: string }[] {

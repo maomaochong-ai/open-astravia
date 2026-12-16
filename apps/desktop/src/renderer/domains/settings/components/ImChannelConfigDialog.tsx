@@ -75,7 +75,7 @@ export function ImChannelConfigDialog({
 							<span className="text-[11px] text-muted-foreground">{t("imAllowlistDesc")}</span>
 						</label>
 					)}
-					{isWhatsApp && <p className="rounded-lg border border-border/50 bg-card/40 p-3 text-[12px] text-muted-foreground">{t("imWhatsappBindDesc")}</p>}
+					{isWhatsApp && <p className="rounded-lg bg-card/40 p-3 text-[12px] text-muted-foreground">{t("imWhatsappBindDesc")}</p>}
 					{(model.error || model.message) && <p className={`text-[12px] ${model.error ? "text-destructive" : "text-emerald-400"}`}>{model.error ?? model.message}</p>}
 				</div>
 				{/* 使用说明与解除绑定放左下：右上角是对话框自带的关闭按钮。 */}

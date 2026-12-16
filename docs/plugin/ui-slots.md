@@ -546,7 +546,46 @@ function ScriptsPanel() {
 
 以下情况 `openTerminal` 抛错：缺 `terminal.run`；`cwd` 越出面板 `cwd`（或本地、远程混用、不是同一台主机）；命令为空、跨行或含控制字符；当前是本地会话而这台机器上没有终端支持。
 
+## 输入栏按钮 registerComposerButton
+
+在输入栏**模型选择器左侧**加一枚图标按钮。它是**动作**，不是开关：点一下执行 `onClick`，不参与工作集，也不会进 prompt decoration。悬停或键盘聚焦时弹一行提示卡，写清这个按钮做什么。
+
+- 权限：`ui.slot.input-action`（与输入动作共用：两者都是输入区的一枚入口，不必为同一块区域讨两次授权；缺权限**抛错**）
+- **`scope_use` fail-closed**：未声明/空数组 = 任何会话都不显示
+- `hardIsolation` 插件未激活时它的按钮不出现（与活动面板标签卡同一口径）
+- 点击时拿到**当下的**会话坐标：`{ sessionPath, cwd }`
+- `canShowCard()` 可选：宿主在**要开卡的那一刻**问一次，返回 `false` 就不弹。动作已开始执行、按钮图标已换成进度（转圈之类）时返回 `false`，别让一张答非所问的卡压在输入框上。只问不订阅，插件不必为此重渲染宿主。
+
+```ts
+interface PluginComposerButtonContribution {
+  id: string;
+  label: string;
+  description?: string;          // 提示卡里那一行说明；不写就不出卡
+  icon?: ReactNode;              // 省略时用插件自己的图标
+  disabled?: boolean;            // 变灰但仍可悬停读说明
+  scope_use?: readonly ConversationScenario[];
+  onClick(context: { sessionPath: string | null; cwd: string | null }): void;
+  onOpenSettings?(): void;       // 提示卡右上角的「设置」入口
+  canShowCard?(): boolean;       // 此刻允不允许弹卡；缺省允许
+}
+```
+
+```tsx
+ctx.ui.registerComposerButton({
+  id: "polish",
+  label: "%composer.polish.label%",
+  description: "%composer.polish.description%",
+  icon: <IconWand />,
+  scope_use: ["conversation", "project"],
+  onClick: ({ sessionPath }) => openPolishStage(sessionPath),
+  onOpenSettings: () => openPolishSettings(),
+});
+```
+
+和输入动作怎么选：需要「开/关一个模式、影响下一轮发送」用 `registerInputAction`；需要「点一下做一件事」用 `registerComposerButton`。
+
 ## 输入栏动作 registerInputAction
+
 
 在 AI 输入栏下方加一个**开关型动作按钮**（toggle）。激活时，宿主在每次发送前调用 `decoratePrompt()`，把元数据和插件隐藏指令合并进外发 prompt。
 
@@ -641,11 +680,11 @@ ctx.ui.registerNewSessionContext({
 
 ### 激活条件 activateWhen
 
-**只能写本插件自己的东西**，填别人的 id 一律不生效。这条限制是故意的：否则插件 A 可以声明「只要用户选了 B 的智能体我就上屏」，把别人的使用场景劫持过来。
+**只能写本插件自己的东西**，填别人的 id 一律不生效。这条限制是故意的：否则插件 A 可以声明「只要用户选了 B 的专家我就上屏」，把别人的使用场景劫持过来。
 
 | 字段 | 含义 |
 | --- | --- |
-| `agents` | 本插件在 manifest `agent.agents` 里声明的智能体 id（**不带 `plugin:` 前缀**）。省略表示「本插件的任意智能体」。 |
+| `agents` | 本插件在 manifest `agent.agents` 里声明的专家 id（**不带 `plugin:` 前缀**）。省略表示「本插件的任意专家」。 |
 | `teams` | 把团队命中收窄到指定团队。团队本身按**成员**推导：队里有本插件贡献的角色就算相关，通常省略即可。 |
 | `skills` | 本插件提供的 skill 名；用户在输入框里提到时命中。 |
 | `mcpServers` | 本插件提供的 MCP server 名。 |
@@ -687,7 +726,7 @@ interface PluginNewSessionContext {
 
 ### 团队会话
 
-团队会话与单智能体会话一样会把**工作区**与**轮次开始**报给插件，因此本区里挂的东西（附件、插入的文本）在团队会话里同样有去处。
+团队会话与单专家会话一样会把**工作区**与**轮次开始**报给插件，因此本区里挂的东西（附件、插入的文本）在团队会话里同样有去处。
 
 ## 外部应用 ctx.shell
 

@@ -222,6 +222,7 @@ export function createPluginAgentApi({
 				timeoutMs: registration.timeoutMs,
 				scope_use: registration.scope_use,
 				toolNames: registration.toolNames,
+				required: registration.required,
 			};
 			const registrationPromise = window.astravia.plugins
 				.registerAgentHook(plugin.id, payload)
@@ -306,6 +307,7 @@ export function createPluginAgentApi({
 					handlerId,
 					activationId,
 					timeoutMs: registration.timeoutMs,
+					refresh: registration.refresh,
 					context: registration.context,
 				})
 				.catch((error: Error) => {

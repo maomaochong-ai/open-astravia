@@ -19,6 +19,7 @@ import type { BrowserCapture } from "../../../shared/browser-capture";
 import { browserCapturesAtom } from "./browser-capture-atoms";
 import {
 	type AppshotAttachment,
+	type AttachedImage,
 	appshotAttachmentAtom,
 	attachedImagesAtom,
 	inputSegmentsAtom,
@@ -46,6 +47,8 @@ export interface SessionInputDraft {
 	appshot: AppshotAttachment | null;
 	/** 草稿里待发送的浏览器截图（含用户写过的说明）。 */
 	captures?: BrowserCapture[];
+	/** 落盘失败等路径保留下来的内联附图；旧草稿无此字段。 */
+	attachedImages?: AttachedImage[];
 }
 
 /** sessionPath 或 `new:${cwd}` → 未发送草稿。 */
@@ -78,33 +81,13 @@ export function emptySessionInputDraft(): SessionInputDraft {
 	return { text: "", segments: [], appshot: null };
 }
 
-/** 把一段文本接回当前输入草稿：队列消息「撤回编辑」用。
- *
- * 草稿非空时另起一行追加，不覆盖用户正在写的内容；写入后同时落盘到当前作用域，
- * 保证切走再回来文本还在。
- */
-export function appendToSessionInputDraft(text: string): void {
-	if (!text) return;
-	const store = getDefaultStore();
-	const current = store.get(inputValueAtom);
-	const trimmed = current.trimEnd();
-	const next = trimmed.length === 0 ? text : `${trimmed}\n${text}`;
-	const draft: SessionInputDraft = {
-		text: next,
-		segments: parseInputSegments(next).segments,
-		appshot: store.get(appshotAttachmentAtom),
-	};
-	applySessionInputDraft(draft);
-	const key = store.get(activeInputDraftKeyAtom);
-	if (key) persistSessionInputDraft(key, draft);
-}
-
 export function captureSessionInputDraft(): SessionInputDraft {
 	const store = getDefaultStore();
 	return {
 		text: store.get(inputValueAtom),
 		segments: store.get(inputSegmentsAtom),
 		captures: store.get(browserCapturesAtom),
+		attachedImages: store.get(attachedImagesAtom),
 		appshot: store.get(appshotAttachmentAtom),
 	};
 }
@@ -115,8 +98,8 @@ export function applySessionInputDraft(draft: SessionInputDraft): void {
 	store.set(inputValueAtom, draft.text);
 	store.set(appshotAttachmentAtom, draft.appshot);
 	store.set(browserCapturesAtom, draft.captures ?? []);
-	// 附图已并入文本 token；旧 atom 仅兜底清空，避免串会话。
-	store.set(attachedImagesAtom, []);
+	// 落盘失败等路径会保留内联图片，随草稿按作用域恢复（旧草稿无此字段时清空）。
+	store.set(attachedImagesAtom, draft.attachedImages ? draft.attachedImages.slice() : []);
 	// 无编辑器时也要从文本还原 @ 文件，避免发送链路读到上一会话残留。
 	const sourceSegments = draft.segments ?? parseInputSegments(draft.text).segments;
 	const files: MentionedFile[] = deriveAttachments(sourceSegments).map((attachment) => ({
@@ -144,6 +127,7 @@ export function persistSessionInputDraft(key: string, draft: SessionInputDraft):
 		existing &&
 		existing.text === draft.text &&
 		existing.captures === draft.captures &&
+		existing.attachedImages === draft.attachedImages &&
 		existing.segments === draft.segments &&
 		existing.appshot === draft.appshot
 	) {

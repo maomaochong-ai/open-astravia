@@ -1,8 +1,11 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { layoutMockup } from "./layout";
 import { renderMockup } from "./render";
 import type { MockupOptions, MockupShot } from "./types";
+
+/** 预览 backing canvas 最长边上限，防止高缩放倍率下分配超大 GPU 纹理。 */
+const MAX_PREVIEW_EDGE = 4096;
 
 /** 工作台里正在拖的东西：来自左侧缩略图列表，或渲染区里已有的一格。 */
 export type MockupDrag = { kind: "rail"; frameId: string } | { kind: "shot"; index: number };
@@ -41,7 +44,7 @@ interface MockupPageProps {
  * 整个组件都在被 transform 缩放的 world 层里：尺寸一律世界坐标。选中框、
  * 报错卡片这些「屏幕元素」按 `--astravia-design-lscale` 反向缩放保持恒定视觉大小。
  */
-export function MockupPage({
+export const MockupPage = memo(function MockupPage({
 	shots,
 	offset,
 	slots,
@@ -65,12 +68,28 @@ export function MockupPage({
 		const canvas = canvasRef.current;
 		if (!canvas || rasterScale <= 0 || layout.width <= 0) return;
 		const dpr = window.devicePixelRatio || 1;
-		canvas.width = Math.max(1, Math.round(layout.width * rasterScale * dpr));
-		canvas.height = Math.max(1, Math.round(layout.height * rasterScale * dpr));
+		const rawScale = rasterScale * dpr;
+		const longest = Math.max(layout.width, layout.height) * rawScale;
+		const effectiveScale = longest > MAX_PREVIEW_EDGE ? (rawScale * MAX_PREVIEW_EDGE) / longest : rawScale;
+		const targetWidth = Math.max(1, Math.round(layout.width * effectiveScale));
+		const targetHeight = Math.max(1, Math.round(layout.height * effectiveScale));
 		const g = canvas.getContext("2d");
-		// happy-dom / 无 GPU 环境下拿不到 2D 上下文：不画就是了，命中区照旧可用。
-		if (!g) return;
-		renderMockup(g, shots, options, layout, rasterScale * dpr, brandLogo);
+		// happy-dom / 无 GPU 环境下拿不到 2D 上下文：只同步尺寸即可，命中区照旧可用。
+		if (!g) {
+			if (canvas.width !== targetWidth) canvas.width = targetWidth;
+			if (canvas.height !== targetHeight) canvas.height = targetHeight;
+			return;
+		}
+		const rafId = window.requestAnimationFrame(() => {
+			if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+				canvas.width = targetWidth;
+				canvas.height = targetHeight;
+			} else {
+				g.clearRect(0, 0, targetWidth, targetHeight);
+			}
+			renderMockup(g, shots, options, layout, effectiveScale, brandLogo);
+		});
+		return () => window.cancelAnimationFrame(rafId);
 	}, [shots, options, layout, rasterScale, brandLogo]);
 
 	if (layout.width <= 0) return null;
@@ -150,4 +169,4 @@ export function MockupPage({
 			})}
 		</div>
 	);
-}
+});

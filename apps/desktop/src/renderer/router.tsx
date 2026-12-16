@@ -55,14 +55,15 @@ const rootRoute = createRootRoute({
 	component: RootLayout,
 });
 
+/** 自带完整布局的页面（会话、设置、自动化、批量任务等）不显示切页骨架：pending 期间留空白，内容就绪后直出。 */
+const NoPendingComponent = (): null => null;
+
 const indexRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/",
 	component: ChatPage,
+	pendingComponent: NoPendingComponent,
 });
-
-/** 设置 / 自动化 / 批量任务不显示切页骨架：pending 期间留空白，内容就绪后直出。 */
-const NoPendingComponent = (): null => null;
 
 const automationRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -100,14 +101,14 @@ const agentCenterRoute = createRoute({
 	path: "/agents",
 	component: AgentCenterPage,
 	pendingComponent: NoPendingComponent,
-	// 智能体档案与团队设置都是抽屉，用 search 驱动，Esc 与返回键即关闭。
+	// 专家档案与团队设置都是抽屉，用 search 驱动，Esc 与返回键即关闭。
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.agent === "string" ? { agent: search.agent } : {}),
 		...(typeof search.team === "string" ? { team: search.team } : {}),
 	}),
 });
 
-/** 旧的团队列表页已并入智能体中心，深链保持可用。 */
+/** 旧的团队列表页已并入专家团，深链保持可用。 */
 const teamListRedirectRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agent-teams",
@@ -145,7 +146,7 @@ const teamMemberSessionRoute = createRoute({
 	pendingComponent: NoPendingComponent,
 });
 
-/** 团队设置已改为智能体中心的抽屉，深链保持可用。 */
+/** 团队设置已改为专家团的抽屉，深链保持可用。 */
 const teamSettingsRedirectRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agent-teams/$teamId/settings",

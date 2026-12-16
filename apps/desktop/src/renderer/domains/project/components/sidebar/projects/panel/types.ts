@@ -7,6 +7,7 @@ import type {
 } from "@shared/store/atoms";
 import type { SidebarSessionGrouping } from "@shared/store/sidebar-session-view-atoms";
 import type { SidebarConversationInfo } from "../../../../services/sidebar-conversation-projection";
+import type { SidebarConversationOrigin } from "../../../../services/sidebar-flat-conversations";
 
 export interface ProjectsPanelProps {
 	defaultSessionListClassName?: string;
@@ -25,6 +26,11 @@ export interface ProjectsPanelModel {
 	batchProjects: BatchProjectEntry[];
 	defaultConversationFilter: DefaultConversationFilter;
 	defaultProject: Project | undefined;
+	/**
+	 * 平铺视图里每行会话真正所属的项目；键为 `sidebarConversationKey`。
+	 * 不在表里的行属于默认「对话」区。按项目分组时为 undefined。
+	 */
+	defaultProjectOrigins: ReadonlyMap<string, SidebarConversationOrigin> | undefined;
 	defaultSessions: SidebarConversationInfo[];
 	/** 默认区会话真正所属的 cwd：claw 过滤下是 im-gateway 的 cwd，而非 defaultProject.cwd。 */
 	defaultSessionsCwd: string;

@@ -63,18 +63,20 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<ShortcutsQueryInput>[] = [
-	{ description: "查看快捷键域说明与可用 id", input: { operation: "help" } },
-	{ description: "读取全局绑定 + 快捷面板设置", input: { operation: "get" } },
+	{ description: "View the shortcuts domain guide and available ids", input: { operation: "help" } },
+	{ description: "Read global bindings and quick panel settings", input: { operation: "get" } },
+
 ];
 const manageExamples: PluginAppActionExample<ShortcutsManageInput>[] = [
 	{
-		description: "把新建会话改为 mod+shift+n",
+		description: "Change New Session to mod+shift+n",
 		input: { operation: "set-binding", id: "new-session", shortcut: "mod+shift+n" },
 	},
-	{ description: "恢复打开项目默认键", input: { operation: "reset-binding", id: "open-project" } },
-	{ description: "全部恢复默认全局绑定", input: { operation: "reset-all-bindings" } },
-	{ description: "启用双击 mod 呼出快捷面板", input: { operation: "set-quick-panel-trigger", trigger: "mod" } },
-	{ description: "快捷面板发送后后台运行", input: { operation: "set-quick-panel-behavior", behavior: "background" } },
+	{ description: "Restore the default key for Open Project", input: { operation: "reset-binding", id: "open-project" } },
+	{ description: "Restore all global bindings to defaults", input: { operation: "reset-all-bindings" } },
+	{ description: "Open the quick panel by double-tapping mod", input: { operation: "set-quick-panel-trigger", trigger: "mod" } },
+	{ description: "Send from the quick panel and keep running in the background", input: { operation: "set-quick-panel-behavior", behavior: "background" } },
+
 ];
 
 export function registerShortcutsActions(ctx: PluginContext): void {
@@ -82,10 +84,12 @@ export function registerShortcutsActions(ctx: PluginContext): void {
 	register<ShortcutsQueryInput>({
 		id: "shortcuts.query",
 		publicId: "shortcuts.query",
-		title: "查询快捷键设置",
-		summary: "读取设置 → 快捷键：全局应用快捷键绑定与快捷面板呼出/发送后行为。",
+		title: "%action.shortcuts.query.title%",
+		summary: "%action.shortcuts.query.summary%",
+
 		description:
-			'对象参数；operation 为 "help" 或 "get"。对应设置 → 快捷键整页：全局应用快捷键 + 快捷面板呼出/发送后行为。',
+			'Object argument; operation is "help" or "get". Matches the whole Settings → Shortcuts page: global app shortcuts and quick panel trigger / post-send behavior.',
+
 		keywords: [
 			"快捷键",
 			"shortcut",
@@ -108,7 +112,8 @@ export function registerShortcutsActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"shortcuts 对应设置 → 快捷键整页。bindings：new-session / open-project / open-settings；quickPanel：双击功能键呼出与发送后行为。",
+						"shortcuts covers the whole Settings → Shortcuts page. bindings: global app shortcuts such as new-session / open-project / open-settings; quickPanel: double-tap trigger and post-send behavior.",
+
 					availableActions: ctx.official.shortcuts.listAvailableActions(),
 					quickPanelOptions: {
 						trigger: ["none", "mod", "alt", "shift"],
@@ -126,31 +131,33 @@ export function registerShortcutsActions(ctx: PluginContext): void {
 	register<ShortcutsManageInput>({
 		id: "shortcuts.manage",
 		publicId: "shortcuts.manage",
-		title: "修改快捷键设置",
-		summary: "修改设置 → 快捷键：全局绑定或快捷面板呼出/发送后行为。",
+		title: "%action.shortcuts.manage.title%",
+		summary: "%action.shortcuts.manage.summary%",
+
 		description:
-			'对象参数；operation 为 "set-binding" | "reset-binding" | "reset-all-bindings" | "set-quick-panel-trigger" | "set-quick-panel-behavior"。',
+			'Object argument; operation is "set-binding" | "reset-binding" | "reset-all-bindings" | "set-quick-panel-trigger" | "set-quick-panel-behavior".',
 		keywords: ["快捷键", "shortcut", "重置快捷键", "keybinding", "快捷面板", "quick panel", "双击"],
+
 		effect: "write",
 		approval: {
 			defaultPresentation: "shortcuts.set-binding",
 			presentations: [
-				{ id: "shortcuts.set-binding", title: "修改快捷键绑定确认", description: "展示并可编辑目标动作与组合键。" },
-				{ id: "shortcuts.reset-binding", title: "恢复单项快捷键确认", description: "确认将单个动作恢复默认键。" },
+				{ id: "shortcuts.set-binding", title: "Confirm shortcut binding change", description: "Show the target action and key combination and allow editing them." },
+				{ id: "shortcuts.reset-binding", title: "Confirm restoring one shortcut", description: "Confirm restoring a single action to its default key." },
 				{
 					id: "shortcuts.reset-all-bindings",
-					title: "恢复全部全局快捷键确认",
-					description: "确认将全部全局应用快捷键恢复默认。",
+					title: "Confirm restoring all global shortcuts",
+					description: "Confirm restoring all global app shortcuts to their defaults.",
 				},
 				{
 					id: "shortcuts.set-quick-panel-trigger",
-					title: "修改快捷面板触发确认",
-					description: "确认双击功能键呼出方式。",
+					title: "Confirm changing quick panel trigger",
+					description: "Confirm the double-tap trigger that opens the quick panel.",
 				},
 				{
 					id: "shortcuts.set-quick-panel-behavior",
-					title: "修改快捷面板发送后行为确认",
-					description: "确认发送后前台/后台行为。",
+					title: "Confirm changing quick panel post-send behavior",
+					description: "Confirm whether quick panel sends run in the foreground or background.",
 				},
 			],
 			presentationByOperation: {

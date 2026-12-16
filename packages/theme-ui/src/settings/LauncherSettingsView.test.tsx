@@ -92,4 +92,13 @@ describe("LauncherSettingsView", () => {
 		expect(hint.some((label) => label?.toLowerCase().includes("k"))).toBe(true);
 		expect(hint.some((label) => label?.toLowerCase().endsWith("t"))).toBe(false);
 	});
+
+	it("marks the preview panel as a splash-panel and avoids filter blur classes on the backdrop", () => {
+		const container = render();
+		expect(container.querySelector('[data-slot="splash-panel"]')).not.toBeNull();
+		const backdrop = container.querySelector('section [aria-hidden="true"]');
+		expect(backdrop).not.toBeNull();
+		expect(backdrop?.innerHTML).not.toMatch(/(?<!backdrop-)blur-(2xl|3xl)/);
+		expect(backdrop?.innerHTML).toContain("radial-gradient");
+	});
 });

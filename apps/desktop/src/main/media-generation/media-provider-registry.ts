@@ -261,12 +261,18 @@ function validateInputs(input: MediaSubmitInput, descriptor: MediaProviderDescri
 	return supported ? undefined : failure("operation-unsupported", "Media provider does not support this transcode");
 }
 
+export interface MediaProviderRegistryOptions {
+	/** 列出 Provider 时的运行时可用性判断；不提供时全部视为可用。 */
+	readonly isProviderAvailable?: (descriptor: MediaProviderDescriptor) => boolean;
+}
+
 export class MediaProviderRegistry {
 	private readonly providers = new Map<string, RegisteredProvider>();
 
 	constructor(
 		private readonly jobs: JobManager,
 		private readonly logger: MediaProviderRegistryLogger = NOOP_LOGGER,
+		private readonly options: MediaProviderRegistryOptions = {},
 	) {}
 
 	registerProvider(registration: MediaProviderRegistration): Disposable {
@@ -328,9 +334,9 @@ export class MediaProviderRegistry {
 	}
 
 	listProviders(): MediaProviderDescriptor[] {
-		return Array.from(this.providers.values(), ({ registration }) => cloneDescriptor(registration.descriptor)).sort(
-			(left, right) => left.id.localeCompare(right.id),
-		);
+		return Array.from(this.providers.values(), ({ registration }) => cloneDescriptor(registration.descriptor))
+			.filter((descriptor) => this.options.isProviderAvailable?.(descriptor) ?? true)
+			.sort((left, right) => left.id.localeCompare(right.id));
 	}
 
 	async submit(input: MediaSubmitInput, signal: AbortSignal): Promise<Job> {

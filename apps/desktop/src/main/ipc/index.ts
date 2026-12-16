@@ -60,11 +60,13 @@ interface IpcTeardown {
 	teardownActionApproval: () => void;
 	teardownAppMonitor: () => void;
 	teardownSession: () => void;
+	warmSessionRuntime: () => void;
 	teardownSettings: () => void;
 	teardownUpdater: () => void;
 	teardownSkills: () => void;
 	teardownSpaces: () => void;
 	teardownSpeechInput: () => void;
+	preloadSpeechInput: () => Promise<void>;
 	teardownThemes: () => void;
 	teardownUiZoom: () => void;
 	teardownAppIcon: () => void;
@@ -110,6 +112,8 @@ export function registerAllIpc(
 		remoteAccessManager: import("../remote-control/desktop-remote-access-manager.js").DesktopRemoteAccessManager;
 	},
 ): IpcTeardown {
+	const sessionIpc = registerSessionIpc(webContents);
+	const speechInputIpc = registerSpeechInputIpc(webContents);
 	return {
 		teardownBrowserCapture: registerBrowserCaptureIpc(webContents),
 		teardownMessageAnnotations: registerMessageAnnotationsIpc(webContents, getMessageAnnotationService()),
@@ -118,15 +122,17 @@ export function registerAllIpc(
 		teardownAgentTeams: registerAgentTeamsIpc(),
 		teardownActionApproval: registerActionApprovalIpc(options.actionApprovalBroker),
 		teardownAppMonitor: registerAppMonitorIpc(),
-		teardownSession: registerSessionIpc(webContents),
+		teardownSession: sessionIpc.teardown,
+		warmSessionRuntime: sessionIpc.warmRuntime,
 		teardownSettings: registerSettingsIpc(),
 		teardownUpdater: registerUpdaterIpc(),
 		teardownSkills: registerSkillsIpc(),
 		teardownSpaces: registerSpacesIpc(),
-		teardownSpeechInput: registerSpeechInputIpc(webContents),
+		teardownSpeechInput: speechInputIpc.teardown,
+		preloadSpeechInput: speechInputIpc.preload,
 		teardownThemes: registerThemesIpc(),
 		teardownUiZoom: registerUiZoomIpc(),
-		teardownAppIcon: registerAppIconIpc(),
+		teardownAppIcon: registerAppIconIpc(() => {}),
 		teardownDialog: registerDialogIpc(),
 		teardownClipboard: registerClipboardIpc(),
 		teardownFs: registerFsIpc(),

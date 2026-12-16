@@ -1,7 +1,21 @@
-name: Deploy Website to Cloudflare Pages
+name: Deploy Website
 
 description: |
-  构建官网（Vite + TypeScript 静态站），用 wrangler 部署到 Cloudflare Pages。
+  构建官网（Vite + TypeScript 静态站），同时投递到两个目标：
+  1. Cloudflare Pages 的 `astravia-website` 项目，绑定 www.astravia.dev / astravia.dev，
+     当前对外域名由它提供；
+  2. R2 桶的站点根目录，作为可挂自定义域名的静态镜像。桶名按 `r2_bucket` 输入 →
+     仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET → secret ASTRAVIA_R2_BUCKET 依次取值，都没有就
+     跳过这一步。R2 对象按类型分组缓存：`assets/**` 一年不可变，`*.html` 不缓存，其余一小时。
+
+  R2 凭据优先用官网镜像专用的 ASTRAVIA_WEBSITE_R2_*，没配就回落到下载桶那套
+  ASTRAVIA_R2_*（账号 ID 两种情形都复用 ASTRAVIA_R2_ACCOUNT_ID）。这套回落在本仓库
+  只能写下载桶自己：那套令牌是单桶授权的，`rclone lsd r2:` 列桶会直接 403。
+
+  下载桶根目录同时挂着 `app/`、`client-mobile/`、`plugins/`，所以上传与陈旧对象清理
+  都只处理镜像自己拥有的命名空间（根目录文件和 `assets/` 下），三个安装包前缀永不碰。
+  桶上没有自定义域名时上传成功也访问不到。SPA 深链接（/features、/download、/about）
+  需要托管方回落到 index.html，纯 R2 自定义域名不做回落——切换对外域名前要先补这层规则。
   触发时机：
   1. push 到 main 分支（任何 main 变更都重建官网）
   2. workflow_dispatch 手动触发
@@ -25,6 +39,12 @@ on:
         required: false
         default: ""
   workflow_dispatch:
+    inputs:
+      r2_bucket:
+        description: "R2 bucket for the site mirror (default: vars.ASTRAVIA_WEBSITE_R2_BUCKET)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,9 +57,12 @@ concurrency:
 
 jobs:
   deploy:
-    name: build & deploy → Cloudflare Pages
+    name: build & deploy → Cloudflare Pages + R2
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # 在 if: 里读不到 secrets，所以只能在作业层把桶名导成环境变量。
+      R2_SHARED_BUCKET: ${{ secrets.ASTRAVIA_R2_BUCKET }}
 
     steps:
       - uses: actions/checkout@v4
@@ -100,6 +123,146 @@ jobs:
             # 不让 "已存在" 阻塞 workflow
             true
           done
+
+      - name: Skip R2 mirror (not configured)
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' && env.R2_SHARED_BUCKET == '' }}
+        shell: bash
+        run: |
+          echo "::notice::没有可用的 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或配好 ASTRAVIA_R2_BUCKET，官网才会同步一份到 R2。"
+
+      - name: Install rclone
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+          rclone version
+
+      - name: Configure R2 remote
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        shell: bash
+        env:
+          ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
+          SITE_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID }}
+          SITE_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY }}
+          DOWNLOAD_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
+          DOWNLOAD_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
+        run: |
+          # 官网镜像优先用自己的令牌；没配就回落到下载桶那套，省掉一次另发令牌的操作。
+          # 回落是否成立取决于那套令牌能不能写目标桶（账号级可以，单桶级不行），
+          # 单桶级会在下一步的 lsd 上以 AccessDenied 失败，错误文案已写明这个可能。
+          ACCESS_KEY_ID="${SITE_ACCESS_KEY_ID:-${DOWNLOAD_ACCESS_KEY_ID}}"
+          SECRET_ACCESS_KEY="${SITE_SECRET_ACCESS_KEY:-${DOWNLOAD_SECRET_ACCESS_KEY}}"
+          if [[ -n "${SITE_ACCESS_KEY_ID}" ]]; then
+            echo "R2 凭据：ASTRAVIA_WEBSITE_R2_*（官网镜像专用）。"
+          elif [[ -n "${DOWNLOAD_ACCESS_KEY_ID}" ]]; then
+            echo "::notice::ASTRAVIA_WEBSITE_R2_* 未配置，R2 凭据回落到下载桶令牌 ASTRAVIA_R2_*。"
+          fi
+          if [[ -z "${ACCOUNT_ID}" || -z "${ACCESS_KEY_ID}" || -z "${SECRET_ACCESS_KEY}" ]]; then
+            echo "::error::缺少 R2 凭据：需要 ASTRAVIA_R2_ACCOUNT_ID，以及 ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID/ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY 或 ASTRAVIA_R2_ACCESS_KEY_ID/ASTRAVIA_R2_SECRET_ACCESS_KEY 任意一组。" >&2
+            exit 1
+          fi
+          mkdir -p "${HOME}/.config/rclone"
+          cat > "${HOME}/.config/rclone/rclone.conf" <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          endpoint = https://${ACCOUNT_ID}.r2.cloudflarestorage.com
+          env_auth = false
+          access_key_id = ${ACCESS_KEY_ID}
+          secret_access_key = ${SECRET_ACCESS_KEY}
+          no_check_bucket = true
+          chunk_size = 32M
+          EOF
+
+      - name: Upload website to R2
+        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        shell: bash
+        env:
+          INPUT_BUCKET: ${{ inputs.r2_bucket }}
+          VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
+        run: |
+          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET:-${R2_SHARED_BUCKET}}}"
+          DIST=website/dist
+          if [[ -z "${BUCKET}" ]]; then
+            echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
+            exit 1
+          fi
+          # 站点的静态资源分布是公开的，用目录白名单而不是黑名单：安装包与插件挂在
+          # app/、client-mobile/、plugins/ 下，这三个前缀干脆不进清理候选（代价是站点
+          # 在那里的旧图不会被清掉）。下面每一行都对应 dist 里真实存在的目录。
+          MANAGED_RE='^(assets/|community/|download/|fonts/|mascot/|scene/|[^/]+$)'
+          PROTECTED_RE='^(app|client-mobile|plugins)/'
+          if [[ ! -f "${DIST}/index.html" ]]; then
+            echo "::error::${DIST}/index.html 不存在，构建没有产出可上传的站点。" >&2
+            exit 1
+          fi
+          rclone mkdir "r2:${BUCKET}" || true
+          rclone lsd "r2:${BUCKET}" >/dev/null || {
+            echo "::error::R2 桶 ${BUCKET} 不可达：桶名写错，或所用的令牌没有被授权到这个桶（R2 的 AccessDenied 即此情况，单桶令牌无法访问别的桶）。" >&2
+            exit 1
+          }
+          echo "Uploading ${DIST} → r2:${BUCKET}/"
+          # 上传不过滤任何前缀：镜像要能自己渲染，而 dist 里本来就有 app/ 和 plugins/
+          # 各一张图，它们的键与安装包不在同一层，写上去不会覆盖任何东西。
+
+          # 分三档缓存：Vite 产出的 assets/ 带内容哈希可以长缓存，入口 HTML 必须
+          # 每次回源，其余资源（图片、字体、robots/sitemap）折中一小时。
+          # 用 copy 而不是 sync：三趟的过滤条件只决定谁拿到哪个 Cache-Control，
+          # 谁都不会删掉另外两趟的对象。
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --include "/assets/**" \
+            --header-upload "Cache-Control: public, max-age=31536000, immutable" \
+            --transfers 8 --checkers 8
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --include "*.html" \
+            --header-upload "Cache-Control: no-cache" \
+            --transfers 8 --checkers 8
+          rclone copy "${DIST}" "r2:${BUCKET}" \
+            --exclude "/assets/**" --exclude "*.html" \
+            --header-upload "Cache-Control: public, max-age=3600" \
+            --transfers 8 --checkers 8
+
+          # 陈旧对象：远端有、本次产物里没有的（旧哈希资源、删掉的页面）。
+          # 用清单差集而不是 sync 的 --delete-excluded，行为不依赖过滤器的删除语义。
+          # 差集只算站点独占的命名空间，安装包与插件前缀不进候选。
+          # --files-only 必不可少：不带它 lsf 会把 assets/ 这样的目录也列成一条，
+          # 差集里就会出现删不掉的伪对象。
+          rclone lsf "r2:${BUCKET}" --recursive --files-only | grep -E "${MANAGED_RE}" > /tmp/r2-managed.txt || true
+          ( cd "${DIST}" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > /tmp/r2-local.txt
+          LC_ALL=C sort /tmp/r2-managed.txt > /tmp/r2-managed-sorted.txt
+          comm -23 /tmp/r2-managed-sorted.txt /tmp/r2-local.txt > /tmp/r2-stale.txt
+          if grep -Eq "${PROTECTED_RE}" /tmp/r2-stale.txt; then
+            echo "::error::待删清单里出现了安装包或插件前缀，拒绝执行：" >&2
+            grep -E "${PROTECTED_RE}" /tmp/r2-stale.txt >&2
+            exit 1
+          fi
+          STALE=$(wc -l < /tmp/r2-stale.txt)
+          if [[ "${STALE}" -gt 0 ]]; then
+            echo "Removing ${STALE} stale object(s):"
+            while IFS= read -r key; do
+              [[ -z "${key}" ]] && continue
+              echo "  - ${key}"
+              rclone deletefile "r2:${BUCKET}/${key}"
+            done < /tmp/r2-stale.txt
+          fi
+
+          if ! rclone lsf "r2:${BUCKET}" | grep -qx "index.html"; then
+            echo "::error::r2:${BUCKET} 上没有 index.html，上传不完整。" >&2
+            exit 1
+          fi
+          OBJECTS=$(rclone lsf "r2:${BUCKET}" --recursive --files-only | wc -l)
+          MANAGED=$(wc -l < /tmp/r2-managed-sorted.txt)
+          echo "Uploaded ${MANAGED} site object(s) to r2:${BUCKET} (bucket holds ${OBJECTS} in total)"
+          {
+            echo ""
+            echo "### Website → R2"
+            echo ""
+            echo "- Bucket: \`${BUCKET}\`"
+            echo "- Site objects: ${MANAGED} of ${OBJECTS} (removed ${STALE} stale)"
+            echo "- Untouched prefixes: \`app/\`、\`client-mobile/\`、\`plugins/\`"
+            echo "- Entry point: 桶绑定的自定义域名根路径，或 \`index.html\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Verify website responds
         shell: bash

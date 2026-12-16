@@ -320,6 +320,7 @@ function belongsToTurnReplay(event: SessionEvent, turnId: string): boolean {
 		case "conversation.message.appended":
 			return event.turnId === turnId && event.message.role === "user";
 		case "model.request.started":
+		case "conversation.context.appended":
 			return event.turnId === turnId;
 		case "error":
 			return event.turnId === turnId;

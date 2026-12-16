@@ -6,6 +6,7 @@ export interface SessionInputDraftLike {
 	text: string;
 	appshot: unknown;
 	captures?: readonly unknown[];
+	attachedImages?: readonly unknown[];
 }
 
 export function newSessionInputDraftKey(cwd: string): string {
@@ -13,7 +14,12 @@ export function newSessionInputDraftKey(cwd: string): string {
 }
 
 export function isSessionInputDraftEmpty(draft: SessionInputDraftLike): boolean {
-	return draft.text.trim().length === 0 && draft.appshot === null && !draft.captures?.length;
+	return (
+		draft.text.trim().length === 0 &&
+		draft.appshot === null &&
+		!draft.captures?.length &&
+		!draft.attachedImages?.length
+	);
 }
 
 /**

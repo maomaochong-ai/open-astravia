@@ -14,6 +14,7 @@ import { createStore, Provider } from "jotai";
 import { StrictMode, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEAM_SESSIONS_CHANGED_EVENT } from "../../../../shared/agent-teams/team-session-events";
+import { resetTeamInputWorkSet } from "./team-input-workset";
 import { useTeamChatModel } from "./useTeamChatModel";
 import {
 	createReservedTeamChatSession,
@@ -109,6 +110,8 @@ describe("useTeamChatModel streaming flow", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		// 输入工作集是模块级状态：每个用例从干净的草稿开始。
+		resetTeamInputWorkSet();
 		streamListener = undefined;
 		vi.mocked(waitForCommittedPaint).mockResolvedValue("painted");
 		vi.mocked(loadTeamChatBootstrap).mockResolvedValue({ document, sessions: [] });
@@ -1070,8 +1073,13 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.status).toBe("sending");
 		expect(result.current.model.draft).toBe("the next message");
 		expect(result.current.model.canSend).toBe(false);
+		// 上一轮还没结束时发新消息不会被丢掉，也不再另开一轮：与普通会话一致，
+		// 它进队列（抽屉里看得到），等这一轮结束再按顺序发出。
 		await act(async () => result.current.actions.send());
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(1);
+		expect(result.current.model.queuedSends?.map((item) => item.displayText)).toEqual(["the next message"]);
+		expect(result.current.model.draft).toBe("");
+		expect(result.current.model.status).toBe("sending");
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
 			baseSession.id,
 			expect.objectContaining({ requestId, text: submittedText }),
@@ -1117,19 +1125,16 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.canSend).toBe(false);
 		await act(async () => resolveSend?.(finalSnapshot));
 		expect(result.current.model.status).toBe("ready");
-		expect(result.current.model.canSend).toBe(true);
-		expect(result.current.model.draft).toBe("the next message");
+		// 排队那条消息已经把草稿消费掉，输入框回到空。
+		expect(result.current.model.draft).toBe("");
 		expect(result.current.model.feedItems).toEqual([
 			expect.objectContaining({ kind: "user", text: submittedText }),
 			expect.objectContaining({ kind: "agent", phase: "completed" }),
 		]);
 		vi.mocked(window.astravia.agentTeams.sendMessage).mockResolvedValue(finalSnapshot);
+		// 空草稿再点发送是无操作：排队那条已经在上一轮结束时发出去了。
 		await act(async () => result.current.actions.send());
 		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledTimes(2);
-		expect(window.astravia.agentTeams.sendMessage).toHaveBeenLastCalledWith(
-			baseSession.id,
-			expect.objectContaining({ text: "the next message" }),
-		);
 	});
 
 	it("aborts a team that is still streaming after the send request already resolved", async () => {
@@ -1148,6 +1153,48 @@ describe("useTeamChatModel streaming flow", () => {
 		expect(result.current.model.feedItems).toEqual([
 			expect.objectContaining({ kind: "agent", phase: "aborted", text: "member still working" }),
 		]);
+	});
+
+	it("rewinds the coordination conversation before sending an edited user message", async () => {
+		const coordinationSessionPath = "C:/sessions/team.conversation.jsonl";
+		const snapshot: DesktopTeamSessionSnapshot = {
+			...baseSnapshot,
+			session: {
+				...baseSession,
+				coordinationRuntime: { sessionId: "coord-runtime", sessionPath: coordinationSessionPath },
+			},
+		};
+		vi.mocked(loadTeamChatSession).mockResolvedValueOnce({ document, snapshot, sessions: [] });
+		const navigateForEdit = vi.fn(async () => undefined);
+		const getSession = vi.fn(async () => snapshot);
+		Object.assign(window.astravia.agentTeams, { getSession });
+		Object.assign(window.astravia as unknown as Record<string, unknown>, {
+			session: { navigateForEdit, replaceLastUserMessage: vi.fn(async () => undefined) },
+		});
+
+		const { result } = renderHook(() => useTeamChatModel(team.id, undefined, undefined, false, 0));
+		await waitFor(() => expect(result.current.model.status).toBe("ready"));
+
+		act(() =>
+			result.current.actions.beginEdit({
+				entryId: "entry-1",
+				mode: "branch",
+				text: "把超时降到 8 秒",
+				attachments: [],
+			}),
+		);
+		expect(result.current.model.draft).toBe("把超时降到 8 秒");
+		expect(result.current.model.pendingEdit).toEqual({ entryId: "entry-1", mode: "branch" });
+
+		await act(async () => result.current.actions.send());
+
+		expect(navigateForEdit).toHaveBeenCalledWith("coord-runtime", "entry-1");
+		expect(window.astravia.agentTeams.sendMessage).toHaveBeenCalledWith(
+			baseSession.id,
+			expect.objectContaining({ text: "把超时降到 8 秒" }),
+		);
+		// 发送后待编辑状态清掉：后续消息不再回退历史。
+		expect(result.current.model.pendingEdit).toBeUndefined();
 	});
 
 	it("immediately marks an in-flight tool cancelled when the user stops the Team", async () => {
@@ -1628,3 +1675,30 @@ function contextCompositionReport(callId: string): ContextCompositionReport {
 		sections: [],
 	};
 }
+
+// 回归：团队模式下把草稿写到一半切到别的会话，回来时文本不能丢。
+// 以前草稿放在组件 state 里，页面卸载即归零，表现是「切走再回来输入框空了」。
+describe("团队输入草稿的跨页面保留", () => {
+	it("卸载后重新挂载仍保留同一团队的草稿", async () => {
+		const first = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(first.result.current.model.status).not.toBe("loading"));
+		act(() => first.result.current.actions.setDraft("写一半的指令"));
+		expect(first.result.current.model.draft).toBe("写一半的指令");
+		first.unmount();
+
+		const second = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(second.result.current.model.status).not.toBe("loading"));
+		expect(second.result.current.model.draft).toBe("写一半的指令");
+	});
+
+	it("不同团队的草稿互不影响", async () => {
+		const first = renderHook(() => useTeamChatModel(team.id, baseSession.id));
+		await waitFor(() => expect(first.result.current.model.status).not.toBe("loading"));
+		act(() => first.result.current.actions.setDraft("A 队的草稿"));
+		first.unmount();
+
+		const other = renderHook(() => useTeamChatModel("another-team", undefined, undefined, false, 0));
+		await waitFor(() => expect(other.result.current.model).toBeDefined());
+		expect(other.result.current.model.draft).toBe("");
+	});
+});

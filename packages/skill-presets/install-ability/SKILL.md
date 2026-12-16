@@ -1,149 +1,144 @@
 ---
 name: install-ability
-description: 在本机 Astravia 中安装能力——插件（plugin）、Skill 与 MCP 服务器。用户说「装一个插件 / install plugin / 从能力市场安装 / 加一个 MCP server / 配置 MCP / 装个 skill」，或插件装完没生效、需要 reload、pending 版本没应用时使用。不用于安装 npm 依赖、IDE 插件、浏览器扩展，也不用于开发插件（那是 plugin-workbench）或创作 Skill（那是 create-skill）。
+description: Install capabilities — plugins, Skills, and MCP servers — into the local Astravia app. Use when the user asks to install a plugin, install from the capability market, add or configure an MCP server, or add a skill (for example "install plugin", "装一个插件", "加一个 MCP server", "装个 skill"), or when an installed plugin has not taken effect, needs a reload, or has a pending version that was not applied. Not for installing npm dependencies, IDE plugins, or browser extensions; not for developing a plugin (use plugin-workbench) or authoring a Skill (use create-skill).
 metadata:
   version: 1.0.0
   author: Astravia
   category: 开发
 ---
 
-# 在 Astravia 中安装能力
+# Install capabilities in Astravia
 
-Astravia 的能力分三种，安装路径互不相同。**先分类，再动手**。
+Astravia has three kinds of capability, and each installs a different way. **Classify first, then act.**
 
-| 用户给的东西 | 类型 | 安装路径 |
+| What the user gives you | Type | Install path |
 | --- | --- | --- |
-| npm 包名、`.zip`、http(s) zip 链接、本地插件工程目录 | 插件 | `astravia-plugin-cli add` → 按需 `reload`（§2） |
-| 能力市场里的插件条目 | 插件 | 引导用户在能力市场页安装（§2.6） |
-| 能力市场里的 skill（有 slug） | Skill | `skills.manage install-from-market`（§3） |
-| 用户自己写的 / 仓库里的 SKILL.md | Skill | 交给 `create-skill` skill（§3.2） |
-| `command` + `args`，或一个 MCP 的 http url | MCP | `mcp.manage upsert`（§4） |
+| An npm package name, a `.zip`, an http(s) zip link, or a local plugin project directory | Plugin | `astravia-plugin-cli add`, then `reload` if needed (§2) |
+| A plugin entry in the capability market | Plugin | Guide the user to install it from the capability market page (§2.6) |
+| A skill in the capability market (has a slug) | Skill | `skills.manage install-from-market` (§3) |
+| A SKILL.md the user wrote or one from a repository | Skill | Hand off to the `create-skill` skill (§3.2) |
+| A `command` + `args`, or an MCP http URL | MCP | `mcp.manage upsert` (§4) |
 
-分不清时**先问用户**，不要凭包名猜类型：npm 上的 `@modelcontextprotocol/server-*` 是 MCP，不是 Astravia 插件。
+When the type is unclear, **ask the user first**. Do not guess the type from a package name: `@modelcontextprotocol/server-*` on npm is an MCP server, not an Astravia plugin.
 
-## 1. 通用前置
+## 1. Before anything else
 
-- **只在用户明确要求安装时执行**。当前任务缺某个工具，不构成自行安装能力的理由。
-- 所有写操作都会弹宿主审批。用户拒绝就**停下并如实报告**，不要改走别的路子达成同一效果。
-- **禁止直接改注册表**：`~/.astravia/plugins/`、`~/.astravia/plugins-manifest.json`、`~/.astravia/skills-manifest.json`（市场安装的部分）、`~/.astravia/agent/mcp.json` 都由宿主维护，手写会与宿主状态错位。
-- **也禁止直接读这些配置文件**（包括 `~/.astravia/agent/mcp.json` 与项目里的 `mcp.json` / `.mcp.json`）：
-  看已装了什么、配置长什么样，一律用对应的查询动作（`mcp.query`），它们的返回值已经脱敏；
-  自己去读原始文件会看到明文密钥，等于把不该进上下文的东西拉进来。
-- **不要自己去执行或探测用户机器上的可执行文件**（`command run`、手跑 `npx` / `uvx` / 二进制）来
-  验证一个 MCP 装没装好。装了没装好以宿主状态为准；确实需要排错时才在用户要求下做（见 §4 校验）。
-- 安装源来自用户。第三方 zip / http 链接在安装前把来源念给用户确认一次。
+- **Act only when the user explicitly asks to install.** A missing tool in the current task is not a reason to install a capability on your own.
+- Every write operation shows a host approval prompt. If the user rejects it, **stop and report it as it is**. Do not reach the same effect another way.
+- **Never edit the registries directly**: `~/.astravia/plugins/`, `~/.astravia/plugins-manifest.json`, `~/.astravia/skills-manifest.json` (the market-installed part), and `~/.astravia/agent/mcp.json` are maintained by the host. Hand edits fall out of sync with the host's state.
+- **Do not read those config files directly either** (including `~/.astravia/agent/mcp.json` and `mcp.json` / `.mcp.json` in a project): to see what is installed or how it is configured, always use the matching query actions (`mcp.query`); their results are already redacted. Reading the raw files yourself exposes plaintext secrets, which pulls data that should not enter the context into it.
+- **Do not execute or probe executables on the user's machine yourself** (`command run`, running `npx` / `uvx` / binaries by hand) to check whether an MCP server is installed properly. Trust the host state for whether it is installed; only run this during troubleshooting when the user asks (see §4 Verify).
+- The install source comes from the user. Before installing a third-party zip or http link, read the source back to the user once to confirm it.
 
-## 2. 插件
+## 2. Plugins
 
-### 2.1 命令入口
+### 2.1 Command entry
 
 ```bash
 npx @astravia-org/plugin-cli add <npm-package|./local.zip|https://…/x.zip|.>
 npx @astravia-org/plugin-cli reload <plugin-id>
 ```
 
-`.` 表示「当前插件工程」（会先 pack）。加 `--json` 便于解析结果。
+`.` means "the current plugin project" (it is packed first). Add `--json` to make the result easy to parse.
 
-npx 不可用或离线时，用系统插件「制作插件」内置的同一份 CLI：先 `plugins.query` → `{"operation":"get","id":"plugin-workbench"}` 取 `rootPath`，再
+When npx is unavailable or offline, use the same CLI bundled in the system "Plugin Workbench" plugin: first run `plugins.query` → `{"operation":"get","id":"plugin-workbench"}` to get `rootPath`, then
 
 ```bash
 node "{workbenchRoot}/agent/cli/astravia-plugin-cli.js" add <source> --json
 ```
 
-CLI 不直接写插件目录，它把请求交给正在运行的宿主校验、审批、安装。npm 包会以关闭生命周期脚本的方式下载，只解出 `package.json#astravia.archive` 声明的那个归档。
+The CLI does not write to the plugin directory itself. It hands the request to the running host, which validates, asks for approval, and installs. npm packages are downloaded with lifecycle scripts disabled, and only the archive declared in `package.json#astravia.archive` is extracted.
 
-### 2.2 安装后必须重载（本 skill 的核心）
+### 2.2 Reload after installing (the core of this skill)
 
-- **首次安装**：宿主直接启用，输出 `Installed <id>@<version>.` —— 到此结束。
-- **覆盖升级已装插件**：宿主把新版本挂成 **pending**，输出
+- **First install**: the host enables the plugin directly and prints `Installed <id>@<version>.` That is the end.
+- **Upgrading an installed plugin**: the host parks the new version as **pending** and prints
 
   ```
   Installed <id>@<old>. Update <new> is pending reload. Run `astravia-plugin-cli reload <id>` to apply it.
   ```
 
-  此刻插件**仍在跑旧代码**。安装动作没有完成，必须立刻重载：
+  At this point the plugin **is still running the old code**. The install is not finished; reload right away:
 
   ```bash
   npx @astravia-org/plugin-cli reload <plugin-id>
   ```
 
-`--json` 下的判据（不要靠读人类文案）：
+What to check under `--json` (do not rely on the human-readable text):
 
-| 字段 | 含义 | 动作 |
+| Field | Meaning | Action |
 | --- | --- | --- |
-| `result.plugin.pendingVersion` 非空 | 新版本待应用 | **必须** `reload` |
-| `reload` 返回 `plugin.activeVersion` | 当前生效版本 | 应等于刚装的版本，否则报告异常 |
+| `result.plugin.pendingVersion` is non-empty | A new version is waiting to be applied | **Must** `reload` |
+| `reload` returns `plugin.activeVersion` | The version now in effect | Should equal the version just installed; otherwise report the anomaly |
 
-reload 走与 UI 相同的宿主审批流，用户确认后新版本才生效。
+Reload goes through the same host approval flow as the UI. The new version takes effect only after the user confirms.
 
-### 2.3 热更新是例外
+### 2.3 Hot reload is the exception
 
-改**已安装插件**、或对方是开发中的工程时，先 `plugins.query` → `get <id>`：
+When changing an **installed plugin**, or when the target is a project under development, first run `plugins.query` → `get <id>`:
 
-- 返回项含 `devWatch` → 热更新已开启，源码构建成功后自动重载。**不要** reload、不要重装。
-- 无 `devWatch` → 走 §2.1 / §2.2 常规流程。
+- The result contains `devWatch` → hot reload is on, and the plugin reloads automatically after a successful source build. **Do not** reload and do not reinstall.
+- No `devWatch` → follow the normal flow in §2.1 / §2.2.
 
-开发迭代（不是安装）可以直接开热更新：在插件工程目录 `npx @astravia-org/plugin-cli watch`，`--stop` 关闭。
+For development iteration (not installation) you can turn on hot reload directly: run `npx @astravia-org/plugin-cli watch` in the plugin project directory, and `--stop` to turn it off.
 
-### 2.4 没有 CLI 时的等价调用
+### 2.4 Equivalent calls without the CLI
 
 ```json
 plugins.manage {"operation":"install-from-url","url":"https://…/x.zip"}
 plugins.manage {"operation":"reload","id":"<plugin-id>"}
 ```
 
-本地路径安装用 `install-from-path`（zip 绝对路径 + `"enable": true`）。若目标是「制作插件」工作台里的工程，改为引导用户点面板的「应用到 Astravia」，那条路径不弹确认。
+For a local path, use `install-from-path` (the zip's absolute path + `"enable": true`). If the target is a project in the Plugin Workbench, instead guide the user to click "Apply to Astravia" in the panel; that path shows no confirmation.
 
-### 2.5 退出码
+### 2.5 Exit codes
 
-`0` 成功 · `2` 参数错 · `3` 连不上宿主（Astravia 没运行，或 `ASTRAVIA_CONFIG_DIR`/`ASTRAVIA_HOME` 指到了别的环境）· `4` 宿主拒绝（权限、id 冲突、系统插件不可覆盖）· `5` 其它失败。遇到 `3` 先让用户确认 Astravia 桌面端在前台运行，不要反复重试。
+`0` success · `2` bad arguments · `3` cannot reach the host (Astravia is not running, or `ASTRAVIA_CONFIG_DIR`/`ASTRAVIA_HOME` points at another environment) · `4` the host refused (permissions, id conflict, system plugins cannot be overwritten) · `5` other failures. On `3`, first ask the user to confirm the Astravia desktop app is running in the foreground; do not keep retrying.
 
-### 2.6 能力市场里的插件
+### 2.6 Plugins in the capability market
 
-市场插件没有 Agent 侧的按 slug 安装动作。用 `navigation.open` 打开能力市场页，让用户点安装；装完再按 §2.7 校验即可。
+There is no agent-side action that installs a market plugin by slug. Open the capability market page with `navigation.open` and let the user click Install; afterwards verify as in §2.7.
 
-### 2.7 校验
+### 2.7 Verify
 
-`plugins.query` → `{"operation":"get","id":"<id>"}`，确认 `enabled === true`、`activeVersion` 是目标版本、`pendingVersion` 不存在。
+`plugins.query` → `{"operation":"get","id":"<id>"}`. Confirm `enabled === true`, `activeVersion` is the target version, and `pendingVersion` is absent.
 
 ## 3. Skill
 
-### 3.1 从能力市场装
+### 3.1 From the capability market
 
 ```json
 skills.manage {"operation":"install-from-market","type":"skill","slug":"<slug>"}
 ```
 
-`type` 为 `"skill"`。**slug 不确定就别猜**：用 `navigation.open` 打开能力市场让用户挑，拿到准确 slug 再装。
+`type` is `"skill"`. **If you are not sure of the slug, do not guess**: open the capability market with `navigation.open`, let the user pick, and install with the exact slug.
 
-Skill 不需要 reload，装完即进入能力页。校验：`skills.query {"operation":"manifest"}`，确认目标 name 在清单里且 `enabled: true`。
+Skills need no reload; they appear on the Abilities page once installed. Verify with `skills.query {"operation":"manifest"}`: the target name is in the list and `enabled: true`.
 
-### 3.2 本地 / 自己写的 Skill
+### 3.2 Local or author-written Skills
 
-不要在这里手搓目录和清单——按 `create-skill` skill 的流程做（全局 `~/.astravia/skills/<name>/`、项目 `<root>/.astravia/skills/<name>/`、插件 `agent/skills/<name>/` 各有各的注册方式）。
+Do not hand-build directories and manifests here. Follow the `create-skill` skill (global `~/.astravia/skills/<name>/`, project `<root>/.astravia/skills/<name>/`, and plugin `agent/skills/<name>/` each register differently).
 
-### 3.3 启停与卸载
+### 3.3 Enable, disable, uninstall
 
 ```json
 skills.manage {"operation":"set-enabled","name":"<name>","enabled":false}
 skills.manage {"operation":"uninstall","name":"<name>"}
 ```
 
-卸载前先 `skills.query manifest` 核对真实 `type`，类型对不上宿主会直接拒绝。
+Before uninstalling, check the real `type` with `skills.query manifest`; the host rejects a mismatched type outright.
 
-## 4. MCP 服务器
+## 4. MCP servers
 
-### 4.1 先问清装到哪一层
+### 4.1 Decide the install scope first
 
-`mcp.manage` 的 `scope` 缺省是 `global`（写进用户家目录的那份），`project` 写进项目自己的
-配置文件 `<项目根>/.astravia/mcp.json`，会进版本库。
+`mcp.manage`'s `scope` defaults to `global` (the file in the user's home directory); `project` writes to the project's own config file `<project root>/.astravia/mcp.json`, which goes into version control.
 
-- 用户没说、且当前有项目目录时**先问**：只在本机用还是这个仓库里的人也要用。
-- 选项目层必须同时给本机项目根的绝对路径 `cwd`；远程项目（`ssh://`）不能装项目层，直接说明原因。
-- 项目层文件会进仓库，因此 `env` / `headers` 里的值只能写成 `${VAR}` 引用，不要写明文密钥。
-- 报结果时写明落在哪一层，否则用户会以为「装到项目里了」而实际写进了全局。
-- 市场安装的能力目前只能装全局，用户问起就如实说明。
-
+- If the user did not say and there is a current project directory, **ask first**: use it only on this machine, or also for people in this repository.
+- Choosing project scope requires the absolute path `cwd` of the local project root; remote projects (`ssh://`) cannot install project scope, so explain why directly.
+- Project-layer files go into the repository, so values in `env` / `headers` may only be written as `${VAR}` references; never write plaintext secrets.
+- When reporting the result, state which layer it landed in; otherwise the user may think it was installed into the project when it actually went to the global file.
+- Capabilities installed from the market can currently only be installed globally; explain that honestly if the user asks.
 
 ```json
 mcp.manage {"operation":"upsert","name":"filesystem",
@@ -153,15 +148,13 @@ mcp.manage {"operation":"upsert","name":"remote",
   "data":{"type":"http","url":"https://example.com/mcp","headers":{"Authorization":"Bearer …"}}}
 ```
 
-- 缺省是 stdio；http 必须显式写 `"type":"http"`。可选字段：`env`、`cwd`、`disabled`、`autoApprove`、`startupTimeout`、`debug`。
-- **密钥只从用户处取**，放进 `env` / `headers`，不要写进仓库文件、不要回显到聊天里。
-- `upsert` 同名即覆盖，用它做「更新配置」，不要先 remove 再加。
-- 校验：`mcp.query {"operation":"get","name":"<name>"}` 能返回配置即算装好（密钥字段会脱敏）。
-  只有用户明确要求排错、或宿主回报启动失败时，才把 `command args` 在终端手跑一次看报错——
-  那是诊断手段，不是安装后的默认验证步骤，也不要用它反复试。
-- 停用 / 删除：`mcp.manage set-enabled` / `remove`。
-- 新装 MCP 的工具在**当前会话**里可能要等宿主重连才出现。这不是安装失败，别为了让工具出现而重装。
+- The default is stdio; a remote server must say `"type":"http"` explicitly. Optional fields: `env`, `cwd`, `disabled`, `autoApprove`, `startupTimeout`, `debug`.
+- **Get secrets only from the user**, put them in `env` / `headers`, and do not write them into repository files or echo them in the chat.
+- `upsert` overwrites an entry with the same name. Use it to update a config; do not remove and re-add.
+- Verify with `mcp.query {"operation":"get","name":"<name>"}` returning the config (secret fields are redacted). Only when the user explicitly asks you to troubleshoot, or the host reports a start failure, run `command args` once in a terminal to see the error; that is a diagnostic step, not a default post-install verification, and do not use it to retry repeatedly.
+- Disable / delete with `mcp.manage set-enabled` / `remove`.
+- Tools from a newly installed MCP server may not appear in the **current session** until the host reconnects. That is not an install failure; do not reinstall to make the tools appear.
 
-## 5. 报告
+## 5. Report
 
-安装结束后向用户说明：装了什么类型、id/name 与版本、**是否执行了 reload 及重载后的 activeVersion**、校验结果，以及任何被用户拒绝或未能执行的步骤。不要把「已提交安装请求」说成「已安装成功」。
+When the install is done, tell the user: what type was installed, the id/name and version, **whether a reload ran and the activeVersion after it**, the verification result, and any step the user rejected or that could not run. Do not report "install request submitted" as "installed successfully".

@@ -1,17 +1,27 @@
+import type { ReleaseNoteImageTarget } from "@astravia-org/theme-ui/overlays";
+import { openAstraviaGithub } from "@shared/github";
 import { openReleaseNotePreview } from "@shared/lib/open-release-note";
 import { useShortcutScope } from "@shared/shortcuts";
 import { updaterCurrentNotesDialogOpenAtom, updaterRestartDialogOpenAtom, updaterStateAtom } from "@shared/store/atoms";
-import { filePreviewAtom } from "@shared/store/file-preview-atoms";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { type FilePreviewItem, filePreviewAtom } from "@shared/store/file-preview-atoms";
+import { useAtom, useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { UpdateRestartDialogViewProps } from "./UpdateRestartDialogView";
+import type { UpdateRestartDialogBadge, UpdateRestartDialogViewProps } from "./UpdateRestartDialogView";
 
 export type UpdateRestartDialogModel = UpdateRestartDialogViewProps;
 
+/** 说明配图交给通用灯箱：文件名取自 Release 地址，开发态内嵌的 data URL 按类型补一个。 */
+export function releaseNoteImagePreviewItem(image: ReleaseNoteImageTarget): FilePreviewItem {
+	const inline = /^data:image\/([a-z]+);/i.exec(image.src);
+	const fromUrl = inline ? undefined : image.src.split(/[?#]/)[0]?.split("/").pop();
+	const name = fromUrl || `${image.alt.trim() || "release-note"}.${inline?.[1] ?? "webp"}`;
+	return { name, url: image.src, kind: "image" };
+}
+
 const BANNER_SRC = "./update-banner.webp";
 // GitHub 的发布列表只带最近约 10 版说明，落后更多版本时由这里看完整记录。
-const RELEASES_URL = "https://github.com/openastravia/open-astravia/releases";
+const RELEASES_URL = "https://github.com/maomaochong-ai/open-astravia/releases";
 
 /**
  * 更新对话框的数据：同一个视图承载两种内容。
@@ -23,7 +33,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 	const [updateOpen, setUpdateOpen] = useAtom(updaterRestartDialogOpenAtom);
 	const [notesOpen, setNotesOpen] = useAtom(updaterCurrentNotesDialogOpenAtom);
 	const state = useAtomValue(updaterStateAtom);
-	const setFilePreview = useSetAtom(filePreviewAtom);
+	const [previewItem, setFilePreview] = useAtom(filePreviewAtom);
 	const overlayRef = useRef<HTMLDivElement>(null);
 	// undefined = 读取中；null = 没有随包说明
 	const [currentNote, setCurrentNote] = useState<string | null | undefined>(undefined);
@@ -52,10 +62,11 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		setUpdateOpen(false);
 	};
 
+	// 灯箱开着时让出键盘：Esc 先关灯箱，再按一次才关弹窗。
 	useShortcutScope({
 		id: "modal:update-restart",
 		kind: "modal",
-		active: visible,
+		active: visible && previewItem === null,
 		exclusive: true,
 		bindings: [{ key: "escape", run: close }],
 	});
@@ -73,11 +84,21 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 				} as const)
 			: {};
 
-	const base = { bannerSrc: BANNER_SRC, closeLabel: t("updateDialog.close"), onClose: close, overlayRef, visible };
+	const base = {
+		bannerSrc: BANNER_SRC,
+		closeLabel: t("updateDialog.close"),
+		githubStar: { label: t("githubStar.label"), onClick: openAstraviaGithub },
+		onClose: close,
+		onOpenImage: (image: ReleaseNoteImageTarget) => setFilePreview(releaseNoteImagePreviewItem(image)),
+		overlayRef,
+		visible,
+	};
 
 	if (notesOpen) {
 		return {
 			...base,
+			badge: { label: t("updateDialog.badgeCurrent"), tone: "neutral" },
+			bannerVersion: state.currentVersion,
 			emptyText: t("updateDialog.currentEmpty"),
 			loading: currentNote === undefined,
 			releaseNote: currentNote ?? undefined,
@@ -88,6 +109,11 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 	}
 
 	const latest = state.latestVersion ?? "";
+	// 头部徽章：一句话说清这一屏在干什么。语气只有三档，颜色由视图映射到主题 Token。
+	const badge = (label: string, tone: UpdateRestartDialogBadge["tone"]): UpdateRestartDialogBadge => ({
+		label,
+		tone,
+	});
 	// 跨多个版本更新：最新一版直接展示，更早的各版折叠，末尾给出完整更新记录的入口。
 	const earlier = state.earlierReleaseNotes?.length
 		? {
@@ -108,6 +134,8 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "checking":
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeChecking"), "neutral"),
+				bannerVersion: latest || state.currentVersion,
 				status: { kind: "checking", text: t("updateDialog.checking") },
 				subtitle: t("updateDialog.currentVersion", { version: state.currentVersion }),
 				title: t("updateDialog.checkingTitle"),
@@ -115,6 +143,8 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "available":
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeAvailable"), "primary"),
+				bannerVersion: latest,
 				primary: {
 					label: t("updateDialog.updateNow"),
 					onClick: () => void window.astravia.updater.download(),
@@ -129,12 +159,15 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 			const progress = state.progress ?? 0;
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeDownloading", { progress: Math.round(progress * 100) }), "primary"),
+				bannerVersion: latest,
 				releaseNote: state.releaseNote,
 				...earlier,
 				status: {
 					kind: "progress",
 					progress,
 					text: t("updateDialog.downloading", { progress: Math.round(progress * 100) }),
+					detail: t("updateDialog.downloadDetail"),
 				},
 				subtitle: t("updateDialog.versionChange", { currentVersion: state.currentVersion, latestVersion: latest }),
 				title: t("updateDialog.downloadingTitle", { version: latest }),
@@ -143,8 +176,12 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "ready":
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeReady"), "primary"),
+				bannerVersion: latest,
 				primary: {
-					label: t("updateDialog.updateNow"),
+					// 只有这一阶段能真的「动手把它装上去」：给它呼吸，其余按钮保持安静。
+					emphasis: true,
+					label: t("updateDialog.restartNow"),
 					onClick: () => {
 						close();
 						void window.astravia.updater.install();
@@ -159,12 +196,16 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "installing":
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeInstalling"), "neutral"),
+				bannerVersion: latest,
 				primary: { disabled: true, label: t("updateDialog.installing"), onClick: close },
 				title: t("updateDialog.installingTitle"),
 			};
 		case "error":
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeError"), "danger"),
+				bannerVersion: latest,
 				primary: { label: t("updateDialog.retry"), onClick: () => void window.astravia.updater.check() },
 				status: { kind: "error", text: state.error ?? t("updateDialog.errorFallback") },
 				subtitle: t("updateDialog.currentVersion", { version: state.currentVersion }),
@@ -173,6 +214,8 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		default:
 			return {
 				...base,
+				badge: badge(t("updateDialog.badgeLatest"), "neutral"),
+				bannerVersion: state.currentVersion,
 				primary: {
 					label: t("updateDialog.viewCurrent"),
 					onClick: () => {

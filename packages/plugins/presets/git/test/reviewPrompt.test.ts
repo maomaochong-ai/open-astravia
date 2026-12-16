@@ -22,7 +22,7 @@ const t = (key: string, params?: Record<string, string | number>): string =>
 function review(overrides: Partial<TurnReview> = {}): TurnReview {
 	return {
 		cwd: "/repo",
-		root: "/repo",
+		repo: { kind: "repo", root: "/repo" },
 		before: "a".repeat(40),
 		after: "b".repeat(40),
 		files: [

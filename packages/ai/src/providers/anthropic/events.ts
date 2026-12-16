@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError } from "../../protocol/index.js";
+import { TruncatedProviderStreamError } from "../../provider-kit/index.js";
 import type { LanguageModelStream } from "../../runtime/language-model-adapter.js";
 import type {
 	AssistantMessage,
@@ -80,8 +81,8 @@ export class AnthropicEventReducer {
 
 	finish(): void {
 		if (!this.#messageStarted) this.#fail("Stream ended without message_start");
+		if (!this.#messageStopped) this.#truncated("Stream ended without message_stop");
 		if (this.#activeBlocks.size > 0) this.#fail("Stream ended with open content blocks");
-		if (!this.#messageStopped) this.#fail("Stream ended without message_stop");
 	}
 
 	#startMessage(event: Anthropic.Messages.RawMessageStartEvent): void {
@@ -164,6 +165,10 @@ export class AnthropicEventReducer {
 
 	#requireMessageStart(eventType: string): void {
 		if (!this.#messageStarted) this.#fail(`Received ${eventType} before message_start`);
+	}
+
+	#truncated(message: string): never {
+		throw new TruncatedProviderStreamError(message, { provider: this.model.provider, modelId: this.model.id });
 	}
 
 	#fail(message: string, metadata?: Record<string, unknown>): never {

@@ -22,5 +22,13 @@ export function createOfficialAgentApi(
 			assertOfficial();
 			return agentSettings.setImageGeneration(capabilitySessionId, input);
 		},
+		getVideoGeneration: async () => {
+			assertOfficial();
+			return agentSettings.getVideoGeneration(capabilitySessionId);
+		},
+		setVideoGeneration: async (input) => {
+			assertOfficial();
+			return agentSettings.setVideoGeneration(capabilitySessionId, input);
+		},
 	};
 }

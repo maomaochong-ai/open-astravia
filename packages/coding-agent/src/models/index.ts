@@ -3,6 +3,7 @@ export type {
 	CodingAgentModelRuntime,
 	CodingAgentProviderConfig,
 	CodingAgentProviderModel,
+	LocalModelConfigIssue,
 	ModelCredential,
 	ModelCredentialStore,
 } from "./model-contracts.js";

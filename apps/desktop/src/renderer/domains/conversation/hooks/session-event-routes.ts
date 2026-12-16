@@ -6,7 +6,8 @@ type RuntimeSessionEventType = Exclude<SessionEvent, { readonly channel: "assist
  * Where a Runtime event goes in the renderer:
  * - `conversation-feed`: the message list reducer;
  * - `session-state`: session-wide atoms such as context usage, queue and extensions;
- * - `both`: a session-wide fact that is also a step of the running reply (automatic compaction);
+ * - `both`: a session-wide fact that is also a step of the running reply (automatic compaction),
+ *   or moves the reply an automatic retry waits on.
  * - `ignored`: deliberately not consumed by the chat view.
  */
 export type SessionEventRoute = "conversation-feed" | "session-state" | "both" | "ignored";
@@ -22,6 +23,8 @@ const RUNTIME_EVENT_ROUTES = {
 	"conversation.turn.cancelled": "conversation-feed",
 	"conversation.turn.failed": "conversation-feed",
 	"conversation.message.appended": "conversation-feed",
+	// What woke the agent, shown on the reply it starts.
+	"conversation.context.appended": "conversation-feed",
 	"model.request.started": "conversation-feed",
 	"tool.start": "conversation-feed",
 	"tool.phase": "conversation-feed",
@@ -30,8 +33,8 @@ const RUNTIME_EVENT_ROUTES = {
 	"session.context.state": "session-state",
 	"usage.update": "session-state",
 	"queue.changed": "session-state",
-	"retry.start": "session-state",
-	"retry.end": "session-state",
+	"retry.start": "both",
+	"retry.end": "both",
 	"compaction.start": "both",
 	"compaction.end": "both",
 	"compaction.delta": "conversation-feed",

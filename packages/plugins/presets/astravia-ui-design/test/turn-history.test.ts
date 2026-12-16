@@ -32,15 +32,15 @@ function designFiles(...dirs: string[]) {
 
 beforeEach(() => {
 	resetTurnHistory();
-	files = designFiles("a.astravia-design");
+	files = designFiles("a.astd");
 	commitHistory.mockReset().mockResolvedValue({ sha: "s1", title: "t", timestamp: 0, files: ["frames/login.tsx"] });
 });
 
 describe("commitTurn", () => {
 	it("给 cwd 下每一份设计各落一个版本", async () => {
-		files = designFiles("a.astravia-design", "b.astravia-design");
+		files = designFiles("a.astd", "b.astd");
 		await commitTurn(makeCtx(), "/w", "改导航栏");
-		expect(commitHistory.mock.calls.map((call) => call[1])).toEqual(["/w/a.astravia-design", "/w/b.astravia-design"]);
+		expect(commitHistory.mock.calls.map((call) => call[1])).toEqual(["/w/a.astd", "/w/b.astd"]);
 		expect(commitHistory.mock.calls[0]?.[2]).toBe("改导航栏");
 		// 只有 design.json 变了不算一个版本，否则每次拖画框都留下一条「手动修改」噪音。
 		expect(commitHistory.mock.calls[0]?.[3]).toEqual({ skipManifestOnly: true });
@@ -59,7 +59,7 @@ describe("commitTurn", () => {
 	});
 
 	it("一份设计失败不连累其它设计，也不抛出", async () => {
-		files = designFiles("a.astravia-design", "b.astravia-design");
+		files = designFiles("a.astd", "b.astd");
 		commitHistory.mockRejectedValueOnce(new Error("runner 挂了"));
 		await expect(commitTurn(makeCtx(), "/w", "改导航栏")).resolves.toBeUndefined();
 		expect(commitHistory).toHaveBeenCalledTimes(2);
@@ -79,7 +79,7 @@ describe("hook 接线", () => {
 		return new Map(calls.map(([registration]) => [registration.eventName, registration]));
 	}
 
-	it("不声明工作模式（hook 在任何模式下都按 scope_use 触发）", () => {
+	it("不声明工作模式（ADR-0071：hook 在任何模式下都按 scope_use 触发）", () => {
 		for (const registration of registered(makeCtx()).values()) {
 			expect(registration.agent_mode).toBeUndefined();
 		}
@@ -91,7 +91,7 @@ describe("hook 接线", () => {
 		const session = { id: "s", cwd: "/w" };
 		await hooks.get("UserPromptSubmit")?.handler({ session, event: { prompt: "把导航栏改到左侧\n再说" } });
 		await hooks.get("Stop")?.handler({ session, event: {} });
-		expect(commitHistory).toHaveBeenLastCalledWith(ctx, "/w/a.astravia-design", "把导航栏改到左侧", { skipManifestOnly: true });
+		expect(commitHistory).toHaveBeenLastCalledWith(ctx, "/w/a.astd", "把导航栏改到左侧", { skipManifestOnly: true });
 	});
 
 	it("新一轮开始前先封存上一轮被中断的改动", async () => {
@@ -100,7 +100,7 @@ describe("hook 接线", () => {
 		await hooks.get("UserPromptSubmit")?.handler({ session, event: { prompt: "把导航栏改到左侧" } });
 		// 用户按了停止：Stop 不触发，改动留在工作区。下一句话进来时必须先封存。
 		await hooks.get("UserPromptSubmit")?.handler({ session, event: { prompt: "算了，改回去" } });
-		expect(commitHistory).toHaveBeenLastCalledWith(expect.anything(), "/w/a.astravia-design", "把导航栏改到左侧（未完成）", {
+		expect(commitHistory).toHaveBeenLastCalledWith(expect.anything(), "/w/a.astd", "把导航栏改到左侧（未完成）", {
 			skipManifestOnly: true,
 		});
 	});
@@ -111,6 +111,6 @@ describe("hook 接线", () => {
 		await hooks.get("UserPromptSubmit")?.handler({ session, event: { prompt: "把导航栏改到左侧" } });
 		await hooks.get("SessionEnd")?.handler({ session, event: {} });
 		await hooks.get("Stop")?.handler({ session, event: {} });
-		expect(commitHistory).toHaveBeenLastCalledWith(expect.anything(), "/w/a.astravia-design", "更新设计", { skipManifestOnly: true });
+		expect(commitHistory).toHaveBeenLastCalledWith(expect.anything(), "/w/a.astd", "更新设计", { skipManifestOnly: true });
 	});
 });

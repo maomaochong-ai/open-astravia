@@ -1,5 +1,6 @@
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError, type Api, type AssistantMessage } from "../../protocol/index.js";
+import { TruncatedProviderStreamError } from "../../provider-kit/index.js";
 import type { LanguageModelStream } from "../../runtime/language-model-adapter.js";
 import type { Model, TextContent, ThinkingContent, ToolCall } from "../../types.js";
 import { isThinkingPart, mapStopReasonString, retainThoughtSignature } from "../google-shared.js";
@@ -42,7 +43,12 @@ export class GeminiEventReducer<TApi extends Api> {
 
 	finish(): void {
 		this.#closeCurrentBlock();
-		if (!this.#finishReasonReceived) this.#fail("Stream ended without finishReason");
+		if (!this.#finishReasonReceived) {
+			throw new TruncatedProviderStreamError("Stream ended without finishReason", {
+				provider: this.model.provider,
+				modelId: this.model.id,
+			});
+		}
 		if (this.output.stopReason === "error") throw new Error("Gemini returned a failed finish reason");
 	}
 

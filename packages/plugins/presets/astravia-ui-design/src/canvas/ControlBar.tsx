@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import {
+	memo,
 	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
 	useEffect,
@@ -131,11 +132,24 @@ const icons = {
 };
 
 /**
+ * 缩放百分比读数：独立订阅 zoomSource，缩放途中的每个 tick 只重渲染这一个 span，
+ * 不让整条 ControlBar（所有按钮和 SVG）跟着反复重渲染。
+ */
+const ZoomValue = memo(function ZoomValue({
+	zoom: zoomSource,
+}: {
+	zoom: { get(): number; subscribe(listener: () => void): () => void };
+}) {
+	const zoom = useSyncExternalStore(zoomSource.subscribe, zoomSource.get);
+	return <span className="inline-block min-w-[3.2em] text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>;
+});
+
+/**
  * 画布底部居中固定的工具栏（选择 / 托手 / 画框 / 备注 / 设计体系 / 缩放）。
  * 导出渲染图不在这里：它不依赖选中集，入口在顶栏。
  * 视觉与动效对齐 content-creation 画布的 dock：图标方块 + 光标处放大 + 峰值项浮标签。
  */
-export function ControlBar({
+export const ControlBar = memo(function ControlBar({
 	tool,
 	zoom: zoomSource,
 	designSystemsActive,
@@ -151,11 +165,13 @@ export function ControlBar({
 	onDesignSystems,
 }: ControlBarProps) {
 	const { t } = useTranslation();
-	const zoom = useSyncExternalStore(zoomSource.subscribe, zoomSource.get);
 	const dockRef = useRef<HTMLDivElement>(null);
 	const slotRefs = useRef<(HTMLElement | null)[]>([]);
-	/** 放大只走 transform，布局宽度不变，所以中心点测一次即可缓存。 */
+	/** 放大只走 transform，布局宽度不变，所以中心点与 dock 左边界测一次即可缓存。 */
 	const centersRef = useRef<number[] | null>(null);
+	const dockLeftRef = useRef<number | null>(null);
+	const hoverRafRef = useRef<number>(0);
+	const pendingClientXRef = useRef<number>(0);
 	const [scales, setScales] = useState<number[]>([]);
 	const reducedMotion = usePrefersReducedMotion();
 	// 窄档：按钮略小、间距收紧，并关掉放大（放大要靠空余宽度往两边顶）。
@@ -247,7 +263,7 @@ export function ControlBar({
 				active: false,
 				wide: true,
 				onClick: onZoomReset,
-				content: <span className="text-xs tabular-nums">{Math.round(zoom * 100)}%</span>,
+				content: <ZoomValue zoom={zoomSource} />,
 			},
 			{
 				type: "item",
@@ -271,30 +287,55 @@ export function ControlBar({
 		onZoomReset,
 		t,
 		tool,
-		zoom,
+		zoomSource,
 	]);
 
-	/** 条目增删或百分比换位数都会挪动中心点，缓存作废。 */
+	const slotsRef = useRef(slots);
+	slotsRef.current = slots;
+
+	/** 条目增删会挪动中心点，缓存作废；ZoomValue 固定最小宽度，缩放读数变化不再作废。 */
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在布局宽度可能变化时作废缓存
 	useEffect(() => {
 		centersRef.current = null;
-	}, [slots.length, zoom]);
+		dockLeftRef.current = null;
+	}, [slots.length, compact]);
+
+	useEffect(
+		() => () => {
+			if (hoverRafRef.current !== 0) cancelAnimationFrame(hoverRafRef.current);
+		},
+		[],
+	);
 
 	const resetMagnify = () => {
-		setScales([]);
+		if (hoverRafRef.current !== 0) {
+			cancelAnimationFrame(hoverRafRef.current);
+			hoverRafRef.current = 0;
+		}
+		dockLeftRef.current = null;
+		setScales((current) => (current.length === 0 ? current : []));
 	};
 
 	const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (reducedMotion || compact) return;
 		const dock = dockRef.current;
 		if (!dock) return;
-		const centers = (centersRef.current ??= slotRefs.current.map((element) =>
-			element ? element.offsetLeft + element.offsetWidth / 2 : Number.POSITIVE_INFINITY,
-		));
-		const x = event.clientX - dock.getBoundingClientRect().left;
-		setScales(
-			centers.map((center, index) => (slots[index]?.type !== "item" ? 1 : dockMagnifyScale(Math.abs(x - center)))),
-		);
+		pendingClientXRef.current = event.clientX;
+		if (hoverRafRef.current !== 0) return;
+		hoverRafRef.current = requestAnimationFrame(() => {
+			hoverRafRef.current = 0;
+			const currentDock = dockRef.current;
+			if (!currentDock) return;
+			const centers = (centersRef.current ??= slotRefs.current.map((element) =>
+				element ? element.offsetLeft + element.offsetWidth / 2 : Number.POSITIVE_INFINITY,
+			));
+			const dockLeft = (dockLeftRef.current ??= currentDock.getBoundingClientRect().left);
+			const x = pendingClientXRef.current - dockLeft;
+			const currentSlots = slotsRef.current;
+			setScales(
+				centers.map((center, index) => (currentSlots[index]?.type !== "item" ? 1 : dockMagnifyScale(Math.abs(x - center)))),
+			);
+		});
 	};
 
 	const peakIndex = useMemo(() => {
@@ -431,4 +472,4 @@ export function ControlBar({
 			</div>
 		</div>
 	);
-}
+});

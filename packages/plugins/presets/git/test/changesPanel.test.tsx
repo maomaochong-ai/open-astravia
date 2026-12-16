@@ -115,6 +115,15 @@ describe("changes panel", () => {
 		expect(tokenOf(NESTED)).not.toBe(tokenOf(SHALLOW));
 	});
 
+	it("names an untracked nested repository by its directory", async () => {
+		// git 把未跟踪的嵌套仓库报成带尾斜杠的目录（`? .review-base/`）。
+		// 取最后一段时必须忽略这个斜杠，否则行内一个字符都不剩，只剩图标。
+		const nestedRepo = ".review-base/";
+		const { row } = setup({ conflict: [], staged: [], unstaged: [{ path: nestedRepo, code: "U" }] });
+
+		expect(row(nestedRepo).textContent).toBe(".review-base/U");
+	});
+
 	it("keeps the file list visible without a collapse control", async () => {
 		const { row } = setup();
 

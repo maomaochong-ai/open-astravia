@@ -234,7 +234,8 @@ function validateAndDecodeInput(
 	} catch (error) {
 		const issueSummary =
 			error instanceof ToolArgumentsValidationError ? `: ${formatToolArgumentValidationIssues(error.issues)}` : "";
-		throw new Error(`Runtime Tool ${toolName} input rejected by projection ${projectorId}${issueSummary}`, {
+		// 模型只看得到工具名与哪个字段不合法：projection id 属于内部实现，留在 cause 里供排查。
+		throw new Error(`Validation failed for tool "${toolName}"${issueSummary}`, {
 			cause: error,
 		});
 	}

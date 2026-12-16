@@ -737,6 +737,47 @@ describe("team chat stream state", () => {
 		expect(late.turn?.message.text).toBe("partial");
 	});
 
+	it("keeps a local aborted tool tombstone when a reconnect snapshot arrives", () => {
+		const toolStart: DesktopTeamSessionStreamEvent = {
+			type: "desktop.team-tool-execution",
+			conversationId: session.id,
+			messageId: "turn",
+			turnId: "request",
+			author: { kind: "agent", id: "leader" },
+			sequence: 1,
+			timestamp: 1,
+			event: {
+				type: "start",
+				toolCallId: "stopped-tool",
+				toolName: "bash",
+				args: { command: "ls" },
+				startedAt: 1,
+			},
+		};
+		const aborted = reduceTeamStreamState(reduceTeamStreamState({}, toolStart), {
+			type: "conversation.agent-message-discard",
+			conversationId: session.id,
+			messageId: "turn",
+			turnId: "request",
+			author: { kind: "agent", id: "leader" },
+			sequence: 2,
+			reason: "aborted",
+			timestamp: 2,
+		});
+		const reconnected = reduceTeamStreamState(aborted, {
+			type: "session-snapshot",
+			teamSessionId: session.id,
+			snapshot: snapshot(),
+			activeMessageEvents: [],
+			activeStreamEvents: [{ ...toolStart, sequence: 3, timestamp: 3 }],
+		});
+
+		expect(reconnected.turn?.message).toMatchObject({
+			phase: "aborted",
+			blocks: [{ type: "tool_call", toolCallId: "stopped-tool", status: "cancelled" }],
+		});
+	});
+
 	it("marks an in-flight tool as cancelled when the Team turn is aborted", () => {
 		const toolStart: DesktopTeamSessionStreamEvent = {
 			type: "desktop.team-tool-execution",
@@ -1085,6 +1126,82 @@ describe("team chat stream state", () => {
 			.flatMap((item) => (item.kind === "agent" ? item.blocks : []))
 			.find((block) => block.type === "tool_call" && block.toolCallId === "aborted-members-call");
 		expect(tool).toMatchObject({ type: "tool_call", status: "cancelled" });
+	});
+
+	it("cancels unfinished tools from stopped legacy Team records that still say toolUse", () => {
+		const stopped = agentMessage("stopped-tool-turn", "request", "leader", "partial", 2, {
+			id: "stopped-call",
+			name: "bash",
+			arguments: { command: "sleep 100" },
+		});
+		stopped.message.stopReason = "toolUse";
+		const items = projectTeamConversationTimeline({
+			snapshot: snapshot({ messages: [stopped], display: { memberConversations: [] } }),
+			pending: undefined,
+			streams: {},
+			members: [member],
+			labels: { delegation: (from, to) => `${from} -> ${to}`, unknownMember: "Unknown" },
+		});
+
+		const tool = items
+			.flatMap((item) => (item.kind === "agent" ? item.blocks : []))
+			.find((block) => block.type === "tool_call" && block.toolCallId === "stopped-call");
+		expect(tool).toMatchObject({ status: "cancelled", currentPhase: undefined });
+	});
+
+	it("keeps a tool pending only on the latest Turn of a member that is still working", () => {
+		const older = agentMessage("older-tool-turn", "request-1", "leader", "", 2, {
+			id: "older-call",
+			name: "bash",
+			arguments: { command: "ls" },
+		});
+		older.message.stopReason = "toolUse";
+		const latest = agentMessage("latest-tool-turn", "request-2", "leader", "", 4, {
+			id: "latest-call",
+			name: "bash",
+			arguments: { command: "ls" },
+		});
+		latest.message.stopReason = "toolUse";
+		const items = projectTeamConversationTimeline({
+			snapshot: snapshot({
+				messages: [older, latest],
+				display: { memberConversations: [], workingMemberIds: ["leader"] },
+			}),
+			pending: undefined,
+			streams: {},
+			members: [member],
+			labels: { delegation: (from, to) => `${from} -> ${to}`, unknownMember: "Unknown" },
+		});
+		const tools = items.flatMap((item) =>
+			item.kind === "agent" ? item.blocks.filter((block) => block.type === "tool_call") : [],
+		);
+		expect(tools.find((block) => block.type === "tool_call" && block.toolCallId === "older-call")).toMatchObject({
+			status: "cancelled",
+		});
+		expect(tools.find((block) => block.type === "tool_call" && block.toolCallId === "latest-call")).toMatchObject({
+			status: "pending",
+		});
+	});
+
+	it("settles unfinished tools as errors in failed persisted Team records", () => {
+		const failed = agentMessage("failed-tool-turn", "request", "leader", "", 2, {
+			id: "failed-call",
+			name: "bash",
+			arguments: { command: "ls" },
+		});
+		failed.message.stopReason = "error";
+		const items = projectTeamConversationTimeline({
+			snapshot: snapshot({ messages: [failed], display: { memberConversations: [] } }),
+			pending: undefined,
+			streams: {},
+			members: [member],
+			labels: { delegation: (from, to) => `${from} -> ${to}`, unknownMember: "Unknown" },
+		});
+
+		const tool = items
+			.flatMap((item) => (item.kind === "agent" ? item.blocks : []))
+			.find((block) => block.type === "tool_call" && block.toolCallId === "failed-call");
+		expect(tool).toMatchObject({ status: "error" });
 	});
 
 	it("overlays an aborted live tool onto the same persisted Team turn", () => {
@@ -2003,5 +2120,24 @@ describe("team turn timing", () => {
 				}),
 			]),
 		);
+	});
+
+	// 底部「相对时间」只在 hasActions && endedAt 时渲染；快照里没打点的回合也必须有一个结束时间，
+	// 否则同一条回复在团队里会比普通会话少一个按钮。
+	it("falls back to the record timestamp when a snapshot has no message timing", () => {
+		const leaderResult = agentMessage("leader-result", "leader-turn", "leader", "Overall result", 30);
+		const items = projectTeamConversationTimeline({
+			snapshot: snapshot({
+				messages: [leaderResult],
+				display: { memberConversations: [], messageTimings: [] },
+			}),
+			pending: undefined,
+			streams: {},
+			members: [member],
+			labels: { delegation: (from, to) => `${from} -> ${to}`, unknownMember: "Unknown" },
+		});
+
+		const leader = items.find((item) => item.kind === "agent");
+		expect(leader).toMatchObject({ endedAt: leaderResult.timestamp });
 	});
 });

@@ -27,16 +27,33 @@ export {
 export type { ActivityPanelFrameProps } from "./ActivityPanelFrame";
 export { ActivityPanelFrame } from "./ActivityPanelFrame";
 export type {
+	BackgroundTaskStageViewLabels,
+	BackgroundTaskStageViewProps,
+} from "./BackgroundTaskStageView";
+export {
+	BACKGROUND_OUTPUT_MAX_SEGMENT_CHARS,
+	BACKGROUND_OUTPUT_VIRTUALIZE_THRESHOLD,
+	BackgroundTaskStageView,
+	countOutputLines,
+	splitOutputIntoDisplayLines,
+} from "./BackgroundTaskStageView";
+export type {
 	BackgroundTaskStatus,
 	BackgroundTasksTabPanelViewProps,
 	BackgroundTaskViewItem,
+	BackgroundWorkStatus,
 	BackgroundWorkViewItem,
 	McpTaskWorkStatus,
 	McpTaskWorkViewItem,
 	SubagentWorkStatus,
 	SubagentWorkViewItem,
 } from "./BackgroundTasksTabPanelView";
-export { BackgroundTasksTabPanelView } from "./BackgroundTasksTabPanelView";
+export {
+	BackgroundTaskKindBadge,
+	BackgroundTaskStatusIndicator,
+	BackgroundTasksTabPanelView,
+	isBackgroundWorkActive,
+} from "./BackgroundTasksTabPanelView";
 export type { BatchProgressTabPanelViewProps } from "./BatchProgressTabPanelView";
 export { BatchProgressTabPanelView } from "./BatchProgressTabPanelView";
 export type { BrowserPanelLabels, BrowserPanelViewProps } from "./BrowserPanelView";

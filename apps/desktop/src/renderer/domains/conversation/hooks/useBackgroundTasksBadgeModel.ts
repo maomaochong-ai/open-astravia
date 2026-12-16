@@ -23,6 +23,7 @@ export interface BackgroundTasksBadgeModel {
 export function useBackgroundTasksBadgeModel(
 	runtimeIds: readonly string[],
 	activityWorkspaceId: string,
+	runningCommands = 0,
 ): BackgroundTasksBadgeModel {
 	const { t } = useTranslation("chat");
 	const tasksMap = useAtomValue(backgroundTasksBySessionAtom);
@@ -45,8 +46,10 @@ export function useBackgroundTasksBadgeModel(
 	const running = useMemo(() => {
 		const bash = tasks.filter((task) => task.status === "running").length;
 		const sub = subagents.filter((a) => isSubagentActive(a.status)).length;
-		return bash + sub;
-	}, [tasks, subagents]);
+		// 沙箱会话的命令由前台执行器跑，不会进后台任务快照；计数里必须补上，
+		// 否则顶栏在命令执行期间始终是空的。
+		return bash + sub + runningCommands;
+	}, [tasks, subagents, runningCommands]);
 
 	const onClick = useCallback(() => {
 		if (activityWorkspaceId) {

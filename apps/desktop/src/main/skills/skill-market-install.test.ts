@@ -62,6 +62,7 @@ function mountCloudBridge(): void {
 		fetchRemoteProviders: vi.fn(async () => ({ providers: {} })),
 		requestGateway: vi.fn(),
 		tryRefreshAccessToken: vi.fn(async () => ({ status: "transient" as const })),
+		isSignedIn: () => true,
 	});
 }
 

@@ -36,7 +36,7 @@ export function SessionRowMoreButton({
 			className={cn(
 				"absolute inset-y-0 right-0 flex w-10 items-center justify-end pr-2",
 				"bg-gradient-to-l from-accent via-accent/80 to-transparent",
-				"opacity-0 transition-opacity group-hover/session-row:opacity-100 focus-visible:opacity-100",
+				"outline-none opacity-0 transition-opacity group-hover/session-row:opacity-100 focus-visible:opacity-100",
 				className,
 			)}
 		>

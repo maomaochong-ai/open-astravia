@@ -41,7 +41,7 @@ it("rejects ambiguous or empty selections", () => {
 it("stops a third blind edit when image and issues repeat", () => {
 	const issue = { file: "frames/login.tsx", line: 8, rule: "unintended-wrap", message: "wrap" };
 	const first = recordVerificationCapture({
-		astraviaDesignPath: "design.astravia-design",
+		astraviaDesignPath: "design.astd",
 		frameId: "login",
 		dataUrl: "data:image/jpeg;base64,SAME",
 		issues: [issue],
@@ -49,7 +49,7 @@ it("stops a third blind edit when image and issues repeat", () => {
 		capturedAt: 1,
 	});
 	const second = recordVerificationCapture({
-		astraviaDesignPath: "design.astravia-design",
+		astraviaDesignPath: "design.astd",
 		frameId: "login",
 		dataUrl: "data:image/jpeg;base64,SAME",
 		issues: [issue],
@@ -62,7 +62,7 @@ it("stops a third blind edit when image and issues repeat", () => {
 
 it("marks prior captures stale after the design sources change", () => {
 	recordVerificationCapture({
-		astraviaDesignPath: "design.astravia-design",
+		astraviaDesignPath: "design.astd",
 		frameId: "login",
 		dataUrl: "image-a",
 		issues: [],
@@ -71,7 +71,7 @@ it("marks prior captures stale after the design sources change", () => {
 	});
 	expect(
 		summarizeRenderVerification(
-			"design.astravia-design",
+			"design.astd",
 			["login", "detail"],
 			new Map([
 				["login", "source-a"],
@@ -83,7 +83,7 @@ it("marks prior captures stale after the design sources change", () => {
 		verifiedFrames: ["login"],
 		unverifiedFrames: ["detail"],
 	});
-	expect(summarizeRenderVerification("design.astravia-design", ["login"], new Map([["login", "source-b"]]))).toMatchObject({
+	expect(summarizeRenderVerification("design.astd", ["login"], new Map([["login", "source-b"]]))).toMatchObject({
 		status: "stale",
 		staleFrames: ["login"],
 	});
@@ -125,6 +125,36 @@ it("only invalidates another frame when shared inputs change", async () => {
 	const sharedChanged = await designSourceFingerprints(fs, "/design", ["login", "detail"]);
 	expect(sharedChanged.get("login")).not.toBe(detailChanged.get("login"));
 	expect(sharedChanged.get("detail")).not.toBe(detailChanged.get("detail"));
+});
+
+it("notices a same-length edit in the middle of a source longer than 4KB", async () => {
+	const files = new Map<string, string>();
+	const fs = {
+		readDir: async (dirPath: string) =>
+			[...files.keys()]
+				.filter((path) => path.startsWith(`${dirPath}/`) && !path.slice(dirPath.length + 1).includes("/"))
+				.map((path) => ({ name: path.slice(dirPath.length + 1), path, isDirectory: false, size: 1, modifiedAt: 1 })),
+		readFile: async (path: string) => {
+			const content = files.get(path);
+			if (content === undefined) throw new Error("missing");
+			return { content, encoding: "utf8" as const };
+		},
+	} as unknown as PluginFsApi;
+	// 改动落在哪个偏移上不该影响结论：扫一段比任何抽样步长都宽的偏移。
+	for (let pad = 0; pad < 64; pad += 1) {
+		const half = `<div className="p-4">${"x".repeat(6_000 + pad)}</div>\n`;
+		files.set("/design/frames/login.tsx", `${half}const bg = "#fff";\n${half}`);
+		files.set("/design/components/Nav.tsx", `${half}const fg = "#fff";\n${half}`);
+		const before = await designSourceFingerprints(fs, "/design", ["login"]);
+
+		files.set("/design/frames/login.tsx", `${half}const bg = "#000";\n${half}`);
+		const ownChanged = await designSourceFingerprints(fs, "/design", ["login"]);
+		expect(ownChanged.get("login"), `frame edit at pad ${pad}`).not.toBe(before.get("login"));
+
+		files.set("/design/components/Nav.tsx", `${half}const fg = "#000";\n${half}`);
+		const sharedChanged = await designSourceFingerprints(fs, "/design", ["login"]);
+		expect(sharedChanged.get("login"), `shared edit at pad ${pad}`).not.toBe(ownChanged.get("login"));
+	}
 });
 
 it("plans one bounded contact sheet for multiple frame sizes", () => {

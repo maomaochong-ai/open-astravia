@@ -320,12 +320,22 @@ function appendCustomMessageHistory(history: HistoryEntry[], entry: Conversation
 		if (attachments) history.push({ type: "prompt_attachments_marker", attachments, timestamp: entry.timestamp });
 		return;
 	}
+	const displayText = entry.display ? contentText(entry.content) : undefined;
 	history.push({
 		type: "custom_marker",
 		customType: entry.customType,
 		...(entry.details === undefined ? {} : { details: entry.details }),
+		...(displayText ? { displayText } : {}),
 		timestamp: entry.timestamp,
 	});
+}
+
+function contentText(content: unknown): string {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content
+		.flatMap((part) => (isRecord(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : []))
+		.join("");
 }
 
 function parsePromptResourceRef(entry: ConversationDocumentCustomMessageEntry): PromptResourceRef | undefined {

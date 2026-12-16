@@ -26,6 +26,7 @@ export const DEFAULT_MODEL_PER_PROVIDER: Readonly<Record<KnownProvider, string>>
 	"minimax-cn": "MiniMax-M2.1",
 	huggingface: "moonshotai/Kimi-K2.5",
 	opencode: "claude-opus-4-6",
+	"opencode-go": "deepseek-v4.1-flash",
 	"kimi-coding": "kimi-k2-thinking",
 	qwen: "qwen3-coder",
 	deepseek: "deepseek-v4-flash",

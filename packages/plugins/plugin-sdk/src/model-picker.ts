@@ -42,6 +42,11 @@ export interface PluginModelPickerProps {
 	 * （如画布上 `z-[100]` 的节点编辑器）时，用它把菜单抬到浮层之上。
 	 */
 	menuClassName?: string;
+	/**
+	 * 菜单展开方向。默认向下；选择器位于页面底部（设置页最后几行）时传 `top`，
+	 * 否则菜单会顶出可视区、先被推到屏幕里再翻回来。
+	 */
+	menuSide?: "top" | "bottom";
 }
 
 /**

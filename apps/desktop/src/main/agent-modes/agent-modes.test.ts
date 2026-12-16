@@ -6,7 +6,7 @@
  * 所以这里按事实源逐条比对。
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ALL_AGENT_MODES, DEFAULT_AGENT_MODE, getModePrompt, isAgentMode, MODE_PROMPTS } from "./index.js";
@@ -85,6 +85,30 @@ describe("模式间只有提示词正文不同", () => {
 	it.each(modeFiles.map((mode) => mode.id))("%s 模式引用全部共享 partial", (id) => {
 		const raw = readFileSync(join(modesDir, `${id}.md`), "utf-8");
 		for (const name of SHARED_PARTIALS) expect(raw, `${id}.md 缺少 {{> ${name}}}`).toContain(`{{> ${name}}}`);
+	});
+});
+
+describe("mode 图标的样式扫描范围", () => {
+	// 图标经 IPC 以运行时字符串下发，renderer 源码里没有字面量；而 Tailwind 的自动扫描以
+	// vite root（src/renderer）为界，扫不到 src/main。漏掉 styles.css 里那条 @source，
+	// 非默认模式的 iconify class 就不会进 CSS——打包后切换模式那一格是空的。
+	const desktopRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+	const stylesPath = join(desktopRoot, "src", "renderer", "styles.css");
+	const registryPath = join(desktopRoot, "src", "main", "agent-modes", "modes-data.ts");
+
+	it("renderer 的 Tailwind @source 覆盖注册表生成文件", () => {
+		const styles = readFileSync(stylesPath, "utf-8");
+		const scanned = [...styles.matchAll(/^@source\s+"([^"]+)"\s*;/gm)].map(([, pattern]) =>
+			resolve(dirname(stylesPath), pattern),
+		);
+		expect(scanned).toContain(registryPath);
+	});
+
+	it("注册表里每个模式的 icon 都写在被扫描的生成文件里", () => {
+		const registry = readFileSync(registryPath, "utf-8");
+		for (const mode of MODE_PROMPTS) {
+			expect(registry, `${mode.id} 的 icon 不在 modes-data.ts`).toContain(mode.icon);
+		}
 	});
 });
 

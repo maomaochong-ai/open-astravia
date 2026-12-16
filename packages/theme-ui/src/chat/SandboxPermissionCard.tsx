@@ -22,14 +22,14 @@ export interface SandboxPermissionCardProps {
 
 export function SandboxPermissionCard({ labels, request }: SandboxPermissionCardProps): JSX.Element {
 	return (
-		<div className="space-y-3">
+		<div className="space-y-3 p-1.5">
 			<div className="flex items-start gap-2">
 				<div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
 					<span className="icon-[solar--shield-keyhole-minimalistic-linear] h-4 w-4" />
 				</div>
 				<div className="min-w-0 flex-1">
 					<div className="text-[13px] font-medium text-foreground">{request.title}</div>
-					<div className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
+					<div className="mt-1 max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
 						{request.message}
 					</div>
 				</div>

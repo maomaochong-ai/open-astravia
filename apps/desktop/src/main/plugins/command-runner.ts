@@ -35,6 +35,12 @@ function sanitizeArgs(args: unknown): string[] {
 	return args as string[];
 }
 
+function sanitizeStdoutEncoding(value: unknown): BufferEncoding {
+	if (value === undefined || value === "utf8") return "utf8";
+	if (value === "base64") return "base64";
+	throw new Error('Command stdoutEncoding must be "utf8" or "base64"');
+}
+
 function sanitizeEnv(env: unknown): Record<string, string> | undefined {
 	if (env === undefined) return undefined;
 	if (env === null || typeof env !== "object" || Array.isArray(env)) {
@@ -85,6 +91,7 @@ export async function runPluginCommand(
 	const env = sanitizeEnv(options?.env);
 	const cwd = typeof options?.cwd === "string" && options.cwd.trim().length > 0 ? options.cwd : undefined;
 	const timeout = clampTimeout(options?.timeoutMs);
+	const stdoutEncoding = sanitizeStdoutEncoding(options?.stdoutEncoding);
 
 	if (cwd !== undefined && isSshProjectUri(cwd)) {
 		return runRemotePluginCommand({
@@ -94,6 +101,7 @@ export async function runPluginCommand(
 			env,
 			timeoutMs: timeout,
 			maxBufferBytes: MAX_BUFFER_BYTES,
+			stdoutEncoding,
 		});
 	}
 
@@ -155,7 +163,7 @@ export async function runPluginCommand(
 				return;
 			}
 			finish({
-				stdout: Buffer.concat(stdout).toString(),
+				stdout: Buffer.concat(stdout).toString(stdoutEncoding),
 				stderr: Buffer.concat(stderr).toString(),
 				exitCode,
 			});

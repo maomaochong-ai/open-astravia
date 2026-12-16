@@ -229,7 +229,7 @@ describe("plugin agent preset reconcile", () => {
 		});
 		if (!installed) throw new Error("expected a reconcile result");
 
-		// 新版本只保留智能体，团队被作者撤掉了。
+		// 新版本只保留专家，团队被作者撤掉了。
 		const result = reconcilePluginAgentPresets({
 			document: installed.document,
 			agents: [agentPreset],
@@ -240,7 +240,7 @@ describe("plugin agent preset reconcile", () => {
 		if (!result) throw new Error("expected the retired team to be dropped");
 		expect(designTeam(result.document)).toBeUndefined();
 		expect(result.removedTeamIds).toEqual([pluginTeamId(PLUGIN_ID, "design-team")]);
-		// 智能体还被声明着，留在库里。
+		// 专家还被声明着，留在库里。
 		expect(result.document.agents.some((agent) => agent.blueprintId === BLUEPRINT_ID)).toBe(true);
 	});
 
@@ -253,7 +253,7 @@ describe("plugin agent preset reconcile", () => {
 		if (!installed) throw new Error("expected a reconcile result");
 		const designer = installed.document.agents.find((agent) => agent.blueprintId === BLUEPRINT_ID)!;
 		const developer = installed.document.agents.find((agent) => agent.blueprintId === DEVELOPER_BLUEPRINT)!;
-		// 用户把两位插件智能体拉进了自己的团队。
+		// 用户把两位插件专家拉进了自己的团队。
 		const userTeam: TeamDefinition = {
 			id: "user-team",
 			revision: 1,

@@ -21,7 +21,7 @@ vi.mock("./presets/ViviOrnament", () => ({
 }));
 
 function renderSlot(ornamentId: OrnamentId): void {
-	useHeroOrnament.mockReturnValue({ ornamentId });
+	useHeroOrnament.mockReturnValue({ ornament: { kind: "builtin", id: ornamentId } });
 	render(<HeroOrnamentSlot autoplay={false} mounted />);
 }
 

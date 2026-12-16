@@ -81,7 +81,9 @@ export function resolveForkOriginPlacement(
 	let sourceUserIndex = -1;
 	if (parentEntryId) {
 		sourceUserIndex = messages.findIndex(
-			(m) => m.kind === "user" && (m.entryId === parentEntryId || m.id === parentEntryId),
+			(m) =>
+				m.kind === "user" &&
+				(m.entryId === parentEntryId || m.entryId === `fork-${parentEntryId}` || m.id === parentEntryId),
 		);
 	}
 	if (sourceUserIndex < 0) {

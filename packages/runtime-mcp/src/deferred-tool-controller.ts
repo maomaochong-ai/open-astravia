@@ -81,6 +81,11 @@ export class McpDeferredToolController {
 		return this.explicitToolNames?.has(toolName) ?? true;
 	}
 
+	/** 本会话已经激活（检索到或直接调用过）的工具名。按需加载据此把它们放回下发集合。 */
+	readActivatedToolNames(): readonly string[] {
+		return [...this.activatedToolNames];
+	}
+
 	/** 冻结目录代际，但让本 Session 的 tool_search 激活在当前 Turn 内继续生效。 */
 	bindToolVisibility(): (toolName: string) => boolean {
 		const toolNames = new Set(this.selectedTools().map(({ name }) => name));
@@ -103,7 +108,10 @@ export class McpDeferredToolController {
 	createFeature(options: McpDeferredFeatureOptions = {}): AgentFeatureDefinition {
 		const controller = this;
 		const createProvider = (owner: McpDeferredToolController): ModelCallContributionProvider => {
-			const toolSearch = createMcpToolSearchRuntimeTool((query, maxResults) => owner.search(query, maxResults));
+			const toolSearch = createMcpToolSearchRuntimeTool(
+				(query, maxResults) => owner.search(query, maxResults),
+				(names) => owner.load(names),
+			);
 			return {
 				id: "mcp-progressive-disclosure",
 				bindForTurn: () => {
@@ -175,7 +183,49 @@ export class McpDeferredToolController {
 		return {
 			activated,
 			alreadyActive,
+			hidden: [],
+			unknown: [],
 			totalDeferred: this.selectedTools().length,
+		};
+	}
+
+	/**
+	 * 按名字加载。
+	 *
+	 * 模型已经从索引里读到确切名字时用这条路径。名字可能落在三种状态里：
+	 * 在索引里（照常激活）、会话知道但被插件门禁挡住（**照样**记进已加载名单，开关打开即可用）、
+	 * 或者根本不存在（如实报告）。把第二种当成「不存在」会让模型白走一步甚至改道。
+	 */
+	private load(names: readonly string[]) {
+		const selected = new Map(this.selectedTools().map((tool) => [tool.name, tool]));
+		const activated: McpRuntimeToolDescriptor[] = [];
+		const alreadyActive: string[] = [];
+		const hidden: string[] = [];
+		const unknown: string[] = [];
+		for (const name of names) {
+			const tool = selected.get(name);
+			if (tool) {
+				if (this.activatedToolNames.has(name)) alreadyActive.push(name);
+				else {
+					this.activatedToolNames.add(name);
+					activated.push(tool);
+				}
+				continue;
+			}
+			if (this.isManagedTool(name)) {
+				// 记住它：门禁一打开，它就在下发集合里。
+				this.activatedToolNames.add(name);
+				hidden.push(name);
+				continue;
+			}
+			unknown.push(name);
+		}
+		return {
+			activated,
+			alreadyActive,
+			hidden,
+			unknown,
+			totalDeferred: selected.size,
 		};
 	}
 }

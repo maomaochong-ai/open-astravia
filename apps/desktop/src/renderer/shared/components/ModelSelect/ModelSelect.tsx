@@ -24,6 +24,8 @@ export interface ModelSelectProps {
 	menuClassName?: string;
 	/** 触发器形态；表单里默认 `field`（带边框的选择框）。 */
 	variant?: ModelSelectorTriggerVariant;
+	/** 菜单展开方向；页面底部的选择器传 `top`。 */
+	menuSide?: "top" | "bottom";
 	/** 打「默认」徽章的模型；缺省为全局默认模型。 */
 	defaultKey?: string;
 	/** When value is empty, auto-apply the configured default model once */
@@ -52,6 +54,7 @@ export function ModelSelect({
 	triggerClassName,
 	menuClassName,
 	variant = "field",
+	menuSide,
 	defaultKey,
 	autoSelectDefault = false,
 	onSelectedOptionChange,
@@ -88,6 +91,7 @@ export function ModelSelect({
 			ariaLabel={ariaLabel}
 			disabled={disabled}
 			triggerVariant={variant}
+			{...(menuSide ? { menuSide } : {})}
 			classNames={{ trigger: triggerClassName, content: menuClassName }}
 		/>
 	);

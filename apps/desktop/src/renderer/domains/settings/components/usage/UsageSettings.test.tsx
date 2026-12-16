@@ -105,6 +105,33 @@ describe("用量设置页", () => {
 		expect(modelNames()).toContain("未区分模型（早期记录）");
 	});
 
+	it("按所选范围显示估算花费，没配单价的模型不显示金额", async () => {
+		mockReport(async () => ({
+			...REPORT,
+			days: [
+				{
+					...REPORT.days[2],
+					totals: { ...REPORT.days[2].totals, costTotal: 0.42 },
+					bySeries: { "anthropic/claude-opus": { ...totals(1200, 300, 3), costTotal: 0.42 } },
+				},
+			],
+		}));
+		renderPage();
+		await screen.findByRole("table");
+
+		expect(cardValue("估算花费")).toContain("0.4200");
+		// 明细里每个模型带自己的金额：同一行里出现 $0.4200。
+		expect(within(screen.getByRole("table")).getByText(/\$0\.4200/)).toBeTruthy();
+	});
+
+	it("所选范围没有计价时不显示估算花费卡片", async () => {
+		mockReport(async () => REPORT);
+		renderPage();
+		await screen.findByRole("table");
+
+		expect(screen.queryByText("估算花费")).toBeNull();
+	});
+
 	it("点热力图里的某一天，切到那一天的明细", async () => {
 		mockReport(async () => REPORT);
 		const { container } = renderPage();
@@ -155,6 +182,9 @@ describe("用量设置页", () => {
 		await userEvent.click(screen.getByRole("button", { name: "制作小票" }));
 		const dialog = await screen.findByRole("dialog");
 		const ticket = within(dialog).getByRole("img");
+		// 小票会存成 PNG：出厂图标必须已经是内联 data URL，不能是页面相对路径。
+		const brandIcon = ticket.querySelector("image");
+		expect(brandIcon?.getAttribute("href") ?? "").toMatch(/^data:image\/png;base64,/);
 		expect(within(ticket).getByText("FROM")).toBeTruthy();
 		expect(within(ticket).getByText("11/17")).toBeTruthy();
 		expect(within(ticket).getByText("TO")).toBeTruthy();

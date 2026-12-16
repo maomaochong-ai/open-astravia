@@ -1,4 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { SettingSection } from "@astravia-org/theme-ui/plugin-ui";
+import { Button, cn } from "@astravia-org/ui";
 import type { JSX } from "react";
 import { MINIMUM_AGENT_BROWSER_VERSION, type RuntimeStatus } from "../runtime/runtime-controller";
 
@@ -29,12 +31,15 @@ function statusKey(status: RuntimeStatus): string {
 	}
 }
 
-function dotStyle(status: RuntimeStatus): { background: string } {
-	if (status.phase === "ready") return { background: "#22c55e" };
-	if (status.phase === "error") return { background: "var(--destructive, #ef4444)" };
-	if (status.phase === "outdated") return { background: "#f59e0b" };
-	if (status.phase.startsWith("installing-") || status.phase === "checking") return { background: "#f59e0b" };
-	return { background: "var(--muted-foreground)" };
+function isBusy(status: RuntimeStatus): boolean {
+	return status.phase.startsWith("installing-") || status.phase === "checking";
+}
+
+function dotClass(status: RuntimeStatus): string {
+	if (status.phase === "ready") return "bg-emerald-500";
+	if (status.phase === "error") return "bg-destructive";
+	if (status.phase === "outdated" || isBusy(status)) return "bg-amber-500";
+	return "bg-muted-foreground";
 }
 
 /**
@@ -51,9 +56,8 @@ export function RuntimeSection({
 	onRecheck,
 }: RuntimeSectionProps): JSX.Element {
 	const { t } = useTranslation();
-	const busy = status.phase.startsWith("installing-") || status.phase === "checking";
+	const busy = isBusy(status);
 	const showBrowserStep = status.phase === "browser-missing";
-	const pulsing = status.phase.startsWith("installing-") || status.phase === "checking";
 
 	const hint = ((): string | null => {
 		if (status.phase === "missing" || status.phase === "error") return t("console.installHint");
@@ -68,56 +72,51 @@ export function RuntimeSection({
 		return null;
 	})();
 
+	const primaryAction = ((): { label: string; run: () => void } | null => {
+		if (status.phase === "missing") return { label: t("console.install"), run: onInstallRuntime };
+		if (status.phase === "error") return { label: t("console.retry"), run: onInstallRuntime };
+		if (status.phase === "outdated") return { label: t("console.upgrade"), run: onInstallRuntime };
+		if (showBrowserStep) return { label: t("console.install"), run: onInstallBrowser };
+		return null;
+	})();
+
 	return (
-		<section className="flex flex-col gap-2.5">
-			<span className="browser-section-label">{t("runtime.sectionLabel")}</span>
-			<div className="browser-card flex flex-col gap-3 p-4">
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+		<SettingSection section={{ id: "browser-runtime", title: t("runtime.sectionLabel") }}>
+			<div className="flex flex-col gap-2 px-4 py-3">
+				<div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
 					<span
-						className={`browser-dot${pulsing ? " browser-pulse" : ""}`}
-						style={dotStyle(status)}
+						className={cn("size-2 shrink-0 rounded-full", dotClass(status), busy && "animate-pulse")}
 						aria-hidden="true"
 					/>
-					<h2 className="text-sm font-medium">{t(statusKey(status))}</h2>
+					<h3 className="text-[13px] font-medium text-foreground">{t(statusKey(status))}</h3>
 					{status.version ? (
-						<code className="text-xs text-muted-foreground">agent-browser {status.version}</code>
+						<code className="text-[12px] text-muted-foreground">agent-browser {status.version}</code>
 					) : null}
 
 					<div className="ms-auto flex flex-wrap items-center gap-2">
-						{status.phase === "missing" ? (
-							<button type="button" className="browser-button" onClick={onInstallRuntime} disabled={busy}>
-								{t("console.install")}
-							</button>
+						{primaryAction ? (
+							<Button type="button" size="sm" onClick={primaryAction.run} disabled={busy}>
+								{primaryAction.label}
+							</Button>
 						) : null}
-						{status.phase === "error" ? (
-							<button type="button" className="browser-button" onClick={onInstallRuntime} disabled={busy}>
-								{t("console.retry")}
-							</button>
-						) : null}
-						{status.phase === "outdated" ? (
-							<button type="button" className="browser-button" onClick={onInstallRuntime} disabled={busy}>
-								{t("console.upgrade")}
-							</button>
-						) : null}
-						{showBrowserStep ? (
-							<button type="button" className="browser-button" onClick={onInstallBrowser} disabled={busy}>
-								{t("console.install")}
-							</button>
-						) : null}
-						<button type="button" className="browser-button-ghost" onClick={onRecheck} disabled={busy}>
+						<Button type="button" size="sm" variant="outline" onClick={onRecheck} disabled={busy}>
 							{t("console.recheck")}
-						</button>
+						</Button>
 					</div>
 				</div>
 
-				{hint ? <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p> : null}
-				{status.message ? <p className="text-xs" style={{ color: "var(--destructive, #ef4444)" }}>{status.message}</p> : null}
+				{hint ? <p className="text-[12px] leading-relaxed text-muted-foreground">{hint}</p> : null}
+				{status.message ? <p className="text-[12px] text-destructive">{status.message}</p> : null}
 				{status.phase.startsWith("installing-") || status.phase === "error" ? (
-					<pre className="browser-output" aria-label={t("console.status.installing")}>
+					// 安装输出可能很长且带 \r 进度条，锁高度并允许滚动，避免撑破布局。
+					<pre
+						className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 text-[11px] leading-normal text-muted-foreground"
+						aria-label={t("console.status.installing")}
+					>
 						{status.recentOutput}
 					</pre>
 				) : null}
 			</div>
-		</section>
+		</SettingSection>
 	);
 }

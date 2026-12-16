@@ -6,6 +6,7 @@ import {
 } from "../../src/execution/background/background-work-session-extension.js";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
+	CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ,
 	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,
 	CODING_AGENT_BACKGROUND_TASKS_READ,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
@@ -52,6 +53,7 @@ describe("Coding Agent background work Session Extension", () => {
 			clearFinishedSubagents: () => 3,
 			killTask: (taskId) => taskId === task.id,
 			readTasks: () => [task],
+			readTaskOutput: (taskId) => (taskId === task.id ? "full output log" : ""),
 			readSubagents: () => [subagent],
 			interruptSubagent: (target) => (target === subagent.id ? subagent : undefined),
 			stopAllWork: () => 4,
@@ -65,6 +67,9 @@ describe("Coding Agent background work Session Extension", () => {
 		await expect(composition.invoke(CODING_AGENT_BACKGROUND_TASKS_READ, undefined)).resolves.toEqual([task]);
 		await expect(composition.invoke(CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED, undefined)).resolves.toBe(2);
 		await expect(composition.invoke(CODING_AGENT_BACKGROUND_TASK_KILL, { taskId: task.id })).resolves.toBe(true);
+		await expect(composition.invoke(CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ, { taskId: task.id })).resolves.toBe(
+			"full output log",
+		);
 		await expect(composition.invoke(CODING_AGENT_SUBAGENTS_READ, undefined)).resolves.toEqual([subagent]);
 		await expect(composition.invoke(CODING_AGENT_SUBAGENTS_CLEAR_FINISHED, undefined)).resolves.toBe(3);
 		await expect(composition.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, { target: subagent.id })).resolves.toEqual(

@@ -1,3 +1,4 @@
+import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import type { ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
 import type { ChatToolCallPresentationViewModel } from "@shared/store/atoms";
 import { languageAtom, pluginAgentToolLabelsAtom, pluginI18nByIdAtom } from "@shared/store/atoms";
@@ -113,7 +114,13 @@ const StageGroup = memo(function StageGroup({
 					{/* thinking 与工具调用按原顺序同列，展开阶段后才可见。 */}
 					{segment.blocks.map((block) =>
 						block.type === "tool_call" ? (
-							<StageRow key={block.toolCallId} block={block} exportMode={exportMode} />
+							block.toolName === CODEMODE_TOOL ? (
+								<ContentRenderer key={block.toolCallId} block={block} exportMode={exportMode}>
+									<EmbeddedToolCallBlockView block={block} exportMode={exportMode} aliased />
+								</ContentRenderer>
+							) : (
+								<StageRow key={block.toolCallId} block={block} exportMode={exportMode} />
+							)
 						) : (
 							<ContentRenderer key={block.id} block={block} exportMode={exportMode}>
 								{liveThinkingId === block.id ? (

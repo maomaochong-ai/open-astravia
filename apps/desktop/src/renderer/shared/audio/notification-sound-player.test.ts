@@ -6,6 +6,7 @@ const audio = {
 	currentTime: 10,
 	src: "",
 	volume: 1,
+	onended: null as (() => void) | null,
 };
 
 beforeEach(() => {
@@ -14,6 +15,7 @@ beforeEach(() => {
 	audio.currentTime = 10;
 	audio.src = "";
 	audio.volume = 1;
+	audio.onended = null;
 	vi.stubGlobal(
 		"Audio",
 		vi.fn(() => audio),
@@ -22,22 +24,28 @@ beforeEach(() => {
 });
 
 describe("notification sound player", () => {
-	it("reuses one player and stops the previous cue before playing the next", async () => {
+	it("reuses one player and lets a new cue replace the previous one", async () => {
 		const { playNotificationSound } = await import("./notification-sound-player.js");
-		await playNotificationSound("soft-chime", 60);
-		await playNotificationSound("wood-tap", 25);
+		const first = playNotificationSound("soft-chime", 60);
+		expect(audio.src).toMatch(/^data:audio\/wav;base64,/);
+
+		const second = playNotificationSound("crystal-bell", 25);
+		await first;
 		expect(Audio).toHaveBeenCalledTimes(1);
 		expect(audio.pause).toHaveBeenCalledTimes(2);
 		expect(audio.play).toHaveBeenCalledTimes(2);
 		expect(audio.volume).toBe(0.25);
-		expect(audio.src).toMatch(/^data:audio\/wav;base64,/);
+		expect(audio.src).toMatch(/crystal-bell\.ogg$/);
+
+		audio.onended?.();
+		await second;
 	});
 
-	it("does not reject when the browser blocks playback", async () => {
+	it("resolves instead of rejecting when the browser blocks playback", async () => {
 		audio.play.mockRejectedValueOnce(new Error("blocked"));
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const { playNotificationSound } = await import("./notification-sound-player.js");
-		await expect(playNotificationSound("digital-pulse", 200)).resolves.toBeUndefined();
+		await expect(playNotificationSound("bounce", 200)).resolves.toBeUndefined();
 		expect(audio.volume).toBe(1);
 		expect(warn).toHaveBeenCalled();
 	});

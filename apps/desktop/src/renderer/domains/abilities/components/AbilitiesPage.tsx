@@ -1,7 +1,6 @@
-import { pageHeaderTitleHiddenAtom } from "@shared/store/atoms";
+import { usePageHeaderTitleHidden } from "@shared/app-shell/page-header";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AbilityScope } from "../types";
 import { useAbilitiesModel } from "../hooks/useAbilitiesModel";
 import { AbilitiesPageView } from "./AbilitiesPageView";
@@ -23,16 +22,9 @@ export function AbilitiesPage(): JSX.Element {
 		scope?: AbilityScope;
 	};
 	const model = useAbilitiesModel({ initialSearchQuery: q, initialScope: scope });
-	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
 	const navigate = useNavigate();
-
 	// 页面内已有大号标题，隐藏顶栏左上角路由标题。
-	// 用 layout effect：普通 effect 在首帧绘制后才跑，那时顶栏标题与页内标题会同帧存在，
-	// 看起来就是两个标题叠了一下。
-	useLayoutEffect(() => {
-		setHeaderTitleHidden(true);
-		return () => setHeaderTitleHidden(false);
-	}, [setHeaderTitleHidden]);
+	usePageHeaderTitleHidden();
 
 	const closeDetail = useCallback(() => {
 		void navigate({ to: "/abilities", search: {}, replace: true });

@@ -4,6 +4,18 @@ import { getStorageApi, settingsListeners } from "./runtime";
 /** Plugin-private settings file (global to the plugin, not per project). */
 const SETTINGS_PATH = "settings.json";
 
+/**
+ * Where the turn card and the review appear: every project directory (Git or
+ * not), Git repositories only, or nowhere.
+ */
+export type TurnReviewScope = "all" | "git" | "off";
+
+const TURN_REVIEW_SCOPES: readonly TurnReviewScope[] = ["all", "git", "off"];
+
+export function parseTurnReviewScope(value: unknown): TurnReviewScope | null {
+	return TURN_REVIEW_SCOPES.find((scope) => scope === value) ?? null;
+}
+
 export interface GitSettings {
 	/**
 	 * Free-form requirements for generated commit messages, written as a prompt
@@ -20,6 +32,8 @@ export interface GitSettings {
 	pushAfterCommit: boolean;
 	/** Ask before discarding working-tree changes. Off is a deliberate opt-out. */
 	confirmDiscard: boolean;
+	/** Where each agent turn is snapshotted for the turn card and the review. */
+	turnReview: TurnReviewScope;
 }
 
 export const DEFAULT_SETTINGS: GitSettings = {
@@ -27,6 +41,7 @@ export const DEFAULT_SETTINGS: GitSettings = {
 	modelKey: null,
 	pushAfterCommit: false,
 	confirmDiscard: true,
+	turnReview: "all",
 };
 
 /** Tolerate partial or hand-edited files rather than throwing at the UI. */
@@ -36,6 +51,7 @@ function normalize(raw: Partial<GitSettings> | null): GitSettings {
 		modelKey: typeof raw?.modelKey === "string" && raw.modelKey.length > 0 ? raw.modelKey : null,
 		pushAfterCommit: raw?.pushAfterCommit === true,
 		confirmDiscard: raw?.confirmDiscard !== false,
+		turnReview: parseTurnReviewScope(raw?.turnReview) ?? DEFAULT_SETTINGS.turnReview,
 	};
 }
 

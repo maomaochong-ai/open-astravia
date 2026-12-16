@@ -5,7 +5,7 @@ import { SIZE_CATEGORIES } from "./size-presets";
  * 交互模式（把设计稿当真实产品来点）下，这份设计按哪一类设备呈现：
  * 手机带机身外壳和触摸手势，桌面和其他都是裸画面。
  *
- * 为什么存进 manifest：品类在 astravia-design_create 那一刻最清楚，之后只剩尺寸可推，而尺寸会被
+ * 为什么存进 manifest：品类在 astravia_design_create 那一刻最清楚，之后只剩尺寸可推，而尺寸会被
  * 用户拉伸、一份设计里也可能混着不同尺寸（同 defaultFrameSize 的处境，见 frame-size.ts）。
  */
 export const INTERACTION_MODES = ["mobile", "desktop", "other"] as const;

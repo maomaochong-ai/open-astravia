@@ -7,6 +7,8 @@ import {
 	createWindowsVersionLayout,
 	embedPackagedAppIcons,
 	validateLayoutVersion,
+	windowsAppUpdateConfigPath,
+	writeWindowsAppUpdateConfig,
 } from "./windows-version-layout.mjs";
 
 test("createWindowsVersionLayout keeps launcher, pointer, and NSIS compatibility directory at root", async () => {
@@ -55,4 +57,32 @@ test("the packaged Electron executable is branded, not only the launcher", async
 test("validateLayoutVersion rejects path traversal", () => {
 	assert.throws(() => validateLayoutVersion("../1.2.3"), /invalid version/);
 	assert.equal(validateLayoutVersion("1.2.3-beta.1"), "1.2.3-beta.1");
+});
+
+// MSI 与 ZIP 没有「打包后写入」的环节，更新源只能在共用的版本目录布局里落盘；
+// 否则这两种包从装好那天起就没有更新地址，应用内更新一直 ENOENT。
+test("writes the update feed into the versioned resources every Windows target ships", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "astravia-version-layout-"));
+	await mkdir(join(directory, "resources"), { recursive: true });
+	await writeFile(join(directory, "Astravia.exe"), "electron");
+	await writeFile(join(directory, "resources", "app.asar"), "asar");
+	const launcherPath = join(directory, "AstraviaLauncher.exe");
+	await writeFile(launcherPath, "launcher");
+
+	await createWindowsVersionLayout(directory, "1.2.3", launcherPath);
+	const configPath = await writeWindowsAppUpdateConfig({
+		appOutDir: directory,
+		version: "1.2.3",
+		publishConfig: {
+			provider: "generic",
+			url: "https://releases.astravia.dev/desktop",
+			useMultipleRangeRequest: true,
+		},
+	});
+
+	assert.equal(configPath, windowsAppUpdateConfigPath(directory, "1.2.3"));
+	const config = await readFile(configPath, "utf8");
+	assert.match(config, /provider: generic/);
+	assert.match(config, /url: https:\/\/releases\.astravia\.dev\/desktop/);
+	assert.match(config, /updaterCacheDirName: astravia-updater/);
 });

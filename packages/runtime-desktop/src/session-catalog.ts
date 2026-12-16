@@ -7,7 +7,10 @@ import {
 } from "@astravia/runtime-node/conversation";
 
 export interface DesktopRuntimeSessionCatalogOptions
-	extends Pick<FileConversationRuntimeSessionCatalogOptions, "artifactCleaner" | "ownershipManager"> {
+	extends Pick<
+		FileConversationRuntimeSessionCatalogOptions,
+		"artifactCleaner" | "ownershipManager" | "sessionInfoIndex"
+	> {
 	readonly resolveRoots: () => readonly RuntimeConversationSessionRoot[];
 }
 
@@ -24,6 +27,7 @@ export class DesktopRuntimeSessionCatalog implements RuntimeSessionCatalog {
 		this.catalog = new FileConversationRuntimeSessionCatalog({
 			artifactCleaner: options.artifactCleaner,
 			ownershipManager: options.ownershipManager,
+			sessionInfoIndex: options.sessionInfoIndex,
 		});
 	}
 
@@ -60,6 +64,7 @@ export class DesktopRuntimeSessionCatalog implements RuntimeSessionCatalog {
 			roots: deduplicateRoots(this.options.resolveRoots()),
 			artifactCleaner: this.options.artifactCleaner,
 			ownershipManager: this.options.ownershipManager,
+			sessionInfoIndex: this.options.sessionInfoIndex,
 		});
 	}
 }

@@ -102,6 +102,43 @@ describe("plugin agent presets", () => {
 		expect(teams[0]?.textKeys).toEqual({ nameKey: "team.design.name", descriptionKey: "team.design.description" });
 	});
 
+	it("resolves profile and team literals in the UI language, falling back to the plugin default per key", () => {
+		const withTeam = plugin({
+			locales: {
+				zh: {
+					"agent.designer.name": "设计师",
+					"team.design.name": "设计团队",
+					"team.design.description": "出界面",
+				},
+				en: { "agent.designer.name": "Designer", "team.design.name": "Design Team" },
+			},
+			agent: {
+				agents: plugin().agent!.agents,
+				teams: [
+					{
+						id: "design-team",
+						name: "%team.design.name%",
+						description: "%team.design.description%",
+						members: [{ agent: "designer", responsibility: "Builds the frames." }],
+						workflow: "Run this team as a design loop.",
+					},
+				],
+			},
+		} as Partial<InstalledPlugin>);
+
+		const { agents, teams } = buildPluginAgentPresets({
+			plugins: [withTeam],
+			locale: "en",
+			logger: logger(),
+			readResource,
+			readBinaryResource,
+		});
+
+		expect(agents[0]?.profileName).toBe("Designer");
+		expect(teams[0]?.name).toBe("Design Team");
+		expect(teams[0]?.description).toBe("出界面");
+	});
+
 	it("pins its own plugin so the agent cannot be left without the ability it exists to drive", () => {
 		const { agents } = buildPluginAgentPresets({
 			plugins: [plugin()],
@@ -436,7 +473,7 @@ describe("plugin agent presets", () => {
 	});
 
 	// 真实 manifest 的守卫：路径写错、提示词文件漏带、头像格式不对，都在这里断掉，
-	// 而不是等用户装上插件后发现智能体压根没出现。
+	// 而不是等用户装上插件后发现专家压根没出现。
 	describe("the shipped astravia-ui-design manifest", () => {
 		const root = join(process.cwd(), "..", "..", "packages", "plugins", "presets", "astravia-ui-design");
 		const manifest = JSON.parse(readFileSync(join(root, "plugin.json"), "utf-8")) as Record<string, unknown>;

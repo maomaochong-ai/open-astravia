@@ -3,7 +3,7 @@
  *
  * 这组用例守的是一条产品结论：漏声明尺寸**不能**让画框掉出画布。实测现场
  * （design5 / 2026-08-06T02-48）5 个 frame 全漏声明，画布空了 141 秒，agent
- * 拿不到信号，跑去改了明令禁止的 .astravia-design manifest。
+ * 拿不到信号，跑去改了明令禁止的 .astd manifest。
  */
 import { expect, it } from "vitest";
 import type { ParsedFrameMeta } from "../src/astravia-design/frame-meta";

@@ -130,7 +130,9 @@ export function serializeInputSegments(segments: readonly InputSegment[]): Seria
 				end: out.length,
 			});
 		} else if (segment.kind === "skill" || segment.kind === "plugin" || segment.kind === "connector") {
-			tokens.push({ kind: segment.kind, name: segment.name, start, end: out.length });
+			// 连接器把工具名折进 name：气泡只拿到这一个值，`@mcp:服务/工具` 才能显示出工具。
+			const name = segment.kind === "connector" ? connectorTokenValue(segment.name, segment.tool) : segment.name;
+			tokens.push({ kind: segment.kind, name, start, end: out.length });
 		} else if (segment.kind === "file" || segment.kind === "image") {
 			tokens.push({
 				kind: segment.kind,

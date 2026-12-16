@@ -1,6 +1,6 @@
 import { cloudEnabled } from "@shared/components/cloud-slots";
 import { abilityToMarketMcpServer, fetchMarketAbilities, type MarketMcpServer } from "@shared/lib/api";
-import { authTokenAtom } from "@shared/store/auth-atoms";
+import { authSignedInAtom } from "@shared/store/auth-atoms";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ export function useRemoteMcpSectionModel({
 	onRemove: (name: string) => Promise<void> | void;
 }): RemoteMcpSectionModel {
 	const { t } = useTranslation("settings");
-	const token = useAtomValue(authTokenAtom);
+	const signedIn = useAtomValue(authSignedInAtom);
 	const [items, setItems] = useState<MarketMcpServer[] | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function useRemoteMcpSectionModel({
 			setItems([]);
 			return;
 		}
-		if (!token) {
+		if (!signedIn) {
 			setError(t("loginRequired"));
 			setItems([]);
 			return;
@@ -42,7 +42,7 @@ export function useRemoteMcpSectionModel({
 		setLoading(true);
 		setError(null);
 		// MCP 已并入统一的能力市场，这里只取 type=mcp 的行再适配成 mcp.json 条目。
-		void fetchMarketAbilities(token)
+		void fetchMarketAbilities()
 			.then((list) => {
 				setItems(list.filter((entry) => entry.type === "mcp").map(abilityToMarketMcpServer));
 				setError(null);
@@ -52,7 +52,7 @@ export function useRemoteMcpSectionModel({
 				setItems([]);
 			})
 			.finally(() => setLoading(false));
-	}, [token, t]);
+	}, [signedIn, t]);
 
 	useEffect(() => {
 		load();

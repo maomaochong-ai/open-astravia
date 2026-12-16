@@ -69,7 +69,7 @@ export function AgentProfileEditor({
 	const [name, setName] = useState(agent.name);
 	const [description, setDescription] = useState(agent.description);
 	// blueprint 上那份是运行时真正生效的提示词，档案里的只是覆盖。面板必须显示生效值，
-	// 否则插件预设的智能体看起来像「没有系统提示词」。
+	// 否则插件预设的专家看起来像「没有系统提示词」。
 	const inheritedPrompt = blueprint?.systemPrompt ?? "";
 	const [systemPrompt, setSystemPrompt] = useState(agent.systemPrompt ?? inheritedPrompt);
 	// 只存用户自己挑的那张：提供方给的头像是现场解析出来的，落进档案会在提供方换图后永远停在旧图，
@@ -198,7 +198,7 @@ export function AgentProfileEditor({
 								readOnly={readOnly}
 								rows={3}
 								placeholder={t("profile.descriptionPlaceholder")}
-								className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+								className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 							/>
 						</label>
 					</div>
@@ -228,7 +228,7 @@ export function AgentProfileEditor({
 							onChange={(event) => setSystemPrompt(event.target.value)}
 							readOnly={readOnly}
 							placeholder={t("profile.systemPromptPlaceholder")}
-							className="min-h-70 w-full flex-1 resize-none rounded-xl border border-border/60 bg-background/50 p-3.5 font-mono text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+							className="min-h-70 w-full flex-1 resize-none rounded-xl border border-border/60 bg-background/50 p-3.5 font-mono text-[12px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 						/>
 					</div>
 				)}
@@ -383,7 +383,7 @@ export function AgentProfileEditor({
 									<textarea
 										value={description}
 										onChange={(event) => setDescription(event.target.value)}
-										className="min-h-24 w-full cursor-text resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-xs text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+										className="min-h-24 w-full cursor-text resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-xs text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 									/>
 								</label>
 							</div>
@@ -408,7 +408,7 @@ export function AgentProfileEditor({
 									onChange={(event) => setSystemPrompt(event.target.value)}
 									readOnly={readOnly}
 									placeholder={t("profile.systemPromptPlaceholder")}
-									className="flex-1 min-h-[360px] w-full cursor-text resize-none rounded-xl border border-border/60 bg-background/50 p-4 text-xs font-mono leading-relaxed text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/40 hover:border-border focus:border-primary/50 focus:bg-background"
+									className="flex-1 min-h-[360px] w-full cursor-text resize-none rounded-xl border border-border/60 bg-background/50 p-4 text-xs font-mono leading-relaxed text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/40 focus:border-primary/50 focus:bg-background"
 								/>
 							</div>
 						</div>
@@ -480,7 +480,7 @@ export function AgentProfileEditor({
 							<textarea
 								value={description}
 								onChange={(event) => setDescription(event.target.value)}
-								className="min-h-24 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm outline-none transition-all placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+								className="min-h-24 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 							/>
 						</label>
 						<label className="text-sm">
@@ -492,7 +492,7 @@ export function AgentProfileEditor({
 								value={systemPrompt}
 								onChange={(event) => setSystemPrompt(event.target.value)}
 								readOnly={readOnly}
-								className="min-h-40 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm font-mono leading-relaxed outline-none transition-all placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+								className="min-h-40 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm font-mono leading-relaxed outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 							/>
 						</label>
 					</div>
@@ -622,7 +622,7 @@ function AbilityEditor({
 					<Button
 						variant="outline"
 						size="sm"
-						className="h-8 gap-1.5 rounded-lg border-border/60 hover:border-primary/40 hover:bg-primary/5 transition-colors"
+						className="h-8 gap-1.5 rounded-lg border-border/60 hover:bg-primary/10 transition-colors"
 						onClick={() => onChange(selectAllAgentAbilities(configurableCapabilities))}
 					>
 						<span className="icon-[solar--checklist-minimalistic-linear] h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -750,7 +750,7 @@ function TextField({
 				value={value}
 				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}
-				className="h-10 rounded-xl border-border/60 bg-background/50 px-3.5 text-sm transition-all hover:border-border focus:border-primary/50 focus:bg-background"
+				className="h-10 rounded-xl border-border/60 bg-background/50 px-3.5 text-sm transition-all focus:border-primary/50 focus:bg-background"
 			/>
 		</label>
 	);

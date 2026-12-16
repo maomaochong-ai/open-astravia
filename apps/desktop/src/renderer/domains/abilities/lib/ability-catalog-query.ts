@@ -90,7 +90,10 @@ export function filterAbilityCatalog(items: AbilityItem[], filter: AbilityCatalo
 		.filter((item) => !types || types.has(item.type))
 		.filter((item) => !sourceIds || sourceIds.has(sourceId(item)))
 		.filter((item) => !provenance || (provenance === "builtin") === item.isBuiltin)
-		.sort(compareAbilities);
+		.sort(
+			// 「个人」里自己的能力排在通用技能前：通用技能可能很多，不能把它们挤到下一页。
+			(a, b) => (isPublic ? 0 : Number(isUniversalSkill(a)) - Number(isUniversalSkill(b))) || compareAbilities(a, b),
+		);
 }
 
 /** 按 type 计数，筛选面板用它给每个类型标数量。 */

@@ -219,6 +219,11 @@ export interface ConversationFeedState {
 	readonly queuedUsers: readonly ConversationUserMessageViewModel[];
 	/** Turn currently streaming, from `conversation.turn.*` facts. */
 	readonly activeTurnId: string | null;
+	/**
+	 * A failed reply that an automatic retry runs again, as it was when it failed. The row
+	 * shows in progress meanwhile; the retry's Turn continues it, or a stopped retry restores it.
+	 */
+	readonly awaitingRetry: Extract<ChatConversationItem, { readonly kind: "agent" }> | null;
 	/** Counter for renderer-local item ids (drafts before a Turn exists, local errors). */
 	readonly localSequence: number;
 }
@@ -232,6 +237,7 @@ export function createConversationFeedState(runtimeId: string | null = null): Co
 		sequence: 0,
 		queuedUsers: [],
 		activeTurnId: null,
+		awaitingRetry: null,
 		localSequence: 0,
 	};
 }

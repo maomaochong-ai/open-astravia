@@ -66,14 +66,14 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<SkillsQueryInput>[] = [
-	{ description: "列出已可见能力（skill）", input: { operation: "list" } },
-	{ description: "查看本地已安装能力清单", input: { operation: "manifest" } },
+	{ description: "List visible abilities (skills)", input: { operation: "list" } },
+	{ description: "View the local manifest of installed abilities", input: { operation: "manifest" } },
 ];
 const manageExamples: PluginAppActionExample<SkillsManageInput>[] = [
-	{ description: "停用能力", input: { operation: "set-enabled", name: "my-skill", enabled: false } },
-	{ description: "卸载能力", input: { operation: "uninstall", name: "my-skill" } },
+	{ description: "Disable an ability", input: { operation: "set-enabled", name: "my-skill", enabled: false } },
+	{ description: "Uninstall an ability", input: { operation: "uninstall", name: "my-skill" } },
 	{
-		description: "从能力市场安装",
+		description: "Install from the ability marketplace",
 		input: { operation: "install-from-market", type: "skill", slug: "create-skill" },
 	},
 ];
@@ -83,10 +83,10 @@ export function registerSkillsActions(ctx: PluginContext): void {
 	register<SkillsQueryInput>({
 		id: "skills.query",
 		publicId: "skills.query",
-		title: "查询能力",
-		summary: "列出可见能力（skill），或读取本地安装清单。对应能力页。",
+		title: "%action.skills.query.title%",
+		summary: "%action.skills.query.summary%",
 		description:
-			'对象参数；operation 为 "help"、"list" 或 "manifest"。list 可传 cwd 以包含项目级能力。安装请用 skills.manage install-from-market。',
+			'Object argument; operation is "help", "list", or "manifest". list accepts cwd to include project-level abilities. To install, use skills.manage install-from-market.',
 		keywords: ["能力", "abilities", "技能", "skill", "技能广场", "能力页", "manifest", "市场"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -95,7 +95,7 @@ export function registerSkillsActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"产品「能力页」管理 skill（公共 Action id 仍为 skills.*）。list/manifest 只读；install-from-market / set-enabled / uninstall 用 skills.manage。MCP/插件能力用 mcp.* / plugins.*。",
+						"The product's Abilities page manages skills (the public Action ids are still skills.*). list/manifest are read-only; for install-from-market / set-enabled / uninstall use skills.manage. For MCP/plugin abilities use mcp.* / plugins.*.",
 					actions: [
 						{ id: "skills.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "skills.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -109,21 +109,21 @@ export function registerSkillsActions(ctx: PluginContext): void {
 	register<SkillsManageInput>({
 		id: "skills.manage",
 		publicId: "skills.manage",
-		title: "管理能力",
-		summary: "从能力市场安装，或启用/停用/卸载已安装的 skill。",
+		title: "%action.skills.manage.title%",
+		summary: "%action.skills.manage.summary%",
 		description:
-			'对象参数；operation 为 "set-enabled"、"uninstall" 或 "install-from-market"。install 传 type+slug；装完后出现在能力页与 manifest。',
+			'Object argument; operation is "set-enabled", "uninstall", or "install-from-market". install takes type+slug; once installed, it appears on the Abilities page and in the manifest.',
 		keywords: ["能力", "abilities", "技能", "skill", "启用", "停用", "卸载", "安装", "市场", "install"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "skills.set-enabled",
 			presentations: [
-				{ id: "skills.set-enabled", title: "启用/停用能力确认", description: "展示能力启用状态变更。" },
-				{ id: "skills.uninstall", title: "卸载能力确认", description: "展示待卸载能力。" },
+				{ id: "skills.set-enabled", title: "Confirm enabling/disabling an ability", description: "Show the change to the ability's enabled state." },
+				{ id: "skills.uninstall", title: "Confirm ability uninstall", description: "Show the ability to uninstall." },
 				{
 					id: "skills.install-from-market",
-					title: "从能力市场安装确认",
-					description: "确认从市场下载并安装该能力。",
+					title: "Confirm install from the ability marketplace",
+					description: "Confirm downloading and installing this ability from the marketplace.",
 				},
 			],
 			presentationByOperation: {

@@ -71,11 +71,54 @@ export interface SshAskpassEnvironment {
  *
  * `SSH_ASKPASS_REQUIRE=force` 让 OpenSSH 8.4+ 无论有没有 tty、有没有 DISPLAY 都走
  * askpass；老版本不认这个变量，只在 `DISPLAY` 非空时才用 askpass，所以在缺省时补一个。
+ *
+ * Windows 上不补 `DISPLAY`：Windows 版 OpenSSH 不认它，而且它会被原样透传给远端命令的
+ * 环境（设计记录 0124 要求本机环境变量不透传远端）。Windows 的 askpass 入口换成 `.cmd`，
+ * 见 desktop 的 `askpass-assets`。
  */
-export function buildAskpassEnvironment(scriptPath: string, currentDisplay?: string): SshAskpassEnvironment {
+export function buildAskpassEnvironment(
+	scriptPath: string,
+	currentDisplay?: string,
+	platform: NodeJS.Platform = process.platform,
+): SshAskpassEnvironment {
+	const needsDisplay = platform !== "win32" && currentDisplay === undefined;
 	return {
 		SSH_ASKPASS: scriptPath,
 		SSH_ASKPASS_REQUIRE: "force",
-		...(currentDisplay ? {} : { DISPLAY: ":0" }),
+		...(needsDisplay ? { DISPLAY: ":0" } : {}),
 	};
+}
+
+/**
+ * 把「ssh 起不来 askpass」的原话翻译成能归因的一句话。
+ *
+ * Windows 版 `ssh.exe` 用 posix_spawn 模拟层转 `CreateProcessW`，失败时只把 Win32 错误码
+ * 原样打到 stderr（`CreateProcessW failed error:193`），后面跟一句
+ * `ssh_askpass: posix_spawnp: Unknown error`，接着照常重试三次密码。用户看到的是
+ * 「连接失败 + 一串看不懂的输出」，而原因其实很确定：`SSH_ASKPASS` 指向的东西起不来。
+ * error 193 是 `ERROR_BAD_EXE_FORMAT`——典型是它指向了一个 shell 脚本（Windows 上
+ * CreateProcess 不认）。error 2 是文件不存在，多见于没被构建出来的转发器。
+ *
+ * 只有真的出现 ssh 自己报的 askpass 行时才返回，绝不往无关的 stderr 上贴猜测。
+ */
+export function describeAskpassSpawnFailure(stderr: string, askpassPath?: string): string | undefined {
+	if (!stderr.includes("ssh_askpass:") && !stderr.includes("CreateProcessW failed")) return undefined;
+	const target = askpassPath ? ` (SSH_ASKPASS=${askpassPath})` : "";
+	const win32 = /CreateProcessW failed error:(\d+)/i.exec(stderr);
+	if (win32) {
+		const code = Number(win32[1]);
+		const reason =
+			code === 193
+				? "Windows refused to run it as a program (error 193, ERROR_BAD_EXE_FORMAT) — SSH_ASKPASS must point at a real .exe; a shell script can never be launched that way"
+				: code === 2
+					? "the file does not exist (error 2)"
+					: code === 5
+						? "Windows refused to run it (error 5, access denied)"
+						: `Windows failed to start it (error ${code})`;
+		return `ssh cannot start the password prompt helper${target}: ${reason}.`;
+	}
+	if (stderr.includes("ssh_askpass: posix_spawn")) {
+		return `ssh cannot start the password prompt helper${target}.`;
+	}
+	return `ssh cannot execute the password prompt helper${target}.`;
 }

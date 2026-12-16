@@ -301,8 +301,17 @@ export function isProviderBillingFailure(message: string, statusCode?: number, p
 	);
 }
 
+/**
+ * Failures reported without an HTTP status (in-stream error events, relay text) that still say the
+ * upstream is briefly unavailable: explicit retry advice, overload, concurrency caps, and gateway
+ * wording such as Envoy's "upstream connect error" or a relay's "Upstream HTTP/2 stream failed".
+ */
+const STATUSLESS_TRANSIENT_FAILURE =
+	/\b(?:retry|try again) later\b|\btemporarily unavailable\b|\boverloaded\b|\bconcurrency limit\b|\bupstream\b[^.]*\b(?:stream|connection|connect|disconnect|reset|timed? ?out|timeout|unavailable)\b/iu;
+
 export function isRetryableProviderFailure(message: string, statusCode?: number): boolean {
 	if (isProviderBillingFailure(message, statusCode)) return false;
 	if (statusCode === 408 || statusCode === 409 || statusCode === 429) return true;
-	return statusCode !== undefined && statusCode >= 500;
+	if (statusCode === undefined) return STATUSLESS_TRANSIENT_FAILURE.test(message);
+	return statusCode >= 500;
 }

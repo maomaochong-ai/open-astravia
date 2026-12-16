@@ -178,8 +178,8 @@ export function SettingsAiAssistDialogView({
 										whileHover={reduceMotion ? undefined : { x: 2, scale: 1.02 }}
 										whileTap={reduceMotion ? undefined : { scale: 0.98 }}
 										className={cn(
-											"max-w-full rounded-2xl rounded-bl-md border border-border bg-muted px-2.5 py-1.5 text-left text-[11px] leading-snug text-foreground/90",
-											"transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-foreground",
+											"max-w-full rounded-lg rounded-bl-sm bg-muted px-2.5 py-1.5 text-left text-[11px] leading-snug text-foreground/90",
+											"transition-colors hover:bg-accent/60 hover:text-foreground",
 										)}
 									>
 										<span className="mr-1 text-primary">✦</span>

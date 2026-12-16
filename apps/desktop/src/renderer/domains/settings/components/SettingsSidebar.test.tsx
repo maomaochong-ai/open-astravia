@@ -2,17 +2,26 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { SettingsSidebarView } from "@astravia-org/theme-ui/settings";
+import { SettingsSidebarView, settingsChildIconBackground } from "@astravia-org/theme-ui/settings";
 
-const TABS = [
-	{ key: "general", icon: "icon-[solar--settings-linear]", label: "通用设置" },
+const GROUPS = [
 	{
-		key: "extensions",
-		icon: "icon-[solar--widget-linear]",
-		label: "更多选项",
-		children: [
-			{ key: "workspace:browser/console", icon: "icon-[solar--globus-linear]", label: "浏览器操作" },
-			{ key: "workspace:astravia-ui-design/gallery", icon: "icon-[solar--palette-linear]", label: "设计" },
+		key: "app",
+		label: "应用",
+		items: [{ key: "general", icon: "icon-[solar--settings-linear]", label: "通用设置" }],
+	},
+	{
+		key: "data",
+		items: [
+			{
+				key: "extensions",
+				icon: "icon-[solar--widget-linear]",
+				label: "更多选项",
+				children: [
+					{ key: "workspace:browser/console", icon: "icon-[solar--globus-linear]", label: "浏览器操作" },
+					{ key: "workspace:astravia-ui-design/gallery", icon: "icon-[solar--palette-linear]", label: "设计" },
+				],
+			},
 		],
 	},
 ];
@@ -29,8 +38,7 @@ function renderSidebar(overrides: SidebarOverrides = {}) {
 			narrow={false}
 			onSelectTab={onSelectTab}
 			onSelectChild={onSelectChild}
-			tabs={TABS}
-			title="设置"
+			groups={GROUPS}
 			{...overrides}
 			{...extra}
 		/>
@@ -84,6 +92,13 @@ describe("SettingsSidebarView", () => {
 		expect(onSelectTab).not.toHaveBeenCalled();
 	});
 
+	it("下标展开的插件入口使用按 key 稳定分配的彩色图标底", () => {
+		renderSidebar({ activeTab: "extensions" });
+		const tile = screen.getByText("浏览器操作").closest("button")?.querySelector("span:first-child");
+		expect(tile?.className).toContain(settingsChildIconBackground("workspace:browser/console"));
+		expect(tile?.className).toContain("text-white");
+	});
+
 	it("窄侧栏不展开清单，文字读不出来", () => {
 		renderSidebar({ activeTab: "extensions", narrow: true });
 
@@ -108,40 +123,53 @@ describe("SettingsSidebarView", () => {
 		expect(screen.getByText("通用设置").closest("button")?.getAttribute("aria-expanded")).toBeNull();
 	});
 
-	it("标签超出视口时导航区可滚动、隐藏滚动条，并只在有内容的一侧渐隐", () => {
+	it("宽态显示分组标题，窄态只靠分隔线分组", () => {
+		const wide = renderSidebar();
+		expect(screen.getByText("应用")).toBeTruthy();
+		// 尾段（「更多选项」）不带标题，只靠留白与上方组隔开。
+		expect(screen.queryByText("更多选项")).toBeTruthy();
+		wide.rerender({ narrow: true });
+		expect(screen.queryByText("应用")).toBeNull();
+	});
+
+
+	it("标签超出视口时导航区可滚动、隐藏滚动条，并通过渐变叠层只在有内容的一侧渐隐", () => {
 		const { container } = render(
 			<SettingsSidebarView
 				activeTab="general"
 				betaBadgeLabel="BETA"
 				narrow={false}
 				onSelectTab={vi.fn()}
-				tabs={TABS}
-				title="设置"
+				groups={GROUPS}
 			/>,
 		);
 		const nav = container.querySelector("nav") as HTMLElement;
+		const topFade = container.querySelector<HTMLElement>('[data-fade-edge="top"]');
+		const bottomFade = container.querySelector<HTMLElement>('[data-fade-edge="bottom"]');
 		expect(nav.className).toContain("no-scrollbar");
 		expect(nav.className).toContain("overflow-y-auto");
-		// 内容未超出时不挂 mask，避免无端淡掉首尾行
+		expect(topFade).not.toBeNull();
+		expect(bottomFade).not.toBeNull();
 		expect(nav.style.maskImage).toBeFalsy();
+		expect(topFade?.dataset.visible).toBe("false");
+		expect(bottomFade?.dataset.visible).toBe("false");
 
 		const metrics = { scrollHeight: 600, clientHeight: 200, scrollTop: 0 };
 		for (const [key, value] of Object.entries(metrics)) {
 			Object.defineProperty(nav, key, { configurable: true, writable: true, value });
 		}
 		fireEvent.scroll(nav);
-		// 在顶部：只有底部渐隐
-		expect(nav.style.maskImage).toContain("black, black");
-		expect(nav.style.maskImage).toContain("transparent)");
+		expect(topFade?.dataset.visible).toBe("false");
+		expect(bottomFade?.dataset.visible).toBe("true");
 
 		(nav as unknown as { scrollTop: number }).scrollTop = 100;
 		fireEvent.scroll(nav);
-		expect(nav.style.maskImage).toMatch(/^linear-gradient\(to bottom, transparent, black/);
-		expect(nav.style.maskImage).toContain("calc(100% - 24px), transparent)");
+		expect(topFade?.dataset.visible).toBe("true");
+		expect(bottomFade?.dataset.visible).toBe("true");
 
 		(nav as unknown as { scrollTop: number }).scrollTop = 400;
 		fireEvent.scroll(nav);
-		// 到底：只有顶部渐隐
-		expect(nav.style.maskImage).toMatch(/black, black\)$/);
+		expect(topFade?.dataset.visible).toBe("true");
+		expect(bottomFade?.dataset.visible).toBe("false");
 	});
 });

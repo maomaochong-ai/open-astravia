@@ -31,7 +31,7 @@ beforeEach(async () => {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	store = new NotesStore(fs, "/design.astravia-design-dir");
+	store = new NotesStore(fs, "/design.astd.d");
 	await store.load();
 });
 

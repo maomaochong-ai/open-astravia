@@ -2,6 +2,7 @@ import {
 	DOMAIN_MODEL_CAPABILITIES,
 	type ModelConfigSnapshot,
 	type ModelDefaultResult,
+	type ModelGatewayProvider,
 	type ModelListResult,
 	type ModelProbeResult,
 	type ModelProviderConfigSnapshot,
@@ -42,6 +43,30 @@ export const pluginModelMethods = {
 			owner: session.pluginId,
 		});
 		return providers;
+	},
+
+	async listGatewayProviders(this: PluginCapabilitySessionAccess, sessionId: string): Promise<ModelGatewayProvider[]> {
+		const session = this.session(sessionId, { permission: "models.gateway" });
+		const { providers } = await session.access.client.invoke(DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS, {
+			owner: session.pluginId,
+		});
+		return providers;
+	},
+
+	async setProviderGateway(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		providerId: string,
+		gateway: unknown,
+	): Promise<boolean> {
+		const session = this.session(sessionId, { permission: "models.gateway" });
+		const input = DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.parseInput({
+			owner: session.pluginId,
+			providerId,
+			gateway,
+		});
+		const { enabled } = await session.access.client.invoke(DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY, input);
+		return enabled;
 	},
 
 	listModels(this: PluginCapabilitySessionAccess, sessionId: string): Promise<ModelListResult> {

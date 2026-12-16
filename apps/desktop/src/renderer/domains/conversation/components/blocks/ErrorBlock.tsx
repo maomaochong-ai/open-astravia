@@ -41,6 +41,7 @@ export function ErrorBlockView({ block, exportMode = false }: ErrorBlockProps): 
 
 	const kind = block.kind;
 	const resume = useOptionalConversationCapability("resumeInterruptedTurn");
+	const retryTurn = useOptionalConversationCapability("retryFailedTurn");
 	const streaming = useOptionalConversationStreaming();
 	const settingsAction =
 		kind === "quota" || kind === "auth"
@@ -90,6 +91,7 @@ export function ErrorBlockView({ block, exportMode = false }: ErrorBlockProps): 
 			onToggleExpanded={toggleExpanded}
 			exportMode={exportMode}
 			action={!exportMode && action ? action : undefined}
+			retry={!exportMode && retryTurn && !streaming ? { label: t("messageList.errorBlock.retry"), onClick: retryTurn } : undefined}
 			labels={{
 				title: t(`messageList.errorBlock.kinds.${kind}.title`),
 				hint: t(`messageList.errorBlock.kinds.${kind}.hint`),

@@ -84,7 +84,7 @@ export function ScheduleStatusView({
 						<div className="flex shrink-0 items-center gap-1.5">
 							<button
 								type="button"
-								className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/50 p-0 text-muted-foreground/70 transition-all duration-200 hover:border-foreground/20 hover:text-foreground"
+								className="inline-flex h-7 w-7 items-center justify-center rounded-lg p-0 text-muted-foreground/70 transition-colors duration-200 hover:bg-accent/50 hover:text-foreground"
 								onClick={() => onToggle(task.id)}
 								title={task.enabled ? labels.pause : labels.enable}
 							>
@@ -94,7 +94,7 @@ export function ScheduleStatusView({
 							</button>
 							<button
 								type="button"
-								className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border border-border/50 px-2.5 text-muted-foreground/70 transition-all duration-200 hover:border-foreground/20 hover:text-foreground"
+								className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg px-2.5 text-muted-foreground/70 transition-colors duration-200 hover:bg-accent/50 hover:text-foreground"
 								onClick={() => onRun(task.id)}
 								title={labels.runNow}
 							>

@@ -53,7 +53,7 @@ export interface TeamSettingsSheetProps {
 	readonly onOpenMember: (agentId: string) => void;
 }
 
-/** 团队设置抽屉：与智能体档案、能力详情共用同一枚抽屉壳。 */
+/** 团队设置抽屉：与专家档案、能力详情共用同一枚抽屉壳。 */
 export function TeamSettingsSheet({
 	open,
 	team,
@@ -250,7 +250,7 @@ export function TeamSettingsSheet({
 											rows={3}
 											placeholder={t("settings.descriptionPlaceholder")}
 											aria-label={t("settings.description")}
-											className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+											className="min-h-20 w-full resize-none rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 										/>
 									</label>
 									<label className="flex flex-col gap-1.5">
@@ -289,7 +289,7 @@ export function TeamSettingsSheet({
 									return (
 										<li
 											key={member.id}
-											className="flex flex-col gap-2.5 rounded-xl border border-border/50 bg-card/40 p-2.5 transition-colors hover:border-primary/40 hover:bg-card/60"
+											className="flex flex-col gap-2.5 rounded-lg bg-card/40 p-2.5 transition-colors hover:bg-accent/50"
 										>
 											<div className="flex items-center gap-3">
 												<AgentAvatarView
@@ -419,7 +419,7 @@ export function TeamSettingsSheet({
 							availableAgents.map((agent) => (
 								<div
 									key={agent.id}
-									className="flex items-center gap-3 rounded-xl border border-border/50 bg-card/40 p-2.5 transition-colors hover:border-primary/40 hover:bg-card/60"
+									className="flex items-center gap-3 rounded-lg bg-card/40 p-2.5 transition-colors hover:bg-accent/50"
 								>
 									<AgentAvatarView
 										name={agent.name}
@@ -470,7 +470,7 @@ function MemberAssignmentRow({
 				type="button"
 				aria-label={t("settings.editAssignment", { name: agent.name })}
 				onClick={onOpen}
-				className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary"
+				className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
 			>
 				<span className="icon-[solar--clipboard-add-linear] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 				<span className="truncate">{t("settings.assignmentEmpty")}</span>
@@ -482,7 +482,7 @@ function MemberAssignmentRow({
 			type="button"
 			aria-label={t(readOnly ? "settings.viewAssignment" : "settings.editAssignment", { name: agent.name })}
 			onClick={onOpen}
-			className="flex w-full items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-2 text-left transition-colors hover:border-primary/50 hover:bg-primary/10"
+			className="flex w-full items-start gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-left transition-colors hover:bg-primary/15"
 		>
 			<span className="icon-[solar--clipboard-text-bold] mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
 			<span className="min-w-0 flex-1">
@@ -514,7 +514,7 @@ function MemberAssignmentRow({
  *
  * 刻意内联在抽屉里而不是再开一个 Dialog：DetailDrawer 底层是 modal 的 vaul/Radix
  * Content，会 trap focus 并 hideOthers，portal 到 body 的嵌套弹窗里输入框拿不住焦点
- * ——按钮点得动、字打不进去。表单长在抽屉内也与智能体档案抽屉的既有写法一致。
+ * ——按钮点得动、字打不进去。表单长在抽屉内也与专家档案抽屉的既有写法一致。
  */
 function MemberAssignmentEditor({
 	agent,
@@ -581,7 +581,7 @@ function MemberAssignmentEditor({
 						autoFocus={Boolean(assignment?.instructions?.trim())}
 						placeholder={t("settings.assignmentInstructionsPlaceholder")}
 						aria-label={t("settings.assignmentInstructions")}
-						className="min-h-60 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 font-mono text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 hover:border-border focus:border-primary/50 focus:bg-background"
+						className="min-h-60 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 font-mono text-[13px] leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 					/>
 				) : (
 					<InstructionsMarkdown text={instructions} />

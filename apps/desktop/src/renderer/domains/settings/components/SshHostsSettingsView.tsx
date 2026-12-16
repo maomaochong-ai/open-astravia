@@ -3,14 +3,17 @@ import { SettingsPageShellView, SettingSection } from "@astravia-org/theme-ui/se
 import { SETTINGS_SECTION } from "../registry";
 import { SshHostDialog } from "./SshHostDialog";
 import { SshHostList } from "./SshHostList";
+import { useSettingsPageHeader } from "./useSettingsPageHeader";
 import type { SshHostsSettingsModel } from "./useSshHostsSettingsModel";
 
 export function SshHostsSettingsView({ model }: { model: SshHostsSettingsModel }): JSX.Element {
 	const { labels, actions } = model;
+	useSettingsPageHeader({
+		title: labels.title,
+		...(model.loading ? {} : { description: labels.description }),
+	});
 	return (
 		<SettingsPageShellView
-			title={labels.title}
-			description={model.loading ? undefined : labels.description}
 			loading={model.loading}
 			loadingLabel={labels.loading}
 		>

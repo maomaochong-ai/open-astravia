@@ -13,7 +13,7 @@ import { type AgentLibraryCopy, type AgentProfileEditInput, useAgentLibraryModel
 import { agentTeamErrorMessage, useAgentTeamResources } from "./useAgentTeamResources";
 import { useTeamRosterModel } from "./useTeamRosterModel";
 
-/** 侧栏「智能体」入口页同时承载团队编队与智能体库，这里把两块 model 组装成一个 view model。 */
+/** 侧栏「专家」入口页同时承载团队编队与专家库，这里把两块 model 组装成一个 view model。 */
 export function useAgentCenterModel(copy: AgentLibraryCopy) {
 	const resources = useAgentTeamResources();
 	const library = useAgentLibraryModel(resources, copy);
@@ -21,7 +21,7 @@ export function useAgentCenterModel(copy: AgentLibraryCopy) {
 	const { createAgent } = library.actions;
 	const { saveAssembly } = roster.actions;
 
-	/** 有值即处于团队成员选择模式：此时点击智能体卡片是加入/移出，而不是打开档案。 */
+	/** 有值即处于团队成员选择模式：此时点击专家卡片是加入/移出，而不是打开档案。 */
 	const [assembly, setAssembly] = useState<TeamAssemblyDraft>();
 	const [selectedTeamId, setSelectedTeamId] = useState<string>();
 	const [teamsExpanded, setTeamsExpanded] = useState(false);

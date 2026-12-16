@@ -8,6 +8,9 @@ export default defineConfig({
 		astraviaPluginFederation({
 			name: "browser",
 			entry: "./src/index.tsx",
+			hostUi: true,
+			// 工作区页复用宿主的 SettingSection，与「更多选项」里其他插件页同一套外观。
+			hostThemeUi: true,
 		}),
 	],
 	esbuild: {

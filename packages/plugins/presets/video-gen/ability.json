@@ -1,0 +1,86 @@
+{
+	"schemaVersion": 1,
+	"type": "plugin",
+	"slug": "video-gen",
+	"version": "0.1.0",
+	"detail": {
+		"blocks": [
+			{
+				"type": "showcase",
+				"showcase": {
+					"template": "chat-over-canvas",
+					"canvas": "design",
+					"user_prompt": "生成一段兵马俑微笑的视频，并保留可以继续生成新版本的结果。",
+					"assistant_reply": "我会调用视频服务生成片段，并把预览、版本滑动条和生视频历史放到对话界面里。"
+				}
+			},
+			{
+				"type": "feature-grid",
+				"title": "从对话到视频工作区",
+				"items": [
+					{
+						"title": "生成视频",
+						"description": "根据描述调用已配置的视频服务生成片段，并在对话内直接预览。",
+						"icon": "solar:videocamera-record-linear"
+					},
+					{
+						"title": "继续编辑",
+						"description": "基于已有视频或本地图片继续生成新版本，左右滑动切换版本。",
+						"icon": "solar:magic-stick-3-linear"
+					},
+					{
+						"title": "集中管理",
+						"description": "在生视频历史活动页签中查看当前会话的全部产物。",
+						"icon": "solar:video-frame-play-horizontal-linear"
+					},
+					{
+						"title": "独立配置",
+						"description": "使用设置页的视频服务与视频路由，不依赖图像生成插件。",
+						"icon": "solar:tuning-square-2-linear"
+					}
+				]
+			}
+		],
+		"i18n": {
+			"en": {
+				"blocks": [
+					{
+						"type": "showcase",
+						"showcase": {
+							"template": "chat-over-canvas",
+							"canvas": "design",
+							"user_prompt": "Generate a video of a smiling terracotta warrior and keep the result editable for another version.",
+							"assistant_reply": "I’ll use the configured video service and place the preview, version swiper, and video history in the conversation workspace."
+						}
+					},
+					{
+						"type": "feature-grid",
+						"title": "From conversation to video workspace",
+						"items": [
+							{
+								"title": "Generate videos",
+								"description": "Create clips with the configured video service and preview them inline.",
+								"icon": "solar:videocamera-record-linear"
+							},
+							{
+								"title": "Continue editing",
+								"description": "Start another version from an existing video or local image and swipe between versions.",
+								"icon": "solar:magic-stick-3-linear"
+							},
+							{
+								"title": "Review results",
+								"description": "Browse every generated clip for the session in the Video History activity tab.",
+								"icon": "solar:video-frame-play-horizontal-linear"
+							},
+							{
+								"title": "Independent setup",
+								"description": "Uses Video settings and video routes without depending on the Image Generation plugin.",
+								"icon": "solar:tuning-square-2-linear"
+							}
+						]
+					}
+				]
+			}
+		}
+	}
+}

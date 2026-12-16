@@ -19,6 +19,7 @@ export function PluginModelPicker({
 	disabled,
 	ariaLabel,
 	variant,
+	menuSide,
 	className,
 	menuClassName,
 }: PluginModelPickerProps): JSX.Element {
@@ -35,6 +36,7 @@ export function PluginModelPicker({
 			disabled={disabled}
 			ariaLabel={ariaLabel}
 			{...(variant ? { variant } : {})}
+			{...(menuSide ? { menuSide } : {})}
 			triggerClassName={className}
 			menuClassName={menuClassName}
 		/>

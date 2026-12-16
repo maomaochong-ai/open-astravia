@@ -32,6 +32,19 @@ export function mapKernelEventToSessionEvents(event: KernelEvent): SessionEvent[
 		];
 	}
 
+	if (event.type === "context.appended") {
+		if (!event.record.display) return [];
+		return [
+			{
+				...baseSessionEvent(event.sessionId, "runtime-core", event.timestamp),
+				type: "conversation.context.appended",
+				turnId: event.turnId,
+				contextType: event.record.type,
+				text: contentText(event.record.content),
+			},
+		];
+	}
+
 	if (event.type === "session.observation") {
 		return [
 			mapRuntimeSessionObservationEvent(event.sessionId, event.observation, event.timestamp, {
@@ -213,11 +226,13 @@ export function mapKernelEventToSessionEvents(event: KernelEvent): SessionEvent[
 }
 
 function messageText(message: Message): string {
-	if (typeof message.content === "string") return message.content;
-	return message.content
-		.filter(
-			(part): part is Extract<(typeof message.content)[number], { readonly type: "text" }> => part.type === "text",
-		)
+	return contentText(message.content);
+}
+
+function contentText(content: Message["content"]): string {
+	if (typeof content === "string") return content;
+	return content
+		.filter((part): part is Extract<(typeof content)[number], { readonly type: "text" }> => part.type === "text")
 		.map((part) => part.text)
 		.join("");
 }

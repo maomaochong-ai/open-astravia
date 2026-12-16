@@ -28,14 +28,11 @@ export interface NavBridge {
 	go(delta: number): void;
 	/** 整页重载——帧内 state 一起清掉，客户端路由做不到这件事。 */
 	reload(): void;
+	/** 设计里是不是自己写了状态栏组件（灵动岛画在图里，外壳要让出自己的灵动岛）。 */
+	customStatusBar: boolean;
 	/** 告诉页面它外层被裁成了多大的圆角。 */
 	setRadius(radius: number): void;
-	/**
-	 * 设计里是不是自己写了状态栏组件（灵动岛画在图里，外壳要让出自己的灵动岛）。
-	 * 首条 status-bar-kind 到达前为 false。
-	 */
-	customStatusBar: boolean;
-	/** 告诉页面外壳配置：手机要触摸手势（鼠标当手指用），外壳自带挖孔所以藏掉设计稿的挖孔。 */
+	/** 告诉页面外壳配置：手机要触摸手势，外壳自带灵动岛 / 刘海所以藏掉设计稿状态栏的挖孔。 */
 	configure(config: { touch: boolean; hideCutout: boolean }): void;
 }
 

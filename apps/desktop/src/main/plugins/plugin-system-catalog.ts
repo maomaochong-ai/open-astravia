@@ -6,8 +6,13 @@ import {
 	parsePluginManifest,
 	validatePluginRelativePath,
 } from "@astravia-org/plugin-sdk/manifest";
-import type { InstalledPlugin, PluginLocales, PluginManifest } from "../../preload/api-types/plugins.js";
-import { readPluginLocales, resolvePluginIcon } from "./plugin-package.js";
+import type {
+	InstalledPlugin,
+	InstalledPluginTheme,
+	PluginLocales,
+	PluginManifest,
+} from "../../preload/api-types/plugins.js";
+import { projectPluginDecor, readPluginLocales, readPluginThemes, resolvePluginIcon } from "./plugin-package.js";
 import type { SystemPluginPreferenceStore } from "./plugin-registry-store.js";
 
 interface SystemPluginCatalogLogger {
@@ -26,13 +31,42 @@ export interface SystemPluginCatalogDependencies {
 
 export class SystemPluginCatalog {
 	private cache: InstalledPlugin[] | undefined;
+	private cacheSignature = "";
 	private readonly ids = new Set<string>();
 
 	constructor(private readonly dependencies: SystemPluginCatalogDependencies) {}
 
+	/**
+	 * 系统插件目录的轻量指纹：目录条目与各插件清单的修改时间。
+	 * 开发时重建某个内置插件会直接替换 staging 目录，能力页刷新时应立即看到新增或更新的内置插件，
+	 * 而不是等到应用重启。
+	 */
+	private directorySignature(baseDir: string): string {
+		if (!existsSync(baseDir)) return "";
+		return readdirSync(baseDir)
+			.sort()
+			.map((entry) => {
+				const dir = join(baseDir, entry);
+				try {
+					if (!statSync(dir).isDirectory()) return "";
+					const manifestFile = join(dir, "plugin.json");
+					if (!existsSync(manifestFile)) return "";
+					// 解包后的文件修改时间可能被归档固定为同一值，因此用清单内容与 dist 文件清单做指纹。
+					const manifest = readFileSync(manifestFile, "utf-8");
+					const outputFiles = existsSync(join(dir, "dist")) ? readdirSync(join(dir, "dist")).sort().join(",") : "";
+					return `${entry}:${manifest}:${outputFiles}`;
+				} catch {
+					return "";
+				}
+			})
+			.filter(Boolean)
+			.join("\n---\n");
+	}
+
 	list(force = false): InstalledPlugin[] {
-		if (this.cache && !force) return this.cache;
 		const baseDir = this.dependencies.baseDir();
+		const signature = this.directorySignature(baseDir);
+		if (this.cache && !force && signature === this.cacheSignature) return this.cache;
 		const result: InstalledPlugin[] = [];
 		this.ids.clear();
 		if (existsSync(baseDir)) {
@@ -44,7 +78,7 @@ export class SystemPluginCatalog {
 					const manifestFile = join(dir, "plugin.json");
 					if (!existsSync(manifestFile)) continue;
 					const manifest = parsePluginManifest(JSON.parse(readFileSync(manifestFile, "utf-8")));
-					if (!existsSync(join(dir, manifest.entry))) {
+					if (manifest.entry && !existsSync(join(dir, manifest.entry))) {
 						this.dependencies.logger.warn(`discover: 跳过 ${manifest.id}：staging 缺少入口 (${manifest.entry})`);
 						continue;
 					}
@@ -54,6 +88,7 @@ export class SystemPluginCatalog {
 							manifest,
 							preferences[manifest.id]?.enabled ?? true,
 							readPluginLocales(dir, this.dependencies.logger),
+							readPluginThemes(dir, manifest, this.dependencies.logger),
 							preferences[manifest.id]?.disabledCommands ?? [],
 						),
 					);
@@ -64,6 +99,7 @@ export class SystemPluginCatalog {
 			}
 		}
 		this.cache = result;
+		this.cacheSignature = signature;
 		return result;
 	}
 
@@ -133,6 +169,7 @@ export class SystemPluginCatalog {
 		manifest: PluginManifest,
 		enabled: boolean,
 		locales: PluginLocales,
+		themes: InstalledPluginTheme[],
 		disabledCommands: string[],
 	): InstalledPlugin {
 		if (!isPluginApiCompatible(this.dependencies.hostApiVersion, manifest.pluginApiVersion)) {
@@ -147,8 +184,10 @@ export class SystemPluginCatalog {
 			version: manifest.version,
 			activeVersion: manifest.version,
 			pluginApiVersion: manifest.pluginApiVersion,
-			entryUrl: this.toResourceUrl(manifest.id, manifest.entry, manifest.version),
+			entryUrl: manifest.entry ? this.toResourceUrl(manifest.id, manifest.entry, manifest.version) : undefined,
 			moduleFederation: manifest.moduleFederation,
+			themes,
+			...projectPluginDecor(manifest, (path) => this.toResourceUrl(manifest.id, path, manifest.version)),
 			agent: manifest.agent,
 			cliProviders: manifest.providers?.cli ?? [],
 			serviceProviders: manifest.providers?.services ?? [],

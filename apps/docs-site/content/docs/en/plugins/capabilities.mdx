@@ -18,7 +18,7 @@ The `ctx` passed to `activate(ctx)` is the single outlet for every capability. O
 | Read generation speed and usage | `useGenerationMetrics`, `ctx.conversation.onGenerationMetrics` | `agent.session.metrics` | Numbers are computed by the host from one shared definition; conversation content is not exposed; estimated while streaming |
 | Drive the current conversation | `ctx.conversation.sendPrompt`, `insertText`, `abort` | `agent.session.write` | Never start a turn the user did not ask for |
 | Register tools and hooks | `ctx.agent.registerTool`, `registerHook` | `agent.tools.register` / `agent.hooks.register` plus the matching execute | Use structured schemas and stable errors |
-| Shape system prompts and continuation | `registerSystemPromptProvider`, `registerContinuationProvider` | `agent.systemPrompt.write`, `agent.continuation.register` | A provider is evaluated once per Turn and does not re-run when plugin state changes mid-Turn |
+| Shape system prompts and continuation | `registerSystemPromptProvider`, `registerContinuationProvider` | `agent.systemPrompt.write`, `agent.continuation.register` | A provider is evaluated once per Turn and does not re-run when plugin state changes mid-Turn; with `refresh: "user-input"` it runs again when the user adds input mid-Turn |
 | Run host commands | `ctx.command.run`, `ctx.command.spawn` | `agent.command.run` / `agent.command.spawn` | The manifest must declare `commands`; keep secrets out of arguments |
 | Run a command in a terminal for the user | `useBottomPanel().openTerminal` inside a bottom panel | `terminal.run` | The command is typed into the user's own shell and stays visible; its cwd must be inside the session folder |
 | Capture an offscreen render | `ctx.capture.offscreen` | `capture.offscreen` | `undefined` on older hosts, so check before use |
@@ -29,13 +29,14 @@ The `ctx` passed to `activate(ctx)` is the single outlet for every capability. O
 | Store secrets | `ctx.secrets.*` | `secrets.read` / `secrets.write` | The host's encrypted credential store; never put keys in ordinary storage |
 | Use configured models | `ctx.ai.listModels`, `complete`, `stream`, `chat` | `ai.models.list` / `ai.complete` | Uses the user's credentials; never persist a key yourself |
 | Maintain your own model providers | `ctx.models.replaceOwnedProviders`, `listOwnedProviders` | `models.manage` | Writes are atomic snapshots, so omitting deletes; read back and reconcile first, and note the returned apiKey is masked |
+| Route a user-configured provider through your service | `ctx.models.listGatewayProviders`, `setProviderGateway` | `models.gateway` | Requests pass through the plugin's own local service while the host still injects the key; the user confirms the first time, and calls go direct while the service is not ready |
 | Generate and provide media | `ctx.media.submit`, `registerProvider` | `media.generate` / `media.provider.register` | Track progress and cancellation of long work through `ctx.jobs` |
 | Recognise and provide OCR | `ctx.ocr.recognize`, `registerProvider` | `ai.ocr.recognize` / `ai.ocr.provider.register` | Consuming and providing are separate permissions |
 | Manage CLIs and local services | `ctx.cliProviders.*`, `ctx.services.*` | declared through manifest `providers` | The host owns probing, installation, start and stop, and health checks |
 | Register discoverable actions | `ctx.appActions.register` | `app.actions.register` + `app.actionHandler.execute` | High-impact operations still need confirmation |
 | Provide skills or MCP servers | the `agent` field in `plugin.json` | `agent.skills.control` / `agent.mcp.control` | Re-verify source and permissions on install, enable, and reload |
-| Contribute agents and teams | `agent.agents`, `agent.teams` in `plugin.json` | none | The host lays them down as ordinary profiles; members may cross plugins, but the leader must be this plugin's own |
-| Stage material on the new-session page | `ctx.ui.registerNewSessionContext` | `ui.slot.new-session-context` | Activation may only name this plugin's own agents or abilities, and never sees raw keystrokes |
+| Contribute experts and teams | `agent.agents`, `agent.teams` in `plugin.json` | none | The host lays them down as ordinary profiles; members may cross plugins, but the leader must be this plugin's own |
+| Stage material on the new-session page | `ctx.ui.registerNewSessionContext` | `ui.slot.new-session-context` | Activation may only name this plugin's own experts or abilities, and never sees raw keystrokes |
 | Add localized copy | `ctx.i18n` and package `locales/` | none | Keep keys and `defaultLocale` aligned |
 
 <Callout title="Two fields must be null-checked" type="warn">

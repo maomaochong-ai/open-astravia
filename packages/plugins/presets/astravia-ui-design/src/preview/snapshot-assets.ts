@@ -11,11 +11,14 @@
  * 「按预览需要的分辨率重编码后再内嵌」，同一份图从 MB 级降到几十 KB；顺带存量分享包
  * 不必重新导出也能显示图片。
  */
+import { bytesToBase64 } from "../shared/binary";
 
 /** 重编码后的最长边（设备像素）。手机画框宽 ~430，2 倍图之外再大也看不出来。 */
 const MAX_EDGE = 1024;
 /** 重编码质量。位图缩放后的细节损失远大于这一档压缩带来的损失。 */
 const ENCODE_QUALITY = 0.82;
+/** 并发重编码上限：避免大包一次解码几十张高分辨率位图打爆内存。 */
+const SHRINK_CONCURRENCY = 6;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
 	png: "image/png",
@@ -51,24 +54,18 @@ export function findAssetReferences(html: string): string[] {
 	return [...new Set(html.match(ASSET_REFERENCE) ?? [])];
 }
 
-/**
- * 构建产物路径 → 包内原始文件。
- *
- * 命名模板不写死：从完整名字开始，逐段剥掉结尾的 `-token` / `.token` 再试，第一个
- * 对得上的就是它。`home-banner-wide-B2dEZnNe.png` 先试整名（不中），再试
- * `home-banner-wide.png`（中）——名字自带连字符也不会被剥过头，因为一旦命中就停。
- */
-export function resolveDesignAsset(
-	builtPath: string,
-	designFiles: ReadonlyMap<string, Uint8Array>,
-): Uint8Array | null {
-	const builtName = builtPath.slice(builtPath.lastIndexOf("/") + 1);
-	const extension = extensionOf(builtName);
+function buildNameIndex(designFiles: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
 	const byName = new Map<string, Uint8Array>();
 	for (const [rel, bytes] of designFiles) {
 		const name = rel.slice(rel.lastIndexOf("/") + 1);
 		if (!byName.has(name)) byName.set(name, bytes);
 	}
+	return byName;
+}
+
+function resolveFromIndex(builtPath: string, byName: ReadonlyMap<string, Uint8Array>): Uint8Array | null {
+	const builtName = builtPath.slice(builtPath.lastIndexOf("/") + 1);
+	const extension = extensionOf(builtName);
 	let stem = builtName.slice(0, builtName.length - extension.length - 1);
 	while (stem.length > 0) {
 		const found = byName.get(`${stem}.${extension}`);
@@ -80,17 +77,22 @@ export function resolveDesignAsset(
 	return null;
 }
 
-function base64FromBytes(bytes: Uint8Array): string {
-	let binary = "";
-	const chunk = 0x8000;
-	for (let i = 0; i < bytes.length; i += chunk) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-	}
-	return btoa(binary);
+/**
+ * 构建产物路径 → 包内原始文件。
+ *
+ * 命名模板不写死：从完整名字开始，逐段剥掉结尾的 `-token` / `.token` 再试，第一个
+ * 对得上的就是它。`home-banner-wide-B2dEZnNe.png` 先试整名（不中），再试
+ * `home-banner-wide.png`（中）——名字自带连字符也不会被剥过头，因为一旦命中就停。
+ */
+export function resolveDesignAsset(
+	builtPath: string,
+	designFiles: ReadonlyMap<string, Uint8Array>,
+): Uint8Array | null {
+	return resolveFromIndex(builtPath, buildNameIndex(designFiles));
 }
 
 function dataUrl(mime: string, bytes: Uint8Array): string {
-	return `data:${mime};base64,${base64FromBytes(bytes)}`;
+	return `data:${mime};base64,${bytesToBase64(bytes)}`;
 }
 
 /**
@@ -130,15 +132,34 @@ export async function inlineSnapshotAssets(
 ): Promise<string> {
 	const references = findAssetReferences(html);
 	if (references.length === 0) return html;
-	const inlined = new Map<string, string>();
+	// 只扫一次 designFiles 建名字索引（O(F) 而非 O(R×F)）。
+	const byName = buildNameIndex(designFiles);
+	const resolved: Array<{ reference: string; bytes: Uint8Array; extension: string; mime: string }> = [];
 	for (const reference of references) {
-		const bytes = resolveDesignAsset(reference, designFiles);
+		const bytes = resolveFromIndex(reference, byName);
 		if (!bytes) continue;
 		const extension = extensionOf(reference);
 		const mime = MIME_BY_EXTENSION[extension] ?? "application/octet-stream";
-		inlined.set(reference, RASTER_EXTENSIONS.has(extension) ? await shrinkRaster(bytes, mime) : dataUrl(mime, bytes));
+		resolved.push({ reference, bytes, extension, mime });
 	}
-	if (inlined.size === 0) return html;
+	if (resolved.length === 0) return html;
+
+	const inlined = new Map<string, string>();
+	let cursor = 0;
+	const workers = Math.min(SHRINK_CONCURRENCY, resolved.length);
+	await Promise.all(
+		Array.from({ length: workers }, async () => {
+			while (cursor < resolved.length) {
+				const index = cursor;
+				cursor += 1;
+				const item = resolved[index]!;
+				const encoded = RASTER_EXTENSIONS.has(item.extension)
+					? await shrinkRaster(item.bytes, item.mime)
+					: dataUrl(item.mime, item.bytes);
+				inlined.set(item.reference, encoded);
+			}
+		}),
+	);
 	// replacer 函数：data: URI 里含 `+` `/` 等字符，字符串替换值还会解释 `$&` 之类。
 	return html.replace(ASSET_REFERENCE, (match) => inlined.get(match) ?? match);
 }

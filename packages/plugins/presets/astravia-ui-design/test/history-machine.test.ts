@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { machineLocalPath, machineOf } from "../src/history/machine";
 import { runHistoryCommand } from "../src/history/runner-host";
 
-const REMOTE_DESIGN = "ssh://host-1/home/dev/codespace/system-specs.astravia-design";
-const LOCAL_DESIGN = "/Users/me/codespace/system-specs.astravia-design";
+const REMOTE_DESIGN = "ssh://host-1/home/dev/codespace/system-specs.astd";
+const LOCAL_DESIGN = "/Users/me/codespace/system-specs.astd";
 
 interface RunCall {
 	readonly args: readonly string[];
@@ -35,7 +35,7 @@ describe("路径归属", () => {
 	});
 
 	it("交给那台机器上的进程时去掉归属前缀", () => {
-		expect(machineLocalPath(REMOTE_DESIGN)).toBe("/home/dev/codespace/system-specs.astravia-design");
+		expect(machineLocalPath(REMOTE_DESIGN)).toBe("/home/dev/codespace/system-specs.astd");
 		expect(machineLocalPath(LOCAL_DESIGN)).toBe(LOCAL_DESIGN);
 	});
 });
@@ -64,7 +64,7 @@ describe("历史命令跟着设计稿走", () => {
 		const request = calls.map((call) => call.args[1]).find((arg) => arg?.startsWith("{"));
 		expect(JSON.parse(request ?? "{}")).toMatchObject({
 			cmd: "commit",
-			dir: "/home/dev/codespace/system-specs.astravia-design",
+			dir: "/home/dev/codespace/system-specs.astd",
 		});
 		expect(request).not.toContain("ssh://");
 	});

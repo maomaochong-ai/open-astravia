@@ -22,7 +22,7 @@ export interface ActiveNewSessionContext {
 
 export interface ResolveNewSessionContextsInput {
 	readonly contributions: readonly RegisteredNewSessionContext[];
-	/** 当前选中的智能体档案；选的是团队或什么都没选时为 undefined。 */
+	/** 当前选中的专家档案；选的是团队或什么都没选时为 undefined。 */
 	readonly targetAgent?: AgentProfile;
 	readonly targetTeam?: TeamDefinition;
 	/** 解析团队成员用：档案 id → 档案。 */
@@ -69,7 +69,7 @@ function matchTarget(
 	if (input.targetAgent) {
 		const parsed = parsePluginBlueprintId(input.targetAgent.blueprintId);
 		if (!parsed || parsed.pluginId !== contribution.pluginId) return undefined;
-		// agents 省略表示「本插件的任意智能体」。
+		// agents 省略表示「本插件的任意专家」。
 		if (agents && !agents.includes(parsed.agentId)) return undefined;
 		return parsed.agentId;
 	}

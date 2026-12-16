@@ -27,9 +27,17 @@ const AUTH =
 /** 限流：请求太密，等一会儿就好。 */
 const RATE_LIMIT = /\b429\b|rate.?limit|too many requests|overloaded|请求过于频繁/i;
 
-/** 服务端故障：网关或上游 5xx。 */
+/** 服务端故障：网关或上游 5xx。状态码后面紧跟毫秒/像素/个数时是在说别的（如 “after 500 ms”），不算 5xx。 */
 const SERVER =
-	/\b5\d{2}\b|service.?unavailable|server error|internal error|bad gateway|upstream.?connect|gateway.?timeout|no capacity available|model.?capacity.?exhausted|no available accounts?|no accounts? available|account.?pool/i;
+	/\b5\d{2}\b(?!\s*(?:ms|毫秒|px|个|次|条|字))|service.?unavailable|server error|internal error|bad gateway|upstream.?connect|gateway.?timeout|no capacity available|model.?capacity.?exhausted|no available accounts?|no accounts? available|account.?pool/i;
+
+/**
+ * 本地拿不到网络的明确记号：与 5xx 无关，但错误串里常同时出现一个端口号或重试间隔
+ * （`connect ECONNREFUSED 127.0.0.1:5000`、`fetch failed after 500 ms`）。先于 server
+ * 判定，本地错误就不会被那个数字误报成「服务故障」。
+ */
+const LOCAL_IO =
+	/\bECONNREFUSED\b|\bECONNRESET\b|\bETIMEDOUT\b|\bENOTFOUND\b|\bEAI_AGAIN\b|\bEPIPE\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|socket hang up|connection.?(refused|reset|closed)|fetch failed|\bterminated\b/i;
 
 /** 本地网络够不着服务：连不上、断流、超时。 */
 const NETWORK =
@@ -71,6 +79,7 @@ export function classifyChatError(text: string, code?: string): ChatErrorKind {
 	if (QUOTA.test(text)) return "quota";
 	if (AUTH.test(text)) return "auth";
 	if (RATE_LIMIT.test(text)) return "rate_limit";
+	if (LOCAL_IO.test(text)) return "network";
 	if (SERVER.test(text)) return "server";
 	if (NETWORK.test(text)) return "network";
 	return "unknown";

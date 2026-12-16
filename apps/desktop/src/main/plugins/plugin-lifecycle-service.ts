@@ -29,6 +29,8 @@ export interface PluginLifecycleDependencies {
 	stopCliProviders(id: string): void;
 	stopServices(id: string): void;
 	destroyOffscreenSessions(id: string): void;
+	/** Drops the provider gateways the plugin set up, so a later plugin with the same id starts from nothing. */
+	removeProviderGateways(id: string): void;
 	hardRevokeAgentHandlers(
 		id: string,
 		reason: string,
@@ -87,6 +89,7 @@ export class PluginLifecycleService {
 		this.dependencies.hardRevokeAgentHandlers(id, "Plugin was uninstalled");
 		this.stopPluginResources(id, true);
 		this.dependencies.uninstall(id);
+		this.dependencies.removeProviderGateways(id);
 		this.actionService.clear(id);
 		this.dependencies.refreshRuntime();
 		if (plugin) this.recordPluginEvent(plugin, "uninstalled");

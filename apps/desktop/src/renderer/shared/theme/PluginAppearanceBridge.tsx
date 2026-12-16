@@ -1,0 +1,92 @@
+import type { InstalledPlugin } from "@preload/api";
+import { resolvePluginText } from "@astravia-org/plugin-sdk";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useEffect } from "react";
+import { languageAtom, pluginDecorAtom, themeNameAtom } from "../store/atoms";
+import { applyStoredTheme, THEME_STORAGE_KEY } from "./apply";
+import { type PluginDecor, pluginDecorId } from "./plugin-decor";
+import { DEFAULT_THEME_ID, resolveThemeId } from "./themes";
+import { type PluginTheme, pluginThemeId, setPluginThemes, syncPluginThemeCache } from "./themes/plugin-themes";
+
+interface PluginAppearance extends PluginDecor {
+	themes: PluginTheme[];
+}
+
+function collectPluginAppearance(plugins: readonly InstalledPlugin[], locale: string): PluginAppearance {
+	const packs = plugins
+		.filter((plugin) => plugin.enabled)
+		.map((plugin) => {
+			const text = (raw: string) => resolvePluginText(raw, plugin.locales, locale, plugin.defaultLocale);
+			const localized = <Item extends { label: string }>(item: Item) => ({
+				...item,
+				label: text(item.label),
+				pluginName: text(plugin.name),
+			});
+			return {
+				themes: (plugin.themes ?? []).map((theme) => ({
+					...localized(theme),
+					id: pluginThemeId(plugin.id, theme.id),
+				})),
+				backgrounds: (plugin.backgrounds ?? []).map((background) => ({
+					...localized(background),
+					id: pluginDecorId(plugin.id, background.id),
+				})),
+				ornaments: (plugin.ornaments ?? []).map((ornament) => ({
+					...localized(ornament),
+					id: pluginDecorId(plugin.id, ornament.id),
+				})),
+			};
+		});
+	return {
+		themes: packs.flatMap((pack) => pack.themes),
+		backgrounds: packs.flatMap((pack) => pack.backgrounds),
+		ornaments: packs.flatMap((pack) => pack.ornaments),
+	};
+}
+
+/**
+ * 把已启用插件携带的主题、背景与装饰件交给外观设置和各个页面，并跟上插件的启用、停用、
+ * 更新与卸载。
+ *
+ * 它们是清单里的静态数据，所以直接从插件列表取，不经过插件激活：插件代码加载失败时
+ * 它带的外观照样能用。
+ */
+export function PluginAppearanceBridge(): null {
+	const locale = useAtomValue(languageAtom);
+	const setThemeName = useSetAtom(themeNameAtom);
+	const setDecor = useSetAtom(pluginDecorAtom);
+
+	useEffect(() => {
+		let latestRequest = 0;
+		let disposed = false;
+		const refresh = async (): Promise<void> => {
+			const request = ++latestRequest;
+			let plugins: InstalledPlugin[];
+			try {
+				plugins = await window.astravia.plugins.list();
+			} catch (error) {
+				console.error("[plugin-appearance] failed to list plugins", error);
+				// 不能一直停在「还没加载」：选了插件背景的页面会始终空着。
+				if (!disposed) setDecor((current) => current ?? { backgrounds: [], ornaments: [] });
+				return;
+			}
+			if (disposed || request !== latestRequest) return;
+			const { themes, backgrounds, ornaments } = collectPluginAppearance(plugins, locale);
+			setDecor({ backgrounds, ornaments });
+			setPluginThemes(themes);
+			const selectedId = localStorage.getItem(THEME_STORAGE_KEY) ?? DEFAULT_THEME_ID;
+			if (syncPluginThemeCache(selectedId)) applyStoredTheme();
+			setThemeName(resolveThemeId(selectedId));
+		};
+		void refresh();
+		const unsubscribe = window.astravia.plugins.onPluginsChanged((event) => {
+			if (event?.reload !== false) void refresh();
+		});
+		return () => {
+			disposed = true;
+			unsubscribe();
+		};
+	}, [locale, setDecor, setThemeName]);
+
+	return null;
+}

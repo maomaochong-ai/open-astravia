@@ -151,7 +151,14 @@ export function GitPanel(): JSX.Element {
 			{state.kind === "loading" && <div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.loading")}</div>}
 			{state.kind === "no-cwd" && <div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.noCwd")}</div>}
 			{state.kind === "error" && <div className="px-3 py-4 text-[12px] text-rose-500">{state.message}</div>}
-			{state.kind === "not-repo" && <InitRepoCta onInit={handleInit} />}
+			{state.kind === "not-repo" &&
+				// 不是仓库也仍然可以审阅本轮改动（文件快照来源）。有审阅就先给审阅，
+				// 否则只给「初始化仓库」——两者不能互相顶掉，否则要么看不到改动，要么没有入口建仓库。
+				(review ? (
+					<TurnReviewView review={review} focusPath={reviewFocus} onFocusPath={setReviewFocus} />
+				) : (
+					<InitRepoCta onInit={handleInit} />
+				))}
 			{state.kind === "no-git" && <NoGitCta onRecheck={load} />}
 			{state.kind === "ready" &&
 				(activeView === "graph" ? (

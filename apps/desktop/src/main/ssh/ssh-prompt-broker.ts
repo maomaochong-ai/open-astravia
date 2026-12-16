@@ -58,6 +58,13 @@ export function askSshPromptInRenderer(request: SshPromptUserRequest): Promise<S
 	});
 }
 
+/** 退出时立即拒绝所有挂起的口令/指纹提示，避免在途 SSH 进程继续挂满 3 分钟超时。 */
+export function cancelAllSshPrompts(): void {
+	for (const entry of [...pending.values()]) {
+		entry.resolve({ ok: false });
+	}
+}
+
 function ensureRegistered(): void {
 	if (registered) return;
 	registered = true;

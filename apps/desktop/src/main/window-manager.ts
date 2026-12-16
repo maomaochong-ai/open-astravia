@@ -3,6 +3,7 @@ import { app, BrowserWindow, nativeTheme } from "electron";
 import { isSpeechInputBuildEnabled } from "../shared/feature-flags.js";
 import { getWindowIconOverride } from "./app-icon/app-icon-service.js";
 import { setAppMonitorWindowVisible } from "./app-monitor/app-monitor-service.js";
+import { getLanguageState } from "./i18n/index.js";
 import { type RendererConsoleLevel, shouldPersistRendererConsoleMessage } from "./logger/renderer-console-policy.js";
 import { getAppLogger } from "./logger.js";
 import { isAppSelfNavigation } from "./main-window-navigation.js";
@@ -30,9 +31,15 @@ export const iconPath: Record<string, string> = {
 // 彩色 PNG logo：用作原生拖拽图标、引导页这类需要位图的地方。
 export const appIconPngPath = join(buildDir, "icon.png");
 
-// 托盘图标直接用应用默认图标（`icon.icns` / `icon.ico` / `icon.png`）。
-// 不再备一套单色模板图：那套资源已经下线，路径留着只会让托盘拿到空图、创建失败。
-export const trayIconPath = iconPath;
+// 托盘图标：macOS 用模板图（文件名以 Template 结尾，同目录 @2x 自动加载），系随菜单栏深浅反色；
+// Windows 按任务栏深浅二选一，Linux 按面板深浅二选一。
+export const trayIconPaths = {
+	macTemplate: join(buildDir, "tray", "mac", "trayTemplate.png"),
+	winLightTaskbar: join(buildDir, "tray", "win", "tray-light-taskbar.ico"),
+	winDarkTaskbar: join(buildDir, "tray", "win", "tray-dark-taskbar.ico"),
+	linuxLightPanel: join(buildDir, "tray", "linux", "tray-light-panel.png"),
+	linuxDarkPanel: join(buildDir, "tray", "linux", "tray-dark-panel.png"),
+};
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -49,6 +56,7 @@ export function createWindow(): BrowserWindow {
 	const rendererLog = getAppLogger("renderer", "render");
 	const preloadPath = join(resDir, "preload/index.js");
 	const rendererPath = join(resDir, "renderer/index.html");
+	const { language: initialLanguage, preference: initialLanguagePreference } = getLanguageState();
 	windowLog.info("create", {
 		devServerUrl,
 		iconPath: iconPath[process.platform],
@@ -81,6 +89,10 @@ export function createWindow(): BrowserWindow {
 			contextIsolation: true,
 			nodeIntegration: false,
 			preload: preloadPath,
+			additionalArguments: [
+				`--astravia-lang=${initialLanguage}`,
+				`--astravia-lang-pref=${initialLanguagePreference}`,
+			],
 			// 会话级内置浏览器用 <webview> 标签渲染预览页面。
 			webviewTag: true,
 		},

@@ -18,6 +18,7 @@ import type {
 import { DEFAULT_PERSONA_ID, PERSONAS } from "@astravia/coding-agent/profile";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
+	CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ,
 	CODING_AGENT_BACKGROUND_TASKS_OBSERVATION,
 	CODING_AGENT_BACKGROUND_TASKS_READ,
 	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
@@ -33,7 +34,7 @@ import {
 	CODING_AGENT_TODO_READ,
 	isCodingAgentPermissionMode,
 } from "@astravia/coding-agent/session-extensions";
-import type { SessionEvent, SessionExecutionMode, SettingsPatch } from "@astravia/runtime-core";
+import type { RuntimeHost, SessionEvent, SessionExecutionMode, SettingsPatch } from "@astravia/runtime-core";
 import { sessionExtensionObservation } from "@astravia/runtime-core/session-extensions";
 import { assertProjectSupportsExecutionMode, isUnavailableModel } from "@astravia/runtime-desktop";
 import { isMcpJsonValue, type McpJsonObject } from "@astravia/runtime-mcp";
@@ -53,7 +54,10 @@ import { createToolCallDeltaCoalescer } from "../conversations/coalesce-tool-cal
 import { onConversationListChanged } from "../conversations/conversation-list-events.js";
 import { getDesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
-import { createDesktopSessionCommands } from "../conversations/desktop-session-commands.js";
+import {
+	createDesktopSessionCommands,
+	type DesktopSessionCommands,
+} from "../conversations/desktop-session-commands.js";
 import { desktopSessionSearch } from "../conversations/desktop-session-search.js";
 import {
 	collectRunningInteractiveSessionIds,
@@ -61,6 +65,8 @@ import {
 	reconcileIdleInteractiveSessions,
 } from "../conversations/idle-session-residency.js";
 import { startLoopLagProbe, tagLoopPhase } from "../conversations/main-loop-lag-probe";
+import { createLagProfiler } from "../conversations/main-loop-lag-profiler";
+import { createLoopLagReporter } from "../conversations/main-loop-lag-reporter";
 import { getDesktopMcpElicitationBroker } from "../conversations/mcp-elicitation-broker.js";
 import { PendingInteractions } from "../conversations/pending-interactions.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
@@ -173,10 +179,12 @@ const CHANNELS = {
 	SESSIONS_CHANGED: "astravia:session:sessions-changed",
 	PROMPT: "astravia:session:prompt",
 	CONTINUE: "astravia:session:continue",
+	RETRY: "astravia:session:retry",
 	ABORT: "astravia:session:abort",
 	QUEUE_STATE: "astravia:session:queue-state",
 	QUEUE_CONTEXT_COMPACTION: "astravia:session:queue-context-compaction",
 	QUEUE_REMOVE: "astravia:session:queue-remove",
+	QUEUE_RECALL: "astravia:session:queue-recall",
 	QUEUE_REORDER: "astravia:session:queue-reorder",
 	QUEUE_SEND_NOW: "astravia:session:queue-send-now",
 	QUEUE_GUIDE: "astravia:session:queue-guide",
@@ -252,6 +260,7 @@ const CHANNELS = {
 	SANDBOX_GRANTS_REVOKE_ALL: "astravia:session:sandbox-grants-revoke-all",
 	BACKGROUND_TASKS_CLEAR_FINISHED: "astravia:session:background-tasks-clear-finished",
 	BACKGROUND_TASKS_KILL: "astravia:session:background-tasks-kill",
+	BACKGROUND_TASKS_READ_OUTPUT: "astravia:session:background-tasks-read-output",
 	SUBAGENT_INTERRUPT: "astravia:session:subagent-interrupt",
 	LIST_RUNNING: "astravia:session:list-running",
 	/** 有会话在跑的项目 cwd 列表；会话路径无法反推项目，见处理器上的说明。 */
@@ -287,6 +296,11 @@ const CHANNELS = {
  */
 const VIEWER_DEBOUNCE_MS = 200;
 const VIEWER_MIN_INTERVAL_MS = 400;
+
+/**
+ * 成片阻塞时抓一段 CPU 采样。窗口要盖住至少两次阻塞，否则采到的全是「等下一次定时器」的空转。
+ */
+const LOOP_LAG_PROFILE_WINDOW_MS = 3_000;
 
 /** 向所有存活窗口（含独立的快捷面板窗口）广播一个事件。 */
 function broadcastToAllWindows(channel: string, payload: unknown): void {
@@ -427,24 +441,78 @@ function assertMcpAppSender(sender: WebContents, expected: WebContents): void {
 	if (sender !== expected || sender.isDestroyed()) throw new Error("Untrusted MCP App IPC sender");
 }
 
-export function registerSessionIpc(webContents: WebContents): () => void {
+export function registerSessionIpc(webContents: WebContents): { warmRuntime: () => void; teardown: () => void } {
 	const resolveDefaultExecutionMode = async (): Promise<SessionExecutionMode> => {
 		const config = await readDesktopConfig();
 		return config.defaultExecutionMode;
 	};
 
-	const runtime = getSharedRuntime();
-	const goalController = new DesktopGoalController(runtime);
-	const sessionCommands = createDesktopSessionCommands({
-		runtime,
-		onSessionsDeleted: (isDeleted) => {
-			notifyAutomationSessionsDeleted(isDeleted);
-			forgetDeletedSessionAttention(isDeleted);
-		},
-		forgetAnnotations: forgetMessageAnnotations,
-	});
+	const handleSessionsDeleted = (isDeleted: (sessionPath: string) => boolean): void => {
+		notifyAutomationSessionsDeleted(isDeleted);
+		forgetDeletedSessionAttention(isDeleted);
+	};
+	let disposed = false;
+	let runtimeInstance: RuntimeHost | undefined;
+	let unsubscribeRunning: (() => void) | undefined;
+	let goalControllerInstance: DesktopGoalController | undefined;
+	let sessionCommandsInstance: DesktopSessionCommands | undefined;
+	let conversationServiceInstance: ReturnType<typeof getDesktopConversationService> | undefined;
+
+	const broadcastRunningChanged = (payload: {
+		sessionPath: string;
+		running: boolean;
+		sessionId?: string;
+		reason?: "agent_end" | "aborted" | "error";
+	}) => {
+		// 主窗口（订阅方）原样投递，保持既有行为。
+		if (!webContents.isDestroyed()) {
+			webContents.send(CHANNELS.RUNNING_CHANGED, payload);
+		}
+		// 并行广播给其它窗口（如独立的快捷面板窗口），让它们也能跟随运行态。
+		for (const win of BrowserWindow.getAllWindows()) {
+			if (win.isDestroyed()) continue;
+			const wc = win.webContents;
+			if (wc === webContents || wc.isDestroyed()) continue;
+			wc.send(CHANNELS.RUNNING_CHANGED, payload);
+		}
+	};
+
+	const getRuntime = (): RuntimeHost => {
+		if (!runtimeInstance) {
+			runtimeInstance = getSharedRuntime();
+			if (!disposed) {
+				unsubscribeRunning = runtimeInstance.onRunningChanged((sessionPath, running, sessionId, reason) => {
+					broadcastRunningChanged({ sessionPath, running, sessionId, reason });
+					if (!sessionId || !interactiveResidency.has(sessionId)) return;
+					interactiveResidency.touch(sessionId);
+					if (!running) scheduleIdleInteractiveSessionReconcile();
+				});
+			}
+		}
+		return runtimeInstance;
+	};
+
+	const getGoalController = (): DesktopGoalController => {
+		goalControllerInstance ??= new DesktopGoalController(getRuntime());
+		return goalControllerInstance;
+	};
+
+	const getSessionCommands = (): DesktopSessionCommands => {
+		sessionCommandsInstance ??= createDesktopSessionCommands({
+			runtime: getRuntime(),
+			onSessionsDeleted: handleSessionsDeleted,
+			forgetAnnotations: forgetMessageAnnotations,
+		});
+		return sessionCommandsInstance;
+	};
+
+	const getConversationService = () => {
+		getRuntime();
+		conversationServiceInstance ??= getDesktopConversationService();
+		return conversationServiceInstance;
+	};
+
 	const pluginRuntimeSource = getDesktopCodingAgentPluginRuntimeSource();
-	const conversationService = getDesktopConversationService();
 	const questionBroker = getDesktopUserQuestionBroker();
 	const mcpElicitationBroker = getDesktopMcpElicitationBroker();
 	const mcpTaskRegistry = getDesktopMcpTaskRegistry();
@@ -456,10 +524,34 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 * 主线程阻塞探针：活跃会话把应用卡住时，仅凭用户描述无法定位是哪一段同步工作。
 	 * 这里每 100 ms 醒一次，醒来晚了 300 ms 以上就记一条带标签的日志——用户把日志发回来，
 	 * 我们就能知道是「读历史」「写配置」还是别的阶段占住了主线程。
+	 *
+	 * 日志按 10 s 窗口聚合：会话流式输出时阻塞每 1–2 s 一次，逐条写会让日志被上千行
+	 * 「main loop blocked」淹没（实测占主日志六成），反而读不出哪一段最糟。
+	 * 成片阻塞时再抓一段 CPU 采样——大量阻塞没有标签，只有采样能指出真正的热点。
 	 */
+	const lagProfiler = createLagProfiler();
+	const loopLagReporter = createLoopLagReporter({
+		onWindow: (summary) => {
+			sessionLog.warn("main loop blocked", summary);
+		},
+	});
 	const loopLagProbe = startLoopLagProbe({
 		onLag: (lagMs, tag) => {
-			sessionLog.warn("main loop blocked", { lagMs: Math.round(lagMs), ...(tag ? { phase: tag } : {}) });
+			loopLagReporter.record(lagMs, tag);
+		},
+		onStorm: (storm) => {
+			void lagProfiler.capture(LOOP_LAG_PROFILE_WINDOW_MS).then((digest) => {
+				if (!digest || digest.hot.length === 0) return;
+				sessionLog.warn("main loop profile", {
+					maxLagMs: Math.round(storm.maxMs),
+					windowMs: digest.windowMs,
+					samples: digest.samples,
+					hot: digest.hot.map(
+						(frame) =>
+							`${Math.round(frame.share * 100)}% ${frame.frame}${frame.trace ? ` ← ${frame.trace}` : ""}`,
+					),
+				});
+			});
 		},
 	});
 	const unsubscribeConversationListChanged = onConversationListChanged((event) => {
@@ -489,7 +581,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	/**
 	 * 交互式 session 的常驻通知订阅（独立于渲染端视图订阅，不随
 	 * 切换 session 销毁）。只有经本 IPC CHANNELS.CREATE 创建的 session 才会挂，
-	 * 故天然只覆盖交互式 session（批量/定时任务直接调 runtime.createSession）。
+	 * 故天然只覆盖交互式 session（批量/定时任务直接调 getRuntime().createSession）。
 	 */
 	const notificationSubs = new Map<string, () => void>();
 
@@ -497,10 +589,10 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const attachNotificationSub = (sessionId: string, cwd: string): void => {
 		if (notificationSubs.has(sessionId)) return;
 		const notificationController = new SessionTurnNotificationController();
-		const unsubscribe = runtime.subscribe(sessionId, (ev: SessionEvent) => {
+		const unsubscribe = getRuntime().subscribe(sessionId, (ev: SessionEvent) => {
 			petPresentationController.handleSessionEvent(ev);
 			const outcome = notificationController.handle(ev);
-			const sessionPath = outcome ? runtime.getSessionPath(sessionId) : undefined;
+			const sessionPath = outcome ? getRuntime().getSessionPath(sessionId) : undefined;
 			if (outcome && sessionPath) {
 				void notify({
 					type: "agent-turn-complete",
@@ -533,15 +625,15 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	};
 
 	const disposeInteractiveSession = async (sessionId: string): Promise<void> => {
-		await runtime.disposeSession(sessionId);
+		await getRuntime().disposeSession(sessionId);
 		forgetInteractiveSession(sessionId);
 	};
 
 	const scheduleIdleInteractiveSessionReconcile = (): void => {
 		const runningIds = collectRunningInteractiveSessionIds(
 			interactiveResidency.trackedIds(),
-			(sessionId) => runtime.getSessionPath(sessionId),
-			runtime.getRunningSessionPaths(),
+			(sessionId) => getRuntime().getSessionPath(sessionId),
+			getRuntime().getRunningSessionPaths(),
 		);
 		void reconcileIdleInteractiveSessions({
 			tracker: interactiveResidency,
@@ -563,7 +655,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	): Promise<CodingAgentQuestionResult> => {
 		if (webContents.isDestroyed()) return Promise.resolve(CANCELLED_QUESTION);
 		return new Promise<CodingAgentQuestionResult>((resolve) => {
-			const sessionPath = runtime.getSessionPath(request.sessionId);
+			const sessionPath = getRuntime().getSessionPath(request.sessionId);
 			const waitingKey = `question:${request.requestId}`;
 			const finish = (result: CodingAgentQuestionResult): void => {
 				questionMap.delete(request.requestId);
@@ -619,14 +711,14 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				"notice.waiting.planReview",
 			);
 			webContents.send(CHANNELS.PLAN_REVIEW_REQUEST, request);
-			const sessionPath = runtime.getSessionPath(request.sessionId);
+			const sessionPath = getRuntime().getSessionPath(request.sessionId);
 			const cwd = sessionCwdMap.get(request.sessionId);
 			if (sessionPath) setPendingQuestion(sessionPath, `plan-review:${request.requestId}`, true);
 			if (sessionPath && cwd) void notify({ type: "agent-question-pending", sessionPath, cwd });
 		},
 		resolved: (event) => {
 			petPresentationController.endWaiting(event.sessionId, `plan-review:${event.requestId}`);
-			const sessionPath = runtime.getSessionPath(event.sessionId);
+			const sessionPath = getRuntime().getSessionPath(event.sessionId);
 			if (sessionPath) setPendingQuestion(sessionPath, `plan-review:${event.requestId}`, false);
 			if (!webContents.isDestroyed()) webContents.send(CHANNELS.PLAN_REVIEW_RESOLVED, event);
 		},
@@ -651,7 +743,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			mcpElicitationMap.set(request.requestId, finish);
 			petPresentationController.beginWaiting(request.sessionId, waitingKey, "notice.waiting.mcp");
 			webContents.send(CHANNELS.MCP_ELICITATION_REQUEST, request);
-			const sessionPath = runtime.getSessionPath(request.sessionId);
+			const sessionPath = getRuntime().getSessionPath(request.sessionId);
 			// MCP 询问也算「等你处理」：命令面板的「进行中」与 Dock 徽标看同一份集合。
 			if (sessionPath) setPendingQuestion(sessionPath, waitingKey, true);
 			const cwd = sessionCwdMap.get(request.sessionId);
@@ -660,7 +752,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	});
 	const unregisterMcpElicitationResolved = mcpElicitationBroker.onResolved((event) => {
 		if (!webContents.isDestroyed()) webContents.send(CHANNELS.MCP_ELICITATION_RESOLVED, event);
-		const sessionPath = runtime.getSessionPath(event.sessionId);
+		const sessionPath = getRuntime().getSessionPath(event.sessionId);
 		if (sessionPath) setPendingQuestion(sessionPath, `mcp-elicitation:${event.requestId}`, false);
 	});
 	const unregisterMcpTasksChanged = mcpTaskRegistry.onChanged((event) => {
@@ -689,7 +781,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			sandboxGrantMap.set(request.requestId, finish);
 			petPresentationController.beginWaiting(request.sessionId, waitingKey, "notice.waiting.permission");
 			webContents.send(CHANNELS.SANDBOX_GRANT_REQUEST, request);
-			const sessionPath = runtime.getSessionPath(request.sessionId);
+			const sessionPath = getRuntime().getSessionPath(request.sessionId);
 			const cwd = sessionCwdMap.get(request.sessionId);
 			if (sessionPath && cwd) void notify({ type: "agent-question-pending", sessionPath, cwd });
 		});
@@ -1013,7 +1105,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			assertSessionKind(kind);
 			assertExecutionMode(config?.executionMode);
 			const traceContext = parseSessionTraceContext(rawTraceContext);
-			const result = await conversationService.createSession(config, kind, "interactive", traceContext);
+			const result = await getConversationService().createSession(config, kind, "interactive", traceContext);
 			const effectiveCwd = result.cwd;
 			interactiveResidency.touch(result.sessionId);
 			if (effectiveCwd) {
@@ -1068,12 +1160,17 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			sessionId,
 			...summarizeAgentPluginRuntimeConfig(pluginAgentContributionService.buildRuntimeConfig()),
 		});
-		return conversationService.promptInteractiveSession(sessionId, req, sessionCwdMap.get(sessionId));
+		return getConversationService().promptInteractiveSession(sessionId, req, sessionCwdMap.get(sessionId));
 	});
 
 	ipcMain.handle(CHANNELS.CONTINUE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		await runtime.continue(sessionId);
+		await getRuntime().continue(sessionId);
+	});
+
+	ipcMain.handle(CHANNELS.RETRY, async (_event, sessionId: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		await getRuntime().retry(sessionId);
 	});
 
 	// 停不下来比停得慢严重得多：这两个调用都可能跨进程/跨网络（SSH 会话上的扩展调用
@@ -1085,7 +1182,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// spawned. Subagents and background commands outlive the turn by design, so
 		// cancelling the turn alone would leave workflows running behind the button.
 		const settled = await settleWithin(
-			Promise.allSettled([runtime.abort(sessionId), stopSessionBackgroundWork(runtime, sessionId)]),
+			Promise.allSettled([getRuntime().abort(sessionId), stopSessionBackgroundWork(getRuntime(), sessionId)]),
 			ABORT_REPLY_DEADLINE_MS,
 		);
 		if (!settled) sessionLog.warn(`abort for ${sessionId} still running after ${ABORT_REPLY_DEADLINE_MS}ms`);
@@ -1094,60 +1191,65 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	// 输入队列管理：薄桥接，能力全部在 RuntimeHost。
 	ipcMain.handle(CHANNELS.QUEUE_STATE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.getQueueState(sessionId);
+		return getRuntime().getQueueState(sessionId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_CONTEXT_COMPACTION, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.queueSessionContextCompaction(sessionId);
+		return getRuntime().queueSessionContextCompaction(sessionId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_REMOVE, async (_event, sessionId: unknown, itemId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(itemId, "itemId");
-		return runtime.removeQueuedMessage(sessionId, itemId);
+		return getRuntime().removeQueuedMessage(sessionId, itemId);
+	});
+	ipcMain.handle(CHANNELS.QUEUE_RECALL, async (_event, sessionId: unknown, itemId: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		assertNonEmptyString(itemId, "itemId");
+		return getRuntime().recallQueuedMessage(sessionId, itemId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_REORDER, async (_event, sessionId: unknown, itemIds: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		if (!Array.isArray(itemIds) || itemIds.some((id) => typeof id !== "string" || id.length === 0)) {
 			throw new Error("itemIds must be a non-empty-string array");
 		}
-		runtime.reorderQueuedMessages(sessionId, itemIds as string[]);
+		getRuntime().reorderQueuedMessages(sessionId, itemIds as string[]);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_SEND_NOW, async (_event, sessionId: unknown, itemId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(itemId, "itemId");
-		return runtime.sendQueuedMessageNow(sessionId, itemId);
+		return getRuntime().sendQueuedMessageNow(sessionId, itemId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_GUIDE, async (_event, sessionId: unknown, itemId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(itemId, "itemId");
-		return runtime.guideQueuedMessage(sessionId, itemId);
+		return getRuntime().guideQueuedMessage(sessionId, itemId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_RESUME, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		await runtime.resumeQueue(sessionId);
+		await getRuntime().resumeQueue(sessionId);
 	});
 	ipcMain.handle(CHANNELS.QUEUE_CLEAR, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		runtime.clearQueue(sessionId);
+		getRuntime().clearQueue(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.CLEAR_TODOS, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.invokeSessionExtension(sessionId, CODING_AGENT_TODO_CLEAR, undefined);
+		return getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_TODO_CLEAR, undefined);
 	});
 
 	ipcMain.handle(CHANNELS.UPDATE_SETTINGS, async (_event, sessionId: unknown, partialSettings: SettingsPatch) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		await runtime.updateSettings(sessionId, partialSettings);
+		await getRuntime().updateSettings(sessionId, partialSettings);
 	});
 	ipcMain.handle(CHANNELS.SET_EXECUTION_MODE, async (_event, sessionId: unknown, mode: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertExecutionMode(mode);
-		const sessionPath = runtime.getSessionPath(sessionId);
+		const sessionPath = getRuntime().getSessionPath(sessionId);
 		const sessionCwd = sessionPath ? await readSessionCwdFromHeader(sessionPath) : undefined;
 		assertProjectSupportsExecutionMode(sessionCwd, mode as SessionExecutionMode);
 		await assertSandboxAvailableForMode(mode as SessionExecutionMode, resolveDefaultExecutionMode);
-		await runtime.setExecutionMode(sessionId, mode as SessionExecutionMode);
+		await getRuntime().setExecutionMode(sessionId, mode as SessionExecutionMode);
 	});
 
 	ipcMain.handle(CHANNELS.SET_GLOBAL_EXECUTION_MODE, async (_event, mode: unknown) => {
@@ -1174,7 +1276,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.SET_GLOBAL_THINKING, (_event, level: unknown) => {
 		assertNonEmptyString(level, "level");
 		// Broadcast to all open sessions
-		runtime.updateGlobalThinkingLevel(level as any);
+		getRuntime().updateGlobalThinkingLevel(level as any);
 		// Persist to settings.json
 		updateSettings((settings) => {
 			settings.defaultThinkingLevel = level;
@@ -1232,8 +1334,8 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 
 	ipcMain.handle(CHANNELS.GET_STATE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		const state = runtime.getState(sessionId);
-		const productState = runtime.invokeSessionExtensionSync(
+		const state = getRuntime().getState(sessionId);
+		const productState = getRuntime().invokeSessionExtensionSync(
 			sessionId,
 			CODING_AGENT_SESSION_PROFILE_STATE_READ,
 			undefined,
@@ -1250,61 +1352,61 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.GET_MESSAGES, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		loopLagProbe.tag("session-get-messages");
-		return runtime.getMessages(sessionId);
+		return getRuntime().getMessages(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.GET_FULL_HISTORY, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		// 完整历史可能触发整份解析 + 投影，是长会话切卡的常见同步阻塞点。
 		loopLagProbe.tag("session-get-full-history");
-		return runtime.getFullHistory(sessionId);
+		return getRuntime().getFullHistory(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.GET_HISTORY_SINCE, async (_event, sessionId: unknown, cursor: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		loopLagProbe.tag("session-get-history-since");
-		return historyDelta(runtime.getFullHistory(sessionId), parseHistoryCursor(cursor));
+		return historyDelta(getRuntime().getFullHistory(sessionId), parseHistoryCursor(cursor));
 	});
 
 	ipcMain.handle(CHANNELS.NAVIGATE_FOR_EDIT, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
-		return runtime.navigateForEdit(sessionId, entryId);
+		return getRuntime().navigateForEdit(sessionId, entryId);
 	});
 
 	ipcMain.handle(CHANNELS.SWITCH_BRANCH, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
-		return runtime.switchBranch(sessionId, entryId);
+		return getRuntime().switchBranch(sessionId, entryId);
 	});
 
 	ipcMain.handle(CHANNELS.DELETE_MESSAGE, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
-		return runtime.deleteMessage(sessionId, entryId);
+		return getRuntime().deleteMessage(sessionId, entryId);
 	});
 
 	ipcMain.handle(CHANNELS.REPLACE_LAST_USER_MESSAGE, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
-		return runtime.replaceLastUserMessage(sessionId, entryId);
+		return getRuntime().replaceLastUserMessage(sessionId, entryId);
 	});
 
 	ipcMain.handle(CHANNELS.FORK_SESSION, async (_event, sessionId: unknown, entryId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(entryId, "entryId");
-		return runtime.forkSession(sessionId, entryId);
+		return getRuntime().forkSession(sessionId, entryId);
 	});
 
 	ipcMain.handle(CHANNELS.DELETE, async (_event, sessionPath: unknown) => {
 		assertNonEmptyString(sessionPath, "sessionPath");
-		await sessionCommands.delete(sessionPath);
+		await getSessionCommands().delete(sessionPath);
 	});
 
 	ipcMain.handle(CHANNELS.RENAME, async (_event, sessionPath: unknown, name: unknown) => {
 		assertNonEmptyString(sessionPath, "sessionPath");
 		assertNonEmptyString(name, "name");
-		await sessionCommands.rename(sessionPath, name);
+		await getSessionCommands().rename(sessionPath, name);
 	});
 
 	ipcMain.handle(
@@ -1315,11 +1417,11 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				throw new Error("Invalid auto-title payload");
 			}
 			if (userText.trim().length === 0 && assistantText.trim().length === 0) return null;
-			const title = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_SESSION_TITLE_GENERATE, {
+			const title = await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_SESSION_TITLE_GENERATE, {
 				userText,
 				assistantText,
 			});
-			if (title) await runtime.renameSessionById(sessionId, title);
+			if (title) await getRuntime().renameSessionById(sessionId, title);
 			return title;
 		},
 	);
@@ -1330,7 +1432,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			assertNonEmptyString(sessionId, "sessionId");
 			if (typeof conversation !== "string" || conversation.trim().length === 0) return [];
 			return [
-				...(await runtime.invokeSessionExtension(sessionId, CODING_AGENT_NEXT_PROMPT_SUGGESTIONS, {
+				...(await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_NEXT_PROMPT_SUGGESTIONS, {
 					conversation,
 				})),
 			];
@@ -1344,12 +1446,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 
 	ipcMain.handle(CHANNELS.GET_SESSION_PATH, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.getSessionPath(sessionId);
+		return getRuntime().getSessionPath(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.LIST_RUNNING, () => [
 		...new Set([
-			...runtime.getRunningSessionPaths(),
+			...getRuntime().getRunningSessionPaths(),
 			...agentTeamSessionService.getRunningCoordinationSessionPaths(),
 		]),
 	]);
@@ -1365,7 +1467,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 */
 	ipcMain.handle(CHANNELS.LIST_RUNNING_CWDS, async () => {
 		tagLoopPhase("ipc:list-running-cwds");
-		const paths = runtime.getRunningSessionPaths();
+		const paths = getRuntime().getRunningSessionPaths();
 		const cwds = await Promise.all(paths.map((path) => readSessionCwdFromHeader(path).catch(() => undefined)));
 		return [...new Set(cwds.filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0))];
 	});
@@ -1382,7 +1484,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			scope === "claw" ? DEFAULT_IM_CONVERSATION_SESSION_DIR : DEFAULT_CONVERSATION_SESSION_DIR,
 		);
 
-		const running = runtime.getRunningSessionPaths();
+		const running = getRuntime().getRunningSessionPaths();
 		const sessionDirWithSep = `${targetSessionDir}/`;
 		const blocking = running.filter((p) => resolve(p).startsWith(sessionDirWithSep));
 		if (blocking.length > 0) {
@@ -1451,30 +1553,6 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		);
 	});
 
-	const broadcastRunningChanged = (payload: {
-		sessionPath: string;
-		running: boolean;
-		sessionId?: string;
-		reason?: "agent_end" | "aborted" | "error";
-	}) => {
-		// 主窗口（订阅方）原样投递，保持既有行为。
-		if (!webContents.isDestroyed()) {
-			webContents.send(CHANNELS.RUNNING_CHANGED, payload);
-		}
-		// 并行广播给其它窗口（如独立的快捷面板窗口），让它们也能跟随运行态。
-		for (const win of BrowserWindow.getAllWindows()) {
-			if (win.isDestroyed()) continue;
-			const wc = win.webContents;
-			if (wc === webContents || wc.isDestroyed()) continue;
-			wc.send(CHANNELS.RUNNING_CHANGED, payload);
-		}
-	};
-	const unsubscribeRunning = runtime.onRunningChanged((sessionPath, running, sessionId, reason) => {
-		broadcastRunningChanged({ sessionPath, running, sessionId, reason });
-		if (!sessionId || !interactiveResidency.has(sessionId)) return;
-		interactiveResidency.touch(sessionId);
-		if (!running) scheduleIdleInteractiveSessionReconcile();
-	});
 	const unsubscribeTeamRunning = agentTeamSessionService.onRunningChanged((sessionPath, running, sessionId) =>
 		broadcastRunningChanged({ sessionPath, running, sessionId }),
 	);
@@ -1501,36 +1579,36 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	});
 	ipcMain.handle(CHANNELS.PLAN_MODE_GET_STATE, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.invokeSessionExtensionSync(sessionId, CODING_AGENT_PLAN_MODE_STATE_READ, undefined);
+		return getRuntime().invokeSessionExtensionSync(sessionId, CODING_AGENT_PLAN_MODE_STATE_READ, undefined);
 	});
 	ipcMain.handle(CHANNELS.PLAN_MODE_SET_PERMISSION_MODE, (_event, sessionId: unknown, permissionMode: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		if (!isCodingAgentPermissionMode(permissionMode)) throw new Error("Invalid permission mode");
-		return runtime.invokeSessionExtensionSync(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode });
+		return getRuntime().invokeSessionExtensionSync(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode });
 	});
 	ipcMain.handle(CHANNELS.GOAL_GET_STATE, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return goalController.read(sessionId);
+		return getGoalController().read(sessionId);
 	});
 	ipcMain.handle(CHANNELS.GOAL_START, (_event, sessionId: unknown, objective: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(objective, "objective");
-		return goalController.start(sessionId, objective);
+		return getGoalController().start(sessionId, objective);
 	});
 	ipcMain.handle(CHANNELS.GOAL_PAUSE, (_event, sessionId: unknown, goalId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(goalId, "goalId");
-		return goalController.pause(sessionId, goalId);
+		return getGoalController().pause(sessionId, goalId);
 	});
 	ipcMain.handle(CHANNELS.GOAL_RESUME, (_event, sessionId: unknown, goalId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(goalId, "goalId");
-		return goalController.resume(sessionId, goalId);
+		return getGoalController().resume(sessionId, goalId);
 	});
 	ipcMain.handle(CHANNELS.GOAL_CLEAR, (_event, sessionId: unknown, goalId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(goalId, "goalId");
-		return goalController.clear(sessionId, goalId);
+		return getGoalController().clear(sessionId, goalId);
 	});
 
 	ipcMain.handle(CHANNELS.MCP_ELICITATION_RESPONSE, (_event, requestId: unknown, result: unknown) => {
@@ -1615,38 +1693,44 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 
 	ipcMain.handle(CHANNELS.SANDBOX_GRANTS_LIST, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.listSandboxGrants(sessionId);
+		return getRuntime().listSandboxGrants(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.SANDBOX_GRANTS_REVOKE, (_event, sessionId: unknown, grantId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(grantId, "grantId");
-		return runtime.revokeSandboxGrant(sessionId, grantId);
+		return getRuntime().revokeSandboxGrant(sessionId, grantId);
 	});
 
 	ipcMain.handle(CHANNELS.SANDBOX_GRANTS_REVOKE_ALL, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
-		return runtime.revokeAllSandboxGrants(sessionId);
+		return getRuntime().revokeAllSandboxGrants(sessionId);
 	});
 
 	ipcMain.handle(CHANNELS.BACKGROUND_TASKS_CLEAR_FINISHED, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		// 面板按钮上的数字是「后台命令 + 子代理」之和，清除也必须覆盖这两类，
 		// 否则子代理行会留在原地，看起来就是点击无效。
-		const cleared = await clearFinishedWork(runtime, sessionId);
+		const cleared = await clearFinishedWork(getRuntime(), sessionId);
 		return cleared.tasks + cleared.subagents;
 	});
 
 	ipcMain.handle(CHANNELS.BACKGROUND_TASKS_KILL, (_event, sessionId: unknown, taskId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(taskId, "taskId");
-		return runtime.invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId });
+		return getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId });
+	});
+
+	ipcMain.handle(CHANNELS.BACKGROUND_TASKS_READ_OUTPUT, (_event, sessionId: unknown, taskId: unknown) => {
+		assertNonEmptyString(sessionId, "sessionId");
+		assertNonEmptyString(taskId, "taskId");
+		return getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ, { taskId });
 	});
 
 	ipcMain.handle(CHANNELS.SUBAGENT_INTERRUPT, async (_event, sessionId: unknown, target: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(target, "target");
-		const snap = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_SUBAGENT_INTERRUPT, { target });
+		const snap = await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_SUBAGENT_INTERRUPT, { target });
 		return snap != null;
 	});
 
@@ -1712,7 +1796,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// 回放后台任务快照：注册表在主进程内存中跨 renderer 重载存活，但
 		// 后台任务扩展观察只在状态变化时推送——renderer 刷新后 atom
 		// 清空，若不回放，无输出的运行中任务（如 sleep）要等到结束才再现。
-		const backgroundTasks = await runtime.invokeSessionExtension(
+		const backgroundTasks = await getRuntime().invokeSessionExtension(
 			sessionId,
 			CODING_AGENT_BACKGROUND_TASKS_READ,
 			undefined,
@@ -1741,14 +1825,14 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 					timestamp: Date.now(),
 					source: "runtime-core",
 					type: "active_tools_update",
-					activeToolNames: runtime.getState(sessionId).activeToolNames,
+					activeToolNames: getRuntime().getState(sessionId).activeToolNames,
 				});
 			} catch {
 				// session 可能已被销毁，回放失败不影响订阅本身。
 			}
 		}
 
-		const subagents = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_SUBAGENTS_READ, undefined);
+		const subagents = await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_SUBAGENTS_READ, undefined);
 		if (subagents.length > 0 && !webContents.isDestroyed()) {
 			webContents.send(CHANNELS.EVENT, subscriptionId, {
 				schemaVersion: 1,
@@ -1766,7 +1850,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// 「清单凭空消失，要等下一次 todo 工具调用才重新出现」。
 		// 回放是锦上添花：取不到就跳过，不能让整次订阅跟着失败。
 		try {
-			const todoItems = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_TODO_READ, undefined);
+			const todoItems = await getRuntime().invokeSessionExtension(sessionId, CODING_AGENT_TODO_READ, undefined);
 			if (todoItems.length > 0 && !webContents.isDestroyed()) {
 				webContents.send(CHANNELS.EVENT, subscriptionId, {
 					schemaVersion: 1,
@@ -1787,7 +1871,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(sessionId, "sessionId");
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
 		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
-		const unsubscribe = runtime.subscribe(sessionId, forwarder.listener);
+		const unsubscribe = getRuntime().subscribe(sessionId, forwarder.listener);
 		subscriptionMap.set(subscriptionId, () => {
 			unsubscribe();
 			forwarder.dispose();
@@ -1803,7 +1887,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(sessionId, "sessionId");
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
 		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
-		const attachment = runtime.attach(sessionId, forwarder.listener);
+		const attachment = getRuntime().attach(sessionId, forwarder.listener);
 		subscriptionMap.set(subscriptionId, () => {
 			attachment.unsubscribe();
 			forwarder.dispose();
@@ -1891,8 +1975,8 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		const abs = resolve(path);
 		// 打开已有会话时这份历史决定首屏，读盘不能占着主线程：几 MB 的 jsonl 同步读
 		// 会把所有窗口的 IPC 一起卡住。宿主没给异步入口时退回同步实现。
-		const readAsync = runtime.readSessionHistoryFromFileAsync;
-		return readAsync ? await readAsync.call(runtime, abs) : runtime.readSessionHistoryFromFile(abs);
+		const readAsync = getRuntime().readSessionHistoryFromFileAsync;
+		return readAsync ? await readAsync.call(getRuntime(), abs) : getRuntime().readSessionHistoryFromFile(abs);
 	});
 
 	/**
@@ -1923,6 +2007,10 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		// （4 MB 约 190 ms，20 MB 上秒级）。流式输出期间文件每几百毫秒变一次，
 		// 同步读等于持续把主线程按住——用户看到的就是整个应用转圈/无响应。
 		let reading = false;
+		// 上一次推出去的游标：之后只推新增条目。整份历史过 IPC 是一次按体积线性增长的
+		// 结构化克隆（实测 76 MB 会话单次序列化 460–690 ms），而驱动这次推送的往往只是
+		// 尾部追加的一条消息。主进程算不出增量时（改写/变短/游标失效）自动回 full。
+		let sentCursor: HistoryCursor | null = null;
 		// 文件没变就不重读、不推送：fs.watch 会为一次写入报多个事件，而每推一次都要
 		// 把整份历史结构化克隆过 IPC。
 		const changed = createViewerChangeGate(abs);
@@ -1933,13 +2021,21 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				if (webContents.isDestroyed() || reading || !changed.hasChanged()) return;
 				reading = true;
 				loopLagProbe.tag("viewer-history-read");
-				const readAsync = runtime.readSessionHistoryFromFileAsync;
-				void Promise.resolve(readAsync ? readAsync.call(runtime, abs) : runtime.readSessionHistoryFromFile(abs))
+				const readAsync = getRuntime().readSessionHistoryFromFileAsync;
+				void Promise.resolve(
+					readAsync ? readAsync.call(getRuntime(), abs) : getRuntime().readSessionHistoryFromFile(abs),
+				)
 					.then((snapshot) => {
 						if (webContents.isDestroyed()) return;
+						const delta = historyDelta(snapshot.history, sentCursor);
+						if (delta.mode === "unchanged") {
+							changed.commit();
+							return;
+						}
+						sentCursor = { length: delta.length, anchorEntryId: delta.anchorEntryId };
 						// 先记账再发：只有读取成功的那个版本才算「已推送」。
 						changed.commit();
-						webContents.send(CHANNELS.VIEWER_EVENT, subscriptionId, snapshot);
+						webContents.send(CHANNELS.VIEWER_EVENT, subscriptionId, delta);
 					})
 					.catch(() => {
 						// 文件可能正好被删除或替换；下一次变更会再来一次。
@@ -1970,68 +2066,76 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		}
 	});
 
-	return () => {
-		unsubscribeConversationListChanged();
-		webContents.removeListener("did-start-navigation", onDidStartNavigation);
-		webContents.removeListener("render-process-gone", onRenderGone);
-		loopLagProbe.stop();
-		ipcMain.removeHandler(CHANNELS.VIEWER_OPEN_TAIL);
-		pluginToolRendererHost.dispose();
-		for (const sub of viewerSubs.values()) {
-			try {
-				sub.watcher.close();
-			} catch {
-				// ignore
+	return {
+		warmRuntime: () => {
+			if (disposed || webContents.isDestroyed()) return;
+			getRuntime();
+		},
+		teardown: () => {
+			disposed = true;
+			unsubscribeConversationListChanged();
+			webContents.removeListener("did-start-navigation", onDidStartNavigation);
+			webContents.removeListener("render-process-gone", onRenderGone);
+			loopLagProbe.stop();
+			loopLagReporter.dispose();
+			ipcMain.removeHandler(CHANNELS.VIEWER_OPEN_TAIL);
+			pluginToolRendererHost.dispose();
+			for (const sub of viewerSubs.values()) {
+				try {
+					sub.watcher.close();
+				} catch {
+					// ignore
+				}
 			}
-		}
-		viewerSubs.clear();
-		unsubscribeRunning();
-		unsubscribeTeamRunning();
-		for (const unsubscribe of notificationSubs.values()) {
-			unsubscribe();
-		}
-		notificationSubs.clear();
-		petPresentationController.dispose();
-		for (const unsubscribe of subscriptionMap.values()) {
-			unsubscribe();
-		}
-		subscriptionMap.clear();
-		for (const resolve of questionMap.values()) {
-			resolve(CANCELLED_QUESTION);
-		}
-		questionMap.clear();
-		planReviewBroker.cancelAll();
-		for (const resolve of mcpElicitationMap.values()) resolve({ action: "cancel" });
-		mcpElicitationMap.clear();
-		for (const resolve of sandboxGrantMap.values()) {
-			resolve("deny");
-		}
-		sandboxGrantMap.clear();
-		for (const resolve of pluginToolMap.values()) {
-			resolve({ error: "Plugin host renderer disposed" });
-		}
-		pluginToolMap.clear();
-		for (const resolve of pluginHookMap.values()) {
-			resolve({ error: "Plugin host renderer disposed" });
-		}
-		pluginHookMap.clear();
-		for (const resolve of pluginContinuationMap.values()) {
-			resolve({ value: null });
-		}
-		pluginContinuationMap.clear();
-		unregisterInteractiveQuestionHandler();
-		unregisterPlanReviewPresenter();
-		unregisterQuestionResolved();
-		unregisterMcpElicitationHandler();
-		unregisterMcpElicitationResolved();
-		unregisterMcpTasksChanged();
-		unregisterSandboxAuthorizationHandler();
-		pluginRuntimeSource.setToolInvoker(undefined);
-		setDesktopPluginHookInvoker(undefined);
-		pluginRuntimeSource.setContinuationInvoker(undefined);
-		pluginRuntimeSource.setSystemPromptInvoker(undefined);
-		// 不在此处 disposeAllSessions：共享 runtime 的 session 可能正被
-		// scheduler/batch-tasks 在后台使用。全进程 session 释放由 main.ts
-		// 的 before-quit 负责（见 disposeSharedRuntime）。
+			viewerSubs.clear();
+			unsubscribeRunning?.();
+			unsubscribeTeamRunning();
+			for (const unsubscribe of notificationSubs.values()) {
+				unsubscribe();
+			}
+			notificationSubs.clear();
+			petPresentationController.dispose();
+			for (const unsubscribe of subscriptionMap.values()) {
+				unsubscribe();
+			}
+			subscriptionMap.clear();
+			for (const resolve of questionMap.values()) {
+				resolve(CANCELLED_QUESTION);
+			}
+			questionMap.clear();
+			planReviewBroker.cancelAll();
+			for (const resolve of mcpElicitationMap.values()) resolve({ action: "cancel" });
+			mcpElicitationMap.clear();
+			for (const resolve of sandboxGrantMap.values()) {
+				resolve("deny");
+			}
+			sandboxGrantMap.clear();
+			for (const resolve of pluginToolMap.values()) {
+				resolve({ error: "Plugin host renderer disposed" });
+			}
+			pluginToolMap.clear();
+			for (const resolve of pluginHookMap.values()) {
+				resolve({ error: "Plugin host renderer disposed" });
+			}
+			pluginHookMap.clear();
+			for (const resolve of pluginContinuationMap.values()) {
+				resolve({ value: null });
+			}
+			pluginContinuationMap.clear();
+			unregisterInteractiveQuestionHandler();
+			unregisterPlanReviewPresenter();
+			unregisterQuestionResolved();
+			unregisterMcpElicitationHandler();
+			unregisterMcpElicitationResolved();
+			unregisterMcpTasksChanged();
+			unregisterSandboxAuthorizationHandler();
+			pluginRuntimeSource.setToolInvoker(undefined);
+			setDesktopPluginHookInvoker(undefined);
+			pluginRuntimeSource.setContinuationInvoker(undefined);
+			pluginRuntimeSource.setSystemPromptInvoker(undefined);
+			// 不在此处 disposeAllSessions：共享 runtime 的 session 可能正被
+			// scheduler/batch-tasks 在后台使用。全进程 session 释放由 main.ts
+			// 的 before-quit 负责（见 disposeSharedRuntime）。
+		},
 	};
 }

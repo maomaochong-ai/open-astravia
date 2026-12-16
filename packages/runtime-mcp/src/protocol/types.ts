@@ -374,7 +374,7 @@ export interface IMcpClient {
 	close(): Promise<void>;
 }
 
-export type McpServerStatus = "starting" | "ready" | "error" | "stopped" | "needs_auth";
+export type McpServerStatus = "idle" | "starting" | "ready" | "error" | "stopped" | "needs_auth";
 
 export interface McpServerInstance {
 	name: string;

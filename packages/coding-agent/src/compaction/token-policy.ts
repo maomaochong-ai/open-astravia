@@ -1,16 +1,19 @@
 import type { AgentMessage } from "@astravia/agent-core";
-import type { AssistantMessage, Usage } from "@astravia/ai";
+import { type AssistantMessage, calculatePromptCacheMetrics, type Usage } from "@astravia/ai";
+import { COMPACTION_SUMMARY_PREFIX } from "../model-context/message-types.js";
 import type { CompactionHistoryEntry, CompactionSettings } from "./contracts.js";
 
 export function calculateContextTokens(usage: Usage): number {
 	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
 }
 
+/** Gateways may report no prompt tokens for a call; such usage says nothing about the context size. */
 function getAssistantUsage(message: AgentMessage): Usage | undefined {
 	if (message.role !== "assistant" || !("usage" in message)) return undefined;
 	const assistantMessage = message as AssistantMessage;
 	if (assistantMessage.stopReason === "aborted" || assistantMessage.stopReason === "error") return undefined;
-	return assistantMessage.usage;
+	const { usage } = assistantMessage;
+	return calculatePromptCacheMetrics(usage).promptTokens > 0 ? usage : undefined;
 }
 
 export function getLastAssistantUsage(entries: readonly CompactionHistoryEntry[]): Usage | undefined {
@@ -30,14 +33,39 @@ export interface ContextUsageEstimate {
 	readonly lastUsageIndex: number | null;
 }
 
+/**
+ * Usage measured before the latest compaction covers the whole pre-compaction context, even when
+ * the reporting assistant message survived in the kept tail, so it cannot describe the context now.
+ */
 function getLastAssistantUsageInfo(
 	messages: readonly AgentMessage[],
 ): { readonly usage: Usage; readonly index: number } | undefined {
+	const compactedAt = latestCompactionSummaryTimestamp(messages);
 	for (let index = messages.length - 1; index >= 0; index--) {
-		const usage = getAssistantUsage(messages[index]);
-		if (usage) return { usage, index };
+		const message = messages[index];
+		const usage = getAssistantUsage(message);
+		if (!usage) continue;
+		return compactedAt !== undefined && message.timestamp < compactedAt ? undefined : { usage, index };
 	}
 	return undefined;
+}
+
+function latestCompactionSummaryTimestamp(messages: readonly AgentMessage[]): number | undefined {
+	let latest: number | undefined;
+	for (const message of messages) {
+		if (isCompactionSummary(message) && (latest === undefined || message.timestamp > latest)) {
+			latest = message.timestamp;
+		}
+	}
+	return latest;
+}
+
+function isCompactionSummary(message: AgentMessage): boolean {
+	if (message.role === "compactionSummary") return true;
+	if (message.role !== "user") return false;
+	const first = typeof message.content === "string" ? message.content : message.content[0];
+	const text = typeof first === "string" ? first : first?.type === "text" ? first.text : undefined;
+	return text?.startsWith(COMPACTION_SUMMARY_PREFIX) === true;
 }
 
 /**
@@ -128,7 +156,10 @@ export interface CompactionKeepPlanInput {
 export function planCompactionKeepTokens(input: CompactionKeepPlanInput): number {
 	const { contextWindow, settings } = input;
 	if (!Number.isFinite(contextWindow) || contextWindow <= 0)
-		return Math.max(COMPACTION_KEEP_TOKENS_FLOOR, settings.keepRecentTokens);
+		// 同样尊重显式的 0：窗口长度拿不到时退回配置值，而不是借下限把 0 抬成一段。
+		return settings.keepRecentTokens <= 0
+			? Math.max(0, settings.keepRecentTokens)
+			: Math.max(COMPACTION_KEEP_TOKENS_FLOOR, settings.keepRecentTokens);
 
 	const threshold = getCompactThreshold(contextWindow, settings);
 	const target = threshold - (contextWindow * COMPACTION_HEADROOM_PERCENT) / 100;
@@ -142,10 +173,14 @@ export function planCompactionKeepTokens(input: CompactionKeepPlanInput): number
 			? base
 			: previousKeep - (previousAfter - target);
 
+	// 下限只在「配置要求留一段」时生效。`keepRecentTokens: 0` 是明确的「压缩后只留最近一步」，
+	// 抬回 2000 会直接改写这个语义，压缩也就不再压到目标线。
 	const keepFloor =
-		(COMPACTION_KEEP_TOKENS_FLOOR * 100) / contextWindow <= KEEP_FLOOR_MAX_WINDOW_PERCENT
-			? COMPACTION_KEEP_TOKENS_FLOOR
-			: 0;
+		settings.keepRecentTokens <= 0
+			? 0
+			: (COMPACTION_KEEP_TOKENS_FLOOR * 100) / contextWindow <= KEEP_FLOOR_MAX_WINDOW_PERCENT
+				? COMPACTION_KEEP_TOKENS_FLOOR
+				: 0;
 	return Math.max(keepFloor, Math.floor(Math.min(base, budget)));
 }
 

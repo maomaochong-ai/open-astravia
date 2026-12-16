@@ -9,6 +9,8 @@ describe("agent settings domain capabilities", () => {
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}agent-settings.experimental.set`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}agent-settings.image-generation.get`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}agent-settings.image-generation.set`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}agent-settings.video-generation.get`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}agent-settings.video-generation.set`,
 		]);
 	});
 
@@ -54,10 +56,26 @@ describe("agent settings domain capabilities", () => {
 				unsupported: false,
 			}),
 		).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
+		expect(
+			DOMAIN_AGENT_SETTINGS_CAPABILITIES.GET_VIDEO_GENERATION.parseOutput({
+				textToVideoProviderId: "custom-video:one",
+				textToVideoModelId: "seedance",
+				ignored: true,
+			}),
+		).toEqual({ textToVideoProviderId: "custom-video:one", textToVideoModelId: "seedance" });
+		expect(
+			DOMAIN_AGENT_SETTINGS_CAPABILITIES.SET_VIDEO_GENERATION.parseInput({
+				textToVideoProviderId: null,
+				imageToVideoModelId: null,
+			}),
+		).toEqual({ textToVideoProviderId: null, imageToVideoModelId: null });
+		expect(() => DOMAIN_AGENT_SETTINGS_CAPABILITIES.SET_VIDEO_GENERATION.parseInput({})).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }),
+		);
 	});
 
 	it("publishes schemas for agent settings discovery", () => {
-		expect(DOMAIN_AGENT_SETTINGS_CAPABILITY_CATALOG).toHaveLength(4);
+		expect(DOMAIN_AGENT_SETTINGS_CAPABILITY_CATALOG).toHaveLength(6);
 		expect(DOMAIN_AGENT_SETTINGS_CAPABILITY_CATALOG[0]?.inputSchema).toEqual({
 			type: "object",
 			properties: {},

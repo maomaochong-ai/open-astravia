@@ -16,7 +16,7 @@ export interface AgentCenterViewProps {
 	readonly onOpenTeamSettings: (teamId: string) => void;
 	readonly onSubmitAssembly: () => void;
 	readonly onDeleteTeam: (teamId: string) => void;
-	/** 打开某个智能体的档案抽屉。 */
+	/** 打开某个专家的档案抽屉。 */
 	readonly onOpenAgent: (agentId: string) => void;
 	readonly onCreateAgent: () => void;
 }
@@ -51,7 +51,7 @@ export function AgentCenterView({
 			const target = event.target;
 			if (target instanceof Element) {
 				if (target.closest("[data-team-card]")) return;
-				// 组队时头部按钮、阵容栏与智能体列表都是操作区，点这些不算「点空白」。
+				// 组队时头部按钮、阵容栏与专家列表都是操作区，点这些不算「点空白」。
 				if (assembling && target.closest("[data-assembly-region]")) return;
 			}
 			if (assembling) cancelAssembly();

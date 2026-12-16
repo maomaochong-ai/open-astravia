@@ -7,6 +7,7 @@ import {
 	useDefaultSessionListModel,
 } from "../../../../hooks/useDefaultSessionListModel";
 import type { SidebarConversationInfo } from "../../../../services/sidebar-conversation-projection";
+import type { SidebarConversationOrigin } from "../../../../services/sidebar-flat-conversations";
 import {
 	cancelSessionHistoryPrefetch,
 	scheduleSessionHistoryPrefetch,
@@ -94,6 +95,8 @@ interface DefaultSessionListProps {
 	onNewSession?: () => void;
 	onRenameSession: (cwd: string, sessionPath: string, name: string) => void;
 	onSelectSession: (cwd: string, session: SidebarConversationInfo) => void;
+	/** 平铺视图里每行会话真正所属的项目；不在表里的行属于默认「对话」区。 */
+	projectOrigins?: ReadonlyMap<string, SidebarConversationOrigin>;
 	scrollParent: HTMLElement | null;
 	sessions: SidebarConversationInfo[];
 }

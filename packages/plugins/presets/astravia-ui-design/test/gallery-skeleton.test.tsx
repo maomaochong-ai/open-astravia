@@ -16,7 +16,7 @@ vi.mock("../src/design-systems/index", () => ({
 	useCatalogState: () => ({ systems: [], status: "ready" }),
 }));
 
-const design = { astraviaDesignPath: "/w/alpha/alpha.astravia-design", name: "alpha", modifiedAt: 0 };
+const design = { astraviaDesignPath: "/w/alpha/alpha.astd", name: "alpha", modifiedAt: 0 };
 const CARD = { cwd: "/w/alpha", name: "alpha", designs: [design], cover: design, modifiedAt: 0 };
 const pending = vi.hoisted(() => ({ resolve: null as ((value: unknown) => void) | null }));
 vi.mock("../src/gallery/gallery-store", () => ({
@@ -35,7 +35,7 @@ vi.mock("../src/plugin-context", () => ({
 
 vi.mock("../src/gallery/DesignSystemGrid", () => ({ DesignSystemGrid: () => null }));
 vi.mock("../src/gallery/AllProjectsView", () => ({ AllProjectsView: () => null }));
-vi.mock("../src/gallery/GalleryBanner", () => ({ GalleryBanner: () => null }));
+vi.mock("../src/gallery/GalleryHero", () => ({ GalleryHero: () => null }));
 vi.mock("../src/gallery/GalleryCard", () => ({
 	GalleryCard: ({ card }: { card: { name: string } }) => <div data-card={card.name} />,
 }));

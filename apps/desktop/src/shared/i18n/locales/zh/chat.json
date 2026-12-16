@@ -6,6 +6,7 @@
 		"saved": "查看 {{count}} 条问答批注",
 		"close": "关闭批注",
 		"contextHint": "参考截至此处的文字对话，单独讨论，不影响主对话。问答自动保存。",
+		"historyHint": "这个对话里保存的全部问答批注，点开一条可以接着追问。",
 		"source": "回到原消息",
 		"sourceUnavailable": "原消息不在当前分支中，仍可查看已保存的批注。",
 		"question": "你的问题",
@@ -82,7 +83,32 @@
 			"durationHour": "{{hr}} 小时 {{min}} 分",
 			"empty": "暂无后台任务",
 			"clearFinished": "清除已结束 ({{count}})",
-			"stop": "终止"
+			"stop": "终止",
+			"taskCount_other": "{{count}} 个任务",
+			"stage": {
+				"close": "关闭",
+				"command": "命令",
+				"task": "任务",
+				"output": "执行结果",
+				"loadingOutput": "正在加载完整输出…",
+				"noOutput": "暂无输出",
+				"error": "错误",
+				"status": "状态",
+				"duration": "耗时",
+				"exitCode": "退出码",
+				"cwd": "工作目录",
+				"processGroup": "进程组",
+				"progress": "进度",
+				"usage": "用量",
+				"server": "服务",
+				"tool": "工具",
+				"copyOutput": "复制输出",
+				"copied": "已复制",
+				"jumpToBottom": "跳到底部",
+				"bashDescription": "在后台运行的命令行任务",
+				"detachedDescription": "命令结束后仍在运行的后台进程组",
+				"mcpDescription": "通过 MCP 协议追踪的远端任务"
+			}
 		},
 		"mcpTasks": {
 			"statusWorking": "处理中",
@@ -273,6 +299,7 @@
 		"paste": "粘贴",
 		"copyPath": "复制路径",
 		"copyName": "复制名称",
+		"openInNewTab": "在标签页打开",
 		"rename": "重命名",
 		"delete": "删除",
 		"confirmDeleteTitle": "确认删除",
@@ -318,7 +345,7 @@
 		"overwrite": "覆盖保存",
 		"errorTooLarge": "文件超过 2 MB，暂不支持编辑",
 		"errorPreviewTooLarge": "文件过大，无法预览",
-		"errorNotUtf8": "此文件不是有效的 UTF-8 文本，暂不支持编辑",
+		"errorUnsupportedEncoding": "暂不支持此文件使用的文本编码，可预览的文件请另存为 UTF-8 或 UTF-16",
 		"errorRead": "无法读取此文件",
 		"errorSave": "保存失败，请稍后重试",
 		"unsupported": "暂不支持预览此文件格式",
@@ -330,7 +357,9 @@
 		"downloadShort": "下载",
 		"refresh": "刷新",
 		"close": "关闭",
-		"locate": "在文件树中定位"
+		"locate": "在文件树中定位",
+		"openInNewTab": "在新标签页打开",
+		"errorNotUtf8": "此文件不是有效的 UTF-8 文本，暂不支持编辑"
 	},
 	"appshot": {
 		"errorSelfCapture": "Appshot 已忽略：前台窗口是 Astravia 自身",
@@ -361,10 +390,12 @@
 		"loading": "加载中...",
 		"noResults": "未找到匹配项",
 		"referenceDirectory": "引用此目录",
-		"searchResults": "{{count}} 个结果"
+		"searchResults": "{{count}} 个结果",
+		"citeDirectory": "引用目录",
+		"citeDirectoryHint": "引用此目录（{{shortcut}}）"
 	},
 	"backgroundTasksBadge": {
-		"runningTasksTooltip": "{{count}} 个后台任务运行中"
+		"runningTasksTooltip": "{{count}} 个任务运行中"
 	},
 	"bashHeader": {
 		"statusCancelled": "已取消：{{short}}",
@@ -476,6 +507,13 @@
 		"remoteBadge": "远程"
 	},
 	"contextRing": {
+		"hint": {
+			"title": "上下文",
+			"used": "{{tokens}} / {{window}} tokens",
+			"unknown": "窗口 {{window}}，用量未知",
+			"compacting": "正在压缩上下文…",
+			"openDetails": "查看构成"
+		},
 		"tooltip": {
 			"compacting": "正在压缩上下文...",
 			"unknown": "上下文窗口 {{window}}（使用量未知）",
@@ -484,6 +522,12 @@
 		},
 		"details": {
 			"title": "上下文构成（最近一次调用）",
+			"description": "最近一次调用发给模型的内容，按来源分组。点一组可以看到里面每一项。",
+			"model": "模型",
+			"stageTitle": "上下文构成",
+			"close": "关闭",
+			"sessionCost": "本会话估算花费",
+			"sessionCostHint": "按模型配置的单价估算，未配置单价的调用不计入",
 			"actual": "实际输入",
 			"section": "区块",
 			"category": "分类",
@@ -616,6 +660,7 @@
 			"permissionDesc": "等待确认",
 			"permissionLabel": "权限请求",
 			"queueGuide": "引导这条消息（立即注入，不中断当前回答）",
+			"queueBlocked": "暂不可立即发送（压缩上下文或已撤回）",
 			"queueDelete": "删除",
 			"contextCompaction": "压缩上下文",
 			"queueDesc": "{{count}} 条待发",
@@ -623,7 +668,8 @@
 			"queueLabel": "队列",
 			"queuePaused": "上一轮已中断，排队消息暂停发送",
 			"queuePausedDesc": "已暂停 · {{count}} 条待发",
-			"queueRecall": "撤回到输入框",
+			"queueEdit": "撤回修改",
+			"queueEditOverwriteBody": "输入框中已有内容。撤回这条排队消息进行修改将覆盖当前草稿。",
 			"queueResume": "继续发送",
 			"queueSendNow": "立即发送"
 		},
@@ -654,7 +700,9 @@
 			"addTooltip": "添加文件或调用指令（技能 / 插件 / MCP / 套装）",
 			"addImage": "添加图片",
 			"attachFile": "附加文件引用",
-			"add": "添加文件或调用指令"
+			"add": "添加文件或调用指令",
+			"skills": "技能",
+			"moreActions": "收纳"
 		},
 		"speech": {
 			"actions": {
@@ -688,6 +736,11 @@
 			"statusDone": "已完成",
 			"statusInProgress": "进行中",
 			"statusPending": "待办"
+		},
+		"remoteAttachment": {
+			"directory": "远程项目不能附加本机文件夹：{{names}}",
+			"tooLarge": "远程项目不能附加超过 100 MB 的文件：{{names}}",
+			"unreadable": "无法读取，未附加：{{names}}"
 		}
 	},
 	"knowledgeTools": {
@@ -703,6 +756,9 @@
 	},
 	"messageList": {
 		"scrollToBottom": "滚动到底部",
+		"actionFailed": "操作失败，请重试",
+		"forkFailed": "分叉会话失败，请重试",
+		"forkOpenFailed": "分叉已创建，但打开失败",
 		"userMessage": {
 			"seeScreenshots": "请看截图",
 			"seeAttachments": "请看附件",
@@ -754,6 +810,10 @@
 		},
 		"navigation": {
 			"title": "提问",
+			"description": "挑一条跳到那次提问；可以按内容搜索。",
+			"totalLabel": "共",
+			"currentLabel": "当前",
+			"current": "第 {{turnNumber}} 条",
 			"count": "{{count}}",
 			"open": "查看提问",
 			"close": "关闭提问目录",
@@ -765,6 +825,8 @@
 		},
 		"tokenUsage": {
 			"trigger": "查看 Token 用量",
+			"description": "发给模型和模型回复的 Token。命中缓存的部分计价更低、回得更快。",
+			"close": "关闭",
 			"sessionTitle": "会话 Token",
 			"messageTitle": "当前消息 Token",
 			"scopeLabel": "Token 统计范围",
@@ -773,6 +835,8 @@
 			"modelCalls": "{{count}} 次模型调用",
 			"total": "总计",
 			"prompt": "Prompt Token",
+			"cost": "估算花费",
+			"costHint": "按模型配置的单价估算，未配置单价的调用不计入",
 			"uncachedInput": "输入",
 			"output": "输出",
 			"cacheRead": "缓存命中",
@@ -869,6 +933,7 @@
 		"errorBlock": {
 			"showDetail": "查看详情",
 			"hideDetail": "收起详情",
+			"retry": "重试",
 			"retriedNote": "已自动重试 {{count}} 次",
 			"repeatedNote": "重复出现 {{count}} 次",
 			"diagnostic": {
@@ -980,7 +1045,19 @@
 		"rowRenderFailed": {
 			"title": "这条消息没能显示",
 			"detail": "内容还在会话记录里，没有丢失。这一行再次出现时会重新渲染。"
-		}
+		},
+		"wake": {
+			"generic": "被唤醒，继续工作",
+			"taskCompleted": "后台任务完成",
+			"taskFailed": "后台任务失败",
+			"taskStopped": "你停止了后台任务",
+			"taskKilled": "后台任务被终止",
+			"tasksEnded": "{{count}} 个后台任务结束",
+			"exitCode": "退出码 {{code}}",
+			"after": "{{duration}}后"
+		},
+		"modelImageInputUnsupported": "{{model}} 实际不支持图片输入，已改用文字识别继续。请在模型设置中关闭该模型的「视觉」。",
+		"dismissNotice": "关闭提示"
 	},
 	"modelSelector": {
 		"defaultBadge": "默认",
@@ -988,9 +1065,9 @@
 		"visionBadge": "vision"
 	},
 	"newSession": {
-		"greetingDefault": "今天怎么样？",
+		"greetingDefault": "今天做点什么？",
 		"greetingTitle": "你好，{{nickname}}",
-		"subtitle": "我可以帮助你处理工作，有什么我可以帮你的吗？",
+		"subtitle": "说一声，我这就开工。",
 		"defaultContext": "普通会话",
 		"teamNewWorkspaceContext": "新工作空间",
 		"projectContext": "项目 · {{name}}",
@@ -1020,20 +1097,20 @@
 			"description": "选择本次会话所属的项目；选中后文件、命令与搜索都在该项目目录下进行。"
 		},
 		"agentSelector": {
-			"clear": "不指定智能体",
-			"searchPlaceholder": "搜索团队或智能体",
-			"empty": "没有匹配的团队或智能体",
+			"clear": "不指定专家",
+			"searchPlaceholder": "搜索团队或专家",
+			"empty": "没有匹配的团队或专家",
 			"loading": "正在加载…",
 			"error": "列表加载失败",
 			"invalid": "这个团队已不可用，请选择其他团队",
-			"agentInvalid": "这个智能体已不可用，请重新选择",
+			"agentInvalid": "这个专家已不可用，请重新选择",
 			"retry": "重试",
 			"memberCount": "{{count}} 位成员",
 			"groupTeams": "团队",
-			"groupAgents": "智能体",
-			"pick": "切换智能体",
-			"pickTitle": "指定一个团队或单个智能体来完成这次任务",
-			"switchTitle": "更换本次会话的团队或智能体",
+			"groupAgents": "专家",
+			"pick": "切换专家",
+			"pickTitle": "指定一个团队或单个专家来完成这次任务",
+			"switchTitle": "更换本次会话的团队或专家",
 			"close": "关闭"
 		}
 	},
@@ -1106,7 +1183,9 @@
 		"nextButton": "下一步",
 		"questionTabLabel": "问题 {{number}}",
 		"submitButton": "提交",
-		"title": "Astravia 需要你的选择"
+		"title": "Astravia 需要你的选择",
+		"collapse": "收起面板",
+		"expand": "展开面板"
 	},
 	"sandboxGrantsBadge": {
 		"revoke": "撤销",
@@ -1124,6 +1203,8 @@
 		"unavailableNotice": "这个会话的文件已经损坏，打不开。可以在它的右键菜单里删除。"
 	},
 	"sessionOpenFailed": {
+		"allProvidersDisabled": "已配置的模型服务商当前均已停用。请在设置里启用至少一个服务商，或添加新的模型服务商。",
+		"invalidModelConfig": "已配置的模型服务商存在无效项，当前没有可用模型：{{reason}}",
 		"noModel": "没有可用的模型。可以在设置里添加模型服务商，或在 Magpie 里接入 Astravia。",
 		"openModelSettings": "去配置模型",
 		"title": "打不开这个对话"
@@ -1256,7 +1337,16 @@
 			"plugin": "插件",
 			"market": "市场"
 		},
-		"connectorsSection": "已接入"
+		"connectorsSection": "已接入",
+		"mcp": {
+			"section": "MCP",
+			"projectTag": "项目",
+			"citeServer": "让 Agent 使用这个 MCP",
+			"backHint": "Esc 返回",
+			"loading": "正在读取工具…",
+			"loadFailed": "读取工具失败：{{message}}",
+			"noTools": "这个 MCP 没有可用的工具"
+		}
 	},
 	"suggestionBubbles": {
 		"sendTooltip": "点击发送此建议",
@@ -1314,13 +1404,17 @@
 			"tool_search": "检索工具",
 			"tree": "目录树",
 			"wait_agent": "等待子代理",
-			"write": "写入"
+			"write": "写入",
+			"codemode": "运行脚本"
 		},
 		"knowledgeBase": {
 			"filterByTags": "知识库·标签筛选",
 			"listTags": "知识库·标签列表",
 			"writePage": "知识库·写页"
-		}
+		},
+		"codemode": "运行脚本",
+		"codemodeCalls_other": "{{count}} 次调用",
+		"notLoaded": "已加载，需重新调用"
 	},
 	"mcpApp": {
 		"externalAccess": "此 MCP 应用声明访问 {{count}} 个外部域名",
@@ -1360,5 +1454,57 @@
 		"budget": "截图总体积过大，请移除部分截图后重试。",
 		"hint": "悬停高亮元素，单击选中，按住左键拖动框选区域，按 Esc 取消。",
 		"changed": "页面已变化，请重新选择目标。"
+	},
+	"toolSearch": {
+		"activated": "已加载 {{count}} 个工具，现在可以直接调用",
+		"alreadyActive": "本来就可调用（{{count}}）",
+		"empty": "没有匹配的工具（索引里共 {{count}} 个延后工具）。"
+	},
+	"codemodeView": {
+		"script": "脚本",
+		"calls": "调用",
+		"noCalls": "脚本没有调用任何工具",
+		"output": "返回给模型的内容",
+		"noOutput": "没有输出",
+		"statusOk": "成功",
+		"statusError": "失败",
+		"callArguments": "参数",
+		"callResult": "结果",
+		"omittedChars": "还有 {{formatted}} 个字符没有保存",
+		"legacyCut": "这次调用由旧版本记录，只保存了开头部分",
+		"errorKind": {
+			"script": "脚本出错",
+			"timeout": "脚本超时",
+			"aborted": "脚本被中止",
+			"sandbox": "沙箱出错"
+		}
+	},
+	"codemodeTurn": {
+		"badge": "实验功能",
+		"donePrefix_other": "完成 {{count}} 次",
+		"runningPrefix": "正在运行",
+		"suffix_other": "任务",
+		"calls_other": "{{count}} 次调用",
+		"untitled": "未命名脚本",
+		"state": {
+			"running": "运行中",
+			"ok": "完成",
+			"failed": "失败",
+			"timeout": "超时",
+			"aborted": "已中止"
+		}
+	},
+	"codemodeStage": {
+		"close": "关闭",
+		"fallbackDescription": "模型写的一段脚本，在沙箱里依次调用工具",
+		"turnDescription_other": "本轮模型写了 {{count}} 段脚本，在沙箱里调用工具",
+		"scripts": "脚本数",
+		"status": "状态",
+		"duration": "耗时",
+		"roundTrips": "往返",
+		"roundTripsValue_other": "{{count}} 次完成 {{calls}} 次调用",
+		"keptOut": "未进上下文",
+		"tokens_other": "约 {{formatted}} token",
+		"keptOutNote": "按文字估算：工具完整输出 {{toolOutput}}，脚本带回 {{returned}}，脚本本身 {{script}}，相减即未进上下文的部分。没算 codemode 工具定义每次请求带来的固定开销；这些内容本会在后续每一轮被重复读取，实际节省通常更多。"
 	}
 }

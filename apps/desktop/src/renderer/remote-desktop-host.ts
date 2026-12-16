@@ -59,10 +59,17 @@ const pending: RemoteDesktopSignal[] = [];
 
 // Starting over drops the peer connection and the page's state; the new page reconnects
 // signaling and offers again once the phone is there.
+let controlOpened = false;
+const closeOpenedControl = (reason?: string): void => {
+	if (!controlOpened) return;
+	controlOpened = false;
+	window.astraviaRemoteDesktop?.onControlClose(reason);
+};
 let restarting = false;
 const restart = (reason: string, delayMs = 1_000): void => {
 	if (restarting) return;
 	restarting = true;
+	closeOpenedControl(reason);
 	console.warn(line("remote desktop host restarting", { reason }));
 	setTimeout(() => window.location.reload(), delayMs);
 };
@@ -136,9 +143,12 @@ host = new RemoteDesktopHost(
 	sendSignal,
 	(message) => window.astraviaRemoteDesktop?.onInput(message),
 	{
-		onOpen: () => window.astraviaRemoteDesktop?.onControlOpen(),
+		onOpen: () => {
+			controlOpened = true;
+			window.astraviaRemoteDesktop?.onControlOpen();
+		},
 		onMessage: (message) => window.astraviaRemoteDesktop?.onControlMessage(message),
-		onClose: (reason) => window.astraviaRemoteDesktop?.onControlClose(reason),
+		onClose: (reason) => closeOpenedControl(reason),
 	},
 );
 const removeControlListener = window.astraviaRemoteDesktop?.onControlSend((message) => {
@@ -146,6 +156,12 @@ const removeControlListener = window.astraviaRemoteDesktop?.onControlSend((messa
 		host?.sendControl(message);
 	} catch (error) {
 		console.warn("remote desktop control send failed", error);
+		// Main only sends control frames while its transport believes the channel is open.
+		// Report the mismatch immediately so main detaches the zombie link instead of flooding logs.
+		controlOpened = false;
+		window.astraviaRemoteDesktop?.onControlClose(
+			error instanceof Error ? error.message : "remote control send failed",
+		);
 	}
 });
 await host.start(stream, {
@@ -198,6 +214,7 @@ const removeScreenListener = onDemand
 window.addEventListener(
 	"beforeunload",
 	() => {
+		closeOpenedControl("remote desktop host unloading");
 		stopStats?.();
 		removeControlListener?.();
 		removeScreenListener?.();

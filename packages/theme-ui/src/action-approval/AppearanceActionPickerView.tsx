@@ -85,10 +85,10 @@ function ModeCard({
 			type="button"
 			onClick={(event) => onSelect(mode, event)}
 			className={cn(
-				"group relative flex flex-col items-start gap-2 rounded-xl border bg-card px-4 py-3 text-left transition-colors",
+				"group relative flex flex-col items-start gap-2 rounded-lg bg-card px-4 py-3 text-left transition-colors",
 				active
-					? "border-primary/70 ring-1 ring-inset ring-primary/30"
-					: "border-border hover:border-primary/40 hover:bg-accent/40",
+					? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+					: "hover:bg-accent/60",
 			)}
 		>
 			<div className="flex w-full items-center justify-between">
@@ -120,7 +120,7 @@ function BlockCard({
 					"relative aspect-[16/9] w-full overflow-hidden rounded-lg transition-all",
 					active
 						? "ring-1 ring-inset ring-primary/40 ring-offset-2 ring-offset-background"
-						: "ring-1 ring-inset ring-border/60 group-hover:ring-primary/50",
+						: "ring-1 ring-inset ring-border/60",
 				)}
 				style={{ background: palette.background }}
 			>
@@ -209,10 +209,10 @@ function CursorCard({
 			type="button"
 			onClick={() => onSelect(value)}
 			className={cn(
-				"group relative flex flex-col items-start gap-2 rounded-xl border bg-card px-4 py-3 text-left transition-colors",
+				"group relative flex flex-col items-start gap-2 rounded-lg bg-card px-4 py-3 text-left transition-colors",
 				active
-					? "border-primary/70 ring-1 ring-inset ring-primary/30"
-					: "border-border hover:border-primary/40 hover:bg-accent/40",
+					? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+					: "hover:bg-accent/60",
 			)}
 		>
 			<div className="flex w-full items-center justify-between">

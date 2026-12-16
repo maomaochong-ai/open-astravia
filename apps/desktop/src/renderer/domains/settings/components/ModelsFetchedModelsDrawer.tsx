@@ -6,7 +6,7 @@ import { filterFetchedModels } from "./fetched-models";
 import type { FetchedModelsState, ModelsSettingsModel } from "./useModelsSettingsModel";
 
 /**
- * 服务商行「从接口拉取」对应的抽屉：与能力详情、智能体档案共用同一枚右侧滑出壳层。
+ * 服务商行「从接口拉取」对应的抽屉：与能力详情、专家档案共用同一枚右侧滑出壳层。
  *
  * 候选模型与勾选状态都由 `useModelsSettingsModel` 持有，关闭时立即清空；这里留一份
  * 快照，让退出动画期间内容不闪空。

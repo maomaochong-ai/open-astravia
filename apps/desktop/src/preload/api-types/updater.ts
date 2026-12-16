@@ -3,6 +3,7 @@ export type UpdaterPhase = "idle" | "checking" | "available" | "downloading" | "
 export interface UpdaterState {
 	phase: UpdaterPhase;
 	currentVersion: string;
+	externallyManaged?: boolean;
 	latestVersion?: string;
 	releaseNote?: string;
 	/** 跨多个版本更新时，中间各版的说明（从新到旧），对话框里折叠显示。 */

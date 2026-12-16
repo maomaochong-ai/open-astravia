@@ -97,7 +97,7 @@ export class TeamMemberAttemptRunner {
 			requestId,
 			workItemId: collaboration.workItem.id,
 			attemptId: collaboration.attempt.id,
-			mode,
+			mode: collaboration.attempt.mode,
 		});
 		try {
 			return await this.executeMemberAttempt(configuredSession, input, collaboration);
@@ -163,7 +163,12 @@ export class TeamMemberAttemptRunner {
 			...(result.workItem.originToolCallId ? { toolCallId: result.workItem.originToolCallId } : {}),
 			requestTurnId: input.requestId,
 			sourceTurnId: input.sourceTurnId,
-			phase: input.mode === "initial" ? "start" : input.mode === "recovery" ? "recover" : input.mode,
+			phase:
+				result.attempt.mode === "initial"
+					? "start"
+					: result.attempt.mode === "recovery"
+						? "recover"
+						: result.attempt.mode,
 			attempt: result.attempt.attempt,
 		});
 		return result;
@@ -174,19 +179,28 @@ export class TeamMemberAttemptRunner {
 		input: TeamMemberTurnRequest,
 		collaboration: { readonly workItem: TeamWorkItem; readonly attempt: TeamMemberTurnAttempt },
 	): Promise<TeamSessionDocument> {
-		const {
-			memberId,
-			promptText,
-			requestId,
-			sourceTurnId,
-			signal,
-			attachments,
-			mode = "initial",
-			streamingBehavior,
-		} = input;
+		const { memberId, promptText, requestId, sourceTurnId, signal, attachments, streamingBehavior } = input;
+		const { mode } = collaboration.attempt;
 		let configuredSession = session;
 		let preparedContext: Awaited<ReturnType<TeamSharedContextService["prepareMemberContext"]>>;
 		try {
+			// 团队共享上下文的摘要由协调会话生成，并且就发生在下面的 prepareMemberContext 中。
+			// 这里先把本轮选中的模型写入运行时，否则会话内切换的模型只能等摘要之后才生效：
+			// 旧模型一旦额度耗尽，准备阶段就会直接失败，表现为“换了模型仍报旧模型的错”。
+			if (input.modelKey || input.reasoning) {
+				const modelTargets = [
+					configuredSession.coordinationRuntime?.sessionId,
+					configuredSession.memberRuntime[memberId]?.sessionId,
+				].filter((value): value is string => Boolean(value));
+				await Promise.all(
+					modelTargets.map(async (runtimeSessionId) =>
+						this.options.runtime().updateSettings(runtimeSessionId, {
+							...(input.modelKey ? { modelKey: input.modelKey } : {}),
+							...(input.reasoning ? { thinkingLevel: input.reasoning } : {}),
+						}),
+					),
+				);
+			}
 			preparedContext = await this.options.sharedContextService.prepareMemberContext({
 				session: configuredSession,
 				memberId,
@@ -197,14 +211,23 @@ export class TeamMemberAttemptRunner {
 				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
-			const failure = readRuntimeFailure(error);
+			const failure = readRuntimeFailure(error) ?? (isAIError(error) ? runtimeFailureFromError(error) : undefined);
 			const cancelled = this.isCancelled(configuredSession, collaboration.workItem.id, signal);
 			const terminal = classifyTeamAttemptTerminal({
 				hasPublishableMessage: false,
 				cancelled,
 				...(failure ? { issue: classifyTeamExecutionIssue(failure) } : {}),
 			});
-			await this.options.settleAttempt(configuredSession, collaboration.workItem, collaboration.attempt, terminal);
+			const settled = await this.options.settleAttempt(
+				configuredSession,
+				collaboration.workItem,
+				{ ...collaboration.attempt, failedBeforeRuntime: true },
+				terminal,
+			);
+			// Like a failed model call, an automatic retry is still in flight: not a failure for the sender yet.
+			if (terminal.state === "waiting-retry" && settled.state === "waiting") {
+				return this.options.sessionState.get(configuredSession.id) ?? configuredSession;
+			}
 			throw error;
 		}
 		configuredSession = preparedContext.session;
@@ -357,6 +380,8 @@ export class TeamMemberAttemptRunner {
 				terminal.state === "waiting-retry" ||
 				terminal.state === "interrupted" ||
 				terminal.state === "awaiting-resource";
+			const publishTerminal = cancelled || !recoverable;
+			const terminalStopReason = publishTerminal ? (cancelled ? "aborted" : "error") : undefined;
 			// Runtime Core persists the aborted or failed assistant message (including
 			// tool calls) in the member conversation. Publish that durable partial before
 			// discarding the live stream, otherwise stopping or a provider failure makes
@@ -367,7 +392,8 @@ export class TeamMemberAttemptRunner {
 				runtimeState.sessionId,
 				previousEntryIds,
 				sourceTurnId,
-				cancelled || !recoverable ? "terminal-partial" : undefined,
+				publishTerminal ? "terminal-partial" : undefined,
+				terminalStopReason,
 			);
 			const settled = await this.options.settleAttempt(
 				configuredSession,
@@ -384,6 +410,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					...(terminalStopReason ? { terminalStopReason } : {}),
 				});
 			}
 			this.options.eventHub.discard(
@@ -422,9 +449,10 @@ export class TeamMemberAttemptRunner {
 			signal?.removeEventListener("abort", abortTarget);
 		}
 		if (promptFailureMessage) {
+			const cancelledAtStart = this.isCancelled(configuredSession, collaboration.workItem.id, signal);
 			const terminal = classifyTeamAttemptTerminal({
 				hasPublishableMessage: false,
-				cancelled: this.isCancelled(configuredSession, collaboration.workItem.id, signal),
+				cancelled: cancelledAtStart,
 				...(promptFailure ? { issue: classifyTeamExecutionIssue(promptFailure) } : {}),
 			});
 			const waitingRetry = terminal.state === "waiting-retry";
@@ -435,6 +463,7 @@ export class TeamMemberAttemptRunner {
 				previousEntryIds,
 				sourceTurnId,
 				waitingRetry ? undefined : "terminal-partial",
+				waitingRetry ? undefined : cancelledAtStart ? "aborted" : "error",
 			);
 			if (this.isCancelled(configuredSession, collaboration.workItem.id, signal)) {
 				const terminal = classifyTeamAttemptTerminal({ hasPublishableMessage: false, cancelled: true });
@@ -452,6 +481,7 @@ export class TeamMemberAttemptRunner {
 						runtimeSessionId: runtimeState.sessionId,
 						sourceTurnId,
 						previousEntryIds,
+						terminalStopReason: "aborted",
 					});
 				}
 				this.options.eventHub.discard(activeTurn, "aborted");
@@ -471,6 +501,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					terminalStopReason: "error",
 				});
 			}
 			this.options.eventHub.discard(
@@ -515,6 +546,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					terminalStopReason: assistant.stopReason === "aborted" ? "aborted" : "error",
 				});
 			}
 			this.options.eventHub.discard(activeTurn, "waiting");
@@ -566,6 +598,7 @@ export class TeamMemberAttemptRunner {
 		previousEntryIds: ReadonlySet<string>,
 		sourceTurnId: string,
 		purpose?: "terminal-partial",
+		terminalStopReason?: "aborted" | "error",
 	): Promise<string | undefined> {
 		const history = this.options.runtime().getFullHistory(runtimeSessionId);
 		const result = findTeamAttemptResult(history, previousEntryIds);
@@ -580,6 +613,7 @@ export class TeamMemberAttemptRunner {
 			sourceMessageEntryId: result.entryId,
 			assistant,
 			...(purpose ? { purpose } : {}),
+			...(terminalStopReason ? { terminalStopReason } : {}),
 		});
 	}
 
@@ -590,6 +624,7 @@ export class TeamMemberAttemptRunner {
 		previousEntryIds: ReadonlySet<string>,
 		sourceTurnId: string,
 		purpose?: "terminal-partial",
+		terminalStopReason?: "aborted" | "error",
 	): Promise<string | undefined> {
 		try {
 			return await this.publishPartialAttempt(
@@ -599,6 +634,7 @@ export class TeamMemberAttemptRunner {
 				previousEntryIds,
 				sourceTurnId,
 				purpose,
+				terminalStopReason,
 			);
 		} catch (error) {
 			log.error("team partial publication failed", {
@@ -626,6 +662,7 @@ export class TeamMemberAttemptRunner {
 		readonly runtimeSessionId: string;
 		readonly sourceTurnId: string;
 		readonly previousEntryIds: ReadonlySet<string>;
+		readonly terminalStopReason?: "aborted" | "error";
 	}): Promise<void> {
 		try {
 			const history = this.options.runtime().getFullHistory(input.runtimeSessionId);
@@ -640,6 +677,7 @@ export class TeamMemberAttemptRunner {
 				sourceTurnId: input.sourceTurnId,
 				sourceMessageEntryId: result.entryId,
 				assistant,
+				...(input.terminalStopReason ? { terminalStopReason: input.terminalStopReason } : {}),
 			});
 		} catch (error) {
 			log.error("team terminal partial publication failed", {

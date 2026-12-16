@@ -3,13 +3,10 @@ import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useCallback, useSyncExternalStore } from "react";
 import { designBaseNameOf } from "../astravia-design/bundle-name";
 import { setPendingDesignPath } from "../canvas/design-runtime";
-import { openCanvasTab } from "../canvas/open-canvas-tab";
 import { getPluginCtx } from "../plugin-context";
-import { cachedDesignPaths, subscribeDesignPaths } from "../astravia-design/design-presence";
+import { openCanvasTab } from "../canvas/open-canvas-tab";
 import { CANVAS_TAB_ID } from "../tab-ids";
-
-/** 稳定的空数组：`useSyncExternalStore` 的快照必须引用稳定，否则每次渲染都判为变化。 */
-const EMPTY: string[] = [];
+import { cachedDesignPaths, subscribeDesignPaths } from "../astravia-design/design-presence";
 
 /** 与插件图标同一造型的线条稿：顶栏那颗图标需要能跟着主题变色。 */
 export function DesignIcon({ className }: { className?: string }): JSX.Element {
@@ -33,8 +30,8 @@ export function designName(designPath: string): string {
  * 只是「把面板切到这页」不够：画布可能正开在另一份设计上，所以先把目标路径记进
  * pending（画布挂载时取走，已在挂载时由它的订阅取走），再铺开标签卡。
  */
-export function openCanvasFor(cwd: string, designPath?: string): void {
-	if (designPath) setPendingDesignPath(designPath, cwd);
+export function openCanvasFor(cwd: string, astraviaDesignPath?: string): void {
+	if (astraviaDesignPath) setPendingDesignPath(astraviaDesignPath, cwd);
 	const ctx = getPluginCtx();
 	ctx.ui.setActivityTabVisible(CANVAS_TAB_ID, true, { cwd });
 	openCanvasTab(ctx.ui, cwd);
@@ -97,3 +94,6 @@ export function useCanvasHeaderAction(context: PluginHeaderActionContext): Plugi
 	);
 	return canvasActionState({ designs, open, t });
 }
+
+/** 稳定的空数组：`useSyncExternalStore` 的快照必须引用稳定，否则每次渲染都判为变化。 */
+const EMPTY: string[] = [];

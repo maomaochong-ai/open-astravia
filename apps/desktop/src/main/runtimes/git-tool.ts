@@ -1,11 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { getAppLogger } from "../logger.js";
 import { downloadToFile } from "./download.js";
-import { type CommandResult, detectSystemGit, gitInstallGuide } from "./git-detection.js";
+import { execCommandAsync } from "./exec-async.js";
+import {
+	type CommandResult,
+	type DetectedGit,
+	detectSystemGit,
+	detectSystemGitSync,
+	gitInstallGuide,
+} from "./git-detection.js";
 import {
 	type GitPlatformEntry,
 	gitBinDir,
@@ -25,7 +32,9 @@ export interface GitToolDeps {
 	platform: NodeJS.Platform;
 	env: NodeJS.ProcessEnv;
 	exists(path: string): boolean;
-	run(command: string, args: readonly string[]): CommandResult;
+	run(command: string, args: readonly string[]): Promise<CommandResult>;
+	/** 仅在 macOS `shouldBlockGitCommand()` 需要同步复检且先前不可用时调用。 */
+	runSync?: (command: string, args: readonly string[]) => CommandResult;
 	readOsRelease(): string | undefined;
 	launchXcodeInstaller(): void;
 	download(url: string, dest: string): Promise<void>;
@@ -47,15 +56,21 @@ function pathKeyOf(env: NodeJS.ProcessEnv): string {
 	return Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
 }
 
+function defaultRunSync(command: string, args: readonly string[]): CommandResult {
+	const res = spawnSync(command, args, { encoding: "utf-8", timeout: 5000, windowsHide: true });
+	return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+}
+
 export function createGitToolDeps(): GitToolDeps {
 	return {
 		platform: process.platform,
 		env: process.env,
 		exists: existsSync,
-		run: (command, args) => {
-			const res = spawnSync(command, args, { encoding: "utf-8", timeout: 5000, windowsHide: true });
-			return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+		run: async (command, args) => {
+			const res = await execCommandAsync(command, args, { timeout: 5000 });
+			return { status: res.status, stdout: res.stdout, stderr: res.stderr };
 		},
+		runSync: defaultRunSync,
 		readOsRelease: () => {
 			try {
 				return readFileSync("/etc/os-release", "utf-8");
@@ -95,6 +110,7 @@ export function createGitToolDeps(): GitToolDeps {
  */
 export class GitToolManager {
 	private status: GitToolStatus | null = null;
+	private detecting: Promise<GitToolStatus> | null = null;
 	private installing: Promise<GitToolStatus> | null = null;
 
 	constructor(private readonly deps: GitToolDeps = createGitToolDeps()) {}
@@ -103,14 +119,49 @@ export class GitToolManager {
 		return Boolean(this.deps.managed.entry) && this.deps.exists(this.deps.managed.executablePath);
 	}
 
-	detect(): GitToolStatus {
+	private buildStatus(system: DetectedGit | undefined): GitToolStatus {
 		const { deps } = this;
 		const install = gitInstallGuide({
 			platform: deps.platform,
 			managedVersion: deps.managed.entry ? deps.managed.version : undefined,
 			readOsRelease: deps.readOsRelease,
 		});
-		const system = detectSystemGit(
+		if (system) {
+			return {
+				available: true,
+				source: "system",
+				version: system.version,
+				executablePath: system.path,
+				install,
+			};
+		}
+		if (this.managedReady()) {
+			return {
+				available: true,
+				source: "managed",
+				version: deps.managed.version,
+				executablePath: deps.managed.executablePath,
+				install,
+			};
+		}
+		return { available: false, install };
+	}
+
+	async detect(): Promise<GitToolStatus> {
+		const promise = this.runDetect();
+		this.detecting = promise;
+		try {
+			return await promise;
+		} finally {
+			if (this.detecting === promise) {
+				this.detecting = null;
+			}
+		}
+	}
+
+	private async runDetect(): Promise<GitToolStatus> {
+		const { deps } = this;
+		const system = await detectSystemGit(
 			{
 				platform: deps.platform,
 				pathValue: deps.env[pathKeyOf(deps.env)] ?? "",
@@ -119,40 +170,35 @@ export class GitToolManager {
 			},
 			[deps.managed.binDir],
 		);
-		if (system) {
-			this.status = {
-				available: true,
-				source: "system",
-				version: system.version,
-				executablePath: system.path,
-				install,
-			};
-		} else if (this.managedReady()) {
-			this.status = {
-				available: true,
-				source: "managed",
-				version: deps.managed.version,
-				executablePath: deps.managed.executablePath,
-				install,
-			};
-		} else {
-			this.status = { available: false, install };
-		}
+		this.status = this.buildStatus(system);
 		return this.status;
 	}
 
-	getStatus(): GitToolStatus {
-		return this.status ?? this.detect();
+	async getStatus(): Promise<GitToolStatus> {
+		if (this.status) return this.status;
+		if (this.detecting) return this.detecting;
+		return this.detect();
 	}
 
 	/**
 	 * macOS 上 PATH 命中 /usr/bin/git 却没装命令行工具时，执行它会弹系统安装框。
-	 * 宿主替插件挡掉这次调用；不可用时重新探测，用户刚装好就立即放行。
+	 * 宿主替插件挡掉这次调用；不可用时同步复检，用户刚装好就立即放行。
 	 */
 	shouldBlockGitCommand(): boolean {
 		if (this.deps.platform !== "darwin") return false;
-		if (this.getStatus().available) return false;
-		return !this.detect().available;
+		if (this.status?.available) return false;
+		const runSync = this.deps.runSync ?? defaultRunSync;
+		const system = detectSystemGitSync(
+			{
+				platform: this.deps.platform,
+				pathValue: this.deps.env[pathKeyOf(this.deps.env)] ?? "",
+				exists: this.deps.exists,
+				run: runSync,
+			},
+			[this.deps.managed.binDir],
+		);
+		this.status = this.buildStatus(system);
+		return !this.status.available;
 	}
 
 	/** 托管 MinGit 追加在 PATH 末尾：之后装上的系统 git 会自然盖过它。幂等。 */
@@ -166,10 +212,10 @@ export class GitToolManager {
 	}
 
 	/** macOS 调起系统安装窗口后立即返回；Windows 下载并装好 MinGit 后返回。 */
-	install(): Promise<GitToolStatus> {
+	async install(): Promise<GitToolStatus> {
 		if (this.deps.platform === "darwin") {
 			this.deps.launchXcodeInstaller();
-			return Promise.resolve(this.detect());
+			return this.detect();
 		}
 		if (this.deps.platform === "win32" && this.deps.managed.entry) {
 			this.installing ??= this.installManaged().finally(() => {
@@ -177,14 +223,14 @@ export class GitToolManager {
 			});
 			return this.installing;
 		}
-		return Promise.reject(new Error(`git install is not supported on ${this.deps.platform}`));
+		throw new Error(`git install is not supported on ${this.deps.platform}`);
 	}
 
 	private async installManaged(): Promise<GitToolStatus> {
 		const { managed } = this.deps;
 		const entry = managed.entry;
 		if (!entry) throw new Error("managed git is not available on this platform");
-		mkdirSync(managed.cacheDir, { recursive: true });
+		await mkdir(managed.cacheDir, { recursive: true });
 		const archivePath = join(managed.cacheDir, entry.filename);
 		let lastError: unknown;
 		for (const template of managed.sources) {
@@ -197,12 +243,12 @@ export class GitToolManager {
 				await this.deps.extractArchive(archivePath, managed.installDir);
 				if (!this.deps.exists(managed.executablePath)) throw new Error("git.exe missing after extraction");
 				this.applyEnv();
-				return this.detect();
+				return await this.detect();
 			} catch (err) {
 				lastError = err;
 				log.warn(`git download from ${url} failed`, err);
 			} finally {
-				rmSync(archivePath, { force: true });
+				await rm(archivePath, { force: true });
 			}
 		}
 		throw lastError instanceof Error ? lastError : new Error("git download failed");

@@ -1,5 +1,5 @@
 /**
- * 一份设计的依赖清单：`x.astd/package.json`。
+ * 一份设计的依赖清单：`x.astd/package.json`（ADR-0068）。
  *
  * 唯一事实源，三个消费方问的是同一件事：
  * - scaffold：新建设计时写出清单，让 `x.astd/` 从第一秒就是一个可 npm install 的工程。
@@ -10,7 +10,7 @@
  * （刚从 .astravia-design-share 导入），由补装接住；反过来 node_modules 里有什么则完全不作数。
  */
 import type { PluginFsApi } from "@astravia-org/plugin-sdk";
-import { engineRuntimeDependencies } from "../engine/engine-files";
+import { ENGINE_PROVIDED_PACKAGE_SET, engineRuntimeDependencies } from "../engine/engine-constants";
 
 export const PACKAGE_FILE = "package.json";
 
@@ -51,12 +51,13 @@ export async function readDesignDependencies(fs: PluginFsApi, dirPath: string): 
 /**
  * 打开这份设计之前要不要先跑一次 npm install。
  *
- * 判据是「声明了依赖，但 node_modules 不在」——这正是从 .astravia-design-share 导入、或者从别人的
- * git 仓库 clone 下来的那一刻。已经装过的设计不重复检查依赖树是否完整：那会把每次
- * 打开都变成一次 npm 往返，而真正装坏了的情况由构建报错暴露，用户可以重新装。
+ * 引擎已经通过 vite alias 提供了 react / react-dom / react-router / lucide-react / @astravia/ios，
+ * 只声明了引擎自带包的新建/导入设计不需要白跑一次 3–20s 的 npm install；只有在声明了
+ * 至少一个**第三方依赖**且 `node_modules` 不在时才补装。
  */
 export async function needsDependencyInstall(fs: PluginFsApi, dirPath: string): Promise<boolean> {
 	const declared = await readDesignDependencies(fs, dirPath);
-	if (declared.length === 0) return false;
+	const thirdParty = declared.filter((name) => !ENGINE_PROVIDED_PACKAGE_SET.has(name));
+	if (thirdParty.length === 0) return false;
 	return (await fs.stat(`${dirPath}/${MODULES_DIR}`)) === null;
 }

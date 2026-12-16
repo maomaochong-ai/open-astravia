@@ -2,9 +2,20 @@
 	"name": "@astravia-org/theme-ui",
 	"version": "0.1.1",
 	"type": "module",
+	"sideEffects": [
+		"**/*.css"
+	],
 	"main": "./src/index.ts",
 	"types": "./src/index.ts",
 	"exports": {
+		"./markdown/host-markdown": {
+			"types": "./src/markdown/host-markdown.tsx",
+			"import": "./src/markdown/host-markdown.tsx"
+		},
+		"./file-preview/host-file-preview": {
+			"types": "./src/file-preview/host-file-preview.tsx",
+			"import": "./src/file-preview/host-file-preview.tsx"
+		},
 		".": {
 			"types": "./src/index.ts",
 			"import": "./src/index.ts"
@@ -13,17 +24,13 @@
 			"types": "./src/action-approval/index.ts",
 			"import": "./src/action-approval/index.ts"
 		},
+		"./action-approval/ActionApprovalStage": {
+			"types": "./src/action-approval/ActionApprovalStage.tsx",
+			"import": "./src/action-approval/ActionApprovalStage.tsx"
+		},
 		"./action-approval/AppearanceActionPickerView": {
 			"types": "./src/action-approval/AppearanceActionPickerView.tsx",
 			"import": "./src/action-approval/AppearanceActionPickerView.tsx"
-		},
-		"./action-approval/AppearanceApprovalDrawerView": {
-			"types": "./src/action-approval/AppearanceApprovalDrawerView.tsx",
-			"import": "./src/action-approval/AppearanceApprovalDrawerView.tsx"
-		},
-		"./action-approval/AppearancePickerApprovalView": {
-			"types": "./src/action-approval/AppearancePickerApprovalView.tsx",
-			"import": "./src/action-approval/AppearancePickerApprovalView.tsx"
 		},
 		"./action-approval/ApprovalParts": {
 			"types": "./src/action-approval/ApprovalParts.tsx",
@@ -92,6 +99,10 @@
 		"./activity/ActivityPanelFrame": {
 			"types": "./src/activity/ActivityPanelFrame.tsx",
 			"import": "./src/activity/ActivityPanelFrame.tsx"
+		},
+		"./activity/BackgroundTaskStageView": {
+			"types": "./src/activity/BackgroundTaskStageView.tsx",
+			"import": "./src/activity/BackgroundTaskStageView.tsx"
 		},
 		"./activity/BackgroundTasksTabPanelView": {
 			"types": "./src/activity/BackgroundTasksTabPanelView.tsx",
@@ -297,6 +308,10 @@
 			"types": "./src/chat/CompactionStepView.tsx",
 			"import": "./src/chat/CompactionStepView.tsx"
 		},
+		"./chat/ComposerPluginButton": {
+			"types": "./src/chat/ComposerPluginButton.tsx",
+			"import": "./src/chat/ComposerPluginButton.tsx"
+		},
 		"./chat/ContextRingView": {
 			"types": "./src/chat/ContextRingView.tsx",
 			"import": "./src/chat/ContextRingView.tsx"
@@ -328,10 +343,6 @@
 		"./chat/HeaderActionBarView": {
 			"types": "./src/chat/HeaderActionBarView.tsx",
 			"import": "./src/chat/HeaderActionBarView.tsx"
-		},
-		"./chat/InlineModelPicker": {
-			"types": "./src/chat/InlineModelPicker.tsx",
-			"import": "./src/chat/InlineModelPicker.tsx"
 		},
 		"./chat/InputBarBackground": {
 			"types": "./src/chat/InputBarBackground.tsx",
@@ -400,10 +411,6 @@
 		"./chat/MessageVisualView": {
 			"types": "./src/chat/MessageVisualView.tsx",
 			"import": "./src/chat/MessageVisualView.tsx"
-		},
-		"./chat/ModelConfiguration": {
-			"types": "./src/chat/ModelConfiguration.tsx",
-			"import": "./src/chat/ModelConfiguration.tsx"
 		},
 		"./chat/ModelSelectorMenuPanel": {
 			"types": "./src/chat/ModelSelectorMenuPanel.tsx",
@@ -749,6 +756,10 @@
 			"types": "./src/shared/TabBar.tsx",
 			"import": "./src/shared/TabBar.tsx"
 		},
+		"./shared/ContextMenuView": {
+			"types": "./src/shared/ContextMenuView.tsx",
+			"import": "./src/shared/ContextMenuView.tsx"
+		},
 		"./shared/useDelayedUnmount": {
 			"types": "./src/shared/useDelayedUnmount.ts",
 			"import": "./src/shared/useDelayedUnmount.ts"
@@ -793,10 +804,6 @@
 			"types": "./src/sidebar/RunningPulseDot.tsx",
 			"import": "./src/sidebar/RunningPulseDot.tsx"
 		},
-		"./sidebar/SettingsMenuAccountSection": {
-			"types": "./src/sidebar/SettingsMenuAccountSection.tsx",
-			"import": "./src/sidebar/SettingsMenuAccountSection.tsx"
-		},
 		"./sidebar/SettingsMenuActionButton": {
 			"types": "./src/sidebar/SettingsMenuActionButton.tsx",
 			"import": "./src/sidebar/SettingsMenuActionButton.tsx"
@@ -804,10 +811,6 @@
 		"./sidebar/SettingsMenuDivider": {
 			"types": "./src/sidebar/SettingsMenuDivider.tsx",
 			"import": "./src/sidebar/SettingsMenuDivider.tsx"
-		},
-		"./sidebar/SettingsMenuQuotaSection": {
-			"types": "./src/sidebar/SettingsMenuQuotaSection.tsx",
-			"import": "./src/sidebar/SettingsMenuQuotaSection.tsx"
 		},
 		"./sidebar/SettingsMenuSettingsItem": {
 			"types": "./src/sidebar/SettingsMenuSettingsItem.tsx",
@@ -836,10 +839,6 @@
 		"./sidebar/SidebarTopBar": {
 			"types": "./src/sidebar/SidebarTopBar.tsx",
 			"import": "./src/sidebar/SidebarTopBar.tsx"
-		},
-		"./sidebar/SidebarUpdateIcon": {
-			"types": "./src/sidebar/SidebarUpdateIcon.tsx",
-			"import": "./src/sidebar/SidebarUpdateIcon.tsx"
 		},
 		"./sidebar/WaitingPulseBadge": {
 			"types": "./src/sidebar/WaitingPulseBadge.tsx",
@@ -886,11 +885,13 @@
 		"@codemirror/view": "^6.43.7",
 		"@lezer/highlight": "1.2.3",
 		"@lobehub/icons-static-svg": "1.95.0",
+		"@tanstack/react-virtual": "^3.14.26",
 		"codemirror": "^6.0.2",
 		"katex": "^0.18.7",
 		"mdast-util-from-markdown": "^2.0.3",
 		"micromark-util-types": "^2.0.2",
 		"radix-ui": "^1.6.2",
+		"rehype-raw": "^7.0.0",
 		"remark-math": "^6.0.0",
 		"remark-parse": "^11.0.0",
 		"unified": "^11.0.5"

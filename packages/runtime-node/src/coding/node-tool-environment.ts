@@ -21,9 +21,14 @@ import { createShellToolRegistration } from "./tools/shell/index.js";
 import { createTreeToolRegistration } from "./tools/tree/index.js";
 import { createWriteToolRegistration, type WritePathPolicy } from "./tools/write/index.js";
 
+/** Read 工具的策略选项：资源完整性、二进制提示，以及宿主注入的直读 PDF 入口。 */
+type ReadToolPolicyOptions = Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText" | "readPdf">;
+
 export interface NodeCodingToolEnvironmentOptions {
 	readonly cwd: string;
 	readonly platform?: NodeJS.Platform;
+	/** Read 工具的策略选项：宿主可额外注入直读 PDF 的入口。 */
+	readonly readOptions?: ReadToolPolicyOptions;
 	readonly foregroundCommand?: ForegroundCommandExecutorOptions;
 	readonly backgroundCommandHost?: BackgroundCommandHost;
 	readonly backgroundService?: BackgroundCommandService;
@@ -32,7 +37,6 @@ export interface NodeCodingToolEnvironmentOptions {
 	readonly editPathPolicy: EditPathPolicy;
 	readonly writePathPolicy: WritePathPolicy;
 	readonly configurationSource?: RuntimeConfigurationSnapshotSource;
-	readonly readOptions?: Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText">;
 }
 
 export interface NodeFileToolEnvironmentOptions {
@@ -40,7 +44,7 @@ export interface NodeFileToolEnvironmentOptions {
 	readonly editPathPolicy: EditPathPolicy;
 	readonly writePathPolicy: WritePathPolicy;
 	readonly configurationSource?: RuntimeConfigurationSnapshotSource;
-	readonly readOptions?: Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText">;
+	readonly readOptions?: ReadToolPolicyOptions;
 }
 
 export interface NodeCommandToolEnvironmentOptions {

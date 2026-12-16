@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
 import { createConnection } from "node:net";
-import { app, net } from "electron";
+import { app, BrowserWindow, net } from "electron";
 import { shouldLogFetchFailure } from "./fetch-diagnostics-policy.js";
 import {
 	type AppLogLevel,
@@ -222,6 +222,19 @@ export function installMainDiagnostics(): void {
 
 	app.on("will-quit", (_event) => {
 		diagnosticsLog.info("will-quit");
+	});
+
+	// 退出码 255 这类无日志的消失：`quit` 是 Electron 正常退出才会发的，原生崩掉或
+	// 有人直接 `process.exit(-1)` 时一个事件都不会到。`exit` 是唯一还在进程里的钩子
+	// （必须同步写），它把退出码与当时的窗口状态落到盘上，下一个「窗口突然没了」
+	// 才有迹可循。
+	process.on("exit", (code) => {
+		writeDiagnosticLog("log", "process-exit", {
+			code,
+			uptimeMs: Math.round(process.uptime() * 1000),
+			appReady: app.isReady(),
+			openWindows: BrowserWindow.getAllWindows().length,
+		});
 	});
 
 	app.on("quit", (_event, exitCode) => {

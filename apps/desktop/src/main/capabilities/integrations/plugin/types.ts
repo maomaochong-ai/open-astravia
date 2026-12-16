@@ -14,6 +14,7 @@ export const PLUGIN_CAPABILITY_PERMISSIONS = {
 	OCR_RECOGNIZE: "ai.ocr.recognize",
 	OCR_PROVIDER_REGISTER: "ai.ocr.provider.register",
 	MODELS_MANAGE: "models.manage",
+	MODELS_GATEWAY: "models.gateway",
 	BROWSER_READ: "browser.read",
 	BROWSER_OPEN: "browser.open",
 	BROWSER_INTERACT: "browser.interact",

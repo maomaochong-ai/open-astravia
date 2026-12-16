@@ -1,5 +1,9 @@
 import type { IpcRenderer, IpcRendererEvent, WebUtils } from "electron";
-import { PERSIST_IMAGE_FILES_CHANNEL } from "../../shared/image-cache.js";
+import {
+	PERSIST_IMAGE_FILES_CHANNEL,
+	PERSIST_PASTED_TEXT_CHANNEL,
+	STAGE_LOCAL_ATTACHMENTS_CHANNEL,
+} from "../../shared/image-cache.js";
 import { PROJECTS_CHANNELS } from "../../shared/projects-ipc.js";
 import type { DesktopApi } from "../api.js";
 import type { DesktopThemeChangeRequest } from "../api-types/theme.js";
@@ -60,6 +64,9 @@ export function createSystemApi(
 				);
 				return ipc.invoke(PERSIST_IMAGE_FILES_CHANNEL, sessionId, images);
 			},
+			persistPastedText: (sessionId, id, text) => ipc.invoke(PERSIST_PASTED_TEXT_CHANNEL, sessionId, id, text),
+			stageLocalAttachments: (sessionId, paths) =>
+				ipc.invoke(STAGE_LOCAL_ATTACHMENTS_CHANNEL, sessionId, [...paths]),
 		},
 		theme: {
 			set: (mode) => ipc.invoke("astravia:theme:set", mode),
@@ -205,6 +212,7 @@ export function createSystemApi(
 		models: {
 			get: () => ipc.invoke("astravia:models:get"),
 			set: (config) => ipc.invoke("astravia:models:set", config),
+			getDiagnostics: () => ipc.invoke("astravia:models:get-diagnostics"),
 			copyApiKey: (providerId) => ipc.invoke("astravia:models:copy-api-key", providerId),
 			fetchRemote: () => ipc.invoke("astravia:models:fetch-remote"),
 			listPresets: () => ipc.invoke("astravia:models:list-presets"),
@@ -241,20 +249,26 @@ export function createSystemApi(
 				save: (input) => ipc.invoke("astravia:media:custom-image-providers:save", input),
 				remove: (id) => ipc.invoke("astravia:media:custom-image-providers:remove", id),
 			},
+			customVideoProviders: {
+				list: () => ipc.invoke("astravia:media:custom-video-providers:list"),
+				save: (input) => ipc.invoke("astravia:media:custom-video-providers:save", input),
+				remove: (id) => ipc.invoke("astravia:media:custom-video-providers:remove", id),
+			},
+			listVideoServiceTemplates: () => ipc.invoke("astravia:media:video-service-templates:list"),
 		},
 		runtimes: {
 			getStatus: () => ipc.invoke("astravia:runtimes:get-status"),
 			reinstall: (type) => ipc.invoke("astravia:runtimes:reinstall", type),
 			redetect: () => ipc.invoke("astravia:runtimes:redetect"),
 			installGit: () => ipc.invoke("astravia:runtimes:install-git"),
+			listShellCandidates: () => ipc.invoke("astravia:runtimes:list-shell-candidates"),
+			probeShellVersions: (paths) => ipc.invoke("astravia:runtimes:probe-shell-versions", paths),
+			getShellPath: () => ipc.invoke("astravia:runtimes:get-shell-path"),
+			setShellPath: (path) => ipc.invoke("astravia:runtimes:set-shell-path", path),
 		},
 		settings: {
 			getServerUrl: () => ipc.invoke("astravia:settings:get-server-url"),
 			getSiteUrl: () => ipc.invoke("astravia:settings:get-site-url"),
-			getServerToken: () => ipc.invoke("astravia:settings:get-server-token"),
-			setServerToken: (token) => ipc.invoke("astravia:settings:set-server-token", token),
-			getServerRefreshToken: () => ipc.invoke("astravia:settings:get-server-refresh-token"),
-			setServerRefreshToken: (token) => ipc.invoke("astravia:settings:set-server-refresh-token", token),
 			getModelTransport: () => ipc.invoke("astravia:settings:get-model-transport"),
 			setModelTransport: (transport) => ipc.invoke("astravia:settings:set-model-transport", transport),
 		},
@@ -289,16 +303,29 @@ export function createSystemApi(
 			isAlwaysOnTop: () => ipc.invoke("astravia:window:is-always-on-top"),
 			captureRegion: (rect, defaultFileName) => ipc.invoke("astravia:window:capture-region", rect, defaultFileName),
 			zoom: (direction) => ipc.invoke("astravia:window:zoom", direction),
+			setBackgroundColor: (color) => ipc.invoke("astravia:window:set-background-color", color),
 		},
 		auth: {
 			openExternal: (url) => ipc.invoke("astravia:shell:open-external", url),
 			startOAuth: () => ipc.invoke("astravia:auth:start-oauth"),
 			reopenOAuth: () => ipc.invoke("astravia:auth:reopen-oauth"),
-			refreshToken: () => ipc.invoke("astravia:auth:refresh-token"),
-			onOAuthCallback: (handler) => onIpcEvent(ipc, "astravia:auth:oauth-callback", handler),
-			onOAuthRejected: (handler) => onIpcVoidEvent(ipc, "astravia:auth:oauth-rejected", handler),
+			getSessionState: () => ipc.invoke("astravia:auth:get-session-state"),
+			logout: () => ipc.invoke("astravia:auth:logout"),
+			forgetRefreshToken: () => ipc.invoke("astravia:auth:forget-refresh-token"),
+			passwordLogin: (input) => ipc.invoke("astravia:auth:password-login", "login", input),
+			passwordRegister: (input) => ipc.invoke("astravia:auth:password-register", "register", input),
+			twoFactorLogin: (input) => ipc.invoke("astravia:auth:login-2fa", input),
+			changePassword: (input) => ipc.invoke("astravia:auth:change-password", input),
+			smsLogin: (input) => ipc.invoke("astravia:auth:sms-login", input),
+			sendSmsCode: (input) => ipc.invoke("astravia:auth:send-sms", input),
+			emailLogin: (input) => ipc.invoke("astravia:auth:email-login", input),
+			sendEmailCode: (input) => ipc.invoke("astravia:auth:send-email-code", input),
+			signupStatus: () => ipc.invoke("astravia:auth:signup-status"),
+			requestPasswordReset: (input) => ipc.invoke("astravia:auth:request-password-reset", input),
+			confirmPasswordReset: (input) => ipc.invoke("astravia:auth:confirm-password-reset", input),
+			onOAuthCallback: (handler) => onIpcVoidEvent(ipc, "astravia:auth:oauth-callback", handler),
+			onOAuthRejected: (handler) => onIpcEvent(ipc, "astravia:auth:oauth-rejected", handler),
 			onUnauthorized: (handler) => onIpcVoidEvent(ipc, "astravia:auth:unauthorized", handler),
-			onTokenRefreshed: (handler) => onIpcEvent(ipc, "astravia:auth:token-refreshed", handler),
 		},
 		updater: {
 			check: () => ipc.invoke("astravia:updater:check"),

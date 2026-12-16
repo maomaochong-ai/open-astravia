@@ -195,7 +195,7 @@ export function CommandMenuView({
 			<div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between gap-2">
 				{onNewSession ? (
 					// 只有图标的圆形按钮：胶囊里单个纯图标项正好是一颗与右侧按钮组等高的圆。
-					<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS}>
+					<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS} data-splash-floating>
 						<ButtonGroupItem
 							onClick={onNewSession}
 							aria-label={labels.newSession}
@@ -214,7 +214,7 @@ export function CommandMenuView({
 				) : (
 					<span />
 				)}
-				<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS} aria-label={labels.actionsLabel}>
+				<ButtonGroup className={COMMAND_MENU_FLOATING_GROUP_CLASS} data-splash-floating aria-label={labels.actionsLabel}>
 					<ButtonGroupItem
 						disabled={!selectedId}
 						onClick={() => {

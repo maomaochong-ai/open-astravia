@@ -11,7 +11,7 @@ apps/desktop/src/renderer/domains/project/components/sidebar/
   DefaultSidebar.tsx     props 驱动的默认侧栏
   useSidebarModel.ts     行为与状态（desktop 内部）
   types.ts               SidebarProps / SidebarClassNames
-  add-project/  filters/  message-center/  projects/  settings-menu/  update/
+  add-project/  filters/  projects/  settings-menu/  update/
 
 packages/theme-ui/src/sidebar/
   默认 UI 组件（props 驱动，主题可直接复用）
@@ -63,7 +63,7 @@ components: {
 ```
 
 替换组件必须兼容默认组件的 props：保留 `ref`、`onClick`、DOM props 与 `classNames`。
-`settingsTrigger` 只负责触发，不承载弹层。
+`settingsTrigger` 只负责触发，不承载弹层；点击直达设置页。
 
 ## Surface Slot 与装饰层
 
@@ -93,7 +93,7 @@ SidebarPanel        外壳、resize、sidebar.panel surface
 SidebarTopBar       品牌区、更新按钮、状态、折叠按钮
 SidebarNavigation   导航区、选中指示器、导航按钮
 ProjectsPanel       项目折叠区、新建项目、默认对话列表
-SidebarBottomBar    设置菜单、消息中心入口
+SidebarBottomBar    工作空间切换、设置入口（直达设置页）
 ```
 
 ## 项目分组的折叠

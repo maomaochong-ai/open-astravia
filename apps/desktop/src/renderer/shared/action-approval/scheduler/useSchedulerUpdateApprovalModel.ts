@@ -38,7 +38,8 @@ export function useSchedulerUpdateApprovalModel(): SchedulerUpdateApprovalModel 
 	// 当前任务叠加 agent 提交的补丁；补丁里的 null 表示清除该可选项。
 	const initialData = useMemo<SchedulerEditableData | null>(() => {
 		if (!task || !input) return null;
-		const { model, notification, ...rest } = input.data;
+		// agentProfileId 不在 action 的数据结构里：这里始终沿用任务原有的设置。
+		const { model, notification, agentProfileId: _agentProfileId, ...rest } = input.data;
 		return automationDraftFrom(
 			{
 				...task,

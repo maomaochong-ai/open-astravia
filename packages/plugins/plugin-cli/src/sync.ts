@@ -330,7 +330,10 @@ function reconcilePlugin(context: {
 
 	// 宿主按 plugin.json 直接读目录，不会替作者构建：产物不在仓库里就是装不上。
 	const entryFile = typeof manifest.entry === "string" ? manifest.entry : undefined;
-	if (!entryFile || !packagedFileExists(abilityDir, entryFile)) {
+	const appearanceFiles = declaredAppearanceFiles(manifest);
+	// 纯外观插件没有代码，不声明 entry 是合法的；只要声明了 entry 就必须在仓库里。
+	const appearancePackWithoutCode = manifest.entry === undefined && appearanceFiles.length > 0;
+	if (!appearancePackWithoutCode && (!entryFile || !packagedFileExists(abilityDir, entryFile))) {
 		problems.push({ slug, message: `built entry is missing from the published directory: ${entryFile ?? "(entry not declared)"}` });
 	}
 	for (const style of stringArray(manifest.styles) ?? []) {
@@ -338,6 +341,24 @@ function reconcilePlugin(context: {
 			problems.push({ slug, message: `declared style is missing from the published directory: ${style}` });
 		}
 	}
+	for (const file of appearanceFiles) {
+		if (!packagedFileExists(abilityDir, file)) {
+			problems.push({ slug, message: `declared appearance file is missing from the published directory: ${file}` });
+		}
+	}
+}
+
+/** 主题文件，以及背景与装饰件的图片。清单完整校验由宿主与 pack 负责，这里只找出该随目录发布的文件。 */
+function declaredAppearanceFiles(manifest: Record<string, unknown>): string[] {
+	const items = [manifest.themes, manifest.backgrounds, manifest.ornaments].flatMap((list) =>
+		Array.isArray(list) ? (list as unknown[]) : [],
+	);
+	return items.flatMap((item) => {
+		if (typeof item !== "object" || item === null) return [];
+		const { path, image } = item as { path?: unknown; image?: unknown };
+		const files = typeof image === "object" && image !== null ? Object.values(image) : [path, image];
+		return files.filter((file): file is string => typeof file === "string");
+	});
 }
 
 function compareVersionParts(left: readonly number[], right: readonly number[]): number {

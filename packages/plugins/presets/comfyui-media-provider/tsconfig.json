@@ -14,7 +14,8 @@
 		"isolatedModules": true,
 		"jsx": "react-jsx",
 		"jsxImportSource": "react",
-		"noEmit": true
+		"noEmit": true,
+		"types": ["node", "vite/client"]
 	},
 	"include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"]
 }

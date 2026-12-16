@@ -6,8 +6,6 @@
  * 解析口径本身是纯逻辑，住在 lib/skill-token-meta。
  */
 import { fetchMarketAbilities } from "@shared/lib/api";
-import { authTokenAtom } from "@shared/store/atoms";
-import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import type { SkillIconMap } from "../lib/skill-token-meta";
 
@@ -15,14 +13,14 @@ export { type SkillIconMap, skillIconOf } from "../lib/skill-token-meta";
 
 const EMPTY_ICON_MAP: SkillIconMap = new Map();
 
-/** 按 token 缓存整份目录解析结果：命令区反复开合不该反复打网络。 */
+/** 缓存整份目录解析结果：命令区反复开合不该反复打网络。 */
 const iconMapCache = new Map<string, Promise<SkillIconMap>>();
 
 /** 两个目录都用 allSettled 收口，任一失败只是少几个图标，绝不让命令区打不开。 */
-async function loadSkillIconMap(token: string | null): Promise<SkillIconMap> {
+async function loadSkillIconMap(): Promise<SkillIconMap> {
 	const map = new Map<string, string>();
 	const [server, open] = await Promise.allSettled([
-		token ? fetchMarketAbilities(token) : Promise.resolve([]),
+		fetchMarketAbilities(),
 		window.astravia.abilities.listOpenMarketplaces(),
 	]);
 	const entries: Array<{ type: string; slug: string; icon: string }> = [];
@@ -45,17 +43,15 @@ async function loadSkillIconMap(token: string | null): Promise<SkillIconMap> {
  * 进行中才到位，整列图标同时换图（远程 `<img>` 首次还要走网络与解码），动画就顿在那里。
  */
 export function useSkillIconMap(enabled: boolean, prefetch = false): SkillIconMap {
-	const token = useAtomValue(authTokenAtom);
 	const [map, setMap] = useState<SkillIconMap>(EMPTY_ICON_MAP);
 
 	useEffect(() => {
 		if (!enabled && !prefetch) return;
 		let alive = true;
-		const cacheKey = token ?? "";
-		let pending = iconMapCache.get(cacheKey);
+		let pending = iconMapCache.get("default");
 		if (!pending) {
-			pending = loadSkillIconMap(token);
-			iconMapCache.set(cacheKey, pending);
+			pending = loadSkillIconMap();
+			iconMapCache.set("default", pending);
 		}
 		void pending.then((next) => {
 			if (alive) setMap(next);
@@ -63,7 +59,7 @@ export function useSkillIconMap(enabled: boolean, prefetch = false): SkillIconMa
 		return () => {
 			alive = false;
 		};
-	}, [enabled, prefetch, token]);
+	}, [enabled, prefetch]);
 
 	return map;
 }

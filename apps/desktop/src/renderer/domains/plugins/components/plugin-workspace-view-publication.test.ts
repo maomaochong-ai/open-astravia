@@ -20,6 +20,7 @@ function loadedPlugin(): LoadedPlugin {
 		activityTabs: [],
 		bottomPanels: [],
 		inputActions: [],
+		composerButtons: [],
 		newSessionContexts: [],
 		cardRenderers: [],
 		toolCallSlots: [],

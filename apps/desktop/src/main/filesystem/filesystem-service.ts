@@ -42,7 +42,7 @@ import {
 	statRemotePath,
 	writeRemoteFile,
 } from "./remote-filesystem.js";
-import { decodeProbableUtf8Prefix, decodeProbableUtf8Text } from "./text-content.js";
+import { decodeProbableText, decodeProbableTextPrefix } from "./text-content.js";
 
 const BINARY_EXTENSIONS = new Set([
 	"png",
@@ -251,9 +251,13 @@ export async function readFilesystemFile(filePath: string): Promise<{ content: s
 	if (stats.size > MAX_FILE_SIZE) throw new Error("File too large to preview (>10 MB)");
 	const extension = extname(source.path).slice(1).toLowerCase();
 	const buffer = await source.read();
-	return BINARY_EXTENSIONS.has(extension)
-		? { content: buffer.toString("base64"), encoding: "base64" }
-		: { content: buffer.toString("utf8"), encoding: "utf8" };
+	if (BINARY_EXTENSIONS.has(extension)) return { content: buffer.toString("base64"), encoding: "base64" };
+	// 已知是文本类扩展名，但可能是带 BOM 的 UTF-16（Windows 工具默认产物）：
+	// 能解码就给文本，解不出且不像文本时才退回 base64，不把乱码当正文送出去。
+	const decoded = decodeProbableText(buffer);
+	return decoded
+		? { content: decoded.content, encoding: "utf8" }
+		: { content: buffer.toString("base64"), encoding: "base64" };
 }
 
 /**
@@ -268,12 +272,12 @@ export async function readTextPreviewFile(filePath: string): Promise<FsTextPrevi
 	if (!stats.isFile) throw new Error("Path is not a file");
 
 	const probe = await source.readHead(Math.min(stats.size, MAX_TEXT_PROBE_SIZE));
-	const decodedProbe = stats.size > probe.byteLength ? decodeProbableUtf8Prefix(probe) : decodeProbableUtf8Text(probe);
+	const decodedProbe = stats.size > probe.byteLength ? decodeProbableTextPrefix(probe) : decodeProbableText(probe);
 	if (!decodedProbe) return { status: "binary", size: stats.size };
 	if (stats.size > MAX_FILE_SIZE) throw new Error("File too large to preview (>10 MB)");
 
 	const buffer = await source.read();
-	const decoded = decodeProbableUtf8Text(buffer);
+	const decoded = decodeProbableText(buffer);
 	if (!decoded) return { status: "binary", size: buffer.byteLength };
 	return { status: "text", content: decoded.content, size: buffer.byteLength };
 }
@@ -309,7 +313,7 @@ export async function saveEditableTextFile(
 		return { status: "conflict", revision: currentRevision };
 	}
 
-	const nextBuffer = encodeEditableText(content, options.hasBom);
+	const nextBuffer = encodeEditableText(content, options.encoding);
 	if (nextBuffer.byteLength > MAX_EDITABLE_TEXT_FILE_SIZE) {
 		throw new Error(FS_EDITABLE_TEXT_ERROR.TOO_LARGE);
 	}

@@ -24,6 +24,7 @@ function tab(id: string, options: { keepAlive?: boolean; retention?: ActivityTab
 		id,
 		label: id,
 		removable: true,
+		pinned: false,
 		source: "builtin",
 		definition,
 	};

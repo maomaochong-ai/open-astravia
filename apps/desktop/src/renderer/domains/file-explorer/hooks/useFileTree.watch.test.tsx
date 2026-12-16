@@ -5,7 +5,7 @@ import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { activeSessionAtom, type ActiveSession } from "@shared/store/atoms";
+import { activeSessionAtom, type ActiveSession, fileTreeCacheAtom } from "@shared/store/atoms";
 import { useFileTree } from "./useFileTree";
 
 /**
@@ -233,6 +233,71 @@ describe("useFileTree 目录监听", () => {
 	 * 回填新项目后再清缓存重读——用户看到的是旧树消失、新树长出，即「切项目时闪一下」。
 	 * 期望：整个切换过程中只按新项目读盘一次，不先读旧项目。
 	 */
+	it("第二个文件面板挂载时复用同一份已加载的共享树，不再读盘也不清空缓存", async () => {
+		const store = createStore();
+		function Harness(): ReactNode {
+			useFileTree("/repo/one");
+			return null;
+		}
+		const view = render(
+			<Provider store={store}>
+				<Harness />
+			</Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		const readsAfterFirst = fs.readDir.mock.calls.length;
+		const cachedBefore = store.get(fileTreeCacheAtom);
+
+		view.rerender(
+			<Provider store={store}>
+				<Harness />
+				<Harness />
+			</Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(fs.readDir.mock.calls.length).toBe(readsAfterFirst);
+		expect(store.get(fileTreeCacheAtom).has("/repo/one")).toBe(true);
+		expect(store.get(fileTreeCacheAtom).get("/repo/one")).toBe(cachedBefore.get("/repo/one"));
+	});
+
+	it("多棵文件树共享同一目录监听：卸载一棵不关闭其他树仍在用的 watcher", async () => {
+		const store = createStore();
+		function Harness(): ReactNode {
+			useFileTree("/repo/shared");
+			return null;
+		}
+		const mountOne = () =>
+			render(
+				<Provider store={store}>
+					<Harness />
+				</Provider>,
+			);
+		const first = mountOne();
+		const second = mountOne();
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(fs.watchDir).toHaveBeenCalledTimes(1);
+
+		first.unmount();
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(fs.unwatchDir).not.toHaveBeenCalled();
+
+		second.unmount();
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(fs.unwatchDir).toHaveBeenCalledTimes(1);
+		expect(fs.unwatchDir).toHaveBeenCalledWith("/repo/shared");
+	});
+
 	it("跨项目切会话时不先读旧项目再读新项目", async () => {
 		const store = createStore();
 		function Harness(): ReactNode {

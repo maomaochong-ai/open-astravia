@@ -14,8 +14,6 @@ vi.mock("@shared/i18n", () => ({
 		t: (key: string, options?: { names?: string }) => options?.names ? `${key}: ${options.names}` : key,
 	},
 }));
-vi.mock("@shared/store/atoms", () => ({ authTokenAtom: {} }));
-vi.mock("jotai", () => ({ useAtomValue: () => undefined }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: mocks.language }) }));
 import { useAbilityData } from "./useAbilityData";
 

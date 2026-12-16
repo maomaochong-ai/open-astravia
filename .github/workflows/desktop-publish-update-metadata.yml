@@ -1,9 +1,10 @@
 name: desktop-publish-update-metadata
 
-# 开源版客户端的更新源就是 GitHub Release 资产：electron-updater 的 GitHubProvider 会请求
-# releases/download/v<版本>/latest-mac.yml（Windows 是 latest.yml，Linux 是
-# latest-linux.yml），拿不到就以 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND 失败，用户点「检查更新」
-# 只会看到失败，永远等不到新版本。
+# Release 上的更新清单是对外下载入口和版本归档的一部分：electron-updater 的 GitHubProvider
+# 会请求 releases/download/v<版本>/latest-mac.yml（Windows 是 latest.yml，Linux 是
+# latest-linux.yml），拿不到就以 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND 失败；开源版客户端
+# 现在读的是 R2 的 `app/latest*.yml`（见 desktop-release 的 publish-update-channel），
+# 而这份清单正是从 Release 上取来改写的，所以两者都不能缺。
 #
 # R2 目标那条链由 desktop-promote 把清单从 pending 提升到 live；以 GitHub Release 为更新源
 # 时没有 R2 暂存目录，清单只存在于各平台的构建产物里，而且 macOS 两份按架构命名的清单必须

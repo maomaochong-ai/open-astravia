@@ -1,16 +1,16 @@
 import { usePreviewNav } from "@domains/file-preview/components/FilePreviewView";
-import { revealPluginFileExplorerPath } from "@domains/plugins/runtime/plugin-file-explorer-host";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
 import {
 	activityPanelPreviewAvailableAtom,
 	closeInlineFilePreviewAtom,
+	type FileExplorerRevealRequest,
 	type FilePreviewContext,
 	type FilePreviewItem,
 	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const TREE_DEFAULT_WIDTH = 220;
 const TREE_MIN_WIDTH = 160;
@@ -26,6 +26,10 @@ export interface FileTabContentModel {
 	treeCollapsed: boolean;
 	previewMounted: boolean;
 	previewCtx: FilePreviewContext | null;
+	/** 当前正在预览的文件路径，供文件树同步展开、选中并滚动。 */
+	previewPath: string | null;
+	/** 右侧预览顶栏「在文件树中定位」发起的局部请求。 */
+	locateRequest: FileExplorerRevealRequest | null;
 	canPrev: boolean;
 	canNext: boolean;
 	onTreeResize: (delta: number) => void;
@@ -71,22 +75,18 @@ export function useFileTabContentModel(): FileTabContentModel {
 		setTreeWidth((currentWidth) => Math.max(TREE_MIN_WIDTH, Math.min(TREE_MAX_WIDTH, currentWidth + delta)));
 	}, []);
 
+	const previewPath = showPreview ? (previewCtx?.items[previewCtx.index]?.path ?? null) : null;
 	const [treeCollapsed, setTreeCollapsed] = useState(false);
 	const toggleTree = useCallback(() => setTreeCollapsed((collapsed) => !collapsed), []);
+	const locateSequenceRef = useRef(0);
+	const [locateRequest, setLocateRequest] = useState<FileExplorerRevealRequest | null>(null);
 	const locate = useCallback(
 		(item: FilePreviewItem) => {
 			const path = item.path;
 			if (!path) return;
-			const run = (): void => {
-				void revealPluginFileExplorerPath(path, { select: true, focus: true }).catch(() => {});
-			};
-			if (!treeCollapsed) {
-				run();
-				return;
-			}
-			// 目录树收起时 FilesPanel 未挂载，先展开，等它绑定完成再定位。
-			setTreeCollapsed(false);
-			void waitForCommittedPaint().then(run);
+			// 目录树收起时 FilesPanel 未挂载：先展开，请求随挂载后的树一起消费。
+			if (treeCollapsed) setTreeCollapsed(false);
+			setLocateRequest({ path, id: ++locateSequenceRef.current });
 		},
 		[treeCollapsed],
 	);
@@ -114,6 +114,8 @@ export function useFileTabContentModel(): FileTabContentModel {
 		treeCollapsed,
 		previewMounted,
 		previewCtx,
+		previewPath,
+		locateRequest,
 		canPrev: previewCtx !== null && previewCtx.index > 0,
 		canNext: previewCtx !== null && previewCtx.index < previewCtx.items.length - 1,
 		onTreeResize,

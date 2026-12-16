@@ -76,13 +76,13 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<ImQueryInput>[] = [
-	{ description: "查看 IM 状态", input: { operation: "status" } },
+	{ description: "View IM status", input: { operation: "status" } },
 ];
 const manageExamples: PluginAppActionExample<ImManageInput>[] = [
-	{ description: "启用 IM", input: { operation: "set-enabled", enabled: true } },
-	{ description: "重启 IM", input: { operation: "restart" } },
+	{ description: "Enable IM", input: { operation: "set-enabled", enabled: true } },
+	{ description: "Restart IM", input: { operation: "restart" } },
 	{
-		description: "配置飞书凭证（密钥由用户在弹窗填写）",
+		description: "Configure Feishu credentials (the user enters the secrets in the dialog)",
 		input: { operation: "set-feishu-config", appId: "cli_xxx" },
 	},
 ];
@@ -92,9 +92,9 @@ export function registerImActions(ctx: PluginContext): void {
 	register<ImQueryInput>({
 		id: "im.query",
 		publicId: "im.query",
-		title: "查询 IM/Claw 状态",
-		summary: "查看 IM 旁路桥接运行状态与日志。",
-		description: '对象参数；operation 为 "help"、"status" 或 "logs"。不返回密钥。',
+		title: "%action.im.query.title%",
+		summary: "%action.im.query.summary%",
+		description: 'Object argument; operation is "help", "status", or "logs". Secrets are not returned.',
 		keywords: ["im", "claw", "飞书", "微信", "旁路", "sidecar"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -103,7 +103,7 @@ export function registerImActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"写操作用 im.manage。配置飞书凭证用 set-feishu-config：不要在参数里传 appSecret/verificationToken/encryptKey，审批弹窗由用户手填密钥。",
+						"Use im.manage for writes. To configure Feishu credentials use set-feishu-config: never pass appSecret/verificationToken/encryptKey in the arguments; the user enters the secrets by hand in the approval dialog.",
 					actions: [
 						{ id: "im.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "im.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -117,22 +117,22 @@ export function registerImActions(ctx: PluginContext): void {
 	register<ImManageInput>({
 		id: "im.manage",
 		publicId: "im.manage",
-		title: "管理 IM/Claw",
-		summary: "启停、重启、设置对话模型，或弹出飞书凭证配置（密钥由用户填写）。",
+		title: "%action.im.manage.title%",
+		summary: "%action.im.manage.summary%",
 		description:
-			'对象参数；operation 为 "set-enabled"、"restart"、"set-agent-model" 或 "set-feishu-config"。set-feishu-config 的密钥字段请省略，由审批弹窗手填。',
+			'Object argument; operation is "set-enabled", "restart", "set-agent-model", or "set-feishu-config". Omit the secret fields of set-feishu-config; the user enters them by hand in the approval dialog.',
 		keywords: ["im", "claw", "启用", "重启", "飞书", "凭证", "appSecret", "密钥"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "im.set-enabled",
 			presentations: [
-				{ id: "im.set-enabled", title: "启用/停用 IM 旁路确认", description: "展示 IM 旁路启用状态变更。" },
-				{ id: "im.restart", title: "重启 IM 旁路确认", description: "确认重启本地 IM 旁路。" },
-				{ id: "im.set-agent-model", title: "设置 IM Agent 模型确认", description: "展示并可编辑 IM Agent 模型。" },
+				{ id: "im.set-enabled", title: "Confirm enabling/disabling the IM bridge", description: "Show the change to the IM bridge's enabled state." },
+				{ id: "im.restart", title: "Confirm IM bridge restart", description: "Confirm restarting the local IM bridge." },
+				{ id: "im.set-agent-model", title: "Confirm IM Agent model change", description: "Show the IM Agent model and allow editing it." },
 				{
 					id: "im.set-feishu-config",
-					title: "配置飞书凭证确认",
-					description: "展示飞书应用配置表单；密钥由用户手填，不经过 Agent。",
+					title: "Confirm Feishu credential setup",
+					description: "Show the Feishu app configuration form; the user enters the secrets by hand and they never pass through the Agent.",
 				},
 			],
 			presentationByOperation: {

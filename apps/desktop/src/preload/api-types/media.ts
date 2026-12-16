@@ -1,4 +1,10 @@
-import type { MediaProviderDescriptor } from "@astravia-org/capability-sdk";
+import type {
+	MediaGenerationMode,
+	MediaGenerationModeCapability,
+	MediaProviderDescriptor,
+} from "@astravia-org/capability-sdk";
+
+export type VideoGenerationMode = Extract<MediaGenerationMode, `${string}-video`>;
 
 export interface AudioMetadata {
 	/** 内嵌标签标题，无则渲染端回退文件名 */
@@ -31,6 +37,64 @@ export interface CustomImageProviderInput {
 	apiKey?: string;
 }
 
+export type VideoProtocolId =
+	| "auto"
+	| "openai-videos"
+	| "newapi-video"
+	| "minimax-video"
+	| "minimax-hailuo-video-v2"
+	| "volcengine-ark-video"
+	| "volcengine-ark-seedance-25"
+	| "dashscope-wan3-video"
+	| "dashscope-minimax-video"
+	| "kling-v4-official"
+	| "gemini-veo"
+	| "runway-video"
+	| "luma-dream-machine"
+	| "pika-via-fal"
+	| "vidu-video";
+
+export interface CustomVideoModelConfig {
+	readonly modelId: string;
+	readonly displayName?: string;
+	readonly protocol: VideoProtocolId;
+	readonly modes: readonly VideoGenerationMode[];
+	readonly aspectRatios?: readonly string[];
+	readonly resolutions?: readonly string[];
+	readonly defaultResolution?: string;
+	readonly durationsSeconds?: readonly number[];
+	readonly modeCapabilities?: readonly MediaGenerationModeCapability[];
+}
+
+export interface CustomVideoProviderSummary {
+	readonly id: string;
+	readonly name: string;
+	readonly baseUrl: string;
+	readonly models: readonly CustomVideoModelConfig[];
+	readonly hasApiKey: boolean;
+}
+
+export interface CustomVideoProviderInput {
+	readonly id?: string;
+	readonly name: string;
+	readonly baseUrl: string;
+	readonly models: readonly CustomVideoModelConfig[];
+	/** 编辑时留空表示沿用已存的 key；新增时必填。 */
+	readonly apiKey?: string;
+}
+
+export interface VideoServiceTemplateModel extends CustomVideoModelConfig {}
+
+export interface VideoServiceTemplate {
+	readonly id: string;
+	readonly name: string;
+	readonly summary: string;
+	readonly baseUrl: string;
+	readonly website?: string;
+	readonly keyGuide: { readonly url?: string; readonly steps: readonly string[] };
+	readonly models: readonly VideoServiceTemplateModel[];
+}
+
 export interface DesktopMediaApi {
 	/** 列出当前已注册的媒体 Provider，供 Agent 设置页展示能力与选择。 */
 	listProviders(): Promise<MediaProviderDescriptor[]>;
@@ -42,4 +106,12 @@ export interface DesktopMediaApi {
 		save(input: CustomImageProviderInput): Promise<CustomImageProviderSummary>;
 		remove(id: string): Promise<void>;
 	};
+	/** 自定义视频服务：只回非机密字段与「是否已存 key」。 */
+	customVideoProviders: {
+		list(): Promise<CustomVideoProviderSummary[]>;
+		save(input: CustomVideoProviderInput): Promise<CustomVideoProviderSummary>;
+		remove(id: string): Promise<void>;
+	};
+	/** 内置视频服务商模板与支持的协议列表（本地静态数据）。 */
+	listVideoServiceTemplates(): Promise<readonly VideoServiceTemplate[]>;
 }

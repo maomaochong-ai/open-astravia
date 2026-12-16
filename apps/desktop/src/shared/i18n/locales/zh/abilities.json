@@ -23,8 +23,11 @@
 	},
 	"group": {
 		"connectors": "连接",
+		"other": "其他",
 		"astraviaBuiltin": "Astravia 内置",
-		"uncategorized": "未分类"
+		"personalSkills": "我的技能",
+		"personalTools": "我的 MCP 与插件",
+		"universalSkills": "通用技能"
 	},
 	"search": {
 		"placeholder": "搜索能力"
@@ -41,6 +44,7 @@
 		"reset": "清除筛选"
 	},
 	"status": {
+		"installed": "已安装",
 		"setupRequired": "需要配置",
 		"disabled": "已禁用",
 		"updateAvailable": "可更新",
@@ -202,8 +206,8 @@
 		"setupDiscardMessage": "现在关闭，插件将保持未启用/未授权状态，标签页和部分功能不会出现。之后可以在插件详情页重新启用并配置权限。",
 		"setupDiscardConfirm": "放弃并关闭",
 		"noPermissions": "该插件没有声明权限。",
-		"commands": "可执行命令",
-		"commandsHint": "关闭后插件调用将被拦截",
+		"commands": "可运行指令",
+		"commandsHint": "关闭后插件无法调用",
 		"contributions": "本插件提供",
 		"contributionsHint": "随插件一同安装与移除",
 		"contributedMcp": "MCP 服务",
@@ -288,16 +292,44 @@
 	"permission": {
 		"detailUnavailable": {
 			"title": "插件配置面板未显示",
-			"description": "尚未允许此插件在详情页显示配置面板。请前往权限设置，查看并开启所需权限。",
+			"description": "尚未允许此插件在详情页显示配置面板。请前往「权限配置」开启所需权限。",
 			"review": "检查插件权限"
 		},
 		"page": {
-			"open": "了解与配置权限",
-			"title": "权限与数据访问",
-			"back": "返回能力详情",
-			"description": "这里展示插件声明使用的宿主能力。选择任一权限可查看具体范围，关闭后宿主会拦截对应 API 调用；这不是隔离插件代码的安全沙箱。",
+			"open": "权限配置",
+			"title": "权限配置",
+			"description": "打开或关闭插件使用 Astravia 的能力，开关立即生效。",
+			"learn": "了解配置信息",
+			"infoTitle": "了解配置信息",
+			"infoDescription": "看看这些开关管什么，以及关掉以后会怎样。",
+			"backToConfig": "返回权限配置",
+			"permissionsTitle": "权限",
+			"commandsTitle": "可运行指令",
+			"commandsHint": "关闭后插件无法调用",
 			"toggleLabel": "切换“{{permission}}”权限",
-			"hostVerified": "Astravia 宿主 API 约束",
+			"commandToggleLabel": "切换“{{command}}”指令",
+			"countSummary": "已开启 {{granted}} / {{total}}",
+			"empty": "这个插件没有可配置的权限或指令。",
+			"footerNote": "权限只限制接口调用，不是安全沙箱。",
+			"readOnly": {
+				"install": "插件还没安装。下面是它申请的权限，安装时再确认。",
+				"system": "系统插件，权限自动开启，不能单独修改。"
+			},
+			"info": {
+				"controlTitle": "开关管什么",
+				"controlBody": "每个开关对应一类 Astravia 能力。关掉后，插件再调用这类能力会被拦下，其它功能照常运行。",
+				"riskTitle": "风险等级",
+				"risk": {
+					"low": "只影响插件自己的界面，或者只是声明要用的能力。",
+					"medium": "会接触部分数据，或改变 Astravia 的一些行为。",
+					"high": "能读写文件、运行命令、联网或控制 Agent。只给信任的插件开启。"
+				},
+				"sandboxTitle": "这不是安全沙箱",
+				"sandboxBody": "插件代码直接运行在应用里。权限只能拦住它通过 Astravia 接口做的事，挡不住恶意代码，来路不明的插件不要安装。",
+				"commandsTitle": "可运行指令",
+				"commandsBody": "这些是插件申请运行的程序名，例如 git 或 node。关掉后，插件不能再运行它。",
+				"detailsTitle": "权限说明"
+			},
 			"preview": {
 				"global": "插件内容可出现在跨页面保留的应用公共区域",
 				"filePreview": "插件可在文件预览区渲染专用的内容查看器",
@@ -316,21 +348,6 @@
 			"previewFlow": "箭头表示这项权限允许的数据或行为方向",
 			"scopeTitle": "作用范围",
 			"disabledTitle": "关闭后",
-			"status": {
-				"configureOnInstall": "安装时配置",
-				"systemGranted": "系统授予"
-			},
-			"readOnly": {
-				"install": "该插件尚未安装。这里展示它申请的权限，实际授权会在安装时确认。",
-				"system": "这是系统内置插件。权限由 Astravia 管理并自动授予，因此不能单独关闭。"
-			},
-			"summary": {
-				"requested": "申请权限",
-				"highRisk": "高风险",
-				"granted": "当前已授权",
-				"timing": "配置时机",
-				"onInstall": "安装时确认"
-			},
 			"flow": {
 				"plugin": "当前插件",
 				"data": "文件与应用数据",
@@ -446,10 +463,13 @@
 			"settingsRead": "读取宿主向插件开放的应用设置。",
 			"settingsWrite": "修改宿主向插件开放的应用设置，可能改变应用行为。",
 			"shellOpenExternal": "使用系统默认浏览器或应用打开插件指定的外部链接。",
-			"uiSlotNewSessionContext": "允许插件在新会话页输入框下方展示一块内容，仅当用户选中该插件的智能体、团队，或在输入框里提到它的能力时出现。",
+			"uiSlotNewSessionContext": "允许插件在新会话页输入框下方展示一块内容，仅当用户选中该插件的专家、团队，或在输入框里提到它的能力时出现。",
 			"conversationDraftRead": "允许插件读取你在输入框里尚未发送的内容。仅在该插件的上下文区处于展示状态时提供。",
 			"uiSlotHeaderAction": "允许插件在会话页顶栏放一个动作，与内置按钮同一排。",
-			"shellOpenExternalApp": "把某个路径交给本机的编辑器、文件管理器或终端打开。"
+			"shellOpenExternalApp": "把某个路径交给本机的编辑器、文件管理器或终端打开。",
+			"modelsGateway": "让发往你已配置服务商的对话和 API Key 先经过插件在本机运行的服务，再到达服务商。每个服务商第一次开启时会单独询问你。",
+			"uiSlotComposerAction": "允许插件在输入框模型选择器左侧放置图标按钮，放不下时收进最右侧的收纳。",
+			"conversationDraftWrite": "允许插件改写输入框里尚未发送的内容，例如把草稿换成优化后的版本。发不发送仍由你决定。"
 		},
 		"uiSlotGlobal": "全局 UI Slot",
 		"uiSlotAbilityDetail": "显示详情配置面板",
@@ -516,7 +536,10 @@
 		"uiSlotNewSessionContext": "新会话上下文区",
 		"conversationDraftRead": "读取输入框草稿",
 		"uiSlotHeaderAction": "会话顶栏动作",
-		"shellOpenExternalApp": "用本机应用打开文件"
+		"shellOpenExternalApp": "用本机应用打开文件",
+		"modelsGateway": "转接模型请求",
+		"uiSlotComposerAction": "输入框按钮",
+		"conversationDraftWrite": "改写输入框草稿"
 	},
 	"meta": {
 		"title": "其他",

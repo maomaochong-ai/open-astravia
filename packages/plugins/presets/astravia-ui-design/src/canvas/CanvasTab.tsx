@@ -12,6 +12,7 @@ import { useNotesVisibility } from "../notes/notes-visibility";
 import { getPluginCtx, notify } from "../plugin-context";
 import { InteractionView } from "../interaction/InteractionView";
 import { DesignSession } from "../astravia-design/design-session";
+import { noteCanvasOpened } from "../astravia-design/design-target";
 import { findAstraviaDesignFiles } from "../astravia-design/discover";
 import { scaffoldDesign } from "../astravia-design/scaffold";
 import { BridgeHub, type ElementQuery, type SelectedElementPayload } from "./bridge-client";
@@ -25,7 +26,6 @@ import {
 	setCanvasVisibility,
 } from "./design-runtime";
 import { DesignCanvas, type FrameCapture } from "./DesignCanvas";
-import { noteCanvasOpened } from "../astravia-design/design-target";
 import { byCanvasOrder } from "./frame-order";
 
 type Phase =
@@ -52,15 +52,6 @@ export function CanvasTab() {
 	const { t } = useTranslation();
 	const [files, setFiles] = useState<string[]>([]);
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
-	// 选中哪份设计就记到用户正在看的会话名下：切走再切回来时画布才知道该回到哪一份，
-	// 前台会话的工具也才知道自己在做的是哪份（见 design-target）。
-	const selectDesign = useCallback(
-		(next: string | null): void => {
-			setSelectedPath(next);
-			if (next && cwd) noteCanvasOpened(cwd, next);
-		},
-		[cwd],
-	);
 	const [phase, setPhase] = useState<Phase>({ kind: "idle" });
 	const [session, setSession] = useState<DesignSession | null>(null);
 	const [notesStore, setNotesStore] = useState<NotesStore | null>(null);
@@ -85,22 +76,24 @@ export function CanvasTab() {
 	 */
 	const [interacting, setInteracting] = useState(false);
 	const [interactionMounted, setInteractionMounted] = useState(false);
-	const enterInteraction = (): void => {
+	const enterInteraction = useCallback((): void => {
 		setInteractionMounted(true);
 		setInteracting(true);
-	};
-	/** 同 captureRef：astravia-design_notes 的锚点保鲜入口，画布挂载后填入。 */
+	}, []);
+	const exitInteraction = useCallback((): void => {
+		setInteracting(false);
+	}, []);
+	/** 同 captureRef：astravia_design_notes 的锚点保鲜入口，画布挂载后填入。 */
+	const resolveNoteElementsRef = useRef<
+		((frameId: string, queries: ElementQuery[]) => Promise<(SelectedElementPayload | null)[]>) | null
+	>(null);
+
 	// 换设计：交互视图连同它的 iframe 一起丢掉，回到设计模式。
 	useEffect(() => {
 		void session;
 		setInteracting(false);
 		setInteractionMounted(false);
 	}, [session]);
-
-	const resolveNoteElementsRef = useRef<
-		((frameId: string, queries: ElementQuery[]) => Promise<(SelectedElementPayload | null)[]>) | null
-	>(null);
-
 
 	const refreshFiles = useCallback(async (): Promise<string[]> => {
 		if (!cwd) {
@@ -127,7 +120,7 @@ export function CanvasTab() {
 				(remembered && found.includes(remembered) ? remembered : null) ??
 				found[0] ??
 				null;
-			selectDesign(candidate);
+			setSelectedPath(candidate);
 		});
 		return () => {
 			cancelled = true;
@@ -142,7 +135,7 @@ export function CanvasTab() {
 			const pending = takePendingDesignPath(cwd ?? undefined);
 			if (!pending) return;
 			void refreshFiles().then((found) => {
-				if (!disposed && found.includes(pending)) selectDesign(pending);
+				if (!disposed && found.includes(pending)) setSelectedPath(pending);
 			});
 		});
 		return () => {
@@ -160,6 +153,8 @@ export function CanvasTab() {
 			return;
 		}
 		localStorage.setItem(storageKey(cwd), selectedPath);
+		// 用户眼前换成了这份：前台会话的设计工具从此操作它（见 astravia-design/design-target）。
+		noteCanvasOpened(cwd, selectedPath);
 		const recoveryKey = `${cwd}\0${selectedPath}`;
 		if (recoveryKeyRef.current !== recoveryKey) {
 			recoveryKeyRef.current = recoveryKey;
@@ -248,7 +243,7 @@ export function CanvasTab() {
 			// dispose 之前抄一份 frames——dispose 之后 manifest 不再更新，但读没问题；
 			// 这里先取值只是为了不依赖 dispose 的内部实现。
 			const framesSnapshot = [...nextSession.manifest.frames];
-			void refreshCover(nextSession.astraviaDesignPath, framesSnapshot);
+			refreshCover(nextSession.astraviaDesignPath, framesSnapshot);
 			nextSession.dispose();
 			nextNotes.dispose();
 			setCanvasController(null);
@@ -267,13 +262,13 @@ export function CanvasTab() {
 			const result = await scaffoldDesign(ctx.fs, cwd, "design");
 			notify({ message: t("create.done", { path: result.astraviaDesignPath }), variant: "success", durationMs: 4000 });
 			await refreshFiles();
-			selectDesign(result.astraviaDesignPath);
+			setSelectedPath(result.astraviaDesignPath);
 		} catch (error) {
 			notify({ message: t("create.failed"), error });
 		}
 	};
 
-	const runExport = async (): Promise<void> => {
+	const runExport = useCallback(async (): Promise<void> => {
 		if (!session || exporting) return;
 		setExporting(true);
 		try {
@@ -286,7 +281,7 @@ export function CanvasTab() {
 		} finally {
 			setExporting(false);
 		}
-	};
+	}, [session, exporting, t]);
 
 	const progressText = useMemo(() => {
 		if (phase.kind === "restarting") {
@@ -306,6 +301,78 @@ export function CanvasTab() {
 				return t("engine.status.starting");
 		}
 	}, [phase, t]);
+
+	const isReady = phase.kind === "ready";
+
+	/** 设计 / 交互开关：两个模式下都在右上角，交互视图里没有设计稿切换，所以单独成块。 */
+	const modeToggle = useMemo(
+		() =>
+			isReady && session ? (
+				<div
+					className="flex h-8 shrink-0 items-center rounded-full border border-border bg-popover p-0.5"
+					role="radiogroup"
+					aria-label={t("interaction.toggle.label")}
+				>
+					{(["design", "interaction"] as const).map((entry) => {
+						const selected = (entry === "interaction") === interacting;
+						return (
+							// biome-ignore lint/a11y/useSemanticElements: segmented control, not a form field
+							<button
+								key={entry}
+								type="button"
+								role="radio"
+								aria-checked={selected}
+								disabled={entry === "interaction" && session.manifest.frames.length === 0}
+								onClick={entry === "interaction" ? enterInteraction : exitInteraction}
+								className={`h-7 rounded-full px-3 text-xs font-medium transition-colors disabled:opacity-40 ${
+									selected
+										? "bg-primary text-primary-foreground"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+							>
+								{t(`interaction.toggle.${entry}`)}
+							</button>
+						);
+					})}
+				</div>
+			) : null,
+		[isReady, session, interacting, enterInteraction, exitInteraction, t],
+	);
+
+	/**
+	 * 画布左上角的标题区：设计切换（就是这张画布的标题，所以不套卡片底）。
+	 * 定位交给画布（它要给查看模式的横幅让位），这里只管内容。
+	 */
+	const titleSlot = useMemo(
+		() => (
+			<>
+				<select
+					value={selectedPath ?? ""}
+					onChange={(event) => setSelectedPath(event.target.value)}
+					title={t("canvas.picker.label")}
+					aria-label={t("canvas.picker.label")}
+					className="h-7 min-w-0 max-w-52 truncate rounded-md border-none bg-transparent px-1 text-sm font-medium text-foreground outline-none transition-colors hover:bg-accent focus:outline-none"
+				>
+					{files.map((file) => (
+						<option key={file} value={file}>
+							{file.split("/").pop()}
+						</option>
+					))}
+				</select>
+				{SHOW_EXPORT_SHARE ? (
+					<button
+						type="button"
+						disabled={exporting || !isReady}
+						onClick={() => void runExport()}
+						className="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+					>
+						{exporting ? t("canvas.export.running") : t("canvas.export")}
+					</button>
+				) : null}
+			</>
+		),
+		[selectedPath, files, exporting, isReady, runExport, t],
+	);
 
 	if (files.length === 0) {
 		return (
@@ -334,68 +401,6 @@ export function CanvasTab() {
 			</div>
 		);
 	}
-
-	/** 设计 / 交互开关：两个模式下都在右上角，交互视图里没有设计稿切换，所以单独成块。 */
-	const modeToggle =
-		phase.kind === "ready" && session ? (
-			<div
-				className="flex h-8 shrink-0 items-center rounded-full border border-border bg-popover p-0.5"
-				role="radiogroup"
-				aria-label={t("interaction.toggle.label")}
-			>
-				{(["design", "interaction"] as const).map((entry) => {
-					const selected = (entry === "interaction") === interacting;
-					return (
-						// biome-ignore lint/a11y/useSemanticElements: segmented control, not a form field
-						<button
-							key={entry}
-							type="button"
-							role="radio"
-							aria-checked={selected}
-							disabled={entry === "interaction" && session.manifest.frames.length === 0}
-							onClick={() => (entry === "interaction" ? enterInteraction() : setInteracting(false))}
-							className={`h-7 rounded-full px-3 text-xs font-medium transition-colors disabled:opacity-40 ${
-								selected ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-							}`}
-						>
-							{t(`interaction.toggle.${entry}`)}
-						</button>
-					);
-				})}
-			</div>
-		) : null;
-
-	/**
-	 * 画布左上角的标题区：设计切换（就是这张画布的标题，所以不套卡片底）+ 色卡开关。
-	 * 定位交给画布（它要给查看模式的横幅让位），这里只管内容。
-	 */
-	const titleSlot = (
-		<>
-			<select
-				value={selectedPath ?? ""}
-				onChange={(event) => selectDesign(event.target.value)}
-				title={t("canvas.picker.label")}
-				aria-label={t("canvas.picker.label")}
-				className="h-7 min-w-0 max-w-52 truncate rounded-md border-none bg-transparent px-1 text-sm font-medium text-foreground outline-none transition-colors hover:bg-accent focus:outline-none"
-			>
-				{files.map((file) => (
-					<option key={file} value={file}>
-						{file.split("/").pop()}
-					</option>
-				))}
-			</select>
-			{SHOW_EXPORT_SHARE ? (
-				<button
-					type="button"
-					disabled={exporting || phase.kind !== "ready"}
-					onClick={() => void runExport()}
-					className="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
-				>
-					{exporting ? t("canvas.export.running") : t("canvas.export")}
-				</button>
-			) : null}
-		</>
-	);
 
 	return (
 		<div className="relative flex h-full flex-col">
@@ -449,7 +454,7 @@ export function CanvasTab() {
 								bridge={bridgeRef.current}
 								onEngineUnavailable={onEngineUnavailable}
 								captureRef={captureRef}
-								suspended={interacting}
+								suspended={interacting || active === false}
 								resolveNoteElementsRef={resolveNoteElementsRef}
 								notesVisible={notesVisibility.visible}
 								showNotes={notesVisibility.show}

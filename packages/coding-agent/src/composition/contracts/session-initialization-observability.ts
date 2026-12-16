@@ -4,6 +4,8 @@ export type CodingAgentSessionInitializationStage =
 	| "ownership"
 	| "peripherals"
 	| "context"
+	/** 宿主提供的资源/设置事实源：技能发现、AGENTS.md 扫描、资源包解析都在这一步。 */
+	| "prompt-sources"
 	| "prompt-runtime"
 	| "plugin-skills"
 	| "runtime-capabilities"

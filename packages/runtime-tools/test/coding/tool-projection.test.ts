@@ -138,9 +138,9 @@ describe("Runtime Tool projection pipeline", () => {
 			expect(error).toBeInstanceOf(Error);
 			if (!(error instanceof Error)) return;
 			expect(error.message).toBe(
-				"Runtime Tool read input rejected by projection call-description: description: must NOT have more than 10 characters",
+				'Validation failed for tool "read": description: must NOT have more than 10 characters',
 			);
-			expect(error.message).not.toContain("do not expose");
+			expect(error.message).not.toContain("call-description");
 			expect(error.message).not.toContain("Received arguments");
 		}
 	});

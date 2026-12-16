@@ -3,8 +3,8 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
-/* 交互模式的设备外壳（自绘，不依赖 devices.css 包）。 */
-@import "./interaction/devices.css";
+/* 交互模式的手机外壳（MIT，见 devices.css/LICENSE）。 */
+@import "devices.css/dist/devices.min.css";
 
 /* 插件 CSS 被构建包进以插件根为界的 @scope，宿主 <html data-mode="dark"> 在作用域之外，
    任何祖先选择器（含 Tailwind dark: 变体）都匹配不到。明暗只能靠继承下来的宿主 CSS 变量，
@@ -25,9 +25,10 @@
 	--color-primary-foreground: var(--primary-foreground);
 }
 
-/* 无限画布：底色取宿主的 --secondary，纹理是一层点阵。
-   底色不能取 --background：画布外面就是它，两者一样就分不出边界，白底设计稿在浅色主题里
-   也没衬托。要换底色只改 --astravia-design-canvas 这一处。
+/* 无限画布：纹理是一层很淡的点阵（每 10px 一个点，不随画布缩放）。
+   底色不能取宿主背景色（--background）：画布外面就是它，两者一样就分不出画布的边界，
+   白底的设计稿在浅色主题里也没有衬托。取 --secondary，明暗两套都比背景深/亮约 20 级，
+   又不会抢设计稿的颜色。要换底色只改 --astravia-design-canvas 这一处。
    light-dark() 只是宿主变量缺失时的兜底——宿主在 [data-mode] 上写了 color-scheme，
    该属性可继承，能穿过插件的 @scope 边界（祖先选择器和 dark: 变体都穿不过来）。 */
 .astravia-design-canvas-bg {
@@ -42,34 +43,42 @@
 	background-size: var(--astravia-design-dot-pitch) var(--astravia-design-dot-pitch);
 }
 
-/* 指针附近的光晕（CanvasDotGlow）：同一张点阵再叠一层更亮的，用以指针为圆心的径向
-   渐变做遮罩。位置只靠两个 CSS 变量，没有 JS 动画；淡入淡出是 opacity 过渡。
-   点距、点的形状与底层完全一致，所以亮起来的就是底下那些点本身。 */
+/* 指针附近的光晕（CanvasDotGlow）：320×320 静态遮罩层 + 纯 GPU translate3d 位移，
+   避免全视口动态 radial-gradient mask 每帧触发全屏重绘。
+   位置只靠两个 CSS 变量，支持 CSS round() 时按点距对齐底层网格。 */
 .astravia-design-dot-glow {
-	--astravia-design-glow-x: 0px;
-	--astravia-design-glow-y: 0px;
+	--astravia-design-glow-x: -999px;
+	--astravia-design-glow-y: -999px;
 	--astravia-design-glow-on: 0;
 	position: absolute;
-	inset: 0;
+	left: 0;
+	top: 0;
+	width: 320px;
+	height: 320px;
 	pointer-events: none;
+	contain: strict;
+	will-change: transform, opacity;
 	background-image: radial-gradient(
 		circle at center,
 		color-mix(in oklab, var(--foreground, #000) 60%, transparent) 0.6px,
 		transparent 1px
 	);
 	background-size: var(--astravia-design-dot-pitch) var(--astravia-design-dot-pitch);
-	-webkit-mask-image: radial-gradient(
-		circle 150px at var(--astravia-design-glow-x) var(--astravia-design-glow-y),
-		#000,
-		transparent
+	-webkit-mask-image: radial-gradient(circle 150px at center, #000, transparent);
+	mask-image: radial-gradient(circle 150px at center, #000, transparent);
+	transform: translate3d(calc(var(--astravia-design-glow-x, -999px) - 160px), calc(var(--astravia-design-glow-y, -999px) - 160px), 0);
+	transform: translate3d(
+		round(nearest, calc(var(--astravia-design-glow-x, -999px) - 160px), var(--astravia-design-dot-pitch, 10px)),
+		round(nearest, calc(var(--astravia-design-glow-y, -999px) - 160px), var(--astravia-design-dot-pitch, 10px)),
+		0
 	);
-	mask-image: radial-gradient(circle 150px at var(--astravia-design-glow-x) var(--astravia-design-glow-y), #000, transparent);
 	opacity: var(--astravia-design-glow-on);
 	transition: opacity 200ms ease-out;
 }
 
-/* 缩放/平移期间收起：每帧都在重绘，少一层少一份开销。 */
-.astravia-design-interacting .astravia-design-dot-glow {
+/* 缩放/平移/拖拽/框选期间收起：减少合成与重绘开销。 */
+.astravia-design-interacting .astravia-design-dot-glow,
+.astravia-design-dragging .astravia-design-dot-glow {
 	opacity: 0;
 }
 
@@ -150,6 +159,18 @@
 	mask-image: radial-gradient(70% 100% at 0% 0%, #000, transparent 72%);
 }
 
+/* Hero 里的输入框与次级按钮：微微下沉的凹槽，聚焦时才浮起主色描边。
+   用 inset 阴影而不是 border，控件在通版底色上不会显出四条硬边。 */
+.astravia-design-hero-field {
+	background: color-mix(in oklab, var(--foreground, #000) 4%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground, #000) 8%, transparent);
+}
+.astravia-design-hero-field:focus {
+	background: var(--card);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--primary, #6366f1) 55%, transparent),
+		0 0 0 3px color-mix(in oklab, var(--primary, #6366f1) 14%, transparent);
+}
 
 /* 插画的呼吸：只动 transform，且幅度小到「像是活的」而不是「在动」。 */
 .astravia-design-hero-frame {
@@ -244,6 +265,8 @@
 .astravia-design-activity-ring {
 	position: absolute;
 	inset: 0;
+	contain: strict;
+	will-change: opacity;
 	box-shadow: inset 0 0 0 calc(3px * var(--astravia-design-lscale, 1)) var(--astravia-design-accent, #6366f1);
 	animation: astravia-design-breathe 1.6s ease-in-out infinite;
 }
@@ -559,6 +582,10 @@
 /* 缩放/平移进行中（.astravia-design-interacting 由 useViewport 的 interacting 驱动）把无限动画
    就地暂停，松手 220ms 后恢复：操作期间 world 的 scale 每帧都在变，少一件在动的
    东西就少一份合成。 */
+/* 交互期间把描边宽度钉死为常量，避免 --astravia-design-lscale 每帧变化引起 box-shadow 重绘抖动。 */
+.astravia-design-interacting .astravia-design-activity-ring {
+	box-shadow: inset 0 0 0 3px var(--astravia-design-accent, #6366f1);
+}
 .astravia-design-interacting .astravia-design-activity-ring,
 .astravia-design-interacting .astravia-design-bot-think .astravia-design-bot-head,
 .astravia-design-interacting .astravia-design-bot-bubble,
@@ -681,6 +708,21 @@
 		transform: translateY(0) scale(var(--astravia-design-lscale, 1));
 	}
 }
+/* 挂在已经反向缩放过的容器里的浮层（Frame Menu 按钮下面那个）：它自己不带 --astravia-design-lscale，
+   入场也就不能再乘一遍，否则这 180ms 里它被多放大一次——画布缩到 30% 时先是三倍大，再跳回原样。 */
+.astravia-design-note-enter-inline {
+	animation: astravia-design-note-enter-inline 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes astravia-design-note-enter-inline {
+	from {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
 .astravia-design-note-drawer-enter {
 	animation: astravia-design-note-drawer-enter 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -737,6 +779,7 @@
 	.astravia-design-note-celebrate,
 	.astravia-design-note-ripple::after,
 	.astravia-design-note-enter,
+	.astravia-design-note-enter-inline,
 	.astravia-design-note-drawer-enter {
 		animation: none;
 	}
@@ -806,19 +849,19 @@
 	color: transparent;
 }
 
-/* 画廊轮播的瓷砖星座：换张时整组淡入（替代 motion 的 AnimatePresence，插件不引入 motion）。 */
-@keyframes gallery-banner-in {
-	from {
-		opacity: 0;
-		transform: scale(0.96);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1);
-	}
-}
-
-/* 设计自己画了状态栏（含灵动岛 / 刘海）时，外壳不再画自己的那一块。 */
+/* 设计自带状态栏（含灵动岛 / 刘海）时，外壳不再画自己的那一块。选择器比 devices.css 多一级才压得住它。 */
+.device.astravia-design-no-island .device-header,
 .device.astravia-design-no-island .device-sensors {
 	display: none;
+}
+
+/* 外壳的装饰元素（天线条、灵动岛、按键）不接收指针：devices.css 的天线条是横跨屏幕的 7px 窄带，
+   会把落在那个位置的点击和拖动挡在设计页之外。 */
+.device .device-stripe,
+.device .device-header,
+.device .device-sensors,
+.device .device-btns,
+.device .device-power,
+.device .device-home {
+	pointer-events: none;
 }

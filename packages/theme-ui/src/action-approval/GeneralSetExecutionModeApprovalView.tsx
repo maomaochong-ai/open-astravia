@@ -53,10 +53,10 @@ export function GeneralSetExecutionModeApprovalView({
 										type="button"
 										onClick={() => onModeChange(candidate)}
 										className={cn(
-											"rounded-lg border px-3 py-2.5 text-left transition-colors",
+											"rounded-lg px-3 py-2.5 text-left transition-colors",
 											active
-												? "border-primary/70 bg-primary/5 ring-1 ring-inset ring-primary/30"
-												: "border-border hover:border-primary/40 hover:bg-accent/40",
+												? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+												: "bg-card/40 hover:bg-accent/50",
 										)}
 									>
 										<div className="text-[12px] font-medium text-foreground">{modeLabel(candidate)}</div>

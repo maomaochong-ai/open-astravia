@@ -1,0 +1,8 @@
+{
+	"name": "经典外观包",
+	"description": "Nord、Solarized 与玫瑰松三套配色，外加峡湾背景图、雪花纹理和一棵盆栽小松树。只有外观、没有代码的插件示例。",
+	"rosePine": "玫瑰松",
+	"fjord": "峡湾",
+	"snowflakes": "雪花",
+	"pine": "盆栽松树"
+}

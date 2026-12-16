@@ -122,6 +122,15 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 		let currentFrame = initialFrame;
 		const inputQueue = request.inputQueue;
 		const frames = new Map<number, ModelCallFrame>();
+		let userInputRevision = 0;
+		const policyMessages = new WeakSet<object>();
+		const consumeQueuedInputs = async (inputs: readonly QueuedSessionInput[], signal: AbortSignal) => {
+			const consumed = await this.consumeQueuedInputs(inputs, request, identities, eventDelivery, signal);
+			userInputRevision += consumed.filter(
+				(message) => identities.get(message)?.kind !== "context" && !policyMessages.has(message),
+			).length;
+			return consumed;
+		};
 		const lifecycle = request.snapshot.contextCompositionPublisher
 			? createContextCompositionLifecycle({
 					turnId: request.turnId,
@@ -133,8 +142,9 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 				})
 			: undefined;
 		const resolveFrame = async (modelCallIndex: number, frameMessages: readonly Message[], signal: AbortSignal) => {
+			// 预先编译的首个 Frame 不知道之后才并入的用户输入，已有新输入时重新编译。
 			const frame =
-				initialFrame ??
+				(userInputRevision === 0 ? initialFrame : undefined) ??
 				(await resolveModelCallFrame(request.snapshot, {
 					sessionId: request.sessionId,
 					turnId: request.turnId,
@@ -145,6 +155,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 						model,
 						reasoning: this.options.streamOptions?.reasoning,
 					},
+					userInputRevision,
 				}));
 			initialFrame = undefined;
 			currentFrame = frame;
@@ -159,7 +170,10 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 			observer: () => eventDelivery.recordEmission(),
 			resolveTools: async ({ modelCallIndex, messages: frameMessages, signal }) => {
 				const frame = await resolveFrame(modelCallIndex, frameMessages, signal);
-				return [...frame.tools.values()].map((tool) => toAgentTool(tool, request, identities));
+				// 未列出的工具同样交给 agent 执行分派：它们不下发给模型，但模型叫得出名字就得能跑。
+				return [...frame.tools.values(), ...(frame.unlistedTools?.values() ?? [])].map((tool) =>
+					toAgentTool(tool, request, identities),
+				);
 			},
 			resolveModelCall: async ({ modelCallIndex, messages: callMessages, tools, signal }) => {
 				const frame = frames.get(modelCallIndex);
@@ -316,11 +330,25 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 							};
 						}
 					: undefined,
+			...(inputQueue?.hasPendingSteering
+				? { hasPendingSteering: () => inputQueue.hasPendingSteering?.() ?? false }
+				: {}),
 			takeSteeringMessages: inputQueue
-				? async () =>
-						inputQueue.takeSteeringInputs
-							? this.consumeQueuedInputs(inputQueue.takeSteeringInputs(), request, identities)
-							: [...inputQueue.takeSteering()]
+				? async ({ signal }) =>
+						consumeQueuedInputs(
+							inputQueue.takeSteeringInputs?.() ?? inputQueue.takeSteering().map((message) => ({ message })),
+							signal,
+						)
+				: undefined,
+			takeContextMessages: inputQueue?.takeAsyncContext
+				? async ({ signal }) => {
+						// 先等前置事件落盘再取走 Session 的续跑上下文：等待期间用户取消回合时，
+						// 未落盘的 continuation waiters 仍由 Session 持有并被正确拒绝。
+						await eventDelivery.waitForCurrentDelivery(signal);
+						signal.throwIfAborted();
+						const context = inputQueue.takeAsyncContext?.() ?? [];
+						return context.length > 0 ? consumeQueuedInputs([{ context }], signal) : [];
+					}
 				: undefined,
 			takeContinuationMessages:
 				inputQueue || request.snapshot.continuationPolicy
@@ -333,7 +361,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 									messages: toRuntimeMessages(continuationMessages, identities),
 									modelBinding: request.modelBinding,
 								})) ?? [];
-							const policyMessages = policyEntries.map((entry) => {
+							const continuations = policyEntries.map((entry) => {
 								if (!isContinuationMessage(entry)) return entry;
 								identities.set(entry.message, {
 									kind: "message",
@@ -342,13 +370,15 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 								});
 								return entry.message;
 							});
-							if (!inputQueue) return policyMessages;
+							if (!inputQueue) return continuations;
 							// 仍借队列做排序与节流（用户 follow-up 优先、one-at-a-time），但标记为
 							// internal：这是内部控制信号，不该出现在面向用户的队列投影里。
-							inputQueue.enqueueFollowUps(policyMessages, { internal: true });
-							return inputQueue.takeFollowUpInputs
-								? this.consumeQueuedInputs(inputQueue.takeFollowUpInputs(), request, identities)
-								: [...inputQueue.takeFollowUps()];
+							for (const message of continuations) policyMessages.add(message);
+							inputQueue.enqueueFollowUps(continuations, { internal: true });
+							return consumeQueuedInputs(
+								inputQueue.takeFollowUpInputs?.() ?? inputQueue.takeFollowUps().map((message) => ({ message })),
+								signal,
+							);
 						}
 					: undefined,
 		};
@@ -358,6 +388,8 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 		inputs: readonly QueuedSessionInput[],
 		request: TurnEngineRequest,
 		identities: WeakMap<object, RuntimeMessageEnvelope>,
+		eventDelivery: AgentEventDeliveryBarrier,
+		signal: AbortSignal,
 	): Promise<Message[]> {
 		const preparedInputs = await Promise.all(
 			inputs.map(async (input): Promise<QueuedSessionInput | undefined> => {
@@ -367,7 +399,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 				const prepared = await preparer.prepare(input.request, {
 					sessionId: request.sessionId,
 					turnId: request.turnId,
-					signal: request.signal,
+					signal,
 					queueing: true,
 					modelBinding: request.modelBinding,
 				});
@@ -384,7 +416,13 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 			}
 		}
 		const context = admittedInputs.flatMap((input) => input.context ?? []);
-		if (context.length > 0) await request.appendQueuedContext?.(context);
+		if (context.length > 0 && request.appendQueuedContext) {
+			// appendQueuedContext 直接写回会话存储，必须先等此前发出的事件完成落盘并推进
+			// state.version，避免与主事件循环并发写冲突或打乱因果顺序。
+			await eventDelivery.waitForCurrentDelivery(signal);
+			signal.throwIfAborted();
+			await request.appendQueuedContext(context);
+		}
 		return admittedInputs.flatMap((input) => {
 			const contextMessages = (input.context ?? []).map((record) => {
 				const message = contextRecordToUserMessage(record);
@@ -706,6 +744,8 @@ function toAgentTool(
 		name: tool.name,
 		description: tool.description,
 		inputSchema: modelTool.parameters,
+		// 未列出 → 不进 provider 的 tools，但执行分派保留；agent 引擎据此只过滤下发。
+		...(tool.unlisted === true ? { unlisted: true } : {}),
 		validateInput: validateInput
 			? (input) => validateInput(input)
 			: (input) =>
@@ -727,6 +767,7 @@ function toAgentTool(
 					onUpdate: (update) =>
 						context.onUpdate({ content: update.content, details: update.details, isError: update.isError }),
 					reportPhase: context.reportPhase,
+					throwIfSuperseded: context.throwIfSuperseded,
 				});
 				return {
 					content: [...result.content],

@@ -13,6 +13,7 @@ import { type ChatBackgroundId, getStoredChatBackgroundId } from "../theme/chat-
 import { type CursorStyle, getStoredCursorStyle } from "../theme/cursor";
 import { getStoredNewSessionTextureId, type NewSessionTextureId } from "../theme/new-session-texture";
 import { getStoredOrnamentId, type OrnamentId } from "../theme/ornament";
+import type { PluginDecor, PluginDecorId } from "../theme/plugin-decor";
 import { getStoredFont, type UiFontFamily } from "../theme/ui-font";
 
 // ─── i18n ───
@@ -39,6 +40,10 @@ export const languageAtom = atom<AppLanguage>(initialResolved);
 // Pages can set these to override the default route-based title and inject
 // custom right-side action buttons into the global PageHeader.
 export const pageHeaderTitleAtom = atom<string | null>(null);
+/** 标题右侧的 info 说明（如设置页的页面描述），悬停展开。 */
+export const pageHeaderInfoAtom = atom<ReactNode | null>(null);
+/** 设置内容区底部的悬浮层（如已归档的多选操作条），由页面写入、设置页渲染。 */
+export const settingsOverlayAtom = atom<ReactNode | null>(null);
 export const pageHeaderRightSlotAtom = atom<ReactNode | null>(null);
 /** 设为 true 时顶栏浮在页面内容之上（沉浸式 / soft titlebar）：内容占满全高，
  * 自己负责顶部留白与滚动时的渐隐。由会话页挂载期间置位，卸载时复位。 */
@@ -80,7 +85,9 @@ export type SettingsTab =
 	| "pet"
 	| "remote"
 	| "sshHosts"
-	| "spaces";
+	| "experimental"
+	| "spaces"
+	| "about";
 
 // ─── Theme ───
 
@@ -99,10 +106,24 @@ export type { UiFontFamily };
 export const fontAtom = atom<UiFontFamily>(getStoredFont());
 export type { OrnamentId };
 /** 新会话页装饰件位当前挂着谁。 */
-export const heroOrnamentAtom = atom<OrnamentId>(getStoredOrnamentId());
+export const heroOrnamentAtom = atom<OrnamentId | PluginDecorId>(getStoredOrnamentId());
 export type { NewSessionTextureId };
 /** 新会话页背后当前铺着哪层纹理。 */
-export const newSessionTextureAtom = atom<NewSessionTextureId>(getStoredNewSessionTextureId());
+export const newSessionTextureAtom = atom<NewSessionTextureId | PluginDecorId>(getStoredNewSessionTextureId());
+
+/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示；默认显示，关了记住。 */
+const GITHUB_STAR_STORAGE_KEY = "astravia-new-session-github-star";
+// 非浏览器环境（node 里的纯逻辑测试）没有 localStorage：默认显示，不让导入阶段就抛。
+const githubStarVisibleAtom = atom<boolean>(
+	typeof localStorage === "undefined" ? true : localStorage.getItem(GITHUB_STAR_STORAGE_KEY) !== "off",
+);
+export const newSessionGithubStarVisibleAtom = atom(
+	(get) => get(githubStarVisibleAtom),
+	(_get, set, visible: boolean) => {
+		localStorage.setItem(GITHUB_STAR_STORAGE_KEY, visible ? "on" : "off");
+		set(githubStarVisibleAtom, visible);
+	},
+);
 export type { ChatBackgroundId };
 /**
  * 聊天外观的四组取值。
@@ -110,7 +131,9 @@ export type { ChatBackgroundId };
  * 合成一个 atom 而不是四个：四处改的是同一张卡片的预览，分开存会让设置页的
  * 每次渲染都订阅四个 atom；订阅粒度换来的是更复杂的选择器，这里不值得。
  */
-export const chatBackgroundAtom = atom<ChatBackgroundId>(getStoredChatBackgroundId());
+export const chatBackgroundAtom = atom<ChatBackgroundId | PluginDecorId>(getStoredChatBackgroundId());
+/** 已启用插件携带的背景与装饰件；插件列表还没加载时为 null。 */
+export const pluginDecorAtom = atom<PluginDecor | null>(null);
 
 // ─── Confirm dialog ───
 

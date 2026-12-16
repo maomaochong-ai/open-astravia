@@ -20,7 +20,8 @@ export type StorageCandidateKind =
 	| "dependencies"
 	| "npx-package"
 	| "python-venv"
-	| "build-output";
+	| "build-output"
+	| "turn-snapshot";
 
 /** manual：规则就能判定，设置页可直接清；review：要结合上下文判断，只经 Agent 提议、用户审批后清理。 */
 export type StorageCandidateTier = "manual" | "review";
@@ -53,6 +54,8 @@ export interface StorageCandidate {
 export interface StorageOwnerUsage {
 	path: string;
 	group: "conversations" | "projects";
+	/** 展示名；缺省时界面从 path / 会话标题推断（如项目名、团队名）。 */
+	title?: string;
 	bytes: number;
 	lastActiveAt: number | null;
 	sessionPath?: string;

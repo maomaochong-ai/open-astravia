@@ -22,7 +22,7 @@ export function isExpandable(frame: AstraviaDesignFrameEntry, fullHeight: number
  * 画布上看到的可能不是全部内容：收起着，且装不下或还没量出来。没量过按「可能有」算
  * （与 {@link isExpandable} 相反）：右键菜单宁可多给一项「复制完整长图」，也别让它缺席。
  */
-export function hidesContent(frame: VetdFrameEntry, fullHeight: number | null): boolean {
+export function hidesContent(frame: AstraviaDesignFrameEntry, fullHeight: number | null): boolean {
 	return frame.expanded !== true && (fullHeight === null || isExpandable(frame, fullHeight));
 }
 
@@ -33,12 +33,21 @@ export function hidesContent(frame: VetdFrameEntry, fullHeight: number | null): 
 export function displayFrames(
 	frames: readonly AstraviaDesignFrameEntry[],
 	fullHeightOf: (frameId: string) => number | null,
-): AstraviaDesignFrameEntry[] {
-	return frames.map((frame) => {
-		if (frame.expanded !== true) return frame;
-		const full = fullHeightOf(frame.id);
-		return full !== null && full > frame.height ? { ...frame, height: full } : frame;
-	});
+): readonly AstraviaDesignFrameEntry[] {
+	let result: AstraviaDesignFrameEntry[] | null = null;
+	for (let i = 0; i < frames.length; i += 1) {
+		const frame = frames[i];
+		let next = frame;
+		if (frame.expanded === true) {
+			const full = fullHeightOf(frame.id);
+			if (full !== null && full > frame.height) next = { ...frame, height: full };
+		}
+		if (next !== frame && result === null) {
+			result = frames.slice(0, i);
+		}
+		if (result !== null) result.push(next);
+	}
+	return result ?? frames;
 }
 
 interface Extent {
@@ -58,25 +67,31 @@ interface FrameExtentOptions {
 	measure: ((frame: AstraviaDesignFrameEntry) => Promise<number>) | null;
 }
 
+/** 压缩版本键：位图可能是几 MB 的 base64 data URL，避免把整份大字符串长期留在 Map 键里。 */
+function compactVersion(version: string | null): string {
+	if (!version) return "";
+	if (version.length <= 72) return version;
+	return `${version.length}:${version.slice(0, 32)}:${version.slice(-32)}`;
+}
+
 function keyOf(frame: AstraviaDesignFrameEntry, version: string | null): string {
-	return `${frame.width}x${frame.height}|${version ?? ""}`;
+	return `${frame.width}x${frame.height}|${compactVersion(version)}`;
+}
+
+interface ExtentState {
+	extents: ReadonlyMap<string, Extent>;
+	settled: number;
 }
 
 /**
  * 按需量 frame 的完整内容高度，一次只量一个（离屏窗口是共享资源，没必要和位图队列抢）。
  * 返回查询函数：没量过的是 null；重量期间沿用上一次的值，展开的 frame 不会缩回去再弹开。
  */
-export function useFrameExtents({
-	frames,
-	wanted,
-	versionOf,
-	measure,
-}: FrameExtentOptions): (frameId: string) => number | null {
-	const [extents, setExtents] = useState<ReadonlyMap<string, Extent>>(new Map());
+export function useFrameExtents({ frames, wanted, versionOf, measure }: FrameExtentOptions): (frameId: string) => number | null {
+	const [state, setState] = useState<ExtentState>(() => ({ extents: new Map(), settled: 0 }));
 	/** 量失败的 key：同一份内容不再重试（免得页面构建失败时反复烧离屏窗口），内容变了再说。 */
 	const failedRef = useRef(new Map<string, string>());
 	const busyRef = useRef(false);
-	const [settled, setSettled] = useState(0);
 
 	useEffect(() => {
 		if (measure === null || busyRef.current) return;
@@ -84,24 +99,27 @@ export function useFrameExtents({
 			const frame = frames.find((candidate) => candidate.id === frameId);
 			if (!frame) continue;
 			const key = keyOf(frame, versionOf(frameId));
-			if (extents.get(frameId)?.key === key || failedRef.current.get(frameId) === key) continue;
+			if (state.extents.get(frameId)?.key === key || failedRef.current.get(frameId) === key) continue;
 			busyRef.current = true;
 			void measure(frame)
 				.then((height) => {
-					setExtents((current) => new Map(current).set(frameId, { key, height: Math.round(height) }));
+					busyRef.current = false;
+					const rounded = Math.round(height);
+					setState((current) => ({
+						extents: new Map(current.extents).set(frameId, { key, height: rounded }),
+						settled: current.settled + 1,
+					}));
 				})
 				.catch((error: unknown) => {
+					busyRef.current = false;
 					failedRef.current.set(frameId, key);
 					console.warn(`[astravia-design] 量 ${frameId} 的内容高度失败`, error);
-				})
-				.finally(() => {
-					busyRef.current = false;
 					// 不管成败都让 effect 再跑一轮：排在后面的、或量的途中内容又变了的，接着量。
-					setSettled((current) => current + 1);
+					setState((current) => ({ extents: current.extents, settled: current.settled + 1 }));
 				});
 			return;
 		}
-	}, [frames, wanted, versionOf, measure, extents, settled]);
+	}, [frames, wanted, versionOf, measure, state]);
 
-	return useCallback((frameId: string) => extents.get(frameId)?.height ?? null, [extents]);
+	return useCallback((frameId: string) => state.extents.get(frameId)?.height ?? null, [state.extents]);
 }

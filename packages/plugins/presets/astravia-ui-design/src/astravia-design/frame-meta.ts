@@ -33,9 +33,7 @@ export function parseFrameMeta(source: string, fallbackTitle: string): ParsedFra
 }
 
 export function sameMeta(a: FrameMeta, b: FrameMeta): boolean {
-	return (
-		a.width === b.width && a.height === b.height && a.title === b.title && a.radius === b.radius
-	);
+	return a.width === b.width && a.height === b.height && a.title === b.title && a.radius === b.radius;
 }
 
 /** 标题在 tsx 里是一行字符串字面量：换行会截断声明，花括号会让上面的 `[^}]*` 提前收口。 */
@@ -48,8 +46,8 @@ export function sanitizeFrameTitle(raw: string): string {
 }
 
 /**
- * 把新标题写回 `export const frame = { ... }`。tsx 的 meta 才是标题的声明，
- *只改 manifest 的话下一次 agent 动这行就被改回去了。
+ * 把新标题写回 `export const frame = { ... }`。tsx 的 meta 才是标题的声明
+ * （ADR-0053），只改 manifest 的话下一次 agent 动这行就被改回去了。
  * 找不到 meta 声明时返回 null——调用方据此报错，而不是往源码里瞎塞。
  */
 export function withFrameTitle(source: string, title: string): string | null {

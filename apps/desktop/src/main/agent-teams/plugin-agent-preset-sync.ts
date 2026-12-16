@@ -1,5 +1,6 @@
 import { pluginBlueprintId } from "@astravia/agent-team";
 import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
+import { getAppLanguage, onAppLanguageChanged } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins, onPluginsChanged } from "../plugins/plugin-catalog.js";
 import { agentBlueprintRegistry } from "./agent-blueprint-registry.js";
@@ -15,7 +16,7 @@ let subscribed = false;
 export function refreshPluginAgentPresets(): void {
 	try {
 		const plugins = listPlugins();
-		const { agents, teams } = buildPluginAgentPresets({ plugins, logger: log });
+		const { agents, teams } = buildPluginAgentPresets({ plugins, locale: getAppLanguage(), logger: log });
 		agentBlueprintRegistry.replacePluginPresets(
 			agents,
 			teams,
@@ -24,7 +25,7 @@ export function refreshPluginAgentPresets(): void {
 		);
 		log.debug?.("plugin agent presets refreshed", { agents: agents.length, teams: teams.length });
 	} catch (error) {
-		// 读不出插件预设只该让插件智能体暂时缺席，不能连内置智能体一起拖垮。
+		// 读不出插件预设只该让插件专家暂时缺席，不能连内置专家一起拖垮。
 		log.error("failed to refresh plugin agent presets", {
 			error: error instanceof Error ? error.message : String(error),
 		});
@@ -54,21 +55,24 @@ export function collectPluginPresetDeclarations(plugins: readonly InstalledPlugi
 }
 
 /**
- * 建立「插件变更 → 重建 blueprint → 重铺用户配置」的订阅，并立即跑一次。
+ * 建立「插件变更或界面语言变更 → 重建 blueprint → 重铺用户配置」的订阅，并立即跑一次。
  *
  * 必须早于第一次读 Agent 配置：装机目录回填要按当前可用的插件 blueprint 决定铺什么，
- * 注册表是空的就等于所有插件智能体都「不可用」。
+ * 注册表是空的就等于所有插件专家都「不可用」。
  *
- * 第二步（重铺配置）不能省：注册表只是主进程的一张解析表，用户看到的智能体与团队来自已经读进
+ * 第二步（重铺配置）不能省：注册表只是主进程的一张解析表，用户看到的专家与团队来自已经读进
  * 内存的那份配置文档。热重载时只刷注册表，侧边栏会一直停在旧阵容直到重启 App。
  */
 export function initPluginAgentPresetSync(): void {
 	if (!subscribed) {
 		subscribed = true;
-		onPluginsChanged(() => {
+		const resync = () => {
 			refreshPluginAgentPresets();
 			void agentTeamStore.syncPluginPresets();
-		});
+		};
+		onPluginsChanged(resync);
+		// 档案里的名字与描述按界面语言落盘（团队名册、会话名都读它），切语言要重铺一次。
+		onAppLanguageChanged(resync);
 	}
 	refreshPluginAgentPresets();
 }

@@ -178,6 +178,8 @@ export interface TeamMemberTurnAttempt {
 	readonly lastProgressAt: number;
 	readonly nextRetryAt?: number;
 	readonly issue?: TeamExecutionIssue;
+	/** Failed while preparing context, so the member never received this attempt's input. */
+	readonly failedBeforeRuntime?: true;
 }
 
 export interface TeamMessageDelivery {
@@ -515,6 +517,7 @@ export function isTeamMemberTurnAttempt(value: unknown): value is TeamMemberTurn
 		isTeamMemberTurnAttemptState(value.state) &&
 		(value.issue === undefined || isTeamExecutionIssue(value.issue)) &&
 		(value.nextRetryAt === undefined || typeof value.nextRetryAt === "number") &&
+		(value.failedBeforeRuntime === undefined || value.failedBeforeRuntime === true) &&
 		typeof value.lastProgressAt === "number"
 	);
 }

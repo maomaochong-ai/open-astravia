@@ -136,10 +136,9 @@ export async function loadGallery(signal?: AbortSignal): Promise<GallerySnapshot
 	const cards = await mapPool(
 		scanned.filter((card): card is GalleryProject => card !== null),
 		async (card) => {
-			const [coverDataUrl, accent] = await Promise.all([
-				resolveCover(card.cover.astraviaDesignPath, signal),
-				readAccent(card.cover.astraviaDesignPath, signal),
-			]);
+			// 有封面时卡片根本不会渲染 accent 占位底色，省掉一次 theme.css 文件读取。
+			const coverDataUrl = await resolveCover(card.cover.astraviaDesignPath, signal);
+			const accent = coverDataUrl ? null : await readAccent(card.cover.astraviaDesignPath, signal);
 			return {
 				...card,
 				coverDataUrl,

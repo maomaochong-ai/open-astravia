@@ -11,6 +11,7 @@ export interface RemotePluginCommandRequest {
 	readonly env: Readonly<Record<string, string>> | undefined;
 	readonly timeoutMs: number;
 	readonly maxBufferBytes: number;
+	readonly stdoutEncoding?: BufferEncoding;
 }
 
 /** POSIX shell 找不到命令时的退出码。 */
@@ -65,7 +66,7 @@ export async function runRemotePluginCommand(request: RemotePluginCommandRequest
 		throw new Error(`Command failed to start: ${request.file} (ENOENT on remote host ${connection.host.label})`);
 	}
 	return {
-		stdout: Buffer.concat(stdout).toString(),
+		stdout: Buffer.concat(stdout).toString(request.stdoutEncoding ?? "utf8"),
 		stderr: Buffer.concat(stderr).toString(),
 		exitCode,
 	};

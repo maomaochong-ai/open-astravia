@@ -151,6 +151,58 @@ describe("read runtime boundaries", () => {
 		expect(result.content.some((item) => item.type === "image")).toBe(true);
 	});
 
+	it("reads a PDF through the injected text reader instead of refusing it as binary", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "astravia-read-pdf-"));
+		const pdfPath = join(directory, "paper.pdf");
+		// 真的 PDF 头，足够让扩展名与内容都长得像二进制；能不能读由注入的端口决定。
+		await writeFile(pdfPath, Buffer.from("%PDF-1.7\n%\u0000\u0000\u0000\u0000\n", "latin1"));
+		const calls: string[] = [];
+		try {
+			const tool = createReadTool(directory, {
+				readPdf: async (absolutePath) => {
+					calls.push(absolutePath);
+					return "=== Page 1 (text_layer) ===\nHello from the text layer";
+				},
+			});
+			const result = await tool.execute({
+				sessionId: "session-1",
+				turnId: "turn-1",
+				toolCallId: "runtime-read-pdf",
+				input: { path: pdfPath },
+				signal: new AbortController().signal,
+			});
+
+			expect(calls).toEqual([pdfPath]);
+			expect(result.content).toEqual([
+				{ type: "text", text: "=== Page 1 (text_layer) ===\nHello from the text layer" },
+			]);
+			expect(result.details).toMatchObject({ pdf: { path: pdfPath } });
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("still refuses a PDF as binary when no text reader is injected", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "astravia-read-pdf-fallback-"));
+		const pdfPath = join(directory, "paper.pdf");
+		await writeFile(pdfPath, Buffer.from("%PDF-1.7\n%\u0000\u0000\u0000\u0000\n", "latin1"));
+		try {
+			const result = await createReadTool(directory).execute({
+				sessionId: "session-1",
+				turnId: "turn-1",
+				toolCallId: "runtime-read-pdf-fallback",
+				input: { path: pdfPath },
+				signal: new AbortController().signal,
+			});
+
+			const first = result.content[0];
+			if (first?.type !== "text") throw new Error("Expected a text hint for the binary PDF");
+			expect(first.text).toContain("Binary file detected");
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	it(
 		"resizes a real 3840x2160 JPEG through the production read path",
 		async () => {

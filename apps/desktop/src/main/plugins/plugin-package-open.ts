@@ -2,9 +2,10 @@ import { basename } from "node:path";
 import { dialog, type MessageBoxOptions, type MessageBoxReturnValue } from "electron";
 import { logAbilityInstallFailed, logAbilityInstallStarted } from "../abilities/ability-lifecycle-log.js";
 import { recordAppMonitorEvent } from "../app-monitor/app-monitor-service.js";
-import { mainT } from "../i18n/index.js";
+import { getAppLanguage, mainT } from "../i18n/index.js";
 import { getMainWindow, showMainWindow } from "../window-manager.js";
 import { applyPluginSetup, installPluginFromPath, readPluginPackageFromPath } from "./plugin-catalog.js";
+import { pluginDisplayName } from "./plugin-display-name.js";
 import { readPluginManifestFromArchive } from "./plugin-package.js";
 import { PluginPackageOpenService } from "./plugin-package-open-service.js";
 
@@ -36,7 +37,10 @@ export function createDesktopPluginPackageOpenService(): PluginPackageOpenServic
 			const result = await showMessageBox({
 				type: "question",
 				title: mainT("pluginPackage.confirmTitle"),
-				message: mainT("pluginPackage.confirmMessage", { name: manifest.name, version: manifest.version }),
+				message: mainT("pluginPackage.confirmMessage", {
+					name: pluginDisplayName(manifest, getAppLanguage()),
+					version: manifest.version,
+				}),
 				detail,
 				buttons: [mainT("pluginPackage.install"), mainT("pluginPackage.cancel")],
 				defaultId: 0,
@@ -87,7 +91,10 @@ export function createDesktopPluginPackageOpenService(): PluginPackageOpenServic
 			await showMessageBox({
 				type: "info",
 				title: mainT("pluginPackage.installedTitle"),
-				message: mainT("pluginPackage.installedMessage", { name: plugin.name, version: plugin.activeVersion }),
+				message: mainT("pluginPackage.installedMessage", {
+					name: pluginDisplayName(plugin, getAppLanguage()),
+					version: plugin.activeVersion,
+				}),
 				buttons: [mainT("pluginPackage.done")],
 			});
 		},

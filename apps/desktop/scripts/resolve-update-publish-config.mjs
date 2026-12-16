@@ -2,6 +2,12 @@ const SUPPORTED_PROVIDERS = new Set(["generic", "github"]);
 const DEFAULT_UPDATE_PROVIDER = "generic";
 const DEFAULT_UPDATE_URL = "https://releases.astravia.dev/desktop/stable";
 
+/**
+ * 开源版客户端从 R2 读取更新清单：安装包在 `app/v<version>/`，
+ * 清单在 `app/latest*.yml`，因此这里是一个稳定路径的 generic 更新源。
+ */
+export const OPEN_SOURCE_UPDATE_CHANNEL_URL = "https://dl.astravia.dev/app";
+
 function requireValue(env, key, provider) {
 	const value = env[key]?.trim();
 	if (!value) {

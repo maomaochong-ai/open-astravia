@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 
 export interface PermissionItemModel {
-	description: string;
 	field: keyof PermissionsSnapshot;
 	hideStatus?: boolean;
 	icon: string;
@@ -34,33 +33,28 @@ const ITEM_DEFS = [
 		kind: "full-disk-access",
 		field: "fullDiskAccess",
 		titleKey: "permFullDiskAccess",
-		descKey: "permFullDiskAccessDesc",
 		icon: "icon-[mdi--harddisk]",
 	},
 	{
 		kind: "accessibility",
 		field: "accessibility",
 		titleKey: "permAccessibility",
-		descKey: "permAccessibilityDesc",
 		icon: "icon-[mdi--gesture-tap]",
 	},
 	{
 		kind: "screen-recording",
 		field: "screenRecording",
 		titleKey: "permScreenRecording",
-		descKey: "permScreenRecordingDesc",
 		icon: "icon-[mdi--monitor-screenshot]",
 	},
 	{
 		kind: "notifications",
 		field: "notifications",
 		titleKey: "permNotifications",
-		descKey: "permNotificationsDesc",
 		icon: "icon-[mdi--bell-outline]",
 		hideStatus: true,
 	},
 ] as const satisfies ReadonlyArray<{
-	descKey: string;
 	field: keyof PermissionsSnapshot;
 	hideStatus?: boolean;
 	icon: string;
@@ -106,7 +100,6 @@ export function usePermissionsSettingsModel(): PermissionsSettingsModel {
 				kind: item.kind,
 				field: item.field,
 				title: t(item.titleKey),
-				description: t(item.descKey),
 				icon: item.icon,
 				hideStatus: "hideStatus" in item ? item.hideStatus : undefined,
 			})),

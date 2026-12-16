@@ -42,6 +42,7 @@ export function getDesktopRemoteAccessManager(
 	defaultRelayBaseUrl?: string,
 	remoteDesktop?: DesktopRemoteDesktopController,
 	actions?: RemoteActionHost,
+	legacyRelayBaseUrls?: readonly string[],
 ): DesktopRemoteAccessManager {
 	manager ??= new DesktopRemoteAccessManager({
 		store: new RemoteDeviceStore({
@@ -50,6 +51,7 @@ export function getDesktopRemoteAccessManager(
 			vault: getDesktopCredentialVault(),
 			defaultRelayBaseUrl,
 		}),
+		legacyRelayBaseUrls,
 		deviceId: desktopDeviceId(),
 		deviceName: desktopDisplayName(),
 		osLabel: formatOsLabel(),

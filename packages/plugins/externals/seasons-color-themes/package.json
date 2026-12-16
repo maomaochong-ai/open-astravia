@@ -1,0 +1,12 @@
+{
+	"name": "@astravia/plugin-seasons-color-themes",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"check": "astravia-plugin validate",
+		"pack": "astravia-plugin pack"
+	},
+	"devDependencies": {
+		"@astravia-org/plugin-vite": "workspace:*"
+	}
+}

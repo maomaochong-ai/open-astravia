@@ -28,13 +28,13 @@ export interface ShellSpec {
 }
 
 export const SHELLS: Record<ShellKind, ShellSpec> = {
-	island: { className: "device-iphone device-iphone-island", padding: { x: 19, y: 19 }, screenRadius: 49 },
-	notch: { className: "device-iphone device-iphone-notch", padding: { x: 19, y: 19 }, screenRadius: 49 },
+	island: { className: "device-iphone-14-pro device-black", padding: { x: 19, y: 19 }, screenRadius: 49 },
+	notch: { className: "device-iphone-14", padding: { x: 19, y: 19 }, screenRadius: 49 },
 	// Home 键款上下额头更宽，屏幕本身也是直角。
-	home: { className: "device-iphone device-iphone-home", padding: { x: 22, y: 102 }, screenRadius: 4 },
-	ipad: { className: "device-ipad", padding: { x: 27, y: 27 }, screenRadius: 11 },
+	home: { className: "device-iphone-8 device-spacegray", padding: { x: 22, y: 102 }, screenRadius: 4 },
+	ipad: { className: "device-ipad-pro device-spacegray", padding: { x: 27, y: 27 }, screenRadius: 11 },
 	watch: {
-		className: "device-watch",
+		className: "device-apple-watch-s8",
 		padding: { x: 26, y: 28 },
 		screenRadius: 62,
 		fixed: { outer: { width: 360, height: 380 }, screen: { width: 268, height: 324 } },

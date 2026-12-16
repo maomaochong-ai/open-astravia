@@ -39,7 +39,7 @@ export const SidebarNavItemButton = forwardRef<HTMLButtonElement, SidebarNavItem
 				title={title}
 				data-tour={tourAnchor}
 				className={cn(
-					"no-drag relative z-20 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+					"no-drag relative z-20 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none transition-colors focus-visible:bg-accent/50",
 					item.active ? "font-semibold text-foreground" : "text-foreground hover:bg-accent/50",
 					className,
 				)}

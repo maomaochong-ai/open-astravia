@@ -33,13 +33,13 @@ const openSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<NavigationQueryInput>[] = [
-	{ description: "查看可导航页面目录", input: { type: "help" } },
+	{ description: "View the directory of navigable pages", input: { type: "help" } },
 ];
 
 const openExamples: PluginAppActionExample<NavigationOpenInput>[] = [
-	{ description: "打开能力页", input: { type: "open", target: "skills" } },
-	{ description: "打开模型配置", input: { type: "open", target: "models" } },
-	{ description: "打开连接器", input: { type: "open", target: "connectors" } },
+	{ description: "Open the Abilities page", input: { type: "open", target: "skills" } },
+	{ description: "Open model settings", input: { type: "open", target: "models" } },
+	{ description: "Open connectors", input: { type: "open", target: "connectors" } },
 ];
 
 export function registerNavigationActions(ctx: PluginContext): void {
@@ -47,10 +47,10 @@ export function registerNavigationActions(ctx: PluginContext): void {
 	register<NavigationQueryInput>({
 		id: "navigation.query",
 		publicId: "navigation.query",
-		title: "查询可导航页面",
-		summary: "列出可打开的应用页面与设置分类目录。",
+		title: "%action.navigation.query.title%",
+		summary: "%action.navigation.query.summary%",
 		description:
-			'对象参数：{ "type": "help" }。只读，不弹授权。打开页面请用 navigation.open。',
+			'Object argument: { "type": "help" }. Read-only, no approval prompt. To open a page, use navigation.open.',
 		keywords: ["open", "打开", "跳转", "导航", "页面", "settings", "设置", "目录", "help"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -61,10 +61,10 @@ export function registerNavigationActions(ctx: PluginContext): void {
 	register<NavigationOpenInput>({
 		id: "navigation.open",
 		publicId: "navigation.open",
-		title: "打开应用页面",
-		summary: "根据稳定页面 id 打开应用内页面；支持跳转到设置页分类和具体设置项。",
+		title: "%action.navigation.open.title%",
+		summary: "%action.navigation.open.summary%",
 		description:
-			'对象参数：{ "type": "open", "target": string, "tab"?: string, "section"?: string, "cwd"?: string }。cwd 只有带参数的目标（如 new-session）才需要。查询目录请用 navigation.query help。',
+			'Object argument: { "type": "open", "target": string, "tab"?: string, "section"?: string, "cwd"?: string }. cwd is only needed for targets that take a parameter (such as new-session). To query the directory, use navigation.query help.',
 		keywords: [
 			"open",
 			"打开",
@@ -84,8 +84,8 @@ export function registerNavigationActions(ctx: PluginContext): void {
 			presentations: [
 				{
 					id: "navigation.open",
-					title: "页面跳转确认",
-					description: "使用页面跳转专用审批界面。",
+					title: "Confirm page navigation",
+					description: "Use the dedicated page navigation approval UI.",
 				},
 			],
 			presentationByOperation: {

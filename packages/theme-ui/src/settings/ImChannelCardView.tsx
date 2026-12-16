@@ -34,7 +34,7 @@ export interface ImChannelCardViewProps {
 
 /**
  * 渠道卡：整卡是主操作（可激活时切换为活动渠道，否则打开配置），右下角齿轮始终进配置。
- * 同时只有一个活动渠道，因此活动态用 ring + primary 底色单独标出，未配置渠道走虚线弱化态。
+ * 同时只有一个活动渠道，因此活动态用 ring + primary 底色单独标出，未配置渠道走弱化底色态。
  */
 export function ImChannelCardView({
 	name,
@@ -55,12 +55,12 @@ export function ImChannelCardView({
 	return (
 		<div
 			className={cn(
-				"group relative flex flex-col gap-3 rounded-xl border p-3.5 transition-colors duration-200",
+				"group relative flex flex-col gap-3 rounded-lg p-3.5 transition-colors duration-200",
 				isActive
-					? "border-primary/40 bg-primary/10 ring-1 ring-inset ring-primary/30"
+					? "bg-primary/10 ring-1 ring-inset ring-primary/30"
 					: configured
-						? "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-card/60"
-						: "border-dashed border-border/50 bg-card/20 hover:border-primary/40 hover:bg-card/40",
+						? "bg-card/40 hover:bg-accent/50"
+						: "bg-card/20 hover:bg-accent/40",
 			)}
 		>
 			{/* 铺满整卡的主操作按钮；卡内其余内容通过 relative 叠在其上。 */}
@@ -69,7 +69,7 @@ export function ImChannelCardView({
 				aria-label={`${name} · ${primaryLabel}`}
 				title={primaryLabel}
 				onClick={primaryAction}
-				className="absolute inset-0 rounded-xl outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+				className="absolute inset-0 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
 			/>
 
 			<div className="pointer-events-none relative flex items-start gap-2.5">

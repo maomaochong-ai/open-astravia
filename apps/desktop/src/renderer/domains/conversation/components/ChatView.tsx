@@ -1,23 +1,22 @@
 import { useSetAtom } from "jotai";
-import { memo, useCallback, useEffect, useMemo } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	pageHeaderImmersiveAtom,
-	pageHeaderLeftActionsAtom,
-	pageHeaderRightSlotAtom,
-} from "@shared/store/atoms";
+import { usePageHeaderImmersive } from "@shared/app-shell/page-header";
+import { pageHeaderLeftActionsAtom, pageHeaderRightSlotAtom } from "@shared/store/atoms";
 import { useActiveSessionRuntimeIds } from "@shared/workspace/active-session-runtime";
 import { createConversationActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { useBoundAgentParticipants } from "../hooks/useBoundAgentParticipants";
 import { useChatViewModel } from "../hooks/useChatViewModel";
 import { useWindowPinAction } from "../hooks/useWindowPinAction";
+import { useNotificationHeaderAction } from "@domains/message/hooks/useNotificationHeaderAction";
 import { useBottomPanelToggle } from "@domains/bottom-panel/hooks/useBottomPanelToggle";
 import { useOpenTerminal } from "@domains/bottom-panel/hooks/useOpenTerminal";
 import { ChatHeaderActions } from "@astravia-org/theme-ui/chat";
 import type { HeaderActionBarItem } from "@astravia-org/theme-ui/chat";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
 import { BackgroundTasksBadge } from "./BackgroundTasksBadge";
+import { countRunningShellCommands } from "../services/running-shell-commands";
 import { SandboxGrantsBadge } from "./SandboxGrantsBadge";
 import { ChatHeaderNewSessionButton } from "./chat-view/ChatHeaderNewSessionButton";
 import { DefaultChatView, ChatComposer } from "./chat-view/DefaultChatView";
@@ -53,11 +52,12 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const { actions, model } = useChatViewModel();
 	const participants = useBoundAgentParticipants();
 	const runtimeIds = useActiveSessionRuntimeIds();
+	const runningCommands = useMemo(() => countRunningShellCommands(model.messages), [model.messages]);
 	const pin = useWindowPinAction();
+	const notifications = useNotificationHeaderAction();
 	const terminal = useOpenTerminal(model.workSurface);
 	const bottomPanel = useBottomPanelToggle(model.workSurface);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
-	const setHeaderImmersive = useSetAtom(pageHeaderImmersiveAtom);
 	const setHeaderLeftActions = useSetAtom(pageHeaderLeftActionsAtom);
 	const workspace = useMemo(
 		() => createConversationActivityWorkspace(model.cwd, model.sessionId, runtimeIds),
@@ -111,13 +111,18 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				icon: <span className="icon-[solar--window-frame-linear]" />,
 				behavior: { type: "click", onClick: bottomPanel.toggle },
 			},
+			notifications,
 		],
-		[actions.openExport, bottomPanel, model.exporting, model.header, pin, t, terminal],
+		[actions.openExport, bottomPanel, model.exporting, model.header, notifications, pin, t, terminal],
 	);
 	const headerActions = useMemo(
 		() => (
 			<>
-				<BackgroundTasksBadge runtimeIds={runtimeIds} activityWorkspaceId={workspace.id} />
+				<BackgroundTasksBadge
+					runtimeIds={runtimeIds}
+					activityWorkspaceId={workspace.id}
+					runningCommands={runningCommands}
+				/>
 				<SandboxGrantsBadge runtimeIds={runtimeIds} />
 				<ConversationHeaderActions
 					builtins={builtinHeaderActions}
@@ -139,6 +144,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 			model.header.panelOpen,
 			model.header.panelTitle,
 			runtimeIds,
+			runningCommands,
 			workspace.id,
 		],
 	);
@@ -146,19 +152,18 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 		void props.onAbort();
 	}, [props.onAbort]);
 
-	useEffect(() => {
+	// 页头槽位也走 layout effect：进入/离开聊天页时顶栏按钮与沉浸式布局要和首帧同步，
+	// 否则会先按普通页头画一帧再跳到浮层布局。
+	useLayoutEffect(() => {
 		setHeaderRightSlot(headerActions);
 		return () => setHeaderRightSlot(null);
 	}, [headerActions, setHeaderRightSlot]);
 
 	// 沉浸式顶栏：消息流滚到顶栏下面，顶部留白与滚动渐隐由 MessageFeedLayoutVirtualizer 负责。
-	useEffect(() => {
-		setHeaderImmersive(true);
-		return () => setHeaderImmersive(false);
-	}, [setHeaderImmersive]);
+	usePageHeaderImmersive();
 
 	// 新会话与「展开侧边栏」并进同一颗胶囊：侧边栏不可见时两者总是同时出现。
-	useEffect(() => {
+	useLayoutEffect(() => {
 		setHeaderLeftActions(<ChatHeaderNewSessionButton />);
 		return () => setHeaderLeftActions(null);
 	}, [setHeaderLeftActions]);

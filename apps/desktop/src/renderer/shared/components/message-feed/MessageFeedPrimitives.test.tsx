@@ -113,6 +113,7 @@ describe("MessageFeed compound primitives", () => {
 		expect(screen.getByText("Footer")).toBeTruthy();
 		expect(screen.getByTestId("virtualizer").className).toContain("pt-4");
 		expect(screen.getByTestId("virtualizer").className).toContain("min-h-0");
+		expect(screen.getByTestId("virtualizer").className).toContain("app-scrollbar");
 		expect(document.querySelector("[data-message-feed-layout-part='list']")).toBeTruthy();
 		expect(capturedVirtualizer.props?.totalListHeightChanged).toBe(onTotalListHeightChange);
 	});

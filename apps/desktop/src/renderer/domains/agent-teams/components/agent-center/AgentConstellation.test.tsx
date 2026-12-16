@@ -25,7 +25,7 @@ function agents(count: number): readonly AgentProfile[] {
 }
 
 describe("AgentConstellation", () => {
-	it("没有智能体时不渲染任何装饰", () => {
+	it("没有专家时不渲染任何装饰", () => {
 		const { container } = render(<AgentConstellation agents={[]} />);
 		expect(container.innerHTML).toBe("");
 	});

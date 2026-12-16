@@ -46,7 +46,9 @@ astravia --continue "继续上次任务"
 
 ## Windows Shell
 
-Windows 默认查找 Git Bash 或 PATH 中的 `bash`。也可以显式配置：
+Windows 默认依次使用 PATH 中的 `pwsh.exe`、`powershell.exe`，都找不到时退回 `cmd.exe`；PowerShell 会自动加上 UTF-8 输出前缀。macOS 和 Linux 默认使用 `/bin/bash`，没有时使用 PATH 中的 `bash` 或 `sh`。
+
+需要改用 Git Bash 等 POSIX shell 时可以显式配置。`shellPath` 同时作用于**命令工具**和**内置终端**；路径不存在时命令执行直接报错，不会悄悄换成别的 shell：
 
 ```json
 {
@@ -55,7 +57,17 @@ Windows 默认查找 Git Bash 或 PATH 中的 `bash`。也可以显式配置：
 }
 ```
 
-不要把 API Key 写进 `shellCommandPrefix` 或会被记录的命令。优先使用凭证配置或受控环境变量。
+按 shell 种类决定调用参数：POSIX 壳（bash、zsh、dash）用 `-lc`，PowerShell 用 `-NoProfile -NonInteractive -Command`，`cmd` 用 `/d /s /c`。`-l` 是登录 shell：只有它会读 `~/.bash_profile` / `~/.zprofile`，用户装在 `~/.cargo/bin`、nvm 或 Homebrew 前缀下的工具才在 PATH 里。代价是 `bash -lc` **不读 `~/.bashrc`**——只在 `.bashrc` 里定义的别名需要用 `shellCommandPrefix` 补上。
+
+Git for Windows 可以装在任意目录，安装器只把 `<安装根>\cmd` 放进 PATH，那里有 `git.exe` 但**没有** `bash.exe`，所以 `where bash` 只会找到 WSL 的启动器。要知道该填什么：`where git` 的输出去掉末尾 `\cmd\git.exe` 就是安装根，bash 在 `<安装根>\bin\bash.exe`。`.claude` 的 `.sh` Hook 会自动按同样的规则定位 Git Bash，不需要配置。
+
+`shellCommandPrefix` 会拼在每条命令之前执行，不要写入会被记录的命令，也不要把 API Key 放进去；凭证请走凭证配置或受控环境变量。
+
+内置终端用登录 shell 起交互壳（`bash -l`、`pwsh -NoLogo`），因此能拿到用户 profile 注入的 PATH。它同样读 `shellPath`，但只读全局设置，不读项目级覆盖。
+
+### WSL 不能作为 `shellPath`
+
+`wsl.exe` 与 `C:\Windows\System32\bash.exe` 是启动器而不是 shell，把任一个填进 `shellPath` 会直接报错。原因是路径语义：文件工具（read / write / edit）在本机按 Windows 路径工作，而发行版内的命令只认 `/mnt/c/...`，两边看到的不是同一个文件系统视图。WSL 需要按「另一台机器」对待，通过 WSL 项目使用（设置 → SSH 主机 → 新建「本机 WSL」），而不是换一个 shell。
 
 ## 安装资源包
 

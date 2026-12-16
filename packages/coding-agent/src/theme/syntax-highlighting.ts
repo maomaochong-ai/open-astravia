@@ -1,11 +1,45 @@
-import { highlight, supportsLanguage } from "cli-highlight";
+import { createRequire } from "node:module";
 import type { Theme } from "./theme.js";
 import { theme } from "./theme-state.js";
 
 type CliHighlightTheme = Record<string, (value: string) => string>;
 
+interface CliHighlightModule {
+	highlight: (
+		code: string,
+		options?: {
+			language?: string;
+			ignoreIllegals?: boolean;
+			theme?: CliHighlightTheme;
+		},
+	) => string;
+	supportsLanguage: (name: string) => boolean;
+}
+
+const CLI_HIGHLIGHT_SPECIFIER = "cli-highlight";
+
 let cachedTheme: Theme | undefined;
 let cachedHighlightTheme: CliHighlightTheme | undefined;
+let cachedCliHighlight: CliHighlightModule | null | undefined;
+
+function getCliHighlight(): CliHighlightModule | null {
+	if (cachedCliHighlight !== undefined) return cachedCliHighlight;
+	try {
+		const require = createRequire(import.meta.url);
+		const loaded = require(CLI_HIGHLIGHT_SPECIFIER) as Partial<CliHighlightModule>;
+		if (typeof loaded.highlight === "function" && typeof loaded.supportsLanguage === "function") {
+			cachedCliHighlight = {
+				highlight: loaded.highlight,
+				supportsLanguage: loaded.supportsLanguage,
+			};
+			return cachedCliHighlight;
+		}
+	} catch {
+		// Hosts that do not ship cli-highlight (such as packaged desktop main) fall back to plain lines.
+	}
+	cachedCliHighlight = null;
+	return null;
+}
 
 function getHighlightTheme(activeTheme: Theme): CliHighlightTheme {
 	if (cachedTheme !== activeTheme || !cachedHighlightTheme) {
@@ -32,13 +66,17 @@ function getHighlightTheme(activeTheme: Theme): CliHighlightTheme {
 }
 
 export function highlightCode(code: string, language?: string): string[] {
-	const supportedLanguage = language && supportsLanguage(language) ? language : undefined;
+	const cliHighlight = getCliHighlight();
+	if (!cliHighlight) return code.split("\n");
+	const supportedLanguage = language && cliHighlight.supportsLanguage(language) ? language : undefined;
 	try {
-		return highlight(code, {
-			language: supportedLanguage,
-			ignoreIllegals: true,
-			theme: getHighlightTheme(theme),
-		}).split("\n");
+		return cliHighlight
+			.highlight(code, {
+				language: supportedLanguage,
+				ignoreIllegals: true,
+				theme: getHighlightTheme(theme),
+			})
+			.split("\n");
 	} catch {
 		return code.split("\n");
 	}

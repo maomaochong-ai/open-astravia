@@ -1,0 +1,30 @@
+{
+	"id": "video-gen",
+	"name": "%plugin.name%",
+	"icon": "icon.png",
+	"version": "0.1.0",
+	"pluginApiVersion": "^2.0.0",
+	"entry": "dist/mf-manifest.json",
+	"moduleFederation": {
+		"remoteName": "video_gen",
+		"expose": "./plugin"
+	},
+	"styles": [
+		"dist/style.css"
+	],
+	"permissions": [
+		"ui.slot.input-action",
+		"ui.slot.message",
+		"ui.slot.activity-tab",
+		"agent.tools.register",
+		"agent.toolHandler.execute",
+		"storage.read",
+		"storage.write",
+		"media.generate",
+		"fs.read"
+	],
+	"description": "%plugin.description%",
+	"author": "Astravia",
+	"defaultLocale": "zh",
+	"guidingWords": []
+}

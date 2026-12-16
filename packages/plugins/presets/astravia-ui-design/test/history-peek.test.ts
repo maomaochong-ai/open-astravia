@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 查看模式的三道闸：进入前封存现场、标记先写后切、退出写回进入时的那一版。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
@@ -45,8 +45,8 @@ const remove = vi.fn(async (path: string) => {
 
 const ctx = { fs: { writeFile, readFile, delete: remove } } as unknown as PluginContext;
 const reload = vi.fn();
-const session = { dirPath: "/w/a.astravia-design", reload } as unknown as DesignSession;
-const MARKER = "/w/a.astravia-design/.history/peek.json";
+const session = { dirPath: "/w/a.astd", reload } as unknown as DesignSession;
+const MARKER = "/w/a.astd/.history/peek.json";
 
 /** 当前未提交的改动，逐用例改。 */
 let changed: string[] = [];
@@ -79,7 +79,7 @@ describe("enterPeek", () => {
 	it("标记里记着要退回哪一版", async () => {
 		const state = await enterPeek(ctx, session, target);
 		expect(state).toMatchObject({ sha: "old", title: "初始状态", returnTo: "head" });
-		expect(await readPeekState(ctx, "/w/a.astravia-design")).toEqual(state);
+		expect(await readPeekState(ctx, "/w/a.astd")).toEqual(state);
 	});
 
 	it("只有 design.json 变了不落版本——那是拖画框/平移视口，不值得占一条历史", async () => {
@@ -87,14 +87,14 @@ describe("enterPeek", () => {
 		await enterPeek(ctx, session, target);
 		expect(commitHistory).not.toHaveBeenCalled();
 		// 但它的内容要存进标记，退出时写回，否则拖过的画框会弹回旧位置。
-		expect(await readPeekState(ctx, "/w/a.astravia-design")).toMatchObject({ manifest: expect.any(String) });
+		expect(await readPeekState(ctx, "/w/a.astd")).toMatchObject({ manifest: expect.any(String) });
 	});
 
 	it("工作区干净时既不提交也不存 manifest", async () => {
 		changed = [];
 		await enterPeek(ctx, session, target);
 		expect(commitHistory).not.toHaveBeenCalled();
-		expect((await readPeekState(ctx, "/w/a.astravia-design"))?.manifest).toBeUndefined();
+		expect((await readPeekState(ctx, "/w/a.astd"))?.manifest).toBeUndefined();
 	});
 
 	it("已经在查看态时再点查看：换一版看，绝不再封存现场", async () => {
@@ -133,7 +133,7 @@ describe("exitPeek", () => {
 		await enterPeek(ctx, session, target);
 		order.length = 0;
 		expect(await exitPeek(ctx, session)).toBe(true);
-		expect(runHistoryCommand).toHaveBeenLastCalledWith(ctx, { cmd: "checkout", dir: "/w/a.astravia-design", sha: "head" });
+		expect(runHistoryCommand).toHaveBeenLastCalledWith(ctx, { cmd: "checkout", dir: "/w/a.astd", sha: "head" });
 		// 删标记必须在写回之后：反过来时中间崩溃会留下一个内容是旧版、却没人知道
 		// 要退回的设计。
 		expect(order).toEqual(["checkout", "marker-delete"]);
@@ -160,11 +160,11 @@ describe("查看期间的自动提交", () => {
 		vi.doMock("../src/history/peek", () => ({ readPeekState: readPeek }));
 		const turnCommit = vi.fn();
 		vi.doMock("../src/history/history-client", () => ({ commitHistory: turnCommit }));
-		vi.doMock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null, getDisplayedConversation: () => null }));
+		vi.doMock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null }));
 
 		const { commitTurn } = await import("../src/history/turn-history");
 		const listFilesRecursive = async () => [
-			{ name: "design.json", path: "/w/a.astravia-design/design.json", relPath: "a.astravia-design/design.json" },
+			{ name: "design.json", path: "/w/a.astd/design.json", relPath: "a.astd/design.json" },
 		];
 		await commitTurn({ fs: { listFilesRecursive } } as unknown as PluginContext, "/w", "改了点东西");
 

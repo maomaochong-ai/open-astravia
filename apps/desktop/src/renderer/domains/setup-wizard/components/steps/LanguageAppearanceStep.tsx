@@ -1,9 +1,9 @@
+import { useColorThemes } from "@shared/hooks/useColorThemes";
 import { useLanguage } from "@shared/hooks/useLanguage";
 import { useTheme } from "@shared/hooks/useTheme";
 import { cn } from "@shared/lib/utils";
 import type { ThemeMode } from "@shared/store/atoms";
-import { colorThemeLabelKey } from "@shared/theme/color-theme-label-keys";
-import { THEMES } from "@shared/theme/themes";
+import { previewPalette } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { LanguagePreference } from "@/shared/i18n/config";
 import { type MouseEvent, useMemo } from "react";
@@ -51,7 +51,7 @@ function CompactThemeCard({
 	active: boolean;
 	onSelect: (id: string, event: MouseEvent<HTMLButtonElement>) => void;
 }): JSX.Element {
-	const palette = theme.dark;
+	const palette = previewPalette(theme);
 	const swatches = [palette.primary, palette.accent, palette.ring, palette.chart1];
 	return (
 		<button
@@ -68,7 +68,7 @@ function CompactThemeCard({
 					"relative h-[4.75rem] w-full overflow-hidden rounded-lg transition-colors",
 					active
 						? "ring-1 ring-inset ring-primary/40"
-						: "ring-1 ring-border/50 group-hover:ring-primary/40",
+						: "ring-1 ring-border/50",
 				)}
 				style={{ background: palette.background }}
 			>
@@ -144,17 +144,7 @@ export function LanguageAppearanceStep(): JSX.Element {
 		[t],
 	);
 
-	const themes = useMemo(
-		() =>
-			THEMES.map((theme) => {
-				const labelKey = colorThemeLabelKey(theme.id);
-				return {
-					...theme,
-					label: labelKey ? t(`settings:${labelKey}`) : theme.label,
-				};
-			}),
-		[t],
-	);
+	const themes = useColorThemes();
 
 	return (
 		<div className="flex w-full flex-col gap-5">
@@ -183,10 +173,10 @@ export function LanguageAppearanceStep(): JSX.Element {
 								type="button"
 								onClick={() => void setLanguage(lang.value)}
 								className={cn(
-									"relative flex items-center gap-2 rounded-xl border px-3.5 py-3 text-left transition-colors",
+									"relative flex items-center gap-2 rounded-lg px-3.5 py-3 text-left transition-colors",
 									active
-										? "border-primary/40 bg-primary/10 ring-1 ring-inset ring-primary/30"
-										: "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-card/60",
+										? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+										: "bg-card/40 hover:bg-accent/50",
 								)}
 							>
 								<span
@@ -227,10 +217,10 @@ export function LanguageAppearanceStep(): JSX.Element {
 									});
 								}}
 								className={cn(
-									"relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
+									"relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors",
 									active
-										? "border-primary/40 bg-primary/10 ring-1 ring-inset ring-primary/30"
-										: "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-card/60",
+										? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+										: "bg-card/40 hover:bg-accent/50",
 								)}
 							>
 								<span

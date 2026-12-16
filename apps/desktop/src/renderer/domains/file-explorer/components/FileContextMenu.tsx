@@ -16,6 +16,7 @@ interface FileContextMenuProps {
 	onCopy: (entries: readonly FsEntry[]) => void;
 	onPaste: () => void;
 	onCopyPath: (entries: readonly FsEntry[]) => void;
+	onOpenInNewTab?: (entry: FsEntry) => void;
 }
 
 export function FileContextMenu({
@@ -31,6 +32,7 @@ export function FileContextMenu({
 	onCopy,
 	onPaste,
 	onCopyPath,
+	onOpenInNewTab,
 }: FileContextMenuProps): JSX.Element {
 	const model = useFileContextMenuModel({
 		entry,
@@ -43,6 +45,7 @@ export function FileContextMenu({
 		onCopy,
 		onPaste,
 		onCopyPath,
+		onOpenInNewTab,
 	});
 	return <FileContextMenuView {...model} x={x} y={y} />;
 }

@@ -58,6 +58,29 @@ describe("createAstraviaPluginPackage", () => {
 		expect(result.outputPath).toBe(join(rootDir, "release", "pack-test-0.1.0.astraviapkg"));
 	});
 
+	it("packages a theme pack that has no code, and refuses a broken theme file", async () => {
+		const rootDir = await mkdtemp(join(fileURLToPath(new URL(".", import.meta.url)), "tmp-pack-"));
+		temporaryDirectories.push(rootDir);
+		await mkdir(join(rootDir, "themes"), { recursive: true });
+		await writeFile(
+			join(rootDir, "plugin.json"),
+			JSON.stringify({
+				id: "theme-pack",
+				name: "Theme pack",
+				version: "0.1.0",
+				pluginApiVersion: "^2.20.0",
+				themes: [{ id: "nord", label: "Nord", path: "themes/nord.json" }],
+			}),
+		);
+		await writeFile(join(rootDir, "themes", "nord.json"), JSON.stringify({ dark: { background: "#2e3440" } }));
+
+		const result = await createAstraviaPluginPackage({ rootDir });
+		expect(result.files.map((file) => file.archivePath)).toEqual(["plugin.json", "themes/nord.json"]);
+
+		await writeFile(join(rootDir, "themes", "nord.json"), JSON.stringify({ dark: { backgroud: "#2e3440" } }));
+		await expect(createAstraviaPluginPackage({ rootDir })).rejects.toThrow("Invalid plugin theme themes/nord.json");
+	});
+
 	it("packages ability details and presentation files", async () => {
 		const rootDir = await createFederationFixture({ id: "ability-detail-test", version: "0.1.0" });
 		await mkdir(join(rootDir, "presentation"), { recursive: true });

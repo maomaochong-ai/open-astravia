@@ -384,6 +384,30 @@ describe("model call frame", () => {
 	});
 });
 
+describe("unlisted tools", () => {
+	it("未列出的工具不进 tools，落在 unlistedTools 里（执行仍可达）", async () => {
+		const listed = tool("listed");
+		const hidden: RuntimeToolDefinition = { ...tool("hidden"), unlisted: true };
+		const frame = await resolve({
+			...baseSnapshot(),
+			tools: new Map([
+				[listed.name, listed],
+				[hidden.name, hidden],
+			]),
+		});
+
+		expect([...frame.tools.keys()]).toEqual(["listed"]);
+		expect([...(frame.unlistedTools?.keys() ?? [])]).toEqual(["hidden"]);
+	});
+
+	it("全部列出时不带 unlistedTools（既有 Frame 形状不变）", async () => {
+		const listed = tool("listed");
+		const frame = await resolve({ ...baseSnapshot(), tools: new Map([[listed.name, listed]]) });
+
+		expect(frame.unlistedTools).toBeUndefined();
+	});
+});
+
 function baseSnapshot(): Parameters<typeof resolveModelCallFrame>[0] {
 	return {
 		id: "snapshot-1",

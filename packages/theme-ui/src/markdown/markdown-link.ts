@@ -32,6 +32,9 @@ function toPosixSeparators(path: string): string {
 	return path.replace(/\\/g, "/");
 }
 
+// 发布说明里的本地配图会由主进程内联成 data URL；只放行不执行脚本的栅格图。
+const INLINE_RASTER_IMAGE = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,/i;
+
 /**
  * Allow local filesystem hrefs that `defaultUrlTransform` would strip because
  * it sees `C:` / `file:` as unsafe protocols. Everything else keeps the
@@ -46,6 +49,7 @@ export function chatUrlTransform(url: string): string {
 	if (/^file:/i.test(url)) {
 		return url;
 	}
+	if (INLINE_RASTER_IMAGE.test(url)) return url;
 	return defaultUrlTransform(url);
 }
 

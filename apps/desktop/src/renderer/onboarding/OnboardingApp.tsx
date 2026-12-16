@@ -1,3 +1,4 @@
+import { APP_ICON_DEFAULT_PREVIEW } from "@domains/settings/app-icon-previews";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HelperPermissions, OnboardingBridge } from "../../shared/onboarding-ipc";
@@ -206,7 +207,11 @@ export function OnboardingApp(): JSX.Element {
 				</>
 			)}
 
-			<DragTarget iconUrl="./icon.png" hint={t("onboardingDragHint")} onDragStart={handleDragStart} />
+			<DragTarget
+				iconUrl={APP_ICON_DEFAULT_PREVIEW}
+				hint={t("onboardingDragHint")}
+				onDragStart={handleDragStart}
+			/>
 
 			{dragError && (
 				<p className="mt-2 text-center text-[12px] font-medium text-destructive">{t("onboardingDragError")}</p>

@@ -4,6 +4,7 @@ import { preloadStartupPage } from "./root-layout/preload-startup-page";
 import { installInactiveWindowAnimationPause } from "./shared/lib/inactive-window-animations";
 import { installLiveAnimations } from "./shared/lib/live-animations";
 import { applyPlatformAttribute } from "./shared/lib/platform";
+import { installScopedSelectAll } from "./shared/lib/scoped-select-all";
 import { applyInitialTheme } from "./shared/theme/apply";
 import { applyStoredCursorStyle } from "./shared/theme/cursor";
 import { getDefaultStore } from "jotai";
@@ -18,7 +19,8 @@ import "./styles.css";
 
 initializeViteHmrDiagnostics();
 initializeRendererErrorMonitoring("main");
-// 渲染层 long task 探针：只在开发构建工作，观察超过阈值的 long task 并交主进程写诊断日志。
+// 渲染层 long task 探针：开发构建默认开启，生产构建需在 localStorage 里显式打开开关；
+// 观察超过阈值的 long task 并交主进程写诊断日志。
 initializeLongTaskProbe((record) => {
 	void window.astravia.diagnostics.logRendererEvent("long-task", record);
 });
@@ -40,6 +42,8 @@ applyStoredFont();
 installInactiveWindowAnimationPause();
 // 「进行中」指示器的呼吸/波纹由这里统一挂 steps(16) 合成器动画并锁同一相位：整页每秒最多多出 10 帧。
 installLiveAnimations();
+// ⌘A 只全选用户最后点过的那块内容；界面文字默认不可选（styles.css）。
+installScopedSelectAll();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

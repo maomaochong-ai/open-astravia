@@ -227,13 +227,13 @@ CDT 的 `Stop` 兼容尤其需要谨慎：Astravia 必须在 Hook 阻止停止�
 
 ## Windows 运行边界
 
-本基线六个 Hook 脚本全部是 `.sh`，还依赖 Bash、`jq`、`grep`、`sed`、`stat` 和 `git`。Astravia 当前 Windows Hook runner 使用 `cmd.exe`，不能原样执行。
+本基线六个 Hook 脚本全部是 `.sh`，还依赖 Bash、`jq`、`grep`、`sed`、`stat` 和 `git`。Astravia 当前的 Windows Hook runner **优先使用 Git Bash**（`ASTRAVIA_BASH`、`GIT_BASH`、`where git` 反推的安装根，最后才是 PATH 上的 `bash.exe`），不会把 `.sh` 交给 `cmd.exe`。
 
 首期采用以下策略：
 
 1. 根据 shebang 和扩展名选择运行器，禁止把 `.sh` 交给 `cmd.exe`。
-2. 检测 Git Bash 或系统 Bash，并检测脚本声明或实际依赖的命令。
-3. 缺少 Bash、`jq` 等运行条件时，插件仍可安装，但 Hook 标记为不可运行并显示原因。
+2. 检测 Git Bash 或系统 Bash，并检测脚本声明或实际依赖的命令。WSL 的 `System32\bash.exe` 与 WindowsApps 别名**刻意跳过**：它们只把调用转发进发行版，那里没有项目文件的本机路径视图。
+3. 缺少 Bash、`jq` 等运行条件时，插件仍可安装，但 Hook 标记为不可运行并显示原因（`spawn_failed` + 明确提示），不回退到别的 shell。
 4. 不自动将 Bash 转译为 PowerShell。
 5. 后续若 Astravia 提供托管 POSIX runtime，仍通过同一 executor 接口接入。
 

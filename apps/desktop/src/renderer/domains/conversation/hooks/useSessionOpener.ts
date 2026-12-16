@@ -406,11 +406,15 @@ export function useSessionOpener(): SessionOpenerController {
 				activeSessionRef.current = null;
 				setChatStreamOwner(null);
 				clearOwnPendingTransition();
+				const diagnostics = isNoAvailableModelError(message)
+					? await window.astravia?.models?.getDiagnostics?.().catch(() => null)
+					: null;
 				const notifyOpenFailure = () =>
 					showToast(
 						sessionOpenFailureToast({
 							message,
-							t: (key) => i18n.t(key),
+							diagnostics,
+							t: (key, params) => i18n.t(key, params),
 							openModelSettings: () =>
 								void navigate({ to: "/settings/$tab", params: { tab: "models" }, search: {} }),
 						}),
@@ -723,30 +727,38 @@ export function useSessionOpener(): SessionOpenerController {
 			// 阻塞 openSession：新会话的首条 prompt 只依赖上面的订阅与运行时状态，侧边栏
 			// 对账可以在发送之后异步完成。
 			const bucketCwd = conversationBucketCwd(effectiveCwd, defaultConversationCwdRef.current);
-			void loadSessions(bucketCwd)
-				.then(() => {
-					// 乐观兜底：fork 刚写出的文件若 list 未收录，再插入一次（已有则不动，避免改 modifiedAt 排序）。
-					if (!cachedKey) return;
-					const listed = getDefaultStore().get(sessionsMapAtom).get(bucketCwd) ?? [];
-					if (listed.some((s) => s.path === cachedKey)) return;
-					const firstUser = getDefaultStore()
-						.get(chatMessagesAtom)
-						.find((message) => message.kind === "user");
-					const firstMessage =
-						(firstUser?.text ?? "").trim().slice(0, 80) || i18n.t("chat:session.emptyMessageLabel");
-					ensureLocalSession(bucketCwd, {
-						id: sessionId,
-						path: cachedKey,
-						cwd: effectiveCwd,
-						firstMessage,
-						modifiedAt: Date.now(),
-						parentSessionPath,
-						parentEntryId,
+			// 点的是侧栏里已经在列的会话：这一行就是这份列表渲染出来的，再 list 一趟只会
+			// 让主进程重扫一遍会话目录，并让整张侧栏重建行对象。标题与 modifiedAt 的变化由
+			// onSessionsChanged 推送，不依赖这次点击。
+			const alreadyListed =
+				cachedKey !== undefined &&
+				(getDefaultStore().get(sessionsMapAtom).get(bucketCwd) ?? []).some((item) => item.path === cachedKey);
+			if (!alreadyListed) {
+				void loadSessions(bucketCwd)
+					.then(() => {
+						// 乐观兜底：fork 刚写出的文件若 list 未收录，再插入一次（已有则不动，避免改 modifiedAt 排序）。
+						if (!cachedKey) return;
+						const listed = getDefaultStore().get(sessionsMapAtom).get(bucketCwd) ?? [];
+						if (listed.some((s) => s.path === cachedKey)) return;
+						const firstUser = getDefaultStore()
+							.get(chatMessagesAtom)
+							.find((message) => message.kind === "user");
+						const firstMessage =
+							(firstUser?.text ?? "").trim().slice(0, 80) || i18n.t("chat:session.emptyMessageLabel");
+						ensureLocalSession(bucketCwd, {
+							id: sessionId,
+							path: cachedKey,
+							cwd: effectiveCwd,
+							firstMessage,
+							modifiedAt: Date.now(),
+							parentSessionPath,
+							parentEntryId,
+						});
+					})
+					.catch((err) => {
+						console.warn("[useSessionManager] background session list refresh failed", err);
 					});
-				})
-				.catch((err) => {
-					console.warn("[useSessionManager] background session list refresh failed", err);
-				});
+			}
 		},
 		[
 			setActiveSession,

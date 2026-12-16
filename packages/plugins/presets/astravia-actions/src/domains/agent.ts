@@ -40,11 +40,11 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<AgentQueryInput>[] = [
-	{ description: "读取 Agent 实验开关", input: { operation: "get" } },
+	{ description: "Read the Agent experimental toggles", input: { operation: "get" } },
 ];
 const manageExamples: PluginAppActionExample<AgentManageInput>[] = [
 	{
-		description: "开启输入预测",
+		description: "Turn on input prediction",
 		input: { operation: "set-experimental", data: { promptPrediction: true } },
 	},
 ];
@@ -54,10 +54,10 @@ export function registerAgentActions(ctx: PluginContext): void {
 	register<AgentQueryInput>({
 		id: "agent.query",
 		publicId: "agent.query",
-		title: "查询 Agent 配置",
-		summary: "读取 Agent 实验开关（设置 → Agent 配置）。",
+		title: "%action.agent.query.title%",
+		summary: "%action.agent.query.summary%",
 		description:
-			'对象参数；operation 为 "help" 或 "get"。get 返回 Agent 实验开关快照。对应设置 → Agent 配置。',
+			'Object argument; operation is "help" or "get". get returns a snapshot of the Agent experimental toggles. Matches Settings → Agent.',
 		keywords: ["agent", "Agent", "实验", "experimental", "Astravia CLI", "输入预测", "技能扩展", "agentSkills"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -66,7 +66,7 @@ export function registerAgentActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"agent 对应设置 → Agent 配置的实验开关。工作区/通知/执行模式 → general.*；外观查询 → appearance.query；语言/主题变更 → appearance.theme；能力（skill）启停与市场安装 → skills.*。",
+						"agent covers the experimental toggles in Settings → Agent. Workspace/notifications/execution mode → general.*; appearance queries → appearance.query; language/theme changes → appearance.theme; enabling/disabling abilities (skills) and marketplace installs → skills.*.",
 					actions: [
 						{ id: "agent.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "agent.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -79,15 +79,15 @@ export function registerAgentActions(ctx: PluginContext): void {
 	register<AgentManageInput>({
 		id: "agent.manage",
 		publicId: "agent.manage",
-		title: "修改 Agent 配置",
-		summary: "修改 Agent 实验功能开关。",
-		description: '对象参数；operation 为 "set-experimental"。data 至少包含一个实验功能开关。',
+		title: "%action.agent.manage.title%",
+		summary: "%action.agent.manage.summary%",
+		description: 'Object argument; operation is "set-experimental". data must contain at least one experimental feature toggle.',
 		keywords: ["agent", "实验", "experimental", "astraviaCli", "promptPrediction", "agentSkills"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "agent.set-experimental",
 			presentations: [
-				{ id: "agent.set-experimental", title: "修改实验功能确认", description: "确认实验功能变更。" },
+				{ id: "agent.set-experimental", title: "Confirm experimental feature change", description: "Confirm the experimental feature change." },
 			],
 			presentationByOperation: { "set-experimental": "agent.set-experimental" },
 		},

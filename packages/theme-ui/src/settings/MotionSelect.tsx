@@ -31,6 +31,11 @@ export interface MotionSelectProps {
 	readonly "aria-label"?: string;
 }
 
+/** 选项被截断时给 title 兜底：只有纯文本 label 能直接当悬停提示。 */
+function textOf(label: ReactNode): string | undefined {
+	return typeof label === "string" ? label : undefined;
+}
+
 export function MotionSelect({
 	value,
 	onValueChange,
@@ -76,6 +81,8 @@ export function MotionSelect({
 						className={cn(
 							// 面板宽度按选项内容撑开，只保证不窄于触发器：触发器按当前值自适应后可能很窄，
 							// 固定成触发器宽度会把别的选项截成省略号。
+							// 但选项文案长度不受控（例如 shell 的安装路径），只靠 max-w 仍会让整条面板溢出窗口，
+							// 所以同时限制宽度上限并让选项文字截断——截断比面板跑出屏幕好。
 							"z-50 w-max min-w-[var(--radix-popover-trigger-width)] max-w-[min(360px,var(--radix-popover-content-available-width))]",
 							"gap-0 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
 							SELECT_PANEL_CLASS,
@@ -111,7 +118,12 @@ export function MotionSelect({
 												: "text-foreground hover:bg-accent",
 										)}
 									>
-										<span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{option.label}</span>
+										<span
+											className="min-w-0 flex-1 truncate whitespace-nowrap text-left"
+											title={option.title ?? textOf(option.label)}
+										>
+											{option.label}
+										</span>
 										{isSelected ? (
 											<span className="icon-[mdi--check] ml-auto h-3.5 w-3.5 shrink-0 text-primary" />
 										) : null}

@@ -60,29 +60,34 @@ async function* parseSSE(response: Response): AsyncGenerator<Record<string, unkn
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
 	let buffer = "";
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		buffer += decoder.decode(value, { stream: true });
-		let boundary = buffer.indexOf("\n\n");
-		while (boundary !== -1) {
-			const chunk = buffer.slice(0, boundary);
-			buffer = buffer.slice(boundary + 2);
-			const data = chunk
-				.split("\n")
-				.filter((line) => line.startsWith("data:"))
-				.map((line) => line.slice(5).trim())
-				.join("\n")
-				.trim();
-			if (data && data !== "[DONE]") {
-				try {
-					yield JSON.parse(data) as Record<string, unknown>;
-				} catch (error) {
-					throw createResponsesJsonParseError("openai-codex", error);
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			let boundary = buffer.indexOf("\n\n");
+			while (boundary !== -1) {
+				const chunk = buffer.slice(0, boundary);
+				buffer = buffer.slice(boundary + 2);
+				const data = chunk
+					.split("\n")
+					.filter((line) => line.startsWith("data:"))
+					.map((line) => line.slice(5).trim())
+					.join("\n")
+					.trim();
+				if (data && data !== "[DONE]") {
+					try {
+						yield JSON.parse(data) as Record<string, unknown>;
+					} catch (error) {
+						throw createResponsesJsonParseError("openai-codex", error);
+					}
 				}
+				boundary = buffer.indexOf("\n\n");
 			}
-			boundary = buffer.indexOf("\n\n");
 		}
+	} finally {
+		// 消费方收到终态事件就会停止读取，连接可能仍开着，需要主动释放。
+		await reader.cancel().catch(() => undefined);
 	}
 }
 

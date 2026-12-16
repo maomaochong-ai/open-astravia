@@ -1,6 +1,6 @@
 {
-	"plugin.name": "预设智能体",
-	"plugin.description": "随宿主发布的通用智能体人设：主控、开发员、检索员",
+	"plugin.name": "预设专家",
+	"plugin.description": "随宿主发布的通用专家人设：主控、开发员、检索员",
 	"agent.master.name": "主控",
 	"agent.master.description": "端到端负责目标：规划流程、分派每一步、验收或打回结果。",
 	"agent.developer.name": "开发员",

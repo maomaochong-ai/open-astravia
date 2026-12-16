@@ -1,9 +1,11 @@
-import { Button } from "@astravia-org/ui/button";
+import { UpdateEntryButtonFace } from "@astravia-org/theme-ui/shared";
+import type { JSX } from "react";
 import { useSidebarUpdateButtonModel } from "./useSidebarUpdateButtonModel";
 
 /**
- * 侧栏底部的更新图标：有更新时才出现。
- * 实心圆箭头加一圈淡光环，在侧栏里一眼可见；下载中换成转圈的进度环，点它不会重复触发下载。
+ * 侧栏顶部的更新入口：图标与样式对齐上游（主色实底 + 箭头向下），点击一律打开更新对话框，
+ * 下载、看进度、重启、重试都在那里完成。与上游不同的是它在「发现新版本 → 下载完成」这段常驻，
+ * 下载中把进度画成**液面**：亮面自下而上长满，既不是转圈的环，25px 内也能读出走到哪。
  */
 export function SidebarUpdateButton(): JSX.Element | null {
 	const model = useSidebarUpdateButtonModel();
@@ -11,25 +13,11 @@ export function SidebarUpdateButton(): JSX.Element | null {
 	if (!model) return null;
 
 	return (
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-xs"
-			disabled={model.downloading}
+		<UpdateEntryButtonFace
+			phase={model.phase}
+			percent={model.percent}
+			label={model.label}
 			onClick={model.onOpen}
-			title={model.label}
-			aria-label={model.label}
-			className="no-drag hover:bg-transparent hover:opacity-80 disabled:opacity-100"
-		>
-			<span className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm ring-4 ring-primary/20">
-				<span
-					className={
-						model.downloading
-							? "icon-[solar--refresh-circle-linear] h-3.5 w-3.5 animate-spin"
-							: "icon-[solar--arrow-down-linear] h-3.5 w-3.5"
-					}
-				/>
-			</span>
-		</Button>
+		/>
 	);
 }

@@ -14,7 +14,7 @@ function tab(id: string): ResolvedActivityTab {
 		useMeta: () => ({ label: id }),
 		component: () => null,
 	};
-	return { id, label: id, removable: true, source: "builtin", definition };
+	return { id, label: id, removable: true, pinned: false, source: "builtin", definition };
 }
 
 describe("useActivityTabResidency", () => {

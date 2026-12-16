@@ -1,4 +1,14 @@
-export const BUILTIN_NOTIFICATION_SOUND_IDS = ["soft-chime", "single-bell", "wood-tap", "digital-pulse"] as const;
+/** 顺序就是提示音选择器里的排列顺序；不再列出的 id 会回落到默认音（soft-chime）。 */
+export const BUILTIN_NOTIFICATION_SOUND_IDS = [
+	"soft-chime",
+	"warm-tone",
+	"quick-double",
+	"crisp-drop",
+	"falling-chime",
+	"crystal-bell",
+	"bounce",
+	"rising-triad",
+] as const;
 export const DEFAULT_NOTIFICATION_SOUND_ID = "soft-chime" as const;
 
 export type BuiltinNotificationSoundId = (typeof BUILTIN_NOTIFICATION_SOUND_IDS)[number];

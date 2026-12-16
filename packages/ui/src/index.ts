@@ -46,6 +46,7 @@ export {
 } from "./drawer";
 export {
 	DropdownMenu,
+	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuLabel,
@@ -56,6 +57,7 @@ export {
 	DropdownMenuSubContent,
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
+	type DropdownMenuVariant,
 } from "./dropdown-menu";
 export { INPUT_FILL_CLASS, Input, TEXTAREA_FILL_CLASS } from "./input";
 export {
@@ -95,6 +97,7 @@ export { StepSlider, type StepSliderProps } from "./step-slider";
 export type { StepperLabels, StepperProps, StepperSize } from "./stepper";
 export { Stepper } from "./stepper";
 export { Switch } from "./switch";
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 export {
 	type ClassValue,
 	cn,

@@ -1,43 +1,50 @@
 // @vitest-environment jsdom
-
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AbilitiesModel, PluginAbility } from "../types";
+import { PluginInstallSetupDialog } from "./PluginInstallSetupDialog";
 
 vi.mock("@shared/store/atoms", () => ({ confirmDialogAtom: {} }));
 vi.mock("jotai", () => ({ useSetAtom: () => vi.fn() }));
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("@astravia-org/ui", () => ({
-	Button: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => (
-		<button type="button" onClick={onClick}>
-			{children}
-		</button>
-	),
-	Dialog: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-	DialogContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-	DialogDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-	DialogFooter: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-	DialogHeader: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-	DialogTitle: ({ children }: { children?: ReactNode }) => <h1>{children}</h1>,
-	Switch: () => <input type="checkbox" />,
+vi.mock("../hooks/useAbilityText", () => ({
+	useAbilityText: () => (item: PluginAbility) => ({ title: item.title, description: item.description }),
 }));
 
-import { PluginInstallSetupDialog } from "./PluginInstallSetupDialog";
+vi.stubGlobal(
+	"ResizeObserver",
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+);
+
+afterEach(() => {
+	cleanup();
+	document.body.style.pointerEvents = "";
+	document.body.removeAttribute("data-scroll-locked");
+});
 
 describe("PluginInstallSetupDialog", () => {
-	it("shows that plugin permissions are not a security sandbox", () => {
+	it("opens as a stage and applies enabled state, permissions and commands", async () => {
+		const user = userEvent.setup();
 		const applyPluginSetup = vi.fn();
 		const item = {
 			type: "plugin",
+			title: "Demo Plugin",
+			icon: "solar:widget-5",
+			version: "1.2.0",
 			enabled: false,
 			busy: false,
 			permissions: [],
 			grantedPermissions: [],
 			commands: ["node"],
 			grantedCommands: [],
+			setupMode: "install",
 		} as unknown as PluginAbility;
 
 		render(
@@ -48,9 +55,11 @@ describe("PluginInstallSetupDialog", () => {
 			/>,
 		);
 
+		expect(document.querySelector('[data-slot="dialog-stage"]')).not.toBeNull();
 		expect(screen.getByText("plugin.trustNotice")).toBeTruthy();
+		expect(screen.getByText("plugin.setupEnableHint")).toBeTruthy();
 		expect(screen.getByText("node")).toBeTruthy();
-		fireEvent.click(screen.getByText("actions.confirm"));
+		await user.click(screen.getByRole("button", { name: "actions.confirm" }));
 		expect(applyPluginSetup).toHaveBeenCalledWith(item, {
 			enabled: true,
 			grantedPermissions: [],

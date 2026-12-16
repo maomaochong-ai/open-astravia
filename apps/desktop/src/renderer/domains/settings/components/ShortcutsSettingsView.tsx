@@ -18,7 +18,6 @@ export function ShortcutsSettingsView({ model }: { model: ShortcutsSettingsModel
 			shortcutActions={model.shortcutActions.map((action) => ({
 				id: action.id,
 				label: action.label,
-				description: action.description,
 				recorder: (
 					<ShortcutRecorder
 						value={action.effectiveShortcut}

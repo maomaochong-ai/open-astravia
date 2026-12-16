@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { SshOperationAbortedError, SshTransportError } from "./errors.js";
 import {
 	HELPER_PROTOCOL_VERSION,
 	isCompatibleHelperVersion,
 	SshHelperClient,
 	type SshHelperHello,
 } from "./helper-client.js";
+import type { SshProcessChannel } from "./process-runner.js";
 import { quoteShellArgument } from "./remote-command.js";
-import type { RemotePlatform, SshConnection } from "./ssh-connection.js";
+import type { RemoteHostRef, RemotePlatform, SshConnection, SshExecOptions, SshExecResult } from "./ssh-connection.js";
 
 export interface SshHelperTarget {
 	readonly os: "linux" | "darwin";
@@ -24,6 +26,33 @@ export interface ConnectSshHelperOptions {
 	readonly handshakeTimeoutMs?: number;
 }
 
+/**
+ * helper 引导阶段所需的最小直连原语。
+ *
+ * 刻意不经过 `viaHelper`：部署与上传发生在 helper 尚未就绪之前，若文件操作会等待
+ * helper 就绪，引导过程调用 `makeDirectory` / `writeFile` 就会自己等自己形成死锁。
+ */
+export interface SshHelperBootstrapConnection {
+	readonly host: RemoteHostRef;
+	probePlatform(signal?: AbortSignal): Promise<RemotePlatform>;
+	resolveHomeDirectory(signal?: AbortSignal): Promise<string>;
+	exec(command: string, options?: SshExecOptions): Promise<SshExecResult>;
+	makeDirectory(remotePath: string, signal?: AbortSignal): Promise<void>;
+	writeFile(remotePath: string, content: Uint8Array, signal?: AbortSignal): Promise<void>;
+	openChannel(
+		remoteCommand: string,
+		onStdout: (chunk: Uint8Array) => void,
+		options?: { readonly requestTty?: boolean },
+	): SshProcessChannel | undefined;
+}
+
+export type ConnectSshHelperOutcome =
+	| { readonly kind: "connected"; readonly client: SshHelperClient }
+	/** 这台主机确定用不了 helper（平台不支持、缺二进制、协议不兼容、传输不支持长驻通道）。 */
+	| { readonly kind: "unsupported" }
+	/** 本次没连上（网络故障、认证失败、握手超时、校验未过），后续操作应允许重试。 */
+	| { readonly kind: "transient"; readonly error?: Error };
+
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 
 export function resolveSshHelperTarget(platform: RemotePlatform): SshHelperTarget | undefined {
@@ -37,27 +66,27 @@ export function resolveSshHelperTarget(platform: RemotePlatform): SshHelperTarge
 }
 
 /**
- * 把 helper 送到远端并连上它；任何一步不成就返回 undefined，调用方走 `ssh exec` 的降级路径。
+ * 把 helper 送到远端并连上它；区分「永久不可用」与「瞬时失败」。
  *
  * 安装目录按**协议版本**命名，不按构建哈希。内容用 sha256 比对：同一协议版本
  * 下二进制被替换（修了个 bug）时会重新上传，而目录名不变，旧 helper 起的任务依然看得见——
  * 任务状态存在与版本无关的目录里。
  */
-export async function connectSshHelper(
-	connection: SshConnection,
+export async function connectSshHelperWithOutcome(
+	connection: SshHelperBootstrapConnection,
 	options: ConnectSshHelperOptions,
-): Promise<SshHelperClient | undefined> {
+): Promise<ConnectSshHelperOutcome> {
 	const note = (message: string): void => options.onDiagnostic?.(`[ssh-helper] ${connection.host.label}: ${message}`);
 	try {
 		const target = resolveSshHelperTarget(await connection.probePlatform());
 		if (!target) {
 			note("unsupported remote platform; using ssh exec");
-			return undefined;
+			return { kind: "unsupported" };
 		}
 		const localPath = options.resolveBinary(target);
 		if (!localPath) {
 			note(`no helper build for ${target.os}-${target.arch}; using ssh exec`);
-			return undefined;
+			return { kind: "unsupported" };
 		}
 		const binary = await readFile(localPath);
 		const digest = createHash("sha256").update(binary).digest("hex");
@@ -72,33 +101,62 @@ export async function connectSshHelper(
 			// 上传后再验一次：半截文件跑起来的报错与「这台机器不支持」无法区分。
 			if ((await remoteDigest(connection, remotePath)) !== digest) {
 				note("uploaded helper failed its checksum; using ssh exec");
-				return undefined;
+				return { kind: "transient" };
 			}
 			note(`installed helper ${HELPER_PROTOCOL_VERSION} (${target.os}-${target.arch})`);
 		}
 
+		let channelUnsupported = false;
 		const client = SshHelperClient.attach((feed) => {
 			const channel = connection.openChannel(`${quoteShellArgument(remotePath)} serve`, feed);
-			if (!channel) throw new Error("this SSH runner cannot hold a channel open");
+			if (!channel) {
+				channelUnsupported = true;
+				throw new Error("this SSH runner cannot hold a channel open");
+			}
 			return channel;
 		});
-		const hello = await withTimeout(
-			client.call<SshHelperHello>("hello"),
-			options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
-		);
+		if (channelUnsupported) return { kind: "unsupported" };
+		let hello: SshHelperHello;
+		try {
+			hello = await withTimeout(
+				client.call<SshHelperHello>("hello"),
+				options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
+			);
+		} catch (error) {
+			client.close();
+			throw error;
+		}
 		if (!isCompatibleHelperVersion(hello.protocolVersion)) {
 			note(`helper speaks protocol ${hello.protocolVersion}, expected ${HELPER_PROTOCOL_VERSION}; using ssh exec`);
 			client.close();
-			return undefined;
+			return { kind: "unsupported" };
 		}
-		return client;
+		return { kind: "connected", client };
 	} catch (error) {
-		note(`unavailable (${error instanceof Error ? error.message : String(error)}); using ssh exec`);
-		return undefined;
+		const normalized = error instanceof Error ? error : new Error(String(error));
+		if (normalized.message === "this SSH runner cannot hold a channel open") {
+			note(`unavailable (${normalized.message}); using ssh exec`);
+			return { kind: "unsupported" };
+		}
+		note(`unavailable (${normalized.message}); using ssh exec`);
+		return {
+			kind: "transient",
+			...(normalized instanceof SshTransportError || normalized instanceof SshOperationAbortedError
+				? { error: normalized }
+				: {}),
+		};
 	}
 }
 
-async function remoteDigest(connection: SshConnection, remotePath: string): Promise<string | undefined> {
+export async function connectSshHelper(
+	connection: SshConnection,
+	options: ConnectSshHelperOptions,
+): Promise<SshHelperClient | undefined> {
+	const outcome = await connectSshHelperWithOutcome(connection, options);
+	return outcome.kind === "connected" ? outcome.client : undefined;
+}
+
+async function remoteDigest(connection: SshHelperBootstrapConnection, remotePath: string): Promise<string | undefined> {
 	const quoted = quoteShellArgument(remotePath);
 	const chunks: Uint8Array[] = [];
 	// Linux 有 sha256sum，macOS 只有 shasum；都没有就当作「需要上传」。

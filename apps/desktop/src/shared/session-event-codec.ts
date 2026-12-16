@@ -14,6 +14,7 @@ const RUNTIME_EVENT_TYPES = {
 	"conversation.turn.cancelled": true,
 	"conversation.turn.failed": true,
 	"conversation.message.appended": true,
+	"conversation.context.appended": true,
 	"model.request.started": true,
 	"session.path_changed": true,
 	"tool.start": true,
@@ -134,10 +135,18 @@ export function decodeSessionEvent(value: unknown): SessionEvent {
 			fail("conversation failure is missing");
 		}
 	}
+	if (event.type === "conversation.context.appended") {
+		if (typeof event.turnId !== "string" || event.turnId.length === 0) fail("context turnId is missing");
+		if (typeof event.contextType !== "string") fail("context type is missing");
+		if (typeof event.text !== "string") fail("context text is missing");
+	}
 	if (event.type === "conversation.message.appended") {
 		if (typeof event.turnId !== "string" || event.turnId.length === 0) fail("conversation turnId is missing");
 		if (typeof event.messageId !== "string" || event.messageId.length === 0)
 			fail("conversation messageId is missing");
+		if (event.entryId !== undefined && (typeof event.entryId !== "string" || event.entryId.length === 0)) {
+			fail("conversation entryId is invalid");
+		}
 		if (!record(event.message)) fail("conversation message is missing");
 	}
 	if (event.type === "session.context.state") {

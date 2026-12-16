@@ -86,4 +86,37 @@ describe("预设服务商启用", () => {
 		rerender({ config: { providers: { magpie: { baseUrl: "http://127.0.0.1:3425/v1", models: [{ id: "x" }] } } } });
 		expect(result.current.rows.find((row) => row.id === "magpie")).toMatchObject({ adopted: false, models: [] });
 	});
+
+	it("折叠中的预设服务商跳过模型行映射，展开后才生成 modelRows", async () => {
+		const saveConfig = vi.fn(async (_next: ModelsConfigData) => {});
+		const config: ModelsConfigData = {
+			providers: {
+				deepseek: {
+					source: "template",
+					templateId: "deepseek",
+					apiKey: "sk-1",
+					models: [
+						{ id: "deepseek-chat", name: "DeepSeek Chat" },
+						{ id: "deepseek-reasoner", name: "DeepSeek Reasoner", reasoning: true },
+					],
+				},
+			},
+		};
+		const { result } = renderHook(() => usePresetProvidersSectionModel({ config, saveConfig }));
+		await waitFor(() => expect(result.current.rows.some((row) => row.id === "deepseek")).toBe(true));
+
+		const collapsed = result.current.rows.find((row) => row.id === "deepseek");
+		expect(collapsed?.models).toHaveLength(2);
+		expect(collapsed?.isExpanded).toBe(false);
+		expect(collapsed?.modelRows).toEqual([]);
+
+		act(() => {
+			if (collapsed) result.current.onToggleExpanded(collapsed);
+		});
+
+		const expanded = result.current.rows.find((row) => row.id === "deepseek");
+		expect(expanded?.isExpanded).toBe(true);
+		expect(expanded?.modelRows).toHaveLength(2);
+		expect(expanded?.modelRows[1]).toMatchObject({ id: "deepseek-reasoner", hasReasoning: true });
+	});
 });

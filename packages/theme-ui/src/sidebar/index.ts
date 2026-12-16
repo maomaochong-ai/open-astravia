@@ -53,6 +53,7 @@ export { MessageCenterToolbarButton } from "./MessageCenterToolbarButton";
 export type { MessageCenterTriggerViewProps } from "./MessageCenterTriggerView";
 export { MessageCenterTriggerView } from "./MessageCenterTriggerView";
 export type {
+	NotificationMessageLevel,
 	NotificationMessageListItemView,
 	NotificationMessageListViewProps,
 } from "./NotificationMessageListView";
@@ -62,13 +63,9 @@ export { ProjectsPanelEmptyState } from "./ProjectsPanelEmptyState";
 export { RunningPulseDot } from "./RunningPulseDot";
 export type { SessionStatusIconProps } from "./SessionStatusIcon";
 export { SessionStatusIcon } from "./SessionStatusIcon";
-export type { SettingsMenuAccountSectionProps } from "./SettingsMenuAccountSection";
-export { SettingsMenuAccountSection } from "./SettingsMenuAccountSection";
 export type { SettingsMenuActionButtonProps } from "./SettingsMenuActionButton";
 export { SettingsMenuActionButton } from "./SettingsMenuActionButton";
 export { SettingsMenuDivider } from "./SettingsMenuDivider";
-export type { SettingsMenuQuotaSectionProps } from "./SettingsMenuQuotaSection";
-export { SettingsMenuQuotaSection } from "./SettingsMenuQuotaSection";
 export type { SettingsMenuSettingsItemProps } from "./SettingsMenuSettingsItem";
 export { SettingsMenuSettingsItem } from "./SettingsMenuSettingsItem";
 export type { SettingsMenuThemeOption, SettingsMenuThemeSectionProps } from "./SettingsMenuThemeSection";
@@ -100,8 +97,6 @@ export type {
 	SidebarTopBarProps,
 } from "./SidebarTopBar";
 export { SidebarTopBar } from "./SidebarTopBar";
-export type { SidebarUpdateIconProps } from "./SidebarUpdateIcon";
-export { SidebarUpdateIcon } from "./SidebarUpdateIcon";
 export type {
 	SidebarNavDragHandlers,
 	SidebarNavDragState,

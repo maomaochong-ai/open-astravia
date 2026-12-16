@@ -17,10 +17,9 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@shared/i18n", () => ({ i18n: { t: (key: string) => key } }));
 vi.mock("@shared/store/toast-atoms", () => ({ showToast: () => {} }));
 vi.mock("../../plugins/runtime/plugin-events", () => ({ notifyPluginsChanged: () => {} }));
-vi.mock("@shared/store/atoms", () => ({ authTokenAtom: { toString: () => "authToken" } }));
 vi.mock("jotai", async (importOriginal) => ({
 	...(await importOriginal<typeof import("jotai")>()),
-	useAtomValue: () => "token",
+	useAtomValue: () => false,
 }));
 vi.mock("../../settings/components/recordSettingsUsage", () => ({ recordSettingsUsage: () => {} }));
 

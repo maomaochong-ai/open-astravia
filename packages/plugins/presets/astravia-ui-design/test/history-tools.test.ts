@@ -1,5 +1,5 @@
-﻿/**
- * astravia-design_history / astravia-design_restore 的对外合同：模型拿到什么、挑错版本时能不能自己改正。
+/**
+ * astravia_design_history / astravia_design_restore 的对外合同：模型拿到什么、挑错版本时能不能自己改正。
  */
 import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ const restoreDesign = vi.fn();
 
 vi.mock("../src/history/history-client", () => ({ listHistory: (...args: unknown[]) => listHistory(...args) }));
 vi.mock("../src/history/restore", () => ({ restoreDesign: (...args: unknown[]) => restoreDesign(...args) }));
-vi.mock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null, getDisplayedConversation: () => null }));
+vi.mock("../src/canvas/design-runtime", () => ({ getCanvasController: () => null }));
 
 const { registerHistoryTools } = await import("../src/history/history-tools");
 
@@ -52,15 +52,15 @@ beforeEach(() => {
 		reinstalled: false,
 	});
 	registerHistoryTools(ctx, {
-		resolveAstraviaDesignPath: async (_host, _cwd, explicit) => explicit ?? "/w/a.astravia-design",
+		resolveAstraviaDesignPath: async (_host, _cwd, explicit) => explicit ?? "/w/a.astd",
 		scopeUse: ["project", "conversation"],
 		agentMode: ["work"],
 	});
 });
 
-describe("astravia-design_history", () => {
+describe("astravia_design_history", () => {
 	it("倒序返回版本，并标出哪一条是当前内容", async () => {
-		const result = await call("astravia-design_history");
+		const result = await call("astravia_design_history");
 		const versions = result.versions as { version: string; current?: boolean }[];
 		expect(versions.map((v) => v.version)).toEqual(["c2", "c1"]);
 		// 不标出来的话，模型会把「当前」当成一个可回退的目标，恢复它是空操作。
@@ -71,37 +71,37 @@ describe("astravia-design_history", () => {
 	it("解析不到设计时报错而不是返回空列表", async () => {
 		registerHistoryTools(ctx, {
 			resolveAstraviaDesignPath: async () => {
-				throw new Error("No .astravia-design design document in the workspace.");
+				throw new Error("No .astd design document in the workspace.");
 			},
 			scopeUse: ["project"],
 			agentMode: ["work"],
 		});
-		expect(await call("astravia-design_history")).toMatchObject({ ok: false });
+		expect(await call("astravia_design_history")).toMatchObject({ ok: false });
 	});
 });
 
-describe("astravia-design_restore", () => {
+describe("astravia_design_restore", () => {
 	it("没给 version 就直接拒绝", async () => {
-		expect(await call("astravia-design_restore")).toMatchObject({ ok: false });
+		expect(await call("astravia_design_restore")).toMatchObject({ ok: false });
 		expect(restoreDesign).not.toHaveBeenCalled();
 	});
 
 	it("版本 id 不在历史里时让它先查一次，而不是硬试", async () => {
-		const result = await call("astravia-design_restore", { version: "不存在" });
+		const result = await call("astravia_design_restore", { version: "不存在" });
 		expect(result.ok).toBe(false);
-		expect(String(result.error)).toContain("astravia-design_history");
+		expect(String(result.error)).toContain("astravia_design_history");
 		expect(restoreDesign).not.toHaveBeenCalled();
 	});
 
 	it("恢复成功时报出「回去的路」——挑错版本能自己改正", async () => {
-		const result = await call("astravia-design_restore", { version: "c1" });
+		const result = await call("astravia_design_restore", { version: "c1" });
 		expect(result).toMatchObject({ ok: true, restoredTo: { version: "c1" }, previousStateSavedAs: "st" });
 		expect(String(result.note)).toContain("nothing is lost");
 	});
 
 	it("内容与目标版本一致时如实说无事可做", async () => {
 		restoreDesign.mockResolvedValue({ restored: null, stashed: null, reinstalled: false });
-		expect(await call("astravia-design_restore", { version: "c1" })).toMatchObject({ ok: true, unchanged: true });
+		expect(await call("astravia_design_restore", { version: "c1" })).toMatchObject({ ok: true, unchanged: true });
 	});
 
 	it("重装了依赖会报出来", async () => {
@@ -110,6 +110,6 @@ describe("astravia-design_restore", () => {
 			stashed: null,
 			reinstalled: true,
 		});
-		expect(await call("astravia-design_restore", { version: "c1" })).toMatchObject({ dependenciesReinstalled: true });
+		expect(await call("astravia_design_restore", { version: "c1" })).toMatchObject({ dependenciesReinstalled: true });
 	});
 });

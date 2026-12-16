@@ -1,6 +1,74 @@
 import type { RuntimeToolDefinition } from "@astravia/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { TeamMessageControlPort, TeamTaskControlPort } from "./task-control.js";
+import type {
+	TeamMessageControlPort,
+	TeamTaskControlPort,
+	TeamTaskSnapshot,
+	TeamWaitTasksResult,
+} from "./task-control.js";
+
+/**
+ * 模型看到的那一份任务状态。
+ *
+ * 完整快照里有 participant uuid、三个时间戳、重复出现的长 teamTaskId，还有模型刚自己写下的
+ * objective——这些对「现在该做什么」没有帮助，却会在每次委派与轮询时重复付钱。这里只留决策
+ * 必需字段；完整快照仍然经 `details` 给界面与审计。
+ */
+export interface TeamTaskForModel {
+	readonly teamTaskId: string;
+	readonly status: string;
+	readonly assignedTo: string;
+	/** 目标的首行，最多 80 个字符。 */
+	readonly title: string;
+	readonly attempt?: { readonly state: string; readonly count: number; readonly mode: string };
+	readonly result?: { readonly author: string; readonly text: string };
+	readonly issue?: {
+		readonly category: string;
+		readonly code: string;
+		readonly retryability: string;
+		readonly retryAfterMs?: number;
+	};
+	readonly recovery?: { readonly used: number; readonly max: number };
+}
+
+export function summarizeTaskForModel(task: TeamTaskSnapshot): TeamTaskForModel {
+	const item = task.workItem;
+	return {
+		teamTaskId: task.teamTaskId,
+		status: item.state,
+		assignedTo: item.assignedToParticipantId,
+		title: firstLine(item.objective),
+		...(task.attempt
+			? { attempt: { state: task.attempt.state, count: task.attempt.attempt, mode: task.attempt.mode } }
+			: {}),
+		...(task.result ? { result: { author: task.result.authorId, text: task.result.text } } : {}),
+		...(item.lastIssue
+			? {
+					issue: {
+						category: item.lastIssue.category,
+						code: item.lastIssue.code,
+						retryability: item.lastIssue.retryability,
+						...(item.lastIssue.retryAfter === undefined ? {} : { retryAfterMs: item.lastIssue.retryAfter }),
+					},
+				}
+			: {}),
+		...(item.recovery
+			? { recovery: { used: item.recovery.automaticRetries, max: item.recovery.maxAutomaticRetries } }
+			: {}),
+	};
+}
+
+export function summarizeWaitResultForModel(result: TeamWaitTasksResult): {
+	readonly reason: string;
+	readonly tasks: readonly TeamTaskForModel[];
+} {
+	return { reason: result.reason, tasks: result.tasks.map(summarizeTaskForModel) };
+}
+
+function firstLine(text: string, maxChars = 80): string {
+	const line = text.split("\n")[0]?.trim() ?? "";
+	return line.length <= maxChars ? line : `${line.slice(0, maxChars - 1)}卅`;
+}
 
 export const TeamDelegateTaskInputSchema = Type.Object(
 	{
@@ -77,7 +145,7 @@ export function createTeamDelegateTaskTool(port: TeamTaskControlPort): RuntimeTo
 				targetHandle: input.target,
 				objective: input.objective,
 			});
-			return { content: [{ type: "text", text: JSON.stringify(task) }], details: task };
+			return { content: [{ type: "text", text: JSON.stringify(summarizeTaskForModel(task)) }], details: task };
 		},
 	};
 }
@@ -97,7 +165,7 @@ export function createTeamGetTaskTool(port: TeamTaskControlPort): RuntimeToolDef
 				signal,
 				...input,
 			});
-			return { content: [{ type: "text", text: JSON.stringify(task) }], details: task };
+			return { content: [{ type: "text", text: JSON.stringify(summarizeTaskForModel(task)) }], details: task };
 		},
 	};
 }
@@ -118,7 +186,10 @@ export function createTeamWaitTasksTool(port: TeamTaskControlPort): RuntimeToolD
 				teamTaskIds: input.teamTaskIds,
 				timeoutMs: input.timeoutMs ?? 30_000,
 			});
-			return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+			return {
+				content: [{ type: "text", text: JSON.stringify(summarizeWaitResultForModel(result)) }],
+				details: result,
+			};
 		},
 	};
 }
@@ -150,7 +221,7 @@ function createResumeTool(port: TeamTaskControlPort, mode: "continue" | "retry")
 				...input,
 				mode,
 			});
-			return { content: [{ type: "text", text: JSON.stringify(task) }], details: task };
+			return { content: [{ type: "text", text: JSON.stringify(summarizeTaskForModel(task)) }], details: task };
 		},
 	};
 }
@@ -170,7 +241,7 @@ export function createTeamCancelTaskTool(port: TeamTaskControlPort): RuntimeTool
 				signal,
 				...input,
 			});
-			return { content: [{ type: "text", text: JSON.stringify(task) }], details: task };
+			return { content: [{ type: "text", text: JSON.stringify(summarizeTaskForModel(task)) }], details: task };
 		},
 	};
 }

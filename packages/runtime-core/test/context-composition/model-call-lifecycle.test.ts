@@ -56,6 +56,17 @@ describe("context composition model-call lifecycle", () => {
 		expect(reports[1]?.sections).toEqual(reports[0]?.sections);
 	});
 
+	it("reports unknown input when the provider returns no prompt tokens", async () => {
+		const reports: ContextCompositionReport[] = [];
+		const lifecycle = lifecycleFor(reports, frame());
+		const context: Context = { systemPrompt: "core instructions\n\nskill instructions", messages: [] };
+
+		await lifecycle.prepared(context);
+		await lifecycle.completed(context, assistant(0, 0, 0));
+
+		expect(reports[1]).toMatchObject({ phase: "completed", providerReportedInputTokens: null });
+	});
+
 	it("falls back to an explicitly unattributed effective prompt when metadata is stale", async () => {
 		const reports: ContextCompositionReport[] = [];
 		const lifecycle = lifecycleFor(reports, frame());

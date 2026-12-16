@@ -1,4 +1,4 @@
-﻿import type { PluginFsApi, PluginOfficialSessionSummary } from "@astravia-org/plugin-sdk";
+import type { PluginFsApi, PluginOfficialSessionSummary } from "@astravia-org/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
 	designCountBadge,
@@ -12,7 +12,7 @@ import {
 } from "../src/gallery/gallery-model";
 
 function design(name: string, modifiedAt: number): GalleryDesign {
-	return { astraviaDesignPath: `/w/p/${name}.astravia-design`, name, modifiedAt };
+	return { astraviaDesignPath: `/w/p/${name}.astd`, name, modifiedAt };
 }
 
 type StubEntry = { name: string; isDirectory: boolean; modifiedAt?: number };
@@ -38,12 +38,12 @@ function fsStub(tree: Record<string, StubEntry[]>, manifests: Record<string, num
 }
 
 describe("scanProjectDesigns", () => {
-	it("只认根目录里的 .astravia-design 目录", async () => {
+	it("只认目录形态的 .astd，老的打包文件形态不算设计", async () => {
 		const fs = fsStub({
 			"/w/p": [
-				{ name: "a.astravia-design", isDirectory: true },
+				{ name: "a.astd", isDirectory: true },
 				{ name: "notes.md", isDirectory: false },
-				{ name: "b.astravia-design", isDirectory: false }, // 老的打包文件形态，不是设计包
+				{ name: "b.astd", isDirectory: false }, // 老的打包文件形态，不是设计包
 				{ name: "src", isDirectory: true },
 			],
 			"/w/p/src": [],
@@ -57,14 +57,14 @@ describe("scanProjectDesigns", () => {
 		const fs = fsStub({
 			"/w/p": [
 				{ name: "ui-mock", isDirectory: true },
-				{ name: "root.astravia-design", isDirectory: true, modifiedAt: 10 },
+				{ name: "root.astd", isDirectory: true, modifiedAt: 10 },
 			],
-			"/w/p/ui-mock": [{ name: "dbx-pro.astravia-design", isDirectory: true, modifiedAt: 20 }],
+			"/w/p/ui-mock": [{ name: "dbx-pro.astd", isDirectory: true, modifiedAt: 20 }],
 		});
 		const designs = await scanProjectDesigns(fs, "/w/p");
 		expect(designs.map((item) => [item.name, item.astraviaDesignPath])).toEqual([
-			["dbx-pro", "/w/p/ui-mock/dbx-pro.astravia-design"],
-			["root", "/w/p/root.astravia-design"],
+			["dbx-pro", "/w/p/ui-mock/dbx-pro.astd"],
+			["root", "/w/p/root.astd"],
 		]);
 	});
 
@@ -76,9 +76,9 @@ describe("scanProjectDesigns", () => {
 				{ name: ".cache", isDirectory: true },
 			],
 			"/w/p/ui-mock": [{ name: "deeper", isDirectory: true }],
-			"/w/p/ui-mock/deeper": [{ name: "hidden.astravia-design", isDirectory: true }],
-			"/w/p/node_modules": [{ name: "pkg.astravia-design", isDirectory: true }],
-			"/w/p/.cache": [{ name: "cache.astravia-design", isDirectory: true }],
+			"/w/p/ui-mock/deeper": [{ name: "hidden.astd", isDirectory: true }],
+			"/w/p/node_modules": [{ name: "pkg.astd", isDirectory: true }],
+			"/w/p/.cache": [{ name: "cache.astd", isDirectory: true }],
 		});
 		await expect(scanProjectDesigns(fs, "/w/p")).resolves.toEqual([]);
 		expect(fs.readDir).not.toHaveBeenCalledWith("/w/p/node_modules");
@@ -86,28 +86,27 @@ describe("scanProjectDesigns", () => {
 	});
 
 	it("一个子目录读不了不影响其它目录的结果", async () => {
-		const tree: Record<string, StubEntry[]> = {
+		const fs = fsStub({
 			"/w/p": [
-				{ name: "a.astravia-design", isDirectory: true },
+				{ name: "a.astd", isDirectory: true },
 				{ name: "broken", isDirectory: true },
 				{ name: "ui-mock", isDirectory: true },
 			],
-			"/w/p/ui-mock": [{ name: "b.astravia-design", isDirectory: true }],
-		};
-		const fs = fsStub(tree);
+			"/w/p/ui-mock": [{ name: "b.astd", isDirectory: true }],
+		});
 		const designs = await scanProjectDesigns(fs, "/w/p");
-		expect(designs.map((item) => item.name).sort()).toEqual(["a", "b"]);
+		expect(designs.map((item) => item.name)).toEqual(["a", "b"]);
 	});
 
 	it("时间取 design.json 的 mtime，缺失时退回目录 mtime", async () => {
 		const fs = fsStub(
 			{
 				"/w/p": [
-					{ name: "a.astravia-design", isDirectory: true, modifiedAt: 100 },
-					{ name: "b.astravia-design", isDirectory: true, modifiedAt: 900 },
+					{ name: "a.astd", isDirectory: true, modifiedAt: 100 },
+					{ name: "b.astd", isDirectory: true, modifiedAt: 900 },
 				],
 			},
-			{ "/w/p/a.astravia-design/design.json": 5000 },
+			{ "/w/p/a.astd/design.json": 5000 },
 		);
 		const designs = await scanProjectDesigns(fs, "/w/p");
 		// a 的 manifest 更新，所以排在前面，即便它的目录 mtime 更小
@@ -283,64 +282,64 @@ function migratableFs(initial: Record<string, string>, dirs: string[] = []) {
 const MANIFEST = '{\n\t"version": 1,\n\t"type": "astravia-design",\n\t"frames": []\n}\n';
 
 describe("scanProjectDesigns 的旧格式迁移", () => {
-	it("扫描时就地把 v1（.astravia-design 文件 + .astravia-design.d/ 目录）升级成设计包并列出来", async () => {
+	it("扫描时就地把 v1（.astd 文件 + .astd.d/ 目录）升级成设计包并列出来", async () => {
 		const { fs, files } = migratableFs({
-			"/w/p/app.astravia-design": MANIFEST,
-			"/w/p/app.astravia-design.d/theme.css": ":root{}",
-			"/w/p/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/w/p/app.astd": MANIFEST,
+			"/w/p/app.astd.d/theme.css": ":root{}",
+			"/w/p/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
 
-		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
-		expect(files.get("/w/p/app.astravia-design/design.json")).toBe(MANIFEST);
-		expect(files.get("/w/p/app.astravia-design/frames/home.tsx")).toBe("export default null;");
-		expect([...files.keys()].some((path) => path.includes(".astravia-design.d/"))).toBe(false);
+		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astd"]);
+		expect(files.get("/w/p/app.astd/design.json")).toBe(MANIFEST);
+		expect(files.get("/w/p/app.astd/frames/home.tsx")).toBe("export default null;");
+		expect([...files.keys()].some((path) => path.includes(".astd.d/"))).toBe(false);
 	});
 
 	it("重复扫描是幂等的：第二遍不再改动磁盘", async () => {
 		const { fs, files } = migratableFs({
-			"/w/p/app.astravia-design": MANIFEST,
-			"/w/p/app.astravia-design.d/theme.css": ":root{}",
+			"/w/p/app.astd": MANIFEST,
+			"/w/p/app.astd.d/theme.css": ":root{}",
 		});
 		await scanProjectDesigns(fs, "/w/p");
 		const after = JSON.stringify([...files.entries()].sort());
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
 
-		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
+		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astd"]);
 		expect(JSON.stringify([...files.entries()].sort())).toBe(after);
 	});
 
-	it("打包分享文件同样叫 .astravia-design，不能被当成设计拆掉", async () => {
-		const { fs, files } = migratableFs({ "/w/p/app-share.astravia-design": "PKbinary" });
+	it("打包分享文件同样叫 .astd，不能被当成设计拆掉", async () => {
+		const { fs, files } = migratableFs({ "/w/p/app-share.astd": "PKbinary" });
 
 		expect(await scanProjectDesigns(fs, "/w/p")).toEqual([]);
-		expect(files.get("/w/p/app-share.astravia-design")).toBe("PKbinary");
+		expect(files.get("/w/p/app-share.astd")).toBe("PKbinary");
 	});
 
-	it("迁移中断只剩 .astravia-design.d/ 时把它捞回来——只按文件名找设计的扫描器看不见它", async () => {
+	it("迁移中断只剩 .astd.d/ 时把它捞回来——只按文件名找设计的扫描器看不见它", async () => {
 		const { fs, files } = migratableFs({
-			"/w/p/app.astravia-design.d/design.json": MANIFEST,
-			"/w/p/app.astravia-design.d/frames/home.tsx": "export default null;",
+			"/w/p/app.astd.d/design.json": MANIFEST,
+			"/w/p/app.astd.d/frames/home.tsx": "export default null;",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
 
-		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
-		expect(files.get("/w/p/app.astravia-design/frames/home.tsx")).toBe("export default null;");
+		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astd"]);
+		expect(files.get("/w/p/app.astd/frames/home.tsx")).toBe("export default null;");
 	});
 
 	it("同名设计包已经存在时不碰残留的旁挂目录（rename 会撞上已存在的目标）", async () => {
 		const { fs, files } = migratableFs({
-			"/w/p/app.astravia-design/design.json": MANIFEST,
-			"/w/p/app.astravia-design.d/stale.txt": "x",
+			"/w/p/app.astd/design.json": MANIFEST,
+			"/w/p/app.astd.d/stale.txt": "x",
 		});
 
 		const designs = await scanProjectDesigns(fs, "/w/p");
 
-		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astravia-design"]);
-		expect(files.get("/w/p/app.astravia-design.d/stale.txt")).toBe("x");
-		expect(files.get("/w/p/app.astravia-design/design.json")).toBe(MANIFEST);
+		expect(designs.map((item) => item.astraviaDesignPath)).toEqual(["/w/p/app.astd"]);
+		expect(files.get("/w/p/app.astd.d/stale.txt")).toBe("x");
+		expect(files.get("/w/p/app.astd/design.json")).toBe(MANIFEST);
 	});
 });

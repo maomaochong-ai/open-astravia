@@ -1,24 +1,43 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
+import { ComposerPluginActions } from "../../components/input-bar/ComposerPluginActions";
 import { TeamModelSelector } from "./TeamModelSelector";
-import { type InputSegment, isImagePath, parseInputSegments } from "@shared/lib/input-tokens";
+import {
+	type InputSegment,
+	isImagePath,
+	parseInputSegments,
+	segmentsToText,
+	toTokenPath,
+} from "@shared/lib/input-tokens";
+import { persistBase64Images } from "@shared/lib/persist-input-images";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
-import { pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
-import { useAtom, useSetAtom } from "jotai";
+import { appshotAttachmentAtom, browserCapturesAtom, pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { publishPluginTurnStart } from "@domains/plugins/runtime/plugin-host-bridge";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
+import { useTeamQueueSource } from "./useTeamQueueSource";
+import type { QueueRecallTarget } from "../../hooks/useQueueCardModel";
+import { ModelMenuFooterContext } from "../../components/input-bar/model-menu-footer-context";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { InputBar } from "../../components/InputBar";
 import { ContextRing } from "../../components/ContextRing";
 import type { AtPanelItem } from "../../components/AtPanel";
-import type { InputBarContentWidth, InputBarModel } from "../../components/input-bar/types";
+import type { InputBarContentWidth, InputBarDrawerItem, InputBarModel } from "../../components/input-bar/types";
 import { useInputBarContextMenuModel } from "../../components/input-bar/useInputBarContextMenuModel";
 import { useInputBarTriggerModel } from "../../components/input-bar/useInputBarTriggerModel";
 import { useSpeechInput } from "../../components/input-bar/useSpeechInput";
 import { useInputBarInteractionSource } from "../../components/input-bar/useInputBarSources";
-import { insertMemberToken, removeMemberToken } from "../../components/input-bar/editor/inputEditorHandle";
+import {
+	getInputEditor,
+	insertInputParts,
+	insertMemberToken,
+	type InputInsertionPart,
+	readInputSegments,
+	removeMemberToken,
+} from "../../components/input-bar/editor/inputEditorHandle";
 import {
 	useContextRingModel,
 	useContextRingScopeModels,
@@ -28,22 +47,60 @@ import { useExecutionModeSelectorModel } from "../../hooks/useExecutionModeSelec
 import type { TeamAttachmentViewModel, TeamChatActions, TeamComposerViewModel } from "./teamChatModel";
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
 import {
+	ASTRAVIA_PATH_META_MIME,
 	ASTRAVIA_PATH_MIME,
 	type DropDragKind,
 	detectDropKind,
+	parseDropPathMeta,
 	parseFileUriList,
 	readDropSnapshot,
 } from "../../drop-payload";
 
-function attachmentFromPath(path: string): TeamAttachmentViewModel {
+interface DroppedAttachment extends TeamAttachmentViewModel {
+	readonly isDirectory: boolean;
+}
+
+function attachmentFromPath(path: string, isDirectory = false): DroppedAttachment {
 	return {
 		path,
 		name: pathBasename(path),
-		kind: isImagePath(path) ? "image" : "file",
+		// 目录即使名字以图片扩展名结尾也要按文件节点插入，不能拿图片 token 表示。
+		kind: !isDirectory && isImagePath(path) ? "image" : "file",
+		isDirectory,
 	};
 }
 
-function projectTeamDraftSegments(model: TeamComposerViewModel): readonly InputSegment[] {
+function droppedFileIsDirectory(file: File, item: DataTransferItem | undefined): boolean {
+	if (item && typeof item.webkitGetAsEntry === "function") {
+		const entry = item.webkitGetAsEntry();
+		if (entry?.isDirectory) return true;
+	}
+	return file.type === "" && file.size === 0;
+}
+
+function insertDroppedAttachments(additions: readonly DroppedAttachment[]): void {
+	if (additions.length === 0) return;
+	const seen = new Set<string>();
+	for (const segment of readInputSegments()) {
+		if (segment.kind === "file" || segment.kind === "image") seen.add(toTokenPath(segment.path));
+	}
+	const parts: InputInsertionPart[] = [];
+	for (const attachment of additions) {
+		const path = toTokenPath(attachment.path);
+		if (!path || seen.has(path)) continue;
+		seen.add(path);
+		parts.push(
+			attachment.kind === "image"
+				? { kind: "image", path }
+				: { kind: "file", path, isDirectory: attachment.isDirectory },
+		);
+	}
+	if (parts.length > 0) insertInputParts(parts);
+}
+
+function projectTeamDraftSegments(
+	model: Pick<TeamComposerViewModel, "draft" | "draftMemberMentions" | "members">,
+): readonly InputSegment[] {
 	const mentions = [...(model.draftMemberMentions ?? [])].sort((left, right) => left.start - right.start);
 	if (mentions.length === 0) return parseInputSegments(model.draft).segments;
 	const members = new Map(model.members.map((member) => [member.id, member]));
@@ -79,6 +136,7 @@ export function TeamComposerConnector({
 	workSurface,
 	onExpandedChange,
 	contentWidth = "compact",
+	focusRequest = 0,
 }: {
 	readonly model: TeamComposerViewModel;
 	readonly actions: TeamChatActions;
@@ -86,12 +144,16 @@ export function TeamComposerConnector({
 	readonly contentWidth?: InputBarContentWidth;
 	/** 命令区展开回调：新会话页据此淡出 hero，否则 hero（含装饰件）会压住向上生长的面板。 */
 	readonly onExpandedChange?: (expanded: boolean) => void;
+	/** 外部请求把焦点移回输入框（文本选择菜单插入后）。 */
+	readonly focusRequest?: number;
 }): JSX.Element {
 	const { t } = useTranslation("chat");
 	const setFilePreview = useSetAtom(filePreviewAtom);
-	// 插件挂在输入框上的引用：团队会话与单智能体共用同一个 atom，展示与摘除都得接上，
+	// 插件挂在输入框上的引用：团队会话与单专家共用同一个 atom，展示与摘除都得接上，
 	// 否则用户在落地区点了一下，输入框这边毫无反应。
 	const [promptAttachment, setPromptAttachment] = useAtom(promptAttachmentAtom);
+	const appshotAttachment = useAtomValue(appshotAttachmentAtom);
+	const browserCaptures = useAtomValue(browserCapturesAtom);
 	const setPluginConversation = useSetAtom(pluginConversationOverrideAtom);
 	const teamCwd = model.workspace?.cwd ?? null;
 	const teamSessionId = model.activeSessionId ?? null;
@@ -111,7 +173,11 @@ export function TeamComposerConnector({
 	const [dragKind, setDragKind] = useState<"files" | "internal" | null>(null);
 	const isStreaming = model.status === "sending" || model.status === "streaming" || model.status === "cancelling";
 	const isEmpty = model.draft.trim().length === 0 && model.attachments.length === 0;
-	const editorSegments = useMemo(() => projectTeamDraftSegments(model), [model]);
+	const { draft, draftMemberMentions, members } = model;
+	const editorSegments = useMemo(
+		() => projectTeamDraftSegments({ draft, draftMemberMentions, members }),
+		[draft, draftMemberMentions, members],
+	);
 	const atItems = useMemo<readonly AtPanelItem[]>(
 		() => model.members.map((member) => {
 			const handle = member.handle.trim() || member.id;
@@ -144,7 +210,7 @@ export function TeamComposerConnector({
 				: null,
 		canSend: model.canSend,
 		firstSuggestion: undefined,
-		focusInputRequest: 0,
+		focusInputRequest: focusRequest,
 		hasSession: model.editorEnabled,
 		isEmpty,
 		isStreaming,
@@ -154,7 +220,7 @@ export function TeamComposerConnector({
 		onSend: (_overrideText, context) => {
 			// 团队会话没有插件可订阅的单一 runtime，轮次开始由这里直报。
 			publishPluginTurnStart();
-			// 发出去就摘掉，与单智能体一致：附件描述的是「这一条带着什么」，留在下沿会
+			// 发出去就摘掉，与单专家一致：附件描述的是「这一条带着什么」，留在下沿会
 			// 让用户以为下一条还带着它。`sticky` 由插件自己决定何时清。
 			if (promptAttachment && promptAttachment.lifecycle !== "sticky") setPromptAttachment(null);
 			console.info("[agent-team] input trigger send", {
@@ -231,8 +297,119 @@ export function TeamComposerConnector({
 		[model.attachments, t],
 	);
 	const bottomPanelPills = useBottomPanelPills(workSurface);
+	// 与普通会话同款的队列抽屉：镜像协调 Runtime 的 kernel 队列。
+	const queue = useTeamQueueSource(model.coordinationRuntimeId);
+	const queueRuntimeId = model.coordinationRuntimeId;
+	// 撤回落到团队自己的草稿（draftsByTeam），而不是全局输入框：团队会话不写 activeSession。
+	const teamModelRef = useRef(model);
+	teamModelRef.current = model;
+	const mountedRef = useRef(false);
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
+	const recallTarget = useMemo<QueueRecallTarget | undefined>(() => {
+		if (!queueRuntimeId) return undefined;
+		const scope = model.activeSessionId;
+		return {
+			hasDraft: () => {
+				const current = teamModelRef.current;
+				// 与单会话 composerHasDraft 同口径：文本、附件、插件粘贴件都算「已有内容」，
+				// 少算一种就会在撤回时静默覆盖用户正在写的东西。
+				return (
+					current.draft.trim().length > 0 ||
+					current.attachments.length > 0 ||
+					Boolean(promptAttachment) ||
+					Boolean(appshotAttachment) ||
+					browserCaptures.length > 0
+				);
+			},
+			applyDraft: (draft) => {
+				// 撤回期间切走会话：内容属于上一个会话的草稿桶，不能写进当前输入框。
+				if (teamModelRef.current.activeSessionId !== scope) return;
+				// 团队草稿里的图片是路径段：内联 base64 附件先落盘再并进段落，
+				// 否则带图的排队消息撤回后只剩文字（单会话走全局 atom，不会丢）。
+				const applyWithImages = (paths: readonly string[]): void => {
+					const segments = [
+						...draft.segments,
+						...paths.map((imagePath) => ({ kind: "image" as const, path: imagePath })),
+					];
+					actions.setDraft(segmentsToText(segments), segments);
+				};
+				if (draft.attachedImages.length === 0) {
+					applyWithImages([]);
+					return;
+				}
+				void persistBase64Images(
+					draft.attachedImages.map((image) => ({ data: image.data, mimeType: image.mimeType, name: image.name })),
+					model.activeSessionId,
+					// 内联 base64 图只可能来自剪贴板（拖放进来自带路径），所以照实记作 paste；
+					// 统计分析里没有「队列撤回」这个来源。
+					"paste",
+				).then(applyWithImages);
+			},
+		};
+	}, [
+		actions,
+		appshotAttachment,
+		browserCaptures,
+		model.activeSessionId,
+		promptAttachment,
+		queueRuntimeId,
+	]);
+	const handleSendQueued = useCallback(
+		(itemId: string) => {
+			if (!queueRuntimeId) return;
+			void window.astravia.session.sendQueuedMessageNow(queueRuntimeId, itemId).catch((cause: unknown) => {
+				console.warn("[agent-team] send queued message failed", { queueRuntimeId, itemId, cause });
+			});
+		},
+		[queueRuntimeId],
+	);
 
-	const detectDragKind = useCallback((event: DragEvent): DropDragKind | null => detectDropKind(readDropSnapshot(event)), []);
+	const drawerItems = useMemo<InputBarDrawerItem[]>(() => {
+		const items: InputBarDrawerItem[] = [];
+		if (interactions.sandboxPermission) {
+			items.push({
+				kind: "sandbox-permission",
+				id: interactions.sandboxPermission.requestId,
+				label: t("inputBar.drawer.permissionLabel"),
+				desc: t("inputBar.drawer.permissionDesc"),
+				pulsing: true,
+				request: interactions.sandboxPermission,
+			});
+		}
+		if (queue.items.length > 0 && queueRuntimeId) {
+			items.push({
+				kind: "queue",
+				id: "queue",
+				label: t("inputBar.drawer.queueLabel"),
+				desc: queue.paused
+					? t("inputBar.drawer.queuePausedDesc", { count: queue.items.length })
+					: t("inputBar.drawer.queueDesc", { count: queue.items.length }),
+				pulsing: queue.paused,
+				runtimeId: queueRuntimeId,
+				onSendNow: handleSendQueued,
+				...(recallTarget ? { recallTarget } : {}),
+			});
+		}
+		return items;
+	}, [
+		handleSendQueued,
+		interactions.sandboxPermission,
+		queue.items.length,
+		queue.paused,
+		queueRuntimeId,
+		recallTarget,
+		t,
+	]);
+
+	const detectDragKind = useCallback(
+		(event: DragEvent): DropDragKind | null => detectDropKind(readDropSnapshot(event)),
+		[],
+	);
 	const onDragEnter = useCallback((event: DragEvent<Element>) => {
 		const kind = detectDragKind(event);
 		if (!kind || !model.editorEnabled) return;
@@ -264,22 +441,48 @@ export function TeamComposerConnector({
 		if (!kind || !model.editorEnabled) return;
 		if (kind === "internal") {
 			const path = event.dataTransfer.getData(ASTRAVIA_PATH_MIME);
-			if (path) actions.addAttachments([attachmentFromPath(path)]);
+			if (!path) return;
+			const meta = parseDropPathMeta(event.dataTransfer.getData(ASTRAVIA_PATH_META_MIME));
+			insertDroppedAttachments([attachmentFromPath(path, meta.isDirectory === true)]);
 			return;
 		}
 		const files = Array.from(event.dataTransfer.files);
 		if (files.length === 0) {
 			// Windows 原生拖拽拿不到 File 对象时退回 URI 列表。
 			const uriPaths = parseFileUriList(event.dataTransfer.getData("text/uri-list"));
-			if (uriPaths.length > 0) actions.addAttachments(uriPaths.map(attachmentFromPath));
+			if (uriPaths.length > 0) insertDroppedAttachments(uriPaths.map((path) => attachmentFromPath(path)));
 			return;
 		}
-		const additions = files
-			.map((file) => window.astravia.fs.pathForFile(file))
-			.filter((path): path is string => Boolean(path))
-			.map(attachmentFromPath);
-		if (additions.length > 0) actions.addAttachments(additions);
-	}, [actions, detectDragKind, model.editorEnabled]);
+		const items = event.dataTransfer.items ? Array.from(event.dataTransfer.items) : [];
+		const additions: DroppedAttachment[] = [];
+		for (let index = 0; index < files.length; index += 1) {
+			const file = files[index];
+			if (!file) continue;
+			const path = window.astravia.fs.pathForFile(file);
+			if (path) additions.push(attachmentFromPath(path, droppedFileIsDirectory(file, items[index])));
+		}
+		if (additions.length === 0) return;
+		const editor = getInputEditor();
+		const sessionId = model.activeSessionId;
+		const projectCwd = model.projectCwd;
+		void prepareLocalAttachments(additions, { cwd: projectCwd, sessionId })
+			.then((prepared) => {
+				if (!mountedRef.current) return;
+				const current = teamModelRef.current;
+				if (
+					!current.editorEnabled ||
+					current.activeSessionId !== sessionId ||
+					current.projectCwd !== projectCwd ||
+					getInputEditor() !== editor
+				) {
+					return;
+				}
+				insertDroppedAttachments(prepared);
+			})
+			.catch((cause: unknown) => {
+				console.error("[agent-team] prepare dropped attachments failed", cause);
+			});
+	}, [detectDragKind, model.activeSessionId, model.editorEnabled, model.projectCwd]);
 
 	const routing = useMemo<InputBarModel["routing"]>(() => {
 		const defaultRole = model.labels.memberRoleFallback;
@@ -348,16 +551,7 @@ export function TeamComposerConnector({
 		placeholderTexts: [model.labels.placeholder],
 		placeholderRotating: false,
 		isFocused: trigger.isFocused,
-		drawerItems: interactions.sandboxPermission
-			? [{
-				kind: "sandbox-permission",
-				id: interactions.sandboxPermission.requestId,
-				label: t("inputBar.drawer.permissionLabel"),
-				desc: t("inputBar.drawer.permissionDesc"),
-				pulsing: true,
-				request: interactions.sandboxPermission,
-			}]
-			: [],
+		drawerItems,
 		drawerActiveTab: null,
 		todo: null,
 		goal: null,
@@ -369,8 +563,10 @@ export function TeamComposerConnector({
 		promptAttachmentLabel: promptAttachment?.label,
 		promptAttachmentLabels:
 			promptAttachment?.labels ?? (promptAttachment ? [promptAttachment.label] : undefined),
-		pendingMessageEdit: false,
-		pendingEditHint: t("messageList.edit.pendingHint"),
+		pendingMessageEdit: Boolean(model.pendingEdit),
+		pendingEditHint: t(
+			model.pendingEdit?.mode === "branch" ? "messageList.edit.pendingBranchHint" : "messageList.edit.pendingHint",
+		),
 		cancelPendingEditLabel: t("messageList.interrupt.cancel"),
 		contextMenu: contextMenu.contextMenu,
 			editor: {
@@ -380,6 +576,7 @@ export function TeamComposerConnector({
 			history: model.history,
 			onValueChange: actions.setDraft,
 			persistenceId: model.activeSessionId,
+			cwd: model.projectCwd,
 		},
 		commands: {
 			slashOpen: trigger.slashOpen,
@@ -399,7 +596,7 @@ export function TeamComposerConnector({
 		routing,
 		leadingTools: [{ kind: "execution-mode", model: executionModeModel }],
 		trailingTools: contextRingModel ? [{ kind: "context-usage", model: contextRingModel, render: renderContextRing }] : [],
-		sendBehavior: "direct",
+		sendBehavior: "queueable",
 		labels: {
 			capsule: {
 				removeDefault: t("inputBar.capsule.removeDefault"),
@@ -436,15 +633,25 @@ export function TeamComposerConnector({
 			handleSend: trigger.handleSend,
 			handleGuide: trigger.handleGuide,
 			handleAbort: trigger.handleAbort,
-			cancelPendingEdit: () => undefined,
+			cancelPendingEdit: actions.cancelEdit,
 		},
 	};
 
 	return (
-		<InputBar model={inputModel}>
-			<InputBarToolbar model={inputModel}>
-				<TeamModelSelector key={`${model.teamId}:${model.activeSessionId ?? "new"}`} model={model} actions={actions} />
-			</InputBarToolbar>
-		</InputBar>
+		// 与单专家会话同一处：权限模式（沙箱 / 完全访问）交给模型菜单底栏渲染。
+		// 团队输入栏此前没接这个 context，团队模型菜单的底栏因此既没有沙箱、也没有设置齿轮。
+		<ModelMenuFooterContext.Provider value={executionModeModel}>
+			<InputBar model={inputModel}>
+				<InputBarToolbar model={inputModel}>
+					{/* 与普通会话同款：插件动作按钮排在模型选择器左侧。 */}
+					<ComposerPluginActions />
+					<TeamModelSelector
+						key={`${model.teamId}:${model.activeSessionId ?? "new"}`}
+						model={model}
+						actions={actions}
+					/>
+				</InputBarToolbar>
+			</InputBar>
+		</ModelMenuFooterContext.Provider>
 	);
 }

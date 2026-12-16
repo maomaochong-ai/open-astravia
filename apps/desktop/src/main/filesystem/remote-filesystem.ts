@@ -137,7 +137,7 @@ export async function saveRemoteEditableTextFile(
 		return { status: "conflict", revision: currentRevision };
 	}
 
-	const nextBuffer = encodeEditableText(content, options.hasBom);
+	const nextBuffer = encodeEditableText(content, options.encoding);
 	if (nextBuffer.byteLength > MAX_EDITABLE_TEXT_FILE_SIZE) throw new Error(FS_EDITABLE_TEXT_ERROR.TOO_LARGE);
 	await connection.writeFile(remotePath, nextBuffer);
 	const entry = await connection.stat(remotePath);

@@ -3,14 +3,14 @@
  *
  * 为什么在画布侧合成而不是让引擎画：气泡属于画布层（world div），根本不在 iframe
  * 的 document 里，html-to-image 截不到它；而例行质检截图必须保持干净（agent 会把
- * 图上的一切当设计元素来评审），所以只有 astravia-design_notes 这条路才现画。
+ * 图上的一切当设计元素来评审），所以只有 astravia_design_notes 这条路才现画。
  */
 
 export interface NotePin {
 	/** frame 内坐标（frame 声明尺寸的像素系）。 */
 	fx: number;
 	fy: number;
-	/** 图上圆圈里的编号——必须与 astravia-design_notes 返回列表的下标严格同序同号。 */
+	/** 图上圆圈里的编号——必须与 astravia_design_notes 返回列表的下标严格同序同号。 */
 	label: number;
 }
 

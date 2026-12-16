@@ -30,6 +30,7 @@ export function ModelsProviderRow({
 	const isExpanded = model.expandedProvider === name;
 	const models = provider.models || [];
 	const host = displayHost(provider.baseUrl);
+	const providerError = model.providerErrors?.[name];
 	const [visibleCount, setVisibleCount] = useState(MODEL_PAGE_SIZE);
 
 	// 收起后重置分页：再次展开总是从头看，避免记着上次翻到一半的位置。
@@ -39,12 +40,9 @@ export function ModelsProviderRow({
 	const visibleModels = models.slice(0, visibleCount);
 	const remaining = models.length - visibleCount;
 	return (
-		<div
-			className={cn(
-				"overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors",
-				isExpanded && "border-border/80",
-			)}
-		>
+		// 本地服务商自成一张无边框圆角卡（上游同款）：rounded-xl + bg-card，不画描边，
+		// 也不加行分隔线——它下面挂的是可展开的模型列表，用卡片边界比用线更清楚。
+		<div className="overflow-hidden rounded-xl bg-card transition-colors">
 			{/* 卡片头：折叠箭头 + 图标 + 名称与 meta；右侧紧凑操作。 */}
 			<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
 				<button
@@ -68,9 +66,21 @@ export function ModelsProviderRow({
 						)}
 					</span>
 					<div className="min-w-0 flex-1">
-						<div className="truncate text-[13px] font-medium text-foreground">{name}</div>
+						<div className="flex items-center gap-2">
+							<span className="truncate text-[13px] font-medium text-foreground">{name}</span>
+							{providerError && (
+								<span className="shrink-0 rounded bg-destructive/10 px-1.5 py-px text-[10px] font-medium text-destructive">
+									{t("providerConfigInvalid")}
+								</span>
+							)}
+						</div>
 						<div className="mt-0.5 truncate text-[11px] text-muted-foreground/85">
-							{provider.api || "openai-completions"} · {models.length} {t("models")}
+							{provider.api ? (
+								provider.api
+							) : (
+								<span className="text-destructive">{t("missingApiType")}</span>
+							)}{" "}
+							· {models.length} {t("models")}
 							{host && <span className="font-mono text-[10.5px]"> · {host}</span>}
 						</div>
 					</div>
@@ -117,6 +127,16 @@ export function ModelsProviderRow({
 					</Button>
 				</div>
 			</div>
+
+			{providerError && (
+				<div
+					role="alert"
+					className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] text-destructive"
+				>
+					<span className="icon-[solar--danger-triangle-linear] mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+					<span className="min-w-0 break-words font-mono">{providerError}</span>
+				</div>
+			)}
 
 			{isExpanded && (
 				<div className="px-4 pb-3.5">

@@ -1,4 +1,4 @@
-import type { Api, Message, Model } from "@astravia/ai";
+import { type Api, createPromptCacheDiagnostics, type Message, type Model } from "@astravia/ai";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
@@ -9,6 +9,7 @@ import {
 	type AgentPluginRuntimeConfig,
 	type AgentPluginRuntimeEffect,
 	buildSystemPromptDraft,
+	compileSystemPromptDraft,
 	renderSystemPromptDraft,
 } from "../../src/model-context/index.js";
 import {
@@ -131,6 +132,69 @@ describe("CodingAgentPluginRunOrchestrator", () => {
 		).toEqual([]);
 	});
 
+	describe("providers that refresh on user input", () => {
+		it("replaces the old guidance after new user input, and only then", async () => {
+			const harness = refreshHarness({ refresh: "user-input" });
+			harness.respond(() => [guidance("Report on Tuesday")]);
+			expect(await harness.prompt(0)).toContain("Report on Tuesday");
+
+			harness.respond(() => [guidance("Report on Thursday")]);
+			expect(await harness.prompt(0)).toContain("Report on Tuesday");
+
+			const refreshed = await harness.prompt(1);
+			expect(refreshed).toContain("Report on Thursday");
+			expect(refreshed).not.toContain("Report on Tuesday");
+		});
+
+		it("leaves providers that did not opt in alone for the whole turn", async () => {
+			const harness = refreshHarness({});
+			harness.respond(() => [guidance("Report on Tuesday")]);
+			const first = await harness.prompt(0);
+			harness.respond(() => [guidance("Report on Thursday")]);
+
+			expect(await harness.prompt(1)).toBe(first);
+		});
+
+		it("drops the old guidance when the refresh fails", async () => {
+			const harness = refreshHarness({ refresh: "user-input" });
+			harness.respond(() => [guidance("Report on Tuesday")]);
+			await harness.prompt(0);
+			harness.respond(() => {
+				throw new Error("calendar offline");
+			});
+
+			expect(await harness.prompt(1)).not.toContain("Report on Tuesday");
+			expect(harness.failures).toMatchObject([{ kind: "system-prompt", providerId: "guidance" }]);
+		});
+
+		it("keeps tools that a tool handler enabled earlier in the turn", async () => {
+			const harness = refreshHarness({ refresh: "user-input" });
+			harness.respond(() => [{ type: "setToolEnabled", toolName: "write", enabled: false }]);
+			await harness.prompt(0);
+			harness.orchestrator.commitToolEffects("turn-1", "plugin", [
+				{ type: "setToolEnabled", toolName: "write", enabled: true },
+			]);
+			await harness.prompt(1);
+
+			expect(harness.orchestrator.readActiveToolNames()).toEqual(["read", "write"]);
+		});
+
+		it("keeps the prompt cache when the refreshed guidance is the same, and the stable prefix when it is not", async () => {
+			const harness = refreshHarness({ refresh: "user-input" });
+			harness.respond(() => [guidance("Report on Tuesday")]);
+			const before = compileSystemPromptDraft((await harness.compose(0)).draft);
+			const same = compileSystemPromptDraft((await harness.compose(1)).draft);
+			harness.respond(() => [guidance("Report on Thursday")]);
+			const changed = compileSystemPromptDraft((await harness.compose(2)).draft);
+
+			expect(same.content).toBe(before.content);
+			expect(cacheStatus(before, same)).toBe("extended");
+			expect(changed.stableLength).toBe(before.stableLength);
+			expect(changed.stableLength).toBeGreaterThan(0);
+			expect(changed.content.slice(0, changed.stableLength)).toBe(before.content.slice(0, before.stableLength));
+		});
+	});
+
 	it("isolates invalid provider output and applies continuation effects on the next turn", async () => {
 		const failures: CodingAgentPluginProviderFailure[] = [];
 		const continuationCalls: string[] = [];
@@ -190,6 +254,51 @@ describe("CodingAgentPluginRunOrchestrator", () => {
 		expect(renderSystemPromptDraft(nextTurn.draft)).toContain("Next turn effect");
 	});
 });
+
+function guidance(content: string): AgentPluginRuntimeEffect {
+	return { type: "addBlock", block: pluginBlock("plugin.guidance", content, 700) };
+}
+
+function refreshHarness(options: { readonly refresh?: "user-input" }) {
+	let respond: () => AgentPluginRuntimeEffect[] = () => [];
+	const failures: CodingAgentPluginProviderFailure[] = [];
+	const orchestrator = new CodingAgentPluginRunOrchestrator({
+		session: { id: "session-1", cwd: "C:\\workspace", scenario: "cli" },
+		readAgentPlugins: () => ({
+			systemPromptProviderContributions: [{ pluginId: "plugin", id: "guidance", handlerId: "guidance", ...options }],
+		}),
+		onProviderFailure: (failure) => failures.push(failure),
+		invokeSystemPrompt: async () => respond(),
+	});
+	const compose = (userInputRevision: number) => {
+		const input = compositionInput("turn-1");
+		return orchestrator.compose({ ...input, context: { ...input.context, userInputRevision } });
+	};
+	return {
+		orchestrator,
+		failures,
+		compose,
+		prompt: async (userInputRevision: number) => renderSystemPromptDraft((await compose(userInputRevision)).draft),
+		respond: (next: () => AgentPluginRuntimeEffect[]) => {
+			respond = next;
+		},
+	};
+}
+
+/** 同一段历史后面追加一条消息时，第二次请求能否接着用第一次的前缀缓存。 */
+function cacheStatus(
+	before: ReturnType<typeof compileSystemPromptDraft>,
+	after: ReturnType<typeof compileSystemPromptDraft>,
+) {
+	const history = [userMessage("inspect")];
+	const answer = assistantMessage("working");
+	const promptCache = createPromptCacheDiagnostics({ systemPrompt: before.content, messages: history });
+	const response = { ...answer, usage: { ...answer.usage, promptCache } };
+	return createPromptCacheDiagnostics({
+		systemPrompt: after.content,
+		messages: [...history, response, userMessage("and then")],
+	}).prefixStatus;
+}
 
 function acquireContext(operationId: string): RuntimeSnapshotAcquireContext {
 	return {

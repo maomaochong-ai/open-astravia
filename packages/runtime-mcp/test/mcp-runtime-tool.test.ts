@@ -12,6 +12,7 @@ import type {
 	McpToolsListResult,
 } from "../src/protocol/index.js";
 import {
+	convertMcpJsonSchemaToTypeBox,
 	createMcpRuntimeTool,
 	createMcpToolResultPolicy,
 	executeMcpToolCall,
@@ -290,6 +291,145 @@ describe("MCP Runtime Tool result policy", () => {
 				},
 			},
 		});
+	});
+});
+
+describe("MCP Tool 输入 Schema 投影", () => {
+	it("必填列表只来自服务端声明，可选参数不再被当成必填", () => {
+		const schema = convertMcpJsonSchemaToTypeBox({
+			type: "object",
+			properties: {
+				query: { type: "string" },
+				limit: { type: "integer" },
+				tags: { type: "array", items: { type: "string" } },
+			},
+			required: ["query"],
+		}) as unknown as { required?: string[] };
+
+		expect(schema.required).toEqual(["query"]);
+	});
+
+	it("保留参数说明、默认值与常用约束，拒绝时能指出是哪个参数", () => {
+		const schema = convertMcpJsonSchemaToTypeBox({
+			type: "object",
+			properties: {
+				query: { type: "string", description: "要搜的词", minLength: 2, maxLength: 40 },
+				limit: { type: "integer", description: "返回条数", default: 10, minimum: 1, maximum: 50 },
+			},
+			required: ["query"],
+		}) as unknown as {
+			properties: Record<string, Record<string, unknown>>;
+		};
+
+		// 必填参数上注解与约束都在节点本身；可选参数被可空包装后，注解留外层（紧贴属性名），
+		// 约束跟着值分支走。
+		expect(schema.properties.query).toMatchObject({ description: "要搜的词", minLength: 2, maxLength: 40 });
+		const limit = schema.properties.limit as {
+			anyOf?: Record<string, unknown>[];
+			description?: string;
+			default?: number;
+		};
+		expect(limit).toMatchObject({ description: "返回条数", default: 10 });
+		expect(limit.anyOf?.[1]).toMatchObject({ type: "integer", minimum: 1, maximum: 50 });
+	});
+
+	it("type 列表转成 null 优先的联合类型，可选参数接受 null 而不是被强转成空串", async () => {
+		const schema = convertMcpJsonSchemaToTypeBox({
+			type: "object",
+			properties: { title: { type: ["string", "null"] } },
+		}) as unknown as { properties: Record<string, unknown> };
+
+		expect(schema.properties.title).toMatchObject({ anyOf: [{ type: "null" }, { type: "string" }] });
+	});
+
+	it("服务端不接受 null 的可选参数在调用前被去掉，而不是发成空串或 0", async () => {
+		const calls: Record<string, unknown>[] = [];
+		const client: IMcpClient = {
+			...createClient({ content: [] }),
+			callTool: async (_name, input) => {
+				calls.push(input ?? {});
+				return { content: [] };
+			},
+		};
+		const tool = createMcpRuntimeTool(
+			{
+				name: "bm_write",
+				inputSchema: {
+					type: "object" as const,
+					properties: {
+						body: { type: "string" },
+						expected_checksum: { type: "string" },
+						meta: {
+							type: "object",
+							properties: { tag: { type: "string" } },
+						},
+					},
+					required: ["body"],
+				},
+			},
+			client,
+			"memory",
+		);
+
+		await tool.execute({ ...EXECUTION_REQUEST, input: { body: "x", expected_checksum: null, meta: { tag: null } } });
+
+		expect(calls[0]).toEqual({ body: "x", meta: {} });
+	});
+
+	it("隐式对象的可选 null 参数同样被去掉（服务端省略 type: object）", async () => {
+		const calls: Record<string, unknown>[] = [];
+		const client: IMcpClient = {
+			...createClient({ content: [] }),
+			callTool: async (_name, input) => {
+				calls.push(input ?? {});
+				return { content: [] };
+			},
+		};
+		const tool = createMcpRuntimeTool(
+			{
+				name: "implicit_object",
+				inputSchema: {
+					type: "object",
+					properties: {
+						body: { type: "string" },
+						expected_checksum: { type: "string" },
+					},
+					required: ["body"],
+				},
+			},
+			client,
+			"memory",
+		);
+
+		await tool.execute({ ...EXECUTION_REQUEST, input: { body: "x", expected_checksum: null } });
+
+		expect(calls[0]).toEqual({ body: "x" });
+	});
+
+	it("服务端声明可接受 null 的参数原样发出", async () => {
+		const calls: Record<string, unknown>[] = [];
+		const client: IMcpClient = {
+			...createClient({ content: [] }),
+			callTool: async (_name, input) => {
+				calls.push(input ?? {});
+				return { content: [] };
+			},
+		};
+		const tool = createMcpRuntimeTool(
+			{
+				name: "bm_list",
+				inputSchema: {
+					type: "object" as const,
+					properties: { folder: { type: ["string", "null"] } },
+				},
+			},
+			client,
+			"memory",
+		);
+
+		await tool.execute({ ...EXECUTION_REQUEST, input: { folder: null } });
+
+		expect(calls[0]).toEqual({ folder: null });
 	});
 });
 

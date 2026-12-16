@@ -4,9 +4,18 @@ import { useTranslation } from "react-i18next";
 import { useActivityPanelCwd } from "../registry/context";
 import type { ActivityTabDefinition } from "../registry/types";
 
-const FileTabContent = lazy(() =>
-	import("../components/file-tab/FileTabContent").then((module) => ({ default: module.FileTabContent })),
-);
+const loadFileTabContent = () =>
+	import("../components/file-tab/FileTabContent").then((module) => ({ default: module.FileTabContent }));
+
+const FileTabContent = lazy(loadFileTabContent);
+
+/**
+ * 空闲期预热默认标签卡的内容 chunk（文件卡同时也是首次打开活动面板时看到的那张）。
+ * 这个 chunk 包含目录树与预览，第一次点开会现付下载 + 解析 + 求值；预热把它变成点开即得。
+ */
+export function preloadFileTabContent(): Promise<unknown> {
+	return loadFileTabContent();
+}
 
 function FileActivityTab(): JSX.Element {
 	const cwd = useActivityPanelCwd();

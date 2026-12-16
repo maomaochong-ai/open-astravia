@@ -35,6 +35,8 @@ export interface CodingAgentRuntimeSessionOptions {
 	readonly env?: Readonly<Record<string, string>>;
 	readonly enableBackgroundTasks?: boolean;
 	readonly includeAgentSkills?: boolean;
+	/** 按需加载工具：非核心工具只留索引，用到再加载。缺省开（= 与产品默认一致）。 */
+	readonly deferredTools?: boolean;
 	/** Disable Runtime-host retries when an outer durable task scheduler owns retry policy. */
 	readonly automaticRetry?: boolean;
 	readonly agentPlugins?: AgentPluginRuntimeConfig;

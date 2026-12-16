@@ -40,7 +40,7 @@ export interface ContextMenuViewProps {
 	className?: string;
 }
 
-const LABEL_CLASS = "flex-1 truncate text-[12px] font-medium";
+const LABEL_CLASS = "min-w-0 flex-1 truncate";
 
 function NodeIcon({
 	iconClassName,
@@ -69,7 +69,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 		if (node.kind === "submenu") {
 			return (
 				<DropdownMenuSub key={node.id}>
-					<DropdownMenuSubTrigger className="px-2 py-[5px]">
+					<DropdownMenuSubTrigger title={node.label}>
 						<NodeIcon iconClassName={node.iconClassName} />
 						<span className={LABEL_CLASS}>{node.label}</span>
 					</DropdownMenuSubTrigger>
@@ -83,9 +83,9 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 			<DropdownMenuItem
 				key={node.id}
 				disabled={node.disabled}
-				title={node.title}
+				title={node.title ?? node.label}
 				onSelect={node.onSelect}
-				className={cn("px-2 py-[5px]", node.danger && "text-destructive")}
+				className={node.danger ? "text-destructive" : undefined}
 			>
 				<NodeIcon iconClassName={node.iconClassName} dotColor={node.dotColor} />
 				<span className={LABEL_CLASS}>{node.label}</span>
@@ -117,7 +117,7 @@ export function ContextMenuView({ items, onClose, x, y, className }: ContextMenu
 				align="start"
 				side="bottom"
 				sideOffset={0}
-				className={cn("w-[170px]", className)}
+				className={cn("w-auto min-w-[170px] max-w-[320px]", className)}
 				onCloseAutoFocus={(event) => event.preventDefault()}
 			>
 				{renderNodes(items)}

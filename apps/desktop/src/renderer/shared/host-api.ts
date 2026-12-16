@@ -1,4 +1,5 @@
 import type { DesktopApi } from "@preload/api";
+import { wrapHostApiConfigCache } from "./lib/config-cache";
 
 const rawApi = window.astravia;
 const hostAccessToken = rawApi.hostAccess?.claim();
@@ -19,4 +20,4 @@ function bindHostAccess(value: unknown, owner?: object): unknown {
 	return facade;
 }
 
-export const hostApi = bindHostAccess(rawApi) as DesktopApi;
+export const hostApi = wrapHostApiConfigCache(bindHostAccess(rawApi) as DesktopApi);

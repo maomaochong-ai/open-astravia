@@ -205,7 +205,7 @@ export function WebhookEditorDialog({ model }: { model: WebhookSettingsModel }):
 						type="button"
 						onClick={() => model.actions.closeEditor(false)}
 						disabled={model.saving}
-						className="rounded-lg border border-input bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+						className="rounded-lg bg-muted px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent disabled:opacity-50"
 					>
 						{model.labels.cancel}
 					</button>

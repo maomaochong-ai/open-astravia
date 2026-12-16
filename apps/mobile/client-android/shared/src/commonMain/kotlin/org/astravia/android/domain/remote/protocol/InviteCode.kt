@@ -20,8 +20,14 @@ object InviteCode {
     const val KDF_ITERATIONS = 200_000
     const val ASSOCIATED_DATA = "astravia-invite-v1"
 
-    /** The relay a desktop uses unless it was set up with its own. */
-    const val DEFAULT_RELAY_BASE_URL = "wss://relay.flowerwine.dpdns.org"
+    /**
+     * The relay a desktop uses unless it was set up with its own: a project domain, pointed
+     * wherever the relay is hosted, so moving the relay needs no app update.
+     */
+    const val DEFAULT_RELAY_BASE_URL = "wss://relay.astravia.com"
+
+    /** Earlier defaults: a desktop not yet updated still leaves its connection codes there. */
+    val LEGACY_RELAY_BASE_URLS = listOf("wss://relay.flowerwine.dpdns.org")
 
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     private const val BOX_ID_PREFIX = "astravia-invite-box-v1:"

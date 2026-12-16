@@ -50,8 +50,11 @@ export interface MessageSelectionContextMenuModel {
 /**
  * Selection-based right-click menu for the message list.
  * Only opens when the user has selected text inside the list.
+ *
+ * `insertText` 覆盖「加到输入框」的落地处：团队会话的草稿不住在全局 inputValueAtom
+ * 里，传进来的是它自己的 draft 写入器。
  */
-export function useMessageSelectionContextMenu(): MessageSelectionContextMenuModel {
+export function useMessageSelectionContextMenu(insertText?: (text: string) => void): MessageSelectionContextMenuModel {
 	const { t } = useTranslation("chat");
 	const setInputValue = useSetAtom(inputValueAtom);
 	const setFocusInputRequest = useSetAtom(focusInputRequestAtom);
@@ -90,10 +93,14 @@ export function useMessageSelectionContextMenu(): MessageSelectionContextMenuMod
 		const text = menuState?.selectedText ?? "";
 		closeContextMenu();
 		if (!text) return;
+		if (insertText) {
+			insertText(text);
+			return;
+		}
 		// Clear then put the selection into the input bar.
 		setInputValue(text);
 		setFocusInputRequest((prev) => prev + 1);
-	}, [closeContextMenu, menuState?.selectedText, setFocusInputRequest, setInputValue]);
+	}, [closeContextMenu, insertText, menuState?.selectedText, setFocusInputRequest, setInputValue]);
 
 	const contextMenu: MessageSelectionContextMenuViewProps | null = menuState
 		? {

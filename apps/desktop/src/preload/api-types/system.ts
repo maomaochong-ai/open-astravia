@@ -68,15 +68,13 @@ export interface DesktopWindowApi {
 	 * 非 mac 平台没有菜单栏，缩放快捷键只能走这里。
 	 */
 	zoom(direction: "in" | "out" | "reset"): Promise<number>;
+	/** 同步原生窗口底色，避免拖拽调整大小时新露出的边缘出现黑/白条。 */
+	setBackgroundColor(color: string): Promise<void>;
 }
 
 export interface DesktopSettingsApi {
 	getServerUrl(): Promise<string>;
 	getSiteUrl(): Promise<string>;
-	getServerToken(): Promise<string | undefined>;
-	setServerToken(token: string | undefined): Promise<void>;
-	getServerRefreshToken(): Promise<string | undefined>;
-	setServerRefreshToken(token: string | undefined): Promise<void>;
 	getModelTransport(): Promise<Transport>;
 	setModelTransport(transport: Transport): Promise<Transport>;
 }
@@ -138,4 +136,27 @@ export interface DesktopRuntimesApi {
 	redetect(): Promise<RuntimesStatus>;
 	/** macOS 调起系统安装窗口后立即返回；Windows 下载托管 MinGit 后返回。 */
 	installGit(): Promise<GitToolStatus>;
+	/** 这台机器上可用的命令 shell 候选，按推荐顺序排列。**不含版本号**，很快返回。 */
+	listShellCandidates(): Promise<ShellCandidate[]>;
+	/**
+	 * 给已知路径补上版本号与区分名。
+	 *
+	 * 单独一个调用是为了让设置页先用 `listShellCandidates` 把候选渲染出来，再异步补版本：
+	 * 探测版本要起 pwsh，约 360ms，串进第一次调用会让整页等一秒多。
+	 */
+	probeShellVersions(paths: readonly string[]): Promise<ShellCandidate[]>;
+	/** 当前生效的 `shellPath`；未设置时为 null（即自动选择）。 */
+	getShellPath(): Promise<string | null>;
+	/** 写入 `shellPath`；传 null 表示回到自动选择。 */
+	setShellPath(path: string | null): Promise<void>;
+}
+
+/** 一个可选的命令 shell。`kind` 决定调用参数，见 `resolveNodeShell`。 */
+export interface ShellCandidate {
+	path: string;
+	kind: "powershell" | "posix" | "cmd" | "wsl-launcher" | "unknown";
+	name: string;
+	/** 同种壳的区分名，例如 `PowerShell 7` 与 `Windows PowerShell 5.1`；界面优先显示它。 */
+	qualifier?: string;
+	version?: string;
 }

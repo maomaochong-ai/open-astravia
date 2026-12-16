@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OPEN_SOURCE_UPDATE_CHANNEL_URL } from "../../apps/desktop/scripts/resolve-update-publish-config.mjs";
 
 /**
  * Resolve desktop-release configuration.
@@ -153,7 +154,11 @@ export function resolveDesktopReleaseConfig(request = {}) {
 		updateUrl = firstExplicit(acceptInputs ? inputs.update_url : "", vars.ASTRAVIA_UPDATE_URL_STABLE, updateUrl);
 		r2Prefix = firstExplicit(acceptInputs ? inputs.r2_prefix : "", vars.ASTRAVIA_R2_PREFIX_STABLE, r2Prefix);
 	}
-	if (releaseTarget === "github") updateUrl = "";
+	if (releaseTarget === "github") {
+		// 开源版把安装包发到 R2 的 `app/v<version>/`、清单发到 `app/`，
+		// 客户端据此从稳定的 generic 源更新，不再读 GitHub Release。
+		updateUrl = OPEN_SOURCE_UPDATE_CHANNEL_URL;
+	}
 
 	if (cloudEnabled === "true" && !serverUrl) {
 		throw new Error("ASTRAVIA_SERVER_URL is required when ASTRAVIA_CLOUD_ENABLED=true");
@@ -174,7 +179,7 @@ export function resolveDesktopReleaseConfig(request = {}) {
 		siteUrl,
 		speechInput,
 		tenant,
-		updateProvider: releaseTarget === "r2" ? "generic" : "github",
+		updateProvider: "generic",
 		updateUrl,
 	};
 }

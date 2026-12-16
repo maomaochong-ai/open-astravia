@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAstraviaHomePath } from "@astravia/action-rpc";
-import { app, autoUpdater as nativeAutoUpdater, powerMonitor } from "electron";
-import electronUpdater from "electron-updater";
+import { app, type BrowserWindow, autoUpdater as nativeAutoUpdater, powerMonitor } from "electron";
+import type { AppUpdater } from "electron-updater";
+import type { UpdaterState as PreloadUpdaterState } from "../preload/api-types/updater.js";
 
 import { getAppLanguage, mainT } from "./i18n/index.js";
 import {
@@ -18,8 +19,8 @@ import { handOffToInstaller, MACOS_SHIPIT_JOB_LABEL } from "./mac-installer-hand
 import { inspectMacBundleSignature } from "./mac-unsigned-installer.js";
 import { runQuitCleanup } from "./quit-cleanup.js";
 import { markPendingUpdateRelaunch } from "./update-relaunch-marker.js";
-import { ElectronUpdaterEngine, type UpdateHandoffResult, type UpdateInstallMode } from "./updater-engine.js";
-import { type UpdaterPhase, UpdaterService, type UpdaterState } from "./updater-service.js";
+import type { UpdateHandoffResult, UpdateInstallMode } from "./updater-engine.js";
+import { resolveUpdateMode, type UpdaterPhase, UpdaterService, type UpdaterState } from "./updater-service.js";
 import { scheduleWindowsQuitWatchdog } from "./windows-quit-watchdog.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -49,30 +50,26 @@ export function getAppVersion(): string {
 		: (JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf-8")).version as string);
 }
 
-// electron-updater 是 CommonJS 包；主进程产物为 ESM 且将它 externalize，
-// 因此必须从默认导出解构，不能保留 ESM 命名导入。
-const { autoUpdater } = electronUpdater;
-
 /**
  * Packaged E2E runs against an explicitly supplied test feed. Keeping this
  * override behind the E2E marker prevents runtime environment variables from
  * changing the update source in production builds.
  */
-function configureE2eUpdateFeed(): void {
-	if (!app.isPackaged || process.env.ASTRAVIA_E2E !== "1") return;
+function configureE2eUpdateFeed(autoUpdater: AppUpdater): boolean {
+	if (!app.isPackaged || process.env.ASTRAVIA_E2E !== "1") return false;
 	const feedUrl = process.env.ASTRAVIA_E2E_UPDATE_URL?.trim();
-	if (!feedUrl) return;
+	if (!feedUrl) return false;
 	try {
 		const parsedUrl = new URL(feedUrl);
 		const isLocalHttp =
 			parsedUrl.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
 		if (parsedUrl.protocol !== "https:" && !isLocalHttp) {
 			console.warn("[updater] ignored insecure or unsupported E2E update feed");
-			return;
+			return false;
 		}
 		if (parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash) {
 			console.warn("[updater] ignored E2E update feed with credentials or URL decorations");
-			return;
+			return false;
 		}
 		autoUpdater.setFeedURL({
 			provider: "generic",
@@ -80,37 +77,14 @@ function configureE2eUpdateFeed(): void {
 			useMultipleRangeRequest: true,
 		});
 		console.info(`[updater] E2E update feed configured: ${feedUrl}`);
+		return true;
 	} catch (error) {
 		console.error("[updater] failed to configure E2E update feed", error);
+		return false;
 	}
 }
 
-configureE2eUpdateFeed();
-const currentVersion = getAppVersion();
-const innoWindowsUpdate =
-	process.platform === "win32" && app.isPackaged && isVersionedWindowsExecutable(process.execPath, currentVersion)
-		? new InnoWindowsUpdateController({
-				currentVersion,
-				storeRoot: resolveInnoUpdateStoreRoot(),
-				relaunch: (executablePath) => {
-					app.relaunch({ execPath: executablePath, args: process.argv.slice(1) });
-				},
-				quit: () => app.quit(),
-			})
-		: undefined;
-const nativeMacUpdateEvents =
-	process.platform === "darwin"
-		? {
-				onUpdateDownloaded: (listener: () => void) => {
-					nativeAutoUpdater.on("update-downloaded", listener);
-					return () => nativeAutoUpdater.off("update-downloaded", listener);
-				},
-				onError: (listener: (error: Error) => void) => {
-					nativeAutoUpdater.on("error", listener);
-					return () => nativeAutoUpdater.off("error", listener);
-				},
-			}
-		: undefined;
+let innoWindowsUpdate: InnoWindowsUpdateController | undefined;
 /** `getAppPath()` 在打包后指向 `Contents/Resources/app.asar`，不是 bundle 本身。 */
 function resolveMacBundlePath(): string {
 	// 可执行文件固定是 `Contents/MacOS/<name>`，向上三级才是 `<name>.app`。
@@ -185,18 +159,6 @@ const exitForInstall = (code: number) => {
 	app.exit(code);
 };
 
-const updaterEngine = new ElectronUpdaterEngine(
-	autoUpdater,
-	innoWindowsUpdate,
-	nativeMacUpdateEvents,
-	{
-		prepare: prepareQuit,
-		handOff,
-		exit: exitForInstall,
-	},
-	macInstallTarget,
-	() => getAppLanguage(),
-);
 // powerMonitor 只能在 app ready 之后订阅，因此这里只传订阅函数，
 // 由 UpdaterService.onAppReady() 在合适的时机调用。
 const systemEvents = {
@@ -205,9 +167,157 @@ const systemEvents = {
 		return () => powerMonitor.off("resume", listener);
 	},
 };
-export const updaterService = new UpdaterService(updaterEngine, currentVersion, app.isPackaged, mainT, {
-	systemEvents,
-});
+
+/**
+ * 延迟装配 electron-updater 与 ElectronUpdaterEngine，避免冷启动顶层同步加载
+ * electron-updater / builder-util-runtime 与外部模块图。
+ */
+async function createDesktopUpdaterService(): Promise<UpdaterService> {
+	// electron-updater 是 CommonJS 包；主进程产物为 ESM 且将它 externalize，
+	// 因此必须从默认导出解构，不能保留 ESM 命名导入。
+	const [electronUpdaterModule, { ElectronUpdaterEngine }] = await Promise.all([
+		import("electron-updater"),
+		import("./updater-engine.js"),
+	]);
+	const { autoUpdater } = electronUpdaterModule.default;
+	const e2eUpdateFeedConfigured = configureE2eUpdateFeed(autoUpdater);
+	const currentVersion = getAppVersion();
+	innoWindowsUpdate =
+		process.platform === "win32" && app.isPackaged && isVersionedWindowsExecutable(process.execPath, currentVersion)
+			? new InnoWindowsUpdateController({
+					currentVersion,
+					storeRoot: resolveInnoUpdateStoreRoot(),
+					relaunch: (executablePath) => {
+						app.relaunch({ execPath: executablePath, args: process.argv.slice(1) });
+					},
+					quit: () => app.quit(),
+				})
+			: undefined;
+	const nativeMacUpdateEvents =
+		process.platform === "darwin"
+			? {
+					onUpdateDownloaded: (listener: () => void) => {
+						nativeAutoUpdater.on("update-downloaded", listener);
+						return () => nativeAutoUpdater.off("update-downloaded", listener);
+					},
+					onError: (listener: (error: Error) => void) => {
+						nativeAutoUpdater.on("error", listener);
+						return () => nativeAutoUpdater.off("error", listener);
+					},
+				}
+			: undefined;
+	const updaterEngine = new ElectronUpdaterEngine(
+		autoUpdater,
+		innoWindowsUpdate,
+		nativeMacUpdateEvents,
+		{
+			prepare: prepareQuit,
+			handOff,
+			exit: exitForInstall,
+		},
+		macInstallTarget,
+		() => getAppLanguage(),
+	);
+	const updateMode = resolveUpdateMode({
+		isPackaged: app.isPackaged,
+		updaterActive: autoUpdater.isUpdaterActive(),
+		hasUpdateSource:
+			e2eUpdateFeedConfigured || (app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"))),
+	});
+	if (updateMode === "external" && app.isPackaged) {
+		console.warn("[updater] no app-update.yml in this package; in-app updates are disabled");
+	}
+	return new UpdaterService(updaterEngine, currentVersion, updateMode, mainT, {
+		systemEvents,
+	});
+}
+
+export interface LazyUpdaterServiceHandle {
+	setMainWindow(win: BrowserWindow): void;
+	getState(): PreloadUpdaterState;
+	onAppReady(): Promise<void>;
+	dispose(): void;
+	check(): Promise<UpdaterState>;
+	startDownload(options?: { auto?: boolean }): Promise<UpdaterState>;
+	install(): Promise<void>;
+	dismissReady(): void;
+	cancel(): void;
+	syncInBackground(): Promise<void>;
+}
+
+export function createLazyUpdaterService(
+	loadService: () => Promise<UpdaterService>,
+	readCurrentVersion: () => string,
+): LazyUpdaterServiceHandle {
+	let instance: UpdaterService | null = null;
+	let initPromise: Promise<UpdaterService> | null = null;
+	let mainWindow: BrowserWindow | null = null;
+
+	const ensureInitialized = async (): Promise<UpdaterService> => {
+		if (instance) return instance;
+		initPromise ??= loadService()
+			.then((service) => {
+				instance = service;
+				if (mainWindow && !mainWindow.isDestroyed()) {
+					service.setMainWindow(mainWindow);
+				}
+				return service;
+			})
+			.catch((error: unknown) => {
+				initPromise = null;
+				throw error;
+			});
+		return initPromise;
+	};
+
+	return {
+		setMainWindow(win: BrowserWindow): void {
+			mainWindow = win;
+			instance?.setMainWindow(win);
+		},
+		getState(): PreloadUpdaterState {
+			if (instance) return instance.getState();
+			return {
+				phase: "idle",
+				currentVersion: readCurrentVersion(),
+			};
+		},
+		async onAppReady(): Promise<void> {
+			const service = await ensureInitialized();
+			await service.onAppReady();
+		},
+		dispose(): void {
+			instance?.dispose();
+		},
+		async check(): Promise<UpdaterState> {
+			const service = await ensureInitialized();
+			return service.check();
+		},
+		async startDownload(options?: { auto?: boolean }): Promise<UpdaterState> {
+			const service = await ensureInitialized();
+			return service.startDownload(options);
+		},
+		async install(): Promise<void> {
+			const service = await ensureInitialized();
+			await service.install();
+		},
+		dismissReady(): void {
+			instance?.dismissReady();
+		},
+		cancel(): void {
+			instance?.cancel();
+		},
+		async syncInBackground(): Promise<void> {
+			const service = await ensureInitialized();
+			await service.syncInBackground();
+		},
+	};
+}
+
+export const updaterService: LazyUpdaterServiceHandle = createLazyUpdaterService(
+	createDesktopUpdaterService,
+	getAppVersion,
+);
 
 interface UpgradeE2eState {
 	phase: "pending" | "checking" | "available" | "downloading" | "installing" | "verified" | "failed";

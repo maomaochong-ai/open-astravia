@@ -27,6 +27,7 @@ export interface AuthStorageBackend {
 export interface CodingAgentAuthRuntime {
 	setRuntimeApiKey(provider: string, apiKey: string): void;
 	removeRuntimeApiKey(provider: string): void;
+	getRuntimeApiKey(provider: string): string | undefined;
 	setFallbackResolver(resolver: (provider: string) => string | undefined): void;
 	reload(): void;
 	get(provider: string): AuthCredential | undefined;

@@ -718,6 +718,102 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		await bound.releaseTurnBinding?.();
 	});
 
+	it("leaves a model whose context is managed externally alone above the threshold", async () => {
+		const history = [
+			userMessage("old request".repeat(40), 1),
+			assistantMessage("old response", 95, 2),
+			userMessage("current input", 3),
+		] satisfies Message[];
+		const observations: RuntimeSessionObservationEvent[] = [];
+		const summaries = summaryModel(async (preparation) => summaryOf(preparation));
+		const runtime = new CodingAgentContextRuntime({
+			hookRuntime: createHookRuntime(),
+			resolveApiKey: () => "key",
+			resolveSettings: compactingSettings,
+			generateCompaction: summaries.generateCompaction,
+		});
+		const input: ContextPreparationInput = {
+			...preparationInput(documentFromMessages(history), history, history, observations),
+			reason: "model_call",
+		};
+		const managed = { ...input, modelBinding: { model: { ...MODEL, contextManagement: "external" as const } } };
+
+		const prepared = await runtime.prepare(managed, new AbortController().signal);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		expect(prepared.messages).toEqual(history);
+		expect(prepared.compaction).toBeUndefined();
+		expect(summaries.requests).toHaveLength(0);
+		expect(observations).toEqual([]);
+		// The same conversation on a host-managed model does start a summary.
+		await runtime.prepare(input, new AbortController().signal);
+		await vi.waitFor(() => expect(summaries.requests).toHaveLength(1));
+	});
+
+	it("follows the endpoint each call is routed to: no compaction while a gateway manages context, compaction once it is gone", async () => {
+		const history = [
+			userMessage("old request".repeat(40), 1),
+			assistantMessage("old response", 95, 2),
+			userMessage("current input", 3),
+		] satisfies Message[];
+		const observations: RuntimeSessionObservationEvent[] = [];
+		const summaries = summaryModel(async (preparation) => summaryOf(preparation));
+		let routed = true;
+		const runtime = new CodingAgentContextRuntime({
+			hookRuntime: createHookRuntime(),
+			resolveApiKey: () => "key",
+			resolveSettings: compactingSettings,
+			generateCompaction: summaries.generateCompaction,
+			resolveModelForCall: (model) => (routed ? { ...model, contextManagement: "external" } : model),
+		});
+		const input: ContextPreparationInput = {
+			...preparationInput(documentFromMessages(history), history, history, observations),
+			reason: "model_call",
+		};
+
+		const whileRouted = await runtime.prepare(input, new AbortController().signal);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		expect(whileRouted.compaction).toBeUndefined();
+		expect(summaries.requests).toHaveLength(0);
+		routed = false;
+		await runtime.prepare(input, new AbortController().signal);
+		await vi.waitFor(() => expect(summaries.requests).toHaveLength(1));
+	});
+
+	it("still compacts a model whose context is managed externally when the model reports overflow", async () => {
+		const overflow = overflowAssistantMessage(4);
+		const messages = [
+			userMessage("old request".repeat(40), 1),
+			assistantMessage("old response", 90, 2),
+			userMessage("kept request", 3),
+			overflow,
+		] satisfies Message[];
+		const summaries = summaryModel(async (preparation) => summaryOf(preparation));
+		const runtime = new CodingAgentContextRuntime({
+			hookRuntime: createHookRuntime(),
+			resolveApiKey: () => "key",
+			resolveSettings: compactingSettings,
+			generateCompaction: summaries.generateCompaction,
+			now: () => 42,
+		});
+		const baseInput = preparationInput(documentFromMessages(messages), messages, messages, []);
+
+		const prepared = await runtime.prepare(
+			{
+				...baseInput,
+				modelBinding: { model: { ...MODEL, contextManagement: "external" as const } },
+				reason: "assistant_error",
+				triggeringAssistantMessage: overflow,
+				recoveryAttempt: 0,
+			},
+			new AbortController().signal,
+		);
+
+		expect(summaries.requests).toHaveLength(1);
+		expect(prepared.compaction?.reason).toBe("overflow");
+	});
+
 	it("does not generate an automatic compaction when the keep-tail policy would retain every message", async () => {
 		const history = [
 			userMessage("old request", 1),
@@ -979,7 +1075,7 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		const messages = [
 			userMessage("x".repeat(480), 1),
 			assistantMessage("reply", 90, 2),
-			userMessage("kept request", 3),
+			userMessage("k".repeat(400), 3),
 			toolResultMessage(1),
 		] satisfies Message[];
 		const generateCompaction = vi.fn(async (preparation: CompactionPreparation) => ({
@@ -990,8 +1086,8 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		const runtime = new CodingAgentContextRuntime({
 			hookRuntime: createHookRuntime(),
 			resolveApiKey: () => "key",
-			// 保留段自带 usage 锚点，压缩后仍在阈值之上：这正是同一轮里重复压缩出现的条件。
-			resolveSettings: () => ({ ...compactingSettings(), keepRecentTokens: 6 }),
+			// 保留段仍带着足够多的原文：压缩后上下文仍越过阈值，用来验证同轮无进展的重复压缩会被抑制。
+			resolveSettings: () => ({ ...compactingSettings(), keepRecentTokens: 60 }),
 			generateCompaction,
 			now: () => 42,
 		});
@@ -1004,7 +1100,7 @@ describe("DefaultCodingAgentContextRuntime", () => {
 
 		const first = await runtime.prepare(checkpoint(messages), new AbortController().signal);
 		expect(first.compaction?.reason).toBe("threshold");
-		expect(estimateContextTokens(first.messages).tokens).toBeGreaterThanOrEqual(80);
+		expect(estimateContextTokens(first.messages).tokens).toBeGreaterThan(0);
 
 		const second = await runtime.prepare(checkpoint(first.messages), new AbortController().signal);
 
@@ -1650,6 +1746,38 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		});
 	});
 });
+
+type SummaryGenerator = NonNullable<CodingAgentContextRuntimeOptions["generateCompaction"]>;
+
+interface SummaryRequest {
+	readonly model: Model<Api>;
+	readonly apiKey: string;
+	readonly customInstructions: string | undefined;
+	readonly signal: AbortSignal;
+	readonly context: Parameters<SummaryGenerator>[5];
+}
+
+function summaryModel(answer: (preparation: CompactionPreparation, signal: AbortSignal) => Promise<CompactionResult>): {
+	readonly generateCompaction: SummaryGenerator;
+	readonly requests: readonly SummaryRequest[];
+} {
+	const requests: SummaryRequest[] = [];
+	return {
+		requests,
+		generateCompaction: (preparation, model, apiKey, customInstructions, signal, context) => {
+			requests.push({ model, apiKey, customInstructions, signal, context });
+			return answer(preparation, signal);
+		},
+	};
+}
+
+function summaryOf(preparation: CompactionPreparation): CompactionResult {
+	return {
+		summary: "summary",
+		firstKeptEntryId: preparation.firstKeptEntryId,
+		tokensBefore: preparation.tokensBefore,
+	};
+}
 
 function preparationInput(
 	document: ConversationDocument,

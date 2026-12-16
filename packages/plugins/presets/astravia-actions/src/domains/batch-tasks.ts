@@ -178,16 +178,16 @@ const executionSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<QueryInput>[] = [
-	{ description: "列出批量项目", input: { operation: "list" } },
+	{ description: "List batch projects", input: { operation: "list" } },
 ];
 const projectExamples: PluginAppActionExample<ProjectInput>[] = [
 	{
-		description: "创建批量项目",
+		description: "Create a batch project",
 		input: {
 			operation: "create",
 			data: {
-				name: "文档整理",
-				prompt: "整理目录中的文档",
+				name: "Doc cleanup",
+				prompt: "Tidy up the documents in the directory",
 				folders: ["C:\\\\data\\\\a"],
 				concurrency: 2,
 			},
@@ -196,12 +196,12 @@ const projectExamples: PluginAppActionExample<ProjectInput>[] = [
 ];
 const taskExamples: PluginAppActionExample<TaskInput>[] = [
 	{
-		description: "执行子任务",
-		input: { operation: "run", projectId: "C:\\\\workspace\\\\文档整理", taskId: "batch-task-..." },
+		description: "Run a subtask",
+		input: { operation: "run", projectId: "C:\\\\workspace\\\\Doc cleanup", taskId: "batch-task-..." },
 	},
 ];
 const executionExamples: PluginAppActionExample<ExecutionInput>[] = [
-	{ description: "开始项目", input: { operation: "start", projectId: "C:\\\\workspace\\\\文档整理" } },
+	{ description: "Start a project", input: { operation: "start", projectId: "C:\\\\workspace\\\\Doc cleanup" } },
 ];
 
 export function registerBatchTasksActions(ctx: PluginContext): void {
@@ -209,9 +209,9 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 	register<QueryInput>({
 		id: "batch-tasks.query",
 		publicId: "batch-tasks.query",
-		title: "查询批量任务",
-		summary: "查看批量任务操作帮助、项目列表或指定项目及其子任务状态。",
-		description: '对象参数；operation 为 "help"、"list" 或 "get"。get 还需要 projectId。',
+		title: "%action.batch-tasks.query.title%",
+		summary: "%action.batch-tasks.query.summary%",
+		description: 'Object argument; operation is "help", "list", or "get". get also needs projectId.',
 		keywords: ["批量", "批量任务", "批处理", "batch", "list", "查询", "列表", "projectId"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -220,7 +220,7 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"更新批量项目时只提交用户要求变更的字段。执行类操作只提交命令并立即返回；请使用 batch-tasks.query 继续查询状态。",
+						"When updating a batch project, submit only the fields the user asked to change. Execution operations only submit the command and return immediately; use batch-tasks.query to keep checking the status.",
 					actions: [
 						{ id: "batch-tasks.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "batch-tasks.project", inputSchema: projectSchema, examples: projectExamples },
@@ -237,9 +237,9 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 	register<ProjectInput>({
 		id: "batch-tasks.project",
 		publicId: "batch-tasks.project",
-		title: "管理批量项目",
-		summary: "创建、更新或删除批量项目。",
-		description: '对象参数；operation 为 "create"、"update" 或 "delete"。',
+		title: "%action.batch-tasks.project.title%",
+		summary: "%action.batch-tasks.project.summary%",
+		description: 'Object argument; operation is "create", "update", or "delete".',
 		keywords: ["批量", "batch", "项目", "create", "update", "delete", "创建", "更新", "删除"],
 		effect: "write",
 		approval: {
@@ -247,8 +247,8 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 			presentations: [
 				{
 					id: "batch-tasks.project",
-					title: "批量项目操作确认",
-					description: "展示批量项目创建、更新或删除操作详情，由用户确认是否执行。",
+					title: "Confirm batch project operation",
+					description: "Show the details of the batch project create, update, or delete operation for the user to confirm.",
 				},
 			],
 			presentationByOperation: {
@@ -286,10 +286,10 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 	register<TaskInput>({
 		id: "batch-tasks.task",
 		publicId: "batch-tasks.task",
-		title: "操作批量子任务",
-		summary: "执行、重试、停止、删除、继续子任务，或删除子任务会话。",
+		title: "%action.batch-tasks.task.title%",
+		summary: "%action.batch-tasks.task.summary%",
 		description:
-			'对象参数；operation 为 "run"、"retry"、"stop"、"delete"、"resume"、"resume-with-text" 或 "delete-session"。',
+			'Object argument; operation is "run", "retry", "stop", "delete", "resume", "resume-with-text", or "delete-session".',
 		keywords: ["批量", "子任务", "batch", "run", "retry", "stop", "resume", "taskId"],
 		effect: "write",
 		approval: {
@@ -297,8 +297,8 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 			presentations: [
 				{
 					id: "batch-tasks.task",
-					title: "批量任务操作确认",
-					description: "展示批量任务执行、重试、停止、删除等操作详情，由用户确认是否执行。",
+					title: "Confirm batch task operation",
+					description: "Show the details of the batch task run, retry, stop, delete, or similar operation for the user to confirm.",
 				},
 			],
 			presentationByOperation: {
@@ -354,9 +354,9 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 	register<ExecutionInput>({
 		id: "batch-tasks.execution",
 		publicId: "batch-tasks.execution",
-		title: "控制批量项目执行",
-		summary: "批量开始、停止、重置、重置失败任务或删除全部非运行任务。",
-		description: '对象参数；operation 为 "delete-all"、"start"、"stop"、"reset" 或 "reset-failed"。',
+		title: "%action.batch-tasks.execution.title%",
+		summary: "%action.batch-tasks.execution.summary%",
+		description: 'Object argument; operation is "delete-all", "start", "stop", "reset", or "reset-failed".',
 		keywords: ["批量", "batch", "start", "stop", "reset", "开始", "停止", "重置", "执行控制"],
 		effect: "execute",
 		approval: {
@@ -364,8 +364,8 @@ export function registerBatchTasksActions(ctx: PluginContext): void {
 			presentations: [
 				{
 					id: "batch-tasks.execution",
-					title: "批量执行控制确认",
-					description: "展示批量执行开始、停止、重置等操作详情，由用户确认是否执行。",
+					title: "Confirm batch execution control",
+					description: "Show the details of the batch execution start, stop, reset, or similar operation for the user to confirm.",
 				},
 			],
 			presentationByOperation: {

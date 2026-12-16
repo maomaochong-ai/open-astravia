@@ -7,7 +7,6 @@ import type {
 	PluginStorageApi,
 	PluginUiApi,
 } from "@astravia-org/plugin-sdk";
-import type { ChangeCode, TurnChangeDelta } from "./types";
 
 /**
  * Module Federation may duplicate this module across remote/host boundaries, so
@@ -41,20 +40,6 @@ export interface PanelShowAllRequest {
  */
 export type PanelOpener = (options?: { cwd?: string }) => void;
 
-/** Agent turn lifecycle phase, surfaced from `ctx.conversation.on` to plugin components. */
-export type TurnPhase = "start" | "end";
-
-/**
- * Per-cwd turn-card state, persisted on the runtime so it survives session
- * switches and component remounts: `baseline` = git status before the current
- * turn (to diff against), `delta` = the last computed "this turn's changes" to
- * re-show when the user switches back to this conversation.
- */
-interface TurnCardState {
-	baseline: Map<string, ChangeCode> | null;
-	delta: TurnChangeDelta | null;
-}
-
 interface GitRuntime {
 	command: PluginCommandApi | null;
 	fs: PluginFsApi | null;
@@ -72,8 +57,6 @@ interface GitRuntime {
 	panelShowAll: PanelShowAllRequest | null;
 	panelShowAllListeners: Set<(request: PanelShowAllRequest) => void>;
 	refreshListeners: Set<() => void>;
-	turnPhaseListeners: Set<(phase: TurnPhase) => void>;
-	turnCardStates: Map<string, TurnCardState>;
 	/** Tail of the serialized write chain (see {@link enqueueWrite}). */
 	writeQueue: Promise<void>;
 	/** Pending debounce timer for {@link emitRefreshSignal}. */
@@ -90,6 +73,10 @@ interface GitRuntime {
 	snapshotQueue: Promise<void>;
 	/** 仓库根目录 → 它的私有快照索引路径。 */
 	snapshotIndexes: Map<string, string>;
+	/** 工作区 → 影子仓库的打开结果（见 `snapshotRepo.ts`）。 */
+	shadowRepos: Map<string, unknown>;
+	/** 非组件文案走的 i18n（`activate` 里从 ctx.i18n 注入）。 */
+	i18n: { t: (key: string, params?: Record<string, string | number>) => string } | null;
 }
 
 const KEY = "__astraviaGitPluginRuntime__";
@@ -112,8 +99,6 @@ function runtime(): GitRuntime {
 			panelShowAll: null,
 			panelShowAllListeners: new Set<(request: PanelShowAllRequest) => void>(),
 			refreshListeners: new Set<() => void>(),
-			turnPhaseListeners: new Set<(phase: TurnPhase) => void>(),
-			turnCardStates: new Map<string, TurnCardState>(),
 			writeQueue: Promise.resolve(),
 			refreshTimer: null,
 			settingsListeners: new Set<(settings: unknown) => void>(),
@@ -122,6 +107,8 @@ function runtime(): GitRuntime {
 			turnReview: null,
 			snapshotQueue: Promise.resolve(),
 			snapshotIndexes: new Map<string, string>(),
+			shadowRepos: new Map<string, unknown>(),
+			i18n: null,
 		} satisfies GitRuntime;
 	}
 	return g[KEY] as GitRuntime;
@@ -147,6 +134,24 @@ export function snapshotIndexCache(): Map<string, string> {
 }
 
 /**
+ * 工作区 → 影子仓库。挂在 runtime 上而不是模块变量：Module Federation 可能把同一个
+ * 模块求值两次，两份缓存会让同一个目录开出两个影子仓库。
+ */
+export function shadowRepoCache<T>(): Map<string, T> {
+	return runtime().shadowRepos as Map<string, T>;
+}
+
+/** 注入宿主的 i18n（非 React 上下文里的提示文案）。 */
+export function setI18nApi(api: { t: (key: string, params?: Record<string, string | number>) => string }): void {
+	runtime().i18n = api;
+}
+
+/** 解析插件文案；i18n 还没注入时退回键名（DEV 里一眼能看出漏翻）。 */
+export function translate(key: string, params?: Record<string, string | number>): string {
+	return runtime().i18n?.t(key, params) ?? key;
+}
+
+/**
  * Serialize a git *write* (add / restore / commit / checkout / push …) against
  * every other write in this process.
  *
@@ -166,34 +171,6 @@ export function enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
 		() => undefined,
 	);
 	return result;
-}
-
-function turnCardState(cwd: string): TurnCardState {
-	const states = runtime().turnCardStates;
-	let state = states.get(cwd);
-	if (!state) {
-		state = { baseline: null, delta: null };
-		states.set(cwd, state);
-	}
-	return state;
-}
-
-/** Read the persisted pre-turn baseline for a cwd (null = not yet established). */
-export function getTurnBaseline(cwd: string): Map<string, ChangeCode> | null {
-	return turnCardState(cwd).baseline;
-}
-
-export function setTurnBaseline(cwd: string, baseline: Map<string, ChangeCode> | null): void {
-	turnCardState(cwd).baseline = baseline;
-}
-
-/** Read the persisted last-turn change delta for a cwd (re-shown on session switch-back). */
-export function getTurnDelta(cwd: string): TurnChangeDelta | null {
-	return turnCardState(cwd).delta;
-}
-
-export function setTurnDelta(cwd: string, delta: TurnChangeDelta | null): void {
-	turnCardState(cwd).delta = delta;
 }
 
 /**
@@ -275,6 +252,24 @@ export function notifyError(message: string, error?: unknown): void {
 	ui.notify({ message, error, variant: "error" });
 }
 
+/** Surface a non-failure notice (e.g. snapshots switched off for a directory). */
+export function notifyInfo(message: string): void {
+	const ui = runtime().ui;
+	if (!ui) return;
+	ui.notify({ message, variant: "info" });
+}
+
+/**
+ * 同一目录在审阅状态里的键：只归一化路径分隔符。
+ *
+ * 会话给的 `C:\\repo`（反斜杠）与 git 回的 `C:/repo`（正斜杠）是同一个目录：
+ * 用原字符串做键会让写入与读取落在两个槽上（表现为「本轮改了什么」永远是空的）。
+ * 不改大小写：大小写敏感的文件系统上后者是不同目录。内存与落盘必须用同一个键。
+ */
+export function reviewStateKey(cwd: string): string {
+	return cwd.replace(/\\/g, "/");
+}
+
 export function setOfficialApi(api: PluginOfficialApi): void {
 	runtime().official = api;
 }
@@ -316,12 +311,20 @@ export function setPanelResizer(resize: PanelResizer): void {
 /**
  * 标签卡探测缓存：`probeGitTab` 会跑 `git` 命令，标签栏每帧都要问「上不上栏」，
  * 所以把结论按 cwd 记下来，仓库状态变了再作废。
+ *
+ * 键归一化分隔符（`probeKey`）：同一个目录会以 `C:\\repo` 与 `C:/repo` 两种写法到达，
+ * 用原字符串做键会让一种写法得到结论、另一种永远是「没探测过」。
  */
 const tabProbeCache = new Map<string, string>();
 const gitTabProbeListeners = new Set<() => void>();
 
+/** 探测缓存的键：只归一化分隔符，不改大小写（见 probeKey 的使用处）。 */
+export function probeKey(cwd: string): string {
+	return cwd.replace(/\\/g, "/");
+}
+
 export function peekGitTabProbe(cwd: string): string | undefined {
-	return tabProbeCache.get(cwd);
+	return tabProbeCache.get(probeKey(cwd));
 }
 
 /** 订阅探测结论变化（标签卡显隐随它重算）。 */
@@ -332,8 +335,9 @@ export function onGitTabProbeChange(listener: () => void): () => void {
 
 /** 写入探测结论并广播；结论未变时不广播，避免无意义的整栏重渲。 */
 export function publishGitTabProbe(cwd: string, probe: string): void {
-	if (tabProbeCache.get(cwd) === probe) return;
-	tabProbeCache.set(cwd, probe);
+	const key = probeKey(cwd);
+	if (tabProbeCache.get(key) === probe) return;
+	tabProbeCache.set(key, probe);
 	for (const listener of gitTabProbeListeners) listener();
 }
 
@@ -345,7 +349,7 @@ export function invalidateGitTabProbe(cwd?: string): void {
 	if (cwd === undefined) {
 		if (tabProbeCache.size === 0) return;
 		tabProbeCache.clear();
-	} else if (!tabProbeCache.delete(cwd)) {
+	} else if (!tabProbeCache.delete(probeKey(cwd))) {
 		return;
 	}
 	for (const listener of gitTabProbeListeners) listener();
@@ -450,17 +454,6 @@ export function emitRefreshSignal(): void {
 }
 
 /**
- * Subscribe to agent turn lifecycle phases (start / end). The turn card uses
- * this to snapshot a baseline at turn-start and diff against it at turn-end so
- * it shows only THIS turn's changes (not all pre-existing uncommitted files).
- */
-export function onTurnPhase(listener: (phase: TurnPhase) => void): () => void {
-	const set = runtime().turnPhaseListeners;
-	set.add(listener);
-	return () => set.delete(listener);
-}
-
-/**
  * Subscribe to commit requests raised elsewhere (the turn card's "commit this
  * turn"), so the commit box can take focus and draft a message for them.
  */
@@ -473,9 +466,4 @@ export function onCommitRequest(listener: (root: string) => void): () => void {
 /** Ask the commit box for `root` to take over (it is the one that owns drafting). */
 export function requestCommit(root: string): void {
 	for (const listener of runtime().commitRequestListeners) listener(root);
-}
-
-/** Fire a turn lifecycle phase to subscribers. */
-export function emitTurnPhase(phase: TurnPhase): void {
-	for (const listener of runtime().turnPhaseListeners) listener(phase);
 }

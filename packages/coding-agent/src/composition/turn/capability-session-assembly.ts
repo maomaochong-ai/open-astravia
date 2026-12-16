@@ -28,6 +28,7 @@ import type { CodingAgentSessionExecutionRuntime } from "../../execution/session
 import type { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
 import { CodingAgentStopHookContinuationSource } from "../../extensions/runtime/stop-hook-continuation-source.js";
+import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import {
 	type CodingAgentPlanModeExtensionRuntime,
 	composePlanModeToolSelection,
@@ -88,6 +89,15 @@ export interface CodingAgentTurnCapabilitySessionIdentity {
 	readonly promptCacheKey?: string;
 }
 
+export interface CodingAgentTurnCapabilityToolDisclosurePort {
+	/** 是否把非核心工具移出发送集合、只留索引。 */
+	isEnabled(): boolean;
+	/** 本会话已加载的工具名；命中检索或直接调用过都算。 */
+	readLoadedToolNames(): readonly string[];
+	/** 把工具标记为本会话已加载（模型在加载前直接叫出它的名字时由替身调用）。 */
+	activateToolName?(toolName: string): void;
+}
+
 export interface CodingAgentTurnCapabilityActivationPort {
 	readonly resolve: (context: ModelCallContributionContext) => CodingAgentToolActivation;
 	readonly readAgentMode: () => string | undefined;
@@ -121,6 +131,14 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	readonly readAllAgentPlugins: () => AgentPluginRuntimeConfig | undefined;
 	readonly session: CodingAgentTurnCapabilitySessionIdentity;
 	readonly activation: CodingAgentTurnCapabilityActivationPort;
+	/**
+	 * 按需加载（ADR-0208）的宿主裁决。缺省 = 关闭：非核心工具照旧全量下发，行为与今天一致。
+	 */
+	readonly toolDisclosure?: CodingAgentTurnCapabilityToolDisclosurePort;
+	readonly codemode?: {
+		readonly readLevel?: () => CodemodeLevel;
+		readonly sandboxAssets?: CodemodeSandboxAssets;
+	};
 	readonly prompt: CodingAgentTurnCapabilityPromptOptions;
 	readonly baseCapabilities: RuntimeCapabilityDefinition;
 	readonly codingTools: CodingToolsRuntimeComposition;
@@ -223,7 +241,9 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		],
 	});
 	const promptSources = options.initializationTimeline
-		? await options.initializationTimeline.measure("prompt-runtime", () => createPromptRuntime(options))
+		? await options.initializationTimeline.measure("prompt-runtime", () =>
+				createPromptRuntime(options, options.initializationTimeline),
+			)
 		: await createPromptRuntime(options);
 	const { runtime: promptRuntime, resourceSource: promptResourceSource, rawResourceSource } = promptSources;
 	const resolveSystemPromptOptions =
@@ -382,6 +402,13 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		readMcpPromptState: mcpController ? () => mcpController.readPromptState() : undefined,
 		readAvailableTools,
 		readActiveToolNamesOverride: options.activation.readActiveToolNamesOverride,
+		deferNonCoreTools: options.toolDisclosure ? () => options.toolDisclosure!.isEnabled() : undefined,
+		readLoadedToolNames: options.toolDisclosure ? () => options.toolDisclosure!.readLoadedToolNames() : undefined,
+		activateDeferredTool: options.toolDisclosure?.activateToolName
+			? (toolName) => options.toolDisclosure!.activateToolName!(toolName)
+			: undefined,
+		readCodemodeLevel: options.codemode?.readLevel,
+		codemodeSandboxAssets: options.codemode?.sandboxAssets,
 		pluginRunOrchestrator,
 		pluginMcpRuntime: options.pluginMcpRuntime,
 		pluginToolRuntime,
@@ -537,13 +564,19 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 	};
 }
 
-async function createPromptRuntime(options: CodingAgentTurnCapabilitySessionAssemblyOptions) {
-	const factorySources =
+async function createPromptRuntime(
+	options: CodingAgentTurnCapabilitySessionAssemblyOptions,
+	timeline?: CodingAgentSessionInitializationTimeline,
+) {
+	// 宿主的事实源（技能发现、AGENTS.md、资源包）与后续装配是两段独立开销：
+	// 不分开计时时，一个 7 秒的 prompt-runtime 排查不出是哪一段在花时间。
+	const buildSources = async () =>
 		options.prompt.resourceSource && options.prompt.settingsSource
 			? undefined
 			: await options.prompt.runtimeSourceFactory?.({
 					runtimeSkillPaths: readPluginSkillPaths(options.activation.readAgentPlugins()),
 				});
+	const factorySources = timeline ? await timeline.measure("prompt-sources", buildSources) : await buildSources();
 	const rawResourceSource = options.prompt.resourceSource ?? factorySources?.resourceSource;
 	const admittedResources = rawResourceSource ? new AdmittedPromptResources(rawResourceSource) : undefined;
 	const resourceSource = admittedResources

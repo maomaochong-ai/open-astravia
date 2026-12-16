@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type AutomationDraft,
+	automationDraftFrom,
 	automationDraftToInput,
 	automationDraftToPatch,
 	canSubmitAutomationDraft,
@@ -35,5 +36,19 @@ describe("automation draft Claw delivery", () => {
 		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("notifyClaw");
 		expect(automationDraftToInput(draftWith({ prompt: "Summarize", notifyClaw: true })).notifyClaw).toBe(true);
 		expect(automationDraftToPatch(draftWith({ prompt: "Summarize" })).notifyClaw).toBe(false);
+	});
+});
+
+describe("automation draft agent", () => {
+	it("only adds agentProfileId to new tasks when one is chosen, and clears it when editing", () => {
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("agentProfileId");
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize", agentProfileId: "agent-7" })).agentProfileId).toBe(
+			"agent-7",
+		);
+		expect(automationDraftToPatch(draftWith({ prompt: "Summarize" })).agentProfileId).toBeNull();
+		expect(
+			automationDraftFrom({ agentProfileId: "agent-7" }, { conversationCwd: "C:/default", template: "t", now: 0 })
+				.agentProfileId,
+		).toBe("agent-7");
 	});
 });

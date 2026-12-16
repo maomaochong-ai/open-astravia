@@ -1,8 +1,9 @@
-import type {
-	ModelCallFrameCompositionContext,
-	RuntimeToolDefinition,
-	RuntimeToolExecutionRequest,
-	RuntimeToolResult,
+import {
+	type ModelCallFrameCompositionContext,
+	type RuntimeToolDefinition,
+	type RuntimeToolExecutionRequest,
+	type RuntimeToolResult,
+	ToolCallSupersededError,
 } from "@astravia/runtime-core/kernel";
 import type { ContributionRegistration, DynamicContributionCatalog } from "../contribution-catalog.js";
 import type { CodingAgentToolInterceptor, ToolInterceptionAfterResult, ToolInterceptionContext } from "./contracts.js";
@@ -38,7 +39,11 @@ async function executeInterceptionSnapshot(
 
 	async function executeAt(index: number, input: Readonly<Record<string, unknown>>): Promise<RuntimeToolResult> {
 		const registration = interceptors[index];
-		if (!registration) return tool.execute({ ...request, input });
+		if (!registration) {
+			// 前置拦截器可能等了很久（远程检查、用户确认），动手前再核对一次有没有新要求。
+			request.throwIfSuperseded?.();
+			return tool.execute({ ...request, input });
+		}
 
 		const context: ToolInterceptionContext = { tool, request, frameContext, input };
 		const before = await registration.value.before?.(context);
@@ -74,6 +79,8 @@ async function applyErrorInterceptor(
 	error: unknown,
 ): Promise<unknown> {
 	const outcome = await registration.value.onError?.({ ...context, state, error });
+	// 拦截器仍会收到通知以便收尾，但「被插话取代」不能被改写成工具故障。
+	if (error instanceof ToolCallSupersededError) return error;
 	return outcome && "error" in outcome ? outcome.error : error;
 }
 

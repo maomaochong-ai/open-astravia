@@ -187,6 +187,42 @@ describe("ConversationDocument commands", () => {
 	it("resolves the reply tip belonging to one user turn", () => {
 		expect(resolveConversationUserTurnTip(document(), "user-old")).toBe("assistant-old");
 	});
+
+	it("stops before leading custom_message context belonging to the next user turn", () => {
+		const doc: ConversationDocument = {
+			identity: { sessionId: "session-1", createdAt: 1 },
+			journalVersion: 0,
+			revision: 6,
+			activeLeafId: "assistant-2",
+			entries: [
+				entry("user-1", null, 1, userMessage("turn 1")),
+				{
+					type: "custom_message",
+					id: "mid-turn-context",
+					parentId: "user-1",
+					timestamp: new Date(2).toISOString(),
+					customType: "tool_context",
+					content: "mid-turn detail",
+					display: false,
+				},
+				entry("assistant-1", "mid-turn-context", 3, assistantMessage("answer 1")),
+				{
+					type: "custom_message",
+					id: "next-turn-attachment",
+					parentId: "assistant-1",
+					timestamp: new Date(4).toISOString(),
+					customType: "prompt_attachment_context",
+					content: "attachment for turn 2",
+					display: false,
+				},
+				entry("user-2", "next-turn-attachment", 5, userMessage("turn 2")),
+				entry("assistant-2", "user-2", 6, assistantMessage("answer 2")),
+			],
+		};
+
+		expect(resolveConversationUserTurnTip(doc, "user-1")).toBe("assistant-1");
+		expect(resolveConversationUserTurnTip(doc, "user-2")).toBe("assistant-2");
+	});
 });
 
 function document(): ConversationDocument {

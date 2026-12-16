@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { commandMenuOpenAtom } from "@shared/store/atoms";
 import { attentionSessionPathsAtom } from "@shared/store/attention-sessions-atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
 import { runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import common from "@/shared/i18n/locales/en/common.json";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { createStore, Provider } from "jotai";
 import { I18nextProvider } from "react-i18next";
@@ -43,6 +44,14 @@ const button = () => screen.getByRole("button");
 const indicator = () => button().querySelector<HTMLElement>("[data-trigger-indicator]");
 
 describe("SidebarCommandMenuTrigger indicator", () => {
+	it("is a button-group item and opens the command menu when clicked", () => {
+		const store = renderTrigger();
+		expect(button().getAttribute("data-slot")).toBe("button-group-item");
+
+		fireEvent.click(button());
+		expect(store.get(commandMenuOpenAtom)).toBe(true);
+	});
+
 	it("follows the command menu's active sessions and clears when they are gone", () => {
 		const store = renderTrigger();
 		expect(button().querySelector("[data-trigger-indicator]")).toBeNull();

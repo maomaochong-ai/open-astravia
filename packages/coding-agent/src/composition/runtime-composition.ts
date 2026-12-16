@@ -248,7 +248,10 @@ async function assembleCodingAgentRuntimeComposition(
 			}),
 		},
 		engine: {
-			streamFn: withConfiguredTransport(options.streamFn, options.runtimeHostModelSettings),
+			streamFn: withModelResolvedPerCall(
+				withConfiguredTransport(options.streamFn, options.runtimeHostModelSettings),
+				options.resolveModelForCall,
+			),
 			tracer: options.tracer,
 			tracing: options.tracing,
 		},
@@ -339,6 +342,17 @@ function withConfiguredTransport(
 	if (!settings) return streamFn;
 	const invoke = streamFn ?? streamSimple;
 	return (model, context, options) => invoke(model, context, { ...options, transport: settings.getTransport() });
+}
+
+/** Session calls only: a call without a sessionId has nothing a gateway could key its state on. */
+function withModelResolvedPerCall(
+	streamFn: StreamFn | undefined,
+	resolveModelForCall: CodingAgentRuntimeCompositionOptions["resolveModelForCall"],
+): StreamFn | undefined {
+	if (!resolveModelForCall) return streamFn;
+	const invoke = streamFn ?? streamSimple;
+	return (model, context, options) =>
+		invoke(options?.sessionId ? resolveModelForCall(model) : model, context, options);
 }
 
 function readCodingAgentSessionOptions(request: RuntimeSessionCreateRequest): CodingAgentRuntimeSessionOptions {

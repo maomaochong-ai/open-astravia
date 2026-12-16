@@ -121,7 +121,16 @@ export function usePreviewBodyModel(
 		};
 	}
 
-	const content = <TextPreviewRenderer content={state.content} extension={state.extension} sourcePath={item.path ?? item.url} />;
+	// 完整发布说明以 Blob 打开并声明为 text/markdown：内嵌配图很容易把正文撑过
+	// 大文档阈值，但它本来就是打开来阅读的渲染稿，不能退回源码视图。
+	const content = (
+		<TextPreviewRenderer
+			content={state.content}
+			extension={state.extension}
+			sourcePath={item.path ?? item.url}
+			renderLargeDocuments={item.mime === "text/markdown"}
+		/>
+	);
 
 	return {
 		state: { status: "content", content },

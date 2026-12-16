@@ -29,13 +29,14 @@ export interface ArchivedProjectsSettingsModel {
 	failedCount: number;
 	labels: {
 		batchFailed: string;
-		clearSelection: string;
 		deleteProject: string;
 		deleteSelected: string;
 		empty: string;
 		sectionTitle: string;
+		selectMode: string;
+		selectDone: string;
 		selectAll: string;
-		selectedCount: string;
+		deselectAll: string;
 		selectProject: (name: string) => string;
 		title: string;
 		unarchive: string;
@@ -130,10 +131,13 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 	}, []);
 
 	const toggleAll = useCallback(() => {
-		setSelected(
-			selectedPaths.length === archivedList.length ? new Set() : new Set(archivedList.map((entry) => entry.path)),
+		// 用上一份选择判断「是否已全选」：依赖 selectedPaths.length 会让回调随每次选择变化重建。
+		setSelected((prev) =>
+			prev.size === archivedList.length && archivedList.length > 0
+				? new Set()
+				: new Set(archivedList.map((entry) => entry.path)),
 		);
-	}, [archivedList, selectedPaths.length]);
+	}, [archivedList]);
 
 	const clearSelection = useCallback(() => setSelected(new Set()), []);
 
@@ -190,19 +194,20 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 	const labels = useMemo(
 		() => ({
 			batchFailed: t("archivedBatchFailed", { count: failedCount }),
-			clearSelection: t("archivedClearSelection"),
 			deleteProject: t("deleteProject"),
 			deleteSelected: t("archivedDeleteSelected"),
 			empty: t("noArchivedProjects"),
 			sectionTitle: t(SETTINGS_SECTION["archived-list"].titleKey),
+			selectMode: t("archivedSelectMode"),
+			selectDone: t("archivedSelectDone"),
 			selectAll: t("archivedSelectAll"),
-			selectedCount: t("archivedSelectedCount", { count: selectedPaths.length }),
+			deselectAll: t("archivedDeselectAll"),
 			selectProject: (name: string) => t("archivedSelectProject", { name }),
 			title: t("archivedProjects"),
 			unarchive: t("unarchive"),
 			unarchiveSelected: t("archivedUnarchiveSelected"),
 		}),
-		[failedCount, selectedPaths.length, t],
+		[failedCount, t],
 	);
 
 	const selectedSet = useMemo<ReadonlySet<string>>(() => new Set(selectedPaths), [selectedPaths]);

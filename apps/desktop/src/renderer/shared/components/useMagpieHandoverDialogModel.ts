@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 
 /** 官方插件的包名:用户在 Magpie 插件页按它搜索。 */
 export const MAGPIE_PLUGIN_NAME = "magpie-astravia";
+/** 插件自己的仓库:安装、版本要求与排错都写在那边的 README 里。 */
+export const MAGPIE_PLUGIN_REPO_URL = "https://github.com/maomaochong-ai/magpie-astravia#readme";
 const COPIED_RESET_MS = 1600;
 
 export interface MagpieHandoverDialogModel {
@@ -15,6 +17,8 @@ export interface MagpieHandoverDialogModel {
 	readonly copied: boolean;
 	readonly labels: MagpieHandoverDialogViewLabels;
 	readonly onCopyPluginName: () => void;
+	/** 打开插件仓库的说明。 */
+	readonly onOpenGuide: () => void;
 	readonly onClose: () => void;
 }
 
@@ -61,6 +65,9 @@ export function useMagpieHandoverDialogModel(): MagpieHandoverDialogModel {
 			})
 			.catch(() => {});
 	}, []);
+	const onOpenGuide = useCallback(() => {
+		void window.astravia.shell.openExternal(MAGPIE_PLUGIN_REPO_URL).catch(() => {});
+	}, []);
 	const onClose = useCallback(() => setState(null), [setState]);
 	const upgrade = state?.reason === "upgrade";
 
@@ -84,8 +91,10 @@ export function useMagpieHandoverDialogModel(): MagpieHandoverDialogModel {
 			noProvidersLeft: t("magpieHandover.noProvidersLeft"),
 			primary: t("magpieHandover.primary"),
 			close: t("magpieHandover.close"),
+			guide: t("magpieHandover.guide"),
 		},
 		onCopyPluginName,
+		onOpenGuide,
 		onClose,
 	};
 }

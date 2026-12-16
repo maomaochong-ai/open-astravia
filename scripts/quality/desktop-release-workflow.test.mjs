@@ -43,6 +43,7 @@ describe("Desktop release workflow contracts", () => {
 			"build",
 			"publish-update-metadata",
 			"publish-r2",
+			"publish-update-channel",
 			"publish-website",
 			"deploy-website",
 			"promote",
@@ -85,9 +86,9 @@ describe("Desktop release workflow contracts", () => {
 		expect(JSON.stringify(jobs.build)).not.toContain("verify-update-feed");
 	});
 
-	// 开源版客户端的更新源就是 GitHub Release 资产：客户端直接请求 v<版本> 下的
-	// latest*.yml，缺清单时 electron-updater 报 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，
-	// 用户点「检查更新」只会看到失败（0.5.78 的 Release 里只有安装包，就是这个现象）。
+	// 开源版的更新源是 R2 的 `app/latest*.yml`（由 publish-update-channel 改写并发布），
+	// Release 上的清单仍然保留：旧版本客户端和 fork 读的还是 GitHub 资产，缺清单时
+	// electron-updater 报 ERR_UPDATER_CHANNEL_FILE_NOT_FOUND，用户点「检查更新」只会看到失败。
 	it("attaches merged update metadata to the GitHub Release for the github target", () => {
 		const publish = jobs["publish-update-metadata"];
 		expect(publish.needs).toEqual(["prepare", "build"]);
@@ -197,7 +198,7 @@ describe("Desktop release workflow contracts", () => {
 		expect(r2.with.version).toBe("$" + "{{ needs.prepare.outputs.release-version }}");
 		expect(r2.secrets).toBe("inherit");
 		// 手机端产物在 client-mobile-release 里，桌面这条链只跑自己的构建；也不在测试渠道里跑。
-		for (const name of ["publish-r2", "publish-website", "deploy-website"]) {
+		for (const name of ["publish-r2", "publish-update-channel", "publish-website", "deploy-website"]) {
 			expect(jobs[name].if).toContain("needs.prepare.outputs.should-publish == 'true'");
 			expect(jobs[name].if).toContain("needs.prepare.outputs.release_target == 'github'");
 			expect(jobs[name].if).toContain("needs.prepare.outputs.channel != 'test'");
@@ -205,7 +206,9 @@ describe("Desktop release workflow contracts", () => {
 		}
 		// 同一个 Release 上还有手机端 IPA / APK，桌面只拉自己的格式；这份清单必须与
 		// publish-github-installers 的桌面白名单一致，否则新增格式会静默传不上 CDN。
-		expect(r2.with.patterns).toBe("*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.zip");
+		// 末尾的 *.yml 是更新清单：它引用的安装包与 blockmap 就在同一目录，缺了它这份
+		// 镜像就不能单独当更新源用。
+		expect(r2.with.patterns).toBe("*.AppImage,*.blockmap,*.deb,*.dmg,*.exe,*.msi,*.rpm,*.yml,*.zip");
 		const installerScript = readFileSync(
 			join(import.meta.dirname, "../../scripts/release/publish-github-installers.mjs"),
 			"utf8",
@@ -216,8 +219,27 @@ describe("Desktop release workflow contracts", () => {
 		for (const extension of extensions) {
 			expect(r2.with.patterns).toContain(`*${extension.slice(1, -1)}`);
 		}
+		const channel = jobs["publish-update-channel"];
+		// 清单里的产物引用要改写成同目录的相对路径，源只能是已经合并定稿的 Release 清单；
+		// 它又要校验引用的安装包已在 R2，所以必须排在 publish-r2 之后。
+		expect(channel.needs).toEqual(["prepare", "publish-r2"]);
+		expect(channel.steps.map((step) => step.uses).filter(Boolean)).toEqual([
+			"actions/checkout@v4",
+			"oven-sh/setup-bun@v2",
+			"./.github/actions/install-bun-dependencies",
+		]);
+		const versionRef = "$" + "{RELEASE_VERSION#v}";
+		const runnerTemp = "$" + "{RUNNER_TEMP}";
+		const download = channel.steps.find((step) => step.name === "Download published update metadata");
+		expect(download.run).toContain(`gh release download "v${versionRef}"`);
+		expect(download.run).toContain('--pattern "latest*.yml"');
+		const publish = channel.steps.find((step) => step.name === "Publish channel manifests");
+		expect(publish.run).toBe(
+			`node scripts/publish-update-channel-r2.mjs --metadata-dir "${runnerTemp}/update-channel" --expect-version "${versionRef}"`,
+		);
+		// 官网不能被指向一个清单还没上线的版本。
 		const website = jobs["publish-website"];
-		expect(website.needs).toEqual(["prepare", "publish-r2"]);
+		expect(website.needs).toEqual(["prepare", "publish-update-channel"]);
 		expect(website.permissions).toEqual({ contents: "write", "pull-requests": "write" });
 		expect(website.outputs.ref).toBe("$" + "{{ steps.publish.outputs.ref }}");
 		const bump = website.steps.find((step) => step.name?.startsWith("Bump website version"));
@@ -259,6 +281,82 @@ describe("Desktop release workflow contracts", () => {
 		const checkout = site.jobs.deploy.steps.find((step) => step.uses?.startsWith("actions/checkout"));
 		expect(checkout.with.ref).toBe("$" + "{{ inputs.ref || github.ref }}");
 	});
+	it("mirrors the built site to R2 after the Pages deploy", () => {
+		const site = parse(readFileSync(join(import.meta.dirname, "../../.github/workflows/deploy-website.yml"), "utf8"));
+		const steps = site.jobs.deploy.steps;
+		const index = (name) => steps.findIndex((step) => step.name === name);
+		const upload = steps[index("Upload website to R2")];
+
+		// 一次构建两个目标：Pages 仍然是在线域名，R2 是镜像，顺序不能反。
+		expect(index("Install & build website")).toBeLessThan(index("Deploy to Cloudflare Pages"));
+		expect(index("Deploy to Cloudflare Pages")).toBeLessThan(index("Upload website to R2"));
+
+		// 分档缓存靠三趟 copy：任何一趟都不能删掉另外两趟刚传的对象，
+		// 陈旧对象由清单差集单独清，不依赖过滤器的删除语义。
+		expect(upload.run).toContain("rclone copy");
+		expect(upload.run).not.toContain("rclone sync");
+		expect(upload.run).toContain("rclone deletefile");
+		expect(upload.run).toContain("comm -23");
+
+		expect(upload.run).toContain("Cache-Control: public, max-age=31536000, immutable");
+		expect(upload.run).toContain("Cache-Control: no-cache");
+		expect(upload.run).toContain("Cache-Control: public, max-age=3600");
+		expect(upload.run).toContain('--include "/assets/**"');
+
+		// 桶名：手动输入的 r2_bucket → 仓库变量 → 下载桶那个 secret。不写死任何桶名：
+		// 本仓库拿到的 R2 令牌是单桶授权的，列桶会 403，所以能选的只有下载桶本身。
+		const resolve = upload.run.split("\n").find((line) => line.startsWith('BUCKET="'));
+		expect(resolve).toContain("INPUT_BUCKET");
+		expect(resolve).toContain("VAR_BUCKET");
+		expect(resolve).toContain("R2_SHARED_BUCKET");
+		expect(resolve.indexOf("INPUT_BUCKET")).toBeLessThan(resolve.indexOf("VAR_BUCKET"));
+		expect(resolve.indexOf("VAR_BUCKET")).toBeLessThan(resolve.indexOf("R2_SHARED_BUCKET"));
+		expect(resolve).not.toContain("astravia-website");
+		expect(upload.env.VAR_BUCKET).toBe("$" + "{{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}");
+		expect(site.on.workflow_dispatch.inputs.r2_bucket.default).toBe("");
+		// if: 拿不到 secrets 上下文，所以要先把桶名导到作业级 env，才能用同一个条件门住。
+		expect(site.jobs.deploy.env.R2_SHARED_BUCKET).toBe("$" + "{{ secrets.ASTRAVIA_R2_BUCKET }}");
+
+		// 没有可用桶时三个 R2 步骤全跳过，并留一条提示；有桶时任何失败都必须响。
+		for (const name of ["Install rclone", "Configure R2 remote", "Upload website to R2"]) {
+			expect(steps[index(name)].if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+			expect(steps[index(name)].if).toContain("env.R2_SHARED_BUCKET");
+		}
+		const skip = steps[index("Skip R2 mirror (not configured)")];
+		expect(skip.if).toContain("vars.ASTRAVIA_WEBSITE_R2_BUCKET");
+		expect(skip.if).toContain("env.R2_SHARED_BUCKET");
+		expect(upload.run).toContain("R2 桶");
+
+		// 缺凭据、缺首页、写错桶都要当场失败，而不是给桶留一份残缺的站点。
+		// 凭据优先用官网镜像专用令牌，没配才回落到下载桶那套（少发一套令牌）；
+		// 回落能不能成立取决于那套令牌的授权范围，失败留给 lsd 报 AccessDenied。
+		const configure = steps[index("Configure R2 remote")];
+		expect(Object.keys(configure.env)).toEqual([
+			"ACCOUNT_ID",
+			"SITE_ACCESS_KEY_ID",
+			"SITE_SECRET_ACCESS_KEY",
+			"DOWNLOAD_ACCESS_KEY_ID",
+			"DOWNLOAD_SECRET_ACCESS_KEY",
+		]);
+		expect(configure.env.SITE_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID");
+		expect(configure.env.SITE_SECRET_ACCESS_KEY).toContain("secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY");
+		expect(configure.env.DOWNLOAD_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_R2_ACCESS_KEY_ID");
+		expect(configure.run).toMatch(/SITE_ACCESS_KEY_ID:-\$\{DOWNLOAD_ACCESS_KEY_ID\}/);
+		expect(configure.run).toMatch(/SITE_SECRET_ACCESS_KEY:-\$\{DOWNLOAD_SECRET_ACCESS_KEY\}/);
+		expect(configure.run).toContain("exit 1");
+
+		// 桶是共用的，安装包与插件就挂在同一个根目录下：清理候选只含站点独占的目录，
+		// 那三个前缀永不进候选；万一以后有人把白名单改宽了，断言会拦下来。
+		expect(upload.env.DOWNLOAD_BUCKET).toBeUndefined();
+		expect(upload.run).toContain("MANAGED_RE='^(assets/|community/|download/|fonts/|mascot/|scene/|[^/]+$)'");
+		expect(upload.run).toContain("PROTECTED_RE='^(app|client-mobile|plugins)/'");
+		expect(upload.run).toMatch(/grep -E "\$\{MANAGED_RE\}"/);
+		expect(upload.run).toMatch(/grep -Eq "\$\{PROTECTED_RE\}" \/tmp\/r2-stale\.txt/);
+		// 不带 --files-only 时 lsf 会把目录也列进差集，deletefile 删不掉就直接红。
+		expect(upload.run.match(/--recursive --files-only/g)?.length).toBe(2);
+		expect(upload.run).toContain('grep -qx "index.html"');
+	});
+
 	it("promotes automatically only after every platform build succeeds", () => {
 		expect(jobs.promote.needs).toEqual(["prepare", "build"]);
 		expect(jobs.promote.uses).toBe("./.github/workflows/desktop-promote.yml");
@@ -317,6 +415,15 @@ describe("Desktop release workflow contracts", () => {
 			expect(workflowSource).toContain("Install Linux packaging dependencies");
 			expect(workflowSource).toContain("if: runner.os == 'Linux'");
 			expect(workflowSource).toContain("build-essential libcap-dev meson ninja-build pkg-config xz-utils");
+		}
+	});
+
+	it("builds Linux without the Electron sandbox in packaged and release builds", () => {
+		// 构建期要起 Electron 用 nativeImage 缩应用图标：runner 的 chrome-sandbox
+		// 不是 root:4755，且没有显示服务器。两条流水线要同一套处理，否则一条绿一条红。
+		for (const workflowSource of [packagedWorkflow, workflow]) {
+			expect(workflowSource).toContain('ELECTRON_DISABLE_SANDBOX: "1"');
+			expect(workflowSource).toContain("xvfb-run --auto-servernum bun run");
 		}
 	});
 

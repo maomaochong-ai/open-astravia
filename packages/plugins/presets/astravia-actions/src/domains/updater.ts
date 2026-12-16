@@ -23,12 +23,12 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<UpdaterQueryInput>[] = [
-	{ description: "查看更新状态", input: { operation: "state" } },
-	{ description: "当前版本", input: { operation: "version" } },
+	{ description: "View the update status", input: { operation: "state" } },
+	{ description: "Current version", input: { operation: "version" } },
 ];
 const manageExamples: PluginAppActionExample<UpdaterManageInput>[] = [
-	{ description: "检查更新", input: { operation: "check" } },
-	{ description: "安装并重启", input: { operation: "install" } },
+	{ description: "Check for updates", input: { operation: "check" } },
+	{ description: "Install and restart", input: { operation: "install" } },
 ];
 
 export function registerUpdaterActions(ctx: PluginContext): void {
@@ -36,9 +36,9 @@ export function registerUpdaterActions(ctx: PluginContext): void {
 	register<UpdaterQueryInput>({
 		id: "updater.query",
 		publicId: "updater.query",
-		title: "查询应用更新",
-		summary: "读取更新器状态与当前版本。",
-		description: '对象参数；operation 为 "help"、"state" 或 "version"。',
+		title: "%action.updater.query.title%",
+		summary: "%action.updater.query.summary%",
+		description: 'Object argument; operation is "help", "state", or "version".',
 		keywords: ["更新", "update", "版本", "version", "升级"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -46,7 +46,7 @@ export function registerUpdaterActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "install 会重启应用；请先 check/download 到 ready 再 install。",
+					guidance: "install restarts the app; run check/download until the state is ready, then install.",
 					actions: [
 						{ id: "updater.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "updater.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -62,20 +62,20 @@ export function registerUpdaterActions(ctx: PluginContext): void {
 	register<UpdaterManageInput>({
 		id: "updater.manage",
 		publicId: "updater.manage",
-		title: "管理应用更新",
-		summary: "检查、下载、安装更新或取消/稍后。",
+		title: "%action.updater.manage.title%",
+		summary: "%action.updater.manage.summary%",
 		description:
-			'对象参数；operation 为 "check"、"download"、"install"、"dismiss" 或 "cancel"。install 会重启应用。',
+			'Object argument; operation is "check", "download", "install", "dismiss", or "cancel". install restarts the app.',
 		keywords: ["更新", "安装更新", "检查更新", "upgrade"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "updater.check",
 			presentations: [
-				{ id: "updater.check", title: "检查更新确认", description: "确认检查应用更新。" },
-				{ id: "updater.download", title: "下载更新确认", description: "确认下载更新包。" },
-				{ id: "updater.install", title: "安装更新确认", description: "确认安装更新并可能重启。" },
-				{ id: "updater.dismiss", title: "忽略更新提示确认", description: "确认忽略当前更新提示。" },
-				{ id: "updater.cancel", title: "取消更新下载确认", description: "确认取消进行中的下载。" },
+				{ id: "updater.check", title: "Confirm update check", description: "Confirm checking for app updates." },
+				{ id: "updater.download", title: "Confirm update download", description: "Confirm downloading the update package." },
+				{ id: "updater.install", title: "Confirm update install", description: "Confirm installing the update, which may restart the app." },
+				{ id: "updater.dismiss", title: "Confirm dismissing the update prompt", description: "Confirm dismissing the current update prompt." },
+				{ id: "updater.cancel", title: "Confirm canceling the update download", description: "Confirm canceling the download in progress." },
 			],
 			presentationByOperation: {
 				check: "updater.check",

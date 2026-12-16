@@ -46,6 +46,11 @@ export class AuthStorage implements CodingAgentAuthRuntime {
 		this.runtimeOverrides.set(provider, apiKey);
 	}
 
+	/** 宿主运行时注入的密钥（桌面端从安全存储解出）。生成认证头时与请求取密钥同源。 */
+	getRuntimeApiKey(provider: string): string | undefined {
+		return this.runtimeOverrides.get(provider);
+	}
+
 	removeRuntimeApiKey(provider: string): void {
 		this.runtimeOverrides.delete(provider);
 	}

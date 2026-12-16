@@ -201,6 +201,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 												history={model.editor.history}
 												onValueChange={model.editor.onValueChange}
 												persistenceId={model.editor.persistenceId}
+												cwd={model.editor.cwd}
 												onContextMenu={model.actions.handleContextMenu}
 												onEnter={model.actions.handleEnter}
 												onFocusChange={model.actions.setFocused}

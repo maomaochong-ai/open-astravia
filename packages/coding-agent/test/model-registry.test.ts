@@ -242,6 +242,41 @@ describe("CodingAgentModelRuntime", () => {
 	});
 
 	describe("custom models merge behavior", () => {
+		test("per-model api and baseUrl override the provider defaults", () => {
+			writeRawModelsJson({
+				"opencode-go": {
+					baseUrl: "https://opencode.ai/inference/go/openai/v1",
+					apiKey: "TEST_KEY",
+					api: "openai-completions",
+					models: [
+						{
+							id: "claude-haiku-5-5",
+							api: "anthropic-messages",
+							baseUrl: "https://opencode.ai/inference/go/anthropic/v1",
+						},
+						{
+							id: "gemini-4-argon",
+							api: "google-generative-ai",
+							baseUrl: "https://opencode.ai/inference/go/google/v1beta",
+						},
+						{ id: "gpt-6-luna", api: "openai-responses" },
+					],
+				},
+			});
+
+			const registry = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+			const claude = registry.find("opencode-go", "claude-haiku-5-5");
+			const gemini = registry.find("opencode-go", "gemini-4-argon");
+			const gpt = registry.find("opencode-go", "gpt-6-luna");
+
+			expect(claude?.api).toBe("anthropic-messages");
+			expect(claude?.baseUrl).toBe("https://opencode.ai/inference/go/anthropic/v1");
+			expect(gemini?.api).toBe("google-generative-ai");
+			expect(gemini?.baseUrl).toBe("https://opencode.ai/inference/go/google/v1beta");
+			expect(gpt?.api).toBe("openai-responses");
+			expect(gpt?.baseUrl).toBe("https://opencode.ai/inference/go/openai/v1");
+		});
+
 		test("keeps an unreported output limit unknown", () => {
 			writeRawModelsJson({
 				"custom-provider": {
@@ -901,6 +936,199 @@ describe("CodingAgentModelRuntime", () => {
 					}
 				}
 			});
+		});
+	});
+
+	describe("authHeader", () => {
+		function authHeaderProvider(apiKey?: string) {
+			const { apiKey: _omitted, ...config } = providerConfig("https://gateway.example.com", [{ id: "relay-model" }]);
+			return { ...config, ...(apiKey === undefined ? {} : { apiKey }), authHeader: true };
+		}
+
+		function authorizationOf(runtime: CodingAgentModelRuntime): string | undefined {
+			return getModelsForProvider(runtime, "relay")[0]?.headers?.Authorization;
+		}
+
+		test("sends the configured apiKey as a Bearer header", () => {
+			writeRawModelsJson({ relay: authHeaderProvider("plain-key") });
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+			expect(authorizationOf(runtime)).toBe("Bearer plain-key");
+		});
+
+		test("uses the host-injected key when models.json only keeps a credential reference", async () => {
+			writeRawModelsJson({ relay: { ...authHeaderProvider(), credentialRef: "vault-ref" } });
+			authStorage.setRuntimeApiKey("relay", "vault-key");
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(authorizationOf(runtime)).toBe("Bearer vault-key");
+			expect(await runtime.getApiKeyForProvider("relay")).toBe("vault-key");
+		});
+
+		test("picks up a rotated host-injected key on refresh", () => {
+			writeRawModelsJson({ relay: authHeaderProvider() });
+			authStorage.setRuntimeApiKey("relay", "old-key");
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			authStorage.setRuntimeApiKey("relay", "new-key");
+			runtime.refresh();
+			expect(authorizationOf(runtime)).toBe("Bearer new-key");
+
+			authStorage.removeRuntimeApiKey("relay");
+			runtime.refresh();
+			expect(authorizationOf(runtime)).toBeUndefined();
+		});
+	});
+
+	describe("contextManagement", () => {
+		test("carries a provider's external declaration onto every model it defines", () => {
+			writeRawModelsJson({
+				gateway: {
+					...providerConfig("https://gateway.example.com", [{ id: "a" }, { id: "b" }]),
+					contextManagement: "external",
+				},
+				plain: providerConfig("https://plain.example.com", [{ id: "c" }]),
+			});
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(getModelsForProvider(runtime, "gateway").map((m) => m.contextManagement)).toEqual([
+				"external",
+				"external",
+			]);
+			expect(getModelsForProvider(runtime, "plain")[0]).not.toHaveProperty("contextManagement");
+		});
+
+		test("applies to a built-in provider that is only redirected through the gateway", () => {
+			writeRawModelsJson({ anthropic: { baseUrl: "https://proxy.example.com", contextManagement: "external" } });
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(getModelsForProvider(runtime, "anthropic").map((m) => m.contextManagement)).toEqual([
+				"external",
+				"external",
+			]);
+		});
+
+		test("rejects any other value and reports it for that provider only", () => {
+			writeRawModelsJson({
+				bad: { ...providerConfig("https://bad.example.com", [{ id: "x" }]), contextManagement: "host" },
+				healthy: providerConfig("https://healthy.example.com", [{ id: "y" }]),
+			});
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.find("bad", "x")).toBeUndefined();
+			expect(runtime.find("healthy", "y")).toBeDefined();
+			expect(runtime.getLoadIssues()).toEqual([expect.objectContaining({ scope: "provider", provider: "bad" })]);
+		});
+	});
+
+	describe("per-provider validation isolation and structured issues", () => {
+		test("keeps valid providers available when another provider fails schema validation", () => {
+			writeRawModelsJson({
+				broken: {
+					baseUrl: "https://broken.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "bad-ctx", contextWindow: "1048576" }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model", contextWindow: 1048576 }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.find("broken", "bad-ctx")).toBeUndefined();
+			expect(runtime.getError()).toContain("broken");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "broken",
+					filePath: modelsJsonPath,
+				}),
+			]);
+		});
+
+		test("skips a provider with an empty reasoning level without dropping other valid providers", () => {
+			writeRawModelsJson({
+				"bad-reasoning": {
+					baseUrl: "https://bad.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "deepseek-v4.1-flash-1017", reasoning: true, reasoningLevels: ["max", ""] }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "bad-reasoning",
+				}),
+			]);
+		});
+
+		test("ignores schema errors on explicitly disabled providers without reporting noise or breaking valid ones", () => {
+			writeRawModelsJson({
+				"old-disabled": {
+					disabled: true,
+					baseUrl: "https://old.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "legacy", contextWindow: "bad-number" }],
+				},
+				healthy: {
+					baseUrl: "https://healthy.example.com/v1",
+					api: "openai-completions",
+					models: [{ id: "good-model" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable().map((m) => `${m.provider}/${m.id}`)).toContain("healthy/good-model");
+			expect(runtime.getError()).toBeUndefined();
+			expect(runtime.getLoadIssues()).toEqual([]);
+		});
+
+		test("reports a provider-level issue when api is missing at both provider and model levels", () => {
+			writeRawModelsJson({
+				"no-api": {
+					baseUrl: "https://no-api.example.com/v1",
+					models: [{ id: "m1" }],
+				},
+			});
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable()).toEqual([]);
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "provider",
+					provider: "no-api",
+				}),
+			]);
+			expect(runtime.getLoadIssues()[0]?.message).toContain('no "api" specified');
+		});
+
+		test("reports a file-level issue when models.json has invalid JSON syntax", () => {
+			writeFileSync(modelsJsonPath, "{ invalid json");
+
+			const runtime = createCodingAgentModelRuntime(authStorage, { modelsJsonPath });
+
+			expect(runtime.getAvailable()).toEqual([]);
+			expect(runtime.getError()).toContain("Failed to parse models.json");
+			expect(runtime.getLoadIssues()).toEqual([
+				expect.objectContaining({
+					scope: "file",
+					filePath: modelsJsonPath,
+				}),
+			]);
 		});
 	});
 });

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { Socket } from "node:net";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import electronPath from "electron";
 import { applyDevExeIcon } from "./embed-exe-icon.mjs";
@@ -114,6 +114,48 @@ export function resolveDevProcessEnvironment(environment = process.env) {
 	};
 }
 
+/** 读 dev 数据根里存的图标 id；配置缺失或不是字符串就当没设。 */
+export function readDevAppIconId(homePath, readFile = readFileSync) {
+	try {
+		const parsed = JSON.parse(readFile(join(homePath, "desktop-config.json"), "utf8"));
+		const id = parsed?.appIconId;
+		return typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id) ? id : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * dev 壳嵌入 electron.exe 的图标。
+ *
+ * explorer 给任务栏按钮、固定项与 Alt+Tab 取的是目标 exe 的内嵌图标（见 embed-exe-icon.mjs），
+ * 而 dev 跑的就是被反复重写图标的 electron.exe。以前这里写死出厂 `icon.ico`，于是设置里
+ * 换成红色/动物/像素之后，任务栏与通知区域那一排仍是出厂水滴——选中的 id 压根没参与。
+ *
+ * 按分组目录扫一遍同名 `.ico`，既拿到同一张图又不用在脚本里再维护一份 id → 分组映射。
+ * 配置读不出、id 是旧版本残留、或该组没产 `.ico` 时，回退出厂图标。
+ */
+export function resolveDevExeIconPath({ projectRoot, homePath, readIconId = readDevAppIconId }) {
+	const buildDir = join(projectRoot, "build");
+	const iconId = readIconId(homePath);
+	if (iconId) {
+		const iconsDir = join(buildDir, "icons");
+		let groups = [];
+		try {
+			groups = readdirSync(iconsDir, { withFileTypes: true })
+				.filter((entry) => entry.isDirectory())
+				.map((entry) => entry.name);
+		} catch {
+			groups = [];
+		}
+		for (const group of groups) {
+			const candidate = join(iconsDir, group, `${iconId}.ico`);
+			if (existsSync(candidate)) return candidate;
+		}
+	}
+	return join(buildDir, "icon.ico");
+}
+
 async function main() {
 	const rendererPort = resolveRendererPort();
 	const rendererUrl = `http://127.0.0.1:${rendererPort}`;
@@ -140,13 +182,15 @@ async function main() {
 				"下载不通时把本地缓存里的 electron-<版本>-<平台>.zip 解压到该目录。",
 		);
 	}
-	// 任务栏固定项的图标取自目标 exe 的内嵌资源，不是窗口 setIcon。dev 跑的
-	// electron.exe 自带 Electron 图标，固定到任务栏后看起来像 React 图标。
+	// 任务栏固定项的图标取自目标 exe 的内嵌资源，不是窗口 setIcon。dev 跑的 electron.exe
+	// 自带 Electron 图标，所以启动前把它换成当前选中的应用图标（而不是固定的出厂图）。
 	if (process.platform === "win32") {
 		try {
+			const exeIconPath = resolveDevExeIconPath({ projectRoot, homePath });
+			console.log(`[dev] exe icon ← ${relative(projectRoot, exeIconPath)}`);
 			await applyDevExeIcon({
 				exePath: electronPath,
-				iconPath: join(projectRoot, "build", "icon.ico"),
+				iconPath: exeIconPath,
 				projectRoot,
 			});
 		} catch (error) {

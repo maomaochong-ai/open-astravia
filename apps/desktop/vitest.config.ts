@@ -7,6 +7,10 @@ export default defineConfig({
 	// Keep the package-local `src/**/*.test.*` include stable regardless of
 	// whether Vitest is launched from this package or the monorepo root.
 	root: __dirname,
+	// 转译期固定 automatic JSX 运行时：Vite 读 tsconfig 时跳过 node_modules 里的文件，
+	// 依赖包（如 @astravia-org/ui）的 tsconfig 读不到就回退成 classic JSX，渲染测试会报
+	// `React is not defined`。这里显式声明，和包内 tsconfig 的 react-jsx 一致。
+	esbuild: { jsx: "automatic" },
 	resolve: {
 		alias: [
 			{ find: /^@astravia\/agent-team$/, replacement: resolve(__dirname, "../../packages/agent-team/src/index.ts") },
@@ -44,6 +48,10 @@ export default defineConfig({
 			{
 				find: "@astravia/coding-agent/host",
 				replacement: resolve(__dirname, "../../packages/coding-agent/src/host/tool-environment/node/index.ts"),
+			},
+			{
+				find: "@astravia/coding-agent/codemode",
+				replacement: resolve(__dirname, "../../packages/coding-agent/src/public-api/codemode.ts"),
 			},
 			{
 				find: "@astravia/coding-agent/composition",

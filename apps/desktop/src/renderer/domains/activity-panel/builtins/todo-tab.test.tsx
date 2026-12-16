@@ -70,8 +70,9 @@ describe("activity panel todo tab", () => {
 			{ wrapper: wrapperFor(["runtime-1"]) },
 		);
 
-		// 面板是 Suspense 包裹的懒加载组件，并发跑测试时 1 秒默认超时会在挂载完成前到点。
-		expect(await screen.findByText("Write the fix", undefined, { timeout: 5_000 })).toBeTruthy();
+		// 面板是 Suspense 包裹的懒加载组件；`theme-ui/activity` 桶在机器满载时要 10s 以上才能首次加载完成，
+		// 默认 1s（以及这里曾用的 5s）查询预算会在挂载前到点，被误判成「渲染不出来」。
+		expect(await screen.findByText("Write the fix", undefined, { timeout: 15_000 })).toBeTruthy();
 		expect(screen.getByText("Verify it")).toBeTruthy();
 		expect(screen.getByText("activityPanel.todo.progress")).toBeTruthy();
 
@@ -94,7 +95,7 @@ describe("activity panel todo tab", () => {
 			{ wrapper: wrapperFor(["runtime-1", "runtime-2"]) },
 		);
 
-		fireEvent.click(await screen.findByRole("button", { name: "activityPanel.todo.clear" }, { timeout: 5_000 }));
+		fireEvent.click(await screen.findByRole("button", { name: "activityPanel.todo.clear" }, { timeout: 15_000 }));
 
 		expect(CLEAR_TODOS.mock.calls).toEqual([["runtime-1"]]);
 	});

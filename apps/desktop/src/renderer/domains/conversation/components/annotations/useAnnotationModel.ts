@@ -1,7 +1,15 @@
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
-import type { ActiveSession } from "@shared/store/atoms";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageAnnotation } from "../../../../../shared/message-annotations";
+
+/**
+ * 批注只依赖这两项：Runtime 决定读写哪个会话，sessionPath 决定这台面板归谁、
+ * 以及推送事件该不该算到自己头上。单会话直接给 ActiveSession，团队会话给协调 Runtime。
+ */
+export interface AnnotationSessionRef {
+	readonly runtimeId: string;
+	readonly sessionPath: string;
+}
 
 export interface AnnotationTarget {
 	id: string;
@@ -9,7 +17,7 @@ export interface AnnotationTarget {
 	quote: string;
 }
 
-export function useAnnotationModel(session: ActiveSession) {
+export function useAnnotationModel(session: AnnotationSessionRef) {
 	const [notes, setNotes] = useState<MessageAnnotation[]>([]);
 	const [target, setTarget] = useState<AnnotationTarget | null>(null);
 	const [open, setOpen] = useState(false);

@@ -32,8 +32,7 @@
 - `ProjectRow`
 - `SessionRow`
 - `AddProjectMenuTrigger`
-- `SettingsMenuPopover`
-- `MessageCenterDialog`
+- `NotificationCenterDialog`
 
 ## 阶段 2：本地 appearance 配置
 
@@ -111,7 +110,7 @@ const NavItemButton = resolveThemeComponent(
 - `SettingsMenuTrigger`：已接入 `sidebar.settingsTrigger`
 - `ProjectRow`
 - `SessionRow`
-- `MessageCenterTrigger`
+- `NotificationCenterTrigger`
 
 不要一开始开放所有组件。先开放 props 稳定、行为边界清楚的组件。
 
@@ -241,7 +240,7 @@ interface ThemePackageManifest {
 - `WindowControls`
 - `ProjectsPanel`
 - `SettingsMenu`
-- `MessageCenter`
+- `NotificationCenter`
 
 复杂组件应先拆成：
 

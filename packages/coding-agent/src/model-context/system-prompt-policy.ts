@@ -2,6 +2,7 @@
 
 import { renderMcpToolsPromptSection } from "@astravia/runtime-mcp";
 import type { ConversationScenario } from "../profiles/index.js";
+import { SKILL_SELECTION_GUIDANCE } from "../resources/skills/usage-guidance.js";
 import type { AgentPluginRuntimeConfig } from "./plugin-runtime.js";
 import {
 	applySystemPromptOperations,
@@ -146,6 +147,12 @@ const DELIVERABLES_GUIDANCE =
 const URL_LINK_GUIDANCE =
 	"Render web URLs in your prose as markdown links with descriptive text, e.g. [Vite docs](https://vitejs.dev), instead of bare URLs. Keep URLs as-is inside code blocks and shell examples.";
 
+export const CODEMODE_PREFER_GUIDELINE =
+	"Codemode is preferred in this session for work that combines tools: when a search, listing, MCP or web lookup hands you several items to read or check, or when the intermediate results are large and you only need a conclusion, write one `codemode` script that loops, filters and returns the result instead of making those calls one by one. This takes precedence over stepping through read, grep, MCP and web calls, including advice elsewhere to call them one at a time. It does not replace `bash` for a pure command-line pipeline, which stays a `bash` call. Edits and writes the user should review stay direct calls after the script returns.";
+
+export const CODEMODE_ONLY_GUIDELINE =
+	"This session runs in codemode-only mode: no tools are provided directly, so every tool call must be made inside a `codemode` script. Call the tools listed in the codemode description from the script, loop and filter inside it, and return only the result you need. Nested calls still go through the same validation, approvals and interception as direct calls.";
+
 export interface McpToolInfo {
 	name: string;
 	description: string;
@@ -168,6 +175,10 @@ export interface BuildSystemPromptOptions {
 	systemPromptVolatileAddon?: string;
 	/** Working directory. Runtime composition should provide it; direct helpers fall back to ".". */
 	cwd?: string;
+	/** `prefer` adds the codemode guideline; other levels add nothing unless `codemodeScriptOnly`. */
+	codemodePreferred?: boolean;
+	/** `only` adds the script-only guideline and keeps skill context visible. */
+	codemodeScriptOnly?: boolean;
 	/** Command tool used only when selectedTools is omitted. Default: "bash". */
 	defaultCommandTool?: "bash" | "shell";
 	/** Pre-loaded context files. */
@@ -265,63 +276,30 @@ function buildDateTime(): string {
 	});
 }
 
-function buildGuidelines(tools: string[], scenario?: ConversationScenario): string {
+function buildGuidelines(
+	tools: string[],
+	scenario?: ConversationScenario,
+	codemodePreferred = false,
+	codemodeScriptOnly = false,
+): string {
 	const guidelinesList: string[] = [INSTRUCTION_PRECEDENCE_GUIDANCE];
 	if (tools.length > 0) guidelinesList.push(TOOL_SELECTION_GUIDANCE);
+	if (codemodeScriptOnly) guidelinesList.push(CODEMODE_ONLY_GUIDELINE);
+	else if (codemodePreferred) guidelinesList.push(CODEMODE_PREFER_GUIDELINE);
 	// 渲染契约（徽章/产物块/URL 链接）只对有 UI 渲染的场景有意义；cli 场景剔除。
 	// scenario 未传（SDK 直调/测试）时保守保留，行为与旧版一致。
 	const hasUiRendering = scenario !== "cli";
 	const hasSelectedCommandTool = tools.includes("bash") || tools.includes("shell");
 	const hasEdit = tools.includes("edit");
 	const hasWrite = tools.includes("write");
-	const hasDirTree = tools.includes("dir_tree");
-	const hasRead = tools.includes("read");
-
-	// 只点名本次真实可用的探索工具，避免引导模型去调用不存在的 find/ls。
-	const explorationTools = ["grep", "glob", "find", "ls", "dir_tree"].filter((tool) => tools.includes(tool));
-	if (hasSelectedCommandTool && explorationTools.length === 0) {
+	// 工具自己的用法（何时后台运行、用 dir_tree/current_time/read 代替哪些命令、edit 的块模式、何时改用
+	// python3、write 的适用范围）只写在各工具描述里：工具在场时描述必在请求里，这里再写一遍只是重复
+	// （每次请求多约 540 tokens）。只保留描述覆盖不到的一条：没有任何专用探索工具时，文件操作交给命令工具。
+	const hasExplorationTool = ["grep", "glob", "find", "ls", "dir_tree"].some((tool) => tools.includes(tool));
+	if (hasSelectedCommandTool && !hasExplorationTool) {
 		guidelinesList.push("Use the shell tool for file operations like ls, rg, find");
-	} else if (hasSelectedCommandTool) {
-		guidelinesList.push(
-			`Prefer ${explorationTools.join("/")} over the shell tool for file exploration (faster, respects .gitignore)`,
-		);
 	}
 
-	if (hasSelectedCommandTool) {
-		guidelinesList.push(
-			"Before bash/shell: if the process may not exit on its own (dev server, watcher, docker compose up without -d, make dev), MUST set run_in_background: true. Foreground blocks the entire agent turn until exit (or auto-promote after the soft wait).",
-		);
-	}
-
-	if (hasDirTree) {
-		guidelinesList.push(
-			'Use dir_tree (not bash "tree", "ls -R", "find", "fd", or "rg --files") whenever you need to view directory structure or explore a codebase. Only fall back to bash if dir_tree cannot fulfill the specific requirement (e.g., custom output formatting)',
-		);
-	}
-
-	if (tools.includes("dispatch_workflows")) {
-		guidelinesList.push(
-			"PARALLEL WORKFLOWS ARE EXPENSIVE: use dispatch_workflows only for an extremely complex request with multiple unrelated, non-overlapping workflows that are each independently complex. Never use subagents for a simple task, an ambiguous request, sequential steps, or work the root can complete directly with a small number of tool calls. Before dispatch, account for child startup and token cost, close ambiguities yourself, and give every child a detailed structured task contract covering relevant history, verified current state, one objective, exact scope, constraints, context, deliverables, and functional validation. Completion means those validations pass, not merely that code was written. Children inherit parent capabilities by default but remain leaf workers. After dispatching, do not sit in wait_agent: end your turn or continue useful root work and react to notifications passively. Resume interrupted work with followup_task instead of duplicating it.",
-		);
-	}
-
-	if (tools.includes("current_time")) {
-		guidelinesList.push(
-			'Use the current_time tool (not bash "date", "timedatectl", or other shell commands) when you need to know the current date or time. Only fall back to bash if current_time cannot fulfill the specific requirement (e.g., timezone conversion, date arithmetic)',
-		);
-	}
-
-	if (hasRead && hasEdit) {
-		guidelinesList.push("Use read to examine files before editing. You must use this tool instead of cat or sed.");
-	}
-	if (hasEdit) {
-		guidelinesList.push(
-			"Use edit for precise changes. Prefer anchor mode: pass `edits` with the `line:hash` anchors from read/grep output (copy verbatim, never fabricate); the batch is atomic and stale-anchor errors return fresh anchors for immediate retry",
-		);
-	}
-	if (hasWrite) {
-		guidelinesList.push("Use write only for new files or complete rewrites");
-	}
 	if (hasEdit || hasWrite) {
 		guidelinesList.push(
 			"When summarizing your actions, output plain text directly - do NOT use cat or shell commands to display what you did",
@@ -395,6 +373,8 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 		agentPlugins,
 		scenario,
 		mcpDeferred,
+		codemodePreferred,
+		codemodeScriptOnly,
 	} = options;
 	const resolvedCwd = cwd ?? ".";
 	const dateTime = buildDateTime();
@@ -406,7 +386,14 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 	const blocks: SystemPromptBlock[] = [];
 	const hasInvokeSkill = tools.includes("invoke_skill");
 	const hasRead = tools.includes("read");
-	const skillsSection = (hasRead || hasInvokeSkill) && skills.length > 0 ? formatModelVisibleSkills(skills) : "";
+	// 技能选择规则若已由本次请求的 invoke_skill 工具描述带上，技能段就不再逐字重复。
+	const skillsSection =
+		(hasRead || hasInvokeSkill || codemodeScriptOnly) && skills.length > 0
+			? formatModelVisibleSkills(skills, {
+					selectionGuidanceInToolDescription:
+						hasInvokeSkill && (resolvedToolDescriptions.invoke_skill ?? "").includes(SKILL_SELECTION_GUIDANCE),
+				})
+			: "";
 
 	blocks.push(coreBlock("core.subconscious", "subconscious", SUBCONSCIOUS, 100));
 	blocks.push(coreBlock("core.base", "base", customPrompt ?? "", 150));
@@ -420,7 +407,14 @@ export function buildSystemPromptDraft(options: BuildSystemPromptOptions = {}): 
 	// MCP 工具索引会随服务器连接、断开与工具目录刷新而变化；留在稳定段（原 priority 250）时，
 	// 任一次变动都会从该块起作废后面数万字符的项目指令缓存，而它本就排在稳定段中部。
 	blocks.push(coreBlock("core.mcp", "mcp", renderMcpToolsSection(mcpTools, false, mcpDeferred), 810));
-	blocks.push(coreBlock("core.guidelines", "guidelines", `Guidelines:\n${buildGuidelines(tools, scenario)}\n`, 300));
+	blocks.push(
+		coreBlock(
+			"core.guidelines",
+			"guidelines",
+			`Guidelines:\n${buildGuidelines(tools, scenario, codemodePreferred, codemodeScriptOnly)}\n`,
+			300,
+		),
+	);
 	blocks.push(coreBlock("core.append", "append", appendSystemPrompt ?? "", 400));
 	blocks.push(coreBlock("core.context", "context", renderContextSection(workspaceFacts, contextFiles), 500));
 	blocks.push(coreBlock("core.memory", "memory", memory ?? "", 600));

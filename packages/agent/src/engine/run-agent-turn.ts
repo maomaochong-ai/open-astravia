@@ -5,8 +5,10 @@ import {
 	getAIErrorDetails,
 	isAIError,
 	type Message,
+	toProtocolAssistantMessage,
 } from "@astravia/ai";
 import { validateAgentRunLimits } from "./limits.js";
+import { toolsAdvertisedToModel } from "./model-tool-surface.js";
 import { executeRuntimeToolCalls } from "./tool-executor.js";
 import type {
 	AgentCheckpointResult,
@@ -94,7 +96,8 @@ async function executeRun(
 					.resolveModelCall({
 						modelCallIndex,
 						messages: [...modelMessages],
-						tools,
+						// 不下发的工具仍留在 tools 里供执行分派，只是不占这次请求的 tool 定义。
+						tools: toolsAdvertisedToModel(tools),
 						signal,
 					})
 					.then((modelCall) => {
@@ -207,13 +210,17 @@ async function executeRun(
 					policy: request.toolPolicy,
 					emit,
 					takeSteeringMessages: request.takeSteeringMessages,
+					hasPendingSteering: request.hasPendingSteering,
 				}),
 				signal,
 			);
 			state.messages.push(...batch.results);
-			if (batch.steeringMessages && batch.steeringMessages.length > 0) {
-				pendingInput = { kind: "steering", messages: batch.steeringMessages };
-			}
+			// 批次内任一工具结束后都可能已到达后台任务通知；整批结束后并入本次回合，
+			// 让模型在下一次调用就看到结果，而不是等到整轮结束再续跑。
+			pendingInput =
+				batch.steeringMessages && batch.steeringMessages.length > 0
+					? { kind: "steering", messages: batch.steeringMessages }
+					: await takeInput(request, "context", state, signal);
 		}
 	} catch (error) {
 		finish(signal.aborted ? "aborted" : "failed", state, emit, error);
@@ -226,7 +233,12 @@ async function takeInput(
 	state: RunState,
 	signal: AbortSignal,
 ): Promise<PendingInput | undefined> {
-	const collector = kind === "steering" ? request.takeSteeringMessages : request.takeContinuationMessages;
+	const collector =
+		kind === "steering"
+			? request.takeSteeringMessages
+			: kind === "continuation"
+				? request.takeContinuationMessages
+				: request.takeContextMessages;
 	if (!collector) return undefined;
 	const messages = await interruptible(
 		collector({ modelCallIndex: state.modelCalls, messages: [...state.messages], signal }),
@@ -299,7 +311,7 @@ async function consumeModelResponse(
 		]);
 		if (salvaged?.status === "fulfilled") return { message: salvaged.value };
 		if (lastPartial && lastPartial.content.length > 0) {
-			return { message: { ...lastPartial, stopReason: "aborted" as const } };
+			return { message: { ...toProtocolAssistantMessage(lastPartial), stopReason: "aborted" as const } };
 		}
 		throw error;
 	}

@@ -1,5 +1,5 @@
 /**
- * astravia-design_export：用户要「导出 PDF / 导出全部图片」时，agent 用它把设计产物落到当前目录。
+ * astravia_design_export：用户要「导出 PDF / 导出全部图片」时，agent 用它把设计产物落到当前目录。
  *
  * 与 astravia_design_screenshot 分工明确：那个是给模型自己看、做设计检查的（jpeg、只截视口、
  * 带机检 issues）；这个是交付给用户的文件（完整内容、原图 png / 一帧一页 PDF），
@@ -10,18 +10,33 @@
  * 这里直接写进会话的工作目录。
  */
 import type { PluginContext, PluginFsApi } from "@astravia-org/plugin-sdk";
-import { getCanvasController } from "../canvas/design-runtime";
 import { byCanvasOrder } from "../canvas/frame-order";
-import { bytesToBase64 } from "../mockup/binary";
-import { CANVAS_TAB_ID } from "../tab-ids";
+import { offscreenRasterSupported } from "../canvas/offscreen-raster";
+import { bytesToBase64 } from "../shared/binary";
+import {
+	DESIGN_PARAMETER,
+	type DesignTarget,
+	describeCaptureFailure,
+	frameErrorOf,
+	HEADLESS_CAPTURE_UNSUPPORTED,
+	resolveDesignTarget,
+	withDesignPort,
+} from "../astravia-design/design-target";
 import { captureMaterial } from "./capture-material";
-import { type MaterialBundle, type MaterialFrame, type MaterialKind, renderMaterials } from "./export-materials";
+import {
+	type MaterialBundle,
+	type MaterialFrame,
+	type MaterialKind,
+	materialFileBase64,
+	renderMaterials,
+} from "./export-materials";
 
-export const EXPORT_TOOL_NAME = "astravia-design_export";
+export const EXPORT_TOOL_NAME = "astravia_design_export";
 
 interface ExportInput {
 	format?: MaterialKind;
 	frames?: string[];
+	design?: string;
 }
 
 interface ExportToolOptions {
@@ -56,12 +71,23 @@ export async function writeMaterials(
 		return { path, files: bundle.frameIds.map((frame) => ({ frame, path })) };
 	}
 	const directory = await uniquePath(fs, `${root}/${designName}-frames`, "");
-	const files: Array<{ frame: string; path: string }> = [];
-	for (const file of bundle.files) {
-		const path = `${directory}/${file.fileName}`;
-		await fs.writeFile(path, bytesToBase64(file.bytes), "base64");
-		files.push({ frame: file.frameId, path });
-	}
+	const files = bundle.files.map((file) => ({
+		frame: file.frameId,
+		path: `${directory}/${file.fileName}`,
+	}));
+	let cursor = 0;
+	const workers = Math.min(12, bundle.files.length);
+	await Promise.all(
+		Array.from({ length: workers }, async () => {
+			while (cursor < bundle.files.length) {
+				const index = cursor;
+				cursor += 1;
+				const file = bundle.files[index]!;
+				const targetPath = files[index]!.path;
+				await fs.writeFile(targetPath, materialFileBase64(file), "base64");
+			}
+		}),
+	);
 	return { path: directory, files };
 }
 
@@ -69,9 +95,9 @@ export function registerExportTool(ctx: PluginContext, options: ExportToolOption
 	ctx.agent.registerTool<ExportInput>({
 		id: "astravia-design-export",
 		name: EXPORT_TOOL_NAME,
-		label: "%tool.astravia-design_export%",
+		label: "%tool.astravia_design_export%",
 		description:
-			"Export the open design as deliverable files into the current working directory: `format: \"pdf\"` writes one PDF with one page per frame; `format: \"images\"` writes one full-size PNG per frame into a `<design>-frames/` folder. Every file holds the frame's FULL content, including what scrolls below the frame's viewport. Omit `frames` to export every frame in canvas order. Existing files are never overwritten.\nExport ONE format per request, the one the user named: \"export PDF\" is `pdf` only, \"export images\" is `images` only. Never produce both in the same request — each format re-renders every frame, so doubling it doubles a slow export. If the user did not say which format, ask instead of exporting both.\nDo NOT use for design verification or to look at your own work — that is astravia_design_screenshot; this tool performs no checks and its output is not meant to be Read back.\nOnly for when the user asks to export, download or hand off the design as PDF or images.",
+			"Export the design this conversation is working on as deliverable files into the current working directory: `format: \"pdf\"` writes one PDF with one page per frame; `format: \"images\"` writes one full-size PNG per frame into a `<design>-frames/` folder. Every file holds the frame's FULL content, including what scrolls below the frame's viewport. Omit `frames` to export every frame in canvas order. Existing files are never overwritten.\nExport ONE format per request, the one the user named: \"export PDF\" is `pdf` only, \"export images\" is `images` only. Never produce both in the same request — each format re-renders every frame, so doubling it doubles a slow export. If the user did not say which format, ask instead of exporting both.\nDo NOT use for design verification or to look at your own work — that is astravia_design_screenshot; this tool performs no checks and its output is not meant to be Read back.\nOnly for when the user asks to export, download or hand off the design as PDF or images.",
 		parameters: {
 			type: "object",
 			properties: {
@@ -86,6 +112,7 @@ export function registerExportTool(ctx: PluginContext, options: ExportToolOption
 					minItems: 1,
 					description: "Frame ids to export, in this order. Omit to export every frame (canvas order).",
 				},
+				design: DESIGN_PARAMETER,
 			},
 			required: ["format"],
 			additionalProperties: false,
@@ -99,17 +126,18 @@ export function registerExportTool(ctx: PluginContext, options: ExportToolOption
 			if (format !== "pdf" && format !== "images") {
 				return { ok: false, error: 'Pass `format`: "pdf" or "images".' };
 			}
-			const controller = getCanvasController();
-			if (!controller) {
-				ctx.ui.openActivityTab(CANVAS_TAB_ID, { width: "max", cwd: session.cwd });
-				return {
-					ok: false,
-					retryable: true,
-					error:
-						"The design canvas is not open (it was just requested to open). Wait a moment and retry, or ask the user to open the Design tab.",
-				};
+			let target: DesignTarget;
+			try {
+				target = await resolveDesignTarget(ctx, host.fs, session, trigger.input.design);
+			} catch (error) {
+				return { ok: false, error: error instanceof Error ? error.message : String(error) };
 			}
-			const { manifest, name } = controller.session;
+			// 画布没开着这份设计时只能离屏渲染；旧宿主没有离屏能力就说清楚。
+			if (!target.live && !offscreenRasterSupported()) {
+				return { ok: false, error: HEADLESS_CAPTURE_UNSUPPORTED };
+			}
+			const live = target.live;
+			const { manifest, name } = target.session;
 			const byId = new Map(manifest.frames.map((frame) => [frame.id, frame]));
 			let selected = [...manifest.frames].sort(byCanvasOrder);
 			if (requested && requested.length > 0) {
@@ -132,22 +160,31 @@ export function registerExportTool(ctx: PluginContext, options: ExportToolOption
 			let current: string | null = null;
 			let bundle: MaterialBundle | null;
 			try {
-				bundle = await renderMaterials({
-					designName: name,
-					frames: selected.map((frame): MaterialFrame => ({ id: frame.id, title: frame.title || frame.id })),
-					kind: format,
-					capture: (frame, imageFormat) => {
-						current = frame.id;
-						const entry = byId.get(frame.id);
-						if (!entry) throw new Error(`frame not on canvas: ${frame.id}`);
-						return captureMaterial(
-							{ port: controller.port, frame: entry, captureInCanvas: (frameId) => controller.captureFrame(frameId) },
-							imageFormat,
-						);
-					},
-				});
+				bundle = await withDesignPort(ctx, target, (port) =>
+					renderMaterials({
+						designName: name,
+						frames: selected.map((frame): MaterialFrame => ({ id: frame.id, title: frame.title || frame.id })),
+						kind: format,
+						capture: (frame, imageFormat) => {
+							current = frame.id;
+							const entry = byId.get(frame.id);
+							if (!entry) throw new Error(`frame not on canvas: ${frame.id}`);
+							return captureMaterial(
+								{
+									port,
+									frame: entry,
+									// 画布内截图只是旧宿主的退路，没有画布时上面已经拦下。
+									captureInCanvas: (frameId) =>
+										live ? live.captureFrame(frameId) : Promise.reject(new Error(HEADLESS_CAPTURE_UNSUPPORTED)),
+									frameError: (frameId) => frameErrorOf(target, frameId),
+								},
+								imageFormat,
+							);
+						},
+					}),
+				);
 			} catch (error) {
-				const reason = error instanceof Error ? error.message : String(error);
+				const reason = describeCaptureFailure(error);
 				return {
 					ok: false,
 					retryable: true,

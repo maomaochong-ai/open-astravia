@@ -2,8 +2,12 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 func writeExecutable(t *testing.T, root string, version string) string {
@@ -126,5 +130,63 @@ func TestReadPointerRejectsNegativeAttempts(t *testing.T) {
 
 	if _, err := readPointer(path); err == nil {
 		t.Fatal("expected negative attempts to be rejected")
+	}
+}
+
+
+func exitCommand(t *testing.T, code string) *exec.Cmd {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return exec.Command("cmd", "/c", "exit "+code)
+	}
+	return exec.Command("sh", "-c", "exit "+code)
+}
+
+func TestWatchStartupReportsEarlyNonZeroExit(t *testing.T) {
+	result, err := watchStartup(exitCommand(t, "3"), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.exitedEarly || result.exitCode != 3 {
+		t.Fatalf("expected early exit with code 3, got %+v", result)
+	}
+}
+
+func TestWatchStartupTreatsCleanExitAsEarlyZero(t *testing.T) {
+	result, err := watchStartup(exitCommand(t, "0"), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.exitedEarly || result.exitCode != 0 {
+		t.Fatalf("expected early clean exit, got %+v", result)
+	}
+}
+
+func TestWatchStartupStopsWatchingAfterWindow(t *testing.T) {
+	command := exec.Command("sleep", "5")
+	if runtime.GOOS == "windows" {
+		command = exec.Command("ping", "-n", "6", "127.0.0.1")
+	}
+	result, err := watchStartup(command, 100*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer command.Process.Kill()
+	if result.exitedEarly {
+		t.Fatalf("expected the app to still be running, got %+v", result)
+	}
+}
+
+func TestLaunchFailureMessageFollowsLanguage(t *testing.T) {
+	dir := filepath.Join("C:", "Users", "me", ".astravia", "desktop-app")
+	chinese := launchFailureMessage(true, -2147483645, dir)
+	english := launchFailureMessage(false, -2147483645, dir)
+	for _, message := range []string{chinese, english} {
+		if !strings.Contains(message, "0x80000003") || !strings.Contains(message, dir) {
+			t.Fatalf("message must carry the exit code and folder: %q", message)
+		}
+	}
+	if !strings.Contains(chinese, "没能启动") || !strings.Contains(english, "could not start") {
+		t.Fatalf("wrong language: %q / %q", chinese, english)
 	}
 }

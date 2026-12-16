@@ -18,8 +18,8 @@ const ctx = {
 	fs: { readBinaryFile, writeFile, delete: remove },
 } as unknown as PluginContext;
 
-const DESIGN = "/w/a.astravia-design";
-const PACK = "/w/a.astravia-design/.history-pack.zip";
+const DESIGN = "/w/a.astd";
+const PACK = "/w/a.astd/.history-pack.zip";
 
 beforeEach(() => {
 	runHistoryCommand.mockReset();

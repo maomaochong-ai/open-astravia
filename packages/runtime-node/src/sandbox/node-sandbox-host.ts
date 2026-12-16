@@ -68,8 +68,12 @@ function createPlatformCommandOperations(
 	platform: NodeSandboxPlatform,
 	options: NodeSandboxHostOptions,
 ): ForegroundCommandOperations {
-	if (platform === "win32") return createWindowsSandboxCommandOperations(options.windowsSandboxHostPath);
 	const resolveShell = options.resolveShell;
+	// Windows 的沙盒宿主同样接受注入的 shell：用户选了 Git Bash 时，沙盒不该悄悄换回
+	// PowerShell（那会让「沙盒里能跑」和「沙盒外能跑」用两种命令语言）。
+	if (platform === "win32") {
+		return createWindowsSandboxCommandOperations(options.windowsSandboxHostPath, resolveShell);
+	}
 	if (!resolveShell) throw new Error(`${platform} sandbox requires an injected shell resolver`);
 	if (platform === "linux") {
 		return createLinuxBubblewrapCommandOperations({

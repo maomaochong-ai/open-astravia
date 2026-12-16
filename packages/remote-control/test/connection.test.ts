@@ -113,6 +113,40 @@ describe("RemoteConnection over a direct link (LAN)", () => {
 		expect(wire.filter((type) => type !== "hello").every((type) => type === "sealed")).toBe(true);
 	});
 
+	it("dates the peer's last activity and reports how the transport under it closed", async () => {
+		const { mobileTransport, desktopTransport } = directPair();
+		let clock = 1_000;
+		const now = () => clock;
+		const mobileIdentity = generateIdentityKeyPair();
+		const desktopIdentity = generateIdentityKeyPair();
+		const phone = mobile(mobileTransport, {
+			now,
+			identity: mobileIdentity,
+			expectedPeerIdentityKey: desktopIdentity.publicKey,
+		});
+		const host = desktop(desktopTransport, {
+			now,
+			identity: desktopIdentity,
+			expectedPeerIdentityKey: mobileIdentity.publicKey,
+		});
+		host.onEvent((event) => {
+			if (event.type === "remote-request") void host.respond(event.request.requestId, { success: true });
+		});
+		await host.connect();
+		await phone.connect();
+		await settle();
+		expect(host.lastPeerActivityAt()).toBe(1_000);
+
+		clock = 5_000;
+		await phone.request("session.list");
+		expect(host.lastPeerActivityAt()).toBe(5_000);
+
+		const events = collect(host);
+		desktopTransport.forceDisconnect("Connection replaced", 4001);
+		expect(events).toContainEqual({ type: "transport-closed", reason: "Connection replaced", code: 4001 });
+		expect(host.getSnapshot().state).toBe("reconnecting");
+	});
+
 	it("rejects a peer whose identity does not match the pinned key", async () => {
 		const { mobileTransport, desktopTransport } = directPair();
 		const phone = mobile(mobileTransport);

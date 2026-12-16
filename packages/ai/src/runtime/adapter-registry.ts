@@ -126,6 +126,7 @@ export class AdapterRegistry {
 			adapter: {
 				api: effectiveAdapter.api,
 				...(effectiveAdapter.capabilities ? { capabilities: effectiveAdapter.capabilities } : {}),
+				...(effectiveAdapter.honorsGatewayUrl ? { honorsGatewayUrl: true } : {}),
 				stream: wrapAdapterStream(effectiveAdapter.api, effectiveAdapter.stream),
 				...(effectiveAdapter.streamSimple
 					? { streamSimple: wrapAdapterSimpleStream(effectiveAdapter.api, effectiveAdapter.streamSimple) }

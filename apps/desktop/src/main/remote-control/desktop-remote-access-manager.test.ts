@@ -35,7 +35,11 @@ function key(ref: CredentialRef): string {
 
 function harness(
 	initial?: DesktopConfig["remoteControl"],
-	options: { hubGraceMs?: number; probeRelay?: (url: string) => Promise<RemoteRelayProbeResult> } = {},
+	options: {
+		hubGraceMs?: number;
+		probeRelay?: (url: string) => Promise<RemoteRelayProbeResult>;
+		legacyRelayBaseUrls?: readonly string[];
+	} = {},
 ) {
 	let config: DesktopConfig = {
 		projects: [],
@@ -67,7 +71,13 @@ function harness(
 		defaultRelayBaseUrl: "wss://relay.example",
 	});
 	const lanServers: Array<{ options: DesktopRemoteLanServerOptions; started: boolean; stopped: boolean }> = [];
-	const relayLinks: Array<{ options: DesktopRemoteRelayLinkOptions; started: boolean; stopped: boolean }> = [];
+	const network: { watching: boolean; change?: () => void } = { watching: false };
+	const relayLinks: Array<{
+		options: DesktopRemoteRelayLinkOptions;
+		started: boolean;
+		stopped: boolean;
+		reconnects: number;
+	}> = [];
 	const notifications: string[] = [];
 	const mirrors: Array<{ started: boolean; stopped: boolean }> = [];
 	const desktopHosts: Array<{
@@ -161,7 +171,7 @@ function harness(
 			};
 		},
 		createRelayLink: (options) => {
-			const entry = { options, started: false, stopped: false };
+			const entry = { options, started: false, stopped: false, reconnects: 0 };
 			relayLinks.push(entry);
 			return {
 				start: () => {
@@ -169,6 +179,9 @@ function harness(
 				},
 				stop: async () => {
 					entry.stopped = true;
+				},
+				reconnectNow: () => {
+					entry.reconnects += 1;
 				},
 			};
 		},
@@ -186,9 +199,18 @@ function harness(
 		inviteTtlMs: 60_000,
 		hubGraceMs: options.hubGraceMs ?? 5,
 		probeRelay: options.probeRelay,
+		legacyRelayBaseUrls: options.legacyRelayBaseUrls,
+		watchNetwork: (onChange) => {
+			network.watching = true;
+			network.change = onChange;
+			return () => {
+				network.watching = false;
+			};
+		},
 	});
 	return {
 		manager,
+		network,
 		store,
 		vault,
 		lanServers,
@@ -641,6 +663,79 @@ describe("DesktopRemoteAccessManager", () => {
 		expect(manager.getState().lanPort).toBeUndefined();
 	});
 
+	it("waits on the old default relay for a phone until it has been told the new one", async () => {
+		const pairingId = "b".repeat(24);
+		const phoneIdentity = generateIdentityKeyPair();
+		const device = {
+			id: pairingId,
+			name: "iPhone",
+			mobileSecretHash: "h",
+			mobileIdentityKey: toBase64Url(phoneIdentity.publicKey),
+			createdAt: 1,
+		};
+		const legacy = { legacyRelayBaseUrls: ["wss://old-relay.example"] };
+		const { manager, relayLinks, store, readConfig } = harness({ cloudEnabled: true, devices: [device] }, legacy);
+		store.putRelaySecret(pairingId, "relay-secret");
+		await manager.restore();
+		expect(relayLinks.map((link) => link.options.relayBaseUrl).sort()).toEqual([
+			"wss://old-relay.example",
+			"wss://relay.example",
+		]);
+
+		// The phone still on the old relay connects there and is told where the desktop is now.
+		const old = relayLinks.find((link) => link.options.relayBaseUrl === "wss://old-relay.example")!.options;
+		const phoneTransport = new FakeTransport();
+		const desktopTransport = new FakeTransport();
+		phoneTransport.connectPeer(desktopTransport);
+		const connection = new RemoteConnection(desktopTransport, {
+			role: "desktop",
+			handshake: "accept",
+			deviceId: "desktop",
+			deviceName: "MacBook",
+			identity: old.identity,
+			capabilities: { chat: true, sessionRead: true, screen: true },
+			journal: old.journal,
+			expectedPeerIdentityKey: phoneIdentity.publicKey,
+			onHello: () => ({ kind: "approve" }),
+		});
+		const phone = new RemoteConnection(phoneTransport, {
+			role: "mobile",
+			deviceId: "phone",
+			deviceName: "iPhone",
+			identity: phoneIdentity,
+			capabilities: { chat: true, sessionRead: true, screen: true },
+			expectedPeerIdentityKey: old.identity.publicKey,
+		});
+		const told: unknown[] = [];
+		phone.onEvent((event) => {
+			if (event.type === "remote-event" && event.event.name === "device.status")
+				told.push((event.event.payload as { relayBaseUrl?: string }).relayBaseUrl);
+		});
+		old.onConnection(connection);
+		await connection.connect();
+		await phone.connect();
+		await vi.waitFor(() => expect(told).toEqual(["wss://relay.example"]));
+		await vi.waitFor(() =>
+			expect(readConfig().remoteControl?.devices[0]?.relayAnnounced).toBe("wss://relay.example"),
+		);
+		await phone.close();
+		await manager.shutdown();
+
+		// Next launch: only the current relay.
+		const next = harness(readConfig().remoteControl, legacy);
+		next.store.putRelaySecret(pairingId, "relay-secret");
+		await next.manager.restore();
+		expect(next.relayLinks.map((link) => link.options.relayBaseUrl)).toEqual(["wss://relay.example"]);
+		await next.manager.shutdown();
+
+		// A desktop on its own relay never waits on the old default one.
+		const custom = harness({ cloudEnabled: true, relayBaseUrl: "wss://mine.example", devices: [device] }, legacy);
+		custom.store.putRelaySecret(pairingId, "relay-secret");
+		await custom.manager.restore();
+		expect(custom.relayLinks.map((link) => link.options.relayBaseUrl)).toEqual(["wss://mine.example"]);
+		await custom.manager.shutdown();
+	});
+
 	it("turning cloud access off stops relay links and drops the relay from new invites", async () => {
 		const { manager, relayLinks } = harness();
 		await manager.createInvite();
@@ -651,6 +746,34 @@ describe("DesktopRemoteAccessManager", () => {
 		expect(parsePairingUri(state.invite?.inviteUri ?? "").relayBaseUrl).toBeUndefined();
 		await manager.setCloudEnabled(true);
 		expect(relayLinks).toHaveLength(2);
+	});
+
+	it("says another Astravia is taking the relay, and reopens relay links on request", async () => {
+		const { manager, relayLinks } = harness();
+		await manager.createInvite();
+		expect(manager.getState().relayConflict).toBeUndefined();
+
+		relayLinks[0]?.options.onReplaced?.();
+		expect(manager.getState().relayConflict).toBe(true);
+
+		manager.reconnectRelays();
+		expect(relayLinks[0]?.reconnects).toBe(1);
+		await manager.shutdown();
+		expect(manager.getState().relayConflict).toBeUndefined();
+	});
+
+	it("watches the network only while a phone is paired, and reopens relay links when it changes", async () => {
+		const { manager, network, relayLinks } = harness({ cloudEnabled: true, devices: [] });
+		await manager.restore();
+		expect(network.watching).toBe(false);
+
+		await manager.createInvite();
+		expect(network.watching).toBe(true);
+		network.change?.();
+		expect(relayLinks[0]?.reconnects).toBe(1);
+
+		await manager.shutdown();
+		expect(network.watching).toBe(false);
 	});
 
 	it("surfaces manual pairing requests with their code and resolves them from the settings page", async () => {

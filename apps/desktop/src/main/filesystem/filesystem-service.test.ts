@@ -244,19 +244,37 @@ describe("editable text files", () => {
 		const snapshot = await readEditableTextFile(filePath);
 		expect(snapshot).toMatchObject({
 			content: "one\r\ntwo\r\n",
-			hasBom: true,
+			encoding: "utf8-bom",
 			lineEnding: "crlf",
 		});
 
 		const result = await saveEditableTextFile(filePath, "one\r\ntwo updated\r\n", {
 			expectedRevision: snapshot.revision,
-			hasBom: snapshot.hasBom,
+			encoding: snapshot.encoding,
 		});
 
 		expect(result.status).toBe("saved");
 		const written = await readFile(filePath);
 		expect(written.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
 		expect(written.subarray(3).toString("utf8")).toBe("one\r\ntwo updated\r\n");
+	});
+
+	it("saves a UTF-16 file back as UTF-16 instead of silently converting it to UTF-8", async () => {
+		const filePath = join(projectRoot, "dev.log");
+		await writeFile(filePath, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("start\r\n", "utf16le")]));
+
+		const snapshot = await readEditableTextFile(filePath);
+		expect(snapshot).toMatchObject({ content: "start\r\n", encoding: "utf16le" });
+
+		const result = await saveEditableTextFile(filePath, "start\r\ndone\r\n", {
+			expectedRevision: snapshot.revision,
+			encoding: snapshot.encoding,
+		});
+
+		expect(result.status).toBe("saved");
+		const written = await readFile(filePath);
+		expect(written.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xfe]));
+		expect(written.subarray(2).toString("utf16le")).toBe("start\r\ndone\r\n");
 	});
 
 	it("does not overwrite a file changed after it was read", async () => {
@@ -288,11 +306,12 @@ describe("editable text files", () => {
 		expect(await readFile(filePath, "utf8")).toBe("editor change");
 	});
 
-	it("rejects invalid UTF-8", async () => {
+	it("rejects encodings it cannot represent instead of decoding them into mojibake", async () => {
 		const filePath = join(projectRoot, "binary.txt");
-		await writeFile(filePath, Buffer.from([0xff, 0xfe, 0x00, 0x00]));
+		// UTF-32LE 的 BOM 以 UTF-16LE 开头，必须识别为不支持，而不是半截当 UTF-16 解。
+		await writeFile(filePath, Buffer.from([0xff, 0xfe, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00]));
 
-		await expect(readEditableTextFile(filePath)).rejects.toThrow(FS_EDITABLE_TEXT_ERROR.NOT_UTF8);
+		await expect(readEditableTextFile(filePath)).rejects.toThrow(FS_EDITABLE_TEXT_ERROR.UNSUPPORTED_ENCODING);
 	});
 });
 
@@ -331,11 +350,25 @@ describe("text preview fallback", () => {
 
 	it("classifies invalid UTF-8 as binary instead of returning replacement characters", async () => {
 		const filePath = join(projectRoot, "payload.custom");
-		await writeFile(filePath, Buffer.from([0xff, 0xfe, 0x00, 0x61]));
+		// 注意不能拿 [0xff, 0xfe, 0x00, 0x61] 当样本：那是合法的 UTF-16LE（“愀”），
+		// 现在会被当成文本正确解码。要测的是「既不是 UTF-8、也没有可识别 BOM」的字节。
+		await writeFile(filePath, Buffer.from([0x41, 0xff, 0xfe, 0x00, 0x61]));
 
 		await expect(readTextPreviewFile(filePath)).resolves.toEqual({
 			status: "binary",
-			size: 4,
+			size: 5,
+		});
+	});
+
+	it("reads a UTF-16LE log written by Windows PowerShell as text", async () => {
+		const filePath = join(projectRoot, "desktop-dev.log");
+		const text = "bun.exe : 启动失败\r\n  at main.ts:1:1\r\n";
+		await writeFile(filePath, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
+
+		await expect(readTextPreviewFile(filePath)).resolves.toEqual({
+			status: "text",
+			content: text,
+			size: 2 + Buffer.byteLength(text, "utf16le"),
 		});
 	});
 

@@ -46,3 +46,29 @@ describe("在输入框中引用 MCP", () => {
 		await waitFor(() => expect(result.current.inputMcpReferencesEnabled).toBe(true));
 	});
 });
+
+describe("按需加载工具", () => {
+	it("缺省开启；关掉后把 experimental.deferredTools 写进配置", async () => {
+		const { saved } = installVetta({});
+		const { result } = renderHook(() => useAgentSettingsModel());
+		await waitFor(() => expect(result.current.labels.deferredTools).toBeTruthy());
+		expect(result.current.deferredToolsEnabled).toBe(true);
+
+		act(() => result.current.actions.toggleDeferredTools(false));
+
+		expect(result.current.deferredToolsEnabled).toBe(false);
+		expect(saved).toEqual({ experimental: { deferredTools: false } });
+	});
+
+	it("读出已保存的关闭状态（只认 false，缺省与 true 都算开）", async () => {
+		installVetta({ experimental: { deferredTools: false } });
+		const { result, unmount } = renderHook(() => useAgentSettingsModel());
+		await waitFor(() => expect(result.current.deferredToolsEnabled).toBe(false));
+		unmount();
+
+		installVetta({ experimental: { agentSkills: true } });
+		const second = renderHook(() => useAgentSettingsModel());
+		await waitFor(() => expect(second.result.current.labels.deferredTools).toBeTruthy());
+		expect(second.result.current.deferredToolsEnabled).toBe(true);
+	});
+});

@@ -20,8 +20,13 @@ public struct ChannelManagerOptions {
 	public var lanProbeIntervalMs: Double = 20_000
 	/// How long to wait before opening a new standby behind P2P after the last one dropped.
 	public var standbyRetryMs: Double = 5_000
-	public var keepaliveIntervalMs: Double = 25_000
+	/// The relay and the desktop answer each ping, so a link that hears nothing for
+	/// `silenceTimeoutMs` is dead even though its socket still looks open.
+	public var keepaliveIntervalMs: Double = 10_000
+	public var silenceTimeoutMs: Double = 20_000
 	public var requestTimeoutMs: Double = 30_000
+	/// How long a liveness probe waits: the desktop answers it from memory.
+	public var probeTimeoutMs: Double = 5_000
 	public var maxBackoffMs: Double = 30_000
 	/// In the foreground, how often the round trip is measured: often enough that the figure
 	/// is current whenever someone looks, for a request of under a kilobyte.
@@ -58,6 +63,9 @@ public final class ChannelManager {
 		/// A latency probe is waiting on this connection; its answer no longer matters once
 		/// the candidate is replaced.
 		var probing = false
+		/// A new link is being opened to take over from this one; the relay closes this one
+		/// as soon as the new relay socket arrives, and that close must not drop the link.
+		var replacing = false
 		init(channel: LinkChannel, connection: RemoteConnection) {
 			self.channel = channel
 			self.connection = connection
@@ -97,6 +105,8 @@ public final class ChannelManager {
 	private var standbyTimer: Task<Void, Never>?
 	private var rttTimer: Task<Void, Never>?
 	private var rttWindow = RttWindow()
+	/// Latency probes in a row that got no answer.
+	private var missedProbes = 0
 	private var backoffMs: Double = 1_000
 	private var reconnectAttempt = 0
 
@@ -130,6 +140,8 @@ public final class ChannelManager {
 		clearReconnect()
 		backoffMs = 1_000
 		if snapshot.status == .online {
+			// The link may have died while the app was suspended without the socket knowing.
+			Task { await sampleRtt(verify: true) }
 			if active?.channel == .relay { Task { await probeLan() } }
 			if active?.channel != .p2p {
 				p2pFailures = 0
@@ -168,16 +180,21 @@ public final class ChannelManager {
 
 	private func switchOver(from previous: Candidate) async {
 		let current = generation
+		previous.replacing = true
+		defer { previous.replacing = false }
 		var found = await raceLan(current)
 		if found == nil, current == generation { found = await connectRelay(current) }
-		guard let found else { return }
 		guard current == generation, running, active === previous else {
-			found.dispose()
-			found.connection.close()
+			found?.dispose()
+			found?.connection.close()
 			return
 		}
-		adopt(found)
-		if found.channel == .relay { scheduleProbe() }
+		if let found {
+			adopt(found)
+			if found.channel == .relay { scheduleProbe() }
+		} else if previous.connection.state != .online {
+			dropActive(previous, reason: previous.connection.snapshot.lastErrorCode?.rawValue ?? previous.connection.state.rawValue)
+		}
 	}
 
 	/// In the background the P2P link closes at once, so the desktop stops its capture and
@@ -285,6 +302,8 @@ public final class ChannelManager {
 				self.publish(next)
 			case let .state(state):
 				if state == .reconnecting || state == .failed || state == .closed {
+					// `switchOver` settles a link it is replacing once the new one is up.
+					if candidate.replacing { return }
 					self.dropActive(candidate, reason: candidate.connection.snapshot.lastErrorCode?.rawValue ?? state.rawValue)
 				} else if state == .online, self.snapshot.status != .online {
 					var next = self.snapshot
@@ -486,7 +505,8 @@ public final class ChannelManager {
 	private func buildConnection(_ channel: LinkChannel, url: String) -> Candidate {
 		buildConnection(channel, transport: options.createTransport(url, TransportOptions(
 			pairingSecret: options.desktop.mobileSecret,
-			keepaliveIntervalMs: options.keepaliveIntervalMs
+			keepaliveIntervalMs: options.keepaliveIntervalMs,
+			silenceTimeoutMs: options.silenceTimeoutMs
 		)))
 	}
 
@@ -673,6 +693,7 @@ public final class ChannelManager {
 	private func startRttSampling() {
 		stopRttSampling()
 		rttWindow.clear()
+		missedProbes = 0
 		rttTimer = Task { [weak self] in
 			while !Task.isCancelled {
 				guard let interval = self?.options.rttSampleIntervalMs else { return }
@@ -684,14 +705,28 @@ public final class ChannelManager {
 	}
 
 	/// One `diagnostics.snapshot`, which the desktop answers from memory, so its round trip
-	/// is the link's own.
-	private func sampleRtt() async {
-		guard let active, snapshot.isUsable, foreground else { return }
+	/// is the link's own. Its answer also proves the link alive: a socket that died while the
+	/// app was suspended, or on a network the phone left, still looks open until its silence
+	/// timeout. Two samples in a row without an answer drop the link, and so does one
+	/// `verify` probe (back in the foreground, a network change). Only timeouts count: a
+	/// desktop the relay reports offline is not answering, and a new link would not help.
+	private func sampleRtt(verify: Bool = false) async {
+		guard let active, snapshot.isUsable, verify || foreground else { return }
 		let startedAt = options.now()
 		active.probing = true
 		defer { active.probing = false }
-		guard (try? await active.connection.request(.diagnosticsSnapshot)) != nil,
-		      !Task.isCancelled, self.active === active else { return }
+		do {
+			_ = try await active.connection.request(.diagnosticsSnapshot, timeoutMs: options.probeTimeoutMs)
+		} catch let error as RemoteRequestError where error.code == .requestTimeout {
+			guard self.active === active, snapshot.peerOnline else { return }
+			missedProbes += 1
+			if verify || missedProbes >= 2 { dropActive(active, reason: "unresponsive") }
+			return
+		} catch {
+			return
+		}
+		guard !Task.isCancelled, self.active === active else { return }
+		missedProbes = 0
 		var next = snapshot
 		next.rttMs = rttWindow.add(max(0, options.now() - startedAt))
 		publish(next)

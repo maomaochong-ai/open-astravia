@@ -8,6 +8,7 @@
         "preset-agent",
         "astravia-ui-design",
         "image-gen",
+        "video-gen",
         "media-viewer",
         "office-viewer",
         "svg-viewer",
@@ -18,7 +19,8 @@
         "comfyui-media-provider",
         "content-creation",
         "browser",
-        "open-in-app"
+        "open-in-app",
+        "prompt-optimize"
       ]
     },
     "production": {
@@ -27,6 +29,7 @@
         "preset-agent",
         "astravia-ui-design",
         "image-gen",
+        "video-gen",
         "media-viewer",
         "office-viewer",
         "svg-viewer",
@@ -37,7 +40,8 @@
         "comfyui-media-provider",
         "content-creation",
         "browser",
-        "open-in-app"
+        "open-in-app",
+        "prompt-optimize"
       ]
     }
   }

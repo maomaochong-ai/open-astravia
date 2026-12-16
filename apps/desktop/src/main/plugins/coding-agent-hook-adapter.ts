@@ -115,6 +115,12 @@ async function dispatchBinding(
 		const message = error instanceof Error ? error.message : String(error);
 		return {
 			...emptyHookDispatchOutcome(),
+			...(binding.required
+				? {
+						shouldBlock: true,
+						blockReason: `Required check "${binding.pluginId}/${binding.id}" did not complete, so the tool was not run: ${message}`,
+					}
+				: {}),
 			runs: [failedRun(binding, event.eventName, startedAtMs, message)],
 		};
 	}

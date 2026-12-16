@@ -1,5 +1,6 @@
-import { clipboard, ipcMain, nativeImage } from "electron";
+import { ipcMain } from "electron";
 import type { UserMessageClipboardWriteRequest } from "../../shared/clipboard.js";
+import { writeClipboardImage } from "../clipboard/image-clipboard.js";
 import { pasteUserMessageClipboard, writeUserMessageClipboard } from "../clipboard/user-message-clipboard.js";
 
 function isUserMessageClipboardWriteRequest(value: unknown): value is UserMessageClipboardWriteRequest {
@@ -28,12 +29,8 @@ function isUserMessageClipboardWriteRequest(value: unknown): value is UserMessag
  */
 export function registerClipboardIpc(): () => void {
 	ipcMain.handle("astravia:clipboard:write-image", async (_event, dataUrl: unknown): Promise<void> => {
-		if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
-			throw new Error("Invalid image data URL");
-		}
-		const image = nativeImage.createFromDataURL(dataUrl);
-		if (image.isEmpty()) throw new Error("Image data URL decoded to an empty image");
-		clipboard.writeImage(image);
+		if (typeof dataUrl !== "string") throw new Error("Invalid image data URL");
+		writeClipboardImage(dataUrl);
 	});
 	ipcMain.handle("astravia:clipboard:write-user-message", async (_event, request: unknown): Promise<void> => {
 		if (!isUserMessageClipboardWriteRequest(request)) {

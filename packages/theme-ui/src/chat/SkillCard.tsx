@@ -31,10 +31,10 @@ export const SkillCard = forwardRef<HTMLButtonElement, SkillCardProps>(function 
 			type="button"
 			whileTap={{ scale: 0.96 }}
 			className={cn(
-				"relative shrink-0 overflow-visible whitespace-nowrap rounded-full border text-[11px] font-medium transition-colors",
+				"relative shrink-0 overflow-visible whitespace-nowrap rounded-lg text-[11px] font-medium transition-colors",
 				active
-					? "border-primary/50 bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] text-primary"
-					: "border-border/60 bg-card text-muted-foreground hover:border-primary/30 hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--card))] hover:text-primary",
+					? "bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] text-primary"
+					: "bg-card text-muted-foreground hover:bg-[color-mix(in_srgb,var(--primary)_8%,var(--card))] hover:text-primary",
 				surface?.rootClassName,
 				className,
 			)}

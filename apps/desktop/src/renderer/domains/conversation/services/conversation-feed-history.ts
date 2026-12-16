@@ -3,6 +3,7 @@ import {
 	type ContentBlock,
 	conversationItemRenderKey,
 	type ErrorBlock,
+	settlePendingToolCalls,
 } from "@shared/conversation";
 import type { ChatConversationItem, ConversationFeedState } from "@shared/store/atoms";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
@@ -20,12 +21,17 @@ export function mergeHistorySnapshot(
 	revision: number,
 ): ConversationFeedState {
 	if (revision < state.historyRevision) return state;
+	// 一份投影里出现重复 id（历史重建的边界情况）会在列表里渲染两行同一个条目：按 id 收一次。
+	const durableItems = dedupeById(incoming);
 	const currentById = new Map<string, ChatConversationItem>(state.items.map((item) => [item.id, item]));
 	for (const user of state.queuedUsers) if (!currentById.has(user.id)) currentById.set(user.id, user);
-	const incomingIds = new Set(incoming.map((item) => item.id));
-	const merged = incoming.map((durable) => {
+	const incomingIds = new Set(durableItems.map((item) => item.id));
+	const merged = durableItems.map((durable) => {
 		const current = currentById.get(durable.id);
-		return current ? mergeDurableItem(current, durable, state.activeTurnId) : durable;
+		if (!current) return durable;
+		// A reply waiting for an automatic retry stays in progress; history only holds the failed attempt.
+		if (current.id === state.awaitingRetry?.id) return current;
+		return mergeDurableItem(current, durable, state.activeTurnId);
 	});
 
 	const localsAfter = new Map<string | null, ChatConversationItem[]>();
@@ -72,16 +78,20 @@ export function mergeAppendedHistory(
 ): ConversationFeedState {
 	if (revision < state.historyRevision) return state;
 	if (incoming.length === 0) return { ...state, historyRevision: revision };
-	const byId = new Map(incoming.map((item) => [item.id, item]));
+	// 增量回包里重复的条目（游标重算、两次推送交错）只收一次，否则同一行会出现两遍。
+	const unique = dedupeById(incoming);
+	const byId = new Map(unique.map((item) => [item.id, item]));
 	const seen = new Set<string>();
 	const merged = state.items.map((item) => {
 		const durable = byId.get(item.id);
 		if (!durable) return item;
 		seen.add(item.id);
+		// 等待自动重试的回复保持进行中：增量里只有失败那一次，合进来会把它改回失败。
+		if (item.id === state.awaitingRetry?.id) return item;
 		return mergeDurableItem(item, durable, state.activeTurnId);
 	});
 	// 新条目保持 incoming 的相对顺序，追加到最后一条持久条目之后。
-	const appended = incoming.filter((item) => !seen.has(item.id));
+	const appended = unique.filter((item) => !seen.has(item.id));
 	let insertAt = merged.length;
 	for (let index = merged.length - 1; index >= 0; index -= 1) {
 		const item = merged[index];
@@ -93,7 +103,7 @@ export function mergeAppendedHistory(
 	}
 	const items = appended.length > 0 ? [...merged.slice(0, insertAt), ...appended, ...merged.slice(insertAt)] : merged;
 	const durableIds = new Set(state.durableIds);
-	for (const item of incoming) durableIds.add(item.id);
+	for (const item of unique) durableIds.add(item.id);
 	return {
 		...state,
 		items: sameItems(items, state.items) ? state.items : items,
@@ -146,9 +156,22 @@ function mergeDurableItem(
 function mergeAgentItem(current: AgentItem, durable: AgentItem, running: boolean): AgentItem {
 	const liveContentCount = current.blocks.filter((block) => block.type !== "error").length;
 	if (running || durable.blocks.length < liveContentCount) {
+		const terminal = !running && (current.endedAt !== undefined || current.phase !== "streaming");
+		const terminalStatus: "success" | "error" | "cancelled" | undefined = terminal
+			? current.phase === "aborted" ||
+				(current.phase !== "completed" && current.phase !== "failed" && durable.phase === "aborted")
+				? "cancelled"
+				: current.phase === "failed" || (current.phase !== "completed" && durable.phase === "failed")
+					? "error"
+					: "success"
+			: undefined;
+		const liveBlocks =
+			terminalStatus && current.blocks.some((block) => block.type === "tool_call" && block.status === "pending")
+				? settlePendingToolCalls(current, terminalStatus).blocks
+				: current.blocks;
 		return {
 			...current,
-			blocks: withDurableCompactionSummaries(current.blocks, durable.blocks),
+			blocks: withDurableCompactionSummaries(liveBlocks, durable.blocks),
 			entryId: durable.entryId ?? current.entryId,
 			usages: current.usages ?? durable.usages,
 			startedAt: current.startedAt ?? durable.startedAt,
@@ -219,6 +242,18 @@ export function withStableRenderKey<T extends ChatConversationItem>(previous: Ch
 
 function sameItems(left: readonly ChatConversationItem[], right: readonly ChatConversationItem[]): boolean {
 	return left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+/** 投影可能把同一条目带多次：保留首次出现，后续同 id 的重复在列表里只会重复渲染。 */
+function dedupeById(items: readonly ChatConversationItem[]): ChatConversationItem[] {
+	const seen = new Set<string>();
+	const unique: ChatConversationItem[] = [];
+	for (const item of items) {
+		if (seen.has(item.id)) continue;
+		seen.add(item.id);
+		unique.push(item);
+	}
+	return unique.length === items.length ? (items as ChatConversationItem[]) : unique;
 }
 
 /** Structural equality of JSON-like view models; undefined fields count as absent. */

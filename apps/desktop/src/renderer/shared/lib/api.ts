@@ -1,10 +1,14 @@
 import type { SkillPresentation } from "@astravia-org/capability-sdk";
-import type { McpServerConfigData, RefreshOutcome } from "@preload/api";
+import type {
+	CloudBinaryResponse,
+	CloudRequest,
+	CloudRequestMethod,
+	CloudResponse,
+	McpServerConfigData,
+} from "@preload/api";
 import { i18n } from "@shared/i18n";
 
 let cachedBaseUrl: string | undefined;
-const hostFetch = globalThis.fetch.bind(globalThis);
-const HostHeaders = globalThis.Headers;
 
 async function getApiBase(): Promise<string> {
 	if (cachedBaseUrl) return cachedBaseUrl;
@@ -27,108 +31,47 @@ function notifyUnauthorized(): void {
 	}
 }
 
-/**
- * Listeners notified after a successful refresh so renderer atoms update in one place.
- */
-type TokenRefreshedListener = (next: { accessToken: string; refreshToken: string }) => void;
-const tokenRefreshedListeners = new Set<TokenRefreshedListener>();
-
-export function onTokenRefreshed(listener: TokenRefreshedListener): () => void {
-	tokenRefreshedListeners.add(listener);
-	return () => tokenRefreshedListeners.delete(listener);
-}
-
-function notifyTokenRefreshed(next: { accessToken: string; refreshToken: string }): void {
-	for (const listener of tokenRefreshedListeners) {
-		listener(next);
-	}
-}
-
-interface ApiResponse<T> {
-	code: number;
-	message: string;
-	data?: T;
+interface RequestOptions {
+	method?: CloudRequestMethod;
+	body?: unknown;
+	timeoutMs?: number;
 }
 
 /**
- * 单飞：并发 401 只触发一次 refresh。
- * 实现：委托主进程做唯一权威 refresh，避免主/渲染两端同时拿同一个
- * refresh_token 调 /auth/refresh 触发服务端 reuse-detection 的 revoked 错误。
- * 主进程成功后会写 settings.json + 广播 `astravia:auth:token-refreshed`，
- * renderer atom 由顶部的广播订阅 + notifyTokenRefreshed 同步。
+ * 所有 `/api/v1` 请求经主进程代理：凭据只在主进程附带与刷新，
+ * 渲染层只看到业务状态码与响应数据。401 由主进程广播 unauthorized，
+ * 这里仍同步通知本地订阅者以便立即清理状态。
  */
-let refreshInFlight: Promise<RefreshOutcome> | null = null;
-
-export async function tryRefreshAccessToken(): Promise<RefreshOutcome> {
-	if (refreshInFlight) return refreshInFlight;
-	refreshInFlight = (async (): Promise<RefreshOutcome> => {
-		try {
-			return await window.astravia.auth.refreshToken();
-		} catch {
-			// IPC 异常按暂时性处理，不登出。
-			return { status: "transient" };
-		}
-	})();
+async function request<T>(path: string, options?: RequestOptions): Promise<T> {
+	const req: CloudRequest = { path };
+	if (options?.method !== undefined) req.method = options.method;
+	if (options?.body !== undefined) req.body = options.body;
+	if (options?.timeoutMs !== undefined) req.timeoutMs = options.timeoutMs;
+	let res: CloudResponse<T>;
 	try {
-		return await refreshInFlight;
-	} finally {
-		refreshInFlight = null;
+		res = await window.astravia.cloud.request<T>(req);
+	} catch {
+		throw new Error("网络异常，请稍后重试");
 	}
-}
-
-/**
- * 主进程广播 refresh 结果后只通知内存订阅者，不在 renderer 持久化凭据。
- */
-window.astravia?.auth?.onTokenRefreshed?.((next) => {
-	notifyTokenRefreshed(next);
-});
-
-/**
- * 若 options.headers 含 Authorization，则用新 token 替换；否则保持原样。
- */
-function withNewAuth(options: RequestInit | undefined, accessToken: string): RequestInit | undefined {
-	if (!options?.headers) return options;
-	const headers = new HostHeaders(options.headers as HeadersInit);
-	if (headers.has("Authorization")) {
-		headers.set("Authorization", `Bearer ${accessToken}`);
-		return { ...options, headers };
-	}
-	return options;
-}
-
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-	const base = await getApiBase();
-	let res = await hostFetch(base + path, options);
 	if (res.status === 401) {
-		// 不要给 /auth/refresh 自身做 refresh-retry，避免死循环
-		if (path === "/auth/refresh") {
-			notifyUnauthorized();
-			throw new Error("登录已过期，请重新登录");
-		}
-		const outcome = await tryRefreshAccessToken();
-		if (outcome.status === "transient") {
-			// 暂时性失败（网络/超时/5xx）：不登出，抛普通错误让上层重试/提示。
-			throw new Error("网络异常，请稍后重试");
-		}
-		if (outcome.status === "unauthorized") {
-			notifyUnauthorized();
-			throw new Error("登录已过期，请重新登录");
-		}
-		res = await hostFetch(base + path, withNewAuth(options, outcome.accessToken));
-		if (res.status === 401) {
-			notifyUnauthorized();
-			throw new Error("登录已过期，请重新登录");
-		}
+		notifyUnauthorized();
+		throw new Error("登录已过期，请重新登录");
 	}
-	const json = (await res.json()) as ApiResponse<T>;
-	if (json.code !== 0) {
-		throw new Error(json.message);
+	if (res.status === 0) {
+		throw new Error("网络异常，请稍后重试");
 	}
-	return json.data as T;
+	if (!res.ok || res.code !== 0) {
+		throw new Error(res.message);
+	}
+	return res.data as T;
 }
 
-function authHeaders(token: string): HeadersInit {
-	return { Authorization: `Bearer ${token}` };
+async function requestBinary(path: string): Promise<CloudBinaryResponse> {
+	try {
+		return await window.astravia.cloud.requestBinary({ path });
+	} catch {
+		return { ok: false, status: 0, message: "网络异常，请稍后重试" };
+	}
 }
 
 // ─── Server Info ───
@@ -167,53 +110,44 @@ export interface TeamMemberVO {
 	created_at: string;
 }
 
-export async function fetchMyTeams(token: string): Promise<TeamVO[]> {
-	return request<TeamVO[]>("/teams", {
-		headers: authHeaders(token),
-	});
+export async function fetchMyTeams(): Promise<TeamVO[]> {
+	return request<TeamVO[]>("/teams");
 }
 
-export async function createTeam(token: string, name: string): Promise<TeamVO> {
+export async function createTeam(name: string): Promise<TeamVO> {
 	return request<TeamVO>("/teams", {
 		method: "POST",
-		headers: { ...authHeaders(token), "Content-Type": "application/json" },
-		body: JSON.stringify({ name }),
+		body: { name },
 	});
 }
 
-export async function fetchTeamDetail(token: string, teamId: number): Promise<TeamDetailVO> {
-	return request<TeamDetailVO>(`/teams/${teamId}`, {
-		headers: authHeaders(token),
-	});
+export async function fetchTeamDetail(teamId: number): Promise<TeamDetailVO> {
+	return request<TeamDetailVO>(`/teams/${teamId}`);
 }
 
-export async function joinTeam(token: string, inviteCode: string): Promise<TeamVO> {
+export async function joinTeam(inviteCode: string): Promise<TeamVO> {
 	return request<TeamVO>("/teams/join", {
 		method: "POST",
-		headers: { ...authHeaders(token), "Content-Type": "application/json" },
-		body: JSON.stringify({ invite_code: inviteCode }),
+		body: { invite_code: inviteCode },
 	});
 }
 
-export async function leaveTeam(token: string, teamId: number): Promise<void> {
+export async function leaveTeam(teamId: number): Promise<void> {
 	await request<unknown>(`/teams/${teamId}/leave`, {
 		method: "POST",
-		headers: authHeaders(token),
 	});
 }
 
-export async function resetTeamInviteCode(token: string, teamId: number): Promise<string> {
+export async function resetTeamInviteCode(teamId: number): Promise<string> {
 	const data = await request<{ invite_code: string }>(`/teams/${teamId}/reset-invite`, {
 		method: "POST",
-		headers: authHeaders(token),
 	});
 	return data.invite_code;
 }
 
-export async function removeTeamMember(token: string, teamId: number, userId: number): Promise<void> {
+export async function removeTeamMember(teamId: number, userId: number): Promise<void> {
 	await request<unknown>(`/teams/${teamId}/members/${userId}`, {
 		method: "DELETE",
-		headers: authHeaders(token),
 	});
 }
 
@@ -230,21 +164,6 @@ export interface UserInfo {
 	created_at: string;
 }
 
-/** 主动注销 refresh token（登出时调用，失败不阻塞本地清理） */
-export async function logoutOnServer(refreshToken: string | undefined): Promise<void> {
-	if (!refreshToken) return;
-	try {
-		const base = await getApiBase();
-		await hostFetch(`${base}/auth/logout`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ refresh_token: refreshToken }),
-		});
-	} catch {
-		// 网络失败也不阻断本地登出
-	}
-}
-
 export async function fetchOAuthProviders(): Promise<string[]> {
 	return request<string[]>("/oauth/providers");
 }
@@ -254,21 +173,26 @@ export async function fetchOAuthURL(provider: string): Promise<string> {
 	return data.url;
 }
 
-export async function fetchCurrentUser(token: string): Promise<UserInfo> {
+export async function fetchCurrentUser(): Promise<UserInfo> {
+	return request<UserInfo>("/users/me");
+}
+
+export async function updateProfile(data: { nickname?: string; email?: string; avatar?: string }): Promise<UserInfo> {
 	return request<UserInfo>("/users/me", {
-		headers: authHeaders(token),
+		method: "PUT",
+		body: data,
 	});
 }
 
-export async function updateProfile(
-	token: string,
-	data: { nickname?: string; email?: string; avatar?: string },
-): Promise<UserInfo> {
-	return request<UserInfo>("/users/me", {
-		method: "PUT",
-		headers: { ...authHeaders(token), "Content-Type": "application/json" },
-		body: JSON.stringify(data),
-	});
+export interface RedeemCodeResult {
+	readonly redeemed: boolean;
+	readonly granted: { readonly quotaTokens: number; readonly budgetCost: number };
+	readonly orgGrants: { readonly tokens: number; readonly cost: number };
+}
+
+/** 兑换码：为所在组织增加月度额度/预算（ADR-0065）。 */
+export async function redeemCode(code: string): Promise<RedeemCodeResult> {
+	return request<RedeemCodeResult>("/redeem", { method: "POST", body: { code } });
 }
 
 // ─── Usage series (token activity) ───
@@ -286,10 +210,8 @@ export interface UsageSeries {
 	end_time: string;
 }
 
-export async function fetchUsageSeries(token: string, days: 7 | 30 | 90 | 365 = 30): Promise<UsageSeries> {
-	return request<UsageSeries>(`/usage/me/series?days=${days}`, {
-		headers: authHeaders(token),
-	});
+export async function fetchUsageSeries(days: 7 | 30 | 90 | 365 = 30): Promise<UsageSeries> {
+	return request<UsageSeries>(`/usage/me/series?days=${days}`);
 }
 
 // ─── Market Abilities（Skill / MCP / Plugin / Bundle 统一为 Ability） ───
@@ -509,40 +431,29 @@ function normalizeAbility(item: MarketAbility, icon: string | undefined): Market
 }
 
 /**
- * 市场浏览与安装（market / info / download）服务端已开放匿名访问，
- * token 因此可选：有就带上（便于服务端识别调用者），没有也照常返回。
+ * 市场浏览与安装（market / info / download）服务端已开放匿名访问：
+ * 主进程有登录态就自动附带 Authorization（便于服务端识别调用者），没有也照常返回。
  */
-function optionalAuthHeaders(token: string | null | undefined): HeadersInit | undefined {
-	return token ? authHeaders(token) : undefined;
-}
-
 /** 一次返回五种 type 的已上架能力。 */
-export async function fetchMarketAbilities(token?: string | null): Promise<MarketAbility[]> {
-	const items = await request<MarketAbility[]>("/abilities/market", {
-		headers: optionalAuthHeaders(token),
-	});
+export async function fetchMarketAbilities(): Promise<MarketAbility[]> {
+	const items = await request<MarketAbility[]>("/abilities/market");
 	return Promise.all((items ?? []).map(async (item) => normalizeAbility(item, await resolveMarketIconUrl(item.icon))));
 }
 
-export async function fetchAbilityInfo(type: AbilityType, slug: string, token?: string | null): Promise<MarketAbility> {
-	const item = await request<MarketAbility>(
-		`/abilities/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/info`,
-		{ headers: optionalAuthHeaders(token) },
-	);
+export async function fetchAbilityInfo(type: AbilityType, slug: string): Promise<MarketAbility> {
+	const item = await request<MarketAbility>(`/abilities/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/info`);
 	return normalizeAbility(item, await resolveMarketIconUrl(item.icon));
 }
 
 /** mcp / bundle 没有业务服务端归档；GitHub MCP 的受管运行时由 Desktop Ability 安装器处理。 */
-export async function downloadAbility(type: AbilityType, slug: string, token?: string | null): Promise<ArrayBuffer> {
-	const serverUrl = await window.astravia.settings.getServerUrl();
-	const resp = await hostFetch(
-		`${serverUrl}/abilities/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/download`,
-		{
-			headers: optionalAuthHeaders(token),
-		},
-	);
-	if (!resp.ok) throw new Error(i18n.t("abilities:error.downloadFailed", { status: resp.status }));
-	return resp.arrayBuffer();
+export async function downloadAbility(type: AbilityType, slug: string): Promise<ArrayBuffer> {
+	const response = await requestBinary(`/abilities/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/download`);
+	if (!response.ok || !response.bytes) {
+		if (response.status === 401) notifyUnauthorized();
+		throw new Error(i18n.t("abilities:error.downloadFailed", { status: response.status }));
+	}
+	const bytes = response.bytes;
+	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
 // ─── MCP 配置适配（能力 → mcp.json 条目） ───
@@ -617,51 +528,115 @@ export interface NotificationVO {
 	created_at: string;
 }
 
-export async function fetchNotifications(
-	token: string,
-	params?: { page?: number; page_size?: number },
-): Promise<{ list: NotificationVO[]; total: number; page: number; page_size: number }> {
+export async function fetchNotifications(params?: {
+	page?: number;
+	page_size?: number;
+}): Promise<{ list: NotificationVO[]; total: number; page: number; page_size: number }> {
 	const qs = new URLSearchParams();
 	if (params?.page) qs.set("page", String(params.page));
 	if (params?.page_size) qs.set("page_size", String(params.page_size));
 	const suffix = qs.toString() ? `?${qs.toString()}` : "";
 	return request<{ list: NotificationVO[]; total: number; page: number; page_size: number }>(
 		`/notifications${suffix}`,
-		{ headers: authHeaders(token) },
 	);
 }
 
-export async function fetchNotificationUnread(token: string): Promise<number> {
-	const data = await request<{ unread: number }>("/notifications/unread-count", {
-		headers: authHeaders(token),
+export async function fetchNotificationUnread(): Promise<number> {
+	const data = await request<{ unread: number }>("/notifications/unread-count");
+	return data.unread;
+}
+
+export async function markNotificationRead(id: number): Promise<void> {
+	await request<unknown>(`/notifications/${id}/read`, {
+		method: "POST",
+	});
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+	await request<unknown>("/notifications/read-all", {
+		method: "POST",
+	});
+}
+
+export async function deleteNotification(id: number): Promise<void> {
+	await request<unknown>(`/notifications/${id}`, {
+		method: "DELETE",
+	});
+}
+
+export async function clearReadNotifications(): Promise<void> {
+	await request<unknown>("/notifications/clear-read", {
+		method: "POST",
+	});
+}
+
+// ─── Announcements (系统公告，系统公告设计记录) ───
+
+/** 公告级别：与服务端 `announcement.level` 逐项一致。 */
+export type AnnouncementLevel = "info" | "success" | "warning" | "critical";
+
+/** 用户侧的公告：`read` 是当前令牌对应的人的已读位。 */
+export interface AnnouncementVO {
+	id: number;
+	title: string;
+	content: string;
+	level: AnnouncementLevel;
+	pinned: boolean;
+	read: boolean;
+	/** 有配图时客户端再拉 `/announcements/:id/image`（列表本身不带字节）。 */
+	has_image: boolean;
+	published_at: string;
+}
+
+/** 列表与未读数一次取回：通知中心的铃铛与列表必须同时刷新。 */
+export async function fetchAnnouncements(): Promise<{ list: AnnouncementVO[]; unread: number; total: number }> {
+	return request<{ list: AnnouncementVO[]; unread: number; total: number }>("/announcements");
+}
+
+export async function markAnnouncementRead(id: number): Promise<number> {
+	const data = await request<{ unread: number }>(`/announcements/${id}/read`, {
+		method: "POST",
 	});
 	return data.unread;
 }
 
-export async function markNotificationRead(token: string, id: number): Promise<void> {
-	await request<unknown>(`/notifications/${id}/read`, {
+export async function markAllAnnouncementsRead(): Promise<void> {
+	await request<unknown>("/announcements/read-all", {
 		method: "POST",
-		headers: authHeaders(token),
 	});
 }
 
-export async function markAllNotificationsRead(token: string): Promise<void> {
-	await request<unknown>("/notifications/read-all", {
-		method: "POST",
-		headers: authHeaders(token),
-	});
-}
+/**
+ * 公告配图：`<img src>` 带不了 Authorization，所以由主进程带凭据拉成 Blob 再转 object URL。
+ * 缓存键带版本（`published_at`）：重发会刷新发布时间并换图，旧键自然失效；
+ * 同一 id 的新图到位时，把旧 object URL 释放掉（否则长驻会话一直累积内存）。
+ */
+const announcementImageUrls = new Map<string, Promise<string>>();
 
-export async function deleteNotification(token: string, id: number): Promise<void> {
-	await request<unknown>(`/notifications/${id}`, {
-		method: "DELETE",
-		headers: authHeaders(token),
-	});
-}
+const releaseAnnouncementImageUrls = (id: number): void => {
+	for (const [key, pending] of announcementImageUrls) {
+		if (!key.startsWith(`${id}:`)) continue;
+		announcementImageUrls.delete(key);
+		void pending.then((url) => URL.revokeObjectURL(url)).catch(() => undefined);
+	}
+};
 
-export async function clearReadNotifications(token: string): Promise<void> {
-	await request<unknown>("/notifications/clear-read", {
-		method: "POST",
-		headers: authHeaders(token),
-	});
+export function fetchAnnouncementImageUrl(id: number, version: string): Promise<string> {
+	const key = `${id}:${version}`;
+	const cached = announcementImageUrls.get(key);
+	if (cached !== undefined) return cached;
+	// 同一公告换了版本：丢掉旧图，避免旧 blob 一直被引用。
+	releaseAnnouncementImageUrls(id);
+	const pending = (async () => {
+		const response = await requestBinary(`/announcements/${id}/image`);
+		if (!response.ok || !response.bytes) {
+			if (response.status === 401) notifyUnauthorized();
+			throw new Error(`公告配图加载失败（HTTP ${response.status}）`);
+		}
+		const bytes = new Uint8Array(response.bytes);
+		return URL.createObjectURL(new Blob([bytes], { type: response.contentType ?? "image/png" }));
+	})();
+	announcementImageUrls.set(key, pending);
+	pending.catch(() => announcementImageUrls.delete(key));
+	return pending;
 }

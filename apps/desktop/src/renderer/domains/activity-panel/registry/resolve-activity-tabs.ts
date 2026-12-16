@@ -9,6 +9,7 @@ function toResolved(def: ActivityTabDefinition, meta: ActivityTabMeta): Resolved
 		badge: meta.badge,
 		// pinned 优先于注册声明：宿主不再提供移除，也不再走可见性记录。
 		removable: def.removable !== false && meta.pinned !== true,
+		pinned: meta.pinned === true,
 		source: def.source,
 		pluginId: def.pluginId,
 		pluginName: def.pluginName,
@@ -112,6 +113,14 @@ export function resolveActivityTabs(input: ResolveActivityTabsInput): ResolveAct
 
 	for (const item of natural) {
 		const def = item.definition;
+		// 固定上栏：`pinned` 是一帧一判的现状（如「这个目录是 Git 仓库」），工作空间变了
+		// 就可能忽真忽假，因此它必须高于用户的隐藏记录——否则用户曾在非仓目录里隐藏过
+		// 一次，同一个 key 进了仓库也永远上不了栏。内置 tab 不声明 `pinned`，仍由
+		// resolveBuiltinTabPlacement 按 hiddenKeys 一票否决。
+		if (item.pinned && def.source === "plugin") {
+			onBarRaw.push(item);
+			continue;
+		}
 		if (def.source === "plugin") {
 			if (isPluginTabOnBar(def, tabVisibilityRecords)) {
 				onBarRaw.push(item);

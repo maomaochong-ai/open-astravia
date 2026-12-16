@@ -18,8 +18,8 @@ const plugins = [
 		name: "%plugin.name%",
 		defaultLocale: "zh",
 		locales: {
-			zh: { "agent.researcher.name": "检索员", "plugin.name": "预设智能体" },
-			en: { "agent.researcher.name": "Researcher", "plugin.name": "Preset Agents" },
+			zh: { "agent.researcher.name": "检索员", "plugin.name": "预设专家" },
+			en: { "agent.researcher.name": "Researcher", "plugin.name": "Preset Experts" },
 		},
 	},
 ];
@@ -28,6 +28,6 @@ describe("blueprint display", () => {
 	it("resolves plugin text in the language the caller passes in", () => {
 		expect(agentBlueprintLabel(blueprint, (key) => key, plugins, "en")).toBe("Researcher");
 		expect(agentBlueprintLabel(blueprint, (key) => key, plugins, "zh")).toBe("检索员");
-		expect(resourceProviderName(blueprint.source, plugins, "en")).toBe("Preset Agents");
+		expect(resourceProviderName(blueprint.source, plugins, "en")).toBe("Preset Experts");
 	});
 });

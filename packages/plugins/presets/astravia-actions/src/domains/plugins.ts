@@ -148,13 +148,14 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<PluginsQueryInput>[] = [
-	{ description: "列出插件", input: { operation: "list" } },
+	{ description: "List plugins", input: { operation: "list" } },
+
 ];
 const manageExamples: PluginAppActionExample<PluginsManageInput>[] = [
-	{ description: "停用插件", input: { operation: "set-enabled", id: "my-plugin", enabled: false } },
-	{ description: "从 URL 安装", input: { operation: "install-from-url", url: "https://example.com/plugin.astraviapkg" } },
+	{ description: "Disable a plugin", input: { operation: "set-enabled", id: "my-plugin", enabled: false } },
+	{ description: "Install from a URL", input: { operation: "install-from-url", url: "https://example.com/plugin.astraviapkg" } },
 	{
-		description: "从本地插件包安装",
+		description: "Install from a local plugin package",
 		input: { operation: "install-from-path", path: "/abs/path/to/my-plugin-0.1.0.astraviapkg" },
 	},
 ];
@@ -164,9 +165,10 @@ export function registerPluginsActions(ctx: PluginContext): void {
 	register<PluginsQueryInput>({
 		id: "plugins.query",
 		publicId: "plugins.query",
-		title: "查询插件",
-		summary: "列出或查看已安装插件。",
-		description: '对象参数；operation 为 "help"、"list" 或 "get"。',
+		title: "%action.plugins.query.title%",
+		summary: "%action.plugins.query.summary%",
+		description: 'Object argument; operation is "help", "list", or "get".',
+
 		keywords: ["插件", "plugin", "扩展", "extension"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -174,7 +176,7 @@ export function registerPluginsActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "写操作使用 plugins.manage。系统插件不可卸载。",
+					guidance: "Use plugins.manage for writes. System plugins cannot be uninstalled.",
 					actions: [
 						{ id: "plugins.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "plugins.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -188,30 +190,30 @@ export function registerPluginsActions(ctx: PluginContext): void {
 	register<PluginsManageInput>({
 		id: "plugins.manage",
 		publicId: "plugins.manage",
-		title: "管理插件",
-		summary: "启用/停用、从 URL 安装、卸载或重新加载插件。",
+		title: "%action.plugins.manage.title%",
+		summary: "%action.plugins.manage.summary%",
 		description:
-			'对象参数；operation 为 "set-enabled"、"install-from-url"、"install-from-path"、"uninstall"、"reload"、"dev-watch" 或 "dev-watch-stop"。',
+			'Object argument; operation is "set-enabled", "install-from-url", "install-from-path", "uninstall", "reload", "dev-watch", or "dev-watch-stop".',
 		keywords: ["插件", "plugin", "安装", "卸载", "启用"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "plugins.set-enabled",
 			presentations: [
-				{ id: "plugins.set-enabled", title: "启用/停用插件确认", description: "展示插件启用状态变更。" },
-				{ id: "plugins.install-from-url", title: "从 URL 安装插件确认", description: "展示并可编辑安装地址。" },
+				{ id: "plugins.set-enabled", title: "Confirm enabling/disabling a plugin", description: "Show the change to the plugin's enabled state." },
+				{ id: "plugins.install-from-url", title: "Confirm plugin install from URL", description: "Show the install URL and allow editing it." },
 				{
 					id: "plugins.install-from-path",
-					title: "从本地路径安装插件确认",
-					description: "展示 zip 路径；确认后按声明一次授权并启用。",
+					title: "Confirm plugin install from a local path",
+					description: "Show the zip path; once confirmed, grant the declared permissions in one step and enable the plugin.",
 				},
-				{ id: "plugins.uninstall", title: "卸载插件确认", description: "展示待卸载插件。" },
-				{ id: "plugins.reload", title: "重载插件确认", description: "展示待重载插件。" },
+				{ id: "plugins.uninstall", title: "Confirm plugin uninstall", description: "Show the plugin to uninstall." },
+				{ id: "plugins.reload", title: "Confirm plugin reload", description: "Show the plugin to reload." },
 				{
 					id: "plugins.dev-watch",
-					title: "开启插件热更新确认",
-					description: "展示将被监听的工程目录；开启后该插件改从工程目录加载。",
+					title: "Confirm turning on plugin hot reload",
+					description: "Show the project directory to watch; once on, the plugin loads from that project directory instead.",
 				},
-				{ id: "plugins.dev-watch-stop", title: "关闭插件热更新确认", description: "展示待停止监听的插件。" },
+				{ id: "plugins.dev-watch-stop", title: "Confirm turning off plugin hot reload", description: "Show the plugin to stop watching." },
 			],
 			presentationByOperation: {
 				"set-enabled": "plugins.set-enabled",

@@ -26,6 +26,14 @@ const bedrockModel: Model<"bedrock-converse-stream"> = {
 	reasoning: true,
 };
 
+type AnthropicSimpleRequest = Parameters<NonNullable<typeof anthropicAdapter.streamSimple>>[0];
+
+function streamAnthropicSimple(request: AnthropicSimpleRequest): Promise<ModelStreamResponse> {
+	const streamSimple = anthropicAdapter.streamSimple;
+	if (!streamSimple) throw new Error("anthropic adapter must implement streamSimple");
+	return streamSimple.call(anthropicAdapter, request);
+}
+
 describe("Anthropic native adapter", () => {
 	it("streams thinking, text, tools, signatures, cache usage, and a native terminal result", async () => {
 		const transport = createProviderTestTransport([anthropicSse(anthropicSuccessfulRecords())]);
@@ -104,12 +112,60 @@ describe("Anthropic native adapter", () => {
 		);
 	});
 
+	it("drops thinking and remembers the model when it rejects disabled thinking", async () => {
+		const model = { ...anthropicModel, id: "claude-opus-5-5-rejects-disabled", reasoning: true };
+		const rejection = errorResponse(400, {
+			type: "error",
+			error: {
+				type: "invalid_request_error",
+				message: `${model.id} requires adaptive thinking; omit thinking or use thinking.type=adaptive and output_config.effort`,
+			},
+		});
+		const transport = createProviderTestTransport([
+			rejection,
+			anthropicSse(anthropicSuccessfulRecords()),
+			anthropicSse(anthropicSuccessfulRecords()),
+		]);
+		const call = () => streamAnthropicSimple({ model, context, options: { apiKey: "test", fetch: transport.fetch } });
+
+		const first = await collectNative(await call());
+		const second = await collectNative(await call());
+
+		expect(first.result.stopReason).toBe("toolUse");
+		expect(second.result.stopReason).toBe("toolUse");
+		const thinking = transport.requests.map((request) => JSON.parse(request.body ?? "{}").thinking);
+		expect(thinking).toEqual([{ type: "disabled" }, undefined, undefined]);
+	});
+
+	it("does not retry other invalid requests without thinking", async () => {
+		const model = { ...anthropicModel, id: "claude-opus-5-5-other-400", reasoning: true };
+		const transport = createProviderTestTransport([
+			errorResponse(400, { type: "error", error: { type: "invalid_request_error", message: "bad request" } }),
+		]);
+
+		await expectNativeFailure(
+			streamAnthropicSimple({ model, context, options: { apiKey: "test", fetch: transport.fetch } }),
+			AI_ERROR_CODES.INVALID_REQUEST,
+			{ message: "bad request" },
+		);
+		expect(transport.requests).toHaveLength(1);
+	});
+
+	// A stream cut off before its terminal event is a dropped connection and worth retrying; a stream
+	// that finished but broke the protocol would fail the same way again.
 	it.each([
-		["empty stream", emptySseResponse(), AI_ERROR_CODES.STREAM_PROTOCOL_FAILED],
+		["empty stream", emptySseResponse(), AI_ERROR_CODES.STREAM_PROTOCOL_FAILED, true],
 		[
 			"missing message_stop",
 			anthropicSse([anthropicMessageStart(), anthropicMessageDelta("end_turn")]),
 			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			true,
+		],
+		[
+			"stream cut inside a content block",
+			anthropicSse([anthropicMessageStart(), anthropicTextStart(0)]),
+			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			true,
 		],
 		[
 			"open content block",
@@ -120,6 +176,7 @@ describe("Anthropic native adapter", () => {
 				{ event: "message_stop", data: { type: "message_stop" } },
 			]),
 			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			false,
 		],
 		[
 			"delta before message_start",
@@ -130,6 +187,7 @@ describe("Anthropic native adapter", () => {
 				},
 			]),
 			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			false,
 		],
 		[
 			"malformed wire event",
@@ -141,8 +199,9 @@ describe("Anthropic native adapter", () => {
 				},
 			]),
 			AI_ERROR_CODES.RESPONSE_VALIDATION_FAILED,
+			false,
 		],
-	] as const)("rejects %s", async (_name, providerResponse, code) => {
+	] as const)("rejects %s", async (_name, providerResponse, code, retryable) => {
 		const transport = createProviderTestTransport([providerResponse]);
 		await expectNativeFailure(
 			anthropicAdapter.stream({
@@ -151,6 +210,7 @@ describe("Anthropic native adapter", () => {
 				options: { apiKey: "test", fetch: transport.fetch },
 			}),
 			code,
+			{ retryable },
 		);
 	});
 
@@ -252,8 +312,17 @@ describe("Amazon Bedrock native adapter", () => {
 	});
 
 	it.each([
-		["empty stream", [], AI_ERROR_CODES.STREAM_PROTOCOL_FAILED],
-		["missing messageStop", [{ messageStart: { role: "assistant" } }], AI_ERROR_CODES.STREAM_PROTOCOL_FAILED],
+		["empty stream", [], AI_ERROR_CODES.STREAM_PROTOCOL_FAILED, true],
+		["missing messageStop", [{ messageStart: { role: "assistant" } }], AI_ERROR_CODES.STREAM_PROTOCOL_FAILED, true],
+		[
+			"stream cut inside a content block",
+			[
+				{ messageStart: { role: "assistant" } },
+				{ contentBlockDelta: { contentBlockIndex: 0, delta: { text: "open" } } },
+			],
+			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			true,
+		],
 		[
 			"open content block",
 			[
@@ -262,11 +331,13 @@ describe("Amazon Bedrock native adapter", () => {
 				{ messageStop: { stopReason: "end_turn" } },
 			],
 			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			false,
 		],
 		[
 			"delta before messageStart",
 			[{ contentBlockDelta: { contentBlockIndex: 0, delta: { text: "bad" } } }],
 			AI_ERROR_CODES.STREAM_PROTOCOL_FAILED,
+			false,
 		],
 		[
 			"malformed wire event",
@@ -275,10 +346,11 @@ describe("Amazon Bedrock native adapter", () => {
 				{ contentBlockDelta: { contentBlockIndex: "zero", delta: { text: "bad" } } },
 			],
 			AI_ERROR_CODES.RESPONSE_VALIDATION_FAILED,
+			false,
 		],
-	] as const)("rejects %s", async (_name, events, code) => {
+	] as const)("rejects %s", async (_name, events, code, retryable) => {
 		const adapter = createBedrockAdapter({ send: senderFor(events) });
-		await expectNativeFailure(adapter.stream({ model: bedrockModel, context }), code);
+		await expectNativeFailure(adapter.stream({ model: bedrockModel, context }), code, { retryable });
 	});
 
 	it("maps streamed throttling exceptions to the stable rate-limit error", async () => {

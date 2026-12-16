@@ -40,7 +40,7 @@ export function ChatMessageListView({
 					transition={MESSAGE_CENTER_SPRING}
 					type="button"
 					onClick={() => onSelect(item.flowingId)}
-					className="group rounded-xl border border-border/60 bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/30"
+					className="group rounded-lg bg-background p-3 text-left transition-colors hover:bg-accent/50"
 				>
 					<div className="flex items-start gap-3">
 						<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">

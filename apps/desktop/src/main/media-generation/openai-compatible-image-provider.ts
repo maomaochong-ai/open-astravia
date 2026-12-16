@@ -8,6 +8,7 @@ import type {
 import { MEDIA_PROTOCOL_VERSION } from "@astravia-org/capability-sdk";
 import type { MediaArtifactStore } from "./media-artifact-store.js";
 import type { MediaHostProviderSubmitInput, MediaProviderRegistration } from "./media-provider-registry.js";
+import { redactMediaSecret } from "./media-service-support.js";
 
 /**
  * 用户自配的「OpenAI 兼容」图片服务。
@@ -77,8 +78,7 @@ function trimBaseUrl(baseUrl: string): string {
 
 /** 上游错误文本里若回显了 key 就抹掉，再截断；这段文字会进入工具结果与日志。 */
 function redact(text: string, apiKey: string): string {
-	const cleaned = apiKey ? text.split(apiKey).join("***") : text;
-	return cleaned.length > ERROR_MESSAGE_MAX_LENGTH ? `${cleaned.slice(0, ERROR_MESSAGE_MAX_LENGTH)}…` : cleaned;
+	return redactMediaSecret(text, apiKey, ERROR_MESSAGE_MAX_LENGTH);
 }
 
 async function readUpstreamMessage(response: Response, apiKey: string): Promise<string> {

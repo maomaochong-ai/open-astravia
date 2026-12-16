@@ -23,6 +23,7 @@ import {
 } from "../index.js";
 import { computePrefireLeadPercent } from "../prefire.js";
 import { resolveCompactionSummaryModel } from "../summary-model.js";
+import { runCompactionHook } from "./compaction-hook-limit.js";
 import type { CompactionPrefireCache } from "./compaction-prefire-cache.js";
 import type { CodingAgentCompactionRecordFactoryOptions } from "./compaction-record-factory.js";
 import { createCodingAgentCompactionRecord } from "./compaction-record-factory.js";
@@ -33,6 +34,7 @@ import {
 	removeAssistantMessage,
 	toActiveCompactionSessionEntries,
 } from "./conversation-compaction-projection.js";
+import { isContextManagedExternally } from "./external-context-management.js";
 import { hasImageRetryPlaceholder } from "./image-request-failure-recovery.js";
 import { projectPinnedConversationDocument } from "./pinned-conversation-projection.js";
 import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
@@ -40,6 +42,7 @@ import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
 export interface CodingAgentAutomaticCompactionStrategyOptions {
 	readonly resolveApiKey: CodingAgentContextRuntimeOptions["resolveApiKey"];
 	readonly resolveSummaryModel?: CodingAgentContextRuntimeOptions["resolveSummaryModel"];
+	readonly resolveModelForCall?: CodingAgentContextRuntimeOptions["resolveModelForCall"];
 	readonly hookRuntime: CodingAgentContextRuntimeOptions["hookRuntime"];
 	readonly memoryRollover: CodingAgentContextRuntimeOptions["memoryRollover"];
 	readonly generateCompaction: NonNullable<CodingAgentContextRuntimeOptions["generateCompaction"]>;
@@ -57,6 +60,23 @@ export interface CodingAgentAutomaticCompactionStrategyOptions {
  * 只会让这一轮反复变慢。增长口径与 prefire 的自适应预热保持一致。
  */
 const NO_PROGRESS_GROWTH_PERCENT = 5;
+
+/**
+ * 回合开始时上下文已经越过窗口上限。
+ *
+ * 此时这一轮请求必被 provider 拒绝（实测 1,056,405 / 1,048,576 tokens），而 prefire 只是
+ * 异步预热，来不及救场；有的渠道还会把这次拒绝当成整轮失败，用户看到的就是「上下文超限、
+ * 任务未完成」。必须在这轮请求发出前先压缩。
+ */
+export function isContextOverWindowAtTurnStart(
+	estimatedTokens: number,
+	contextWindow: number,
+	settings: CompactionSettings,
+): boolean {
+	if (!settings.enabled) return false;
+	if (!Number.isFinite(contextWindow) || contextWindow <= 0) return false;
+	return estimatedTokens > contextWindow;
+}
 
 /** Coding-specific automatic compaction policy used behind Runtime Core's ContextStrategy contract. */
 export class CodingAgentAutomaticCompactionStrategy {
@@ -144,7 +164,11 @@ export class CodingAgentAutomaticCompactionStrategy {
 				? estimate.tokens - this.lastEstimateTokens
 				: undefined;
 		this.lastEstimateTokens = estimate.tokens;
-		if (reason === "turn_start") return unchanged(callMessages, assembledTokens);
+		// 回合开始不按「阈值」压缩（那交给 prefire，免得每轮都跑一次摘要），但已越过窗口时
+		// 没有余地：继续发请求只会拿到一次溢出错误，压完再发才是唯一能成功的第一步。
+		if (reason === "turn_start" && !isContextOverWindowAtTurnStart(estimate.tokens, contextWindow, settings)) {
+			return unchanged(callMessages, assembledTokens);
+		}
 		if (!model || !input.document || contextWindow <= 0 || !settings.enabled) {
 			return unchanged(callMessages, assembledTokens);
 		}
@@ -160,6 +184,10 @@ export class CodingAgentAutomaticCompactionStrategy {
 		};
 
 		if (reason === "assistant_error" && !overflow) return unchanged(callMessages, assembledTokens);
+		// Overflow still compacts: the session must survive when the external manager fails.
+		if (!overflow && isContextManagedExternally(this.options.resolveModelForCall?.(model) ?? model)) {
+			return unchanged(callMessages, assembledTokens);
+		}
 		if (!overflow && !shouldCompact(estimate.tokens, contextWindow, settings)) {
 			if (
 				shouldPrefire(
@@ -256,8 +284,11 @@ export class CodingAgentAutomaticCompactionStrategy {
 				});
 				return unchanged(callMessages, assembledTokens);
 			}
-			const preHookOutcome = await this.options.hookRuntime.runPreCompact("auto", signal);
-			if (preHookOutcome.shouldStop || preHookOutcome.shouldBlock) {
+			const preHookOutcome = await runCompactionHook(
+				(hookSignal) => this.options.hookRuntime.runPreCompact("auto", hookSignal),
+				signal,
+			);
+			if (preHookOutcome?.shouldStop || preHookOutcome?.shouldBlock) {
 				await input.reportObservation({
 					type: "compaction.end",
 					success: false,

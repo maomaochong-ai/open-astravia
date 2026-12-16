@@ -25,7 +25,7 @@ import {
 	verifyRemoteMetadataVersions,
 } from "./publish-update-artifacts-r2.mjs";
 import { referencedFileName } from "./updater-metadata.mjs";
-import { verifyUpdateFeed } from "./verify-update-feed.mjs";
+import { verifyLiveFeed } from "./verify-update-feed.mjs";
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
@@ -196,30 +196,6 @@ export async function main(argv = process.argv.slice(2)) {
 	}
 	await verifyLiveFeed({ updateUrl, version, metadataFiles });
 	console.log(`[promote-updates] ${version} is live for ${platforms.join(", ")}`);
-}
-
-// CDN 对旧清单最多缓存 60 秒（METADATA_CACHE_CONTROL），刚上传时公网可能仍返回旧版本。
-export async function verifyLiveFeed({
-	updateUrl,
-	version,
-	metadataFiles,
-	verify = verifyUpdateFeed,
-	attempts = 6,
-	delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-}) {
-	for (let attempt = 1; ; attempt += 1) {
-		try {
-			return await verify({
-				env: { ...process.env, ASTRAVIA_UPDATE_PROVIDER: "generic", ASTRAVIA_UPDATE_URL: updateUrl },
-				version,
-				metadataFiles,
-			});
-		} catch (error) {
-			if (attempt >= attempts) throw error;
-			console.log(`[promote-updates] public feed not updated yet (${error.message}); retrying in 20s`);
-			await delay(20_000);
-		}
-	}
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

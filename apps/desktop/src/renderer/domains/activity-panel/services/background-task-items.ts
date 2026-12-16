@@ -61,6 +61,8 @@ export function toBashItem(task: BackgroundTask, now: number, t: TFunction<"chat
 		kind: "bash",
 		id: task.id,
 		command: task.command,
+		cwd: task.cwd || undefined,
+		processGroupId: task.processGroupId,
 		status: task.status,
 		tail: task.tail,
 		exitCode: task.exitCode,

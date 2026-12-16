@@ -78,14 +78,29 @@ describe("DesignSystemDetailDialog", () => {
 		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
 		expect(document.body.textContent).toContain("Linear");
 		expect(document.body.textContent).toContain("Crisp dark tooling UI");
-		// 配色条来自 theme.css 的 token；只给色块不给色号，所以不校验 title。
-		expect(document.body.querySelectorAll('span.size-7').length).toBeGreaterThan(0);
+		// 配色条来自 theme.css 的 token。
+		expect(document.body.querySelector('[title^="primary"]')).not.toBeNull();
 	});
 
 	it("有 demo 时用常开滚动的真实预览", () => {
 		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
 		expect(document.body.querySelector("iframe")?.getAttribute("srcdoc")).toBe(DEMO_HTML);
 		expect(document.body.querySelector("[data-active]")).not.toBeNull();
+	});
+
+	it("有作者时在详情里显示，没有就不占位", () => {
+		render(
+			<DesignSystemDetailDialog
+				system={{ ...withDemo, author: "Grok Bot" }}
+				busy={false}
+				onUse={() => {}}
+				onClose={() => {}}
+			/>,
+		);
+		expect(document.body.textContent).toContain("gallery.detail.author");
+		expect(document.body.textContent).toContain("Grok Bot");
+		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
+		expect(document.body.textContent).not.toContain("gallery.detail.author");
 	});
 
 	it("右下角「使用」把这套体系交回去", () => {

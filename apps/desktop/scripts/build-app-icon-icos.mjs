@@ -92,20 +92,9 @@ export async function buildAppIconIcos({ buildDir, run = execFileSync } = {}) {
 		await rm(join(buildDir, appIconAssetDir(id), `${id}.ico`), { force: true });
 	}
 
-	// default 没有 png：直接拿打包图标的 ico 放进经典组。
-	const defaultIcon = join(buildDir, "icon.ico");
-	if (existsSync(defaultIcon)) {
-		const defaultDir = join(buildDir, appIconAssetDir("default"));
-		await mkdir(defaultDir, { recursive: true });
-		await copyFile(defaultIcon, join(defaultDir, "default.ico"));
-		built.push("default");
-	} else {
-		missing.push("icon.ico");
-	}
-
+	// 每个 id 的 ico 源图都是同组的 `<id>-round.png`：出厂图标（monogram-m）也一样，
+	// 之前它单独吃一份 1024 的 `default-win.png`，于是目录里只有它没有 `-round` 命名。
 	for (const id of APP_ICON_IDS) {
-		if (id === "default") continue;
-		// 源图与产物同组：分组目录由运行时同一个函数决定，不在这里写死。
 		const groupDir = join(buildDir, appIconAssetDir(id));
 		const source = join(groupDir, appIconSourceName(id));
 		if (!existsSync(source)) {
@@ -120,6 +109,7 @@ export async function buildAppIconIcos({ buildDir, run = execFileSync } = {}) {
 				return { width: size.width, height: size.height, png };
 			}),
 		);
+		await mkdir(groupDir, { recursive: true });
 		await writeFile(join(groupDir, `${id}.ico`), ico);
 		built.push(id);
 	}

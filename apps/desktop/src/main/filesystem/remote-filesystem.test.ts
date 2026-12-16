@@ -97,7 +97,7 @@ describe("远程文件编辑", () => {
 		await expect(
 			saveRemoteEditableTextFile("ssh://build-01/srv/app/a.txt", "我的内容", {
 				expectedRevision: "打开时的旧修订号",
-				hasBom: false,
+				encoding: "utf8",
 			}),
 		).resolves.toMatchObject({ status: "conflict" });
 		expect(writeFile).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ describe("远程文件编辑", () => {
 
 		const result = await saveRemoteEditableTextFile("ssh://build-01/srv/app/a.txt", "新内容", {
 			expectedRevision: getFileRevision(Buffer.from(current)),
-			hasBom: false,
+			encoding: "utf8",
 		});
 
 		expect(result.status).toBe("saved");

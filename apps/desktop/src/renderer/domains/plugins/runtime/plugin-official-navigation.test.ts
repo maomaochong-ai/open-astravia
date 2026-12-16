@@ -11,6 +11,7 @@ vi.hoisted(() => {
 	};
 });
 
+import { i18n, initI18n, loadLocaleBundle } from "@shared/i18n";
 import { loadSessionInputDraft, newSessionInputDraftKey } from "@shared/store/session-input-draft";
 import {
 	createOfficialNavigationApi,
@@ -75,6 +76,27 @@ describe("createOfficialNavigationApi", () => {
 		expect(() => resolveOfficialNavigationOpen({ target: "new-session", cwd: "relative/path" })).toThrow(
 			"requires an absolute cwd",
 		);
+	});
+
+	it("names settings tabs in the current UI language", async () => {
+		type Help = { catalog: { settings: { tabs: Array<{ id: string; title: string }> } } };
+		await Promise.all([loadLocaleBundle("en"), loadLocaleBundle("zh")]);
+		initI18n();
+		const previous = i18n.language;
+		try {
+			await i18n.changeLanguage("en");
+			const english = (getOfficialNavigationHelp() as Help).catalog.settings.tabs.find(
+				(tab) => tab.id === "general",
+			);
+			expect(english?.title).toBe("General");
+			await i18n.changeLanguage("zh");
+			const chinese = (getOfficialNavigationHelp() as Help).catalog.settings.tabs.find(
+				(tab) => tab.id === "general",
+			);
+			expect(chinese?.title).toBe("通用设置");
+		} finally {
+			await i18n.changeLanguage(previous);
+		}
 	});
 
 	it("lists new-session in the catalog so callers can discover it", () => {

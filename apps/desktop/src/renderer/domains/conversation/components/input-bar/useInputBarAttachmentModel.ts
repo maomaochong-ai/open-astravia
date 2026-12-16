@@ -1,5 +1,6 @@
 import { recordInputFilesAdded } from "@shared/lib/app-monitor-events";
 import { isImagePath } from "@shared/lib/input-tokens";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename } from "@shared/lib/utils";
 import type { MentionedFile } from "@shared/store/atoms";
 import type { FilePreviewContext, FilePreviewItem } from "@shared/store/file-preview-atoms";
@@ -45,7 +46,12 @@ export function useInputBarAttachmentModel({
 
 	const handleSelectFiles = useCallback(async () => {
 		if (!hasSession) return;
-		const paths = await window.astravia.dialog.selectFiles(effectiveCwd || undefined);
+		const selected = await window.astravia.dialog.selectFiles(effectiveCwd || undefined);
+		const prepared = await prepareLocalAttachments(
+			selected.map((path) => ({ path })),
+			{ cwd: effectiveCwd, sessionId: activeRuntimeId },
+		);
+		const paths = prepared.map(({ path }) => path);
 		if (paths.length === 0) {
 			// 取消选择：没有可插入的内容，不必再抢焦点。
 			focusInputEditor();
@@ -69,7 +75,7 @@ export function useInputBarAttachmentModel({
 		}
 		if (additions.length > 0) recordInputFilesAdded("file-dialog", additions);
 		focusInputEditor();
-	}, [effectiveCwd, hasSession]);
+	}, [activeRuntimeId, effectiveCwd, hasSession]);
 
 	const openImagePreview = useCallback(
 		(index: number) => setFilePreview({ items: [...imageAttachments], index }),

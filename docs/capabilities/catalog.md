@@ -48,6 +48,8 @@
 | `cap.domain.astravia.agent-settings.experimental.set` | domain | command | 1 |
 | `cap.domain.astravia.agent-settings.image-generation.get` | domain | query | 1 |
 | `cap.domain.astravia.agent-settings.image-generation.set` | domain | command | 1 |
+| `cap.domain.astravia.agent-settings.video-generation.get` | domain | query | 1 |
+| `cap.domain.astravia.agent-settings.video-generation.set` | domain | command | 1 |
 | `cap.domain.astravia.ai.models.list` | domain | query | 1 |
 | `cap.domain.astravia.ai.complete` | domain | command | 1 |
 | `cap.domain.astravia.ai.chat` | domain | command | 1 |
@@ -110,6 +112,8 @@
 | `cap.domain.astravia.model.provider.remove` | domain | command | 1 |
 | `cap.domain.astravia.model.owned-providers.replace` | domain | command | 1 |
 | `cap.domain.astravia.model.owned-providers.list` | domain | query | 1 |
+| `cap.domain.astravia.model.gateway-providers.list` | domain | query | 1 |
+| `cap.domain.astravia.model.provider-gateway.set` | domain | command | 1 |
 | `cap.domain.astravia.navigation.open-hosted-route` | domain | command | 1 |
 | `cap.domain.astravia.project.list` | domain | query | 1 |
 | `cap.domain.astravia.project.create` | domain | command | 1 |

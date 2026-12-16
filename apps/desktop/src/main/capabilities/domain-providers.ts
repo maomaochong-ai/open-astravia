@@ -74,8 +74,12 @@ function withoutExplorer({ explorer: _explorer, ...scan }: StorageScan): Omit<St
 	return scan;
 }
 
-/** 定时任务的能力接口不含 Claw 发送设置，只在桌面自动化页配置。 */
-function schedulerTaskForCapability({ notifyClaw: _notifyClaw, ...task }: ScheduledTask) {
+/** 定时任务的能力接口不含 Claw 发送与智能体设置，只在桌面自动化页配置。 */
+function schedulerTaskForCapability({
+	notifyClaw: _notifyClaw,
+	agentProfileId: _agentProfileId,
+	...task
+}: ScheduledTask) {
 	return task;
 }
 
@@ -194,6 +198,18 @@ export function registerDesktopDomainProviders(
 			execute: async (input, context) => {
 				assertNotAborted(context.signal);
 				return agentSettings.setImageGeneration(input);
+			},
+		}),
+		bindCapability(DOMAIN_AGENT_SETTINGS_CAPABILITIES.GET_VIDEO_GENERATION, {
+			execute: async (_input, context) => {
+				assertNotAborted(context.signal);
+				return agentSettings.getVideoGeneration();
+			},
+		}),
+		bindCapability(DOMAIN_AGENT_SETTINGS_CAPABILITIES.SET_VIDEO_GENERATION, {
+			execute: async (input, context) => {
+				assertNotAborted(context.signal);
+				return agentSettings.setVideoGeneration(input);
 			},
 		}),
 	]);

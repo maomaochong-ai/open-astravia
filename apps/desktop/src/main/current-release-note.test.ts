@@ -100,4 +100,104 @@ describe("readCurrentReleaseNote", () => {
 		expect(readCurrentReleaseNote({ ...base, version: "9.9.9" })).toBeUndefined();
 		expect(readCurrentReleaseNote({ ...base, version: "1.0.0" })).toBeUndefined();
 	});
+
+	it("开发态把同目录 assets 里的本地配图内嵌，缺失或远端地址保留原样", () => {
+		const repo = makeRoot();
+		const notesDir = join(repo, ".github", "release-notes");
+		mkdirSync(join(notesDir, "assets", "v1.2.3"), { recursive: true });
+		mkdirSync(join(repo, "apps", "desktop"), { recursive: true });
+		const imageBytes = "RIFF";
+		writeFileSync(join(notesDir, "assets", "v1.2.3", "whats-new-zh.webp"), imageBytes);
+		const remote = "https://raw.githubusercontent.com/maomaochong-ai/open-astravia/dev/assets/v1.2.3/remote.webp";
+		writeFileSync(
+			join(notesDir, "v1.2.3.md"),
+			[
+				"# Astravia 1.2.3",
+				"",
+				"## 中文",
+				"",
+				"![本地](./assets/v1.2.3/whats-new-zh.webp)",
+				"",
+				"![缺图](./assets/v1.2.3/missing.png)",
+				"",
+				`![远端](${remote})`,
+				"",
+				"```md",
+				"![代码示例](./assets/v1.2.3/whats-new-zh.webp)",
+				"```",
+				"",
+			].join("\n"),
+		);
+
+		const note = readCurrentReleaseNote({
+			version: "1.2.3",
+			isPackaged: false,
+			resourcesPath: "/nope",
+			cwd: join(repo, "apps", "desktop"),
+			language: "zh",
+		});
+		const dataUrl = `data:image/webp;base64,${Buffer.from(imageBytes).toString("base64")}`;
+		expect(note).toContain(`![本地](${dataUrl})`);
+		expect(note).toContain("![缺图](./assets/v1.2.3/missing.png)");
+		expect(note).toContain(`![远端](${remote})`);
+		expect(note).toContain("![代码示例](./assets/v1.2.3/whats-new-zh.webp)");
+	});
+
+	it("打包态从 Resources/release-notes/assets 内嵌本地配图", () => {
+		const resources = makeRoot();
+		const notesDir = join(resources, "release-notes");
+		mkdirSync(join(notesDir, "assets", "v1.2.3"), { recursive: true });
+		writeFileSync(join(notesDir, "assets", "v1.2.3", "poster.png"), "PNG");
+		writeFileSync(join(notesDir, "v1.2.3.md"), "# Astravia 1.2.3\n\n## 新增\n\n![海报](assets/v1.2.3/poster.png)\n");
+
+		const note = readCurrentReleaseNote({
+			version: "1.2.3",
+			isPackaged: true,
+			resourcesPath: resources,
+			cwd: "/nope",
+			language: "zh",
+		});
+		expect(note).toContain(`![海报](data:image/png;base64,${Buffer.from("PNG").toString("base64")})`);
+	});
+
+	it("只内联当前语言正文的图片，拒绝越出 assets 目录的路径", () => {
+		const resources = makeRoot();
+		const notesDir = join(resources, "release-notes");
+		mkdirSync(join(notesDir, "assets", "v1.2.3"), { recursive: true });
+		writeFileSync(join(notesDir, "assets", "v1.2.3", "zh.webp"), "ZH");
+		writeFileSync(join(notesDir, "assets", "v1.2.3", "en.webp"), "EN");
+		writeFileSync(join(notesDir, "secret.png"), "SECRET");
+		writeFileSync(
+			join(notesDir, "v1.2.3.md"),
+			[
+				"# Astravia 1.2.3",
+				"",
+				"## English",
+				"",
+				"![en](./assets/v1.2.3/en.webp)",
+				"",
+				"## 中文",
+				"",
+				"![zh](./assets/v1.2.3/zh.webp)",
+				"",
+				"![越界](./assets/../secret.png)",
+				"![越界](./assets/v1.2.3/../../secret.png)",
+				"",
+			].join("\n"),
+		);
+
+		const note = readCurrentReleaseNote({
+			version: "1.2.3",
+			isPackaged: true,
+			resourcesPath: resources,
+			cwd: "/nope",
+			language: "zh",
+		});
+		expect(note).toContain(`![zh](data:image/webp;base64,${Buffer.from("ZH").toString("base64")})`);
+		expect(note).not.toContain("![en]");
+		expect(note).not.toContain(Buffer.from("EN").toString("base64"));
+		expect(note).toContain("![越界](./assets/../secret.png)");
+		expect(note).toContain("![越界](./assets/v1.2.3/../../secret.png)");
+		expect(note).not.toContain(Buffer.from("SECRET").toString("base64"));
+	});
 });

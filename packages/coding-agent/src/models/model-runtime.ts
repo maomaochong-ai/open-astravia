@@ -14,7 +14,12 @@ import {
 } from "../runtime-contracts/configuration-runtime.js";
 import { loadLocalModelConfig, type ModelConfigFileSource } from "./configuration/local-model-config.js";
 import { applyProviderAndModelOverrides, mergeCompat, mergeModels } from "./configuration/model-merge.js";
-import type { CodingAgentModelRuntime, CodingAgentProviderConfig, ModelCredentialStore } from "./model-contracts.js";
+import type {
+	CodingAgentModelRuntime,
+	CodingAgentProviderConfig,
+	LocalModelConfigIssue,
+	ModelCredentialStore,
+} from "./model-contracts.js";
 import { loadRemoteModelSource, type RemoteModelSourceOptions } from "./remote/remote-model-source.js";
 
 const NO_AUTH_PLACEHOLDER = "no-auth-needed-for-local-provider";
@@ -48,6 +53,7 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 	private customProviderNames = new Set<string>();
 	private registeredProviders = new Map<string, CodingAgentProviderConfig>();
 	private loadError: string | undefined;
+	private loadIssues: readonly LocalModelConfigIssue[] = [];
 	private remoteModels: readonly Model<Api>[] = [];
 	private remoteModelKeys: ReadonlySet<string> = new Set();
 	private serverUrl: string | undefined;
@@ -101,6 +107,10 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 
 	getError(): string | undefined {
 		return this.loadError;
+	}
+
+	getLoadIssues(): readonly LocalModelConfigIssue[] {
+		return this.loadIssues;
 	}
 
 	getAll(): Model<Api>[] {
@@ -171,10 +181,17 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 	}
 
 	private rebuildModels(): void {
-		const local = loadLocalModelConfig(this.modelsJsonPath, this.configFileSource, this.configurationValueResolver);
+		const local = loadLocalModelConfig(
+			this.modelsJsonPath,
+			this.configFileSource,
+			this.configurationValueResolver,
+			// 认证头与请求取同一份密钥：桌面端把密钥迁进安全存储后这里才拿得到。
+			(provider) => this.credentials.getRuntimeApiKey(provider),
+		);
 		this.customProviderApiKeys = new Map(local.apiKeys);
 		this.customProviderNames = new Set(local.providerNames);
 		this.loadError = local.error;
+		this.loadIssues = local.issues;
 
 		const builtInModels = this.builtInModels
 			? this.builtInModels.flatMap((model) =>
@@ -218,7 +235,6 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 		}
 		if (config.apiKey) this.customProviderApiKeys.set(providerName, config.apiKey);
 		if (config.models && config.models.length > 0) {
-			if (!config.baseUrl) throw new Error(`Provider ${providerName}: "baseUrl" is required when defining models.`);
 			if (!config.apiKey && !config.oauth) {
 				throw new Error(`Provider ${providerName}: "apiKey" or "oauth" is required when defining models.`);
 			}
@@ -227,6 +243,8 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 			for (const definition of config.models) {
 				const api = definition.api || config.api;
 				if (!api) throw new Error(`Provider ${providerName}, model ${definition.id}: no "api" specified.`);
+				const baseUrl = definition.baseUrl ?? config.baseUrl;
+				if (!baseUrl) throw new Error(`Provider ${providerName}: "baseUrl" is required when defining models.`);
 				const providerHeaders = this.configurationValueResolver.resolveHeaders(config.headers);
 				const modelHeaders = this.configurationValueResolver.resolveHeaders(definition.headers);
 				let headers = providerHeaders || modelHeaders ? { ...providerHeaders, ...modelHeaders } : undefined;
@@ -242,8 +260,9 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 						: { reasoningLevels: [...definition.reasoningLevels] }),
 					api,
 					provider: providerName,
-					baseUrl: config.baseUrl,
+					baseUrl,
 					headers,
+					...(config.contextManagement === undefined ? {} : { contextManagement: config.contextManagement }),
 					compat: mergeCompat(config.compat, definition.compat),
 				});
 			}
@@ -259,6 +278,7 @@ class ModelRuntimeImplementation implements CodingAgentModelRuntime {
 							...model,
 							baseUrl: config.baseUrl ?? model.baseUrl,
 							headers: headers ? { ...model.headers, ...headers } : model.headers,
+							...(config.contextManagement === undefined ? {} : { contextManagement: config.contextManagement }),
 						}
 					: model,
 			);

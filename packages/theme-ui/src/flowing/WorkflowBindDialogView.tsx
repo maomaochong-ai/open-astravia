@@ -83,10 +83,10 @@ export function WorkflowBindDialogView({
 									key={wf.id}
 									type="button"
 									onClick={() => onSelect(wf.id)}
-									className={`w-full rounded-lg border p-3 text-left transition-colors ${
+									className={`w-full rounded-lg p-3 text-left transition-colors ${
 										isSelected
-											? "border-primary bg-primary/5"
-											: "border-border/50 bg-muted/20 hover:border-border hover:bg-muted/40"
+											? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+											: "bg-muted/30 hover:bg-accent/50"
 									}`}
 								>
 									<div className="mb-1 flex items-center gap-2">

@@ -97,6 +97,9 @@ describe("UpdateRestartDialogView", () => {
 		expect(html).toContain("更早的版本");
 		expect(html).toContain("Astravia 0.6.23");
 		expect(html).toContain("查看全部更新记录");
+		expect(html).toContain("rounded-xl bg-secondary/40");
+		expect(html).toContain("divide-y divide-border/60");
+		expect(html).not.toContain("rounded-xl border border-border/60");
 		// 折叠项的正文要展开后才渲染，静态首帧里不出现。
 		expect(html).not.toContain("功能 B");
 	});
@@ -140,4 +143,122 @@ describe("UpdateRestartDialogView", () => {
 		const withoutAction = renderDialog("## 新增");
 		expect(withoutAction).not.toContain("立即更新");
 	});
+
+	it("头部保留插画，蒙版之上是徽章与版本号大字", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				badge={{ label: "可更新", tone: "primary" }}
+				bannerSrc="./update-banner.webp"
+				bannerVersion="0.6.49"
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				title="发现新版本 0.6.49"
+				visible
+			/>,
+		);
+
+		// 插画本身不动，只在它上面压一层蒙版。
+		expect(html).toContain('src="./update-banner.webp"');
+		expect(html).toContain("bg-gradient-to-t");
+		expect(html).toContain("可更新");
+		expect(html).toContain(">0.6.49</span>");
+	});
+
+	it("没有插画的主题不留空方框，只留一条徽章带", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				badge={{ label: "已是最新", tone: "neutral" }}
+				bannerSrc={undefined}
+				bannerVersion="0.6.48"
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				title="已是最新版本"
+				visible
+			/>,
+		);
+
+		expect(html).toContain("已是最新");
+		expect(html).not.toContain("<img");
+		expect(html).not.toContain("0.6.48");
+	});
+
+	it("下载中把进度提升成大字，说明句不再重复百分比", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				badge={{ label: "下载中 42%", tone: "primary" }}
+				bannerSrc={undefined}
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				status={{
+					detail: "可关闭窗口，下载会在后台继续",
+					kind: "progress",
+					progress: 0.42,
+					text: "已下载 42%，可关闭窗口",
+				}}
+				title="正在下载 0.6.49"
+				visible
+			/>,
+		);
+
+		expect(html).toContain(">42<");
+		expect(html).toContain("可关闭窗口，下载会在后台继续");
+		// 完整句子只给读屏，屏幕上不再出现第二遍百分比。
+		expect(html).toContain('class="sr-only"');
+	});
+
+	it("出错原因包在危险色块里，而不是一行普通正文", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				bannerSrc={undefined}
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				status={{ kind: "error", text: "网络连接被重置" }}
+				title="检查更新失败"
+				visible
+			/>,
+		);
+
+		expect(html).toContain("网络连接被重置");
+		expect(html).toContain("border-destructive");
+	});
+	it("就绪态的主按钮带呼吸圈，蒙版走主题 Token 而不是写死的黑", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				bannerSrc="./update-banner.webp"
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				primary={{ emphasis: true, label: "立即重启", onClick: () => {} }}
+				title="0.6.49 已准备好"
+				visible
+			/>,
+		);
+
+		// 呼吸挂在按钮的 ::after 上（styles.css 的 .update-cta-breathe），不动按钮自身的投影。
+		expect(html).toContain("update-cta-breathe");
+		// 蒙版跟背景 Token 走：浅色主题下也要读得出来。
+		expect(html).toContain("from-background/80");
+		expect(html).not.toContain("from-black/");
+	});
+
+	it("没有 emphasis 的按钮不呼吸：只有真正能动手的那一步才晃", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				bannerSrc={undefined}
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				primary={{ label: "立即更新", onClick: () => {} }}
+				title="发现新版本"
+				visible
+			/>,
+		);
+
+		expect(html).not.toContain("update-cta-breathe");
+	});
+
 });

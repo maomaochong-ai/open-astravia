@@ -5,7 +5,6 @@ import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingCh
 export type PermissionStatusView = "granted" | "denied" | "unknown";
 
 export interface PermissionItemView {
-	readonly description: string;
 	readonly hideStatus?: boolean;
 	readonly id: string;
 	readonly status: PermissionStatusView;
@@ -83,7 +82,6 @@ export function PermissionsSettingsView({
 						<SettingRow
 							key={item.id}
 							title={item.title}
-							description={item.description}
 							border={idx < items.length - 1}
 						>
 							<div className="flex items-center gap-3">
@@ -91,7 +89,7 @@ export function PermissionsSettingsView({
 								<button
 									type="button"
 									onClick={() => onOpen(item.id)}
-									className="flex items-center gap-1.5 rounded-lg border border-input bg-secondary px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent"
+									className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[12px] text-foreground transition-colors hover:bg-accent"
 								>
 									<span className="icon-[mdi--open-in-new] h-3.5 w-3.5 text-muted-foreground" />
 									{buttonLabel}

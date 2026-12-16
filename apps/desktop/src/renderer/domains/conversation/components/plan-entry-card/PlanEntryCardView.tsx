@@ -26,7 +26,7 @@ export function PlanEntryCardView({ outline, labels, onOpen }: PlanEntryCardView
 			type="button"
 			onClick={onOpen}
 			aria-label={`${labels.title} · ${labels.open}`}
-			className="group/plan my-1 block w-full max-w-xl rounded-xl border border-border/50 bg-card/40 text-left outline-none transition-colors duration-200 hover:border-primary/40 hover:bg-card/60 focus-visible:border-ring"
+			className="group/plan my-1 block w-full max-w-xl rounded-lg bg-card/40 text-left outline-none transition-colors duration-200 hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/60"
 		>
 			<span className="flex items-center gap-3 px-3.5 pb-3 pt-3">
 				<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

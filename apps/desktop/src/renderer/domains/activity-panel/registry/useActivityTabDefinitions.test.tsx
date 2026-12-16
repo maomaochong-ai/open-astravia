@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
-import { pluginActivityTabsAtom, type RegisteredActivityTab } from "@shared/store/atoms";
-import { cleanup, renderHook } from "@testing-library/react";
+import {
+	filePreviewTabsByWorkspaceAtom,
+	pluginActivityTabsAtom,
+	type RegisteredActivityTab,
+} from "@shared/store/atoms";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -49,5 +53,26 @@ describe("useActivityTabDefinitions 引用稳定性", () => {
 
 		const after = result.current.find((definition) => definition.id === "plugin:demo-plugin:board");
 		expect(after).toBe(first);
+	});
+
+	it("打开另一个文件预览标签时，已有预览标签的 definition 对象保持不变", () => {
+		const store = createStore();
+		store.set(filePreviewTabsByWorkspaceAtom, new Map([["ws", [{ path: "/repo/a.ts", name: "a.ts" }]]]));
+		const { result } = renderHook(() => useActivityTabDefinitions({ workspaceId: "ws" }), {
+			wrapper: wrapper(store),
+		});
+		const first = result.current.find((definition) => definition.id === "file-preview:/repo/a.ts");
+		expect(first).toBeDefined();
+
+		act(() => {
+			store.set(
+				filePreviewTabsByWorkspaceAtom,
+				new Map([["ws", [{ path: "/repo/a.ts", name: "a.ts" }, { path: "/repo/b.ts", name: "b.ts" }]]]),
+			);
+		});
+
+		const after = result.current.find((definition) => definition.id === "file-preview:/repo/a.ts");
+		expect(after).toBe(first);
+		expect(result.current.find((definition) => definition.id === "file-preview:/repo/b.ts")).toBeDefined();
 	});
 });

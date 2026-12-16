@@ -1,6 +1,7 @@
 import type { CommandMenuGroupView, CommandMenuViewLabels } from "@astravia-org/theme-ui/overlays";
 import { rememberSpaceLocation, revealSpaceItem, spaceDisplayName } from "@domains/project/hooks/useSpaceNavigation";
 import type { InstalledPlugin, SkillInfo } from "@preload/api";
+import { cloudEnabled } from "@shared/components/cloud-slots";
 import { PLUGIN_HOSTED_ROUTE_PATH } from "@shared/hosted-routes/hosted-route-descriptors";
 import { isMac, isWindows } from "@shared/lib/platform";
 import { getEffectiveShortcut, loadShortcutBindings } from "@shared/lib/shortcuts";
@@ -346,8 +347,9 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 			open
 				? [
 						...buildProjectEntries(projects),
-						...buildSettingsEntries({ isPersonal: isPersonalMode, hasAuthUser, isMac, isWindows }, (key) =>
-							tSettings(key),
+						...buildSettingsEntries(
+							{ isPersonal: isPersonalMode, hasAuthUser, isMac, isWindows, cloudEnabled },
+							(key) => tSettings(key),
 						),
 						...buildWorkspaceViewEntries(workspaceViews, (view, raw) => resolvePluginText(view.pluginId, raw)),
 					]

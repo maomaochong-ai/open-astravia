@@ -27,6 +27,8 @@ describe("workspace plugin shared dependencies", () => {
 
 		for (const project of projects) {
 			if (project.manifest.devDependencies?.["@astravia-org/plugin-vite"] === undefined) continue;
+			// A theme pack has no entry to build, so it shares nothing with the host.
+			if (!(await shipsCode(project.root))) continue;
 
 			for (const dependency of defaultSharedDependencies) {
 				if (project.manifest.devDependencies?.[dependency] === undefined) {
@@ -66,6 +68,11 @@ async function loadPluginProjects(): Promise<PluginProject[]> {
 		}),
 	);
 	return projects.flat();
+}
+
+async function shipsCode(root: string): Promise<boolean> {
+	const manifest = JSON.parse(await readFile(resolve(root, "plugin.json"), "utf8")) as { entry?: string };
+	return manifest.entry !== undefined;
 }
 
 async function sourceImportsHostUi(root: string): Promise<boolean> {

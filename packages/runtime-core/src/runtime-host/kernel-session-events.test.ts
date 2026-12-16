@@ -44,4 +44,36 @@ describe("mapKernelEventToSessionEvents identity contract", () => {
 			turnId: "turn-2",
 		});
 	});
+
+	it("publishes context shown to the user with its Turn, and keeps model-only context private", () => {
+		const shown = mapKernelEventToSessionEvents({
+			type: "context.appended",
+			sessionId: "session-1",
+			turnId: "turn-3",
+			record: {
+				type: "task-notification",
+				content: [{ type: "text", text: "<task-notification>done</task-notification>" }],
+				modelVisible: true,
+				display: true,
+			},
+			timestamp: 12,
+		});
+		const hidden = mapKernelEventToSessionEvents({
+			type: "context.appended",
+			sessionId: "session-1",
+			turnId: "turn-3",
+			record: { type: "subagent-result", content: "private", modelVisible: true, display: false },
+			timestamp: 13,
+		});
+
+		expect(shown).toEqual([
+			expect.objectContaining({
+				type: "conversation.context.appended",
+				turnId: "turn-3",
+				contextType: "task-notification",
+				text: "<task-notification>done</task-notification>",
+			}),
+		]);
+		expect(hidden).toEqual([]);
+	});
 });

@@ -1,13 +1,16 @@
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+
+const DEFAULT_EXTRACT_TIMEOUT_MS = 180_000;
+const MAX_OUTPUT_CHARS = 16_384;
 
 export interface RuntimeArchiveInstallOptions {
 	archivePath: string;
 	archiveType: "tar.gz" | "zip";
 	innerDirectory: string;
 	targetDirectory: string;
+	timeoutMs?: number;
 }
 
 export interface RuntimeDirectoryInstallOptions {
@@ -15,18 +18,66 @@ export interface RuntimeDirectoryInstallOptions {
 	targetDirectory: string;
 }
 
-function extractArchive(archivePath: string, destination: string, archiveType: string): void {
+function appendCapped(current: string, chunk: string): string {
+	const next = current + chunk;
+	return next.length > MAX_OUTPUT_CHARS ? next.slice(-MAX_OUTPUT_CHARS) : next;
+}
+
+function extractArchive(
+	archivePath: string,
+	destination: string,
+	archiveType: string,
+	timeoutMs = DEFAULT_EXTRACT_TIMEOUT_MS,
+): Promise<void> {
 	// Windows 10+ 的 bsdtar 与 Unix tar 都支持项目使用的 tar.gz；Windows
-	// bsdtar 同时支持 Node 官方发布的 zip。
-	const result = spawnSync("tar", ["-xf", archivePath, "-C", destination], {
-		encoding: "utf-8",
-		timeout: 180_000,
+	// bsdtar 同时支持 Node 官方发布的 zip。异步执行避免解压大归档时冻结主进程。
+	return new Promise<void>((resolve, reject) => {
+		let settled = false;
+		let stdout = "";
+		let stderr = "";
+
+		const child = spawn("tar", ["-xf", archivePath, "-C", destination], {
+			windowsHide: true,
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+
+		const finish = (error?: Error): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			if (error) reject(error);
+			else resolve();
+		};
+
+		const timer = setTimeout(() => {
+			child.kill();
+			finish(new Error(`${archiveType} extract failed: timed out after ${timeoutMs}ms`));
+		}, timeoutMs);
+
+		child.stdout?.setEncoding("utf-8");
+		child.stdout?.on("data", (chunk: string) => {
+			stdout = appendCapped(stdout, chunk);
+		});
+
+		child.stderr?.setEncoding("utf-8");
+		child.stderr?.on("data", (chunk: string) => {
+			stderr = appendCapped(stderr, chunk);
+		});
+
+		child.on("error", (err) => {
+			finish(new Error(`${archiveType} extract failed: ${err.message}`));
+		});
+
+		child.on("close", (code, signal) => {
+			if (code === 0) {
+				finish();
+				return;
+			}
+			const detail =
+				stderr.trim() || stdout.trim() || (signal ? `terminated by signal ${signal}` : `exit code ${String(code)}`);
+			finish(new Error(`${archiveType} extract failed: ${detail}`));
+		});
 	});
-	if (result.status !== 0) {
-		throw new Error(
-			`${archiveType} extract failed: ${result.stderr || result.stdout || result.error?.message || "unknown error"}`,
-		);
-	}
 }
 
 /**
@@ -52,15 +103,13 @@ async function installViaStaging(
 		await rm(targetDirectory, { recursive: true, force: true });
 		await rename(preparedDirectory, targetDirectory);
 	} finally {
-		if (existsSync(stagingDirectory)) {
-			await rm(stagingDirectory, { recursive: true, force: true });
-		}
+		await rm(stagingDirectory, { recursive: true, force: true });
 	}
 }
 
 export async function installRuntimeArchive(options: RuntimeArchiveInstallOptions): Promise<void> {
 	await installViaStaging(options.targetDirectory, "extract", async (stagingDirectory) => {
-		extractArchive(options.archivePath, stagingDirectory, options.archiveType);
+		await extractArchive(options.archivePath, stagingDirectory, options.archiveType, options.timeoutMs);
 		return join(stagingDirectory, options.innerDirectory);
 	});
 }

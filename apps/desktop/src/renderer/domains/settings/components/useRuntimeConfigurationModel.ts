@@ -51,7 +51,21 @@ export interface RuntimeConfigurationModel {
  *
  * 插件配置不在此列：插件自己渲染配置界面并持久化。
  */
-export function useRuntimeConfigurationModel(): RuntimeConfigurationModel {
+/** 配置定义的 `presentation.group` 取这个值时，只出现在「实验性功能」页，不出现在 Agent 配置页。 */
+const EXPERIMENTAL_PRESENTATION_GROUP = "experimental";
+
+function entriesForScope(
+	catalog: DesktopRuntimeConfigurationCatalog | undefined,
+	scope: "agent" | "experimental",
+): DesktopRuntimeConfigurationCatalog["entries"] {
+	return (catalog?.entries ?? []).filter(
+		(entry) =>
+			(asRecord(entry.descriptor.presentation)?.group === EXPERIMENTAL_PRESENTATION_GROUP) ===
+			(scope === "experimental"),
+	);
+}
+
+export function useRuntimeConfigurationModel(scope: "agent" | "experimental" = "agent"): RuntimeConfigurationModel {
 	const { t } = useTranslation("settings");
 	const [catalog, setCatalog] = useState<DesktopRuntimeConfigurationCatalog>();
 	const translate = useCallback(
@@ -92,7 +106,7 @@ export function useRuntimeConfigurationModel(): RuntimeConfigurationModel {
 
 	const sections = useMemo(
 		() =>
-			(catalog?.entries ?? []).map((entry): RuntimeConfigurationSectionModel => {
+			entriesForScope(catalog, scope).map((entry): RuntimeConfigurationSectionModel => {
 				const presentation = asRecord(entry.descriptor.presentation);
 				const controls = asRecord(presentation?.controls);
 				const providerOptions = parseProviderOptions(presentation?.providers, entry.value.defaultProviderId, {
@@ -134,7 +148,7 @@ export function useRuntimeConfigurationModel(): RuntimeConfigurationModel {
 					fields: fields.map((field, index) => ({ ...field, border: index < fields.length - 1 })),
 				};
 			}),
-		[catalog, t, translate],
+		[catalog, scope, t, translate],
 	);
 
 	return {

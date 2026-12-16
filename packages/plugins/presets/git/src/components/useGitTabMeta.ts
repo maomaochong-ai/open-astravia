@@ -21,7 +21,9 @@ export function useGitTabMeta({ cwd }: PluginActivityTabScope): PluginActivityTa
 		if (cwd) ensureGitTabProbe(cwd);
 	}, [cwd]);
 
-	// 还没有结论（首次探测中）：先不进入候选，避免先按错误判断抢占标签栏再跳回来。
-	if (!cwd || probe === null) return null;
-	return probe === "not-repo" ? { pinned: false } : { pinned: true };
+	// 还没有结论时也不能返回 null：宿主把 `null` 当作「这张卡不存在」，`openActivityTab`
+	// 就永远无法把它上栏——那正是「点改动卡看审阅，活动面板却停在别的页」的原因。
+	// `{ pinned: false }` 只把它放进「+」可添加池：不抢标签栏，等探测回「是仓库」再固定。
+	if (!cwd) return null;
+	return probe === "repo" || probe === "no-git" ? { pinned: true } : { pinned: false };
 }

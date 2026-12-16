@@ -3,6 +3,7 @@ import { AuroraTexture } from "@shared/components/aurora/AuroraTexture";
 import { DoodleTexture } from "@shared/components/chat-doodle/DoodleTexture";
 import { RippleTexture } from "@shared/components/ripple/RippleTexture";
 import type { ComponentType } from "react";
+import { isPluginDecorId, type PluginDecorId } from "./plugin-decor";
 
 /**
  * 纹理（Texture）：新会话页整页背后那层底衬。
@@ -44,12 +45,12 @@ export function isNewSessionTextureId(value: string | null | undefined): value i
 	return NEW_SESSION_TEXTURE_CATALOG.some((entry) => entry.id === value);
 }
 
-export function getStoredNewSessionTextureId(): NewSessionTextureId {
+export function getStoredNewSessionTextureId(): NewSessionTextureId | PluginDecorId {
 	const stored = localStorage.getItem(NEW_SESSION_TEXTURE_STORAGE_KEY);
-	return isNewSessionTextureId(stored) ? stored : DEFAULT_NEW_SESSION_TEXTURE_ID;
+	return isNewSessionTextureId(stored) || isPluginDecorId(stored) ? stored : DEFAULT_NEW_SESSION_TEXTURE_ID;
 }
 
-export function setStoredNewSessionTextureId(id: NewSessionTextureId): void {
+export function setStoredNewSessionTextureId(id: NewSessionTextureId | PluginDecorId): void {
 	localStorage.setItem(NEW_SESSION_TEXTURE_STORAGE_KEY, id);
 }
 

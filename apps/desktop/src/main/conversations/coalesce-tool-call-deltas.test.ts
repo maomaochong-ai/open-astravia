@@ -80,4 +80,53 @@ describe("createToolCallDeltaCoalescer", () => {
 		timers[0]?.();
 		expect(sent).toEqual([]);
 	});
+
+	it("coalesces rapid tool.update bursts for the same toolCallId and flushes before tool.end", () => {
+		const { sent, timers, coalescer } = harness();
+		const toolUpdate = (toolCallId: string, text: string): SessionEvent => ({
+			schemaVersion: 1,
+			sessionId: "s",
+			eventId: `u-${text}`,
+			timestamp: 1,
+			source: "agent",
+			channel: "runtime",
+			type: "tool.update",
+			toolCallId,
+			toolName: "bash",
+			partialResult: { content: [{ type: "text", text }] },
+		});
+		const toolEnd = (toolCallId: string): SessionEvent => ({
+			schemaVersion: 1,
+			sessionId: "s",
+			eventId: `end-${toolCallId}`,
+			timestamp: 2,
+			source: "agent",
+			channel: "runtime",
+			type: "tool.end",
+			toolCallId,
+			toolName: "bash",
+			result: { content: [{ type: "text", text: "done" }] },
+			isError: false,
+			startedAt: 1,
+			durationMs: 1,
+			phases: [],
+		});
+
+		coalescer.push(toolUpdate("c1", "chunk-1"));
+		coalescer.push(toolUpdate("c1", "chunk-2"));
+		coalescer.push(toolUpdate("c1", "chunk-3"));
+		expect(sent).toEqual([]);
+
+		timers[0]?.();
+		expect(sent.map((e) => e.eventId)).toEqual(["u-chunk-3"]);
+
+		// Different toolCallIds flush the held update before holding the next one.
+		coalescer.push(toolUpdate("c1", "chunk-4"));
+		coalescer.push(toolUpdate("c2", "other-1"));
+		expect(sent.map((e) => e.eventId)).toEqual(["u-chunk-3", "u-chunk-4"]);
+
+		// Non-update boundary events flush any held tool.update first.
+		coalescer.push(toolEnd("c2"));
+		expect(sent.map((e) => e.eventId)).toEqual(["u-chunk-3", "u-chunk-4", "u-other-1", "end-c2"]);
+	});
 });

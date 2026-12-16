@@ -11,6 +11,7 @@ import { createAppMonitorApi } from "./apis/app-monitor.js";
 import { createAppshotApi } from "./apis/appshot.js";
 import { createBatchTasksApi } from "./apis/batch-tasks.js";
 import { createBrowserCaptureApi } from "./apis/browser-capture.js";
+import { createCloudApi } from "./apis/cloud.js";
 import { createConversationTagsApi } from "./apis/conversation-tags.js";
 import { createDownloadsApi } from "./apis/downloads.js";
 import { createI18nApi } from "./apis/i18n.js";
@@ -80,6 +81,7 @@ const rawApi: Omit<DesktopApi, "hostAccess"> = {
 	...createAppshotApi(ipcRenderer),
 	...createI18nApi(ipcRenderer),
 	...createTelemetryApi(ipcRenderer),
+	cloud: createCloudApi(ipcRenderer),
 	...createSystemApi(ipcRenderer, webUtils),
 };
 

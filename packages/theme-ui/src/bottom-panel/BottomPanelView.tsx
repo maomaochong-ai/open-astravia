@@ -210,7 +210,7 @@ export function BottomPanelEmptyPicker({
 					disabled={choice.disabled}
 					title={choice.disabled ? choice.disabledReason : undefined}
 					onClick={() => onPick(choice.id)}
-					className="flex min-w-0 items-center gap-1.5 rounded-lg border border-border/60 px-2.5 py-1.5 text-[12px] transition-colors hover:border-border hover:bg-accent/50 disabled:opacity-40 disabled:hover:border-border/60 disabled:hover:bg-transparent"
+					className="flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] transition-colors hover:bg-accent/50 disabled:opacity-40 disabled:hover:bg-transparent"
 				>
 					<TabIcon icon={choice.icon} />
 					<span className="max-w-[160px] truncate text-foreground">{choice.label}</span>

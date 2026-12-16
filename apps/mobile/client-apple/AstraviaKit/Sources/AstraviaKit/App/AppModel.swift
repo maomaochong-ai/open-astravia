@@ -214,7 +214,7 @@ public final class AppModel {
 	public func pairWithInvite(code: String, password: String, relayBaseUrl: String? = nil) async -> Bool {
 		let flow = startFlow()
 		pairing = .connecting(via: .relay)
-		let found = await platform.inviteLookup.lookup(code: code, password: password, relayBaseUrl: InviteCode.relayBaseUrl(typed: relayBaseUrl))
+		let found = await platform.inviteLookup.lookup(code: code, password: password, relayBaseUrls: InviteCode.relayBaseUrls(typed: relayBaseUrl))
 		// Cancelled, or another pairing started, while the relay was asked.
 		guard self.flow === flow else { return false }
 		let uri: String

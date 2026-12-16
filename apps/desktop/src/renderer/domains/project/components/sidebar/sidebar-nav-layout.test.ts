@@ -259,7 +259,7 @@ describe("版本迁移", () => {
 		expect(readSidebarNavLayoutVersion({ version: 2 })).toBe(2);
 	});
 
-	it("v1：老用户收纳区里的「智能体」补进置顶区", () => {
+	it("v1：老用户收纳区里的「专家团」补进置顶区", () => {
 		const migrated = migrateSidebarNavLayout({ pinned: ["/abilities"], more: ["/agents", "/batch-tasks"] }, 0);
 		expect(migrated.pinned).toEqual(["/abilities", "/agents"]);
 		expect(migrated.more).toEqual(["/batch-tasks"]);

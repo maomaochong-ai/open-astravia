@@ -246,6 +246,8 @@ async function acquireSession(task: ScheduledTask): Promise<DesktopConversationS
 			cwd: runTarget.projectCwd,
 			executionMode: "full-access",
 			agentMode: "work",
+			// 指定了智能体时只传身份，人格与能力白名单由 createSession 在主进程折算。
+			...(task.agentProfileId ? { agentProfileId: task.agentProfileId } : {}),
 			// 每次新建的会话只为这一轮存在，用 automation 场景：不提供提问与计划模式。
 			// 「开启一个新会话」之后用户也会在里面手动聊天，保留普通场景，靠单轮否决兜底。
 			...(runTarget.mode === "new-session" ? { scenario: "automation" as const } : {}),

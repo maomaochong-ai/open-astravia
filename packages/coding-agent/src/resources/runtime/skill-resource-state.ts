@@ -1,9 +1,24 @@
-import type { ResourceDiagnostic } from "../contracts/diagnostics.js";
 import type { ResourceAccessPort, ResourceFileInfo } from "../contracts/resource-access.js";
-import { loadSkills, type Skill } from "../skills/index.js";
+import type { SessionResourceRuntimeOptions, SkillResourceLocations } from "../contracts/resource-runtime.js";
+import { resolveAgentSkillDirectories } from "../skills/agent-skill-directories.js";
+import { type LoadSkillsOptions, type LoadSkillsResult, loadSkills } from "../skills/index.js";
+import { SKILL_IGNORE_FILES } from "../skills/skill-files.js";
 
-const PROJECT_CONFIG_DIRECTORY = ".astravia";
 const FINGERPRINT_READ_CONCURRENCY = 8;
+
+/**
+ * 一个目录下的哪些文件会影响 Skill 发现结果。
+ *
+ * 指纹只用来回答「需不需要重新跑一次发现」，而发现只读两类文件：Skill 根目录下的
+ * `*.md`，以及任意层级下的 `SKILL.md`（外加各级 ignore 文件）。把 `references/`、
+ * `scripts/` 里的每个文件都统计一遍曾经是每轮模型调用前的固定开销——一个带 20 个
+ * 参考文件的 Skill 目录就有二十多次 stat，15 个 Skill 就是几百次，而它们不会改变
+ * 发现结果。少统计这些文件不会漏掉任何会影响清单的改动。
+ */
+function affectsSkillDiscovery(name: string, atRoot: boolean): boolean {
+	if (SKILL_IGNORE_FILES.has(name)) return true;
+	return atRoot ? name.endsWith(".md") : name === "SKILL.md";
+}
 
 interface SkillPathInspection {
 	readonly resolved: string;
@@ -15,9 +30,7 @@ export async function computeSkillsFingerprint(
 	access: ResourceAccessPort,
 	paths: readonly string[],
 	options: {
-		cwd: string;
-		agentDir: string;
-		includeDefaults: boolean;
+		projectCwd: string | undefined;
 		includeAgentSkills: boolean;
 		manifestPath: string;
 		signal?: AbortSignal;
@@ -39,7 +52,7 @@ export async function computeSkillsFingerprint(
 		const [info] = await Promise.allSettled([access.files.stat(resolved, { signal: options.signal })]);
 		return { resolved, identity, info };
 	};
-	const walk = async (target: string, inspected?: SkillPathInspection): Promise<void> => {
+	const walk = async (target: string, inspected?: SkillPathInspection, atRoot = false): Promise<void> => {
 		options.signal?.throwIfAborted();
 		const entry = inspected ?? (await inspect(target));
 		const { resolved, identity } = entry;
@@ -55,7 +68,11 @@ export async function computeSkillsFingerprint(
 			parts.push(`D:${resolved}:${info.modifiedAtMs}`);
 			try {
 				const entries = [...(await access.files.readDirectory(resolved, { signal: options.signal }))]
-					.filter((entry) => !entry.name.startsWith(".") && entry.name !== "node_modules")
+					.filter(
+						(entry) =>
+							SKILL_IGNORE_FILES.has(entry.name) ||
+							(!entry.name.startsWith(".") && entry.name !== "node_modules"),
+					)
 					.sort((a, b) => a.name.localeCompare(b.name));
 				for (let offset = 0; offset < entries.length; offset += FINGERPRINT_READ_CONCURRENCY) {
 					options.signal?.throwIfAborted();
@@ -77,8 +94,14 @@ export async function computeSkillsFingerprint(
 						}),
 					);
 					for (const [index, result] of results.entries()) {
-						if (result.status === "rejected") throw result.reason;
-						await walk(paths[index], result.value);
+						if (result.status === "rejected" || result.value.info.status === "rejected") {
+							options.signal?.throwIfAborted();
+							continue;
+						}
+						const child = batch[index];
+						const isDirectory = child?.kind === "directory" || child?.symbolicLink === true;
+						if (!isDirectory && child && !affectsSkillDiscovery(child.name, atRoot)) continue;
+						await walk(paths[index], result.value, false);
 					}
 				}
 			} catch {
@@ -88,14 +111,11 @@ export async function computeSkillsFingerprint(
 			parts.push(`F:${resolved}:${info.modifiedAtMs}:${info.size}`);
 		}
 	};
-	for (const path of paths) await walk(path);
-	if (options.includeDefaults) {
-		await walk(access.paths.join(options.agentDir, "skills"));
-		await walk(access.paths.join(options.cwd, PROJECT_CONFIG_DIRECTORY, "skills"));
-	}
+	for (const path of paths) await walk(path, undefined, true);
 	if (options.includeAgentSkills) {
-		await walk(access.paths.join(access.paths.homeDirectory(), ".agents", "skills"));
-		await walk(access.paths.join(options.cwd, ".agents", "skills"));
+		for (const { directory } of await resolveAgentSkillDirectories(access, options.projectCwd, options.signal)) {
+			await walk(directory, undefined, true);
+		}
 	}
 	const manifest = await access.files.stat(options.manifestPath, { signal: options.signal });
 	parts.push(
@@ -104,51 +124,34 @@ export async function computeSkillsFingerprint(
 	return parts.join("\n");
 }
 
-export async function loadSkillResources(options: {
-	resourceAccess: ResourceAccessPort;
-	cwd: string;
-	agentDir: string;
-	managedSkillsDir: string;
-	manifestPath: string;
-	paths: readonly string[];
-	includeAgentSkills: boolean;
-	disabled: boolean;
-	signal?: AbortSignal;
-	override?: (base: { skills: Skill[]; diagnostics: ResourceDiagnostic[] }) => {
-		skills: Skill[];
-		diagnostics: ResourceDiagnostic[];
-	};
-}): Promise<{ skills: Skill[]; diagnostics: ResourceDiagnostic[] }> {
-	const loaded =
-		options.disabled && options.paths.length === 0
-			? { skills: [], diagnostics: [] }
-			: await loadSkills({
-					resourceAccess: options.resourceAccess,
-					cwd: options.cwd,
-					agentDir: options.agentDir,
-					skillPaths: options.paths,
-					includeDefaults: false,
-					includeAgentSkills: options.includeAgentSkills,
-					signal: options.signal,
-				});
-	const paths = options.resourceAccess.paths;
-	let { skills } = loaded;
-	const disabledNames = await readDisabledMarketSkillNames(
-		options.resourceAccess,
-		options.manifestPath,
-		options.signal,
-	);
-	if (disabledNames.size > 0) {
-		const managedSkillsDir = paths.resolve(options.managedSkillsDir);
-		skills = skills.filter((skill) => {
-			const filePath = paths.resolve(skill.filePath);
-			const managed = filePath === managedSkillsDir || filePath.startsWith(`${managedSkillsDir}${paths.separator}`);
-			return !managed || !disabledNames.has(skill.name);
-		});
-	}
-	const result = options.override
-		? options.override({ skills, diagnostics: loaded.diagnostics })
-		: { skills, diagnostics: loaded.diagnostics };
+export async function loadSkillResources(
+	options: LoadSkillsOptions,
+	locations: SkillResourceLocations,
+	override: SessionResourceRuntimeOptions["skillsOverride"],
+): Promise<LoadSkillsResult> {
+	const { resourceAccess, isSkillEnabled, signal } = options;
+	const { paths } = resourceAccess;
+	const managedSkillsDir = paths.resolve(locations.managedSkillsDir);
+	const disabledNames = await readDisabledManagedSkillNames(resourceAccess, locations.manifestPath, signal);
+	const loaded = await loadSkills({
+		...options,
+		isSkillEnabled: (skill) => {
+			if (disabledNames.has(skill.name)) {
+				const relativePath = paths.relative(managedSkillsDir, skill.filePath);
+				const managed =
+					relativePath !== ".." &&
+					!relativePath.startsWith(`..${paths.separator}`) &&
+					!paths.isAbsolute(relativePath);
+				if (managed) return false;
+			}
+			return isSkillEnabled?.(skill) ?? true;
+		},
+	});
+	const overridden = override?.(loaded);
+	const result =
+		overridden && isSkillEnabled
+			? { ...overridden, skills: overridden.skills.filter(isSkillEnabled) }
+			: (overridden ?? loaded);
 	const bySource: Record<string, number> = {};
 	for (const skill of result.skills) bySource[skill.source] = (bySource[skill.source] ?? 0) + 1;
 	console.info("[skills] loaded", {
@@ -160,7 +163,7 @@ export async function loadSkillResources(options: {
 	return result;
 }
 
-async function readDisabledMarketSkillNames(
+async function readDisabledManagedSkillNames(
 	access: ResourceAccessPort,
 	manifestPath: string,
 	signal?: AbortSignal,

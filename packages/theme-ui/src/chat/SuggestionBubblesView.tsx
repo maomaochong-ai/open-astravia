@@ -62,7 +62,7 @@ export function SuggestionBubblesView({
 										type="button"
 										onClick={() => onSend(s)}
 										title={sendTooltip}
-										className="flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-left text-[12.5px] text-muted-foreground transition-colors hover:border-primary/30 hover:bg-accent/60 hover:text-foreground"
+										className="flex min-w-0 items-center gap-1.5 rounded-lg bg-card px-3 py-1.5 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
 									>
 										<span className="icon-[solar--magic-stick-3-linear] h-3.5 w-3.5 shrink-0 text-primary/70" />
 										<span className="truncate">{s}</span>
@@ -83,6 +83,8 @@ export function SuggestionBubblesView({
 										</button>
 										<button
 											type="button"
+											// 按下时不抢输入框焦点：编辑要落在用户刚停下的光标处，失焦会清空编辑器选区。
+											onMouseDown={(event) => event.preventDefault()}
 											onClick={() => onEdit(s)}
 											title={editTooltip}
 											aria-label={editTooltip}

@@ -158,6 +158,57 @@ describe("Desktop Plugin Coding Agent Hook adapter", () => {
 		expect(failedRuns).toHaveLength(1);
 	});
 
+	it.each([
+		["throws", async () => Promise.reject(new Error("policy service down")), "policy service down"],
+		["times out", () => new Promise(() => {}), "timed out after 5ms"],
+		["returns a malformed result", async () => ({ action: "allow" }), "result action is invalid"],
+		["has no renderer", undefined, "renderer bridge is unavailable"],
+	])("blocks the tool when a required check %s", async (_case, invoker, reason) => {
+		desktopPluginHookRegistry.register("plugin-a", {
+			id: "guard",
+			eventName: "PreToolUse",
+			handlerId: "handler-1",
+			scope_use: ["cli"],
+			timeoutMs: 5,
+			required: true,
+		});
+		setDesktopPluginHookInvoker(invoker);
+		const failedRuns: unknown[] = [];
+		const adapter = await createAdapter((run) => failedRuns.push(run));
+
+		const outcome = await adapter.dispatch(preToolEvent());
+
+		expect(outcome.shouldBlock).toBe(true);
+		expect(outcome.blockReason).toContain("plugin-a/guard");
+		expect(outcome.blockReason).toContain(reason);
+		expect(outcome.runs).toMatchObject([{ status: "Failed" }]);
+		expect(failedRuns).toHaveLength(1);
+	});
+
+	it("lets the tool run when a required check completes, and leaves tools it does not cover alone", async () => {
+		desktopPluginHookRegistry.register("plugin-a", {
+			id: "guard",
+			eventName: "PreToolUse",
+			handlerId: "handler-1",
+			scope_use: ["cli"],
+			toolNames: ["write"],
+			required: true,
+		});
+		setDesktopPluginHookInvoker(async () => Promise.reject(new Error("down")));
+		const adapter = await createAdapter();
+		expect((await adapter.dispatch(preToolEvent())).shouldBlock).toBe(false);
+
+		desktopPluginHookRegistry.register("plugin-a", {
+			id: "guard",
+			eventName: "PreToolUse",
+			handlerId: "handler-1",
+			scope_use: ["cli"],
+			required: true,
+		});
+		setDesktopPluginHookInvoker(async () => ({ action: "continue" }));
+		expect((await adapter.dispatch(preToolEvent("turn-2"))).shouldBlock).toBe(false);
+	});
+
 	it("filters dynamic hooks by plugin state, scenario and tool name, never by agent mode", async () => {
 		for (const registration of [
 			{ id: "allowed", scope_use: ["cli"], agent_mode: ["coding"], toolNames: ["bash"] },

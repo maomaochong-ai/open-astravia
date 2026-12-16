@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 /**
- * 设置 → 环境 → 开发工具 → Git：没装 Git 时按平台给出安装引导，装好或重新检测后显示版本。
+ * 设置 → 环境 → 开发工具。
+ * Git：没装时按平台给出安装引导，装好或重新检测后显示版本。
+ * 命令 Shell：在舞台里换壳、填自定义路径、重新探测。
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("../ai-assist", () => ({ SettingsAiAssist: () => null }));
+const platform = vi.hoisted(() => ({ isMac: true, isWindows: false }));
+vi.mock("@shared/lib/platform", () => platform);
 vi.mock("./recordSettingsUsage", () => ({ recordSettingsUsage: vi.fn() }));
 
 const { EnvironmentSettings } = await import("./EnvironmentSettings");
@@ -133,5 +136,81 @@ describe("EnvironmentSettings · Git", () => {
 		await user.click(await screen.findByRole("button", { name: "environmentGit.installManaged" }));
 		await waitFor(() => expect(screen.getByText("HTTP 404")).toBeTruthy());
 		expect(screen.getByText("environmentGit.missing")).toBeTruthy();
+	});
+});
+
+describe("EnvironmentSettings · 命令 Shell", () => {
+	const ZSH = { path: "/bin/zsh", name: "zsh", kind: "posix" };
+	const BASH = { path: "/bin/bash", name: "bash", kind: "posix" };
+
+	function mockShells(setShellPath: (path: string | null) => Promise<void>) {
+		const api = mockAstravia({ available: true, source: "system", version: "2.39.5", install: { kind: "manual" } });
+		const candidates = [ZSH];
+		Object.assign(api.runtimes, {
+			listShellCandidates: async () => [...candidates],
+			getShellPath: async () => null,
+			setShellPath,
+		});
+		return candidates;
+	}
+
+	const selectedCard = (stage: HTMLElement) => within(stage).getByRole("radio", { checked: true }).textContent;
+
+	it("在舞台里选一个壳、再填自定义路径，都立即保存，舞台一直开着；关闭后焦点回到「更改」", async () => {
+		const user = userEvent.setup();
+		const saved: Array<string | null> = [];
+		mockShells(async (path) => {
+			saved.push(path);
+		});
+		render(<EnvironmentSettings />);
+
+		await user.click(await screen.findByRole("button", { name: "shellChange" }));
+		const stage = screen.getByRole("dialog", { name: "shellChooseTitle" });
+		expect(selectedCard(stage)).toContain("shellAuto");
+
+		await user.click(await within(stage).findByRole("radio", { name: /zsh/ }));
+		await waitFor(() => expect(selectedCard(stage)).toContain("/bin/zsh"));
+
+		await user.type(within(stage).getByRole("textbox", { name: "shellCustomPath" }), " /opt/fish {Enter}");
+		await waitFor(() => expect(selectedCard(stage)).toContain("/opt/fish"));
+		expect(saved).toEqual(["/bin/zsh", "/opt/fish"]);
+
+		await user.click(within(stage).getByRole("button", { name: "close" }));
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "shellChange" }));
+	});
+
+	it("重新探测后新装的壳出现在舞台里；保存失败时说明原因，选中项不变", async () => {
+		const user = userEvent.setup();
+		const candidates = mockShells(async () => {
+			throw new Error("settings file is read-only");
+		});
+		render(<EnvironmentSettings />);
+
+		await user.click(await screen.findByRole("button", { name: "shellChange" }));
+		const stage = screen.getByRole("dialog");
+		candidates.push(BASH);
+		await user.click(within(stage).getByRole("button", { name: "shellRefresh" }));
+		await user.click(await within(stage).findByRole("radio", { name: /bash/ }));
+
+		expect((await within(stage).findByRole("alert")).textContent).toBe("settings file is read-only");
+		expect(selectedCard(stage)).toContain("shellAuto");
+	});
+
+	it("macOS 上的说明讲的是 macOS：自动选择用什么、zsh 读哪份配置", async () => {
+		const user = userEvent.setup();
+		mockShells(async () => undefined);
+		render(<EnvironmentSettings />);
+
+		expect(await screen.findByText("shellPlatform.mac.autoHint")).toBeTruthy();
+		await user.click(screen.getByRole("button", { name: "shellChange" }));
+		const stage = screen.getByRole("dialog");
+		expect(within(stage).getByText("shellPlatform.mac.chooseDescription")).toBeTruthy();
+		expect(within(stage).getByPlaceholderText("shellPlatform.mac.customPathPlaceholder")).toBeTruthy();
+
+		await user.click(await within(stage).findByRole("radio", { name: /shellHint\.zsh/ }));
+		await waitFor(() => expect(selectedCard(stage)).toContain("/bin/zsh"));
+		await user.click(within(stage).getByRole("button", { name: "close" }));
+		expect(screen.getByText("shellHint.zsh")).toBeTruthy();
 	});
 });

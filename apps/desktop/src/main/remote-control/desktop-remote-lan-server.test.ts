@@ -5,6 +5,8 @@ import {
 	RemoteConnection,
 	RemoteEventJournal,
 	type RemoteHello,
+	type RemoteWebSocket,
+	type RemoteWebSocketFactory,
 	randomToken,
 	sha256Hex,
 	toBase64Url,
@@ -32,13 +34,21 @@ describe("DesktopRemoteLanServer", () => {
 		for (const server of servers.splice(0)) await server.stop();
 	});
 
-	function phone(url: string, options: { pairingSecret?: string; manual?: boolean; expected?: Uint8Array }) {
+	function phone(
+		url: string,
+		options: {
+			pairingSecret?: string;
+			manual?: boolean;
+			expected?: Uint8Array;
+			createSocket?: RemoteWebSocketFactory;
+		},
+	) {
 		const identity = generateIdentityKeyPair();
 		const connection = new RemoteConnection(
 			new WebSocketRemoteTransport(url, {
 				pairingSecret: options.pairingSecret,
 				manual: options.manual,
-				createSocket: createDesktopWebSocketFactory(),
+				createSocket: options.createSocket ?? createDesktopWebSocketFactory(),
 				keepaliveIntervalMs: 20,
 			}),
 			{
@@ -109,6 +119,45 @@ describe("DesktopRemoteLanServer", () => {
 		await impostor.connection.connect();
 		await waitFor(() => impostor.connection.getSnapshot().state === "reconnecting");
 		expect(impostor.connection.getSnapshot().peerDeviceId).toBeUndefined();
+	});
+
+	it("drops the socket of a phone that stopped pinging, so events stop going into it", async () => {
+		const desktopIdentity = generateIdentityKeyPair();
+		const mobileSecret = randomToken(32);
+		const pairingId = randomToken(24);
+		let accepted: RemoteConnection | undefined;
+		const server = new DesktopRemoteLanServer({
+			identity: desktopIdentity,
+			deviceId: "desktop-1",
+			deviceName: "MacBook",
+			lookupDevice: (id) => (id === pairingId ? { id, mobileSecretHash: sha256Hex(mobileSecret) } : undefined),
+			onDeviceHello: () => ({ kind: "approve" }),
+			onManualHello: async () => false,
+			onAccepted: (_kind, link) => {
+				accepted = link.connection;
+			},
+			journalFor: () => new RemoteEventJournal(),
+			silenceTimeoutMs: 200,
+		});
+		servers.push(server);
+		const port = await server.start(0);
+		let socket: RemoteWebSocket | undefined;
+		const { connection } = phone(lanControlUrl(`127.0.0.1:${port}`, pairingId), {
+			pairingSecret: mobileSecret,
+			expected: desktopIdentity.publicKey,
+			createSocket: (url, protocols) => {
+				socket = createDesktopWebSocketFactory()(url, protocols);
+				return socket;
+			},
+		});
+		await connection.connect();
+		await waitFor(() => accepted?.getSnapshot().state === "online");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(accepted?.getSnapshot().state).toBe("online");
+
+		// The phone left the network: nothing it sends arrives any more.
+		if (socket) socket.send = () => undefined;
+		await waitFor(() => accepted?.getSnapshot().state === "reconnecting");
 	});
 
 	it("rejects wrong secrets before any handshake and never wakes the connection", async () => {

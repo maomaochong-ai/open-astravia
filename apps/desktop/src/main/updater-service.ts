@@ -25,6 +25,7 @@ export type UpdaterPhase = "idle" | "checking" | "available" | "downloading" | "
 export interface UpdaterState {
 	phase: UpdaterPhase;
 	currentVersion: string;
+	externallyManaged?: boolean;
 	latestVersion?: string;
 	releaseNote?: string;
 	/** 跨多个版本更新时，中间各版的说明（从新到旧），对话框里折叠显示。 */
@@ -38,6 +39,25 @@ export interface UpdaterState {
 }
 
 export type UpdaterTranslate = (key: string, options?: Record<string, unknown>) => string;
+
+export type UpdateMode = "in-app" | "external" | "development";
+
+export interface UpdateModeInput {
+	isPackaged: boolean;
+	/** electron-updater 是否处于可用状态（即 `isUpdaterActive()`）。 */
+	updaterActive: boolean;
+	/** 是否有更新源：安装包里的 app-update.yml，或运行时显式设置的 feed。 */
+	hasUpdateSource: boolean;
+}
+
+/**
+ * 没有更新源的安装包（0.6.42 之前的 Windows MSI/ZIP 就是这样）每次检查都会因读不到
+ * app-update.yml 而失败，按「通过原安装渠道更新」处理：不再反复检查，也不把它报成网络问题。
+ */
+export function resolveUpdateMode({ isPackaged, updaterActive, hasUpdateSource }: UpdateModeInput): UpdateMode {
+	if (!isPackaged) return "development";
+	return updaterActive && hasUpdateSource ? "in-app" : "external";
+}
 
 /**
  * 宿主提供的系统电源事件。订阅发生在 app ready 之后（Electron 的 `powerMonitor`
@@ -86,17 +106,20 @@ export class UpdaterService {
 	private readonly backgroundCheckMinGapMs: number;
 	private readonly checkRetryDelaysMs: readonly number[];
 	private readonly systemEvents: UpdaterSystemEvents | undefined;
+	private readonly mode: UpdateMode;
 
 	constructor(
 		private readonly engine: UpdateEngine,
 		currentVersion: string,
-		private readonly isPackaged: boolean,
+		mode: UpdateMode | boolean,
 		private readonly translate: UpdaterTranslate,
 		options: UpdaterServiceOptions = {},
 	) {
+		this.mode = typeof mode === "boolean" ? (mode ? "in-app" : "development") : mode;
 		this.state = {
 			phase: "idle",
 			currentVersion,
+			...(this.mode === "external" && { externallyManaged: true }),
 		};
 		this.autoDownloadDelayMs = options.autoDownloadDelayMs ?? DEFAULT_AUTO_DOWNLOAD_DELAY_MS;
 		this.autoDownloadRetryDelaysMs = options.autoDownloadRetryDelaysMs ?? DEFAULT_AUTO_DOWNLOAD_RETRY_DELAYS_MS;
@@ -118,7 +141,7 @@ export class UpdaterService {
 	}
 
 	async onAppReady(): Promise<void> {
-		if (!this.isPackaged) return;
+		if (this.mode !== "in-app") return;
 		await this.engine.onAppReady?.();
 		this.disposeSystemEvents =
 			this.systemEvents?.onResume(() => {
@@ -137,6 +160,7 @@ export class UpdaterService {
 	}
 
 	check(): Promise<UpdaterState> {
+		if (this.mode === "external") return Promise.resolve(this.getState());
 		if (this.checkPromise) return this.checkPromise;
 		this.lastCheckStartedAt = Date.now();
 		this.checkPromise = this.runCheck().finally(() => {
@@ -146,7 +170,7 @@ export class UpdaterService {
 	}
 
 	private async runCheck(): Promise<UpdaterState> {
-		if (!this.isPackaged) {
+		if (this.mode === "development") {
 			this.setState({
 				phase: "error",
 				error: this.translate("updater.errors.developmentUnsupported"),
@@ -213,7 +237,7 @@ export class UpdaterService {
 	async startDownload(options?: { auto?: boolean }): Promise<UpdaterState> {
 		const auto = options?.auto === true;
 		if (this.state.phase === "downloading" || this.state.phase === "ready") return this.getState();
-		if (!this.isPackaged) {
+		if (this.mode === "development") {
 			if (!auto) {
 				this.setState({
 					phase: "error",
@@ -336,7 +360,7 @@ export class UpdaterService {
 	 * 避免刚查完又被积压的定时器再查一次。
 	 */
 	async syncInBackground(): Promise<void> {
-		if (!this.isPackaged) return;
+		if (this.mode !== "in-app") return;
 		if (Date.now() - this.lastCheckStartedAt < this.backgroundCheckMinGapMs) return;
 		await this.checkIfNotBusy();
 		this.schedulePeriodicCheck();

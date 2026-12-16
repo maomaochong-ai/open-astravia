@@ -566,7 +566,6 @@ describe("affected package selection", () => {
 	it("uses explicit host component tests for shared model selector UI", () => {
 		const plan = createImpactTestPlan([
 			"apps/desktop/src/renderer/domains/conversation/connectors/team/TeamModelSelector.tsx",
-			"packages/theme-ui/src/chat/ModelConfiguration.tsx",
 			"packages/theme-ui/src/chat/ModelSelectorTrigger.tsx",
 			"packages/theme-ui/src/chat/ModelSelectorView.tsx",
 		]);

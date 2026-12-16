@@ -1,14 +1,15 @@
 import { resolveMacSigningConfig } from "./mac-signing-config.mjs";
 import { resolveSpeechInputBuildConfig } from "./speech-input-build-config.js";
 import { resolveSystemPluginSelection } from "./stage-system-plugins.mjs";
-import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
+import { OPEN_SOURCE_UPDATE_CHANNEL_URL, resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
 
+// 开源版的更新清单和安装包都在 R2 的 `app/` 下，客户端不再读取 GitHub Release。
+// `ASTRAVIA_UPDATE_GITHUB_OWNER/REPO` 仍可由 fork 自行提供，用于把更新源改成自己的 GitHub Release。
 export const OPEN_SOURCE_BUILD_DEFAULTS = Object.freeze({
 	ASTRAVIA_BUILD_ENV: "opensource",
 	ASTRAVIA_CLOUD_ENABLED: "false",
-	ASTRAVIA_UPDATE_PROVIDER: "github",
-	ASTRAVIA_UPDATE_GITHUB_OWNER: "maomaochong-ai",
-	ASTRAVIA_UPDATE_GITHUB_REPO: "open-astravia",
+	ASTRAVIA_UPDATE_PROVIDER: "generic",
+	ASTRAVIA_UPDATE_URL: OPEN_SOURCE_UPDATE_CHANNEL_URL,
 });
 
 const SUPPORTED_PLATFORM_TAGS = new Set([
@@ -205,6 +206,8 @@ export function createOpenSourceBuildEnvironment(env = process.env) {
 	for (const key of [
 		"ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY",
 		"ASTRAVIA_OPEN_MARKETPLACE_REF",
+		"ASTRAVIA_UPDATE_PROVIDER",
+		"ASTRAVIA_UPDATE_URL",
 		"ASTRAVIA_UPDATE_GITHUB_OWNER",
 		"ASTRAVIA_UPDATE_GITHUB_REPO",
 	]) {
@@ -259,9 +262,8 @@ export function validateDesktopBuildEnvironment({
 	} else if (cloudFlag === "false") {
 		if (readValue(env, "ASTRAVIA_SERVER_URL")) errors.push("ASTRAVIA_SERVER_URL must be empty for an open-source build");
 		if (readValue(env, "ASTRAVIA_SITE_URL")) errors.push("ASTRAVIA_SITE_URL must be empty for an open-source build");
-		if (updateConfig && updateConfig.provider !== "github") {
-			errors.push("open-source builds must use ASTRAVIA_UPDATE_PROVIDER=github");
-		}
+		// 开源版默认从自己的 generic 源更新，但 fork 若把安装包发到自己的 GitHub Release，
+		// `github` 仍然是合法选择，因此不再限定 provider。
 	}
 	validateMarketplaceRepository(env, errors);
 

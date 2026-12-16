@@ -7,30 +7,28 @@
  *    底部 tab 之类的固定件落到真正的底部，画面就是设计师把画框拉长后看到的样子；
  *    拉高又可能让别的容器多出内容（min-h-screen 之类），所以最多迭代几轮；
  * 3. 内容比宿主允许的最大视口还高（长落地页）时退回分块：视口钉在上限，滚动
- *    容器逐页翻、逐块截，再按 tile-plan 拼成一张。
+ *    容器逐页翻、逐块截，再按 tile-plan 在 Worker 里拼成一张（见 canvas/delivery-stitch）。
  *
  * 出图一律 CSS 尺寸 × 宿主的设备像素比；调用方拿到 dataUrl 与像素尺寸。
  */
 import type { PluginOffscreenCaptureOptions, PluginOffscreenCaptureResult } from "@astravia-org/plugin-sdk";
-import { canvasToJpegDataUrl } from "../mockup/render";
-import { FRAME_READY_EXPRESSION, framePrepareScript } from "../canvas/offscreen-raster";
+import {
+	FRAME_READY_EXPRESSION,
+	framePrepareScript,
+	OFFSCREEN_MAX_VIEWPORT_PX,
+	offscreenEngineUrl,
+	withReloadRearm,
+} from "../canvas/offscreen-raster";
+import { reducedCaptureRatio, reducedRatioOptions, startStitch } from "../canvas/delivery-stitch";
+import { probeImageDimensionsFromDataUrl } from "../shared/binary";
 import { SCROLL_PROBE_SCRIPT, SCROLL_RESET_SCRIPT, parseScrollProbe, scrollPrepareScript, scrollReadyExpression } from "./scroll-probe";
 import { planTiles } from "./tile-plan";
 
-/**
- * 宿主离屏窗口的单边上限（offscreen-capture-service 的 MAX_VIEWPORT_PX）。
- * 超过会被宿主静默夹到这个数，位图就少一截，所以这边必须自己知道这条线在哪。
- */
-export const OFFSCREEN_MAX_VIEWPORT_PX = 4_096;
+export { OFFSCREEN_MAX_VIEWPORT_PX };
 /** 视口拉高的迭代上限：每轮都是一次真实渲染，三轮还没收敛的（固定高度的内嵌列表）交给分块。 */
 const MAX_GROW_PASSES = 3;
-/**
- * 拼接画布的物理像素上限。Chromium 的 canvas 单边最大 32767、总面积也有上限，
- * 2 倍屏下 16384 就是 8192 CSS px 的内容——再高的图按比例缩小，宁可略糊也不要出不了图。
- */
-const MAX_CANVAS_EDGE_PX = 16_384;
-/** 出图前的静置：等图片解码、字体落地。与画布位图队列取同一个值。 */
-const SETTLE_MS = 300;
+/** 出图前的静置：FRAME_READY_EXPRESSION 已等完 FramePainted + fonts.ready + img.complete，只需短暂缓冲。 */
+const SETTLE_MS = 50;
 /**
  * 单次截图的预算，取宿主允许的上限。
  *
@@ -89,10 +87,6 @@ function sessionKeyOf(port: number): string {
 	return `design-raster:${port}:delivery`;
 }
 
-function encode(canvas: HTMLCanvasElement, format: MaterialFormat): string {
-	return format === "jpeg" ? canvasToJpegDataUrl(canvas) : canvas.toDataURL("image/png");
-}
-
 /**
  * 一次离屏截图 + 同帧量滚动空间。frame 切换走 show-frame 消息，url 不变才能命中
  * 宿主的窗口复用。
@@ -118,8 +112,8 @@ async function shootOnce(
 	viewportHeight: number,
 	extra: Partial<PluginOffscreenCaptureOptions>,
 ): Promise<PluginOffscreenCaptureResult> {
-	return deps.capture({
-		url: `http://127.0.0.1:${request.port}/`,
+	return deps.capture(withReloadRearm({
+		url: offscreenEngineUrl(request.port),
 		width: request.width,
 		height: viewportHeight,
 		sessionKey: sessionKeyOf(request.port),
@@ -131,86 +125,120 @@ async function shootOnce(
 		...(request.format === "jpeg" ? { quality: request.quality ?? 0.92 } : {}),
 		...(request.pixelRatio === undefined ? {} : { pixelRatio: request.pixelRatio }),
 		...extra,
-	});
+	}));
 }
 
 async function fromDataUrl(deps: FullFrameDeps, dataUrl: string, cssWidth: number, cssHeight: number): Promise<FullFrameImage> {
+	// 优先直接解析 PNG/JPEG 头读像素尺寸，省掉为拿宽高去解码 30MP RGBA 位图。
+	const probed = probeImageDimensionsFromDataUrl(dataUrl);
+	if (probed) {
+		return { dataUrl, cssWidth, cssHeight, pixelWidth: probed.width, pixelHeight: probed.height };
+	}
 	const image = await deps.loadImage(dataUrl);
 	return { dataUrl, cssWidth, cssHeight, pixelWidth: image.naturalWidth, pixelHeight: image.naturalHeight };
 }
 
-export async function captureFullFrame(deps: FullFrameDeps, request: FullFrameRequest): Promise<FullFrameImage> {
+interface Grown {
+	/** 停下时那一张（视口已拉到内容放得下，或拉到上限）。 */
+	shot: PluginOffscreenCaptureResult;
+	viewportHeight: number;
+	/** 视口拉不动之后还藏着的滚动空间；null 表示这一张就是全部。 */
+	rest: { hidden: number; top: number; bottom: number } | null;
+	/** 截这一张（以及之后各块）用的降倍率，见 reducedCaptureRatio；null 是照常。 */
+	ratio: 1 | null;
+}
+
+/**
+ * 从 frame 尺寸起步，把视口拉高到内容刚好放得下（或拉到宿主上限）。
+ *
+ * 截图倍率起步按 frame 的声明高度估（见 reducedCaptureRatio），与同一帧的交付截图一致，
+ * 量高度与截图交替时交付会话不必为换倍率重载页面。`adaptRatio` 时倍率再跟着量出的完整高度走：
+ * 要的倍率与之不同，下一张就按新倍率截——声明 900 高、内容四万像素的落地页，分块不该按 2 倍
+ * 截了再缩掉四分之三；声明很高、内容却一屏放得下的，也不该交出一张 1 倍的图。只量高度时不用
+ * 像素，倍率不再动，免得为它换窗口。
+ */
+async function growToContent(deps: FullFrameDeps, request: FullFrameRequest, adaptRatio: boolean): Promise<Grown> {
 	let viewportHeight = Math.min(Math.max(1, Math.round(request.height)), OFFSCREEN_MAX_VIEWPORT_PX);
+	let ratio = reducedCaptureRatio(request.width, request.height, request.pixelRatio);
 	for (let pass = 0; ; pass += 1) {
-		const shot = await shoot(deps, request, viewportHeight, { probeScript: SCROLL_PROBE_SCRIPT });
+		const shot = await shoot(deps, request, viewportHeight, { ...reducedRatioOptions(ratio), probeScript: SCROLL_PROBE_SCRIPT });
 		const probe = parseScrollProbe(shot.probe);
 		// 探针没跑成（页面把 querySelectorAll 都搞挂了？）：视口这一屏就是能给的全部。
-		if (!probe || probe.hidden === 0) return fromDataUrl(deps, shot.dataUrl, request.width, viewportHeight);
+		if (!probe) return { shot, viewportHeight, rest: null, ratio };
 
 		const wanted = viewportHeight + probe.hidden;
-		const canGrow = viewportHeight < OFFSCREEN_MAX_VIEWPORT_PX && pass < MAX_GROW_PASSES;
-		if (canGrow) {
+		const needed = adaptRatio ? reducedCaptureRatio(request.width, wanted, request.pixelRatio) : ratio;
+		const canGrow = probe.hidden > 0 && viewportHeight < OFFSCREEN_MAX_VIEWPORT_PX && pass < MAX_GROW_PASSES;
+		// 视口不用再拉，但这一张的倍率不是完整内容要的：同样的视口按该用的倍率重截一张。
+		const reshoot = !canGrow && ratio !== needed && pass < MAX_GROW_PASSES;
+		if (canGrow || reshoot) {
 			viewportHeight = Math.min(wanted, OFFSCREEN_MAX_VIEWPORT_PX);
+			ratio = needed;
 			continue;
 		}
+		if (probe.hidden === 0) return { shot, viewportHeight, rest: null, ratio };
 		// 拉不动了：视口停在这里，剩下的按滚动分块拼。
-		return stitchTiles(deps, request, shot, probe.hidden, probe.top, probe.bottom, viewportHeight);
+		return { shot, viewportHeight, rest: { hidden: probe.hidden, top: probe.top, bottom: probe.bottom }, ratio };
 	}
+}
+
+export async function captureFullFrame(deps: FullFrameDeps, request: FullFrameRequest): Promise<FullFrameImage> {
+	const { shot, viewportHeight, rest, ratio } = await growToContent(deps, request, true);
+	if (rest === null) return fromDataUrl(deps, shot.dataUrl, request.width, viewportHeight);
+	return stitchTiles(deps, request, shot, rest, viewportHeight, ratio);
+}
+
+/**
+ * 完整内容有多高（CSS px）：画布「展开 frame」用。与 {@link captureFullFrame} 同一套
+ * 拉高规则，所以展开后的高度就是下载素材拼出来的那张图的高度；只量不拼。
+ */
+export async function measureFullFrameHeight(deps: FullFrameDeps, request: FullFrameRequest): Promise<number> {
+	const { viewportHeight, rest } = await growToContent(deps, request, false);
+	return rest === null ? viewportHeight : planTiles({ viewportHeight, ...rest }).height;
 }
 
 async function stitchTiles(
 	deps: FullFrameDeps,
 	request: FullFrameRequest,
 	first: PluginOffscreenCaptureResult,
-	hidden: number,
-	top: number,
-	bottom: number,
+	rest: { hidden: number; top: number; bottom: number },
 	viewportHeight: number,
+	ratio: 1 | null,
 ): Promise<FullFrameImage> {
-	const plan = planTiles({ viewportHeight, top, bottom, hidden });
-	const scale = first.scaleFactor > 0 ? first.scaleFactor : 1;
-	// 整图太高时整体等比缩小，而不是砍掉底部。
-	const fit = Math.min(1, MAX_CANVAS_EDGE_PX / (plan.height * scale), MAX_CANVAS_EDGE_PX / (request.width * scale));
-	const draw = scale * fit;
-	const canvas = document.createElement("canvas");
-	canvas.width = Math.max(1, Math.round(request.width * draw));
-	canvas.height = Math.max(1, Math.round(plan.height * draw));
-	const g = canvas.getContext("2d");
-	if (!g) throw new Error("2D canvas context unavailable");
-	g.fillStyle = "#ffffff";
-	g.fillRect(0, 0, canvas.width, canvas.height);
-
-	for (const [index, tile] of plan.tiles.entries()) {
-		const last = index === plan.tiles.length - 1;
-		// 第一块就是量高度那一张（scrollTop 为 0），不用再截。
-		const shot =
-			index === 0
-				? first
-				: await shoot(deps, request, viewportHeight, {
-						prepareScript: scrollPrepareScript(request.frameId, tile.scrollTop),
-						readyExpression: scrollReadyExpression(tile.scrollTop),
-						// 最后一块出图后把滚动归零，别让共用这个窗口的下一张截图接手一个滚到底的页面。
-						...(last ? { probeScript: SCROLL_RESET_SCRIPT } : {}),
-					});
-		const image = await deps.loadImage(shot.dataUrl);
-		const rows = tile.srcBottom - tile.srcTop;
-		g.drawImage(
-			image,
-			0,
-			tile.srcTop * scale,
-			request.width * scale,
-			rows * scale,
-			0,
-			tile.destTop * draw,
-			request.width * draw,
-			rows * draw,
-		);
+	const plan = planTiles({ viewportHeight, ...rest });
+	// 整图太高时整体等比缩小，而不是砍掉底部（拼接上限见 delivery-stitch）。
+	const stitch = startStitch({
+		width: request.width,
+		height: plan.height,
+		format: request.format,
+		quality: request.quality ?? 0.94,
+	});
+	try {
+		for (const [index, tile] of plan.tiles.entries()) {
+			const last = index === plan.tiles.length - 1;
+			// 第一块就是量高度那一张（scrollTop 为 0），不用再截。
+			const shot =
+				index === 0
+					? first
+					: await shoot(deps, request, viewportHeight, {
+							...reducedRatioOptions(ratio),
+							prepareScript: scrollPrepareScript(request.frameId, tile.scrollTop),
+							readyExpression: scrollReadyExpression(tile.scrollTop),
+							// 最后一块出图后把滚动归零，别让共用这个窗口的下一张截图接手一个滚到底的页面。
+							...(last ? { probeScript: SCROLL_RESET_SCRIPT } : {}),
+						});
+			stitch.add({
+				dataUrl: shot.dataUrl,
+				scaleFactor: shot.scaleFactor,
+				srcTop: tile.srcTop,
+				rows: tile.srcBottom - tile.srcTop,
+				destTop: tile.destTop,
+			});
+		}
+	} catch (error) {
+		stitch.cancel();
+		throw error;
 	}
-	return {
-		dataUrl: encode(canvas, request.format),
-		cssWidth: request.width,
-		cssHeight: plan.height,
-		pixelWidth: canvas.width,
-		pixelHeight: canvas.height,
-	};
+	const image = await stitch.finish();
+	return { ...image, cssWidth: request.width, cssHeight: plan.height };
 }

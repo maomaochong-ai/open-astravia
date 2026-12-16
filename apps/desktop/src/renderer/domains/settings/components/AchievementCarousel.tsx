@@ -215,7 +215,7 @@ export function AchievementCarousel({
 			>
 				<div
 					aria-hidden="true"
-					className="absolute inset-0 overflow-hidden rounded-xl border"
+					className="absolute inset-0 overflow-hidden rounded-xl"
 					style={{
 						background: "linear-gradient(180deg, #8f1818 0%, #4a0d0d 48%, #210707 100%)",
 						borderColor: "#b9893f",

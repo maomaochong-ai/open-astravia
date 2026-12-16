@@ -1,9 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { connect as connectTcp } from "node:net";
+import { describeAskpassSpawnFailure } from "./askpass.js";
 import { parseRemoteDirectoryListing, type RemoteDirectoryEntry } from "./directory-listing.js";
 import { SshOperationAbortedError, SshRemoteCommandError, SshTransportError } from "./errors.js";
 import { type SshHelperClient, SshHelperClosedError, SshHelperError } from "./helper-client.js";
-import { type ConnectSshHelperOptions, connectSshHelper } from "./helper-deployment.js";
+import {
+	type ConnectSshHelperOptions,
+	type ConnectSshHelperOutcome,
+	connectSshHelperWithOutcome,
+} from "./helper-deployment.js";
 import {
 	isSshTransportFailureExitCode,
 	type SshProcessChannel,
@@ -94,6 +99,14 @@ export interface SshConnectionOptions {
 	readonly controlPath?: string;
 	/** 传给 ssh 子进程的额外环境变量，用于挂 askpass。 */
 	readonly env?: Readonly<Record<string, string>>;
+	/**
+	 * 每条 ssh 命令启动前取一份额外的环境变量。
+	 *
+	 * askpass 靠它判断「同一轮认证里又被问了一次」。POSIX 上入口脚本被 exec 顶替、自己
+	 * 就能拿到 ssh 的 ppid；Windows 上中间隔着 `cmd.exe`，只能由宿主在 spawn 之前把这一轮
+	 * 的标识写进环境变量与入口文件，两边语义才对得上。
+	 */
+	readonly nextEnv?: () => Readonly<Record<string, string>> | undefined;
 	readonly connectTimeoutSeconds?: number;
 	/**
 	 * 诊断钩子。
@@ -108,6 +121,8 @@ export interface SshConnectionOptions {
 	 * 不给就始终走 `ssh exec`。
 	 */
 	readonly helper?: ConnectSshHelperOptions;
+	/** 真实连接往返证明主机可达或不可达时通知上层同步状态（不必等用户手工点「测试连接」）。 */
+	readonly onReachabilityChanged?: (status: "connected" | "unverifiable") => void;
 	readonly onTrace?: (event: {
 		readonly command: string;
 		readonly output: string;
@@ -116,7 +131,26 @@ export interface SshConnectionOptions {
 }
 
 /**
- * 一台主机上的远端操作。
+ * 连接描述的最小形状：只要身份与展示名。
+ *
+ * 本机 WSL 发行版同样是一条 POSIX 远端主机（见 ADR-0169），但它没有 ssh 的
+ * target/port/认证字段。构造参数只要求这一层，需要 ssh 专有字段的操作在调用点用
+ * {@link SshConnection.requireSshHost} 收窄——好过一个 WSL 主机为了复用这类方法
+ * 而塞进一份假的 `target`。
+ */
+export interface RemoteHostRef {
+	/** 稳定 id。项目通过它引用主机。 */
+	readonly id: string;
+	/** 用户可见名称，出现在错误与诊断信息里。 */
+	readonly label: string;
+}
+
+function isSshHost(host: RemoteHostRef): host is SshHost {
+	return "target" in host;
+}
+
+/**
+ * 一台 POSIX 主机上的远端操作。
  *
  * 文件读写刻意**不**经过登录 shell：`$SHELL -l` 会 source `~/.profile`，而 profile
  * 里任何一句 echo 都会混进 stdout，把文件内容污染成「前面多了一行欢迎语」。只有用户
@@ -125,50 +159,144 @@ export interface SshConnectionOptions {
  * 读写都走原始字节流而不是 base64：`ssh -T` 的 stdin/stdout 是 8-bit clean 的，
  * `cat` 本身不会往 stdout 写别的东西。绕开 base64 也就绕开了 GNU 的 `-d` 与 BSD 的
  * `-D` 不兼容这类远端差异。
+ *
+ * 这里的操作都建立在「把一段 POSIX 命令串交给远端 `/bin/sh`」之上，与传输无关：
+ * 传输由 {@link buildArgv} 决定。默认是用 `ssh` 起一条连接；继承者可以换成别的
+ * 本机 POSIX 主机（例如 `wsl.exe`），无需重写任何文件操作。
  */
 export class SshConnection {
 	private platform: RemotePlatform | undefined;
+	private platformPromise: Promise<RemotePlatform> | undefined;
 	private homeDirectory: string | undefined;
-	private helperClient: Promise<SshHelperClient | undefined> | undefined;
-	/** 已经握手成功、可以直接用的 helper。部署过程中为空，那时文件操作走 `ssh exec`。 */
+	private homeDirectoryPromise: Promise<string> | undefined;
+	private helperAttempt: Promise<ConnectSshHelperOutcome> | undefined;
+	private helperUnsupported = false;
+	/** 已经握手成功、可以直接用的 helper。部署过程中为空。 */
 	private readyHelper: SshHelperClient | undefined;
 	/** 不复用连接时承载各条端口转发的 `ssh -N` 进程，键为 `本机端口:远端端口`。 */
 	private readonly forwardProcesses = new Map<string, SshProcessChannel>();
+	/** 正在运行中的长驻通道（helper / 交互终端等），连接销毁时一并强杀。 */
+	private readonly openChannels = new Set<SshProcessChannel>();
+	/** 退出或配置失效时的统一中止信号：立刻中断所有在途命令，不拖到数分钟超时。 */
+	private readonly disposal = new AbortController();
 
 	constructor(
-		readonly host: SshHost,
+		readonly host: RemoteHostRef,
 		private readonly options: SshConnectionOptions,
 	) {}
 
-	/** 探测远端平台，结果缓存到连接对象上——同一台机器不会中途换系统。 */
-	async probePlatform(signal?: AbortSignal): Promise<RemotePlatform> {
-		if (this.platform) return this.platform;
-		const result = await this.runChecked("uname -s && uname -m", { signal, timeoutMs: FIRST_COMMAND_TIMEOUT_MS });
-		const [os = "", arch = ""] = decode(result.stdout).trim().split("\n");
-		this.platform = {
-			os: os.trim(),
-			arch: arch.trim(),
-			// BSD 家族（macOS、FreeBSD）的 stat 用 -f，其余按 GNU 处理。
-			statFlavor: /darwin|bsd/i.test(os) ? "bsd" : "gnu",
-		};
-		// 连接一通就在后台把 helper 备好：就绪之后文件操作不必再为每一次读写新起一个 ssh 进程。
-		if (this.options.helper) void this.helper().catch(() => {});
-		return this.platform;
+	/**
+	 * 需要 ssh 专有字段（target、port、认证）的地方在这里收窄。
+	 *
+	 * 抛而不是断言：一个非 ssh 主机被错误地带进端口转发或交互终端时，用户看到的应当是
+	 * 「这台主机不是 SSH 主机」，而不是半小时后一条莫名其妙的连接失败。
+	 */
+	protected requireSshHost(): SshHost {
+		if (!isSshHost(this.host)) {
+			throw new SshTransportError(`${this.host.label} is not an SSH host.`, this.host.id, "");
+		}
+		return this.host;
 	}
 
 	/**
-	 * 远端家目录，结果缓存。
+	 * 把一条远端命令串变成要 spawn 的 argv。
+	 *
+	 * 唯一的传输扩展点：所有文件操作与命令执行都经 {@link run} 走到这里，因此换一条
+	 * 传输（本机 WSL 发行版）只需重写这个方法，cwd 处理、超时取消、进程组回收与
+	 * 输出解析全部原样复用。
+	 */
+	protected buildArgv(remoteCommand: string): string[] {
+		return buildSshArgv(
+			this.requireSshHost(),
+			{ controlPath: this.options.controlPath, connectTimeoutSeconds: this.options.connectTimeoutSeconds },
+			wrapForLoginShell(remoteCommand),
+		);
+	}
+
+	/**
+	 * 立即中止这条连接上的全部在途操作并杀掉所有本地子进程（helper、端口转发、交互通道）。
+	 *
+	 * 用于应用退出与主机配置失效：远端进程可能因网络断开或口令等待挂上数分钟，必须同步
+	 * 回收本地 `ssh` 进程，解除正在等待 SSH I/O 的上层清理任务。远端已脱离会话的后台任务
+	 * 不受影响。
+	 */
+	dispose(): void {
+		if (!this.disposal.signal.aborted) {
+			this.disposal.abort();
+		}
+		const helper = this.readyHelper;
+		this.readyHelper = undefined;
+		this.helperAttempt = undefined;
+		helper?.close({ kill: true });
+		for (const channel of this.openChannels) channel.kill();
+		this.openChannels.clear();
+		for (const forward of this.forwardProcesses.values()) forward.kill();
+		this.forwardProcesses.clear();
+	}
+
+	/** 探测远端平台，结果缓存且并发合并——冷启动多个操作同时进入时只发起一次握手。 */
+	async probePlatform(signal?: AbortSignal): Promise<RemotePlatform> {
+		if (this.disposal.signal.aborted || signal?.aborted) {
+			throw new SshOperationAbortedError(
+				`Remote operation on ${this.host.label} was cancelled.`,
+				this.host.id,
+				"aborted",
+			);
+		}
+		if (this.platform) return this.platform;
+		if (!this.platformPromise) {
+			const pending = this.runChecked("uname -s && uname -m", { timeoutMs: FIRST_COMMAND_TIMEOUT_MS })
+				.then((result) => {
+					const [os = "", arch = ""] = decode(result.stdout).trim().split("\n");
+					const detected: RemotePlatform = {
+						os: os.trim(),
+						arch: arch.trim(),
+						// BSD 家族（macOS、FreeBSD）的 stat 用 -f，其余按 GNU 处理。
+						statFlavor: /darwin|bsd/i.test(os) ? "bsd" : "gnu",
+					};
+					this.platform = detected;
+					// 连接一通就在后台把 helper 备好：就绪之后文件操作不必再为每一次读写新起一个 ssh 进程。
+					if (this.options.helper) void this.helper().catch(() => {});
+					return detected;
+				})
+				.finally(() => {
+					if (this.platformPromise === pending) this.platformPromise = undefined;
+				});
+			this.platformPromise = pending;
+		}
+		return raceWithAbort(this.platformPromise, signal, this.host);
+	}
+
+	/**
+	 * 远端家目录，结果缓存且并发合并。
 	 *
 	 * 需要显式解析是因为所有路径都会被单引号引用，而 `'~'` 在 shell 里就是一个名叫
 	 * `~` 的目录，不会展开。让调用方拿到真实路径再传进来，比在每个操作里偷偷展开
 	 * 要好——后者会让「传进去的路径」和「实际操作的路径」对不上。
 	 */
 	async resolveHomeDirectory(signal?: AbortSignal): Promise<string> {
+		if (this.disposal.signal.aborted || signal?.aborted) {
+			throw new SshOperationAbortedError(
+				`Remote operation on ${this.host.label} was cancelled.`,
+				this.host.id,
+				"aborted",
+			);
+		}
 		if (this.homeDirectory !== undefined) return this.homeDirectory;
-		// 模板串里写 `\${`：普通字符串里的 `${` 会被 lint 当成写漏的模板插值。
-		const result = await this.runChecked(`printf %s "\${HOME:?no home}"`, { signal });
-		this.homeDirectory = decode(result.stdout).trim();
-		return this.homeDirectory;
+		if (!this.homeDirectoryPromise) {
+			// 模板串里写 `\${`：普通字符串里的 `${` 会被 lint 当成写漏的模板插值。
+			const pending = this.runChecked(`printf %s "\${HOME:?no home}"`, {})
+				.then((result) => {
+					const home = decode(result.stdout).trim();
+					this.homeDirectory = home;
+					return home;
+				})
+				.finally(() => {
+					if (this.homeDirectoryPromise === pending) this.homeDirectoryPromise = undefined;
+				});
+			this.homeDirectoryPromise = pending;
+		}
+		return raceWithAbort(this.homeDirectoryPromise, signal, this.host);
 	}
 
 	/** 把开头的 `~` 展开成远端家目录；其余路径原样返回。 */
@@ -243,8 +371,9 @@ export class SshConnection {
 	}
 
 	async readFile(remotePath: string, signal?: AbortSignal): Promise<Uint8Array> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ data: string }>("fs.readFile", { path: remotePath, offset: 0, length: -1 }),
+		const viaHelper = await this.viaHelper(
+			(helper) => helper.call<{ data: string }>("fs.readFile", { path: remotePath, offset: 0, length: -1 }),
+			signal,
 		);
 		if (viaHelper) return Buffer.from(viaHelper.value.data, "base64");
 		const result = await this.runChecked(`cat -- ${quoteShellArgument(remotePath)}`, { signal });
@@ -253,12 +382,14 @@ export class SshConnection {
 
 	/** 只取文件开头若干字节，用于判断类型：不必为了看一眼文件头把整份文件拖过网络。 */
 	async readFileHead(remotePath: string, byteCount: number, signal?: AbortSignal): Promise<Uint8Array> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ data: string }>("fs.readFile", {
-				path: remotePath,
-				offset: 0,
-				length: Math.max(0, Math.floor(byteCount)),
-			}),
+		const viaHelper = await this.viaHelper(
+			(helper) =>
+				helper.call<{ data: string }>("fs.readFile", {
+					path: remotePath,
+					offset: 0,
+					length: Math.max(0, Math.floor(byteCount)),
+				}),
+			signal,
 		);
 		if (viaHelper) return Buffer.from(viaHelper.value.data, "base64");
 		const count = Math.max(0, Math.floor(byteCount));
@@ -271,12 +402,14 @@ export class SshConnection {
 	 * 把整份文件拖过网络。`tail -c +N` 从第 N 个字节起（从 1 计数），GNU 与 BSD 同义。
 	 */
 	async readFileRange(remotePath: string, start: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ data: string }>("fs.readFile", {
-				path: remotePath,
-				offset: Math.max(0, Math.floor(start)),
-				length: Math.max(0, Math.floor(length)),
-			}),
+		const viaHelper = await this.viaHelper(
+			(helper) =>
+				helper.call<{ data: string }>("fs.readFile", {
+					path: remotePath,
+					offset: Math.max(0, Math.floor(start)),
+					length: Math.max(0, Math.floor(length)),
+				}),
+			signal,
 		);
 		if (viaHelper) return Buffer.from(viaHelper.value.data, "base64");
 		const from = Math.max(0, Math.floor(start)) + 1;
@@ -288,24 +421,29 @@ export class SshConnection {
 
 	/** 原子写，保留原文件的权限位并穿透符号链接，见 {@link buildWriteFileCommand}。 */
 	async writeFile(remotePath: string, content: Uint8Array, signal?: AbortSignal): Promise<void> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call("fs.writeFile", { path: remotePath, data: Buffer.from(content).toString("base64") }),
+		const viaHelper = await this.viaHelper(
+			(helper) => helper.call("fs.writeFile", { path: remotePath, data: Buffer.from(content).toString("base64") }),
+			signal,
 		);
 		if (viaHelper) return;
+		await this.writeFileDirect(remotePath, content, signal);
+	}
+
+	private async writeFileDirect(remotePath: string, content: Uint8Array, signal?: AbortSignal): Promise<void> {
 		const command = buildWriteFileCommand(remotePath, `.astravia-tmp-${Date.now().toString(36)}`);
 		await this.runChecked(command, { signal, stdin: content });
 	}
 
 	/** 同一文件系统内是原子改名；跨文件系统时 `mv` 自己退化成复制加删除。目标已存在则覆盖。 */
 	async rename(fromPath: string, toPath: string, signal?: AbortSignal): Promise<void> {
-		if (await this.viaHelper((helper) => helper.call("fs.rename", { from: fromPath, to: toPath }))) return;
+		if (await this.viaHelper((helper) => helper.call("fs.rename", { from: fromPath, to: toPath }), signal)) return;
 		await this.runChecked(`mv -f -- ${quoteShellArgument(fromPath)} ${quoteShellArgument(toPath)}`, { signal });
 	}
 
 	/** 递归删除。路径不存在也算成功——与本机 `rm(force)` 同义。 */
 	async remove(remotePath: string, signal?: AbortSignal): Promise<void> {
 		if (normalizeRemotePath(remotePath) === "/") throw new Error("Refusing to remove the remote root directory.");
-		if (await this.viaHelper((helper) => helper.call("fs.remove", { path: remotePath }))) return;
+		if (await this.viaHelper((helper) => helper.call("fs.remove", { path: remotePath }), signal)) return;
 		await this.runChecked(`rm -rf -- ${quoteShellArgument(remotePath)}`, { signal });
 	}
 
@@ -323,7 +461,7 @@ export class SshConnection {
 				if (error instanceof SshHelperError && error.code === "EEXIST") return "exists" as const;
 				throw error;
 			}
-		});
+		}, signal);
 		if (viaHelper) return viaHelper.value;
 		const result = await this.run(buildCreateEntryCommand(remotePath, kind), { signal });
 		if (result.exitCode === 0) return "created";
@@ -357,14 +495,16 @@ export class SshConnection {
 		options: ListFilesRecursiveOptions,
 		signal?: AbortSignal,
 	): Promise<{ readonly relPath: string; readonly isDirectory: boolean }[]> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ files: string[]; directories?: string[] }>("fs.listRecursive", {
-				path: remotePath,
-				ignoredDirectories: options.ignoredDirectoryNames,
-				limit: options.limit,
-				names: options.names,
-				includeDirectories: options.includeDirectories === true,
-			}),
+		const viaHelper = await this.viaHelper(
+			(helper) =>
+				helper.call<{ files: string[]; directories?: string[] }>("fs.listRecursive", {
+					path: remotePath,
+					ignoredDirectories: options.ignoredDirectoryNames,
+					limit: options.limit,
+					names: options.names,
+					includeDirectories: options.includeDirectories === true,
+				}),
+			signal,
 		);
 		// 旧版 helper 不认识 `names`、会照常全列，所以这里总是再筛一遍。
 		if (viaHelper) {
@@ -388,13 +528,18 @@ export class SshConnection {
 	}
 
 	async makeDirectory(remotePath: string, signal?: AbortSignal): Promise<void> {
-		if (await this.viaHelper((helper) => helper.call("fs.mkdir", { path: remotePath }))) return;
+		if (await this.viaHelper((helper) => helper.call("fs.mkdir", { path: remotePath }), signal)) return;
+		await this.makeDirectoryDirect(remotePath, signal);
+	}
+
+	private async makeDirectoryDirect(remotePath: string, signal?: AbortSignal): Promise<void> {
 		await this.runChecked(`mkdir -p -- ${quoteShellArgument(remotePath)}`, { signal });
 	}
 
 	async listDirectory(remotePath: string, signal?: AbortSignal): Promise<RemoteDirectoryEntry[]> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ entries: HelperEntry[] }>("fs.readDir", { path: remotePath }),
+		const viaHelper = await this.viaHelper(
+			(helper) => helper.call<{ entries: HelperEntry[] }>("fs.readDir", { path: remotePath }),
+			signal,
 		);
 		if (viaHelper) return viaHelper.value.entries.map(fromHelperEntry);
 		const platform = await this.probePlatform(signal);
@@ -416,11 +561,13 @@ export class SshConnection {
 		signal?: AbortSignal,
 		options: { readonly followSymlinks?: boolean } = {},
 	): Promise<RemoteDirectoryEntry | null> {
-		const viaHelper = await this.viaHelper((helper) =>
-			helper.call<{ entry: HelperEntry | null }>("fs.stat", {
-				path: remotePath,
-				followSymlinks: options.followSymlinks === true,
-			}),
+		const viaHelper = await this.viaHelper(
+			(helper) =>
+				helper.call<{ entry: HelperEntry | null }>("fs.stat", {
+					path: remotePath,
+					followSymlinks: options.followSymlinks === true,
+				}),
+			signal,
 		);
 		if (viaHelper) return viaHelper.value.entry ? fromHelperEntry(viaHelper.value.entry) : null;
 		const platform = await this.probePlatform(signal);
@@ -442,7 +589,7 @@ export class SshConnection {
 				if (error instanceof SshHelperError && error.code === "ENOENT") return remotePath;
 				throw error;
 			}
-		});
+		}, signal);
 		if (viaHelper) return viaHelper.value;
 		const result = await this.run(buildRealPathCommand(remotePath), { signal });
 		const resolved = decode(result.stdout).trim();
@@ -452,24 +599,56 @@ export class SshConnection {
 	/**
 	 * 远端 helper；不可用时为 undefined，调用方必须有 `ssh exec` 的降级路径。
 	 *
-	 * 同一条连接上只建立一次。helper 的通道断了（网络抖动、远端被杀）之后下一次调用会重连，
-	 * 而「这台主机用不了 helper」的结论同样被记住，不会每个操作都重新上传一遍试试。
+	 * 同一条连接上并发共享同一次建立过程。helper 通道断了或瞬时失败时下次调用会重连，
+	 * 只有明确「这台主机用不了 helper」（不支持的平台、缺二进制、协议不兼容）才记住。
 	 */
-	helper(): Promise<SshHelperClient | undefined> {
+	async helper(): Promise<SshHelperClient | undefined> {
+		const outcome = await this.connectHelperOutcome();
+		return outcome.kind === "connected" ? outcome.client : undefined;
+	}
+
+	private connectHelperOutcome(): Promise<ConnectSshHelperOutcome> {
 		const options = this.options.helper;
-		if (!options) return Promise.resolve(undefined);
-		if (!this.helperClient) {
-			const attempt = connectSshHelper(this, options).then((client) => {
-				this.readyHelper = client;
-				client?.onClose(() => {
-					if (this.readyHelper === client) this.readyHelper = undefined;
-					if (this.helperClient === attempt) this.helperClient = undefined;
-				});
-				return client;
-			});
-			this.helperClient = attempt;
+		if (!options || this.helperUnsupported) return Promise.resolve({ kind: "unsupported" });
+		if (this.readyHelper && !this.readyHelper.isClosed) {
+			return Promise.resolve({ kind: "connected", client: this.readyHelper });
 		}
-		return this.helperClient;
+		if (!this.helperAttempt) {
+			const bootstrap = {
+				host: this.host,
+				probePlatform: (signal?: AbortSignal) => this.probePlatform(signal),
+				resolveHomeDirectory: (signal?: AbortSignal) => this.resolveHomeDirectory(signal),
+				exec: (command: string, execOptions?: SshExecOptions) => this.exec(command, execOptions),
+				makeDirectory: (remotePath: string, signal?: AbortSignal) => this.makeDirectoryDirect(remotePath, signal),
+				writeFile: (remotePath: string, content: Uint8Array, signal?: AbortSignal) =>
+					this.writeFileDirect(remotePath, content, signal),
+				openChannel: (
+					remoteCommand: string,
+					onStdout: (chunk: Uint8Array) => void,
+					channelOptions?: { readonly requestTty?: boolean },
+				) => this.openChannel(remoteCommand, onStdout, channelOptions),
+			};
+			const attempt = connectSshHelperWithOutcome(bootstrap, options).then((outcome) => {
+				if (outcome.kind === "connected") {
+					const { client } = outcome;
+					this.readyHelper = client;
+					this.options.onReachabilityChanged?.("connected");
+					client.onClose(() => {
+						if (this.readyHelper === client) this.readyHelper = undefined;
+						if (this.helperAttempt === attempt) this.helperAttempt = undefined;
+					});
+				} else if (outcome.kind === "unsupported") {
+					this.helperUnsupported = true;
+					if (this.helperAttempt === attempt) this.helperAttempt = undefined;
+				} else {
+					// 瞬时失败不永久锁死：允许下一次操作重试建立 helper。
+					if (this.helperAttempt === attempt) this.helperAttempt = undefined;
+				}
+				return outcome;
+			});
+			this.helperAttempt = attempt;
+		}
+		return this.helperAttempt;
 	}
 
 	/**
@@ -492,9 +671,9 @@ export class SshConnection {
 			return;
 		}
 		const result = await this.options.runner.run({
-			argv: buildPortForwardArgv(this.host, { controlPath }, { localPort, remotePort }),
+			argv: buildPortForwardArgv(this.requireSshHost(), { controlPath }, { localPort, remotePort }),
 			signal,
-			env: this.options.env,
+			env: this.commandEnvironment(),
 		});
 		if (result.exitCode !== 0) throw this.portForwardError(remotePort, result.stderr);
 	}
@@ -510,8 +689,8 @@ export class SshConnection {
 		}
 		await this.options.runner
 			.run({
-				argv: buildPortForwardArgv(this.host, { controlPath }, { localPort, remotePort, cancel: true }),
-				env: this.options.env,
+				argv: buildPortForwardArgv(this.requireSshHost(), { controlPath }, { localPort, remotePort, cancel: true }),
+				env: this.commandEnvironment(),
 			})
 			.catch(() => undefined);
 	}
@@ -530,12 +709,12 @@ export class SshConnection {
 		}
 		const channel = this.options.runner.open({
 			argv: buildPortForwardProcessArgv(
-				this.host,
+				this.requireSshHost(),
 				{ connectTimeoutSeconds: this.options.connectTimeoutSeconds },
 				{ localPort, remotePort },
 			),
 			onStdout: () => {},
-			env: this.options.env,
+			env: this.commandEnvironment(),
 		});
 		const settled = new AbortController();
 		const onAbort = (): void => settled.abort();
@@ -599,7 +778,7 @@ export class SshConnection {
 				if (error instanceof SshHelperError && error.code === "ENOSYS") return undefined;
 				throw error;
 			}
-		});
+		}, signal);
 		let scan: RemoteListenerScan;
 		if (viaHelper?.value) {
 			scan = { tool: "helper", ports: selectForwardablePorts(viaHelper.value) };
@@ -610,7 +789,9 @@ export class SshConnection {
 			scan = { tool: parsed.tool, ports: selectForwardablePorts(parsed.ports) };
 		}
 		const ports = await this.withProcessInfo(scan.ports, signal);
-		const sshPort = this.host.port ?? 22;
+		// 非 ssh 主机（本机 WSL 发行版）没有「ssh 端口」这个概念，按 22 标记特权端口即可：
+		// 这个值只用来把系统端口收进「敏感」分组。
+		const sshPort = isSshHost(this.host) ? (this.host.port ?? 22) : 22;
 		return {
 			tool: scan.tool,
 			ports: ports.map((port) => ({ ...port, sensitive: isSensitiveListenerPort(port.port, sshPort) })),
@@ -680,7 +861,7 @@ export class SshConnection {
 	): SshProcessChannel | undefined {
 		if (!this.options.runner.open) return undefined;
 		const argv = buildSshArgv(
-			this.host,
+			this.requireSshHost(),
 			{
 				controlPath: this.options.controlPath,
 				connectTimeoutSeconds: this.options.connectTimeoutSeconds,
@@ -688,7 +869,15 @@ export class SshConnection {
 			},
 			wrapForLoginShell(remoteCommand),
 		);
-		return this.options.runner.open({ argv, onStdout, env: this.options.env });
+		const channel = this.options.runner.open({ argv, onStdout, env: this.commandEnvironment() });
+		this.openChannels.add(channel);
+		void channel.exited.then(() => {
+			this.openChannels.delete(channel);
+		});
+		if (this.disposal.signal.aborted) {
+			channel.kill();
+		}
+		return channel;
 	}
 
 	/**
@@ -802,17 +991,28 @@ export class SshConnection {
 	/**
 	 * helper 就绪时经它完成一次操作；返回 undefined 表示「这次没走成，请用 `ssh exec`」。
 	 *
+	 * 冷启动尚未建好 helper 时，所有并发文件操作合并等待同一次 helper 建立：在没有
+	 * ControlMaster 的 Windows 上，不等它就意味着创建会话的数十次 stat 与目录列举会各自
+	 * 发起完整 SSH 握手。传输层本身不可达时直接抛出故障，不再回落 `ssh exec` 重试一遍。
+	 *
 	 * 两种失败要分开：helper **明确回答了不行**（文件不存在、没权限）是远端的答复，换一条路
 	 * 再问一遍只会得到同样的结果，直接按远端命令失败上报；而**通道断了**说明没问到，这时
 	 * 退回 `ssh exec` 才有意义。
 	 */
 	private async viaHelper<Value>(
 		operation: (helper: SshHelperClient) => Promise<Value>,
+		signal?: AbortSignal,
 	): Promise<{ readonly value: Value } | undefined> {
-		const helper = this.readyHelper;
-		if (!helper || helper.isClosed) return undefined;
+		let helper = this.readyHelper;
+		if (!helper || helper.isClosed) {
+			if (!this.options.helper || this.helperUnsupported) return undefined;
+			const outcome = await raceWithAbort(this.connectHelperOutcome(), signal, this.host);
+			if (outcome.kind === "transient" && outcome.error) throw outcome.error;
+			if (outcome.kind !== "connected" || outcome.client.isClosed) return undefined;
+			helper = outcome.client;
+		}
 		try {
-			return { value: await operation(helper) };
+			return { value: await raceWithAbort(operation(helper), signal, this.host) };
 		} catch (error) {
 			if (error instanceof SshHelperClosedError) return undefined;
 			if (error instanceof SshHelperError) {
@@ -844,6 +1044,18 @@ export class SshConnection {
 		return result;
 	}
 
+	/**
+	 * 本次 spawn 用的环境变量：静态的 `env` 加上宿主按轮次给的增量。
+	 *
+	 * 只能在 spawn **之前**算好——子进程环境一旦创建就不再受父进程影响，所以这里不做
+	 * 「spawn 后再补」，而是让宿主提供一个按序发放轮次标识的生成器。
+	 */
+	private commandEnvironment(): Readonly<Record<string, string>> | undefined {
+		const extra = this.options.nextEnv?.();
+		if (extra === undefined) return this.options.env;
+		return { ...this.options.env, ...extra };
+	}
+
 	private async run(
 		remoteCommand: string,
 		options: {
@@ -854,23 +1066,22 @@ export class SshConnection {
 			onStderr?: (chunk: Uint8Array) => void;
 		},
 	): Promise<SshProcessResult> {
-		const argv = buildSshArgv(
-			this.host,
-			{
-				controlPath: this.options.controlPath,
-				connectTimeoutSeconds: this.options.connectTimeoutSeconds,
-			},
-			wrapForLoginShell(remoteCommand),
-		);
-		const result = await this.options.runner.run({
-			argv,
-			stdin: options.stdin,
-			onStdout: options.onStdout,
-			onStderr: options.onStderr,
-			signal: options.signal,
-			timeoutMs: options.timeoutMs,
-			env: this.options.env,
-		});
+		const argv = this.buildArgv(remoteCommand);
+		const combined = combineAbortSignals(options.signal, this.disposal.signal);
+		let result: SshProcessResult;
+		try {
+			result = await this.options.runner.run({
+				argv,
+				stdin: options.stdin,
+				onStdout: options.onStdout,
+				onStderr: options.onStderr,
+				signal: combined.signal,
+				timeoutMs: options.timeoutMs,
+				env: this.commandEnvironment(),
+			});
+		} finally {
+			combined.cleanup();
+		}
 		if (result.aborted) {
 			throw new SshOperationAbortedError(
 				result.timedOut
@@ -884,14 +1095,73 @@ export class SshConnection {
 		// 完全区分；宁可报成「问不到」——把连接故障误判成「命令失败」会让上层以为拿到了
 		// 远端的答复，而反过来只是多一次重试。
 		if (isSshTransportFailureExitCode(result.exitCode)) {
+			this.options.onReachabilityChanged?.("unverifiable");
+			// ssh 只会说「CreateProcessW failed error:193」这类原话，不点出是我们的 askpass
+			// 起不来。少了这句归因，现场只剩「密码明明对却连不上」。
+			const askpassHint = describeAskpassSpawnFailure(result.stderr, this.options.env?.SSH_ASKPASS);
 			throw new SshTransportError(
-				`Cannot reach ${this.host.label}: ${result.stderr.trim()}`,
+				`Cannot reach ${this.host.label}: ${result.stderr.trim()}${askpassHint ? ` — ${askpassHint}` : ""}`,
 				this.host.id,
 				result.stderr,
 			);
 		}
+		if (result.exitCode !== null) {
+			this.options.onReachabilityChanged?.("connected");
+		}
 		return result;
 	}
+}
+
+function combineAbortSignals(
+	first: AbortSignal | undefined,
+	second: AbortSignal,
+): { readonly signal: AbortSignal; cleanup: () => void } {
+	if (!first) return { signal: second, cleanup: () => {} };
+	if (first.aborted || second.aborted) {
+		const aborted = new AbortController();
+		aborted.abort();
+		return { signal: aborted.signal, cleanup: () => {} };
+	}
+	const controller = new AbortController();
+	const onAbort = (): void => controller.abort();
+	first.addEventListener("abort", onAbort, { once: true });
+	second.addEventListener("abort", onAbort, { once: true });
+	return {
+		signal: controller.signal,
+		cleanup: () => {
+			first.removeEventListener("abort", onAbort);
+			second.removeEventListener("abort", onAbort);
+		},
+	};
+}
+
+function raceWithAbort<Value>(
+	promise: Promise<Value>,
+	signal: AbortSignal | undefined,
+	host: RemoteHostRef,
+): Promise<Value> {
+	if (!signal) return promise;
+	if (signal.aborted) {
+		return Promise.reject(
+			new SshOperationAbortedError(`Remote operation on ${host.label} was cancelled.`, host.id, "aborted"),
+		);
+	}
+	return new Promise<Value>((resolve, reject) => {
+		const onAbort = (): void => {
+			reject(new SshOperationAbortedError(`Remote operation on ${host.label} was cancelled.`, host.id, "aborted"));
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener("abort", onAbort);
+				resolve(value);
+			},
+			(error: unknown) => {
+				signal.removeEventListener("abort", onAbort);
+				reject(error);
+			},
+		);
+	});
 }
 
 interface HelperEntry {

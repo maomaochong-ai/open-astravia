@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { getAstraviaHomePath } from "@astravia/action-rpc";
 import { net } from "electron";
 import { getCloudBridge } from "../cloud-bridge.js";
+import { getModelsConfigPath } from "./model-settings-service.js";
 
 /**
  * Probe the given (provider, model)'s baseUrl to see if the model server is
@@ -27,7 +26,7 @@ export async function probeModelProvider(ref: {
 	// 1) Local models.json first.
 	let provider: { baseUrl?: string } | undefined;
 	try {
-		const raw = await readFile(join(getAstraviaHomePath(), "agent", "models.json"), "utf8");
+		const raw = await readFile(getModelsConfigPath(), "utf8");
 		const parsed = JSON.parse(raw) as {
 			providers?: Record<string, { baseUrl?: string }>;
 		};

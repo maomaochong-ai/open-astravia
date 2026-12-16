@@ -118,6 +118,22 @@ describe("ErrorBlock 截断卡", () => {
 		expect(resumed).toEqual(["continued"]);
 	});
 
+	it("右侧重试按钮在空闲且有重试能力时触发，生成中隐藏", async () => {
+		const retried: string[] = [];
+		await renderBlock(truncatedBlock({ kind: "server", text: "Service Unavailable" }), "zh", {
+			capabilities: { retryFailedTurn: () => retried.push("retried") },
+		});
+		await userEvent.click(screen.getByRole("button", { name: "重试" }));
+		expect(retried).toEqual(["retried"]);
+		document.body.innerHTML = "";
+
+		await renderBlock(truncatedBlock({ kind: "server", text: "Service Unavailable" }), "zh", {
+			capabilities: { retryFailedTurn: () => retried.push("retried") },
+			streaming: true,
+		});
+		expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+	});
+
 	it("没有续跑能力（只读快照、Team）时不画按钮；已经在生成也不画", async () => {
 		await renderBlock(truncatedBlock({ kind: "network", text: "fetch failed" }), "zh");
 		expect(screen.queryByRole("button", { name: "继续" })).toBeNull();

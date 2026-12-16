@@ -167,13 +167,14 @@ public final class RemoteConnection {
 		transport.close(reason: nil)
 	}
 
-	public func request(_ method: RemoteRequestMethod, payload: JSONValue? = nil, sessionId: String? = nil) async throws -> JSONValue? {
+	/// `timeoutMs` overrides `requestTimeoutMs` for this request.
+	public func request(_ method: RemoteRequestMethod, payload: JSONValue? = nil, sessionId: String? = nil, timeoutMs: Double? = nil) async throws -> JSONValue? {
 		guard state == .online else { throw RemoteRequestError("remote connection is \(state.rawValue)") }
 		let requestId = "\(connectionId)-\(Int64(options.now()))-\(requestCounter)"
 		requestCounter += 1
 		let request = RemoteRequest(requestId: requestId, method: method, sessionId: sessionId, payload: payload)
 		return try await withCheckedThrowingContinuation { continuation in
-			let timeout = schedule(after: options.requestTimeoutMs) { [weak self] in
+			let timeout = schedule(after: timeoutMs ?? options.requestTimeoutMs) { [weak self] in
 				guard let self, let entry = self.pending.removeValue(forKey: requestId) else { return }
 				let message = "remote request timed out: \(method.rawValue)"
 				self.lastErrorCode = .requestTimeout

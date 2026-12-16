@@ -72,6 +72,15 @@ describe("header capability scopes", () => {
 		expect(store.get(activityPanelTabByProjectAtom).get("team-workspace")).toBe("background-tasks");
 	});
 
+	it("includes foreground commands that the sandbox executor never registers as background tasks", () => {
+		const store = createStore();
+		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+		const { result } = renderHook(() => useBackgroundTasksBadgeModel(RUNTIME_IDS, "chat-workspace", 1), { wrapper });
+
+		expect(result.current.runningCount).toBe(1);
+		expect(result.current.title).toBe("backgroundTasksBadge.runningTasksTooltip:1");
+	});
+
 	it("lists and revokes grants against the Runtime that owns each grant", async () => {
 		const { result, unmount } = renderHook(() => useSandboxGrantsBadgeModel(RUNTIME_IDS));
 

@@ -62,6 +62,7 @@ const INPUT_KEYS = new Set([
 	"schedule",
 	"runTarget",
 	"model",
+	"agentProfileId",
 	"notification",
 	"notifyClaw",
 	"enabled",
@@ -82,6 +83,13 @@ function assertFieldShapes(input: Record<string, unknown>): void {
 	if (input.enabled !== undefined && typeof input.enabled !== "boolean") throw invalid("enabled must be a boolean.");
 	if (input.notifyClaw !== undefined && typeof input.notifyClaw !== "boolean") {
 		throw invalid("notifyClaw must be a boolean.");
+	}
+	if (
+		input.agentProfileId !== undefined &&
+		input.agentProfileId !== null &&
+		(!isNonBlankString(input.agentProfileId) || input.agentProfileId !== input.agentProfileId.trim())
+	) {
+		throw invalid("Invalid agent selection.");
 	}
 	if (input.schedule !== undefined) {
 		if (!isAutomationSchedule(input.schedule) || !isValidSchedule(input.schedule)) {
@@ -107,6 +115,9 @@ function assertCreateInput(value: unknown): asserts value is AutomationTaskInput
 	}
 	const input = value as Record<string, unknown>;
 	assertFieldShapes(input);
+	if (input.agentProfileId === null) {
+		throw invalid("Invalid agent selection.");
+	}
 	if (
 		input.name === undefined ||
 		input.prompt === undefined ||
@@ -127,11 +138,16 @@ function assertPatchInput(value: unknown): asserts value is AutomationTaskPatch 
 
 /** 应用补丁：null 清除可选字段；目标（运行会话 / 项目）变化后清掉因目标失效产生的暂停原因。 */
 function applyPatch(task: ScheduledTask, patch: AutomationTaskPatch, now: number): ScheduledTask {
-	const { model, notification, ...rest } = patch;
+	const { model, agentProfileId, notification, ...rest } = patch;
 	const next: ScheduledTask = { ...task, ...rest, updatedAt: now };
 	const withOptional: ScheduledTask = {
 		...next,
 		...(model === null ? { model: undefined } : model !== undefined ? { model } : {}),
+		...(agentProfileId === null
+			? { agentProfileId: undefined }
+			: agentProfileId !== undefined
+				? { agentProfileId }
+				: {}),
 		...(notification === null ? { notification: undefined } : notification !== undefined ? { notification } : {}),
 	};
 	const cleaned = JSON.parse(JSON.stringify(withOptional)) as ScheduledTask;

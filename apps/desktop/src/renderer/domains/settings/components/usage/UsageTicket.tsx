@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useId, useMemo, useState } from "react";
+import { APP_ICON_DEFAULT_DATA_URL } from "@domains/settings/app-icon-previews";
+import { forwardRef, useId, useMemo } from "react";
 
 export interface UsageTicketField {
 	label: string;
@@ -75,37 +76,11 @@ type Palette = typeof TICKET_PALETTE;
 
 const TICKET_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
 
-/** The packaged app icon (same file the window uses). */
-const BRAND_ICON_URL = "./icon.png";
-
 /**
- * The icon as a data URL: an SVG rasterised from a blob cannot fetch external images, so the
- * export would silently drop a plain `href`. Null while loading or when the file is unavailable.
+ * The default app icon as an inline data URL: an SVG rasterised from a blob cannot fetch external
+ * images, so a plain `href` would silently drop out of the saved poster.
  */
-function useBrandIconDataUrl(): string | null {
-	const [dataUrl, setDataUrl] = useState<string | null>(null);
-	useEffect(() => {
-		let cancelled = false;
-		void (async () => {
-			try {
-				const response = await fetch(BRAND_ICON_URL);
-				if (!response.ok) return;
-				const blob = await response.blob();
-				const reader = new FileReader();
-				reader.onload = () => {
-					if (!cancelled && typeof reader.result === "string") setDataUrl(reader.result);
-				};
-				reader.readAsDataURL(blob);
-			} catch {
-				// No icon: the ticket falls back to the bolt glyph.
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-	return dataUrl;
-}
+const BRAND_ICON_DATA_URL = APP_ICON_DEFAULT_DATA_URL;
 
 function BrandIcon({ href, x, y, size, clipId }: { href: string; x: number; y: number; size: number; clipId: string }): JSX.Element {
 	return (
@@ -241,7 +216,7 @@ export const UsageTicket = forwardRef<SVGSVGElement, { ticket: UsageTicketModel 
 		const layout = ticketLayout(ticket.models.rows.length);
 		const { perforationY, ticketHeight, posterHeight } = layout;
 
-		const iconHref = useBrandIconDataUrl();
+		const iconHref = BRAND_ICON_DATA_URL;
 		const clipBase = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 		const bars = useMemo(() => barcodeBars(ticket.serial, TICKET_WIDTH - PAD * 2), [ticket.serial]);
 		const w = TICKET_WIDTH;

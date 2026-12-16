@@ -35,6 +35,7 @@ export {
 export {
 	type ConversationSessionArtifactCleaner,
 	clearSessionHistoryCache,
+	clearSessionListSummaryCache,
 	FileConversationRuntimeSessionCatalog,
 	type FileConversationRuntimeSessionCatalogOptions,
 	FileConversationRuntimeSessionFileHistoryReader,
@@ -68,7 +69,9 @@ export {
 } from "./legacy-session-migration.js";
 export {
 	currentProcessStartedAtMs,
+	inspectLocalProcessAsync,
 	isLocalProcessAlive,
+	type LocalProcessInspection,
 	readLocalProcessStartedAtMs,
 } from "./process-identity.js";
 export {
@@ -77,3 +80,10 @@ export {
 	SESSION_PREVIEW_TAIL_BYTES,
 	type SessionHistoryTail,
 } from "./session-history-tail.js";
+export {
+	createFileSessionInfoIndex,
+	type FileSessionInfoIndex,
+	type FileSessionInfoIndexOptions,
+	type SessionHistoryInfoFileStats,
+	type SessionInfoIndexPort,
+} from "./session-info-index.js";

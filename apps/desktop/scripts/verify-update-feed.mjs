@@ -123,6 +123,30 @@ export async function verifyUpdateFeed({
 	};
 }
 
+// CDN 对旧清单最多缓存 60 秒（见 METADATA_CACHE_CONTROL），刚上传时公网可能仍返回旧版本。
+export async function verifyLiveFeed({
+	updateUrl,
+	version,
+	metadataFiles,
+	verify = verifyUpdateFeed,
+	attempts = 6,
+	delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+}) {
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await verify({
+				env: { ...process.env, ASTRAVIA_UPDATE_PROVIDER: "generic", ASTRAVIA_UPDATE_URL: updateUrl },
+				version,
+				metadataFiles,
+			});
+		} catch (error) {
+			if (attempt >= attempts) throw error;
+			console.log(`[verify-update-feed] public feed not updated yet (${error.message}); retrying in 20s`);
+			await delay(20_000);
+		}
+	}
+}
+
 function isExecutedDirectly() {
 	return process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 }

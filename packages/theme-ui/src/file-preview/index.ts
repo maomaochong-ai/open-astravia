@@ -10,6 +10,8 @@ export {
 } from "./FilePreviewDialogView";
 export type { FilePreviewViewLabels, FilePreviewViewProps } from "./FilePreviewView";
 export { FilePreviewView } from "./FilePreviewView";
+export type { FilePreviewProps, HostFilePreviewRenderer } from "./host-file-preview";
+export { HostFilePreviewProvider } from "./host-file-preview";
 export { isEditableKeyboardTarget } from "./keyboard-target";
 export type { LightboxImageViewProps } from "./LightboxImageView";
 export { LightboxImageView } from "./LightboxImageView";

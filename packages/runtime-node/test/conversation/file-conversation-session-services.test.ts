@@ -409,4 +409,57 @@ describe("会话历史投影缓存", () => {
 		expect(serialized).toContain("new text");
 		expect(serialized).not.toContain("old text");
 	});
+
+	it("列表复用已解析的文档投影，并跟着追加与改名更新", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		const sessionId = "cache-listing";
+		await repository.create({ sessionId, createdAt: 100, cwd });
+		await repository.append(sessionId, 0, [
+			started(sessionId, 100),
+			userMessage(sessionId, "第一问", 110),
+			assistantMessage(sessionId, "第一答", 120),
+			completed(sessionId, 130),
+		]);
+		const sessionPath = repository.resolveConversationPath(sessionId);
+		await repository.close();
+		clearSessionHistoryCache();
+
+		const catalog = new FileConversationRuntimeSessionCatalog();
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		// 打开会话那条路先解析一次；随后列表必须能直接吃这份投影（含文档里的标题），
+		// 而不是再把整份文件读一遍——那正是长会话切回侧栏时把主线程按住的地方。
+		await reader.readAsync(sessionPath);
+		expect(await catalog.listSessions(cwd, rootDir)).toEqual([
+			expect.objectContaining({
+				id: sessionId,
+				firstMessage: "第一问",
+				lastMessagePreview: "第一答",
+				modifiedAt: 120,
+			}),
+		]);
+
+		const appended = new FileConversationRepository({ rootDir });
+		const { version } = await appended.load(sessionId);
+		await appended.append(sessionId, version, [
+			started(sessionId, 300),
+			userMessage(sessionId, "追问", 310),
+			assistantMessage(sessionId, "追答", 320),
+			completed(sessionId, 330),
+		]);
+		await appended.close();
+		await catalog.renameSession(sessionPath, "renamed");
+
+		// 改名是追加在文件末尾的一条文档操作，文件头与尾部预览都读不出来：只有文档投影知道。
+		expect((await catalog.listSessions(cwd, rootDir))[0]).toEqual(
+			expect.objectContaining({
+				id: sessionId,
+				name: "renamed",
+				firstMessage: "第一问",
+				lastMessagePreview: "追答",
+				modifiedAt: 320,
+			}),
+		);
+	});
 });

@@ -1,6 +1,6 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import type { RuntimeToolResult } from "@astravia/runtime-core/kernel";
 import type { CodingToolRegistration } from "@astravia/runtime-tools";
 import { SshConnection, type SshHost, type SshProcessResult, type SshProcessRunner } from "@astravia/ssh-transport";
@@ -255,6 +255,28 @@ describe("远程项目的 Agent 工具", () => {
 			expect(fake.commands.some((command) => command.includes("reference.md"))).toBe(false);
 		},
 	);
+
+	it("本机是 Windows 时，宿主给出的盘符路径不会被拼到远端工作目录后面", async () => {
+		const fake = createFakeHost(new Map());
+		const environment = createSshCodingToolEnvironment({
+			connection: fake.connection,
+			remoteCwd: REMOTE_CWD,
+			editPathPolicy: { getRejectionReason: () => undefined },
+			writePathPolicy: { getRejectionReason: () => undefined },
+			localReadRoots: ["C:\\Users\\dev\\.astravia"],
+			localPath: win32,
+		});
+		const read = toolByName(environment.registrations, "read");
+
+		// 这台测试机上并没有 C 盘，读本机必然失败；要证明的是它去读了本机、读的是原路径。
+		const error = await execute(read, { path: "C:/Users/dev/.astravia/image-cache/s1/shot.png" }).catch(
+			(e: unknown) => e,
+		);
+
+		expect(String((error as Error).message)).toContain("C:/Users/dev/.astravia/image-cache/s1/shot.png");
+		expect(String((error as Error).message)).not.toContain(REMOTE_CWD);
+		expect(fake.commands.some((command) => command.includes("shot.png"))).toBe(false);
+	});
 
 	it("bash 超时后告诉模型超时了多久，并保留已经产生的输出", async () => {
 		const { environment } = createEnvironment(new Map());

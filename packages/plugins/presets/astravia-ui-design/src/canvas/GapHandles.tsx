@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { memo, type PointerEvent as ReactPointerEvent } from "react";
 import type { GapBand } from "./arrange";
 
 interface GapHandlesProps {
@@ -19,7 +19,7 @@ const MIN_HIT = 12;
  * 手柄铺在 frame 之间的空白上，命中区必须自己拦住 pointerdown——那片地方在画布看来
  * 就是空白，不拦的话按下去等于起手框选，选中当场就没了。
  */
-export function GapHandles({ bands, scale, active, onDragStart }: GapHandlesProps) {
+export const GapHandles = memo(function GapHandles({ bands, scale, active, onDragStart }: GapHandlesProps) {
 	return (
 		<>
 			{bands.map((band) => {
@@ -85,4 +85,4 @@ export function GapHandles({ bands, scale, active, onDragStart }: GapHandlesProp
 			})}
 		</>
 	);
-}
+});

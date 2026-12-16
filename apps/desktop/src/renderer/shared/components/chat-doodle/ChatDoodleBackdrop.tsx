@@ -31,7 +31,7 @@ const CHAT_PAGE_FADE =
  */
 export type ChatDoodleFade = "chat" | "new-session" | "none";
 
-const FADE_MASKS: Record<ChatDoodleFade, string | undefined> = {
+export const FADE_MASKS: Record<ChatDoodleFade, string | undefined> = {
 	chat: CHAT_PAGE_FADE,
 	"new-session": NEW_SESSION_TEXTURE_MASK,
 	none: undefined,
@@ -295,6 +295,7 @@ export function ChatDoodleBackdrop({ fade = "chat" }: ChatDoodleBackdropProps): 
 		<div
 			ref={containerRef}
 			aria-hidden
+			data-chat-doodle
 			className="pointer-events-none absolute inset-0 overflow-hidden"
 			style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
 		>

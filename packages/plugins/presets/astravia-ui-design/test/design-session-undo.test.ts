@@ -47,6 +47,10 @@ function fakeCtx() {
 		delete: vi.fn(async (path: string) => {
 			delete files[path];
 		}),
+		// 恢复被删掉的 frame 前要先确认路径空着（见 DesignSession.restoreFrameFile）。
+		stat: vi.fn(async (path: string) =>
+			path in files ? { size: 0, modifiedAt: 0, createdAt: 0 } : null,
+		),
 		// 目录列表跟着文件表走：新建 / 删除 frame 之后 reconcile 才能看见变化。
 		readDir: vi.fn(async (dir: string) => {
 			const prefix = `${dir}/`;

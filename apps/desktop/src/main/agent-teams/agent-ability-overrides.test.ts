@@ -12,7 +12,7 @@ describe("agent ability overrides", () => {
 	it("keeps inheriting in `all` mode even with pinned plugins", () => {
 		// 回归：曾经在这里把「全局已启用的插件」展开成显式数组再并上钉死项。那份数组会被
 		// agent 侧按「有 agent 贡献的插件目录」校验，纯 UI 插件不在其中，于是建会话直接以
-		// AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE 失败——选了插件智能体就发不出消息。
+		// AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE 失败——选了插件专家就发不出消息。
 		expect(toAgentConfigurationOverrides(ALL, { plugins: ["astravia-ui-design"] })).toEqual({});
 	});
 

@@ -1,0 +1,44 @@
+/* 导入 theme 层 + utilities 层（不要 preflight，避免 reset 污染宿主全局）。 */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@plugin "@iconify/tailwind4";
+
+/* 卡片依次浮起：与宿主选项目、选专家同款手感。 */
+@keyframes po-rise {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.po-rise {
+	animation: po-rise 160ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+	.po-rise {
+		animation: none;
+	}
+}
+
+/* 生成中的光标：与宿主流式输出同款手感。骨架条不用自定义动画，走宿主的 animate-pulse + bg-foreground。 */
+@keyframes po-shimmer {
+	0% { opacity: 0.45; }
+	50% { opacity: 0.9; }
+	100% { opacity: 0.45; }
+}
+.po-caret {
+	display: inline-block;
+	width: 2px;
+	height: 1em;
+	margin-left: 2px;
+	vertical-align: -0.15em;
+	background: currentColor;
+	animation: po-shimmer 1s steps(2, start) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.po-caret { animation: none; }
+}

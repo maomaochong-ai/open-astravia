@@ -18,7 +18,7 @@ description: 按目标查找 ctx 上的界面、对话、Agent、文件、网络
 | 读生成速度与用量 | `useGenerationMetrics`、`ctx.conversation.onGenerationMetrics` | `agent.session.metrics` | 数字由宿主按统一口径算好，看不到对话内容；生成中为估算值 |
 | 驾驶当前对话 | `ctx.conversation.sendPrompt`、`insertText`、`abort` | `agent.session.write` | 不要在用户没有触发的情况下自动发起提问 |
 | 注册工具与 Hook | `ctx.agent.registerTool`、`registerHook` | `agent.tools.register` / `agent.hooks.register` 及对应 execute | 输入使用结构化 schema，执行错误要稳定返回 |
-| 干预系统提示词与续跑 | `registerSystemPromptProvider`、`registerContinuationProvider` | `agent.systemPrompt.write`、`agent.continuation.register` | Provider 每个 Turn 开始时求值一次，本 Turn 内不会因插件状态变化重跑 |
+| 干预系统提示词与续跑 | `registerSystemPromptProvider`、`registerContinuationProvider` | `agent.systemPrompt.write`、`agent.continuation.register` | Provider 每个 Turn 开始时求值一次，本 Turn 内不会因插件状态变化重跑；声明 `refresh: "user-input"` 后，用户中途追加要求时会再求值 |
 | 执行宿主命令 | `ctx.command.run`、`ctx.command.spawn` | `agent.command.run` / `agent.command.spawn` | 清单必须声明 `commands`，不要把密钥放进参数 |
 | 在终端里替用户跑命令 | 底部面板里的 `useBottomPanel().openTerminal` | `terminal.run` | 命令敲进用户自己的 shell、全程可见；cwd 只能在会话目录之内 |
 | 离屏渲染截图 | `ctx.capture.offscreen` | `capture.offscreen` | 旧宿主上为 `undefined`，使用前判空 |
@@ -29,13 +29,14 @@ description: 按目标查找 ctx 上的界面、对话、Agent、文件、网络
 | 保存密钥 | `ctx.secrets.*` | `secrets.read` / `secrets.write` | 宿主加密凭据库，不要把 Key 写进普通存储 |
 | 调用用户已配置模型 | `ctx.ai.listModels`、`complete`、`stream`、`chat` | `ai.models.list` / `ai.complete` | 使用用户配置的凭据，不自行保存 Key |
 | 维护自有模型服务商 | `ctx.models.replaceOwnedProviders`、`listOwnedProviders` | `models.manage` | 写入是原子快照，省略即删除；先读回对账，读到的 apiKey 是掩码 |
+| 转接用户已配置的服务商 | `ctx.models.listGatewayProviders`、`setProviderGateway` | `models.gateway` | 请求先经过插件自己的本地服务，密钥仍由宿主注入；首次开启要用户确认，服务没就绪时直连 |
 | 生成与注册媒体能力 | `ctx.media.submit`、`registerProvider` | `media.generate` / `media.provider.register` | 长任务通过 `ctx.jobs` 观察进度与取消 |
 | 识别与注册 OCR 能力 | `ctx.ocr.recognize`、`registerProvider` | `ai.ocr.recognize` / `ai.ocr.provider.register` | 消费与提供是两个独立权限 |
 | 管理 CLI 与本地服务 | `ctx.cliProviders.*`、`ctx.services.*` | 由清单 `providers` 声明 | 宿主负责探测、安装、启停与健康检查 |
 | 注册可发现动作 | `ctx.appActions.register` | `app.actions.register` + `app.actionHandler.execute` | 高影响文件和网络操作仍需确认 |
 | 提供技能或 MCP | `plugin.json` 的 `agent` 字段 | `agent.skills.control` / `agent.mcp.control` | 安装、启用和重载都要重新验证来源与权限 |
-| 贡献智能体与团队 | `plugin.json` 的 `agent.agents`、`agent.teams` | 无 | 宿主铺成普通档案；成员可跨插件引用，队长必须是本插件自己的 |
-| 在新会话页摆素材 | `ctx.ui.registerNewSessionContext` | `ui.slot.new-session-context` | 激活条件只能写本插件自己的智能体或能力，拿不到用户逐键输入 |
+| 贡献专家与团队 | `plugin.json` 的 `agent.agents`、`agent.teams` | 无 | 宿主铺成普通档案；成员可跨插件引用，队长必须是本插件自己的 |
+| 在新会话页摆素材 | `ctx.ui.registerNewSessionContext` | `ui.slot.new-session-context` | 激活条件只能写本插件自己的专家或能力，拿不到用户逐键输入 |
 | 提供多语言文案 | `ctx.i18n` 与包内 `locales/` | 无 | 文案 key 和 `defaultLocale` 要与清单一致 |
 
 <Callout title="有两个字段必须判空" type="warn">

@@ -60,6 +60,12 @@ export function resizeHandleDelta(side: ResizeHandleSide, pointerDelta: number):
 	return side === "right" || side === "bottom" ? pointerDelta : -pointerDelta;
 }
 
+/**
+ * 拖动期间挂在 <html> 上的标记。宽度 / 高度逐帧变化时，带蒙版的大图层（消息流渐隐、涂鸦底纹）
+ * 每帧都要整张重新光栅化；宿主样式可以据此在拖动期间临时关掉这些效果，松手再恢复。
+ */
+export const RESIZING_ATTRIBUTE = "data-resizing";
+
 export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onReset }: ResizeHandleProps): JSX.Element {
 	const startRef = useRef(0);
 	const axis = resolveResizeHandleAxis(side);
@@ -90,6 +96,7 @@ export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onRes
 			overlay.style.zIndex = "9999";
 			overlay.style.cursor = axis.overlayCursor;
 			document.body.appendChild(overlay);
+			document.documentElement.setAttribute(RESIZING_ATTRIBUTE, "");
 
 			const onPointerMove = (ev: PointerEvent) => {
 				const position = readPosition(ev);
@@ -105,6 +112,7 @@ export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onRes
 				if (animationFrame !== null) cancelAnimationFrame(animationFrame);
 				flushResize();
 				overlay.remove();
+				document.documentElement.removeAttribute(RESIZING_ATTRIBUTE);
 				document.body.style.userSelect = "";
 				onResizeEnd?.();
 			};

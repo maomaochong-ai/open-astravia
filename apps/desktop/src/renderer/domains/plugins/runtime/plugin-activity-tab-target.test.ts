@@ -112,6 +112,31 @@ describe("activity-tab command target cwd", () => {
 		expect(store.get(attachedPluginTabsAtom).get("agent-team:ws-1")).toEqual(["demo-plugin:canvas"]);
 	});
 
+	// 同一个目录会以 `C:\\work\\app`（会话侧）与 `C:/work/app`（宿主 / git 侧）两种写法到达。
+	// 严格字符串比较会把请求写到没有面板在用的键上：标签卡不上栏，面板停在原页。
+	it("treats separator and case variants of one directory as the same workspace", () => {
+		const store = getDefaultStore();
+		store.set(mountedActivityWorkspacesAtom, [{ id: "agent-team:ws-1", cwd: "c:/Work/App" }]);
+		const ui = createUi();
+
+		ui.openActivityTab("canvas", { cwd: "C:\\work\\app", width: 420 });
+
+		expect(store.get(attachedPluginTabsAtom).get("agent-team:ws-1")).toEqual(["demo-plugin:canvas"]);
+		expect(store.get(attachedPluginTabsAtom).has("C:\\work\\app")).toBe(false);
+		expect(store.get(activityPanelTabByProjectAtom).get("agent-team:ws-1")).toBe("plugin:demo-plugin:canvas");
+		expect(store.get(activityPanelOpenAtom)).toBe(true);
+	});
+
+	it("keeps paths on case-sensitive platforms distinct", () => {
+		const store = getDefaultStore();
+		store.set(mountedActivityWorkspacesAtom, [{ id: "posix", cwd: "/Work/App" }]);
+		const ui = createUi();
+
+		ui.openActivityTab("canvas", { cwd: "/work/app" });
+
+		expect(store.get(activityPanelTabByProjectAtom).get("posix")).toBeUndefined();
+	});
+
 	it("accepts a remote project cwd, since it identifies a workspace just like a local path", () => {
 		const ui = createUi();
 		expect(() => ui.setActivityTabVisible("canvas", false, { cwd: "ssh://host-1/srv/app" })).not.toThrow();

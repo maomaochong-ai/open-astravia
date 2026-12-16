@@ -1,4 +1,5 @@
 import type { ContentBlock, TextBlock, ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
+import { isApprovedPlanBlock } from "../../services/plan-review";
 
 /** Work 模式的阶段声明工具（display-only，见 docs/adr/0047）。 */
 export const PROGRESS_TOOL_NAME = "progress";
@@ -52,6 +53,23 @@ export function segmentKey(segment: BlockSegment): string {
 	if (segment.type === "single") return blockKey(segment.block);
 	if (segment.type === "progress_divider") return `pd-${segment.block.toolCallId}`;
 	return `group-${blockKey(segment.blocks[0])}`;
+}
+
+/**
+ * 在列表里自成一张卡片、不并入工具组的调用：宿主给的展示物，加上已批准的计划。
+ * 计划只是分组上独立，折叠分界不变（见 pinApprovedPlanBlocks）。
+ */
+export function standaloneToolCallIdsOf(
+	blocks: readonly ContentBlock[],
+	presentationToolCallIds: ReadonlySet<string>,
+): Set<string> {
+	const ids = new Set(presentationToolCallIds);
+	for (const block of blocks) {
+		if (block.type === "tool_call" && isApprovedPlanBlock(block)) {
+			ids.add(block.toolCallId);
+		}
+	}
+	return ids;
 }
 
 function isStandaloneToolUiBlock(

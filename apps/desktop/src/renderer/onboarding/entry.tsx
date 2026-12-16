@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
-import { applyInitialTheme, applyStoredTheme, MODE_STORAGE_KEY, THEME_STORAGE_KEY } from "../shared/theme/apply";
+import { applyInitialTheme, applyStoredTheme, isThemeStorageKey, MODE_STORAGE_KEY } from "../shared/theme/apply";
 import { applyStoredFont, watchStoredFont } from "../shared/theme/ui-font";
 import { initializeRendererErrorMonitoring } from "../telemetry/error-monitoring";
 import "../styles.css";
@@ -19,7 +19,7 @@ watchStoredFont();
 
 // 主窗口改主题会写 localStorage，本引导窗监听 storage 同步跟随。
 window.addEventListener("storage", (event) => {
-	if (event.key !== MODE_STORAGE_KEY && event.key !== THEME_STORAGE_KEY) return;
+	if (!isThemeStorageKey(event.key)) return;
 	applyStoredTheme();
 });
 

@@ -5,6 +5,7 @@ import { pluginFilePreviewsAtom } from "@shared/store/atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { PropsWithChildren } from "react";
+import { isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const translations = vi.hoisted(() => ({
@@ -102,6 +103,34 @@ describe("usePreviewBodyModel", () => {
 		await waitFor(() => expect(result.current.state.status).toBe("content"));
 		expect(readFile).toHaveBeenCalledWith("C:\\workspace\\notes.md");
 		expect(readTextPreviewFile).not.toHaveBeenCalled();
+	});
+
+	it("keeps declared markdown blobs rendered even past the large document threshold", async () => {
+		const huge = `# Title\n\n${"text ".repeat(50_000)}`;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({ ok: true, text: async () => huge })),
+		);
+		try {
+			const { result } = renderHook(
+				() =>
+					usePreviewBodyModel({
+						name: "v1.2.3_changelog.md",
+						url: "blob:mock-changelog",
+						mime: "text/markdown",
+					}),
+				{ wrapper: createWrapper() },
+			);
+
+			await waitFor(() => expect(result.current.state.status).toBe("content"));
+			if (result.current.state.status !== "content") throw new Error("Expected content preview");
+			if (!isValidElement(result.current.state.content)) throw new Error("Expected rendered content element");
+			expect(
+				(result.current.state.content.props as { renderLargeDocuments?: boolean }).renderLargeDocuments,
+			).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("re-probes an unknown local file after a refresh", async () => {

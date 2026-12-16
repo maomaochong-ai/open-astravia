@@ -17,7 +17,7 @@ import { useOAuthLogin } from "./useOAuthLogin";
 describe("useOAuthLogin", () => {
 	let auth: DesktopApi["auth"];
 	let emitCallback: () => void;
-	let emitRejected: () => void;
+	let emitRejected: (info: { reason: "must_change_password" | "invalid" }) => void;
 	let unsubscribeCallback: ReturnType<typeof vi.fn>;
 	let unsubscribeRejected: ReturnType<typeof vi.fn>;
 
@@ -28,9 +28,22 @@ describe("useOAuthLogin", () => {
 			openExternal: vi.fn(async () => undefined),
 			startOAuth: vi.fn(async () => undefined),
 			reopenOAuth: vi.fn(async () => undefined),
-			refreshToken: vi.fn(async () => ({ status: "transient" as const })),
+			getSessionState: vi.fn(async () => ({ signedIn: false })),
+			logout: vi.fn(async () => undefined),
+			forgetRefreshToken: vi.fn(async () => undefined),
+			passwordLogin: vi.fn(async () => ({ ok: true as const })),
+			twoFactorLogin: vi.fn(async () => ({ ok: true as const })),
+			changePassword: vi.fn(async () => ({ ok: true as const })),
+			confirmPasswordReset: vi.fn(async () => ({ ok: true as const })),
+			passwordRegister: vi.fn(async () => ({ ok: true as const })),
+			signupStatus: vi.fn(async () => ({ needsSetup: false, reachable: true, selfRegistration: false })),
+			sendSmsCode: vi.fn(async () => ({ ok: true, message: "sent" })),
+			smsLogin: vi.fn(async () => ({ ok: true as const })),
+			sendEmailCode: vi.fn(async () => ({ ok: true, message: "sent" })),
+			emailLogin: vi.fn(async () => ({ ok: true as const })),
+			requestPasswordReset: vi.fn(async () => ({ ok: true as const, code: null, message: "" })),
 			onOAuthCallback: vi.fn((handler) => {
-				emitCallback = () => handler({ token: "token" });
+				emitCallback = () => handler();
 				return unsubscribeCallback;
 			}),
 			onOAuthRejected: vi.fn((handler) => {
@@ -38,7 +51,6 @@ describe("useOAuthLogin", () => {
 				return unsubscribeRejected;
 			}),
 			onUnauthorized: vi.fn(() => () => undefined),
-			onTokenRefreshed: vi.fn(() => () => undefined),
 		};
 		Object.defineProperty(window, "astravia", {
 			configurable: true,
@@ -73,15 +85,25 @@ describe("useOAuthLogin", () => {
 		act(() => result.current.start());
 		expect(result.current.phase).toBe("waiting");
 
-		act(() => emitRejected());
+		act(() => emitRejected({ reason: "invalid" }));
 
 		expect(result.current.phase).toBe("idle");
 		expect(result.current.error).toBe("login.rejected");
 	});
 
+	it("explains that a forced password change blocks OAuth authorization", () => {
+		const { result } = renderHook(() => useOAuthLogin());
+		act(() => result.current.start());
+
+		act(() => emitRejected({ reason: "must_change_password" }));
+
+		expect(result.current.phase).toBe("idle");
+		expect(result.current.error).toBe("login.mustChangePassword");
+	});
+
 	it("clears transient state on success and removes both host listeners on unmount", () => {
 		const { result, unmount } = renderHook(() => useOAuthLogin());
-		act(() => emitRejected());
+		act(() => emitRejected({ reason: "invalid" }));
 		expect(result.current.error).toBe("login.rejected");
 
 		act(() => emitCallback());

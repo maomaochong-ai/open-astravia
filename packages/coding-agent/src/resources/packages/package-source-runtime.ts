@@ -1,4 +1,3 @@
-import { CONFIG_DIR_NAME } from "../../identity.js";
 import type { ResourceAccessPort } from "../contracts/resource-access.js";
 import type {
 	MissingResourceSourceAction,
@@ -11,6 +10,7 @@ import type {
 	ResourcePackageProgressEvent,
 	ResourcePackageProgressListener,
 	ResourcePackageRegistryPort,
+	ResourcePackageResolveOptions,
 	ResourcePackageRuntime,
 	ResourcePackageSource,
 	ResourcePathMetadata,
@@ -32,8 +32,6 @@ export interface ResourcePackageRuntimeOptions {
 	resourceAccess: ResourceAccessPort;
 	files: ResourcePackageFilePort;
 	managedSkillsDir: string;
-	/** 是否扫描通用 Agent Skill 目录（`~/.agents/skills`、祖先目录 `.agents/skills`）。 */
-	includeAgentSkills?: boolean;
 	registry: ResourcePackageRegistryPort;
 	environment: ResourcePackageEnvironmentPort;
 }
@@ -71,12 +69,7 @@ class DefaultResourcePackageRuntime implements ResourcePackageRuntime {
 			options.resourceAccess,
 			options.files,
 		);
-		this.projector = new ResourceProjector(
-			this.locations,
-			options.resourceAccess,
-			options.managedSkillsDir,
-			options.includeAgentSkills ?? true,
-		);
+		this.projector = new ResourceProjector(this.locations, options.resourceAccess, options.managedSkillsDir);
 	}
 
 	setProgressListener(listener: ResourcePackageProgressListener | undefined): void {
@@ -109,23 +102,23 @@ class DefaultResourcePackageRuntime implements ResourcePackageRuntime {
 		return this.lifecycle.getInstalledPath(parseResourceSource(source), scope);
 	}
 
-	async resolve(onMissing?: (source: string) => Promise<MissingResourceSourceAction>): Promise<ResolvedResourcePaths> {
+	async resolve(
+		onMissing?: (source: string) => Promise<MissingResourceSourceAction>,
+		options?: ResourcePackageResolveOptions,
+	): Promise<ResolvedResourcePaths> {
 		const accumulator = this.projector.createAccumulator();
 		const globalSettings = this.settings.getGlobalSettings();
-		const projectSettings = this.settings.getProjectSettings();
+		const projectSettings = options?.scope === "global" ? undefined : this.settings.getProjectSettings();
 		const sources = this.dedupeSources([
-			...(projectSettings.packages ?? []).map((source) => ({ source, scope: "project" as const })),
+			...(projectSettings?.packages ?? []).map((source) => ({ source, scope: "project" as const })),
 			...(globalSettings.packages ?? []).map((source) => ({ source, scope: "user" as const })),
 		]);
 		await this.resolveSources(sources, accumulator, onMissing);
-		const globalBaseDir = this.locations.agentDir;
-		const projectBaseDir = this.resourceAccess.paths.join(this.locations.cwd, CONFIG_DIR_NAME);
 		await this.projector.projectConfiguredPaths(
 			accumulator,
 			globalSettings,
 			projectSettings,
-			globalBaseDir,
-			projectBaseDir,
+			options?.includeAncestorAgentSkills ?? true,
 		);
 		return this.projector.toResolvedPaths(accumulator);
 	}

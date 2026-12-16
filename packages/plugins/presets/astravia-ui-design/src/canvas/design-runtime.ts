@@ -1,6 +1,6 @@
 /**
  * Module-level runtime shared between the canvas UI and the agent tools
- * (astravia_design_screenshot / astravia_design_status need to reach the live canvas), plus the
+ * (tools reuse the live canvas when it shows their design, see astravia-design/design-target), plus the
  * "modifying" frame state fed by conversation tool events (index.tsx).
  */
 import type { NotesStore } from "../notes/notes-store";
@@ -14,7 +14,7 @@ export interface CanvasController {
 	/** 画布所在会话的工作目录。工具据此判断画布上这份设计是不是自己会话的。 */
 	cwd: string;
 	session: DesignSession;
-	/** 当前打开设计的备注（astravia-design_notes / astravia_design_status 都从这里读写）。 */
+	/** 当前打开设计的备注（astravia_design_notes / astravia_design_status 都从这里读写）。 */
 	notes: NotesStore;
 	port: number;
 	captureFrame(frameId: string): Promise<string>;
@@ -28,11 +28,32 @@ export interface CanvasController {
 
 type ActivityListener = (activity: ReadonlyMap<string, FrameActivity>) => void;
 
+interface ScheduledTransition {
+	readonly at: number;
+	readonly action: "settle" | "clear";
+	readonly kind?: Exclude<FrameActivity, "updated">;
+	readonly isError?: boolean;
+}
+
 let controller: CanvasController | null = null;
+let engineUsed = false;
+
+export function markEngineUsed(): void {
+	engineUsed = true;
+}
+
+export function wasEngineUsed(): boolean {
+	return engineUsed;
+}
 const activity = new Map<string, FrameActivity>();
 const activityListeners = new Set<ActivityListener>();
-/** 挂在某个 frame 上的待清理定时器：「已更新」的淡出，或活动态的最短停留。 */
-const activityTimers = new Map<string, number>();
+/**
+ * 合并后的单一定时器调度表：所有帧的「最短停留落定」与「已更新淡出」共用一个
+ * setTimeout，到点时一次循环处理全部到期帧并只发一次 emitActivity()。
+ */
+const deadlines = new Map<string, ScheduledTransition>();
+let scheduleTimer: number | null = null;
+let scheduleTimerAt = Number.POSITIVE_INFINITY;
 /**
  * 进行中的工具调用 → 目标 frame：tool-call-end 只带 toolCallId，靠它找回目标。
  * 是复数：改共享件（components/、theme.css、frames/_layout.tsx）一次点亮所有帧。
@@ -41,6 +62,22 @@ const activeCalls = new Map<
 	string,
 	{ frameIds: readonly string[]; kind: Exclude<FrameActivity, "updated">; startedAt: number }
 >();
+/**
+ * 已确认与当前设计无关的工具调用：流式参数到达期间 O(1) 跳过，避免对非设计文件编辑
+ * 的每一批 delta 反复做路径拼接与分类。上限 256，防止丢失 end 事件时无限增长。
+ */
+const ignoredCalls = new Set<string>();
+const MAX_IGNORED_CALLS = 256;
+/** 明确不带设计源码路径的工具名：首条事件即标为忽略。 */
+const NON_FILE_TOOLS: ReadonlySet<string> = new Set([
+	"bash",
+	"glob",
+	"grep",
+	"web_fetch",
+	"web_search",
+	"todo_write",
+	"ask_user_question",
+]);
 
 export function setCanvasController(next: CanvasController | null): void {
 	controller = next;
@@ -138,11 +175,11 @@ export interface MockupExportRequest {
 	 */
 	initialFrameIds: string[];
 	/**
-	 * 画布此刻显示的这一帧位图，没有就 null。工作台的预览先用它：它就是画布上看到的
-	 * 样子，而逐帧重截要排进画布的串行截图锁、每帧还得临时拉起一个活体 iframe。
-	 * 最终导出仍按需要的倍率走 capture。
+	 * 画布已有的这一帧整图（最清晰的单块层），没有就 null。工作台的预览先用它：它就是
+	 * 画布上看到的样子，而逐帧重截要排进画布的串行截图锁、每帧还得临时拉起一个活体
+	 * iframe。最终导出仍按需要的倍率走 capture。
 	 */
-	cachedImage?(frameId: string): string | null;
+	cachedImage?(frameId: string): Promise<Blob | null>;
 	/** signal 中止后，还在排队的这次截图不再执行（已经开始的截完为止）。 */
 	capture(frameId: string, pixelRatio: number, signal?: AbortSignal): Promise<string>;
 }
@@ -192,10 +229,25 @@ function activityTargets(path: string): readonly string[] {
  * 工具参数里的路径换成绝对路径。agent 常常传相对于会话 cwd 的路径（`demo.astd/frames/home.tsx`），
  * 只认绝对路径的话，这类调用一个 frame 都点不亮——边框和标题栏徽标全程不出现。
  */
+function isAbsolutePath(path: string): boolean {
+	if (path.charCodeAt(0) === 47 /* '/' */) return true;
+	if (path.length >= 3 && path.charCodeAt(1) === 58 /* ':' */) {
+		const drive = path.charCodeAt(0);
+		const sep = path.charCodeAt(2);
+		const isAlpha = (drive >= 65 && drive <= 90) || (drive >= 97 && drive <= 122);
+		return isAlpha && (sep === 47 /* '/' */ || sep === 92 /* '\\' */);
+	}
+	return false;
+}
+
 function absoluteToolPath(path: string, cwd: string | null): string | null {
-	if (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path)) return path;
+	if (isAbsolutePath(path)) return path;
 	if (!cwd) return null;
-	return `${cwd.replace(/[\\/]+$/, "")}/${path.replace(/^\.\//, "")}`;
+	let end = cwd.length;
+	while (end > 0 && (cwd.charCodeAt(end - 1) === 47 || cwd.charCodeAt(end - 1) === 92)) end -= 1;
+	const cleanCwd = end === cwd.length ? cwd : cwd.slice(0, end);
+	const cleanPath = path.startsWith("./") ? path.slice(2) : path;
+	return `${cleanCwd}/${cleanPath}`;
 }
 
 /**
@@ -203,6 +255,7 @@ function absoluteToolPath(path: string, cwd: string | null): string | null {
  * 渐入渐出各吃掉 FADE_MS（300ms），所以这个值要明显大于「够看清」的时长本身。
  */
 const MIN_ACTIVE_MS = 2_500;
+const UPDATED_CLEAR_MS = 2_000;
 
 /** 工具名 → 活动态。带 frame 路径但叫不出名字的工具按「修改中」兜底（与旧行为一致）。 */
 const TOOL_ACTIVITY: Record<string, Exclude<FrameActivity, "updated">> = {
@@ -211,12 +264,100 @@ const TOOL_ACTIVITY: Record<string, Exclude<FrameActivity, "updated">> = {
 	write: "creating",
 };
 
-function clearTimer(frameId: string): void {
-	const timer = activityTimers.get(frameId);
-	if (timer !== undefined) {
-		window.clearTimeout(timer);
-		activityTimers.delete(frameId);
+function markIgnored(toolCallId: string): void {
+	if (ignoredCalls.size >= MAX_IGNORED_CALLS) ignoredCalls.clear();
+	ignoredCalls.add(toolCallId);
+}
+
+function busyFrames(): Set<string> {
+	const busy = new Set<string>();
+	for (const call of activeCalls.values()) {
+		for (const frameId of call.frameIds) busy.add(frameId);
 	}
+	return busy;
+}
+
+function clearTimer(frameId: string): void {
+	if (!deadlines.delete(frameId)) return;
+	if (deadlines.size === 0 && scheduleTimer !== null) {
+		window.clearTimeout(scheduleTimer);
+		scheduleTimer = null;
+		scheduleTimerAt = Number.POSITIVE_INFINITY;
+	}
+}
+
+function rescheduleTimers(): void {
+	let earliest = Number.POSITIVE_INFINITY;
+	for (const entry of deadlines.values()) {
+		if (entry.at < earliest) earliest = entry.at;
+	}
+	if (earliest === Number.POSITIVE_INFINITY) {
+		if (scheduleTimer !== null) {
+			window.clearTimeout(scheduleTimer);
+			scheduleTimer = null;
+			scheduleTimerAt = Number.POSITIVE_INFINITY;
+		}
+		return;
+	}
+	if (scheduleTimer !== null && scheduleTimerAt === earliest) return;
+	if (scheduleTimer !== null) window.clearTimeout(scheduleTimer);
+	scheduleTimerAt = earliest;
+	scheduleTimer = window.setTimeout(flushDeadlines, Math.max(0, earliest - Date.now()));
+}
+
+function flushDeadlines(): void {
+	scheduleTimer = null;
+	scheduleTimerAt = Number.POSITIVE_INFINITY;
+	const now = Date.now();
+	const due: [string, ScheduledTransition][] = [];
+	for (const [frameId, entry] of deadlines) {
+		if (entry.at <= now) due.push([frameId, entry]);
+	}
+	if (due.length === 0) {
+		rescheduleTimers();
+		return;
+	}
+	for (const [frameId] of due) deadlines.delete(frameId);
+	let busy: Set<string> | null = null;
+	let changed = false;
+	for (const [frameId, entry] of due) {
+		if (entry.action === "clear") {
+			if (activity.get(frameId) === "updated") {
+				activity.delete(frameId);
+				changed = true;
+			}
+			continue;
+		}
+		if (activity.get(frameId) !== entry.kind) continue;
+		if (entry.kind === "reading" || entry.isError) {
+			activity.delete(frameId);
+			changed = true;
+			continue;
+		}
+		busy ??= busyFrames();
+		if (busy.has(frameId)) continue;
+		activity.set(frameId, "updated");
+		deadlines.set(frameId, { at: now + UPDATED_CLEAR_MS, action: "clear" });
+		changed = true;
+	}
+	rescheduleTimers();
+	if (changed) emitActivity();
+}
+
+/** 某个已经开始流式传入的相对/绝对路径，是否已经不可能再通过追加后缀命中设计源码。 */
+function pathCanStillBecomeDesignSource(fullPath: string, prefix: string): boolean {
+	if (fullPath.length < prefix.length) return prefix.startsWith(fullPath);
+	if (!fullPath.startsWith(prefix)) return false;
+	const rel = fullPath.slice(prefix.length);
+	if (rel.length === 0) return true;
+	return (
+		rel.startsWith("frames/") ||
+		rel.startsWith("components/") ||
+		rel === "theme.css" ||
+		"frames/".startsWith(rel) ||
+		"components/".startsWith(rel) ||
+		"theme.css".startsWith(rel)
+	);
 }
 
 /**
@@ -231,24 +372,52 @@ function beginActivity(
 	toolName: string,
 	args: Record<string, unknown> | undefined,
 	cwd: string | null,
+	isStart: boolean,
 ): void {
-	if (!args) return;
-	if (activeCalls.has(toolCallId)) return;
-	const candidates = [args.file_path, args.path, args.filePath, args.notebook_path];
-	for (const candidate of candidates) {
-		if (typeof candidate !== "string") continue;
+	const session = controller?.session;
+	if (!session || !args) return;
+	if (activeCalls.has(toolCallId) || ignoredCalls.has(toolCallId)) return;
+	if (NON_FILE_TOOLS.has(toolName)) {
+		markIgnored(toolCallId);
+		return;
+	}
+	const prefix = `${session.dirPath}/`;
+	let sawStringCandidate = false;
+	let couldStillMatch = false;
+	const c0 = args.file_path;
+	const c1 = args.path;
+	const c2 = args.filePath;
+	const c3 = args.notebook_path;
+	for (let i = 0; i < 4; i += 1) {
+		const candidate = i === 0 ? c0 : i === 1 ? c1 : i === 2 ? c2 : c3;
+		if (typeof candidate !== "string" || candidate.length === 0) continue;
+		sawStringCandidate = true;
 		const path = absoluteToolPath(candidate, cwd);
-		if (!path) continue;
+		if (!path) {
+			couldStillMatch = true;
+			continue;
+		}
+		if (!path.startsWith(prefix)) {
+			if (!isStart && pathCanStillBecomeDesignSource(path, prefix)) couldStillMatch = true;
+			continue;
+		}
 		const frameIds = activityTargets(path);
-		if (frameIds.length === 0) continue;
+		if (frameIds.length === 0) {
+			if (!isStart && pathCanStillBecomeDesignSource(path, prefix)) couldStillMatch = true;
+			continue;
+		}
 		const kind = TOOL_ACTIVITY[toolName] ?? "modifying";
 		activeCalls.set(toolCallId, { frameIds, kind, startedAt: Date.now() });
 		for (const frameId of frameIds) {
-			clearTimer(frameId);
+			deadlines.delete(frameId);
 			activity.set(frameId, kind);
 		}
+		rescheduleTimers();
 		emitActivity();
 		return;
+	}
+	if (isStart || (sawStringCandidate && !couldStillMatch)) {
+		markIgnored(toolCallId);
 	}
 }
 
@@ -266,7 +435,7 @@ export function notifyAgentToolArgs(
 	/** 活跃会话的 cwd，用来解析参数里的相对路径。 */
 	cwd: string | null = null,
 ): void {
-	beginActivity(toolCallId, toolName, args, cwd);
+	beginActivity(toolCallId, toolName, args, cwd, false);
 }
 
 /** 工具开始执行。生成阶段没能解析出目标时（参数键顺序不定），这里是兜底入口。 */
@@ -277,7 +446,7 @@ export function notifyAgentToolStart(
 	/** 活跃会话的 cwd，用来解析参数里的相对路径。 */
 	cwd: string | null = null,
 ): void {
-	beginActivity(toolCallId, toolName, args, cwd);
+	beginActivity(toolCallId, toolName, args, cwd, true);
 }
 
 /**
@@ -287,31 +456,42 @@ export function notifyAgentToolStart(
  * HMR / turn-end 的 notifyFrameSettled 仍在，作为 end 事件丢失时的兜底。
  */
 export function notifyAgentToolEnd(toolCallId: string, isError: boolean): void {
+	ignoredCalls.delete(toolCallId);
 	const call = activeCalls.get(toolCallId);
 	if (!call) return;
 	activeCalls.delete(toolCallId);
 	const { frameIds, kind, startedAt } = call;
-	const remaining = MIN_ACTIVE_MS - (Date.now() - startedAt);
+	const now = Date.now();
+	const remaining = MIN_ACTIVE_MS - (now - startedAt);
+	if (remaining <= 0) {
+		const busy = kind === "reading" || isError ? null : busyFrames();
+		let changed = false;
+		for (const frameId of frameIds) {
+			if (activity.get(frameId) !== kind) continue;
+			deadlines.delete(frameId);
+			if (kind === "reading" || isError) {
+				activity.delete(frameId);
+				changed = true;
+				continue;
+			}
+			if (busy?.has(frameId)) continue;
+			activity.set(frameId, "updated");
+			deadlines.set(frameId, { at: now + UPDATED_CLEAR_MS, action: "clear" });
+			changed = true;
+		}
+		rescheduleTimers();
+		if (changed) emitActivity();
+		return;
+	}
+	const settleAt = now + remaining;
+	let scheduled = false;
 	for (const frameId of frameIds) {
 		// 这一帧的活动态已经被别的调用接管了，收场不归这次管。
 		if (activity.get(frameId) !== kind) continue;
-		const finish = (): void => {
-			activityTimers.delete(frameId);
-			if (activity.get(frameId) !== kind) return;
-			if (kind === "reading" || isError) {
-				activity.delete(frameId);
-				emitActivity();
-				return;
-			}
-			notifyFrameSettled(frameId);
-		};
-		if (remaining <= 0) {
-			finish();
-			continue;
-		}
-		clearTimer(frameId);
-		activityTimers.set(frameId, window.setTimeout(finish, remaining));
+		deadlines.set(frameId, { at: settleAt, action: "settle", kind, isError });
+		scheduled = true;
 	}
+	if (scheduled) rescheduleTimers();
 }
 
 /** HMR arrival or turn end → flash “已更新” then clear.（浏览态没改过东西，直接消失。） */
@@ -320,34 +500,33 @@ export function notifyFrameSettled(frameId: string | null): void {
 	// 还有工具调用在途的 frame 不能被单帧 HMR 落定：那是上一次改动触发的热更新，
 	// 这一次还没写完。turn-end 的全量清扫（frameId 为 null）不受此限——不会再有
 	// end 事件来了，顺带把在途表也清掉，免得丢事件后越积越多。
-	const busy = new Set([...activeCalls.values()].flatMap((call) => [...call.frameIds]));
-	if (frameId === null) activeCalls.clear();
+	const busy = frameId === null ? null : busyFrames();
+	if (frameId === null) {
+		activeCalls.clear();
+		ignoredCalls.clear();
+	}
+	const now = Date.now();
 	let changed = false;
 	for (const id of ids) {
-		if (frameId !== null && busy.has(id)) continue;
+		if (busy?.has(id)) continue;
 		const current = activity.get(id);
 		if (current === undefined || current === "updated") continue;
 		if (current === "reading") {
 			// 单帧的 HMR 信号是别的改动触发的，正在看的这一眼不该被它打断。
 			if (frameId !== null) continue;
-			clearTimer(id);
+			deadlines.delete(id);
 			activity.delete(id);
 			changed = true;
 			continue;
 		}
-		clearTimer(id);
 		activity.set(id, "updated");
+		deadlines.set(id, { at: now + UPDATED_CLEAR_MS, action: "clear" });
 		changed = true;
-		const timer = window.setTimeout(() => {
-			activityTimers.delete(id);
-			if (activity.get(id) === "updated") {
-				activity.delete(id);
-				emitActivity();
-			}
-		}, 2_000);
-		activityTimers.set(id, timer);
 	}
-	if (changed) emitActivity();
+	if (changed) {
+		rescheduleTimers();
+		emitActivity();
+	}
 }
 
 /**
@@ -392,7 +571,12 @@ export function clearFrameErrors(): void {
 export function clearFrameActivity(): void {
 	activity.clear();
 	activeCalls.clear();
-	for (const timer of activityTimers.values()) window.clearTimeout(timer);
-	activityTimers.clear();
+	ignoredCalls.clear();
+	deadlines.clear();
+	if (scheduleTimer !== null) {
+		window.clearTimeout(scheduleTimer);
+		scheduleTimer = null;
+		scheduleTimerAt = Number.POSITIVE_INFINITY;
+	}
 	emitActivity();
 }

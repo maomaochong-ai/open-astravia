@@ -164,14 +164,46 @@ export function resolveConversationUserTurnTip(document: ConversationDocument, e
 	for (;;) {
 		const children = childrenOf(document.entries, tipId)
 			.filter((candidate) => candidate.type !== "label")
-			.filter(
-				(candidate) =>
-					candidate.type !== "message" || !isRecord(candidate.message) || candidate.message.role !== "user",
-			)
+			.filter((candidate) => !isNextUserTurnBoundary(document.entries, candidate))
 			.sort(byTimestamp);
 		if (children.length === 0) return tipId;
 		tipId = children[children.length - 1]?.id ?? tipId;
 	}
+}
+
+function isNextUserTurnBoundary(
+	entries: readonly ConversationDocumentEntry[],
+	candidate: ConversationDocumentEntry,
+): boolean {
+	if (candidate.type === "message" && isRecord(candidate.message) && candidate.message.role === "user") {
+		return true;
+	}
+	// Pre-prompt context entries (attachments, resource refs, sibling projects, browser captures)
+	// are appended right before the next user message and belong to that next turn, not this one.
+	if (candidate.type === "custom_message") {
+		return leadsDirectlyToUserMessage(entries, candidate.id);
+	}
+	return false;
+}
+
+function leadsDirectlyToUserMessage(
+	entries: readonly ConversationDocumentEntry[],
+	entryId: string,
+	visited = new Set<string>(),
+): boolean {
+	if (visited.has(entryId)) return false;
+	visited.add(entryId);
+	const children = childrenOf(entries, entryId).filter((candidate) => candidate.type !== "label");
+	if (children.length === 0) return false;
+	return children.every((child) => {
+		if (child.type === "message" && isRecord(child.message) && child.message.role === "user") {
+			return true;
+		}
+		if (child.type === "custom_message") {
+			return leadsDirectlyToUserMessage(entries, child.id, visited);
+		}
+		return false;
+	});
 }
 
 export function selectConversationDocumentMessages(document: ConversationDocument): readonly Message[] {

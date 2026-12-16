@@ -149,6 +149,62 @@ describe("AgentSession asynchronous continuation", () => {
 		first.resolve(completedTurn("turn-first"));
 		await active;
 	});
+
+	it("hands buffered async context to the active turn between tool batches", async () => {
+		const fixture = createFixture({ blockRun: true });
+		const session = await createAgentSession({ id: "session-mid-turn", pipeline: fixture.pipeline });
+		const activeTurn = session.send({ message: userMessage("working") });
+		await vi.waitFor(() => expect(fixture.runTurn).toHaveBeenCalledOnce());
+		const turnQueue = fixture.runTurn.mock.calls[0]?.[3];
+		expect(turnQueue?.takeAsyncContext).toBeTypeOf("function");
+
+		const delivered = session.requestContinuation([contextRecord("task finished")]);
+		expect(turnQueue?.takeAsyncContext?.()).toEqual([contextRecord("task finished")]);
+		// 已被当前回合取走，不再在回合结束后另起一轮。
+		expect(turnQueue?.takeAsyncContext?.()).toEqual([]);
+		expect(fixture.continueTurn).not.toHaveBeenCalled();
+
+		fixture.completeRun();
+		await activeTurn;
+		// 等待者跟随消费这些记录的回合结束。
+		await delivered;
+		expect(fixture.continueTurn).not.toHaveBeenCalled();
+	});
+
+	it("leaves notifications arriving after the mid-turn take to a continuation turn", async () => {
+		const fixture = createFixture({ blockRun: true });
+		const session = await createAgentSession({ id: "session-mid-turn-late", pipeline: fixture.pipeline });
+		const activeTurn = session.send({ message: userMessage("working") });
+		await vi.waitFor(() => expect(fixture.runTurn).toHaveBeenCalledOnce());
+		const turnQueue = fixture.runTurn.mock.calls[0]?.[3];
+
+		const early = session.requestContinuation([contextRecord("early")]);
+		expect(turnQueue?.takeAsyncContext?.()).toEqual([contextRecord("early")]);
+		const late = session.requestContinuation([contextRecord("late")]);
+
+		fixture.completeRun();
+		await activeTurn;
+		await Promise.all([early, late]);
+
+		expect(fixture.continueTurn).toHaveBeenCalledOnce();
+		expect(fixture.continueTurn.mock.calls[0]?.[3]).toEqual([contextRecord("late")]);
+	});
+
+	it("does not restart a turn when the consuming turn ends cancelled", async () => {
+		const fixture = createFixture({ blockRun: true });
+		const session = await createAgentSession({ id: "session-mid-turn-cancelled", pipeline: fixture.pipeline });
+		const activeTurn = session.send({ message: userMessage("working") });
+		await vi.waitFor(() => expect(fixture.runTurn).toHaveBeenCalledOnce());
+		const turnQueue = fixture.runTurn.mock.calls[0]?.[3];
+
+		const delivered = session.requestContinuation([contextRecord("task finished")]);
+		expect(turnQueue?.takeAsyncContext?.()).toEqual([contextRecord("task finished")]);
+		fixture.completeRun(abortedTurn("turn-run"));
+
+		await activeTurn;
+		await delivered;
+		expect(fixture.continueTurn).not.toHaveBeenCalled();
+	});
 });
 
 function createFixture(options: { readonly blockRun?: boolean } = {}) {

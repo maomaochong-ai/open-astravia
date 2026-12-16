@@ -138,6 +138,7 @@ export class DefaultCodingAgentContextRuntime
 		};
 		this.automaticCompaction = new CodingAgentAutomaticCompactionStrategy({
 			resolveApiKey: options.resolveApiKey,
+			resolveModelForCall: options.resolveModelForCall,
 			hookRuntime: options.hookRuntime,
 			memoryRollover: options.memoryRollover,
 			generateCompaction,
@@ -362,6 +363,7 @@ export class DefaultCodingAgentContextRuntime
 			timeBoundary,
 			pinnedContext,
 			pressureFloor: this.pressureFloor,
+			resolveModelForCall: this.options.resolveModelForCall,
 		});
 		this.pressureFloor = projected.pressureFloor;
 		this.usage.recordEstimatedTokens(projected.estimatedTokens);

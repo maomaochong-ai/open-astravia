@@ -55,6 +55,7 @@ export type KnownProvider =
 	| "minimax-cn"
 	| "huggingface"
 	| "opencode"
+	| "opencode-go"
 	| "kimi-coding"
 	| "qwen"
 	| "deepseek";

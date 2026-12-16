@@ -52,7 +52,7 @@ export function AgentModeIconToggle({ className }: { className?: string }): JSX.
 			aria-label={t("agentMode.title")}
 			className={cn(
 				// 扁平 segmented control：实色轨道 + 更浅的选中段，不靠投影分层。与同一行的项目选择器、
-				// 智能体选择同一底色：浅色下 card 与页面背景几乎同亮，改用深一档的 muted 才看得出轮廓。
+				// 专家选择同一底色：浅色下 card 与页面背景几乎同亮，改用深一档的 muted 才看得出轮廓。
 				"relative inline-flex h-7 shrink-0 items-center rounded-lg bg-muted p-0.5 dark:bg-card",
 				className,
 			)}

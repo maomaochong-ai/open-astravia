@@ -21,7 +21,7 @@ import {
 	type LocalAbilityState,
 } from "../lib/build-ability-items";
 import { decorateAbilityConflicts } from "../lib/decorate-ability-conflicts";
-import { groupAbilities } from "../lib/group-abilities";
+import { groupAbilities, groupPersonalAbilities } from "../lib/group-abilities";
 import { withLocalAbilityPresentation } from "../lib/local-ability-presentation";
 import {
 	type AbilitiesModel,
@@ -179,7 +179,10 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 	);
 	const items = catalogPage.items;
 
-	const groups = useMemo<AbilityGroup[]>(() => groupAbilities(items), [items]);
+	const groups = useMemo<AbilityGroup[]>(
+		() => (scope === "mine" || scope === "personal" ? groupPersonalAbilities(items) : groupAbilities(items)),
+		[items, scope],
+	);
 
 	/**
 	 * 横幅只需要「条目的身份与展示字段」：安装进度每次 tick 都会产出新的

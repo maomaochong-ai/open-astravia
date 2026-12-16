@@ -9,7 +9,7 @@ import {
 	type TeamDetailVO,
 	type TeamVO,
 } from "@shared/lib/api";
-import { authTokenAtom } from "@shared/store/atoms";
+import { authSignedInAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +40,7 @@ export interface TeamSettingsLabels {
 }
 
 export interface TeamSettingsModel {
-	token: string | null;
+	signedIn: boolean;
 	teams: TeamVO[];
 	selectedTeam: TeamDetailVO | null;
 	createOpen: boolean;
@@ -61,7 +61,7 @@ export interface TeamSettingsModel {
 
 export function useTeamSettingsModel(): TeamSettingsModel {
 	const { t } = useTranslation("settings");
-	const token = useAtomValue(authTokenAtom);
+	const signedIn = useAtomValue(authSignedInAtom);
 	const [teams, setTeams] = useState<TeamVO[]>([]);
 	const [selectedTeam, setSelectedTeam] = useState<TeamDetailVO | null>(null);
 	const [createOpen, setCreateOpen] = useState(false);
@@ -69,10 +69,10 @@ export function useTeamSettingsModel(): TeamSettingsModel {
 	const loading = false;
 
 	const refresh = useCallback(async () => {
-		if (!token) return;
-		const list = await fetchMyTeams(token);
+		if (!signedIn) return;
+		const list = await fetchMyTeams();
 		setTeams(list);
-	}, [token]);
+	}, [signedIn]);
 
 	useEffect(() => {
 		void refresh();
@@ -80,63 +80,63 @@ export function useTeamSettingsModel(): TeamSettingsModel {
 
 	const handleSelectTeam = useCallback(
 		async (teamId: number) => {
-			if (!token) return;
-			const detail = await fetchTeamDetail(token, teamId);
+			if (!signedIn) return;
+			const detail = await fetchTeamDetail(teamId);
 			setSelectedTeam(detail);
 		},
-		[token],
+		[signedIn],
 	);
 
 	const handleRefreshSelectedTeam = useCallback(async () => {
-		if (!token || !selectedTeam) return;
+		if (!signedIn || !selectedTeam) return;
 		await refresh();
-		const updated = await fetchTeamDetail(token, selectedTeam.id);
+		const updated = await fetchTeamDetail(selectedTeam.id);
 		setSelectedTeam(updated);
-	}, [refresh, selectedTeam, token]);
+	}, [refresh, selectedTeam, signedIn]);
 
 	const handleResetInviteCode = useCallback(async () => {
-		if (!token || !selectedTeam) return;
-		await resetTeamInviteCode(token, selectedTeam.id);
+		if (!signedIn || !selectedTeam) return;
+		await resetTeamInviteCode(selectedTeam.id);
 		await handleRefreshSelectedTeam();
-	}, [handleRefreshSelectedTeam, selectedTeam, token]);
+	}, [handleRefreshSelectedTeam, selectedTeam, signedIn]);
 
 	const handleRemoveMember = useCallback(
 		async (userId: number) => {
-			if (!token || !selectedTeam) return;
-			await removeTeamMember(token, selectedTeam.id, userId);
+			if (!signedIn || !selectedTeam) return;
+			await removeTeamMember(selectedTeam.id, userId);
 			await handleRefreshSelectedTeam();
 		},
-		[handleRefreshSelectedTeam, selectedTeam, token],
+		[handleRefreshSelectedTeam, selectedTeam, signedIn],
 	);
 
 	const handleLeaveTeam = useCallback(async () => {
-		if (!token || !selectedTeam) return;
-		await leaveTeam(token, selectedTeam.id);
+		if (!signedIn || !selectedTeam) return;
+		await leaveTeam(selectedTeam.id);
 		setSelectedTeam(null);
-	}, [selectedTeam, token]);
+	}, [selectedTeam, signedIn]);
 
 	const handleCreateTeam = useCallback(
 		async (name: string) => {
-			if (!token) return;
-			await createTeam(token, name);
+			if (!signedIn) return;
+			await createTeam(name);
 			await refresh();
 			setCreateOpen(false);
 		},
-		[refresh, token],
+		[refresh, signedIn],
 	);
 
 	const handleJoinTeam = useCallback(
 		async (code: string) => {
-			if (!token) return;
-			await joinTeam(token, code);
+			if (!signedIn) return;
+			await joinTeam(code);
 			await refresh();
 			setJoinOpen(false);
 		},
-		[refresh, token],
+		[refresh, signedIn],
 	);
 
 	return {
-		token,
+		signedIn,
 		teams,
 		selectedTeam,
 		createOpen,

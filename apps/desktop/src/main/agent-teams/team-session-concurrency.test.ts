@@ -30,6 +30,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";
 import { AgentTeamSessionService } from "./team-session-service.js";
+import { TeamSharedContextService } from "./team-shared-context-service.js";
 
 vi.mock("../conversations/resolve-session-config.js", () => ({
 	resolveDesktopSessionConfig: vi.fn(async (config: DesktopCodingAgentSessionConfig) => ({ config })),
@@ -41,7 +42,7 @@ vi.mock("../runtime.js", () => ({ getSharedRuntime: vi.fn() }));
 vi.mock("../ipc/fs.js", () => ({ readDesktopConfig: vi.fn(async () => ({})) }));
 
 describe("Team member concurrency", () => {
-	// 装机团队的队长是插件智能体，注册表空着就取不到人设。
+	// 装机团队的队长是插件专家，注册表空着就取不到人设。
 	beforeEach(() => registerPresetPluginBlueprints());
 
 	it.each([
@@ -1312,6 +1313,87 @@ describe("Team member concurrency", () => {
 		);
 	});
 
+	it("normalizes a toolUse partial to aborted when the Team stops", async () => {
+		const fixture = await createFixture();
+		const [member] = fixture.members;
+		const turn = fixture.turn(member, "tool use before stop");
+		turn.partial = {
+			...createAssistantMessage({ api: "openai-responses", provider: "openai", model: "test" }),
+			stopReason: "toolUse",
+			content: [
+				{ type: "text", text: "running a command" },
+				{ type: "toolCall", id: "tool-2", name: "bash", arguments: { command: "sleep 100" } },
+			],
+		};
+		const send = fixture.service.send(fixture.session.id, {
+			requestId: "tool-use-stop",
+			text: "tool use before stop",
+			targetMemberIds: [member],
+		});
+		await turn.started.promise;
+		await fixture.service.abort(fixture.session.id);
+		await send;
+
+		const coordinationId = fixture.session.coordinationRuntime!.sessionId;
+		const publicMessages = fixture.conversations
+			.get(coordinationId)!
+			.entries.filter((entry) => entry.type === "message" && entry.kind === "agent");
+		expect(publicMessages).toHaveLength(1);
+		expect(publicMessages[0]).toMatchObject({
+			message: expect.objectContaining({
+				stopReason: "aborted",
+				content: expect.arrayContaining([
+					expect.objectContaining({ type: "text", text: "running a command" }),
+					expect.objectContaining({ type: "toolCall", id: "tool-2" }),
+				]),
+			}),
+		});
+		expect((await fixture.service.readCollaborationState(fixture.session.id)).workItems[0]?.state).toBe("cancelled");
+	});
+
+	it("normalizes a toolUse partial to error when the attempt fails", async () => {
+		const fixture = await createFixture();
+		const [member] = fixture.members;
+		const turn = fixture.turn(member, "tool use before failure");
+		turn.partial = {
+			...createAssistantMessage({ api: "openai-responses", provider: "openai", model: "test" }),
+			stopReason: "toolUse",
+			content: [
+				{ type: "text", text: "running a command" },
+				{ type: "toolCall", id: "tool-3", name: "bash", arguments: { command: "sleep 100" } },
+			],
+		};
+		turn.failure = {
+			code: "provider_invalid_request",
+			message: "provider rejected the request",
+			retryable: false,
+			origin: "provider",
+		};
+		const send = fixture.service.send(fixture.session.id, {
+			requestId: "tool-use-failure",
+			text: "tool use before failure",
+			targetMemberIds: [member],
+		});
+		await turn.started.promise;
+		turn.finish.resolve();
+		await expect(send).rejects.toMatchObject({ message: "provider rejected the request" });
+
+		const coordinationId = fixture.session.coordinationRuntime!.sessionId;
+		const publicMessages = fixture.conversations
+			.get(coordinationId)!
+			.entries.filter((entry) => entry.type === "message" && entry.kind === "agent");
+		expect(publicMessages).toHaveLength(1);
+		expect(publicMessages[0]).toMatchObject({
+			message: expect.objectContaining({
+				stopReason: "error",
+				content: expect.arrayContaining([
+					expect.objectContaining({ type: "text", text: "running a command" }),
+					expect.objectContaining({ type: "toolCall", id: "tool-3" }),
+				]),
+			}),
+		});
+	});
+
 	it("keeps a leader/member partial assistant message and tool call after the attempt fails", async () => {
 		const fixture = await createFixture();
 		const [member] = fixture.members;
@@ -2275,6 +2357,43 @@ describe("Team member concurrency", () => {
 		} finally {
 			first.finish.resolve();
 			second.finish.resolve();
+			await send;
+		}
+	});
+
+	it("applies the selected model before the shared context is prepared", async () => {
+		const fixture = await createFixture();
+		const [member] = fixture.members;
+		const original = TeamSharedContextService.prototype.prepareMemberContext;
+		const modelCallsAtPrepare: number[] = [];
+		const prepare = vi
+			.spyOn(TeamSharedContextService.prototype, "prepareMemberContext")
+			.mockImplementation(async function (
+				this: TeamSharedContextService,
+				input: Parameters<TeamSharedContextService["prepareMemberContext"]>[0],
+			) {
+				modelCallsAtPrepare.push(vi.mocked(fixture.runtime.updateSettings).mock.calls.length);
+				return original.call(this, input);
+			});
+		vi.mocked(fixture.runtime.updateSettings).mockClear();
+		const turn = fixture.turn(member, "continue with the selected model");
+		const send = fixture.service.send(fixture.session.id, {
+			requestId: "model-before-shared-context",
+			text: "continue with the selected model",
+			targetMemberIds: [member],
+			modelKey: "provider/healthy-model",
+		});
+		try {
+			await turn.started.promise;
+			// 共享上下文的摘要读取的是运行时当前模型；准备之前就必须换成这一轮选的模型，
+			// 否则旧模型额度耗尽时，摘要会在准备阶段直接失败，切换模型永远不生效。
+			expect(modelCallsAtPrepare[0]).toBeGreaterThan(0);
+			expect(fixture.runtime.updateSettings).toHaveBeenCalledWith(fixture.session.memberRuntime[member]!.sessionId, {
+				modelKey: "provider/healthy-model",
+			});
+		} finally {
+			prepare.mockRestore();
+			turn.finish.resolve();
 			await send;
 		}
 	});

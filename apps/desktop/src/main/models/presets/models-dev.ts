@@ -5,6 +5,7 @@ import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
 import type { ModelDefinition } from "../model-settings-service.js";
 import { getPresetProvider } from "./catalog.js";
 import type { FetchImpl } from "./fetch.js";
+import { applyModelEndpoint, type CatalogModelEndpoint } from "./model-endpoints.js";
 import { parseReleaseDate, selectCurrentModelIds } from "./model-tiers.js";
 import { MODELS_DEV_SNAPSHOT } from "./models-dev-snapshot.generated.js";
 
@@ -31,7 +32,7 @@ const CATALOG_PATH = join(getAstraviaHomePath(), "agent", "models-dev-cache.json
  * 新加的预设服务商就会一直显示 0 个模型(最长 12 小时)。+1 让老缓存整份作废,
  * 先退到随包快照(已含新家)再后台重拉。
  */
-const CATALOG_VERSION = 8;
+const CATALOG_VERSION = 11;
 
 /** 目录只读缓存：内存 → 磁盘 → 随包快照。进程内只读一次盘。 */
 let catalogMemo: ModelsDevCatalog | null = null;
@@ -88,6 +89,8 @@ const PROVIDER_KEYS: Record<string, string> = {
 	grok: "xai",
 	// 千问走国际站 endpoint,目录也取国际站那份(国内站是 alibaba-cn,模型清单不同)。
 	qwen: "alibaba",
+	"opencode-go": "opencode-go",
+	"cline-pass": "cline-pass",
 };
 
 /**
@@ -142,7 +145,17 @@ interface RawModel {
 	modalities?: { input?: string[]; output?: string[] };
 	limit?: { context?: number; output?: number };
 	cost?: { input?: number; output?: number; cache_read?: number; cache_write?: number };
+	/** 单个模型另行指定的 SDK 包与地址；缺省沿用所在服务商的。 */
+	provider?: { npm?: string; api?: string };
 }
+
+interface RawProvider {
+	npm?: string;
+	api?: string;
+	models?: Record<string, RawModel>;
+}
+
+type RawCatalog = Record<string, RawProvider>;
 
 /** 目录条目。状态字段只用于生成时过滤，不进入缓存。 */
 export interface CatalogEntry {
@@ -159,6 +172,11 @@ export interface ModelsDevCatalog {
 	providers: Record<string, Record<string, CatalogEntry>>;
 	/** 元数据查找投影（见 `buildLookup`）。不收敛、按各家原始 model key 存，只服务 id→元数据。 */
 	lookup: Record<string, Record<string, CatalogLookupEntry>>;
+	/**
+	 * 预设标识 → 模型 id → 与服务商默认不同的协议/地址（见 `buildModelEndpoints`）。不收敛，
+	 * 接口返回的旧模型也要查得到。
+	 */
+	modelEndpoints: Record<string, Record<string, CatalogModelEndpoint>>;
 }
 
 /** 版本不符(旧客户端写的缓存)一律视为不可用,重新拉取。 */
@@ -183,24 +201,22 @@ export async function fetchModelsDevCatalog(
 		headers: { Accept: "application/json" },
 	});
 	if (!response.ok) throw new Error(`models.dev 返回 ${response.status} ${response.statusText}`);
-	const body = (await response.json()) as Record<string, { models?: Record<string, RawModel> }>;
+	const body = (await response.json()) as RawCatalog;
 	return buildCatalog(body, now);
 }
 
 /** 由 models.dev 原始 api.json 折算成目录。生成内置快照的脚本也走这里,口径必须一致。 */
-export function buildCatalog(
-	body: Record<string, { models?: Record<string, RawModel> }>,
-	now: number,
-): ModelsDevCatalog {
+export function buildCatalog(body: RawCatalog, now: number): ModelsDevCatalog {
 	return {
 		version: CATALOG_VERSION,
 		fetchedAt: new Date(now).toISOString(),
 		providers: shrink(body),
 		lookup: buildLookup(body),
+		modelEndpoints: buildModelEndpoints(body),
 	};
 }
 
-function shrink(body: Record<string, { models?: Record<string, RawModel> }>): ModelsDevCatalog["providers"] {
+function shrink(body: RawCatalog): ModelsDevCatalog["providers"] {
 	const providers: ModelsDevCatalog["providers"] = {};
 	for (const [presetId, key] of Object.entries(PROVIDER_KEYS)) {
 		const models = body[key]?.models;
@@ -229,8 +245,10 @@ function shrink(body: Record<string, { models?: Record<string, RawModel> }>): Mo
 		const entries: Record<string, CatalogEntry> = {};
 		for (const [id, raw] of usable) {
 			if (!current.has(id)) continue;
+			const model = applyModelEndpoint(toModelDefinition(id, raw), readModelEndpoint(body[key], raw));
+			if (!model) continue;
 			entries[id] = {
-				model: toModelDefinition(id, raw),
+				model,
 				...(raw.release_date ? { releaseDate: raw.release_date } : {}),
 			};
 		}
@@ -265,6 +283,36 @@ function toModelDefinition(id: string, raw: RawModel): ModelDefinition {
 }
 
 /**
+ * 网关常把个别模型放在另一种协议上（OpenCode Go 的 Claude 走 Anthropic Messages、GPT 走 Responses），
+ * models.dev 用模型级的 `provider.npm` / `provider.api` 记录。这里只收与服务商默认不同的那些。
+ */
+function buildModelEndpoints(body: RawCatalog): ModelsDevCatalog["modelEndpoints"] {
+	const endpoints: ModelsDevCatalog["modelEndpoints"] = {};
+	for (const [presetId, key] of Object.entries(PROVIDER_KEYS)) {
+		const provider = body[key];
+		const entries: Record<string, CatalogModelEndpoint> = {};
+		for (const [id, raw] of Object.entries(provider?.models ?? {})) {
+			const endpoint = readModelEndpoint(provider, raw);
+			if (endpoint) entries[id] = endpoint;
+		}
+		if (Object.keys(entries).length > 0) endpoints[presetId] = entries;
+	}
+	return endpoints;
+}
+
+function readModelEndpoint(provider: RawProvider | undefined, raw: RawModel): CatalogModelEndpoint | undefined {
+	const npm = raw.provider?.npm ?? provider?.npm;
+	const api = raw.provider?.api;
+	const movedApi = api !== undefined && trimSlash(api) !== trimSlash(provider?.api ?? "");
+	if (!npm || (npm === provider?.npm && !movedApi)) return undefined;
+	return { npm, ...(movedApi ? { baseUrl: api } : {}) };
+}
+
+function trimSlash(url: string): string {
+	return url.replace(/\/+$/, "");
+}
+
+/**
  * 元数据查找投影。与展示口径刻意分开：
  *
  * - **不做过滤与代际收敛**。收敛是给免 Key 展示列表用的（`deepseek-v4-flash` 就被收敛掉过），
@@ -273,7 +321,7 @@ function toModelDefinition(id: string, raw: RawModel): ModelDefinition {
  *   这种带命名空间的键，正好对上网关的路由 id。
  * - 只收四个可回填字段，价格不在这里。
  */
-function buildLookup(body: Record<string, { models?: Record<string, RawModel> }>): ModelsDevCatalog["lookup"] {
+function buildLookup(body: RawCatalog): ModelsDevCatalog["lookup"] {
 	const lookup: ModelsDevCatalog["lookup"] = {};
 	for (const providerKey of LOOKUP_PROVIDER_KEYS) {
 		const models = body[providerKey]?.models;

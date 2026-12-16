@@ -17,7 +17,7 @@ export interface AgentConstellationProps {
 }
 
 /**
- * 页头的装饰件：把真实智能体头像挂在一条虚线弧上，逐枚入场后各自缓慢起伏。
+ * 页头的装饰件：把真实专家头像挂在一条虚线弧上，逐枚入场后各自缓慢起伏。
  * 纯装饰，不接受点击。
  */
 export function AgentConstellation({ agents }: AgentConstellationProps): JSX.Element | null {

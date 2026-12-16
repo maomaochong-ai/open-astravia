@@ -1091,6 +1091,159 @@ describe("AgentCoreTurnEngine", () => {
 		expect(queue.pendingCount).toBe(0);
 	});
 
+	it("cancels a tool when a queued message is sent now while its approval is pending", async () => {
+		const queue = new SessionInputQueue();
+		const executions: string[] = [];
+		const contexts: Context[] = [];
+		const { id } = queue.enqueueWithId("followUp", { message: userMessage("do not delete it") });
+		const responses = [
+			assistantMessage([{ type: "toolCall", id: "call-1", name: "remove", arguments: {} }], "toolUse"),
+			assistantMessage([{ type: "text", text: "kept" }]),
+		];
+		const engine = new AgentCoreTurnEngine({
+			model: model(),
+			streamFn: (_model, context) => {
+				contexts.push({ ...context, messages: [...context.messages] });
+				const response = responses[contexts.length - 1];
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			},
+		});
+
+		await collect(
+			engine,
+			snapshot({
+				tools: [
+					{
+						name: "remove",
+						label: "Remove",
+						description: "Remove a file",
+						inputSchema: { type: "object" },
+						async execute(request) {
+							queue.promoteToSteering(id);
+							request.throwIfSuperseded?.();
+							executions.push("removed");
+							return { content: [{ type: "text", text: "removed" }] };
+						},
+					},
+				],
+				authorize: async () => true,
+			}),
+			new AbortController().signal,
+			queue,
+		);
+
+		expect(executions).toEqual([]);
+		expect(contexts[1]?.systemPrompt).toBe(contexts[0]?.systemPrompt);
+		expect(contexts[1]?.messages.map(messageText)).toEqual([
+			"hello",
+			"",
+			"Skipped due to queued user message.",
+			"do not delete it",
+		]);
+	});
+
+	it("advances the frame's user input revision only for messages the user sent", async () => {
+		const queue = new SessionInputQueue();
+		const revisions: unknown[] = [];
+		const responses = [
+			assistantMessage([{ type: "toolCall", id: "call-1", name: "noop", arguments: {} }], "toolUse"),
+			assistantMessage([{ type: "toolCall", id: "call-2", name: "noop", arguments: {} }], "toolUse"),
+			assistantMessage([{ type: "text", text: "steered" }]),
+			assistantMessage([{ type: "text", text: "followed up" }]),
+			assistantMessage([{ type: "text", text: "continued" }]),
+		];
+		let continued = false;
+		const engine = new AgentCoreTurnEngine({
+			model: model(),
+			streamFn: () => {
+				const response = responses[revisions.length - 1];
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			},
+		});
+
+		await collect(
+			engine,
+			snapshot({
+				tools: [
+					{
+						name: "noop",
+						label: "Noop",
+						description: "Noop",
+						inputSchema: { type: "object" },
+						async execute({ toolCallId }) {
+							if (toolCallId === "call-2") {
+								queue.steer({ message: userMessage("steer") });
+								queue.followUp({ message: userMessage("follow-up") });
+							}
+							return { content: [] };
+						},
+					},
+				],
+				authorize: async () => true,
+				modelCallFrameComposer: {
+					async compose(context) {
+						revisions.push(context.userInputRevision);
+						return context.frame;
+					},
+				},
+				continuationPolicy: {
+					async collect() {
+						if (continued || queue.pendingCount > 0) return [];
+						continued = true;
+						return [userMessage("continue from policy")];
+					},
+				},
+			}),
+			new AbortController().signal,
+			queue,
+		);
+
+		// 首次、工具续跑、插话、排队消息、策略续跑
+		expect(revisions).toEqual([0, 0, 1, 2, 2]);
+	});
+
+	it("rebuilds the prepared first frame when the user already added input", async () => {
+		const queue = new SessionInputQueue();
+		queue.steer({ message: userMessage("steer") });
+		const contexts: Context[] = [];
+		const engine = new AgentCoreTurnEngine({
+			model: model(),
+			streamFn: (_model, context) => {
+				contexts.push(context);
+				return new RecordedAssistantStream(assistantMessage([{ type: "text", text: "done" }]));
+			},
+		});
+		const runtimeSnapshot = snapshot({
+			modelCallFrameComposer: {
+				async compose(context) {
+					return {
+						...context.frame,
+						instructions: [{ id: "base", content: `revision ${context.userInputRevision}`, priority: 0 }],
+					};
+				},
+			},
+		});
+
+		for await (const _event of engine.execute({
+			sessionId: "session-1",
+			turnId: "turn-1",
+			snapshot: runtimeSnapshot,
+			messages: [userMessage("hello")],
+			signal: new AbortController().signal,
+			inputQueue: queue,
+			initialModelCallFrame: {
+				instructions: [{ id: "base", content: "prepared before the steer", priority: 0 }],
+				tools: new Map(),
+			},
+		})) {
+			// 只关心请求内容。
+		}
+
+		expect(contexts[0]?.systemPrompt).toBe("revision 1");
+	});
+
 	it("keeps queued visible and hidden context identity without exposing hidden context to the model", async () => {
 		const queue = new SessionInputQueue();
 		queue.steer({

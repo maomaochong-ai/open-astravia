@@ -12,6 +12,14 @@ export interface GitProbeHost {
 	platform: NodeJS.Platform;
 	pathValue: string;
 	exists(path: string): boolean;
+	run(command: string, args: readonly string[]): Promise<CommandResult>;
+}
+
+/** 仅供 macOS 同步拦截 `/usr/bin/git` shim 时使用的同步宿主边界。 */
+export interface GitSyncProbeHost {
+	platform: NodeJS.Platform;
+	pathValue: string;
+	exists(path: string): boolean;
 	run(command: string, args: readonly string[]): CommandResult;
 }
 
@@ -33,7 +41,10 @@ function normalizeDir(dir: string, platform: NodeJS.Platform): string {
 }
 
 /** 按 PATH 顺序找到 shell 里 `git` 会命中的那个文件，跳过 excludeDirs。 */
-export function findGitOnPath(host: GitProbeHost, excludeDirs: readonly string[] = []): string | undefined {
+export function findGitOnPath(
+	host: Pick<GitProbeHost, "platform" | "pathValue" | "exists">,
+	excludeDirs: readonly string[] = [],
+): string | undefined {
 	const pathApi = pathApiFor(host.platform);
 	// Windows 只认 git.exe：Git for Windows、MinGit、scoop、choco 都提供它，而 .cmd
 	// 入口没法不经 shell 直接执行来取版本。
@@ -48,7 +59,13 @@ export function findGitOnPath(host: GitProbeHost, excludeDirs: readonly string[]
 	return undefined;
 }
 
-function macCommandLineToolsInstalled(host: GitProbeHost): boolean {
+async function macCommandLineToolsInstalled(host: GitProbeHost): Promise<boolean> {
+	const res = await host.run("xcode-select", ["-p"]);
+	const developerDir = res.status === 0 ? res.stdout.trim() : "";
+	return developerDir.length > 0 && host.exists(posix.join(developerDir, "usr", "bin", "git"));
+}
+
+function macCommandLineToolsInstalledSync(host: GitSyncProbeHost): boolean {
 	const res = host.run("xcode-select", ["-p"]);
 	const developerDir = res.status === 0 ? res.stdout.trim() : "";
 	return developerDir.length > 0 && host.exists(posix.join(developerDir, "usr", "bin", "git"));
@@ -59,11 +76,30 @@ export function parseGitVersion(output: string): string | undefined {
 	return output.match(/git version (\d+(?:\.\d+)+)/)?.[1];
 }
 
-/** 探测系统 git；PATH 上第一个 git 不可用时视为没有，因为 shell 同样会命中它。 */
-export function detectSystemGit(host: GitProbeHost, excludeDirs: readonly string[] = []): DetectedGit | undefined {
+/** 异步探测系统 git；PATH 上第一个 git 不可用时视为没有，因为 shell 同样会命中它。 */
+export async function detectSystemGit(
+	host: GitProbeHost,
+	excludeDirs: readonly string[] = [],
+): Promise<DetectedGit | undefined> {
 	const path = findGitOnPath(host, excludeDirs);
 	if (!path) return undefined;
-	if (host.platform === "darwin" && path === MACOS_GIT_SHIM && !macCommandLineToolsInstalled(host)) {
+	if (host.platform === "darwin" && path === MACOS_GIT_SHIM && !(await macCommandLineToolsInstalled(host))) {
+		return undefined;
+	}
+	const res = await host.run(path, ["--version"]);
+	if (res.status !== 0) return undefined;
+	const version = parseGitVersion(`${res.stdout}${res.stderr}`);
+	return version ? { path, version } : undefined;
+}
+
+/** 同步探测系统 git，仅在 macOS 同步拦截 `/usr/bin/git` 且先前不可用时使用。 */
+export function detectSystemGitSync(
+	host: GitSyncProbeHost,
+	excludeDirs: readonly string[] = [],
+): DetectedGit | undefined {
+	const path = findGitOnPath(host, excludeDirs);
+	if (!path) return undefined;
+	if (host.platform === "darwin" && path === MACOS_GIT_SHIM && !macCommandLineToolsInstalledSync(host)) {
 		return undefined;
 	}
 	const res = host.run(path, ["--version"]);

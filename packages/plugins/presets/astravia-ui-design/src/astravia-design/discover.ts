@@ -14,7 +14,7 @@ export interface DiscoveredDesigns {
 	bundles: string[];
 	/** 仍是旧后缀目录、需要改名的那部分。 */
 	legacyBundleDirs: string[];
-	/** 仍是文件形态的 `x.astravia-design`：可能是 v1 工作态，也可能是打包分享文件。 */
+	/** 仍是文件形态的 `x.astd` / `x.astravia-design`：可能是 v1 工作态，也可能是打包分享文件。 */
 	legacyFiles: string[];
 }
 
@@ -22,14 +22,17 @@ const BUNDLE_MANIFEST_SUFFIXES = DESIGN_BUNDLE_EXTS.map((ext) => `${ext}/${MANIF
 const LEGACY_BUNDLE_MANIFEST_SUFFIX = `${LEGACY_DESIGN_BUNDLE_EXT}/${MANIFEST_FILE}`;
 /**
  * v1 旁挂目录里出现 manifest，只可能是上一次迁移停在了「manifest 已复制进旁挂目录」
- * 之后。若此时 `x.astravia-design` 文件也已删掉（第 2 步做完、第 3 步没做），磁盘上就再没有任何
- * 叫 `.astravia-design` 的条目了——只按后缀找设计的扫描会彻底看不见它。
+ * 之后。若此时同名文件也已删掉（第 2 步做完、第 3 步没做），磁盘上就再没有任何
+ * 叫这个名字的条目了——只按后缀找设计的扫描会彻底看不见它。
+ *
+ * 两种后缀都要认：v1 旁挂目录用的是当年的工作态后缀，`.astravia-design.d/`（改名
+ * 之前）与 `.astd.d/`（改名之后）都可能留在磁盘上。
  */
-const LEGACY_SIDECAR_MANIFEST_SUFFIX = `.astravia-design.d/${MANIFEST_FILE}`;
+const LEGACY_SIDECAR_MANIFEST_SUFFIXES = DESIGN_BUNDLE_EXTS.map((ext) => `${ext}.d/${MANIFEST_FILE}`);
 
 /** 这个路径是否落在某个设计包内部（bundle 或 v1 旁挂目录）。 */
 function insideDesign(relPath: string): boolean {
-	return DESIGN_BUNDLE_EXTS.some((ext) => relPath.includes(`${ext}/`)) || relPath.includes(".astravia-design.d/");
+	return DESIGN_BUNDLE_EXTS.some((ext) => relPath.includes(`${ext}/`) || relPath.includes(`${ext}.d/`));
 }
 
 /**
@@ -40,7 +43,7 @@ export function pickDesignPaths(files: PluginFsFileRef[]): DiscoveredDesigns {
 	const bundles: string[] = [];
 	const legacyBundleDirs: string[] = [];
 	const legacyFiles: string[] = [];
-	/** 落单的旁挂目录推出来的 `x.astravia-design`，等确认没有同名条目后才算数。 */
+	/** 落单的旁挂目录推出来的同名路径，等确认没有同名条目后才算数。 */
 	const orphanSidecars: string[] = [];
 	for (const file of files) {
 		const rel = file.relPath.replaceAll("\\", "/");
@@ -52,14 +55,14 @@ export function pickDesignPaths(files: PluginFsFileRef[]): DiscoveredDesigns {
 			if (rel.endsWith(LEGACY_BUNDLE_MANIFEST_SUFFIX)) legacyBundleDirs.push(dir);
 			continue;
 		}
-		if (rel.endsWith(LEGACY_SIDECAR_MANIFEST_SUFFIX)) {
-			// `…/x.astravia-design.d/design.json` → `…/x.astravia-design`
+		if (LEGACY_SIDECAR_MANIFEST_SUFFIXES.some((suffix) => rel.endsWith(suffix))) {
+			// `…/x.astd.d/design.json` → `…/x.astd`
 			orphanSidecars.push(path.slice(0, path.length - `.d/${MANIFEST_FILE}`.length));
 			continue;
 		}
 		// 包内部的东西都是设计内容，不会自己又是一份设计。
 		if (insideDesign(rel)) continue;
-		if (DESIGN_BUNDLE_EXTS.some((ext) => file.name.endsWith(ext)) && /\.astravia-design$/.test(file.name)) {
+		if (DESIGN_BUNDLE_EXTS.some((ext) => file.name.endsWith(ext))) {
 			legacyFiles.push(file.path);
 		}
 	}
@@ -82,7 +85,7 @@ export function pickDesignPaths(files: PluginFsFileRef[]): DiscoveredDesigns {
  * - 旧后缀的**目录**（`.astravia-design/`）→ 改名成 `.astd`（{@link migrateLegacyDesign 之外的
  *   一次性兼容改动}），失败就继续按旧路径报，读得动优先。
  *
- * 迁移失败的条目按「不是设计」处理——打包分享文件也叫 `.astravia-design`，它本来就不该出现
+ * 迁移失败的条目按「不是设计」处理——打包分享文件也叫 `.astd` / `.astravia-design`，它本来就不该出现
  * 在画布的设计列表里。
  */
 export async function findAstraviaDesignFiles(fs: PluginFsApi, cwd: string): Promise<string[]> {

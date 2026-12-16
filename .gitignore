@@ -124,3 +124,10 @@ agent-tools
 # Python 字节码缓存（构建产物，不入库）
 __pycache__/
 *.pyc
+
+# Windows askpass 转发器：由 scripts/build-askpass-forwarder.mjs 编译，二进制不入库。
+apps/desktop/build/askpass/
+
+# 商业版企业管理后台
+/enterprise-admin/
+/new-bootstrap/

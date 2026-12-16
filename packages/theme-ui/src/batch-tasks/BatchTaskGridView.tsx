@@ -77,7 +77,7 @@ export function BatchTaskGridView({
 					<button
 						type="button"
 						onClick={onToggleExpanded}
-						className="flex items-center gap-1 rounded-full border border-border/50 bg-background/40 px-3 py-1 text-[11px] text-muted-foreground/80 transition-colors hover:border-primary/30 hover:text-foreground"
+						className="flex items-center gap-1 rounded-lg bg-background/40 px-3 py-1 text-[11px] text-muted-foreground/80 transition-colors hover:bg-accent/50 hover:text-foreground"
 					>
 						<span
 							className={

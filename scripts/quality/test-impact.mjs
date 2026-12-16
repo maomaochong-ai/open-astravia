@@ -66,6 +66,11 @@ const MODEL_SELECTOR_VIEW_TEST = "src/renderer/domains/conversation/components/M
 const TEAM_MODEL_SELECTOR_TEST = "src/renderer/domains/conversation/connectors/team/TeamModelSelector.test.tsx";
 const ACTIVITY_PANEL_TABS_TEST = "src/renderer/domains/activity-panel/components/ActivityPanel.live-tabs.test.tsx";
 const FILE_TREE_CREATE_RENAME_TEST = "src/renderer/domains/file-explorer/components/file-tree-create-rename.test.tsx";
+const FILE_TREE_RENAME_FLOW_TEST = "src/renderer/domains/file-explorer/rename-flow.test.tsx";
+const FILE_TREE_VIEW_TEST = "src/renderer/domains/file-explorer/FileTreeView.test.tsx";
+const IME_GUARD_TEST = "src/renderer/domains/file-explorer/ime-guard.test.ts";
+const RENAME_CARET_TEST = "src/renderer/domains/file-explorer/rename-caret.test.tsx";
+const RENAME_UNCONTROLLED_TEST = "src/renderer/domains/file-explorer/rename-uncontrolled.test.tsx";
 const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
 const goalTests = {
 	workspaceKey: "coding-agent",
@@ -94,9 +99,6 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	],
 	["packages/ui/src/dropdown-menu.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
 	["packages/theme-ui/src/chat/ModelSelectorView.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
-	["packages/theme-ui/src/chat/ModelConfiguration.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
-	["packages/theme-ui/src/chat/InlineModelPicker.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
-	["packages/theme-ui/src/chat/ReasoningStepSlider.tsx", desktopTests(TEAM_MODEL_SELECTOR_TEST)],
 	[
 		"packages/theme-ui/src/overlays/UpdateCheckerView.tsx",
 		desktopTests("src/renderer/shared/components/UpdateChecker.test.tsx"),
@@ -160,9 +162,25 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	// TabBar 的右键菜单与文件树新建/重命名的输入法保护都没有 theme-ui 内部测试，
 	// 它们的行为由桌面侧穿过真实组件的集成测试钉住。
 	["packages/theme-ui/src/shared/TabBar.tsx", desktopTests(ACTIVITY_PANEL_TABS_TEST)],
-	["packages/theme-ui/src/shared/useImeCompositionGuard.ts", desktopTests(FILE_TREE_CREATE_RENAME_TEST)],
+	[
+		"packages/theme-ui/src/shared/useImeCompositionGuard.ts",
+		desktopTests(IME_GUARD_TEST, FILE_TREE_CREATE_RENAME_TEST, FILE_TREE_RENAME_FLOW_TEST),
+	],
 	["packages/theme-ui/src/file-explorer/FileTreeCreateRow.tsx", desktopTests(FILE_TREE_CREATE_RENAME_TEST)],
-	["packages/theme-ui/src/file-explorer/FileTreeNodeView.tsx", desktopTests(FILE_TREE_CREATE_RENAME_TEST)],
+	[
+		"packages/theme-ui/src/file-explorer/FileTreeNodeView.tsx",
+		desktopTests(
+			FILE_TREE_CREATE_RENAME_TEST,
+			FILE_TREE_RENAME_FLOW_TEST,
+			RENAME_CARET_TEST,
+			RENAME_UNCONTROLLED_TEST,
+		),
+	],
+	[
+		"packages/theme-ui/src/file-explorer/FileTreeView.tsx",
+		desktopTests(FILE_TREE_VIEW_TEST, FILE_TREE_RENAME_FLOW_TEST),
+	],
+	["packages/theme-ui/src/file-explorer/drop-payload.ts", desktopTests(FILE_TREE_VIEW_TEST)],
 	["packages/theme-ui/src/shared/index.ts", desktopTests(ACTIVITY_PANEL_TABS_TEST, FILE_TREE_CREATE_RENAME_TEST)],
 	// 官方 API 与主题 SDK 是纯契约包（plugin-sdk 没有测试入口，theme-sdk 只有类型检查），
 	// 它们的消费方测试在桌面与 theme-ui 侧：官方技能 API 的参数形状、侧栏导航项与页头标题键。
@@ -185,6 +203,8 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/theme-sdk/src/app-shell/types.ts",
 		{ workspaceKey: "theme-ui", tests: ["src/app-shell/PageHeaderContent.test.tsx"] },
 	],
+	// plugin-sdk 没有自己的测试入口，它的公开 UI 契约由 theme-ui 的导出面测试钉住。
+	["packages/plugins/plugin-sdk/src/ui.ts", { workspaceKey: "theme-ui", tests: ["src/plugin-ui/exports.test.ts"] }],
 ]);
 
 /**
@@ -218,8 +238,47 @@ const RETIRED_FULLSCREEN_TOGGLE_TESTS = desktopTests(
 	"src/renderer/domains/activity-panel/hooks/useActivityTabMaximize.test.tsx",
 	"src/renderer/domains/activity-panel/components/FullScreenToggleButton.test.tsx",
 );
+/**
+ * 侧栏更新入口搬进 `update/` 并自带进度环后，旧的按钮实现与主题层图标组件一起下线。
+ * 入口的各阶段行为由 hook 单测钉，位置与「只保留一份实现」由结构断言钉。
+ */
+const RETIRED_SIDEBAR_UPDATE_TESTS = desktopTests(
+	"src/renderer/domains/project/components/sidebar/update/useSidebarUpdateButtonModel.test.ts",
+	"src/renderer/domains/project/components/sidebar/sidebar-update-entry.test.ts",
+);
+/**
+ * 内置图标收敛到 monogram 后，旧 classic / pixel 位图与设置页的旧预览图一起下线。
+ * 图标 id → 预览 → 主进程落盘这条链由这三条测试分别钉住。
+ */
+const RETIRED_APP_ICON_TESTS = desktopTests(
+	"src/shared/app-icon.test.ts",
+	"src/renderer/domains/settings/app-icon-previews.test.ts",
+	"src/main/app-icon/app-icon-service.test.ts",
+);
+/**
+ * 「检查更新」从通用设置搬进关于页：旧用例删除后，版本行、下载进度与更新详情
+ * 由关于页的组件测试继续钉住。
+ */
+const RETIRED_UPDATER_SETTINGS_TESTS = desktopTests("src/renderer/domains/settings/components/AboutSettings.test.tsx");
 const RETIRED_SOURCE_TESTS = new Map([
+	["apps/desktop/build/icons/classic/default-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/classic/default.ico", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/classic/default.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/pixel/travel-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/build/icons/pixel/work-win.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/app-icons/default.png", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/default.webp", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/theme-lock.webp", RETIRED_APP_ICON_TESTS],
+	["apps/desktop/src/renderer/domains/settings/assets/xianxia.webp", RETIRED_APP_ICON_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/settings/components/GeneralSettingsView.updater.test.tsx",
+		RETIRED_UPDATER_SETTINGS_TESTS,
+	],
 	["apps/desktop/src/renderer/domains/activity-panel/hooks/useFullScreenToggle.ts", RETIRED_FULLSCREEN_TOGGLE_TESTS],
+	[
+		"apps/desktop/src/renderer/domains/project/components/sidebar/SidebarUpdateButton.tsx",
+		RETIRED_SIDEBAR_UPDATE_TESTS,
+	],
 	["apps/desktop/src/renderer/domains/skills/components/SceneCard.tsx", RETIRED_SCENE_TESTS],
 	["apps/desktop/src/renderer/domains/skills/components/ScenesPage.tsx", RETIRED_SCENE_TESTS],
 	["apps/desktop/src/renderer/domains/skills/components/SkillCard.tsx", RETIRED_SCENE_TESTS],
@@ -232,6 +291,7 @@ const RETIRED_SOURCE_TESTS = new Map([
 	["apps/desktop/src/renderer/domains/skills/lib/merge-scenes.ts", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/chat/DefaultSceneCarousel.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/chat/SceneCard.tsx", RETIRED_SCENE_TESTS],
+	["packages/theme-ui/src/sidebar/SidebarUpdateIcon.tsx", RETIRED_SIDEBAR_UPDATE_TESTS],
 	["packages/theme-ui/src/skills/SceneCardView.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/skills/SkillCardView.tsx", RETIRED_SCENE_TESTS],
 	["packages/theme-ui/src/skills/SkillDetailDialogView.tsx", RETIRED_SCENE_TESTS],
@@ -313,9 +373,16 @@ function addTargetFile(grouped, workspace, relativeFile, selectionErrors) {
 	else target.relatedSources.push(relativeFile);
 }
 
+/** CSS 的 `@import "pkg/..."` 不会被 TypeScript 解析，单独抽出来参与依赖归属。 */
+function cssImportedSpecifiers(source) {
+	return [...source.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']/gu)].map((match) => match[1]);
+}
+
 function importedSpecifiers(file) {
 	try {
-		return ts.preProcessFile(readFileSync(file, "utf8"), true, true).importedFiles.map(({ fileName }) => fileName);
+		const source = readFileSync(file, "utf8");
+		if (file.endsWith(".css")) return cssImportedSpecifiers(source);
+		return ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName);
 	} catch {
 		return [];
 	}
@@ -323,7 +390,7 @@ function importedSpecifiers(file) {
 
 function dependencyImporterFiles(workspace, dependencies) {
 	const packageRoot = join(repoRoot, workspace.dir);
-	return walkFiles(packageRoot)
+	return walkFiles(packageRoot, { extensions: [".ts", ".tsx", ".js", ".mjs", ".cjs", ".css"] })
 		.map((absolute) => ({
 			absolute,
 			relative: relative(packageRoot, absolute).replaceAll("\\", "/"),

@@ -16,8 +16,8 @@ const LazyAuthBoot = cloudEnabled
 	? lazy(() => import("@cloud/auth/mount").then((m) => ({ default: m.CloudAuthBoot })))
 	: null;
 
-const LazyLoginPopover = cloudEnabled
-	? lazy(() => import("@cloud/auth/mount").then((m) => ({ default: m.CloudLoginPopover })))
+const LazyLoginCard = cloudEnabled
+	? lazy(() => import("@cloud/auth/mount").then((m) => ({ default: m.CloudLoginCard })))
 	: null;
 
 const LazyLoginStep = cloudEnabled
@@ -34,12 +34,12 @@ export function CloudAuthBoot(): JSX.Element | null {
 	);
 }
 
-/** 授权登录浮层：与设置菜单同锚在侧边栏底部。lite 构建渲染 null。 */
-export function CloudLoginPopover(): JSX.Element | null {
-	if (!LazyLoginPopover) return null;
+/** 登录卡片：入口在设置 → 账户。lite 构建渲染 null。 */
+export function CloudLoginCard(): JSX.Element | null {
+	if (!LazyLoginCard) return null;
 	return (
 		<Suspense fallback={null}>
-			<LazyLoginPopover />
+			<LazyLoginCard />
 		</Suspense>
 	);
 }

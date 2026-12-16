@@ -31,7 +31,7 @@ function project(path: string) {
 }
 
 function entries(path: string) {
-	return [{ name: "main.astravia-design", path: `${path}/main.astravia-design`, isDirectory: true, size: 0, modifiedAt: 1 }];
+	return [{ name: "main.astd", path: `${path}/main.astd`, isDirectory: true, size: 0, modifiedAt: 1 }];
 }
 
 beforeEach(() => {

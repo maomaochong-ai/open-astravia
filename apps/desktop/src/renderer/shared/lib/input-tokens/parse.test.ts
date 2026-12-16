@@ -33,6 +33,15 @@ describe("parseInputSegments", () => {
 		expect(parseInputSegments(serialized.text).segments).toEqual([{ kind: "text", text: "**请** @research 核查" }]);
 	});
 
+	it("连接器 token 把工具名折进 name，供气泡显示「服务 · 工具」", () => {
+		const serialized = serializeInputSegments([
+			{ kind: "connector", name: "github", tool: "list_issues" },
+			{ kind: "text", text: " 查一下" },
+		]);
+		expect(serialized.text).toBe("@mcp:github/list_issues 查一下");
+		expect(serialized.tokens).toEqual([{ kind: "connector", name: "github/list_issues", start: 0, end: 23 }]);
+	});
+
 	it("穿插在文本流里的 skill 与文件 token 各自成段", () => {
 		const { segments, legacyRef } = parseInputSegments("@skill:review 你好，帮我检查 @/Users/a/b.ts 有没有问题");
 		expect(legacyRef).toBeNull();

@@ -22,7 +22,7 @@ export interface TeamAssemblyDraft {
 	readonly memberIds: readonly string[];
 	/** 队长的 Agent Profile ID；成员被移除时自动顺延到第一位。 */
 	readonly leaderId?: string;
-	/** 新成员的绑定方式，缺省为跟随智能体库的 `reference`。 */
+	/** 新成员的绑定方式，缺省为跟随专家库的 `reference`。 */
 	readonly bindingKinds?: Readonly<Record<string, "reference" | "copy">>;
 	/** 成员在本团队内的任务书，按 Agent 身份存放；空白字段由主进程折算成缺省。 */
 	readonly assignments?: Readonly<Record<string, TeamMemberAssignment>>;

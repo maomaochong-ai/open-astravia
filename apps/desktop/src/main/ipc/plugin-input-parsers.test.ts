@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { asAgentToolRegistration, asAppActionRegistration } from "./plugin-input-parsers.js";
+import {
+	asAgentHookRegistration,
+	asAgentToolRegistration,
+	asAppActionRegistration,
+	asSystemPromptProviderRegistration,
+} from "./plugin-input-parsers.js";
 
 function registration(configuration?: unknown): Record<string, unknown> {
 	return {
@@ -22,6 +27,34 @@ describe("plugin agent tool configuration parser", () => {
 		});
 		expect(parsed).toMatchObject({ name: "demo_tool", scope_use: ["cli"], requires: ["knowledge"] });
 		expect(parsed).not.toHaveProperty("side_effect");
+	});
+});
+
+describe("plugin agent hook parser", () => {
+	const hook = { id: "guard", eventName: "PreToolUse", handlerId: "handler", scope_use: ["project"] };
+
+	it("keeps a required pre-tool check and defaults to optional", () => {
+		expect(asAgentHookRegistration({ ...hook, required: true }).required).toBe(true);
+		expect(asAgentHookRegistration(hook).required).toBeUndefined();
+		expect(asAgentHookRegistration({ ...hook, required: false }).required).toBeUndefined();
+	});
+
+	it("rejects required values it cannot honour instead of silently downgrading them", () => {
+		expect(() => asAgentHookRegistration({ ...hook, required: "yes" })).toThrow("required");
+		expect(() => asAgentHookRegistration({ ...hook, eventName: "PostToolUse", required: true })).toThrow(
+			"PreToolUse",
+		);
+	});
+});
+
+describe("plugin system prompt provider parser", () => {
+	const provider = { id: "guidance", handlerId: "handler" };
+
+	it("forwards refresh only when the provider opted in", () => {
+		expect(asSystemPromptProviderRegistration({ ...provider, refresh: "user-input" }).refresh).toBe("user-input");
+		expect(asSystemPromptProviderRegistration({ ...provider, refresh: "turn" })).not.toHaveProperty("refresh");
+		expect(asSystemPromptProviderRegistration(provider)).not.toHaveProperty("refresh");
+		expect(() => asSystemPromptProviderRegistration({ ...provider, refresh: "always" })).toThrow("refresh");
 	});
 });
 

@@ -1,4 +1,5 @@
 import type { PluginNewSessionContext } from "@astravia-org/plugin-sdk";
+import { useAgentTeamDirectoryDocument } from "@shared/agent-teams/agent-team-directory";
 import { deriveSkillNames, parseInputSegments } from "@shared/lib/input-tokens";
 import { inputValueAtom, promptAttachmentAtom } from "@shared/store/atoms";
 import { pluginNewSessionContextsAtom } from "@shared/store/plugin-atoms";
@@ -6,7 +7,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 import type { ReactNode } from "react";
 import { useCallback, useMemo } from "react";
 import { focusInputEditor, insertPlainText, prependPlainText } from "../input-bar/editor/inputEditorHandle";
-import { useAgentTeamDirectoryDocument } from "./agent-team-directory";
 import { type ActiveNewSessionContext, resolveNewSessionContexts } from "./new-session-context-activation";
 import { parseAgentTargetKey, parseTeamTargetKey } from "./target";
 

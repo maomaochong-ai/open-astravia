@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import {
-	type FilePreviewContext,
+	activityPanelOpenAtom,
+	activityPanelTabByProjectAtom,
 	type FsEntry,
 	expandedDirsAtom,
+	FILE_PREVIEW_TAB_PREFIX,
+	filePreviewTabsByWorkspaceAtom,
 	fileTreeCacheAtom,
 	inlineFilePreviewAtom,
-	inlineFilePreviewContextReadonlyAtom,
 } from "@shared/store/atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
@@ -57,6 +59,7 @@ interface FileTreeLikeProps {
 	onToggleDir: (path: string) => void;
 	onRename: (oldPath: string, newName: string) => void;
 	onFileMove: (srcPaths: readonly string[], destDir: string) => void;
+	onContextMenu: (entry: FsEntry, x: number, y: number) => void;
 }
 
 function treeProps(tree: unknown): FileTreeLikeProps {
@@ -64,13 +67,18 @@ function treeProps(tree: unknown): FileTreeLikeProps {
 	return (tree as ReactElement<FileTreeLikeProps>).props;
 }
 
-function previewContext(): FilePreviewContext | null {
-	return getDefaultStore().get(inlineFilePreviewContextReadonlyAtom);
+function openedTabPaths(): string[] {
+	return (getDefaultStore().get(filePreviewTabsByWorkspaceAtom).get(ROOT) ?? []).map((tab) => tab.path);
+}
+
+function activeTabKey(): string | undefined {
+	return getDefaultStore().get(activityPanelTabByProjectAtom).get(ROOT);
 }
 
 function previewedPath(): string | null {
-	const ctx = previewContext();
-	return ctx ? (ctx.items[ctx.index]?.path ?? null) : null;
+	const active = activeTabKey();
+	if (active?.startsWith(FILE_PREVIEW_TAB_PREFIX)) return active.slice(FILE_PREVIEW_TAB_PREFIX.length);
+	return getDefaultStore().get(inlineFilePreviewAtom)?.path ?? openedTabPaths().at(-1) ?? null;
 }
 
 /** 点一下树里的某一行（`activate` 即「打开」，与 FileTreeNodeView 的单击一致）。 */
@@ -101,6 +109,9 @@ describe("点开文件时的预览落点", () => {
 		store.set(fileTreeCacheAtom, new Map());
 		store.set(expandedDirsAtom, new Set());
 		store.set(inlineFilePreviewAtom, null);
+		store.set(filePreviewTabsByWorkspaceAtom, new Map());
+		store.set(activityPanelTabByProjectAtom, new Map());
+		store.set(activityPanelOpenAtom, false);
 		window.astravia = {
 			fs: {
 				readDir: vi.fn(async (path: string) => directories[path] ?? []),
@@ -129,16 +140,69 @@ describe("点开文件时的预览落点", () => {
 		} as unknown as typeof window.astravia;
 	});
 
-	it("点第三个文件，预览就开在它身上，同级列表按目录顺序给出", async () => {
+	it("文件右键菜单的「在标签页打开」把目标文件交给宿主回调", async () => {
+		const onOpenInNewTab = vi.fn();
+		const { result } = renderHook(() => useFilesPanelModel(ROOT, { onOpenInNewTab }));
+		await waitFor(() => expect(treeProps(result.current.tree).cache.has(ROOT)).toBe(true));
+
+		act(() => {
+			treeProps(result.current.tree).onContextMenu(entry("beta.md", BETA), 40, 60);
+		});
+		const menu = result.current.contextMenu;
+		if (!isValidElement(menu)) throw new Error("expected a file context menu element");
+		const openItem = (menu as ReactElement<{ onOpenInNewTab?: (target: FsEntry) => void }>).props.onOpenInNewTab;
+		expect(openItem).toBeTypeOf("function");
+		act(() => {
+			openItem?.(entry("beta.md", BETA));
+		});
+		expect(onOpenInNewTab).toHaveBeenCalledWith(expect.objectContaining({ path: BETA }));
+	});
+
+	it("文件预览标签页的树挂载时不会改写默认文件树标签的内嵌预览", async () => {
+		const { result } = renderHook(() =>
+			useFilesPanelModel(ROOT, { focusPath: BETA, onOpenFile: vi.fn() }),
+		);
+		await waitFor(() => expect(treeProps(result.current.tree).cache.has(ROOT)).toBe(true));
+		expect(getDefaultStore().get(inlineFilePreviewAtom)).toBeNull();
+	});
+
+	it("点击文件默认在当前文件树标签内嵌预览，不再自动新开标签页", async () => {
 		const { tree } = await mountPanel();
 
 		clickEntry(tree(), entry("gamma.md", GAMMA));
 
-		const ctx = previewContext();
-		expect(ctx).not.toBeNull();
-		if (!ctx) return;
-		expect(ctx.items.map((item) => item.path)).toEqual([ALPHA, BETA, GAMMA]);
-		expect(ctx.items[ctx.index]?.path).toBe(GAMMA);
+		expect(previewedPath()).toBe(GAMMA);
+		expect(openedTabPaths()).toEqual([]);
+		expect(getDefaultStore().get(inlineFilePreviewAtom)?.path).toBe(GAMMA);
+	});
+
+	it("先后点击不同文件时在当前标签内切换内嵌预览", async () => {
+		const { tree } = await mountPanel();
+
+		clickEntry(tree(), entry("alpha.md", ALPHA));
+		clickEntry(tree(), entry("beta.md", BETA));
+
+		expect(previewedPath()).toBe(BETA);
+		expect(openedTabPaths()).toEqual([]);
+	});
+
+	it("重复点击同一个文件不会产生重复标签页", async () => {
+		const { tree } = await mountPanel();
+
+		clickEntry(tree(), entry("beta.md", BETA));
+		clickEntry(tree(), entry("alpha.md", ALPHA));
+		clickEntry(tree(), entry("beta.md", BETA));
+
+		expect(previewedPath()).toBe(BETA);
+		expect(openedTabPaths()).toEqual([]);
+	});
+
+	it("预览标签页的树带上 focusPath 时会展开祖先目录并选中聚焦该文件", async () => {
+		const { result } = renderHook(() => useFilesPanelModel(ROOT, { focusPath: `${SRC}/main.ts` }));
+		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBe(`${SRC}/main.ts`));
+		const tree = treeProps(result.current.tree);
+		expect(tree.expandedDirs.has(SRC)).toBe(true);
+		expect([...tree.selectedPaths]).toEqual([`${SRC}/main.ts`]);
 	});
 
 	it("点开之后目录重新读取（watch/刷新），预览不会被换回第一个文件", async () => {

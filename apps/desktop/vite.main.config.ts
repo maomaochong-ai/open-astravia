@@ -1,12 +1,52 @@
-import { builtinModules } from "node:module";
+import { readFileSync } from "node:fs";
+import { builtinModules, createRequire } from "node:module";
 import { resolve } from "node:path";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin, transformWithEsbuild } from "vite";
 import { createSentryBuildSetup } from "./sentry-vite";
 import { resolveMainBundleExternals } from "./scripts/packaged-native-dependencies.mjs";
 import {
 	resolveSpeechInputBuildConfig,
 	SPEECH_INPUT_ENABLED_ENV,
 } from "./scripts/speech-input-build-config.js";
+
+function codemodeWasmAsset(): Plugin {
+	return {
+		name: "codemode-wasm-asset",
+		generateBundle() {
+			const wasmPath = createRequire(resolve(process.cwd(), "package.json")).resolve("quickjs-wasi/quickjs.wasm");
+			this.emitFile({ type: "asset", fileName: "quickjs.wasm", source: readFileSync(wasmPath) });
+		},
+	};
+}
+
+/**
+ * Vite 在 library ES 模式下会刻意关闭 esbuild 的 whitespace/comments 压缩（为下游 bundler 保留
+ * pure 注释），但 Electron 主进程是最终运行产物。在 renderChunk 阶段做一次标准 esbuild 压缩，
+ * 既保持 library 模式的纯 Node ESM 输出（不注入浏览器 __vitePreload），又把主进程体积压到最小。
+ */
+function minifyMainChunks(sourcemap: boolean): Plugin {
+	return {
+		name: "minify-main-chunks",
+		enforce: "post",
+		async generateBundle(_options, bundle) {
+			await Promise.all(
+				Object.values(bundle).map(async (item) => {
+					if (item.type !== "chunk" || !item.fileName.endsWith(".js")) return;
+					const result = await transformWithEsbuild(item.code, item.fileName, {
+						loader: "js",
+						minify: true,
+						legalComments: "none",
+						sourcemap,
+					});
+					item.code = result.code;
+					if (sourcemap && result.map) {
+						item.map = result.map;
+					}
+				}),
+			);
+		},
+	};
+}
 
 function toolkitSourceAlias(): Plugin {
 	return {
@@ -75,7 +115,16 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		define,
-		plugins: [toolkitSourceAlias(), ...sentry.plugins],
+		json: {
+			namedExports: true,
+			stringify: false,
+		},
+		plugins: [
+			toolkitSourceAlias(),
+			codemodeWasmAsset(),
+			...(effectiveMode !== "development" ? [minifyMainChunks(Boolean(sentry.enabled) || sourcemapEnabled)] : []),
+			...sentry.plugins,
+		],
 		resolve: {
 			alias: [
 				{
@@ -99,6 +148,8 @@ export default defineConfig(({ mode }) => {
 					"session-search-worker": resolve(process.cwd(), "src/main/session-search-worker.ts"),
 					// 存储扫描 worker：几十万个文件的目录不能放主线程。
 					"storage-scan-worker": resolve(process.cwd(), "src/main/storage-scan-worker.ts"),
+					"png-encode-worker": resolve(process.cwd(), "src/main/png-encode-worker.ts"),
+					"codemode-worker": resolve(process.cwd(), "src/main/codemode-worker.ts"),
 					...(speechInputBuildConfig.enabled
 						? { "speech-input-host": resolve(process.cwd(), "src/main/speech-input-host.ts") }
 						: {}),

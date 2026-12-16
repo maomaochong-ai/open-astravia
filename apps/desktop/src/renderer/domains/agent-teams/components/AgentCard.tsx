@@ -23,7 +23,7 @@ export interface AgentCardProps {
 	readonly onRemove?: () => void;
 }
 
-/** 智能体卡片：智能体中心与团队花名册共用同一套视觉。 */
+/** 专家卡片：专家团与团队花名册共用同一套视觉。 */
 export function AgentCard({
 	agent,
 	blueprint,
@@ -43,12 +43,12 @@ export function AgentCard({
 	return (
 		<div
 			className={[
-				"group relative rounded-xl border transition-colors duration-200",
+				"group relative rounded-lg transition-colors duration-200",
 				// 插件被禁用时档案灰着留在原地：既不隐藏也不从团队里摘掉，重新启用就恢复。
 				unavailable ? "opacity-60" : "",
 				selected
-					? "border-primary/40 bg-primary/10 ring-1 ring-inset ring-primary/30"
-					: "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-card/60",
+					? "bg-primary/10 ring-1 ring-inset ring-primary/30"
+					: "bg-card/40 hover:bg-accent/50",
 			].join(" ")}
 		>
 			<button

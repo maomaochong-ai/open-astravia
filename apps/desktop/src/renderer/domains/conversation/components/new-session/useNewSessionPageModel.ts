@@ -71,7 +71,7 @@ interface NewSessionPageModel {
 	/** 活动面板根目录；「对话」与待创建项目下为 null，文件面板走空态而不是暴露 conversation 根。 */
 	activityPanelCwd: string | null;
 	greetingTitle: string;
-	/** 选中的智能体/团队身份；null 时 hero 展示问候语。 */
+	/** 选中的专家/团队身份；null 时 hero 展示问候语。 */
 	heroIdentity: NewSessionHeroIdentity | null;
 	isShort: boolean;
 	mounted: boolean;
@@ -89,7 +89,7 @@ interface NewSessionPageModel {
 	projectOptions: readonly ProjectOption[];
 	projectSelection: ProjectSelection;
 	projectTakenNames: readonly string[];
-	/** 选中的会话对象：团队（`team:`）、单个智能体（`agent:`）或未选（普通对话）。 */
+	/** 选中的会话对象：团队（`team:`）、单个专家（`agent:`）或未选（普通对话）。 */
 	targetKey: NewSessionTargetKey | null;
 	/** 插件上下文区：由选中的目标或输入框里提到的能力唤起。 */
 	contextBlock: NewSessionContextBlockModel;
@@ -113,7 +113,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	useEffect(() => {
 		setTargetKey(initialTargetKey === "conversation" ? null : initialTargetKey);
 	}, [initialTargetKey]);
-	// 单个智能体走的是普通会话链路，只在创建时多带一个身份；只有团队才需要 Team 编排。
+	// 单个专家走的是普通会话链路，只在创建时多带一个身份；只有团队才需要 Team 编排。
 	const selectedTeamKey = isTeamTarget(targetKey) ? targetKey : null;
 	const selectedAgentProfileId = parseAgentTargetKey(targetKey);
 	// 项目选择器只覆盖页面本地上下文，不切路由：草稿按 `new:${routeCwd}` 隔离，

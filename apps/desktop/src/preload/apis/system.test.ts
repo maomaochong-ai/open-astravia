@@ -92,3 +92,37 @@ it("returns the MCP tool discovery result through the preload boundary", async (
 	await expect(api.mcp.listTools("remote", "/workspace/demo")).resolves.toEqual(tools);
 	expect(invoke).toHaveBeenCalledWith("astravia:mcp:list-tools", "remote", "/workspace/demo");
 });
+
+describe("preload auth and cloud credential boundary", () => {
+	it("不再暴露读写令牌的 settings 方法，只提供会话状态与登出", async () => {
+		const invoke = vi.fn(async () => undefined);
+		const api = createSystemApi({ invoke } as unknown as IpcRenderer, {} as WebUtils);
+
+		expect(api.settings).not.toHaveProperty("getServerToken");
+		expect(api.settings).not.toHaveProperty("setServerToken");
+		expect(api.settings).not.toHaveProperty("getServerRefreshToken");
+		expect(api.settings).not.toHaveProperty("setServerRefreshToken");
+
+		await api.auth.getSessionState();
+		await api.auth.logout();
+		await api.auth.forgetRefreshToken();
+
+		expect(invoke).toHaveBeenNthCalledWith(1, "astravia:auth:get-session-state");
+		expect(invoke).toHaveBeenNthCalledWith(2, "astravia:auth:logout");
+		expect(invoke).toHaveBeenNthCalledWith(3, "astravia:auth:forget-refresh-token");
+	});
+
+	it("云代理只转发请求描述，渲染层不能自行指定令牌", async () => {
+		const invoke = vi.fn(async () => undefined);
+		const { createCloudApi } = await import("./cloud");
+		const cloud = createCloudApi({ invoke } as unknown as IpcRenderer);
+
+		await cloud.request({ path: "me", method: "GET" });
+		await cloud.startEvents();
+		await cloud.stopEvents();
+
+		expect(invoke).toHaveBeenNthCalledWith(1, "astravia:cloud:request", { path: "me", method: "GET" });
+		expect(invoke).toHaveBeenNthCalledWith(2, "astravia:cloud:events-start");
+		expect(invoke).toHaveBeenNthCalledWith(3, "astravia:cloud:events-stop");
+	});
+});

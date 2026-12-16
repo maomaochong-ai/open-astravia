@@ -8,6 +8,7 @@ import { PageHeaderSidebarTrigger } from "./PageHeaderSidebarTrigger";
 import { PageHeaderTitle } from "./PageHeaderTitle";
 import { PageHeaderWindowActions } from "./PageHeaderWindowActions";
 import { HeaderCrowdingProvider, useHeaderCrowding } from "./header-crowding";
+import { PageHeaderTrailingProvider } from "./page-header-trailing";
 
 export interface PageHeaderContentProps extends SdkPageHeaderContentProps {
 	/** Host-provided window chrome (connected WindowControls). */
@@ -82,7 +83,13 @@ export function PageHeaderContent({
 					) : null}
 				</AnimatePresence>
 				{model.leftSlot}
-				{!model.titleHidden && <ThemePageHeaderTitle title={model.title} className={classNames?.title} />}
+				{!model.titleHidden && (
+					<ThemePageHeaderTitle
+						title={model.title}
+						// 左侧有返回/搜索按钮时，标题与按钮组之间留出一点呼吸，别贴着。
+						className={cn(model.leftSlot ? "ms-1.5" : undefined, classNames?.title)}
+					/>
+				)}
 				{typeof model.titleBadge === "string" ? (
 					<span
 						className="max-w-[min(40vw,22rem)] truncate text-[11px] font-normal text-muted-foreground/55"
@@ -95,9 +102,13 @@ export function PageHeaderContent({
 				)}
 			</div>
 			<div ref={crowding.rightRef} className="flex shrink-0">
-				<ThemePageHeaderWindowActions className={classNames?.actions} trailing={windowControls}>
-					<HeaderCrowdingProvider crowded={crowding.crowded}>{model.rightSlot}</HeaderCrowdingProvider>
-				</ThemePageHeaderWindowActions>
+				<PageHeaderTrailingProvider trailing={windowControls}>
+					{(trailing) => (
+						<ThemePageHeaderWindowActions className={classNames?.actions} trailing={trailing}>
+							<HeaderCrowdingProvider crowded={crowding.crowded}>{model.rightSlot}</HeaderCrowdingProvider>
+						</ThemePageHeaderWindowActions>
+					)}
+				</PageHeaderTrailingProvider>
 			</div>
 		</>
 	);

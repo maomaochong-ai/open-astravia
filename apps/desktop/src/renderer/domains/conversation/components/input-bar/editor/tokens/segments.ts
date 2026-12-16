@@ -196,28 +196,169 @@ export function $insertSegments(segments: readonly InputSegment[]): void {
 	}
 }
 
+type AdjacentSignal = "content" | "space" | "break";
+type AdjacentKind = AdjacentSignal | "none";
+
+function $leadingSignal(node: LexicalNode): AdjacentSignal | null {
+	if ($isTextNode(node)) {
+		const text = node.getTextContent();
+		if (text === "") return null;
+		return /^\s/.test(text) ? "space" : "content";
+	}
+	if ($isLineBreakNode(node)) return "break";
+	if ($isElementNode(node)) {
+		for (const child of node.getChildren()) {
+			const signal = $leadingSignal(child);
+			if (signal) return signal;
+		}
+		return null;
+	}
+	return "content";
+}
+
+function $trailingSignal(node: LexicalNode): AdjacentSignal | null {
+	if ($isTextNode(node)) {
+		const text = node.getTextContent();
+		if (text === "") return null;
+		return /\s$/.test(text) ? "space" : "content";
+	}
+	if ($isLineBreakNode(node)) return "break";
+	if ($isElementNode(node)) {
+		const children = node.getChildren();
+		for (let index = children.length - 1; index >= 0; index -= 1) {
+			const child = children[index];
+			if (!child) continue;
+			const signal = $trailingSignal(child);
+			if (signal) return signal;
+		}
+		return null;
+	}
+	return "content";
+}
+
+function $nextKind(node: LexicalNode): AdjacentKind {
+	let current: LexicalNode = node;
+	while (true) {
+		let sibling = current.getNextSibling();
+		while (sibling) {
+			const signal = $leadingSignal(sibling);
+			if (signal) return signal;
+			sibling = sibling.getNextSibling();
+		}
+		const parent = current.getParent();
+		if (!$isElementNode(parent) || !parent.isInline()) return "none";
+		current = parent;
+	}
+}
+
+function $previousKind(node: LexicalNode): AdjacentKind {
+	let current: LexicalNode = node;
+	while (true) {
+		let sibling = current.getPreviousSibling();
+		while (sibling) {
+			const signal = $trailingSignal(sibling);
+			if (signal) return signal;
+			sibling = sibling.getPreviousSibling();
+		}
+		const parent = current.getParent();
+		if (!$isElementNode(parent) || !parent.isInline()) return "none";
+		current = parent;
+	}
+}
+
+function $precedingKindAt(node: LexicalNode, offset: number): AdjacentKind {
+	if ($isTextNode(node)) {
+		const text = node.getTextContent();
+		if (offset > 0) {
+			const char = text.charAt(offset - 1);
+			if (char !== "") return /\s/.test(char) ? "space" : "content";
+		}
+		return $previousKind(node);
+	}
+	if ($isElementNode(node)) {
+		const children = node.getChildren();
+		const start = Math.min(offset, children.length) - 1;
+		for (let index = start; index >= 0; index -= 1) {
+			const child = children[index];
+			if (!child) continue;
+			const signal = $trailingSignal(child);
+			if (signal) return signal;
+		}
+		return $previousKind(node);
+	}
+	return "none";
+}
+
+function $followingKindAt(node: LexicalNode, offset: number): AdjacentKind {
+	if ($isTextNode(node)) {
+		const text = node.getTextContent();
+		if (offset < text.length) {
+			const char = text.charAt(offset);
+			if (char !== "") return /\s/.test(char) ? "space" : "content";
+		}
+		return $nextKind(node);
+	}
+	if ($isElementNode(node)) {
+		const children = node.getChildren();
+		for (let index = Math.max(0, offset); index < children.length; index += 1) {
+			const child = children[index];
+			if (!child) continue;
+			const signal = $leadingSignal(child);
+			if (signal) return signal;
+		}
+		return $nextKind(node);
+	}
+	return "none";
+}
+
+function $advanceCaretPastWhitespace(): void {
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection)) return;
+	const { anchor } = selection;
+	if (anchor.type !== "text") return;
+	const node = anchor.getNode();
+	if (!$isTextNode(node)) return;
+	const text = node.getTextContent();
+	let offset = anchor.offset;
+	while (offset < text.length && /\s/.test(text.charAt(offset))) offset += 1;
+	if (offset !== anchor.offset) node.select(offset, offset);
+}
+
 /**
- * 在光标处插入一个 token，并保证它后面紧跟一个空格——
- * 相邻 token 之间没有空白时 `@a@b` 无法被 parseInputSegments 回读。
+ * 在光标处插入 token，并确保它与相邻内容按行内/行首边界正确分隔——
+ * 相邻 token 或内容之间没有空白时 `@a@b` 无法被 parseInputSegments 回读。
  */
 export function $insertTokenNodes(nodes: readonly LexicalNode[]): void {
+	if (nodes.length === 0) return;
 	const selection = $getSelection();
 	if (!$isRangeSelection(selection)) {
 		const paragraph = $getRoot().getLastChild();
-		if ($isElementNode(paragraph)) {
-			paragraph.append(...nodes, $createTextNode(" "));
-			paragraph.selectEnd();
+		if (!$isElementNode(paragraph)) return;
+		const pieces: LexicalNode[] = [];
+		if ($trailingSignal(paragraph) === "content") pieces.push($createTextNode(" "));
+		for (const [index, node] of nodes.entries()) {
+			if (index > 0) pieces.push($createTextNode(" "));
+			pieces.push(node);
 		}
+		pieces.push($createTextNode(" "));
+		paragraph.append(...pieces);
+		paragraph.selectEnd();
 		return;
 	}
-	selection.insertNodes([...nodes]);
-	const after = $getSelection();
-	if (!$isRangeSelection(after)) return;
-	const anchorNode = after.anchor.getNode();
-	const followingText = anchorNode.getNextSibling();
-	const alreadySpaced =
-		$isTextNode(anchorNode) && /\s$/.test(anchorNode.getTextContent().slice(0, after.anchor.offset));
-	if (alreadySpaced) return;
-	if ($isTextNode(followingText) && /^\s/.test(followingText.getTextContent())) return;
-	after.insertNodes([$createTextNode(" ")]);
+	if (!selection.isCollapsed()) selection.removeText();
+	const insertion = $getSelection();
+	if (!$isRangeSelection(insertion)) return;
+	const { anchor } = insertion;
+	const anchorNode = anchor.getNode();
+	const needsLeading = $precedingKindAt(anchorNode, anchor.offset) === "content";
+	const needsTrailing = $followingKindAt(anchorNode, anchor.offset) !== "space";
+	const pieces: LexicalNode[] = [];
+	if (needsLeading) pieces.push($createTextNode(" "));
+	for (const [index, node] of nodes.entries()) {
+		if (index > 0) pieces.push($createTextNode(" "));
+		pieces.push(node);
+	}
+	if (needsTrailing) pieces.push($createTextNode(" "));
+	insertion.insertNodes(pieces);
+	if (!needsTrailing) $advanceCaretPastWhitespace();
 }

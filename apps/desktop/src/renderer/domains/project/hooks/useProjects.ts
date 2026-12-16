@@ -6,6 +6,7 @@ import {
 	NO_MESSAGES_SENTINEL,
 	type Project,
 	type ProjectType,
+	persistCachedProjects,
 	projectsAtom,
 	projectsInitializedAtom,
 	removePinnedSessionsAtom,
@@ -15,7 +16,14 @@ import {
 	sessionLoadingCwdsAtom,
 	sessionsMapAtom,
 } from "@shared/store/atoms";
-import { assignWorkspaceAtom, PRIMARY_WORKSPACE_ID, workspaceStateAtom } from "@shared/workspace/workspace-atoms";
+import { spaceOf } from "@shared/store/spaces";
+import {
+	assignWorkspaceAtom,
+	PRIMARY_WORKSPACE_ID,
+	selectWorkspaceAtom,
+	spacesAtom,
+	workspaceStateAtom,
+} from "@shared/workspace/workspace-atoms";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -75,6 +83,24 @@ function sessionListsEqual(a: readonly SessionInfo[], b: readonly SessionInfo[])
 			left.firstMessage !== right.firstMessage ||
 			left.modifiedAt !== right.modifiedAt ||
 			left.cwd !== right.cwd
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/** 两份项目列表在展示层面是否等价——冷启动缓存命中时避免主进程对账触发多余重渲染。 */
+function projectsEqual(a: readonly Project[], b: readonly Project[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i += 1) {
+		const left = a[i];
+		const right = b[i];
+		if (
+			left.cwd !== right.cwd ||
+			left.name !== right.name ||
+			left.type !== right.type ||
+			Boolean(left.isDefault) !== Boolean(right.isDefault)
 		) {
 			return false;
 		}
@@ -257,7 +283,8 @@ export function useProjectActions() {
 						...filtered,
 					]
 				: filtered;
-			setProjects(all);
+			setProjects((prev) => (projectsEqual(prev, all) ? prev : all));
+			persistCachedProjects(all);
 
 			// 首屏只加载默认会话与已展开项目；其它项目在展开时局部加载。
 			const projectCwds = new Set(all.map((project) => project.cwd));
@@ -310,14 +337,25 @@ export function useProjectActions() {
 	 */
 	const openProjectPath = useCallback(
 		async (path: string, { name }: { name?: string } = {}): Promise<string> => {
-			await window.astravia.project.open({ path, name });
+			// 先取快照再登记：open 之后新项目必然在列表里，就分不出「刚登记的」与「早就有的」了。
+			const before = await window.astravia.project.list();
+			const known = new Set([...before.projects, ...before.archivedProjects].map((project) => project.path));
+			const entry = await window.astravia.project.open({ path, name });
+			const resolvedPath = entry.path;
 			await refreshProjects();
-			setExpandedProjects((prev) => new Set([...prev, path]));
-			placeInCurrentWorkspace([path]);
-			await loadSessions(path);
-			return path;
+			const state = store.get(spacesAtom);
+			if (known.has(resolvedPath)) {
+				// 已登记过的项目保持它原来的空间：再次打开只是去用它，不是把它搬到当前空间，
+				// 否则它在原空间里会凭空消失，看着就像串了空间。
+				store.set(selectWorkspaceAtom, spaceOf(state, { kind: "project", key: resolvedPath }));
+			} else {
+				placeInCurrentWorkspace([resolvedPath]);
+			}
+			setExpandedProjects((prev) => new Set([...prev, resolvedPath]));
+			await loadSessions(resolvedPath);
+			return resolvedPath;
 		},
-		[loadSessions, placeInCurrentWorkspace, refreshProjects, setExpandedProjects],
+		[loadSessions, placeInCurrentWorkspace, refreshProjects, setExpandedProjects, store],
 	);
 
 	/** Open an existing directory and register it */

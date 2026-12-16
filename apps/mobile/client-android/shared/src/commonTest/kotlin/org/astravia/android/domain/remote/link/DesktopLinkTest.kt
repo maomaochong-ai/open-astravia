@@ -341,6 +341,86 @@ class DesktopLinkTest {
         }
 
     @Test
+    fun returningToTheForegroundReconnectsALinkThatDiedWhileAway() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            val link = link(desktop)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            link.setForeground(false)
+            desktop.silenceConnections()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertTrue(link.snapshot.value.isUsable, "the dead socket still looks online")
+            val opened = desktop.opened.size
+
+            link.setForeground(true)
+            link.refresh()
+            // Two unanswered latency probes would take 14 s; the check takes its 5 s and the 1 s backoff.
+            assertTrue(eventually(timeoutMs = 6_500) { desktop.opened.size > opened }, "a new socket is opened at once")
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            link.request(RemoteRequestMethod.SessionList)
+        }
+
+    @Test
+    fun twoUnansweredLatencyProbesInARowReconnect() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            val link = link(desktop)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            val opened = desktop.opened.size
+
+            desktop.silenceConnections()
+            assertTrue(eventually(timeoutMs = 16_000) { desktop.opened.size > opened }, "reconnects without the app leaving the screen")
+            assertTrue(eventually { link.snapshot.value.isUsable })
+        }
+
+    @Test
+    fun aProbeAnsweredBetweenUnansweredOnesKeepsTheLink() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            var probes = 0
+            desktop.handler = { request ->
+                // Every other latency probe is lost, never two in a row.
+                if (request.method != RemoteRequestMethod.DiagnosticsSnapshot || probes++ % 2 == 1) respond(request.requestId, buildJsonObject {})
+            }
+            val link = link(desktop)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            val opened = desktop.opened.size
+
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertTrue(probes >= 8, "probed throughout, $probes times")
+            assertEquals(opened, desktop.opened.size, "no reconnect")
+            assertTrue(link.snapshot.value.isUsable)
+        }
+
+    @Test
+    fun aDesktopTheRelayReportsAwayIsNotReconnectedTo() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            val link = link(desktop)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.isUsable })
+            val opened = desktop.opened.size
+
+            // The desktop went to sleep while the check was on its way: the relay says so, and the
+            // check fails at once instead of going unanswered.
+            link.setForeground(false)
+            desktop.silenceConnections()
+            link.setForeground(true)
+            link.refresh()
+            advanceTimeBy(1_000)
+            desktop.reportAway()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(opened, desktop.opened.size, "the relay link is kept for when the desktop wakes")
+            assertEquals(LinkIndicator.Offline, LinkIndicator.of(link.snapshot.value))
+        }
+
+    @Test
     fun keepsTheLanEndpointsTheDesktopAnnounces() =
         runTest {
             val desktop = FakeDesktop(backgroundScope)

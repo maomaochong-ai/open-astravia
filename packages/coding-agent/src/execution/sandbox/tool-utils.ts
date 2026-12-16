@@ -112,6 +112,8 @@ export function wrapWorkspaceGuard<TInput extends object>(
 						) {
 							options.toolSet.hostServices.addSessionGrant(sessionId, permissionRequest);
 						}
+						// 审批可能等了很久；授权照常记下，但用户已改口时不再执行。
+						request.throwIfSuperseded?.();
 					}
 				}
 			}
@@ -178,6 +180,7 @@ export function wrapShellPermissionGuard<TInput extends object>(
 				) {
 					options.toolSet.hostServices.addSessionGrant(sessionId, permissionRequest);
 				}
+				request.throwIfSuperseded?.();
 				if (permissionRequest.grantRoot) allowWriteRoots.push(permissionRequest.grantRoot);
 			}
 

@@ -12,6 +12,7 @@ import type {
 	AgentPluginRuntimeConfig,
 	AgentPluginRuntimeEffect,
 	AgentPluginSystemPromptInvocation,
+	AgentPluginSystemPromptProviderContribution,
 	AgentPluginToolInvocation,
 	SystemPromptDraft,
 	SystemPromptOperation,
@@ -64,6 +65,13 @@ interface AppliedToolEffect {
 	readonly enabled: boolean;
 }
 
+/** 同一来源产生的 effects。刷新某个 Provider 时只替换它自己的一层，其余来源和重放顺序不变。 */
+interface EffectLayer {
+	readonly promptEffects: AppliedPromptEffects[];
+	readonly toolEffects: AppliedToolEffect[];
+	readonly requestedContinuations: RequestedContinuation[];
+}
+
 interface PendingEffects {
 	readonly pluginId: string;
 	readonly effects: readonly AgentPluginRuntimeEffect[];
@@ -78,9 +86,13 @@ interface PluginTurnState {
 	readonly turnId: string;
 	readonly agentPlugins: AgentPluginRuntimeConfig | undefined;
 	readonly runIndex: number;
-	readonly promptEffects: AppliedPromptEffects[];
-	readonly toolEffects: AppliedToolEffect[];
-	readonly requestedContinuations: RequestedContinuation[];
+	/** 上一个 Turn 的续跑策略留给本 Turn 的 effects，最先重放。 */
+	readonly carriedEffects: EffectLayer;
+	/** 每个系统提示词 Provider 一层，按求值顺序重放。 */
+	readonly providerEffects: Map<string, EffectLayer>;
+	/** 本 Turn 工具 handler 提交的 effects，最后重放，因此能覆盖 Provider。 */
+	readonly toolHandlerEffects: EffectLayer;
+	userInputRevision: number;
 	continuationCount: number;
 	lastActiveToolNames: readonly string[];
 	lastAvailableToolNames: readonly string[];
@@ -89,8 +101,10 @@ interface PluginTurnState {
 /**
  * Session 独占的 Plugin Run 编排器。
  *
- * Provider 在一个 Turn 内只执行一次；它产出的 Prompt/Tool effect 会在同一 Turn
- * 的后续模型调用上重放。Continuation Provider 的 effect 延迟到下一个 Turn，
+ * Provider 默认在一个 Turn 内只执行一次；它产出的 Prompt/Tool effect 会在同一 Turn
+ * 的后续模型调用上重放。声明 `refresh: "user-input"` 的 Provider 在用户中途追加要求后
+ * 重新求值。系统提示词排在对话历史之前，内容一变 Provider 侧缓存的历史就要重算，因此
+ * 不对工具续跑刷新，也不默认开启。Continuation Provider 的 effect 延迟到下一个 Turn，
  * 与既有“next agent run”语义一致。
  */
 export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
@@ -141,7 +155,7 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 	}
 
 	commitToolEffects(turnId: string, pluginId: string, effects: readonly AgentPluginRuntimeEffect[]): void {
-		this.applyEffects(this.requireActiveTurn(turnId), pluginId, effects);
+		applyEffects(this.requireActiveTurn(turnId).toolHandlerEffects, pluginId, effects);
 	}
 
 	async compose(input: CodingAgentPluginFrameCompositionInput): Promise<CodingAgentPluginFrameComposition> {
@@ -150,19 +164,31 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 		if (!state || state.turnId !== input.context.turnId) {
 			state = this.createTurnState(input.context.turnId);
 			this.activeTurn = state;
-			this.applyPendingEffects(state);
-			await this.invokeSystemPromptProviders(state, input);
+			for (const pending of this.pendingNextTurnEffects.splice(0)) {
+				applyEffects(state.carriedEffects, pending.pluginId, pending.effects);
+			}
+			await this.invokeSystemPromptProviders(state, input, readSystemPromptProviders(state));
+		} else if (state.userInputRevision !== (input.context.userInputRevision ?? 0)) {
+			await this.invokeSystemPromptProviders(
+				state,
+				input,
+				readSystemPromptProviders(state).filter(({ refresh }) => refresh === "user-input"),
+			);
 		}
+		state.userInputRevision = input.context.userInputRevision ?? 0;
 
 		const activeToolNames = replayToolEffects(
 			[...input.context.frame.tools.keys()],
-			state.toolEffects,
+			readLayers(state).flatMap(({ toolEffects }) => toolEffects),
 			input.availableTools,
 		);
 		state.lastActiveToolNames = activeToolNames;
 		state.lastAvailableToolNames = [...input.availableTools.keys()];
 		return {
-			draft: replayPromptEffects(input.createDraft(activeToolNames), state.promptEffects),
+			draft: replayPromptEffects(
+				input.createDraft(activeToolNames),
+				readLayers(state).flatMap(({ promptEffects }) => promptEffects),
+			),
 			tools: new Map(
 				activeToolNames.flatMap((name) => {
 					const tool = input.availableTools.get(name);
@@ -224,9 +250,10 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 			turnId,
 			agentPlugins: hasAdmittedPlugins ? this.admittedAgentPlugins.get(turnId) : this.options.readAgentPlugins(),
 			runIndex: this.nextRunIndex,
-			promptEffects: [],
-			toolEffects: [],
-			requestedContinuations: [],
+			carriedEffects: createEffectLayer(),
+			providerEffects: new Map(),
+			toolHandlerEffects: createEffectLayer(),
+			userInputRevision: 0,
 			continuationCount: 0,
 			lastActiveToolNames: [],
 			lastAvailableToolNames: [],
@@ -244,25 +271,30 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 		return state;
 	}
 
-	private applyPendingEffects(state: PluginTurnState): void {
-		for (const pending of this.pendingNextTurnEffects.splice(0)) {
-			this.applyEffects(state, pending.pluginId, pending.effects);
-		}
-	}
-
 	private async invokeSystemPromptProviders(
 		state: PluginTurnState,
 		input: CodingAgentPluginFrameCompositionInput,
+		providers: readonly AgentPluginSystemPromptProviderContribution[],
 	): Promise<void> {
 		const invoke = this.options.invokeSystemPrompt;
 		if (!invoke) return;
-		const providers = sortContributions(state.agentPlugins?.systemPromptProviderContributions ?? []);
 		const baseActiveToolNames = [...input.context.frame.tools.keys()];
 		const baseDraft = input.createDraft(baseActiveToolNames);
 		for (const provider of providers) {
+			// 先清掉旧结果再求值：刷新失败时宁可没有，也不能继续给模型已经作废的内容。
+			const layer = createEffectLayer();
+			state.providerEffects.set(`${provider.pluginId}\0${provider.id}`, layer);
 			try {
-				const activeToolNames = replayToolEffects(baseActiveToolNames, state.toolEffects, input.availableTools);
-				const currentDraft = replayPromptEffects(input.createDraft(activeToolNames), state.promptEffects);
+				const layers = readLayers(state);
+				const activeToolNames = replayToolEffects(
+					baseActiveToolNames,
+					layers.flatMap(({ toolEffects }) => toolEffects),
+					input.availableTools,
+				);
+				const currentDraft = replayPromptEffects(
+					input.createDraft(activeToolNames),
+					layers.flatMap(({ promptEffects }) => promptEffects),
+				);
 				const rawEffects = await invokeWithTimeout(
 					(providerSignal) =>
 						invoke(
@@ -280,7 +312,7 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 					input.context.signal,
 					provider.timeoutMs ?? DEFAULT_PLUGIN_PROVIDER_TIMEOUT_MS,
 				);
-				this.applyEffects(state, provider.pluginId, validatePluginRuntimeEffects(rawEffects));
+				applyEffects(layer, provider.pluginId, validatePluginRuntimeEffects(rawEffects));
 			} catch (error) {
 				this.reportFailure("system-prompt", provider.pluginId, provider.id, error);
 			}
@@ -289,7 +321,7 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 
 	private createSystemPromptInvocation(
 		state: PluginTurnState,
-		provider: NonNullable<AgentPluginRuntimeConfig["systemPromptProviderContributions"]>[number],
+		provider: AgentPluginSystemPromptProviderContribution,
 		context: ModelCallFrameCompositionContext,
 		baseDraft: SystemPromptDraft,
 		currentDraft: SystemPromptDraft,
@@ -344,22 +376,6 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 		};
 	}
 
-	private applyEffects(state: PluginTurnState, pluginId: string, effects: readonly AgentPluginRuntimeEffect[]): void {
-		const promptOperations: SystemPromptOperation[] = [];
-		for (const effect of effects) {
-			if (effect.type === "setToolEnabled") {
-				state.toolEffects.push({ toolName: effect.toolName, enabled: effect.enabled });
-			} else if (effect.type === "requestContinuation") {
-				state.requestedContinuations.push({ pluginId, result: effect.result });
-			} else {
-				promptOperations.push(effect);
-			}
-		}
-		if (promptOperations.length > 0) {
-			state.promptEffects.push({ pluginId, operations: promptOperations });
-		}
-	}
-
 	private queueNextTurnEffects(pluginId: string, effects: readonly AgentPluginRuntimeEffect[]): void {
 		if (effects.length > 0) {
 			this.pendingNextTurnEffects.push({ pluginId, effects: [...effects] });
@@ -367,8 +383,10 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 	}
 
 	private takeRequestedContinuation(state: PluginTurnState): string | undefined {
-		while (state.requestedContinuations.length > 0) {
-			const requested = state.requestedContinuations.shift();
+		for (;;) {
+			const requested = readLayers(state)
+				.find(({ requestedContinuations }) => requestedContinuations.length > 0)
+				?.requestedContinuations.shift();
 			if (!requested) return undefined;
 			const text = requested.result.text.trim();
 			if (!text) continue;
@@ -378,7 +396,6 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 			}
 			return text;
 		}
-		return undefined;
 	}
 
 	private markContinuationKey(key: string): boolean {
@@ -408,6 +425,32 @@ export class CodingAgentPluginRunOrchestrator implements ContinuationPolicy {
 		}
 		console.warn(`[plugin-agent] ${kind} provider failed: ${pluginId}/${providerId}`, error);
 	}
+}
+
+function createEffectLayer(): EffectLayer {
+	return { promptEffects: [], toolEffects: [], requestedContinuations: [] };
+}
+
+function readLayers(state: PluginTurnState): readonly EffectLayer[] {
+	return [state.carriedEffects, ...state.providerEffects.values(), state.toolHandlerEffects];
+}
+
+function readSystemPromptProviders(state: PluginTurnState): readonly AgentPluginSystemPromptProviderContribution[] {
+	return sortContributions(state.agentPlugins?.systemPromptProviderContributions ?? []);
+}
+
+function applyEffects(layer: EffectLayer, pluginId: string, effects: readonly AgentPluginRuntimeEffect[]): void {
+	const promptOperations: SystemPromptOperation[] = [];
+	for (const effect of effects) {
+		if (effect.type === "setToolEnabled") {
+			layer.toolEffects.push({ toolName: effect.toolName, enabled: effect.enabled });
+		} else if (effect.type === "requestContinuation") {
+			layer.requestedContinuations.push({ pluginId, result: effect.result });
+		} else {
+			promptOperations.push(effect);
+		}
+	}
+	if (promptOperations.length > 0) layer.promptEffects.push({ pluginId, operations: promptOperations });
 }
 
 function replayPromptEffects(draft: SystemPromptDraft, effects: readonly AppliedPromptEffects[]): SystemPromptDraft {

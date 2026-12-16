@@ -1,6 +1,6 @@
 /**
- * 交付图的单帧截图：渲染图工作台、astravia_design_notes 的标注图，以及旧宿主上
- * astravia_design_screenshot / 导出的退路，都从这里拿一张 frame 尺寸的 png。
+ * 交付图的单帧截图：渲染图工作台、astravia_design_notes 的标注图，以及旧宿主上 astravia_design_screenshot /
+ * 导出的退路，都从这里拿一张 frame 尺寸的 png。
  *
  * 宿主有离屏截图就一律走离屏窗口。画布 iframe 里的 html-to-image 有两个问题：
  * - 它克隆 DOM 重新排版，盒宽按两位小数内联，图标 + 文字的按钮会把最后一个字挤到
