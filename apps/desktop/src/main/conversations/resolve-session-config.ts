@@ -94,12 +94,11 @@ export async function resolveDesktopSessionConfig(
 	const includeAgentSkills = config?.includeAgentSkills ?? desktopConfig.experimental?.agentSkills !== false;
 	// 按需加载默认开（与产品对齐）：非核心工具只留索引，用到再加载；用户可在设置里关掉退回全量下发。
 	const deferredTools = desktopConfig.experimental?.deferredTools !== false;
-	const appendSystemPrompt =
-		isConversation && desktopConfig.experimental?.astraviaCli === true
-			? config?.appendSystemPrompt
-				? `${config.appendSystemPrompt}\n\n${ASTRAVIA_CLI_GUIDANCE}`
-				: ASTRAVIA_CLI_GUIDANCE
-			: config?.appendSystemPrompt;
+	const appendSystemPrompt = isConversation
+		? config?.appendSystemPrompt
+			? `${config.appendSystemPrompt}\n\n${ASTRAVIA_CLI_GUIDANCE}`
+			: ASTRAVIA_CLI_GUIDANCE
+		: config?.appendSystemPrompt;
 	const agentMode = await resolveSessionAgentMode(
 		config?.sessionPath,
 		config?.agentMode ?? desktopConfig.defaultAgentMode ?? "work",

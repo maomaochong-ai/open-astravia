@@ -91,6 +91,21 @@ describe("设置页「关于」", () => {
 		expect(button.hasAttribute("disabled")).toBe(true);
 	});
 
+	it("下载中不显示详情卡片和行分隔线", () => {
+		getDefaultStore().set(updaterStateAtom, {
+			phase: "downloading",
+			progress: 0.42,
+			currentVersion: "1.0.0",
+			latestVersion: "1.0.1",
+			releaseNote: "## 新增\n\n- 新功能 A",
+		});
+		render(<AboutSettings />);
+
+		const row = screen.getByText("appVersion").closest(".relative");
+		expect(row?.className ?? "").not.toContain("after:bg-border");
+		expect(screen.queryByTestId("updater-detail")).toBeNull();
+	});
+
 	it("空闲时版本行下方不留分隔线，有可用更新时详情出现且分隔线回来", () => {
 		getDefaultStore().set(updaterStateAtom, { phase: "idle", currentVersion: "0.6.48" });
 		const { unmount } = render(<AboutSettings />);

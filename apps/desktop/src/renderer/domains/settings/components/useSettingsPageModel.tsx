@@ -19,6 +19,7 @@ import { parseWorkspaceViewRef, workspaceViewNavKey } from "../../plugins/runtim
 import { filterVisibleSettingsTabs, findSettingsSection, groupVisibleSettingsTabs, SETTINGS_TABS } from "../registry";
 import type { SettingsNavigationGroup, SettingsNavigationItem, SettingsPageModel } from "./types";
 import { useExtensionsSettingsModel } from "./useExtensionsSettingsModel";
+import { useRuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { reconcileSettingsTab } from "./reconcile-settings-tab";
 import { SettingsHeaderActions } from "./SettingsHeaderActions";
 
@@ -90,6 +91,8 @@ export function useSettingsPageModel(): SettingsPageModel {
 		logoutConfirmTitle,
 	]);
 
+	const experimentalRuntimeConfiguration = useRuntimeConfigurationModel("experimental");
+	const hasExperimentalFeatures = experimentalRuntimeConfiguration.sections.length > 0;
 	const visibleTabRegistrations = useMemo(
 		() =>
 			filterVisibleSettingsTabs(SETTINGS_TABS, {
@@ -98,8 +101,9 @@ export function useSettingsPageModel(): SettingsPageModel {
 				isMac,
 				isWindows,
 				cloudEnabled,
+				hasExperimentalFeatures,
 			}),
-		[authUser, isPersonal],
+		[authUser, isPersonal, cloudEnabled, isMac, isWindows, hasExperimentalFeatures],
 	);
 	const validTabKeys = useMemo(
 		() => new Set(visibleTabRegistrations.map((tab) => tab.key)),

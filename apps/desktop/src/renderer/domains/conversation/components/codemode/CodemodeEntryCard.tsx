@@ -2,7 +2,6 @@ import { type CodemodeRun } from "@shared/conversation/codemode-runs";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDurationCompact } from "../blocks/tool-views/shared/format";
-import { CodemodeBadge } from "./CodemodeBadge";
 import { CodemodeRunArtwork, CodemodeRunStage } from "./CodemodeRunStage";
 import { CodemodeStateLabel } from "./CodemodeStateLabel";
 
@@ -25,7 +24,6 @@ function CodemodeEntryHead({ run, phase }: { run: CodemodeRun; phase?: string })
 		<>
 			<span className="icon-[solar--code-linear] size-4 shrink-0 text-muted-foreground" aria-hidden />
 			<span className="shrink-0 font-mono font-medium text-foreground">Codemode</span>
-			<CodemodeBadge />
 			<span className="min-w-0 flex-1 truncate text-muted-foreground" title={run.title || undefined}>
 				{run.title || t("codemodeTurn.untitled")}
 			</span>

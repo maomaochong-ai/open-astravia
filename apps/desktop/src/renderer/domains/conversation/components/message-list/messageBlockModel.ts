@@ -1,4 +1,3 @@
-import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import type { ContentBlock, TextBlock, ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
 import { isApprovedPlanBlock } from "../../services/plan-review";
 
@@ -57,8 +56,8 @@ export function segmentKey(segment: BlockSegment): string {
 }
 
 /**
- * 在列表里自成一张卡片、不并入工具组的调用：宿主给的展示物，加上已批准的计划与 codemode。
- * 计划与 codemode 只是分组上独立，折叠分界不变（见 pinApprovedPlanBlocks）。
+ * 在列表里自成一张卡片、不并入工具组的调用：宿主给的展示物，加上已批准的计划。
+ * 计划只是分组上独立，折叠分界不变（见 pinApprovedPlanBlocks）。
  */
 export function standaloneToolCallIdsOf(
 	blocks: readonly ContentBlock[],
@@ -66,7 +65,7 @@ export function standaloneToolCallIdsOf(
 ): Set<string> {
 	const ids = new Set(presentationToolCallIds);
 	for (const block of blocks) {
-		if (block.type === "tool_call" && (block.toolName === CODEMODE_TOOL || isApprovedPlanBlock(block))) {
+		if (block.type === "tool_call" && isApprovedPlanBlock(block)) {
 			ids.add(block.toolCallId);
 		}
 	}

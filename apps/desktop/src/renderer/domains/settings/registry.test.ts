@@ -63,6 +63,19 @@ describe("更多选项入口", () => {
 	});
 });
 
+describe("实验性功能入口", () => {
+	it("没有实验性功能时隐藏，有实验性功能时排在 Agent 组最后", () => {
+		const agent = SETTINGS_TABS.filter((tab) => tab.group === "agent");
+		expect(agent.at(-1)?.key).toBe("experimental");
+		expect(visibleKeys({})).not.toContain("experimental");
+		expect(visibleKeys({ isMac: true })).not.toContain("experimental");
+		expect(visibleKeys({ isWindows: true })).not.toContain("experimental");
+		expect(visibleKeys({ hasExperimentalFeatures: true })).toContain("experimental");
+		expect(visibleKeys({ isMac: true, hasExperimentalFeatures: true })).toContain("experimental");
+		expect(visibleKeys({ isWindows: true, hasExperimentalFeatures: true })).toContain("experimental");
+	});
+});
+
 describe("侧栏分组", () => {
 	it("MaoMao 归在宠物分组，且该分组紧跟在数据分组之后", () => {
 		const visible = filterVisibleSettingsTabs(SETTINGS_TABS, BASE);

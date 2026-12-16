@@ -61,6 +61,19 @@ describe("defaultAgentMode 兼容旧字段名", () => {
 	});
 });
 
+describe("Astravia 应用操作始终开启", () => {
+	it("旧配置里写过 astraviaCli: false 时读出仍为 true", async () => {
+		const store = await loadStoreWithConfig({
+			experimental: { astraviaCli: false, promptPrediction: true, agentSkills: false },
+		});
+		expect((await store.readDesktopConfig()).experimental).toEqual({
+			astraviaCli: true,
+			promptPrediction: true,
+			agentSkills: false,
+		});
+	});
+});
+
 describe("desktop config schema migration", () => {
 	it("migrates an unversioned config to v2 and writes the new preferences back", async () => {
 		const store = await loadStoreWithConfig({ projects: [], fieldFromNewerVersion: { keep: true } });

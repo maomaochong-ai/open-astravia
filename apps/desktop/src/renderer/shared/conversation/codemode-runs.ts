@@ -1,6 +1,5 @@
 import type { CodemodeCallRecord, CodemodeToolDetails } from "@astravia/coding-agent/codemode";
-import { CODEMODE_TOOL } from "./codemode-details";
-import type { ContentBlock, ToolCallBlock } from "./content-blocks";
+import type { ToolCallBlock } from "./content-blocks";
 
 /** Where one script ended up, as the turn card shows it. */
 export type CodemodeRunState = "running" | "ok" | "failed" | "timeout" | "aborted";
@@ -191,31 +190,6 @@ export function toCodemodeRun(block: ToolCallBlock): CodemodeRun {
 	};
 }
 
-type TurnItem =
-	| { readonly kind: "user" }
-	| { readonly kind: "agent"; readonly blocks: readonly ContentBlock[] }
-	| { readonly kind: "event" };
-
-/** Every codemode call after the last user message, in the order the model made them. */
-export function collectLatestTurnRuns(items: readonly TurnItem[]): CodemodeRun[] {
-	let start = 0;
-	for (let index = items.length - 1; index >= 0; index--) {
-		if (items[index]?.kind === "user") {
-			start = index + 1;
-			break;
-		}
-	}
-	const runs: CodemodeRun[] = [];
-	for (let index = start; index < items.length; index++) {
-		const item = items[index];
-		if (item?.kind !== "agent") continue;
-		for (const block of item.blocks) {
-			if (block.type === "tool_call" && block.toolName === CODEMODE_TOOL) runs.push(toCodemodeRun(block));
-		}
-	}
-	return runs;
-}
-
 export function totalCodemodeRuns(runs: readonly CodemodeRun[]): CodemodeRunTotals {
 	return {
 		scripts: runs.length,
@@ -233,50 +207,4 @@ export function totalCodemodeRuns(runs: readonly CodemodeRun[]): CodemodeRunTota
 			null,
 		),
 	};
-}
-
-function sameCalls(a: readonly CodemodeCallRecord[], b: readonly CodemodeCallRecord[]): boolean {
-	if (a === b) return true;
-	return (
-		a.length === b.length &&
-		a.every((call, index) => {
-			const other = b[index];
-			return (
-				call === other ||
-				(other !== undefined &&
-					call.toolName === other.toolName &&
-					call.inputPreview === other.inputPreview &&
-					call.status === other.status &&
-					call.durationMs === other.durationMs &&
-					call.summary === other.summary &&
-					call.resultTokens === other.resultTokens)
-			);
-		})
-	);
-}
-
-/** Structural equality, so a selector can hand back the previous array while unrelated text streams in. */
-export function sameCodemodeRuns(a: readonly CodemodeRun[], b: readonly CodemodeRun[]): boolean {
-	return (
-		a.length === b.length &&
-		a.every((run, index) => {
-			const other = b[index];
-			return (
-				other !== undefined &&
-				run.id === other.id &&
-				run.title === other.title &&
-				run.description === other.description &&
-				run.code === other.code &&
-				run.result === other.result &&
-				run.state === other.state &&
-				run.durationMs === other.durationMs &&
-				run.tokens?.toolOutput === other.tokens?.toolOutput &&
-				run.tokens?.returned === other.tokens?.returned &&
-				run.tokens?.script === other.tokens?.script &&
-				run.error?.kind === other.error?.kind &&
-				run.error?.message === other.error?.message &&
-				sameCalls(run.calls, other.calls)
-			);
-		})
-	);
 }

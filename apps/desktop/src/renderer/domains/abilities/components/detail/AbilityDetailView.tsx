@@ -19,7 +19,7 @@ import { McpAbilitySettingsView } from "./McpAbilitySettingsView";
 import { PluginAbilitySection } from "./PluginAbilitySection";
 import { PluginAbilityDetailSlotHost } from "./PluginAbilityDetailSlotHost";
 import { PluginAbilityHeaderActions } from "./PluginAbilityHeaderActions";
-import { PluginPermissionsView } from "./PluginPermissionsView";
+import { PluginPermissionsStage } from "./PluginPermissionsStage";
 
 interface DetailPageTransition {
 	direction: 1 | -1;
@@ -49,7 +49,8 @@ export function AbilityDetailView({
 	const language = i18n.language;
 	const [bundleDialogOpen, setBundleDialogOpen] = useState(false);
 	const [bundleInstallDialogOpen, setBundleInstallDialogOpen] = useState(false);
-	const [page, setPage] = useState<"detail" | "permissions" | "mcp-settings">("detail");
+	const [page, setPage] = useState<"detail" | "mcp-settings">("detail");
+	const [permissionsOpen, setPermissionsOpen] = useState(false);
 	const reduceMotion = useReducedMotion();
 
 	const detail = useMemo(
@@ -103,7 +104,7 @@ export function AbilityDetailView({
 				<PluginAbilityHeaderActions
 					item={item}
 					onReload={() => model.reloadPlugin(item)}
-					onOpenPermissions={() => setPage("permissions")}
+					onOpenPermissions={() => setPermissionsOpen(true)}
 				/>
 			);
 		}
@@ -135,7 +136,7 @@ export function AbilityDetailView({
 				</div>
 			) : null}
 
-			<PluginAbilityDetailSlotHost item={item} onOpenPermissions={() => setPage("permissions")} />
+			<PluginAbilityDetailSlotHost item={item} onOpenPermissions={() => setPermissionsOpen(true)} />
 
 			{item.type === "mcp" ? <McpToolsSection item={item} model={model} /> : null}
 
@@ -164,7 +165,7 @@ export function AbilityDetailView({
 			{/* 页尾附属信息：与正文之间只用一条分隔线 */}
 			<div className="mt-1 flex flex-col gap-6 border-t border-border/50 pt-6">
 				<DetailDrawerEnter index={3}>
-					{item.type === "plugin" ? <PluginAbilitySection item={item} model={model} /> : null}
+					{item.type === "plugin" ? <PluginAbilitySection item={item} /> : null}
 					{item.type === "mcp" ? <McpAbilitySection item={item} model={model} /> : null}
 					{item.type === "bundle" ? <BundleMembersSection item={item} /> : null}
 				</DetailDrawerEnter>
@@ -212,15 +213,16 @@ export function AbilityDetailView({
 					exit="exit"
 					transition={{ duration: reduceMotion ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] }}
 				>
-					{page === "permissions" && item.type === "plugin" ? (
-						<PluginPermissionsView item={item} model={model} onBack={() => setPage("detail")} />
-					) : page === "mcp-settings" && item.type === "mcp" ? (
+					{page === "mcp-settings" && item.type === "mcp" ? (
 						<McpAbilitySettingsView item={item} model={model} onBack={() => setPage("detail")} />
 					) : (
 						detailPage
 					)}
 				</motion.div>
 			</AnimatePresence>
+			{permissionsOpen && item.type === "plugin" ? (
+				<PluginPermissionsStage item={item} model={model} onClose={() => setPermissionsOpen(false)} />
+			) : null}
 		</div>
 	);
 }

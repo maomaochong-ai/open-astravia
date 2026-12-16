@@ -100,13 +100,13 @@ describe("DesktopRuntimeConfigurationService", () => {
 		await harness.service.close();
 	});
 
-	it("keeps codemode off by default and persists the level to settings.experimental", async () => {
+	it("defaults codemode to prefer and persists the level to settings.experimental", async () => {
 		const harness = createHarness();
-		expect(harness.service.readCodemodeLevel()).toBe("off");
-
-		await harness.service.set(CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID, { codemode: "prefer" });
-		expect(harness.readAgentSettings().experimental).toEqual({ codemode: "prefer" });
 		expect(harness.service.readCodemodeLevel()).toBe("prefer");
+
+		await harness.service.set(CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID, { codemode: "auto" });
+		expect(harness.readAgentSettings().experimental).toEqual({ codemode: "auto" });
+		expect(harness.service.readCodemodeLevel()).toBe("auto");
 
 		await harness.service.set(CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID, { codemode: "off" });
 		expect(harness.service.readCodemodeLevel()).toBe("off");

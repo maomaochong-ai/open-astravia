@@ -289,7 +289,8 @@ export function normalizeExperimental(value: unknown): ExperimentalConfig {
 	}
 	const input = value as Record<string, unknown>;
 	return {
-		astraviaCli: typeof input.astraviaCli === "boolean" ? input.astraviaCli : true,
+		// Astravia 应用操作默认开启且不可关闭，忽略旧配置里保存过的 false。
+		astraviaCli: true,
 		promptPrediction: typeof input.promptPrediction === "boolean" ? input.promptPrediction : false,
 		agentSkills: typeof input.agentSkills === "boolean" ? input.agentSkills : true,
 	};

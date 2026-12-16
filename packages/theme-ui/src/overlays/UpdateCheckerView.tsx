@@ -86,11 +86,11 @@ export function UpdateCheckerAction({
 }
 
 /**
- * 详情卡片只在真有可下载 / 待重启的更新时出现。调用方据此决定是否传详情节点，
- * 也据此决定行分隔线——先有节点再有线，不会在空闲时留一条悬空的收尾线。
+ * 详情卡片只在有可下载 / 待重启的更新时出现。下载中不显示：进度已在按钮上，
+ * 卡片和它的行分隔线都会成为多余内容。调用方据此决定是否传详情节点及行分隔线。
  */
 export function shouldShowUpdateDetail(phase: UpdateCheckerPhase): boolean {
-	return phase === "available" || phase === "downloading" || phase === "ready";
+	return phase === "available" || phase === "ready";
 }
 
 /** 有新版本时的详情卡片（放在 SettingRow 下方全宽）。 */

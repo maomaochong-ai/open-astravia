@@ -1,6 +1,6 @@
 import type { ContentBlock, ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
 import { describe, expect, it } from "vitest";
-import { getAssistantFoldData, selectLiveThinkingId } from "./messageBlockModel";
+import { getAssistantFoldData, groupBlocks, selectLiveThinkingId, standaloneToolCallIdsOf } from "./messageBlockModel";
 
 let counter = 0;
 
@@ -147,5 +147,24 @@ describe("上下文压缩步骤", () => {
 		const fold = getAssistantFoldData([tool("read"), compaction, text("结论如下")], ARTIFACT);
 		expect(fold?.processBlocks).toEqual([expect.anything(), compaction]);
 		expect(fold?.answerBlocks).toEqual([expect.objectContaining({ text: "结论如下" })]);
+	});
+});
+
+describe("codemode 调用归入工具组", () => {
+	it("与相邻工具合组，仍属于过程块、答案出现后随折叠收起", () => {
+		const read = tool("read");
+		const grep = tool("grep");
+		const codemode = tool("codemode", { code: "return 1" });
+		const edit = tool("edit");
+		const write = tool("write");
+		const blocks: ContentBlock[] = [read, grep, codemode, edit, write, text("结论")];
+
+		const segments = groupBlocks(blocks, new Set(), standaloneToolCallIdsOf(blocks, new Set()));
+		expect(segments.map((segment) => segment.type)).toEqual(["tool_group", "single"]);
+		expect(segments[0]).toEqual({ type: "tool_group", blocks: [read, grep, codemode, edit, write] });
+
+		const fold = getAssistantFoldData(blocks, new Set());
+		expect(fold?.processBlocks).toContain(codemode);
+		expect(fold?.answerBlocks).not.toContain(codemode);
 	});
 });

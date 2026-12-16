@@ -14,7 +14,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CodemodeCallRow } from "../blocks/tool-views/shared/CodemodeCallRow";
 import { formatDurationCompact } from "../blocks/tool-views/shared/format";
-import { CodemodeBadge } from "./CodemodeBadge";
 import { CodemodeStateLabel } from "./CodemodeStateLabel";
 
 /**
@@ -139,7 +138,6 @@ export function CodemodeRunStage({ runs, open, onOpenChange }: CodemodeRunStageP
 				>
 					<Dialog.Title className="flex flex-wrap items-center gap-2 text-[20px] font-semibold text-foreground">
 						Codemode
-						<CodemodeBadge />
 					</Dialog.Title>
 					<Dialog.Description className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
 						{single

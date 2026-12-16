@@ -7,9 +7,9 @@ import {
 const decode = (value: unknown) => CODING_AGENT_EXPERIMENTAL_CONFIGURATION.codec.decode(value);
 
 describe("Coding Agent experimental features Runtime Configuration", () => {
-	it("keeps codemode off by default and applies on the next turn", () => {
+	it("defaults codemode to prefer and applies on the next turn", () => {
 		expect(CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID).toBe("coding.experimental");
-		expect(CODING_AGENT_EXPERIMENTAL_CONFIGURATION.defaultValue).toEqual({ codemode: "off" });
+		expect(CODING_AGENT_EXPERIMENTAL_CONFIGURATION.defaultValue).toEqual({ codemode: "prefer" });
 		expect(CODING_AGENT_EXPERIMENTAL_CONFIGURATION.apply).toBe("next-turn");
 	});
 

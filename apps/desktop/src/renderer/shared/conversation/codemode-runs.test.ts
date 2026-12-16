@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-	collectLatestTurnRuns,
 	compactCallArgument,
 	formatCompactCount,
 	legacyCallCuts,
-	sameCodemodeRuns,
 	scriptStats,
+	toCodemodeRun,
 	tokensKeptOut,
 	totalCodemodeRuns,
 } from "./codemode-runs";
@@ -32,9 +31,6 @@ function codemodeBlock(id: string, overrides: Partial<ToolCallBlock> = {}): Tool
 		...overrides,
 	};
 }
-
-const user = { kind: "user" } as const;
-const agent = (...blocks: ToolCallBlock[]) => ({ kind: "agent", blocks }) as const;
 
 describe("legacyCallCuts", () => {
 	const call = { toolName: "web_fetch", status: "ok", durationMs: 1 } as const;
@@ -115,26 +111,12 @@ describe("formatCompactCount", () => {
 	});
 });
 
-describe("collectLatestTurnRuns", () => {
-	it("returns nothing without codemode blocks", () => {
-		expect(collectLatestTurnRuns([user, agent({ ...codemodeBlock("a"), toolName: "read" })])).toEqual([]);
-	});
-
-	it("only reads the turn after the last user message", () => {
-		const runs = collectLatestTurnRuns([
-			user,
-			agent(codemodeBlock("old")),
-			user,
-			agent(codemodeBlock("n1"), codemodeBlock("n2")),
-		]);
-		expect(runs.map((run) => run.id)).toEqual(["n1", "n2"]);
-	});
-
+describe("toCodemodeRun", () => {
 	it("titles a run by its description, else the first non-empty script line", () => {
-		const runs = collectLatestTurnRuns([
-			user,
-			agent(codemodeBlock("a", { args: { description: " count files ", code: "x" } }), codemodeBlock("b")),
-		]);
+		const runs = [
+			toCodemodeRun(codemodeBlock("a", { args: { description: " count files ", code: "x" } })),
+			toCodemodeRun(codemodeBlock("b")),
+		];
 		expect(runs.map((run) => run.title)).toEqual(["count files", "await tools.read({})"]);
 	});
 
@@ -145,21 +127,18 @@ describe("collectLatestTurnRuns", () => {
 				isError: true,
 				uiDetails: { codemode: { kind: "codemode", calls: [], durationMs: 1, error: { kind, message: "m" } } },
 			});
-		const runs = collectLatestTurnRuns([
-			user,
-			agent(
-				codemodeBlock("run", { status: "pending", result: undefined, uiDetails: undefined }),
-				codemodeBlock("ok"),
-				failed("script"),
-				failed("timeout"),
-				failed("aborted"),
-			),
-		]);
+		const runs = [
+			codemodeBlock("run", { status: "pending", result: undefined, uiDetails: undefined }),
+			codemodeBlock("ok"),
+			failed("script"),
+			failed("timeout"),
+			failed("aborted"),
+		].map(toCodemodeRun);
 		expect(runs.map((run) => run.state)).toEqual(["running", "ok", "failed", "timeout", "aborted"]);
 	});
 
 	it("sums the token estimates and subtracts what came back and the script from the tool output", () => {
-		const runs = collectLatestTurnRuns([user, agent(codemodeBlock("a"), codemodeBlock("b"))]);
+		const runs = [codemodeBlock("a"), codemodeBlock("b")].map(toCodemodeRun);
 		const totals = totalCodemodeRuns(runs);
 		expect(totals).toEqual({
 			scripts: 2,
@@ -176,17 +155,7 @@ describe("collectLatestTurnRuns", () => {
 			...older,
 			uiDetails: { codemode: { kind: "codemode" as const, durationMs: 100, calls: [] } },
 		};
-		expect(totalCodemodeRuns(collectLatestTurnRuns([user, agent(withoutTokens)])).tokens).toBeNull();
+		expect(totalCodemodeRuns([toCodemodeRun(withoutTokens)]).tokens).toBeNull();
 		expect(tokensKeptOut({ toolOutput: 10, returned: 30, script: 5 })).toBe(0);
-	});
-});
-
-describe("sameCodemodeRuns", () => {
-	it("ignores identity but sees a changed run", () => {
-		const first = collectLatestTurnRuns([user, agent(codemodeBlock("a"))]);
-		const again = collectLatestTurnRuns([user, agent(codemodeBlock("a"))]);
-		const changed = collectLatestTurnRuns([user, agent(codemodeBlock("a", { result: "more" }))]);
-		expect(sameCodemodeRuns(first, again)).toBe(true);
-		expect(sameCodemodeRuns(first, changed)).toBe(false);
 	});
 });

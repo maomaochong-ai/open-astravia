@@ -395,3 +395,65 @@ it("filters the list by type through the filter popover and clears it from the e
 	await waitFor(() => expect(result.current.items.map((item) => item.title).sort()).toEqual(["Skill A", "Skill B"]));
 	view.unmount();
 });
+
+it("lists the built-in video generation plugin on the abilities page", async () => {
+	const plugin: InstalledPlugin = {
+		id: "video-gen",
+		name: "%plugin.name%",
+		version: "0.1.0",
+		activeVersion: "0.1.0",
+		pluginApiVersion: "^2.0.0",
+		entryUrl: "astravia-plugin://video-gen/dist/mf-manifest.json?v=0.1.0",
+		moduleFederation: { remoteName: "video_gen", expose: "./plugin" },
+		styleUrls: [],
+		permissions: [],
+		grantedPermissions: [],
+		allowedNetworkHosts: [],
+		allowedBrowserHosts: [],
+		declaredCommands: [],
+		grantedCommandNames: [],
+		defaultLocale: "zh",
+		locales: {
+			zh: { "plugin.name": "视频生成", "plugin.description": "视频生成插件" },
+			en: { "plugin.name": "Video Generation", "plugin.description": "Video generation plugin" },
+		},
+		description: "%plugin.description%",
+		enabled: true,
+		required: false,
+		installedAt: "2026-01-01T00:00:00.000Z",
+		updatedAt: "2026-01-01T00:00:00.000Z",
+		source: "system",
+		trustLevel: "official",
+		rootPath: "C:/staging/video-gen",
+	};
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: {
+			abilities: {
+				getLedger: async () => ({}),
+				listLocalPresentations: async () => ({}),
+				getOpenMcpSetupStatus: async () => ({}),
+				listOpenMarketplaces: async () => ({ sources: [], snapshots: [], abilities: [], failedSourceIds: [] }),
+				refreshOpenMarketplaces: async () => ({ sources: [], snapshots: [], abilities: [], failedSourceIds: [] }),
+				onOpenMarketplacesUpdated: () => () => undefined,
+			},
+			skills: { getMarketManifest: async () => ({}), list: async () => [] },
+			plugins: { listAll: async () => [plugin] },
+			mcp: { get: async () => ({ mcpServers: {} }) },
+		},
+	});
+	initI18n();
+
+	const { result } = renderHook(() => useAbilitiesModel());
+	await waitFor(() => expect(result.current.loading).toBe(false));
+
+	const item = result.current.items.find((candidate) => candidate.slug === "video-gen");
+	expect(item).toMatchObject({
+		type: "plugin",
+		title: "Video Generation",
+		isBuiltin: true,
+		installed: true,
+		enabled: true,
+	});
+	expect(result.current.groups.map((group) => group.category)).toContain("__astravia_builtin__");
+});

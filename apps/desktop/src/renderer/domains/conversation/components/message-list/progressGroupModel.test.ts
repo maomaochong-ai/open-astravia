@@ -104,6 +104,25 @@ describe("groupBlocksForWork", () => {
 		expect(parts[0].summary).toBe("整理了 2 份数据");
 	});
 
+	it("codemode 调用留在阶段组内，不拆开阶段", () => {
+		const blocks = [
+			progress({ label: "整理数据" }),
+			tool("read"),
+			tool("codemode", { code: "return 1" }),
+			tool("grep"),
+			progress({ summary: "整理了数据" }),
+		];
+		const segments = groupBlocksForWork(blocks, new Set());
+		expect(segments.map((segment) => segment.type)).toEqual(["progress_group"]);
+		const [stage] = stages(blocks);
+		expect(stage.blocks.map((block) => (block.type === "tool_call" ? block.toolName : block.type))).toEqual([
+			"read",
+			"codemode",
+			"grep",
+		]);
+		expect(stage.summary).toBe("整理了数据");
+	});
+
 	it("插件自定义 UI 工具永远组外单独渲染", () => {
 		const segments = groupBlocksForWork(
 			[progress({ label: "生成图表" }), tool("read"), tool("plugin_chart"), tool("read")],

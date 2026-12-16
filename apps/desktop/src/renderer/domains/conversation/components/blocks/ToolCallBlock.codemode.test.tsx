@@ -63,7 +63,7 @@ describe("codemode entry card", () => {
 		const entry = screen.getByRole("button", { name: /count lines/ });
 		expect(entry.className).not.toMatch(/\bborder\b/);
 		expect(within(entry).getByText("Codemode")).toBeTruthy();
-		expect(within(entry).getByText("codemodeTurn.badge")).toBeTruthy();
+		expect(within(entry).queryByText("codemodeTurn.badge")).toBeNull();
 		expect(within(entry).getByText("codemodeTurn.calls(2) · 1.6s")).toBeTruthy();
 		expect(within(entry).getByText("codemodeTurn.state.failed")).toBeTruthy();
 		// The generic tool row's name and chevron are not drawn, and nothing is open yet.
@@ -78,6 +78,7 @@ describe("codemode entry card", () => {
 
 		const stage = screen.getByRole("dialog");
 		expect(within(stage).getByText("Codemode")).toBeTruthy();
+		expect(within(stage).queryByText("codemodeTurn.badge")).toBeNull();
 		expect(within(stage).getByText("count lines", { selector: "p" })).toBeTruthy();
 		// Highlighting splits the script into token spans, so read it as text.
 		expect(stage.textContent).toContain("const line0 = 0;");
