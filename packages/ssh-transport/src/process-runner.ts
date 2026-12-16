@@ -69,3 +69,31 @@ export const SSH_TRANSPORT_FAILURE_EXIT_CODE = 255;
 export function isSshTransportFailureExitCode(exitCode: number | null): boolean {
 	return exitCode === SSH_TRANSPORT_FAILURE_EXIT_CODE || exitCode === 0xffff_ffff || exitCode === -1;
 }
+
+/**
+ * 解出子进程 stderr 的文字。
+ *
+ * 先按 UTF-8 严格解码；不成立时退回中文 Windows 控制台的 GBK。Windows 版 OpenSSH 用
+ * `FormatMessageW` 取系统错误串，再按控制台代码页（简体中文系统是 936）输出，于是
+ * 「不知道这样的主机。」在 UTF-8 下变成一串 `\262\273\326\252...`——用户看到的报错
+ * 完全不可读，而 elaborate 的判断也失效。UTF-8 严格解码不会误判：GBK 的双字节首字节
+ * 都 ≥ 0x81，不可能拼出合法的 UTF-8 多字节序列。
+ */
+export function decodeLocaleText(bytes: Uint8Array): string {
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return decodeWindowsCodePage(bytes);
+	}
+}
+
+function decodeWindowsCodePage(bytes: Uint8Array): string {
+	for (const encoding of ["gbk", "big5"]) {
+		try {
+			return new TextDecoder(encoding).decode(bytes);
+		} catch {
+			// 该运行时没有这个解码器，试下一个。
+		}
+	}
+	return new TextDecoder("utf-8").decode(bytes);
+}

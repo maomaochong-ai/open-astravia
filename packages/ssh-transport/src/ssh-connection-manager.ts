@@ -23,6 +23,13 @@ export interface SshConnectionManagerOptions {
 	 * 要在 loopback 上先监听出一个端口才能写出地址。
 	 */
 	readonly resolveEnv?: (hostId: string) => Promise<Readonly<Record<string, string>> | undefined>;
+	/**
+	 * 每条命令 spawn 之前再取一份增量环境变量。
+	 *
+	 * askpass 的轮次标识要求「每次 ssh 启动时都不一样」，静态的 {@link resolveEnv} 给不了。
+	 * Windows 上尤其需要：askpass 入口中间隔着 `cmd.exe`，拿不到 ssh 的进程号。
+	 */
+	readonly resolveNextEnv?: (hostId: string) => Readonly<Record<string, string>> | undefined;
 	/** 远端 helper 的部署方式，透传给每条连接。不给就始终走 `ssh exec`。 */
 	readonly helper?: SshConnectionOptions["helper"];
 	/** 诊断钩子，透传给每条连接。见 {@link SshConnectionOptions.onTrace}。 */
@@ -70,6 +77,7 @@ export class SshConnectionManager {
 							? undefined
 							: buildControlPath(this.options.controlDirectory, hostId),
 					env: await this.options.resolveEnv?.(hostId),
+					nextEnv: this.options.resolveNextEnv ? () => this.options.resolveNextEnv?.(hostId) : undefined,
 					onTrace: this.options.onTrace,
 					helper: this.options.helper,
 				});
@@ -88,6 +96,16 @@ export class SshConnectionManager {
 			this.setStatus(hostId, "unverifiable");
 		}
 		return this.getStatus(hostId);
+	}
+
+	/**
+	 * 调用方已经用一次真实往返证明了可达性，直接记状态。
+	 *
+	 * 与 {@link probe} 的区别是不再额外发一条探测命令：Windows 上关掉了 ControlMaster，
+	 * 多一条命令就是多一次完整握手（密码认证还会二次弹口令）。
+	 */
+	markProbed(hostId: string, status: Extract<SshConnectionStatus, "connected" | "unverifiable">): void {
+		this.setStatus(hostId, status);
 	}
 
 	/** 主机配置变更或被删除时调用，丢弃缓存的连接与平台信息。 */

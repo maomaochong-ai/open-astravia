@@ -1,11 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import type {
-	SshChannelInvocation,
-	SshProcessChannel,
-	SshProcessInvocation,
-	SshProcessResult,
-	SshProcessRunner,
+import {
+	decodeLocaleText,
+	type SshChannelInvocation,
+	type SshProcessChannel,
+	type SshProcessInvocation,
+	type SshProcessResult,
+	type SshProcessRunner,
 } from "./process-runner.js";
 
 export interface NodeSshProcessRunnerOptions {
@@ -149,7 +150,7 @@ function runCommandProcess(
 			resolve({
 				exitCode,
 				stdout: Buffer.concat(stdoutChunks),
-				stderr: Buffer.concat(stderrChunks).toString("utf8"),
+				stderr: decodeLocaleText(Buffer.concat(stderrChunks)),
 				aborted,
 				timedOut,
 			});
@@ -195,7 +196,7 @@ function openCommandChannel(settings: CommandProcessSettings, invocation: SshCha
 		const finish = (exitCode: number | null): void => {
 			const tail = stderrFilter.flush();
 			if (tail !== null) keepTail(stderrChunks, tail, STREAMED_STDERR_TAIL_BYTES);
-			resolve({ exitCode, stderr: Buffer.concat(stderrChunks).toString("utf8") });
+			resolve({ exitCode, stderr: decodeLocaleText(Buffer.concat(stderrChunks)) });
 		};
 		// 启动失败（找不到 ssh）只有 error 没有 close。
 		child.once("error", () => finish(null));

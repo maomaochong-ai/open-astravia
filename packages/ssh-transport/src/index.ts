@@ -1,6 +1,7 @@
 export {
 	buildAskpassEnvironment,
 	classifySshPrompt,
+	describeAskpassSpawnFailure,
 	isRememberableSshPrompt,
 	type SshAskpassEnvironment,
 	type SshPromptKind,
@@ -35,6 +36,7 @@ export {
 	type NodeSshProcessRunnerOptions,
 } from "./node-process-runner.js";
 export {
+	decodeLocaleText,
 	isSshTransportFailureExitCode,
 	SSH_TRANSPORT_FAILURE_EXIT_CODE,
 	type SshChannelInvocation,

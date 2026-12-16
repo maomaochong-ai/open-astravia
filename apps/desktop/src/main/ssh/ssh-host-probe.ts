@@ -48,7 +48,10 @@ export async function probeSshHost(hostId: string, signal?: AbortSignal): Promis
 			{ signal, timeoutMs: 30_000 },
 		);
 		const output = new TextDecoder().decode(result.stdout);
-		await getSshConnectionManager().probe(hostId, signal);
+		// 连接状态由上面这次真实往返给出结论，不再调 manager.probe()：那个方法会再跑一次
+		// probePlatform，而 Windows 上关掉了 ControlMaster，等于为「测试连接」再握手一次。
+		// 密码认证的主机会因此二次弹出口令框，用户看到的是「连上了，但又被问了一遍」。
+		getSshConnectionManager().markProbed(hostId, "connected");
 		return {
 			ok: true,
 			os: platform.os,

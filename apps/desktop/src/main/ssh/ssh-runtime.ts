@@ -12,7 +12,7 @@ import {
 } from "@astravia/ssh-transport";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
-import { resolveAskpassEnvironment } from "./askpass-runtime.js";
+import { resolveAskpassEnvironment, resolveAskpassRound } from "./askpass-runtime.js";
 import { resolveSshHelperBinary } from "./helper-assets.js";
 import { broadcastSshHostStatus } from "./ssh-events.js";
 
@@ -63,16 +63,21 @@ export function getSshConnectionManager(): SshConnectionManager {
 		// 需要在每个调用点 await 的入口。
 		resolveHost: (hostId) => readConfigSync().sshHosts?.find((host) => host.id === hostId),
 		// 口令、私钥密码、2FA 和首次主机指纹确认都靠它接到界面上；缺了这套环境变量，
-		// 这些连接只会挂到超时。
-		resolveEnv: (hostId) =>
-			resolveAskpassEnvironment(
-				hostId,
-				(id) => readConfigSync().sshHosts?.find((host) => host.id === id)?.label ?? id,
-			),
+		// 这些连接只会挂到超时。密码主机没有它就完全连不上，所以那种主机在 askpass
+		// 起不来时直接失败并说清原因，而不是退化成「口令错」。
+		resolveEnv: async (hostId) => {
+			const host = readConfigSync().sshHosts?.find((candidate) => candidate.id === hostId);
+			return resolveAskpassEnvironment(hostId, (id) => host?.label ?? id, {
+				requiresPrompt: host?.authMethod === "password",
+			});
+		},
+		// 每条命令都要换一份轮次标识：askpass 靠它判断「同一轮认证里又被问了一次」。
+		// Windows 上 askpass 入口中间隔着 cmd.exe，拿不到 ssh 的进程号，只能由这里发放。
+		resolveNextEnv: (hostId) => resolveAskpassRound(hostId),
 		helper: {
 			resolveBinary: resolveSshHelperBinary,
 			// helper 起不来不影响使用，但要能查：否则「后台任务断线就没了」无从解释。
-			onDiagnostic: (message) => log.info(message),
+			onDiagnostic: (message: string) => log.info(message),
 		},
 		onTrace: ({ command, output }) => {
 			// 远端有输出却一条都解析不出：多半是远端的 stat 输出格式与预期不符。
