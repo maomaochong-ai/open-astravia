@@ -45,7 +45,17 @@ export default definePlugin({
 			},
 		});
 
-		ctx.media.registerProvider(createComfyUiProvider(ctx));
+		let providerRegistration: { dispose(): void } | undefined;
+		const syncProviderRegistration = (): void => {
+			if (store.isConfigured()) {
+				providerRegistration ??= ctx.media.registerProvider(createComfyUiProvider(ctx));
+			} else {
+				providerRegistration?.dispose();
+				providerRegistration = undefined;
+			}
+		};
+		store.subscribe(() => syncProviderRegistration());
+		void store.load().then(syncProviderRegistration);
 	},
 	deactivate() {
 		resetSettingsStore();

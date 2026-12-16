@@ -49,12 +49,18 @@ export class ProviderSettingsStore {
 	private settings: ProviderSettings = DEFAULT_PROVIDER_SETTINGS;
 	private loaded = false;
 	private loading: Promise<ProviderSettings> | null = null;
+	private configured = false;
 	private readonly listeners = new Set<(settings: ProviderSettings) => void>();
 
 	constructor(private readonly ports: ProviderSettingsPorts) {}
 
 	current(): ProviderSettings {
 		return this.settings;
+	}
+
+	/** 只有用户实际保存过配置，才把 ComfyUI 作为可用 Provider 暴露给宿主。 */
+	isConfigured(): boolean {
+		return this.configured;
 	}
 
 	subscribe(listener: (settings: ProviderSettings) => void): () => void {
@@ -71,6 +77,8 @@ export class ProviderSettingsStore {
 			.catch(() => null)
 			.then((raw) => {
 				this.loaded = true;
+				this.configured =
+					typeof raw === "object" && raw !== null && typeof (raw as { baseUrl?: unknown }).baseUrl === "string";
 				this.apply(normalizeProviderSettings(raw));
 				return this.settings;
 			})
@@ -81,6 +89,7 @@ export class ProviderSettingsStore {
 	}
 
 	async update(patch: Partial<ProviderSettings>): Promise<ProviderSettings> {
+		this.configured = true;
 		this.apply(normalizeProviderSettings({ ...this.settings, ...patch }));
 		this.loaded = true;
 		await this.ports.writeJson(SETTINGS_STORAGE_KEY, this.settings);

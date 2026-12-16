@@ -9,6 +9,7 @@ import { getDesktopCredentialVault } from "../credentials/desktop-credential-vau
 import { getAppLogger } from "../logger.js";
 import type { MediaArtifactStore } from "./media-artifact-store.js";
 import type { MediaProviderRegistry } from "./media-provider-registry.js";
+import { validateMediaServiceBaseUrl } from "./media-service-support.js";
 import {
 	type CustomImageFetch,
 	type CustomImageProviderConfig,
@@ -105,22 +106,9 @@ function parseEntry(value: unknown): CustomImageProviderEntry | undefined {
 }
 
 function normalizeBaseUrl(value: string): string {
-	let url: URL;
-	try {
-		url = new URL(value.trim());
-	} catch {
-		throw new CustomImageProviderError("invalid-base-url", "Base URL is not a valid URL");
-	}
-	if (url.protocol !== "https:" && url.protocol !== "http:") {
-		throw new CustomImageProviderError("invalid-base-url", "Base URL must start with http:// or https://");
-	}
-	if (url.username || url.password) {
-		throw new CustomImageProviderError("invalid-base-url", "Base URL must not embed credentials");
-	}
-	if (url.search || url.hash) {
-		throw new CustomImageProviderError("invalid-base-url", "Base URL must not contain a query or fragment");
-	}
-	return url.toString().replace(/\/+$/, "");
+	const checked = validateMediaServiceBaseUrl(value);
+	if (!checked.ok) throw new CustomImageProviderError("invalid-base-url", checked.message);
+	return checked.url;
 }
 
 export class CustomImageProviderManager {

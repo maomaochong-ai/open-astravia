@@ -19,6 +19,8 @@ import { RuntimeConfigurationSections } from "./RuntimeConfigurationSections";
 import type { RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { ImageGenerationSettingsSection } from "./ImageGenerationSettingsSection";
 import type { ImageGenerationSettingsModel } from "./useImageGenerationSettingsModel";
+import { VideoGenerationSettingsSection } from "./VideoGenerationSettingsSection";
+import type { VideoGenerationSettingsModel } from "./useVideoGenerationSettingsModel";
 import { SessionAssistanceModelRow } from "./SessionAssistanceModelRow";
 import type { SessionAssistanceSettingsModel } from "./useSessionAssistanceSettingsModel";
 import { useSettingsPageHeader } from "./useSettingsPageHeader";
@@ -26,6 +28,7 @@ import { useSettingsPageHeader } from "./useSettingsPageHeader";
 export interface AgentSettingsViewProps {
 	model: AgentSettingsModel;
 	imageGeneration: ImageGenerationSettingsModel;
+	videoGeneration: VideoGenerationSettingsModel;
 	runtimeConfiguration: RuntimeConfigurationModel;
 	sessionAssistance: SessionAssistanceSettingsModel;
 }
@@ -86,6 +89,7 @@ function CustomInstructionsDialog({ model }: { model: AgentSettingsModel }): JSX
 export function AgentSettingsView({
 	model,
 	imageGeneration,
+	videoGeneration,
 	runtimeConfiguration,
 	sessionAssistance,
 }: AgentSettingsViewProps): JSX.Element {
@@ -144,6 +148,7 @@ export function AgentSettingsView({
 			</SettingSection>
 
 			<ImageGenerationSettingsSection model={imageGeneration} />
+			<VideoGenerationSettingsSection model={videoGeneration} />
 
 			<div>
 				<SettingSection title={model.labels.sections.experimental} section={SETTINGS_SECTION["agent-experimental"]}>
