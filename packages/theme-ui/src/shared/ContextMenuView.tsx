@@ -69,7 +69,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 		if (node.kind === "submenu") {
 			return (
 				<DropdownMenuSub key={node.id}>
-					<DropdownMenuSubTrigger>
+					<DropdownMenuSubTrigger title={node.label}>
 						<NodeIcon iconClassName={node.iconClassName} />
 						<span className={LABEL_CLASS}>{node.label}</span>
 					</DropdownMenuSubTrigger>
@@ -83,7 +83,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 			<DropdownMenuItem
 				key={node.id}
 				disabled={node.disabled}
-				title={node.title}
+				title={node.title ?? node.label}
 				onSelect={node.onSelect}
 				className={node.danger ? "text-destructive" : undefined}
 			>
@@ -117,7 +117,7 @@ export function ContextMenuView({ items, onClose, x, y, className }: ContextMenu
 				align="start"
 				side="bottom"
 				sideOffset={0}
-				className={cn("w-[170px]", className)}
+				className={cn("w-auto min-w-[170px] max-w-[320px]", className)}
 				onCloseAutoFocus={(event) => event.preventDefault()}
 			>
 				{renderNodes(items)}

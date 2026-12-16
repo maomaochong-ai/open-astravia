@@ -35,6 +35,7 @@ export function SessionContextMenu({
 			: undefined,
 		onClose,
 	);
-	const items = move ? [move] : [];
+	// 模型产出的标签与「基于此会话创建自动化」必须和移动空间入口合并，不能互相覆盖。
+	const items = [...(model.extraItems ?? []), ...(move ? [move] : [])];
 	return createPortal(<SessionContextMenuView {...model} extraItems={items} x={x} y={y} />, document.body);
 }
