@@ -3,6 +3,7 @@ import {
 	type ContentBlock,
 	conversationItemRenderKey,
 	type ErrorBlock,
+	settlePendingToolCalls,
 } from "@shared/conversation";
 import type { ChatConversationItem, ConversationFeedState } from "@shared/store/atoms";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
@@ -155,9 +156,22 @@ function mergeDurableItem(
 function mergeAgentItem(current: AgentItem, durable: AgentItem, running: boolean): AgentItem {
 	const liveContentCount = current.blocks.filter((block) => block.type !== "error").length;
 	if (running || durable.blocks.length < liveContentCount) {
+		const terminal = !running && (current.endedAt !== undefined || current.phase !== "streaming");
+		const terminalStatus: "success" | "error" | "cancelled" | undefined = terminal
+			? current.phase === "aborted" ||
+				(current.phase !== "completed" && current.phase !== "failed" && durable.phase === "aborted")
+				? "cancelled"
+				: current.phase === "failed" || (current.phase !== "completed" && durable.phase === "failed")
+					? "error"
+					: "success"
+			: undefined;
+		const liveBlocks =
+			terminalStatus && current.blocks.some((block) => block.type === "tool_call" && block.status === "pending")
+				? settlePendingToolCalls(current, terminalStatus).blocks
+				: current.blocks;
 		return {
 			...current,
-			blocks: withDurableCompactionSummaries(current.blocks, durable.blocks),
+			blocks: withDurableCompactionSummaries(liveBlocks, durable.blocks),
 			entryId: durable.entryId ?? current.entryId,
 			usages: current.usages ?? durable.usages,
 			startedAt: current.startedAt ?? durable.startedAt,

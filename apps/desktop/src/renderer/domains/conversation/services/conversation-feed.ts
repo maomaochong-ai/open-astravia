@@ -4,7 +4,9 @@ import {
 	type ConversationUserMessageViewModel,
 	createConversationAgentMessage,
 	createConversationUserMessage,
+	readConversationWakeReason,
 	reduceConversationMessageEvent,
+	settlePendingToolCalls,
 } from "@shared/conversation";
 import type {
 	ChatConversationItem,
@@ -242,6 +244,8 @@ function applyRuntimeEvent(state: ConversationFeedState, event: SessionEvent): C
 		}
 		case "conversation.message.appended":
 			return event.message.role === "user" ? commitUserMessage(state, event) : state;
+		case "conversation.context.appended":
+			return recordWakeReason(state, event);
 		case "model.request.started": {
 			const resolved = resolveTurnAssistant(state, event.turnId, event.timestamp);
 			const item = resolved.items[resolved.index] as AgentItem;
@@ -268,6 +272,8 @@ function applyRuntimeEvent(state: ConversationFeedState, event: SessionEvent): C
 				} else {
 					return state;
 				}
+				const target = next.items[index] as AgentItem;
+				if (target.endedAt !== undefined || target.phase !== "streaming") return next;
 			}
 			const item = next.items[index] as AgentItem;
 			const args = (event.args as Record<string, unknown> | undefined) ?? {};
@@ -330,6 +336,7 @@ function applyAssistantEvent(state: ConversationFeedState, event: AssistantSessi
 	if (!turnId) return state;
 	const resolved = resolveTurnAssistant(state, turnId, event.timestamp);
 	const item = resolved.items[resolved.index] as AgentItem;
+	if (item.endedAt !== undefined || item.phase !== "streaming") return state;
 	const message = reduceConversationMessageEvent(
 		{ conversationId: FEED_CONVERSATION_ID, sequence: -1, message: item },
 		{
@@ -573,7 +580,32 @@ function awaitingRetryIndex(items: readonly ChatConversationItem[], failed: Agen
 	return findLastIndex(items, (item) => item.kind === "agent" && item.id === failed.id);
 }
 
-/** Settle only the assistant message owned by the terminal Turn. */
+function hasPendingToolCall(message: AgentItem): boolean {
+	return message.blocks.some((block) => block.type === "tool_call" && block.status === "pending");
+}
+
+/** Settle pending tools on a segment that already ended when a new steering segment began. */
+function settleFinishedSegment(
+	message: AgentItem,
+	status: "success" | "error" | "cancelled",
+	timestamp: number,
+): AgentItem {
+	const blocks = hasPendingToolCall(message) ? settlePendingToolCalls(message, status).blocks : message.blocks;
+	if (message.endedAt !== undefined) {
+		return blocks === message.blocks ? message : { ...message, blocks };
+	}
+	return {
+		...message,
+		blocks,
+		phase: status === "cancelled" ? "aborted" : status === "error" ? "failed" : "completed",
+		endedAt: timestamp,
+		...(message.startedAt === undefined
+			? {}
+			: { durationSeconds: Math.max(0, timestamp - message.startedAt) / 1_000 }),
+	};
+}
+
+/** Settle every assistant segment owned by the terminal Turn. */
 function finishTurn(
 	state: ConversationFeedState,
 	event: Extract<
@@ -582,39 +614,61 @@ function finishTurn(
 	>,
 ): ConversationFeedState {
 	const activeTurnId = state.activeTurnId === event.turnId ? null : state.activeTurnId;
-	const index = findLastIndex(state.items, (item) => item.kind === "agent" && item.turnId === event.turnId);
-	const item = state.items[index];
-	if (item?.kind !== "agent") return activeTurnId === state.activeTurnId ? state : { ...state, activeTurnId };
+	const indexes: number[] = [];
+	for (let index = 0; index < state.items.length; index++) {
+		const candidate = state.items[index];
+		if (candidate?.kind === "agent" && candidate.turnId === event.turnId) indexes.push(index);
+	}
+	const index = indexes.at(-1);
+	const item = index === undefined ? undefined : state.items[index];
+	if (index === undefined || item?.kind !== "agent") {
+		return activeTurnId === state.activeTurnId ? state : { ...state, activeTurnId };
+	}
 	// A repeated or late terminal fact for a Turn that is already settled changes nothing.
 	if (state.activeTurnId !== event.turnId && item.endedAt !== undefined) return state;
-	let settled: AgentItem;
-	if (event.type === "conversation.turn.cancelled") {
-		settled = abortConversationAgentMessage(item, event.timestamp);
-	} else {
-		// 一次成功结束的回合里残留的「已重试 N 次」错误卡是中间状态：后来那一试成功了，
-		// 就不该把这张卡留在对话上（上游 0.6.44 的同一口径）。真正失败的回合走
-		// turn.failed，错误卡照原样保留。
-		const blocks =
-			event.type === "conversation.turn.completed"
-				? item.blocks.filter(
-						(block) => block.type !== "error" || block.attempts === undefined || block.turnId !== event.turnId,
-					)
-				: item.blocks;
-		const failed = event.type === "conversation.turn.failed" || blocks.some((block) => block.type === "error");
-		settled = {
-			...item,
-			blocks,
-			phase: failed ? "failed" : "completed",
-			endedAt: event.timestamp,
-			...(item.startedAt === undefined
-				? {}
-				: { durationSeconds: Math.max(0, event.timestamp - item.startedAt) / 1_000 }),
-		};
+	let nextItems = state.items;
+	let awaitingRetry = state.awaitingRetry;
+	for (const segmentIndex of indexes) {
+		const segment = nextItems[segmentIndex] as AgentItem;
+		const isLast = segmentIndex === index;
+		let settled: AgentItem;
+		if (event.type === "conversation.turn.cancelled") {
+			settled = isLast
+				? abortConversationAgentMessage(segment, event.timestamp)
+				: settleFinishedSegment(segment, "cancelled", event.timestamp);
+		} else {
+			const sourceBlocks =
+				isLast && event.type === "conversation.turn.completed"
+					? segment.blocks.filter(
+							(block) => block.type !== "error" || block.attempts === undefined || block.turnId !== event.turnId,
+						)
+					: segment.blocks;
+			const failed =
+				event.type === "conversation.turn.failed" || sourceBlocks.some((block) => block.type === "error");
+			const status = failed ? "error" : "success";
+			const blocks = sourceBlocks.some((block) => block.type === "tool_call" && block.status === "pending")
+				? settlePendingToolCalls({ ...segment, blocks: sourceBlocks }, status).blocks
+				: sourceBlocks;
+			if (!isLast && segment.endedAt !== undefined) {
+				settled = blocks === segment.blocks ? segment : { ...segment, blocks };
+			} else {
+				settled = {
+					...segment,
+					blocks,
+					phase: failed ? "failed" : "completed",
+					endedAt: event.timestamp,
+					...(segment.startedAt === undefined
+						? {}
+						: { durationSeconds: Math.max(0, event.timestamp - segment.startedAt) / 1_000 }),
+				};
+			}
+		}
+		if (segment.id === awaitingRetry?.id) awaitingRetry = null;
+		if (settled !== segment) nextItems = replaceAt(nextItems, segmentIndex, settled);
 	}
 	// 正在等待自动重试的那一行被终态事件收尾了（另一个实例取消了这一轮就会这样），等待也随之结束；
 	// 否则历史合并会一直跳过它，界面停在一条再也不会更新的回复上。
-	const awaitingRetry = item.id === state.awaitingRetry?.id ? null : state.awaitingRetry;
-	return { ...state, items: replaceAt(state.items, index, settled), activeTurnId, awaitingRetry };
+	return { ...state, items: nextItems, activeTurnId, awaitingRetry };
 }
 
 function finishSegment(message: AgentItem, endedAt: number): AgentItem {
@@ -655,6 +709,21 @@ function resolveTurnAssistant(
 		startedAt: timestamp,
 	});
 	return { state, items: [...items, created], index: items.length };
+}
+
+/**
+ * Context committed before a reply produced anything is what started its Turn. Context the
+ * running reply takes in between tool calls changes nothing on screen.
+ */
+function recordWakeReason(
+	state: ConversationFeedState,
+	event: Extract<SessionEvent, { readonly type: "conversation.context.appended" }>,
+): ConversationFeedState {
+	const resolved = resolveTurnAssistant(state, event.turnId, event.timestamp);
+	const item = resolved.items[resolved.index] as AgentItem;
+	if (item.blocks.length > 0 || item.text) return state;
+	const wakeReasons = [...(item.wakeReasons ?? []), readConversationWakeReason(event.contextType, event.text)];
+	return withItems(resolved.state, replaceAt(resolved.items, resolved.index, { ...item, wakeReasons }));
 }
 
 /** Segment numbering matches history projection: one segment per user message in the Turn. */

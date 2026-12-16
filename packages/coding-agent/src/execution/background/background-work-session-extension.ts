@@ -5,6 +5,7 @@ import {
 } from "@astravia/runtime-core/session-extensions";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
+	CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ,
 	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,
 	CODING_AGENT_BACKGROUND_TASKS_OBSERVATION,
 	CODING_AGENT_BACKGROUND_TASKS_READ,
@@ -73,6 +74,11 @@ export function createCodingAgentBackgroundWorkSessionExtension(): SessionExtens
 						kind: "endpoint",
 						token: CODING_AGENT_BACKGROUND_TASK_KILL,
 						handle: ({ taskId }) => requireRuntime(runtime).killTask(taskId),
+					},
+					{
+						kind: "endpoint",
+						token: CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ,
+						handle: ({ taskId }) => requireRuntime(runtime).readTaskOutput?.(taskId) ?? "",
 					},
 					{
 						kind: "endpoint",

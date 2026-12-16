@@ -134,6 +134,18 @@ describe("RuntimeHostSessionEventRelay", () => {
 			}) as SessionEvent;
 
 		stream.emit(turnEvent("conversation.turn.started"));
+		stream.emit({
+			schemaVersion: 1,
+			channel: "runtime",
+			sessionId: "session-1",
+			eventId: "context-event",
+			timestamp: 100,
+			source: "runtime-core",
+			type: "conversation.context.appended",
+			turnId: "turn-1",
+			contextType: "task-notification",
+			text: "<task-notification>done</task-notification>",
+		});
 		stream.emit(lifecycleSessionEvent("session-1", "agent_start", 100));
 		stream.emit(
 			mapRuntimeSessionObservationEvent("session-1", {
@@ -166,6 +178,10 @@ describe("RuntimeHostSessionEventRelay", () => {
 			"tool.start",
 			"tool.end",
 		]);
+		// The context that woke the agent is part of the reply a reattaching feed rebuilds.
+		const turnReplay: SessionEvent[] = [];
+		relay.subscribe("session-key", handle, (event) => turnReplay.push(event), { replay: "turn" })();
+		expect(turnReplay.filter((event) => event.type === "conversation.context.appended")).toHaveLength(1);
 		unsubscribe();
 
 		stream.emit(turnEvent("conversation.turn.completed"));

@@ -14,6 +14,7 @@ export interface CodingAgentBackgroundWorkRuntime {
 	clearFinishedSubagents(): number;
 	killTask(taskId: string): boolean;
 	readTasks(): readonly BackgroundCommandSnapshot[];
+	readTaskOutput?(taskId: string): string;
 	readSubagents(): readonly CodingAgentSubagentSnapshot[];
 	interruptSubagent(target: string): CodingAgentSubagentSnapshot | undefined;
 	/** Unconditional stop: every live subagent and every running background command. */
@@ -45,6 +46,10 @@ export class CodingAgentBackgroundWorkController implements CodingAgentBackgroun
 
 	readTasks(): readonly BackgroundCommandSnapshot[] {
 		return this.backgroundService.list().map((task) => ({ ...task }));
+	}
+
+	readTaskOutput(taskId: string): string {
+		return this.backgroundService.readOutput(taskId, { fromStart: true, advanceCursor: false });
 	}
 
 	readSubagents(): readonly CodingAgentSubagentSnapshot[] {

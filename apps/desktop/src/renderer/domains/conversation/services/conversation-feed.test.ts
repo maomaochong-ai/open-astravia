@@ -844,6 +844,140 @@ describe("conversation feed", () => {
 		expect(state.items[3]).toMatchObject({ endedAt: 30 });
 	});
 
+	it("cancels pending tools from every segment when a steered Turn stops", () => {
+		const state = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				userAppended("t1", "u2", "wait", 20),
+				toolCallStart("t1", 1, "bash-2", 21),
+				toolStart("bash-2", 22),
+				turnEnded("conversation.turn.cancelled", "t1", 30),
+			),
+		);
+
+		const agents = state.items.filter((item) => item.kind === "agent");
+		expect(agents).toHaveLength(2);
+		for (const agent of agents) {
+			const tools = agent.kind === "agent" ? agent.blocks.filter((block) => block.type === "tool_call") : [];
+			expect(tools).not.toHaveLength(0);
+			for (const tool of tools) expect(tool).toMatchObject({ status: "cancelled", currentPhase: undefined });
+		}
+		expect(agents[0]).toMatchObject({ endedAt: 20 });
+		expect(agents[1]).toMatchObject({ phase: "aborted", endedAt: 30 });
+	});
+
+	it("settles pending tools when a Turn completes or fails without a tool.end", () => {
+		const completed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				turnEnded("conversation.turn.completed", "t1", 30),
+			),
+		);
+		const failed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				{
+					...base(30),
+					channel: "runtime",
+					source: "runtime-core",
+					type: "conversation.turn.failed",
+					turnId: "t1",
+				} as SessionEvent,
+			),
+		);
+
+		expect(visible(completed.items)).toContainEqual(
+			expect.objectContaining({ blocks: expect.arrayContaining(["tool_call:bash-1:success"]) }),
+		);
+		expect(completed.items.find((item) => item.kind === "agent")).toMatchObject({
+			phase: "completed",
+			endedAt: 30,
+		});
+		expect(visible(failed.items)).toContainEqual(
+			expect.objectContaining({ blocks: expect.arrayContaining(["tool_call:bash-1:error"]) }),
+		);
+		expect(failed.items.find((item) => item.kind === "agent")).toMatchObject({
+			phase: "failed",
+			endedAt: 30,
+		});
+	});
+
+	it("ignores late tool and assistant events after a Turn already ended", () => {
+		const completed = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				toolCallStart("t1", 0, "bash-1", 12),
+				toolStart("bash-1", 13),
+				turnEnded("conversation.turn.completed", "t1", 30),
+			),
+		);
+		const lateTool = { ...toolStart("bash-2", 31), toolCallId: "bash-2" } as SessionEvent;
+		const late = reduce(completed, events(lateTool, textDelta("t1", 0, "late", 32)));
+
+		const agent = late.items.find((item) => item.kind === "agent");
+		expect(agent).toMatchObject({ phase: "completed", endedAt: 30, text: "" });
+		expect(
+			agent?.kind === "agent"
+				? agent.blocks.flatMap((block) => (block.type === "tool_call" ? [block.toolCallId] : []))
+				: [],
+		).toEqual(["bash-1"]);
+	});
+
+	it("settles a terminal live tool when a shorter durable snapshot merges", () => {
+		const live = reduce(
+			freshFeed(),
+			events(
+				turnStarted("t1", 10),
+				userAppended("t1", "u1", "go", 11),
+				textDelta("t1", 0, "partial", 12),
+				toolCallStart("t1", 0, "bash-1", 13),
+				toolStart("bash-1", 14),
+			),
+		);
+		const terminalLive: ConversationFeedState = {
+			...live,
+			activeTurnId: null,
+			items: live.items.map((item) =>
+				item.kind === "agent" ? { ...item, phase: "completed" as const, endedAt: 20 } : item,
+			),
+		};
+		const durable = fullHistoryToChat([
+			{
+				type: "message",
+				entryId: "e1",
+				messageId: "u1",
+				turnId: "t1",
+				message: { role: "user", content: "go", timestamp: 11 },
+			},
+			{ type: "message", entryId: "e2", turnId: "t1", message: assistant([{ type: "text", text: "done" }], "stop") },
+		] as HistoryEntry[]);
+		const merged = reduce(terminalLive, { type: "history.loaded", items: durable, revision: 1 });
+
+		const agent = merged.items.find(
+			(item) => item.kind === "agent" && item.blocks.some((block) => block.type === "tool_call"),
+		);
+		expect(
+			agent?.kind === "agent" ? agent.blocks.find((block) => block.type === "tool_call") : undefined,
+		).toMatchObject({
+			status: "success",
+			currentPhase: undefined,
+		});
+	});
+
 	it("takes the model a Turn actually used from history and otherwise keeps the one selected at send", () => {
 		const sent = reduce(
 			freshFeed(),

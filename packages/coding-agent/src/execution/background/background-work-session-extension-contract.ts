@@ -29,6 +29,11 @@ export const CODING_AGENT_BACKGROUND_TASK_KILL = defineSessionExtensionEndpoint<
 	"tasks.kill",
 );
 
+export const CODING_AGENT_BACKGROUND_TASK_OUTPUT_READ = defineSessionExtensionEndpoint<
+	{ readonly taskId: string },
+	string
+>(CODING_AGENT_BACKGROUND_WORK_EXTENSION_ID, "tasks.read-output");
+
 export const CODING_AGENT_SUBAGENTS_READ = defineSessionExtensionEndpoint<void, readonly CodingAgentSubagentSnapshot[]>(
 	CODING_AGENT_BACKGROUND_WORK_EXTENSION_ID,
 	"subagents.read",
