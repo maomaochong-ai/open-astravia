@@ -64,7 +64,7 @@ export function StageDialogContent({
 	return (
 		<Dialog.Portal>
 			<Dialog.Overlay
-				data-slot="dialog-overlay"
+				data-slot="stage-dialog-overlay"
 				className="no-drag fixed inset-0 z-50 bg-background/80 backdrop-blur-md"
 			/>
 			<Dialog.Content

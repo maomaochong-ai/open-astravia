@@ -1,9 +1,9 @@
 import type { JSX, ReactNode } from "react";
 import { Button } from "@astravia-org/ui/button";
 import { Dialog, DialogContent } from "@astravia-org/ui/dialog";
-import { Drawer, DrawerContent } from "@astravia-org/ui/drawer";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
+import { ActionApprovalStage } from "./ActionApprovalStage";
 
 export interface BatchTasksApprovalFrameViewLabels {
 	readonly reject: string;
@@ -13,7 +13,7 @@ export interface BatchTasksApprovalFrameViewLabels {
 }
 
 export interface BatchTasksApprovalFrameViewProps {
-	readonly presentation: "dialog" | "drawer";
+	readonly presentation: "dialog" | "drawer" | "stage";
 	readonly title: string;
 	readonly summary: string;
 	readonly icon: string;
@@ -109,20 +109,27 @@ export function BatchTasksApprovalFrameView({
 		</>
 	);
 
-	if (presentation === "drawer") {
+	if (presentation !== "dialog") {
 		return (
-			<Drawer open direction="right" dismissible={false}>
-				<DrawerContent
-					className={cn(
-						"w-[min(560px,calc(100vw-2rem))] overflow-visible sm:max-w-[560px]",
-						className,
-						classNames?.content,
-					)}
-				>
-					<ThemeSurface slot="root.approval.batchTasks.panel" />
-					<div className="relative z-10 min-h-0 flex-1 overflow-y-auto rounded-[inherit]">{content}</div>
-				</DrawerContent>
-			</Drawer>
+			<ActionApprovalStage
+				title={title}
+				summary={summary}
+				icon={icon}
+				badge={badge}
+				destructive={destructive}
+				surfaceSlot="root.approval.batchTasks.panel"
+				labels={labels}
+				responding={responding}
+				countdown={countdown}
+				canConfirm={canApprove}
+				error={error}
+				onReject={onReject}
+				onConfirm={onApprove}
+				className={cn(className, classNames?.content)}
+				bodyClassName={cn("space-y-3", classNames?.body)}
+			>
+				{children}
+			</ActionApprovalStage>
 		);
 	}
 

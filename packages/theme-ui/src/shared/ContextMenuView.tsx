@@ -40,7 +40,7 @@ export interface ContextMenuViewProps {
 	className?: string;
 }
 
-const LABEL_CLASS = "flex-1 truncate text-[12px] font-medium";
+const LABEL_CLASS = "min-w-0 flex-1 truncate";
 
 function NodeIcon({
 	iconClassName,
@@ -69,7 +69,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 		if (node.kind === "submenu") {
 			return (
 				<DropdownMenuSub key={node.id}>
-					<DropdownMenuSubTrigger className="px-2 py-[5px]">
+					<DropdownMenuSubTrigger>
 						<NodeIcon iconClassName={node.iconClassName} />
 						<span className={LABEL_CLASS}>{node.label}</span>
 					</DropdownMenuSubTrigger>
@@ -85,7 +85,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 				disabled={node.disabled}
 				title={node.title}
 				onSelect={node.onSelect}
-				className={cn("px-2 py-[5px]", node.danger && "text-destructive")}
+				className={node.danger ? "text-destructive" : undefined}
 			>
 				<NodeIcon iconClassName={node.iconClassName} dotColor={node.dotColor} />
 				<span className={LABEL_CLASS}>{node.label}</span>

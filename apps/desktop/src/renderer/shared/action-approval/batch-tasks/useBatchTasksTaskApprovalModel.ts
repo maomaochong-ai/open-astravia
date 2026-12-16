@@ -173,11 +173,19 @@ export function useBatchTasksTaskApprovalModel(): BatchTasksTaskApprovalModel | 
 	const task = input ? project?.tasks.find((item) => item.id === input.taskId) : undefined;
 	const detail = input ? getTaskOperationDetail(input.operation, t) : undefined;
 	const isEditable = input?.operation === "resume-with-text";
-	const [resumeText, setResumeText] = useState(input?.text?.trim() || t("batchTasksApproval.resumeDefaultText"));
+	const approvalId = approval?.request.approvalId ?? null;
+	const [draft, setDraft] = useState<{ approvalId: string; text: string } | null>(null);
+	const resumeText =
+		approvalId && draft?.approvalId === approvalId
+			? draft.text
+			: input?.text?.trim() || t("batchTasksApproval.resumeDefaultText");
 
 	if (!approval) return null;
 
 	const { request, responding, error, approve, reject } = approval;
+	const setResumeText = (value: string): void => {
+		setDraft({ approvalId: request.approvalId, text: value });
+	};
 	const approveInput = (): void => {
 		if (!input || !isEditable) {
 			approve();

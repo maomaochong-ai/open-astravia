@@ -21,6 +21,32 @@ export interface ActiveActionApproval {
 	reject: () => void;
 }
 
+const APPEARANCE_THEME_STAGE_PRESENTATION = "appearance.theme-change";
+
+function isAppearanceThemeSetRequest(request: DesktopActionApprovalRequest): boolean {
+	if (request.actionId !== "appearance.theme") return false;
+	if (typeof request.input !== "object" || request.input === null || Array.isArray(request.input)) return false;
+	return (request.input as Record<string, unknown>).type === "set";
+}
+
+export function resolveActionApprovalTargetPresentation(
+	request: DesktopActionApprovalRequest | null,
+	presenterCounts: Record<string, number>,
+): string | null {
+	if (!request) return null;
+	const requestedPresentation = request.approvalPresentation || GENERIC_ACTION_APPROVAL_PRESENTATION;
+	// appearance.theme (type=set) 无论调用方传 theme-change / picker / generic，统一由舞台接管。
+	const normalizedPresentation =
+		requestedPresentation === "appearance.picker" ||
+		(requestedPresentation === GENERIC_ACTION_APPROVAL_PRESENTATION && isAppearanceThemeSetRequest(request))
+			? APPEARANCE_THEME_STAGE_PRESENTATION
+			: requestedPresentation;
+	return normalizedPresentation !== GENERIC_ACTION_APPROVAL_PRESENTATION &&
+		(presenterCounts[normalizedPresentation] ?? 0) > 0
+		? normalizedPresentation
+		: GENERIC_ACTION_APPROVAL_PRESENTATION;
+}
+
 export function useActionApproval(presentation: string): ActiveActionApproval | null {
 	const { t } = useTranslation("common");
 	const state = useAtomValue(actionApprovalStateAtom);
@@ -37,12 +63,7 @@ export function useActionApproval(presentation: string): ActiveActionApproval | 
 	}, [presentation, registerPresenter]);
 
 	const request = state.active;
-	const requestedPresentation = request?.approvalPresentation ?? GENERIC_ACTION_APPROVAL_PRESENTATION;
-	const targetPresentation =
-		requestedPresentation !== GENERIC_ACTION_APPROVAL_PRESENTATION &&
-		(state.presenterCounts[requestedPresentation] ?? 0) > 0
-			? requestedPresentation
-			: GENERIC_ACTION_APPROVAL_PRESENTATION;
+	const targetPresentation = resolveActionApprovalTargetPresentation(request, state.presenterCounts);
 	const visibleRequest = request && targetPresentation === presentation ? request : undefined;
 	const countdown = useApprovalCountdown(visibleRequest?.expiresAt);
 

@@ -1,23 +1,49 @@
-import type { ComponentType, JSX, ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
+import { ActionApprovalStage, type ActionApprovalStageLabels } from "./ActionApprovalStage";
 
 export interface ThemeChangeApprovalViewProps {
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	readonly Drawer: ComponentType<any>;
-	readonly drawerProps: object;
+	readonly title: string;
+	readonly summary: string;
+	readonly labels: ActionApprovalStageLabels;
+	readonly responding: boolean;
+	readonly countdown: string;
+	readonly canConfirm: boolean;
+	readonly error: string | null;
+	readonly onConfirm: () => void;
+	readonly onReject: () => void;
 	readonly hasInput: boolean;
 	readonly picker: ReactNode;
 	readonly rawInput: unknown;
 }
 
 export function ThemeChangeApprovalView({
-	Drawer,
-	drawerProps,
+	title,
+	summary,
+	labels,
+	responding,
+	countdown,
+	canConfirm,
+	error,
+	onConfirm,
+	onReject,
 	hasInput,
 	picker,
 	rawInput,
 }: ThemeChangeApprovalViewProps): JSX.Element {
 	return (
-		<Drawer {...drawerProps}>
+		<ActionApprovalStage
+			title={title}
+			summary={summary}
+			icon="icon-[solar--palette-linear]"
+			surfaceSlot="root.approval.appearance.panel"
+			labels={labels}
+			responding={responding}
+			countdown={countdown}
+			canConfirm={canConfirm}
+			error={error}
+			onConfirm={onConfirm}
+			onReject={onReject}
+		>
 			{hasInput ? (
 				picker
 			) : (
@@ -25,6 +51,6 @@ export function ThemeChangeApprovalView({
 					{JSON.stringify(rawInput, null, 2)}
 				</pre>
 			)}
-		</Drawer>
+		</ActionApprovalStage>
 	);
 }

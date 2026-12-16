@@ -1,8 +1,8 @@
+import { useColorThemes } from "@shared/hooks/useColorThemes";
 import { STOAT_CURSOR_PREVIEW_URL, type CursorStyle } from "@shared/theme/cursor";
-import { THEMES } from "@shared/theme/themes";
+import { previewPalette } from "@shared/theme/themes";
 import { AppearanceActionPickerView } from "@astravia-org/theme-ui/action-approval/AppearanceActionPickerView";
 import type { AppearanceCursorOption, AppearanceModeOption, AppearanceThemeMode, AppearanceThemePreview } from "@astravia-org/theme-ui/action-approval";
-import { colorThemeLabelKey } from "@shared/theme/color-theme-label-keys";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -22,6 +22,7 @@ export function AppearanceActionPicker({
 	onCursorStyleChange: (style: CursorStyle) => void;
 }): JSX.Element {
 	const { t } = useTranslation("settings");
+	const colorThemes = useColorThemes();
 
 	const modes = useMemo<AppearanceModeOption[]>(
 		() => [
@@ -52,27 +53,27 @@ export function AppearanceActionPicker({
 
 	const themes = useMemo<AppearanceThemePreview[]>(
 		() =>
-			THEMES.map((theme) => {
-				const labelKey = colorThemeLabelKey(theme.id);
+			colorThemes.map((theme) => {
+				const palette = previewPalette(theme);
 				return {
 					id: theme.id,
-					label: labelKey ? t(labelKey) : theme.label,
+					label: theme.label,
 					dark: {
-						primary: theme.dark.primary,
-						accent: theme.dark.accent,
-						ring: theme.dark.ring,
-						chart1: theme.dark.chart1,
-						chart2: theme.dark.chart2,
-						background: theme.dark.background,
-						card: theme.dark.card,
-						border: theme.dark.border,
-						destructive: theme.dark.destructive,
-						foreground: theme.dark.foreground,
-						mutedForeground: theme.dark.mutedForeground,
+						primary: palette.primary,
+						accent: palette.accent,
+						ring: palette.ring,
+						chart1: palette.chart1,
+						chart2: palette.chart2,
+						background: palette.background,
+						card: palette.card,
+						border: palette.border,
+						destructive: palette.destructive,
+						foreground: palette.foreground,
+						mutedForeground: palette.mutedForeground,
 					},
 				};
 			}),
-		[t],
+		[colorThemes],
 	);
 
 	const labels = useMemo(

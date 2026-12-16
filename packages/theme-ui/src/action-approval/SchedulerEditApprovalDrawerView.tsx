@@ -1,8 +1,6 @@
-import type { JSX, ReactNode } from "react";
-import { Button } from "@astravia-org/ui/button";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@astravia-org/ui/drawer";
 import { cn } from "@astravia-org/ui/utils";
-import { ThemeSurface } from "../appearance/ThemeSurface";
+import type { JSX, ReactNode } from "react";
+import { ActionApprovalStage } from "./ActionApprovalStage";
 
 export interface SchedulerEditApprovalDrawerViewLabels {
 	readonly reject: string;
@@ -53,54 +51,44 @@ export function SchedulerEditApprovalDrawerView({
 	className,
 	classNames,
 }: SchedulerEditApprovalDrawerViewProps): JSX.Element {
+	const showConfirm = !loadingMessage && !loadError && Boolean(onSubmit);
+
 	return (
-		<Drawer open direction="right" dismissible={false}>
-			<DrawerContent
-				className={cn(
-					"w-[min(520px,calc(100vw-2rem))] overflow-visible sm:max-w-[520px]",
-					className,
-					classNames?.content,
-				)}
-			>
-				<ThemeSurface slot="root.approval.schedulerEdit.panel" />
-				<div className="relative z-10 flex min-h-0 flex-1 flex-col">
-					<DrawerHeader className={cn("border-b border-border/60", classNames?.header)}>
-						<DrawerTitle>{title}</DrawerTitle>
-						<DrawerDescription>{description}</DrawerDescription>
-					</DrawerHeader>
-					<div className={cn("min-h-0 flex-1 overflow-y-auto p-4", classNames?.body)}>
-						{loadingMessage && (
-							<div className="py-10 text-center text-[12px] text-muted-foreground">{loadingMessage}</div>
-						)}
-						{!loadingMessage && loadError && (
-							<div className="py-10 text-center text-[12px] text-destructive">{loadError}</div>
-						)}
-						{!loadingMessage && !loadError && fields && (
-							<>
-								{taskId && (
-									<div className="mb-4 rounded-lg border border-border/50 bg-card/40 p-3">
-										<div className="text-[11px] text-muted-foreground">{labels.taskId}</div>
-										<div className="mt-1 break-all font-mono text-[11px] text-foreground">{taskId}</div>
-									</div>
-								)}
-								{fields}
-								<div className="mt-4 text-[11px] text-muted-foreground">{labels.permission}</div>
-								{error && <div className="mt-2 text-[11px] text-destructive">{error}</div>}
-							</>
-						)}
-					</div>
-					<DrawerFooter className={cn("border-t border-border/60", classNames?.footer)}>
-						<Button variant="outline" size="sm" disabled={responding} onClick={onReject}>
-							{labels.reject} ({countdown})
-						</Button>
-						{canSubmit && (
-							<Button size="sm" disabled={responding} onClick={onSubmit}>
-								{responding ? labels.submitting : labels.submit}
-							</Button>
-						)}
-					</DrawerFooter>
-				</div>
-			</DrawerContent>
-		</Drawer>
+		<ActionApprovalStage
+			title={title}
+			summary={description}
+			icon="icon-[solar--clock-circle-linear]"
+			surfaceSlot="root.approval.schedulerEdit.panel"
+			labels={{
+				confirm: labels.submit,
+				reject: labels.reject,
+				responding: labels.submitting,
+				permission: labels.permission,
+			}}
+			responding={responding}
+			countdown={countdown}
+			canConfirm={canSubmit}
+			error={error}
+			onReject={onReject}
+			onConfirm={showConfirm ? onSubmit : undefined}
+			className={cn(className, classNames?.content)}
+			bodyClassName={classNames?.body}
+		>
+			{loadingMessage ? (
+				<div className="py-10 text-center text-[12px] text-muted-foreground">{loadingMessage}</div>
+			) : loadError ? (
+				<div className="py-10 text-center text-[12px] text-destructive">{loadError}</div>
+			) : fields ? (
+				<>
+					{taskId ? (
+						<div className="mb-4 rounded-lg border border-border/50 bg-card/40 p-3">
+							<div className="text-[11px] text-muted-foreground">{labels.taskId}</div>
+							<div className="mt-1 break-all font-mono text-[11px] text-foreground">{taskId}</div>
+						</div>
+					) : null}
+					{fields}
+				</>
+			) : null}
+		</ActionApprovalStage>
 	);
 }

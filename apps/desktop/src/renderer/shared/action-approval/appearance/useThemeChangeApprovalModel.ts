@@ -1,3 +1,4 @@
+import type { ThemeChangeApprovalViewProps } from "@astravia-org/theme-ui/action-approval";
 import type { DesktopActionApprovalRequest } from "@preload/api.js";
 import type { CursorStyle, ThemeMode } from "@shared/store/atoms";
 import { cursorStyleAtom, themeModeAtom, themeNameAtom } from "@shared/store/atoms";
@@ -6,7 +7,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatApprovalWhyConfirm } from "../approvalCopy";
 import { useActionApproval } from "../useActionApproval";
-import type { AppearanceApprovalDrawerViewProps } from "./AppearanceApprovalDrawerView";
 
 function isThemeSetInput(input: DesktopActionApprovalRequest["input"]): input is {
 	type: "set";
@@ -27,13 +27,10 @@ function isThemeSetInput(input: DesktopActionApprovalRequest["input"]): input is
 
 export interface ThemeChangeApprovalModel {
 	readonly approvalId: string;
-	readonly drawer: Omit<AppearanceApprovalDrawerViewProps, "children">;
-	readonly hasInput: boolean;
+	readonly stage: Omit<ThemeChangeApprovalViewProps, "picker">;
 	readonly mode: ThemeMode;
 	readonly themeId: string;
 	readonly cursorStyle: CursorStyle;
-	readonly rawInput: unknown;
-	readonly approvalUi: string | undefined;
 	readonly onModeChange: (mode: ThemeMode) => void;
 	readonly onThemeChange: (themeId: string) => void;
 	readonly onCursorStyleChange: (cursorStyle: CursorStyle) => void;
@@ -46,21 +43,55 @@ export function useThemeChangeApprovalModel(): ThemeChangeApprovalModel | null {
 	const currentThemeId = useAtomValue(themeNameAtom);
 	const currentCursorStyle = useAtomValue(cursorStyleAtom);
 	const input = approval && isThemeSetInput(approval.request.input) ? approval.request.input : null;
-	const [mode, setMode] = useState<ThemeMode>(input?.mode ?? currentMode);
-	const [themeId, setThemeId] = useState(input?.themeId ?? currentThemeId);
-	const [cursorStyle, setCursorStyle] = useState<CursorStyle>(input?.cursorStyle ?? currentCursorStyle);
+	const approvalId = approval?.request.approvalId ?? null;
+	const [draft, setDraft] = useState<{
+		approvalId: string;
+		mode?: ThemeMode;
+		themeId?: string;
+		cursorStyle?: CursorStyle;
+	} | null>(null);
+	const activeDraft = approvalId && draft?.approvalId === approvalId ? draft : null;
+	const mode = activeDraft?.mode ?? input?.mode ?? currentMode;
+	const themeId = activeDraft?.themeId ?? input?.themeId ?? currentThemeId;
+	const cursorStyle = activeDraft?.cursorStyle ?? input?.cursorStyle ?? currentCursorStyle;
 
 	if (!approval) return null;
 
 	const { request, responding, error, approve, reject } = approval;
+	const isPicker = request.approvalPresentation === "appearance.picker";
+	const onModeChange = (nextMode: ThemeMode): void => {
+		setDraft((prev) => ({
+			approvalId: request.approvalId,
+			mode: nextMode,
+			themeId: prev?.approvalId === request.approvalId ? prev.themeId : undefined,
+			cursorStyle: prev?.approvalId === request.approvalId ? prev.cursorStyle : undefined,
+		}));
+	};
+	const onThemeChange = (nextThemeId: string): void => {
+		setDraft((prev) => ({
+			approvalId: request.approvalId,
+			mode: prev?.approvalId === request.approvalId ? prev.mode : undefined,
+			themeId: nextThemeId,
+			cursorStyle: prev?.approvalId === request.approvalId ? prev.cursorStyle : undefined,
+		}));
+	};
+	const onCursorStyleChange = (nextCursorStyle: CursorStyle): void => {
+		setDraft((prev) => ({
+			approvalId: request.approvalId,
+			mode: prev?.approvalId === request.approvalId ? prev.mode : undefined,
+			themeId: prev?.approvalId === request.approvalId ? prev.themeId : undefined,
+			cursorStyle: nextCursorStyle,
+		}));
+	};
 	return {
 		approvalId: request.approvalId,
-		drawer: {
-			canConfirm: !!input,
+		stage: {
+			canConfirm: input !== null,
 			countdown: approval.countdown.formatted,
 			error,
+			hasInput: input !== null,
 			labels: {
-				confirm: t("appearanceApproval.confirmChange"),
+				confirm: isPicker ? t("appearanceApproval.apply") : t("appearanceApproval.confirmChange"),
 				permission: formatApprovalWhyConfirm(t, request.permission),
 				reject: t("actionApproval.reject"),
 				responding: t("appearanceApproval.submitting"),
@@ -71,21 +102,19 @@ export function useThemeChangeApprovalModel(): ThemeChangeApprovalModel | null {
 					mode,
 					themeId,
 					cursorStyle,
-					approvalUi: input?.approvalUi ?? "appearance.theme-change",
+					approvalUi: input?.approvalUi ?? (isPicker ? "appearance.picker" : "appearance.theme-change"),
 				}),
 			onReject: reject,
+			rawInput: request.input,
 			responding,
 			summary: request.summary,
-			title: t("appearanceApproval.themeChangeTitle"),
+			title: isPicker ? t("appearanceApproval.pickerTitle") : t("appearanceApproval.themeChangeTitle"),
 		},
-		hasInput: !!input,
 		mode,
 		themeId,
 		cursorStyle,
-		rawInput: request.input,
-		approvalUi: input?.approvalUi,
-		onModeChange: setMode,
-		onThemeChange: setThemeId,
-		onCursorStyleChange: setCursorStyle,
+		onModeChange,
+		onThemeChange,
+		onCursorStyleChange,
 	};
 }
