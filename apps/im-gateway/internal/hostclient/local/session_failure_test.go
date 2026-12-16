@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"syscall"
 	"testing"
 	"time"
 
@@ -91,6 +92,34 @@ func TestHandshakePreservesCorrelatedWireFailure(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("handshake did not return after failed response")
+	}
+}
+
+type brokenPipeWriter struct{}
+
+func (brokenPipeWriter) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+func (brokenPipeWriter) Close() error              { return nil }
+
+// A crashing child closes stdin before the reader goroutine reaches stdout EOF, so the handshake
+// write can fail while s.exited is still open. That is still a process exit, not a command failure.
+func TestHandshakeReportsProcessExitWhenWriteFailsBeforeExitIsObserved(t *testing.T) {
+	s := &session{
+		stdin:   brokenPipeWriter{},
+		stderr:  &bytes.Buffer{},
+		pending: make(map[string]chan hostclient.Response),
+		events:  make(chan hostclient.AgentEvent),
+		exited:  make(chan struct{}),
+	}
+	time.AfterFunc(50*time.Millisecond, func() { close(s.exited) })
+
+	err := s.handshake(context.Background(), 2*time.Second)
+
+	var failure hostclient.TypedFailure
+	if !errors.As(err, &failure) {
+		t.Fatalf("expected typed failure, got %T: %v", err, err)
+	}
+	if failure.FailureCode() != hostclient.FailureCodeProcessExited {
+		t.Fatalf("failure code: got %q, want %q", failure.FailureCode(), hostclient.FailureCodeProcessExited)
 	}
 }
 
