@@ -28,3 +28,22 @@ export interface PersistedTextResult {
 	path: string;
 	sizeBytes: number;
 }
+
+export const STAGE_LOCAL_ATTACHMENTS_CHANNEL = "astravia:dialog:stage-local-attachments";
+
+/** 远程项目里复制进会话缓存的单个附件上限。 */
+export const MAX_STAGED_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+
+/**
+ * 把本机文件复制进会话缓存的结果。远程项目的工具跑在远端，只有缓存目录下的本机文件
+ * 读得到，所以用户从本机附加的文件要先复制过来。
+ */
+export type StagedAttachmentResult =
+	| { readonly sourcePath: string; readonly status: "staged"; readonly path: string; readonly sizeBytes: number }
+	| {
+			readonly sourcePath: string;
+			readonly status: "rejected";
+			readonly reason: StagedAttachmentRejection;
+	  };
+
+export type StagedAttachmentRejection = "directory" | "too-large" | "unreadable";

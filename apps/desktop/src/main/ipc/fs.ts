@@ -47,6 +47,7 @@ import {
 	normalizeLinkOpenTarget,
 	normalizeQuickPanel,
 	normalizeShortcuts,
+	normalizeVideoGeneration,
 	type ProjectEntry,
 	persistAstraviaCliPaths,
 	type QuickPanelConfig,
@@ -520,6 +521,10 @@ export function registerFsIpc(): () => void {
 					patch.imageGeneration !== undefined
 						? normalizeImageGeneration({ ...current.imageGeneration, ...patch.imageGeneration })
 						: current.imageGeneration,
+				videoGeneration:
+					patch.videoGeneration !== undefined
+						? normalizeVideoGeneration({ ...current.videoGeneration, ...patch.videoGeneration })
+						: current.videoGeneration,
 				knowledgeBase:
 					patch.knowledgeBase !== undefined
 						? normalizeKnowledgeBase({ ...current.knowledgeBase, ...patch.knowledgeBase })

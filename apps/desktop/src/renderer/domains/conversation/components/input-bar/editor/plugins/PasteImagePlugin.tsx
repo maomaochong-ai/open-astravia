@@ -3,6 +3,7 @@ import { activeSessionAtom } from "@shared/store/atoms";
 import { recordInputFilesAdded, recordInputImagesAdded } from "@shared/lib/app-monitor-events";
 import { isImagePath } from "@shared/lib/input-tokens";
 import { isLongPastedText, persistPastedText } from "@shared/lib/persist-pasted-text";
+import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { useAtomValue } from "jotai";
 import { COMMAND_PRIORITY_CRITICAL, PASTE_COMMAND } from "lexical";
 import { useEffect } from "react";
@@ -34,9 +35,11 @@ function isReferencedByPath(file: ClipboardDiskFile): boolean {
 export function PasteImagePlugin({
 	runtimeId,
 	local = false,
+	cwd,
 }: {
 	readonly runtimeId?: string | null;
 	readonly local?: boolean;
+	readonly cwd?: string | null;
 } = {}): null {
 	const [editor] = useLexicalComposerContext();
 	const activeSession = useAtomValue(activeSessionAtom);
@@ -81,9 +84,12 @@ export function PasteImagePlugin({
 				"paste",
 				referenced.map(({ path, name, isDirectory, sizeBytes }) => ({ path, name, isDirectory, sizeBytes })),
 			);
-			void persistImageFiles(images, effectiveRuntimeId, "paste").then((imagePaths) => {
+			void Promise.all([
+				prepareLocalAttachments(referenced, { cwd, sessionId: effectiveRuntimeId }),
+				persistImageFiles(images, effectiveRuntimeId, "paste"),
+			]).then(([files, imagePaths]) => {
 				insertParts([
-					...referenced.map((file) => ({ kind: "file" as const, path: file.path, isDirectory: file.isDirectory })),
+					...files.map((file) => ({ kind: "file" as const, path: file.path, isDirectory: file.isDirectory })),
 					...imagePaths.map((path) => ({ kind: "image" as const, path })),
 				]);
 			});
@@ -142,7 +148,7 @@ export function PasteImagePlugin({
 			},
 			COMMAND_PRIORITY_CRITICAL,
 		);
-	}, [editor, effectiveRuntimeId, local]);
+	}, [cwd, editor, effectiveRuntimeId, local]);
 
 	return null;
 }

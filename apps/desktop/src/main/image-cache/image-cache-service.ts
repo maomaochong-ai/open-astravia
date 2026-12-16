@@ -45,6 +45,11 @@ function sanitizeSegment(value: string): string {
 	return sanitized === "." || sanitized === ".." ? "_" : sanitized;
 }
 
+/** 一个会话的缓存目录；粘贴的图片、长文本与远程项目的附件都落在这里，随它一起过期清理。 */
+export function imageCacheSessionDirectory(sessionId: string, cacheRoot = DEFAULT_DEPENDENCIES.cacheRoot): string {
+	return join(cacheRoot, sanitizeSegment(sessionId));
+}
+
 function normalizedFormat(mimeType: string): string {
 	const format = mimeType.split("/")[1]?.toLowerCase();
 	if (format === "jpeg") return "jpg";
@@ -164,7 +169,7 @@ export async function persistImageCache(
 	dependencies: ImageCacheDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<PersistedImageResult[]> {
 	if (typeof sessionId !== "string" || !sessionId || images.length === 0) return [];
-	const directory = join(dependencies.cacheRoot, sanitizeSegment(sessionId));
+	const directory = imageCacheSessionDirectory(sessionId, dependencies.cacheRoot);
 	await dependencies.mkdir(directory, { recursive: true });
 	const results: PersistedImageResult[] = [];
 	for (const image of images) {
@@ -194,7 +199,7 @@ export async function persistImageFileCache(
 	dependencies: ImageCacheDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<PersistedImageResult[]> {
 	if (typeof sessionId !== "string" || !sessionId || images.length === 0) return [];
-	const directory = join(dependencies.cacheRoot, sanitizeSegment(sessionId));
+	const directory = imageCacheSessionDirectory(sessionId, dependencies.cacheRoot);
 	await dependencies.mkdir(directory, { recursive: true });
 	const results: PersistedImageResult[] = [];
 	for (const image of images) {
@@ -227,7 +232,7 @@ export async function persistPastedText(
 	if (typeof sessionId !== "string" || !sessionId || typeof id !== "string" || typeof text !== "string" || !text) {
 		return null;
 	}
-	const directory = join(dependencies.cacheRoot, sanitizeSegment(sessionId));
+	const directory = imageCacheSessionDirectory(sessionId, dependencies.cacheRoot);
 	await dependencies.mkdir(directory, { recursive: true });
 	const path = join(directory, `${sanitizeSegment(id) || "pasted"}.txt`);
 	const bytes = Buffer.from(text, "utf8");

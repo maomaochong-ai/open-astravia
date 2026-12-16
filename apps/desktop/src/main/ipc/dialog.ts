@@ -6,16 +6,12 @@ import {
 	PERSIST_PASTED_TEXT_CHANNEL,
 	type PersistImageFileInput,
 	type PersistImageInput,
+	STAGE_LOCAL_ATTACHMENTS_CHANNEL,
 } from "../../shared/image-cache.js";
-import {
-	cleanupOldImageCaches,
-	persistImageCache,
-	persistImageFileCache,
-	persistPastedText,
-} from "../image-cache/image-cache-service.js";
+import { stageLocalAttachments } from "../image-cache/attachment-staging.js";
+import { persistImageCache, persistImageFileCache, persistPastedText } from "../image-cache/image-cache-service.js";
 import { getAppLogger } from "../logger.js";
 import { allowProjectRoot, assertPathReadableForPreview } from "./fs.js";
-import { selectFoldersWithLinuxPortal } from "./linux-portal-dialog.js";
 
 const log = getAppLogger("dialog");
 
@@ -30,9 +26,6 @@ const IMAGE_MIME: Record<string, string> = {
 };
 
 export function registerDialogIpc(): () => void {
-	// 启动期顺手清理过期图片缓存（fire-and-forget，不阻塞 IPC 注册）。
-	void cleanupOldImageCaches();
-
 	// 把用户附加的图片（base64）落盘到按会话分目录的缓存，返回绝对路径。
 	// 调用方据此用 @路径 引用图片，交由 agent 的 Read 工具按需读取，
 	// 从而不再把 base64 直接塞进上下文（不支持视觉的模型也能用工具处理图片）。
@@ -44,6 +37,14 @@ export function registerDialogIpc(): () => void {
 	);
 	ipcMain.handle(PERSIST_PASTED_TEXT_CHANNEL, async (_event, sessionId: string, id: string, text: string) =>
 		persistPastedText(sessionId, id, text),
+	);
+	ipcMain.handle(STAGE_LOCAL_ATTACHMENTS_CHANNEL, async (_event, sessionId: unknown, paths: unknown) =>
+		typeof sessionId === "string" && sessionId && Array.isArray(paths)
+			? stageLocalAttachments(
+					sessionId,
+					paths.filter((path): path is string => typeof path === "string" && path.length > 0),
+				)
+			: [],
 	);
 
 	ipcMain.handle("astravia:dialog:select-images", async () => {
@@ -265,6 +266,7 @@ export function registerDialogIpc(): () => void {
 	ipcMain.handle("astravia:dialog:select-folders", async () => {
 		if (process.platform === "linux") {
 			try {
+				const { selectFoldersWithLinuxPortal } = await import("./linux-portal-dialog.js");
 				const selected = await selectFoldersWithLinuxPortal();
 				for (const p of selected) {
 					allowProjectRoot(p);
@@ -290,6 +292,7 @@ export function registerDialogIpc(): () => void {
 		ipcMain.removeHandler("astravia:dialog:persist-images");
 		ipcMain.removeHandler(PERSIST_IMAGE_FILES_CHANNEL);
 		ipcMain.removeHandler(PERSIST_PASTED_TEXT_CHANNEL);
+		ipcMain.removeHandler(STAGE_LOCAL_ATTACHMENTS_CHANNEL);
 		ipcMain.removeHandler("astravia:dialog:select-images");
 		ipcMain.removeHandler("astravia:dialog:select-folder");
 		ipcMain.removeHandler("astravia:dialog:select-files");

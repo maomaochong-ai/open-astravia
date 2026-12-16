@@ -1,4 +1,9 @@
-import type { PersistedImageResult, PersistedTextResult, PersistImageInput } from "../../shared/image-cache.js";
+import type {
+	PersistedImageResult,
+	PersistedTextResult,
+	PersistImageInput,
+	StagedAttachmentResult,
+} from "../../shared/image-cache.js";
 
 export interface SelectedImageFile {
 	data: string;
@@ -77,10 +82,16 @@ export interface DesktopDialogApi {
 	 * 输入框据此插入文件引用，避免把整段文本塞进编辑器与消息气泡。
 	 */
 	persistPastedText(sessionId: string, id: string, text: string): Promise<PersistedTextResult | null>;
+	/**
+	 * 把本机文件复制进 ~/.astravia/image-cache/<sessionId>/attachments/，按输入顺序逐个返回结果。
+	 * 远程项目附加本机文件时使用：远端的工具读不到本机任意路径，只读得到这个缓存。
+	 */
+	stageLocalAttachments(sessionId: string, paths: readonly string[]): Promise<StagedAttachmentResult[]>;
 }
 
 export type {
 	PersistedImageResult,
 	PersistedTextResult,
 	PersistImageInput,
+	StagedAttachmentResult,
 } from "../../shared/image-cache.js";
