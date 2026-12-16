@@ -4,12 +4,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { URL } from "node:url";
 import { ASTRAVIA_HOME_ENV, getAstraviaHomePath } from "@astravia/action-rpc";
-import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
+import { setClientVersion } from "@astravia/ai";
+import {
+	app,
+	type BrowserWindow,
+	dialog,
+	ipcMain,
+	nativeTheme,
+	powerMonitor,
+	protocol,
+	session,
+	shell,
+} from "electron";
 import type { ExternalApplicationKind } from "../preload/api-types/system.js";
 import { resolveAppUserModelId } from "../shared/app-icon.js";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { isCloudBuildEnabled } from "../shared/feature-flags.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
+import { prewarmDesktopApplicationMcp } from "./agent-runtime/composition.js";
 import { ActionApprovalBroker } from "./app-actions/approval-broker.js";
 import { createAppActionSystem } from "./app-actions/index.js";
 import { createActionRpcRuntime } from "./app-actions/rpc.js";
@@ -30,7 +42,9 @@ import { parseHelpCliCommand, runHelpCliCommand } from "./cli/help-command.js";
 import { parseOcrCliCommand, runOcrCliCommand } from "./cli/ocr-command.js";
 import { parsePdfCliCommand, runPdfCliCommand } from "./cli/pdf-command.js";
 import type { CloudMainHandle } from "./cloud/index.js";
+import { readDesktopConfig } from "./config/desktop-config-store.js";
 import { prewarmConversationOwnership } from "./conversations/desktop-conversation-service.js";
+import { startLocalCrashReporter } from "./crash-dumps.js";
 import { ensureAstraviaCommandShim, ensureDevAstraviaCliShim, ensureDevCliShim } from "./dev-cli-shim.js";
 import {
 	getDiagnosticsLogPath,
@@ -40,9 +54,10 @@ import {
 } from "./diagnostics.js";
 import { listExternalApplications, openPathWithApplication, openPathWithDefaultApplication } from "./external-apps.js";
 import { FILE_PROTOCOL_PRIVILEGE, registerFileProtocolHandler } from "./file-protocol.js";
-import { fixPath } from "./fix-path.js";
+import { fixPathAsync } from "./fix-path.js";
 import { initAppLanguage } from "./i18n/index.js";
 import { getImHost } from "./im-host/index.js";
+import { cleanupOldImageCaches } from "./image-cache/image-cache-service.js";
 import { syncAppshotGesture } from "./ipc/appshot.js";
 import { persistAstraviaCliPaths } from "./ipc/fs.js";
 import { registerI18nIpc } from "./ipc/i18n.js";
@@ -62,6 +77,7 @@ import { type DesktopLocalRpcServerHandle, startDesktopLocalRpcServer } from "./
 import { getAppLogger } from "./logger.js";
 import { MEDIA_PROTOCOL_PRIVILEGE, registerMediaProtocolHandler } from "./media-protocol.js";
 import { createMemorySampler } from "./memory/memory-sampler.js";
+import { startPresetModelsAutoSync } from "./models/presets/sync.js";
 import { openExternalUrl } from "./open-external.js";
 import { startPetIdleGuard } from "./pet/pet-idle-guard.js";
 import { initializePetWindow } from "./pet-window.js";
@@ -107,6 +123,7 @@ import {
 import { resetUiZoom, stepUiZoom } from "./ui-zoom/ui-zoom-service.js";
 import { consumePendingUpdateRelaunch, hasPendingUpdateRelaunch } from "./update-relaunch-marker.js";
 import { getAppVersion, runUpgradeE2e, updaterService } from "./updater.js";
+import { applyWindowBackgroundColor } from "./window-background.js";
 import {
 	createWindow,
 	getMainWindow,
@@ -118,9 +135,9 @@ import {
 
 configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions.chrome ?? "");
 
-// 启动早期修复 GUI 进程的 PATH(补回 homebrew 等登录 shell 路径),必须先于
-// RuntimeManager.applyEnv() 与 coding-agent 的 bash 执行。详见 fix-path.ts。
-fixPath();
+// 启动早期异步修复 GUI 进程的 PATH(补回 homebrew 等登录 shell 路径),不阻塞
+// app.whenReady() 和首屏窗口创建。详见 fix-path.ts。
+void fixPathAsync();
 
 const PROTOCOL = "astravia";
 // AppUserModelID 定义在 shared/app-icon：图标服务绑定窗口时用的是同一份。
@@ -172,6 +189,8 @@ initializeMainTelemetry({ enabled: !isCliMode });
 // 再上调；CLI 模式跑短任务，沿用默认值即可。
 if (!isCliMode) {
 	app.commandLine.appendSwitch("js-flags", "--max-old-space-size=4096");
+	// 尽早启动，覆盖 ready 之前就可能发生的原生崩溃（例如拉起 GPU / 渲染进程时 Chromium 自己 CHECK 失败）。
+	startLocalCrashReporter();
 }
 
 // agent-rpc mode talks to its parent over stdout via the coding-agent
@@ -216,8 +235,10 @@ const mainLog = getAppLogger("main");
  */
 const startupTrace = createStartupTrace({ log: mainLog });
 startupTrace.mark("main-module-loaded");
-/** 项目自建的 Cloudflare 中继；用户可在配置里改成自己的部署。 */
+/** 项目自建的 Cloudflare 中继；用户可在配置里改成自己的部署。换托管时改这个域名的指向，不改地址。 */
 const DEFAULT_REMOTE_RELAY_BASE_URL = "wss://relay.flowerwine.dpdns.org";
+/** 以前的默认中继：之前配对的手机还记着它，电脑在那里也等着，直到告诉过手机新地址。 */
+const LEGACY_REMOTE_RELAY_BASE_URLS: readonly string[] = [];
 const rendererCdp = configureRendererCdp({
 	isCliMode,
 	isPackaged: app.isPackaged,
@@ -269,6 +290,7 @@ app.name = APP_RUNTIME_NAME;
 let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
 let teardownBatchTasksIpc: (() => void) | undefined;
+let stopPresetAutoSync: (() => void) | undefined;
 let localRpcServer: DesktopLocalRpcServerHandle | undefined;
 let appMonitorInitializationPromise: Promise<void> | undefined;
 
@@ -326,16 +348,25 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 			teardownBatchTasksIpc();
 			teardownBatchTasksIpc = undefined;
 		}
+		if (stopPresetAutoSync) {
+			stopPresetAutoSync();
+			stopPresetAutoSync = undefined;
+		}
 	});
 }
 
-// Register custom protocol for OAuth callback
-// Windows dev mode: must pass electron.exe path and app entry as args,
-// otherwise the URL gets interpreted as a module path.
-if (!isCliMode) {
+// Register the astravia:// protocol for pairing invites and other deep links.
+// Deferred until after renderer content paint (with isDefaultProtocolClient guard)
+// so Windows cold start avoids synchronous HKCU registry writes before app.whenReady().
+function registerProtocolClient(): void {
+	if (isCliMode) return;
 	if (!app.isPackaged && process.platform === "win32") {
-		app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [devMainEntryPath]);
-	} else {
+		if (!app.isDefaultProtocolClient(PROTOCOL, process.execPath, [devMainEntryPath])) {
+			app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [devMainEntryPath]);
+		}
+		return;
+	}
+	if (!app.isDefaultProtocolClient(PROTOCOL)) {
 		app.setAsDefaultProtocolClient(PROTOCOL);
 	}
 }
@@ -364,6 +395,9 @@ function receiveProtocolUrl(rawUrl: string): void {
 		mainWindow.focus();
 	}
 }
+
+// 模型请求自报版本（OpenCode 的 User-Agent），版本号随发版自动跟上。
+setClientVersion(getAppVersion());
 
 // macOS: app may already be running when protocol URL is opened
 app.on("open-url", (event, url) => {
@@ -570,6 +604,8 @@ if (!gotSingleLock) {
 		void migrateLegacyPluginSettings(mainLog);
 
 		const initializeSandbox = async (): Promise<void> => {
+			const { defaultExecutionMode } = await readDesktopConfig();
+			if (defaultExecutionMode !== "sandbox") return;
 			const sandboxProbeStartedAt = Date.now();
 			const capability = await initializeSandboxCapability();
 			mainLog.info("sandbox startup probe", capability, { durationMs: Date.now() - sandboxProbeStartedAt });
@@ -607,9 +643,6 @@ if (!gotSingleLock) {
 		nativeTheme.on("updated", () => {
 			const mainWindow = getMainWindow();
 			if (mainWindow) {
-				if (!isMac) {
-					mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#161616" : "#f5f5f7");
-				}
 				mainWindow.webContents.send("astravia:theme:native-changed", {
 					shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
 				});
@@ -686,6 +719,10 @@ if (!gotSingleLock) {
 
 		ipcMain.handle("astravia:window:is-always-on-top", () => {
 			return getMainWindow()?.isAlwaysOnTop() ?? false;
+		});
+
+		ipcMain.handle("astravia:window:set-background-color", (_event, color: unknown) => {
+			applyWindowBackgroundColor(getMainWindow(), color);
 		});
 
 		// 界面缩放：非 mac 平台没有菜单栏，缩放只能由渲染端的可配置快捷键发起。
@@ -854,6 +891,7 @@ if (!gotSingleLock) {
 				get: (actionId) => actionSystem.catalog.get(actionId),
 				run: (actionId, input, context) => actionSystem.runtime.run(actionId, input, context),
 			},
+			process.env.ASTRAVIA_REMOTE_RELAY_BASE_URL ? [] : LEGACY_REMOTE_RELAY_BASE_URLS,
 		);
 
 		// Register IPC handlers
@@ -871,6 +909,8 @@ if (!gotSingleLock) {
 		void remoteAccessManager.restore().catch((error: unknown) => {
 			mainLog.error("remote access restore failed", error);
 		});
+		// 睡眠醒来时，之前的中继连接多半已经断了却不自知；立即重连，不等静默超时。
+		powerMonitor.on("resume", () => remoteAccessManager.reconnectRelays());
 		if (!app.isPackaged) {
 			void startConfiguredPluginDevWatches(appRoot)
 				.then(({ ready, failures }) => {
@@ -934,9 +974,6 @@ if (!gotSingleLock) {
 			}
 		});
 
-		// 托盘属于桌面应用生命周期入口，需要及时可用，但创建不再位于 ready 之前。
-		createTray();
-
 		void rendererContentPaintPromise
 			.then((contentPaintResult) => {
 				if (mainWindow.isDestroyed()) return;
@@ -945,6 +982,28 @@ if (!gotSingleLock) {
 					result: contentPaintResult,
 				});
 				startupTrace.mark("content-frame-visible");
+
+				// 协议注册、系统托盘与图片缓存清理均放到首屏内容绘制后，
+				// 避免在 cold start 关键路径上产生注册表/文件系统 I/O 与原生 UI 创建开销。
+				registerProtocolClient();
+				createTray();
+				void cleanupOldImageCaches();
+
+				// 共享 runtime 懒初始化 + 应用级 MCP 预热放在首屏内容绘制后，避免阻塞 markReady()。
+				ipcTeardown?.warmSessionRuntime();
+				void prewarmDesktopApplicationMcp();
+
+				// 预设服务商模型列表每 12 小时自动同步一次，延后到首屏内容绘制后启动。
+				if (!stopPresetAutoSync) {
+					stopPresetAutoSync = startPresetModelsAutoSync();
+				}
+
+				// 语音识别宿主延迟到冷启动安静期再预热；若用户在此之前主动点击语音输入，start() 会按需立即初始化。
+				const speechPreloadTimer = setTimeout(() => {
+					if (mainWindow.isDestroyed()) return;
+					void ipcTeardown?.preloadSpeechInput();
+				}, 8_000);
+				speechPreloadTimer.unref?.();
 
 				// App Monitor 是纯旁路能力：迁移和历史统计读取不得阻塞 renderer 或业务 IPC。
 				void ensureAppMonitorInitialized().catch((error: unknown) => {
@@ -1029,8 +1088,12 @@ setQuitCleanup(async () => {
 		teardownBatchTasksIpc();
 		teardownBatchTasksIpc = undefined;
 	}
+	if (stopPresetAutoSync) {
+		stopPresetAutoSync();
+		stopPresetAutoSync = undefined;
+	}
 
-	// 退出前注销全部全局键盘监听消费者（快捷面板双击 + appshot 双键同按）。
+	// 退出前注销全部全局键盘监听消费者
 	// 必须等它完成：uiohook worker 要自己跑完 uIOhook.stop()，否则进程退出时
 	// uiohook-napi 的 env cleanup hook 会 SIGTRAP（macOS「意外退出」弹窗）。
 	const uiohookShutdown = stopAllUiohookConsumers();

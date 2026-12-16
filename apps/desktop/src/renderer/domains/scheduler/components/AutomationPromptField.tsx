@@ -14,7 +14,7 @@ interface AutomationPromptFieldProps {
 	readonly onChange: (prompt: string, skills: SelectedSkill[]) => void;
 }
 
-/** 任务正文：Markdown 预览（高度随内容），点「编辑」在弹窗里改。 */
+/** 任务正文：左侧 Markdown 预览（高度随内容）与右侧「编辑」按钮首行齐平，点「编辑」在弹窗里改。 */
 export function AutomationPromptField({
 	prompt,
 	skills,
@@ -30,37 +30,33 @@ export function AutomationPromptField({
 
 	return (
 		<>
-			<div className="rounded-xl border border-border bg-card px-4 py-3">
-				<div className="mb-2 flex items-center gap-2">
+			<div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
+				<div className="min-w-0 flex-1">
 					{skill ? (
-						<span className="flex h-6 items-center rounded-md bg-primary/10 px-2 text-[12px] text-primary">
-							{skill.alias || skill.name}
-						</span>
+						<div className="mb-1.5 flex items-center">
+							<span className="inline-flex h-6 items-center rounded-md bg-primary/10 px-2 text-[12px] text-primary">
+								{skill.alias || skill.name}
+							</span>
+						</div>
 					) : null}
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						className="ml-auto bg-muted text-[12px] text-foreground hover:bg-accent"
-						onClick={() => setOpen(true)}
-					>
-						<span className="icon-[mdi--pencil-outline] h-3.5 w-3.5" />
-						{t("form.promptEdit")}
-					</Button>
+					{empty ? (
+						<button
+							type="button"
+							onClick={() => setOpen(true)}
+							className="flex min-h-7 w-full items-center text-left text-[13px] leading-relaxed text-muted-foreground/60"
+						>
+							{placeholder}
+						</button>
+					) : (
+						<div className="min-w-0 py-0.5 text-[13px] leading-relaxed [&_.markdown-body]:p-0">
+							<RendererMarkdownContent text={prompt} cwd={cwd} />
+						</div>
+					)}
 				</div>
-				{empty ? (
-					<button
-						type="button"
-						onClick={() => setOpen(true)}
-						className="block w-full py-2 text-left text-[13px] text-muted-foreground/60"
-					>
-						{placeholder}
-					</button>
-				) : (
-					<div className="text-[13px] leading-relaxed [&_.markdown-body]:p-0">
-						<RendererMarkdownContent text={prompt} cwd={cwd} />
-					</div>
-				)}
+				<Button type="button" variant="field" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+					<span className="icon-[solar--pen-2-linear] h-3.5 w-3.5" />
+					{t("form.promptEdit")}
+				</Button>
 			</div>
 			<Dialog open={open} onOpenChange={setOpen}>
 				<DialogContent className="sm:max-w-[640px]">

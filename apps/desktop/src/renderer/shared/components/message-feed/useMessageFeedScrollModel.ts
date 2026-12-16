@@ -175,6 +175,14 @@ export function useMessageFeedScrollModel<T>({
 			lastGlideAt === null ? DEFAULT_GLIDE_FRAME_MS : Math.min(MAX_GLIDE_FRAME_MS, Math.max(0, now - lastGlideAt));
 		const target = Math.max(0, element.scrollHeight - element.clientHeight);
 		const diff = target - element.scrollTop;
+		if (diff < -0.5) {
+			// 内容收短（思考卡片折叠、流式结束后的 Markdown 重排）时浏览器可能把 scrollTop
+			// 留在最大滚动位置之外；向下方向是「回到目标」，直接夹回去，别把越界当成已结束。
+			element.scrollTop = target;
+			lastGlideAtRef.current = null;
+			lerpAnimationFrameRef.current = null;
+			return;
+		}
 		if (activeRef.current && diff > element.clientHeight) {
 			// 流式中一次长出超过一屏（切回会话、展开大块结果）：直接贴底，不拖长动画。
 			element.scrollTop = target;
@@ -190,6 +198,34 @@ export function useMessageFeedScrollModel<T>({
 			lastGlideAtRef.current = null;
 			lerpAnimationFrameRef.current = null;
 		}
+	}, []);
+
+	/** 流结束后 Markdown 定稿、工具结果折叠会分几帧改高度：连续贴底到高度稳定，避免停在中间。 */
+	const settleAtBottom = useCallback(() => {
+		if (snapAnimationFrameRef.current !== null) {
+			cancelAnimationFrame(snapAnimationFrameRef.current);
+			snapAnimationFrameRef.current = null;
+		}
+		let frames = 0;
+		let stable = 0;
+		const step = (): void => {
+			snapAnimationFrameRef.current = null;
+			if (!shouldFollowBottomRef.current) return;
+			const element = scrollerElementRef.current;
+			if (!element) return;
+			const target = Math.max(0, element.scrollHeight - element.clientHeight);
+			if (Math.abs(target - element.scrollTop) > 0.5) {
+				element.scrollTop = target;
+				stable = 0;
+			} else {
+				stable += 1;
+			}
+			frames += 1;
+			if (frames < 30 && stable < 3) {
+				snapAnimationFrameRef.current = requestAnimationFrame(step);
+			}
+		};
+		snapAnimationFrameRef.current = requestAnimationFrame(step);
 	}, []);
 
 	const startFollowingBottom = useCallback(() => {
@@ -380,6 +416,13 @@ export function useMessageFeedScrollModel<T>({
 		if (shouldFollowBottomRef.current) startFollowingBottom();
 	}, [active, items, startFollowingBottom]);
 
+	const previousActiveRef = useRef(active);
+	useEffect(() => {
+		const wasActive = previousActiveRef.current;
+		previousActiveRef.current = active;
+		if (wasActive && !active && shouldFollowBottomRef.current) settleAtBottom();
+	}, [active, settleAtBottom]);
+
 	const previousItemCountRef = useRef(items.length);
 	useLayoutEffect(() => {
 		const previousCount = previousItemCountRef.current;
@@ -462,6 +505,20 @@ export function useMessageFeedScrollModel<T>({
 			scheduleSnapToBottom();
 		});
 		resizeObserver.observe(element);
+		// Virtuoso 的 totalListHeightChanged 只在它自己的总高度状态更新时回调；流式期间
+		// 单个回复的文字不断变长，直接观察内容列表的高度更可靠，保证每一段新输出都能
+		// 触发贴底滑动，不会停在半路。
+		const list = element.querySelector<HTMLElement>('[data-message-feed-layout-part="list"]');
+		let listObserver: ResizeObserver | null = null;
+		if (list && typeof ResizeObserver !== "undefined") {
+			listObserver = new ResizeObserver(() => {
+				updateScrollToBottomVisibility();
+				if (!shouldFollowBottomRef.current) return;
+				if (activeRef.current && !layoutResizingRef.current) startFollowingBottom();
+				else scheduleSnapToBottom();
+			});
+			listObserver.observe(list);
+		}
 		return () => {
 			element.removeEventListener("wheel", onWheel);
 			element.removeEventListener("touchstart", onTouchStart);
@@ -472,6 +529,7 @@ export function useMessageFeedScrollModel<T>({
 			element.removeEventListener("scroll", onScroll);
 			element.removeEventListener("scrollend", settleScroll);
 			resizeObserver.disconnect();
+			listObserver?.disconnect();
 			if (scrollSettleTimerRef.current !== null) {
 				window.clearTimeout(scrollSettleTimerRef.current);
 				scrollSettleTimerRef.current = null;
@@ -491,6 +549,7 @@ export function useMessageFeedScrollModel<T>({
 		scheduleSnapToBottom,
 		scrollerElement,
 		settleScroll,
+		startFollowingBottom,
 		updateScrollToBottomVisibility,
 	]);
 

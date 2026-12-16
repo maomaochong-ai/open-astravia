@@ -1,6 +1,7 @@
 import type { ProjectDetailPageViewProps } from "@astravia-org/theme-ui/project";
 import { useScheduledTasks } from "@domains/scheduler/hooks/useScheduledTasks";
 import { newSessionTarget } from "@shared/app-shell/new-session-route";
+import { usePageHeaderTitleHidden } from "@shared/app-shell/page-header";
 import { isMac } from "@shared/lib/platform";
 import { pathBasename } from "@shared/lib/utils";
 import { useShortcutScope } from "@shared/shortcuts";
@@ -10,7 +11,6 @@ import {
 	batchProjectsAtom,
 	confirmDialogAtom,
 	isPersonalModeAtom,
-	pageHeaderTitleHiddenAtom,
 	pinnedSessionPathsAtom,
 	projectsAtom,
 	resolvedThemeAtom,
@@ -183,14 +183,9 @@ export function useProjectDetailPageModel(
 	const isPersonal = useAtomValue(isPersonalModeAtom);
 	const [activityOpen, setActivityOpen] = useAtom(activityPanelOpenAtom);
 	const setConfirm = useSetAtom(confirmDialogAtom);
-	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
 	const [editorFocused, setEditorFocused] = useState(false);
 	const navigate = useNavigate();
-
-	useEffect(() => {
-		setHeaderTitleHidden(true);
-		return () => setHeaderTitleHidden(false);
-	}, [setHeaderTitleHidden]);
+	usePageHeaderTitleHidden();
 
 	const displayName = project?.name ?? pathBasename(decodedCwd);
 	const isBatch = !!batchProject;

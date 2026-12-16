@@ -177,7 +177,7 @@ describe("buildSessionEntries", () => {
 });
 
 describe("buildSettingsEntries", () => {
-	const visible = { isPersonal: true, hasAuthUser: true, isMac: true, isWindows: false };
+	const visible = { isPersonal: true, hasAuthUser: true, isMac: true, isWindows: false, cloudEnabled: false };
 	const translate = (key: string) => key;
 
 	it("emits section-level entries that deep link with the section id", () => {

@@ -155,14 +155,14 @@ export function ImBridgeSettingsView({ model }: { model: ImBridgeSettingsModel }
 					</div>
 					<ImStatusBadge status={model.transportStatus} />
 				</div>
-				<SettingRow title={t("enableImBridge")} description={t("enableImBridgeDesc")}>
+				<SettingRow title={t("enableImBridge")}>
 					<Switch
 						checked={config.enabled}
 						onCheckedChange={(checked) => void model.onToggleEnabled(checked)}
 						disabled={model.saving}
 					/>
 				</SettingRow>
-				<SettingRow title={t("dialogModel")} description={t("dialogModelDesc")}>
+				<SettingRow title={t("dialogModel")}>
 					<div className="flex flex-wrap items-center justify-end gap-2">
 						<ModelSelect
 							value={config.agentModel ? `${config.agentModel.provider}/${config.agentModel.model}` : null}
@@ -216,7 +216,6 @@ export function ImBridgeSettingsView({ model }: { model: ImBridgeSettingsModel }
 				</SettingRow>
 				<SettingRow
 					title={t("imbAutomationDeliveryChat")}
-					description={t("imbAutomationDeliveryChatDesc")}
 					border={false}
 				>
 					<div className="flex flex-wrap items-center justify-end gap-2">

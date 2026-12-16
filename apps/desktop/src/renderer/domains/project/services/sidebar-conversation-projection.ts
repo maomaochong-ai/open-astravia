@@ -41,14 +41,37 @@ export interface SidebarConversationIdentityLabels {
 	readonly untitledTeamLabel: string;
 }
 
+const sidebarProjectionCache = new WeakMap<
+	readonly SessionInfo[],
+	WeakMap<readonly DesktopTeamSidebarConversation[], Map<string, SidebarConversationInfo[]>>
+>();
+
+function placementCacheKey(placement: SidebarConversationPlacement): string {
+	return placement.kind === "project" ? `project:${normalizedPath(placement.projectPath)}` : "default";
+}
+
 export function projectSidebarConversations(
 	ordinarySessions: readonly SessionInfo[],
 	teamSessions: readonly DesktopTeamSidebarConversation[],
 	placement: SidebarConversationPlacement,
 ): SidebarConversationInfo[] {
+	let byTeamSessions = sidebarProjectionCache.get(ordinarySessions);
+	if (!byTeamSessions) {
+		byTeamSessions = new WeakMap();
+		sidebarProjectionCache.set(ordinarySessions, byTeamSessions);
+	}
+	let byPlacement = byTeamSessions.get(teamSessions);
+	if (!byPlacement) {
+		byPlacement = new Map();
+		byTeamSessions.set(teamSessions, byPlacement);
+	}
+	const cacheKey = placementCacheKey(placement);
+	const cached = byPlacement.get(cacheKey);
+	if (cached) return cached;
+
 	const projectedTeams = teamSessions.filter((session) => samePlacement(session.placement, placement));
 	const teamPaths = new Set(projectedTeams.map((session) => normalizedPath(session.coordinationSessionPath)));
-	return [
+	const projected = [
 		...ordinarySessions
 			.filter((session) => !teamPaths.has(normalizedPath(session.path)))
 			.map((session): SidebarConversationInfo => ({ ...session, kind: "conversation" })),
@@ -67,6 +90,8 @@ export function projectSidebarConversations(
 			}),
 		),
 	].sort((left, right) => right.modifiedAt - left.modifiedAt);
+	byPlacement.set(cacheKey, projected);
+	return projected;
 }
 
 export function sidebarConversationKey(session: SidebarConversationInfo): string {

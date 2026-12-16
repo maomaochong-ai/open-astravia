@@ -14,6 +14,7 @@ const BASE: SettingsTabVisibilityContext = {
 	hasAuthUser: true,
 	isMac: false,
 	isWindows: false,
+	cloudEnabled: true,
 };
 
 function visibleKeys(context: Partial<SettingsTabVisibilityContext>): string[] {
@@ -33,9 +34,14 @@ describe("设置标签可见性", () => {
 		expect(visibleKeys({ isWindows: true })).not.toContain("permissions");
 	});
 
-	it("未登录时隐藏需要登录的标签，与平台无关", () => {
-		expect(visibleKeys({ hasAuthUser: false, isWindows: true })).not.toContain("account");
+	it("未登录时不再一律隐藏：含云能力的构建把账户页当作登录入口", () => {
+		// 账户页是唯一的登录入口（登录浮层的触发器只挂在它上面）：含云构建必须可达。
+		expect(visibleKeys({ hasAuthUser: false, isWindows: true })).toContain("account");
 		expect(visibleKeys({ hasAuthUser: true, isWindows: true })).toContain("account");
+	});
+
+	it("开源版（无云能力）未登录时不显示账户页，与设计记录 0188 的守卫一致", () => {
+		expect(visibleKeys({ hasAuthUser: false, cloudEnabled: false })).not.toContain("account");
 	});
 
 	it("无平台限制的标签在任何平台都可见", () => {
@@ -58,7 +64,7 @@ describe("更多选项入口", () => {
 });
 
 describe("侧栏分组", () => {
-	it("maomao 归在宠物分组，且该分组紧跟在数据分组之后", () => {
+	it("MaoMao 归在宠物分组，且该分组紧跟在数据分组之后", () => {
 		const visible = filterVisibleSettingsTabs(SETTINGS_TABS, BASE);
 		const groups = groupVisibleSettingsTabs(visible);
 		const keys = groups.map((group) => group.key);

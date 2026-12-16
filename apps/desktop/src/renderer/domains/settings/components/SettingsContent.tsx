@@ -1,5 +1,5 @@
 import { cn } from "@shared/lib/utils";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
 export interface SettingsContentProps {
 	children: React.ReactNode;
@@ -13,13 +13,6 @@ export interface SettingsContentProps {
 	fill?: boolean;
 }
 
-/**
- * 沉浸式页头下滚上去的内容要压淡，页头里的按钮组才看得清，但不能整块消失。
- * 页头约占顶部 52px：越往上一路压到接近透明，48px 处留一点可读的残影，88px 恢复实心；
- * 只在真的滚动后启用，静止时首屏内容（已经从页头之下开始）不会无故被淡掉。
- */
-const SCROLLED_MASK = "linear-gradient(to bottom, transparent 0, rgb(0 0 0 / 0.35) 48px, black 88px)";
-
 export function SettingsContent({
 	children,
 	overlay,
@@ -27,10 +20,12 @@ export function SettingsContent({
 	fill = false,
 }: SettingsContentProps): JSX.Element {
 	const scrollRef = useRef<HTMLDivElement | null>(null);
-	const [scrolled, setScrolled] = useState(false);
+	const topFadeRef = useRef<HTMLDivElement | null>(null);
 	const sync = useCallback(() => {
-		const next = (scrollRef.current?.scrollTop ?? 0) > 0;
-		setScrolled((prev) => (prev === next ? prev : next));
+		const fade = topFadeRef.current;
+		if (!fade) return;
+		const next = (scrollRef.current?.scrollTop ?? 0) > 0 ? "true" : "false";
+		if (fade.dataset.scrolled !== next) fade.dataset.scrolled = next;
 	}, []);
 
 	return (
@@ -39,7 +34,6 @@ export function SettingsContent({
 			<div
 				ref={scrollRef}
 				onScroll={fill ? undefined : sync}
-				style={scrolled ? { maskImage: SCROLLED_MASK, WebkitMaskImage: SCROLLED_MASK } : undefined}
 				className={cn(
 					"no-scrollbar flex min-h-0 min-w-0 flex-1 flex-col bg-background",
 					fill ? "overflow-hidden" : "overflow-y-auto",
@@ -50,8 +44,19 @@ export function SettingsContent({
 			>
 				{children}
 			</div>
+			{/* 用独立渐变叠层代替滚动容器上的 mask-image，避免 Chromium 每帧分配全视口离屏蒙版层，
+			    并用 DOM data 属性切换显隐，滚动过程零 React 重渲染。 */}
+			{!fill ? (
+				<div
+					ref={topFadeRef}
+					aria-hidden="true"
+					data-settings-top-fade=""
+					data-scrolled="false"
+					className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-[88px] bg-gradient-to-b from-background via-background/70 to-transparent opacity-0 transition-opacity duration-150 data-[scrolled=true]:opacity-100"
+				/>
+			) : null}
 			{overlay ? (
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent pb-5 pt-16">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent pt-16 pb-5">
 					<div className="pointer-events-auto flex items-center gap-2">{overlay}</div>
 				</div>
 			) : null}

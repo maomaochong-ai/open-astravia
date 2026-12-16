@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { PetApp } from "./domains/pet/components/PetApp";
-import { applyInitialTheme, applyStoredTheme, MODE_STORAGE_KEY, THEME_STORAGE_KEY } from "./shared/theme/apply";
+import { applyInitialTheme, applyStoredTheme, isThemeStorageKey, MODE_STORAGE_KEY } from "./shared/theme/apply";
 import { applyStoredCursorStyle, CURSOR_STORAGE_KEY, LEGACY_CURSOR_STORAGE_KEY } from "./shared/theme/cursor";
 import { applyStoredFont, watchStoredFont } from "./shared/theme/ui-font";
 import { initializeRendererErrorMonitoring } from "./telemetry/error-monitoring";
@@ -21,7 +21,7 @@ window.addEventListener("storage", (event) => {
 		applyStoredCursorStyle();
 		return;
 	}
-	if (event.key !== MODE_STORAGE_KEY && event.key !== THEME_STORAGE_KEY) return;
+	if (!isThemeStorageKey(event.key)) return;
 	applyStoredTheme();
 });
 

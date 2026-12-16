@@ -79,7 +79,7 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 						triggerClassName="min-w-[120px]"
 					/>
 				</SettingRow>
-				<SettingRow title={model.labels.model} description={model.labels.modelDescription} border={false}>
+<SettingRow title={model.labels.model} border={false}>
 					{/* 不用 flex-wrap + basis-full：会把右侧撑满整行，左侧标题被压成单字竖列 */}
 					<div className="flex flex-col items-end gap-1.5">
 						<div className="flex items-center gap-2">
@@ -147,12 +147,12 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 						{model.busy === "retry" && <span className="icon-[mdi--loading] h-3.5 w-3.5 animate-spin" />}
 					</button>
 				</SettingRow>
-				<SettingRow title={model.labels.records} description={model.labels.recordsDescription}>
+<SettingRow title={model.labels.records}>
 					<button type="button" onClick={() => void model.actions.openRecords()} className={btnClass}>
 						<span>{model.labels.viewRecords}</span>
 					</button>
 				</SettingRow>
-				<SettingRow title={model.labels.clearWiki} description={model.labels.clearWikiDescription} border={false}>
+<SettingRow title={model.labels.clearWiki} border={false}>
 					<button
 						type="button"
 						onClick={model.actions.clearWiki}

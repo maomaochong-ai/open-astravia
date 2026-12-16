@@ -31,7 +31,7 @@ const CHAT_PAGE_FADE =
  */
 export type ChatDoodleFade = "chat" | "new-session" | "none";
 
-const FADE_MASKS: Record<ChatDoodleFade, string | undefined> = {
+export const FADE_MASKS: Record<ChatDoodleFade, string | undefined> = {
 	chat: CHAT_PAGE_FADE,
 	"new-session": NEW_SESSION_TEXTURE_MASK,
 	none: undefined,

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { SettingsSidebarView } from "@astravia-org/theme-ui/settings";
+import { SettingsSidebarView, settingsChildIconBackground } from "@astravia-org/theme-ui/settings";
 
 const GROUPS = [
 	{
@@ -92,6 +92,13 @@ describe("SettingsSidebarView", () => {
 		expect(onSelectTab).not.toHaveBeenCalled();
 	});
 
+	it("下标展开的插件入口使用按 key 稳定分配的彩色图标底", () => {
+		renderSidebar({ activeTab: "extensions" });
+		const tile = screen.getByText("浏览器操作").closest("button")?.querySelector("span:first-child");
+		expect(tile?.className).toContain(settingsChildIconBackground("workspace:browser/console"));
+		expect(tile?.className).toContain("text-white");
+	});
+
 	it("窄侧栏不展开清单，文字读不出来", () => {
 		renderSidebar({ activeTab: "extensions", narrow: true });
 
@@ -126,7 +133,7 @@ describe("SettingsSidebarView", () => {
 	});
 
 
-	it("标签超出视口时导航区可滚动、隐藏滚动条，并只在有内容的一侧渐隐", () => {
+	it("标签超出视口时导航区可滚动、隐藏滚动条，并通过渐变叠层只在有内容的一侧渐隐", () => {
 		const { container } = render(
 			<SettingsSidebarView
 				activeTab="general"
@@ -137,28 +144,32 @@ describe("SettingsSidebarView", () => {
 			/>,
 		);
 		const nav = container.querySelector("nav") as HTMLElement;
+		const topFade = container.querySelector<HTMLElement>('[data-fade-edge="top"]');
+		const bottomFade = container.querySelector<HTMLElement>('[data-fade-edge="bottom"]');
 		expect(nav.className).toContain("no-scrollbar");
 		expect(nav.className).toContain("overflow-y-auto");
-		// 内容未超出时不挂 mask，避免无端淡掉首尾行
+		expect(topFade).not.toBeNull();
+		expect(bottomFade).not.toBeNull();
 		expect(nav.style.maskImage).toBeFalsy();
+		expect(topFade?.dataset.visible).toBe("false");
+		expect(bottomFade?.dataset.visible).toBe("false");
 
 		const metrics = { scrollHeight: 600, clientHeight: 200, scrollTop: 0 };
 		for (const [key, value] of Object.entries(metrics)) {
 			Object.defineProperty(nav, key, { configurable: true, writable: true, value });
 		}
 		fireEvent.scroll(nav);
-		// 在顶部：只有底部渐隐
-		expect(nav.style.maskImage).toContain("black, black");
-		expect(nav.style.maskImage).toContain("transparent)");
+		expect(topFade?.dataset.visible).toBe("false");
+		expect(bottomFade?.dataset.visible).toBe("true");
 
 		(nav as unknown as { scrollTop: number }).scrollTop = 100;
 		fireEvent.scroll(nav);
-		expect(nav.style.maskImage).toMatch(/^linear-gradient\(to bottom, transparent, black/);
-		expect(nav.style.maskImage).toContain("calc(100% - 24px), transparent)");
+		expect(topFade?.dataset.visible).toBe("true");
+		expect(bottomFade?.dataset.visible).toBe("true");
 
 		(nav as unknown as { scrollTop: number }).scrollTop = 400;
 		fireEvent.scroll(nav);
-		// 到底：只有顶部渐隐
-		expect(nav.style.maskImage).toMatch(/black, black\)$/);
+		expect(topFade?.dataset.visible).toBe("true");
+		expect(bottomFade?.dataset.visible).toBe("false");
 	});
 });

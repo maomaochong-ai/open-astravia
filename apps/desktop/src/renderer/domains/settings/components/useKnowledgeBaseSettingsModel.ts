@@ -50,7 +50,6 @@ export interface KnowledgeBaseSettingsModel {
 interface KnowledgeBaseSettingsLabels {
 	clearWiki: string;
 	clearWikiButton: string;
-	clearWikiDescription: string;
 	enable: string;
 	enableDescription: string;
 	everyNMinutes: (minutes: number) => string;
@@ -59,7 +58,6 @@ interface KnowledgeBaseSettingsLabels {
 	interval: string;
 	intervalDescription: string;
 	model: string;
-	modelDescription: string;
 	never: string;
 	noModelSelected: string;
 	parallel: string;
@@ -69,7 +67,6 @@ interface KnowledgeBaseSettingsLabels {
 	processNowButton: string;
 	processNowDescription: string;
 	records: string;
-	recordsDescription: string;
 	retryFailed: string;
 	retryFailedButton: string;
 	retryFailedDescription: string;
@@ -278,7 +275,6 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 		() => ({
 			clearWiki: t("kbClearWiki"),
 			clearWikiButton: t("kbClearWikiBtn"),
-			clearWikiDescription: t("kbClearWikiDesc"),
 			enable: t("kbEnable"),
 			enableDescription: t("kbEnableDesc"),
 			everyNMinutes: (minutes) => t("kbEveryNMinutes", { m: minutes }),
@@ -287,7 +283,6 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 			interval: t("kbInterval"),
 			intervalDescription: t("kbIntervalDesc"),
 			model: t("kbModel"),
-			modelDescription: t("kbModelDesc"),
 			never: t("kbNever"),
 			noModelSelected: t("kbNoModelSelected"),
 			parallel: t("kbParallel"),
@@ -297,7 +292,6 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 			processNowButton: t("kbProcessNowBtn"),
 			processNowDescription: t("kbProcessNowDesc"),
 			records: t("kbRecords"),
-			recordsDescription: t("kbRecordsDesc"),
 			retryFailed: t("kbRetryFailed"),
 			retryFailedButton: t("kbRetryFailedBtn"),
 			retryFailedDescription: t("kbRetryFailedDesc"),

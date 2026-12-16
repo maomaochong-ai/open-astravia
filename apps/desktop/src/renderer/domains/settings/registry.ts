@@ -18,6 +18,7 @@ export type SettingsTabLabelKey =
 	| "tabPermissions"
 	| "tabRemote"
 	| "tabSshHosts"
+	| "tabExperimental"
 	| "tabLauncher"
 	| "tabUsage"
 	| "tabStorage"
@@ -57,6 +58,8 @@ export interface SettingsTabRegistration {
 	/** 侧栏分组；缺省表示不归组，始终排在所有分组之后。 */
 	group?: SettingsTabGroupKey;
 	personalOnly?: boolean;
+	/** 未登录时也要显示的入口（登录入口）。仅当构建含云能力时生效，见 filterVisibleSettingsTabs。 */
+	loginEntry?: boolean;
 	requireAuth?: boolean;
 	macOnly?: boolean;
 	windowsOnly?: boolean;
@@ -83,6 +86,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		icon: "icon-[mdi--account-outline]",
 		iconBackgroundClass: "bg-settings-icon-1",
 		group: "app",
+		loginEntry: true,
 		requireAuth: true,
 	},
 	{
@@ -136,7 +140,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 	},
 	{
 		key: "pet",
-		label: "maomao",
+		label: "MaoMao",
 		labelKey: "tabPet",
 		icon: "icon-[mdi--paw-outline]",
 		iconBackgroundClass: "bg-settings-icon-6",
@@ -174,6 +178,14 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		iconBackgroundClass: "bg-settings-icon-4",
 		group: "agent",
 		macOnly: true,
+	},
+	{
+		key: "experimental",
+		label: "实验性功能",
+		labelKey: "tabExperimental",
+		icon: "icon-[solar--test-tube-linear]",
+		iconBackgroundClass: "bg-settings-icon-7",
+		group: "agent",
 	},
 	{
 		key: "remote",
@@ -289,6 +301,12 @@ export const SETTINGS_SECTIONS = [
 		title: "聊天背景",
 		titleKey: "section_appearance-chat-background",
 	},
+	{
+		tab: "appearance",
+		id: "appearance-download-button",
+		title: "下载按钮预览",
+		titleKey: "section_appearance-download-button",
+	},
 	{ tab: "appearance", id: "appearance-language", title: "语言", titleKey: "section_appearance-language" },
 	{ tab: "account", id: "account-profile", title: "个人信息", titleKey: "section_account-profile" },
 	{ tab: "team", id: "team-management", title: "团队管理", titleKey: "section_team-management" },
@@ -331,11 +349,19 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "archive", id: "archived-list", title: "归档列表", titleKey: "section_archived-list" },
 	{ tab: "context", id: "agent-personalization", title: "个性化", titleKey: "section_agent-personalization" },
 	{ tab: "context", id: "agent-images", title: "图片", titleKey: "section_agent-images" },
+	{ tab: "context", id: "agent-video", title: "视频", titleKey: "section_agent-video" },
 	{ tab: "context", id: "agent-experimental", title: "扩展功能", titleKey: "section_agent-experimental" },
 	{ tab: "context", id: "agent-runtime", title: "运行时", titleKey: "section_agent-runtime" },
 	{ tab: "context", id: "agent-memory", title: "记忆", titleKey: "section_agent-memory" },
 	{ tab: "knowledge", id: "knowledge-processing", title: "后台加工", titleKey: "section_knowledge-processing" },
 	{ tab: "knowledge", id: "knowledge-actions", title: "手动操作", titleKey: "section_knowledge-actions" },
+	{
+		tab: "experimental",
+		id: "experimental-features",
+		title: "实验性功能",
+		titleKey: "section_experimental-features",
+	},
+	{ tab: "experimental", id: "experimental-codemode", title: "Codemode", titleKey: "section_experimental-codemode" },
 	{ tab: "pet", id: "pet-display", title: "显示与窗口", titleKey: "section_pet-display" },
 	{ tab: "pet", id: "pet-behavior", title: "行为", titleKey: "section_pet-behavior" },
 	{ tab: "pet", id: "pet-actions", title: "动作", titleKey: "section_pet-actions" },
@@ -367,17 +393,23 @@ export interface SettingsTabVisibilityContext {
 	hasAuthUser: boolean;
 	isMac: boolean;
 	isWindows: boolean;
+	/**
+	 * 本构建是否含云能力（`ASTRAVIA_CLOUD_ENABLED`）。
+	 * 未登录时账户页是**唯一的登录入口**（登录浮层的触发器只挂在它上面），
+	 * 所以含云能力的构建即使未登录也要显示它；开源版没有登录，行为不变（设计记录 0188 守卫）。
+	 */
+	cloudEnabled: boolean;
 }
 
 /** 标签可见性：平台与账号维度的过滤规则集中在此，便于测试与复用。 */
 export function filterVisibleSettingsTabs(
 	tabs: readonly SettingsTabRegistration[],
-	{ isPersonal, hasAuthUser, isMac, isWindows }: SettingsTabVisibilityContext,
+	{ isPersonal, hasAuthUser, isMac, isWindows, cloudEnabled }: SettingsTabVisibilityContext,
 ): readonly SettingsTabRegistration[] {
 	return tabs.filter(
 		(tab) =>
 			(!tab.personalOnly || isPersonal) &&
-			(!tab.requireAuth || hasAuthUser) &&
+			(!tab.requireAuth || hasAuthUser || (cloudEnabled && tab.loginEntry === true)) &&
 			(!tab.macOnly || isMac) &&
 			(!tab.windowsOnly || isWindows),
 	);

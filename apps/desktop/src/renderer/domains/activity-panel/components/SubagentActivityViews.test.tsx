@@ -39,9 +39,9 @@ describe("Subagent activity views", () => {
 		);
 
 		expect(html).toContain("Verify the public API contract.");
-		expect(html).toContain("1.3K tokens · $0.004");
+		expect(html).toContain("2/3");
 		expect(html).toContain("Connection interrupted");
-		expect(html).toContain("break-words");
+		expect(html).toContain("Failed");
 	});
 
 	it("renders the selected workflow hierarchy with an icon-first stop action", () => {

@@ -3,6 +3,7 @@ import { usePluginTextResolver } from "@domains/plugins/runtime/plugin-i18n";
 import type { ConversationScenario } from "@astravia-org/plugin-sdk";
 import {
 	activeInputActionIdsAtom,
+	filePreviewTabsByWorkspaceAtom,
 	pluginActivityTabsAtom,
 	pluginInputActionsAtom,
 	type RegisteredActivityTab,
@@ -10,6 +11,7 @@ import {
 import { useAtomValue } from "jotai";
 import { type ComponentType, useMemo, useRef } from "react";
 import { BUILTIN_ACTIVITY_TABS } from "../builtins";
+import { createFilePreviewTabDefinition } from "../builtins/file-preview-tab";
 import { DEFAULT_PLUGIN_TAB_ICON } from "../components/PluginTabPicker";
 import { useActivityTabActivation } from "./activation-context";
 import { useActivityPanelCwd } from "./context";
@@ -86,6 +88,8 @@ export interface UseActivityTabDefinitionsOptions {
 	knowledgeHistory?: boolean;
 	enabledBuiltinTabs?: readonly string[];
 	pluginScenario?: ConversationScenario;
+	/** 当前工作空间：用于取出该工作空间打开的文件预览标签页。 */
+	workspaceId?: string;
 }
 
 interface CachedPluginDefinition {
@@ -126,8 +130,11 @@ export function useActivityTabDefinitions({
 	knowledgeHistory = false,
 	enabledBuiltinTabs,
 	pluginScenario,
+	workspaceId,
 }: UseActivityTabDefinitionsOptions = {}): ActivityTabDefinition[] {
+	const cwd = useActivityPanelCwd();
 	const registeredPluginTabs = useAtomValue(pluginActivityTabsAtom);
+	const filePreviewTabsByWorkspace = useAtomValue(filePreviewTabsByWorkspaceAtom);
 	const pluginInputActions = useAtomValue(pluginInputActionsAtom);
 	const activeInputActionIds = useAtomValue(activeInputActionIdsAtom);
 	const trPlugin = usePluginTextResolver();
@@ -146,17 +153,63 @@ export function useActivityTabDefinitions({
 	// 而标签栏的折叠层用对象身份做 React key——换引用就整排标签卸载重挂（看起来在跳）。
 	// 只在影响渲染的字段真的变了时才造新对象。
 	const pluginDefinitionCache = useRef(EMPTY_PLUGIN_DEFINITION_CACHE);
+	// 文件预览标签同样按 (workspace, path) 复用：打开一个文件、或其他依赖变化导致 useMemo
+	// 重算时，不能给已有预览标签换 definition 身份，否则 MetaFoldStep 会卸载重挂。
+	const filePreviewDefinitionCache = useRef(
+		new Map<
+			string,
+			{
+				readonly workspaceId: string;
+				readonly cwd: string | null;
+				readonly name: string;
+				readonly index: number;
+				readonly definition: ActivityTabDefinition;
+			}
+		>(),
+	);
 
 	return useMemo(() => {
 		if (knowledgeHistory) {
 			return BUILTIN_ACTIVITY_TABS.filter((tab) => tab.id === "knowledge-history");
 		}
 
-		const builtins = BUILTIN_ACTIVITY_TABS.filter(
+		const baseBuiltins = BUILTIN_ACTIVITY_TABS.filter(
 			(tab) =>
 				tab.id !== "knowledge-history" &&
 				(enabledBuiltinTabs === undefined || enabledBuiltinTabs.includes(tab.id)),
 		);
+		const previewCache = filePreviewDefinitionCache.current;
+		const activePreviewKeys = new Set<string>();
+		const previewTabs = (workspaceId ? (filePreviewTabsByWorkspace.get(workspaceId) ?? []) : []).map(
+			(tab, index) => {
+				const resolvedWorkspaceId = workspaceId ?? "";
+				const cacheKey = `${resolvedWorkspaceId}\u0000${tab.path}`;
+				activePreviewKeys.add(cacheKey);
+				const cached = previewCache.get(cacheKey);
+				if (
+					cached &&
+					cached.workspaceId === resolvedWorkspaceId &&
+					cached.cwd === cwd &&
+					cached.name === tab.name &&
+					cached.index === index
+				) {
+					return cached.definition;
+				}
+				const definition = createFilePreviewTabDefinition(resolvedWorkspaceId, tab, index, cwd);
+				previewCache.set(cacheKey, {
+					workspaceId: resolvedWorkspaceId,
+					cwd,
+					name: tab.name,
+					index,
+					definition,
+				});
+				return definition;
+			},
+		);
+		for (const key of previewCache.keys()) {
+			if (!activePreviewKeys.has(key)) previewCache.delete(key);
+		}
+		const builtins = [...baseBuiltins, ...previewTabs];
 
 		if (!enablePluginTabs || pluginScenario === undefined) {
 			return [...builtins];
@@ -185,6 +238,9 @@ export function useActivityTabDefinitions({
 		enabledBuiltinTabs,
 		enablePluginTabs,
 		pluginScenario,
+		workspaceId,
+		cwd,
+		filePreviewTabsByWorkspace,
 		registeredPluginTabs,
 		hardIsolationOffPluginIds,
 		trPlugin,

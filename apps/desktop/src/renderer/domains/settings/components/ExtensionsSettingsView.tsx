@@ -1,10 +1,25 @@
+import { settingsChildIconBackground } from "@astravia-org/theme-ui/settings";
+import { cn } from "@astravia-org/ui";
 import type { ExtensionEntryModel, ExtensionsSettingsModel } from "./useExtensionsSettingsModel";
 import { useSettingsPageHeader } from "./useSettingsPageHeader";
 
+/** 图标底色与设置侧栏展开的同一入口一致（同一个 key 取色），白前景压在上面。 */
 function ExtensionIcon({ entry }: { entry: ExtensionEntryModel }): JSX.Element {
-	// 原色图标按原样渲染；单色 class 图标跟随主题前景色，hover 时随行转主色。
-	if (entry.iconUrl) return <img src={entry.iconUrl} alt="" className="size-[18px] shrink-0 object-contain" />;
-	return <span className={`${entry.icon} size-[18px] shrink-0`} aria-hidden="true" />;
+	return (
+		<span
+			className={cn(
+				"flex size-7 shrink-0 items-center justify-center rounded-lg text-white",
+				settingsChildIconBackground(entry.key),
+			)}
+		>
+			{entry.iconUrl ? (
+				// 插件图片自带颜色，压成白色剪影才和其他白前景图标一致。
+				<img src={entry.iconUrl} alt="" className="size-4 object-contain brightness-0 invert" />
+			) : (
+				<span className={`${entry.icon} size-4`} aria-hidden="true" />
+			)}
+		</span>
+	);
 }
 
 /**
@@ -20,11 +35,9 @@ function ExtensionRow({ entry }: { entry: ExtensionEntryModel }): JSX.Element {
 			type="button"
 			onClick={entry.open}
 			title={entry.description ? `${entry.label} · ${entry.description}` : `${entry.label} · ${entry.pluginName}`}
-			className="group flex w-full min-w-0 items-center gap-3 overflow-hidden px-3.5 py-3 text-left outline-none transition-colors duration-200 hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+			className="group flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-lg px-3.5 py-3 text-left outline-none transition-colors duration-200 hover:bg-accent/40 focus-visible:bg-accent/40"
 		>
-			<span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] text-muted-foreground transition-colors duration-200 group-hover:bg-primary/12 group-hover:text-primary">
-				<ExtensionIcon entry={entry} />
-			</span>
+			<ExtensionIcon entry={entry} />
 
 			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<span className="flex min-w-0 items-center gap-2">

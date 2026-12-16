@@ -1,5 +1,6 @@
 import type { CardDescriptor } from "@astravia-org/plugin-sdk";
 import type { DesktopMcpAppAttachment } from "@preload/api";
+import type { CodemodeUiDetails } from "./codemode-details";
 
 export type ChatErrorKind =
 	| "rate_limit"
@@ -55,6 +56,7 @@ export interface ToolCallUiDetails {
 	knowledge?: KnowledgeToolUiDetails;
 	/** `tool_search` 的原始 details：检索卡自己解析，缺失即回退到通用结果块。 */
 	toolSearch?: unknown;
+	codemode?: CodemodeUiDetails;
 }
 
 /** exit_plan_mode 的审批结论；`plan` 是用户批准的定稿（可能与模型提交的不同）。 */

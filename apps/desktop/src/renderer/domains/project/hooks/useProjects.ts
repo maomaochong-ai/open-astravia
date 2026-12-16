@@ -6,6 +6,7 @@ import {
 	NO_MESSAGES_SENTINEL,
 	type Project,
 	type ProjectType,
+	persistCachedProjects,
 	projectsAtom,
 	projectsInitializedAtom,
 	removePinnedSessionsAtom,
@@ -82,6 +83,24 @@ function sessionListsEqual(a: readonly SessionInfo[], b: readonly SessionInfo[])
 			left.firstMessage !== right.firstMessage ||
 			left.modifiedAt !== right.modifiedAt ||
 			left.cwd !== right.cwd
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/** 两份项目列表在展示层面是否等价——冷启动缓存命中时避免主进程对账触发多余重渲染。 */
+function projectsEqual(a: readonly Project[], b: readonly Project[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i += 1) {
+		const left = a[i];
+		const right = b[i];
+		if (
+			left.cwd !== right.cwd ||
+			left.name !== right.name ||
+			left.type !== right.type ||
+			Boolean(left.isDefault) !== Boolean(right.isDefault)
 		) {
 			return false;
 		}
@@ -264,7 +283,8 @@ export function useProjectActions() {
 						...filtered,
 					]
 				: filtered;
-			setProjects(all);
+			setProjects((prev) => (projectsEqual(prev, all) ? prev : all));
+			persistCachedProjects(all);
 
 			// 首屏只加载默认会话与已展开项目；其它项目在展开时局部加载。
 			const projectCwds = new Set(all.map((project) => project.cwd));

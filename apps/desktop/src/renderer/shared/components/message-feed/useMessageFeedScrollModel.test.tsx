@@ -364,6 +364,54 @@ describe("useMessageFeedScrollModel", () => {
 		expect(positions.length * 16).toBeLessThanOrEqual(320);
 	});
 
+	it("follows growth of the rendered message list even without a Virtuoso height callback", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		const observers: Array<{ targets: Element[]; callback: () => void }> = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				readonly entry: { targets: Element[]; callback: () => void };
+				constructor(callback: () => void) {
+					this.entry = { targets: [], callback };
+					observers.push(this.entry);
+				}
+				observe(target: Element) {
+					this.entry.targets.push(target);
+				}
+				disconnect() {}
+			},
+		);
+		const { result } = renderHook(() =>
+			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-list-growth" }),
+		);
+		const element = document.createElement("div");
+		const list = document.createElement("div");
+		list.dataset.messageFeedLayoutPart = "list";
+		element.appendChild(list);
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
+		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
+
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1040 });
+		act(() => {
+			for (const observer of observers) {
+				if (observer.targets.includes(list)) observer.callback();
+			}
+		});
+		drainFrames(frames);
+
+		expect(element.scrollTop).toBe(640);
+	});
+
 	it("caps the glide at about 60 updates per second on high refresh displays", () => {
 		const frames: FrameRequestCallback[] = [];
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -435,6 +483,72 @@ describe("useMessageFeedScrollModel", () => {
 
 		expect(element.scrollTop).toBe(2600);
 		expect(frames).toHaveLength(0);
+	});
+
+	it("keeps the finished reply at the bottom when streaming ends and the layout settles", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const { result, rerender } = renderHook(
+			({ active }: { active: boolean }) =>
+				useMessageFeedScrollModel({ active, items: [{ id: "message-1" }], resetKey: "feed-finish" }),
+			{ initialProps: { active: true } },
+		);
+		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 600 },
+		});
+		act(() => result.current.scrollerRef(element));
+		drainFrames(frames);
+
+		// 流结束后的最后一帧定稿把内容拉长，同时 scrollTop 停在旧位置。
+		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1300 });
+		rerender({ active: false });
+		drainFrames(frames);
+
+		expect(element.scrollTop).toBe(900);
+	});
+
+	it("clamps back to the tail when the streamed content shrinks below the current scroll position", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const { result } = renderHook(() =>
+			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-shrink" }),
+		);
+		const element = document.createElement("div");
+		Object.defineProperties(element, {
+			scrollHeight: { configurable: true, writable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 400 },
+			scrollTop: { configurable: true, writable: true, value: 650 },
+		});
+		act(() => result.current.scrollerRef(element));
+		act(() => result.current.onTotalListHeightChange(1000));
+		act(() => frames.shift()?.(1000));
+
+		expect(element.scrollTop).toBe(600);
 	});
 
 	it("recognizes an upward scrollbar drag as history-browsing intent", () => {

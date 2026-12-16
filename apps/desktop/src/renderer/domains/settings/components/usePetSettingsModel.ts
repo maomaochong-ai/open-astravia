@@ -36,11 +36,8 @@ export interface PetSettingsModel {
 	decorations: PetDecoration[];
 	size: PetSizeControlView;
 	labels: {
-		actionsSectionDescription: string;
 		alwaysOnTop: string;
-		alwaysOnTopDescription: string;
 		autoMode: string;
-		autoModeDescription: string;
 		debugFrame: string;
 		debugFrameDescription: string;
 		decorationAvailable: string;
@@ -57,9 +54,7 @@ export interface PetSettingsModel {
 			display: string;
 		};
 		showPet: string;
-		showPetDescription: string;
 		size: string;
-		sizeDescription: string;
 	};
 }
 
@@ -196,11 +191,8 @@ export function usePetSettingsModel(): PetSettingsModel {
 
 	const labels = useMemo(
 		() => ({
-			actionsSectionDescription: t("settings.actions.sectionDescription"),
 			alwaysOnTop: t("settings.alwaysOnTop"),
-			alwaysOnTopDescription: t("settings.alwaysOnTopDesc"),
 			autoMode: t("settings.autoMode"),
-			autoModeDescription: t("settings.autoModeDesc"),
 			debugFrame: t("settings.debugFrame"),
 			debugFrameDescription: t("settings.debugFrameDesc"),
 			decorationAvailable: t("settings.decoration.available"),
@@ -217,9 +209,7 @@ export function usePetSettingsModel(): PetSettingsModel {
 				display: tSettings(SETTINGS_SECTION["pet-display"].titleKey),
 			},
 			showPet: t("settings.showPet"),
-			showPetDescription: t("settings.showPetDesc"),
 			size: t("settings.size"),
-			sizeDescription: t("settings.sizeDesc"),
 		}),
 		[t, tSettings],
 	);

@@ -16,6 +16,7 @@ const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<
 	launcher: lazy(SETTINGS_TAB_LOADERS.launcher),
 	usage: lazy(SETTINGS_TAB_LOADERS.usage),
 	storage: lazy(SETTINGS_TAB_LOADERS.storage),
+	experimental: lazy(SETTINGS_TAB_LOADERS.experimental),
 	appearance: lazy(SETTINGS_TAB_LOADERS.appearance),
 	account: lazy(SETTINGS_TAB_LOADERS.account),
 	models: lazy(SETTINGS_TAB_LOADERS.models),

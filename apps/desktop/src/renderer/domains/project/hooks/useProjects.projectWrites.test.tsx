@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_SPACES, MAIN_SPACE, spaceOf, spacesAtom } from "@shared/store/spaces";
 import { selectWorkspaceAtom } from "@shared/workspace/workspace-atoms";
 import { useProjectActions } from "./useProjects";
+
+const PROJECTS_CACHE_STORAGE_KEY = "astravia-projects-cache-v1";
 
 /**
  * 项目列表只有一条写路径：主进程的 ProjectService。
@@ -56,6 +58,11 @@ vi.stubGlobal(
 describe("侧边栏的项目写入", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		localStorage.removeItem(PROJECTS_CACHE_STORAGE_KEY);
+	});
+
+	afterEach(() => {
+		localStorage.removeItem(PROJECTS_CACHE_STORAGE_KEY);
 	});
 
 	it("新建、打开、归档、取消归档、移除都走 ProjectService，且从不直写配置", async () => {

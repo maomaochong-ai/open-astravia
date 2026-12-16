@@ -117,12 +117,19 @@ export function moveSpaceItem(store: Store, pathname: string, item: SpaceItem, i
 	});
 }
 
+export interface SwitchSpaceOptions {
+	force?: boolean;
+	skipPaintBarrier?: boolean;
+}
+
 export function useSpaceNavigation() {
 	const store = useStore();
 	const navigate = useNavigate();
 	const pathname = useLocation({ select: (location) => location.pathname });
 	return useCallback(
-		async (id: string, force = false): Promise<void> => {
+		async (id: string, options?: boolean | SwitchSpaceOptions): Promise<void> => {
+			const force = typeof options === "boolean" ? options : (options?.force ?? false);
+			const skipPaintBarrier = typeof options === "boolean" ? false : (options?.skipPaintBarrier ?? false);
 			const state = store.get(spacesAtom);
 			if (!spaceExists(state, id) || (!force && state.selected === id)) return;
 			// 切换空间右侧内容不跟着换是用户最容易感知的卡顿，所以复用打开会话的诊断链路：
@@ -137,14 +144,16 @@ export function useSpaceNavigation() {
 				perfSessionSwitchComplete("completed", interactionId);
 				return;
 			}
-			// 切换空间时侧栏高亮和右侧内容如果在同一个同步任务里换，浏览器要等整段卸载/挂载
-			// 跑完才画第一帧（实测 100–330ms，点击后像没反应）。先让带新高亮的一帧提交出去，
-			// 再做读配置、读会话目录、打开会话这些重活。
-			await waitForCommittedPaint();
-			perfSessionSwitchMark("space-painted", interactionId);
-			if (!current()) {
-				perfSessionSwitchComplete("cancelled", interactionId);
-				return;
+			if (!skipPaintBarrier) {
+				// 切换空间时侧栏高亮和右侧内容如果在同一个同步任务里换，浏览器要等整段卸载/挂载
+				// 跑完才画第一帧（实测 100–330ms，点击后像没反应）。先让带新高亮的一帧提交出去，
+				// 再做读配置、读会话目录、打开会话这些重活。
+				await waitForCommittedPaint();
+				perfSessionSwitchMark("space-painted", interactionId);
+				if (!current()) {
+					perfSessionSwitchComplete("cancelled", interactionId);
+					return;
+				}
 			}
 			if (store.get(pendingSessionOpenAtom)) bumpOpenSessionToken();
 			const defaultCwd = store.get(defaultConversationCwdAtom);
@@ -184,6 +193,31 @@ export function useSpaceNavigation() {
 						} else {
 							const bucketCwd = conversationBucketCwd(location.cwd, defaultCwd);
 							const cached = cachedSessionFor(store.get(sessionsMapAtom).get(bucketCwd), location.path);
+							let attemptedDirectOpen = false;
+							if (
+								cached === null &&
+								!location.viewer &&
+								location.path &&
+								location.cwd &&
+								openSessionFnRef.current
+							) {
+								attemptedDirectOpen = true;
+								perfSessionSwitchMark("space-session-open-start", interactionId);
+								try {
+									await openSessionFnRef.current(location.cwd, location.path);
+								} catch (error) {
+									console.warn("[space] direct session restore failed, falling back to listSessions", error);
+								}
+								if (!current()) {
+									perfSessionSwitchComplete("cancelled", interactionId);
+									return;
+								}
+								if (store.get(activeSessionAtom)?.sessionPath) {
+									perfSessionSwitchMark("space-session-open-done", interactionId);
+									perfSessionSwitchComplete("completed", interactionId);
+									return;
+								}
+							}
 							const session =
 								cached !== null
 									? cached
@@ -203,12 +237,14 @@ export function useSpaceNavigation() {
 									perfSessionSwitchComplete("completed", interactionId);
 									return;
 								}
-								perfSessionSwitchMark("space-session-open-start", interactionId);
-								await openSessionFnRef.current?.(location.cwd, location.path);
-								if (store.get(activeSessionAtom)?.sessionPath === location.path) {
-									perfSessionSwitchMark("space-session-open-done", interactionId);
-									perfSessionSwitchComplete("completed", interactionId);
-									return;
+								if (!attemptedDirectOpen) {
+									perfSessionSwitchMark("space-session-open-start", interactionId);
+									await openSessionFnRef.current?.(location.cwd, location.path);
+									if (store.get(activeSessionAtom)?.sessionPath === location.path) {
+										perfSessionSwitchMark("space-session-open-done", interactionId);
+										perfSessionSwitchComplete("completed", interactionId);
+										return;
+									}
 								}
 							}
 						}

@@ -11,6 +11,14 @@
 /* Host design-system primitives live in @astravia-org/ui; re-exports under
    desktop-app no longer contain className literals for Tailwind to see. */
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
+/* 工作模式的图标在 renderer 源码里没有字面量：id/label/icon 由主进程注册表经 IPC 下发，
+ * 唯一的字符串落在 src/main/agent-modes/modes-data.ts（由 modes/*.md 生成）。
+ * Tailwind 的自动扫描以 vite root（src/renderer）为界，扫不到 src/main，于是非默认模式的
+ * 图标类不会进 CSS——切换后那一格只剩空槽。显式扫这份生成文件，新增模式无需再改这里。 */
+@source "../main/agent-modes/modes-data.ts";
+@source not "**/*.test.*";
+@source not "../../../../packages/theme-ui/src/**/*.test.*";
+@source not "../../../../packages/ui/src/**/*.test.*";
 
 /* 早期系统插件贡献的侧边栏图标。
  *
@@ -256,6 +264,7 @@
 
 	.markdown-body,
 	[data-message-visual="outgoingbubble"],
+	[data-settings-page],
 	.code-preview,
 	.text-preview-content,
 	pre,
@@ -492,18 +501,8 @@ textarea:disabled,
 	cursor: var(--cursor-diagonal-resize-flipped);
 }
 
-/* macOS-style overlay scrollbars: hidden by default, fade in on hover.
-   Width/height stays reserved so layout doesn't shift; only thumb opacity changes. */
-* {
-	scrollbar-width: thin;
-	scrollbar-color: transparent transparent;
-}
-*:hover,
-*:focus-within {
-	scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent)
-		transparent;
-}
-
+/* Subtle static scrollbars: avoid universal *:hover / *:focus-within rules that
+   invalidate inherited styles across hovered ancestor chains on every scroll tick. */
 ::-webkit-scrollbar {
 	width: 8px;
 	height: 8px;
@@ -512,24 +511,40 @@ textarea:disabled,
 	background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-	background: transparent;
+	background: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 	border-radius: 4px;
 	border: 2px solid transparent;
 	background-clip: padding-box;
-	transition: background-color 0.2s ease;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+	background-clip: padding-box;
 }
 ::-webkit-scrollbar-corner {
 	background: transparent;
 }
-/* Show thumb only when the scrollable container is hovered or focused. */
-*:hover::-webkit-scrollbar-thumb,
-*:focus-within::-webkit-scrollbar-thumb {
-	background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+
+/* 对话消息流与文件树共用一套滚动条：10px 轨道内留 2px 透明边，拇指可见宽度约 6px。
+   显式类名压过全局 8px 规则，避免不同滚动容器在 Windows 下出现一大一小。 */
+.app-scrollbar::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+.app-scrollbar::-webkit-scrollbar-track {
+	background: transparent;
+}
+.app-scrollbar::-webkit-scrollbar-thumb {
+	background: color-mix(in srgb, var(--muted-foreground) 28%, transparent);
+	border-radius: 5px;
+	border: 2px solid transparent;
 	background-clip: padding-box;
 }
-*:hover::-webkit-scrollbar-thumb:hover {
-	background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+.app-scrollbar::-webkit-scrollbar-thumb:hover {
+	background: color-mix(in srgb, var(--muted-foreground) 52%, transparent);
 	background-clip: padding-box;
+}
+.app-scrollbar::-webkit-scrollbar-corner {
+	background: transparent;
 }
 
 /* Fully hide scrollbar (still scrollable). Unlayered so it overrides the
@@ -575,21 +590,14 @@ textarea:disabled,
 	margin-left: 0;
 }
 
+/* 这条是整块结构的切分线，不是控件描边：宽度已经是 1px，再按 --border 的满对比度画，在描边偏亮的
+   主题（如 GitHub 深色 #3d444d）里会被读成一条粗线。压到 60% 后各种主题的分量一致，
+   活动面板的左/上缘同样处理（见 ActivityPanelFrame）。 */
 :root .sidebar-dock .sidebar-surface {
 	border-radius: 0;
 	border-width: 0;
 	border-right-width: 1px;
-}
-
-/* 玻璃只在 macOS 上画，其余平台按扁平画：Windows / Linux 的窗口底是不透明平涂，没有 macOS 毛玻璃窗口
-   那层透明与阴影做过渡，深色下的内高光、投影和背景模糊会显得突兀。组件本身不判断平台，这是应用层的取舍。 */
-:root:not([data-platform="mac"]) [data-slot="button-group"][data-variant="glass"] {
-	backdrop-filter: none;
-}
-
-/* 阴影只在深色下清：浅色玻璃本来就不加阴影，调用方自带的阴影（如启动器的浮动按钮组）要留着。 */
-:root:not([data-platform="mac"])[data-mode="dark"] [data-slot="button-group"][data-variant="glass"] {
-	box-shadow: none;
+	border-right-color: color-mix(in srgb, var(--border) 60%, transparent);
 }
 
 /* 页头右上角：活动面板开关与窗口控制器同一组，与左边的操作栏都是幽灵态，连成一排分不出组。
@@ -730,6 +738,40 @@ textarea:disabled,
 
 :root[data-mode="dark"] .overlay-backdrop {
 	background-color: rgb(0 0 0 / 0.18);
+}
+
+/* 下拉菜单在非 mac 上使用实色底，与组件 flat 外观一致。 */
+:root:not([data-platform="mac"])[data-mode="dark"]
+	:is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"])[data-variant="glass"] {
+	--menu-item-sheen: none;
+	background-color: var(--popover);
+	backdrop-filter: none;
+	box-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.1),
+		0 6px 20px rgb(0 0 0 / 0.4);
+}
+
+/* Windows / Linux 上 backdrop-filter 会强制软件重合成，拖慢弹窗与滚动；非 mac 一律去掉模糊。 */
+:root:not([data-platform="mac"]) .overlay-backdrop {
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
+	background-color: rgb(0 0 0 / 0.28);
+}
+
+:root:not([data-platform="mac"])[data-mode="dark"] .overlay-backdrop {
+	background-color: rgb(0 0 0 / 0.48);
+}
+
+:root:not([data-platform="mac"]) [data-slot="stage-dialog-overlay"] {
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
+	background-color: color-mix(in srgb, var(--background) 94%, transparent);
+}
+
+:root:not([data-platform="mac"]) :is(.frosted-surface, [data-slot="frosted-surface"]) {
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
+	background-color: var(--popover);
 }
 
 /* 明暗切换期间先遮住原生 vibrancy（它由主进程翻转，动不了也不进 View Transition 快照，
@@ -1174,11 +1216,13 @@ a {
 	}
 }
 
-[data-slot="dialog-overlay"][data-state="open"] {
+[data-slot="dialog-overlay"][data-state="open"],
+[data-slot="stage-dialog-overlay"][data-state="open"] {
 	animation: astravia-dialog-overlay-in 200ms ease-out;
 }
 
-[data-slot="dialog-overlay"][data-state="closed"] {
+[data-slot="dialog-overlay"][data-state="closed"],
+[data-slot="stage-dialog-overlay"][data-state="closed"] {
 	animation: astravia-dialog-overlay-out 150ms ease-in;
 }
 
@@ -1205,6 +1249,8 @@ a {
 @media (prefers-reduced-motion: reduce) {
 	[data-slot="dialog-overlay"][data-state="open"],
 	[data-slot="dialog-overlay"][data-state="closed"],
+	[data-slot="stage-dialog-overlay"][data-state="open"],
+	[data-slot="stage-dialog-overlay"][data-state="closed"],
 	[data-slot="dialog-content"][data-state="open"],
 	[data-slot="dialog-content"][data-state="closed"] {
 		animation: none;
@@ -1743,11 +1789,13 @@ a {
 	}
 }
 
-[data-slot="dialog-overlay"][data-state="open"] {
+[data-slot="dialog-overlay"][data-state="open"],
+[data-slot="stage-dialog-overlay"][data-state="open"] {
 	animation: astravia-dialog-overlay-in 200ms ease-out;
 }
 
-[data-slot="dialog-overlay"][data-state="closed"] {
+[data-slot="dialog-overlay"][data-state="closed"],
+[data-slot="stage-dialog-overlay"][data-state="closed"] {
 	animation: astravia-dialog-overlay-out 150ms ease-in;
 }
 
@@ -1829,6 +1877,8 @@ a {
 @media (prefers-reduced-motion: reduce) {
 	[data-slot="dialog-overlay"][data-state="open"],
 	[data-slot="dialog-overlay"][data-state="closed"],
+	[data-slot="stage-dialog-overlay"][data-state="open"],
+	[data-slot="stage-dialog-overlay"][data-state="closed"],
 	[data-slot="dialog-content"][data-state="open"],
 	[data-slot="dialog-content"][data-state="closed"],
 	[data-slot="dialog-stage"][data-state="open"],
@@ -1959,6 +2009,20 @@ a {
 	animation: update-entry-halo 1.9s cubic-bezier(0.3, 0, 0.4, 1) infinite;
 }
 
+/* 预览里的下载中固定读数不会变化：让液面自行上涨循环，表达「正在下载」。 */
+@keyframes update-entry-water-auto {
+	0% {
+		height: 100%;
+	}
+	100% {
+		height: 0%;
+	}
+}
+
+.update-entry-water-auto {
+	animation: update-entry-water-auto 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.update-entry-glow {
 		animation: none;
@@ -1973,6 +2037,11 @@ a {
 	.update-entry-halo {
 		animation: none;
 	}
+
+	.update-entry-water-auto {
+		animation: none;
+		height: 38%;
+	}
 }
 
 /* 窗口不在前台时暂停无限动画：标记由 shared/lib/inactive-window-animations.ts 打在宿主元素上。
@@ -1983,3 +2052,39 @@ a {
 	animation-play-state: paused !important;
 }
 
+/* ─── 登录卡右侧媒体面板 ───
+   面板底是 `build/login-ui/hero-neural.mp4`，文字与分隔线不能再跟随主题：
+   浅色主题下 `--foreground` 是黑色，压在深色视频上直接读不出来。
+   这组变量只在该面板内生效（`[data-login-hero]` 作用域），不参与全局主题切换，
+   也不新增全局 token——媒体叠字的对比度取决于素材，不是主题。 */
+[data-login-hero] {
+	--hero-ink: rgb(255, 255, 255);
+	--hero-ink-2: rgb(220 224 234 / 0.78);
+	--hero-ink-3: rgb(220 224 234 / 0.66);
+	--hero-surface: rgb(20 22 30 / 0.55);
+	--hero-line: rgb(220 224 234 / 0.14);
+}
+
+/* 两个方向各压一次：左上保标题可读，底部托住要点卡（与 .tmp/design/login-ui 的 demo 同层，设计稿不入库）。 */
+.login-hero-scrim {
+	background:
+		linear-gradient(
+			180deg,
+			rgb(10 11 15 / 0.55) 0%,
+			rgb(10 11 15 / 0.18) 38%,
+			rgb(10 11 15 / 0.72) 100%
+		),
+		radial-gradient(120% 80% at 12% 6%, rgb(10 11 15 / 0.78), transparent 62%);
+}
+
+/* 媒体上的大字需要一层阴影才稳；这是可读性，不是装饰。 */
+.login-hero-copy {
+	text-shadow: 0 2px 20px rgb(0 0 0 / 0.55);
+}
+
+/* 要点区落在半透明面上，避免发丝线与小字被视频里的亮部吃掉。 */
+.login-hero-card {
+	border: 1px solid var(--hero-line);
+	background: var(--hero-surface);
+	backdrop-filter: blur(14px);
+}

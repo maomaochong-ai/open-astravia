@@ -1,3 +1,4 @@
+import { MotionSelect } from "@astravia-org/theme-ui/settings";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@astravia-org/ui";
 import { SegmentedControl } from "@astravia-org/theme-ui/shared";
 import { useState } from "react";
@@ -68,23 +69,20 @@ export function SshHostDialog({ model }: { model: SshHostsSettingsModel }): JSX.
 						<>
 							<Field label={labels.fieldDistro} hint={labels.wsl.hint}>
 								<div className="flex items-center gap-2">
-									<select
-										className="min-w-0 flex-1 rounded-lg border border-input bg-secondary px-2.5 py-1.5 text-[13px] text-foreground"
+									<MotionSelect
 										value={form.distro}
+										placeholder={labels.wsl.placeholder}
 										aria-label={labels.fieldDistro}
-										onChange={(event) => actions.setForm({ distro: event.target.value })}
-									>
-										<option value="">{labels.wsl.placeholder}</option>
-										{visibleDistros.map((distro) => (
-											<option key={distro.name} value={distro.name}>
-												{distro.name}
-											</option>
-										))}
-										{/* 已保存的发行版可能已卸载：仍要显示出来，否则编辑时值会凭空消失。 */}
-										{form.distro && !visibleDistros.some((distro) => distro.name === form.distro) && (
-											<option value={form.distro}>{form.distro}</option>
-										)}
-									</select>
+										triggerClassName="min-w-0 max-w-[260px]"
+										options={[
+											...visibleDistros.map((distro) => ({ value: distro.name, label: distro.name })),
+											// 已保存的发行版可能已卸载：仍要显示出来，否则编辑时值会凭空消失。
+											...(form.distro && !visibleDistros.some((distro) => distro.name === form.distro)
+												? [{ value: form.distro, label: form.distro }]
+												: []),
+										]}
+										onValueChange={(distro) => actions.setForm({ distro })}
+									/>
 									<Button
 										type="button"
 										variant="ghost"

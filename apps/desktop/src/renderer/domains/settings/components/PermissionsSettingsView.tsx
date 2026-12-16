@@ -12,7 +12,6 @@ export function PermissionsSettingsView({ model }: { model: PermissionsSettingsM
 			items={model.items.map((item) => ({
 				id: item.kind,
 				title: item.title,
-				description: item.description,
 				hideStatus: item.hideStatus,
 				status: model.snapshot ? model.snapshot[item.field] : "unknown",
 			}))}

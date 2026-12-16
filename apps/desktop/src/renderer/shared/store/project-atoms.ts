@@ -23,11 +23,30 @@ export interface Project {
 
 /** 默认「对话」项目的显示名称。 */
 export const DEFAULT_CONVERSATION_PROJECT_NAME = "对话";
+export const DEFAULT_CONVERSATION_CWD_STORAGE_KEY = "astravia-default-conversation-cwd";
+
+function readCachedDefaultConversationCwd(): string {
+	try {
+		return localStorage.getItem(DEFAULT_CONVERSATION_CWD_STORAGE_KEY) ?? "";
+	} catch {
+		return "";
+	}
+}
+
+export function persistDefaultConversationCwd(cwd: string): void {
+	try {
+		if (cwd) localStorage.setItem(DEFAULT_CONVERSATION_CWD_STORAGE_KEY, cwd);
+		else localStorage.removeItem(DEFAULT_CONVERSATION_CWD_STORAGE_KEY);
+	} catch {
+		// 隐私模式或配额不足时保留当前内存态；缓存仅用于加速冷启动首帧恢复。
+	}
+}
+
 /**
  * 默认「对话」项目的 cwd（绝对路径）。
- * 启动时由主进程 ConfigGet 返回真实路径并写入此 atom；在收到之前保持空串作为「未就绪」标记。
+ * 首帧优先从 localStorage 恢复上次路径以避免阻塞路由恢复，随后由主进程 ConfigGet 校正并写回。
  */
-export const defaultConversationCwdAtom = atom<string>("");
+export const defaultConversationCwdAtom = atom<string>(readCachedDefaultConversationCwd());
 
 /**
  * im-gateway 的 cwd（绝对路径），与桌面「对话」cwd 物理分离。
@@ -106,10 +125,68 @@ export function sessionDisplayLabel(session: Pick<SessionInfo, "name" | "firstMe
 	return raw;
 }
 
+export const PROJECTS_CACHE_STORAGE_KEY = "astravia-projects-cache-v1";
+const PROJECTS_CACHE_SCHEMA_VERSION = 1;
+
+interface StoredProjectsCache {
+	schemaVersion: typeof PROJECTS_CACHE_SCHEMA_VERSION;
+	projects: Project[];
+}
+
+export function parseCachedProjects(value: unknown): Project[] | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+	const input = value as { schemaVersion?: unknown; projects?: unknown };
+	if (input.schemaVersion !== PROJECTS_CACHE_SCHEMA_VERSION || !Array.isArray(input.projects)) return null;
+	const projects: Project[] = [];
+	for (const entry of input.projects) {
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+		const item = entry as { cwd?: unknown; name?: unknown; type?: unknown; isDefault?: unknown };
+		if (typeof item.cwd !== "string" || item.cwd.length === 0) return null;
+		const type: ProjectType = item.type === "batch" ? "batch" : "normal";
+		projects.push({
+			cwd: item.cwd,
+			...(typeof item.name === "string" ? { name: item.name } : {}),
+			sessionCount: 0,
+			type,
+			...(item.isDefault === true ? { isDefault: true } : {}),
+		});
+	}
+	return projects;
+}
+
+export function readCachedProjects(): Project[] | null {
+	try {
+		const raw = localStorage.getItem(PROJECTS_CACHE_STORAGE_KEY);
+		if (!raw) return null;
+		return parseCachedProjects(JSON.parse(raw) as unknown);
+	} catch {
+		return null;
+	}
+}
+
+export function persistCachedProjects(projects: readonly Project[]): void {
+	const payload: StoredProjectsCache = {
+		schemaVersion: PROJECTS_CACHE_SCHEMA_VERSION,
+		projects: projects.map((project) => ({
+			cwd: project.cwd,
+			...(project.name !== undefined ? { name: project.name } : {}),
+			sessionCount: 0,
+			type: project.type,
+			...(project.isDefault ? { isDefault: true } : {}),
+		})),
+	};
+	try {
+		localStorage.setItem(PROJECTS_CACHE_STORAGE_KEY, JSON.stringify(payload));
+	} catch {
+		// 隐私模式或配额不足时保留当前内存态；缓存仅用于冷启动侧栏去闪烁。
+	}
+}
+
 export type SidebarFilter = "all" | "normal" | "batch";
 
-export const projectsAtom = atom<Project[]>([]);
-export const projectsInitializedAtom = atom<boolean>(false);
+const initialCachedProjects = readCachedProjects();
+export const projectsAtom = atom<Project[]>(initialCachedProjects ?? []);
+export const projectsInitializedAtom = atom<boolean>(initialCachedProjects !== null);
 export const expandedProjectsAtom = atom<Set<string>>(new Set<string>());
 export const sessionsMapAtom = atom<Map<string, SessionInfo[]>>(new Map<string, SessionInfo[]>());
 export const sessionLoadingCwdsAtom = atom<Set<string>>(new Set<string>());

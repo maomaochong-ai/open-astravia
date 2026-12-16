@@ -13,6 +13,7 @@ import { type ChatBackgroundId, getStoredChatBackgroundId } from "../theme/chat-
 import { type CursorStyle, getStoredCursorStyle } from "../theme/cursor";
 import { getStoredNewSessionTextureId, type NewSessionTextureId } from "../theme/new-session-texture";
 import { getStoredOrnamentId, type OrnamentId } from "../theme/ornament";
+import type { PluginDecor, PluginDecorId } from "../theme/plugin-decor";
 import { getStoredFont, type UiFontFamily } from "../theme/ui-font";
 
 // ─── i18n ───
@@ -84,6 +85,7 @@ export type SettingsTab =
 	| "pet"
 	| "remote"
 	| "sshHosts"
+	| "experimental"
 	| "spaces"
 	| "about";
 
@@ -104,10 +106,10 @@ export type { UiFontFamily };
 export const fontAtom = atom<UiFontFamily>(getStoredFont());
 export type { OrnamentId };
 /** 新会话页装饰件位当前挂着谁。 */
-export const heroOrnamentAtom = atom<OrnamentId>(getStoredOrnamentId());
+export const heroOrnamentAtom = atom<OrnamentId | PluginDecorId>(getStoredOrnamentId());
 export type { NewSessionTextureId };
 /** 新会话页背后当前铺着哪层纹理。 */
-export const newSessionTextureAtom = atom<NewSessionTextureId>(getStoredNewSessionTextureId());
+export const newSessionTextureAtom = atom<NewSessionTextureId | PluginDecorId>(getStoredNewSessionTextureId());
 
 /** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示；默认显示，关了记住。 */
 const GITHUB_STAR_STORAGE_KEY = "astravia-new-session-github-star";
@@ -129,7 +131,9 @@ export type { ChatBackgroundId };
  * 合成一个 atom 而不是四个：四处改的是同一张卡片的预览，分开存会让设置页的
  * 每次渲染都订阅四个 atom；订阅粒度换来的是更复杂的选择器，这里不值得。
  */
-export const chatBackgroundAtom = atom<ChatBackgroundId>(getStoredChatBackgroundId());
+export const chatBackgroundAtom = atom<ChatBackgroundId | PluginDecorId>(getStoredChatBackgroundId());
+/** 已启用插件携带的背景与装饰件；插件列表还没加载时为 null。 */
+export const pluginDecorAtom = atom<PluginDecor | null>(null);
 
 // ─── Confirm dialog ───
 

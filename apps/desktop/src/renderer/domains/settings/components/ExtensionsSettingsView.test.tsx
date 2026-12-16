@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { settingsChildIconBackground } from "@astravia-org/theme-ui/settings";
 import { ExtensionsSettingsView } from "./ExtensionsSettingsView";
 import {
 	toExtensionEntry,
@@ -150,6 +151,18 @@ describe("ExtensionsSettingsView", () => {
 
 		expect(screen.getByText("浏览器运行时状态与使用说明")).toBeTruthy();
 		expect(screen.getByText("Browser")).toBeTruthy();
+	});
+
+	it("gives each entry the same colored icon tile as its expanded sidebar child", () => {
+		const { container } = render(
+			<ExtensionsSettingsView
+				model={{ labels: LABELS, entries: [entry({ key: "workspace:browser/console" })] }}
+			/>,
+		);
+
+		const tile = container.querySelector("button > span:first-child");
+		expect(tile?.className).toContain(settingsChildIconBackground("workspace:browser/console"));
+		expect(tile?.className).toContain("text-white");
 	});
 
 	it("renders an image icon as <img> and a class icon as a masked span", () => {

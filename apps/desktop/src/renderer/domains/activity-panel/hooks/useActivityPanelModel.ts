@@ -14,7 +14,10 @@ import {
 	activityPanelWidthAtom,
 	activityTabOrderAtom,
 	attachedPluginTabsAtom,
+	FILE_PREVIEW_TAB_PREFIX,
 	type FloatingActivityTabPlacement,
+	filePreviewTabPath,
+	filePreviewTabsByWorkspaceAtom,
 	hiddenActivityTabsAtom,
 	resetActivityPanelWidthAtom,
 	setActivityPanelSidebarReserveAtom,
@@ -97,6 +100,7 @@ export function useActivityPanelModel({
 	);
 	const [hiddenTabsMap, setHiddenTabsMap] = useAtom(hiddenActivityTabsAtom);
 	const [tabOrderMap, setTabOrderMap] = useAtom(activityTabOrderAtom);
+	const setFilePreviewTabsByWorkspace = useSetAtom(filePreviewTabsByWorkspaceAtom);
 	const hiddenKeys = useMemo(() => hiddenTabsMap.get(workspaceId) ?? [], [workspaceId, hiddenTabsMap]);
 	const tabOrder = useMemo(() => tabOrderMap.get(workspaceId) ?? [], [workspaceId, tabOrderMap]);
 
@@ -315,7 +319,29 @@ export function useActivityPanelModel({
 			}
 			if (nextAttached !== attachedPluginTabsMap) setAttachedPluginTabsMap(nextAttached);
 
-			const nativeKeys = targets.filter((key) => !key.startsWith("plugin:"));
+			const previewPaths = new Set(
+				targets
+					.filter((key) => key.startsWith(FILE_PREVIEW_TAB_PREFIX))
+					.flatMap((key) => {
+						const path = filePreviewTabPath(key);
+						return path === null ? [] : [path];
+					}),
+			);
+			if (previewPaths.size > 0) {
+				setFilePreviewTabsByWorkspace((previous) => {
+					const tabs = previous.get(workspaceId);
+					if (!tabs) return previous;
+					const remaining = tabs.filter((tab) => !previewPaths.has(tab.path));
+					const next = new Map(previous);
+					if (remaining.length > 0) next.set(workspaceId, remaining);
+					else next.delete(workspaceId);
+					return next;
+				});
+			}
+
+			const nativeKeys = targets.filter(
+				(key) => !key.startsWith("plugin:") && !key.startsWith(FILE_PREVIEW_TAB_PREFIX),
+			);
 			if (nativeKeys.length > 0) {
 				const next = new Map(hiddenTabsMap);
 				const current = next.get(workspaceId) ?? [];
@@ -337,6 +363,7 @@ export function useActivityPanelModel({
 			setAttachedPluginTabsMap,
 			hiddenTabsMap,
 			setHiddenTabsMap,
+			setFilePreviewTabsByWorkspace,
 			activeTab,
 			dockedTabItems,
 			onTabChange,

@@ -1,17 +1,17 @@
 import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { usePageHeaderImmersive, usePageHeaderTitleHidden } from "@shared/app-shell/page-header";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
 import { isMac, isWindows } from "@shared/lib/platform";
 import {
 	commandMenuOpenAtom,
 	isPersonalModeAtom,
-	pageHeaderImmersiveAtom,
 	pageHeaderLeftSlotAtom,
-	pageHeaderTitleHiddenAtom,
 	type SettingsTab,
 } from "@shared/store/atoms";
-import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
-import { chromeButtonGroupVariant } from "@astravia-org/theme-ui/shared";
-import { authUserAtom } from "@shared/store/auth-atoms";
+import { cloudEnabled } from "@shared/components/cloud-slots";
+import { authUserAtom, cloudLogoutAtom } from "@shared/store/auth-atoms";
+import { confirmDialogAtom } from "@shared/store/ui-atoms";
+import { recordSettingsUsage } from "./recordSettingsUsage";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,6 +20,7 @@ import { filterVisibleSettingsTabs, findSettingsSection, groupVisibleSettingsTab
 import type { SettingsNavigationGroup, SettingsNavigationItem, SettingsPageModel } from "./types";
 import { useExtensionsSettingsModel } from "./useExtensionsSettingsModel";
 import { reconcileSettingsTab } from "./reconcile-settings-tab";
+import { SettingsHeaderActions } from "./SettingsHeaderActions";
 
 export function useSettingsPageModel(): SettingsPageModel {
 	const { t } = useTranslation("settings");
@@ -30,8 +31,12 @@ export function useSettingsPageModel(): SettingsPageModel {
 	const router = useRouter();
 	const isPersonal = useAtomValue(isPersonalModeAtom);
 	const authUser = useAtomValue(authUserAtom);
-	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
-	const setHeaderImmersive = useSetAtom(pageHeaderImmersiveAtom);
+	const logout = useSetAtom(cloudLogoutAtom);
+	const setConfirmDialog = useSetAtom(confirmDialogAtom);
+	const logoutLabel = t("logoutAction");
+	const logoutTitle = t("logoutHint");
+	const logoutConfirmTitle = t("logoutConfirmTitle");
+	const hasAuthUser = Boolean(authUser);
 	const setHeaderLeftSlot = useSetAtom(pageHeaderLeftSlotAtom);
 	const setCommandMenuOpen = useSetAtom(commandMenuOpenAtom);
 	const narrow = useNarrowScreen(1000);
@@ -39,45 +44,60 @@ export function useSettingsPageModel(): SettingsPageModel {
 
 	// 沉浸式页头：设置内容从窗口顶边开始、页头浮在上面，与聊天页同一种观感；
 	// 离开设置页时一并复位，避免把「浮层页头」带到别的路由。
-	useEffect(() => {
-		setHeaderTitleHidden(true);
-		setHeaderImmersive(true);
-		return () => {
-			setHeaderTitleHidden(false);
-			setHeaderImmersive(false);
-		};
-	}, [setHeaderImmersive, setHeaderTitleHidden]);
+	usePageHeaderTitleHidden();
+	usePageHeaderImmersive();
 
 	useEffect(() => {
 		const back = tCommon("actions.back");
 		const search = tCommon("actions.search");
-		// 页头左槽跟侧栏同高：返回与搜索合成一颗通用按钮组，别落成两个孤零零的图标。
+		// 页头左槽跟侧栏同高：返回 / 搜索 / 退出登录合成一颗通用按钮组，
+		// 三个都是无边框的 ButtonGroupItem，hover 底色由按钮组统一给，不各写一套。
+		// 退出登录只在已登录时出现——未登录时那个位置点了什么也不会发生。
 		setHeaderLeftSlot(
-			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} className="no-drag">
-				<ButtonGroupItem
-					aria-label={back}
-					title={back}
-					icon={<span aria-hidden="true" className="icon-[solar--alt-arrow-left-linear] size-4" />}
-					onClick={() => router.history.back()}
-				/>
-				<ButtonGroupItem
-					aria-label={search}
-					title={search}
-					icon={<span aria-hidden="true" className="icon-[solar--magnifer-linear] size-4" />}
-					onClick={() => setCommandMenuOpen(true)}
-				/>
-			</ButtonGroup>,
+			<SettingsHeaderActions
+				labels={{ back, search, logout: logoutLabel, logoutHint: logoutTitle }}
+				onBack={() => router.history.back()}
+				onSearch={() => setCommandMenuOpen(true)}
+				onLogout={
+					hasAuthUser
+						? () => {
+								setConfirmDialog({
+									title: logoutConfirmTitle,
+									message: logoutTitle,
+									confirmLabel: logoutLabel,
+									variant: "danger",
+									onConfirm: () => {
+										recordSettingsUsage({ tab: "account", action: "changed", target: "logout" });
+										logout();
+									},
+								});
+							}
+						: undefined
+				}
+			/>,
 		);
 		return () => setHeaderLeftSlot(null);
-	}, [setCommandMenuOpen, setHeaderLeftSlot, router, tCommon]);
+	}, [
+		setCommandMenuOpen,
+		setHeaderLeftSlot,
+		setConfirmDialog,
+		router,
+		tCommon,
+		hasAuthUser,
+		logout,
+		logoutLabel,
+		logoutTitle,
+		logoutConfirmTitle,
+	]);
 
 	const visibleTabRegistrations = useMemo(
 		() =>
 			filterVisibleSettingsTabs(SETTINGS_TABS, {
 				isPersonal,
-				hasAuthUser: Boolean(authUser),
+				hasAuthUser,
 				isMac,
 				isWindows,
+				cloudEnabled,
 			}),
 		[authUser, isPersonal],
 	);

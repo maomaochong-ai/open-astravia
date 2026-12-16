@@ -162,6 +162,7 @@ export interface DesktopSessionApi {
 		traceContext?: DesktopSessionTraceContext,
 	): Promise<RuntimeTurnPromptOutcome>;
 	continue(sessionId: string): Promise<void>;
+	retry(sessionId: string): Promise<void>;
 	abort(sessionId: string): Promise<void>;
 	/** kernel 输入队列快照。 */
 	getQueueState(sessionId: string): Promise<RuntimeSessionQueueStateView>;
@@ -249,6 +250,8 @@ export interface DesktopSessionApi {
 	clearFinishedBackgroundTasks(sessionId: string): Promise<number>;
 	/** 用户从 UI 手动终止运行中的后台任务；成功后 agent 会收到 task-notification。 */
 	killBackgroundTask(sessionId: string, taskId: string): Promise<boolean>;
+	/** 读取指定后台任务的完整输出（不推进 agent 的 task_output 游标）。 */
+	readBackgroundTaskOutput(sessionId: string, taskId: string): Promise<string>;
 	/** 中断运行中的子代理（explorer 等）。 */
 	interruptSubagent(sessionId: string, target: string): Promise<boolean>;
 	getSessionPath(sessionId: string): Promise<string | undefined>;

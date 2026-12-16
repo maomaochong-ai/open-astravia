@@ -51,6 +51,7 @@ export function ActivityPanel(props: ActivityPanelProps): JSX.Element {
 		knowledgeHistory,
 		enabledBuiltinTabs,
 		pluginScenario,
+		workspaceId: workspace.id,
 	});
 
 	const contextValue = useMemo(() => ({ workspace, knowledgeHistory }), [workspace, knowledgeHistory]);

@@ -11,6 +11,7 @@ const CHANNELS = {
 	SESSIONS_CHANGED: "astravia:session:sessions-changed",
 	PROMPT: "astravia:session:prompt",
 	CONTINUE: "astravia:session:continue",
+	RETRY: "astravia:session:retry",
 	ABORT: "astravia:session:abort",
 	QUEUE_STATE: "astravia:session:queue-state",
 	QUEUE_CONTEXT_COMPACTION: "astravia:session:queue-context-compaction",
@@ -75,6 +76,7 @@ const CHANNELS = {
 	SANDBOX_GRANTS_REVOKE_ALL: "astravia:session:sandbox-grants-revoke-all",
 	BACKGROUND_TASKS_CLEAR_FINISHED: "astravia:session:background-tasks-clear-finished",
 	BACKGROUND_TASKS_KILL: "astravia:session:background-tasks-kill",
+	BACKGROUND_TASKS_READ_OUTPUT: "astravia:session:background-tasks-read-output",
 	SUBAGENT_INTERRUPT: "astravia:session:subagent-interrupt",
 	SET_GLOBAL_THINKING: "astravia:session:set-global-thinking-level",
 	GET_GLOBAL_THINKING: "astravia:session:get-global-thinking-level",
@@ -110,6 +112,7 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			onSessionsChanged: (handler) => onIpcEvent(ipc, CHANNELS.SESSIONS_CHANGED, handler),
 			prompt: (sessionId, request, traceContext) => ipc.invoke(CHANNELS.PROMPT, sessionId, request, traceContext),
 			continue: (sessionId) => ipc.invoke(CHANNELS.CONTINUE, sessionId),
+			retry: (sessionId) => ipc.invoke(CHANNELS.RETRY, sessionId),
 			abort: (sessionId) => ipc.invoke(CHANNELS.ABORT, sessionId),
 			getQueueState: (sessionId) => ipc.invoke(CHANNELS.QUEUE_STATE, sessionId),
 			queueContextCompaction: (sessionId) => ipc.invoke(CHANNELS.QUEUE_CONTEXT_COMPACTION, sessionId),
@@ -180,6 +183,8 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			revokeAllSandboxGrants: (sessionId) => ipc.invoke(CHANNELS.SANDBOX_GRANTS_REVOKE_ALL, sessionId),
 			clearFinishedBackgroundTasks: (sessionId) => ipc.invoke(CHANNELS.BACKGROUND_TASKS_CLEAR_FINISHED, sessionId),
 			killBackgroundTask: (sessionId, taskId) => ipc.invoke(CHANNELS.BACKGROUND_TASKS_KILL, sessionId, taskId),
+			readBackgroundTaskOutput: (sessionId, taskId) =>
+				ipc.invoke(CHANNELS.BACKGROUND_TASKS_READ_OUTPUT, sessionId, taskId),
 			interruptSubagent: (sessionId, target) => ipc.invoke(CHANNELS.SUBAGENT_INTERRUPT, sessionId, target),
 			getSessionPath: (sessionId) => ipc.invoke("astravia:session:get-session-path", sessionId),
 			updateSettings: (sessionId, partialSettings) =>

@@ -16,7 +16,8 @@ export type ActivityTabKey =
 	| "debug"
 	| "knowledge-history"
 	| "browser"
-	| `plugin:${string}`;
+	| `plugin:${string}`
+	| `file-preview:${string}`;
 
 /** 内置 tab 的 i18n key（chat 命名空间）——模块级常量只存 key，渲染期解析。 */
 export type ActivityTabLabelKey = "activityPanel.tabs.file" | "activityPanel.tabs.batchProgress";
