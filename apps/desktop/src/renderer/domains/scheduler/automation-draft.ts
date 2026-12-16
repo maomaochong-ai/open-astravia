@@ -21,6 +21,8 @@ export interface AutomationDraft {
 	readonly sessionPath: string | null;
 	/** null 即「跟随默认模型」。 */
 	readonly model: AutomationModel | null;
+	/** null 即不指定智能体（普通会话）。 */
+	readonly agentProfileId: string | null;
 	readonly notifyEnabled: boolean;
 	readonly webhookIds: readonly string[];
 	readonly notifyWhen: AutomationNotifyWhen;
@@ -44,6 +46,7 @@ export function emptyAutomationDraft(defaults: AutomationDraftDefaults): Automat
 		projectCwd: defaults.conversationCwd,
 		sessionPath: null,
 		model: null,
+		agentProfileId: null,
 		notifyEnabled: false,
 		webhookIds: [],
 		notifyWhen: "always",
@@ -69,6 +72,7 @@ export function automationDraftFrom(
 		projectCwd: target?.projectCwd ?? base.projectCwd,
 		sessionPath: target?.mode === "same-session" ? target.sessionPath : null,
 		model: source.model ?? null,
+		agentProfileId: source.agentProfileId ?? null,
 		notifyEnabled: Boolean(source.notification),
 		webhookIds: source.notification?.webhookIds ?? base.webhookIds,
 		notifyWhen: source.notification?.when ?? base.notifyWhen,
@@ -115,6 +119,7 @@ export function automationDraftToInput(draft: AutomationDraft): AutomationTaskIn
 				? { mode: "new-session", projectCwd: draft.projectCwd }
 				: { mode: "same-session", projectCwd: draft.projectCwd, sessionPath: draft.sessionPath },
 		...(draft.model ? { model: draft.model } : {}),
+		...(draft.agentProfileId ? { agentProfileId: draft.agentProfileId } : {}),
 		...(draft.notifyEnabled
 			? { notification: { webhookIds: [...draft.webhookIds], when: draft.notifyWhen, template: draft.template } }
 			: {}),
@@ -129,6 +134,7 @@ export function automationDraftToPatch(draft: AutomationDraft): AutomationTaskPa
 	return {
 		...input,
 		model: input.model ?? null,
+		agentProfileId: input.agentProfileId ?? null,
 		notification: input.notification ?? null,
 		notifyClaw: draft.notifyClaw,
 	};

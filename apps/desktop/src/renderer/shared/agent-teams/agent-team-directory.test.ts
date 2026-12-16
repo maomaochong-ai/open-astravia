@@ -41,8 +41,8 @@ describe("new session agent team directory", () => {
 		let revision = 1;
 		const list = vi.fn(async () => document(revision));
 		const { notifyChanged } = installApi(list);
-		const seen = vi.fn();
-		subscribeAgentTeamDocument(seen);
+		const seen: Array<number | undefined> = [];
+		subscribeAgentTeamDocument(() => seen.push(cachedAgentTeamDocument()?.revision));
 		await loadAgentTeamDocument();
 		expect(cachedAgentTeamDocument()?.revision).toBe(1);
 
@@ -50,6 +50,6 @@ describe("new session agent team directory", () => {
 		revision = 2;
 		notifyChanged();
 		await vi.waitFor(() => expect(cachedAgentTeamDocument()?.revision).toBe(2));
-		expect(seen).toHaveBeenCalledTimes(2);
+		expect(seen).toEqual([1, 2]);
 	});
 });

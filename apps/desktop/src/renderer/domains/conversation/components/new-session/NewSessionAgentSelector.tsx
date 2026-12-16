@@ -9,7 +9,7 @@ import { AvatarStackView } from "@astravia-org/theme-ui/shared/AvatarStackView";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { loadAgentTeamDocument } from "./agent-team-directory";
+import { loadAgentTeamDocument } from "@shared/agent-teams/agent-team-directory";
 import {
 	agentTargetKey,
 	filterTargetOptions,

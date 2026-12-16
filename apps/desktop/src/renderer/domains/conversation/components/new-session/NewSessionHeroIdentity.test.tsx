@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createAgentTeamFixture } from "@astravia/agent-team";
 import { createElement, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetAgentTeamDirectoryForTest } from "./agent-team-directory";
+import { resetAgentTeamDirectoryForTest } from "@shared/agent-teams/agent-team-directory";
 import { NewSessionAgentSelector } from "./NewSessionAgentSelector";
 import { DefaultNewSessionHero } from "./NewSessionHero";
 import type { NewSessionTargetKey } from "./target";
