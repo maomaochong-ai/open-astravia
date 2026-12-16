@@ -31,6 +31,7 @@ const SESSION_EVENT_PRODUCERS = {
 	"conversation.turn.cancelled": { file: "runtime-host/kernel-session-events.ts" },
 	"conversation.turn.failed": { file: "runtime-host/kernel-session-events.ts" },
 	"conversation.message.appended": { file: "runtime-host/kernel-session-events.ts" },
+	"conversation.context.appended": { file: "runtime-host/kernel-session-events.ts" },
 	"model.request.started": { file: "kernel/stateless-agent-core-turn-engine.ts" },
 	"tool.start": { file: "kernel/stateless-agent-core-turn-engine.ts" },
 	"tool.update": { file: "kernel/stateless-agent-core-turn-engine.ts" },

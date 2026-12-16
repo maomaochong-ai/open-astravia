@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { win32 } from "node:path";
 
 /**
  * 找到 Git Bash 的可执行文件。
@@ -53,7 +53,7 @@ export function findGitBash(options: BashLocatorOptions = {}): string | undefine
 	}
 
 	const fromGit = findExecutables("git.exe")
-		.map((git) => join(dirname(git), "..", "bin", "bash.exe"))
+		.map((git) => win32.join(win32.dirname(git), "..", "bin", "bash.exe"))
 		.find((candidate) => fileExists(candidate));
 	if (fromGit) return fromGit;
 
@@ -61,7 +61,7 @@ export function findGitBash(options: BashLocatorOptions = {}): string | undefine
 		"C:\\Program Files\\Git\\bin\\bash.exe",
 		"C:\\Program Files\\Git\\usr\\bin\\bash.exe",
 		"C:\\Program Files (x86)\\Git\\bin\\bash.exe",
-		env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "Programs", "Git", "bin", "bash.exe") : undefined,
+		env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, "Programs", "Git", "bin", "bash.exe") : undefined,
 	].filter((candidate): candidate is string => typeof candidate === "string");
 	for (const candidate of standard) {
 		if (fileExists(candidate)) return candidate;

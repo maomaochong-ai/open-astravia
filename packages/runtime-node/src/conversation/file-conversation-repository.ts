@@ -73,6 +73,8 @@ const MAX_CACHED_CONVERSATION_BYTES = 64 * 1024 * 1024;
 
 export interface FileConversationRepositoryOptions {
 	readonly rootDir: string;
+	/** 缓存的源文件字节上限；仅供测试注入较小的预算。 */
+	readonly maxCachedConversationBytes?: number;
 }
 
 interface CachedConversationFile {
@@ -93,6 +95,7 @@ export class FileConversationRepository
 	implements ConversationRepository, ConversationDocumentStore, ConversationContinuationStore
 {
 	private readonly rootDir: string;
+	private readonly maxCachedConversationBytes: number;
 	private readonly queues = new Map<string, Promise<void>>();
 	/**
 	 * 会话文件只追加，但每次文档命令都要读全文。长会话下这份重复解析会吃满单核，
@@ -104,6 +107,7 @@ export class FileConversationRepository
 
 	constructor(options: FileConversationRepositoryOptions) {
 		this.rootDir = resolve(options.rootDir);
+		this.maxCachedConversationBytes = options.maxCachedConversationBytes ?? MAX_CACHED_CONVERSATION_BYTES;
 	}
 
 	/** Stable absolute path used by a composition root as the session identity path. */
@@ -212,7 +216,9 @@ export class FileConversationRepository
 					command,
 				};
 				await this.assertAppendBase(sessionId);
-				await appendFile(this.conversationPath(sessionId), serializeConversationLine(record), "utf8");
+				const text = serializeConversationLine(record);
+				await appendFile(this.conversationPath(sessionId), text, "utf8");
+				await this.rememberAppendedRecords(sessionId, text, result.document);
 				return result;
 			}),
 		);
@@ -564,7 +570,9 @@ export class FileConversationRepository
 		this.parsedFiles.delete(sessionId);
 		this.parsedFiles.set(sessionId, entry);
 		this.cachedBytes += entry.offset;
-		while (this.cachedBytes > MAX_CACHED_CONVERSATION_BYTES && this.parsedFiles.size > 0) {
+		// 只保留最近使用的这一份，即使它单个文件就超过预算：长会话的所有回合/文档命令都要
+		// 落在这份增量状态上，把它自己淘汰掉会让每次写入都退化成整份重解析（主线程秒级阻塞）。
+		while (this.cachedBytes > this.maxCachedConversationBytes && this.parsedFiles.size > 1) {
 			const oldest = this.parsedFiles.keys().next();
 			if (oldest.done) break;
 			this.forgetParsedFile(oldest.value);

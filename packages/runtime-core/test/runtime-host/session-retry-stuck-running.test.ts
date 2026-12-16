@@ -33,6 +33,7 @@ describe("自动重试尝试抛错后的回合终结", () => {
 			},
 			continue: async () => undefined,
 			abort: async () => undefined,
+			setSelfStartedTurnRunner: () => undefined,
 		} as unknown as RuntimeSession;
 
 		const host = new RuntimeHost({

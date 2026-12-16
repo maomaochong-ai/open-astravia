@@ -1,9 +1,17 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, AssistantMessageEventStream, type Model, type Transport } from "@astravia/ai";
+import {
+	type Api,
+	type AssistantMessage,
+	AssistantMessageEventStream,
+	type Model,
+	type SimpleStreamOptions,
+	type Transport,
+} from "@astravia/ai";
 import { RuntimeAgentRuntime } from "@astravia/runtime-core";
 import type { RuntimeSnapshotLease } from "@astravia/runtime-core/kernel";
+import { createLoopbackSessionAffinityStream } from "@astravia/runtime-node/host";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../../src/adapters/runtime-core/model-runtime-adapter.js";
 import {
@@ -11,6 +19,7 @@ import {
 	createCodingAgentExecutionRuntimeDefinition,
 	publishCodingAgentExecutionRuntimeDefinition,
 } from "../../src/composition/index.js";
+import { CODING_AGENT_SESSION_TITLE_GENERATE } from "../../src/public-api/session-extensions.js";
 import { createCodingAgentRuntimeComposition } from "../fixtures/conversation-persistence.js";
 
 describe("Coding Agent Runtime Agent production composition", () => {
@@ -136,6 +145,59 @@ describe("Coding Agent Runtime Agent production composition", () => {
 				transport = "websocket";
 				await session.prompt({ text: "second" });
 				expect(observed).toEqual(["sse", "websocket"]);
+			} finally {
+				await session.dispose();
+			}
+		} finally {
+			await composition.dispose();
+		}
+	});
+
+	it("sends each Session model call where the host resolves it at that moment, with the session affinity header", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		runtimes.push(runtime);
+		publishCodingAgentExecutionRuntimeDefinition(runtime);
+		const conversationDir = await mkdtemp(join(tmpdir(), "coding-agent-runtime-gateway-"));
+		directories.push(conversationDir);
+		let gatewayUp = true;
+		const observed: Array<{ readonly model: Model<Api>; readonly options?: SimpleStreamOptions }> = [];
+		const composition = await createCodingAgentRuntimeComposition({
+			conversationDir,
+			modelRegistry: modelRegistry(),
+			initialModel: MODEL,
+			initialThinkingLevel: "off",
+			enableSubagents: false,
+			activation: { mode: "explicit", toolNames: [] },
+			agentRuntime: { runtime },
+			resolveModelForCall: (model) =>
+				gatewayUp ? { ...model, gatewayUrl: `http://127.0.0.1:4010/route/${model.baseUrl}` } : model,
+			streamFn: createLoopbackSessionAffinityStream((model, _context, options) => {
+				observed.push({ model, options });
+				return recordedResponse();
+			}),
+		});
+		try {
+			const session = await composition.createSession({ sessionId: "gateway-session" });
+			try {
+				await session.prompt({ text: "through the gateway" });
+				gatewayUp = false;
+				await session.prompt({ text: "direct again" });
+				gatewayUp = true;
+				await session.invokeExtension(CODING_AGENT_SESSION_TITLE_GENERATE, {
+					userText: "name this",
+					assistantText: "done",
+				});
+
+				expect(observed).toHaveLength(3);
+				const [routed, direct, titleCall] = observed;
+				expect(routed?.model.gatewayUrl).toBe("http://127.0.0.1:4010/route/https://example.test");
+				expect(routed?.model.baseUrl).toBe(MODEL.baseUrl);
+				expect(routed?.options?.headers).toMatchObject({ "X-Session-ID": "gateway-session" });
+				expect(direct?.model.gatewayUrl).toBeUndefined();
+				expect(direct?.options?.headers?.["X-Session-ID"]).toBeUndefined();
+				// Titles and suggestions carry the sessionId but keep the provider's own endpoint.
+				expect(titleCall?.options?.sessionId).toBe("gateway-session");
+				expect(titleCall?.model.gatewayUrl).toBeUndefined();
 			} finally {
 				await session.dispose();
 			}

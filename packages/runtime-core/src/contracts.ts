@@ -82,6 +82,18 @@ export interface ConversationMessageAppendedEvent extends SessionEventBase {
 	readonly message: Message;
 }
 
+/**
+ * A context record shown to the user, committed to a Turn. A record committed before
+ * the Turn's reply begins is what started a Turn that has no user message, such as a
+ * finished background task waking the agent.
+ */
+export interface ConversationContextAppendedEvent extends SessionEventBase {
+	readonly type: "conversation.context.appended";
+	readonly turnId: string;
+	readonly contextType: string;
+	readonly text: string;
+}
+
 export interface SessionPathChangedEvent extends SessionEventBase {
 	type: "session.path_changed";
 	previousSessionId: string;
@@ -257,6 +269,7 @@ export type SessionEvent =
 	| SessionLifecycleEvent
 	| ConversationTurnEvent
 	| ConversationMessageAppendedEvent
+	| ConversationContextAppendedEvent
 	| SessionPathChangedEvent
 	| AssistantSessionEvent
 	| ToolStartEvent
@@ -524,8 +537,11 @@ export type HistoryEntry =
 			message: string;
 			timestamp: string;
 	  }
-	/** Opaque marker projected from a custom conversation record for host-side interpretation. */
-	| { type: "custom_marker"; customType: string; details?: unknown; timestamp: string }
+	/**
+	 * Opaque marker projected from a custom conversation record for host-side interpretation.
+	 * `displayText` is the record's text when it is shown to the user.
+	 */
+	| { type: "custom_marker"; customType: string; details?: unknown; displayText?: string; timestamp: string }
 	/** Marker that the next user message carried a structured extension resource reference. */
 	| { type: "prompt_ref_marker"; promptRef: PromptResourceRef; timestamp: string }
 	/** Marker that the next user message was sent with structured filesystem attachments. */

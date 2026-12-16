@@ -4,6 +4,7 @@ import {
 	type AssistantMessage,
 	AssistantMessageEventStream,
 	type Context,
+	calculatePromptCacheMetrics,
 	type Message,
 	type Model,
 	streamSimple,
@@ -206,6 +207,7 @@ function findCurrentInputIndex(messages: readonly Message[], input: Message | un
 	return -1;
 }
 
-function providerInputTokens(message: Readonly<AssistantMessage>): number {
-	return message.usage.input + message.usage.cacheRead + message.usage.cacheWrite;
+/** A model call always sends a prompt, so zero prompt tokens means the provider did not report them. */
+function providerInputTokens(message: Readonly<AssistantMessage>): number | null {
+	return calculatePromptCacheMetrics(message.usage).promptTokens || null;
 }

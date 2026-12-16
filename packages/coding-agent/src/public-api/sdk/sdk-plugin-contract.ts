@@ -88,6 +88,8 @@ export interface AgentPluginSystemPromptProviderContribution {
 	handlerId: string;
 	activationId?: string;
 	timeoutMs?: number;
+	/** Absent: evaluated once per Turn. `user-input`: evaluated again after the user adds input mid-Turn. */
+	refresh?: "user-input";
 	context?: {
 		systemPrompt?: "none" | "blocks" | "rendered" | "full";
 		conversation?: "summary" | "messages";

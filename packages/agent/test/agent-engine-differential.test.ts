@@ -77,7 +77,8 @@ describe("agent engine canonical differential", () => {
 			tool: modernTool(() => {
 				modernExecutions += 1;
 			}),
-			steering: [[], [steering], []],
+			// 新 Engine 在首个工具启动前多收一次 steering，插话仍落在第一个工具之后。
+			steering: [[], [], [steering], []],
 		});
 
 		expect(canonicalMessages(modern.messages.slice(1))).toEqual(canonicalMessages(legacy));

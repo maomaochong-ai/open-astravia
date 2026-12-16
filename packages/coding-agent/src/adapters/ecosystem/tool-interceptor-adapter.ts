@@ -1,5 +1,5 @@
 import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@astravia/ecosystem-adapter/hooks";
-import type { RuntimeToolDefinition } from "@astravia/runtime-core/kernel";
+import { type RuntimeToolDefinition, ToolCallSupersededError } from "@astravia/runtime-core/kernel";
 import type { EcosystemHookAwareRuntimeTool } from "../../extensions/runtime/ecosystem-hook-tool-wrapper.js";
 import { DynamicContributionCatalog } from "../../interception/contribution-catalog.js";
 import {
@@ -74,7 +74,7 @@ export function createEcosystemToolInterceptor(hooks: EcosystemHookRuntime): Cod
 			const message = error instanceof Error ? error.message : String(error);
 			const startedAt = typeof state === "number" ? state : undefined;
 			const outcome = await hooks.runPostToolUseFailure(request.toolCallId, toolDescriptor(tool), input, message, {
-				isInterrupt: request.signal.aborted,
+				isInterrupt: request.signal.aborted || error instanceof ToolCallSupersededError,
 				durationMs: startedAt === undefined ? undefined : Date.now() - startedAt,
 				signal: request.signal,
 			});

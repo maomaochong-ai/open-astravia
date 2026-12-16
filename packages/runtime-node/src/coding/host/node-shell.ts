@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, delimiter } from "node:path";
 
@@ -219,4 +219,48 @@ function runPathLookup(lookup: string, command: string): string | undefined {
 
 function defaultFindExecutable(command: string, platform: NodeJS.Platform): string | undefined {
 	return findExecutableOnPath(command, { platform });
+}
+
+/**
+ * {@link findExecutableOnPath} 的异步版。
+ *
+ * 主进程里不该用同步版做「用户点了按钮才触发」的查找：一次 `where` 实测约 100ms，
+ * 期间主进程事件循环停摆，窗口、菜单和其它 IPC 全部排队。查找结果本身与同步版完全一致。
+ */
+export function findExecutableOnPathAsync(
+	command: string,
+	platform: NodeJS.Platform = process.platform,
+): Promise<string | undefined> {
+	return new Promise((resolve) => {
+		let settled = false;
+		const settle = (value: string | undefined): void => {
+			if (settled) return;
+			settled = true;
+			resolve(value);
+		};
+		try {
+			const lookup = platform === "win32" ? "where" : "which";
+			const child = spawn(lookup, [command], { windowsHide: true });
+			let stdout = "";
+			child.stdout?.setEncoding("utf8");
+			child.stdout?.on("data", (chunk: string) => {
+				stdout += chunk;
+			});
+			const timer = setTimeout(() => {
+				child.kill();
+				settle(undefined);
+			}, 5_000);
+			child.on("error", () => {
+				clearTimeout(timer);
+				settle(undefined);
+			});
+			child.on("close", (code) => {
+				clearTimeout(timer);
+				const firstMatch = code === 0 && stdout ? stdout.trim().split(/\r?\n/)[0] : undefined;
+				settle(firstMatch && existsSync(firstMatch) ? firstMatch : undefined);
+			});
+		} catch {
+			settle(undefined);
+		}
+	});
 }

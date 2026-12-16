@@ -490,6 +490,46 @@ describe("AgentSession 队列生命周期", () => {
 		expect(snapshot.entries.map((entry) => entry.input.message?.content)).toEqual(["stay queued"]);
 	});
 
+	it("Session 自行启动的 turn 全部交给宿主接入的执行器，显式发送不经过它", async () => {
+		const fixture = createFixture();
+		const supervised: string[] = [];
+		const session = await createAgentSession({
+			id: "s",
+			pipeline: fixture.pipeline,
+			onQueueOperation: async () => {},
+		});
+		session.setSelfStartedTurnRunner(async (start) => {
+			// 执行器同步开 turn：空闲检查之后没有别的输入能插队。
+			expect(session.state).toBe("idle");
+			const turn = start();
+			expect(session.state).toBe("running");
+			const result = await turn;
+			supervised.push(result.status === "completed" ? result.turnId : result.status);
+			return result;
+		});
+		const queue = (content: string) => session.followUp({ message: userMessage(content) }).id ?? "";
+
+		await session.send({ message: userMessage("explicit") });
+		expect(supervised).toEqual([]);
+
+		const sent = await session.sendQueuedNow(queue("send now"));
+		if (sent.status !== "started") throw new Error("expected a started turn");
+		await sent.turn;
+		expect(supervised).toEqual(["turn-followup"]);
+
+		queue("resume");
+		await session.resumeQueue();
+		expect(supervised).toHaveLength(2);
+
+		await session.requestContinuation();
+		expect(supervised.at(-1)).toBe("turn-continuation");
+
+		session.queueOperation({ type: "context.compact" });
+		queue("after compaction");
+		await vi.waitFor(() => expect(supervised).toHaveLength(4));
+		expect(fixture.runTurn.mock.calls.at(-1)?.[1]?.message.content).toBe("after compaction");
+	});
+
 	it("自然完成的 turn 不触发暂停，队列保持可消费", async () => {
 		const fixture = createFixture({ blockRun: true });
 		const session = await createAgentSession({ id: "s", pipeline: fixture.pipeline });

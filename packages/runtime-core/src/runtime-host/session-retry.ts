@@ -6,7 +6,7 @@ import {
 	type RuntimeTurnRetryEvent,
 	type RuntimeTurnRetryPolicy,
 } from "../retry/index.js";
-import type { RuntimeSession } from "./kernel-runtime-session-backend.js";
+import type { RuntimePromptResult, RuntimeSession } from "./kernel-runtime-session-backend.js";
 import type { RuntimeHostSessionAssembly } from "./session-backend.js";
 import { mapRuntimeSessionObservationEvent } from "./session-events.js";
 import type { RuntimeSessionEventStream, RuntimeTurnPrompt } from "./session-ports.js";
@@ -38,18 +38,35 @@ export function withRuntimeHostSessionRetry(
 		observationPublisher: options.observationPublisher,
 		observationContext: { sessionId },
 	});
-	const run = async (execute: () => Promise<unknown>): Promise<unknown> => {
+	const runTurn = async (execute: () => Promise<RuntimePromptResult>): Promise<RuntimePromptResult> => {
+		const result = await retry.run(execute, () => session.retry(), options.readFailure);
+		if (isPromptReceipt(result)) return result;
+		if (options.readFailure(result)) events.flushPendingError();
+		else events.clearPendingError();
+		return result;
+	};
+	const run = async (execute: () => Promise<RuntimePromptResult>): Promise<RuntimePromptResult | undefined> => {
+		// 上一轮还在等待重试时内核是空闲的，这次调用会直接开新一轮并取代它；旧轮的终态要赶在新一轮开始前放行。
+		// 重试的 Turn 已经开始时不取消：此时的输入只会排队。
+		if (retry.cancelScheduledRetry()) events.flushPendingError();
 		try {
-			const result = await retry.run(execute, () => session.retry(), options.readFailure);
-			if (isPromptReceipt(result)) return result;
-			if (options.readFailure(result)) events.flushPendingError();
-			else events.clearPendingError();
-			return result;
+			return await runTurn(execute);
 		} catch (error) {
 			if (!events.flushPendingError()) throw error;
 			return undefined;
 		}
 	};
+	session.setSelfStartedTurnRunner(async (start) => {
+		// 自启 Turn 只在空闲时开始，此刻还扣着的错误属于等待重试的上一轮。新一轮取代它：
+		// 先放行它的终态再取消重试，否则它迟到的 agent_end 会清掉新一轮的运行标记。
+		if (events.flushPendingError()) retry.abortRetry();
+		try {
+			return await runTurn(start);
+		} catch (error) {
+			events.flushPendingError();
+			throw error;
+		}
+	});
 	const lifecycle = assembly.lifecycle;
 
 	return {

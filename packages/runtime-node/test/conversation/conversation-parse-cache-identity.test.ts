@@ -40,6 +40,29 @@ function turn(sessionId: string, turnId: string, text: string) {
 }
 
 describe("FileConversationRepository parse cache identity", () => {
+	it("keeps the active oversized conversation cached so the next append needs no full re-read", async () => {
+		const rootDir = await mkdtemp(join(tmpdir(), "astravia-conversation-oversized-"));
+		temporaryRoots.push(rootDir);
+		const repository = new FileConversationRepository({ rootDir, maxCachedConversationBytes: 1 });
+		const sessionId = "oversized-session";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, turn(sessionId, "turn-1", "first"));
+		expect((await repository.load(sessionId)).version).toBe(3);
+
+		const path = repository.resolveConversationPath(sessionId);
+		// 只给写权限：命中缓存时 append 只需 stat，读不到旧文件内容也能成功；
+		// 若单份大文件被预算淘汰，下一次 append 会整份重读并在这里 EACCES。
+		await chmod(path, 0o200);
+		try {
+			const appended = await repository.append(sessionId, 3, turn(sessionId, "turn-2", "second"));
+			expect(appended.version).toBe(6);
+		} finally {
+			await chmod(path, 0o644);
+		}
+		expect((await repository.load(sessionId)).messages.map((item) => item.content)).toEqual(["first", "second"]);
+		await repository.close();
+	});
+
 	// 每写一条事件都会先读一遍会话文件；长会话整份重读会把解析压在 Electron 主进程上。
 	it("reuses the parsed result without opening the file again while inode, size and mtime are unchanged", async () => {
 		const { repository } = await createRepository();

@@ -45,6 +45,12 @@ export interface CreateAgentSessionOptions {
 	readonly onQueueOperationError?: (operation: SessionQueueOperation, error: unknown) => Promise<void> | void;
 }
 
+/**
+ * 执行一个由 Session 自行启动的 Turn（立即发送、继续发送、操作后接力、异步续跑）。
+ * 调用时 Session 必定空闲；实现必须同步调用 `start`，否则空闲检查与开 Turn 之间会被其他输入插队。
+ */
+export type SelfStartedTurnRunner = (start: () => Promise<SessionSendResult>) => Promise<SessionSendResult>;
+
 export class AgentSession {
 	private readonly identity: MutableTurnSessionIdentity;
 	private readonly pipeline: TurnPipeline;
@@ -59,6 +65,7 @@ export class AgentSession {
 	private continuationRequested = false;
 	private continuationDrain: Promise<void> | undefined;
 	private inputRequestPreparer: RuntimeInputRequestPreparer | undefined;
+	private runSelfStartedTurn: SelfStartedTurnRunner = (start) => start();
 	private readonly continuationContext: SessionContextRecord[] = [];
 	private readonly nextTurnContext: SessionContextRecord[] = [];
 	private contextWrite: Promise<void> = Promise.resolve();
@@ -84,6 +91,7 @@ export class AgentSession {
 			takeSteering: () => queue.takeSteering(),
 			takeFollowUps: () => queue.takeFollowUps(),
 			takeSteeringInputs: () => queue.takeSteeringInputs(),
+			hasPendingSteering: () => queue.hasPendingSteering(),
 			takeFollowUpInputs: () => queue.takeFollowUpInputs(),
 			enqueueFollowUps: (messages, enqueueOptions) => queue.enqueueFollowUps(messages, enqueueOptions),
 			takeAsyncContext: () => this.takeContinuationContextIntoActiveTurn(),
@@ -100,6 +108,11 @@ export class AgentSession {
 		const session = new AgentSession(options);
 		await options.pipeline.resumeSession(options.id);
 		return session;
+	}
+
+	/** 自启 Turn 没有调用方替它收尾，宿主在此接入与显式发送相同的重试和终结处理。 */
+	setSelfStartedTurnRunner(runner: SelfStartedTurnRunner): void {
+		this.runSelfStartedTurn = runner;
 	}
 
 	get state(): AgentSessionState {
@@ -434,7 +447,11 @@ export class AgentSession {
 	 * Omit `waitMs` to wait indefinitely.
 	 */
 	async cancel(reason?: string, options?: { readonly waitMs?: number }): Promise<void> {
-		if (this.currentState !== "running" && this.currentState !== "cancelling") return;
+		if (this.currentState !== "running" && this.currentState !== "cancelling") {
+			// 自启 Turn 等待重试期间 Session 是空闲的，其后到达的续跑仍压在队里；停止同样要取消它们。
+			this.rejectContinuationWaiters(continuationCancelledError());
+			return;
+		}
 		this.currentState = "cancelling";
 		// A continuation queued behind the cancelled turn belongs to that turn's
 		// background outcome. Letting it start after an explicit stop creates an
@@ -564,9 +581,11 @@ export class AgentSession {
 	}
 
 	private startQueuedInput(input: QueuedSessionInput): Promise<SessionSendResult> {
-		if (input.request) return this.startRequest(input.request, this.inputRequestPreparer);
-		if (input.message) return this.startTurn(input as SessionInput);
-		throw new Error("Queued input does not contain a message or request");
+		return this.runSelfStartedTurn(() => {
+			if (input.request) return this.startRequest(input.request, this.inputRequestPreparer);
+			if (input.message) return this.startTurn(input as SessionInput);
+			throw new Error("Queued input does not contain a message or request");
+		});
 	}
 
 	private startQueuedOperation(entry: {
@@ -635,7 +654,7 @@ export class AgentSession {
 			const waiters = this.continuationWaiters.splice(0);
 			const context = this.continuationContext.splice(0);
 			try {
-				await this.startTurn(undefined, context);
+				await this.runSelfStartedTurn(() => this.startTurn(undefined, context));
 				for (const waiter of waiters) waiter.resolve();
 			} catch (error) {
 				for (const waiter of waiters) waiter.reject(error);

@@ -122,6 +122,15 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 		let currentFrame = initialFrame;
 		const inputQueue = request.inputQueue;
 		const frames = new Map<number, ModelCallFrame>();
+		let userInputRevision = 0;
+		const policyMessages = new WeakSet<object>();
+		const consumeQueuedInputs = async (inputs: readonly QueuedSessionInput[], signal: AbortSignal) => {
+			const consumed = await this.consumeQueuedInputs(inputs, request, identities, eventDelivery, signal);
+			userInputRevision += consumed.filter(
+				(message) => identities.get(message)?.kind !== "context" && !policyMessages.has(message),
+			).length;
+			return consumed;
+		};
 		const lifecycle = request.snapshot.contextCompositionPublisher
 			? createContextCompositionLifecycle({
 					turnId: request.turnId,
@@ -133,8 +142,9 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 				})
 			: undefined;
 		const resolveFrame = async (modelCallIndex: number, frameMessages: readonly Message[], signal: AbortSignal) => {
+			// 预先编译的首个 Frame 不知道之后才并入的用户输入，已有新输入时重新编译。
 			const frame =
-				initialFrame ??
+				(userInputRevision === 0 ? initialFrame : undefined) ??
 				(await resolveModelCallFrame(request.snapshot, {
 					sessionId: request.sessionId,
 					turnId: request.turnId,
@@ -145,6 +155,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 						model,
 						reasoning: this.options.streamOptions?.reasoning,
 					},
+					userInputRevision,
 				}));
 			initialFrame = undefined;
 			currentFrame = frame;
@@ -319,17 +330,15 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 							};
 						}
 					: undefined,
+			...(inputQueue?.hasPendingSteering
+				? { hasPendingSteering: () => inputQueue.hasPendingSteering?.() ?? false }
+				: {}),
 			takeSteeringMessages: inputQueue
 				? async ({ signal }) =>
-						inputQueue.takeSteeringInputs
-							? this.consumeQueuedInputs(
-									inputQueue.takeSteeringInputs(),
-									request,
-									identities,
-									eventDelivery,
-									signal,
-								)
-							: [...inputQueue.takeSteering()]
+						consumeQueuedInputs(
+							inputQueue.takeSteeringInputs?.() ?? inputQueue.takeSteering().map((message) => ({ message })),
+							signal,
+						)
 				: undefined,
 			takeContextMessages: inputQueue?.takeAsyncContext
 				? async ({ signal }) => {
@@ -338,9 +347,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 						await eventDelivery.waitForCurrentDelivery(signal);
 						signal.throwIfAborted();
 						const context = inputQueue.takeAsyncContext?.() ?? [];
-						return context.length > 0
-							? this.consumeQueuedInputs([{ context }], request, identities, eventDelivery, signal)
-							: [];
+						return context.length > 0 ? consumeQueuedInputs([{ context }], signal) : [];
 					}
 				: undefined,
 			takeContinuationMessages:
@@ -354,7 +361,7 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 									messages: toRuntimeMessages(continuationMessages, identities),
 									modelBinding: request.modelBinding,
 								})) ?? [];
-							const policyMessages = policyEntries.map((entry) => {
+							const continuations = policyEntries.map((entry) => {
 								if (!isContinuationMessage(entry)) return entry;
 								identities.set(entry.message, {
 									kind: "message",
@@ -363,19 +370,15 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 								});
 								return entry.message;
 							});
-							if (!inputQueue) return policyMessages;
+							if (!inputQueue) return continuations;
 							// 仍借队列做排序与节流（用户 follow-up 优先、one-at-a-time），但标记为
 							// internal：这是内部控制信号，不该出现在面向用户的队列投影里。
-							inputQueue.enqueueFollowUps(policyMessages, { internal: true });
-							return inputQueue.takeFollowUpInputs
-								? this.consumeQueuedInputs(
-										inputQueue.takeFollowUpInputs(),
-										request,
-										identities,
-										eventDelivery,
-										signal,
-									)
-								: [...inputQueue.takeFollowUps()];
+							for (const message of continuations) policyMessages.add(message);
+							inputQueue.enqueueFollowUps(continuations, { internal: true });
+							return consumeQueuedInputs(
+								inputQueue.takeFollowUpInputs?.() ?? inputQueue.takeFollowUps().map((message) => ({ message })),
+								signal,
+							);
 						}
 					: undefined,
 		};
@@ -764,6 +767,7 @@ function toAgentTool(
 					onUpdate: (update) =>
 						context.onUpdate({ content: update.content, details: update.details, isError: update.isError }),
 					reportPhase: context.reportPhase,
+					throwIfSuperseded: context.throwIfSuperseded,
 				});
 				return {
 					content: [...result.content],

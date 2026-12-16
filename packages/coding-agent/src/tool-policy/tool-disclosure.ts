@@ -47,6 +47,8 @@ export const ALWAYS_LOADED_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"im_send_attachment",
 	// 检索入口本身不能延后
 	"tool_search",
+	// 脚本入口本身不能延后：其中的嵌套调用已经走逐次校验与拦截。
+	"codemode",
 ]);
 
 /** 兼容旧名：同样的集合。 */

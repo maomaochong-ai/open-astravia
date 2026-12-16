@@ -11,7 +11,7 @@ import {
 	isConversationDocumentEntryEvent,
 } from "../conversation/index.js";
 import { createRuntimeId } from "../id-generator.js";
-import type { AgentSession } from "../kernel/agent-session.js";
+import type { AgentSession, SelfStartedTurnRunner } from "../kernel/agent-session.js";
 import type {
 	AgentSessionState,
 	ConversationRepository,
@@ -320,6 +320,11 @@ export class RuntimeSession {
 		this.assertOpen();
 		if (this.historyMutation || this.contextController?.readState().isCompacting) throw sessionBusyError();
 		return this.session.retry();
+	}
+
+	setSelfStartedTurnRunner(runner: SelfStartedTurnRunner): void {
+		this.assertOpen();
+		this.session.setSelfStartedTurnRunner(runner);
 	}
 
 	async abort(reason?: string): Promise<void> {

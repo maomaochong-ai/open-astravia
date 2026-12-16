@@ -242,6 +242,10 @@ export class SessionInputQueue implements TurnInputQueue {
 		return this.take(this.steeringQueue, this.currentSteeringMode);
 	}
 
+	hasPendingSteering(): boolean {
+		return !this.isPaused && this.steeringQueue.length > 0;
+	}
+
 	takeFollowUpInputs(): readonly QueuedSessionInput[] {
 		return this.take(this.followUpQueue, this.currentFollowUpMode, true);
 	}

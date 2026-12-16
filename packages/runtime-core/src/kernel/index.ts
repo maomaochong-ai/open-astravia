@@ -1,3 +1,4 @@
+export { ToolCallSupersededError } from "@astravia/agent-core";
 export type {
 	RuntimeExecutionObservationEvent,
 	RuntimeMessageEnvelope,
@@ -13,6 +14,7 @@ export {
 	type CreateAgentSessionOptions,
 	createAgentSession,
 	resumeAgentSession,
+	type SelfStartedTurnRunner,
 } from "./agent-session.js";
 export {
 	ConsecutiveFailureCircuitBreaker,

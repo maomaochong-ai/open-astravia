@@ -31,6 +31,7 @@ export const CODING_AGENT_MODEL_TOOL_ORDER = Object.freeze({
 	createGoal: 2_150,
 	updateGoal: 2_175,
 	toolSearch: 2_200,
+	codemode: 2_250,
 	taskOutput: 2_300,
 	taskStop: 2_400,
 	subagentStart: 2_500,

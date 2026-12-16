@@ -110,6 +110,19 @@ describe("FileConversationRepository incremental reads", () => {
 		await repository.close();
 	});
 
+	it("keeps the incremental cache warm after a document command append", async () => {
+		const { repository } = await createRepository();
+		const sessionId = "document-command-cache";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, turn(sessionId, "turn-1", "keep"));
+		const before = await repository.readDocument(sessionId);
+		await repository.execute(sessionId, before.revision, { type: "session.name.set", name: "renamed" });
+		const after = await repository.readDocument(sessionId);
+		expect(after.name).toBe("renamed");
+		expect(after.journalVersion).toBe(4);
+		await repository.close();
+	});
+
 	it("re-reads the file when it shrinks instead of trusting the cached offset", async () => {
 		const { repository } = await createRepository();
 		const sessionId = "shrinking-session";

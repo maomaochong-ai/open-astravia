@@ -95,6 +95,43 @@ describe("RuntimeTurnRetryCoordinator", () => {
 		expect(coordinator.isRetrying).toBe(false);
 	});
 
+	it("cancels a scheduled retry only while it is waiting, never once its Turn has started", async () => {
+		const settings = { enabled: true, maxRetries: 1, baseDelayMs: 1 };
+		const neverElapses: RuntimeRetryDelay = {
+			wait: (_delayMs, signal) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+				}),
+		};
+		const events: RuntimeTurnRetryEvent[] = [];
+		const waiting = createCoordinator({ settings, delay: neverElapses, events });
+		expect(waiting.cancelScheduledRetry()).toBe(false);
+		const superseded = waiting.run(
+			async () => failed("TEMPORARY"),
+			async () => expect.unreachable(),
+			readFailure,
+		);
+		await vi.waitFor(() => expect(events).toHaveLength(1));
+
+		expect(waiting.cancelScheduledRetry()).toBe(true);
+		expect(waiting.cancelScheduledRetry()).toBe(false);
+		await expect(superseded).resolves.toMatchObject({ status: "failed" });
+
+		const started = createCoordinator({ settings, delay: { wait: async () => {} } });
+		const cancelledMidTurn: boolean[] = [];
+		await expect(
+			started.run<unknown>(
+				async () => failed("TEMPORARY"),
+				async () => {
+					cancelledMidTurn.push(started.cancelScheduledRetry());
+					return { status: "completed" };
+				},
+				readFailure,
+			),
+		).resolves.toEqual({ status: "completed" });
+		expect(cancelledMidTurn).toEqual([false]);
+	});
+
 	it("allows only one failed operation to own Session retry state", async () => {
 		let releaseDelay: (() => void) | undefined;
 		let notifyWaiting: (() => void) | undefined;

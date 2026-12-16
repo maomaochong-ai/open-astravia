@@ -61,6 +61,7 @@ export async function resolveModelCallFrame(
 			input: context.input,
 			messages: context.messages ?? [],
 			modelBinding: context.modelBinding,
+			userInputRevision: context.userInputRevision,
 			frame: candidate,
 		});
 		context.signal.throwIfAborted();

@@ -36,7 +36,42 @@ describe("conversation continuation history projection", () => {
 			}),
 		]);
 	});
+
+	it("keeps the text of context shown to the user, and only that context", () => {
+		let document = createEmptyConversationDocument({ sessionId: "session-1", createdAt: 0 });
+		document = appendContext(document, 1, "task-notification", "<task-notification>done</task-notification>", true);
+		document = appendContext(document, 2, "subagent-result", "private", false);
+
+		expect(projectConversationDocumentHistory(document)).toEqual([
+			expect.objectContaining({
+				type: "custom_marker",
+				customType: "task-notification",
+				displayText: "<task-notification>done</task-notification>",
+			}),
+			expect.not.objectContaining({ displayText: expect.anything() }),
+		]);
+	});
 });
+
+function appendContext(
+	document: ConversationDocument,
+	sequence: number,
+	type: string,
+	text: string,
+	display: boolean,
+): ConversationDocument {
+	return applyStoredEventToConversationDocument(
+		document,
+		{
+			type: "context.appended",
+			sessionId: "session-1",
+			turnId: "turn-1",
+			record: { type, content: [{ type: "text", text }], modelVisible: true, display },
+			timestamp: sequence,
+		},
+		sequence,
+	);
+}
 
 function appendMessage(
 	document: ConversationDocument,
