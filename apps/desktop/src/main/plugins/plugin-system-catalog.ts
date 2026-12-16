@@ -53,9 +53,7 @@ export class SystemPluginCatalog {
 					if (!existsSync(manifestFile)) return "";
 					// 解包后的文件修改时间可能被归档固定为同一值，因此用清单内容与 dist 文件清单做指纹。
 					const manifest = readFileSync(manifestFile, "utf-8");
-					const outputFiles = existsSync(join(dir, "dist"))
-						? readdirSync(join(dir, "dist")).sort().join(",")
-						: "";
+					const outputFiles = existsSync(join(dir, "dist")) ? readdirSync(join(dir, "dist")).sort().join(",") : "";
 					return `${entry}:${manifest}:${outputFiles}`;
 				} catch {
 					return "";
