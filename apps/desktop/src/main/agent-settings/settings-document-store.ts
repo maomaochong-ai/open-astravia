@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@astravia/coding-agent/config";
 import { atomicWriteJSON } from "@astravia/toolkit/atomic-write";
@@ -60,6 +60,7 @@ export function updateAgentSettingsDocument(mutate: (settings: Record<string, un
 		const settings = structuredClone(readAgentSettingsDocument());
 		mutate(settings);
 		atomicWriteJSON(path, settings);
+		tightenPermissions(path);
 		invalidateSettingsDocumentCache();
 	} finally {
 		release?.();
@@ -68,4 +69,18 @@ export function updateAgentSettingsDocument(mutate: (settings: Record<string, un
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * `atomicWriteJSON` 走 `openSync(tmp, "w")`，文件权限取 `0666 & ~umask`（典型 0644）。
+ * 这个文件里存着 `serverToken` / `serverRefreshToken` 与各服务商的 API Key，
+ * 同机其它用户能直接读走登录态。写后补一次 0600；Windows 上 chmod 是空操作
+ * （靠用户目录 ACL），失败不抛——权限收紧不该让写设置失败。
+ */
+function tightenPermissions(path: string): void {
+	try {
+		chmodSync(path, 0o600);
+	} catch {
+		// FAT/NTFS 或权限不足：尽力而为。
+	}
 }

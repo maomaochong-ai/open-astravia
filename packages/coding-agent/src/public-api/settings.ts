@@ -1,6 +1,8 @@
 export type {
 	BranchSummarySettings,
+	CodemodeLevel,
 	CodingAgentCompactionConfiguration,
+	CodingAgentExperimentalConfiguration,
 	CompactionSettings,
 	HostSettingsPort,
 	ImageSettings,
@@ -19,8 +21,11 @@ export type {
 	SettingsStoragePort,
 } from "../settings/index.js";
 export {
+	CODEMODE_LEVELS,
 	CODING_AGENT_COMPACTION_CONFIGURATION,
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
+	CODING_AGENT_EXPERIMENTAL_CONFIGURATION,
+	CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
 	createInMemorySettingsRuntime,
 	createSettingsRuntimeFromStorage,
 	MemorySettingsStorage,

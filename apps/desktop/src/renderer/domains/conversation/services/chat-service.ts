@@ -4,8 +4,10 @@ import { readMcpAppAttachment, selectMcpMediaCandidates } from "@astravia/runtim
 import type { CardDescriptor } from "@astravia-org/plugin-sdk";
 import {
 	type ConversationAgentMessageViewModel,
+	type ConversationWakeReason,
 	createConversationAgentMessage,
 	createConversationUserMessage,
+	readConversationWakeReason,
 } from "@shared/conversation";
 import { isAttachmentPath, isImagePath } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
@@ -23,6 +25,7 @@ import type {
 	ToolImagePreview,
 } from "@shared/store/atoms";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../../../shared/browser-capture";
+import { parseCodemodeDetails } from "../../../shared/conversation/codemode-details";
 import { classifyChatError } from "./classifyChatError";
 import { toCompactionDisplaySummary } from "./compaction-display-summary";
 import { conversationAssistantMessageId } from "./conversation-message-identity";
@@ -250,13 +253,15 @@ export function extractToolUiDetails(result: unknown, details: unknown): ToolCal
 	// 检索结果按形状识别：有 activated / alreadyActive / totalDeferred 任一个即当作检索卡。
 	// 原样透传，具体渲染交给检索卡自己解析（旧会话没有这份字段就退回通用结果块）。
 	const toolSearch = extractToolSearchDetails(detailsRecord);
+	const codemode = parseCodemodeDetails(detailsRecord);
 	if (
 		diff === undefined &&
 		firstChangedLine === undefined &&
 		askUserQuestion === undefined &&
 		knowledge === undefined &&
 		planReview === undefined &&
-		toolSearch === undefined
+		toolSearch === undefined &&
+		codemode === undefined
 	)
 		return undefined;
 
@@ -267,6 +272,7 @@ export function extractToolUiDetails(result: unknown, details: unknown): ToolCal
 		...(planReview !== undefined ? { planReview } : {}),
 		...(knowledge !== undefined ? { knowledge } : {}),
 		...(toolSearch !== undefined ? { toolSearch } : {}),
+		...(codemode !== undefined ? { codemode } : {}),
 	};
 }
 
@@ -632,7 +638,15 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 		});
 	}
 
+	/**
+	 * Context shown to the user that was committed since the last message. It started the
+	 * Turn of the next reply when that reply is new; a running reply only took it in.
+	 */
+	let pendingWakeReasons: ConversationWakeReason[] = [];
+
 	function currentAssistant(turnId?: string): ConversationAgentMessageViewModel {
+		const wakeReasons = pendingWakeReasons;
+		pendingWakeReasons = [];
 		const last = messages.at(-1);
 		const stableId = turnId ? conversationAssistantMessageId(turnId, turnSegments.get(turnId) ?? 0) : undefined;
 		if (last?.kind === "agent" && (!stableId || last.id === stableId)) return last;
@@ -643,6 +657,7 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 			...(turnId ? { turnId } : {}),
 			text: "",
 			blocks: pending ?? [],
+			...(wakeReasons.length > 0 ? { wakeReasons } : {}),
 		});
 		messages.push(msg);
 		return msg;
@@ -725,7 +740,11 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 			pendingCaptures = parseBrowserCaptureContext(entry.details);
 			continue;
 		}
-		if (entry.type === "custom_marker") continue;
+		if (entry.type === "custom_marker") {
+			if (entry.displayText)
+				pendingWakeReasons.push(readConversationWakeReason(entry.customType, entry.displayText));
+			continue;
+		}
 
 		if (entry.type === "prompt_ref_marker") {
 			pendingPromptRef = entry.promptRef;
@@ -818,6 +837,7 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 
 		if (m.role === "user") {
 			historyErrors.flush();
+			pendingWakeReasons = [];
 			if (entry.type === "message" && entry.turnId) {
 				turnSegments.set(entry.turnId, (turnSegments.get(entry.turnId) ?? 0) + 1);
 			}

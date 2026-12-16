@@ -324,6 +324,7 @@ async function initializeSession<TOwnershipBinding>(
 						};
 					},
 				},
+				codemode: { readLevel: profile.resolveCodemodeLevel, sandboxAssets: profile.codemodeSandboxAssets },
 				prompt: {
 					runtimeSourceFactory: createPromptRuntimeSources
 						? ({ runtimeSkillPaths }) =>

@@ -28,6 +28,7 @@ import type { CodingAgentSessionExecutionRuntime } from "../../execution/session
 import type { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
 import { CodingAgentStopHookContinuationSource } from "../../extensions/runtime/stop-hook-continuation-source.js";
+import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import {
 	type CodingAgentPlanModeExtensionRuntime,
 	composePlanModeToolSelection,
@@ -134,6 +135,10 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	 * 按需加载（ADR-0208）的宿主裁决。缺省 = 关闭：非核心工具照旧全量下发，行为与今天一致。
 	 */
 	readonly toolDisclosure?: CodingAgentTurnCapabilityToolDisclosurePort;
+	readonly codemode?: {
+		readonly readLevel?: () => CodemodeLevel;
+		readonly sandboxAssets?: CodemodeSandboxAssets;
+	};
 	readonly prompt: CodingAgentTurnCapabilityPromptOptions;
 	readonly baseCapabilities: RuntimeCapabilityDefinition;
 	readonly codingTools: CodingToolsRuntimeComposition;
@@ -402,6 +407,8 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		activateDeferredTool: options.toolDisclosure?.activateToolName
 			? (toolName) => options.toolDisclosure!.activateToolName!(toolName)
 			: undefined,
+		readCodemodeLevel: options.codemode?.readLevel,
+		codemodeSandboxAssets: options.codemode?.sandboxAssets,
 		pluginRunOrchestrator,
 		pluginMcpRuntime: options.pluginMcpRuntime,
 		pluginToolRuntime,

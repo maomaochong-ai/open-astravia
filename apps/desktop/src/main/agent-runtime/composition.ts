@@ -72,6 +72,7 @@ import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
 import { getAppLogger } from "../logger.js";
 import { getDesktopMcpAppRegistry } from "../mcp/mcp-app-runtime.js";
 import { getDesktopMcpTaskCoordinator } from "../mcp/mcp-task-runtime.js";
+import { getProviderGatewayService } from "../models/provider-gateway-host.js";
 import { createDesktopPluginHookAdapterFactory } from "../plugins/coding-agent-hook-adapter.js";
 import { pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { getDesktopCodingAgentPluginRuntimeSource } from "../plugins/plugin-runtime-service.js";
@@ -80,6 +81,7 @@ import { getAvailableLinuxBubblewrapPath, getAvailableMacosSandboxExecPath } fro
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
 import { getSiblingProjectsService } from "../spaces/sibling-projects-instance.js";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
+import { resolveCodemodeSandboxAssets } from "./codemode-assets.js";
 import { createCodingAgentObservationLogPort } from "./coding-agent-observation-log-port.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
@@ -94,6 +96,21 @@ import { createRuntimeRetryLogPort } from "./runtime-retry-log-port.js";
 import { createSessionInitializationLogPort } from "./session-initialization-log-port.js";
 
 const log = getAppLogger("runtime");
+
+let activeMcpResources: DesktopMcpResourceManager | undefined;
+let applicationMcpPrewarmRequested = false;
+
+/**
+ * 在首屏内容绘制完成后触发应用级 MCP 预热，避免在冷启动关键路径上同步执行 DPAPI 解密或拉起 MCP 进程。
+ * 若在调用前尚未创建共享 runtime，则仅登记意图，待 runtime 首次建立时再启动预热。
+ */
+export function prewarmDesktopApplicationMcp(): Promise<void> {
+	applicationMcpPrewarmRequested = true;
+	if (!activeMcpResources) return Promise.resolve();
+	return activeMcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
+		log.warn("[agent-runtime] application MCP prewarm failed", error);
+	});
+}
 
 export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	// 远程项目的工具环境要按 hostId 取 SSH 连接，而主机配置属于应用层，
@@ -218,6 +235,8 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 					...runtimeConfiguration.readCompactionSettings(),
 					summaryLanguage: getAppLanguage(),
 				}),
+				resolveCodemodeLevel: () => runtimeConfiguration.readCodemodeLevel(),
+				codemodeSandboxAssets: resolveCodemodeSandboxAssets(),
 				createPromptRuntimeSources: createDesktopPromptRuntimeSources,
 				// 自动标题与输入预测可各自指定模型（设置 → Agent 配置 → 个性化）。
 				// 每次调用现读配置：用户改完下一轮就生效，不必重启会话。
@@ -251,6 +270,8 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 					onIssue: (issue) => log.warn("[runtime-observation] coding agent hub issue", issue),
 				},
 				streamFn: modelStream,
+				// Read per call: a plugin's gateway service can stop while sessions stay open.
+				resolveModelForCall: (model) => getProviderGatewayService().resolveModelForCall(model),
 				createPluginMcpRuntime: ({ cwd, agentDir }) => {
 					const resolvedAgentDir = agentDir ?? getAgentDir();
 					const resultArtifacts = createDesktopResultArtifactRuntime(resolvedAgentDir);
@@ -306,9 +327,12 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 		createSessionBackend: ({ agents, observationPublisher }) => {
 			publishCodingAgentExecutionRuntimeDefinition(agents);
 			const { mcpResources, runtimeBackendPool } = createRuntimeBackendPool(agents, observationPublisher);
-			void mcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
-				log.warn("[agent-runtime] application MCP prewarm failed", error);
-			});
+			activeMcpResources = mcpResources;
+			if (applicationMcpPrewarmRequested) {
+				void mcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
+					log.warn("[agent-runtime] application MCP prewarm failed", error);
+				});
+			}
 			const historicalSessionImportBackend = new DesktopHistoricalSessionImportBackend(runtimeBackendPool);
 			return new CatalogRoutedRuntimeHostSessionBackend({
 				defaultBackend: runtimeBackendPool,
@@ -323,6 +347,7 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 				],
 				onRoute: logSessionRoute,
 				dispose: async () => {
+					if (activeMcpResources === mcpResources) activeMcpResources = undefined;
 					try {
 						await runtimeBackendPool.dispose();
 					} finally {
