@@ -55,14 +55,15 @@ const rootRoute = createRootRoute({
 	component: RootLayout,
 });
 
+/** 自带完整布局的页面（会话、设置、自动化、批量任务等）不显示切页骨架：pending 期间留空白，内容就绪后直出。 */
+const NoPendingComponent = (): null => null;
+
 const indexRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/",
 	component: ChatPage,
+	pendingComponent: NoPendingComponent,
 });
-
-/** 设置 / 自动化 / 批量任务不显示切页骨架：pending 期间留空白，内容就绪后直出。 */
-const NoPendingComponent = (): null => null;
 
 const automationRoute = createRoute({
 	getParentRoute: () => rootRoute,

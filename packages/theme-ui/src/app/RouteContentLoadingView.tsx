@@ -2,11 +2,13 @@ import type { JSX } from "react";
 
 export function RouteContentLoadingView(): JSX.Element {
 	return (
-		<div className="flex h-full min-h-0 w-full flex-1 overflow-hidden px-8 pb-8 pt-5" aria-busy="true">
+		<div
+			className="flex h-full min-h-0 w-full flex-1 overflow-hidden px-8 pb-8 pt-5 [[data-header-overlay=true]_&]:pt-11"
+			aria-busy="true"
+		>
 			<div className="mx-auto flex w-full max-w-5xl flex-col">
-				<div className="h-7 w-40 animate-pulse rounded-lg bg-foreground/10" />
-				<div className="mt-2 h-3 w-64 max-w-full animate-pulse rounded bg-foreground/5" />
-				<div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+				{/* 顶栏标题始终由宿主 PageHeader 渲染；这里只占位正文内容，避免出现第二个标题。 */}
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
 					{Array.from({ length: 6 }, (_, index) => (
 						<div
 							key={index}

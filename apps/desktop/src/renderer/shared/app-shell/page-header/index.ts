@@ -18,4 +18,5 @@ export type {
 	PageHeaderSidebarTriggerProps,
 	PageHeaderTitleKey,
 } from "./types";
+export { usePageHeaderImmersive, usePageHeaderTitleHidden } from "./usePageHeaderChrome";
 export { usePageHeaderModel } from "./usePageHeaderModel";
