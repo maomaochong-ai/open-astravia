@@ -70,14 +70,22 @@ describe("SystemPluginCatalog", () => {
 		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["complete"]);
 	});
 
-	it("refreshes cached manifests only when forced", async () => {
+	it("refreshes cached manifests when the staging directory changes", async () => {
 		await writePlugin(manifest());
 		const catalog = createCatalog();
 		expect(catalog.list()[0]?.name).toBe("System Demo");
 
 		await writePlugin(manifest({ name: "Updated" }));
-		expect(catalog.list()[0]?.name).toBe("System Demo");
-		expect(catalog.list(true)[0]?.name).toBe("Updated");
+		expect(catalog.list()[0]?.name).toBe("Updated");
+	});
+
+	it("picks up a newly staged built-in plugin without a restart", async () => {
+		await writePlugin(manifest());
+		const catalog = createCatalog();
+		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["system-demo"]);
+
+		await writePlugin(manifest({ id: "video-gen", name: "Video Generation" }));
+		expect(catalog.list().map((plugin) => plugin.id)).toContain("video-gen");
 	});
 
 	it("persists command disable and enable preferences", async () => {

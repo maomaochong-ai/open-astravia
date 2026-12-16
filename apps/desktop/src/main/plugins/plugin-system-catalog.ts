@@ -31,13 +31,44 @@ export interface SystemPluginCatalogDependencies {
 
 export class SystemPluginCatalog {
 	private cache: InstalledPlugin[] | undefined;
+	private cacheSignature = "";
 	private readonly ids = new Set<string>();
 
 	constructor(private readonly dependencies: SystemPluginCatalogDependencies) {}
 
+	/**
+	 * 系统插件目录的轻量指纹：目录条目与各插件清单的修改时间。
+	 * 开发时重建某个内置插件会直接替换 staging 目录，能力页刷新时应立即看到新增或更新的内置插件，
+	 * 而不是等到应用重启。
+	 */
+	private directorySignature(baseDir: string): string {
+		if (!existsSync(baseDir)) return "";
+		return readdirSync(baseDir)
+			.sort()
+			.map((entry) => {
+				const dir = join(baseDir, entry);
+				try {
+					if (!statSync(dir).isDirectory()) return "";
+					const manifestFile = join(dir, "plugin.json");
+					if (!existsSync(manifestFile)) return "";
+					// 解包后的文件修改时间可能被归档固定为同一值，因此用清单内容与 dist 文件清单做指纹。
+					const manifest = readFileSync(manifestFile, "utf-8");
+					const outputFiles = existsSync(join(dir, "dist"))
+						? readdirSync(join(dir, "dist")).sort().join(",")
+						: "";
+					return `${entry}:${manifest}:${outputFiles}`;
+				} catch {
+					return "";
+				}
+			})
+			.filter(Boolean)
+			.join("\n---\n");
+	}
+
 	list(force = false): InstalledPlugin[] {
-		if (this.cache && !force) return this.cache;
 		const baseDir = this.dependencies.baseDir();
+		const signature = this.directorySignature(baseDir);
+		if (this.cache && !force && signature === this.cacheSignature) return this.cache;
 		const result: InstalledPlugin[] = [];
 		this.ids.clear();
 		if (existsSync(baseDir)) {
@@ -70,6 +101,7 @@ export class SystemPluginCatalog {
 			}
 		}
 		this.cache = result;
+		this.cacheSignature = signature;
 		return result;
 	}
 
