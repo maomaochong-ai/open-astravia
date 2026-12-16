@@ -23,8 +23,11 @@
 	},
 	"group": {
 		"connectors": "Connections",
+		"other": "Other",
 		"astraviaBuiltin": "Built into Astravia",
-		"uncategorized": "Uncategorized"
+		"personalSkills": "My skills",
+		"personalTools": "My MCP servers and plugins",
+		"universalSkills": "Universal skills"
 	},
 	"search": {
 		"placeholder": "Search abilities"
@@ -41,6 +44,7 @@
 		"reset": "Clear filters"
 	},
 	"status": {
+		"installed": "Installed",
 		"setupRequired": "Setup required",
 		"disabled": "Disabled",
 		"updateAvailable": "Update available",
@@ -449,7 +453,10 @@
 			"uiSlotNewSessionContext": "Lets the plugin show a block beneath the new-session input, only when you pick one of its agents or teams, or mention one of its abilities.",
 			"conversationDraftRead": "Lets the plugin read what you have typed but not yet sent. Provided only while that plugin's context block is on screen.",
 			"uiSlotHeaderAction": "Lets the plugin place an action in the conversation header, next to the built-in buttons.",
-			"shellOpenExternalApp": "Hands a path to an editor, file manager or terminal installed on this machine."
+			"shellOpenExternalApp": "Hands a path to an editor, file manager or terminal installed on this machine.",
+			"modelsGateway": "Sends conversations and the API key for a provider you configured through a service the plugin runs on this computer before they reach the provider. Astravia asks you separately the first time for each provider.",
+			"uiSlotComposerAction": "Lets the plugin place icon buttons to the left of the model picker in the input box. Buttons that don't fit go into the tray at the right end.",
+			"conversationDraftWrite": "Lets the plugin rewrite what you have typed but not yet sent, for example replacing it with an improved version. Sending is still up to you."
 		},
 		"uiSlotGlobal": "Global UI slot",
 		"uiSlotAbilityDetail": "Show detail configuration panel",
@@ -516,7 +523,10 @@
 		"uiSlotNewSessionContext": "New Session Context Slot",
 		"conversationDraftRead": "Read input draft",
 		"uiSlotHeaderAction": "Conversation Header Action",
-		"shellOpenExternalApp": "Open files in local apps"
+		"shellOpenExternalApp": "Open files in local apps",
+		"modelsGateway": "Route model requests",
+		"uiSlotComposerAction": "Input box button",
+		"conversationDraftWrite": "Rewrite input draft"
 	},
 	"meta": {
 		"title": "Other",

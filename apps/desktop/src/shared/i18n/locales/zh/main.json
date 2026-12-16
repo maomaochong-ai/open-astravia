@@ -84,6 +84,13 @@
 		"failedTitle": "无法安装插件",
 		"failedMessage": "{{file}} 不是有效的 Astravia 插件包，或与当前版本不兼容。"
 	},
+	"providerGateway": {
+		"confirmTitle": "转接模型请求",
+		"confirmMessage": "让「{{pluginName}}」接管「{{providerName}}」的模型请求？",
+		"confirmDetail": "发往「{{providerName}}」的对话内容和它的 API Key，会先经过「{{pluginName}}」在这台电脑上运行的服务，再到达服务商。\n\n随时可以在插件里关掉这个开关，关掉后恢复直连。",
+		"allow": "允许",
+		"cancel": "取消"
+	},
 	"mcpOAuth": {
 		"authorizationSuccessful": "授权成功",
 		"authorizationFailed": "授权失败",

@@ -83,7 +83,32 @@
 			"durationHour": "{{hr}} 小时 {{min}} 分",
 			"empty": "暂无后台任务",
 			"clearFinished": "清除已结束 ({{count}})",
-			"stop": "终止"
+			"stop": "终止",
+			"taskCount_other": "{{count}} 个任务",
+			"stage": {
+				"close": "关闭",
+				"command": "命令",
+				"task": "任务",
+				"output": "执行结果",
+				"loadingOutput": "正在加载完整输出…",
+				"noOutput": "暂无输出",
+				"error": "错误",
+				"status": "状态",
+				"duration": "耗时",
+				"exitCode": "退出码",
+				"cwd": "工作目录",
+				"processGroup": "进程组",
+				"progress": "进度",
+				"usage": "用量",
+				"server": "服务",
+				"tool": "工具",
+				"copyOutput": "复制输出",
+				"copied": "已复制",
+				"jumpToBottom": "跳到底部",
+				"bashDescription": "在后台运行的命令行任务",
+				"detachedDescription": "命令结束后仍在运行的后台进程组",
+				"mcpDescription": "通过 MCP 协议追踪的远端任务"
+			}
 		},
 		"mcpTasks": {
 			"statusWorking": "处理中",
@@ -274,6 +299,7 @@
 		"paste": "粘贴",
 		"copyPath": "复制路径",
 		"copyName": "复制名称",
+		"openInNewTab": "在标签页打开",
 		"rename": "重命名",
 		"delete": "删除",
 		"confirmDeleteTitle": "确认删除",
@@ -331,7 +357,9 @@
 		"downloadShort": "下载",
 		"refresh": "刷新",
 		"close": "关闭",
-		"locate": "在文件树中定位"
+		"locate": "在文件树中定位",
+		"openInNewTab": "在新标签页打开",
+		"errorNotUtf8": "此文件不是有效的 UTF-8 文本，暂不支持编辑"
 	},
 	"appshot": {
 		"errorSelfCapture": "Appshot 已忽略：前台窗口是 Astravia 自身",
@@ -362,7 +390,9 @@
 		"loading": "加载中...",
 		"noResults": "未找到匹配项",
 		"referenceDirectory": "引用此目录",
-		"searchResults": "{{count}} 个结果"
+		"searchResults": "{{count}} 个结果",
+		"citeDirectory": "引用目录",
+		"citeDirectoryHint": "引用此目录（{{shortcut}}）"
 	},
 	"backgroundTasksBadge": {
 		"runningTasksTooltip": "{{count}} 个任务运行中"
@@ -670,7 +700,9 @@
 			"addTooltip": "添加文件或调用指令（技能 / 插件 / MCP / 套装）",
 			"addImage": "添加图片",
 			"attachFile": "附加文件引用",
-			"add": "添加文件或调用指令"
+			"add": "添加文件或调用指令",
+			"skills": "技能",
+			"moreActions": "收纳"
 		},
 		"speech": {
 			"actions": {
@@ -704,6 +736,11 @@
 			"statusDone": "已完成",
 			"statusInProgress": "进行中",
 			"statusPending": "待办"
+		},
+		"remoteAttachment": {
+			"directory": "远程项目不能附加本机文件夹：{{names}}",
+			"tooLarge": "远程项目不能附加超过 100 MB 的文件：{{names}}",
+			"unreadable": "无法读取，未附加：{{names}}"
 		}
 	},
 	"knowledgeTools": {
@@ -896,6 +933,7 @@
 		"errorBlock": {
 			"showDetail": "查看详情",
 			"hideDetail": "收起详情",
+			"retry": "重试",
 			"retriedNote": "已自动重试 {{count}} 次",
 			"repeatedNote": "重复出现 {{count}} 次",
 			"diagnostic": {
@@ -1007,7 +1045,19 @@
 		"rowRenderFailed": {
 			"title": "这条消息没能显示",
 			"detail": "内容还在会话记录里，没有丢失。这一行再次出现时会重新渲染。"
-		}
+		},
+		"wake": {
+			"generic": "被唤醒，继续工作",
+			"taskCompleted": "后台任务完成",
+			"taskFailed": "后台任务失败",
+			"taskStopped": "你停止了后台任务",
+			"taskKilled": "后台任务被终止",
+			"tasksEnded": "{{count}} 个后台任务结束",
+			"exitCode": "退出码 {{code}}",
+			"after": "{{duration}}后"
+		},
+		"modelImageInputUnsupported": "{{model}} 实际不支持图片输入，已改用文字识别继续。请在模型设置中关闭该模型的「视觉」。",
+		"dismissNotice": "关闭提示"
 	},
 	"modelSelector": {
 		"defaultBadge": "默认",
@@ -1133,7 +1183,9 @@
 		"nextButton": "下一步",
 		"questionTabLabel": "问题 {{number}}",
 		"submitButton": "提交",
-		"title": "Astravia 需要你的选择"
+		"title": "Astravia 需要你的选择",
+		"collapse": "收起面板",
+		"expand": "展开面板"
 	},
 	"sandboxGrantsBadge": {
 		"revoke": "撤销",
@@ -1285,7 +1337,16 @@
 			"plugin": "插件",
 			"market": "市场"
 		},
-		"connectorsSection": "已接入"
+		"connectorsSection": "已接入",
+		"mcp": {
+			"section": "MCP",
+			"projectTag": "项目",
+			"citeServer": "让 Agent 使用这个 MCP",
+			"backHint": "Esc 返回",
+			"loading": "正在读取工具…",
+			"loadFailed": "读取工具失败：{{message}}",
+			"noTools": "这个 MCP 没有可用的工具"
+		}
 	},
 	"suggestionBubbles": {
 		"sendTooltip": "点击发送此建议",
@@ -1343,13 +1404,17 @@
 			"tool_search": "检索工具",
 			"tree": "目录树",
 			"wait_agent": "等待子代理",
-			"write": "写入"
+			"write": "写入",
+			"codemode": "运行脚本"
 		},
 		"knowledgeBase": {
 			"filterByTags": "知识库·标签筛选",
 			"listTags": "知识库·标签列表",
 			"writePage": "知识库·写页"
-		}
+		},
+		"codemode": "运行脚本",
+		"codemodeCalls_other": "{{count}} 次调用",
+		"notLoaded": "已加载，需重新调用"
 	},
 	"mcpApp": {
 		"externalAccess": "此 MCP 应用声明访问 {{count}} 个外部域名",
@@ -1394,5 +1459,52 @@
 		"activated": "已加载 {{count}} 个工具，现在可以直接调用",
 		"alreadyActive": "本来就可调用（{{count}}）",
 		"empty": "没有匹配的工具（索引里共 {{count}} 个延后工具）。"
+	},
+	"codemodeView": {
+		"script": "脚本",
+		"calls": "调用",
+		"noCalls": "脚本没有调用任何工具",
+		"output": "返回给模型的内容",
+		"noOutput": "没有输出",
+		"statusOk": "成功",
+		"statusError": "失败",
+		"callArguments": "参数",
+		"callResult": "结果",
+		"omittedChars": "还有 {{formatted}} 个字符没有保存",
+		"legacyCut": "这次调用由旧版本记录，只保存了开头部分",
+		"errorKind": {
+			"script": "脚本出错",
+			"timeout": "脚本超时",
+			"aborted": "脚本被中止",
+			"sandbox": "沙箱出错"
+		}
+	},
+	"codemodeTurn": {
+		"badge": "实验功能",
+		"donePrefix_other": "完成 {{count}} 次",
+		"runningPrefix": "正在运行",
+		"suffix_other": "任务",
+		"calls_other": "{{count}} 次调用",
+		"untitled": "未命名脚本",
+		"state": {
+			"running": "运行中",
+			"ok": "完成",
+			"failed": "失败",
+			"timeout": "超时",
+			"aborted": "已中止"
+		}
+	},
+	"codemodeStage": {
+		"close": "关闭",
+		"fallbackDescription": "模型写的一段脚本，在沙箱里依次调用工具",
+		"turnDescription_other": "本轮模型写了 {{count}} 段脚本，在沙箱里调用工具",
+		"scripts": "脚本数",
+		"status": "状态",
+		"duration": "耗时",
+		"roundTrips": "往返",
+		"roundTripsValue_other": "{{count}} 次完成 {{calls}} 次调用",
+		"keptOut": "未进上下文",
+		"tokens_other": "约 {{formatted}} token",
+		"keptOutNote": "按文字估算：工具完整输出 {{toolOutput}}，脚本带回 {{returned}}，脚本本身 {{script}}，相减即未进上下文的部分。没算 codemode 工具定义每次请求带来的固定开销；这些内容本会在后续每一轮被重复读取，实际节省通常更多。"
 	}
 }

@@ -83,7 +83,33 @@
 			"durationHour": "{{hr}}h {{min}}m",
 			"empty": "No background tasks",
 			"clearFinished": "Clear finished ({{count}})",
-			"stop": "Stop"
+			"stop": "Stop",
+			"taskCount_one": "{{count}} task",
+			"taskCount_other": "{{count}} tasks",
+			"stage": {
+				"close": "Close",
+				"command": "Command",
+				"task": "Task",
+				"output": "Output",
+				"loadingOutput": "Loading full output…",
+				"noOutput": "No output",
+				"error": "Error",
+				"status": "Status",
+				"duration": "Duration",
+				"exitCode": "Exit code",
+				"cwd": "Working directory",
+				"processGroup": "Process group",
+				"progress": "Progress",
+				"usage": "Usage",
+				"server": "Server",
+				"tool": "Tool",
+				"copyOutput": "Copy output",
+				"copied": "Copied",
+				"jumpToBottom": "Jump to bottom",
+				"bashDescription": "Shell command running in the background",
+				"detachedDescription": "Detached process group that outlived its command",
+				"mcpDescription": "Remote task tracked over MCP"
+			}
 		},
 		"mcpTasks": {
 			"statusWorking": "Working",
@@ -274,6 +300,7 @@
 		"paste": "Paste",
 		"copyPath": "Copy path",
 		"copyName": "Copy name",
+		"openInNewTab": "Open in tab",
 		"rename": "Rename",
 		"delete": "Delete",
 		"confirmDeleteTitle": "Confirm delete",
@@ -331,7 +358,9 @@
 		"downloadShort": "Download",
 		"refresh": "Refresh",
 		"close": "Close",
-		"locate": "Reveal in file tree"
+		"locate": "Reveal in file tree",
+		"openInNewTab": "Open in new tab",
+		"errorNotUtf8": "This file is not valid UTF-8 text and cannot be edited"
 	},
 	"appshot": {
 		"errorSelfCapture": "Appshot skipped: the frontmost window is Astravia itself",
@@ -362,7 +391,9 @@
 		"loading": "Loading...",
 		"noResults": "No matches found",
 		"referenceDirectory": "Reference this folder",
-		"searchResults": "{{count}} results"
+		"searchResults": "{{count}} results",
+		"citeDirectory": "Attach folder",
+		"citeDirectoryHint": "Attach this folder ({{shortcut}})"
 	},
 	"backgroundTasksBadge": {
 		"runningTasksTooltip": "{{count}} tasks running"
@@ -670,7 +701,9 @@
 			"addTooltip": "Add a file or call a command (skill / plugin / MCP / bundle)",
 			"addImage": "Add image",
 			"attachFile": "Attach file reference",
-			"add": "Add file or command"
+			"add": "Add file or command",
+			"skills": "Skills",
+			"moreActions": "More"
 		},
 		"speech": {
 			"actions": {
@@ -704,6 +737,11 @@
 			"statusDone": "Done",
 			"statusInProgress": "In progress",
 			"statusPending": "Pending"
+		},
+		"remoteAttachment": {
+			"directory": "Local folders can't be attached in a remote project: {{names}}",
+			"tooLarge": "Files over 100 MB can't be attached in a remote project: {{names}}",
+			"unreadable": "Couldn't read, not attached: {{names}}"
 		}
 	},
 	"knowledgeTools": {
@@ -898,6 +936,7 @@
 		"errorBlock": {
 			"showDetail": "Show details",
 			"hideDetail": "Hide details",
+			"retry": "Retry",
 			"retriedNote": "Retried {{count}} time(s) automatically",
 			"repeatedNote": "Happened {{count}} times",
 			"diagnostic": {
@@ -1009,7 +1048,19 @@
 		"rowRenderFailed": {
 			"title": "This message could not be displayed",
 			"detail": "Its content is still in the conversation and is not lost. Rendering is retried the next time the row appears."
-		}
+		},
+		"wake": {
+			"generic": "Woke up to continue",
+			"taskCompleted": "Background task finished",
+			"taskFailed": "Background task failed",
+			"taskStopped": "You stopped a background task",
+			"taskKilled": "Background task was killed",
+			"tasksEnded": "{{count}} background tasks ended",
+			"exitCode": "exit code {{code}}",
+			"after": "{{duration}} later"
+		},
+		"modelImageInputUnsupported": "{{model}} does not actually accept image input, so Astravia switched to text recognition and kept going. Turn off \"Vision\" for this model in Model settings.",
+		"dismissNotice": "Dismiss"
 	},
 	"modelSelector": {
 		"defaultBadge": "Default",
@@ -1135,7 +1186,9 @@
 		"nextButton": "Next",
 		"questionTabLabel": "Question {{number}}",
 		"submitButton": "Submit",
-		"title": "Astravia needs your choice"
+		"title": "Astravia needs your choice",
+		"collapse": "Collapse panel",
+		"expand": "Expand panel"
 	},
 	"sandboxGrantsBadge": {
 		"revoke": "Revoke",
@@ -1287,7 +1340,16 @@
 			"plugin": "Plugin",
 			"market": "Market"
 		},
-		"connectorsSection": "Connected"
+		"connectorsSection": "Connected",
+		"mcp": {
+			"section": "MCP",
+			"projectTag": "Project",
+			"citeServer": "Let the agent use this MCP",
+			"backHint": "Esc to go back",
+			"loading": "Loading tools…",
+			"loadFailed": "Couldn't load tools: {{message}}",
+			"noTools": "This MCP has no tools"
+		}
 	},
 	"suggestionBubbles": {
 		"sendTooltip": "Click to send this suggestion",
@@ -1345,13 +1407,18 @@
 			"tool_search": "Tool search",
 			"tree": "Directory tree",
 			"wait_agent": "Wait agent",
-			"write": "Write"
+			"write": "Write",
+			"codemode": "Run script"
 		},
 		"knowledgeBase": {
 			"filterByTags": "Knowledge · Filter by tags",
 			"listTags": "Knowledge · List tags",
 			"writePage": "Knowledge · Write page"
-		}
+		},
+		"codemode": "Run script",
+		"codemodeCalls_one": "{{count}} call",
+		"codemodeCalls_other": "{{count}} calls",
+		"notLoaded": "Loaded, call again"
 	},
 	"mcpApp": {
 		"externalAccess": "This MCP App declares access to {{count}} external domain(s)",
@@ -1396,5 +1463,58 @@
 		"activated": "Activated {{count}} tool(s) — callable from now on",
 		"alreadyActive": "Already available ({{count}})",
 		"empty": "No tools matched ({{count}} tool(s) in the index)."
+	},
+	"codemodeView": {
+		"script": "Script",
+		"calls": "Calls",
+		"noCalls": "The script called no tools",
+		"output": "Returned to the model",
+		"noOutput": "No output",
+		"statusOk": "OK",
+		"statusError": "Failed",
+		"callArguments": "Arguments",
+		"callResult": "Result",
+		"omittedChars": "{{formatted}} more characters were not saved",
+		"legacyCut": "Recorded by an older version, which saved only the beginning",
+		"errorKind": {
+			"script": "Script error",
+			"timeout": "Script timed out",
+			"aborted": "Script aborted",
+			"sandbox": "Sandbox error"
+		}
+	},
+	"codemodeTurn": {
+		"badge": "Experimental",
+		"donePrefix_one": "Completed {{count}}",
+		"donePrefix_other": "Completed {{count}}",
+		"runningPrefix": "Running",
+		"suffix_one": "task",
+		"suffix_other": "tasks",
+		"calls_one": "{{count}} call",
+		"calls_other": "{{count}} calls",
+		"untitled": "Untitled script",
+		"state": {
+			"running": "Running",
+			"ok": "Done",
+			"failed": "Failed",
+			"timeout": "Timed out",
+			"aborted": "Aborted"
+		}
+	},
+	"codemodeStage": {
+		"close": "Close",
+		"fallbackDescription": "A script the model wrote, calling tools in a sandbox",
+		"turnDescription_one": "The model wrote {{count}} script this turn, calling tools in a sandbox",
+		"turnDescription_other": "The model wrote {{count}} scripts this turn, calling tools in a sandbox",
+		"scripts": "Scripts",
+		"status": "Status",
+		"duration": "Duration",
+		"roundTrips": "Round trips",
+		"roundTripsValue_one": "{{count}} for {{calls}} calls",
+		"roundTripsValue_other": "{{count}} for {{calls}} calls",
+		"keptOut": "Kept out of context",
+		"tokens_one": "~{{formatted}} token",
+		"tokens_other": "~{{formatted}} tokens",
+		"keptOutNote": "Estimated from the text: full tool output {{toolOutput}}, returned by the script {{returned}}, the script itself {{script}}; the difference stayed out of the context. The fixed cost of the codemode tool definition on every request is not counted, and that output would have been read again on every later turn, so the real saving is usually larger."
 	}
 }

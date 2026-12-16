@@ -3,12 +3,14 @@
 	"openButton": "Notifications",
 	"openButtonWithUnread": "Notifications ({{count}} unread)",
 	"empty": {
-		"notifications": "No notifications"
+		"notifications": "No notifications",
+		"signedOut": "Sign in to receive announcements and messages"
 	},
 	"notification": {
 		"markAllRead": "Mark all read",
 		"clearRead": "Clear read",
-		"delete": "Delete"
+		"delete": "Delete",
+		"pinned": "Pinned"
 	},
 	"time": {
 		"justNow": "Just now",

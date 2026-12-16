@@ -193,7 +193,8 @@
 			"change": "更改",
 			"defaultTag": "默认",
 			"unset": "未设置"
-		}
+		},
+		"relayConflict": "这台电脑上还有另一个 Astravia（比如开发版）在用同一份配对，手机会在两者之间来回切换。请只保留一个在运行。"
 	},
 	"general": "常规",
 	"appearance": {
@@ -215,7 +216,18 @@
 		"systemDefault": "系统默认",
 		"language": "语言",
 		"languageHint": "默认「跟随系统」；可固定为中文或 English，立即生效。",
-		"fontSizeValue": "{{value}}px"
+		"fontSizeValue": "{{value}}px",
+		"downloadButtonPreview": {
+			"title": "下载按钮预览",
+			"hint": "侧栏顶部更新入口在不同下载阶段的样子；只有停在当前预览的这一档时才会播放动画，滚出视野即停止加载。",
+			"available": "有新版本",
+			"downloading": "下载中",
+			"ready": "已就绪",
+			"error": "下载失败",
+			"preview": "预览",
+			"previewLabel": "下载按钮预览",
+			"state": "按钮状态"
+		}
 	},
 	"model": "模型",
 	"mcp": "MCP",
@@ -408,7 +420,10 @@
 		"installed": "已安装",
 		"enabled": "已启用",
 		"disabled": "已禁用",
-		"pluginCount": "已安装 {{count}} 个插件"
+		"pluginCount": "已安装 {{count}} 个插件",
+		"commandDisabledTitle": "命令已禁用",
+		"commandDisabledMessage": "「{{plugin}}」尝试执行 {{file}}，但你已在插件设置里关闭它。",
+		"openSettings": "前往设置"
 	},
 	"extensions": {
 		"title": "更多选项",
@@ -443,6 +458,14 @@
 				"images": {
 					"title": "图片处理",
 					"description": "配置图片规范化、安全限制、压缩和模型请求预算。"
+				},
+				"experimental": {
+					"title": "实验性功能",
+					"description": "仍在调整中的功能，可能随版本变化或被移除。"
+				},
+				"tools": {
+					"title": "工具加载",
+					"description": "选择非核心工具是按需加载，还是每次请求都完整携带。"
 				}
 			},
 			"astravia": {
@@ -539,6 +562,10 @@
 					"word": "按词",
 					"document-tree": "文档树"
 				}
+			},
+			"loadOnDemand": {
+				"title": "按需加载工具",
+				"description": "每次请求只携带核心工具，其余工具在需要时通过工具检索加载，长会话更省 token。小模型不擅长调用工具检索时可以关闭。"
 			}
 		}
 	},
@@ -860,6 +887,49 @@
 			"noProviders": "当前没有可用的图片生成服务。",
 			"textToImage": "文生图模型",
 			"unavailable": "不可用"
+		},
+		"videoGeneration": {
+			"auto": "自动选择",
+			"description": "选择 Agent 生成视频时使用的默认模型；自动选择会跟随可用服务。",
+			"custom": {
+				"add": "添加服务",
+				"apiKey": "API Key",
+				"apiKeyKeepHint": "已保存，留空沿用",
+				"autoProtocol": "自动识别（按模型名称，默认 NewAPI 兼容）",
+				"baseUrl": "Base URL",
+				"cancel": "取消",
+				"delete": "删除",
+				"description": "添加自定义视频服务商，保存后可在上方下拉中选择；API Key 加密保存在本机。",
+				"edit": "编辑",
+				"model": "模型",
+				"name": "名称",
+				"namePlaceholder": "例如：我的视频服务",
+				"protocol": "接口协议",
+				"protocolHint": "不同服务商的接口格式不同；不确定时保持自动识别，或按服务商文档选择对应协议。",
+				"save": "保存",
+				"serviceTemplate": "服务商模板",
+				"serviceTemplateCustom": "自定义",
+				"supportsImageToVideo": "支持图生视频",
+				"supportsReferenceToVideo": "支持参考生视频",
+				"supportsTextToVideo": "支持文生视频",
+				"supportsVideoToVideo": "支持视频转视频",
+				"title": "自定义视频服务",
+				"errors": {
+					"apiKey": "请填写 API Key。",
+					"baseUrl": "Base URL 必须以 http:// 或 https:// 开头。",
+					"capability": "至少选择一种视频生成方式。",
+					"model": "请填写模型名称。",
+					"required": "名称与 Base URL 都是必填项。",
+					"saveFailed": "保存失败：{{message}}"
+				}
+			},
+			"imageToVideo": "图生视频模型",
+			"loading": "正在读取视频生成服务…",
+			"noProviders": "当前没有可用的视频生成服务。",
+			"referenceToVideo": "参考生视频模型",
+			"textToVideo": "文生视频模型",
+			"unavailable": "不可用",
+			"videoToVideo": "视频转视频模型"
 		},
 		"maxRecentImages": "上下文保留图片数",
 		"images": "张",
@@ -1286,6 +1356,7 @@
 	"saveFailed": "保存失败",
 	"pleaseLogin": "请先登录",
 	"loginAction": "登录",
+	"registerAction": "注册账号",
 	"tokenActivity": {
 		"title": "Token 活动",
 		"daily": "每日",
@@ -1449,7 +1520,7 @@
 	"tabEnvironment": "应用环境",
 	"tabExtensions": "更多选项",
 	"tabKnowledge": "知识库设置",
-	"tabPet": "maomao",
+	"tabPet": "MaoMao",
 	"tabPermissions": "权限管理",
 	"tabRemote": "远程连接",
 	"section_remote-pairing": "添加手机",
@@ -1631,6 +1702,7 @@
 	"section_archived-list": "归档列表",
 	"section_agent-personalization": "个性化",
 	"section_agent-images": "图片",
+	"section_agent-video": "视频",
 	"section_agent-experimental": "扩展功能",
 	"section_agent-runtime": "运行时",
 	"section_agent-memory": "记忆",
@@ -1945,7 +2017,8 @@
 			"pet": {
 				"show": "显示桌宠",
 				"size": "把桌宠窗口调大一点",
-				"bubble": "换一种气泡样式"
+				"bubble": "换一种气泡样式",
+				"onTop": "让桌宠保持在最前"
 			},
 			"environment": {
 				"status": "看看 Node/Python 运行时状态",
@@ -2934,5 +3007,121 @@
 	"linkOpenTargetDescription": "对话里的网址默认在哪里打开。按住 ⌘/Ctrl 点击或右键可以临时换另一种。",
 	"linkOpenTargetBuiltin": "应用内浏览器",
 	"linkOpenTargetSystem": "系统默认浏览器",
-	"section_pet-actions": "动作"
+	"section_pet-actions": "动作",
+	"loginHint": "登录后可查看套餐与用量，并可让企业管理员在后台看到这台设备；还没有账号可直接注册，注册后需管理员开通模型权限。",
+	"redeemTitle": "兑换码",
+	"redeemHint": "输入企业后台生成的兑换码，为所在组织增加月度额度或成本预算。",
+	"redeemPlaceholder": "请输入兑换码（RDM-XXXX-XXXX-XXXX-XXXX）",
+	"redeemAction": "兑换",
+	"redeemWorking": "兑换中…",
+	"redeemSuccess": "兑换成功，已增加 {{amount}}。",
+	"redeemEmpty": "请填写兑换码",
+	"logoutAction": "退出登录",
+  "logoutConfirmTitle": "确定退出登录？",
+	"logoutHint": "退出后需要重新输入账号与密码才能继续使用企业分配的额度。",
+	"section_experimental-features": "实验性功能",
+	"section_experimental-codemode": "Codemode",
+	"experimentalCodemode": {
+		"title": "Codemode",
+		"badge": "实验功能",
+		"intro": "开启后，模型可以写一小段 JavaScript，在沙箱里一次调用多个工具，只有脚本的返回结果会回到对话里。",
+		"benefitsTitle": "好处",
+		"benefits": {
+			"roundTrips": "少几轮模型往返，任务更快完成",
+			"context": "中间的工具输出不进入上下文，长任务更省 token",
+			"parallel": "循环和并行调用在一步之内完成"
+		},
+		"costTitle": "代价",
+		"costs": {
+			"quality": "模型要写出正确的 JavaScript，较弱的模型更容易写出失败的脚本",
+			"experimental": "实验性功能，行为可能随版本调整"
+		},
+		"levelsLabel": "调用档位",
+		"levels": {
+			"off": {
+				"label": "关闭",
+				"description": "不向模型提供 Codemode，所有操作都由模型逐个调用工具完成。"
+			},
+			"auto": {
+				"label": "按需",
+				"description": "提供 Codemode，由模型自己判断何时使用，多数时候仍逐个调用工具。适合大多数模型。"
+			},
+			"prefer": {
+				"label": "优先",
+				"description": "提示模型多步骤任务优先写脚本，最省上下文。适合代码能力强的模型，较弱的模型失败会更多。"
+			},
+			"only": {
+				"label": "仅脚本",
+				"description": "只向模型提供 Codemode 一个直接工具，所有工具都必须在脚本里调用。上下文最省，适合代码能力强、能稳定写出长脚本的模型。"
+			}
+		},
+		"footnote": "改动从下一轮开始生效。切换档位会让提示缓存重建一次，之后恢复命中。",
+		"close": "关闭"
+	},
+	"tabExperimental": "实验性功能",
+	"section_appearance-download-button": "下载按钮预览",
+	"section_workspaces": "工作空间",
+	"shortcutSpaceDesc": "按侧栏顺序切换到对应工作空间。",
+	"shortcutSpace1Label": "工作空间 1",
+	"shortcutSpace2Label": "工作空间 2",
+	"shortcutSpace3Label": "工作空间 3",
+	"shortcutSpace4Label": "工作空间 4",
+	"shortcutSpace5Label": "工作空间 5",
+	"shortcutSpace6Label": "工作空间 6",
+	"shortcutSpace7Label": "工作空间 7",
+	"shortcutSpace8Label": "工作空间 8",
+	"shortcutSpace9Label": "工作空间 9",
+	"githubStar": "GitHub",
+	"githubStarAction": "去点 Star",
+	"colorThemeDarkOnly": "仅深色",
+	"colorThemeLightOnly": "仅浅色",
+	"colorThemePicker": {
+		"description": "点一下即可换上。",
+		"viewMore": "查看更多",
+		"close": "关闭"
+	},
+	"appIconPicker": {
+		"close": "关闭",
+		"description": "拖动浏览，点一下就换上。"
+	},
+	"appIcon_default": "默认",
+	"appIcon_penguin": "毛绒企鹅",
+	"appIcon_mini": "小 V",
+	"appIcon_strap": "扣带 V",
+	"appIcon_rabbit": "V 耳兔",
+	"appIcon_prompt": "提示符 V",
+	"appIcon_block": "立体小人",
+	"appIcon_droplet": "水滴",
+	"appIcon_ermine": "白鼬",
+	"updaterExternallyManaged": "请通过原安装渠道更新 Astravia（当前版本 {{version}}）。",
+	"jsonPasteNoServers": "没有找到连接器。请粘贴完整的 mcpServers 配置，或 \"名字\": { ... } 这样带名字的一段。",
+	"shortcutPreviousSessionLabel": "回到上一个会话",
+	"shortcutPreviousSessionDesc": "回到上一个打开的会话，再按一次切回来。想挑更早的会话用启动器。",
+	"aboutDiscord": "Discord 社区",
+	"aboutDiscordAction": "加入",
+	"aboutX": "@openastravia",
+	"aboutXAction": "关注",
+	"shellPlatform": {
+		"mac": {
+			"autoHint": "Agent 用系统自带的 bash，终端用你的登录 shell（通常是 zsh）。",
+			"chooseDescription": "Agent 执行命令和内置终端都用这里选的 shell。一般用「自动选择」就好；命令要用 zsh 语法，或依赖登录配置里的环境变量时，再指定一个。",
+			"customPathPlaceholder": "/opt/homebrew/bin/bash"
+		},
+		"linux": {
+			"autoHint": "Agent 用系统的 bash，终端用你的登录 shell。",
+			"chooseDescription": "Agent 执行命令和内置终端都用这里选的 shell。一般用「自动选择」就好；命令要用 zsh 语法，或依赖登录配置里的环境变量时，再指定一个。",
+			"customPathPlaceholder": "/usr/bin/zsh"
+		},
+		"windows": {
+			"autoHint": "优先 PowerShell 7，其次 Windows PowerShell，最后 cmd。",
+			"chooseDescription": "Agent 执行命令和内置终端都用这里选的 shell。一般用「自动选择」就好；想用 bash 语法，可以选 Git Bash。",
+			"customPathPlaceholder": "C:\\Program Files\\Git\\bin\\bash.exe"
+		}
+	},
+	"shellHint": {
+		"zsh": "Agent 的命令按 zsh 语法执行，会读 ~/.zprofile，不读 ~/.zshrc。",
+		"bash": "Agent 的命令按 bash 语法执行，会读登录配置（如 ~/.bash_profile），不会直接读 ~/.bashrc。",
+		"windowsPosix": "命令按 bash 语法执行，可以用 && 和 $VAR。"
+	},
+	"navSearch": "搜索"
 }

@@ -12,6 +12,24 @@ import { onIpcEvent } from "./helper.js";
 const GET_INITIAL_CHANNEL = "astravia:i18n:get-initial-language";
 const SET_LANGUAGE_CHANNEL = "astravia:i18n:set-language";
 const LANGUAGE_CHANGED_CHANNEL = "astravia:i18n:language-changed";
+const LANG_ARG_PREFIX = "--astravia-lang=";
+const LANG_PREF_ARG_PREFIX = "--astravia-lang-pref=";
+
+function readArgValue(argv: readonly string[], prefix: string): string | undefined {
+	for (let i = argv.length - 1; i >= 0; i -= 1) {
+		const arg = argv[i];
+		if (arg?.startsWith(prefix)) return arg.slice(prefix.length);
+	}
+	return undefined;
+}
+
+function readInitialLanguageFromArgv(argv: readonly string[]): LanguageState | null {
+	const rawLang = readArgValue(argv, LANG_ARG_PREFIX);
+	if (!isSupportedLanguage(rawLang)) return null;
+	const rawPref = readArgValue(argv, LANG_PREF_ARG_PREFIX);
+	const preference = isLanguagePreference(rawPref) ? rawPref : rawLang;
+	return { preference, language: rawLang };
+}
 
 function normalizeLanguageState(raw: unknown): LanguageState {
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -37,9 +55,10 @@ function normalizeLanguageState(raw: unknown): LanguageState {
 	return { preference: DEFAULT_LANGUAGE_PREFERENCE, language: DEFAULT_LANGUAGE };
 }
 
-export function createI18nApi(ipc: IpcRenderer): Pick<DesktopApi, "i18n"> {
-	// sendSync 在 preload 求值期同步取主进程当前语言状态，供 renderer 首帧前读取。
-	const initialState = normalizeLanguageState(ipc.sendSync(GET_INITIAL_CHANNEL));
+export function createI18nApi(ipc: IpcRenderer, argv: readonly string[] = process.argv): Pick<DesktopApi, "i18n"> {
+	// 优先从主进程注入的 additionalArguments 同步读取初始语言，避免冷启动期 sendSync 阻塞主进程；
+	// 缺省或无效时（例如独立窗口或单测）再回退到 sendSync。
+	const initialState = readInitialLanguageFromArgv(argv) ?? normalizeLanguageState(ipc.sendSync(GET_INITIAL_CHANNEL));
 	return {
 		i18n: {
 			initialState,
