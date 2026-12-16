@@ -23,7 +23,7 @@ export function ShowMoreSessionsButton({
 		<button
 			type="button"
 			onClick={onClick}
-			className="flex w-full items-center gap-1 rounded-lg px-2.5 py-[6px] pl-[36px] text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+			className="flex w-full items-center gap-1 rounded-lg px-2.5 py-[6px] pl-[36px] text-left text-[12px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:bg-accent/50"
 		>
 			<span
 				className={cn(

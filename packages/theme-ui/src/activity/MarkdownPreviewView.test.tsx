@@ -274,6 +274,74 @@ describe("MarkdownPreviewView", () => {
 		expect(image.parentElement?.className).not.toContain("flex-[1_1_0]");
 	});
 
+	it("gives a landscape and a portrait figure in one row the same height", async () => {
+		const content = [
+			'<p align="center">',
+			'  <img src="docs/assets/ipad.webp" alt="ipad">',
+			'  <img src="docs/assets/iphone.webp" alt="iphone">',
+			"</p>",
+		].join("\n");
+		const { container } = render(
+			<MarkdownPreviewView content={content} theme="light" onOpenExternal={() => {}} allowInlineHtml imageLayout="document" />,
+		);
+		await flush();
+		const row = container.querySelector("[data-md-media-row]") as HTMLElement;
+		Object.defineProperty(row, "clientWidth", { configurable: true, value: 800 });
+		const images = [...container.querySelectorAll("img")];
+		loadImage(images[0] as Element, 1920, 1080);
+		loadImage(images[1] as Element, 930, 1507);
+
+		for (const image of images) {
+			expect(image.className).toContain("h-[var(--md-media-row-height)]");
+			expect(image.parentElement?.className).not.toContain("flex-[1_1_0]");
+		}
+		expect(row.style.getPropertyValue("--md-media-row-height")).toBe("329px");
+	});
+
+	it("recomputes the shared figure height when the row is resized", async () => {
+		const observers: Array<{ callback: () => void; targets: Element[] }> = [];
+		class FakeResizeObserver {
+			readonly entry: { callback: () => void; targets: Element[] };
+			constructor(callback: () => void) {
+				this.entry = { callback, targets: [] };
+				observers.push(this.entry);
+			}
+			observe(target: Element) {
+				this.entry.targets.push(target);
+			}
+			disconnect() {}
+		}
+		vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+		try {
+			const content = [
+				'<p align="center">',
+				'  <img src="docs/assets/ipad.webp" alt="ipad">',
+				'  <img src="docs/assets/iphone.webp" alt="iphone">',
+				"</p>",
+			].join("\n");
+			const { container } = render(
+				<MarkdownPreviewView content={content} theme="light" onOpenExternal={() => {}} allowInlineHtml imageLayout="document" />,
+			);
+			await flush();
+			const row = container.querySelector("[data-md-media-row]") as HTMLElement;
+			Object.defineProperty(row, "clientWidth", { configurable: true, value: 800 });
+			const images = [...container.querySelectorAll("img")];
+			loadImage(images[0] as Element, 1920, 1080);
+			loadImage(images[1] as Element, 930, 1507);
+			expect(row.style.getPropertyValue("--md-media-row-height")).toBe("329px");
+
+			Object.defineProperty(row, "clientWidth", { configurable: true, value: 400 });
+			act(() => {
+				for (const observer of observers) {
+					if (observer.targets.includes(row)) observer.callback();
+				}
+			});
+			expect(row.style.getPropertyValue("--md-media-row-height")).toBe("162px");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("keeps an unlinked badge in line with linked badges", async () => {
 		const content = [
 			'<p align="center">',

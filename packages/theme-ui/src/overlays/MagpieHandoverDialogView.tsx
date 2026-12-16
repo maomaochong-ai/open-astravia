@@ -139,7 +139,7 @@ export function MagpieHandoverDialogView({
 														type="button"
 														onClick={onCopyPluginName}
 														title={copied ? labels.copied : labels.copy}
-														className="group inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 font-mono text-[12px] text-foreground transition-colors outline-none hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/50"
+														className="group inline-flex h-7 items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 font-mono text-[12px] text-foreground transition-colors outline-none hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50"
 													>
 														{labels.pluginName}
 														<span

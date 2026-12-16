@@ -43,7 +43,7 @@ export function FlowingPanelView({ labels, items }: FlowingPanelViewProps): JSX.
 			{items.map((t) => (
 				<div
 					key={t.id}
-					className="group rounded-lg border border-border/50 bg-card p-3 text-xs transition-colors hover:border-border"
+					className="group rounded-lg bg-card p-3 text-xs transition-colors hover:bg-accent/50"
 				>
 					<div className="flex items-center gap-2">
 						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[0.6rem] font-medium text-primary">

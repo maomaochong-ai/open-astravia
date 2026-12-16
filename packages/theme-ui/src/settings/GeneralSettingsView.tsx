@@ -24,7 +24,6 @@ export interface GeneralSettingsViewLabels {
 	readonly exportDiagnostics: string;
 	readonly exportDiagnosticsDescription: string;
 	readonly startAppGuide: string;
-	readonly startAppGuideDescription: string;
 	readonly startAppGuideAction: string;
 	readonly fullAccess: string;
 	readonly useSandbox: string;
@@ -143,7 +142,7 @@ export function GeneralSettingsView({
 			{networkSection}
 
 			<SettingSection title={labels.sections.app} section={sections.app}>
-				<SettingRow title={labels.startAppGuide} description={labels.startAppGuideDescription} border={false}>
+				<SettingRow title={labels.startAppGuide} border={false}>
 					<Button variant="field" onClick={onStartAppGuide}>
 						{labels.startAppGuideAction}
 					</Button>

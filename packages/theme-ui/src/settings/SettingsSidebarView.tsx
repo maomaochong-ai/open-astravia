@@ -1,5 +1,6 @@
-import { type JSX, useCallback, useEffect, useRef, useState } from "react";
+import { type JSX, useCallback, useEffect, useRef } from "react";
 import { cn } from "@astravia-org/ui";
+import { settingsChildIconBackground } from "./settings-child-icon";
 
 export interface SettingsSidebarChildItem {
 	readonly key: string;
@@ -12,7 +13,7 @@ export interface SettingsSidebarChildItem {
 export interface SettingsSidebarTabItem {
 	readonly beta?: boolean;
 	readonly icon: string;
-	/** 图标底衷的 token 类（如 `bg-settings-icon-1`）；图标用白前景压在上面，不给则平铺图标。 */
+	/** 图标底衬的 token 类（如 `bg-settings-icon-1`）；图标用白前景压在上面，不给则平铺图标。 */
 	readonly iconBackgroundClass?: string;
 	readonly key: string;
 	readonly label: string;
@@ -28,7 +29,6 @@ export interface SettingsSidebarGroup {
 	readonly items: readonly SettingsSidebarTabItem[];
 }
 
-
 export interface SettingsSidebarViewProps {
 	readonly activeTab: string;
 	readonly betaBadgeLabel: string;
@@ -42,13 +42,13 @@ export interface SettingsSidebarViewProps {
 	readonly groups: readonly SettingsSidebarGroup[];
 }
 
-/** 图标底衷：给底色时白图标压在圆角地板上，否则平铺图标。 */
-function IconTile({ item, large }: { readonly item: SettingsSidebarTabItem; readonly large: boolean }): JSX.Element {
+/** 窄侧栏只剩图标，图标放大一档；比例与宽态一致（底衬 : 图标 ≈ 7 : 5）。 */
+function IconTile({ item, large }: { item: SettingsSidebarTabItem; large: boolean }): JSX.Element {
 	if (!item.iconBackgroundClass) return <span className={cn(item.icon, large ? "size-5" : "size-4", "shrink-0")} />;
 	return (
 		<span
 			className={cn(
-				"flex shrink-0 items-center justify-center rounded-md text-white",
+				"flex shrink-0 items-center justify-center text-white",
 				large ? "size-7 rounded-lg" : "size-5 rounded-md",
 				item.iconBackgroundClass,
 			)}
@@ -58,35 +58,50 @@ function IconTile({ item, large }: { readonly item: SettingsSidebarTabItem; read
 	);
 }
 
-
 function ChildIcon({ item }: { item: SettingsSidebarChildItem }): JSX.Element {
-	if (item.iconUrl) return <img src={item.iconUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />;
-	return <span className={cn(item.icon, "h-3.5 w-3.5 shrink-0")} />;
+	return (
+		<span
+			className={cn(
+				"flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white",
+				settingsChildIconBackground(item.key),
+			)}
+		>
+			{item.iconUrl ? (
+				// 插件图片自带颜色，压成白色剪影才和其他白前景图标一致。
+				<img src={item.iconUrl} alt="" className="h-3.5 w-3.5 object-contain brightness-0 invert" />
+			) : (
+				<span className={cn(item.icon, "h-3.5 w-3.5")} />
+			)}
+		</span>
+	);
 }
 
-/** 渐隐高度：够看出「上/下还有内容」，又不吃掉整行。 */
-const FADE_SIZE = 24;
-
-type FadeEdges = { top: boolean; bottom: boolean };
-
 /**
- * 隐藏滚动条的纵向滚动容器，用顶部/底部渐隐提示还能往哪边滚。
- * 用 mask 而不是叠色块，换主题后不会露出色差；只在该方向真有内容时才淡出，避免无端吃掉首尾行。
+ * 隐藏滚动条的纵向滚动容器，用顶部/底部渐变叠层提示还能往哪边滚。
+ * 不在滚动容器自身挂 mask-image，避免 Chromium 每帧分配离屏蒙版合成面；
+ * 仅在边缘状态变化时直接写 DOM data 属性，滚动过程零 React 重渲染。
  */
 function useFadeEdges(): {
 	ref: React.RefObject<HTMLElement | null>;
+	topFadeRef: React.RefObject<HTMLDivElement | null>;
+	bottomFadeRef: React.RefObject<HTMLDivElement | null>;
 	sync: () => void;
-	maskImage: string | undefined;
 } {
 	const ref = useRef<HTMLElement | null>(null);
-	const [edges, setEdges] = useState<FadeEdges>({ top: false, bottom: false });
+	const topFadeRef = useRef<HTMLDivElement | null>(null);
+	const bottomFadeRef = useRef<HTMLDivElement | null>(null);
 
 	const sync = useCallback(() => {
 		const el = ref.current;
 		if (!el) return;
-		const top = el.scrollTop > 4;
-		const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 4;
-		setEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+		const top = el.scrollTop > 4 ? "true" : "false";
+		const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 4 ? "true" : "false";
+		if (topFadeRef.current && topFadeRef.current.dataset.visible !== top) {
+			topFadeRef.current.dataset.visible = top;
+		}
+		if (bottomFadeRef.current && bottomFadeRef.current.dataset.visible !== bottom) {
+			bottomFadeRef.current.dataset.visible = bottom;
+		}
 	}, []);
 
 	// 展开/收起下级入口会改变内容高度，光靠 onScroll 追不上，连内容一起观察。
@@ -101,13 +116,7 @@ function useFadeEdges(): {
 		return () => observer.disconnect();
 	}, [sync]);
 
-	let maskImage: string | undefined;
-	if (edges.top || edges.bottom) {
-		const start = edges.top ? `transparent, black ${FADE_SIZE}px` : "black, black";
-		const end = edges.bottom ? `black calc(100% - ${FADE_SIZE}px), transparent` : "black, black";
-		maskImage = `linear-gradient(to bottom, ${start}, ${end})`;
-	}
-	return { ref, sync, maskImage };
+	return { ref, topFadeRef, bottomFadeRef, sync };
 }
 
 export function SettingsSidebarView({
@@ -124,30 +133,46 @@ export function SettingsSidebarView({
 	// 深链直接进到某个下级入口时也一样——它所属的标签就是当前标签。
 	const allItems = groups.flatMap((group) => group.items);
 	const activeParentKey = activeChildKey
-		? (allItems.find((tab) => tab.children?.some((child) => child.key === activeChildKey))?.key ?? null)
+		? (allItems.find((item) => item.children?.some((child) => child.key === activeChildKey))?.key ?? null)
 		: null;
 
-	const { ref, sync, maskImage } = useFadeEdges();
+	const { ref, topFadeRef, bottomFadeRef, sync } = useFadeEdges();
+	// 就地展开的下级入口永远在这一列的最末（「更多选项」）：窗口不高时展开完还在可视区
+	// 之外，看着像没展开。展开那一刻把导航滚到底，把刚展开的清单顶出来。
+	const expandableParent = allItems.find(
+		(item) => (item.children?.length ?? 0) > 0 && (activeTab === item.key || activeParentKey === item.key),
+	);
+	const expandedParentKey = narrow ? undefined : expandableParent?.key;
+
+	useEffect(() => {
+		if (!expandedParentKey) return;
+		const el = ref.current;
+		if (!el) return;
+		const frame = requestAnimationFrame(() => {
+			el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [expandedParentKey, ref]);
 
 	return (
 		// 窄态宽度 = 页头左内边距 12 + 返回/搜索按钮组 68 + 对称的 12：图标列中线正好对上按钮组中线，
 		// 每行的底色也和按钮组等宽。页头内边距或按钮组改尺寸时这里要跟着改。
 		<div className={cn("settings-sidebar-surface flex min-h-0 shrink-0 flex-col", narrow ? "w-[92px]" : "w-[200px]")}>
-			{/* 侧栏不顶一个「设置」大标题：入口贴着窗口控制按钮开始，只留一道拖拽条。 */}
+			{/* 侧栏不再顶一个「设置」大标题，只留一道拖拽条，入口贴着窗口控制按钮开始。 */}
 			<div className="drag-region h-1 shrink-0" />
-			<nav
-				ref={ref}
-				onScroll={sync}
-				style={maskImage ? { maskImage, WebkitMaskImage: maskImage } : undefined}
-				// no-scrollbar：全局 overlay 滚动条规则无 layer，Tailwind 的 hidden 压不过它。
-				className={cn(
-					"no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pb-8",
-					narrow ? "px-3" : "px-2.5",
-				)}
-			>
+			<div className="relative flex min-h-0 flex-1 flex-col">
+				<nav
+					ref={ref}
+					onScroll={sync}
+					// no-scrollbar：全局 overlay 滚动条规则无 layer，Tailwind 的 hidden 压不过它。
+					className={cn(
+						"no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pb-8",
+						narrow ? "px-3" : "px-2.5",
+					)}
+				>
 				{groups.map((group, groupIndex) => (
 					<div key={group.key} className="flex flex-col">
-						{/* 窄侧栏读不下组标题，只靠分隔线分组；宽态没有标题的尾段只靠留白与上方组隔开。 */}
+						{/* 窄侧栏读不下组标题，只靠分隔线分组；宽态没有标题的尾段（「更多选项」）只靠留白与上方组隔开。 */}
 						{groupIndex > 0 &&
 							(narrow ? (
 								<div className="mx-1 my-1.5 border-t border-border/60" />
@@ -163,7 +188,8 @@ export function SettingsSidebarView({
 							{group.items.map((item) => {
 								// 窄侧栏没有文字位置，展开的清单读不出来，此时只保留「点进页面」。
 								const expandable = !narrow && (item.children?.length ?? 0) > 0;
-								const expanded = expandable && (activeTab === item.key || activeParentKey === item.key);
+								const expanded =
+									expandable && (activeTab === item.key || activeParentKey === item.key);
 								return (
 									<div key={item.key} className="flex flex-col">
 										<div
@@ -183,12 +209,14 @@ export function SettingsSidebarView({
 												onFocus={() => onTabIntent?.(item.key)}
 												onMouseEnter={() => onTabIntent?.(item.key)}
 												className={cn(
-													"flex min-w-0 flex-1 items-center rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+													"flex min-w-0 flex-1 items-center rounded-lg outline-none focus-visible:bg-accent/50",
 													narrow ? "justify-center px-0 py-1.5" : "gap-2.5 py-1 ps-2 pe-2.5",
 												)}
 											>
 												<IconTile item={item} large={narrow} />
-												{!narrow && <span className="flex-1 truncate text-left">{item.label}</span>}
+												{!narrow && (
+													<span className="flex-1 truncate text-left">{item.label}</span>
+												)}
 												{!narrow && item.beta && (
 													<span className="rounded-full border border-primary/40 px-1.5 py-px text-[9px] font-semibold uppercase leading-tight tracking-wide text-primary">
 														{betaBadgeLabel}
@@ -206,7 +234,8 @@ export function SettingsSidebarView({
 											</button>
 										</div>
 										{expanded && (
-											<div className="mt-0.5 flex flex-col gap-0.5 ps-3.5">
+											// 缩进 15px：只够看出层级，不必与上级文字齐平。
+											<div className="mt-1 flex flex-col gap-px ps-[15px]">
 												{item.children?.map((child) => (
 													<button
 														key={child.key}
@@ -215,10 +244,8 @@ export function SettingsSidebarView({
 														aria-current={child.key === activeChildKey ? "page" : undefined}
 														onClick={() => onSelectChild?.(child.key)}
 														className={cn(
-															"flex min-w-0 items-center gap-2 rounded-lg py-1.5 ps-2.5 pe-2 text-[12px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-															child.key === activeChildKey
-																? "bg-accent/70 text-foreground"
-																: "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+															"flex min-w-0 items-center gap-2.5 rounded-lg py-1 ps-2 pe-2.5 text-[12px] font-medium text-foreground outline-none transition-colors focus-visible:bg-accent/50",
+															child.key === activeChildKey ? "bg-accent" : "hover:bg-accent/50",
 														)}
 													>
 														<ChildIcon item={child} />
@@ -233,7 +260,22 @@ export function SettingsSidebarView({
 						</div>
 					</div>
 				))}
-			</nav>
+				</nav>
+				<div
+					ref={topFadeRef}
+					aria-hidden="true"
+					data-fade-edge="top"
+					data-visible="false"
+					className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-background to-transparent opacity-0 transition-opacity duration-150 data-[visible=true]:opacity-100"
+				/>
+				<div
+					ref={bottomFadeRef}
+					aria-hidden="true"
+					data-fade-edge="bottom"
+					data-visible="false"
+					className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-background to-transparent opacity-0 transition-opacity duration-150 data-[visible=true]:opacity-100"
+				/>
+			</div>
 		</div>
 	);
 }

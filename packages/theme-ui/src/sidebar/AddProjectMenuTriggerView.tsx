@@ -35,7 +35,7 @@ export const AddProjectMenuTriggerView = forwardRef<HTMLButtonElement, AddProjec
 					ref={ref}
 					{...props}
 					className={[
-						"no-drag flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+						"no-drag flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none transition-colors focus-visible:bg-accent",
 						open ? "bg-accent text-foreground" : "text-foreground hover:bg-accent",
 					].join(" ")}
 				>

@@ -88,7 +88,7 @@ function NavRow({
 				onFocus={onIntent}
 				onMouseEnter={onIntent}
 				className={cn(
-					"flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-[13px]",
+					"flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-[13px] outline-none focus-visible:bg-accent/50",
 					item.active ? "bg-accent font-semibold text-foreground" : "text-foreground hover:bg-accent/50",
 				)}
 			>
@@ -105,7 +105,7 @@ function NavRow({
 					aria-pressed={pinned}
 					onClick={onTogglePin}
 					className={cn(
-						"flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
+						"flex h-6 w-6 shrink-0 items-center justify-center rounded-md outline-none",
 						pinned
 							? "text-primary hover:bg-accent/60"
 							: "text-muted-foreground/50 opacity-0 hover:bg-accent/60 hover:text-foreground focus-visible:opacity-100 group-hover/nav-row:opacity-100",
@@ -155,7 +155,7 @@ export function SidebarNavMorePanel({
 					onClick={onReset}
 					title={labels.reset}
 					aria-label={labels.reset}
-					className="-me-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
+					className="-me-1 flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground focus-visible:bg-accent/50"
 				>
 					<span aria-hidden className="icon-[solar--restart-linear] h-3.5 w-3.5" />
 				</button>

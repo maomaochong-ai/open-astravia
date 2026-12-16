@@ -53,6 +53,7 @@ export { MessageCenterToolbarButton } from "./MessageCenterToolbarButton";
 export type { MessageCenterTriggerViewProps } from "./MessageCenterTriggerView";
 export { MessageCenterTriggerView } from "./MessageCenterTriggerView";
 export type {
+	NotificationMessageLevel,
 	NotificationMessageListItemView,
 	NotificationMessageListViewProps,
 } from "./NotificationMessageListView";

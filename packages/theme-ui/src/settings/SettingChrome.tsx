@@ -95,7 +95,7 @@ export function SettingSection({
 			{description && <p className="mb-3 text-[12px] text-muted-foreground">{description}</p>}
 			<div
 				id={hasTitle ? undefined : section.id}
-				className="overflow-hidden rounded-xl bg-card"
+				className="overflow-hidden rounded-xl bg-card [contain:layout_style]"
 				data-setting-section-id={section.id}
 			>
 				{children}

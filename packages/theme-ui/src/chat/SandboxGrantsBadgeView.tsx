@@ -46,7 +46,7 @@ export function SandboxGrantsBadgeView({
 				type="button"
 				onClick={onToggle}
 				title={labels.tooltip}
-				className={`flex h-7 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-600 transition-colors hover:bg-amber-500/20 dark:text-amber-400 ${
+				className={`flex h-8 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 text-[11px] font-medium text-amber-600 transition-colors hover:bg-amber-500/20 dark:text-amber-400 ${
 					open ? "ring-1 ring-amber-500/40" : ""
 				}`}
 			>
@@ -54,7 +54,7 @@ export function SandboxGrantsBadgeView({
 				<span>{count}</span>
 			</button>
 			{open ? (
-				<div className="absolute right-0 top-9 z-50 w-[360px] rounded-lg border border-border bg-popover p-2 shadow-lg">
+				<div className="absolute right-0 top-10 z-50 w-[360px] rounded-lg border border-border bg-popover p-2 shadow-lg">
 					<div className="flex items-center justify-between px-1 pb-1.5">
 						<div className="text-[12px] font-medium text-foreground">{labels.title}</div>
 						<button

@@ -61,7 +61,7 @@ export function SidebarFilterSelectView({
 								setOpen(false);
 							}}
 							className={cn(
-								"flex w-full items-center gap-2 rounded-[max(0px,calc(var(--radius-xl)_-_var(--sidebar-filter-inset)))] px-2 py-[5px] text-[12px] font-medium transition-colors",
+								"flex w-full items-center gap-2 rounded-[max(0px,calc(var(--radius-xl)_-_var(--sidebar-filter-inset)))] px-2 py-[5px] text-[12px] font-medium outline-none transition-colors focus-visible:bg-accent/50",
 								value === option.value
 									? "bg-primary text-primary-foreground"
 									: "text-foreground hover:bg-accent",

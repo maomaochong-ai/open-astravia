@@ -273,7 +273,7 @@ export function ProjectDetailPageView({
 														aria-selected={(key === "automations") === showAutomations}
 														onClick={() => setListTab(key)}
 														className={cn(
-															"rounded-full px-3 py-1 text-[12px] transition-colors focus-visible:outline-1 focus-visible:outline-ring",
+															"rounded-full px-3 py-1 text-[12px] transition-colors outline-none focus-visible:bg-accent/50",
 															(key === "automations") === showAutomations
 																? "bg-accent font-semibold text-foreground"
 																: "text-muted-foreground/60 hover:text-foreground",
@@ -299,7 +299,7 @@ export function ProjectDetailPageView({
 												<button
 													type="button"
 													onClick={onOpenAllAutomations}
-													className="text-[11px] text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring"
+													className="text-[11px] text-muted-foreground/60 transition-colors hover:text-foreground outline-none focus-visible:bg-accent/50"
 												>
 													{labels.automationsViewAll}
 												</button>
@@ -322,7 +322,7 @@ export function ProjectDetailPageView({
 												key={task.id}
 												type="button"
 												onClick={() => onOpenAutomation(task.id)}
-												className="group relative flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring"
+												className="group relative flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/50 hover:text-foreground outline-none focus-visible:bg-accent/50"
 											>
 												<div className="flex min-w-0 flex-1 items-center gap-2.5">
 													{task.running ? (
@@ -360,7 +360,7 @@ export function ProjectDetailPageView({
 												key={session.path}
 												type="button"
 												onClick={() => onOpenRecentSession(session.path)}
-												className="group relative flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring"
+												className="group relative flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/50 hover:text-foreground outline-none focus-visible:bg-accent/50"
 											>
 												<div className="flex min-w-0 flex-1 items-center gap-2.5">
 													{session.running ? (
@@ -411,7 +411,7 @@ export function ProjectDetailPageView({
 												aria-selected={activeDocument === file}
 												onClick={() => onDocumentChange(file)}
 												className={cn(
-													"rounded-full px-3 py-1 font-mono text-[12px] transition-colors focus-visible:outline-1 focus-visible:outline-ring",
+													"rounded-full px-3 py-1 font-mono text-[12px] transition-colors outline-none focus-visible:bg-accent/50",
 													activeDocument === file
 														? "bg-accent font-semibold text-foreground"
 														: "text-muted-foreground/60 hover:text-foreground"
@@ -542,7 +542,7 @@ export function ProjectDetailPageView({
 												onBlur={onEditorBlur}
 												placeholder={labels.editorPlaceholder}
 												spellCheck={false}
-												className="min-h-[24rem] h-[32rem] min-w-0 flex-1 resize-y bg-accent/15 rounded-lg p-4 font-mono text-[12.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/40 focus-visible:outline-1 focus-visible:outline-ring"
+												className="min-h-[24rem] h-[32rem] min-w-0 flex-1 resize-y bg-accent/15 rounded-lg p-4 font-mono text-[12.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/40 outline-none focus-visible:bg-accent/50"
 											/>
 										</div>
 									)}

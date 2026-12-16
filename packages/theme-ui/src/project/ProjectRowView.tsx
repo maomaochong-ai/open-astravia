@@ -73,7 +73,7 @@ export function ProjectRowView({
 					onExpand();
 					onNavigateProject();
 				}}
-				className="relative flex shrink-0 items-center justify-center"
+				className="relative flex shrink-0 items-center justify-center rounded-md outline-none focus-visible:bg-accent/60"
 				aria-labelledby={labelId}
 				aria-expanded={expanded}
 				aria-busy={expanded && loading}
@@ -105,7 +105,7 @@ export function ProjectRowView({
 					onNavigateProject();
 				}}
 				className={cn(
-					"min-w-0 flex-1 truncate text-left text-[13px] font-medium",
+					"min-w-0 flex-1 truncate rounded-md text-left text-[13px] font-medium outline-none focus-visible:bg-accent/60",
 					isActive ? "font-semibold text-foreground" : "text-foreground",
 				)}
 			>
@@ -135,7 +135,7 @@ export function ProjectRowView({
 						onNewSession();
 					}}
 					className={cn(
-						"flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-foreground hover:bg-accent",
+						"flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-foreground outline-none hover:bg-accent focus-visible:bg-accent",
 						badge ? "hidden group-hover:flex" : "opacity-0 group-hover:opacity-100",
 					)}
 				>

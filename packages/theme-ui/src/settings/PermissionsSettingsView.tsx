@@ -5,7 +5,6 @@ import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingCh
 export type PermissionStatusView = "granted" | "denied" | "unknown";
 
 export interface PermissionItemView {
-	readonly description: string;
 	readonly hideStatus?: boolean;
 	readonly id: string;
 	readonly status: PermissionStatusView;
@@ -83,7 +82,6 @@ export function PermissionsSettingsView({
 						<SettingRow
 							key={item.id}
 							title={item.title}
-							description={item.description}
 							border={idx < items.length - 1}
 						>
 							<div className="flex items-center gap-3">

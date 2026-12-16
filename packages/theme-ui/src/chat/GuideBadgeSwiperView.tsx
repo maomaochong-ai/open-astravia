@@ -52,7 +52,7 @@ export function GuideBadgeSwiperView({
 						type="button"
 						onClick={current.onClick}
 						title={current.text}
-						className="group flex h-7 items-center gap-1.5 rounded-full border border-primary/30 bg-[color-mix(in_srgb,var(--primary)_8%,var(--card))] pl-2.5 pr-2 text-[11px] font-medium text-primary transition-colors hover:border-primary/50 hover:bg-[color-mix(in_srgb,var(--primary)_14%,var(--card))]"
+						className="group flex h-7 items-center gap-1.5 rounded-lg bg-[color-mix(in_srgb,var(--primary)_8%,var(--card))] pl-2.5 pr-2 text-[11px] font-medium text-primary transition-colors hover:bg-[color-mix(in_srgb,var(--primary)_14%,var(--card))]"
 					>
 						<span className={`${current.icon} h-3 w-3 shrink-0`} />
 						<span className="whitespace-nowrap">{current.text}</span>

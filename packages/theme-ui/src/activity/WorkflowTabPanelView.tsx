@@ -60,10 +60,10 @@ export function WorkflowTabPanelView({
 				{items.map((item) => (
 					<div
 						key={item.id}
-						className={`flex shrink-0 items-center rounded-full border transition-colors duration-200 ${
+						className={`flex shrink-0 items-center rounded-lg transition-colors duration-200 ${
 							item.selected
-								? "border-primary/40 bg-primary/10 ring-1 ring-inset ring-primary/20"
-								: "border-border/40 bg-background/40 hover:border-border hover:bg-accent/40"
+								? "bg-primary/10 ring-1 ring-inset ring-primary/20"
+								: "bg-background/40 hover:bg-accent/50"
 						}`}
 					>
 						<Button

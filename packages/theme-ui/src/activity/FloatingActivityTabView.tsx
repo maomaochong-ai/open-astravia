@@ -71,7 +71,7 @@ function CornerResizeHandle({
 			onPointerDown={onPointerDown}
 			className="group absolute bottom-0 right-0 z-30 h-5 w-5 cursor-nwse-resize"
 		>
-			<div className="pointer-events-none absolute bottom-1 right-1 h-2.5 w-2.5 border-b border-r border-border transition-colors group-hover:border-primary" />
+			<div className="pointer-events-none absolute bottom-1.5 right-1.5 h-2 w-2 rounded-sm bg-muted-foreground/40 transition-colors group-hover:bg-primary" />
 		</div>
 	);
 }

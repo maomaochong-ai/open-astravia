@@ -37,6 +37,18 @@ describe("chatUrlTransform", () => {
 		expect(chatUrlTransform("javascript:alert(1)")).toBe("");
 	});
 
+	test("preserves inline raster image data URLs", () => {
+		for (const mime of ["png", "jpeg", "webp", "gif", "avif"]) {
+			const url = `data:image/${mime};base64,UklGRg==`;
+			expect(chatUrlTransform(url)).toBe(url);
+		}
+	});
+
+	test("still blocks unsafe or non-raster data URLs", () => {
+		expect(chatUrlTransform("data:text/html;base64,PHNjcmlwdD4=")).toBe("");
+		expect(chatUrlTransform("data:image/svg+xml;base64,PHN2Zz4=")).toBe("");
+	});
+
 	test("keeps https and posix absolute", () => {
 		expect(chatUrlTransform("https://example.com/a")).toBe("https://example.com/a");
 		expect(chatUrlTransform("/tmp/a.html")).toBe("/tmp/a.html");

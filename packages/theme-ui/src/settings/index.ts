@@ -56,6 +56,11 @@ export type {
 } from "./BuiltinMcpSectionView";
 export { BuiltinMcpSectionView } from "./BuiltinMcpSectionView";
 export type {
+	CodemodeSettingsSectionOption,
+	CodemodeSettingsSectionViewProps,
+} from "./CodemodeSettingsSectionView";
+export { CodemodeSettingsSectionView } from "./CodemodeSettingsSectionView";
+export type {
 	EnvironmentGitInstallGuideView,
 	EnvironmentGitRowViewProps,
 	EnvironmentGitStatusView,
@@ -269,6 +274,7 @@ export type {
 	SubscriptionWindowViewModel,
 } from "./SubscriptionCardsView";
 export { SubscriptionCardsView } from "./SubscriptionCardsView";
+export { settingsChildIconBackground } from "./settings-child-icon";
 export type { TreemapTile } from "./storage-treemap-layout";
 export { layoutTreemap } from "./storage-treemap-layout";
 export type {
@@ -291,6 +297,11 @@ export { TeamSettingsView } from "./TeamSettingsView";
 export type { TokenActivityChartViewProps } from "./TokenActivityChartView";
 export { TokenActivityChartView } from "./TokenActivityChartView";
 export * from "./token-activity";
+export type {
+	UpdateEntryButtonPreviewState,
+	UpdateEntryButtonPreviewViewProps,
+} from "./UpdateEntryButtonPreviewView";
+export { UpdateEntryButtonPreviewView } from "./UpdateEntryButtonPreviewView";
 export type { UsageStatsMetric, UsageStatsRange, UsageStatsViewProps } from "./UsageStatsView";
 export { USAGE_STATS_RANGES, UsageStatsView } from "./UsageStatsView";
 export type {

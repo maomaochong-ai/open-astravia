@@ -119,7 +119,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 					onOpenContextMenu(event);
 				}}
 				className={cn(
-					"flex w-full items-center gap-2 rounded-md py-[6px] pr-2.5 text-left",
+					"flex w-full items-center gap-2 rounded-md py-[6px] pr-2.5 text-left outline-none focus-visible:bg-accent/50",
 					nested ? "pl-7" : "pl-2.5",
 					active ? "bg-primary/15 text-foreground" : "hover:bg-accent/50",
 				)}

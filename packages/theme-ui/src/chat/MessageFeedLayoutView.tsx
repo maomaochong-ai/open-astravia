@@ -31,7 +31,7 @@ export const MessageFeedLayoutVirtualizer = createFeedLayoutPart(
 	// 在约 70px 内渐显（多段色标近似 ease-in-out，线性渐变会在两端出现可见硬边）。
 	// 用 mask 而不是盖一层底色：毛玻璃与自定义背景下都成立，也不需要背景模糊。
 	cn(
-		"min-h-0 flex-1 pt-4 [mask-image:linear-gradient(to_bottom,transparent_0,black_14px,black_calc(100%-36px),rgb(0_0_0/0.45)_calc(100%-20px),transparent_100%)]",
+		"app-scrollbar min-h-0 flex-1 pt-4 [mask-image:linear-gradient(to_bottom,transparent_0,black_14px,black_calc(100%-36px),rgb(0_0_0/0.45)_calc(100%-20px),transparent_100%)]",
 		// 静止时的顶部留白不能放在这个滚动容器的 padding 上：Virtuoso 的视口是
 		// position:absolute; top:0; height:100%，会盖住 padding，滚到顶时第一条消息仍从窗口顶边开始。
 		// 留白在列表 Header（MessageFeedLayoutTopInset）。底部（输入框上沿）同样是 32px 渐隐。

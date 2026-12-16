@@ -59,10 +59,10 @@ export function OverlayActionButton({
 			type="button"
 			onClick={onClick}
 			title={title}
-			className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-card/90 ring-1 ring-inset ring-border/50 backdrop-blur-sm ${
+			className={`inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-card/90 backdrop-blur-sm ${
 				variant === "danger"
-					? "text-muted-foreground hover:bg-destructive/15 hover:text-destructive hover:ring-destructive/40"
-					: "text-muted-foreground hover:bg-primary/15 hover:text-primary hover:ring-primary/40"
+					? "text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+					: "text-muted-foreground hover:bg-primary/15 hover:text-primary"
 			}`}
 		>
 			<span className={`${icon} text-[13px]`} />

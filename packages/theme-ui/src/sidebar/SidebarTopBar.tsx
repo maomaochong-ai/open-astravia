@@ -1,5 +1,7 @@
 import type { JSX, ReactNode } from "react";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { cn } from "@astravia-org/ui/utils";
+import { chromeButtonGroupVariant } from "../shared/platform";
 import { isMac } from "../utils/platform";
 
 export interface SidebarTopBarClassNames {
@@ -18,6 +20,8 @@ export interface SidebarTopBarProps {
 	actions?: ReactNode;
 	/** 宿主提供的品牌图标（Windows / Linux 上显示）；给了就只显示图标，不给则显示「Astravia」文字。 */
 	brandIcon?: ReactNode;
+	/** 与折叠按钮并排放进右侧玻璃按钮组的宿主操作；按钮本身应渲染为 `ButtonGroupItem`。 */
+	groupedActions?: ReactNode;
 	/** Host-provided brand trailing content (e.g. connected SidebarUpdateButton). */
 	brandTrailing?: ReactNode;
 	className?: string;
@@ -36,6 +40,7 @@ export function SidebarTopBar({
 	className,
 	classNames,
 	floating,
+	groupedActions,
 	imOnline,
 	labels,
 	onCollapse,
@@ -77,7 +82,7 @@ export function SidebarTopBar({
 						onClick={onOpenClawSettings}
 						title={labels.clawConnected}
 						className={cn(
-							"no-drag relative flex h-5 shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 text-[10px] font-medium text-secondary-foreground transition-colors hover:bg-secondary/80",
+							"no-drag relative flex h-5 shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 text-[10px] font-medium text-secondary-foreground outline-none transition-colors hover:bg-secondary/80 focus-visible:bg-secondary/80",
 							classNames?.clawButton,
 						)}
 					>
@@ -86,18 +91,28 @@ export function SidebarTopBar({
 						Claw
 					</button>
 				)}
-				{onCollapse && (
-					<button
-						type="button"
-						onClick={onCollapse}
-						title={labels.hide}
-						className={cn(
-							"no-drag flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-							classNames?.collapseButton,
-						)}
+				{(groupedActions || onCollapse) && (
+					<ButtonGroup
+						blur={false}
+						variant={chromeButtonGroupVariant()}
+						className="no-drag shrink-0"
 					>
-						<span className="icon-[solar--sidebar-minimalistic-linear] h-4 w-4" />
-					</button>
+						{groupedActions}
+						{onCollapse && (
+							<ButtonGroupItem
+								aria-label={labels.hide}
+								title={labels.hide}
+								icon={
+									<span
+										aria-hidden="true"
+										className="icon-[solar--sidebar-minimalistic-linear] size-4 shrink-0"
+									/>
+								}
+								className={classNames?.collapseButton}
+								onClick={onCollapse}
+							/>
+						)}
+					</ButtonGroup>
 				)}
 			</div>
 		</div>
