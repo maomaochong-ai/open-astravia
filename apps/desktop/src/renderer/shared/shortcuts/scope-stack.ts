@@ -49,6 +49,9 @@ const KIND_RANK: Record<ShortcutScopeKind, number> = {
 	modal: 3,
 };
 
+/** 输入法选词确认后的 keydown 在部分引擎里晚于 compositionend 且不再带 isComposing。 */
+const COMPOSITION_SETTLE_MS = 80;
+
 interface InternalScope extends ShortcutScopeRegistration {
 	seq: number;
 }
@@ -65,9 +68,29 @@ export class ShortcutScopeStack {
 	private scopes: InternalScope[] = [];
 	private seq = 0;
 	private listening = false;
+	/** 文档级输入法组合状态：组合中的按键属于输入法（选词 / 取消），不能当快捷键吞掉。 */
+	private composing = false;
+	private composedAt = 0;
+
+	private readonly onCompositionStart = (): void => {
+		this.composing = true;
+	};
+
+	private readonly onCompositionEnd = (): void => {
+		this.composing = false;
+		this.composedAt = Date.now();
+	};
 
 	private readonly onKeyDown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented) return;
+		// 组合中的按键属于输入法：中文输入法按回车确认候选词时不能触发面板回车或关闭。
+		// 部分引擎的确认 keydown 晚于 compositionend 且不再带 isComposing，所以在结束后再兜一小段时间；
+		// 带修饰键的组合键（如 Cmd+T）不可能是选词键，不拦。
+		const settling =
+			!event.metaKey && !event.ctrlKey && !event.altKey && Date.now() - this.composedAt < COMPOSITION_SETTLE_MS;
+		if (event.isComposing || event.keyCode === 229 || this.composing || settling) {
+			return;
+		}
 
 		const ordered = this.scopes
 			.filter((scope) => (scope.enabled ? scope.enabled() : true))
@@ -95,12 +118,16 @@ export class ShortcutScopeStack {
 	private ensureListening(): void {
 		if (this.listening || typeof document === "undefined") return;
 		document.addEventListener("keydown", this.onKeyDown, true);
+		document.addEventListener("compositionstart", this.onCompositionStart, true);
+		document.addEventListener("compositionend", this.onCompositionEnd, true);
 		this.listening = true;
 	}
 
 	private stopListeningIfEmpty(): void {
 		if (this.scopes.length > 0 || !this.listening || typeof document === "undefined") return;
 		document.removeEventListener("keydown", this.onKeyDown, true);
+		document.removeEventListener("compositionstart", this.onCompositionStart, true);
+		document.removeEventListener("compositionend", this.onCompositionEnd, true);
 		this.listening = false;
 	}
 
@@ -140,8 +167,12 @@ export class ShortcutScopeStack {
 		this.seq = 0;
 		if (this.listening && typeof document !== "undefined") {
 			document.removeEventListener("keydown", this.onKeyDown, true);
+			document.removeEventListener("compositionstart", this.onCompositionStart, true);
+			document.removeEventListener("compositionend", this.onCompositionEnd, true);
 		}
 		this.listening = false;
+		this.composing = false;
+		this.composedAt = 0;
 	}
 }
 
