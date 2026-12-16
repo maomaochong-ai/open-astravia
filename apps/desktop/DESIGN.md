@@ -54,7 +54,7 @@ Alpha 写法只允许 `/5 /10 /15 /20 /25 /30 /40 /50 /60 /70 /80`，例：`bg-p
 
 ---
 
-## 2. 卡片：默认 0 阴影，靠 border + bg 分层
+## 2. 卡片：默认 0 阴影，靠 bg 分层；悬停不改描边
 
 ### 2.0 线条粗细：全局统一 1px
 
@@ -66,13 +66,24 @@ Alpha 写法只允许 `/5 /10 /15 /20 /25 /30 /40 /50 /60 /70 /80`，例：`bg-p
 
 ### 2.1 卡片基线
 
+静态容器卡片：
+
 ```tsx
-<div className="rounded-xl border border-border/50 bg-card/40 backdrop-blur-sm transition-colors duration-200 hover:border-primary/40 hover:bg-card/60">
+<div className="rounded-xl border border-border/50 bg-card/40 backdrop-blur-sm">
 ```
 
-- **形状** `rounded-xl`
-- **分层** 边框 `border-border/40~60` + 背景 `bg-card/30~60`（可叠 `backdrop-blur-sm`）
-- **hover** 只换边框颜色和背景透明度，**不加阴影、不放大、不平移超过 2px**
+可交互卡片（列表项、选项、入口卡片、可点击行）：
+
+```tsx
+<div className="rounded-lg bg-card/40 transition-colors duration-200 hover:bg-accent/50">
+```
+
+- **形状** 静态容器 `rounded-xl`；可交互卡片与列表项用小圆角 `rounded-lg`
+- **分层** 静态容器可用 `border-border/40~60` + 背景 `bg-card/30~60`（可叠 `backdrop-blur-sm`）；可交互卡片默认不画描边，靠底色 `bg-card/40`（占位/未配置可用 `bg-card/20`）分层
+- **hover** 只叠柔和底色（`hover:bg-accent/50`、`hover:bg-accent/60`、`hover:bg-primary/10~15`；危险操作保留 `hover:bg-destructive`），**不新增或改变 `border` / `ring` / `outline`**，也不加阴影、不放大、不平移超过 2px
+- **禁止** `hover:border-*`、`group-hover:border-*`、`hover:ring-*`、`group-hover:ring-*`：悬停时才显形或只在一侧闭合的描边一律不要
+- **输入控件** 保留静态 `border` 与 `focus` / `focus-visible` 样式，只去掉 `hover:border-*`；不要写 `hover:border-transparent`
+- **预览图网格**（主题、配色预览）保留静态边框，hover 只做轻微变暗 `group-hover:opacity-90`，不改描边颜色
 
 ### 2.2 阴影规则
 
@@ -92,7 +103,7 @@ Alpha 写法只允许 `/5 /10 /15 /20 /25 /30 /40 /50 /60 /70 /80`，例：`bg-p
 
 ### 2.3 强调态（被选中、活跃 session）
 
-用 `ring` 而不是 `shadow`：`ring-1 ring-inset ring-primary/30`、`bg-primary/10`、`border-primary/40`。
+无边框卡片与选项用「1px 内环 + 底色」表达，不用 `border-primary/*`：`ring-1 ring-inset ring-primary/30` + `bg-primary/10`。内部不挤动布局；未选中态不画 `ring`，选中前后只差内环与底色。
 
 ---
 
@@ -100,8 +111,8 @@ Alpha 写法只允许 `/5 /10 /15 /20 /25 /30 /40 /50 /60 /70 /80`，例：`bg-p
 
 | 元素                                                    | 类             |
 | ------------------------------------------------------- | -------------- |
-| 卡片、面板、grid 卡                                     | `rounded-xl`   |
-| 列表项、输入框、按钮（常规 size）                       | `rounded-lg` 或 `rounded-md` |
+| 静态卡片、面板、grid 卡                                 | `rounded-xl`   |
+| 可交互卡片、列表项、选项、输入框、按钮（常规 size）     | `rounded-lg` 或 `rounded-md` |
 | 小 chip / 图标块（h ≤ 9）                               | `rounded-lg`   |
 | Pill / 标签 / segmented control / 圆形 icon button      | `rounded-full` |
 | Hero 区域、超大装饰容器                                 | `rounded-2xl`（仅一处级别的视觉锚点，慎用） |
@@ -146,7 +157,7 @@ UI 是工具，不是 showroom。**hover 只反馈，不表演。**
 
 | 场景       | 允许                                                                        |
 | ---------- | --------------------------------------------------------------------------- |
-| 卡片 hover | `whileHover={{ y: -2 }}` **上限**；不允许 `scale`、`rotate`、`shadow` 联动 |
+| 卡片 hover | 优先柔和底色或透明度反馈；`whileHover={{ y: -2 }}` **上限**；不允许 `scale`、`rotate`、`shadow`、边框/描边变化 |
 | 按钮 hover | `whileHover={{ scale: 1.04 }}` 上限                                          |
 | 按钮 tap   | `whileTap={{ scale: 0.94 }}` 下限                                            |
 | 进入       | `opacity 0→1 + y 8→0` 或 `+ scale 0.97→1`；duration ≤ 0.5s                  |
@@ -224,6 +235,22 @@ solar 常用对照：菜单 `menu-dots`、关闭 `close-circle`、删除 `trash-
 
 ---
 
+### 7.6 媒体面板（视频背景上的文字）
+
+登录卡右侧面板以 `build/login-ui/hero-neural.mp4` 为底（素材与 `pet/`、`icons/` 同处打包目录）：
+
+- **文字不能跟主题走**：浅色主题下 `--foreground` 是黑色，压在深色视频上不可读。
+  该面板用 `[data-login-hero]` 作用域的 `--hero-ink / --hero-ink-2 / --hero-ink-3 / --hero-surface / --hero-line`，
+  定义在 `styles.css`；组件里只引用这些变量，不写色值，也不新增全局 token。
+- **必须有一层 scrim**（`.login-hero-scrim`）：左上压暗保标题，底部压暗托住要点卡。
+  没有 scrim 的视频面板在亮帧上会直接把小字吃掉。
+- **能力检查而不是环境判断**：`video.canPlayType("video/mp4")` 为空（Linux 构建缺 H.264、jsdom 测试环境）
+  就直接渲染封面 `<img>`，不要留黑块、也不要往控制台喷 `Not implemented`。
+- **`prefers-reduced-motion` 不挂 `<video>`**：只显示封面。
+- **看不见就不出帧**：`visibilitychange` / `focus` / `blur` 时暂停，与 §5.4 同一条纪律。
+- **打包过滤**：`scripts/build-resource-filters.mjs` 只放行 `login-ui/*.mp4` 与 `login-ui/*.jpg`；
+  `login-ui/source/` 是 11.9MB 的母版，不进安装包（有 node 测试锁着这条）。
+
 ## 8. 组件使用纪律
 
 来自 `AGENTS.md §1`，本节不再展开，仅划红线：
@@ -246,6 +273,7 @@ solar 常用对照：菜单 `menu-dots`、关闭 `close-circle`、删除 `trash-
 - [ ] 所有线条 1px：没有 `border-2/4`、`ring-2`、`outline-2`、`border-[Npx]`
 - [ ] 没有 `rounded-3xl` / `rounded-[Npx]`
 - [ ] 没有 `transition-all`
+- [ ] hover 不新增/改变 `border`、`ring`、`outline`（没有 `hover:border-*` / `hover:ring-*` / `group-hover:border-*` / `group-hover:ring-*`）
 - [ ] hover `whileHover` 不超过 §5.1 表格
 - [ ] 顶栏拖拽区域单独 `<div className="drag-region h-12 shrink-0" />`
 - [ ] 没有手写 scrollbar 样式

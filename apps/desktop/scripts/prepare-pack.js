@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveBuildResourceFilters } from "./build-resource-filters.mjs";
 import { validateDesktopBuildEnvironment } from "./desktop-build-environment.mjs";
-import { DESKTOP_BUILD_OUTPUTS, ASTRAVIA_PLUGIN_FILE_ASSOCIATION } from "./desktop-packaging-layout.mjs";
+import {
+	DESKTOP_BUILD_OUTPUTS,
+	findMissingMainOutputs,
+	ASTRAVIA_PLUGIN_FILE_ASSOCIATION,
+} from "./desktop-packaging-layout.mjs";
 import { LINUX_PACKAGE_METADATA, LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
 import { loadBuildEnv } from "./load-build-env.mjs";
 import { resolveInstalledPackageRoot } from "./installed-package-root.mjs";
@@ -288,6 +292,14 @@ function assertPackagedMainHasNoWorkspaceImports(mainOutputDir) {
 
 assertPackagedMainHasNoWorkspaceImports(join(projectRoot, "dist/main"));
 
+const missingMainOutputs = findMissingMainOutputs(join(projectRoot, "dist/main"));
+if (missingMainOutputs.length > 0) {
+	throw new Error(
+		`[prepare-pack] desktop main output is missing runtime files: ${missingMainOutputs.join(", ")}. ` +
+			"Rebuild main (vite.main.config.ts emits them next to index.js) before packaging.",
+	);
+}
+
 // Clean previous build stage
 rmSync(buildStageDir, { recursive: true, force: true });
 mkdirSync(buildStageDir, { recursive: true });
@@ -355,6 +367,16 @@ if (process.platform === "darwin") {
 	execFileSync(
 		"node",
 		[join(import.meta.dirname, "build-appshot-helper.js"), "--out", join(buildStageDir, "appshot")],
+		{ stdio: "inherit" },
+	);
+}
+
+// macOS Dock 插件：应用没运行时由它画用户选的图标，经 mac.extraFiles 进 Contents/PlugIns/。
+const macDockTileStageDir = "dock-tile";
+if (process.platform === "darwin") {
+	execFileSync(
+		"node",
+		[join(import.meta.dirname, "build-dock-tile-plugin.js"), "--out", join(buildStageDir, macDockTileStageDir)],
 		{ stdio: "inherit" },
 	);
 }
@@ -720,6 +742,13 @@ if (existsSync(releaseNoteSource)) {
 } else {
 	console.warn(`[prepare-pack] release note not found, skipping: ${releaseNoteSource}`);
 }
+// 发布说明正文里的配图（./assets/v<版本>/…）需要随说明一起进包；主进程会把它们内联成
+// data URL，离线也能在更新弹窗与完整说明浮层里显示。
+const releaseAssetsSource = join(projectRoot, "..", "..", ".github", "release-notes", "assets", `v${appVersion}`);
+if (existsSync(releaseAssetsSource)) {
+	mkdirSync(join(stagedReleaseNotesDir, "assets"), { recursive: true });
+	cpSync(releaseAssetsSource, join(stagedReleaseNotesDir, "assets", `v${appVersion}`), { recursive: true });
+}
 
 function resolveExtraResources() {
 	const extraResources = [
@@ -816,13 +845,13 @@ const builderConfig = {
 	// 这件事由下文的 linux.syncDesktopName 完成：它读应用 package.json 的 desktopName。
 	// 不要在这里再放一份 desktopName——electron-builder 的顶层 schema 不接受这个键，
 	// 多带一个顶层字段会让整份配置校验失败。
-	afterPack: join(projectRoot, "scripts", "windows-version-layout.mjs"),
+	afterPack: join(projectRoot, "scripts", "after-pack.mjs"),
 	electronVersion,
 	electronLanguages: ["zh-CN", "en-US"],
 	npmRebuild: false,
 	...(updatePublishConfig ? { publish: [updatePublishConfig] } : {}),
 	...(releaseInfo ? { releaseInfo } : {}),
-	files: ["**/*", ...extraResources.map(({ from }) => `!${from}/**/*`)],
+	files: ["**/*", ...extraResources.map(({ from }) => `!${from}/**/*`), `!${macDockTileStageDir}/**/*`],
 	protocols: {
 		name: "Astravia",
 		schemes: ["astravia"],
@@ -850,9 +879,12 @@ const builderConfig = {
 			: {
 					identity: null,
 					notarize: false,
-					hardenedRuntime: false,
-				}),
-		// 用户的本地模型（Ollama / LM Studio / vLLM 等）通常监听在局域网
+						hardenedRuntime: false,
+					}),
+		// 这个 bundle 必须自己补签：electron-builder 的签名器整段忽略
+		// Contents/PlugIns，详见 scripts/mac-dock-tile-sign.mjs。
+		extraFiles: [{ from: macDockTileStageDir, to: "PlugIns", filter: ["**/*"] }],
+		// 用户的本地模型
 		// 明文 HTTP（http://192.168.x.x:port）。macOS 14+ 的 TCC 与 ATS 默认
 		// 会静默拦截这种请求，表现为 Finder 双击启动后随机出现 "Connection
 		// error."，而从终端启动 Astravia 时 launchd context 不同会偶发放行。
@@ -861,6 +893,8 @@ const builderConfig = {
 		//   - NSLocalNetworkUsageDescription：macOS 14+ 触发本地网络权限弹窗
 		//   - NSBonjourServices：协助 TCC 识别 app 需要本地网络访问
 		extendInfo: {
+			// 应用没运行时 Dock 加载的图标插件，见 native/dock-tile。
+			NSDockTilePlugIn: "AstraviaDockTile.docktileplugin",
 			NSAppTransportSecurity: {
 				NSAllowsLocalNetworking: true,
 			},

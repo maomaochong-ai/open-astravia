@@ -11,7 +11,7 @@
  * 与打包产物必须是同一张图：本脚本只重建打包产物，再核对出厂 id 的四份是否齐全。
  *
  * 用法（在 apps/desktop 下）：
- *   bun run build:app-icon-assets                      # 源图默认用设置页预览
+ *   bun run build:app-icon-assets                      # 源图默认用出厂图标的圆角版本
  *   bun run build:app-icon-assets --source <png>       # 指定别的源图
  *
  * 产物：
@@ -33,17 +33,16 @@ import { APP_ICON_DEFAULT, appIconAssetDir, appIconFileSuffix, appIconIcoFile } 
 
 const require = createRequire(import.meta.url);
 
-/** 默认源图：设置页里出厂那一格的预览图，就是用户看到的出厂图标。 */
+/**
+ * 默认源图：出厂图标的分平台取景文件（非 mac 用自带透明圆角的 `-round`）。
+ * Windows 打包图标 / Linux 窗口图标没有系统遮罩，使用满幅方图会在任务栏与通知里显示成矩形。
+ */
 export const DEFAULT_SOURCE = join(
 	import.meta.dirname,
 	"..",
-	"src",
-	"renderer",
-	"domains",
-	"settings",
-	"assets",
-	"app-icons",
-	`${APP_ICON_DEFAULT}.png`,
+	"build",
+	appIconAssetDir(APP_ICON_DEFAULT),
+	`${APP_ICON_DEFAULT}-round.png`,
 );
 
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];

@@ -4,11 +4,12 @@ import type { WindowControlsComponentProps } from "@astravia-org/theme-sdk/app-s
 import { ButtonGroup, useInButtonGroup } from "@astravia-org/ui/button-group";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
+import { chromeButtonGroupVariant } from "../shared/platform";
 import { WindowControlButton } from "./WindowControlButton";
 
 /**
  * Windows / Linux 的最小化、最大化、关闭。按钮与页头按钮组的项同尺寸、无间距：
- * 已在某个按钮组里（页头把它交给活动面板开关那一组）时只出按钮，否则自己包一个幽灵按钮组。
+ * 已在某个按钮组里（页头把它交给活动面板开关那一组）时只出按钮，否则自己包一个玻璃按钮组。
  */
 export function DefaultWindowControls({ className, classNames, model }: WindowControlsComponentProps): JSX.Element | null {
 	const ThemeWindowControlButton = useThemeComponent("app.windowControlButton", WindowControlButton);
@@ -36,7 +37,7 @@ export function DefaultWindowControls({ className, classNames, model }: WindowCo
 	return (
 		<div className={cn("relative overflow-visible", className)} data-theme-surface-root="app.windowControls">
 			<ThemeSurface slot="app.windowControls" />
-			<ButtonGroup variant="ghost" className="relative z-10">
+			<ButtonGroup blur={false} variant={chromeButtonGroupVariant()} className="relative z-10">
 				{buttons}
 			</ButtonGroup>
 		</div>

@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 /**
  * Desktop production staging layout.
  *
@@ -13,6 +16,12 @@ export const DESKTOP_BUILD_OUTPUTS = Object.freeze([
 	{ source: "dist/ocr-runner", target: "ocr-runner" },
 ]);
 
+export const DESKTOP_MAIN_REQUIRED_OUTPUTS = Object.freeze(["codemode-worker.js", "quickjs.wasm"]);
+
+export function findMissingMainOutputs(mainOutputDir) {
+	return DESKTOP_MAIN_REQUIRED_OUTPUTS.filter((fileName) => !existsSync(join(mainOutputDir, fileName)));
+}
+
 export const ASTRAVIA_PLUGIN_FILE_ASSOCIATION = Object.freeze({
 	ext: "astraviapkg",
 	name: "Astravia Plugin Package",
@@ -23,6 +32,7 @@ export const ASTRAVIA_PLUGIN_FILE_ASSOCIATION = Object.freeze({
 
 export const DESKTOP_REQUIRED_SOURCE_FILES = Object.freeze([
 	"src/main/main.ts",
+	"src/main/codemode-worker.ts",
 	"src/preload/index.ts",
 	"src/preload/remote-desktop.ts",
 	"src/renderer/index.html",

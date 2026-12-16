@@ -1,11 +1,14 @@
 // Windows 任务栏身份：真正运行的是 versions/<版本>/Astravia.exe，默认情况下用户从任务栏「固定」
 // 会固定到这个带版本号的 exe，更新后它会打开旧版或失效。这里声明统一的 AppUserModelID，
 // 让窗口告诉系统「固定时请用稳定启动器」，并修正已经固定到版本目录的快捷方式。
+// 快捷方式与固定项的图标也由这里跟随「设置 → 外观 → 应用图标」。
 
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { win32 } from "node:path";
-import { app, type ShortcutDetails, shell } from "electron";
+import { app, BrowserWindow, type ShortcutDetails, shell } from "electron";
+import { getAppIconId, getWindowIconOverride, getWindowIconOverridePath } from "./app-icon/app-icon-service.js";
+import { writeIconFile } from "./app-icon/windows-icon-file.js";
 import { getAppLogger } from "./logger.js";
 
 /** 与 scripts/prepare-pack.js 的 appId、build/installer.iss 的 AppUserModelId 保持一致。 */
@@ -70,18 +73,38 @@ export function resolveWindowsLauncher(
 	return { path, versionRoots };
 }
 
+export interface ShortcutIcon {
+	/** 用户选的图标文件；undefined 表示用启动器自带的出厂图标。 */
+	selected?: string;
+	/** 我们生成图标文件的目录，用来分辨快捷方式上的图标是不是我们写的。 */
+	directory: string;
+}
+
+function isShortcutIconCurrent(current: string, icon: ShortcutIcon): boolean {
+	if (icon.selected) return samePath(current, icon.selected);
+	// 换回出厂图标时只撤掉我们写过的图标，用户自己在属性里换的图标不动。
+	return !samePath(win32.dirname(current), icon.directory);
+}
+
 /** 需要修正时返回要写回的字段；与 Astravia 无关或已经正确的快捷方式返回 undefined。 */
 export function planShortcutRepair(
-	shortcut: Pick<ShortcutDetails, "target" | "appUserModelId">,
+	shortcut: Pick<ShortcutDetails, "target" | "appUserModelId" | "icon">,
 	launcher: WindowsLauncher,
+	icon: ShortcutIcon,
 ): ShortcutDetails | undefined {
 	const pointsToLauncher = samePath(shortcut.target, launcher.path);
 	if (!pointsToLauncher && !isVersionedExecutable(shortcut.target, launcher.versionRoots)) return undefined;
-	if (pointsToLauncher && shortcut.appUserModelId === WINDOWS_APP_USER_MODEL_ID) return undefined;
+	if (
+		pointsToLauncher &&
+		shortcut.appUserModelId === WINDOWS_APP_USER_MODEL_ID &&
+		isShortcutIconCurrent(shortcut.icon ?? "", icon)
+	) {
+		return undefined;
+	}
 	return {
 		target: launcher.path,
 		cwd: win32.dirname(launcher.path),
-		icon: launcher.path,
+		icon: icon.selected ?? launcher.path,
 		iconIndex: 0,
 		appUserModelId: WINDOWS_APP_USER_MODEL_ID,
 	};
@@ -95,14 +118,19 @@ function readShortcutTarget(path: string): string | undefined {
 	}
 }
 
-async function repairShortcutsIn(directory: string, namePattern: RegExp, launcher: WindowsLauncher): Promise<void> {
+async function repairShortcutsIn(
+	directory: string,
+	namePattern: RegExp,
+	launcher: WindowsLauncher,
+	icon: ShortcutIcon,
+): Promise<void> {
 	const log = getAppLogger("windows-taskbar");
 	const names = await readdir(directory).catch(() => []);
 	for (const name of names) {
 		if (!namePattern.test(name)) continue;
 		const shortcutPath = win32.join(directory, name);
 		try {
-			const repair = planShortcutRepair(shell.readShortcutLink(shortcutPath), launcher);
+			const repair = planShortcutRepair(shell.readShortcutLink(shortcutPath), launcher, icon);
 			if (!repair) continue;
 			const updated = shell.writeShortcutLink(shortcutPath, "update", repair);
 			log.info("shortcut repair", { shortcutPath, updated });
@@ -113,7 +141,7 @@ async function repairShortcutsIn(directory: string, namePattern: RegExp, launche
 }
 
 /** 必须在创建任何窗口之前调用；非 Windows 安装包返回 undefined。 */
-export function initWindowsTaskbarIdentity(): { repairShortcuts(): Promise<void> } | undefined {
+export function initWindowsTaskbarIdentity(): { sync(): Promise<void> } | undefined {
 	const localAppData = process.env.LOCALAPPDATA;
 	if (process.platform !== "win32" || !app.isPackaged || !localAppData) return undefined;
 
@@ -133,30 +161,63 @@ export function initWindowsTaskbarIdentity(): { repairShortcuts(): Promise<void>
 	app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 	if (!launcher) return undefined;
 
-	app.on("browser-window-created", (_event, window) => {
+	// 放在版本目录之外：快捷方式会一直引用这个路径，更新后不能失效。
+	const iconDirectory = win32.join(localAppData, "Astravia", "icons");
+	let written: string | undefined;
+	const selectedIcon = (): string | undefined => {
+		const image = getWindowIconOverride();
+		if (!image) return undefined;
+		// 文件名带图标 id：换图标时路径也变，资源管理器不会继续用旧图的缓存。
+		const path = win32.join(iconDirectory, `${getAppIconId()}.ico`);
+		if (written === path) return path;
+		try {
+			const sourcePath = getWindowIconOverridePath();
+			writeIconFile(path, image, sourcePath ? { sourcePath } : undefined);
+		} catch (error) {
+			getAppLogger("windows-taskbar").warn("write icon file failed", { path, error });
+			return undefined;
+		}
+		written = path;
+		return path;
+	};
+
+	const applyWindowDetails = (window: BrowserWindow): void => {
 		window.setAppDetails({
 			appId: WINDOWS_APP_USER_MODEL_ID,
-			appIconPath: launcher.path,
+			appIconPath: selectedIcon() ?? launcher.path,
 			appIconIndex: 0,
 			relaunchCommand: `"${launcher.path}"`,
 			relaunchDisplayName: "Astravia",
 		});
-	});
+	};
+	app.on("browser-window-created", (_event, window) => applyWindowDetails(window));
 
+	const syncShortcuts = async (): Promise<void> => {
+		const icon: ShortcutIcon = { selected: selectedIcon(), directory: iconDirectory };
+		const pinnedDir = win32.join(
+			app.getPath("appData"),
+			"Microsoft",
+			"Internet Explorer",
+			"Quick Launch",
+			"User Pinned",
+			"TaskBar",
+		);
+		// 旧版本固定出来的快捷方式可能叫 Electron.lnk，任务栏目录不能按名字筛。
+		await repairShortcutsIn(pinnedDir, /\.lnk$/i, launcher, icon);
+		await repairShortcutsIn(startMenuDir, /\.lnk$/i, launcher, icon);
+		await repairShortcutsIn(app.getPath("desktop"), /astravia.*\.lnk$/i, launcher, icon);
+	};
+
+	let pending: Promise<void> = Promise.resolve();
 	return {
-		async repairShortcuts() {
-			const pinnedDir = win32.join(
-				app.getPath("appData"),
-				"Microsoft",
-				"Internet Explorer",
-				"Quick Launch",
-				"User Pinned",
-				"TaskBar",
-			);
-			// 旧版本固定出来的快捷方式可能叫 Electron.lnk，任务栏目录不能按名字筛。
-			await repairShortcutsIn(pinnedDir, /\.lnk$/i, launcher);
-			await repairShortcutsIn(startMenuDir, /\.lnk$/i, launcher);
-			await repairShortcutsIn(app.getPath("desktop"), /astravia.*\.lnk$/i, launcher);
+		/** 让已开窗口与快捷方式指向稳定启动器和当前图标。排队执行，连续换图标时以最后一次为准。 */
+		sync() {
+			for (const window of BrowserWindow.getAllWindows()) {
+				if (!window.isDestroyed()) applyWindowDetails(window);
+			}
+			const run = pending.then(syncShortcuts);
+			pending = run.catch(() => {});
+			return run;
 		},
 	};
 }

@@ -10,8 +10,9 @@
  */
 
 import { basename, join } from "node:path";
-import { app, BrowserWindow, type NativeImage, nativeImage } from "electron";
+import { app, BrowserWindow, type NativeImage, nativeImage, systemPreferences } from "electron";
 import {
+	APP_ICON_DEFAULT,
 	type AppIconId,
 	appIconAssetDir,
 	appIconFileSuffix,
@@ -29,6 +30,10 @@ import {
 } from "./windows-shortcuts.js";
 
 export const APP_ICON_CHANGED_CHANNEL = "astravia:app-icon:changed";
+
+// 与 native/dock-tile/AstraviaDockTilePlugin.swift 的约定，改名要两边一起改。
+const DOCK_TILE_ICON_KEY = "DockTileIcon";
+const DOCK_TILE_ICON_CHANGED = "com.astravia.desktop.DockTileIconChanged";
 
 const buildDir = app.isPackaged ? join(process.resourcesPath, "build") : join(process.cwd(), "build");
 
@@ -97,9 +102,22 @@ function notifyAppIconChanged(): void {
 	}
 }
 
+/** 非 macOS 的窗口图标源文件路径；用于 Windows `.ico` 缓存新鲜度校验。 */
+export function getWindowIconOverridePath(): string | undefined {
+	return process.platform === "darwin" ? undefined : appIconSource(getAppIconId());
+}
+
 /** 非 macOS 的窗口图标：创建窗口时用，选了非默认图标才覆盖。 */
 export function getWindowIconOverride(): NativeImage | undefined {
 	return process.platform === "darwin" ? undefined : appIconImage(getAppIconId());
+}
+
+/** 把选择告诉 Dock 插件，让应用没运行时 Dock 也画同一个图标。开发态没有 .app 包，插件不存在。 */
+function syncDockTilePlugin(id: AppIconId): void {
+	if (!app.isPackaged) return;
+	if (id === APP_ICON_DEFAULT) systemPreferences.removeUserDefault(DOCK_TILE_ICON_KEY);
+	else systemPreferences.setUserDefault(DOCK_TILE_ICON_KEY, "string", id);
+	systemPreferences.postNotification(DOCK_TILE_ICON_CHANGED, {}, true);
 }
 
 /** 已挂过 show 重绑的窗口，避免每次 applyAppIcon 都叠一个监听。 */
@@ -139,6 +157,7 @@ export function applyAppIcon(): void {
 		// 与系统图标同一尺寸，切回出厂图标也不需要再清覆盖。
 		if (image) app.dock?.setIcon(image);
 		else getAppLogger("app-icon").warn("dock icon image is empty", { iconId: id, buildDir });
+		syncDockTilePlugin(id);
 		return;
 	}
 	const fallback = nativeImage.createFromPath(join(buildDir, process.platform === "win32" ? "icon.ico" : "icon.png"));

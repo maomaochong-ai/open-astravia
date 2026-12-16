@@ -95,7 +95,7 @@ export function buildWindowsLauncher({ arch, outputPath, sourceDir }) {
 		"-H=windowsgui -s -w",
 		"-o",
 		outputPath,
-		"main.go",
+		".",
 	], {
 		cwd: sourceDir,
 		env: {

@@ -1,12 +1,44 @@
-import { app, Menu, nativeImage, Tray } from "electron";
+import { execFile } from "node:child_process";
+import { app, Menu, nativeImage, nativeTheme, Tray } from "electron";
 import { getTrayIconPath, onAppIconChanged } from "./app-icon/app-icon-service.js";
 import { mainT } from "./i18n/index.js";
 import { getAppLogger } from "./logger.js";
-import { getMainWindow, iconPath, showMainWindow } from "./window-manager.js";
+import { getMainWindow, showMainWindow, trayIconPaths } from "./window-manager.js";
 
 const log = getAppLogger("tray");
 
 const isMac = process.platform === "darwin";
+const isWindows = process.platform === "win32";
+
+// Windows 任务栏颜色跟随「系统模式」(SystemUsesLightTheme)，
+// 它可以和「应用模式」不同，所以不能只看 nativeTheme.shouldUseDarkColors。
+let winTaskbarIsDark = true; // Windows 11 默认深色任务栏
+
+function readWinTaskbarIsDark(): Promise<boolean> {
+	return new Promise((resolve) => {
+		execFile(
+			"reg",
+			[
+				"query",
+				"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+				"/v",
+				"SystemUsesLightTheme",
+			],
+			{ windowsHide: true },
+			(err, stdout) => {
+				if (err) return resolve(nativeTheme.shouldUseDarkColors); // 读不到就退回应用主题
+				const m = stdout.match(/SystemUsesLightTheme\s+REG_DWORD\s+0x([0-9a-f]+)/i);
+				resolve(m ? Number.parseInt(m[1], 16) === 0 : nativeTheme.shouldUseDarkColors);
+			},
+		);
+	});
+}
+
+// 系统不提供面板深浅。GNOME 顶栏默认始终是深色，与应用主题无关；其他桌面只能跟随应用主题推断。
+function isLinuxPanelDark(): boolean {
+	const desktops = (process.env.XDG_CURRENT_DESKTOP ?? "").toUpperCase().split(":");
+	return desktops.includes("GNOME") || nativeTheme.shouldUseDarkColors;
+}
 
 let tray: Tray | null = null;
 let hideToTrayOnClose = true;
@@ -78,31 +110,45 @@ function buildTrayMenu(): Electron.Menu {
 }
 
 /**
- * 托盘图标取当前选中的应用图标。
- *
- * 之前固定用打包图标，于是设置 → 外观 → 应用图标 选了别的，任务栏抽屉展开的那一排里
- * 仍是出厂水滴。Windows 走该图标的 `.ico`，不 resize：缩放会丢掉 @2x 与 .ico 的多尺寸，
- * 图标重新变糊。也不声明模板图：`icon.icns` 是彩色应用图标，按模板处理会被画成单色剪影。
+ * 托盘图标：macOS 用打包模板图；Windows 用当前选中的应用图标（`.ico`，不 resize，避免多尺寸变糊）；
+ * Linux 用随面板深浅二选一的面板图。
  */
 function loadTrayIcon(): Electron.NativeImage {
-	// macOS 菜单栏是状态项，保持打包图标：换成彩色应用图会与系统状态栏观感相悖。
-	const selectedPath = isMac ? undefined : getTrayIconPath();
-	if (selectedPath) {
-		const selected = nativeImage.createFromPath(selectedPath);
-		if (!selected.isEmpty()) return selected;
-		log.warn(`Selected tray icon is empty, falling back: ${selectedPath}`);
+	if (isMac) return nativeImage.createFromPath(trayIconPaths.macTemplate);
+	if (isWindows) {
+		const selectedPath = getTrayIconPath();
+		if (selectedPath) {
+			const selected = nativeImage.createFromPath(selectedPath);
+			if (!selected.isEmpty()) return selected;
+			log.warn(`Selected tray icon is empty, falling back: ${selectedPath}`);
+		}
+		return nativeImage.createFromPath(
+			winTaskbarIsDark ? trayIconPaths.winDarkTaskbar : trayIconPaths.winLightTaskbar,
+		);
 	}
-	return nativeImage.createFromPath(iconPath[process.platform] ?? iconPath.linux!);
+	return nativeImage.createFromPath(isLinuxPanelDark() ? trayIconPaths.linuxDarkPanel : trayIconPaths.linuxLightPanel);
 }
 
 /** 换图标后重设托盘图：`createTray` 之后托盘对象一直存在，热更新即可，不用重建。 */
 function refreshTrayIcon(): void {
-	if (!tray || tray.isDestroyed()) return;
+	if (!tray || (typeof tray.isDestroyed === "function" && tray.isDestroyed())) return;
 	const image = loadTrayIcon();
 	if (image.isEmpty()) return;
 	tray.setImage(image);
-	log.info(`Icon refreshed, source=${isMac ? "bundle" : getTrayIconPath()}`);
+	log.info(`Icon refreshed, source=${isMac ? "bundle" : isWindows ? getTrayIconPath() : "panel"}`);
 }
+
+async function refreshTrayIconForTheme(): Promise<void> {
+	if (isMac || !tray) return;
+	if (isWindows) {
+		const next = await readWinTaskbarIsDark();
+		if (next === winTaskbarIsDark || !tray) return;
+		winTaskbarIsDark = next;
+	}
+	refreshTrayIcon();
+}
+
+let themeListenerRegistered = false;
 
 export function createTray(): void {
 	if (tray) return;
@@ -120,6 +166,11 @@ export function createTray(): void {
 	tray.setContextMenu(buildTrayMenu());
 	// 设置页换图标只走主进程的 applyAppIcon，托盘收不到窗口那轮循环，自己订阅一次。
 	onAppIconChanged(refreshTrayIcon);
+	if (isWindows) void refreshTrayIconForTheme(); // 首次读取真实任务栏主题
+	if (!isMac && !themeListenerRegistered) {
+		themeListenerRegistered = true;
+		nativeTheme.on("updated", () => void refreshTrayIconForTheme());
+	}
 	// Mac 状态栏惯例：左/右键都由 setContextMenu 默认弹菜单，不另绑 click。
 	// Win/Linux：左键切换主窗口显隐，右键走上下文菜单。
 	if (!isMac) {
