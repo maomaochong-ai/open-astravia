@@ -10,7 +10,8 @@ export interface NodeRemoteWebSocket {
 	on(event: "close", listener: (code: number, reason: Buffer) => void): this;
 	on(event: "message", listener: (data: RawData, isBinary: boolean) => void): this;
 	send(data: string): void;
-	close(): void;
+	close(code?: number, reason?: string): void;
+	terminate(): void;
 }
 
 export function createDesktopWebSocketFactory(): RemoteWebSocketFactory {
@@ -29,13 +30,16 @@ export function adaptNodeWebSocket(socket: NodeRemoteWebSocket): RemoteWebSocket
 		send(data) {
 			socket.send(data);
 		},
-		close() {
-			socket.close();
+		close(code, reason) {
+			socket.close(code, reason);
+		},
+		terminate() {
+			socket.terminate();
 		},
 	};
 	socket.on("open", () => adapter.onopen?.());
 	socket.on("error", () => adapter.onerror?.());
-	socket.on("close", (_code, reason) => adapter.onclose?.({ reason: reason.toString() }));
+	socket.on("close", (code, reason) => adapter.onclose?.({ code, reason: reason.toString() }));
 	socket.on("message", (data, isBinary) => {
 		adapter.onmessage?.({ data: isBinary ? data : rawDataToText(data) });
 	});

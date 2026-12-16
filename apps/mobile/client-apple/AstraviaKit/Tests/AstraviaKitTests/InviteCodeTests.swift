@@ -75,6 +75,26 @@ struct InviteCodeTests {
 		#expect(await never.lookup(code: "short", password: "482913") == .notFound)
 	}
 
+	@Test func looksANewCodeUpOnTheDefaultRelayThenOnTheOldOne() async throws {
+		let envelope = try InviteCode.seal("astravia://pair?v=2&p=room", code: "K7Q29MXD", password: "482913", nonce: nonce)
+		let body = Data(#"{"envelope":{"v":1,"nonce":"\#(envelope.nonce)","ciphertext":"\#(envelope.ciphertext)"}}"#.utf8)
+		let relays = InviteCode.relayBaseUrls(typed: nil)
+		#expect(relays == [InviteCode.defaultRelayBaseUrl] + InviteCode.legacyRelayBaseUrls)
+		#expect(InviteCode.relayBaseUrls(typed: "relay.mine.test") == ["wss://relay.mine.test"], "a typed relay is the only one asked")
+		let old = InviteCode.boxUrl(relayBaseUrl: InviteCode.legacyRelayBaseUrls[0], code: "K7Q29MXD")
+
+		var asked: [String] = []
+		let onOld = InviteCodeLookup { url in asked.append(url); return url == old ? (200, body) : (404, Data()) }
+		#expect(await onOld.lookup(code: "K7Q29MXD", password: "482913", relayBaseUrls: relays) == .found("astravia://pair?v=2&p=room"))
+		#expect(asked == relays.map { InviteCode.boxUrl(relayBaseUrl: $0, code: "K7Q29MXD") })
+
+		asked.removeAll()
+		let onNew = InviteCodeLookup { url in asked.append(url); return (200, body) }
+		#expect(await onNew.lookup(code: "K7Q29MXD", password: "482913", relayBaseUrls: relays) == .found("astravia://pair?v=2&p=room"))
+		#expect(asked.count == 1, "found on the first relay")
+		#expect(await InviteCodeLookup { url in url == old ? nil : (404, Data()) }.lookup(code: "K7Q29MXD", password: "482913", relayBaseUrls: relays) == .notFound)
+	}
+
 	@Test func pairsWithTheInviteLikeAScannedCode() async throws {
 		let desktop = FakeDesktop()
 		desktop.onHello = { _ in .approve }

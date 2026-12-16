@@ -5,10 +5,12 @@ export interface RemoteWebSocket {
 	readonly readyState: number;
 	onopen: (() => void) | null;
 	onerror: (() => void) | null;
-	onclose: ((event: { reason?: string }) => void) | null;
+	onclose: ((event: { code?: number; reason?: string }) => void) | null;
 	onmessage: ((event: { data: unknown }) => void) | null;
 	send(data: string): void;
 	close(code?: number, reason?: string): void;
+	/** Drops the connection at once, without the closing handshake a dead peer never answers. */
+	terminate?(): void;
 }
 
 export type RemoteWebSocketFactory = (url: string, protocols?: readonly string[]) => RemoteWebSocket;
@@ -26,7 +28,11 @@ export const MANUAL_PAIRING_PROTOCOL = "astravia.manual";
 export const PEER_HASH_PROTOCOL_PREFIX = "astravia.peer.";
 /** Close code used by an endpoint that rejected the peer at the protocol level. */
 export const REMOTE_CLOSE_CODE_REJECTED = 4003;
+/** Close code a relay sends a socket that a newer one with the same role and pairing replaced. */
+export const REMOTE_CLOSE_CODE_REPLACED = 4001;
 const WEBSOCKET_OPEN = 1;
+/** A watch tick this much later than scheduled spanned a suspended or blocked process. */
+const SUSPENDED_TICK_SLACK_MS = 2_000;
 
 export interface WebSocketRemoteTransportOptions {
 	readonly pairingSecret?: string;
@@ -39,6 +45,16 @@ export interface WebSocketRemoteTransportOptions {
 	 * hibernating Durable Object asleep and NAT mappings alive.
 	 */
 	readonly keepaliveIntervalMs?: number;
+	/**
+	 * Drops the link once nothing at all has arrived for this long. A socket whose path
+	 * died (a laptop that slept, a phone that left the Wi-Fi) stays open and accepts sends
+	 * for minutes, so only inbound traffic proves it is alive. With `keepaliveIntervalMs`
+	 * the peer's `pong`s keep a quiet link alive. An accepted socket is watched only after
+	 * its peer has sent a `ping`: older clients never send one.
+	 */
+	readonly silenceTimeoutMs?: number;
+	/** Gives up on a dial whose upgrade never answers; such a dial neither opens nor errors. */
+	readonly connectTimeoutMs?: number;
 }
 
 /** Application-level keepalive texts; never parsed as frames. */
@@ -49,7 +65,11 @@ export const KEEPALIVE_PONG = "pong";
 export class WebSocketRemoteTransport implements RemoteTransport {
 	private socket: RemoteWebSocket | undefined;
 	private handlers: RemoteTransportHandlers | undefined;
-	private keepalive: ReturnType<typeof setInterval> | undefined;
+	private watch: ReturnType<typeof setInterval> | undefined;
+	private lastInboundAt = 0;
+	private lastTickAt = 0;
+	/** Dialed sockets are watched from the start; accepted ones once their peer pings. */
+	private watchingSilence = true;
 	private readonly createSocket: RemoteWebSocketFactory;
 
 	constructor(
@@ -60,9 +80,13 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 	}
 
 	/** Wraps a socket an acceptor already holds open (the desktop LAN server). */
-	static fromOpenSocket(socket: RemoteWebSocket): WebSocketRemoteTransport {
-		const transport = new WebSocketRemoteTransport("", { createSocket: () => socket });
+	static fromOpenSocket(
+		socket: RemoteWebSocket,
+		options: Pick<WebSocketRemoteTransportOptions, "silenceTimeoutMs"> = {},
+	): WebSocketRemoteTransport {
+		const transport = new WebSocketRemoteTransport("", { ...options, createSocket: () => socket });
 		transport.socket = socket;
+		transport.watchingSilence = false;
 		return transport;
 	}
 
@@ -72,16 +96,11 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 		this.socket = socket;
 		socket.onmessage = (event) => this.handleMessage(event.data);
 		socket.onclose = (event) => {
-			this.stopKeepalive();
-			this.handlers?.onClose(event.reason);
+			this.stopWatch();
+			this.handlers?.onClose(event.reason, event.code);
 		};
-		if (socket.readyState !== WEBSOCKET_OPEN) {
-			await new Promise<void>((resolve, reject) => {
-				socket.onopen = () => resolve();
-				socket.onerror = () => reject(new Error("remote websocket connection failed"));
-			});
-		}
-		this.startKeepalive(socket);
+		if (socket.readyState !== WEBSOCKET_OPEN) await this.waitOpen(socket);
+		this.startWatch(socket);
 	}
 
 	async send(frame: RemoteFrame): Promise<void> {
@@ -90,7 +109,7 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 	}
 
 	async close(reason?: string): Promise<void> {
-		this.stopKeepalive();
+		this.stopWatch();
 		const socket = this.socket;
 		this.socket = undefined;
 		if (!socket) return;
@@ -98,13 +117,40 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 		else socket.close();
 	}
 
+	private waitOpen(socket: RemoteWebSocket): Promise<void> {
+		const timeoutMs = this.options.connectTimeoutMs;
+		return new Promise<void>((resolve, reject) => {
+			const timer =
+				timeoutMs && timeoutMs > 0
+					? setTimeout(() => {
+							this.socket = undefined;
+							discard(socket);
+							reject(new Error("remote websocket did not open in time"));
+						}, timeoutMs)
+					: undefined;
+			socket.onopen = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			socket.onerror = () => {
+				clearTimeout(timer);
+				reject(new Error("remote websocket connection failed"));
+			};
+		});
+	}
+
 	private handleMessage(data: unknown): void {
+		this.lastInboundAt = Date.now();
 		if (typeof data !== "string") {
 			this.handlers?.onClose("remote websocket returned a non-text frame");
 			return;
 		}
 		for (const line of data.split("\n").filter(Boolean)) {
-			if (line === KEEPALIVE_PONG || line === KEEPALIVE_PING) continue;
+			if (line === KEEPALIVE_PING) {
+				this.watchingSilence = true;
+				continue;
+			}
+			if (line === KEEPALIVE_PONG) continue;
 			try {
 				this.handlers?.onFrame(parseRemoteFrame(line));
 			} catch {
@@ -114,24 +160,61 @@ export class WebSocketRemoteTransport implements RemoteTransport {
 		}
 	}
 
-	private startKeepalive(socket: RemoteWebSocket): void {
-		const interval = this.options.keepaliveIntervalMs;
-		if (!interval || interval <= 0) return;
-		this.stopKeepalive();
-		this.keepalive = setInterval(() => {
-			if (socket.readyState !== WEBSOCKET_OPEN) return;
+	/**
+	 * One timer sends the keepalive and checks for silence. A tick that fires far later
+	 * than scheduled spanned a suspended or blocked process: that silence says nothing
+	 * about the socket, so the window starts over instead of dropping a live link.
+	 */
+	private startWatch(socket: RemoteWebSocket): void {
+		const { keepaliveIntervalMs: keepalive, silenceTimeoutMs: silence } = this.options;
+		const period = keepalive && keepalive > 0 ? keepalive : silence && silence > 0 ? silence / 3 : 0;
+		if (period <= 0) return;
+		this.stopWatch();
+		this.lastInboundAt = Date.now();
+		this.lastTickAt = this.lastInboundAt;
+		this.watch = setInterval(() => {
+			const now = Date.now();
+			const late = now - this.lastTickAt > period + SUSPENDED_TICK_SLACK_MS;
+			this.lastTickAt = now;
+			if (late) this.lastInboundAt = now;
+			else if (silence && silence > 0 && this.watchingSilence && now - this.lastInboundAt >= silence) {
+				this.dropSilent(socket);
+				return;
+			}
+			if (!keepalive || socket.readyState !== WEBSOCKET_OPEN) return;
 			try {
 				socket.send(KEEPALIVE_PING);
 			} catch {
 				// A failing send surfaces through onclose; nothing to do here.
 			}
-		}, interval);
-		(this.keepalive as { unref?: () => void }).unref?.();
+		}, period);
+		(this.watch as { unref?: () => void }).unref?.();
 	}
 
-	private stopKeepalive(): void {
-		if (this.keepalive) clearInterval(this.keepalive);
-		this.keepalive = undefined;
+	private dropSilent(socket: RemoteWebSocket): void {
+		this.stopWatch();
+		if (this.socket === socket) this.socket = undefined;
+		discard(socket);
+		this.handlers?.onClose("remote websocket went silent");
+	}
+
+	private stopWatch(): void {
+		if (this.watch) clearInterval(this.watch);
+		this.watch = undefined;
+	}
+}
+
+/** Detaches a socket we gave up on and drops it without waiting for a dead peer. */
+function discard(socket: RemoteWebSocket): void {
+	socket.onopen = null;
+	socket.onerror = null;
+	socket.onclose = null;
+	socket.onmessage = null;
+	try {
+		if (socket.terminate) socket.terminate();
+		else socket.close();
+	} catch {
+		// Already gone.
 	}
 }
 

@@ -13,8 +13,11 @@ public enum InviteCode {
 	nonisolated static let kdfIterations = 200_000
 	static let associatedData = "astravia-invite-v1"
 
-	/// The relay a desktop uses unless it was set up with its own.
-	public static let defaultRelayBaseUrl = "wss://relay.flowerwine.dpdns.org"
+	/// The relay a desktop uses unless it was set up with its own: a project domain, pointed
+	/// wherever the relay is hosted, so moving the relay needs no app update.
+	public static let defaultRelayBaseUrl = "wss://relay.astravia.com"
+	/// Earlier defaults: a desktop not yet updated still leaves its connection codes there.
+	public static let legacyRelayBaseUrls = ["wss://relay.flowerwine.dpdns.org"]
 
 	/// Crockford base32: no I, L, O or U, so a code read aloud or retyped survives.
 	private static let alphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
@@ -110,6 +113,13 @@ public enum InviteCode {
 
 	/// The relay a typed address names; a bare host is taken to mean its secure
 	/// WebSocket address. Nothing typed, or nothing usable, means the default relay.
+	/// Where to look for a connection code: the relay typed, or else the default one and
+	/// then the earlier defaults.
+	public static func relayBaseUrls(typed: String?) -> [String] {
+		let trimmed = typed?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		return trimmed.isEmpty ? [defaultRelayBaseUrl] + legacyRelayBaseUrls : [relayBaseUrl(typed: trimmed)]
+	}
+
 	public static func relayBaseUrl(typed: String?) -> String {
 		let trimmed = typed?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 		guard !trimmed.isEmpty else { return defaultRelayBaseUrl }

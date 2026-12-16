@@ -200,10 +200,12 @@ class AppViewModel(
      */
     fun connectDesktopWithCode(code: String, password: String, relayBaseUrl: String? = null) =
         pair {
-            // A bare host name is taken to mean the secure WebSocket address.
-            val relay =
-                relayBaseUrl?.let { normalizeRelayBaseUrl(it) ?: normalizeRelayBaseUrl("wss://$it") } ?: InviteCode.DEFAULT_RELAY_BASE_URL
-            when (val found = inviteCodes.lookup(code, password, relay)) {
+            // A bare host name is taken to mean the secure WebSocket address. Nothing typed:
+            // the default relay, then the earlier ones a desktop not yet updated still uses.
+            val relays =
+                relayBaseUrl?.let { normalizeRelayBaseUrl(it) ?: normalizeRelayBaseUrl("wss://$it") }?.let(::listOf)
+                    ?: (listOf(InviteCode.DEFAULT_RELAY_BASE_URL) + InviteCode.LEGACY_RELAY_BASE_URLS)
+            when (val found = inviteCodes.lookup(code, password, relays)) {
                 is InviteLookup.Found -> container.mirror.pairWithCode(found.uri)
                 else -> {
                     _state.update { it.copy(pairingError = inviteError(found), inviteFailure = found) }

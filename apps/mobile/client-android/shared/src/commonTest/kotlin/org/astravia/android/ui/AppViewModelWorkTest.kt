@@ -198,7 +198,10 @@ class AppViewModelWorkTest {
 
             vm.connectDesktop("ASTRAVIA://PAIR/K7Q29MXD/482913")
             advanceUntilIdle()
-            assertEquals(listOf(InviteCode.boxUrl(InviteCode.DEFAULT_RELAY_BASE_URL, "K7Q29MXD")), asked)
+            assertEquals(
+                (listOf(InviteCode.DEFAULT_RELAY_BASE_URL) + InviteCode.LEGACY_RELAY_BASE_URLS).map { InviteCode.boxUrl(it, "K7Q29MXD") },
+                asked,
+            )
             assertEquals(UiText.Resource(Res.string.pair_invite_not_found), vm.state.value.pairingError?.message)
 
             // Opened from the camera: the link is checked, then looked up on the desktop's own relay.

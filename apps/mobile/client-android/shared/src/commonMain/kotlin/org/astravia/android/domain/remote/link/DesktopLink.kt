@@ -29,6 +29,7 @@ import org.astravia.android.domain.remote.connection.RemoteConnectionEvent
 import org.astravia.android.domain.remote.connection.RemoteConnectionOptions
 import org.astravia.android.domain.remote.connection.RemoteConnectionState
 import org.astravia.android.domain.remote.connection.RemoteLogger
+import org.astravia.android.domain.remote.connection.RemoteRequestException
 import org.astravia.android.domain.remote.connection.RemoteTransport
 import org.astravia.android.domain.remote.connection.UnknownPairingException
 import org.astravia.android.domain.remote.lanControlUrl
@@ -73,6 +74,11 @@ data class DesktopLinkOptions(
      * is current whenever someone looks, for a request of under a kilobyte.
      */
     val rttSampleIntervalMs: Long = 2_000,
+    /**
+     * How long a latency probe, or the check on returning to the foreground, waits for the
+     * desktop's answer. The desktop answers it from memory, so a link that misses this is dead.
+     */
+    val probeTimeoutMs: Long = 5_000,
     /** How long a request waits for a recovering connection to catch up. */
     val recoveryWaitMs: Long = 3_000,
     val logger: RemoteLogger = NoopRemoteLogger,
@@ -124,6 +130,10 @@ class DesktopLink(
     private var reconnectJob: Job? = null
     private var rttJob: Job? = null
     private val rttWindow = RttWindow()
+    private var checkJob: Job? = null
+
+    /** Probes in a row the desktop left unanswered on the active channel. */
+    private var unansweredProbes = 0
     private var probeJob: Job? = null
     private var p2pJob: Job? = null
     private var backoffMs = INITIAL_BACKOFF_MS
@@ -138,13 +148,17 @@ class DesktopLink(
         launchAttempt()
     }
 
-    /** App came to the foreground or the network changed: reconnect now instead of after the backoff. */
+    /**
+     * App came to the foreground or the network changed: reconnect now instead of after the
+     * backoff, and check that a link that looks online still reaches the desktop.
+     */
     fun refresh() {
         foreground = true
         if (!running) return
         clearReconnect()
         backoffMs = INITIAL_BACKOFF_MS
         if (_snapshot.value.status == LinkStatus.Online) {
+            launchCheck()
             if (active?.channel == LinkChannel.Relay) launchProbe()
             if (active?.channel != LinkChannel.P2p) {
                 clearP2pProbe()
@@ -531,10 +545,20 @@ class DesktopLink(
         reconnectJob = null
     }
 
+    /**
+     * A socket whose path died while the app was away still looks open, and the transport
+     * would take up to half a minute to notice; one probe tells at once.
+     */
+    private fun launchCheck() {
+        if (checkJob?.isActive == true || !_snapshot.value.isUsable) return
+        checkJob = scope.launch { sampleRtt(check = true) }
+    }
+
     /** A new channel starts a new window: its route, and so its latency, differs. */
     private fun startRttSampling() {
         stopRttSampling()
         rttWindow.clear()
+        unansweredProbes = 0
         rttJob =
             scope.launch {
                 sampleRtt()
@@ -549,24 +573,39 @@ class DesktopLink(
      * One `diagnostics.snapshot`: its round trip is the latency, its payload the desktop's facts.
      * The desktop answers it from memory, so the round trip is the link's own.
      */
-    private suspend fun sampleRtt() {
+    private suspend fun sampleRtt(check: Boolean = false) {
         val candidate = active ?: return
         val startedAt = options.now()
         val result =
             try {
-                candidate.connection.request(RemoteRequestMethod.DiagnosticsSnapshot)
+                candidate.connection.request(RemoteRequestMethod.DiagnosticsSnapshot, timeoutMs = options.probeTimeoutMs)
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                // Only an unanswered probe says the link is dead. A connection that is recovering
+                // or a desktop the relay reports away fails it at once, and that is no reason to
+                // reconnect: a sleeping desktop would otherwise cause a reconnect loop.
+                if ((error as? RemoteRequestException)?.remoteError?.code == RemoteErrorCode.RequestTimeout) onUnanswered(candidate, check)
                 return
             }
         if (active !== candidate) return
+        unansweredProbes = 0
         publish(
             _snapshot.value.copy(
                 rttMs = rttWindow.add(maxOf(0, options.now() - startedAt)),
                 diagnostics = readDiagnostics(result) ?: _snapshot.value.diagnostics,
             ),
         )
+    }
+
+    /**
+     * Two unanswered probes in a row, or an unanswered check on returning to the foreground: the
+     * link only looks online, so it is dropped and a new one opened at once.
+     */
+    private fun onUnanswered(candidate: Candidate, check: Boolean) {
+        if (active !== candidate || !_snapshot.value.peerOnline) return
+        unansweredProbes += 1
+        if (check || unansweredProbes >= UNANSWERED_PROBE_LIMIT) dropActive(candidate, UNRESPONSIVE)
     }
 
     private fun stopRttSampling() {
@@ -613,6 +652,8 @@ class DesktopLink(
         const val UNKNOWN_PAIRING = "unknown_pairing"
 
         private const val INITIAL_BACKOFF_MS = 1_000L
+        private const val UNRESPONSIVE = "unresponsive"
+        private const val UNANSWERED_PROBE_LIMIT = 2
         private const val RETIRE_WAIT_MS = 10_000L
         private const val RETIRE_POLL_MS = 50L
         private const val EVENT_BUFFER = 256

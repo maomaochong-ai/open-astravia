@@ -181,6 +181,7 @@ class RemoteConnection(
         method: RemoteRequestMethod,
         payload: JsonElement? = null,
         sessionId: String? = null,
+        timeoutMs: Long = options.requestTimeoutMs,
     ): JsonElement? {
         requireOnline()
         val requestId = "${options.connectionId}-${now()}-${requestCounter++}"
@@ -188,7 +189,7 @@ class RemoteConnection(
         mutex.withLock { pending[requestId] = PendingRequest(startedAt = now(), result = result) }
         try {
             sendSealed(RemoteRequest(requestId = requestId, method = method, sessionId = sessionId, payload = payload))
-            return withTimeout(options.requestTimeoutMs) { result.await() }
+            return withTimeout(timeoutMs) { result.await() }
         } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
             mutex.withLock { pending.remove(requestId) }
             lastErrorCode = RemoteErrorCode.RequestTimeout

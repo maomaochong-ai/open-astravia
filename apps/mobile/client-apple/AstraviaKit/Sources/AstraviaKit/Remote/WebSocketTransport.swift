@@ -18,6 +18,7 @@ public final class WebSocketTransport: NSObject, RemoteTransport, @unchecked Sen
 	private var handlers: RemoteTransportHandlers?
 	private var openContinuation: CheckedContinuation<Void, Error>?
 	private var keepalive: Task<Void, Never>?
+	private var silence: SilenceWatch?
 	private var closed = false
 
 	public init(url: String, options: TransportOptions) {
@@ -91,6 +92,7 @@ public final class WebSocketTransport: NSObject, RemoteTransport, @unchecked Sen
 	}
 
 	private func handleMessage(_ message: URLSessionWebSocketTask.Message) {
+		silence?.inbound(at: Self.uptimeMs())
 		guard case let .string(text) = message else {
 			finish(reason: "remote websocket returned a non-text frame")
 			return
@@ -122,14 +124,25 @@ public final class WebSocketTransport: NSObject, RemoteTransport, @unchecked Sen
 		if !wasClosed { handlers?.onClose(reason) }
 	}
 
+	/// Pings every `keepaliveIntervalMs` and drops the socket after `silenceTimeoutMs` with
+	/// nothing received. The relay and the desktop answer each ping, so an idle but healthy
+	/// link is never silent for longer than a round trip.
 	private func startKeepalive() {
-		guard let interval = options.keepaliveIntervalMs, interval > 0 else { return }
+		let interval = options.keepaliveIntervalMs ?? 0
+		let silenceMs = options.silenceTimeoutMs ?? 0
+		guard interval > 0 || silenceMs > 0 else { return }
+		let period = interval > 0 ? interval : silenceMs / 3
 		stopKeepalive()
+		silence = silenceMs > 0 ? SilenceWatch(silenceMs: silenceMs, periodMs: period, now: Self.uptimeMs()) : nil
 		keepalive = Task { [weak self] in
 			while !Task.isCancelled {
-				try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000))
+				try? await Task.sleep(nanoseconds: UInt64(period * 1_000_000))
 				guard !Task.isCancelled, let self, let task = self.task, !self.closed else { return }
-				task.send(.string(Self.keepalivePing)) { _ in }
+				if self.silence?.tick(at: Self.uptimeMs()) == true {
+					self.finish(reason: "remote websocket went silent")
+					return
+				}
+				if interval > 0 { task.send(.string(Self.keepalivePing)) { _ in } }
 			}
 		}
 	}
@@ -137,6 +150,11 @@ public final class WebSocketTransport: NSObject, RemoteTransport, @unchecked Sen
 	private func stopKeepalive() {
 		keepalive?.cancel()
 		keepalive = nil
+		silence = nil
+	}
+
+	private static func uptimeMs() -> Double {
+		ProcessInfo.processInfo.systemUptime * 1_000
 	}
 }
 

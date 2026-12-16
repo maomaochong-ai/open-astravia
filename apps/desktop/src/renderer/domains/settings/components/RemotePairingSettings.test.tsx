@@ -228,6 +228,16 @@ describe("远程连接设置", () => {
 		expect(screen.getByText("remote.devices.title")).toBeTruthy();
 	});
 
+	it("另一个 Astravia 抢占中继时，提示只保留一个在运行", async () => {
+		const { push } = installRemotePairing({ initial: inviteState() });
+		render(<RemotePairingSettings />);
+		await screen.findByText("remote.devices.empty");
+		expect(screen.queryByText("remote.relayConflict")).toBeNull();
+
+		act(() => push({ ...inviteState(), relayConflict: true }));
+		expect((await screen.findByRole("alert")).textContent).toBe("remote.relayConflict");
+	});
+
 	it("已有未过期二维码时直接沿用，不会因重新打开页面而作废", async () => {
 		const { createInvite } = installRemotePairing({ initial: inviteState("astravia://pair/existing") });
 

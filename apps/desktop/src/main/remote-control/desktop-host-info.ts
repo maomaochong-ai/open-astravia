@@ -1,35 +1,16 @@
-import { cpus, hostname, platform, release, totalmem } from "node:os";
+/**
+ * 远程控制侧的设备信息。主机名与系统标识的实现在 `../device/host-info.js`——云登录的
+ * 授权 URL 也要用同一份，两边各写一遍会漂移（例如一边去 `.local` 另一边不去）。
+ */
+import { deviceDisplayName, hardwareSummary, hostnameDerivedDeviceId, platformLabel } from "../device/host-info.js";
 
-export function desktopDisplayName(): string {
-	return hostname().replace(/\.local$/i, "") || "Astravia Desktop";
-}
+export { deviceDisplayName as desktopDisplayName, platformLabel as formatOsLabel };
 
+/** 远程配对的设备标识：主机名派生。重名/改名都会影响它，只用于配对匹配，不做审计主键。 */
 export function desktopDeviceId(): string {
-	return `desktop-${hostname()
-		.replace(/[^A-Za-z0-9_-]/g, "-")
-		.slice(0, 64)}`;
-}
-
-export function formatOsLabel(): string {
-	const version = release();
-	switch (platform()) {
-		case "win32":
-			return `Windows (${version})`;
-		case "darwin":
-			return `macOS (${version})`;
-		case "linux":
-			return `Linux (${version})`;
-		default:
-			return `${platform()} (${version})`;
-	}
+	return hostnameDerivedDeviceId();
 }
 
 export function desktopHardware(): { cpu?: string; ram?: string } {
-	return { cpu: cpus()[0]?.model, ram: formatMemory(totalmem()) };
-}
-
-function formatMemory(bytes: number): string {
-	const gigabytes = bytes / 1024 ** 3;
-	if (gigabytes >= 1) return `${gigabytes.toFixed(1)} GB`;
-	return `${Math.round(bytes / 1024 ** 2)} MB`;
+	return hardwareSummary();
 }

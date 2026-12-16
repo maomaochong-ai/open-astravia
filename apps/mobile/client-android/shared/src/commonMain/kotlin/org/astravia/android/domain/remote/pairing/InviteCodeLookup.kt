@@ -56,6 +56,22 @@ class InviteCodeLookup(
         }
     }
 
+    /**
+     * Asks each relay in turn until one has the invite. When none does, "not found" from
+     * any of them says more than "unreachable" from another.
+     */
+    suspend fun lookup(code: String, password: String, relayBaseUrls: List<String>): InviteLookup {
+        var result: InviteLookup = InviteLookup.Unreachable
+        for (relay in relayBaseUrls) {
+            when (val found = lookup(code, password, relay)) {
+                is InviteLookup.Found, InviteLookup.WrongPassword -> return found
+                InviteLookup.NotFound -> result = InviteLookup.NotFound
+                else -> Unit
+            }
+        }
+        return result
+    }
+
     private fun readEnvelope(body: String): InviteCode.Envelope? {
         val envelope = runCatching { Json.parseToJsonElement(body) }.getOrNull()?.let { it as? JsonObject }?.get("envelope") as? JsonObject ?: return null
         val nonce = (envelope["nonce"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null

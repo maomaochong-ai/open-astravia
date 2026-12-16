@@ -46,9 +46,9 @@ export class FakeTransport implements RemoteTransport {
 		this.peer?.forceDisconnect(reason);
 	}
 
-	forceDisconnect(reason = "fake transport disconnected"): void {
+	forceDisconnect(reason = "fake transport disconnected", code?: number): void {
 		this.connected = false;
-		this.handlers?.onClose(reason);
+		this.handlers?.onClose(reason, code);
 	}
 }
 

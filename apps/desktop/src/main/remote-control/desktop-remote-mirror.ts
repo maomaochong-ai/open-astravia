@@ -259,8 +259,7 @@ export class DesktopRemoteMirror {
 				const text = typeof payload.text === "string" ? payload.text : "";
 				if (!text.trim()) throw new RemoteOperationError("invalid_frame", "prompt text is required");
 				const prepared = prepareRemotePrompt(text);
-				const attachments = this.takeUploads(handle, payload.attachments);
-				await this.prompt(handle, text, prepared, attachments);
+				await this.prompt(handle, text, prepared, payload.attachments);
 				return { accepted: true };
 			}
 			case "session.upload": {
@@ -657,12 +656,14 @@ export class DesktopRemoteMirror {
 		handle: SessionHandle,
 		text: string,
 		prepared: PromptRequest,
-		attachments: PromptAttachmentRef[] = [],
+		uploadIds: unknown,
 	): Promise<void> {
 		const tracked = await this.ensureOpen(handle, true);
 		if (this.options.runtime.getState(tracked.sessionId).isStreaming) {
 			throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
 		}
+		// Only now: a prompt refused above must leave its uploads for the retry.
+		const attachments = this.takeUploads(handle, uploadIds);
 		tracked.pendingUserText = prepared.text;
 		const at = this.now();
 		await this.emitMessage(handle.key, { kind: "user", text, at });
@@ -881,9 +882,18 @@ export class DesktopRemoteMirror {
 			tracked.observedText += delta;
 		} else tracked.thinkingBuffer += delta;
 		if (tracked.flushTimer) return;
+		// The first delta after a quiet spell goes out at once so the phone shows the reply
+		// starting without delay; the rest of the window is batched.
+		this.flush(tracked);
+		this.holdFlushWindow(tracked);
+	}
+
+	private holdFlushWindow(tracked: TrackedSession): void {
 		tracked.flushTimer = setTimeout(() => {
 			tracked.flushTimer = undefined;
+			if (!tracked.assistantBuffer && !tracked.thinkingBuffer) return;
 			this.flush(tracked);
+			this.holdFlushWindow(tracked);
 		}, this.coalesceMs);
 	}
 

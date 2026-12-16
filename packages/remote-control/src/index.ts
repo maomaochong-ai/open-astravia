@@ -166,6 +166,7 @@ export {
 	PEER_HASH_PROTOCOL_PREFIX,
 	parseOfferedProtocols,
 	REMOTE_CLOSE_CODE_REJECTED,
+	REMOTE_CLOSE_CODE_REPLACED,
 	REMOTE_WEBSOCKET_PROTOCOL,
 	WebSocketRemoteTransport,
 } from "./websocket-transport.js";

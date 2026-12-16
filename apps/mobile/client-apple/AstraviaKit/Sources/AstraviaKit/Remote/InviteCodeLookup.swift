@@ -42,6 +42,21 @@ public struct InviteCodeLookup {
 		}
 	}
 
+	/// Asks each relay in turn until one has the invite. When none does, "not found" from
+	/// any of them says more than "unreachable" from another.
+	public func lookup(code: String, password: String, relayBaseUrls: [String]) async -> InviteLookup {
+		var result = InviteLookup.unreachable
+		for relay in relayBaseUrls {
+			let found = await lookup(code: code, password: password, relayBaseUrl: relay)
+			switch found {
+			case .found, .wrongPassword: return found
+			case .notFound: result = .notFound
+			case .unreachable: break
+			}
+		}
+		return result
+	}
+
 	/// `{"envelope":{"v":1,"nonce":…,"ciphertext":…}}`, as the relay hands it out.
 	static func readEnvelope(_ body: Data) -> InviteCode.Envelope? {
 		guard let value = try? JSONValue.parse(body), let envelope = value["envelope"],
