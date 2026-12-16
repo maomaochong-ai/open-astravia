@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { FileContextMenuView, type FileContextMenuViewProps } from "@astravia-org/theme-ui/file-explorer";
 
 const noop = (): void => {};
@@ -15,6 +15,7 @@ const props: FileContextMenuViewProps = {
 		paste: "Paste",
 		copyPath: "Copy path",
 		copyName: "Copy name",
+		openInNewTab: "Open in tab",
 		rename: "Rename",
 		delete: "Delete",
 	},
@@ -45,5 +46,17 @@ describe("FileContextMenuView", () => {
 		expect(screen.queryByText("Show in Finder")).toBeNull();
 		expect(screen.queryByText("Rename")).not.toBeNull();
 		expect(screen.queryByText("New file")).not.toBeNull();
+	});
+
+	it("offers open-in-tab only when the host wires the action", () => {
+		render(<FileContextMenuView {...props} />);
+		expect(screen.queryByText("Open in tab")).toBeNull();
+	});
+
+	it("invokes the open-in-tab handler from the entry menu", () => {
+		const onOpenInNewTab = vi.fn();
+		render(<FileContextMenuView {...props} onOpenInNewTab={onOpenInNewTab} />);
+		fireEvent.click(screen.getByText("Open in tab"));
+		expect(onOpenInNewTab).toHaveBeenCalledTimes(1);
 	});
 });

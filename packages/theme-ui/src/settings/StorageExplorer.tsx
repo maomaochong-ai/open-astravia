@@ -1,6 +1,6 @@
 import { Button } from "@astravia-org/ui/button";
 import { cn } from "@astravia-org/ui/utils";
-import { type JSX, useMemo, useRef, useState } from "react";
+import { type JSX, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatFileSize } from "../knowledge/types";
 import { hatch } from "./StorageBar";
 import { StorageReadout } from "./StorageReadout";
@@ -188,10 +188,13 @@ function tilesOf(level: Level): { item: Item; tile: TreemapTile }[] {
 	});
 }
 
+const SCROLL_HOVER_COOLDOWN_MS = 150;
+
 /** 逐层查看对话与项目的占用：矩形越大占用越多，点开进入下一层。矩形是指针快捷方式，键盘与读屏走下面的清单。 */
 export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 	const { labels, explorer, onReveal } = props;
 	const topRef = useRef<HTMLDivElement>(null);
+	const scrollingRef = useRef(false);
 	const [path, setPath] = useState<readonly string[]>([]);
 	const [activeId, setActiveId] = useState<string | null>(null);
 	const [transition, setTransition] = useState<Transition | null>(null);
@@ -199,6 +202,36 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 	const levels = useMemo(() => (root ? resolveLevels(root, path) : []), [root, path]);
 	const level = levels.at(-1);
 	const active = level?.items.find((item) => item.id === activeId);
+
+	// 滚轮滚动期间鼠标静止在列表上方会不断触发合成 mouseenter；屏蔽滚动窗口内的悬停状态更新，
+	// 避免每滚过一行就触发整棵 StorageExplorer 重渲染。
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const markScrolling = () => {
+			scrollingRef.current = true;
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				scrollingRef.current = false;
+			}, SCROLL_HOVER_COOLDOWN_MS);
+		};
+		window.addEventListener("scroll", markScrolling, { capture: true, passive: true });
+		window.addEventListener("wheel", markScrolling, { capture: true, passive: true });
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener("scroll", markScrolling, true);
+			window.removeEventListener("wheel", markScrolling, true);
+		};
+	}, []);
+
+	const handleHoverActive = useCallback((id: string) => {
+		if (!scrollingRef.current) setActiveId(id);
+	}, []);
+	const handleFocusActive = useCallback((id: string) => {
+		setActiveId(id);
+	}, []);
+	const handleLeaveActive = useCallback(() => {
+		if (!scrollingRef.current) setActiveId((prev) => (prev === null ? prev : null));
+	}, []);
 
 	const goTo = (depth: number, next?: Item) => {
 		if (!level) return;
@@ -221,6 +254,12 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 		if (item.children.length > 0) goTo(levels.length - 1, item);
 		else if (item.kind !== "rest") onReveal(item.id);
 	};
+	const selectRef = useRef(select);
+	selectRef.current = select;
+	const onRevealRef = useRef(onReveal);
+	onRevealRef.current = onReveal;
+	const handleSelect = useCallback((item: Item) => selectRef.current(item), []);
+	const handleReveal = useCallback((id: string) => onRevealRef.current(id), []);
 
 	return (
 		<>
@@ -269,7 +308,7 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 				aria-hidden="true"
 				className="relative mt-6 w-full overflow-clip [contain:layout] [overflow-clip-margin:24px]"
 				style={{ aspectRatio: `${STAGE_WIDTH} / ${STAGE_HEIGHT}` }}
-				onMouseLeave={() => setActiveId(null)}
+				onMouseLeave={handleLeaveActive}
 			>
 				{transition && (
 					<TileLayer
@@ -294,8 +333,8 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 							"animate-in fade-in-0 motion-reduce:animate-none",
 							transition && !transition.deeper ? "zoom-in-110" : "zoom-in-80",
 						)}
-						onActiveChange={setActiveId}
-						onSelect={select}
+						onActiveChange={handleHoverActive}
+						onSelect={handleSelect}
 					/>
 				)}
 			</div>
@@ -303,16 +342,17 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 			{level && level.items.length === 0 && (
 				<p className="text-center text-[12px] text-muted-foreground">{labels.empty}</p>
 			)}
-			<ul className="-mx-3 mt-6" onMouseLeave={() => setActiveId(null)}>
+			<ul className="-mx-3 mt-6" onMouseLeave={handleLeaveActive}>
 				{level?.items.map((item) => (
 					<ItemRow
 						key={item.id}
 						item={item}
 						labels={labels}
 						active={item.id === activeId}
-						onActive={() => setActiveId(item.id)}
-						onSelect={() => select(item)}
-						onReveal={() => onReveal(item.id)}
+						onHover={handleHoverActive}
+						onFocusActive={handleFocusActive}
+						onSelect={handleSelect}
+						onReveal={handleReveal}
 					/>
 				))}
 			</ul>
@@ -321,7 +361,7 @@ export function StorageExplorer(props: StorageExplorerProps): JSX.Element {
 }
 
 /** 一层矩形。层切换只动整层的 transform 与 opacity，不给每块单独做动画。 */
-function TileLayer({
+const TileLayer = memo(function TileLayer({
 	level,
 	activeId,
 	origin,
@@ -381,33 +421,35 @@ function TileLayer({
 			})}
 		</div>
 	);
-}
+});
 
-function ItemRow({
+const ItemRow = memo(function ItemRow({
 	item,
 	labels,
 	active,
-	onActive,
+	onHover,
+	onFocusActive,
 	onSelect,
 	onReveal,
 }: {
 	readonly item: Item;
 	readonly labels: StorageExplorerLabels;
 	readonly active: boolean;
-	readonly onActive: () => void;
-	readonly onSelect: () => void;
-	readonly onReveal: () => void;
+	readonly onHover: (id: string) => void;
+	readonly onFocusActive: (id: string) => void;
+	readonly onSelect: (item: Item) => void;
+	readonly onReveal: (id: string) => void;
 }): JSX.Element {
 	const expandable = item.children.length > 0;
 	const { owner } = item;
 	return (
 		<li
 			className={cn(
-				"group relative flex items-center gap-3.5 rounded-lg px-3 py-2.5 transition-colors duration-200",
+				"group relative flex items-center gap-3.5 rounded-lg px-3 py-2.5 transition-colors duration-200 [content-visibility:auto] [contain-intrinsic-size:auto_48px] hover:bg-accent/40",
 				active && "bg-accent/40",
 			)}
-			onMouseEnter={onActive}
-			onFocus={onActive}
+			onMouseEnter={() => onHover(item.id)}
+			onFocus={() => onFocusActive(item.id)}
 		>
 			<span aria-hidden="true" className={cn("h-[18px] w-[18px] shrink-0", ICONS[item.kind])} style={{ color: item.color }} />
 			<div className="min-w-0 flex-1">
@@ -419,7 +461,7 @@ function ItemRow({
 						variant="link"
 						className="h-auto max-w-full justify-start p-0 text-[13px] text-foreground after:absolute after:inset-0 hover:no-underline active:not-aria-[haspopup]:translate-y-0"
 						aria-label={`${expandable ? labels.view : labels.reveal} ${item.title}`}
-						onClick={onSelect}
+						onClick={() => onSelect(item)}
 					>
 						<span className="truncate" title={item.title}>
 							{item.title}
@@ -442,7 +484,7 @@ function ItemRow({
 						icon="icon-[solar--folder-open-linear]"
 						label={labels.reveal}
 						title={item.title}
-						onClick={onReveal}
+						onClick={() => onReveal(item.id)}
 					/>
 				)}
 				{owner?.onDelete && (
@@ -466,7 +508,7 @@ function ItemRow({
 			/>
 		</li>
 	);
-}
+});
 
 function RowAction({
 	icon,

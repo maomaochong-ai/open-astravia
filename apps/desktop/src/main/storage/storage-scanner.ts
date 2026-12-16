@@ -29,6 +29,12 @@ export interface StorageScanInput {
 	sessions: { cwd: string; sessionPath: string; updatedAt: number }[];
 	/** Electron 会话数据位于数据目录内时的相对路径。 */
 	appDataDir?: string;
+	/** 额外要作为「会话」展示的存储目录（默认对话、各项目分片、团队会话等），路径相对数据目录。 */
+	sessionStores?: readonly {
+		readonly path: string;
+		readonly title?: string;
+		readonly group?: "conversations" | "projects";
+	}[];
 }
 
 const LARGEST_LIMIT = 8;
@@ -354,6 +360,44 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 	for (const candidate of candidates) {
 		if (candidate.tier !== "manual") continue;
 		groups.set(candidate.group, Math.max(0, (groups.get(candidate.group) ?? 0) - candidate.bytes));
+	}
+
+	const listedOwnerPaths = new Set(owners.map((owner) => owner.path));
+	const addSessionStoreOwner = (
+		path: string,
+		group: "conversations" | "projects",
+		title: string | undefined,
+	): void => {
+		const normalized = path.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+		if (!normalized || listedOwnerPaths.has(normalized)) return;
+		if (!statOf(abs(normalized))?.isDirectory()) return;
+		listedOwnerPaths.add(normalized);
+		const owner: OwnerWalk = { path: normalized, group, newestFileAt: 0, candidates: [] };
+		const { bytes: ownerBytes, children: allChildren } = walkOwned(normalized, owner);
+		const children = pruneNodes(allChildren, Math.min(MIN_REVIEW_BYTES, ownerBytes * EXPLORER_MIN_SHARE));
+		const lastActiveAt = owner.newestFileAt || null;
+		owners.push({
+			path: normalized,
+			group,
+			...(title ? { title } : {}),
+			bytes: ownerBytes,
+			lastActiveAt,
+			children,
+		});
+		// 会话文件不产生清理候选；owner.candidates 这里留空。
+		void owner.candidates;
+	};
+	for (const store of input.sessionStores ?? []) {
+		addSessionStoreOwner(store.path, store.group ?? "conversations", store.title);
+	}
+	// 历史会话分片（agent/sessions）里可能还有未在 roots 中列出的项目 / 团队会话工作区；
+	// 同一层的其他会话目录也作为可查看的 owner 列出。
+	for (const entry of entriesOf(abs("agent/sessions"))) {
+		if (!entry.isDirectory()) continue;
+		const path = `agent/sessions/${entry.name}`;
+		if (listedOwnerPaths.has(path)) continue;
+		const title = entry.name.replace(/^--|--$/g, "");
+		addSessionStoreOwner(path, "conversations", title);
 	}
 
 	owners.sort((a, b) => b.bytes - a.bytes);

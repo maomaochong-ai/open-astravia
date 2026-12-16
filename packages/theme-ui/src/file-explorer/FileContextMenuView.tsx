@@ -9,6 +9,7 @@ export interface FileContextMenuViewLabels {
 	paste: string;
 	copyPath: string;
 	copyName: string;
+	openInNewTab?: string;
 	rename: string;
 	delete: string;
 }
@@ -25,6 +26,7 @@ export interface FileContextMenuViewProps {
 	onPaste: () => void;
 	onCopyPath: () => void;
 	onCopyName: () => void;
+	onOpenInNewTab?: () => void;
 	onRename: () => void;
 	onDelete: () => void;
 	/** Entry row menu (copy/rename/delete…). False for blank/root background. */
@@ -73,6 +75,7 @@ export function FileContextMenuView({
 	onPaste,
 	onCopyPath,
 	onCopyName,
+	onOpenInNewTab,
 	onRename,
 	onDelete,
 	showEntryActions,
@@ -179,6 +182,16 @@ export function FileContextMenuView({
 				</button>
 				{showEntryActions ? (
 					<>
+						{onOpenInNewTab && labels.openInNewTab ? (
+							<button
+								type="button"
+								onClick={onOpenInNewTab}
+								className="flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium text-foreground transition-colors hover:bg-accent"
+							>
+								<span className="icon-[solar--maximize-square-2-linear] h-3.5 w-3.5" />
+								{labels.openInNewTab}
+							</button>
+						) : null}
 						<button
 							type="button"
 							onClick={onCopyPath}

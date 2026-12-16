@@ -54,6 +54,8 @@ export interface StorageCandidate {
 export interface StorageOwnerUsage {
 	path: string;
 	group: "conversations" | "projects";
+	/** 展示名；缺省时界面从 path / 会话标题推断（如项目名、团队名）。 */
+	title?: string;
 	bytes: number;
 	lastActiveAt: number | null;
 	sessionPath?: string;

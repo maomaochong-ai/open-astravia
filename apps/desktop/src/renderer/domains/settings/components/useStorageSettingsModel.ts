@@ -13,7 +13,7 @@ import {
 } from "@shared/store/atoms";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 import { prefillStorageCleanupChat } from "./prefillStorageCleanupChat";
@@ -28,10 +28,20 @@ type CleanActionId = (typeof CLEAN_ACTIONS)[number]["id"];
 
 const YOURS = ["conversations", "projects", "knowledge"] as const;
 
+const relativeTimeFormatters = new Map<string, Intl.RelativeTimeFormat>();
+
+function getRelativeTimeFormatter(language: string): Intl.RelativeTimeFormat {
+	let formatter = relativeTimeFormatters.get(language);
+	if (!formatter) {
+		formatter = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+		relativeTimeFormatters.set(language, formatter);
+	}
+	return formatter;
+}
+
 /** 相对时间跟随界面语言；一天以内不必精确到小时。 */
-function formatLastActive(timestamp: number, language: string): string {
-	const days = Math.floor((Date.now() - timestamp) / 86_400_000);
-	const formatter = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+function formatLastActive(timestamp: number, formatter: Intl.RelativeTimeFormat, now: number): string {
+	const days = Math.floor((now - timestamp) / 86_400_000);
 	if (days < 30) return formatter.format(-Math.max(0, days), "day");
 	if (days < 365) return formatter.format(-Math.floor(days / 30), "month");
 	return formatter.format(-Math.floor(days / 365), "year");
@@ -246,35 +256,48 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		};
 	}, [capacityBytes, navigate, scan, t]);
 
-	const explorer: StorageSettingsViewProps["explorer"] = scan && {
-		totalBytes: scan.explorer.totalBytes,
-		owners: scan.explorer.owners.map((owner) => {
-			const { sessionPath } = owner;
-			const absolutePath = `${scan.home}/${owner.path}`;
-			const title = (sessionPath && titles.get(sessionPath)) || (owner.path.split("/").at(-1) ?? owner.path);
-			let onDelete: (() => void) | undefined;
-			if (sessionPath) {
-				if (!runningSessions.has(sessionPath)) {
-					onDelete = () => confirmRemoveConversation(title, absolutePath, sessionPath);
+	const confirmActionsRef = useRef({ confirmRemoveConversation, confirmTrashOwner });
+	confirmActionsRef.current = { confirmRemoveConversation, confirmTrashOwner };
+
+	const explorer = useMemo<StorageSettingsViewProps["explorer"]>(() => {
+		if (!scan) return null;
+		const formatter = getRelativeTimeFormatter(i18n.language);
+		const now = Date.now();
+		return {
+			totalBytes: scan.explorer.totalBytes,
+			owners: scan.explorer.owners.map((owner) => {
+				const { sessionPath } = owner;
+				const absolutePath = `${scan.home}/${owner.path}`;
+				const title =
+					owner.title || (sessionPath && titles.get(sessionPath)) || (owner.path.split("/").at(-1) ?? owner.path);
+				let onDelete: (() => void) | undefined;
+				const isSessionStore =
+					owner.path.startsWith("agent/sessions/") || owner.path.endsWith("/.astravia/sessions");
+				if (sessionPath) {
+					if (!runningSessions.has(sessionPath)) {
+						onDelete = () =>
+							confirmActionsRef.current.confirmRemoveConversation(title, absolutePath, sessionPath);
+					}
+				} else if (!owner.path.startsWith("im-gateway/") && !isSessionStore) {
+					onDelete = () =>
+						confirmActionsRef.current.confirmTrashOwner(title, owner.group, owner.path, absolutePath);
 				}
-			} else if (!owner.path.startsWith("im-gateway/")) {
-				onDelete = () => confirmTrashOwner(title, owner.group, owner.path, absolutePath);
-			}
-			return {
-				id: owner.path,
-				title,
-				kind: owner.group,
-				meta: [
-					t(`storage.owner.${owner.group}`),
-					...(owner.lastActiveAt === null ? [] : [formatLastActive(owner.lastActiveAt, i18n.language)]),
-				].join(" · "),
-				bytes: owner.bytes,
-				children: owner.children,
-				...(sessionPath ? { onOpen: () => void openSessionFnRef.current?.(absolutePath, sessionPath) } : {}),
-				...(onDelete ? { onDelete } : {}),
-			};
-		}),
-	};
+				return {
+					id: owner.path,
+					title,
+					kind: owner.group,
+					meta: [
+						t(`storage.owner.${owner.group}`),
+						...(owner.lastActiveAt === null ? [] : [formatLastActive(owner.lastActiveAt, formatter, now)]),
+					].join(" · "),
+					bytes: owner.bytes,
+					children: owner.children,
+					...(sessionPath ? { onOpen: () => void openSessionFnRef.current?.(absolutePath, sessionPath) } : {}),
+					...(onDelete ? { onDelete } : {}),
+				};
+			}),
+		};
+	}, [i18n.language, runningSessions, scan, t, titles]);
 
 	const hasModel = models.length > 0;
 	const reviewBytes = sumBytes(scan?.candidates.filter((item) => item.tier === "review" && !item.blocked) ?? []);

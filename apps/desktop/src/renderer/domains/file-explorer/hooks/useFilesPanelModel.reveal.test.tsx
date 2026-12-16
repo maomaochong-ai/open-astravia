@@ -38,10 +38,17 @@ function treeProps(tree: unknown): {
 	expandedDirs: Set<string>;
 	selectedPaths: Set<string>;
 	focusedPath: string | null;
+	revealNonce: number;
 } {
 	if (!isValidElement(tree)) throw new Error("expected a FileTree element");
-	return (tree as ReactElement<{ expandedDirs: Set<string>; selectedPaths: Set<string>; focusedPath: string | null }>)
-		.props;
+	return (
+		tree as ReactElement<{
+			expandedDirs: Set<string>;
+			selectedPaths: Set<string>;
+			focusedPath: string | null;
+			revealNonce: number;
+		}>
+	).props;
 }
 
 describe("useFilesPanelModel 消费文件树定位请求", () => {
@@ -80,14 +87,16 @@ describe("useFilesPanelModel 消费文件树定位请求", () => {
 		const { result } = renderHook(() => useFilesPanelModel(ROOT));
 		await waitFor(() => expect(treeProps(result.current.tree).expandedDirs.size).toBe(0));
 
-		const readDir = window.astravia.fs.readDir as unknown as ReturnType<typeof vi.fn>;
 		act(() => store.set(requestFileExplorerRevealAtom, `${ROOT}/src/main.ts`));
+		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBe(`${ROOT}/src/main.ts`));
 		await waitFor(() => expect(store.get(fileExplorerRevealRequestAtom)).toBeNull());
-		const callsAfterFirstReveal = readDir.mock.calls.length;
+		const firstRevealNonce = treeProps(result.current.tree).revealNonce;
+		const firstFocusNonce = result.current.focusNonce;
 
 		act(() => store.set(requestFileExplorerRevealAtom, `${ROOT}/src/main.ts`));
 
-		await waitFor(() => expect(readDir.mock.calls.length).toBeGreaterThan(callsAfterFirstReveal));
+		await waitFor(() => expect(treeProps(result.current.tree).revealNonce).toBeGreaterThan(firstRevealNonce));
+		expect(result.current.focusNonce).toBeGreaterThan(firstFocusNonce);
 		await waitFor(() => expect(store.get(fileExplorerRevealRequestAtom)).toBeNull());
 	});
 
@@ -115,5 +124,71 @@ describe("useFilesPanelModel 消费文件树定位请求", () => {
 
 		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBeNull());
 		expect(store.get(fileExplorerRevealRequestAtom)?.path).toBe("/elsewhere/app.ts");
+	});
+});
+
+describe("useFilesPanelModel 消费本面板局部定位请求", () => {
+	beforeEach(() => {
+		const store = getDefaultStore();
+		store.set(fileTreeCacheAtom, new Map());
+		store.set(expandedDirsAtom, new Set());
+		const pending = store.get(fileExplorerRevealRequestAtom);
+		if (pending) store.set(clearFileExplorerRevealRequestAtom, pending.id);
+		window.astravia = {
+			fs: {
+				readDir: vi.fn(async (path: string) => DIRECTORIES[path] ?? []),
+				watchDir: vi.fn(async () => {}),
+				unwatchDir: vi.fn(async () => {}),
+				onDirChanged: vi.fn(() => () => {}),
+			},
+		} as unknown as typeof window.astravia;
+	});
+
+	it("局部请求展开祖先、选中聚焦并递增滚动与聚焦信号，不读写全局请求", async () => {
+		const store = getDefaultStore();
+		const { result, rerender } = renderHook(
+			({ request }: { request: { path: string; id: number } | null }) =>
+				useFilesPanelModel(ROOT, { revealRequest: request }),
+			{ initialProps: { request: null as { path: string; id: number } | null } },
+		);
+		await waitFor(() => expect(treeProps(result.current.tree).expandedDirs.size).toBe(0));
+		const initialNonce = treeProps(result.current.tree).revealNonce;
+
+		act(() => rerender({ request: { path: `${ROOT}/src/main.ts`, id: 1 } }));
+
+		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBe(`${ROOT}/src/main.ts`));
+		expect(treeProps(result.current.tree).expandedDirs.has(`${ROOT}/src`)).toBe(true);
+		expect(treeProps(result.current.tree).selectedPaths.has(`${ROOT}/src/main.ts`)).toBe(true);
+		expect(treeProps(result.current.tree).revealNonce).toBeGreaterThan(initialNonce);
+		expect(result.current.focusNonce).toBeGreaterThan(0);
+		expect(store.get(fileExplorerRevealRequestAtom)).toBeNull();
+
+		// 同一请求对象重渲染不重复处理；新 id 指向同一路径也必须重新滚动/聚焦。
+		const firstRevealNonce = treeProps(result.current.tree).revealNonce;
+		const firstFocusNonce = result.current.focusNonce;
+		act(() => rerender({ request: { path: `${ROOT}/src/main.ts`, id: 1 } }));
+		expect(treeProps(result.current.tree).revealNonce).toBe(firstRevealNonce);
+		act(() => rerender({ request: { path: `${ROOT}/src/main.ts`, id: 2 } }));
+		await waitFor(() => expect(treeProps(result.current.tree).revealNonce).toBeGreaterThan(firstRevealNonce));
+		expect(result.current.focusNonce).toBeGreaterThan(firstFocusNonce);
+	});
+
+	it("关闭全局消费的独立树保留全局请求，但仍消费自己的局部请求", async () => {
+		const store = getDefaultStore();
+		const { result, rerender } = renderHook(
+			({ request }: { request: { path: string; id: number } | null }) =>
+				useFilesPanelModel(ROOT, { revealRequest: request, consumeGlobalRevealRequests: false }),
+			{ initialProps: { request: null as { path: string; id: number } | null } },
+		);
+		await waitFor(() => expect(treeProps(result.current.tree).expandedDirs.size).toBe(0));
+
+		act(() => store.set(requestFileExplorerRevealAtom, `${ROOT}/src/main.ts`));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(treeProps(result.current.tree).focusedPath).toBeNull();
+		expect(store.get(fileExplorerRevealRequestAtom)?.path).toBe(`${ROOT}/src/main.ts`);
+
+		act(() => rerender({ request: { path: `${ROOT}/src/main.ts`, id: 7 } }));
+		await waitFor(() => expect(treeProps(result.current.tree).focusedPath).toBe(`${ROOT}/src/main.ts`));
+		expect(store.get(fileExplorerRevealRequestAtom)?.path).toBe(`${ROOT}/src/main.ts`);
 	});
 });

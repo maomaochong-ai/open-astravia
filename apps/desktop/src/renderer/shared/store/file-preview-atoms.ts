@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import type { ActivityTabKey } from "../lib/project-profile";
 import { isSubPath, pathBasename, pathJoin } from "../lib/utils";
 import {
 	ACTIVITY_PANEL_DEFAULT_WIDTH,
@@ -188,3 +189,114 @@ export const closeInlineFilePreviewAtom = atom(null, (get, set) => {
 		set(activityPanelWidthAtom, ACTIVITY_PANEL_DEFAULT_WIDTH);
 	}
 });
+
+export const FILE_PREVIEW_TAB_PREFIX = "file-preview:";
+
+export interface FilePreviewTab {
+	readonly path: string;
+	readonly name: string;
+}
+
+/** 每个工作空间各自记着自己打开的文件预览标签页（按打开顺序，供标签栏渲染）。 */
+export const filePreviewTabsByWorkspaceAtom = atom<Map<string, readonly FilePreviewTab[]>>(new Map());
+
+export function filePreviewTabId(path: string): ActivityTabKey {
+	return `${FILE_PREVIEW_TAB_PREFIX}${path}`;
+}
+
+export function filePreviewTabPath(tabId: string): string | null {
+	return tabId.startsWith(FILE_PREVIEW_TAB_PREFIX) ? tabId.slice(FILE_PREVIEW_TAB_PREFIX.length) : null;
+}
+
+function filePreviewTabRevealKey(workspaceId: string, path: string): string {
+	return `${workspaceId}\u0000${path}`;
+}
+
+/** 每次「在标签页打开」递增；已挂载的预览标签据此重新在树里定位（复用已有标签时也必须生效）。 */
+export const filePreviewTabRevealNonceAtom = atom<Map<string, number>>(new Map());
+
+export function filePreviewTabRevealNonce(map: ReadonlyMap<string, number>, workspaceId: string, path: string): number {
+	return map.get(filePreviewTabRevealKey(workspaceId, path)) ?? 0;
+}
+
+/** 在活动面板里为文件开一张独立标签页并切过去；同一路径复用已打开的标签页。 */
+export const openFilePreviewTabAtom = atom(
+	null,
+	(get, set, input: { readonly workspaceId: string; readonly path: string; readonly name?: string }) => {
+		const name = input.name ?? pathBasename(input.path);
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		const tabs = previous.get(input.workspaceId) ?? [];
+		const exists = tabs.some((tab) => tab.path === input.path);
+		if (!exists) {
+			const nextMap = new Map(previous);
+			nextMap.set(input.workspaceId, [...tabs, { path: input.path, name }]);
+			set(filePreviewTabsByWorkspaceAtom, nextMap);
+		}
+		const targetId = filePreviewTabId(input.path);
+		const active = get(activityPanelTabByProjectAtom);
+		if (active.get(input.workspaceId) !== targetId) {
+			set(activityPanelTabByProjectAtom, new Map(active).set(input.workspaceId, targetId));
+		}
+		if (!get(activityPanelOpenAtom)) set(activityPanelOpenAtom, true);
+		set(filePreviewTabRevealNonceAtom, (prev) => {
+			const key = filePreviewTabRevealKey(input.workspaceId, input.path);
+			return new Map(prev).set(key, (prev.get(key) ?? 0) + 1);
+		});
+	},
+);
+
+/** 关闭一张文件预览标签页；若它正在前台，则回到文件树标签页。 */
+export const closeFilePreviewTabAtom = atom(
+	null,
+	(get, set, input: { readonly workspaceId: string; readonly path: string }) => {
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		const tabs = previous.get(input.workspaceId);
+		if (!tabs) return;
+		const nextTabs = tabs.filter((tab) => tab.path !== input.path);
+		const nextMap = new Map(previous);
+		if (nextTabs.length > 0) nextMap.set(input.workspaceId, nextTabs);
+		else nextMap.delete(input.workspaceId);
+		set(filePreviewTabsByWorkspaceAtom, nextMap);
+		const active = get(activityPanelTabByProjectAtom);
+		if (
+			active.get(input.workspaceId) === filePreviewTabId(input.path) &&
+			!nextMap.get(input.workspaceId)?.some((tab) => tab.path === input.path)
+		) {
+			set(activityPanelTabByProjectAtom, new Map(active).set(input.workspaceId, "file"));
+		}
+	},
+);
+
+/** 文件被重命名或移动后，让已打开的预览标签页路径跟着走。 */
+export const remapFilePreviewTabsPathAtom = atom(
+	null,
+	(get, set, move: { readonly from: string; readonly to: string }) => {
+		const previous = get(filePreviewTabsByWorkspaceAtom);
+		let changed = false;
+		const nextMap = new Map<string, readonly FilePreviewTab[]>();
+		for (const [workspaceId, tabs] of previous) {
+			const nextTabs = tabs.map((tab) => {
+				const path = tab.path;
+				if (path !== move.from && !isSubPath(path, move.from)) return tab;
+				changed = true;
+				const nextPath = path === move.from ? move.to : pathJoin(move.to, path.slice(move.from.length + 1));
+				return { path: nextPath, name: pathBasename(nextPath) };
+			});
+			nextMap.set(workspaceId, nextTabs);
+		}
+		if (!changed) return;
+		set(filePreviewTabsByWorkspaceAtom, nextMap);
+		const active = get(activityPanelTabByProjectAtom);
+		let activeChanged = false;
+		const nextActive = new Map(active);
+		for (const [workspaceId, tabId] of active) {
+			const oldPath = filePreviewTabPath(tabId);
+			if (oldPath === null) continue;
+			if (oldPath !== move.from && !isSubPath(oldPath, move.from)) continue;
+			const nextPath = oldPath === move.from ? move.to : pathJoin(move.to, oldPath.slice(move.from.length + 1));
+			nextActive.set(workspaceId, filePreviewTabId(nextPath));
+			activeChanged = true;
+		}
+		if (activeChanged) set(activityPanelTabByProjectAtom, nextActive);
+	},
+);

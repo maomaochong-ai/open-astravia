@@ -14,6 +14,34 @@ import { emitPluginFileExplorerFilesChanged } from "../../plugins/runtime/plugin
 import { createFileTreeVisibleCache, type FileTreeVisibleCache } from "./file-tree-visible-cache";
 import { createDirectoryReloadScheduler, watchPathKey } from "./file-tree-watch-coalesce";
 
+/**
+ * 同一工作区可能同时挂着多棵文件树（默认文件标签 + 若干文件预览标签），它们共享同一份
+ * expandedDirs 与缓存。监听必须按目录引用计数：一棵树卸载只放掉自己的引用，不能把其他
+ * 还开着的树的 watcher 一起拆掉；重复挂载也不重复 watch 同一个目录。
+ */
+const activeDirWatchers = new Map<string, { readonly dir: string; refs: number }>();
+
+function retainDirWatcher(key: string, dir: string): void {
+	const current = activeDirWatchers.get(key);
+	if (current) {
+		current.refs += 1;
+		return;
+	}
+	activeDirWatchers.set(key, { dir, refs: 1 });
+	void window.astravia.fs.watchDir(dir);
+}
+
+function releaseDirWatcher(key: string): void {
+	const current = activeDirWatchers.get(key);
+	if (!current) return;
+	if (current.refs > 1) {
+		current.refs -= 1;
+		return;
+	}
+	activeDirWatchers.delete(key);
+	void window.astravia.fs.unwatchDir(current.dir);
+}
+
 /** 把 path 落在 from 子树下的那一段换成 to；不在该子树里则原样返回。 */
 function remapSubtreePath(target: string, from: string, to: string): string {
 	if (target === from) return to;
@@ -61,6 +89,8 @@ export function useFileTree(cwdOverride?: string | null) {
 	if (requestedCwd) lastRootRef.current = requestedCwd;
 	const rootCwd = requestedCwd ?? lastRootRef.current;
 	const preferences = useAtomValue(fileExplorerPreferencesAtom);
+	const cacheRef = useRef(cache);
+	cacheRef.current = cache;
 	const visibleCacheFactoryRef = useRef<FileTreeVisibleCache | null>(null);
 	const visibleCache = useMemo(() => {
 		if (!rootCwd) return cache;
@@ -251,7 +281,12 @@ export function useFileTree(cwdOverride?: string | null) {
 				if (next === parent) break;
 				parent = next;
 			}
-			for (const directory of directories) await loadDir(directory);
+			// 已缓存的目录不再重读：新文件预览标签页挂载、点击文件定位同一目录时，
+			// 重复读盘会替换共享缓存并让其它面板的树跟着重渲染（看起来像闪一下）。
+			// 缺失的祖先目录彼此独立，并行读完再展开，避免深路径逐层串行等待。
+			await Promise.all(
+				directories.filter((directory) => !cacheRef.current.has(directory)).map((directory) => loadDir(directory)),
+			);
 			setExpandedDirs((previous) => {
 				const next = new Set(previous);
 				for (const directory of directories.slice(1)) next.add(directory);
@@ -264,9 +299,32 @@ export function useFileTree(cwdOverride?: string | null) {
 	// 切根目录：清掉上一份缓存，并立即把新根标为加载中。
 	// 若只清空不标 loading，渲染层会看到「有根目录、零行、不在加载」，于是先画一帧
 	// 「空文件夹」再把新树填上——用户看到的就是切项目时文件树闪一下。
+	//
+	// 首次挂载（prev 为 null）不能再洗一次共享缓存：文件预览标签页每个 Tab 都挂一份
+	// FilesPanel，若每次挂载都 setCache(new Map())，其它已经打开的树会瞬间清空重读，
+	// 表现就是文件树一直闪烁。已有该根目录的缓存时直接复用。
 	useEffect(() => {
 		if (rootCwd === prevCwdRef.current) return;
+		const previous = prevCwdRef.current;
 		prevCwdRef.current = rootCwd;
+
+		if (previous === null) {
+			if (!rootCwd) return;
+			if (cacheRef.current.has(rootCwd)) {
+				setLoadingDirs((prev) => {
+					if (!prev.has(rootCwd)) return prev;
+					const next = new Set(prev);
+					next.delete(rootCwd);
+					return next;
+				});
+				return;
+			}
+			setCache(new Map());
+			setExpandedDirs(new Set());
+			setLoadingDirs(new Set([rootCwd]));
+			void loadDir(rootCwd);
+			return;
+		}
 
 		setCache(new Map());
 		setExpandedDirs(new Set());
@@ -290,10 +348,10 @@ export function useFileTree(cwdOverride?: string | null) {
 		const previous = watchedDirsRef.current;
 
 		for (const [key, dir] of desired) {
-			if (!previous.has(key)) void window.astravia.fs.watchDir(dir);
+			if (!previous.has(key)) retainDirWatcher(key, dir);
 		}
-		for (const [key, dir] of previous) {
-			if (!desired.has(key)) void window.astravia.fs.unwatchDir(dir);
+		for (const key of previous.keys()) {
+			if (!desired.has(key)) releaseDirWatcher(key);
 		}
 
 		watchedDirsRef.current = desired;
@@ -304,7 +362,7 @@ export function useFileTree(cwdOverride?: string | null) {
 		return () => {
 			// 必须读卸载时的当前值：上面的 effect 每次都会整体替换这个 Map，
 			// 捕获挂载瞬间那个空 Map 会漏掉后来挂上的监听。
-			for (const dir of watchedDirsRef.current.values()) void window.astravia.fs.unwatchDir(dir);
+			for (const key of watchedDirsRef.current.keys()) releaseDirWatcher(key);
 			watchedDirsRef.current.clear();
 		};
 	}, []);

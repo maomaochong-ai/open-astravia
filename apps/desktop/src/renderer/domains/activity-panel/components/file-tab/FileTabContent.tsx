@@ -1,6 +1,10 @@
 import { FilesPanel } from "@domains/file-explorer/components/FilesPanel";
 import { FilePreviewView } from "@domains/file-preview/components/FilePreviewView";
 import { FileTabContentView } from "@astravia-org/theme-ui/activity/FileTabContentView";
+import { openFilePreviewTabAtom } from "@shared/store/atoms";
+import { useSetAtom } from "jotai";
+import { useCallback } from "react";
+import { useActivityWorkspace } from "../../registry/context";
 import { useFileTabContentModel } from "../../hooks/useFileTabContentModel";
 
 interface FileTabContentProps {
@@ -9,6 +13,15 @@ interface FileTabContentProps {
 
 export function FileTabContent({ cwd }: FileTabContentProps): JSX.Element {
 	const model = useFileTabContentModel();
+	const workspace = useActivityWorkspace();
+	const openFilePreviewTab = useSetAtom(openFilePreviewTabAtom);
+	const onOpenInNewTab = useCallback(
+		(item: { path?: string; name: string }) => {
+			if (!item.path) return;
+			openFilePreviewTab({ workspaceId: workspace.id, path: item.path, name: item.name });
+		},
+		[openFilePreviewTab, workspace.id],
+	);
 
 	return (
 		<FileTabContentView
@@ -16,7 +29,14 @@ export function FileTabContent({ cwd }: FileTabContentProps): JSX.Element {
 			showPreview={model.showPreview}
 			treeWidth={model.treeWidth}
 			onTreeResize={model.onTreeResize}
-			tree={<FilesPanel cwd={cwd} />}
+			tree={
+				<FilesPanel
+					cwd={cwd}
+					focusPath={model.previewPath}
+					revealRequest={model.locateRequest}
+					onOpenInNewTab={onOpenInNewTab}
+				/>
+			}
 			preview={
 				model.showPreview && model.previewCtx ? (
 					model.previewMounted ? (

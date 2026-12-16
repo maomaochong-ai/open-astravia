@@ -35,6 +35,7 @@ export interface StorageServiceDependencies {
 	clearAppCache(): Promise<void>;
 	trash(path: string): Promise<void>;
 	onError(path: string, error: unknown): void;
+	resolveSessionRoots?(): readonly { readonly cwd: string; readonly sessionDir: string }[];
 	runScan?(input: StorageScanInput): Promise<StorageScan>;
 	now?(): number;
 }
@@ -119,11 +120,18 @@ export class StorageService {
 		// 用 startsWith("..") 判断会把它误当成越界。
 		const insideHome =
 			appDataDir !== "" && appDataDir !== ".." && !appDataDir.startsWith(`..${sep}`) && !isAbsolute(appDataDir);
+		const sessionStores = (this.deps.resolveSessionRoots?.() ?? []).flatMap((root) => {
+			const relativePath = relative(this.deps.home, root.sessionDir).replaceAll("\\", "/");
+			if (!relativePath || relativePath.startsWith("..") || isAbsolute(relativePath)) return [];
+			const title = root.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? root.cwd;
+			return [{ path: relativePath, title, group: "conversations" as const }];
+		});
 		const scan = await (this.deps.runScan ?? runScanWorker)({
 			home: this.deps.home,
 			now: this.now(),
 			sessions: await this.readSessions(),
 			appDataDir: insideHome ? appDataDir.replaceAll("\\", "/") : undefined,
+			sessionStores,
 		});
 		const usage = await this.readUsage();
 		const homes = [...new Set([this.deps.home, await realpath(this.deps.home)])];

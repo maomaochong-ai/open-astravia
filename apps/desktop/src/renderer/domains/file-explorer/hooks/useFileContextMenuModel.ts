@@ -22,6 +22,7 @@ export function useFileContextMenuModel(input: {
 	onCopy: (entries: readonly FsEntry[]) => void;
 	onPaste: () => void;
 	onCopyPath: (entries: readonly FsEntry[]) => void;
+	onOpenInNewTab?: (entry: FsEntry) => void;
 }): FileContextMenuViewProps {
 	const { t } = useTranslation("chat");
 	const setRenamingPath = useSetAtom(renamingPathAtom);
@@ -30,6 +31,13 @@ export function useFileContextMenuModel(input: {
 	const { entry, isRoot, targetEntries, canPaste, onClose } = input;
 	const singleTarget = targetEntries.length === 1 ? (targetEntries[0] ?? entry) : entry;
 	const canRename = !isRoot && targetEntries.length === 1;
+	const canOpenInNewTab = canRename && !singleTarget.isDirectory && Boolean(input.onOpenInNewTab);
+
+	const handleOpenInNewTab = useCallback(() => {
+		if (!canOpenInNewTab) return;
+		input.onOpenInNewTab?.(singleTarget);
+		onClose();
+	}, [canOpenInNewTab, input, singleTarget, onClose]);
 
 	const onOpenInFolder = useCallback(() => {
 		const target = isRoot ? entry : singleTarget;
@@ -120,6 +128,7 @@ export function useFileContextMenuModel(input: {
 			paste: t("fileExplorer.paste"),
 			copyPath: t("fileExplorer.copyPath"),
 			copyName: t("fileExplorer.copyName"),
+			openInNewTab: t("fileExplorer.openInNewTab"),
 			rename: t("fileExplorer.rename"),
 			delete: t("fileExplorer.delete"),
 		},
@@ -131,6 +140,7 @@ export function useFileContextMenuModel(input: {
 		onPaste,
 		onCopyPath,
 		onCopyName,
+		onOpenInNewTab: canOpenInNewTab ? handleOpenInNewTab : undefined,
 		onRename,
 		onDelete: handleDelete,
 		showEntryActions: !isRoot,

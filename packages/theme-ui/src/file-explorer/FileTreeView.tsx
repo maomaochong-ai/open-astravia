@@ -41,6 +41,8 @@ export interface FileTreeViewProps {
 	loadingDirs: ReadonlySet<string>;
 	selectedPaths: ReadonlySet<string>;
 	focusedPath: string | null;
+	/** 递增时即使 focusedPath 未变也重新把聚焦行滚入视口。 */
+	revealNonce?: number;
 	renamingPath: string | null;
 	creatingEntry: FileExplorerCreatingEntry | null;
 	emptyLabel: string;
@@ -109,6 +111,7 @@ export function FileTreeView({
 	loadingDirs,
 	selectedPaths,
 	focusedPath,
+	revealNonce = 0,
 	renamingPath,
 	creatingEntry,
 	emptyLabel,
@@ -234,6 +237,12 @@ export function FileTreeView({
 	);
 	const focusedRow = focusedIndex >= 0 ? rows[focusedIndex] : undefined;
 	const focusedEntry = focusedRow?.type === "entry" ? focusedRow.entry : null;
+	// 预览标签首次挂载时行已经在共享缓存里：直接把初始滚动位置落在聚焦行，
+	// 不再先画顶部一帧再靠 scrollIntoView 跳过去。
+	const initialTopMostItemIndexRef = useRef<number | undefined>(undefined);
+	if (initialTopMostItemIndexRef.current === undefined && focusedIndex >= 0) {
+		initialTopMostItemIndexRef.current = focusedIndex;
+	}
 	const revealFocusedRow = useCallback(() => {
 		const index = focusedPath
 			? rowsRef.current.findIndex((row) => row.type === "entry" && row.entry.path === focusedPath)
@@ -241,8 +250,8 @@ export function FileTreeView({
 		if (index >= 0) virtuosoRef.current?.scrollIntoView({ index });
 	}, [focusedPath]);
 	useEffect(() => {
-		revealFocusedRow();
-	}, [revealFocusedRow]);
+		if (focusedIndex >= 0) virtuosoRef.current?.scrollIntoView({ index: focusedIndex });
+	}, [focusedIndex, revealNonce]);
 
 	function handleTreeFocus(event: FocusEvent<HTMLDivElement>): void {
 		// Rename / create inputs manage their own visibility; only chrome focus reveals the active row.
@@ -375,7 +384,7 @@ export function FileTreeView({
 				onDragLeave={handleRootDragLeave}
 				onDrop={handleRootDrop}
 				onKeyDown={handleTreeKeyDown}
-				className={`flex h-full min-h-0 items-center justify-center overflow-y-auto px-4 py-6 text-center text-[11px] text-muted-foreground outline-none select-none ${rootDragOver ? FILE_TREE_ROOT_DROP_CLASS : ""}`}
+				className={`app-scrollbar flex h-full min-h-0 items-center justify-center overflow-y-auto px-4 py-6 text-center text-[11px] text-muted-foreground outline-none select-none ${rootDragOver ? FILE_TREE_ROOT_DROP_CLASS : ""}`}
 			>
 				{emptyLabel}
 			</div>
@@ -405,12 +414,13 @@ export function FileTreeView({
 				defaultItemHeight={FILE_TREE_ROW_HEIGHT}
 				itemSize={measureItemSize}
 				overscan={FILE_TREE_OVERSCAN}
+				initialTopMostItemIndex={initialTopMostItemIndexRef.current}
 				computeItemKey={(_index, row) => row.key}
 				scrollerRef={(ref) => {
 					scrollRef.current = toScrollerElement(ref);
 				}}
 				itemContent={(index, row) => renderRow(index, row)}
-				className="h-full"
+				className="app-scrollbar h-full"
 				style={{ height: "100%" }}
 			/>
 			{viewportMarquee ? (
