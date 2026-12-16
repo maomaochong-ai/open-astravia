@@ -97,6 +97,9 @@ describe("UpdateRestartDialogView", () => {
 		expect(html).toContain("更早的版本");
 		expect(html).toContain("Astravia 0.6.23");
 		expect(html).toContain("查看全部更新记录");
+		expect(html).toContain("rounded-xl bg-secondary/40");
+		expect(html).toContain("divide-y divide-border/60");
+		expect(html).not.toContain("rounded-xl border border-border/60");
 		// 折叠项的正文要展开后才渲染，静态首帧里不出现。
 		expect(html).not.toContain("功能 B");
 	});

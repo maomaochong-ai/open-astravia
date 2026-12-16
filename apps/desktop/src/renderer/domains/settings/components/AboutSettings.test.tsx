@@ -101,11 +101,18 @@ describe("设置页「关于」", () => {
 		expect(screen.queryByTestId("updater-detail")).toBeNull();
 		unmount();
 
-		getDefaultStore().set(updaterStateAtom, { phase: "available", currentVersion: "0.6.48", latestVersion: "0.6.49" });
+		getDefaultStore().set(updaterStateAtom, {
+			phase: "available",
+			currentVersion: "0.6.48",
+			latestVersion: "0.6.49",
+			releaseNote: "## 新增\n\n- 新功能 A",
+		});
 		render(<AboutSettings />);
 		const availableRow = screen.getByText("appVersion").closest(".relative");
 		expect(availableRow?.className ?? "").toContain("after:bg-border");
-		expect(screen.getByTestId("updater-detail")).toBeTruthy();
+		const detail = screen.getByTestId("updater-detail");
+		expect(detail.textContent).toContain("新功能 A");
+		expect(detail.textContent).toContain("新增");
 	});
 
 	it("顶部图标跟设置 → 外观里选的应用图标走，换图标后跟着换", async () => {

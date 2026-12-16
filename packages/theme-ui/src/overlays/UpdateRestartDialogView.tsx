@@ -3,7 +3,7 @@ import { type JSX, type RefObject, useEffect, useState } from "react";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { GithubStarLink } from "../shared/GithubStarLink";
-import { ReleaseNoteMarkdown } from "./ReleaseNoteMarkdown";
+import { ReleaseNoteMarkdown, type ReleaseNoteImageTarget } from "./ReleaseNoteMarkdown";
 
 /**
  * 更新对话框的底部状态条：检查中 / 下载进度 / 出错。
@@ -66,6 +66,8 @@ export interface UpdateRestartDialogViewProps {
 	 * 用户就只能看到前面几条，和设置页卡片的行为也对不上。
 	 */
 	readonly onViewMore?: () => void;
+	/** 点发布说明里的配图，交给宿主打开灯箱。 */
+	readonly onOpenImage?: (image: ReleaseNoteImageTarget) => void;
 	readonly overlayRef: RefObject<HTMLDivElement | null>;
 	/** 底部唯一的悬浮按钮；省略时不显示底栏，只能用右上角的关闭按钮离开。 */
 	readonly primary?: UpdateRestartDialogAction;
@@ -109,6 +111,7 @@ export function UpdateRestartDialogView({
 	githubStar,
 	loading = false,
 	onClose,
+	onOpenImage,
 	onViewMore,
 	overlayRef,
 	primary,
@@ -194,7 +197,7 @@ export function UpdateRestartDialogView({
 											// 下载中把更新说明压暗：进度是这一屏的主角，说明退成背景信息。
 											<div className={cn("mt-5", status?.kind === "progress" && "opacity-60")}>
 												<div className="markdown-body text-[13px] leading-[1.6] break-words text-muted-foreground">
-													<ReleaseNoteMarkdown>{releaseNote}</ReleaseNoteMarkdown>
+													<ReleaseNoteMarkdown onOpenImage={onOpenImage}>{releaseNote}</ReleaseNoteMarkdown>
 												</div>
 												{onViewMore && (
 													<div className="mt-2 flex justify-start">
@@ -217,9 +220,9 @@ export function UpdateRestartDialogView({
 														{earlierTitle}
 													</p>
 												)}
-												<div className="mt-2 divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+												<div className="mt-2 divide-y divide-border/60 overflow-hidden rounded-xl bg-secondary/40">
 													{earlierReleaseNotes.map((item) => (
-														<EarlierReleaseNote key={item.id} item={item} />
+														<EarlierReleaseNote key={item.id} item={item} onOpenImage={onOpenImage} />
 													))}
 												</div>
 											</div>
@@ -347,7 +350,13 @@ function Badge({ badge }: { readonly badge: UpdateRestartDialogBadge }): JSX.Ele
 	);
 }
 
-function EarlierReleaseNote({ item }: { readonly item: UpdateRestartDialogEarlierNote }): JSX.Element {
+function EarlierReleaseNote({
+	item,
+	onOpenImage,
+}: {
+	readonly item: UpdateRestartDialogEarlierNote;
+	readonly onOpenImage?: (image: ReleaseNoteImageTarget) => void;
+}): JSX.Element {
 	const [open, setOpen] = useState(false);
 	return (
 		<div>
@@ -367,7 +376,7 @@ function EarlierReleaseNote({ item }: { readonly item: UpdateRestartDialogEarlie
 			</button>
 			{open && (
 				<div className="markdown-body px-4 pt-1 pb-4 text-[13px] leading-[1.6] break-words text-muted-foreground">
-					<ReleaseNoteMarkdown>{item.note}</ReleaseNoteMarkdown>
+					<ReleaseNoteMarkdown onOpenImage={onOpenImage}>{item.note}</ReleaseNoteMarkdown>
 				</div>
 			)}
 		</div>

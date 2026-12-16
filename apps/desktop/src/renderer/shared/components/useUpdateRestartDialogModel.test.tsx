@@ -3,6 +3,7 @@
  */
 import type { UpdaterState } from "@preload/api";
 import {
+	filePreviewAtom,
 	updaterCurrentNotesDialogOpenAtom,
 	updaterRestartDialogOpenAtom,
 	updaterStateAtom,
@@ -11,12 +12,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider, useAtomValue, useSetAtom } from "jotai";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useUpdateRestartDialogModel } from "./useUpdateRestartDialogModel";
+import { releaseNoteImagePreviewItem, useUpdateRestartDialogModel } from "./useUpdateRestartDialogModel";
 
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("@shared/shortcuts", () => ({ useShortcutScope: () => undefined }));
+const useShortcutScope = vi.hoisted(() => vi.fn());
+vi.mock("@shared/shortcuts", () => ({ useShortcutScope }));
 
 const updater = {
 	check: vi.fn(),
@@ -24,11 +26,15 @@ const updater = {
 	getCurrentReleaseNote: vi.fn(),
 	install: vi.fn(),
 };
+const shell = { openExternal: vi.fn() };
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	updater.getCurrentReleaseNote.mockResolvedValue("## 新增\n\n- A");
-	Object.defineProperty(window, "astravia", { configurable: true, value: { updater } });
+	if (typeof URL.createObjectURL !== "function") {
+		URL.createObjectURL = vi.fn(() => "blob:mock-url");
+	}
+	Object.defineProperty(window, "astravia", { configurable: true, value: { updater, shell } });
 });
 
 function setup() {
@@ -43,6 +49,8 @@ function setup() {
 		setNotesOpen: useSetAtom(updaterCurrentNotesDialogOpenAtom),
 		updateOpen: useAtomValue(updaterRestartDialogOpenAtom),
 		notesOpen: useAtomValue(updaterCurrentNotesDialogOpenAtom),
+		preview: useAtomValue(filePreviewAtom),
+		setPreview: useSetAtom(filePreviewAtom),
 	}),
 		{ wrapper },
 	);
@@ -114,6 +122,8 @@ describe("useUpdateRestartDialogModel", () => {
 		]);
 		expect(result.current.model.earlierTitle).toBe("updateDialog.earlierTitle");
 		expect(result.current.model.viewAll?.label).toBe("updateDialog.viewAll");
+		act(() => result.current.model.viewAll?.onClick());
+		expect(shell.openExternal).toHaveBeenCalledWith("https://github.com/maomaochong-ai/open-astravia/releases");
 	});
 
 	it("只跨一个版本时不显示更早的版本和完整记录入口", () => {
@@ -172,5 +182,46 @@ describe("useUpdateRestartDialogModel", () => {
 		expect(result.current.model.emptyText).toBe("updateDialog.currentEmpty");
 		act(() => result.current.model.onClose());
 		expect(result.current.notesOpen).toBe(false);
+	});
+
+	it("版本介绍点「查看更多」打开文件预览浮层", async () => {
+		const { result } = setup();
+		act(() => {
+			result.current.setState({ phase: "idle", currentVersion: "1.0.0" });
+			result.current.setNotesOpen(true);
+		});
+		await waitFor(() => expect(result.current.model.releaseNote).toBe("## 新增\n\n- A"));
+		expect(result.current.model.viewMoreLabel).toBe("updateDialog.viewMore");
+		act(() => result.current.model.onViewMore?.());
+		expect(result.current.preview).toMatchObject({ name: "v1.0.0_changelog.md", url: "blob:mock-url" });
+		expect(result.current.notesOpen).toBe(true);
+	});
+
+	it("点说明里的配图在通用灯箱里打开，灯箱开着时弹窗让出 Esc", () => {
+		const { result } = setup();
+		act(() => result.current.setNotesOpen(true));
+		const lastScope = () => useShortcutScope.mock.calls.at(-1)?.[0] as { id: string; active: boolean };
+		expect(lastScope()).toMatchObject({ id: "modal:update-restart", active: true });
+
+		const src = "https://github.com/openastravia/open-astravia/releases/download/v0.6.34/whats-new-zh.webp";
+		act(() => result.current.model.onOpenImage?.({ src, alt: "本版介绍" }));
+
+		expect(result.current.preview).toEqual({ name: "whats-new-zh.webp", url: src, kind: "image" });
+		expect(result.current.notesOpen).toBe(true);
+		expect(lastScope()).toMatchObject({ id: "modal:update-restart", active: false });
+
+		act(() => result.current.setPreview(null));
+		expect(lastScope()).toMatchObject({ active: true });
+	});
+});
+
+describe("releaseNoteImagePreviewItem", () => {
+	it("开发态内嵌的 data URL 按说明文字与类型起名", () => {
+		expect(releaseNoteImagePreviewItem({ src: "data:image/webp;base64,UklGRg==", alt: "本版介绍" })).toEqual({
+			name: "本版介绍.webp",
+			url: "data:image/webp;base64,UklGRg==",
+			kind: "image",
+		});
+		expect(releaseNoteImagePreviewItem({ src: "data:image/png;base64,iVBO", alt: " " }).name).toBe("release-note.png");
 	});
 });
