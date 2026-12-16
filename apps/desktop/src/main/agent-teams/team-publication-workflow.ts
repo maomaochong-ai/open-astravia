@@ -49,9 +49,13 @@ export class TeamPublicationWorkflow {
 		readonly assistant: AssistantMessage;
 		readonly recovered?: boolean;
 		readonly purpose?: "terminal-partial";
+		readonly terminalStopReason?: "aborted" | "error";
 	}): Promise<string> {
 		const runtimeState = input.session.memberRuntime[input.item.assignedToParticipantId];
 		if (!runtimeState) throw new Error(`Team member runtime not found: ${input.item.assignedToParticipantId}`);
+		const assistant = input.terminalStopReason
+			? { ...input.assistant, stopReason: input.terminalStopReason }
+			: input.assistant;
 		const publicMessageId = teamMemberResultMessageId(
 			input.session.id,
 			input.item.requestTurnId,
@@ -88,13 +92,13 @@ export class TeamPublicationWorkflow {
 				kind: "agent",
 				id: publicMessageId,
 				turnId: input.item.requestTurnId,
-				timestamp: input.assistant.timestamp ?? Date.now(),
+				timestamp: assistant.timestamp ?? Date.now(),
 				author: {
 					kind: "agent",
 					id: input.item.assignedToParticipantId,
 					agentId: runtimeState.agentProfileId,
 				},
-				message: publicAssistantMessage(input.assistant),
+				message: publicAssistantMessage(assistant),
 			});
 		}
 		let currentPublication = existingPublication ?? publication;
@@ -120,8 +124,29 @@ export class TeamPublicationWorkflow {
 		readonly sourceMessageEntryId: string;
 		readonly assistant: AssistantMessage;
 		readonly recovered?: boolean;
+		readonly terminalStopReason?: "aborted" | "error";
 	}): Promise<string> {
-		const publicMessageId = await this.publishPartialAttempt(input);
+		const terminalStopReason =
+			input.terminalStopReason ??
+			(input.item.state === "cancelled" ||
+			input.attempt.state === "cancelled" ||
+			input.assistant.stopReason === "aborted"
+				? "aborted"
+				: input.item.state === "completed" &&
+						(input.assistant.stopReason === "stop" || input.assistant.stopReason === "length")
+					? undefined
+					: "error");
+		const publicMessageId = await this.publishPartialAttempt({
+			session: input.session,
+			item: input.item,
+			attempt: input.attempt,
+			sourceTurnId: input.sourceTurnId,
+			sourceMessageEntryId: input.sourceMessageEntryId,
+			assistant: input.assistant,
+			...(input.recovered === undefined ? {} : { recovered: input.recovered }),
+			purpose: "terminal-partial",
+			...(terminalStopReason ? { terminalStopReason } : {}),
+		});
 		const publication = this.options.collaborationStore
 			.read(input.session)
 			.publications.find((candidate) => candidate.operationId === `publish:${input.item.id}:${input.attempt.id}`);

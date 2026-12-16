@@ -363,6 +363,8 @@ export class TeamMemberAttemptRunner {
 				terminal.state === "waiting-retry" ||
 				terminal.state === "interrupted" ||
 				terminal.state === "awaiting-resource";
+			const publishTerminal = cancelled || !recoverable;
+			const terminalStopReason = publishTerminal ? (cancelled ? "aborted" : "error") : undefined;
 			// Runtime Core persists the aborted or failed assistant message (including
 			// tool calls) in the member conversation. Publish that durable partial before
 			// discarding the live stream, otherwise stopping or a provider failure makes
@@ -373,7 +375,8 @@ export class TeamMemberAttemptRunner {
 				runtimeState.sessionId,
 				previousEntryIds,
 				sourceTurnId,
-				cancelled || !recoverable ? "terminal-partial" : undefined,
+				publishTerminal ? "terminal-partial" : undefined,
+				terminalStopReason,
 			);
 			const settled = await this.options.settleAttempt(
 				configuredSession,
@@ -390,6 +393,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					...(terminalStopReason ? { terminalStopReason } : {}),
 				});
 			}
 			this.options.eventHub.discard(
@@ -428,9 +432,10 @@ export class TeamMemberAttemptRunner {
 			signal?.removeEventListener("abort", abortTarget);
 		}
 		if (promptFailureMessage) {
+			const cancelledAtStart = this.isCancelled(configuredSession, collaboration.workItem.id, signal);
 			const terminal = classifyTeamAttemptTerminal({
 				hasPublishableMessage: false,
-				cancelled: this.isCancelled(configuredSession, collaboration.workItem.id, signal),
+				cancelled: cancelledAtStart,
 				...(promptFailure ? { issue: classifyTeamExecutionIssue(promptFailure) } : {}),
 			});
 			const waitingRetry = terminal.state === "waiting-retry";
@@ -441,6 +446,7 @@ export class TeamMemberAttemptRunner {
 				previousEntryIds,
 				sourceTurnId,
 				waitingRetry ? undefined : "terminal-partial",
+				waitingRetry ? undefined : cancelledAtStart ? "aborted" : "error",
 			);
 			if (this.isCancelled(configuredSession, collaboration.workItem.id, signal)) {
 				const terminal = classifyTeamAttemptTerminal({ hasPublishableMessage: false, cancelled: true });
@@ -458,6 +464,7 @@ export class TeamMemberAttemptRunner {
 						runtimeSessionId: runtimeState.sessionId,
 						sourceTurnId,
 						previousEntryIds,
+						terminalStopReason: "aborted",
 					});
 				}
 				this.options.eventHub.discard(activeTurn, "aborted");
@@ -477,6 +484,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					terminalStopReason: "error",
 				});
 			}
 			this.options.eventHub.discard(
@@ -521,6 +529,7 @@ export class TeamMemberAttemptRunner {
 					runtimeSessionId: runtimeState.sessionId,
 					sourceTurnId,
 					previousEntryIds,
+					terminalStopReason: assistant.stopReason === "aborted" ? "aborted" : "error",
 				});
 			}
 			this.options.eventHub.discard(activeTurn, "waiting");
@@ -572,6 +581,7 @@ export class TeamMemberAttemptRunner {
 		previousEntryIds: ReadonlySet<string>,
 		sourceTurnId: string,
 		purpose?: "terminal-partial",
+		terminalStopReason?: "aborted" | "error",
 	): Promise<string | undefined> {
 		const history = this.options.runtime().getFullHistory(runtimeSessionId);
 		const result = findTeamAttemptResult(history, previousEntryIds);
@@ -586,6 +596,7 @@ export class TeamMemberAttemptRunner {
 			sourceMessageEntryId: result.entryId,
 			assistant,
 			...(purpose ? { purpose } : {}),
+			...(terminalStopReason ? { terminalStopReason } : {}),
 		});
 	}
 
@@ -596,6 +607,7 @@ export class TeamMemberAttemptRunner {
 		previousEntryIds: ReadonlySet<string>,
 		sourceTurnId: string,
 		purpose?: "terminal-partial",
+		terminalStopReason?: "aborted" | "error",
 	): Promise<string | undefined> {
 		try {
 			return await this.publishPartialAttempt(
@@ -605,6 +617,7 @@ export class TeamMemberAttemptRunner {
 				previousEntryIds,
 				sourceTurnId,
 				purpose,
+				terminalStopReason,
 			);
 		} catch (error) {
 			log.error("team partial publication failed", {
@@ -632,6 +645,7 @@ export class TeamMemberAttemptRunner {
 		readonly runtimeSessionId: string;
 		readonly sourceTurnId: string;
 		readonly previousEntryIds: ReadonlySet<string>;
+		readonly terminalStopReason?: "aborted" | "error";
 	}): Promise<void> {
 		try {
 			const history = this.options.runtime().getFullHistory(input.runtimeSessionId);
@@ -646,6 +660,7 @@ export class TeamMemberAttemptRunner {
 				sourceTurnId: input.sourceTurnId,
 				sourceMessageEntryId: result.entryId,
 				assistant,
+				...(input.terminalStopReason ? { terminalStopReason: input.terminalStopReason } : {}),
 			});
 		} catch (error) {
 			log.error("team terminal partial publication failed", {

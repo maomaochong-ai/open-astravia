@@ -46,6 +46,20 @@ describe("memoizeTeamDisplayProjection", () => {
 		expect(project).toHaveBeenCalledTimes(2);
 	});
 
+	it("keeps several recent sessions cached while switching between them", async () => {
+		const project = vi.fn(async (_session) => display());
+		const projectOnce = memoizeTeamDisplayProjection(project, { now: () => 0 });
+		const first = session("first", 1);
+		const second = session("second", 1);
+
+		const firstProjection = await projectOnce(first);
+		await projectOnce(second);
+		await projectOnce(first);
+
+		expect(project).toHaveBeenCalledTimes(2);
+		expect(await projectOnce(first)).toBe(firstProjection);
+	});
+
 	it("does not cache a failed projection", async () => {
 		const project = vi
 			.fn<TeamDisplayProjection>()

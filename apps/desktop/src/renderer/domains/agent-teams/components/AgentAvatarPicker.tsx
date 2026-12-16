@@ -63,7 +63,7 @@ export function AgentAvatarPicker({ value, onChange }: AgentAvatarPickerProps): 
 					title={t("profile.avatarUploadHint")}
 					disabled={uploading}
 					onClick={() => void upload()}
-					className="flex aspect-square items-center justify-center rounded-full border border-dashed border-border/60 text-muted-foreground outline-none transition-colors hover:border-primary/60 hover:text-foreground disabled:opacity-50"
+					className="flex aspect-square items-center justify-center rounded-full border border-dashed border-border/60 text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground disabled:opacity-50"
 				>
 					<span
 						className={
@@ -95,8 +95,8 @@ function AvatarOption({ avatar, label, selected, onSelect }: AvatarOptionProps):
 			aria-pressed={selected}
 			onClick={onSelect}
 			className={[
-				"group relative flex aspect-square items-center justify-center rounded-full outline-none ring-2 transition-all duration-200",
-				selected ? "ring-primary" : "ring-border/40 hover:ring-border",
+				"group relative flex aspect-square items-center justify-center rounded-full outline-none ring-1 transition-colors duration-200",
+				selected ? "ring-primary" : "ring-border/40 hover:bg-accent/50",
 			].join(" ")}
 		>
 			<img

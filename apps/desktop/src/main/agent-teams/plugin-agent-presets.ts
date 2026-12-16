@@ -10,10 +10,15 @@ import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
  * 刻意不 import SDK 的实现：那个 barrel 会把 React 一起拽进主进程包。规则只有「整串
  * 恰好是 %key% 才查表，否则原样返回」这一条，抄十行比拖一个 UI 依赖划算。
  */
-function resolvePluginText(raw: string, locales: Record<string, Record<string, string>>, locale: string): string {
+function resolvePluginText(
+	raw: string,
+	locales: Record<string, Record<string, string>>,
+	locale: string,
+	defaultLocale: string,
+): string {
 	const key = pluginTextKey(raw);
 	if (key === undefined) return raw;
-	return locales[locale]?.[key] ?? key;
+	return locales[locale]?.[key] ?? locales[defaultLocale]?.[key] ?? key;
 }
 
 /** 整串恰好是 `%key%` 时取出 key；字面量返回 undefined。 */
@@ -93,7 +98,7 @@ export interface PluginAgentPreset {
 	/** 插件内的专家 id，用于推导稳定的全局 id。 */
 	readonly agentId: string;
 	readonly blueprint: AgentBlueprint;
-	/** 铺档案时用的字面名称（已按插件默认语言解析）；界面另按 {@link profileTextKeys} 跟随语言。 */
+	/** 铺档案时用的字面名称（已按界面语言解析，缺译退回插件默认语言）；模型读的就是它。 */
 	readonly profileName: string;
 	readonly profileDescription: string;
 	readonly profileTextKeys: PluginPresetTextKeys;
@@ -115,6 +120,11 @@ export interface PluginAgentPresetLogger {
 
 export interface BuildPluginAgentPresetsInput {
 	readonly plugins: readonly InstalledPlugin[];
+	/**
+	 * 字面名称与描述按哪种语言落盘。团队名册、会话名都读档案里的字面量，模型看到的也是它，
+	 * 所以要跟界面语言一致；缺省用插件自己的默认语言。
+	 */
+	readonly locale?: string;
 	readonly logger: PluginAgentPresetLogger;
 	/** 覆盖磁盘读取，仅测试用。 */
 	readonly readResource?: (plugin: InstalledPlugin, relativePath: string) => string | undefined;
@@ -212,6 +222,7 @@ function buildAgentPreset(
 	}
 
 	const defaultLocale = plugin.defaultLocale ?? "zh";
+	const locale = input.locale ?? defaultLocale;
 	const rawName = declared.name;
 	const rawDescription = declared.description ?? "";
 	const avatarUrl = declared.avatar ? readAvatarDataUrl(plugin, declared.avatar, input) : undefined;
@@ -239,8 +250,10 @@ function buildAgentPreset(
 		pluginId: plugin.id,
 		agentId: declared.id,
 		blueprint,
-		profileName: resolvePluginText(rawName, plugin.locales ?? {}, defaultLocale),
-		profileDescription: rawDescription ? resolvePluginText(rawDescription, plugin.locales ?? {}, defaultLocale) : "",
+		profileName: resolvePluginText(rawName, plugin.locales ?? {}, locale, defaultLocale),
+		profileDescription: rawDescription
+			? resolvePluginText(rawDescription, plugin.locales ?? {}, locale, defaultLocale)
+			: "",
 		profileTextKeys: presetTextKeys(rawName, rawDescription),
 		mentionHandle: declared.mentionHandle ?? declared.id,
 		legacyBlueprintIds: declared.legacyIds ?? [],
@@ -301,6 +314,7 @@ function buildTeamPreset(
 ): PluginTeamPreset {
 	const workflow = declared.workflowPath ? readTextResource(plugin, declared.workflowPath, input) : declared.workflow;
 	const defaultLocale = plugin.defaultLocale ?? "zh";
+	const locale = input.locale ?? defaultLocale;
 	const members: PluginTeamPresetMember[] = [];
 	const slotKeys = new Set<string>();
 
@@ -339,9 +353,9 @@ function buildTeamPreset(
 	return {
 		pluginId: plugin.id,
 		teamId: declared.id,
-		name: resolvePluginText(declared.name, plugin.locales ?? {}, defaultLocale),
+		name: resolvePluginText(declared.name, plugin.locales ?? {}, locale, defaultLocale),
 		description: declared.description
-			? resolvePluginText(declared.description, plugin.locales ?? {}, defaultLocale)
+			? resolvePluginText(declared.description, plugin.locales ?? {}, locale, defaultLocale)
 			: "",
 		textKeys: presetTextKeys(declared.name, declared.description),
 		members,

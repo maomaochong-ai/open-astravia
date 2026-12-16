@@ -27,30 +27,34 @@ export function memoizeTeamDisplayProjection(
 ): TeamDisplayProjection {
 	const reuseMs = options.reuseMs ?? DISPLAY_PROJECTION_REUSE_MS;
 	const now = options.now ?? Date.now;
-	let last:
-		| {
-				readonly sessionId: string;
-				readonly revision: number;
-				readonly projectedAt: number;
-				readonly value: Promise<DesktopTeamConversationDisplay>;
-		  }
-		| undefined;
+	// 来回切换几个团队会话时，每个会话的投影都可能在 3 秒内被再次用到；只留最近一份会让
+	// 交替切换每次重算。按 sessionId + revision 保留少量条目，仍受同一复用窗口约束。
+	const entries = new Map<
+		string,
+		{
+			readonly projectedAt: number;
+			readonly value: Promise<DesktopTeamConversationDisplay>;
+		}
+	>();
+	const MAX_ENTRIES = 8;
 	return (session) => {
 		const projectedAt = now();
-		if (
-			last &&
-			last.sessionId === session.id &&
-			last.revision === session.revision &&
-			projectedAt - last.projectedAt <= reuseMs
-		) {
-			return last.value;
+		const key = `${session.id}\u0000${session.revision}`;
+		const existing = entries.get(key);
+		if (existing && projectedAt - existing.projectedAt <= reuseMs) {
+			return existing.value;
 		}
 		const value = (async () => await project(session))();
-		const entry = { sessionId: session.id, revision: session.revision, projectedAt, value };
-		last = entry;
+		const entry = { projectedAt, value };
+		entries.set(key, entry);
+		while (entries.size > MAX_ENTRIES) {
+			const oldest = entries.keys().next();
+			if (oldest.done) break;
+			entries.delete(oldest.value);
+		}
 		// 失败不能留在缓存里：否则这份文档后续每次投影都会拿到同一个 rejection。
 		void value.catch(() => {
-			if (last === entry) last = undefined;
+			if (entries.get(key) === entry) entries.delete(key);
 		});
 		return value;
 	};

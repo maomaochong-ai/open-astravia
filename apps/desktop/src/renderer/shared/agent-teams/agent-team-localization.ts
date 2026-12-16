@@ -8,9 +8,9 @@ type LocalizableResource = Pick<AgentProfile | TeamDefinition, "name" | "descrip
 /**
  * 按当前界面语言解析插件提供的名称与描述。
  *
- * 档案里的 `name`/`description` 只存插件默认语言的字面量，模型看到的也是它；界面按 `source`
- * 上的语言包 key 现场查表。查不到（插件没加载、语言包缺这条）就沿用字面量——那正是默认语言的
- * 译文，比露出 key 强。没有可换的内容时原样返回同一个对象，下游的 memo 不会因此失效。
+ * 档案里的 `name`/`description` 是主进程按界面语言落盘的字面量，模型看到的也是它；切语言后主进程
+ * 会重铺，在那之前界面按 `source` 上的语言包 key 现场查表，不必等。查不到（插件没加载、语言包缺这条）
+ * 就沿用字面量，比露出 key 强。没有可换的内容时原样返回同一个对象，下游的 memo 不会因此失效。
  */
 export function localizeAgentTeamResource<T extends LocalizableResource>(
 	resource: T,
@@ -43,7 +43,7 @@ export function localizeAgentTeamDocument(
 /**
  * 界面展示用的文档：切换语言、插件语言包到位时自动重算。
  *
- * 只用于渲染。不要把结果写回会发往主进程的数据里——主进程侧的名字是默认语言的字面量。
+ * 只用于渲染。不要把结果写回会发往主进程的数据里：主进程侧的字面量由它自己按语言重铺。
  */
 export function useLocalizedAgentTeamDocument(document: AgentTeamDocument | undefined): AgentTeamDocument | undefined {
 	const locale = useAtomValue(languageAtom);

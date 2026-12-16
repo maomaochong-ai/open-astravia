@@ -86,10 +86,17 @@ export class TeamSessionDisplayService {
 			session,
 			publications: collaboration?.publications,
 			workItems: collaboration?.workItems,
-			readHistory: async (runtimeSessionId, sessionPath) =>
-				runtime.getSessionPath(runtimeSessionId) === sessionPath
-					? runtime.getFullHistory(runtimeSessionId)
-					: readTeamConversationHistory(runtimeSessionId, sessionPath),
+			readHistory: async (runtimeSessionId, sessionPath) => {
+				if (runtime.getSessionPath(runtimeSessionId) === sessionPath) {
+					return runtime.getFullHistory(runtimeSessionId);
+				}
+				// 切换团队会话时成员历史可能很大：复用运行时的历史投影缓存/工作线程解析，
+				// 避免每次切换都在主进程重新读盘并解析每个成员会话。
+				if (typeof runtime.readSessionHistoryFromFileAsync === "function") {
+					return (await runtime.readSessionHistoryFromFileAsync(sessionPath)).history;
+				}
+				return readTeamConversationHistory(runtimeSessionId, sessionPath);
+			},
 			...(orderedMemberStates.length > 0
 				? {
 						runtimeStates: orderedMemberStates.map(({ memberId, runtimeSessionId, state }) => ({
