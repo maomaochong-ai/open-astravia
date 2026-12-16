@@ -44,11 +44,11 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<GeneralQueryInput>[] = [
-	{ description: "读取通用设置", input: { operation: "get" } },
+	{ description: "Read general settings", input: { operation: "get" } },
 ];
 const manageExamples: PluginAppActionExample<GeneralManageInput>[] = [
-	{ description: "默认沙盒执行", input: { operation: "set-execution-mode", mode: "sandbox" } },
-	{ description: "关闭系统通知", input: { operation: "set-notifications", enabled: false } },
+	{ description: "Run in the sandbox by default", input: { operation: "set-execution-mode", mode: "sandbox" } },
+	{ description: "Turn off system notifications", input: { operation: "set-notifications", enabled: false } },
 ];
 
 export function registerGeneralActions(ctx: PluginContext): void {
@@ -56,10 +56,10 @@ export function registerGeneralActions(ctx: PluginContext): void {
 	register<GeneralQueryInput>({
 		id: "general.query",
 		publicId: "general.query",
-		title: "查询通用设置",
-		summary: "读取工作区、通知与默认执行模式（设置 → 通用）。",
+		title: "%action.general.query.title%",
+		summary: "%action.general.query.summary%",
 		description:
-			'对象参数；operation 为 "help" 或 "get"。get 返回工作区、通知、默认执行模式与 sandbox 能力。',
+			'Object argument; operation is "help" or "get". get returns the workspace, notifications, default execution mode, and sandbox capability.',
 		keywords: ["通用", "general", "通知", "沙盒", "workspace", "工作区", "执行模式", "设置"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -68,7 +68,7 @@ export function registerGeneralActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"general 对应设置 → 通用。外观查询 → appearance.query；语言/主题变更 → appearance.theme；Agent 实验开关 → agent.query / agent.manage；知识库加工 → knowledge.query get-processing / knowledge.manage set-processing；模型/MCP 用 models.* / mcp.*。",
+						"general covers Settings → General. Appearance queries → appearance.query; language/theme changes → appearance.theme; Agent experimental toggles → agent.query / agent.manage; knowledge base processing → knowledge.query get-processing / knowledge.manage set-processing; for models/MCP use models.* / mcp.*.",
 					actions: [
 						{ id: "general.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "general.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -81,22 +81,22 @@ export function registerGeneralActions(ctx: PluginContext): void {
 	register<GeneralManageInput>({
 		id: "general.manage",
 		publicId: "general.manage",
-		title: "修改通用设置",
-		summary: "修改通知、默认执行模式或工作区路径。",
+		title: "%action.general.manage.title%",
+		summary: "%action.general.manage.summary%",
 		description:
-			'对象参数；operation 为 "set-notifications"、"set-execution-mode" 或 "set-workspace"。',
+			'Object argument; operation is "set-notifications", "set-execution-mode", or "set-workspace".',
 		keywords: ["通用", "通知", "沙盒", "full-access", "workspace", "工作区", "执行模式"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "general.set-notifications",
 			presentations: [
-				{ id: "general.set-notifications", title: "修改通知设置确认", description: "确认通知开关。" },
+				{ id: "general.set-notifications", title: "Confirm notification setting change", description: "Confirm the notification toggle." },
 				{
 					id: "general.set-execution-mode",
-					title: "修改默认执行模式确认",
-					description: "确认执行模式变更。",
+					title: "Confirm default execution mode change",
+					description: "Confirm the execution mode change.",
 				},
-				{ id: "general.set-workspace", title: "修改工作区路径确认", description: "展示并可编辑工作区路径。" },
+				{ id: "general.set-workspace", title: "Confirm workspace path change", description: "Show the workspace path and allow editing it." },
 			],
 			presentationByOperation: {
 				"set-notifications": "general.set-notifications",

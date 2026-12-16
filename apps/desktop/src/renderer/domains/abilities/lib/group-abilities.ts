@@ -1,45 +1,81 @@
 /**
- * 列表分组：按分类聚合，另把随 App 分发的内置能力单独成组。
+ * 「公开」列表分组：按分类聚合，另把随 App 分发的内置能力单独成组。
  *
- * 顺序固定为「连接 → 各分类 → Astravia 内置 → 未分类」：市场安装的能力都带分类，
- * `~/.agents/skills` 等本地能力无分类落在最后，内置能力夹在两者之间。
+ * 顺序固定为「连接 → 各分类（多的在前）→ 其他 → Astravia 内置」：先列完市场与本地能力，
+ * 用户本来就有、不需要挑选的内置能力垫底。只有一项的分类并入「其他」，
+ * 否则列表会被一串只带一张卡片的标题切碎。
  */
 import {
 	ABILITY_CATEGORY_ASTRAVIA_BUILTIN,
 	ABILITY_CATEGORY_CONNECTORS,
-	ABILITY_CATEGORY_UNCATEGORIZED,
+	ABILITY_CATEGORY_OTHER,
+	ABILITY_GROUP_PERSONAL_SKILLS,
+	ABILITY_GROUP_PERSONAL_TOOLS,
+	ABILITY_GROUP_UNIVERSAL_SKILLS,
 	type AbilityGroup,
 	type AbilityItem,
 } from "../types";
+import { isUniversalSkill } from "./ability-catalog-query";
+
+/** 少于这个数量的分类不单独成组。 */
+const MIN_CATEGORY_SIZE = 2;
 
 export function groupAbilities(items: AbilityItem[]): AbilityGroup[] {
-	const byCategory = new Map<string, AbilityItem[]>();
+	const categorySizes = new Map<string, number>();
 	// 不同来源可能只提供部分语言：逐语言补齐，冲突时保留先到的非空译名。
 	const i18nByCategory = new Map<string, Record<string, string>>();
 	for (const item of items) {
-		const key = item.isBuiltin ? ABILITY_CATEGORY_ASTRAVIA_BUILTIN : item.category || ABILITY_CATEGORY_UNCATEGORIZED;
-		const bucket = byCategory.get(key);
-		if (bucket) bucket.push(item);
-		else byCategory.set(key, [item]);
+		if (item.isBuiltin || !item.category) continue;
+		categorySizes.set(item.category, (categorySizes.get(item.category) ?? 0) + 1);
 		if (item.categoryI18n) {
 			const labels = Object.fromEntries(Object.entries(item.categoryI18n).filter(([, label]) => label.trim()));
-			i18nByCategory.set(key, { ...labels, ...i18nByCategory.get(key) });
+			i18nByCategory.set(item.category, { ...labels, ...i18nByCategory.get(item.category) });
 		}
 	}
-	// 三个合成分组固定位置，其余按规范名排序：分组顺序不随界面语言跳动
-	const connectors = byCategory.get(ABILITY_CATEGORY_CONNECTORS);
-	byCategory.delete(ABILITY_CATEGORY_CONNECTORS);
-	const builtin = byCategory.get(ABILITY_CATEGORY_ASTRAVIA_BUILTIN);
-	byCategory.delete(ABILITY_CATEGORY_ASTRAVIA_BUILTIN);
-	const uncategorized = byCategory.get(ABILITY_CATEGORY_UNCATEGORIZED);
-	byCategory.delete(ABILITY_CATEGORY_UNCATEGORIZED);
-	const sorted = Array.from(byCategory.entries())
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([category, list]) => ({ category, categoryI18n: i18nByCategory.get(category), items: list }));
+
+	const groupKey = (item: AbilityItem): string => {
+		if (item.isBuiltin) return ABILITY_CATEGORY_ASTRAVIA_BUILTIN;
+		if (item.category === ABILITY_CATEGORY_CONNECTORS) return ABILITY_CATEGORY_CONNECTORS;
+		return (categorySizes.get(item.category) ?? 0) >= MIN_CATEGORY_SIZE ? item.category : ABILITY_CATEGORY_OTHER;
+	};
+	const buckets = new Map<string, AbilityItem[]>();
+	for (const item of items) {
+		const key = groupKey(item);
+		const bucket = buckets.get(key);
+		if (bucket) bucket.push(item);
+		else buckets.set(key, [item]);
+	}
+
+	return Array.from(buckets, ([category, list]) => ({
+		category,
+		categoryI18n: i18nByCategory.get(category),
+		items: list,
+	})).sort(
+		// 数量相同时按规范名排序：分组顺序不随界面语言跳动。
+		(a, b) =>
+			groupRank(a.category) - groupRank(b.category) ||
+			b.items.length - a.items.length ||
+			a.category.localeCompare(b.category),
+	);
+}
+
+function groupRank(category: string): number {
+	if (category === ABILITY_CATEGORY_CONNECTORS) return 0;
+	if (category === ABILITY_CATEGORY_OTHER) return 2;
+	if (category === ABILITY_CATEGORY_ASTRAVIA_BUILTIN) return 3;
+	return 1;
+}
+
+/**
+ * 「个人」列表分组：个人能力没有市场分类，按来路划分——自己导入的技能、自己添加的 MCP 与插件，
+ * 以及各 Agent 共用目录里的通用技能。
+ */
+export function groupPersonalAbilities(items: AbilityItem[]): AbilityGroup[] {
+	const universal = items.filter(isUniversalSkill);
+	const own = items.filter((item) => !isUniversalSkill(item));
 	return [
-		...(connectors ? [{ category: ABILITY_CATEGORY_CONNECTORS, items: connectors }] : []),
-		...sorted,
-		...(builtin ? [{ category: ABILITY_CATEGORY_ASTRAVIA_BUILTIN, items: builtin }] : []),
-		...(uncategorized ? [{ category: ABILITY_CATEGORY_UNCATEGORIZED, items: uncategorized }] : []),
-	];
+		{ category: ABILITY_GROUP_PERSONAL_SKILLS, items: own.filter((item) => item.type === "skill") },
+		{ category: ABILITY_GROUP_PERSONAL_TOOLS, items: own.filter((item) => item.type !== "skill") },
+		{ category: ABILITY_GROUP_UNIVERSAL_SKILLS, items: universal },
+	].filter((group) => group.items.length > 0);
 }

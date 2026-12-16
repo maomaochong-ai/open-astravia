@@ -1,4 +1,8 @@
+// @vitest-environment jsdom
+
 import type { InstalledPlugin } from "@preload/api";
+import { languageAtom } from "@shared/store/atoms";
+import { getDefaultStore } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOfficialPluginsApi } from "./plugin-official-plugins.js";
 
@@ -83,5 +87,39 @@ describe("createOfficialPluginsApi", () => {
 		expect(pluginSystem.reload).toHaveBeenCalledWith("capability-session", "target");
 		expect(startDevWatch).toHaveBeenCalledWith("capability-session", "target", "C:/plugin-project");
 		expect(stopDevWatch).toHaveBeenCalledWith("capability-session", "target");
+	});
+
+	it("resolves %key% placeholders in name and description against the current UI language", async () => {
+		const plugin: InstalledPlugin = {
+			...createInstalledPlugin(),
+			name: "%plugin.name%",
+			description: "%plugin.description%",
+			defaultLocale: "zh",
+			locales: {
+				zh: { "plugin.name": "预设智能体", "plugin.description": "随宿主发布的通用人设" },
+				en: { "plugin.name": "Preset Agents", "plugin.description": "General-purpose personas" },
+			},
+		};
+		Object.defineProperty(globalThis, "window", {
+			configurable: true,
+			value: {
+				astravia: {
+					plugins: { internalCapabilities: { pluginSystem: { list: vi.fn().mockResolvedValue([plugin]) } } },
+				},
+			},
+		});
+		const store = getDefaultStore();
+		const previous = store.get(languageAtom);
+		store.set(languageAtom, "en");
+		try {
+			const api = createOfficialPluginsApi(vi.fn(), "capability-session");
+			await expect(api.list()).resolves.toEqual([
+				expect.objectContaining({ name: "Preset Agents", description: "General-purpose personas" }),
+			]);
+			store.set(languageAtom, "zh");
+			await expect(api.get("target")).resolves.toMatchObject({ name: "预设智能体" });
+		} finally {
+			store.set(languageAtom, previous);
+		}
 	});
 });

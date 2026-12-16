@@ -85,6 +85,52 @@ describe("PluginCapabilityAdapter community plugins", () => {
 		expect(access.invocations).toEqual([]);
 	});
 
+	it("lets a plugin with models.gateway front providers only under its own id", async () => {
+		const access = new RecordingAccessFactory();
+		const adapter = new PluginCapabilityAdapter(access, {
+			isOfficialPlugin: () => false,
+			resolvePermissions: () => ["models.gateway"],
+		});
+		const sessionId = adapter.openSession("community");
+		const gateway = { service: "proxy", path: "/route/{baseUrl}", contextManagement: "external" };
+
+		expect(access.sessions[0]?.grants.map((grant) => grant.capabilityId)).toEqual([
+			DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS.id,
+			DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.id,
+		]);
+		await expect(adapter.listGatewayProviders(sessionId)).resolves.toEqual([
+			{ id: "deepseek", displayName: "DeepSeek", models: [] },
+		]);
+		await expect(adapter.setProviderGateway(sessionId, "deepseek", gateway)).resolves.toBe(true);
+		await expect(
+			adapter.setProviderGateway(sessionId, "deepseek", { service: "proxy", path: "https://elsewhere.test/" }),
+		).rejects.toThrow();
+		expect(access.invocations).toEqual([
+			{ capabilityId: DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS.id, input: { owner: "community" } },
+			{
+				capabilityId: DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY.id,
+				input: { owner: "community", providerId: "deepseek", gateway },
+			},
+		]);
+	});
+
+	it("denies provider gateways without models.gateway", async () => {
+		const access = new RecordingAccessFactory();
+		const adapter = new PluginCapabilityAdapter(access, {
+			isOfficialPlugin: () => false,
+			resolvePermissions: () => ["models.manage"],
+		});
+		const sessionId = adapter.openSession("community");
+
+		await expect(adapter.listGatewayProviders(sessionId)).rejects.toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
+		);
+		await expect(adapter.setProviderGateway(sessionId, "deepseek", null)).rejects.toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED }),
+		);
+		expect(access.invocations).toEqual([]);
+	});
+
 	it("denies owned model provider mutation without models.manage", async () => {
 		const access = new RecordingAccessFactory();
 		const adapter = new PluginCapabilityAdapter(access, {

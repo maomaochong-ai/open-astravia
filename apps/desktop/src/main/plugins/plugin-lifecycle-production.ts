@@ -1,5 +1,6 @@
 import { logAbilityInstallFailed, logAbilityInstallStarted } from "../abilities/ability-lifecycle-log.js";
 import { recordAppMonitorEvent } from "../app-monitor/app-monitor-service.js";
+import { getProviderGatewayService } from "../models/provider-gateway-host.js";
 import { stopAllSpawnsForPlugin } from "./command-spawner.js";
 import { destroyOffscreenSessionsForPlugin } from "./offscreen-capture-service.js";
 import type { PluginActionService } from "./plugin-action-service.js";
@@ -55,6 +56,7 @@ const dependencies: PluginLifecycleDependencies = {
 	stopCliProviders: (id) => pluginCliProviderService.disablePlugin(id),
 	stopServices: (id) => pluginServiceProviderService.disablePlugin(id),
 	destroyOffscreenSessions: destroyOffscreenSessionsForPlugin,
+	removeProviderGateways: (id) => getProviderGatewayService().removePlugin(id),
 	hardRevokeAgentHandlers: (id, reason, kinds) => {
 		pluginAgentContributionService.hardRevokeHandlers(id, reason, kinds);
 	},

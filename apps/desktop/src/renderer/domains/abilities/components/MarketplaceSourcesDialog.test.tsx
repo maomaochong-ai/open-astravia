@@ -11,6 +11,15 @@ vi.mock("react-i18next", () => ({
 
 import { MarketplaceSourcesDialog } from "./MarketplaceSourcesDialog";
 
+vi.stubGlobal(
+	"ResizeObserver",
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+);
+
 function source(overrides: Partial<MarketplaceSource>): MarketplaceSource {
 	return {
 		id: "custom-1",
@@ -150,6 +159,18 @@ describe("MarketplaceSourcesDialog", () => {
 		await user.click(screen.getByText("abilities:sources.form.submitEdit"));
 
 		await waitFor(() => expect(onUpdate).toHaveBeenCalledWith("custom-1", { name: "my-abilities", ref: "release" }));
+	});
+
+	it("取消添加会回到来源说明，列表一直可见", async () => {
+		const user = userEvent.setup();
+		renderDialog([source({})]);
+
+		await user.click(screen.getByText("abilities:sources.actions.add"));
+		expect(screen.getByRole("heading", { name: "abilities:sources.form.addTitle" })).toBeTruthy();
+		expect(screen.getByText("my-abilities")).toBeTruthy();
+
+		await user.click(screen.getByText("common:actions.cancel"));
+		expect(screen.getByRole("heading", { name: "abilities:sources.dialog.title" })).toBeTruthy();
 	});
 
 	it("操作失败时展示错误并保持对话框打开", async () => {

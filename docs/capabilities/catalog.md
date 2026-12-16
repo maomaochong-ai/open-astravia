@@ -110,6 +110,8 @@
 | `cap.domain.astravia.model.provider.remove` | domain | command | 1 |
 | `cap.domain.astravia.model.owned-providers.replace` | domain | command | 1 |
 | `cap.domain.astravia.model.owned-providers.list` | domain | query | 1 |
+| `cap.domain.astravia.model.gateway-providers.list` | domain | query | 1 |
+| `cap.domain.astravia.model.provider-gateway.set` | domain | command | 1 |
 | `cap.domain.astravia.navigation.open-hosted-route` | domain | command | 1 |
 | `cap.domain.astravia.project.list` | domain | query | 1 |
 | `cap.domain.astravia.project.create` | domain | command | 1 |

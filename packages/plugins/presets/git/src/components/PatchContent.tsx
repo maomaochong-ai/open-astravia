@@ -75,9 +75,16 @@ export function PatchContent<A = undefined>({
 			diffStyle,
 			overflow: "wrap" as const,
 			disableFileHeader: true,
-			...(commentable ? { enableGutterUtility: true } : {}),
+			...(commentable
+				? {
+						enableGutterUtility: true,
+						enableLineSelection: true,
+						lineHoverHighlight: "number" as const,
+						onGutterUtilityClick: (range: SelectedLineRange) => onCommentRange?.(range),
+					}
+				: {}),
 		}),
-		[mode, diffStyle, commentable],
+		[mode, diffStyle, commentable, onCommentRange],
 	);
 
 	// diff 区用 --background、文件列用 --muted：两块区域靠表面色分层，而不是靠一条竖线。
@@ -100,7 +107,6 @@ export function PatchContent<A = undefined>({
 			disableWorkerPool
 			{...(annotations !== undefined ? { lineAnnotations: annotations } : {})}
 			{...(renderAnnotation !== undefined ? { renderAnnotation } : {})}
-			{...(onCommentRange !== undefined ? { onLineNumberClick: (range: SelectedLineRange) => onCommentRange(range) } : {})}
 		/>
 	);
 	return (

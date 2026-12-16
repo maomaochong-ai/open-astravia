@@ -26,7 +26,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigation }));
 // Isolate unrelated application stores, keeping real React/Jotai/i18next and ability hooks.
 vi.mock("@shared/store/atoms", async () => {
 	const { atom } = await import("jotai");
-	return { authTokenAtom: atom(null), languageAtom: atom("en"), pluginI18nByIdAtom: atom({}) };
+	return { authSignedInAtom: atom(false), languageAtom: atom("en"), pluginI18nByIdAtom: atom({}) };
 });
 
 it("keeps an installed plugin package icon visible while the marketplace is offline", async () => {
@@ -209,14 +209,16 @@ it("follows the application language broadcast for cached GitHub names, descript
 	const itemId = "github:official:mcp:xiaohongshu-mcp";
 	expect(result.current.findById(itemId)).toMatchObject({ title: "Xiaohongshu MCP", description: "Search social content" });
 	const categoryIds = result.current.groups.map((group) => group.category);
-	render(<AbilitiesPageView model={result.current} categorized={true} />);
-	expect(screen.getByRole("heading", { name: "Social" })).toBeTruthy();
+	render(<AbilitiesPageView model={result.current} />);
+	// 单独一项的分类并入「其他」，公开分区只剩一个分组时不再显示分组标题。
+	expect(categoryIds).toEqual(["__other__"]);
+	expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+	expect(screen.getByRole("heading", { level: 3, name: "Xiaohongshu MCP" })).toBeTruthy();
 	act(() => result.current.setSearchQuery("小红书"));
 	expect(result.current.items).toHaveLength(0);
 
 	act(() => languageChanged({ preference: "zh", language: "zh" }));
 	await waitFor(() => expect(result.current.items).toMatchObject([{ id: itemId, title: "小红书 MCP", description: "搜索小红书内容" }]));
-	expect(screen.getByRole("heading", { name: "社交" })).toBeTruthy();
 	expect(result.current.findById(itemId)?.category).toBe("Social");
 	let item = result.current.findById(itemId);
 	expect(resolveAbilityDetailContent(item?.detail ?? item?.market?.detail, i18n.language)).toMatchObject({
@@ -226,7 +228,6 @@ it("follows the application language broadcast for cached GitHub names, descript
 
 	act(() => languageChanged({ preference: "en", language: "en" }));
 	await waitFor(() => expect(result.current.items).toHaveLength(0));
-	expect(screen.getByRole("heading", { name: "Social" })).toBeTruthy();
 	act(() => result.current.setSearchQuery("social content"));
 	expect(result.current.items).toMatchObject([{ id: itemId, title: "Xiaohongshu MCP", description: "Search social content" }]);
 	item = result.current.findById(itemId);
@@ -374,8 +375,8 @@ it("filters the list by type through the filter popover and clears it from the e
 
 	const view = render(<AbilitiesPageView model={result.current} />);
 	await user.click(screen.getByRole("button", { name: "Filter" }));
-	expect(screen.getByRole("checkbox", { name: /Plugin/ }).hasAttribute("disabled")).toBe(true);
-	await user.click(screen.getByRole("checkbox", { name: /MCP/ }));
+	expect(screen.getByRole("menuitemcheckbox", { name: /Plugin/ }).hasAttribute("data-disabled")).toBe(true);
+	await user.click(screen.getByRole("menuitemcheckbox", { name: /MCP/ }));
 	await waitFor(() => expect(result.current.items.map((item) => item.title)).toEqual(["Mcp A"]));
 	// 类型计数不随类型筛选变化，勾掉之后仍知道其它类型有多少。
 	expect(result.current.typeCounts).toMatchObject({ skill: 2, mcp: 1 });

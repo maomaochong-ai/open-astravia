@@ -97,28 +97,28 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<WebhookQueryInput>[] = [
-	{ description: "列出 webhook", input: { operation: "list" } },
+	{ description: "List webhooks", input: { operation: "list" } },
 ];
 const manageExamples: PluginAppActionExample<WebhookManageInput>[] = [
 	{
-		description: "创建飞书 webhook",
+		description: "Create a Feishu webhook",
 		input: {
 			operation: "create",
 			kind: "feishu",
-			name: "通知机器人",
+			name: "Notification bot",
 			webhookUrl: "https://open.feishu.cn/open-apis/bot/v2/hook/xxx",
 		},
 	},
-	{ description: "发送测试", input: { operation: "test", id: "..." } },
+	{ description: "Send a test", input: { operation: "test", id: "..." } },
 ];
 
 const approvalPresentations = [
-	{ id: "webhook.create", title: "创建 Webhook 确认", description: "展示并可编辑 Webhook 配置。" },
-	{ id: "webhook.update", title: "更新 Webhook 确认", description: "加载当前配置并允许编辑后确认。" },
-	{ id: "webhook.set-enabled", title: "启用/停用 Webhook 确认", description: "展示 Webhook 启用状态变更。" },
-	{ id: "webhook.delete", title: "删除 Webhook 确认", description: "展示待删除 Webhook。" },
-	{ id: "webhook.test", title: "测试 Webhook 确认", description: "确认发送测试消息。" },
-	{ id: "webhook.send", title: "发送 Webhook 消息确认", description: "展示并可编辑消息内容。" },
+	{ id: "webhook.create", title: "Confirm Webhook creation", description: "Show the Webhook configuration and allow editing it." },
+	{ id: "webhook.update", title: "Confirm Webhook update", description: "Load the current configuration and allow editing it before confirming." },
+	{ id: "webhook.set-enabled", title: "Confirm enabling/disabling a Webhook", description: "Show the change to the Webhook's enabled state." },
+	{ id: "webhook.delete", title: "Confirm Webhook deletion", description: "Show the Webhook to delete." },
+	{ id: "webhook.test", title: "Confirm Webhook test", description: "Confirm sending a test message." },
+	{ id: "webhook.send", title: "Confirm sending a Webhook message", description: "Show the message content and allow editing it." },
 ];
 
 export function registerWebhookActions(ctx: PluginContext): void {
@@ -126,10 +126,10 @@ export function registerWebhookActions(ctx: PluginContext): void {
 	register<WebhookQueryInput>({
 		id: "webhook.query",
 		publicId: "webhook.query",
-		title: "查询消息推送",
-		summary: "列出 Webhook 端点与支持的 provider。",
+		title: "%action.webhook.query.title%",
+		summary: "%action.webhook.query.summary%",
 		description:
-			'对象参数；operation 为 "help"、"list" 或 "list-providers"。list 仅返回 urlMask。',
+			'Object argument; operation is "help", "list", or "list-providers". list returns only urlMask.',
 		keywords: ["webhook", "推送", "飞书", "钉钉", "通知", "机器人"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -137,7 +137,7 @@ export function registerWebhookActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "list 只返回脱敏 urlMask；完整 URL 仅在 create/update 时提交。",
+					guidance: "list returns only the redacted urlMask; the full URL is submitted only on create/update.",
 					actions: [
 						{ id: "webhook.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "webhook.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -152,10 +152,10 @@ export function registerWebhookActions(ctx: PluginContext): void {
 	register<WebhookManageInput>({
 		id: "webhook.manage",
 		publicId: "webhook.manage",
-		title: "管理消息推送",
-		summary: "创建、更新、启停、删除 Webhook，或发送测试/自定义消息。",
+		title: "%action.webhook.manage.title%",
+		summary: "%action.webhook.manage.summary%",
 		description:
-			'对象参数；operation 为 "create"、"update"、"set-enabled"、"delete"、"test" 或 "send"。',
+			'Object argument; operation is "create", "update", "set-enabled", "delete", "test", or "send".',
 		keywords: ["webhook", "推送", "飞书", "钉钉", "机器人", "发送"],
 		effect: "write",
 		approval: {

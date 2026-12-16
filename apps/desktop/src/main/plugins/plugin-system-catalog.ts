@@ -6,8 +6,13 @@ import {
 	parsePluginManifest,
 	validatePluginRelativePath,
 } from "@astravia-org/plugin-sdk/manifest";
-import type { InstalledPlugin, PluginLocales, PluginManifest } from "../../preload/api-types/plugins.js";
-import { readPluginLocales, resolvePluginIcon } from "./plugin-package.js";
+import type {
+	InstalledPlugin,
+	InstalledPluginTheme,
+	PluginLocales,
+	PluginManifest,
+} from "../../preload/api-types/plugins.js";
+import { projectPluginDecor, readPluginLocales, readPluginThemes, resolvePluginIcon } from "./plugin-package.js";
 import type { SystemPluginPreferenceStore } from "./plugin-registry-store.js";
 
 interface SystemPluginCatalogLogger {
@@ -44,7 +49,7 @@ export class SystemPluginCatalog {
 					const manifestFile = join(dir, "plugin.json");
 					if (!existsSync(manifestFile)) continue;
 					const manifest = parsePluginManifest(JSON.parse(readFileSync(manifestFile, "utf-8")));
-					if (!existsSync(join(dir, manifest.entry))) {
+					if (manifest.entry && !existsSync(join(dir, manifest.entry))) {
 						this.dependencies.logger.warn(`discover: 跳过 ${manifest.id}：staging 缺少入口 (${manifest.entry})`);
 						continue;
 					}
@@ -54,6 +59,7 @@ export class SystemPluginCatalog {
 							manifest,
 							preferences[manifest.id]?.enabled ?? true,
 							readPluginLocales(dir, this.dependencies.logger),
+							readPluginThemes(dir, manifest, this.dependencies.logger),
 							preferences[manifest.id]?.disabledCommands ?? [],
 						),
 					);
@@ -133,6 +139,7 @@ export class SystemPluginCatalog {
 		manifest: PluginManifest,
 		enabled: boolean,
 		locales: PluginLocales,
+		themes: InstalledPluginTheme[],
 		disabledCommands: string[],
 	): InstalledPlugin {
 		if (!isPluginApiCompatible(this.dependencies.hostApiVersion, manifest.pluginApiVersion)) {
@@ -147,8 +154,10 @@ export class SystemPluginCatalog {
 			version: manifest.version,
 			activeVersion: manifest.version,
 			pluginApiVersion: manifest.pluginApiVersion,
-			entryUrl: this.toResourceUrl(manifest.id, manifest.entry, manifest.version),
+			entryUrl: manifest.entry ? this.toResourceUrl(manifest.id, manifest.entry, manifest.version) : undefined,
 			moduleFederation: manifest.moduleFederation,
+			themes,
+			...projectPluginDecor(manifest, (path) => this.toResourceUrl(manifest.id, path, manifest.version)),
 			agent: manifest.agent,
 			cliProviders: manifest.providers?.cli ?? [],
 			serviceProviders: manifest.providers?.services ?? [],

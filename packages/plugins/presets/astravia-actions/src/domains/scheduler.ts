@@ -50,7 +50,7 @@ const minuteSchema = { type: "integer", minimum: 0, maximum: 59 } as const;
 const hourSchema = { type: "integer", minimum: 0, maximum: 23 } as const;
 const scheduleSchema = {
 	description:
-		"重复规则，按本机时区。once.at 为毫秒时间戳；weekly.weekdays 取 0-6（0 为周日）；monthly.days 取 1-31 或 \"last\"；interval 从 startAt（毫秒时间戳，通常取当前时间）起每 everyMinutes 分钟一次；custom.cron 为 5 段 cron。",
+		"Repeat rule, in the local time zone. once.at is a millisecond timestamp; weekly.weekdays takes 0-6 (0 is Sunday); monthly.days takes 1-31 or \"last\"; interval runs every everyMinutes minutes starting from startAt (a millisecond timestamp, usually the current time); custom.cron is a 5-field cron.",
 	oneOf: [
 		{
 			type: "object",
@@ -116,7 +116,7 @@ const scheduleSchema = {
 } as const;
 const runTargetSchema = {
 	description:
-		"运行会话策略。new-session：每次触发在 projectCwd 所属项目下新建会话；same-session：所有触发投进同一会话，sessionPath 为 null 时首次执行新建并一直复用。projectCwd 取 projects.query list 返回的项目路径；省略即落在默认「对话」里。",
+		"Run session strategy. new-session: each trigger creates a new session in the project that projectCwd belongs to; same-session: every trigger goes into the same session, and when sessionPath is null the first run creates it and it is reused from then on. projectCwd takes a project path returned by projects.query list; omit it to land in the default Conversations project.",
 	oneOf: [
 		{
 			type: "object",
@@ -137,14 +137,14 @@ const runTargetSchema = {
 	],
 } as const;
 const modelSchema = {
-	description: "省略即跟随默认模型。key 形如 provider/modelId；reasoning 为思考强度。",
+	description: "Omit to follow the default model. key has the form provider/modelId; reasoning is the thinking effort.",
 	type: "object",
 	properties: { key: nonBlankStringSchema, reasoning: nonBlankStringSchema },
 	required: ["key"],
 	additionalProperties: false,
 } as const;
 const notificationSchema = {
-	description: "webhook 通知。template 支持 {{name}} {{status}} {{startedAt}} {{duration}} {{reply}} {{error}}。",
+	description: "Webhook notification. template supports {{name}} {{status}} {{startedAt}} {{duration}} {{reply}} {{error}}.",
 	type: "object",
 	properties: {
 		webhookIds: { type: "array", minItems: 1, items: nonBlankStringSchema },
@@ -237,28 +237,28 @@ const executionSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<QueryInput>[] = [
-	{ description: "列出定时任务", input: { operation: "list" } },
+	{ description: "List scheduled tasks", input: { operation: "list" } },
 ];
 const taskExamples: PluginAppActionExample<TaskInput>[] = [
 	{
-		description: "每天 18:00 在「对话」里各开一个新会话写日报（省略 projectCwd 即对话）",
+		description: "Every day at 18:00, open a new session in Conversations to write a daily report (omitting projectCwd means Conversations)",
 		input: {
 			operation: "create",
 			data: {
-				name: "每日总结",
-				prompt: "总结今天的进展",
+				name: "Daily summary",
+				prompt: "Summarize today's progress",
 				schedule: { kind: "daily", hour: 18, minute: 0 },
 				runTarget: { mode: "new-session" },
 			},
 		},
 	},
 	{
-		description: "工作日 9:30 在某个项目里跑晨报，用指定模型与思考强度",
+		description: "Weekdays at 9:30, run a morning briefing in a project with a specific model and thinking effort",
 		input: {
 			operation: "create",
 			data: {
-				name: "晨间简报",
-				prompt: "查看 git 状态并列出今天该关注的三件事",
+				name: "Morning briefing",
+				prompt: "Check git status and list the three things to focus on today",
 				schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], hour: 9, minute: 30 },
 				runTarget: { mode: "new-session", projectCwd: "/Users/me/code/app" },
 				model: { key: "anthropic/claude-opus-5", reasoning: "high" },
@@ -266,49 +266,49 @@ const taskExamples: PluginAppActionExample<TaskInput>[] = [
 		},
 	},
 	{
-		description: "每隔 30 分钟在同一个新会话里接着检查构建（首次执行时建会话，之后复用）",
+		description: "Every 30 minutes, keep checking the build in the same new session (the session is created on the first run and reused afterwards)",
 		input: {
 			operation: "create",
 			data: {
-				name: "盯构建",
-				prompt: "检查 CI 最新一次构建，失败就说明原因",
+				name: "Watch the build",
+				prompt: "Check the latest CI build and explain the cause if it failed",
 				schedule: { kind: "interval", everyMinutes: 30, startAt: 1790064000000 },
 				runTarget: { mode: "same-session", projectCwd: "/Users/me/code/app", sessionPath: null },
 			},
 		},
 	},
 	{
-		description: "每月最后一天 17:00 复盘，并在失败时发 webhook 通知",
+		description: "Review on the last day of every month at 17:00, and send a webhook notification on failure",
 		input: {
 			operation: "create",
 			data: {
-				name: "月度复盘",
-				prompt: "汇总本月提交与遗留问题",
+				name: "Monthly review",
+				prompt: "Summarize this month's commits and open issues",
 				schedule: { kind: "monthly", days: ["last"], hour: 17, minute: 0 },
 				runTarget: { mode: "new-session" },
-				notification: { webhookIds: ["<webhook.query list 的 id>"], when: "failure", template: "{{name}} {{status}}\n\n{{error}}" },
+				notification: { webhookIds: ["<id from webhook.query list>"], when: "failure", template: "{{name}} {{status}}\n\n{{error}}" },
 			},
 		},
 	},
 	{
-		description: "明天 8:00 只执行一次",
+		description: "Run once only, tomorrow at 8:00",
 		input: {
 			operation: "create",
 			data: {
-				name: "提醒查看发布",
-				prompt: "检查昨晚的发布是否成功",
+				name: "Check the release",
+				prompt: "Check whether last night's release succeeded",
 				schedule: { kind: "once", at: 1790121600000 },
 				runTarget: { mode: "new-session" },
 			},
 		},
 	},
 	{
-		description: "只改重复时间，不动其他字段",
+		description: "Change only the repeat time and leave other fields alone",
 		input: { operation: "update", taskId: "...", data: { schedule: { kind: "daily", hour: 8, minute: 0 } } },
 	},
 ];
 const executionExamples: PluginAppActionExample<ExecutionInput>[] = [
-	{ description: "立即执行任务", input: { operation: "run-now", taskId: "..." } },
+	{ description: "Run a task now", input: { operation: "run-now", taskId: "..." } },
 ];
 
 export function registerSchedulerActions(ctx: PluginContext): void {
@@ -316,9 +316,9 @@ export function registerSchedulerActions(ctx: PluginContext): void {
 	register<QueryInput>({
 		id: "scheduler.query",
 		publicId: "scheduler.query",
-		title: "查询定时任务",
-		summary: "查看定时任务操作帮助、任务列表、任务详情或执行历史。",
-		description: '对象参数；operation 为 "help"、"list"、"get" 或 "history"。',
+		title: "%action.scheduler.query.title%",
+		summary: "%action.scheduler.query.summary%",
+		description: 'Object argument; operation is "help", "list", "get", or "history".',
 		keywords: ["定时", "定时任务", "计划任务", "自动化", "cron", "schedule", "list", "history"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -327,12 +327,12 @@ export function registerSchedulerActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance: [
-						"自动化 = 标题 name + 任务正文 prompt + 重复 schedule + 运行会话策略 runTarget，可选 model 与 notification。",
-						"runTarget：new-session 每次触发新开会话；same-session 一直在同一个会话里接着跑（sessionPath 为 null 表示首次执行时新建）。项目用 projects.query list 返回的路径；省略 projectCwd 即落在「对话」里。要绑已有会话，先 projects.query list-sessions 取会话路径（「对话」的 cwd 可从 list-runtime-projects 找到）。",
-						"schedule 按本机时区：once.at 与 interval.startAt 是毫秒时间戳（interval 一般取当前时间）；weekly.weekdays 0 为周日；monthly.days 可用 \"last\"；custom.cron 是 5 段 cron，能用前几种就别用 custom。",
-						"model 省略即每次跟随默认模型；需要指定时用 models.query list 里的 provider/modelId。notification.webhookIds 取 webhook.query list 的 id，template 可用 {{name}} {{status}} {{startedAt}} {{duration}} {{reply}} {{error}}。",
-						"自动化运行时无人值守：固定完全访问、不会向用户提问，prompt 要写成不需要追问就能完成的指令。技能写成正文开头的 @skill:名字。",
-						"更新任务时只提交用户要求变更的字段；model / notification 传 null 表示清除。系统会自动选择与 operation 对应的确认界面。",
+						"An automation = title name + task body prompt + repeat schedule + run session strategy runTarget, with optional model and notification.",
+						"runTarget: new-session opens a new session on every trigger; same-session keeps running in the same session (sessionPath null means it is created on the first run). For a project, use a path returned by projects.query list; omit projectCwd to land in Conversations. To bind an existing session, first get its path from projects.query list-sessions (the cwd of Conversations can be found through list-runtime-projects).",
+						"schedule uses the local time zone: once.at and interval.startAt are millisecond timestamps (interval usually takes the current time); in weekly.weekdays 0 is Sunday; monthly.days accepts \"last\"; custom.cron is a 5-field cron, and do not use custom when one of the other kinds works.",
+						"Omit model to follow the default model on every run; to pin one, use a provider/modelId from models.query list. notification.webhookIds takes ids from webhook.query list, and template can use {{name}} {{status}} {{startedAt}} {{duration}} {{reply}} {{error}}.",
+						"Automations run unattended: always full access and never asking the user questions, so write the prompt as an instruction that can be completed without follow-up questions. Reference a skill as @skill:name at the start of the body.",
+						"When updating a task, submit only the fields the user asked to change; pass null for model / notification to clear them. The system picks the confirmation UI that matches the operation.",
 					].join("\n"),
 					actions: [
 						{ id: "scheduler.query", inputSchema: querySchema, examples: queryExamples },
@@ -350,9 +350,9 @@ export function registerSchedulerActions(ctx: PluginContext): void {
 	register<TaskInput>({
 		id: "scheduler.task",
 		publicId: "scheduler.task",
-		title: "管理定时任务",
-		summary: "创建、更新、删除、启用或停用定时任务。",
-		description: '对象参数；operation 为 "create"、"update"、"delete"、"enable" 或 "disable"。',
+		title: "%action.scheduler.task.title%",
+		summary: "%action.scheduler.task.summary%",
+		description: 'Object argument; operation is "create", "update", "delete", "enable", or "disable".',
 		keywords: [
 			"定时",
 			"自动化",
@@ -375,10 +375,10 @@ export function registerSchedulerActions(ctx: PluginContext): void {
 		approval: {
 			defaultPresentation: "scheduler.create",
 			presentations: [
-				{ id: "scheduler.create", title: "创建定时任务确认", description: "展示待创建的定时任务详情。" },
-				{ id: "scheduler.update", title: "更新定时任务确认", description: "展示定时任务的变更内容。" },
-				{ id: "scheduler.delete", title: "删除定时任务确认", description: "展示待删除的定时任务信息。" },
-				{ id: "scheduler.toggle", title: "启用/停用定时任务确认", description: "展示定时任务的启用状态变更。" },
+				{ id: "scheduler.create", title: "Confirm scheduled task creation", description: "Show the details of the scheduled task to create." },
+				{ id: "scheduler.update", title: "Confirm scheduled task update", description: "Show the changes to the scheduled task." },
+				{ id: "scheduler.delete", title: "Confirm scheduled task deletion", description: "Show the scheduled task to delete." },
+				{ id: "scheduler.toggle", title: "Confirm enabling/disabling a scheduled task", description: "Show the change to the scheduled task's enabled state." },
 			],
 			presentationByOperation: {
 				create: "scheduler.create",
@@ -424,16 +424,16 @@ export function registerSchedulerActions(ctx: PluginContext): void {
 	register<ExecutionInput>({
 		id: "scheduler.execution",
 		publicId: "scheduler.execution",
-		title: "控制定时任务执行",
-		summary: "立即执行或中止定时任务。",
-		description: '对象参数；operation 为 "run-now" 或 "abort"。',
+		title: "%action.scheduler.execution.title%",
+		summary: "%action.scheduler.execution.summary%",
+		description: 'Object argument; operation is "run-now" or "abort".',
 		keywords: ["定时", "run-now", "abort", "立即执行", "中止"],
 		effect: "execute",
 		approval: {
 			defaultPresentation: "scheduler.run-now",
 			presentations: [
-				{ id: "scheduler.run-now", title: "立即执行定时任务确认", description: "展示待执行的定时任务信息。" },
-				{ id: "scheduler.abort", title: "中止定时任务确认", description: "展示运行中的定时任务信息。" },
+				{ id: "scheduler.run-now", title: "Confirm running a scheduled task now", description: "Show the scheduled task to run." },
+				{ id: "scheduler.abort", title: "Confirm aborting a scheduled task", description: "Show the running scheduled task." },
 			],
 			presentationByOperation: {
 				"run-now": "scheduler.run-now",

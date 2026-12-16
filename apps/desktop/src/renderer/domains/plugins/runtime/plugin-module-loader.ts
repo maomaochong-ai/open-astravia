@@ -1,4 +1,4 @@
-import type { PluginDefinition } from "@astravia-org/plugin-sdk";
+import { definePlugin, type PluginDefinition } from "@astravia-org/plugin-sdk";
 import {
 	createInstance,
 	type ModuleFederation,
@@ -12,6 +12,16 @@ let moduleFederationHost: ModuleFederation | undefined;
 const registeredRemotes = new Map<string, { entry: string }>();
 const remoteReloadTokens = new Map<string, string>();
 const pluginDevRuntimePromises = new Map<string, Promise<void>>();
+
+/** 带代码的插件：`entryUrl` 与 `moduleFederation` 由清单校验保证同时存在。 */
+export type PluginWithCode = InstalledPlugin & Required<Pick<InstalledPlugin, "entryUrl" | "moduleFederation">>;
+
+function hasCode(plugin: InstalledPlugin): plugin is PluginWithCode {
+	return plugin.entryUrl !== undefined && plugin.moduleFederation !== undefined;
+}
+
+/** 只带主题的插件没有代码可跑；主题由宿主直接从插件清单读取。 */
+const CODELESS_PLUGIN = definePlugin({ activate: () => undefined });
 
 interface PluginDevModuleGlobal {
 	__ASTRAVIA_PLUGIN_DEV_MODULES__?: Map<string, unknown>;
@@ -63,7 +73,7 @@ function getModuleFederationHost(): ModuleFederation {
 	return moduleFederationHost;
 }
 
-async function assertPluginEntryFetchable(plugin: InstalledPlugin): Promise<void> {
+async function assertPluginEntryFetchable(plugin: PluginWithCode): Promise<void> {
 	try {
 		const response = await fetch(plugin.entryUrl, { cache: "no-store" });
 		if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
@@ -86,11 +96,11 @@ async function assertPluginEntryFetchable(plugin: InstalledPlugin): Promise<void
  * system `git` plugin. The alias is not needed for lookup either, since modules
  * are requested as `remoteName/expose`.
  */
-export function createPluginFederationRemote(plugin: InstalledPlugin): { name: string; entry: string } {
+export function createPluginFederationRemote(plugin: PluginWithCode): { name: string; entry: string } {
 	return { name: plugin.moduleFederation.remoteName, entry: plugin.entryUrl };
 }
 
-async function loadPluginModule(plugin: InstalledPlugin): Promise<unknown> {
+async function loadPluginModule(plugin: PluginWithCode): Promise<unknown> {
 	const moduleFederation = plugin.moduleFederation;
 	await ensurePluginDevRuntime(plugin);
 	const host = getModuleFederationHost();
@@ -112,6 +122,7 @@ async function loadPluginModule(plugin: InstalledPlugin): Promise<unknown> {
 }
 
 export async function loadPluginDefinition(plugin: InstalledPlugin): Promise<PluginDefinition> {
+	if (!hasCode(plugin)) return CODELESS_PLUGIN;
 	await assertPluginEntryFetchable(plugin);
 	return normalizePluginModule(await loadPluginModule(plugin));
 }

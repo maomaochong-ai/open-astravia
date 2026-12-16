@@ -13,7 +13,7 @@ async function writePlugin(manifest: PluginManifest, includeEntry = true): Promi
 	const dir = join(pluginsDir, manifest.id);
 	await mkdir(dir, { recursive: true });
 	await writeFile(join(dir, "plugin.json"), JSON.stringify(manifest));
-	if (includeEntry) {
+	if (includeEntry && manifest.entry) {
 		await mkdir(join(dir, "dist"), { recursive: true });
 		await writeFile(join(dir, manifest.entry), "export {};");
 	}

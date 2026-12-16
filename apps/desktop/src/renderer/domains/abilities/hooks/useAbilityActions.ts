@@ -5,9 +5,7 @@
 import type { McpServerConfigData, OpenMarketplaceMcpRuntimeProgress, PluginPermission } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import { abilityToMarketMcpServer, downloadAbility, type MarketAbility } from "@shared/lib/api";
-import { authTokenAtom } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import type { McpSettingsModel } from "../../settings/components/useMcpSettingsModel";
 import { type InstallOutcome, installSelectedBundleMembers } from "../lib/install-bundle-members";
@@ -94,7 +92,6 @@ export function useAbilityActions({
 	refreshLocalInstallState?: () => Promise<void>;
 }): AbilityActions {
 	const refreshLocal = refreshLocalInstallState ?? (async () => refresh());
-	const token = useAtomValue(authTokenAtom);
 	const [operationById, setOperationById] = useState<ReadonlyMap<string, AbilityOperation>>(
 		() => new Map<string, AbilityOperation>(),
 	);
@@ -186,7 +183,7 @@ export function useAbilityActions({
 				setOperation?.("installing");
 				return "installed";
 			}
-			const buffer = await downloadAbility(item.type, item.slug, token);
+			const buffer = await downloadAbility(item.type, item.slug);
 			await window.astravia.skills.installFromMarket(item.slug, buffer, item.type, {
 				alias: item.title,
 				marketDescription: item.description,
@@ -195,7 +192,7 @@ export function useAbilityActions({
 			});
 			return "installed";
 		},
-		[token],
+		[],
 	);
 
 	const finishPluginInstall = useCallback(async (item: PluginAbility): Promise<void> => {
@@ -259,7 +256,7 @@ export function useAbilityActions({
 				await finishPluginInstall(item);
 				return "installed";
 			}
-			const buffer = await downloadAbility("plugin", item.slug, token);
+			const buffer = await downloadAbility("plugin", item.slug);
 			await window.astravia.plugins.installFromArchive(buffer, {
 				source: "remote",
 				expectedSha256: item.sha256,
@@ -267,7 +264,7 @@ export function useAbilityActions({
 			await finishPluginInstall(item);
 			return "installed";
 		},
-		[finishPluginInstall, token],
+		[finishPluginInstall],
 	);
 
 	const installMcp = useCallback(

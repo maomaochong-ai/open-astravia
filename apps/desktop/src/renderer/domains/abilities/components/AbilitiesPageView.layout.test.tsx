@@ -50,7 +50,7 @@ function makeModel(overrides: Partial<AbilitiesModel> = {}): AbilitiesModel {
 		setFilter: vi.fn(),
 		typeCounts: {},
 		items,
-		groups: [],
+		groups: [{ category: "General", items }],
 		bannerIcons: [{ id: "alpha", type: "skill", title: "Alpha 能力", description: "简介", icon: "" }],
 		loading: false,
 		refreshing: false,

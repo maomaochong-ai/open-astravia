@@ -36,6 +36,7 @@ import {
 	installedPluginResourceUrl,
 	projectPluginVersion,
 	readPluginLocales,
+	readPluginThemes,
 	validatePluginPackageResources,
 } from "./plugin-package.js";
 import { effectivePluginPermissions, grantDeclaredPluginCommands } from "./plugin-permission-policy.js";
@@ -238,6 +239,7 @@ export async function installPluginFromArchive(
 			options,
 			previous,
 			locales: readPluginLocales(sourceDir, pluginLog),
+			themes: readPluginThemes(sourceDir, manifest, pluginLog),
 			hostApiVersion: PLUGIN_API_VERSION,
 			rootPath: computePluginRootPath(manifest.id, options?.source ?? "archive", manifest.version),
 			reloadToken: Date.now().toString(),
@@ -473,6 +475,7 @@ export function reloadPlugin(id: string): InstalledPlugin {
 		projectPluginVersion({
 			manifest,
 			locales: readPluginLocales(versionDir, pluginLog),
+			themes: readPluginThemes(versionDir, manifest, pluginLog),
 			toResourceUrl: (path) => installedPluginResourceUrl(plugin.id, plugin.activeVersion, path, reloadToken),
 		}),
 	);

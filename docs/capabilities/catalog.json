@@ -8840,6 +8840,10 @@
                   "authHeader": {
                     "type": "boolean"
                   },
+                  "contextManagement": {
+                    "const": "external",
+                    "type": "string"
+                  },
                   "useProxy": {
                     "type": "boolean"
                   },
@@ -8873,6 +8877,9 @@
                           "type": "string"
                         },
                         "api": {
+                          "type": "string"
+                        },
+                        "baseUrl": {
                           "type": "string"
                         },
                         "reasoning": {
@@ -8976,6 +8983,10 @@
           "authHeader": {
             "type": "boolean"
           },
+          "contextManagement": {
+            "const": "external",
+            "type": "string"
+          },
           "useProxy": {
             "type": "boolean"
           },
@@ -9009,6 +9020,9 @@
                   "type": "string"
                 },
                 "api": {
+                  "type": "string"
+                },
+                "baseUrl": {
                   "type": "string"
                 },
                 "reasoning": {
@@ -9195,6 +9209,10 @@
               "authHeader": {
                 "type": "boolean"
               },
+              "contextManagement": {
+                "const": "external",
+                "type": "string"
+              },
               "useProxy": {
                 "type": "boolean"
               },
@@ -9223,6 +9241,9 @@
                       "type": "string"
                     },
                     "api": {
+                      "type": "string"
+                    },
+                    "baseUrl": {
                       "type": "string"
                     },
                     "reasoning": {
@@ -9288,6 +9309,10 @@
           "authHeader": {
             "type": "boolean"
           },
+          "contextManagement": {
+            "const": "external",
+            "type": "string"
+          },
           "useProxy": {
             "type": "boolean"
           },
@@ -9321,6 +9346,9 @@
                   "type": "string"
                 },
                 "api": {
+                  "type": "string"
+                },
+                "baseUrl": {
                   "type": "string"
                 },
                 "reasoning": {
@@ -9434,6 +9462,10 @@
                   "authHeader": {
                     "type": "boolean"
                   },
+                  "contextManagement": {
+                    "const": "external",
+                    "type": "string"
+                  },
                   "useProxy": {
                     "type": "boolean"
                   },
@@ -9462,6 +9494,9 @@
                           "type": "string"
                         },
                         "api": {
+                          "type": "string"
+                        },
+                        "baseUrl": {
                           "type": "string"
                         },
                         "reasoning": {
@@ -9559,6 +9594,10 @@
                   "authHeader": {
                     "type": "boolean"
                   },
+                  "contextManagement": {
+                    "const": "external",
+                    "type": "string"
+                  },
                   "useProxy": {
                     "type": "boolean"
                   },
@@ -9592,6 +9631,9 @@
                           "type": "string"
                         },
                         "api": {
+                          "type": "string"
+                        },
+                        "baseUrl": {
                           "type": "string"
                         },
                         "reasoning": {
@@ -9648,6 +9690,178 @@
                 }
               }
             }
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.model.gateway-providers.list",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner"
+        ],
+        "properties": {
+          "owner": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "type": "string"
+          }
+        }
+      },
+      "kind": "query",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "providers"
+        ],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "id",
+                "displayName",
+                "models"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "api",
+                      "baseUrl",
+                      "contextWindow"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "api": {
+                        "type": "string"
+                      },
+                      "baseUrl": {
+                        "type": "string"
+                      },
+                      "contextWindow": {
+                        "type": "number"
+                      },
+                      "maxTokens": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "gateway": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "service",
+                    "path"
+                  ],
+                  "properties": {
+                    "service": {
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                      "type": "string"
+                    },
+                    "path": {
+                      "pattern": "^/(?![/\\\\])\\S*$",
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    "contextManagement": {
+                      "const": "external",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.model.provider-gateway.set",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "owner",
+          "providerId",
+          "gateway"
+        ],
+        "properties": {
+          "owner": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "providerId": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "gateway": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "service",
+                  "path"
+                ],
+                "properties": {
+                  "service": {
+                    "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                    "type": "string"
+                  },
+                  "path": {
+                    "pattern": "^/(?![/\\\\])\\S*$",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "contextManagement": {
+                    "const": "external",
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

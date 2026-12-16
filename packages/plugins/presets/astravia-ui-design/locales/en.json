@@ -317,6 +317,7 @@
 	"gallery.export.started": "Exporting {{name}}…",
 	"gallery.export.done": "Exported to {{path}}",
 	"gallery.export.failed": "Export failed",
+	"gallery.export.historyTooLarge": "Version history is {{size}} MB, more than a share package can carry, so this export leaves it out. The design itself is complete.",
 	"gallery.reveal.failed": "Could not open the file manager",
 	"gallery.archive.title": "Archive “{{name}}”?",
 	"gallery.archive.description": "The project leaves the sidebar and this gallery. Files on disk are untouched and you can unarchive it later from the project list.",
@@ -379,5 +380,11 @@
 	"interaction.switchDevice": "Switch device",
 	"interaction.openExternal.short": "Browser",
 	"header.openCanvas": "Open canvas",
-	"turnCard.openCanvas.choose": "Choose a design to open"
+	"turnCard.openCanvas.choose": "Choose a design to open",
+	"gallery.menu.delete": "Delete design",
+	"gallery.delete.title": "Delete “{{name}}”?",
+	"gallery.delete.description": "The design files in this project are removed from disk, and the project leaves the sidebar and gallery. This cannot be undone.",
+	"gallery.delete.confirmHint": "Type the project name “{{name}}” to confirm",
+	"gallery.delete.confirm": "Delete permanently",
+	"gallery.delete.failed": "Could not delete the project"
 }

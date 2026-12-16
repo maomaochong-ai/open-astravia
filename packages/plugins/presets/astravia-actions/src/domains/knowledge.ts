@@ -124,18 +124,18 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<KnowledgeQueryInput>[] = [
-	{ description: "列出知识库", input: { operation: "list" } },
-	{ description: "查看加工状态", input: { operation: "is-processing" } },
-	{ description: "读取加工策略配置", input: { operation: "get-processing" } },
+	{ description: "List knowledge bases", input: { operation: "list" } },
+	{ description: "View processing status", input: { operation: "is-processing" } },
+	{ description: "Read the processing strategy", input: { operation: "get-processing" } },
 ];
 const manageExamples: PluginAppActionExample<KnowledgeManageInput>[] = [
-	{ description: "创建知识库", input: { operation: "create", name: "产品文档" } },
-	{ description: "立即加工", input: { operation: "scan-now" } },
+	{ description: "Create a knowledge base", input: { operation: "create", name: "Product docs" } },
+	{ description: "Process now", input: { operation: "scan-now" } },
 	{
-		description: "导入文件",
+		description: "Import files",
 		input: { operation: "add-files", kbId: "default_kb", paths: ["C:\\\\docs\\\\a.pdf"] },
 	},
-	{ description: "开启知识库加工", input: { operation: "set-processing", data: { enabled: true } } },
+	{ description: "Turn on knowledge base processing", input: { operation: "set-processing", data: { enabled: true } } },
 ];
 
 export function registerKnowledgeActions(ctx: PluginContext): void {
@@ -143,10 +143,10 @@ export function registerKnowledgeActions(ctx: PluginContext): void {
 	register<KnowledgeQueryInput>({
 		id: "knowledge.query",
 		publicId: "knowledge.query",
-		title: "查询知识库",
-		summary: "列出知识库、文件加工态、是否在加工，以及加工策略配置。",
+		title: "%action.knowledge.query.title%",
+		summary: "%action.knowledge.query.summary%",
 		description:
-			'对象参数；operation 为 "help"、"list"、"statuses"、"is-processing" 或 "get-processing"（加工策略配置）。',
+			'Object argument; operation is "help", "list", "statuses", "is-processing", or "get-processing" (processing strategy).',
 		keywords: ["知识库", "knowledge", "wiki", "加工", "索引", "raws", "整理模型", "processing"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -155,7 +155,7 @@ export function registerKnowledgeActions(ctx: PluginContext): void {
 			if (input.operation === "help") {
 				return {
 					guidance:
-						"知识库实体与加工策略都在 knowledge.*。set-processing 对应设置 → 知识库；list/add-files 管理库与文件。",
+						"Knowledge base entities and the processing strategy all live under knowledge.*. set-processing matches Settings → Knowledge Base; list/add-files manage bases and files.",
 					actions: [
 						{ id: "knowledge.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "knowledge.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -173,24 +173,24 @@ export function registerKnowledgeActions(ctx: PluginContext): void {
 	register<KnowledgeManageInput>({
 		id: "knowledge.manage",
 		publicId: "knowledge.manage",
-		title: "管理知识库",
-		summary: "创建/重命名/删除知识库，导入文件，触发加工，以及修改加工策略。",
+		title: "%action.knowledge.manage.title%",
+		summary: "%action.knowledge.manage.summary%",
 		description:
-			'对象参数；operation 为 "create"、"rename"、"delete"、"add-files"、"delete-entry"、"scan-now"、"retry-failed" 或 "set-processing"。',
+			'Object argument; operation is "create", "rename", "delete", "add-files", "delete-entry", "scan-now", "retry-failed", or "set-processing".',
 		keywords: ["知识库", "导入", "加工", "scan", "knowledge", "整理", "processing", "模型"],
 		effect: "write",
 		timeoutMs: 120_000,
 		approval: {
 			defaultPresentation: "knowledge.create",
 			presentations: [
-				{ id: "knowledge.create", title: "创建知识库确认", description: "展示并可编辑知识库名称。" },
-				{ id: "knowledge.rename", title: "重命名知识库确认", description: "展示并可编辑新名称。" },
-				{ id: "knowledge.delete", title: "删除知识库确认", description: "展示待删除知识库。" },
-				{ id: "knowledge.add-files", title: "添加知识库文件确认", description: "展示待添加文件列表。" },
-				{ id: "knowledge.delete-entry", title: "删除知识库条目确认", description: "展示待删除条目。" },
-				{ id: "knowledge.scan-now", title: "立即整理知识库确认", description: "确认触发整理。" },
-				{ id: "knowledge.retry-failed", title: "重试失败知识库任务确认", description: "确认重试失败任务。" },
-				{ id: "knowledge.set-processing", title: "修改知识库加工设置确认", description: "确认加工策略变更。" },
+				{ id: "knowledge.create", title: "Confirm knowledge base creation", description: "Show the knowledge base name and allow editing it." },
+				{ id: "knowledge.rename", title: "Confirm knowledge base rename", description: "Show the new name and allow editing it." },
+				{ id: "knowledge.delete", title: "Confirm knowledge base deletion", description: "Show the knowledge base to delete." },
+				{ id: "knowledge.add-files", title: "Confirm adding knowledge base files", description: "Show the list of files to add." },
+				{ id: "knowledge.delete-entry", title: "Confirm knowledge base entry deletion", description: "Show the entry to delete." },
+				{ id: "knowledge.scan-now", title: "Confirm organizing the knowledge base now", description: "Confirm triggering organization." },
+				{ id: "knowledge.retry-failed", title: "Confirm retrying failed knowledge base tasks", description: "Confirm retrying the failed tasks." },
+				{ id: "knowledge.set-processing", title: "Confirm knowledge base processing setting change", description: "Confirm the processing strategy change." },
 			],
 			presentationByOperation: {
 				create: "knowledge.create",

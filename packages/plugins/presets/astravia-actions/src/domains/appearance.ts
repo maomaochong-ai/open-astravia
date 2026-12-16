@@ -56,13 +56,13 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<ThemeQueryInput>[] = [
-	{ description: "查看可用主题", input: { type: "help" } },
-	{ description: "获取当前外观", input: { type: "get" } },
+	{ description: "View available themes", input: { type: "help" } },
+	{ description: "Get the current appearance", input: { type: "get" } },
 ];
 
 const manageExamples: PluginAppActionExample<ThemeManageInput>[] = [
-	{ description: "切换深色默认主题", input: { type: "set", mode: "dark", themeId: "default" } },
-	{ description: "切换界面语言为英文", input: { type: "set-language", language: "en" } },
+	{ description: "Switch to the dark default theme", input: { type: "set", mode: "dark", themeId: "default" } },
+	{ description: "Switch the interface language to English", input: { type: "set-language", language: "en" } },
 ];
 
 export function registerAppearanceActions(ctx: PluginContext): void {
@@ -70,11 +70,13 @@ export function registerAppearanceActions(ctx: PluginContext): void {
 	register<ThemeQueryInput>({
 		id: "appearance.query",
 		publicId: "appearance.query",
-		title: "查询外观",
-		summary: "读取当前显示模式、主题、指针样式与界面语言；查看可用主题列表。",
+		title: "%action.appearance.query.title%",
+		summary: "%action.appearance.query.summary%",
+
 		description:
-			'对象参数：{ "type": "help" } 或 { "type": "get" }。只读，不弹授权。变更外观请用 appearance.theme。',
+			'Object argument: { "type": "help" } or { "type": "get" }. Read-only, no approval prompt. To change the appearance, use appearance.theme.',
 		keywords: ["theme", "主题", "外观", "深色", "浅色", "dark", "light", "语言", "language", "cursor", "鼠标"],
+
 		effect: "read",
 		inputSchema: querySchema,
 		examples: queryExamples,
@@ -87,10 +89,12 @@ export function registerAppearanceActions(ctx: PluginContext): void {
 	register<ThemeManageInput>({
 		id: "appearance.theme",
 		publicId: "appearance.theme",
-		title: "设置外观",
-		summary: "对应设置 → 外观：切换显示模式、主题风格、鼠标指针，以及界面语言（zh/en）。",
+		title: "%action.appearance.theme.title%",
+		summary: "%action.appearance.theme.summary%",
+
 		description:
-			'对象参数：{ "type": "set", "mode"?: ..., "themeId"?: ..., "cursorStyle"?: ... } 或 { "type": "set-language", "language": "zh" | "en" }。只读查询请用 appearance.query（help/get）。',
+			'Object argument: { "type": "set", "mode"?: ..., "themeId"?: ..., "cursorStyle"?: ... } or { "type": "set-language", "language": "zh" | "en" }. For read-only queries, use appearance.query (help/get).',
+
 		keywords: [
 			"theme",
 			"主题",
@@ -111,18 +115,18 @@ export function registerAppearanceActions(ctx: PluginContext): void {
 			presentations: [
 				{
 					id: "appearance.theme-change",
-					title: "外观变更确认",
-					description: "使用外观变更专用审批界面。",
+					title: "Confirm appearance change",
+					description: "Use the dedicated appearance change approval UI.",
 				},
 				{
 					id: "appearance.picker",
-					title: "外观选择器",
-					description: "使用可交互的外观选择界面。",
+					title: "Appearance picker",
+					description: "Use the interactive appearance picker UI.",
 				},
 				{
 					id: "appearance.set-language",
-					title: "修改界面语言确认",
-					description: "确认界面语言切换。",
+					title: "Confirm interface language change",
+					description: "Confirm the interface language switch.",
 				},
 			],
 			presentationByOperation: {

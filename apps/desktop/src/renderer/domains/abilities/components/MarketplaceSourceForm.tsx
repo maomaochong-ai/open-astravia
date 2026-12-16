@@ -1,5 +1,5 @@
-import { Button } from "@astravia-org/ui";
-import { type FormEvent, useState } from "react";
+import { Button, INPUT_FILL_CLASS, Input } from "@astravia-org/ui";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export interface MarketplaceSourceFormValue {
@@ -9,10 +9,17 @@ export interface MarketplaceSourceFormValue {
 	credential: string;
 }
 
-const inputClassName =
-	"h-8 w-full rounded-lg border border-border bg-card px-2.5 text-[12px] font-medium text-foreground outline-none transition-colors placeholder:text-muted-foreground/40 hover:bg-accent focus-visible:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50";
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }): JSX.Element {
+	return (
+		<label className="flex flex-col gap-1.5">
+			<span className="text-[12px] font-medium text-foreground">{label}</span>
+			{children}
+			{hint ? <span className="text-[11px] leading-relaxed text-muted-foreground">{hint}</span> : null}
+		</label>
+	);
+}
 
-/** 新增 / 编辑来源共用的表单；编辑时仓库地址固定（改仓库等于换一个来源）。 */
+/** 舞台右列里新增 / 编辑来源共用的表单，标题由舞台给；编辑时仓库地址固定（改仓库等于换一个来源）。 */
 export function MarketplaceSourceForm({
 	mode,
 	initial,
@@ -41,71 +48,56 @@ export function MarketplaceSourceForm({
 	};
 
 	return (
-		<form onSubmit={submit} className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card/40 p-3">
-			<p className="text-[12px] font-semibold text-foreground">
-				{mode === "add" ? t("abilities:sources.form.addTitle") : t("abilities:sources.form.editTitle")}
-			</p>
-			<label className="flex flex-col gap-1.5">
-				<span className="text-[11px] font-medium text-muted-foreground/80">
-					{t("abilities:sources.form.repositoryLabel")}
-				</span>
-				<input
+		<form onSubmit={submit} className="mt-5 flex flex-col gap-4">
+			<Field label={t("abilities:sources.form.repositoryLabel")}>
+				<Input
 					autoFocus={mode === "add"}
 					value={repository}
 					disabled={submitting || mode === "edit"}
 					onChange={(event) => setRepository(event.target.value)}
 					placeholder={t("abilities:sources.form.repositoryPlaceholder")}
-					className={inputClassName}
+					className={INPUT_FILL_CLASS}
 				/>
-			</label>
-			<label className="flex flex-col gap-1.5">
-				<span className="text-[11px] font-medium text-muted-foreground/80">
-					{t("abilities:sources.form.credentialLabel")}
-				</span>
-				<input
+			</Field>
+			<Field label={t("abilities:sources.form.nameLabel")}>
+				<Input
+					value={name}
+					disabled={submitting || immutableMetadata}
+					onChange={(event) => setName(event.target.value)}
+					placeholder={t("abilities:sources.form.namePlaceholder")}
+					className={INPUT_FILL_CLASS}
+				/>
+			</Field>
+			<Field label={t("abilities:sources.form.refLabel")}>
+				<Input
+					value={ref}
+					disabled={submitting || immutableMetadata}
+					onChange={(event) => setRef(event.target.value)}
+					placeholder={t("abilities:sources.form.refPlaceholder")}
+					className={INPUT_FILL_CLASS}
+				/>
+			</Field>
+			<Field
+				label={t("abilities:sources.form.credentialLabel")}
+				hint={t("abilities:sources.form.credentialHint")}
+			>
+				<Input
 					type="password"
 					autoComplete="off"
 					value={credential}
 					disabled={submitting}
 					onChange={(event) => setCredential(event.target.value)}
 					placeholder={t("abilities:sources.form.credentialPlaceholder")}
-					className={inputClassName}
+					className={INPUT_FILL_CLASS}
 				/>
-				<span className="text-[10px] text-muted-foreground/60">{t("abilities:sources.form.credentialHint")}</span>
-			</label>
-			<div className="flex gap-3">
-				<label className="flex flex-1 flex-col gap-1.5">
-					<span className="text-[11px] font-medium text-muted-foreground/80">
-						{t("abilities:sources.form.nameLabel")}
-					</span>
-					<input
-						value={name}
-						disabled={submitting || immutableMetadata}
-						onChange={(event) => setName(event.target.value)}
-						placeholder={t("abilities:sources.form.namePlaceholder")}
-						className={inputClassName}
-					/>
-				</label>
-				<label className="flex flex-1 flex-col gap-1.5">
-					<span className="text-[11px] font-medium text-muted-foreground/80">
-						{t("abilities:sources.form.refLabel")}
-					</span>
-					<input
-						value={ref}
-						disabled={submitting || immutableMetadata}
-						onChange={(event) => setRef(event.target.value)}
-						placeholder={t("abilities:sources.form.refPlaceholder")}
-						className={inputClassName}
-					/>
-				</label>
-			</div>
-			<div className="flex justify-end gap-2">
-				<Button type="button" size="sm" variant="ghost" disabled={submitting} onClick={onCancel}>
-					{t("common:actions.cancel")}
-				</Button>
-				<Button type="submit" size="sm" disabled={submitting || !repository.trim()}>
-					{submitting && <span className="icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin" />}
+			</Field>
+			<div className="mt-1 flex flex-col gap-2">
+				<Button type="submit" variant="primary" className="w-full" disabled={submitting || !repository.trim()}>
+					{submitting && <span aria-hidden className="icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin" />}
 					{mode === "add" ? t("abilities:sources.form.submitAdd") : t("abilities:sources.form.submitEdit")}
+				</Button>
+				<Button type="button" variant="field" className="w-full" disabled={submitting} onClick={onCancel}>
+					{t("common:actions.cancel")}
 				</Button>
 			</div>
 		</form>

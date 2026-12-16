@@ -4,7 +4,7 @@ import type { PluginAppActionRegistration } from "../../preload/api-types/plugin
 import { AppActionCatalog } from "../app-actions/catalog.js";
 import { PluginActionService } from "./plugin-action-service.js";
 
-const pluginState = vi.hoisted(() => ({ enabled: true }));
+const pluginState = vi.hoisted(() => ({ enabled: true, language: "en" }));
 const logger = vi.hoisted(() => ({
 	debug: vi.fn(),
 	error: vi.fn(),
@@ -14,6 +14,10 @@ const logger = vi.hoisted(() => ({
 
 vi.mock("../logger.js", () => ({
 	getAppLogger: () => logger,
+}));
+
+vi.mock("../i18n/index.js", () => ({
+	getAppLanguage: () => pluginState.language,
 }));
 
 vi.mock("./plugin-catalog.js", () => ({
@@ -26,6 +30,11 @@ vi.mock("./plugin-catalog.js", () => ({
 			permissions: ["app.actions.register", "app.actionHandler.execute"],
 			grantedPermissions: ["app.actions.register", "app.actionHandler.execute"],
 			trustLevel: "community",
+			defaultLocale: "zh",
+			locales: {
+				zh: { "action.read.title": "读取笔记", "action.read.summary": "读取本插件的笔记。" },
+				en: { "action.read.title": "Read notes", "action.read.summary": "Read this plugin's notes." },
+			},
 		},
 	],
 }));
@@ -35,7 +44,10 @@ interface SentMessage {
 	readonly payload: unknown;
 }
 
-function createRegisteredAction(usage?: PluginAppActionRegistration["usage"]): {
+function createRegisteredAction(
+	usage?: PluginAppActionRegistration["usage"],
+	text: Pick<PluginAppActionRegistration, "title" | "summary"> = { title: "Read", summary: "Read data" },
+): {
 	readonly catalog: AppActionCatalog;
 	readonly sent: SentMessage[];
 	readonly service: PluginActionService;
@@ -50,8 +62,7 @@ function createRegisteredAction(usage?: PluginAppActionRegistration["usage"]): {
 	const activationId = "activation";
 	const registration: PluginAppActionRegistration = {
 		id: "read",
-		title: "Read",
-		summary: "Read data",
+		...text,
 		usage,
 		effect: "read",
 		inputSchema: { type: "object", additionalProperties: false },
@@ -76,6 +87,7 @@ function requirePayload(message: SentMessage | undefined): Record<string, unknow
 describe("PluginActionService provider identity", () => {
 	beforeEach(() => {
 		pluginState.enabled = true;
+		pluginState.language = "en";
 		vi.clearAllMocks();
 	});
 
@@ -103,6 +115,25 @@ describe("PluginActionService provider identity", () => {
 		expect(catalog.search({ query: "Read" })[0]?.usage).toEqual(usage);
 		expect(catalog.search({ query: "repository" })).toEqual([]);
 		expect(sent).toEqual([]);
+	});
+
+	it("resolves %key% title and summary against the plugin catalog in the current UI language", () => {
+		const { catalog } = createRegisteredAction(undefined, {
+			title: "%action.read.title%",
+			summary: "%action.read.summary%",
+		});
+
+		expect(catalog.describe("plugin.action-provider.read")).toMatchObject({
+			title: "Read notes",
+			summary: "Read this plugin's notes.",
+		});
+		expect(catalog.search({ query: "notes" })[0]).toMatchObject({ title: "Read notes" });
+
+		pluginState.language = "zh";
+		expect(catalog.describe("plugin.action-provider.read")).toMatchObject({
+			title: "读取笔记",
+			summary: "读取本插件的笔记。",
+		});
 	});
 
 	it("does not forward action caller identity to the plugin provider", async () => {

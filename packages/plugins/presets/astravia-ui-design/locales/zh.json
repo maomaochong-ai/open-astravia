@@ -317,6 +317,7 @@
 	"gallery.export.started": "正在导出 {{name}}…",
 	"gallery.export.done": "已导出到 {{path}}",
 	"gallery.export.failed": "导出失败",
+	"gallery.export.historyTooLarge": "版本历史有 {{size}}MB，超过分享包能携带的上限，本次导出不含历史。设计内容是完整的。",
 	"gallery.reveal.failed": "打开文件管理器失败",
 	"gallery.archive.title": "归档「{{name}}」？",
 	"gallery.archive.description": "项目会从侧边栏和画廊里移除，磁盘上的文件不受影响，之后可在项目列表里取消归档。",
@@ -379,5 +380,11 @@
 	"interaction.switchDevice": "切换设备",
 	"interaction.openExternal.short": "浏览器打开",
 	"header.openCanvas": "打开画布",
-	"turnCard.openCanvas.choose": "选择要打开的设计"
+	"turnCard.openCanvas.choose": "选择要打开的设计",
+	"gallery.menu.delete": "删除设计",
+	"gallery.delete.title": "删除「{{name}}」？",
+	"gallery.delete.description": "项目里的设计文件会从磁盘删除，项目也会从侧边栏和画廊移除。这个操作无法撤销。",
+	"gallery.delete.confirmHint": "请输入项目名「{{name}}」确认删除",
+	"gallery.delete.confirm": "永久删除",
+	"gallery.delete.failed": "删除失败"
 }

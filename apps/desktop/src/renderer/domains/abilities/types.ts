@@ -40,8 +40,8 @@ export interface AbilityFilter {
 
 export const EMPTY_ABILITY_FILTER: AbilityFilter = { types: [], provenance: "all" };
 
-/** 分组 key：无分类的条目归到这一组。 */
-export const ABILITY_CATEGORY_UNCATEGORIZED = "__uncategorized__";
+/** 分组 key：无分类的条目，以及当前只有一项的分类，都归到这一组。 */
+export const ABILITY_CATEGORY_OTHER = "__other__";
 
 /**
  * 分组 key：内置 MCP 连接器预设（Notion/Figma/GitHub…）。
@@ -56,11 +56,10 @@ export const ABILITY_CATEGORY_CONNECTORS = "__connectors__";
  */
 export const ABILITY_CATEGORY_ASTRAVIA_BUILTIN = "__astravia_builtin__";
 
-/**
- * 是否按分类分组展示能力列表。
- * 当前能力数量较少时默认不分类，平铺在网格中；后续能力丰富后可改回 true 开启分组。
- */
-export const ENABLE_ABILITY_CATEGORIES = false;
+/** 「个人」分区的分组 key，按来路而非市场分类划分；规则见 `groupPersonalAbilities`。 */
+export const ABILITY_GROUP_PERSONAL_SKILLS = "__personal_skills__";
+export const ABILITY_GROUP_PERSONAL_TOOLS = "__personal_tools__";
+export const ABILITY_GROUP_UNIVERSAL_SKILLS = "__universal_skills__";
 
 /** 用户触发的能力操作阶段；用于让列表与详情说明当前正在发生什么。 */
 export type AbilityOperation =
@@ -184,9 +183,9 @@ export interface BundleAbility extends AbilityBase {
 
 export type AbilityItem = SkillAbility | McpAbility | PluginAbility | BundleAbility;
 
-/** 列表分组：按能力分类聚合，`category` 为 `ABILITY_CATEGORY_UNCATEGORIZED` 时表示未分类。 */
+/** 列表分组：按能力分类聚合，聚合规则见 `groupAbilities`。 */
 export interface AbilityGroup {
-	/** 规范名（或 `ABILITY_CATEGORY_UNCATEGORIZED`），分组 key。 */
+	/** 规范名或上面的合成分组 key。 */
 	category: string;
 	/** 该分类的译名块，渲染分组标题时按 locale 取。 */
 	categoryI18n?: Record<string, string>;

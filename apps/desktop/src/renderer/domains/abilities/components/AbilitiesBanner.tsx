@@ -121,76 +121,96 @@ export function AbilitiesBanner({ icons }: { icons: AbilityBannerIcon[] }): JSX.
 			onMouseLeave={() => setHovered(false)}
 			className="relative hidden h-[192px] min-[900px]:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border/50 bg-card/40"
 		>
-			<div aria-hidden className="relative overflow-hidden">
-				<AnimatePresence initial={false}>
-					<motion.div
-						key={`bg-${active}`}
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: 0.7, ease: "easeInOut" }}
-						className="absolute inset-0 will-change-[opacity]"
-						style={{ background: slideGradient(hue) }}
-					/>
-				</AnimatePresence>
-				<div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,hsl(0_0%_100%/0.18),transparent_55%)]" />
-				{[160, 244, 336].map((size, index) => (
-					<div
-						key={size}
-						className="absolute rounded-full border border-foreground/10"
-						style={{
-							width: size,
-							height: size,
-							left: "30%",
-							top: "50%",
-							transform: "translate(-50%, -50%)",
-							opacity: 1 - index * 0.28,
-						}}
-					/>
-				))}
-				<AnimatePresence mode="popLayout" initial={false}>
-					<motion.div
-						key={active}
-						initial={{ opacity: 0, scale: 0.94 }}
-						animate={{ opacity: 1, scale: 1 }}
-						exit={{ opacity: 0, scale: 1.04 }}
-						transition={{ duration: 0.4, ease: easeOut }}
-						className="absolute inset-0 will-change-[transform,opacity]"
-					>
-						{group.map((source, index) => {
-							const layout = SLOT_LAYOUT[index]!;
-							const isFeatured = index === 0;
-							return (
-								<div
-									key={`${index}-${source.id}`}
-									style={{
-										left: `${layout.left}%`,
-										top: `${layout.top}%`,
-										width: layout.size,
-										height: layout.size,
-										opacity: layout.opacity,
-										transform: `translate(-50%, -50%) rotate(${layout.rotate}deg)`,
-									}}
-									className={`absolute flex items-center justify-center rounded-[26%] border bg-card shadow-xl shadow-black/15 ${
-										isFeatured ? "z-10 border-foreground/20 ring-4 ring-foreground/10" : "border-foreground/10"
-									}`}
-								>
-									<div style={{ width: layout.size * 0.76, height: layout.size * 0.76 }}>
-										<AbilityIcon
-											icon={source.icon}
-											type={source.type}
-											className="h-full w-full rounded-xl border-0 bg-transparent text-foreground"
-											iconClassName="h-3/4 w-3/4"
-										/>
+			<div className="relative min-w-0">
+				<div aria-hidden className="absolute inset-0 overflow-hidden">
+					<AnimatePresence initial={false}>
+						<motion.div
+							key={`bg-${active}`}
+							initial={{ opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
+							transition={{ duration: 0.7, ease: "easeInOut" }}
+							className="absolute inset-0 will-change-[opacity]"
+							style={{ background: slideGradient(hue) }}
+						/>
+					</AnimatePresence>
+					<div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,hsl(0_0%_100%/0.18),transparent_55%)]" />
+					{[160, 244, 336].map((size, index) => (
+						<div
+							key={size}
+							className="absolute rounded-full border border-foreground/10"
+							style={{
+								width: size,
+								height: size,
+								left: "30%",
+								top: "50%",
+								transform: "translate(-50%, -50%)",
+								opacity: 1 - index * 0.28,
+							}}
+						/>
+					))}
+					<AnimatePresence mode="popLayout" initial={false}>
+						<motion.div
+							key={active}
+							initial={{ opacity: 0, scale: 0.94 }}
+							animate={{ opacity: 1, scale: 1 }}
+							exit={{ opacity: 0, scale: 1.04 }}
+							transition={{ duration: 0.4, ease: easeOut }}
+							className="absolute inset-0 will-change-[transform,opacity]"
+						>
+							{group.map((source, index) => {
+								const layout = SLOT_LAYOUT[index]!;
+								const isFeatured = index === 0;
+								return (
+									<div
+										key={`${index}-${source.id}`}
+										style={{
+											left: `${layout.left}%`,
+											top: `${layout.top}%`,
+											width: layout.size,
+											height: layout.size,
+											opacity: layout.opacity,
+											transform: `translate(-50%, -50%) rotate(${layout.rotate}deg)`,
+										}}
+										className={`absolute flex items-center justify-center rounded-[26%] border bg-card shadow-xl shadow-black/15 ${
+											isFeatured ? "z-10 border-foreground/20 ring-4 ring-foreground/10" : "border-foreground/10"
+										}`}
+									>
+										<div style={{ width: layout.size * 0.76, height: layout.size * 0.76 }}>
+											<AbilityIcon
+												icon={source.icon}
+												type={source.type}
+												className="h-full w-full rounded-xl border-0 bg-transparent text-foreground"
+												iconClassName="h-3/4 w-3/4"
+											/>
+										</div>
 									</div>
-								</div>
-							);
-						})}
-					</motion.div>
-				</AnimatePresence>
+								);
+							})}
+						</motion.div>
+					</AnimatePresence>
+				</div>
+
+				{/* 指示点可操作，不能放进上面 aria-hidden 的插图层。 */}
+				{slideCount > 1 && (
+					<div className="absolute right-4 bottom-3 flex items-center gap-1.5">
+						{Array.from({ length: slideCount }, (_, index) => (
+							<button
+								key={index}
+								type="button"
+								aria-label={t("banner.goTo", { n: index + 1 })}
+								aria-current={index === active}
+								onClick={() => setActive(index)}
+								className={`h-1.5 rounded-full transition-[width,background-color] ${
+									index === active ? "w-4 bg-foreground/80" : "w-1.5 bg-foreground/25 hover:bg-foreground/50"
+								}`}
+							/>
+						))}
+					</div>
+				)}
 			</div>
 
-			<div className="relative flex min-w-0 flex-col justify-center gap-1 px-6 py-5">
+			<div className="flex min-w-0 flex-col justify-center gap-1 px-6 py-5">
 				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
 						key={featured.id}
@@ -229,22 +249,6 @@ export function AbilitiesBanner({ icons }: { icons: AbilityBannerIcon[] }): JSX.
 						)}
 					</motion.div>
 				</AnimatePresence>
-
-				{slideCount > 1 && (
-					<div className="absolute bottom-4 left-6 flex items-center gap-1.5">
-						{Array.from({ length: slideCount }, (_, index) => (
-							<button
-								key={index}
-								type="button"
-								aria-label={t("banner.goTo", { n: index + 1 })}
-								onClick={() => setActive(index)}
-								className={`h-1.5 rounded-full transition-all ${
-									index === active ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/50"
-								}`}
-							/>
-						))}
-					</div>
-				)}
 			</div>
 		</motion.div>
 	);

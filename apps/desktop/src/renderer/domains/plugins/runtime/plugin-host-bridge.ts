@@ -56,6 +56,7 @@ import {
 	type PluginAppActionHandlerEntry,
 } from "./plugin-host-bridge-runtime-state.js";
 import { installPluginLogSink } from "./plugin-log-sink.js";
+import { pluginSendMessageRef } from "./plugin-send-message-ref.js";
 
 const store = getDefaultStore();
 const runtimeState = getPluginHostBridgeRuntimeState();
@@ -342,7 +343,8 @@ function startHookRequestListener(): void {
 			});
 			return;
 		}
-		void Promise.resolve(
+		// 包进 async 函数：handler 同步抛错也要回报给主进程，否则对方只能等到超时。
+		void (async () =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
@@ -352,8 +354,7 @@ function startHookRequestListener(): void {
 				session: request.session as Parameters<typeof entry.handler>[0]["session"],
 				event: request.event,
 				host: entry.api,
-			}),
-		).then(
+			}))().then(
 			(value) =>
 				window.astravia.plugins.respondAgentHook(request.requestId, {
 					value,
@@ -754,8 +755,7 @@ export function registerPluginOcrProviderHandler(options: {
 
 // ─── Conversation actions ───
 
-/** Set by useSessionManager so sendPrompt reuses the full send path. */
-export const pluginSendMessageRef = runtimeState.sendMessageRef;
+export { pluginSendMessageRef };
 
 const conversation: PluginConversationApi = {
 	sendPrompt: async (text: string): Promise<SendPromptResult> => {

@@ -33,7 +33,7 @@ export function AddAbilityMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-72">
 				<DropdownMenuLabel>{t("add.title")}</DropdownMenuLabel>
-				<DropdownMenuItem disabled={importing} onSelect={onImportSkill} className="items-start gap-2.5 py-2.5">
+				<DropdownMenuItem disabled={importing} onSelect={onImportSkill} className="items-start gap-2.5 py-1.5">
 					<span
 						className={`mt-0.5 h-4 w-4 shrink-0 ${
 							importing ? "icon-[solar--refresh-linear] animate-spin" : "icon-[solar--archive-up-linear]"
@@ -46,7 +46,7 @@ export function AddAbilityMenu({
 						</span>
 					</span>
 				</DropdownMenuItem>
-				<DropdownMenuItem disabled={importing} onSelect={onImportPlugin} className="items-start gap-2.5 py-2.5">
+				<DropdownMenuItem disabled={importing} onSelect={onImportPlugin} className="items-start gap-2.5 py-1.5">
 					<span
 						className={`mt-0.5 h-4 w-4 shrink-0 ${
 							importing ? "icon-[solar--refresh-linear] animate-spin" : "icon-[solar--widget-2-linear]"
@@ -59,7 +59,7 @@ export function AddAbilityMenu({
 						</span>
 					</span>
 				</DropdownMenuItem>
-				<DropdownMenuItem onSelect={onAddMcp} className="items-start gap-2.5 py-2.5">
+				<DropdownMenuItem onSelect={onAddMcp} className="items-start gap-2.5 py-1.5">
 					<span className="icon-[solar--server-square-cloud-linear] mt-0.5 h-4 w-4 shrink-0" />
 					<span className="min-w-0">
 						<span className="block text-[13px] font-medium">{t("add.addMcp")}</span>

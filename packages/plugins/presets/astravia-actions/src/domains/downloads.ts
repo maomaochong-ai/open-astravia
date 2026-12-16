@@ -20,10 +20,10 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<DownloadsQueryInput>[] = [
-	{ description: "列出下载", input: { operation: "list" } },
+	{ description: "List downloads", input: { operation: "list" } },
 ];
 const manageExamples: PluginAppActionExample<DownloadsManageInput>[] = [
-	{ description: "取消下载", input: { operation: "cancel", id: "..." } },
+	{ description: "Cancel a download", input: { operation: "cancel", id: "..." } },
 ];
 
 export function registerDownloadsActions(ctx: PluginContext): void {
@@ -31,9 +31,9 @@ export function registerDownloadsActions(ctx: PluginContext): void {
 	register<DownloadsQueryInput>({
 		id: "downloads.query",
 		publicId: "downloads.query",
-		title: "查询下载任务",
-		summary: "列出下载中心任务状态。",
-		description: '对象参数；operation 为 "help" 或 "list"。',
+		title: "%action.downloads.query.title%",
+		summary: "%action.downloads.query.summary%",
+		description: 'Object argument; operation is "help" or "list".',
 		keywords: ["下载", "download", "下载中心"],
 		effect: "read",
 		inputSchema: querySchema,
@@ -41,7 +41,7 @@ export function registerDownloadsActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "下载中心列表与取消；页面目录 navigation.query help；打开页面 navigation.open target=downloads。",
+					guidance: "Download center list and cancel; page directory: navigation.query help; open the page: navigation.open target=downloads.",
 					actions: [
 						{ id: "downloads.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "downloads.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -54,15 +54,15 @@ export function registerDownloadsActions(ctx: PluginContext): void {
 	register<DownloadsManageInput>({
 		id: "downloads.manage",
 		publicId: "downloads.manage",
-		title: "管理下载任务",
-		summary: "取消下载任务。",
-		description: '对象参数；operation 为 "cancel"。id 必须来自 downloads.query list。',
+		title: "%action.downloads.manage.title%",
+		summary: "%action.downloads.manage.summary%",
+		description: 'Object argument; operation is "cancel". id must come from downloads.query list.',
 		keywords: ["下载", "取消下载", "cancel"],
 		effect: "write",
 		approval: {
 			defaultPresentation: "downloads.cancel",
 			presentations: [
-				{ id: "downloads.cancel", title: "取消下载确认", description: "展示待取消的下载任务。" },
+				{ id: "downloads.cancel", title: "Confirm download cancellation", description: "Show the download task to cancel." },
 			],
 			presentationByOperation: { cancel: "downloads.cancel" },
 		},

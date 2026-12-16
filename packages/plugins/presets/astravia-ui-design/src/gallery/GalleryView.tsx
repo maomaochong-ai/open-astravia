@@ -8,6 +8,7 @@ import { GALLERY_VIEW_ID } from "../tab-ids";
 import { AllProjectsView } from "./AllProjectsView";
 import { CardContextMenu, type CardMenuAnchor } from "./CardContextMenu";
 import { CreateDesignDialog } from "./CreateDesignDialog";
+import { DeleteDesignDialog } from "./DeleteDesignDialog";
 import { DesignSystemDetailDialog } from "./DesignSystemDetailDialog";
 import { DesignSystemGrid } from "./DesignSystemGrid";
 import { GalleryCard } from "./GalleryCard";
@@ -21,6 +22,7 @@ import {
 	archiveProject,
 	type CreatedDesign,
 	createDesignProject,
+	deleteDesignProject,
 	exportDesignByPath,
 	importDesignPackage,
 	isSharePackageName,
@@ -54,6 +56,8 @@ export function GalleryView() {
 	const [busy, setBusy] = useState(false);
 	const [dragging, setDragging] = useState(false);
 	const [archiveTarget, setArchiveTarget] = useState<GalleryCardData | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<GalleryCardData | null>(null);
+	const [deleting, setDeleting] = useState(false);
 	/** 右键菜单的定位基准：菜单是这个容器的 absolute 子节点。 */
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	/** Hero 的「逛逛风格库」滚动目标。 */
@@ -205,6 +209,24 @@ export function GalleryView() {
 				notify({ message: t("gallery.export.failed"), error });
 			} finally {
 				setBusy(false);
+			}
+		},
+		[t],
+	);
+
+	const onDelete = useCallback(
+		async (card: GalleryCardData) => {
+			setDeleting(true);
+			try {
+				await deleteDesignProject(card);
+				setDeleteTarget(null);
+				setSnapshot((prev) =>
+					prev ? { ...prev, cards: prev.cards.filter((item) => item.cwd !== card.cwd) } : prev,
+				);
+			} catch (error) {
+				notify({ message: t("gallery.delete.failed"), error });
+			} finally {
+				setDeleting(false);
 			}
 		},
 		[t],
@@ -424,6 +446,10 @@ export function GalleryView() {
 						setArchiveTarget(menu.card);
 						setMenu(null);
 					}}
+					onDelete={() => {
+						setDeleteTarget(menu.card);
+						setMenu(null);
+					}}
 					onClose={() => setMenu(null)}
 				/>
 			) : null}
@@ -469,6 +495,21 @@ export function GalleryView() {
 					danger
 					onConfirm={() => void onArchive(archiveTarget)}
 					onCancel={() => setArchiveTarget(null)}
+				/>
+			) : null}
+
+			{deleteTarget ? (
+				<DeleteDesignDialog
+					name={deleteTarget.name}
+					title={t("gallery.delete.title", { name: deleteTarget.name })}
+					description={t("gallery.delete.description")}
+					confirmHint={t("gallery.delete.confirmHint", { name: deleteTarget.name })}
+					confirmLabel={t("gallery.delete.confirm")}
+					cancelLabel={t("gallery.action.cancel")}
+					danger
+					busy={deleting}
+					onConfirm={() => void onDelete(deleteTarget)}
+					onCancel={() => setDeleteTarget(null)}
 				/>
 			) : null}
 

@@ -197,6 +197,7 @@ export const DrawerPortal = ui.DrawerPortal;
 export const DrawerTitle = ui.DrawerTitle;
 export const DrawerTrigger = ui.DrawerTrigger;
 export const DropdownMenu = ui.DropdownMenu;
+export const DropdownMenuCheckboxItem = ui.DropdownMenuCheckboxItem;
 export const DropdownMenuContent = ui.DropdownMenuContent;
 export const DropdownMenuItem = ui.DropdownMenuItem;
 export const DropdownMenuLabel = ui.DropdownMenuLabel;

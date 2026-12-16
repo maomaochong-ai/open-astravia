@@ -39,12 +39,12 @@ const manageSchema: PluginJsonSchema = {
 };
 
 const queryExamples: PluginAppActionExample<StorageQueryInput>[] = [
-	{ description: "扫描 Astravia 数据目录的占用", input: { operation: "scan" } },
+	{ description: "Scan the disk usage of the Astravia data directory", input: { operation: "scan" } },
 ];
 const manageExamples: PluginAppActionExample<StorageManageInput>[] = [
 	{
-		description: "提交一份清理清单，由用户在应用里勾选确认",
-		input: { operation: "clean", items: [{ id: "...", reason: "40 天没用过，有锁文件可以重新安装" }] },
+		description: "Submit a cleanup list for the user to select and confirm in the app",
+		input: { operation: "clean", items: [{ id: "...", reason: "Unused for 40 days; has a lockfile, so it can be reinstalled" }] },
 	},
 ];
 
@@ -53,10 +53,10 @@ export function registerStorageActions(ctx: PluginContext): void {
 	register<StorageQueryInput>({
 		id: "storage.query",
 		publicId: "storage.query",
-		title: "查询 Astravia 存储占用",
-		summary: "扫描 Astravia 数据目录的占用构成与可以清理的条目，只读。",
+		title: "%action.storage.query.title%",
+		summary: "%action.storage.query.summary%",
 		description:
-			'对象参数；operation 为 "help" 或 "scan"。扫描通常几秒。candidates 中 blocked 有值的条目现在不能清理；disposal 为 trash 的条目只会移到废纸篓。',
+			'Object argument; operation is "help" or "scan". A scan usually takes a few seconds. Entries in candidates with a blocked value cannot be cleaned up right now; entries whose disposal is trash are only moved to the Trash.',
 		keywords: ["存储", "磁盘", "空间", "占用", "清理", "缓存", "storage", "disk", "cleanup", "cache"],
 		effect: "read",
 		timeoutMs: 120_000,
@@ -65,7 +65,7 @@ export function registerStorageActions(ctx: PluginContext): void {
 		handler: async ({ input }) => {
 			if (input.operation === "help") {
 				return {
-					guidance: "先 scan，再把要清理的条目 id 和理由一次提交给 storage.manage clean；用户会在应用里逐项确认。",
+					guidance: "Run scan first, then submit the ids and reasons of the entries to clean up to storage.manage clean in one call; the user confirms each item in the app.",
 					actions: [
 						{ id: "storage.query", inputSchema: querySchema, examples: queryExamples },
 						{ id: "storage.manage", inputSchema: manageSchema, examples: manageExamples },
@@ -88,20 +88,20 @@ export function registerStorageActions(ctx: PluginContext): void {
 	register<StorageManageInput>({
 		id: "storage.manage",
 		publicId: "storage.manage",
-		title: "清理 Astravia 存储",
-		summary: "清理扫描列出的条目，由用户在应用里勾选确认后执行。",
+		title: "%action.storage.manage.title%",
+		summary: "%action.storage.manage.summary%",
 		description:
-			'对象参数；operation 为 "clean"。items[].id 必须来自一小时内的 storage.query scan；reason 写给用户看。用户可能只勾选一部分，以返回的 items 为准。',
+			'Object argument; operation is "clean". items[].id must come from a storage.query scan within the last hour; reason is written for the user to read. The user may select only some items; the returned items are authoritative.',
 		keywords: ["清理", "释放空间", "删除缓存", "cleanup", "free space"],
 		effect: "write",
 		timeoutMs: 120_000,
 		// 宿主只给已知的呈现 id 提供界面；未注册的 id 会让整次注册回滚。
 		// 这里用通用确认框，逐项勾选在返回结果里交代。
 		approval: {
-			defaultPresentation: "generic",
-			presentations: [
-				{ id: "generic", title: "清理 Astravia 存储", description: "确认后按勾选的条目清理，可还原的会给出还原命令。" },
-			],
+			defaultPresentation: "storage.clean",
+			presentations: [{ id: "storage.clean", title: "Confirm cleanup", description: "Show each item and let the user select what to clean up." }],
+			presentationByOperation: { clean: "storage.clean" },
+
 		},
 		inputSchema: manageSchema,
 		examples: manageExamples,

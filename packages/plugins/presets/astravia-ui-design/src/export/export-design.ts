@@ -169,7 +169,7 @@ export async function buildDesignPackage(ctx: PluginContext, session: DesignSess
 	if (history.kind === "too-large") {
 		ctx.ui.notify({
 			variant: "warning",
-			message: `版本历史有 ${Math.round(history.bytes / 1024 / 1024)}MB，超过分享包能携带的上限，本次导出不含历史。设计内容是完整的。`,
+			message: ctx.i18n.t("gallery.export.historyTooLarge", { size: Math.round(history.bytes / 1024 / 1024) }),
 		});
 	}
 

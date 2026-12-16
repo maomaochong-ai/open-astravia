@@ -88,3 +88,15 @@ export async function revealProject(cwd: string): Promise<void> {
 export async function archiveProject(cwd: string): Promise<void> {
 	await getPluginCtx().official.projects.archive(cwd);
 }
+
+/** 删除设计项目：移除项目下的设计与项目登记；项目里的其他文件保持不动。 */
+export async function deleteDesignProject(card: {
+	readonly cwd: string;
+	readonly designs: readonly { readonly astraviaDesignPath: string }[];
+}): Promise<void> {
+	const ctx = getPluginCtx();
+	for (const design of card.designs) {
+		await ctx.fs.delete(design.astraviaDesignPath);
+	}
+	await ctx.official.projects.remove(card.cwd);
+}

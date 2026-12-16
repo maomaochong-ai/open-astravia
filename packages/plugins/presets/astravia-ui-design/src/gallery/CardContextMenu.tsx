@@ -15,6 +15,7 @@ interface CardContextMenuProps {
 	onExport(design: GalleryDesign): void;
 	onReveal(): void;
 	onArchive(): void;
+	onDelete(): void;
 	onClose(): void;
 }
 
@@ -35,6 +36,11 @@ const icons = {
 		<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
 			<rect x="3" y="4" width="18" height="4" rx="1" />
 			<path d="M5 8v11a1 1 0 001 1h12a1 1 0 001-1V8M10 12h4" strokeLinecap="round" />
+		</svg>
+	),
+	delete: (
+		<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+			<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" strokeLinecap="round" strokeLinejoin="round" />
 		</svg>
 	),
 };
@@ -70,7 +76,7 @@ function MenuItem({
  * 导出是**设计**级动作而卡片是**项目**级的：只有一份设计时直接导，多份时把歧义
  * 显式摊开给用户选，而不是替他挑一份。
  */
-export function CardContextMenu({ anchor, onExport, onReveal, onArchive, onClose }: CardContextMenuProps) {
+export function CardContextMenu({ anchor, onExport, onReveal, onArchive, onDelete, onClose }: CardContextMenuProps) {
 	const { t } = useTranslation();
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [position, setPosition] = useState({ x: anchor.x, y: anchor.y });
@@ -125,7 +131,8 @@ export function CardContextMenu({ anchor, onExport, onReveal, onArchive, onClose
 			)}
 			<div className="my-1 h-px bg-border" />
 			<MenuItem icon={icons.reveal} label={t("gallery.menu.reveal")} onClick={onReveal} />
-			<MenuItem icon={icons.archive} label={t("gallery.menu.archive")} danger onClick={onArchive} />
+			<MenuItem icon={icons.archive} label={t("gallery.menu.archive")} onClick={onArchive} />
+			<MenuItem icon={icons.delete} label={t("gallery.menu.delete")} danger onClick={onDelete} />
 		</div>
 	);
 }

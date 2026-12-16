@@ -176,6 +176,12 @@ export function buildPluginCapabilityGrants(
 					createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.LIST_OWNED_PROVIDERS),
 				]
 			: []),
+		...(permissions.has(PLUGIN_CAPABILITY_PERMISSIONS.MODELS_GATEWAY)
+			? [
+					createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS),
+					createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY),
+				]
+			: []),
 		...(official ? buildOfficialDomainGrants() : []),
 	];
 }
@@ -207,6 +213,8 @@ function buildOfficialDomainGrants(): CapabilityGrant[] {
 		createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.REMOVE_PROVIDER),
 		createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.REPLACE_OWNED_PROVIDERS),
 		createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.LIST_OWNED_PROVIDERS),
+		createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.LIST_GATEWAY_PROVIDERS),
+		createCapabilityGrant(DOMAIN_MODEL_CAPABILITIES.SET_PROVIDER_GATEWAY),
 		createCapabilityGrant(DOMAIN_MCP_CAPABILITIES.LIST_SERVERS),
 		createCapabilityGrant(DOMAIN_MCP_CAPABILITIES.GET_SERVER),
 		createCapabilityGrant(DOMAIN_MCP_CAPABILITIES.UPSERT_SERVER),

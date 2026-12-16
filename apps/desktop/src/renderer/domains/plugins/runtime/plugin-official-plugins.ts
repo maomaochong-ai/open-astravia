@@ -1,10 +1,11 @@
 import type { PluginOfficialApi, PluginOfficialPluginSummary } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
+import { resolvePluginDisplayText } from "./plugin-host-apis";
 
 function summarizePlugin(plugin: InstalledPlugin): PluginOfficialPluginSummary {
 	return {
 		id: plugin.id,
-		name: plugin.name,
+		name: resolvePluginDisplayText(plugin, plugin.name),
 		version: plugin.version,
 		activeVersion: plugin.activeVersion,
 		pendingVersion: plugin.pendingVersion,
@@ -12,7 +13,7 @@ function summarizePlugin(plugin: InstalledPlugin): PluginOfficialPluginSummary {
 		required: plugin.required,
 		source: plugin.source,
 		permissions: plugin.grantedPermissions,
-		description: plugin.description,
+		description: plugin.description === undefined ? undefined : resolvePluginDisplayText(plugin, plugin.description),
 		rootPath: plugin.rootPath,
 		devWatch: plugin.devWatch,
 	};

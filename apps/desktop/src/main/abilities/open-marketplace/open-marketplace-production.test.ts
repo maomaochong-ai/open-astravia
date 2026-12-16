@@ -105,6 +105,7 @@ describe("installOpenMarketplaceAbilityInDesktop", () => {
 				manifest: parsePluginManifest(JSON.parse(new AdmZip(archive).readAsText("plugin.json"))),
 				options,
 				locales: {},
+				themes: [],
 				hostApiVersion: "2.5.0",
 				rootPath: "unused",
 				reloadToken: "1",
@@ -231,7 +232,7 @@ describe("installOpenMarketplaceAbilityInDesktop", () => {
 			marketplaceVersion: "2026.07.3",
 			repository: "https://github.com/example/test-market",
 		};
-		const packageInput = { locales: {}, hostApiVersion: "2.0.0", rootPath: sourceDir, reloadToken: "1" };
+		const packageInput = { locales: {}, themes: [], hostApiVersion: "2.0.0", rootPath: sourceDir, reloadToken: "1" };
 		const previous =
 			previousGrants === undefined
 				? undefined

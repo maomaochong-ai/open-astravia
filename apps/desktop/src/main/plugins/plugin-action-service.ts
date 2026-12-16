@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { resolvePluginText } from "@astravia-org/plugin-sdk";
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import type { WebContents } from "electron";
 import type { PluginAppActionRegistration } from "../../preload/api-types/plugins.js";
@@ -11,6 +12,7 @@ import {
 	ActionError,
 	type JsonValue,
 } from "../app-actions/types.js";
+import { getAppLanguage } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { CORE_ACTION_PLUGIN_ID, listPlugins } from "./plugin-catalog.js";
 
@@ -114,13 +116,39 @@ function buildGlobalActionId(pluginId: string, localActionId: string, publicId: 
 	return `plugin.${pluginId}.${localActionId}`;
 }
 
+/**
+ * 插件 Action 的 title / summary 可以写成 `%key%`，在每次读取时按当前界面语言查插件语言包。
+ *
+ * 这两项会出现在授权弹窗里给用户看，也会随搜索结果给模型看，所以要跟界面语言走；放在读取时
+ * 解析，切语言不必让插件重新注册。语言包在注册时取一次，插件重载会重新注册。
+ */
+function pluginActionText(pluginId: string): (raw: string) => string {
+	const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
+	const locales = plugin?.locales ?? {};
+	const defaultLocale = plugin?.defaultLocale ?? "zh";
+	return (raw) => resolvePluginText(raw, locales, getAppLanguage(), defaultLocale);
+}
+
 function buildProviderId(pluginId: string, activationId: string): string {
 	return `plugin:${pluginId}:${activationId}`;
+}
+
+function genericPresentation(registration: PluginAppActionRegistration, text: (raw: string) => string) {
+	return {
+		id: "generic",
+		get title() {
+			return text(registration.title);
+		},
+		get description() {
+			return text(registration.description ?? registration.summary);
+		},
+	};
 }
 
 function buildApprovalMetadata(
 	pluginId: string,
 	registration: PluginAppActionRegistration,
+	text: (raw: string) => string,
 ): ActionApprovalMetadata | undefined {
 	if (registration.effect === "read") {
 		if (registration.approval) {
@@ -134,13 +162,7 @@ function buildApprovalMetadata(
 	if (!registration.approval) {
 		return {
 			defaultPresentation: "generic",
-			presentations: [
-				{
-					id: "generic",
-					title: registration.title,
-					description: registration.description ?? registration.summary,
-				},
-			],
+			presentations: [genericPresentation(registration, text)],
 		};
 	}
 	if (!isTrustedOfficialPlugin(pluginId)) {
@@ -164,11 +186,7 @@ function buildApprovalMetadata(
 	}
 	const presentations = [...approval.presentations];
 	if (!presentations.some((presentation) => presentation.id === "generic")) {
-		presentations.push({
-			id: "generic",
-			title: registration.title,
-			description: registration.description ?? registration.summary,
-		});
+		presentations.push(genericPresentation(registration, text));
 	}
 	const presentationIds = new Set<string>();
 	for (const presentation of presentations) {
@@ -334,15 +352,20 @@ export class PluginActionService {
 			);
 		}
 		const globalActionId = buildGlobalActionId(pluginId, registration.id, registration.publicId);
-		const approval = buildApprovalMetadata(pluginId, registration);
+		const text = pluginActionText(pluginId);
+		const approval = buildApprovalMetadata(pluginId, registration, text);
 		let registered: RegisteredPluginAction;
 		const definition: ActionDefinition = {
 			id: globalActionId,
 			domain: registration.publicId
 				? (registration.publicId.split(".")[0] ?? `plugin.${pluginId}`)
 				: `plugin.${pluginId}`,
-			title: registration.title,
-			summary: registration.summary,
+			get title() {
+				return text(registration.title);
+			},
+			get summary() {
+				return text(registration.summary);
+			},
 			usage: registration.usage,
 			availability: "gui-renderer",
 			permission: `plugin.${pluginId}.app-action.${registration.effect}`,
@@ -350,7 +373,9 @@ export class PluginActionService {
 			approval,
 			remote: registration.remote === true,
 			inputSchema: {
-				description: registration.description ?? registration.summary,
+				get description() {
+					return text(registration.description ?? registration.summary);
+				},
 				jsonSchema: inputSchema,
 			},
 			examples,

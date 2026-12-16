@@ -4,15 +4,9 @@ import type {
 	OpenMarketplaceCatalog,
 	UpdateMarketplaceSourceInput,
 } from "@preload/api";
-import {
-	Button,
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@astravia-org/ui";
+import { ScrollFade, StageDialogContent } from "@astravia-org/theme-ui/shared";
+import { Button } from "@astravia-org/ui";
+import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MarketplaceSourceForm, type MarketplaceSourceFormValue } from "./MarketplaceSourceForm";
@@ -24,7 +18,10 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** 内置来源保留发行方坐标；所有来源均可独立控制同步策略。 */
+/**
+ * 能力来源舞台：左边每个来源一张卡片，右边是说明与「添加来源」；添加、编辑时右列换成表单，列表留在原位。
+ * 内置来源保留发行方坐标；所有来源均可独立控制同步策略。
+ */
 export function MarketplaceSourcesDialog({
 	sources,
 	catalog,
@@ -88,92 +85,96 @@ export function MarketplaceSourcesDialog({
 	};
 
 	const editingSource = editing.kind === "edit" ? sources.find((source) => source.id === editing.id) : undefined;
+	const formOpen = editing.kind === "add" || editingSource !== undefined;
 
 	return (
-		<Dialog
+		<Dialog.Root
 			open
 			onOpenChange={(open) => {
 				if (!open && !busy) onClose();
 			}}
 		>
-			<DialogContent className="max-w-lg">
-				<DialogHeader>
-					<DialogTitle>{t("abilities:sources.dialog.title")}</DialogTitle>
-					<DialogDescription>{t("abilities:sources.dialog.description")}</DialogDescription>
-				</DialogHeader>
-
-				<div className="mt-4 flex max-h-[52vh] flex-col gap-2 overflow-y-auto">
-					{sources.length === 0 ? (
-						<p className="rounded-xl border border-border/50 bg-card/30 px-3 py-6 text-center text-[12px] text-muted-foreground/60">
-							{t("abilities:sources.empty")}
-						</p>
-					) : (
-						sources.map((source) => (
-							<MarketplaceSourceRow
-								key={source.id}
-								source={source}
-								snapshot={catalog?.snapshots.find((snapshot) => snapshot.sourceId === source.id)}
-								failed={catalog?.failedSourceIds.includes(source.id) ?? false}
-								busy={busy}
-								onRefresh={() => run(onRefresh(source.id))}
-								onAutoUpdate={(autoUpdate) => run(onUpdate(source.id, { autoUpdate }))}
-								onToggle={(enabled) => run(onUpdate(source.id, { enabled }))}
-								onEdit={() => setEditing({ kind: "edit", id: source.id })}
-								onRemove={() => run(onRemove(source.id))}
-								onClearCredential={() => run(onClearCredential?.(source.id) ?? Promise.resolve())}
-							/>
-						))
-					)}
-				</div>
-
-				{editing.kind === "add" && (
-					<div className="mt-3">
-						<MarketplaceSourceForm
-							mode="add"
-							submitting={busy}
-							onSubmit={submitForm}
-							onCancel={() => setEditing({ kind: "none" })}
-						/>
+			<StageDialogContent
+				closeLabel={t("common:actions.close")}
+				onOpenAutoFocus={(event) => event.preventDefault()}
+				artwork={
+					<div className="flex max-h-[calc(100vh-112px)] w-[min(440px,calc(100vw-64px))] flex-col">
+						<ScrollFade edges="both" fadeSize={32} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+							{sources.length === 0 ? (
+								<p className="px-1 py-3 text-[13px] text-muted-foreground/70">{t("abilities:sources.empty")}</p>
+							) : (
+								<ul className="flex flex-col gap-2">
+									{sources.map((source) => (
+										<MarketplaceSourceRow
+											key={source.id}
+											source={source}
+											snapshot={catalog?.snapshots.find((snapshot) => snapshot.sourceId === source.id)}
+											failed={catalog?.failedSourceIds.includes(source.id) ?? false}
+											busy={busy}
+											onRefresh={() => run(onRefresh(source.id))}
+											onAutoUpdate={(autoUpdate) => run(onUpdate(source.id, { autoUpdate }))}
+											onToggle={(enabled) => run(onUpdate(source.id, { enabled }))}
+											onEdit={() => setEditing({ kind: "edit", id: source.id })}
+											onRemove={() => run(onRemove(source.id))}
+											onClearCredential={() => run(onClearCredential?.(source.id) ?? Promise.resolve())}
+										/>
+									))}
+								</ul>
+							)}
+						</ScrollFade>
 					</div>
-				)}
-				{editingSource && (
-					<div className="mt-3">
-						<MarketplaceSourceForm
-							key={editingSource.id}
-							mode="edit"
-							initial={{
+				}
+			>
+				<Dialog.Title className="text-[20px] font-semibold text-foreground">
+					{editing.kind === "add"
+						? t("abilities:sources.form.addTitle")
+						: editingSource
+							? t("abilities:sources.form.editTitle")
+							: t("abilities:sources.dialog.title")}
+				</Dialog.Title>
+				{/* 填表时说明只留给读屏，右列让给表单。 */}
+				<Dialog.Description
+					className={formOpen ? "sr-only" : "mt-2 text-[13px] leading-relaxed text-muted-foreground"}
+				>
+					{t("abilities:sources.dialog.description")}
+				</Dialog.Description>
+
+				{formOpen ? (
+					<MarketplaceSourceForm
+						key={editingSource?.id ?? "add"}
+						mode={editingSource ? "edit" : "add"}
+						initial={
+							editingSource && {
 								repository: editingSource.repository,
 								name: editingSource.name,
 								ref: editingSource.ref,
 								credential: "",
-							}}
-							immutableMetadata={editingSource.builtin}
-							submitting={busy}
-							onSubmit={submitForm}
-							onCancel={() => setEditing({ kind: "none" })}
-						/>
-					</div>
-				)}
-
-				{error && (
-					<div className="mt-3 flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-[11px] text-destructive">
-						<span className="icon-[solar--danger-circle-linear] mt-0.5 h-3.5 w-3.5 shrink-0" />
-						<span>{t("abilities:sources.error", { error })}</span>
-					</div>
-				)}
-
-				<DialogFooter className="mt-5">
-					{editing.kind === "none" && (
-						<Button type="button" variant="secondary" disabled={busy} onClick={() => setEditing({ kind: "add" })}>
-							<span className="icon-[solar--add-circle-linear] h-3.5 w-3.5" />
-							{t("abilities:sources.actions.add")}
-						</Button>
-					)}
-					<Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
-						{t("common:actions.close")}
+							}
+						}
+						immutableMetadata={editingSource?.builtin}
+						submitting={busy}
+						onSubmit={submitForm}
+						onCancel={() => setEditing({ kind: "none" })}
+					/>
+				) : (
+					<Button
+						type="button"
+						variant="field"
+						className="mt-7 w-full"
+						disabled={busy}
+						onClick={() => setEditing({ kind: "add" })}
+					>
+						<span aria-hidden className="icon-[solar--add-circle-linear] h-3.5 w-3.5" />
+						{t("abilities:sources.actions.add")}
 					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+				)}
+
+				{error ? (
+					<p role="alert" className="mt-4 break-words text-[12px] leading-relaxed text-destructive">
+						{t("abilities:sources.error", { error })}
+					</p>
+				) : null}
+			</StageDialogContent>
+		</Dialog.Root>
 	);
 }

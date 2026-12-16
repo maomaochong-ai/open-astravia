@@ -60,6 +60,7 @@ const modelDefinitionDetailType = Type.Object(
 		modelId: Type.Optional(Type.String()),
 		name: Type.Optional(Type.String()),
 		api: Type.Optional(Type.String()),
+		baseUrl: Type.Optional(Type.String()),
 		reasoning: Type.Optional(Type.Boolean()),
 		reasoningLevels: Type.Optional(Type.Array(Type.String())),
 		defaultReasoningLevel: Type.Optional(Type.String()),
@@ -77,6 +78,7 @@ const modelProviderConfigFields = {
 	api: Type.Optional(Type.String()),
 	displayName: Type.Optional(Type.String()),
 	authHeader: Type.Optional(Type.Boolean()),
+	contextManagement: Type.Optional(Type.Literal("external")),
 	/** 该服务商是否经应用代理出网；缺省跟随全局代理开关。 */
 	useProxy: Type.Optional(Type.Boolean()),
 	/** 暂停该服务商：配置与密钥保留，但不参与模型列表与默认模型解析。 */
@@ -154,6 +156,7 @@ const modelProviderUpsertModelType = Type.Object(
 		id: Type.String({ pattern: "\\S" }),
 		name: Type.Optional(Type.String()),
 		api: Type.Optional(Type.String()),
+		baseUrl: Type.Optional(Type.String()),
 		reasoning: Type.Optional(Type.Boolean()),
 		reasoningLevels: modelDefinitionDetailType.properties.reasoningLevels,
 		defaultReasoningLevel: modelDefinitionDetailType.properties.defaultReasoningLevel,
@@ -173,6 +176,7 @@ const modelProviderUpsertDataType = Type.Object(
 		api: Type.Optional(Type.String()),
 		displayName: Type.Optional(Type.String()),
 		authHeader: Type.Optional(Type.Boolean()),
+		contextManagement: Type.Optional(Type.Literal("external")),
 		useProxy: Type.Optional(Type.Boolean()),
 		headers: Type.Optional(modelStringMapType),
 		models: Type.Optional(Type.Array(modelProviderUpsertModelType)),
@@ -211,6 +215,57 @@ const modelOwnedProviderListResultType = Type.Object(
 	{ additionalProperties: false },
 );
 
+const modelProviderGatewayType = Type.Object(
+	{
+		service: Type.String({ pattern: "^[a-z0-9][a-z0-9._-]{0,63}$" }),
+		/** Root-relative; `{baseUrl}` is replaced with the model's base URL verbatim. */
+		path: Type.String({ pattern: "^/(?![/\\\\])\\S*$", maxLength: 2048 }),
+		contextManagement: Type.Optional(Type.Literal("external")),
+	},
+	{ additionalProperties: false },
+);
+
+const modelGatewayProviderListResultType = Type.Object(
+	{
+		/** API-key providers a plugin's gateway can front. Never carries credentials or headers. */
+		providers: Type.Array(
+			Type.Object(
+				{
+					id: Type.String(),
+					displayName: Type.String(),
+					models: Type.Array(
+						Type.Object(
+							{
+								id: Type.String(),
+								name: Type.String(),
+								api: Type.String(),
+								baseUrl: Type.String(),
+								contextWindow: Type.Number(),
+								maxTokens: Type.Optional(Type.Number()),
+							},
+							{ additionalProperties: false },
+						),
+					),
+					gateway: Type.Optional(modelProviderGatewayType),
+				},
+				{ additionalProperties: false },
+			),
+		),
+	},
+	{ additionalProperties: false },
+);
+
+const modelProviderGatewaySetInputType = Type.Object(
+	{
+		owner: modelOwnerIdType,
+		providerId: Type.String({ pattern: "\\S" }),
+		gateway: Type.Union([modelProviderGatewayType, Type.Null()]),
+	},
+	{ additionalProperties: false },
+);
+
+const modelProviderGatewaySetResultType = Type.Object({ enabled: Type.Boolean() }, { additionalProperties: false });
+
 export type ModelSummary = Static<typeof modelSummaryType>;
 export type ModelProviderSummary = Static<typeof modelProviderSummaryType>;
 export type ModelListResult = Static<typeof modelListResultType>;
@@ -230,6 +285,12 @@ export type ModelProviderUpsertInput = Static<typeof modelProviderUpsertInputTyp
 export type ModelOwnedProviderReplaceInput = Static<typeof modelOwnedProviderReplaceInputType>;
 export type ModelOwnedProviderListInput = Static<typeof modelOwnedProviderListInputType>;
 export type ModelOwnedProviderListResult = Static<typeof modelOwnedProviderListResultType>;
+export type ModelProviderGateway = Static<typeof modelProviderGatewayType>;
+export type ModelGatewayProviderListInput = Static<typeof modelOwnedProviderListInputType>;
+export type ModelGatewayProviderListResult = Static<typeof modelGatewayProviderListResultType>;
+export type ModelGatewayProvider = ModelGatewayProviderListResult["providers"][number];
+export type ModelProviderGatewaySetInput = Static<typeof modelProviderGatewaySetInputType>;
+export type ModelProviderGatewaySetResult = Static<typeof modelProviderGatewaySetResultType>;
 
 const modelEmptyInputSchema = defineCapabilityInputSchema(modelEmptyInputType);
 const modelListOutputSchema = defineCapabilityOutputSchema(modelListResultType, { clean: true });
@@ -251,6 +312,15 @@ const modelOwnedProviderListInputSchema = defineCapabilityInputSchema(modelOwned
 	clean: true,
 });
 const modelOwnedProviderListOutputSchema = defineCapabilityOutputSchema(modelOwnedProviderListResultType, {
+	clean: true,
+});
+const modelGatewayProviderListOutputSchema = defineCapabilityOutputSchema(modelGatewayProviderListResultType, {
+	clean: true,
+});
+const modelProviderGatewaySetInputSchema = defineCapabilityInputSchema(modelProviderGatewaySetInputType, {
+	clean: true,
+});
+const modelProviderGatewaySetOutputSchema = defineCapabilityOutputSchema(modelProviderGatewaySetResultType, {
 	clean: true,
 });
 
@@ -334,6 +404,22 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		version: 1,
 		input: modelOwnedProviderListInputSchema,
 		output: modelOwnedProviderListOutputSchema,
+	}),
+	LIST_GATEWAY_PROVIDERS: defineCapability<ModelGatewayProviderListInput, ModelGatewayProviderListResult>({
+		id: "cap.domain.astravia.model.gateway-providers.list",
+		kind: "query",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: modelOwnedProviderListInputSchema,
+		output: modelGatewayProviderListOutputSchema,
+	}),
+	SET_PROVIDER_GATEWAY: defineCapability<ModelProviderGatewaySetInput, ModelProviderGatewaySetResult>({
+		id: "cap.domain.astravia.model.provider-gateway.set",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: modelProviderGatewaySetInputSchema,
+		output: modelProviderGatewaySetOutputSchema,
 	}),
 } as const;
 

@@ -175,9 +175,9 @@ describe("queryAbilityCatalog", () => {
 
 		// 个人：只展示通用 skill 和手动安装的能力（含本地插件、自定义 skill，排除市场能力与内置能力）
 		expect(personalPage.items.map((item) => item.id)).toEqual([
-			genericAgentSkill.id,
 			customImportedSkill.id,
 			manualPlugin.id,
+			genericAgentSkill.id,
 		]);
 
 		const publicPage = queryAbilityCatalog(allAbilities, { scope: "discover", page: 1, pageSize: 60 });
@@ -189,6 +189,19 @@ describe("queryAbilityCatalog", () => {
 			marketPlugin.id,
 			builtinSkill.id,
 		]);
+	});
+
+	it("keeps own abilities on the first personal page however many universal skills there are", () => {
+		const local = { installed: true, fromMarket: false, catalogSource: { kind: "local", id: "local" } } as const;
+		const universal = Array.from({ length: 70 }, (_, index) =>
+			ability(index, { ...local, skillSource: "agents-user", title: `A ${index}` }),
+		);
+		const own = ability(100, { ...local, isCustom: true, title: "Z Own" });
+
+		const page = queryAbilityCatalog([...universal, own], { scope: "mine", page: 1, pageSize: 60 });
+
+		expect(page.items).toHaveLength(60);
+		expect(page.items[0]?.id).toBe(own.id);
 	});
 
 	it("filters locally by keyword, category, type and source", () => {

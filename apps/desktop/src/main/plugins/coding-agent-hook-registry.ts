@@ -9,6 +9,8 @@ export interface DesktopPluginHookRegistration {
 	readonly scope_use: readonly string[];
 	/** 插件声明的偏好模式，仅作元数据保留：不再用于过滤 hook 触发。 */
 	readonly toolNames?: readonly string[];
+	/** 仅 PreToolUse：检查未能完成（异常、超时、不可用、结果非法）时阻止工具执行。 */
+	readonly required?: true;
 }
 
 export interface DesktopPluginHookBinding extends DesktopPluginHookRegistration {

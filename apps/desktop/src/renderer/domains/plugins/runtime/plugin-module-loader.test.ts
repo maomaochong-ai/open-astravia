@@ -52,4 +52,18 @@ describe("loadPluginDefinition", () => {
 		expect(mocks.loadRemote).toHaveBeenCalledWith("single_loader/plugin", { from: "runtime" });
 		expect(definition.activate).toBe(activate);
 	});
+
+	it("activates a theme pack that ships no code without fetching anything", async () => {
+		vi.stubGlobal("fetch", () => Promise.reject(new Error("a theme pack has nothing to fetch")));
+		const themePack = {
+			id: "theme-pack",
+			entryUrl: undefined,
+			moduleFederation: undefined,
+		} as unknown as InstalledPlugin;
+
+		const definition = await loadPluginDefinition(themePack);
+
+		expect(definition.activate).toBeTypeOf("function");
+		expect(mocks.registerRemotes).not.toHaveBeenCalled();
+	});
 });

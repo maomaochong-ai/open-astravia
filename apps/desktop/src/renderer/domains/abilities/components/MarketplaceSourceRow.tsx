@@ -1,5 +1,5 @@
 import type { MarketplaceSource, OpenMarketplaceSourceSnapshot } from "@preload/api";
-import { Button, Switch } from "@astravia-org/ui";
+import { Button, ButtonGroup, ButtonGroupItem, cn, Switch } from "@astravia-org/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -30,7 +30,7 @@ function failedStatusKey(snapshot?: OpenMarketplaceSourceSnapshot): FailedStatus
 	}
 }
 
-/** 单条来源：内置来源不可停用或删除，但允许配置或清除访问凭据。 */
+/** 舞台里的一张来源卡片：上半是身份与启停，下半是自动更新与操作。内置来源不可停用或删除，但允许配置或清除访问凭据。 */
 export function MarketplaceSourceRow({
 	source,
 	snapshot,
@@ -57,61 +57,96 @@ export function MarketplaceSourceRow({
 	const { t } = useTranslation(["abilities", "common"]);
 	const [confirmingRemove, setConfirmingRemove] = useState(false);
 
+	const actions = [
+		{
+			key: "refresh",
+			icon: "icon-[solar--refresh-linear]",
+			label: t("abilities:sources.actions.refresh", { name: source.name }),
+			disabled: !source.enabled,
+			onClick: onRefresh,
+		},
+		...(source.credentialConfigured
+			? [
+					{
+						key: "clear-credential",
+						icon: "icon-[solar--key-minimalistic-square-linear]",
+						label: t("abilities:sources.actions.clearCredential"),
+						onClick: onClearCredential,
+					},
+				]
+			: []),
+		...(source.builtin
+			? source.credentialConfigured
+				? []
+				: [
+						{
+							key: "configure-credential",
+							icon: "icon-[solar--key-minimalistic-square-linear]",
+							label: t("abilities:sources.actions.configureCredential"),
+							onClick: onEdit,
+						},
+					]
+			: [
+					{
+						key: "edit",
+						icon: "icon-[solar--pen-2-linear]",
+						label: t("abilities:sources.actions.edit"),
+						onClick: onEdit,
+					},
+					{
+						key: "remove",
+						icon: "icon-[solar--trash-bin-trash-linear]",
+						label: t("abilities:sources.actions.remove"),
+						destructive: true,
+						onClick: () => setConfirmingRemove(true),
+					},
+				]),
+	];
+
 	return (
-		<div className="flex items-center gap-3 rounded-xl border border-border/60 bg-card/40 px-3 py-2.5">
-			<span className="icon-[mdi--github] h-5 w-5 shrink-0 text-muted-foreground/70" />
+		// 与其它舞台的卡片同一档底色：浅色下舞台背景与 card 几乎同亮，要深一档才看得出轮廓。
+		<li className="flex items-start gap-3 rounded-xl bg-muted px-4 py-3.5 dark:bg-card">
+			<span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground">
+				<span aria-hidden className="icon-[mdi--github] size-5" />
+			</span>
 			<div className="min-w-0 flex-1">
-				<div className="flex items-center gap-1.5">
-					<span className="truncate text-[12px] font-semibold text-foreground">{source.name}</span>
-					{source.builtin && (
-						<span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground/80">
-							{t("abilities:sources.builtinBadge")}
-						</span>
-					)}
-				</div>
-				<p className="truncate text-[11px] text-muted-foreground/60">
-					{source.repository.replace("https://github.com/", "")} · {source.ref}
-				</p>
-				<p role="status" className="text-[11px] text-muted-foreground/70">
-					{!source.enabled
-						? t("abilities:sources.status.disabled")
-						: failed
-							? t(failedStatusKey(snapshot), { version: snapshot?.requiredAppVersion })
-							: snapshot?.marketplaceVersion
-								? t("abilities:sources.status.ready", { version: snapshot.marketplaceVersion })
-								: t("abilities:sources.status.pending")}
-				</p>
-				{source.credentialConfigured && (
-					<p className="text-[10px] text-muted-foreground/60">{t("abilities:sources.credentialConfigured")}</p>
-				)}
-				<label className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground/60">
-					<Switch size="sm" checked={source.autoUpdate} disabled={busy} onCheckedChange={onAutoUpdate} />
-					{t("abilities:sources.actions.autoUpdate")}
-				</label>
-			</div>
-			{confirmingRemove ? (
-				<div className="flex shrink-0 items-center gap-1.5">
-					<Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingRemove(false)}>
-						{t("common:actions.cancel")}
-					</Button>
-					<Button size="sm" variant="destructive" disabled={busy} onClick={onRemove}>
-						{t("abilities:sources.actions.confirmRemove")}
-					</Button>
-				</div>
-			) : (
-				<div className="flex shrink-0 items-center gap-2">
-					<Button
-						size="sm"
-						variant="ghost"
-						disabled={busy || !source.enabled}
-						aria-label={t("abilities:sources.actions.refresh", { name: source.name })}
-						onClick={onRefresh}
-					>
-						<span className="icon-[solar--refresh-linear] h-3.5 w-3.5" />
-					</Button>
+				<div className="flex items-start gap-3">
+					<div className="min-w-0 flex-1">
+						<div className="flex items-center gap-1.5">
+							<span className="truncate text-[13px] font-medium text-foreground">{source.name}</span>
+							{source.builtin && (
+								<span className="shrink-0 rounded-md bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground">
+									{t("abilities:sources.builtinBadge")}
+								</span>
+							)}
+						</div>
+						<p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+							{source.repository.replace("https://github.com/", "")} · {source.ref}
+						</p>
+						<p
+							role="status"
+							className={cn(
+								"mt-0.5 text-[12px] leading-relaxed",
+								source.enabled && failed ? "text-destructive" : "text-muted-foreground/70",
+							)}
+						>
+							{!source.enabled
+								? t("abilities:sources.status.disabled")
+								: failed
+									? t(failedStatusKey(snapshot), { version: snapshot?.requiredAppVersion })
+									: snapshot?.marketplaceVersion
+										? t("abilities:sources.status.ready", { version: snapshot.marketplaceVersion })
+										: t("abilities:sources.status.pending")}
+						</p>
+						{source.credentialConfigured && (
+							<p className="mt-0.5 text-[12px] text-muted-foreground/70">
+								{t("abilities:sources.credentialConfigured")}
+							</p>
+						)}
+					</div>
 					{source.builtin ? (
 						<span
-							className="icon-[solar--lock-keyhole-minimalistic-linear] h-3.5 w-3.5 text-muted-foreground/60"
+							className="icon-[solar--lock-keyhole-minimalistic-linear] mt-0.5 size-4 shrink-0 text-muted-foreground/60"
 							role="img"
 							aria-label={t("abilities:sources.lockedHint")}
 							title={t("abilities:sources.lockedHint")}
@@ -119,58 +154,45 @@ export function MarketplaceSourceRow({
 					) : (
 						<Switch
 							size="sm"
+							className="mt-0.5 shrink-0"
 							checked={source.enabled}
 							disabled={busy}
 							aria-label={t("abilities:sources.actions.toggle")}
 							onCheckedChange={onToggle}
 						/>
 					)}
-					{source.credentialConfigured && (
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							title={t("abilities:sources.actions.clearCredential")}
-							onClick={onClearCredential}
-						>
-							<span className="icon-[solar--key-minimalistic-square-linear] h-3.5 w-3.5" />
-						</Button>
-					)}
-					{!source.builtin && (
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							title={t("abilities:sources.actions.edit")}
-							onClick={onEdit}
-						>
-							<span className="icon-[solar--pen-2-linear] h-3.5 w-3.5" />
-						</Button>
-					)}
-					{source.builtin && !source.credentialConfigured && (
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							title={t("abilities:sources.actions.configureCredential")}
-							onClick={onEdit}
-						>
-							<span className="icon-[solar--key-minimalistic-square-linear] h-3.5 w-3.5" />
-						</Button>
-					)}
-					{!source.builtin && (
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={busy}
-							title={t("abilities:sources.actions.remove")}
-							onClick={() => setConfirmingRemove(true)}
-						>
-							<span className="icon-[solar--trash-bin-trash-linear] h-3.5 w-3.5" />
-						</Button>
+				</div>
+				<div className="mt-2.5 flex min-h-8 items-center justify-between gap-3">
+					<label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+						<Switch size="sm" checked={source.autoUpdate} disabled={busy} onCheckedChange={onAutoUpdate} />
+						{t("abilities:sources.actions.autoUpdate")}
+					</label>
+					{confirmingRemove ? (
+						<div className="flex shrink-0 items-center gap-1.5">
+							<Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingRemove(false)}>
+								{t("common:actions.cancel")}
+							</Button>
+							<Button size="sm" variant="destructive" disabled={busy} onClick={onRemove}>
+								{t("abilities:sources.actions.confirmRemove")}
+							</Button>
+						</div>
+					) : (
+						<ButtonGroup blur={false} shape="square" variant="flat" className="shrink-0">
+							{actions.map((action) => (
+								<ButtonGroupItem
+									key={action.key}
+									icon={<span aria-hidden className={cn(action.icon, "size-3.5")} />}
+									title={action.label}
+									aria-label={action.label}
+									disabled={busy || action.disabled}
+									className={action.destructive ? "hover:text-destructive" : undefined}
+									onClick={action.onClick}
+								/>
+							))}
+						</ButtonGroup>
 					)}
 				</div>
-			)}
-		</div>
+			</div>
+		</li>
 	);
 }
