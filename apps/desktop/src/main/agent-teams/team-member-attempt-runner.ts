@@ -184,6 +184,23 @@ export class TeamMemberAttemptRunner {
 		let configuredSession = session;
 		let preparedContext: Awaited<ReturnType<TeamSharedContextService["prepareMemberContext"]>>;
 		try {
+			// 团队共享上下文的摘要由协调会话生成，并且就发生在下面的 prepareMemberContext 中。
+			// 这里先把本轮选中的模型写入运行时，否则会话内切换的模型只能等摘要之后才生效：
+			// 旧模型一旦额度耗尽，准备阶段就会直接失败，表现为“换了模型仍报旧模型的错”。
+			if (input.modelKey || input.reasoning) {
+				const modelTargets = [
+					configuredSession.coordinationRuntime?.sessionId,
+					configuredSession.memberRuntime[memberId]?.sessionId,
+				].filter((value): value is string => Boolean(value));
+				await Promise.all(
+					modelTargets.map(async (runtimeSessionId) =>
+						this.options.runtime().updateSettings(runtimeSessionId, {
+							...(input.modelKey ? { modelKey: input.modelKey } : {}),
+							...(input.reasoning ? { thinkingLevel: input.reasoning } : {}),
+						}),
+					),
+				);
+			}
 			preparedContext = await this.options.sharedContextService.prepareMemberContext({
 				session: configuredSession,
 				memberId,
@@ -194,7 +211,7 @@ export class TeamMemberAttemptRunner {
 				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
-			const failure = readRuntimeFailure(error);
+			const failure = readRuntimeFailure(error) ?? (isAIError(error) ? runtimeFailureFromError(error) : undefined);
 			const cancelled = this.isCancelled(configuredSession, collaboration.workItem.id, signal);
 			const terminal = classifyTeamAttemptTerminal({
 				hasPublishableMessage: false,
