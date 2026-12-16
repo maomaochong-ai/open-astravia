@@ -123,3 +123,27 @@ describe("withThemeTransition", () => {
 		expect(document.documentElement.hasAttribute("data-theme-transition")).toBe(false);
 	});
 });
+
+describe("applyTheme window background", () => {
+	it("切换主题与明暗时把实际背景色同步给原生窗口", async () => {
+		installMatchMedia();
+		const setBackgroundColor = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { window: { setBackgroundColor } },
+		});
+		try {
+			const { applyTheme } = await import("./apply.js");
+			applyTheme("dark", "default");
+			applyTheme("dark", "default");
+			expect(setBackgroundColor).toHaveBeenCalledTimes(1);
+			expect(setBackgroundColor).toHaveBeenLastCalledWith("#14161e");
+
+			applyTheme("light", "default");
+			expect(setBackgroundColor).toHaveBeenCalledTimes(2);
+			expect(setBackgroundColor).toHaveBeenLastCalledWith("#ffffff");
+		} finally {
+			delete (window as unknown as { astravia?: unknown }).astravia;
+		}
+	});
+});

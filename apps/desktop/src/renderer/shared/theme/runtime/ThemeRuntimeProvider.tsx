@@ -28,22 +28,17 @@ function formatMs(start: number): string {
 
 export function ThemeRuntimeProvider({ children }: { children: ReactNode }): JSX.Element {
 	const initialThemeIdRef = useRef(getStoredUiThemeId());
+	const isInitialDefault = initialThemeIdRef.current === DEFAULT_THEME_MODULE.meta.id;
 	const [activeTheme, setActiveTheme] = useState<ThemeModule>(DEFAULT_THEME_MODULE);
 	const [availableThemes, setAvailableThemes] = useState<DesktopThemePackage[]>([]);
-	const [status, setStatus] = useState<ThemeRuntimeValue["status"]>("loading");
-	const [initialThemeReady, setInitialThemeReady] = useState(
-		initialThemeIdRef.current === DEFAULT_THEME_MODULE.meta.id,
-	);
+	const [status, setStatus] = useState<ThemeRuntimeValue["status"]>(isInitialDefault ? "ready" : "loading");
+	const [initialThemeReady, setInitialThemeReady] = useState(isInitialDefault);
 	const didRestoreInitialThemeRef = useRef(false);
 	const disposeRef = useRef<() => void>(() => {});
 
 	const selectTheme = useCallback(async (themeId: string): Promise<void> => {
 		const start = performance.now();
 		console.info(`[theme-runtime] selectTheme "${themeId}"`);
-		const listStart = performance.now();
-		const themes = await window.astravia.themes.list();
-		console.debug(`[theme-runtime] themes.list complete count=${themes.length} elapsed=${formatMs(listStart)}`);
-		setAvailableThemes(themes);
 		if (themeId === DEFAULT_THEME_MODULE.meta.id) {
 			disposeRef.current();
 			disposeRef.current = () => {};
@@ -53,6 +48,10 @@ export function ThemeRuntimeProvider({ children }: { children: ReactNode }): JSX
 			console.info(`[theme-runtime] theme "${DEFAULT_THEME_MODULE.meta.id}" ready elapsed=${formatMs(start)}`);
 			return;
 		}
+		const listStart = performance.now();
+		const themes = await window.astravia.themes.list();
+		console.debug(`[theme-runtime] themes.list complete count=${themes.length} elapsed=${formatMs(listStart)}`);
+		setAvailableThemes(themes);
 		const descriptor = themes.find((theme) => theme.id === themeId);
 		if (!descriptor) {
 			console.warn(`[theme-runtime] theme "${themeId}" not found elapsed=${formatMs(start)}, falling back to default`);
@@ -89,7 +88,9 @@ export function ThemeRuntimeProvider({ children }: { children: ReactNode }): JSX
 	useEffect(() => {
 		if (!didRestoreInitialThemeRef.current) {
 			didRestoreInitialThemeRef.current = true;
-			void selectTheme(initialThemeIdRef.current).finally(() => setInitialThemeReady(true));
+			if (initialThemeIdRef.current !== DEFAULT_THEME_MODULE.meta.id) {
+				void selectTheme(initialThemeIdRef.current).finally(() => setInitialThemeReady(true));
+			}
 		}
 		return () => disposeRef.current();
 	}, [selectTheme]);

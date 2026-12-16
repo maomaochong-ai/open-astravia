@@ -1,3 +1,5 @@
+import { isPluginDecorId, type PluginDecorId } from "./plugin-decor";
+
 /**
  * 装饰件（Ornament）：新会话页输入框上方那块「可任意替换的挂饰位」。
  *
@@ -47,11 +49,11 @@ export function isOrnamentId(value: string | null | undefined): value is Ornamen
 	return ORNAMENT_CATALOG.some((entry) => entry.id === value);
 }
 
-export function getStoredOrnamentId(): OrnamentId {
+export function getStoredOrnamentId(): OrnamentId | PluginDecorId {
 	const stored = localStorage.getItem(ORNAMENT_STORAGE_KEY);
-	return isOrnamentId(stored) ? stored : DEFAULT_ORNAMENT_ID;
+	return isOrnamentId(stored) || isPluginDecorId(stored) ? stored : DEFAULT_ORNAMENT_ID;
 }
 
-export function setStoredOrnamentId(id: OrnamentId): void {
+export function setStoredOrnamentId(id: OrnamentId | PluginDecorId): void {
 	localStorage.setItem(ORNAMENT_STORAGE_KEY, id);
 }

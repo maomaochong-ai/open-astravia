@@ -1,0 +1,9 @@
+{
+	"name": "Seasons",
+	"description": "Cherry blossom, summer tide, autumn persimmon and winter mist for both modes, plus a light-only rice paper.",
+	"sakura": "Cherry blossom",
+	"tide": "Summer tide",
+	"persimmon": "Persimmon",
+	"mist": "Winter mist",
+	"paper": "Rice paper"
+}

@@ -1,0 +1,51 @@
+{
+	"id": "editor-color-themes",
+	"name": "%name%",
+	"description": "%description%",
+	"version": "0.1.0",
+	"author": "Astravia",
+	"pluginApiVersion": "^2.20.0",
+	"defaultLocale": "en",
+	"themes": [
+		{
+			"id": "dracula",
+			"label": "Dracula",
+			"path": "themes/dracula.json"
+		},
+		{
+			"id": "gruvbox",
+			"label": "Gruvbox",
+			"path": "themes/gruvbox.json"
+		},
+		{
+			"id": "catppuccin",
+			"label": "Catppuccin",
+			"path": "themes/catppuccin.json"
+		},
+		{
+			"id": "tokyo-night",
+			"label": "Tokyo Night",
+			"path": "themes/tokyo-night.json"
+		},
+		{
+			"id": "one",
+			"label": "One",
+			"path": "themes/one.json"
+		},
+		{
+			"id": "everforest",
+			"label": "Everforest",
+			"path": "themes/everforest.json"
+		},
+		{
+			"id": "kanagawa",
+			"label": "%kanagawa%",
+			"path": "themes/kanagawa.json"
+		},
+		{
+			"id": "monokai",
+			"label": "Monokai",
+			"path": "themes/monokai.json"
+		}
+	]
+}

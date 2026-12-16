@@ -1,0 +1,36 @@
+{
+	"id": "seasons-color-themes",
+	"name": "%name%",
+	"description": "%description%",
+	"version": "0.1.0",
+	"author": "Astravia",
+	"pluginApiVersion": "^2.20.0",
+	"defaultLocale": "en",
+	"themes": [
+		{
+			"id": "sakura",
+			"label": "%sakura%",
+			"path": "themes/sakura.json"
+		},
+		{
+			"id": "tide",
+			"label": "%tide%",
+			"path": "themes/tide.json"
+		},
+		{
+			"id": "persimmon",
+			"label": "%persimmon%",
+			"path": "themes/persimmon.json"
+		},
+		{
+			"id": "mist",
+			"label": "%mist%",
+			"path": "themes/mist.json"
+		},
+		{
+			"id": "paper",
+			"label": "%paper%",
+			"path": "themes/paper.json"
+		}
+	]
+}

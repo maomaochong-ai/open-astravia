@@ -4,9 +4,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/p
 import { SegmentedControl } from "@shared/components/ui/segmented-control";
 import { SELECT_TRIGGER_CLASS, Switch } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
+import { PluginBackgroundLayer } from "@shared/components/plugin-decor/PluginBackgroundLayer";
 import {
+	isNewSessionTextureId,
 	NEW_SESSION_TEXTURE_COMPONENTS,
-	type NewSessionTextureId,
 } from "@shared/theme/new-session-texture";
 import type { OrnamentId } from "@shared/theme/ornament";
 import type { ThemeDef } from "@shared/theme/tokens";
@@ -17,6 +18,8 @@ import { SettingsAiAssist } from "../ai-assist";
 import type { ChatBackgroundId } from "@shared/theme/chat-appearance";
 import { SETTINGS_SECTION } from "../registry";
 import { ChatAppearanceSettings } from "./ChatAppearanceSettings";
+import { ColorThemePicker } from "./ColorThemePicker";
+import { DownloadButtonPreview } from "./DownloadButtonPreview";
 import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 
 import { type UiFontFamily, fontStack } from "@shared/theme/ui-font";
@@ -87,14 +90,9 @@ function SelectionCheckBadge(): JSX.Element {
 	);
 }
 
-/**
- * 选中态只改 border 颜色（1px），不要叠 ring——border + ring-inset 会叠成约 2px 双线。
- * 与 ImChannelCard 等设置页一致：idle/active 都走同一根 border。
- */
-// 无边框卡片合同：选中用「环 + 底色」表达，不再画描边。
-// 用 ring 而不是 border，环画在盒子外侧，选中前后不会把格子挤动一格。
-const SELECTION_ACTIVE = "ring-2 ring-primary/60 bg-primary/10";
-const SELECTION_IDLE = "ring-1 ring-border/50 bg-card hover:ring-primary/40 hover:bg-accent/40";
+// 无边框卡片合同：选中用「1px 内环 + 底色」表达，悬停只给柔和底色，不再画描边或改环。
+const SELECTION_ACTIVE = "ring-1 ring-inset ring-primary/40 bg-primary/10";
+const SELECTION_IDLE = "bg-card hover:bg-accent/50";
 
 const BLOB_LAYOUT: { left: string; top: string; w: string; h: string; rotate: number }[] = [
 	{ left: "-15%", top: "-20%", w: "75%", h: "75%", rotate: -8 },
@@ -123,9 +121,9 @@ const ThemeCard = memo(function ThemeCard({
 		>
 			<div
 				className={cn(
-					// 主题色预览本身带底色，选中只改 1px border 色，不叠 ring / bg
-					"relative aspect-[16/9] w-full overflow-hidden rounded-lg border transition-all",
-					active ? "border-primary/50" : "border-border/60 group-hover:border-primary/40",
+					// 主题色预览本身带底色，选中只改 1px border 色，悬停不再改描边，只做轻微变暗反馈
+					"relative aspect-[16/9] w-full overflow-hidden rounded-lg border transition-[border-color,opacity] group-hover:opacity-90",
+					active ? "border-primary/50" : "border-border/60",
 				)}
 				style={{ background: palette.background }}
 			>
@@ -204,12 +202,12 @@ const UiThemeCard = memo(function UiThemeCard({
 			disabled={disabled}
 			onClick={() => onSelect(id)}
 			className={cn(
-				"group relative rounded-xl bg-card text-left transition-all",
+				"group relative rounded-lg bg-card text-left transition-colors",
 				active ? SELECTION_ACTIVE : SELECTION_IDLE,
 				disabled && "cursor-not-allowed",
 			)}
 		>
-			<div className="overflow-hidden rounded-xl">
+			<div className="overflow-hidden rounded-lg">
 				{/* 分隔线两端各让出 px-4，与卡片内容的缩进对齐；以前通栏的一条线在无边框卡片里显得很重。 */}
 				<div className="relative aspect-[16/9] overflow-hidden after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 dark:after:bg-border">
 					{palette ? (
@@ -292,7 +290,7 @@ function FontSelect({ label, value, options, onValueChange }: {
  * 但四张卡并排时骨架线比装饰件本身还抢眼，反而看不清挑的是什么。位置信息交给
  * 上方那句说明，方格只管把东西呈清楚。
  */
-function OrnamentPreview({ id, preview }: { id: OrnamentId; preview?: string }): JSX.Element {
+function OrnamentPreview({ id, preview }: { id: AppearanceOrnamentOption["id"]; preview?: string }): JSX.Element {
 	return (
 		<div className="flex h-full w-full items-center justify-center">
 			{preview ? (
@@ -345,7 +343,7 @@ function DecorCard({
 		>
 			<div
 				className={cn(
-					"relative aspect-square w-full overflow-hidden rounded-lg bg-card transition-all",
+					"relative aspect-square w-full overflow-hidden rounded-lg bg-card transition-colors",
 					active ? SELECTION_ACTIVE : SELECTION_IDLE,
 				)}
 			>
@@ -381,8 +379,12 @@ const AURORA_PREVIEW_VARS = {
 	"--ns-aurora-dot": "1.4px",
 } as CSSProperties;
 
-function TexturePreview({ id }: { id: NewSessionTextureId }): JSX.Element {
-	const Texture = NEW_SESSION_TEXTURE_COMPONENTS[id];
+function TexturePreview({
+	id,
+	pluginBackground,
+}: Pick<AppearanceTextureOption, "id" | "pluginBackground">): JSX.Element {
+	if (pluginBackground) return <PluginBackgroundLayer background={pluginBackground} fade="none" />;
+	const Texture = isNewSessionTextureId(id) ? NEW_SESSION_TEXTURE_COMPONENTS[id] : null;
 	return (
 		<div className="relative h-full w-full" style={id === "aurora" ? AURORA_PREVIEW_VARS : undefined}>
 			{Texture ? (
@@ -407,7 +409,7 @@ const OrnamentCard = memo(function OrnamentCard({
 	onSelect,
 	preview,
 }: AppearanceOrnamentOption & {
-	onSelect: (id: OrnamentId) => void;
+	onSelect: (id: AppearanceOrnamentOption["id"]) => void;
 }): JSX.Element {
 	return (
 		<DecorCard active={active} hint={hint} label={label} onSelect={() => onSelect(id)}>
@@ -450,18 +452,13 @@ const TextureCard = memo(function TextureCard({
 	id,
 	label,
 	onSelect,
-}: {
-	active: boolean;
-	hint: string;
-	id: string;
-	label: string;
-	// 同一个卡片同时服务「新会话页纹理」与「聊天背景」：两者选项形状一致，id 类型不同，
-	// 因此这里收成 string，由调用点各自收窄。
-	onSelect: (id: string) => void;
+	pluginBackground,
+}: AppearanceTextureOption & {
+	onSelect: (id: AppearanceTextureOption["id"]) => void;
 }): JSX.Element {
 	return (
 		<DecorCard active={active} hint={hint} label={label} onSelect={() => onSelect(id)}>
-			<TexturePreview id={id as NewSessionTextureId} />
+			<TexturePreview id={id} pluginBackground={pluginBackground} />
 		</DecorCard>
 	);
 });
@@ -807,16 +804,12 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 			{model.activeUiThemeId === "default" && (
 				<div className="mb-10">
 					<SettingHeading title={model.labels.sections.theme} section={SETTINGS_SECTION["appearance-theme"]} className="mb-4" />
-					<div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
-						{model.themes.map((theme) => (
-							<ThemeCard
-								key={theme.id}
-								theme={theme}
-								active={model.themeName === theme.id}
-								onSelect={model.actions.changeThemeName}
-							/>
-						))}
-					</div>
+					<ColorThemePicker
+						themes={model.themes}
+						activeId={model.themeName}
+						labels={{ title: model.labels.sections.theme, ...model.labels.colorThemes }}
+						onSelect={model.actions.changeThemeName}
+					/>
 				</div>
 			)}
 
@@ -858,7 +851,7 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 									<TextureCard
 										key={option.id}
 										{...option}
-										onSelect={(value) => model.actions.setTexture(value as NewSessionTextureId)}
+										onSelect={model.actions.setTexture}
 									/>
 								))}
 								</DecorPicker>
@@ -891,6 +884,10 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 							/>
 						</SettingRow>
 					</SettingSection>
+			</div>
+
+			<div className="mb-10">
+				<DownloadButtonPreview />
 			</div>
 		</div>
 	);

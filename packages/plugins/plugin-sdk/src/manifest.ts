@@ -27,6 +27,10 @@ import {
 	type PluginSkillPresentation,
 	type PluginSkillPresentationRule,
 	type PluginNetworkManifest,
+	type PluginAppearanceImage,
+	type PluginBackgroundManifest,
+	type PluginOrnamentManifest,
+	type PluginThemeManifest,
 } from "./manifest-schema.js";
 import { PLUGIN_PERMISSIONS, type PluginPermission } from "./permissions.js";
 
@@ -56,8 +60,23 @@ export {
 	PluginNetworkManifestSchema,
 	PluginProvidersManifestSchema,
 	PluginPermissionSchema,
+	PluginAppearanceImageSchema,
+	PluginBackgroundManifestSchema,
+	PluginBackgroundSurfaceSchema,
+	PluginOrnamentManifestSchema,
+	PluginThemeManifestSchema,
 	PluginVersionSchema,
 } from "./manifest-schema.js";
+export {
+	PLUGIN_THEME_COLOR_TOKENS,
+	PLUGIN_THEME_SHADOW_TOKENS,
+	PluginThemeFileSchema,
+	parsePluginThemeFile,
+	type PluginThemeColorToken,
+	type PluginThemeFile,
+	type PluginThemeShadowToken,
+	type PluginThemeTokens,
+} from "./theme.js";
 export type {
 	PluginAgentManifest,
 	PluginAgentProfileManifest,
@@ -76,6 +95,11 @@ export type {
 	PluginSkillPresentation,
 	PluginSkillPresentationRule,
 	PluginNetworkManifest,
+	PluginAppearanceImage,
+	PluginBackgroundManifest,
+	PluginBackgroundSurface,
+	PluginOrnamentManifest,
+	PluginThemeManifest,
 } from "./manifest-schema.js";
 export { PLUGIN_PERMISSIONS } from "./permissions.js";
 export type { PluginPermission } from "./permissions.js";
@@ -172,10 +196,76 @@ function normalizeBrowserManifest(browser: PluginBrowserManifest | undefined): P
 function normalizeModuleFederation(
 	moduleFederation: PluginManifestInput["moduleFederation"],
 ): PluginManifest["moduleFederation"] {
+	if (!moduleFederation) return undefined;
 	return {
 		remoteName: trimString(moduleFederation.remoteName),
 		expose: trimString(moduleFederation.expose),
 	};
+}
+
+type PluginAppearanceField = "themes" | "backgrounds" | "ornaments";
+
+/** Shared rules of the appearance lists: an empty list counts as undeclared, and ids are unique within a list. */
+function normalizeAppearanceList<Item extends { id: string; label: string }>(
+	field: PluginAppearanceField,
+	items: Item[] | undefined,
+	normalizeItem: (item: Item) => Item,
+): Item[] | undefined {
+	if (!items || items.length === 0) return undefined;
+	const seen = new Set<string>();
+	return items.map((item) => {
+		if (seen.has(item.id)) throw new Error(`Plugin ${field} contains a duplicate id '${item.id}'`);
+		seen.add(item.id);
+		return normalizeItem({ ...item, label: trimString(item.label) });
+	});
+}
+
+function normalizeThemes(themes: PluginManifestInput["themes"]): PluginThemeManifest[] | undefined {
+	return normalizeAppearanceList("themes", themes, (theme) => ({
+		...theme,
+		path: validatePluginRelativePath(trimString(theme.path), "themes.path"),
+	}));
+}
+
+function normalizeAppearanceImage(image: PluginAppearanceImage, field: string): PluginAppearanceImage {
+	if (typeof image === "string") return validatePluginRelativePath(image, field);
+	return {
+		light: validatePluginRelativePath(image.light, `${field}.light`),
+		dark: validatePluginRelativePath(image.dark, `${field}.dark`),
+	};
+}
+
+function normalizeBackgrounds(
+	backgrounds: PluginManifestInput["backgrounds"],
+): PluginBackgroundManifest[] | undefined {
+	return normalizeAppearanceList("backgrounds", backgrounds, (background) => {
+		if (background.fit === "cover" && background.tileSize !== undefined) {
+			throw new Error(`Invalid plugin backgrounds '${background.id}': tileSize only applies to fit "tile"`);
+		}
+		return { ...background, image: normalizeAppearanceImage(background.image, "backgrounds.image") };
+	});
+}
+
+function normalizeOrnaments(ornaments: PluginManifestInput["ornaments"]): PluginOrnamentManifest[] | undefined {
+	return normalizeAppearanceList("ornaments", ornaments, (ornament) => ({
+		...ornament,
+		image: normalizeAppearanceImage(ornament.image, "ornaments.image"),
+	}));
+}
+
+/** A plugin either ships code (`entry` + `moduleFederation`) or is a pure appearance pack that ships neither. */
+function assertEntryContract(raw: PluginManifestInput, shipsAppearance: boolean): void {
+	if (raw.entry !== undefined && raw.moduleFederation === undefined) {
+		throw new Error("Invalid plugin manifest: moduleFederation is required when entry is declared");
+	}
+	if (raw.entry === undefined && raw.moduleFederation !== undefined) {
+		throw new Error("Invalid plugin manifest: entry is required when moduleFederation is declared");
+	}
+	if (raw.entry === undefined && !shipsAppearance) {
+		throw new Error(
+			"Invalid plugin manifest: entry is required unless the plugin declares themes, backgrounds or ornaments",
+		);
+	}
 }
 
 function normalizeToolPolicy(
@@ -507,6 +597,10 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 		);
 	}
 	assertSchema(PluginManifestSchema, raw, "manifest");
+	const themes = normalizeThemes(raw.themes);
+	const backgrounds = normalizeBackgrounds(raw.backgrounds);
+	const ornaments = normalizeOrnaments(raw.ornaments);
+	assertEntryContract(raw, Boolean(themes ?? backgrounds ?? ornaments));
 	const commands = parsePluginCommandNames(raw.commands);
 	const icon = raw.icon === undefined ? undefined : trimString(raw.icon);
 	const permissions = normalizePermissions(raw.permissions);
@@ -533,8 +627,11 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 		name: trimString(raw.name),
 		version: raw.version,
 		pluginApiVersion: trimString(raw.pluginApiVersion),
-		entry: validatePluginRelativePath(trimString(raw.entry), "entry"),
+		entry: raw.entry === undefined ? undefined : validatePluginRelativePath(trimString(raw.entry), "entry"),
 		moduleFederation: normalizeModuleFederation(raw.moduleFederation),
+		themes,
+		backgrounds,
+		ornaments,
 		agent: normalizeAgentManifest(raw.agent),
 		providers: raw.providers
 			? {
@@ -565,9 +662,17 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 export function listPluginManifestResources(
 	manifest: PluginManifest,
 ): PluginManifestResourceReference[] {
-	const resources: PluginManifestResourceReference[] = [
-		{ field: "entry", path: manifest.entry, kind: "file" },
-	];
+	const resources: PluginManifestResourceReference[] = [];
+	if (manifest.entry) resources.push({ field: "entry", path: manifest.entry, kind: "file" });
+	for (const theme of manifest.themes ?? []) {
+		resources.push({ field: "themes.path", path: theme.path, kind: "file" });
+	}
+	for (const field of ["backgrounds", "ornaments"] as const) {
+		for (const { image } of manifest[field] ?? []) {
+			const paths = typeof image === "string" ? [image] : [image.light, image.dark];
+			for (const path of paths) resources.push({ field: `${field}.image`, path, kind: "file" });
+		}
+	}
 	for (const stylePath of manifest.styles ?? []) {
 		resources.push({ field: "styles", path: stylePath, kind: "file" });
 	}

@@ -1,5 +1,6 @@
 import { useAppIcon } from "@shared/hooks/useAppIcon";
 import { useChatBackground } from "@shared/hooks/useChatBackground";
+import { useColorThemes } from "@shared/hooks/useColorThemes";
 import { useCursorStyle } from "@shared/hooks/useCustomCursor";
 import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { useLanguage } from "@shared/hooks/useLanguage";
@@ -8,17 +9,17 @@ import { useNewSessionTexture } from "@shared/hooks/useNewSessionTexture";
 import { useTheme } from "@shared/hooks/useTheme";
 import { useUiFont } from "@shared/hooks/useUiFont";
 import { useUiZoom } from "@shared/hooks/useUiZoom";
-import { newSessionGithubStarVisibleAtom, type ThemeMode } from "@shared/store/atoms";
+import { newSessionGithubStarVisibleAtom, pluginDecorAtom, type ThemeMode } from "@shared/store/atoms";
 import { CHAT_BACKGROUND_CATALOG, type ChatBackgroundId } from "@shared/theme/chat-appearance";
-import { COLOR_THEME_LABEL_KEYS } from "@shared/theme/color-theme-label-keys";
 import { type CursorStyle, STOAT_CURSOR_PREVIEW_URL } from "@shared/theme/cursor";
 import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/theme/new-session-texture";
 import { ORNAMENT_CATALOG, type OrnamentId } from "@shared/theme/ornament";
+import { type PluginBackground, type PluginDecorId, pluginBackgroundsFor } from "@shared/theme/plugin-decor";
 import { useThemeRuntime } from "@shared/theme/runtime";
-import { THEME_MAP, THEMES } from "@shared/theme/themes";
+import { THEME_MAP } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_ICON_GROUPS, type AppIconGroupId, type AppIconId } from "@/shared/app-icon";
@@ -30,7 +31,7 @@ import { APP_ICON_PREVIEWS } from "../app-icon-previews";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
 
-interface AppearancePoint {
+export interface AppearancePoint {
 	x: number;
 	y: number;
 }
@@ -60,6 +61,11 @@ export interface AppearanceThemePreviewPalette {
 	ring: string;
 }
 
+export interface AppearanceColorThemeOption extends ThemeDef {
+	/** 主题来自哪个插件、是否只有一种明暗；内置主题没有。 */
+	hint?: string;
+}
+
 export interface AppearanceUiThemeOption {
 	active: boolean;
 	disabled: boolean;
@@ -77,7 +83,7 @@ export interface AppearanceUiThemeOption {
 export interface AppearanceOrnamentOption {
 	active: boolean;
 	hint: string;
-	id: OrnamentId;
+	id: OrnamentId | PluginDecorId;
 	label: string;
 	/** 静态预览图；「无」没有预览，卡片改画空插槽。 */
 	preview?: string;
@@ -86,8 +92,10 @@ export interface AppearanceOrnamentOption {
 export interface AppearanceTextureOption {
 	active: boolean;
 	hint: string;
-	id: NewSessionTextureId;
+	id: NewSessionTextureId | PluginDecorId;
 	label: string;
+	/** 插件随包的背景；内置的没有，按 id 找画法。 */
+	pluginBackground?: PluginBackground;
 }
 
 export interface AppearanceCursorOption {
@@ -110,8 +118,10 @@ export interface AppearanceChoiceOption<T extends string> {
 export interface AppearanceChatBackgroundOption {
 	active: boolean;
 	hint: string;
-	id: ChatBackgroundId;
+	id: ChatBackgroundId | PluginDecorId;
 	label: string;
+	/** 插件随包的背景；内置的没有，按 id 找画法。 */
+	pluginBackground?: PluginBackground;
 }
 
 export interface AppearanceAppIconOption {
@@ -139,8 +149,8 @@ export interface AppearanceSettingsModel {
 		changeMode: (mode: ThemeMode, point: AppearancePoint) => void;
 		changeThemeName: (id: string, point: AppearancePoint) => void;
 		selectUiTheme: (id: string) => void;
-		setOrnament: (id: OrnamentId) => void;
-		setTexture: (id: NewSessionTextureId) => void;
+		setOrnament: (id: OrnamentId | PluginDecorId) => void;
+		setTexture: (id: NewSessionTextureId | PluginDecorId) => void;
 		setCursor: (style: CursorStyle) => void;
 		/** 全局字体：界面、消息正文、代码与终端一起换。 */
 		setFont: (family: UiFontFamily) => void;
@@ -149,7 +159,7 @@ export interface AppearanceSettingsModel {
 		/** 界面大小：只接受档位表里的值，主进程负责套用到主窗口。 */
 		setUiZoom: (factor: number) => void;
 		resetUiZoom: () => void;
-		setChatBackground: (id: ChatBackgroundId) => void;
+		setChatBackground: (id: ChatBackgroundId | PluginDecorId) => void;
 		/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示。 */
 		setGithubStarVisible: (visible: boolean) => void;
 	};
@@ -172,6 +182,7 @@ export interface AppearanceSettingsModel {
 			theme: string;
 			uiTheme: string;
 		};
+		colorThemes: { close: string; description: string; viewMore: string };
 		textureHint: string;
 		cursorHint: string;
 		chatBackgroundHint: string;
@@ -188,22 +199,22 @@ export interface AppearanceSettingsModel {
 	modeOptions: AppearanceModeOption[];
 	narrow: boolean;
 	appIconGroups: AppearanceAppIconGroup[];
-	ornamentId: OrnamentId;
+	ornamentId: OrnamentId | PluginDecorId;
 	ornamentOptions: AppearanceOrnamentOption[];
 	fontOptions: AppearanceFontOption[];
 	font: UiFontFamily;
 	/** 是否展示「界面主题」区段（`ASTRAVIA_SHOW_UI_THEME=true`） */
 	showUiTheme: boolean;
-	textureId: NewSessionTextureId;
+	textureId: NewSessionTextureId | PluginDecorId;
 	textureOptions: AppearanceTextureOption[];
 	cursorStyle: CursorStyle;
 	cursorOptions: AppearanceCursorOption[];
-	chatBackgroundId: ChatBackgroundId;
+	chatBackgroundId: ChatBackgroundId | PluginDecorId;
 	chatBackgroundOptions: AppearanceChatBackgroundOption[];
 	/** 新会话页右上角是否显示「给 Astravia 点 Star」。 */
 	githubStarVisible: boolean;
 	themeName: string;
-	themes: ThemeDef[];
+	themes: AppearanceColorThemeOption[];
 	uiThemes: AppearanceUiThemeOption[];
 	/** 界面大小：六档吸附滑块与快捷键共用同一列档位。 */
 	uiZoom: {
@@ -309,15 +320,16 @@ function toFontOption<T extends string>(id: T, active: boolean, label: string, h
 }
 
 export function useAppearanceSettingsModel(): AppearanceSettingsModel {
-	const { mode, themeName, setMode, setThemeName } = useTheme();
+	const { mode, resolved: resolvedMode, themeName, setMode, setThemeName } = useTheme();
 	const { activeThemeId, availableThemes, selectTheme, status: themeRuntimeStatus } = useThemeRuntime();
 	const { languagePreference, setLanguage } = useLanguage();
 	const { iconId: appIconId, setIcon: setAppIcon } = useAppIcon();
-	const { ornamentId, setOrnament } = useHeroOrnament();
-	const { textureId, setTexture } = useNewSessionTexture();
+	const { ornament, setOrnament } = useHeroOrnament();
+	const { texture, setTexture } = useNewSessionTexture();
+	const decor = useAtomValue(pluginDecorAtom);
 	const [githubStarVisible, setGithubStarVisible] = useAtom(newSessionGithubStarVisibleAtom);
 	const { style: cursorStyle, setStyle: setCursorStyle } = useCursorStyle();
-	const { backgroundId, setBackground } = useChatBackground();
+	const { background, setBackground } = useChatBackground();
 	const { t } = useTranslation("settings");
 	const narrow = useNarrowScreen();
 
@@ -382,37 +394,61 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 	);
 
 	const ornamentOptions = useMemo<AppearanceOrnamentOption[]>(
-		() =>
-			ORNAMENT_CATALOG.map((entry) => ({
+		() => [
+			...ORNAMENT_CATALOG.map((entry) => ({
 				id: entry.id,
-				active: ornamentId === entry.id,
+				active: ornament.kind === "builtin" && ornament.id === entry.id,
 				label: t(entry.labelKey),
 				hint: t(entry.hintKey),
 				preview: entry.preview,
 			})),
-		[ornamentId, t],
+			...(decor?.ornaments ?? []).map((item) => ({
+				id: item.id,
+				active: ornament.kind === "plugin" && ornament.id === item.id,
+				label: item.label,
+				hint: item.pluginName,
+				preview: item.image[resolvedMode],
+			})),
+		],
+		[decor, ornament, resolvedMode, t],
 	);
 
 	const chatBackgroundOptions = useMemo<AppearanceChatBackgroundOption[]>(
-		() =>
-			CHAT_BACKGROUND_CATALOG.map((entry) => ({
+		() => [
+			...CHAT_BACKGROUND_CATALOG.map((entry) => ({
 				id: entry.id,
-				active: backgroundId === entry.id,
+				active: background.kind === "builtin" && background.id === entry.id,
 				label: t(entry.labelKey),
 				hint: t(entry.hintKey),
 			})),
-		[backgroundId, t],
+			...(pluginBackgroundsFor(decor, "chat") ?? []).map((item) => ({
+				id: item.id,
+				active: background.kind === "plugin" && background.id === item.id,
+				label: item.label,
+				hint: item.pluginName,
+				pluginBackground: item,
+			})),
+		],
+		[background, decor, t],
 	);
 
 	const textureOptions = useMemo<AppearanceTextureOption[]>(
-		() =>
-			NEW_SESSION_TEXTURE_CATALOG.map((entry) => ({
+		() => [
+			...NEW_SESSION_TEXTURE_CATALOG.map((entry) => ({
 				id: entry.id,
-				active: textureId === entry.id,
+				active: texture.kind === "builtin" && texture.id === entry.id,
 				label: t(entry.labelKey),
 				hint: t(entry.hintKey),
 			})),
-		[t, textureId],
+			...(pluginBackgroundsFor(decor, "new-session") ?? []).map((item) => ({
+				id: item.id,
+				active: texture.kind === "plugin" && texture.id === item.id,
+				label: item.label,
+				hint: item.pluginName,
+				pluginBackground: item,
+			})),
+		],
+		[decor, t, texture],
 	);
 
 	const cursorOptions = useMemo<AppearanceCursorOption[]>(
@@ -439,20 +475,25 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		[t, font],
 	);
 
-	const themes = useMemo(
+	const colorThemes = useColorThemes();
+	const themes = useMemo<AppearanceColorThemeOption[]>(
 		() =>
-			THEMES.map((theme) => {
-				const labelKey = COLOR_THEME_LABEL_KEYS[theme.id as keyof typeof COLOR_THEME_LABEL_KEYS];
-				return {
-					...theme,
-					label: labelKey ? t(labelKey) : theme.label,
-				};
+			colorThemes.map((theme) => {
+				if (!theme.pluginName) return theme;
+				const modeHint =
+					theme.onlyMode && t(theme.onlyMode === "dark" ? "colorThemeDarkOnly" : "colorThemeLightOnly");
+				return { ...theme, hint: [theme.pluginName, modeHint].filter(Boolean).join(" · ") };
 			}),
-		[t],
+		[colorThemes, t],
 	);
 
 	const labels = useMemo(
 		() => ({
+			colorThemes: {
+				close: t("colorThemePicker.close"),
+				description: t("colorThemePicker.description"),
+				viewMore: t("colorThemePicker.viewMore"),
+			},
 			newSessionDecorHint: t("newSessionDecorHint"),
 			newSessionDecorTitle: t("newSessionDecorTitle"),
 			ornamentHint: t("ornamentHint"),
@@ -572,14 +613,14 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		modeOptions,
 		narrow,
 		appIconGroups,
-		ornamentId,
+		ornamentId: ornament.id,
 		ornamentOptions,
 		showUiTheme: isAppearanceUiThemeEnabled(),
-		textureId,
+		textureId: texture.id,
 		textureOptions,
 		cursorStyle,
 		cursorOptions,
-		chatBackgroundId: backgroundId,
+		chatBackgroundId: background.id,
 		chatBackgroundOptions,
 		githubStarVisible,
 		themeName,

@@ -1,12 +1,25 @@
 import type { ThemeColorOverrides } from "@astravia-org/theme-sdk/appearance";
 import { DEFAULT_THEME_ID, getTheme, resolveThemeId } from "./themes";
+import { cachePluginTheme, isPluginThemeId, PLUGIN_THEME_CACHE_KEY } from "./themes/plugin-themes";
 import { TOKEN_CSS_VAR, type TokenSet } from "./tokens";
+import { syncWindowBackground } from "./window-background";
 
 export type ThemeMode = "light" | "dark" | "auto";
 export type ResolvedMode = "light" | "dark";
 
 export const MODE_STORAGE_KEY = "astravia-theme";
 export const THEME_STORAGE_KEY = "astravia-color-theme";
+
+/** 记住用户选的主题。选中插件主题时连同颜色一起存，下次启动与其他窗口才能同步上色。 */
+export function storeThemeId(themeId: string): void {
+	cachePluginTheme(themeId);
+	localStorage.setItem(THEME_STORAGE_KEY, themeId);
+}
+
+/** 供没有挂载 ThemeController 的窗口判断一次 storage 事件是否影响配色。 */
+export function isThemeStorageKey(key: string | null): boolean {
+	return key === MODE_STORAGE_KEY || key === THEME_STORAGE_KEY || key === PLUGIN_THEME_CACHE_KEY;
+}
 
 let activeThemeColorOverrides: ThemeColorOverrides | undefined;
 
@@ -17,7 +30,8 @@ export function setThemeColorOverrides(overrides?: ThemeColorOverrides): void {
 function writeTokens(tokens: TokenSet): void {
 	const style = document.documentElement.style;
 	for (const key of Object.keys(TOKEN_CSS_VAR) as (keyof TokenSet)[]) {
-		style.setProperty(TOKEN_CSS_VAR[key], tokens[key]);
+		const value = tokens[key];
+		if (value !== undefined) style.setProperty(TOKEN_CSS_VAR[key], value);
 	}
 }
 
@@ -33,6 +47,7 @@ export function applyTheme(mode: ResolvedMode, themeId: string): void {
 	root.setAttribute("data-mode", mode);
 	root.setAttribute("data-theme", theme.id);
 	writeTokens(tokens);
+	syncWindowBackground(tokens.background);
 }
 
 export function resolveThemeMode(mode: ThemeMode): ResolvedMode {
@@ -46,7 +61,8 @@ export function applyStoredTheme(): void {
 	const mode = (localStorage.getItem(MODE_STORAGE_KEY) as ThemeMode | null) ?? "dark";
 	const rawThemeId = localStorage.getItem(THEME_STORAGE_KEY) ?? DEFAULT_THEME_ID;
 	const themeId = resolveThemeId(rawThemeId);
-	if (themeId !== rawThemeId) {
+	// 插件停用或还没加载时只是暂时回落默认主题，不能覆盖用户的选择，重新启用后要能恢复。
+	if (themeId !== rawThemeId && !isPluginThemeId(rawThemeId)) {
 		localStorage.setItem(THEME_STORAGE_KEY, themeId);
 	}
 	applyTheme(resolveThemeMode(mode), themeId);

@@ -64,14 +64,16 @@ describe("theme startup", () => {
 			styleUrls: [],
 			moduleFederation: { remoteName: "test_theme", expose: "./theme" },
 		};
-		vi.stubGlobal("astravia", { themes: { list: vi.fn().mockResolvedValue([themePackage]) } });
+		const listThemes = vi.fn().mockResolvedValue([themePackage]);
+		vi.stubGlobal("astravia", { themes: { list: listThemes } });
 		render(
 			<ThemeRuntimeProvider>
 				<ThemeControls />
 			</ThemeRuntimeProvider>,
 		);
 		await screen.findByText("default:ready");
-		// 默认主题不需要加载远程运行时：没有任何 loader 被调用。
+		// 默认主题不需要拉主题列表，也不需要加载远程运行时。
+		expect(listThemes).not.toHaveBeenCalled();
 		expect(federation.createInstance).not.toHaveBeenCalled();
 		expect(federation.loadRemote).not.toHaveBeenCalled();
 		await act(async () => {
@@ -79,6 +81,7 @@ describe("theme startup", () => {
 			await vi.dynamicImportSettled();
 		});
 		await screen.findByText("test-theme:ready");
+		expect(listThemes).toHaveBeenCalledTimes(1);
 		await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use default" })));
 		await screen.findByText("default:ready");
 		expect(localStorage.getItem("astravia-ui-theme")).toBe("default");

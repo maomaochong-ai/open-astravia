@@ -6,6 +6,9 @@ import type { ThemeColorTokens } from "@astravia-org/theme-sdk/appearance";
 // 写到同一个元素的内联样式上。若这里也写 --font-sans，主题应用就会盖掉用户选的字体。
 
 export interface TokenSet extends ThemeColorTokens {
+	/** 面板底色（兼容插件主题的分区面板 token）。 */
+	panel?: string;
+
 	// 圆角
 	radius: string;
 
@@ -25,6 +28,10 @@ export interface ThemeDef {
 	label: string;
 	light: TokenSet;
 	dark: TokenSet;
+	/** 只为一种明暗设计的主题：另一种明暗沿用默认主题的颜色，选中它时会切到这一种。 */
+	onlyMode?: "light" | "dark";
+	/** 携带这个主题的插件名；内置主题没有。 */
+	pluginName?: string;
 }
 
 // TokenSet 字段名 → CSS 变量名 的映射。
@@ -49,6 +56,7 @@ export const TOKEN_CSS_VAR: Record<keyof TokenSet, string> = {
 	border: "--border",
 	input: "--input",
 	inputBarBg: "--input-bar-bg",
+	panel: "--panel",
 	ring: "--ring",
 	chart1: "--chart-1",
 	chart2: "--chart-2",

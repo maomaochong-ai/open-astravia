@@ -2,9 +2,15 @@ import type { PluginOfficialApi } from "@astravia-org/plugin-sdk";
 import { i18n } from "@shared/i18n";
 import { getDefaultStore } from "jotai";
 import { cursorStyleAtom, resolvedThemeAtom, themeModeAtom, themeNameAtom } from "../../../shared/store/ui-atoms";
-import { applyTheme, MODE_STORAGE_KEY, type ResolvedMode, THEME_STORAGE_KEY } from "../../../shared/theme/apply";
+import {
+	applyTheme,
+	MODE_STORAGE_KEY,
+	type ResolvedMode,
+	storeThemeId,
+	THEME_STORAGE_KEY,
+} from "../../../shared/theme/apply";
 import { type CursorStyle, getStoredCursorStyle, setStoredCursorStyle } from "../../../shared/theme/cursor";
-import { DEFAULT_THEME_ID, resolveThemeId, THEME_MAP, THEMES } from "../../../shared/theme/themes";
+import { DEFAULT_THEME_ID, findTheme, listThemes, resolveThemeId, themeLabel } from "../../../shared/theme/themes";
 import { pluginRendererCapabilityHost } from "./plugin-renderer-capability-host";
 
 function currentLanguage(): "zh" | "en" {
@@ -12,7 +18,7 @@ function currentLanguage(): "zh" | "en" {
 }
 
 export function listOfficialThemeIds(): string[] {
-	return Object.keys(THEME_MAP);
+	return listThemes().map((theme) => theme.id);
 }
 
 function getThemeSnapshot() {
@@ -47,13 +53,13 @@ export async function getOfficialAppearanceHelp(): Promise<unknown> {
 	return {
 		type: "help",
 		description:
-			"appearance.query 只读：type=help 返回本说明与主题目录，type=get 返回当前外观。变更请用 appearance.theme（type=set / set-language）。",
+			"appearance.query is read-only: type=help returns this description and the theme catalog, type=get returns the current appearance. To change it, use appearance.theme (type=set / set-language).",
 		state,
-		themes: THEMES.map(({ id, label }) => ({ id, label })),
+		themes: listThemes().map((theme) => ({ id: theme.id, label: themeLabel(theme, i18n.t) })),
 		language: currentLanguage(),
 		native,
 		guidance:
-			"只读：appearance.query help|get。写操作：appearance.theme type=set（mode/themeId/cursorStyle）或 type=set-language。",
+			"Read-only: appearance.query help|get. Writes: appearance.theme type=set (mode/themeId/cursorStyle) or type=set-language.",
 	};
 }
 
@@ -77,7 +83,8 @@ export async function setOfficialAppearance(input: {
 	if (input.mode === undefined && input.themeId === undefined && input.cursorStyle === undefined) {
 		throw new Error("Appearance set requires mode, themeId, or cursorStyle after approval.");
 	}
-	if (input.themeId !== undefined && !THEME_MAP[input.themeId]) {
+	const requestedTheme = input.themeId === undefined ? undefined : findTheme(input.themeId);
+	if (input.themeId !== undefined && !requestedTheme) {
 		throw new Error(`Unknown color theme: ${input.themeId}`);
 	}
 
@@ -92,19 +99,22 @@ export async function setOfficialAppearance(input: {
 			? resolveThemeId(input.themeId)
 			: resolveThemeId(localStorage.getItem(THEME_STORAGE_KEY) ?? DEFAULT_THEME_ID);
 	if (input.themeId !== undefined) {
-		localStorage.setItem(THEME_STORAGE_KEY, nextThemeId);
+		storeThemeId(nextThemeId);
 		store.set(themeNameAtom, nextThemeId);
 	}
 
-	if (input.mode !== undefined) {
-		localStorage.setItem(MODE_STORAGE_KEY, input.mode);
-		if (input.mode === "auto") {
+	// 与设置页一致：没指定明暗时，只有一种明暗的主题会切到它能用的那一种。
+	const onlyMode = requestedTheme?.onlyMode;
+	const nextMode = input.mode ?? (onlyMode && onlyMode !== store.get(resolvedThemeAtom) ? onlyMode : undefined);
+	if (nextMode !== undefined) {
+		localStorage.setItem(MODE_STORAGE_KEY, nextMode);
+		if (nextMode === "auto") {
 			await window.astravia.theme.set("system").catch(() => {});
 		} else {
-			await window.astravia.theme.set(input.mode).catch(() => {});
+			await window.astravia.theme.set(nextMode).catch(() => {});
 		}
-		const resolved = await resolveMode(input.mode);
-		store.set(themeModeAtom, input.mode);
+		const resolved = await resolveMode(nextMode);
+		store.set(themeModeAtom, nextMode);
 		store.set(resolvedThemeAtom, resolved);
 		applyTheme(resolved, nextThemeId);
 	} else if (input.themeId !== undefined) {

@@ -1,0 +1,58 @@
+{
+	"id": "classic-color-themes",
+	"name": "%name%",
+	"description": "%description%",
+	"version": "0.2.0",
+	"author": "Astravia",
+	"pluginApiVersion": "^2.20.0",
+	"defaultLocale": "en",
+	"themes": [
+		{
+			"id": "nord",
+			"label": "Nord",
+			"path": "themes/nord.json"
+		},
+		{
+			"id": "solarized",
+			"label": "Solarized",
+			"path": "themes/solarized.json"
+		},
+		{
+			"id": "rose-pine",
+			"label": "%rosePine%",
+			"path": "themes/rose-pine.json"
+		}
+	],
+	"backgrounds": [
+		{
+			"id": "fjord",
+			"label": "%fjord%",
+			"image": {
+				"light": "images/fjord-light.svg",
+				"dark": "images/fjord-dark.svg"
+			},
+			"fit": "cover",
+			"opacity": 0.55
+		},
+		{
+			"id": "snowflakes",
+			"label": "%snowflakes%",
+			"image": {
+				"light": "images/snowflakes-light.svg",
+				"dark": "images/snowflakes-dark.svg"
+			},
+			"fit": "tile",
+			"tileSize": 160,
+			"opacity": 0.28
+		}
+	],
+	"ornaments": [
+		{
+			"id": "pine",
+			"label": "%pine%",
+			"image": "images/pine.svg",
+			"width": 72,
+			"overlap": 2
+		}
+	]
+}

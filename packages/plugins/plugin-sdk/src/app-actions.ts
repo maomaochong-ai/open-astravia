@@ -69,7 +69,12 @@ export interface PluginAppActionRegistration<TInput = unknown> {
 	id: string;
 	/** 可信官方插件可指定稳定公共 id；若 id 已被占用则后到者忽略（先注册为准）。 */
 	publicId?: string;
+	/**
+	 * 授权弹窗与搜索结果里的名称。可写成 `%key%`，宿主按当前界面语言查本插件的语言包，
+	 * 切换语言无需重新注册（需要宿主 0.6.53 及以上；更早的宿主原样显示）。
+	 */
 	title: string;
+	/** 一句话说明，同样出现在授权弹窗里；`%key%` 规则同 {@link title}。 */
 	summary: string;
 	description?: string;
 	/** Returned by search and describe; exclusions are never positive search terms. */

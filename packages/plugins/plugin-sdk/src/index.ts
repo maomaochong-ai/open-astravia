@@ -26,6 +26,15 @@ export type {
 	PluginNetworkManifest,
 	PluginSkillPresentation,
 	PluginSkillPresentationRule,
+	PluginAppearanceImage,
+	PluginBackgroundManifest,
+	PluginBackgroundSurface,
+	PluginOrnamentManifest,
+	PluginThemeColorToken,
+	PluginThemeFile,
+	PluginThemeManifest,
+	PluginThemeShadowToken,
+	PluginThemeTokens,
 } from "./manifest.js";
 
 // File explorer
@@ -289,7 +298,14 @@ export type {
 	PluginServiceStatus,
 	PluginServiceDataEncoding,
 } from "./service-provider.js";
-export type { PluginModelDefinition, PluginModelProviderConfig, PluginModelsApi } from "./models.js";
+export type {
+	PluginGatewayModel,
+	PluginGatewayProvider,
+	PluginModelDefinition,
+	PluginModelProviderConfig,
+	PluginModelsApi,
+	PluginProviderGateway,
+} from "./models.js";
 export type {
 	PluginBrowserAction,
 	PluginBrowserActionResult,

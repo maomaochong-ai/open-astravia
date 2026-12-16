@@ -75,6 +75,7 @@ function model(
 		),
 		activeUiThemeId: "default",
 		labels: {
+			colorThemes: { close: "关闭主题", description: "点一下即可换上", viewMore: "查看更多" },
 			newSessionDecorHint: "newSessionDecorHint",
 			newSessionDecorTitle: "新会话页装饰",
 			ornamentHint: "ornamentHint",
@@ -249,6 +250,19 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		await userEvent.click(view.getByTitle("cursorStoatHint"));
 
 		expect(setCursor).toHaveBeenCalledWith("stoat");
+	}, RENDER_TIMEOUT);
+
+	it("下载按钮预览排在新会话页装饰下方", () => {
+		const view = render(<AppearanceSettingsView model={model()} />);
+		const decor = view.container.querySelector(
+			'[data-setting-section-highlight-target="appearance-ornament"]',
+		) as HTMLElement;
+		const download = view.container.querySelector(
+			'[data-setting-section-highlight-target="appearance-download-button"]',
+		) as HTMLElement;
+		expect(decor).not.toBeNull();
+		expect(download).not.toBeNull();
+		expect(decor.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	}, RENDER_TIMEOUT);
 
 	it("切换外观模式时不会重新渲染无关的装饰预览", async () => {

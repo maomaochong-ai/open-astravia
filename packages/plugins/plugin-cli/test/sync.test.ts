@@ -216,6 +216,34 @@ describe("reconciling the index", () => {
 		]);
 	});
 
+	it("accepts a published theme pack that ships no code, and flags a theme file it forgot", () => {
+		const root = scratch();
+		const manifestPath = writeIndex(root, [listedPlugin()]);
+		const { entry: _entry, styles: _styles, ...withoutCode } = basePluginManifest;
+		writePlugin(
+			root,
+			"abilities/plugins/demo",
+			{
+				...withoutCode,
+				themes: [{ id: "nord", label: "Nord", path: "themes/nord.json" }],
+				ornaments: [{ id: "pine", label: "Pine", image: { light: "themes/day.png", dark: "themes/night.png" } }],
+			},
+			{ built: false },
+		);
+		const sync = () => syncMarketplaceIndex({ hubRoot: root, manifestPath, apply: false });
+		expect(sync().problems.map((problem) => problem.message)).toEqual([
+			expect.stringContaining("themes/nord.json"),
+			expect.stringContaining("themes/day.png"),
+			expect.stringContaining("themes/night.png"),
+		]);
+
+		mkdirSync(join(root, "abilities/plugins/demo/themes"));
+		for (const file of ["nord.json", "day.png", "night.png"]) {
+			writeFileSync(join(root, "abilities/plugins/demo/themes", file), "{}");
+		}
+		expect(sync().problems).toEqual([]);
+	});
+
 	it("refuses to paper over an id that does not match the slug", () => {
 		const root = scratch();
 		const manifestPath = writeIndex(root, [listedPlugin()]);

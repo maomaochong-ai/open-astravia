@@ -90,6 +90,7 @@ ctx.permissions.require("fs.read");  // 缺则抛 Plugin permission denied: fs.r
 | `ai.models.list` | `ctx.ai.listModels()` | [ai](./ai.md) |
 | `ai.complete` | `ctx.ai.complete()` / `ctx.ai.stream()` / `ctx.ai.chat()` | [ai](./ai.md) |
 | `models.manage` | `ctx.models.replaceOwnedProviders()` / `listOwnedProviders()` | [下方](#尚无专章的能力) |
+| `models.gateway` | `ctx.models.listGatewayProviders()` / `setProviderGateway()`（让用户已配置服务商的请求经过本插件的本地服务） | [下方](#网关转接用户的服务商modelsgateway) |
 | `ai.ocr.recognize` | `ctx.ocr.recognize()` / `listProviders()` / `onProvidersChanged()` | [下方](#尚无专章的能力) |
 | `ai.ocr.provider.register` | `ctx.ocr.registerProvider()`（注册 OCR Provider） | [下方](#尚无专章的能力) |
 | `shell.openExternal` | `ctx.ui.openExternal()`（交给系统默认浏览器） | [下方](#尚无专章的能力) |
@@ -125,6 +126,34 @@ ctx.permissions.require("fs.read");  // 缺则抛 Plugin permission denied: fs.r
   需搭配保留这两个字段的 Desktop 模型写入合同；旧宿主可能静默清除它们，单独升级插件不能修复宿主。
 
 - SDK 0.3.11（待发布）的模型定义可声明 `input: ["text", "image"]`；仅接受非空、不重复的 `text` / `image` 数组。省略时沿用宿主默认的文本输入。需要包含该写入合同修复的 Desktop（0.5.61 开发版）；旧宿主会清除该字段，单独升级插件不能启用图像输入。音频、视频、文件及原生搜索的上游声明不等同于宿主聊天输入或工具能力。
+- Provider 可声明 `contextManagement: "external"`（Plugin API `^2.19.0`，仅 Provider 级，不能按模型覆盖）：告诉宿主请求链路上有网关（例如本地压缩代理）自己把对话控制在上下文窗口内。宿主对这个 Provider 的模型不再按用量自动压缩，也不再临时截短旧的工具结果；模型真的报上下文溢出时仍会压缩一次让会话活下去，手动压缩不受影响。省略即由宿主管理上下文。旧宿主会清除该字段，依赖它的插件必须把 `pluginApiVersion` 写成 `^2.19.0`。
+
+### 网关：转接用户的服务商（`models.gateway`）
+
+Plugin API `^2.19.0`。插件把自己在 `providers.services` 里声明的本地服务挂到用户**已经在 Astravia 配好**的服务商前面，例如本地压缩代理。用户不用换模型，密钥也不交给插件：请求仍由宿主带着用户的 API Key 发出，只是先发到插件的服务。
+
+- `listGatewayProviders()` 列出能转接的服务商：只含用 API Key 的服务商，不含 OAuth 登录或 Astravia 账号带来的模型、已停用的服务商、本插件自己名下的服务商，以及已被别的插件接管的服务商。每个服务商只列出协议支持转接的模型（Anthropic Messages、OpenAI Chat Completions / Responses 及其兼容协议；Azure、Codex、Google、Bedrock 不支持），其余模型始终直连。返回值里没有密钥，也没有请求头。
+- `setProviderGateway(providerId, gateway)` 打开转接，传 `null` 关闭。`gateway.service` 必须是本插件清单声明的服务；`gateway.path` 是服务上的根相对路径，其中的 `{baseUrl}` 原样替换成该模型的 base URL。第一次打开时宿主弹窗请用户确认，用户拒绝或关闭时返回 `false`。关掉后再用同一个 `service` 与 `path` 打开不会再问；换了 `service` 或 `path` 会再问一次。
+- 一个服务商同一时间只能由一个插件接管，另一个插件再打开会抛错并写明是哪个插件。插件卸载时它的转接一并删除。
+- 是否经过网关在**每次模型请求时**判断：插件已启用、服务处于 `ready`、模型协议支持、服务商用 API Key，且请求属于某个会话。任何一项不满足，这次请求就直连服务商。会话标题和下一问建议始终直连。
+- `gateway.contextManagement: "external"` 只在请求确实经过网关时生效，含义同上一节的服务商级声明；服务没起来、请求直连时，宿主的自动压缩照常运行。
+- 经过网关的请求在回环地址上，宿主会带上 `X-Session-ID`，网关可以按它区分会话。
+
+```ts
+// plugin.json: "permissions": ["models.gateway"], "pluginApiVersion": "^2.19.0",
+// "providers": { "services": [{ "id": "proxy", ... }] }
+const providers = await ctx.models.listGatewayProviders();
+const target = providers.find((provider) => provider.id === chosenProviderId);
+if (target && !target.gateway) {
+	const enabled = await ctx.models.setProviderGateway(target.id, {
+		service: "proxy",
+		path: "/upstream/{baseUrl}",
+		contextManagement: "external",
+	});
+	if (!enabled) ctx.ui.notify({ message: "已保持直连" }); // 用户拒绝
+}
+// 关闭开关：await ctx.models.setProviderGateway(target.id, null);
+```
 
 ### ctx.ocr（`ai.ocr.recognize` / `ai.ocr.provider.register`）
 

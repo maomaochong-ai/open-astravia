@@ -1,5 +1,6 @@
 import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { ORNAMENT_COMPONENTS, type OrnamentProps } from "./ornament-registry";
+import { PluginOrnament } from "./presets/PluginOrnament";
 
 /**
  * 装饰件位：新会话页 hero 右下角、趴在输入框顶边上的那块挂饰。
@@ -8,8 +9,10 @@ import { ORNAMENT_COMPONENTS, type OrnamentProps } from "./ornament-registry";
  * 是否随页面宽度收起都由各装饰件自己决定（共用 `useOrnamentSlot`）。
  */
 export function HeroOrnamentSlot({ autoplay, mounted }: OrnamentProps): JSX.Element | null {
-	const { ornamentId } = useHeroOrnament();
-	const Ornament = ORNAMENT_COMPONENTS[ornamentId];
+	const { ornament } = useHeroOrnament();
+	if (ornament.kind === "pending") return null;
+	if (ornament.kind === "plugin") return <PluginOrnament mounted={mounted} ornament={ornament.item} />;
+	const Ornament = ORNAMENT_COMPONENTS[ornament.id];
 
 	if (!Ornament) return null;
 	return <Ornament autoplay={autoplay} mounted={mounted} />;

@@ -408,14 +408,79 @@ export const PluginModuleFederationManifestSchema = Type.Object(
 	{ additionalProperties: true },
 );
 
+/** A color theme shipped by the plugin; the colors live in the referenced JSON file (see `theme.ts`). */
+export const PluginThemeManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		path: NonWhitespaceStringSchema,
+	},
+	{ additionalProperties: false },
+);
+
+/**
+ * Packaged image. The charset keeps the path usable verbatim inside a URL, and the
+ * extensions are the still formats the host serves with a proper content type.
+ */
+const PluginPackagedImagePathSchema = Type.String({
+	maxLength: 256,
+	pattern: "^[A-Za-z0-9._/-]+\\.(?:webp|png|jpg|jpeg|svg)$",
+	description: "Path of a packaged .webp, .png, .jpg, .jpeg or .svg file.",
+});
+
+/** One image for both modes, or one per mode. */
+export const PluginAppearanceImageSchema = Type.Union([
+	PluginPackagedImagePathSchema,
+	Type.Object(
+		{ light: PluginPackagedImagePathSchema, dark: PluginPackagedImagePathSchema },
+		{ additionalProperties: false },
+	),
+]);
+
+export const PluginBackgroundSurfaceSchema = Type.Union([Type.Literal("new-session"), Type.Literal("chat")]);
+
+/** A still image behind a page: `cover` fills it like a wallpaper, `tile` repeats it as a texture. */
+export const PluginBackgroundManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		image: PluginAppearanceImageSchema,
+		fit: Type.Union([Type.Literal("cover"), Type.Literal("tile")]),
+		/** Edge length of one tile in CSS pixels; the image's own size when omitted. */
+		tileSize: Type.Optional(Type.Integer({ minimum: 8, maximum: 1024 })),
+		opacity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 1 })),
+		/** Pages that offer this background; both when omitted. */
+		surfaces: Type.Optional(Type.Array(PluginBackgroundSurfaceSchema, { minItems: 1, uniqueItems: true })),
+	},
+	{ additionalProperties: false },
+);
+
+/** A still image sitting on the top edge of the new-session composer. */
+export const PluginOrnamentManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		image: PluginAppearanceImageSchema,
+		/** Rendered width in CSS pixels. */
+		width: Type.Optional(Type.Integer({ minimum: 32, maximum: 240 })),
+		/** How far the image hangs below the composer's top edge, in CSS pixels. */
+		overlap: Type.Optional(Type.Integer({ minimum: 0, maximum: 48 })),
+	},
+	{ additionalProperties: false },
+);
+
 export const PluginManifestSchema = Type.Object(
 	{
 		id: PluginIdSchema,
 		name: NonWhitespaceStringSchema,
 		version: PluginVersionSchema,
 		pluginApiVersion: NonWhitespaceStringSchema,
-		entry: NonWhitespaceStringSchema,
-		moduleFederation: PluginModuleFederationManifestSchema,
+		/** Omitted together with `moduleFederation` by plugins that only ship `themes`, `backgrounds` or `ornaments`. */
+		entry: Type.Optional(NonWhitespaceStringSchema),
+		moduleFederation: Type.Optional(PluginModuleFederationManifestSchema),
+		themes: Type.Optional(Type.Array(PluginThemeManifestSchema, { maxItems: 64 })),
+		backgrounds: Type.Optional(Type.Array(PluginBackgroundManifestSchema, { maxItems: 64 })),
+		ornaments: Type.Optional(Type.Array(PluginOrnamentManifestSchema, { maxItems: 64 })),
 		agent: Type.Optional(PluginAgentManifestSchema),
 		providers: Type.Optional(PluginProvidersManifestSchema),
 		styles: Type.Optional(Type.Array(NonWhitespaceStringSchema)),
@@ -462,5 +527,10 @@ export type PluginServiceRuntimeKind = "managed-binary" | "host-node";
 export type PluginProvidersManifest = Static<typeof PluginProvidersManifestSchema>;
 export type PluginNetworkManifest = Static<typeof PluginNetworkManifestSchema>;
 export type PluginBrowserManifest = Static<typeof PluginBrowserManifestSchema>;
+export type PluginThemeManifest = Static<typeof PluginThemeManifestSchema>;
+export type PluginAppearanceImage = Static<typeof PluginAppearanceImageSchema>;
+export type PluginBackgroundSurface = Static<typeof PluginBackgroundSurfaceSchema>;
+export type PluginBackgroundManifest = Static<typeof PluginBackgroundManifestSchema>;
+export type PluginOrnamentManifest = Static<typeof PluginOrnamentManifestSchema>;
 export type PluginManifestInput = Static<typeof PluginManifestSchema>;
 export type PluginManifest = PluginManifestInput;

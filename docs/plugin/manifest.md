@@ -62,8 +62,11 @@ Schema 只描述 `plugin.json` 数据本身；Plugin API 版本是否兼容、�
 | `name` | ✅ | string | 展示名。可用 `%key%`（见 [i18n](#i18n)）。 |
 | `version` | ✅ | string | 语义化版本。**bump 它可强制宿主重新拉取**绕过缓存（见 [styling-and-pitfalls.md](./styling-and-pitfalls.md)）。 |
 | `pluginApiVersion` | ✅ | string | 兼容的宿主 Plugin API 版本范围；基础插件可用 `^2.0.0`，使用较新能力时按对应文档提高下限。 |
-| `entry` | ✅ | string | Module Federation 清单路径，通常为 `dist/mf-manifest.json`。 |
-| `moduleFederation` | ✅ | `{ remoteName, expose }` | `remoteName` 与 vite 配置 `name` 一致；`expose` 与 vite `expose` 一致（默认 `./plugin`）。 |
+| `entry` | 带代码时必填 | string | Module Federation 清单路径，通常为 `dist/mf-manifest.json`。只带[外观](./themes.md)的插件可与 `moduleFederation` 一起省略（Plugin API `^2.20.0`）。 |
+| `moduleFederation` | 带代码时必填 | `{ remoteName, expose }` | `remoteName` 与 vite 配置 `name` 一致；`expose` 与 vite `expose` 一致（默认 `./plugin`）。 |
+| `themes` | ❌ | `{ id, label, path }[]` | 插件携带的配色主题，用户在外观设置里挑选，见 [themes.md](./themes.md)。需要 Plugin API `^2.20.0`。 |
+| `backgrounds` | ❌ | `{ id, label, image, fit, … }[]` | 新会话页与对话页可选的背景图、纹理，见 [backgrounds](./themes.md#背景与纹理backgrounds)。需要 Plugin API `^2.20.0`。 |
+| `ornaments` | ❌ | `{ id, label, image, … }[]` | 新会话页输入框上的静态装饰件，见 [ornaments](./themes.md#装饰件ornaments)。需要 Plugin API `^2.20.0`。 |
 | `styles` | ❌ | string[] | 要注入的 CSS 文件路径（相对插件根）。 |
 | `permissions` | ❌ | string[] | 声明需要的权限，见 [permissions.md](./permissions.md)。未声明即不可用。 |
 | `commands` | ❌ | string[] | 允许 `ctx.command.run` 的**可执行文件名**（如 `["git","node"]`），见 [commands](#commands)。 |
