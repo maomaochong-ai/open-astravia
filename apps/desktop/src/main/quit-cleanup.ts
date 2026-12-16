@@ -16,6 +16,19 @@
 
 export type QuitCleanup = () => Promise<void>;
 
+/** 普通退出时等待优雅清理的上限；超时后强制退出，避免外部资源卡死导致进程长期滞留。 */
+export const DEFAULT_QUIT_CLEANUP_TIMEOUT_MS = 5_000;
+
+export interface BeforeQuitDependencies {
+	readonly preventDefault: () => void;
+	readonly markQuitting: () => void;
+	/** 清理开始前立即隐藏所有可见窗口，让用户点击托盘退出后窗口与托盘图标同步消失。 */
+	readonly hideWindows: () => void;
+	readonly exit: (code: number) => void;
+	readonly timeoutMs?: number;
+	readonly onTimeout?: (timeoutMs: number) => void;
+}
+
 let cleanup: QuitCleanup | undefined;
 let started = false;
 
@@ -34,6 +47,39 @@ export async function runQuitCleanup(): Promise<void> {
 	if (started) return;
 	started = true;
 	await cleanup?.();
+}
+
+/**
+ * `before-quit` 的统一编排：先立即隐藏窗口，再在有界时间内跑完退出清理并退出进程。
+ *
+ * 如果清理已由更新安装路径提前启动，必须直通（不 preventDefault、不隐藏、不 exit），
+ * 把进程终止时机交回 Squirrel.Mac。
+ */
+export async function executeBeforeQuit(dependencies: BeforeQuitDependencies): Promise<void> {
+	if (isQuitCleanupStarted()) return;
+	dependencies.markQuitting();
+	dependencies.preventDefault();
+	dependencies.hideWindows();
+
+	const timeoutMs = dependencies.timeoutMs ?? DEFAULT_QUIT_CLEANUP_TIMEOUT_MS;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let timedOut = false;
+	try {
+		await Promise.race([
+			runQuitCleanup(),
+			new Promise<void>((resolve) => {
+				timer = setTimeout(() => {
+					timedOut = true;
+					resolve();
+				}, timeoutMs);
+				timer.unref?.();
+			}),
+		]);
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+	if (timedOut) dependencies.onTimeout?.(timeoutMs);
+	dependencies.exit(0);
 }
 
 /** 仅供测试重置模块级状态。 */

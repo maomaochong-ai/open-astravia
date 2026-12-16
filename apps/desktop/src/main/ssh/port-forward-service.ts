@@ -295,3 +295,10 @@ export function getSshPortForwardService(): SshPortForwardService {
 	});
 	return instance;
 }
+
+/** 退出前停掉端口转发巡检；未创建过服务时直接跳过。 */
+export function disposeSshPortForwardService(): void {
+	const current = instance;
+	instance = undefined;
+	current?.dispose();
+}

@@ -11,19 +11,34 @@ import { useTranslation } from "react-i18next";
  */
 export function SshPromptDialog(): JSX.Element | null {
 	const { t } = useTranslation("settings");
-	const [request, setRequest] = useState<SshPromptRequestEvent | null>(null);
+	// 用队列承接多条并发 askpass 提示：覆盖前一条会让被覆盖的 ssh 进程在主进程一直挂到超时。
+	const [queue, setQueue] = useState<readonly SshPromptRequestEvent[]>([]);
 	const [value, setValue] = useState("");
 	const [remember, setRemember] = useState(false);
+	const request = queue[0] ?? null;
 
 	useEffect(() => {
 		const offRequest = window.astravia.ssh.onPromptRequest((event) => {
-			setValue("");
-			setRemember(false);
-			setRequest(event);
+			setQueue((current) => {
+				if (current.some((item) => item.id === event.id)) return current;
+				if (current.length === 0) {
+					setValue("");
+					setRemember(false);
+				}
+				return [...current, event];
+			});
 		});
 		// 连接被取消或超时后主进程会收回提示；不关掉的话用户会对着一个答了也没用的框。
 		const offCancel = window.astravia.ssh.onPromptCancelled((id) => {
-			setRequest((current) => (current?.id === id ? null : current));
+			setQueue((current) => {
+				const index = current.findIndex((item) => item.id === id);
+				if (index < 0) return current;
+				if (index === 0) {
+					setValue("");
+					setRemember(false);
+				}
+				return current.filter((item) => item.id !== id);
+			});
 		});
 		return () => {
 			offRequest();
@@ -47,8 +62,9 @@ export function SshPromptDialog(): JSX.Element | null {
 				...(ok && request.kind !== "confirm" ? { value } : {}),
 				...(ok && request.rememberable && remember ? { remember: true } : {}),
 			});
-			setRequest(null);
+			setQueue((current) => current.filter((item) => item.id !== request.id));
 			setValue("");
+			setRemember(false);
 		},
 		[remember, request, value],
 	);

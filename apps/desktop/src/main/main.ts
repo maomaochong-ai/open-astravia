@@ -5,17 +5,7 @@ import { join } from "node:path";
 import { URL } from "node:url";
 import { ASTRAVIA_HOME_ENV, getAstraviaHomePath } from "@astravia/action-rpc";
 import { setClientVersion } from "@astravia/ai";
-import {
-	app,
-	type BrowserWindow,
-	dialog,
-	ipcMain,
-	nativeTheme,
-	powerMonitor,
-	protocol,
-	session,
-	shell,
-} from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, protocol, session, shell } from "electron";
 import type { ExternalApplicationKind } from "../preload/api-types/system.js";
 import { resolveAppUserModelId } from "../shared/app-icon.js";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
@@ -59,7 +49,7 @@ import { initAppLanguage } from "./i18n/index.js";
 import { getImHost } from "./im-host/index.js";
 import { cleanupOldImageCaches } from "./image-cache/image-cache-service.js";
 import { syncAppshotGesture } from "./ipc/appshot.js";
-import { persistAstraviaCliPaths } from "./ipc/fs.js";
+import { disposeAllRemoteDirectoryWatchers, persistAstraviaCliPaths } from "./ipc/fs.js";
 import { registerI18nIpc } from "./ipc/i18n.js";
 import {
 	type IpcTeardown,
@@ -92,7 +82,7 @@ import { PLUGIN_PROTOCOL_PRIVILEGES, registerPluginProtocols } from "./plugins/p
 import { refreshDesktopProxy } from "./proxy/proxy-host.js";
 import { stopAllUiohookConsumers } from "./quickpanel-trigger.js";
 import { createQuickPanelWindow } from "./quickpanel-window.js";
-import { isQuitCleanupStarted, runQuitCleanup, setQuitCleanup } from "./quit-cleanup.js";
+import { executeBeforeQuit, setQuitCleanup } from "./quit-cleanup.js";
 import {
 	getDesktopRemoteAccessManager,
 	shutdownDesktopRemoteAccess,
@@ -110,6 +100,8 @@ import { createDesktopSchedulerDependencies } from "./scheduler/desktop-schedule
 import { initScheduler, shutdownScheduler } from "./scheduler/scheduler.js";
 import { initializeDesktopSchedulerService } from "./scheduler/scheduler-service.js";
 import { acquireSingleInstanceLockWithRetry } from "./single-instance-lock.js";
+import { disposeSshPortForwardService } from "./ssh/port-forward-service.js";
+import { disposeSshRuntime } from "./ssh/ssh-runtime.js";
 import { createStartupTrace } from "./startup-trace.js";
 import { initializeMainTelemetry, shutdownMainTelemetry } from "./telemetry/index.js";
 import { registerThemeProtocol, THEME_PROTOCOL_PRIVILEGE } from "./themes/theme-protocol.js";
@@ -1076,6 +1068,11 @@ app.on("window-all-closed", () => {
 // 之前先调用它——原因见该模块的注释。
 setQuitCleanup(async () => {
 	mainLog.info("quit cleanup started");
+	// 远程 SSH 监听、端口转发巡检与连接最先同步中止：既不让本地 ssh / helper / 转发子进程
+	// 残留，也立刻解除可能卡在 SSH I/O 或口令等待上的远程访问、会话创建与 disposeSharedRuntime。
+	disposeAllRemoteDirectoryWatchers();
+	disposeSshPortForwardService();
+	disposeSshRuntime();
 	await shutdownDesktopRemoteAccess();
 	await stopDesktopRemoteDesktopHost();
 	beginSharedRuntimeShutdown();
@@ -1161,9 +1158,19 @@ setQuitCleanup(async () => {
 // 硬 exit 会抢在 Squirrel.Mac 拉起 ShipIt 之前打死进程（见 quit-cleanup.ts）。
 app.on("before-quit", async (event) => {
 	if (isCliMode) return;
-	if (isQuitCleanupStarted()) return;
-	(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
-	event.preventDefault();
-	await runQuitCleanup();
-	app.exit(0);
+	await executeBeforeQuit({
+		preventDefault: () => event.preventDefault(),
+		markQuitting: () => {
+			(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
+		},
+		hideWindows: () => {
+			for (const win of BrowserWindow.getAllWindows()) {
+				if (!win.isDestroyed()) win.hide();
+			}
+		},
+		onTimeout: (timeoutMs) => {
+			mainLog.warn("quit cleanup timed out; forcing exit", { timeoutMs });
+		},
+		exit: (code) => app.exit(code),
+	});
 });

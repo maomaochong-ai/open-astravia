@@ -68,8 +68,12 @@ export class SshConnectionManager {
 			throw new SshTransportError(`Unknown SSH host: ${hostId}`, hostId, "");
 		}
 		// 主机种类决定传输：本机 WSL 发行版与 ssh 主机共用同一套远端语义，只换 transport。
+		const onReachabilityChanged = (status: "connected" | "unverifiable"): void => {
+			if (this.connections.get(hostId) !== connection) return;
+			this.setStatus(hostId, status);
+		};
 		const connection = isWslHost(host)
-			? new WslConnection({ id: host.id, label: host.label, distro: host.target })
+			? new WslConnection({ id: host.id, label: host.label, distro: host.target }, { onReachabilityChanged })
 			: new SshConnection(host, {
 					runner: this.options.runner,
 					controlPath:
@@ -80,6 +84,7 @@ export class SshConnectionManager {
 					nextEnv: this.options.resolveNextEnv ? () => this.options.resolveNextEnv?.(hostId) : undefined,
 					onTrace: this.options.onTrace,
 					helper: this.options.helper,
+					onReachabilityChanged,
 				});
 		this.connections.set(hostId, connection);
 		return connection;
@@ -108,10 +113,20 @@ export class SshConnectionManager {
 		this.setStatus(hostId, status);
 	}
 
-	/** 主机配置变更或被删除时调用，丢弃缓存的连接与平台信息。 */
+	/** 主机配置变更或被删除时调用，销毁并丢弃缓存的连接与平台信息。 */
 	invalidate(hostId: string): void {
+		const existing = this.connections.get(hostId);
 		this.connections.delete(hostId);
+		existing?.dispose();
 		this.setStatus(hostId, "disconnected");
+	}
+
+	/** 应用退出时回收全部连接：立刻中止在途命令并杀掉常驻 helper / 端口转发进程。 */
+	disposeAll(): void {
+		const existing = [...this.connections.values()];
+		this.connections.clear();
+		this.statuses.clear();
+		for (const connection of existing) connection.dispose();
 	}
 
 	private setStatus(hostId: string, status: SshConnectionStatus): void {

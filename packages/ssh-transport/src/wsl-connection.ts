@@ -13,6 +13,7 @@ export interface WslConnectionOptions {
 	/** 测试注入点。默认 spawn 本机的 `wsl.exe`。 */
 	readonly runner?: SshProcessRunner;
 	readonly wslBinary?: string;
+	readonly onReachabilityChanged?: (status: "connected" | "unverifiable") => void;
 }
 
 /**
@@ -30,6 +31,7 @@ export class WslConnection extends SshConnection {
 	constructor(host: WslHostRef, options: WslConnectionOptions = {}) {
 		super(host, {
 			runner: options.runner ?? createWslProcessRunner({ wslBinary: options.wslBinary }),
+			onReachabilityChanged: options.onReachabilityChanged,
 		});
 		this.distro = host.distro;
 	}

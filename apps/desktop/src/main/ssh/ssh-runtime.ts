@@ -12,9 +12,10 @@ import {
 } from "@astravia/ssh-transport";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
-import { resolveAskpassEnvironment, resolveAskpassRound } from "./askpass-runtime.js";
+import { disposeAskpassChannel, resolveAskpassEnvironment, resolveAskpassRound } from "./askpass-runtime.js";
 import { resolveSshHelperBinary } from "./helper-assets.js";
 import { broadcastSshHostStatus } from "./ssh-events.js";
+import { cancelAllSshPrompts } from "./ssh-prompt-broker.js";
 
 const log = getAppLogger("ssh");
 
@@ -100,4 +101,16 @@ export function getSshHost(hostId: string): SshHost | undefined {
 
 export function getSshHostStatus(hostId: string): SshConnectionStatus {
 	return getSshConnectionManager().getStatus(hostId);
+}
+
+/**
+ * 退出前同步回收全部 SSH 运行时资源：取消待应答弹窗、关闭 askpass 通道，并中止所有
+ * 已建连接上的在途命令、helper 与端口转发进程。未使用过 SSH 时不触发懒初始化。
+ */
+export function disposeSshRuntime(): void {
+	cancelAllSshPrompts();
+	disposeAskpassChannel();
+	const current = manager;
+	manager = undefined;
+	current?.disposeAll();
 }

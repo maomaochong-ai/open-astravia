@@ -197,6 +197,20 @@ function assertNonEmptyString(value: unknown, fieldName: string): asserts value 
 
 export { allowProjectRoot, assertPathReadableForPreview } from "../filesystem/filesystem-service.js";
 
+/**
+ * 进程级远端目录监听表。
+ *
+ * 与 `disposeAllTerminals()` 同理：`before-quit` 经 `preventDefault() → 清理 → app.exit(0)`
+ * 退出，不会触发窗口 `closed` 与 `teardownFs`，必须在退出清理里显式停掉所有远端轮询与订阅，
+ * 避免清理期间继续对已关闭的 SSH 连接发起探测。
+ */
+const activeRemoteWatchers = new Map<string, { stop: () => void; count: number }>();
+
+export function disposeAllRemoteDirectoryWatchers(): void {
+	for (const entry of activeRemoteWatchers.values()) entry.stop();
+	activeRemoteWatchers.clear();
+}
+
 export function registerFsIpc(): () => void {
 	const mcp = getDesktopMcpSettingsService();
 	const mcpOAuth = getDesktopMcpOAuthService();
@@ -359,7 +373,7 @@ export function registerFsIpc(): () => void {
 	// same directory. Only close the underlying watcher when the last releases it.
 	const watchers = new Map<string, { watcher: FSWatcher; count: number }>();
 	const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	const remoteWatchers = new Map<string, { stop: () => void; count: number }>();
+	const remoteWatchers = activeRemoteWatchers;
 
 	function broadcastDirChanged(dirPath: string): void {
 		for (const win of BrowserWindow.getAllWindows()) {
@@ -726,6 +740,7 @@ export function registerFsIpc(): () => void {
 		// Close all directory watchers
 		for (const entry of watchers.values()) entry.watcher.close();
 		watchers.clear();
+		disposeAllRemoteDirectoryWatchers();
 		for (const timer of debounceTimers.values()) clearTimeout(timer);
 		debounceTimers.clear();
 		if (apiKeyClipboardClearTimer) clearTimeout(apiKeyClipboardClearTimer);
