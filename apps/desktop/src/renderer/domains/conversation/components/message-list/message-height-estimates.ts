@@ -25,6 +25,8 @@ interface InferredHeightCacheEntry {
 
 const inferredHeightCache = new WeakMap<object, InferredHeightCacheEntry>();
 const itemRevisionCache = new WeakMap<object, string>();
+const blockRevisionCache = new WeakMap<ContentBlock, string>();
+const blockTextHeightCache = new WeakMap<ContentBlock, number>();
 const measuredHeightCache = new Map<string, number>();
 
 function clampHeight(height: number): number {
@@ -79,10 +81,25 @@ function estimateToolCallHeight(
 	return PERSISTENT_TOOL_PRESENTATION_HEIGHT;
 }
 
-function estimateAgentBlockHeight(block: ContentBlock, persistentToolCallIds: ReadonlySet<string>): number {
+function estimateTextHeightFast(text: string): number {
+	if (!text) return 0;
+	const charactersPerLine = Math.max(32, Math.floor(DEFAULT_MESSAGE_COLUMN_WIDTH / 7.6));
+	return Math.max(1, Math.ceil(text.length / charactersPerLine)) * TEXT_LINE_HEIGHT;
+}
+
+function estimateAgentBlockHeight(
+	block: ContentBlock,
+	persistentToolCallIds: ReadonlySet<string>,
+	streaming: boolean,
+): number {
 	switch (block.type) {
-		case "text":
-			return 8 + estimateTextHeight(block.text);
+		case "text": {
+			const cached = blockTextHeightCache.get(block);
+			if (cached !== undefined) return cached;
+			const height = 8 + (streaming ? estimateTextHeightFast(block.text) : estimateTextHeight(block.text));
+			if (!streaming) blockTextHeightCache.set(block, height);
+			return height;
+		}
 		case "thinking":
 			return 44;
 		case "tool_call":
@@ -90,8 +107,13 @@ function estimateAgentBlockHeight(block: ContentBlock, persistentToolCallIds: Re
 		case "tool_result":
 			// Tool results are represented by their tool-call row and are not rendered separately.
 			return 0;
-		case "error":
-			return 56 + Math.min(320, estimateTextHeight(block.text));
+		case "error": {
+			const cached = blockTextHeightCache.get(block);
+			if (cached !== undefined) return cached;
+			const height = 56 + Math.min(320, estimateTextHeight(block.text));
+			blockTextHeightCache.set(block, height);
+			return height;
+		}
 		case "compaction":
 			// The summary stays folded until the user opens the step.
 			return COLLAPSED_TOOL_CALL_HEIGHT;
@@ -99,6 +121,7 @@ function estimateAgentBlockHeight(block: ContentBlock, persistentToolCallIds: Re
 }
 
 function estimateAgentBlocksHeight(item: Extract<ChatConversationItem, { kind: "agent" }>): number {
+	const streaming = item.phase === "streaming";
 	const persistentToolCallIds = standaloneToolCallIdsOf(
 		item.blocks,
 		new Set(item.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? []),
@@ -107,7 +130,7 @@ function estimateAgentBlocksHeight(item: Extract<ChatConversationItem, { kind: "
 	return segments.reduce((total, segment) => {
 		if (segment.type === "tool_group") return total + COLLAPSED_TOOL_GROUP_HEIGHT;
 		if (segment.type === "progress_divider") return total + PROGRESS_DIVIDER_HEIGHT;
-		return total + estimateAgentBlockHeight(segment.block, persistentToolCallIds);
+		return total + estimateAgentBlockHeight(segment.block, persistentToolCallIds, streaming);
 	}, 0);
 }
 
@@ -152,13 +175,21 @@ function textRevision(text: string | undefined): string {
 	return `${text.length}:${lineBreaks}:${hash >>> 0}`;
 }
 
-function blockRevision(block: ContentBlock): string {
+function blockRevision(block: ContentBlock, streaming = false): string {
+	const cached = blockRevisionCache.get(block);
+	if (cached !== undefined) return cached;
+	let revision: string;
 	switch (block.type) {
 		case "text":
 		case "thinking":
-			return `${block.type}:${block.id}:${textRevision(block.text)}`;
+			if (streaming) {
+				const tail = block.text.length > 64 ? block.text.slice(-64) : block.text;
+				return `${block.type}:${block.id}:s:${block.text.length}:${textRevision(tail)}`;
+			}
+			revision = `${block.type}:${block.id}:${textRevision(block.text)}`;
+			break;
 		case "tool_call":
-			return [
+			revision = [
 				block.type,
 				block.toolCallId,
 				block.status,
@@ -169,13 +200,19 @@ function blockRevision(block: ContentBlock): string {
 				block.mcpApp ? 1 : 0,
 				block.uiDetails?.planReview?.decision ?? "",
 			].join(":");
+			break;
 		case "tool_result":
-			return `${block.type}:${block.toolCallId}:${textRevision(block.content)}`;
+			revision = `${block.type}:${block.toolCallId}:${textRevision(block.content)}`;
+			break;
 		case "error":
-			return `${block.type}:${block.id}:${textRevision(block.text)}`;
+			revision = `${block.type}:${block.id}:${textRevision(block.text)}`;
+			break;
 		case "compaction":
-			return `${block.type}:${block.id}:${block.status}`;
+			revision = `${block.type}:${block.id}:${block.status}`;
+			break;
 	}
+	blockRevisionCache.set(block, revision);
+	return revision;
 }
 
 function itemRevision(item: ChatConversationItem): string {
@@ -194,10 +231,11 @@ function itemRevision(item: ChatConversationItem): string {
 			item.settingsAssistTabId ?? "",
 		].join(":");
 	} else if (item.kind === "agent") {
+		const streaming = item.phase === "streaming";
 		revision = [
 			item.phase,
-			item.blocks.map(blockRevision).join("|"),
-			textRevision(item.text),
+			item.blocks.map((block) => blockRevision(block, streaming)).join("|"),
+			streaming && item.text ? `s:${item.text.length}` : textRevision(item.text),
 			item.toolCallPresentations?.map((presentation) => presentation.toolCallId).join(",") ?? "",
 		].join(":");
 	} else {

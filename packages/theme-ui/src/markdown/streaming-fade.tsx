@@ -14,8 +14,8 @@ import type { HastElement, HastRoot, HastText } from "./nodes";
  */
 
 /** 单段新文字的淡入时长。 */
-export const STREAMING_FADE_MS = 220;
-const FADE_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+export const STREAMING_FADE_MS = 180;
+const FADE_EASING = "steps(4, end)";
 export const STREAMING_FADE_TAG = "astravia-reveal";
 
 /** 一次放出：显示文本从 `start` 长到 `end`（UTF-16 下标），发生在 `at`（performance.now 时间基）。 */

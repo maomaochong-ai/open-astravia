@@ -21,6 +21,8 @@ import { UpdateRestartDialog } from "../shared/components/UpdateRestartDialog";
 import { Toaster } from "../shared/components/ui/Toaster";
 import { DiagnosticsExportDialog } from "../shared/components/DiagnosticsExportDialog";
 import { ConfirmDialog } from "../shared/components/ui/confirm-dialog";
+import { RemovedWorktreeSessionStage } from "../domains/conversation/components/RemovedWorktreeSessionStage";
+import { WorktreeWrapUpStage } from "../domains/conversation/components/WorktreeWrapUpStage";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 
 export function RootOverlayViews(): JSX.Element {
@@ -72,11 +74,13 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedSchedulerExecutionApproval />
 			<PluginGlobalSlotHost />
 			<SpaceEditorDialog />
-			{/* 通知中心
+			{/* 通知中心：入口在对话区顶栏按钮组里，对话框挂在根级，任何一页打开都落同一处 */}
 			<NotificationCenterDialog />
 			<ThemedKnowledgeDropOverlay />
 			<ThemedToaster />
 			{/* 首次启动引导：盖在其它 overlay 之上；完成后写 localStorage 并通知 SidebarTour */}
+			<RemovedWorktreeSessionStage />
+			<WorktreeWrapUpStage />
 			<SetupWizard />
 		</>
 	);

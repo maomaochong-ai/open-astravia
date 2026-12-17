@@ -50,7 +50,18 @@ export function showToast(input: ShowToastInput): string {
 		durationMs,
 		action: input.action,
 	};
-	store.set(toastsAtom, (prev) => [...prev, item]);
+	// 同一提示反复触发（例如网络断开时连点几次拉取）只保留最新一条：
+	// 否则常驻的错误 toast 会一直叠在右下角，直到用户逐条关闭。
+	const existing = store.get(toastsAtom);
+	const duplicate = existing.find(
+		(entry) => entry.variant === item.variant && entry.title === item.title && entry.message === item.message,
+	);
+	if (duplicate) {
+		clearToastTimer(duplicate.id);
+		store.set(toastsAtom, existing.filter((entry) => entry.id !== duplicate.id).concat(item));
+	} else {
+		store.set(toastsAtom, existing.concat(item));
+	}
 	if (durationMs > 0) {
 		timers.set(
 			id,
@@ -60,11 +71,15 @@ export function showToast(input: ShowToastInput): string {
 	return id;
 }
 
-export function dismissToast(id: string): void {
+function clearToastTimer(id: string): void {
 	const timer = timers.get(id);
 	if (timer) {
 		clearTimeout(timer);
 		timers.delete(id);
 	}
+}
+
+export function dismissToast(id: string): void {
+	clearToastTimer(id);
 	getDefaultStore().set(toastsAtom, (prev) => prev.filter((toast) => toast.id !== id));
 }

@@ -5,6 +5,7 @@ import {
 	filePreviewTabRevealNonceAtom,
 	filePreviewTabsByWorkspaceAtom,
 	openFilePreviewTabAtom,
+	remapFilePreviewTabsPathAtom,
 } from "@shared/store/atoms";
 import type { FileExplorerRevealRequest, FsEntry } from "@shared/store/atoms";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -169,6 +170,32 @@ describe("file preview tab", () => {
 		});
 		const afterClose = store.get(filePreviewTabsByWorkspaceAtom).get(workspaceId) ?? [];
 		expect(afterClose.some((tab) => tab.path === path)).toBe(false);
+	});
+
+	it("updates the previewed file inside a file tab when that file is renamed from its tree", () => {
+		const store = createStore();
+		const workspaceId = "workspace-1";
+		const path = "/repo/src/main.ts";
+		store.set(filePreviewTabsByWorkspaceAtom, new Map([[workspaceId, [{ path, name: "main.ts" }]]]));
+		store.set(activityPanelTabByProjectAtom, new Map([[workspaceId, `file-preview:${path}`]]));
+		const Component = createFilePreviewTabDefinition(workspaceId, { path, name: "main.ts" }, 0, "/repo").component;
+		render(
+			<Provider store={store}>
+				<ActivityTabActivationContextProvider value>
+					<Component />
+				</ActivityTabActivationContextProvider>
+			</Provider>,
+		);
+		act(() => {
+			fireEvent.click(screen.getByRole("button", { name: "open-other" }));
+		});
+		expect(screen.getByTestId("file-preview").textContent).toContain("other.md");
+
+		act(() => {
+			store.set(remapFilePreviewTabsPathAtom, { from: "/repo/src/other.md", to: "/repo/src/renamed.md" });
+		});
+		expect(screen.getByTestId("file-preview").textContent).toContain("renamed.md");
+		expect(screen.getByTestId("files-panel").getAttribute("data-focus")).toBe("/repo/src/renamed.md");
 	});
 
 	it("reuses an existing preview tab and still sends a fresh locate request when opened in a new tab", () => {

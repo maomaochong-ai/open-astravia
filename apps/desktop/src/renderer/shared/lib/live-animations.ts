@@ -69,6 +69,12 @@ const REGISTRY: ReadonlyArray<readonly [selector: string, spec: LiveAnimationSpe
 ];
 
 const ANY_SELECTOR = REGISTRY.map(([selector]) => selector).join(", ");
+const SPEC_BY_CLASS = new Map<string, LiveAnimationSpec>(
+	REGISTRY.filter(([selector]) => selector.startsWith(".") && !selector.slice(1).includes(".")).map(
+		([selector, spec]) => [selector.slice(1), spec],
+	),
+);
+const COMPLEX_REGISTRY = REGISTRY.filter(([selector]) => !selector.startsWith(".") || selector.slice(1).includes("."));
 
 export const LIVE_ANIMATION_SELECTORS: readonly string[] = REGISTRY.map(([selector]) => selector);
 
@@ -77,7 +83,11 @@ function prefersReducedMotion(): boolean {
 }
 
 function specFor(element: Element): LiveAnimationSpec | undefined {
-	for (const [selector, spec] of REGISTRY) if (element.matches(selector)) return spec;
+	for (const className of element.classList) {
+		const spec = SPEC_BY_CLASS.get(className);
+		if (spec) return spec;
+	}
+	for (const [selector, spec] of COMPLEX_REGISTRY) if (element.matches(selector)) return spec;
 	return undefined;
 }
 
@@ -109,12 +119,14 @@ export function installLiveAnimations(root: ParentNode = document): () => void {
 	const scan = (node: Node): void => {
 		if (!(node instanceof Element)) return;
 		attach(node);
+		if (!node.firstElementChild) return;
 		for (const element of node.querySelectorAll(ANY_SELECTOR)) attach(element);
 	};
 
 	const sweep = (node: Node): void => {
-		if (!(node instanceof Element)) return;
+		if (!(node instanceof Element) || animations.size === 0) return;
 		detach(node);
+		if (!node.firstElementChild || animations.size === 0) return;
 		for (const element of node.querySelectorAll(ANY_SELECTOR)) detach(element);
 	};
 

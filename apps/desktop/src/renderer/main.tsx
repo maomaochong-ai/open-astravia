@@ -60,14 +60,26 @@ const appReadyPromise = window.astravia.appLifecycle.whenReady();
 
 root.render(<AppBootLoadingView />);
 
+/**
+ * 窗口被最小化或被完全遮挡时，渲染进程的 requestAnimationFrame 会被节流到不再触发。
+ * 启动路径若只等两帧，Promise.all 便永远不 resolve，应用会一直停在启动骨架、界面无响应。
+ * 超时后按「已绘制」继续启动，主进程仍有自己的首帧等待超时，不会让窗口提前闪烁。
+ */
+const BOOT_PAINT_FALLBACK_MS = 1_500;
+
 // 两帧后再通知主进程显示窗口，确保主题变量与 theme-ui 启动骨架已经完成绘制。
 const bootPaintedPromise = new Promise<void>((resolve) => {
+	let settled = false;
+	const settle = (): void => {
+		if (settled) return;
+		settled = true;
+		window.astravia.appLifecycle.reportRendererBootPainted();
+		resolve();
+	};
 	requestAnimationFrame(() => {
-		requestAnimationFrame(() => {
-			window.astravia.appLifecycle.reportRendererBootPainted();
-			resolve();
-		});
+		requestAnimationFrame(settle);
 	});
+	window.setTimeout(settle, BOOT_PAINT_FALLBACK_MS);
 });
 const renderAppPromise = import("./renderApp");
 

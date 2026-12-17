@@ -2,7 +2,7 @@
 
 import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { InputBarGoalStatus } from "./InputBarGoalStatus";
 
 vi.mock("react-i18next", () => ({
@@ -13,6 +13,17 @@ vi.mock("react-i18next", () => ({
 }));
 
 afterEach(cleanup);
+
+beforeAll(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe(): void {}
+			unobserve(): void {}
+			disconnect(): void {}
+		},
+	);
+});
 
 describe("InputBarGoalStatus", () => {
 	it("keeps the footer summary compact and reveals details and pause on click", async () => {
@@ -32,11 +43,12 @@ describe("InputBarGoalStatus", () => {
 
 		expect(screen.getByText("Ship goal mode")).toBeTruthy();
 		expect(screen.queryByText("Checking the remaining tests")).toBeNull();
-		expect(screen.queryByText("goalMode.summary.usage:1000:12:2")).toBeNull();
+		expect(screen.queryByText("goalMode.stage.tokens")).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: "goalMode.summary.groupLabel" }));
 		expect(screen.getByText("Checking the remaining tests")).toBeTruthy();
-		expect(screen.getByText("goalMode.summary.usage:1000:12:2")).toBeTruthy();
+		expect(screen.getByText("goalMode.stage.tokens")).toBeTruthy();
+		expect(screen.getByText("goalMode.actions.copyPrompt")).toBeTruthy();
 
 		await user.click(screen.getByRole("button", { name: "goalMode.actions.pause" }));
 		expect(onPause).toHaveBeenCalledOnce();

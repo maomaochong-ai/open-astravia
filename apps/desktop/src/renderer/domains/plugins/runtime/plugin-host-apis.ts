@@ -554,6 +554,38 @@ export function resolvePluginDisplayText(plugin: InstalledPlugin, raw: string): 
 	);
 }
 
+/** Max characters of a plugin error cause shown inline in a toast. */
+const PLUGIN_ERROR_SUMMARY_LIMIT = 240;
+
+/**
+ * One-line user-facing cause of a plugin error, or null when there is nothing
+ * to show (empty error / empty message). The full stack stays in
+ * {@link formatPluginErrorDetail} behind the "复制堆栈" action; this summary is
+ * what the toast body carries so the user sees why an operation failed
+ * without having to copy the stack first.
+ */
+export function formatPluginErrorSummary(error: unknown): string | null {
+	let raw = "";
+	if (error instanceof Error) raw = error.message.trim() || error.name.trim();
+	else if (typeof error === "string") raw = error.trim();
+	else if (error !== undefined && error !== null) {
+		try {
+			raw = JSON.stringify(error);
+		} catch {
+			raw = String(error);
+		}
+	}
+	const firstLine =
+		raw
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.find((line) => line.length > 0) ?? "";
+	if (!firstLine) return null;
+	return firstLine.length > PLUGIN_ERROR_SUMMARY_LIMIT
+		? `${firstLine.slice(0, PLUGIN_ERROR_SUMMARY_LIMIT - 1)}…`
+		: firstLine;
+}
+
 /** Format a plugin error for clipboard + console (plugin id/version + stack). */
 export function formatPluginErrorDetail(plugin: InstalledPlugin, error: unknown): string {
 	const header = `Plugin: ${plugin.id}@${plugin.activeVersion} (${resolvePluginDisplayText(plugin, plugin.name)})`;

@@ -1,4 +1,5 @@
 import type { FileExplorerSelectOptions } from "@astravia-org/theme-ui/file-explorer";
+import { isSubPath, pathJoin } from "@shared/lib/utils";
 import { type FsEntry, fileTreeCacheAtom } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,6 +13,7 @@ import {
 	type FileExplorerSelectionState,
 	moveFileExplorerFocus,
 	pruneSelectionToExisting,
+	remapFileExplorerSelectionPath,
 	selectAllVisible,
 } from "../services/selection";
 
@@ -149,6 +151,21 @@ export function useFileExplorerSelection(input: {
 		[input.cache],
 	);
 
+	/** 改名/移动成功后立刻跟随新路径，避免选择被 prune 掉后焦点丢失。 */
+	const remapPath = useCallback(
+		(from: string, to: string) => {
+			setState((prev) => {
+				const next = remapFileExplorerSelectionPath(prev, from, to, isSubPath, pathJoin);
+				if (next === prev) return prev;
+				queueMicrotask(() =>
+					emitPluginFileExplorerSelectionChanged(collectEntriesByPaths(input.cache, next.paths)),
+				);
+				return next;
+			});
+		},
+		[input.cache],
+	);
+
 	// Workspace switch resets selection completely.
 	const workspaceRoot = input.rootDir;
 	useEffect(() => {
@@ -192,6 +209,7 @@ export function useFileExplorerSelection(input: {
 			replaceWith,
 			focusEntry,
 			entryByPath,
+			remapPath,
 		}),
 		[
 			state,
@@ -208,6 +226,7 @@ export function useFileExplorerSelection(input: {
 			replaceWith,
 			focusEntry,
 			entryByPath,
+			remapPath,
 		],
 	);
 }
