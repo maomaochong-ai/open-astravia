@@ -43,6 +43,7 @@ export function createSystemApi(
 			selectFolders: () => ipc.invoke("astravia:dialog:select-folders"),
 			selectImages: () => ipc.invoke("astravia:dialog:select-images"),
 			selectFiles: (defaultPath) => ipc.invoke("astravia:dialog:select-files", defaultPath),
+			selectFile: (options) => ipc.invoke("astravia:dialog:select-file", options),
 			openFileContents: (options) => ipc.invoke("astravia:dialog:open-file-contents", options),
 			saveHtml: (defaultFileName, content) => ipc.invoke("astravia:dialog:save-html", defaultFileName, content),
 			saveData: (defaultFileName, content, encoding, options) =>

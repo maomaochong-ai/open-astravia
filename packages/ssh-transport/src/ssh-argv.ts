@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { expandIdentityPath } from "./identity-path.js";
 import type { SshHost } from "./ssh-host.js";
 
 /**
@@ -43,6 +44,16 @@ export function buildSshArgv(host: SshHost, options: SshArgvOptions, remoteComma
 	return argv;
 }
 
+/**
+ * 存量配置可能保存着 `~`、`%USERPROFILE%` 或带引号的写法，OpenSSH 只认 `~`。
+ * 所有拼接 `-i` 的入口共用这一份展开逻辑；展开后为空时不追加 `-i`。
+ */
+function identityFileArgs(identityFile: string | undefined): string[] {
+	if (!identityFile) return [];
+	const expanded = expandIdentityPath(identityFile);
+	return expanded.length > 0 ? ["-i", expanded] : [];
+}
+
 /** 建连本身的选项：复用、超时、端口、私钥与认证方式。 */
 function buildConnectionOptions(host: SshHost, options: SshArgvOptions): string[] {
 	const argv: string[] = [];
@@ -60,7 +71,7 @@ function buildConnectionOptions(host: SshHost, options: SshArgvOptions): string[
 	}
 	argv.push("-o", `ConnectTimeout=${options.connectTimeoutSeconds ?? 15}`);
 	if (host.port !== undefined) argv.push("-p", String(host.port));
-	if (host.identityFile) argv.push("-i", host.identityFile);
+	argv.push(...identityFileArgs(host.identityFile));
 	// 密码登录：不让 ssh 先拿本机所有私钥逐个试错（会耗尽服务端 MaxAuthTries），直接走口令。
 	if (host.authMethod === "password") {
 		argv.push("-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "PubkeyAuthentication=no");
@@ -130,7 +141,7 @@ export function buildPortForwardArgv(
 		// 远端一侧固定 127.0.0.1：预览服务器只需本机可达，绑到远端的公网接口等于把它暴露出去。
 		`${forward.localPort}:127.0.0.1:${forward.remotePort}`,
 		...(host.port === undefined ? [] : ["-p", String(host.port)]),
-		...(host.identityFile ? ["-i", host.identityFile] : []),
+		...identityFileArgs(host.identityFile),
 		"--",
 		host.target,
 	];

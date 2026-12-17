@@ -182,14 +182,48 @@ export function SshHostDialog({ model }: { model: SshHostsSettingsModel }): JSX.
 									/>
 								</Field>
 							) : (
-								<Field label={labels.fieldIdentityFile} hint={labels.fieldIdentityFileHint}>
-									<InputField
-										value={form.identityFile}
-										onChange={(value) => actions.setForm({ identityFile: value })}
-										placeholder="~/.ssh/id_ed25519"
-										aria-label={labels.fieldIdentityFile}
-									/>
-								</Field>
+								<div className="flex flex-col gap-1.5">
+									<label htmlFor="ssh-identity-file" className="text-[12px] font-medium text-foreground">
+										{labels.fieldIdentityFile}
+									</label>
+									<div className="flex items-center gap-2">
+										<div className="min-w-0 flex-1">
+											<InputField
+												id="ssh-identity-file"
+												value={form.identityFile}
+												onChange={(value) => actions.setForm({ identityFile: value })}
+												onBlur={() => void actions.inspectIdentityFile()}
+												placeholder="~/.ssh/id_ed25519"
+												aria-label={labels.fieldIdentityFile}
+											/>
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={model.identityFilePicking}
+											onClick={() => void actions.pickIdentityFile()}
+										>
+											<span className="icon-[solar--folder-open-linear] h-3.5 w-3.5" aria-hidden="true" />
+											{labels.identityFilePick}
+										</Button>
+									</div>
+									<span className="text-[11px] text-muted-foreground">{labels.fieldIdentityFileHint}</span>
+									{model.identityFileFeedback && (
+										<span
+											role={model.identityFileFeedback.tone === "error" ? "alert" : undefined}
+											className={
+												model.identityFileFeedback.tone === "error"
+													? "text-[11px] text-destructive"
+													: model.identityFileFeedback.tone === "warning"
+														? "text-[11px] text-amber-400"
+														: "text-[11px] text-muted-foreground"
+											}
+										>
+											{model.identityFileFeedback.text}
+										</span>
+									)}
+								</div>
 							)}
 
 							<Field label={labels.fieldLabel} hint={labels.fieldLabelHint}>

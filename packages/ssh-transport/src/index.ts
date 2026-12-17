@@ -30,6 +30,12 @@ export {
 	type SshHelperTarget,
 } from "./helper-deployment.js";
 export {
+	expandIdentityPath,
+	type IdentityPathOptions,
+	resolveIdentityPath,
+	stripMatchingQuotes,
+} from "./identity-path.js";
+export {
 	createNodeCommandProcessRunner,
 	createNodeSshProcessRunner,
 	type NodeCommandProcessRunnerOptions,
