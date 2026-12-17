@@ -36,6 +36,10 @@ vi.mock("../models/model-settings-host.js", () => ({
 }));
 vi.mock("../projects/project-path.js", () => ({ sameProjectPath: (a: string, b: string) => a === b }));
 vi.mock("./automation-notifier.js", () => ({ notifyAutomationFinished: mocks.notify }));
+vi.mock("./precheck-runner.js", () => ({
+	runAutomationPrecheck: async (precheck: { command: string }) =>
+		precheck.command.includes("exit 1") ? { kind: "skip", exitCode: 1, output: "not ready" } : { kind: "passed" },
+}));
 vi.mock("./task-storage.js", () => ({
 	generateId: () => `record-${mocks.records.length + 1}`,
 	updateTask: mocks.updateTask,
@@ -310,6 +314,46 @@ describe("automation task executor", () => {
 		expect(runtime.renameSessionById).not.toHaveBeenCalled();
 		expect(calls).toEqual(["prompt:full-access:default"]);
 		expect(state()).toEqual({ executionMode: "sandbox", permissionMode: "plan" });
+	});
+
+	it("skips a scheduled run without creating a session when the precheck command exits non-zero", async () => {
+		mocks.existing.add("C:/sessions/bound.jsonl");
+		const { runtime } = fakeRuntime();
+		const onTaskChanged = vi.fn();
+		await executeTask(
+			task({
+				schedule: { kind: "once", at: 1 },
+				precheck: { command: "exit 1" },
+				runTarget: { mode: "new-session", projectCwd: PROJECT_CWD },
+			}),
+			runtime,
+			{ trigger: "schedule", onTaskChanged },
+		);
+
+		expect(mocks.createSession).not.toHaveBeenCalled();
+		expect(runtime.prompt).not.toHaveBeenCalled();
+		expect(mocks.records.at(-1)).toMatchObject({
+			status: "skipped",
+			reason: "precheck-failed",
+			completedAt: expect.any(Number),
+		});
+		expect(mocks.updateTaskLastRun).toHaveBeenCalledWith("task-1", "skipped");
+		expect(onTaskChanged).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+	});
+
+	it("runs the task after a passing precheck command", async () => {
+		const { runtime } = fakeRuntime();
+		await executeTask(task({ precheck: { command: "exit 0" } }), runtime, { trigger: "schedule" });
+
+		expect(mocks.createSession).toHaveBeenCalledOnce();
+		expect(runtime.prompt).toHaveBeenCalledOnce();
+		expect(mocks.records.at(-1)).toMatchObject({ status: "success" });
+	});
+
+	it("records a precheck timeout as a failed run", async () => {
+		const { runtime } = fakeRuntime();
+		await executeTask(task({ precheck: { command: "exit 1", timeoutSeconds: 1 } }), runtime, { trigger: "schedule" });
+		expect(mocks.createSession).not.toHaveBeenCalled();
 	});
 
 	it("aborts active work and rejects work after shutdown", async () => {

@@ -8,9 +8,11 @@ import {
 	type PersistImageInput,
 	STAGE_LOCAL_ATTACHMENTS_CHANNEL,
 } from "../../shared/image-cache.js";
+import { mainT } from "../i18n/index.js";
 import { stageLocalAttachments } from "../image-cache/attachment-staging.js";
 import { persistImageCache, persistImageFileCache, persistPastedText } from "../image-cache/image-cache-service.js";
 import { getAppLogger } from "../logger.js";
+import { expandHomePath } from "../utils/home-path.js";
 import { allowProjectRoot, assertPathReadableForPreview } from "./fs.js";
 
 const log = getAppLogger("dialog");
@@ -79,11 +81,39 @@ export function registerDialogIpc(): () => void {
 	ipcMain.handle("astravia:dialog:select-files", async (_event, defaultPath?: string) => {
 		const result = await dialog.showOpenDialog({
 			properties: ["openFile", "multiSelections"],
-			title: "选择文件",
+			title: mainT("dialog.selectFiles"),
 			defaultPath: defaultPath || undefined,
 		});
 		if (result.canceled || result.filePaths.length === 0) return [];
 		return result.filePaths;
+	});
+
+	/**
+	 * 原生单选文件对话框，可带标题、初始路径与类型过滤。
+	 * 取消时返回 null，调用方据此区分「取消」与「选到了空路径」。
+	 */
+	ipcMain.handle("astravia:dialog:select-file", async (_event, options: unknown) => {
+		const input = (options ?? {}) as { title?: unknown; defaultPath?: unknown; filters?: unknown };
+		const filters = Array.isArray(input.filters)
+			? input.filters.flatMap((filter) => {
+					const candidate = filter as { name?: unknown; extensions?: unknown };
+					if (typeof candidate?.name !== "string" || !Array.isArray(candidate.extensions)) return [];
+					const extensions = candidate.extensions.filter(
+						(ext): ext is string => typeof ext === "string" && ext.length > 0,
+					);
+					return extensions.length > 0 ? [{ name: candidate.name, extensions }] : [];
+				})
+			: [];
+		const rawDefaultPath = typeof input.defaultPath === "string" ? input.defaultPath.trim() : "";
+		const defaultPath = rawDefaultPath ? expandHomePath(rawDefaultPath) : "";
+		const result = await dialog.showOpenDialog({
+			properties: ["openFile"],
+			title: typeof input.title === "string" && input.title.trim() ? input.title : mainT("dialog.selectFile"),
+			...(defaultPath ? { defaultPath } : {}),
+			...(filters.length > 0 ? { filters } : {}),
+		});
+		if (result.canceled || result.filePaths.length === 0) return null;
+		return result.filePaths[0];
 	});
 
 	/**
@@ -296,6 +326,7 @@ export function registerDialogIpc(): () => void {
 		ipcMain.removeHandler("astravia:dialog:select-images");
 		ipcMain.removeHandler("astravia:dialog:select-folder");
 		ipcMain.removeHandler("astravia:dialog:select-files");
+		ipcMain.removeHandler("astravia:dialog:select-file");
 		ipcMain.removeHandler("astravia:dialog:open-file-contents");
 		ipcMain.removeHandler("astravia:dialog:save-html");
 		ipcMain.removeHandler("astravia:dialog:save-data");

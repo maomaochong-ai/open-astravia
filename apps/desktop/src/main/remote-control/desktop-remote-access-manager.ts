@@ -22,6 +22,7 @@ import {
 	toBase64Url,
 } from "@astravia/remote-control";
 import type { RemoteControlConfig, RemoteControlDeviceRecord } from "../config/desktop-config-store.js";
+import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { DESKTOP_REMOTE_CAPABILITIES } from "./desktop-capabilities.js";
 import type { DesktopRemoteDesktopHostHandle } from "./desktop-remote-desktop-host.js";
@@ -144,6 +145,7 @@ export interface DesktopRemoteAccessManagerOptions {
 	readonly createMirror: (
 		emit: DesktopRemoteDeviceHub["broadcast"],
 		deviceStatus: () => RemoteDeviceStatus,
+		emitTo: DesktopRemoteDeviceHub["emit"],
 	) => DesktopRemoteMirror;
 	readonly notifications: RemoteAccessNotifications;
 	readonly remoteDesktop?: DesktopRemoteDesktopController;
@@ -262,6 +264,7 @@ export class DesktopRemoteAccessManager {
 					),
 				onDeviceOffline: (deviceId) => {
 					this.screenShare.forget(deviceId);
+					this.mirror?.forgetDevice(deviceId);
 					this.handleDeviceOffline();
 				},
 				onLinksChanged: () => this.stateChanged(),
@@ -758,7 +761,7 @@ export class DesktopRemoteAccessManager {
 				this.lastError = undefined;
 			} catch (error) {
 				this.lanServer = undefined;
-				this.lastError = `局域网端口无法监听：${describe(error)}`;
+				this.lastError = mainT("remote.lanPortUnavailable", { detail: describe(error) });
 				log.warn("remote LAN server failed to start", { error: describe(error) });
 			}
 		}
@@ -949,7 +952,7 @@ export class DesktopRemoteAccessManager {
 			throw new RemoteOperationError("unauthorized", "pairing is no longer available");
 		return request.method === "screen.subscribe"
 			? this.subscribeScreen(pairingId, request.payload)
-			: this.requireMirror().handleRequest(request);
+			: this.requireMirror().handleRequest(request, pairingId);
 	}
 
 	private claim(pairingId: string, identityKey: string, name: string | undefined): Promise<void> {
@@ -1136,6 +1139,7 @@ export class DesktopRemoteAccessManager {
 			this.mirror = this.options.createMirror(
 				(name, payload, sessionId) => this.hub.broadcast(name, payload, sessionId),
 				() => this.deviceStatus(),
+				(deviceId, name, payload, sessionId) => this.hub.emit(deviceId, name, payload, sessionId),
 			);
 			try {
 				await this.mirror.start();
@@ -1292,6 +1296,7 @@ export class DesktopRemoteAccessManager {
 			this.mirror = this.options.createMirror(
 				(name, payload, sessionId) => this.hub.broadcast(name, payload, sessionId),
 				() => this.deviceStatus(),
+				(deviceId, name, payload, sessionId) => this.hub.emit(deviceId, name, payload, sessionId),
 			);
 			void this.mirror.start();
 		}
@@ -1319,6 +1324,7 @@ export class DesktopRemoteAccessManager {
 			screen: DESKTOP_REMOTE_CAPABILITIES.screen === true,
 			toolResult: DESKTOP_REMOTE_CAPABILITIES.toolResult === true,
 			actions: DESKTOP_REMOTE_CAPABILITIES.actions === true,
+			pluginViews: DESKTOP_REMOTE_CAPABILITIES.pluginViews === true,
 			...(device ? { desktopControl: device.desktopControl !== false } : {}),
 			...(this.config.cloudEnabled && this.config.relayBaseUrl ? { relayBaseUrl: this.config.relayBaseUrl } : {}),
 		};

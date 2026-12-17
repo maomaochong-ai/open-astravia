@@ -94,3 +94,27 @@ public struct PromptDraft: Equatable, Sendable {
 		skills = []
 	}
 }
+
+extension PromptDraft {
+	/// Adds dictated words after what is already typed, with a space only where
+	/// Latin text would otherwise run together (Chinese needs none).
+	public mutating func insertDictation(_ dictated: String) {
+		let words = dictated.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !words.isEmpty else { return }
+		guard let last = text.unicodeScalars.last, let first = words.unicodeScalars.first else {
+			text = words
+			return
+		}
+		let afterLatin = last.isASCII && !CharacterSet.whitespacesAndNewlines.contains(last)
+		let startsWord = first.isASCII && CharacterSet.alphanumerics.contains(first)
+		text += afterLatin && startsWord ? " " + words : words
+	}
+
+	/// Shows what dictation has heard so far after `typed`, the text the field
+	/// held when listening began. The recognizer revises its words as it goes,
+	/// so each call replaces the last one instead of adding to it.
+	public mutating func showDictation(_ heard: String, after typed: String) {
+		text = typed
+		insertDictation(heard)
+	}
+}

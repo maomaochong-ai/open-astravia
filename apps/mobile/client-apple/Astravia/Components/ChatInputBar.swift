@@ -4,8 +4,9 @@ import AstraviaKit
 /// The composer shared by New Session and the chat, laid out like Telegram:
 /// a round attach button, then the message field that grows with its text
 /// (Return adds a line). Referenced skills sit above it as chips. Send appears
-/// inside the field once there is something to send. Holding the empty field
-/// dictates; letting go puts the words in the field without sending them.
+/// inside the field once there is something to send. The mic button inside the
+/// field dictates: tap to start, tap again to stop, and the heard words appear
+/// in the field as they come, never sent on their own.
 struct ChatInputBar: View {
 	@Binding var draft: PromptDraft
 	var placeholder: String
@@ -22,18 +23,17 @@ struct ChatInputBar: View {
 	@State private var skillsNext = false
 	@State private var pickingSkills = false
 	@State private var dictation = SpeechDictation()
-	@State private var press = HoldToTalk()
-	@State private var cancelArmed = false
-	@State private var holdTimer: Task<Void, Never>?
+	/// What the field held when listening began; the transcript is shown after it.
+	@State private var typedBefore = ""
 	@State private var haptics = DictationHaptics()
 	@State private var notice: String?
 	@FocusState private var focused: Bool
+	@Environment(\.scenePhase) private var scenePhase
 
 	/// The attach button and a one-line field share this height.
 	private static let barHeight: CGFloat = 44
 
 	private var canSend: Bool { draft.canSend && !sendDisabled }
-	private var holdToTalk: Bool { draft.text.isEmpty }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
@@ -60,30 +60,32 @@ struct ChatInputBar: View {
 				Button { attaching = true } label: {
 					Image(systemName: "command")
 						.font(.system(size: 19, weight: .medium))
+						// Only the glyph dims while listening; fading the whole button loses its glass.
+						.opacity(dictation.listening ? 0.4 : 1)
 						.frame(width: Self.barHeight, height: Self.barHeight)
 						.glassEffect(.regular.interactive(), in: .circle)
 				}
 				.buttonStyle(.plain)
+				.disabled(dictation.listening)
 				.accessibilityLabel(L10n.Chat.attach)
 				.accessibilityIdentifier("composer.attach")
 
 				field
 			}
 			.padding(.horizontal, 12)
-			// The glow takes over the bottom while listening; the bar fades out under it.
-			.opacity(dictation.listening ? 0.15 : 1)
 		}
 		// Sits low over the home indicator; with the keyboard up it keeps a small gap above it.
 		.padding(.bottom, focused ? 8 : -10)
 		.animation(.snappy, value: focused)
-		.overlay(alignment: .bottom) {
-			if dictation.listening {
-				DictationGlow(transcript: dictation.transcript, level: dictation.level, cancelArmed: cancelArmed)
-					.allowsHitTesting(false)
-					.transition(.opacity)
-			}
+		.onChange(of: dictation.transcript) { _, heard in
+			draft.showDictation(heard, after: typedBefore)
 		}
-		.animation(.easeInOut(duration: 0.2), value: dictation.listening)
+		// Only .background: the permission prompt makes the scene .inactive and must not abort the first dictation.
+		.onChange(of: scenePhase) { _, phase in
+			if phase == .background { dictation.cancel() }
+		}
+		.onDisappear { dictation.cancel() }
+		.task { DictationHaptics.warmUp() }
 		.sheet(isPresented: $attaching, onDismiss: {
 			if skillsNext {
 				skillsNext = false
@@ -101,30 +103,76 @@ struct ChatInputBar: View {
 
 	private var field: some View {
 		HStack(alignment: .bottom, spacing: 6) {
-			TextField(placeholder, text: $draft.text, axis: .vertical)
+			if dictation.listening {
+				dictationClock
+					.transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+			}
+			TextField(dictation.listening ? L10n.Chat.dictationListening : placeholder, text: $draft.text, axis: .vertical)
 				.font(.body)
 				.lineLimit(1 ... 6)
 				.focused($focused)
+				.disabled(dictation.listening)
 				.tint(Theme.selection)
-				.padding(.leading, 16)
+				.padding(.leading, dictation.listening ? 2 : 16)
 				.padding(.vertical, 11)
 				.accessibilityIdentifier("composer.field")
-				.overlay {
-					// On an empty field a hold dictates; a tap still starts typing.
-					if holdToTalk {
-						Color.clear
-							.contentShape(Rectangle())
-							.gesture(holdGesture)
-							.accessibilityHidden(true)
-					}
-				}
-			trailingButton
+			HStack(alignment: .bottom, spacing: 4) {
+				dictateButton
+				trailingButton
+			}
 		}
 		.padding(.trailing, 5)
 		.frame(minHeight: Self.barHeight)
 		.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+		.animation(.snappy, value: dictation.listening)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("composer.box")
+	}
+
+	/// A pulsing dot and the run's elapsed time, in the slot the text's leading padding uses when idle.
+	private var dictationClock: some View {
+		HStack(spacing: 6) {
+			Circle()
+				.fill(Theme.red)
+				.frame(width: 8, height: 8)
+				.phaseAnimator([0.35, 1.0]) { dot, opacity in
+					dot.opacity(opacity)
+				} animation: { _ in
+					.easeInOut(duration: 0.6)
+				}
+			Text(dictation.startedAt, style: .timer)
+				.font(.callout.monospacedDigit())
+				.foregroundStyle(Theme.dim)
+		}
+		.padding(.leading, 16)
+		.frame(height: Self.barHeight)
+		.accessibilityIdentifier("composer.dictationClock")
+	}
+
+	private var dictateButton: some View {
+		Button(action: toggleDictation) {
+			ZStack {
+				if dictation.listening {
+					DictationHalo(dictation: dictation)
+					Image(systemName: "pause.fill")
+						.font(.system(size: 13, weight: .bold))
+						.foregroundStyle(.white)
+						.frame(width: 34, height: 34)
+						.background(Theme.selection, in: .circle)
+				} else {
+					Image(systemName: "mic")
+						.font(.system(size: 19))
+						.foregroundStyle(Theme.dim)
+						.frame(width: 34, height: 34)
+				}
+			}
+			// As tall as the bar: a tap that just misses would land in the field and bring up the keyboard.
+			.frame(width: 34, height: Self.barHeight)
+			.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(dictation.listening ? L10n.Chat.dictationDone : L10n.Chat.dictate)
+		.accessibilityIdentifier("composer.dictate")
 	}
 
 	@ViewBuilder
@@ -141,7 +189,7 @@ struct ChatInputBar: View {
 			.padding(.bottom, 5)
 			.accessibilityLabel(L10n.Chat.stop)
 			.accessibilityIdentifier("composer.stop")
-		} else if canSend {
+		} else if canSend && !dictation.listening {
 			Button(action: submit) {
 				Image(systemName: "arrow.up")
 					.font(.system(size: 16, weight: .bold))
@@ -157,66 +205,21 @@ struct ChatInputBar: View {
 		}
 	}
 
-	private var holdGesture: some Gesture {
-		DragGesture(minimumDistance: 0, coordinateSpace: .global)
-			.onChanged { value in
-				let now = Date.timeIntervalSinceReferenceDate
-				if press.phase == .idle {
-					// Count from when the finger landed: the first event can arrive well after that.
-					let landed = min(now, value.time.timeIntervalSinceReferenceDate)
-					_ = press.began(at: landed)
-					haptics.prepare()
-					// Holding still sends no drag events, so a timer checks once the hold is long enough.
-					holdTimer = Task {
-						try? await Task.sleep(for: .seconds(max(0, landed + HoldToTalk.holdDelay - now)))
-						guard !Task.isCancelled else { return }
-						handle(press.moved(dx: 0, dy: 0, at: Date.timeIntervalSinceReferenceDate))
-					}
-					return
-				}
-				handle(press.moved(dx: value.translation.width, dy: value.translation.height, at: now))
-			}
-			.onEnded { _ in
-				holdTimer?.cancel()
-				handle(press.ended(at: Date.timeIntervalSinceReferenceDate))
-			}
-	}
-
-	private func handle(_ action: HoldToTalk.Action) {
-		switch action {
-		case .none:
+	private func toggleDictation() {
+		haptics.play()
+		if dictation.listening {
+			Task { await dictation.stop() }
 			return
-		case .focus:
-			focused = true
-		case .startListening:
-			focused = false
-			cancelArmed = false
-			withAnimation { notice = nil }
-			haptics.play()
-			Task {
-				await dictation.start()
-				switch dictation.failure {
-				case .denied?: withAnimation { notice = L10n.Chat.dictationDenied }
-				case .unavailable?: withAnimation { notice = L10n.Chat.dictationUnavailable }
-				case nil: break
-				}
-			}
-		case let .cancelArmed(armed):
-			withAnimation(.snappy) { cancelArmed = armed }
-			UISelectionFeedbackGenerator().selectionChanged()
-		case .cancelAndFocus:
-			dictation.cancel()
-			cancelArmed = false
-			focused = true
-		case let .finish(insert):
-			Task {
-				if insert {
-					let heard = await dictation.stop()
-					withAnimation(.snappy) { draft.insertDictation(heard) }
-				} else {
-					dictation.cancel()
-				}
-				cancelArmed = false
+		}
+		focused = false
+		typedBefore = draft.text
+		withAnimation { notice = nil }
+		Task {
+			await dictation.start()
+			switch dictation.failure {
+			case .denied?: withAnimation { notice = L10n.Chat.dictationDenied }
+			case .unavailable?: withAnimation { notice = L10n.Chat.dictationUnavailable }
+			case nil: break
 			}
 		}
 	}
@@ -230,45 +233,18 @@ struct ChatInputBar: View {
 	}
 }
 
-/// What the user is saying, shown over the bottom of the screen on a blue glow
-/// that swells with their voice; grey while letting go would cancel.
-private struct DictationGlow: View {
-	var transcript: String
-	var level: Double
-	var cancelArmed: Bool
+/// A halo behind the dictate button that swells with the voice. It reads `level`
+/// itself so the frequent level updates re-evaluate only this view, not the composer.
+private struct DictationHalo: View {
+	var dictation: SpeechDictation
 
 	var body: some View {
-		let tint = cancelArmed ? Color.gray : Color(red: 0.08, green: 0.47, blue: 1)
-		ZStack(alignment: .bottom) {
-			EllipticalGradient(
-				colors: [tint, tint.opacity(0.85), tint.opacity(0.45), tint.opacity(0)],
-				center: .bottom,
-				startRadiusFraction: 0,
-				endRadiusFraction: 0.85 + 0.12 * level
-			)
-			.scaleEffect(x: 1.4, y: 1, anchor: .bottom)
-			.animation(.easeOut(duration: 0.15), value: level)
-			VStack(spacing: 14) {
-				Text(cancelArmed ? L10n.Chat.dictationCancel : L10n.Chat.dictationHint)
-					.font(.subheadline.weight(.medium))
-					.foregroundStyle(.white.opacity(0.85))
-				Text(transcript.isEmpty ? L10n.Chat.dictationListening : transcript)
-					.font(.title3.weight(.semibold))
-					.foregroundStyle(.white)
-					.multilineTextAlignment(.center)
-					.lineLimit(4)
-					.truncationMode(.head)
-					.contentTransition(.opacity)
-					.accessibilityIdentifier("dictation.transcript")
-			}
-			.padding(.horizontal, 28)
-			.padding(.bottom, 120)
-		}
-		.frame(maxWidth: .infinity)
-		.frame(height: 380)
-		.padding(.bottom, -48)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("dictation.glow")
+		Circle()
+			.fill(Theme.selection.opacity(0.25))
+			.frame(width: 34, height: 34)
+			.scaleEffect(1.25 + 0.5 * dictation.level)
+			.animation(.easeOut(duration: 0.12), value: dictation.level)
+			.allowsHitTesting(false)
 	}
 }
 

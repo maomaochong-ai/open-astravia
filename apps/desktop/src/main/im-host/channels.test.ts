@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("electron", () => ({ app: { getSystemLocale: () => "zh-CN", getLocale: () => "zh-CN" } }));
+vi.mock("../config/desktop-config-store.js", () => ({ readConfigSync: () => ({ language: "zh" }) }));
+
+import { initAppLanguage } from "../i18n/index.js";
 import {
 	getImChannelDescriptor,
 	IM_CHANNEL_DESCRIPTORS,
@@ -8,6 +13,9 @@ import {
 } from "./channels.js";
 import { defaultImConfig, type ImConfig } from "./config-store.js";
 import type { ImCredentials } from "./credential-store.js";
+
+// These cases assert the Chinese text; English coverage lives in im-messages-i18n.test.ts.
+beforeAll(() => initAppLanguage());
 
 function configWith(overrides: Partial<ImConfig> = {}): ImConfig {
 	return { ...defaultImConfig(), ...overrides };

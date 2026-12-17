@@ -33,6 +33,13 @@ export interface DialogOpenFileContentsOptions {
 	maxBytes?: number;
 }
 
+export interface DialogOpenFileOptions {
+	title?: string;
+	/** 初始定位的目录或文件；支持 `~`、`%USERPROFILE%` 等家目录写法。 */
+	defaultPath?: string;
+	filters?: Array<{ name: string; extensions: string[] }>;
+}
+
 export interface OpenedFileContents {
 	path: string;
 	name: string;
@@ -45,6 +52,8 @@ export interface DesktopDialogApi {
 	selectFolders(): Promise<string[]>;
 	selectImages(): Promise<SelectedImageFile[]>;
 	selectFiles(defaultPath?: string): Promise<string[]>;
+	/** 原生单选文件对话框，可带标题、初始路径与类型过滤；取消时返回 null。 */
+	selectFile(options?: DialogOpenFileOptions): Promise<string | null>;
 	/**
 	 * 选文件并直接返回内容。给「拿到路径也读不了」的调用方用（插件的 fs 被限制在已授权
 	 * 项目根内），避免为读一个文件把整个目录永久加进授权根。取消时返回空数组。

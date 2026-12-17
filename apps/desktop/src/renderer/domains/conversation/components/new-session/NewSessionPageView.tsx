@@ -15,6 +15,8 @@ import { NewSessionHero } from "./NewSessionHero";
 import { NewSessionContextBlock } from "./NewSessionContextBlock";
 import type { NewSessionContextBlockModel } from "./useNewSessionContextBlock";
 import { NewSessionOptionsRow } from "./NewSessionOptionsRow";
+import { NewSessionWorktreeSelector } from "./worktree/NewSessionWorktreeSelector";
+import type { NewSessionWorktreeModel } from "./worktree/useNewSessionWorktree";
 import { NewSessionProjectSelector } from "./project-selector/NewSessionProjectSelector";
 import type { ProjectOption, ProjectSelection } from "./project-selector/project-selection";
 import { shouldStackProjectSelector } from "./options-row-layout";
@@ -59,6 +61,7 @@ interface NewSessionPageViewProps {
 	teamComposer: { readonly model: TeamChatViewModel | null; readonly actions: TeamChatActions | null };
 	/** 插件上下文区：由选中的目标或输入框里提到的能力唤起。 */
 	contextBlock: NewSessionContextBlockModel;
+	worktree?: NewSessionWorktreeModel;
 	subtitle: string;
 }
 
@@ -86,6 +89,7 @@ export function NewSessionPageView({
 	targetKey,
 	onSelectTarget,
 	contextBlock,
+	worktree,
 	teamComposer,
 	subtitle,
 }: NewSessionPageViewProps): JSX.Element {
@@ -105,13 +109,22 @@ export function NewSessionPageView({
 	// 与装饰件相反——这一枚是功能入口，宁可多测一帧位置也不能有一帧点不到。
 	const optionsSlot = useSlotWidth();
 	const stackProjectSelector = shouldStackProjectSelector(optionsSlot.width);
+	const worktreeSelector = worktree?.projectCwd ? (
+		<NewSessionWorktreeSelector
+			projectCwd={worktree.projectCwd}
+			choice={worktree.choice}
+			onChange={worktree.onChange}
+			disabled={worktree.progressLabel !== null}
+			placement={stackProjectSelector ? "row" : "toolbar"}
+		/>
+	) : undefined;
 	// hero 仍比位移收得更快：吉祥物层级高于输入栏，淡得慢会在面板前面停留一下。
 	const heroTransition = reduceMotion
 		? { duration: 0 }
 		: { duration: PANEL_REVEAL_DURATION * 0.6, ease: PANEL_REVEAL_EASE };
 
 	return (
-		<div className="flex h-full min-w-0 flex-1">
+		<div className="new-session-layout flex h-full min-w-0 flex-1">
 			<NewSessionPageLayoutView
 				isShort={isShort}
 				background={<NewSessionBackground />}
@@ -195,6 +208,7 @@ export function NewSessionPageView({
 								onSend={onSend}
 								onAbort={onAbort}
 								startNewSessionGoal={onStartGoal}
+								toolbarLeading={stackProjectSelector ? undefined : worktreeSelector}
 								cwdOverride={cwd}
 								onExpandedChange={onCommandPanelExpandedChange}
 								sendPending={preparingProject ? { label: preparingLabel } : undefined}
@@ -204,7 +218,7 @@ export function NewSessionPageView({
 						    （`px-2 sm:px-4` + 内层 `max-w-2xl`），保证它的左缘压在卡片左缘上。 */}
 						{stackProjectSelector && (
 							<div className="px-2 sm:px-4">
-								<div className="mx-auto mt-2 flex w-full max-w-2xl items-center">
+								<div className="mx-auto mt-2 flex w-full min-w-0 max-w-2xl items-center gap-2">
 									<NewSessionProjectSelector
 										selection={projectSelection}
 										options={projectOptions}
@@ -213,6 +227,7 @@ export function NewSessionPageView({
 										onSelectProject={onSelectProject}
 										onSelectPendingProject={onSelectPendingProject}
 									/>
+									{worktreeSelector}
 								</div>
 							</div>
 						)}

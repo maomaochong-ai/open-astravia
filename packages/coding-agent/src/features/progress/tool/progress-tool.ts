@@ -37,6 +37,7 @@ export function createProgressTool(): RuntimeToolDefinition<ProgressToolInput> {
 		name: "progress",
 		label: "Progress",
 		description: PROGRESS_TOOL_DESCRIPTION,
+		presentsUi: true,
 		inputSchema: ProgressToolInputSchema,
 		async execute({ input: { label, summary } }) {
 			if (!label && !summary) {

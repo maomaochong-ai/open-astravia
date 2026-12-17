@@ -64,6 +64,7 @@ export interface ProjectDetailPageViewProps {
 	activityPanel: ReactNode;
 	/** Host BatchQueueStatus section body (already wrapped or raw). */
 	batchSection: ReactNode | null;
+	worktreeSection?: ReactNode;
 	content: string;
 	activeDocument: "AGENTS.md" | "CLAUDE.md";
 	mode?: "edit" | "preview";
@@ -109,6 +110,7 @@ export function ProjectDetailPageView({
 	theme = "dark",
 	activityPanel,
 	batchSection,
+	worktreeSection,
 	activeDocument,
 	recentSessions,
 	automations,
@@ -257,6 +259,7 @@ export function ProjectDetailPageView({
 
 					<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
 						{batchSection}
+						{worktreeSection}
 
 						{/* ── Recent Sessions / Automations（有自动化时用 tab 切换）──────── */}
 						{(hasSessions || hasAutomations) && (

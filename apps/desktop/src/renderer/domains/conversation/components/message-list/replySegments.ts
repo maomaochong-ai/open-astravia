@@ -43,6 +43,16 @@ export function collectReplySegments(
 			segments.set(message.id, kept && sameSegment(kept, next) ? kept : next);
 		});
 	}
+	if (segments.size === previous.size) {
+		let unchanged = true;
+		for (const [id, segment] of segments) {
+			if (previous.get(id) !== segment) {
+				unchanged = false;
+				break;
+			}
+		}
+		if (unchanged) return previous as Map<string, ReplySegment>;
+	}
 	return segments;
 }
 

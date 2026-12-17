@@ -20,6 +20,7 @@ const CHANNELS = {
 	OPEN_FORWARD: "astravia:ssh:open-port-forward",
 	CLOSE_FORWARD: "astravia:ssh:close-port-forward",
 	TERMINATE_PROCESS: "astravia:ssh:terminate-process",
+	INSPECT_IDENTITY_FILE: "astravia:ssh:inspect-identity-file",
 } as const;
 
 export function createSshApi(ipc: IpcRenderer): Pick<DesktopApi, "ssh"> {
@@ -41,6 +42,7 @@ export function createSshApi(ipc: IpcRenderer): Pick<DesktopApi, "ssh"> {
 			openPortForward: (request) => ipc.invoke(CHANNELS.OPEN_FORWARD, request),
 			closePortForward: (input) => ipc.invoke(CHANNELS.CLOSE_FORWARD, input),
 			terminateRemoteProcess: (input) => ipc.invoke(CHANNELS.TERMINATE_PROCESS, input),
+			inspectIdentityFile: (path) => ipc.invoke(CHANNELS.INSPECT_IDENTITY_FILE, path),
 			onPortForwardsChanged: (listener) => {
 				const handler = (): void => listener();
 				ipc.on(SSH_CHANNELS.PORT_FORWARDS_CHANGED, handler);

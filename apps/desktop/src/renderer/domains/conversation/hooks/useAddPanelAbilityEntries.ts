@@ -82,6 +82,7 @@ export function projectAbilityEntries(
 		entries.push({
 			category,
 			id: item.id,
+			slug: item.slug,
 			key: addPanelEntryKey(category, item.id),
 			label: item.title || item.slug,
 			description: item.description,

@@ -33,6 +33,7 @@ const compat: Required<OpenAICompletionsCompat> = {
 	openRouterRouting: {},
 	vercelGatewayRouting: {},
 	supportsStrictMode: true,
+	supportsPromptCacheKey: true,
 };
 
 function buildToolResult(toolCallId: string, timestamp: number): ToolResultMessage {

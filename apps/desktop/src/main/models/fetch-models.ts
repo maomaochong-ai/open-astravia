@@ -1,6 +1,7 @@
 import { resolveNodeConfigurationHeaders, resolveNodeConfigurationValue } from "@astravia/runtime-node/host";
 import { net } from "electron";
 import type { FetchedProviderModel } from "../../preload/api-types/models.js";
+import { mainT } from "../i18n/index.js";
 import { enrichFetchedModels } from "./enrich-fetched-models.js";
 import { getDesktopModelSettingsService } from "./model-settings-host.js";
 import { parseProviderModels } from "./parse-provider-models.js";
@@ -22,14 +23,15 @@ export async function fetchProviderModels(
 ): Promise<{ models: FetchedProviderModel[]; error?: string }> {
 	const config = await getDesktopModelSettingsService().getConfig();
 	const provider = config.providers[providerName];
-	if (!provider) return { models: [], error: `provider "${providerName}" 不在本地 models.json` };
-	if (!provider.baseUrl) return { models: [], error: `provider "${providerName}" 缺 baseUrl` };
+	if (!provider) return { models: [], error: mainT("modelProvider.notInModelsJson", { provider: providerName }) };
+	if (!provider.baseUrl)
+		return { models: [], error: mainT("modelProvider.missingBaseUrl", { provider: providerName }) };
 
 	let url: string;
 	try {
 		url = `${new URL(provider.baseUrl).toString().replace(/\/$/, "")}/models`;
 	} catch {
-		return { models: [], error: `baseUrl 解析失败：${provider.baseUrl}` };
+		return { models: [], error: mainT("modelProvider.invalidBaseUrl", { baseUrl: provider.baseUrl }) };
 	}
 
 	const headers: Record<string, string> = { ...resolveNodeConfigurationHeaders(provider.headers) };
@@ -42,14 +44,18 @@ export async function fetchProviderModels(
 	const timer = setTimeout(() => controller.abort(), 15_000);
 	try {
 		const res = await net.fetch(url, { method: "GET", headers, signal: controller.signal });
-		if (!res.ok) return { models: [], error: `接口返回 ${res.status} ${res.statusText}` };
+		if (!res.ok)
+			return {
+				models: [],
+				error: mainT("modelProvider.httpError", { status: res.status, statusText: res.statusText }),
+			};
 		const parsed = parseProviderModels(await res.json());
-		if (parsed.length === 0) return { models: [], error: "接口未返回可识别的模型列表" };
+		if (parsed.length === 0) return { models: [], error: mainT("modelProvider.noModels") };
 		// 网关没报的上下文/思考档位等参数用 models.dev 目录补上。
 		return { models: enrichFetchedModels(await getCachedModelsDevCatalog(), parsed) };
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
-		return { models: [], error: `拉取失败：${msg}` };
+		return { models: [], error: mainT("modelProvider.fetchFailed", { detail: msg }) };
 	} finally {
 		clearTimeout(timer);
 	}

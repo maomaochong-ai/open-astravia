@@ -4,6 +4,7 @@ import { PluginActivationCleanupController } from "./plugin-activation-cleanup";
 import { clearAgentToolLabelsForPlugin } from "./plugin-agent-context";
 import { createPluginContext } from "./plugin-context";
 import { createPluginSecretsApi } from "./plugin-host-apis";
+import { registerLivePluginContext } from "./plugin-live-contexts";
 import { type LoadedPlugin, PluginLocalContributions } from "./plugin-local-contributions";
 import { loadPluginDefinition } from "./plugin-module-loader";
 import { pluginRendererCapabilityHost } from "./plugin-renderer-capability-host";
@@ -84,7 +85,9 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 			stage: "active",
 			count: pendingRuntimeRegistrations.length,
 		});
+		const releaseLiveContext = registerLivePluginContext(plugin.id, activationId, context);
 		return contributions.toLoadedPlugin(plugin, async () => {
+			releaseLiveContext();
 			logPluginRuntimeInfo("deactivation started", {
 				...logFields,
 				capabilitySessionId: capabilitySessionDiagnosticId,

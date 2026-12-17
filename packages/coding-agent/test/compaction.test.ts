@@ -190,15 +190,15 @@ describe("Token calculation / usage anchor", () => {
 	it("does not count the fixed prefix twice when usage already includes it", () => {
 		const messages: AgentMessage[] = [
 			createUserMessage("x".repeat(40 * 1024)), // 逐字 10240
-			createAssistantMessage("回复", createMockUsage(20_000, 0)),
+			createAssistantMessage("回复", createMockUsage(20_000, 1)),
 			createUserMessage("y".repeat(4 * 1024)), // trailing 1024
 		];
 
 		const estimate = estimateContextTokens(messages);
 
-		expect(estimate.usageTokens).toBe(20_000);
+		expect(estimate.usageTokens).toBe(20_001);
 		// usage 总量就是 provider 看到的完整输入，逐字口径只在没有锚点时兜底。
-		expect(estimate.tokens).toBe(21_024);
+		expect(estimate.tokens).toBe(21_025);
 	});
 
 	it("keeps a long session below the threshold when usage is below it", () => {
@@ -220,21 +220,21 @@ describe("Token calculation / usage anchor", () => {
 	it("matches the pre-anchor total when the literal estimate already agrees", () => {
 		const messages: AgentMessage[] = [
 			createUserMessage("x".repeat(40 * 1024)), // 10240
-			createAssistantMessage("回复", createMockUsage(10_240, 0)),
+			createAssistantMessage("回复", createMockUsage(10_240, 1)),
 			createUserMessage("y".repeat(4 * 1024)), // trailing 1024
 		];
 
-		expect(estimateContextTokens(messages).tokens).toBe(11_264);
+		expect(estimateContextTokens(messages).tokens).toBe(11_265);
 	});
 
 	it("trusts usage below the literal estimate instead of inflating it", () => {
 		const messages: AgentMessage[] = [
 			createUserMessage("x".repeat(40 * 1024)), // 10240
-			createAssistantMessage("回复", createMockUsage(1_000, 0)),
+			createAssistantMessage("回复", createMockUsage(1_000, 1)),
 			createUserMessage("y".repeat(4 * 1024)), // trailing 1024
 		];
 
-		expect(estimateContextTokens(messages).tokens).toBe(2_024);
+		expect(estimateContextTokens(messages).tokens).toBe(2_025);
 	});
 
 	it("estimates the whole context literally when there is no usage anchor", () => {

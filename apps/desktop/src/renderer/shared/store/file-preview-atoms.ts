@@ -215,6 +215,20 @@ function filePreviewTabRevealKey(workspaceId: string, path: string): string {
 /** 每次「在标签页打开」递增；已挂载的预览标签据此重新在树里定位（复用已有标签时也必须生效）。 */
 export const filePreviewTabRevealNonceAtom = atom<Map<string, number>>(new Map());
 
+export interface FilePreviewPathMove {
+	readonly from: string;
+	readonly to: string;
+	readonly id: number;
+}
+
+let filePreviewPathMoveSequence = 0;
+
+/**
+ * 最近一次重命名/移动。文件预览标签里本地切换到的文件不在标签路径上时，
+ * 也要据此把右侧预览指向搬到新路径。
+ */
+export const filePreviewPathMoveAtom = atom<FilePreviewPathMove | null>(null);
+
 export function filePreviewTabRevealNonce(map: ReadonlyMap<string, number>, workspaceId: string, path: string): number {
 	return map.get(filePreviewTabRevealKey(workspaceId, path)) ?? 0;
 }
@@ -272,6 +286,7 @@ export const remapFilePreviewTabsPathAtom = atom(
 	null,
 	(get, set, move: { readonly from: string; readonly to: string }) => {
 		const previous = get(filePreviewTabsByWorkspaceAtom);
+		set(filePreviewPathMoveAtom, { ...move, id: ++filePreviewPathMoveSequence });
 		let changed = false;
 		const nextMap = new Map<string, readonly FilePreviewTab[]>();
 		for (const [workspaceId, tabs] of previous) {

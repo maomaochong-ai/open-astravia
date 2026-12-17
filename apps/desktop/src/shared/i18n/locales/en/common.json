@@ -336,7 +336,8 @@
 			"quickpanelBehavior": "After send",
 			"expectedVersion": "Expected version",
 			"expectedSha256": "Expected digest",
-			"permissions": "Permissions"
+			"permissions": "Permissions",
+			"configLocation": "Config location"
 		},
 		"shortcuts": {
 			"ops": {
@@ -468,7 +469,9 @@
 			},
 			"headersConfigured": "Custom headers included (secrets masked)",
 			"envPlaceholder": "One KEY=VALUE per line; fill secrets here yourself",
-			"headersPlaceholder": "One HeaderName=value per line; fill secrets here yourself"
+			"headersPlaceholder": "One HeaderName=value per line; fill secrets here yourself",
+			"locationGlobal": "Global (all projects)",
+			"locationProject": "This project only: {{path}}"
 		},
 		"skills": {
 			"ops": {
@@ -758,23 +761,34 @@
 					"reload": "Reload",
 					"uninstall": "Uninstall",
 					"enable": "Turn on",
-					"disable": "Turn off"
+					"disable": "Turn off",
+					"devWatch": "Hot reload",
+					"devWatchStop": "Stop hot reload"
 				},
 				"titles": {
 					"reload": "Reload plugin",
 					"uninstall": "Uninstall plugin",
 					"enable": "Turn on plugin",
-					"disable": "Turn off plugin"
+					"disable": "Turn off plugin",
+					"url": "Install a plugin from a URL",
+					"archive": "Install a local plugin package",
+					"npm": "Install a plugin from npm",
+					"devWatch": "Turn on plugin hot reload",
+					"devWatchStop": "Stop plugin hot reload"
 				},
 				"summaries": {
 					"reload": "Load the plugin again so it picks up its latest files.",
 					"uninstall": "The plugin is removed from the app, along with the screens and abilities it provides.",
 					"enable": "Turning it on makes the screens and abilities it provides available again.",
-					"disable": "Turning it off stops the plugin; it stays installed and can be turned back on."
+					"disable": "Turning it off stops the plugin; it stays installed and can be turned back on.",
+					"devWatch": "The plugin loads from its project folder and picks up source changes on its own; stopping hot reload switches it back to the installed copy.",
+					"devWatchStop": "Stop watching the project folder; the plugin loads from its installed copy again."
 				},
 				"confirms": {
 					"enable": "Turn on plugin",
-					"disable": "Turn off plugin"
+					"disable": "Turn off plugin",
+					"devWatch": "Turn on hot reload",
+					"devWatchStop": "Stop hot reload"
 				},
 				"states": {
 					"enabled": "On",
@@ -790,8 +804,17 @@
 					"state": "Current state",
 					"source": "Source",
 					"author": "Author",
-					"willBecome": "Change to"
-				}
+					"willBecome": "Change to",
+					"protocol": "Protocol",
+					"projectDir": "Project folder",
+					"requested": "Requested version",
+					"afterInstall": "After install",
+					"permissions": "Permissions granted",
+					"digest": "SHA-256"
+				},
+				"enable": "Enable right away",
+				"keepDisabled": "Keep disabled",
+				"edit": "Edit"
 			}
 		},
 		"im": {
@@ -908,7 +931,9 @@
 				"npx-package": "Tool installed by npx",
 				"python-venv": "Python virtual environment",
 				"build-output": "Build output",
-				"turn-snapshot": "Turn review snapshots"
+				"turn-snapshot": "Turn review snapshots",
+				"worktree": "Worktree",
+				"worktree-leftover": "Leftover worktree folder"
 			},
 			"restore": {
 				"command": "To restore: {{command}}",
@@ -1205,7 +1230,20 @@
 			"multiplier": "Multiplier",
 			"default": "Default model",
 			"yes": "Supported",
-			"no": "Not supported"
+			"no": "Not supported",
+			"source": "Source",
+			"contextWindow": "Context window",
+			"maxOutput": "Max output",
+			"inputModes": "Input",
+			"reasoning": "Reasoning",
+			"reasoningSupported": "Supported",
+			"modality": {
+				"text": "Text",
+				"image": "Image",
+				"audio": "Audio",
+				"video": "Video",
+				"pdf": "PDF"
+			}
 		},
 		"fewerProviders": "Collapse",
 		"refresh": "Refresh",
@@ -1232,6 +1270,13 @@
 			"max": "Max",
 			"none": "None",
 			"off": "Off"
+		},
+		"moreProviders": "{{count}} more providers",
+		"favorites": {
+			"tab": "Favorite models",
+			"empty": "No favorite models yet",
+			"add": "Add to favorites",
+			"remove": "Remove from favorites"
 		}
 	},
 	"setupWizard": {

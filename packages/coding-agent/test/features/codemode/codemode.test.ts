@@ -514,6 +514,45 @@ return JSON.stringify([miss, differ, quiet]);`,
 		expect((result.details as CodemodeToolDetails).calls[0]?.status).toBe("error");
 	});
 
+	it("excludes tools that present UI from the script callable set", async () => {
+		const { frame } = await compose(
+			{ readCodemodeLevel: () => "auto" },
+			{
+				lookup: async () => ({ content: [{ type: "text", text: "ok" }] }),
+			},
+		);
+		const askTool = {
+			name: "ask",
+			label: "Ask",
+			description: "Ask the user",
+			presentsUi: true,
+			inputSchema: { type: "object", properties: {} },
+			async execute() {
+				return { content: [{ type: "text" as const, text: "asked" }] };
+			},
+		};
+		const tools = new Map([...frame.tools, ["ask", askTool]]);
+		const composer = new CodingAgentModelCallFrameComposer({
+			resolveSystemPromptOptions: () => ({ customPrompt: "test", cwd: "/workspace" }),
+			readAvailableTools: () => tools,
+			readCodemodeLevel: () => "auto",
+		});
+		const composed = await composer.compose({
+			sessionId: "session-1",
+			turnId: "turn-1",
+			signal: new AbortController().signal,
+			messages: [],
+			frame: { instructions: [], tools },
+		});
+
+		expect(composed.tools.get(CODEMODE_TOOL_NAME)?.description).not.toContain("tools.ask");
+		const result = await runScript(composed.tools, `return typeof tools.ask;`);
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("tools.ask does not exist");
+		// The tool itself stays callable directly by the model.
+		expect(composed.tools.get("ask")).toMatchObject({ name: "ask", presentsUi: true });
+	});
+
 	it("answers api() lookups from the callable tools", async () => {
 		const { frame } = await compose({ readCodemodeLevel: () => "auto" });
 

@@ -165,6 +165,27 @@ describe("Agent Team IPC contract", () => {
 		).rejects.toBe(failure);
 	});
 
+	it("rethrows a runtime SessionError object as a readable Error", async () => {
+		const deps = dependencies();
+		vi.mocked(deps.sessions.send).mockRejectedValueOnce({
+			code: "SESSION_NOT_FOUND",
+			message: "Session not found: 423cdad8",
+			retryable: false,
+			origin: "runtime",
+		});
+		registerAgentTeamsIpc(deps);
+		const sendMessage = ipc.handlers.get("astravia:agent-teams:send-message");
+		if (!sendMessage) throw new Error("send-message handler was not registered");
+
+		await expect(
+			sendMessage({}, "session", {
+				requestId: "missing-session",
+				text: "Continue the Team conversation",
+				targetMemberIds: [],
+			}),
+		).rejects.toThrow("Session not found: 423cdad8");
+	});
+
 	it("passes an ordinary Conversation bookmark when reopening a Team session", async () => {
 		const deps = dependencies();
 		registerAgentTeamsIpc(deps);

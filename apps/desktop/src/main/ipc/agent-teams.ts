@@ -72,6 +72,15 @@ function requiredString(value: unknown, field: string): string {
 	return value;
 }
 
+function errorMessage(error: unknown): string {
+	if (error instanceof Error) return error.message;
+	if (typeof error === "object" && error !== null && "message" in error) {
+		const message = (error as { message?: unknown }).message;
+		if (typeof message === "string" && message.length > 0) return message;
+	}
+	return String(error);
+}
+
 function teamSessionReference(value: unknown): { readonly id: string; readonly coordinationSessionPath?: string } {
 	if (typeof value === "string") return { id: requiredString(value, "sessionId") };
 	if (
@@ -380,13 +389,14 @@ export function registerAgentTeamsIpc(
 			});
 			return projected;
 		} catch (error) {
+			const message = errorMessage(error);
 			log.error("team send-message failed", {
 				teamSessionId: sessionId,
 				requestId: parsed.requestId,
 				elapsedMs: Date.now() - startedAt,
-				error: error instanceof Error ? error.message : String(error),
+				error: message,
 			});
-			throw error;
+			throw error instanceof Error ? error : new Error(message, { cause: error });
 		}
 	});
 	ipcMain.handle(CHANNELS.ABORT, (_event, id: unknown) => sessions.abort(requiredString(id, "sessionId")));

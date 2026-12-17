@@ -4,7 +4,7 @@ import type { RuntimeMessageEnvelope } from "@astravia/runtime-core";
 import type { ModelCallContextTransformationInput } from "@astravia/runtime-core/kernel";
 import { convertToLlm, createCustomMessage } from "../../model-context/index.js";
 import type { CodingAgentContextRuntimeOptions, CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
-import { estimateContextTokens, microcompact, reduceContextByPressure, resolveContextPressure } from "../index.js";
+import { estimateContextTokens, reduceContextByPressure, resolveContextPressure } from "../index.js";
 import { isContextManagedExternally } from "./external-context-management.js";
 import { projectPinnedMessageEnvelopes } from "./pinned-conversation-projection.js";
 import { applyPinnedModelContext } from "./pinned-model-context-projection.js";
@@ -46,13 +46,7 @@ export async function projectModelCallContext(
 	const invisibleIdentities = readInvisibleIdentityCounts(envelopes);
 	const extensionMessages = transformAgentContext ? await transformAgentContext(agentMessages, signal) : agentMessages;
 	signal.throwIfAborted();
-	const projectedMessages = microcompact([...extensionMessages], {
-		keepRecent: 8,
-		maxAgeMs: 30 * 1000,
-		pruneToolResults: false,
-		now: options.timeBoundary,
-	});
-	const visibleMessages = projectedMessages.filter((message) => !consumeIdentity(invisibleIdentities, message));
+	const visibleMessages = extensionMessages.filter((message) => !consumeIdentity(invisibleIdentities, message));
 	// The floor is measured on the pristine messages, before the reduction that it gates: reading the
 	// reduction's own output back would let a shrunken request reopen a band this epoch already
 	// committed to, and that in-place revert rewrites an emitted prefix on the next model call.

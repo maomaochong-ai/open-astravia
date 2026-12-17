@@ -39,12 +39,13 @@ export function useSchedulerUpdateApprovalModel(): SchedulerUpdateApprovalModel 
 	const initialData = useMemo<SchedulerEditableData | null>(() => {
 		if (!task || !input) return null;
 		// agentProfileId 不在 action 的数据结构里：这里始终沿用任务原有的设置。
-		const { model, notification, agentProfileId: _agentProfileId, ...rest } = input.data;
+		const { model, precheck, notification, agentProfileId: _agentProfileId, ...rest } = input.data;
 		return automationDraftFrom(
 			{
 				...task,
 				...rest,
 				model: model === null ? undefined : (model ?? task.model),
+				precheck: precheck === null ? undefined : (precheck ?? task.precheck),
 				notification: notification === null ? undefined : (notification ?? task.notification),
 			},
 			defaults,

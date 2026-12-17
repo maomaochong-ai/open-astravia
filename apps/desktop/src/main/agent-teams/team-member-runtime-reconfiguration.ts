@@ -47,7 +47,13 @@ export async function reconfigureTeamMemberRuntime(input: {
 		return input.session;
 	}
 
-	const config = await input.resolveConfig(current.sessionPath);
+	const resolvedConfig = await input.resolveConfig(current.sessionPath);
+	// 停止后旧运行时会话已不存在，不能把它的 sessionId 继续交给 createSession 去 resume；
+	// 让运行时按稳定的 sessionPath 重新建立绑定。
+	const config =
+		resolvedConfig.sessionId === current.sessionId
+			? (Object.fromEntries(Object.entries(resolvedConfig).filter(([key]) => key !== "sessionId")) as SessionConfig)
+			: resolvedConfig;
 	let createdSessionId: string | undefined;
 	try {
 		if (activePath) await input.runtime.disposeSession(current.sessionId);
@@ -92,10 +98,20 @@ export async function reconfigureTeamMemberRuntime(input: {
 			agentProfileRevision: input.agentProfileRevision,
 			error: errorMessage(error),
 		});
-		throw error;
+		throw toError(error);
 	}
 }
 
 function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
+	if (error instanceof Error) return error.message;
+	if (typeof error === "object" && error !== null && "message" in error) {
+		const message = (error as { message?: unknown }).message;
+		if (typeof message === "string" && message.length > 0) return message;
+	}
+	return String(error);
+}
+
+function toError(error: unknown): Error {
+	if (error instanceof Error) return error;
+	return new Error(errorMessage(error), { cause: error });
 }

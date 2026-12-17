@@ -8,6 +8,7 @@ import type {
 import { CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE } from "@astravia/coding-agent/composition";
 import * as knowledge from "@astravia/runtime-knowledge";
 import { createAsyncExecutionGate } from "@astravia/runtime-tools";
+import { mainT } from "../i18n/index.js";
 
 const KB_MAX_FILES_PER_BATCH = 20;
 const KB_MAX_BYTES_PER_BATCH = 8 * 1024 * 1024;
@@ -167,7 +168,7 @@ export class KnowledgeRoundController {
 
 	async runMaintenance<T>(fn: (root: string) => Promise<T>): Promise<T> {
 		await this.abort();
-		if (this.running) throw new Error("知识库正在整理中，请稍后再试");
+		if (this.running) throw new Error(mainT("knowledgeBase.busy"));
 		this.running = true;
 		try {
 			const root = this.options.getKnowledgeRoot();

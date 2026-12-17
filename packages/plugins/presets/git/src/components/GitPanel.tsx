@@ -1,4 +1,4 @@
-import { useActivityTab, useTranslation } from "@astravia-org/plugin-sdk";
+import { useActiveConversation, useActivityTab, useTranslation } from "@astravia-org/plugin-sdk";
 import { SegmentedControl } from "@astravia-org/theme-ui/plugin-ui";
 import { Button } from "@astravia-org/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import { countChanges, parseStatus } from "../git/parseStatus";
 import { initRepo, resolveRepoRoot, statusPorcelain } from "../git/run";
 import { getGitCommand, invalidateGitTabProbe, onRefreshSignal } from "../git/runtime";
 import { isGitAvailable } from "../git/tab-visibility";
-import { onReviewRequest, takeReviewRequest } from "../git/turnReview";
+import { onReviewRequest, takeReviewRequest, turnFileGroups } from "../git/turnReview";
 import type { StatusGroups } from "../git/types";
 import { DiffStat } from "./DiffStat";
 import { GitChanges } from "./GitChanges";
@@ -35,23 +35,29 @@ export function GitPanel(): JSX.Element {
 	const [graphReloadToken, setGraphReloadToken] = useState(0);
 	const [reviewFocus, setReviewFocus] = useState<string | null>(null);
 	const loadIdRef = useRef(0);
-	const review = useTurnReview(cwd);
+	// 面板跟着活动面板的工作空间走，本轮审阅还要看是哪个会话：同一目录的会话各有一份。
+	const conversation = useActiveConversation();
+	const review = useTurnReview({ id: conversation.id, cwd, sessionPath: conversation.sessionPath });
+	const reviewKey = review?.key;
 
 	// 会话里的 turn 卡点「审阅」或某个文件：切到本轮视图并定位到那个文件。
 	// 面板可能是被这次点击才打开的，挂载时先领一次停放的请求。
 	useEffect(() => {
 		const claim = (): void => {
-			const request = takeReviewRequest(cwd);
+			const request = takeReviewRequest(reviewKey);
 			if (!request) return;
 			setView("review");
 			if (request.path) setReviewFocus(request.path);
 		};
 		claim();
 		return onReviewRequest(claim);
-	}, [cwd]);
+	}, [reviewKey]);
 
 	// 本轮视图跟着审阅走：新一轮开始（或没有改动）时它消失，回到变更视图。
 	const activeView: ViewTab = view === "review" && !review ? "changes" : view;
+	// 不是 Git 仓库的目录（SVN 检出、普通文件夹）也有本轮审阅，快照存在影子仓库里；
+	// 那里没有变更列表和提交图可看，面板只剩「本轮」一个视图。
+	const shadowReview = review?.repo.kind === "shadow" && (state.kind === "not-repo" || state.kind === "no-git") ? review : null;
 
 	const load = useCallback(async (): Promise<void> => {
 		const id = ++loadIdRef.current;
@@ -115,7 +121,7 @@ export function GitPanel(): JSX.Element {
 	// 「本轮」只在上一轮确实改了文件时出现，排在最前：它是刚发生的事。
 	const viewItems = useMemo(
 		() => [
-			...(review ? [{ key: "review" as ViewTab, label: t("view.tabReview"), count: review.files.length }] : []),
+			...(review ? [{ key: "review" as ViewTab, label: t("view.tabReview"), count: turnFileGroups(review).listed.length }] : []),
 			{ key: "changes" as ViewTab, label: t("view.tabChanges"), count: count ?? undefined },
 			{ key: "graph" as ViewTab, label: t("view.tabGraph") },
 		],
@@ -133,6 +139,8 @@ export function GitPanel(): JSX.Element {
 			<div className="flex h-9 shrink-0 items-center justify-between px-2">
 				{state.kind === "ready" ? (
 					<SegmentedControl items={viewItems} value={activeView} onChange={setView} className="h-7" />
+				) : shadowReview ? (
+					<div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">{t("view.tabReview")}</div>
 				) : (
 					<div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
 						<GitIcon className="h-3.5 w-3.5 text-muted-foreground" />
@@ -151,15 +159,14 @@ export function GitPanel(): JSX.Element {
 			{state.kind === "loading" && <div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.loading")}</div>}
 			{state.kind === "no-cwd" && <div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.noCwd")}</div>}
 			{state.kind === "error" && <div className="px-3 py-4 text-[12px] text-rose-500">{state.message}</div>}
-			{state.kind === "not-repo" &&
-				// 不是仓库也仍然可以审阅本轮改动（文件快照来源）。有审阅就先给审阅，
-				// 否则只给「初始化仓库」——两者不能互相顶掉，否则要么看不到改动，要么没有入口建仓库。
-				(review ? (
-					<TurnReviewView review={review} focusPath={reviewFocus} onFocusPath={setReviewFocus} />
-				) : (
-					<InitRepoCta onInit={handleInit} />
-				))}
-			{state.kind === "no-git" && <NoGitCta onRecheck={load} />}
+			{shadowReview ? (
+				<TurnReviewView review={shadowReview} focusPath={reviewFocus} onFocusPath={setReviewFocus} />
+			) : (
+				<>
+					{state.kind === "not-repo" && <InitRepoCta onInit={handleInit} />}
+					{state.kind === "no-git" && <NoGitCta onRecheck={load} />}
+				</>
+			)}
 			{state.kind === "ready" &&
 				(activeView === "graph" ? (
 					<GraphView root={state.root} reloadToken={graphReloadToken} />

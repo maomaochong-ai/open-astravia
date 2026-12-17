@@ -78,6 +78,8 @@ export interface AddPanelEntry {
 	readonly category: AddPanelCategory;
 	/** 分类内唯一且跨刷新稳定：技能取 `type:name`，连接器取 mcp key，其余取各自的 id。 */
 	readonly id: string;
+	/** 条目对应的原始 slug（例如技能名）；能力 id 可能带额外后缀，不能从 id 末段反推。 */
+	readonly slug?: string;
 	/** 全局唯一键 `${category}:${id}`，收藏与高亮都按它记。 */
 	readonly key: string;
 	readonly label: string;

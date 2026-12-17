@@ -312,6 +312,7 @@ export function useFilesPanelModel(
 				await renameEntry(oldPath, newName);
 				// 预览里正指着它（或它的子层）时，路径要跟着搬到新位置，否则预览会去读已经不存在的旧路径。
 				const renamedPath = pathJoin(pathDirname(oldPath), newName);
+				selection.remapPath(oldPath, renamedPath);
 				remapInlinePreviewPath({ from: oldPath, to: renamedPath });
 				remapFilePreviewTabsPath({ from: oldPath, to: renamedPath });
 			} catch (error) {
@@ -323,7 +324,7 @@ export function useFilesPanelModel(
 				await refreshDir(pathDirname(oldPath)).catch(() => {});
 			}
 		},
-		[refreshDir, remapFilePreviewTabsPath, remapInlinePreviewPath, renameEntry, t],
+		[refreshDir, remapFilePreviewTabsPath, remapInlinePreviewPath, renameEntry, selection, t],
 	);
 
 	const handleCreateSubmit = useCallback(
@@ -547,6 +548,7 @@ export function useFilesPanelModel(
 						await moveEntry(srcPath, destDir);
 						// 搬完后预览里的路径同样要跟过去，否则刚才拿着的文件场景当场变成读不到。
 						const movedPath = pathJoin(destDir, pathBasename(srcPath));
+						selection.remapPath(srcPath, movedPath);
 						remapInlinePreviewPath({ from: srcPath, to: movedPath });
 						remapFilePreviewTabsPath({ from: srcPath, to: movedPath });
 					} catch (err: unknown) {
@@ -556,7 +558,7 @@ export function useFilesPanelModel(
 				}
 			})();
 		},
-		[moveEntry, remapFilePreviewTabsPath, remapInlinePreviewPath, t],
+		[moveEntry, remapFilePreviewTabsPath, remapInlinePreviewPath, selection, t],
 	);
 
 	const onExternalDrop = useCallback(

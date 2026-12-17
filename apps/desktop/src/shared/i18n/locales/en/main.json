@@ -66,10 +66,18 @@
 		"remoteScreenPermissionBoth": "{{device}} opened the remote desktop, but Astravia does not have Screen Recording or Accessibility permission yet. Click to grant them, then restart Astravia."
 	},
 	"remote": {
-		"conversationProject": "Conversations"
+		"conversationProject": "Conversations",
+		"lanPortUnavailable": "Could not listen on the LAN port: {{detail}}"
 	},
 	"pet": {
-		"openDevTools": "Open Pet DevTools"
+		"openDevTools": "Open Pet DevTools",
+		"menuActions": "Actions",
+		"menuRandomAction": "Random action",
+		"menuAutoSwitch": "Switch automatically",
+		"menuHide": "Hide pet",
+		"menuAlwaysOnTop": "Keep on top",
+		"menuCancelAlwaysOnTop": "Stop keeping on top",
+		"menuClose": "Close pet"
 	},
 	"pluginPackage": {
 		"confirmTitle": "Install Astravia Plugin",
@@ -125,5 +133,82 @@
 	},
 	"runtime": {
 		"noAvailableModel": "No model is available. Add a model in Settings, then try again."
+	},
+	"dialog": {
+		"selectFiles": "Select files",
+		"selectFile": "Select file"
+	},
+	"imBridge": {
+		"testConnectionPassed": "Field format check passed. The bridge process will verify the real connection after you save.",
+		"validation": {
+			"appIdRequired": "App ID is required",
+			"appSecretRequired": "App Secret is required",
+			"appIdFormat": "App ID format is invalid (it should start with cli_)",
+			"botTokenRequired": "Bot Token is required",
+			"telegramTokenFormat": "Bot Token format is invalid (expected <number>:<secret>)",
+			"slackBotTokenFormat": "Bot Token format is invalid (it should start with xoxb-)",
+			"appTokenRequired": "App Token is required",
+			"slackAppTokenFormat": "App Token format is invalid (it should start with xapp-)",
+			"signalEndpointFormat": "signal-cli service address is invalid (it should start with http:// or https://)",
+			"signalAccountRequired": "Account is required when a service address is set",
+			"signalAccountFormat": "Account format is invalid (expected E.164, for example +8613800000000)"
+		},
+		"switchFailedWechat": "Failed to switch to WeChat",
+		"switchFailedWhatsapp": "Failed to switch to WhatsApp",
+		"switchFailedFeishu": "Failed to switch to Feishu",
+		"switchFailedSignal": "Failed to switch to Signal",
+		"signalCliMissing": "signal-cli was not found. Install it first: {{hint}}",
+		"chooseModelFirst": "Please select a model for IM bridge in \"Chat Model\" first",
+		"modelProbeFailed": "Model connectivity check failed: {{detail}}",
+		"unknownError": "Unknown error",
+		"legacyCredentialsMissing": "App ID / App Secret not found in the old config"
+	},
+	"modelProvider": {
+		"notInModelsJson": "provider \"{{provider}}\" is not in the local models.json",
+		"missingBaseUrl": "provider \"{{provider}}\" has no baseUrl",
+		"invalidProviderBaseUrl": "Could not parse the baseUrl of provider \"{{provider}}\": {{baseUrl}}",
+		"invalidBaseUrl": "Could not parse baseUrl: {{baseUrl}}",
+		"reachable": "provider is reachable (local)",
+		"reachableRemote": "provider is reachable (remote)",
+		"unreachable": "provider is unreachable: {{detail}}",
+		"redactedTarget": "target address",
+		"httpError": "The API returned {{status}} {{statusText}}",
+		"noModels": "The API did not return a recognizable model list",
+		"fetchFailed": "Fetch failed: {{detail}}",
+		"notFoundLocallyOrRemotely": "provider \"{{provider}}\" is neither in local models.json nor in the remote provider list ({{detail}})",
+		"notFoundLocallyOrRemotelyUnknown": "provider \"{{provider}}\" is neither in local models.json nor in the remote provider list"
+	},
+	"skillImport": {
+		"emptyArchive": "The archive is empty or not a valid archive",
+		"unsupportedFormat": "Only .zip and .tar.gz / .tgz archives are supported",
+		"skillMdNotFound": "SKILL.md was not found in the archive",
+		"missingName": "The SKILL.md frontmatter is missing the name field",
+		"missingDescription": "The SKILL.md frontmatter is missing the description field",
+		"invalidName": "name can only contain lowercase letters, numbers and hyphens (1–64 characters)",
+		"alreadyExists": "A skill named {{name}} already exists"
+	},
+	"projectTransfer": {
+		"exportTitle": "Export project",
+		"importTitle": "Import project",
+		"invalidPath": "The project path is not valid",
+		"projectDirMissing": "The project folder does not exist: {{path}}",
+		"exportUnsupportedType": "Only regular projects and batch projects can be exported",
+		"unsupportedProject": "This project is not supported",
+		"unsafeEntry": "Found an unsafe path entry: {{entry}}",
+		"incompatibleVersion": "Unsupported export version: {{version}}",
+		"unsupportedProjectType": "Unsupported project type: {{type}}",
+		"extractFailed": "Extraction failed: {{message}}"
+	},
+	"gitClone": {
+		"exitCode": "git exited with code {{code}}"
+	},
+	"knowledgeBase": {
+		"invalidName": "Invalid name: {{name}}",
+		"invalidPath": "Invalid path: {{path}}",
+		"entryExists": "An item with this name already exists: {{name}}",
+		"baseExists": "A knowledge base with this name already exists: {{name}}",
+		"defaultNotDeletable": "The default knowledge base cannot be deleted",
+		"defaultNotRenamable": "The default knowledge base cannot be renamed",
+		"busy": "The knowledge base is being organized. Try again in a moment"
 	}
 }

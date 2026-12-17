@@ -15,7 +15,13 @@ import { TOOLBAR_SCROLL_CLASS, handleHorizontalWheel } from "@shared/lib/horizon
 import { useModelMenuFooter } from "./model-menu-footer-context";
 import type { InputBarModel } from "./types";
 
-export function InputBarLeadingActions({ model }: { readonly model: InputBarModel }): JSX.Element {
+export function InputBarLeadingActions({
+	model,
+	leading,
+}: {
+	readonly model: InputBarModel;
+	readonly leading?: ReactNode;
+}): JSX.Element {
 	const commands = model.commands;
 	const slashOpen = commands?.slashOpen ?? false;
 	const menuFooter = useModelMenuFooter();
@@ -32,6 +38,11 @@ export function InputBarLeadingActions({ model }: { readonly model: InputBarMode
 					title={model.labels.toolbar.add}
 					onSelect={commands.onOpen}
 				/>
+			) : null}
+			{leading && !slashOpen ? (
+				<div className="flex shrink items-center gap-0.5 empty:hidden" data-input-bar-leading-slot="true">
+					{leading}
+				</div>
 			) : null}
 			{model.routing ? (
 				<InputBarMention model={model.routing} disabled={!model.hasSession} visible={!slashOpen} />
@@ -107,9 +118,11 @@ export function InputBarTrailingActions({ model }: { readonly model: InputBarMod
 export function InputBarToolbar({
 	model,
 	children,
+	leading,
 }: {
 	readonly model: InputBarModel;
 	readonly children: ReactNode;
+	readonly leading?: ReactNode;
 }): JSX.Element {
 	return (
 		<>
@@ -118,7 +131,7 @@ export function InputBarToolbar({
 			 * 溢出时拦截、不溢出时让页面照常滚。scrollbar 隐藏但容器仍可聚焦滚动。
 			 */}
 			<MessageInput.ToolbarLeading className={TOOLBAR_SCROLL_CLASS} onWheel={handleHorizontalWheel}>
-				<InputBarLeadingActions model={model} />
+				<InputBarLeadingActions model={model} leading={leading} />
 			</MessageInput.ToolbarLeading>
 			<MessageInput.ToolbarTrailing>
 				{/*

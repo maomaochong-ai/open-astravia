@@ -10,6 +10,7 @@ import type { Dirent } from "node:fs";
 import { access, cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, relative } from "node:path";
 import * as knowledge from "@astravia/runtime-knowledge";
+import { mainT } from "../i18n/index.js";
 import { getKnowledgeRoot } from "./knowledge-layout.js";
 import { privilegedWrite } from "./raws-lock.js";
 
@@ -57,7 +58,7 @@ function rawsRoot(): string {
 /** 校验单段名（库名 / 文件名）：非空、无路径分隔符、非 . / ..。 */
 function assertSafeSegment(name: string): void {
 	if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\\")) {
-		throw new Error(`非法名称: ${name}`);
+		throw new Error(mainT("knowledgeBase.invalidName", { name }));
 	}
 }
 
@@ -67,7 +68,7 @@ function resolveInBase(kbId: string, relPath: string): string {
 	const baseDir = join(rawsRoot(), kbId);
 	const target = join(baseDir, relPath);
 	const rel = relative(baseDir, target);
-	if (rel.startsWith("..") || rel === "") throw new Error(`非法路径: ${relPath}`);
+	if (rel.startsWith("..") || rel === "") throw new Error(mainT("knowledgeBase.invalidPath", { path: relPath }));
 	return target;
 }
 
@@ -244,7 +245,7 @@ export async function renameKnowledgeEntry(kbId: string, relPath: string, newNam
 	const parent = dirname(target);
 	const dest = join(parent, newName);
 	await privilegedWrite([parent], async () => {
-		if (await exists(dest)) throw new Error(`已存在同名: ${newName}`);
+		if (await exists(dest)) throw new Error(mainT("knowledgeBase.entryExists", { name: newName }));
 		await rename(target, dest);
 	});
 }
@@ -256,7 +257,7 @@ export async function createKnowledgeBase(name: string): Promise<void> {
 	const dir = join(root, name);
 	await mkdir(root, { recursive: true }).catch(() => {});
 	await privilegedWrite([root], async () => {
-		if (await exists(dir)) throw new Error(`知识库已存在: ${name}`);
+		if (await exists(dir)) throw new Error(mainT("knowledgeBase.baseExists", { name }));
 		await mkdir(dir, { recursive: true });
 	});
 }
@@ -264,7 +265,7 @@ export async function createKnowledgeBase(name: string): Promise<void> {
 /** 删除整个知识库（顶层目录）。默认库不可删。 */
 export async function deleteKnowledgeBase(name: string): Promise<void> {
 	assertSafeSegment(name);
-	if (name === DEFAULT_KNOWLEDGE_BASE) throw new Error("默认知识库不可删除");
+	if (name === DEFAULT_KNOWLEDGE_BASE) throw new Error(mainT("knowledgeBase.defaultNotDeletable"));
 	const root = rawsRoot();
 	await privilegedWrite([root], async () => {
 		await rm(join(root, name), { recursive: true, force: true });
@@ -275,11 +276,11 @@ export async function deleteKnowledgeBase(name: string): Promise<void> {
 export async function renameKnowledgeBase(oldName: string, newName: string): Promise<void> {
 	assertSafeSegment(oldName);
 	assertSafeSegment(newName);
-	if (oldName === DEFAULT_KNOWLEDGE_BASE) throw new Error("默认知识库不可重命名");
+	if (oldName === DEFAULT_KNOWLEDGE_BASE) throw new Error(mainT("knowledgeBase.defaultNotRenamable"));
 	const root = rawsRoot();
 	const dest = join(root, newName);
 	await privilegedWrite([root], async () => {
-		if (await exists(dest)) throw new Error(`知识库已存在: ${newName}`);
+		if (await exists(dest)) throw new Error(mainT("knowledgeBase.baseExists", { name: newName }));
 		await rename(join(root, oldName), dest);
 	});
 }

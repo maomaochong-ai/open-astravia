@@ -28,6 +28,7 @@ import { preflightPush } from "../git/publish";
 import {
 	aheadBehind,
 	checkoutBranch,
+	hasUpstream,
 	currentBranch,
 	gitCommit,
 	gitFetch,
@@ -37,7 +38,7 @@ import {
 	resolveRepoRoot,
 	statusPorcelain,
 } from "../git/run";
-import { emitRefreshSignal, notifyError, onRefreshSignal, openPanel } from "../git/runtime";
+import { emitRefreshSignal, notifyError, notifyInfo, onRefreshSignal, openPanel } from "../git/runtime";
 import type { BranchRef, StatusGroups } from "../git/types";
 import { CommitActionRow } from "./CommitActionRow";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -149,7 +150,7 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 		loaded: false,
 	});
 	const [message, setMessage] = useState("");
-	const [busy, setBusy] = useState<"commit" | "push" | "sync" | "branch" | null>(null);
+	const [busy, setBusy] = useState<"commit" | "push" | "fetch" | "pull" | "sync" | "branch" | null>(null);
 	const [generating, setGenerating] = useState(false);
 	const [pendingPublish, setPendingPublish] = useState<{ branch: string; remote: string } | null>(null);
 	const abortRef = useRef<AbortController | null>(null);
@@ -213,15 +214,20 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 	const cwdKey = cwd ?? root;
 
 	const run = useCallback(
-		(kind: "commit" | "push" | "sync" | "branch", task: () => Promise<void>) => {
+		(
+			action: "commit" | "push" | "fetch" | "pull" | "sync" | "branch",
+			task: () => Promise<void>,
+			options: { failureKey?: string; successKey?: string } = {},
+		) => {
 			if (!root || busy) return;
-			setBusy(kind);
+			setBusy(action);
 			task()
 				.then(() => {
+					if (options.successKey) notifyInfo(t(options.successKey));
 					emitRefreshSignal();
 					if (cwdKey) ensureHeaderRepoStatus(cwdKey);
 				})
-				.catch((err: unknown) => notifyError(t("commit.failed"), err))
+				.catch((err: unknown) => notifyError(t(options.failureKey ?? "commit.failed"), err))
 				.finally(() => setBusy(null));
 		},
 		[busy, cwdKey, root, t],
@@ -242,40 +248,60 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 	const commit = useCallback(
 		(push: boolean) => {
 			if (!root || !plan.canCommit) return;
-			run("commit", async () => {
-				await gitCommit(root, message, { stageAll: plan.stageAll });
-				setMessage("");
-				await saveDraft(root, "");
-				if (push) await pushNow();
-			});
+			run(
+				"commit",
+				async () => {
+					await gitCommit(root, message, { stageAll: plan.stageAll });
+					setMessage("");
+					await saveDraft(root, "");
+					if (push) await pushNow();
+				},
+				{ failureKey: "commit.failed", successKey: "action.commitDone" },
+			);
 		},
 		[message, plan.canCommit, plan.stageAll, pushNow, root, run],
 	);
 
 	const push = useCallback(() => {
-		run("push", pushNow);
+		run("push", pushNow, { failureKey: "action.pushFailed", successKey: "action.pushDone" });
 	}, [run, pushNow]);
 
 	const fetch = useCallback(() => {
-		run("sync", async () => {
-			if (root) await gitFetch(root);
-		});
+		run(
+			"fetch",
+			async () => {
+				if (root) await gitFetch(root);
+			},
+			{ failureKey: "action.fetchFailed", successKey: "action.fetchDone" },
+		);
 	}, [run, root]);
 
 	const pull = useCallback(() => {
-		run("sync", async () => {
-			if (root) await gitPull(root);
-		});
-	}, [run, root]);
+		run(
+			"pull",
+			async () => {
+				if (!root) return;
+				// 没有配置上游时 git pull 只会报一句模糊错误：直接告诉用户原因。
+				if (!(await hasUpstream(root))) throw new Error(t("action.pullNoUpstream"));
+				await gitPull(root);
+			},
+			{ failureKey: "action.pullFailed", successKey: "action.pullDone" },
+		);
+	}, [run, root, t]);
 
 	const sync = useCallback(() => {
-		run("sync", async () => {
-			if (!root) return;
-			await gitFetch(root);
-			await gitPull(root);
-			await pushNow();
-		});
-	}, [run, pushNow, root]);
+		run(
+			"sync",
+			async () => {
+				if (!root) return;
+				await gitFetch(root);
+				if (!(await hasUpstream(root))) throw new Error(t("action.pullNoUpstream"));
+				await gitPull(root);
+				await pushNow();
+			},
+			{ failureKey: "action.syncFailed", successKey: "action.syncDone" },
+		);
+	}, [run, pushNow, root, t]);
 
 	const generate = useCallback(() => {
 		if (!root || generating) return;
@@ -306,9 +332,13 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 	const switchTo = useCallback(
 		(name: string) => {
 			if (!root) return;
-			run("branch", async () => {
-				await checkoutBranch(root, name);
-			});
+			run(
+				"branch",
+				async () => {
+					await checkoutBranch(root, name);
+				},
+				{ failureKey: "action.branchFailed", successKey: "action.branchDone" },
+			);
 		},
 		[root, run],
 	);
@@ -387,14 +417,14 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 				</DropdownMenu>
 				<ButtonGroup shape="square" blur={false} className="ml-auto shrink-0">
 					<ButtonGroupItem
-						icon={<FetchIcon className="h-3.5 w-3.5" />}
+						icon={busy === "fetch" ? <span className="icon-[mdi--loading] size-3.5 animate-spin" /> : <FetchIcon className="h-3.5 w-3.5" />}
 						title={t("action.fetch")}
 						disabled={!ready || busy !== null}
 						onClick={fetch}
 						className="h-7"
 					/>
 					<ButtonGroupItem
-						icon={<PullIcon className="h-3.5 w-3.5" />}
+						icon={busy === "pull" ? <span className="icon-[mdi--loading] size-3.5 animate-spin" /> : <PullIcon className="h-3.5 w-3.5" />}
 						title={t("action.pull")}
 						badge={state.behind > 0 ? state.behind : undefined}
 						disabled={!ready || busy !== null}
@@ -402,7 +432,7 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 						className="h-7"
 					/>
 					<ButtonGroupItem
-						icon={<PushIcon className="h-3.5 w-3.5" />}
+						icon={busy === "push" ? <span className="icon-[mdi--loading] size-3.5 animate-spin" /> : <PushIcon className="h-3.5 w-3.5" />}
 						title={t("action.push")}
 						badge={state.ahead > 0 ? state.ahead : undefined}
 						disabled={!ready || busy !== null}
@@ -410,7 +440,7 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 						className="h-7"
 					/>
 					<ButtonGroupItem
-						icon={<SyncIcon className="h-3.5 w-3.5" />}
+						icon={busy === "sync" ? <span className="icon-[mdi--loading] size-3.5 animate-spin" /> : <SyncIcon className="h-3.5 w-3.5" />}
 						title={t("action.sync")}
 						disabled={!ready || busy !== null}
 						onClick={sync}
@@ -490,6 +520,12 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 				]}
 				onCommit={() => commit(false)}
 			/>
+
+			{busy ? (
+				<p role="status" className="px-1 text-[11px] text-muted-foreground">
+					{t(`header.busy.${busy}`)}
+				</p>
+			) : null}
 
 			<ConfirmDialog
 				open={pendingPublish !== null}

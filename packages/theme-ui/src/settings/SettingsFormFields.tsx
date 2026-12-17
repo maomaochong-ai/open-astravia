@@ -39,6 +39,7 @@ export function InputField({
 	onBlur,
 	onKeyDown,
 	autoFocus,
+	id,
 	"aria-label": ariaLabel,
 	className,
 }: {
@@ -50,6 +51,8 @@ export function InputField({
 	onBlur?: FocusEventHandler<HTMLInputElement>;
 	onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 	autoFocus?: boolean;
+	/** 供外部 `<label htmlFor>` 绑定，点标签即可聚焦。 */
+	id?: string;
 	"aria-label"?: string;
 	className?: string;
 }): JSX.Element {
@@ -63,6 +66,7 @@ export function InputField({
 			onKeyDown={onKeyDown}
 			placeholder={placeholder}
 			autoFocus={autoFocus}
+			id={id}
 			aria-label={ariaLabel}
 			className={cn(INPUT_FILL_CLASS, className)}
 		/>

@@ -35,7 +35,22 @@ export function createSpaceStoreFileIo(path: string, now: () => number = Date.no
 	};
 }
 
+const changeListeners = new Set<() => void>();
+
+/** 订阅工作空间数据的变化（含其他进程改写后的重新读取）；主进程内的消费者用，如远程镜像。 */
+export function onSpaceStoreChanged(listener: () => void): () => void {
+	changeListeners.add(listener);
+	return () => changeListeners.delete(listener);
+}
+
 function broadcast(snapshot: SpaceStoreSnapshot): void {
+	for (const listener of changeListeners) {
+		try {
+			listener();
+		} catch (error) {
+			log.warn("space store change listener failed", error);
+		}
+	}
 	for (const win of BrowserWindow.getAllWindows()) {
 		if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
 		win.webContents.send(SPACES_CHANNELS.CHANGED, snapshot);

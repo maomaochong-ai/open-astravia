@@ -1,7 +1,10 @@
 import type { RemoteDirectoryEntry, RemoteListenerScan, SshConnectionStatus, SshHost } from "@astravia/ssh-transport";
+import type { IdentityFileError, IdentityFileInspection, IdentityFileWarning } from "../../main/ssh/identity-file.js";
 import type { PortForward } from "../../main/ssh/port-forward-service.js";
 import type { SshHostStatusEvent } from "../../shared/ssh-ipc.js";
 import type { SshPromptRequestEvent, SshPromptResponse } from "../../shared/ssh-prompt-ipc.js";
+
+export type { IdentityFileError, IdentityFileInspection, IdentityFileWarning };
 
 // 渲染进程按这条契约读转发，不直接 import 主进程模块。
 export type { PortForward, PortForwardStatus } from "../../main/ssh/port-forward-service.js";
@@ -119,6 +122,8 @@ export interface DesktopSshApi {
 	 * 权限不够等情况直接失败，原因是 `kill` 的原话。
 	 */
 	terminateRemoteProcess(input: { hostId: string; pid: number; force?: boolean }): Promise<{ exited: boolean }>;
+	/** 检查用户填写或选中的私钥路径是否可用；只做 stat/access，不读取私钥内容。 */
+	inspectIdentityFile(path: string): Promise<IdentityFileInspection>;
 	onPortForwardsChanged(listener: () => void): () => void;
 	onHostsChanged(listener: () => void): () => void;
 	onHostStatusChanged(listener: (event: SshHostStatusEvent) => void): () => void;

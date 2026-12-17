@@ -35,6 +35,7 @@ export const SCHEDULER_RECORD_STATUSES = {
 
 export const SCHEDULER_NOT_RUN_REASONS = {
 	PREVIOUS_RUNNING: "previous-running",
+	PRECHECK_FAILED: "precheck-failed",
 	APP_NOT_RUNNING: "app-not-running",
 	SYSTEM_SLEEP: "system-sleep",
 } as const;
@@ -78,6 +79,7 @@ const schedulerRecordStatusType = Type.Union([
 
 const schedulerNotRunReasonType = Type.Union([
 	Type.Literal(SCHEDULER_NOT_RUN_REASONS.PREVIOUS_RUNNING),
+	Type.Literal(SCHEDULER_NOT_RUN_REASONS.PRECHECK_FAILED),
 	Type.Literal(SCHEDULER_NOT_RUN_REASONS.APP_NOT_RUNNING),
 	Type.Literal(SCHEDULER_NOT_RUN_REASONS.SYSTEM_SLEEP),
 ]);
@@ -184,6 +186,14 @@ const schedulerNotificationType = Type.Object(
 	{ additionalProperties: false },
 );
 
+const schedulerPrecheckType = Type.Object(
+	{
+		command: schedulerNonBlankInputStringType,
+		timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600 })),
+	},
+	{ additionalProperties: false },
+);
+
 const schedulerTaskType = Type.Object(
 	{
 		id: Type.String(),
@@ -192,6 +202,7 @@ const schedulerTaskType = Type.Object(
 		schedule: schedulerScheduleType,
 		runTarget: schedulerRunTargetType,
 		model: Type.Optional(schedulerModelType),
+		precheck: Type.Optional(schedulerPrecheckType),
 		notification: Type.Optional(schedulerNotificationType),
 		enabled: Type.Boolean(),
 		suspendedReason: Type.Optional(schedulerSuspendReasonType),
@@ -211,6 +222,7 @@ const schedulerTaskCreateDataType = rejectCapabilitySchemaExcess(
 			schedule: schedulerScheduleType,
 			runTarget: schedulerRunTargetInputType,
 			model: Type.Optional(schedulerModelType),
+			precheck: Type.Optional(schedulerPrecheckType),
 			notification: Type.Optional(schedulerNotificationType),
 			enabled: Type.Boolean(),
 		},
@@ -227,6 +239,7 @@ const schedulerTaskUpdateDataType = rejectCapabilitySchemaExcess(
 			schedule: Type.Optional(schedulerScheduleType),
 			runTarget: Type.Optional(schedulerRunTargetInputType),
 			model: Type.Optional(Type.Union([schedulerModelType, Type.Null()])),
+			precheck: Type.Optional(Type.Union([schedulerPrecheckType, Type.Null()])),
 			notification: Type.Optional(Type.Union([schedulerNotificationType, Type.Null()])),
 			enabled: Type.Optional(Type.Boolean()),
 		},
@@ -280,6 +293,7 @@ const schedulerExecutionRecordType = Type.Object(
 		error: Type.Optional(Type.String()),
 		durationMs: Type.Optional(Type.Number()),
 		reason: Type.Optional(schedulerNotRunReasonType),
+		precheckOutput: Type.Optional(Type.String()),
 		missedCount: Type.Optional(Type.Number()),
 		missedUntil: Type.Optional(Type.Number()),
 		notifyError: Type.Optional(Type.String()),
@@ -306,6 +320,7 @@ export type SchedulerSchedule = Readonly<Static<typeof schedulerScheduleType>>;
 export type SchedulerRunTarget = Readonly<Static<typeof schedulerRunTargetType>>;
 export type SchedulerRunTargetInput = Readonly<Static<typeof schedulerRunTargetInputType>>;
 export type SchedulerModel = Readonly<Static<typeof schedulerModelType>>;
+export type SchedulerPrecheck = Readonly<Static<typeof schedulerPrecheckType>>;
 export type SchedulerNotification = Readonly<Static<typeof schedulerNotificationType>>;
 export type SchedulerTask = Readonly<Static<typeof schedulerTaskType>>;
 export type SchedulerTaskCreateData = Readonly<Static<typeof schedulerTaskCreateDataType>>;

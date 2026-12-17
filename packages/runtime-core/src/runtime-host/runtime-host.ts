@@ -667,6 +667,11 @@ export class RuntimeHost implements SessionFacade {
 		await this.catalogFacade.renameSession(sessionPath, name);
 	}
 
+	/** Point a session at another working directory; a live session is disposed first and reopens there. */
+	async relocateSession(sessionPath: string, cwd: string): Promise<void> {
+		await this.catalogFacade.relocateSession(sessionPath, cwd);
+	}
+
 	/** Snapshot of session paths whose agent loop is currently active. */
 	getRunningSessionPaths(): string[] {
 		return this.sessionEvents.getRunningSessionPaths();

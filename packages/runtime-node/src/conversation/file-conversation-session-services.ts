@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { closeSync, type Dirent, openSync, readFileSync, readSync, statSync } from "node:fs";
-import { type FileHandle, open, readdir, readFile, rm, stat } from "node:fs/promises";
+import { type FileHandle, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -379,6 +380,33 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 			await repository.execute(header.sessionId, null, { type: "session.name.set", name });
 		} finally {
 			await repository.close();
+			await lease.release();
+		}
+	}
+
+	async relocateSession(sessionPath: string, cwd: string): Promise<void> {
+		const path = resolve(sessionPath);
+		await requireConversationHeader(path);
+		const lease = await this.ownershipManager.acquire(path);
+		let releaseFileLock: (() => Promise<void>) | undefined;
+		try {
+			const header = await requireConversationHeader(path);
+			releaseFileLock = await acquireConversationFileLock(`${path}.lock`, header.sessionId);
+			const text = await readFile(path, "utf8");
+			const newline = text.indexOf("\n");
+			const record: unknown = JSON.parse(newline === -1 ? text : text.slice(0, newline));
+			if (!isConversationFileHeader(record)) throw new Error(`Unsupported native conversation file: ${path}`);
+			const next = `${JSON.stringify({ ...record, cwd })}${newline === -1 ? "" : text.slice(newline)}`;
+			const temporary = `${path}.${randomUUID()}.tmp`;
+			try {
+				await writeFile(temporary, next, { encoding: "utf8", flag: "wx" });
+				await rename(temporary, path);
+			} catch (error) {
+				await rm(temporary, { force: true });
+				throw error;
+			}
+		} finally {
+			await releaseFileLock?.();
 			await lease.release();
 		}
 	}

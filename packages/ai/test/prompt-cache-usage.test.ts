@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { aggregatePromptCacheUsage, calculatePromptCacheMetrics } from "../src/protocol/usage.js";
+import {
+	aggregatePromptCacheUsage,
+	calculatePromptCacheMetrics,
+	measuresPromptContext,
+} from "../src/protocol/usage.js";
 
 describe("calculatePromptCacheMetrics", () => {
 	it("uses the disjoint input, cache-read, and cache-write prompt denominator", () => {
@@ -34,6 +38,33 @@ describe("calculatePromptCacheMetrics", () => {
 			tokenHitRate: null,
 			writeRate: null,
 		});
+	});
+
+	it("treats zero-prompt and placeholder-output usage as not measuring the context", () => {
+		expect(
+			measuresPromptContext({
+				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				content: [{ type: "text", text: "hi" }],
+			}),
+		).toBe(false);
+		expect(
+			measuresPromptContext({
+				usage: { input: 0, output: 0, cacheRead: 1, cacheWrite: 0 },
+				content: [{ type: "toolCall", id: "call-1" }],
+			}),
+		).toBe(false);
+		expect(
+			measuresPromptContext({
+				usage: { input: 120, output: 0, cacheRead: 0, cacheWrite: 0 },
+				content: [],
+			}),
+		).toBe(true);
+		expect(
+			measuresPromptContext({
+				usage: { input: 120, output: 30, cacheRead: 0, cacheWrite: 0 },
+				content: [{ type: "text", text: "answer" }],
+			}),
+		).toBe(true);
 	});
 
 	it("aggregates only observable calls and reports observation coverage", () => {

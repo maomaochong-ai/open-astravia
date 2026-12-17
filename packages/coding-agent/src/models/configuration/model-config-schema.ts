@@ -20,6 +20,7 @@ const OpenAICompletionsCompatSchema = Type.Object({
 	),
 	openRouterRouting: Type.Optional(RoutingSchema),
 	vercelGatewayRouting: Type.Optional(RoutingSchema),
+	supportsPromptCacheKey: Type.Optional(Type.Boolean()),
 });
 
 const OpenAICompatSchema = Type.Union([OpenAICompletionsCompatSchema, Type.Object({})]);

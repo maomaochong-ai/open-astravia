@@ -2,10 +2,14 @@ import type { CodingAgentGoalState } from "@astravia/coding-agent/session-extens
 import {
 	activeInputDraftKeyAtom,
 	activeSessionAtom,
+	applySessionInputDraft,
+	captureSessionInputDraft,
+	clearCurrentSessionInputDraft,
 	goalStateBySessionAtom,
 	inputValueAtom,
+	isSessionInputDraftEmpty,
+	persistSessionInputDraft,
 	pushSessionInputHistory,
-	recordSentInputAndClearDraft,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore, useAtomValue, useSetAtom, useStore } from "jotai";
@@ -102,18 +106,35 @@ export function useGoalModeModel(startNewSessionGoal?: StartNewSessionGoal): Goa
 	const submitDraft = useCallback(
 		async (overrideText?: string): Promise<boolean> => {
 			if (!composing || busyRef.current) return false;
-			const store = getDefaultStore();
-			const rawDraft = store.get(inputValueAtom);
+			const defaultStore = getDefaultStore();
+			const rawDraft = defaultStore.get(inputValueAtom);
 			const hasOverride = typeof overrideText === "string" && overrideText.trim().length > 0;
 			const objective = (hasOverride ? overrideText : rawDraft).trim();
 			if (!objective) return false;
 
-			const started = await start(objective);
-			if (!started) return false;
+			// 在创建会话/启动目标前先清空草稿并退出撰写态，避免从欢迎页跳到对话页时
+			// 把已提交的目标文本一并迁入输入框；启动失败且输入框为空时再恢复。
+			const capturedDraft = hasOverride ? null : captureSessionInputDraft();
+			const draftKey = defaultStore.get(activeInputDraftKeyAtom);
+			if (!hasOverride) clearCurrentSessionInputDraft();
 			setComposeDraft(false);
+
+			const started = await start(objective);
+			if (!started) {
+				setComposeDraft(true);
+				if (capturedDraft) {
+					const activeKey = defaultStore.get(activeInputDraftKeyAtom);
+					if (isSessionInputDraftEmpty(captureSessionInputDraft())) {
+						applySessionInputDraft(capturedDraft);
+						if (activeKey) persistSessionInputDraft(activeKey, capturedDraft);
+					} else if (draftKey && draftKey !== activeKey) {
+						persistSessionInputDraft(draftKey, capturedDraft);
+					}
+				}
+				return false;
+			}
 			if (!hasOverride) {
-				if (store.get(inputValueAtom) === rawDraft) recordSentInputAndClearDraft(rawDraft);
-				else pushSessionInputHistory(store.get(activeInputDraftKeyAtom), rawDraft);
+				pushSessionInputHistory(defaultStore.get(activeInputDraftKeyAtom) ?? draftKey, rawDraft);
 			}
 			return true;
 		},

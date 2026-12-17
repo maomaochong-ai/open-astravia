@@ -336,7 +336,8 @@
 			"quickpanelBehavior": "发送后行为",
 			"expectedVersion": "预期版本",
 			"expectedSha256": "预期摘要",
-			"permissions": "权限数量"
+			"permissions": "权限数量",
+			"configLocation": "配置位置"
 		},
 		"shortcuts": {
 			"ops": {
@@ -468,7 +469,9 @@
 			},
 			"headersConfigured": "已包含自定义 headers（密钥已脱敏）",
 			"envPlaceholder": "每行一个 KEY=VALUE；密钥请在此手填，不要让 AI 传入",
-			"headersPlaceholder": "每行一个 HeaderName=value；密钥请在此手填"
+			"headersPlaceholder": "每行一个 HeaderName=value；密钥请在此手填",
+			"locationGlobal": "全局（所有项目）",
+			"locationProject": "仅此项目：{{path}}"
 		},
 		"skills": {
 			"ops": {
@@ -758,23 +761,34 @@
 					"reload": "重载",
 					"uninstall": "卸载",
 					"enable": "开启",
-					"disable": "关闭"
+					"disable": "关闭",
+					"devWatch": "热更新",
+					"devWatchStop": "关闭热更新"
 				},
 				"titles": {
 					"reload": "重载插件",
 					"uninstall": "卸载插件",
 					"enable": "开启插件",
-					"disable": "关闭插件"
+					"disable": "关闭插件",
+					"url": "从网络地址安装插件",
+					"archive": "安装本地插件包",
+					"npm": "从 npm 安装插件",
+					"devWatch": "开启插件热更新",
+					"devWatchStop": "关闭插件热更新"
 				},
 				"summaries": {
 					"reload": "重新加载插件，让它读入最新的文件。",
 					"uninstall": "插件会从应用中移除，它提供的界面和能力随之消失。",
 					"enable": "开启后插件提供的界面与能力恢复可用。",
-					"disable": "关闭后插件停止工作，但它仍然安装着、随时可以再开启。"
+					"disable": "关闭后插件停止工作，但它仍然安装着、随时可以再开启。",
+					"devWatch": "插件改从工程目录加载，源码改动后自动生效；关闭热更新后恢复从安装目录加载。",
+					"devWatchStop": "停止监听工程目录，插件恢复从安装目录加载。"
 				},
 				"confirms": {
 					"enable": "开启插件",
-					"disable": "关闭插件"
+					"disable": "关闭插件",
+					"devWatch": "开启热更新",
+					"devWatchStop": "关闭热更新"
 				},
 				"states": {
 					"enabled": "已开启",
@@ -790,8 +804,17 @@
 					"state": "当前状态",
 					"source": "来源",
 					"author": "作者",
-					"willBecome": "改为"
-				}
+					"willBecome": "改为",
+					"protocol": "协议",
+					"projectDir": "工程目录",
+					"requested": "请求版本",
+					"afterInstall": "安装后",
+					"permissions": "授予权限",
+					"digest": "SHA-256"
+				},
+				"enable": "立即启用",
+				"keepDisabled": "保持停用",
+				"edit": "修改"
 			}
 		},
 		"im": {
@@ -908,7 +931,9 @@
 				"npx-package": "npx 临时安装的工具",
 				"python-venv": "Python 虚拟环境",
 				"build-output": "构建产物",
-				"turn-snapshot": "本轮审阅快照"
+				"turn-snapshot": "本轮审阅快照",
+				"worktree": "Worktree",
+				"worktree-leftover": "残留的 worktree 目录"
 			},
 			"restore": {
 				"command": "恢复方式：{{command}}",
@@ -1205,7 +1230,20 @@
 			"multiplier": "倍率",
 			"default": "默认模型",
 			"yes": "支持",
-			"no": "不支持"
+			"no": "不支持",
+			"source": "来源",
+			"contextWindow": "上下文窗口",
+			"maxOutput": "最大输出",
+			"inputModes": "输入模式",
+			"reasoning": "思考强度",
+			"reasoningSupported": "支持",
+			"modality": {
+				"text": "文本",
+				"image": "图片",
+				"audio": "音频",
+				"video": "视频",
+				"pdf": "PDF"
+			}
 		},
 		"fewerProviders": "收起",
 		"refresh": "刷新",
@@ -1232,6 +1270,13 @@
 			"max": "极高",
 			"none": "关闭",
 			"off": "关闭"
+		},
+		"moreProviders": "更多服务商（{{count}}）",
+		"favorites": {
+			"tab": "收藏的模型",
+			"empty": "还没有收藏的模型",
+			"add": "收藏",
+			"remove": "取消收藏"
 		}
 	},
 	"setupWizard": {

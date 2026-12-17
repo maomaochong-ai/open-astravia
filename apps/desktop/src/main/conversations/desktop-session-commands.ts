@@ -4,6 +4,7 @@ import { getAppLogger } from "../logger.js";
 import { emitConversationListChanged } from "./conversation-list-events.js";
 import { assertOrdinaryConversationPath } from "./conversation-ownership-guard.js";
 import { forgetConversations } from "./conversation-tags-store.js";
+import { forgetSessionArchives } from "./session-archives-store.js";
 import { isConversationSubCwd, readSessionCwdFromHeader, resolveSessionListCwd } from "./session-paths.js";
 import { forgetSessionPins } from "./session-pins-store.js";
 
@@ -44,6 +45,7 @@ export function createDesktopSessionCommands(deps: DesktopSessionCommandsDepende
 		deps.forgetUserMarks ??
 		((paths) => {
 			forgetSessionPins(paths);
+			forgetSessionArchives(paths);
 			forgetConversations(paths);
 		});
 	const emitListChanged = deps.emitListChanged ?? emitConversationListChanged;

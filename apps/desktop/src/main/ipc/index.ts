@@ -3,6 +3,7 @@ import type { ActionApprovalBroker } from "../app-actions/approval-broker.js";
 import { getMessageAnnotationService } from "../message-annotations/host.js";
 import { registerNotificationIpc } from "../notifications/index.js";
 import type { PluginActionService } from "../plugins/plugin-action-service.js";
+import type { DesktopRemoteAccessManager } from "../remote-control/desktop-remote-access-manager.js";
 import { registerAbilitiesIpc } from "./abilities.js";
 import { registerActionApprovalIpc } from "./action-approval.js";
 import { registerAgentTeamsIpc } from "./agent-teams.js";
@@ -35,9 +36,11 @@ import { registerProjectExportIpc } from "./project-export.js";
 import { registerProjectsIpc } from "./projects.js";
 import { registerQuickPanelIpc } from "./quickpanel.js";
 import { registerRemotePairingIpc } from "./remote-pairing.js";
+import type { RemotePluginViewsIpcDependencies } from "./remote-plugin-views.js";
 import { registerRuntimeConfigurationIpc } from "./runtime-configuration.js";
 import { registerRuntimesIpc } from "./runtimes.js";
 import { registerSessionIpc } from "./session.js";
+import { registerSessionArchivesIpc } from "./session-archives.js";
 import { registerSessionPinsIpc } from "./session-pins.js";
 import { registerSettingsIpc } from "./settings.js";
 import { registerSkillsIpc } from "./skills.js";
@@ -50,6 +53,7 @@ import { registerThemesIpc } from "./themes.js";
 import { registerUiZoomIpc } from "./ui-zoom.js";
 import { registerUpdaterIpc } from "./updater.js";
 import { registerWebhookIpc } from "./webhook.js";
+import { registerWorktreesIpc } from "./worktrees.js";
 
 interface IpcTeardown {
 	teardownBrowserCapture: () => void;
@@ -95,6 +99,7 @@ interface IpcTeardown {
 	teardownPet: () => void;
 	teardownTerminal: () => void;
 	teardownConversationTags: () => void;
+	teardownSessionArchives: () => void;
 	teardownSessionPins: () => void;
 	teardownQuickPanel: () => void;
 	teardownAppshot: () => void;
@@ -102,6 +107,7 @@ interface IpcTeardown {
 	teardownOnboarding: () => void;
 	teardownRemotePairing: () => void;
 	teardownStorage: () => void;
+	teardownWorktrees: () => void;
 }
 
 export function registerAllIpc(
@@ -109,7 +115,8 @@ export function registerAllIpc(
 	options: {
 		actionApprovalBroker: ActionApprovalBroker;
 		pluginActionService: PluginActionService;
-		remoteAccessManager: import("../remote-control/desktop-remote-access-manager.js").DesktopRemoteAccessManager;
+		remoteAccessManager: DesktopRemoteAccessManager;
+		remotePluginViews: RemotePluginViewsIpcDependencies;
 	},
 ): IpcTeardown {
 	const sessionIpc = registerSessionIpc(webContents);
@@ -150,7 +157,7 @@ export function registerAllIpc(
 		teardownRuntimes: registerRuntimesIpc(),
 		teardownRuntimeConfiguration: registerRuntimeConfigurationIpc(webContents),
 		teardownPermissions: registerPermissionsIpc(),
-		teardownPlugins: registerPluginsIpc(options.pluginActionService),
+		teardownPlugins: registerPluginsIpc(options.pluginActionService, options.remotePluginViews),
 		teardownPluginCapabilities: registerPluginCapabilitiesIpc(),
 		teardownPluginMediaProviders: registerPluginMediaProvidersIpc(),
 		teardownPluginOcrProviders: registerPluginOcrProvidersIpc(),
@@ -158,7 +165,9 @@ export function registerAllIpc(
 		teardownPet: registerPetIpc(),
 		teardownTerminal: registerTerminalIpc(),
 		teardownConversationTags: registerConversationTagsIpc(webContents),
+		teardownSessionArchives: registerSessionArchivesIpc(webContents),
 		teardownSessionPins: registerSessionPinsIpc(webContents),
+		teardownWorktrees: registerWorktreesIpc(webContents),
 		teardownQuickPanel: registerQuickPanelIpc(),
 		teardownAppshot: registerAppshotIpc(),
 		teardownDiagnostics: registerDiagnosticsIpc(),
@@ -209,13 +218,16 @@ export function teardownAllIpc(teardown: IpcTeardown): void {
 	teardown.teardownPet();
 	teardown.teardownTerminal();
 	teardown.teardownConversationTags();
+	teardown.teardownSessionArchives();
 	teardown.teardownSessionPins();
+	teardown.teardownWorktrees();
 	teardown.teardownQuickPanel();
 	teardown.teardownAppshot();
 	teardown.teardownDiagnostics();
 	teardown.teardownOnboarding();
 	teardown.teardownRemotePairing();
 	teardown.teardownStorage();
+	teardown.teardownWorktrees();
 }
 
 export { registerBatchTasksIpc } from "./batch-tasks.js";

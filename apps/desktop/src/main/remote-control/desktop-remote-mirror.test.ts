@@ -209,6 +209,7 @@ function harness() {
 		conversationCwd: CONVERSATION_CWD,
 		conversationLabel: "对话",
 		isConversationCwd: (cwd) => cwd.startsWith(CONVERSATION_CWD),
+		emitTo: async () => {},
 		emit: async (name, payload, sessionId) => {
 			emitted.push({ name, payload, sessionId });
 		},

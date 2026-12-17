@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { ipcMain } from "electron";
+import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
 
@@ -116,7 +117,7 @@ export async function cloneProject(input: ProjectCloneInput): Promise<ProjectClo
 			}
 			log.warn(`git clone failed (exit ${code}) for ${url}`);
 			void rm(target, { recursive: true, force: true }).finally(() =>
-				finish(fail("clone-failed", tailMessage(stderr) || `git 退出码 ${code}`)),
+				finish(fail("clone-failed", tailMessage(stderr) || mainT("gitClone.exitCode", { code: String(code) }))),
 			);
 		});
 	});

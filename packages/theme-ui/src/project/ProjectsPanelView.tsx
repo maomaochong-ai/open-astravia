@@ -3,6 +3,7 @@ import { ScrollFade } from "../shared/ScrollFade";
 import { QuickScrollOverlay, type QuickScrollLabels } from "./QuickScrollOverlay";
 
 export interface ProjectsPanelViewProps {
+	archivedSection?: ReactNode;
 	defaultSection: ReactNode;
 	/** Host-resolved empty state (i18n). */
 	emptyState: ReactNode;
@@ -18,6 +19,7 @@ export interface ProjectsPanelViewProps {
 }
 
 export function ProjectsPanelView({
+	archivedSection,
 	defaultSection,
 	emptyState,
 	menus,
@@ -46,6 +48,7 @@ export function ProjectsPanelView({
 					>
 						{showProjectsRegion && <div data-tour="sidebar-projects">{projectsSection}</div>}
 						{showDefaultRegion && <div data-tour="sidebar-conversations">{defaultSection}</div>}
+						{archivedSection}
 					</ScrollFade>
 				</QuickScrollOverlay>
 			)}

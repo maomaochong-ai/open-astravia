@@ -266,9 +266,9 @@ export function gitFetch(root: string): Promise<void> {
 	return runGit(root, ["fetch", "--all"]);
 }
 
-/** Pull the current branch (honors the user's pull config). */
+/** Pull the current branch (honors the user's pull config, never opens an editor). */
 export function gitPull(root: string): Promise<void> {
-	return runGit(root, ["pull"]);
+	return runGit(root, ["pull", "--no-edit"]);
 }
 
 /** Push the current branch (requires an upstream; see {@link gitPublishBranch}). */
@@ -290,7 +290,7 @@ export function gitPublishBranch(root: string, remote: string, branch: string): 
 /** Sync = pull then push (push only if the pull succeeds), as one queued unit. */
 export function gitSync(root: string): Promise<void> {
 	return enqueueWrite(async () => {
-		await runGitRaw(root, ["pull"]);
+		await runGitRaw(root, ["pull", "--no-edit"]);
 		await runGitRaw(root, ["push"]);
 	});
 }

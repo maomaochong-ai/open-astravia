@@ -5,10 +5,13 @@ export interface SessionContextMenuViewLabels {
 	pin: string;
 	rename: string;
 	openInFolder: string;
+	archive?: string;
 	delete: string;
 }
 
 export interface SessionContextMenuViewProps {
+	/** True when the session is currently archived; shows only unarchive and delete. */
+	archived?: boolean;
 	canDelete: boolean;
 	/**
 	 * False when the session's project has no counterpart on this computer (a remote
@@ -23,12 +26,14 @@ export interface SessionContextMenuViewProps {
 	onDelete: () => void;
 	onOpenInFolder: () => void;
 	onRename: () => void;
+	onToggleArchive?: () => void;
 	onTogglePin: () => void;
 	x: number;
 	y: number;
 }
 
 export function SessionContextMenuView({
+	archived = false,
 	canDelete,
 	canOpenInFolder = true,
 	canRename,
@@ -38,13 +43,42 @@ export function SessionContextMenuView({
 	onDelete,
 	onOpenInFolder,
 	onRename,
+	onToggleArchive,
 	onTogglePin,
 	x,
 	y,
 }: SessionContextMenuViewProps): JSX.Element {
-	const items: ContextMenuNode[] = [
-		{ kind: "item", id: "pin", label: labels.pin, iconClassName: "icon-[solar--pin-linear]", onSelect: onTogglePin },
-	];
+	const items: ContextMenuNode[] = [];
+	if (archived) {
+		if (onToggleArchive && labels.archive) {
+			items.push({
+				kind: "item",
+				id: "archive",
+				label: labels.archive,
+				iconClassName: "icon-[solar--archive-up-linear]",
+				onSelect: onToggleArchive,
+			});
+		}
+		if (canDelete) {
+			items.push({
+				kind: "item",
+				id: "delete",
+				label: labels.delete,
+				iconClassName: "icon-[solar--trash-bin-trash-linear]",
+				danger: true,
+				onSelect: onDelete,
+			});
+		}
+		return <ContextMenuView items={items} onClose={onClose} x={x} y={y} />;
+	}
+
+	items.push({
+		kind: "item",
+		id: "pin",
+		label: labels.pin,
+		iconClassName: "icon-[solar--pin-linear]",
+		onSelect: onTogglePin,
+	});
 	if (canRename) {
 		items.push({
 			kind: "item",
@@ -62,6 +96,15 @@ export function SessionContextMenuView({
 			label: labels.openInFolder,
 			iconClassName: "icon-[solar--folder-open-linear]",
 			onSelect: onOpenInFolder,
+		});
+	}
+	if (onToggleArchive && labels.archive) {
+		items.push({
+			kind: "item",
+			id: "archive",
+			label: labels.archive,
+			iconClassName: "icon-[solar--archive-down-linear]",
+			onSelect: onToggleArchive,
 		});
 	}
 	if (canDelete) {

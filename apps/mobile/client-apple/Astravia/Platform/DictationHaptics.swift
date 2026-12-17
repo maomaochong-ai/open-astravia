@@ -4,12 +4,12 @@ import CoreHaptics
 /// The cue for dictation starting: iOS's own "Slide" text tone together with
 /// the vibration iOS pairs with it. The sound is read from the system at run
 /// time rather than shipped, and is skipped if a future iOS moves it; as a
-/// system sound it stays quiet when the phone is on silent. The haptic engine
-/// is warmed up when the finger lands so both fire the moment the hold registers.
+/// system sound it stays quiet when the phone is on silent. A tap gives no head
+/// start, so the composer calls `warmUp()` ahead of time and `play()` fires at once.
 final class DictationHaptics {
 	private var engine: CHHapticEngine?
 	private var pattern: CHHapticPattern?
-	private static let tone: SystemSoundID? = {
+	private nonisolated static let tone: SystemSoundID? = {
 		let url = URL(fileURLWithPath: "/System/Library/PrivateFrameworks/ToneLibrary.framework/AlertTones/EncoreInfinitum/Slide-EncoreInfinitum.caf")
 		var id: SystemSoundID = 0
 		guard FileManager.default.fileExists(atPath: url.path),
@@ -18,7 +18,12 @@ final class DictationHaptics {
 		return id
 	}()
 
-	/// Starts the engine ahead of time; a cold start would lag behind the hold.
+	/// Creates the system tone off the main thread, so the first tap does not wait for it.
+	static func warmUp() {
+		Task.detached(priority: .utility) { _ = tone }
+	}
+
+	/// Starts the engine ahead of time; a cold start would lag behind the tap.
 	func prepare() {
 		guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
 		if engine == nil {

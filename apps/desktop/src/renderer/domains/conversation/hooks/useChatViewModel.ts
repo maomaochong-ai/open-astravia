@@ -40,6 +40,7 @@ import type { ChatViewModelResult } from "../components/chat-view/types";
  * 一起重跑，低配机上发送时的级联提交主要来自这里。
  */
 const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => session?.sessionPath ?? null);
+const hasChatMessagesAtom = selectAtom(chatMessagesAtom, (messages) => messages.length > 0);
 
 export function useChatViewModel(): ChatViewModelResult {
 	const { t } = useTranslation("chat");
@@ -50,6 +51,7 @@ export function useChatViewModel(): ChatViewModelResult {
 	const pendingSessionCreation = useAtomValue(pendingSessionCreationAtom);
 	const scenario = useAtomValue(currentScenarioAtom) ?? undefined;
 	const messages = useAtomValue(chatMessagesAtom);
+	const hasMessages = useAtomValue(hasChatMessagesAtom);
 	const isStreaming = useAtomValue(isConversationBusyAtom);
 	const [panelOpen, setPanelOpen] = useAtom(activityPanelOpenAtom);
 	const setHeaderTitle = useSetAtom(pageHeaderTitleAtom);
@@ -65,14 +67,18 @@ export function useChatViewModel(): ChatViewModelResult {
 	// 落盘主要在 toggle 时完成；此处负责切会话时保存上一会话工作集并加载下一会话。
 	// 不在 unmount 落盘：NewSession 会先清工作集，unmount 再写会把空状态覆盖旧会话。
 	const prevSessionPathRef = useRef<string | null | undefined>(undefined);
+	const prevSessionCwdRef = useRef<string | null | undefined>(undefined);
 
 	useEffect(() => {
 		const nextPath = activeSessionPath || null;
+		const nextCwd = activeSessionCwd || null;
 		const prevPath = prevSessionPathRef.current;
+		const prevCwd = prevSessionCwdRef.current ?? null;
 
 		if (prevPath === undefined) {
 			// ChatView 首次挂载：优先保留新建页草稿（工作集非空），否则从持久化恢复。
 			prevSessionPathRef.current = nextPath;
+			prevSessionCwdRef.current = nextCwd;
 			if (!nextPath) return;
 			const working = captureInputActionWorkingState();
 			const hasDraft = working.actionIds.length > 0 || working.knowledgeRetrieval;
@@ -85,10 +91,15 @@ export function useChatViewModel(): ChatViewModelResult {
 			return;
 		}
 
-		if (prevPath === nextPath) return;
+		if (prevPath === nextPath) {
+			prevSessionCwdRef.current = nextCwd;
+			return;
+		}
 
-		// 插件 prompt attachment 是一次性的，不跨会话。
-		setPromptAttachment(null);
+		// 一次性附件不跨会话；sticky 附件（如右侧画布当前选中）在新建会话首条消息落地
+		// 或同工作区切会话时保留，切到不同工作区或退出会话时清空。
+		const keepSticky = nextPath !== null && (prevPath === null || (prevCwd !== null && nextCwd === prevCwd));
+		setPromptAttachment((current) => (keepSticky && current?.lifecycle === "sticky" ? current : null));
 
 		if (prevPath) {
 			persistCurrentInputActionState(prevPath);
@@ -108,7 +119,8 @@ export function useChatViewModel(): ChatViewModelResult {
 		}
 
 		prevSessionPathRef.current = nextPath;
-	}, [activeSessionPath, setPromptAttachment]);
+		prevSessionCwdRef.current = nextCwd;
+	}, [activeSessionPath, activeSessionCwd, setPromptAttachment]);
 
 	const [exporting, setExporting] = useState(false);
 	const finishExport = useCallback(() => setExporting(false), []);
@@ -179,7 +191,6 @@ export function useChatViewModel(): ChatViewModelResult {
 		[finishExport, openExport, togglePanel],
 	);
 
-	const hasMessages = messages.length > 0;
 	const header = useMemo(
 		() => ({
 			exportDisabled: !hasMessages || isStreaming || exporting,

@@ -68,7 +68,7 @@ A call resolves to the same text a direct call returns, and rejects with that te
 
 Only \`text(value)\`, \`console.log()\` and the \`return\` value come back to you, so read, loop, filter and count inside the script. \`image(block)\` returns an image. There is no file system, network, timer, \`require\` or \`import\`; tools are the only way out.
 
-Tool calls are real and a script that fails halfway does not undo the calls that already finished. Read and compute in the script; leave edits and writes the user should review to direct calls after it returns, and do not create scratch files from a script.
+Tool calls are real and a script that fails halfway does not undo the calls that already finished. Read and compute in the script; leave edits and writes the user should review to direct calls after it returns, and do not create scratch files from a script. Tools that show something to the user (rendered views, cards, images, questions, progress) are not available inside a script; call them directly.
 
 A script may start with a first line \`// @options: {"max_output_tokens": 2000, "timeout_ms": 30000}\` to cap the text returned to you or adjust its deadline (up to 10 minutes).`;
 

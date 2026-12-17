@@ -40,10 +40,22 @@ export function AutomationDetailPane({ pane, onClose, onCreated }: AutomationDet
 						{/* 已禁用的自动化不该能被手动触发，隐藏而不是置灰。 */}
 						{model.enabled ? (
 							<ButtonGroupItem
-								icon={<span className="icon-[solar--play-bold] h-4 w-4" />}
-								label={<span className="hidden @[480px]:inline">{t("detail.runNow")}</span>}
-								title={t("detail.runNow")}
-								aria-label={t("detail.runNow")}
+								icon={
+									<span
+										className={
+											model.running
+												? "icon-[solar--refresh-linear] h-4 w-4 animate-spin"
+												: "icon-[solar--play-bold] h-4 w-4"
+										}
+									/>
+								}
+								label={
+									<span className="hidden @[480px]:inline">
+										{model.running ? t("detail.runningNow") : t("detail.runNow")}
+									</span>
+								}
+								title={model.running ? t("detail.runningNow") : t("detail.runNow")}
+								aria-label={model.running ? t("detail.runningNow") : t("detail.runNow")}
 								disabled={model.running}
 								onClick={model.onRunNow}
 							/>

@@ -122,6 +122,34 @@ export function moveFileExplorerFocus(
 	};
 }
 
+/** 重命名或移动后把选中/焦点路径搬到新位置，返回新对象或原引用。 */
+export function remapFileExplorerSelectionPath(
+	state: FileExplorerSelectionState,
+	from: string,
+	to: string,
+	isSubPath: (path: string, parent: string) => boolean,
+	pathJoin: (base: string, child: string) => string,
+): FileExplorerSelectionState {
+	const remap = (path: string | null): string | null => {
+		if (path === null) return null;
+		if (path === from) return to;
+		if (!isSubPath(path, from)) return path;
+		return pathJoin(to, path.slice(from.length + 1));
+	};
+	const paths = state.paths.map((path) => remap(path) ?? path);
+	const anchorPath = remap(state.anchorPath);
+	const focusedPath = remap(state.focusedPath);
+	if (
+		paths.length === state.paths.length &&
+		paths.every((path, index) => path === state.paths[index]) &&
+		anchorPath === state.anchorPath &&
+		focusedPath === state.focusedPath
+	) {
+		return state;
+	}
+	return { paths, anchorPath, focusedPath };
+}
+
 export function pruneSelectionToExisting(
 	state: FileExplorerSelectionState,
 	existingPaths: ReadonlySet<string>,

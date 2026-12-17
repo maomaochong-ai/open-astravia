@@ -7,6 +7,7 @@ import {
 	calculatePromptCacheMetrics,
 	type Message,
 	type Model,
+	measuresPromptContext,
 	streamSimple,
 } from "@astravia/ai";
 import {
@@ -207,7 +208,7 @@ function findCurrentInputIndex(messages: readonly Message[], input: Message | un
 	return -1;
 }
 
-/** A model call always sends a prompt, so zero prompt tokens means the provider did not report them. */
+/** Placeholder usage from a gateway means the provider did not report the prompt size. */
 function providerInputTokens(message: Readonly<AssistantMessage>): number | null {
-	return calculatePromptCacheMetrics(message.usage).promptTokens || null;
+	return measuresPromptContext(message) ? calculatePromptCacheMetrics(message.usage).promptTokens : null;
 }

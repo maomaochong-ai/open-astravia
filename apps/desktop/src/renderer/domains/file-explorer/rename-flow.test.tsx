@@ -151,9 +151,10 @@ describe("文件树重命名（完整渲染链路）", () => {
 		});
 
 		await waitFor(() => expect(fs.rename).toHaveBeenCalledWith(`${ROOT}/alpha.ts`, `${ROOT}/（甲）`));
-		// 输入框关闭，树上换成新名字
+		// 输入框关闭，树上换成新名字，并继续选中重命名后的行
 		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-		expect(await screen.findByText("（甲）")).toBeTruthy();
+		const renamed = await screen.findByText("（甲）");
+		expect(renamed.closest('[role="treeitem"]')?.getAttribute("aria-selected")).toBe("true");
 	});
 
 	it("输入法确认候选词的那一下回车不会把半成品提交掉", async () => {

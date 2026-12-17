@@ -191,6 +191,20 @@ export class SpaceStore {
 		});
 	}
 
+	/**
+	 * 在串行队列里基于当前数据做一次读改写，避免与别处的 `save` 交错丢更新。
+	 * 主进程自己发起的小改动（如手机新建对话归入空间）用它，而不是先 `read` 再 `save`。
+	 */
+	update(change: (data: SharedSpaceData) => SharedSpaceData): Promise<SpaceStoreSnapshot> {
+		return this.enqueue(async () => {
+			const state = await this.load();
+			if (state.kind === "future") return { revision: 0, data: EMPTY_SHARED_SPACE_DATA, readOnly: true };
+			const current = state.kind === "ready" ? state.document : undefined;
+			const next = sanitizeSharedSpaceData(change(current?.data ?? EMPTY_SHARED_SPACE_DATA));
+			return this.commit(current, next, undefined);
+		});
+	}
+
 	/** 文件被别的进程改写后重新读取；内容确有变化才广播。 */
 	reloadFromDisk(): Promise<void> {
 		return this.enqueue(async () => {

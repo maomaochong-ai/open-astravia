@@ -66,10 +66,18 @@
 		"remoteScreenPermissionBoth": "{{device}} 打开了远程桌面，但 Astravia 还没有「屏幕录制」和「辅助功能」权限。点击前往授权，授权后重启 Astravia。"
 	},
 	"remote": {
-		"conversationProject": "对话"
+		"conversationProject": "对话",
+		"lanPortUnavailable": "局域网端口无法监听：{{detail}}"
 	},
 	"pet": {
-		"openDevTools": "打开桌宠开发者工具"
+		"openDevTools": "打开桌宠开发者工具",
+		"menuActions": "动作",
+		"menuRandomAction": "随机动作",
+		"menuAutoSwitch": "自动切换",
+		"menuHide": "隐藏桌宠",
+		"menuAlwaysOnTop": "保持置顶",
+		"menuCancelAlwaysOnTop": "取消置顶",
+		"menuClose": "关闭桌宠"
 	},
 	"pluginPackage": {
 		"confirmTitle": "安装 Astravia 插件",
@@ -125,5 +133,82 @@
 	},
 	"runtime": {
 		"noAvailableModel": "当前没有可用的模型。请先在设置里添加模型，再重试。"
+	},
+	"dialog": {
+		"selectFiles": "选择文件",
+		"selectFile": "选择文件"
+	},
+	"imBridge": {
+		"testConnectionPassed": "字段格式校验通过；保存后将由桥接进程进行真实连接验证。",
+		"validation": {
+			"appIdRequired": "App ID 不能为空",
+			"appSecretRequired": "App Secret 不能为空",
+			"appIdFormat": "App ID 格式不正确（应以 cli_ 开头）",
+			"botTokenRequired": "Bot Token 不能为空",
+			"telegramTokenFormat": "Bot Token 格式不正确（应为 <数字>:<密钥> 形式）",
+			"slackBotTokenFormat": "Bot Token 格式不正确（应以 xoxb- 开头）",
+			"appTokenRequired": "App Token 不能为空",
+			"slackAppTokenFormat": "App Token 格式不正确（应以 xapp- 开头）",
+			"signalEndpointFormat": "signal-cli 服务地址格式不正确（应以 http:// 或 https:// 开头）",
+			"signalAccountRequired": "填写了服务地址时，账号不能为空",
+			"signalAccountFormat": "账号格式不正确（应为 E.164 格式，如 +8613800000000）"
+		},
+		"switchFailedWechat": "切换到微信失败",
+		"switchFailedWhatsapp": "切换到 WhatsApp 失败",
+		"switchFailedFeishu": "切换到飞书失败",
+		"switchFailedSignal": "切换到 Signal 失败",
+		"signalCliMissing": "未检测到 signal-cli，请先安装：{{hint}}",
+		"chooseModelFirst": "请先在「对话模型」里选择 IM 桥接使用的模型",
+		"modelProbeFailed": "模型连通性检查失败：{{detail}}",
+		"unknownError": "未知错误",
+		"legacyCredentialsMissing": "旧配置中未找到 App ID / App Secret"
+	},
+	"modelProvider": {
+		"notInModelsJson": "provider \"{{provider}}\" 不在本地 models.json",
+		"missingBaseUrl": "provider \"{{provider}}\" 缺 baseUrl",
+		"invalidProviderBaseUrl": "provider \"{{provider}}\" 的 baseUrl 解析失败：{{baseUrl}}",
+		"invalidBaseUrl": "baseUrl 解析失败：{{baseUrl}}",
+		"reachable": "provider 可达（本地）",
+		"reachableRemote": "provider 可达（云端）",
+		"unreachable": "provider 不可达：{{detail}}",
+		"redactedTarget": "目标地址",
+		"httpError": "接口返回 {{status}} {{statusText}}",
+		"noModels": "接口未返回可识别的模型列表",
+		"fetchFailed": "拉取失败：{{detail}}",
+		"notFoundLocallyOrRemotely": "provider \"{{provider}}\" 既不在本地 models.json 也无法查询云端 provider 列表（{{detail}}）",
+		"notFoundLocallyOrRemotelyUnknown": "provider \"{{provider}}\" 既不在本地 models.json 也不在云端 provider 列表"
+	},
+	"skillImport": {
+		"emptyArchive": "压缩包内容为空或格式无效",
+		"unsupportedFormat": "仅支持 .zip 或 .tar.gz / .tgz 格式",
+		"skillMdNotFound": "压缩包中未找到 SKILL.md",
+		"missingName": "SKILL.md frontmatter 缺少 name 字段",
+		"missingDescription": "SKILL.md frontmatter 缺少 description 字段",
+		"invalidName": "name 仅允许小写字母、数字、连字符（1–64 字符）",
+		"alreadyExists": "已存在同名技能：{{name}}"
+	},
+	"projectTransfer": {
+		"exportTitle": "导出项目",
+		"importTitle": "导入项目",
+		"invalidPath": "项目路径不合法",
+		"projectDirMissing": "项目目录不存在：{{path}}",
+		"exportUnsupportedType": "当前仅支持普通项目和批量项目的导出",
+		"unsupportedProject": "不支持的项目",
+		"unsafeEntry": "检测到非法路径条目：{{entry}}",
+		"incompatibleVersion": "不支持的导出版本：{{version}}",
+		"unsupportedProjectType": "不支持的项目类型：{{type}}",
+		"extractFailed": "解压失败：{{message}}"
+	},
+	"gitClone": {
+		"exitCode": "git 退出码 {{code}}"
+	},
+	"knowledgeBase": {
+		"invalidName": "非法名称: {{name}}",
+		"invalidPath": "非法路径: {{path}}",
+		"entryExists": "已存在同名: {{name}}",
+		"baseExists": "知识库已存在: {{name}}",
+		"defaultNotDeletable": "默认知识库不可删除",
+		"defaultNotRenamable": "默认知识库不可重命名",
+		"busy": "知识库正在整理中，请稍后再试"
 	}
 }

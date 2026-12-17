@@ -56,7 +56,12 @@ import type { ComponentType } from "react";
 import { explicitTabVisibility, withPluginTabVisibility } from "./attached-tabs";
 import { assertActivityTabSessionId, classifyActivityTabRequest } from "./plugin-activity-tab-focus";
 import type { PluginAgentApiRegistration } from "./plugin-agent-context";
-import { copyTextToClipboard, formatPluginErrorDetail, resolvePluginDisplayText } from "./plugin-host-apis";
+import {
+	copyTextToClipboard,
+	formatPluginErrorDetail,
+	formatPluginErrorSummary,
+	resolvePluginDisplayText,
+} from "./plugin-host-apis";
 import { activateInputActionIds } from "./plugin-input-action-state";
 import type {
 	PluginLocalContributions,
@@ -1055,11 +1060,14 @@ export function createPluginUiApi({
 		// 清单里的 name 通常是 `%plugin.name%` 这种 catalog 键，直接塞进 toast 会原样显示。
 		const title = resolvePluginDisplayText(plugin, options.title?.trim() || plugin.name);
 		const detail = hasError ? formatPluginErrorDetail(plugin, options.error) : null;
+		// 失败原因直接进正文：此前只藏在「复制堆栈」里，用户看到的永远只有「拉取失败」这类标题。
+		const reason = hasError ? formatPluginErrorSummary(options.error) : null;
+		const body = reason && !message.includes(reason) ? `${message}：${reason}` : message;
 		const durationMs = options.durationMs ?? (hasError ? 0 : undefined);
 		showToast({
 			variant,
 			title,
-			message,
+			message: body,
 			durationMs,
 			action: detail
 				? {

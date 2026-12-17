@@ -5,12 +5,14 @@ import {
 	closeFilePreviewTabAtom,
 	type FileExplorerRevealRequest,
 	type FilePreviewTab,
+	filePreviewPathMoveAtom,
 	filePreviewTabId,
 	filePreviewTabRevealNonce,
 	filePreviewTabRevealNonceAtom,
 	filePreviewTabsByWorkspaceAtom,
 	openFilePreviewTabAtom,
 } from "@shared/store/atoms";
+import { isSubPath, pathJoin } from "@shared/lib/utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActivityTabActivation } from "../registry/activation-context";
@@ -41,6 +43,15 @@ function FilePreviewTabBody({ workspaceId, cwd, path }: FilePreviewTabBodyProps)
 	const openFilePreviewTab = useSetAtom(openFilePreviewTabAtom);
 	const [previewPath, setPreviewPath] = useState(path);
 	useEffect(() => setPreviewPath(path), [path]);
+	const pathMove = useAtomValue(filePreviewPathMoveAtom);
+	useEffect(() => {
+		if (!pathMove) return;
+		setPreviewPath((current) => {
+			if (current === pathMove.from) return pathMove.to;
+			if (!isSubPath(current, pathMove.from)) return current;
+			return pathJoin(pathMove.to, current.slice(pathMove.from.length + 1));
+		});
+	}, [pathMove]);
 	const locateSequenceRef = useRef(0);
 	const [locateRequest, setLocateRequest] = useState<FileExplorerRevealRequest | null>(null);
 	const revealNonce = filePreviewTabRevealNonce(

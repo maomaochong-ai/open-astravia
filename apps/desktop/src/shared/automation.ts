@@ -53,6 +53,16 @@ export interface AutomationModel {
 
 export type AutomationNotifyWhen = "always" | "success" | "failure";
 
+/** 前置检查默认超时；省略 timeoutSeconds 时使用。 */
+export const AUTOMATION_PRECHECK_DEFAULT_TIMEOUT_SECONDS = 30;
+export const AUTOMATION_PRECHECK_MAX_TIMEOUT_SECONDS = 3600;
+
+/** 到点后在项目目录执行的前置检查命令：退出码 0 才继续，非 0 跳过本次执行。 */
+export interface AutomationPrecheck {
+	readonly command: string;
+	readonly timeoutSeconds?: number;
+}
+
 export interface AutomationNotification {
 	readonly webhookIds: readonly string[];
 	readonly when: AutomationNotifyWhen;
@@ -72,6 +82,8 @@ export interface ScheduledTask {
 	readonly model?: AutomationModel;
 	/** 指定由哪个智能体（Agent Profile）执行；缺省即普通会话。只在新建会话时生效。 */
 	readonly agentProfileId?: string;
+	/** 可选的运行条件：命令退出码为 0 才执行，否则跳过本次。 */
+	readonly precheck?: AutomationPrecheck;
 	readonly notification?: AutomationNotification;
 	/** 执行成功或失败后把结果发到当前 Claw 对话。 */
 	readonly notifyClaw?: boolean;
@@ -85,7 +97,16 @@ export interface ScheduledTask {
 
 export type AutomationTaskInput = Pick<
 	ScheduledTask,
-	"name" | "prompt" | "schedule" | "runTarget" | "model" | "agentProfileId" | "notification" | "notifyClaw" | "enabled"
+	| "name"
+	| "prompt"
+	| "schedule"
+	| "runTarget"
+	| "model"
+	| "agentProfileId"
+	| "precheck"
+	| "notification"
+	| "notifyClaw"
+	| "enabled"
 >;
 
 export type AutomationTaskCreateRequest = Omit<AutomationTaskInput, "runTarget"> & {
@@ -97,15 +118,15 @@ export type AutomationTaskUpdateRequest = Omit<AutomationTaskPatch, "runTarget">
 };
 
 export type AutomationTaskPatch = {
-	readonly [Key in keyof AutomationTaskInput]?: Key extends "model" | "agentProfileId" | "notification"
+	readonly [Key in keyof AutomationTaskInput]?: Key extends "model" | "agentProfileId" | "notification" | "precheck"
 		? AutomationTaskInput[Key] | null
 		: AutomationTaskInput[Key];
 };
 
 export type AutomationRecordStatus = "running" | "success" | "failed" | "aborted" | "skipped" | "missed";
 
-/** 未执行的原因：skipped 只会是 previous-running；missed 是应用未运行或系统休眠。 */
-export type AutomationNotRunReason = "previous-running" | "app-not-running" | "system-sleep";
+/** 未执行的原因：skipped 是上次仍在运行或前置检查未通过；missed 是应用未运行或系统休眠。 */
+export type AutomationNotRunReason = "previous-running" | "precheck-failed" | "app-not-running" | "system-sleep";
 
 export interface TaskExecutionRecord {
 	readonly id: string;
@@ -124,6 +145,8 @@ export interface TaskExecutionRecord {
 	readonly error?: string;
 	readonly durationMs?: number;
 	readonly reason?: AutomationNotRunReason;
+	/** 前置检查命令的输出摘要（保留末尾，最多约 2KB）；仅含前置检查的记录有值。 */
+	readonly precheckOutput?: string;
 	/** missed 记录合并了连续错过的次数；startedAt 为首次错过时刻，missedUntil 为最后一次。 */
 	readonly missedCount?: number;
 	readonly missedUntil?: number;
@@ -233,6 +256,13 @@ export function isAutomationSchedule(value: unknown): value is AutomationSchedul
 				isInteger(schedule.hour, 0, 23) &&
 				isInteger(schedule.minute, 0, 59)
 			);
+		case "interval":
+			return (
+				hasOnly("everyMinutes", "startAt") &&
+				isInteger(schedule.everyMinutes, 1, AUTOMATION_INTERVAL_MAX_MINUTES) &&
+				typeof schedule.startAt === "number" &&
+				Number.isFinite(schedule.startAt)
+			);
 		case "custom":
 			return hasOnly("cron") && typeof schedule.cron === "string" && schedule.cron.trim().split(/\s+/).length === 5;
 		default:
@@ -262,6 +292,18 @@ export function isAutomationModel(value: unknown): value is AutomationModel {
 		typeof model.key === "string" &&
 		model.key.trim().length > 0 &&
 		(model.reasoning === undefined || (typeof model.reasoning === "string" && model.reasoning.length > 0))
+	);
+}
+
+export function isAutomationPrecheck(value: unknown): value is AutomationPrecheck {
+	if (!value || typeof value !== "object") return false;
+	const precheck = value as Record<string, unknown>;
+	return (
+		Object.keys(precheck).every((key) => key === "command" || key === "timeoutSeconds") &&
+		typeof precheck.command === "string" &&
+		precheck.command.trim().length > 0 &&
+		(precheck.timeoutSeconds === undefined ||
+			isInteger(precheck.timeoutSeconds, 1, AUTOMATION_PRECHECK_MAX_TIMEOUT_SECONDS))
 	);
 }
 

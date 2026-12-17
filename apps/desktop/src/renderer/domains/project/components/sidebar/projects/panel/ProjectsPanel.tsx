@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { AddProjectMenu } from "../../add-project/AddProjectMenu";
 import { SidebarSessionViewMenuButton } from "../../SidebarSessionViewMenuButton";
 import { useConversationTagsSync } from "../../../../hooks/useConversationTagsSync";
+import { ArchivedSessionsSection } from "./ArchivedSessionsSection";
 import { DefaultConversationSection } from "./DefaultConversationSection";
 import { ProjectGroupsSection } from "./ProjectGroupsSection";
 import { ProjectsPanelEmptyState } from "./ProjectsPanelEmptyState";
@@ -69,10 +70,20 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 				{showStartCard && <ProjectsPanelEmptyState onNewConversation={newConversation} />}
 			</>
 		) : null;
+	const archivedSection =
+		model.archivedSessions.length > 0 ? (
+			<ArchivedSessionsSection
+				activeSessionPath={model.activeSessionPath}
+				activeTeamSessionId={model.activeTeamSessionId}
+				entries={model.archivedSessions}
+				onSelectSession={model.actions.selectSession}
+			/>
+		) : null;
 	if (model.projectsLoading) return <ProjectsLoadingView />;
 
 	return (
 		<ProjectsPanelView
+			archivedSection={archivedSection}
 			defaultSection={defaultSection}
 			emptyState={<ProjectsPanelEmptyState onNewConversation={newConversation} />}
 			menus={<ProjectsPanelMenus model={model} />}

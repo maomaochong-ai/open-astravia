@@ -8,6 +8,7 @@ import AdmZip from "adm-zip";
 import { ipcMain } from "electron";
 import { recordAbilityInstall } from "../abilities/ability-ledger.js";
 import { getBuiltinSkillPaths } from "../builtin-skills.js";
+import { mainT } from "../i18n/index.js";
 import { pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { parseFrontmatter, rewriteFrontmatterDescription } from "../skills/skill-frontmatter.js";
 import { installSkillFromMarketArchive, installSkillFromMarketSlug } from "../skills/skill-market-install.js";
@@ -145,7 +146,7 @@ export function registerSkillsIpc(): () => void {
 			throw new Error("Invalid archive buffer");
 		}
 		const buffer = Buffer.isBuffer(archiveBuffer) ? archiveBuffer : Buffer.from(archiveBuffer as ArrayBuffer);
-		if (buffer.length < 2) throw new Error("压缩包内容为空或格式无效");
+		if (buffer.length < 2) throw new Error(mainT("skillImport.emptyArchive"));
 
 		await mkdir(tmpBaseDir, { recursive: true });
 		const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -168,24 +169,24 @@ export function registerSkillsIpc(): () => void {
 					await rm(tmpFile, { force: true }).catch(() => {});
 				}
 			} else {
-				throw new Error("仅支持 .zip 或 .tar.gz / .tgz 格式");
+				throw new Error(mainT("skillImport.unsupportedFormat"));
 			}
 
 			const skillMdPath = findShallowestSkillMd(extractDir);
-			if (!skillMdPath) throw new Error("压缩包中未找到 SKILL.md");
+			if (!skillMdPath) throw new Error(mainT("skillImport.skillMdNotFound"));
 
 			const fm = parseFrontmatter(readFileSync(skillMdPath, "utf-8"));
-			if (!fm.name) throw new Error("SKILL.md frontmatter 缺少 name 字段");
-			if (!fm.description) throw new Error("SKILL.md frontmatter 缺少 description 字段");
+			if (!fm.name) throw new Error(mainT("skillImport.missingName"));
+			if (!fm.description) throw new Error(mainT("skillImport.missingDescription"));
 			if (!/^[a-z0-9-]{1,64}$/.test(fm.name)) {
-				throw new Error("name 仅允许小写字母、数字、连字符（1–64 字符）");
+				throw new Error(mainT("skillImport.invalidName"));
 			}
 
 			const skillsBaseDir = getSkillBaseDir();
 			const targetDir = join(skillsBaseDir, fm.name);
 			const manifest = readSkillsManifest();
 			if (manifest[fm.name] || existsSync(targetDir)) {
-				throw new Error(`已存在同名技能：${fm.name}`);
+				throw new Error(mainT("skillImport.alreadyExists", { name: fm.name }));
 			}
 
 			await mkdir(skillsBaseDir, { recursive: true });

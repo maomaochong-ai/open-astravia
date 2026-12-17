@@ -15,6 +15,7 @@ import {
 	type SnapshotRepo,
 	snapshotGit,
 } from "./snapshotRepo";
+import { type FileSource, type PathChange, parseRawTreeDiff } from "./turnAttribution";
 import type { ChangeEntry } from "./types";
 
 /**
@@ -32,8 +33,8 @@ import type { ChangeEntry } from "./types";
  * kept between snapshots, which lets git reuse its stat cache: only the first
  * snapshot of a repository hashes every file, later ones rehash what changed.
  *
- * 不是 Git 仓库的目录改用影子仓库（见 `snapshotRepo.ts`）。这里的每个函数都接收
- * 要用的存储，因此 diff、撤回与逐行留言对两者是同一套实现。
+ * A directory that is not a Git repository snapshots into a shadow repository
+ * instead (see `snapshotRepo.ts`); every function here takes the store to use.
  */
 
 /** Name of the private index file inside the repository's git dir. */
@@ -48,8 +49,15 @@ export interface TurnFileChange extends ChangeEntry {
 	deletions: number;
 	/** Git could not produce a text diff (images, archives …). */
 	binary: boolean;
-	/** 影子快照没收进来的大文件：内容未知，不能撤回。 */
+	/** A large file the shadow snapshot left out: its content is unknown, so it cannot be put back. */
 	skipped?: boolean;
+	/**
+	 * Who made the change, when it was not (only) this conversation's tools:
+	 * `mixed` files were also changed by something else during the turn, `other`
+	 * files only by something else. Absent means the turn's own, which is also
+	 * how reviews saved before attribution existed read back.
+	 */
+	source?: Exclude<FileSource, "turn">;
 }
 
 async function snapshotIndexFile(root: string): Promise<string> {
@@ -87,16 +95,16 @@ async function snapshotShadow(repo: SnapshotRepo & { kind: "shadow" }): Promise<
 	const add = await snapshotGit(repo, ["add", "-A", "--", ...SHADOW_PATHSPEC, ...nestedRepoExcludes(added.nestedRepos)], {
 		timeoutMs: SNAPSHOT_TIMEOUT_MS,
 	});
-	// 超时被杀：目录慢到不足以每轮取一次快照。
+	// Killed by the timeout: the directory is too slow to snapshot every turn.
 	if (add.exitCode === null) throw await disableShadowRepo(repo);
 	if (add.exitCode !== 0) throw failure(add, "add");
 	const evicted = await evictLargeFiles(repo, added.files);
-	// 占位 blob 只在真丢过文件时才需要写进对象库。
+	// Placeholders point at the empty blob, which is only written once a file was evicted.
 	const tree = await snapshotGit(repo, ["write-tree", "--missing-ok"]);
 	if (tree.exitCode !== 0) throw failure(tree, "write-tree");
 	const id = treeId(tree.stdout);
 	await keepTree(repo, id);
-	// 被丢掉的大文件内容已经在对象库里：现在就回收，而不是等两周。
+	// The evicted files' content is already in the object store; drop it now, not two weeks later.
 	if (evicted) await snapshotGit(repo, ["prune", "--expire=now"]);
 	return id;
 }
@@ -158,8 +166,9 @@ export function parseNumstatZ(raw: string): Map<string, LineCounts> {
 }
 
 /**
- * 两份快照里 blob 是大文件占位符的路径。只有影子快照会有占位符；项目里真有一个空文件，
- * 靠影子索引里占位符的 skip-worktree 标记区分。
+ * Paths whose blob is the placeholder of a large file in either snapshot. Only
+ * shadow snapshots have them; an empty file the project really has is told apart
+ * by the skip-worktree flag the placeholder carries in the shadow index.
  */
 async function skippedPaths(repo: SnapshotRepo, paths: readonly string[]): Promise<Set<string>> {
 	if (repo.kind !== "shadow" || paths.length === 0) return new Set();
@@ -174,10 +183,10 @@ async function skippedPaths(repo: SnapshotRepo, paths: readonly string[]): Promi
 }
 
 /**
- * Office 套装会在打开的文档旁留下锁文件：Word / Excel / PowerPoint 的属主文件
- * （`~$report.docx`）、Word 的自动保存临时文件（`~WRL0001.tmp`）与 LibreOffice 的
- * 锁文件（`.~lock.report.docx#`）。它们随文档的开关出现和消失，从来不是 agent 改的
- * 东西，因此不该出现在「本轮改了什么」里。
+ * Lock files office suites keep beside an open document: Word / Excel / PowerPoint
+ * owner files (`~$report.docx`), Word's autosave temporaries (`~WRL0001.tmp`) and
+ * LibreOffice locks (`.~lock.report.docx#`). They come and go as the user opens
+ * and closes documents, so they are never something the agent changed.
  */
 export function isOfficeLockFile(path: string): boolean {
 	const name = path.slice(path.lastIndexOf("/") + 1);
@@ -204,6 +213,14 @@ export async function diffSnapshots(repo: SnapshotRepo, before: string, after: s
 		const change: TurnFileChange = { ...entry, additions: c?.additions ?? 0, deletions: c?.deletions ?? 0, binary: c?.binary ?? false };
 		return skipped.has(entry.path) ? { ...change, binary: true, skipped: true } : change;
 	});
+}
+
+/** Every path that differs between two snapshots, with its blob on each side (renames split). */
+export async function pathChanges(repo: SnapshotRepo, before: string, after: string): Promise<PathChange[]> {
+	if (before === after) return [];
+	const res = await snapshotGit(repo, ["-c", "core.quotePath=false", "diff-tree", "-r", "-z", "--raw", "--no-renames", before, after]);
+	if (res.exitCode !== 0) throw failure(res, "diff-tree");
+	return parseRawTreeDiff(res.stdout);
 }
 
 /**
@@ -302,7 +319,8 @@ async function runRaw(repo: SnapshotRepo, args: string[]): Promise<void> {
  * restoring from a tree that lacks it, an untracked one through `clean`.
  */
 export function applyTreeToPaths(repo: SnapshotRepo, tree: string, paths: readonly string[]): Promise<void> {
-	// `restore` 会锁索引。Git 仓库里那是用户的索引，和其它写入共用；影子仓库里就是快照索引。
+	// `restore` locks the index. In a Git repository that is the user's index, shared
+	// with their other writes; in a shadow repository it is the snapshot index.
 	const enqueue = repo.kind === "shadow" ? enqueueSnapshot : enqueueWrite;
 	return enqueue(async () => {
 		if (paths.length === 0) return;
@@ -311,7 +329,19 @@ export function applyTreeToPaths(repo: SnapshotRepo, tree: string, paths: readon
 		const indexed = absent.length > 0 ? await pathsInIndex(repo, absent) : new Set<string>();
 		const restore = [...present, ...absent.filter((path) => indexed.has(path))];
 		const untracked = absent.filter((path) => !indexed.has(path));
-		if (restore.length > 0) await runRaw(repo, ["--literal-pathspecs", "restore", `--source=${tree}`, "--worktree", "--", ...restore]);
+		if (restore.length > 0)
+			await runRaw(repo, [
+				"-c",
+				"core.autocrlf=false",
+				"-c",
+				"core.safecrlf=false",
+				"--literal-pathspecs",
+				"restore",
+				`--source=${tree}`,
+				"--worktree",
+				"--",
+				...restore,
+			]);
 		if (untracked.length > 0) await runRaw(repo, ["--literal-pathspecs", "clean", "-f", "-q", "--", ...untracked]);
 	});
 }

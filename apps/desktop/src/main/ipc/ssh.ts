@@ -3,6 +3,7 @@ import type { SshHostInput } from "@astravia/ssh-transport";
 import { ipcMain } from "electron";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
 import { getAppLogger } from "../logger.js";
+import { inspectIdentityFile } from "../ssh/identity-file.js";
 import { getSshPortForwardService } from "../ssh/port-forward-service.js";
 import { probeSshHost } from "../ssh/ssh-host-probe.js";
 import { SshHostRebindError } from "../ssh/ssh-host-service.js";
@@ -27,6 +28,7 @@ const CHANNELS = {
 	OPEN_FORWARD: "astravia:ssh:open-port-forward",
 	CLOSE_FORWARD: "astravia:ssh:close-port-forward",
 	TERMINATE_PROCESS: "astravia:ssh:terminate-process",
+	INSPECT_IDENTITY_FILE: "astravia:ssh:inspect-identity-file",
 } as const;
 
 function asString(value: unknown): string {
@@ -155,6 +157,8 @@ export function registerSshIpc(): () => void {
 	);
 
 	// 端口面板里「停掉这个服务」。pid 由界面从扫描结果里带回来，非法值交给连接层拒绝。
+	ipcMain.handle(CHANNELS.INSPECT_IDENTITY_FILE, (_event, path: unknown) => inspectIdentityFile(asString(path)));
+
 	ipcMain.handle(CHANNELS.TERMINATE_PROCESS, (_event, input: unknown) => {
 		const raw = (input ?? {}) as Record<string, unknown>;
 		return getSshConnection(asString(raw.hostId)).then((c) =>

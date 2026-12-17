@@ -1877,7 +1877,8 @@
 		"groups": {
 			"conversations": "对话",
 			"projects": "项目",
-			"knowledge": "知识库"
+			"knowledge": "知识库",
+			"worktrees": "Worktree"
 		},
 		"owner": {
 			"conversations": "对话",
@@ -1903,6 +1904,11 @@
 				"title": "本轮审阅快照",
 				"description": "非 Git 项目（如 SVN）为审阅和撤回每轮改动存的快照。清理后上一轮改动不能再撤回，下一轮会重新记录。",
 				"confirm": "将删除 {{count}} 个项目的本轮审阅快照，共 {{size}}。这些项目上一轮的改动将不能再撤回，项目文件本身不受影响。"
+			},
+			"worktrees": {
+				"title": "用不着的 worktree",
+				"description": "改动都已在项目目录里、或本来就没有改动的 worktree，以及 Git 已经不认的残留目录。还有改动的会保留，留给你判断。",
+				"confirm": "将删除 {{count}} 个用不着的 worktree，共 {{size}}，在里面运行的会话一起删除。它们的改动都已在项目目录里，或本来就没有改动；分支按规则保留或删除。"
 			}
 		},
 		"assistTitle": "让 Astravia 清理",
@@ -1910,7 +1916,19 @@
 		"assistAction": "开始对话",
 		"assistNoModel": "需要先配置模型，Astravia 才能帮你清理。",
 		"assistSetupModel": "配置模型",
-		"assistMessage": "@skill:astravia-storage-cleanup 帮我看看 Astravia 占用了多少空间，列出可以清理的内容"
+		"assistMessage": "@skill:astravia-storage-cleanup 帮我看看 Astravia 占用了多少空间，列出可以清理的内容",
+		"worktreeCleanup": {
+			"description": "Astravia 建的 worktree 多了会占磁盘。删除前会存成快照，在里面运行过的会话保留，打开时可以恢复。有会话正在运行或已置顶的 worktree 不清理。",
+			"maxKept": "每个仓库最多保留",
+			"maxKeptDescription": "超出的按最近使用时间，从最久没用的开始清理。",
+			"idleDays": "闲置多久后清理",
+			"idleDaysDescription": "按 worktree 里会话最后一条消息或最近一次 git 操作计算。",
+			"unlimited": "不限",
+			"never": "不清理",
+			"count": "{{count}} 个",
+			"days": "{{count}} 天",
+			"saveFailed": "没能保存自动清理设置"
+		}
 	},
 	"aiAssist": {
 		"cta": "让Astravia帮您配置",
@@ -3017,7 +3035,7 @@
 	"redeemSuccess": "兑换成功，已增加 {{amount}}。",
 	"redeemEmpty": "请填写兑换码",
 	"logoutAction": "退出登录",
-  "logoutConfirmTitle": "确定退出登录？",
+	"logoutConfirmTitle": "确定退出登录？",
 	"logoutHint": "退出后需要重新输入账号与密码才能继续使用企业分配的额度。",
 	"section_experimental-features": "实验性功能",
 	"experimentalCodemode": {
@@ -3122,5 +3140,20 @@
 		"bash": "Agent 的命令按 bash 语法执行，会读登录配置（如 ~/.bash_profile），不会直接读 ~/.bashrc。",
 		"windowsPosix": "命令按 bash 语法执行，可以用 && 和 $VAR。"
 	},
-	"navSearch": "搜索"
+	"navSearch": "搜索",
+	"sshIdentityFileDialogTitle": "选择私钥文件",
+	"sshIdentityFilePick": "选择文件",
+	"sshIdentityFileFilterPrivateKey": "私钥文件",
+	"sshIdentityFileFilterAll": "所有文件",
+	"sshIdentityFileChecking": "正在检查私钥…",
+	"sshIdentityFileOk": "将使用 {{path}}",
+	"sshIdentityFileWarningPermissions": "私钥权限过宽，其他用户也可以读取；OpenSSH 可能拒绝使用，建议执行 chmod 600。",
+	"sshIdentityFileErrorEmpty": "请填写私钥路径，或留空使用默认身份。",
+	"sshIdentityFileErrorInvalid": "私钥路径无效。",
+	"sshIdentityFileErrorNotFound": "找不到该私钥文件。",
+	"sshIdentityFileErrorNotAFile": "该路径不是文件。",
+	"sshIdentityFileErrorUnreadable": "无法读取该私钥文件。",
+	"section_storage-worktree-cleanup": "自动清理 worktree",
+	"aboutContributors": "Astravia 的贡献者",
+	"aboutContributorsAction": "查看"
 }
