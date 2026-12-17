@@ -96,6 +96,12 @@ enum class RemoteRequestMethod {
     @SerialName("file.list") FileList,
     @SerialName("file.stat") FileStat,
     @SerialName("file.read") FileRead,
+
+    /** Plugin tool-call views for a WebView (ADR-0173); sent only to a desktop that declares `pluginViews`. */
+    @SerialName("plugin.views") PluginViews,
+    @SerialName("plugin.asset") PluginAsset,
+    @SerialName("tool.call") ToolCall,
+    @SerialName("plugin.call") PluginCall,
 }
 
 @Serializable
@@ -130,6 +136,9 @@ enum class RemoteEventName {
     @SerialName("diagnostics.updated") DiagnosticsUpdated,
     @SerialName("screen.status") ScreenStatus,
     @SerialName("screen.cursor") ScreenCursor,
+
+    /** The desktop's plugin view list changed (ADR-0173). */
+    @SerialName("plugin.views") PluginViews,
 }
 
 @Serializable
@@ -162,13 +171,13 @@ enum class RemoteErrorCode {
     @SerialName("transport_closed") TransportClosed,
     @SerialName("internal_error") InternalError,
 
-    /** The file lies outside what the phone may read. */
+    /** The file lies outside what the phone may read (ADR-0139). */
     @SerialName("forbidden") Forbidden,
 
     /** The file is larger than a phone may preview. */
     @SerialName("too_large") TooLarge,
 
-    /** The file changed between two chunks of one `file.read`; read it again from the start. */
+    /** The file changed between two chunks of one `file.read`, or a `plugin.asset` revision is stale; start again. */
     @SerialName("file_changed") FileChanged,
 }
 

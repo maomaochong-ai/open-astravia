@@ -30,6 +30,12 @@ sealed interface TurnSegment {
 
     data class Work(override val id: String, val steps: List<WorkStep>) : TurnSegment
 
+    /** A tool call a plugin draws with its own view (ADR-0173): a card of its own, not a step of a folded group. */
+    data class View(val card: ToolCard) : TurnSegment {
+        override val id: String
+            get() = card.toolCallId
+    }
+
     data class Text(override val id: String, val text: String) : TurnSegment
 
     /** `count` > 1 when the same failure repeated, e.g. over automatic retries. */
@@ -51,7 +57,7 @@ data class AgentTurn(
                 when (segment) {
                     is TurnSegment.Text -> texts.addFirst(segment.text)
                     is TurnSegment.Error -> continue
-                    is TurnSegment.Work -> break
+                    is TurnSegment.Work, is TurnSegment.View -> break
                 }
             }
             return texts.joinToString("\n\n")
@@ -93,8 +99,10 @@ object ChatTurns {
      * marker (e.g. compaction) ends the turn; errors stay inside it. `waiting`
      * means the session is working: a turn with nothing to show yet still
      * appears, so a sent message never sits there without feedback.
+     * `viewTools` names the tools whose calls a plugin draws as a card of their own; each ends the
+     * work group before it, and the tools after it start another, so the chat keeps the order of the work.
      */
-    fun build(items: List<TranscriptItem>, waiting: Boolean = false): List<ChatBlock> {
+    fun build(items: List<TranscriptItem>, waiting: Boolean = false, viewTools: Set<String> = emptySet()): List<ChatBlock> {
         val blocks = mutableListOf<ChatBlock>()
         for (item in items) {
             when (item) {
@@ -105,7 +113,7 @@ object ChatTurns {
                     val existing = blocks.lastOrNull() as? ChatBlock.Turn
                     if (existing != null) blocks.removeAt(blocks.lastIndex)
                     val turn = existing?.turn ?: AgentTurn(reply.id, emptyList(), false, reply.at)
-                    blocks += ChatBlock.Turn(append(reply, turn).copy(streaming = reply.streaming))
+                    blocks += ChatBlock.Turn(append(reply, turn, viewTools).copy(streaming = reply.streaming))
                 }
             }
         }
@@ -120,7 +128,7 @@ object ChatTurns {
         return blocks
     }
 
-    private fun append(reply: AssistantTurn, turn: AgentTurn): AgentTurn {
+    private fun append(reply: AssistantTurn, turn: AgentTurn, viewTools: Set<String>): AgentTurn {
         val segments = turn.segments.toMutableList()
         val steps = mutableListOf<WorkStep>()
         if (reply.thinking.isNotBlank()) steps += WorkStep.Thinking("${reply.id}-thinking", reply.thinking)
@@ -131,12 +139,13 @@ object ChatTurns {
             // successfully; like the desktop, those failures are dropped.
             while (segments.lastOrNull() is TurnSegment.Error) segments.removeAt(segments.lastIndex)
         }
-        if (steps.isNotEmpty()) {
+        steps.forEachIndexed { index, step ->
             val previous = segments.lastOrNull() as? TurnSegment.Work
-            if (previous != null) {
-                segments[segments.lastIndex] = previous.copy(steps = previous.steps + steps)
-            } else {
-                segments += TurnSegment.Work("${reply.id}-work", steps)
+            when {
+                step is WorkStep.Tool && step.card.toolName in viewTools -> segments += TurnSegment.View(step.card)
+                previous != null -> segments[segments.lastIndex] = previous.copy(steps = previous.steps + step)
+                // The first group of a reply keeps its plain id; later ones, split off by a view, are told apart by where they start.
+                else -> segments += TurnSegment.Work(if (index == 0) "${reply.id}-work" else "${reply.id}-work-$index", listOf(step))
             }
         }
         if (hasText) segments += TurnSegment.Text("${reply.id}-text", reply.text)

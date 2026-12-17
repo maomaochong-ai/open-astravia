@@ -1,5 +1,6 @@
 package org.astravia.android.domain.work
 
+import org.astravia.android.domain.remote.MAIN_SPACE_ID
 import org.astravia.android.domain.remote.RemoteSessionStatus
 import org.astravia.android.domain.remote.RemoteSessionSummary
 import kotlin.test.Test
@@ -58,7 +59,7 @@ class SessionFilterTest {
         assertEquals(listOf("web-stop", "chat-done", "web-ask", "chat-ask"), ids(SessionFilter(), list).take(4))
         assertEquals(
             listOf("web-stop", "web-ask", "web-idle"),
-            ids(SessionFilter(kind = SessionKind.Project, projectCwd = "/code/web"), list),
+            ids(SessionFilter(scope = ProjectScope.Project("/code/web")), list),
             "a pin only lifts the session where the filter shows it",
         )
     }
@@ -66,32 +67,20 @@ class SessionFilterTest {
     @Test
     fun narrowsByStatusKindAndProject() {
         assertEquals(listOf("app-think", "app-run"), ids(SessionFilter(status = SessionStatusGroup.Processing)))
-        assertEquals(listOf("chat-done"), ids(SessionFilter(status = SessionStatusGroup.Done, kind = SessionKind.Conversation)))
-        assertEquals(listOf("web-ask", "web-stop", "app-think", "app-run", "app-fail", "web-idle"), ids(SessionFilter(kind = SessionKind.Project)))
+        assertEquals(listOf("chat-done"), ids(SessionFilter(status = SessionStatusGroup.Done, scope = ProjectScope.Conversations())))
         assertEquals(
             listOf("web-ask"),
-            ids(SessionFilter(status = SessionStatusGroup.Waiting, kind = SessionKind.Project, projectCwd = "/code/web")),
+            ids(SessionFilter(status = SessionStatusGroup.Waiting, scope = ProjectScope.Project("/code/web"))),
         )
-    }
-
-    @Test
-    fun leavingTheProjectKindForgetsTheChosenProject() {
-        var filter = SessionFilter(kind = SessionKind.Project, projectCwd = "/code/app")
-        filter = filter.withKind(SessionKind.Conversation)
-        assertNull(filter.projectCwd)
-        filter = filter.withKind(SessionKind.Project)
-        assertEquals(6, ids(filter).size, "back to all projects, not the one picked before")
-        assertNull(SessionFilter(kind = SessionKind.Conversation, projectCwd = "/code/app").projectCwd)
     }
 
     @Test
     fun isActiveOnlyWhenSomethingIsNarrowed() {
         assertFalse(SessionFilter().isActive)
         assertTrue(SessionFilter(status = SessionStatusGroup.Waiting).isActive)
-        assertTrue(SessionFilter(kind = SessionKind.Conversation).isActive)
-        val filter = SessionFilter(kind = SessionKind.Project, projectCwd = "/code/app")
-        assertTrue(filter.isActive)
-        assertFalse(filter.withKind(null).isActive, "clearing the kind also drops the project")
+        assertTrue(SessionFilter(scope = ProjectScope.Conversations()).isActive)
+        assertTrue(SessionFilter(scope = ProjectScope.Space("work")).isActive)
+        assertFalse(SessionFilter(SessionStatusGroup.Waiting).withStatus(null).isActive)
     }
 
     @Test
@@ -102,21 +91,53 @@ class SessionFilterTest {
     }
 
     @Test
-    fun treatsEverySessionAsAProjectUntilTheConversationBucketIsKnown() {
-        assertTrue(SessionFilter(kind = SessionKind.Conversation).apply(sessions, conversationCwd = null).isEmpty())
-        assertEquals(sessions.size, SessionFilter(kind = SessionKind.Project).apply(sessions, conversationCwd = null).size)
+    fun noSessionIsAConversationUntilTheConversationBucketIsKnown() {
+        assertTrue(SessionFilter(scope = ProjectScope.Conversations()).apply(sessions, conversationCwd = null).isEmpty())
+        assertEquals(3, SessionFilter(scope = ProjectScope.Project("/code/app")).apply(sessions, conversationCwd = null).size)
     }
 
     @Test
-    fun scopeSetsKindAndProjectTogether() {
+    fun scopeChangesKeepTheStatusAndReplaceTheWholeChoice() {
         var filter = SessionFilter(status = SessionStatusGroup.Waiting)
         assertEquals(ProjectScope.All, filter.scope)
         filter = filter.withScope(ProjectScope.Project("/a"))
-        assertEquals(SessionFilter(SessionStatusGroup.Waiting, SessionKind.Project, "/a"), filter)
-        assertEquals(ProjectScope.Project("/a"), filter.scope)
-        filter = filter.withScope(ProjectScope.Conversations)
-        assertEquals(SessionFilter(SessionStatusGroup.Waiting, SessionKind.Conversation), filter, "leaving a project drops its path")
+        assertEquals("/a", filter.projectCwd)
+        filter = filter.withScope(ProjectScope.Conversations("work"))
+        assertEquals(SessionFilter(SessionStatusGroup.Waiting, ProjectScope.Conversations("work")), filter)
+        assertNull(filter.projectCwd, "leaving a project drops its path")
         assertEquals(SessionFilter(SessionStatusGroup.Waiting), filter.withScope(ProjectScope.All))
-        assertEquals(ProjectScope.All, SessionFilter(kind = SessionKind.Project).scope, "every project is not one the picker offers")
+    }
+
+    private fun inSpace(vararg spaces: Pair<String, String>) = sessions.map { it.copy(spaceId = spaces.toMap()[it.id] ?: MAIN_SPACE_ID) }
+
+    @Test
+    fun matchesByWorkspaceWhereTheScopeNamesOne() {
+        val list = inSpace("chat-done" to "work", "app-run" to "work", "app-think" to "work", "app-fail" to "work", "web-ask" to "play")
+        assertEquals(listOf("chat-done", "app-think", "app-run", "app-fail"), ids(SessionFilter(scope = ProjectScope.Space("work")), list))
+        assertEquals(listOf("chat-done"), ids(SessionFilter(scope = ProjectScope.Conversations("work")), list), "only conversations of that workspace")
+        assertEquals(listOf("chat-ask"), ids(SessionFilter(scope = ProjectScope.Conversations()), list), "the main workspace keeps what stayed in it")
+        assertEquals(listOf("app-think", "app-run", "app-fail"), ids(SessionFilter(scope = ProjectScope.Project("/code/app")), list))
+        assertEquals(sessions.size, ids(SessionFilter(), list).size)
+    }
+
+    @Test
+    fun withoutWorkspacesConversationsOfMainIsTodaysConversations() {
+        assertEquals(listOf("chat-ask", "chat-done"), ids(SessionFilter(scope = ProjectScope.Conversations())))
+    }
+
+    @Test
+    fun aStartedSessionGoesToTheConversationsOfTheChosenWorkspaceOrTheProject() {
+        assertEquals(ProjectScope.Conversations(), ProjectScope.All.startTarget)
+        assertEquals(ProjectScope.Conversations("work"), ProjectScope.Space("work").startTarget)
+        assertEquals(ProjectScope.Conversations("work"), ProjectScope.Conversations("work").startTarget)
+        assertEquals(ProjectScope.Project("/a"), ProjectScope.Project("/a").startTarget)
+    }
+
+    @Test
+    fun aTargetSurvivesBeingSavedAsAString() {
+        listOf(ProjectScope.Conversations(), ProjectScope.Conversations("work"), ProjectScope.Project("/code/a:b")).forEach {
+            assertEquals(it, decodeTarget(it.encode()))
+        }
+        assertNull(decodeTarget("/code/app"))
     }
 }

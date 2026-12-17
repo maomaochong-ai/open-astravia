@@ -14,6 +14,7 @@ import org.astravia.android.app.ThemeMode
 import org.astravia.android.domain.remote.pairing.InviteCodeLookup
 import org.astravia.android.domain.remote.pairing.PairingFailure
 import org.astravia.android.domain.remote.protocol.InviteCode
+import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.invalid_pairing_invite
 import org.astravia.android.resources.pair_invite_not_found
@@ -102,15 +103,15 @@ class AppViewModelWorkTest {
         runTest(dispatcher) {
             val vm = viewModel()
             advanceUntilIdle()
-            vm.startNewSession("/code/astravia")
-            assertEquals(Slot.NewSession("/code/astravia"), vm.state.value.slot)
+            vm.startNewSession(ProjectScope.Project("/code/astravia"))
+            assertEquals(Slot.NewSession(ProjectScope.Project("/code/astravia")), vm.state.value.slot)
 
             vm.show("local-1")
-            vm.returnToNewSession("local-1", "/code/astravia")
-            assertEquals(Slot.NewSession("/code/astravia"), vm.state.value.slot)
+            vm.returnToNewSession("local-1", ProjectScope.Project("/code/astravia"))
+            assertEquals(Slot.NewSession(ProjectScope.Project("/code/astravia")), vm.state.value.slot)
 
             vm.show("s2")
-            vm.returnToNewSession("local-1", null)
+            vm.returnToNewSession("local-1", ProjectScope.Conversations())
             assertEquals(Slot.Session("s2"), vm.state.value.slot, "a user who already left that chat stays where they are")
         }
 
@@ -196,7 +197,7 @@ class AppViewModelWorkTest {
             val vm = AppViewModel(AppContainer(preferences = AppPreferences(MapSettings()), mirror = unpairedMirror()), InviteCodeLookup { url -> asked += url; 404 to "" })
             advanceUntilIdle()
 
-            vm.connectDesktop("ASTRAVIA://PAIR/K7Q29MXD/482913")
+            vm.connectDesktop("VETTA://PAIR/K7Q29MXD/482913")
             advanceUntilIdle()
             assertEquals(
                 (listOf(InviteCode.DEFAULT_RELAY_BASE_URL) + InviteCode.LEGACY_RELAY_BASE_URLS).map { InviteCode.boxUrl(it, "K7Q29MXD") },
@@ -205,7 +206,7 @@ class AppViewModelWorkTest {
             assertEquals(UiText.Resource(Res.string.pair_invite_not_found), vm.state.value.pairingError?.message)
 
             // Opened from the camera: the link is checked, then looked up on the desktop's own relay.
-            vm.handlePairingInvite("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test")
+            vm.handlePairingInvite("VETTA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test")
             advanceUntilIdle()
             assertEquals(InviteCode.boxUrl("wss://relay.mine.test", "K7Q29MXD"), asked.last())
         }

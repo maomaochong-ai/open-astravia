@@ -1,6 +1,7 @@
 package org.astravia.android.app
 
 import com.russhwolf.settings.Settings
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,6 +80,7 @@ class AppContainer(
             deviceName: String = "Android",
             onTurnEnd: () -> Unit = {},
             createP2pTransport: P2pRemoteTransportFactory? = null,
+            pluginViewsDir: File? = null,
         ): MirrorPlatform =
             MirrorPlatform(
                 settings = Settings(),
@@ -86,6 +88,7 @@ class AppContainer(
                 cache = cache,
                 createTransport = { url, pairingSecret -> KtorWebSocketRemoteTransport(url, pairingSecret, scope) },
                 createP2pTransport = createP2pTransport,
+                pluginViewsDir = pluginViewsDir,
                 deviceName = deviceName,
                 now = ::nowEpochMs,
                 onTurnEnd = onTurnEnd,

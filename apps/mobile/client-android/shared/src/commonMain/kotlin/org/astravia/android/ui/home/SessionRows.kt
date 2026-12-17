@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -65,6 +67,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.astravia.android.domain.remote.RemoteSessionStatus
 import org.astravia.android.domain.remote.RemoteSessionSummary
+import org.astravia.android.domain.remote.RemoteSessionWorktree
 import org.astravia.android.domain.work.ProjectDigest
 import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.domain.work.SessionFilter
@@ -86,6 +89,7 @@ import org.astravia.android.resources.session_pinned
 import org.astravia.android.resources.session_rename
 import org.astravia.android.resources.session_rename_title
 import org.astravia.android.resources.session_unpin
+import org.astravia.android.resources.session_worktree_removed
 import org.astravia.android.resources.work_group_done
 import org.astravia.android.resources.work_group_processing
 import org.astravia.android.resources.work_group_waiting
@@ -104,6 +108,44 @@ import org.astravia.android.ui.work.workSessionTitle
 
 /** The project icon, on project rows and session badges. */
 val ProjectIcon: ImageVector = Icons.Outlined.Folder
+
+/** The branch glyph, beside a session's worktree. */
+val WorktreeIcon: ImageVector = Icons.AutoMirrored.Outlined.CallSplit
+
+/**
+ * What a session's row says about its worktree: the branch, or that it was deleted.
+ * Null outside a worktree, and for a detached HEAD, which has no branch to name.
+ */
+@Composable
+fun worktreeLabel(worktree: RemoteSessionWorktree?): String? =
+    when {
+        worktree == null -> null
+        worktree.removed -> stringResource(Res.string.session_worktree_removed)
+        else -> worktree.branch
+    }
+
+/**
+ * The branch glyph and [worktreeLabel], beside a session's title. Capped in width so the
+ * title keeps its room, and cut in the middle so a long branch keeps its prefix and its end.
+ */
+@Composable
+fun WorktreeCaption(sessionId: String, worktree: RemoteSessionWorktree?, color: Color) {
+    val label = worktreeLabel(worktree) ?: return
+    Row(
+        Modifier.widthIn(max = 128.dp).testTag("session.$sessionId.worktree"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(WorktreeIcon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
 
 /**
  * A session's project and when it last moved, on one line: the folder icon, the name,
@@ -169,6 +211,7 @@ fun SessionCard(
     val title = workSessionTitle(session.title)
     val project = session.projectName.takeIf { showsProject && it.isNotBlank() && session.projectCwd != conversationCwd }
     val time = session.updatedAt.takeIf { it > 0 }?.let { relativeTimeLabel(it) }
+    val worktree = worktreeLabel(session.worktree)
     val status = statusLabel(session.status)
     val pinnedLabel = stringResource(Res.string.session_pinned)
     val pinLabel = stringResource(if (session.pinned) Res.string.session_unpin else Res.string.session_pin)
@@ -192,7 +235,7 @@ fun SessionCard(
                 .testTag("session.${session.id}")
                 .springClickable(pressedScale = 0.98f, highlight = RectangleShape, onClick = onOpen)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = listOfNotNull(title, status, pinnedLabel.takeIf { session.pinned }, project, time).joinToString(", ")
+                    contentDescription = listOfNotNull(title, status, pinnedLabel.takeIf { session.pinned }, project, worktree, time).joinToString(", ")
                     customActions =
                         listOf(
                             CustomAccessibilityAction(pinLabel) {
@@ -221,13 +264,19 @@ fun SessionCard(
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        // A session whose worktree was deleted can no longer open.
+                        color = if (session.worktree?.removed == true) colors.ink2 else Color.Unspecified,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    WorktreeCaption(session.id, session.worktree, colors.ink2)
+                }
                 SessionProjectLine(session.id, project, time, colors.ink2)
             }
             StatusGlyph(session.status, modifier = Modifier.padding(top = 4.dp), size = 15.dp)

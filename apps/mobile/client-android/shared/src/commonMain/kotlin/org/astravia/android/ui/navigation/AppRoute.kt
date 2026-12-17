@@ -1,9 +1,11 @@
 package org.astravia.android.ui.navigation
 
+import org.astravia.android.domain.work.ProjectScope
+
 /** What the root shows: one session at a time, New Session when there is none (the iPhone's `Slot`). */
 sealed interface Slot {
-    /** `projectCwd` is chosen up front; `null` starts in the desktop's conversations. */
-    data class NewSession(val projectCwd: String? = null) : Slot
+    /** `target` is chosen up front: a project, or a workspace's conversations. */
+    data class NewSession(val target: ProjectScope.Target = ProjectScope.Conversations()) : Slot
 
     /** One desktop session; `sessionId` may be the local id of one New Session is starting. */
     data class Session(val sessionId: String) : Slot

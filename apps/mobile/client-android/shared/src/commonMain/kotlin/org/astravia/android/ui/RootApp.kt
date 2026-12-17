@@ -51,6 +51,7 @@ import org.astravia.android.app.AppContainer
 import org.astravia.android.domain.work.IncomingShare
 import org.astravia.android.domain.work.LaunchTarget
 import org.astravia.android.domain.work.MirrorState
+import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.domain.work.PromptDraft
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.new_session_title
@@ -79,6 +80,7 @@ import org.astravia.android.ui.shell.LocalHomeBeside
 import org.astravia.android.ui.theme.AstraviaTheme
 import org.astravia.android.ui.theme.astraviaExtra
 import org.astravia.android.ui.work.NewSessionScreen
+import org.astravia.android.ui.work.RemovedWorktreeScreen
 import org.astravia.android.ui.work.SessionScreen
 import org.astravia.android.ui.work.WorkViewModel
 
@@ -252,7 +254,7 @@ fun RootApp(
                         state = workState,
                         actions = work,
                         onOpenSession = vm::show,
-                        onNewSession = vm::startNewSession,
+                        onNewSession = { vm.startNewSession() },
                         onShowAllSessions = vm::showAllSessions,
                         onRefresh = work::refresh,
                         onDismiss = vm::closeBoard,
@@ -296,12 +298,12 @@ private fun SlotContent(slot: Slot, workState: MirrorState, vm: AppViewModel, wo
                         state = workState,
                         draft = drafts[WorkViewModel.NEW_SESSION_DRAFT] ?: PromptDraft(),
                         onDraftChange = { work.setDraft(WorkViewModel.NEW_SESSION_DRAFT, it) },
-                        initialProjectCwd = slot.projectCwd,
+                        initialTarget = slot.target,
                         restored = restored,
                         onPrepare = work::prepareNewSession,
                         onStart = { start ->
                             var started = ""
-                            work.startSession(start) { vm.returnToNewSession(started, start.projectCwd) }?.let { id ->
+                            work.startSession(start) { vm.returnToNewSession(started, start.target) }?.let { id ->
                                 started = id
                                 vm.show(id)
                             }
@@ -316,24 +318,29 @@ private fun SlotContent(slot: Slot, workState: MirrorState, vm: AppViewModel, wo
                         onLoadSkills = work::loadSkills,
                     )
                 }
+            // Every way into a chat comes through here; one whose worktree was deleted cannot open.
             is Slot.Session ->
-                SessionScreen(
-                    sessionId = slot.sessionId,
-                    state = workState,
-                    draft = drafts[slot.sessionId] ?: PromptDraft(),
-                    actions = work,
-                    onOpenHome = vm::openDrawer,
-                    onPair = vm::openPairing,
-                    headerActions = {
-                        // New Session in the chat's own project.
-                        val id = workState.resolve(slot.sessionId)
-                        IconButton(
-                            onClick = { vm.startNewSession(workState.session(id)?.projectCwd?.takeIf { it != workState.conversationCwd }) },
-                            enabled = !workState.isStarting(slot.sessionId),
-                            modifier = Modifier.testTag("chat.newSession"),
-                        ) { Icon(Icons.Outlined.EditNote, contentDescription = stringResource(Res.string.new_session_title)) }
-                    },
-                )
+                if (workState.worktreeRemoved(slot.sessionId)) {
+                    RemovedWorktreeScreen(slot.sessionId, workState, work, onOpenHome = vm::openDrawer)
+                } else {
+                    SessionScreen(
+                        sessionId = slot.sessionId,
+                        state = workState,
+                        draft = drafts[slot.sessionId] ?: PromptDraft(),
+                        actions = work,
+                        onOpenHome = vm::openDrawer,
+                        onPair = vm::openPairing,
+                        headerActions = {
+                            // New Session in the chat's own project.
+                            val id = workState.resolve(slot.sessionId)
+                            IconButton(
+                                onClick = { vm.startNewSession(workState.newSessionTarget(workState.session(id))) },
+                                enabled = !workState.isStarting(slot.sessionId),
+                                modifier = Modifier.testTag("chat.newSession"),
+                            ) { Icon(Icons.Outlined.EditNote, contentDescription = stringResource(Res.string.new_session_title)) }
+                        },
+                    )
+                }
         }
     }
 }
@@ -341,7 +348,9 @@ private fun SlotContent(slot: Slot, workState: MirrorState, vm: AppViewModel, wo
 /** Home and the pages pushed over it, sliding in from the right as a navigation stack does. */
 @Composable
 private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewModel, work: WorkViewModel, viewerUrl: String?) {
-    val filter by work.filter.collectAsState()
+    val chosenFilter by work.filter.collectAsState()
+    // A workspace the desktop no longer has falls back to the main one.
+    val filter = remember(chosenFilter, workState.spaces) { chosenFilter.withScope(workState.workspaces.normalize(chosenFilter.scope)) }
     AnimatedContent(
         targetState = state.homePath,
         contentKey = { path -> path.size to path.lastOrNull() },
@@ -369,7 +378,7 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                             // Filtered to a project: a new session starts there, and the entry says so.
                             projectName = filter.projectCwd?.let(workState::projectName),
                             computerName = connectComputerDetail(workState.paired, workState.desktop?.desktopName),
-                            onNewSession = { vm.startNewSession(filter.projectCwd) },
+                            onNewSession = { vm.startNewSession(workState.workspaces.startTarget(filter.scope)) },
                             onOpenBoard = vm::openBoard,
                             onConnect = vm::openPairing,
                             onRemote = viewerUrl?.let { vm::openRemote },
@@ -391,7 +400,7 @@ private fun HomeStack(state: AppUiState, workState: MirrorState, vm: AppViewMode
                     actions = work,
                     onBack = vm::pop,
                     onOpenSession = vm::show,
-                    onNewSession = { vm.startNewSession(page.cwd) },
+                    onNewSession = { vm.startNewSession(ProjectScope.Project(page.cwd)) },
                     onRefresh = work::refresh,
                 )
             HomePage.Settings ->

@@ -87,6 +87,8 @@ import org.astravia.android.ui.design.springClickable
 import org.astravia.android.ui.design.statusLabel
 import org.astravia.android.ui.home.SessionProjectLine
 import org.astravia.android.ui.home.SessionDeleteDialog
+import org.astravia.android.ui.home.WorktreeCaption
+import org.astravia.android.ui.home.worktreeLabel
 import org.astravia.android.ui.i18n.relativeTimeLabel
 import org.astravia.android.ui.theme.astraviaExtra
 import org.astravia.android.ui.work.BotAvatar
@@ -106,13 +108,13 @@ fun TaskBoardSheet(
     state: MirrorState,
     actions: WorkActions,
     onOpenSession: (String) -> Unit,
-    onNewSession: (projectCwd: String?) -> Unit,
+    onNewSession: () -> Unit,
     onShowAllSessions: () -> Unit,
     onRefresh: suspend () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AstraviaSheet(onDismiss = onDismiss, title = stringResource(Res.string.home_task_board), expanded = true) {
-        TaskBoardView(state, actions, onOpenSession, { onNewSession(null) }, onShowAllSessions, onRefresh)
+        TaskBoardView(state, actions, onOpenSession, onNewSession, onShowAllSessions, onRefresh)
     }
 }
 
@@ -373,13 +375,14 @@ fun OverviewRow(
     val project = session.projectName.takeIf { it.isNotBlank() && session.projectCwd != conversationCwd }
     val status = statusLabel(session.status)
     val time = session.updatedAt.takeIf { it > 0 }?.let { relativeTimeLabel(it) }
+    val worktree = worktreeLabel(session.worktree)
     val tone = statusTone(session.status, colors)
     Row(
         modifier
             .fillMaxWidth()
             .testTag("session.${session.id}")
             .springClickable(pressedScale = 0.98f, onLongClick = onLongClick, onClick = onOpen)
-            .semantics { contentDescription = listOfNotNull(title, status, preview, project, time).joinToString(", ") }
+            .semantics { contentDescription = listOfNotNull(title, status, preview, project, worktree, time).joinToString(", ") }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -395,13 +398,20 @@ fun OverviewRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    // A session whose worktree was deleted can no longer open.
+                    color = if (session.worktree?.removed == true) colors.ink2 else Color.Unspecified,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // Level with the title's first line.
+                Box(Modifier.padding(top = 4.dp)) { WorktreeCaption(session.id, session.worktree, colors.faint) }
+            }
             if (preview != null) {
                 Text(
                     preview,

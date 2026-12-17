@@ -128,4 +128,55 @@ class ChatTurnsTest {
         val turn = turns(ChatTurns.build(listOf(reply("a1", text = "  \n", thinking = " ", tools = listOf(tool("t1"))))))[0]
         assertEquals(listOf(TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1"))))), turn.segments)
     }
+
+    private fun named(id: String, name: String, status: ToolCardStatus = ToolCardStatus.Done) = ToolCard(id, name, status)
+
+    @Test
+    fun aViewToolBreaksOutOfTheFoldedGroupKeepingTheOrder() {
+        val turn =
+            turns(
+                ChatTurns.build(
+                    listOf(user("u1", "做个表单"), reply("a1", text = "好的", tools = listOf(tool("t1"), named("t2", "render_ui"), tool("t3")))),
+                    viewTools = setOf("render_ui"),
+                ),
+            )[0]
+        assertEquals(
+            listOf(
+                TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1")))),
+                TurnSegment.View(named("t2", "render_ui")),
+                TurnSegment.Work("a1-work-2", listOf(WorkStep.Tool(tool("t3")))),
+                TurnSegment.Text("a1-text", "好的"),
+            ),
+            turn.segments,
+        )
+        assertEquals("好的", turn.conclusion)
+    }
+
+    @Test
+    fun theSegmentsHoldStillWhileTheViewStreamsIn() {
+        fun ids(tools: List<ToolCard>) = turns(ChatTurns.build(listOf(reply("a1", tools = tools, streaming = true)), viewTools = setOf("render_ui")))[0].segments.map { it.id }
+        val before = ids(listOf(tool("t1"), named("t2", "render_ui", ToolCardStatus.Generating)))
+        val after = ids(listOf(tool("t1"), named("t2", "render_ui"), tool("t3")))
+        assertEquals(before, after.take(before.size))
+    }
+
+    @Test
+    fun aViewToolAcrossRepliesStillSplitsTheGroup() {
+        val turn =
+            turns(ChatTurns.build(listOf(reply("a1", tools = listOf(tool("t1"))), reply("a2", tools = listOf(named("t2", "render_ui"), tool("t3")))), viewTools = setOf("render_ui")))[0]
+        assertEquals(
+            listOf(
+                TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1")))),
+                TurnSegment.View(named("t2", "render_ui")),
+                TurnSegment.Work("a2-work-1", listOf(WorkStep.Tool(tool("t3")))),
+            ),
+            turn.segments,
+        )
+    }
+
+    @Test
+    fun withoutViewToolsNothingChanges() {
+        val turn = turns(ChatTurns.build(listOf(reply("a1", tools = listOf(tool("t1"), named("t2", "render_ui"))))))[0]
+        assertEquals(listOf(TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1")), WorkStep.Tool(named("t2", "render_ui"))))), turn.segments)
+    }
 }

@@ -248,6 +248,65 @@ class DesktopMirrorTest {
         desktop.requests.map { it.method }.filter { it in of }
 
     @Test
+    fun workspacesComeWithTheProjectListSurviveARelaunchAndSteerWhereASessionStarts() =
+        runTest {
+            val desktop = scriptedDesktop()
+            val answerProjects = desktop.handler
+            desktop.handler = { request ->
+                if (request.method == RemoteRequestMethod.ProjectList) {
+                    respond(
+                        request.requestId,
+                        buildJsonObject {
+                            putJsonArray("projects") {
+                                add(project("/conv", "对话", "conversation"))
+                                add(project("/code/astravia", "astravia", "project"))
+                            }
+                            putJsonArray("spaces") {
+                                add(
+                                    buildJsonObject {
+                                        put("id", "work")
+                                        put("name", "Work")
+                                        putJsonObject("icon") {
+                                            put("kind", "solar")
+                                            put("value", "code")
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    answerProjects(request)
+                }
+            }
+            val device = Device()
+            val mirror = mirror(desktop, device)
+            assertTrue(mirror.pairWithCode(desktop.invite()))
+            assertTrue(eventually { mirror.state.value.projects.isNotEmpty() })
+            assertEquals(listOf("work"), mirror.state.value.spaces.map { it.id })
+            assertTrue(mirror.state.value.workspaces.hasCustom)
+
+            assertEquals("s2", mirror.sendPrompt(null, "写日报", place = ProjectScope.Conversations("work")))
+            val create = desktop.requests.last { it.method == RemoteRequestMethod.SessionCreate }
+            assertEquals("work", (create.payload as JsonObject)["spaceId"]?.jsonPrimitive?.content)
+
+            mirror.setActive(false)
+            val relaunched = mirror(desktop, device)
+            assertEquals(listOf("work"), relaunched.state.value.spaces.map { it.id }, "the workspaces survive a relaunch before the link is up")
+        }
+
+    @Test
+    fun aSessionInTheMainWorkspaceSendsNoSpaceId() =
+        runTest {
+            val desktop = scriptedDesktop()
+            val mirror = mirror(desktop, Device())
+            assertTrue(mirror.pairWithCode(desktop.invite()))
+            assertTrue(eventually { mirror.state.value.online })
+            assertEquals("s2", mirror.sendPrompt(null, "你好"))
+            assertNull(desktop.requests.last { it.method == RemoteRequestMethod.SessionCreate }.payload)
+        }
+
+    @Test
     fun pairsPromptsAnswersAndUnpairs() =
         runTest {
             val desktop = scriptedDesktop()
@@ -305,10 +364,10 @@ class DesktopMirrorTest {
             assertTrue(eventually { mirror.state.value.projects.map { it.cwd } == listOf("/conv", "/code/astravia") })
             assertEquals("/conv", mirror.state.value.conversationCwd)
 
-            assertEquals("s2", mirror.sendPrompt(null, "跑一下测试", projectCwd = "/code/astravia"))
+            assertEquals("s2", mirror.sendPrompt(null, "跑一下测试", place = ProjectScope.Project("/code/astravia")))
             assertEquals("/code/astravia", mirror.state.value.session("s2")?.projectCwd)
             assertTrue(eventually { mirror.state.value.count(SessionStatusGroup.Waiting) == 1 })
-            val visible = SessionFilter(kind = SessionKind.Project).apply(mirror.state.value.sessions, mirror.state.value.conversationCwd)
+            val visible = SessionFilter(scope = ProjectScope.Project("/code/astravia")).apply(mirror.state.value.sessions, mirror.state.value.conversationCwd)
             assertEquals(listOf("s2"), visible.map { it.id })
 
             mirror.setActive(false)
@@ -457,7 +516,7 @@ class DesktopMirrorTest {
             assertEquals("zai/glm-5", mirror.state.value.transcript("s2").sessionState.modelKey)
             assertEquals("max", mirror.state.value.transcript("s2").sessionState.thinkingLevel)
 
-            assertNotNull(mirror.sendPrompt(null, "再来", projectCwd = "/code/astravia"))
+            assertNotNull(mirror.sendPrompt(null, "再来", place = ProjectScope.Project("/code/astravia")))
             assertEquals(1, desktop.requests.count { it.method == RemoteRequestMethod.SessionConfigure }, "no choice leaves the desktop's defaults untouched")
         }
 
