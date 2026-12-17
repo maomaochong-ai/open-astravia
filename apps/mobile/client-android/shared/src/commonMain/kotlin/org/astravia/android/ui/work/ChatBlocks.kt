@@ -92,6 +92,7 @@ import org.astravia.android.resources.chat_waiting_model
 import org.astravia.android.resources.chat_working
 import org.astravia.android.resources.copied
 import org.astravia.android.resources.copy
+import org.astravia.android.resources.plugin_view_retry
 import org.astravia.android.ui.i18n.relativeTimeLabel
 import org.astravia.android.ui.theme.astraviaExtra
 
@@ -163,7 +164,7 @@ fun MarkerRow(text: String) {
  * content does not show, e.g. a retry.
  */
 @Composable
-fun AgentTurnView(turn: AgentTurn, note: String?) {
+fun AgentTurnView(turn: AgentTurn, note: String?, pluginViews: PluginViewContext? = null) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 20.dp).testTag("turn.${turn.id}"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -186,8 +187,11 @@ fun AgentTurnView(turn: AgentTurn, note: String?) {
         }
         turn.segments.forEachIndexed { index, segment ->
             when (segment) {
-                is TurnSegment.Work ->
-                    WorkGroupView(segment.steps, live = turn.streaming && index == turn.segments.lastIndex, activity = turn.activity)
+                is TurnSegment.Work -> {
+                    val live = turn.streaming && index == turn.segments.lastIndex
+                    WorkGroupView(segment.steps, live = live, activity = turn.activity.takeIf { it?.id in segment.steps.map(WorkStep::id) })
+                }
+                is TurnSegment.View -> PluginStep(segment.card, pluginViews)
                 is TurnSegment.Text ->
                     // The segment still growing plays out at an even pace; the rest is shown whole.
                     if (index == turn.segments.lastIndex) {
@@ -200,6 +204,12 @@ fun AgentTurnView(turn: AgentTurn, note: String?) {
         }
         if (!turn.streaming && turn.conclusion.isNotEmpty()) CopyButton(turn.conclusion)
     }
+}
+
+@Composable
+private fun PluginStep(card: ToolCard, pluginViews: PluginViewContext?) {
+    val view = pluginViews?.viewFor(card.toolName)
+    if (pluginViews != null && view != null) PluginViewCard(card, view, pluginViews) else ToolCardView(card)
 }
 
 @Composable
@@ -359,7 +369,7 @@ fun ThinkingBlock(text: String, live: Boolean) {
 }
 
 @Composable
-fun ToolCardView(tool: ToolCard) {
+fun ToolCardView(tool: ToolCard, note: String? = null, onRetry: (() -> Unit)? = null) {
     var open by rememberSaveable(tool.toolCallId) { mutableStateOf(false) }
     val colors = MaterialTheme.workColors
     val summary = summarizeArgs(tool.args)
@@ -411,6 +421,22 @@ fun ToolCardView(tool: ToolCard) {
                         .padding(horizontal = 10.dp, vertical = 4.dp),
             )
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(14.dp), tint = colors.faint)
+        }
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.astraviaExtra.secondaryText,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = if (onRetry == null) 12.dp else 4.dp).testTag("tool.note"),
+            )
+        }
+        if (onRetry != null) {
+            Text(
+                stringResource(Res.string.plugin_view_retry),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onRetry).padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp).testTag("tool.retry"),
+            )
         }
         if (open && !detail.isNullOrEmpty()) {
             HorizontalDivider(color = MaterialTheme.astraviaExtra.border)

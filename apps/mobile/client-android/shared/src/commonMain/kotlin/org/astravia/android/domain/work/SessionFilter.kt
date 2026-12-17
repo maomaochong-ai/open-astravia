@@ -1,5 +1,6 @@
 package org.astravia.android.domain.work
 
+import org.astravia.android.domain.remote.MAIN_SPACE_ID
 import org.astravia.android.domain.remote.RemoteSessionStatus
 import org.astravia.android.domain.remote.RemoteSessionSummary
 
@@ -27,56 +28,65 @@ enum class SessionStatusGroup {
     }
 }
 
-enum class SessionKind {
-    Conversation,
-    Project,
-}
-
-/** What the project picker chooses: every session, the desktop's conversations, or one project. */
+/**
+ * What the project picker chooses. Every case that names a workspace carries its id, so a
+ * choice never leaves the workspace to a side field. [Target]s are where a new session can start.
+ */
 sealed interface ProjectScope {
+    /** Every session everywhere; Home only. */
     data object All : ProjectScope
 
-    data object Conversations : ProjectScope
+    /** Every session of one workspace, conversations and projects alike; Home only. */
+    data class Space(val id: String) : ProjectScope
 
-    data class Project(val cwd: String) : ProjectScope
+    /** Where a new session can start. */
+    sealed interface Target : ProjectScope
+
+    /** The conversations of one workspace; with no custom workspace, the desktop's conversations. */
+    data class Conversations(val spaceId: String = MAIN_SPACE_ID) : Target
+
+    /** One project, which belongs to exactly one workspace. */
+    data class Project(val cwd: String) : Target
+
+    /** Where a session started under this choice goes: everywhere else starts in a conversation. */
+    val startTarget: Target
+        get() =
+            when (this) {
+                All -> Conversations()
+                is Space -> Conversations(id)
+                is Target -> this
+            }
 }
+
+/** `target` as a string, for state that survives the screen being recreated. */
+fun ProjectScope.Target.encode(): String =
+    when (this) {
+        is ProjectScope.Conversations -> "c:$spaceId"
+        is ProjectScope.Project -> "p:$cwd"
+    }
+
+/** The inverse of [encode]; null for anything it did not write. */
+fun decodeTarget(saved: String): ProjectScope.Target? =
+    when {
+        saved.startsWith("c:") -> ProjectScope.Conversations(saved.substring(2))
+        saved.startsWith("p:") -> ProjectScope.Project(saved.substring(2))
+        else -> null
+    }
 
 /** A project that has sessions, for the project filter. */
 data class ProjectFilterOption(val cwd: String, val name: String, val count: Int)
 
-/**
- * What the work list shows: a status group, a kind, and within projects one project.
- * [projectCwd] only survives while [kind] is [SessionKind.Project]; use [withKind]
- * to change the kind so a project picked before is forgotten.
- */
-class SessionFilter(
+/** What the work list shows: a status group and a [ProjectScope]. */
+data class SessionFilter(
     val status: SessionStatusGroup? = null,
-    val kind: SessionKind? = null,
-    projectCwd: String? = null,
+    val scope: ProjectScope = ProjectScope.All,
 ) {
-    val projectCwd: String? = if (kind == SessionKind.Project) projectCwd else null
+    /** The project the list is narrowed to, if any. */
+    val projectCwd: String? get() = (scope as? ProjectScope.Project)?.cwd
 
-    fun withStatus(status: SessionStatusGroup?): SessionFilter = SessionFilter(status, kind, projectCwd)
+    fun withStatus(status: SessionStatusGroup?): SessionFilter = copy(status = status)
 
-    fun withKind(kind: SessionKind?): SessionFilter = SessionFilter(status, kind, if (kind == SessionKind.Project) projectCwd else null)
-
-    fun withProject(projectCwd: String?): SessionFilter = SessionFilter(status, kind, projectCwd)
-
-    /** The kind and project as one choice, as the project picker sets them. */
-    val scope: ProjectScope
-        get() =
-            when (kind) {
-                null -> ProjectScope.All
-                SessionKind.Conversation -> ProjectScope.Conversations
-                SessionKind.Project -> projectCwd?.let(ProjectScope::Project) ?: ProjectScope.All
-            }
-
-    fun withScope(scope: ProjectScope): SessionFilter =
-        when (scope) {
-            ProjectScope.All -> SessionFilter(status)
-            ProjectScope.Conversations -> SessionFilter(status, SessionKind.Conversation)
-            is ProjectScope.Project -> SessionFilter(status, SessionKind.Project, scope.cwd)
-        }
+    fun withScope(scope: ProjectScope): SessionFilter = copy(scope = scope)
 
     /** Anything narrowed down; the default state shows every session. */
     val isActive: Boolean
@@ -84,14 +94,15 @@ class SessionFilter(
 
     /**
      * `conversationCwd` tells conversations from projects; while it is unknown
-     * every session counts as a project.
+     * no session is a conversation, and a project choice still matches by path.
      */
     fun matches(session: RemoteSessionSummary, conversationCwd: String?): Boolean {
         if (status != null && SessionStatusGroup.of(session.status) != status) return false
-        return when (kind) {
-            null -> true
-            SessionKind.Conversation -> session.projectCwd == conversationCwd
-            SessionKind.Project -> session.projectCwd != conversationCwd && (projectCwd == null || session.projectCwd == projectCwd)
+        return when (scope) {
+            ProjectScope.All -> true
+            is ProjectScope.Space -> session.spaceId == scope.id
+            is ProjectScope.Conversations -> session.projectCwd == conversationCwd && session.spaceId == scope.spaceId
+            is ProjectScope.Project -> session.projectCwd != conversationCwd && session.projectCwd == scope.cwd
         }
     }
 
@@ -101,13 +112,6 @@ class SessionFilter(
      */
     fun apply(sessions: List<RemoteSessionSummary>, conversationCwd: String?): List<RemoteSessionSummary> =
         ordered(sessions.filter { matches(it, conversationCwd) })
-
-    override fun equals(other: Any?): Boolean =
-        other is SessionFilter && other.status == status && other.kind == kind && other.projectCwd == projectCwd
-
-    override fun hashCode(): Int = (status?.hashCode() ?: 0) * 31 * 31 + (kind?.hashCode() ?: 0) * 31 + (projectCwd?.hashCode() ?: 0)
-
-    override fun toString(): String = "SessionFilter(status=$status, kind=$kind, projectCwd=$projectCwd)"
 
     companion object {
         fun ordered(sessions: List<RemoteSessionSummary>): List<RemoteSessionSummary> =

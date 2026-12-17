@@ -1,5 +1,6 @@
 package org.astravia.android.domain.work
 
+import org.astravia.android.domain.remote.MAIN_SPACE_ID
 import org.astravia.android.domain.remote.RemoteProjectSummary
 import org.astravia.android.domain.remote.RemoteSessionSummary
 
@@ -14,6 +15,8 @@ data class ProjectDigest(
     val sessionCount: Int,
     /** The newest session's `updatedAt`; 0 for a project with no session on the phone. */
     val updatedAt: Long,
+    /** The workspace the project belongs to. */
+    val spaceId: String = MAIN_SPACE_ID,
 ) {
     companion object {
         /**
@@ -28,13 +31,14 @@ data class ProjectDigest(
         ): List<ProjectDigest> {
             if (conversationCwd == null) return emptyList()
             val grouped = sessions.filter { it.projectCwd != conversationCwd }.groupBy { it.projectCwd }
+            val listed = projects.associateBy { it.cwd }
             val digests =
                 grouped.map { (cwd, list) ->
-                    ProjectDigest(cwd, list.first().projectName, list.size, list.maxOf { it.updatedAt })
+                    ProjectDigest(cwd, list.first().projectName, list.size, list.maxOf { it.updatedAt }, listed[cwd]?.spaceId ?: list.first().spaceId)
                 } +
                     projects
                         .filter { !it.isConversation && it.cwd !in grouped }
-                        .map { ProjectDigest(it.cwd, it.name, it.sessionCount, 0) }
+                        .map { ProjectDigest(it.cwd, it.name, it.sessionCount, 0, it.spaceId) }
             return digests.sortedWith(
                 compareByDescending<ProjectDigest> { it.updatedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
             )

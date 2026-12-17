@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -24,12 +25,14 @@ import org.astravia.android.domain.work.DesktopMirror
 import org.astravia.android.domain.work.FakeDesktop
 import org.astravia.android.domain.work.MirrorPlatform
 import org.astravia.android.domain.work.ModelChoice
+import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.domain.work.PromptDraft
 import org.astravia.android.domain.work.eventually
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -168,7 +171,7 @@ class WorkViewModelTest {
     fun aChatStartedOnALocalIdClearsItsOwnDraftWhenSending() =
         runTest(dispatcher) {
             val (desktop, vm) = paired()
-            val localId = vm.startSession(NewSessionStart(PromptDraft("开个头"), null, ModelChoice(null, null))) {}
+            val localId = vm.startSession(NewSessionStart(PromptDraft("开个头"), ProjectScope.Conversations(), ModelChoice(null, null))) {}
             assertTrue(localId != null)
             assertTrue(eventually { vm.state.value.resolve(localId!!) != localId && !vm.state.value.isStarting(localId) })
 
@@ -191,7 +194,7 @@ class WorkViewModelTest {
                 ).also { it.start() }
             val vm = WorkViewModel(mirror)
             vm.setDraft(WorkViewModel.NEW_SESSION_DRAFT, PromptDraft("你好"))
-            val start = NewSessionStart(PromptDraft("你好"), "/code/astravia", ModelChoice("zai/glm-5", "max"))
+            val start = NewSessionStart(PromptDraft("你好"), ProjectScope.Project("/code/astravia"), ModelChoice("zai/glm-5", "max"))
             var failed = false
 
             val localId = vm.startSession(start) { failed = true }
@@ -201,6 +204,51 @@ class WorkViewModelTest {
             assertEquals(start, vm.takeFailedStart())
             assertNull(vm.takeFailedStart(), "put back once, not every time New Session opens")
             assertNull(vm.startSession(start.copy(draft = PromptDraft("  "))) {})
+        }
+
+    @Test
+    fun aSessionWhoseWorktreeWasDeletedIsNotOpenedAndCanBeDeleted() =
+        runTest(dispatcher) {
+            val desktop = FakeDesktop(backgroundScope)
+            val sessions =
+                mutableListOf(
+                    summary("gone") { putJsonObject("worktree") { put("removed", true) } },
+                    summary("branch") { putJsonObject("worktree") { put("branch", "feat/login") } },
+                )
+            desktop.handler = { request ->
+                when (request.method) {
+                    RemoteRequestMethod.SessionList -> respond(request.requestId, buildJsonObject { put("sessions", JsonArray(sessions)) })
+                    RemoteRequestMethod.SessionDelete -> {
+                        sessions.removeAll { it["id"]?.jsonPrimitive?.content == request.sessionId }
+                        respond(request.requestId, buildJsonObject { put("deleted", true) })
+                    }
+                    else -> respond(request.requestId, buildJsonObject {})
+                }
+            }
+            val mirror =
+                DesktopMirror(
+                    MirrorPlatform(MapSettings(), SettingsSecretStore(MapSettings()), MemorySessionCache(), desktop.createTransport, "Pixel", { testScheduler.currentTime }),
+                    backgroundScope,
+                ).also { it.start() }
+            assertTrue(mirror.pairWithCode(desktop.invite()))
+            assertTrue(eventually { mirror.state.value.sessions.size == 2 })
+            val vm = WorkViewModel(mirror)
+
+            assertTrue(vm.state.value.worktreeRemoved("gone"), "the chat is replaced by why it cannot open")
+            assertFalse(vm.state.value.worktreeRemoved("branch"), "a worktree that still exists opens as any session")
+
+            vm.delete("gone")
+            assertTrue(eventually { vm.state.value.sessions.map { it.id } == listOf("branch") })
+            assertTrue(desktop.requests.any { it.method == RemoteRequestMethod.SessionDelete && it.sessionId == "gone" })        }
+
+    private fun summary(id: String, extra: JsonObjectBuilder.() -> Unit): JsonObject =
+        buildJsonObject {
+            put("id", id)
+            put("projectCwd", "/code/astravia")
+            put("title", id)
+            put("updatedAt", 1)
+            put("status", "idle")
+            extra()
         }
 
     @Test

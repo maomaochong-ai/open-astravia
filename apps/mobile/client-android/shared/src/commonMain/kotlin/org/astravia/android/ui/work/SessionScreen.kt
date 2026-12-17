@@ -101,9 +101,18 @@ fun SessionScreen(
     val starting = state.isStarting(sessionId)
     val transcript = state.transcript(id)
     val active = transcript.sessionState.status.isActive
-    val blocks = remember(transcript.items, active) { ChatTurns.build(transcript.items, waiting = active) }
     val listState = rememberLazyListState()
     val files = remember(sessionId) { actions.files(sessionId) }
+    // Tools that plugins draw themselves, once the desktop says it serves them (ADR-0173).
+    val pluginSource = remember(sessionId) { actions.pluginViewSource(sessionId) }
+    val pluginMemory = remember(sessionId) { PluginViewMemory() }
+    val shownPluginViews = state.shownPluginViews
+    val pluginViews =
+        remember(pluginSource, shownPluginViews) {
+            if (pluginSource != null && shownPluginViews != null) PluginViewContext(shownPluginViews, pluginSource, pluginMemory) else null
+        }
+    val viewTools = pluginViews?.views?.toolNames.orEmpty()
+    val blocks = remember(transcript.items, active, viewTools) { ChatTurns.build(transcript.items, waiting = active, viewTools = viewTools) }
     var filesOpen by remember { mutableStateOf(false) }
     // A desktop file being previewed, as the link or listing named it.
     var previewing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,7 +173,7 @@ fun SessionScreen(
                 )
             }
             headerActions()
-            // The desktop's files. The folder stays in the corner; an older desktop
+            // The desktop's files (ADR-0139). The folder stays in the corner; an older desktop
             // explains itself when the panel opens. Pin, rename, and refresh live on the session list.
             if (files != null) {
                 IconButton(
@@ -203,7 +212,11 @@ fun SessionScreen(
                             is ChatBlock.User -> UserBubble(block.text, block.attachments, skillName = state::skillName)
                             is ChatBlock.Marker -> MarkerRow(block.text.ifEmpty { stringResource(Res.string.chat_compacted) })
                             is ChatBlock.Turn ->
-                                AgentTurnView(block.turn, note = if (block.turn.streaming) activityLabel(transcript.sessionState.detail) else null)
+                                AgentTurnView(
+                                    block.turn,
+                                    note = if (block.turn.streaming) activityLabel(transcript.sessionState.detail) else null,
+                                    pluginViews = pluginViews,
+                                )
                         }
                     }
                     if (blocks.isEmpty()) {

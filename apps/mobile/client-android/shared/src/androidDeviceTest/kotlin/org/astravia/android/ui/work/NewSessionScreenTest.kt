@@ -23,6 +23,7 @@ import org.astravia.android.domain.remote.link.LinkSnapshot
 import org.astravia.android.domain.remote.link.LinkStatus
 import org.astravia.android.domain.work.MirrorState
 import org.astravia.android.domain.work.ModelChoice
+import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.domain.work.PromptDraft
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.chat_level_max
@@ -53,7 +54,7 @@ class NewSessionScreenTest {
         var started: NewSessionStart? = null
         composeRule.setContent {
             AstraviaTheme(ThemeMode.Light) {
-                NewSessionScreen(online, draft, { draft = it }, null, null, {}, { started = it }, {}, {})
+                NewSessionScreen(online, draft, { draft = it }, ProjectScope.Conversations(), null, {}, { started = it }, {}, {})
             }
         }
         composeRule.onNodeWithText(str(Res.string.work_conversation)).assertIsDisplayed()
@@ -68,16 +69,16 @@ class NewSessionScreenTest {
 
         composeRule.onNodeWithTag("composer.field").performTextInput("跑一下测试")
         composeRule.onNodeWithTag("composer.send").performClick()
-        assertEquals(NewSessionStart(PromptDraft("跑一下测试"), "/code/astravia", ModelChoice("zai/glm-5", "max")), started)
+        assertEquals(NewSessionStart(PromptDraft("跑一下测试"), ProjectScope.Project("/code/astravia"), ModelChoice("zai/glm-5", "max")), started)
     }
 
     @Test
     fun putsBackWhatAFailedStartHad() {
         var draft by mutableStateOf(PromptDraft())
-        val restored = NewSessionStart(PromptDraft("没发出去的"), "/code/astravia", ModelChoice("zai/glm-5", "max"))
+        val restored = NewSessionStart(PromptDraft("没发出去的"), ProjectScope.Project("/code/astravia"), ModelChoice("zai/glm-5", "max"))
         composeRule.setContent {
             AstraviaTheme(ThemeMode.Light) {
-                NewSessionScreen(online, draft, { draft = it }, null, restored, {}, {}, {}, {})
+                NewSessionScreen(online, draft, { draft = it }, ProjectScope.Conversations(), restored, {}, {}, {}, {})
             }
         }
         composeRule.waitForIdle()
@@ -90,7 +91,7 @@ class NewSessionScreenTest {
     fun waitsForTheComputerWhileItIsOffline() {
         composeRule.setContent {
             AstraviaTheme(ThemeMode.Light) {
-                NewSessionScreen(online.copy(link = LinkSnapshot.Offline), PromptDraft("写好的"), {}, null, null, {}, {}, {}, {})
+                NewSessionScreen(online.copy(link = LinkSnapshot.Offline), PromptDraft("写好的"), {}, ProjectScope.Conversations(), null, {}, {}, {}, {})
             }
         }
         // The link pill stands where the composer goes until the computer answers.
@@ -115,7 +116,7 @@ class NewSessionScreenTest {
         var board = false
         composeRule.setContent {
             AstraviaTheme(ThemeMode.Light) {
-                NewSessionScreen(withWork, PromptDraft(), {}, null, null, {}, {}, {}, {}, onOpenBoard = { board = true }, onOpenSession = { opened = it })
+                NewSessionScreen(withWork, PromptDraft(), {}, ProjectScope.Conversations(), null, {}, {}, {}, {}, onOpenBoard = { board = true }, onOpenSession = { opened = it })
             }
         }
         composeRule.onNodeWithText("修复登录页").assertIsDisplayed()

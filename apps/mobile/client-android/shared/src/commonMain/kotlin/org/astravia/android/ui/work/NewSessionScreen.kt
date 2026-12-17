@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -68,6 +69,8 @@ import org.astravia.android.domain.remote.link.LinkIndicator
 import org.astravia.android.domain.work.MirrorState
 import org.astravia.android.domain.work.ModelChoice
 import org.astravia.android.domain.work.ProjectScope
+import org.astravia.android.domain.work.decodeTarget
+import org.astravia.android.domain.work.encode
 import org.astravia.android.domain.work.PromptDraft
 import org.astravia.android.domain.work.TaskBoard
 import org.astravia.android.resources.Res
@@ -78,6 +81,7 @@ import org.astravia.android.resources.new_session_greeting
 import org.astravia.android.resources.new_session_location
 import org.astravia.android.resources.new_session_subtitle
 import org.astravia.android.resources.new_session_title
+import org.astravia.android.resources.space_main
 import org.astravia.android.resources.work_conversation
 import org.astravia.android.ui.board.BoardSummary
 import org.astravia.android.ui.design.GlassSurface
@@ -101,8 +105,7 @@ fun NewSessionScreen(
     state: MirrorState,
     draft: PromptDraft,
     onDraftChange: (PromptDraft) -> Unit,
-    /** `null` starts in the desktop's conversations. */
-    initialProjectCwd: String?,
+    initialTarget: ProjectScope.Target,
     /** What a failed start had, put back so nothing typed or chosen is lost. */
     restored: NewSessionStart?,
     onPrepare: suspend () -> Unit,
@@ -117,7 +120,10 @@ fun NewSessionScreen(
     /** Refreshes the skills a prompt in the given project may reference. */
     onLoadSkills: (String?) -> Unit = {},
 ) {
-    var projectCwd by rememberSaveable { mutableStateOf(restored?.projectCwd ?: initialProjectCwd) }
+    var target by rememberSaveable(stateSaver = TargetSaver) { mutableStateOf(restored?.target ?: initialTarget) }
+    // A workspace the desktop no longer has starts in the main one.
+    val place = state.workspaces.startTarget(target)
+    val projectCwd = (place as? ProjectScope.Project)?.cwd
     // Starts on what was used last on this desktop; empty keeps the desktop's default model and level.
     val initial = restored?.modelChoice ?: state.lastModelChoice.available(state.newSessionModels)
     var modelKey by rememberSaveable { mutableStateOf(initial.modelKey) }
@@ -164,7 +170,7 @@ fun NewSessionScreen(
                     Spacer(Modifier.height(18.dp))
                 }
                 Greeting()
-                LocationChip(state, projectCwd, onRefreshProjects, Modifier.padding(top = 18.dp)) { projectCwd = it }
+                LocationChip(state, place, onRefreshProjects, Modifier.padding(top = 18.dp)) { target = it }
                 Spacer(Modifier.weight(1f))
                 // Typing is about the new session; the board steps aside for the keyboard.
                 AnimatedVisibility(
@@ -195,7 +201,7 @@ fun NewSessionScreen(
                         draft = draft,
                         onDraftChange = onDraftChange,
                         placeholder = stringResource(Res.string.chat_composer_placeholder),
-                        onSend = { sent -> onStart(NewSessionStart(sent, projectCwd, choice)) },
+                        onSend = { sent -> onStart(NewSessionStart(sent, place, choice)) },
                         containerColor = Color.Transparent,
                         skills = ComposerSkills(state.skillCatalog(projectCwd), { onLoadSkills(projectCwd) }, state::skillName),
                     )
@@ -249,18 +255,27 @@ private fun ModelMenu(state: MirrorState, choice: ModelChoice, onChoose: (ModelC
 @Composable
 private fun LocationChip(
     state: MirrorState,
-    projectCwd: String?,
+    place: ProjectScope.Target,
     onRefreshProjects: suspend () -> Unit,
     modifier: Modifier = Modifier,
-    onChoose: (String?) -> Unit,
+    onChoose: (ProjectScope.Target) -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
+    val conversation = stringResource(Res.string.work_conversation)
+    val mainName = stringResource(Res.string.space_main)
+    val workspaces = state.workspaces
     val name =
-        projectCwd?.let { cwd ->
-            state.projects.firstOrNull { it.cwd == cwd }?.name
-                ?: state.sessions.firstOrNull { it.projectCwd == cwd }?.projectName
-                ?: cwd.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
-        } ?: stringResource(Res.string.work_conversation)
+        when (place) {
+            is ProjectScope.Project -> {
+                val cwd = place.cwd
+                state.projects.firstOrNull { it.cwd == cwd }?.name
+                    ?: state.sessions.firstOrNull { it.projectCwd == cwd }?.projectName
+                    ?: cwd.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+            }
+            // With custom workspaces the chip says which one the conversation lands in.
+            is ProjectScope.Conversations ->
+                if (workspaces.hasCustom) "${workspaces.space(place.spaceId)?.name ?: mainName} · $conversation" else conversation
+        }
     val label = stringResource(Res.string.new_session_location)
     GlassSurface(
         modifier
@@ -271,7 +286,7 @@ private fun LocationChip(
         shape = CircleShape,
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (projectCwd == null) Icons.Outlined.ChatBubbleOutline else ProjectIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(if (place is ProjectScope.Project) ProjectIcon else Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
             Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
             Icon(Icons.Filled.UnfoldMore, contentDescription = null, modifier = Modifier.size(14.dp))
         }
@@ -279,8 +294,8 @@ private fun LocationChip(
     if (picking) {
         ProjectSheet(
             state = state,
-            selection = projectCwd?.let(ProjectScope::Project) ?: ProjectScope.Conversations,
-            onPick = { scope -> onChoose((scope as? ProjectScope.Project)?.cwd) },
+            selection = place,
+            onPick = { scope -> onChoose(scope.startTarget) },
             onDismiss = { picking = false },
             onRefreshProjects = onRefreshProjects,
         )
@@ -326,3 +341,5 @@ private fun WelcomeBackdrop() {
 
 /** The window height below which New Session leaves the board's summary out. */
 private val SUMMARY_MIN_WINDOW_HEIGHT = 560.dp
+
+private val TargetSaver: Saver<ProjectScope.Target, String> = Saver(save = { it.encode() }, restore = { decodeTarget(it) })

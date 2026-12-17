@@ -1,6 +1,7 @@
 package org.astravia.android.app
 
 import android.content.Context
+import java.io.File
 import android.os.Build
 import android.provider.Settings
 import android.os.VibrationEffect
@@ -50,6 +51,8 @@ object AndroidAppContainer {
                 deviceName = phoneName(context),
                 onTurnEnd = { TurnEndHaptics.play(context) },
                 createP2pTransport = NativeRemoteDesktopSessions::transport,
+                // Plugin view files are fetched again when the system clears the cache.
+                pluginViewsDir = File(context.cacheDir, "plugin-views"),
             )
         val container = AppContainer(preferences = preferences, scope = scope, mirror = DesktopMirror(platform, scope))
         // Started here too, for when the link service brings the process back without a screen.

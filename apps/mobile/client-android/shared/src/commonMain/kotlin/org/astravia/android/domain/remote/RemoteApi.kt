@@ -53,10 +53,23 @@ data class RemoteProjectSummary(
     /** "conversation" for the desktop's project-less chats, otherwise "project". */
     val kind: String,
     val sessionCount: Int,
+    /** The workspace a project belongs to; [MAIN_SPACE_ID] from a desktop that reports none. */
+    val spaceId: String = MAIN_SPACE_ID,
 ) {
     val isConversation: Boolean
         get() = kind == "conversation"
 }
+
+/** The id of the desktop's main workspace; it is never listed in `project.list`'s `spaces`. */
+const val MAIN_SPACE_ID = "main"
+
+/** `kind` is "solar" (a desktop icon name) or "emoji" (the emoji itself in `value`). */
+@Serializable
+data class RemoteSpaceIcon(val kind: String, val value: String)
+
+/** A custom workspace of the desktop. */
+@Serializable
+data class RemoteSpace(val id: String, val name: String, val icon: RemoteSpaceIcon)
 
 @Serializable
 data class RemoteSessionSummary(
@@ -71,10 +84,22 @@ data class RemoteSessionSummary(
     val live: Boolean,
     /** Set while pinned, shared with the desktop sidebar; newer pins sort first. */
     val pinnedAt: Long? = null,
+    /** The workspace of a conversation, or of the session's project; [MAIN_SPACE_ID] from a desktop that reports none. */
+    val spaceId: String = MAIN_SPACE_ID,
+    /** Set when the session runs in a Git worktree of its project; a desktop without worktrees sends none. */
+    val worktree: RemoteSessionWorktree? = null,
 ) {
     val pinned: Boolean
         get() = pinnedAt != null
 }
+
+@Serializable
+data class RemoteSessionWorktree(
+    /** The branch checked out there; null when HEAD is detached or the worktree is gone. */
+    val branch: String? = null,
+    /** The worktree directory was deleted: the desktop can no longer open the session, only delete it. */
+    val removed: Boolean = false,
+)
 
 @Serializable
 data class RemoteQuestionOption(val label: String, val description: String)
@@ -217,17 +242,19 @@ data class RemoteDeviceStatus(
     val relayBaseUrl: String? = null,
     /**
      * Whether the desktop answers `screen.subscribe` and captures only while it is open
-     * older desktops share the screen whenever the P2P link is up.
+     * (ADR-0140); older desktops share the screen whenever the P2P link is up.
      */
     val screen: Boolean = false,
-    /** Whether the desktop answers `file.list`, `file.stat` and `file.read`. */
+    /** Whether the desktop answers `file.list`, `file.stat` and `file.read` (ADR-0139). */
     val fileRead: Boolean = false,
+    /** Whether the desktop answers `plugin.views`, `plugin.asset`, `tool.call` and `plugin.call` (ADR-0173). */
+    val pluginViews: Boolean = false,
 )
 
 /**
  * A file or folder the phone may look at, as `file.list` and `file.stat` describe it.
  * `path` is the desktop's canonical form and what the phone passes back; the phone never
- * builds paths itself.
+ * builds paths itself (ADR-0139).
  */
 data class RemoteFileEntry(
     val name: String,
@@ -256,7 +283,7 @@ class RemoteFileChunk(val data: ByteArray, val offset: Long, val totalSize: Long
 /**
  * A skill or scene the phone may reference by writing `@skill:<name>` / `@scene:<name>`
  * into a prompt, already filtered and ordered as the desktop composer's picker shows them
- *
+ * (ADR-0137).
  */
 data class RemoteSkillOption(
     /** What the token carries; the agent looks the skill up by it. */
@@ -358,6 +385,8 @@ object RemoteApi {
             status = RemoteSessionStatus.parse(obj.string("status")),
             live = obj.bool("live") == true,
             pinnedAt = obj.long("pinnedAt"),
+            spaceId = obj.text("spaceId") ?: MAIN_SPACE_ID,
+            worktree = (obj["worktree"] as? JsonObject)?.let { RemoteSessionWorktree(it.text("branch"), it.bool("removed") == true) },
         )
     }
 
@@ -473,6 +502,7 @@ object RemoteApi {
             relayBaseUrl = normalizeRelayBaseUrl(obj.string("relayBaseUrl")),
             screen = obj.bool("screen") == true,
             fileRead = obj.bool("fileRead") == true,
+            pluginViews = obj.bool("pluginViews") == true,
         )
     }
 
@@ -580,6 +610,20 @@ object RemoteApi {
                 name = entry.string("name") ?: cwd,
                 kind = if (entry.string("kind") == "conversation") "conversation" else "project",
                 sessionCount = entry.double("sessionCount")?.toInt() ?: 0,
+                spaceId = entry.text("spaceId") ?: MAIN_SPACE_ID,
+            )
+        }
+
+    /** The custom workspaces of a `project.list` result; none from a desktop that has no workspaces. */
+    fun readSpaces(value: JsonElement?): List<RemoteSpace> =
+        (value as? JsonObject).array("spaces").mapNotNull { element ->
+            val entry = element as? JsonObject ?: return@mapNotNull null
+            val icon = entry["icon"] as? JsonObject ?: return@mapNotNull null
+            val kind = icon.string("kind")?.takeIf { it == "solar" || it == "emoji" } ?: return@mapNotNull null
+            RemoteSpace(
+                id = entry.text("id") ?: return@mapNotNull null,
+                name = entry.text("name") ?: return@mapNotNull null,
+                icon = RemoteSpaceIcon(kind, icon.text("value") ?: return@mapNotNull null),
             )
         }
 

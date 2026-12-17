@@ -20,6 +20,7 @@ import org.astravia.android.domain.remote.pairing.PairingPhase
 import org.astravia.android.domain.remote.parsePairingInvite
 import org.astravia.android.domain.remote.protocol.InviteCode
 import org.astravia.android.domain.work.NotificationPrefs
+import org.astravia.android.domain.work.ProjectScope
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.invalid_pairing_invite
 import org.astravia.android.resources.invalid_pairing_invite_hint
@@ -111,15 +112,15 @@ class AppViewModel(
 
     fun closeDrawer() = _state.update { it.copy(drawerOpen = false) }
 
-    /** A blank New Session in the slot, starting in `projectCwd`. */
-    fun startNewSession(projectCwd: String? = null) = fill(Slot.NewSession(projectCwd))
+    /** A blank New Session in the slot, starting at `target`. */
+    fun startNewSession(target: ProjectScope.Target = ProjectScope.Conversations()) = fill(Slot.NewSession(target))
 
     /** Puts `sessionId`'s chat in the slot. */
     fun show(sessionId: String) = fill(Slot.Session(sessionId))
 
     /** Back to New Session with what was typed, unless the user already left `sessionId`'s chat. */
-    fun returnToNewSession(sessionId: String, projectCwd: String?) {
-        if (_state.value.slot == Slot.Session(sessionId)) _state.update { it.copy(slot = Slot.NewSession(projectCwd)) }
+    fun returnToNewSession(sessionId: String, target: ProjectScope.Target) {
+        if (_state.value.slot == Slot.Session(sessionId)) _state.update { it.copy(slot = Slot.NewSession(target)) }
     }
 
     /** The slot changes at once, under the drawer as it slides away; the board makes way too. */
@@ -184,7 +185,7 @@ class AppViewModel(
 
     /**
      * Pairs with the desktop in a scanned code: a whole pairing link, or just a connection
-     * code and password, which is then looked up on the relay.
+     * code and password (ADR-0138), which is then looked up on the relay.
      */
     fun connectDesktop(target: String) {
         val qr = InviteCode.parseQr(target) ?: return pair { container.mirror.pairWithCode(target) }
@@ -196,7 +197,7 @@ class AppViewModel(
 
     /**
      * Pairs with the desktop whose invite waits on the relay under a connection code
-     * from there it is the same as scanning its QR code.
+     * (ADR-0136); from there it is the same as scanning its QR code.
      */
     fun connectDesktopWithCode(code: String, password: String, relayBaseUrl: String? = null) =
         pair {
