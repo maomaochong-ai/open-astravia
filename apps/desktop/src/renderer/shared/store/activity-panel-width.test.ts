@@ -163,6 +163,20 @@ describe("临时宽度（标签卡内部切换模式）", () => {
 		expect(width()).toBe(360);
 	});
 
+	it("文件树右键在新标签页打开时沿用文件卡的预览宽度", async () => {
+		const { atoms, store, show, width } = await panel("file");
+		store.set(atoms.setActivityTabTransientWidthAtom, { tab: "file", width: "max" });
+		expect(width()).toBe(maxAt(1200));
+		show("file-preview:/repo/src/other.ts");
+		expect(width()).toBe(maxAt(1200));
+		// 在预览标签里拖动后的宽度也写回共用的用户宽度，切回文件树仍是同一宽度。
+		store.set(atoms.activityPanelWidthAtom, 640);
+		show("file");
+		expect(width()).toBe(640);
+		show("file-preview:/repo/src/other.ts");
+		expect(width()).toBe(640);
+	});
+
 	it("用户拖动压过当前卡的临时宽度", async () => {
 		const { atoms, store, width, drag } = await panel("git");
 		store.set(atoms.setActivityPanelWidthAtom, "max");

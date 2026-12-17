@@ -91,6 +91,11 @@ export class PluginDevLinkService {
 		return this.links.get(id)?.projectDir;
 	}
 
+	/** Changes on every hot reload of a dev-linked plugin; undefined when it is not linked. */
+	getReloadToken(id: string): string | undefined {
+		return this.links.get(id)?.reloadToken;
+	}
+
 	listEphemeral(): readonly InstalledPlugin[] {
 		return [...this.ephemeralPlugins.values()];
 	}

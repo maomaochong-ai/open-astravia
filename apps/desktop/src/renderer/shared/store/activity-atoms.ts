@@ -154,6 +154,13 @@ const tabDefaultWidthsAtom = atom<Map<string, ActivityPanelWidthMode>>(new Map(B
 const widthTabAtom = atom<string | null>(null);
 const transientWidthAtom = atom<{ tab: string; mode: ActivityPanelWidthMode } | null>(null);
 
+/** 文件预览标签和默认文件树标签是同一类文件工作区：宽度临时态与用户偏好必须共用。 */
+const FILE_PREVIEW_WIDTH_TAB_PREFIX = "file-preview:";
+
+function widthTabGroup(tab: string | null): string | null {
+	return tab?.startsWith(FILE_PREVIEW_WIDTH_TAB_PREFIX) ? "file" : tab;
+}
+
 /** 这张卡的「用户拖出的宽度」记在哪：宽内容卡各记一份，其余共用。 */
 function widthKeyOf(get: Getter, tab: string | null): string {
 	return tab !== null && get(tabDefaultWidthsAtom).has(tab) ? tab : SHARED_ACTIVITY_PANEL_WIDTH_KEY;
@@ -162,7 +169,7 @@ function widthKeyOf(get: Getter, tab: string | null): string {
 function resolveCurrentMode(get: Getter): ActivityPanelWidthMode {
 	const tab = get(widthTabAtom);
 	const transient = get(transientWidthAtom);
-	if (transient && transient.tab === tab) return transient.mode;
+	if (transient && widthTabGroup(transient.tab) === widthTabGroup(tab)) return transient.mode;
 	const pref = get(widthPrefsAtom).get(widthKeyOf(get, tab));
 	if (pref) return pref;
 	return (tab !== null ? get(tabDefaultWidthsAtom).get(tab) : undefined) ?? DEFAULT_WIDTH_MODE;
@@ -223,7 +230,7 @@ function writeUserWidth(get: Getter, set: Setter, mode: ActivityPanelWidthMode |
 	persistWidthPrefs(prefs);
 	// 用户亲手定的宽度压过这张卡当下的临时宽度。
 	const transient = get(transientWidthAtom);
-	if (transient && transient.tab === tab) set(transientWidthAtom, null);
+	if (transient && widthTabGroup(transient.tab) === widthTabGroup(tab)) set(transientWidthAtom, null);
 	reapplyWidth(get, set);
 }
 
@@ -285,7 +292,7 @@ export const setActivityTabTransientWidthAtom = atom(
 	(get, set, input: { tab: string; width: number | "max" | null }) => {
 		const current = get(transientWidthAtom);
 		if (input.width === null) {
-			if (current?.tab !== input.tab) return;
+			if (!current || widthTabGroup(current.tab) !== widthTabGroup(input.tab)) return;
 			set(transientWidthAtom, null);
 		} else {
 			set(transientWidthAtom, { tab: input.tab, mode: toWidthMode(input.width) });
@@ -318,10 +325,11 @@ export const setActivityTabDefaultWidthAtom = atom(
 
 /** 挂载中的面板上报当前选中的停靠标签卡；离开某张卡时它的临时宽度随之失效。 */
 export const setActivityPanelWidthTabAtom = atom(null, (get, set, tab: string | null) => {
-	if (get(widthTabAtom) === tab) return;
+	const previous = get(widthTabAtom);
+	if (previous === tab) return;
 	set(widthTabAtom, tab);
 	const transient = get(transientWidthAtom);
-	if (transient && transient.tab !== tab) set(transientWidthAtom, null);
+	if (transient && widthTabGroup(transient.tab) !== widthTabGroup(tab)) set(transientWidthAtom, null);
 	reapplyWidth(get, set);
 });
 
