@@ -45,6 +45,8 @@
     <string name="files_updated">文件已更新，点按重新载入</string>
     <string name="chat_attach_skills">技能</string>
     <string name="chat_attach_skills_hint">引用电脑上的技能或场景</string>
+    <string name="space_all_sessions">此工作空间的全部会话</string>
+    <string name="space_main">主工作空间</string>
     <string name="skills_title">技能</string>
     <string name="skills_search">搜索技能</string>
     <string name="skills_loading">正在读取技能…</string>
@@ -211,6 +213,10 @@
     <string name="pair_invite_relay_toggle">电脑使用的是自建中继</string>
     <string name="pair_invite_unreachable">连不上中继，请检查网络，或确认电脑是否使用了自建中继。</string>
     <string name="pair_invite_wrong_password">密码不对，请核对电脑上显示的 6 位数字。</string>
+    <string name="plugin_view_generating">正在生成视图…</string>
+    <string name="plugin_view_loading">正在加载视图…</string>
+    <string name="plugin_view_unavailable">这个视图暂时无法在手机上显示</string>
+    <string name="plugin_view_retry">重新加载</string>
     <string name="pair_manual">手动输入地址</string>
     <string name="pair_manual_hint">输入电脑端显示的 IP 和端口，例如 192.168.1.20:43117</string>
     <string name="pair_manual_invalid">请输入形如 192.168.1.20:43117 的地址</string>
@@ -255,6 +261,8 @@
     <string name="session_rename">重命名</string>
     <string name="session_rename_title">重命名会话</string>
     <string name="session_unpin">取消置顶</string>
+    <string name="session_worktree_removed">worktree 已删除</string>
+    <string name="session_worktree_removed_message">这个会话运行所在的 worktree 已被删除，无法再打开。删除会话会把电脑上的这个会话一并删除。</string>
     <string name="settings_background_link">后台保持连接</string>
     <string name="settings_background_link_denied">需要先在系统设置里允许 Astravia 发送通知。</string>
     <string name="settings_background_link_hint">关掉后仍会通知你。通知栏留一条提示，耗电略增。</string>
