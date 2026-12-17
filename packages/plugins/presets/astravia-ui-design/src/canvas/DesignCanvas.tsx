@@ -96,6 +96,7 @@ import {
 import { inverseScale, useViewport, type Viewport } from "./use-viewport";
 import { SelectionAskBadge } from "./SelectionAskBadge";
 import { SnapGuides } from "./SnapGuides";
+import { useSelectionPromptAttachment } from "./useSelectionPromptAttachment";
 
 export type CanvasSelection =
 	| { kind: "frames"; ids: string[] }
@@ -1649,6 +1650,16 @@ export const DesignCanvas = memo(function DesignCanvas({
 	 * 没有活跃会话、会话不在这个 workspace）就落一条备注。
 	 */
 	const { blockedReason } = useNotesHandoff(cwd);
+
+	const clearSelection = useCallback((): void => setSelection(null), []);
+	useSelectionPromptAttachment({
+		session,
+		cwd,
+		selection,
+		frames: orderedSelection,
+		active: !suspended && peek === null,
+		onClearSelection: clearSelection,
+	});
 
 	// 选中变了就收起 popover：它描述的是上一次选中，留着只会发错对象。
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只按选中变化收起

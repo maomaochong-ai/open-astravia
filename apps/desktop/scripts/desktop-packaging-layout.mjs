@@ -12,6 +12,7 @@ export const DESKTOP_BUILD_OUTPUTS = Object.freeze([
 	{ source: "dist/main", target: "main" },
 	{ source: "dist/preload", target: "preload" },
 	{ source: "dist/renderer", target: "renderer" },
+	{ source: "dist/plugin-view-host", target: "plugin-view-host" },
 	{ source: "dist/ocr-preload", target: "ocr-preload" },
 	{ source: "dist/ocr-runner", target: "ocr-runner" },
 ]);
@@ -37,4 +38,5 @@ export const DESKTOP_REQUIRED_SOURCE_FILES = Object.freeze([
 	"src/preload/remote-desktop.ts",
 	"src/renderer/index.html",
 	"src/renderer/remote-desktop-host.html",
+	"src/plugin-view-host/index.html",
 ]);

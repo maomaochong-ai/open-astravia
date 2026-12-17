@@ -7,6 +7,7 @@ import {
 	PLUGIN_MEDIA_CHANNELS,
 	PLUGIN_OCR_CHANNELS,
 } from "../../shared/plugin-ipc.js";
+import { PLUGIN_REMOTE_VIEW_CHANNELS } from "../../shared/plugin-remote-views-ipc.js";
 import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
@@ -479,6 +480,10 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 			onAppActionCancel: (handler) => onIpcEvent(ipc, PLUGIN_CONTRIBUTION_CHANNELS.APP_ACTION_CANCEL, handler),
 			respondAppAction: (requestId, result) =>
 				ipc.invoke(PLUGIN_CONTRIBUTION_CHANNELS.APP_ACTION_RESPONSE, requestId, result),
+			setRemoteViewSlots: (slots) => ipc.invoke(PLUGIN_REMOTE_VIEW_CHANNELS.SET_SLOTS, slots),
+			onRemoteCall: (handler) => onIpcEvent(ipc, PLUGIN_REMOTE_VIEW_CHANNELS.CALL_REQUEST, handler),
+			respondRemoteCall: (requestId, result) =>
+				ipc.invoke(PLUGIN_REMOTE_VIEW_CHANNELS.CALL_RESPONSE, requestId, result),
 			registerContinuationProvider: (pluginId, registration) =>
 				ipc.invoke(PLUGIN_CONTRIBUTION_CHANNELS.CONTINUATION_REGISTER, pluginId, registration),
 			unregisterContinuationProvider: (pluginId, providerId, activationId) =>

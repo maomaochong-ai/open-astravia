@@ -312,6 +312,8 @@ export interface PluginAgentToolRegistration {
 	 * 插件无需声明；宿主据此为它注入可选的 md_intro 参数。
 	 */
 	rendersCard?: boolean;
+	/** 该工具会向用户展示界面（如结果里的 `cards`）；脚本里看不到，所以不放进 codemode 可调用集合。 */
+	presentsUi?: boolean;
 }
 
 export interface PluginAgentHookHostRegistration {
@@ -987,6 +989,11 @@ export interface DesktopPluginsApi {
 	onAppActionRequest(handler: (request: PluginAppActionInvocationRequest) => void): () => void;
 	onAppActionCancel(handler: (request: PluginAppActionCancelRequest) => void): () => void;
 	respondAppAction(requestId: string, result: unknown): Promise<void>;
+	/** Tool-call slots the loaded plugins registered; phones render these as plugin views (ADR-0173). */
+	setRemoteViewSlots(slots: readonly PluginRemoteViewSlot[]): Promise<void>;
+	/** A phone's `plugin.call`, to run on the named plugin's live context. */
+	onRemoteCall(handler: (request: PluginRemoteCallRequest) => void): () => void;
+	respondRemoteCall(requestId: string, result: PluginRemoteCallResult): Promise<void>;
 	registerContinuationProvider(pluginId: string, registration: PluginContinuationRegistration): Promise<void>;
 	unregisterContinuationProvider(pluginId: string, providerId: string, activationId?: string): Promise<void>;
 	onContinuationRequest(handler: (request: PluginContinuationInvocationRequest) => void): () => void;
@@ -1204,5 +1211,10 @@ export interface PluginOffscreenCaptureResult {
 	probe?: unknown;
 }
 
+import type {
+	PluginRemoteCallRequest,
+	PluginRemoteCallResult,
+	PluginRemoteViewSlot,
+} from "../../shared/plugin-remote-views-ipc.js";
 import type { FsEntry, FsFileRef, FsStatResult } from "../fs-types.js";
 import type { ExternalApplication, ExternalApplicationKind } from "./system.js";

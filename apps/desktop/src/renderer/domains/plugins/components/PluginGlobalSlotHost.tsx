@@ -42,6 +42,7 @@ import { disposePlugins } from "../runtime/plugin-disposal";
 import { installPluginHostBridge } from "../runtime/plugin-host-bridge";
 import { installPluginHostShim } from "../runtime/plugin-host-shim";
 import { PluginI18nBoundary } from "../runtime/plugin-i18n";
+import { createRemoteViewSlotPublisher, startRemotePluginCallListener } from "../runtime/plugin-remote-views";
 import { loadPlugin, type LoadedPlugin } from "../runtime/plugin-loader";
 import { logPluginRuntimeError, logPluginRuntimeWarn } from "../runtime/plugin-runtime-log";
 import { loadPluginSnapshot } from "./plugin-snapshot";
@@ -75,6 +76,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	const setTurnCards = useSetAtom(pluginTurnCardsAtom);
 	const setWorkspaceViews = useSetAtom(pluginWorkspaceViewsAtom);
 	const setPluginI18n = useSetAtom(pluginI18nByIdAtom);
+	const publishRemoteViewSlots = useMemo(createRemoteViewSlotPublisher, []);
 	const loadedPluginsRef = useRef<LoadedPlugin[]>([]);
 	const scheduledRevisionRef = useRef<number | undefined>(undefined);
 	/** undefined = idle, null = pending full reload, Set = pending targeted reload. */
@@ -417,8 +419,14 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 				component: slot.component,
 			})),
 		);
-		if (toolCallSlots.length > 0 || !hostLoading) setToolCallSlots(toolCallSlots);
-	}, [plugins, revision, hostLoading, setToolCallSlots]);
+		if (toolCallSlots.length > 0 || !hostLoading) {
+			setToolCallSlots(toolCallSlots);
+			publishRemoteViewSlots(toolCallSlots);
+		}
+	}, [plugins, revision, hostLoading, setToolCallSlots, publishRemoteViewSlots]);
+
+	// Phones render a plugin's tool-call views in a WebView; their storage calls run on the live ctx here.
+	useEffect(() => startRemotePluginCallListener(), []);
 
 	// Publish turn cards (message-list footer slot). Not tool-bound — each plugin
 	// component owns its own visibility; PluginTurnCardHost renders them.
