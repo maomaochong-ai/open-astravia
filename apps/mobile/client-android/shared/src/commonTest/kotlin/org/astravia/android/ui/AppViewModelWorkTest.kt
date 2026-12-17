@@ -197,7 +197,7 @@ class AppViewModelWorkTest {
             val vm = AppViewModel(AppContainer(preferences = AppPreferences(MapSettings()), mirror = unpairedMirror()), InviteCodeLookup { url -> asked += url; 404 to "" })
             advanceUntilIdle()
 
-            vm.connectDesktop("VETTA://PAIR/K7Q29MXD/482913")
+            vm.connectDesktop("ASTRAVIA://PAIR/K7Q29MXD/482913")
             advanceUntilIdle()
             assertEquals(
                 (listOf(InviteCode.DEFAULT_RELAY_BASE_URL) + InviteCode.LEGACY_RELAY_BASE_URLS).map { InviteCode.boxUrl(it, "K7Q29MXD") },
@@ -206,7 +206,7 @@ class AppViewModelWorkTest {
             assertEquals(UiText.Resource(Res.string.pair_invite_not_found), vm.state.value.pairingError?.message)
 
             // Opened from the camera: the link is checked, then looked up on the desktop's own relay.
-            vm.handlePairingInvite("VETTA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test")
+            vm.handlePairingInvite("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test")
             advanceUntilIdle()
             assertEquals(InviteCode.boxUrl("wss://relay.mine.test", "K7Q29MXD"), asked.last())
         }
