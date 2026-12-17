@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { parseStatus } from "../git/parseStatus";
 import { stagePaths, statusPorcelain, unstageAll } from "../git/run";
 import { emitRefreshSignal, notifyError, openPanel, requestCommit } from "../git/runtime";
-import { requestReview } from "../git/turnReview";
+import { requestReview, turnFileGroups } from "../git/turnReview";
 import { touchedPaths } from "../git/turnSnapshot";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CommitIcon, GitIcon, ReviewIcon, UndoIcon } from "./icons";
@@ -21,15 +21,20 @@ const FOOTER_BUTTON =
  * 消息列表底部的「本轮改动」卡（turn 卡，不绑定 tool 调用）。
  *
  * 只列**这一轮**改过内容的文件：回合开始与结束各给工作区拍一次内容快照（见
- * turnReview），两棵树之间的差异就是本轮改动——之前已改未提交的文件、用户自己的
- * 改动都不会混进来。每一行可以单独撤回 / 恢复；底部是审阅、整轮撤回与只提交本轮。
+ * turnReview），两棵树之间的差异就是本轮改动——之前已改未提交的文件不会混进来。
+ * 回合期间同目录里别的 Agent、编辑器写的文件不算本会话的（见 turnAttribution）：
+ * 只在末尾折成一行，点开到面板里看；本会话改过、别人也动过的文件标「混合」，
+ * 撤回前要确认，也不进整轮撤回与只提交本轮。
+ * 每一行可以单独撤回 / 恢复；底部是审阅、整轮撤回与只提交本轮。
  * turn 进行中隐藏，切会话再切回来仍能复显。
  */
 export function GitTurnCard(): JSX.Element | null {
-	const { cwd } = useActiveConversation();
+	const conversation = useActiveConversation();
+	const { cwd } = conversation;
 	const { t } = useTranslation();
-	const review = useTurnReview(cwd);
-	const files = useTurnFileActions(cwd);
+	// 同一目录的每个会话各有一份审阅：卡片只显示当前会话自己的。
+	const review = useTurnReview(conversation);
+	const files = useTurnFileActions(review?.key);
 	const [committing, setCommitting] = useState(false);
 	// 暂存区里已经有别的文件，等用户裁决是「一并提交」还是「只提交本轮」。
 	const [askMixed, setAskMixed] = useState<{ root: string; paths: string[] } | null>(null);
@@ -56,7 +61,8 @@ export function GitTurnCard(): JSX.Element | null {
 		}
 	}, [t]);
 
-	const kept = review ? review.files.filter((file) => !review.reverted.has(file.path) && !file.skipped) : [];
+	const groups = review ? turnFileGroups(review) : null;
+	const kept = groups?.revertable ?? [];
 	// 非 Git 目录的快照存在影子仓库里：能审阅、能撤回，但没有可提交的仓库。
 	const repoRoot = review?.repo.kind === "repo" ? review.repo.root : null;
 
@@ -78,9 +84,10 @@ export function GitTurnCard(): JSX.Element | null {
 		})();
 	}, [repoRoot, committing, kept, stageAndCommit, t]);
 
-	if (!review || !cwd) return null;
+	if (!review || !groups || !cwd) return null;
 
-	const sorted = [...review.files].sort((a, b) => a.path.localeCompare(b.path));
+	const { listed: sorted, others } = groups;
+	const mixedCount = sorted.filter((file) => file.source === "mixed").length;
 	const overflow = sorted.length > MAX_ITEMS;
 	const shown = overflow ? sorted.slice(0, MAX_ITEMS - 1) : sorted;
 	const remaining = sorted.length - shown.length;
@@ -88,7 +95,7 @@ export function GitTurnCard(): JSX.Element | null {
 	const allReverted = kept.length === 0;
 	const showReview = (path: string | null = null): void => {
 		openPanel();
-		requestReview(cwd, path);
+		requestReview(review.key, path);
 	};
 
 	return (
@@ -134,6 +141,17 @@ export function GitTurnCard(): JSX.Element | null {
 						{t("turnCard.viewAll", { count: remaining })}
 					</button>
 				)}
+				{others.length > 0 && (
+					<button
+						type="button"
+						onClick={() => showReview(others[0]?.path ?? null)}
+						title={t("review.otherHint")}
+						className="rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+					>
+						{t("turnCard.otherSources", { count: others.length })}
+					</button>
+				)}
+				{review.unverified && <p className="px-1 py-1 text-[11px] text-muted-foreground">{t("turnCard.unverified")}</p>}
 			</div>
 
 			<div className="mt-1.5 flex items-center gap-0.5 px-0.5">
@@ -161,6 +179,7 @@ export function GitTurnCard(): JSX.Element | null {
 						type="button"
 						disabled={committing || allReverted}
 						onClick={commitThisTurn}
+						title={mixedCount > 0 ? t("turnCard.commitSkipsMixed", { count: mixedCount }) : undefined}
 						className={`${FOOTER_BUTTON} ml-auto text-sky-500 hover:bg-sky-500/10 hover:text-sky-400`}
 					>
 						<CommitIcon className="h-3.5 w-3.5" />

@@ -1,5 +1,6 @@
 import type { DiffLineAnnotation, SelectedLineRange } from "@pierre/diffs";
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { FileIcon as HostFileIcon } from "@astravia-org/theme-ui/plugin-ui";
 import { Button } from "@astravia-org/ui";
 import type { KeyboardEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,10 +9,9 @@ import { basename } from "../git/paths";
 import { buildReviewPrompt, excerptFromPatch } from "../git/reviewPrompt";
 import { getConversationApi, notifyError, resizePanel } from "../git/runtime";
 import type { ReviewComment, TurnReview } from "../git/turnReview";
-import { addReviewComment, clearReviewFeedback, removeReviewComment, setReviewNote } from "../git/turnReview";
+import { addReviewComment, clearReviewFeedback, removeReviewComment, setReviewNote, turnFileGroups } from "../git/turnReview";
 import type { TurnFileChange } from "../git/turnSnapshot";
 import { snapshotFileDiff } from "../git/turnSnapshot";
-import { FileTypeIcon } from "./FileTypeIcon";
 import { CommentIcon, FileIcon, RedoIcon, SendIcon, SplitViewIcon, UndoIcon, UnifiedViewIcon } from "./icons";
 import { PatchContent } from "./PatchContent";
 import type { CommentRange } from "./ReviewAnnotations";
@@ -31,7 +31,6 @@ const DIFF_STYLE_KEY = "astravia-git-diff-style";
 
 type AnnotationData = { kind: "comment"; comment: ReviewComment } | { kind: "draft"; range: CommentRange };
 
-
 function toCommentRange(range: SelectedLineRange): CommentRange {
 	return {
 		side: range.side ?? range.endSide ?? "additions",
@@ -43,7 +42,8 @@ function toCommentRange(range: SelectedLineRange): CommentRange {
 /**
  * The panel's "last turn" view: every file the turn changed, its diff between
  * the two turn snapshots, and a way to answer it — put files back, comment on
- * lines, then hand the comments to the agent as one message.
+ * lines, then hand the comments to the agent as one message. Files something
+ * else changed during the turn follow in their own section, to read only.
  */
 export function TurnReviewView({
 	review,
@@ -56,7 +56,7 @@ export function TurnReviewView({
 	onFocusPath: (path: string) => void;
 }): JSX.Element {
 	const { t } = useTranslation();
-	const files = useTurnFileActions(review.cwd);
+	const files = useTurnFileActions(review.key);
 	const [containerWidth, setContainerWidth] = useState(0);
 	const [listWidth, setListWidth] = useState(LIST_DEFAULT_WIDTH);
 	const [sending, setSending] = useState(false);
@@ -76,10 +76,8 @@ export function TurnReviewView({
 	useEffect(() => () => observerRef.current?.disconnect(), []);
 
 	const wide = containerWidth >= DIFF_MIN_WIDTH;
-	const sorted = useMemo(() => [...review.files].sort((a, b) => a.path.localeCompare(b.path)), [review.files]);
-	const active = sorted.find((file) => file.path === focusPath) ?? (wide ? sorted[0] : undefined);
-
-	const kept = sorted.filter((file) => !review.reverted.has(file.path) && !file.skipped);
+	const { listed: sorted, others, revertable: kept } = useMemo(() => turnFileGroups(review), [review]);
+	const active = [...sorted, ...others].find((file) => file.path === focusPath) ?? (wide ? sorted[0] : undefined);
 	const commentCounts = useMemo(() => {
 		const counts = new Map<string, number>();
 		for (const comment of review.comments) counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1);
@@ -90,6 +88,19 @@ export function TurnReviewView({
 		onFocusPath(path);
 		if (!wide) resizePanel("max");
 	};
+
+	const renderRow = (file: TurnFileChange): JSX.Element => (
+		<TurnFileRow
+			key={file.path}
+			file={file}
+			reverted={review.reverted.has(file.path)}
+			active={wide && active?.path === file.path}
+			commentCount={commentCounts.get(file.path) ?? 0}
+			busy={files.busy}
+			onOpen={() => openFile(file.path)}
+			onToggle={() => files.apply([file.path], review.reverted.has(file.path) ? "restore" : "revert")}
+		/>
+	);
 
 	const onSplitDrag = useCallback(
 		(deltaX: number) => {
@@ -108,7 +119,7 @@ export function TurnReviewView({
 		try {
 			const result = await getConversationApi().sendPrompt(prompt);
 			if (result.status === "failed") throw new Error(result.error?.message ?? "sendPrompt failed");
-			clearReviewFeedback(review.cwd);
+			clearReviewFeedback(review.key);
 		} catch (error) {
 			notifyError(t("review.sendFailed"), error);
 		} finally {
@@ -166,18 +177,16 @@ export function TurnReviewView({
 					style={wide ? { width: listWidth } : undefined}
 				>
 					<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-1 text-[12px]">
-						{sorted.map((file) => (
-							<TurnFileRow
-								key={file.path}
-								file={file}
-								reverted={review.reverted.has(file.path)}
-								active={wide && active?.path === file.path}
-								commentCount={commentCounts.get(file.path) ?? 0}
-								busy={files.busy}
-								onOpen={() => openFile(file.path)}
-								onToggle={() => files.apply([file.path], review.reverted.has(file.path) ? "restore" : "revert")}
-							/>
-						))}
+						{sorted.map(renderRow)}
+						{review.unverified && <p className="px-1 py-1 text-[11px] text-muted-foreground">{t("turnCard.unverified")}</p>}
+						{others.length > 0 && (
+							<>
+								<div className="px-1 pb-0.5 pt-2 text-[11px] font-medium text-muted-foreground" title={t("review.otherHint")}>
+									{t("review.otherSection", { count: others.length })}
+								</div>
+								{others.map(renderRow)}
+							</>
+						)}
 					</div>
 
 					{/* 意见卡与提交框同一副骨架：标题、输入区、卡外的主操作。 */}
@@ -194,7 +203,7 @@ export function TurnReviewView({
 							</div>
 							<textarea
 								value={review.note}
-								onChange={(event) => setReviewNote(review.cwd, event.target.value)}
+								onChange={(event) => setReviewNote(review.key, event.target.value)}
 								onKeyDown={onNoteKeyDown}
 								rows={3}
 								aria-label={t("review.feedbackTitle")}
@@ -257,7 +266,6 @@ function ReviewDiffPane({
 	const [error, setError] = useState<string | null>(null);
 	const [draft, setDraft] = useState<CommentRange | null>(null);
 	const reverted = review.reverted.has(file.path);
-	// git 判定为二进制时改用宿主文件预览：改后/改前两版按快照树取。
 	const binaryVersions = useMemo(
 		() => turnFileVersions(review.repo, review.before, review.after, file),
 		[review.repo, review.before, review.after, file],
@@ -268,12 +276,9 @@ function ReviewDiffPane({
 		setPatch(null);
 		setError(null);
 		setDraft(null);
-		// 影子快照没收进来的大文件：内容不在对象库里，没有可对比的 diff。
 		if (file.skipped) {
 			setPatch("");
-			return () => {
-				alive = false;
-			};
+			return;
 		}
 		snapshotFileDiff(review.repo, review.before, review.after, file)
 			.then((value) => {
@@ -285,7 +290,7 @@ function ReviewDiffPane({
 		return () => {
 			alive = false;
 		};
-	}, [t, review.repo, review.before, review.after, file]);
+	}, [review.repo, review.before, review.after, file]);
 
 	const comments = useMemo(() => review.comments.filter((comment) => comment.path === file.path), [review.comments, file.path]);
 
@@ -305,14 +310,14 @@ function ReviewDiffPane({
 		(annotation: DiffLineAnnotation<AnnotationData>) => {
 			const data = annotation.metadata;
 			if (data.kind === "comment") {
-				return <ReviewCommentCard comment={data.comment} onRemove={() => removeReviewComment(review.cwd, data.comment.id)} />;
+				return <ReviewCommentCard comment={data.comment} onRemove={() => removeReviewComment(review.key, data.comment.id)} />;
 			}
 			return (
 				<ReviewCommentComposer
 					range={data.range}
 					onCancel={() => setDraft(null)}
 					onSubmit={(body) => {
-						addReviewComment(review.cwd, {
+						addReviewComment(review.key, {
 							path: file.path,
 							side: data.range.side,
 							start: data.range.start,
@@ -325,7 +330,7 @@ function ReviewDiffPane({
 				/>
 			);
 		},
-		[review.cwd, file.path, patch],
+		[review.key, file.path, patch],
 	);
 
 	return (
@@ -333,7 +338,7 @@ function ReviewDiffPane({
 			<div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
 					<div className="flex items-center gap-1.5">
-						<FileTypeIcon path={file.path} className="h-4 w-4 shrink-0" />
+						<HostFileIcon name={file.path} className="h-4 w-4" />
 						<span
 							className="min-w-0 flex-1 truncate text-[12px] text-foreground"
 							title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}
@@ -346,14 +351,12 @@ function ReviewDiffPane({
 						{file.origPath ? `${file.origPath} → ${file.path}` : file.path}
 					</span>
 				</div>
-				<Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onToggle}>
-					{file.skipped ? null : (
-						<>
-							{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
-							{t(reverted ? "review.restoreFile" : "review.revertFile")}
-						</>
-					)}
-				</Button>
+				{file.skipped || file.source === "other" ? null : (
+					<Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onToggle}>
+						{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}
+						{t(reverted ? "review.restoreFile" : "review.revertFile")}
+					</Button>
+				)}
 				<Button
 					type="button"
 					variant="ghost"
@@ -374,6 +377,10 @@ function ReviewDiffPane({
 			{/* 撤回后 diff 仍是「本轮改了什么」，只是提示它眼下不在工作区里。 */}
 			{file.skipped ? (
 				<div className="mx-2 mb-1 rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">{t("review.skippedBanner")}</div>
+			) : file.source === "other" ? (
+				<div className="mx-2 mb-1 rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">{t("review.otherBanner")}</div>
+			) : file.source === "mixed" && !reverted ? (
+				<div className="mx-2 mb-1 rounded-md bg-amber-500/10 px-2 py-1 text-[11px] text-muted-foreground">{t("review.mixedBanner")}</div>
 			) : reverted ? (
 				<div className="mx-2 mb-1 rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">{t("review.revertedBanner")}</div>
 			) : (
@@ -385,6 +392,7 @@ function ReviewDiffPane({
 				{!error && patch === null && <div className="px-3 py-2 text-[12px] text-muted-foreground">{t("diff.loading")}</div>}
 				{!error &&
 					patch !== null &&
+					!file.skipped &&
 					(patch.trim().length === 0 ? (
 						<div className="px-3 py-2 text-[12px] text-muted-foreground">{t("diff.empty")}</div>
 					) : (

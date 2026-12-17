@@ -10,6 +10,11 @@ const REMOTE_ORIGIN = /^ssh:\/\/[^/]+/;
 
 export function rebaseOntoWorkspace(workspaceCwd: string, absolutePath: string): string {
 	const origin = REMOTE_ORIGIN.exec(workspaceCwd)?.[0];
-	if (!origin || !absolutePath.startsWith("/")) return absolutePath;
-	return `${origin}${absolutePath}`;
+	if (origin) return absolutePath.startsWith("/") ? `${origin}${absolutePath}` : absolutePath;
+	// git 在 Windows 上总用正斜杠输出路径，而会话 cwd 多为反斜杠写法。
+	// 按调用方的写法还原分隔符，后续以仓库根为 cwd 的命令与路径比较才能对得上。
+	if (/^[A-Za-z]:\//.test(absolutePath) && /^[A-Za-z]:\\/.test(workspaceCwd)) {
+		return absolutePath.replaceAll("/", "\\");
+	}
+	return absolutePath;
 }
