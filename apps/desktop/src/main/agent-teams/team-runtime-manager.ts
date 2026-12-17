@@ -324,13 +324,17 @@ export class TeamRuntimeManager {
 				const member = session?.memberRuntime[memberId];
 				if (!session || !member?.sharedCheckpointId) return undefined;
 				if (!session.coordinationRuntime) throw new Error("Team coordination conversation is unavailable");
+				// 运行时正在创建或重建该成员会话时，新会话尚未注册到 RuntimeHost；此阶段只做
+				// 系统提示词预览，不读取旧会话文档，等真正开轮次时再绑定固定上下文。
+				const runtime = this.options.runtime();
+				if (!runtime.getSessionPath(member.sessionId)) return undefined;
 				return restoreTeamMemberPinnedContext({
 					memberId,
 					participantConversationId: member.sessionId,
 					checkpointId: member.sharedCheckpointId,
 					coordinationConversationId: session.coordinationRuntime.sessionId,
 					state: this.options.collaborationStore.read(session),
-					memberDocument: this.options.runtime().readSessionDocument(member.sessionId),
+					memberDocument: runtime.readSessionDocument(member.sessionId),
 				});
 			},
 		};

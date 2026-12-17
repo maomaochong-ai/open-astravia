@@ -125,6 +125,61 @@ describe("reconfigureTeamMemberRuntime", () => {
 		expect(runtime.disposeSession).not.toHaveBeenCalled();
 	});
 
+	it("drops the dead runtime session id before recreating a stopped member runtime", async () => {
+		const runtime: TeamMemberRuntimeReconfigurationHost = {
+			getSessionPath: vi.fn(() => undefined),
+			disposeSession: vi.fn(),
+			createSession: vi.fn(async (config) => {
+				expect(config.sessionId).toBeUndefined();
+				return { sessionId: "fresh-runtime" };
+			}),
+		};
+		const paths = new Map([["fresh-runtime", "C:/sessions/leader.jsonl"]]);
+		vi.mocked(runtime.getSessionPath).mockImplementation((id) => paths.get(id));
+		const next = await reconfigureTeamMemberRuntime({
+			session: sessionDocument(),
+			memberId: "leader",
+			agentProfileId: "agent",
+			agentProfileRevision: 2,
+			runtime,
+			resolveConfig: async (sessionPath) => ({
+				cwd: "C:/workspace",
+				sessionId: "old-runtime",
+				sessionPath,
+			}),
+			persist: vi.fn(async () => undefined),
+			logger,
+		});
+		expect(next.memberRuntime.leader?.sessionId).toBe("fresh-runtime");
+	});
+
+	it("rethrows runtime object failures as readable Error instances", async () => {
+		const runtime: TeamMemberRuntimeReconfigurationHost = {
+			getSessionPath: vi.fn(() => undefined),
+			disposeSession: vi.fn(),
+			createSession: vi.fn(async () => {
+				throw { code: "SESSION_NOT_FOUND", message: "Session not found: old-runtime", retryable: false };
+			}),
+		};
+		const failingLogger = { info: vi.fn(), error: vi.fn() };
+		await expect(
+			reconfigureTeamMemberRuntime({
+				session: sessionDocument(),
+				memberId: "leader",
+				agentProfileId: "agent",
+				agentProfileRevision: 2,
+				runtime,
+				resolveConfig: async (sessionPath) => ({ cwd: "C:/workspace", sessionPath }),
+				persist: vi.fn(),
+				logger: failingLogger,
+			}),
+		).rejects.toThrow("Session not found: old-runtime");
+		expect(failingLogger.error).toHaveBeenCalledWith(
+			"team member runtime reconfiguration failed",
+			expect.objectContaining({ error: "Session not found: old-runtime" }),
+		);
+	});
+
 	it("reopens the member when only its team assignment changed", async () => {
 		const paths = new Map([["old-runtime", "C:/sessions/leader.jsonl"]]);
 		const runtime: TeamMemberRuntimeReconfigurationHost = {

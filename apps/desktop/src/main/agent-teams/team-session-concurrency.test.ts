@@ -409,6 +409,46 @@ describe("Team member concurrency", () => {
 		).toContain("Earlier public context");
 	});
 
+	it("skips pinned context while a replacement member runtime is still initializing", async () => {
+		const fixture = await createFixture();
+		const [member] = fixture.members;
+		const turn = fixture.turn(member, "first-admitted");
+		const send = fixture.service.send(fixture.session.id, {
+			requestId: "first",
+			text: "first-admitted",
+			targetMemberIds: [member],
+		});
+		await turn.started.promise;
+		turn.finish.resolve();
+		await send;
+
+		const sessionId = fixture.session.memberRuntime[member]!.sessionId;
+		const binder = fixture.sessionConfigs.get(sessionId)?.bindPinnedModelContext;
+		if (!binder) throw new Error("Expected a member pinned context binder");
+		// 模拟真实的 RuntimeHost：已停止的会话不在活动索引中，读取文档会抛出纯对象错误。
+		vi.spyOn(fixture.runtime, "readSessionDocument").mockImplementation((id) => {
+			if (!fixture.runtime.getSessionPath(id)) {
+				throw {
+					code: "SESSION_NOT_FOUND",
+					message: `Session not found: ${id}`,
+					retryable: false,
+					origin: "runtime",
+				};
+			}
+			return fixture.conversations.get(id)!;
+		});
+		fixture.stopRuntime();
+
+		expect(
+			await binder({
+				sessionId,
+				operationId: "initializing-replacement",
+				reason: "turn",
+				signal: new AbortController().signal,
+			}),
+		).toBeUndefined();
+	});
+
 	it("restores admitted context after Runtime and Team restart without executing a member", async () => {
 		const fixture = await createFixture();
 		const [memberId] = fixture.members;
