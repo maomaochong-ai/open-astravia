@@ -62,6 +62,7 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.webkit)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.sqlite.framework)
             implementation(libs.webrtc.android)
