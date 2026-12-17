@@ -1,5 +1,9 @@
 import { AI_ERROR_CODES, isAIError } from "@astravia/ai";
 import type { RemoteError } from "@astravia/remote-control";
+import { removedWorktreeOf } from "../../shared/worktrees-ipc.js";
+
+/** No path: the phone only needs the reason, not where the worktree was. */
+export const WORKTREE_REMOVED_REMOTE_MESSAGE = "The worktree this conversation ran in has been removed";
 
 export class RemoteOperationError extends Error {
 	constructor(
@@ -34,6 +38,8 @@ export function toRemoteError(error: unknown): RemoteError {
 		default:
 			break;
 	}
+	// Phones that know `worktree.removed` explain it before opening; older ones still get a clear reason.
+	if (removedWorktreeOf(message)) return remoteError("not_found", WORKTREE_REMOVED_REMOTE_MESSAGE, false);
 	if (message.includes("not found")) return remoteError("not_found", "Desktop session was not found", false);
 	if (message.includes("already processing"))
 		return remoteError("busy", "Desktop session is already processing a turn", true);

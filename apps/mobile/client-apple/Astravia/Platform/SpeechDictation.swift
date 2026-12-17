@@ -2,9 +2,10 @@ import AVFoundation
 import Speech
 import AstraviaKit
 
-/// Hold-to-talk dictation for the composer: live transcript and input level
-/// while the finger is down, the final text when it lifts. Recognition runs on
-/// device when the language supports it.
+/// Tap-to-talk dictation for the composer: a tap starts a run, another stops
+/// it, and in between `transcript` and `level` update live. A run also ends by
+/// itself when the recognizer times out or fails, keeping what was heard.
+/// Recognition runs on device when the language supports it.
 @Observable
 final class SpeechDictation {
 	enum Failure: Equatable {
@@ -12,57 +13,73 @@ final class SpeechDictation {
 	}
 
 	private(set) var listening = false
+	private(set) var startedAt = Date.now
+	/// Reset only when a run starts, so the words stay after it ends.
 	private(set) var transcript = ""
-	/// Input loudness, 0...1, for the glow.
+	/// Input loudness, 0...1, for the button's halo.
 	private(set) var level: Double = 0
 	private(set) var failure: Failure?
 
 	@ObservationIgnored private var engine: SpeechEngine?
-	@ObservationIgnored private var heardFinal = false
+	@ObservationIgnored private var recognizerDone = false
+	@ObservationIgnored private var stopping = false
+	/// Counts runs, so a late engine or result from an earlier run is told apart from this one.
+	@ObservationIgnored private var run = 0
 
 	func start() async {
 		// Listening takes the audio session; a reply being read would talk over it.
 		ReadAloud.shared.stop()
+		startedAt = .now
 		transcript = ""
 		level = 0
 		failure = nil
-		heardFinal = false
+		recognizerDone = false
 		listening = true
+		run += 1
+		let mine = run
 		#if DEBUG
 		if let script = Self.uiTestScript {
-			await playScript(script)
+			await playScript(script, run: mine)
 			return
 		}
 		#endif
 		guard await SpeechEngine.authorize() else {
+			guard run == mine else { return }
 			failure = .denied
 			listening = false
 			return
 		}
-		let onText: @Sendable (String, Bool) -> Void = { [weak self] text, isFinal in
-			Task { @MainActor in self?.receive(text, isFinal: isFinal) }
+		let onResult: @Sendable (String?, Bool) -> Void = { [weak self] text, ended in
+			Task { @MainActor in self?.receive(text, ended: ended, run: mine) }
 		}
 		let onLevel: @Sendable (Double) -> Void = { [weak self] level in
-			Task { @MainActor in self?.level = level }
+			Task { @MainActor in
+				guard let self, self.run == mine, self.listening else { return }
+				self.level = level
+			}
 		}
 		do {
-			// Activating the audio session blocks for a moment; off the main thread the glow keeps moving.
-			let started = try await Task.detached { try SpeechEngine(onText: onText, onLevel: onLevel) }.value
-			// Let go while it was starting: nothing to listen for any more.
-			guard listening else { return started.cancel() }
+			// Activating the audio session blocks for a moment; off the main thread the UI keeps moving.
+			let started = try await Task.detached { try SpeechEngine(onResult: onResult, onLevel: onLevel) }.value
+			// Stopped (and maybe restarted) while it was starting: this engine is no longer wanted.
+			guard listening, run == mine else { return started.cancel() }
 			engine = started
 		} catch {
+			guard run == mine else { return }
 			failure = .unavailable
 			listening = false
 		}
 	}
 
-	/// Stops listening and returns what was heard, waiting briefly for the final result.
+	/// Stops listening, waiting briefly for the recognizer's final words.
+	@discardableResult
 	func stop() async -> String {
-		guard listening else { return transcript }
+		guard listening, !stopping else { return transcript }
+		stopping = true
+		defer { stopping = false }
 		if let engine {
 			engine.finish()
-			for _ in 0 ..< 8 where !heardFinal {
+			for _ in 0 ..< 8 where !recognizerDone {
 				try? await Task.sleep(for: .milliseconds(100))
 			}
 			engine.cancel()
@@ -73,17 +90,22 @@ final class SpeechDictation {
 		return transcript
 	}
 
+	/// Stops now without waiting for a final result. The transcript stays, since the field mirrors it.
 	func cancel() {
 		engine?.cancel()
 		engine = nil
 		listening = false
 		level = 0
-		transcript = ""
 	}
 
-	private func receive(_ text: String, isFinal: Bool) {
-		transcript = text
-		if isFinal { heardFinal = true }
+	private func receive(_ text: String?, ended: Bool, run: Int) {
+		// A late result from a run that is over must not touch the field.
+		guard listening, run == self.run else { return }
+		if let text { transcript = text }
+		guard ended else { return }
+		recognizerDone = true
+		// Nobody tapped stop: the recognizer timed out or failed. Keep what was heard.
+		if !stopping { cancel() }
 	}
 
 	#if DEBUG
@@ -94,10 +116,10 @@ final class SpeechDictation {
 		return arguments[index + 1]
 	}
 
-	private func playScript(_ script: String) async {
+	private func playScript(_ script: String, run mine: Int) async {
 		for end in script.indices.dropFirst() + [script.endIndex] {
 			try? await Task.sleep(for: .milliseconds(60))
-			guard listening else { return }
+			guard listening, run == mine else { return }
 			transcript = String(script[..<end])
 			level = Double.random(in: 0.3 ... 0.9)
 		}
@@ -120,7 +142,7 @@ private nonisolated final class SpeechEngine: @unchecked Sendable {
 		return await AVAudioApplication.requestRecordPermission()
 	}
 
-	init(onText: @escaping @Sendable (String, Bool) -> Void, onLevel: @escaping @Sendable (Double) -> Void) throws {
+	init(onResult: @escaping @Sendable (String?, Bool) -> Void, onLevel: @escaping @Sendable (Double) -> Void) throws {
 		guard let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(), recognizer.isAvailable else {
 			throw SpeechUnavailable()
 		}
@@ -138,9 +160,8 @@ private nonisolated final class SpeechEngine: @unchecked Sendable {
 			request.append(buffer)
 			onLevel(Self.loudness(buffer))
 		}
-		task = recognizer.recognitionTask(with: request) { @Sendable result, _ in
-			guard let result else { return }
-			onText(result.bestTranscription.formattedString, result.isFinal)
+		task = recognizer.recognitionTask(with: request) { @Sendable result, error in
+			onResult(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
 		}
 		audio.prepare()
 		try audio.start()

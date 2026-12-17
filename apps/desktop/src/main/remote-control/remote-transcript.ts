@@ -6,6 +6,7 @@ import type {
 } from "@astravia/coding-agent/function-extensions";
 import type {
 	RemoteQuestionRequest,
+	RemoteToolCall,
 	RemoteToolCallSummary,
 	RemoteToolResult,
 	RemoteTranscriptEntry,
@@ -219,6 +220,40 @@ export function findToolResult(history: readonly HistoryEntry[], toolCallId: str
 		return { toolCallId, toolName: message.toolName, result, isError: message.isError };
 	}
 	throw new RemoteOperationError("not_found", "Tool result was not found");
+}
+
+/**
+ * A tool call's complete arguments and, once it ran, its result, for `tool.call`: a plugin's
+ * view (`render_ui`) is the arguments themselves, which events and history cut to a preview.
+ * The newest call wins should an id ever repeat; a call still running has no result.
+ */
+export function findToolCall(history: readonly HistoryEntry[], toolCallId: string): RemoteToolCall {
+	let call: { toolName: string; args: string } | undefined;
+	let result: { text: string; isError: boolean } | undefined;
+	for (let index = history.length - 1; index >= 0 && !call; index -= 1) {
+		const entry = history[index];
+		if (entry?.type !== "message") continue;
+		const message = entry.message;
+		if (message.role === "toolResult" && message.toolCallId === toolCallId) {
+			result ??= { text: textOf(message.content), isError: message.isError };
+		} else if (message.role === "assistant") {
+			for (const part of message.content) {
+				if (part.type === "toolCall" && part.id === toolCallId) {
+					call = { toolName: part.name, args: JSON.stringify(part.arguments ?? {}) };
+				}
+			}
+		}
+	}
+	if (!call) throw new RemoteOperationError("not_found", "Tool call was not found");
+	if (call.args.length + (result?.text.length ?? 0) > REMOTE_MAX_TOOL_RESULT_CHARS) {
+		throw new RemoteOperationError("too_large", "Tool call is too large to send");
+	}
+	return {
+		toolCallId,
+		toolName: call.toolName,
+		args: call.args,
+		...(result ? { result: result.text, isError: result.isError } : {}),
+	};
 }
 
 export function textOf(content: Message["content"]): string {

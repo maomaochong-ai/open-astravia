@@ -9,11 +9,26 @@
 
 export type RemoteSessionStatus = "idle" | "running" | "thinking" | "waiting_input" | "completed" | "error" | "aborted";
 
+/** Only these two icon kinds cross the wire; the desktop drops anything else. */
+export interface RemoteSpaceIcon {
+	readonly kind: "solar" | "emoji";
+	readonly value: string;
+}
+
+/** A custom desktop workspace. The main workspace (id `"main"`) is never listed. */
+export interface RemoteSpace {
+	readonly id: string;
+	readonly name: string;
+	readonly icon: RemoteSpaceIcon;
+}
+
 export interface RemoteProjectSummary {
 	readonly cwd: string;
 	readonly name: string;
 	readonly kind: "conversation" | "project";
 	readonly sessionCount: number;
+	/** Workspace of a project row. Missing means the main workspace, or a desktop without workspaces. */
+	readonly spaceId?: string;
 }
 
 export interface RemoteSessionSummary {
@@ -28,6 +43,20 @@ export interface RemoteSessionSummary {
 	readonly live: boolean;
 	/** Set while the session is pinned (the desktop sidebar's pin); newer pins sort first. */
 	readonly pinnedAt?: number;
+	/**
+	 * Workspace the session belongs to: a conversation's own membership, or its project's.
+	 * Missing means the main workspace, or a desktop without workspaces.
+	 */
+	readonly spaceId?: string;
+	/** Set when the session runs in a Git worktree of its project instead of the project directory (ADR-0172). */
+	readonly worktree?: RemoteSessionWorktree;
+}
+
+export interface RemoteSessionWorktree {
+	/** Branch checked out there; missing when HEAD is detached or the worktree is gone. */
+	readonly branch?: string;
+	/** The worktree directory was deleted, so the session can no longer be opened; only deleting it is left. */
+	readonly removed?: boolean;
 }
 
 export interface RemoteSessionState {
@@ -104,6 +133,16 @@ export const REMOTE_MAX_TOOL_RESULT_CHARS = 512 * 1024;
 /** Most characters of serialized JSON one `action.run` returns, for the same reason. */
 export const REMOTE_MAX_ACTION_RESULT_CHARS = 512 * 1024;
 
+/** `tool.call`: a tool call's whole arguments and result, for a view that renders them (ADR-0173). */
+export interface RemoteToolCall {
+	readonly toolCallId: string;
+	readonly toolName: string;
+	/** The complete arguments as JSON text; events and history carry only a preview. */
+	readonly args: string;
+	readonly result?: string;
+	readonly isError?: boolean;
+}
+
 /** `tool.result`: a tool call's whole result, where events and history carry a preview. */
 export interface RemoteToolResult {
 	readonly toolCallId: string;
@@ -111,6 +150,69 @@ export interface RemoteToolResult {
 	/** The result's text content, as the model saw it. */
 	readonly result: string;
 	readonly isError: boolean;
+}
+
+/**
+ * One installed plugin's Module Federation bundle, as a phone's plugin view host needs it to
+ * load and activate the plugin (ADR-0173).
+ */
+export interface RemotePluginBundle {
+	readonly id: string;
+	readonly version: string;
+	/** Opaque cache key: an installed plugin's `version`; a dev-linked plugin's adds its reload token. */
+	readonly revision: string;
+	readonly remoteName: string;
+	readonly expose: string;
+	/** Path inside the plugin directory, e.g. `dist/mf-manifest.json`. */
+	readonly entry: string;
+	readonly styles: readonly string[];
+	/** Language code to a path inside the plugin directory, e.g. `{ en: "locales/en.json" }`. */
+	readonly locales: Readonly<Record<string, string>>;
+	readonly defaultLocale: string;
+	readonly permissions: readonly string[];
+}
+
+/** A tool whose call row a plugin replaces with its own component. */
+export interface RemotePluginView {
+	readonly toolName: string;
+	readonly plugin: RemotePluginBundle;
+}
+
+/** `plugin.views` response and event payload. */
+export interface RemotePluginViews {
+	/** Fingerprint of the host page build (hash of its `index.html`); a phone caches the host files by it. */
+	readonly hostVersion: string;
+	readonly views: readonly RemotePluginView[];
+}
+
+/**
+ * `plugin.asset`: without `pluginId` it reads a host page file and `revision` is the `hostVersion`;
+ * with `pluginId` it reads a file of that plugin and `revision` is the bundle's `revision`.
+ * A stale `revision` answers `file_changed` and the phone asks `plugin.views` again.
+ */
+export interface RemotePluginAssetRequest {
+	readonly pluginId?: string;
+	readonly revision: string;
+	readonly path: string;
+	readonly offset?: number;
+	/** Defaults to and is capped at `REMOTE_FILE_CHUNK_BYTES`; phones pass a smaller one over P2P. */
+	readonly length?: number;
+}
+
+export interface RemotePluginAssetChunk {
+	/** Base64, at most `REMOTE_FILE_CHUNK_BYTES` bytes before encoding. */
+	readonly data: string;
+	readonly offset: number;
+	/** Whole file size in bytes. */
+	readonly size: number;
+	readonly mimeType: string;
+}
+
+/** `plugin.call`: the only plugin `ctx` methods a phone's view host may reach (ADR-0173). */
+export interface RemotePluginCallRequest {
+	readonly pluginId: string;
+	readonly method: "storage.list" | "storage.readFile" | "storage.writeFile";
+	readonly args: readonly unknown[];
 }
 
 export type RemoteTranscriptEntry =
@@ -279,6 +381,12 @@ export interface RemoteDeviceStatus {
 	 * and drop the link on that method.
 	 */
 	readonly actions?: boolean;
+	/**
+	 * Whether the desktop answers `plugin.views`, `plugin.asset`, `tool.call` and `plugin.call`
+	 * so a phone can render plugin tool-call views in a WebView (ADR-0173). Older desktops leave
+	 * it out and drop the link on those methods.
+	 */
+	readonly pluginViews?: boolean;
 }
 
 /** Sealed follow-up to a manual pairing approval; carries the long-lived credential. */
@@ -299,7 +407,13 @@ export interface RemoteDiagnosticsSnapshot extends RemoteDeviceStatus {
 export interface RemoteRequestPayloads {
 	readonly "project.list": undefined;
 	readonly "session.list": { readonly projectCwd?: string; readonly limit?: number } | undefined;
-	readonly "session.create": { readonly projectCwd?: string } | undefined;
+	readonly "session.create":
+		| {
+				readonly projectCwd?: string;
+				/** Workspace for a new conversation; ignored for projects, `"main"` and unknown ids. */
+				readonly spaceId?: string;
+		  }
+		| undefined;
 	readonly "session.open": undefined;
 	/**
 	 * Without `limit`, the newest 240 entries, as phones before paging expect. With it, a page
@@ -356,10 +470,19 @@ export interface RemoteRequestPayloads {
 	readonly "tool.result": { readonly toolCallId: string };
 	/** A plugin action offered to phones, by its global id, e.g. `plugin.jsk-map.scene-geometry`. */
 	readonly "action.run": { readonly actionId: string; readonly input?: unknown };
+	readonly "plugin.views": undefined;
+	readonly "plugin.asset": RemotePluginAssetRequest;
+	/** One tool call of the session, with its full arguments and result. */
+	readonly "tool.call": { readonly toolCallId: string };
+	readonly "plugin.call": RemotePluginCallRequest;
 }
 
 export interface RemoteResponsePayloads {
-	readonly "project.list": { readonly projects: readonly RemoteProjectSummary[] };
+	readonly "project.list": {
+		readonly projects: readonly RemoteProjectSummary[];
+		/** Custom workspaces in desktop order, main excluded. Missing on an older desktop. */
+		readonly spaces?: readonly RemoteSpace[];
+	};
 	readonly "session.list": { readonly sessions: readonly RemoteSessionSummary[] };
 	readonly "session.create": { readonly session: RemoteSessionSummary };
 	readonly "session.open": { readonly session: RemoteSessionSummary; readonly state: RemoteSessionState };
@@ -387,6 +510,10 @@ export interface RemoteResponsePayloads {
 	readonly "screen.subscribe": RemoteScreenStatus;
 	readonly "tool.result": RemoteToolResult;
 	readonly "action.run": { readonly result: unknown };
+	readonly "plugin.views": RemotePluginViews;
+	readonly "plugin.asset": RemotePluginAssetChunk;
+	readonly "tool.call": RemoteToolCall;
+	readonly "plugin.call": { readonly result: unknown };
 }
 
 export interface RemoteEventPayloads {
@@ -407,6 +534,8 @@ export interface RemoteEventPayloads {
 	/** The screen or input state changed while subscribed, e.g. a permission was granted. */
 	readonly "screen.status": RemoteScreenStatus;
 	readonly "screen.cursor": RemoteScreenCursor;
+	/** The desktop's plugin view list changed (a plugin enabled, disabled or upgraded). */
+	readonly "plugin.views": RemotePluginViews;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -453,6 +582,10 @@ export function readSessionSummary(value: unknown): RemoteSessionSummary | undef
 		status: readSessionStatus(value.status),
 		live: value.live === true,
 		pinnedAt: num(value.pinnedAt),
+		spaceId: str(value.spaceId),
+		worktree: isRecord(value.worktree)
+			? { branch: str(value.worktree.branch), removed: value.worktree.removed === true }
+			: undefined,
 	};
 }
 
@@ -595,6 +728,7 @@ export function readDeviceStatus(value: unknown): RemoteDeviceStatus | undefined
 		screen: value.screen === true,
 		toolResult: value.toolResult === true,
 		actions: value.actions === true,
+		pluginViews: value.pluginViews === true,
 	};
 }
 
@@ -627,8 +761,23 @@ export function readProjectSummaries(value: unknown): RemoteProjectSummary[] {
 				name: str(entry.name) ?? cwd,
 				kind: entry.kind === "conversation" ? "conversation" : "project",
 				sessionCount: num(entry.sessionCount) ?? 0,
+				spaceId: str(entry.spaceId),
 			},
 		];
+	});
+}
+
+/** Custom workspaces from a `project.list` result; absent or malformed means none. */
+export function readSpaces(value: unknown): RemoteSpace[] {
+	const list = isRecord(value) && Array.isArray(value.spaces) ? value.spaces : [];
+	return list.flatMap((entry): RemoteSpace[] => {
+		if (!isRecord(entry) || !isRecord(entry.icon)) return [];
+		const id = str(entry.id);
+		const name = str(entry.name);
+		const iconValue = str(entry.icon.value);
+		if (!id || !name || !iconValue) return [];
+		if (entry.icon.kind !== "solar" && entry.icon.kind !== "emoji") return [];
+		return [{ id, name, icon: { kind: entry.icon.kind, value: iconValue } }];
 	});
 }
 

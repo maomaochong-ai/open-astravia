@@ -92,4 +92,49 @@ import Testing
 		#expect(options.matching("前端").map(\.name) == ["frontend-design"])
 		#expect(options.matching("拆分").map(\.name) == ["pdf"])
 	}
+
+	@Test func dictationJoinsWhatIsTyped() {
+		var draft = PromptDraft()
+		draft.insertDictation("  帮我看看构建 ")
+		#expect(draft.text == "帮我看看构建")
+		draft.insertDictation("顺便跑测试")
+		#expect(draft.text == "帮我看看构建顺便跑测试", "Chinese needs no space")
+		draft.text = "Run the build."
+		draft.insertDictation("then tests")
+		#expect(draft.text == "Run the build. then tests")
+		draft.text = "第一行\n"
+		draft.insertDictation("second")
+		#expect(draft.text == "第一行\nsecond")
+		draft.insertDictation("   ")
+		#expect(draft.text == "第一行\nsecond")
+	}
+
+	@Test func dictationRevisionsReplaceEachOther() {
+		var draft = PromptDraft(text: "Run the build.")
+		let typed = draft.text
+		draft.showDictation("then", after: typed)
+		draft.showDictation("then tests", after: typed)
+		#expect(draft.text == "Run the build. then tests")
+	}
+
+	@Test func hearingNothingYetLeavesTheTypedTextAlone() {
+		var draft = PromptDraft(text: "Run the build. \n")
+		draft.showDictation("", after: draft.text)
+		#expect(draft.text == "Run the build. \n")
+	}
+
+	@Test func aSecondDictationContinuesAfterTheFirst() {
+		var draft = PromptDraft(text: "Run the build.")
+		draft.showDictation("then tests", after: draft.text)
+		let typed = draft.text
+		draft.showDictation("and lint", after: typed)
+		draft.showDictation("and lint it", after: typed)
+		#expect(draft.text == "Run the build. then tests and lint it")
+	}
+
+	@Test func chineseDictationJoinsWithoutASpace() {
+		var draft = PromptDraft(text: "帮我")
+		draft.showDictation("看看构建", after: draft.text)
+		#expect(draft.text == "帮我看看构建")
+	}
 }
