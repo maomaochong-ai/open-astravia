@@ -46,6 +46,8 @@
     <string name="files_updated">This file has changed. Tap to reload.</string>
     <string name="chat_attach_skills">Skills</string>
     <string name="chat_attach_skills_hint">Use a skill or scene from your computer</string>
+    <string name="space_all_sessions">All in this workspace</string>
+    <string name="space_main">Main workspace</string>
     <string name="skills_title">Skills</string>
     <string name="skills_search">Search skills</string>
     <string name="skills_loading">Loading skills…</string>
@@ -220,6 +222,10 @@
     <string name="pair_invite_relay_toggle">My computer uses its own relay</string>
     <string name="pair_invite_unreachable">Can’t reach the relay. Check your network, or whether your computer uses its own relay.</string>
     <string name="pair_invite_wrong_password">Wrong password. Check the 6 digits shown on your computer.</string>
+    <string name="plugin_view_generating">Generating view…</string>
+    <string name="plugin_view_loading">Loading view…</string>
+    <string name="plugin_view_unavailable">This view can’t be shown on the phone</string>
+    <string name="plugin_view_retry">Try again</string>
     <string name="pair_manual">Enter Address Manually</string>
     <string name="pair_manual_hint">Enter the IP and port shown on your computer, e.g. 192.168.1.20:43117</string>
     <string name="pair_manual_invalid">Enter an address like 192.168.1.20:43117</string>
@@ -264,6 +270,8 @@
     <string name="session_rename">Rename</string>
     <string name="session_rename_title">Rename Session</string>
     <string name="session_unpin">Unpin</string>
+    <string name="session_worktree_removed">Worktree deleted</string>
+    <string name="session_worktree_removed_message">The worktree this conversation ran in was deleted, so it can no longer be opened. Deleting the conversation removes it from your computer too.</string>
     <string name="settings_background_link">Stay connected in the background</string>
     <string name="settings_background_link_denied">Allow notifications for Astravia in the system settings to use this.</string>
     <string name="settings_background_link_hint">Still notifies you after you close the app. One notification stays up, and battery use rises a little.</string>

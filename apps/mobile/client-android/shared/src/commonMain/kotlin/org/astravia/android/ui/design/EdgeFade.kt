@@ -36,3 +36,23 @@ fun Modifier.edgeFade(top: Dp, bottom: Dp): Modifier =
                 )
             }
         }
+
+/** [edgeFade] across: a row that scrolls sideways fades out at both ends instead of being cut. */
+fun Modifier.horizontalEdgeFade(width: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val px = width.toPx()
+            if (px <= 0f) return@drawWithContent
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = px),
+                size = size.copy(width = px),
+                blendMode = BlendMode.DstIn,
+            )
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - px, endX = size.width),
+                topLeft = androidx.compose.ui.geometry.Offset(size.width - px, 0f),
+                size = size.copy(width = px),
+                blendMode = BlendMode.DstIn,
+            )
+        }
