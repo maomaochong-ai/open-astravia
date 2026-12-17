@@ -394,4 +394,42 @@ describe("useCommandPanelModel skill insertion", () => {
 		act(() => result.current.viewProps.onActivateEntry("skills:builtin:builtin:skill:builtin-skill"));
 		expect(onSelect).toHaveBeenCalledWith(builtin, undefined);
 	});
+
+	// 回归：通用 Agent 技能的 id 末尾带来源后缀（`:agents-user`），之前按 id 末段找技能，
+	// 结果永远匹配不到，表现就是能力页能看到、面板里点不动。
+	it("通用 Agent 技能行可插入，不被能力 id 的来源后缀干扰", () => {
+		const generic: SkillInfo = {
+			name: "generic-skill",
+			type: "skill",
+			description: "",
+			source: "agents-user",
+		};
+		vi.mocked(useSkillList).mockReturnValue({ items: [generic], loading: false });
+		const base = { searchable: true, fallbackIcon: "icon-[solar--code-linear]", kind: "skill" as const };
+		vi.mocked(useAddPanelAbilityEntries).mockReturnValue([
+			{
+				...base,
+				category: "skill",
+				id: "local:local:skill:generic-skill:agents-user",
+				slug: "generic-skill",
+				key: "skill:local:local:skill:generic-skill:agents-user",
+				label: "Generic Skill",
+				groupId: "agents",
+			},
+		]);
+
+		const onSelect = vi.fn();
+		const { result } = renderHook(() =>
+			useCommandPanelModel({
+				open: true,
+				onClose: vi.fn(),
+				onSelect,
+				onSelectConnector: vi.fn(),
+				filter: "/",
+			}),
+		);
+
+		act(() => result.current.viewProps.onActivateEntry("skill:local:local:skill:generic-skill:agents-user"));
+		expect(onSelect).toHaveBeenCalledWith(generic, undefined);
+	});
 });

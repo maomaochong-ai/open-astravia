@@ -179,10 +179,9 @@ export function useCommandPanelModel({
 		(entry: AddPanelEntry) => {
 			switch (entry.category) {
 				case "skill": {
-					// entry.id 是能力 id（`<source>:<sourceId>:skill:<slug>`，见 buildSkillAbilities 的
-					// abilityId / buildMarketAbilityId），不是 `${type}:${name}`。取末段 slug 与原始
-					// SkillInfo 的 name 匹配——否则点击技能行后 skills.find 永远落空、什么都不插入。
-					const slug = entry.id.split(":").pop() ?? entry.id;
+					// 通用技能的 id 末尾还会带上来源后缀（如 `:agents-user`），不能从 id 末段反推技能名；
+					// 优先用投影时保留的 slug，回退到能力 id 末段以兼容没有 slug 的旧条目。
+					const slug = entry.slug ?? entry.id.split(":").pop() ?? entry.id;
 					const skill = skills.find((candidate) => candidate.name === slug);
 					if (skill) onSelect(skill, resolveIcon(skill));
 					return;
@@ -260,7 +259,7 @@ export function useCommandPanelModel({
 		} as const;
 
 		if (entry.category === "skill") {
-			const identifier = entry.id.split(":").slice(1).join(":");
+			const identifier = entry.slug ?? entry.id.split(":").slice(1).join(":");
 			return {
 				...base,
 				meta: [
