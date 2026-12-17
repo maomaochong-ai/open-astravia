@@ -82,7 +82,10 @@
 			"clearClawTitle": "Clear Claw records",
 			"clearClawMessage": "This will delete {{count}} Claw record(s) while keeping artifacts. This cannot be undone.",
 			"clearConfirm": "Clear",
-			"deleteBoundSessionHint": "The automation \"{{task}}\" runs in this session. Deleting it pauses that automation until you pick another session."
+			"deleteBoundSessionHint": "The automation \"{{task}}\" runs in this session. Deleting it pauses that automation until you pick another session.",
+			"deleteWorktree": "Also remove the worktree ({{branch}})",
+			"deleteWorktreeDirty": "Also remove the worktree ({{branch}}); its uncommitted changes will be lost",
+			"deleteWorktreeFailed": "Couldn't remove the worktree"
 		},
 		"time": {
 			"justNow": "now",
@@ -101,6 +104,9 @@
 			"menu": "Conversation view",
 			"grouping": "Grouping",
 			"sort": "Sort by"
+		},
+		"archived": {
+			"title": "Archived"
 		}
 	},
 	"filterTabs": {
@@ -141,7 +147,11 @@
 			"manage": "Manage tags…"
 		},
 		"createAutomation": "Create automation from this session",
-		"manageSessions": "Manage sessions"
+		"manageSessions": "Manage sessions",
+		"archive": "Archive",
+		"unarchive": "Unarchive",
+		"moveToWorktree": "Move to new worktree",
+		"moveToProject": "Move back to project directory"
 	},
 	"tagEditor": {
 		"createTitle": "New tag",
@@ -214,7 +224,21 @@
 		"emptyFileTitle": "No {{file}} yet",
 		"emptyFileHint": "Switch to edit mode to create and save instructions.",
 		"startEditing": "Start writing",
-		"quickSave": "Quick save"
+		"quickSave": "Quick save",
+		"worktrees": {
+			"title": "Worktrees",
+			"create": "New worktree",
+			"createDescription": "Created now, in the repository's .astravia/worktrees.",
+			"empty": "No worktrees yet. Create one so a session can work in its own directory, apart from the project directory.",
+			"changed": "{{count}} uncommitted files",
+			"clean": "No uncommitted changes",
+			"ahead": "{{count}} commits ahead",
+			"sessions": "{{count}} sessions",
+			"external": "Created outside Astravia",
+			"newSession": "New session here",
+			"more": "More actions",
+			"created": "Created worktree {{branch}}"
+		}
 	},
 	"exportDialog": {
 		"title": "Export project",
@@ -238,7 +262,9 @@
 		"newVersion": "New version {{version}} available — click to update",
 		"downloading": "Downloading {{version}} ({{pct}}%)",
 		"ready": "Update {{version}} is ready — click to finish",
-		"checkFailed": "Update check failed, click to retry"
+		"checkFailed": "Update check failed, click to retry",
+		"downloadProgress": "Download progress",
+		"bannerReady": "Version {{version}} is ready"
 	},
 	"tabPicker": {
 		"moreTabs": "More tabs",
@@ -252,7 +278,8 @@
 		"closeOthers": "Close other tabs",
 		"closeAll": "Close all tabs",
 		"enterFullScreen": "Enter full screen",
-		"exitFullScreen": "Exit full screen"
+		"exitFullScreen": "Exit full screen",
+		"availablePlugins": "Add plugin panels"
 	},
 	"tour": {
 		"sidebar": {
@@ -360,7 +387,8 @@
 			"target-exists": "A folder with the same name already exists there. Pick another destination or remove it first.",
 			"clone-failed": "Clone failed: {{message}}",
 			"cancelled": "Cancelled"
-		}
+		},
+		"clone": "Clone"
 	},
 	"workspace": {
 		"settingsTitle": "Workspaces",
@@ -445,6 +473,121 @@
 			"flag": "Flag",
 			"telescope": "Telescope",
 			"satellite": "Satellite"
+		}
+	},
+	"spaces": {
+		"main": "Main workspace",
+		"more": "More workspaces",
+		"settings": "Settings",
+		"settingsTitle": "Workspaces",
+		"spaceSettings": "Workspace settings",
+		"new": "New workspace",
+		"edit": "Edit",
+		"name": "Workspace name",
+		"icon": "Workspace icon",
+		"editorDescription": "Choose a name and icon for this workspace.",
+		"siblingProjects": "Conversations can see projects in this space",
+		"siblingProjectsDescription": "Sessions in this space know which other projects share it and can read their files without asking each time; changes still need your approval. Turning this off stops that, but doesn't isolate projects. SSH remote projects aren't included.",
+		"cancel": "Cancel",
+		"save": "Save",
+		"move": "Move to workspace",
+		"remove": "Remove workspace",
+		"removeWithProjects": "Remove workspace and projects",
+		"removeTitle": "Remove {{name}}?",
+		"removeDescription": "Removing only the workspace moves its projects and conversations back to the main workspace.",
+		"removalImpact": "Removes {{projects}} projects from Astravia and deletes {{sessions}} standalone conversations and their working directories. Project files and project conversations are kept. {{archived}} archived projects move to the main workspace.",
+		"confirmName": "Type {{name}} to confirm",
+		"running": "Stop these conversations or wait for them to finish before removing the workspace.",
+		"error": "Could not complete the operation. You can try again.",
+		"intro": {
+			"subtitle": "Workspaces group your sidebar. Keep projects and sessions apart by what you're working on — the sidebar shows only the current workspace, so other work stays out of the way.",
+			"title": "How it works",
+			"guide": "How to use",
+			"listTitle": "Your workspaces",
+			"group": {
+				"title": "Group by what you're working on",
+				"description": "Right-click a project or session and choose Move to workspace. Anything unassigned stays in the main workspace."
+			},
+			"switch": {
+				"title": "Switch from the bottom of the sidebar",
+				"description": "Click a workspace icon at the bottom of the sidebar, or press Control + a number key to jump straight to it."
+			},
+			"resume": {
+				"title": "Pick up where you left off",
+				"description": "Each workspace remembers the project or session you last opened and takes you back to it."
+			},
+			"safe": {
+				"title": "Grouping only, files stay put",
+				"description": "Creating workspaces and moving items between them only changes grouping. Project files stay where they are, and search still finds everything."
+			}
+		},
+		"icons": {
+			"folder": "Folder",
+			"code": "Code",
+			"star": "Star",
+			"book": "Book",
+			"rocket": "Rocket",
+			"case": "Briefcase",
+			"cup": "Coffee",
+			"gamepad": "Games",
+			"music": "Music",
+			"pen": "Writing",
+			"palette": "Design",
+			"camera": "Photos",
+			"video": "Video",
+			"globe": "Web",
+			"idea": "Ideas",
+			"heart": "Favorites",
+			"cart": "Shopping",
+			"chart": "Analytics",
+			"growth": "Growth",
+			"notebook": "Notes",
+			"document": "Documents",
+			"layers": "Layers",
+			"chip": "Hardware",
+			"planet": "Exploration",
+			"cloud": "Cloud",
+			"bolt": "Fast work",
+			"leaf": "Personal",
+			"shop": "Store",
+			"gallery": "Gallery",
+			"bookmark": "Bookmark",
+			"clipboard": "Clipboard",
+			"checklist": "Checklist",
+			"target": "Target",
+			"medal": "Medal",
+			"testTube": "Test tube",
+			"server": "Server",
+			"moon": "Moon",
+			"sun": "Sun",
+			"confetti": "Confetti",
+			"key": "Key",
+			"lock": "Lock",
+			"mapPin": "Map pin",
+			"routing": "Routing",
+			"shield": "Shield",
+			"chat": "Chat",
+			"wallet": "Wallet",
+			"basketball": "Basketball",
+			"football": "Football",
+			"buildings": "Buildings",
+			"bed": "Bed",
+			"paw": "Paw",
+			"snowflake": "Snowflake",
+			"crown": "Crown",
+			"atom": "Atom",
+			"user": "User",
+			"team": "Team",
+			"compass": "Compass",
+			"flag": "Flag",
+			"telescope": "Telescope",
+			"satellite": "Satellite"
+		},
+		"spaceEdit": "Edit {{name}}",
+		"spaceRemove": "Remove {{name}}",
+		"activity": {
+			"running": "{{count}} running",
+			"waiting": "{{count}} waiting for you"
 		}
 	}
 }

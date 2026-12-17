@@ -82,7 +82,10 @@
 			"clearClawTitle": "清空 Claw 记录",
 			"clearClawMessage": "将删除 {{count}} 条 Claw 会话记录（保留产物），此操作不可恢复。",
 			"clearConfirm": "清空",
-			"deleteBoundSessionHint": "自动化「{{task}}」绑定在这个会话上，删除后它会暂停，需要重新选择会话才能继续运行。"
+			"deleteBoundSessionHint": "自动化「{{task}}」绑定在这个会话上，删除后它会暂停，需要重新选择会话才能继续运行。",
+			"deleteWorktree": "同时删除 worktree（{{branch}}）",
+			"deleteWorktreeDirty": "同时删除 worktree（{{branch}}），里面未提交的改动会丢失",
+			"deleteWorktreeFailed": "worktree 没能删除"
 		},
 		"time": {
 			"justNow": "刚刚",
@@ -101,6 +104,9 @@
 			"menu": "会话显示设置",
 			"grouping": "分组方式",
 			"sort": "排序方式"
+		},
+		"archived": {
+			"title": "已归档"
 		}
 	},
 	"filterTabs": {
@@ -141,7 +147,11 @@
 			"manage": "管理标签…"
 		},
 		"createAutomation": "基于此会话创建自动化",
-		"manageSessions": "管理会话"
+		"manageSessions": "管理会话",
+		"archive": "归档",
+		"unarchive": "取消归档",
+		"moveToWorktree": "搬到新 worktree",
+		"moveToProject": "搬回项目目录"
 	},
 	"tagEditor": {
 		"createTitle": "新建标签",
@@ -238,6 +248,20 @@
 			"manage": "管理自动化",
 			"emptyTitle": "暂未绑定定时与自动化任务",
 			"emptyHint": "可为此项目配置定时巡检、构建检查或周期性 AI 任务。"
+		},
+		"worktrees": {
+			"title": "Worktree",
+			"create": "新建 worktree",
+			"createDescription": "现在就创建，放在仓库的 .astravia/worktrees 下。",
+			"empty": "还没有 worktree。新建一个，会话就能在独立的目录里改动，和项目目录互不干扰。",
+			"changed": "{{count}} 个文件未提交",
+			"clean": "无未提交改动",
+			"ahead": "领先 {{count}} 个提交",
+			"sessions": "{{count}} 个会话",
+			"external": "Astravia 之外创建",
+			"newSession": "在这里开新会话",
+			"more": "更多操作",
+			"created": "已创建 worktree {{branch}}"
 		}
 	},
 	"exportDialog": {
@@ -262,7 +286,9 @@
 		"newVersion": "发现新版本 {{version}}，点击更新",
 		"downloading": "正在下载 {{version}}（{{pct}}%）",
 		"ready": "更新 {{version}} 已就绪，点击完成",
-		"checkFailed": "更新检查失败，点击重试"
+		"checkFailed": "更新检查失败，点击重试",
+		"downloadProgress": "下载进度",
+		"bannerReady": "新版本 {{version}} 已就绪"
 	},
 	"tabPicker": {
 		"moreTabs": "更多标签页",
@@ -276,7 +302,8 @@
 		"closeOthers": "关闭其他标签页",
 		"closeAll": "关闭全部标签页",
 		"enterFullScreen": "进入全屏",
-		"exitFullScreen": "退出全屏"
+		"exitFullScreen": "退出全屏",
+		"availablePlugins": "可添加插件面板"
 	},
 	"tour": {
 		"sidebar": {
@@ -384,7 +411,8 @@
 			"target-exists": "存放目录下已有同名文件夹，请换一个目录，或先处理掉它。",
 			"clone-failed": "克隆失败：{{message}}",
 			"cancelled": "已取消"
-		}
+		},
+		"clone": "克隆"
 	},
 	"workspace": {
 		"settingsTitle": "工作空间",
@@ -469,6 +497,121 @@
 			"flag": "旗帜",
 			"telescope": "望远镜",
 			"satellite": "卫星"
+		}
+	},
+	"spaces": {
+		"main": "主工作空间",
+		"more": "更多工作空间",
+		"settings": "设置",
+		"settingsTitle": "工作空间",
+		"spaceSettings": "工作空间设置",
+		"new": "新工作空间",
+		"edit": "编辑",
+		"name": "工作空间名称",
+		"icon": "工作空间图标",
+		"editorDescription": "为工作空间选择名称和图标。",
+		"siblingProjects": "对话能看见同空间的项目",
+		"siblingProjectsDescription": "这个空间里的会话会知道同空间还有哪些项目，读取其中的文件不再逐次确认，修改仍需你同意。关闭后不再告知，但这不是隔离。SSH 远程项目不在此列。",
+		"cancel": "取消",
+		"save": "保存",
+		"move": "移动到工作空间",
+		"remove": "移除工作空间",
+		"removeWithProjects": "移除工作空间以及项目",
+		"removeTitle": "移除「{{name}}」？",
+		"removeDescription": "仅移除工作空间时，其中的项目和对话会移回主工作空间。",
+		"removalImpact": "从 Astravia 移除 {{projects}} 个项目，删除 {{sessions}} 条独立会话及其专属工作目录。项目文件和项目内会话会保留，{{archived}} 个归档项目将移到主工作空间。",
+		"confirmName": "请输入「{{name}}」确认",
+		"running": "请停止以下会话，或等待它们结束后再移除工作空间。",
+		"error": "操作未完成，可以重试。",
+		"intro": {
+			"subtitle": "工作空间是侧栏的分组。把项目和会话按工作内容分开放，侧栏只显示当前空间里的内容，切换时不会被其他事打扰。",
+			"title": "怎么用",
+			"guide": "使用教程",
+			"listTitle": "我的工作空间",
+			"group": {
+				"title": "按工作内容分组",
+				"description": "在项目或会话的右键菜单里选「移动到工作空间」；没有指定的都留在主工作空间。"
+			},
+			"switch": {
+				"title": "在侧栏底部切换",
+				"description": "点侧栏底部的空间图标，或按 Control + 数字键直接跳到对应空间。"
+			},
+			"resume": {
+				"title": "切回来接着做",
+				"description": "每个空间会记住上次打开的项目或会话，切回来就回到那里。"
+			},
+			"safe": {
+				"title": "只是分组，不动文件",
+				"description": "新建空间、把项目移进移出只改变归属，项目文件留在原处；全局搜索仍能找到所有空间的内容。"
+			}
+		},
+		"icons": {
+			"folder": "文件夹",
+			"code": "代码",
+			"star": "星标",
+			"book": "书本",
+			"rocket": "火箭",
+			"case": "公文包",
+			"cup": "咖啡",
+			"gamepad": "游戏",
+			"music": "音乐",
+			"pen": "写作",
+			"palette": "设计",
+			"camera": "照片",
+			"video": "视频",
+			"globe": "网页",
+			"idea": "灵感",
+			"heart": "收藏",
+			"cart": "购物",
+			"chart": "分析",
+			"growth": "增长",
+			"notebook": "笔记",
+			"document": "文档",
+			"layers": "分层",
+			"chip": "硬件",
+			"planet": "探索",
+			"cloud": "云端",
+			"bolt": "快速",
+			"leaf": "生活",
+			"shop": "商店",
+			"gallery": "画册",
+			"bookmark": "书签",
+			"clipboard": "剪贴板",
+			"checklist": "清单",
+			"target": "目标",
+			"medal": "奖章",
+			"testTube": "试管",
+			"server": "服务器",
+			"moon": "月亮",
+			"sun": "太阳",
+			"confetti": "彩带",
+			"key": "钥匙",
+			"lock": "锁",
+			"mapPin": "地图标记",
+			"routing": "路由",
+			"shield": "盾牌",
+			"chat": "聊天",
+			"wallet": "钱包",
+			"basketball": "篮球",
+			"football": "足球",
+			"buildings": "建筑",
+			"bed": "床",
+			"paw": "爪印",
+			"snowflake": "雪花",
+			"crown": "皇冠",
+			"atom": "原子",
+			"user": "用户",
+			"team": "团队",
+			"compass": "指南针",
+			"flag": "旗帜",
+			"telescope": "望远镜",
+			"satellite": "卫星"
+		},
+		"spaceEdit": "编辑「{{name}}」",
+		"spaceRemove": "移除「{{name}}」",
+		"activity": {
+			"running": "{{count}} 个会话运行中",
+			"waiting": "{{count}} 个会话等你回复"
 		}
 	}
 }

@@ -4,7 +4,7 @@ import {
 	getImChannelDescriptor,
 	type ImTestConnectionPayload,
 	isImTransportSelector,
-	TEST_CONNECTION_PASS_MESSAGE,
+	testConnectionPassMessage,
 } from "../im-host/channels.js";
 import type { LogEvent } from "../im-host/host-protocol.js";
 import {
@@ -166,11 +166,11 @@ export function registerImIpc(webContents: WebContents): () => void {
 		const transport = isImTransportSelector(payload?.transport) ? payload.transport : "feishu";
 		const descriptor = getImChannelDescriptor(transport);
 		if (!descriptor.validate) {
-			return { ok: true, message: TEST_CONNECTION_PASS_MESSAGE };
+			return { ok: true, message: testConnectionPassMessage() };
 		}
 		const error = descriptor.validate(payload ?? {});
 		if (error) return { ok: false, error };
-		return { ok: true, message: TEST_CONNECTION_PASS_MESSAGE };
+		return { ok: true, message: testConnectionPassMessage() };
 	});
 
 	ipcMain.handle(CHANNELS.RESTART, async () => {

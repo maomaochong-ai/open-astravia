@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
 import AdmZip from "adm-zip";
 import { dialog, ipcMain } from "electron";
+import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { allowProjectRoot, readDesktopConfig, updateDesktopConfig } from "./fs.js";
 
@@ -135,7 +136,7 @@ function ensureSafeExtractionPath(targetRoot: string, entryName: string): string
 	const dest = resolve(targetRoot, entryName);
 	const root = resolve(targetRoot);
 	if (dest !== root && !dest.startsWith(root + sep)) {
-		throw new ProjectExportError("invalid-zip", `检测到非法路径条目：${entryName}`);
+		throw new ProjectExportError("invalid-zip", mainT("projectTransfer.unsafeEntry", { entry: entryName }));
 	}
 	return dest;
 }
@@ -143,29 +144,35 @@ function ensureSafeExtractionPath(targetRoot: string, entryName: string): string
 function readManifest(zip: AdmZip): ExportManifest {
 	const entry = zip.getEntry(MANIFEST_NAME);
 	if (!entry) {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(entry.getData().toString("utf-8"));
 	} catch {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 	if (!parsed || typeof parsed !== "object" || (parsed as Record<string, unknown>).format !== MANIFEST_FORMAT) {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 	const m = parsed as Partial<ExportManifest> & Record<string, unknown>;
 	if (typeof m.version !== "number" || m.version > MANIFEST_VERSION) {
-		throw new ProjectExportError("incompatible-version", `不支持的导出版本：${String(m.version)}`);
+		throw new ProjectExportError(
+			"incompatible-version",
+			mainT("projectTransfer.incompatibleVersion", { version: String(m.version) }),
+		);
 	}
 	if (m.type !== "normal" && m.type !== "batch") {
-		throw new ProjectExportError("unsupported-type", `不支持的项目类型：${String(m.type)}`);
+		throw new ProjectExportError(
+			"unsupported-type",
+			mainT("projectTransfer.unsupportedProjectType", { type: String(m.type) }),
+		);
 	}
 	if (typeof m.name !== "string" || !m.name) {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 	if (typeof m.rootDir !== "string" || !m.rootDir) {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 	return {
 		format: MANIFEST_FORMAT,
@@ -312,16 +319,16 @@ function collectMissingBatchSources(projectDir: string): string[] {
 
 async function handleExport(projectDir: string): Promise<ExportProjectResult> {
 	if (!existsSync(projectDir)) {
-		throw new ProjectExportError("invalid-zip", `项目目录不存在：${projectDir}`);
+		throw new ProjectExportError("invalid-zip", mainT("projectTransfer.projectDirMissing", { path: projectDir }));
 	}
 	const type = detectSupportedType(projectDir);
 	if (type === "unsupported") {
-		throw new ProjectExportError("unsupported-type", "当前仅支持普通项目和批量项目的导出");
+		throw new ProjectExportError("unsupported-type", mainT("projectTransfer.exportUnsupportedType"));
 	}
 
 	const projectName = basename(projectDir);
 	const saveResult = await dialog.showSaveDialog({
-		title: "导出项目",
+		title: mainT("projectTransfer.exportTitle"),
 		defaultPath: `${projectName}.astravia.zip`,
 		filters: [{ name: "Astravia Project Export", extensions: ["zip"] }],
 	});
@@ -351,7 +358,7 @@ async function handleExport(projectDir: string): Promise<ExportProjectResult> {
 
 async function handleImport(): Promise<ImportProjectResult | null> {
 	const open = await dialog.showOpenDialog({
-		title: "导入项目",
+		title: mainT("projectTransfer.importTitle"),
 		properties: ["openFile"],
 		filters: [{ name: "Astravia Project Export", extensions: ["zip"] }],
 	});
@@ -362,7 +369,7 @@ async function handleImport(): Promise<ImportProjectResult | null> {
 	try {
 		zip = new AdmZip(zipPath);
 	} catch {
-		throw new ProjectExportError("unsupported-zip", "不支持的项目");
+		throw new ProjectExportError("unsupported-zip", mainT("projectTransfer.unsupportedProject"));
 	}
 
 	const manifest = readManifest(zip);
@@ -409,7 +416,7 @@ async function handleImport(): Promise<ImportProjectResult | null> {
 		// Rollback: drop the half-extracted project dir so the user can retry cleanly.
 		await rm(projectDir, { recursive: true, force: true }).catch(() => {});
 		const message = error instanceof Error ? error.message : String(error);
-		throw new ProjectExportError("extract-failed", `解压失败：${message}`);
+		throw new ProjectExportError("extract-failed", mainT("projectTransfer.extractFailed", { message }));
 	}
 
 	// Rewrite any absolute path inside extracted state files that still points
@@ -472,7 +479,7 @@ export function registerProjectExportIpc(): () => void {
 
 	ipcMain.handle(PROJECT_EXPORT_CHANNELS.EXPORT, async (_event, projectDir: string) => {
 		if (typeof projectDir !== "string" || !projectDir) {
-			return toErrorPayload(new ProjectExportError("invalid-zip", "项目路径不合法"));
+			return toErrorPayload(new ProjectExportError("invalid-zip", mainT("projectTransfer.invalidPath")));
 		}
 		try {
 			// Read-only sanity check — refuse if the project directory disappears.

@@ -374,17 +374,17 @@ function showContextMenu(win: BrowserWindow): void {
 	const alwaysOnTop = win.isAlwaysOnTop();
 	const template: MenuItemConstructorOptions[] = [
 		{
-			label: "动作",
+			label: mainT("pet.menuActions"),
 			submenu: [
 				...PET_ACTIONS.map((action) => ({
-					label: action.label,
+					label: mainT(`pet:settings.actions.items.${action.id}.label`),
 					click: () => {
 						sendPetCommand(win, { type: "set-action", actionId: action.id, source: "user", holdMs: 10_000 });
 					},
 				})),
 				{ type: "separator" as const },
 				{
-					label: "随机动作",
+					label: mainT("pet.menuRandomAction"),
 					click: () => {
 						sendPetCommand(win, { type: "random-action", source: "user", holdMs: 10_000 });
 					},
@@ -392,7 +392,7 @@ function showContextMenu(win: BrowserWindow): void {
 			],
 		},
 		{
-			label: "自动切换",
+			label: mainT("pet.menuAutoSwitch"),
 			type: "checkbox",
 			checked: petConfig.autoMode,
 			click: (menuItem) => {
@@ -402,7 +402,7 @@ function showContextMenu(win: BrowserWindow): void {
 		},
 		{ type: "separator" },
 		{
-			label: "隐藏桌宠",
+			label: mainT("pet.menuHide"),
 			click: () => {
 				void disablePetFromContextMenu().catch((error: unknown) => {
 					log.error("hide from context menu failed", error);
@@ -411,7 +411,7 @@ function showContextMenu(win: BrowserWindow): void {
 			},
 		},
 		{
-			label: alwaysOnTop ? "取消置顶" : "保持置顶",
+			label: alwaysOnTop ? mainT("pet.menuCancelAlwaysOnTop") : mainT("pet.menuAlwaysOnTop"),
 			click: () => {
 				win.setAlwaysOnTop(!alwaysOnTop, "screen-saver");
 			},
@@ -429,7 +429,7 @@ function showContextMenu(win: BrowserWindow): void {
 			: []),
 		{ type: "separator" },
 		{
-			label: "关闭桌宠",
+			label: mainT("pet.menuClose"),
 			click: () => {
 				void disablePetFromContextMenu().catch((error: unknown) => {
 					log.error("close from context menu failed", error);

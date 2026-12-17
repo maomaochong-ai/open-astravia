@@ -17,29 +17,34 @@ import {
 } from "../../shared/i18n/config.js";
 import {
 	notify as enAutomationNotify,
+	precheck as enAutomationPrecheck,
 	suspended as enAutomationSuspended,
 } from "../../shared/i18n/locales/en/automation.json";
 import { manageApproval as enCommonManageApproval } from "../../shared/i18n/locales/en/common.json";
 import enMain from "../../shared/i18n/locales/en/main.json";
+import { settings as enPetSettings } from "../../shared/i18n/locales/en/pet.json";
 import { whTestText as enWhTestText, whTestTitle as enWhTestTitle } from "../../shared/i18n/locales/en/settings.json";
 import enSkills from "../../shared/i18n/locales/en/skills.json";
 import {
 	notify as zhAutomationNotify,
+	precheck as zhAutomationPrecheck,
 	suspended as zhAutomationSuspended,
 } from "../../shared/i18n/locales/zh/automation.json";
 import { manageApproval as zhCommonManageApproval } from "../../shared/i18n/locales/zh/common.json";
 import zhMain from "../../shared/i18n/locales/zh/main.json";
+import { settings as zhPetSettings } from "../../shared/i18n/locales/zh/pet.json";
 import { whTestText as zhWhTestText, whTestTitle as zhWhTestTitle } from "../../shared/i18n/locales/zh/settings.json";
 import zhSkills from "../../shared/i18n/locales/zh/skills.json";
 import { readConfigSync } from "../config/desktop-config-store.js";
 
-const MAIN_NAMESPACES = ["main", "automation", "skills", "common", "settings"] as const;
+const MAIN_NAMESPACES = ["main", "automation", "skills", "common", "settings", "pet"] as const;
 
 const mainResources = {
 	zh: {
 		main: zhMain,
 		automation: {
 			notify: zhAutomationNotify,
+			precheck: zhAutomationPrecheck,
 			suspended: zhAutomationSuspended,
 		},
 		skills: zhSkills,
@@ -52,11 +57,13 @@ const mainResources = {
 			whTestTitle: zhWhTestTitle,
 			whTestText: zhWhTestText,
 		},
+		pet: { settings: { actions: { items: zhPetSettings.actions.items } } },
 	},
 	en: {
 		main: enMain,
 		automation: {
 			notify: enAutomationNotify,
+			precheck: enAutomationPrecheck,
 			suspended: enAutomationSuspended,
 		},
 		skills: enSkills,
@@ -69,6 +76,7 @@ const mainResources = {
 			whTestTitle: enWhTestTitle,
 			whTestText: enWhTestText,
 		},
+		pet: { settings: { actions: { items: enPetSettings.actions.items } } },
 	},
 } as const;
 
@@ -169,5 +177,5 @@ function notifyAppLanguageChanged(language: AppLanguage): void {
 export function mainT(key: string, options?: Record<string, unknown>): string {
 	// 必须在调用时取 mainI18n.t：init() 会重新绑定 .t，模块加载期捕获会拿到 init 前的桩。
 	const t = mainI18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;
-	return t(key, options);
+	return t(key, options) || key;
 }

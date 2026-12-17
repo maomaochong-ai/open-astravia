@@ -1878,7 +1878,8 @@
 		"groups": {
 			"conversations": "Chats",
 			"projects": "Projects",
-			"knowledge": "Knowledge bases"
+			"knowledge": "Knowledge bases",
+			"worktrees": "Worktrees"
 		},
 		"owner": {
 			"conversations": "Chat",
@@ -1904,6 +1905,11 @@
 				"title": "Turn review snapshots",
 				"description": "Snapshots kept for non-Git projects (such as SVN) so each turn can be reviewed and reverted. After cleaning, the last turn can no longer be reverted; the next turn records again.",
 				"confirm": "This deletes turn review snapshots for {{count}} projects, {{size}} in total. The last turn in those projects can no longer be reverted. Project files are not affected."
+			},
+			"worktrees": {
+				"title": "Unneeded worktrees",
+				"description": "Worktrees whose changes are all in the project directory, or that have none, plus leftover folders Git no longer knows. Worktrees that still hold changes are kept for you to decide.",
+				"confirm": "This deletes {{count}} unneeded worktrees, {{size}} in total, along with the chats run in them. Their changes are all in the project directory, or they had none; branches are kept or deleted by the usual rules."
 			}
 		},
 		"assistTitle": "Clean up with Astravia",
@@ -1911,7 +1917,19 @@
 		"assistAction": "Start chat",
 		"assistNoModel": "Set up a model first so Astravia can help you clean up.",
 		"assistSetupModel": "Set up a model",
-		"assistMessage": "@skill:astravia-storage-cleanup Check how much space Astravia is using and list what can be cleaned up"
+		"assistMessage": "@skill:astravia-storage-cleanup Check how much space Astravia is using and list what can be cleaned up",
+		"worktreeCleanup": {
+			"description": "Worktrees Astravia creates add up on disk. Each is saved as a snapshot before removal, and the sessions that ran in it are kept, so opening one brings it back. Worktrees with a running or pinned session are never cleaned up.",
+			"maxKept": "Keep at most, per repository",
+			"maxKeptDescription": "Beyond that, the least recently used are removed first.",
+			"idleDays": "Remove after being idle for",
+			"idleDaysDescription": "Measured from the last message of a session in it, or the last git activity.",
+			"unlimited": "No limit",
+			"never": "Never",
+			"count": "{{count}}",
+			"days": "{{count}} days",
+			"saveFailed": "Couldn't save the cleanup settings"
+		}
 	},
 	"aiAssist": {
 		"cta": "Let Astravia configure for you",
@@ -3024,7 +3042,7 @@
 	"redeemSuccess": "Redeemed. Added {{amount}}.",
 	"redeemEmpty": "Enter a redeem code",
 	"logoutAction": "Sign out",
-  "logoutConfirmTitle": "Sign out?",
+	"logoutConfirmTitle": "Sign out?",
 	"logoutHint": "You'll need the account and password again to use your organization's quota.",
 	"section_experimental-features": "Experimental features",
 	"experimentalCodemode": {
@@ -3129,5 +3147,20 @@
 		"bash": "The agent's commands use bash syntax and read your login profile (such as ~/.bash_profile), not ~/.bashrc directly.",
 		"windowsPosix": "Commands use bash syntax, so && and $VAR work."
 	},
-	"navSearch": "Search"
+	"navSearch": "Search",
+	"sshIdentityFileDialogTitle": "Select private key file",
+	"sshIdentityFilePick": "Choose file",
+	"sshIdentityFileFilterPrivateKey": "Private key files",
+	"sshIdentityFileFilterAll": "All files",
+	"sshIdentityFileChecking": "Checking private key…",
+	"sshIdentityFileOk": "Using {{path}}",
+	"sshIdentityFileWarningPermissions": "Private key permissions are too open; other users can read it and OpenSSH may reject it. Run chmod 600.",
+	"sshIdentityFileErrorEmpty": "Enter a private key path, or leave it empty to use default identities.",
+	"sshIdentityFileErrorInvalid": "Invalid private key path.",
+	"sshIdentityFileErrorNotFound": "Private key file not found.",
+	"sshIdentityFileErrorNotAFile": "The path is not a file.",
+	"sshIdentityFileErrorUnreadable": "Cannot read the private key file.",
+	"section_storage-worktree-cleanup": "Clean up worktrees automatically",
+	"aboutContributors": "Astravia contributors",
+	"aboutContributorsAction": "View"
 }

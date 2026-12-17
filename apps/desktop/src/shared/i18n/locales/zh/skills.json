@@ -31,6 +31,10 @@
 		"publish-ability": {
 			"name": "发布能力",
 			"description": "把 skill、MCP、插件或能力套装提交到 Astravia 能力市场，讲清必填字段、多语言与审核流程。"
+		},
+		"plugin-dev": {
+			"name": "制作插件",
+			"description": "创建、修改、调试 Astravia 桌面插件：空目录冷启动，读随 SDK 发布的最新手册，装进本机并热更新迭代。"
 		}
 	}
 }

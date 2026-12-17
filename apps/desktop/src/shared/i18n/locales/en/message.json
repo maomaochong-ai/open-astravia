@@ -17,5 +17,9 @@
 		"minutesAgo": "{{n}}m ago",
 		"hoursAgo": "{{n}}h ago",
 		"daysAgo": "{{n}}d ago"
+	},
+	"tabs": {
+		"all": "All",
+		"notifications": "Notifications"
 	}
 }

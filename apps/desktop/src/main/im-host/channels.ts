@@ -1,3 +1,4 @@
+import { mainT } from "../i18n/index.js";
 import type { ImConfig } from "./config-store.js";
 import type { ImCredentials } from "./credential-store.js";
 
@@ -110,7 +111,13 @@ export interface ImChannelDescriptor {
 }
 
 /** Shared success message for a passing structural validation. */
-export const TEST_CONNECTION_PASS_MESSAGE = "字段格式校验通过；保存后将由桥接进程进行真实连接验证。";
+export function testConnectionPassMessage(): string {
+	return mainT("imBridge.testConnectionPassed");
+}
+
+function validation(key: string): string {
+	return mainT(`imBridge.validation.${key}`);
+}
 
 function trimmed(value: string | undefined): string {
 	return (value ?? "").trim();
@@ -127,9 +134,9 @@ export const IM_CHANNEL_DESCRIPTORS: Record<ImTransportSelector, ImChannelDescri
 		clearCredentials: ({ feishu: _dropped, ...rest }) => rest,
 		validate: (payload) => {
 			const appId = trimmed(payload.appId);
-			if (appId === "") return "App ID 不能为空";
-			if (trimmed(payload.appSecret) === "") return "App Secret 不能为空";
-			if (!/^cli_[a-zA-Z0-9]+$/.test(appId)) return "App ID 格式不正确（应以 cli_ 开头）";
+			if (appId === "") return validation("appIdRequired");
+			if (trimmed(payload.appSecret) === "") return validation("appSecretRequired");
+			if (!/^cli_[a-zA-Z0-9]+$/.test(appId)) return validation("appIdFormat");
 			return null;
 		},
 	},
@@ -150,8 +157,8 @@ export const IM_CHANNEL_DESCRIPTORS: Record<ImTransportSelector, ImChannelDescri
 		clearCredentials: ({ telegram: _dropped, ...rest }) => rest,
 		validate: (payload) => {
 			const token = trimmed(payload.botToken);
-			if (token === "") return "Bot Token 不能为空";
-			if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return "Bot Token 格式不正确（应为 <数字>:<密钥> 形式）";
+			if (token === "") return validation("botTokenRequired");
+			if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return validation("telegramTokenFormat");
 			return null;
 		},
 	},
@@ -165,10 +172,10 @@ export const IM_CHANNEL_DESCRIPTORS: Record<ImTransportSelector, ImChannelDescri
 		validate: (payload) => {
 			const botToken = trimmed(payload.botToken);
 			const appToken = trimmed(payload.appToken);
-			if (botToken === "") return "Bot Token 不能为空";
-			if (!botToken.startsWith("xoxb-")) return "Bot Token 格式不正确（应以 xoxb- 开头）";
-			if (appToken === "") return "App Token 不能为空";
-			if (!appToken.startsWith("xapp-")) return "App Token 格式不正确（应以 xapp- 开头）";
+			if (botToken === "") return validation("botTokenRequired");
+			if (!botToken.startsWith("xoxb-")) return validation("slackBotTokenFormat");
+			if (appToken === "") return validation("appTokenRequired");
+			if (!appToken.startsWith("xapp-")) return validation("slackAppTokenFormat");
 			return null;
 		},
 	},
@@ -179,7 +186,7 @@ export const IM_CHANNEL_DESCRIPTORS: Record<ImTransportSelector, ImChannelDescri
 		clearConfig: (config) => ({ ...config, discord: {} }),
 		clearCredentials: ({ discord: _dropped, ...rest }) => rest,
 		validate: (payload) => {
-			if (trimmed(payload.botToken) === "") return "Bot Token 不能为空";
+			if (trimmed(payload.botToken) === "") return validation("botTokenRequired");
 			return null;
 		},
 	},
@@ -206,11 +213,11 @@ export const IM_CHANNEL_DESCRIPTORS: Record<ImTransportSelector, ImChannelDescri
 			// is the check.
 			if (endpoint === "" && account === "") return null;
 			if (endpoint !== "" && !/^https?:\/\//.test(endpoint)) {
-				return "signal-cli 服务地址格式不正确（应以 http:// 或 https:// 开头）";
+				return validation("signalEndpointFormat");
 			}
-			if (endpoint !== "" && account === "") return "填写了服务地址时，账号不能为空";
+			if (endpoint !== "" && account === "") return validation("signalAccountRequired");
 			if (account !== "" && !/^\+\d{5,}$/.test(account)) {
-				return "账号格式不正确（应为 E.164 格式，如 +8613800000000）";
+				return validation("signalAccountFormat");
 			}
 			return null;
 		},

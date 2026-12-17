@@ -31,6 +31,10 @@
 		"publish-ability": {
 			"name": "Publish Ability",
 			"description": "Submit a skill, MCP server, plugin, or ability bundle to the Astravia marketplace, covering required fields, localization, and the review flow."
+		},
+		"plugin-dev": {
+			"name": "Plugin Dev",
+			"description": "Create, modify and debug Astravia desktop plugins: cold start in an empty directory, read the manual shipped with the SDK, install locally and iterate with hot reload."
 		}
 	}
 }
