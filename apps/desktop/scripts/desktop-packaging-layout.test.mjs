@@ -20,6 +20,7 @@ test("production build outputs have stable staging destinations", () => {
 			{ source: "dist/main", target: "main" },
 			{ source: "dist/preload", target: "preload" },
 			{ source: "dist/renderer", target: "renderer" },
+			{ source: "dist/plugin-view-host", target: "plugin-view-host" },
 			{ source: "dist/ocr-preload", target: "ocr-preload" },
 			{ source: "dist/ocr-runner", target: "ocr-runner" },
 		],
