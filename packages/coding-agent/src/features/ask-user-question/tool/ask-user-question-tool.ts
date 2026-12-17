@@ -82,6 +82,7 @@ export function createAskUserQuestionTool(
 		name: CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
 		label: "Ask User",
 		description: ASK_USER_QUESTION_TOOL_DESCRIPTION,
+		presentsUi: true,
 		inputSchema: AskUserQuestionToolInputSchema,
 		async execute({ input, sessionId, signal }) {
 			const result = await options.ask(

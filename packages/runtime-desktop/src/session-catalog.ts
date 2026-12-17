@@ -59,6 +59,10 @@ export class DesktopRuntimeSessionCatalog implements RuntimeSessionCatalog {
 		return this.catalog.deleteSessionArtifacts(sessionPath);
 	}
 
+	relocateSession(sessionPath: string, cwd: string): Promise<void> {
+		return this.catalog.relocateSession(sessionPath, cwd);
+	}
+
 	private catalogForCurrentRoots(): FileConversationRuntimeSessionCatalog {
 		return new FileConversationRuntimeSessionCatalog({
 			roots: deduplicateRoots(this.options.resolveRoots()),
@@ -94,6 +98,11 @@ export class PathFilteredRuntimeSessionCatalog implements RuntimeSessionCatalog 
 
 	deleteSessionArtifacts(sessionPath: string): Promise<void> {
 		return this.catalog.deleteSessionArtifacts(sessionPath);
+	}
+
+	async relocateSession(sessionPath: string, cwd: string): Promise<void> {
+		if (!this.catalog.relocateSession) throw new Error(`Session does not support relocation: ${sessionPath}`);
+		await this.catalog.relocateSession(sessionPath, cwd);
 	}
 }
 

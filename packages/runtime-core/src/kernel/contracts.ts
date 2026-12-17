@@ -148,6 +148,11 @@ export interface RuntimeToolDefinition<TInput extends object = Readonly<Record<s
 	/** 模型工具数组中的可选稳定顺序；未声明时保持贡献顺序并排在已声明工具之后。 */
 	readonly modelOrder?: number;
 	/**
+	 * 该工具会从自身调用记录向用户展示界面（卡片、渲染视图、交互提问、阶段进度等）。
+	 * 这些界面依赖顶层工具调用记录，codemode 脚本内无法呈现，因此脚本的可调用集合排除这类工具。
+	 */
+	readonly presentsUi?: boolean;
+	/**
 	 * 可执行但不下发给模型（按需加载）。
 	 *
 	 * 这类工具由调用方保留在本 Frame 的 `unlistedTools` 里：不占每次请求的 tool 定义，

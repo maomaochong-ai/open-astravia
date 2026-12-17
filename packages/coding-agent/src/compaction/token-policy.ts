@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@astravia/agent-core";
-import { type AssistantMessage, calculatePromptCacheMetrics, type Usage } from "@astravia/ai";
+import { type AssistantMessage, measuresPromptContext, type Usage } from "@astravia/ai";
 import { COMPACTION_SUMMARY_PREFIX } from "../model-context/message-types.js";
 import type { CompactionHistoryEntry, CompactionSettings } from "./contracts.js";
 
@@ -7,13 +7,12 @@ export function calculateContextTokens(usage: Usage): number {
 	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
 }
 
-/** Gateways may report no prompt tokens for a call; such usage says nothing about the context size. */
+/** Gateways may attach placeholder usage to a call; such usage says nothing about the context size. */
 function getAssistantUsage(message: AgentMessage): Usage | undefined {
 	if (message.role !== "assistant" || !("usage" in message)) return undefined;
 	const assistantMessage = message as AssistantMessage;
 	if (assistantMessage.stopReason === "aborted" || assistantMessage.stopReason === "error") return undefined;
-	const { usage } = assistantMessage;
-	return calculatePromptCacheMetrics(usage).promptTokens > 0 ? usage : undefined;
+	return measuresPromptContext(assistantMessage) ? assistantMessage.usage : undefined;
 }
 
 export function getLastAssistantUsage(entries: readonly CompactionHistoryEntry[]): Usage | undefined {

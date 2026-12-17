@@ -147,6 +147,23 @@ export function calculatePromptCacheMetrics(usage: PromptCacheUsageLike): Prompt
 	};
 }
 
+export interface MeteredCallLike {
+	readonly usage: PromptCacheUsageLike & { readonly output: number };
+	readonly content: readonly unknown[];
+}
+
+/**
+ * 判断一次已完成调用上报的用量是否真的计量了本次提示词。
+ *
+ * 部分网关会在同一回合的后续工具调用上附带占位用量：提示词 token 为零，或回复明明有内容
+ * 却报告零输出（常见的是只报一个缓存命中 token）。这种用量不能代表上下文规模，调用方应
+ * 沿用上一次有效计量或估算值，避免上下文圆环骤降与自动压缩时机被带偏。
+ */
+export function measuresPromptContext(call: MeteredCallLike): boolean {
+	if (calculatePromptCacheMetrics(call.usage).promptTokens <= 0) return false;
+	return call.usage.output > 0 || call.content.length === 0;
+}
+
 /** Aggregates completed calls without treating unavailable cache detail as misses. */
 export function aggregatePromptCacheUsage(usages: Iterable<PromptCacheUsageLike>): PromptCacheUsageSummary {
 	let calls = 0;

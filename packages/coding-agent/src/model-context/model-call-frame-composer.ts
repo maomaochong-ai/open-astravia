@@ -291,7 +291,7 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		const codemodeLevel = this.offeredCodemodeLevel(prepared.activation, prepared.override);
 		let toolsWithCodemode = tools;
 		if (codemodeLevel !== "off") {
-			const callable = new Map(tools);
+			const callable = new Map([...tools].filter(([, tool]) => tool.presentsUi !== true));
 			callable.delete(CODEMODE_TOOL_NAME);
 			callable.delete(TOOL_SEARCH_TOOL_NAME);
 			const codemode = createCodemodeTool({

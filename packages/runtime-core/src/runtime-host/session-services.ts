@@ -34,6 +34,8 @@ export interface RuntimeSessionCatalog {
 	listSessions(cwd: string, sessionDir?: string): Promise<readonly SessionHistoryInfo[]>;
 	renameSession(sessionPath: string, name: string): Promise<void>;
 	deleteSessionArtifacts(sessionPath: string): Promise<void>;
+	/** 把会话的运行目录改成 `cwd`；会话文件与路径不变。可选：不支持的存储格式不实现。 */
+	relocateSession?(sessionPath: string, cwd: string): Promise<void>;
 }
 
 /** 直接读取既有会话文件；保留当前同步 API 和不获取写锁的行为。 */
@@ -130,6 +132,13 @@ export class CompositeRuntimeSessionCatalog implements RuntimeSessionCatalog {
 	async deleteSessionArtifacts(sessionPath: string): Promise<void> {
 		const catalog = await this.resolveOwner(sessionPath);
 		await catalog.deleteSessionArtifacts(sessionPath);
+	}
+
+	async relocateSession(sessionPath: string, cwd: string): Promise<void> {
+		const catalog = await this.resolveOwner(sessionPath);
+		if (!catalog.relocateSession)
+			throw new Error(`This session's storage format cannot change its directory: ${sessionPath}`);
+		await catalog.relocateSession(sessionPath, cwd);
 	}
 
 	private async resolveOwner(sessionPath: string): Promise<RuntimeSessionCatalog> {

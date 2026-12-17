@@ -3,16 +3,15 @@ import { describe, expect, it } from "vitest";
 import { microcompact } from "../src/compaction/microcompact.js";
 
 /**
- * Provider prompt caches match a byte prefix. Every model call of a Turn must therefore
- * project the same content for all positions that already exist, and only append. A
- * tail-relative prune window over messages that the Turn is still producing moves the
- * cleared positions forward on every call, which rewrites the request prefix each time.
+ * Provider prompt caches match a byte prefix. Earlier assistant thinking blocks must stay
+ * untouched across calls: clearing them on every model call rewrites a prefix that was
+ * already sent, which breaks cache hits in long turns and subagents.
  */
 const TURN_BOUNDARY = 1_000_000;
 const OPTIONS = { keepRecent: 8, maxAgeMs: 30 * 1000, pruneToolResults: false } as const;
 
-describe("microcompact prompt-cache prefix stability", () => {
-	it("leaves every earlier position untouched while the Turn keeps appending messages", () => {
+describe("microcompact keeps earlier thinking intact", () => {
+	it("does not rewrite earlier assistant messages while the Turn keeps appending", () => {
 		const history = Array.from({ length: 10 }, (_, index) => thinkingAssistant(index, index + 1));
 		const firstCall = microcompact([...history], { ...OPTIONS, now: TURN_BOUNDARY });
 		const secondCall = microcompact([...history, thinkingAssistant(10, TURN_BOUNDARY)], {
@@ -20,7 +19,7 @@ describe("microcompact prompt-cache prefix stability", () => {
 			now: TURN_BOUNDARY,
 		});
 
-		expect(firstCall[0]).not.toBe(history[0]);
+		expect(firstCall[0]).toBe(history[0]);
 		expect(secondCall).toHaveLength(firstCall.length + 1);
 		expect(secondCall.slice(0, firstCall.length)).toEqual(firstCall);
 	});
@@ -37,22 +36,22 @@ describe("microcompact prompt-cache prefix stability", () => {
 		expect(secondCall.slice(0, firstCall.length)).toEqual(firstCall);
 	});
 
-	it("protects thinking blocks of the in-flight Turn across repeated calls", () => {
+	it("keeps every thinking block, both historical and in-flight", () => {
 		const history = Array.from({ length: 12 }, (_, index) => thinkingAssistant(index, index + 1));
 		const inFlight = Array.from({ length: 10 }, (_, index) => thinkingAssistant(100 + index, TURN_BOUNDARY));
 
 		const projected = microcompact([...history, ...inFlight], { ...OPTIONS, now: TURN_BOUNDARY });
 
 		expect(projected.slice(history.length).every((message, index) => message === inFlight[index])).toBe(true);
-		expect(projected[0]).not.toBe(history[0]);
+		expect(projected[0]).toBe(history[0]);
 	});
 
-	it("keeps count-based pruning when no Turn boundary is supplied", () => {
+	it("leaves historical thinking unchanged when no Turn boundary is supplied", () => {
 		const messages = Array.from({ length: 10 }, (_, index) => thinkingAssistant(index, 1));
 
 		const projected = microcompact([...messages], { ...OPTIONS });
 
-		expect(projected[0]).not.toBe(messages[0]);
+		expect(projected[0]).toBe(messages[0]);
 		expect(projected[2]).toBe(messages[2]);
 	});
 });

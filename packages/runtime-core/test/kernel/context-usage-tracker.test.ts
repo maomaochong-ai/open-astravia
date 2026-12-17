@@ -64,6 +64,26 @@ describe("RuntimeContextUsageTracker", () => {
 		expect(tracker.readUsage(100).tokens).toBe(80);
 	});
 
+	it("keeps the known usage when a gateway attaches a placeholder one-token prompt with content", async () => {
+		const tracker = new RuntimeContextUsageTracker({ estimateDocumentTokens: () => 0 });
+		tracker.recordEstimatedTokens(80);
+		const message = assistantMessage(0);
+
+		await tracker.observe({
+			type: "message.appended",
+			sessionId: "session-1",
+			turnId: "turn-1",
+			message: {
+				...message,
+				content: [{ type: "toolCall", id: "call-2", name: "read", arguments: {} }],
+				usage: { ...message.usage, input: 0, output: 0, cacheRead: 1, totalTokens: 1 },
+			},
+			timestamp: 1,
+		});
+
+		expect(tracker.readUsage(100).tokens).toBe(80);
+	});
+
 	it("drops the composition report once a compaction lands in the document", () => {
 		const tracker = new RuntimeContextUsageTracker({ estimateDocumentTokens: () => 0 });
 		let document = createEmptyConversationDocument({ sessionId: "session-1", createdAt: 0 });
