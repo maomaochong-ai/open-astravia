@@ -82,6 +82,7 @@ export function useAutomationDetailModel({
 	);
 	const [draft, setDraft] = useState<AutomationDraft>(baseline);
 	const [submitting, setSubmitting] = useState(false);
+	const [startingRunTaskId, setStartingRunTaskId] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
@@ -100,8 +101,17 @@ export function useAutomationDetailModel({
 		setBaseline(next);
 	}, [createDraftKey, defaults, identity, task]);
 
+	useEffect(() => {
+		if (!startingRunTaskId || !window.astravia?.scheduler?.onTaskEvent) return;
+		return window.astravia.scheduler.onTaskEvent((event) => {
+			if ((event.type === "task.started" || event.type === "record.updated") && event.taskId === startingRunTaskId) {
+				setStartingRunTaskId(null);
+			}
+		});
+	}, [startingRunTaskId]);
+
 	return useMemo(() => {
-		const running = task ? runningTaskIds.has(task.id) : false;
+		const running = task ? runningTaskIds.has(task.id) || startingRunTaskId === task.id : false;
 		const tone = task ? automationTaskTone(task, running) : ("draft" as const);
 		const dirty = !sameDraft(draft, baseline);
 		const canSubmit = canSubmitAutomationDraft(draft) && (pane.kind === "create" || dirty) && !submitting;
@@ -150,7 +160,22 @@ export function useAutomationDetailModel({
 				if (task) void toggleTask(task.id);
 			},
 			onRunNow: () => {
-				if (task) void runNow(task.id);
+				if (!task || running) return;
+				setConfirmDialog({
+					title: t("confirm.runNowTitle", { name: task.name }),
+					message: t("confirm.runNowMsg"),
+					confirmLabel: t("confirm.runNow"),
+					cancelLabel: t("confirm.cancel"),
+					variant: "default",
+					onConfirm: () => {
+						setError(null);
+						setStartingRunTaskId(task.id);
+						void runNow(task.id).catch((reason: unknown) => {
+							setStartingRunTaskId((current) => (current === task.id ? null : current));
+							setError(reason instanceof Error ? reason.message : String(reason));
+						});
+					},
+				});
 			},
 			onDelete: () => {
 				if (!task) return;
@@ -191,6 +216,7 @@ export function useAutomationDetailModel({
 		runNow,
 		runningTaskIds,
 		setConfirmDialog,
+		startingRunTaskId,
 		submitting,
 		t,
 		task,

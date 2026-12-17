@@ -97,13 +97,23 @@
 		"intervalPrefix": "Every",
 		"intervalSuffix": "minutes",
 		"intervalHint": "Counted from when you save; changing the interval restarts the count",
+		"precheck": "Run condition",
+		"precheckHint": "Runs this command in the project folder first; a non-zero exit skips the run without creating a session or calling the model. Leave empty to always run.",
+		"precheckPlaceholder": "e.g. test -f ready.txt",
+		"precheckTimeout": "Timeout (seconds)",
 		"sectionDetails": "Details",
 		"sectionFrequency": "Frequency",
 		"sectionNotify": "Notification",
 		"intervalLabel": "Interval",
 		"minuteLabel": "Minute",
 		"weekdays": "Weekdays",
-		"monthDays": "Days"
+		"monthDays": "Days",
+		"sectionPrecheck": "Run condition",
+		"precheckCommand": "Pre-check",
+		"precheckCommandPlaceholder": "Optional, e.g. git diff --quiet",
+		"precheckTimeoutHint": "Empty uses 30s; timing out counts as a failed run",
+		"precheckTimeoutPlaceholder": "30",
+		"precheckTimeoutUnit": "s"
 	},
 	"scheduleMode": {
 		"once": "Once",
@@ -182,6 +192,9 @@
 	"confirm": {
 		"deleteTitle": "Delete task \"{{name}}\"?",
 		"deleteMsg": "This cannot be undone. Please confirm to continue.",
+		"runNowTitle": "Run \"{{name}}\" now?",
+		"runNowMsg": "The task runs immediately and may create a session and call the model.",
+		"runNow": "Run now",
 		"delete": "Delete",
 		"cancel": "Cancel"
 	},
@@ -199,15 +212,36 @@
 		},
 		"reason": {
 			"previous-running": "The previous run was still going",
+			"precheck-failed": "The run condition was not met",
 			"app-not-running": "The app wasn't running",
 			"system-sleep": "The computer was asleep"
 		},
 		"missedMany": "Missed {{times}} times, until {{until}} · {{reason}}",
-		"notifyFailed": "Notification failed: {{error}}"
+		"notifyFailed": "Notification failed: {{error}}",
+		"detail": {
+			"title": "Run details",
+			"close": "Close",
+			"status": "Status",
+			"reason": "Reason",
+			"startedAt": "Time",
+			"duration": "Duration",
+			"noDuration": "—",
+			"missed": "Missed",
+			"error": "Error",
+			"notifyError": "Notification error",
+			"precheckOutput": "Pre-check output",
+			"noPrecheckOutput": "No pre-check output",
+			"copyOutput": "Copy output",
+			"copied": "Copied"
+		}
 	},
 	"suspended": {
 		"session-deleted": "The bound session was deleted. Pick a session again, then enable it.",
 		"project-removed": "The target project was removed from the sidebar. Pick a project again, then enable it."
+	},
+	"precheck": {
+		"timeout": "The run condition command did not finish within {{seconds}} seconds",
+		"launchFailed": "The run condition command could not start: {{detail}}"
 	},
 	"notify": {
 		"status": {
@@ -239,6 +273,7 @@
 		},
 		"close": "Close",
 		"runNow": "Run now",
+		"runningNow": "Running",
 		"pause": "Pause",
 		"enable": "Enable",
 		"more": "More",

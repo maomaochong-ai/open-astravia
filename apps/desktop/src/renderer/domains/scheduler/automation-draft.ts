@@ -1,12 +1,15 @@
 import type { SelectedSkill } from "@shared/store/atoms";
-import type {
-	AutomationModel,
-	AutomationNotifyWhen,
-	AutomationRunTargetMode,
-	AutomationSchedule,
-	AutomationTaskInput,
-	AutomationTaskPatch,
-	ScheduledTask,
+import {
+	AUTOMATION_PRECHECK_DEFAULT_TIMEOUT_SECONDS,
+	AUTOMATION_PRECHECK_MAX_TIMEOUT_SECONDS,
+	type AutomationModel,
+	type AutomationNotifyWhen,
+	type AutomationPrecheck,
+	type AutomationRunTargetMode,
+	type AutomationSchedule,
+	type AutomationTaskInput,
+	type AutomationTaskPatch,
+	type ScheduledTask,
 } from "../../../shared/automation";
 import { defaultScheduleFor } from "./components/schedule-picker/automation-schedule";
 
@@ -23,6 +26,9 @@ export interface AutomationDraft {
 	readonly model: AutomationModel | null;
 	/** null 即不指定智能体（普通会话）。 */
 	readonly agentProfileId: string | null;
+	/** 空串即不设置运行条件。 */
+	readonly precheckCommand: string;
+	readonly precheckTimeoutSeconds: number;
 	readonly notifyEnabled: boolean;
 	readonly webhookIds: readonly string[];
 	readonly notifyWhen: AutomationNotifyWhen;
@@ -47,6 +53,8 @@ export function emptyAutomationDraft(defaults: AutomationDraftDefaults): Automat
 		sessionPath: null,
 		model: null,
 		agentProfileId: null,
+		precheckCommand: "",
+		precheckTimeoutSeconds: AUTOMATION_PRECHECK_DEFAULT_TIMEOUT_SECONDS,
 		notifyEnabled: false,
 		webhookIds: [],
 		notifyWhen: "always",
@@ -73,6 +81,8 @@ export function automationDraftFrom(
 		sessionPath: target?.mode === "same-session" ? target.sessionPath : null,
 		model: source.model ?? null,
 		agentProfileId: source.agentProfileId ?? null,
+		precheckCommand: source.precheck?.command ?? "",
+		precheckTimeoutSeconds: source.precheck?.timeoutSeconds ?? AUTOMATION_PRECHECK_DEFAULT_TIMEOUT_SECONDS,
 		notifyEnabled: Boolean(source.notification),
 		webhookIds: source.notification?.webhookIds ?? base.webhookIds,
 		notifyWhen: source.notification?.when ?? base.notifyWhen,
@@ -106,10 +116,23 @@ export function canSubmitAutomationDraft(draft: AutomationDraft): boolean {
 	if (draft.schedule.kind === "weekly" && draft.schedule.weekdays.length === 0) return false;
 	if (draft.schedule.kind === "monthly" && draft.schedule.days.length === 0) return false;
 	if (draft.notifyEnabled && (draft.webhookIds.length === 0 || !draft.template.trim())) return false;
+	if (draft.precheckCommand.trim()) {
+		const timeout = draft.precheckTimeoutSeconds;
+		if (!Number.isInteger(timeout) || timeout < 1 || timeout > AUTOMATION_PRECHECK_MAX_TIMEOUT_SECONDS) return false;
+	}
 	return true;
 }
 
+function draftPrecheck(draft: AutomationDraft): AutomationPrecheck | undefined {
+	const command = draft.precheckCommand.trim();
+	if (!command) return undefined;
+	return draft.precheckTimeoutSeconds === AUTOMATION_PRECHECK_DEFAULT_TIMEOUT_SECONDS
+		? { command }
+		: { command, timeoutSeconds: draft.precheckTimeoutSeconds };
+}
+
 export function automationDraftToInput(draft: AutomationDraft): AutomationTaskInput {
+	const precheck = draftPrecheck(draft);
 	return {
 		name: automationDraftName(draft),
 		prompt: draft.prompt.trim(),
@@ -120,6 +143,7 @@ export function automationDraftToInput(draft: AutomationDraft): AutomationTaskIn
 				: { mode: "same-session", projectCwd: draft.projectCwd, sessionPath: draft.sessionPath },
 		...(draft.model ? { model: draft.model } : {}),
 		...(draft.agentProfileId ? { agentProfileId: draft.agentProfileId } : {}),
+		...(precheck ? { precheck } : {}),
 		...(draft.notifyEnabled
 			? { notification: { webhookIds: [...draft.webhookIds], when: draft.notifyWhen, template: draft.template } }
 			: {}),
@@ -135,6 +159,7 @@ export function automationDraftToPatch(draft: AutomationDraft): AutomationTaskPa
 		...input,
 		model: input.model ?? null,
 		agentProfileId: input.agentProfileId ?? null,
+		precheck: input.precheck ?? null,
 		notification: input.notification ?? null,
 		notifyClaw: draft.notifyClaw,
 	};

@@ -167,6 +167,31 @@ export function SchedulerTaskFieldsView({
 						triggerClassName="h-7 border-transparent bg-transparent px-2 text-muted-foreground hover:bg-accent"
 					/>
 				</FieldRow>
+				<FieldRow label={t("form.precheck")} hint={t("form.precheckHint")} stacked>
+					<div className="flex items-center gap-2">
+						<input
+							type="text"
+							value={draft.precheckCommand}
+							onChange={(event) => onChange({ precheckCommand: event.target.value })}
+							aria-label={t("form.precheck")}
+							placeholder={t("form.precheckPlaceholder")}
+							className="min-w-0 flex-1 rounded-md bg-muted px-2.5 py-1.5 font-mono text-[12px] text-foreground hover:bg-accent focus-visible:border focus-visible:border-primary/50 focus:outline-none"
+						/>
+						<input
+							type="number"
+							min={1}
+							max={3600}
+							value={draft.precheckTimeoutSeconds}
+							onChange={(event) => {
+								const next = Number(event.target.value);
+								if (Number.isFinite(next)) onChange({ precheckTimeoutSeconds: next });
+							}}
+							aria-label={t("form.precheckTimeout")}
+							title={t("form.precheckTimeout")}
+							className="w-20 rounded-md bg-muted px-2.5 py-1.5 text-[12px] tabular-nums text-foreground hover:bg-accent focus-visible:border focus-visible:border-primary/50 focus:outline-none"
+						/>
+					</div>
+				</FieldRow>
 				{showEnabled && (
 					<FieldRow label={t("form.enabledLabel")}>
 						<Switch

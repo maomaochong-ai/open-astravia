@@ -21,6 +21,7 @@ import { getAppLogger } from "../logger.js";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
 import { sameProjectPath } from "../projects/project-path.js";
 import { notifyAutomationFinished } from "./automation-notifier.js";
+import { runAutomationPrecheck } from "./precheck-runner.js";
 import { generateId, updateTask, updateTaskLastRun, writeRecord } from "./task-storage.js";
 
 const log = getAppLogger("scheduler");
@@ -104,6 +105,47 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 		if (invalidTarget) {
 			await suspendTask(task, invalidTarget, options);
 			throw new Error(mainT(`automation:suspended.${invalidTarget}`));
+		}
+
+		if (task.precheck) {
+			const precheck = await runAutomationPrecheck(
+				task.precheck,
+				task.runTarget.projectCwd,
+				executing.controller.signal,
+			);
+			if (precheck.kind === "skip") {
+				const completedAt = Date.now();
+				record = {
+					...record,
+					status: "skipped",
+					reason: "precheck-failed",
+					...(precheck.output ? { precheckOutput: precheck.output } : {}),
+					completedAt,
+					durationMs: completedAt - startedAt,
+				};
+				await writeRecord(record);
+				await updateTaskLastRun(task.id, "skipped");
+				// 一次性任务没有「下一次」，被运行条件挡下也按已结束处理，避免一直挂起。
+				if (task.schedule.kind === "once" && options.trigger === "schedule") {
+					const updated = await updateTask(task.id, (current) => ({
+						...current,
+						enabled: false,
+						updatedAt: Date.now(),
+					}));
+					if (updated) options.onTaskChanged?.(updated);
+				}
+				emitTaskEvent({ type: "record.updated", taskId: task.id });
+				emitTaskEvent({ type: "tasks.changed" });
+				return;
+			}
+			if (precheck.kind !== "passed") {
+				if (precheck.output) record = { ...record, precheckOutput: precheck.output };
+				if (precheck.kind === "aborted") throw new Error("Aborted");
+				if (precheck.kind === "timeout") {
+					throw new Error(mainT("automation:precheck.timeout", { seconds: precheck.timeoutSeconds }));
+				}
+				throw new Error(mainT("automation:precheck.launchFailed", { detail: precheck.error }));
+			}
 		}
 
 		const session = await acquireSession(task);

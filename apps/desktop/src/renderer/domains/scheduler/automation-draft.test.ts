@@ -39,6 +39,40 @@ describe("automation draft Claw delivery", () => {
 	});
 });
 
+describe("automation draft precheck", () => {
+	it("only adds precheck to new tasks when a command is set, and clears it when editing", () => {
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("precheck");
+		expect(
+			automationDraftToInput(draftWith({ prompt: "Summarize", precheckCommand: "  test -f ready.txt  " })).precheck,
+		).toEqual({ command: "test -f ready.txt" });
+		expect(
+			automationDraftToInput(draftWith({ prompt: "Summarize", precheckCommand: "true", precheckTimeoutSeconds: 90 }))
+				.precheck,
+		).toEqual({ command: "true", timeoutSeconds: 90 });
+		expect(automationDraftToPatch(draftWith({ prompt: "Summarize" })).precheck).toBeNull();
+		expect(
+			automationDraftFrom(
+				{ precheck: { command: "test -f ready.txt", timeoutSeconds: 12 } },
+				{ conversationCwd: "C:/default", template: "t", now: 0 },
+			),
+		).toMatchObject({ precheckCommand: "test -f ready.txt", precheckTimeoutSeconds: 12 });
+	});
+
+	it("requires a valid timeout when a precheck command is set", () => {
+		expect(canSubmitAutomationDraft(draftWith({ prompt: "Summarize", precheckCommand: "true" }))).toBe(true);
+		expect(
+			canSubmitAutomationDraft(
+				draftWith({ prompt: "Summarize", precheckCommand: "true", precheckTimeoutSeconds: 0 }),
+			),
+		).toBe(false);
+		expect(
+			canSubmitAutomationDraft(
+				draftWith({ prompt: "Summarize", precheckCommand: "true", precheckTimeoutSeconds: 3601 }),
+			),
+		).toBe(false);
+	});
+});
+
 describe("automation draft agent", () => {
 	it("only adds agentProfileId to new tasks when one is chosen, and clears it when editing", () => {
 		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("agentProfileId");

@@ -97,13 +97,23 @@
 		"intervalPrefix": "每隔",
 		"intervalSuffix": "分钟执行一次",
 		"intervalHint": "从保存时起算；修改间隔会从修改时重新起算",
+		"precheck": "运行条件",
+		"precheckHint": "到点先在项目目录执行这条命令，退出码非 0 就跳过本次，不创建会话也不调用模型；留空表示每次都运行",
+		"precheckPlaceholder": "例如 test -f ready.txt",
+		"precheckTimeout": "超时（秒）",
 		"sectionDetails": "详情",
 		"sectionFrequency": "频率",
 		"sectionNotify": "通知",
 		"intervalLabel": "间隔",
 		"minuteLabel": "分钟",
 		"weekdays": "星期",
-		"monthDays": "日期"
+		"monthDays": "日期",
+		"sectionPrecheck": "运行条件",
+		"precheckCommand": "前置检查",
+		"precheckCommandPlaceholder": "留空则不检查，例如 git diff --quiet",
+		"precheckTimeoutHint": "留空默认 30 秒；超时记为本次执行失败",
+		"precheckTimeoutPlaceholder": "30",
+		"precheckTimeoutUnit": "秒"
 	},
 	"scheduleMode": {
 		"once": "不重复",
@@ -182,6 +192,9 @@
 	"confirm": {
 		"deleteTitle": "确认删除任务「{{name}}」",
 		"deleteMsg": "删除后无法撤回，请确认是否继续。",
+		"runNowTitle": "确认立即运行任务「{{name}}」？",
+		"runNowMsg": "任务会立刻执行一次，可能创建会话并调用模型。",
+		"runNow": "立即运行",
 		"delete": "删除",
 		"cancel": "取消"
 	},
@@ -199,15 +212,36 @@
 		},
 		"reason": {
 			"previous-running": "上次执行还没结束",
+			"precheck-failed": "运行条件未满足",
 			"app-not-running": "应用未运行",
 			"system-sleep": "系统休眠"
 		},
 		"missedMany": "错过 {{times}} 次，至 {{until}} · {{reason}}",
-		"notifyFailed": "通知发送失败：{{error}}"
+		"notifyFailed": "通知发送失败：{{error}}",
+		"detail": {
+			"title": "执行记录详情",
+			"close": "关闭",
+			"status": "状态",
+			"reason": "原因",
+			"startedAt": "执行时间",
+			"duration": "耗时",
+			"noDuration": "—",
+			"missed": "错过情况",
+			"error": "错误信息",
+			"notifyError": "通知失败",
+			"precheckOutput": "前置检查输出",
+			"noPrecheckOutput": "无前置检查输出",
+			"copyOutput": "复制输出",
+			"copied": "已复制"
+		}
 	},
 	"suspended": {
 		"session-deleted": "绑定的会话已删除，重新选择会话后再启用",
 		"project-removed": "目标项目已从侧边栏移除，重新选择项目后再启用"
+	},
+	"precheck": {
+		"timeout": "运行条件命令超过 {{seconds}} 秒未结束",
+		"launchFailed": "运行条件命令无法启动：{{detail}}"
 	},
 	"notify": {
 		"status": {
@@ -239,6 +273,7 @@
 		},
 		"close": "关闭",
 		"runNow": "立即运行",
+		"runningNow": "正在运行",
 		"pause": "暂停",
 		"enable": "启用",
 		"more": "更多",

@@ -125,8 +125,18 @@ export async function updateTask(
 	});
 }
 
-export async function updateTaskLastRun(taskId: string, status: "success" | "failed"): Promise<void> {
-	await updateTask(taskId, (task) => ({ ...task, lastRunAt: Date.now(), lastRunStatus: status }));
+/** skipped 只更新最近运行时刻，保留上一次真正执行的状态。 */
+function nextLastRunFields(
+	task: Pick<ScheduledTask, "lastRunAt" | "lastRunStatus">,
+	status: "success" | "failed" | "skipped",
+	now: number,
+): Pick<ScheduledTask, "lastRunAt" | "lastRunStatus"> {
+	return { lastRunAt: now, lastRunStatus: status === "skipped" ? task.lastRunStatus : status };
+}
+
+export async function updateTaskLastRun(taskId: string, status: "success" | "failed" | "skipped"): Promise<void> {
+	const now = Date.now();
+	await updateTask(taskId, (task) => ({ ...task, ...nextLastRunFields(task, status, now) }));
 }
 
 // ── 执行记录：每条一个 jsonl，首行是元数据 ──────────────────────────────
