@@ -1,6 +1,6 @@
 {
 	"name": "@astravia/desktop",
-	"version": "0.6.51",
+	"version": "0.6.52",
 	"description": "Astravia Desktop App",
 	"desktopName": "astravia.desktop",
 	"author": "Astravia",
@@ -22,7 +22,7 @@
 		"check:main-bundle": "node ../../scripts/quality/check-main-bundle-links.mjs dist/main",
 		"build:ocr-preload": "vite build --config vite.ocr-preload.config.ts",
 		"build:ocr-runner": "vite build --config vite.ocr-runner.config.ts",
-		"build": "bun run prepare:speech-models && bun run build:presets:prebuilt && bun run build:themes && bun run build:app-icon-icos && bun run generate:agent-modes && bun run build:askpass && bun run build:preload && bun run build:ocr-preload && bun run build:renderer && bun run build:ocr-runner && bun run build:main",
+		"build": "bun run prepare:speech-models && bun run build:presets:prebuilt && bun run build:themes && bun run build:app-icon-icos && bun run generate:agent-modes && bun run build:askpass && bun run build:preload && bun run build:ocr-preload && bun run build:renderer && bun run build:plugin-view-host && bun run build:ocr-runner && bun run build:main",
 		"build:pack": "cross-env ASTRAVIA_SYSTEM_PLUGIN_PROFILE=production bun run build",
 		"snapshot:models-dev": "bun run scripts/update-models-dev-snapshot.ts",
 		"prepare:workspace": "turbo run build --cwd ../.. --filter=@astravia/desktop... --filter=@astravia-org/plugin-vite... --filter=@astravia-org/plugin-cli... --filter=!@astravia/desktop --force --summarize",
@@ -137,7 +137,8 @@
 		"dist:win:inno:test": "cross-env ASTRAVIA_BUILD_ENV=test bun run dist:win:inno",
 		"dist:win:msi:test": "cross-env ASTRAVIA_BUILD_ENV=test bun run dist:win:msi",
 		"dist:win:portable:test": "cross-env ASTRAVIA_BUILD_ENV=test bun run dist:win:portable",
-		"dist:win:zip:test": "cross-env ASTRAVIA_BUILD_ENV=test bun run dist:win:zip"
+		"dist:win:zip:test": "cross-env ASTRAVIA_BUILD_ENV=test bun run dist:win:zip",
+		"build:plugin-view-host": "vite build --config vite.plugin-view-host.config.ts"
 	},
 	"dependencies": {
 		"@astravia-org/capability-sdk": "workspace:*",
