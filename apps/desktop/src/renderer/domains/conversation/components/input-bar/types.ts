@@ -43,6 +43,8 @@ export interface ConnectedInputBarProps {
 	 * 输入内容保持可编辑，发送按钮就地展开成带文案的胶囊并拒绝重复点击。
 	 */
 	sendPending?: { readonly label: string };
+	/** 工具栏左侧紧跟命令按钮（分隔线之后）的宿主扩展动作，例如新会话页的分支选择。 */
+	toolbarLeading?: ReactNode;
 	/** 新会话没有 runtimeId 时，由页面 Connector 负责先创建 Session 再启动目标。 */
 	startNewSessionGoal?: StartNewSessionGoal;
 }

@@ -20,9 +20,18 @@ export interface BatchProjectEntry {
 	project: Project;
 	sessions: SidebarConversationInfo[];
 }
+export interface ArchivedSidebarSessionEntry {
+	archivedAt: number;
+	allowMutations: boolean;
+	cwd: string;
+	projectLabel?: string;
+	session: SidebarConversationInfo;
+}
+
 export interface ProjectsPanelModel {
 	activeSessionPath: string;
 	activeTeamSessionId: string;
+	archivedSessions: ArchivedSidebarSessionEntry[];
 	batchProjects: BatchProjectEntry[];
 	defaultConversationFilter: DefaultConversationFilter;
 	defaultProject: Project | undefined;

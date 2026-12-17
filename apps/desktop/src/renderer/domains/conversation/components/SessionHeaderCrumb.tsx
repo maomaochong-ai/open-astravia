@@ -1,0 +1,94 @@
+import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
+import { pathBasename } from "@shared/lib/utils";
+import {
+	activeSessionAtom,
+	conversationBucketCwd,
+	defaultConversationCwdAtom,
+	inlineFilePreviewAtom,
+	projectsAtom,
+} from "@shared/store/atoms";
+import { useNavigate } from "@tanstack/react-router";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useTranslation } from "react-i18next";
+import { useSessionWorktree, WorktreeBadge } from "./WorktreeBadge";
+
+/**
+ * 会话页顶栏标题前的面包屑：「项目 / 标题」，会话在 worktree 里时是「项目 / 分支 / 标题」。
+ * 标题由顶栏自己画，这里画到最后一道斜杠为止。窄屏时项目名收起，分支只留图标。
+ */
+export function SessionHeaderCrumb({ cwd }: { readonly cwd: string | null }): JSX.Element | null {
+	const { t } = useTranslation("chat");
+	const { worktree, refresh } = useSessionWorktree(cwd);
+	const projects = useAtomValue(projectsAtom);
+	const defaultCwd = useAtomValue(defaultConversationCwdAtom);
+	const narrow = useNarrowScreen();
+	const navigate = useNavigate();
+	const setActiveSession = useSetAtom(activeSessionAtom);
+	const activeSession = useAtomValue(activeSessionAtom);
+	const setInlineFilePreview = useSetAtom(inlineFilePreviewAtom);
+	if (!cwd) return null;
+	// worktree 会话列在原项目下；「对话」项目的会话跑在它的子目录里：名字都取项目本身的。
+	const projectCwd = worktree?.projectCwd ?? conversationBucketCwd(cwd, defaultCwd);
+	const project = projects.find((item) => item.cwd === projectCwd);
+	const projectName = project?.name ?? pathBasename(projectCwd);
+	// 「对话」项目没有详情页。
+	const linked = project !== undefined && !project.isDefault;
+	const showProject = !narrow;
+	if (!showProject && !worktree) return null;
+
+	const openProject = (): void => {
+		void (async () => {
+			// 与侧边栏点项目一致：进详情页后不再有当前会话。
+			setInlineFilePreview(null);
+			await navigate({ to: "/project/$cwd", params: { cwd: encodeURIComponent(projectCwd) } });
+			setActiveSession(null);
+		})();
+	};
+
+	return (
+		<div className="flex min-w-0 shrink items-center gap-2">
+			{showProject ? (
+				<>
+					{linked ? (
+						<button
+							type="button"
+							onClick={openProject}
+							title={t("sessionCrumb.openProject", { name: projectName })}
+							className="no-drag min-w-0 max-w-[10rem] shrink truncate text-[13px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
+						>
+							{projectName}
+						</button>
+					) : (
+						<span
+							title={projectCwd}
+							className="min-w-0 max-w-[10rem] shrink truncate text-[13px] text-muted-foreground"
+						>
+							{projectName}
+						</span>
+					)}
+					<Slash />
+				</>
+			) : null}
+			{worktree ? (
+				<>
+					<WorktreeBadge
+						worktree={worktree}
+						session={activeSession ? { path: activeSession.sessionPath, cwd: activeSession.cwd } : undefined}
+						onOpen={refresh}
+						compact={narrow}
+					/>
+					<Slash />
+				</>
+			) : null}
+		</div>
+	);
+}
+
+function Slash(): JSX.Element {
+	// 顶栏左簇 gap-1、标题 ms-1.5，合起来比这里的 gap-2 多 2px；最后一道斜杠收回这 2px，两边才一样宽。
+	return (
+		<span aria-hidden className="shrink-0 select-none text-[13px] text-muted-foreground/50 last:-me-0.5">
+			/
+		</span>
+	);
+}

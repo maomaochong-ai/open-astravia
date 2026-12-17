@@ -27,6 +27,7 @@ import { createRemotePairingApi } from "./apis/remote-pairing.js";
 import { createRuntimeConfigurationApi } from "./apis/runtime-configuration.js";
 import { createSchedulerApi } from "./apis/scheduler.js";
 import { createSessionApi } from "./apis/session.js";
+import { createSessionArchivesApi } from "./apis/session-archives.js";
 import { createSessionPinsApi } from "./apis/session-pins.js";
 import { createSpeechInputApi } from "./apis/speech-input.js";
 import { createSshApi } from "./apis/ssh.js";
@@ -37,6 +38,7 @@ import { createTerminalApi } from "./apis/terminal.js";
 import { createThemesApi } from "./apis/themes.js";
 import { createUiZoomApi } from "./apis/ui-zoom.js";
 import { createWebhookApi } from "./apis/webhook.js";
+import { createWorktreesApi } from "./apis/worktrees.js";
 import { createHostAccessGate } from "./host-access.js";
 import { createUserActivityReporter, USER_ACTIVITY_CHANNEL } from "./user-activity.js";
 
@@ -71,7 +73,9 @@ const rawApi: Omit<DesktopApi, "hostAccess"> = {
 	...createAppIconApi(ipcRenderer),
 	...createPetApi(ipcRenderer),
 	...createConversationTagsApi(ipcRenderer),
+	...createSessionArchivesApi(ipcRenderer),
 	...createSessionPinsApi(ipcRenderer),
+	...createWorktreesApi(ipcRenderer),
 	...createProjectApi(ipcRenderer),
 	...createSshApi(ipcRenderer),
 	...createTerminalApi(ipcRenderer),

@@ -3,6 +3,9 @@
 /** 待删内容先整体改名到这里再删，中途退出也不会留下半个 node_modules。 */
 export const STORAGE_STAGING_DIR = ".storage-cleanup";
 
+/** 删除 worktree 时先改名成 `.<名字><标记><时间>` 挪开，再在后台删文件；中途退出会留下它。 */
+export const WORKTREE_TRASH_MARK = ".astravia-removing-";
+
 /** 锁文件 → 还原命令。 */
 export const DEPENDENCY_LOCKFILES: readonly (readonly [file: string, command: string])[] = [
 	["package-lock.json", "npm ci"],

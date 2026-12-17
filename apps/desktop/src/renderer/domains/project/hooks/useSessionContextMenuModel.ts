@@ -1,8 +1,10 @@
 import { isSshProjectUri } from "@astravia/ssh-transport/project-uri";
 import type { SessionContextMenuViewProps } from "@astravia-org/theme-ui/project";
 import type { ContextMenuNode } from "@astravia-org/theme-ui/shared";
+import { useSessionHandoff } from "@domains/conversation/components/worktree-handoff";
 import type { SessionContextMenuSession } from "@shared/store/atoms";
 import {
+	archivedSessionPathsAtom,
 	automationCreateRequestAtom,
 	conversationBucketCwd,
 	conversationTagEditorAtom,
@@ -11,8 +13,10 @@ import {
 	pinnedSessionPathsAtom,
 	renamingSessionPathAtom,
 	sessionDisplayLabel,
+	setSessionArchivedAtom,
 	setSessionPinnedAtom,
 } from "@shared/store/atoms";
+import { projectsAtom, sessionsMapAtom } from "@shared/store/project-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
@@ -30,6 +34,8 @@ export function useSessionContextMenuModel(
 ): Omit<SessionContextMenuViewProps, "x" | "y"> {
 	const { t } = useTranslation("project");
 	const setRenamingSessionPath = useSetAtom(renamingSessionPathAtom);
+	const archivedSessionPaths = useAtomValue(archivedSessionPathsAtom);
+	const setSessionArchived = useSetAtom(setSessionArchivedAtom);
 	const pinnedSessionPaths = useAtomValue(pinnedSessionPathsAtom);
 	const setSessionPinned = useSetAtom(setSessionPinnedAtom);
 	const tags = useAtomValue(conversationTagsAtom);
@@ -37,6 +43,10 @@ export function useSessionContextMenuModel(
 	const requestAutomation = useSetAtom(automationCreateRequestAtom);
 	const defaultCwd = useAtomValue(defaultConversationCwdAtom);
 	const navigate = useNavigate();
+	const sessionsMap = useAtomValue(sessionsMapAtom);
+	const projects = useAtomValue(projectsAtom);
+	const handoff = useSessionHandoff();
+	const archived = archivedSessionPaths.has(session.path);
 	const pinned = pinnedSessionPaths.has(session.path);
 	// 只有能续写的普通会话才能作为自动化的绑定会话；团队会话由团队编排，不接受外部投递。
 	const canCreateAutomation = allowMutations && session.access?.resume !== false;
@@ -58,6 +68,10 @@ export function useSessionContextMenuModel(
 		setSessionPinned({ path: session.path, pinned: !pinned });
 		onClose();
 	}, [onClose, pinned, session.path, setSessionPinned]);
+	const handleToggleArchive = useCallback(() => {
+		setSessionArchived({ path: session.path, archived: !archived });
+		onClose();
+	}, [archived, onClose, session.path, setSessionArchived]);
 
 	const automationItem = useMemo<ContextMenuNode | undefined>(() => {
 		if (!canCreateAutomation || ("kind" in session && session.kind === "agent-team")) return undefined;
@@ -138,12 +152,48 @@ export function useSessionContextMenuModel(
 		];
 	}, [canTag, onClose, openTagEditor, session.path, t, tags]);
 
+	const handoffItem = useMemo<ContextMenuNode | undefined>(() => {
+		if (!allowMutations || ("kind" in session && session.kind === "agent-team")) return undefined;
+		const projectCwd = [...sessionsMap].find(([, sessions]) =>
+			sessions.some((item) => item.path === session.path),
+		)?.[0];
+		const project = projects.find((item) => item.cwd === projectCwd);
+		if (!projectCwd || !project || project.isDefault || isSshProjectUri(projectCwd)) return undefined;
+		const target = { path: session.path, cwd: session.cwd };
+		return session.cwd === projectCwd
+			? {
+					kind: "item",
+					id: "handoff-worktree",
+					label: t("contextMenu.moveToWorktree"),
+					iconClassName: "icon-[mdi--source-branch-plus]",
+					onSelect: () => {
+						onClose();
+						void handoff.toNewWorktree(target, projectCwd);
+					},
+				}
+			: {
+					kind: "item",
+					id: "handoff-project",
+					label: t("contextMenu.moveToProject"),
+					iconClassName: "icon-[solar--folder-with-files-linear]",
+					onSelect: () => {
+						onClose();
+						void handoff.toProject(target, projectCwd);
+					},
+				};
+	}, [allowMutations, handoff, onClose, projects, session, sessionsMap, t]);
+
 	const extraItems = useMemo<readonly ContextMenuNode[] | undefined>(() => {
-		const items = [...(tagItems ?? []), ...(automationItem ? [automationItem] : [])];
+		const items = [
+			...(tagItems ?? []),
+			...(automationItem ? [automationItem] : []),
+			...(handoffItem ? [handoffItem] : []),
+		];
 		return items.length > 0 ? items : undefined;
-	}, [automationItem, tagItems]);
+	}, [automationItem, handoffItem, tagItems]);
 
 	return {
+		archived,
 		canDelete: allowMutations && session.access?.delete !== false,
 		// 远程项目下的会话，工作目录在远端，系统文件管理器无从显示。
 		canOpenInFolder: !isSshProjectUri(session.cwd),
@@ -153,12 +203,14 @@ export function useSessionContextMenuModel(
 			pin: pinned ? t("contextMenu.unpin") : t("contextMenu.pin"),
 			rename: t("contextMenu.rename"),
 			openInFolder: isMac ? t("contextMenu.openInFinder") : t("contextMenu.openInExplorer"),
+			archive: archived ? t("contextMenu.unarchive") : t("contextMenu.archive"),
 			delete: t("contextMenu.delete"),
 		},
 		onClose,
 		onDelete: handleDelete,
 		onOpenInFolder: handleOpenInFolder,
 		onRename: handleRename,
+		onToggleArchive: handleToggleArchive,
 		onTogglePin: handleTogglePin,
 	};
 }

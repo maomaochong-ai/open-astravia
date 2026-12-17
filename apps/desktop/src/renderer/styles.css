@@ -34,6 +34,10 @@
 @source inline("icon-[solar--smartphone-2-linear]");
 @source inline("icon-[solar--video-frame-play-horizontal-linear]");
 @source inline("icon-[solar--widget-2-linear]");
+/* 会话右键菜单「移到 worktree / 移到项目目录」的图标：由 hook 动态拼出类名，显式登记避免漏生成。 */
+@source inline("icon-[mdi--source-branch-plus]");
+@source inline("icon-[solar--folder-with-files-linear]");
+@source inline("icon-[mdi--source-branch]");
 
 @custom-variant dark (&:is([data-mode="dark"] *));
 /* Radix sets data-state="open"|"closed"; @astravia-org/ui uses data-open:/data-closed: utilities. */
@@ -740,16 +744,7 @@ textarea:disabled,
 	background-color: rgb(0 0 0 / 0.18);
 }
 
-/* 下拉菜单在非 mac 上使用实色底，与组件 flat 外观一致。 */
-:root:not([data-platform="mac"])[data-mode="dark"]
-	:is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"])[data-variant="glass"] {
-	--menu-item-sheen: none;
-	background-color: var(--popover);
-	backdrop-filter: none;
-	box-shadow:
-		0 0 0 1px rgb(255 255 255 / 0.1),
-		0 6px 20px rgb(0 0 0 / 0.4);
-}
+/* 下拉菜单保持组件 glass 外观，Windows 与 macOS 统一样式。 */
 
 /* Windows / Linux 上 backdrop-filter 会强制软件重合成，拖慢弹窗与滚动；非 mac 一律去掉模糊。 */
 :root:not([data-platform="mac"]) .overlay-backdrop {

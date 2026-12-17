@@ -270,7 +270,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		// 权限模式挂到模型菜单底栏：低频入口，与「用哪个模型」属于同一次「这次怎么跑」的决策。
 		<ModelMenuFooterContext.Provider value={executionModeModel}>
 			<InputBar model={model}>
-				<InputBarToolbar model={model}>
+				<InputBarToolbar model={model} leading={props.toolbarLeading}>
 					{model.commands?.slashOpen ? null : <ComposerPluginActions />}
 					<InputBarModelAction visible={!model.commands?.slashOpen} />
 				</InputBarToolbar>

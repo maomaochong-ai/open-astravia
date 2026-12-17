@@ -1,0 +1,74 @@
+/* 插件视图宿主页面的样式：只带插件视图需要的那部分，不含桌面外壳。
+   层序与 renderer/styles.css 一致：astravia-plugins 最低，插件自带的重置压不过宿主的工具类。 */
+@layer astravia-plugins, theme, base, components, utilities;
+
+@import "tailwindcss";
+@import "@astravia-org/theme-ui/styles.css";
+@plugin "@iconify/tailwind4";
+
+/* 只扫页面真的会打进来的源码：@astravia-org/ui，加上 theme-ui/plugin-ui 引用到的那几个目录。
+   整包 theme-ui 扫下来 CSS 有 770 KB（侧栏、设置页等的类与内联图标），插件视图用不到。
+   plugin-ui 新引了别的目录时，在这里补上，否则那边的组件在手机上会缺样式。 */
+@source "../../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../../../../packages/theme-ui/src/{plugin-ui,chat,shared,settings,appearance,file-preview,markdown}/**/*.{ts,tsx}";
+@source not "**/*.test.*";
+@source not "../../../../packages/ui/src/**/*.test.*";
+@source not "../../../../packages/theme-ui/src/**/*.test.*";
+
+@custom-variant dark (&:is([data-mode="dark"] *));
+/* Radix 写 data-state="open"|"closed"；@astravia-org/ui 用 data-open: / data-closed: 工具类。 */
+@custom-variant data-open (&:is([data-state="open"]));
+@custom-variant data-closed (&:is([data-state="closed"]));
+
+[data-mode="dark"] {
+	color-scheme: dark;
+}
+
+[data-mode="light"] {
+	color-scheme: light;
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+}
+
+* {
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	/* 用主题底色，不透明：原生卡片的深浅由 render 的 mode 决定，两边必须同色。 */
+	background: var(--background);
+	color: var(--foreground);
+	font-family: var(--font-sans);
+	font-size: 16px;
+	line-height: 1.5;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	-webkit-font-smoothing: antialiased;
+	/* 页面高度由原生按 size 消息撑开，内部不滚动、不橡皮筋；宽内容由插件自己在块内横滚。 */
+	overflow-x: hidden;
+	overscroll-behavior: none;
+	/* 触屏：双击不缩放，点按立即响应。 */
+	touch-action: manipulation;
+}
+
+/* 左右留一点边：原生已经给卡片留了页边距，这里只防焦点环、阴影在 WebView 边缘被裁掉。 */
+#root {
+	padding-inline: 4px;
+}
+
+button,
+[role="button"],
+a,
+label,
+select,
+summary {
+	cursor: pointer;
+}

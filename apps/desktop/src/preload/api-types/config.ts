@@ -3,6 +3,7 @@ import type {
 	DesktopSessionAssistancePatch,
 	DesktopSessionAssistancePreferences,
 } from "../../shared/session-assistance-preferences.js";
+import type { WorktreeCleanupSettings } from "../../shared/worktrees-ipc.js";
 import type { ProjectEntry } from "./shared.js";
 
 export type {
@@ -41,6 +42,8 @@ export interface DesktopConfigData {
 	workspacePath: string;
 	astraviaAppPath?: string;
 	defaultExecutionMode?: "sandbox" | "full-access";
+	/** 自动清理 worktree（设置 → 存储）。缺省不清理。 */
+	worktreeCleanup?: WorktreeCleanupSettings;
 	/** 未配置的辅助任务使用会话的模型与思考强度。 */
 	sessionAssistance?: DesktopSessionAssistancePreferences;
 	/** 输入框是否可引用 MCP（斜杠面板列出服务与工具）。缺省为开。 */

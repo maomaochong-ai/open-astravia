@@ -2,6 +2,7 @@ import type { DefaultConversationFilter } from "@shared/store/atoms";
 import { DefaultSessionListView } from "@astravia-org/theme-ui/project/DefaultSessionListView";
 import { DefaultSessionRowView } from "@astravia-org/theme-ui/project/DefaultSessionRowView";
 import { memo, useCallback } from "react";
+import { useSessionWorktree } from "@domains/conversation/components/WorktreeBadge";
 import {
 	type DefaultSessionListItemView,
 	useDefaultSessionListModel,
@@ -38,6 +39,9 @@ const DefaultSessionRow = memo(function DefaultSessionRow({
 	onToggleGroup: (taskId: string) => void;
 }): JSX.Element {
 	const { session, groupTaskId } = item;
+	const { worktree } = useSessionWorktree(session.kind === "conversation" ? session.cwd : null);
+	const branch = worktree?.branch ?? null;
+	const titleExtra = branch ? `${item.titleExtra ? `${item.titleExtra} · ` : ""}${branch}` : item.titleExtra;
 	const handleContextMenu = useCallback(
 		(event: React.MouseEvent) => onOpenContextMenu(event, session),
 		[onOpenContextMenu, session],
@@ -74,7 +78,7 @@ const DefaultSessionRow = memo(function DefaultSessionRow({
 			scheduled={item.scheduled}
 			tagColors={item.tagColors}
 			trailingAvatarUrls={item.trailingAvatarUrls}
-			titleExtra={item.titleExtra}
+			titleExtra={titleExtra}
 			onOpenContextMenu={handleContextMenu}
 			onRename={handleRename}
 			onRenameDone={onRenameDone}

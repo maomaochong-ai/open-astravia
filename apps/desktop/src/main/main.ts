@@ -73,7 +73,12 @@ import { startPetIdleGuard } from "./pet/pet-idle-guard.js";
 import { initializePetWindow } from "./pet-window.js";
 import { stopAllPluginSpawns } from "./plugins/command-spawner.js";
 import { PluginActionService } from "./plugins/plugin-action-service.js";
-import { discoverSystemPlugins } from "./plugins/plugin-catalog.js";
+import {
+	discoverSystemPlugins,
+	listPlugins,
+	onPluginsChanged,
+	pluginDevLinkService,
+} from "./plugins/plugin-catalog.js";
 import { startConfiguredPluginDevWatches } from "./plugins/plugin-dev-bootstrap.js";
 import { stopAllPluginDevWatches } from "./plugins/plugin-dev-watch.js";
 import { migrateLegacyPluginSettings } from "./plugins/plugin-legacy-settings-migration.js";
@@ -91,6 +96,8 @@ import {
 	startDesktopRemoteDesktopHost,
 	stopDesktopRemoteDesktopHost,
 } from "./remote-control/desktop-remote-desktop-host.js";
+import { RemotePluginCallBridge } from "./remote-control/remote-plugin-call.js";
+import { RemotePluginViewsHost } from "./remote-control/remote-plugin-views.js";
 import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 import { startRendererAfterSessionPreparation } from "./renderer-startup.js";
 import { beginSharedRuntimeShutdown, disposeSharedRuntime, getSharedRuntime } from "./runtime.js";
@@ -124,6 +131,8 @@ import {
 	setMainWindow,
 	showMainWindow,
 } from "./window-manager.js";
+import { initWindowsTaskbarIdentity } from "./windows-taskbar-identity.js";
+import { startDesktopWorktreeAutoCleanup } from "./worktrees/worktree-auto-cleanup-host.js";
 
 configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions.chrome ?? "");
 
@@ -283,6 +292,7 @@ let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
 let teardownBatchTasksIpc: (() => void) | undefined;
 let stopPresetAutoSync: (() => void) | undefined;
+let stopWorktreeAutoCleanup: (() => void) | undefined;
 let localRpcServer: DesktopLocalRpcServerHandle | undefined;
 let appMonitorInitializationPromise: Promise<void> | undefined;
 
@@ -340,6 +350,8 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 			teardownBatchTasksIpc();
 			teardownBatchTasksIpc = undefined;
 		}
+		stopWorktreeAutoCleanup?.();
+		stopWorktreeAutoCleanup = undefined;
 		if (stopPresetAutoSync) {
 			stopPresetAutoSync();
 			stopPresetAutoSync = undefined;
@@ -361,6 +373,14 @@ function registerProtocolClient(): void {
 	if (!app.isDefaultProtocolClient(PROTOCOL)) {
 		app.setAsDefaultProtocolClient(PROTOCOL);
 	}
+}
+
+const windowsTaskbarIdentity = isCliMode ? undefined : initWindowsTaskbarIdentity();
+
+function syncWindowsTaskbarIdentity(): void {
+	windowsTaskbarIdentity?.sync().catch((err) => {
+		mainLog.warn("failed to sync Windows shortcuts", err);
+	});
 }
 
 // 云服务模块句柄：lite 构建（ASTRAVIA_CLOUD_ENABLED=false）恒为 null。
@@ -861,6 +881,18 @@ if (!gotSingleLock) {
 		const schedulerService = initializeDesktopSchedulerService(createDesktopSchedulerDependencies(getSharedRuntime));
 		const actionSystem = createAppActionSystem(actionApprovalBroker);
 		const pluginActionService = new PluginActionService(mainWindow.webContents, actionSystem.catalog);
+		// 手机渲染插件的工具调用视图（ADR-0173）：槽位清单由渲染进程推来，这里只缓存；
+		// 没有手机在线时不订阅任何东西。
+		const remotePluginCalls = new RemotePluginCallBridge({
+			send: (channel, request) => mainWindow.webContents.send(channel, request),
+		});
+		const remotePluginViews = new RemotePluginViewsHost({
+			listPlugins,
+			devReloadToken: (pluginId) => pluginDevLinkService.getReloadToken(pluginId),
+			hostRoot: join(appRoot, app.isPackaged ? "" : "dist", "plugin-view-host"),
+			onPluginsChanged,
+			calls: remotePluginCalls,
+		});
 		// 手机接入：这里只构造，不开端口、不连中继。restore() 读到已配对设备才会
 		// 真正启动，没有手机时桌面端零负担。
 		const remoteAccessManager = getDesktopRemoteAccessManager(
@@ -884,6 +916,7 @@ if (!gotSingleLock) {
 				run: (actionId, input, context) => actionSystem.runtime.run(actionId, input, context),
 			},
 			process.env.ASTRAVIA_REMOTE_RELAY_BASE_URL ? [] : LEGACY_REMOTE_RELAY_BASE_URLS,
+			remotePluginViews,
 		);
 
 		// Register IPC handlers
@@ -891,6 +924,7 @@ if (!gotSingleLock) {
 			actionApprovalBroker,
 			pluginActionService,
 			remoteAccessManager,
+			remotePluginViews: { views: remotePluginViews, calls: remotePluginCalls },
 		});
 		teardownBatchTasksIpc = registerBatchTasksIpc(mainWindow.webContents, batchTaskService, batchTaskReadyPromise);
 		// 知识库手动操作 IPC 只做桥接，先注册以保证 renderer 不会遇到缺失 handler；
@@ -978,6 +1012,7 @@ if (!gotSingleLock) {
 				// 协议注册、系统托盘与图片缓存清理均放到首屏内容绘制后，
 				// 避免在 cold start 关键路径上产生注册表/文件系统 I/O 与原生 UI 创建开销。
 				registerProtocolClient();
+				syncWindowsTaskbarIdentity();
 				createTray();
 				void cleanupOldImageCaches();
 
@@ -991,6 +1026,11 @@ if (!gotSingleLock) {
 				}
 
 				// 语音识别宿主延迟到冷启动安静期再预热；若用户在此之前主动点击语音输入，start() 会按需立即初始化。
+				// 按「设置 → 存储」里的规则自动清理 Astravia 建的 worktree（#165）；首次在启动两分钟后。
+				stopWorktreeAutoCleanup ??= startDesktopWorktreeAutoCleanup();
+
+				// 语音识别宿主（Windows 上加载 sherpa-onnx DLL + Zipformer 权重）延迟到冷启动安静期再预热；
+				// 若用户在此之前主动点击语音输入，start() 会按需立即初始化。
 				const speechPreloadTimer = setTimeout(() => {
 					if (mainWindow.isDestroyed()) return;
 					void ipcTeardown?.preloadSpeechInput();
@@ -1085,6 +1125,8 @@ setQuitCleanup(async () => {
 		teardownBatchTasksIpc();
 		teardownBatchTasksIpc = undefined;
 	}
+	stopWorktreeAutoCleanup?.();
+	stopWorktreeAutoCleanup = undefined;
 	if (stopPresetAutoSync) {
 		stopPresetAutoSync();
 		stopPresetAutoSync = undefined;
