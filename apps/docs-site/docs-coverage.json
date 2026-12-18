@@ -159,6 +159,12 @@
 			"pages": ["/plugins/overview/", "/plugins/getting-started/", "/plugins/manifest-and-permissions/", "/plugins/extension-points/", "/plugins/capabilities/"]
 		},
 		{
+			"id": "payment-channels",
+			"source": "new-bootstrap/plugins/payment and web/src/domains/payment-plugins",
+			"status": "complete",
+			"pages": ["/product/payment-channels/"]
+		},
+		{
 			"id": "internal-operations",
 			"source": "docs/adr and docs/deploy",
 			"status": "internal-only",

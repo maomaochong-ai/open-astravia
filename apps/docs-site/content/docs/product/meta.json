@@ -18,6 +18,7 @@
 		"application-environment",
 		"app-snapshot",
 		"desktop-pet",
+		"payment-channels",
 		"settings"
 	]
 }
