@@ -17,36 +17,53 @@ export interface SessionPreviewStages {
 	readonly onTail: (history: HistoryEntry[]) => void | Promise<void>;
 	/** 完整历史就绪。 */
 	readonly onFull: (history: HistoryEntry[]) => void | Promise<void>;
+	/** 首屏内容已提交（不等绘制屏障与完整历史），调用方可以开始会话恢复。 */
+	readonly onFirstScreen?: () => void;
 	/** 每次提交前调用，返回 false 表示这次打开已被取代、不要再往下走。 */
 	readonly isCurrent?: () => boolean;
 }
 
 export async function presentSessionPreview(stages: SessionPreviewStages): Promise<void> {
-	const tail = await stages.readTail().catch(() => null);
-	const stillCurrent = (): boolean => stages.isCurrent?.() ?? true;
-	if (!stillCurrent()) return;
+	let firstScreenSignaled = false;
+	const signalFirstScreen = (): void => {
+		if (firstScreenSignaled) return;
+		firstScreenSignaled = true;
+		stages.onFirstScreen?.();
+	};
+	try {
+		const tail = await stages.readTail().catch(() => null);
+		const stillCurrent = (): boolean => stages.isCurrent?.() ?? true;
+		if (!stillCurrent()) return;
 
-	// 文件本身就装得进片段（truncated=false）：片段即完整历史。
-	// 小会话占了「切换会话」的绝大多数，再读一遍整文件、再把同一份历史投影一遍纯属浪费；
-	// 直接提交这一份，完整读取根本不发起。
-	if (tail && !tail.truncated && tail.history.length > 0) {
-		await stages.onFull(tail.history);
-		return;
+		// 文件本身就装得进片段（truncated=false）：片段即完整历史。
+		// 小会话占了「切换会话」的绝大多数，再读一遍整文件、再把同一份历史投影一遍纯属浪费；
+		// 直接提交这一份，完整读取根本不发起。
+		if (tail && !tail.truncated && tail.history.length > 0) {
+			await stages.onFull(tail.history);
+			signalFirstScreen();
+			return;
+		}
+
+		// 完整历史的读取在这里就发起，**不等片段提交完**。
+		// 片段提交里通常含一次「等这一帧真的画出来」的屏障；那个屏障在窗口被遮挡或 rAF
+		// 被节流时会一直等到超时（实测量到过 10 s），把它放在完整读取之前，等于让用户
+		// 先看十秒半截内容、再等一两秒解析——正是「黑屏一会儿才出来」的形态。
+		const fullPromise = stages.readFull();
+
+		// 片段本身没有价值（读不到、或就是整份文件）时不做第二次渲染：
+		// 否则会先画一遍、再画一遍同样的内容。
+		if (tail?.truncated && tail.history.length > 0) {
+			const committed = stages.onTail(tail.history);
+			// 大文件尾片段已经可用：先放行会话恢复，完整历史在后台继续读取与映射。
+			signalFirstScreen();
+			await committed;
+		}
+
+		const full = await fullPromise;
+		if (!stillCurrent()) return;
+		await stages.onFull(full.history);
+		signalFirstScreen();
+	} finally {
+		signalFirstScreen();
 	}
-
-	// 完整历史的读取在这里就发起，**不等片段提交完**。
-	// 片段提交里通常含一次「等这一帧真的画出来」的屏障；那个屏障在窗口被遮挡或 rAF
-	// 被节流时会一直等到超时（实测量到过 10 s），把它放在完整读取之前，等于让用户
-	// 先看十秒半截内容、再等一两秒解析——正是「黑屏一会儿才出来」的形态。
-	const fullPromise = stages.readFull();
-
-	// 片段本身没有价值（读不到、或就是整份文件）时不做第二次渲染：
-	// 否则会先画一遍、再画一遍同样的内容。
-	if (tail?.truncated && tail.history.length > 0) {
-		await stages.onTail(tail.history);
-	}
-
-	const full = await fullPromise;
-	if (!stillCurrent()) return;
-	await stages.onFull(full.history);
 }

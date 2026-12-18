@@ -293,6 +293,10 @@ export function useSessionOpener(): SessionOpenerController {
 			// rows from the items it starts with, and history inserted above shown rows later
 			// cannot be placed without visible corrections while scrolling up.
 			let previewPresentation: Promise<void> | undefined;
+			let resolvePreviewFirstScreen: (() => void) | undefined;
+			const previewFirstScreen = new Promise<void>((resolve) => {
+				resolvePreviewFirstScreen = resolve;
+			});
 			if (stageExistingSessionOpen) {
 				markSessionSwitch("session-preview-history-start");
 				/*
@@ -346,6 +350,7 @@ export function useSessionOpener(): SessionOpenerController {
 							);
 						}
 					},
+					onFirstScreen: () => resolvePreviewFirstScreen?.(),
 				}).catch((error: unknown) => {
 					// 预览是尽力而为：失败时不阻塞打开，下面的 Runtime 水合会给出真正的错误与内容。
 					// 但不能静默吞掉：一旦两段式失效，切换会回退到完整创建路径（实测 1s → 8s），
@@ -355,7 +360,8 @@ export function useSessionOpener(): SessionOpenerController {
 				});
 			}
 			if (previewPresentation) {
-				await previewPresentation;
+				// 只等首屏片段提交，完整历史的读取与映射继续在后台收尾；会话恢复不再被它拖住。
+				await previewFirstScreen;
 				if (myOpenToken !== getOpenSessionToken()) {
 					finishCancelledOpen();
 					return;

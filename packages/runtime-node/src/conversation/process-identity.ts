@@ -21,10 +21,13 @@ export async function inspectLocalProcessAsync(pid: number): Promise<LocalProces
 	if (!Number.isInteger(pid) || pid <= 0) return { alive: false };
 	if (pid === process.pid) return { alive: true, startedAtMs: currentProcessStartedAtMs() };
 	if (process.platform === "win32") {
+		// 先用 process.kill(pid, 0) 判活：已退出的进程（常见于上次异常退出遗留的会话锁）
+		// 立刻返回，不再为每一次 reclaim 起一个 powershell 等 400–500 ms。
+		if (!isLocalProcessAlive(pid)) return { alive: false };
 		const inspection = await inspectWindowsProcessAsync(pid);
 		if (inspection.kind === "alive") return { alive: true, startedAtMs: inspection.startedAtMs };
 		if (inspection.kind === "dead") return { alive: false };
-		return { alive: isLocalProcessAlive(pid) };
+		return { alive: true };
 	}
 	if (!isPidSignallable(pid)) return { alive: false };
 	try {
