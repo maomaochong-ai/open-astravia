@@ -223,7 +223,8 @@ describe("UpdateRestartDialogView", () => {
 		);
 
 		expect(html).toContain("网络连接被重置");
-		expect(html).toContain("border-destructive");
+		expect(html).toContain("bg-destructive/10");
+		expect(html).not.toContain("border-l-2");
 	});
 	it("就绪态的主按钮带呼吸圈，蒙版走主题 Token 而不是写死的黑", () => {
 		const html = renderToStaticMarkup(

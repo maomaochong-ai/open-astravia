@@ -43,6 +43,11 @@ MinVersion=10.0
 VersionInfoVersion={#VersionInfoVersion}
 Uninstallable=not IsBackgroundUpdate
 CreateUninstallRegKey=not IsBackgroundUpdate
+#ifdef SignToolName
+; 编译期用 SignTool 签名 Setup、临时自拷贝与卸载器；编译后再签外层无法覆盖这些副本。
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 
 #if Arch == "x64"
 ArchitecturesAllowed=x64compatible

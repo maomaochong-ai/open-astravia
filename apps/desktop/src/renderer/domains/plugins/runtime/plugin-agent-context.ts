@@ -150,6 +150,7 @@ export function createPluginAgentApi({
 				context: registration.context,
 				// 宿主自动检测：带自渲染槽的工具会被注入可选的 md_intro 参数。
 				rendersCard: hasToolCallSlot(toolName) || undefined,
+				presentsUi: registration.presentsUi === true || undefined,
 			};
 			registeredAgentTools.set(toolName, payload);
 			if (label) setAgentToolLabel(plugin.id, toolName, label);

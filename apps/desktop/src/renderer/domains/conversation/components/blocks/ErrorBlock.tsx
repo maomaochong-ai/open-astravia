@@ -9,6 +9,7 @@ import { useExpansion } from "../message-list/expansionStore";
 /** 每类错误的图标。中性表意，不用红色警报。 */
 const ICON_BY_KIND: Record<ChatErrorKind, string> = {
 	rate_limit: "icon-[mdi--timer-sand]",
+	entitlement: "icon-[mdi--shield-lock-outline]",
 	quota: "icon-[mdi--battery-alert-variant-outline]",
 	network: "icon-[mdi--wifi-off]",
 	auth: "icon-[mdi--key-outline]",
@@ -25,6 +26,7 @@ const ICON_BY_KIND: Record<ChatErrorKind, string> = {
  * resumeAction。
  */
 const ACTION_BY_KIND = {
+	entitlement: { tab: "account", labelKey: "messageList.errorBlock.kinds.entitlement.action" },
 	quota: { tab: "account", labelKey: "messageList.errorBlock.kinds.quota.action" },
 	auth: { tab: "models", labelKey: "messageList.errorBlock.kinds.auth.action" },
 } as const satisfies Partial<Record<ChatErrorKind, { tab: string; labelKey: string }>>;
@@ -44,7 +46,7 @@ export function ErrorBlockView({ block, exportMode = false }: ErrorBlockProps): 
 	const retryTurn = useOptionalConversationCapability("retryFailedTurn");
 	const streaming = useOptionalConversationStreaming();
 	const settingsAction =
-		kind === "quota" || kind === "auth"
+		kind === "entitlement" || kind === "quota" || kind === "auth"
 			? {
 					label: t(ACTION_BY_KIND[kind].labelKey),
 					onClick: () => void navigate({ to: "/settings/$tab", params: { tab: ACTION_BY_KIND[kind].tab } }),

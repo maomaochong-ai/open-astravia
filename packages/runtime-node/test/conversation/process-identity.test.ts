@@ -95,12 +95,21 @@ describe("inspectLocalProcessAsync on Windows", () => {
 		vi.resetModules();
 	});
 
-	it("uses a single async powershell execFile call instead of execFileSync", async () => {
+	it("reports a dead pid without spawning powershell", async () => {
+		Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+
+		const { inspectLocalProcessAsync } = await import("../../src/conversation/process-identity.js");
+		expect(await inspectLocalProcessAsync(2_147_483_632)).toEqual({ alive: false });
+		expect(syncCalls).toEqual([]);
+		expect(asyncCalls).toEqual([]);
+	});
+
+	it("uses a single async powershell execFile call for a live process instead of execFileSync", async () => {
 		Object.defineProperty(process, "platform", { value: "win32", configurable: true });
 		asyncOutputs.push("1765800000000\r\n");
 
 		const { inspectLocalProcessAsync } = await import("../../src/conversation/process-identity.js");
-		const result = await inspectLocalProcessAsync(4321);
+		const result = await inspectLocalProcessAsync(process.ppid);
 
 		expect(result).toEqual({ alive: true, startedAtMs: 1765800000000 });
 		expect(syncCalls).toEqual([]);
@@ -116,7 +125,7 @@ describe("inspectLocalProcessAsync on Windows", () => {
 		asyncOutputs.push("DEAD\r\n");
 
 		const { inspectLocalProcessAsync } = await import("../../src/conversation/process-identity.js");
-		expect(await inspectLocalProcessAsync(4321)).toEqual({ alive: false });
+		expect(await inspectLocalProcessAsync(process.ppid)).toEqual({ alive: false });
 		expect(syncCalls).toEqual([]);
 		expect(asyncCalls).toHaveLength(1);
 	});

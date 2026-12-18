@@ -64,7 +64,7 @@ export function SettingsPage(): JSX.Element {
 	) : (
 		<Suspense fallback={null}>
 			{/* key=tab：切换侧栏时重挂载，避免不同 tab 复用同一组件实例的残留状态 */}
-			<div key={activeTab} className="w-full min-h-0">
+			<div key={activeTab} className="settings-tab-enter w-full min-h-0">
 				<Content />
 			</div>
 		</Suspense>

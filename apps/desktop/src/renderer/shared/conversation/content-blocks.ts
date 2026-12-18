@@ -5,6 +5,8 @@ import type { CodemodeUiDetails } from "./codemode-details";
 export type ChatErrorKind =
 	| "rate_limit"
 	| "quota"
+	// 企业管理后台的模型权限 / 组织状态限制：需要管理员在控制台处理，不是用户密钥失效。
+	| "entitlement"
 	| "network"
 	| "auth"
 	| "server"

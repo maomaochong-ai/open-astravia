@@ -35,6 +35,11 @@ export interface PluginAgentToolRegistration<TInput = unknown> {
 	 */
 	agent_mode?: readonly string[];
 	context?: { conversation?: "summary" | "messages" };
+	/**
+	 * 该工具会向用户展示界面（如结果里的 `cards`）；脚本里看不到这些界面，
+	 * 所以声明后宿主不会把它放进 codemode 脚本的可调用集合。
+	 */
+	presentsUi?: boolean;
 	handler: PluginAgentToolHandler<TInput>;
 }
 

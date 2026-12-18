@@ -22,6 +22,12 @@ const SAMPLES: ReadonlyArray<{ text: string; kind: ChatErrorKind }> = [
 	{ text: "429 Token Plan 5h 窗口额度已用尽，将于 2026-08-06 18:00 重置", kind: "quota" },
 	{ text: "余额不足，请充值后重试", kind: "quota" },
 	{ text: '{"error":{"type":"insufficient_quota","message":"You exceeded your current quota"}}', kind: "quota" },
+	// entitlement：企业后台的模型权限 / 订阅状态限制，不是用户密钥失效
+	{
+		text: '403 {"code":40201,"message":"该账号尚未开通模型调用权限，请联系企业管理员在控制台开通"}',
+		kind: "entitlement",
+	},
+	{ text: '402 {"code":40202,"message":"订阅已停用"}', kind: "entitlement" },
 	// auth
 	{ text: "401 Unauthorized", kind: "auth" },
 	{ text: '{"error":{"type":"authentication_error","message":"invalid x-api-key"}}', kind: "auth" },

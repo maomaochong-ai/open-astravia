@@ -130,8 +130,6 @@ export function UpdateRestartDialogView({
 		if (!visible) setScrolled(false);
 	}, [visible]);
 	const showEmpty = !loading && !releaseNote && !!emptyText;
-	const progress =
-		status?.kind === "progress" ? Math.max(0, Math.min(100, Math.round(status.progress * 100))) : null;
 
 	return (
 		<AnimatePresence>
@@ -174,13 +172,7 @@ export function UpdateRestartDialogView({
 									className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
 									onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
 								>
-									<DialogHeader
-										badge={badge}
-										bannerSrc={bannerSrc}
-										bannerVersion={bannerVersion}
-										isError={status?.kind === "error"}
-										progress={progress}
-									/>
+									<DialogHeader badge={badge} bannerSrc={bannerSrc} bannerVersion={bannerVersion} />
 									<div className={cn("px-7", bannerSrc ? "pt-5" : "pt-6", primary ? "pb-32" : "pb-12")}>
 										<h3 className="text-[19px] leading-snug font-semibold tracking-tight text-foreground">
 											{title}
@@ -282,22 +274,15 @@ export function UpdateRestartDialogView({
 	);
 }
 
-/**
- * 头部：插画原样保留，只压一层蒙版，把徽章、版本号大字托到画面上。
- * 顶部那道 3px 细线是下载进度（出错时整条转红）——它跟着插画滚走，不抢正文。
- */
+/** 头部：插画原样保留，只压一层蒙版，把徽章、版本号大字托到画面上。 */
 function DialogHeader({
 	badge,
 	bannerSrc,
 	bannerVersion,
-	isError = false,
-	progress,
 }: {
 	readonly badge?: UpdateRestartDialogBadge;
 	readonly bannerSrc?: string;
 	readonly bannerVersion?: string;
-	readonly isError?: boolean;
-	readonly progress: number | null;
 }): JSX.Element | null {
 	if (!bannerSrc) {
 		// 没有插画的主题只留一条徽章带：头部不该空出一块 176px 的方框。
@@ -316,11 +301,6 @@ function DialogHeader({
 				aria-hidden
 				className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/80 via-background/15 to-background/45"
 			/>
-			{isError ? (
-				<span aria-hidden className="absolute top-0 left-0 h-[3px] w-full bg-destructive" />
-			) : progress !== null ? (
-				<span aria-hidden className="absolute top-0 left-0 h-[3px] bg-primary" style={{ width: `${progress}%` }} />
-			) : null}
 			<div className="absolute top-5 left-7">
 				{badge && <Badge badge={badge} />}
 			</div>
@@ -412,7 +392,7 @@ function StatusLine({ status }: { readonly status: UpdateRestartDialogStatus }):
 		);
 	}
 	return (
-		<div className="mt-4 rounded-r-lg border-l-2 border-destructive bg-destructive/10 py-2.5 pr-3 pl-3">
+		<div className="mt-4 rounded-lg bg-destructive/10 px-3 py-2.5">
 			<p className="text-[12.5px] leading-relaxed break-words text-destructive">{status.text}</p>
 		</div>
 	);

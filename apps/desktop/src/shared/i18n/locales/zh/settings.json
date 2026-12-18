@@ -2414,6 +2414,7 @@
 	"creditsPerMTok": "积分/百万tok",
 	"unlimitedQuota": "无限制 · 畅享不限额度",
 	"upgradePlan": "升级套餐",
+	"upgradeOpenFailed": "无法打开升级页面，请稍后重试。",
 	"expiryDate": "到期日 {{date}}",
 	"viewModelsCount": "查看 {{count}} 个模型",
 	"noModelsRefresh": "暂无模型，点击上方刷新",
@@ -3157,3 +3158,4 @@
 	"aboutContributors": "Astravia 的贡献者",
 	"aboutContributorsAction": "查看"
 }
+

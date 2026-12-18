@@ -57,8 +57,8 @@ function renderSelect(props: Partial<React.ComponentProps<typeof ModelSelect>> =
 	return { ...view, store };
 }
 
-async function openPanel(): Promise<HTMLElement> {
-	await userEvent.click(screen.getByRole("button", { name: "pick-model" }));
+async function openPanel(name = "pick-model"): Promise<HTMLElement> {
+	await userEvent.click(screen.getByRole("button", { name }));
 	return waitFor(() => {
 		const dialog = document.querySelector<HTMLElement>('[data-slot="popover-content"]');
 		if (!dialog) throw new Error("popover not opened");
@@ -77,6 +77,31 @@ describe("ModelSelect 与输入栏同源", () => {
 		// 推理档位是并排的第三栏（旧实现是悬停子菜单），档位标签直接出现在面板里。
 		expect(within(panel).getByRole("group", { name: "modelSelect.reasoningHeader" })).toBeTruthy();
 		expect(within(panel).getByRole("button", { name: "low" })).toBeTruthy();
+		vi.unstubAllGlobals();
+	});
+
+	it("企业后台下发的服务商以名称而非行标识显示", async () => {
+		vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+		const store = createStore();
+		store.set(localModelsConfigAtom, { providers: {} } as never);
+		store.set(remoteProvidersAtom, {
+			"4977a043-7039-40c4-829d-163a7e86a165": {
+				name: "DeepSeek",
+				baseUrl: "http://127.0.0.1:8790/api/v1",
+				api: "openai-completions",
+				models: [{ id: "deepseek-flash", name: "deepseek-flash" }],
+			},
+		} as never);
+		const view = render(
+			<Provider store={store}>
+				<ModelSelect value={null} onChange={() => undefined} ariaLabel="pick-remote" />
+			</Provider>,
+		);
+		void view;
+
+		const panel = await openPanel("pick-remote");
+		expect(within(panel).getByText("DeepSeek")).toBeTruthy();
+		expect(within(panel).queryByText("4977a043-7039-40c4-829d-163a7e86a165")).toBeNull();
 		vi.unstubAllGlobals();
 	});
 

@@ -2415,6 +2415,7 @@
 	"creditsPerMTok": "Credits/MTok",
 	"unlimitedQuota": "Unlimited · Enjoy unlimited quota",
 	"upgradePlan": "Upgrade",
+	"upgradeOpenFailed": "Could not open the upgrade page. Please try again.",
 	"expiryDate": "Expires {{date}}",
 	"viewModelsCount": "View {{count}} models",
 	"noModelsRefresh": "No models. Click refresh above.",
@@ -3164,3 +3165,4 @@
 	"aboutContributors": "Astravia contributors",
 	"aboutContributorsAction": "View"
 }
+

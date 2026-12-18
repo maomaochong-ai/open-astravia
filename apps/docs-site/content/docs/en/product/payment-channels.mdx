@@ -1,0 +1,88 @@
+---
+title: Payment channels and plan upgrades
+description: Configure the built-in payment channels in the enterprise admin console so desktop users can pick a plan and pay through a real channel on the SaaS upgrade page.
+---
+
+The enterprise admin console ships with EPay, Alipay page pay, WeChat Pay Native, XunHuPay, ZhiFuFM and local mock payment. Channels work out of the box: you do **not** install plugins or paste source code. An administrator with payment permissions opens **Users & operations → Payment channels**, clicks **Configure**, fills in the merchant details and enables the channel.
+
+## Before you start
+
+- Confirm the built-in channel exists under `plugins/payment/` on the server (shipped with the repository).
+- Serve the backend over a public HTTPS domain. Behind a reverse proxy, the deployment operator must set `ASTRAVIA_TRUST_PROXY=true`; otherwise the server cannot derive the correct return and notification URLs from proxy headers.
+- Prepare merchant credentials and the server public base URL (`publicBaseUrl`): EPay gateway, merchant ID and key (or V2 private key and platform public key); Alipay app ID, seller ID, application private key and Alipay public key; WeChat Pay app ID, merchant ID, certificate serial number, merchant private key, APIv3 key and WeChat Pay public key; XunHuPay APPID and APPSECRET; ZhiFuFM merchant number and access key.
+- In **Users & operations → Plans**, make sure at least two plans are available for sale. When fewer than two are on sale the page shows a hint with **Add recommended plans**, which creates monthly and yearly Lite, Pro, Pro+ and Ultra plans (existing IDs are skipped); the upgrade page then switches billing periods with the Monthly / Yearly tabs at the top right of the plans section.
+
+## Configure a payment channel
+
+1. Open **Users & operations → Payment channels**. The table lists channel, payment mode, status, configuration items, unpaid order close (30 minutes for all channels), version / updated time and actions.
+2. Check status and configuration items:
+   - **Status**: Enabled, Disabled or Load failed.
+   - **Configuration items**: field count plus Configured or N required fields missing.
+3. Click **Configure** on the channel row and fill in the required fields marked with `*` in the right-side drawer; fields include dropdowns (API version, checkout mode), multi-select payment methods and multi-line PEM textareas.
+4. Select **Enable this payment channel** so the upgrade page can offer it.
+5. Click **Save configuration**. The list refreshes, the status becomes Enabled and the updated time is shown.
+
+<Callout title="Secrets are never echoed in plain text" type="info">
+Secret fields are stored on the server only and are masked in list and API responses. Leaving a configured secret blank keeps the previous value; typing a new value replaces it. Secrets are never written to logs, client pages or checkout QR codes.
+</Callout>
+
+### Built-in channel fields
+
+| Channel | Payment mode | Required fields | Optional / conditional fields |
+| --- | --- | --- | --- |
+| EPay `epay` | Redirect / QR | `publicBaseUrl`, `pid`, `gateway`; V1 needs `key`, V2 needs `privateKey` and `platformPublicKey` | `submitMode` (api/submit), `settlementCurrency` (CNY/USD), `payTypes` multi-select, `version` (0/1), `checkoutMode` (redirect/qr_code) |
+| Alipay page pay `alipay` | Website redirect | `publicBaseUrl`, `appId`, `sellerId`, `merchantPrivateKey`, `alipayPublicKey`, `gateway` | `gateway` defaults to production; sandbox supported |
+| WeChat Pay Native `wechat` | QR scan | `publicBaseUrl`, `appId`, `mchId`, `merchantSerialNo`, `merchantPrivateKey`, `apiV3Key` (32 bytes), `wechatPayPublicKeyId`, `wechatPayPublicKey` | `apiBase` (default `https://api.mch.weixin.qq.com`) |
+| XunHuPay `xunhupay` | QR / redirect | `publicBaseUrl`, `appId`, `appSecret`, `gateway` | `checkoutMode` (qr_code/redirect) |
+| ZhiFuFM `zhifufm` | Redirect / QR | `publicBaseUrl`, `merchantNum`, `secretKey`, `gateway` | `payType` (default alipay), `checkoutMode` (redirect/qr_code) |
+| Local mock `mock` | Local mock | none | `simulateFailure`, `channelNote` |
+
+Notes:
+
+- Real channels currently require orders in `CNY`.
+- PEM fields accept standard PEM or raw Base64; if line breaks are lost while pasting, `\n` is accepted. The WeChat Pay public key is stored as a secret field as well.
+- For EPay, enter the site root as the gateway without `mapi.php` or `submit.php`; `submitMode=submit` only works with V1 MD5 and `checkoutMode=redirect`.
+- Alipay notifications verify `appId` and `sellerId`; WeChat notifications verify `appId`, `mchId`, trade type `NATIVE` and amount.
+- The WeChat Pay public key ID must match the serial header on signed callbacks; the APIv3 key must be exactly 32 bytes.
+- Local mock payment is for development walkthroughs only and never charges money. Do not enable it in production.
+
+### Notification and return URLs
+
+The server derives these URLs from the channel `publicBaseUrl`; you do not enter them separately:
+
+- Async notification: `POST /api/v1/payments/plugins/<channel key>/notify`
+- Return after payment: `GET /upgrade?paid=1&orderId=<order ID>`
+- Desktop handoff to upgrade page: `GET /upgrade?handoff=<one-time code>`
+
+If the merchant portal requires a callback domain allowlist or whitelist, add the domain of the notification URL above. Channel notifications are verified by the server plugin; the host checks order ownership, channel and amount before fulfilling the order and switching the organization plan. Duplicate notifications are idempotent.
+
+## From the desktop client to the SaaS upgrade page
+
+1. In **Settings → Account**, the desktop user clicks **Upgrade plan**.
+2. The desktop client requests a one-time sign-in handoff code from the admin backend and opens the SaaS upgrade page `/upgrade` in the system browser.
+3. The upgrade page loads real plans for sale, enabled payment channels and the current subscription. After choosing a plan and a channel it automatically creates a pending order and shows a QR code on the left:
+   - WeChat Pay Native uses the channel `code_url`;
+   - EPay / XunHuPay / ZhiFuFM QR modes use the payment link returned by the channel; redirect channels encode the checkout URL, and **Proceed to payment** opens it in the browser;
+   - the local mock channel shows a walkthrough QR code and a mock-pay button.
+4. The user must select **I agree to the Terms of Service and Privacy Policy** before paying. Switching plan or channel automatically cancels the previous pending order.
+5. After payment the page refreshes the current plan and recent orders; the async notification fulfills the plan upgrade on the host.
+
+## Troubleshooting
+
+| Symptom | Likely cause | What to do |
+| --- | --- | --- |
+| Upgrade page shows no payment channel | Channel disabled or failed to load | Check status and error in the channel list, complete configuration and enable it |
+| Save reports missing required fields | Required fields marked `*` are empty | Fill them in; a configured secret showing “leave blank to keep” can stay blank |
+| Channel still unavailable after saving | Plugin failed to load | Check the channel plugin file on the server and refresh the page for the error |
+| QR code fails to display | Order is no longer pending or the session expired | Choose the plan again or reopen the upgrade page |
+| Plan not activated after payment | Notification not received, signature/amount check failed or order expired | Verify the callback URL is public HTTPS, allowlisted by the channel, and credentials and amount match |
+| Return or QR URL points to an internal host behind a proxy | Proxy headers not trusted | Set `ASTRAVIA_TRUST_PROXY=true` and pass `X-Forwarded-Proto` / `X-Forwarded-Host` |
+| Only one plan appears | Only one plan is on sale | Create or clone plans and mark them for sale, or click **Add recommended plans** |
+
+## Custom channels
+
+Deployment operators add a custom channel by placing a plugin file under `plugins/payment/<key>/` on the server and restarting or refreshing discovery. The admin console no longer offers a source-paste form, so ordinary operators cannot accidentally execute arbitrary code. Previously uploaded custom channels remain visible in the list and can be deleted.
+
+<Callout title="Payment plugins run on the server" type="info">
+A payment plugin only builds checkout parameters and verifies notifications. It does not write orders or decide plans. Order amounts, expiry, fulfillment, audit and permissions stay under the control of the enterprise admin backend.
+</Callout>

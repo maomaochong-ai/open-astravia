@@ -128,7 +128,7 @@ export class CodingAgentPluginToolRuntime {
 			label: contribution.label ?? contribution.name,
 			description: contribution.description,
 			modelOrder: CODING_AGENT_MODEL_TOOL_ORDER.plugin,
-			...(contribution.rendersCard ? { presentsUi: true } : {}),
+			...(contribution.rendersCard || contribution.presentsUi ? { presentsUi: true } : {}),
 			inputSchema: contribution.parameters,
 			execute: (request) => this.executeContribution(contribution, context, request),
 		};

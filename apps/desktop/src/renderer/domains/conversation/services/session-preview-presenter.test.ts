@@ -95,6 +95,34 @@ describe("会话首屏的两段式编排", () => {
 		expect(onFull).toHaveBeenCalledWith([entry("a")]);
 	});
 
+	it("首屏提交后立即通知 onFirstScreen，不等完整历史读取完成", async () => {
+		const order: string[] = [];
+		let resolveFull: ((value: { history: HistoryEntry[] }) => void) | undefined;
+		const full = new Promise<{ history: HistoryEntry[] }>((resolve) => {
+			resolveFull = resolve;
+		});
+		const run = presentSessionPreview({
+			readTail: async () => ({ history: [entry("tail")], truncated: true }),
+			readFull: () => full,
+			onTail: () => {
+				order.push("tail");
+			},
+			onFull: () => {
+				order.push("full");
+			},
+			onFirstScreen: () => {
+				order.push("first-screen");
+			},
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(order).toEqual(["tail", "first-screen"]);
+		resolveFull?.({ history: [entry("tail"), entry("full")] });
+		await run;
+		expect(order).toEqual(["tail", "first-screen", "full"]);
+	});
+
 	it("打开已被取代时，片段和完整历史都不提交", async () => {
 		const onTail = vi.fn();
 		const onFull = vi.fn();

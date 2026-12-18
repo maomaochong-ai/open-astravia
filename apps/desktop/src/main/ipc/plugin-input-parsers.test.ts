@@ -28,6 +28,11 @@ describe("plugin agent tool configuration parser", () => {
 		expect(parsed).toMatchObject({ name: "demo_tool", scope_use: ["cli"], requires: ["knowledge"] });
 		expect(parsed).not.toHaveProperty("side_effect");
 	});
+
+	it("forwards presentsUi only when the tool declares it", () => {
+		expect(asAgentToolRegistration({ ...registration(), presentsUi: true }).presentsUi).toBe(true);
+		expect(asAgentToolRegistration({ ...registration(), presentsUi: "yes" }).presentsUi).toBeUndefined();
+	});
 });
 
 describe("plugin agent hook parser", () => {

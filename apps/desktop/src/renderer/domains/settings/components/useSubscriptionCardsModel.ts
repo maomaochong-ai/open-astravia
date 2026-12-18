@@ -1,14 +1,13 @@
+import { createWebHandoff } from "@shared/lib/api";
 import type { ResetCountdown } from "@shared/lib/subscription-format";
 import { formatExpiry, getResetCountdown, WINDOW_LABEL_KEYS } from "@shared/lib/subscription-format";
 import { remoteProvidersAtom, subscriptionStatusAtom } from "@shared/store/atoms";
 import { modelCatalog } from "@shared/store/model-catalog";
+import { showToast } from "@shared/store/toast-atoms";
 import { useAtom, useAtomValue } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { recordSettingsUsage } from "./recordSettingsUsage";
-
-/** 官网定价页（升级套餐外链目标） */
-const PRICING_URL = "https://astravia.dev/pricing";
 
 export type ModelCost = { cacheRead: number; cacheWrite: number; input: number; output: number };
 export type RemoteModel = {
@@ -36,7 +35,7 @@ export interface SubscriptionWindowViewModel {
 export interface SubscriptionCardsModel {
 	actions: {
 		refresh: () => Promise<void>;
-		/** 打开官网定价页（desktop 不做站内支付，仅外链引流） */
+		/** 用一次性交接码打开 SaaS 套餐升级页（选择真实套餐与支付渠道） */
 		upgrade?: () => void;
 	};
 	expiry: string | null;
@@ -138,11 +137,22 @@ export function useSubscriptionCardsModel(): SubscriptionCardsModel {
 		[subscriptionStatus.windows, now, t],
 	);
 
+	const upgradeInFlight = useRef(false);
 	const handleUpgrade = useCallback(() => {
-		// desktop 不内嵌收银台（3DS/银行跳转在 BrowserWindow 里不可靠），外链官网定价页
-		void window.astravia.shell.openExternal(PRICING_URL);
-		recordSettingsUsage({ tab: "subscription", action: "selected", target: "upgrade-pricing-link" });
-	}, []);
+		if (upgradeInFlight.current) return;
+		upgradeInFlight.current = true;
+		// desktop 不内嵌收银台：向当前企业后台申请一次性交接码，再用系统浏览器打开 SaaS 升级页。
+		recordSettingsUsage({ tab: "subscription", action: "selected", target: "upgrade-saas-page" });
+		void createWebHandoff()
+			.then((handoff) => window.astravia.shell.openExternal(handoff.url))
+			.catch((error: unknown) => {
+				console.error("[SubscriptionCards] upgrade handoff failed", error);
+				showToast({ variant: "error", message: t("upgradeOpenFailed") });
+			})
+			.finally(() => {
+				upgradeInFlight.current = false;
+			});
+	}, [t]);
 
 	return {
 		actions: {

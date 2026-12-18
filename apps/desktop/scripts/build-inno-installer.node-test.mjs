@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
 	assertAppUpdateConfig,
+	buildInnoSignToolCommand,
 	innoCompilerArguments,
 	unpackedDirectory,
 	writeInnoVerificationManifest,
@@ -71,6 +72,23 @@ test("passes Inno Setup a four part numeric VersionInfoVersion", () => {
 	assert.ok(args.includes("/DAppVersion=0.5.64-3"));
 	assert.ok(args.includes("/DVersionInfoVersion=0.5.64.3"));
 	assert.ok(args.includes("/DArch=x64"));
+	assert.equal(args.at(-1), "C:\\build\\installer.iss");
+});
+
+test("passes a signing tool to Inno so temporary setup copies are signed too", () => {
+	const command = buildInnoSignToolCommand("C:\\Program Files\\nodejs\\node.exe", "C:\\app\\inno-sign-file.mjs");
+	assert.equal(command, "$qC:\\Program Files\\nodejs\\node.exe$q $qC:\\app\\inno-sign-file.mjs$q $f");
+	const args = innoCompilerArguments({
+		version: "0.6.53",
+		versionInfoVersion: "0.6.53.0",
+		shortSourceDir: "C:\\vi\\src",
+		releaseDir: "C:\\release",
+		arch: "x64",
+		installerScript: "C:\\build\\installer.iss",
+		signTool: { name: "astravia", command: "$qnode$q $qsign.mjs$q $f" },
+	});
+	assert.ok(args.includes("/DSignToolName=astravia"));
+	assert.ok(args.includes("--signtool=astravia=$qnode$q $qsign.mjs$q $f"));
 	assert.equal(args.at(-1), "C:\\build\\installer.iss");
 });
 

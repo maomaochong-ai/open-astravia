@@ -195,6 +195,17 @@ export async function redeemCode(code: string): Promise<RedeemCodeResult> {
 	return request<RedeemCodeResult>("/redeem", { method: "POST", body: { code } });
 }
 
+// ─── SaaS 套餐升级页登录交接 ───
+
+export interface WebHandoff {
+	readonly url: string;
+	readonly expires_in: number;
+}
+
+export async function createWebHandoff(): Promise<WebHandoff> {
+	return request<WebHandoff>("/auth/web-handoff", { method: "POST", body: {} });
+}
+
 // ─── Usage series (token activity) ───
 
 export interface UsageSeriesPoint {

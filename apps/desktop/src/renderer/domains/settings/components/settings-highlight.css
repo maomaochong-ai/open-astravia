@@ -24,3 +24,25 @@
 		opacity: 0.8;
 	}
 }
+
+/* 设置页切换时内容轻微淡入，避免懒加载挂载瞬间的硬切；偏好减少动态时直接出现。 */
+@keyframes settings-tab-enter {
+	from {
+		opacity: 0;
+		transform: translateY(2px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.settings-tab-enter {
+	animation: settings-tab-enter 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.settings-tab-enter {
+		animation: none;
+	}
+}

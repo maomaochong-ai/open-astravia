@@ -63,6 +63,8 @@ export interface AgentPluginToolContribution {
 	 * 这段 markdown 会渲染在卡片正上方，作为产物的一句话说明。插件无需感知。
 	 */
 	rendersCard?: boolean;
+	/** 该工具会向用户展示界面（如结果里的 `cards` 由宿主卡片渲染）。脚本里看不到这些界面，所以不放进 codemode 可调用集合。 */
+	presentsUi?: boolean;
 }
 
 export interface AgentPluginStateContribution {

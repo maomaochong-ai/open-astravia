@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@astravia-org/ui/tooltip";
 import { cn } from "@astravia-org/ui/utils";
 import { type CSSProperties, type JSX, useRef, useState } from "react";
 
@@ -34,21 +35,30 @@ export function SessionTitleMarquee({
 	};
 
 	return (
-		<span
-			className={cn("min-w-0 flex-1 overflow-hidden", className)}
-			data-session-title="true"
-			data-session-title-scrolling={marqueeStyle ? "true" : undefined}
-			onMouseEnter={startMarquee}
-			onMouseLeave={() => setMarqueeStyle(undefined)}
-			title={title}
-		>
-			<span
-				ref={labelRef}
-				className={cn("block whitespace-nowrap", marqueeStyle ? "session-title-marquee-track w-max" : "truncate")}
-				style={marqueeStyle}
-			>
-				{label}
-			</span>
-		</span>
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<span
+					className={cn("min-w-0 flex-1 overflow-hidden", className)}
+					data-session-title="true"
+					data-session-title-scrolling={marqueeStyle ? "true" : undefined}
+					onMouseEnter={startMarquee}
+					onMouseLeave={() => setMarqueeStyle(undefined)}
+				>
+					<span
+						ref={labelRef}
+						className={cn(
+							"block whitespace-nowrap",
+							marqueeStyle ? "session-title-marquee-track w-max" : "truncate",
+						)}
+						style={marqueeStyle}
+					>
+						{label}
+					</span>
+				</span>
+			</TooltipTrigger>
+			<TooltipContent side="top" align="start" sideOffset={6} className="max-w-72">
+				{title}
+			</TooltipContent>
+		</Tooltip>
 	);
 }
