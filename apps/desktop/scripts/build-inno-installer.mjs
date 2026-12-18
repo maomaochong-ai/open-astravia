@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:f
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import { desktopVersionInfoVersion, isDesktopReleaseVersion } from "./release-version.mjs";
 import { signWindowsFiles, windowsSigningFromEnv } from "./windows-sign.mjs";
@@ -79,16 +79,33 @@ export async function writeInnoVerificationManifest(sourceVersionDir, manifestPa
 	await writeFile(manifestPath, `${JSON.stringify({ version, files }, null, 2)}\n`, "utf8");
 }
 
-export function innoCompilerArguments({ version, versionInfoVersion, shortSourceDir, releaseDir, arch, installerScript }) {
-	return [
+export function buildInnoSignToolCommand(executablePath, signScriptPath) {
+	// $q 由 Inno 展开成引号，路径含空格也不会被拆开；$f 是待签名文件（已带引号）。
+	return `$q${executablePath}$q $q${signScriptPath}$q $f`;
+}
+
+export function innoCompilerArguments({
+	version,
+	versionInfoVersion,
+	shortSourceDir,
+	releaseDir,
+	arch,
+	installerScript,
+	signTool,
+}) {
+	const args = [
 		"/Qp",
 		`/DAppVersion=${version}`,
 		`/DVersionInfoVersion=${versionInfoVersion}`,
 		`/DSourceDir=${shortSourceDir}`,
 		`/DOutputDir=${releaseDir}`,
 		`/DArch=${arch}`,
-		installerScript,
 	];
+	if (signTool) {
+		args.push(`--signtool=${signTool.name}=${signTool.command}`, `/DSignToolName=${signTool.name}`);
+	}
+	args.push(installerScript);
+	return args;
 }
 
 async function main() {
@@ -112,6 +129,15 @@ async function main() {
 	await writeInnoVerificationManifest(join(sourceDir, "versions", version), verificationManifestPath, version);
 
 	const compiler = resolveInnoCompiler();
+	const signing = windowsSigningFromEnv();
+	// 签名必须在 Inno 编译期完成：安装包运行时会把自己复制到临时目录执行，
+	// 编译后再签只能签外层，临时自拷贝仍会被安全软件拦截（Error 5: 拒绝访问）。
+	const signTool = signing
+		? {
+				name: "astravia",
+				command: buildInnoSignToolCommand(process.execPath, fileURLToPath(new URL("./inno-sign-file.mjs", import.meta.url))),
+			}
+		: undefined;
 	const compilerWorkDir = await mkdtemp(join(tmpdir(), "vi-"));
 	const shortSourceDir = join(compilerWorkDir, "src");
 	await symlink(sourceDir, shortSourceDir, "junction");
@@ -125,6 +151,7 @@ async function main() {
 				releaseDir,
 				arch,
 				installerScript,
+				signTool,
 			}),
 			{ stdio: "inherit" },
 		);
@@ -133,10 +160,6 @@ async function main() {
 	}
 
 	const installerPath = join(releaseDir, fileName);
-	// 安装包是用户真正双击的那一个：签名必须在 Inno 编译完成后、生成 blockmap 之前，
-	// 否则 Smart App Control 拦下的就是它（而不是里面的 exe）。
-	const signing = windowsSigningFromEnv();
-	if (signing) await signWindowsFiles([installerPath], { config: signing });
 	if (!existsSync(installerPath)) throw new Error(`[build-inno] installer not found: ${installerPath}`);
 	const blockmapPath = `${installerPath}.blockmap`;
 	const blockmapOutput = execFileSync(
