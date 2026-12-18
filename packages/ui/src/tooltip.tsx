@@ -36,7 +36,11 @@ function TooltipContent({ className, sideOffset = 8, portalContainer, ...props }
 				data-slot="tooltip-content"
 				sideOffset={sideOffset}
 				className={cn(
-					"pointer-events-none z-50 max-w-64 rounded-md bg-secondary px-2 py-1 text-[11px] text-foreground",
+					"pointer-events-none z-50 max-w-64 whitespace-pre-line rounded-xl border-0 px-3 py-1.5 text-[12px] leading-[1.45] text-popover-foreground backdrop-blur-xl backdrop-saturate-150",
+					"bg-[color-mix(in_srgb,var(--popover)_90%,transparent)]",
+					"shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(255_255_255/0.04),0_8px_24px_-6px_rgb(0_0_0/0.28)]",
+					"data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95",
+					"data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
 					className,
 				)}
 				{...props}
