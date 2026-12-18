@@ -278,6 +278,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 		label: "%tool.generate_image%",
 		description: GENERATE_IMAGE_TOOL_DESCRIPTION,
 		parameters: generateParameters,
+		presentsUi: true,
 		timeoutMs: 300_000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {
@@ -303,6 +304,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 		label: "%tool.edit_image%",
 		description: EDIT_IMAGE_TOOL_DESCRIPTION,
 		parameters: editParameters,
+		presentsUi: true,
 		timeoutMs: 300_000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {

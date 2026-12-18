@@ -260,6 +260,7 @@ export function registerVideoTools(ctx: PluginContext, videoRepository: VideoRep
 		label: "%tool.generate_video%",
 		description: GENERATE_VIDEO_TOOL_DESCRIPTION,
 		parameters: generateParameters,
+		presentsUi: true,
 		timeoutMs: 30 * 60 * 1000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {

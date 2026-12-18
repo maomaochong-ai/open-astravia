@@ -101,6 +101,7 @@ export function asAgentToolRegistration(value: unknown): {
 	requires?: string[];
 	context?: { conversation?: "summary" | "messages" };
 	rendersCard?: boolean;
+	presentsUi?: boolean;
 } {
 	const input = asRecord(value, "agent tool registration");
 	const id = asPluginId(input.id);
@@ -129,6 +130,8 @@ export function asAgentToolRegistration(value: unknown): {
 		context: asHandlerContext(input.context),
 		// 渲染进程在注册时探测该工具有没有 tool-call slot；有则宿主注入 md_intro 参数。
 		rendersCard: input.rendersCard === true ? true : undefined,
+		// 会向用户展示界面的工具不进入 codemode 脚本可调用集合。
+		presentsUi: input.presentsUi === true ? true : undefined,
 	};
 }
 

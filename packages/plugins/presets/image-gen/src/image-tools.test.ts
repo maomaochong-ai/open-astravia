@@ -95,6 +95,11 @@ describe("image generation media tools", () => {
 		registerImageTools(ctx, repository);
 	});
 
+	it("declares presentsUi so codemode keeps image generation as a direct call", () => {
+		expect(registrations.get("generate-image")?.presentsUi).toBe(true);
+		expect(registrations.get("edit-image")?.presentsUi).toBe(true);
+	});
+
 	function tool<TInput>(id: string): PluginAgentToolRegistration<TInput> {
 		const registration = registrations.get(id);
 		if (!registration) throw new Error(`tool was not registered: ${id}`);

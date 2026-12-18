@@ -79,6 +79,28 @@ describe("CodingAgentPluginToolRuntime", () => {
 		expect(surface.availableTools.has("other")).toBe(false);
 	});
 
+	it("marks plugin tools that render cards or declare UI so codemode leaves them out of scripts", () => {
+		const config: AgentPluginRuntimeConfig = {
+			toolContributions: [
+				pluginTool("plugin", "render_ui", { scope_use: ["cli"], rendersCard: true }),
+				pluginTool("plugin", "declared_ui", { scope_use: ["cli"], presentsUi: true }),
+				pluginTool("plugin", "plain", { scope_use: ["cli"] }),
+			],
+		};
+		const runtime = new CodingAgentPluginToolRuntime({
+			readAgentPlugins: () => config,
+			invokeTool: async () => ({ value: "ok", effects: [] }),
+			runOrchestrator: createOrchestrator(() => config),
+			resolveActivation: () => ({ mode: "scope", scenario: "cli", capabilities: new Set() }),
+		});
+
+		const surface = runtime.compose(compositionContext("turn-1", new Map()), new Map());
+
+		expect(surface.availableTools.get("render_ui")?.presentsUi).toBe(true);
+		expect(surface.availableTools.get("declared_ui")?.presentsUi).toBe(true);
+		expect(surface.availableTools.get("plain")?.presentsUi).toBeUndefined();
+	});
+
 	it("keeps Turn-bound plugin tools stable while a new config is published", () => {
 		let config: AgentPluginRuntimeConfig = { toolContributions: [pluginTool("plugin", "before")] };
 		const runtime = new CodingAgentPluginToolRuntime({

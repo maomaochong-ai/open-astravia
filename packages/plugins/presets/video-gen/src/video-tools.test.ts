@@ -130,6 +130,10 @@ describe("video generation media tools", () => {
 		return registration as PluginAgentToolRegistration<TInput>;
 	}
 
+	it("declares presentsUi so codemode keeps video generation as a direct call", () => {
+		expect(tool("generate-video").presentsUi).toBe(true);
+	});
+
 	it("describes the billed video generation operation and its routing", () => {
 		const description = tool("generate-video").description ?? "";
 		expect(description).toMatch(/\bDo NOT use\b/);
