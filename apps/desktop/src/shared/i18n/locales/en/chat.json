@@ -955,6 +955,11 @@
 					"title": "Too many requests",
 					"hint": "Wait a moment, then send again."
 				},
+				"entitlement": {
+					"title": "Model access is not enabled",
+					"hint": "Ask your organization admin to enable model access in the console, or check your plan and organization status.",
+					"action": "View account"
+				},
 				"quota": {
 					"title": "You're out of quota",
 					"hint": "Wait for it to reset, or check your plan and usage.",
