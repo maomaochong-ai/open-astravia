@@ -91,7 +91,15 @@ export function pickDesignPaths(files: PluginFsFileRef[]): DiscoveredDesigns {
 export async function findAstraviaDesignFiles(fs: PluginFsApi, cwd: string): Promise<string[]> {
 	let picked: DiscoveredDesigns;
 	try {
-		picked = pickDesignPaths(await fs.listFilesRecursive(cwd));
+		// 先按文件名精确找 design.json：宿主的上限按命中数计，大仓库里不会被无关文件
+		// 挤掉设计包。v1 单文件设计没有 design.json，仍要全量列举才能发现并迁移它。
+		const manifests = pickDesignPaths(await fs.listFilesRecursive(cwd, { names: [MANIFEST_FILE] }));
+		const all = pickDesignPaths(await fs.listFilesRecursive(cwd));
+		picked = {
+			bundles: manifests.bundles,
+			legacyBundleDirs: manifests.legacyBundleDirs,
+			legacyFiles: [...new Set([...manifests.legacyFiles, ...all.legacyFiles])].sort(),
+		};
 	} catch {
 		return [];
 	}

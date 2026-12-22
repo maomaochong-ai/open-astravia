@@ -1,4 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
 import { memo, type ReactNode } from "react";
 import type { CornerDensity } from "./responsive";
 import { ExportMenu, type MaterialAction, type MaterialProgress } from "./ExportMenu";
@@ -32,40 +33,9 @@ const icons = {
 	),
 };
 
-function Action({
-	label,
-	showLabel = false,
-	active,
-	onClick,
-	children,
-}: {
-	label: string;
-	/** true 时把 label 写在图标右边（打开面板类的动作，纯 icon 认不出来）。 */
-	showLabel?: boolean;
-	/** 对应面板开着时高亮；一次性动作传 false。 */
-	active: boolean;
-	onClick(): void;
-	children: ReactNode;
-}) {
-	return (
-		<button
-			type="button"
-			title={label}
-			aria-label={label}
-			aria-pressed={active}
-			onClick={onClick}
-			className={`flex h-8 items-center justify-center rounded-full border border-border transition-colors ${
-				showLabel ? "gap-1.5 px-3 text-xs font-medium" : "w-8"
-			} ${active ? "bg-primary/10 text-primary" : "bg-popover text-foreground hover:bg-accent"}`}
-		>
-			{children}
-			{showLabel ? <span className="whitespace-nowrap">{label}</span> : null}
-		</button>
-	);
-}
-
 /**
- * 画布右上角的动作按钮组：版本历史 / 导出 / 运行；各自独立的胶囊，不再合在一条 bar 上。
+ * 画布右上角的动作按钮组：版本历史 / 导出，使用宿主 ButtonGroup 胶囊；
+ * 最右端的设计 / 交互开关由调用方传入（同样是 ButtonGroup）。
  *
  * 不放进 ControlBar：那一排是「用什么工具画」（选择、拖手、画框、备注、缩放；备注显隐开关也在那里），
  * 这些不是画布工具，混进去还会让本来就长的 dock 再长一截。
@@ -89,17 +59,24 @@ export const CanvasCornerActions = memo(function CanvasCornerActions({
 			onPointerMove={(event) => event.stopPropagation()}
 			onPointerUp={(event) => event.stopPropagation()}
 		>
-			<Action label={t("controlbar.history")} showLabel={density === "full"} active={historyOpen} onClick={onToggleHistory}>
-				{icons.history}
-			</Action>
-			<ExportMenu
-				selectedCount={materials.selectedCount}
-				totalCount={materials.totalCount}
-				progress={materials.progress}
-				onPick={materials.onPick}
-				onMakeMockup={onExport}
-				iconOnly={density !== "full"}
-			/>
+			<ButtonGroup variant="glass" className="shrink-0">
+				<ButtonGroupItem
+					title={t("controlbar.history")}
+					aria-label={t("controlbar.history")}
+					active={historyOpen}
+					icon={icons.history}
+					label={density === "full" ? t("controlbar.history") : undefined}
+					onClick={onToggleHistory}
+				/>
+				<ExportMenu
+					selectedCount={materials.selectedCount}
+					totalCount={materials.totalCount}
+					progress={materials.progress}
+					onPick={materials.onPick}
+					onMakeMockup={onExport}
+					iconOnly={density !== "full"}
+				/>
+			</ButtonGroup>
 			{trailing}
 		</div>
 	);

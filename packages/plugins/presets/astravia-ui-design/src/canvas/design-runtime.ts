@@ -5,6 +5,7 @@
  */
 import type { NotesStore } from "../notes/notes-store";
 import { classifySource } from "../astravia-design/bundle-paths";
+import { normalizeDesignPath } from "../astravia-design/path-match";
 import type { DesignSession } from "../astravia-design/design-session";
 import type { ElementQuery, SelectedElementPayload } from "./bridge-client";
 
@@ -135,8 +136,9 @@ const pendingDesignListeners = new Set<() => void>();
 
 export function setPendingDesignPath(astraviaDesignPath: string | null, cwd?: string): void {
 	if (cwd) {
-		if (astraviaDesignPath) pendingDesignPathsByCwd.set(cwd, astraviaDesignPath);
-		else pendingDesignPathsByCwd.delete(cwd);
+		const scope = normalizeDesignPath(cwd);
+		if (astraviaDesignPath) pendingDesignPathsByCwd.set(scope, astraviaDesignPath);
+		else pendingDesignPathsByCwd.delete(scope);
 	} else {
 		pendingDesignPath = astraviaDesignPath;
 	}
@@ -151,9 +153,10 @@ export function onPendingDesignPath(listener: () => void): () => void {
 
 export function takePendingDesignPath(cwd?: string): string | null {
 	if (cwd) {
-		const scoped = pendingDesignPathsByCwd.get(cwd);
+		const scope = normalizeDesignPath(cwd);
+		const scoped = pendingDesignPathsByCwd.get(scope);
 		if (scoped !== undefined) {
-			pendingDesignPathsByCwd.delete(cwd);
+			pendingDesignPathsByCwd.delete(scope);
 			return scoped;
 		}
 	}

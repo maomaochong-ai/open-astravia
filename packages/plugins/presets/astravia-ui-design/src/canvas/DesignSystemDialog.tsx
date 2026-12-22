@@ -1,6 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { TemplateGalleryDialog } from "../cards/TemplateGalleryDialog";
+import { TemplateGalleryStage } from "../cards/TemplateGalleryStage";
 import {
 	applyDesignSystem,
 	buildRestylePrompt,
@@ -12,6 +12,7 @@ import {
 import { designSystemById } from "../design-systems/index";
 import { getPluginCtx, notify } from "../plugin-context";
 import { PluginPortal } from "../plugin-portal";
+import { Button } from "@astravia-org/ui";
 import type { DesignSession } from "../astravia-design/design-session";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -146,20 +147,21 @@ export function DesignSystemDialog({ session, open, onClose }: DesignSystemDialo
 
 	return (
 		<>
-			<TemplateGalleryDialog
+			<TemplateGalleryStage
 				appliedId={appliedId}
 				busy={busy}
 				escDisabled={pending !== null}
 				headerActions={
 					backupAvailable ? (
-						<button
-							type="button"
+						<Button
+							variant="field"
+							size="sm"
+							className="w-full"
 							disabled={busy}
 							onClick={() => setPending({ kind: "restore" })}
-							className="rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
 						>
 							{t("ds.restore")}
-						</button>
+						</Button>
 					) : undefined
 				}
 				onApply={(systemId) => requestApply(systemId)}

@@ -53,8 +53,16 @@ export function refreshDesignPaths(fs: PluginFsApi, cwd: string): Promise<string
 	return pending;
 }
 
+/** 远程 SSH 工作区的全量递归扫描远超 Hook/Provider 的 3 秒预算，不能在同步热路径里阻塞等待。 */
+export function isRemoteWorkspaceCwd(cwd: string): boolean {
+	return cwd.startsWith("ssh://");
+}
+
 /**
  * cwd 里有没有设计稿。第一次探测会列举一次工作区，之后走缓存。
+ *
+ * 远程 `ssh://` 工作区在缓存未就绪时不阻塞等待全量扫描，而是触发后台预热并先按「没有」
+ * 处理，避免每次模型调用前连续撞上 3 秒 provider 超时；扫描完成后缓存生效。
  *
  * 列举失败按「没有」处理：闸门在拿不准时该关，误开的代价是模型又在纯代码仓库里
  * 看见一排设计工具。
@@ -62,6 +70,10 @@ export function refreshDesignPaths(fs: PluginFsApi, cwd: string): Promise<string
 export async function hasDesignInWorkspace(fs: PluginFsApi, cwd: string): Promise<boolean> {
 	const cached = presenceByCwd.get(cwd);
 	if (cached !== undefined) return cached;
+	if (isRemoteWorkspaceCwd(cwd)) {
+		void refreshDesignPaths(fs, cwd);
+		return false;
+	}
 	const found = await refreshDesignPaths(fs, cwd);
 	return found.length > 0;
 }

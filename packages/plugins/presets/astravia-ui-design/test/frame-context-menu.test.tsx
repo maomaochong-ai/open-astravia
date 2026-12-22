@@ -8,6 +8,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@astravia-org/plugin-sdk", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
+class NoopResizeObserver {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+}
+vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+
 import { FrameContextMenu } from "../src/canvas/FrameContextMenu";
 import type { CopyRange } from "../src/materials/copy-frame-image";
 
@@ -26,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	document.body.innerHTML = "";
 });
 
 const noop = (): void => {};
@@ -44,11 +52,12 @@ function render(canCopyFull: boolean): void {
 		),
 	);
 }
-const item = (label: string): HTMLButtonElement | undefined =>
-	[...host.querySelectorAll("button")].find((button) => button.textContent === label);
+const item = (label: string): HTMLElement | undefined =>
+	[...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((element) => element.textContent === label);
 
-it("copies the first screen or the whole page depending on the item clicked", () => {
+it("uses the Astravia DropdownMenu and copies the first screen or the whole page", () => {
 	render(true);
+	expect(document.body.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 	act(() => item("canvas.frame.menu.copyImage")?.click());
 	act(() => item("canvas.frame.menu.copyFullImage")?.click());
 	expect(copied).toEqual(["viewport", "full"]);
@@ -64,4 +73,34 @@ it("keeps its items in place when the measurement lands while open", () => {
 	render(true);
 	render(false);
 	expect(item("canvas.frame.menu.copyFullImage")).toBeDefined();
+});
+
+it("菜单项的指针事件不冒泡到画布根，避免清掉 frame 选中或吞掉点击", () => {
+	let reachedCanvasRoot = false;
+	act(() =>
+		root.render(
+			// biome-ignore lint/a11y/noStaticElementInteractions: stands in for the canvas root
+			<div
+				onPointerDown={() => {
+					reachedCanvasRoot = true;
+				}}
+			>
+				<FrameContextMenu
+					anchor={{ frameId: "index", x: 0, y: 0 }}
+					canCopyFull={false}
+					onRename={noop}
+					onCopyImage={noop}
+					onExportMockup={noop}
+					onDelete={noop}
+					onClose={noop}
+				/>
+			</div>,
+		),
+	);
+	act(() => {
+		item("canvas.frame.menu.copyImage")?.dispatchEvent(
+			new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+		);
+	});
+	expect(reachedCanvasRoot).toBe(false);
 });

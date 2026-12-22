@@ -27,7 +27,7 @@ export function FrameRail({ frames, total, onAttach, onAttachAll, onDragStart, o
 	const { t } = useTranslation();
 	return (
 		<div
-			className="flex w-32 shrink-0 flex-col border-r border-border bg-card/60"
+			className="flex w-28 shrink-0 flex-col border-r border-border/50"
 			// 列表在预览区旁边，指针事件不能漏到平移手势上。
 			onPointerDown={(event) => event.stopPropagation()}
 		>
@@ -58,7 +58,7 @@ export function FrameRail({ frames, total, onAttach, onAttachAll, onDragStart, o
 						onDragEnd={onDragEnd}
 						onClick={() => onAttach(frame.id)}
 						title={frame.title}
-						className="group flex cursor-grab flex-col gap-1 rounded-lg border border-border bg-background p-1 text-left transition-colors hover:border-primary"
+						className="group flex cursor-grab flex-col gap-1 rounded-lg bg-background p-1 text-left transition-colors hover:bg-accent"
 					>
 						<span
 							className="flex w-full items-center justify-center overflow-hidden rounded-md bg-muted"

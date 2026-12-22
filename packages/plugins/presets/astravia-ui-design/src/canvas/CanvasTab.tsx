@@ -1,4 +1,5 @@
 import { useActivityTab, useTranslation } from "@astravia-org/plugin-sdk";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type EngineProgress,
@@ -14,6 +15,7 @@ import { InteractionView } from "../interaction/InteractionView";
 import { DesignSession } from "../astravia-design/design-session";
 import { noteCanvasOpened } from "../astravia-design/design-target";
 import { findAstraviaDesignFiles } from "../astravia-design/discover";
+import { matchDesignPath, normalizeDesignPath } from "../astravia-design/path-match";
 import { scaffoldDesign } from "../astravia-design/scaffold";
 import { BridgeHub, type ElementQuery, type SelectedElementPayload } from "./bridge-client";
 import { refreshCover } from "./cover-compose";
@@ -108,24 +110,33 @@ export function CanvasTab() {
 		return found;
 	}, [cwd]);
 
+	/** 在扫到的规范路径里选一个：待打开 → 上次记住 → 当前值 → 第一份。 */
+	const resolveSelection = useCallback(
+		(found: readonly string[], pending: string | null, current: string | null): string | null => {
+			const remembered = cwd ? localStorage.getItem(storageKey(cwd)) : null;
+			return (
+				matchDesignPath(found, pending) ??
+				matchDesignPath(found, remembered) ??
+				matchDesignPath(found, current) ??
+				found[0] ??
+				null
+			);
+		},
+		[cwd],
+	);
+
 	// Scope switch: rescan and restore the remembered selection for this cwd.
 	useEffect(() => {
 		let cancelled = false;
 		void refreshFiles().then((found) => {
 			if (cancelled) return;
 			const pending = takePendingDesignPath(cwd ?? undefined);
-			const remembered = cwd ? localStorage.getItem(storageKey(cwd)) : null;
-			const candidate =
-				(pending && found.includes(pending) ? pending : null) ??
-				(remembered && found.includes(remembered) ? remembered : null) ??
-				found[0] ??
-				null;
-			setSelectedPath(candidate);
+			setSelectedPath((current) => resolveSelection(found, pending, current));
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [cwd, refreshFiles]);
+	}, [cwd, refreshFiles, resolveSelection]);
 
 	// 画布开着时的打开请求（astravia_design_create、画廊、文件树右键）：目标多半是刚落盘的新设计，
 	// 先重扫再切，否则下拉里没有它、选中也会被当成无效路径。
@@ -135,7 +146,8 @@ export function CanvasTab() {
 			const pending = takePendingDesignPath(cwd ?? undefined);
 			if (!pending) return;
 			void refreshFiles().then((found) => {
-				if (!disposed && found.includes(pending)) setSelectedPath(pending);
+				const matched = matchDesignPath(found, pending);
+				if (!disposed && matched) setSelectedPath(matched);
 			});
 		});
 		return () => {
@@ -261,11 +273,26 @@ export function CanvasTab() {
 			const ctx = getPluginCtx();
 			const result = await scaffoldDesign(ctx.fs, cwd, "design");
 			notify({ message: t("create.done", { path: result.astraviaDesignPath }), variant: "success", durationMs: 4000 });
-			await refreshFiles();
-			setSelectedPath(result.astraviaDesignPath);
+			const found = await refreshFiles();
+			const matched = matchDesignPath(found, result.astraviaDesignPath);
+			if (matched) {
+				setSelectedPath(matched);
+			} else {
+				// 扫描没来得及把刚落盘的设计列出来时也要能直接进画布，不要停回空态。
+				const normalized = normalizeDesignPath(result.astraviaDesignPath);
+				setFiles((previous) => (previous.includes(normalized) ? previous : [normalized, ...previous].sort()));
+				setSelectedPath(normalized);
+			}
 		} catch (error) {
 			notify({ message: t("create.failed"), error });
 		}
+	};
+
+	const rescanDesigns = async (): Promise<void> => {
+		const found = await refreshFiles();
+		if (found.length === 0) return;
+		const pending = takePendingDesignPath(cwd ?? undefined);
+		setSelectedPath((current) => resolveSelection(found, pending, current));
 	};
 
 	const runExport = useCallback(async (): Promise<void> => {
@@ -304,37 +331,25 @@ export function CanvasTab() {
 
 	const isReady = phase.kind === "ready";
 
-	/** 设计 / 交互开关：两个模式下都在右上角，交互视图里没有设计稿切换，所以单独成块。 */
+	/** 设计 / 交互开关：两个模式下都在右上角，使用宿主 ButtonGroup 胶囊。 */
 	const modeToggle = useMemo(
 		() =>
 			isReady && session ? (
-				<div
-					className="flex h-8 shrink-0 items-center rounded-full border border-border bg-popover p-0.5"
-					role="radiogroup"
-					aria-label={t("interaction.toggle.label")}
-				>
+				<ButtonGroup variant="glass" className="shrink-0" aria-label={t("interaction.toggle.label")}>
 					{(["design", "interaction"] as const).map((entry) => {
 						const selected = (entry === "interaction") === interacting;
 						return (
-							// biome-ignore lint/a11y/useSemanticElements: segmented control, not a form field
-							<button
+							<ButtonGroupItem
 								key={entry}
-								type="button"
-								role="radio"
-								aria-checked={selected}
+								active={selected}
+								aria-pressed={selected}
 								disabled={entry === "interaction" && session.manifest.frames.length === 0}
+								label={t(`interaction.toggle.${entry}`)}
 								onClick={entry === "interaction" ? enterInteraction : exitInteraction}
-								className={`h-7 rounded-full px-3 text-xs font-medium transition-colors disabled:opacity-40 ${
-									selected
-										? "bg-primary text-primary-foreground"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-							>
-								{t(`interaction.toggle.${entry}`)}
-							</button>
+							/>
 						);
 					})}
-				</div>
+				</ButtonGroup>
 			) : null,
 		[isReady, session, interacting, enterInteraction, exitInteraction, t],
 	);
@@ -386,7 +401,7 @@ export function CanvasTab() {
 				    唯一能自救的按钮，否则只剩「新建」这一条会让人以为设计丢了。 */}
 				<button
 					type="button"
-					onClick={() => void refreshFiles()}
+					onClick={() => void rescanDesigns()}
 					className="rounded-lg px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
 				>
 					{t("canvas.empty.rescan")}

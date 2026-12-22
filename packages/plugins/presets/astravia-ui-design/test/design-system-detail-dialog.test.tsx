@@ -82,10 +82,16 @@ describe("DesignSystemDetailDialog", () => {
 		expect(document.body.querySelector('[title^="primary"]')).not.toBeNull();
 	});
 
-	it("有 demo 时用常开滚动的真实预览", () => {
+	it("有 demo 时先铺静态预览，随后挂真实预览且不自动滚动", async () => {
 		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
-		expect(document.body.querySelector("iframe")?.getAttribute("srcdoc")).toBe(DEMO_HTML);
-		expect(document.body.querySelector("[data-active]")).not.toBeNull();
+		// 打开瞬间不解析整页 demo，先由静态预览撑住。
+		expect(document.body.querySelector("iframe")).toBeNull();
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		});
+		const frame = document.body.querySelector<HTMLIFrameElement>("iframe");
+		expect(frame?.getAttribute("srcdoc")).toBe(DEMO_HTML);
+		expect(frame?.style.animation ?? "").toBe("");
 	});
 
 	it("有作者时在详情里显示，没有就不占位", () => {
@@ -134,8 +140,22 @@ describe("DesignSystemDetailDialog", () => {
 			<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => closed.push(true)} />,
 		);
 		act(() => {
-			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		expect(closed).toEqual([true]);
+	});
+
+	it("在宿主舞台上呈现：左边是预览，右边是详情与操作", () => {
+		render(<DesignSystemDetailDialog system={withDemo} busy={false} onUse={() => {}} onClose={() => {}} />);
+		const stage = document.body.querySelector('[data-slot="dialog-stage"]');
+		expect(stage).not.toBeNull();
+		const preview = stage?.querySelector("[data-astravia-plugin-root='astravia-ui-design']");
+		const detail = buttonByText("gallery.detail.use")?.closest("[data-astravia-plugin-root='astravia-ui-design']");
+		expect(preview).not.toBeNull();
+		expect(detail).not.toBeNull();
+		expect(preview).not.toBe(detail);
+		// 预览列排在详情列之前，即舞台的左侧。
+		expect(Boolean(preview?.compareDocumentPosition(detail as Node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+		expect(document.body.querySelector('[title="ds.close"]')).not.toBeNull();
 	});
 });

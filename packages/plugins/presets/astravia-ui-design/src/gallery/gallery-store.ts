@@ -5,6 +5,7 @@
  * 它不是事实源——每次进入都会重扫一遍并覆盖。
  */
 import { loadCover, saveCover } from "../canvas/raster-cache";
+import { snapshotCoverDataUrl } from "./snapshot-cover";
 import { getPluginCtx } from "../plugin-context";
 import { manifestPathOf, type AstraviaDesignManifest } from "../astravia-design/manifest-types";
 import {
@@ -137,7 +138,13 @@ export async function loadGallery(signal?: AbortSignal): Promise<GallerySnapshot
 		scanned.filter((card): card is GalleryProject => card !== null),
 		async (card) => {
 			// 有封面时卡片根本不会渲染 accent 占位底色，省掉一次 theme.css 文件读取。
-			const coverDataUrl = await resolveCover(card.cover.astraviaDesignPath, signal);
+			let coverDataUrl = await resolveCover(card.cover.astraviaDesignPath, signal);
+			if (!coverDataUrl) {
+				// 位图缓存里没有合成原料（例如设计是 agent 直接生成、没在本机开过画布），
+				// 退到设计自带的截图；已有设计稿也能显示真实画面而不是占位卡。
+				coverDataUrl = await snapshotCoverDataUrl(ctx.fs, card.cover.astraviaDesignPath);
+				if (coverDataUrl) await saveCover(card.cover.astraviaDesignPath, coverDataUrl);
+			}
 			const accent = coverDataUrl ? null : await readAccent(card.cover.astraviaDesignPath, signal);
 			return {
 				...card,

@@ -53,7 +53,16 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	document.body.innerHTML = "";
 });
+
+function openDeviceMenu(): void {
+	act(() => {
+		host
+			.querySelector("[aria-label='interaction.switchDevice']")
+			?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+	});
+}
 
 let instance = 0;
 
@@ -94,10 +103,10 @@ describe("InteractionView", () => {
 	it("选一个纸张预设，设备类型随之写回会话（没有单独的类型选择）", async () => {
 		const { session, modes } = fakeSession({ frames: [frame("index", 1440, 900)] });
 		await render(session);
-		act(() => (host.querySelector("[aria-label='interaction.switchDevice']") as HTMLElement).click());
-		expect(host.textContent).not.toContain("interaction.deviceType");
-		act(() => (host.querySelector("[aria-label='canvas.size.category.paper']") as HTMLElement).click());
-		const a4 = [...host.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent?.startsWith("A4"));
+		openDeviceMenu();
+		expect(document.body.textContent).not.toContain("interaction.deviceType");
+		act(() => (document.body.querySelector("[aria-label='canvas.size.category.paper']") as HTMLElement).click());
+		const a4 = [...document.body.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent?.startsWith("A4"));
 		await act(async () => a4?.click());
 		expect(modes).toEqual(["other"]);
 	});
@@ -146,16 +155,16 @@ describe("InteractionView", () => {
 		await render(session);
 		const iframeWidth = (): string => (host.querySelector("iframe") as HTMLElement).style.width;
 		expect(iframeWidth()).toBe("393px");
-		const open = (): void => act(() => (host.querySelector("[aria-label='interaction.switchDevice']") as HTMLElement).click());
+		const open = (): void => openDeviceMenu();
 		open();
-		act(() => (host.querySelector("[aria-label='canvas.size.category.desktop']") as HTMLElement).click());
-		const mac = [...host.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent?.startsWith('MacBook Pro 14"'));
+		act(() => (document.body.querySelector("[aria-label='canvas.size.category.desktop']") as HTMLElement).click());
+		const mac = [...document.body.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent?.startsWith('MacBook Pro 14"'));
 		await act(async () => mac?.click());
 		expect(modes).toEqual(["desktop"]);
 		expect(iframeWidth()).toBe("1512px");
 		// 选回「跟随设计稿」：设备类型还是桌面端（它已经改了），但视口回到稿子自己的尺寸。
 		open();
-		const follow = [...host.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === "interaction.device.follow");
+		const follow = [...document.body.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === "interaction.device.follow");
 		await act(async () => follow?.click());
 		expect(iframeWidth()).toBe("393px");
 	});

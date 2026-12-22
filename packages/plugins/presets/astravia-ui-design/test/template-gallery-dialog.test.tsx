@@ -6,7 +6,7 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TemplateGalleryDialog } from "../src/cards/TemplateGalleryDialog";
+import { TemplateGalleryStage } from "../src/cards/TemplateGalleryStage";
 import { resetDesignSystems, setDesignSystems } from "../src/design-systems/registry";
 import type { DesignSystem } from "../src/design-systems/types";
 
@@ -53,11 +53,11 @@ function fire(target: HTMLElement, type: string): void {
 	});
 }
 
-describe("TemplateGalleryDialog", () => {
+describe("TemplateGalleryStage", () => {
 	it("closes on the header close button", () => {
 		const onClose = vi.fn();
 		act(() => {
-			root.render(<TemplateGalleryDialog onApply={vi.fn()} onClose={onClose} />);
+			root.render(<TemplateGalleryStage onApply={vi.fn()} onClose={onClose} />);
 		});
 
 		fire(queryByLabel("ds.close"), "click");
@@ -74,7 +74,7 @@ describe("TemplateGalleryDialog", () => {
 			root.render(
 				// biome-ignore lint/a11y/noStaticElementInteractions: stands in for the canvas root
 				<div onPointerDown={onPointerDown}>
-					<TemplateGalleryDialog onApply={vi.fn()} onClose={vi.fn()} />
+					<TemplateGalleryStage onApply={vi.fn()} onClose={vi.fn()} />
 				</div>,
 			);
 		});
@@ -107,7 +107,7 @@ describe("设计资源 Dialog 的 iframe 预算", () => {
 	it("静止时一个 iframe 都不挂：滚动经过的卡片只铺封面", () => {
 		setDesignSystems([withDemo("a"), withDemo("b"), withDemo("c")]);
 		act(() => {
-			root.render(<TemplateGalleryDialog onApply={vi.fn()} onClose={vi.fn()} />);
+			root.render(<TemplateGalleryStage onApply={vi.fn()} onClose={vi.fn()} />);
 		});
 		expect(tiles()).toHaveLength(3);
 		expect(frames()).toBe(0);
@@ -118,7 +118,7 @@ describe("设计资源 Dialog 的 iframe 预算", () => {
 		try {
 			setDesignSystems([withDemo("a"), withDemo("b")]);
 			act(() => {
-				root.render(<TemplateGalleryDialog onApply={vi.fn()} onClose={vi.fn()} />);
+				root.render(<TemplateGalleryStage onApply={vi.fn()} onClose={vi.fn()} />);
 			});
 			fire(tiles()[0], "mouseover");
 			// 刚掠过（滚动时光标下的卡片不断在换）不该立刻付解析一份文档的代价。

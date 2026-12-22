@@ -29,4 +29,9 @@ describe("从画廊进入时的画布展开预约", () => {
 		requestCanvasReveal("/w/p");
 		expect(claimCanvasReveal(null)).toBe(false);
 	});
+
+	it("Windows 上分隔符与盘符大小写不同也算同一个项目", () => {
+		requestCanvasReveal("C:\\Users\\me\\Designs\\demo");
+		expect(claimCanvasReveal("c:/users/me/designs/demo/")).toBe(true);
+	});
 });

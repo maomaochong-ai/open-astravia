@@ -10,12 +10,6 @@ vi.mock("@astravia-org/plugin-sdk", () => {
 	return { useTranslation: () => ({ t, locale: "zh" }) };
 });
 
-const systems = vi.hoisted(() => ({ current: [] as Array<{ id: string }> }));
-vi.mock("../src/design-systems/index", () => ({
-	useCatalogState: () => ({ systems: systems.current, status: "ready" }),
-	refreshDesignCatalog: vi.fn(),
-}));
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { GalleryHero } from "../src/gallery/GalleryHero";
@@ -26,7 +20,6 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-	systems.current = [{ id: "a" }, { id: "b" }];
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -40,29 +33,21 @@ afterEach(() => {
 
 function mount(props: Partial<React.ComponentProps<typeof GalleryHero>> = {}) {
 	const onCreate = vi.fn();
-	const onBrowseStyles = vi.fn();
-	const onKeywordChange = vi.fn();
 	const onRefresh = vi.fn();
 	const onImport = vi.fn();
 	act(() => {
 		root.render(
 			<GalleryHero
-				projectCount={4}
-				designCount={9}
-				empty={false}
 				loading={false}
 				busy={false}
-				keyword=""
-				onKeywordChange={onKeywordChange}
 				onRefresh={onRefresh}
 				onImport={onImport}
 				onCreate={onCreate}
-				onBrowseStyles={onBrowseStyles}
 				{...props}
 			/>,
 		);
 	});
-	return { onCreate, onBrowseStyles, onKeywordChange, onRefresh, onImport };
+	return { onCreate, onRefresh, onImport };
 }
 
 function buttonWith(text: string): HTMLButtonElement | undefined {
@@ -70,42 +55,16 @@ function buttonWith(text: string): HTMLButtonElement | undefined {
 }
 
 describe("画廊 Hero", () => {
-	it("有内容时给出项目 / 设计 / 风格三项真实统计", () => {
+	it("Hero 里不再有统计指标、顶部描述和搜索框", () => {
 		mount();
-		const stats = host.querySelectorAll("li");
-		expect([...stats].map((item) => item.textContent)).toEqual([
-			'gallery.hero.stat.projects|{"count":4}',
-			'gallery.hero.stat.designs|{"count":9}',
-			'gallery.hero.stat.styles|{"count":2}',
-		]);
-	});
-
-	it("空库时只留风格数，并换成引导性副标题", () => {
-		mount({ empty: true, projectCount: 0, designCount: 0 });
-		expect([...host.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
-			'gallery.hero.stat.styles|{"count":2}',
-		]);
-		expect(host.textContent).toContain("gallery.hero.subtitle.empty");
-		expect(host.textContent).not.toContain("gallery.hero.subtitle|");
-	});
-
-	it("风格库还没拉到时不显示风格数", () => {
-		systems.current = [];
-		mount({ empty: true, projectCount: 0, designCount: 0 });
 		expect(host.querySelectorAll("li")).toHaveLength(0);
+		expect(host.querySelector("p")).toBeNull();
+		expect(host.querySelector("input")).toBeNull();
+		expect(host.textContent).not.toContain("gallery.hero.stat");
 	});
 
-	it("Hero 自带首页工具栏：搜索、刷新、导入各自回调", () => {
-		const { onKeywordChange, onRefresh, onImport } = mount();
-
-		const input = host.querySelector<HTMLInputElement>('input[aria-label="gallery.search"]');
-		expect(input).not.toBeNull();
-		act(() => {
-			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-			setter?.call(input, "alpha");
-			input?.dispatchEvent(new Event("input", { bubbles: true }));
-		});
-		expect(onKeywordChange).toHaveBeenCalledWith("alpha");
+	it("Hero 工具栏：刷新、导入各自回调", () => {
+		const { onRefresh, onImport } = mount();
 
 		act(() => host.querySelector<HTMLButtonElement>('[aria-label="gallery.action.refresh"]')?.click());
 		expect(onRefresh).toHaveBeenCalledOnce();
@@ -122,12 +81,31 @@ describe("画廊 Hero", () => {
 		expect(onRefresh).not.toHaveBeenCalled();
 	});
 
-	it("两个按钮各自回调，busy 时新建不可点", () => {
-		const { onCreate, onBrowseStyles } = mount();
+	it("顶部动作收在吸顶的 Astravia glass 胶囊按钮组里", () => {
+		mount();
+		const group = host.querySelector('[data-slot="button-group"]');
+		expect(group).not.toBeNull();
+		expect(group?.getAttribute("data-variant")).toBe("glass");
+		expect(group?.className).toContain("rounded-full");
+		const sticky = group?.closest(".sticky");
+		expect(sticky).not.toBeNull();
+		expect(sticky?.textContent).toContain("gallery.hero.title");
+		const buttons = [...host.querySelectorAll("button")];
+		for (const name of ["gallery.hero.create", "gallery.action.import", "gallery.action.refresh"]) {
+			const button = buttons.find(
+				(candidate) => candidate.textContent?.includes(name) || candidate.getAttribute("aria-label") === name,
+			);
+			expect(button).toBeDefined();
+			expect(group?.contains(button as Node)).toBe(true);
+		}
+		// 「逛逛风格库」入口已移除。
+		expect(host.textContent).not.toContain("gallery.hero.browseStyles");
+	});
+
+	it("新建按钮回调，busy 时不可点", () => {
+		const { onCreate } = mount();
 		act(() => buttonWith("gallery.hero.create")?.click());
-		act(() => buttonWith("gallery.hero.browseStyles")?.click());
 		expect(onCreate).toHaveBeenCalledOnce();
-		expect(onBrowseStyles).toHaveBeenCalledOnce();
 
 		const busy = mount({ busy: true });
 		expect(buttonWith("gallery.hero.create")?.disabled).toBe(true);

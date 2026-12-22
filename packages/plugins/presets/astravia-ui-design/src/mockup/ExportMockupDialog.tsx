@@ -1,4 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { SegmentedControl, StageDialogContent } from "@astravia-org/theme-ui/plugin-ui";
+import { Button, Dialog, DialogDescription, DialogTitle } from "@astravia-org/ui";
 import {
 	type CSSProperties,
 	useCallback,
@@ -14,6 +16,7 @@ import { byCanvasOrder } from "../canvas/frame-order";
 import { loadFrameThumbnails } from "../canvas/raster-cache";
 import { parseThemeTokens } from "../canvas/theme-tokens";
 import { fitViewport, inverseScale, useViewport, type ViewportController } from "../canvas/use-viewport";
+import { PluginScope } from "../plugin-portal";
 import { getPluginCtx, notify } from "../plugin-context";
 import { attachFrame, detachFrame, railFrames, swapFrames } from "./attach";
 import { bytesToBase64, dataUrlBase64Payload, dataUrlToBytes } from "./binary";
@@ -306,17 +309,6 @@ export function ExportMockupDialog() {
 		return () => window.clearTimeout(timer);
 	}, [request, options]);
 
-	useEffect(() => {
-		if (!request) return;
-		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.key !== "Escape") return;
-			event.stopPropagation();
-			close();
-		};
-		window.addEventListener("keydown", onKeyDown, true);
-		return () => window.removeEventListener("keydown", onKeyDown, true);
-	}, [request, close]);
-
 	useLayoutEffect(() => {
 		if (!stage) return;
 		const rect = stage.getBoundingClientRect();
@@ -588,133 +580,208 @@ export function ExportMockupDialog() {
 	const multiPage = pages.length > 1;
 
 	return (
-		// 顶部留出宿主标题栏（TitleBar 是 h-9）的高度：macOS 红绿灯就在那条带里，
-		// 模态和它的遮罩都不能盖住，否则点窗口按钮会变成关弹窗。
-		<div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/55 px-6 pb-6 pt-11">
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: click-outside backdrop */}
-			<div className="absolute inset-x-0 bottom-0 top-9" onClick={close} />
-			<div className="relative flex h-[85vh] w-[85vw] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-				<div className="flex items-center gap-2 border-b border-border px-4 py-3">
-					<span className="text-sm font-medium text-foreground">{t("mockup.title")}</span>
-					<span className="text-xs text-muted-foreground">
-						{t("mockup.subtitle", { count: shots.length, perPage: options.perPage })}
-					</span>
-					<div className="flex-1" />
-					<button
-						type="button"
-						onClick={close}
-						aria-label={t("mockup.close")}
-						className="rounded-lg px-2 py-1 text-sm text-muted-foreground hover:bg-accent"
-					>
-						✕
-					</button>
-				</div>
+		<Dialog
+			open
+			onOpenChange={(open) => {
+				if (!open) close();
+			}}
+		>
+			<StageDialogContent
+				closeLabel={t("mockup.close")}
+				onOpenAutoFocus={(event) => event.preventDefault()}
+				artwork={
+					<PluginScope>
+						<div className="flex h-[calc(100vh-112px)] max-h-[820px] w-[min(1040px,calc(100vw-360px))] max-w-full overflow-hidden rounded-2xl bg-card shadow-2xl">
+							<FrameRail
+								frames={rail}
+								total={frames.length}
+								onAttach={(frameId) => attach(frameId)}
+								onAttachAll={() => {
+									setAttached((current) => rail.reduce((list, frame) => attachFrame(list, frame.id), current));
+								}}
+								onDragStart={(frameId) => setDrag({ kind: "rail", frameId })}
+								onDragEnd={() => setDrag(null)}
+							/>
 
-				<div className="flex min-h-0 flex-1">
-					<FrameRail
-						frames={rail}
-						total={frames.length}
-						onAttach={(frameId) => attach(frameId)}
-						onAttachAll={() => {
-							setAttached((current) => rail.reduce((list, frame) => attachFrame(list, frame.id), current));
-						}}
-						onDragStart={(frameId) => setDrag({ kind: "rail", frameId })}
-						onDragEnd={() => setDrag(null)}
-					/>
-
-					{/* 预览台：整块都是图片，可自由缩放平移。 */}
-					{/* biome-ignore lint/a11y/noStaticElementInteractions: 平移/缩放手势面，语义由下方缩放按钮承担 */}
-					<div
-						ref={stageRef}
-						className="relative min-h-0 min-w-0 flex-1 cursor-grab overflow-hidden bg-muted/30 active:cursor-grabbing"
-						onPointerDown={(event) => {
-							if (event.button !== 0 && event.button !== 1) return;
-							view.beginPan(event.pointerId, event.clientX, event.clientY);
-							event.currentTarget.setPointerCapture(event.pointerId);
-							setSelectedFrameId(null);
-						}}
-						onPointerMove={(event) => {
-							view.panMove(event.pointerId, event.clientX, event.clientY);
-						}}
-						onPointerUp={(event) => {
-							if (view.endPan(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-						}}
-						onPointerCancel={(event) => {
-							view.endPan(event.pointerId);
-						}}
-						onDragOver={(event) => {
-							if (drag) event.preventDefault();
-						}}
-						onDrop={(event) => {
-							event.preventDefault();
-							dropAtEnd();
-						}}
-					>
-						<div
-							ref={view.worldRef}
-							className="absolute left-0 top-0"
-							style={
-								{
-									transform: view.worldTransform,
-									transformOrigin: "0 0",
-									// 选中框、报错卡片、页码标签按它反向缩放，保持恒定视觉大小。
-									"--astravia-design-lscale": inverseScale(view.viewport.zoom),
-								} as CSSProperties
-							}
-						>
-							{pages.map((pageShots, index) => {
-								const box = stack.boxes[index];
-								if (!box) return null;
-								return (
-									<div
-										key={pageShots[0]?.frameId ?? index}
-										className="absolute"
-										style={{ left: box.left, top: box.top }}
-									>
-										{multiPage ? (
-											<span
-												className="pointer-events-none absolute left-0 top-0 pb-1.5 text-[11px] tabular-nums text-muted-foreground"
-												style={{ transform: "translateY(-100%) scale(var(--astravia-design-lscale, 1))", transformOrigin: "0 100%" }}
+							{/* 预览台：整块都是图片，可自由缩放平移。 */}
+							{/* biome-ignore lint/a11y/noStaticElementInteractions: 平移/缩放手势面，语义由下方缩放按钮承担 */}
+							<div
+								ref={stageRef}
+								className="relative min-h-0 min-w-0 flex-1 cursor-grab overflow-hidden bg-muted/30 active:cursor-grabbing"
+								onPointerDown={(event) => {
+									if (event.button !== 0 && event.button !== 1) return;
+									view.beginPan(event.pointerId, event.clientX, event.clientY);
+									event.currentTarget.setPointerCapture(event.pointerId);
+									setSelectedFrameId(null);
+								}}
+								onPointerMove={(event) => {
+									view.panMove(event.pointerId, event.clientX, event.clientY);
+								}}
+								onPointerUp={(event) => {
+									if (view.endPan(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+								}}
+								onPointerCancel={(event) => {
+									view.endPan(event.pointerId);
+								}}
+								onDragOver={(event) => {
+									if (drag) event.preventDefault();
+								}}
+								onDrop={(event) => {
+									event.preventDefault();
+									dropAtEnd();
+								}}
+							>
+								<div
+									ref={view.worldRef}
+									className="absolute left-0 top-0"
+									style={
+										{
+											transform: view.worldTransform,
+											transformOrigin: "0 0",
+											// 选中框、报错卡片、页码标签按它反向缩放，保持恒定视觉大小。
+											"--astravia-design-lscale": inverseScale(view.viewport.zoom),
+										} as CSSProperties
+									}
+								>
+									{pages.map((pageShots, index) => {
+										const box = stack.boxes[index];
+										if (!box) return null;
+										return (
+											<div
+												key={pageShots[0]?.frameId ?? index}
+												className="absolute"
+												style={{ left: box.left, top: box.top }}
 											>
-												{t("mockup.page.index", { index: index + 1, total: pages.length })}
-											</span>
-										) : null}
-										<MockupPage
-											shots={pageShots}
-											offset={index * options.perPage}
-											slots={slotsPerPage}
-											options={options}
-											brandLogo={logo}
-											errors={errors}
-											rasterScale={rasterScale}
-											selectedFrameId={selectedFrameId}
-											drag={drag}
-											onSelect={setSelectedFrameId}
-											onRetry={(frameId) => {
-												setCaptures((current) => {
-													const next = new Map(current);
-													next.delete(frameId);
-													return next;
-												});
-											}}
-											onDragShot={(shotIndex) => setDrag({ kind: "shot", index: shotIndex })}
-											onDragEnd={() => setDrag(null)}
-											onDropAt={dropAt}
-										/>
+												{multiPage ? (
+													<span
+														className="pointer-events-none absolute left-0 top-0 pb-1.5 text-[11px] tabular-nums text-muted-foreground"
+														style={{ transform: "translateY(-100%) scale(var(--astravia-design-lscale, 1))", transformOrigin: "0 100%" }}
+													>
+														{t("mockup.page.index", { index: index + 1, total: pages.length })}
+													</span>
+												) : null}
+												<MockupPage
+													shots={pageShots}
+													offset={index * options.perPage}
+													slots={slotsPerPage}
+													options={options}
+													brandLogo={logo}
+													errors={errors}
+													rasterScale={rasterScale}
+													selectedFrameId={selectedFrameId}
+													drag={drag}
+													onSelect={setSelectedFrameId}
+													onRetry={(frameId) => {
+														setCaptures((current) => {
+															const next = new Map(current);
+															next.delete(frameId);
+															return next;
+														});
+													}}
+													onDragShot={(shotIndex) => setDrag({ kind: "shot", index: shotIndex })}
+													onDragEnd={() => setDrag(null)}
+													onDropAt={dropAt}
+												/>
+											</div>
+										);
+									})}
+								</div>
+
+								{shots.length === 0 ? (
+									<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+										<span className="text-sm font-medium text-foreground">{t("mockup.empty.title")}</span>
+										<p className="max-w-64 text-xs text-muted-foreground">{t("mockup.empty.desc")}</p>
 									</div>
-								);
-							})}
-						</div>
+								) : null}
 
-						{shots.length === 0 ? (
-							<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
-								<span className="text-sm font-medium text-foreground">{t("mockup.empty.title")}</span>
-								<p className="max-w-64 text-xs text-muted-foreground">{t("mockup.empty.desc")}</p>
+								{/* 每张图的画框数：底部居中悬浮。 */}
+								<div
+									data-mockup-overlay
+									className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-background/85 p-1 shadow-sm backdrop-blur-sm"
+									onPointerDown={(event) => event.stopPropagation()}
+								>
+									<span className="px-1.5 text-[11px] text-muted-foreground">{t("mockup.option.perPage")}</span>
+									{FRAMES_PER_PAGE.map((value) => (
+										<button
+											key={value}
+											type="button"
+											onClick={() => setOptions((current) => (current ? { ...current, perPage: value } : current))}
+											className={`min-w-6 rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums transition-colors ${
+												options.perPage === value
+													? "bg-primary text-primary-foreground"
+													: "text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{value}
+										</button>
+									))}
+								</div>
+
+								{/* 缩放控件：左下角，与预览台同层。 */}
+								<div
+									data-mockup-overlay
+									className="absolute bottom-4 left-4 flex items-center gap-0.5 rounded-full bg-background/85 p-1 shadow-sm backdrop-blur-sm"
+									onPointerDown={(event) => event.stopPropagation()}
+								>
+									<button
+										type="button"
+										aria-label={t("mockup.view.zoomOut")}
+										onClick={() => view.zoomBy(-1)}
+										className="size-6 rounded-full text-xs text-foreground hover:bg-foreground/[0.06]"
+									>
+										−
+									</button>
+									<span className="min-w-10 text-center text-[11px] tabular-nums text-muted-foreground">
+										<ZoomPercent view={view} />
+									</span>
+									<button
+										type="button"
+										aria-label={t("mockup.view.zoomIn")}
+										onClick={() => view.zoomBy(1)}
+										className="size-6 rounded-full text-xs text-foreground hover:bg-foreground/[0.06]"
+									>
+										+
+									</button>
+									<button
+										type="button"
+										onClick={() =>
+											view.commitViewport(
+												fitViewport({ x: 0, y: 0, ...stack.world }, stageSize, FIT_PADDING) ?? { x: 0, y: 0, zoom: 1 },
+											)
+										}
+										className="rounded-full px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/[0.06]"
+									>
+										{t("mockup.view.fit")}
+									</button>
+									<button
+										type="button"
+										onClick={() => view.commitViewport(centerViewport(stack.world, stageSize, 1))}
+										className="rounded-full px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/[0.06]"
+									>
+										{t("mockup.view.actual")}
+									</button>
+								</div>
 							</div>
-						) : null}
-
-						{/* 悬浮选项卡片：右上角，不占预览宽度。 */}
-						<div data-mockup-overlay className="pointer-events-none absolute bottom-3 right-3 top-3 flex justify-end">
+						</div>
+					</PluginScope>
+				}
+			>
+				<PluginScope>
+					<div className="flex h-[calc(100vh-112px)] max-h-[820px] min-h-0 flex-col">
+						<DialogTitle className="text-[20px] leading-snug font-semibold tracking-tight text-foreground">
+							{t("mockup.title")}
+						</DialogTitle>
+						<DialogDescription className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+							{t("mockup.subtitle", { count: shots.length, perPage: options.perPage })}
+						</DialogDescription>
+						<p className="mt-1 text-[11px] text-muted-foreground">
+							{pending
+								? t("mockup.status.capturing")
+								: errors.size > 0
+									? t("mockup.status.failed", { count: errors.size })
+									: t("mockup.status.pages", { count: pages.length })}
+						</p>
+						<div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
 							<MockupOptionsPanel
 								options={options}
 								maxRadius={normalizedHeight / 2}
@@ -727,129 +794,42 @@ export function ExportMockupDialog() {
 								onReset={() => setOptions(defaultOptions(normalizedHeight))}
 							/>
 						</div>
-
-						{/* 每张图的画框数：底部居中悬浮——它决定的是「图怎么分页」，
-						    比右侧那些外观参数更靠近画面本身。 */}
-						<div
-							data-mockup-overlay
-							className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 shadow-md backdrop-blur-md"
-							onPointerDown={(event) => event.stopPropagation()}
-						>
-							<span className="pr-1 text-[11px] text-muted-foreground">{t("mockup.option.perPage")}</span>
-							{FRAMES_PER_PAGE.map((value) => (
-								<button
-									key={value}
-									type="button"
-									onClick={() => setOptions((current) => (current ? { ...current, perPage: value } : current))}
-									className={`min-w-7 rounded-md px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
-										options.perPage === value
-											? "bg-primary text-primary-foreground"
-											: "text-muted-foreground hover:bg-accent"
-									}`}
+						<div className="mt-4 flex flex-col gap-3">
+							<SegmentedControl<ExportFormat>
+								items={[
+									{
+										key: "image",
+										label: multiPage ? t("mockup.format.longImage") : t("mockup.format.png"),
+									},
+									{ key: "pdf", label: t("mockup.format.pdf") },
+								]}
+								value={format}
+								onChange={setFormat}
+							/>
+							<div className="flex items-center gap-1.5">
+								<Button
+									variant="field"
+									size="sm"
+									className="flex-1"
+									disabled={!ready || busy !== null}
+									onClick={() => void runCopy()}
 								>
-									{value}
-								</button>
-							))}
-						</div>
-
-						{/* 缩放控件：左下角，与预览台同层。 */}
-						<div
-							data-mockup-overlay
-							className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-lg border border-border bg-popover/95 p-0.5 shadow-md backdrop-blur-md"
-							onPointerDown={(event) => event.stopPropagation()}
-						>
-							<button
-								type="button"
-								aria-label={t("mockup.view.zoomOut")}
-								onClick={() => view.zoomBy(-1)}
-								className="rounded-md px-2 py-1 text-xs text-foreground hover:bg-accent"
-							>
-								−
-							</button>
-							<span className="min-w-11 text-center text-[11px] tabular-nums text-muted-foreground">
-								<ZoomPercent view={view} />
-							</span>
-							<button
-								type="button"
-								aria-label={t("mockup.view.zoomIn")}
-								onClick={() => view.zoomBy(1)}
-								className="rounded-md px-2 py-1 text-xs text-foreground hover:bg-accent"
-							>
-								+
-							</button>
-							<button
-								type="button"
-								onClick={() =>
-									view.commitViewport(
-										fitViewport({ x: 0, y: 0, ...stack.world }, stageSize, FIT_PADDING) ?? { x: 0, y: 0, zoom: 1 },
-									)
-								}
-								className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
-							>
-								{t("mockup.view.fit")}
-							</button>
-							<button
-								type="button"
-								onClick={() => view.commitViewport(centerViewport(stack.world, stageSize, 1))}
-								className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
-							>
-								{t("mockup.view.actual")}
-							</button>
+									{busy === "copy" ? t("mockup.copy.running") : t("mockup.copy")}
+								</Button>
+								<Button
+									variant="primary"
+									size="sm"
+									className="flex-1"
+									disabled={!ready || busy !== null}
+									onClick={() => void runSave()}
+								>
+									{busy === "save" ? t("mockup.save.running") : t("mockup.save")}
+								</Button>
+							</div>
 						</div>
 					</div>
-				</div>
-
-				<div className="flex items-center gap-2 border-t border-border px-4 py-3">
-					<span className="text-xs text-muted-foreground">
-						{pending
-							? t("mockup.status.capturing")
-							: errors.size > 0
-								? t("mockup.status.failed", { count: errors.size })
-								: t("mockup.status.pages", { count: pages.length })}
-					</span>
-					<div className="flex-1" />
-					<div className="flex items-center gap-0.5 rounded-lg border border-border p-0.5">
-						<button
-							type="button"
-							onClick={() => setFormat("image")}
-							className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-								format === "image"
-									? "bg-primary text-primary-foreground"
-									: "text-muted-foreground hover:bg-accent"
-							}`}
-						>
-							{multiPage ? t("mockup.format.longImage") : t("mockup.format.png")}
-						</button>
-						<button
-							type="button"
-							onClick={() => setFormat("pdf")}
-							className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-								format === "pdf"
-									? "bg-primary text-primary-foreground"
-									: "text-muted-foreground hover:bg-accent"
-							}`}
-						>
-							{t("mockup.format.pdf")}
-						</button>
-					</div>
-					<button
-						type="button"
-						disabled={!ready || busy !== null}
-						onClick={() => void runCopy()}
-						className="rounded-lg px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40"
-					>
-						{busy === "copy" ? t("mockup.copy.running") : t("mockup.copy")}
-					</button>
-					<button
-						type="button"
-						disabled={!ready || busy !== null}
-						onClick={() => void runSave()}
-						className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-					>
-						{busy === "save" ? t("mockup.save.running") : t("mockup.save")}
-					</button>
-				</div>
-			</div>
-		</div>
+				</PluginScope>
+			</StageDialogContent>
+		</Dialog>
 	);
 }

@@ -13,11 +13,15 @@ import { createPortal } from "react-dom";
  * `max-h-[min(…)]`）才**只丢那一条**——设计资源的二次确认框因此拿不到 z-index，被
  * z-1000 的宫格整个盖住，表现为「点了应用只有蒙层变黑」。
  */
-export function PluginPortal({ children }: { children: ReactNode }) {
-	return createPortal(
+/** 同一条作用域根，但留在当前 React 树里：给已经在别处 portal 到 body 的宿主浮层包内容用。 */
+export function PluginScope({ children }: { children: ReactNode }) {
+	return (
 		<div data-astravia-plugin-root="astravia-ui-design" style={{ display: "contents" }}>
 			{children}
-		</div>,
-		document.body,
+		</div>
 	);
+}
+
+export function PluginPortal({ children }: { children: ReactNode }) {
+	return createPortal(<PluginScope>{children}</PluginScope>, document.body);
 }
