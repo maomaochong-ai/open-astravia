@@ -1,5 +1,5 @@
 export type BackgroundCommandStatus = "running" | "completed" | "failed" | "killed";
-export type BackgroundCommandStopReason = "caller" | "agent" | "dispose";
+export type BackgroundCommandStopReason = "caller" | "agent" | "dispose" | "timeout";
 
 /**
  * `command`: a shell command the service spawned itself.
@@ -54,7 +54,11 @@ export interface BackgroundCommandService {
 	subscribeNotifications(listener: (task: BackgroundCommandSnapshot) => void): () => void;
 	wait(
 		taskId: string,
-		options: { readonly maxMs: number; readonly signal?: AbortSignal },
+		options: {
+			readonly maxMs: number;
+			readonly signal?: AbortSignal;
+			readonly autoPromotedTimeoutMs?: number;
+		},
 	): Promise<{ readonly stillRunning: boolean; readonly snapshot: BackgroundCommandSnapshot }>;
 	get(taskId: string): BackgroundCommandSnapshot | undefined;
 	list(): readonly BackgroundCommandSnapshot[];

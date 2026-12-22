@@ -1,4 +1,5 @@
 import { DEFAULT_COMPACTION_SETTINGS } from "../../compaction/contracts.js";
+import { DEFAULT_CODING_AGENT_MAX_RETRIES } from "../configuration/retry-configuration.js";
 import type { SessionSettingsPort } from "../contracts/session-settings.js";
 import type { SettingsStatePort } from "../runtime/settings-state.js";
 
@@ -29,7 +30,7 @@ export function createSessionSettingsView(state: SettingsStatePort): SessionSett
 			const retry = state.read().retry;
 			return {
 				enabled: retry?.enabled ?? true,
-				maxRetries: retry?.maxRetries ?? 3,
+				maxRetries: retry?.maxRetries ?? DEFAULT_CODING_AGENT_MAX_RETRIES,
 				baseDelayMs: retry?.baseDelayMs ?? 2000,
 				maxDelayMs: retry?.maxDelayMs ?? 60000,
 			};

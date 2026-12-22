@@ -1,8 +1,9 @@
-import type {
-	RuntimeTurnRetryDecision,
-	RuntimeTurnRetryDecisionInput,
-	RuntimeTurnRetryPolicy,
-	RuntimeTurnRetrySettings,
+import {
+	RUNTIME_UNLIMITED_RETRIES,
+	type RuntimeTurnRetryDecision,
+	type RuntimeTurnRetryDecisionInput,
+	type RuntimeTurnRetryPolicy,
+	type RuntimeTurnRetrySettings,
 } from "./contracts.js";
 
 export interface ConfigurableRuntimeTurnRetryPolicyOptions {
@@ -19,7 +20,7 @@ export class ConfigurableRuntimeTurnRetryPolicy implements RuntimeTurnRetryPolic
 		const settings = this.options.readSettings();
 		if (!isValidSettings(settings)) return { action: "stop", reason: "invalid-settings" };
 		if (!settings.enabled) return { action: "stop", reason: "disabled" };
-		if (input.completedRetries >= settings.maxRetries) {
+		if (settings.maxRetries !== RUNTIME_UNLIMITED_RETRIES && input.completedRetries >= settings.maxRetries) {
 			return { action: "stop", reason: "attempts-exhausted" };
 		}
 
@@ -54,7 +55,7 @@ export class NoRetryPolicy implements RuntimeTurnRetryPolicy {
 function isValidSettings(settings: RuntimeTurnRetrySettings): boolean {
 	return (
 		Number.isInteger(settings.maxRetries) &&
-		settings.maxRetries >= 0 &&
+		(settings.maxRetries === RUNTIME_UNLIMITED_RETRIES || settings.maxRetries >= 0) &&
 		Number.isFinite(settings.baseDelayMs) &&
 		settings.baseDelayMs >= 0 &&
 		(settings.maxDelayMs === undefined || (Number.isFinite(settings.maxDelayMs) && settings.maxDelayMs >= 0))

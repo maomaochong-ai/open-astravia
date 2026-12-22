@@ -91,6 +91,23 @@ describe("invite codes", () => {
 		expect(readInviteEnvelope({ v: 1, nonce: "short", ciphertext: "b".repeat(40) })).toBeUndefined();
 		expect(readInviteEnvelope({ v: 1, nonce: "a".repeat(32), ciphertext: "b".repeat(9000) })).toBeUndefined();
 	});
+
+	it("normalizes uppercase and trailing-slash relay URLs in inviteBoxUrl and parseInviteQr", () => {
+		expect(inviteBoxUrl("WSS://RELAY.EXAMPLE/", "box")).toBe("https://RELAY.EXAMPLE/v2/invite/box");
+		expect(inviteBoxUrl("WS://127.0.0.1:8787///", "box")).toBe("http://127.0.0.1:8787/v2/invite/box");
+
+		expect(parseInviteQr("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=WSS%3A%2F%2FRELAY.MINE.TEST%2F")).toEqual({
+			code: "K7Q29MXD",
+			password: "482913",
+			relayBaseUrl: "wss://relay.mine.test",
+		});
+		expect(parseInviteQr("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test%20evil")).toBeUndefined();
+		expect(parseInviteQr("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2F%5Bbroken")).toBeUndefined();
+		expect(parseInviteQr("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss://relay.mine.test?injected=1")).toBeUndefined();
+		expect(
+			parseInviteQr("ASTRAVIA://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Fuser%3Apass%40relay.mine.test"),
+		).toBeUndefined();
+	});
 });
 
 const QR = "ASTRAVIA://PAIR/K7Q29MXD/482913";

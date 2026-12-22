@@ -13,7 +13,7 @@ import type {
 } from "../shared/background-command-host.js";
 import type { ForegroundCommandExecutorOptions } from "../shared/foreground-command-executor.js";
 import { isProcessGroupAlive, isSameProcessGroup, watchDetachedProcessGroup } from "./detached-process-group.js";
-import { killNodeProcessTree } from "./process-tree.js";
+import { killNodeProcessTree, lowerChildProcessPriority } from "./process-tree.js";
 
 export interface NodeShellCommand {
 	readonly executable: string;
@@ -80,6 +80,7 @@ function createForegroundOperations(
 					stdio: ["ignore", "pipe", "pipe"],
 					windowsHide: true,
 				});
+				lowerChildProcessPriority(child.pid);
 				let timedOut = false;
 				let settled = false;
 				let timeoutHandle: NodeJS.Timeout | undefined;
@@ -153,6 +154,7 @@ function createBackgroundProcessOperations(
 				stdio: ["ignore", "pipe", "pipe"],
 				windowsHide: true,
 			});
+			lowerChildProcessPriority(child.pid);
 			const decoder = new TextDecoder();
 			// Output goes to the command task, then to the adopted group once the shell is gone.
 			let deliverOutput = request.onOutput;

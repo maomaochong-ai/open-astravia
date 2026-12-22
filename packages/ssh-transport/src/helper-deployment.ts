@@ -24,6 +24,14 @@ export interface ConnectSshHelperOptions {
 	/** 每一步降级的原因。helper 是可选加速，失败不该打断用户，但得留下可查的痕迹。 */
 	readonly onDiagnostic?: (message: string) => void;
 	readonly handshakeTimeoutMs?: number;
+	/** 单步控制命令（解析 home、sha256、mkdir、chmod）的超时上限（毫秒）。 */
+	readonly stepTimeoutMs?: number;
+	/** 上传 helper 二进制文件的超时上限（毫秒）。 */
+	readonly uploadTimeoutMs?: number;
+	/** helper 长驻通道单次 RPC 调用的默认超时上限（毫秒）。 */
+	readonly callTimeoutMs?: number;
+	/** helper 瞬时失败后跳过重试引导的冷却时长（毫秒）。 */
+	readonly retryCooldownMs?: number;
 }
 
 /**
@@ -54,6 +62,15 @@ export type ConnectSshHelperOutcome =
 	| { readonly kind: "transient"; readonly error?: Error };
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
+const STEP_TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 30_000;
+
+class HelperBootstrapTimeoutError extends Error {
+	constructor(step: string, timeoutMs: number) {
+		super(`helper ${step} timed out after ${timeoutMs}ms`);
+		this.name = "HelperBootstrapTimeoutError";
+	}
+}
 
 export function resolveSshHelperTarget(platform: RemotePlatform): SshHelperTarget | undefined {
 	const os = /^linux$/i.test(platform.os) ? "linux" : /^darwin$/i.test(platform.os) ? "darwin" : undefined;
@@ -77,6 +94,8 @@ export async function connectSshHelperWithOutcome(
 	options: ConnectSshHelperOptions,
 ): Promise<ConnectSshHelperOutcome> {
 	const note = (message: string): void => options.onDiagnostic?.(`[ssh-helper] ${connection.host.label}: ${message}`);
+	const stepTimeoutMs = options.stepTimeoutMs ?? STEP_TIMEOUT_MS;
+	const uploadTimeoutMs = options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS;
 	try {
 		const target = resolveSshHelperTarget(await connection.probePlatform());
 		if (!target) {
@@ -90,16 +109,24 @@ export async function connectSshHelperWithOutcome(
 		}
 		const binary = await readFile(localPath);
 		const digest = createHash("sha256").update(binary).digest("hex");
-		const home = await connection.resolveHomeDirectory();
+		const home = await runStep("resolve-home", stepTimeoutMs, (signal) => connection.resolveHomeDirectory(signal));
 		const directory = `${home.replace(/\/+$/, "")}/.cache/astravia/helper/${HELPER_PROTOCOL_VERSION}`;
 		const remotePath = `${directory}/astravia-ssh-helper`;
 
-		if ((await remoteDigest(connection, remotePath)) !== digest) {
-			await connection.makeDirectory(directory);
-			await connection.writeFile(remotePath, binary);
-			await connection.exec(`chmod 700 ${quoteShellArgument(remotePath)}`);
+		if (
+			(await runStep("digest", stepTimeoutMs, (signal) => remoteDigest(connection, remotePath, signal))) !== digest
+		) {
+			await runStep("mkdir", stepTimeoutMs, (signal) => connection.makeDirectory(directory, signal));
+			await runStep("upload", uploadTimeoutMs, (signal) => connection.writeFile(remotePath, binary, signal));
+			await runStep("chmod", stepTimeoutMs, (signal) =>
+				connection.exec(`chmod 700 ${quoteShellArgument(remotePath)}`, { signal }),
+			);
 			// 上传后再验一次：半截文件跑起来的报错与「这台机器不支持」无法区分。
-			if ((await remoteDigest(connection, remotePath)) !== digest) {
+			if (
+				(await runStep("verify-digest", stepTimeoutMs, (signal) =>
+					remoteDigest(connection, remotePath, signal),
+				)) !== digest
+			) {
 				note("uploaded helper failed its checksum; using ssh exec");
 				return { kind: "transient" };
 			}
@@ -156,7 +183,11 @@ export async function connectSshHelper(
 	return outcome.kind === "connected" ? outcome.client : undefined;
 }
 
-async function remoteDigest(connection: SshHelperBootstrapConnection, remotePath: string): Promise<string | undefined> {
+async function remoteDigest(
+	connection: SshHelperBootstrapConnection,
+	remotePath: string,
+	signal?: AbortSignal,
+): Promise<string | undefined> {
 	const quoted = quoteShellArgument(remotePath);
 	const chunks: Uint8Array[] = [];
 	// Linux 有 sha256sum，macOS 只有 shasum；都没有就当作「需要上传」。
@@ -164,11 +195,40 @@ async function remoteDigest(connection: SshHelperBootstrapConnection, remotePath
 		`sha256sum -- ${quoted} 2>/dev/null || shasum -a 256 -- ${quoted} 2>/dev/null`,
 		{
 			onStdout: (chunk) => chunks.push(chunk),
+			signal,
 		},
 	);
 	if (result.exitCode !== 0) return undefined;
 	// 登录 shell 的 profile 可能往 stdout 打横幅，所以按形状找摘要，不假定它在第一行。
 	return /\b[0-9a-f]{64}\b/.exec(Buffer.concat(chunks).toString("utf8"))?.[0];
+}
+
+async function runStep<Value>(
+	step: string,
+	timeoutMs: number,
+	operation: (signal: AbortSignal) => Promise<Value>,
+): Promise<Value> {
+	const controller = new AbortController();
+	let timedOut = false;
+	const timeoutError = new HelperBootstrapTimeoutError(step, timeoutMs);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeoutPromise = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(() => {
+			timedOut = true;
+			controller.abort(timeoutError);
+			reject(timeoutError);
+		}, timeoutMs);
+		timer.unref?.();
+	});
+	try {
+		return await Promise.race([operation(controller.signal), timeoutPromise]);
+	} catch (error) {
+		// 内部步骤超时应降级为 ssh exec，不把底层 SshOperationAbortedError 当成用户取消向上阻断。
+		if (timedOut) throw timeoutError;
+		throw error;
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
 }
 
 function withTimeout<Value>(promise: Promise<Value>, timeoutMs: number): Promise<Value> {

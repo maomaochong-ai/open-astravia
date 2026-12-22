@@ -138,6 +138,75 @@ describe("McpTaskExecutionCoordinator", () => {
 		await coordinator.recover([{ view: { name: "fixture" }, client }]);
 		await vi.waitFor(() => expect(store.snapshots.at(-1)).toMatchObject({ status: "cancelled", recovered: true }));
 	});
+
+	it("persists terminal task status even when waitForTask resolves without invoking onStatus", async () => {
+		const store = memoryStore();
+		const observedUpdates: string[] = [];
+		const client: McpTaskClient = {
+			waitForTask: async () => ({
+				...created,
+				resultType: "complete",
+				status: "completed",
+				lastUpdatedAt: "2026-08-30T00:00:02.000Z",
+				result: { resultType: "complete", content: [{ type: "text", text: "fast done" }] },
+			}),
+		};
+		const coordinator = new McpTaskExecutionCoordinator({ store });
+
+		await expect(
+			coordinator.completeToolTask(client, created, {
+				context,
+				resultPolicy: PRESERVE_MCP_TOOL_RESULT_POLICY,
+				onUpdate: (result) => {
+					const first = result.content[0];
+					if (first?.type === "text") observedUpdates.push(first.text);
+				},
+			}),
+		).resolves.toMatchObject({ content: [{ type: "text", text: "fast done" }] });
+		expect(store.snapshots.map((item) => item.status)).toEqual(["working", "completed"]);
+		expect(observedUpdates).toEqual(["MCP task status: working", "MCP task status: completed"]);
+	});
+
+	it("treats Error instances named AbortError as aborts and handles failed tasks without error details", async () => {
+		const cancelledTaskIds: string[] = [];
+		const abortError = Object.assign(new Error("aborted by transport"), { name: "AbortError" });
+		const abortClient: McpTaskClient = {
+			cancelTask: async ({ taskId }) => {
+				cancelledTaskIds.push(taskId);
+				return { resultType: "complete" as const };
+			},
+			waitForTask: async () => {
+				throw abortError;
+			},
+		};
+		const coordinator = new McpTaskExecutionCoordinator();
+		await expect(
+			coordinator.completeToolTask(abortClient, created, {
+				context,
+				resultPolicy: PRESERVE_MCP_TOOL_RESULT_POLICY,
+			}),
+		).rejects.toBe(abortError);
+		expect(cancelledTaskIds).toEqual(["remote-secret-id"]);
+
+		const failedWithoutErrorClient: McpTaskClient = {
+			waitForTask: async () =>
+				({
+					...created,
+					resultType: "complete",
+					status: "failed",
+					lastUpdatedAt: "2026-08-30T00:00:02.000Z",
+				}) as never,
+		};
+		await expect(
+			coordinator.completeToolTask(failedWithoutErrorClient, created, {
+				context,
+				resultPolicy: PRESERVE_MCP_TOOL_RESULT_POLICY,
+			}),
+		).resolves.toMatchObject({
+			isError: true,
+			content: [{ type: "text", text: "MCP task failed" }],
+		});
+	});
 });
 
 function snapshot(status: McpTaskExecutionSnapshot["status"]): McpTaskExecutionSnapshot {

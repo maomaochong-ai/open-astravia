@@ -19,6 +19,8 @@ function prefixIgnorePattern(line: string, prefix: string): string | null {
 	return negated ? `!${prefixed}` : prefixed;
 }
 
+const SKILL_WALK_CONCURRENCY = 8;
+
 export async function collectSkillFiles(options: {
 	resourceAccess: ResourceAccessPort;
 	dir: string;
@@ -55,52 +57,69 @@ export async function collectSkillFiles(options: {
 		}
 	};
 
-	const walk = async (dir: string, atRoot = false): Promise<void> => {
+	const walk = async (dir: string, atRoot = false, knownDirectory = false): Promise<string[]> => {
+		signal?.throwIfAborted();
 		try {
-			if ((await files.stat(dir, { signal }))?.kind !== "directory") return;
+			if (!knownDirectory && (await files.stat(dir, { signal }))?.kind !== "directory") return [];
 			let identity = paths.resolve(dir);
 			try {
 				identity = await files.realPath(dir, { signal });
 			} catch {
 				signal?.throwIfAborted();
 			}
-			if (visitedDirectories.has(identity)) return;
+			if (visitedDirectories.has(identity)) return [];
 			visitedDirectories.add(identity);
 		} catch {
 			signal?.throwIfAborted();
-			return;
+			return [];
 		}
-		await addIgnoreRules(dir);
 		let entries: Awaited<ReturnType<typeof files.readDirectory>>;
 		try {
 			entries = await files.readDirectory(dir, { signal });
 		} catch {
 			signal?.throwIfAborted();
-			return;
+			return [];
 		}
-		for (const entry of entries) {
-			signal?.throwIfAborted();
-			if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-			const path = paths.join(dir, entry.name);
-			let kind = entry.kind;
-			if (entry.symbolicLink) {
+		await addIgnoreRules(dir);
+		const visibleEntries = entries.filter((entry) => !entry.name.startsWith(".") && entry.name !== "node_modules");
+		const resolvedKinds = await Promise.all(
+			visibleEntries.map(async (entry) => {
+				const path = paths.join(dir, entry.name);
+				if (!entry.symbolicLink) return { entry, path, kind: entry.kind, symbolicLink: false };
 				try {
-					kind = (await files.stat(path, { signal }))?.kind ?? "other";
+					const kind = (await files.stat(path, { signal }))?.kind ?? "other";
+					return { entry, path, kind, symbolicLink: true };
 				} catch {
 					signal?.throwIfAborted();
-					continue;
+					return { entry, path, kind: undefined, symbolicLink: true };
 				}
-			}
+			}),
+		);
+		const localFiles: string[] = [];
+		const subdirs: Array<{ path: string; knownDirectory: boolean }> = [];
+		for (const { entry, path, kind, symbolicLink } of resolvedKinds) {
+			signal?.throwIfAborted();
+			if (!kind) continue;
 			const relativePath = relative(path);
 			if (kind === "directory") {
-				if (!matcher.ignores(`${relativePath}/`)) await walk(path);
+				if (!matcher.ignores(`${relativePath}/`)) {
+					subdirs.push({ path, knownDirectory: !symbolicLink });
+				}
 			} else if (kind === "file" && !matcher.ignores(relativePath)) {
 				const isSkillFile = atRoot ? includeRootMarkdown && entry.name.endsWith(".md") : entry.name === "SKILL.md";
-				if (isSkillFile) skillFiles.push(path);
+				if (isSkillFile) localFiles.push(path);
 			}
 		}
+		const nestedFiles: string[] = [];
+		for (let offset = 0; offset < subdirs.length; offset += SKILL_WALK_CONCURRENCY) {
+			signal?.throwIfAborted();
+			const batch = subdirs.slice(offset, offset + SKILL_WALK_CONCURRENCY);
+			const batchResults = await Promise.all(batch.map((subdir) => walk(subdir.path, false, subdir.knownDirectory)));
+			for (const filesInDir of batchResults) nestedFiles.push(...filesInDir);
+		}
+		return [...localFiles, ...nestedFiles];
 	};
 
-	await walk(root, true);
+	skillFiles.push(...(await walk(root, true, false)));
 	return skillFiles;
 }

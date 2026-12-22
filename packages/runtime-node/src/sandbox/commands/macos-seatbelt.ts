@@ -10,6 +10,7 @@ import {
 } from "@astravia/action-rpc";
 import type { SandboxShellGrant } from "@astravia/runtime-core/sandbox";
 import type { ForegroundCommandOperations } from "@astravia/runtime-tools";
+import { lowerChildProcessPriority } from "../../coding/host/process-tree.js";
 import { getSandboxShellGrant } from "../sandbox-permissions.js";
 import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
 import { resolveGitGlobalConfig } from "./git-config.js";
@@ -231,6 +232,7 @@ export function createMacosSeatbeltCommandOperations(
 						env: buildSandboxEnv(cwd, tempRoot, env, astraviaShimDir, actionServer),
 						stdio: ["ignore", "pipe", "pipe"],
 					});
+					lowerChildProcessPriority(child.pid);
 					let timedOut = false;
 					let timeoutHandle: NodeJS.Timeout | undefined;
 					if (typeof timeout === "number" && timeout > 0) {

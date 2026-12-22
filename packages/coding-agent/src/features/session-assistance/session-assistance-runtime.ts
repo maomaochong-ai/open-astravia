@@ -60,7 +60,7 @@ export class CodingAgentSessionAssistanceRuntime {
 			`<user_message>\n${trimmedUser}\n</user_message>\n\n` +
 			`<assistant_reply>\n${trimmedAssistant}\n</assistant_reply>`;
 
-		return this.runWithFailover("title.generate", async ({ model, apiKey, reasoning }) => {
+		return this.runWithFailover("title.generate", async ({ model, apiKey }) => {
 			const stream = await (this.options.streamFn ?? streamSimple)(
 				model,
 				{
@@ -74,7 +74,10 @@ export class CodingAgentSessionAssistanceRuntime {
 						},
 					],
 				},
-				{ apiKey, maxTokens: 256, reasoning, sessionId: this.options.readSessionId() },
+				// 标题生成不开启推理：一句话标题不需要 thinking，而 reasoning 模型
+				// 会把任务分析写进 thinking 再被 rawThinking 兜底当成标题（侧栏出现
+				// “We need to generate a title for…” 一类文本）。
+				{ apiKey, maxTokens: 256, sessionId: this.options.readSessionId() },
 			);
 			const response = await stream.result();
 			if (response.stopReason === "error") {

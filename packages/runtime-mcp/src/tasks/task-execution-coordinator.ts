@@ -110,7 +110,7 @@ export class McpTaskExecutionCoordinator {
 				}
 				return task.result;
 			}
-			if (task.status === "failed") throw new Error(task.error.message || "MCP task failed");
+			if (task.status === "failed") throw new Error(task.error?.message || "MCP task failed");
 			throw new Error("MCP task was cancelled");
 		} catch (error) {
 			if (isAbortError(error) || options.signal?.aborted) {
@@ -156,15 +156,26 @@ export class McpTaskExecutionCoordinator {
 		const existing = this.active.get(initial.id);
 		if (existing) return existing.promise;
 		if (!client.waitForTask) return Promise.reject(new Error("MCP client cannot wait for tasks"));
+		let recordedTerminal = false;
 		const promise = client
 			.waitForTask(
 				{ taskId: initial.taskId },
 				{
 					...(this.options.waitTimeoutMs === undefined ? {} : { timeoutMs: this.options.waitTimeoutMs }),
 					...(signal ? { signal } : {}),
-					onStatus: async (task) => this.record(toSnapshot(task, initial), onUpdate),
+					onStatus: async (task) => {
+						if (isTerminal(task.status)) recordedTerminal = true;
+						await this.record(toSnapshot(task, initial), onUpdate);
+					},
 				},
 			)
+			.then(async (task) => {
+				if (isTerminal(task.status) && !recordedTerminal) {
+					recordedTerminal = true;
+					await this.record(toSnapshot(task, initial), onUpdate);
+				}
+				return task;
+			})
 			.finally(() => this.active.delete(initial.id));
 		this.active.set(initial.id, { client, taskId: initial.taskId, promise });
 		return promise;
@@ -242,7 +253,7 @@ function isTerminal(status: McpTaskStatus): boolean {
 }
 
 function isAbortError(error: unknown): boolean {
-	return error instanceof DOMException && error.name === "AbortError";
+	return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
 }
 
 function errorName(error: unknown): string {

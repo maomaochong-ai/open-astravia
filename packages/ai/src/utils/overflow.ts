@@ -102,10 +102,15 @@ export function isContextOverflow(message: AssistantMessage, contextWindow?: num
 		}
 	}
 
-	// Case 2: Silent overflow (z.ai style) - successful but usage exceeds context
+	// Case 2: Silent overflow (z.ai style) - successful but usage exceeds context.
+	//
+	// 判定需要明显超限，而不是严格 `>`：tokenizer 计数与模型元数据的窗口在
+	// 窗口附近会有小幅偏差，正常成功的回复其 input + cacheRead 也可能略高于
+	// 配置的 contextWindow。若按严格大于判溢出，一次成功的对话结束会被误判成
+	// 静默溢出，触发不必要的压缩 + 重试循环（表现为回复下方反复出现压缩）。
 	if (contextWindow && message.stopReason === "stop") {
 		const inputTokens = message.usage.input + message.usage.cacheRead;
-		if (inputTokens > contextWindow) {
+		if (inputTokens > contextWindow * 1.05) {
 			return true;
 		}
 	}

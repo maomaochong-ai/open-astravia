@@ -1,7 +1,11 @@
 import type { RuntimeFailure } from "../failure-contract.js";
 
+/** `maxRetries` sentinel that retries without an attempt limit. */
+export const RUNTIME_UNLIMITED_RETRIES = -1;
+
 export interface RuntimeTurnRetrySettings {
 	readonly enabled: boolean;
+	/** `RUNTIME_UNLIMITED_RETRIES` retries until success or cancellation. */
 	readonly maxRetries: number;
 	readonly baseDelayMs: number;
 	readonly maxDelayMs?: number;

@@ -99,6 +99,10 @@ export class CodingAgentSubagentStatePersistence implements RuntimeDocumentParti
 	private readonly now: () => number;
 	private readonly knownAgents = new Map<string, CodingAgentSubagentSnapshot>();
 	private readonly delivered = new Map<string, SubagentDeliveryMarker>();
+	private readonly persistedAgents = new Map<string, CodingAgentSubagentSnapshot>();
+	private readonly persistedDeliveries = new Set<string>();
+	private lastEntriesCount = 0;
+	private lastEntryId: string | undefined;
 	private context: RuntimeDocumentParticipantContext | undefined;
 	private persistenceTail: Promise<void> = Promise.resolve();
 	private latestPersistence: Promise<void> = Promise.resolve();
@@ -115,7 +119,7 @@ export class CodingAgentSubagentStatePersistence implements RuntimeDocumentParti
 		if (this.initialized) throw new Error("Coding Agent Subagent state persistence is already initialized");
 		this.initialized = true;
 		this.context = context;
-		const state = this.readRecoveryState(document);
+		const state = this.rebuildPersistedState(document);
 		for (const snapshot of state.agents) this.knownAgents.set(snapshot.id, cloneSnapshot(snapshot));
 		for (const marker of state.delivered) this.delivered.set(deliveryKey(marker), marker);
 		await this.options.restore(state);
@@ -123,20 +127,18 @@ export class CodingAgentSubagentStatePersistence implements RuntimeDocumentParti
 
 	async onDocumentChanged(document: ConversationDocument): Promise<void> {
 		if (this.disposed || !this.initialized || this.documentWriteDepth > 0) return;
-		const persisted = this.readRecoveryState(document);
-		const persistedAgents = new Map(persisted.agents.map((snapshot) => [snapshot.id, snapshot]));
-		const persistedDeliveries = new Set(persisted.delivered.map(deliveryKey));
+		this.syncPersistedState(document);
 		for (const [id, snapshot] of this.knownAgents) {
-			const current = persistedAgents.get(id);
+			const current = this.persistedAgents.get(id);
 			if (!current || !snapshotsEqual(current, snapshot)) {
 				this.schedule({ version: 1, event: "upsert", snapshot });
 			}
 		}
-		for (const id of persistedAgents.keys()) {
+		for (const id of this.persistedAgents.keys()) {
 			if (!this.knownAgents.has(id)) this.schedule({ version: 1, event: "remove", id });
 		}
 		for (const [key, marker] of this.delivered) {
-			if (persistedDeliveries.has(key)) continue;
+			if (this.persistedDeliveries.has(key)) continue;
 			this.schedule({
 				version: 1,
 				event: "delivery_claimed",
@@ -196,11 +198,53 @@ export class CodingAgentSubagentStatePersistence implements RuntimeDocumentParti
 		this.context = undefined;
 	}
 
-	private readRecoveryState(document: ConversationDocument): CodingAgentSubagentRecoveryState {
+	private rebuildPersistedState(document: ConversationDocument): CodingAgentSubagentRecoveryState {
 		const agents = new Map<string, CodingAgentSubagentSnapshot>();
 		const delivered = new Map<string, SubagentDeliveryMarker>();
-		for (const entry of document.entries) {
-			if (entry.type !== "custom" || entry.customType !== CODING_AGENT_SUBAGENT_STATE_CUSTOM_TYPE) continue;
+		this.applyEntries(document.entries, 0, agents, delivered);
+		this.persistedAgents.clear();
+		for (const [id, snapshot] of agents) this.persistedAgents.set(id, snapshot);
+		this.persistedDeliveries.clear();
+		for (const key of delivered.keys()) this.persistedDeliveries.add(key);
+		this.lastEntriesCount = document.entries.length;
+		this.lastEntryId = document.entries.at(-1)?.id;
+		return {
+			agents: [...agents.values()],
+			delivered: [...delivered.values()],
+		};
+	}
+
+	/**
+	 * 会话文档绝大多数变更都是追加新条目（消息、工具结果等）。
+	 * 只要前缀边界未变，就只增量折叠新增尾部，避免每次都对上千条历史 subagent_state_v1 重跑 Zod 校验。
+	 */
+	private syncPersistedState(document: ConversationDocument): void {
+		const { entries } = document;
+		const canAdvanceIncrementally =
+			entries.length >= this.lastEntriesCount &&
+			(this.lastEntriesCount === 0 || entries[this.lastEntriesCount - 1]?.id === this.lastEntryId);
+		if (!canAdvanceIncrementally) {
+			this.rebuildPersistedState(document);
+			return;
+		}
+		if (entries.length === this.lastEntriesCount) return;
+		const delivered = new Map<string, SubagentDeliveryMarker>();
+		this.applyEntries(entries, this.lastEntriesCount, this.persistedAgents, delivered);
+		for (const key of delivered.keys()) this.persistedDeliveries.add(key);
+		this.lastEntriesCount = entries.length;
+		this.lastEntryId = entries.at(-1)?.id;
+	}
+
+	private applyEntries(
+		entries: ConversationDocument["entries"],
+		startIndex: number,
+		agents: Map<string, CodingAgentSubagentSnapshot>,
+		delivered: Map<string, SubagentDeliveryMarker>,
+	): void {
+		for (let index = startIndex; index < entries.length; index += 1) {
+			const entry = entries[index];
+			if (!entry || entry.type !== "custom" || entry.customType !== CODING_AGENT_SUBAGENT_STATE_CUSTOM_TYPE)
+				continue;
 			const parsed = SubagentStateEventSchema.safeParse(entry.data);
 			if (!parsed.success) {
 				this.options.onRecoveryIssue?.(
@@ -216,10 +260,6 @@ export class CodingAgentSubagentStatePersistence implements RuntimeDocumentParti
 				delivered.set(deliveryKey(marker), marker);
 			}
 		}
-		return {
-			agents: [...agents.values()],
-			delivered: [...delivered.values()],
-		};
 	}
 
 	private schedule(event: SubagentStateEvent): void {

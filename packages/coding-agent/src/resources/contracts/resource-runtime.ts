@@ -44,7 +44,7 @@ export interface SessionResourceRuntime {
 	setRuntimeSkillPaths(paths: string[], signal?: AbortSignal): Promise<void>;
 	setAdditionalExtensionPaths(paths: string[]): void;
 	reloadSkills(signal?: AbortSignal): Promise<void>;
-	reload(): Promise<void>;
+	reload(signal?: AbortSignal): Promise<void>;
 	refreshSkillsIfChanged(signal?: AbortSignal): Promise<boolean>;
 	refreshContextResourcesIfChanged(signal?: AbortSignal): Promise<boolean>;
 }

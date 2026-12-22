@@ -189,6 +189,56 @@ describe("background command lifecycle", () => {
 		expect(events.at(-1)).toBe("tasks_cleared");
 	});
 
+	it("stops auto-promoted tasks after autoPromotedTimeoutMs and leaves explicit or finished tasks untouched", async () => {
+		vi.useFakeTimers();
+		try {
+			const { processOperations, service } = createControlledService();
+			const notifications: Array<{ id: string; status: string; endedBy?: string }> = [];
+			service.subscribeNotifications((task) =>
+				notifications.push({ id: task.id, status: task.status, endedBy: task.endedBy }),
+			);
+
+			const stuck = service.spawn({
+				command: "stuck-promoted",
+				cwd: "C:/workspace",
+				env: {},
+				notifyOnlyIfPromoted: true,
+			});
+			const waitPromise = service.wait(stuck.id, { maxMs: 100, autoPromotedTimeoutMs: 500 });
+			await vi.advanceTimersByTimeAsync(100);
+			await expect(waitPromise).resolves.toMatchObject({ stillRunning: true });
+			expect(service.get(stuck.id)?.status).toBe("running");
+
+			// Explicit background task must not be stopped by any auto-promoted timeout.
+			const explicit = service.spawn({ command: "explicit-daemon", cwd: "C:/workspace", env: {} });
+
+			// Promoted task that completes before the cap must finish normally and clear its timer.
+			const finishesInTime = service.spawn({
+				command: "finishes-in-time",
+				cwd: "C:/workspace",
+				env: {},
+				notifyOnlyIfPromoted: true,
+			});
+			const inTimeWait = service.wait(finishesInTime.id, { maxMs: 100, autoPromotedTimeoutMs: 500 });
+			await vi.advanceTimersByTimeAsync(100);
+			await expect(inTimeWait).resolves.toMatchObject({ stillRunning: true });
+			processOperations.exit("finishes-in-time", 0);
+
+			// Advance past stuck's 500ms cap.
+			await vi.advanceTimersByTimeAsync(450);
+
+			expect(service.get(stuck.id)).toMatchObject({ status: "killed", endedBy: "timeout" });
+			expect(service.get(finishesInTime.id)).toMatchObject({ status: "completed", exitCode: 0 });
+			expect(service.get(explicit.id)?.status).toBe("running");
+			expect(notifications).toEqual([
+				{ id: finishesInTime.id, status: "completed", endedBy: undefined },
+				{ id: stuck.id, status: "killed", endedBy: "timeout" },
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("isolates event and notification observers", () => {
 		const { processOperations, service } = createControlledService();
 		const events: string[] = [];
