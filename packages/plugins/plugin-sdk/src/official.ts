@@ -692,6 +692,8 @@ export interface PluginOfficialApi {
 		onChanged(handler: (event?: PluginOfficialPluginChangedEvent) => void): () => void;
 	};
 	dialog: {
+		/** Open the host's native directory picker and return the selected absolute folder path, or null when cancelled. */
+		selectFolder(): Promise<string | null>;
 		saveCopy(sourcePath: string, options?: PluginOfficialSaveCopyOptions): Promise<string | null>;
 		/**
 		 * 打开原生文件选择框，并把选中文件的**内容**一起返回。

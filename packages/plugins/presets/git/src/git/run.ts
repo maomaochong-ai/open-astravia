@@ -15,8 +15,52 @@ const FANOUT_CONCURRENCY = 8;
  */
 const UNTRACKED_STAT_LIMIT = 50;
 
-function git(cwd: string, args: string[]): Promise<PluginCommandRunResult> {
-	return getGitCommand().run("git", args, { cwd });
+function git(
+	cwd: string,
+	args: string[],
+	options?: { env?: Record<string, string> },
+): Promise<PluginCommandRunResult> {
+	return getGitCommand().run("git", args, { cwd, ...options });
+}
+
+/** Private index file inside the worktree's git dir used to diff untracked directory symlinks. */
+const UNTRACKED_DIFF_INDEX_NAME = "astravia-untracked-diff.index";
+
+let untrackedDiffQueue: Promise<void> = Promise.resolve();
+
+function enqueueUntrackedDiff<T>(task: () => Promise<T>): Promise<T> {
+	const result = untrackedDiffQueue.then(task, task);
+	untrackedDiffQueue = result.then(
+		() => undefined,
+		() => undefined,
+	);
+	return result;
+}
+
+/**
+ * Fallback for untracked directory symlinks: `git diff --no-index -- /dev/null <path>`
+ * dereferences `<path>` as a directory and fails with exit code 1 and empty stdout.
+ * Staging the path into a private index lets git emit the real `120000` symlink patch
+ * without touching the repository's own index.
+ */
+function untrackedSymlinkDiff(root: string, path: string): Promise<string> {
+	return enqueueUntrackedDiff(async () => {
+		const dirRes = await git(root, ["rev-parse", "--absolute-git-dir"]);
+		if (dirRes.exitCode !== 0) return "";
+		const gitDir = dirRes.stdout.trim();
+		if (!gitDir) return "";
+		const env = { GIT_INDEX_FILE: `${gitDir}/${UNTRACKED_DIFF_INDEX_NAME}` };
+		try {
+			const reset = await git(root, ["read-tree", "--empty"], { env });
+			if (reset.exitCode !== 0) return "";
+			const add = await git(root, ["add", "--", path], { env });
+			if (add.exitCode !== 0) return "";
+			const diff = await git(root, ["diff", "--cached", "--", path], { env });
+			return diff.exitCode === 0 || diff.exitCode === 1 ? diff.stdout : "";
+		} finally {
+			await git(root, ["read-tree", "--empty"], { env }).catch(() => undefined);
+		}
+	});
 }
 
 /** `Promise.all(items.map(fn))` with a ceiling on how many run at once. */
@@ -96,6 +140,9 @@ export async function fileDiff(root: string, entry: ChangeEntry, section: Change
 		const res = await git(root, ["diff", "--no-index", "--", "/dev/null", entry.path]);
 		if (res.exitCode !== 0 && res.exitCode !== 1) {
 			throw new Error(res.stderr.trim() || `git diff failed (exit ${res.exitCode})`);
+		}
+		if (res.stdout.length === 0 && res.stderr.trim().length > 0) {
+			return untrackedSymlinkDiff(root, entry.path);
 		}
 		return res.stdout;
 	}
