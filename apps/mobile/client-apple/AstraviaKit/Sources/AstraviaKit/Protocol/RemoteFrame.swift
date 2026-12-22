@@ -91,6 +91,11 @@ public enum RemoteRequestMethod: String, Sendable, CaseIterable {
 	case fileStat = "file.stat"
 	case fileRead = "file.read"
 	case screenSubscribe = "screen.subscribe"
+	/// The plugin tool-call views, their files and calls; only sent to a desktop that declares `pluginViews`.
+	case pluginViews = "plugin.views"
+	case pluginAsset = "plugin.asset"
+	case toolCall = "tool.call"
+	case pluginCall = "plugin.call"
 }
 
 public struct RemoteRequest: Equatable, Sendable {
@@ -114,7 +119,7 @@ public enum RemoteErrorCode: String, Sendable {
 	case forbidden
 	/// The file is larger than a phone may preview.
 	case tooLarge = "too_large"
-	/// The file changed between two chunks of one `file.read`.
+	/// The file changed between two chunks of one `file.read`, or a `plugin.asset` revision is stale.
 	case fileChanged = "file_changed"
 }
 
@@ -151,6 +156,8 @@ public enum RemoteEventName: String, Sendable, CaseIterable {
 	case screenStatus = "screen.status"
 	/// The desktop's pointer shape, for a phone that draws the pointer itself.
 	case screenCursor = "screen.cursor"
+	/// The desktop's plugin view list changed.
+	case pluginViews = "plugin.views"
 }
 
 public struct RemoteEvent: Equatable, Sendable {
