@@ -56,7 +56,8 @@ async function register(language: "en" | "zh") {
 	const { registerDialogIpc } = await import("./dialog.js");
 	registerDialogIpc();
 	return {
-		openFileContents: (options: unknown) => electron.handlers.get("astravia:dialog:open-file-contents")?.({}, options),
+		openFileContents: (options: unknown) =>
+			electron.handlers.get("astravia:dialog:open-file-contents")?.({}, options),
 		saveHtml: () => electron.handlers.get("astravia:dialog:save-html")?.({}, "chat.html", "<p>x</p>"),
 		selectImages: () => electron.handlers.get("astravia:dialog:select-images")?.({}),
 		selectProjectFolder: () => electron.handlers.get("astravia:dialog:select-folder")?.({}),
