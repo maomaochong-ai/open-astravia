@@ -1,10 +1,10 @@
 import Foundation
 
-public enum ToolCardStatus: String, Codable, Sendable {
+public nonisolated enum ToolCardStatus: String, Codable, Sendable {
 	case generating, running, done, failed
 }
 
-public struct ToolCard: Equatable, Codable, Sendable, Identifiable {
+public nonisolated struct ToolCard: Equatable, Codable, Sendable, Identifiable {
 	public var toolCallId: String
 	public var toolName: String
 	public var status: ToolCardStatus
@@ -16,7 +16,7 @@ public struct ToolCard: Equatable, Codable, Sendable, Identifiable {
 	public var id: String { toolCallId }
 }
 
-public struct AssistantTurn: Equatable, Codable, Sendable {
+public nonisolated struct AssistantTurn: Equatable, Codable, Sendable {
 	public var id: String
 	public var text: String
 	public var thinking: String
@@ -27,7 +27,7 @@ public struct AssistantTurn: Equatable, Codable, Sendable {
 }
 
 /// A picture or file sent with a prompt from this phone, shown on its bubble.
-public struct TranscriptAttachment: Equatable, Codable, Sendable {
+public nonisolated struct TranscriptAttachment: Equatable, Codable, Sendable {
 	public var kind: PromptAttachment.Kind
 	public var name: String
 
@@ -37,7 +37,7 @@ public struct TranscriptAttachment: Equatable, Codable, Sendable {
 	}
 }
 
-public enum TranscriptItem: Equatable, Codable, Sendable, Identifiable {
+public nonisolated enum TranscriptItem: Equatable, Codable, Sendable, Identifiable {
 	case user(id: String, text: String, at: Double?, attachments: [TranscriptAttachment] = [])
 	case assistant(AssistantTurn)
 	case marker(id: String, text: String, at: Double?)

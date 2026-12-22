@@ -48,8 +48,9 @@ struct ProjectSheet: View {
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
+		.presentationDetents(UIDevice.current.userInterfaceIdiom == .pad ? [.large] : [.medium, .large])
 		.presentationDragIndicator(.visible)
+		.presentationSizing(.page)
 		// Brings in projects the phone has no session for yet.
 		.task(id: model.online) {
 			if model.online { await model.refreshProjects() }

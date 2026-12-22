@@ -2,7 +2,7 @@ import Foundation
 
 /// One picture or file the user attached to a prompt, held in memory until it is sent.
 public struct PromptAttachment: Equatable, Identifiable, Sendable {
-	public enum Kind: String, Codable, Sendable {
+	public nonisolated enum Kind: String, Codable, Sendable {
 		case image, file
 	}
 

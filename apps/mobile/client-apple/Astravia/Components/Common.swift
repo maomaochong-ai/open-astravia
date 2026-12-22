@@ -34,7 +34,10 @@ struct UnpairedView: View {
 
 	var body: some View {
 		ContentUnavailableView {
-			Label(L10n.Home.unpairedTitle, systemImage: "laptopcomputer.and.iphone")
+			Label(
+				L10n.Home.unpairedTitle,
+				systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "laptopcomputer.and.ipad" : "laptopcomputer.and.iphone"
+			)
 		} description: {
 			Text(L10n.Home.unpairedDescription)
 		} actions: {

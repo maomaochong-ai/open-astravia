@@ -2,54 +2,86 @@ import SwiftUI
 import UIKit
 import AstraviaKit
 
-/// Home as a full-width drawer over the slot. It slides in from the left while the
-/// page behind shifts a quarter over and dims; dragging from the left edge pulls it
-/// out and dragging left on its first page puts it away, both under the finger.
+extension EnvironmentValues {
+	/// True while Home stays pinned beside the slot on wide windows (iPad / Stage Manager).
+	@Entry var homeBeside = false
+	/// Exact width of the active detail pane, known before a newly pushed page lays out.
+	@Entry var slotWidth: CGFloat = 0
+}
+
+/// Home as a full-width drawer over the slot on compact widths, or a pinned sidebar beside
+/// the slot on wide windows. Keeping both panes in one `ZStack` preserves view identity,
+/// scroll position, and composer drafts when rotating or resizing across the breakpoint.
 struct HomeDrawer<Content: View, Drawer: View>: View {
 	/// Off while unpaired: there is no Home to open.
 	var enabled: Bool
 	@ViewBuilder var content: Content
 	@ViewBuilder var drawer: Drawer
 	@Environment(Router.self) private var router
-	@State private var width: CGFloat = 0
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	/// The finger's travel while dragging the drawer open or shut.
 	@State private var drag: CGFloat = 0
 
-	/// 0 is shut, 1 is open.
-	private var progress: CGFloat {
-		let base: CGFloat = router.drawerOpen ? 1 : 0
-		guard width > 0 else { return base }
-		return min(max(base + drag / width, 0), 1)
-	}
-
 	var body: some View {
-		let progress = progress
-		let open = router.drawerOpen
-		ZStack {
-			content
-				.overlay {
-					Color.black.opacity(0.3 * progress)
-						.ignoresSafeArea()
-						.allowsHitTesting(false)
+		GeometryReader { proxy in
+			let width = proxy.size.width
+			let canPin = horizontalSizeClass == .regular && AdaptiveLayout.showsSidebarBeside(windowWidth: width, paired: enabled)
+			let pinned = canPin && router.sidebarVisible
+			let sidebar = CGFloat(AdaptiveLayout.sidebarWidth(for: width))
+			let base: CGFloat = router.drawerOpen ? 1 : 0
+			let progress: CGFloat = canPin ? 0 : (width > 0 ? min(max(base + drag / width, 0), 1) : base)
+			let open = !canPin && router.drawerOpen
+			let slotWidth = pinned ? max(0, width - sidebar) : width
+			ZStack(alignment: .leading) {
+				content
+					.frame(width: slotWidth)
+					.environment(\.slotWidth, slotWidth)
+					.overlay {
+						if !canPin {
+							Color.black.opacity(0.3 * progress)
+								.ignoresSafeArea()
+								.allowsHitTesting(false)
+						}
+					}
+					.offset(x: pinned ? sidebar : (canPin ? 0 : progress * width * 0.25))
+					.allowsHitTesting(canPin || !open)
+					.accessibilityHidden(open)
+					.gesture(DrawerPan(
+						opens: true,
+						canBegin: { !canPin && enabled && !router.drawerOpen },
+						onChange: { drag = max(0, $0) },
+						onEnd: { settle(translation: $0, velocity: $1, width: width, beside: canPin) }
+					))
+				if enabled {
+					drawer
+						.frame(width: canPin ? sidebar : width)
+						.offset(x: canPin ? (router.sidebarVisible ? 0 : -sidebar) : (progress - 1) * width)
+						.allowsHitTesting(pinned || open)
+						.accessibilityHidden(!pinned && !open)
+						.accessibilityAction(.escape) { if !canPin { router.closeDrawer() } }
+						.gesture(DrawerPan(
+							opens: false,
+							canBegin: { !canPin && router.drawerOpen && router.path.isEmpty },
+							onChange: { drag = min(0, $0) },
+							onEnd: { settle(translation: $0, velocity: $1, width: width, beside: canPin) }
+						))
 				}
-				.offset(x: progress * width * 0.25)
-				.allowsHitTesting(!open)
-				.accessibilityHidden(open)
-				.gesture(DrawerPan(opens: true, canBegin: { enabled && !router.drawerOpen }, onChange: { drag = max(0, $0) }, onEnd: settle))
-			if enabled {
-				drawer
-					.offset(x: (progress - 1) * width)
-					.allowsHitTesting(open)
-					.accessibilityHidden(!open)
-					.accessibilityAction(.escape) { router.closeDrawer() }
-					.gesture(DrawerPan(opens: false, canBegin: { router.drawerOpen && router.path.isEmpty }, onChange: { drag = min(0, $0) }, onEnd: settle))
+			}
+			.frame(width: width, height: proxy.size.height, alignment: .leading)
+			.environment(\.homeBeside, canPin)
+			.onChange(of: canPin, initial: true) { _, isBeside in
+				router.homeBeside = isBeside
+				if isBeside {
+					drag = 0
+					router.drawerOpen = false
+				}
 			}
 		}
-		.onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
 	}
 
 	/// Past halfway, or flicked, it goes the rest of the way; otherwise it springs back.
-	private func settle(translation: CGFloat, velocity: CGFloat) {
+	private func settle(translation: CGFloat, velocity: CGFloat, width: CGFloat, beside: Bool) {
+		guard !beside else { return }
 		let reached = (router.drawerOpen ? 1 : 0) + translation / max(width, 1)
 		let open = abs(velocity) > 500 ? velocity > 0 : reached > 0.5
 		withAnimation(.snappy) {
@@ -59,18 +91,21 @@ struct HomeDrawer<Content: View, Drawer: View>: View {
 	}
 }
 
-/// Opens Home from the slot's top-left corner.
+/// Opens Home from the slot's top-left corner, or toggles the pinned sidebar on wide iPad windows.
 struct DrawerButton: View {
 	@Environment(Router.self) private var router
+	@Environment(\.homeBeside) private var homeBeside
 
 	var body: some View {
-		Button {
+		Button(L10n.Home.title, systemImage: homeBeside ? "sidebar.left" : "line.3.horizontal") {
 			tapHaptic()
-			router.openDrawer()
-		} label: {
-			Image(systemName: "line.3.horizontal")
+			if homeBeside {
+				router.toggleSidebar()
+			} else {
+				router.openDrawer()
+			}
 		}
-		.accessibilityLabel(L10n.Home.title)
+		.id(homeBeside)
 		.accessibilityIdentifier("drawer.open")
 	}
 }

@@ -99,6 +99,7 @@ struct PairView: View {
 				.padding(.bottom, 8)
 			}
 			.padding(.horizontal, 24)
+			.frame(maxWidth: CGFloat(AdaptiveLayout.formMaxWidth))
 			.frame(maxWidth: .infinity)
 			.background(Theme.page)
 			.navigationTitle(L10n.Pair.title)

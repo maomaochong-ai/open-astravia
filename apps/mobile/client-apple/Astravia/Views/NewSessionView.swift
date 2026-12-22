@@ -6,13 +6,15 @@ import AstraviaKit
 struct NewSessionView: View {
 	@Environment(AppModel.self) private var model
 	@Environment(Router.self) private var router
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@Environment(\.slotWidth) private var slotWidth
 	/// `nil` starts in the desktop's conversations.
 	@State private var projectCwd: String?
 	/// Empty keeps the desktop's default model and thinking level.
 	@State private var modelChoice = ModelChoice()
 	@State private var pickingModel = false
 	@State private var pickingProject = false
-	@State private var draft = PromptDraft()
+	@State private var composer = ComposerController()
 	@State private var pageWidth: CGFloat = 0
 	@State private var keyboardUp = false
 
@@ -21,6 +23,8 @@ struct NewSessionView: View {
 	}
 
 	private var offline: Bool { LinkIndicator(model.link) == .offline }
+	private var isRegular: Bool { horizontalSizeClass == .regular }
+	private var effectivePageWidth: CGFloat { slotWidth > 0 ? slotWidth : pageWidth }
 
 	var body: some View {
 		Group {
@@ -31,7 +35,13 @@ struct NewSessionView: View {
 					.opacity(model.ready ? 1 : 0)
 			}
 		}
-		.background { WelcomeBackdrop().ignoresSafeArea() }
+		.background {
+			if UIDevice.current.userInterfaceIdiom == .pad {
+				Theme.page.ignoresSafeArea()
+			} else {
+				WelcomeBackdrop().ignoresSafeArea()
+			}
+		}
 		.onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbarBackground(.hidden, for: .navigationBar)
@@ -49,7 +59,7 @@ struct NewSessionView: View {
 				return
 			}
 			router.failedStart = nil
-			draft = start.draft
+			composer.draft = start.draft
 			projectCwd = start.projectCwd
 			modelChoice = start.modelChoice
 		}
@@ -68,16 +78,27 @@ struct NewSessionView: View {
 	private var welcome: some View {
 		let cards = TaskBoard.cards(model.sessions, conversationCwd: model.conversationCwd)
 		return VStack(alignment: .leading, spacing: 0) {
-			// With nothing on the board the avatar has no header to sit in; it greets from the top.
-			if cards.isEmpty {
-				// Asleep only once the link has failed, not while the first connect is under way.
-				BotAvatar(size: 40, asleep: offline, blinksOnAppear: 3)
-					.padding(.bottom, 18)
+			if isRegular { Spacer(minLength: 28) }
+			VStack(alignment: isRegular ? .center : .leading, spacing: 0) {
+				if isRegular {
+					Image("AstraviaMark")
+						.resizable()
+						.scaledToFit()
+						.frame(width: 44, height: 44)
+						.padding(.bottom, 20)
+						.accessibilityHidden(true)
+				} else if cards.isEmpty {
+					// With nothing on the board the avatar has no header to sit in; it greets from the top.
+					// Asleep only once the link has failed, not while the first connect is under way.
+					BotAvatar(size: 40, asleep: offline, blinksOnAppear: 3)
+						.padding(.bottom, 18)
+				}
+				greeting
+				locationMenu
+					.padding(.top, isRegular ? 14 : 18)
 			}
-			greeting
-			locationMenu
-				.padding(.top, 18)
-			Spacer(minLength: 16)
+			.frame(maxWidth: .infinity, alignment: isRegular ? .center : .leading)
+			Spacer(minLength: 28)
 			// Typing is about the new session; the board steps aside for the keyboard.
 			if !keyboardUp {
 				BoardSummary(cards: cards, avatarAsleep: offline)
@@ -93,14 +114,21 @@ struct NewSessionView: View {
 		.contentShape(Rectangle())
 		.onTapGesture { dismissKeyboard() }
 		.animation(.snappy, value: keyboardUp)
-		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+			// Ignore iPad hardware-keyboard shortcut bars (~55pt) so tapping the field with
+			// an external keyboard does not thrash the welcome layout.
+			let height = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+			if height > 120, !keyboardUp { keyboardUp = true }
+		}
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+			if keyboardUp { keyboardUp = false }
+		}
 		// Until the desktop answers, the link pill stands where the composer goes: it spins
 		// while connecting and, once the link has failed, offers a reconnect.
 		.safeAreaInset(edge: .bottom, spacing: 0) {
 			Group {
 				if model.online {
-					ChatInputBar(draft: $draft, placeholder: L10n.Chat.composerPlaceholder, skillScope: projectCwd) { sent in
+					ChatInputBar(composer: composer, placeholder: L10n.Chat.composerPlaceholder, skillScope: projectCwd) { sent in
 						send(sent)
 					}
 				} else {
@@ -114,17 +142,34 @@ struct NewSessionView: View {
 	}
 
 	/// Two large lines at the top left, the second lit in the backdrop's colours.
+	@ViewBuilder
 	private var greeting: some View {
-		VStack(alignment: .leading, spacing: 2) {
-			Text(L10n.NewSession.greeting)
-				.foregroundStyle(Theme.ink)
-			Text(L10n.NewSession.subtitle)
-				.foregroundStyle(LinearGradient(colors: [Theme.greetingStart, Theme.greetingEnd], startPoint: .leading, endPoint: .trailing))
+		if isRegular {
+			VStack(alignment: .center, spacing: 8) {
+				Text(L10n.NewSession.greeting)
+					.font(.system(size: 16, weight: .regular))
+					.tracking(1.2)
+					.foregroundStyle(Theme.dim)
+				Text(L10n.NewSession.subtitle)
+					.font(.system(size: 36, weight: .medium))
+					.tracking(-0.6)
+					.foregroundStyle(Theme.ink)
+			}
+			.multilineTextAlignment(.center)
+			.accessibilityElement(children: .combine)
+			.accessibilityAddTraits(.isHeader)
+		} else {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(L10n.NewSession.greeting)
+					.foregroundStyle(Theme.ink)
+				Text(L10n.NewSession.subtitle)
+					.foregroundStyle(LinearGradient(colors: [Theme.greetingStart, Theme.greetingEnd], startPoint: .leading, endPoint: .trailing))
+			}
+			.font(.system(size: 34, weight: .semibold))
+			.multilineTextAlignment(.leading)
+			.accessibilityElement(children: .combine)
+			.accessibilityAddTraits(.isHeader)
 		}
-		.font(.system(size: 34, weight: .semibold))
-		.multilineTextAlignment(.leading)
-		.accessibilityElement(children: .combine)
-		.accessibilityAddTraits(.isHeader)
 	}
 
 	private var modelMenu: some View {

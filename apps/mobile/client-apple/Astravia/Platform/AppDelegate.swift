@@ -2,12 +2,18 @@ import Observation
 import UIKit
 import AstraviaKit
 
-/// Portrait everywhere except the remote desktop, which may turn to landscape.
+/// Portrait everywhere on iPhone except the remote desktop, which may turn to landscape.
+/// iPad allows every orientation at all times so multitasking and Stage Manager work freely.
 enum OrientationLock {
-	static private(set) var mask: UIInterfaceOrientationMask = .portrait
+	static private(set) var mask: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
 
-	/// Allows `next` and turns the screen to `turn` (or the first of `next`) at once.
+	static var supported: UIInterfaceOrientationMask {
+		UIDevice.current.userInterfaceIdiom == .pad ? .all : mask
+	}
+
+	/// Allows `next` and turns the screen to `turn` (or the first of `next`) at once on iPhone.
 	static func allow(_ next: UIInterfaceOrientationMask, turn: UIInterfaceOrientationMask? = nil) {
+		guard UIDevice.current.userInterfaceIdiom != .pad else { return }
 		mask = next
 		for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
 			for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
@@ -43,7 +49,7 @@ final class QuickActions {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
 	func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-		OrientationLock.mask
+		OrientationLock.supported
 	}
 
 	func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {

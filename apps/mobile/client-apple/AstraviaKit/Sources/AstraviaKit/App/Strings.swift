@@ -243,6 +243,11 @@ public enum L10n {
 		public static func removeAttachment(_ name: String) -> String { tr("chat.removeAttachment \(name)") }
 		public static var model: String { tr("chat.model") }
 		public static var modelsLoading: String { tr("chat.modelsLoading") }
+		public static var modelFavorites: String { tr("chat.modelFavorites") }
+		public static var modelFavoritesEmpty: String { tr("chat.modelFavoritesEmpty") }
+		public static var modelFavoriteAdd: String { tr("chat.modelFavoriteAdd") }
+		public static var modelFavoriteRemove: String { tr("chat.modelFavoriteRemove") }
+		public static var modelSearch: String { tr("chat.modelSearch") }
 		public static var thinkingLevel: String { tr("chat.thinkingLevel") }
 
 		/// Known provider effort values get a name; anything else shows as the desktop sent it.

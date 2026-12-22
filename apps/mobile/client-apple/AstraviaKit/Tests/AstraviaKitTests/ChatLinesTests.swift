@@ -58,4 +58,103 @@ import Testing
 		}
 		#expect(id == "pending-turn" && streaming && empty && ends)
 	}
+
+	@Test func settledMarkdownReplyExpandsIntoBlockLevelLazyRows() {
+		let longMarkdown = """
+		# 概览
+
+		第一段说明。
+
+		- 要点一
+		- 要点二
+
+		```swift
+		let x = 1
+		```
+
+		> 引用内容
+
+		---
+
+		| 列A | 列B |
+		| --- | --- |
+		| 1 | 2 |
+
+		1. 步骤一
+		2. 步骤二
+		"""
+		let built = ChatDisplayRows.build([
+			.user(id: "u1", text: "给我一份详细报告", at: 1),
+			reply("a1", text: longMarkdown),
+		])
+		let blocks = built.rows.compactMap { row -> (String, MarkdownBlock, Double)? in
+			if case let .markdownBlock(id, block, spacing) = row { return (id, block, spacing) }
+			return nil
+		}
+		#expect(blocks.count == 8, "heading, paragraph, bullets, code, quote, rule, table, ordered")
+		#expect(blocks.map(\.0) == (0 ..< 8).map { "a1-text-b\($0)" })
+		#expect(blocks.dropLast().allSatisfy { $0.2 == 16 }, "blocks within a reply keep 16pt rhythm")
+		#expect(blocks.last?.2 == 10, "last block before the copy footer keeps 10pt spacing")
+		#expect(built.rows.map(\.id).count == Set(built.rows.map(\.id)).count)
+	}
+
+	@Test func liveStreamingTextStaysWholeWhileEarlierSettledTextSplitsIntoBlocks() {
+		let built = ChatDisplayRows.build([
+			.user(id: "u1", text: "继续", at: 1),
+			reply("a1", text: "先看第一段\n\n再看第二段", tools: [tool("t1")]),
+			reply("a2", text: "正在输出中", streaming: true),
+		])
+		let blockIds = built.rows.compactMap { row -> String? in
+			if case let .markdownBlock(id, _, _) = row { return id }
+			return nil
+		}
+		let liveIds = built.rows.compactMap { row -> String? in
+			if case let .liveText(id, _, _) = row { return id }
+			return nil
+		}
+		#expect(blockIds == ["a1-text-b0", "a1-text-b1"])
+		#expect(liveIds == ["a2-text"])
+	}
+
+	@Test func hidesLeadingTimestampWhenOlderHistoryExists() {
+		let items: [TranscriptItem] = [.user(id: "u1", text: "你好", at: 100)]
+		let withTimestamp = ChatDisplayRows.build(items, hideLeadingTimestamp: false).rows
+		let withoutTimestamp = ChatDisplayRows.build(items, hideLeadingTimestamp: true).rows
+		#expect(withTimestamp.first?.id == "ts")
+		#expect(withoutTimestamp.first?.id == "u1")
+	}
+
+	@Test func paginationKeepsOrAdvancesTopAnchorAcrossBoundaryMerge() {
+		let before = ["a2-head", "a2-text-b0", "a2-text-b1", "u3"]
+		let after: Set<String> = ["a1-head", "a1-text-b0", "a2-text-b0", "a2-text-b1", "u3"]
+		#expect(ChatPagination.survivingTopAnchor(currentTop: "a2-text-b0", before: before, after: after) == "a2-text-b0")
+		#expect(ChatPagination.survivingTopAnchor(currentTop: "a2-head", before: before, after: after) == "a2-text-b0")
+		#expect(ChatPagination.survivingTopAnchor(currentTop: nil, before: before, after: after) == nil)
+
+		let shortRows = ChatDisplayRows.build([.user(id: "u1", text: "hi", at: 1)]).rows
+		#expect(ChatPagination.prefetchRowId(in: shortRows, hasOlder: true, depth: 10) == nil)
+		#expect(ChatPagination.prefetchRowId(in: shortRows, hasOlder: false, depth: 0) == nil)
+		#expect(ChatPagination.prefetchRowId(in: shortRows, hasOlder: true, depth: 0) == shortRows.first?.id)
+	}
+
+	@Test func markdownBlockParserHandlesCRLFAndCacheConsistency() {
+		let crlf = "# Title\r\n\r\nLine 1\r\nLine 2"
+		let first = MarkdownBlock.parse(crlf)
+		let second = MarkdownBlock.parse(crlf)
+		#expect(first == [.heading(1, "Title"), .paragraph("Line 1\nLine 2")])
+		#expect(first == second)
+	}
+
+	@Test func textMeasureWidthQuantizeHandlesUnconstrainedAndExtremeValuesWithoutOverflow() {
+		#expect(TextMeasureWidth.quantize(nil) == -1)
+		#expect(TextMeasureWidth.quantize(.infinity) == -1)
+		#expect(TextMeasureWidth.quantize(.greatestFiniteMagnitude) == -1)
+		#expect(TextMeasureWidth.quantize(1e30) == -1)
+		#expect(TextMeasureWidth.quantize(TextMeasureWidth.maxConstrained) == -1)
+		#expect(TextMeasureWidth.quantize(.nan) == 0)
+		#expect(TextMeasureWidth.quantize(0) == 0)
+		#expect(TextMeasureWidth.quantize(-42) == 0)
+		#expect(TextMeasureWidth.quantize(353.25) == 707)
+		#expect(TextMeasureWidth.quantize(680) == 1360)
+	}
 }

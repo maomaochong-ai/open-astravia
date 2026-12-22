@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AstraviaKit
 
 /// Read-only text the user can long-press to select any part of, with the
 /// system's handles and Copy menu; SwiftUI's `Text` on iOS only copies all of it.
@@ -39,8 +40,8 @@ struct SelectableText: UIViewRepresentable {
 	}
 
 	func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
-		let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? .greatestFiniteMagnitude
-		return context.coordinator.measure.size(of: text, width: width)
+		if let proposed = proposal.width, proposed.isNaN || proposed <= 0 { return .zero }
+		return TextMeasure.shared.size(of: text, width: proposal.width)
 	}
 
 	final class Coordinator: NSObject, UITextViewDelegate {
@@ -49,7 +50,7 @@ struct SelectableText: UIViewRepresentable {
 		var shown: NSAttributedString?
 		/// Held here: the layout manager keeps its delegate weakly.
 		let chips = ChipLayoutDelegate()
-		let measure = TextMeasure()
+
 
 		/// A tap on a link goes where SwiftUI's links go, so a desktop file opens in the app.
 		func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
@@ -71,36 +72,58 @@ final class FittedTextView: UITextView {
 	}
 }
 
-/// Lays text out off screen, in the same TextKit 2 setup as the shown view, for `sizeThatFits`.
+/// Shared off-screen TextKit 2 measurer for `SelectableText.sizeThatFits`.
+/// Sharing one pipeline and caching sizes across cell recycling avoids allocating
+/// three TextKit 2 objects per paragraph while scrolling through long chats.
 final class TextMeasure {
+	static let shared = TextMeasure()
+
+	private final class CacheEntry {
+		weak var text: NSAttributedString?
+		let size: CGSize
+
+		init(text: NSAttributedString, size: CGSize) {
+			self.text = text
+			self.size = size
+		}
+	}
+
 	private let storage = NSTextContentStorage()
 	private let layout = NSTextLayoutManager()
 	private let container = NSTextContainer()
+	private let sizeCache: NSCache<NSString, CacheEntry> = {
+		let cache = NSCache<NSString, CacheEntry>()
+		cache.countLimit = 2048
+		return cache
+	}()
+	private weak var lastMeasured: NSAttributedString?
 
-	init() {
+	private init() {
 		container.lineFragmentPadding = 0
 		layout.textContainer = container
 		storage.addTextLayoutManager(layout)
 	}
 
-	/// The last answer per width: a lazy list asks again for every row it re-measures,
-	/// which while a reply streams is on every update, and the text has not changed.
-	private var sizes: [CGFloat: CGSize] = [:]
-	private var measured: NSAttributedString?
-
-	func size(of text: NSAttributedString, width: CGFloat) -> CGSize {
-		if text !== measured, storage.attributedString?.isEqual(to: text) != true {
-			storage.attributedString = text
-			sizes.removeAll()
+	func size(of text: NSAttributedString, width: CGFloat?) -> CGSize {
+		guard text.length > 0 else { return .zero }
+		if let width, width.isNaN || width <= 0 { return .zero }
+		let quantizedWidth = TextMeasureWidth.quantize(width.map(Double.init))
+		let containerWidth: CGFloat = quantizedWidth < 0 ? .greatestFiniteMagnitude : (width ?? .greatestFiniteMagnitude)
+		let cacheKey = "\(ObjectIdentifier(text).hashValue)_\(quantizedWidth)" as NSString
+		if let cached = sizeCache.object(forKey: cacheKey), cached.text === text {
+			return cached.size
 		}
-		measured = text
-		if let size = sizes[width] { return size }
-		container.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+		if lastMeasured !== text {
+			storage.attributedString = text
+			lastMeasured = text
+		}
+		container.size = CGSize(width: containerWidth, height: .greatestFiniteMagnitude)
 		layout.ensureLayout(for: layout.documentRange)
 		let used = layout.usageBoundsForTextContainer
-		let size = CGSize(width: ceil(min(used.width, width)), height: ceil(used.height))
-		if sizes.count > 8 { sizes.removeAll() }
-		sizes[width] = size
+		let measuredWidth = used.width.isFinite ? ceil(min(used.width, containerWidth)) : 0
+		let measuredHeight = used.height.isFinite ? ceil(used.height) : 0
+		let size = CGSize(width: measuredWidth, height: measuredHeight)
+		sizeCache.setObject(CacheEntry(text: text, size: size), forKey: cacheKey)
 		return size
 	}
 }
