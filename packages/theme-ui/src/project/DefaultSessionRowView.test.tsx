@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TooltipProvider } from "@astravia-org/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +23,8 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof DefaultSession
 	root = createRoot(container);
 	act(() => {
 		root?.render(
-			<DefaultSessionRowView
+			<TooltipProvider>
+				<DefaultSessionRowView
 				label="重构登录流程"
 				contextMenuEnabled
 				active={false}
@@ -33,8 +35,9 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof DefaultSession
 				onRename={vi.fn()}
 				onRenameDone={vi.fn()}
 				onSelect={vi.fn()}
-				{...overrides}
-			/>,
+					{...overrides}
+				/>
+			</TooltipProvider>,
 		);
 	});
 	return container;
@@ -52,7 +55,10 @@ describe("默认对话区会话行的行首占位", () => {
 
 	it("运行中才出现旋转图标", () => {
 		const el = renderRow({ running: true });
-		expect(el.querySelector("[data-session-leading-icon]")).not.toBeNull();
+		const icon = el.querySelector("[data-session-leading-icon]");
+		expect(icon).not.toBeNull();
+		// 窗口失焦时运行中图标也不该被暂停成静止状态。
+		expect(icon?.getAttribute("data-animate-when-inactive")).toBe("");
 	});
 
 	it("等你处理时用问号状态图标，而不是标签色点", () => {

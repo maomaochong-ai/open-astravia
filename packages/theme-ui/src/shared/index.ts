@@ -13,6 +13,8 @@ export { CollapsePanel } from "./CollapsePanel";
 export type { ContextMenuNode, ContextMenuViewProps } from "./ContextMenuView";
 export { ContextMenuView } from "./ContextMenuView";
 export { ExperimentalBadge } from "./ExperimentalBadge";
+export type { FileIconThemeProviderProps } from "./FileIconThemeContext";
+export { FileIconThemeProvider, useFileIconThemeId } from "./FileIconThemeContext";
 export type { GithubStarLinkProps } from "./GithubStarLink";
 export { GithubStarLink } from "./GithubStarLink";
 export type { KbdProps, KbdSize, KbdVariant } from "./Kbd";

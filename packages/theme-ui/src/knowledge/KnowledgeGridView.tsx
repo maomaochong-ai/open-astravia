@@ -1,4 +1,5 @@
 import type { JSX } from "react";
+import { useFileIconThemeId } from "../shared/FileIconThemeContext";
 import { getColoredFileIcon } from "./coloredFileIcons";
 import { cn } from "./cn";
 import { KnowledgeEmptyState, StatusBadge, type KnowledgeViewProps } from "./KnowledgeViewShared";
@@ -20,6 +21,7 @@ export function KnowledgeGridView({
 	onClearSelection,
 	labels,
 }: KnowledgeViewProps): JSX.Element {
+	const iconThemeId = useFileIconThemeId();
 	const { scrollRef, marquee, onMouseDown } = useMarqueeSelection({
 		selectedIds,
 		onSelectIds,
@@ -65,7 +67,7 @@ export function KnowledgeGridView({
 									>
 										<span
 											className={cn(
-												getColoredFileIcon(node.name, isDir),
+												getColoredFileIcon(node.name, isDir, false, iconThemeId),
 												"h-14 w-14 shrink-0",
 												unprocessed && "opacity-40 grayscale",
 											)}

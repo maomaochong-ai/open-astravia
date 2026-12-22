@@ -337,7 +337,6 @@ export function FileTreeView({
 				isExpanded={expandedDirs.has(row.entry.path)}
 				isLoading={loadingDirs.has(row.entry.path)}
 				isSelected={isSelected}
-				isFocused={focusedPath === row.entry.path}
 				isRenaming={renamingPath === row.entry.path}
 				renameValue={renameDraft?.path === row.entry.path ? renameDraft.value : undefined}
 				renameError={renameError?.path === row.entry.path ? renameError.message : null}

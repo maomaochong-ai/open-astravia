@@ -1,4 +1,5 @@
 import type { JSX } from "react";
+import { useFileIconThemeId } from "../shared/FileIconThemeContext";
 import { getColoredFileIcon } from "./coloredFileIcons";
 import { cn } from "./cn";
 import { KnowledgeEmptyState, StatusBadge, type KnowledgeViewProps } from "./KnowledgeViewShared";
@@ -20,6 +21,7 @@ export function KnowledgeListView({
 	onClearSelection,
 	labels,
 }: KnowledgeViewProps): JSX.Element {
+	const iconThemeId = useFileIconThemeId();
 	const { scrollRef, marquee, onMouseDown } = useMarqueeSelection({
 		selectedIds,
 		onSelectIds,
@@ -63,7 +65,7 @@ export function KnowledgeListView({
 									<span className="relative flex h-9 w-9 shrink-0 items-center justify-center">
 										<span
 											className={cn(
-												getColoredFileIcon(node.name, isDir),
+												getColoredFileIcon(node.name, isDir, false, iconThemeId),
 												"h-6 w-6 shrink-0",
 												unprocessed && "opacity-40 grayscale",
 											)}

@@ -23,16 +23,13 @@ export function InlineTokenChip({
 	iconNode,
 	label,
 	title,
-	tone = "primary",
 	className,
 	asButton = false,
 	onClick,
 }: InlineTokenChipProps): JSX.Element {
 	const classes = cn(
-		"mx-px inline-block max-w-full select-none whitespace-pre rounded-md border px-1.5 align-baseline text-[12px] font-medium leading-[1.6]",
-		tone === "member"
-			? "border-primary/30 bg-primary/10 text-primary"
-			: "border-primary/25 bg-primary/10 text-primary",
+		"mx-px inline-block max-w-full select-none whitespace-pre rounded-md px-1.5 align-baseline text-[12px] font-medium leading-[1.6]",
+		"bg-primary/10 text-primary",
 		asButton && "cursor-pointer hover:bg-primary/20",
 		className,
 	);

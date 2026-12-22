@@ -90,7 +90,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 	// 标签则是长期归属，挤掉钉住/分叉图标即可。
 	const showTagDots = !waiting && !running && !scheduled && tagColors !== undefined && tagColors.length > 0;
 	const leadingIconClassName = running
-		? "project-running-icon icon-[solar--refresh-linear] animate-spin"
+		? "project-running-icon icon-[solar--refresh-linear] animate-spin motion-reduce:animate-none"
 		: scheduled
 			? "icon-[solar--clock-circle-linear] text-primary/80"
 			: forked
@@ -145,6 +145,7 @@ export const DefaultSessionRowView = memo(function DefaultSessionRowView({
 						) : leadingIconClassName ? (
 							<span
 								data-session-leading-icon="true"
+								{...(running ? { "data-animate-when-inactive": "" } : {})}
 								aria-hidden="true"
 								className={cn(
 									leadingIconClassName,
