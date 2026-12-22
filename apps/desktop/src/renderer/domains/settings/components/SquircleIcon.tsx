@@ -32,7 +32,7 @@ export function SquircleRing(): JSX.Element {
 		<svg
 			aria-hidden="true"
 			viewBox="0 0 100 100"
-			className="pointer-events-none absolute -inset-[7px] h-[calc(100%+14px)] w-[calc(100%+14px)] overflow-visible text-blue-500"
+			className="pointer-events-none absolute -inset-[7px] h-[calc(100%+14px)] w-[calc(100%+14px)] overflow-visible text-primary"
 		>
 			<polygon
 				points={SQUIRCLE_OUTLINE}

@@ -361,6 +361,7 @@ export function useNewSessionTeamDraft({
 			forkTeamMessage: async () => undefined,
 			sendQueuedNow: async () => undefined,
 			recallQueuedSend: () => undefined,
+			removeQueuedSend: () => undefined,
 		};
 	}, [
 		addAttachments,

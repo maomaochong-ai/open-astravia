@@ -127,13 +127,14 @@ vi.mock("@astravia-org/theme-ui/chat/MessageFeedView", () => ({
 		),
 		RailContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 	},
-	MessageSelectionContextMenuView: () => null,
 }));
 
 vi.mock("../hooks/useMessageSelectionContextMenu", () => ({
 	useMessageSelectionContextMenu: () => ({
 		containerRef: { current: null },
-		contextMenu: null,
+		selection: null,
+		onCopy: vi.fn(),
+		onAddToInput: vi.fn(),
 		onContextMenuCapture: vi.fn(),
 	}),
 }));

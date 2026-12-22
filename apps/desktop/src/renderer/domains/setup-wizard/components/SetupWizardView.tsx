@@ -149,7 +149,7 @@ export function SetupWizardView({ model }: { model: SetupWizardModel }): JSX.Ele
 									exit={{ opacity: 0, y: -6, scale: 0.98 }}
 									transition={{ duration: 0.2, ease: easeOut }}
 								>
-									<motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={snappySpring}>
+								<motion.div whileTap={{ scale: 0.97 }} transition={snappySpring}>
 										{isLast ? (
 											<Button className="h-9 w-full gap-1.5 px-5" onClick={actions.complete}>
 												{labels.getStarted}

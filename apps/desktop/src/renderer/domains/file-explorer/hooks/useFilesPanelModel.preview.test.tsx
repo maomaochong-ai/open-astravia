@@ -8,6 +8,7 @@ import {
 	filePreviewTabsByWorkspaceAtom,
 	fileTreeCacheAtom,
 	inlineFilePreviewAtom,
+	syncActivityPanelPreviewAvailabilityAtom,
 } from "@shared/store/atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
@@ -164,6 +165,25 @@ describe("点开文件时的预览落点", () => {
 		);
 		await waitFor(() => expect(treeProps(result.current.tree).cache.has(ROOT)).toBe(true));
 		expect(getDefaultStore().get(inlineFilePreviewAtom)).toBeNull();
+	});
+
+	it("宽度驱动默认预览不会在有用户选区时自动抢选第一个文件", async () => {
+		const { tree } = await mountPanel();
+		// 只选中 gamma（不激活预览）：写树选区，但 previewCtx 仍为空。
+		act(() => {
+			tree().onSelectEntry(entry("gamma.md", GAMMA), { toggle: false, range: false, activate: false });
+		});
+		expect(tree().focusedPath).toBe(GAMMA);
+		expect(getDefaultStore().get(inlineFilePreviewAtom)).toBeNull();
+
+		// 面板跨过宽度阈值（previewAvailable 变 true）：宽度驱动的默认预览不应覆盖刚选的
+		// 文件，也不应自动打开第一个文件。
+		act(() => {
+			getDefaultStore().set(syncActivityPanelPreviewAvailabilityAtom, 600);
+		});
+
+		expect(getDefaultStore().get(inlineFilePreviewAtom)).toBeNull();
+		expect(tree().focusedPath).toBe(GAMMA);
 	});
 
 	it("点击文件默认在当前文件树标签内嵌预览，不再自动新开标签页", async () => {

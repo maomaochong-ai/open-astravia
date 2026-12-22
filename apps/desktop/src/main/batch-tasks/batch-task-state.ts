@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionExecutionMode } from "@astravia/runtime-core";
+import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { discoverBatchProjects } from "./batch-task-storage";
 
@@ -117,7 +118,7 @@ export async function recoverRunningTasks(): Promise<void> {
 			if (state.status === "running") {
 				log.warn(`Recovering stale task ${taskId} (project ${projectDir})`);
 				state.status = "failed";
-				state.error = "应用异常退出";
+				state.error = mainT("batchTask.abnormalExit");
 				state.completedAt = Date.now();
 				state.lastModified = Date.now();
 				projectModified = true;

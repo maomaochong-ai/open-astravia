@@ -1,6 +1,6 @@
 import { perfSendBegin, perfSendMark } from "@shared/lib/perf-send";
 import type { OpenSessionOptions, SendMessageOptions, SessionExecutionMode } from "@shared/store/atoms";
-import { pendingSessionSendAtom } from "@shared/store/atoms";
+import { pendingSessionSendAtom, selectedModelAtom } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
 import { useCallback, useRef } from "react";
 import { dispatchConversationFeed } from "../../services/conversation-feed-store";
@@ -17,7 +17,10 @@ interface NewSessionSendOptions {
 	 * 不传则直接用 {@link NewSessionSendOptions.cwd}。
 	 */
 	readonly prepareCwd?: () => Promise<string | null>;
-	readonly prepareWorktree?: (cwd: string) => Promise<string | null | undefined>;
+	readonly prepareWorktree?: (
+		cwd: string,
+		onProgress?: (label: string | null) => void,
+	) => Promise<string | null | undefined>;
 	readonly openSession: (
 		cwd: string,
 		sessionPath?: string,
@@ -49,8 +52,6 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				// 准备阶段也在闸门内：连点两下发送不会创建出两个项目。
 				const targetCwd = prepareCwd ? await prepareCwd() : cwd;
 				if (!targetCwd) return;
-				const worktreePath = prepareWorktree ? await prepareWorktree(targetCwd) : undefined;
-				if (worktreePath === null) return;
 				const stagedInput = stageNewSessionSend(overrideText, interactionId);
 				if (!stagedInput) return;
 				getDefaultStore().set(pendingSessionSendAtom, {
@@ -58,12 +59,12 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 					interactionId,
 				});
 				// 发送意图确认后立即建立 assistant 草稿，头像/名称与暂停按钮同帧出现；
-				// 后续 session.create、订阅和 prompt 只负责让该草稿进入正式流式生命周期。
+				// 后续 worktree 准备、session.create、订阅和 prompt 只负责让该草稿进入正式流式生命周期。
 				dispatchConversationFeed({ type: "turn.pending", startedAt: Date.now() });
 				await openSession(targetCwd, undefined, executionMode, {
 					interactionId,
 					...(agentProfileId ? { agentProfileId } : {}),
-					...(worktreePath ? { worktreePath } : {}),
+					...(prepareWorktree ? { prepareWorktree: (onProgress) => prepareWorktree(targetCwd, onProgress) } : {}),
 					navigateBeforeCreate: true,
 					preserveMessagesBeforeCreate: true,
 					onCreateError: () => {
@@ -87,23 +88,25 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 		async (objective) => {
 			if (sendingRef.current) return null;
 			sendingRef.current = true;
+			const modelKey = getDefaultStore().get(selectedModelAtom);
 			const interactionId = perfSendBegin("new-session-goal");
 			perfSendMark("new-session-goal-submit", interactionId);
 			try {
 				const targetCwd = prepareCwd ? await prepareCwd() : cwd;
 				if (!targetCwd) return null;
-				const worktreePath = prepareWorktree ? await prepareWorktree(targetCwd) : undefined;
-				if (worktreePath === null) return null;
 				let startPromise: ReturnType<StartNewSessionGoal> | undefined;
 				await openSession(targetCwd, undefined, executionMode, {
 					interactionId,
+					...(modelKey ? { initialGoalModelKey: modelKey } : {}),
 					...(agentProfileId ? { agentProfileId } : {}),
-					...(worktreePath ? { worktreePath } : {}),
+					...(prepareWorktree ? { prepareWorktree: (onProgress) => prepareWorktree(targetCwd, onProgress) } : {}),
 					navigateBeforeCreate: true,
 					onPromptReady: (sessionId) => {
-						startPromise = window.astravia.session
-							.startGoal(sessionId, objective)
-							.then((state) => ({ sessionId, state }));
+						startPromise = (async () => {
+							if (modelKey) await window.astravia.session.updateSettings(sessionId, { modelKey });
+							const state = await window.astravia.session.startGoal(sessionId, objective);
+							return { sessionId, state };
+						})();
 						return startPromise;
 					},
 				});

@@ -3,9 +3,10 @@ import type { InstalledPlugin } from "@preload/api";
 import { i18n, initI18n } from "@shared/i18n";
 import { DEFAULT_FILE_EXPLORER_PREFERENCES, readFileExplorerPreferences } from "@shared/lib/file-explorer-preferences";
 import { fileExplorerPreferencesAtom, pluginFileExplorerDecorationProvidersAtom, pluginFileIconThemesAtom, type FsEntry } from "@shared/store/atoms";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createStore, Provider } from "jotai";
+import { FileIconThemeProvider } from "@astravia-org/theme-ui/shared";
+import { createStore, Provider, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { collectFileExplorerContributions } from "../plugins/components/plugin-file-explorer-publication";
@@ -32,11 +33,17 @@ const noop = () => {};
 function Explorer() {
 	const tree = useFileTree("/project");
 	const selection = useFileExplorerSelection({ rootDir: tree.rootDir, cache: tree.cache, expandedDirs: tree.expandedDirs });
-	return <><FileExplorerSettings /><FileTree rootDir="/project" cache={tree.cache} expandedDirs={tree.expandedDirs} loadingDirs={tree.loadingDirs}
-		selectedPaths={selection.selectedPaths} focusedPath={selection.focusedPath} creatingEntry={null}
-		onToggleDir={tree.toggleDir} onSelectEntry={selection.selectEntry} onSelectPaths={selection.selectPaths} onBackgroundClick={selection.clear}
-		onRename={tree.renameEntry} onFileMove={noop} onExternalDrop={noop} onNativeDragStart={noop} onContextMenu={noop} onRootContextMenu={noop} onCreateSubmit={noop} onCreateCancel={noop} />
-		<output aria-label="selected">{selection.selectedEntries.map((item) => item.name).join(",")}</output></>;
+	const iconTheme = useAtomValue(fileExplorerPreferencesAtom).iconTheme;
+	return (
+		<FileIconThemeProvider themeId={iconTheme}>
+			<FileExplorerSettings />
+			<FileTree rootDir="/project" cache={tree.cache} expandedDirs={tree.expandedDirs} loadingDirs={tree.loadingDirs}
+				selectedPaths={selection.selectedPaths} focusedPath={selection.focusedPath} creatingEntry={null}
+				onToggleDir={tree.toggleDir} onSelectEntry={selection.selectEntry} onSelectPaths={selection.selectPaths} onBackgroundClick={selection.clear}
+				onRename={tree.renameEntry} onFileMove={noop} onExternalDrop={noop} onNativeDragStart={noop} onContextMenu={noop} onRootContextMenu={noop} onCreateSubmit={noop} onCreateCancel={noop} />
+			<output aria-label="selected">{selection.selectedEntries.map((item) => item.name).join(",")}</output>
+		</FileIconThemeProvider>
+	);
 }
 
 beforeEach(async () => {
@@ -59,6 +66,9 @@ describe("file explorer display user flows", () => {
 		await screen.findByText(".env");
 		await user.click(screen.getByText(".env"));
 		expect(screen.getByLabelText("selected").textContent).toBe(".env");
+		const selectedRow = document.querySelector('[data-file-path="/project/.env"]');
+		expect(selectedRow?.className).toContain("rounded-none");
+		expect(selectedRow?.className).not.toContain("ring-");
 		await user.click(screen.getByRole("button", { name: "File display settings" }));
 		await user.click(screen.getByRole("switch", { name: "Show dotfiles and folders" }));
 		await waitFor(() => expect(screen.queryByText(".env")).toBeNull());
@@ -101,9 +111,9 @@ describe("file explorer display user flows", () => {
 		render(<Provider store={store}><Explorer /></Provider>);
 		await screen.findByText("index.ts");
 		await user.click(screen.getByRole("button", { name: "File display settings" }));
-		await user.click(screen.getByRole("combobox", { name: "File icon theme" }));
-		await user.click(screen.getByRole("option", { name: "Example icons" }));
-		expect(screen.getByLabelText("TypeScript icon")).toBeTruthy();
+		await user.click(screen.getByRole("radio", { name: "Example icons" }));
+		await user.click(screen.getByRole("button", { name: "Close" }));
+		expect(within(screen.getByRole("tree")).getByLabelText("TypeScript icon")).toBeTruthy();
 		expect(screen.getByText("M")).toBeTruthy();
 		expect(screen.getByText("index.ts").className).toContain("text-amber-400");
 		readDir.mockClear();
@@ -113,10 +123,31 @@ describe("file explorer display user flows", () => {
 		expect(screen.getByText("index.ts").className).toContain("text-emerald-400");
 		expect(readDir).not.toHaveBeenCalled();
 		act(() => registration.dispose());
-		expect(screen.queryByLabelText("TypeScript icon")).toBeNull();
+		expect(within(screen.getByRole("tree")).queryByLabelText("TypeScript icon")).toBeNull();
 		expect(readFileExplorerPreferences().iconTheme).toBe("example:icons");
 		act(() => { api.registerIconTheme(theme); });
-		expect(screen.getByLabelText("TypeScript icon")).toBeTruthy();
+		expect(within(screen.getByRole("tree")).getByLabelText("TypeScript icon")).toBeTruthy();
 		act(() => { for (const dispose of disposers) dispose(); });
+	});
+
+	it("switches a built-in icon preset from settings and applies it across the file tree", async () => {
+		const user = userEvent.setup();
+		const store = createStore();
+		store.set(fileExplorerPreferencesAtom, DEFAULT_FILE_EXPLORER_PREFERENCES);
+		const view = render(<Provider store={store}><Explorer /></Provider>);
+		await screen.findByText("index.ts");
+		const row = () => screen.getByText("index.ts").closest('[role="treeitem"]');
+		expect(row()?.querySelector("[class*='fluent-emoji-flat--keyboard']")).toBeTruthy();
+		await user.click(screen.getByRole("button", { name: "File display settings" }));
+		await user.click(screen.getByRole("radio", { name: "Tabler Icons" }));
+		await user.click(screen.getByRole("button", { name: "Close" }));
+		expect(row()?.querySelector("[class*='tabler--file-type-ts']")).toBeTruthy();
+		expect(readFileExplorerPreferences().iconTheme).toBe("tabler");
+		view.unmount();
+		const restored = createStore();
+		restored.set(fileExplorerPreferencesAtom, readFileExplorerPreferences());
+		render(<Provider store={restored}><Explorer /></Provider>);
+		await screen.findByText("index.ts");
+		expect(screen.getByText("index.ts").closest('[role="treeitem"]')?.querySelector("[class*='tabler--file-type-ts']")).toBeTruthy();
 	});
 });

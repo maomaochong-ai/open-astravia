@@ -4,6 +4,7 @@ import { activeSessionCwdAtom, useOpenFilePreview } from "@shared/hooks/useOpenF
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import type { RendererMarkdownModel } from "@shared/models/renderer-markdown-model";
 import {
+	fileExplorerPreferencesAtom,
 	linkOpenTargetAtom,
 	openUrlInActivityWorkspaceAtom,
 	resolvedThemeAtom,
@@ -27,6 +28,7 @@ export function useRendererMarkdownModel(
 	const labels = useMarkdownLabels();
 	const { t } = useTranslation("chat");
 	const theme = useAtomValue(resolvedThemeAtom);
+	const iconTheme = useAtomValue(fileExplorerPreferencesAtom).iconTheme;
 	const activeCwd = useAtomValue(cwdOverride === undefined ? activeSessionCwdAtom : noActiveCwdAtom);
 	const openUrlInWorkspace = useSetAtom(openUrlInActivityWorkspaceAtom);
 	const linkOpenTarget = useAtomValue(linkOpenTargetAtom);
@@ -68,7 +70,10 @@ export function useRendererMarkdownModel(
 		},
 		[linkOpenTarget, openUrlInWorkspace, workspaceId],
 	);
-	const getFileIconClass = useCallback((fileName: string) => getFileIcon(fileName, false, false), []);
+	const getFileIconClass = useCallback(
+		(fileName: string) => getFileIcon(fileName, false, false, iconTheme),
+		[iconTheme],
+	);
 
 	return useMemo(
 		() => ({

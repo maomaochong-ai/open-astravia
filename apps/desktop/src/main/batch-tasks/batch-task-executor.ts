@@ -5,6 +5,7 @@ import { createCodingAgentRuntimeSessionSelection } from "@astravia/coding-agent
 import type { RuntimeHost, SessionExecutionMode } from "@astravia/runtime-core";
 import { monitorRuntimeSession, recordBatchRunStarted } from "../app-monitor/app-monitor-service.js";
 import { resolveExecutionMode } from "../execution-mode.js";
+import { mainT } from "../i18n/index.js";
 import { readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
@@ -403,7 +404,7 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 	let outcome: TaskOutcome | null = null;
 
 	if (executing.timedOut) {
-		const message = `任务超时（${Math.round(executing.timeoutMs / 60000)} 分钟未完成）`;
+		const message = mainT("batchTask.taskTimeout", { minutes: Math.round(executing.timeoutMs / 60000) });
 		state = { ...base, status: "failed", error: message, completedAt: now };
 		emitBatchTaskEvent({ type: "task.failed", projectId, taskId, error: message });
 		outcome = { kind: "timeout" };
@@ -414,7 +415,7 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 			emitBatchTaskEvent({ type: "task.completed", projectId, taskId });
 			outcome = { kind: "completed" };
 		} else {
-			const message = `产物缺失: ${verify.missingPatterns.join(", ")}`;
+			const message = mainT("batchTask.artifactMissing", { files: verify.missingPatterns.join(", ") });
 			state = { ...base, status: "failed", error: message, completedAt: now };
 			emitBatchTaskEvent({ type: "task.failed", projectId, taskId, error: message });
 			outcome = { kind: "artifact-missing", missing: verify.missingPatterns };
@@ -485,7 +486,7 @@ async function runTaskInner(
 			const existingSessionId = persisted?.sessionId ?? task.sessionId;
 			const existingSessionPath = persisted?.sessionPath ?? task.sessionPath;
 			if (!existingSessionId) {
-				throw new Error(`恢复失败：任务 ${task.id} 缺少 sessionId`);
+				throw new Error(mainT("batchTask.resumeMissingSession", { taskId: task.id }));
 			}
 			sessionId = existingSessionId;
 			sessionPath = existingSessionPath;

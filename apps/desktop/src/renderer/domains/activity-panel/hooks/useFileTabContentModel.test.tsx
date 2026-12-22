@@ -37,7 +37,7 @@ function setup() {
 	function Wrapper({ children }: PropsWithChildren) {
 		return <Provider store={store}>{children}</Provider>;
 	}
-	return { store, ...renderHook(useFileTabContentModel, { wrapper: Wrapper }) };
+	return { store, ...renderHook(() => useFileTabContentModel(null), { wrapper: Wrapper }) };
 }
 
 it("opens the preview shell immediately, loads after paint, and keeps next/previous navigation ready", async () => {
@@ -87,7 +87,7 @@ it("keeps a preview opened before the file tab mounts when the tab remounts imme
 	const store = createStore();
 	store.set(openInlineFilePreviewAtom, { name: "a.md", path: "/a.md" });
 	function Probe() {
-		useFileTabContentModel();
+		useFileTabContentModel(null);
 		return null;
 	}
 	const view = render(
@@ -130,4 +130,43 @@ it("locate 对没有路径的条目不发请求", () => {
 	const before = result.current.locateRequest;
 	act(() => result.current.locate({ name: "a.ts" }));
 	expect(result.current.locateRequest).toBe(before);
+});
+
+// 切走工作区 / 项目时，文件 tab 卸载会按 cwd 记下当前预览；切回时挂载再恢复它，
+// 而不是每次切回都落回「只有目录树」的空态。
+it("切走工作区再切回时，恢复该 cwd 上次打开的预览", async () => {
+	const store = createStore();
+	store.set(setActivityPanelWidthTabAtom, "file");
+	function Probe({ cwd }: { cwd: string | null }) {
+		useFileTabContentModel(cwd);
+		return null;
+	}
+	const view = render(
+		<Provider store={store}>
+			<Probe cwd="/proj-a" key="a" />
+		</Provider>,
+	);
+	act(() => store.set(openInlineFilePreviewAtom, { name: "a.ts", path: "/proj-a/a.ts" }));
+	expect(store.get(inlineFilePreviewAtom)?.path).toBe("/proj-a/a.ts");
+
+	// 切到另一个工作区：旧 cwd 的预览被记住，全局清空。
+	view.rerender(
+		<Provider store={store}>
+			<Probe cwd="/proj-b" key="b" />
+		</Provider>,
+	);
+	await act(async () => {});
+	expect(store.get(inlineFilePreviewAtom)).toBeNull();
+
+	// 切回原工作区：恢复上次的预览。
+	view.rerender(
+		<Provider store={store}>
+			<Probe cwd="/proj-a" key="a2" />
+		</Provider>,
+	);
+	await act(async () => {});
+	expect(store.get(inlineFilePreviewAtom)?.path).toBe("/proj-a/a.ts");
+
+	view.unmount();
+	await act(async () => {});
 });

@@ -43,7 +43,7 @@ const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => session
 const hasChatMessagesAtom = selectAtom(chatMessagesAtom, (messages) => messages.length > 0);
 
 export function useChatViewModel(): ChatViewModelResult {
-	const { t } = useTranslation("chat");
+	const { t, i18n } = useTranslation("chat");
 	const surface = useThemeSurface("chat.view");
 	const activeSessionPath = useAtomValue(activeSessionPathAtom);
 	const activeSessionCwd = useAtomValue(activeSessionCwdAtom);
@@ -135,14 +135,16 @@ export function useChatViewModel(): ChatViewModelResult {
 		setPanelOpen((open) => !open);
 	}, [closeInlinePreview, inlinePreviewActive, setPanelOpen]);
 
+	// 默认「对话」项目的名字随语言翻译；t 在 changeLanguage 后可能保持同一引用，所以读 i18n.language 强制重算。
 	const sessionTitle = useMemo(() => {
+		void i18n.language;
 		if (activeSessionPath === null && activeSessionCwd === null) return null;
 		for (const list of sessionsMap.values()) {
 			const found = list.find((session) => session.path === activeSessionPath);
 			if (found) return sessionDisplayLabel(found);
 		}
 		return getProjectDisplayName(activeSessionCwd ?? "", defaultCwd);
-	}, [activeSessionPath, activeSessionCwd, defaultCwd, sessionsMap]);
+	}, [activeSessionPath, activeSessionCwd, defaultCwd, i18n.language, sessionsMap]);
 
 	// 用 layout effect：首次挂载当帧就写入会话标题，不先露出路由回退标题再跳成会话名。
 	useLayoutEffect(() => {
@@ -220,7 +222,9 @@ export function useChatViewModel(): ChatViewModelResult {
 			header,
 			isStreaming,
 			messages,
-			pendingLabel: pendingSessionCreation ? t("messageList.assistantMessage.creatingSession") : undefined,
+			pendingLabel: pendingSessionCreation
+				? (pendingSessionCreation.statusLabel ?? t("messageList.assistantMessage.creatingSession"))
+				: undefined,
 			rootClassName: surface?.rootClassName,
 			// pending path is the visual identity. It avoids old -> null -> target
 			// Virtuoso resets while Runtime-bound activeSession is intentionally absent.

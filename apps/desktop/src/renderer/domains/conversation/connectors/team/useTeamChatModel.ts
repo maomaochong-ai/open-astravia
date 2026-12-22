@@ -1170,7 +1170,11 @@ export function useTeamChatModel(
 		return entry;
 	}, []);
 
-	// 终止是最高优先级动作：无论本地是否还持有在飞的 send 请求（leader 的 IPC 早已
+	const removeQueuedSend = useCallback((requestId: string) => {
+		setOutbox((current) => removeTeamOutboxEntry(current, requestId));
+	}, []);
+
+	// 终止是最高优先级动作：
 	// 返回，成员任务仍在跑），都必须发出终止并立刻解锁输入。本地状态不等流事件回灌。
 	const abort = useCallback(async () => {
 		const request = pendingRef.current;
@@ -1374,6 +1378,7 @@ export function useTeamChatModel(
 			forkTeamMessage: forkAtMessage,
 			sendQueuedNow,
 			recallQueuedSend,
+			removeQueuedSend,
 		}),
 		[
 			setDraft,
@@ -1384,6 +1389,7 @@ export function useTeamChatModel(
 			send,
 			sendQueuedNow,
 			recallQueuedSend,
+			removeQueuedSend,
 			abort,
 			createSession,
 			openSession,

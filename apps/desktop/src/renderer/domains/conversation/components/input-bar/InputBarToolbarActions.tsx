@@ -1,6 +1,7 @@
 import { MessageInput } from "@astravia-org/theme-ui/chat/MessageInputView";
 import type { ReactNode } from "react";
 import { InputBarMention } from "./InputBarMention";
+import { InputBarToolbarChipsProvider } from "./toolbar-chips-context";
 import {
 	InputBarActiveActions,
 	InputBarAttachmentActions,
@@ -26,7 +27,7 @@ export function InputBarLeadingActions({
 	const slashOpen = commands?.slashOpen ?? false;
 	const menuFooter = useModelMenuFooter();
 	return (
-		<>
+		<InputBarToolbarChipsProvider value={model.activeActions.length > 0}>
 			{/*
 			 * 标记给命令区的 click-outside 判定用：否则 mousedown 先收起、
 			 * 随后的 click 又打开，按钮无法关闭面板。
@@ -88,7 +89,7 @@ export function InputBarLeadingActions({
 				removeHint={model.labels.capsule.removeDefault}
 				groupLabel={model.labels.capsule.activeGroup}
 			/>
-		</>
+		</InputBarToolbarChipsProvider>
 	);
 }
 

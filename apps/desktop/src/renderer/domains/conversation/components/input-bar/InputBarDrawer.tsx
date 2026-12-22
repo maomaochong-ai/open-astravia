@@ -1,5 +1,6 @@
 import { DrawerCard, type DrawerTab } from "@shared/components/DrawerCard";
 import { QueueCard } from "@shared/components/QueueCard";
+import { TeamQueueCard } from "@domains/conversation/connectors/team/TeamQueueCard";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 import { memo, useMemo } from "react";
 import type { InputBarDrawerItem, InputBarLabels } from "./types";
@@ -22,17 +23,29 @@ export const InputBarDrawer = memo(function InputBarDrawer({
 	const tabs = useMemo(
 		(): DrawerTab[] =>
 			items.map((item) => {
-				if (item.kind === "sandbox-permission") {
-					return {
-						id: item.id,
-						label: item.label,
-						color: "bg-amber-500",
-						desc: item.desc,
-						pulsing: item.pulsing,
-						content: <SandboxPermissionCard labels={permissionLabels} request={item.request} />,
-					};
-				}
+			if (item.kind === "sandbox-permission") {
 				return {
+					id: item.id,
+					label: item.label,
+					color: "bg-amber-500",
+					desc: item.desc,
+					pulsing: item.pulsing,
+					content: <SandboxPermissionCard labels={permissionLabels} request={item.request} />,
+				};
+			}
+			if (item.kind === "team-queue") {
+				return {
+					id: item.id,
+					label: item.label,
+					color: "bg-primary",
+					desc: item.desc,
+					pulsing: item.pulsing,
+					content: (
+						<TeamQueueCard items={item.items} onSendNow={item.onSendNow} onRecall={item.onRecall} onRemove={item.onRemove} />
+					),
+				};
+			}
+			return {
 					id: item.id,
 					label: item.label,
 					color: "bg-primary",

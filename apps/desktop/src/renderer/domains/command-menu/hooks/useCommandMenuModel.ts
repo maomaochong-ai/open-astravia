@@ -46,6 +46,7 @@ import {
 	buildWorkspaceViewEntries,
 	type CommandMenuSourceLabels,
 	resolveSessionStatus,
+	SESSION_STATUS_PRIORITY,
 } from "../lib/sources";
 import type { CommandMenuAction, CommandMenuEntry } from "../types";
 
@@ -263,7 +264,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 
 	const abilities = useInstalledAbilities(open && hasQuery);
 	useEffect(() => {
-		if (!open || !hasQuery || !window.astravia.agentTeams) return;
+		if (!open || !window.astravia.agentTeams) return;
 		let cancelled = false;
 		void window.astravia.agentTeams
 			.listSidebarConversations()
@@ -276,7 +277,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		return () => {
 			cancelled = true;
 		};
-	}, [open, hasQuery]);
+	}, [open]);
 
 	// 会话是唯一的异步源：空查询时只为缓存里没有的关注会话发起。
 	const sessionSearch = useSessionSearch(open && (hasQuery || Boolean(missingPaths)), {
@@ -372,24 +373,31 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 	const entries = useMemo<CommandMenuEntry[]>(() => {
 		if (!open) return [];
 		const teamEntries = teams
-			.filter(
-				(session) =>
-					hasQuery &&
-					(session.placement.kind === "default" ||
-						projects.some(
-							(project) => session.placement.kind === "project" && project.cwd === session.placement.projectPath,
-						)),
-			)
-			.map(
-				(session, order): CommandMenuEntry => ({
+			.filter((session) => {
+				// 空查询时只列进行中的团队会话（与触发器角标同一份判定），否则面板看不到
+				// 正在跑的团队会话，与角标数字对不上。
+				if (!hasQuery) return resolveSessionStatus(session.coordinationSessionPath, activity) !== undefined;
+				return (
+					session.placement.kind === "default" ||
+					projects.some(
+						(project) => session.placement.kind === "project" && project.cwd === session.placement.projectPath,
+					)
+				);
+			})
+			.map((session, order): CommandMenuEntry => {
+				const status = resolveSessionStatus(session.coordinationSessionPath, activity);
+				return {
 					id: `team-session:${session.teamSessionId}`,
 					title: session.sessionTitle,
-					groupKey: "sessions",
+					groupKey: status ? "activeSessions" : "sessions",
 					order,
 					icon: "icon-[solar--users-group-rounded-linear]",
+					status,
+					statusLabel: status ? sourceLabels.sessionStatus[status] : undefined,
+					priority: status ? SESSION_STATUS_PRIORITY[status] : undefined,
 					action: { kind: "openTeamSession", session },
-				}),
-			);
+				};
+			});
 		const all = [...staticEntries, ...abilityEntries, ...sessionEntries, ...teamEntries].map((entry) => {
 			const item = commandSpaceItem(entry.action);
 			if (!item) return entry;
@@ -412,6 +420,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		hasQuery,
 		deferredQuery,
 		sourceLabels,
+		activity,
 	]);
 
 	// 空查询只在有进行中的会话还没取到时才在「进行中」占骨架位；最近打开不占，取到了再出现即可。

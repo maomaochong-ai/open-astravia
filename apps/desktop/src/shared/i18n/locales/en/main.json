@@ -135,8 +135,13 @@
 		"noAvailableModel": "No model is available. Add a model in Settings, then try again."
 	},
 	"dialog": {
-		"selectFiles": "Select files",
-		"selectFile": "Select file"
+		"selectFiles": "Select Files",
+		"selectFile": "Select File",
+		"selectImages": "Select Images",
+		"selectFolders": "Select Folders",
+		"selectProjectFolder": "Select Project Folder",
+		"saveFile": "Save File",
+		"exportHtml": "Export Conversation as HTML"
 	},
 	"imBridge": {
 		"testConnectionPassed": "Field format check passed. The bridge process will verify the real connection after you save.",
@@ -210,5 +215,65 @@
 		"defaultNotDeletable": "The default knowledge base cannot be deleted",
 		"defaultNotRenamable": "The default knowledge base cannot be renamed",
 		"busy": "The knowledge base is being organized. Try again in a moment"
+	},
+	"batchTask": {
+		"unknownError": "Unknown error",
+		"taskTimeout": "Task timed out (not finished within {{minutes}} minutes)",
+		"artifactMissing": "Missing artifacts: {{files}}",
+		"abnormalExit": "The app exited unexpectedly",
+		"resumeMissingSession": "Resume failed: task {{taskId}} has no session",
+		"duration": {
+			"sec": "{{sec}} s",
+			"min": "{{min}} min",
+			"minSec": "{{min}} min {{sec}} s",
+			"hour": "{{hour}} h",
+			"hourMin": "{{hour}} h {{min}} min"
+		},
+		"status": {
+			"completed": "✅ Succeeded",
+			"failed": "❌ Failed",
+			"running": "🔄 Running",
+			"pending": "⏳ Pending"
+		},
+		"statusLine": "- {{label}}: **{{count}}**",
+		"task": {
+			"titleCompleted": "[{{project}}] ✅ Subtask completed",
+			"titleFailed": "[{{project}}] ❌ Subtask failed",
+			"resultCompleted": "✅ Succeeded",
+			"resultFailed": "❌ Failed",
+			"resultTimeout": "⏰ Timed out",
+			"resultArtifactMissing": "❌ Artifacts missing",
+			"errorFailed": "**Error**: {{message}}",
+			"errorTimeout": "**Error**: Task timed out (not finished within {{minutes}} minutes)",
+			"errorArtifactMissing": "**Error**: Missing artifacts: {{files}}",
+			"listSeparator": ", ",
+			"subtask": "**Subtask**: `****`",
+			"result": "**Result**: {{result}}",
+			"duration": "**Duration**: {{value}}",
+			"model": "**Model**: `{{value}}`",
+			"progress": "**Progress** `{{bar}}` {{done}} / {{total}} ({{pct}}%)",
+			"running": "**Running**: **{{count}}**",
+			"queue": "**Queued**: {{count}}"
+		},
+		"footer": {
+			"project": "📁 Project: {{name}}",
+			"finishedAt": "🕒 Finished at: {{time}}"
+		},
+		"summary": {
+			"title": "{{emoji}} {{name}} finished ({{completed}} succeeded / {{failed}} failed)",
+			"heading": "{{emoji}} **Batch project finished**",
+			"succeeded": "- ✅ Succeeded: **{{count}}**",
+			"failed": "- ❌ Failed: **{{count}}**",
+			"total": "- Total: **{{count}}**",
+			"totalTime": "**Total time**: {{value}} (first task start → last task end)",
+			"avgTime": "**Average time**: {{value}} / task",
+			"concurrency": "**Concurrency**: {{value}}",
+			"failureList": "**Failures**:",
+			"failureItem": "- `****`: {{error}}",
+			"more": "- ... {{count}} more"
+		}
+	},
+	"webhook": {
+		"defaultTitle": "Notification"
 	}
 }

@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { MotionSelect, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 import { INPUT_FILL_CLASS, Input, Switch } from "@astravia-org/ui";
 import { cn } from "@shared/lib/utils";
-import { IMAGE_CUSTOM_PRESET, type ImageNumericPreset, imageNumericPresets } from "./image-numeric-presets";
+import { IMAGE_CUSTOM_PRESET, type NumericPreset, imageNumericPresets } from "./image-numeric-presets";
 import type { RuntimeConfigurationFieldModel, RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { SETTINGS_SECTION, type SettingsSectionRegistration } from "../registry";
+
+const RETRY_CONFIGURATION_ID = "coding.retry";
+const RETRY_COUNT_PATH = "maxRetries";
+// 与 runtime-core 的 RUNTIME_UNLIMITED_RETRIES 一致；渲染进程不引入 coding-agent 运行时代码。
+const RETRY_COUNT_UNLIMITED = -1;
+const RETRY_COUNT_PRESETS = [3, 5, 10] as const;
 
 function RuntimeConfigurationControl({
 	field,
@@ -19,10 +26,20 @@ function RuntimeConfigurationControl({
 	pleaseSelect: string;
 	onChange: (value: string | number | boolean) => void;
 }): JSX.Element {
-	const presets = configurationId === "coding.images" ? imageNumericPresets(field.path) : undefined;
+	const { t } = useTranslation("settings");
+	const fieldPath = field.path.join(".");
+	const translate = (key: string, defaultValue: string): string =>
+		String((t as (key: never, options: never) => string)(key as never, { defaultValue } as never));
+	const presets = numericPresets(configurationId, field, fieldPath, translate);
 	if (presets) {
 		return (
-			<ImageNumericPresetControl field={field} presets={presets} customLabel={customLabel} onChange={onChange} />
+			<NumericPresetControl
+				field={field}
+				presets={presets}
+				customLabel={customLabel}
+				customMinimum={configurationId === RETRY_CONFIGURATION_ID ? 0 : undefined}
+				onChange={onChange}
+			/>
 		);
 	}
 	const { schema, value } = field;
@@ -74,37 +91,63 @@ function RuntimeConfigurationControl({
 	);
 }
 
+function numericPresets(
+	configurationId: string,
+	field: RuntimeConfigurationFieldModel,
+	fieldPath: string,
+	translate: (key: string, defaultValue: string) => string,
+): readonly NumericPreset[] | undefined {
+	if (configurationId === "coding.images") return imageNumericPresets(field.path);
+	if (configurationId !== RETRY_CONFIGURATION_ID || fieldPath !== RETRY_COUNT_PATH) return undefined;
+	const keyPrefix = `runtimeConfiguration.fields.${fieldPath}.options`;
+	return [
+		...RETRY_COUNT_PRESETS.map((value) => ({
+			value,
+			label: translate(`${keyPrefix}.${value}`, String(value)),
+		})),
+		{
+			value: RETRY_COUNT_UNLIMITED,
+			label: translate(`${keyPrefix}.unlimited`, "Unlimited"),
+		},
+	];
+}
+
 /**
- * A numeric image-processing field as common values, with Custom last.
+ * A numeric field as common values, with Custom last.
  * Custom keeps the typed number locally until it leaves the field, so a multi-digit
  * value is not saved one digit at a time. Values outside the schema range are dropped.
  */
-function ImageNumericPresetControl({
+function NumericPresetControl({
 	field,
 	presets,
 	customLabel,
+	customMinimum,
 	onChange,
 }: {
 	field: RuntimeConfigurationFieldModel;
-	presets: readonly ImageNumericPreset[];
+	presets: readonly NumericPreset[];
 	customLabel: string;
+	customMinimum?: number;
 	onChange: (value: number) => void;
 }): JSX.Element {
 	const numeric = typeof field.value === "number" ? field.value : undefined;
 	const matched = presets.some((preset) => preset.value === numeric);
+	const numericMinimum = customMinimum ?? field.schema.minimum;
+	const draftFor = (value: number | undefined): string =>
+		value === undefined || (numericMinimum !== undefined && value < numericMinimum) ? "" : String(value);
 	const [editingCustom, setEditingCustom] = useState(false);
 	const custom = editingCustom || !matched;
-	const [draft, setDraft] = useState(numeric === undefined ? "" : String(numeric));
+	const [draft, setDraft] = useState(draftFor(numeric));
 	useEffect(() => {
-		setDraft(numeric === undefined ? "" : String(numeric));
-	}, [numeric]);
+		setDraft(draftFor(numeric));
+	}, [numeric, numericMinimum]);
 
 	const commit = (): void => {
-		const minimum = field.schema.minimum ?? 1;
+		const minimum = numericMinimum ?? 1;
 		const maximum = field.schema.maximum ?? Number.MAX_SAFE_INTEGER;
 		const next = /^\d+$/.test(draft) ? Number(draft) : Number.NaN;
 		if (!Number.isSafeInteger(next) || next < minimum || next > maximum) {
-			setDraft(numeric === undefined ? "" : String(numeric));
+			setDraft(draftFor(numeric));
 			return;
 		}
 		if (next !== numeric) onChange(next);
@@ -132,7 +175,7 @@ function ImageNumericPresetControl({
 			{custom ? (
 				<Input
 					type="number"
-					min={field.schema.minimum}
+					min={customMinimum ?? field.schema.minimum}
 					max={field.schema.maximum}
 					step={field.schema.type === "integer" ? 1 : undefined}
 					aria-label={`${customLabel} ${field.title}`}

@@ -662,7 +662,7 @@ function AppIconPicker({
 								<SquircleIcon
 									src={option.preview}
 									className={cn(
-										"h-14 w-14 transition-transform group-hover:scale-105",
+						"h-14 w-14 transition-opacity",
 										option.active ? "" : "opacity-90 group-hover:opacity-100",
 									)}
 								/>

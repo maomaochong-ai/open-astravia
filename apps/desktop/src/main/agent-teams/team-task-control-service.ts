@@ -366,39 +366,45 @@ export class TeamTaskControlService {
 	): void {
 		if (this.host.isStopped(session.id)) return;
 		if (item.state !== "waiting" || !item.currentAttemptId) return;
+		if (!canAutomaticallyRecoverTeamTask(item)) return;
 		const attempt = this.store.read(session).attempts.find((candidate) => candidate.id === item.currentAttemptId);
-		if (
-			attempt?.state !== "waiting-retry" ||
-			!canAutomaticallyRecoverTeamTask(item) ||
-			attempt.nextRetryAt === undefined
-		) {
+		// A recoverable `interrupted` turn (the member ended normally without a final
+		// text, e.g. only delegated or ran tools) must continue on its own instead of
+		// parking in `waiting` until the user acts. `waiting-retry` is the provider-
+		// failure path and keeps its backoff delay + retry mode.
+		let mode: "continue" | "retry";
+		let delay: number;
+		if (attempt?.state === "interrupted") {
+			mode = "continue";
+			delay = 0;
+		} else if (attempt?.state === "waiting-retry" && attempt.nextRetryAt !== undefined) {
+			mode = "retry";
+			delay = Math.max(0, attempt.nextRetryAt - Date.now());
+		} else {
 			return;
 		}
 		const key = executionKey(session.id, item.id);
 		const existingExecution = this.executions.get(key);
 		if (this.scheduledRetries.has(key) || (existingExecution && existingExecution.controller !== currentExecution))
 			return;
-		const handle = setTimeout(
-			() => {
-				this.scheduledRetries.delete(key);
-				if (this.host.isStopped(session.id)) return;
-				void this.host
-					.readSession(session.id)
-					.then(async (latestSession) => {
-						const latest = this.store.read(latestSession).workItems.find((candidate) => candidate.id === item.id);
-						if (!latest || latest.state !== "waiting" || latest.revision !== item.revision) return;
-						await this.requeueAndStart(latestSession, latest, "retry", "automatic");
-					})
-					.catch((error: unknown) => {
-						log.warn("Team automatic retry could not be scheduled", {
-							teamSessionId: session.id,
-							workItemId: item.id,
-							errorName: error instanceof Error ? error.name : "UnknownError",
-						});
+		const handle = setTimeout(() => {
+			this.scheduledRetries.delete(key);
+			if (this.host.isStopped(session.id)) return;
+			void this.host
+				.readSession(session.id)
+				.then(async (latestSession) => {
+					const latest = this.store.read(latestSession).workItems.find((candidate) => candidate.id === item.id);
+					if (!latest || latest.state !== "waiting" || latest.revision !== item.revision) return;
+					await this.requeueAndStart(latestSession, latest, mode, "automatic");
+				})
+				.catch((error: unknown) => {
+					log.warn("Team automatic continuation could not be scheduled", {
+						teamSessionId: session.id,
+						workItemId: item.id,
+						errorName: error instanceof Error ? error.name : "UnknownError",
 					});
-			},
-			Math.max(0, attempt.nextRetryAt - Date.now()),
-		);
+				});
+		}, delay);
 		this.scheduledRetries.set(key, { teamSessionId: session.id, handle });
 	}
 

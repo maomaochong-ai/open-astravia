@@ -255,10 +255,22 @@
 		"display": {
 			"invalidPatterns": "Use up to 100 patterns, each no longer than 1024 characters",
 			"title": "File display settings",
+			"description": "Pick file icons and control which files appear in the project file tree.",
+			"close": "Close",
 			"showHidden": "Show dotfiles and folders",
 			"exclude": "Exclude patterns",
 			"excludeHint": "One workspace-relative pattern per line, e.g. **/node_modules or **/*.log. Clear to show all ordinary files.",
 			"iconTheme": "File icon theme",
+			"iconThemes": {
+				"fluentEmoji": "Fluent Emoji Flat",
+				"vscodeIcons": "VS Code Icons",
+				"solarDuotone": "Solar · Bold Duotone",
+				"tabler": "Tabler Icons",
+				"mdi": "Material Design Icons",
+				"material": "Material Icon Theme",
+				"catppuccin": "Catppuccin Icons",
+				"flatColor": "Flat Color Icons"
+			},
 			"builtin": "Built-in icons",
 			"unavailable": "Selected theme unavailable (using built-in icons)",
 			"apply": "Apply exclude patterns",
@@ -923,6 +935,7 @@
 			"noApiKey": "Missing summary model API key"
 		},
 		"retryIndicator": "Reconnecting ({{attempt}}/{{maxAttempts}})",
+		"retryIndicatorUnlimited": "Reconnecting (attempt {{attempt}})",
 		"retryReason": "Last request failed: {{reason}}",
 		"streamingPhrases": [
 			"Astravia is replying…",
@@ -1144,7 +1157,7 @@
 			"back": "Back",
 			"confirmNew": "Done",
 			"creating": "Creating worktree…",
-			"settingUp": "Setting up worktree ({{index}}/{{total}})…",
+			"settingUp": "Setting up worktree ({{index}}/{{total}}): {{command}}",
 			"setupApproveTitle": "Run setup commands?",
 			"setupApproveMessage": "This repository's .astravia/worktrees.json runs these in the new worktree:\n\n{{commands}}\n\nYou won't be asked again unless the commands change.",
 			"setupApproveConfirm": "Run",
@@ -1253,7 +1266,9 @@
 		},
 		"summary": {
 			"groupLabel": "Current goal",
-			"usage": "{{tokens}} tokens · {{seconds}} sec · {{count}} continuations"
+			"label": "Goal",
+			"usage": "{{tokens}} tokens · {{seconds}} sec · {{count}} continuations",
+			"triggerLabel": "Goal · {{status}}"
 		},
 		"statusDetail": {
 			"restored": "Restored after the session stopped — resume it manually to continue.",
@@ -1295,6 +1310,7 @@
 	},
 	"session": {
 		"emptyMessageLabel": "(image)",
+		"connectingRemote": "Connecting to remote host and restoring session…",
 		"unavailableNotice": "This session's file is damaged and can't be opened. You can delete it from its context menu."
 	},
 	"sessionOpenFailed": {

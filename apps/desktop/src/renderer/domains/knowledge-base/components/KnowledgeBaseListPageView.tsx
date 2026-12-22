@@ -124,8 +124,8 @@ export function KnowledgeBaseListPageView({ model }: KnowledgeBaseListPageViewPr
 												className={cn(
 													"group h-auto min-h-36 w-full items-stretch justify-start whitespace-normal rounded-xl border p-4 text-left transition-[background-color,border-color,box-shadow]",
 													active
-														? "border-primary/25 bg-primary/6 hover:bg-primary/10 hover:shadow-sm"
-														: "border-border bg-muted/25 hover:bg-muted/55 hover:shadow-sm",
+							? "border-primary/25 bg-primary/6 hover:bg-primary/10"
+							: "border-border bg-muted/25 hover:bg-muted/55",
 												)}
 											>
 												<div className="flex w-full flex-col">

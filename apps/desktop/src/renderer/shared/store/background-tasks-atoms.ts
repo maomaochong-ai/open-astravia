@@ -12,8 +12,8 @@ export interface BackgroundTask {
 	toolCallId?: string;
 	/** 输出尾部（约 2KB），用于实时滚动显示。 */
 	tail: string;
-	/** status 为 killed 时，记录终止来源（caller / agent / dispose）。 */
-	endedBy?: "caller" | "agent" | "dispose";
+	/** status 为 killed 时，记录终止来源（caller / agent / dispose / timeout）。 */
+	endedBy?: "caller" | "agent" | "dispose" | "timeout";
 	/** `detached-process`: processes a command left running, adopted by the host. */
 	kind?: "command" | "detached-process";
 	processGroupId?: number;

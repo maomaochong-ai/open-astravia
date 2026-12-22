@@ -104,9 +104,9 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 								{model.probing ? (
 									<span className="icon-[mdi--loading] h-3.5 w-3.5 animate-spin" />
 								) : model.probeResult?.ok ? (
-									<span className="icon-[mdi--check] h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+								<span className="icon-[mdi--check] h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
 								) : model.probeResult && !model.probeResult.ok ? (
-									<span className="icon-[mdi--close] h-3.5 w-3.5 text-red-500" />
+									<span className="icon-[mdi--close] h-3.5 w-3.5 text-destructive" />
 								) : null}
 							</button>
 						</div>
@@ -157,7 +157,7 @@ export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSetti
 						type="button"
 						onClick={model.actions.clearWiki}
 						disabled={model.busy !== null}
-						className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[12px] text-red-500 transition-colors hover:bg-red-500/20 disabled:opacity-50"
+					className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-[12px] text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
 					>
 						<span className="icon-[mdi--trash-can-outline] h-3.5 w-3.5" />
 						<span>{model.labels.clearWikiButton}</span>

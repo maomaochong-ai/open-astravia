@@ -136,7 +136,12 @@
 	},
 	"dialog": {
 		"selectFiles": "选择文件",
-		"selectFile": "选择文件"
+		"selectFile": "选择文件",
+		"selectImages": "选择图片",
+		"selectFolders": "选择文件夹",
+		"selectProjectFolder": "选择项目文件夹",
+		"saveFile": "保存文件",
+		"exportHtml": "导出会话 HTML"
 	},
 	"imBridge": {
 		"testConnectionPassed": "字段格式校验通过；保存后将由桥接进程进行真实连接验证。",
@@ -210,5 +215,65 @@
 		"defaultNotDeletable": "默认知识库不可删除",
 		"defaultNotRenamable": "默认知识库不可重命名",
 		"busy": "知识库正在整理中，请稍后再试"
+	},
+	"batchTask": {
+		"unknownError": "未知错误",
+		"taskTimeout": "任务超时（{{minutes}} 分钟未完成）",
+		"artifactMissing": "产物缺失: {{files}}",
+		"abnormalExit": "应用异常退出",
+		"resumeMissingSession": "恢复失败：任务 {{taskId}} 缺少 sessionId",
+		"duration": {
+			"sec": "{{sec}} 秒",
+			"min": "{{min}} 分",
+			"minSec": "{{min}} 分 {{sec}} 秒",
+			"hour": "{{hour}} 小时",
+			"hourMin": "{{hour}} 小时 {{min}} 分"
+		},
+		"status": {
+			"completed": "✅ 成功",
+			"failed": "❌ 失败",
+			"running": "🔄 运行中",
+			"pending": "⏳ 待执行"
+		},
+		"statusLine": "- {{label}}：**{{count}}**",
+		"task": {
+			"titleCompleted": "[{{project}}] ✅ 子任务已完成",
+			"titleFailed": "[{{project}}] ❌ 子任务失败",
+			"resultCompleted": "✅ 成功",
+			"resultFailed": "❌ 失败",
+			"resultTimeout": "⏰ 超时",
+			"resultArtifactMissing": "❌ 产物缺失",
+			"errorFailed": "**错误**：{{message}}",
+			"errorTimeout": "**错误**：任务超时（{{minutes}} 分钟未完成）",
+			"errorArtifactMissing": "**错误**：产物缺失：{{files}}",
+			"listSeparator": "、",
+			"subtask": "**子任务**：`****`",
+			"result": "**结果**：{{result}}",
+			"duration": "**耗时**：{{value}}",
+			"model": "**模型**：`{{value}}`",
+			"progress": "**总进度** `{{bar}}` {{done}} / {{total}} ({{pct}}%)",
+			"running": "**正在运行**：**{{count}}** 个",
+			"queue": "**等待队列**：{{count}} 个"
+		},
+		"footer": {
+			"project": "📁 项目：{{name}}",
+			"finishedAt": "🕒 完成于：{{time}}"
+		},
+		"summary": {
+			"title": "{{emoji}} {{name}} 全部完成（{{completed}} 成功 / {{failed}} 失败）",
+			"heading": "{{emoji}} **批量项目执行完毕**",
+			"succeeded": "- ✅ 成功：**{{count}}**",
+			"failed": "- ❌ 失败：**{{count}}**",
+			"total": "- 合计：**{{count}}**",
+			"totalTime": "**总耗时**：{{value}}（首任务开始 → 末任务完成）",
+			"avgTime": "**平均耗时**：{{value}} / 任务",
+			"concurrency": "**并发度**：{{value}}",
+			"failureList": "**失败列表**：",
+			"failureItem": "- `****`：{{error}}",
+			"more": "- ... 还有 {{count}} 条"
+		}
+	},
+	"webhook": {
+		"defaultTitle": "消息推送"
 	}
 }

@@ -56,7 +56,7 @@ function DiffPreview({ diff, blockMode }: { diff: string; blockMode: boolean }):
 			line.kind === "added"
 				? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 				: line.kind === "removed"
-					? "bg-red-500/10 text-red-700 dark:text-red-300"
+					? "bg-destructive/10 text-destructive"
 					: line.kind === "meta"
 						? "text-muted-foreground/45"
 						: "text-foreground/70";
@@ -64,7 +64,7 @@ function DiffPreview({ diff, blockMode }: { diff: string; blockMode: boolean }):
 			line.kind === "added"
 				? "text-emerald-600 dark:text-emerald-400"
 				: line.kind === "removed"
-					? "text-red-600 dark:text-red-400"
+					? "text-destructive"
 					: "text-muted-foreground/35";
 		const marker = line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " ";
 		const content = line.kind === "added" || line.kind === "removed" ? line.text.slice(1) : line.text;

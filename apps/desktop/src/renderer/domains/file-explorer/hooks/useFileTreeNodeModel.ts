@@ -13,7 +13,6 @@ export function useFileTreeNodeModel(input: {
 	isExpanded: boolean;
 	isLoading: boolean;
 	isSelected: boolean;
-	isFocused?: boolean;
 	dragEntries?: readonly FileExplorerDragEntry[];
 	onToggleDir: (path: string) => void;
 	onSelectEntry: (entry: FsEntry, options: FileExplorerSelectOptions) => void;
@@ -51,7 +50,6 @@ export function useFileTreeNodeModel(input: {
 		isExpanded: input.isExpanded,
 		isLoading: input.isLoading,
 		isSelected: input.isSelected,
-		isFocused: input.isFocused,
 		isRenaming: renamingPath === input.entry.path,
 		dragEntries: input.dragEntries,
 		onToggleDir: input.onToggleDir,

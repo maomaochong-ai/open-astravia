@@ -19,6 +19,28 @@ describe("MCP Desktop media projection", () => {
 			},
 		]);
 		expect(
+			extractToolImagePreviews(
+				[
+					{
+						type: "image",
+						data: "",
+						mimeType: "image/png",
+						url: "astravia-asset://media/ab/hash.png",
+						sizeBytes: 1234,
+					},
+					{ type: "image", data: "", mimeType: "image/png", url: "https://example.com/a.png" },
+				],
+				undefined,
+			),
+		).toEqual([
+			{
+				data: "",
+				mimeType: "image/png",
+				url: "astravia-asset://media/ab/hash.png",
+				processedSizeBytes: 1234,
+			},
+		]);
+		expect(
 			extractToolAudioPreviews([], {
 				media: [
 					{ type: "audio", data: "YXVkaW8=", mimeType: "audio/mpeg" },

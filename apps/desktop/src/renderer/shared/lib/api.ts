@@ -31,7 +31,7 @@ function notifyUnauthorized(): void {
 	}
 }
 
-interface RequestOptions {
+export interface RequestOptions {
 	method?: CloudRequestMethod;
 	body?: unknown;
 	timeoutMs?: number;
@@ -42,7 +42,7 @@ interface RequestOptions {
  * 渲染层只看到业务状态码与响应数据。401 由主进程广播 unauthorized，
  * 这里仍同步通知本地订阅者以便立即清理状态。
  */
-async function request<T>(path: string, options?: RequestOptions): Promise<T> {
+export async function request<T>(path: string, options?: RequestOptions): Promise<T> {
 	const req: CloudRequest = { path };
 	if (options?.method !== undefined) req.method = options.method;
 	if (options?.body !== undefined) req.body = options.body;
@@ -193,17 +193,6 @@ export interface RedeemCodeResult {
 /** 兑换码：为所在组织增加月度额度/预算（ADR-0065）。 */
 export async function redeemCode(code: string): Promise<RedeemCodeResult> {
 	return request<RedeemCodeResult>("/redeem", { method: "POST", body: { code } });
-}
-
-// ─── SaaS 套餐升级页登录交接 ───
-
-export interface WebHandoff {
-	readonly url: string;
-	readonly expires_in: number;
-}
-
-export async function createWebHandoff(): Promise<WebHandoff> {
-	return request<WebHandoff>("/auth/web-handoff", { method: "POST", body: {} });
 }
 
 // ─── Usage series (token activity) ───

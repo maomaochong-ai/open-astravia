@@ -5,7 +5,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ createWebHandoff: vi.fn() }));
-vi.mock("@shared/lib/api", () => api);
+vi.mock("../services/upgrade-handoff", () => api);
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));

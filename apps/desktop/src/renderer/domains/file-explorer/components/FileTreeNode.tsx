@@ -9,7 +9,6 @@ interface FileTreeNodeProps {
 	isExpanded: boolean;
 	isLoading: boolean;
 	isSelected: boolean;
-	isFocused?: boolean;
 	dragEntries?: readonly FileExplorerDragEntry[];
 	onToggleDir: (path: string) => void;
 	onSelectEntry: (entry: FsEntry, options: FileExplorerSelectOptions) => void;

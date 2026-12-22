@@ -269,7 +269,7 @@ export async function nameWorktreeBranchFromPrompt(
  * be able to point a session (and its file access) anywhere it likes.
  */
 export async function resolveWorktreeSessionCwd(projectCwd: string, worktreePath: string): Promise<string> {
-	const checkout = await locate(projectCwd);
+	const checkout = await locate(projectCwd, { prune: false });
 	const option = checkout ? optionsOf(checkout).find((item) => item.path === real(worktreePath)) : undefined;
 	if (!option) throw new Error(`Not a worktree of this project: ${worktreePath}`);
 	rememberWorktreeSession(option.sessionCwd, projectCwd);
@@ -495,19 +495,26 @@ export interface WorktreeSetupPlan {
 	approved: boolean;
 }
 
+async function mainCheckoutOf(worktreePath: string): Promise<string | null> {
+	const knownRepo = createdWorktree(real(worktreePath))?.repo;
+	if (knownRepo && existsSync(knownRepo)) return real(knownRepo);
+	const checkout = await locate(worktreePath, { prune: false });
+	return checkout?.main ?? null;
+}
+
 async function setupOf(worktreePath: string): Promise<{ main: string; plan: WorktreeSetupPlan } | null> {
-	const checkout = await locate(worktreePath);
-	if (!checkout) return null;
+	const main = await mainCheckoutOf(worktreePath);
+	if (!main) return null;
 	let raw: string;
 	try {
-		raw = await readFile(join(checkout.main, SETUP_FILE), "utf8");
+		raw = await readFile(join(main, SETUP_FILE), "utf8");
 	} catch {
 		return null;
 	}
 	const config = parseSetupConfig(raw);
 	if (!config) return null;
 	const hash = setupConfigHash(config);
-	return { main: checkout.main, plan: { ...config, hash, approved: approvedSetupHash(checkout.main) === hash } };
+	return { main, plan: { ...config, hash, approved: approvedSetupHash(main) === hash } };
 }
 
 export async function readWorktreeSetup(worktreePath: string): Promise<WorktreeSetupPlan | null> {
@@ -542,15 +549,25 @@ export interface SetupCommandResult {
 }
 
 /** Run setup command `index` in the worktree. Refuses a version the user has not approved. */
+function setupEnvFor(main: string): NodeJS.ProcessEnv {
+	// Fresh worktrees have no local `.turbo/cache`; share the main checkout's cache when
+	// the repository uses Turborepo so setup builds don't cold-compile every package.
+	if (!process.env.TURBO_CACHE_DIR && existsSync(join(main, "turbo.json"))) {
+		return { ...process.env, TURBO_CACHE_DIR: join(main, ".turbo", "cache") };
+	}
+	return process.env;
+}
+
+/** Run setup command `index` in the worktree. Refuses a version the user has not approved. */
 export async function runWorktreeSetupCommand(worktreePath: string, index: number): Promise<SetupCommandResult> {
 	const found = await setupOf(worktreePath);
 	const command = found?.plan.setup[index];
 	if (!found || command === undefined) throw new Error("No such setup command");
 	if (!found.plan.approved) throw new Error("The worktree setup has not been approved");
-	return runShell(command, resolve(worktreePath));
+	return runShell(command, resolve(worktreePath), setupEnvFor(found.main));
 }
 
-function runShell(command: string, cwd: string): Promise<SetupCommandResult> {
+function runShell(command: string, cwd: string, env: NodeJS.ProcessEnv = process.env): Promise<SetupCommandResult> {
 	const [file, args] =
 		process.platform === "win32"
 			? [process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command]]
@@ -560,7 +577,7 @@ function runShell(command: string, cwd: string): Promise<SetupCommandResult> {
 		const append = (chunk: Buffer): void => {
 			output = (output + chunk.toString("utf8")).slice(-OUTPUT_TAIL_CHARS);
 		};
-		const child = spawn(file, args, { cwd, env: process.env, windowsHide: true, windowsVerbatimArguments: true });
+		const child = spawn(file, args, { cwd, env, windowsHide: true, windowsVerbatimArguments: true });
 		const timer = setTimeout(() => child.kill(), SETUP_TIMEOUT_MS);
 		child.stdout.on("data", append);
 		child.stderr.on("data", append);

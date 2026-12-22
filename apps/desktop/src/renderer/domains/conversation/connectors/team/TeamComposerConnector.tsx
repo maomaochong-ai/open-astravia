@@ -5,21 +5,17 @@ import {
 	type InputSegment,
 	isImagePath,
 	parseInputSegments,
-	segmentsToText,
 	toTokenPath,
 } from "@shared/lib/input-tokens";
-import { persistBase64Images } from "@shared/lib/persist-input-images";
 import { prepareLocalAttachments } from "@shared/lib/remote-attachments";
 import { pathBasename, toAstraviaFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
-import { appshotAttachmentAtom, browserCapturesAtom, pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
+import { useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { publishPluginTurnStart } from "@domains/plugins/runtime/plugin-host-bridge";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
-import { useTeamQueueSource } from "./useTeamQueueSource";
-import type { QueueRecallTarget } from "../../hooks/useQueueCardModel";
 import { ModelMenuFooterContext } from "../../components/input-bar/model-menu-footer-context";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { InputBar } from "../../components/InputBar";
@@ -152,8 +148,6 @@ export function TeamComposerConnector({
 	// 插件挂在输入框上的引用：团队会话与单专家共用同一个 atom，展示与摘除都得接上，
 	// 否则用户在落地区点了一下，输入框这边毫无反应。
 	const [promptAttachment, setPromptAttachment] = useAtom(promptAttachmentAtom);
-	const appshotAttachment = useAtomValue(appshotAttachmentAtom);
-	const browserCaptures = useAtomValue(browserCapturesAtom);
 	const setPluginConversation = useSetAtom(pluginConversationOverrideAtom);
 	const teamCwd = model.workspace?.cwd ?? null;
 	const teamSessionId = model.activeSessionId ?? null;
@@ -297,10 +291,9 @@ export function TeamComposerConnector({
 		[model.attachments, t],
 	);
 	const bottomPanelPills = useBottomPanelPills(workSurface);
-	// 与普通会话同款的队列抽屉：镜像协调 Runtime 的 kernel 队列。
-	const queue = useTeamQueueSource(model.coordinationRuntimeId);
-	const queueRuntimeId = model.coordinationRuntimeId;
-	// 撤回落到团队自己的草稿（draftsByTeam），而不是全局输入框：团队会话不写 activeSession。
+	// 团队队列读本地 outbox（model.queuedSends）：团队发送不进 kernel 队列
+	// （见 team-send-queue.ts），所以不能像普通会话那样订阅协调 Runtime。
+	const queuedSends = model.queuedSends ?? [];
 	const teamModelRef = useRef(model);
 	teamModelRef.current = model;
 	const mountedRef = useRef(false);
@@ -310,63 +303,29 @@ export function TeamComposerConnector({
 			mountedRef.current = false;
 		};
 	}, []);
-	const recallTarget = useMemo<QueueRecallTarget | undefined>(() => {
-		if (!queueRuntimeId) return undefined;
-		const scope = model.activeSessionId;
-		return {
-			hasDraft: () => {
-				const current = teamModelRef.current;
-				// 与单会话 composerHasDraft 同口径：文本、附件、插件粘贴件都算「已有内容」，
-				// 少算一种就会在撤回时静默覆盖用户正在写的东西。
-				return (
-					current.draft.trim().length > 0 ||
-					current.attachments.length > 0 ||
-					Boolean(promptAttachment) ||
-					Boolean(appshotAttachment) ||
-					browserCaptures.length > 0
-				);
-			},
-			applyDraft: (draft) => {
-				// 撤回期间切走会话：内容属于上一个会话的草稿桶，不能写进当前输入框。
-				if (teamModelRef.current.activeSessionId !== scope) return;
-				// 团队草稿里的图片是路径段：内联 base64 附件先落盘再并进段落，
-				// 否则带图的排队消息撤回后只剩文字（单会话走全局 atom，不会丢）。
-				const applyWithImages = (paths: readonly string[]): void => {
-					const segments = [
-						...draft.segments,
-						...paths.map((imagePath) => ({ kind: "image" as const, path: imagePath })),
-					];
-					actions.setDraft(segmentsToText(segments), segments);
-				};
-				if (draft.attachedImages.length === 0) {
-					applyWithImages([]);
-					return;
-				}
-				void persistBase64Images(
-					draft.attachedImages.map((image) => ({ data: image.data, mimeType: image.mimeType, name: image.name })),
-					model.activeSessionId,
-					// 内联 base64 图只可能来自剪贴板（拖放进来自带路径），所以照实记作 paste；
-					// 统计分析里没有「队列撤回」这个来源。
-					"paste",
-				).then(applyWithImages);
-			},
-		};
-	}, [
-		actions,
-		appshotAttachment,
-		browserCaptures,
-		model.activeSessionId,
-		promptAttachment,
-		queueRuntimeId,
-	]);
 	const handleSendQueued = useCallback(
 		(itemId: string) => {
-			if (!queueRuntimeId) return;
-			void window.astravia.session.sendQueuedMessageNow(queueRuntimeId, itemId).catch((cause: unknown) => {
-				console.warn("[agent-team] send queued message failed", { queueRuntimeId, itemId, cause });
-			});
+			void actions.sendQueuedNow(itemId);
 		},
-		[queueRuntimeId],
+		[actions],
+	);
+	const handleRecallQueued = useCallback(
+		(itemId: string) => {
+			const entry = actions.recallQueuedSend(itemId);
+			if (!entry) return;
+			// 撤回落到团队草稿：用 entry 的成员提及重建段，恢复 @成员 与附件。
+			actions.setDraft(
+				entry.text,
+				projectTeamDraftSegments({ draft: entry.text, draftMemberMentions: entry.memberMentions, members }),
+			);
+		},
+		[actions, members],
+	);
+	const handleRemoveQueued = useCallback(
+		(itemId: string) => {
+			actions.removeQueuedSend(itemId);
+		},
+		[actions],
 	);
 
 	const drawerItems = useMemo<InputBarDrawerItem[]>(() => {
@@ -381,28 +340,25 @@ export function TeamComposerConnector({
 				request: interactions.sandboxPermission,
 			});
 		}
-		if (queue.items.length > 0 && queueRuntimeId) {
+		if (queuedSends.length > 0) {
 			items.push({
-				kind: "queue",
-				id: "queue",
+				kind: "team-queue",
+				id: "team-queue",
 				label: t("inputBar.drawer.queueLabel"),
-				desc: queue.paused
-					? t("inputBar.drawer.queuePausedDesc", { count: queue.items.length })
-					: t("inputBar.drawer.queueDesc", { count: queue.items.length }),
-				pulsing: queue.paused,
-				runtimeId: queueRuntimeId,
+				desc: t("inputBar.drawer.queueDesc", { count: queuedSends.length }),
+				items: queuedSends.map((item) => ({ id: item.requestId, displayText: item.displayText })),
 				onSendNow: handleSendQueued,
-				...(recallTarget ? { recallTarget } : {}),
+				onRecall: handleRecallQueued,
+				onRemove: handleRemoveQueued,
 			});
 		}
 		return items;
 	}, [
 		handleSendQueued,
+		handleRecallQueued,
+		handleRemoveQueued,
 		interactions.sandboxPermission,
-		queue.items.length,
-		queue.paused,
-		queueRuntimeId,
-		recallTarget,
+		queuedSends,
 		t,
 	]);
 

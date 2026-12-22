@@ -1,4 +1,5 @@
 import { getAppLogger } from "../logger.js";
+import { yieldToEventLoop } from "../utils/yield.js";
 
 const log = getAppLogger("batch-queue");
 
@@ -18,6 +19,8 @@ export async function pLimit<T>(concurrency: number, tasks: Array<() => Promise<
 			const start = Date.now();
 			results[currentIndex] = await tasks[currentIndex]();
 			log.debug(`Worker finished task ${currentIndex + 1}/${tasks.length} in ${Date.now() - start}ms`);
+			// 后台批量任务在连续重活之间让出事件循环，避免占住主进程导致渲染 IPC 卡顿。
+			await yieldToEventLoop();
 		}
 	}
 

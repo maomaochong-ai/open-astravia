@@ -374,12 +374,24 @@ export class ModelSettingsService {
 			if (data.contextManagement !== undefined) next.contextManagement = data.contextManagement;
 			if (data.useProxy !== undefined) next.useProxy = data.useProxy;
 			if (data.headers !== undefined) next.headers = { ...data.headers };
-			if (data.models !== undefined) next.models = data.models.map((model) => ({ ...model }));
-			const persisted = await this.persist(
-				{ ...config, providers: { ...config.providers, [providerId]: next } },
-				config,
-				"resolved",
-			);
+			const updated = { ...config, providers: { ...config.providers, [providerId]: next } };
+			if (data.models !== undefined) {
+				next.models = data.models.map((model) => ({ ...model }));
+				const defaultKey = updated.defaultModel;
+				const slash = defaultKey?.indexOf("/") ?? -1;
+				// 与服务商/模型解析一致：在第一个 `/` 处拆分，避免 `a` 与 `a/b` 前缀重叠误删。
+				if (defaultKey && slash > 0 && defaultKey.slice(0, slash) === providerId) {
+					const defaultId = defaultKey.slice(slash + 1);
+					// 空列表也可能表示不枚举模型。只有确实从旧目录移除的默认模型才清除。
+					if (
+						existing.models?.some((model) => model.id === defaultId) &&
+						!next.models.some((model) => model.id === defaultId)
+					) {
+						delete updated.defaultModel;
+					}
+				}
+			}
+			const persisted = await this.persist(updated, config, "resolved");
 			return redactProvider(this.resolveProvider(persisted.providers[providerId] ?? {}));
 		});
 	}
@@ -392,7 +404,9 @@ export class ModelSettingsService {
 			const providers = { ...config.providers };
 			delete providers[providerId];
 			const next = { ...config, providers };
-			if (next.defaultModel?.startsWith(`${providerId}/`)) delete next.defaultModel;
+			const slash = next.defaultModel?.indexOf("/") ?? -1;
+			if (next.defaultModel && slash > 0 && next.defaultModel.slice(0, slash) === providerId)
+				delete next.defaultModel;
 			await this.persist(next, config, "resolved");
 		});
 	}

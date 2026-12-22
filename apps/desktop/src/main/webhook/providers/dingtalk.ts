@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { mainT } from "../../i18n/index.js";
 import type { WebhookEndpointPublic, WebhookEndpointSecret, WebhookMessage, WebhookSendResult } from "../types.js";
 import type { WebhookProvider } from "./registry.js";
 
@@ -67,7 +68,7 @@ function buildPayload(pub: WebhookEndpointPublic, message: WebhookMessage): Reco
 	const keyword = opts.keyword?.trim();
 	const tag = levelTag(message.level);
 	const rawTitle = (message.title ?? "").trim();
-	const baseTitle = rawTitle || "消息推送";
+	const baseTitle = rawTitle || mainT("webhook.defaultTitle");
 	const displayTitle = keyword ? `[${keyword}] ${tag}${baseTitle}` : `${tag}${baseTitle}`;
 
 	const at: Record<string, unknown> = {
@@ -83,7 +84,7 @@ function buildPayload(pub: WebhookEndpointPublic, message: WebhookMessage): Reco
 	if (rawTitle) {
 		lines.push(`#### ${tag}${rawTitle}`);
 	} else if (tag) {
-		lines.push(`#### ${tag}消息推送`);
+		lines.push(`#### ${tag}${mainT("webhook.defaultTitle")}`);
 	}
 	if (lines.length > 0) lines.push("");
 	lines.push(message.text);

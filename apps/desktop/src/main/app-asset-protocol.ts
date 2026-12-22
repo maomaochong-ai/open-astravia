@@ -27,8 +27,14 @@ function rendererAssetRoot(): string {
 	return app.isPackaged ? join(app.getAppPath(), "renderer") : join(process.cwd(), "src", "renderer", "public");
 }
 
+/** Content-addressed media cache used to serve externalized conversation images without base64 IPC clones. */
+export function mediaAssetRoot(): string {
+	return join(app.getPath("userData"), "media-cache");
+}
+
 const ASSET_ROOTS = {
 	renderer: rendererAssetRoot,
+	media: mediaAssetRoot,
 } satisfies Record<AppAssetScope, () => string>;
 
 function resolveAssetPath(scope: AppAssetScope, relativePath: string): string {
@@ -56,12 +62,14 @@ export const APP_ASSET_PROTOCOL_PRIVILEGE: CustomScheme = {
 
 export function registerAppAssetProtocol(): void {
 	protocol.handle(APP_ASSET_PROTOCOL_SCHEME, async (request) => {
+		let scope: AppAssetScope;
 		let filePath: string;
 		try {
 			const url = new URL(request.url);
 			if (!isAppAssetScope(url.hostname)) return new Response("Unknown asset scope", { status: 404 });
+			scope = url.hostname;
 			const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
-			filePath = resolveAssetPath(url.hostname, relativePath);
+			filePath = resolveAssetPath(scope, relativePath);
 		} catch {
 			return new Response("Invalid asset path", { status: 400 });
 		}
@@ -69,11 +77,12 @@ export function registerAppAssetProtocol(): void {
 		try {
 			const fileStat = await stat(filePath);
 			if (!fileStat.isFile()) return new Response("Not found", { status: 404 });
+			const cacheControl = scope === "media" ? "private, max-age=31536000, immutable" : "no-store";
 			return new Response(await readFile(filePath), {
 				headers: {
 					"content-type": contentType(filePath),
 					"access-control-allow-origin": "*",
-					"cache-control": "no-store",
+					"cache-control": cacheControl,
 				},
 			});
 		} catch {

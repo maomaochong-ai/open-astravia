@@ -455,6 +455,10 @@
 					"title": "上下文压缩",
 					"description": "控制对话使用多少上下文后自动压缩，以及压缩后保留多少最近对话。手动压缩不受开关影响。"
 				},
+				"retry": {
+					"title": "自动重试",
+					"description": "模型请求因限流、网络波动或服务端错误失败时自动重试，重试间隔会逐步拉长。"
+				},
 				"images": {
 					"title": "图片处理",
 					"description": "配置图片规范化、安全限制、压缩和模型请求预算。"
@@ -479,6 +483,16 @@
 			"enabled": {
 				"title": "自动压缩",
 				"description": "在上下文接近模型上限时自动整理长对话；关闭后仍可手动压缩。"
+			},
+			"maxRetries": {
+				"title": "重试次数",
+				"description": "单次请求失败后最多自动重试的次数。选「无限重连」会持续重试，直到恢复或你手动停止。",
+				"options": {
+					"3": "3 次",
+					"5": "5 次",
+					"10": "10 次",
+					"unlimited": "无限重连"
+				}
 			},
 			"reserveTokens": {
 				"title": "剩余空间阈值（tokens）",
@@ -1300,6 +1314,9 @@
 	"deleteArchiveMessage": "确定要永久移除「{{name}}」吗？此操作不会删除磁盘上的文件，仅从归档列表中移除。",
 	"archiveDelete": "删除",
 	"noArchivedProjects": "暂无归档项目",
+	"noArchivedSessions": "暂无归档会话",
+	"deleteArchivedSessionConfirm": "删除归档会话",
+	"deleteArchivedSessionMessage": "确定要永久移除「{{name}}」吗？此操作不会删除磁盘上的文件，仅从归档列表中移除。",
 	"unarchive": "取消归档",
 	"deleteProject": "删除",
 	"appearanceTitle": "外观",
@@ -1668,8 +1685,13 @@
 	"defaultModelSection": {
 		"description": "新会话、定时任务等没有指定模型时使用的模型。",
 		"rowTitle": "默认模型",
-		"rowDescription": "用户未选择模型时使用；输入栏里选过的模型优先。",
-		"unset": "未设置"
+		"rowDescription": "为新会话指定模型，或沿用当前会话的模型。你也可以在输入栏为本次会话另选模型。",
+		"unset": "未设置",
+		"noModels": "请先添加或启用一个模型，再设置默认模型。",
+		"followSession": "跟随会话",
+		"followingModel": "跟随会话（{{model}}）",
+		"fallback": "模型 {{unavailable}} 已不可用，新会话将使用 {{model}}。",
+		"noFallback": "模型 {{unavailable}} 已不可用。请先添加或启用一个模型。"
 	},
 	"section_models-thinking": "思考模式",
 	"section_models-transport": "OpenAI Responses 传输方式",
@@ -1700,6 +1722,7 @@
 	"section_appshot-gesture": "触发快捷键",
 	"section_appshot-permissions": "权限",
 	"section_archived-list": "归档列表",
+	"section_archived-sessions": "已归档会话",
 	"section_agent-enhancements": "功能增强",
 	"section_agent-personalization": "个性化",
 	"section_agent-images": "图片",

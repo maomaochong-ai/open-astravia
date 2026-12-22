@@ -383,7 +383,7 @@ export function AgentProfileEditor({
 									<textarea
 										value={description}
 										onChange={(event) => setDescription(event.target.value)}
-										className="min-h-24 w-full cursor-text resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-xs text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
+										className="min-h-24 w-full cursor-text resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-xs text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 									/>
 								</label>
 							</div>
@@ -408,7 +408,7 @@ export function AgentProfileEditor({
 									onChange={(event) => setSystemPrompt(event.target.value)}
 									readOnly={readOnly}
 									placeholder={t("profile.systemPromptPlaceholder")}
-									className="flex-1 min-h-[360px] w-full cursor-text resize-none rounded-xl border border-border/60 bg-background/50 p-4 text-xs font-mono leading-relaxed text-foreground caret-primary outline-none transition-all placeholder:text-muted-foreground/40 focus:border-primary/50 focus:bg-background"
+									className="flex-1 min-h-[360px] w-full cursor-text resize-none rounded-xl border border-border/60 bg-background/50 p-4 text-xs font-mono leading-relaxed text-foreground caret-primary outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary/50 focus:bg-background"
 								/>
 							</div>
 						</div>
@@ -480,7 +480,7 @@ export function AgentProfileEditor({
 							<textarea
 								value={description}
 								onChange={(event) => setDescription(event.target.value)}
-								className="min-h-24 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
+								className="min-h-24 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 							/>
 						</label>
 						<label className="text-sm">
@@ -492,7 +492,7 @@ export function AgentProfileEditor({
 								value={systemPrompt}
 								onChange={(event) => setSystemPrompt(event.target.value)}
 								readOnly={readOnly}
-								className="min-h-40 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm font-mono leading-relaxed outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
+								className="min-h-40 w-full resize-y rounded-xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-sm font-mono leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50 focus:bg-background"
 							/>
 						</label>
 					</div>
@@ -644,7 +644,7 @@ function AbilityEditor({
 						onChange={(event) => setQuery(event.target.value)}
 						placeholder={t("profile.searchAbilities")}
 						aria-label={t("profile.searchAbilities")}
-						className="h-9.5 rounded-xl border-border/60 bg-background/50 pl-9 text-sm transition-all focus:border-primary/50 focus:bg-background"
+						className="h-9.5 rounded-xl border-border/60 bg-background/50 pl-9 text-sm transition-colors focus:border-primary/50 focus:bg-background"
 					/>
 				</div>
 			</div>
@@ -750,7 +750,7 @@ function TextField({
 				value={value}
 				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}
-				className="h-10 rounded-xl border-border/60 bg-background/50 px-3.5 text-sm transition-all focus:border-primary/50 focus:bg-background"
+				className="h-10 rounded-xl border-border/60 bg-background/50 px-3.5 text-sm transition-colors focus:border-primary/50 focus:bg-background"
 			/>
 		</label>
 	);

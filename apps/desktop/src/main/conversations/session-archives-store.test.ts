@@ -20,7 +20,7 @@ function tempFile(): string {
 	return join(root, "session-archives.json");
 }
 
-function onDisk(filePath: string): Map<string, number> {
+function onDisk(filePath: string): ReturnType<typeof parseSessionArchives> {
 	return parseSessionArchives(JSON.parse(readFileSync(filePath, "utf-8")) as unknown);
 }
 

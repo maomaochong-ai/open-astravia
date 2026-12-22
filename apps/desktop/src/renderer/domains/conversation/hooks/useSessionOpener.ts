@@ -42,7 +42,8 @@ import {
 	sessionsMapAtom,
 } from "@shared/store/atoms";
 import { setQueueForSessionAtom, setQueuePausedAtom } from "@shared/store/message-queue-atoms";
-import { showToast } from "@shared/store/toast-atoms";
+import { forgetRemovedSessionReferences } from "@shared/store/session-reference-cleanup";
+import { dismissToast, showToast } from "@shared/store/toast-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { type MutableRefObject, startTransition, useCallback, useRef } from "react";
@@ -67,8 +68,12 @@ import {
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
 import { presentSessionPreview } from "../services/session-preview-presenter";
 import { reclaimableSupersededSessionPath } from "../services/superseded-session-reclaim";
-import { isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
+import { isMissingSessionError, isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
+import { persistSelectedModel } from "./useModelSelectorModel";
 import { useSessionEventController } from "./useSessionEventController";
+
+/** 远程 SSH 会话初始化超过该时长后展示非阻塞连接提示，避免用户误以为界面卡死。 */
+const REMOTE_SESSION_LOADING_NOTICE_DELAY_MS = 1_500;
 
 export interface SessionOpenerController {
 	openSession: (
@@ -387,7 +392,58 @@ export function useSessionOpener(): SessionOpenerController {
 					: isDefaultConversation
 						? "conversation"
 						: "project";
+			let resolvedWorktreePath = options?.worktreePath;
+			if (!resolvedWorktreePath && options?.prepareWorktree) {
+				const updatePendingStatus = (statusLabel: string | null): void => {
+					if (myOpenToken !== getOpenSessionToken()) return;
+					setPendingSessionCreation((current) =>
+						current?.interactionId === (interactionId ?? "")
+							? {
+									cwd: current.cwd,
+									interactionId: current.interactionId,
+									...(statusLabel ? { statusLabel } : {}),
+								}
+							: current,
+					);
+				};
+				let prepared: string | null | undefined;
+				try {
+					prepared = await options.prepareWorktree(updatePendingStatus);
+				} catch (error) {
+					console.error("[useSessionOpener] prepareWorktree failed:", error);
+					prepared = null;
+				}
+				if (myOpenToken !== getOpenSessionToken()) {
+					finishCancelledOpen();
+					return;
+				}
+				if (prepared === null) {
+					clearOwnPendingTransition();
+					try {
+						options?.onCreateError?.(new Error("Worktree preparation cancelled"));
+					} catch (restoreError) {
+						console.error("[useSessionOpener] staged input restore failed:", restoreError);
+					}
+					if (navigateBeforeCreate) {
+						void navigate(newSessionTarget(cwd));
+					}
+					return;
+				}
+				resolvedWorktreePath = prepared;
+				updatePendingStatus(null);
+			}
 			let createResult: Awaited<ReturnType<typeof window.astravia.session.create>>;
+			let remoteLoadingToastId: string | null = null;
+			const remoteLoadingTimer = cwd.startsWith("ssh://")
+				? setTimeout(() => {
+						if (myOpenToken !== getOpenSessionToken()) return;
+						remoteLoadingToastId = showToast({
+							variant: "info",
+							message: i18n.t("chat:session.connectingRemote"),
+							durationMs: 0,
+						});
+					}, REMOTE_SESSION_LOADING_NOTICE_DELAY_MS)
+				: undefined;
 			try {
 				perfSendMark("session-create-start", interactionId);
 				markSessionSwitch("session-create-start");
@@ -398,7 +454,7 @@ export function useSessionOpener(): SessionOpenerController {
 						executionMode,
 						scenario,
 						...(options?.agentProfileId ? { agentProfileId: options.agentProfileId } : {}),
-						...(options?.worktreePath ? { worktreePath: options.worktreePath } : {}),
+						...(resolvedWorktreePath ? { worktreePath: resolvedWorktreePath } : {}),
 					},
 					sessionKind,
 					interactionId ? { interactionId } : undefined,
@@ -408,18 +464,34 @@ export function useSessionOpener(): SessionOpenerController {
 			} catch (error) {
 				perfSendMark("session-create-failed", interactionId);
 				markSessionSwitch("session-create-failed");
-				if (isExistingSessionOpen) perfSessionSwitchComplete("failed", interactionId);
 				const message = error instanceof Error ? error.message : String(error);
 				console.error("[useSessionOpener] session.create failed:", error);
-				dispatchConversationFeed({ type: "error.appended", message, timestamp: Date.now() });
+				if (myOpenToken !== getOpenSessionToken()) {
+					finishCancelledOpen();
+					return;
+				}
+				const diagnostics = isNoAvailableModelError(message)
+					? await window.astravia?.models?.getDiagnostics?.().catch(() => null)
+					: null;
+				if (myOpenToken !== getOpenSessionToken()) {
+					finishCancelledOpen();
+					return;
+				}
+				if (isExistingSessionOpen) perfSessionSwitchComplete("failed", interactionId);
+				const missingSession = isMissingSessionError(message);
+				const silentMissing = missingSession && options?.quietMissingSession === true;
+				// 会话文件已被删除或不再归本 Runtime 管理：清掉指向它的持久化位置，下次不再拿旧路径恢复。
+				if (missingSession && sessionPath) {
+					forgetRemovedSessionReferences(getDefaultStore(), [sessionPath]);
+				}
+				if (!silentMissing) {
+					dispatchConversationFeed({ type: "error.appended", message, timestamp: Date.now() });
+				}
 				setActiveSession(null);
 				activeSessionRef.current = null;
 				setChatStreamOwner(null);
 				const removedWorktree = removedWorktreeOf(message);
 				clearOwnPendingTransition();
-				const diagnostics = isNoAvailableModelError(message)
-					? await window.astravia?.models?.getDiagnostics?.().catch(() => null)
-					: null;
 				const notifyOpenFailure = () =>
 					showToast(
 						sessionOpenFailureToast({
@@ -455,11 +527,17 @@ export function useSessionOpener(): SessionOpenerController {
 						);
 					} else {
 						// 会话流里那条错误会随退回欢迎页清掉，只留它用户会以为「点了没反应」。
-						notifyOpenFailure();
+						if (!silentMissing) notifyOpenFailure();
 						void navigate({ to: "/" });
 					}
 				}
 				return;
+			} finally {
+				if (remoteLoadingTimer !== undefined) clearTimeout(remoteLoadingTimer);
+				if (remoteLoadingToastId) {
+					dismissToast(remoteLoadingToastId);
+					remoteLoadingToastId = null;
+				}
 			}
 			const { sessionId } = createResult;
 			if (myOpenToken !== getOpenSessionToken()) {
@@ -490,7 +568,7 @@ export function useSessionOpener(): SessionOpenerController {
 			// 「对话」项目下 main 会把 cwd 改写成 per-session 子目录，
 			// 这里以 main 返回的 effective cwd 为准，保证 FilesPanel/调试 cwd 都指向子目录。
 			const effectiveCwd = createResult.cwd ?? cwd;
-			if (options?.worktreePath) rememberWorktreeSessionProject(effectiveCwd, cwd);
+			if (resolvedWorktreePath) rememberWorktreeSessionProject(effectiveCwd, cwd);
 
 			// 拿到 sessionId 就立即写 activeSession；默认再 navigate 到 ChatView。
 			// main 返回 Runtime 实际持有的 canonical sessionPath；历史会话导入时它不同于
@@ -671,9 +749,12 @@ export function useSessionOpener(): SessionOpenerController {
 			// 用户的选择覆盖成默认模型（显示与本轮实际发送的模型不一致），所以反过来把前端选择
 			// push 到后端会话 settings，两端保持一致。
 			const backendModelKey = state.model ? `${state.model.provider}/${state.model.id}` : null;
+			const recentModelKey =
+				sessionPath === undefined ? (selectedModelRef.current ?? backendModelKey) : backendModelKey;
+			if (recentModelKey) persistSelectedModel(recentModelKey);
 			if (sessionPath === undefined) {
 				const desired = selectedModelRef.current;
-				if (desired && desired !== backendModelKey) {
+				if (desired && desired !== backendModelKey && desired !== options?.initialGoalModelKey) {
 					void window.astravia.session.updateSettings(sessionId, { modelKey: desired });
 				}
 			}

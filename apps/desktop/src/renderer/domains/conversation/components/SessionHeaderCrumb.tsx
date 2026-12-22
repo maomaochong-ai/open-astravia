@@ -5,6 +5,7 @@ import {
 	conversationBucketCwd,
 	defaultConversationCwdAtom,
 	inlineFilePreviewAtom,
+	projectDisplayName,
 	projectsAtom,
 } from "@shared/store/atoms";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,7 +31,7 @@ export function SessionHeaderCrumb({ cwd }: { readonly cwd: string | null }): JS
 	// worktree 会话列在原项目下；「对话」项目的会话跑在它的子目录里：名字都取项目本身的。
 	const projectCwd = worktree?.projectCwd ?? conversationBucketCwd(cwd, defaultCwd);
 	const project = projects.find((item) => item.cwd === projectCwd);
-	const projectName = project?.name ?? pathBasename(projectCwd);
+	const projectName = project ? projectDisplayName(project) : pathBasename(projectCwd);
 	// 「对话」项目没有详情页。
 	const linked = project !== undefined && !project.isDefault;
 	const showProject = !narrow;

@@ -1,6 +1,6 @@
 export const APP_ASSET_PROTOCOL_SCHEME = "astravia-asset";
 
-export const APP_ASSET_SCOPES = ["renderer"] as const;
+export const APP_ASSET_SCOPES = ["renderer", "media"] as const;
 
 export type AppAssetScope = (typeof APP_ASSET_SCOPES)[number];
 

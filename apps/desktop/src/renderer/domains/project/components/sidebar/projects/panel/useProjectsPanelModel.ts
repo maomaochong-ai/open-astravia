@@ -14,9 +14,9 @@ import {
 	defaultConversationFilterAtom,
 	defaultImConversationCwdAtom,
 	expandedBatchProjectsAtom,
-	inlineFilePreviewAtom,
 	pendingSessionOpenAtom,
 } from "@shared/store/atoms";
+import { forgetRemovedSessionReferences } from "@shared/store/session-reference-cleanup";
 import { sidebarSessionGroupingAtom } from "@shared/store/sidebar-session-view-atoms";
 import { MAIN_SPACE, spacesAtom } from "@shared/store/spaces";
 import { showToast } from "@shared/store/toast-atoms";
@@ -81,7 +81,6 @@ export function useProjectsPanelModel({
 	const store = useStore();
 	const imCwd = useAtomValue(defaultImConversationCwdAtom);
 	const setActiveSession = useSetAtom(activeSessionAtom);
-	const setInlineFilePreview = useSetAtom(inlineFilePreviewAtom);
 	const setConfirm = useSetAtom(confirmDialogAtom);
 	const navigate = useNavigate();
 	const matches = useMatches();
@@ -207,12 +206,13 @@ export function useProjectsPanelModel({
 	const navigateProject = useCallback(
 		(cwd: string) => {
 			void (async () => {
-				setInlineFilePreview(null);
+				// 内嵌预览由文件 tab 的挂载/卸载按 cwd 记忆与恢复，这里不主动清空，
+				// 否则切回原项目时预览会丢失（见 file-preview-atoms 的 remember/restore）。
 				await navigate({ to: "/project/$cwd", params: { cwd: encodeURIComponent(cwd) } });
 				setActiveSession(null);
 			})();
 		},
-		[navigate, setActiveSession, setInlineFilePreview],
+		[navigate, setActiveSession],
 	);
 
 	const newSession = useCallback(
@@ -461,8 +461,8 @@ export function useProjectsPanelModel({
 						for (const session of paths) await window.astravia.session.delete(session.path);
 					}
 					const removedPaths = new Set(paths.map((session) => session.path));
+					forgetRemovedSessionReferences(store, removedPaths);
 					removePinnedSessions(removedPaths);
-					removeArchivedSessions?.(removedPaths);
 					removeArchivedSessions?.(removedPaths);
 					if (removedPaths.has(activeSessionPathValue) || (activeSessionCwd === cwd && !removedPaths.size)) {
 						setActiveSession(null);
@@ -499,6 +499,7 @@ export function useProjectsPanelModel({
 				onConfirm: async () => {
 					await window.astravia.session.clearDefaultConversation("claw");
 					const removedPaths = new Set(imSessions.map((session) => session.path));
+					forgetRemovedSessionReferences(store, removedPaths);
 					removePinnedSessions(removedPaths);
 					removeArchivedSessions?.(removedPaths);
 					if (removedPaths.has(activeSessionPathValue)) {
@@ -519,6 +520,7 @@ export function useProjectsPanelModel({
 			loadSessions,
 			removeArchivedSessions,
 			removePinnedSessions,
+			store,
 			t,
 		],
 	);
@@ -611,7 +613,7 @@ export function useProjectsPanelModel({
 		const defaultCwdValue = defaultSessionsCwd ?? "";
 		const allowDefaultMutations = defaultConversationSource !== "claw";
 		for (const session of allDefaultSessions) {
-			const archivedAt = archivedSessionPaths.get(session.path);
+			const archivedAt = archivedSessionPaths.get(session.path)?.archivedAt;
 			if (archivedAt === undefined || seen.has(session.path)) continue;
 			seen.add(session.path);
 			entries.push({ archivedAt, allowMutations: allowDefaultMutations, cwd: defaultCwdValue, session });
@@ -619,7 +621,7 @@ export function useProjectsPanelModel({
 		for (const project of filteredProjects) {
 			const projectLabel = project.name ?? pathBasename(project.cwd);
 			for (const session of allProjectSidebarSessions.get(project.cwd) ?? []) {
-				const archivedAt = archivedSessionPaths.get(session.path);
+				const archivedAt = archivedSessionPaths.get(session.path)?.archivedAt;
 				if (archivedAt === undefined || seen.has(session.path)) continue;
 				seen.add(session.path);
 				entries.push({ archivedAt, allowMutations: true, cwd: project.cwd, projectLabel, session });

@@ -72,7 +72,7 @@ export interface ArchiveSessionOptions {
 }
 
 export function archiveSession(
-	input: { path: string; archived: boolean },
+	input: { path: string; archived: boolean; title?: string },
 	options: string | ArchiveSessionOptions = DEFAULT_PATH,
 ): SessionArchives {
 	const filePath = typeof options === "string" ? options : (options.filePath ?? DEFAULT_PATH);

@@ -52,7 +52,7 @@ export function registerDialogIpc(): () => void {
 	ipcMain.handle("astravia:dialog:select-images", async () => {
 		const result = await dialog.showOpenDialog({
 			properties: ["openFile", "multiSelections"],
-			title: "Select Images",
+			title: mainT("dialog.selectImages"),
 			filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"] }],
 		});
 		if (result.canceled || result.filePaths.length === 0) return [];
@@ -71,7 +71,10 @@ export function registerDialogIpc(): () => void {
 	});
 
 	ipcMain.handle("astravia:dialog:select-folder", async () => {
-		const result = await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Select Project Folder" });
+		const result = await dialog.showOpenDialog({
+			properties: ["openDirectory"],
+			title: mainT("dialog.selectProjectFolder"),
+		});
 		if (result.canceled || result.filePaths.length === 0) return null;
 		const selectedPath = result.filePaths[0];
 		allowProjectRoot(selectedPath);
@@ -143,7 +146,7 @@ export function registerDialogIpc(): () => void {
 			input.multiple === true ? ["openFile", "multiSelections"] : ["openFile"];
 		const result = await dialog.showOpenDialog({
 			properties,
-			title: typeof input.title === "string" && input.title.trim() ? input.title : "选择文件",
+			title: typeof input.title === "string" && input.title.trim() ? input.title : mainT("dialog.selectFile"),
 			...(filters.length > 0 ? { filters } : {}),
 		});
 		if (result.canceled || result.filePaths.length === 0) return [];
@@ -169,7 +172,7 @@ export function registerDialogIpc(): () => void {
 			throw new Error("Invalid HTML export content");
 		}
 		const result = await dialog.showSaveDialog({
-			title: "导出会话 HTML",
+			title: mainT("dialog.exportHtml"),
 			defaultPath: defaultFileName,
 			filters: [{ name: "HTML", extensions: ["html"] }],
 		});
@@ -219,7 +222,10 @@ export function registerDialogIpc(): () => void {
 						: undefined;
 
 			const result = await dialog.showSaveDialog({
-				title: typeof options?.title === "string" && options.title.trim() ? options.title.trim() : "Save File",
+				title:
+					typeof options?.title === "string" && options.title.trim()
+						? options.title.trim()
+						: mainT("dialog.saveFile"),
 				defaultPath: name,
 				filters,
 			});
@@ -264,7 +270,10 @@ export function registerDialogIpc(): () => void {
 				typeof options?.defaultFileName === "string" && options.defaultFileName.trim()
 					? options.defaultFileName.trim()
 					: basename(sourcePath);
-			const title = typeof options?.title === "string" && options.title.trim() ? options.title.trim() : "Save File";
+			const title =
+				typeof options?.title === "string" && options.title.trim()
+					? options.title.trim()
+					: mainT("dialog.saveFile");
 			const filters =
 				Array.isArray(options?.filters) && options.filters.length > 0
 					? options.filters.filter(
@@ -309,7 +318,7 @@ export function registerDialogIpc(): () => void {
 
 		const result = await dialog.showOpenDialog({
 			properties: ["openDirectory", "multiSelections"],
-			title: "Select Folders",
+			title: mainT("dialog.selectFolders"),
 		});
 		if (result.canceled || result.filePaths.length === 0) return [];
 		for (const p of result.filePaths) {

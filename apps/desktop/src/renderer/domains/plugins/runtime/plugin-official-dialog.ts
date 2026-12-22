@@ -2,6 +2,10 @@ import type { PluginOfficialApi } from "@astravia-org/plugin-sdk";
 
 export function createOfficialDialogApi(assertOfficial: () => void): PluginOfficialApi["dialog"] {
 	return {
+		selectFolder: () => {
+			assertOfficial();
+			return window.astravia.dialog.selectFolder();
+		},
 		saveCopy: (sourcePath, options) => {
 			assertOfficial();
 			return window.astravia.dialog.saveCopy(sourcePath, options);

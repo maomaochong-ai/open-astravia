@@ -20,6 +20,7 @@ import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState }
 import { useTranslation } from "react-i18next";
 import type { ProjectWorktrees } from "@/shared/worktrees-ipc";
 import { InputBarToolbarDivider } from "../../input-bar/InputBarToolbar";
+import { useInputBarHasActiveChips } from "../../input-bar/toolbar-chips-context";
 import { type NewWorktreeInput, NewWorktreeForm } from "./NewWorktreeForm";
 import { PullRequestPicker } from "./PullRequestPicker";
 import { PROJECT_DIRECTORY, type WorktreeChoice } from "./worktree-launch";
@@ -56,16 +57,10 @@ interface NewSessionWorktreeSelectorProps {
  */
 const ROW_SURFACE =
 	"bg-muted hover:bg-accent data-[state=open]:bg-accent dark:bg-card dark:hover:bg-accent dark:data-[state=open]:bg-accent";
-const SURFACE_CLASS = {
-	toolbar: {
-		neutral: "bg-accent/60 text-foreground hover:bg-accent data-[state=open]:bg-accent",
-		worktree: "bg-primary/10 text-primary hover:bg-primary/15 data-[state=open]:bg-primary/15",
-	},
-	row: {
-		neutral: `${ROW_SURFACE} text-foreground`,
-		worktree: `${ROW_SURFACE} text-primary`,
-	},
-} as const;
+const TOOLBAR_NEUTRAL_BARE = "text-foreground";
+const TOOLBAR_NEUTRAL_WITH_CHIPS =
+	"bg-accent/60 text-foreground hover:bg-accent data-[state=open]:bg-accent";
+const TOOLBAR_WORKTREE = "bg-primary/10 text-primary hover:bg-primary/15 data-[state=open]:bg-primary/15";
 
 type SubDialogMode = "new" | "pr" | null;
 
@@ -92,6 +87,7 @@ export function NewSessionWorktreeSelector({
 	placement = "toolbar",
 }: NewSessionWorktreeSelectorProps): JSX.Element | null {
 	const { t } = useTranslation(["chat", "common"]);
+	const hasActiveChips = useInputBarHasActiveChips();
 	const [info, setInfo] = useState<ProjectWorktrees | null>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [branchSubOpen, setBranchSubOpen] = useState(false);
@@ -316,7 +312,13 @@ export function NewSessionWorktreeSelector({
 							"no-drag flex h-7 max-w-[11rem] shrink items-center gap-1.5 rounded-lg text-[12px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-60",
 							// 内边距同样跟邻居：胶囊 px-2，项目 chip px-2.5。
 							placement === "row" ? "px-2.5" : "px-2",
-							SURFACE_CLASS[placement][worktreeEnabled ? "worktree" : "neutral"],
+							placement === "row"
+								? `${ROW_SURFACE} ${worktreeEnabled ? "text-primary" : "text-foreground"}`
+								: worktreeEnabled
+									? TOOLBAR_WORKTREE
+									: hasActiveChips
+										? TOOLBAR_NEUTRAL_WITH_CHIPS
+										: TOOLBAR_NEUTRAL_BARE,
 							className,
 						)}
 					>

@@ -94,6 +94,21 @@ export function useRootLayoutModel(): RootLayoutModel {
 			});
 			return;
 		}
+		// 团队会话路由：/agent-teams/$teamId/sessions/$sessionId。团队会话不写
+		// activeSession，只能从路由里拿 teamId + sessionId；归属按 sessionId 存进
+		// conversations 表（与 assignWorkspace 的 teamSession 同键），无 projectCwd。
+		if (currentPath.startsWith("/agent-teams/")) {
+			const rest = currentPath.slice("/agent-teams/".length);
+			const sessionsIdx = rest.indexOf("/sessions/");
+			if (sessionsIdx >= 0) {
+				const teamId = decodeRouteValue(rest.slice(0, sessionsIdx));
+				const sessionId = decodeRouteValue(rest.slice(sessionsIdx + "/sessions/".length));
+				if (teamId && sessionId) {
+					rememberSpaceLocation(store, { kind: "team", teamId, sessionId });
+				}
+			}
+			return;
+		}
 		if (currentPath.startsWith("/project/")) {
 			rememberSpaceLocation(store, { kind: "project", cwd: decodeRouteValue(currentPath.slice(9)) });
 		}
@@ -208,7 +223,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 			return;
 		}
 		setSessionRestoreState("restoring");
-		void openSession(lastActiveSession.cwd, lastActiveSession.sessionPath)
+		void openSession(lastActiveSession.cwd, lastActiveSession.sessionPath, undefined, { quietMissingSession: true })
 			.catch((error: unknown) => {
 				console.warn("[RootLayout] restore active session failed", error);
 				setActiveSession(null);

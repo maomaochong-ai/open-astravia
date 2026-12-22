@@ -60,6 +60,10 @@ import {
 } from "../conversations/desktop-session-commands.js";
 import { desktopSessionSearch } from "../conversations/desktop-session-search.js";
 import {
+	externalizeHistoryImagesForIpc,
+	externalizeMessagesImagesForIpc,
+} from "../conversations/externalize-images-for-ipc.js";
+import {
 	collectRunningInteractiveSessionIds,
 	InteractiveSessionResidencyTracker,
 	reconcileIdleInteractiveSessions,
@@ -458,12 +462,23 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	let sessionCommandsInstance: DesktopSessionCommands | undefined;
 	let conversationServiceInstance: ReturnType<typeof getDesktopConversationService> | undefined;
 
+	let pluginToolBusy = false;
+	const runningSessionPaths = new Set<string>();
+	const syncBackgroundThrottling = (): void => {
+		if (webContents.isDestroyed()) return;
+		// 会话进行中即使窗口退到后台也保持渲染：侧栏转圈不能冻住，回合结束时状态也要及时落地。
+		webContents.setBackgroundThrottling(!(pluginToolBusy || runningSessionPaths.size > 0));
+	};
+
 	const broadcastRunningChanged = (payload: {
 		sessionPath: string;
 		running: boolean;
 		sessionId?: string;
 		reason?: "agent_end" | "aborted" | "error";
 	}) => {
+		if (payload.running) runningSessionPaths.add(payload.sessionPath);
+		else runningSessionPaths.delete(payload.sessionPath);
+		syncBackgroundThrottling();
 		// 主窗口（订阅方）原样投递，保持既有行为。
 		if (!webContents.isDestroyed()) {
 			webContents.send(CHANNELS.RUNNING_CHANGED, payload);
@@ -481,6 +496,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		if (!runtimeInstance) {
 			runtimeInstance = getSharedRuntime();
 			if (!disposed) {
+				for (const path of runtimeInstance.getRunningSessionPaths()) runningSessionPaths.add(path);
+				syncBackgroundThrottling();
 				unsubscribeRunning = runtimeInstance.onRunningChanged((sessionPath, running, sessionId, reason) => {
 					broadcastRunningChanged({ sessionPath, running, sessionId, reason });
 					if (!sessionId || !interactiveResidency.has(sessionId)) return;
@@ -565,7 +582,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	const pluginToolRendererHost = new PluginToolRendererHostLifecycle({
 		// 插件工具干活期间主窗口不节流，窗口在后台（切到别的应用、最小化）也照常推进。
 		onBusyChange: (busy) => {
-			if (!webContents.isDestroyed()) webContents.setBackgroundThrottling(!busy);
+			pluginToolBusy = busy;
+			syncBackgroundThrottling();
 		},
 	});
 	const pluginHookMap = new Map<string, (result: unknown) => void>();
@@ -1352,14 +1370,14 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	ipcMain.handle(CHANNELS.GET_MESSAGES, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		loopLagProbe.tag("session-get-messages");
-		return getRuntime().getMessages(sessionId);
+		return externalizeMessagesImagesForIpc(getRuntime().getMessages(sessionId));
 	});
 
 	ipcMain.handle(CHANNELS.GET_FULL_HISTORY, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		// 完整历史可能触发整份解析 + 投影，是长会话切卡的常见同步阻塞点。
 		loopLagProbe.tag("session-get-full-history");
-		return getRuntime().getFullHistory(sessionId);
+		return externalizeHistoryImagesForIpc(getRuntime().getFullHistory(sessionId));
 	});
 
 	ipcMain.handle(CHANNELS.GET_HISTORY_SINCE, async (_event, sessionId: unknown, cursor: unknown) => {

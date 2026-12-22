@@ -18,8 +18,10 @@ function getPendingTransition(): SessionTransition | null {
 
 function transitionStillPending(transition: SessionTransition): boolean {
 	const store = getDefaultStore();
-	const pending = store.get(transition.kind === "open" ? pendingSessionOpenAtom : pendingSessionCreationAtom);
-	return pending?.interactionId === transition.interactionId;
+	if (transition.kind === "open") {
+		return store.get(pendingSessionOpenAtom)?.interactionId === transition.interactionId;
+	}
+	return store.get(pendingSessionCreationAtom)?.interactionId === transition.interactionId;
 }
 
 /**

@@ -41,11 +41,17 @@ describe("InputBarGoalStatus", () => {
 			/>,
 		);
 
-		expect(screen.getByText("Ship goal mode")).toBeTruthy();
+		expect(screen.getByText("goalMode.summary.label")).toBeTruthy();
+		expect(screen.queryByText("Ship goal mode")).toBeNull();
+		expect(screen.queryByText("goalMode.status.active")).toBeNull();
 		expect(screen.queryByText("Checking the remaining tests")).toBeNull();
 		expect(screen.queryByText("goalMode.stage.tokens")).toBeNull();
 
-		await user.click(screen.getByRole("button", { name: "goalMode.summary.groupLabel" }));
+		const trigger = screen.getByRole("button", { name: "goalMode.summary.triggerLabel:goalMode.status.active" });
+		expect(trigger.getAttribute("title")).toBe("Ship goal mode");
+		expect(trigger.querySelector(".icon-\\[solar--target-linear\\]")?.className).toContain("text-primary");
+
+		await user.click(trigger);
 		expect(screen.getByText("Checking the remaining tests")).toBeTruthy();
 		expect(screen.getByText("goalMode.stage.tokens")).toBeTruthy();
 		expect(screen.getByText("goalMode.actions.copyPrompt")).toBeTruthy();
@@ -72,7 +78,9 @@ describe("InputBarGoalStatus", () => {
 		);
 
 		expect(screen.queryByRole("button", { name: "goalMode.actions.resume" })).toBeNull();
-		await user.click(screen.getByRole("button", { name: "goalMode.summary.groupLabel" }));
+		const trigger = screen.getByRole("button", { name: "goalMode.summary.triggerLabel:goalMode.status.blocked" });
+		expect(trigger.querySelector(".icon-\\[solar--target-linear\\]")?.className).toContain("text-destructive");
+		await user.click(trigger);
 		await user.click(screen.getByRole("button", { name: "goalMode.actions.resume" }));
 		await user.click(screen.getByRole("button", { name: "goalMode.actions.clear" }));
 		expect(onResume).toHaveBeenCalledOnce();

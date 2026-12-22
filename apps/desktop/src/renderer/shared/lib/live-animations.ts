@@ -32,8 +32,6 @@ const REGISTRY: ReadonlyArray<readonly [selector: string, spec: LiveAnimationSpe
 	[".astravia-live-dot", { keyframes: [{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }] }],
 	// 进行中待办标签：1 ↔ 0.6 呼吸。
 	[".todo-label-sheen", { keyframes: [{ opacity: 1 }, { opacity: 0.6 }, { opacity: 1 }] }],
-	// 进行中待办的转弧：16 步一圈。
-	[".todo-marker-spin", { keyframes: [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }] }],
 	// 活动状态点：光晕在前 70% 相位扩散淡出、后 30% 停住；核心点同拍呼吸。
 	[
 		".activity-dot-halo",

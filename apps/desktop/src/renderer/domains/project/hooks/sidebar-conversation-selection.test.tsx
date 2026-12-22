@@ -157,6 +157,7 @@ describe("sidebar conversation selection", () => {
 			allowMutations: true,
 			// 下方对话列表里的 Team 会话与普通会话一样可打标签。
 			canTag: true,
+			// 默认「对话」列表里的会话不属于任何项目，可以单独移动到别的工作空间。
 			independent: true,
 		});
 	});
