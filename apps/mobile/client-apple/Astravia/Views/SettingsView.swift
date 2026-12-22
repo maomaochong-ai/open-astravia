@@ -1,6 +1,25 @@
 import SwiftUI
 import AstraviaKit
 
+/// Settings as a sheet on wide iPad windows, matching `TaskBoardSheet`.
+struct SettingsSheet: View {
+	@Environment(Router.self) private var router
+
+	var body: some View {
+		NavigationStack {
+			SettingsView()
+				.toolbar {
+					ToolbarItem(placement: .topBarTrailing) {
+						Button(L10n.Common.close, systemImage: "xmark") { router.showSettings = false }
+							.accessibilityIdentifier("settings.close")
+					}
+				}
+		}
+		.presentationDragIndicator(.visible)
+		.presentationSizing(.page)
+	}
+}
+
 struct SettingsView: View {
 	@Environment(AppModel.self) private var model
 	@Environment(Router.self) private var router
@@ -73,11 +92,11 @@ struct SettingsView: View {
 				}
 				.foregroundStyle(Theme.ink)
 				.accessibilityIdentifier("settings.remote")
-				Button(L10n.Settings.rescan) { router.showPairing = true }
+				Button(L10n.Settings.rescan) { router.openPairing() }
 					.foregroundStyle(Theme.ink)
 					.accessibilityIdentifier("settings.rescan")
 			} else {
-				Button { router.showPairing = true } label: {
+				Button { router.openPairing() } label: {
 					Label(L10n.Settings.scanToConnect, systemImage: "qrcode.viewfinder")
 				}
 				.foregroundStyle(Theme.ink)

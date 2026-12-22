@@ -138,6 +138,25 @@ describe("Legacy session import analysis", () => {
 			issues: [{ line: 2, code: "invalid-payload", recordType: "message" }],
 		});
 	});
+
+	it("treats Object.prototype keys as unsupported record types instead of reading inherited properties", () => {
+		for (const protoType of ["toString", "constructor", "valueOf", "__proto__"]) {
+			const analysis = analyzeLegacySessionImport(jsonLines([header(3), entry(3, protoType, {})]));
+			expect(analysis).toMatchObject({
+				status: "not-representable",
+				issues: [{ line: 2, code: "unsupported-record", recordType: protoType }],
+			});
+		}
+
+		const normalizedToProto = analyzeLegacySessionImport(
+			jsonLines([header(3), entry(3, "message", { message: { role: "user", content: "hello", timestamp: 1 } })]),
+			{ entryNormalizer: (record) => ({ ...record, type: "toString" }) },
+		);
+		expect(normalizedToProto).toMatchObject({
+			status: "not-representable",
+			issues: [{ line: 2, code: "invalid-payload", recordType: "message" }],
+		});
+	});
 });
 
 function completeLegacyRecords(version: 1 | 2 | 3 | undefined): unknown[] {

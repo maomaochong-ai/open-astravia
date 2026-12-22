@@ -153,8 +153,15 @@ function toToolFacingPath(path: string): string {
 	return location.kind === "ssh" ? location.remotePath : path;
 }
 
+/**
+ * 远程 SSH 项目打开会话时初始资源扫描的阻塞预算。
+ * 超出预算后不再无限卡住 `prompt-runtime`，而是返回已加载资源并交由 `deferredResourceRefresh` 后台补齐。
+ */
+export const REMOTE_PROMPT_RELOAD_TIMEOUT_MS = 15_000;
+
 export async function createDesktopPromptRuntimeSources(
 	context: CodingAgentPromptRuntimeSourceContext,
+	options?: { readonly remoteReloadTimeoutMs?: number },
 ): Promise<CodingAgentPromptRuntimeSources> {
 	const agentDir = context.agentDir ?? getAgentDir();
 	const settingsSource = createDesktopSettingsRuntime(context.cwd, agentDir);
@@ -168,8 +175,45 @@ export async function createDesktopPromptRuntimeSources(
 		noPromptTemplates: true,
 		noThemes: true,
 	});
-	await resourceSource.reload();
-	return { resourceSource, settingsSource };
+	const remote = isSshProjectUri(context.cwd);
+	if (!remote) {
+		await resourceSource.reload();
+		return { resourceSource, settingsSource };
+	}
+	const timeoutMs = options?.remoteReloadTimeoutMs ?? REMOTE_PROMPT_RELOAD_TIMEOUT_MS;
+	const controller = new AbortController();
+	let timedOut = false;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		controller.abort(new Error(`Remote prompt resource reload timed out after ${timeoutMs}ms`));
+	}, timeoutMs);
+	timer.unref?.();
+	try {
+		await Promise.race([
+			resourceSource.reload(controller.signal),
+			new Promise<never>((_resolve, reject) => {
+				controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+			}),
+		]);
+	} catch (error) {
+		if (timedOut || controller.signal.aborted) {
+			console.warn(
+				`[prompt-runtime] remote resource reload timed out after ${timeoutMs}ms for ${context.cwd}; deferring refresh to background`,
+			);
+		} else {
+			console.warn(
+				`[prompt-runtime] remote resource reload failed for ${context.cwd}; deferring refresh to background`,
+				error,
+			);
+		}
+	} finally {
+		clearTimeout(timer);
+	}
+	return {
+		resourceSource,
+		settingsSource,
+		deferredResourceRefresh: true,
+	};
 }
 
 export function createDesktopSkillResourceRuntime(options: {

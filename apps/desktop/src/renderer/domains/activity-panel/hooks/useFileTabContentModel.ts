@@ -6,8 +6,11 @@ import {
 	type FileExplorerRevealRequest,
 	type FilePreviewContext,
 	type FilePreviewItem,
+	forgetInlineFilePreviewAtom,
 	inlineFilePreviewAtom,
 	inlineFilePreviewContextReadonlyAtom,
+	rememberInlineFilePreviewAtom,
+	restoreInlineFilePreviewAtom,
 } from "@shared/store/atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +21,8 @@ const TREE_MAX_WIDTH = 360;
 
 /** 当前挂载中的文件 tab 数；内嵌预览是全局的，只有全部离场才收起。 */
 let mountedFileTabs = 0;
+/** 上一次挂载的文件 tab 的 cwd；用它区分「切换工作区」（cwd 变化）与「重挂」（cwd 不变）。 */
+let previousFileTabCwd: string | null = null;
 
 export interface FileTabContentModel {
 	showTree: boolean;
@@ -40,10 +45,13 @@ export interface FileTabContentModel {
 	closePreview: () => void;
 }
 
-export function useFileTabContentModel(): FileTabContentModel {
+export function useFileTabContentModel(cwd: string | null): FileTabContentModel {
 	const [previewCtx, setPreviewCtx] = useAtom(inlineFilePreviewContextReadonlyAtom);
 	const setPreview = useSetAtom(inlineFilePreviewAtom);
 	const closePreview = useSetAtom(closeInlineFilePreviewAtom);
+	const rememberPreview = useSetAtom(rememberInlineFilePreviewAtom);
+	const restorePreview = useSetAtom(restoreInlineFilePreviewAtom);
+	const forgetPreview = useSetAtom(forgetInlineFilePreviewAtom);
 	const previewAvailable = useAtomValue(activityPanelPreviewAvailableAtom);
 	const { goPrev, goNext } = usePreviewNav((updater) => {
 		if (typeof updater === "function") {
@@ -52,7 +60,10 @@ export function useFileTabContentModel(): FileTabContentModel {
 			setPreview(updater);
 		}
 	});
-	const onClosePreview = useCallback(() => closePreview(), [closePreview]);
+	const onClosePreview = useCallback(() => {
+		closePreview();
+		if (cwd) forgetPreview(cwd);
+	}, [closePreview, cwd, forgetPreview]);
 
 	const showPreview = previewCtx !== null && previewAvailable;
 	const [previewMounted, setPreviewMounted] = useState(false);
@@ -94,9 +105,16 @@ export function useFileTabContentModel(): FileTabContentModel {
 		if (!showPreview) setTreeCollapsed(false);
 	}, [showPreview]);
 
-	// 文件 tab 离场时收起预览。不能在卸载清理里直接关：从关闭态点开聊天里的文件时，预览
-	// 在 tab 挂载前就已写入，挂载后若紧接一次卸载再挂载（StrictMode 的双调用、面板子树重挂），
-	// 同步关闭会把刚写入的预览清掉，只剩目录树。推迟到微任务，届时仍无文件 tab 在场才关。
+	// 切换 cwd（工作区 / 项目）时：记住上一个 cwd 的预览，恢复当前 cwd 的预览。
+	// remount（cwd 不变）不触发，避免把「tab 挂载前刚写入的预览」（聊天点文件）当成离场清掉。
+	useEffect(() => {
+		if (cwd === previousFileTabCwd) return;
+		if (previousFileTabCwd) rememberPreview(previousFileTabCwd);
+		if (cwd) restorePreview(cwd);
+		previousFileTabCwd = cwd;
+	}, [cwd, rememberPreview, restorePreview]);
+
+	// 真正离场（所有文件 tab 卸载）时收起预览：推迟到微任务，remount 时计数已回到 1 不误清。
 	useEffect(() => {
 		mountedFileTabs += 1;
 		return () => {

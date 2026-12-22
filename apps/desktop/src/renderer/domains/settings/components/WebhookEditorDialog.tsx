@@ -196,7 +196,7 @@ export function WebhookEditorDialog({ model }: { model: WebhookSettingsModel }):
 					<MentionOptions model={model} />
 
 					<div className="min-h-[18px] text-[12px]">
-						{model.editorError && <span className="text-red-500">{model.editorError}</span>}
+						{model.editorError && <span className="text-destructive">{model.editorError}</span>}
 					</div>
 				</div>
 

@@ -20,6 +20,7 @@ import {
 import { getPluginCtx } from "../plugin-context";
 import { type DesignNote, parseNotesFile } from "../notes/types";
 import { cachedDesignPaths } from "./design-presence";
+import { matchDesignPath, sameDesignPath } from "./path-match";
 import type { DesignSession } from "./design-session";
 import { findAstraviaDesignFiles } from "./discover";
 import { manifestPathOf } from "./manifest-types";
@@ -64,7 +65,7 @@ export function sessionDesignOf(sessionId: string): string | null {
  */
 export function noteCanvasOpened(cwd: string, astraviaDesignPath: string): void {
 	const displayed = getDisplayedConversation();
-	if (displayed && displayed.cwd === cwd) rememberSessionDesign(displayed.id, astraviaDesignPath);
+	if (displayed && sameDesignPath(displayed.cwd, cwd)) rememberSessionDesign(displayed.id, astraviaDesignPath);
 }
 
 /** 仅测试用。 */
@@ -126,20 +127,26 @@ export async function resolveAstraviaDesignPathForSession(
 	let designs: readonly string[] | undefined = knownDesigns;
 	if (remembered) {
 		if (designs) {
-			if (designs.includes(remembered)) return remembered;
-		} else if (getCanvasController()?.session.astraviaDesignPath === remembered) {
+			const matched = matchDesignPath(designs, remembered);
+			if (matched) return matched;
+		} else if (
+			getCanvasController()?.session.astraviaDesignPath &&
+			sameDesignPath(getCanvasController()!.session.astraviaDesignPath, remembered)
+		) {
 			return remembered;
 		} else {
 			const cached = cachedDesignPaths(toolSession.cwd);
 			if (cached) {
-				if (cached.includes(remembered)) return remembered;
+				const matched = matchDesignPath(cached, remembered);
+				if (matched) return matched;
 				designs = cached;
 			} else {
 				const exists =
 					typeof fs.stat === "function" ? await fs.stat(manifestPathOf(remembered)).catch(() => null) : null;
 				if (exists !== null) return remembered;
 				designs = await findAstraviaDesignFiles(fs, toolSession.cwd);
-				if (designs.includes(remembered)) return remembered;
+				const matched = matchDesignPath(designs, remembered);
+				if (matched) return matched;
 			}
 		}
 	}

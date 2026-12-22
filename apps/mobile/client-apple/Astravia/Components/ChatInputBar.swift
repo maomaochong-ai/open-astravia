@@ -1,6 +1,17 @@
 import SwiftUI
 import AstraviaKit
 
+/// Isolated draft holder so typing and IME composition only re-evaluate `ChatInputBar`,
+/// never rebuilding the parent `SessionView` (and its message rows) or `NewSessionView`.
+@Observable
+final class ComposerController {
+	var draft = PromptDraft()
+
+	func restoreIfEmpty(_ failed: PromptDraft) {
+		if draft.isEmpty { draft = failed }
+	}
+}
+
 /// The composer shared by New Session and the chat, laid out like Telegram:
 /// a round attach button, then the message field that grows with its text
 /// (Return adds a line). Referenced skills sit above it as chips. Send appears
@@ -8,7 +19,7 @@ import AstraviaKit
 /// field dictates: tap to start, tap again to stop, and the heard words appear
 /// in the field as they come, never sent on their own.
 struct ChatInputBar: View {
-	@Binding var draft: PromptDraft
+	var composer: ComposerController
 	var placeholder: String
 	/// The project the prompt goes to, for the skills it may reference; nil for a conversation.
 	var skillScope: String?
@@ -32,19 +43,21 @@ struct ChatInputBar: View {
 
 	/// The attach button and a one-line field share this height.
 	private static let barHeight: CGFloat = 44
+	private static let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
-	private var canSend: Bool { draft.canSend && !sendDisabled }
+	private var canSend: Bool { composer.draft.canSend && !sendDisabled }
 
 	var body: some View {
+		@Bindable var composer = composer
 		VStack(alignment: .leading, spacing: 8) {
-			if !draft.skills.isEmpty {
-				SkillStrip(skills: draft.skills) { id in
-					withAnimation(.snappy) { draft.removeSkill(id) }
+			if !composer.draft.skills.isEmpty {
+				SkillStrip(skills: composer.draft.skills) { id in
+					withAnimation(.snappy) { composer.draft.removeSkill(id) }
 				}
 			}
-			if !draft.attachments.isEmpty {
-				AttachmentStrip(attachments: draft.attachments) { id in
-					withAnimation(.snappy) { draft.remove(id) }
+			if !composer.draft.attachments.isEmpty {
+				AttachmentStrip(attachments: composer.draft.attachments) { id in
+					withAnimation(.snappy) { composer.draft.remove(id) }
 				}
 				.padding(.horizontal, 16)
 			}
@@ -70,15 +83,16 @@ struct ChatInputBar: View {
 				.accessibilityLabel(L10n.Chat.attach)
 				.accessibilityIdentifier("composer.attach")
 
-				field
+				field($composer.draft.text)
 			}
 			.padding(.horizontal, 12)
 		}
-		// Sits low over the home indicator; with the keyboard up it keeps a small gap above it.
-		.padding(.bottom, focused ? 8 : -10)
-		.animation(.snappy, value: focused)
+		// Sits low over the home indicator on iPhone; iPad floating windows may have no bottom safe area.
+		// No explicit spring animation on `focused`: animating the whole composer + glassEffect
+		// simultaneously with UIKit's keyboard presentation stalls the tap on the text field.
+		.padding(.bottom, Self.isPad || focused ? 8 : -10)
 		.onChange(of: dictation.transcript) { _, heard in
-			draft.showDictation(heard, after: typedBefore)
+			composer.draft.showDictation(heard, after: typedBefore)
 		}
 		// Only .background: the permission prompt makes the scene .inactive and must not abort the first dictation.
 		.onChange(of: scenePhase) { _, phase in
@@ -92,22 +106,22 @@ struct ChatInputBar: View {
 				pickingSkills = true
 			}
 		}) {
-			AttachmentSheet(draft: $draft) { skillsNext = true }
+			AttachmentSheet(draft: $composer.draft) { skillsNext = true }
 		}
 		.sheet(isPresented: $pickingSkills) {
-			SkillSheet(cwd: skillScope, selected: draft.skills) { skill in
-				withAnimation(.snappy) { draft.add(skill) }
+			SkillSheet(cwd: skillScope, selected: composer.draft.skills) { skill in
+				withAnimation(.snappy) { composer.draft.add(skill) }
 			}
 		}
 	}
 
-	private var field: some View {
+	private func field(_ text: Binding<String>) -> some View {
 		HStack(alignment: .bottom, spacing: 6) {
 			if dictation.listening {
 				dictationClock
 					.transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
 			}
-			TextField(dictation.listening ? L10n.Chat.dictationListening : placeholder, text: $draft.text, axis: .vertical)
+			TextField(dictation.listening ? L10n.Chat.dictationListening : placeholder, text: text, axis: .vertical)
 				.font(.body)
 				.lineLimit(1 ... 6)
 				.focused($focused)
@@ -123,7 +137,9 @@ struct ChatInputBar: View {
 		}
 		.padding(.trailing, 5)
 		.frame(minHeight: Self.barHeight)
-		.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+		// Plain `.regular` (not `.interactive()`) avoids Liquid Glass touch-press gesture arbitration
+		// and shader morph redraws on every tap to focus or move the text caret.
+		.glassEffect(.regular, in: .rect(cornerRadius: 22))
 		.animation(.snappy, value: dictation.listening)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("composer.box")
@@ -198,6 +214,7 @@ struct ChatInputBar: View {
 					.background(Theme.pill, in: .circle)
 			}
 			.buttonStyle(.plain)
+			.keyboardShortcut(.return, modifiers: .command)
 			.padding(.bottom, 5)
 			.transition(.scale.combined(with: .opacity))
 			.accessibilityLabel(L10n.Chat.send)
@@ -212,7 +229,7 @@ struct ChatInputBar: View {
 			return
 		}
 		focused = false
-		typedBefore = draft.text
+		typedBefore = composer.draft.text
 		withAnimation { notice = nil }
 		Task {
 			await dictation.start()
@@ -226,8 +243,8 @@ struct ChatInputBar: View {
 
 	private func submit() {
 		guard canSend else { return }
-		let sent = draft
-		draft.clear()
+		let sent = composer.draft
+		composer.draft.clear()
 		notice = nil
 		onSend(sent)
 	}
@@ -297,9 +314,23 @@ private struct AttachmentStrip: View {
 		.scrollIndicators(.hidden)
 	}
 
+	private static let thumbnailCache: NSCache<NSString, UIImage> = {
+		let cache = NSCache<NSString, UIImage>()
+		cache.countLimit = 32
+		return cache
+	}()
+
+	private static func thumbnail(for attachment: PromptAttachment) -> UIImage? {
+		let key = attachment.id as NSString
+		if let cached = thumbnailCache.object(forKey: key) { return cached }
+		guard let image = UIImage(data: attachment.data) else { return nil }
+		thumbnailCache.setObject(image, forKey: key)
+		return image
+	}
+
 	@ViewBuilder
 	private func preview(_ attachment: PromptAttachment) -> some View {
-		if attachment.kind == .image, let image = UIImage(data: attachment.data) {
+		if attachment.kind == .image, let image = Self.thumbnail(for: attachment) {
 			Image(uiImage: image)
 				.resizable()
 				.scaledToFill()

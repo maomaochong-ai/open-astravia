@@ -436,7 +436,7 @@ export function RemotePairingSettingsView({ model }: { model: RemotePairingSetti
 													<span className="icon-[solar--monitor-linear] h-4 w-4" aria-hidden="true" />
 													<span
 														aria-hidden="true"
-														className={`absolute -right-1 -bottom-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background ${device.desktopControl ? "text-emerald-500" : "text-red-500"}`}
+										className={`absolute -right-1 -bottom-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background ${device.desktopControl ? "text-emerald-500" : "text-destructive"}`}
 													>
 														<span
 															className={

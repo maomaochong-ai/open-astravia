@@ -34,7 +34,7 @@ export function ProjectsPanelView({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 py-0.5">
 			{showEmpty ? (
-				<div className="min-h-0 flex-1 overflow-y-auto no-scrollbar">{emptyState}</div>
+				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto no-scrollbar">{emptyState}</div>
 			) : (
 				<QuickScrollOverlay
 					labels={quickScrollLabels}
@@ -44,7 +44,7 @@ export function ProjectsPanelView({
 					<ScrollFade
 						data-sidebar-selection-scroll="true"
 						onScrollRef={onScrollRef}
-						className="min-h-0 flex-1 overflow-y-auto no-scrollbar"
+						className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto no-scrollbar"
 					>
 						{showProjectsRegion && <div data-tour="sidebar-projects">{projectsSection}</div>}
 						{showDefaultRegion && <div data-tour="sidebar-conversations">{defaultSection}</div>}

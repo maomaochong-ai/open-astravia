@@ -1,6 +1,7 @@
 /* 插件视图宿主页面的样式：只带插件视图需要的那部分，不含桌面外壳。
-   层序与 renderer/styles.css 一致：astravia-plugins 最低，插件自带的重置压不过宿主的工具类。 */
-@layer astravia-plugins, theme, base, components, utilities;
+   层序与 renderer/styles.css 一致：插件层放在 base 之上，压过 preflight 的按钮重置，
+   但仍低于宿主的 components / utilities。 */
+@import "./layer-order.css";
 
 @import "tailwindcss";
 @import "@astravia-org/theme-ui/styles.css";

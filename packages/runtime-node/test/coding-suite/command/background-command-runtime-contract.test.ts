@@ -30,6 +30,7 @@ function createRuntimeCommandTool(
 	name: CommandName,
 	blockUntilSec: number,
 	onNotification?: (task: BackgroundCommandSnapshot) => void,
+	autoPromotedTimeoutSec?: number,
 ) {
 	const host = createTestForegroundCommandHost(process.cwd());
 	const backgroundService = createRuntimeBackgroundService();
@@ -40,6 +41,7 @@ function createRuntimeCommandTool(
 		backgroundService,
 		foregroundExecutor,
 		blockUntilSec,
+		autoPromotedTimeoutSec,
 	});
 	return {
 		backgroundService,
@@ -128,5 +130,55 @@ describe.each(["bash", "shell"] as const)("runtime %s background command", (tool
 		);
 		expect(result.details).toMatchObject({ truncation: { truncated: true, truncatedBy: "lines" } });
 		expect(result.content[0]).toMatchObject({ text: expect.stringContaining("line-2001") });
+	});
+
+	it("blocks broad recursive system grep before spawning any background task", async () => {
+		const runtime = createRuntimeCommandTool(toolName, 5);
+		await expect(
+			runtime.tool.execute(
+				runtimeRequest({
+					command: 'grep -rl "PR 190" "$HOME/Library/Application Support" 2>/dev/null | head -5',
+				}),
+			),
+		).rejects.toThrow(/Blocked recursive "grep"/);
+		expect(runtime.backgroundService.list()).toEqual([]);
+
+		// Foreground path (with explicit timeout) also blocks broad recursive grep.
+		await expect(
+			runtime.tool.execute(
+				runtimeRequest({
+					command: 'grep -rl "PR 190" "$HOME/Library/Application Support"',
+					timeout: 5,
+				}),
+			),
+		).rejects.toThrow(/Blocked recursive "grep"/);
+	});
+
+	it("terminates auto-promoted commands after autoPromotedTimeoutSec while keeping explicit background tasks running", async () => {
+		const notifications: BackgroundCommandSnapshot[] = [];
+		const runtime = createRuntimeCommandTool(toolName, 0.05, (task) => notifications.push(task), 0.15);
+
+		const promoted = await runtime.tool.execute(
+			runtimeRequest({ command: localNodeCommand("setTimeout(() => {}, 5000)") }),
+		);
+		expect(promoted.content[0]).toMatchObject({
+			text: expect.stringContaining("automatically terminated after 0.15s"),
+		});
+		expect(promoted.content[0]).toMatchObject({
+			text: expect.stringContaining("call task_stop immediately"),
+		});
+
+		const explicit = await runtime.tool.execute(
+			runtimeRequest({
+				command: localNodeCommand("setTimeout(() => {}, 5000)"),
+				run_in_background: true,
+			}),
+		);
+		expect(explicit.details).toMatchObject({ backgroundTaskId: "b2" });
+
+		await waitForCompletion(runtime.backgroundService, "b1");
+		expect(runtime.backgroundService.get("b1")).toMatchObject({ status: "killed", endedBy: "timeout" });
+		expect(runtime.backgroundService.get("b2")?.status).toBe("running");
+		expect(notifications).toEqual([expect.objectContaining({ id: "b1", status: "killed", endedBy: "timeout" })]);
 	});
 });

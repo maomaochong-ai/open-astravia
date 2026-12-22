@@ -4,6 +4,7 @@ import { getVisibleCanvasCwd, onCanvasVisibility } from "../canvas/design-runtim
 import { designName, openCanvasFor } from "../header/canvas-header-action";
 import { getPluginCtx } from "../plugin-context";
 import { cachedDesignPaths, subscribeDesignPaths } from "../astravia-design/design-presence";
+import { matchDesignPath } from "../astravia-design/path-match";
 import { sessionDesignOf } from "../astravia-design/design-target";
 import { sessionDidDesignWork } from "../astravia-design/design-work";
 
@@ -114,7 +115,8 @@ function OpenCanvasTurnCardBody({ id, cwd, designs }: OpenCanvasTurnCardBodyProp
 	if (!didDesign) return null;
 	// 打开这个会话在做的那份；老会话没有记录时，项目里只有一份就开它，否则让用户从列表里挑。
 	const own = id ? sessionDesignOf(id) : null;
-	const target = own && (!designs || designs.includes(own)) ? own : designs?.length === 1 ? designs[0] : null;
+	const ownInDesigns = designs ? matchDesignPath(designs, own) : null;
+	const target = own && (!designs || ownInDesigns) ? (ownInDesigns ?? own) : designs?.length === 1 ? designs[0] : null;
 	const choices = designs && designs.length > 1 ? designs : null;
 	const iconUrl = getPluginCtx().plugin.iconUrl;
 

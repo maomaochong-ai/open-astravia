@@ -155,7 +155,7 @@ function AnnotationPanel({
 								model.setTarget(null);
 								setQuery("");
 							}}
-							className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground outline-none transition-[transform,background-color] hover:scale-105 hover:bg-accent active:scale-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-white/10 dark:hover:bg-white/20"
+						className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground outline-none transition-[transform,background-color] hover:bg-accent active:scale-95 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-white/10 dark:hover:bg-white/20"
 						>
 							<span aria-hidden className="icon-[solar--history-linear] h-[18px] w-[18px]" />
 						</button>

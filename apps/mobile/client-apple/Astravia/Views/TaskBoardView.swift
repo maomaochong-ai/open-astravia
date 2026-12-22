@@ -20,6 +20,7 @@ struct TaskBoardSheet: View {
 				}
 		}
 		.presentationDragIndicator(.visible)
+		.presentationSizing(.page)
 	}
 }
 

@@ -12,7 +12,7 @@ import type { ModelSelectorScope } from "../../hooks/useModelSelectorModel";
 
 /** hover / press 缩放走 CSS，与 InputBarToolbarButton 保持一致。 */
 const QUEUE_BUTTON_INTERACTION =
-	"transition-transform duration-150 ease-out will-change-transform hover:scale-[1.06] active:scale-[0.92]";
+	"transition-transform duration-150 ease-out will-change-transform hover:scale-[1.04] active:scale-[0.92]";
 
 export interface InputBarSkillsActionProps {
 	readonly active: boolean;

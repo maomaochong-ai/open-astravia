@@ -5,6 +5,7 @@ import {
 	prependPathCorrectionNotes,
 	resolveCommandExecutionContext,
 } from "./command-execution-context.js";
+import { assertSafeCommandSearch } from "./command-search-guard.js";
 import type { CommandToolExecutor } from "./command-tool.js";
 import { DEFAULT_COMMAND_BLOCK_UNTIL_SEC } from "./foreground-command-executor.js";
 import {
@@ -15,10 +16,13 @@ import {
 import type { PathLiteralCorrection } from "./quoted-path-correction.js";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateTail } from "./truncation.js";
 
+export const DEFAULT_AUTO_PROMOTED_TIMEOUT_SEC = 300;
+
 export interface BackgroundCommandExecutorOptions extends CommandExecutionContextOptions {
 	readonly foregroundExecutor: CommandToolExecutor;
 	readonly backgroundService: BackgroundCommandService;
 	readonly blockUntilSec?: number;
+	readonly autoPromotedTimeoutSec?: number;
 	readonly protectedDirectories?: readonly string[];
 }
 
@@ -32,6 +36,7 @@ export interface BackgroundCommandToolDetails {
 
 export function createBackgroundCommandToolExecutor(options: BackgroundCommandExecutorOptions): CommandToolExecutor {
 	const blockUntilSec = options.blockUntilSec ?? DEFAULT_COMMAND_BLOCK_UNTIL_SEC;
+	const autoPromotedTimeoutSec = options.autoPromotedTimeoutSec ?? DEFAULT_AUTO_PROMOTED_TIMEOUT_SEC;
 	return {
 		async execute(request) {
 			if (!request.input.run_in_background && request.input.timeout !== undefined) {
@@ -43,6 +48,7 @@ export function createBackgroundCommandToolExecutor(options: BackgroundCommandEx
 				request.cwd,
 				options,
 			);
+			assertSafeCommandSearch(spawnContext.command, spawnContext.cwd, options.pathHost);
 
 			if (request.input.run_in_background) {
 				const task = options.backgroundService.spawn({
@@ -85,9 +91,14 @@ export function createBackgroundCommandToolExecutor(options: BackgroundCommandEx
 			);
 
 			try {
+				const autoPromotedTimeoutMs =
+					Number.isFinite(autoPromotedTimeoutSec) && autoPromotedTimeoutSec > 0
+						? autoPromotedTimeoutSec * 1000
+						: undefined;
 				const { stillRunning, snapshot } = await options.backgroundService.wait(task.id, {
 					maxMs: blockUntilSec * 1000,
 					signal: request.signal,
+					autoPromotedTimeoutMs,
 				});
 				const protectedChanges = detectDirectoryChanges(
 					protectedSnapshot,
@@ -99,6 +110,7 @@ export function createBackgroundCommandToolExecutor(options: BackgroundCommandEx
 					return createAutoPromotedResult(
 						request.input.command,
 						blockUntilSec,
+						autoPromotedTimeoutSec,
 						snapshot,
 						pathCorrections,
 						protectedChanges,
@@ -141,16 +153,23 @@ function subscribeToTaskUpdates(
 function createAutoPromotedResult(
 	command: string,
 	blockUntilSec: number,
+	autoPromotedTimeoutSec: number,
 	task: BackgroundCommandSnapshot,
 	pathCorrections: readonly PathLiteralCorrection[],
 	protectedChanges: readonly string[],
 ): RuntimeToolResult {
 	const partial = (task.tail || "").trim() || "(no output yet)";
+	const timeoutNotice =
+		Number.isFinite(autoPromotedTimeoutSec) && autoPromotedTimeoutSec > 0
+			? `It will be automatically terminated after ${autoPromotedTimeoutSec}s if still running; for intentional long-running processes use run_in_background: true or an explicit timeout.\n`
+			: "";
 	let text =
 		`Command still running after ${blockUntilSec}s; auto-promoted to background task ${task.id}.\n` +
 		`Command: ${command}\n` +
 		`Partial output:\n${partial}\n` +
 		`Full output file: ${task.outputFile}\n` +
+		timeoutNotice +
+		"If this command was not meant to keep running or you switch to another approach, call task_stop immediately so it does not consume CPU or memory in the background.\n" +
 		"Use task_output to read more, task_stop to terminate.\n" +
 		"A <task-notification> will be delivered when it finishes.";
 	text = appendProtectedDirectoryWarning(text, protectedChanges);

@@ -8,6 +8,7 @@ import { formatBytes, formatDimensions } from "../components/blocks/tool-views/s
 export interface ToolImagePreviewLike {
 	mimeType: string;
 	data: string;
+	url?: string;
 	processedWidth?: number;
 	processedHeight?: number;
 	originalWidth?: number;
@@ -40,7 +41,7 @@ export function useReadImageViewModel(image: ToolImagePreviewLike): ReadImageVie
 				: null;
 
 		return {
-			src: `data:${image.mimeType};base64,${image.data}`,
+			src: image.url ?? `data:${image.mimeType};base64,${image.data}`,
 			alt: t("imagePreview.altText"),
 			sizeLinePrefix: wasProcessed ? t("imagePreview.processedLabel") : t("imagePreview.imageLabel"),
 			processedSizeLabel: formatBytes(image.processedSizeBytes),

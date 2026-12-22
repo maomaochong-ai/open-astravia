@@ -20,6 +20,7 @@ import { emitTaskEvent } from "../ipc/scheduler.js";
 import { getAppLogger } from "../logger.js";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
 import { sameProjectPath } from "../projects/project-path.js";
+import { yieldToEventLoop } from "../utils/yield.js";
 import { notifyAutomationFinished } from "./automation-notifier.js";
 import { runAutomationPrecheck } from "./precheck-runner.js";
 import { generateId, updateTask, updateTaskLastRun, writeRecord } from "./task-storage.js";
@@ -177,6 +178,8 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 
 		// 绑定会话里用户可能正在聊天：排在当前这一轮之后，不打断也不跳过。
 		await waitForSessionIdle(runtime, session.sessionId, executing.controller.signal);
+		// 自动化这一轮是后台重活：让出事件循环，避免与批量任务/其它会话并发时占住主进程。
+		await yieldToEventLoop();
 		const outcome = await withUnattendedSessionModes(runtime, session.sessionId, async () =>
 			runtime.prompt(session.sessionId, await buildPromptRequest(task)),
 		);

@@ -1,4 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
+import { fallbackPreviewBackground } from "./card-backdrop";
 import { designCountBadge } from "./gallery-model";
 import type { GalleryCard as GalleryCardData } from "./gallery-store";
 import { formatRelativeTime } from "./relative-time";
@@ -12,22 +13,25 @@ interface GalleryCardProps {
 /**
  * 一张卡：上方封面、下方 info。
  *
- * 封面区固定 4:3 并 `object-cover`：全景图是原比例存的（frame 横排时会很扁），
- * 卡面统一比例才能排出整齐的网格，代价是很扁的全景只看得到中间一段。
+ * 卡片本身没有背景：只有上方 16:10 四边圆角的封面色块，标题与时间同排放在下面。
+ * 全景图是原比例存的（frame 横排时会很扁），卡面统一比例才能排出整齐的网格，
+ * 代价是很扁的全景只看得到中间一段。
  */
 export function GalleryCard({ card, onOpen, onContextMenu }: GalleryCardProps) {
 	const { t, locale } = useTranslation();
 	const count = designCountBadge(card);
 	const relative = formatRelativeTime(card.modifiedAt, locale);
 
+	const relativeLabel = relative ?? t("gallery.card.justNow");
+
 	return (
 		<button
 			type="button"
 			onClick={onOpen}
 			onContextMenu={onContextMenu}
-			className="group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-lg"
+			className="group flex w-full flex-col text-left transition-transform duration-200 hover:-translate-y-0.5"
 		>
-			<div className="relative aspect-[4/3] w-full overflow-hidden bg-muted/40">
+			<div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted/40">
 				{card.coverDataUrl ? (
 					<img
 						src={card.coverDataUrl}
@@ -36,14 +40,16 @@ export function GalleryCard({ card, onOpen, onContextMenu }: GalleryCardProps) {
 						draggable={false}
 					/>
 				) : (
-					// 还没在这台机器上开过画布：用设计自己的主色刷个底，至少每张卡不一样。
+					// 还没在这台机器上开过画布：用多色离散渐变撑住卡面，至少每张卡都不一样。
+					// 不在卡面中间写设计名或路径——项目名已在下方信息行，卡面只留安静的占位图形。
 					<div
-						className="flex h-full w-full items-center justify-center px-4"
-						style={{ backgroundColor: card.accent ?? "var(--muted)" }}
+						className="flex h-full w-full items-center justify-center"
+						style={{ backgroundImage: fallbackPreviewBackground(card.name, card.accent) }}
 					>
-						<span className="line-clamp-2 text-center text-sm font-medium text-white/90 drop-shadow">
-							{card.cover.name}
-						</span>
+						<span
+							aria-hidden="true"
+							className="icon-[solar--layers-minimalistic-linear] h-7 w-7 text-white/70"
+						/>
 					</div>
 				)}
 				{card.running ? (
@@ -53,16 +59,14 @@ export function GalleryCard({ card, onOpen, onContextMenu }: GalleryCardProps) {
 					</span>
 				) : null}
 			</div>
-			<div className="flex flex-col gap-0.5 px-3 py-2.5">
-				<span className="truncate text-sm font-medium text-foreground">{card.name}</span>
-				<span className="truncate text-xs text-muted-foreground">
-					{[
-						count ? t("gallery.card.designCount", { count }) : null,
-						relative ?? t("gallery.card.justNow"),
-					]
-						.filter(Boolean)
-						.join(" · ")}
-				</span>
+			<div className="mt-2 flex items-center gap-2 px-1">
+				<span className="min-w-0 truncate text-sm font-medium text-foreground">{card.name}</span>
+				{count ? (
+					<span className="shrink-0 text-[11px] text-muted-foreground">
+						{t("gallery.card.designCount", { count })}
+					</span>
+				) : null}
+				<span className="ml-auto shrink-0 text-xs text-muted-foreground">{relativeLabel}</span>
 			</div>
 		</button>
 	);

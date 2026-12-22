@@ -1,4 +1,4 @@
-import { atom } from "jotai";
+import { atom, type Getter, type Setter } from "jotai";
 import type { ActivityTabKey } from "../lib/project-profile";
 import { isSubPath, pathBasename, pathJoin } from "../lib/utils";
 import {
@@ -107,14 +107,16 @@ export const inlineFilePreviewContextReadonlyAtom = atom(
 const FILE_TAB_KEY = "file";
 
 /**
- * 主动点开文件预览：给文件卡一个「拉满」的临时宽度，再写入预览上下文。
- * 文件树点击 / 聊天附件卡片等「显式」入口走这里——会把面板拉宽以展示预览。
- * 临时宽度只属于文件卡、不落盘，不会改用户给面板定的宽度：以前这里直接写
- * `activityPanelWidthAtom`，点一下文件就把全局宽度改成拉满并落盘，关掉预览又改回默认，
- * 用户自己拖出的宽度当场丢失。
+ * 主动点开文件预览：面板不够宽时借给文件卡一个「刚好够显示预览」的临时宽度，再写入预览上下文。
+ * 文件树点击 / 聊天附件卡片等「显式」入口走这里。只把面板拉到能展示预览的阈值，
+ * 不再一拉到底：以前点一下文件就把面板「拉满」，面板宽度突变、整棵目录树跟着横移，
+ * 鼠标下的内容像被拽到了别处；面板本来就够宽时更是白晃一下。
+ * 临时宽度只属于文件卡、不落盘，不会改用户给面板定的宽度。
  */
-export const openInlineFilePreviewAtom = atom(null, (_get, set, value: FilePreviewItem | FilePreviewContext) => {
-	set(setActivityTabTransientWidthAtom, { tab: FILE_TAB_KEY, width: "max" });
+export const openInlineFilePreviewAtom = atom(null, (get, set, value: FilePreviewItem | FilePreviewContext) => {
+	if (get(activityPanelWidthAtom) < ACTIVITY_PANEL_PREVIEW_MIN_WIDTH) {
+		set(setActivityTabTransientWidthAtom, { tab: FILE_TAB_KEY, width: ACTIVITY_PANEL_PREVIEW_MIN_WIDTH });
+	}
 	set(inlineFilePreviewAtom, value);
 });
 
@@ -174,11 +176,8 @@ export const openReferencedFileAtom = atom(null, (get, set, input: { from: strin
 	}
 	set(openInlineFilePreviewAtom, item);
 });
-/**
- * 关闭内嵌预览：清空预览上下文，撤掉文件卡的临时宽度（面板自然回到点开前的宽度）。
- * 关闭按钮、切走文件 tab、切换 session 都走这里，保证不残留「拉宽」形态。
- */
-export const closeInlineFilePreviewAtom = atom(null, (get, set) => {
+/** 清空预览上下文 + 撤掉文件卡的临时宽度；主动关闭与切走共用这段。 */
+function clearInlineFilePreview(get: Getter, set: Setter): void {
 	const hadPreview = get(inlineFilePreviewContextAtom) !== null;
 	set(inlineFilePreviewAtom, null);
 	set(setActivityTabTransientWidthAtom, { tab: FILE_TAB_KEY, width: null });
@@ -188,6 +187,43 @@ export const closeInlineFilePreviewAtom = atom(null, (get, set) => {
 	if (get(activityPanelWidthAtom) >= ACTIVITY_PANEL_PREVIEW_MIN_WIDTH) {
 		set(activityPanelWidthAtom, ACTIVITY_PANEL_DEFAULT_WIDTH);
 	}
+}
+
+/**
+ * 关闭内嵌预览：清空预览上下文，撤掉文件卡的临时宽度（面板自然回到点开前的宽度）。
+ * 关闭按钮、切走文件 tab、切换 session 都走这里，保证不残留「拉宽」形态。
+ */
+export const closeInlineFilePreviewAtom = atom(null, (get, set) => {
+	clearInlineFilePreview(get, set);
+});
+
+/** 每个工作区各自记住的内嵌预览：切走时存下，切回时恢复。 */
+const inlineFilePreviewByCwdAtom = atom<Map<string, FilePreviewContext>>(new Map());
+
+/**
+ * 切走文件 tab（切换工作区 / 项目）时按 cwd 记下当前预览，再收起。
+ * 与主动关闭不同：这里保留记忆，切回同一个 cwd 时由 restore 恢复。
+ */
+export const rememberInlineFilePreviewAtom = atom(null, (get, set, cwd: string) => {
+	const ctx = get(inlineFilePreviewContextAtom);
+	if (ctx) set(inlineFilePreviewByCwdAtom, (prev) => new Map(prev).set(cwd, ctx));
+	clearInlineFilePreview(get, set);
+});
+
+/** 回到某个 cwd 时恢复它上次的预览；没有记忆时不动全局（避免清掉 tab 挂载前刚写入的预览）。 */
+export const restoreInlineFilePreviewAtom = atom(null, (get, set, cwd: string) => {
+	const remembered = get(inlineFilePreviewByCwdAtom).get(cwd);
+	if (remembered) set(inlineFilePreviewAtom, remembered);
+});
+
+/** 主动关闭：删掉这个 cwd 的记忆，切回也不再恢复。 */
+export const forgetInlineFilePreviewAtom = atom(null, (_get, set, cwd: string) => {
+	set(inlineFilePreviewByCwdAtom, (prev) => {
+		if (!prev.has(cwd)) return prev;
+		const next = new Map(prev);
+		next.delete(cwd);
+		return next;
+	});
 });
 
 export const FILE_PREVIEW_TAB_PREFIX = "file-preview:";

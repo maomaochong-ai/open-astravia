@@ -254,10 +254,22 @@
 		"display": {
 			"invalidPatterns": "最多可填写 100 条规则，每条不超过 1024 个字符",
 			"title": "文件显示设置",
+			"description": "选择文件图标，决定项目文件树里显示哪些文件。",
+			"close": "关闭",
 			"showHidden": "显示以点开头的文件和文件夹",
 			"exclude": "隐藏规则",
 			"excludeHint": "每行一条，按项目相对路径匹配，例如 **/node_modules 或 **/*.log。清空可显示全部普通文件。",
 			"iconTheme": "文件图标主题",
+			"iconThemes": {
+				"fluentEmoji": "Fluent Emoji Flat",
+				"vscodeIcons": "VS Code Icons",
+				"solarDuotone": "Solar · Bold Duotone",
+				"tabler": "Tabler Icons",
+				"mdi": "Material Design Icons",
+				"material": "Material Icon Theme",
+				"catppuccin": "Catppuccin Icons",
+				"flatColor": "Flat Color Icons"
+			},
 			"builtin": "内置图标",
 			"unavailable": "所选主题不可用（暂用内置图标）",
 			"apply": "应用隐藏规则",
@@ -920,6 +932,7 @@
 			"noApiKey": "缺少摘要模型 API 密钥"
 		},
 		"retryIndicator": "正在重新连接（{{attempt}}/{{maxAttempts}}）",
+		"retryIndicatorUnlimited": "正在重新连接（第 {{attempt}} 次）",
 		"retryReason": "上次请求失败：{{reason}}",
 		"streamingPhrases": [
 			"Astravia 正在回复…",
@@ -1141,7 +1154,7 @@
 			"back": "返回",
 			"confirmNew": "确定",
 			"creating": "正在创建 worktree…",
-			"settingUp": "正在初始化 worktree（{{index}}/{{total}}）…",
+			"settingUp": "正在初始化 worktree（{{index}}/{{total}}）：{{command}}",
 			"setupApproveTitle": "运行初始化命令？",
 			"setupApproveMessage": "这个仓库的 .astravia/worktrees.json 要在新 worktree 里运行：\n\n{{commands}}\n\n允许后不再询问；命令变了会重新询问。",
 			"setupApproveConfirm": "运行",
@@ -1250,7 +1263,9 @@
 		},
 		"summary": {
 			"groupLabel": "当前目标",
-			"usage": "{{tokens}} Token · {{seconds}} 秒 · 续跑 {{count}} 次"
+			"label": "目标",
+			"usage": "{{tokens}} Token · {{seconds}} 秒 · 续跑 {{count}} 次",
+			"triggerLabel": "目标 · {{status}}"
 		},
 		"statusDetail": {
 			"restored": "会话中断后恢复的目标，需要你手动继续。",
@@ -1292,6 +1307,7 @@
 	},
 	"session": {
 		"emptyMessageLabel": "(图片)",
+		"connectingRemote": "正在连接远程主机并恢复会话…",
 		"unavailableNotice": "这个会话的文件已经损坏，打不开。可以在它的右键菜单里删除。"
 	},
 	"sessionOpenFailed": {

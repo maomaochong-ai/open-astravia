@@ -148,7 +148,7 @@ export default definePlugin({
 				void openCanvasAfterWarmup(
 					loadCanvasTab,
 					() => latestCwd !== cwd || latestSessionId !== sessionId,
-					() => openCanvasTab(ctx.ui),
+				() => openCanvasTab(ctx.ui, { cwd }),
 				);
 			};
 			if (claimCanvasReveal(cwd)) openCanvas();

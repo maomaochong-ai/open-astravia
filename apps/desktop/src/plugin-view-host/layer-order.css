@@ -1,0 +1,3 @@
+/* Keep the cascade order stable before Tailwind's expanded layers are inlined:
+   plugin styles must sit above preflight (base) but below host components/utilities. */
+@layer theme, base, astravia-plugins, components, utilities;

@@ -1,4 +1,6 @@
+import { usePluginI18n } from "@domains/plugins/runtime/plugin-i18n";
 import type { InstalledPlugin } from "@preload/api.js";
+import type { PluginI18nEntry } from "@shared/store/atoms";
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +25,7 @@ export interface PluginStageTarget {
  */
 export function usePluginStageTarget(id: string | undefined): PluginStageTarget {
 	const { t } = useTranslation("common");
+	const resolvePluginName = usePluginI18n();
 	const [plugin, setPlugin] = useState<InstalledPlugin | null>(null);
 
 	useEffect(() => {
@@ -39,7 +42,7 @@ export function usePluginStageTarget(id: string | undefined): PluginStageTarget 
 		};
 	}, [id]);
 
-	const name = plugin?.name?.trim() || id || "";
+	const name = plugin ? resolveStageName(plugin, id, resolvePluginName) : id || "";
 	const facts: PluginStageFact[] = [];
 	if (plugin) {
 		facts.push({
@@ -79,4 +82,22 @@ export function pluginStageCommonCopy(
 		reject: t("actionApproval.reject"),
 		responding: t("actionApproval.processing"),
 	};
+}
+
+/**
+ * 把清单 `name` 解析成舞台标题。`name` 常是 `%plugin.name%` 这样的语言包 key，
+ * 直接渲染会把占位符露给用户；这里对齐主进程 pluginDisplayName 的语义：字面量原样、
+ * `%key%` 查语言包、查不到回退 id，绝不把 `%占位符%` 显示出来。
+ */
+function resolveStageName(
+	plugin: InstalledPlugin,
+	id: string | undefined,
+	resolve: (entry: PluginI18nEntry | undefined, raw: string | undefined) => string,
+): string {
+	const raw = plugin.name?.trim();
+	if (!raw) return id ?? "";
+	const key = /^%([^%]+)%$/.exec(raw)?.[1];
+	if (key === undefined) return raw;
+	const resolved = resolve(plugin, raw);
+	return resolved === key ? (id ?? "") : resolved;
 }

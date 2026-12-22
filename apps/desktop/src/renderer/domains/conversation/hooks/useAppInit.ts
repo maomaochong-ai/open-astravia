@@ -9,12 +9,11 @@ import {
 	knowledgeBaseEnabledAtom,
 	knowledgeProcessingCwdAtom,
 	persistDefaultConversationCwd,
-	SELECTED_MODEL_STORAGE_KEY,
-	selectedModelAtom,
 	sessionExecutionModeAtom,
 	setLinkOpenTargetAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
+import { modelCatalog } from "@shared/store/model-catalog";
 import { useSetAtom } from "jotai";
 import { useEffect } from "react";
 
@@ -22,7 +21,6 @@ export function useAppInit(): void {
 	const setWorkspacePath = useSetAtom(workspacePathAtom);
 	const setDefaultConversationCwd = useSetAtom(defaultConversationCwdAtom);
 	const setDefaultImConversationCwd = useSetAtom(defaultImConversationCwdAtom);
-	const setSelectedModel = useSetAtom(selectedModelAtom);
 	const setSessionExecutionMode = useSetAtom(sessionExecutionModeAtom);
 	const setDeployMode = useSetAtom(deployModeAtom);
 	const setKnowledgeBaseEnabled = useSetAtom(knowledgeBaseEnabledAtom);
@@ -58,21 +56,8 @@ export function useAppInit(): void {
 				setKnowledgeProcessingCwd(config.knowledgeProcessingCwd);
 			}
 		});
-		// 恢复新会话全局模型偏好；无偏好时才回落到配置的 defaultModel。
-		// （atom 已从 localStorage 初始化；此处再同步一次，并补写缺失的默认。）
-		void window.astravia.models.get().then((modelsConfig) => {
-			const saved = localStorage.getItem(SELECTED_MODEL_STORAGE_KEY);
-			if (saved) {
-				setSelectedModel(saved);
-			} else if (modelsConfig.defaultModel) {
-				setSelectedModel(modelsConfig.defaultModel);
-				try {
-					localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, modelsConfig.defaultModel);
-				} catch {
-					// ignore persistence errors (private mode / quota)
-				}
-			}
-		});
+		// 只预热模型目录，避免异步启动读取覆盖已打开会话或新会话页解析出的选择。
+		void modelCatalog.revalidate();
 		void refreshProjects().catch(console.error);
 		void refreshBatchProjects().catch(console.error);
 		// 远程模型 & credits 余额已由 useAuth 在 token 变化时统一拉取，这里不再重复。
@@ -82,7 +67,6 @@ export function useAppInit(): void {
 	}, [
 		setWorkspacePath,
 		setDefaultConversationCwd,
-		setSelectedModel,
 		setSessionExecutionMode,
 		setDeployMode,
 		refreshProjects,

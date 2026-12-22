@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { mainT } from "../../i18n/index.js";
 import type { WebhookEndpointPublic, WebhookEndpointSecret, WebhookMessage, WebhookSendResult } from "../types.js";
 import type { WebhookProvider } from "./registry.js";
 
@@ -52,7 +53,9 @@ function levelTemplate(level: WebhookMessage["level"]): string {
  */
 function buildCardPayload(message: WebhookMessage, mentionAll: boolean): Record<string, unknown> {
 	const title = (message.title ?? "").trim();
-	const headerTitle = title ? `${levelTag(message.level)}${title}` : `${levelTag(message.level)}消息推送`;
+	const headerTitle = title
+		? `${levelTag(message.level)}${title}`
+		: `${levelTag(message.level)}${mainT("webhook.defaultTitle")}`;
 
 	const text = mentionAll ? `<at id=all></at>\n${message.text}` : message.text;
 

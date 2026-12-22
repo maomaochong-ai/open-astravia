@@ -53,7 +53,9 @@ describe("CodingAgentSessionAssistanceRuntime", () => {
 		sessionId = "conversation-43";
 		await expect(runtime.generateNextPrompts("用户：你好")).resolves.toEqual(["继续"]);
 		expect(streamFn).toHaveBeenCalledTimes(2);
-		expect(streamFn.mock.calls[0]?.[2]).toMatchObject({ sessionId: "conversation-42", reasoning: "minimal" });
+		// 标题生成不开启推理（避免 reasoning 模型的 thinking 泄漏成标题），预测仍用最低档。
+		expect(streamFn.mock.calls[0]?.[2]).toMatchObject({ sessionId: "conversation-42" });
+		expect(streamFn.mock.calls[0]?.[2]).not.toHaveProperty("reasoning");
 		expect(streamFn.mock.calls[1]?.[2]).toMatchObject({ sessionId: "conversation-43", reasoning: "minimal" });
 	});
 
@@ -96,11 +98,11 @@ describe("CodingAgentSessionAssistanceRuntime", () => {
 		titlePreference = undefined;
 		await expect(runtime.generateTitle("你好", "")).resolves.toBe("Title from chat");
 		expect(calls).toEqual([
-			["title", "high"],
+			["title", undefined],
 			["predict", "medium"],
-			["title", "high"],
-			["chat", "minimal"],
-			["chat", "minimal"],
+			["title", undefined],
+			["chat", undefined],
+			["chat", undefined],
 		]);
 	});
 

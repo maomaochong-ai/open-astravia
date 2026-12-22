@@ -3,7 +3,7 @@ import type { MediaArtifact, MediaFailure, MediaKind, MediaProviderJob } from "@
 import type { CustomVideoModelConfig } from "../../preload/api-types/media.js";
 import type { MediaArtifactStore } from "./media-artifact-store.js";
 import type { MediaHostProviderSubmitInput, MediaProviderRegistration } from "./media-provider-registry.js";
-import { redactMediaSecret } from "./media-service-support.js";
+import { classifyMediaHttpFailure, redactMediaSecret } from "./media-service-support.js";
 
 export type GenerateInput = Extract<MediaHostProviderSubmitInput, { readonly operation: "generate" }>;
 
@@ -287,7 +287,8 @@ function upstreamMessage(payload: unknown, fallback: string): string {
 
 function upstreamFailure(status: number, payload: unknown, apiKey: string): MediaFailure {
 	const message = redactMediaSecret(upstreamMessage(payload, `HTTP ${status}`), apiKey);
-	if (status === 401 || status === 403) return { code: "unauthenticated", message, retryable: false };
+	const classified = classifyMediaHttpFailure(status, message);
+	if (classified) return classified;
 	if (status === 429) return { code: "quota-exhausted", message, retryable: true };
 	if (status === 400 || status === 404 || status === 422) {
 		return {

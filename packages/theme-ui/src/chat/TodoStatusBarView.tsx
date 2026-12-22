@@ -1,7 +1,6 @@
-import { AnimatePresence, motion } from "motion/react";
 import { type JSX, useState } from "react";
 import { cn } from "@astravia-org/ui/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui/popover";
+import { Popover, PopoverBubbleContent, PopoverTrigger } from "@astravia-org/ui/popover";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import {
 	selectTodoStatusSummary,
@@ -40,7 +39,7 @@ export interface TodoStatusBarViewProps {
 
 /**
  * 输入框外部下方的待办条：状态点 + 进度 + 当前条目（光斑标签）。
- * 点击展开 popover，里面是完整清单；不再使用抽屉与数字徽标。
+ * 点击弹出通用气泡（`PopoverBubbleContent`，与 Tooltip 同一套外观、尖角指向触发器），里面是完整清单。
  */
 export function TodoStatusBarView({
 	items,
@@ -83,65 +82,47 @@ export function TodoStatusBarView({
 						</span>
 					</button>
 				</PopoverTrigger>
-				<AnimatePresence>
-					{open && (
-						<PopoverContent
-							forceMount
-							asChild
-							side="top"
-							align="start"
-							sideOffset={8}
-							className={cn(
-								"w-[min(22rem,calc(100vw-2rem))] overflow-visible rounded-xl border border-border p-0",
-								classNames?.content,
-							)}
-							style={{ animation: "none" }}
-						>
-							<motion.div
-								initial={{ opacity: 0, scale: 0.97, y: 6 }}
-								animate={{ opacity: 1, scale: 1, y: 0 }}
-								exit={{ opacity: 0, scale: 0.97, y: 6 }}
-								transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-								// 这个 motion.div 就是浮层本体（asChild），圆角已由浮层类名给出；
-								// 再写一条 rounded-[inherit] 会和它并列成两份声明，按样式表顺序可能被
-								// 覆盖成继承自 portal 的 0，四角变成直角。
-								className="relative overflow-visible"
+				<PopoverBubbleContent
+					// 清单文字多、压在会话消息上方：保留玻璃的投影和内阴影（flat 在深色下分不清边界），
+					// 但底色调到接近不透明，免得底下的消息透出来。
+					surfaceOpacity={0.95}
+					side="top"
+					align="start"
+					sideOffset={8}
+					className={cn("w-[min(22rem,calc(100vw-2rem))]", classNames?.content)}
+				>
+					<ThemeSurface slot="chat.todoPanel" className="rounded-[14px]" />
+					<div className="relative z-10 flex max-h-[min(22rem,55vh)] flex-col overflow-hidden rounded-[14px]">
+						<div className="shrink-0 px-3 pb-2 pt-2.5">
+							<div className="mb-1.5 flex items-center gap-2">
+								<TodoStatusDot allDone={summary.allDone} />
+								<span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">
+									{labels.panelTitle}
+								</span>
+								<span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
+									{summary.progressLabel}
+								</span>
+							</div>
+							<TodoProgressBar percent={summary.percent} />
+						</div>
+						<div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
+							<TodoTimeline items={items} labels={labels} size="sm" />
+						</div>
+						{onOpenPanel && (
+							<button
+								type="button"
+								onClick={() => {
+									setOpen(false);
+									onOpenPanel();
+								}}
+								className="flex shrink-0 items-center justify-center gap-1 px-3 pb-2 pt-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
 							>
-								<ThemeSurface slot="chat.todoPanel" />
-								<div className="relative z-10 flex max-h-[min(22rem,55vh)] flex-col overflow-hidden rounded-[inherit]">
-									<div className="shrink-0 px-3 pb-2 pt-2.5">
-										<div className="mb-1.5 flex items-center gap-2">
-											<TodoStatusDot allDone={summary.allDone} />
-											<span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">
-												{labels.panelTitle}
-											</span>
-											<span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
-												{summary.progressLabel}
-											</span>
-										</div>
-										<TodoProgressBar percent={summary.percent} />
-									</div>
-									<div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
-										<TodoTimeline items={items} labels={labels} size="sm" />
-									</div>
-									{onOpenPanel && (
-										<button
-											type="button"
-											onClick={() => {
-												setOpen(false);
-												onOpenPanel();
-											}}
-											className="flex shrink-0 items-center justify-center gap-1 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-										>
-											<span aria-hidden className="icon-[solar--arrow-right-up-linear] h-3 w-3" />
-											{labels.openPanel}
-										</button>
-									)}
-								</div>
-							</motion.div>
-						</PopoverContent>
-					)}
-				</AnimatePresence>
+								<span aria-hidden className="icon-[solar--arrow-right-up-linear] h-3 w-3" />
+								{labels.openPanel}
+							</button>
+						)}
+					</div>
+				</PopoverBubbleContent>
 			</Popover>
 		</div>
 	);

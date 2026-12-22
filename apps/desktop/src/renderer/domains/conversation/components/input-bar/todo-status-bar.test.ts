@@ -7,6 +7,16 @@ import { describe, expect, it, vi } from "vitest";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// 气泡（PopoverBubbleContent）的尖角由 Radix Arrow 定位，会测量尺寸；jsdom 没有 ResizeObserver。
+vi.stubGlobal(
+	"ResizeObserver",
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	},
+);
+
 const LABELS = {
 	trigger: "待办",
 	allDone: "全部完成",

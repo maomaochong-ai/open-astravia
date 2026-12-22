@@ -1,7 +1,11 @@
-@layer astravia-plugins, theme, base, components, utilities;
+/* 插件层必须在 base 之上：Tailwind preflight 在 base 里给 button 设了 border-radius:0 / font:inherit，
+   插件层若压不过 preflight，插件自己的圆角与字号工具类会全部失效。仍低于 components/utilities，
+   宿主的工具类照旧胜出。 */
+@import "./layer-order.css";
 
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./interaction-feedback.css";
 @import "@astravia-org/theme-ui/styles.css";
 @plugin "@iconify/tailwind4";
 
@@ -2082,19 +2086,4 @@ a {
 	border: 1px solid var(--hero-line);
 	background: var(--hero-surface);
 	backdrop-filter: blur(14px);
-}
-
-/* 未单独声明过渡的按钮 / 链接也会有平滑的悬停与选中变化；放在 base 层，显式 utility 仍可覆盖。 */
-@layer base {
-	@media (prefers-reduced-motion: no-preference) {
-		:where(button, [role="button"], a, summary, select, label) {
-			transition-property: background-color, border-color, color, opacity, box-shadow;
-			transition-duration: 120ms;
-			transition-timing-function: ease;
-		}
-
-		:where(button:not(:disabled):not([aria-disabled="true"]):active, [role="button"]:not([aria-disabled="true"]):active) {
-			translate: 0 0.5px;
-		}
-	}
 }

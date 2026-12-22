@@ -9,6 +9,7 @@ import { initializeHostedRoutes } from "./initialize-hosted-routes";
 import { router } from "./router";
 import { ensureI18nReady, i18n, initI18n, isLocaleBundleLoaded, readInitialLanguage } from "./shared/i18n";
 import { desktopThemeHost } from "./shared/theme/desktopThemeHost";
+import { FileIconThemeBridge } from "./shared/theme/FileIconThemeBridge";
 import { PluginAppearanceBridge } from "./shared/theme/PluginAppearanceBridge";
 import { ThemeRuntimeProvider } from "./shared/theme/runtime";
 import { ThemeColorOverrideBridge } from "./shared/theme/ThemeColorOverrideBridge";
@@ -33,7 +34,9 @@ function mountApp(root: Root): void {
 						<ThemeColorOverrideBridge />
 						<PluginMarkdownProvider>
 							<PluginFilePreviewProvider>
-								<RouterProvider router={router} />
+								<FileIconThemeBridge>
+									<RouterProvider router={router} />
+								</FileIconThemeBridge>
 							</PluginFilePreviewProvider>
 						</PluginMarkdownProvider>
 					</ThemeRuntimeProvider>

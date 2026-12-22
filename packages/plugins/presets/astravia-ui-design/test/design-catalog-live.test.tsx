@@ -6,7 +6,7 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TemplateGalleryDialog } from "../src/cards/TemplateGalleryDialog";
+import { TemplateGalleryStage } from "../src/cards/TemplateGalleryStage";
 import { designSystemCategoryLabel, designSystemTagline } from "../src/design-systems/labels";
 import { resetDesignSystems, setDesignSystems } from "../src/design-systems/registry";
 import type { DesignSystem } from "../src/design-systems/types";
@@ -52,7 +52,7 @@ describe("远端清单到货后的 UI 行为", () => {
 		});
 		act(() => {
 			root.render(
-				<TemplateGalleryDialog onApply={() => {}} onClose={() => {}} appliedId={null} busy={false} />,
+				<TemplateGalleryStage onApply={() => {}} onClose={() => {}} appliedId={null} busy={false} />,
 			);
 		});
 		expect(document.body.textContent).toContain("Old One");
@@ -73,7 +73,7 @@ describe("远端清单到货后的 UI 行为", () => {
 		});
 		act(() => {
 			root.render(
-				<TemplateGalleryDialog onApply={() => {}} onClose={() => {}} appliedId={null} busy={false} />,
+				<TemplateGalleryStage onApply={() => {}} onClose={() => {}} appliedId={null} busy={false} />,
 			);
 		});
 		act(() => {

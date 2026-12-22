@@ -27,6 +27,7 @@ interface BackgroundCommandTask {
 	notifyOnlyIfPromoted: boolean;
 	waiters: Array<() => void>;
 	outputTimer?: ReturnType<typeof setTimeout>;
+	autoStopTimer?: ReturnType<typeof setTimeout>;
 	stopReason?: BackgroundCommandStopReason;
 	/** Present on `detached-process` tasks: dispose releases it instead of stopping it. */
 	detachedGroup?: DetachedProcessGroup;
@@ -76,6 +77,10 @@ export function createBackgroundCommandService(host: BackgroundCommandHost): Bac
 		if (task.outputTimer) {
 			clearTimeout(task.outputTimer);
 			task.outputTimer = undefined;
+		}
+		if (task.autoStopTimer) {
+			clearTimeout(task.autoStopTimer);
+			task.autoStopTimer = undefined;
 		}
 		task.output.close();
 		if (task.detachedGroup) forgetDetachedGroup(task.detachedGroup.processGroupId);
@@ -320,7 +325,23 @@ export function createBackgroundCommandService(host: BackgroundCommandHost): Bac
 					if (settled) return;
 					settled = true;
 					cleanup();
-					if (stillRunning) task.promoted = true;
+					if (stillRunning) {
+						task.promoted = true;
+						const capMs = options.autoPromotedTimeoutMs;
+						if (
+							capMs !== undefined &&
+							Number.isFinite(capMs) &&
+							capMs > 0 &&
+							!task.autoStopTimer &&
+							!task.ended
+						) {
+							task.autoStopTimer = setTimeout(() => {
+								task.autoStopTimer = undefined;
+								stop(taskId, "timeout");
+							}, capMs);
+							task.autoStopTimer.unref?.();
+						}
+					}
 					resolve({ stillRunning, snapshot: { ...task.snapshot } });
 				};
 				const onEnd = (): void => settle(false);

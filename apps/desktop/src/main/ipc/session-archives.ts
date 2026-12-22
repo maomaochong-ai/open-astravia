@@ -26,7 +26,8 @@ export function registerSessionArchivesIpc(webContents: WebContents): () => void
 		const raw = (input ?? {}) as Record<string, unknown>;
 		const path = typeof raw.path === "string" ? raw.path : "";
 		if (!path) throw new Error("Invalid session archive path");
-		return toSessionArchivesSnapshot(archiveSession({ path, archived: raw.archived === true }));
+		const title = typeof raw.title === "string" ? raw.title : undefined;
+		return toSessionArchivesSnapshot(archiveSession({ path, archived: raw.archived === true, title }));
 	});
 
 	ipcMain.handle(CHANNELS.FORGET, (_event, paths: unknown) =>

@@ -24,6 +24,7 @@ import type {
 	ToolCallUiDetails,
 	ToolImagePreview,
 } from "@shared/store/atoms";
+import { APP_ASSET_PROTOCOL_SCHEME } from "../../../../shared/app-asset-protocol";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { parseCodemodeDetails } from "../../../shared/conversation/codemode-details";
 import { classifyChatError } from "./classifyChatError";
@@ -189,27 +190,41 @@ export function extractToolImagePreview(result: unknown, details: unknown): Tool
 	return extractToolImagePreviews(result, details)[0];
 }
 
+function isExternalizedMediaUrl(value: unknown): value is string {
+	return typeof value === "string" && value.startsWith(`${APP_ASSET_PROTOCOL_SCHEME}://media/`);
+}
+
 export function extractToolImagePreviews(result: unknown, details: unknown): ToolImagePreview[] {
 	const resultRecord = asRecord(result);
 	const content = Array.isArray(resultRecord?.content) ? resultRecord.content : Array.isArray(result) ? result : [];
-	const images = selectMcpMediaCandidates(
-		content.filter((part): part is { type: "image"; data: string; mimeType: string } => {
+	const candidates = content.filter(
+		(part): part is { type: "image"; data: string; mimeType: string; url?: string; sizeBytes?: number } => {
 			const record = asRecord(part);
 			return record?.type === "image" && typeof record.data === "string" && typeof record.mimeType === "string";
-		}),
+		},
 	);
+	// Main process externalized large tool images into astravia-asset:// URLs before IPC and cleared
+	// their base64 data. Those are trusted local assets, not untrusted MCP payloads, so keep them
+	// while still running inline base64 candidates through the MCP media admission policy.
+	const externalized = new Set(candidates.filter((image) => image.data === "" && isExternalizedMediaUrl(image.url)));
+	const admitted = new Set(selectMcpMediaCandidates(candidates.filter((image) => !externalized.has(image))));
+	const images = candidates.filter((image) => externalized.has(image) || admitted.has(image));
 
 	const detailsRecord = asRecord(details) ?? asRecord(resultRecord?.details);
 	const imageDetails = asRecord(detailsRecord?.image);
 	return images.map((image) => ({
 		data: image.data,
 		mimeType: image.mimeType,
+		url: isExternalizedMediaUrl(image.url) ? image.url : undefined,
 		originalPath: typeof imageDetails?.originalPath === "string" ? imageDetails.originalPath : undefined,
 		originalMimeType: typeof imageDetails?.originalMimeType === "string" ? imageDetails.originalMimeType : undefined,
 		originalSizeBytes: asFiniteNumber(imageDetails?.originalSizeBytes),
 		originalWidth: asFiniteNumber(imageDetails?.originalWidth),
 		originalHeight: asFiniteNumber(imageDetails?.originalHeight),
-		processedSizeBytes: asFiniteNumber(imageDetails?.processedSizeBytes) ?? base64SizeBytes(image.data),
+		processedSizeBytes:
+			asFiniteNumber(imageDetails?.processedSizeBytes) ??
+			asFiniteNumber(image.sizeBytes) ??
+			base64SizeBytes(image.data),
 		processedWidth: asFiniteNumber(imageDetails?.processedWidth),
 		processedHeight: asFiniteNumber(imageDetails?.processedHeight),
 		wasResized: typeof imageDetails?.wasResized === "boolean" ? imageDetails.wasResized : undefined,
@@ -979,6 +994,18 @@ export function bumpOpenSessionToken(): number {
 }
 export function getOpenSessionToken(): number {
 	return openSessionToken;
+}
+
+/**
+ * 离开会话视图（例如进入新会话页）时释放当前会话的事件流：拆掉旧订阅、
+ * 释放消息流归属，并作废尚未完成的 openSession。否则旧会话之后到达的事件
+ * 或迟到的水合结果会把旧会话的上下文用量等状态写回新页面。
+ */
+export function releaseActiveSessionStream(): void {
+	currentUnsubscribe?.();
+	setCurrentUnsubscribe(null);
+	setChatStreamOwner(null);
+	bumpOpenSessionToken();
 }
 
 /** Monotonically increasing counter for unique message IDs. */

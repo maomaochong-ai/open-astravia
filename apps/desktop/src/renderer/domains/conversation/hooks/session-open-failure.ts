@@ -10,6 +10,21 @@ export function isNoAvailableModelError(message: string): boolean {
 	return message.includes(NO_AVAILABLE_MODEL);
 }
 
+/**
+ * 会话恢复时文件已被删除或不再归本 Runtime 管理；调起方应把它当成失效位置清掉并退回，
+ * 不当作可行动的错误提示。IPC 只把异常的 message 带到渲染进程，所以按文案识别。
+ */
+const MISSING_SESSION_PATTERNS = [
+	"No RuntimeHost session backend owns",
+	"Session file does not exist",
+	"Session path is not a file",
+	"Session path is not owned by this runtime",
+] as const;
+
+export function isMissingSessionError(message: string): boolean {
+	return MISSING_SESSION_PATTERNS.some((pattern) => message.includes(pattern));
+}
+
 export type SessionOpenFailureTextKey =
 	| "chat:sessionOpenFailed.title"
 	| "chat:sessionOpenFailed.noModel"

@@ -45,6 +45,13 @@ const SAVE_DEBOUNCE_MS = 300;
  */
 export const TOOL_SNAPSHOT_BUDGET_MS = 9_000;
 
+/**
+ * How long to skip per-tool snapshots for a working directory after a snapshot
+ * misses its budget (for example, a slow remote SSH repository). Prevents every
+ * subsequent tool call in the turn from stalling the full hook timeout again.
+ */
+export const SLOW_SNAPSHOT_COOLDOWN_MS = 2 * 60 * 1000;
+
 /** Reviews kept per directory: each conversation working there has its own. */
 const MAX_REVIEWS_PER_CWD = 5;
 
@@ -165,6 +172,8 @@ interface ReviewState {
 	scope: TurnReviewScope;
 	/** Settles once the saved scope is known; snapshots wait for it so an "off" is never missed. */
 	scopeLoaded: Promise<void>;
+	/** Per-cwd cooldown deadline after a tool snapshot exceeded its budget. */
+	slowSnapshotUntil: Map<string, number>;
 }
 
 function state(): ReviewState {
@@ -188,6 +197,7 @@ function state(): ReviewState {
 		hydration: null,
 		scope: "all",
 		scopeLoaded: Promise.resolve(),
+		slowSnapshotUntil: new Map(),
 	}));
 }
 
@@ -505,29 +515,80 @@ export interface ToolCallInfo {
 	tool: string;
 }
 
+export interface ToolSnapshotTimingOptions {
+	readonly budgetMs?: number;
+	readonly cooldownMs?: number;
+}
+
+const SNAPSHOT_TIMED_OUT = Symbol("snapshot-timed-out");
+
+async function takeSnapshotWithinBudget(
+	cwd: string,
+	budgetMs: number,
+): Promise<{ readonly timedOut: true } | { readonly timedOut: false; readonly snapshot: Snapshot | null }> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const budgetPromise = new Promise<typeof SNAPSHOT_TIMED_OUT>((resolve) => {
+		timer = setTimeout(() => resolve(SNAPSHOT_TIMED_OUT), budgetMs);
+		timer.unref?.();
+	});
+	try {
+		const outcome = await Promise.race([takeSnapshot(cwd), budgetPromise]);
+		if (outcome === SNAPSHOT_TIMED_OUT) return { timedOut: true };
+		return { timedOut: false, snapshot: outcome };
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+}
+
+function isSnapshotCoolingDown(s: ReviewState, cwd: string, now: number): boolean {
+	const until = s.slowSnapshotUntil.get(cwd);
+	if (until === undefined) return false;
+	if (now < until) return true;
+	s.slowSnapshotUntil.delete(cwd);
+	return false;
+}
+
 /**
  * A tool call is about to run: snapshot the working tree first, so whatever it
  * changes can later be told apart from what changed around it. Held by the
  * host's `PreToolUse` hook, so the tool waits for the snapshot.
  */
-export async function beginToolCall(call: ToolCallInfo): Promise<void> {
+export async function beginToolCall(call: ToolCallInfo, options?: ToolSnapshotTimingOptions): Promise<void> {
 	const s = state();
 	if (!s.ledgerActive || !writesFiles(call.tool)) return;
 	const startedAt = Date.now();
 	trimLedger(startedAt);
 	const entry: LedgerEntry = { record: { id: call.id, session: call.session, startedAt, changes: null }, cwd: call.cwd, before: null };
 	s.ledger.set(ledgerKey(call.session, call.id), entry);
-	const before = await takeSnapshot(call.cwd);
-	// Past the hook's budget the tool may have started without waiting for this snapshot.
-	if (Date.now() - startedAt <= TOOL_SNAPSHOT_BUDGET_MS) entry.before = before;
+	if (isSnapshotCoolingDown(s, call.cwd, startedAt)) return;
+	const budgetMs = options?.budgetMs ?? TOOL_SNAPSHOT_BUDGET_MS;
+	const cooldownMs = options?.cooldownMs ?? SLOW_SNAPSHOT_COOLDOWN_MS;
+	const outcome = await takeSnapshotWithinBudget(call.cwd, budgetMs);
+	if (outcome.timedOut) {
+		s.slowSnapshotUntil.set(call.cwd, Date.now() + cooldownMs);
+		return;
+	}
+	if (Date.now() - startedAt <= budgetMs) entry.before = outcome.snapshot;
 }
 
 /** The tool call finished (or failed): record what it changed. */
-export async function endToolCall(call: Pick<ToolCallInfo, "id" | "session">): Promise<void> {
-	const entry = state().ledger.get(ledgerKey(call.session, call.id));
+export async function endToolCall(
+	call: Pick<ToolCallInfo, "id" | "session">,
+	options?: ToolSnapshotTimingOptions,
+): Promise<void> {
+	const s = state();
+	const entry = s.ledger.get(ledgerKey(call.session, call.id));
 	const before = entry?.before;
 	if (!entry || !before) return;
-	const after = await takeSnapshot(entry.cwd);
+	if (isSnapshotCoolingDown(s, entry.cwd, Date.now())) return;
+	const budgetMs = options?.budgetMs ?? TOOL_SNAPSHOT_BUDGET_MS;
+	const cooldownMs = options?.cooldownMs ?? SLOW_SNAPSHOT_COOLDOWN_MS;
+	const outcome = await takeSnapshotWithinBudget(entry.cwd, budgetMs);
+	if (outcome.timedOut) {
+		s.slowSnapshotUntil.set(entry.cwd, Date.now() + cooldownMs);
+		return;
+	}
+	const after = outcome.snapshot;
 	if (!after || !sameRepo(before.repo, after.repo)) return;
 	try {
 		const changes = await pathChanges(after.repo, before.tree, after.tree);
@@ -776,6 +837,7 @@ export function resetTurnReviews(): void {
 	s.hydration = null;
 	s.scope = "all";
 	s.scopeLoaded = Promise.resolve();
+	s.slowSnapshotUntil.clear();
 	if (s.saveTimer !== null) clearTimeout(s.saveTimer);
 	s.saveTimer = null;
 	for (const listener of s.listeners) listener();

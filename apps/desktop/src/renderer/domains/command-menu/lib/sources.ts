@@ -2,7 +2,7 @@ import { getSkillDisplayDescription, getSkillDisplayName, isSkillVisibleOnSurfac
 import type { InstalledPlugin, SkillInfo } from "@preload/api";
 import { pathBasename } from "@shared/lib/utils";
 import type { Project, RegisteredWorkspaceView } from "@shared/store/atoms";
-import { sessionDisplayLabel } from "@shared/store/atoms";
+import { projectDisplayName, sessionDisplayLabel } from "@shared/store/atoms";
 import { resolveDesktopSessionOpenTarget } from "@/shared/session-access";
 import type { DesktopSessionSearchResult } from "@/shared/session-search";
 import {
@@ -51,6 +51,8 @@ const SESSION_STATUS_PRIORITY: Readonly<Record<CommandMenuSessionStatus, number>
 	unread: 2,
 };
 
+export { SESSION_STATUS_PRIORITY };
+
 export interface CommandMenuSessionActivity {
 	readonly runningPaths: ReadonlySet<string>;
 	/** sessionPath → 剩余待处理请求数。 */
@@ -74,7 +76,7 @@ export function buildProjectEntries(projects: readonly Project[]): CommandMenuEn
 	return projects.map((project, index) => ({
 		id: `project:${project.cwd}`,
 		groupKey: "projects",
-		title: project.name?.trim() || pathBasename(project.cwd),
+		title: project.isDefault ? projectDisplayName(project) : project.name?.trim() || pathBasename(project.cwd),
 		icon: project.isDefault ? "icon-[solar--chat-round-line-linear]" : "icon-[solar--folder-linear]",
 		// 侧栏已经按最近使用排好序，沿用它的次序即可，不另造一套。
 		order: index,

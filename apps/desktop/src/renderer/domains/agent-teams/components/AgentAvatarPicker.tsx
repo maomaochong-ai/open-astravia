@@ -102,7 +102,7 @@ function AvatarOption({ avatar, label, selected, onSelect }: AvatarOptionProps):
 			<img
 				src={avatar}
 				alt=""
-				className="h-full w-full rounded-full object-cover transition-transform duration-200 group-hover:scale-105"
+				className="h-full w-full rounded-full object-cover transition-opacity duration-200 group-hover:opacity-90"
 			/>
 			{selected && (
 				<div className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">

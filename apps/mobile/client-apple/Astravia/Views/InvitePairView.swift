@@ -46,7 +46,8 @@ struct InvitePairView: View {
 		}
 		.padding(.horizontal, 24)
 		.padding(.top, 36)
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+		.frame(maxWidth: CGFloat(AdaptiveLayout.formMaxWidth), alignment: .topLeading)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 		.overlay(alignment: .topLeading) {
 			if step == .password, !paired {
 				Button(action: back) {
@@ -328,7 +329,10 @@ private struct InviteHero: View {
 						.frame(width: 5, height: 5)
 				}
 			}
-			Image(systemName: complete ? "iphone.radiowaves.left.and.right" : "iphone")
+			let deviceSymbol = UIDevice.current.userInterfaceIdiom == .pad
+				? "ipad"
+				: (complete ? "iphone.radiowaves.left.and.right" : "iphone")
+			Image(systemName: deviceSymbol)
 				.font(.system(size: 38, weight: .light))
 				.foregroundStyle(complete ? Theme.green : Theme.ink2)
 				.contentTransition(.symbolEffect(.replace))

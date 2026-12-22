@@ -95,6 +95,26 @@ describe("CreateDesignDialog", () => {
 		expect(created).toEqual(["我的-后台-系统"]);
 	});
 
+	it("在宿主舞台里呈现，Esc 可关闭", () => {
+		const closed: true[] = [];
+		act(() => {
+			root.render(
+				<CreateDesignDialog
+					workspacePath="/w"
+					busy={false}
+					onCreate={() => {}}
+					onClose={() => closed.push(true)}
+				/>,
+			);
+		});
+		expect(document.body.querySelector('[data-slot="dialog-stage"]')).not.toBeNull();
+		expect(document.body.querySelectorAll("[data-astravia-plugin-root='astravia-ui-design']").length).toBeGreaterThanOrEqual(2);
+		act(() => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(closed).toEqual([true]);
+	});
+
 	it("名字为空时提交不了，避免落成一个意外项目", () => {
 		const created: string[] = [];
 		act(() => {

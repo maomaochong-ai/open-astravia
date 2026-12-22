@@ -523,8 +523,8 @@ describe("affected package selection", () => {
 		expect(createImpactTestPlan(["packages/ai/src/provider.ts"], () => false).selectionErrors).toEqual([
 			"packages/ai/src/provider.ts was deleted; add an explicit regression test or mapping",
 		]);
-		expect(createImpactTestPlan(["packages/action-rpc/src/server.ts"]).selectionErrors).toEqual([
-			"action-rpc has no targeted test entry point for packages/action-rpc/src/server.ts",
+		expect(createImpactTestPlan(["packages/markdown/src/index.ts"]).selectionErrors).toEqual([
+			"markdown has no targeted test entry point for packages/markdown/src/index.ts",
 		]);
 	});
 

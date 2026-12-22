@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -51,6 +52,22 @@ function getBearerToken(value: string | undefined): string | undefined {
 	return value.slice(prefix.length);
 }
 
+function tokensEqual(actual: string | undefined, expected: string): boolean {
+	if (actual === undefined) return false;
+	const actualBytes = Buffer.from(actual, "utf8");
+	const expectedBytes = Buffer.from(expected, "utf8");
+	if (actualBytes.length !== expectedBytes.length) return false;
+	return timingSafeEqual(actualBytes, expectedBytes);
+}
+
+function formatUrlHost(host: string): string {
+	return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+function stripHostBrackets(host: string): string {
+	return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
 async function dispatch(
 	runtime: LocalRpcRuntime,
 	request: ReturnType<typeof parseLocalRpcRequest>,
@@ -94,13 +111,14 @@ export async function startLocalRpcServer(
 	options: StartLocalRpcServerOptions,
 ): Promise<LocalRpcServerHandle> {
 	const host = options.host ?? "127.0.0.1";
+	const bindHost = stripHostBrackets(host);
 	const app = new Hono();
 
 	app.get("/health", (c) => c.json({ ok: true }));
 	app.post("/rpc", async (c) => {
 		let id = "unknown";
 		try {
-			if (getBearerToken(c.req.header("authorization")) !== options.token) {
+			if (!tokensEqual(getBearerToken(c.req.header("authorization")), options.token)) {
 				throw new ActionRpcError("UNAUTHORIZED", "Invalid action RPC token");
 			}
 			const request = parseLocalRpcRequest(await c.req.json());
@@ -112,23 +130,25 @@ export async function startLocalRpcServer(
 		}
 	});
 
-	const { server, port } = await new Promise<{ server: Server; port: number }>((resolve) => {
+	const { server, port } = await new Promise<{ server: Server; port: number }>((resolve, reject) => {
 		const server = serve(
 			{
 				fetch: app.fetch,
-				hostname: host,
+				hostname: bindHost,
 				port: options.port ?? 0,
 			},
 			(info) => {
+				server.off("error", reject);
 				resolve({ server, port: info.port });
 			},
 		) as Server;
+		server.once("error", reject);
 	});
 
 	return {
 		endpoint: {
 			transport: "http",
-			url: `http://${host}:${port}`,
+			url: `http://${formatUrlHost(bindHost)}:${port}`,
 			token: options.token,
 		},
 		close: async () => {

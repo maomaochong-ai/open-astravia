@@ -1,8 +1,10 @@
 import type { ModelsConfigData } from "@preload/api";
 import { localModelsConfigAtom, remoteProvidersAtom } from "@shared/store/atoms";
 import { modelCatalog } from "@shared/store/model-catalog";
+import { isAvailableChatModel } from "@shared/store/new-chat-model";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
+import { resolveProviderLabel } from "./provider-label";
 
 export interface ModelOption {
 	provider: string;
@@ -122,26 +124,15 @@ export function useModelOptions(): UseModelOptionsResult {
 	const labelFor = useCallback(
 		(provider: string): string => {
 			const local = config?.providers[provider] as { displayName?: string } | undefined;
-			// 企业后台下发的服务商以行 id（UUID）为键，显示名在 `name`；只看 displayName
-			// 会让选择器把一长串 UUID 当作分组标题。
 			const remote = (remoteProviders as Record<string, { displayName?: string; name?: string }>)[provider];
-			if (local?.displayName) return local.displayName;
-			if (remote?.displayName) return remote.displayName;
-			if (typeof remote?.name === "string" && remote.name.trim() !== "") return remote.name;
-			if (provider === "astravia-go") return "Astravia Go";
-			return provider;
+			return resolveProviderLabel(provider, local, remote);
 		},
 		[config, remoteProviders],
 	);
 
-	// 默认模型所属服务商被暂停时不再算默认，否则新会话会挑一个已经关掉的提供方。
-	const defaultKey = (() => {
-		const key = config?.defaultModel;
-		if (!key) return undefined;
-		const providerId = key.slice(0, Math.max(0, key.indexOf("/")));
-		const provider = providerId ? config?.providers[providerId] : undefined;
-		return provider?.disabled ? undefined : key;
-	})();
+	// 默认模型只在当前目录可选时才允许被自动应用。
+	const defaultModel = config?.defaultModel;
+	const defaultKey = config && defaultModel && isAvailableChatModel(config, defaultModel) ? defaultModel : undefined;
 
 	return { options, grouped, defaultKey, iconFor, labelFor };
 }

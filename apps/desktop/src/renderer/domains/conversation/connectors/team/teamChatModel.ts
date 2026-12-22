@@ -147,6 +147,8 @@ export interface TeamChatActions {
 	/** 忙碌时入队、空闲时直发；队列条目的立即发送与撤回见下。 */
 	readonly sendQueuedNow: (requestId: string) => Promise<void>;
 	readonly recallQueuedSend: (requestId: string) => TeamOutboxSend | undefined;
+	/** 把一条排队消息直接丢弃，不回填到输入框。 */
+	readonly removeQueuedSend: (requestId: string) => void;
 	readonly selectFiles: () => Promise<void>;
 	readonly selectImages: () => Promise<void>;
 	readonly removeAttachment: (path: string) => void;

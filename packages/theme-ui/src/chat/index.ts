@@ -264,11 +264,6 @@ export {
 	MessageListFooterWaiting,
 } from "./MessageListFooterView";
 export type {
-	MessageSelectionContextMenuViewLabels,
-	MessageSelectionContextMenuViewProps,
-} from "./MessageSelectionContextMenuView";
-export { MessageSelectionContextMenuView } from "./MessageSelectionContextMenuView";
-export type {
 	MessageTimelineButtonProps,
 	MessageTimelinePrimitiveProps,
 	MessageTimelineTickProps,

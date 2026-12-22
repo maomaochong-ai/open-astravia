@@ -353,6 +353,7 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "appshot", id: "appshot-gesture", title: "触发快捷键", titleKey: "section_appshot-gesture" },
 	{ tab: "appshot", id: "appshot-permissions", title: "权限", titleKey: "section_appshot-permissions" },
 	{ tab: "archive", id: "archived-list", title: "归档列表", titleKey: "section_archived-list" },
+	{ tab: "archive", id: "archived-sessions", title: "已归档会话", titleKey: "section_archived-sessions" },
 	{ tab: "context", id: "agent-enhancements", title: "功能增强", titleKey: "section_agent-enhancements" },
 	{ tab: "context", id: "agent-personalization", title: "个性化", titleKey: "section_agent-personalization" },
 	{ tab: "context", id: "agent-images", title: "图片", titleKey: "section_agent-images" },

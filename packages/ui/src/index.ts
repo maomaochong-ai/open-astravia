@@ -64,6 +64,8 @@ export {
 	Popover,
 	PopoverAnchor,
 	PopoverArrow,
+	PopoverBubbleContent,
+	type PopoverBubbleContentProps,
 	PopoverContent,
 	PopoverDescription,
 	PopoverHeader,

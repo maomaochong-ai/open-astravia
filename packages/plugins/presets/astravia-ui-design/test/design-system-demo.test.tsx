@@ -182,4 +182,30 @@ describe("DesignSystemDemo", () => {
 		// jsdom 量不到真实高度（scrollHeight 为 0），退回单屏：静止，不假装在滚。
 		expect(frame()?.style.animation ?? "").toBe("");
 	});
+
+	it("manualScroll 时不自动滚动，用户滚轮自己滚", () => {
+		act(() => root.render(<DesignSystemDemo system={withDemo} active manualScroll />));
+		const iframe = frame() as HTMLIFrameElement;
+		const scaled = iframe.parentElement as HTMLElement;
+		// 量出一段可滚动的页面高度并让预览层按 0.5 缩放。
+		Object.defineProperty(iframe.contentDocument?.documentElement, "scrollHeight", {
+			value: 2000,
+			configurable: true,
+		});
+		act(() => {
+			iframe.dispatchEvent(new Event("load"));
+		});
+		resizeCallbacks[0]?.([{ contentRect: { width: 640 } }]);
+		expect(iframe.style.animation ?? "").toBe("");
+
+		const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+		act(() => {
+			host.firstElementChild?.dispatchEvent(wheel);
+		});
+		expect(wheel.defaultPrevented).toBe(true);
+		// 外层只负责缩放，iframe 自己在 960 视口里平移：120px 视觉距离 ÷ 0.5 缩放 = 240px。
+		expect(scaled.style.transform).toBe("scale(0.5)");
+		expect(iframe.style.transform).toBe("translateY(-240px)");
+		expect(iframe.style.animation ?? "").toBe("");
+	});
 });

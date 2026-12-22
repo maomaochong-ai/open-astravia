@@ -2,7 +2,12 @@ import { useAtom } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { useWorktreeLaunchUi } from "./useWorktreeLaunchUi";
 import { newSessionWorktreePresetAtom } from "./worktree-choice-atom";
-import { PROJECT_DIRECTORY, prepareWorktreeForSend, type WorktreeChoice } from "./worktree-launch";
+import {
+	PROJECT_DIRECTORY,
+	prepareWorktreeForSend,
+	type WorktreeChoice,
+	type WorktreeLaunchProgress,
+} from "./worktree-launch";
 import { readProjectWorktreePreference } from "./worktree-preference";
 
 export interface NewSessionWorktreeModel {
@@ -12,8 +17,8 @@ export interface NewSessionWorktreeModel {
 	readonly onChange: (choice: WorktreeChoice) => void;
 	/** 正在建 worktree 或跑初始化时，发送按钮上的说明。 */
 	readonly progressLabel: string | null;
-	/** 发送前调用：undefined 照旧在项目目录，string 是 worktree，null 表示放弃发送。 */
-	readonly prepare: (cwd: string) => Promise<string | null | undefined>;
+	/** 准备 worktree：undefined 照旧在项目目录，string 是 worktree，null 表示放弃发送。 */
+	readonly prepare: (cwd: string, onProgress?: (label: string | null) => void) => Promise<string | null | undefined>;
 }
 
 /** 首次进入项目默认关闭工作树开关；之后沿用该项目上次的开关选择。 */
@@ -44,19 +49,22 @@ export function useNewSessionWorktree(projectCwd: string | null): NewSessionWork
 			current.projectCwd === projectCwd ? current : { projectCwd, choice: defaultChoiceFor(projectCwd) },
 		);
 	}, [preset, projectCwd, setPreset]);
-	const { ui, progressLabel } = useWorktreeLaunchUi();
+	const { ui, progressLabel, formatProgress } = useWorktreeLaunchUi();
 
 	const prepare = useCallback(
-		async (cwd: string): Promise<string | null | undefined> => {
+		async (cwd: string, onProgress?: (label: string | null) => void): Promise<string | null | undefined> => {
 			if (projectCwd === null || cwd !== projectCwd) return undefined;
-			const result = await prepareWorktreeForSend(window.astravia.worktrees, cwd, choice, ui);
+			const launchUi = onProgress
+				? { ...ui, progress: (step: WorktreeLaunchProgress | null) => onProgress(formatProgress(step)) }
+				: ui;
+			const result = await prepareWorktreeForSend(window.astravia.worktrees, cwd, choice, launchUi);
 			if (!result) return result;
 			// worktree 已经建好：再次发送时直接用它，而不是再建一个。
 			if (choice.kind === "new" || choice.kind === "pr")
 				setChoice({ kind: "existing", path: result.path, branch: result.branch });
 			return result.path;
 		},
-		[choice, projectCwd, setChoice, ui],
+		[choice, formatProgress, projectCwd, setChoice, ui],
 	);
 
 	return { projectCwd, choice, onChange: setChoice, progressLabel, prepare };

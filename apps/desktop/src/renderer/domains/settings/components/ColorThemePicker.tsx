@@ -36,9 +36,9 @@ const ThemeCard = memo(function ThemeCard({
 		>
 			<div
 				className={cn(
-					// 选中描边与 StageChoiceCard 一致：隔一圈底色描一道蓝边，不跟随正在挑选的主题色；悬停只做轻微变暗。
+					// 选中描边与 StageChoiceCard 一致：隔一圈底色描一道 ring 环（ring-ring token），不跟随正在挑选的主题色；悬停只做轻微变暗。
 					"relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border/60 transition-[border-color,opacity] [contain:layout_style_paint] group-hover:opacity-90",
-					active ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-background" : "",
+					active ? "ring-1 ring-ring ring-offset-2 ring-offset-background" : "",
 				)}
 				style={{ background: palette.background }}
 			>

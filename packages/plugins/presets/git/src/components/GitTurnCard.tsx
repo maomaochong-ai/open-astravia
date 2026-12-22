@@ -99,8 +99,8 @@ export function GitTurnCard(): JSX.Element | null {
 	};
 
 	return (
-		// 去线留白：卡片只保留一层淡边与内边距，内部各区靠间距分隔，不再用分隔线切块。
-		<div className="rounded-lg border border-border/60 bg-card/60 p-2 text-[12px]">
+		// 去线留白：卡片用 card 背景与内边距分块，不加边框与分隔线。
+		<div className="rounded-lg bg-card p-2 text-[12px]">
 			<div className="flex items-center gap-2 px-1 py-0.5">
 				<GitIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 				<button

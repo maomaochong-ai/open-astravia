@@ -69,9 +69,11 @@ export function useSessionContextMenuModel(
 		onClose();
 	}, [onClose, pinned, session.path, setSessionPinned]);
 	const handleToggleArchive = useCallback(() => {
-		setSessionArchived({ path: session.path, archived: !archived });
+		const title =
+			"kind" in session && session.kind === "agent-team" ? session.sessionTitle : sessionDisplayLabel(session);
+		setSessionArchived({ path: session.path, archived: !archived, title });
 		onClose();
-	}, [archived, onClose, session.path, setSessionArchived]);
+	}, [archived, onClose, session, setSessionArchived]);
 
 	const automationItem = useMemo<ContextMenuNode | undefined>(() => {
 		if (!canCreateAutomation || ("kind" in session && session.kind === "agent-team")) return undefined;

@@ -1,21 +1,21 @@
-/** One common value shown for an image-processing number, before Custom. */
-export interface ImageNumericPreset {
+/** One common value shown for a numeric setting, before Custom. */
+export interface NumericPreset {
 	readonly value: number;
 	readonly label: string;
 }
 
-const px = (value: number): ImageNumericPreset => ({ value, label: `${value} px` });
-const kb = (value: number): ImageNumericPreset => ({ value: value * 1024, label: `${value} KB` });
-const mb = (value: number): ImageNumericPreset => ({ value: value * 1024 * 1024, label: `${value} MB` });
-const mp = (value: number): ImageNumericPreset => ({ value: value * 1_000_000, label: `${value} MP` });
-const quality = (value: number): ImageNumericPreset => ({ value, label: String(value) });
+const px = (value: number): NumericPreset => ({ value, label: `${value} px` });
+const kb = (value: number): NumericPreset => ({ value: value * 1024, label: `${value} KB` });
+const mb = (value: number): NumericPreset => ({ value: value * 1024 * 1024, label: `${value} MB` });
+const mp = (value: number): NumericPreset => ({ value: value * 1_000_000, label: `${value} MP` });
+const quality = (value: number): NumericPreset => ({ value, label: String(value) });
 
 /**
  * Common choices for each numeric image-processing field. The shipped default of
  * every field is included, so a fresh install shows a preset rather than Custom.
  * Custom stays outside this list and is always appended by the control.
  */
-export const IMAGE_NUMERIC_PRESETS: Record<string, readonly ImageNumericPreset[]> = {
+export const IMAGE_NUMERIC_PRESETS: Record<string, readonly NumericPreset[]> = {
 	"resize.maxWidth": [px(512), px(768), px(1024), px(1280), px(1536), px(2048)],
 	"resize.maxHeight": [px(512), px(768), px(1024), px(1280), px(1536), px(2048)],
 	"resize.maxInputPixels": [mp(16), mp(36), mp(64), mp(100)],
@@ -29,6 +29,6 @@ export const IMAGE_NUMERIC_PRESETS: Record<string, readonly ImageNumericPreset[]
 /** Select value that reveals the custom number field. Not a stored configuration value. */
 export const IMAGE_CUSTOM_PRESET = "__custom__";
 
-export function imageNumericPresets(path: readonly string[]): readonly ImageNumericPreset[] | undefined {
+export function imageNumericPresets(path: readonly string[]): readonly NumericPreset[] | undefined {
 	return IMAGE_NUMERIC_PRESETS[path.join(".")];
 }

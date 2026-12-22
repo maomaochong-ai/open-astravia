@@ -957,8 +957,7 @@ export const DesignCanvas = memo(function DesignCanvas({
 		setSelection((current) =>
 			selectedFrameIds(current).includes(frameId) ? current : { kind: "frames", ids: [frameId] },
 		);
-		const bounds = containerRef.current?.getBoundingClientRect();
-		setMenuAnchor({ frameId, x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) });
+		setMenuAnchor({ frameId, x: clientX, y: clientY });
 	}, []);
 
 	const bridgeEvents = useMemo<BridgeHubEvents>(

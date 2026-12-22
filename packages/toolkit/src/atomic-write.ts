@@ -82,13 +82,30 @@ export function atomicWriteFile(path: string, data: string): void {
 
 	const tmpPath = tempPathFor(path);
 	const fd = openSync(tmpPath, "w");
+	let wrote = false;
 	try {
 		writeSync(fd, data);
 		fsyncSync(fd);
+		wrote = true;
 	} finally {
 		closeSync(fd);
+		if (!wrote) {
+			try {
+				rmSync(tmpPath, { force: true });
+			} catch {
+				// Best-effort cleanup so the original write/sync error surfaces.
+			}
+		}
 	}
 	renameWithRetry(tmpPath, path);
+}
+
+function serializeJson(value: unknown): string {
+	const serialized = JSON.stringify(value, null, 2);
+	if (serialized === undefined) {
+		throw new TypeError("Cannot serialize value to JSON");
+	}
+	return serialized;
 }
 
 /**
@@ -98,7 +115,7 @@ export function atomicWriteFile(path: string, data: string): void {
  * a config / state file. Uses 2-space indentation to match existing config files.
  */
 export function atomicWriteJSON(path: string, value: unknown): void {
-	atomicWriteFile(path, JSON.stringify(value, null, 2));
+	atomicWriteFile(path, serializeJson(value));
 }
 
 export async function atomicWriteFileAsync(path: string, data: string): Promise<void> {
@@ -107,15 +124,20 @@ export async function atomicWriteFileAsync(path: string, data: string): Promise<
 
 	const tmpPath = tempPathFor(path);
 	const file = await open(tmpPath, "w");
+	let wrote = false;
 	try {
 		await file.writeFile(data);
 		await file.sync();
+		wrote = true;
 	} finally {
 		await file.close();
+		if (!wrote) {
+			await rm(tmpPath, { force: true }).catch(() => undefined);
+		}
 	}
 	await renameWithRetryAsync(tmpPath, path);
 }
 
 export async function atomicWriteJSONAsync(path: string, value: unknown): Promise<void> {
-	await atomicWriteFileAsync(path, JSON.stringify(value, null, 2));
+	await atomicWriteFileAsync(path, serializeJson(value));
 }

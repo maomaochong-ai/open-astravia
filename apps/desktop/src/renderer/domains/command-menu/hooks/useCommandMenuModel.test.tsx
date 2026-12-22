@@ -15,6 +15,7 @@ const sessionSearchState = vi.hoisted(() => ({
 }));
 const scopeBindings = vi.hoisted(() => ({ current: [] as { key: string; run: () => void }[] }));
 const projectSessions = vi.hoisted(() => ({ current: [] as unknown[] }));
+const teamConversations = vi.hoisted(() => ({ current: [] as unknown[] }));
 const prefetchCommandMenuAction = vi.hoisted(() => vi.fn());
 const sessionSearchCalls = vi.hoisted(() => [] as { open: boolean; request: { query: string; activePaths?: readonly string[] } }[]);
 
@@ -90,12 +91,14 @@ beforeEach(() => {
 	store.set(recentSessionVisitsAtom, []);
 	store.set(sessionsMapAtom, new Map());
 	projectSessions.current = [];
+	teamConversations.current = [];
 	Object.defineProperty(window, "astravia", {
 		configurable: true,
 		value: {
 			skills: { list: async () => [] },
 			plugins: { listAll: async () => [] },
 			session: { listSessions: async () => projectSessions.current },
+			agentTeams: { listSidebarConversations: async () => teamConversations.current },
 			// 面板打开后会去读生效的开关键；默认绑定即 mod+t。
 			config: { get: async () => ({}), onShortcutsChanged: () => () => undefined },
 		},
@@ -294,6 +297,29 @@ it("lists running and waiting sessions on top before anything is typed", () => {
 		["Both", "waiting", "Proj"],
 		["Run", "running", "Proj"],
 	]);
+});
+
+it("lists a running team session in the active group before anything is typed", async () => {
+	store.set(runningSessionPathsAtom, new Set(["/w/team-coord.jsonl"]));
+	teamConversations.current = [
+		{
+			kind: "agent-team",
+			teamId: "team-1",
+			teamSessionId: "team-session-1",
+			coordinationSessionPath: "/w/team-coord.jsonl",
+			cwd: "/w",
+			memberAvatarUrls: [],
+			sessionTitle: "Team Session",
+			createdAt: 1,
+			updatedAt: 1,
+			placement: { kind: "default" },
+		},
+	];
+	const { result } = render();
+
+	await waitFor(() => expect(result.current.groups.some((group) => group.key === "activeSessions")).toBe(true));
+	const active = result.current.groups.find((group) => group.key === "activeSessions");
+	expect(active?.items.map((item) => [item.title, item.status])).toContainEqual(["Team Session", "running"]);
 });
 
 it("does not start a session search for an empty query when nothing is in progress", () => {

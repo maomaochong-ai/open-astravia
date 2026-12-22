@@ -31,7 +31,7 @@ export const fileTabDefinition: ActivityTabDefinition = {
 		const { t } = useTranslation("chat");
 		return {
 			label: t("activityPanel.tabs.file"),
-			icon: "icon-[mdi--file-document-outline]",
+			icon: "icon-[fluent-emoji-flat--file-folder]",
 		};
 	},
 	component: FileActivityTab,

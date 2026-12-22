@@ -48,7 +48,7 @@ function Toggle({
 	);
 }
 
-/** 悬浮在预览区右上角的设置卡片。 */
+/** 舞台右列里的设置区：无外框，直接铺在列内。 */
 export function MockupOptionsPanel({
 	options,
 	maxRadius,
@@ -61,20 +61,17 @@ export function MockupOptionsPanel({
 	const { t } = useTranslation();
 	return (
 		<div
-			className="pointer-events-auto flex max-h-full w-64 flex-col gap-4 overflow-y-auto rounded-xl border border-border bg-popover/95 p-3 shadow-lg backdrop-blur-md"
-			// 卡片浮在预览区之上：指针事件漏下去会变成平移画布。
-			onPointerDown={(event) => event.stopPropagation()}
-			onWheel={(event) => event.stopPropagation()}
+			className="pointer-events-auto flex w-full flex-col gap-4"
 		>
 			{selected ? (
-				<div className="flex flex-col gap-2 rounded-lg border border-border bg-background/60 p-2.5">
+				<div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-2.5">
 					<span className="truncate text-xs font-medium text-foreground" title={selected.title}>
 						{selected.title}
 					</span>
 					<button
 						type="button"
 						onClick={onRemoveSelected}
-						className="rounded-lg border border-border px-2 py-1 text-xs text-red-500 hover:bg-accent"
+						className="rounded-lg px-2 py-1 text-xs text-destructive transition-colors hover:bg-destructive/10"
 					>
 						{t("mockup.selected.remove")}
 					</button>
@@ -115,7 +112,7 @@ export function MockupOptionsPanel({
 				onPick={(background) => onChange({ background })}
 			/>
 
-			<div className="flex flex-col gap-2.5 rounded-lg border border-border p-2.5">
+			<div className="flex flex-col gap-2.5 rounded-lg bg-muted/40 p-2.5">
 				<Toggle
 					label={t("mockup.option.transparent")}
 					checked={options.transparent}

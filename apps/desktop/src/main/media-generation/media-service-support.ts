@@ -1,4 +1,23 @@
+import type { MediaFailure } from "@astravia-org/capability-sdk";
 import type { CredentialRef } from "../credentials/credential-vault.js";
+
+/** 上游经常用 403 + 欠费/余额文案表示计费问题，需要与真正的密钥失效区分开。 */
+const MEDIA_BILLING_KEYWORDS = /overdue|insufficient|balance|billing|arrear|quota|credit/i;
+
+/**
+ * 按计费语义细分 HTTP 401/402/403：
+ * - 任意 402、或消息带计费关键词的 403 → quota-exhausted（retryable: false）；
+ * - 其余 401/403 → unauthenticated（retryable: false）；
+ * - 其它状态返回 undefined，由调用方按自己的规则归类。
+ */
+export function classifyMediaHttpFailure(status: number, message: string): MediaFailure | undefined {
+	if (status === 402) return { code: "quota-exhausted", message, retryable: false };
+	if (status === 403 && MEDIA_BILLING_KEYWORDS.test(message)) {
+		return { code: "quota-exhausted", message, retryable: false };
+	}
+	if (status === 401 || status === 403) return { code: "unauthenticated", message, retryable: false };
+	return undefined;
+}
 
 export type BaseUrlValidation =
 	| { readonly ok: true; readonly url: string }

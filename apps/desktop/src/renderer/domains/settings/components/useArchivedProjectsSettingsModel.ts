@@ -5,7 +5,6 @@ import { confirmDialogAtom } from "@shared/store/atoms";
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
 
 export interface ArchivedProjectItem {
@@ -73,11 +72,18 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 	const { unarchiveProject, deleteArchivedProject, refreshProjects } = useProjectActions();
 	const setConfirm = useSetAtom(confirmDialogAtom);
 
-	useEffect(() => {
+	// 归档列表要跟着侧栏的归档 / 恢复 / 删除实时刷新：挂载时读一次，并订阅项目变更广播。
+	// 否则先打开设置页、再去侧栏归档项目，这个列表会停在旧快照上。
+	const reloadArchived = useCallback(() => {
 		void window.astravia.config.get().then((config) => {
 			setArchivedList(config.archivedProjects ?? []);
 		});
 	}, []);
+
+	useEffect(() => {
+		reloadArchived();
+		return window.astravia.config.onProjectsChanged(reloadArchived);
+	}, [reloadArchived]);
 
 	const dropFromList = useCallback((paths: ReadonlySet<string>) => {
 		if (paths.size === 0) return;
@@ -197,13 +203,13 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 			deleteProject: t("deleteProject"),
 			deleteSelected: t("archivedDeleteSelected"),
 			empty: t("noArchivedProjects"),
-			sectionTitle: t(SETTINGS_SECTION["archived-list"].titleKey),
+			sectionTitle: t("archivedProjects"),
 			selectMode: t("archivedSelectMode"),
 			selectDone: t("archivedSelectDone"),
 			selectAll: t("archivedSelectAll"),
 			deselectAll: t("archivedDeselectAll"),
 			selectProject: (name: string) => t("archivedSelectProject", { name }),
-			title: t("archivedProjects"),
+			title: t("tabArchive"),
 			unarchive: t("unarchive"),
 			unarchiveSelected: t("archivedUnarchiveSelected"),
 		}),

@@ -112,4 +112,14 @@ describe("已归档列表", () => {
 
 		expect(el.querySelector('[role="alert"]')?.textContent).toBe("有 1 个未能处理");
 	});
+
+	it("空态时仍保留标题与卡片容器，空态文案放进卡片内", () => {
+		const { el } = renderView({ projects: [] });
+
+		expect(el.querySelector("h2")?.textContent).toBe("已归档");
+
+		const card = el.querySelector('[data-setting-section-id="archived-list"]');
+		expect(card).not.toBeNull();
+		expect(card?.textContent).toContain("没有已归档的项目");
+	});
 });

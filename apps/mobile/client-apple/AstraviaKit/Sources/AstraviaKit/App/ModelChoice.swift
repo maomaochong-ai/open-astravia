@@ -46,4 +46,45 @@ public struct ModelChoice: Equatable, Codable, Sendable {
 		}
 		return order.map { ($0, byProvider[$0] ?? []) }
 	}
+
+	/// Favorited models that are currently offered by the desktop, in desktop order.
+	public static func favorites(in options: [RemoteModelOption], keys: Set<String>) -> [RemoteModelOption] {
+		options.filter { keys.contains($0.key) }
+	}
+
+	/// Case-insensitive substring match across model name, key, and provider.
+	public static func matches(_ option: RemoteModelOption, query: String) -> Bool {
+		let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return true }
+		return option.name.localizedStandardContains(trimmed)
+			|| option.key.localizedStandardContains(trimmed)
+			|| option.provider.localizedStandardContains(trimmed)
+	}
+
+	/// Picks the most useful initial tab when opening the model picker:
+	/// Favorites if there are any and the selected model is either a favorite or unset;
+	/// otherwise the selected model's provider, falling back to the first provider.
+	public static func initialTab(
+		selectedKey: String?,
+		options: [RemoteModelOption],
+		favorites: Set<String>
+	) -> ModelPickerTab {
+		let hasFavorites = options.contains { favorites.contains($0.key) }
+		if hasFavorites, selectedKey == nil || selectedKey.map({ favorites.contains($0) }) == true {
+			return .favorites
+		}
+		if let selectedKey, let provider = options.first(where: { $0.key == selectedKey })?.provider {
+			return .provider(provider)
+		}
+		if let first = options.first?.provider {
+			return .provider(first)
+		}
+		return .favorites
+	}
+}
+
+/// Active category in the model picker: either the user's starred models or one provider group.
+public enum ModelPickerTab: Hashable, Sendable {
+	case favorites
+	case provider(String)
 }

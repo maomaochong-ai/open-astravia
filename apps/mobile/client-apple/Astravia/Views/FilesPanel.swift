@@ -36,6 +36,7 @@ struct FilesPanel: View {
 		}
 		.presentationDetents([.medium, .large])
 		.presentationDragIndicator(.visible)
+		.presentationSizing(.page)
 	}
 }
 

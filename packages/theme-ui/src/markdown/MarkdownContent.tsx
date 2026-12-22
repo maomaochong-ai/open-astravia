@@ -49,9 +49,9 @@ import type { MarkdownDefinition } from "./definition";
 import { splitStableMarkdownBlocks } from "./stable-blocks";
 import { exceedsMarkdownParseBudget } from "./render-budget";
 
-/** 文件 / 链接 badge 的公共样式：半透明主题色底 + 主题色描边与文字。 */
+/** 文件 / 链接 badge 的公共样式：半透明主题色底与主题文字，不加边框。 */
 const LINK_BADGE_CLASS =
-	"inline-flex max-w-full items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-1.5 py-px align-middle text-[13px] font-medium text-primary no-underline transition-colors hover:bg-primary/20";
+	"inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-px align-middle text-[13px] font-medium text-primary no-underline transition-colors hover:bg-primary/20";
 
 /**
  * 用户气泡里的网址改按正文排版。胶囊是 `inline-flex` + 单行 `truncate`：GFM 会把「网址 + 紧挨着的
@@ -373,7 +373,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 				return typeof source === "string" ? <SvgPreview source={source} label={rich.svg} failed={rich.failed} live /> : null;
 			},
 			em: ({ children }) => <em className="italic">{children}</em>,
-			// 行内 token：与输入框里的胶囊同款（半透明主题色底 + 描边，align-middle 对齐正文）。
+			// 行内 token：与输入框里的胶囊同款（半透明主题色底，align-middle 对齐正文）。
 			[INLINE_TOKEN_TAG]: ({ node }: { node?: HastElement }) => {
 				const properties = node?.properties ?? {};
 				const kind = String(properties["data-token-kind"] ?? "");

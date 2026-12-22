@@ -55,7 +55,7 @@ const LEVEL_STYLE: Record<
 		readonly iconClass: string;
 	}
 > = {
-	info: { accent: "bg-primary/60", iconBg: "bg-primary/15", iconColor: "text-primary", iconClass: "icon-[solar--megaphone-linear]" },
+	info: { accent: "bg-primary/60", iconBg: "bg-primary/15", iconColor: "text-primary", iconClass: "icon-[mdi--bullhorn-outline]" },
 	success: { accent: "bg-ok/60", iconBg: "bg-ok/15", iconColor: "text-ok", iconClass: "icon-[solar--check-circle-linear]" },
 	warning: { accent: "bg-warn/70", iconBg: "bg-warn/15", iconColor: "text-warn", iconClass: "icon-[solar--danger-triangle-linear]" },
 	critical: {

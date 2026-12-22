@@ -97,10 +97,10 @@ export function InputBarGoalStatus({
 				<Dialog.Trigger asChild>
 					<button
 						type="button"
-						aria-label={t("goalMode.summary.groupLabel")}
+						aria-label={t("goalMode.summary.triggerLabel", { status: statusLabel })}
 						title={state.objective}
 						className={cn(
-							"group flex min-w-0 max-w-full items-center gap-2 rounded-full px-2 py-1 text-[11px] transition-colors",
+							"group flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] transition-colors",
 							open ? "bg-accent/60" : "hover:bg-accent/50",
 						)}
 					>
@@ -111,11 +111,8 @@ export function InputBarGoalStatus({
 								statusClassName(state.status),
 							)}
 						/>
-						<span className={cn("shrink-0 font-medium", statusClassName(state.status))}>
-							{statusLabel}
-						</span>
-						<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground">
-							{state.objective}
+						<span className="shrink-0 font-medium text-foreground">
+							{t("goalMode.summary.label")}
 						</span>
 					</button>
 				</Dialog.Trigger>

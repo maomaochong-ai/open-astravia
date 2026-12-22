@@ -5,7 +5,10 @@ import UIKit
 /// trait collection, so the app follows the system light/dark setting with no
 /// in-app switch: dark emphasises white, light emphasises black.
 enum Theme {
-	static let page = dynamic(light: 0xF4F5F7, dark: 0x0A0B0D)
+	/// Main canvas background (chat, welcome, sheets), lifted slightly above the sidebar.
+	static let page = dynamic(light: 0xFFFFFF, dark: 0x0F1115)
+	/// Sidebar / drawer background, darker in dark mode and slightly cool-tinted in light mode.
+	static let sidebar = dynamic(light: 0xF2F3F6, dark: 0x08090C)
 	static let card = dynamic(light: 0xFFFFFF, dark: 0x15171A)
 	static let card2 = dynamic(light: 0xF0F1F3, dark: 0x1C1F23)
 	static let line = dynamic(light: 0xE3E5E8, dark: 0x24272C)

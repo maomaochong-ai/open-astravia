@@ -124,10 +124,22 @@ describe("画廊与宿主页头", () => {
 		act(() => root.unmount());
 	});
 
-	it("首页的搜索框长在 Hero 里，并驱动画廊过滤", async () => {
+	it("首页的搜索图标在分区行最右侧，点开后可驱动画廊过滤", async () => {
 		await mountGallery();
 		expect(host.querySelectorAll("[data-card]")).toHaveLength(3);
 
+		// 默认收起为图标按钮，不占输入框位置。
+		expect(host.querySelector('input[aria-label="gallery.search"]')).toBeNull();
+		const icon = host.querySelector<HTMLButtonElement>('button[aria-label="gallery.search"]');
+		expect(icon).not.toBeNull();
+		const header = icon?.closest("header");
+		// 「我的设计」分区标题标签已移除，只保留右侧计数、动作与搜索。
+		expect(header?.querySelector("h2")).toBeNull();
+		expect(header?.lastElementChild?.contains(icon as Node)).toBe(true);
+
+		await act(async () => {
+			icon?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		});
 		const input = host.querySelector<HTMLInputElement>('input[aria-label="gallery.search"]');
 		expect(input).not.toBeNull();
 		await act(async () => {

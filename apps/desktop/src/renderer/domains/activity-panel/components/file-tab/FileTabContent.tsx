@@ -12,7 +12,7 @@ interface FileTabContentProps {
 }
 
 export function FileTabContent({ cwd }: FileTabContentProps): JSX.Element {
-	const model = useFileTabContentModel();
+	const model = useFileTabContentModel(cwd);
 	const workspace = useActivityWorkspace();
 	const openFilePreviewTab = useSetAtom(openFilePreviewTabAtom);
 	const onOpenInNewTab = useCallback(

@@ -173,26 +173,50 @@ describe("useModelsSettingsModel clear provider models", () => {
 
 /**
  * 「默认模型」与「上次选择的模型」是两个事实源：设置页读前者，新会话读后者。
- * 清空默认却只清前者，用户会看到「未设置」，而新会话继续按记忆里的模型发消息。
+ * 切回跟随模式只清默认模型，不改写最近使用的模型。
  */
-describe("useModelsSettingsModel 清空默认模型", () => {
-	const DEFAULTS = { providers: { local: { baseUrl: "http://localhost:11434/v1", models: [{ id: "qwen3" }] } } };
+describe("useModelsSettingsModel 切回跟随模式", () => {
+	const DEFAULTS = {
+		providers: {
+			local: { baseUrl: "http://localhost:11434/v1", models: [{ id: "qwen3" }] },
+		},
+	};
+	const TWO_MODELS = {
+		providers: {
+			local: { baseUrl: "http://localhost:11434/v1", models: [{ id: "qwen3" }, { id: "second" }] },
+		},
+	};
 
 	afterEach(() => {
 		getDefaultStore().set(localModelsConfigAtom, DEFAULTS);
 		localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY);
 	});
 
-	it("清空默认模型时一并删掉新会话读取的记忆键", async () => {
-		const { set } = mockModelsApi();
-		getDefaultStore().set(localModelsConfigAtom, { ...DEFAULTS, defaultModel: "local/qwen3" });
-		localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, "local/qwen3");
+	it("returns to follow-session without overwriting the recently used model", async () => {
+		const store = getDefaultStore();
+		store.set(localModelsConfigAtom, TWO_MODELS);
+		localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, "local/second");
+		(window as unknown as { astravia: unknown }).astravia = {
+			models: {
+				set: vi.fn(async (next: typeof DEFAULTS) => {
+					store.set(localModelsConfigAtom, next);
+				}),
+				fetchProviderModels: vi.fn(async () => ({ models: FETCHED })),
+				probe: vi.fn(async () => ({ ok: true })),
+			},
+		};
 
 		const { result } = renderHook(() => useModelsSettingsModel());
-		await act(() => result.current.onChangeDefaultModel(null));
-
-		expect(set).toHaveBeenCalledWith(expect.objectContaining({ defaultModel: undefined }));
-		expect(localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)).toBeNull();
+		await act(async () => {
+			await result.current.onChangeDefaultModel("local/qwen3");
+		});
+		expect(localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)).toBe("local/second");
+		await waitFor(() => expect(result.current.config?.defaultModel).toBe("local/qwen3"));
+		await act(async () => {
+			await result.current.onChangeDefaultModel(null);
+		});
+		expect(result.current.config?.defaultModel).toBeUndefined();
+		expect(localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)).toBe("local/second");
 	});
 });
 

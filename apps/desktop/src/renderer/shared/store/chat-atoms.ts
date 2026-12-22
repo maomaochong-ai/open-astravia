@@ -116,6 +116,8 @@ export interface ActiveSession {
 export interface PendingSessionCreation {
 	cwd: string;
 	interactionId: string;
+	/** Optional live status label shown while preparing resources (e.g. worktree setup) before session.create. */
+	statusLabel?: string;
 }
 
 /**
@@ -493,6 +495,13 @@ export interface OpenSessionOptions {
 	navigate?: boolean;
 	/** Correlates Renderer interaction timing with the Main-process creation trace. */
 	interactionId?: string;
+	/** Model already being applied before the initial Goal starts. */
+	initialGoalModelKey?: string;
+	/**
+	 * 启动恢复 / 切空间恢复旧会话时，会话文件已不在是正常的失效状态：静默退回，
+	 * 不弹「对话没能打开」。其它失败仍照常提示。
+	 */
+	quietMissingSession?: boolean;
 	/**
 	 * Runs once the event subscription is live, before nonessential Session hydration
 	 * finishes. Dispatched, never awaited: the first prompt's IPC only settles when the
@@ -510,6 +519,11 @@ export interface OpenSessionOptions {
 	onCreateError?: (error: unknown) => void;
 	/** New session runs in this worktree instead of the project directory. */
 	worktreePath?: string;
+	/**
+	 * 在导航到会话页并完成首帧绘制后执行的 worktree 创建与初始化（UI 优先）。
+	 * 返回 worktree 路径、undefined（在项目目录运行）或 null（放弃/失败，退回新会话页并恢复草稿）。
+	 */
+	prepareWorktree?: (onProgress: (label: string | null) => void) => Promise<string | null | undefined>;
 	/**
 	 * 新建会话时绑定的 Agent Profile 身份。刻意只传身份、不传任何能力字段：
 	 * 人格与技能 / MCP / 插件白名单一律由主进程按身份查表折算，渲染层无从自述能力。

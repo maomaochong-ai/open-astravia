@@ -44,6 +44,13 @@ function render(level: { iconOnly: boolean; hideRoute: boolean }): HTMLElement {
 }
 
 const has = (host: HTMLElement, label: string): boolean => host.querySelector(`[aria-label="${label}"]`) !== null;
+const openDeviceMenu = (host: HTMLElement): void => {
+	act(() => {
+		host
+			.querySelector("[aria-label='interaction.switchDevice']")
+			?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+	});
+};
 
 describe("InteractionToolbar", () => {
 	it("宽面板：路由操作、路径、页面列表和设备类型都在", () => {
@@ -60,21 +67,28 @@ describe("InteractionToolbar", () => {
 			expect(host.textContent).not.toContain(label);
 			expect(has(host, label)).toBe(true);
 		}
-		// 路由这一组是同一个带边框的胶囊，里面的按钮各自没有边框（不要一颗一颗分开）。
+		// 路由这一组用 Astravia ButtonGroup 胶囊，里面的按钮各自没有边框（不要一颗一颗分开）。
 		const back = host.querySelector<HTMLElement>('button[aria-label="interaction.back"]');
 		const group = back?.parentElement;
+		expect(group?.getAttribute("data-slot")).toBe("button-group");
+		expect(group?.getAttribute("data-variant")).toBe("glass");
 		expect(group?.className).toMatch(/rounded-full/);
-		expect(group?.className).toMatch(/\bborder\b/);
 		for (const label of ["interaction.back", "interaction.forward", "interaction.reload", "interaction.home"]) {
 			const button = host.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
 			expect(button?.parentElement).toBe(group);
 			expect(button?.className).not.toMatch(/\bborder\b/);
 		}
-		// 设备和浏览器打开仍是各自带边框的胶囊，与画布右上角的按钮一致。
+		// 设备和浏览器打开收在 Astravia ButtonGroup 胶囊里，不再各自带边框。
+		const deviceButton = host.querySelector<HTMLElement>('button[aria-label="interaction.switchDevice"]');
+		const rightGroup = deviceButton?.parentElement;
+		expect(rightGroup?.getAttribute("data-slot")).toBe("button-group");
+		expect(rightGroup?.getAttribute("data-variant")).toBe("glass");
+		expect(rightGroup).not.toBe(back?.parentElement);
 		for (const label of ["interaction.switchDevice", "interaction.openExternal.short"]) {
 			const button = host.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+			expect(button?.parentElement).toBe(rightGroup);
 			expect(button?.className).toMatch(/rounded-full/);
-			expect(button?.className).toMatch(/\bborder\b/);
+			expect(button?.className).not.toMatch(/\bborder\b/);
 		}
 	});
 
@@ -130,10 +144,10 @@ describe("InteractionToolbar", () => {
 				/>,
 			),
 		);
-		expect(host.querySelector("[role=menu]")).toBeNull();
-		act(() => (host.querySelector("[aria-label='interaction.switchDevice']") as HTMLElement).click());
-		const items = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
-		const tabs = [...host.querySelectorAll<HTMLElement>("[role=tab]")].map((tab) => tab.getAttribute("aria-label"));
+		expect(document.body.querySelector("[role=menu]")).toBeNull();
+		openDeviceMenu(host);
+		const items = (): HTMLElement[] => [...document.body.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+		const tabs = [...document.body.querySelectorAll<HTMLElement>("[role=tab]")].map((tab) => tab.getAttribute("aria-label"));
 		expect(tabs).toEqual([
 			"canvas.size.category.phone",
 			"canvas.size.category.desktop",
@@ -147,17 +161,17 @@ describe("InteractionToolbar", () => {
 		);
 		// 没有单独的设备类型一栏（类型由预设所属分类决定）；当前选的是「跟随设计稿」。
 		expect(items().some((item) => item.textContent?.startsWith("interaction.mode."))).toBe(false);
-		expect(host.textContent).not.toContain("interaction.deviceType");
+		expect(document.body.textContent).not.toContain("interaction.deviceType");
 		expect(items().filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent)).toEqual([
 			"interaction.device.follow",
 		]);
 		// 切到 Desktop 分类，能选 MacBook。
-		act(() => (host.querySelector("[aria-label='canvas.size.category.desktop']") as HTMLElement).click());
+		act(() => (document.body.querySelector("[aria-label='canvas.size.category.desktop']") as HTMLElement).click());
 		const mac = items().find((item) => item.textContent?.startsWith('MacBook Pro 14"'));
 		expect(mac?.textContent).toContain("1512 × 982");
 		act(() => mac?.click());
 		expect(picked).toEqual([{ id: "macbook-pro-14", orientation: "portrait" }]);
-		expect(host.querySelector("[role=menu]")).toBeNull();
+		expect(document.body.querySelector("[role=menu]")).toBeNull();
 	});
 
 	it("iPad 分类有横竖屏切换，选横屏带着方向；手机分类没有", () => {
@@ -186,12 +200,13 @@ describe("InteractionToolbar", () => {
 				/>,
 			),
 		);
-		act(() => (host.querySelector("[aria-label='interaction.switchDevice']") as HTMLElement).click());
-		expect(host.querySelector("[aria-pressed]")).toBeNull();
-		act(() => (host.querySelector("[aria-label='canvas.size.category.ipad']") as HTMLElement).click());
-		const landscape = [...host.querySelectorAll<HTMLElement>("[aria-pressed]")].find((button) => button.textContent === "canvas.size.landscape");
+		openDeviceMenu(host);
+		const menu = (): HTMLElement => document.body.querySelector('[data-slot="dropdown-menu-content"]') as HTMLElement;
+		expect(menu().querySelector("[aria-pressed]")).toBeNull();
+		act(() => (menu().querySelector("[aria-label='canvas.size.category.ipad']") as HTMLElement).click());
+		const landscape = [...menu().querySelectorAll<HTMLElement>("[aria-pressed]")].find((button) => button.textContent === "canvas.size.landscape");
 		act(() => landscape?.click());
-		const first = host.querySelectorAll<HTMLElement>("[role=menuitemradio]")[4];
+		const first = document.body.querySelectorAll<HTMLElement>("[role=menuitemradio]")[4];
 		act(() => first?.click());
 		expect(picked).toHaveLength(1);
 		expect((picked[0] as { orientation: string }).orientation).toBe("landscape");

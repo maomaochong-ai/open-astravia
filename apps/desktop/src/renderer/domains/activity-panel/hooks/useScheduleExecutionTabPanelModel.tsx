@@ -62,11 +62,11 @@ function statusLabel(status: TaskExecutionRecord["status"], t: TFunction<"chat">
 function statusClass(status: TaskExecutionRecord["status"]): string {
 	switch (status) {
 		case "running":
-			return "bg-sky-500/10 text-sky-500";
+			return "bg-primary/10 text-primary";
 		case "success":
 			return "bg-emerald-500/10 text-emerald-500";
 		case "failed":
-			return "bg-red-500/10 text-red-500";
+			return "bg-destructive/10 text-destructive";
 		case "aborted":
 			return "bg-amber-500/10 text-amber-500";
 		case "skipped":

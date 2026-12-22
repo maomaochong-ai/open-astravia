@@ -16,6 +16,7 @@ struct RemoteDesktopScreen: View {
 	@State private var gaveUpWaiting = false
 
 	private var sessions: RemoteDesktopSessions { .shared }
+	private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -25,7 +26,7 @@ struct RemoteDesktopScreen: View {
 				Color.black.ignoresSafeArea()
 				// The whole screen is the trackpad; the picture keeps clear of the controls.
 				screen(insets: wide
-					? UIEdgeInsets(top: safe.top, left: safe.leading + 64, bottom: safe.bottom, right: safe.trailing + 64)
+					? UIEdgeInsets(top: safe.top, left: safe.leading + 64, bottom: safe.bottom, right: safe.trailing + (isPad ? 16 : 64))
 					: UIEdgeInsets(top: safe.top + 60, left: safe.leading, bottom: safe.bottom + 60, right: safe.trailing))
 					.ignoresSafeArea()
 				if wide {
@@ -51,11 +52,13 @@ struct RemoteDesktopScreen: View {
 							viewOnlyBanner
 							Spacer()
 						}
-						VStack {
-							Spacer()
-							rotate
+						if !isPad {
+							VStack {
+								Spacer()
+								rotate
+							}
+							.padding(8)
 						}
-						.padding(8)
 					}
 				} else {
 					VStack(spacing: 0) {
@@ -76,7 +79,7 @@ struct RemoteDesktopScreen: View {
 								.multilineTextAlignment(.center)
 								.frame(maxWidth: .infinity)
 								.allowsHitTesting(false)
-							rotate
+							if !isPad { rotate }
 						}
 						.padding(.horizontal, 12)
 						.padding(.vertical, 8)

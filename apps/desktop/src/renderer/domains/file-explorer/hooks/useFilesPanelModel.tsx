@@ -21,6 +21,7 @@ import {
 	fileContextMenuAtom,
 	clearFileExplorerRevealRequestAtom,
 	fileExplorerRevealRequestAtom,
+	fileExplorerPreferencesAtom,
 	filePreviewAtom,
 	fileTreeCacheAtom,
 	getProjectDisplayName,
@@ -153,6 +154,7 @@ export function useFilesPanelModel(
 	const imCwd = useAtomValue(defaultImConversationCwdAtom);
 	const setConfirm = useSetAtom(confirmDialogAtom);
 	const pluginToolbarActions = useAtomValue(pluginFileExplorerToolbarActionsAtom);
+	const fileIconThemeId = useAtomValue(fileExplorerPreferencesAtom).iconTheme;
 	const resolvePluginText = usePluginTextResolver();
 	const [creatingEntry, setCreatingEntry] = useState<FileExplorerCreatingEntry | null>(null);
 	const setRenamingPath = useSetAtom(renamingPathAtom);
@@ -449,11 +451,14 @@ export function useFilesPanelModel(
 		if (openFileOverride) return;
 		if (narrow || previewCtx != null || !rootDir) return;
 		if (!previewAvailable) return;
+		// 用户已经在树里选了文件（刚点过）：不自动抢选第一个文件。自动预览只属于真正
+		// 的空态；否则「宽度驱动默认预览」会在点击落定前以 index:0 覆盖刚点的目标。
+		if (selection.focusedPath) return;
 		const files = (cache.get(rootDir) ?? []).filter((e) => !e.isDirectory);
 		if (files.length === 0) return;
 		const items: FilePreviewItem[] = files.map((e) => ({ name: e.name, path: e.path, size: e.size }));
 		setPreview({ items, index: 0 });
-	}, [openFileOverride, narrow, previewCtx, rootDir, previewAvailable, cache, setPreview]);
+	}, [openFileOverride, narrow, previewCtx, rootDir, previewAvailable, cache, setPreview, selection.focusedPath]);
 
 	const appliedFocusKeyRef = useRef<string | null>(null);
 	const startedRevealKeyRef = useRef<string | null>(null);
@@ -587,10 +592,13 @@ export function useFilesPanelModel(
 		window.astravia.fs.startDrag(paths);
 	}, []);
 
-	const onPrefetchNativeDragIcons = useCallback((entries: readonly FileExplorerDragEntry[]) => {
-		if (entries.length === 0) return;
-		void cacheAppFileDragIcons(entries);
-	}, []);
+	const onPrefetchNativeDragIcons = useCallback(
+		(entries: readonly FileExplorerDragEntry[]) => {
+			if (entries.length === 0) return;
+			void cacheAppFileDragIcons(entries, fileIconThemeId);
+		},
+		[fileIconThemeId],
+	);
 
 	// Multi-select / keyboard selection: warm app type icons before the user starts dragging.
 	useEffect(() => {
@@ -600,8 +608,8 @@ export function useFilesPanelModel(
 			isDirectory: entry.isDirectory,
 		}));
 		if (entries.length === 0) return;
-		void cacheAppFileDragIcons(entries);
-	}, [selection.selectedEntries]);
+		void cacheAppFileDragIcons(entries, fileIconThemeId);
+	}, [selection.selectedEntries, fileIconThemeId]);
 
 	const cancelTransfer = useCallback(() => {
 		if (!transferPlan || transferBusyRef.current) return;

@@ -110,161 +110,166 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 				}}
 			/>
 
-			<div className="relative shrink-0 px-8 pb-4">
-				<motion.div
-					className="mx-auto flex w-full max-w-4xl items-end justify-between gap-4"
-					initial={{ opacity: 0, y: -8 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.5, ease: easeOut }}
-				>
-					<div className="min-w-0">
-						<h1 className="bg-gradient-to-br from-foreground via-foreground to-foreground/70 bg-clip-text text-[26px] font-bold leading-tight tracking-tight text-transparent">
-							{t("page.title")}
-						</h1>
-					</div>
-					<div className="flex min-h-8 shrink-0 items-center gap-2">
-						<Button variant="ghost" size="sm" onClick={() => setSourcesDialogOpen(true)}>
-							<span className="icon-[mdi--github] h-3.5 w-3.5" />
-							{t("sources.trigger")}
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							disabled={model.refreshing}
-							onClick={model.refresh}
-							aria-label={t("actions.refresh")}
-							title={t("actions.refresh")}
-						>
-							<span
-								className={`icon-[solar--refresh-linear] h-3.5 w-3.5 ${model.refreshing ? "animate-spin" : ""}`}
-							/>
-						</Button>
-						<div data-tour="capabilities-scope">
-							<SegmentedControl
-								items={[
-									{ key: "discover" as AbilityScope, label: t("scope.discover") },
-									{ key: "mine" as AbilityScope, label: t("scope.mine") },
-								]}
-								value={model.scope}
-								onChange={model.setScope}
-							/>
+			<div className="flex-1 overflow-y-auto pb-8 [scrollbar-gutter:stable]">
+				<div className="sticky top-0 z-20 isolate px-8 pb-4">
+					<div
+						aria-hidden
+						className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-background via-background/95 to-transparent"
+					/>
+					<motion.div
+						className="mx-auto flex w-full max-w-4xl items-end justify-between gap-4"
+						initial={{ opacity: 0, y: -8 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={{ duration: 0.5, ease: easeOut }}
+					>
+						<div className="min-w-0">
+							<h1 className="bg-gradient-to-br from-foreground via-foreground to-foreground/70 bg-clip-text text-[26px] font-bold leading-tight tracking-tight text-transparent">
+								{t("page.title")}
+							</h1>
 						</div>
-					</div>
-				</motion.div>
-			</div>
-
-			<div className="flex-1 overflow-y-auto px-8 pt-5 pb-8 [scrollbar-gutter:stable]">
-				<div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-					{isPublic && <AbilitiesBanner icons={model.bannerIcons} />}
-
-					<div data-tour="capabilities-search-add" className="flex flex-wrap items-center justify-between gap-3">
-						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							<div className="relative w-56 shrink-0">
-								<span className="icon-[solar--magnifer-linear] absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/40" />
-								<Input
-									type="text"
-									placeholder={t("search.placeholder")}
-									value={model.searchQuery}
-									onChange={(event) => model.setSearchQuery(event.target.value)}
-									className={cn(INPUT_FILL_CLASS, "pl-8 pr-3")}
+						<div className="flex min-h-8 shrink-0 items-center gap-2">
+							<Button variant="ghost" size="sm" onClick={() => setSourcesDialogOpen(true)}>
+								<span className="icon-[mdi--github] h-3.5 w-3.5" />
+								{t("sources.trigger")}
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								disabled={model.refreshing}
+								onClick={model.refresh}
+								aria-label={t("actions.refresh")}
+								title={t("actions.refresh")}
+							>
+								<span
+									className={`icon-[solar--refresh-linear] h-3.5 w-3.5 ${model.refreshing ? "animate-spin" : ""}`}
+								/>
+							</Button>
+							<div data-tour="capabilities-scope">
+								<SegmentedControl
+									items={[
+										{ key: "discover" as AbilityScope, label: t("scope.discover") },
+										{ key: "mine" as AbilityScope, label: t("scope.mine") },
+									]}
+									value={model.scope}
+									onChange={model.setScope}
 								/>
 							</div>
 						</div>
-						<div className="flex items-center gap-2">
-							<AbilityFilterMenu
-								filter={model.filter}
-								counts={model.typeCounts}
-								showProvenance={isPublic}
-								onChange={model.setFilter}
-							/>
-							<AddAbilityMenu
-								importing={model.importing}
-								onImportSkill={() => {
-									model.setScope("mine");
-									skillFileInputRef.current?.click();
-								}}
-								onImportPlugin={() => {
-									model.setScope("mine");
-									pluginFileInputRef.current?.click();
-								}}
-								onAddMcp={() => {
-									model.setScope("mine");
-									model.startAddManualMcp();
-								}}
-							/>
-						</div>
-					</div>
+					</motion.div>
+				</div>
+				<div className="px-8 pt-5">
+					<div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+						{isPublic && <AbilitiesBanner icons={model.bannerIcons} />}
 
-					{model.errors.length > 0 && (
-						<div className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground/70">
-							<span className="icon-[solar--info-circle-linear] mt-0.5 h-3.5 w-3.5 shrink-0" />
-							<span>{t("error.partial", { error: model.errors.join(" / ") })}</span>
-						</div>
-					)}
-					<div data-tour="capabilities-list">
-						{model.loading ? (
-							<div className="flex min-h-52 flex-col items-center justify-center gap-2 text-muted-foreground/60">
-								<span className="icon-[solar--refresh-linear] h-8 w-8 animate-spin" />
-								<span className="text-[12px]">{t("loading")}</span>
-							</div>
-						) : model.items.length === 0 ? (
-							<div className="flex min-h-52 flex-col items-center justify-center gap-3 rounded-xl border border-border/50 bg-card/30 text-center">
-								<span className="icon-[solar--magic-stick-3-linear] h-10 w-10 text-muted-foreground/50" />
-								<div>
-									<p className="text-[13px] font-semibold text-foreground">
-										{model.searchQuery || filtered
-											? t("empty.noMatch")
-											: isPublic
-												? t("empty.discover")
-												: t("empty.mine")}
-									</p>
-									<p className="mt-1 text-[11px] text-muted-foreground/60">
-										{filtered
-											? t("empty.filteredHint")
-											: model.searchQuery
-												? t("empty.noMatchHint")
-												: t("empty.hint")}
-									</p>
+						<div data-tour="capabilities-search-add" className="flex flex-wrap items-center justify-between gap-3">
+							<div className="flex min-w-0 flex-wrap items-center gap-2">
+								<div className="relative w-56 shrink-0">
+									<span className="icon-[solar--magnifer-linear] absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/40" />
+									<Input
+										type="text"
+										placeholder={t("search.placeholder")}
+										value={model.searchQuery}
+										onChange={(event) => model.setSearchQuery(event.target.value)}
+										className={cn(INPUT_FILL_CLASS, "pl-8 pr-3")}
+									/>
 								</div>
-								{filtered && (
-									<Button variant="secondary" size="sm" onClick={() => model.setFilter(EMPTY_ABILITY_FILTER)}>
-										{t("filter.reset")}
-									</Button>
-								)}
 							</div>
-						) : (
-							<div className="flex flex-col gap-8">
-								{model.groups.map((group) => (
-									<section key={group.category} className="flex flex-col gap-2">
-										{showGroupHeadings && (
-											<div className="flex items-baseline gap-2 px-3">
-												<h2 className="text-[13px] font-semibold text-foreground/90">{groupLabel(group)}</h2>
-												<span className="text-[11px] tabular-nums text-muted-foreground/50">
-													{group.items.length}
-												</span>
-												{group.category === ABILITY_GROUP_UNIVERSAL_SKILLS && (
-													<span className="truncate font-mono text-[11px] text-muted-foreground/50">
-														{UNIVERSAL_SKILLS_DIRECTORY}
-													</span>
-												)}
-											</div>
-										)}
-										<div className="grid grid-cols-1 gap-x-3 gap-y-0.5 min-[800px]:grid-cols-2">
-											{group.items.map((item) => (
-												<AbilityCard key={item.id} item={item} actions={cardActions} />
-											))}
-										</div>
-									</section>
-								))}
-								{model.hasMore && (
-									<div className="flex justify-center pt-2">
-										<Button variant="secondary" size="sm" onClick={model.loadMore}>
-											{t("actions.loadMore", { remaining: model.totalItems - model.items.length })}
-										</Button>
-									</div>
-								)}
+							<div className="flex items-center gap-2">
+								<AbilityFilterMenu
+									filter={model.filter}
+									counts={model.typeCounts}
+									showProvenance={isPublic}
+									onChange={model.setFilter}
+								/>
+								<AddAbilityMenu
+									importing={model.importing}
+									onImportSkill={() => {
+										model.setScope("mine");
+										skillFileInputRef.current?.click();
+									}}
+									onImportPlugin={() => {
+										model.setScope("mine");
+										pluginFileInputRef.current?.click();
+									}}
+									onAddMcp={() => {
+										model.setScope("mine");
+										model.startAddManualMcp();
+									}}
+								/>
+							</div>
+						</div>
+
+						{model.errors.length > 0 && (
+							<div className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground/70">
+								<span className="icon-[solar--info-circle-linear] mt-0.5 h-3.5 w-3.5 shrink-0" />
+								<span>{t("error.partial", { error: model.errors.join(" / ") })}</span>
 							</div>
 						)}
+						<div data-tour="capabilities-list">
+							{model.loading ? (
+								<div className="flex min-h-52 flex-col items-center justify-center gap-2 text-muted-foreground/60">
+									<span className="icon-[solar--refresh-linear] h-8 w-8 animate-spin" />
+									<span className="text-[12px]">{t("loading")}</span>
+								</div>
+							) : model.items.length === 0 ? (
+								<div className="flex min-h-52 flex-col items-center justify-center gap-3 rounded-xl border border-border/50 bg-card/30 text-center">
+									<span className="icon-[solar--magic-stick-3-linear] h-10 w-10 text-muted-foreground/50" />
+									<div>
+										<p className="text-[13px] font-semibold text-foreground">
+											{model.searchQuery || filtered
+												? t("empty.noMatch")
+												: isPublic
+													? t("empty.discover")
+													: t("empty.mine")}
+										</p>
+										<p className="mt-1 text-[11px] text-muted-foreground/60">
+											{filtered
+												? t("empty.filteredHint")
+												: model.searchQuery
+													? t("empty.noMatchHint")
+													: t("empty.hint")}
+										</p>
+									</div>
+									{filtered && (
+										<Button variant="secondary" size="sm" onClick={() => model.setFilter(EMPTY_ABILITY_FILTER)}>
+											{t("filter.reset")}
+										</Button>
+									)}
+								</div>
+							) : (
+								<div className="flex flex-col gap-8">
+									{model.groups.map((group) => (
+										<section key={group.category} className="flex flex-col gap-2">
+											{showGroupHeadings && (
+												<div className="flex items-baseline gap-2 px-3">
+													<h2 className="text-[13px] font-semibold text-foreground/90">{groupLabel(group)}</h2>
+													<span className="text-[11px] tabular-nums text-muted-foreground/50">
+														{group.items.length}
+													</span>
+													{group.category === ABILITY_GROUP_UNIVERSAL_SKILLS && (
+														<span className="truncate font-mono text-[11px] text-muted-foreground/50">
+															{UNIVERSAL_SKILLS_DIRECTORY}
+														</span>
+													)}
+												</div>
+											)}
+											<div className="grid grid-cols-1 gap-x-3 gap-y-0.5 min-[800px]:grid-cols-2">
+												{group.items.map((item) => (
+													<AbilityCard key={item.id} item={item} actions={cardActions} />
+												))}
+											</div>
+										</section>
+									))}
+									{model.hasMore && (
+										<div className="flex justify-center pt-2">
+											<Button variant="secondary" size="sm" onClick={model.loadMore}>
+												{t("actions.loadMore", { remaining: model.totalItems - model.items.length })}
+											</Button>
+										</div>
+									)}
+								</div>
+							)}
+						</div>
 					</div>
 				</div>
 			</div>

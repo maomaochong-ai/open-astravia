@@ -107,6 +107,12 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	],
 	["packages/ui/src/dropdown-menu.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
 	["packages/theme-ui/src/chat/ModelSelectorView.tsx", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
+	["packages/theme-ui/src/chat/index.ts", desktopTests(MODEL_SELECTOR_VIEW_TEST)],
+	// 相对时间标签由桌面包装层传入界面语言；测试既断言 theme-ui 的公共函数，也渲染包装组件。
+	[
+		"packages/theme-ui/src/chat/MessageActions.tsx",
+		desktopTests("src/renderer/domains/conversation/components/message-list/RelativeTimeLabel.i18n.test.tsx"),
+	],
 	[
 		"packages/theme-ui/src/overlays/UpdateCheckerView.tsx",
 		desktopTests("src/renderer/shared/components/UpdateChecker.test.tsx"),

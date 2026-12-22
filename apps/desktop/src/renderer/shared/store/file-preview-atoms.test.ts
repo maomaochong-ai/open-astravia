@@ -103,12 +103,12 @@ describe("内嵌预览的宽度", () => {
 		return { activity, preview, store, width: () => store.get(activity.activityPanelWidthAtom) };
 	}
 
-	it("点开预览只借文件卡拉满，关掉后回到用户自己定的宽度", async () => {
+	it("点开预览只把文件卡拉到预览阈值，关掉后回到用户自己定的宽度", async () => {
 		const { activity, preview, store, width } = await panel();
 		expect(width()).toBe(360);
 
 		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
-		expect(width()).toBe(activity.activityPanelMaxWidth(1200));
+		expect(width()).toBe(activity.ACTIVITY_PANEL_PREVIEW_MIN_WIDTH);
 
 		// 切走再切回来时必须还是用户宽度：临时宽度不落盘。
 		store.set(activity.setActivityPanelWidthTabAtom, "todo");
@@ -118,6 +118,15 @@ describe("内嵌预览的宽度", () => {
 		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
 		store.set(preview.closeInlineFilePreviewAtom);
 		expect(width()).toBe(360);
+	});
+
+	it("面板已经够宽时点开预览不再动宽度，避免目录树被来回拽动", async () => {
+		const { activity, preview, store, width } = await panel();
+		store.set(activity.activityPanelWidthAtom, 700);
+		expect(width()).toBe(700);
+
+		store.set(preview.openInlineFilePreviewAtom, { name: "a.ts", path: "/p/a.ts" });
+		expect(width()).toBe(700);
 	});
 
 	it("用户把面板拖宽到阈值以上时，关掉预览仍会收回默认宽度（否则宽度驱动会立刻重开）", async () => {

@@ -64,6 +64,7 @@ function actions(): TeamChatActions {
 		send: vi.fn(async () => undefined),
 			sendQueuedNow: vi.fn(async () => undefined),
 			recallQueuedSend: vi.fn(),
+			removeQueuedSend: vi.fn(),
 		abort: vi.fn(async () => undefined),
 		createSession: vi.fn(async () => undefined),
 		openSession: vi.fn(async () => undefined),

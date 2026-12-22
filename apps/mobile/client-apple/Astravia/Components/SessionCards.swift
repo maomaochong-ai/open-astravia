@@ -186,12 +186,20 @@ private struct FilterIcon: View {
 struct SessionCardRows: View {
 	@Environment(AppModel.self) private var model
 	@Environment(Router.self) private var router
+	@Environment(\.homeBeside) private var homeBeside
 	var rows: [RemoteSessionSummary]
 	var showsProject = true
 	@Binding var deleting: RemoteSessionSummary?
 
+	private var selectedId: String? {
+		guard homeBeside, case let .session(slotted) = router.slot else { return nil }
+		return model.resolve(slotted)
+	}
+
 	var body: some View {
+		let selected = selectedId
 		ForEach(rows) { session in
+			let isSelected = session.id == selected
 			Button {
 				tapHaptic()
 				router.show(session.id)
@@ -200,10 +208,11 @@ struct SessionCardRows: View {
 			}
 			.buttonStyle(.plain)
 			.accessibilityIdentifier("session.\(session.id)")
+			.accessibilityAddTraits(isSelected ? .isSelected : [])
 			.listRowInsets(EdgeInsets())
 			.listRowSeparator(.hidden)
-			// Waiting on the user warms the whole row, not just its tag.
-			.listRowBackground(session.status == .waitingInput ? Theme.yellow.opacity(0.09) : Color.clear)
+			// Waiting on the user warms the whole row; in side-by-side mode, the open session is highlighted.
+			.listRowBackground(rowBackground(waiting: session.status == .waitingInput, selected: isSelected))
 			// A long press; delete asks first since it removes the session on the desktop too.
 			.contextMenu {
 				Button(session.pinned ? L10n.Session.unpin : L10n.Session.pin, systemImage: session.pinned ? "pin.slash" : "pin") {
@@ -213,6 +222,20 @@ struct SessionCardRows: View {
 					deleting = session
 				}
 			}
+		}
+	}
+
+	@ViewBuilder
+	private func rowBackground(waiting: Bool, selected: Bool) -> some View {
+		if selected {
+			RoundedRectangle(cornerRadius: 14, style: .continuous)
+				.fill(waiting ? Theme.yellow.opacity(0.16) : Theme.ink.opacity(0.08))
+				.padding(.horizontal, 10)
+				.padding(.vertical, 2)
+		} else if waiting {
+			Theme.yellow.opacity(0.09)
+		} else {
+			Color.clear
 		}
 	}
 }

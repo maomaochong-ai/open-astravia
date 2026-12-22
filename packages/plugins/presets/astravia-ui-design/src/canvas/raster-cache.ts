@@ -9,6 +9,7 @@
  * 不应让每次缓存增删都产生一版插件持久状态 revision。也不写进设计包的
  * .snapshots/——那是用户项目里的目录，几 MB 的派生位图不该落在那儿。
  */
+import { normalizeDesignPath } from "../astravia-design/path-match";
 import { HALF_RATIO, THUMB_RATIO, type TileRect } from "./raster/types";
 
 const DB_NAME = "astravia-ui-design";
@@ -293,9 +294,30 @@ export async function loadFrameThumbnails(astraviaDesignPath: string, frameIds: 
 
 /** 读回这份设计稿的画廊封面（jpeg dataURL）。没有就是没有——画廊自己出占位。 */
 export async function loadCover(astraviaDesignPath: string): Promise<string | null> {
+	const canonical = normalizeDesignPath(astraviaDesignPath);
 	let value: unknown = null;
 	await withTransaction([COVER_STORE], "readonly", (tx) => {
-		const request = tx.objectStore(COVER_STORE).get(astraviaDesignPath);
+		const request = tx.objectStore(COVER_STORE).get(canonical);
+		request.onsuccess = () => {
+			value = request.result;
+		};
+	});
+	if (typeof value === "string") return value;
+	// 旧版本按原始路径存封面（Windows 上可能是混合斜杠或大小写不同的写法）：
+	// 精确键找不到时按归一化后的路径再认一次，避免已有设计稿一直停在占位卡上。
+	let legacyKey: string | null = null;
+	await withTransaction([COVER_STORE], "readonly", (tx) => {
+		const request = tx.objectStore(COVER_STORE).getAllKeys();
+		request.onsuccess = () => {
+			legacyKey =
+				(request.result as IDBValidKey[]).find(
+					(key): key is string => typeof key === "string" && normalizeDesignPath(key) === canonical,
+				) ?? null;
+		};
+	});
+	if (!legacyKey) return null;
+	await withTransaction([COVER_STORE], "readonly", (tx) => {
+		const request = tx.objectStore(COVER_STORE).get(legacyKey as string);
 		request.onsuccess = () => {
 			value = request.result;
 		};
@@ -305,12 +327,22 @@ export async function loadCover(astraviaDesignPath: string): Promise<string | nu
 
 export async function saveCover(astraviaDesignPath: string, dataUrl: string): Promise<void> {
 	await withTransaction([COVER_STORE], "readwrite", (tx) => {
-		tx.objectStore(COVER_STORE).put(dataUrl, astraviaDesignPath);
+		tx.objectStore(COVER_STORE).put(dataUrl, normalizeDesignPath(astraviaDesignPath));
 	});
 }
 
 export async function deleteCover(astraviaDesignPath: string): Promise<void> {
+	const canonical = normalizeDesignPath(astraviaDesignPath);
 	await withTransaction([COVER_STORE], "readwrite", (tx) => {
-		tx.objectStore(COVER_STORE).delete(astraviaDesignPath);
+		const store = tx.objectStore(COVER_STORE);
+		store.delete(canonical);
+		const keys = store.getAllKeys();
+		keys.onsuccess = () => {
+			for (const key of keys.result as IDBValidKey[]) {
+				if (typeof key === "string" && key !== canonical && normalizeDesignPath(key) === canonical) {
+					store.delete(key);
+				}
+			}
+		};
 	});
 }

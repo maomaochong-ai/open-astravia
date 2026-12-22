@@ -45,6 +45,8 @@ struct QRScannerView: UIViewRepresentable {
 		override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 		private let session = AVCaptureSession()
 		private let queue = DispatchQueue(label: "com.astravia.mobile.camera")
+		private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+		private var rotationObservation: NSKeyValueObservation?
 		var onCode: ((String) -> Void)?
 
 		private var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
@@ -65,6 +67,21 @@ struct QRScannerView: UIViewRepresentable {
 				output.metadataObjectTypes = output.availableMetadataObjectTypes.contains(.qr) ? [.qr] : []
 			}
 			session.commitConfiguration()
+			// Keep the camera preview upright across all iPad orientations.
+			let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+			rotationCoordinator = coordinator
+			applyPreviewRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
+			rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] _, change in
+				guard let angle = change.newValue else { return }
+				Task { @MainActor [weak self] in
+					self?.applyPreviewRotation(angle)
+				}
+			}
+		}
+
+		private func applyPreviewRotation(_ angle: CGFloat) {
+			guard let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(angle) else { return }
+			connection.videoRotationAngle = angle
 		}
 
 		func setRunning(_ running: Bool) {

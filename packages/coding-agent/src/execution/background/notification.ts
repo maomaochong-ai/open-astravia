@@ -24,13 +24,17 @@ export function buildCodingAgentBackgroundCommandNotification(task: BackgroundCo
 				: task.status === "killed"
 					? task.endedBy === "caller"
 						? "was terminated by the user from the UI"
-						: "was killed"
+						: task.endedBy === "timeout"
+							? "was stopped after exceeding the auto-promoted background time limit"
+							: "was killed"
 					: `failed (exit code ${task.exitCode ?? "unknown"})`;
 	const summary = `Background command "${task.command}" ${statusText}`;
-	const callerStopNote =
+	const stopNote =
 		task.status === "killed" && task.endedBy === "caller"
 			? "The user manually stopped this background task. Do not restart it unless the user asks."
-			: undefined;
+			: task.status === "killed" && task.endedBy === "timeout"
+				? "This foreground command was auto-promoted to the background and stopped automatically after reaching its time limit. If it is meant to run longer, pass an explicit timeout or run_in_background: true."
+				: undefined;
 	// 任务结束时的尾部输出随通知一并回传，避免只留下「结果缺失」的占位提示。
 	const outputTail = task.tail.slice(-OUTPUT_TAIL_MAX_CHARS);
 	const hasOutput = outputTail.trim().length > 0;
@@ -46,7 +50,7 @@ export function buildCodingAgentBackgroundCommandNotification(task: BackgroundCo
 		`<output-tail>${hasOutput ? `\n${outputTail}` : "(no output captured)"}</output-tail>`,
 		"</task-notification>",
 		"",
-		...(callerStopNote ? [callerStopNote, ""] : []),
+		...(stopNote ? [stopNote, ""] : []),
 		hasOutput
 			? "The output tail above is the end of the command output. Use the task_output tool to read more."
 			: "No output was captured for this command. Use the task_output tool to inspect the output file if needed.",

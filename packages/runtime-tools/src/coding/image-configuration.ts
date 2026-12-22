@@ -77,7 +77,9 @@ export const CODING_IMAGE_CONFIGURATION: RuntimeConfigurationDefinition<CodingIm
 			maxHeight: 1280,
 			maxInputPixels: 8000 * 8000,
 			maxInputEdge: 12000,
-			maxBytes: 2 * 1024 * 1024,
+			// 512 KB keeps small images/masks untouched while ensuring large 1280x720 PNG renders
+			// (often 600 KB–1.8 MB each) get re-encoded to compact JPEG instead of bloating session logs.
+			maxBytes: 512 * 1024,
 			jpegQuality: 70,
 		},
 		requestBudget: {

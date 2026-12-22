@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@astravia-org/ui";
+import { useFileIconThemeId } from "../shared/FileIconThemeContext";
 import { getColoredFileIcon } from "./coloredFileIcons";
 
 export interface KnowledgePendingFileRowView {
@@ -31,6 +32,7 @@ export function KnowledgePendingFilesDialogView({
 	onClose,
 	labels,
 }: KnowledgePendingFilesDialogViewProps): JSX.Element {
+	const iconThemeId = useFileIconThemeId();
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
 			<DialogContent className="sm:max-w-[560px]">
@@ -54,7 +56,7 @@ export function KnowledgePendingFilesDialogView({
 									className="group flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-foreground/[0.05]"
 								>
 									<span
-										className={`${getColoredFileIcon(file.name, false)} h-5 w-5 shrink-0 opacity-40 grayscale`}
+										className={`${getColoredFileIcon(file.name, false, false, iconThemeId)} h-5 w-5 shrink-0 opacity-40 grayscale`}
 									/>
 									<span className="flex min-w-0 flex-1 flex-col">
 										<span className="truncate text-[13px] leading-5 text-foreground/90">

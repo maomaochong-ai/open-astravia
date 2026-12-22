@@ -1,5 +1,6 @@
+import { i18n } from "@shared/i18n";
+import { isSubPath, pathBasename, pathJoin } from "@shared/lib/utils";
 import type { RuntimeSessionAccess } from "@astravia/runtime-core";
-import { isSubPath, pathBasename } from "@shared/lib/utils";
 import { atom } from "jotai";
 import { SCHEDULE_SESSION_MARKER } from "../../../shared/scheduled-session";
 import {
@@ -28,8 +29,23 @@ export interface Project {
 	isDefault?: boolean;
 }
 
-/** 默认「对话」项目的显示名称。 */
+/**
+ * 默认「对话」项目写入列表（含 localStorage 缓存）时用的名字。它是语言无关的占位：
+ * 界面上看到的名字一律走 projectDisplayName / getProjectDisplayName，随应用语言翻译，
+ * 否则英文界面会残留这个中文名。
+ */
 export const DEFAULT_CONVERSATION_PROJECT_NAME = "对话";
+
+/** 默认「对话」项目在当前应用语言下的显示名（与侧栏标签页共用同一条译文）。 */
+function defaultConversationDisplayName(): string {
+	return i18n.t("project:filterTabs.conversation");
+}
+
+/** 项目的展示名：默认「对话」项目随语言翻译，其余项目用自己的名字，缺省退回目录名。 */
+export function projectDisplayName(project: Pick<Project, "cwd" | "name" | "isDefault">): string {
+	if (project.isDefault) return defaultConversationDisplayName();
+	return project.name ?? pathBasename(project.cwd);
+}
 export const DEFAULT_CONVERSATION_CWD_STORAGE_KEY = "astravia-default-conversation-cwd";
 
 function readCachedDefaultConversationCwd(): string {
@@ -68,11 +84,11 @@ export const defaultImConversationCwdAtom = atom<string>("");
 export const knowledgeProcessingCwdAtom = atom<string>("");
 
 /**
- * 根据 cwd 获取项目展示名：默认「对话」项目返回中文名，其它项目使用 cwd basename。
+ * 根据 cwd 获取项目展示名：默认「对话」项目返回随语言翻译的名字，其它项目使用 cwd basename。
  * 传入 defaultCwd 来识别默认项目（避免对 atom 的隐式依赖，便于在非 React 环境调用）。
  */
 export function getProjectDisplayName(cwd: string, defaultCwd: string): string {
-	if (defaultCwd && cwd === defaultCwd) return DEFAULT_CONVERSATION_PROJECT_NAME;
+	if (defaultCwd && cwd === defaultCwd) return defaultConversationDisplayName();
 	return pathBasename(cwd);
 }
 
@@ -250,22 +266,25 @@ export type ArchivedSessionPaths = SessionArchives;
  * useSessionArchivesSync 首屏拉取并跟随广播刷新。本地改动先乐观生效，再以主进程
  * 返回的快照为准。归档时同时乐观取消置顶，与主进程保持一致。
  */
-export const archivedSessionPathsAtom = atom<Map<string, number>>(new Map());
-export const setSessionArchivedAtom = atom(null, (get, set, input: { path: string; archived: boolean }) => {
-	set(archivedSessionPathsAtom, setSessionArchived(get(archivedSessionPathsAtom), input));
-	if (input.archived) {
-		const currentPins = get(pinnedSessionPathsAtom);
-		if (currentPins.has(input.path)) {
-			set(pinnedSessionPathsAtom, setSessionPinned(currentPins, { path: input.path, pinned: false }));
+export const archivedSessionPathsAtom = atom<SessionArchives>(new Map());
+export const setSessionArchivedAtom = atom(
+	null,
+	(get, set, input: { path: string; archived: boolean; title?: string }) => {
+		set(archivedSessionPathsAtom, setSessionArchived(get(archivedSessionPathsAtom), input));
+		if (input.archived) {
+			const currentPins = get(pinnedSessionPathsAtom);
+			if (currentPins.has(input.path)) {
+				set(pinnedSessionPathsAtom, setSessionPinned(currentPins, { path: input.path, pinned: false }));
+			}
 		}
-	}
-	void window.astravia?.sessionArchives
-		?.set(input)
-		.then((snapshot) => set(archivedSessionPathsAtom, sessionArchivesFromSnapshot(snapshot)))
-		.catch(() => {
-			// 主进程写入失败时保留乐观值；下一次广播会把它校正回来。
-		});
-});
+		void window.astravia?.sessionArchives
+			?.set(input)
+			.then((snapshot) => set(archivedSessionPathsAtom, sessionArchivesFromSnapshot(snapshot)))
+			.catch(() => {
+				// 主进程写入失败时保留乐观值；下一次广播会把它校正回来。
+			});
+	},
+);
 export const removeArchivedSessionsAtom = atom(null, (get, set, paths: Iterable<string>) => {
 	const list = [...paths];
 	const current = get(archivedSessionPathsAtom);

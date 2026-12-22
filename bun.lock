@@ -62,7 +62,7 @@
     },
     "apps/desktop": {
       "name": "@astravia/desktop",
-      "version": "0.6.52",
+      "version": "0.6.53",
       "dependencies": {
         "@astravia-org/capability-sdk": "workspace:*",
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -185,10 +185,12 @@
         "@aws-sdk/client-s3": "^3.1097.0",
         "@aws-sdk/lib-storage": "^3.1097.0",
         "@earendil-works/pi-codemode": "1.9.0",
+        "@iconify-json/catppuccin": "^1.2.17",
         "@iconify-json/flat-color-icons": "^1.2.3",
+        "@iconify-json/fluent-emoji-flat": "^1.2.0",
+        "@iconify-json/material-icon-theme": "^1.2.78",
         "@iconify-json/mdi": "^1.2.3",
         "@iconify-json/tabler": "^1.2.46",
-        "@iconify-json/vscode-icons": "^1.2.59",
         "@iconify/tailwind4": "^1.0.6",
         "@sentry/vite-plugin": "^5.4.0",
         "@tailwindcss/vite": "^4.1.12",
@@ -699,12 +701,15 @@
       "devDependencies": {
         "@astravia-org/plugin-sdk": "workspace:*",
         "@astravia-org/plugin-vite": "workspace:*",
+        "@astravia-org/theme-ui": "workspace:*",
+        "@astravia-org/ui": "workspace:*",
         "@tailwindcss/vite": "^4.1.12",
         "@types/node": "^22.10.5",
         "@types/react": "^19.1.1",
         "@types/react-dom": "^19.1.1",
         "devices.css": "0.2.0",
         "happy-dom": "^20.11.1",
+        "motion": "^12.23.12",
         "react": "19.1.1",
         "react-dom": "19.1.1",
         "tailwindcss": "^4.1.12",
@@ -779,11 +784,12 @@
     },
     "packages/plugins/presets/content-creation": {
       "name": "@astravia/plugin-content-creation",
-      "version": "0.1.2",
+      "version": "0.1.33",
       "dependencies": {
         "@astravia/toolkit": "workspace:*",
         "@sinclair/typebox": "^0.34.41",
         "@xyflow/react": "^12.10.2",
+        "three": "^0.187.0",
       },
       "devDependencies": {
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -798,6 +804,7 @@
         "@types/node": "^22.10.5",
         "@types/react": "^19.1.1",
         "@types/react-dom": "^19.1.1",
+        "@types/three": "^0.187.0",
         "jsdom": "26.1.0",
         "react": "19.1.1",
         "react-dom": "19.1.1",
@@ -1882,17 +1889,21 @@
 
     "@hono/node-server": ["@hono/node-server@1.19.17", "https://registry.npmmirror.com/@hono/node-server/-/node-server-1.19.17.tgz", { "peerDependencies": { "hono": "^4" } }, "sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ=="],
 
+    "@iconify-json/catppuccin": ["@iconify-json/catppuccin@1.2.17", "https://registry.npmmirror.com/@iconify-json/catppuccin/-/catppuccin-1.2.17.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-l1pFOADEUlw+j7V+yfFzBowdE4deeMuI4amqfKaN+7uTI9B0Ho24C86DitQk5zb62NkEM9poOyfuG7WS2bw6jg=="],
+
     "@iconify-json/flat-color-icons": ["@iconify-json/flat-color-icons@1.2.3", "https://registry.npmmirror.com/@iconify-json/flat-color-icons/-/flat-color-icons-1.2.3.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-KcmJ7CY0TKFv5GuBjiS4/v++jEcNXna1jfY+yq014tnw/MN/jMI2oYpoMHGuIpYtUqDu7eove+WySnOYO8nS3w=="],
 
+    "@iconify-json/fluent-emoji-flat": ["@iconify-json/fluent-emoji-flat@1.2.6", "https://registry.npmmirror.com/@iconify-json/fluent-emoji-flat/-/fluent-emoji-flat-1.2.6.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-RY47RgPb47fYUiyrA64sIOL0+UU02s29sXpNBbIQRBUlPlfNFTKUmZDERGuxDs/7yNGWqQYvuaSYM1M4fRXlUw=="],
+
     "@iconify-json/lucide": ["@iconify-json/lucide@1.2.138", "https://registry.npmmirror.com/@iconify-json/lucide/-/lucide-1.2.138.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-+J5+/6HOZsN6sG5PGNxGLcB0UCJtKrH2TPTNeSeXukRzR1C9QRocHaFjLRhoc14zE+XS2ss1i7QWPfunKpYHaQ=="],
+
+    "@iconify-json/material-icon-theme": ["@iconify-json/material-icon-theme@1.2.78", "https://registry.npmmirror.com/@iconify-json/material-icon-theme/-/material-icon-theme-1.2.78.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-ToIcUF6SAcmsZu6KYAWuu29qlJrV3WQF1qHJLxMI8ibXx6x34lNyD/s0D8wmnKiCgc/P1U5t3oVa0zJOdLQ2RQ=="],
 
     "@iconify-json/mdi": ["@iconify-json/mdi@1.2.3", "https://registry.npmmirror.com/@iconify-json/mdi/-/mdi-1.2.3.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-O3cLwbDOK7NNDf2ihaQOH5F9JglnulNDFV7WprU2dSoZu3h3cWH//h74uQAB87brHmvFVxIOkuBX2sZSzYhScg=="],
 
     "@iconify-json/solar": ["@iconify-json/solar@1.2.13", "https://registry.npmmirror.com/@iconify-json/solar/-/solar-1.2.13.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-/ZWb6xRib6pzxD/qTkKWYhuzSU2yu0bY+EN0spgtz1NM3d5f4eYueQZpL3PfCdsg5uVfm4Ldtt3cAyQL+YI8/Q=="],
 
     "@iconify-json/tabler": ["@iconify-json/tabler@1.2.47", "https://registry.npmmirror.com/@iconify-json/tabler/-/tabler-1.2.47.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-WwdoigbGoDtA6BBSSprYMVOMZIBqAGfDAqc64d2Vzl6iln/F6Rvcto6gQJ8K5pjEiSDlRnwYIUcDSa9+c2SXNw=="],
-
-    "@iconify-json/vscode-icons": ["@iconify-json/vscode-icons@1.2.83", "https://registry.npmmirror.com/@iconify-json/vscode-icons/-/vscode-icons-1.2.83.tgz", { "dependencies": { "@iconify/types": "*" } }, "sha512-bIc27MPRsG9d9Ikmlk4E8jNxMygvLmXY4Rx8Ti8Ur3kZbOE0faoUljL9l2Y5BtKK5J4G7URn4FS4NXVAEuO0fA=="],
 
     "@iconify/tailwind4": ["@iconify/tailwind4@1.2.3", "https://registry.npmmirror.com/@iconify/tailwind4/-/tailwind4-1.2.3.tgz", { "dependencies": { "@iconify/tools": "^5.0.5", "@iconify/types": "^2.0.0", "@iconify/utils": "^3.1.0" }, "peerDependencies": { "tailwindcss": ">= 4.0.0" } }, "sha512-z8SKiMHRASJKF/IY//87MF88lcB7ulxh8vlhQXXLWsBkNtOh6ese9R41MyGpQeqXdRvQVt+/fX2glQtHFjQ+MA=="],
 
@@ -5602,9 +5613,13 @@
 
     "@astravia/plugin-content-creation/@testing-library/react": ["@testing-library/react@16.3.2", "https://registry.npmmirror.com/@testing-library/react/-/react-16.3.2.tgz", { "dependencies": { "@babel/runtime": "^7.12.5" }, "peerDependencies": { "@testing-library/dom": "^10.0.0", "@types/react": "^18.0.0 || ^19.0.0", "@types/react-dom": "^18.0.0 || ^19.0.0", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-XU5/SytQM+ykqMnAnvB2umaJNIOsLF3PVv//1Ew4CTcpz0/BRyy/af40qqrt7SjKpDdT1saBMc42CUok5gaw+g=="],
 
+    "@astravia/plugin-content-creation/@types/three": ["@types/three@0.187.0", "https://registry.npmmirror.com/@types/three/-/three-0.187.0.tgz", { "dependencies": { "@dimforge/rapier3d-compat": "~0.12.0", "@tweenjs/tween.js": "~23.1.3", "@types/stats.js": "*", "@types/webxr": ">=0.5.17", "fflate": "~0.8.3", "meshoptimizer": "~1.1.1" } }, "sha512-v+vKNarUtk4n2QRZ4+CN5ygMM0ARUjXjIQl0R/unMUfmStFeVqGbgqarbrpoGTXRZoulSH16ePrVJVxPJEbMUA=="],
+
     "@astravia/plugin-content-creation/react": ["react@19.1.1", "https://registry.npmmirror.com/react/-/react-19.1.1.tgz", {}, "sha512-w8nqGImo45dmMIfljjMwOGtbmC/mk4CMYhWIicdSflH91J9TyCyczcPFXJzrZ/ZXcgGRFeP6BU0BEJTw6tZdfQ=="],
 
     "@astravia/plugin-content-creation/react-dom": ["react-dom@19.1.1", "https://registry.npmmirror.com/react-dom/-/react-dom-19.1.1.tgz", { "dependencies": { "scheduler": "^0.26.0" }, "peerDependencies": { "react": "^19.1.1" } }, "sha512-Dlq/5LAZgF0Gaz6yiqZCf6VCcZs1ghAJyrsu84Q/GT0gV+mCxbfmKNoGRKBYMJ8IEdGPqu49YWXD02GCknEDkw=="],
+
+    "@astravia/plugin-content-creation/three": ["three@0.187.0", "https://registry.npmmirror.com/three/-/three-0.187.0.tgz", {}, "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA=="],
 
     "@astravia/plugin-cowart-astravia/lucide-react": ["lucide-react@0.511.0", "https://registry.npmmirror.com/lucide-react/-/lucide-react-0.511.0.tgz", { "peerDependencies": { "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-VK5a2ydJ7xm8GvBeKLS9mu1pVK6ucef9780JVUjw6bAjJL/QXnd4Y0p7SPeOUMC27YhzNCZvm5d/QX0Tp3rc0w=="],
 

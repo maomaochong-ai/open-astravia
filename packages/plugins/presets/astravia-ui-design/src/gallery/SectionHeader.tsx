@@ -1,35 +1,31 @@
 import type { ReactNode } from "react";
 
 /**
- * 画廊首页的分区标题（「我的设计」「风格库」）。
+ * 画廊首页的分区标题（「我的设计」「从一套风格开始」）。
  *
- * 两个分区此前各写了一份视觉几乎相同、细节又对不齐的 header；抽出来是为了让
- * 首页只有一套分区语言：主色竖条 + 标题 + 计数/说明 + 右侧动作。
+ * 首页只有一套分区语言：可选的标题 + 右侧动作，数量以纯文字放在同行最右侧。
  */
 export interface SectionHeaderProps {
-	title: string;
-	/** 标题右侧的计数胶囊（已格式化的文案）。 */
-	badge?: string;
-	/** 计数之外的一句说明，空间不够时截断。 */
-	hint?: string;
+	/** 分区标题；不传时只保留右侧的数量、动作与附加控件。 */
+	title?: string;
+	/** 同行最右侧的纯文字数量，例如「4 个项目」。 */
+	count?: string;
 	/** 右端动作区，例如「查看全部」。 */
 	action?: ReactNode;
+	/** 最右侧的附加控件，例如可展开的搜索。 */
+	trailing?: ReactNode;
 }
 
-export function SectionHeader({ title, badge, hint, action }: SectionHeaderProps) {
+export function SectionHeader({ title, count, action, trailing }: SectionHeaderProps) {
 	return (
 		<header className="mb-4 flex min-w-0 items-center gap-2">
-			{/* 纯装饰：给分区一个起点，比单靠字号区分层级更稳（标题很短时也成立）。 */}
-			<span aria-hidden className="h-3.5 w-[3px] shrink-0 rounded-full bg-primary/70" />
-			<h2 className="shrink-0 text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
-			{badge ? (
-				<span className="shrink-0 rounded-full bg-accent/60 px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-					{badge}
-				</span>
+			{title ? (
+				<h2 className="shrink-0 text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
 			) : null}
-			{hint ? <p className="min-w-0 truncate text-[11px] text-muted-foreground">{hint}</p> : null}
 			<div className="flex-1" />
 			{action}
+			{count ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{count}</span> : null}
+			{trailing}
 		</header>
 	);
 }

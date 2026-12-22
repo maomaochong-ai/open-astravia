@@ -188,6 +188,10 @@ const knownEntrySchemas: Readonly<Record<string, TSchema>> = {
 	),
 };
 
+function getKnownEntrySchema(recordType: string): TSchema | undefined {
+	return Object.hasOwn(knownEntrySchemas, recordType) ? knownEntrySchemas[recordType] : undefined;
+}
+
 interface ParsedLine {
 	readonly line: number;
 	readonly value: unknown;
@@ -230,7 +234,7 @@ export function analyzeLegacySessionImport(
 		}
 		const original = parsed.value;
 		const originalRecordType = original.type;
-		if (!knownEntrySchemas[originalRecordType]) {
+		if (!getKnownEntrySchema(originalRecordType)) {
 			issues.push({ line: parsed.line, code: "unsupported-record", recordType: originalRecordType });
 			continue;
 		}
@@ -246,7 +250,7 @@ export function analyzeLegacySessionImport(
 			continue;
 		}
 		const recordType = normalized.type;
-		const schema = knownEntrySchemas[recordType];
+		const schema = getKnownEntrySchema(recordType);
 		if (!schema) {
 			issues.push({ line: parsed.line, code: "invalid-payload", recordType: originalRecordType });
 			continue;

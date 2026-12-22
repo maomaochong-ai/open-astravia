@@ -22,34 +22,85 @@ final class Router {
 	/// Home's pages, kept while the drawer is closed so it reopens where it was left.
 	var path: [Route] = []
 	var drawerOpen = false
+	/// Updated by `HomeDrawer` when the window is wide enough to pin Home beside the slot.
+	var homeBeside = false
+	/// Whether the pinned sidebar is currently visible on wide windows; defaults to pinned.
+	var sidebarVisible = true
 	/// The pairing screen, opened on purpose from an empty state or Settings.
 	var showPairing = false
 	/// The task board, a sheet over whatever is showing.
 	var showBoard = false
+	/// Settings as a sheet on wide iPad windows, matching the task board.
+	var showSettings = false
 	/// The computer's screen, full screen over everything.
 	var showRemote = false
+	/// Deferred presentation triggered from inside the Settings sheet once it finishes dismissing.
+	private var afterSettings: (() -> Void)?
 
 	/// What New Session had when its start failed, put back when it reopens.
 	var failedStart: NewSessionStart?
 
 	func openDrawer() {
+		if homeBeside {
+			withAnimation(.snappy) { sidebarVisible = true }
+			return
+		}
 		dismissKeyboard()
 		withAnimation(.snappy) { drawerOpen = true }
 	}
 
+	func toggleSidebar() {
+		guard homeBeside else { return }
+		withAnimation(.snappy) { sidebarVisible.toggle() }
+	}
+
 	func closeDrawer() {
+		guard drawerOpen else { return }
 		withAnimation(.snappy) { drawerOpen = false }
+	}
+
+	func openSettings() {
+		dismissKeyboard()
+		showBoard = false
+		if homeBeside {
+			showSettings = true
+		} else {
+			if path.last != .settings { path.append(.settings) }
+			openDrawer()
+		}
+	}
+
+	func openPairing() {
+		dismissKeyboard()
+		if showSettings {
+			afterSettings = { [weak self] in self?.showPairing = true }
+			showSettings = false
+		} else {
+			showPairing = true
+		}
+	}
+
+	func settingsDismissed() {
+		let next = afterSettings
+		afterSettings = nil
+		next?()
 	}
 
 	func openBoard() {
 		dismissKeyboard()
+		showSettings = false
 		showBoard = true
 	}
 
 	func openRemote() {
 		dismissKeyboard()
 		showBoard = false
-		showRemote = true
+		if showSettings {
+			afterSettings = { [weak self] in self?.showRemote = true }
+			showSettings = false
+		} else {
+			showRemote = true
+		}
 	}
 
 	/// From the board to Home's whole list.
@@ -83,7 +134,9 @@ final class Router {
 			path.removeAll()
 			drawerOpen = false
 			showBoard = false
+			showSettings = false
 			showRemote = false
+			afterSettings = nil
 		}
 	}
 
@@ -91,6 +144,7 @@ final class Router {
 	private func fill(_ next: Slot) {
 		withoutAnimation { slot = next }
 		showBoard = false
+		showSettings = false
 		closeDrawer()
 	}
 
@@ -129,12 +183,31 @@ struct RootView: View {
 		}
 		.tint(Theme.ink)
 		.environment(router)
+		.background {
+			if model.paired {
+				Group {
+					Button("") { router.startNewSession() }
+						.keyboardShortcut("n", modifiers: .command)
+					Button("") { router.openSettings() }
+						.keyboardShortcut(",", modifiers: .command)
+					Button("") { router.toggleSidebar() }
+						.keyboardShortcut("s", modifiers: [.command, .control])
+				}
+				.opacity(0)
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+			}
+		}
 		.sheet(isPresented: $router.showPairing, onDismiss: { model.cancelPairing() }) {
 			PairView()
 				.environment(router)
 		}
 		.sheet(isPresented: $router.showBoard) {
 			TaskBoardSheet()
+				.environment(router)
+		}
+		.sheet(isPresented: $router.showSettings, onDismiss: { router.settingsDismissed() }) {
+			SettingsSheet()
 				.environment(router)
 		}
 		.fullScreenCover(isPresented: $router.showRemote) {

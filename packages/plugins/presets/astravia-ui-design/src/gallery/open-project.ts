@@ -5,6 +5,7 @@
  * 「我要看这份设计」，不该再让用户自己去活动面板找标签卡。
  */
 import { setPendingDesignPath } from "../canvas/design-runtime";
+import { sameDesignPath } from "../astravia-design/path-match";
 import { getPluginCtx } from "../plugin-context";
 import { openCanvasTab } from "../canvas/open-canvas-tab";
 import { pickResumableSession } from "./gallery-model";
@@ -31,10 +32,13 @@ export async function openProjectFromGallery(target: OpenProjectTarget): Promise
 	const resumable = pickResumableSession(sessions);
 	if (resumable) {
 		await ctx.official.sessions.open({ cwd: target.cwd, sessionPath: resumable.path });
-		return;
+	} else {
+		// 一个能续聊的会话都没有：落到该项目的新建会话页，而不是凭空造一个空会话。
+		await ctx.official.navigation.open({ target: "new-session", cwd: target.cwd });
 	}
-	// 一个能续聊的会话都没有：落到该项目的新建会话页，而不是凭空造一个空会话。
-	await ctx.official.navigation.open({ target: "new-session", cwd: target.cwd });
+	// 导航完成后直接补开一次：会话切换事件可能没消费掉刚才的预约（或根本没发），
+	// 待打开的设计与标签卡状态已经写进宿主全局状态，面板挂载后就能直接落在画布上。
+	openCanvasTab(ctx.ui, target.cwd);
 }
 
 /** 本插件随包带的 skill 名（`agent/skills/astravia-ui-design`）。 */
@@ -77,7 +81,7 @@ export function requestCanvasReveal(cwd: string): void {
  * 在同一个项目里自己关掉画布，不该被反复弹开。
  */
 export function claimCanvasReveal(cwd: string | null): boolean {
-	if (!cwd || pendingRevealCwd !== cwd) return false;
+	if (!cwd || pendingRevealCwd === null || !sameDesignPath(pendingRevealCwd, cwd)) return false;
 	pendingRevealCwd = null;
 	return true;
 }

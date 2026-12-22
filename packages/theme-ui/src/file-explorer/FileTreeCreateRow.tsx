@@ -2,6 +2,7 @@ import { cn } from "@astravia-org/ui/utils";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { useImeCompositionGuard } from "../shared/useImeCompositionGuard";
 import { getFileIcon } from "./fileIcons";
+import { useFileIconThemeId } from "../shared/FileIconThemeContext";
 import type { FileExplorerEntryKind } from "./types";
 
 export interface FileTreeCreateRowProps {
@@ -27,7 +28,8 @@ export function FileTreeCreateRow({
 	const inputRef = useRef<HTMLInputElement>(null);
 	const ime = useImeCompositionGuard();
 	const isDirectory = kind === "directory";
-	const icon = getFileIcon(value, isDirectory, false);
+	const iconThemeId = useFileIconThemeId();
+	const icon = getFileIcon(value, isDirectory, false, iconThemeId);
 
 	useEffect(() => {
 		// 提交中焦点会被 disabled 抽走；只有在用户没把焦点放到别处时才抢回来，

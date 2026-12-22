@@ -55,6 +55,35 @@ describe("createAsyncExecutionGate", () => {
 		expect(await next).toBe("done");
 		expect(started).toEqual(["failed", "next"]);
 	});
+
+	it("releases capacity when an immediate or queued operation throws synchronously", async () => {
+		const gate = createAsyncExecutionGate(1);
+		const syncError = new Error("sync boom");
+		const immediateFail = gate.run(() => {
+			throw syncError;
+		});
+		await expect(immediateFail).rejects.toThrow("sync boom");
+
+		const first = deferred<void>();
+		const hold = gate.run(async () => {
+			await first.promise;
+			return "first";
+		});
+		const queuedSyncFail = gate.run(() => {
+			throw new Error("queued sync boom");
+		});
+		const afterFail = gate.run(async () => "recovered");
+
+		first.resolve();
+		expect(await hold).toBe("first");
+		await expect(queuedSyncFail).rejects.toThrow("queued sync boom");
+		expect(await afterFail).toBe("recovered");
+	});
+
+	it("clamps NaN concurrency limit to one instead of deadlocking", async () => {
+		const gate = createAsyncExecutionGate(Number.NaN);
+		expect(await gate.run(async () => "ok")).toBe("ok");
+	});
 });
 
 interface Deferred<T> {

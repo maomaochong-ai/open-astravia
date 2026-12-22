@@ -404,14 +404,17 @@ export async function resizeImageBuffer(
 			height: number,
 			jpegQuality: number,
 		): { buffer: Uint8Array; mimeType: string } {
-			const resized = photon!.resize(image!, width, height, photon!.SamplingFilter.Lanczos3);
+			const needsResize = width !== originalWidth || height !== originalHeight;
+			const target = needsResize ? photon!.resize(image!, width, height, photon!.SamplingFilter.Lanczos3) : image!;
 			try {
 				return pickSmaller(
-					{ buffer: resized.get_bytes(), mimeType: "image/png" },
-					{ buffer: resized.get_bytes_jpeg(jpegQuality), mimeType: "image/jpeg" },
+					{ buffer: target.get_bytes(), mimeType: "image/png" },
+					{ buffer: target.get_bytes_jpeg(jpegQuality), mimeType: "image/jpeg" },
 				);
 			} finally {
-				resized.free();
+				if (needsResize) {
+					target.free();
+				}
 			}
 		}
 

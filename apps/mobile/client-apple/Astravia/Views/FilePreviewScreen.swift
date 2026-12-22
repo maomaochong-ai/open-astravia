@@ -74,6 +74,8 @@ struct FilePreviewScreen: View {
 				ScrollView {
 					MarkdownView(text: loaded.text ?? "")
 						.padding(20)
+						.frame(maxWidth: CGFloat(AdaptiveLayout.contentMaxWidth), alignment: .leading)
+						.frame(maxWidth: .infinity)
 				}
 			case .html:
 				HTMLPreview(html: loaded.text ?? "")

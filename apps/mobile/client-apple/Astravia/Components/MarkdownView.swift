@@ -10,6 +10,67 @@ struct FadeTail {
 	var opacity: (Int) -> Double
 }
 
+/// Renders one settled Markdown block directly as a lazy row in the chat list.
+struct MarkdownBlockView: View {
+	var block: MarkdownBlock
+
+	var body: some View {
+		switch block {
+		case let .heading(level, content):
+			let size: CGFloat = level == 1 ? 22 : level == 2 ? 19.5 : 17.5
+			SelectableText(text: MarkdownView.cachedHeadingText(content, level: level, size: size))
+		case let .paragraph(content):
+			settledBody(content)
+		case let .bullets(items):
+			VStack(alignment: .leading, spacing: 8) {
+				ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+					HStack(alignment: .firstTextBaseline, spacing: 8) {
+						Text("•").font(.system(size: MarkdownView.bodySize)).foregroundStyle(Theme.dim)
+						settledBody(item)
+					}
+				}
+			}
+		case let .ordered(items):
+			VStack(alignment: .leading, spacing: 8) {
+				ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+					HStack(alignment: .firstTextBaseline, spacing: 8) {
+						Text("\(item.number).").font(.system(size: MarkdownView.bodySize)).foregroundStyle(Theme.dim).monospacedDigit()
+						settledBody(item.text)
+					}
+				}
+			}
+		case let .code(content):
+			ScrollView(.horizontal, showsIndicators: false) {
+				SelectableText(text: MarkdownView.cachedCodeText(content))
+					.fixedSize(horizontal: true, vertical: false)
+					.padding(12)
+			}
+			.background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
+			.overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+		case let .quote(content):
+			HStack(spacing: 10) {
+				Rectangle().fill(Theme.faint).frame(width: 2)
+				settledBody(content)
+			}
+			.padding(.horizontal, 12)
+			.padding(.vertical, 6)
+			.background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.card))
+			.fixedSize(horizontal: false, vertical: true)
+		case .rule:
+			Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, 4)
+		case let .table(header, rows):
+			MarkdownTable(header: header, rows: rows)
+		}
+	}
+
+	private func settledBody(_ content: String) -> some View {
+		let ascender = MarkdownView.bodyFont.ascender
+		return SelectableText(text: MarkdownView.cachedBodyText(content))
+			.alignmentGuide(.firstTextBaseline) { _ in ascender }
+			.fixedSize(horizontal: false, vertical: true)
+	}
+}
+
 /// Block-level Markdown for assistant replies: headings, lists, fenced code,
 /// quotes, rules and tables, with inline styling from Foundation's parser.
 struct MarkdownView: View {
@@ -19,11 +80,17 @@ struct MarkdownView: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 16) {
-			ForEach(Array(RenderedBlock.render(MarkdownBlock.parse(text), fade: fade).enumerated()), id: \.offset) { _, block in
-				// While a reply fades in, only its last blocks change from frame to frame;
-				// the ones above are left alone instead of being laid out again every frame.
-				MarkdownBlockBox(block: block, selectable: fade == nil) { view(for: block) }
-					.equatable()
+			if fade == nil {
+				ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+					MarkdownBlockView(block: block)
+				}
+			} else {
+				ForEach(Array(RenderedBlock.render(MarkdownBlock.parse(text), fade: fade).enumerated()), id: \.offset) { _, block in
+					// While a reply fades in, only its last blocks change from frame to frame;
+					// the ones above are left alone instead of being laid out again every frame.
+					MarkdownBlockBox(block: block, selectable: false) { view(for: block) }
+						.equatable()
+				}
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +165,53 @@ struct MarkdownView: View {
 	}
 
 	static let bodySize: CGFloat = 16.5
+	static let bodyFont: UIFont = .systemFont(ofSize: bodySize)
+	private static let codeFont: UIFont = .monospacedSystemFont(ofSize: 13.5, weight: .regular)
 	private static let bodyLineSpacing: CGFloat = 7
+
+	private final class InlineEntry {
+		let value: AttributedString
+		init(_ value: AttributedString) { self.value = value }
+	}
+
+	private static let inlineCache: NSCache<NSString, InlineEntry> = {
+		let cache = NSCache<NSString, InlineEntry>()
+		cache.countLimit = 1024
+		return cache
+	}()
+
+	private static let uiTextCache: NSCache<NSString, NSAttributedString> = {
+		let cache = NSCache<NSString, NSAttributedString>()
+		cache.countLimit = 1024
+		return cache
+	}()
+
+	static func cachedBodyText(_ content: String) -> NSAttributedString {
+		let key = "b|\(content)" as NSString
+		if let cached = uiTextCache.object(forKey: key) { return cached }
+		let built = uiText(inline(content), font: bodyFont, lineSpacing: bodyLineSpacing)
+		uiTextCache.setObject(built, forKey: key)
+		return built
+	}
+
+	static func cachedHeadingText(_ content: String, level: Int, size: CGFloat) -> NSAttributedString {
+		let key = "h\(level)|\(content)" as NSString
+		if let cached = uiTextCache.object(forKey: key) { return cached }
+		let built = uiText(inline(content), font: .systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold))
+		uiTextCache.setObject(built, forKey: key)
+		return built
+	}
+
+	static func cachedCodeText(_ content: String) -> NSAttributedString {
+		let key = "c|\(content)" as NSString
+		if let cached = uiTextCache.object(forKey: key) { return cached }
+		let built = NSAttributedString(
+			string: content,
+			attributes: [.font: codeFont, .foregroundColor: UIColor(Theme.ink)]
+		)
+		uiTextCache.setObject(built, forKey: key)
+		return built
+	}
 
 	/// Body text, selectable once it has settled. While a reply fades in it is
 	/// SwiftUI text, which draws the fade; `textSelection` would turn the chip renderer off.
@@ -216,14 +329,11 @@ struct MarkdownView: View {
 		return result
 	}
 
-	/// Parsed inline Markdown by source. A streaming reply is laid out again on
-	/// every frame, and all but its last block are unchanged, so they come from here.
-	private static var inlineCache: [String: AttributedString] = [:]
-
 	/// Inline Markdown with the design's inline-code and link treatments; the
 	/// chips behind them are drawn by `InlineChipRenderer` (see `text(_:)`).
 	static func inline(_ content: String) -> AttributedString {
-		if let cached = inlineCache[content] { return cached }
+		let key = content as NSString
+		if let cached = inlineCache.object(forKey: key) { return cached.value }
 		var attributed = (try? AttributedString(
 			markdown: content,
 			options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -250,8 +360,7 @@ struct MarkdownView: View {
 				attributed[run.range].foregroundColor = Theme.blue
 			}
 		}
-		if inlineCache.count > 512 { inlineCache.removeAll(keepingCapacity: true) }
-		inlineCache[content] = attributed
+		inlineCache.setObject(InlineEntry(attributed), forKey: key)
 		return attributed
 	}
 }
@@ -460,156 +569,5 @@ private struct MarkdownTable: View {
 			.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 			.overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
 		}
-	}
-}
-
-enum MarkdownBlock: Equatable {
-	case heading(Int, String)
-	case paragraph(String)
-	case bullets([String])
-	case ordered([OrderedItem])
-	case code(String)
-	case quote(String)
-	case rule
-	case table(header: [String], rows: [[String]])
-
-	struct OrderedItem: Equatable {
-		var number: Int
-		var text: String
-	}
-
-	static func parse(_ text: String) -> [MarkdownBlock] {
-		let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-		var blocks: [MarkdownBlock] = []
-		var paragraph: [String] = []
-		var index = 0
-
-		func flushParagraph() {
-			if !paragraph.isEmpty {
-				blocks.append(.paragraph(paragraph.joined(separator: "\n")))
-				paragraph.removeAll()
-			}
-		}
-
-		while index < lines.count {
-			let line = lines[index]
-			let trimmed = line.trimmingCharacters(in: .whitespaces)
-			if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-				flushParagraph()
-				let fence = String(trimmed.prefix(3))
-				var body: [String] = []
-				index += 1
-				while index < lines.count, !lines[index].trimmingCharacters(in: .whitespaces).hasPrefix(fence) {
-					body.append(lines[index])
-					index += 1
-				}
-				blocks.append(.code(body.joined(separator: "\n")))
-				index += 1
-				continue
-			}
-			if trimmed.isEmpty {
-				flushParagraph()
-				index += 1
-				continue
-			}
-			if let heading = headingLevel(trimmed) {
-				flushParagraph()
-				blocks.append(.heading(heading.level, heading.text))
-				index += 1
-				continue
-			}
-			if isRule(trimmed) {
-				flushParagraph()
-				blocks.append(.rule)
-				index += 1
-				continue
-			}
-			if trimmed.contains("|"), index + 1 < lines.count, isTableSeparator(lines[index + 1]) {
-				flushParagraph()
-				let header = tableCells(trimmed)
-				var rows: [[String]] = []
-				index += 2
-				while index < lines.count, lines[index].contains("|"), !lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
-					rows.append(tableCells(lines[index]))
-					index += 1
-				}
-				blocks.append(.table(header: header, rows: rows))
-				continue
-			}
-			if trimmed.hasPrefix(">") {
-				flushParagraph()
-				var quoted: [String] = []
-				while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).hasPrefix(">") {
-					quoted.append(String(lines[index].trimmingCharacters(in: .whitespaces).dropFirst()).trimmingCharacters(in: .whitespaces))
-					index += 1
-				}
-				blocks.append(.quote(quoted.joined(separator: "\n")))
-				continue
-			}
-			if bulletText(line) != nil {
-				flushParagraph()
-				var items: [String] = []
-				while index < lines.count, let item = bulletText(lines[index]) {
-					items.append(item)
-					index += 1
-				}
-				blocks.append(.bullets(items))
-				continue
-			}
-			if orderedItem(line) != nil {
-				flushParagraph()
-				var items: [OrderedItem] = []
-				while index < lines.count, let item = orderedItem(lines[index]) {
-					items.append(item)
-					index += 1
-				}
-				blocks.append(.ordered(items))
-				continue
-			}
-			paragraph.append(line)
-			index += 1
-		}
-		flushParagraph()
-		return blocks
-	}
-
-	private static func headingLevel(_ line: String) -> (level: Int, text: String)? {
-		let hashes = line.prefix { $0 == "#" }.count
-		guard (1 ... 6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
-		return (hashes, String(line.dropFirst(hashes + 1)).trimmingCharacters(in: .whitespaces))
-	}
-
-	private static func isRule(_ line: String) -> Bool {
-		let compact = line.replacingOccurrences(of: " ", with: "")
-		guard compact.count >= 3, let first = compact.first, "-*_".contains(first) else { return false }
-		return compact.allSatisfy { $0 == first }
-	}
-
-	private static func isTableSeparator(_ line: String) -> Bool {
-		let trimmed = line.trimmingCharacters(in: .whitespaces)
-		guard trimmed.contains("-") else { return false }
-		return trimmed.allSatisfy { "|:- ".contains($0) }
-	}
-
-	private static func tableCells(_ line: String) -> [String] {
-		var trimmed = line.trimmingCharacters(in: .whitespaces)
-		if trimmed.hasPrefix("|") { trimmed.removeFirst() }
-		if trimmed.hasSuffix("|") { trimmed.removeLast() }
-		return trimmed.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-	}
-
-	private static func bulletText(_ line: String) -> String? {
-		let trimmed = line.drop { $0 == " " }
-		guard let marker = trimmed.first, "-*+".contains(marker), trimmed.dropFirst().first == " " else { return nil }
-		return String(trimmed.dropFirst(2))
-	}
-
-	private static func orderedItem(_ line: String) -> OrderedItem? {
-		let trimmed = line.drop { $0 == " " }
-		let digits = trimmed.prefix { $0.isASCII && $0.isNumber }
-		guard !digits.isEmpty, digits.count <= 9, let number = Int(digits) else { return nil }
-		let rest = trimmed.dropFirst(digits.count)
-		guard let marker = rest.first, marker == "." || marker == ")", rest.dropFirst().first == " " else { return nil }
-		return OrderedItem(number: number, text: String(rest.dropFirst(2)))
 	}
 }

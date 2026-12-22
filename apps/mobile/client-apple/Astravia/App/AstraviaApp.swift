@@ -42,7 +42,7 @@ struct AstraviaApp: App {
 				.onAppear {
 					model.start()
 					// After the first frame, so warming the keyboard does not hold up launch.
-					Task { KeyboardWarmup.run() }
+					KeyboardWarmup.schedule()
 					#if DEBUG
 					// UI tests and simulator demos pair without the system "open in Astravia?" prompt.
 					if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AstraviaPairURI"),
@@ -56,7 +56,9 @@ struct AstraviaApp: App {
 				.onChange(of: scenePhase) { _, phase in
 					model.setActive(phase == .active)
 					switch phase {
-					case .active: grace.end()
+					case .active:
+						grace.end()
+						KeyboardWarmup.schedule()
 					case .background where model.paired && !ephemeral:
 						grace.begin()
 						BackgroundRefresh.schedule()

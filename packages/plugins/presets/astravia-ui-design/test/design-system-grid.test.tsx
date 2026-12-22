@@ -73,11 +73,27 @@ describe("DesignSystemGrid", () => {
 		expect(document.body.textContent).toContain("Stripe");
 	});
 
-	it("跟在项目宫格之后时画分隔线，当首屏主角时不画", () => {
+	it("跟在项目宫格之后时留出间距、不画分割线，当首屏主角时不加间距", () => {
 		render(<DesignSystemGrid divided busy={false} onPick={() => {}} />);
-		expect(document.body.querySelector("section")?.className).toContain("border-t");
+		const divided = document.body.querySelector("section")?.className ?? "";
+		expect(divided).toContain("mt-10");
+		expect(divided).not.toContain("border-t");
 		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
-		expect(document.body.querySelector("section")?.className).not.toContain("border-t");
+		const plain = document.body.querySelector("section")?.className ?? "";
+		expect(plain).not.toContain("mt-10");
+		expect(plain).not.toContain("border-t");
+	});
+
+	it("分区标题把风格数量以纯文字放在最右侧，没有胶囊徽标", () => {
+		render(<DesignSystemGrid busy={false} onPick={() => {}} />);
+		const header = document.body.querySelector("header");
+		expect(header?.textContent).toContain("gallery.styles.count:2");
+		const count = [...(header?.children ?? [])].find((child) =>
+			child.textContent?.includes("gallery.styles.count"),
+		);
+		expect(count?.className).toContain("text-muted-foreground");
+		expect(count?.className).not.toContain("rounded-full");
+		expect(header?.lastElementChild).toBe(count);
 	});
 
 	it("和项目卡片用同一套宫格，不是横向滚动条", () => {

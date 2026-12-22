@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { useImeCompositionGuard } from "../shared/useImeCompositionGuard";
 import { FILE_TREE_NODE_DROP_CLASS, isDragLeavingElement } from "./drag-target";
 import { getFileIcon } from "./fileIcons";
-import { detectFileTreeDropKind, parseInternalDragPaths, readDroppedFilePaths } from "./drop-payload";
+	import { detectFileTreeDropKind, parseInternalDragPaths, readDroppedFilePaths } from "./drop-payload";
+	import { useFileIconThemeId } from "../shared/FileIconThemeContext";
 import { beginNativeFileDrag } from "./nativeFileDrag";
 import type {
 	FileExplorerDragEntry,
@@ -29,7 +30,6 @@ export interface FileTreeNodeViewProps {
 	isExpanded: boolean;
 	isLoading: boolean;
 	isSelected: boolean;
-	isFocused?: boolean;
 	isRenaming: boolean;
 	/**
 	 * Tree-owned rename draft. When set, the input is controlled and a remount
@@ -98,7 +98,6 @@ export function FileTreeNodeView({
 	isExpanded,
 	isLoading,
 	isSelected,
-	isFocused = false,
 	isRenaming,
 	renameValue: draftValue,
 	renameError,
@@ -121,7 +120,8 @@ export function FileTreeNodeView({
 	const renameValue = draftValue ?? localRenameValue;
 	const inputRef = useRef<HTMLInputElement>(null);
 	const ime = useImeCompositionGuard();
-	const icon = getFileIcon(entry.name, entry.isDirectory, isExpanded);
+	const iconThemeId = useFileIconThemeId();
+	const icon = getFileIcon(entry.name, entry.isDirectory, isExpanded, iconThemeId);
 
 	const hasDraftRef = useRef(draftValue !== undefined);
 	hasDraftRef.current = draftValue !== undefined;
@@ -274,8 +274,7 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 				onDrop={handleDrop}
 				className={cn(
 					"flex items-center gap-1.5 rounded-md px-1.5 py-[3px] text-[12px] cursor-default select-none transition-colors",
-					isSelected && !isRenaming ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/50",
-					isFocused && !isRenaming ? "ring-1 ring-inset ring-primary/40" : null,
+					isSelected && !isRenaming ? "rounded-none bg-accent text-foreground" : "text-foreground hover:bg-accent/50",
 					dragOver && FILE_TREE_NODE_DROP_CLASS,
 				)}
 				style={{ paddingLeft: `${depth * 16 + 6}px` }}

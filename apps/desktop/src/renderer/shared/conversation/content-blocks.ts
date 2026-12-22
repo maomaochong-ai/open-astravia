@@ -34,6 +34,8 @@ export interface ToolPhaseInfo {
 export interface ToolImagePreview {
 	data: string;
 	mimeType: string;
+	/** Optional `astravia-asset://media/...` URL when main process externalized the image payload for IPC. */
+	url?: string;
 	originalPath?: string;
 	originalMimeType?: string;
 	originalSizeBytes?: number;

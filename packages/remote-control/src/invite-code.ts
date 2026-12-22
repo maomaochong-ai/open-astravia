@@ -109,13 +109,33 @@ export function buildInviteQr(invite: InviteQr): string {
 export function parseInviteQr(text: string): InviteQr | undefined {
 	const trimmed = text.trim();
 	if (trimmed.slice(0, INVITE_QR_PREFIX.length).toUpperCase() !== INVITE_QR_PREFIX) return undefined;
-	const [path = "", query = ""] = trimmed.slice(INVITE_QR_PREFIX.length).split("?", 2);
+	const remainder = trimmed.slice(INVITE_QR_PREFIX.length);
+	const queryIndex = remainder.indexOf("?");
+	const path = queryIndex === -1 ? remainder : remainder.slice(0, queryIndex);
+	const query = queryIndex === -1 ? "" : remainder.slice(queryIndex + 1);
 	const [rawCode = "", password = "", ...rest] = path.split("/");
 	const code = normalizeInviteCode(rawCode);
 	if (!code || rest.length > 0 || !isValidInvitePassword(password)) return undefined;
-	const relay = new URLSearchParams(query).get("relay") ?? undefined;
-	if (relay !== undefined && !/^wss?:\/\/[^\s/]+/i.test(relay)) return undefined;
-	return relay ? { code, password, relayBaseUrl: relay } : { code, password };
+	const rawRelay = new URLSearchParams(query).get("relay");
+	if (rawRelay !== null) {
+		const relayBaseUrl = parseInviteRelayUrl(rawRelay);
+		if (!relayBaseUrl) return undefined;
+		return { code, password, relayBaseUrl };
+	}
+	return { code, password };
+}
+
+function parseInviteRelayUrl(value: string): string | undefined {
+	if (value.length === 0 || /\s/.test(value)) return undefined;
+	let parsed: URL;
+	try {
+		parsed = new URL(value);
+	} catch {
+		return undefined;
+	}
+	if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") return undefined;
+	if (!parsed.host || parsed.username || parsed.password || parsed.search || parsed.hash) return undefined;
+	return `${parsed.protocol}//${parsed.host}${parsed.pathname}`.replace(/\/+$/, "");
 }
 
 /** The mailbox's name on the relay; the code itself never leaves the two ends. */
@@ -124,7 +144,10 @@ export function inviteBoxId(code: string): string {
 }
 
 export function inviteBoxUrl(relayBaseUrl: string, boxId: string): string {
-	return `${relayBaseUrl.replace(/^ws(s?):/, "http$1:")}/v2/invite/${boxId}`;
+	const base = relayBaseUrl
+		.replace(/^ws(s?):/i, (_, secure: string) => (secure ? "https:" : "http:"))
+		.replace(/\/+$/, "");
+	return `${base}/v2/invite/${encodeURIComponent(boxId)}`;
 }
 
 export async function sealInvite(

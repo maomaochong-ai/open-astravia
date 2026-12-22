@@ -6,7 +6,7 @@
  * 一次就是一个版本永久缺失。挂在 hook 上，agent 完全不需要知道 git 存在。
  */
 import type { Disposable, PluginContext } from "@astravia-org/plugin-sdk";
-import { cachedDesignPaths } from "../astravia-design/design-presence";
+import { cachedDesignPaths, isRemoteWorkspaceCwd, refreshDesignPaths } from "../astravia-design/design-presence";
 import { pickDesignPaths } from "../astravia-design/discover";
 import { MANIFEST_FILE } from "../astravia-design/manifest-types";
 import { notifyHistoryChanged } from "./history-events";
@@ -25,6 +25,12 @@ async function designsUnder(ctx: PluginContext, cwd: string): Promise<string[]> 
 	if (cached !== undefined) return cached;
 	const local = scannedDesignsByCwd.get(cwd);
 	if (local !== undefined) return local;
+	if (isRemoteWorkspaceCwd(cwd)) {
+		// 远程 SSH 目录递归扫描动辄超过 UserPromptSubmit Hook 的 3 秒超时：
+		// 改为复用统一后台扫描预热缓存，不阻塞发消息。
+		void refreshDesignPaths(ctx.fs, cwd);
+		return [];
+	}
 	try {
 		const bundles = pickDesignPaths(await ctx.fs.listFilesRecursive(cwd, { names: [MANIFEST_FILE] })).bundles;
 		scannedDesignsByCwd.set(cwd, bundles);

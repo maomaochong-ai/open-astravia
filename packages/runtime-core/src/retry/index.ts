@@ -8,6 +8,7 @@ export type {
 	RuntimeTurnRetrySettings,
 	RuntimeTurnRetryStopReason,
 } from "./contracts.js";
+export { RUNTIME_UNLIMITED_RETRIES } from "./contracts.js";
 export {
 	AbortableRuntimeRetryDelay,
 	RuntimeTurnRetryCoordinator,

@@ -11,8 +11,9 @@ import {
 	openSessionFnRef,
 	runningSessionPathsAtom,
 } from "@shared/store/atoms";
+import { forgetRemovedSessionReferencesInDirectory } from "@shared/store/session-reference-cleanup";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
@@ -78,6 +79,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		if (targetSection) setTab(targetSection === SETTINGS_SECTION["storage-largest"].id ? "content" : "overview");
 	}
 	const setConfirm = useSetAtom(confirmDialogAtom);
+	const store = useStore();
 	const conversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const runningSessions = useAtomValue(runningSessionPathsAtom);
 	const automationLinks = useAtomValue(automationSessionLinksAtom);
@@ -187,6 +189,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 			return;
 		}
 		dropOwner((owner) => owner.path === path);
+		forgetRemovedSessionReferencesInDirectory(store, absolutePath);
 		if (activeSession && `${activeSession.cwd}/`.startsWith(`${absolutePath}/`)) setActiveSession(null);
 		// 没登记在项目列表里的目录会报找不到，文件夹已经删掉，不算失败。
 		await removeProject(absolutePath).catch(() => undefined);

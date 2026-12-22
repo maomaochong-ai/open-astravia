@@ -1,26 +1,29 @@
+import { mainT } from "../i18n/index.js";
 import type { WebhookMessage } from "../webhook/index.js";
 import type { BatchTaskStatus } from "./batch-task-state.js";
-import type { BatchProject, BatchTask } from "./batch-task-storage.js";
+import { type BatchProject, type BatchTask, DEFAULT_BATCH_TIMEOUT_MINUTES } from "./batch-task-storage.js";
 
 /**
- * Render a duration in human-friendly Chinese form.
+ * Render a duration in a human-friendly form, in the app language.
  *
- * 0–59s        → "42 秒"
- * 1–59min      → "3 分 42 秒"
- * 1h+          → "1 小时 24 分"
+ * 0–59s        → "42 s"  / "42 秒"
+ * 1–59min      → "3 min 42 s" / "3 分 42 秒"
+ * 1h+          → "1 h 24 min" / "1 小时 24 分"
  */
 function formatDuration(ms: number): string {
 	if (!Number.isFinite(ms) || ms < 0) return "—";
 	const totalSec = Math.round(ms / 1000);
-	if (totalSec < 60) return `${totalSec} 秒`;
+	if (totalSec < 60) return mainT("batchTask.duration.sec", { sec: totalSec });
 	const min = Math.floor(totalSec / 60);
 	const sec = totalSec % 60;
 	if (min < 60) {
-		return sec === 0 ? `${min} 分` : `${min} 分 ${sec} 秒`;
+		return sec === 0 ? mainT("batchTask.duration.min", { min }) : mainT("batchTask.duration.minSec", { min, sec });
 	}
 	const hr = Math.floor(min / 60);
 	const m2 = min % 60;
-	return m2 === 0 ? `${hr} 小时` : `${hr} 小时 ${m2} 分`;
+	return m2 === 0
+		? mainT("batchTask.duration.hour", { hour: hr })
+		: mainT("batchTask.duration.hourMin", { hour: hr, min: m2 });
 }
 
 /** Format a Date as `YYYY-MM-DD HH:mm:ss` in local time. */
@@ -66,11 +69,11 @@ function countStatuses(tasks: BatchTask[]): StatusCounts {
 	return counts;
 }
 
-const STATUS_ROWS: readonly { key: keyof Omit<StatusCounts, "total">; label: string }[] = [
-	{ key: "completed", label: "✅ 成功" },
-	{ key: "failed", label: "❌ 失败" },
-	{ key: "running", label: "🔄 运行中" },
-	{ key: "pending", label: "⏳ 待执行" },
+const STATUS_ROWS: readonly (keyof Omit<StatusCounts, "total" | "paused">)[] = [
+	"completed",
+	"failed",
+	"running",
+	"pending",
 ];
 
 /**
@@ -80,12 +83,14 @@ const STATUS_ROWS: readonly { key: keyof Omit<StatusCounts, "total">; label: str
  * renderers handle `- ` lists and inline bold/code correctly.
  */
 function buildStatusList(counts: StatusCounts): string {
-	return STATUS_ROWS.map(({ key, label }) => `- ${label}：**${counts[key]}**`).join("\n");
+	return STATUS_ROWS.map((key) =>
+		mainT("batchTask.statusLine", { label: mainT(`batchTask.status.${key}`), count: counts[key] }),
+	).join("\n");
 }
 
 /** Strip newlines from error messages so they don't break table rows. */
 function sanitizeError(err: string | undefined): string {
-	if (!err) return "未知错误";
+	if (!err) return mainT("batchTask.unknownError");
 	return err.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
@@ -117,18 +122,20 @@ export function buildTaskFinishedMessage(ctx: TaskFinishedContext): WebhookMessa
 	const duration = startedAt ? formatDuration(finishedAt - startedAt) : "—";
 
 	const success = outcome.kind === "completed";
-	const title = `[${project.name}] ${success ? "✅" : "❌"} 子任务${success ? "已完成" : "失败"}`;
+	const title = mainT(success ? "batchTask.task.titleCompleted" : "batchTask.task.titleFailed", {
+		project: project.name,
+	});
 
 	const resultLine = (() => {
 		switch (outcome.kind) {
 			case "completed":
-				return "✅ 成功";
+				return mainT("batchTask.task.resultCompleted");
 			case "failed":
-				return `❌ 失败`;
+				return mainT("batchTask.task.resultFailed");
 			case "timeout":
-				return "⏰ 超时";
+				return mainT("batchTask.task.resultTimeout");
 			case "artifact-missing":
-				return "❌ 产物缺失";
+				return mainT("batchTask.task.resultArtifactMissing");
 		}
 	})();
 
@@ -137,11 +144,15 @@ export function buildTaskFinishedMessage(ctx: TaskFinishedContext): WebhookMessa
 			case "completed":
 				return null;
 			case "failed":
-				return `**错误**：${sanitizeError(outcome.error)}`;
+				return mainT("batchTask.task.errorFailed", { message: sanitizeError(outcome.error) });
 			case "timeout":
-				return "**错误**：任务超时（60 分钟未完成）";
+				return mainT("batchTask.task.errorTimeout", {
+					minutes: project.timeoutMinutes ?? DEFAULT_BATCH_TIMEOUT_MINUTES,
+				});
 			case "artifact-missing":
-				return `**错误**：产物缺失：${outcome.missing.join("、")}`;
+				return mainT("batchTask.task.errorArtifactMissing", {
+					files: outcome.missing.join(mainT("batchTask.task.listSeparator")),
+				});
 		}
 	})();
 
@@ -149,25 +160,30 @@ export function buildTaskFinishedMessage(ctx: TaskFinishedContext): WebhookMessa
 	const pct = counts.total > 0 ? Math.round((finishedSoFar / counts.total) * 100) : 0;
 
 	const lines: string[] = [
-		"**子任务**：`****`",
-		`**结果**：${resultLine}`,
+		mainT("batchTask.task.subtask"),
+		mainT("batchTask.task.result", { result: resultLine }),
 		...(errorLine ? [errorLine] : []),
-		`**耗时**：${duration}`,
-		`**模型**：\`${modelKey ?? "—"}\``,
+		mainT("batchTask.task.duration", { value: duration }),
+		mainT("batchTask.task.model", { value: modelKey ?? "—" }),
 		"",
 		"---",
 		"",
-		`**总进度** \`${progressBar(finishedSoFar, counts.total)}\` ${finishedSoFar} / ${counts.total} (${pct}%)`,
+		mainT("batchTask.task.progress", {
+			bar: progressBar(finishedSoFar, counts.total),
+			done: finishedSoFar,
+			total: counts.total,
+			pct,
+		}),
 		"",
 		buildStatusList(counts),
 		"",
-		`**正在运行**：**${runningCount}** 个`,
-		`**等待队列**：${counts.pending} 个`,
+		mainT("batchTask.task.running", { count: runningCount }),
+		mainT("batchTask.task.queue", { count: counts.pending }),
 		"",
 		"---",
 		"",
-		`📁 项目：${project.name}`,
-		`🕒 完成于：${formatTimestamp(finishedAt)}`,
+		mainT("batchTask.footer.project", { name: project.name }),
+		mainT("batchTask.footer.finishedAt", { time: formatTimestamp(finishedAt) }),
 	];
 
 	return {
@@ -209,7 +225,12 @@ export function buildProjectSummaryMessage(ctx: ProjectSummaryContext): WebhookM
 	const level: WebhookMessage["level"] = allSuccess ? "success" : allFailed ? "error" : "warn";
 
 	const titleEmoji = allSuccess ? "🎉" : allFailed ? "💥" : "⚠️";
-	const title = `${titleEmoji} ${project.name} 全部完成（${completed} 成功 / ${counts.failed} 失败）`;
+	const title = mainT("batchTask.summary.title", {
+		emoji: titleEmoji,
+		name: project.name,
+		completed,
+		failed: counts.failed,
+	});
 
 	// 总耗时 = 最早 startedAt → 最晚 completedAt（基于 task-states.json 的 lastModified 近似，
 	// 准确性已足够汇报；不强求秒级精确）。
@@ -226,34 +247,42 @@ export function buildProjectSummaryMessage(ctx: ProjectSummaryContext): WebhookM
 
 	const failureList = (() => {
 		const max = 10;
-		const shown = failed.slice(0, max).map((t) => `- \`****\`：${sanitizeError(t.error)}`);
+		const shown = failed
+			.slice(0, max)
+			.map((t) => mainT("batchTask.summary.failureItem", { error: sanitizeError(t.error) }));
 		if (failed.length > max) {
-			shown.push(`- ... 还有 ${failed.length - max} 条`);
+			shown.push(mainT("batchTask.summary.more", { count: failed.length - max }));
 		}
 		return shown;
 	})();
 
 	const summaryList = [
-		`- ✅ 成功：**${completed}**`,
-		`- ❌ 失败：**${counts.failed}**`,
-		`- 合计：**${counts.total}**`,
+		mainT("batchTask.summary.succeeded", { count: completed }),
+		mainT("batchTask.summary.failed", { count: counts.failed }),
+		mainT("batchTask.summary.total", { count: counts.total }),
 	].join("\n");
 
 	const lines: string[] = [
-		`${titleEmoji} **批量项目执行完毕**`,
+		mainT("batchTask.summary.heading", { emoji: titleEmoji }),
 		"",
 		summaryList,
 		"",
-		`**总耗时**：${totalMs !== undefined ? formatDuration(totalMs) : "—"}（首任务开始 → 末任务完成）`,
-		`**平均耗时**：${avgMs !== undefined ? formatDuration(avgMs) : "—"} / 任务`,
-		`**并发度**：${project.concurrency}`,
+		mainT("batchTask.summary.totalTime", { value: totalMs !== undefined ? formatDuration(totalMs) : "—" }),
+		mainT("batchTask.summary.avgTime", { value: avgMs !== undefined ? formatDuration(avgMs) : "—" }),
+		mainT("batchTask.summary.concurrency", { value: project.concurrency }),
 	];
 
 	if (failed.length > 0) {
-		lines.push("", "**失败列表**：", ...failureList);
+		lines.push("", mainT("batchTask.summary.failureList"), ...failureList);
 	}
 
-	lines.push("", "---", "", `📁 项目：${project.name}`, `🕒 完成于：${formatTimestamp(finishedAt)}`);
+	lines.push(
+		"",
+		"---",
+		"",
+		mainT("batchTask.footer.project", { name: project.name }),
+		mainT("batchTask.footer.finishedAt", { time: formatTimestamp(finishedAt) }),
+	);
 
 	return {
 		title,

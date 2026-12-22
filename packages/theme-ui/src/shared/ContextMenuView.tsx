@@ -1,6 +1,6 @@
 import { cn } from "@astravia-org/ui/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@astravia-org/ui/dropdown-menu";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 
 /**
  * 通用右键菜单节点树。支持任意层级嵌套（submenu 里还能再放 submenu），
@@ -13,6 +13,8 @@ export type ContextMenuNode =
 			label: string;
 			/** iconify class，例如 `icon-[solar--pin-linear]` */
 			iconClassName?: string;
+			/** 自定义图标节点（如插件提供的图标）；优先于 `iconClassName`。 */
+			icon?: ReactNode;
 			/** 左侧圆点颜色，用于标签这类以颜色为身份的菜单项 */
 			dotColor?: string;
 			/** 右侧勾选态 */
@@ -43,9 +45,11 @@ export interface ContextMenuViewProps {
 const LABEL_CLASS = "min-w-0 flex-1 truncate";
 
 function NodeIcon({
+	icon,
 	iconClassName,
 	dotColor,
 }: {
+	icon?: ReactNode;
 	iconClassName?: string;
 	dotColor?: string;
 }): JSX.Element | null {
@@ -57,6 +61,13 @@ function NodeIcon({
 				className="h-2.5 w-2.5 shrink-0 rounded-full"
 				style={{ backgroundColor: dotColor }}
 			/>
+		);
+	}
+	if (icon) {
+		return (
+			<span aria-hidden="true" className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+				{icon}
+			</span>
 		);
 	}
 	if (iconClassName) return <span aria-hidden="true" className={cn(iconClassName, "h-3.5 w-3.5 shrink-0")} />;
@@ -87,7 +98,7 @@ function renderNodes(nodes: readonly ContextMenuNode[]): JSX.Element[] {
 				onSelect={node.onSelect}
 				className={node.danger ? "text-destructive" : undefined}
 			>
-				<NodeIcon iconClassName={node.iconClassName} dotColor={node.dotColor} />
+				<NodeIcon icon={node.icon} iconClassName={node.iconClassName} dotColor={node.dotColor} />
 				<span className={LABEL_CLASS}>{node.label}</span>
 				{node.checked ? (
 					<span aria-hidden="true" className="icon-[solar--check-read-linear] h-3.5 w-3.5 shrink-0 text-primary" />

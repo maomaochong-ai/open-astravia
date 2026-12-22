@@ -1,0 +1,14 @@
+/* 未单独声明过渡的按钮 / 链接也会有平滑的悬停与选中变化；放在 base 层，显式 utility 仍可覆盖。 */
+@layer base {
+	@media (prefers-reduced-motion: no-preference) {
+		:where(button, [role="button"], a, summary, select, label) {
+			transition-property: background-color, border-color, color, opacity, box-shadow;
+			transition-duration: 120ms;
+			transition-timing-function: ease;
+		}
+
+		:where(button:not(:disabled):not([aria-disabled="true"]):active, [role="button"]:not([aria-disabled="true"]):active) {
+			translate: 0 0.5px;
+		}
+	}
+}

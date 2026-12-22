@@ -2,6 +2,7 @@ import {
 	CODING_AGENT_COMPACTION_CONFIGURATION,
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
 	CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
+	CODING_AGENT_RETRY_CONFIGURATION_ID,
 } from "@astravia/coding-agent/settings";
 import { ASTRAVIA_OCR_CONFIGURATION_ID, CODING_IMAGE_CONFIGURATION_ID } from "@astravia/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
@@ -39,6 +40,7 @@ describe("DesktopRuntimeConfigurationService", () => {
 			CODING_AGENT_COMPACTION_CONFIGURATION_ID,
 			CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
 			CODING_IMAGE_CONFIGURATION_ID,
+			CODING_AGENT_RETRY_CONFIGURATION_ID,
 		]);
 		expect(
 			catalog.entries.find(({ configurationId }) => configurationId === CODING_IMAGE_CONFIGURATION_ID)?.consumers,
@@ -154,6 +156,44 @@ describe("DesktopRuntimeConfigurationService", () => {
 		await expect(
 			harness.service.set(CODING_IMAGE_CONFIGURATION_ID, { requestBudget: { lowWatermarkBytes: 20_000_000 } }),
 		).rejects.toThrow("low watermark");
+		await harness.service.close();
+	});
+
+	it("exposes the default retry count and persists adjustments without dropping other retry fields", async () => {
+		const fresh = createHarness();
+		expect(
+			(await fresh.service.list()).entries.find(
+				({ configurationId }) => configurationId === CODING_AGENT_RETRY_CONFIGURATION_ID,
+			)?.value,
+		).toEqual({ maxRetries: 3 });
+		await fresh.service.close();
+
+		const harness = createHarness({
+			retry: { enabled: false, maxRetries: 2, baseDelayMs: 500, maxDelayMs: 10_000 },
+		});
+		await harness.service.set(CODING_AGENT_RETRY_CONFIGURATION_ID, { maxRetries: -1 });
+		expect(harness.readAgentSettings().retry).toEqual({
+			enabled: false,
+			maxRetries: -1,
+			baseDelayMs: 500,
+			maxDelayMs: 10_000,
+		});
+		expect(
+			(await harness.service.list()).entries.find(
+				({ configurationId }) => configurationId === CODING_AGENT_RETRY_CONFIGURATION_ID,
+			)?.value,
+		).toEqual({ maxRetries: -1 });
+
+		await harness.service.set(CODING_AGENT_RETRY_CONFIGURATION_ID, { maxRetries: 0 });
+		expect(harness.readAgentSettings().retry).toEqual({
+			enabled: false,
+			maxRetries: 0,
+			baseDelayMs: 500,
+			maxDelayMs: 10_000,
+		});
+		await expect(harness.service.set(CODING_AGENT_RETRY_CONFIGURATION_ID, { maxRetries: -2 })).rejects.toThrow(
+			"maxRetries",
+		);
 		await harness.service.close();
 	});
 

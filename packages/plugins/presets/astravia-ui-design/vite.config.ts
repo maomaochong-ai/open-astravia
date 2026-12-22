@@ -8,6 +8,8 @@ export default defineConfig({
 		astraviaPluginFederation({
 			name: "astravia_ui_design",
 			entry: "./src/index.tsx",
+			hostUi: true,
+			hostThemeUi: true,
 		}),
 	],
 	esbuild: {

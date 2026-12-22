@@ -43,12 +43,11 @@ export interface TodoTimelineLabels {
 
 /**
  * 待办专属的动效标记。CSS 里不写关键帧：毛玻璃窗口每出一帧都要整窗重合成，一个任务里同时亮着的
- * 标签和转弧各自 60fps 逐帧插值会把 GPU 顶满。呼吸与转动由宿主（desktop 的 live-animations）
+ * 标签和状态点各自 60fps 逐帧插值会把 GPU 顶满。呼吸由宿主（desktop 的 live-animations）
  * 按类名挂 steps(16) 的合成器动画，并与其它「进行中」指示器锁同一相位；没有宿主动画时是静止外观。
  * - `todo-label-sheen`：标签的呼吸（只动 opacity；别改回 background-position 扫光，那会每帧重绘文字）
- * - `todo-marker-spin`：进行中条目的转动弧
  *
- * 状态点不在这里——它和底部面板共用 `ActivityStatusDotStyles`。
+ * 状态点与进行中条目的标记不在这里——它们和底部面板共用 `ActivityStatusDotStyles`。
  */
 export const TODO_PROGRESS_CSS = "";
 
@@ -102,10 +101,10 @@ function TodoMarker({ status }: { status: TodoStatusItem["status"] }): JSX.Eleme
 	}
 	if (status === "in_progress") {
 		return (
-			<span className="relative flex h-[15px] w-[15px] items-center justify-center">
-				<span className="absolute inset-0 rounded-full border border-primary/25" />
-				<span className="todo-marker-spin absolute inset-0 rounded-full border border-transparent border-t-primary border-r-primary" />
-				<span className="h-1 w-1 rounded-full bg-primary" />
+			// 不用转弧：宿主动画是每秒 12 步的 steps(16)，旋转在这个帧率下一格一格地跳，看着像掉帧。
+			// 波纹从中心扩散到外圈、核心点同拍呼吸，低帧率下仍连贯，且与标题和触发器上的状态点同一拍。
+			<span className="relative flex h-[15px] w-[15px] items-center justify-center rounded-full border border-primary/40">
+				<ActivityStatusDot pulse tone="primary" />
 			</span>
 		);
 	}

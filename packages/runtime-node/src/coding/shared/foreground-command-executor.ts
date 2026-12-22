@@ -13,6 +13,7 @@ import {
 	prependPathCorrectionNotes,
 	resolveCommandExecutionContext,
 } from "./command-execution-context.js";
+import { assertSafeCommandSearch } from "./command-search-guard.js";
 import type { CommandToolExecutor } from "./command-tool.js";
 import {
 	appendProtectedDirectoryWarning,
@@ -52,6 +53,7 @@ export function createForegroundCommandToolExecutor(options: ForegroundCommandEx
 				request.cwd,
 				options,
 			);
+			assertSafeCommandSearch(spawnContext.command, spawnContext.cwd, options.pathHost);
 			const protectedSnapshot = await snapshotDirectoriesAsync(options.protectedDirectories ?? []);
 			const timeout = request.input.timeout ?? blockUntilSec;
 			return executeForegroundCommand({

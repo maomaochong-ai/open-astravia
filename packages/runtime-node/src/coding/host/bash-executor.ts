@@ -7,7 +7,7 @@ import { setImmediate } from "node:timers";
 import stripAnsi from "strip-ansi";
 import { sanitizeBinaryOutput } from "../shared/text-decoding.js";
 import { truncateTail } from "../shared/truncation.js";
-import { killNodeProcessTree } from "./process-tree.js";
+import { killNodeProcessTree, lowerChildProcessPriority } from "./process-tree.js";
 
 export interface NodeHostBashExecutionOptions {
 	readonly onChunk?: (chunk: string) => void;
@@ -88,6 +88,7 @@ function executeLocal(
 			env: environment,
 			stdio: ["ignore", "pipe", "pipe"],
 		});
+		lowerChildProcessPriority(child.pid);
 		const output = new NodeBashOutputCollector(executionOptions, options.temporaryDirectory);
 		let settled = false;
 		const cleanup = () => {

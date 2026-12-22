@@ -176,6 +176,11 @@ export interface CodingAgentPromptRuntimeSourceContext {
 export interface CodingAgentPromptRuntimeSources {
 	readonly resourceSource: CodingAgentPromptResourceSource;
 	readonly settingsSource: CodingAgentPromptSettingsSource;
+	/**
+	 * 远程项目的资源刷新经 SSH 扫描，通常要数秒到数十秒。置位后 Turn admission
+	 * 不等待刷新：本轮沿用上一次快照，后台扫描完成后从下一次 admission 生效。
+	 */
+	readonly deferredResourceRefresh?: boolean;
 }
 
 export interface CodingAgentRuntimePluginOptions {

@@ -455,6 +455,10 @@
 					"title": "Context compaction",
 					"description": "Control how much context a conversation uses before automatic compaction and how much recent conversation remains unchanged. Manual compaction is unaffected."
 				},
+				"retry": {
+					"title": "Auto retry",
+					"description": "Automatically retry failed model requests after rate limits, network hiccups, or server errors, with increasing delays."
+				},
 				"images": {
 					"title": "Image processing",
 					"description": "Configure image normalization, safety limits, compression, and model request budgets."
@@ -479,6 +483,16 @@
 			"enabled": {
 				"title": "Automatic compaction",
 				"description": "Compact long conversations as they approach the model limit. Manual compaction remains available when this is off."
+			},
+			"maxRetries": {
+				"title": "Retry attempts",
+				"description": "Maximum automatic retries after a request fails. Choose Unlimited to keep retrying until it recovers or you stop it.",
+				"options": {
+					"3": "3 times",
+					"5": "5 times",
+					"10": "10 times",
+					"unlimited": "Unlimited"
+				}
 			},
 			"reserveTokens": {
 				"title": "Remaining-space threshold (tokens)",
@@ -1301,6 +1315,9 @@
 	"deleteArchiveMessage": "Are you sure you want to permanently remove {{name}}? This only removes from archive list, not disk files.",
 	"archiveDelete": "Delete",
 	"noArchivedProjects": "No archived projects",
+	"noArchivedSessions": "No archived sessions",
+	"deleteArchivedSessionConfirm": "Delete Archived Session",
+	"deleteArchivedSessionMessage": "Are you sure you want to permanently remove {{name}}? This only removes from archive list, not disk files.",
 	"unarchive": "Unarchive",
 	"deleteProject": "Delete",
 	"appearanceTitle": "Appearance",
@@ -1667,10 +1684,15 @@
 	"section_team-members": "Members",
 	"section_models-default": "Default model",
 	"defaultModelSection": {
-		"description": "Used for new sessions, scheduled tasks, and anywhere else no model is specified.",
+		"description": "Used by new chats and scheduled tasks when no model is chosen.",
 		"rowTitle": "Default model",
-		"rowDescription": "Used when you have not picked a model; a model chosen in the input bar takes precedence.",
-		"unset": "Not set"
+		"rowDescription": "Set a model for new chats or follow the current chat. You can still pick a different model in the composer.",
+		"unset": "Not set",
+		"noModels": "Add or enable a model to choose a default.",
+		"followSession": "Follow current chat",
+		"followingModel": "Following the chat model ({{model}})",
+		"fallback": "{{unavailable}} is no longer available. New chats will use {{model}}.",
+		"noFallback": "{{unavailable}} is no longer available. Add or enable a model to continue."
 	},
 	"section_models-thinking": "Thinking Mode",
 	"section_models-transport": "OpenAI Responses transport",
@@ -1701,6 +1723,7 @@
 	"section_appshot-gesture": "Trigger Shortcut",
 	"section_appshot-permissions": "Permissions",
 	"section_archived-list": "Archived List",
+	"section_archived-sessions": "Archived Sessions",
 	"section_agent-enhancements": "Enhancements",
 	"section_agent-personalization": "Personalization",
 	"section_agent-images": "Images",
