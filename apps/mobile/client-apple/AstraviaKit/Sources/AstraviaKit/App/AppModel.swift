@@ -32,6 +32,10 @@ public struct AppPlatform {
 	public var configureManager: ((inout ChannelManagerOptions) -> Void)?
 	public var configurePairing: ((inout PairingFlowOptions) -> Void)?
 	public var inviteLookup = InviteCodeLookup()
+	/// Where the plugin view files fetched from the desktop are kept, so a launch need not fetch them
+	/// again. The system may clear it. Nil keeps them in the temporary directory.
+	public var pluginAssetsDirectory: URL?
+
 
 	public init(settings: KeyValueStore, secrets: KeyValueStore, cache: SessionCache, createTransport: @escaping TransportFactory, deviceName: String, onTurnEnd: (() -> Void)? = nil) {
 		self.settings = settings
@@ -111,6 +115,11 @@ public final class AppModel {
 	/// The desktop's pointer shape while the remote desktop is open; nil until it says, or
 	/// from a desktop that cannot (the phone then draws a plain arrow).
 	public private(set) var screenCursor: RemoteScreenCursor?
+	/// The tools whose calls a plugin draws in a web view, and the host page's version.
+	/// Empty until the desktop that declares `pluginViews` has answered.
+	public private(set) var pluginViews: RemotePluginViews = .empty
+	/// What the plugin view web views are served from; replaced with each desktop.
+	@ObservationIgnored public private(set) var pluginAssets: PluginAssetCache
 
 	@ObservationIgnored private let platform: AppPlatform
 	@ObservationIgnored private let pairingStore: PairingStore
@@ -136,6 +145,7 @@ public final class AppModel {
 	public init(platform: AppPlatform) {
 		self.platform = platform
 		pairingStore = PairingStore(settings: platform.settings, secrets: platform.secrets)
+		pluginAssets = PluginAssetCache(directory: Self.pluginAssetsDirectory(platform, desktopKey: nil), fetch: { _ in throw PluginViewError.offline })
 	}
 
 	public var online: Bool { link.isUsable }
@@ -324,6 +334,9 @@ public final class AppModel {
 		lastModelChoice = ModelChoice()
 		resetAllTranscripts()
 		fileCache.removeAll()
+		pluginViews = .empty
+		let assets = pluginAssets
+		Task { await assets.removeAll() }
 		link = .offline
 	}
 
@@ -375,6 +388,7 @@ public final class AppModel {
 		resetAllTranscripts()
 		freshSessions = []
 		fileCache.removeAll()
+		resetPluginViews(for: key)
 		link = .offline
 		startManager(record)
 	}
@@ -397,10 +411,13 @@ public final class AppModel {
 		let manager = ChannelManager(options: options)
 		self.manager = manager
 		unsubscribe.append(manager.subscribe { [weak self] next in
-			guard let self else { return }
+				guard let self else { return }
 			let wasOnline = self.link.isUsable
+			let couldShowViews = self.canShowPluginViews
 			self.link = next
 			if !wasOnline, next.isUsable { Task { await self.refreshSessions() } }
+			// The desktop's capabilities arrive after the link is up, so this is also where a phone first learns it may ask.
+			if !couldShowViews, self.canShowPluginViews { Task { await self.refreshPluginViews() } }
 		})
 		unsubscribe.append(manager.onEvent { [weak self] event in self?.handleEvent(event) })
 		manager.setForeground(active)
@@ -583,6 +600,9 @@ public final class AppModel {
 			followRelay(RemoteAPI.readDeviceStatus(event.payload)?.relayBaseUrl)
 			// Sent on every connection: a desktop that lost the phone for a moment forgot it was watching.
 			if screenOpen, active { syncScreen() }
+		case .pluginViews:
+			// A desktop that did not declare the capability is not asked, and what it pushes is not trusted either.
+			if link.desktop?.pluginViews == true, let views = RemoteAPI.readPluginViews(event.payload) { adoptPluginViews(views) }
 		case .screenStatus:
 			if screenOpen, active, let status = RemoteAPI.readScreenStatus(event.payload) { screen = status }
 		case .screenCursor:
@@ -1062,6 +1082,101 @@ public final class AppModel {
 		let manager = try requireManager()
 		guard online else { throw LinkOfflineError() }
 		guard isAvailable(.files) else { throw FileViewError.unsupportedDesktop }
+		return manager
+	}
+
+	// MARK: Plugin views
+
+	/// The desktop declares `pluginViews` and the link is up: the only time the phone sends those requests.
+	public var canShowPluginViews: Bool { link.isUsable && link.desktop?.pluginViews == true }
+
+	/// The plugin that draws `toolName`'s calls, if the desktop has one.
+	public func pluginView(for toolName: String) -> RemotePluginView? { pluginViews.view(for: toolName) }
+
+	/// Reads the desktop's view list; also the answer to `file_changed`.
+	public func refreshPluginViews() async {
+		guard canShowPluginViews, let manager else { return }
+		do {
+			let result = try await manager.request(.pluginViews)
+			guard self.manager === manager, let views = RemoteAPI.readPluginViews(result) else { return }
+			adoptPluginViews(views)
+		} catch {
+			if !(error is LinkOfflineError) { log.error("plugin.views failed: \(String(describing: type(of: error)), privacy: .public)") }
+		}
+	}
+
+	private func adoptPluginViews(_ views: RemotePluginViews) {
+		guard views != pluginViews else { return }
+		pluginViews = views
+		let assets = pluginAssets
+		Task { await assets.retain(views) }
+	}
+
+	private func resetPluginViews(for desktopKey: String) {
+		pluginViews = .empty
+		pluginAssets = PluginAssetCache(
+			directory: Self.pluginAssetsDirectory(platform, desktopKey: desktopKey),
+			fetch: { [weak self] request in
+				guard let self else { throw PluginViewError.offline }
+				return try await self.fetchPluginAsset(request)
+			},
+			onStale: { [weak self] in
+				Task { @MainActor in await self?.refreshPluginViews() }
+			},
+			chunkBytes: { [weak self] in
+				await self?.pluginAssetChunkBytes()
+			}
+		)
+	}
+
+	private static func pluginAssetsDirectory(_ platform: AppPlatform, desktopKey: String?) -> URL {
+		let root = platform.pluginAssetsDirectory ?? FileManager.default.temporaryDirectory.appending(path: "AstraviaPluginViews", directoryHint: .isDirectory)
+		// Each desktop has its own plugins, and a revision means nothing across two of them.
+		return root.appending(path: PluginAssetCache.component(String((desktopKey ?? "none").prefix(32))), directoryHint: .isDirectory)
+	}
+
+	private func pluginAssetChunkBytes() -> Int? {
+		RemoteFileReader.chunkBytes(on: link.channel)
+	}
+
+	private func fetchPluginAsset(_ request: RemotePluginAssetRequest) async throws -> RemotePluginAssetChunk {
+		let manager = try requirePluginViewManager()
+		guard let chunk = RemoteAPI.readPluginAssetChunk(try await manager.request(.pluginAsset, payload: request.json)) else {
+			throw PluginViewError.failed("malformed plugin.asset answer")
+		}
+		return chunk
+	}
+
+	/// One call of the session with its whole arguments and result; a view cannot be drawn from the previews the transcript keeps.
+	public func toolCall(_ sessionId: String, toolCallId: String) async throws(PluginViewError) -> RemoteToolCall {
+		do {
+			let manager = try requirePluginViewManager()
+			guard let call = RemoteAPI.readToolCall(try await manager.request(.toolCall, payload: ["toolCallId": .string(toolCallId)], sessionId: sessionId)) else {
+				throw PluginViewError.failed("malformed tool.call answer")
+			}
+			return call
+		} catch {
+			throw PluginViewError.from(error)
+		}
+	}
+
+	/// A view's call into its plugin's storage, run by the plugin on the desktop with its own permissions.
+	public func callPlugin(pluginId: String, method: String, args: [JSONValue]) async throws(PluginViewError) -> JSONValue {
+		do {
+			// Only the three storage methods are the phone's to send, whatever the page asks for.
+			guard RemotePluginCallMethod(rawValue: method) != nil else { throw PluginViewError.failed("method not available on the phone: \(method)") }
+			let manager = try requirePluginViewManager()
+			let payload: JSONValue = ["pluginId": .string(pluginId), "method": .string(method), "args": .array(args)]
+			return try await manager.request(.pluginCall, payload: payload)?["result"] ?? .null
+		} catch {
+			throw PluginViewError.from(error)
+		}
+	}
+
+	private func requirePluginViewManager() throws -> ChannelManager {
+		let manager = try requireManager()
+		guard online else { throw LinkOfflineError() }
+		guard link.desktop?.pluginViews == true else { throw PluginViewError.unsupportedDesktop }
 		return manager
 	}
 
