@@ -210,8 +210,13 @@ export const rememberInlineFilePreviewAtom = atom(null, (get, set, cwd: string) 
 	clearInlineFilePreview(get, set);
 });
 
-/** 回到某个 cwd 时恢复它上次的预览；没有记忆时不动全局（避免清掉 tab 挂载前刚写入的预览）。 */
+/**
+ * 回到某个 cwd 时恢复它上次的预览。
+ * 当前已有预览（例如聊天里刚点开的文件先于标签挂载写入）时以新预览为准，
+ * 不用旧记忆把它顶掉；没有记忆时也不动全局。
+ */
 export const restoreInlineFilePreviewAtom = atom(null, (get, set, cwd: string) => {
+	if (get(inlineFilePreviewContextAtom) !== null) return;
 	const remembered = get(inlineFilePreviewByCwdAtom).get(cwd);
 	if (remembered) set(inlineFilePreviewAtom, remembered);
 });

@@ -5,7 +5,7 @@ import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { activeSessionAtom, type ActiveSession, fileTreeCacheAtom } from "@shared/store/atoms";
+import { activeSessionAtom, type ActiveSession, expandedDirsAtom, fileTreeCacheAtom } from "@shared/store/atoms";
 import { useFileTree } from "./useFileTree";
 
 /**
@@ -342,5 +342,56 @@ describe("useFileTree 目录监听", () => {
 		expect(readsDuringSwitch).not.toContain("/repo/a");
 		// 新项目 B 必须读到。
 		expect(readsDuringSwitch).toContain("/repo/b");
+	});
+});
+
+describe("useFileTree 展开状态", () => {
+	it("切走工作区再切回时，恢复该工作区展开的目录并重新读取子层内容", async () => {
+		const store = createStore();
+		function Harness({ path }: { path: string }): ReactNode {
+			useFileTree(path);
+			return null;
+		}
+		const view = render(
+			<Provider store={store}>
+				<Harness path="/repo/restore-one" />
+			</Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		// 模拟用户在文件树里展开了一层子目录。
+		await act(async () => {
+			store.set(expandedDirsAtom, new Set(["/repo/restore-one/src"]));
+			await Promise.resolve();
+		});
+		expect(store.get(expandedDirsAtom).has("/repo/restore-one/src")).toBe(true);
+
+		// 切到另一个工作区：当前展开集合换成新工作区的（空）。
+		view.rerender(
+			<Provider store={store}>
+				<Harness path="/repo/restore-two" />
+			</Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(store.get(expandedDirsAtom).has("/repo/restore-one/src")).toBe(false);
+
+		fs.readDir.mockClear();
+		// 切回原工作区：展开集合与子层目录内容都应恢复。
+		view.rerender(
+			<Provider store={store}>
+				<Harness path="/repo/restore-one" />
+			</Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(store.get(expandedDirsAtom).has("/repo/restore-one/src")).toBe(true);
+		expect(fs.readDir).toHaveBeenCalledWith("/repo/restore-one/src");
+		expect(store.get(fileTreeCacheAtom).has("/repo/restore-one/src")).toBe(true);
 	});
 });

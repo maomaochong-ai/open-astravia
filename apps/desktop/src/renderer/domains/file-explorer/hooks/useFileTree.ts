@@ -21,6 +21,15 @@ import { createDirectoryReloadScheduler, watchPathKey } from "./file-tree-watch-
  */
 const activeDirWatchers = new Map<string, { readonly dir: string; refs: number }>();
 
+/**
+ * 每个工作区记住自己展开过的目录。
+ *
+ * expandedDirsAtom 只保存当前工作区的一份集合；切换会话 / 工作空间时若不先存、切回时
+ * 不恢复，用户刚打开预览的文件所在目录会全部折叠。以根目录为键存内存副本，
+ * 等切回该根时连同目录内容一起恢复。
+ */
+const expandedDirsByRoot = new Map<string, Set<string>>();
+
 function retainDirWatcher(key: string, dir: string): void {
 	const current = activeDirWatchers.get(key);
 	if (current) {
@@ -91,6 +100,8 @@ export function useFileTree(cwdOverride?: string | null) {
 	const preferences = useAtomValue(fileExplorerPreferencesAtom);
 	const cacheRef = useRef(cache);
 	cacheRef.current = cache;
+	const expandedDirsRef = useRef(expandedDirs);
+	expandedDirsRef.current = expandedDirs;
 	const visibleCacheFactoryRef = useRef<FileTreeVisibleCache | null>(null);
 	const visibleCache = useMemo(() => {
 		if (!rootCwd) return cache;
@@ -308,6 +319,9 @@ export function useFileTree(cwdOverride?: string | null) {
 		const previous = prevCwdRef.current;
 		prevCwdRef.current = rootCwd;
 
+		const remembered = rootCwd ? expandedDirsByRoot.get(rootCwd) : undefined;
+		const restored = remembered ? new Set(remembered) : new Set<string>();
+
 		if (previous === null) {
 			if (!rootCwd) return;
 			if (cacheRef.current.has(rootCwd)) {
@@ -320,18 +334,27 @@ export function useFileTree(cwdOverride?: string | null) {
 				return;
 			}
 			setCache(new Map());
-			setExpandedDirs(new Set());
+			setExpandedDirs(restored);
 			setLoadingDirs(new Set([rootCwd]));
 			void loadDir(rootCwd);
+			void Promise.all(
+				[...restored].filter((directory) => isSubPath(directory, rootCwd)).map((directory) => loadDir(directory)),
+			);
 			return;
 		}
 
+		if (previous) expandedDirsByRoot.set(previous, new Set(expandedDirsRef.current));
 		setCache(new Map());
-		setExpandedDirs(new Set());
+		setExpandedDirs(restored);
 		setLoadingDirs(rootCwd ? new Set([rootCwd]) : new Set());
 
 		if (rootCwd) {
 			void loadDir(rootCwd);
+			// 切回工作区时把上次展开的目录重新读回来：否则集合里还有路径，但缓存已清，
+			// 子层内容不在树里，看起来仍像被折叠了。
+			void Promise.all(
+				[...restored].filter((directory) => isSubPath(directory, rootCwd)).map((directory) => loadDir(directory)),
+			);
 		}
 	}, [rootCwd, setCache, setExpandedDirs, setLoadingDirs, loadDir]);
 

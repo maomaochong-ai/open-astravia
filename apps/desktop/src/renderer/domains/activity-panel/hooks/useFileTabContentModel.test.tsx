@@ -170,3 +170,32 @@ it("切走工作区再切回时，恢复该 cwd 上次打开的预览", async ()
 	view.unmount();
 	await act(async () => {});
 });
+
+it("离开文件标签（全部卸载）后再切回同一工作区，恢复该工作区上次打开的预览", async () => {
+	const store = createStore();
+	store.set(setActivityPanelWidthTabAtom, "file");
+	function Probe({ cwd }: { cwd: string | null }) {
+		useFileTabContentModel(cwd);
+		return null;
+	}
+	const first = render(
+		<Provider store={store}>
+			<Probe cwd="/proj-return" />
+		</Provider>,
+	);
+	act(() => store.set(openInlineFilePreviewAtom, { name: "return.ts", path: "/proj-return/return.ts" }));
+	first.unmount();
+	await act(async () => {});
+	expect(store.get(inlineFilePreviewAtom)).toBeNull();
+
+	const second = render(
+		<Provider store={store}>
+			<Probe cwd="/proj-return" />
+		</Provider>,
+	);
+	await act(async () => {});
+	expect(store.get(inlineFilePreviewAtom)?.path).toBe("/proj-return/return.ts");
+
+	second.unmount();
+	await act(async () => {});
+});

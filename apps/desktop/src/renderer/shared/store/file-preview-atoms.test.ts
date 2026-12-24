@@ -129,6 +129,36 @@ describe("内嵌预览的宽度", () => {
 		expect(width()).toBe(700);
 	});
 
+	it("restore keeps a preview that was already opened in the current workspace", async () => {
+		const { preview, store } = await panel();
+		store.set(preview.openInlineFilePreviewAtom, { name: "old.ts", path: "/p/old.ts" });
+		store.set(preview.rememberInlineFilePreviewAtom, "/p");
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)).toBeNull();
+
+		// 聊天里刚点开的文件先写入全局预览，切回工作区时旧记忆不能把它顶掉。
+		store.set(preview.openInlineFilePreviewAtom, { name: "new.ts", path: "/p/new.ts" });
+		store.set(preview.restoreInlineFilePreviewAtom, "/p");
+
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)).toEqual({
+			items: [{ name: "new.ts", path: "/p/new.ts" }],
+			index: 0,
+		});
+	});
+
+	it("restore brings back the preview remembered when leaving a workspace", async () => {
+		const { preview, store, width } = await panel();
+		store.set(preview.openInlineFilePreviewAtom, { name: "old.ts", path: "/p/old.ts" });
+		store.set(preview.rememberInlineFilePreviewAtom, "/p");
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)).toBeNull();
+		expect(width()).toBe(360);
+
+		store.set(preview.restoreInlineFilePreviewAtom, "/p");
+		expect(store.get(preview.inlineFilePreviewContextReadonlyAtom)).toEqual({
+			items: [{ name: "old.ts", path: "/p/old.ts" }],
+			index: 0,
+		});
+	});
+
 	it("用户把面板拖宽到阈值以上时，关掉预览仍会收回默认宽度（否则宽度驱动会立刻重开）", async () => {
 		const { activity, preview, store, width } = await panel();
 		store.set(activity.setActivityPanelWidthTabAtom, "file");
