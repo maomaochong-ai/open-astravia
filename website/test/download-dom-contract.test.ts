@@ -27,12 +27,14 @@ describe("下载入口的 DOM 契约", () => {
 	});
 
 	it("首页与页头都不挂安装包链接", () => {
-		expect(home).not.toContain("dl.astravia.dev");
+		expect(home).not.toContain("releases/download");
 		expect(home).toContain('href="/download"');
 	});
 
 	it("页面里所有产物链接与 DOWNLOAD_VERSION 一致", () => {
-		const versioned = [...download.matchAll(/https:\/\/dl\.astravia\.dev\/app\/v([^/]+)\//g)].map((m) => m[1]);
+		const versioned = [
+			...download.matchAll(/https:\/\/github\.com\/maomaochong-ai\/open-astravia\/releases\/download\/v([^/]+)\//g),
+		].map((m) => m[1]);
 		expect(versioned.length).toBeGreaterThan(0);
 		expect(new Set(versioned)).toEqual(new Set([DOWNLOAD_VERSION]));
 	});
