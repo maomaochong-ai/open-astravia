@@ -47,4 +47,25 @@ describe("useUserMessageCopyAction", () => {
 		});
 		expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
 	});
+
+	it("keeps the copy callback stable across rerenders and copies the latest content", async () => {
+		const writeUserMessage = vi.fn(async () => undefined);
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: { clipboard: { writeUserMessage } },
+		});
+		const { result, rerender } = renderHook(
+			({ text, sources }: { text: string; sources: string[] }) => useUserMessageCopyAction(text, sources),
+			{ initialProps: { text: "first", sources: ["data:image/png;base64,AQID"] } },
+		);
+		const first = result.current;
+		rerender({ text: "second", sources: ["data:image/png;base64,ZZZZ"] });
+		expect(result.current).toBe(first);
+
+		await act(() => result.current());
+		expect(writeUserMessage).toHaveBeenCalledWith({
+			text: "second",
+			images: [{ kind: "data-url", dataUrl: "data:image/png;base64,ZZZZ" }],
+		});
+	});
 });

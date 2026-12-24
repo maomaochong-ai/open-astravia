@@ -9,6 +9,7 @@ import {
 	useContext,
 	useLayoutEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -144,7 +145,8 @@ function UserMessageCopyAction() {
 	const copy = useUserMessageCopyAction(projection.copyText, projection.copyImageSources);
 	const canCopy = Boolean(projection.copyText || projection.copyImageSources.length > 0);
 	useLayoutEffect(() => {
-		offer("copy", canCopy ? copy : undefined);
+		if (!canCopy) return;
+		offer("copy", copy);
 		return () => offer("copy", undefined);
 	}, [canCopy, copy, offer]);
 	return canCopy ? <CopyButton getText={() => projection.copyText} onCopy={copy} /> : null;
@@ -162,16 +164,27 @@ const UserMessageEditAction = withCommands(function EditAction({ commands }) {
 	const { t } = useTranslation("chat");
 	const { message, isLastUserMessage, offer, pin, setPending } = useUserMessageState("UserMessage.EditAction");
 	const edit = commands.useEdit(message, isLastUserMessage);
+	// 命令实现来自上层 hook，可能每次渲染都是新函数；用稳定包装器读最新值，
+	// 避免 layout effect 因函数引用变化而反复 offer / 清空命令（消息行无限更新）。
+	const editRef = useRef(edit);
+	editRef.current = edit;
+	const runEdit = useCallback(() => editRef.current.onEdit(), []);
 	useLayoutEffect(() => {
-		offer("edit", edit.available ? edit.onEdit : undefined);
 		pin("edit", edit.pending);
 		setPending(edit.pending);
-		return () => {
-			offer("edit", undefined);
+	}, [edit.pending, pin, setPending]);
+	useLayoutEffect(() => {
+		if (!edit.available) return;
+		offer("edit", runEdit);
+		return () => offer("edit", undefined);
+	}, [edit.available, offer, runEdit]);
+	useLayoutEffect(
+		() => () => {
 			pin("edit", false);
 			setPending(false);
-		};
-	}, [edit.available, edit.onEdit, edit.pending, offer, pin, setPending]);
+		},
+		[pin, setPending],
+	);
 	if (!edit.available) return null;
 	return (
 		<UserMessagePrimitive.Action
@@ -237,10 +250,14 @@ const UserMessageBranchSwitcher = withCommands(function BranchSwitcher({ command
 const UserMessageDeleteCommand = withCommands(function DeleteCommand({ commands }) {
 	const { message, offer } = useUserMessageState("UserMessage.DeleteCommand");
 	const remove = commands.useDelete(message);
+	const removeRef = useRef(remove);
+	removeRef.current = remove;
+	const runDelete = useCallback(() => removeRef.current.onDelete(), []);
 	useLayoutEffect(() => {
-		offer("delete", remove.available ? remove.onDelete : undefined);
+		if (!remove.available) return;
+		offer("delete", runDelete);
 		return () => offer("delete", undefined);
-	}, [remove.available, remove.onDelete, offer]);
+	}, [offer, remove.available, runDelete]);
 	return null;
 });
 

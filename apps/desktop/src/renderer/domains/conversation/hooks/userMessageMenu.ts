@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useState } from "react";
+import { type MouseEvent, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyUserMessageToClipboard } from "../services/user-message-clipboard";
 
@@ -7,7 +7,12 @@ const CONTEXT_MENU_HEIGHT = 112;
 const CONTEXT_MENU_VIEWPORT_GAP = 8;
 
 export function useUserMessageCopyAction(copyText: string, imageSources: readonly string[]) {
-	return useCallback(() => copyUserMessageToClipboard(copyText, imageSources), [copyText, imageSources]);
+	const latest = useRef({ copyText, imageSources });
+	latest.current = { copyText, imageSources };
+	// projection 每次重建都会给出新的 imageSources 数组；回调保持同一引用、点击时读取最新内容，
+	// 避免消息行每次渲染都换一个 copy 函数，进而让 UserMessage.CopyAction 的
+	// layout effect 反复 offer/清空命令导致 Maximum update depth exceeded。
+	return useCallback(() => copyUserMessageToClipboard(latest.current.copyText, latest.current.imageSources), []);
 }
 
 export function useUserMessageContextMenu({
