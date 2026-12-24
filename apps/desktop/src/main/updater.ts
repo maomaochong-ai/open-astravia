@@ -19,7 +19,7 @@ import { handOffToInstaller, MACOS_SHIPIT_JOB_LABEL } from "./mac-installer-hand
 import { inspectMacBundleSignature } from "./mac-unsigned-installer.js";
 import { runQuitCleanup } from "./quit-cleanup.js";
 import { markPendingUpdateRelaunch } from "./update-relaunch-marker.js";
-import type { UpdateHandoffResult, UpdateInstallMode } from "./updater-engine.js";
+import type { UpdateFeedFallback, UpdateHandoffResult, UpdateInstallMode } from "./updater-engine.js";
 import { resolveUpdateMode, type UpdaterPhase, UpdaterService, type UpdaterState } from "./updater-service.js";
 import { scheduleWindowsQuitWatchdog } from "./windows-quit-watchdog.js";
 
@@ -48,6 +48,39 @@ export function getAppVersion(): string {
 	return app.isPackaged
 		? app.getVersion()
 		: (JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf-8")).version as string);
+}
+
+/**
+ * 开源版主更新源是自有 CDN 上的 generic 清单，同一份 latest*.yml 也随
+ * GitHub Release 发布。主源不可达时回退到 GitHub，避免用户卡在
+ * 「连接不上更新服务器」或下载失败。
+ */
+const OPEN_SOURCE_FALLBACK_FEED = {
+	provider: "github" as const,
+	owner: "maomaochong-ai",
+	repo: "open-astravia",
+	releaseType: "release" as const,
+};
+
+function resolveUpdateFeedFallback(e2eFeedConfigured: boolean): UpdateFeedFallback | undefined {
+	if (!app.isPackaged || e2eFeedConfigured) return undefined;
+	const configPath = join(process.resourcesPath, "app-update.yml");
+	if (!existsSync(configPath)) return undefined;
+	const contents = readFileSync(configPath, "utf8");
+	const provider = /^\s*provider:\s*["']?([^\s"']+)/m.exec(contents)?.[1];
+	const url = /^\s*url:\s*["']?([^\s"']+)/m.exec(contents)?.[1];
+	if (provider !== "generic" || !url) return undefined;
+	try {
+		// 只有官方开源构建（指向自有 CDN）才回退到本仓库的 GitHub Release；
+		// fork 自行配置的更新源不应被改去请求这里。
+		if (new URL(url).hostname.toLowerCase() !== "dl.astravia.dev") return undefined;
+		return {
+			primary: { provider: "generic", url, useMultipleRangeRequest: true },
+			fallback: OPEN_SOURCE_FALLBACK_FEED,
+		};
+	} catch {
+		return undefined;
+	}
 }
 
 /**
@@ -217,6 +250,7 @@ async function createDesktopUpdaterService(): Promise<UpdaterService> {
 		},
 		macInstallTarget,
 		() => getAppLanguage(),
+		resolveUpdateFeedFallback(e2eUpdateFeedConfigured),
 	);
 	const updateMode = resolveUpdateMode({
 		isPackaged: app.isPackaged,

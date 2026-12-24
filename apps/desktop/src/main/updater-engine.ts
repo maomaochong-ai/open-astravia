@@ -78,6 +78,16 @@ export interface NativeMacUpdateEvents {
 	onError(listener: (error: Error) => void): () => void;
 }
 
+/**
+ * 更新源回退：主源（自有 CDN 上的 generic 清单）不可用时，改用备用源
+ * （GitHub Release 上的同一份 latest*.yml 与安装包）检查并下载更新。
+ * 两个源内容一致，回退只改变请求去向，不放松版本或哈希校验。
+ */
+export interface UpdateFeedFallback {
+	primary: Parameters<AppUpdater["setFeedURL"]>[0];
+	fallback: Parameters<AppUpdater["setFeedURL"]>[0];
+}
+
 interface UpdateProviderAccess {
 	updateInfoAndProvider: {
 		provider: {
@@ -221,6 +231,7 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 		private readonly macInstallTarget?: MacUnsignedInstallOptions,
 		// 发布说明是双语的：GitHub 上两段同现，应用内只显示界面语言对应的一段。
 		private readonly getLanguage: () => ReleaseNoteLanguage = () => "en",
+		private readonly feedFallback?: UpdateFeedFallback,
 	) {
 		this.updater.autoDownload = false;
 		// 跨多个版本更新时带上中间每一版的说明，而不只是最新一版。
@@ -246,7 +257,42 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 		await this.innoWindowsUpdate?.markCurrentVersionHealthy();
 	}
 
+	private activeFeed: "primary" | "fallback" = "primary";
+
+	private selectFeed(source: "primary" | "fallback"): void {
+		if (!this.feedFallback) return;
+		this.activeFeed = source;
+		this.updater.setFeedURL(source === "primary" ? this.feedFallback.primary : this.feedFallback.fallback);
+	}
+
 	async checkForUpdates(): Promise<UpdateEngineCheckResult | null> {
+		try {
+			const result = await this.checkFromActiveFeed();
+			if (this.activeFeed === "fallback") {
+				console.info("[updater] update check succeeded on the fallback feed");
+			}
+			return result;
+		} catch (error) {
+			if (!this.feedFallback) throw error;
+			if (this.activeFeed === "fallback") {
+				// 备用源也失败：下一次检查重新先试主源，避免一次故障后永远停在备用源。
+				this.selectFeed("primary");
+				throw error;
+			}
+			console.warn("[updater] primary update feed failed, retrying with the fallback feed", error);
+			this.selectFeed("fallback");
+			try {
+				const result = await this.checkFromActiveFeed();
+				console.info("[updater] update check recovered on the fallback feed");
+				return result;
+			} catch (fallbackError) {
+				this.selectFeed("primary");
+				throw fallbackError;
+			}
+		}
+	}
+
+	private async checkFromActiveFeed(): Promise<UpdateEngineCheckResult | null> {
 		const result = await this.updater.checkForUpdates();
 		if (!result) return null;
 		const info = mapUpdateInfo(result.updateInfo, this.getLanguage());
@@ -262,6 +308,14 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 	}
 
 	downloadUpdate(onProgress: (progress: ProgressInfo) => void, onStaging?: () => void): UpdateEngineDownload {
+		return this.startDownload(onProgress, onStaging, true);
+	}
+
+	private startDownload(
+		onProgress: (progress: ProgressInfo) => void,
+		onStaging: (() => void) | undefined,
+		allowFallbackRetry: boolean,
+	): UpdateEngineDownload {
 		const cancellationToken = new CancellationToken();
 		const abortController = new AbortController();
 		// 两个平台的下载后都还有一段本地安装准备（Windows 的 Inno 展开版本目录、
@@ -342,6 +396,20 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 			.finally(() => {
 				nativeMacReadiness?.dispose();
 				this.updater.off("download-progress", listener);
+			})
+			.catch(async (error: unknown) => {
+				if (!allowFallbackRetry || !this.feedFallback || this.activeFeed !== "primary") throw error;
+				console.warn("[updater] download failed on the primary feed, retrying with the fallback feed", error);
+				this.selectFeed("fallback");
+				try {
+					// 下载用的是上次检查缓存的清单；换了源就必须重新检查，让 electron-updater
+					// 拿到备用源解析出的安装包地址。
+					await this.updater.checkForUpdates();
+				} catch (checkError) {
+					this.selectFeed("primary");
+					throw checkError;
+				}
+				return this.startDownload(onProgress, onStaging, false).promise;
 			});
 
 		return {

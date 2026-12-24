@@ -5,7 +5,7 @@ import { CURRENT_APP_INSTALLER_FILE_NAME, type ProgressInfo, type UpdateInfo } f
 import type { AppUpdater, ResolvedUpdateFileInfo } from "electron-updater";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InnoWindowsUpdateController } from "./inno-windows-update";
-import { ElectronUpdaterEngine, type NativeMacUpdateEvents } from "./updater-engine";
+import { ElectronUpdaterEngine, type NativeMacUpdateEvents, type UpdateFeedFallback } from "./updater-engine";
 
 const temporaryRoots: string[] = [];
 
@@ -726,5 +726,77 @@ describe("ElectronUpdaterEngine", () => {
 		await engine.checkForUpdates();
 		await expect(engine.downloadUpdate(vi.fn()).promise).rejects.toThrow("Inno Setup interrupted");
 		expect(prepareDownloadedInstaller).toHaveBeenCalledOnce();
+	});
+
+	it("retries the update check on the fallback feed when the primary feed fails", async () => {
+		const updateInfo: UpdateInfo = {
+			version: "1.2.3",
+			files: [{ url: "Astravia-1.2.3.exe", sha512: "hash", size: 42 }],
+			path: "Astravia-1.2.3.exe",
+			sha512: "installer",
+			releaseDate: new Date().toISOString(),
+		};
+		const checkForUpdates = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("403 Forbidden"))
+			.mockResolvedValueOnce({ isUpdateAvailable: true, updateInfo });
+		const setFeedURL = vi.fn();
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			setFeedURL,
+			checkForUpdates,
+			updateInfoAndProvider: { provider: { resolveFiles: vi.fn().mockReturnValue([]) } },
+			downloadedUpdateHelper: null,
+		} as unknown as AppUpdater;
+		const fallback: UpdateFeedFallback = {
+			primary: { provider: "generic", url: "https://dl.example.com/app", useMultipleRangeRequest: true },
+			fallback: { provider: "github", owner: "example", repo: "example", releaseType: "release" },
+		};
+		const engine = new ElectronUpdaterEngine(updater, undefined, undefined, {}, undefined, () => "en", fallback);
+
+		const result = await engine.checkForUpdates();
+
+		expect(result).toMatchObject({ hasUpdate: true, info: { version: "1.2.3" } });
+		expect(checkForUpdates).toHaveBeenCalledTimes(2);
+		expect(setFeedURL).toHaveBeenCalledWith(fallback.fallback);
+	});
+
+	it("falls back and retries the download once when the primary download fails", async () => {
+		const updateInfo: UpdateInfo = {
+			version: "1.2.3",
+			files: [{ url: "Astravia-1.2.3.exe", sha512: "hash", size: 42 }],
+			path: "Astravia-1.2.3.exe",
+			sha512: "installer",
+			releaseDate: new Date().toISOString(),
+		};
+		const checkForUpdates = vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo });
+		const downloadUpdate = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("403 Forbidden"))
+			.mockResolvedValueOnce(["C:\\updates\\Astravia-1.2.3.exe"]);
+		const setFeedURL = vi.fn();
+		const updater = {
+			on: vi.fn(),
+			off: vi.fn(),
+			setFeedURL,
+			checkForUpdates,
+			downloadUpdate,
+			updateInfoAndProvider: { provider: { resolveFiles: vi.fn().mockReturnValue([]) } },
+			downloadedUpdateHelper: null,
+		} as unknown as AppUpdater;
+		const fallback: UpdateFeedFallback = {
+			primary: { provider: "generic", url: "https://dl.example.com/app" },
+			fallback: { provider: "github", owner: "example", repo: "example", releaseType: "release" },
+		};
+		const engine = new ElectronUpdaterEngine(updater, undefined, undefined, {}, undefined, () => "en", fallback);
+
+		await engine.checkForUpdates();
+		await expect(engine.downloadUpdate(vi.fn()).promise).resolves.toEqual(["C:\\updates\\Astravia-1.2.3.exe"]);
+
+		expect(setFeedURL).toHaveBeenCalledWith(fallback.fallback);
+		// 换源后必须重新检查，拿到备用源解析出的安装包地址
+		expect(checkForUpdates).toHaveBeenCalledTimes(2);
+		expect(downloadUpdate).toHaveBeenCalledTimes(2);
 	});
 });
