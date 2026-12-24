@@ -84,9 +84,8 @@ website/
 - **升级版本号**（发版后）：由 `desktop-release` 自动跑 `scripts/release/bump-website-version.mjs`，改齐 4 个文件
   （`src/pages/download.tsx` 的 `DOWNLOAD_VERSION` 与产物链接、`package.json` 的 `version`、
   `test/download-target.test.ts` 的 `VERSION`）。只有手工补发时才需要自己跑（`--check` 可校对）
-- **下载链接**：指向 GitHub Release 资产 `https://github.com/maomaochong-ai/open-astravia/releases/download/v<版本>/<产物名>`，
-  必须在 Release 发布完成后再改版本号，否则链接 404（R2 下载镜像恢复前不再依赖 `dl.astravia.dev`）。
-  顺序见 [docs/release/desktop-release-runbook.md](../docs/release/desktop-release-runbook.md) 的「顺序不能换」
+- **下载链接**：指向 R2 直链 `https://dl.astravia.dev/app/v<版本>/<产物名>`，必须在产物上传完成后再改版本号，
+  否则链接 404。顺序见 [docs/release/desktop-release-runbook.md](../docs/release/desktop-release-runbook.md) 的「顺序不能换」
 
 ## 部署
 

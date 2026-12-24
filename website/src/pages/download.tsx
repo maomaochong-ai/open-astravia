@@ -5,11 +5,11 @@ import { resolveMobileInstall, resolveMobilePlatform } from "../lib/mobile-insta
 import { Icon } from "../app/ui";
 import { type LocalizedText, useLang } from "../app/lang";
 
-// 必须与 GitHub Release v<版本> 上真实存在的资产一致：先发布 Release、再改这里；顺序反了
-// 用户点下载就是 404。R2 镜像恢复前，下载入口直接走 Release，保证按钮可用。
-export const DOWNLOAD_VERSION = "0.6.55";
+// 必须与 R2 上真实存在的 app/v<版本>/ 目录一致：先上传产物、再改这里；顺序反了
+// 用户点下载就是 404。
+export const DOWNLOAD_VERSION = "0.6.54";
 
-const BASE = `https://github.com/maomaochong-ai/open-astravia/releases/download/v${DOWNLOAD_VERSION}`;
+const BASE = `https://dl.astravia.dev/app/v${DOWNLOAD_VERSION}`;
 
 /** 产物标签里只有「平台 / 架构 / 格式」这类专有名词，中英一致，只有少数带说明的才需要译。 */
 const OTHERS: { label: LocalizedText; href: string; rec?: boolean }[] = [

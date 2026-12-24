@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { resolveDownloadOs, resolveDownloadTarget } from "../src/lib/download-target";
 
-const VERSION = "0.6.55";
-const BASE = `https://github.com/maomaochong-ai/open-astravia/releases/download/v${VERSION}`;
+const VERSION = "0.6.54";
+const BASE = `https://dl.astravia.dev/app/v${VERSION}`;
 
 /** Apple Silicon 上的 Chrome / Safari 同样上报 "Intel Mac OS X"，这是 issue #5 的根因。 */
 const MAC_UA =
