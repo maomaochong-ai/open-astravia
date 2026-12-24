@@ -105,12 +105,27 @@ export type { SetPluginDevLinkOptions } from "./plugin-dev-link-service.js";
  */
 const pluginsChangedListeners = new Set<() => void>();
 
+/**
+ * 插件目录的只读快照，供能力鉴权等热点路径使用。
+ *
+ * resolvePermissions 在每次插件能力调用时都会执行；若每次都 listPlugins()，
+ * 会同步扫描系统插件目录、读取清单与 plugins-manifest.json，主线程因此被反复卡住。
+ * 缓存只在插件变更广播时失效，安装/启用/停用后立即看到新状态。
+ */
+let pluginLookupCache: ReadonlyMap<string, InstalledPlugin> | undefined;
+
+export function getPluginLookup(): ReadonlyMap<string, InstalledPlugin> {
+	pluginLookupCache ??= new Map(listPlugins().map((plugin) => [plugin.id, plugin]));
+	return pluginLookupCache;
+}
+
 export function onPluginsChanged(listener: () => void): () => void {
 	pluginsChangedListeners.add(listener);
 	return () => pluginsChangedListeners.delete(listener);
 }
 
 export function broadcastPluginsChanged(event?: PluginsChangedEvent): void {
+	pluginLookupCache = undefined;
 	for (const listener of pluginsChangedListeners) {
 		try {
 			listener();
@@ -197,6 +212,7 @@ export function clearPluginSecrets(pluginId: string): void {
 	pluginSecretsStore.clear(pluginId);
 }
 
+/** @internal plugin-catalog 内部与插件变更感知入口使用；热点路径请走 getPluginLookup(). */
 export function listPlugins(): InstalledPlugin[] {
 	const system = discoverSystemPlugins();
 	const reserved = new Set(system.map((plugin) => plugin.id));

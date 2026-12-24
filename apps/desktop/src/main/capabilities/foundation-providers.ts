@@ -30,7 +30,7 @@ import {
 	writeFilesystemFile,
 } from "../filesystem/filesystem-service.js";
 import type { JobManager } from "../jobs/job-manager.js";
-import { listPlugins } from "../plugins/plugin-catalog.js";
+import { getPluginLookup } from "../plugins/plugin-catalog.js";
 import { electronManualRedirectFetch } from "../plugins/plugin-network-electron-fetch.js";
 import { requestForPlugin as requestNetwork } from "../plugins/plugin-network-service.js";
 import {
@@ -215,7 +215,7 @@ export function registerDesktopFoundationProviders(
 		bindCapability(FOUNDATION_NETWORK_CAPABILITIES.REQUEST, {
 			execute: async ({ namespace, request }, context) => {
 				assertNotAborted(context.signal);
-				const plugin = listPlugins().find((candidate) => candidate.id === namespace);
+				const plugin = getPluginLookup().get(namespace);
 				if (!plugin || !plugin.enabled) {
 					throw new CapabilityError(CAPABILITY_ERROR_CODES.ACCESS_DENIED, "Plugin network access is unavailable");
 				}

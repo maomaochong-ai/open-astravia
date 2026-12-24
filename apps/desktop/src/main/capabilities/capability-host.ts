@@ -7,7 +7,7 @@ import { ArtifactStore } from "../artifacts/artifact-store.js";
 import { getBrowserAutomationService } from "../browser-automation/index.js";
 import { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
-import { listPlugins } from "../plugins/plugin-catalog.js";
+import { getPluginLookup } from "../plugins/plugin-catalog.js";
 import { registerDesktopDomainProviders } from "./domain-providers.js";
 import { registerDesktopFoundationProviders } from "./foundation-providers.js";
 import { PluginCapabilityAdapter } from "./integrations/plugin/index.js";
@@ -45,16 +45,16 @@ function createDesktopCapabilityHost(): DesktopCapabilityHost {
 	const access = new CapabilityAccessController(hub, { audit: auditCapabilityAccess });
 	const pluginAdapter = new PluginCapabilityAdapter(access, {
 		resolvePermissions: (pluginId) => {
-			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
+			const plugin = getPluginLookup().get(pluginId);
 			if (!plugin || !plugin.enabled) return [];
 			return plugin.permissions.filter((permission) => plugin.grantedPermissions.includes(permission));
 		},
 		resolveBrowserAllowedHosts: (pluginId) => {
-			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
+			const plugin = getPluginLookup().get(pluginId);
 			return plugin?.enabled === true ? plugin.allowedBrowserHosts : [];
 		},
 		isOfficialPlugin: (pluginId) => {
-			const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
+			const plugin = getPluginLookup().get(pluginId);
 			return plugin?.enabled === true && plugin.trustLevel === "official";
 		},
 		onSessionLifecycle: (event) => {

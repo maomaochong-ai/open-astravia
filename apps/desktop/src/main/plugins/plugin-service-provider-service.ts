@@ -15,12 +15,13 @@ import type {
 	PluginServiceStatus,
 } from "@astravia-org/plugin-sdk";
 import { webContents } from "electron";
+import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
 import { PLUGIN_EXECUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { getAppLogger } from "../logger.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
 import { createPluginCommandEnvironment } from "./command-environment.js";
 import { spawnCrossPlatformCommand } from "./command-launcher.js";
-import { listPlugins } from "./plugin-catalog.js";
+import { getPluginLookup } from "./plugin-catalog.js";
 import { readPluginServiceResponse } from "./plugin-service-response.js";
 import { PluginServiceRuntimeInstaller, type PluginServiceRuntimePaths } from "./plugin-service-runtime-installer.js";
 
@@ -58,7 +59,7 @@ interface ServiceRecord {
 }
 
 interface PluginServiceProviderDependencies {
-	listPlugins: typeof listPlugins;
+	listPlugins: () => InstalledPlugin[];
 	installer: Pick<PluginServiceRuntimeInstaller, "getPlatform" | "install" | "resolve">;
 	fetchClient: (url: string, init?: RequestInit) => Promise<Response>;
 	spawnProcess: typeof spawnCrossPlatformCommand;
@@ -260,7 +261,7 @@ export class PluginServiceProviderService {
 		private readonly dependencies: PluginServiceProviderDependencies = (() => {
 			const rootDirectory = join(getAstraviaHomePath(), "plugin-services");
 			return {
-				listPlugins,
+				listPlugins: () => Array.from(getPluginLookup().values()),
 				installer: new PluginServiceRuntimeInstaller(rootDirectory),
 				fetchClient: fetch,
 				spawnProcess: spawnCrossPlatformCommand,
@@ -791,7 +792,7 @@ export class PluginServiceProviderService {
 		pluginId: string,
 		serviceId: string,
 	): {
-		plugin: ReturnType<typeof listPlugins>[number];
+		plugin: InstalledPlugin;
 		service: PluginServiceProviderManifest;
 	} {
 		const plugin = this.dependencies.listPlugins().find((candidate) => candidate.id === pluginId);
