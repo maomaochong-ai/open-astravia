@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, type FileHandle, mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import {
 	applyConversationDocumentCommand,
 	applyStoredEventToConversationDocument,
@@ -70,6 +71,16 @@ import { nodeErrorCode } from "./node-error-code.js";
  * 但也不能无上限驻留，因此超出后按访问顺序淘汰。
  */
 const MAX_CACHED_CONVERSATION_BYTES = 64 * 1024 * 1024;
+/**
+ * 单次同步解析的字节上限。长会话可达数十 MB，一次读完并 JSON.parse 全部行会把
+ * 主进程事件循环按住数秒（diagnostics 里的 main loop blocked）。按块读取、每块
+ * 只解析完整行，块间让出事件循环，把长任务拆成短任务。
+ */
+const CONVERSATION_READ_CHUNK_BYTES = 256 * 1024;
+
+function yieldToEventLoop(): Promise<void> {
+	return new Promise((resolve) => setImmediate(resolve));
+}
 
 export interface FileConversationRepositoryOptions {
 	readonly rootDir: string;
@@ -742,20 +753,39 @@ export class FileConversationRepository
 		sessionId: string,
 	): Promise<number> {
 		if (size <= offset) return offset;
-		const buffer = Buffer.allocUnsafe(size - offset);
-		let filled = 0;
-		while (filled < buffer.length) {
-			const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, offset + filled);
-			if (bytesRead === 0) break;
-			filled += bytesRead;
+		const decoder = new StringDecoder("utf8");
+		let pendingText = "";
+		let position = offset;
+
+		while (position < size) {
+			const length = Math.min(CONVERSATION_READ_CHUNK_BYTES, size - position);
+			const buffer = Buffer.allocUnsafe(length);
+			let filled = 0;
+			while (filled < length) {
+				const { bytesRead } = await handle.read(buffer, filled, length - filled, position + filled);
+				if (bytesRead === 0) break;
+				filled += bytesRead;
+			}
+			if (filled === 0) break;
+			position += filled;
+
+			const text = pendingText + decoder.write(buffer.subarray(0, filled));
+			const boundary = text.lastIndexOf("\n");
+			if (boundary >= 0) {
+				appendConversationFileText(accumulator, text.slice(0, boundary + 1), sessionId);
+				pendingText = text.slice(boundary + 1);
+			} else {
+				pendingText = text;
+			}
+			if (position < size) await yieldToEventLoop();
 		}
-		if (filled === 0) return offset;
-		const chunk = buffer.subarray(0, filled).toString("utf8");
-		// 读取区间总是从记录边界开始；尾部不完整时由解析器报既有错误，不静默截断。
-		appendConversationFileText(accumulator, chunk, sessionId);
+
+		// 尾部不完整时仍交给解析器报既有错误，不静默截断。
+		const tail = pendingText + decoder.end();
+		if (tail.length > 0) appendConversationFileText(accumulator, tail, sessionId);
 		// 偏移按实际读到的字节推进：重编码后的字节数在尾部多字节字符被截断时会多算 1–2 字节，
 		// 下次就会从记录中间开始解析，把截断伪装成文件损坏。
-		return offset + filled;
+		return position;
 	}
 
 	/**

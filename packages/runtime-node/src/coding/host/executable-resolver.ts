@@ -17,13 +17,37 @@ const executableNames: Record<CodingToolExecutable, string> = {
 	rg: "rg",
 };
 
+const COMMAND_EXISTS_TTL_MS = 60_000;
+const commandExistsCache = new Map<string, { readonly exists: boolean; readonly expiresAt: number }>();
+
+function currentPathValue(): string {
+	const key = Object.keys(process.env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+	return process.env[key] ?? "";
+}
+
+/**
+ * `fd --version` / `rg --version` 是同步 spawn，每次工具解析都跑会把主线程按住上百毫秒。
+ * 默认探测按 (command, PATH) 缓存一分钟；测试或调用方注入 commandExists 时仍按原样
+ * 每次重新检查，保留可替换探测器的语义。
+ */
 function defaultCommandExists(command: string): boolean {
+	const key = `${command}\0${currentPathValue()}`;
+	const now = Date.now();
+	const cached = commandExistsCache.get(key);
+	if (cached && cached.expiresAt > now) return cached.exists;
+	let exists = false;
 	try {
 		const result = spawnSync(command, ["--version"], { stdio: "ignore" });
-		return result.error === undefined;
+		exists = result.error === undefined;
 	} catch {
-		return false;
+		exists = false;
 	}
+	if (commandExistsCache.size >= 64) {
+		const oldest = commandExistsCache.keys().next().value;
+		if (oldest !== undefined) commandExistsCache.delete(oldest);
+	}
+	commandExistsCache.set(key, { exists, expiresAt: now + COMMAND_EXISTS_TTL_MS });
+	return exists;
 }
 
 export function createLocalCodingToolExecutableResolver(

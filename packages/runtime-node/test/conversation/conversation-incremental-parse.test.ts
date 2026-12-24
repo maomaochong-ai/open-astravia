@@ -180,6 +180,29 @@ describe("FileConversationRepository incremental reads", () => {
 		expect((await repository.load(sessionId)).version).toBe(4);
 	});
 
+	it("streams a large multibyte append in chunks and matches a cold parse", async () => {
+		const { repository, rootDir } = await createRepository();
+		const sessionId = "large-chunk-session";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, turn(sessionId, "turn-1", "first"));
+		// 先把缓存推到第一轮结束，后面新增的大段才走按块增量读取。
+		expect((await repository.load(sessionId)).version).toBe(4);
+
+		// 超过多个 256KB 读取块，且全是 3 字节字符：块边界必然落在某个多字节字符中间。
+		const huge = "汉字边界测试".repeat(90_000);
+		await repository.append(sessionId, 4, turn(sessionId, "turn-2", huge));
+
+		const warm = await repository.load(sessionId);
+		const userMessages = warm.messages.filter((message) => message.role === "user");
+		expect(userMessages[1]).toMatchObject({ role: "user", content: huge });
+		expect(warm.version).toBe(8);
+
+		const cold = new FileConversationRepository({ rootDir });
+		expect(await cold.load(sessionId)).toEqual(warm);
+		await cold.close();
+		await repository.close();
+	});
+
 	it("reports corruption at absolute file lines, not offsets inside the appended chunk", async () => {
 		const { repository } = await createRepository();
 		const sessionId = "absolute-line-session";
