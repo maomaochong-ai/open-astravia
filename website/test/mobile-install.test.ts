@@ -29,14 +29,18 @@ describe("resolveMobilePlatform", () => {
 describe("resolveMobileInstall", () => {
 	it("iOS 给 IPA 并说明要自己签名", () => {
 		const target = resolveMobileInstall("ios");
-		expect(target.href).toBe("https://dl.astravia.dev/client-mobile/Astravia-ios.ipa");
+		expect(target.href).toBe(
+			"https://github.com/maomaochong-ai/open-astravia/releases/latest/download/Astravia-ios.ipa",
+		);
 		expect(target.label).toBe("下载 IPA");
 		expect(target.meta).toContain("Apple ID");
 	});
 
 	it("Android 给固定文件名的 APK", () => {
 		const target = resolveMobileInstall("android");
-		expect(target.href).toBe("https://dl.astravia.dev/client-mobile/Astravia-arm64-v8a.apk");
+		expect(target.href).toBe(
+			"https://github.com/maomaochong-ai/open-astravia/releases/latest/download/Astravia-arm64-v8a.apk",
+		);
 		expect(target.label).toBe("下载 APK");
 	});
 
@@ -61,8 +65,10 @@ describe("下载页的手机端区块", () => {
 		expect(block).toContain("7 天");
 	});
 
-	it("两个入口都指向 client-mobile 下的固定产物", () => {
-		expect(block).toContain("https://dl.astravia.dev/client-mobile/Astravia-ios.ipa");
-		expect(block).toContain("https://dl.astravia.dev/client-mobile/Astravia-arm64-v8a.apk");
+	it("两个入口都指向 Release 上的固定产物", () => {
+		expect(block).toContain("https://github.com/maomaochong-ai/open-astravia/releases/latest/download/Astravia-ios.ipa");
+		expect(block).toContain(
+			"https://github.com/maomaochong-ai/open-astravia/releases/latest/download/Astravia-arm64-v8a.apk",
+		);
 	});
 });

@@ -60,7 +60,11 @@ export function resolveMacArchitecture(signals: DownloadSignals): DownloadArchit
 
 export function resolveDownloadTarget(
 	signals: DownloadSignals,
-	{ version, base = `https://dl.astravia.dev/app/v${version}`, intelHint = true }: DownloadTargetOptions,
+	{
+		version,
+		base = `https://github.com/maomaochong-ai/open-astravia/releases/download/v${version}`,
+		intelHint = true,
+	}: DownloadTargetOptions,
 ): DownloadTarget {
 	const os = resolveDownloadOs(signals.userAgent);
 
