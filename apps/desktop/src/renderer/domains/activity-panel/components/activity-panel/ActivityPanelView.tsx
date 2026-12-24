@@ -1,5 +1,6 @@
 import { TabBar } from "@shared/components/ui/tab-bar";
 import { isMac } from "@shared/lib/platform";
+import { ACTIVITY_PANEL_MIN_CHAT_AREA } from "@shared/store/atoms";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import { ActivityPanel as ActivityPanelPrimitive } from "@astravia-org/theme-ui/activity/ActivityPanel";
 import { type ComponentType, useEffect, useRef, useState } from "react";
@@ -154,6 +155,15 @@ export function ActivityPanelView({
 					ref={desktopRef}
 					present={!model.narrowSheet}
 					data-activity-panel-dock={model.isOpen ? "open" : "closed"}
+					style={
+						isMaximized
+							? undefined
+							: {
+									// JS 宽度只是意图，布局上再兜一层：即使窗口刚被分屏、宽度同步晚了一帧，
+									// 面板也不能把对话区压到最小阅读宽度以下。
+									maxWidth: `max(${model.minWidth}px, calc(100% - ${ACTIVITY_PANEL_MIN_CHAT_AREA}px))`,
+								}
+					}
 				>
 					<ActivityPanelPrimitive.Surface ref={surfaceRef}>{panelBody}</ActivityPanelPrimitive.Surface>
 					{isMaximized ? null : <ActivityPanelPrimitive.ResizeHandle />}

@@ -56,18 +56,20 @@ export function ActivityPanelRoot({
 	onResizeEnd,
 	onResizeReset,
 }: ActivityPanelRootProps): JSX.Element {
-	const liveWidthRef = useRef(width);
-	const [liveWidth, setLiveWidth] = useState(width);
+	const clampWidth = (value: number): number => Math.min(maxWidth, Math.max(minWidth, value));
+	const resolvedWidth = clampWidth(width);
+	const liveWidthRef = useRef(resolvedWidth);
+	const [liveWidth, setLiveWidth] = useState(resolvedWidth);
 	const [locallyResizing, setLocallyResizing] = useState(false);
 	const resizeBoundsRef = useRef({ minWidth, maxWidth });
 	resizeBoundsRef.current = { minWidth, maxWidth };
 
 	const resizeStart = useCallback((): void => {
-		liveWidthRef.current = width;
-		setLiveWidth(width);
+		liveWidthRef.current = resolvedWidth;
+		setLiveWidth(resolvedWidth);
 		setLocallyResizing(true);
 		onResizeStart?.();
-	}, [onResizeStart, width]);
+	}, [onResizeStart, resolvedWidth]);
 	const resize = useCallback(
 		(delta: number): void => {
 			const bounds = resizeBoundsRef.current;
@@ -93,7 +95,7 @@ export function ActivityPanelRoot({
 		<ActivityPanelContext.Provider
 			value={{
 				close,
-				displayedWidth: locallyResizing ? liveWidth : width,
+				displayedWidth: locallyResizing ? clampWidth(liveWidth) : resolvedWidth,
 				isOpen,
 				isResizing: locallyResizing || isResizing,
 				resize,
@@ -161,7 +163,12 @@ export const ActivityPanelSurface = forwardRef<HTMLDivElement, ActivityPanelSurf
 					isOpen ? "opacity-100" : "pointer-events-none opacity-0",
 					className,
 				)}
-				style={{ ...style, width: displayedWidth, transform: isOpen ? "none" : "translateX(100%)" }}
+				style={{
+					...style,
+					width: displayedWidth,
+					maxWidth: "100%",
+					transform: isOpen ? "none" : "translateX(100%)",
+				}}
 				{...props}
 			>
 				{children}

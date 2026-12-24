@@ -30,3 +30,28 @@ describe("ActivityPanel header", () => {
 		expect(markup).toContain("pt-3");
 	});
 });
+
+describe("ActivityPanel width clamp", () => {
+	function renderPanel(width: number): string {
+		return renderToStaticMarkup(
+			<ActivityPanel.Root isOpen width={width} minWidth={200} maxWidth={500} onOpenChange={() => undefined}>
+				<ActivityPanel.Desktop>
+					<ActivityPanel.Surface>内容</ActivityPanel.Surface>
+				</ActivityPanel.Desktop>
+			</ActivityPanel.Root>,
+		);
+	}
+
+	it("clamps a wider-than-max width so the panel never squeezes the conversation", () => {
+		const markup = renderPanel(900);
+		expect(markup).toContain("width:500px");
+		expect(markup).not.toContain("width:900px");
+	});
+
+	it("clamps a narrower-than-min width and caps the surface at its container", () => {
+		const markup = renderPanel(120);
+		expect(markup).toContain("width:200px");
+		expect(markup).not.toContain("width:120px");
+		expect(markup).toContain("max-width:100%");
+	});
+});
