@@ -521,10 +521,12 @@ jobs:
   # 就是这条约束，漏一步用户点下去就是 404。
   publish-r2:
     name: publish installers → R2
+    # R2 镜像属于可选的付费镜像：仓库变量 ASTRAVIA_R2_MIRROR_ENABLED 未设为 true 时跳过，
+    # 开源版直接以 GitHub Release 作为下载与更新源，发布流程不再被 R2 订阅状态卡住。
     # 等元数据作业把 Release 定稿后再拉资产：两者原本同时从 build 出发，R2 的下载
     # 可能赶在最后一个平台的安装包传完之前，拿到 0 个匹配资产而直接失败。
     needs: [prepare, build, publish-update-metadata]
-    if: needs.prepare.outputs.should-publish == 'true' && needs.prepare.outputs.release_target == 'github' && needs.prepare.outputs.channel != 'test'
+    if: needs.prepare.outputs.should-publish == 'true' && needs.prepare.outputs.release_target == 'github' && needs.prepare.outputs.channel != 'test' && vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true'
     uses: ./.github/workflows/upload-release-to-r2.yml
     with:
       version: ${{ needs.prepare.outputs.release-version }}
@@ -586,7 +588,7 @@ jobs:
   # 重跑就覆盖；升版 PR 只是把版本号送回 dev，上线用的分支另从 main 派生。
   publish-website:
     name: prepare website release branches
-    needs: [prepare, publish-update-channel]
+    needs: [prepare, publish-update-metadata]
     if: needs.prepare.outputs.should-publish == 'true' && needs.prepare.outputs.release_target == 'github' && needs.prepare.outputs.channel != 'test'
     runs-on: ubuntu-latest
     timeout-minutes: 10
