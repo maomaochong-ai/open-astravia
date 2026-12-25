@@ -19,6 +19,7 @@ import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelP
 import { ModelMenuFooterContext } from "../../components/input-bar/model-menu-footer-context";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { InputBar } from "../../components/InputBar";
+import { WinterComposerDecor } from "../../components/new-session/ornament/WinterComposerDecor";
 import { ContextRing } from "../../components/ContextRing";
 import type { AtPanelItem } from "../../components/AtPanel";
 import type { InputBarContentWidth, InputBarDrawerItem, InputBarModel } from "../../components/input-bar/types";
@@ -550,6 +551,7 @@ export function TeamComposerConnector({
 			onOpen: trigger.handlePlusClick,
 		},
 		routing,
+		cardDecor: WinterComposerDecor,
 		leadingTools: [{ kind: "execution-mode", model: executionModeModel }],
 		trailingTools: contextRingModel ? [{ kind: "context-usage", model: contextRingModel, render: renderContextRing }] : [],
 		sendBehavior: "queueable",

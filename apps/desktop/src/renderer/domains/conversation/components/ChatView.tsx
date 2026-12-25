@@ -23,6 +23,7 @@ import { ChatHeaderNewSessionButton } from "./chat-view/ChatHeaderNewSessionButt
 import { DefaultChatView, ChatComposer } from "./chat-view/DefaultChatView";
 import { SessionConversation } from "../session-conversation/SessionConversation";
 import { DefaultInputBarConnector } from "./input-bar/DefaultInputBarConnector";
+import { WinterComposerDecor } from "./new-session/ornament/WinterComposerDecor";
 import type { ChatViewProps } from "./chat-view/types";
 
 const SessionFeed = memo(SessionConversation);
@@ -43,6 +44,7 @@ export const DefaultChatComposer = memo(function DefaultChatComposer({
 				onSendQueued={onSendQueued}
 				cwdOverride={cwdOverride}
 				workSurface={workSurface}
+				cardDecor={WinterComposerDecor}
 			/>
 		</ChatComposer>
 	);

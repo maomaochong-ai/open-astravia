@@ -19,6 +19,7 @@ vi.mock("./chat-view/DefaultChatView", () => ({
 }));
 
 import { DefaultChatComposer } from "./ChatView";
+import { WinterComposerDecor } from "./new-session/ornament/WinterComposerDecor";
 
 describe("DefaultChatComposer", () => {
 	it("does not redraw when the surrounding message view rerenders with stable actions", () => {
@@ -31,7 +32,7 @@ describe("DefaultChatComposer", () => {
 		const { rerender } = render(<DefaultChatComposer {...props} />);
 		expect(connectorRender).toHaveBeenCalledTimes(1);
 		expect(connectorRender).toHaveBeenLastCalledWith(
-			expect.objectContaining({ contentWidth: "message" }),
+			expect.objectContaining({ contentWidth: "message", cardDecor: WinterComposerDecor }),
 		);
 
 		rerender(<DefaultChatComposer {...props} />);
