@@ -812,9 +812,13 @@ textarea.adp-input {
 	color: var(--otv-danger);
 }
 .rmk-stage-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--od-space-6);
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: var(--od-space-8);
+}
+.rmk-stage-actions > .rmk-stage-btn {
+	width: 100%;
+	min-width: 0;
 }
 /* ADR-0135 P3: scene/shot selection chips without Tailwind border utilities. */
 /* ADR-0136 production-stage execution controls. */
@@ -977,9 +981,6 @@ textarea.adp-input {
 	margin-inline: auto;
 	container-type: inline-size;
 }
-.rmk-workbench {
-	gap: var(--od-space-24);
-}
 .rmk-hero {
 	display: flex;
 	flex-direction: column;
@@ -1014,11 +1015,41 @@ textarea.adp-input {
 }
 /* ---- Workbench header & buttons ---- */
 .rmk-workbench-header {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--od-space-10) var(--od-space-16);
+	padding: var(--od-space-10) var(--od-space-12) var(--od-space-10) var(--od-space-16);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-xl);
+	background: var(--otv-surface-1);
+}
+.rmk-workbench-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.rmk-workbench-title {
+	margin: 0;
+	overflow: hidden;
+	color: var(--od-strong);
+	font-size: var(--od-text-heading);
+	font-weight: var(--od-weight-semibold);
+	line-height: var(--od-leading-tight);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rmk-workbench-actions {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--od-space-8);
-	padding: var(--od-space-10) var(--od-space-16);
+	justify-content: flex-end;
+	flex-wrap: nowrap;
+	gap: var(--od-space-6);
+	min-width: 0;
+}
+.rmk-workbench-actions > .rmk-header-btn {
+	flex: 0 0 auto;
 }
 .rmk-header-btn {
 	display: inline-flex;
@@ -2399,13 +2430,29 @@ textarea.adp-input {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.rmk-ws-shot-more > summary {
-	cursor: pointer;
-	color: var(--od-dim);
+.rmk-ws-shot-more {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--od-space-6);
+	height: 26px;
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-pill);
+	background: var(--otv-surface-2);
+	color: var(--otv-text-2);
 	font-size: var(--od-text-xs);
+	font-weight: var(--od-weight-medium);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		border-color var(--od-duration-fast) var(--od-ease-out),
+		color var(--od-duration-fast) var(--od-ease-out);
 }
-.rmk-ws-shot-more .adp-shot {
-	margin-top: var(--od-space-8);
+.rmk-ws-shot-more:hover,
+.rmk-ws-shot-more:focus-visible {
+	border-color: var(--od-border-strong);
+	color: var(--otv-text-1);
 }
 
 /* Relationship graph */
@@ -2699,10 +2746,13 @@ textarea.adp-input {
 	font-variant-numeric: tabular-nums;
 }
 .rmk-stage-toolbar {
-	display: flex;
-	align-items: center;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
 	gap: var(--od-space-8);
-	flex-wrap: wrap;
+}
+.rmk-stage-toolbar > * {
+	min-width: 0;
+	width: 100%;
 }
 .rmk-stage-block-head {
 	display: flex;
@@ -2946,30 +2996,35 @@ textarea.adp-input {
 }
 
 
-/* ADR-0013 per-shot shooting prompt disclosure */
-.rmk-stage-shot-prompt {
-	font-size: var(--od-text-xs);
-	color: var(--od-muted);
-}
-.rmk-stage-shot-prompt > summary {
-	cursor: pointer;
-	color: var(--od-dim);
+/* ADR 0032 per-shot shooting prompt trigger (opens a modal instead of expanding inline) */
+.rmk-stage-prompt-trigger {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--od-space-6);
+	height: 26px;
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-pill);
+	background: var(--otv-surface-2);
+	color: var(--otv-text-2);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-medium);
-	user-select: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		border-color var(--od-duration-fast) var(--od-ease-out),
+		color var(--od-duration-fast) var(--od-ease-out);
 }
-.rmk-stage-shot-prompt > summary:hover,
-.rmk-stage-shot-prompt[open] > summary {
-	color: var(--od-strong);
+.rmk-stage-prompt-trigger:hover,
+.rmk-stage-prompt-trigger:focus-visible {
+	border-color: var(--od-border-strong);
+	color: var(--otv-text-1);
 }
 .rmk-stage-shot-prompt-body {
 	display: flex;
 	flex-direction: column;
 	gap: var(--od-space-10);
-	margin-top: var(--od-space-8);
-	padding: var(--od-space-10);
-	border-radius: var(--od-radius-md);
-	background: var(--otv-inset);
 	line-height: var(--od-leading-body);
 }
 .rmk-stage-prompt-block {
@@ -2993,22 +3048,10 @@ textarea.adp-input {
 	white-space: pre-wrap;
 }
 .rmk-stage-node-prompt {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-2);
 	min-width: 0;
-}
-.rmk-stage-node-prompt > summary {
-	cursor: pointer;
-	color: var(--od-dim);
-	font-size: var(--od-text-xs);
-	font-weight: var(--od-weight-medium);
-	user-select: none;
-}
-.rmk-stage-node-prompt > summary:hover,
-.rmk-stage-node-prompt[open] > summary {
-	color: var(--od-strong);
-}
-.rmk-stage-node-prompt > .rmk-stage-prompt-text {
-	margin-top: var(--od-space-6);
-	color: var(--od-muted);
 }
 .rmk-stage-prompt-empty {
 	margin: 0;
@@ -3393,12 +3436,14 @@ textarea.adp-input {
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-shot-actions {
-	display: flex;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--od-space-4);
+	gap: var(--od-space-6);
 	margin-top: var(--od-space-2);
-	margin-left: calc(-1 * var(--od-space-6));
+}
+.rmk-stage-shot-actions > * {
+	min-width: 0;
 }
 .rmk-stage-shot[data-review-focus='true'] {
 	border-color: transparent;
@@ -3532,76 +3577,99 @@ textarea.adp-input {
 	margin-left: auto;
 	white-space: nowrap;
 }
+/* ---- Workbench shell: three card panes inside one container (ADR 0032) ---- */
 .rmk-workbench {
-	gap: 0;
+	container-type: inline-size;
+	gap: var(--od-space-10);
+	padding: var(--od-space-10);
+	background: var(--otv-bg);
 }
+.rmk-workbench-notice {
+	margin: 0;
+	padding: var(--od-space-8) var(--od-space-12);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-lg);
+	background: var(--otv-surface-1);
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	line-height: var(--od-leading-body);
+	overflow-wrap: anywhere;
+}
+.rmk-workbench-main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-10);
+	min-height: 0;
+	padding: 0;
+	overflow: auto;
+}
+/* Every pane is the same card: rounded border, shell surface and one spacing scale. */
+.rmk-workbench-plans,
+.rmk-workbench-editor,
 .rmk-workbench-side {
 	display: flex;
 	flex-direction: column;
 	gap: var(--od-space-12);
+	min-width: 0;
+	padding: var(--od-space-12);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-xl);
+	background: var(--otv-shell-bg);
+}
+/* The side pane must stay a plain flex item: making it a query container
+ * (`container-type: inline-size`) collapses its panel children to 0×0 on first paint in
+ * Chromium because the panel cards are query containers themselves. The panels below
+ * remain containers for their own inner @container rules. */
+.rmk-workbench-panel {
 	container-type: inline-size;
 	min-width: 0;
 }
-
-/* Remake workbench: the editor lives inside a narrow side panel, so its layout follows the
- * workbench container instead of the viewport (the old viewport grid squeezed the editor column). */
-.rmk-workbench {
-	container-type: inline-size;
-}
-.rmk-workbench-main {
-	display: block;
-	min-height: 0;
-	padding: var(--od-space-16);
-	overflow: auto;
-}
-.rmk-workbench-main > * + * {
-	margin-top: var(--od-space-16);
-}
-.rmk-workbench-editor {
+.rmk-workbench-empty {
 	display: flex;
-	flex-direction: column;
-	gap: var(--od-space-16);
-	min-width: 0;
-	min-height: 0;
+	align-items: center;
+	justify-content: center;
+	min-height: 160px;
+	padding: var(--od-space-24);
+	border: 1px dashed var(--od-border-strong);
+	border-radius: var(--od-radius-xl);
+	background: var(--otv-shell-bg);
+	color: var(--otv-text-3);
+	font-size: var(--od-text-xs);
+	text-align: center;
 }
-/* Three distinct panes: plan rail | editor | production/inspector rail. Each pane fills the
- * workbench height and scrolls on its own so short columns no longer float in empty page space. */
+/* Wide workbench: plan rail | editor | production rail, each pane fills the height and
+ * scrolls on its own so short columns no longer float in empty page space. */
 @container (min-width: 960px) {
 	.rmk-workbench-main {
 		display: grid;
 		align-items: stretch;
-		grid-template-columns: 184px minmax(0, 1fr) clamp(300px, 32%, 420px);
+		grid-template-columns: 196px minmax(0, 1fr) clamp(300px, 30%, 400px);
 		grid-template-rows: minmax(0, 1fr);
-		gap: 0;
-		padding: 0;
 		overflow: hidden;
 	}
-	.rmk-workbench-main > * + * {
-		margin-top: 0;
-	}
-	.rmk-workbench-plans {
-		min-height: 0;
-		overflow-y: auto;
-		padding: var(--od-space-16) var(--od-space-12);
-		border-right: 1px solid var(--od-border-subtle);
-		background: var(--otv-shell-bg);
-	}
-	.rmk-workbench-editor {
-		min-height: 0;
-		overflow-y: auto;
-		padding: var(--od-space-16);
-		background: var(--od-bg);
-	}
+	.rmk-workbench-plans,
+	.rmk-workbench-editor,
 	.rmk-workbench-side {
 		min-height: 0;
 		overflow-y: auto;
-		padding: var(--od-space-16) var(--od-space-12);
-		border-left: 1px solid var(--od-border-subtle);
-		background: var(--otv-shell-bg);
+		scrollbar-gutter: stable;
 	}
 }
-.rmk-workbench-panel {
-	container-type: inline-size;
+/* Narrow workbench: the action group moves to its own deterministic grid row instead of
+ * wrapping button by button. */
+@container (max-width: 860px) {
+	.rmk-workbench-header {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.rmk-workbench-actions {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+		justify-content: stretch;
+		width: 100%;
+	}
+	.rmk-workbench-actions > .rmk-header-btn {
+		width: 100%;
+	}
 }
 .adp-field-grid {
 	display: grid;
@@ -3625,13 +3693,7 @@ textarea.adp-input {
 	object-fit: cover;
 	border-radius: inherit;
 }
-/* ---- Style review fixes (14th pass): workbench cards, filmstrip wrapping and side-panel hierarchy ---- */
-.rmk-workbench-plans {
-	display: flex;
-	flex-direction: column;
-	gap: var(--od-space-8);
-	min-width: 0;
-}
+/* ---- Workbench rail cards and panel hierarchy ---- */
 .rmk-plan-list {
 	display: flex;
 	flex-direction: column;
@@ -3683,17 +3745,26 @@ textarea.adp-input {
 }
 .rmk-workbench-panel-title {
 	margin: 0;
+	min-width: 0;
+	overflow: hidden;
 	color: var(--otv-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-semibold);
+	letter-spacing: 0.01em;
 	line-height: 1.35;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .rmk-workbench-panel-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: nowrap;
 	gap: var(--od-space-8);
 	min-width: 0;
+}
+.rmk-workbench-panel-head > .rmk-header-btn {
+	flex: 0 0 auto;
 }
 .rmk-workbench-subtitle {
 	margin: 2px 0 0;
@@ -3779,4 +3850,134 @@ textarea.adp-input {
 	border-color: var(--od-strong);
 	background: var(--otv-nav-selected);
 	color: var(--otv-text-1);
+}
+
+/* ============================================================
+ * ADR 0032 Remake modals: shooting prompts and extra shot settings.
+ * Same rounded card language as the workbench header/panes.
+ * ============================================================ */
+.rmk-modal-viewport {
+	z-index: 120;
+	padding: var(--od-space-20);
+}
+.rmk-modal-backdrop {
+	z-index: 120;
+}
+.rmk-modal {
+	position: relative;
+	z-index: 121;
+	display: flex;
+	flex-direction: column;
+	width: min(560px, 100%);
+	max-height: min(82vh, 720px);
+	padding: 0;
+	overflow: hidden;
+	outline: none;
+	border: 1px solid var(--od-border);
+	border-radius: var(--od-radius-xl);
+	background: var(--otv-surface-1);
+	box-shadow: var(--od-shadow-lg);
+	color: var(--otv-text-1);
+	font-family: var(--otv-font-sans);
+}
+.rmk-modal-sm {
+	width: min(440px, 100%);
+}
+.rmk-modal-lg {
+	width: min(720px, 100%);
+}
+.rmk-modal-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--od-space-12);
+	padding: var(--od-space-14) var(--od-space-16);
+	border-bottom: 1px solid var(--od-border-subtle);
+}
+.rmk-modal-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.rmk-modal-title {
+	margin: 0;
+	overflow: hidden;
+	color: var(--od-strong);
+	font-size: var(--od-text-heading);
+	font-weight: var(--od-weight-semibold);
+	line-height: var(--od-leading-tight);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rmk-modal-subtitle {
+	margin: 0;
+	color: var(--otv-text-3);
+	font-size: var(--od-text-xs);
+	line-height: 1.4;
+}
+.rmk-modal-close {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--od-radius-pill);
+	background: transparent;
+	color: var(--otv-text-2);
+	cursor: pointer;
+	transition:
+		background-color var(--od-duration-fast) var(--od-ease-out),
+		color var(--od-duration-fast) var(--od-ease-out);
+}
+.rmk-modal-close:hover,
+.rmk-modal-close:focus-visible {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+.rmk-modal-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-12);
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: var(--od-space-16);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.rmk-modal-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: nowrap;
+	gap: var(--od-space-8);
+	padding: var(--od-space-12) var(--od-space-16);
+	border-top: 1px solid var(--od-border-subtle);
+	background: var(--otv-surface-2);
+}
+.rmk-modal-footer > * {
+	flex: 0 0 auto;
+}
+.rmk-prompt-modal-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-4);
+	min-width: 0;
+	padding: var(--od-space-12);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-lg);
+	background: var(--otv-surface-2);
+}
+.rmk-prompt-modal-block .rmk-stage-prompt-text {
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+	line-height: 1.65;
+}
+.rmk-shot-editor-modal .adp-shot {
+	padding: 0;
+	border: 0;
+	background: transparent;
 }

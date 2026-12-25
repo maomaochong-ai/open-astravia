@@ -140,7 +140,7 @@
   width: 74%;
 }
 
-.otv-asset-name {
+.otv-asset-card .otv-asset-name {
   font-weight: 600;
   font-size: var(--od-text-md);
   overflow: hidden;

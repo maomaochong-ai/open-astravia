@@ -1562,4 +1562,57 @@ describe("GraphWorkspace mouse interactions", () => {
 		});
 		expect(onDispatch).not.toHaveBeenCalled();
 	});
+
+	it("pans the canvas with a single-finger touch drag", async () => {
+		const setViewport = vi.fn().mockResolvedValue(true);
+		const { container } = render(
+			<GraphWorkspace
+				project={createContentProject("C:\\\\project")}
+				assetPreviewUrls={new Map()}
+				models={[]}
+				onDispatch={async () => undefined}
+				onRunNode={async () => undefined}
+				onImportAssets={async () => undefined}
+				onImportReferences={async () => undefined}
+				onSelectedNodeIdsChange={() => undefined}
+				onOpenSettings={() => undefined}
+			/>,
+		);
+		(reactFlowCapture.props?.onInit as (instance: Record<string, unknown>) => void)({
+			setNodes: vi.fn(),
+			setEdges: vi.fn(),
+			setViewport,
+			getViewport: () => ({ x: 5, y: 6, zoom: 1.25 }),
+			fitView: vi.fn().mockResolvedValue(true),
+		});
+		const flow = container.querySelector(".content-creation-flow") as HTMLElement;
+		const pointer = (type: string, init: Record<string, unknown>) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			Object.assign(event, init);
+			return event;
+		};
+		flow.dispatchEvent(
+			pointer("pointerdown", { pointerType: "touch", isPrimary: true, button: 0, pointerId: 9, clientX: 100, clientY: 100 }),
+		);
+		flow.dispatchEvent(
+			pointer("pointermove", { pointerType: "touch", isPrimary: true, button: 0, pointerId: 9, clientX: 140, clientY: 120 }),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 32));
+		expect(setViewport).toHaveBeenCalledWith({ x: 45, y: 26, zoom: 1.25 });
+		window.dispatchEvent(pointer("pointerup", { pointerId: 9 }));
+	});
+
+	it("classifies generated, local and remote assets for the asset drawer", () => {
+		const project = createContentProject("C:\\\\project");
+		project.assets = [
+			{ id: "g", kind: "image", name: "generated.png", mimeType: "image/png", filePath: "output/generated.png", createdAt: "" },
+			{ id: "l", kind: "image", name: "local.png", mimeType: "image/png", blobId: "blob-local", createdAt: "" },
+			{ id: "r", kind: "image", name: "remote.png", mimeType: "image/png", remoteUrl: "https://cdn.example/remote.png", createdAt: "" },
+		];
+		renderBase({ project });
+		const assets = overlayCapture.props?.assets as Array<{ id: string; source: string; path?: string }>;
+		expect(assets.find((asset) => asset.id === "g")).toMatchObject({ source: "generated", path: "output/generated.png" });
+		expect(assets.find((asset) => asset.id === "l")).toMatchObject({ source: "local" });
+		expect(assets.find((asset) => asset.id === "r")).toMatchObject({ source: "local" });
+	});
 });

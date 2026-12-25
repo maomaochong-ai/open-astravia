@@ -721,20 +721,29 @@
   gap: var(--od-space-12);
 }
 
-.otv-tpl-related-card {
+/* Must outrank the generic .ig-btn/.ig-btn-md height/padding/alignment rules so the related
+ * template cards keep their natural cover + title + meta height instead of collapsing to 32px
+ * (which made the dialog-body scrollHeight look complete and blocked scrolling to the cards). */
+.otv-tpl-related-card.ig-btn {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: flex-start;
   gap: var(--od-space-6);
   padding: 0;
   height: auto;
+  min-height: 0;
+  border: 0;
+  background: transparent;
   text-align: left;
+  white-space: normal;
   min-width: 0;
   border-radius: var(--otv-radius-sm);
 }
 
 .otv-tpl-related-cover {
   position: relative;
+  flex: 0 0 auto;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: var(--otv-radius-sm);

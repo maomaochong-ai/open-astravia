@@ -42,7 +42,7 @@ NodeGenerationComposer
 - `openai-image-provider.ts`：OpenAI Images；
 - `replicate-provider.ts`：Replicate predictions，包含模型参数归一化和长任务轮询；
 - `gemini-provider.ts`：Gemini `generateContent` 与 Veo `predictLongRunning`；
-- `newapi-video-provider.ts`：可配置 NewAPI `/video/generations` 提交与轮询。
+- `newapi-video-provider.ts`：可配置 NewAPI 视频提交与轮询；基础地址无版本段时补 `/v1`，在 404/405 时按 `/video/generations` → `/videos`（multipart）→ `/videos/generations` 顺序回退，并兼容 `data` 包装与 `result_url` 响应。
 
 节点组件不判断模型字符串。模型特有的质量、尺寸、时长和端点差异只能出现在相应适配器中。新增同协议模型只修改目录；新增协议才创建适配器并在注册工厂中装配。
 

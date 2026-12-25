@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphOverlayLayer } from "../src/canvas/GraphOverlayLayer";
+import { CONTENT_ASSET_DRAG_MIME } from "../src/canvas/asset-drag";
 
 const localeState = vi.hoisted(() => ({ locale: "zh" as string | undefined }));
 
@@ -372,6 +373,37 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		expect(deleteButton.disabled).toBe(true);
 		fireEvent.click(deleteButton);
 		expect(onDeleteNode).not.toHaveBeenCalled();
+	});
+
+	it("searches assets by path, drags previewable cards from the preview button and prunes hidden selections", () => {
+		renderOverlay({
+			assets: [
+				{ id: "img", name: "cover.png", kind: "image", source: "generated", path: "output/rain/cover.png", previewUrl: "data:image/png;base64,AA==" },
+				{ id: "aud", name: "voice.wav", kind: "audio", source: "generated", path: "output/rain/voice.wav" },
+			],
+		});
+		fireEvent.click(screen.getByTestId("rail-btn-assets"));
+
+		fireEvent.change(screen.getByPlaceholderText("canvas.rail.searchAssets"), { target: { value: "output/rain" } });
+		const imageTile = screen.getByTestId("canvas-asset-img");
+		expect(screen.getByTestId("canvas-asset-aud")).toBeTruthy();
+		expect(imageTile.getAttribute("draggable")).toBe("false");
+		const preview = imageTile.querySelector(".otv-asset-tile-preview") as HTMLElement;
+		expect(preview.getAttribute("draggable")).toBe("true");
+		const transferred = new Map<string, string>();
+		const dragStart = createEvent.dragStart(preview);
+		Object.defineProperty(dragStart, "dataTransfer", {
+			value: { setData: (type: string, value: string) => transferred.set(type, value), effectAllowed: "" },
+		});
+		fireEvent(preview, dragStart);
+		expect(transferred.get(CONTENT_ASSET_DRAG_MIME)).toBe("img");
+		const audioTile = screen.getByTestId("canvas-asset-aud");
+		expect(audioTile.getAttribute("draggable")).toBe("true");
+
+		fireEvent.click(screen.getByLabelText("canvas.assets.select · voice.wav"));
+		expect(screen.getByText("canvas.assets.selected")).toBeTruthy();
+		fireEvent.click(screen.getByTestId("asset-tab-team"));
+		expect(screen.queryByText("canvas.assets.selected")).toBeNull();
 	});
 
 	it("uploads files from the asset drawer without creating a node", async () => {

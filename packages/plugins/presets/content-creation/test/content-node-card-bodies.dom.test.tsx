@@ -807,4 +807,32 @@ describe("ContentNodeCard bodies", () => {
 		fireEvent.click(retry);
 		expect(onRunNode).toHaveBeenCalledOnce();
 	});
+
+	it("selects an unselected node when pointerdown lands inside its nodrag body", () => {
+		const onSelectNode = vi.fn();
+		const data = createNodeData({ kind: "prompt", name: "Prompt", nodeData: { prompt: "hello" }, onSelectNode });
+		const { container } = render(<ContentNodeCard {...nodeProps(data)} selected={false} />);
+		const body = container.querySelector(".otv-node-clean-textarea") as HTMLElement;
+		expect(body).toBeTruthy();
+
+		const pointerDown = (init: Record<string, unknown>) => {
+			const event = new Event("pointerdown", { bubbles: true, cancelable: true });
+			Object.assign(event, { button: 0, isPrimary: true, pointerType: "touch", ...init });
+			body.dispatchEvent(event);
+		};
+		pointerDown({ button: 2 });
+		pointerDown({ button: 0, metaKey: true });
+		expect(onSelectNode).not.toHaveBeenCalled();
+
+		pointerDown({});
+		expect(onSelectNode).toHaveBeenCalledOnce();
+	});
+
+	it("skips the extra selection call once the node is already selected", () => {
+		const onSelectNode = vi.fn();
+		const data = createNodeData({ kind: "prompt", name: "Prompt", nodeData: { prompt: "hello" }, onSelectNode });
+		const { container } = render(<ContentNodeCard {...nodeProps(data)} selected />);
+		fireEvent.pointerDown(container.querySelector(".otv-node") as HTMLElement);
+		expect(onSelectNode).not.toHaveBeenCalled();
+	});
 });

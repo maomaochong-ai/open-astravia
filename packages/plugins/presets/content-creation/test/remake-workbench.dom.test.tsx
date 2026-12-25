@@ -790,4 +790,105 @@ describe("RemakeWorkbench", () => {
 		expect(stale.prepareRemakeGenerationRun).not.toHaveBeenCalled();
 		expect(screen.getByText("remake.error.staleWorkflow")).toBeTruthy();
 	});
+
+	it("groups the top bar actions and opens the shooting prompt in a modal", async () => {
+		const plan = {
+			adaptedTitle: "雨夜重逢",
+			logline: "",
+			aspectRatio: "9:16",
+			characters: [],
+			scenes: [{ id: "scene-1", name: "主场景", visualPrompt: "" }],
+			shots: [
+				{
+					index: 1,
+					title: "重逢",
+					sceneId: "scene-1",
+					characterIds: [],
+					durationSec: 5,
+					camera: "中景",
+					visualPrompt: "雨夜长街",
+					motionPrompt: "镜头缓缓推近",
+					lines: [],
+				},
+			],
+		};
+		const workflow = {
+			projectId: "project",
+			nodeCount: 3,
+			appliedAt: "2026-12-22T00:00:00.000Z",
+			nodeIds: ["remake-1-shot-1-video"],
+			nodeMap: {
+				characters: {},
+				scenes: {},
+				shotPrompts: [],
+				shotVideos: ["remake-1-shot-1-video"],
+			},
+		};
+		const runtime = {
+			remakePlans: {
+				load: vi.fn().mockResolvedValue([
+					{
+						id: "plan-1",
+						name: "雨夜重逢",
+						plan,
+						updatedAt: "2026-12-22T00:00:00.000Z",
+						workflow,
+						runs: [
+							{
+								runId: "plan-1",
+								adaptedTitle: plan.adaptedTitle,
+								createdAt: "2026-12-22T00:00:00.000Z",
+								plan,
+								status: "ready",
+								workflow,
+							},
+						],
+						activeRunId: "plan-1",
+					},
+				]),
+				save: vi.fn().mockResolvedValue(undefined),
+			},
+			generation: { listModels: () => [{ outputKind: "video", durations: [5] }] },
+			workspace: {
+				load: vi.fn().mockResolvedValue({
+					projectId: "project",
+					graph: { nodes: [], edges: [] },
+					jobs: [],
+					timeline: { tracks: [] },
+					assets: [],
+				}),
+			},
+			applyRemakePlan: vi.fn(),
+			prepareRemakeGenerationRun: vi.fn(),
+			notify: vi.fn(),
+			notifyError: vi.fn(),
+		} as unknown as ContentCreationPluginRuntime;
+
+		render(<RemakeWorkbench runtime={runtime} />);
+		const trigger = await screen.findByTestId("remake-shot-prompt-0");
+
+		// Top bar: title block plus one non-wrapping action group holding all five actions.
+		const header = document.querySelector(".rmk-workbench-header") as HTMLElement;
+		const actions = header.querySelector(".rmk-workbench-actions") as HTMLElement;
+		expect(actions).toBeTruthy();
+		expect(actions.querySelectorAll("button")).toHaveLength(5);
+		expect(header.querySelector(".rmk-workbench-title")?.textContent).toBe("remake.title");
+		// Three panes share the workbench main grid: plans rail, editor and side rail.
+		const panes = Array.from(document.querySelectorAll(".rmk-workbench-main > *"));
+		expect(panes.map((pane) => pane.className)).toEqual([
+			expect.stringContaining("rmk-workbench-plans"),
+			expect.stringContaining("rmk-workbench-editor"),
+			expect.stringContaining("rmk-workbench-side"),
+		]);
+
+		expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull();
+		fireEvent.click(trigger);
+		const modal = screen.getByTestId("remake-shot-prompt-modal");
+		expect(modal.getAttribute("role")).toBe("dialog");
+		expect(modal.textContent).toContain("雨夜长街");
+		expect(modal.textContent).toContain("镜头缓缓推近");
+		expect(modal.textContent).toContain("S01");
+		fireEvent.click(screen.getByTestId("remake-shot-prompt-close"));
+		expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull();
+	});
 });

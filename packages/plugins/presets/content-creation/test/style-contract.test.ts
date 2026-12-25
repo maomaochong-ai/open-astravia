@@ -235,17 +235,37 @@ describe("content-creation style contract", () => {
 		// The whole Remake workbench (not just the inline shot editor) follows its container, never the viewport.
 		expect(workbenchSource).not.toMatch(/\b(?:sm|md|lg|xl):(?:grid-cols|col-span)/);
 		expect(css).toMatch(/\.rmk-workbench\s*\{[^}]*container-type:\s*inline-size/);
-		// Below 960px the workbench is block flow: a fixed-height single-column grid with min-h-0
-		// items collapses its tracks and the panels overlap each other.
-		expect(css).toMatch(/\r?\n\.rmk-workbench-main \{\r?\n\tdisplay: block;/);
+		// Below 960px the workbench stacks its pane cards vertically instead of collapsing tracks.
+		expect(css).toMatch(/\r?\n\.rmk-workbench-main \{\r?\n\tdisplay: flex;/);
 		expect(css).toMatch(
-			/@container \(min-width: 960px\) \{\s*\.rmk-workbench-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*184px minmax\(0, 1fr\) clamp\(300px, 32%, 420px\)/,
+			/@container \(min-width: 960px\) \{\s*\.rmk-workbench-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*196px minmax\(0, 1fr\) clamp\(300px, 30%, 400px\)/,
 		);
-		// Three panes (plan rail | editor | production rail): each fills the height, scrolls on
-		// its own and is separated from the editor by a full-height divider.
-		expect(css).toMatch(/\.rmk-workbench-plans \{[^}]*overflow-y:\s*auto[^}]*border-right:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-shell-bg\)/);
-		expect(css).toMatch(/\.rmk-workbench-editor \{[^}]*overflow-y:\s*auto[^}]*background:\s*var\(--od-bg\)/);
-		expect(css).toMatch(/\.rmk-workbench-side \{[^}]*overflow-y:\s*auto[^}]*border-left:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-shell-bg\)/);
+		// Three panes (plan rail | editor | production rail) share one card language: rounded
+		// border, shell surface and the same gap; no straight full-height dividers.
+		expect(css).toMatch(
+			/\.rmk-workbench-plans,\s*\n\.rmk-workbench-editor,\s*\n\.rmk-workbench-side \{[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--od-space-12\)[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:\s*var\(--od-radius-xl\)[^}]*background:\s*var\(--otv-shell-bg\)/,
+		);
+		expect(css).not.toMatch(/\.rmk-workbench-plans \{[^}]*border-right:/);
+		expect(css).not.toMatch(/\.rmk-workbench-side \{[^}]*border-left:/);
+		// The side pane must not be a size-containment query container itself: combined with the
+		// panel cards it collapses every child to 0×0 on first paint in Chromium.
+		expect(css).not.toMatch(/\.rmk-workbench-side \{[^}]*container-type:/);
+		// Top bar is its own rounded card; actions stay on one line and drop to a deterministic
+		// grid only when the container gets narrow.
+		expect(css).toMatch(
+			/\.rmk-workbench-header \{[^}]*display:\s*grid[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:\s*var\(--od-radius-xl\)[^}]*background:\s*var\(--otv-surface-1\)/,
+		);
+		expect(css).toMatch(/\.rmk-workbench-actions \{[^}]*flex-wrap:\s*nowrap/);
+		expect(css).toMatch(
+			/@container \(max-width: 860px\) \{\s*\.rmk-workbench-header \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)[\s\S]*?\.rmk-workbench-actions \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(auto-fit, minmax\(112px, 1fr\)\)/,
+		);
+		// Button toolbars use deterministic grids instead of wrapping button by button.
+		expect(css).toMatch(/\.rmk-stage-toolbar \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(auto-fit, minmax\(118px, 1fr\)\)/);
+		expect(css).toMatch(/\.rmk-stage-shot-actions \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+		expect(css).toMatch(/\.rmk-stage-actions \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(auto-fit, minmax\(120px, 1fr\)\)/);
+		// Shooting prompts open a modal card instead of expanding inline.
+		expect(css).toMatch(/\.rmk-stage-prompt-trigger \{[^}]*border-radius:\s*var\(--od-radius-pill\)/);
+		expect(css).toMatch(/\.rmk-modal \{[^}]*border-radius:\s*var\(--od-radius-xl\)/);
 		// Phase cells draw a continuous divider between columns and close cleanly in one column.
 		expect(css).toMatch(/\.rmk-stage-phase:nth-child\(odd\) \{\s*\n\t\tborder-left: 0;/);
 		expect(css).toMatch(/@container \(max-width: 640px\) \{[\s\S]*?\.rmk-stage-phase,\s*\n\t\.rmk-stage-phase:nth-child\(odd\) \{[^}]*flex-direction:\s*row[^}]*border-left: 0/);
@@ -300,7 +320,8 @@ describe("content-creation style contract", () => {
 		expect(css).toMatch(/\.adp-line-row \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-inset\)/);
 		// Workbench panels stack their title, description and rows with one spacing scale.
 		expect(css).toMatch(/\.rmk-workbench-panel \{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--od-space-10\)/);
-		expect(css).toMatch(/\.rmk-workbench-panel-title \{[^}]*font-weight:\s*var\(--od-weight-semibold\)/);
+		expect(css).toMatch(/\.rmk-workbench-panel-title \{[^}]*font-weight:\s*var\(--od-weight-semibold\)[^}]*text-overflow:\s*ellipsis/);
+		expect(css).toMatch(/\.rmk-workbench-panel-head \{[^}]*justify-content:\s*space-between[^}]*flex-wrap:\s*nowrap/);
 		expect(css).toMatch(/\.rmk-workbench-note \{[^}]*color:\s*var\(--otv-text-3\)/);
 		// The side column stacks its panels with the same gap, and the stage editor is its own block.
 		expect(css).toMatch(/\.rmk-workbench-side \{[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--od-space-12\)/);
@@ -387,7 +408,7 @@ describe("content-creation style contract", () => {
 
 	it("unifies sidebar search, drawer typography and form controls with design tokens", () => {
 		const globalBase = readFileSync(join(pluginRoot, "src/styles/global-base.css"), "utf8");
-		const surfaceRule = globalBase.match(/\.otv-flow-wrap,[\s\S]*?\.otv-canvas-bottom-bar\s*\{[^}]*\}/)?.[0] ?? "";
+		const surfaceRule = globalBase.match(/\.otv-flow-wrap,[\s\S]*?\.otv-canvas-subbar\s*\{[^}]*\}/)?.[0] ?? "";
 		expect(surfaceRule).toContain("font-size: var(--od-text-md)");
 		expect(surfaceRule).toContain("line-height: 1.45");
 		expect(globalBase).toMatch(/input,\s*textarea,\s*select\s*\{[^}]*font-family:\s*inherit/);
@@ -456,6 +477,40 @@ describe("content-creation style contract", () => {
 	it("styles canvas tab close buttons", () => {
 		expect(hasClass("otv-tab-close")).toBe(true);
 		expect(allCss).toMatch(/\.otv-tab-close:hover \{/);
+	});
+
+	it("keeps asset card names scoped and the add button from shrinking", () => {
+		const drawerCss = readFileSync(join(pluginRoot, "src/canvas/drawer-content.css"), "utf8");
+		expect(drawerCss).toMatch(/\.otv-asset-add\s*\{[^}]*flex-shrink: 0/);
+		const studioCss = readFileSync(join(pluginRoot, "src/studio/studio-assets.css"), "utf8");
+		expect(studioCss).toContain(".otv-asset-card .otv-asset-name {");
+		expect(studioCss).not.toMatch(/^\.otv-asset-name \{/m);
+	});
+
+	it("keeps the empty canvas box click-through and the canvas chevron right-aligned", () => {
+		const workspaceCss = readFileSync(join(pluginRoot, "src/canvas/canvas-workspace.css"), "utf8");
+		const boxBlock = workspaceCss.match(/\.otv-empty-canvas-box\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(boxBlock).toContain("pointer-events: none");
+		const cardBlock = workspaceCss.match(/\.otv-empty-card\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(cardBlock).toContain("pointer-events: auto");
+		const subbarCss = readFileSync(join(pluginRoot, "src/canvas/canvas-subbar.css"), "utf8");
+		const labelBlock = subbarCss.match(/\.otv-current-canvas \.otv-tab-label\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(labelBlock).toContain("flex: 1 1 auto");
+	});
+
+	it("keeps related template cards at natural height and the detail dialog scrollable", () => {
+		const detailCss = readFileSync(join(pluginRoot, "src/studio/template-detail.css"), "utf8");
+		const bodyBlock = detailCss.match(/\.otv-tpl-dialog-body\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(bodyBlock).toContain("overflow-y: auto");
+		expect(bodyBlock).toContain("min-height: 0");
+		const cardBlock = detailCss.match(/\.otv-tpl-related-card\.ig-btn\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(cardBlock).toContain("display: flex");
+		expect(cardBlock).toContain("flex-direction: column");
+		expect(cardBlock).toContain("height: auto");
+		expect(cardBlock).toContain("padding: 0");
+		const coverBlock = detailCss.match(/\.otv-tpl-related-cover\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(coverBlock).toContain("flex: 0 0 auto");
+		expect(coverBlock).toContain("aspect-ratio: 16 / 9");
 	});
 
 	it("keeps host CSS layer order above Tailwind base and below utilities", () => {

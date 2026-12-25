@@ -71,6 +71,7 @@ export interface ContentFlowNodeData extends Record<string, unknown> {
 	/** Project story entities surfaced on the director card (upstream `project.entities`). */
 	entities?: readonly ContentStoryEntity[];
 	branchLabel?: string;
+	onSelectNode?: () => void;
 	onDelete: () => void;
 	onDuplicate: () => void;
 	onBranchNode?: () => void;
@@ -1284,6 +1285,14 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 	return (
 		<div
 			className={`otv-node group relative h-full w-full overflow-visible${wideNode ? " wide" : ""}${mediaFrameless ? " otv-node-frameless" : ""}${selected ? " selected" : ""}${statusClass}`}
+			onPointerDownCapture={(event) => {
+				// React Flow ignores pointerdown inside `.nodrag` areas (textareas, buttons), so
+				// clicking a prompt/script body would never show the quick toolbar or dock.
+				if (selected || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+				const target = event.target instanceof Element ? event.target : null;
+				if (target?.closest(".react-flow__handle, .react-flow__resize-control")) return;
+				data.onSelectNode?.();
+			}}
 			onMouseEnter={keepQuickToolbar}
 			onMouseLeave={scheduleQuickToolbarClose}
 		>

@@ -26,6 +26,8 @@ import {
 
 export interface ContentNodeActions {
 	onDelete: (nodeId: string) => void;
+	/** Select one node without waiting for React Flow's own click pipeline. */
+	onSelectNode?: (nodeId: string) => void;
 	onDuplicate: (nodeId: string) => void;
 	onBranchNode?: (nodeId: string) => Promise<void> | void;
 	onPortClick?: (nodeId: string, side: "left" | "right", point: { x: number; y: number }) => void;
@@ -297,6 +299,7 @@ export function toContentFlowNodes(
 				models,
 				referenceAssets,
 				entities: node.kind === "director" || node.kind === "script" ? entities : undefined,
+				onSelectNode: actions.onSelectNode ? () => actions.onSelectNode?.(node.id) : undefined,
 				onDelete: () => actions.onDelete(node.id),
 				onDuplicate: () => actions.onDuplicate(node.id),
 				onBranchNode: actions.onBranchNode ? () => void actions.onBranchNode?.(node.id) : undefined,

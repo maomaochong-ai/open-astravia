@@ -36,3 +36,9 @@
 - `test/graph-workspace-interactions.test.tsx`：Dock 互动影游入口调用 `onOpenInteractiveLast` 且不调用 `onOpenStudioPage`；节点移除后迟到的自动尺寸回调不派发命令。
 - `test/dispatch-errors.test.ts`：`node not found:` 归类为过期命令。
 - `test/interactive-hub.dom.test.tsx`：新增 StrictMode 双 effect 下恢复上次故事的用例；`test/style-contract.test.ts` 通过；`bunx tsc --noEmit` 通过。
+
+## 2026-12-26 修订：小地图保持右侧锚定
+
+- **问题**：用户反馈「小地图展开后没有在右下角」。原实现遇到参数 Dock 遮挡时会把小地图移到左侧底部或右上角，离开右下角。
+- **修订**：新增纯函数 `src/canvas/minimap-placement.ts`（`computeMinimapInset`）：默认不覆盖小地图时返回空串走样式表右下角定位；被 Dock 遮挡时保持 `right: 16px`，仅把 `bottom` 抬到 Dock 上方 `8px`（并在顶部留 12px 安全边），不再跳转左侧或右上角。`GraphWorkspace` 的避让 effect 先清除内联 `inset` 读取样式表基准 `bottom` 再计算，避免二次计算叠加。
+- **验证**：`test/minimap-placement.test.ts` 覆盖无遮挡、右下角被 Dock 遮挡、Dock 占满整行、仅左侧遮挡四种情况；`bunx tsc --noEmit` 通过。

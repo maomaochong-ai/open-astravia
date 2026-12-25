@@ -1,5 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { ContentCanvasKeybindings } from "./canvas-keybindings";
 import { CONTENT_NODE_DEFINITIONS, getContentNodeDefinition } from "../node/definitions";
 import {
@@ -69,6 +69,8 @@ export interface GraphOverlayAsset {
 	name: string;
 	kind: string;
 	source?: "generated" | "local";
+	/** Workspace-relative path for generated assets; searched alongside the name. */
+	path?: string;
 	previewUrl?: string;
 	duration?: number;
 }
@@ -105,6 +107,9 @@ interface GraphOverlayLayerProps {
 	onOpenSettings?: () => void;
 	keybindings?: Readonly<ContentCanvasKeybindings>;
 	storyboardActive?: boolean;
+	/** Left offset reserved by the rail/drawer so the empty state centers on the visible stage. */
+	canvasOffsetLeft?: string;
+	onOpenCanvasMenuAt?: (clientX: number, clientY: number) => void;
 	onCloseCanvasMenu: () => void;
 	onClosePendingMenu: () => void;
 	onDuplicateNode: (nodeId: string) => void;
@@ -149,6 +154,8 @@ export function GraphOverlayLayer({
 	onOpenSettings,
 	keybindings,
 	storyboardActive = false,
+	canvasOffsetLeft,
+	onOpenCanvasMenuAt,
 	onCloseCanvasMenu,
 	onClosePendingMenu,
 	onDuplicateNode,
@@ -225,7 +232,7 @@ export function GraphOverlayLayer({
 			if (assetTab === "team" && asset.kind !== "image" && asset.kind !== "video") return false;
 			if (assetKindFilter !== "all" && asset.kind !== assetKindFilter) return false;
 			if (!query) return true;
-			return asset.name.toLowerCase().includes(query);
+			return asset.name.toLowerCase().includes(query) || Boolean(asset.path?.toLowerCase().includes(query));
 		});
 	}, [assetKindFilter, assetQuery, assetTab, assets, sidePanel]);
 
@@ -235,6 +242,15 @@ export function GraphOverlayLayer({
 			return next.length === current.length ? current : next;
 		});
 	}, [assets]);
+
+	useEffect(() => {
+		if (sidePanel !== "assets") return;
+		setSelectedAssetIds((current) => {
+			const visibleIds = new Set(visibleAssets.map((asset) => asset.id));
+			const next = current.filter((id) => visibleIds.has(id));
+			return next.length === current.length ? current : next;
+		});
+	}, [sidePanel, visibleAssets]);
 
 	const handleUploadAssets = async (files: FileList | null) => {
 		if (!files || files.length === 0 || !onUploadAssets) return;
@@ -724,24 +740,27 @@ export function GraphOverlayLayer({
 										{visibleAssets.map((asset) => {
 											const selected = selectedAssetIds.includes(asset.id);
 											const previewable = (asset.kind === "image" || asset.kind === "video") && Boolean(asset.previewUrl);
-											const kindLabel = t(`studio.assets.filter.${asset.kind}`);
-											return (
-												<div
-													key={asset.id}
-													className={`otv-asset-tile${selected ? " active" : ""}`}
-													draggable
-													data-testid={`canvas-asset-${asset.id}`}
-													title={asset.name}
-													onDragStart={(event) => {
-														event.dataTransfer.setData(CONTENT_ASSET_DRAG_MIME, asset.id);
-														event.dataTransfer.effectAllowed = "copy";
-													}}
-												>
-													{previewable ? (
-														<button
-															type="button"
-															className="otv-asset-tile-preview"
-															title={t("canvas.assets.preview")}
+										const kindLabel = t(`studio.assets.filter.${asset.kind}`);
+										const startDrag = (event: ReactDragEvent<HTMLElement>) => {
+											event.dataTransfer.setData(CONTENT_ASSET_DRAG_MIME, asset.id);
+											event.dataTransfer.effectAllowed = "copy";
+										};
+										return (
+											<div
+												key={asset.id}
+												className={`otv-asset-tile${selected ? " active" : ""}`}
+												draggable={!previewable}
+												data-testid={`canvas-asset-${asset.id}`}
+												title={asset.name}
+												onDragStart={previewable ? undefined : startDrag}
+											>
+												{previewable ? (
+													<button
+														type="button"
+														className="otv-asset-tile-preview"
+														draggable
+														onDragStart={startDrag}
+														title={t("canvas.assets.preview")}
 															aria-label={`${t("canvas.assets.preview")} · ${asset.name}`}
 															onClick={() => {
 																if (!asset.previewUrl) return;
@@ -849,6 +868,8 @@ export function GraphOverlayLayer({
 
 			{nodeCount === 0 && !storyboardActive ? (
 				<EmptyCanvasStarter
+					offsetLeft={canvasOffsetLeft}
+					onContextMenu={onOpenCanvasMenuAt}
 					onAdd={onAddNode}
 					onOpenAssets={() => {
 						setAssetTab("local");

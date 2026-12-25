@@ -41,6 +41,7 @@ import type {
 import type { ContentImageEditRequest } from "../image-edit/image-edit-document";
 import { AlignmentGuidesLayer, type AlignmentGuidesLayerHandle } from "./AlignmentGuidesLayer";
 import { clampCanvasOverlayPosition } from "./overlay-position";
+import { computeMinimapInset } from "./minimap-placement";
 import { shouldOpenConnectionCreateMenu } from "./connection-drop-menu";
 import { ContentCanvasSelectionProvider } from "./ContentCanvasSelectionContext";
 import { ContentCanvasConnectingProvider, type ContentCanvasConnectOrigin } from "./ContentCanvasConnectingContext";
@@ -70,6 +71,7 @@ import {
 } from "./selection-state";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { DEFAULT_CANVAS_TOOL, getCanvasInteraction } from "./canvas-tools";
+import { attachCanvasTouchPan } from "./touch-pan";
 import { collectDroppedMediaFiles, dataTransferHasFiles, importDroppedMediaFiles } from "../node/dropped-media";
 import { MATERIAL_PRESET_MIME, findMaterialPreset, getMaterialPresetText } from "./material-presets";
 import { resolveNodeExecutionPrompt } from "../node/prompt-sources";
@@ -280,6 +282,19 @@ export function GraphWorkspace({
 		},
 		[],
 	);
+	useEffect(() => {
+		const container = flowContainerRef.current;
+		if (!container) return;
+		return attachCanvasTouchPan(container, {
+			getViewport: () => {
+				const viewport = flowInstanceRef.current?.getViewport();
+				return viewport ? { x: viewport.x, y: viewport.y, zoom: viewport.zoom } : { x: 0, y: 0, zoom: 1 };
+			},
+			onPan: (viewport) => {
+				void flowInstanceRef.current?.setViewport(viewport);
+			},
+		});
+	}, []);
 	const lastReportedZoomPercentRef = useRef(Math.round(viewportConfig.defaultZoom * 100));
 	const storyboardAssetKinds = useMemo(
 		() => new Map(project.assets.map((asset) => [asset.id, asset.kind])),
@@ -453,6 +468,11 @@ export function GraphWorkspace({
 
 	const actions = useMemo<ContentNodeActions>(
 		() => ({
+			onSelectNode: (nodeId) => {
+				const current = selectedNodeIdsRef.current;
+				if (current.length === 1 && current[0] === nodeId) return;
+				applyNodeSelection([nodeId]);
+			},
 			onDelete: (nodeId) => {
 				if (project.graph.nodes.find((node) => node.id === nodeId)?.locked) return;
 				applyNodeSelection(selectedNodeIdsRef.current.filter((id) => id !== nodeId));
@@ -1618,29 +1638,27 @@ export function GraphWorkspace({
 			popoverDirection: anchor.popoverDirection,
 		};
 	}, [singleSelectedFlowNode, flowViewport, stageSize, draggingNodePosition]);
-	// Upstream CanvasWorkspace: while a node dock is open, move the minimap out of its way
-	// (left side if free, otherwise above) so interactions near the dock are not blocked.
+	// While a node dock is open and would cover the minimap, lift the minimap above the dock
+	// while keeping it pinned to the right edge (never jump to the left or the top-right corner).
 	useLayoutEffect(() => {
 		const stage = stageRef.current;
 		if (!minimapVisible || !stage || !singleSelectedFlowNode || viewMode !== "canvas") return;
 		const map = stage.querySelector<HTMLElement>(".otv-minimap");
 		const dock = stage.querySelector<HTMLElement>(".otv-param-dock-wrap");
-		const bar = stage.querySelector<HTMLElement>(".otv-canvas-bottom-bar");
-		if (!map || !dock || !bar) return;
+		if (!map || !dock) return;
 		const place = () => {
 			const frame = stage.getBoundingClientRect();
 			const panel = dock.getBoundingClientRect();
-			const bottom = bar.getBoundingClientRect().top - 16;
-			const blocked =
-				panel.right + 8 > frame.right - 16 - map.offsetWidth &&
-				panel.bottom + 8 > bottom - map.offsetHeight;
-			const top = frame.top + 12;
-			const leftFree = panel.left - frame.left >= map.offsetWidth + 24;
-			map.style.inset = !blocked
-				? ""
-				: leftFree
-					? `auto auto ${frame.bottom - bottom}px 16px`
-					: `${top - frame.top}px 16px auto auto`;
+			// Clear our inline override first so the computed bottom is the stylesheet base value.
+			map.style.removeProperty("inset");
+			const baseBottom = Number.parseFloat(window.getComputedStyle(map).bottom) || 0;
+			map.style.inset = computeMinimapInset({
+				frame,
+				dock: panel,
+				mapWidth: map.offsetWidth,
+				mapHeight: map.offsetHeight,
+				baseBottom,
+			});
 		};
 		place();
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
@@ -1731,7 +1749,8 @@ export function GraphWorkspace({
 						onInit={onInit}
 						onMove={(_event, viewport) => {
 							scheduleViewportUpdate({ x: viewport.x, y: viewport.y, zoom: viewport.zoom });
-						}}
+						}}
+
 						elevateNodesOnSelect={false}
 						elevateEdgesOnSelect={false}
 						onSelectionChange={onSelectionChange}
@@ -1932,6 +1951,8 @@ export function GraphWorkspace({
 					/> : null}
 				</div>
 				<GraphOverlayLayer
+					canvasOffsetLeft={canvasMarginLeft}
+					onOpenCanvasMenuAt={openCanvasMenu}
 					onOpenWorkspaceTool={onOpenWorkspaceTool}
 					onOpenStudioPage={onOpenStudioPage}
 					onAutoLayout={autoLayoutAll}
@@ -1963,7 +1984,8 @@ export function GraphWorkspace({
 						id: asset.id,
 						name: asset.name,
 						kind: asset.kind,
-						source: asset.blobId ? ("local" as const) : ("generated" as const),
+						source: asset.filePath ? ("generated" as const) : ("local" as const),
+						path: asset.filePath,
 						previewUrl: assetPreviewUrls.get(asset.id) ?? asset.previewUrl,
 						duration: asset.duration,
 					}))}

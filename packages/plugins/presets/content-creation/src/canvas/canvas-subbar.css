@@ -123,6 +123,11 @@
 	font-size: var(--od-text-sm);
 }
 
+.otv-current-canvas .otv-tab-label {
+	flex: 1 1 auto;
+	text-align: left;
+}
+
 .otv-current-canvas svg,
 .otv-canvas-switcher-name-group svg {
 	flex-shrink: 0;

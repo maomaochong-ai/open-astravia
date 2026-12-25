@@ -12,12 +12,14 @@ import {
 	RiCloseLine,
 	RiDownloadLine,
 	RiFileCopyLine,
+	RiFileTextLine,
 	RiFilmLine,
 	RiPenLine,
 	RiRefreshLine,
 	RiSparklingLine,
 	RiVideoAddLine,
 } from "../interactive/ig-icons";
+import { RemakeModal } from "./RemakeModal";
 
 export interface RemakeProductionStageProps {
 	runtime: ContentCreationPluginRuntime;
@@ -177,6 +179,9 @@ export function RemakeProductionStage({
 	const [reviewIssues, setReviewIssues] = useState<readonly ReviewIssue[]>([]);
 	const [reviewError, setReviewError] = useState<string | null>(null);
 	const [reviewFocus, setReviewFocus] = useState<number | null>(null);
+	const [promptShotIndex, setPromptShotIndex] = useState<number | null>(null);
+	const [promptCopied, setPromptCopied] = useState(false);
+	const promptCopiedTimer = useRef<number | null>(null);
 
 	useEffect(() => {
 		if (runStartedAt === null) {
@@ -190,6 +195,7 @@ export function RemakeProductionStage({
 	useEffect(() => {
 		return () => {
 			if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+			if (promptCopiedTimer.current !== null) window.clearTimeout(promptCopiedTimer.current);
 		};
 	}, []);
 
@@ -415,6 +421,43 @@ export function RemakeProductionStage({
 			copiedTimer.current = window.setTimeout(() => setCopyState("idle"), 1800);
 		} catch {
 			setCopyState("failed");
+		}
+	};
+
+	const closePromptModal = (): void => {
+		setPromptShotIndex(null);
+		setPromptCopied(false);
+	};
+	const promptEntry =
+		promptShotIndex !== null && promptShotIndex >= 0 && promptShotIndex < shotNodes.length
+			? shotNodes[promptShotIndex]
+			: undefined;
+	const promptNodeText = promptEntry ? nodePromptFor(promptEntry.node) : undefined;
+	const promptCopyText = promptEntry
+		? [
+				promptEntry.shot.visualPrompt
+					? `${t("remake.stage.shotVisualPrompt")}: ${promptEntry.shot.visualPrompt}`
+					: "",
+				promptEntry.shot.motionPrompt
+					? `${t("remake.stage.shotMotionPrompt")}: ${promptEntry.shot.motionPrompt}`
+					: "",
+				promptNodeText ? `${t("remake.stage.nodePrompt")}: ${promptNodeText}` : "",
+			]
+				.filter(Boolean)
+				.join("\n\n")
+		: "";
+	const copyShotPrompt = async (): Promise<void> => {
+		if (!promptCopyText) return;
+		const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+		const writeText = clipboard?.writeText;
+		if (typeof writeText !== "function") return;
+		try {
+			await writeText.call(clipboard, promptCopyText);
+			setPromptCopied(true);
+			if (promptCopiedTimer.current !== null) window.clearTimeout(promptCopiedTimer.current);
+			promptCopiedTimer.current = window.setTimeout(() => setPromptCopied(false), 1800);
+		} catch {
+			setPromptCopied(false);
 		}
 	};
 
@@ -752,7 +795,6 @@ export function RemakeProductionStage({
 							const shotActionKey = `shot-${index}`;
 							const shotBusy = runningAction === shotActionKey;
 							const preview = previewForNode(node);
-							const nodePrompt = nodePromptFor(node);
 							const queued = runningAction === "all" && Boolean(nodeId) && queueIds.includes(nodeId ?? "");
 							return (
 								<li
@@ -785,32 +827,18 @@ export function RemakeProductionStage({
 										<strong title={shot.title}>{shot.title || `${t("remake.defaultShotTitle")} ${index + 1}`}</strong>
 										{error ? <span className="rmk-stage-shot-error">{error}</span> : null}
 									</div>
-									<details className="rmk-stage-shot-prompt" data-testid={`remake-shot-prompt-${index}`}>
-										<summary>{t("remake.stage.viewShotPrompt")}</summary>
-										<div className="rmk-stage-shot-prompt-body">
-											{shot.visualPrompt ? (
-												<div className="rmk-stage-prompt-block">
-													<span className="rmk-stage-shot-prompt-label">{t("remake.stage.shotVisualPrompt")}</span>
-													<p className="rmk-stage-prompt-text">{shot.visualPrompt}</p>
-												</div>
-											) : null}
-											{shot.motionPrompt ? (
-												<div className="rmk-stage-prompt-block">
-													<span className="rmk-stage-shot-prompt-label">{t("remake.stage.shotMotionPrompt")}</span>
-													<p className="rmk-stage-prompt-text">{shot.motionPrompt}</p>
-												</div>
-											) : null}
-											{nodePrompt ? (
-												<details className="rmk-stage-node-prompt" data-testid={`remake-shot-node-prompt-${index}`}>
-													<summary>{t("remake.stage.nodePrompt")}</summary>
-													<p className="rmk-stage-prompt-text">{nodePrompt}</p>
-												</details>
-											) : null}
-											{!shot.visualPrompt && !shot.motionPrompt && !nodePrompt ? (
-												<p className="rmk-stage-prompt-empty">{t("remake.stage.noShotPrompt")}</p>
-											) : null}
-										</div>
-									</details>
+									<button
+										type="button"
+										className="rmk-stage-prompt-trigger"
+										data-testid={`remake-shot-prompt-${index}`}
+										onClick={() => {
+											setPromptCopied(false);
+											setPromptShotIndex(index);
+										}}
+									>
+										<RiFileTextLine size={12} aria-hidden />
+										{t("remake.stage.viewShotPrompt")}
+									</button>
 									{revisionShot === index ? (
 										<div className="rmk-stage-revision" data-testid={`remake-shot-revision-${index}`}>
 											<strong>{t("remake.stage.directorTitle")}</strong>
@@ -1115,13 +1143,75 @@ export function RemakeProductionStage({
 					variant="plain"
 					className="rmk-stage-btn"
 					data-testid="remake-stage-refresh"
-					disabled={!cwd || loading}
+					aria-busy={loading || undefined}
+					disabled={!cwd}
 					onClick={() => void loadProject()}
 				>
 					<RiRefreshLine size={12} />
 					{t("remake.stage.refresh")}
 				</Button>
 			</div>
+			{promptEntry ? (
+				<RemakeModal
+					title={t("remake.stage.viewShotPrompt")}
+					subtitle={`S${String(promptEntry.index + 1).padStart(2, "0")} · ${
+						promptEntry.shot.title || `${t("remake.defaultShotTitle")} ${promptEntry.index + 1}`
+					} · ${promptEntry.shot.durationSec}s`}
+					testId="remake-shot-prompt-modal"
+					onClose={closePromptModal}
+					footer={
+						<>
+							<Button
+								type="button"
+								variant="secondary"
+								size="sm"
+								icon={promptCopied ? <RiCheckLine size={12} aria-hidden /> : <RiFileCopyLine size={12} aria-hidden />}
+								disabled={!promptCopyText}
+								onClick={() => void copyShotPrompt()}
+								data-testid="remake-shot-prompt-copy"
+							>
+								{promptCopied ? t("remake.stage.shotPromptCopied") : t("remake.stage.copyShotPrompt")}
+							</Button>
+							<Button
+								type="button"
+								variant="primary"
+								size="sm"
+								onClick={closePromptModal}
+								data-testid="remake-shot-prompt-close"
+							>
+								{t("remake.modal.close")}
+							</Button>
+						</>
+					}
+				>
+					<div className="rmk-stage-shot-prompt-body">
+						{promptEntry.shot.visualPrompt ? (
+							<div className="rmk-stage-prompt-block rmk-prompt-modal-block">
+								<span className="rmk-stage-shot-prompt-label">{t("remake.stage.shotVisualPrompt")}</span>
+								<p className="rmk-stage-prompt-text">{promptEntry.shot.visualPrompt}</p>
+							</div>
+						) : null}
+						{promptEntry.shot.motionPrompt ? (
+							<div className="rmk-stage-prompt-block rmk-prompt-modal-block">
+								<span className="rmk-stage-shot-prompt-label">{t("remake.stage.shotMotionPrompt")}</span>
+								<p className="rmk-stage-prompt-text">{promptEntry.shot.motionPrompt}</p>
+							</div>
+						) : null}
+						{promptNodeText ? (
+							<div
+								className="rmk-stage-prompt-block rmk-prompt-modal-block rmk-stage-node-prompt"
+								data-testid={`remake-shot-node-prompt-${promptEntry.index}`}
+							>
+								<span className="rmk-stage-shot-prompt-label">{t("remake.stage.nodePrompt")}</span>
+								<p className="rmk-stage-prompt-text">{promptNodeText}</p>
+							</div>
+						) : null}
+						{!promptEntry.shot.visualPrompt && !promptEntry.shot.motionPrompt && !promptNodeText ? (
+							<p className="rmk-stage-prompt-empty">{t("remake.stage.noShotPrompt")}</p>
+						) : null}
+					</div>
+				</RemakeModal>
+			) : null}
 		</section>
 	);
 }

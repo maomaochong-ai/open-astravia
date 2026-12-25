@@ -333,7 +333,7 @@
 	padding: 0;
 	border: 0;
 	background: transparent;
-	cursor: pointer;
+	cursor: grab;
 }
 
 .otv-asset-thumb {
@@ -408,6 +408,12 @@
 	pointer-events: none;
 }
 
+.otv-asset-add {
+	position: relative;
+	z-index: 2;
+	flex-shrink: 0;
+}
+
 .otv-asset-footer .otv-asset-add {
 	pointer-events: auto;
 	width: 22px;
@@ -415,6 +421,7 @@
 }
 
 .otv-asset-name {
+	min-width: 0;
 	font-size: var(--od-text-xs);
 	font-weight: 500;
 	color: var(--otv-text-1);

@@ -112,6 +112,8 @@ function NodeDefinitionButton({
 interface EmptyCanvasStarterProps {
 	onAdd: (kind: ContentNodeKind) => void;
 	onOpenAssets?: () => void;
+	offsetLeft?: string;
+	onContextMenu?: (clientX: number, clientY: number) => void;
 }
 
 const EMPTY_CANVAS_CARDS: readonly {
@@ -127,11 +129,21 @@ const EMPTY_CANVAS_CARDS: readonly {
 	{ key: "audio", kind: "audio-generator", labelKey: "canvas.empty.audio", titleKey: "canvas.empty.audioHint", iconClass: "icon-[lucide--audio-lines]" },
 ];
 
-export function EmptyCanvasStarter({ onAdd, onOpenAssets }: EmptyCanvasStarterProps) {
+export function EmptyCanvasStarter({ onAdd, onOpenAssets, offsetLeft, onContextMenu }: EmptyCanvasStarterProps) {
 	const { t } = useTranslation();
 
 	return (
-		<section className="otv-empty-canvas-overlay" data-testid="empty-canvas-starter">
+		<section
+			className="otv-empty-canvas-overlay"
+			data-testid="empty-canvas-starter"
+			style={offsetLeft ? { left: offsetLeft } : undefined}
+			onContextMenu={(event) => {
+				if (!onContextMenu) return;
+				if (!(event.target instanceof Element) || !event.target.closest(".otv-empty-card")) return;
+				event.preventDefault();
+				onContextMenu(event.clientX, event.clientY);
+			}}
+		>
 			<div className="otv-empty-canvas-box">
 				<div className="otv-empty-hint-pill">
 					<span>{t("canvas.empty.doubleClick")}</span>

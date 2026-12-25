@@ -21,6 +21,7 @@ import type {
 import type { ContentModelDescriptor } from "../generation/types";
 import type { ContentNodeData } from "../project/types";
 import { RemakeProductionStage } from "../remake/RemakeProductionStage";
+import { RemakeModal } from "../remake/RemakeModal";
 import { ShotEditor } from "../remake/RemakeWorkbench";
 import { Button, IconButton, SelectDropdown } from "../interactive/ig-ui";
 import {
@@ -379,6 +380,7 @@ export function RemakeWorkspace({
 	const [activeShotIdx, setActiveShotIdx] = useState<number | null>(null);
 	const [dialogueDrafts, setDialogueDrafts] = useState<Record<number, string>>({});
 	const [dialogueErrors, setDialogueErrors] = useState<Record<number, string>>({});
+	const [shotSettingsIndex, setShotSettingsIndex] = useState<number | null>(null);
 
 	const runKey = `${record.id}:${activeRunId}`;
 	const runKeyRef = useRef(runKey);
@@ -778,6 +780,7 @@ export function RemakeWorkspace({
 		setActiveShotIdx(null);
 		setDialogueDrafts({});
 		setDialogueErrors({});
+		setShotSettingsIndex(null);
 		setStyleMode("suggested");
 		setShotCount("auto");
 		setAspectRatio(nextPlan.aspectRatio === "16:9" ? "16:9" : "9:16");
@@ -1120,6 +1123,11 @@ export function RemakeWorkspace({
 		const units = shot.lines.reduce((sum, line) => sum + speechUnits(line.text), 0);
 		return t("studio.remake.ws.timingOk", { lines: shot.lines.length, units: Math.round(units) });
 	};
+
+	const shotSettingsShot =
+		shotSettingsIndex !== null && shotSettingsIndex >= 0 && shotSettingsIndex < draft.shots.length
+			? draft.shots[shotSettingsIndex]
+			: undefined;
 
 	return (
 		<div
@@ -2010,24 +2018,15 @@ export function RemakeWorkspace({
 													{shot.camera}
 												</span>
 											</footer>
-											<details className="rmk-ws-shot-more">
-												<summary>{t("studio.remake.ws.moreShotSettings")}</summary>
-												<ShotEditor
-													shot={shot}
-													index={index}
-													plan={draft}
-													canRemove={draft.shots.length > 2}
-													onChange={(updater) => {
-														updateShot(index, updater);
-														setDialogueDrafts((prev) => {
-															const next = { ...prev };
-															delete next[index];
-															return next;
-														});
-													}}
-													onRemove={() => removeShot(index)}
-												/>
-											</details>
+											<button
+												type="button"
+												className="rmk-ws-shot-more"
+												data-testid={`remake-ws-shot-settings-${index}`}
+												onClick={() => setShotSettingsIndex(index)}
+											>
+												<RiSettingsLine size={12} aria-hidden />
+												{t("studio.remake.ws.moreShotSettings")}
+											</button>
 										</article>
 									);
 								})}
@@ -2214,6 +2213,51 @@ export function RemakeWorkspace({
 					</>
 				) : null}
 			</div>
+			{shotSettingsShot ? (
+				<RemakeModal
+					title={t("studio.remake.ws.moreShotSettings")}
+					subtitle={`S${String((shotSettingsIndex ?? 0) + 1).padStart(2, "0")} · ${
+						shotSettingsShot.title || `${t("remake.defaultShotTitle")} ${(shotSettingsIndex ?? 0) + 1}`
+					} · ${shotSettingsShot.durationSec}s`}
+					testId="remake-shot-settings-modal"
+					onClose={() => setShotSettingsIndex(null)}
+					footer={
+						<Button
+							type="button"
+							variant="primary"
+							size="sm"
+							onClick={() => setShotSettingsIndex(null)}
+							data-testid="remake-shot-settings-close"
+						>
+							{t("remake.modal.close")}
+						</Button>
+					}
+				>
+					<div className="rmk-shot-editor-modal">
+						<ShotEditor
+							shot={shotSettingsShot}
+							index={shotSettingsIndex ?? 0}
+							plan={draft}
+							canRemove={draft.shots.length > 2}
+							onChange={(updater) => {
+								if (shotSettingsIndex === null) return;
+								const targetIndex = shotSettingsIndex;
+								updateShot(targetIndex, updater);
+								setDialogueDrafts((prev) => {
+									const next = { ...prev };
+									delete next[targetIndex];
+									return next;
+								});
+							}}
+							onRemove={() => {
+								if (shotSettingsIndex === null) return;
+								removeShot(shotSettingsIndex);
+								setShotSettingsIndex(null);
+							}}
+						/>
+					</div>
+				</RemakeModal>
+			) : null}
 		</div>
 	);
 }

@@ -467,10 +467,10 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 	}
 
 	return (
-		<div className="rmk-workbench flex h-full min-h-0 flex-col bg-background font-[family-name:var(--font-sans)] text-foreground">
-			<header className="rmk-workbench-header flex shrink-0 flex-wrap items-center gap-2">
-				<div className="mr-auto min-w-0">
-					<h1 className="truncate text-sm font-semibold">{t("remake.title")}</h1>
+		<div className="rmk-workbench flex h-full min-h-0 flex-col font-[family-name:var(--font-sans)] text-foreground">
+			<header className="rmk-workbench-header shrink-0">
+				<div className="rmk-workbench-heading">
+					<h1 className="rmk-workbench-title">{t("remake.title")}</h1>
 					<p className="rmk-workbench-subtitle">
 						{t("remake.summary", {
 							shots: plan?.shots.length ?? 0,
@@ -478,44 +478,46 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 						})}
 					</p>
 				</div>
-				<button type="button" className="rmk-header-btn rmk-header-btn-primary" onClick={createPlan}>
-					{t("remake.new")}
-				</button>
-				<button
-					type="button"
-					className="rmk-header-btn"
-					disabled={!selected}
-					onClick={applyContinuity}
-				>
-					{t("remake.continuity.apply")}
-				</button>
-				<button
-					type="button"
-					className="rmk-header-btn"
-					disabled={!selected}
-					onClick={() => void applyToProject()}
-				>
-					{t("remake.apply")}
-				</button>
-				<button
-					type="button"
-					className="rmk-header-btn"
-					disabled={!cwd || appliedNodeIds.length === 0}
-					onClick={() => void prepareGeneration()}
-				>
-					{t("remake.generate")}
-				</button>
-				<button
-					type="button"
-					className="rmk-header-btn rmk-header-btn-danger"
-					disabled={!selected}
-					onClick={deletePlan}
-				>
-					{t("remake.delete")}
-				</button>
+				<div className="rmk-workbench-actions" role="group" aria-label={t("remake.title")}>
+					<button type="button" className="rmk-header-btn rmk-header-btn-primary" onClick={createPlan}>
+						{t("remake.new")}
+					</button>
+					<button
+						type="button"
+						className="rmk-header-btn"
+						disabled={!selected}
+						onClick={applyContinuity}
+					>
+						{t("remake.continuity.apply")}
+					</button>
+					<button
+						type="button"
+						className="rmk-header-btn"
+						disabled={!selected}
+						onClick={() => void applyToProject()}
+					>
+						{t("remake.apply")}
+					</button>
+					<button
+						type="button"
+						className="rmk-header-btn"
+						disabled={!cwd || appliedNodeIds.length === 0}
+						onClick={() => void prepareGeneration()}
+					>
+						{t("remake.generate")}
+					</button>
+					<button
+						type="button"
+						className="rmk-header-btn rmk-header-btn-danger"
+						disabled={!selected}
+						onClick={deletePlan}
+					>
+						{t("remake.delete")}
+					</button>
+				</div>
 			</header>
 			{exportMessage ? (
-				<div className="shrink-0 border-b border-border/60 bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
+				<div className="rmk-workbench-notice shrink-0" role="status">
 					{exportMessage}
 				</div>
 			) : null}
@@ -811,12 +813,12 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 						</section>
 					</section>
 				) : (
-					<section className="flex items-center justify-center rounded-xl border border-dashed border-border/70 p-8 text-xs text-muted-foreground">
+					<section className="rmk-workbench-empty">
 						{t("remake.empty")}
 					</section>
 				)}
 
-				<aside className="rmk-workbench-side min-h-0">
+				<aside className="rmk-workbench-side">
 					{plan ? (
 						<section className="rmk-workbench-panel" data-testid="remake-workbench-stage">
 							<RemakeProductionStage

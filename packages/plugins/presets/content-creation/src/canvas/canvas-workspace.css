@@ -15,7 +15,9 @@
 }
 
 .otv-empty-canvas-box {
-	pointer-events: auto;
+	/* Only the cards receive pointer events; blank space inside the box must still
+	 * reach the React Flow pane so right-click opens the canvas menu. */
+	pointer-events: none;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -81,6 +83,7 @@
 }
 
 .otv-empty-card {
+	pointer-events: auto;
 	position: relative;
 	display: flex;
 	flex-direction: column;

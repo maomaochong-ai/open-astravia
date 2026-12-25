@@ -32,8 +32,11 @@
 | [0026](0026-canvas-upload-banner-minimap-interactive-fixes.md) | 画布交互修复：资产页签上传、过期尺寸命令、错误横幅、小地图避让与互动影游入口 | 已接受 |
 | [0027](0027-asset-upload-media-fit-and-upstream-template-catalog.md) | 资产上传探测、媒体节点满铺与上游模板库移植 | 已接受 |
 | [0028](0028-template-new-tab-editor-audio-and-canvas-smoothness.md) | 模板新开画布标签、剪辑节点声音与画布流畅度 | 已接受 |
-| [0028](0028-remake-workbench-panes-and-visual-language.md) | 短剧改编工作台三栏分栏、胶片条网格、闭合容器线条与统一输入框 | 已接受 |
+| [0028](0028-remake-workbench-panes-and-visual-language.md) | 短剧改编工作台三栏分栏、胶片条网格、闭合容器线条与统一输入框 | 已接受（布局/披露部分由 0032 取代） |
 | [0029](0029-plugin-panel-layout-isolation.md) | 画布面板布局隔离与宿主活动栏稳定性 | 已接受 |
+| [0030](0030-canvas-selection-empty-state-touch-pan-and-review-fixes.md) | 画布空态、节点选中、顶栏箭头与触控平移修复 | 已接受 |
+| [0031](0031-asset-sidebar-card-alignment-and-fixes.md) | 资产侧栏卡片样式对齐与功能修复 | 已接受 |
+| [0032](0032-remake-workbench-card-layout-and-modals.md) | 短剧改编工作台统一三栏卡片布局、顶部栏重构与弹窗化披露 | 已接受 |
 
 ## 新增 ADR
 

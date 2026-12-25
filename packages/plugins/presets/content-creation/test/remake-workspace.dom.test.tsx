@@ -596,13 +596,34 @@ describe("RemakeWorkspace alignment", () => {
 		expect((screen.getByTestId("remake-ws-apply") as HTMLButtonElement).disabled).toBe(true);
 	});
 
-	it("expands a per-shot shooting prompt in the production stage", async () => {
+	it("opens a per-shot shooting prompt in a modal from the production stage", async () => {
 		await openWorkspace(producedRecord());
-		const details = screen.getByTestId("remake-shot-prompt-0");
-		expect(details.tagName).toBe("DETAILS");
-		expect(details.querySelector("summary")?.textContent).toContain("remake.stage.viewShotPrompt");
-		expect(details.textContent).toContain("remake.stage.shotVisualPrompt");
-		expect(details.textContent).toContain(sample.plan.shots[0]!.visualPrompt);
+		const trigger = screen.getByTestId("remake-shot-prompt-0");
+		expect(trigger.tagName).toBe("BUTTON");
+		expect(trigger.textContent).toContain("remake.stage.viewShotPrompt");
+		expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull();
+		// The prompt text lives in the modal, not inline in the shot card.
+		expect(screen.queryByText(sample.plan.shots[0]!.visualPrompt)).toBeNull();
+
+		trigger.focus();
+		fireEvent.click(trigger);
+		const modal = screen.getByTestId("remake-shot-prompt-modal");
+		expect(modal.getAttribute("role")).toBe("dialog");
+		expect(modal.getAttribute("aria-modal")).toBe("true");
+		expect(modal.textContent).toContain("remake.stage.viewShotPrompt");
+		expect(modal.textContent).toContain("remake.stage.shotVisualPrompt");
+		expect(modal.textContent).toContain(sample.plan.shots[0]!.visualPrompt);
+		expect(modal.textContent).toContain(sample.plan.shots[0]!.motionPrompt);
+
+		// Escape closes the modal and focus returns to the trigger.
+		fireEvent.keyDown(window, { key: "Escape" });
+		await waitFor(() => expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull());
+		expect(document.activeElement).toBe(trigger);
+
+		// The close button dismisses it as well.
+		fireEvent.click(trigger);
+		fireEvent.click(screen.getByTestId("remake-shot-prompt-close"));
+		expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull();
 	});
 
 	it("loads the local character library, binds a tile as the portrait and saves uploads into it", async () => {
@@ -939,15 +960,22 @@ describe("RemakeWorkspace alignment", () => {
 		await openWorkspace(draftRecord());
 		fireEvent.click(screen.getByTestId("remake-ws-step-2"));
 		await waitFor(() => expect(document.querySelector(".rmk-ws-shot-more")).toBeTruthy());
-		expect(document.querySelector(".adp-shot-meta-row")).toBeTruthy();
-		expect(document.querySelector(".adp-shot-fields")).toBeTruthy();
-		expect(document.querySelector(".adp-check-group")).toBeTruthy();
-		expect(document.querySelector(".adp-check-pill")).toBeTruthy();
+		// The extra shot settings open in a modal instead of expanding the shot card inline.
+		expect(document.querySelector(".adp-shot-fields")).toBeNull();
+		fireEvent.click(screen.getByTestId("remake-ws-shot-settings-0"));
+		const modal = await screen.findByTestId("remake-shot-settings-modal");
+		expect(modal.getAttribute("role")).toBe("dialog");
+		expect(modal.querySelector(".adp-shot-meta-row")).toBeTruthy();
+		expect(modal.querySelector(".adp-shot-fields")).toBeTruthy();
+		expect(modal.querySelector(".adp-check-group")).toBeTruthy();
+		expect(modal.querySelector(".adp-check-pill")).toBeTruthy();
 		// The lead block is a borderless rounded card, not a bare wall of text.
 		expect(document.querySelector(".rmk-ws-lead")).toBeTruthy();
 		// The sample plan has two shots (the minimum), so the remove-shot action inside the editor is hidden.
 		expect(sample.plan.shots.length).toBe(2);
 		expect(screen.queryByTestId("remake-shot-editor-remove")).toBeNull();
+		fireEvent.click(screen.getByTestId("remake-shot-settings-close"));
+		expect(screen.queryByTestId("remake-shot-settings-modal")).toBeNull();
 	});
 
 	it("supports keyboard navigation and roving tabindex on the step tabs", async () => {
@@ -1087,7 +1115,7 @@ describe("RemakeWorkspace alignment", () => {
 		expect(resolveAll).toHaveBeenCalledWith("C:/project", resolvedProject().assets);
 	});
 
-	it("lays out the shot prompt disclosure with labelled blocks and a collapsed node prompt", async () => {
+	it("lays out the shooting prompt modal with labelled blocks and the node prompt", async () => {
 		const promptProject = () => {
 			const base = projectWithNodes();
 			base.graph.nodes = base.graph.nodes.map((node) =>
@@ -1098,19 +1126,20 @@ describe("RemakeWorkspace alignment", () => {
 		await openWorkspace(producedRecord(), (utils) => {
 			(utils.runtime.workspace.load as ReturnType<typeof vi.fn>).mockResolvedValue(promptProject());
 		});
-		const prompt = screen.getByTestId("remake-shot-prompt-0") as HTMLDetailsElement;
-		const body = prompt.querySelector(".rmk-stage-shot-prompt-body") as HTMLElement;
+		fireEvent.click(screen.getByTestId("remake-shot-prompt-0"));
+		const modal = screen.getByTestId("remake-shot-prompt-modal");
+		const body = modal.querySelector(".rmk-stage-shot-prompt-body") as HTMLElement;
 		expect(body).toBeTruthy();
-		const blocks = Array.from(body.querySelectorAll(".rmk-stage-prompt-block"));
+		const blocks = Array.from(body.querySelectorAll(".rmk-prompt-modal-block"));
 		expect(blocks.length).toBeGreaterThan(0);
 		for (const block of blocks) {
 			expect(block.querySelector(".rmk-stage-shot-prompt-label")).toBeTruthy();
 			expect(block.querySelector(".rmk-stage-prompt-text")).toBeTruthy();
 		}
-		const nodePrompt = (await screen.findByTestId("remake-shot-node-prompt-0")) as HTMLDetailsElement;
-		expect(nodePrompt.open).toBe(false);
+		const nodePrompt = await screen.findByTestId("remake-shot-node-prompt-0");
+		expect(nodePrompt.tagName).toBe("DIV");
 		expect(nodePrompt.parentElement).toBe(body);
-		expect(nodePrompt.querySelector("summary")?.textContent).toBe("remake.stage.nodePrompt");
+		expect(nodePrompt.querySelector(".rmk-stage-shot-prompt-label")?.textContent).toBe("remake.stage.nodePrompt");
 		expect(nodePrompt.querySelector(".rmk-stage-prompt-text")?.textContent).toBe("节点提示词正文");
 	});
 
@@ -1129,18 +1158,23 @@ describe("RemakeWorkspace alignment", () => {
 				++calls === 1 ? first : second,
 			);
 		});
-		fireEvent.click(screen.getByTestId("remake-stage-refresh"));
+		// Wait for the initial stage load to be issued so the refresh below is reliably the second
+		// call (otherwise a slow mount can flip which promise each call receives).
+		await waitFor(() => expect(calls).toBe(1));
+		// Refresh must stay usable while a slow load is in flight so it can supersede that load.
+		const refresh = screen.getByTestId("remake-stage-refresh") as HTMLButtonElement;
+		expect(refresh.disabled).toBe(false);
+		fireEvent.click(refresh);
 		const newer = projectWithNodes();
 		newer.assets[0]!.previewUrl = "https://x/newer.mp4";
 		releaseSecond(newer);
-		const film = screen.getByTestId("remake-stage-film");
-		await waitFor(() =>
-			expect(film.querySelector("video.rmk-stage-film-video")?.getAttribute("src")).toBe("https://x/newer.mp4"),
-		);
+		const filmSrc = () =>
+			screen.getByTestId("remake-stage-film").querySelector("video.rmk-stage-film-video")?.getAttribute("src");
+		await waitFor(() => expect(filmSrc()).toBe("https://x/newer.mp4"));
 		// The stale first load stores the older asset preview URL — it must be dropped.
 		releaseFirst(projectWithNodes());
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(film.querySelector("video.rmk-stage-film-video")?.getAttribute("src")).toBe("https://x/newer.mp4");
+		expect(filmSrc()).toBe("https://x/newer.mp4");
 	});
 
 	it("prepares only applied nodes that still exist and reports a stale workflow", async () => {
