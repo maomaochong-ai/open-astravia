@@ -7,7 +7,7 @@ import { type LocalizedText, useLang } from "../app/lang";
 
 // 必须与 GitHub Release v<版本> 上真实存在的资产一致：先发布 Release、再改这里；顺序反了
 // 用户点下载就是 404。下载入口直接走 Release，不再依赖 R2 订阅。
-export const DOWNLOAD_VERSION = "0.6.57";
+export const DOWNLOAD_VERSION = "0.6.58";
 
 const BASE = `https://github.com/maomaochong-ai/open-astravia/releases/download/v${DOWNLOAD_VERSION}`;
 
