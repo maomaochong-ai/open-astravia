@@ -209,7 +209,7 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		expect(view.getByRole("button", { name: "装饰件" })).toBeTruthy();
 		expect(view.getByRole("button", { name: "纹理" })).toBeTruthy();
 		expect(view.getByRole("button", { name: "鼠标指针" })).toBeTruthy();
-		// 选项列表收在 popover 里，默认不占版面。
+		// 选项列表收在舞台里，默认不占版面。
 		expect(view.queryByTitle("textureGridHint")).toBeNull();
 	}, RENDER_TIMEOUT);
 
@@ -218,10 +218,38 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		const view = render(<AppearanceSettingsView model={model({ actions: { setTexture } })} />);
 
 		await userEvent.click(view.getByRole("button", { name: "纹理" }));
-		// 装饰件那组里也有一个「无」，打开纹理的 popover 后只会有纹理那几个卡片。
+		// 装饰件那组里也有一个「无」，打开纹理的舞台后只会有纹理那几个卡片。
 		await userEvent.click(view.getByTitle("textureNoneHint"));
 
 		expect(setTexture).toHaveBeenCalledWith("none");
+		// 选完舞台不关，方便接着比；点右上角关闭键才离开。
+		await userEvent.click(
+			within(view.getByRole("dialog", { name: "纹理" })).getByRole("button", { name: "关闭主题" }),
+		);
+		expect(view.queryByRole("dialog")).toBeNull();
+	}, RENDER_TIMEOUT);
+
+	it("点开装饰件舞台选另一款，选完舞台不关，Esc 可关", async () => {
+		const setOrnament = vi.fn();
+		const view = render(
+			<AppearanceSettingsView
+				model={model({
+					actions: { setOrnament },
+					ornamentOptions: [
+						{ active: true, hint: "ornamentNoneHint", id: "none", label: "无" },
+						{ active: false, hint: "ornamentViviHint", id: "vivi", label: "MaoMao" },
+					],
+				})}
+			/>,
+		);
+
+		await userEvent.click(view.getByRole("button", { name: "装饰件" }));
+		await userEvent.click(within(view.getByRole("dialog", { name: "装饰件" })).getByTitle("ornamentViviHint"));
+
+		expect(setOrnament).toHaveBeenCalledWith("vivi");
+		expect(view.getByRole("dialog", { name: "装饰件" })).toBeTruthy();
+		await userEvent.keyboard("{Escape}");
+		expect(view.queryByRole("dialog")).toBeNull();
 	}, RENDER_TIMEOUT);
 
 	it("当前铺着的那档带选中态，另一档没有", async () => {
@@ -231,8 +259,8 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 		const grid = view.getByTitle("textureGridHint");
 		const none = view.getByTitle("textureNoneHint");
 
-		expect(grid.querySelector('[class*="mdi--check"]')).not.toBeNull();
-		expect(none.querySelector('[class*="mdi--check"]')).toBeNull();
+		expect(grid.getAttribute("aria-pressed")).toBe("true");
+		expect(none.getAttribute("aria-pressed")).toBe("false");
 	}, RENDER_TIMEOUT);
 
 	it("鼠标指针排在纹理下方，选「白鼬」把样式交回模型", async () => {

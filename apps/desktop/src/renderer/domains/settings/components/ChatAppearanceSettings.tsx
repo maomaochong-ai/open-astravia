@@ -18,6 +18,7 @@ import { MotionSelect, SettingRow, SettingSection } from "@astravia-org/theme-ui
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
+import { ChatBackgroundCard, DecorPicker } from "./DecorPicker";
 import type { AppearanceSettingsModel } from "./useAppearanceSettingsModel";
 
 const section = SETTINGS_SECTION["appearance-chat-background"];
@@ -70,15 +71,23 @@ export function ChatAppearanceSettings({ chatBackgroundId, chatBackgroundOptions
 				</div>
 			</div>
 			<SettingRow title={backgroundLabel}>
-				<MotionSelect
-					aria-label={backgroundLabel}
-					value={chatBackgroundId}
-					options={chatBackgroundOptions.map(({ id, label, hint }) => ({ value: id, label, title: hint }))}
-					onValueChange={(next) => {
-						const option = chatBackgroundOptions.find(({ id }) => id === next);
-						if (option) onBackgroundChange(option.id);
+				<DecorPicker
+					active={chatBackgroundOptions.find(({ id }) => id === chatBackgroundId)?.label}
+					labels={{
+						title: backgroundLabel,
+						description: t("colorThemePicker.description"),
+						close: t("colorThemePicker.close"),
 					}}
-				/>
+				>
+					{chatBackgroundOptions.map((option) => (
+						<ChatBackgroundCard
+							key={option.id}
+							{...option}
+							active={option.id === chatBackgroundId}
+							onSelect={onBackgroundChange}
+						/>
+					))}
+				</DecorPicker>
 			</SettingRow>
 			<SettingRow title={shapeLabel}>
 				<MotionSelect

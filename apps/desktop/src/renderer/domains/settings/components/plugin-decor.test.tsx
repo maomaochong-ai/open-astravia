@@ -89,8 +89,9 @@ const hasDefaultDoodle = (name: "new session" | "chat") => page(name).querySelec
 async function pick(setting: string, option: string): Promise<void> {
 	const user = userEvent.setup();
 	await user.click(screen.getByRole("button", { name: setting }));
-	const matches = await screen.findAllByRole("button", { name: option });
+	const matches = await screen.findAllByRole("button", { name: new RegExp(`^${option}`) });
 	await user.click(matches.at(-1) as HTMLElement);
+	await user.keyboard("{Escape}");
 }
 
 async function pickEverything(): Promise<void> {
@@ -148,8 +149,8 @@ describe("插件随包的背景与装饰件", () => {
 		await launch();
 		await userEvent.click(screen.getByRole("button", { name: "section_appearance-texture" }));
 
-		expect(await screen.findByRole("button", { name: "Snow" })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "Fjord" })).toBeNull();
+		expect(await screen.findByRole("button", { name: /^Snow/ })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /^Fjord/ })).toBeNull();
 	}, 30_000);
 
 	it("重启后在插件列表到达前先留空，不闪默认纹理；到达后恢复选择", async () => {
