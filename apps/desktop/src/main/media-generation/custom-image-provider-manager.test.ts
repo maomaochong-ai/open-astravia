@@ -155,23 +155,27 @@ describe("CustomImageProviderManager", () => {
 		const manager = createManager();
 		const saved = manager.save(input);
 		fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: "flux", owned_by: "acme" }, { id: "sdxl" }] }));
-		await expect(
-			manager.fetchModels({ id: saved.id, baseUrl: "https://img.example.com/v1/" }),
-		).resolves.toEqual({ ok: true, models: [{ id: "flux", ownedBy: "acme" }, { id: "sdxl" }] });
+		await expect(manager.fetchModels({ id: saved.id, baseUrl: "https://img.example.com/v1/" })).resolves.toEqual({
+			ok: true,
+			models: [{ id: "flux", ownedBy: "acme" }, { id: "sdxl" }],
+		});
 		expect(fetchMock).toHaveBeenCalledWith(
 			"https://img.example.com/v1/models",
 			expect.objectContaining({ method: "GET", headers: { Authorization: `Bearer ${API_KEY}` } }),
 		);
 
 		fetchMock.mockResolvedValueOnce(new Response("nope", { status: 404 }));
-		await expect(
-			manager.fetchModels({ baseUrl: "https://img.example.com/v1", apiKey: API_KEY }),
-		).resolves.toEqual({ ok: false, reason: "not-supported", status: 404 });
+		await expect(manager.fetchModels({ baseUrl: "https://img.example.com/v1", apiKey: API_KEY })).resolves.toEqual({
+			ok: false,
+			reason: "not-supported",
+			status: 404,
+		});
 
 		// 主机变了就不沿用旧 key。
-		await expect(
-			manager.fetchModels({ id: saved.id, baseUrl: "https://other.example/v1" }),
-		).resolves.toEqual({ ok: false, reason: "api-key-required" });
+		await expect(manager.fetchModels({ id: saved.id, baseUrl: "https://other.example/v1" })).resolves.toEqual({
+			ok: false,
+			reason: "api-key-required",
+		});
 		await expect(manager.fetchModels({ baseUrl: "ftp://bad" })).resolves.toEqual({
 			ok: false,
 			reason: "invalid-base-url",
@@ -252,6 +256,64 @@ describe("CustomImageProviderManager", () => {
 		expect(form.get("image")).toBeInstanceOf(Blob);
 	});
 
+	it("uses Volcengine Ark JSON generations for text-to-image and normalizes tiny sizes", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ data: [{ b64_json: PNG_BASE64 }] }));
+		const saved = createManager().save({
+			...input,
+			name: "db",
+			baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+			models: [{ id: "doubao-seedream-5-0-pro-260628", supportsTextToImage: true, supportsImageToImage: true }],
+		});
+
+		const submitted = await submitGenerate(`custom-openai:${saved.id}`, "text-to-image", {
+			prompt: "a red fox",
+			dimensions: { width: 1024, height: 576 },
+		});
+		const job = await jobs.get(ownerId, submitted.id, signal);
+
+		expect(job.status).toBe("succeeded");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("https://ark.cn-beijing.volces.com/api/v3/images/generations");
+		expect(init.headers).toMatchObject({ Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" });
+		expect(JSON.parse(init.body as string)).toEqual({
+			model: "doubao-seedream-5-0-pro-260628",
+			prompt: "a red fox",
+			size: "1280x720",
+			response_format: "b64_json",
+		});
+	});
+
+	it("uses Volcengine Ark JSON generations with a data-URL image for image-to-image", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ data: [{ b64_json: PNG_BASE64 }] }));
+		const saved = createManager().save({
+			...input,
+			name: "db",
+			baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+			models: [{ id: "doubao-seedream-5-0-pro-260628", supportsTextToImage: true, supportsImageToImage: true }],
+		});
+		vi.spyOn(artifacts, "resolveInput").mockResolvedValue({ data: Buffer.from("png-bytes"), mimeType: "image/png" });
+
+		const submitted = await submitGenerate(`custom-openai:${saved.id}`, "image-to-image", {
+			prompt: "remove the hat",
+			dimensions: { width: 576, height: 1024 },
+			inputs: [{ kind: "image", source: { type: "workspace-file", path: "/tmp/in.png" } }],
+		});
+		const job = await jobs.get(ownerId, submitted.id, signal);
+
+		expect(job.status).toBe("succeeded");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("https://ark.cn-beijing.volces.com/api/v3/images/generations");
+		expect(JSON.parse(init.body as string)).toEqual({
+			model: "doubao-seedream-5-0-pro-260628",
+			prompt: "remove the hat",
+			size: "720x1280",
+			response_format: "b64_json",
+			image: `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`,
+		});
+	});
+
 	it("downloads url results and only sends auth to the same origin", async () => {
 		fetchMock
 			.mockResolvedValueOnce(jsonResponse({ data: [{ url: "https://cdn.other.example/out.png" }] }))
@@ -316,9 +378,9 @@ describe("CustomImageProviderManager", () => {
 		).toThrow(/at least one/i);
 		expect(() => manager.save({ ...input, apiKey: "" })).toThrow(/API key/);
 		expect(() => manager.save({ ...input, models: [] })).toThrow(/At least one model/);
-		expect(() => manager.save({ ...input, models: [{ id: " ", supportsTextToImage: true, supportsImageToImage: false }] })).toThrow(
-			/Model name/,
-		);
+		expect(() =>
+			manager.save({ ...input, models: [{ id: " ", supportsTextToImage: true, supportsImageToImage: false }] }),
+		).toThrow(/Model name/);
 		expect(() =>
 			manager.save({
 				...input,
