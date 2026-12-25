@@ -222,18 +222,38 @@ function ContentCreationPanelContent() {
 	}, [cwd, generation, runtime, t, workspace]);
 	useEffect(() => {
 		let active = true;
-		const refresh = () => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let signature: string | null = null;
+		const apply = (next: typeof canvasState) => {
+			// 画布列表只在增删改名/切换画布后变化；节点拖动、平移缩放、侧栏开关都会触发
+			// workspace 订阅，若每次都写入新对象会让整块面板重渲染并带动宿主布局抖动。
+			const nextSignature = `${next.activeCanvasId}\u0000${next.canvases
+				.map((canvas) => `${canvas.id}\u0001${canvas.name}`)
+				.join("\u0002")}`;
+			if (nextSignature === signature) return;
+			signature = nextSignature;
+			setCanvasState(next);
+		};
+		const refreshNow = () => {
 			void workspace
 				.listCanvases(cwd)
 				.then((next) => {
-					if (active) setCanvasState(next);
+					if (active) apply(next);
 				})
 				.catch(() => undefined);
 		};
-		refresh();
-		const unsubscribe = workspace.subscribe(cwd, refresh);
+		const scheduleRefresh = () => {
+			if (timer !== undefined) return;
+			timer = setTimeout(() => {
+				timer = undefined;
+				refreshNow();
+			}, 80);
+		};
+		refreshNow();
+		const unsubscribe = workspace.subscribe(cwd, scheduleRefresh);
 		return () => {
 			active = false;
+			if (timer !== undefined) clearTimeout(timer);
 			unsubscribe();
 		};
 	}, [cwd, workspace]);
@@ -1064,7 +1084,7 @@ function ContentCreationPanelContent() {
 	}
 
 	return (
-		<div className="otv-canvas-root flex h-full min-h-0 flex-col">
+		<div className="otv-canvas-root flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
 			{error ? (
 				<div
 					className="otv-canvas-error-banner flex shrink-0 items-center justify-between gap-3 border-b border-destructive/40 bg-destructive/10 px-3.5 py-1.5 text-xs text-destructive"

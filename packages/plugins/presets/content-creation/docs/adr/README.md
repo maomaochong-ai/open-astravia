@@ -33,6 +33,7 @@
 | [0027](0027-asset-upload-media-fit-and-upstream-template-catalog.md) | 资产上传探测、媒体节点满铺与上游模板库移植 | 已接受 |
 | [0028](0028-template-new-tab-editor-audio-and-canvas-smoothness.md) | 模板新开画布标签、剪辑节点声音与画布流畅度 | 已接受 |
 | [0028](0028-remake-workbench-panes-and-visual-language.md) | 短剧改编工作台三栏分栏、胶片条网格、闭合容器线条与统一输入框 | 已接受 |
+| [0029](0029-plugin-panel-layout-isolation.md) | 画布面板布局隔离与宿主活动栏稳定性 | 已接受 |
 
 ## 新增 ADR
 
