@@ -223,6 +223,7 @@ function ContentCreationPanelContent() {
 	useEffect(() => {
 		let active = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		let generation = 0;
 		let signature: string | null = null;
 		const apply = (next: typeof canvasState) => {
 			// 画布列表只在增删改名/切换画布后变化；节点拖动、平移缩放、侧栏开关都会触发
@@ -235,10 +236,12 @@ function ContentCreationPanelContent() {
 			setCanvasState(next);
 		};
 		const refreshNow = () => {
+			const requestId = ++generation;
 			void workspace
 				.listCanvases(cwd)
 				.then((next) => {
-					if (active) apply(next);
+					// 快速连续切换/增删画布时，早发起的请求可能后返回；只接受最新一次的响应。
+					if (active && requestId === generation) apply(next);
 				})
 				.catch(() => undefined);
 		};
@@ -388,9 +391,21 @@ function ContentCreationPanelContent() {
 	const createCanvas = useCallback(
 		(name: string) => {
 			if (!cwd) return;
-			void workspace.createCanvas(cwd, name).catch((createError: unknown) => {
-				runtime.notifyError(t("canvas.tabs.createFailed"), createError);
-			});
+			void workspace
+				.createCanvas(cwd, name)
+				.then(({ canvas }) => {
+					// Reflect the new canvas immediately instead of waiting for the debounced list refresh,
+					// otherwise the tab bar briefly points at the previous canvas while the stage is empty.
+					setCanvasState((current) => ({
+						activeCanvasId: canvas.id,
+						canvases: current.canvases.some((entry) => entry.id === canvas.id)
+							? current.canvases
+							: [...current.canvases, canvas],
+					}));
+				})
+				.catch((createError: unknown) => {
+					runtime.notifyError(t("canvas.tabs.createFailed"), createError);
+				});
 		},
 		[cwd, runtime, t, workspace],
 	);

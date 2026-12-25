@@ -65,7 +65,8 @@ describe("content agent operations", () => {
 		expect(video).toMatchObject({
 			name: "主视频",
 			purpose: "生成最终成片",
-			position: { x: 410, y: 20 },
+			// prompt 节点宽 292：x = 10 + 292 + 80
+			position: { x: 382, y: 20 },
 			data: {
 				prompt: "A cinematic product reveal",
 				providerId: "host-media",

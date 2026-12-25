@@ -29,7 +29,7 @@ function CanvasInfoDialog({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [onClose]);
 
-	return createPortal(
+	const dialog = (
 		<div
 			className="otv-modal-backdrop pointer-events-auto fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4"
 			data-testid="canvas-info-backdrop"
@@ -60,9 +60,10 @@ function CanvasInfoDialog({
 				</div>
 				{children}
 			</div>
-		</div>,
-		getPluginPortalTarget(),
+		</div>
 	);
+	const target = getPluginPortalTarget();
+	return target ? createPortal(dialog, target) : dialog;
 }
 
 function useT() {

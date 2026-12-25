@@ -98,7 +98,7 @@ export function BranchCompareDialog({
 		);
 	};
 
-	return createPortal(
+	const dialog = (
 		<div
 			className="otv-branch-compare-backdrop"
 			data-testid="branch-compare-dialog"
@@ -164,7 +164,8 @@ export function BranchCompareDialog({
 					</section>
 				</div>
 			</div>
-		</div>,
-		getPluginPortalTarget(),
+		</div>
 	);
+	const target = getPluginPortalTarget();
+	return target ? createPortal(dialog, target) : dialog;
 }

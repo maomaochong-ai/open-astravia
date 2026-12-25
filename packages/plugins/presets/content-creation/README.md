@@ -1,41 +1,155 @@
-# 内容创作（content-creation）
+<p align="center">
+  <img src="icon.png" alt="Astravia 内容创作插件" width="96" />
+</p>
 
-Astravia 的系统 preset 插件，用节点画布组织提示词、素材生成与处理流程，并通过可扩展编排工作区完成内容创作。
+<h1 align="center">Astravia · 内容创作插件</h1>
+
+<p align="center">
+  用节点画布组织提示词、素材生成与处理流程，并通过可扩展的编排工作区完成内容创作。
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/类型-系统预设插件-0b7285" alt="系统预设插件">
+  <img src="https://img.shields.io/badge/版本-0.1.73-6b7280" alt="版本 0.1.73">
+  <img src="https://img.shields.io/badge/许可-Apache--2.0-blue" alt="Apache-2.0 许可">
+</p>
+
+---
+
+内容创作（`content-creation`）是 Astravia 的内置预设插件。它把提示词节点、图片/视频/音频生成、
+素材管理、时间线剪辑与短剧改编工作台收进同一个活动栏标签页，同时向 Agent 暴露同一套领域操作，
+让「手动拖画布」和「让 Agent 搭工作流」共用一份项目文档、一个撤销栈和一套权限边界。
+
 图片与视频是首批内容能力，不作为插件的产品边界。
 
-## 当前范围
+## 可以用它做什么
 
-- 创作画布：提示词、图片生成、视频生成、素材、输出节点。
-- 编排工作区：首批提供视频轨、音频轨、片段添加、移动和裁剪的领域协议。
-- 多画布：每个工作区支持多个画布标签页（画布栏位于画布顶部，可新建/切换/双击重命名/删除）；主画布仍写入 `<cwd>/content-creation.json`，其余画布与索引保存在 `<cwd>/.content-canvases/`，Agent 通过 `project` 操作的 `canvas_list`/`canvas_create`/`canvas_use`/`canvas_rename`/`canvas_delete` 管理当前激活画布。
-- 项目存储：语义化 schema v6 文档写入 `<cwd>/content-creation.json`；视频媒体输入统一保存为带业务角色的 `mediaSources`（首帧、尾帧、参考图片、参考视频或参考音频），画布布局及其用户/自动所有权单独放在 `view`，jobs、宿主任务句柄、最多 100 个领域历史快照与临时状态保留在插件私有存储，renderer 刷新后会恢复活跃宿主任务与兼容的撤销/重做历史；无工作目录时整体回退到插件私有存储。
-- Agent：插件启用后固定贡献一段内容工作流路由提示、内容创作 Skill，以及 `content_creation_search` / `content_creation_execute` 两个模型工具。`search` 默认只返回紧凑操作索引，按 query 或精确 operation ID 渐进披露当前步骤所需 Schema；`execute` 使用轻量 envelope 路由到 `inspect`、`assets`、`edit`、`run`、`generate`、`project`、`template`、`entity`、`media`、`remake`、`interactive`、`h3` 领域操作，并在插件边界再次按完整 Schema 校验嵌套输入。其中 `generate` 是一次直达入口：单次调用即可复用或创建当前工作区项目、添加图片/视频/音频生成节点、可选绑定已导入的图片参考素材并准备运行；视频仍需满足生产方法（方法完整提示词或 `promptPlan`）。`run` 支持 `list`（返回本会话已准备的运行与项目已持久化的生成任务）和 `wait`（等待运行进入终态或超时）；`project` 提供项目清单、创建、激活、导出与导入，登记信息保存在插件存储；`template` 列出并实例化内置工作流模板；`entity` 从文本或节点提示词抽取角色/场景/道具（优先配置的 AI 模型，失败回退确定性启发式，可顺带创建提示词节点）；`media.analyze_reference` 支持本地路径或 http(s) URL 的图片尺寸 / 视频时长与分镜分析；`media.export_file` 可把工作区产物复制到指定交付路径。`template` 同时支持内置短剧样片模板与用户保存的自定义模板（模板库页面可保存当前画布、套用或删除）。路由提示只声明复杂、规范、可审查的工作流适用边界；简单、一次性、要求立即出结果的任务仍走直接能力，但在内容创作工作区内处理单条素材时可使用 `generate` 一次完成。素材导入无需确认，编辑批次直接原子执行，生成计划（包括 `generate` 准备的运行）只有在用户点击全局确认弹窗后才会执行。
-- Agent Skill：内置创意概念、工作流操作、图片创作、视频创作、内容质量审查和多资产 Campaign 六个 Skill；模型根据稳定路由提示与 Skill 索引调用宿主 `invoke_skill`，Skill 正文作为工具结果进入消息历史，再按任务读取文生视频、单图动画、首尾帧、全能参考或视频转换资料，而不是由插件按关键词动态注入提示词。高层 `configure_video_shot` 使用五种判别式 `promptPlan` 合同表达各自的世界构建、源图继承、端点过渡、多参考关系或视频变换语义，并拒绝计划类型与实际策略不一致；首尾帧分别使用静态 `image-keyframe` 计划，首帧保留自身已有的合法素材依据，尾帧以首帧产物为唯一视觉参考进行图生图，再强制交给具备 `firstFrame` / `lastFrame` 输入的插值视频模式。
-- 内容生产：支持 OpenAI Images、Replicate、Gemini/Veo 与 NewAPI 视频适配器；用户导入素材保存在插件私有素材存储中，生成素材写入工作区 `output/`。
-- 导出：本阶段仅预留 Renderer 边界。
+- **创作画布**：提示词、图片生成、视频生成、音频、素材、输出、剪辑与 3D 舞台节点；多画布标签页
+  （顶部新建/切换/双击重命名/删除）；画布内搜索、素材抽屉、小地图、框选、底栏运行与任务队列。
+- **短剧改编工作台**：拆解原片、选角与剧本、开拍成片三步工作区；角色与镜头管理、逐镜重拍、
+  本地成片播放与自动审查。
+- **互动影游**：分支故事编辑、变量与路径调试、模板墙、本地试玩与导出。
+- **时间线剪辑**：视频轨/音频轨、片段移动裁剪、多轨导出与 FFmpeg 进度。
+- **模板库**：内置精选模板、画布模板与参考/复刻模板、自定义模板保存与套用。
+- **Agent 工具**：`content_creation_search` / `content_creation_execute` 两个模型工具，渐进披露
+  `inspect`、`assets`、`edit`、`run`、`generate`、`project`、`template`、`entity`、`media`、`remake`、
+  `interactive`、`h3` 领域操作；生成运行必须经过全局确认弹窗授权。
+- **Agent Skill**：内置创意概念、工作流操作、图片创作、视频创作、内容质量审查、多资产 Campaign
+  以及短剧改编/漫剧/互动影游等技能，由模型按需通过宿主 `invoke_skill` 调用。
+- **内容生产**：OpenAI Images、Replicate、Gemini/Veo、NewAPI 视频适配器与本地 H3 运行时；
+  导入素材保存在插件私有素材存储，生成产物写入工作区 `output/`。
+
+## 从这里开始
+
+### 前提
+
+- 已在 Astravia Desktop 中启用「内容创作」系统插件（生产构建默认内置）。
+- 本地开发需要仓库根目录执行过依赖安装（Bun），并具备 Node/Bun 环境。
+
+### 开发与校验
+
+在插件目录下执行：
+
+```bash
+cd packages/plugins/presets/content-creation
+
+bun run check   # TypeScript 类型检查（tsc --noEmit）
+bun run test    # Vitest 全量测试（经仓库统一 runner）
+bun run build   # Vite 构建插件产物
+```
+
+也可以从仓库根按变更文件运行检查：
+
+```bash
+bun run check:quick -- <变更文件...>
+```
 
 ## 架构边界
 
 ```text
-React UI ─┐
-          ├─ ContentCreationWorkspace ─ Command reducer ─ ProjectRepository
-Agent ─ Agent service ─┘
+React UI（画布 / 工作台 / 设置页）──┐
+                                     ├─ ContentCreationWorkspace ─ Command reducer ─ ProjectRepository
+Agent（tool handlers / skills）─────┘
 ```
 
-UI 与 Agent 都只能通过 `ContentCreationWorkspace.dispatch()` 修改项目。领域命令保持纯函数，
-供应商适配与素材存储位于独立 generation 模块，不进入组件；导出渲染将在后续阶段接入。
+- **单一写入口**：UI 与 Agent 都只能通过 `ContentCreationWorkspace.dispatch()` 修改项目；领域命令保持
+  纯函数，撤销/重做共享同一个原子边界。
+- **项目存储**：语义化 schema v6 文档写入 `<cwd>/content-creation.json`；额外画布与索引存放在
+  `<cwd>/.content-canvases/`。无工作目录时回退到插件私有存储。生成任务句柄、最多 100 个领域历史
+  快照和临时状态只保存在插件私有存储，不写入项目文件。
+- **Agent 边界**：Agent 只提交语义节点和连接，不接触画布坐标；返回给模型的文档会去掉画布视图、
+  时间戳、预览 URL 与私有存储 ID。外层按完整 Schema 再次校验嵌套输入，生成准备阶段不调用供应商。
+- **生成与素材**：供应商适配与素材存储位于独立 `generation` 模块，不进入组件；运行计划按依赖排序，
+  真实生成需用户确认。
+- **面板隔离**：插件面板根容器 `.otv-canvas-root` 是自洽的布局边界（尺寸约束 + `contain: layout paint`），
+  内部侧栏展开收起不得外溢到宿主活动栏；弹层 Portal 只允许落在插件根节点内，禁止退回 `document.body`。
+- **样式作用域**：全部 CSS 由 `@astravia-org/plugin-vite` 包进 `@scope ([data-astravia-plugin-root])`；
+  同一顶层规则只允许定义一次，契约测试会拦截重复定义。
 
-Agent 返回的是去除画布视图、时间戳、预览 URL 和私有存储 ID 的语义文档，同时补充节点/任务状态、
-当前可用模型能力、语义连接、连通分量、孤立节点、可运行/阻塞节点和可执行诊断。通过 `content_creation_execute`
-执行 `edit` 时携带 `expectedRevision` 原子提交完整批次。每类 operation 使用独立的判别式 Schema，并仅在搜索命中后进入模型上下文；普通拓扑边统一使用
-`sourceNodeId`、`targetNodeId`、可选 `edgeId` 和语义 `targetInput`。Agent 视频媒体输入由 `configure_video_shot`
-唯一拥有并编译为模型实际支持的模式与输入角色；低层 `configure_generation` 仅用于兼容和角色修复，失败会返回稳定错误代码和能力上下文。
-本地文件或目录必须先经 `content_creation_execute(operation="assets")` 发现并导入；工作流只保存受管 `blobId`，不保存外部绝对路径。目录默认要求 Agent 明确选择一个文件，批量场景才显式使用 `directoryMode="all"`。
-图片/视频生成通过依赖排序的运行计划执行，准备阶段不调用供应商、不消耗生成额度，并通过插件全局弹窗授权运行。
-Agent 只提交语义节点和连接，不接触画布坐标；编辑服务会在完整批次上执行确定性的增量拓扑布局，优先保留用户节点，只整理新增节点、自动节点及空间不足时必要的下游走廊。
-UI 与 Agent 的每次原子领域编辑共用同一个撤销边界；撤销/重做会创建新的单调 revision。生成任务进度、任务结果与外部文件不进入普通历史，历史恢复也不会取消或移除活动生成任务。
-`inspect` 同时返回每个视频节点当前实际采用的生成策略、对应 `promptPlan` 类型、方法说明、输入合同与来源角色，并诊断通用提示词缺少策略方法、首尾帧复用提示词、关键帧误用视频提示词、尾帧未从首帧派生、关键帧模式错误、全能参考缺少语义清单、Agent 自动创建但未复用的 Prompt 节点以及已连接 Prompt 被本地文本遮蔽等问题。Prompt 节点仅用于两个以上消费者共享完全一致的片段，单次使用的提示词默认保存在生成节点。高层视频配置会把动态 Prompt 节点内容与分策略编译后的导演计划显式组合，保证画布连接、创作方法和实际请求一致。
+## 目录结构
 
-## 设计分析
+```text
+packages/plugins/presets/content-creation/
+├─ plugin.json                 插件清单：权限、Slots、Agent 技能与命令声明
+├─ package.json                包元数据与 check / test / build 脚本
+├─ src/
+│  ├─ index.tsx                插件入口：注册活动栏标签、设置页、全局槽与 Agent 工具
+│  ├─ panel/                   活动栏面板装配（ContentCreationPanel）
+│  ├─ canvas/                  画布工作区、侧栏、节点参数坞、弹层与画布样式
+│  ├─ node/                    节点定义、卡片、端口与几何计算
+│  ├─ studio/                  短剧改编、3D 导演台、模板库与工作台样式
+│  ├─ interactive/             互动影游编辑、引擎、模板与导出
+│  ├─ timeline/                时间线剪辑、字幕、FFmpeg 导出
+│  ├─ generation/              生成计划、供应商适配、素材与产物存储
+│  ├─ agent/                   模型工具操作 Schema、语义编辑与状态分析
+│  ├─ project/                 项目文档、命令 reducer、迁移、仓库与工作区
+│  ├─ settings/                插件设置页
+│  ├─ styles/                  设计令牌与全局基础样式
+│  └─ ...
+├─ test/                       单元、DOM、契约与性能测试（Vitest）
+├─ docs/
+│  ├─ README.md                设计分析入口
+│  └─ adr/                     本插件独立编号的 ADR（0001 起）
+├─ locales/                    中英文界面文案
+├─ agent/                      Agent 路由提示与技能（SKILL.md）
+└─ dist/                       构建产物（随桌面端打包）
+```
 
-下一阶段的画布、节点、操作面板、模型注册和生成任务设计，以 [docs/README.md](./docs/README.md) 为分析入口。该目录分别记录 Open-AI Canvas、TwitCanva、Nodetool 和 Loomic 的参考结论；时间线暂不在本轮分析范围内。
+## 开发约定
+
+- 只通过公开插件 SDK（`@astravia-org/plugin-sdk`）访问宿主能力，不深导宿主或其它包的 `src/**`。
+- 面向用户的文案必须走 `locales/` 的 i18n 键，不在组件里写死中英文字面量。
+- 新增面板/弹层必须挂在 `.otv-canvas-root` 之内或经 `plugin-portal.ts` 落在插件根节点；不要修改宿主
+  `document.body` 或依赖全局样式。
+- 修改项目文档结构、命令语义或 Agent 操作 Schema 时，同步更新 `docs/adr/` 与契约测试。
+- 测试覆盖遵循仓库 `.agents/skills/astravia-testing/SKILL.md`；`bun run test` 当前要求全绿。
+
+## 权限与安全边界
+
+插件在 `plugin.json` 中声明的权限都是功能所需：
+
+| 权限 | 用途 |
+| --- | --- |
+| `ui.slot.*` / `ui.shortcuts.register` | 活动栏标签、输入栏动作、全局槽、工作区页面与快捷键 |
+| `agent.systemPrompt.write` / `agent.skills.control` | 注入内容创作路由提示与内置技能 |
+| `agent.tools.register` / `agent.toolHandler.execute` | 注册并执行 `content_creation_*` 工具 |
+| `agent.command.run` / `agent.command.spawn` | 运行经声明的 `ffmpeg` / `h3-ncnn-vulkan` 命令 |
+| `agent.session.write` | 把工具结果与运行状态写回宿主会话 |
+| `ai.complete` / `media.generate` | 调用宿主 AI 与媒体生成能力 |
+| `network.fetch`（`allowedHosts: ["*"]`） | 用户可配置任意 OpenAI 兼容 / 媒体服务端点，因此需要通用出站访问 |
+| `fs.read` / `fs.write` | 读取与写入工作区文件、导入素材、导出产物 |
+| `storage.read` / `storage.write` | 插件私有存储：生成任务、快照、素材与模板 |
+| `secrets.read` / `secrets.write` | 保存用户自配的模型服务密钥 |
+
+外部输入（模型返回、媒体元数据、导入文件、模板与技能文本）进入领域层前都会做结构校验；导出与引用
+分析只允许工作区内路径，禁止父目录穿越。
+
+## 文档与决策记录
+
+- 设计分析：[docs/README.md](./docs/README.md)
+- 架构决策：[docs/adr/README.md](./docs/adr/README.md)（编号从 0001 起独立分配）
+
+## 致谢与许可
+
+本插件是 Astravia 项目的一部分，遵循仓库根 [Apache-2.0](../../../../LICENSE) 许可；上游署名与第三方
+声明见仓库根 [`NOTICE`](../../../../NOTICE)。

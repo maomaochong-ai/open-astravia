@@ -26,7 +26,7 @@ export function MediaLightbox({ url, kind, title, subtitle, onClose }: MediaLigh
 		return () => window.removeEventListener("keydown", onKeyDown, true);
 	}, [onClose]);
 	const label = title ?? t("mediaLightbox.preview");
-	return createPortal(
+	const dialog = (
 		<div
 			ref={dialogRef}
 			className="otv-lightbox-backdrop"
@@ -78,7 +78,8 @@ export function MediaLightbox({ url, kind, title, subtitle, onClose }: MediaLigh
 					)}
 				</div>
 			</div>
-		</div>,
-		getPluginPortalTarget(),
+		</div>
 	);
+	const target = getPluginPortalTarget();
+	return target ? createPortal(dialog, target) : dialog;
 }

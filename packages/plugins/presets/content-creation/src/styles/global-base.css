@@ -40,8 +40,7 @@ select option {
 .otv-panel,
 .otv-popover,
 .otv-canvas-topbar,
-.otv-canvas-subbar,
-.otv-canvas-bottom-bar {
+.otv-canvas-subbar {
 	font-family: var(--otv-font-sans);
 	font-size: var(--od-text-md);
 	line-height: 1.45;

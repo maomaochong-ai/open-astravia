@@ -64,9 +64,13 @@ describe("MediaLightbox", () => {
 		}
 	});
 
-	it("falls back to document.body when no plugin root is present", () => {
-		render(<MediaLightbox url="astravia-media://preview.png" kind="image" onClose={vi.fn()} />);
-		expect(screen.getByTestId("media-lightbox").parentElement).toBe(document.body);
+	it("renders inline without escaping to document.body when no plugin root is present", () => {
+		const { container } = render(
+			<MediaLightbox url="astravia-media://preview.png" kind="image" onClose={vi.fn()} />,
+		);
+		const dialog = screen.getByTestId("media-lightbox");
+		expect(dialog.parentElement).not.toBe(document.body);
+		expect(container.contains(dialog)).toBe(true);
 	});
 
 	it("closes from the backdrop, the close button and Escape without closing from the shell", () => {
