@@ -125,13 +125,13 @@ jobs:
           done
 
       - name: Skip R2 mirror (not configured)
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' && env.R2_SHARED_BUCKET == '' }}
+        if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED != 'true' || (vars.ASTRAVIA_WEBSITE_R2_BUCKET == '' && inputs.r2_bucket == '' && env.R2_SHARED_BUCKET == '') }}
         shell: bash
         run: |
           echo "::notice::没有可用的 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或配好 ASTRAVIA_R2_BUCKET，官网才会同步一份到 R2。"
 
       - name: Install rclone
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true' && (vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '') }}
         shell: bash
         run: |
           sudo apt-get update -qq
@@ -139,7 +139,7 @@ jobs:
           rclone version
 
       - name: Configure R2 remote
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true' && (vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '') }}
         shell: bash
         env:
           ACCOUNT_ID: ${{ secrets.ASTRAVIA_R2_ACCOUNT_ID }}
@@ -176,7 +176,7 @@ jobs:
           EOF
 
       - name: Upload website to R2
-        if: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '' }}
+        if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true' && (vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '') }}
         shell: bash
         env:
           INPUT_BUCKET: ${{ inputs.r2_bucket }}
