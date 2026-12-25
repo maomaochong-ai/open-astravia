@@ -1,6 +1,6 @@
 import type { PluginFsApi, PluginStorageApi } from "@astravia-org/plugin-sdk";
 import type { ContentAsset } from "../project/types";
-import { joinContentPath } from "../shared/path";
+import { isAbsoluteContentPath, resolveContentPath } from "../shared/path";
 
 const MAX_CONCURRENT_PREVIEW_RESOLUTIONS = 8;
 
@@ -63,10 +63,18 @@ export class ContentAssetPreviewResolver {
 	private async loadPreviewUrl(cwd: string | null, asset: ContentAsset): Promise<string | null> {
 		await this.acquireLookupSlot();
 		try {
+			if (asset.remoteUrl) return asset.remoteUrl;
 			if (asset.filePath) {
 				if (!cwd) return null;
-				const path = joinContentPath(cwd, asset.filePath);
-				if (!(await this.fs.stat(path))) return null;
+				const path = resolveContentPath(cwd, asset.filePath);
+				if (isAbsoluteContentPath(asset.filePath) && !isPathWithinRoot(cwd, path)) return null;
+				let stat: Awaited<ReturnType<PluginFsApi["stat"]>>;
+				try {
+					stat = await this.fs.stat(path);
+				} catch {
+					return null;
+				}
+				if (!stat) return null;
 				const file = await this.fs.readBinaryFile(path);
 				const mimeType = file.mimeType === "application/octet-stream" ? asset.mimeType : file.mimeType;
 				return `data:${mimeType};base64,${file.data}`;
@@ -99,6 +107,26 @@ export class ContentAssetPreviewResolver {
 	}
 }
 
+function normalizePathForCompare(value: string): string {
+	const slash = value.replace(/\\/g, "/");
+	const drive = /^[a-zA-Z]:/.test(slash) ? slash.slice(0, 2).toLowerCase() : "";
+	const rest = drive ? slash.slice(2) : slash;
+	const segments: string[] = [];
+	for (const segment of rest.split("/")) {
+		if (!segment || segment === ".") continue;
+		if (segment === "..") segments.pop();
+		else segments.push(segment);
+	}
+	return `${drive}/${segments.join("/")}`;
+}
+
+function isPathWithinRoot(root: string, target: string): boolean {
+	const normalizedRoot = normalizePathForCompare(root);
+	const normalizedTarget = normalizePathForCompare(target);
+	return normalizedTarget === normalizedRoot || normalizedTarget.startsWith(`${normalizedRoot}/`);
+}
+
 function sourceKey(cwd: string | null, asset: ContentAsset): string {
+	if (asset.remoteUrl) return `remote:${asset.remoteUrl}`;
 	return asset.filePath ? `file:${cwd ?? ""}:${asset.filePath}` : `blob:${asset.blobId ?? asset.id}`;
 }

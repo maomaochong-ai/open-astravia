@@ -62,7 +62,9 @@ export function createContentSelectionPromptAttachment(
 	if (selectedIds.size === 0) return null;
 
 	const document = serializeContentProject(project);
-	const nodes = document.nodes.filter((node) => selectedIds.has(node.id));
+	const nodes = document.nodes
+		.filter((node) => selectedIds.has(node.id))
+		.map(stripHeavySelectionFields);
 	if (nodes.length === 0) return null;
 
 	const referencedAssetIds = new Set(nodes.flatMap(listReferencedAssetIds));
@@ -141,6 +143,12 @@ export function isCurrentContentSelectionPromptAttachment(
 			(nodeId, index) => nodeId === next.context?.payload.selection.nodeIds[index],
 		)
 	);
+}
+
+function stripHeavySelectionFields(node: Static<typeof WorkflowNodeSchema>): Static<typeof WorkflowNodeSchema> {
+	if (node.type !== "stage3d" || !node.stage || typeof node.stage !== "object") return node;
+	const { snapshotUrl: _snapshotUrl, ...stage } = node.stage as Record<string, unknown>;
+	return { ...node, stage };
 }
 
 function listReferencedAssetIds(node: Static<typeof WorkflowNodeSchema>): string[] {

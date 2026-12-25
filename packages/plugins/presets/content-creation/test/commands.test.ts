@@ -14,6 +14,21 @@ describe("applyContentProjectCommands", () => {
 		);
 	});
 
+	it("cancels an active job and returns its node to idle", () => {
+		const project = applyContentProjectCommands(createContentProject("C:/project"), [
+			{ type: "node.add", node: { id: "image", kind: "image-generator", position: { x: 0, y: 0 } } },
+			{ type: "job.start", job: { id: "job", nodeId: "image", providerId: "provider", modelId: "model", outputAssetId: "asset" } },
+		]);
+		const cancelled = applyContentProjectCommands(project, [{ type: "job.cancel", jobId: "job" }]);
+		expect(cancelled.jobs[0]).toMatchObject({ status: "cancelled" });
+		expect(cancelled.graph.nodes[0]?.status).toBe("idle");
+
+		const afterFail = applyContentProjectCommands(cancelled, [
+			{ type: "job.fail", jobId: "job", error: "late failure" },
+		]);
+		expect(afterFail.jobs[0]).toMatchObject({ status: "cancelled" });
+	});
+
 	it("applies a command batch atomically and increments one revision", () => {
 		const project = createContentProject("C:/project", "2026-01-01T00:00:00.000Z");
 		const next = applyContentProjectCommands(
@@ -63,6 +78,78 @@ describe("applyContentProjectCommands", () => {
 			version: 1,
 			segments: [{ type: "text", text: "Second directing prompt" }],
 		});
+	});
+
+	it("rebuilds a stale prompt document when an update spreads node data with a new prompt", () => {
+		const staleDocument = { version: 1 as const, segments: [] };
+		const project = applyContentProjectCommands(createContentProject("C:/project"), [
+			{
+				type: "node.add",
+				node: { id: "script", kind: "script", position: { x: 0, y: 0 }, data: { promptDocument: staleDocument } as never },
+			},
+		]);
+		const script = project.graph.nodes[0]!;
+		expect(script.data.promptDocument).toEqual(staleDocument);
+
+		const updated = applyContentProjectCommands(project, [
+			{
+				type: "node.update",
+				nodeId: "script",
+				data: { ...script.data, prompt: "雨夜霓虹街头", promptDocument: staleDocument },
+			},
+		]);
+		expect(updated.graph.nodes[0]?.data.promptDocument).toEqual({
+			version: 1,
+			segments: [{ type: "text", text: "雨夜霓虹街头" }],
+		});
+
+		const withReferenceDocument = {
+			version: 1 as const,
+			segments: [
+				{ type: "text" as const, text: "参考这个" },
+				{ type: "asset-reference" as const, bindingId: "binding" },
+			],
+		};
+		const preserved = applyContentProjectCommands(updated, [
+			{
+				type: "node.update",
+				nodeId: "script",
+				data: { prompt: "参考这个", promptDocument: withReferenceDocument },
+			},
+		]);
+		expect(preserved.graph.nodes[0]?.data.promptDocument).toEqual(withReferenceDocument);
+	});
+
+	it("drops a stale prompt optimization when the prompt text changes", () => {
+		const optimization = { text: "optimized wording", modelKey: "m", createdAt: "2026-01-01T00:00:00.000Z" };
+		const project = applyContentProjectCommands(createContentProject("C:/project"), [
+			{
+				type: "node.add",
+				node: { id: "prompt", kind: "prompt", position: { x: 0, y: 0 }, data: { prompt: "rainy rooftop" } },
+			},
+			{ type: "node.update", nodeId: "prompt", data: { promptOptimization: optimization } },
+		]);
+		expect(project.graph.nodes[0]?.data.promptOptimization).toEqual(optimization);
+
+		const edited = applyContentProjectCommands(project, [
+			{ type: "node.update", nodeId: "prompt", data: { prompt: "sunny rooftop" } },
+		]);
+		expect(edited.graph.nodes[0]?.data.prompt).toBe("sunny rooftop");
+		expect(edited.graph.nodes[0]?.data.promptOptimization).toBeUndefined();
+
+		const spreadEdited = applyContentProjectCommands(project, [
+			{ type: "node.update", nodeId: "prompt", data: { ...project.graph.nodes[0]!.data, prompt: "sunny rooftop" } },
+		]);
+		expect(spreadEdited.graph.nodes[0]?.data.promptOptimization).toBeUndefined();
+
+		const reoptimized = applyContentProjectCommands(project, [
+			{
+				type: "node.update",
+				nodeId: "prompt",
+				data: { prompt: "sunny rooftop", promptOptimization: { ...optimization, text: "new optimized" } },
+			},
+		]);
+		expect(reoptimized.graph.nodes[0]?.data.promptOptimization?.text).toBe("new optimized");
 	});
 
 	it("stores workflow intent and semantic node purpose", () => {

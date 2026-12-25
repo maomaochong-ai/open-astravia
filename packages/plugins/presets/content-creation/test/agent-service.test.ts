@@ -332,6 +332,21 @@ describe("ContentCreationAgentService", () => {
 			code: "generation-plan-not-ready",
 		});
 	});
+
+	it("excludes prompt-less generator nodes from a run-all preparation", async () => {
+		const { workspace, agent, runNode } = createAgentHarness();
+		const project = await workspace.dispatch("C:/project", [
+			{ type: "node.add", node: { id: "ready", kind: "image-generator", position: { x: 0, y: 0 }, data: { prompt: "hero" } } },
+			{ type: "node.add", node: { id: "draft", kind: "video-generator", position: { x: 400, y: 0 }, data: {} } },
+		]);
+		const run = await agent.prepareRun("C:/project", undefined, project.revision);
+		expect(run.nodeIds).toEqual(["ready"]);
+
+		await agent.startRun(run.id);
+		await vi.waitFor(() => expect(agent.getRun(run.id)?.status).toBe("succeeded"));
+		expect(runNode).toHaveBeenCalledTimes(1);
+		expect(runNode.mock.calls[0]?.[1]).toBe("ready");
+	});
 });
 
 function createVideoPromptPlan() {

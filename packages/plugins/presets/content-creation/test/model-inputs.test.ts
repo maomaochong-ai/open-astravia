@@ -5,6 +5,7 @@ import {
 	listAcceptedReferenceKinds,
 	resolveContentGenerationMode,
 	shouldResolveStrictContentGenerationMode,
+	slotIdForReferenceKind,
 } from "../src/generation/model-inputs";
 import { REPLICATE_IMAGE_MODELS, REPLICATE_VIDEO_MODELS } from "../src/generation/model-catalog";
 import type { ContentModelDescriptor } from "../src/generation/types";
@@ -115,5 +116,23 @@ describe("content model input compatibility", () => {
 				{ slotId: "legacyReference", kind: "image" },
 			]),
 		).toBe(false);
+	});
+
+	it("falls back to another mode slot when the preferred text mode has no matching input", () => {
+		const model: ContentModelDescriptor = {
+			providerId: "host-media",
+			modelId: "video-model",
+			displayName: "Video Model",
+			outputKind: "video",
+			aspectRatios: ["16:9"],
+			modes: [
+				{ id: "text-to-video", inputs: [] },
+				{
+					id: "image-to-video",
+					inputs: [{ id: "firstFrame", accepts: ["image"], minItems: 1, maxItems: 1 }],
+				},
+			],
+		};
+		expect(slotIdForReferenceKind(model, [], "image", "text-to-video")).toBe("firstFrame");
 	});
 });

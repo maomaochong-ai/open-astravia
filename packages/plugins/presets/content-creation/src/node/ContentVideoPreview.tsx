@@ -1,14 +1,32 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Slider } from "@astravia-org/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react";
 
 interface ContentVideoPreviewProps {
 	src: string;
+	/** Reports the measured natural video size so auto-sized nodes can refit their box. */
+	onNaturalSize?: (width: number, height: number) => void;
 }
 
-export function ContentVideoPreview({ src }: ContentVideoPreviewProps) {
+/** Upstream `formatMediaTime` (utils/mediaPlayback.ts): sub-second clips show one decimal. */
+function formatMediaTime(value: number, duration?: number): string {
+	if (!Number.isFinite(value) || value < 0) return "0:00";
+	const clamp = (sec: number) => (typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? Math.min(sec, duration) : sec);
+	if (typeof duration === "number" && Number.isFinite(duration) && duration > 0 && duration < 1) {
+		return `${clamp(value).toFixed(1)}s`;
+	}
+	const safe = value <= 0 ? 0 : value;
+	const minutes = Math.floor(safe / 60);
+	const seconds = Math.floor(safe % 60);
+	return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
+}
+
+/**
+ * Mirrors upstream VideoNode's transport: video element with click-to-play and a
+ * hover-revealed overlay HUD (play, current time, scrubber, total time, mute).
+ */
+export function ContentVideoPreview({ src, onNaturalSize }: ContentVideoPreviewProps) {
 	const { t } = useTranslation();
-	const containerRef = useRef<HTMLDivElement>(null);
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const [playing, setPlaying] = useState(false);
 	const [muted, setMuted] = useState(false);
@@ -17,12 +35,14 @@ export function ContentVideoPreview({ src }: ContentVideoPreviewProps) {
 
 	useEffect(() => {
 		setPlaying(false);
+		setMuted(false);
 		setCurrentTime(0);
 		setDuration(0);
 		return () => videoRef.current?.pause();
 	}, [src]);
 
-	const togglePlay = useCallback(() => {
+	const togglePlay = useCallback((event?: MouseEvent) => {
+		event?.stopPropagation();
 		const video = videoRef.current;
 		if (!video) return;
 		if (video.paused) {
@@ -30,6 +50,21 @@ export function ContentVideoPreview({ src }: ContentVideoPreviewProps) {
 			return;
 		}
 		video.pause();
+	}, []);
+
+	const onLoadedMetadata = useCallback(
+		(event: SyntheticEvent<HTMLVideoElement>) => {
+			const next = event.currentTarget.duration;
+			if (Number.isFinite(next) && next > 0) setDuration(next);
+			const { videoWidth, videoHeight } = event.currentTarget;
+			if (videoWidth > 0 && videoHeight > 0) onNaturalSize?.(videoWidth, videoHeight);
+		},
+		[onNaturalSize],
+	);
+
+	const onTimeUpdate = useCallback((event: SyntheticEvent<HTMLVideoElement>) => {
+		const next = event.currentTarget.currentTime;
+		if (Number.isFinite(next) && next >= 0) setCurrentTime(next);
 	}, []);
 
 	const handleSeek = useCallback((values: number[]) => {
@@ -40,89 +75,85 @@ export function ContentVideoPreview({ src }: ContentVideoPreviewProps) {
 		setCurrentTime(next);
 	}, []);
 
-	const toggleMute = useCallback(() => {
+	const toggleMute = useCallback((event: MouseEvent) => {
+		event.stopPropagation();
 		const video = videoRef.current;
 		if (!video) return;
 		video.muted = !video.muted;
 		setMuted(video.muted);
 	}, []);
 
-	const enterFullscreen = useCallback(() => {
-		void containerRef.current?.requestFullscreen?.();
-	}, []);
+	const maxDuration = duration > 0 ? duration : 1;
 
 	return (
-		<div ref={containerRef} className="group/video relative h-full w-full bg-background" data-content-video-preview>
+		<div className="otv-original-preview relative h-full w-full">
 			<video
 				ref={videoRef}
-				className="pointer-events-none block h-full w-full border-0 object-contain"
+				className="block h-full w-full"
 				src={src}
+				muted={muted}
+				playsInline
+				loop
 				preload="metadata"
 				draggable={false}
-				onLoadedMetadata={(event) => setDuration(normalizeMediaTime(event.currentTarget.duration))}
-				onDurationChange={(event) => setDuration(normalizeMediaTime(event.currentTarget.duration))}
-				onTimeUpdate={(event) => setCurrentTime(normalizeMediaTime(event.currentTarget.currentTime))}
+				onLoadedMetadata={onLoadedMetadata}
+				onDurationChange={onLoadedMetadata}
+				onTimeUpdate={onTimeUpdate}
 				onPlay={() => setPlaying(true)}
 				onPause={() => setPlaying(false)}
 				onEnded={() => setPlaying(false)}
+				onClick={togglePlay}
 			/>
 			<div
-				className="nodrag nowheel pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2 pb-2 pt-6 text-white"
+				className="otv-video-hud nodrag nowheel"
 				data-content-video-controls
+				onClick={(event) => event.stopPropagation()}
 			>
 				<VideoControlButton
 					label={t(playing ? "action.pause" : "action.play")}
 					icon={playing ? "icon-[lucide--pause]" : "icon-[lucide--play]"}
 					onClick={togglePlay}
 				/>
-				<span className="w-16 shrink-0 text-center text-[10px] tabular-nums text-white/85">
-					{formatMediaTime(currentTime)} / {formatMediaTime(duration)}
-				</span>
+				<span className="otv-video-hud-time">{formatMediaTime(currentTime, duration)}</span>
 				<Slider
-					className="min-w-0 flex-1 [&_[data-slot=slider-range]]:bg-white [&_[data-slot=slider-thumb]]:bg-white [&_[data-slot=slider-track]]:bg-white/30"
-					value={[Math.min(currentTime, duration || currentTime)]}
+					className="otv-video-hud-scrubber"
+					value={[Math.min(currentTime, maxDuration)]}
 					min={0}
-					max={duration > 0 ? duration : 1}
+					max={maxDuration}
 					step={0.1}
 					disabled={duration <= 0}
 					aria-label={t("action.seekVideo")}
 					onValueChange={handleSeek}
 				/>
+				<span className="otv-video-hud-time">{formatMediaTime(duration, duration)}</span>
 				<VideoControlButton
 					label={t(muted ? "action.unmute" : "action.mute")}
 					icon={muted ? "icon-[lucide--volume-x]" : "icon-[lucide--volume-2]"}
 					onClick={toggleMute}
-				/>
-				<VideoControlButton
-					label={t("action.fullscreen")}
-					icon="icon-[lucide--maximize]"
-					onClick={enterFullscreen}
 				/>
 			</div>
 		</div>
 	);
 }
 
-function VideoControlButton({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+function VideoControlButton({
+	label,
+	icon,
+	onClick,
+}: {
+	label: string;
+	icon: string;
+	onClick: (event: MouseEvent) => void;
+}) {
 	return (
 		<button
 			type="button"
-			className="grid size-7 shrink-0 place-items-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+			className="otv-video-hud-btn"
 			title={label}
 			aria-label={label}
 			onClick={onClick}
 		>
-			<span className={`${icon} block size-4`} aria-hidden="true" />
+			<span className={`${icon} block size-3`} aria-hidden="true" />
 		</button>
 	);
-}
-
-function normalizeMediaTime(value: number): number {
-	return Number.isFinite(value) && value >= 0 ? value : 0;
-}
-
-function formatMediaTime(value: number): string {
-	const seconds = Math.floor(normalizeMediaTime(value));
-	const minutes = Math.floor(seconds / 60);
-	return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }

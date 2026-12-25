@@ -1,15 +1,19 @@
 import type {
+	PluginCommandApi,
+	PluginFsApi,
 	PluginJobsApi,
 	PluginMediaApi,
 	PluginMediaProviderDescriptor,
 	PluginNetworkApi,
 } from "@astravia-org/plugin-sdk";
+import { LocalH3Provider } from "../local-h3/h3-provider";
 import type { ContentSettingsReader } from "../settings/content-settings";
 import { GeminiProvider } from "./gemini-provider";
 import { HostMediaProvider } from "./host-media-provider";
 import { OPENAI_IMAGE_MODELS } from "./model-catalog";
 import { NewApiVideoProvider } from "./newapi-video-provider";
 import { OpenAiImageProvider } from "./openai-image-provider";
+import { OpenAiSpeechProvider } from "./openai-speech-provider";
 import { ContentProviderRegistry } from "./provider-registry";
 import { ReplicateProvider } from "./replicate-provider";
 
@@ -19,6 +23,8 @@ export function createContentProviderRegistry(
 	media: PluginMediaApi,
 	jobs: PluginJobsApi,
 	mediaProviders: readonly PluginMediaProviderDescriptor[],
+	command: Pick<PluginCommandApi, "spawn">,
+	fs: PluginFsApi,
 ): ContentProviderRegistry {
 	const registry = new ContentProviderRegistry();
 	registry.register(
@@ -52,5 +58,24 @@ export function createContentProviderRegistry(
 	// Keep the adapter registered even during the brief provider-registration gap
 	// after a renderer reload so persisted host jobs can resume by stable ID.
 	registry.register(hostMediaProvider);
+	registry.register(
+		new OpenAiSpeechProvider(network, settings, {
+			id: "openai-audio",
+			baseUrl: "https://api.openai.com/v1",
+			apiKeySetting: "openaiApiKey",
+			modelSetting: "openaiAudioModel",
+			defaultModel: "tts-1",
+		}),
+	);
+	registry.register(
+		new OpenAiSpeechProvider(network, settings, {
+			id: "custom-audio",
+			baseUrlSetting: "customBaseUrl",
+			apiKeySetting: "customApiKey",
+			modelSetting: "customAudioModel",
+			defaultModel: "tts-1",
+		}),
+	);
+	registry.register(new LocalH3Provider({ command, fs, settings }));
 	return registry;
 }

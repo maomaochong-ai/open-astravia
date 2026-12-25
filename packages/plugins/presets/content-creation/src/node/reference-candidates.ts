@@ -7,6 +7,8 @@ export interface ContentAssetReferenceCandidate {
 	asset: ContentAsset;
 	origin: ContentAssetCandidateOrigin;
 	sourceNodeId?: string;
+	/** 连接边声明的语义输入角色（如 firstFrame），用于无需重新推断槽位。 */
+	slotId?: string;
 }
 
 export function listContentAssetReferenceCandidates(
@@ -30,7 +32,7 @@ export function listContentAssetReferenceCandidates(
 		if (asset) append({ asset, origin: "attached", sourceNodeId: binding.sourceNodeId });
 	}
 	for (const candidate of listConnectedContentAssets(project, targetNodeId)) {
-		append({ ...candidate, origin: "connected" });
+		append({ ...candidate, origin: "connected", ...(candidate.role ? { slotId: candidate.role } : {}) });
 	}
 	for (const asset of project.assets) append({ asset, origin: "project" });
 

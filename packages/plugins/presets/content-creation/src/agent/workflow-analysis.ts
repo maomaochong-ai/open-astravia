@@ -23,7 +23,7 @@ export interface ContentWorkflowAnalysisIssue {
 export interface ContentSemanticConnection {
 	id: string;
 	fromNodeId: string;
-	fromOutput: "prompt" | "image" | "video" | "media-collection" | "deliverable";
+	fromOutput: "prompt" | "image" | "video" | "audio" | "media-collection" | "deliverable";
 	toNodeId: string;
 	toInput: string;
 }
@@ -113,7 +113,9 @@ function diagnoseGraph(
 				});
 			}
 		}
-		if (isGeneratorNode(node) && models.some((model) => model.outputKind === (node.kind === "image-generator" ? "image" : "video"))) {
+		const nodeOutputKind =
+			node.kind === "image-generator" ? "image" : node.kind === "audio-generator" ? "audio" : "video";
+		if (isGeneratorNode(node) && models.some((model) => model.outputKind === nodeOutputKind)) {
 			const resolution = resolveConfiguredContentGeneration(project, node, models);
 			if (!resolution.ok && resolution.reason === "source-role-missing") {
 				issues.push({
@@ -196,7 +198,7 @@ function isGeneratorRunnable(
 }
 
 function isGeneratorNode(node: ContentNode): boolean {
-	return node.kind === "image-generator" || node.kind === "video-generator";
+	return node.kind === "image-generator" || node.kind === "video-generator" || node.kind === "audio-generator";
 }
 
 function connectedComponents(project: ContentProjectDocument): string[][] {
@@ -238,6 +240,7 @@ function semanticOutput(node: ContentNode): ContentSemanticConnection["fromOutpu
 	if (node.kind === "prompt") return "prompt";
 	if (node.kind === "image-generator") return "image";
 	if (node.kind === "video-generator") return "video";
+	if (node.kind === "audio-generator") return "audio";
 	if (node.kind === "asset") return "media-collection";
 	if (node.kind === "output") return "deliverable";
 	return null;
@@ -250,7 +253,7 @@ function semanticInput(
 	const targetHandle = edge.targetHandle;
 	if (node.kind === "prompt" && targetHandle === "media") return "mediaSources";
 	if (node.kind === "image-generator" && targetHandle === "prompt") return "promptSources";
-	if (node.kind === "video-generator" && targetHandle === "prompt") return "promptSources";
+	if ((node.kind === "video-generator" || node.kind === "audio-generator") && targetHandle === "prompt") return "promptSources";
 	if (
 		(node.kind === "image-generator" || node.kind === "video-generator") &&
 		targetHandle !== "prompt" &&
@@ -259,7 +262,7 @@ function semanticInput(
 	if (node.kind === "image-generator" && targetHandle === "reference") return "referenceImages";
 	if (node.kind === "video-generator" && targetHandle === "image") return "unassignedImage";
 	if (node.kind === "video-generator" && targetHandle === "video") return "unassignedVideo";
-	if (node.kind === "video-generator" && targetHandle === "audio") return "unassignedAudio";
+	if ((node.kind === "video-generator" || node.kind === "audio-generator") && targetHandle === "audio") return "unassignedAudio";
 	if (node.kind === "output" && targetHandle === "content") return "contentSources";
 	return null;
 }

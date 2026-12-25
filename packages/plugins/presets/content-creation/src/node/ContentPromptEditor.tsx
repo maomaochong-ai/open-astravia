@@ -1,4 +1,4 @@
-import { useTranslation } from "@astravia-org/plugin-sdk";
+import { ModelPicker, useTranslation } from "@astravia-org/plugin-sdk";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { ImportedContentReference } from "../generation/types";
 import { CONTENT_PROMPT_NODE_OPTIMIZATION_PROFILE } from "../prompt-optimization/prompt-optimization-service";
@@ -19,17 +19,31 @@ import {
 import { NodeEditorPanel } from "./NodeEditorPanel";
 import type { PromptMentionOption } from "./PromptMentionMenu";
 import { PromptRichTextInput, type PromptMentionInsertion } from "./PromptRichTextInput";
-import { PROMPT_REFERENCE_SLOT_ID } from "./prompt-sources";
+import { PROMPT_REFERENCE_SLOT_ID, type ConnectedPromptSource } from "./prompt-sources";
 import type { ContentAssetReferenceCandidate } from "./reference-candidates";
 import { createImportedMediaFile } from "./imported-media-file";
+
+interface DirectorPromptConfig {
+	readonly aspectRatio?: string;
+	readonly modelKey?: string;
+	readonly autoBuild?: boolean;
+	readonly onRun?: (
+		prompt: string,
+		options: { aspectRatio?: string; modelKey?: string; autoBuild: boolean },
+	) => Promise<void>;
+}
 
 interface ContentPromptEditorProps {
 	data: ContentNodeData;
 	mentionAssets: readonly ContentAssetReferenceCandidate[];
+	connectedPrompts?: readonly ConnectedPromptSource[];
 	referenceAssets: readonly { binding: ContentNodeInputBinding; asset: ContentAsset }[];
 	focusPromptRequest: number;
 	onUpdate: (data: ContentNodeData) => Promise<void>;
 	onImportReferences: (files: readonly ImportedContentReference[]) => Promise<void>;
+	director?: DirectorPromptConfig;
+	/** "prompt" writes the optimized copy back into the editable prompt; "output" keeps it as the visible optimized draft. */
+	optimizationTarget?: "prompt" | "output";
 }
 
 const EMPTY_PROMPT_LABELS = new Map<string, string>();
@@ -37,14 +51,24 @@ const EMPTY_PROMPT_LABELS = new Map<string, string>();
 export function ContentPromptEditor({
 	data,
 	mentionAssets,
+	connectedPrompts = [],
 	referenceAssets,
 	focusPromptRequest,
 	onUpdate,
 	onImportReferences,
+	director,
+	optimizationTarget = "output",
 }: ContentPromptEditorProps) {
 	const { t } = useTranslation();
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const panelRef = useRef<HTMLDivElement>(null);
 	const draftRef = useRef(data);
+	const [mentionRequest, setMentionRequest] = useState(0);
+	const [promptLength, setPromptLength] = useState(
+		() => contentPromptText(createContentPromptDocument(data)).length,
+	);
+	const [directorRunning, setDirectorRunning] = useState(false);
+	const [directorError, setDirectorError] = useState<string | null>(null);
 	const [isOptimizing, setIsOptimizing] = useState(false);
 	const [hasPromptContent, setHasPromptContent] = useState(() => hasOptimizableContent(data));
 	const { selectedModelKey, setSelectedModelKey, optimizePrompt, reportError } = usePromptOptimization(
@@ -71,14 +95,23 @@ export function ContentPromptEditor({
 			),
 		[data.inputs, assetById],
 	);
-	const mentionOptions: PromptMentionOption[] = mentionAssets.map((candidate) => ({
-		type: "asset",
-		candidate,
-	}));
+	const promptDocument = useMemo(() => createContentPromptDocument(data), [data]);
+	const mentionOptions: PromptMentionOption[] = [
+		...connectedPrompts.map((source) => ({
+			type: "prompt" as const,
+			source,
+			label: source.label?.trim() || t("nodeEditor.prompt.mention.nodeSource"),
+		})),
+		...mentionAssets.map((candidate) => ({
+			type: "asset" as const,
+			candidate,
+		})),
+	];
 
 	useEffect(() => {
 		draftRef.current = data;
 		setHasPromptContent(hasOptimizableContent(data));
+		setPromptLength(contentPromptText(createContentPromptDocument(data)).length);
 	}, [data]);
 
 	const updateDraft = (promptDocument: ContentPromptDocument) => {
@@ -87,16 +120,21 @@ export function ContentPromptEditor({
 			...draftRef.current,
 			prompt: contentPromptText(promptDocument),
 			promptDocument,
+			outputText: undefined,
+			promptOptimization: undefined,
 			inputs: (draftRef.current.inputs ?? []).filter((binding) =>
 				referencedBindingIds.has(binding.id),
 			),
 		};
 		draftRef.current = next;
 		setHasPromptContent(hasOptimizableContent(next));
+		setPromptLength(next.prompt?.length ?? 0);
 		return next;
 	};
 	const resolveMention = (option: PromptMentionOption): PromptMentionInsertion | null => {
-		if (option.type !== "asset") return null;
+		if (option.type === "prompt") {
+			return { type: "prompt", sourceNodeId: option.source.nodeId, label: option.label };
+		}
 		const candidate = option.candidate;
 		const existingBinding = (draftRef.current.inputs ?? []).find(
 			(binding) => binding.assetId === candidate.asset.id,
@@ -144,7 +182,16 @@ export function ContentPromptEditor({
 				profile: CONTENT_PROMPT_NODE_OPTIMIZATION_PROFILE,
 			});
 			if (contentPromptSourceSignature(draftRef.current) !== sourceSignature) return;
-			const next = { ...draftRef.current, promptOptimization: optimization };
+			const replacesPrompt = Boolean(director) || optimizationTarget === "prompt";
+			const next = replacesPrompt
+				? {
+						...draftRef.current,
+						prompt: optimization.text,
+						promptDocument: undefined,
+						promptOptimization: undefined,
+						outputText: undefined,
+					}
+				: { ...draftRef.current, promptOptimization: optimization };
 			draftRef.current = next;
 			await onUpdate(next);
 		} catch (error) {
@@ -154,13 +201,94 @@ export function ContentPromptEditor({
 		}
 	};
 
+	const appendPromptText = (suffix: string) => {
+		const doc = createContentPromptDocument(draftRef.current);
+		const segments = [...doc.segments];
+		const last = segments.at(-1);
+		if (last?.type === "text") segments[segments.length - 1] = { ...last, text: last.text.trim() ? `${last.text.trim()}，${suffix}` : suffix };
+		else segments.push({ type: "text", text: suffix });
+		const nextDoc = { ...doc, segments };
+		const next = {
+			...draftRef.current,
+			prompt: contentPromptText(nextDoc),
+			promptDocument: nextDoc,
+			outputText: undefined,
+			promptOptimization: undefined,
+		};
+		draftRef.current = next;
+		setPromptLength(next.prompt?.length ?? 0);
+		void onUpdate(next);
+	};
+	const runDirectorFromDock = async () => {
+		if (!director?.onRun || directorRunning) return;
+		const prompt = contentPromptText(createContentPromptDocument(draftRef.current)).trim();
+		if (!prompt) {
+			setDirectorError(t("director.promptRequired"));
+			return;
+		}
+		setDirectorRunning(true);
+		setDirectorError(null);
+		try {
+			await onUpdate(draftRef.current);
+			const modelKey = data.modelKey ?? director.modelKey;
+			const aspectRatio = data.aspectRatio ?? director.aspectRatio;
+			await director.onRun(prompt, {
+				...(aspectRatio ? { aspectRatio } : {}),
+				...(modelKey ? { modelKey } : {}),
+				autoBuild: data.autoCreateWorkflow !== false,
+			});
+		} catch (error) {
+			setDirectorError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setDirectorRunning(false);
+		}
+	};
 	return (
-		<NodeEditorPanel
-			className="min-w-0 max-w-[calc(100vw-32px)] rounded-2xl border border-border/70 bg-card/95 p-2.5 text-card-foreground shadow-lg backdrop-blur-md"
-			style={{ width: "min(420px, calc(100vw - 32px))" }}
-		>
+		<NodeEditorPanel className="min-w-0 w-full">
+			{director ? (
+				<div ref={panelRef}>
+					<div className="mb-2 flex flex-wrap items-center gap-1.5">
+						<button
+							type="button"
+							className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+							onClick={() => fileInputRef.current?.click()}
+						>
+							+ {t("nodeEditor.prompt.chip.upload")}
+						</button>
+						<button
+							type="button"
+							className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+							onClick={() => {
+								const input = panelRef.current?.querySelector('[contenteditable="true"]');
+								if (input instanceof HTMLElement) input.focus();
+								setMentionRequest((current) => current + 1);
+							}}
+						>
+							{t("nodeEditor.prompt.chip.canvasReference")}
+						</button>
+						<div className="inline-flex flex-wrap items-center gap-1">
+							<span className="text-[10px] text-muted-foreground">{t("nodeEditor.prompt.chip.preset")}</span>
+							{[
+								["director.preset.suspense", "director.presetValue.suspense"],
+								["director.preset.romance", "director.presetValue.romance"],
+								["director.preset.guofeng", "director.presetValue.guofeng"],
+								["director.preset.commerce", "director.presetValue.commerce"],
+							].map(([labelKey, valueKey]) => (
+								<button
+									key={labelKey}
+									type="button"
+									className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:border-primary/45 hover:text-foreground"
+									onClick={() => appendPromptText(t(valueKey!))}
+								>
+									{t(labelKey!)}
+								</button>
+							))}
+						</div>
+					</div>
+				</div>
+			) : null}
 			<PromptRichTextInput
-				document={createContentPromptDocument(data)}
+				document={promptDocument}
 				assetByBindingId={assetByBindingId}
 				promptLabelByNodeId={EMPTY_PROMPT_LABELS}
 				mentionOptions={mentionOptions}
@@ -173,6 +301,7 @@ export function ContentPromptEditor({
 				manualTitle={t("nodeEditor.prompt.mention.manual")}
 				removeLabel={removeReferenceLabel}
 				focusRequest={focusPromptRequest}
+				mentionRequest={mentionRequest}
 				onResolveMention={resolveMention}
 				onChange={(document) => {
 					updateDraft(document);
@@ -196,7 +325,70 @@ export function ContentPromptEditor({
 				accept="image/*,video/*,audio/*"
 				onChange={(event) => void handleFiles(event)}
 			/>
-		</NodeEditorPanel>
+			{director ? (
+				<>
+					<div className="otv-dock-footer-bar" data-testid="director-dock-footer">
+						<div className="otv-dock-footer-controls">
+							<ModelPicker
+								value={data.modelKey ?? null}
+								onChange={(modelKey) => {
+									if (!modelKey) return;
+									const next = { ...draftRef.current, modelKey };
+									draftRef.current = next;
+									void onUpdate(next);
+								}}
+								autoSelectDefault
+								placeholder={t("director.modelFallback")}
+								ariaLabel={t("nodeEditor.model")}
+								className="max-w-[180px]"
+							/>
+							<span className="text-[11px] text-muted-foreground">{t("director.modeText")}</span>
+							<select
+								aria-label={t("nodeEditor.aspectRatio")}
+								className="rounded-md border border-border/60 bg-background px-1.5 py-1 text-[11px]"
+								value={data.aspectRatio ?? director.aspectRatio ?? "9:16"}
+								onChange={(event) => {
+									const next = { ...draftRef.current, aspectRatio: event.target.value };
+									draftRef.current = next;
+									void onUpdate(next);
+								}}
+							>
+								{["9:16", "16:9", "1:1"].map((ratio) => (
+									<option key={ratio} value={ratio}>
+										{ratio}
+									</option>
+								))}
+							</select>
+						</div>
+						<div className="otv-dock-footer-right">
+							<span className="text-[10px] tabular-nums text-muted-foreground" data-testid="director-prompt-count">
+								{promptLength}
+							</span>
+							{director.onRun ? (
+								<button
+									type="button"
+									className="otv-subbar-btn otv-subbar-export-btn"
+									data-testid="dock-director-run-btn"
+									disabled={directorRunning || promptLength === 0}
+									onClick={() => void runDirectorFromDock()}
+								>
+									{directorRunning ? (
+										<span className="icon-[lucide--loader-circle] block size-3 animate-spin" aria-hidden="true" />
+									) : (
+										<span className="icon-[lucide--play] block size-3" aria-hidden="true" />
+									)}
+									<span>{directorRunning ? t("action.generating") : t("action.runNode")}</span>
+								</button>
+							) : null}
+						</div>
+					</div>
+					{directorError ? (
+						<p className="m-0 text-[11px] text-destructive" role="alert">
+							{directorError}
+						</p>
+					) : null}
+				</>
+			) : null}		</NodeEditorPanel>
 	);
 }
 

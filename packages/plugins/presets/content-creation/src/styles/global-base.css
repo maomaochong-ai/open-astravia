@@ -1,0 +1,144 @@
+/* Global base hygiene: thin scrollbars and select option colors.
+ * Scoped to the plugin root by @astravia-org/plugin-vite style-scope.
+ */
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--otv-scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-scrollbar-thumb);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--otv-scrollbar-thumb-hover);
+}
+
+select option {
+	background-color: var(--otv-elevated);
+	color: var(--otv-text-1);
+}
+
+/* Plugin surfaces inherit the design-system typography instead of the host default. */
+.otv-flow-wrap,
+.otv-storyboard,
+.otv-rail,
+.otv-drawer,
+.otv-d3d-root,
+.otv-d3d-shell,
+.otv-panel,
+.otv-popover,
+.otv-canvas-topbar,
+.otv-canvas-subbar,
+.otv-canvas-bottom-bar {
+	font-family: var(--otv-font-sans);
+	font-size: var(--od-text-md);
+	line-height: 1.45;
+	color: var(--otv-text-1);
+}
+
+.otv-canvas-root {
+	background: var(--otv-bg);
+	color: var(--otv-text-1);
+	font-family: var(--otv-font-sans);
+	font-size: var(--od-text-md);
+	line-height: 1.45;
+}
+
+input,
+textarea,
+select {
+	font-family: inherit;
+}
+
+/* Shared plugin controls ported from the upstream global base (tokenized). */
+.otv-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-10);
+	padding: var(--od-space-14);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-md);
+	background: var(--otv-surface-1);
+	color: var(--otv-text-1);
+	min-width: 0;
+}
+
+.otv-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--od-space-6);
+	height: var(--otv-control-h);
+	padding: 0 var(--od-space-12);
+	border: 0;
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-surface-2);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	flex-shrink: 0;
+	text-decoration: none;
+	transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.otv-btn:hover:not(:disabled) {
+	background: var(--otv-hover);
+}
+
+.otv-btn:disabled {
+	opacity: 0.48;
+	cursor: not-allowed;
+}
+
+.otv-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	flex-shrink: 0;
+	transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.otv-icon-btn:hover:not(:disabled) {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-icon-btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.otv-subtle {
+	color: var(--otv-text-3);
+}
+
+/* Home sub-page content shell (port of upstream .otv-home-container):
+ * centers the page content at a fixed width inside the scroll host. */
+.otv-home-container {
+	width: 100%;
+	max-width: 1120px;
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+}

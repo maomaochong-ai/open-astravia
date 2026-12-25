@@ -20,6 +20,10 @@
 | [Generative-Media-Skills Library 融合](./08-generative-media-library-integration.md) | Library 下 57 个 Skill 如何逐项进入场景手册、路由和质量闸门？ |
 | [视频生成时间线与分镜](./09-video-generation-timeline.md) | Prompt 内时间分段和分镜如何指导视频模型生成？ |
 | [渐进式工具面](./10-progressive-tool-surface.md) | Cloudflare Code Mode 的哪些原则适合内容创作，如何在不引入任意代码执行的前提下降低 Schema 成本？ |
+| [OpenTV CLI 对齐](./12-opentv-cli-alignment.md) | 以 `opentv` CLI 命令面为基准，插件的对齐完成度、已补齐能力与剩余差距是什么？ |
+| [节点与参数 Dock 事实包](./14-opentv-node-dock-facts.md) | 上游节点视觉与参数 Dock 的结构是什么，插件差在哪里？ |
+| [画布页对齐事实包](./15-canvas-workspace-alignment-facts.md) | 逐项对照上游画布页的壳层、底栏、节点、Dock、空态与交互，具体差异与功能问题有哪些？ |
+| [画布节点样式对齐事实包](./16-canvas-node-visual-alignment-facts.md) | 节点尺寸、frameless、端口、Prompt/媒体空态与 Editor 预览还差哪些？ |
 
 ## 分析快照
 

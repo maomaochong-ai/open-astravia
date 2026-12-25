@@ -123,8 +123,20 @@ export function contentPromptTextFromData(data: ContentNodeData): string {
 	return data.promptOptimization ? data.promptOptimization.text : contentPromptOriginalTextFromData(data);
 }
 
+/** Text a node exposes to downstream consumers: generated output first, then its prompt. */
+export function contentPromptOutputTextFromData(data: ContentNodeData): string {
+	const output = data.outputText?.trim() ?? "";
+	return output || contentPromptTextFromData(data);
+}
+
 export function contentPromptOriginalTextFromData(data: ContentNodeData): string {
-	return data.promptDocument ? contentPromptText(data.promptDocument) : data.prompt?.trim() ?? "";
+	// Older callers spread `nodeData` while editing `prompt`, which can leave `promptDocument` empty.
+	// Fall back to the flat prompt so the node is not misread as empty.
+	if (data.promptDocument) {
+		const documentText = contentPromptText(data.promptDocument);
+		if (documentText) return documentText;
+	}
+	return data.prompt?.trim() ?? "";
 }
 
 export function contentPromptSourceSignature(data: ContentNodeData): string {

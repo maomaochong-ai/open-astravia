@@ -71,7 +71,7 @@ describe("PluginContentProjectRepository", () => {
 		expect(visible).toMatchObject({
 			format: "astravia.content-workflow",
 			projectId: project.projectId,
-			schemaVersion: 6,
+			schemaVersion: 7,
 			workflow: { title: "Untitled content workflow", objective: "", deliverables: [] },
 		});
 		expect(visible).toHaveProperty("nodes");

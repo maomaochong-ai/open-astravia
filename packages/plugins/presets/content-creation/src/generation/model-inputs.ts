@@ -23,6 +23,7 @@ export interface ContentReferenceAssignment extends ContentModeResolution {
 export function outputKindForNodeKind(kind: string): ContentGenerationOutputKind | null {
 	if (kind === "image-generator") return "image";
 	if (kind === "video-generator") return "video";
+	if (kind === "audio-generator") return "audio";
 	return null;
 }
 
@@ -123,7 +124,9 @@ export function slotIdForReferenceKind(
 	preferredModeId?: string,
 ): string | null {
 	const preferredModes = preferredModeId ? model.modes.filter((mode) => mode.id === preferredModeId) : [];
-	const modes = preferredModes.length > 0 ? preferredModes : model.modes;
+	// 当前模式没有合适槽位时，继续回到模型其它模式寻找可承接该素材的输入；
+	// 例如文本生成视频模式下，@ 菜单仍应能引用图片并切换到图生视频。
+	const modes = [...preferredModes, ...model.modes.filter((mode) => mode.id !== preferredModeId)];
 	for (const mode of modes) {
 		for (const slot of mode.inputs) {
 			if (!slot.accepts.includes(kind)) continue;

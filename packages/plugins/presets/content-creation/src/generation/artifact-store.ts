@@ -26,6 +26,10 @@ export class PluginContentArtifactStore implements ContentArtifactStore {
 		return { blobId: stored.id, mimeType: stored.mimeType };
 	}
 
+	async deleteImported(blobId: string): Promise<void> {
+		await this.storage.deleteBlob(blobId);
+	}
+
 	async putGenerated(cwd: string, fileName: string, content: GeneratedContent): Promise<StoredGeneratedContent> {
 		const relativePath = `${OUTPUT_DIRECTORY}/${fileName}`;
 		const outputDirectory = joinContentPath(cwd, OUTPUT_DIRECTORY);

@@ -95,8 +95,13 @@ export function ContentGeneratorPromptEditor({
 				: [],
 		);
 		const nextInlineBindingIds = new Set(listContentPromptBindingIds(document));
+		const inputsChanged =
+			previousInlineBindingIds.size !== nextInlineBindingIds.size ||
+			[...nextInlineBindingIds].some((id) => !previousInlineBindingIds.has(id));
 		const next = {
 			...draftRef.current,
+			// 增删内联素材引用会改变可用生成模式：清掉旧 modeId，让解析回到当前素材兼容的模式（如 text-to-video → image-to-video）。
+			...(inputsChanged ? { modeId: undefined } : {}),
 			prompt: contentPromptText(document),
 			promptDocument: document,
 			promptSourceNodeId: undefined,

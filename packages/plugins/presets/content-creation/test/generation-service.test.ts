@@ -146,6 +146,33 @@ describe("ContentGenerationService", () => {
 		expect(project?.assets).toHaveLength(0);
 	});
 
+	it("cancels an active job without marking it failed", async () => {
+		const fixture = await createFixture();
+		let started!: () => void;
+		const startedPromise = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		fixture.generate.mockImplementationOnce((_request, context) => {
+			started();
+			return new Promise((_resolve, reject) => {
+				context.signal?.addEventListener("abort", () => {
+					reject(new DOMException("cancelled", "AbortError"));
+				});
+			});
+		});
+		const run = fixture.service.runNode("C:/project", "image");
+		await startedPromise;
+		const jobId = fixture.workspace.getSnapshot("C:/project")?.jobs[0]?.id;
+		expect(jobId).toBeTruthy();
+
+		await fixture.service.cancelJob("C:/project", jobId as string);
+		await expect(run).resolves.toBeDefined();
+		const project = fixture.workspace.getSnapshot("C:/project");
+		expect(project?.jobs[0]).toMatchObject({ status: "cancelled" });
+		expect(project?.graph.nodes.find((node) => node.id === "image")?.status).toBe("idle");
+		expect(project?.assets).toHaveLength(0);
+	});
+
 	it("assigns reference-resolution failures to the corresponding node job", async () => {
 		const fixture = await createFixture();
 		await fixture.service.importReferences("C:/project", "image", [
@@ -354,6 +381,54 @@ describe("ContentGenerationService", () => {
 
 		expect(fixture.generate).toHaveBeenLastCalledWith(
 			expect.objectContaining({ aspectRatio: "16:9" }),
+			expect.objectContaining({ readReference: expect.any(Function) }),
+		);
+	});
+
+	it("falls back from a stale text-to-video mode when a generated image is connected as first frame", async () => {
+		const fixture = await createFixture("video-generator");
+		await fixture.workspace.dispatch("C:/project", [
+			{
+				type: "asset.add",
+				asset: {
+					id: "generated-image",
+					filePath: "output/generated-image.png",
+					kind: "image",
+					name: "generated-image.png",
+					mimeType: "image/png",
+					createdAt: "2026-08-07T00:00:00.000Z",
+				},
+			},
+			{
+				type: "node.add",
+				node: {
+					id: "image-source",
+					kind: "image-generator",
+					position: { x: -300, y: 0 },
+					data: { assetId: "generated-image" },
+				},
+			},
+			{
+				type: "edge.connect",
+				source: "image-source",
+				target: "image",
+				sourceHandle: "image",
+				targetHandle: "image",
+			},
+			{
+				type: "node.update",
+				nodeId: "image",
+				data: { modeId: "text-to-video" },
+			},
+		]);
+
+		await fixture.service.runNode("C:/project", "image");
+
+		expect(fixture.generate).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				modeId: "image-to-video",
+				references: [expect.objectContaining({ kind: "image" })],
+			}),
 			expect.objectContaining({ readReference: expect.any(Function) }),
 		);
 	});

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label="Pet IP cover">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2b1a4a"/>
+      <stop offset="52%" stop-color="#4c2b6b"/>
+      <stop offset="100%" stop-color="#c05a7a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#ffd7a8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ffd7a8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd9a0"/>
+      <stop offset="100%" stop-color="#f0a45b"/>
+    </linearGradient>
+    <linearGradient id="dog" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7efe4"/>
+      <stop offset="100%" stop-color="#cfd8e8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+  <g opacity="0.35" fill="#fff">
+    <circle cx="170" cy="120" r="3"/><circle cx="1030" cy="150" r="2.5"/><circle cx="1110" cy="520" r="3"/>
+    <circle cx="250" cy="590" r="2"/><circle cx="900" cy="90" r="2"/><circle cx="360" cy="180" r="2"/>
+  </g>
+  <ellipse cx="640" cy="610" rx="430" ry="62" fill="#1b0f2e" opacity="0.45"/>
+  <g transform="translate(360 250)">
+    <path d="M20 190 C20 90 95 30 190 30 C285 30 360 90 360 190 L360 250 L20 250 Z" fill="url(#cat)"/>
+    <path d="M40 100 L20 10 L110 62 Z" fill="url(#cat)"/>
+    <path d="M340 100 L360 10 L270 62 Z" fill="url(#cat)"/>
+    <path d="M58 92 L48 38 L92 64 Z" fill="#ffb5a7" opacity="0.8"/>
+    <path d="M322 92 L332 38 L288 64 Z" fill="#ffb5a7" opacity="0.8"/>
+    <circle cx="135" cy="150" r="18" fill="#23142f"/>
+    <circle cx="245" cy="150" r="18" fill="#23142f"/>
+    <circle cx="141" cy="144" r="6" fill="#fff"/>
+    <circle cx="251" cy="144" r="6" fill="#fff"/>
+    <path d="M190 172 L174 190 L206 190 Z" fill="#e56a7a"/>
+    <path d="M190 196 Q166 220 148 200 M190 196 Q214 220 232 200" fill="none" stroke="#23142f" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(660 300)">
+    <path d="M30 160 C30 70 110 20 210 20 C310 20 390 70 390 160 L390 210 L30 210 Z" fill="url(#dog)"/>
+    <path d="M40 70 C-20 110 -10 200 52 212 L86 150 Z" fill="#b9c4d8"/>
+    <path d="M380 70 C440 110 430 200 368 212 L334 150 Z" fill="#b9c4d8"/>
+    <circle cx="150" cy="128" r="17" fill="#23142f"/>
+    <circle cx="270" cy="128" r="17" fill="#23142f"/>
+    <circle cx="156" cy="122" r="5.5" fill="#fff"/>
+    <circle cx="276" cy="122" r="5.5" fill="#fff"/>
+    <ellipse cx="210" cy="162" rx="22" ry="15" fill="#23142f"/>
+    <path d="M210 176 L210 194 M210 194 Q184 214 168 196 M210 194 Q236 214 252 196" fill="none" stroke="#23142f" stroke-width="5" stroke-linecap="round"/>
+    <path d="M180 206 Q210 228 240 206" fill="none" stroke="#e56a7a" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <text x="640" y="628" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="38" font-weight="700" fill="#fff6e8" letter-spacing="2">PET IP · 萌宠短剧</text>
+</svg>

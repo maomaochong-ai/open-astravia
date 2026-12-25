@@ -20,6 +20,8 @@ export interface ContentAssetImportOptions {
 	nodePurpose?: string;
 	layoutOwnership?: ContentNodeLayoutOwnership;
 	history?: ContentHistoryMetadata;
+	/** When false, assets are added to the project only and no canvas node is created or updated. */
+	attachToCanvas?: boolean;
 }
 
 export interface ContentAssetImportResult {
@@ -50,14 +52,15 @@ export class ContentAssetImportService {
 	): Promise<ContentAssetImportResult> {
 		const project = await this.workspace.load(cwd);
 		assertExpectedRevision(project, options.expectedRevision);
+		const attachToCanvas = options.attachToCanvas !== false;
 		const existingNode = options.targetNodeId
 			? requireAssetNode(project, options.targetNodeId)
 			: undefined;
 		if (files.length === 0) {
-			if (!existingNode) throw new Error("cannot create an empty asset node");
-			return { project, assetNodeId: existingNode.id, assets: [] };
+			if (!existingNode && attachToCanvas) throw new Error("cannot create an empty asset node");
+			return { project, assetNodeId: existingNode?.id ?? "", assets: [] };
 		}
-		const assetNodeId = existingNode?.id ?? crypto.randomUUID();
+		const assetNodeId = existingNode?.id ?? (attachToCanvas ? crypto.randomUUID() : "");
 
 		const pending = files.map(createPendingAsset);
 		for (const item of pending) {
@@ -73,20 +76,24 @@ export class ContentAssetImportService {
 		];
 		const commands: ContentProjectCommand[] = [
 			...importedAssets.map((asset) => ({ type: "asset.add" as const, asset })),
-			existingNode
-				? { type: "node.update", nodeId: existingNode.id, data: { assetId: undefined, assetIds } }
-				: {
-						type: "node.add",
-						node: {
-							id: assetNodeId,
-							kind: "asset",
-							name: options.nodeName?.trim() || defaultAssetNodeName(importedAssets),
-							purpose: options.nodePurpose?.trim() || "Imported source media",
-							position: nextNodePosition(project.graph.nodes),
-							data: { assetIds },
-							layoutOwnership: options.layoutOwnership,
-						},
-					},
+			...(attachToCanvas
+				? [
+						existingNode
+							? { type: "node.update" as const, nodeId: existingNode.id, data: { assetId: undefined, assetIds } }
+							: {
+									type: "node.add" as const,
+									node: {
+										id: assetNodeId,
+										kind: "asset" as const,
+										name: options.nodeName?.trim() || defaultAssetNodeName(importedAssets),
+										purpose: options.nodePurpose?.trim() || "Imported source media",
+										position: nextNodePosition(project.graph.nodes),
+										data: { assetIds },
+										layoutOwnership: options.layoutOwnership,
+									},
+								},
+					]
+				: []),
 		];
 		const next = await this.workspace.dispatch(cwd, commands, project.revision, options.history);
 		return { project: next, assetNodeId, assets: importedAssets };

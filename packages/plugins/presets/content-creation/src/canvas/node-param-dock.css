@@ -1,0 +1,334 @@
+/*
+ *   web/src/components/canvas/workspace-panels.css  (.otv-param-dock-wrap / .otv-param-dock / .otv-dock-*)
+ *   web/src/components/canvas/canvas-enhancements.css (.otv-param-dock-wrap .otv-dock-run-btn)
+ */
+
+.otv-param-dock-wrap {
+	position: absolute;
+	left: 50%;
+	bottom: var(--od-space-64);
+	transform: translateX(-50%);
+	width: min(740px, calc(100% - var(--od-space-32)));
+	z-index: 25;
+	pointer-events: auto;
+}
+
+.otv-param-dock {
+	--dock-outline: var(--otv-border);
+	container: prompt-dock / inline-size;
+	max-height: var(--otv-dock-max-h, none);
+	overflow-y: auto;
+	background: var(--otv-surface-1);
+	border: var(--od-space-4) solid var(--otv-elevated);
+	border-radius: var(--od-radius-step-20);
+	box-shadow: inset 0 0 0 1px var(--dock-outline), var(--otv-shadow-lg);
+	padding: var(--od-space-10) var(--od-space-10) var(--od-space-8);
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-4);
+}
+
+.otv-param-dock:focus-within {
+	--dock-outline: color-mix(in srgb, var(--otv-text-1) 24%, var(--otv-border));
+}
+
+.otv-param-dock button:disabled {
+	pointer-events: none;
+}
+
+.otv-dock-body {
+	display: flex;
+	flex-direction: column;
+	gap: inherit;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.otv-dock-footer-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-8);
+	padding-top: var(--od-space-2);
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+.otv-dock-footer-controls {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-2);
+	flex-wrap: nowrap;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.otv-dock-footer-controls::-webkit-scrollbar {
+	display: none;
+}
+.otv-dock-footer-right {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+
+.otv-dock-inline-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	height: 30px;
+	padding: 0 var(--od-space-6);
+	border: 0;
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	flex-shrink: 0;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.otv-dock-inline-btn:enabled:hover {
+	background: var(--otv-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-dock-ghost-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	height: 28px;
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-pill);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	cursor: pointer;
+}
+
+.otv-dock-ghost-pill:hover {
+	background: var(--otv-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-dock-sep {
+	width: 1px;
+	height: 16px;
+	margin: 0 var(--od-space-4);
+	background: var(--otv-border);
+	flex-shrink: 0;
+}
+
+.otv-dock-run-btn {
+	height: 34px;
+	padding: 0 var(--od-space-14);
+	border-radius: var(--otv-radius-pill);
+	font-size: var(--od-text-sm);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.otv-param-dock-wrap .otv-dock-run-btn {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.otv-dock-expand-row {
+	display: flex;
+	justify-content: flex-end;
+	padding: 0 var(--od-space-2);
+}
+
+.otv-dock-expanded-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 80;
+	background: var(--otv-overlay);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--od-space-24);
+}
+
+.otv-dock-expanded-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-10);
+	width: min(720px, calc(100vw - 32px));
+	max-height: calc(100vh - 48px);
+	padding: var(--od-space-16);
+	border-radius: var(--otv-radius-lg);
+	border: 1px solid var(--otv-border);
+	background: var(--otv-surface-1);
+	box-shadow: var(--otv-shadow-lg);
+}
+
+.otv-dock-expanded-textarea {
+	flex: 1 1 auto;
+	min-height: 240px;
+	width: 100%;
+	font-size: var(--od-text-sm);
+	line-height: var(--od-leading-body);
+}
+
+.otv-dock-expanded-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--od-space-6);
+}
+
+/* Style contract: compact parameter dock variant. */
+.otv-param-dock-slim {
+	padding: var(--od-space-8) var(--od-space-12);
+	gap: var(--od-space-6);
+}
+
+.otv-dock-workbench-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-10);
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.otv-dock-workbench-badges {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-6);
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.otv-dock-workbench-summary {
+	background: transparent;
+	color: var(--otv-text-3);
+	padding: 0;
+}
+
+.otv-dock-workbench-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-6);
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+/* Audio mode tabs (upstream dock-semantics.css .otv-dock-audio-tabs). */
+.otv-dock-audio-tabs {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-2);
+	padding: var(--od-space-2);
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-inset);
+}
+
+.otv-dock-audio-tab {
+	flex: 1 1 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 28px;
+	padding: 0 var(--od-space-8);
+	border-radius: var(--otv-radius-pill);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.otv-dock-audio-tab:enabled:hover {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-dock-audio-tab[data-active='true'] {
+	background: var(--otv-surface-3);
+	color: var(--otv-text-1);
+	font-weight: 600;
+}
+
+.otv-dock-audio-tab:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.otv-dock-audio-tab-inner {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-4);
+}
+
+.otv-dock-audio-tag {
+	font-size: var(--od-text-xs);
+	font-weight: 700;
+	padding: var(--od-space-2) var(--od-space-4);
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-surface-3);
+	color: var(--otv-text-2);
+	line-height: 1.2;
+}
+
+/* Stage3D dock prompt textarea. */
+.otv-dock-textarea {
+	width: 100%;
+	min-height: 0;
+	resize: none;
+	background: transparent;
+	border: 0;
+	outline: none;
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+	line-height: 1.5;
+	font-family: inherit;
+}
+
+.otv-dock-textarea::placeholder {
+	color: var(--otv-text-3);
+}
+
+/* Generation takes row */
+.otv-dock-takes-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-8);
+	margin-bottom: var(--od-space-6);
+}
+
+
+.otv-take-chip {
+	height: var(--od-control-xs, 22px);
+	padding: 0 var(--od-space-8);
+	border: 1px solid var(--otv-border-subtle);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	cursor: pointer;
+}
+
+.otv-take-chip:hover {
+	background: var(--otv-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-take-chip.active {
+	border-color: var(--otv-accent);
+	background: var(--otv-accent-soft);
+	color: var(--otv-accent);
+}

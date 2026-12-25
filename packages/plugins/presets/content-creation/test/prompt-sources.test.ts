@@ -4,6 +4,7 @@ import {
 	resolveConnectedPromptSource,
 	resolveConnectedPromptSources,
 	resolveContentPrompt,
+	resolveNodeExecutionPrompt,
 } from "../src/node/prompt-sources";
 import { createContentProject } from "../src/project/types";
 
@@ -161,6 +162,39 @@ describe("connected prompt sources", () => {
 		expect(resolveContentPrompt(sources, data)).toBe(
 			"Create a quiet forest with soft morning light",
 		);
+	});
+
+	it("resolves node execution prompts from output fallbacks and connected script/director text", () => {
+		const project = createContentProject("C:/project");
+		const director = {
+			id: "director",
+			kind: "director" as const,
+			position: { x: 0, y: 0 },
+			status: "idle" as const,
+			data: { prompt: "", outputText: "已拆解的分镜" },
+		};
+		const script = {
+			id: "script",
+			kind: "script" as const,
+			position: { x: 0, y: 200 },
+			status: "idle" as const,
+			data: { prompt: "", outputText: "剧本输出" },
+		};
+		const generator = {
+			id: "generator",
+			kind: "video-generator" as const,
+			position: { x: 300, y: 0 },
+			status: "idle" as const,
+			data: {},
+		};
+		project.graph.nodes.push(director, script, generator);
+		project.graph.edges.push(
+			{ id: "script-to-generator", source: "script", target: "generator", targetHandle: "prompt" },
+		);
+
+		expect(resolveNodeExecutionPrompt(project, director)).toBe("已拆解的分镜");
+		expect(resolveNodeExecutionPrompt(project, script)).toBe("");
+		expect(resolveNodeExecutionPrompt(project, generator)).toBe("剧本输出");
 	});
 
 	it("serializes omni-reference mentions to MiniMax H3 media tokens by kind", () => {

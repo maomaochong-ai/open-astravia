@@ -28,8 +28,20 @@ export function ContentAssetNodeSurface({ assets }: ContentAssetNodeSurfaceProps
 		);
 	}
 
+	if (assets.length === 1) {
+		const asset = assets[0]!;
+		return (
+			<div className="relative h-full w-full overflow-hidden bg-muted/25">
+				<ContentAssetThumbnail
+					asset={asset}
+					className="flex h-full w-full items-center justify-center bg-muted object-cover text-muted-foreground"
+				/>
+			</div>
+		);
+	}
+
 	return (
-		<div className="flex h-full flex-col justify-between overflow-hidden bg-muted/25 p-[clamp(12px,4cqmin,20px)] [container-type:size]">
+		<div className="flex h-full flex-col justify-between gap-2 overflow-hidden bg-muted/25 p-3 [container-type:size]">
 			<div className="relative mx-auto min-h-0 w-[62%] flex-1">
 				{previews.map((asset, index) => (
 					<div

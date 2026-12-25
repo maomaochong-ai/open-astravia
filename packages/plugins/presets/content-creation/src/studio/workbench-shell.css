@@ -1,0 +1,447 @@
+/*
+ *   web/src/components/workbenches/director3d/director3d.css (lines 1-135)
+ * Video editor styles live in video-editor.css; this file retains only plugin-specific
+ * editor helpers (.otv-ve-export-btn/-export-settings/-header-btn).
+ * Overlay shell is adapted to `position: absolute` within the plugin panel.
+ */
+
+.otv-d3d-shell {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	background: var(--otv-bg);
+	color: var(--otv-text-1);
+	font-family: var(--otv-font-sans);
+	overflow: hidden;
+}
+
+.otv-ve-export-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-6);
+	height: var(--od-control);
+	padding: 0 var(--od-space-12);
+	border: 0;
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-cta-bg);
+	color: var(--otv-cta-text);
+	font-size: var(--od-text-xs);
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+.otv-ve-export-btn:hover:not(:disabled) {
+	background: var(--otv-cta-hover);
+}
+
+.otv-ve-export-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.otv-ve-export-settings {
+	display: flex;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--od-space-12);
+	padding: var(--od-space-10) var(--od-space-16);
+	border-bottom: 1px solid var(--otv-border-subtle);
+	background: var(--otv-surface-2);
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-2);
+}
+
+/* Video editor header secondary buttons. */
+.otv-ve-header-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--od-space-28);
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.otv-ve-header-btn:hover:not(:disabled) {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-ve-header-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.otv-ve-header-btn[aria-pressed="true"] {
+	background: var(--otv-nav-selected);
+	color: var(--otv-text-1);
+}
+
+.otv-ve-header-btn-icon {
+	width: var(--od-space-28);
+	padding: 0;
+}
+
+.otv-export-modal {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-10);
+	width: min(400px, calc(100vw - 32px));
+	padding: var(--od-space-16);
+}
+
+.otv-export-title {
+	margin: 0;
+	font-size: var(--od-text-heading);
+	font-weight: 600;
+	color: var(--otv-text-1);
+}
+
+.otv-export-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-12);
+	font-size: var(--od-text-sm);
+	color: var(--otv-text-2);
+}
+
+.otv-export-row select {
+	height: var(--od-control);
+	padding: 0 var(--od-space-8);
+	border: 1px solid var(--otv-border);
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-bg);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+}
+
+.otv-export-check {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-8);
+	font-size: var(--od-text-sm);
+	color: var(--otv-text-2);
+}
+
+.otv-export-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--od-space-6);
+	padding-top: var(--od-space-6);
+}
+
+.otv-export-progress-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-4);
+}
+
+.otv-export-progress {
+	height: 6px;
+	width: 100%;
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-inset);
+	overflow: hidden;
+}
+
+.otv-export-progress-bar {
+	height: 100%;
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-cta-bg);
+	transition: width 160ms ease;
+}
+
+.otv-export-progress-label {
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-2);
+}
+
+.otv-d3d-header-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--od-space-28);
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.otv-d3d-header-btn:hover:not(:disabled) {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-d3d-header-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.otv-d3d-header-btn-icon {
+	width: var(--od-space-28);
+	padding: 0;
+}
+
+.otv-d3d-header-btn-primary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--od-control);
+	padding: 0 var(--od-space-12);
+	border: 0;
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-cta-bg);
+	color: var(--otv-cta-text);
+	font-size: var(--od-text-xs);
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.otv-d3d-header-btn-primary:hover:not(:disabled) {
+	background: var(--otv-cta-hover);
+}
+
+.otv-d3d-header-select {
+	height: var(--od-space-28);
+	padding: 0 var(--od-space-8);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-bg);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-xs);
+}
+
+.otv-export-success {
+	margin: 0;
+	padding: var(--od-space-10);
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-success-soft, var(--otv-surface-2));
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+	line-height: var(--od-leading-body);
+	overflow-wrap: anywhere;
+}
+
+.otv-d3d-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--od-space-28);
+	padding: 0 var(--od-space-10);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.otv-d3d-btn:hover:not(:disabled) {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-d3d-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.otv-d3d-btn-sm {
+	height: var(--od-space-24);
+	padding: 0 var(--od-space-8);
+	font-size: 11px;
+}
+
+.otv-export-specs {
+	margin: 0;
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.otv-export-complete {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-6);
+	padding: var(--od-space-10) var(--od-space-12);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-surface-2);
+}
+
+.otv-export-complete-row {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-8);
+	min-width: 0;
+}
+
+.otv-export-complete-path {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-family: var(--otv-font-mono);
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.otv-d3d-left-drawer {
+	width: 276px;
+	background: var(--otv-surface-1);
+	border-right: 1px solid var(--otv-border-subtle);
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	flex-shrink: 0;
+}
+
+.otv-d3d-bottom-dock {
+	position: absolute;
+	left: 50%;
+	bottom: var(--od-space-56);
+	transform: translateX(-50%);
+	width: min(680px, calc(100% - 32px));
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--od-space-8);
+	z-index: 8;
+	pointer-events: none;
+}
+.otv-d3d-bottom-dock > * {
+	pointer-events: auto;
+}
+
+.otv-ve-export-cancel {
+	border-color: color-mix(in srgb, var(--otv-danger) 40%, transparent);
+	color: var(--otv-danger);
+}
+
+.otv-ve-export-cancel:hover:not(:disabled) {
+	background: var(--otv-danger-soft);
+	color: var(--otv-danger);
+}
+
+/* Director 3D modeling-code dialog (ADR-0128/0131): plugin-owned tokenized styles. */
+.otv-d3d-model-dialog {
+	position: absolute;
+	inset: 0;
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--od-space-16);
+	background: color-mix(in srgb, var(--od-bg) 60%, transparent);
+}
+
+.otv-d3d-model-dialog-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-12);
+	width: 100%;
+	max-width: 56rem;
+	max-height: 82%;
+	padding: var(--od-space-16);
+	border: 1px solid var(--otv-border);
+	border-radius: var(--od-radius-xl);
+	background: var(--od-bg);
+	box-shadow: 0 1.5rem 3rem color-mix(in srgb, var(--od-bg) 70%, transparent);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-xs);
+}
+
+.otv-d3d-model-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-8);
+}
+
+.otv-d3d-model-dialog-body {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	gap: var(--od-space-12);
+	min-height: 0;
+	flex: 1 1 auto;
+}
+
+.otv-d3d-model-dialog-presets {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-6);
+	overflow: auto;
+}
+
+.otv-d3d-model-dialog-textarea {
+	width: 100%;
+	min-height: 260px;
+	resize: none;
+	padding: var(--od-space-12);
+	border: 1px solid var(--otv-border);
+	border-radius: var(--od-radius-lg);
+	background: var(--otv-inset);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-xs);
+	line-height: 1.6;
+	outline: none;
+}
+
+.otv-d3d-model-dialog-textarea:focus-visible {
+	border-color: var(--od-border-strong);
+}
+
+.otv-d3d-model-dialog-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--od-space-8);
+}
+
+@media (max-width: 720px) {
+	.otv-d3d-model-dialog-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Style contract: 3D inspector header shell. */
+.otv-d3d-inspector-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-8);
+	padding: var(--od-space-12) var(--od-space-14) var(--od-space-10);
+	border-bottom: 1px solid var(--otv-border-subtle);
+	min-height: var(--od-space-32);
+	flex-shrink: 0;
+}
+
+.otv-d3d-inspector-head .otv-d3d-panel-header {
+	font-size: var(--od-text-md);
+}

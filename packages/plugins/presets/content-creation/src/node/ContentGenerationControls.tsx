@@ -15,7 +15,7 @@ import { ContentVideoGenerationSettings } from "./ContentVideoGenerationSettings
 import { useCanvasOverlayOutsideDismiss } from "./use-canvas-overlay-dismiss";
 
 interface ContentGenerationControlsProps {
-	kind: Extract<ContentNodeKind, "image-generator" | "video-generator">;
+	kind: Extract<ContentNodeKind, "image-generator" | "video-generator" | "audio-generator">;
 	draft: ContentNodeData;
 	models: readonly ContentModelDescriptor[];
 	selectedModel?: ContentModelDescriptor;
@@ -46,9 +46,13 @@ export function ContentGenerationControls({
 	const quality = draft.quality ?? "standard";
 
 	return (
-		<div className="flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border/45 pt-2.5">
+		<div className="otv-dock-footer-bar">
+			<div className="otv-dock-footer-controls">
 			<div className="flex h-8 items-center gap-1.5 px-1.5 text-xs font-medium text-muted-foreground">
-				<span className="icon-[lucide--image] block size-3.5 shrink-0" aria-hidden="true" />
+				<span
+					className={`${kind === "audio-generator" ? "icon-[lucide--audio-lines]" : "icon-[lucide--image]"} block size-3.5 shrink-0`}
+					aria-hidden="true"
+				/>
 				<span>{t(`node.kind.${kind}`)}</span>
 			</div>
 			<ContentOptionMenu
@@ -78,7 +82,17 @@ export function ContentGenerationControls({
 					onValueChange={(nextAspectRatio) => onChange({ ...draft, aspectRatio: nextAspectRatio })}
 				/>
 			) : null}
-			{kind === "image-generator" ? (
+			{kind === "audio-generator" ? (
+				<ContentOptionMenu
+					value={draft.voice ?? "alloy"}
+					label={t(`option.voice.${draft.voice ?? "alloy"}`)}
+					options={["alloy", "echo", "fable", "onyx", "nova", "shimmer"].map((option) => ({
+						value: option,
+						label: t(`option.voice.${option}`),
+					}))}
+					onValueChange={(voice) => onChange({ ...draft, voice })}
+				/>
+			) : kind === "image-generator" ? (
 				<ContentOptionMenu
 					value={quality}
 					label={t(`option.quality.${quality}`)}
@@ -96,18 +110,22 @@ export function ContentGenerationControls({
 					onChange={onChange}
 				/>
 			)}
-			<Button
-				type="button"
-				size="icon"
-				variant="primary"
-				className="ml-auto size-10 shrink-0 rounded-full"
-				disabled={!canGenerate}
-				title={isRunning ? t("action.generating") : t("action.generate")}
-				aria-label={isRunning ? t("action.generating") : t("action.generate")}
-				onClick={onSubmit}
-			>
-				<span className="icon-[lucide--arrow-up] block size-5 shrink-0" aria-hidden="true" />
-			</Button>
+			</div>
+			<div className="otv-dock-footer-right">
+				<Button
+					type="button"
+					size="sm"
+					variant="primary"
+					className="otv-dock-run-btn"
+					disabled={!canGenerate}
+					title={isRunning ? t("action.generating") : t("action.generate")}
+					aria-label={isRunning ? t("action.generating") : t("action.generate")}
+					onClick={onSubmit}
+				>
+					<span className="icon-[lucide--play] block size-3.5 shrink-0" aria-hidden="true" />
+					<span>{isRunning ? t("action.generating") : t("action.generate")}</span>
+				</Button>
+			</div>
 		</div>
 	);
 }

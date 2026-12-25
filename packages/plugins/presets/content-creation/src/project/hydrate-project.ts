@@ -38,7 +38,9 @@ export function hydrateContentProject(
 			id: asset.id,
 			...(asset.source.storage === "managed"
 				? { blobId: asset.source.blobId }
-				: { filePath: asset.source.path }),
+				: asset.source.storage === "remote"
+					? { remoteUrl: asset.source.url }
+					: { filePath: asset.source.path }),
 			kind: asset.type,
 			name: asset.name,
 			mimeType: asset.metadata.mimeType,
@@ -50,7 +52,32 @@ export function hydrateContentProject(
 			createdAt: asset.createdAt,
 		})),
 		jobs: structuredClone(runtime.jobs),
-		timeline: structuredClone(document.timeline),
+		timeline: (() => {
+			const timeline = structuredClone(document.timeline);
+			timeline.tracks = timeline.tracks.map((track) => {
+				const normalized = { ...track };
+				if (typeof normalized.muted !== "boolean") delete normalized.muted;
+				if (typeof normalized.hidden !== "boolean") delete normalized.hidden;
+				return normalized;
+			});
+			if (!timeline.tracks.some((track) => track.id === "audio-2")) {
+				timeline.tracks.push({ id: "audio-2", kind: "audio", clips: [] });
+			}
+			if (timeline.subtitles !== undefined && !Array.isArray(timeline.subtitles)) {
+				delete timeline.subtitles;
+			}
+			if (
+				timeline.subtitlePreset !== "classic" &&
+				timeline.subtitlePreset !== "cinema" &&
+				timeline.subtitlePreset !== "vivid"
+			) {
+				delete timeline.subtitlePreset;
+			}
+			if (timeline.subtitleTrackHidden !== undefined) {
+				timeline.subtitleTrackHidden = timeline.subtitleTrackHidden === true;
+			}
+			return timeline;
+		})(),
 	};
 }
 
@@ -68,6 +95,7 @@ function hydrateNode(
 		position: { x: view.x, y: view.y },
 		...(view.width === undefined ? {} : { width: view.width }),
 		...(view.height === undefined ? {} : { height: view.height }),
+		...(view.manualSize ? { manualSize: true } : {}),
 		...(view.locked === undefined ? {} : { locked: view.locked }),
 		layoutOwnership: view.layoutOwnership,
 		status: status ?? ("idle" as const),
@@ -77,6 +105,22 @@ function hydrateNode(
 			...common,
 			kind: "prompt",
 			data: hydratePromptData(node.content, node.inputs.mediaSources),
+		};
+	}
+	if (node.type === "script" || node.type === "director") {
+		return {
+			...common,
+			kind: node.type,
+			data: {
+				...hydratePromptData(node.content, node.inputs.mediaSources, node.inputs.promptSources),
+				...(node.scriptShots?.length ? { scriptShots: structuredClone([...node.scriptShots]) } : {}),
+				...(node.type === "director" && node.autoCreateWorkflow !== undefined
+					? { autoCreateWorkflow: node.autoCreateWorkflow }
+					: {}),
+				...(node.outputText ? { outputText: node.outputText } : {}),
+				...((node.modelKey ?? node.model) ? { modelKey: node.modelKey ?? node.model } : {}),
+				...(node.errorMessage ? { errorMessage: node.errorMessage } : {}),
+			},
 		};
 	}
 	if (node.type === "image-generator") {
@@ -108,6 +152,40 @@ function hydrateNode(
 					? {}
 					: { duration: node.generation.durationSeconds }),
 				...(node.generation.resolution ? { resolution: node.generation.resolution } : {}),
+				...(node.result.state === "available" ? { assetId: node.result.assetId } : {}),
+			},
+		};
+	}
+	if (node.type === "editor") {
+		return {
+			...common,
+			kind: "editor",
+			data: {
+				...hydratePromptData(node.content, node.inputs.mediaSources, node.inputs.promptSources),
+				...(node.result.state === "available" ? { assetId: node.result.assetId } : {}),
+				...(node.aspectRatio ? { aspectRatio: node.aspectRatio } : {}),
+			},
+		};
+	}
+	if (node.type === "stage3d") {
+		return {
+			...common,
+			kind: "stage3d",
+			data: {
+				...hydratePromptData(node.content, node.inputs.mediaSources, node.inputs.promptSources),
+				...(node.stage ? { stage3d: node.stage as ContentNode["data"]["stage3d"] } : {}),
+				...(node.result.state === "available" ? { assetId: node.result.assetId } : {}),
+			},
+		};
+	}
+	if (node.type === "audio-generator") {
+		return {
+			...common,
+			kind: "audio-generator",
+			data: {
+				...hydratePromptData(node.content, node.inputs.mediaSources, node.inputs.promptSources),
+				...hydrateGenerationModel(node.generation.model),
+				...(node.generation.voice ? { voice: node.generation.voice } : {}),
 				...(node.result.state === "available" ? { assetId: node.result.assetId } : {}),
 			},
 		};
@@ -225,6 +303,21 @@ function hydrateEdges(nodes: readonly WorkflowNode[]) {
 			addMediaEdges(edges, node.id, targetHandleForMediaInput, node.inputs.mediaSources);
 			continue;
 		}
+		if (node.type === "audio-generator") {
+			addNodeEdges(edges, node.id, "prompt", node.inputs.promptSources);
+			addMediaEdges(edges, node.id, "audio", node.inputs.mediaSources);
+			continue;
+		}
+		if (node.type === "stage3d") {
+			addNodeEdges(edges, node.id, "prompt", node.inputs.promptSources);
+			addMediaEdges(edges, node.id, "media", node.inputs.mediaSources);
+			continue;
+		}
+		if (node.type === "editor") {
+			addNodeEdges(edges, node.id, "prompt", node.inputs.promptSources);
+			addMediaEdges(edges, node.id, "media", node.inputs.mediaSources);
+			continue;
+		}
 		if (node.type === "output") addNodeEdges(edges, node.id, "content", node.inputs.contentSources);
 	}
 	return [...edges.values()];
@@ -271,7 +364,7 @@ function targetHandleForMediaInput(input: MediaInput): string {
 	if (input.role === "firstFrame" || input.role === "lastFrame" || input.role === "referenceImages") return "image";
 	if (input.role === "referenceAudios" || input.role === "referenceAudio") return "audio";
 	if (input.role === "referenceVideos" || input.role === "referenceVideo" || input.role === "sourceVideo") return "video";
-	if (input.output === "image" || input.output === "video") return input.output;
+	if (input.output === "image" || input.output === "video" || input.output === "audio") return input.output;
 	return "image";
 }
 

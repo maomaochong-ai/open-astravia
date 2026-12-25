@@ -1,6 +1,6 @@
 {
 	"name": "@astravia/plugin-content-creation",
-	"version": "0.1.2",
+	"version": "0.1.71",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -9,11 +9,17 @@
 		"test": "bun ../../../../scripts/quality/run-vitest.mjs --run"
 	},
 	"dependencies": {
-		"@sinclair/typebox": "^0.34.41",
 		"@astravia/toolkit": "workspace:*",
-		"@xyflow/react": "^12.10.2"
+		"@sinclair/typebox": "^0.34.41",
+		"@xyflow/react": "^12.10.2",
+		"three": "^0.187.0"
 	},
 	"devDependencies": {
+		"@astravia-org/plugin-sdk": "workspace:*",
+		"@astravia-org/plugin-vite": "workspace:*",
+		"@astravia-org/theme-ui": "workspace:*",
+		"@astravia-org/ui": "workspace:*",
+		"@astravia/ai": "workspace:*",
 		"@iconify-json/lucide": "^1.2.0",
 		"@iconify/tailwind4": "^1.0.6",
 		"@tailwindcss/vite": "^4.1.12",
@@ -21,17 +27,13 @@
 		"@types/node": "^22.10.5",
 		"@types/react": "^19.1.1",
 		"@types/react-dom": "^19.1.1",
-		"@astravia/ai": "workspace:*",
-		"@astravia-org/plugin-sdk": "workspace:*",
-		"@astravia-org/plugin-vite": "workspace:*",
-		"@astravia-org/theme-ui": "workspace:*",
-		"@astravia-org/ui": "workspace:*",
+		"@types/three": "^0.187.0",
 		"jsdom": "26.1.0",
 		"react": "19.1.1",
 		"react-dom": "19.1.1",
 		"tailwindcss": "^4.1.12",
 		"typescript": "^5.9.2",
-		"vite": "^7.1.7",
+		"vite": "^7.1.1",
 		"vitest": "^3.2.4"
 	}
 }

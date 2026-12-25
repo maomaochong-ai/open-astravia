@@ -407,4 +407,22 @@ describe("ContentGenerationControls option mounting", () => {
 		);
 		expect(screen.getByText("nodeEditor.videoSettings.audio.on").closest("button")?.className).toContain("bg-accent");
 	});
+
+	it("renders the run control inside the upstream dock footer bar", () => {
+		const { container } = render(
+			<ContentGenerationControls
+				kind="image-generator"
+				draft={{ aspectRatio: "1:1", quality: "standard" }}
+				models={imageModels}
+				selectedModel={imageModels[0]}
+				isRunning={false}
+				canGenerate
+				onChange={vi.fn()}
+				onModelChange={vi.fn()}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		expect(container.querySelector(".otv-dock-footer-bar .otv-dock-footer-controls")).toBeTruthy();
+		expect(container.querySelector(".otv-dock-footer-bar .otv-dock-footer-right .otv-dock-run-btn")).toBeTruthy();
+	});
 });

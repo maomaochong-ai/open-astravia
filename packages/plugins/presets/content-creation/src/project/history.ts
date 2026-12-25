@@ -241,10 +241,11 @@ function historyActionKind(type: ContentProjectCommand["type"]): ContentHistoryA
 	if (type === "workflow.update") return "workflow.edit";
 	if (type === "node.add") return "node.add";
 	if (type === "node.delete") return "node.delete";
-	if (type === "node.duplicate") return "node.duplicate";
+	if (type === "node.duplicate" || type === "node.branch") return "node.duplicate";
 	if (type === "node.move" || type === "node.layout") return "node.move";
 	if (type === "node.resize") return "node.resize";
 	if (type === "node.lock") return "node.lock";
+	if (type === "node.status") return "node.edit";
 	if (type === "edge.connect") return "edge.connect";
 	if (type === "edge.delete") return "edge.delete";
 	if (type.startsWith("timeline.")) return "timeline.edit";

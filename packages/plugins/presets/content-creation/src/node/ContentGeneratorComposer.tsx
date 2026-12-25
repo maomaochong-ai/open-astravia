@@ -1,6 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	assignContentReferenceSlots,
 	isContentReferenceSlotCompatibleWithMode,
@@ -32,6 +32,9 @@ import {
 	type ContentGeneratorAssetMention,
 } from "./ContentGeneratorPromptEditor";
 import { ContentReferenceInput } from "./ContentReferenceInput";
+import type { ConnectedReferenceOption } from "./ConnectedAssetPicker";
+import { createImportedMediaFile } from "./imported-media-file";
+import { contentPromptText } from "./prompt-document";
 import { ContentVideoReferenceInput } from "./ContentVideoReferenceInput";
 import type { ConnectedContentAsset } from "./material-assets";
 import { NodeEditorPanel } from "./NodeEditorPanel";
@@ -44,7 +47,7 @@ import type { ContentAssetReferenceCandidate } from "./reference-candidates";
 import type { ContentKeyframeReference, ContentKeyframeSlotId } from "./keyframe-sources";
 
 interface ContentGeneratorComposerProps {
-	kind: Extract<ContentNodeKind, "image-generator" | "video-generator">;
+	kind: Extract<ContentNodeKind, "image-generator" | "video-generator" | "audio-generator">;
 	status: ContentNodeStatus;
 	data: ContentNodeData;
 	models: readonly ContentModelDescriptor[];
@@ -63,6 +66,12 @@ interface ContentGeneratorComposerProps {
 	) => Promise<void>;
 	onClearKeyframeSource: (slotId: ContentKeyframeSlotId) => Promise<void>;
 }
+
+const AUDIO_DOCK_TABS = [
+	{ modeId: "text-to-speech", labelKey: "node.audio.mode.tts", tag: "TTS", icon: "icon-[lucide--mic]" },
+	{ modeId: "text-to-music", labelKey: "node.audio.mode.music", tag: "BGM", icon: "icon-[lucide--music]" },
+	{ modeId: "text-to-sfx", labelKey: "node.audio.mode.sfx", tag: "SFX", icon: "icon-[lucide--audio-lines]" },
+] as const;
 
 export function ContentGeneratorComposer({
 	kind,
@@ -112,15 +121,43 @@ export function ContentGeneratorComposer({
 		},
 		asset,
 	}));
+	const boundAssetIds = new Set(boundReferenceAssets.map(({ asset }) => asset.id));
+	const connectedEdgeReferences = mentionAssets.flatMap((candidate) => {
+		if (candidate.origin !== "connected" || !candidate.sourceNodeId || boundAssetIds.has(candidate.asset.id)) {
+			return [];
+		}
+		const slotId =
+			candidate.slotId ??
+			(candidate.asset.kind === "image"
+				? "referenceImages"
+				: candidate.asset.kind === "video"
+					? "referenceVideos"
+					: "referenceAudios");
+		return [
+			{
+				binding: {
+					id: `edge:${candidate.sourceNodeId}:${candidate.asset.id}`,
+					assetId: candidate.asset.id,
+					slotId,
+					sourceNodeId: candidate.sourceNodeId,
+				} satisfies ContentNodeInputBinding,
+				asset: candidate.asset,
+				retained: false,
+			},
+		];
+	});
 	const selectedReferenceAssets = [
-		...boundReferenceAssets,
-		...resolvedKeyframeAssets.filter(
-			({ binding }) =>
-				!boundReferenceAssets.some(
-					(reference) =>
-						reference.binding.slotId === binding.slotId && reference.asset.id === binding.assetId,
-				),
-		),
+		...boundReferenceAssets.map((reference) => ({ ...reference, retained: true })),
+		...resolvedKeyframeAssets
+			.filter(
+				({ binding }) =>
+					!boundReferenceAssets.some(
+						(reference) =>
+							reference.binding.slotId === binding.slotId && reference.asset.id === binding.assetId,
+					),
+			)
+			.map((reference) => ({ ...reference, retained: false })),
+		...connectedEdgeReferences,
 	];
 	const selectedPromptSources = resolveConnectedPromptSources(connectedPrompts, draft);
 	const localAssetIds = new Set(selectedReferenceAssets.map(({ asset }) => asset.id));
@@ -176,6 +213,7 @@ export function ContentGeneratorComposer({
 		if (!binding && promptReferenceAssetIds.has(candidate.asset.id)) return [];
 		const slotId =
 			binding?.slotId ??
+			candidate.slotId ??
 			(selectedModel
 				? slotIdForReferenceKind(
 						selectedModel,
@@ -192,7 +230,7 @@ export function ContentGeneratorComposer({
 	const aspectRatioAssets = [...activeReferenceAssets, ...promptReferenceAssets].map(({ asset }) => asset);
 	const firstImage = kind === "video-generator" ? aspectRatioAssets.find(({ kind }) => kind === "image") : undefined;
 	const inferredImageDimensions = useInferredImageDimensions(firstImage);
-	const resolvedAspectRatio = selectedModel
+	const resolvedAspectRatio = selectedModel && selectedModel.outputKind !== "audio"
 		? resolveContentAspectRatio({
 				outputKind: selectedModel.outputKind,
 				explicitAspectRatio: draft.aspectRatio,
@@ -204,11 +242,12 @@ export function ContentGeneratorComposer({
 				),
 			})
 		: undefined;
-	const minimumWidth = kind === "image-generator" ? 360 : 400;
 	const selectedInputMode = selectedModel?.modes.find(
 		(mode) => mode.id === (resolution.mode?.id ?? draft.modeId),
 	) ?? selectedModel?.modes[0];
 	const hasReferenceInputs = (selectedInputMode?.inputs.length ?? 0) > 0;
+	const uploadInputRef = useRef<HTMLInputElement>(null);
+	const [activeChipMenu, setActiveChipMenu] = useState<string | null>(null);
 
 	useEffect(() => setDraft(data), [data]);
 
@@ -216,6 +255,98 @@ export function ContentGeneratorComposer({
 		setDraft((current) => (contentNodeDataEqual(current, next) ? current : next));
 		if (!contentNodeDataEqual(data, next)) void onUpdate(next);
 	};
+	const appendPromptPreset = (value: string) => {
+		if (draft.promptDocument) {
+			const segments = [...draft.promptDocument.segments];
+			const last = segments.at(-1);
+			if (last?.type === "text") {
+				segments[segments.length - 1] = { ...last, text: last.text.trim() ? `${last.text.trim()}, ${value}` : value };
+			} else {
+				segments.push({ type: "text", text: ` ${value}` });
+			}
+			const document = { version: 1 as const, segments };
+			commit({ ...draft, prompt: contentPromptText(document), promptDocument: document });
+			return;
+		}
+		const current = draft.prompt?.trim() ?? "";
+		commit({ ...draft, prompt: current ? `${current}, ${value}` : value });
+	};
+	const selectConnectedReference = (option: ConnectedReferenceOption) => {
+		if (!option.slotId) return;
+		commit({
+			...draft,
+			inputs: [
+				...(draft.inputs ?? []),
+				{ id: crypto.randomUUID(), assetId: option.asset.id, slotId: option.slotId, sourceNodeId: option.sourceNodeId },
+			],
+		});
+		setActiveChipMenu(null);
+	};
+	const importFiles = async (files: readonly File[]) => {
+		if (files.length === 0) return;
+		const next = selectedModel
+			? { ...draft, providerId: selectedModel.providerId, modelId: selectedModel.modelId }
+			: draft;
+		if (selectedModel) {
+			setDraft(next);
+			await onUpdate(next);
+		}
+		await onImportReferences(await Promise.all(files.map((file) => createImportedMediaFile(file))));
+	};
+	const promptChips = [
+		{
+			id: "style",
+			labelKey: "nodeEditor.prompt.chip.style",
+			options: [
+				["nodeEditor.prompt.style.cinematic", "cinematic film still, dramatic lighting"],
+				["nodeEditor.prompt.style.realistic", "photorealistic, natural texture"],
+				["nodeEditor.prompt.style.anime", "anime key visual, clean lineart"],
+				["nodeEditor.prompt.style.watercolor", "watercolor illustration"],
+				["nodeEditor.prompt.style.cyberpunk", "cyberpunk neon glow"],
+			],
+		},
+		{
+			id: "color",
+			labelKey: "nodeEditor.prompt.chip.color",
+			options: [
+				["nodeEditor.prompt.color.tealOrange", "teal and orange color grading"],
+				["nodeEditor.prompt.color.monochrome", "black and white"],
+				["nodeEditor.prompt.color.pastel", "soft pastel palette"],
+				["nodeEditor.prompt.color.contrast", "high contrast"],
+			],
+		},
+		kind === "video-generator"
+			? {
+					id: "camera",
+					labelKey: "nodeEditor.prompt.chip.camera",
+					options: [
+						["nodeEditor.prompt.camera.dollyIn", "slow dolly-in, push toward the subject"],
+						["nodeEditor.prompt.camera.pan", "horizontal pan following the subject"],
+						["nodeEditor.prompt.camera.orbit", "orbiting camera around the subject"],
+						["nodeEditor.prompt.camera.tilt", "crane tilt up revealing the scene"],
+					],
+				}
+			: {
+					id: "composition",
+					labelKey: "nodeEditor.prompt.chip.composition",
+					options: [
+						["nodeEditor.prompt.composition.center", "centered composition"],
+						["nodeEditor.prompt.composition.thirds", "rule of thirds"],
+						["nodeEditor.prompt.composition.closeup", "close-up shot"],
+						["nodeEditor.prompt.composition.topdown", "top-down view"],
+					],
+				},
+		{
+			id: "preset",
+			labelKey: "nodeEditor.prompt.chip.preset",
+			options: [
+				["nodeEditor.prompt.preset.product", "studio product hero shot, clean background"],
+				["nodeEditor.prompt.preset.character", "character turnaround sheet, consistent design"],
+				["nodeEditor.prompt.preset.environment", "environment concept art, wide shot"],
+				["nodeEditor.prompt.preset.storyboard", "storyboard frame, clear action"],
+			],
+		},
+	];
 	const submit = () => {
 		if (!canGenerate || !selectedModel || !resolution.mode) return;
 		const next = {
@@ -247,14 +378,106 @@ export function ContentGeneratorComposer({
 
 	return (
 		<>
-			<NodeEditorPanel
-			className="min-w-0 max-w-[calc(100vw-32px)] rounded-2xl border border-border/70 bg-card/95 p-2.5 text-card-foreground shadow-xl backdrop-blur-md"
-			style={{
-				width: "fit-content",
-				minWidth: `min(${minimumWidth}px, calc(100vw - 32px))`,
-				maxWidth: "min(600px, calc(100vw - 32px))",
-			}}
-		>
+			<NodeEditorPanel className="relative min-w-0 w-full">
+			{kind === "audio-generator" ? (
+				<div className="otv-dock-audio-tabs mb-2" data-testid="dock-audio-mode-tabs">
+					{AUDIO_DOCK_TABS.map((tab) => {
+						const active = (draft.modeId ?? "text-to-speech") === tab.modeId;
+						return (
+							<button
+								key={tab.modeId}
+								type="button"
+								disabled={isRunning}
+								className="otv-dock-audio-tab"
+								data-active={active ? "true" : "false"}
+								onClick={() => commit({ ...draft, modeId: tab.modeId })}
+							>
+								<span className="otv-dock-audio-tab-inner">
+									<span className={`${tab.icon} block size-3 shrink-0`} aria-hidden="true" />
+									<span>{t(tab.labelKey)}</span>
+									<span className="otv-dock-audio-tag">{tab.tag}</span>
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			) : null}
+			<div className="mb-2 flex flex-wrap items-center gap-1.5">
+				{kind === "audio-generator" ? null : promptChips.map((chip) => (
+					<button
+						key={chip.id}
+						type="button"
+						disabled={isRunning}
+						className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-40"
+						onClick={() => setActiveChipMenu((current) => (current === chip.id ? null : chip.id))}
+					>
+						{t(chip.labelKey)}
+						<span className="icon-[lucide--chevron-down] block size-3" aria-hidden="true" />
+					</button>
+				))}
+				<button
+					type="button"
+					disabled={isRunning || acceptedKinds.length === 0}
+					className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-40"
+					onClick={() => uploadInputRef.current?.click()}
+				>
+					<span className="icon-[lucide--upload] block size-3" aria-hidden="true" />
+					{t("nodeEditor.prompt.chip.upload")}
+				</button>
+				<button
+					type="button"
+					disabled={isRunning || connectedReferenceOptions.length === 0}
+					className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-40"
+					onClick={() => setActiveChipMenu((current) => (current === "canvas" ? null : "canvas"))}
+				>
+					<span className="icon-[lucide--images] block size-3" aria-hidden="true" />
+					{t("nodeEditor.prompt.chip.canvasReference")}
+				</button>
+				<input
+					ref={uploadInputRef}
+					className="hidden"
+					type="file"
+					multiple
+					accept={acceptedKinds.map((kind) => `${kind}/*`).join(",")}
+					disabled={isRunning || acceptedKinds.length === 0}
+					onChange={(event) => {
+						const files = Array.from(event.target.files ?? []);
+						event.target.value = "";
+						void importFiles(files);
+					}}
+				/>
+			</div>
+			{activeChipMenu ? (
+				<div className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-border/60 bg-muted/20 p-2">
+					{activeChipMenu === "canvas"
+						? connectedReferenceOptions.map((option) => (
+								<button
+									key={`${option.sourceNodeId}:${option.asset.id}`}
+									type="button"
+									disabled={!option.slotId || isRunning}
+									className="rounded-lg border border-border/60 bg-background/70 px-2 py-1 text-[11px] text-foreground disabled:opacity-40"
+									onClick={() => selectConnectedReference(option)}
+								>
+									{option.asset.name}
+								</button>
+							))
+						: promptChips
+								.find((chip) => chip.id === activeChipMenu)
+								?.options.map(([labelKey, value]) => (
+									<button
+										key={labelKey}
+										type="button"
+										className="rounded-lg border border-border/60 bg-background/70 px-2 py-1 text-[11px] text-foreground hover:border-primary/45"
+										onClick={() => {
+											appendPromptPreset(value);
+											setActiveChipMenu(null);
+										}}
+									>
+										{t(labelKey)}
+									</button>
+								))}
+				</div>
+			) : null}
 			<ContentGeneratorPromptEditor
 				data={draft}
 				sources={connectedPrompts}
@@ -412,15 +635,23 @@ function isPositiveDimension(value: number | undefined): value is number {
 
 function assignGeneratorReferences(
 	model: ContentModelDescriptor,
-	references: readonly { binding: ContentNodeInputBinding; asset: ContentAsset }[],
+	references: readonly { binding: ContentNodeInputBinding; asset: ContentAsset; retained?: boolean }[],
 	unassignedKinds: readonly ContentReferenceKind[],
 	preferredModeId?: string,
 ) {
-	const strictPreferredMode = shouldResolveStrictContentGenerationMode(
-		model,
-		preferredModeId,
-		references.map(({ binding, asset }) => ({ slotId: binding.slotId, kind: asset.kind })),
-	);
+	const retainedReferences = references.filter((reference) => reference.retained !== false);
+	const activeReferenceShapes = references
+		.filter((reference) => reference.retained === false)
+		.map(({ binding, asset }) => ({ slotId: binding.slotId, kind: asset.kind }));
+	const strictPreferredMode =
+		shouldResolveStrictContentGenerationMode(
+			model,
+			preferredModeId,
+			retainedReferences.map(({ binding, asset }) => ({ slotId: binding.slotId, kind: asset.kind })),
+		) &&
+		activeReferenceShapes.every((reference) =>
+			isContentReferenceSlotCompatibleWithMode(model, preferredModeId, reference),
+		);
 	const preferredMode = strictPreferredMode
 		? model.modes.find((mode) => mode.id === preferredModeId)
 		: undefined;

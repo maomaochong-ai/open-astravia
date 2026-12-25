@@ -4,8 +4,15 @@ import { contentPromptDocumentsEqual } from "./prompt-document";
 export function contentNodeDataEqual(left: ContentNodeData, right: ContentNodeData): boolean {
 	return (
 		left.prompt === right.prompt &&
+		left.outputText === right.outputText &&
+		left.modelKey === right.modelKey &&
+		left.errorMessage === right.errorMessage &&
 		optionalPromptDocumentsEqual(left.promptDocument, right.promptDocument) &&
 		promptOptimizationsEqual(left.promptOptimization, right.promptOptimization) &&
+		left.voice === right.voice &&
+		left.autoCreateWorkflow === right.autoCreateWorkflow &&
+		scriptShotsEqual(left.scriptShots, right.scriptShots) &&
+		left.stage3d === right.stage3d &&
 		left.assetId === right.assetId &&
 		stringArraysEqual(left.assetIds, right.assetIds) &&
 		left.aspectRatio === right.aspectRatio &&
@@ -18,6 +25,40 @@ export function contentNodeDataEqual(left: ContentNodeData, right: ContentNodeDa
 		(left.promptSourceNodeId ?? null) === (right.promptSourceNodeId ?? null) &&
 		inputBindingsEqual(left.inputs, right.inputs)
 	);
+}
+
+function scriptShotsEqual(
+	left: ContentNodeData["scriptShots"],
+	right: ContentNodeData["scriptShots"],
+): boolean {
+	if (left === right) return true;
+	if ((left?.length ?? 0) === 0 && (right?.length ?? 0) === 0) return true;
+	if (!left || !right || left.length !== right.length) return false;
+	return left.every((shot, index) => {
+		const candidate = right[index];
+		return (
+			candidate !== undefined &&
+			shot.id === candidate.id &&
+			shot.index === candidate.index &&
+			shot.title === candidate.title &&
+			shot.scene === candidate.scene &&
+			shot.camera === candidate.camera &&
+			shot.visualPrompt === candidate.visualPrompt &&
+			shot.motionPrompt === candidate.motionPrompt &&
+			shot.dialogue === candidate.dialogue &&
+			shot.sfxPrompt === candidate.sfxPrompt &&
+			shot.lighting === candidate.lighting &&
+			shot.handoff === candidate.handoff &&
+			shot.sceneId === candidate.sceneId &&
+			JSON.stringify(shot.characters) === JSON.stringify(candidate.characters) &&
+			JSON.stringify(shot.lines) === JSON.stringify(candidate.lines) &&
+			shot.durationSec === candidate.durationSec &&
+			shot.imageNodeId === candidate.imageNodeId &&
+			shot.videoNodeId === candidate.videoNodeId &&
+			shot.audioNodeId === candidate.audioNodeId &&
+			shot.promptNodeId === candidate.promptNodeId
+		);
+	});
 }
 
 function promptOptimizationsEqual(

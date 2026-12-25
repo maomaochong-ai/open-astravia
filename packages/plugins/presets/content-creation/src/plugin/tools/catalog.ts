@@ -1,4 +1,8 @@
 import { CONTENT_AGENT_OPERATION_SCHEMA } from "../../agent/operations";
+import { CONTENT_H3_INPUT_SCHEMA, CONTENT_H3_OPERATION_DESCRIPTION } from "./h3";
+import { CONTENT_INTERACTIVE_INPUT_SCHEMA, CONTENT_INTERACTIVE_OPERATION_DESCRIPTION } from "./interactive";
+import { CONTENT_MEDIA_INPUT_SCHEMA, CONTENT_MEDIA_OPERATION_DESCRIPTION } from "./media";
+import { CONTENT_REMAKE_INPUT_SCHEMA, CONTENT_REMAKE_OPERATION_DESCRIPTION } from "./remake";
 import {
 	CONTENT_ASSETS_INPUT_SCHEMA,
 	CONTENT_ASSETS_OPERATION_DESCRIPTION,
@@ -14,8 +18,37 @@ import {
 	CONTENT_RUN_INPUT_SCHEMA,
 	CONTENT_RUN_OPERATION_DESCRIPTION,
 } from "./run";
+import {
+	CONTENT_GENERATE_INPUT_SCHEMA,
+	CONTENT_GENERATE_OPERATION_DESCRIPTION,
+} from "./generate";
+import {
+	CONTENT_TEMPLATE_INPUT_SCHEMA,
+	CONTENT_TEMPLATE_OPERATION_DESCRIPTION,
+} from "./template";
+import {
+	CONTENT_ENTITY_INPUT_SCHEMA,
+	CONTENT_ENTITY_OPERATION_DESCRIPTION,
+} from "./entity";
+import {
+	CONTENT_PROJECT_INPUT_SCHEMA,
+	CONTENT_PROJECT_OPERATION_DESCRIPTION,
+} from "./project";
 
-export const CONTENT_EXECUTION_OPERATIONS = ["inspect", "assets", "edit", "run"] as const;
+export const CONTENT_EXECUTION_OPERATIONS = [
+	"inspect",
+	"assets",
+	"edit",
+	"run",
+	"generate",
+	"project",
+	"template",
+	"entity",
+	"media",
+	"remake",
+	"interactive",
+	"h3",
+] as const;
 
 export type ContentExecutionOperation = (typeof CONTENT_EXECUTION_OPERATIONS)[number];
 
@@ -64,6 +97,62 @@ export const CONTENT_OPERATION_CATALOG: readonly ContentOperationCatalogEntry[] 
 		summary: CONTENT_RUN_OPERATION_DESCRIPTION,
 		inputPlacement: "input",
 		inputSchema: CONTENT_RUN_INPUT_SCHEMA,
+	},
+	{
+		id: "generate",
+		executeOperation: "generate",
+		summary: CONTENT_GENERATE_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_GENERATE_INPUT_SCHEMA,
+	},
+	{
+		id: "project",
+		executeOperation: "project",
+		summary: CONTENT_PROJECT_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_PROJECT_INPUT_SCHEMA,
+	},
+	{
+		id: "template",
+		executeOperation: "template",
+		summary: CONTENT_TEMPLATE_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_TEMPLATE_INPUT_SCHEMA,
+	},
+	{
+		id: "entity",
+		executeOperation: "entity",
+		summary: CONTENT_ENTITY_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_ENTITY_INPUT_SCHEMA,
+	},
+	{
+		id: "media",
+		executeOperation: "media",
+		summary: CONTENT_MEDIA_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_MEDIA_INPUT_SCHEMA,
+	},
+	{
+		id: "remake",
+		executeOperation: "remake",
+		summary: CONTENT_REMAKE_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_REMAKE_INPUT_SCHEMA,
+	},
+	{
+		id: "interactive",
+		executeOperation: "interactive",
+		summary: CONTENT_INTERACTIVE_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_INTERACTIVE_INPUT_SCHEMA,
+	},
+	{
+		id: "h3",
+		executeOperation: "h3",
+		summary: CONTENT_H3_OPERATION_DESCRIPTION,
+		inputPlacement: "input",
+		inputSchema: CONTENT_H3_INPUT_SCHEMA,
 	},
 ];
 

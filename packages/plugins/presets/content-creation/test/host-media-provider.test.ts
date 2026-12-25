@@ -390,4 +390,124 @@ describe("HostMediaProvider", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it("reclassifies legacy host billing 403 as quota-exhausted and prefixes the model label", async () => {
+		const modeledProvider: PluginMediaProviderDescriptor = {
+			id: "cpa:images",
+			ownerId: "cpa",
+			displayName: "Volcano Ark",
+			protocolVersion: 5,
+			capabilities: [
+				{
+					operation: "generate",
+					kind: "image",
+					modes: ["text-to-image"],
+					models: [
+						{
+							id: "ark/doubao-image",
+							displayName: "Doubao Image",
+							sourceDisplayName: "Volcano Ark",
+							modes: ["text-to-image"],
+						},
+					],
+				},
+			],
+		};
+		const apis = createApis();
+		const provider = new HostMediaProvider(apis.media, apis.jobs, [modeledProvider]);
+		apis.submit.mockResolvedValue({
+			id: "job-overdue",
+			domain: "media",
+			operation: "generate",
+			status: "failed",
+			artifacts: [],
+			error: {
+				code: "unauthenticated",
+				message: "HTTP 403: The request failed because your account has an overdue balance. Request id: abc",
+				retryable: false,
+			},
+		});
+		const error = await provider
+			.generate(
+				{
+					providerId: "host-media",
+					modelId: "cpa:images:image:ark/doubao-image",
+					modeId: "text-to-image",
+					prompt: "draw",
+					references: [],
+				},
+				{ readReference: vi.fn() },
+			)
+			.catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(Error);
+		expect(error).toMatchObject({ code: "quota-exhausted", retryable: false });
+		expect((error as Error).message).toContain("Volcano Ark");
+		expect((error as Error).message).toContain("ark/doubao-image");
+		expect((error as Error).message).toContain("overdue balance");
+	});
+
+	it("keeps real auth failures unauthenticated while still prefixing the model label", async () => {
+		const modeledProvider: PluginMediaProviderDescriptor = {
+			id: "cpa:images",
+			ownerId: "cpa",
+			protocolVersion: 5,
+			capabilities: [
+				{
+					operation: "generate",
+					kind: "image",
+					modes: ["text-to-image"],
+					models: [{ id: "gemini-image", displayName: "Gemini Image", modes: ["text-to-image"] }],
+				},
+			],
+		};
+		const apis = createApis();
+		const provider = new HostMediaProvider(apis.media, apis.jobs, [modeledProvider]);
+		apis.submit.mockResolvedValue({
+			id: "job-auth",
+			domain: "media",
+			operation: "generate",
+			status: "failed",
+			artifacts: [],
+			error: { code: "unauthenticated", message: "HTTP 403: Invalid API key", retryable: false },
+		});
+		const error = await provider
+			.generate(
+				{
+					providerId: "host-media",
+					modelId: "cpa:images:image:gemini-image",
+					modeId: "text-to-image",
+					prompt: "draw",
+					references: [],
+				},
+				{ readReference: vi.fn() },
+			)
+			.catch((caught: unknown) => caught);
+		expect(error).toMatchObject({ code: "unauthenticated", retryable: false });
+		expect((error as Error).message).toContain("gemini-image");
+		expect((error as Error).message).toContain("Invalid API key");
+	});
+
+	it("reclassifies provider-failed HTTP 402 failures as quota-exhausted", async () => {
+		const { provider, submit } = createProvider();
+		submit.mockResolvedValue({
+			id: "job-402",
+			domain: "media",
+			operation: "generate",
+			status: "failed",
+			artifacts: [],
+			error: { code: "provider-failed", message: "HTTP 402: Payment required", retryable: true },
+		});
+		await expect(
+			provider.generate(
+				{
+					providerId: "host-media",
+					modelId: "host:media:image",
+					modeId: "text-to-image",
+					prompt: "draw",
+					references: [],
+				},
+				{ readReference: vi.fn() },
+			),
+		).rejects.toMatchObject({ code: "quota-exhausted", retryable: false });
+	});
 });

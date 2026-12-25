@@ -558,6 +558,7 @@ function parseNodeData(record: Record<string, unknown>, nodeKind?: ContentNodeKi
 	copyOptionalString(record, data, "aspectRatio");
 	copyOptionalString(record, data, "quality");
 	copyOptionalString(record, data, "resolution");
+	copyOptionalString(record, data, "voice");
 	copyOptionalString(record, data, "providerId");
 	copyOptionalString(record, data, "modelId");
 	copyOptionalString(record, data, "modeId");
@@ -584,7 +585,7 @@ function parseNodeData(record: Record<string, unknown>, nodeKind?: ContentNodeKi
 function copyOptionalString(
 	record: Record<string, unknown>,
 	target: ContentNode["data"],
-	key: "prompt" | "aspectRatio" | "quality" | "resolution" | "providerId" | "modelId" | "modeId",
+	key: "prompt" | "aspectRatio" | "quality" | "resolution" | "voice" | "providerId" | "modelId" | "modeId",
 ): void {
 	const value = optionalString(record, key);
 	if (value !== undefined) target[key] = value;

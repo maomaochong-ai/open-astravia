@@ -80,9 +80,9 @@ export function ContentAssetPicker<TOption extends ContentAssetPickerOption>({
 				)}
 			</button>
 			{open ? (
-				<div className={`mt-1.5 rounded-xl border border-border/70 bg-popover p-1.5 shadow-sm ${compact ? "w-full basis-full" : ""}`}>
+				<div className={`otv-asset-picker-popover mt-1.5 ${compact ? "w-full basis-full" : ""}`}>
 					<input
-						className="mb-1.5 h-8 w-full rounded-lg border border-border/70 bg-background px-2.5 text-[11px] outline-none placeholder:text-muted-foreground focus-visible:border-primary/50"
+						className="otv-input otv-asset-picker-search mb-1.5"
 						value={query}
 						placeholder={t("nodeEditor.reference.searchAssets")}
 						onChange={(event) => {

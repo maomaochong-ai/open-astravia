@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createContext, type ComponentProps, type ReactNode, useContext } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentGeneratorComposer } from "./ContentGeneratorComposer";
@@ -10,6 +10,7 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 	useTranslation: () => ({
 		t: (key: string) => key,
 	}),
+	ModelPicker: () => <div data-testid="model-picker" />,
 }));
 
 interface MockButtonProps extends ComponentProps<"button"> {
@@ -33,7 +34,17 @@ vi.mock("@astravia-org/ui", () => ({
 const PopoverOpenContext = createContext(false);
 
 vi.mock("./ContentGenerationControls", () => ({
-	ContentGenerationControls: () => null,
+	ContentGenerationControls: ({
+		canGenerate,
+		onSubmit,
+	}: {
+		canGenerate?: boolean;
+		onSubmit?: () => void;
+	}) => (
+		<button type="button" disabled={!canGenerate} onClick={onSubmit}>
+			generate
+		</button>
+	),
 }));
 
 vi.mock("./ContentReferenceInput", () => ({
@@ -163,6 +174,32 @@ describe("node editor interaction boundary", () => {
 		expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Local prompt draft" }));
 	});
 
+	it("clears a stale prompt optimization when the dock prompt is edited", () => {
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		render(
+			<ContentPromptEditor
+				data={{
+					prompt: "rainy rooftop",
+					promptOptimization: { text: "optimized wording", modelKey: "m", createdAt: "2026-01-01T00:00:00.000Z" },
+				}}
+				focusPromptRequest={0}
+				mentionAssets={[]}
+				onImportReferences={vi.fn()}
+				onUpdate={onUpdate}
+				referenceAssets={[]}
+			/>,
+		);
+
+		const editor = screen.getByRole("textbox");
+		editor.textContent = "sunny rooftop";
+		fireEvent.input(editor);
+		fireEvent.blur(editor);
+
+		expect(onUpdate).toHaveBeenCalledWith(
+			expect.objectContaining({ prompt: "sunny rooftop", promptOptimization: undefined }),
+		);
+	});
+
 	it("keeps generator prompt pointer events away from the React Flow pane", () => {
 		const onPanePointerDown = vi.fn();
 		render(
@@ -275,5 +312,171 @@ describe("node editor interaction boundary", () => {
 				}),
 			}),
 		);
+	});
+
+	it("lets a stale text-to-video node mention a connected image and submit with the compatible mode", async () => {
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		const onRunNode = vi.fn().mockResolvedValue(undefined);
+		const generatedAsset = {
+			id: "generated-image",
+			filePath: "output/generated.png",
+			kind: "image" as const,
+			name: "Generated image",
+			mimeType: "image/png",
+			previewUrl: "astravia-media://generated",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		};
+		render(
+			<ContentGeneratorComposer
+				connectedAssets={[{ sourceNodeId: "image-node", asset: generatedAsset, role: "firstFrame" }]}
+				connectedPrompts={[]}
+				data={{
+					prompt: "生成跳舞",
+					providerId: "host-media",
+					modelId: "video-model",
+					modeId: "text-to-video",
+					duration: 5,
+					resolution: "720p",
+				}}
+				kind="video-generator"
+				mentionAssets={[
+					{
+						origin: "connected",
+						sourceNodeId: "image-node",
+						slotId: "firstFrame",
+						asset: generatedAsset,
+					},
+				]}
+				keyframeReferences={[]}
+				models={[
+					{
+						providerId: "host-media",
+						modelId: "video-model",
+						displayName: "Video model",
+						outputKind: "video",
+						aspectRatios: ["16:9"],
+						durations: [5],
+						resolutions: ["720p"],
+						defaultResolution: "720p",
+						modes: [
+							{ id: "text-to-video", inputs: [] },
+							{
+								id: "image-to-video",
+								inputs: [{ id: "firstFrame", accepts: ["image"], minItems: 1, maxItems: 1 }],
+							},
+						],
+					},
+				]}
+				onImportReferences={vi.fn()}
+				onSetKeyframeSource={vi.fn()}
+				onClearKeyframeSource={vi.fn()}
+				onRunNode={onRunNode}
+				onUpdate={onUpdate}
+				referenceAssets={[]}
+				status="idle"
+			/>,
+		);
+
+		const editor = screen.getByRole("textbox");
+		editor.textContent = "@";
+		const range = document.createRange();
+		range.selectNodeContents(editor);
+		range.collapse(false);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(range);
+		fireEvent.input(editor);
+
+		expect(screen.getByText("Generated image")).toBeTruthy();
+		fireEvent.click(screen.getByText("Generated image"));
+		expect(onUpdate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				inputs: expect.arrayContaining([
+					expect.objectContaining({ assetId: "generated-image", slotId: "firstFrame" }),
+				]),
+			}),
+		);
+
+		onUpdate.mockClear();
+		const generate = screen.getByRole("button", { name: "generate" });
+		expect(generate.hasAttribute("disabled")).toBe(false);
+		fireEvent.click(generate);
+		expect(onUpdate).toHaveBeenCalledWith(
+			expect.objectContaining({ modeId: "image-to-video", providerId: "host-media", modelId: "video-model" }),
+		);
+		await waitFor(() => expect(onRunNode).toHaveBeenCalledOnce());
+	});
+
+	it("appends director presets and opens the canvas reference menu from the dock", async () => {
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		render(
+			<ContentPromptEditor
+				data={{ prompt: "" }}
+				focusPromptRequest={0}
+				mentionAssets={[]}
+				onImportReferences={vi.fn()}
+				onUpdate={onUpdate}
+				referenceAssets={[]}
+				director={{ aspectRatio: "9:16" }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "director.preset.suspense" }));
+		await waitFor(() =>
+			expect(onUpdate).toHaveBeenCalledWith(
+				expect.objectContaining({ prompt: expect.stringContaining("director.presetValue.suspense") }),
+			),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "nodeEditor.prompt.chip.canvasReference" }));
+		expect(screen.getByTestId("popover-content")).toBeTruthy();
+		expect(screen.getByText("nodeEditor.prompt.mention.empty")).toBeTruthy();
+	});
+
+	it("lists connected canvas nodes in the mention menu and inserts a prompt reference", async () => {
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		render(
+			<ContentPromptEditor
+				data={{ prompt: "" }}
+				focusPromptRequest={0}
+				mentionAssets={[]}
+				connectedPrompts={[
+					{ nodeId: "script-1", label: "剧本节点", prompt: "雨夜天台对峙", references: [] },
+				]}
+				onImportReferences={vi.fn()}
+				onUpdate={onUpdate}
+				referenceAssets={[]}
+				director={{ aspectRatio: "9:16" }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "nodeEditor.prompt.chip.canvasReference" }));
+		expect(screen.getByText("剧本节点")).toBeTruthy();
+		fireEvent.click(screen.getByText("剧本节点"));
+		await waitFor(() =>
+			expect(onUpdate).toHaveBeenCalledWith(
+				expect.objectContaining({
+					promptDocument: expect.objectContaining({
+						segments: expect.arrayContaining([
+							expect.objectContaining({ type: "prompt-reference", sourceNodeId: "script-1" }),
+						]),
+					}),
+				}),
+			),
+		);
+	});
+
+	it("opens the empty mention menu from the @ button when no assets exist", () => {
+		render(
+			<ContentPromptEditor
+				data={{ prompt: "" }}
+				focusPromptRequest={0}
+				mentionAssets={[]}
+				onImportReferences={vi.fn()}
+				onUpdate={vi.fn().mockResolvedValue(undefined)}
+				referenceAssets={[]}
+				director={{ aspectRatio: "9:16" }}
+			/>,
+		);
+		const atButton = screen.getByTitle("nodeEditor.prompt.mention.manual");
+		expect(atButton.hasAttribute("disabled")).toBe(false);
+		fireEvent.click(atButton);
+		expect(screen.getByText("nodeEditor.prompt.mention.empty")).toBeTruthy();
 	});
 });

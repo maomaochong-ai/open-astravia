@@ -1,6 +1,4 @@
-import { NodeToolbar, Position } from "@xyflow/react";
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { useMemo } from "react";
 import {
 	Button,
 	DropdownMenu,
@@ -15,9 +13,11 @@ interface SelectionToolbarProps {
 	allLocked: boolean;
 	onAlign: (alignment: ContentNodeAlignment) => void;
 	onLayout: (layout: ContentNodeLayout) => void;
+	onRunSelected: () => void;
 	onDuplicate: () => void;
 	onDelete: () => void;
 	onToggleLock: () => void;
+	onClearSelection: () => void;
 }
 
 const ALIGNMENTS: readonly ContentNodeAlignment[] = [
@@ -43,68 +43,107 @@ export function SelectionToolbar({
 	allLocked,
 	onAlign,
 	onLayout,
+	onRunSelected,
 	onDuplicate,
 	onDelete,
 	onToggleLock,
+	onClearSelection,
 }: SelectionToolbarProps) {
 	const { t } = useTranslation();
-	const toolbarNodeIds = useMemo(() => [...nodeIds], [nodeIds]);
-	if (toolbarNodeIds.length <= 1) return null;
+	if (nodeIds.length <= 1) return null;
 
 	return (
-		<NodeToolbar nodeId={toolbarNodeIds} isVisible position={Position.Top} offset={12}>
-			<div
-				className="flex items-center gap-0.5 rounded-xl border border-border/80 bg-popover/95 p-1 text-popover-foreground shadow-md backdrop-blur-md nodrag nowheel"
-				onPointerDown={(event) => event.stopPropagation()}
+		<div
+			className="otv-multiselect-bar nowheel nodrag"
+			role="toolbar"
+			aria-label={t("selection.toolbarLabel")}
+			onPointerDown={(event) => event.stopPropagation()}
+		>
+			<span className="otv-multiselect-badge">{t("selection.count", { count: nodeIds.length })}</span>
+			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button type="button" size="xs" variant="ghost">
+						{t("selection.align")}
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" className="z-[100] min-w-[9rem]">
+					{ALIGNMENTS.map((alignment) => (
+						<DropdownMenuItem key={alignment} onSelect={() => onAlign(alignment)}>
+							{t(ALIGN_LABEL_KEY[alignment])}
+						</DropdownMenuItem>
+					))}
+				</DropdownMenuContent>
+			</DropdownMenu>
+			<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("row")}>
+				{t("selection.layout.row")}
+			</Button>
+			<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("column")}>
+				{t("selection.layout.column")}
+			</Button>
+			<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("grid")}>
+				{t("selection.layout.grid")}
+			</Button>
+			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<Button
+				type="button"
+				size="xs"
+				variant="primary"
+				className="otv-multiselect-run-btn"
+				onClick={onRunSelected}
+				title={t("selection.runSelectedHint")}
+				aria-label={t("selection.runSelected")}
 			>
-				<span className="whitespace-nowrap px-2 text-[11px] text-muted-foreground">
-					{t("selection.count", { count: nodeIds.length })}
-				</span>
-				<span className="mx-0.5 h-4 w-px bg-border" />
-				<DropdownMenu>
-					<DropdownMenuTrigger asChild>
-						<Button type="button" size="xs" variant="ghost">
-							{t("selection.align")}
-						</Button>
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align="start" className="z-[100] min-w-[9rem]">
-						{ALIGNMENTS.map((alignment) => (
-							<DropdownMenuItem key={alignment} onSelect={() => onAlign(alignment)}>
-								{t(ALIGN_LABEL_KEY[alignment])}
-							</DropdownMenuItem>
-						))}
-					</DropdownMenuContent>
-				</DropdownMenu>
-				<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("row")}>
-					{t("selection.layout.row")}
-				</Button>
-				<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("column")}>
-					{t("selection.layout.column")}
-				</Button>
-				<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("grid")}>
-					{t("selection.layout.grid")}
-				</Button>
-				<span className="mx-0.5 h-4 w-px bg-border" />
-				<Button
-					type="button"
-					size="icon-xs"
-					variant="ghost"
-					onClick={onToggleLock}
-					title={t(allLocked ? "action.unlockNodes" : "action.lockNodes")}
-				>
-					{allLocked ? (
-						<span className="icon-[lucide--lock-open] block size-4 shrink-0" aria-hidden="true" />
-					) : (
-						<span className="icon-[lucide--lock] block size-4 shrink-0" aria-hidden="true" />
-					)}
-				</Button>
-				<Button type="button" size="icon-xs" variant="ghost" onClick={onDuplicate} title={t("action.duplicateNodes")}>
-					<span className="icon-[lucide--copy] block size-4 shrink-0" aria-hidden="true" />
-				</Button>
-				<Button type="button" size="icon-xs" variant="ghost" onClick={onDelete} title={t("action.deleteNodes")}>
-					<span className="icon-[lucide--trash-2] block size-4 shrink-0" aria-hidden="true" />
-				</Button>
-			</div>
-		</NodeToolbar>
+				<span className="icon-[lucide--play] block size-3 shrink-0" aria-hidden="true" />
+				<span>{t("selection.runSelected")}</span>
+			</Button>
+			<Button
+				type="button"
+				size="icon-xs"
+				variant="ghost"
+				onClick={onToggleLock}
+				title={t(allLocked ? "action.unlockNodes" : "action.lockNodes")}
+				aria-label={t(allLocked ? "action.unlockNodes" : "action.lockNodes")}
+			>
+				{allLocked ? (
+					<span className="icon-[lucide--lock-open] block size-4 shrink-0" aria-hidden="true" />
+				) : (
+					<span className="icon-[lucide--lock] block size-4 shrink-0" aria-hidden="true" />
+				)}
+			</Button>
+			<Button
+				type="button"
+				size="icon-xs"
+				variant="ghost"
+				onClick={onDuplicate}
+				title={t("action.duplicateNodes")}
+				aria-label={t("action.duplicateNodes")}
+			>
+				<span className="icon-[lucide--copy] block size-4 shrink-0" aria-hidden="true" />
+			</Button>
+			<Button
+				type="button"
+				size="icon-xs"
+				variant="ghost"
+				className="otv-multiselect-danger"
+				disabled={allLocked}
+				onClick={onDelete}
+				title={allLocked ? t("action.lockedNodeDeleteHint") : t("action.deleteNodes")}
+				aria-label={t(allLocked ? "action.lockedNodeDeleteHint" : "action.deleteNodes")}
+			>
+				<span className="icon-[lucide--trash-2] block size-4 shrink-0" aria-hidden="true" />
+			</Button>
+			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<Button
+				type="button"
+				size="icon-xs"
+				variant="ghost"
+				onClick={onClearSelection}
+				title={t("selection.clear")}
+				aria-label={t("selection.clear")}
+			>
+				<span className="icon-[lucide--x] block size-4 shrink-0" aria-hidden="true" />
+			</Button>
+		</div>
 	);
 }

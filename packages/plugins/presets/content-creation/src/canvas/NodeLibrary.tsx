@@ -1,6 +1,5 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { cn } from "@astravia-org/ui";
-import { useMemo } from "react";
 import {
 	CONTENT_NODE_DEFINITIONS,
 	type ContentNodeCategory,
@@ -10,15 +9,6 @@ import type { ContentNodeKind } from "../project/types";
 import { NodeKindIcon } from "../node/NodeKindIcon";
 
 const CATEGORY_ORDER: ContentNodeCategory[] = ["input", "generation", "resource", "output"];
-/** Create-first order for empty canvas; dock still reuses the same set. */
-const QUICK_CREATE_KINDS: readonly ContentNodeKind[] = [
-	"image-generator",
-	"video-generator",
-	"prompt",
-	"asset",
-];
-
-/** Menu density chips only — empty starter uses bare icons. */
 const NODE_ICON_CHIP_CLASS = "bg-muted/80 text-muted-foreground";
 
 interface NodeDefinitionGridProps {
@@ -51,16 +41,19 @@ export function NodeDefinitionGrid({
 	}
 
 	return (
-		<div className="mt-2.5 flex max-h-[360px] flex-col gap-3 overflow-y-auto">
+		<div className="mt-3 flex flex-col gap-4 pb-2">
 			{CATEGORY_ORDER.map((category) => {
 				const categoryDefinitions = definitions.filter((definition) => definition.category === category);
 				if (categoryDefinitions.length === 0) return null;
 				return (
-					<section key={category}>
-						<h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-							{t(`node.category.${category}`)}
-						</h4>
-						<div className="grid grid-cols-2 gap-1.5">
+					<section key={category} className="flex flex-col gap-2">
+						<div className="flex items-center gap-2">
+							<h4 className="m-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/90">
+								{t(`node.category.${category}`)}
+							</h4>
+							<span className="h-px flex-1 bg-border/50" aria-hidden="true" />
+						</div>
+						<div className="grid grid-cols-2 gap-2">
 							{categoryDefinitions.map((definition) => (
 								<NodeDefinitionButton
 									key={definition.kind}
@@ -91,9 +84,9 @@ function NodeDefinitionButton({
 		<button
 			type="button"
 			className={cn(
-				"grid min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-card/70 text-left text-foreground transition-colors",
-				"hover:border-primary/40 hover:bg-primary/5",
-				compact ? "grid-cols-[30px_minmax(0,1fr)] p-1.5" : "grid-cols-[34px_minmax(0,1fr)] px-2.5 py-2",
+				"grid min-w-0 items-start gap-2.5 rounded-xl border border-border/50 bg-muted/20 text-left text-foreground transition-colors",
+				"hover:border-primary/45 hover:bg-primary/5",
+				compact ? "grid-cols-[30px_minmax(0,1fr)] p-2" : "grid-cols-[34px_minmax(0,1fr)] px-2.5 py-2.5",
 			)}
 			onClick={() => onSelect(definition.kind)}
 		>
@@ -108,7 +101,7 @@ function NodeDefinitionButton({
 			</span>
 			<span className="flex min-w-0 flex-col gap-0.5">
 				<strong className="truncate text-[11px] font-medium">{t(`node.kind.${definition.kind}`)}</strong>
-				<span className={cn("text-[10px] leading-snug text-muted-foreground", compact && "hidden")}>
+				<span className={cn("text-[10px] leading-relaxed text-muted-foreground", compact && "hidden")}>
 					{t(definition.descriptionKey)}
 				</span>
 			</span>
@@ -118,71 +111,50 @@ function NodeDefinitionButton({
 
 interface EmptyCanvasStarterProps {
 	onAdd: (kind: ContentNodeKind) => void;
+	onOpenAssets?: () => void;
 }
 
-/**
- * First-run empty canvas — open header over a single glass choice surface.
- * Avoids nested card-in-card chrome and per-kind icon chips (reads denser / cheaper).
- */
-export function EmptyCanvasStarter({ onAdd }: EmptyCanvasStarterProps) {
+const EMPTY_CANVAS_CARDS: readonly {
+	key: string;
+	kind?: ContentNodeKind;
+	labelKey: string;
+	titleKey: string;
+	iconClass: string;
+}[] = [
+	{ key: "assets", labelKey: "canvas.empty.assets", titleKey: "canvas.empty.assetsHint", iconClass: "icon-[lucide--folder-plus]" },
+	{ key: "image", kind: "image-generator", labelKey: "canvas.empty.image", titleKey: "canvas.empty.imageHint", iconClass: "icon-[lucide--image-plus]" },
+	{ key: "video", kind: "video-generator", labelKey: "canvas.empty.video", titleKey: "canvas.empty.videoHint", iconClass: "icon-[lucide--video]" },
+	{ key: "audio", kind: "audio-generator", labelKey: "canvas.empty.audio", titleKey: "canvas.empty.audioHint", iconClass: "icon-[lucide--audio-lines]" },
+];
+
+export function EmptyCanvasStarter({ onAdd, onOpenAssets }: EmptyCanvasStarterProps) {
 	const { t } = useTranslation();
-	const byKind = useMemo(
-		() => new Map(CONTENT_NODE_DEFINITIONS.map((definition) => [definition.kind, definition])),
-		[],
-	);
-	const quickDefinitions = QUICK_CREATE_KINDS.flatMap((kind) => {
-		const definition = byKind.get(kind);
-		return definition ? [definition] : [];
-	});
 
 	return (
-		<section
-			className={cn(
-				"pointer-events-auto absolute top-1/2 left-1/2 z-[5]",
-				"w-[min(392px,calc(100%_-_48px))] -translate-x-1/2 -translate-y-1/2",
-			)}
-		>
-			<header className="mb-5 text-center">
-				<h2 className="m-0 text-[15px] font-medium tracking-[-0.01em] text-foreground">
-					{t("graph.empty.title")}
-				</h2>
-				<p className="mx-auto mb-0 mt-1.5 max-w-[18rem] text-[12px] leading-relaxed text-muted-foreground/80">
-					{t("graph.empty.description")}
-				</p>
-			</header>
-
-			<div
-				className={cn(
-					"rounded-[22px] border border-border/40 bg-popover/55 p-1.5",
-					"shadow-[0_28px_80px_-28px_rgba(0,0,0,0.55)] backdrop-blur-2xl",
-					"ring-1 ring-black/[0.03] dark:bg-popover/40 dark:ring-white/[0.05]",
-				)}
-			>
-				<div className="grid grid-cols-2 gap-0.5">
-					{quickDefinitions.map((definition) => (
+		<section className="otv-empty-canvas-overlay" data-testid="empty-canvas-starter">
+			<div className="otv-empty-canvas-box">
+				<div className="otv-empty-hint-pill">
+					<span>{t("canvas.empty.doubleClick")}</span>
+					<span className="icon-[lucide--mouse-pointer-click] otv-empty-hint-icon block size-3.5" aria-hidden="true" />
+					<span>{t("canvas.empty.createNode")}</span>
+				</div>
+				<div className="otv-empty-cards-4">
+					{EMPTY_CANVAS_CARDS.map((card) => (
 						<button
-							key={definition.kind}
+							key={card.key}
 							type="button"
-							className={cn(
-								"group flex min-h-[104px] flex-col items-start justify-between gap-5 rounded-[16px] px-3.5 py-3.5 text-left",
-								"transition-[background-color,transform,color] duration-150",
-								"hover:bg-foreground/[0.045] active:scale-[0.99]",
-								"focus-visible:bg-foreground/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
-							)}
-							onClick={() => onAdd(definition.kind)}
+							className="otv-empty-card"
+							title={t(card.titleKey)}
+							data-testid={`empty-card-${card.key}`}
+							onClick={() => {
+								if (card.kind) onAdd(card.kind);
+								else onOpenAssets?.();
+							}}
 						>
-							<NodeKindIcon
-								kind={definition.kind}
-								className="size-[18px] text-muted-foreground/70 transition-colors duration-150 group-hover:text-foreground"
-							/>
-							<span className="flex min-w-0 flex-col gap-1">
-								<strong className="text-[13px] font-medium tracking-[-0.01em] text-foreground">
-									{t(`node.kind.${definition.kind}`)}
-								</strong>
-								<span className="text-[11px] leading-snug text-muted-foreground/70">
-									{t(`graph.empty.hint.${definition.kind}`)}
-								</span>
+							<span className="otv-empty-card-icon">
+								<span className={`${card.iconClass} block size-5`} aria-hidden="true" />
 							</span>
+							<span className="otv-empty-card-title">{t(card.labelKey)}</span>
 						</button>
 					))}
 				</div>
@@ -191,24 +163,66 @@ export function EmptyCanvasStarter({ onAdd }: EmptyCanvasStarterProps) {
 	);
 }
 
-interface CanvasCreateMenuProps {
+export interface CanvasCreateMenuProps {
 	left: number;
 	top: number;
-	onSelect: (kind: ContentNodeKind) => void;
+	onSelect: (kind: ContentNodeKind, nameOverride?: string) => void;
+}
+
+const CANVAS_CREATE_ENTRIES: readonly {
+	key: string;
+	kind: ContentNodeKind;
+	labelKey: string;
+	icon: { type: "node"; kind: ContentNodeKind } | { type: "lucide"; name: string };
+	nameOverrideKey?: string;
+	badgeKey?: string;
+}[] = [
+	{ key: "text", kind: "prompt", labelKey: "connectionMenu.item.text", icon: { type: "node", kind: "prompt" } },
+	{ key: "image", kind: "image-generator", labelKey: "connectionMenu.item.image", icon: { type: "node", kind: "image-generator" } },
+	{ key: "video", kind: "video-generator", labelKey: "connectionMenu.item.video", icon: { type: "node", kind: "video-generator" } },
+	{ key: "editor", kind: "editor", labelKey: "connectionMenu.item.editor", icon: { type: "node", kind: "editor" }, nameOverrideKey: "studio.editor.nodeName" },
+	{ key: "3d", kind: "stage3d", labelKey: "connectionMenu.item.studio3d", icon: { type: "node", kind: "stage3d" }, nameOverrideKey: "studio.d3d.nodeName", badgeKey: "connectionMenu.badge.new" },
+	{ key: "audio", kind: "audio-generator", labelKey: "connectionMenu.item.audio", icon: { type: "node", kind: "audio-generator" } },
+	{ key: "script", kind: "script", labelKey: "connectionMenu.item.script", icon: { type: "node", kind: "script" } },
+	{ key: "director", kind: "director", labelKey: "connectionMenu.item.director", icon: { type: "node", kind: "director" }, nameOverrideKey: "connectionMenu.item.directorNode" },
+];
+
+function CanvasCreateEntryIcon({ icon }: { icon: (typeof CANVAS_CREATE_ENTRIES)[number]["icon"] }) {
+	if (icon.type === "node") return <NodeKindIcon kind={icon.kind} className="size-4 shrink-0" />;
+	if (icon.name === "scissors") return <span className="icon-[lucide--scissors] block size-4 shrink-0" aria-hidden="true" />;
+	if (icon.name === "box") return <span className="icon-[lucide--box] block size-4 shrink-0" aria-hidden="true" />;
+	if (icon.name === "scroll") return <span className="icon-[lucide--scroll-text] block size-4 shrink-0" aria-hidden="true" />;
+	return <span className="icon-[lucide--clapperboard] block size-4 shrink-0" aria-hidden="true" />;
 }
 
 export function CanvasCreateMenu({ left, top, onSelect }: CanvasCreateMenuProps) {
 	const { t } = useTranslation();
 	return (
 		<div
-			className="absolute z-20 w-[min(320px,calc(100vw_-_48px))] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg nodrag nowheel"
+			className="otv-popover otv-canvas-create-menu nodrag nowheel"
+			data-testid="canvas-create-menu"
 			style={{ left, top }}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
-			<div className="mb-2.5 flex flex-col gap-0.5 text-[13px]">
-				<strong className="font-medium">{t("nodeLibrary.createTitle")}</strong>
+			<div className="otv-menu-label">{t("nodeLibrary.createTitle")}</div>
+			<div className="otv-menu-node-list">
+				{CANVAS_CREATE_ENTRIES.map((entry) => (
+					<button
+						key={entry.key}
+						type="button"
+						className="otv-menu-node-item"
+						onClick={() => onSelect(entry.kind, entry.nameOverrideKey ? t(entry.nameOverrideKey) : undefined)}
+					>
+						<span className="otv-menu-node-icon">
+							<CanvasCreateEntryIcon icon={entry.icon} />
+						</span>
+						<span className="otv-menu-node-label">{t(entry.labelKey)}</span>
+						{entry.badgeKey ? (
+							<span className="otv-badge otv-badge-accent">{t(entry.badgeKey)}</span>
+						) : null}
+					</button>
+				))}
 			</div>
-			<NodeDefinitionGrid definitions={CONTENT_NODE_DEFINITIONS} onSelect={onSelect} compact />
 		</div>
 	);
 }

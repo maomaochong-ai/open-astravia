@@ -9,8 +9,13 @@ interface NodeKindIconProps {
 
 const NODE_KIND_ICON_CLASS: Record<ContentNodeKind, string> = {
 	prompt: "icon-[lucide--message-circle]",
+	script: "icon-[lucide--scroll-text]",
 	"image-generator": "icon-[lucide--image]",
 	"video-generator": "icon-[lucide--clapperboard]",
+	"audio-generator": "icon-[lucide--audio-lines]",
+	"stage3d": "icon-[lucide--box]",
+	"editor": "icon-[lucide--clapperboard]",
+	director: "icon-[lucide--film]",
 	asset: "icon-[lucide--folder-open]",
 	output: "icon-[lucide--external-link]",
 };

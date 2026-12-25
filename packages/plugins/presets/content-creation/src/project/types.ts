@@ -1,10 +1,20 @@
 import type { PluginMediaErrorCode } from "@astravia-org/plugin-sdk";
 
 export const CONTENT_CREATION_FORMAT = "astravia.content-workflow" as const;
-export const CONTENT_CREATION_SCHEMA_VERSION = 6 as const;
+export const CONTENT_CREATION_SCHEMA_VERSION = 7 as const;
 export const CONTENT_CREATION_RUNTIME_SCHEMA_VERSION = 1 as const;
 
-export type ContentNodeKind = "prompt" | "image-generator" | "video-generator" | "asset" | "output";
+export type ContentNodeKind =
+	| "prompt"
+	| "script"
+	| "image-generator"
+	| "video-generator"
+	| "audio-generator"
+	| "stage3d"
+	| "editor"
+	| "director"
+	| "asset"
+	| "output";
 export type ContentNodeStatus = "idle" | "queued" | "running" | "succeeded" | "failed";
 export type AssetKind = "image" | "video" | "audio";
 export type TrackKind = "video" | "audio";
@@ -28,8 +38,46 @@ export interface CanvasPosition {
 	y: number;
 }
 
+/** Storyboard shot owned by a script node (upstream ScriptShot fields). */
+export interface ContentScriptShot {
+	id: string;
+	index: number;
+	title: string;
+	scene: string;
+	camera?: string;
+	lighting?: string;
+	characters?: string[];
+	visualPrompt: string;
+	motionPrompt?: string;
+	dialogue?: string;
+	sfxPrompt?: string;
+	durationSec: number;
+	handoff?: "continue" | "reverse" | "reset";
+	sceneId?: string;
+	lines?: ContentScriptShotLine[];
+	/** Bound canvas nodes for branch derivation (upstream scriptShots binding subset). */
+	imageNodeId?: string;
+	videoNodeId?: string;
+	audioNodeId?: string;
+	/** Bound shot prompt node created by director breakdown. */
+	promptNodeId?: string;
+}
+
+export interface ContentScriptShotLine {
+	speakerName: string;
+	text: string;
+	startSec: number;
+	endSec: number;
+}
+
 export interface ContentNodeData {
 	prompt?: string;
+	/** Generated text result (e.g. director storyboard output) consumed by downstream text nodes. */
+	outputText?: string;
+	/** Host AI model key (provider/modelId) selected for text generation on this node. */
+	modelKey?: string;
+	/** Last execution error shown on the card when a non-job run (e.g. director breakdown) fails. */
+	errorMessage?: string;
 	promptDocument?: ContentPromptDocument;
 	promptOptimization?: ContentPromptOptimization;
 	assetId?: string;
@@ -41,6 +89,10 @@ export interface ContentNodeData {
 	providerId?: string;
 	modelId?: string;
 	modeId?: string;
+	voice?: string;
+	autoCreateWorkflow?: boolean;
+	scriptShots?: readonly ContentScriptShot[];
+	stage3d?: ContentStage3DNodeData;
 	promptSourceNodeId?: string | null;
 	inputs?: ContentNodeInputBinding[];
 }
@@ -68,6 +120,24 @@ export interface ContentNodeInputBinding {
 	sourceNodeId?: string;
 }
 
+export interface ContentStage3DNodeData {
+	readonly presetId?: string;
+	readonly prompt?: string;
+	readonly lightMood?: string;
+	readonly keyLightAngle?: number;
+	readonly ambientIntensity?: number;
+	readonly showGrid?: boolean;
+	readonly showThirds?: boolean;
+	readonly backdropName?: string;
+	readonly activeCameraId?: string;
+	readonly startCameraId?: string;
+	readonly endCameraId?: string;
+	readonly actors?: readonly unknown[];
+	readonly props?: readonly unknown[];
+	readonly cameras?: readonly unknown[];
+	readonly snapshotUrl?: string;
+}
+
 export interface ContentNode {
 	id: string;
 	kind: ContentNodeKind;
@@ -78,6 +148,8 @@ export interface ContentNode {
 	position: CanvasPosition;
 	width?: number;
 	height?: number;
+	/** True after the user resizes the node; automatic empty/content sizes keep updating while false. */
+	manualSize?: boolean;
 	locked?: boolean;
 	/** Automatic nodes may be repositioned by incremental graph layout; user nodes remain stable unless topology requires space. */
 	layoutOwnership?: ContentNodeLayoutOwnership;
@@ -101,6 +173,8 @@ export interface ContentAsset {
 	blobId?: string;
 	/** Workspace-relative path for generated material, for example `output/image-ab12cd34.png`. */
 	filePath?: string;
+	/** Remote media URL from an imported upstream template; streamed in place instead of stored as a blob. */
+	remoteUrl?: string;
 	kind: AssetKind;
 	name: string;
 	mimeType: string;
@@ -123,7 +197,7 @@ export interface GenerationJob {
 	execution?: {
 		kind: "host-job";
 		jobId: string;
-		outputKind: "image" | "video";
+		outputKind: "image" | "video" | "audio";
 	};
 	assetId?: string;
 	error?: string;
@@ -141,12 +215,32 @@ export interface TimelineClip {
 	duration: number;
 	sourceIn: number;
 	speed: number;
+	volume?: number;
+	muted?: boolean;
+	brightness?: number;
+	contrast?: number;
+	saturation?: number;
+	transition?: "none" | "fade" | "dissolve" | "wipe";
+	transitionDuration?: number;
 }
 
 export interface TimelineTrack {
 	id: string;
 	kind: TrackKind;
 	clips: TimelineClip[];
+	muted?: boolean;
+	hidden?: boolean;
+}
+
+export type TimelineSubtitlePreset = "classic" | "cinema" | "vivid";
+
+export interface TimelineSubtitleCue {
+	id?: string;
+	startMs: number;
+	endMs: number;
+	text: string;
+	speaker?: string;
+	style?: TimelineSubtitlePreset;
 }
 
 export interface ContentProjectDocument {
@@ -165,6 +259,9 @@ export interface ContentProjectDocument {
 	jobs: GenerationJob[];
 	timeline: {
 		tracks: TimelineTrack[];
+		subtitles?: TimelineSubtitleCue[];
+		subtitlePreset?: TimelineSubtitlePreset;
+		subtitleTrackHidden?: boolean;
 	};
 }
 
@@ -196,6 +293,7 @@ export function createContentProject(cwd: string | null, now = new Date().toISOS
 			tracks: [
 				{ id: "video-1", kind: "video", clips: [] },
 				{ id: "audio-1", kind: "audio", clips: [] },
+				{ id: "audio-2", kind: "audio", clips: [] },
 			],
 		},
 	};

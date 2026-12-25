@@ -11,9 +11,18 @@ export const CONTENT_SECRET_KEYS = ["openaiApiKey", "replicateApiToken", "google
 /** 走 `ctx.storage` 的字段，及其默认值。 */
 export const CONTENT_PLAIN_DEFAULTS = {
 	openaiModel: "gpt-image-2",
+	openaiAudioModel: "tts-1",
 	customBaseUrl: "",
 	customModel: "",
 	customVideoModel: "",
+	customAudioModel: "tts-1",
+	h3Bin: "h3-ncnn-vulkan",
+	h3ModelDir: "",
+	h3Loras: "",
+	h3Steps: "",
+	h3RamBudgetMib: "",
+	h3VramBudgetMib: "",
+	h3Gpu: "",
 } as const;
 
 export type ContentSecretKey = (typeof CONTENT_SECRET_KEYS)[number];

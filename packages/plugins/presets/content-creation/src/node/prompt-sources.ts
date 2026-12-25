@@ -7,6 +7,7 @@ import type {
 } from "../project/types";
 import { isContentInputBindingAvailable } from "./material-assets";
 import {
+	contentPromptOutputTextFromData,
 	contentPromptTextFromData,
 	listContentPromptBindingIds,
 	listContentPromptSourceNodeIds,
@@ -47,22 +48,30 @@ export function listConnectedPromptSources(
 	project: ContentProjectDocument,
 	targetNodeId: string,
 ): ConnectedPromptSource[] {
-	return project.graph.edges
-		.filter((edge) => edge.target === targetNodeId && edge.targetHandle === "prompt")
-		.flatMap((edge) => {
-			const source = project.graph.nodes.find(
-				(node) => node.id === edge.source && node.kind === "prompt",
-			);
-			if (!source) return [];
-			return [
-				{
-					nodeId: source.id,
-					label: source.name,
-					prompt: contentPromptTextFromData(source.data),
-					references: listContentPromptReferences(project, source),
-				},
-			];
+	const targetNode = project.graph.nodes.find((node) => node.id === targetNodeId);
+	// Upstream DirectorNode collects text-like inputs from every incoming edge regardless of handle id.
+	const acceptAnyHandle = targetNode?.kind === "director";
+	const seen = new Set<string>();
+	const sources: ConnectedPromptSource[] = [];
+	for (const edge of project.graph.edges) {
+		if (edge.target !== targetNodeId) continue;
+		if (!acceptAnyHandle && edge.targetHandle !== "prompt") continue;
+		if (seen.has(edge.source)) continue;
+		const source = project.graph.nodes.find(
+			(node) =>
+				node.id === edge.source &&
+				(node.kind === "prompt" || node.kind === "script" || node.kind === "director"),
+		);
+		if (!source) continue;
+		seen.add(source.id);
+		sources.push({
+			nodeId: source.id,
+			label: source.name,
+			prompt: contentPromptOutputTextFromData(source.data),
+			references: listContentPromptReferences(project, source),
 		});
+	}
+	return sources;
 }
 
 export function resolveConnectedPromptSource(
@@ -89,6 +98,31 @@ export function resolveConnectedPromptSources(
 	}
 	if (contentPromptTextFromData(data)) return [];
 	return sources[0] ? [sources[0]] : [];
+}
+
+/** Effective prompt a node executes with: generator doc resolution, or text-node fallback chain. */
+export function resolveNodeExecutionPrompt(
+	project: ContentProjectDocument,
+	node: Pick<ContentNode, "id" | "kind" | "data">,
+): string {
+	const connected = listConnectedPromptSources(project, node.id);
+	if (
+		node.kind === "image-generator" ||
+		node.kind === "video-generator" ||
+		node.kind === "audio-generator"
+	) {
+		return resolveContentPrompt(connected, node.data).trim();
+	}
+	const local = node.data.prompt?.trim() ?? "";
+	if (local) return local;
+	if (node.kind === "director") {
+		const output = node.data.outputText?.trim() ?? "";
+		if (output) return output;
+	}
+	return connected
+		.map((source) => source.prompt.trim())
+		.filter(Boolean)
+		.join("\n\n");
 }
 
 export function resolveContentPrompt(

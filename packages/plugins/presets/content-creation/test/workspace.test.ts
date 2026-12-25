@@ -173,6 +173,35 @@ describe("ContentCreationWorkspace", () => {
 		expect((await reloaded.undo("C:/project")).graph.nodes).toHaveLength(0);
 	});
 
+	it("keeps a failed save in memory and retries writing it", async () => {
+		const baseRepository = createMemoryRepository();
+		let failWrites = true;
+		const repository: ContentProjectRepository = {
+			...baseRepository,
+			write: async (cwd, project) => {
+				if (failWrites) throw new Error("disk full");
+				await baseRepository.write(cwd, project);
+			},
+		};
+		const workspace = new ContentCreationWorkspace(repository);
+
+		await expect(
+			workspace.dispatch("C:/project", [
+				{ type: "node.add", node: { id: "prompt", kind: "prompt", position: { x: 0, y: 0 } } },
+			]),
+		).rejects.toThrow("disk full");
+		expect(workspace.getSnapshot("C:/project")?.graph.nodes).toHaveLength(1);
+		expect(workspace.getSaveState("C:/project")).toBe("error");
+
+		failWrites = false;
+		await workspace.retrySave("C:/project");
+		expect(workspace.getSaveState("C:/project")).toBe("saved");
+
+		const reloaded = new ContentCreationWorkspace(baseRepository);
+		await reloaded.load("C:/project");
+		expect(reloaded.getSnapshot("C:/project")?.graph.nodes).toHaveLength(1);
+	});
+
 	it("keeps in-memory undo available when private history persistence fails", async () => {
 		const onHistoryPersistenceError = vi.fn();
 		const workspace = new ContentCreationWorkspace(createMemoryRepository(), {

@@ -1,0 +1,115 @@
+/*
+ * Studio hub navigation sidebar, aligned with upstream `.otv-sidebar` / `.otv-nav-item`.
+ * Token-only: every color/spacing comes from `opentv-tokens.css`.
+ */
+
+.otv-studio-hub {
+  background: var(--otv-bg);
+  color: var(--otv-text-1);
+}
+
+.otv-sidebar {
+  width: var(--otv-sidebar-w);
+  background: var(--otv-shell-bg);
+  border-right: 1px solid var(--otv-border-subtle);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.otv-sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--od-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--od-space-2);
+}
+
+.otv-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--od-space-10);
+  height: 36px;
+  padding: 0 var(--od-space-10);
+  border: 0;
+  border-radius: var(--otv-radius-sm);
+  background: transparent;
+  color: var(--otv-text-2);
+  font-size: var(--od-text-md);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.otv-nav-item:hover {
+  background: var(--otv-nav-hover);
+  color: var(--otv-text-1);
+}
+
+.otv-nav-item.active,
+.otv-nav-item.active:hover {
+  background: var(--otv-nav-selected);
+  color: var(--otv-text-1);
+  font-weight: 600;
+}
+
+.otv-nav-item:focus-visible {
+  outline: 2px solid var(--otv-focus);
+  outline-offset: -2px;
+}
+
+.otv-sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--od-space-8);
+  height: 48px;
+  padding: 0 var(--od-space-16);
+  border-bottom: 1px solid var(--otv-border-subtle);
+  font-size: var(--od-text-sm);
+  font-weight: 600;
+  color: var(--otv-text-1);
+  flex-shrink: 0;
+}
+
+.otv-sidebar-head-icon {
+  color: var(--otv-accent);
+}
+
+.otv-sidebar-foot {
+  border-top: 1px solid var(--otv-border-subtle);
+  padding: var(--od-space-8);
+  flex-shrink: 0;
+}
+
+.otv-sidebar-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--od-space-6);
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--otv-border-subtle);
+  border-radius: var(--otv-radius-sm);
+  background: transparent;
+  color: var(--otv-text-2);
+  font-size: var(--od-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.otv-sidebar-back:hover {
+  background: var(--otv-nav-hover);
+  color: var(--otv-text-1);
+}
+
+.otv-sidebar-back:focus-visible {
+  outline: 2px solid var(--otv-focus);
+  outline-offset: -2px;
+}

@@ -1,0 +1,92 @@
+/*
+ */
+
+.otv-confirm-viewport {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--od-space-24);
+}
+
+.otv-confirm-backdrop {
+	z-index: 100;
+}
+
+.otv-confirm-dialog {
+	position: relative;
+	z-index: 101;
+	width: 100%;
+	max-width: 360px;
+	outline: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-12);
+	padding: var(--od-space-16);
+}
+
+.otv-confirm-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-12);
+}
+
+.otv-confirm-title {
+	margin: 0;
+	font-size: var(--od-text-heading);
+	font-weight: 600;
+	color: var(--otv-text-1);
+	overflow-wrap: anywhere;
+}
+
+.otv-confirm-message {
+	white-space: pre-line;
+	font-size: var(--od-text-sm);
+	color: var(--otv-text-1);
+	overflow-wrap: anywhere;
+}
+
+.otv-confirm-description {
+	margin: 0;
+	font-size: var(--od-text-sm);
+	line-height: var(--od-leading-prose);
+	color: var(--otv-text-2);
+}
+
+.otv-confirm-error {
+	width: 100%;
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-danger-soft);
+	color: var(--otv-danger);
+	border: 1px solid var(--otv-danger);
+	padding: var(--od-space-10) var(--od-space-12);
+	font-size: var(--od-text-xs);
+	line-height: var(--od-leading-body);
+}
+
+.otv-confirm-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--od-space-6);
+	padding-top: var(--od-space-4);
+}
+
+.otv-confirm-danger {
+	background: var(--otv-danger);
+	color: var(--otv-text-inverse);
+	font-weight: 600;
+}
+
+.otv-confirm-danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--otv-danger) 85%, black);
+	color: var(--otv-text-inverse);
+}
+
+.otv-confirm-dialog button:disabled {
+	opacity: 0.6;
+	cursor: default;
+	pointer-events: none;
+}

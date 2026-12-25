@@ -22,7 +22,7 @@ describe("content project migrations", () => {
 
 		const migrated = migrateContentProjectDocument(legacy, null, "C:/project");
 
-		expect(migrated?.project.schemaVersion).toBe(6);
+		expect(migrated?.project.schemaVersion).toBe(7);
 		expect(migrated?.project.assets).toEqual([
 			{
 				id: "asset",
@@ -140,7 +140,7 @@ describe("content project migrations", () => {
 		};
 
 		const migrated = migrateContentProjectDocument(legacy, null, "C:/project");
-		expect(migrated?.project.schemaVersion).toBe(6);
+		expect(migrated?.project.schemaVersion).toBe(7);
 		expect(serializeContentProject(migrated!.project).nodes[1]).toMatchObject({
 			inputs: { mediaSources: [{ fromNode: "first", output: "image", role: "firstFrame" }] },
 		});
@@ -171,7 +171,38 @@ describe("content project migrations", () => {
 
 		const migrated = migrateContentProjectDocument(legacy, null, "C:/project");
 
-		expect(migrated?.project.schemaVersion).toBe(6);
+		expect(migrated?.project.schemaVersion).toBe(7);
 		expect(migrated?.project.graph.nodes.every((node) => node.layoutOwnership === "user")).toBe(true);
+	});
+
+	it("persists the manualSize flag through serialize and hydrate", () => {
+		const project = createContentProject("C:/project");
+		project.graph.nodes = [
+			{
+				id: "resized",
+				kind: "prompt",
+				position: { x: 0, y: 0 },
+				width: 500,
+				height: 300,
+				manualSize: true,
+				status: "idle",
+				data: { prompt: "hello" },
+			},
+			{
+				id: "auto",
+				kind: "prompt",
+				position: { x: 100, y: 0 },
+				width: 380,
+				height: 248,
+				status: "idle",
+				data: { prompt: "world" },
+			},
+		];
+		const serialized = serializeContentProject(project);
+		expect(serialized.view.nodes.resized?.manualSize).toBe(true);
+		expect(serialized.view.nodes.auto?.manualSize).toBeUndefined();
+		const restored = migrateContentProjectDocument(serialized, null, "C:/project")?.project;
+		expect(restored?.graph.nodes.find((node) => node.id === "resized")?.manualSize).toBe(true);
+		expect(restored?.graph.nodes.find((node) => node.id === "auto")?.manualSize).toBeUndefined();
 	});
 });

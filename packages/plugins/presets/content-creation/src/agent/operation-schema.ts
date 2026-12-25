@@ -31,6 +31,7 @@ const NODE_DATA_PROPERTIES = {
 	aspectRatio: { type: "string" },
 	quality: { type: "string" },
 	resolution: { type: "string" },
+	voice: { type: "string" },
 	duration: { type: "number" },
 	assetIds: { type: "array", items: { type: "string" } },
 	...MODEL_SELECTION_PROPERTIES,

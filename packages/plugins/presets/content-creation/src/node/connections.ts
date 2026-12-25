@@ -1,4 +1,5 @@
 import type { ContentEdge, ContentNode, ContentNodeKind, ContentProjectDocument } from "../project/types";
+import { normalizePortHandle } from "../project/upstream-names";
 import {
 	CONTENT_NODE_DEFINITIONS,
 	createDefaultContentNodeData,
@@ -102,21 +103,23 @@ export function resolveContentConnectionResult(
 	if (sourceNode.id === targetNode.id) return { ok: false, code: "self-connection" };
 	const sourcePorts = getContentNodeDefinition(sourceNode.kind).outputs;
 	const targetPorts = getContentNodeDefinition(targetNode.kind).inputs;
-	if (sourceHandle && !sourcePorts.some((port) => port.id === sourceHandle)) {
+	const normalizedSourceHandle = normalizePortHandle(sourceNode.kind, "source", sourceHandle ?? undefined);
+	const normalizedTargetHandle = normalizePortHandle(targetNode.kind, "target", targetHandle ?? undefined);
+	if (normalizedSourceHandle && !sourcePorts.some((port) => port.id === normalizedSourceHandle)) {
 		return {
 			ok: false,
 			code: "source-port-not-found",
 			availableSourceHandles: sourcePorts.map((port) => port.id),
 		};
 	}
-	if (targetHandle && !targetPorts.some((port) => port.id === targetHandle)) {
+	if (normalizedTargetHandle && !targetPorts.some((port) => port.id === normalizedTargetHandle)) {
 		return {
 			ok: false,
 			code: "target-port-not-found",
 			availableTargetHandles: targetPorts.map((port) => port.id),
 		};
 	}
-	const matches = matchingPorts(sourceNode, targetNode, sourceHandle, targetHandle);
+	const matches = matchingPorts(sourceNode, targetNode, normalizedSourceHandle, normalizedTargetHandle);
 	if (matches.length === 0) {
 		return {
 			ok: false,
@@ -163,6 +166,11 @@ export function resolveContentConnection(
 ): ResolvedContentConnection | null {
 	const result = resolveContentConnectionResult(project, sourceNode, targetNode, sourceHandle, targetHandle);
 	return result.ok ? result.connection : null;
+}
+
+/** Port-type compatibility between two node kinds, ignoring edges and occupancy. */
+export function areContentNodeKindsConnectable(sourceKind: ContentNodeKind, targetKind: ContentNodeKind): boolean {
+	return matchingPorts({ kind: sourceKind }, { kind: targetKind }).length > 0;
 }
 
 export function listCompatibleNodeKinds(

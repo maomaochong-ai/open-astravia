@@ -65,9 +65,23 @@ interface HostMediaModelEntry {
 	mediaModelId?: string;
 }
 
+const MEDIA_BILLING_KEYWORDS = /overdue|insufficient|balance|billing|arrear|quota|credit/i;
+
+function formatModelLabel(provider: PluginMediaProviderDescriptor, mediaModelId?: string): string {
+	const displayName = provider.displayName?.trim() || provider.id;
+	return mediaModelId ? `${displayName} / ${mediaModelId}` : displayName;
+}
+
+/** Hosts that predate billing classification report 403 overdue/balance as `unauthenticated`; re-classify here. */
+function isBillingQuotaFailure(message: string): boolean {
+	if (/\bHTTP\s*402\b/i.test(message)) return true;
+	return /\bHTTP\s*403\b/i.test(message) && MEDIA_BILLING_KEYWORDS.test(message);
+}
+
 export class HostMediaProvider implements ContentProviderAdapter {
 	readonly id = HOST_MEDIA_PROVIDER_ID;
 	private readonly bindings = new Map<string, HostMediaModelBinding>();
+	private readonly jobLabels = new Map<string, string>();
 	private readonly models: readonly ContentModelDescriptor[];
 
 	constructor(
@@ -98,6 +112,9 @@ export class HostMediaProvider implements ContentProviderAdapter {
 	): Promise<GeneratedContent> {
 		const binding = this.bindings.get(request.modelId);
 		if (!binding) throw new Error(`host media provider not found: ${request.modelId}`);
+		if (request.modeId === "text-to-speech") {
+			throw new Error("host media provider does not support speech generation");
+		}
 		const { provider, outputKind, mediaModelId } = binding;
 
 		const inputs = request.references.map<PluginMediaInput>((reference) => {
@@ -114,7 +131,7 @@ export class HostMediaProvider implements ContentProviderAdapter {
 			providerId: provider.id,
 			...(mediaModelId ? { modelId: mediaModelId } : {}),
 			kind: outputKind,
-			mode: request.modeId,
+			mode: request.modeId as PluginMediaGenerationMode,
 			prompt: request.prompt,
 			aspectRatio: request.aspectRatio,
 			dimensions: dimensionsFromAspectRatio(request.aspectRatio),
@@ -122,6 +139,11 @@ export class HostMediaProvider implements ContentProviderAdapter {
 			durationSeconds: request.duration,
 			inputs,
 		});
+		this.jobLabels.set(job.id, formatModelLabel(provider, mediaModelId));
+		if (this.jobLabels.size > 200) {
+			const oldest = this.jobLabels.keys().next().value;
+			if (oldest !== undefined) this.jobLabels.delete(oldest);
+		}
 		const execution: ContentProviderExecution = {
 			kind: "host-job",
 			jobId: job.id,
@@ -159,7 +181,14 @@ export class HostMediaProvider implements ContentProviderAdapter {
 				}
 			}
 		} catch (error) {
-			if (context.signal?.aborted) throw abortError(context.signal);
+			this.jobLabels.delete(execution.jobId);
+			if (context.signal?.aborted) {
+				const reason = context.signal.reason;
+				if (reason instanceof DOMException && reason.message === "cancelled") {
+					await this.jobs.cancel(execution.jobId).catch(() => undefined);
+				}
+				throw abortError(context.signal);
+			}
 			await this.jobs.cancel(execution.jobId).catch(() => undefined);
 			throw new PluginMediaError({
 				code: "provider-timeout",
@@ -168,6 +197,7 @@ export class HostMediaProvider implements ContentProviderAdapter {
 			});
 		}
 		if (completed.status === "failed" && completed.error?.code === "job-not-found") {
+			this.jobLabels.delete(execution.jobId);
 			throw new PluginMediaError({
 				code: "provider-failed",
 				message: `host media job is no longer available: ${execution.jobId}`,
@@ -175,6 +205,7 @@ export class HostMediaProvider implements ContentProviderAdapter {
 			});
 		}
 		if (!isMediaJob(completed)) {
+			this.jobLabels.delete(execution.jobId);
 			throw new PluginMediaError({
 				code: "provider-failed",
 				message: `host job is not a media job: ${execution.jobId}`,
@@ -183,14 +214,31 @@ export class HostMediaProvider implements ContentProviderAdapter {
 		}
 		await notifyProgress(context, completed);
 		if (completed.status === "failed") {
-			throw new PluginMediaError(
-				completed.error ?? {
-					code: "provider-failed",
-					message: `host media job failed: ${execution.jobId}`,
-					retryable: true,
-				},
-			);
+			const hostError = completed.error ?? {
+				code: "provider-failed" as const,
+				message: `host media job failed: ${execution.jobId}`,
+				retryable: true,
+			};
+			const modelLabel = this.jobLabels.get(execution.jobId);
+			this.jobLabels.delete(execution.jobId);
+			const message = modelLabel ? `${modelLabel}：${hostError.message}` : hostError.message;
+			if (
+				(hostError.code === "unauthenticated" || hostError.code === "provider-failed") &&
+				isBillingQuotaFailure(hostError.message)
+			) {
+				throw new PluginMediaError({
+					code: "quota-exhausted",
+					message,
+					retryable: false,
+				});
+			}
+			throw new PluginMediaError({
+				code: hostError.code,
+				message,
+				retryable: hostError.retryable,
+			});
 		}
+		this.jobLabels.delete(execution.jobId);
 		if (completed.status === "cancelled") {
 			throw new PluginMediaError({
 				code: "cancelled",
@@ -371,10 +419,11 @@ function dimensionsFromAspectRatio(aspectRatio?: string): { width: number; heigh
 	const widthRatio = Number(widthPart);
 	const heightRatio = Number(heightPart);
 	if (!(widthRatio > 0) || !(heightRatio > 0)) return undefined;
-	const scale = 1024 / Math.min(widthRatio, heightRatio);
+	const scale = 1024 / Math.max(widthRatio, heightRatio);
+	const round8 = (value: number) => Math.max(8, Math.round(value / 8) * 8);
 	return {
-		width: Math.round(widthRatio * scale),
-		height: Math.round(heightRatio * scale),
+		width: round8(widthRatio * scale),
+		height: round8(heightRatio * scale),
 	};
 }
 

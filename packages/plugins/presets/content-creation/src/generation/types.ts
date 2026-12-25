@@ -6,8 +6,9 @@ export type ContentGenerationModeId =
 	| "text-to-video"
 	| "image-to-video"
 	| "video-to-video"
-	| "reference-to-video";
-export type ContentGenerationOutputKind = "image" | "video";
+	| "reference-to-video"
+	| "text-to-speech";
+export type ContentGenerationOutputKind = "image" | "video" | "audio";
 export type ContentReferenceKind = "image" | "video" | "audio";
 
 export interface ContentModelInputSlot {
@@ -45,6 +46,7 @@ export interface ContentGenerationRequest {
 	prompt: string;
 	aspectRatio?: string;
 	quality?: string;
+	voice?: string;
 	duration?: number;
 	resolution?: string;
 	references: readonly ContentGenerationReference[];
@@ -59,7 +61,7 @@ export interface ContentGenerationReference {
 }
 
 export interface GeneratedContent {
-	kind: "image" | "video";
+	kind: "image" | "video" | "audio";
 	mimeType: string;
 	source: { type: "inline"; data: string } | { type: "host-artifact"; artifactId: string };
 	width?: number;
@@ -89,6 +91,7 @@ export interface ContentProviderAdapter {
 }
 
 export interface ContentProviderGenerationContext {
+	cwd?: string;
 	readReference(reference: ContentGenerationReference): Promise<StoredContentData>;
 	signal?: AbortSignal;
 	onExecution?(execution: ContentProviderExecution): Promise<void>;
@@ -119,6 +122,7 @@ export type ImportedContentReference = ImportedContentAsset;
 
 export interface ContentArtifactStore {
 	putImported(id: string, content: ImportedContentAsset): Promise<StoredImportedContent>;
+	deleteImported?(blobId: string): Promise<void>;
 	putGenerated(cwd: string, fileName: string, content: GeneratedContent): Promise<StoredGeneratedContent>;
 	releaseGenerated(content: GeneratedContent): Promise<void>;
 	readReference(reference: ContentGenerationReference): Promise<StoredContentData | null>;

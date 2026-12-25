@@ -73,8 +73,9 @@ interface ReferenceCandidate {
 }
 
 export class ContentGenerationService {
-	private readonly abortController = new AbortController();
+	private readonly jobControllers = new Map<string, AbortController>();
 	private readonly activeJobIds = new Set<string>();
+	private disposed = false;
 	private readonly assetImports: ContentAssetImportService;
 
 	constructor(
@@ -87,7 +88,26 @@ export class ContentGenerationService {
 	}
 
 	dispose(): void {
-		this.abortController.abort(new DOMException("Content generation runtime was disposed", "AbortError"));
+		this.disposed = true;
+		const reason = new DOMException("Content generation runtime was disposed", "AbortError");
+		for (const controller of this.jobControllers.values()) controller.abort(reason);
+		this.jobControllers.clear();
+	}
+
+	/** Cancel one active job without touching sibling jobs running on other nodes. */
+	async cancelJob(cwd: string | null, jobId: string): Promise<ContentProjectDocument> {
+		const project = await this.workspace.load(cwd);
+		const job = project.jobs.find((candidate) => candidate.id === jobId);
+		if (!job) throw new Error(`content generation job not found: ${jobId}`);
+		if (job.status !== "queued" && job.status !== "running") return project;
+		const controller = this.jobControllers.get(jobId);
+		controller?.abort(new DOMException("cancelled", "AbortError"));
+		return await this.workspace.dispatch(
+			cwd,
+			[{ type: "job.cancel", jobId }],
+			undefined,
+			{ record: false },
+		);
 	}
 
 	listModels(outputKind?: ContentGenerationOutputKind): ContentModelDescriptor[] {
@@ -101,6 +121,14 @@ export class ContentGenerationService {
 		history?: ContentHistoryMetadata,
 	): Promise<ContentProjectDocument> {
 		return (await this.assetImports.import(cwd, files, { targetNodeId: nodeId, history })).project;
+	}
+
+	async importProjectAssets(
+		cwd: string | null,
+		files: readonly ImportedContentAsset[],
+		history?: ContentHistoryMetadata,
+	) {
+		return await this.assetImports.import(cwd, files, { attachToCanvas: false, history });
 	}
 
 	async importReferences(
@@ -304,6 +332,8 @@ export class ContentGenerationService {
 			undefined,
 			{ record: false },
 		);
+		const controller = new AbortController();
+		this.jobControllers.set(jobId, controller);
 		this.activeJobIds.add(jobId);
 		try {
 			const references = await this.resolveReferences(cwd, prepared.candidates, assignment.assignedSlotIds);
@@ -329,6 +359,7 @@ export class ContentGenerationService {
 						references: aspectRatioReferences,
 					}),
 					quality: node.data.quality,
+					...(node.data.voice ? { voice: node.data.voice } : {}),
 					duration: node.data.duration,
 					resolution: resolveSupportedModelOption(
 						node.data.resolution,
@@ -341,7 +372,20 @@ export class ContentGenerationService {
 			);
 			return await this.completeJob(cwd, jobId, generated);
 		} catch (error) {
-			if (this.abortController.signal.aborted) throw error;
+			if (this.disposed) throw error;
+			if (controller.signal.aborted && controller.signal.reason instanceof DOMException && controller.signal.reason.message === "cancelled") {
+				const current = await this.workspace.load(cwd);
+				const job = current.jobs.find((candidate) => candidate.id === jobId);
+				if (job && (job.status === "queued" || job.status === "running")) {
+					return await this.workspace.dispatch(
+						cwd,
+						[{ type: "job.cancel", jobId }],
+						undefined,
+						{ record: false },
+					);
+				}
+				return current;
+			}
 			const message = error instanceof Error ? error.message : String(error);
 			const errorCode = error instanceof PluginMediaError ? error.code : undefined;
 			await this.workspace.dispatch(cwd, [
@@ -349,12 +393,13 @@ export class ContentGenerationService {
 			]);
 			throw error;
 		} finally {
+			this.jobControllers.delete(jobId);
 			this.activeJobIds.delete(jobId);
 		}
 	}
 
 	async recoverActiveJobs(cwd: string | null): Promise<void> {
-		if (!cwd || this.abortController.signal.aborted) return;
+		if (!cwd || this.disposed) return;
 		const project = await this.workspace.load(cwd);
 		const activeJobs = project.jobs.filter((job) => job.status === "queued" || job.status === "running");
 		await Promise.all(activeJobs.map((job) => this.recoverJob(cwd, job)));
@@ -362,6 +407,8 @@ export class ContentGenerationService {
 
 	private async recoverJob(cwd: string, job: GenerationJob): Promise<void> {
 		if (this.activeJobIds.has(job.id)) return;
+		const controller = new AbortController();
+		this.jobControllers.set(job.id, controller);
 		this.activeJobIds.add(job.id);
 		try {
 			if (!job.execution) {
@@ -375,18 +422,29 @@ export class ContentGenerationService {
 			);
 			await this.completeJob(cwd, job.id, generated);
 		} catch (error) {
-			if (this.abortController.signal.aborted) return;
+			if (this.disposed) return;
+			if (controller.signal.aborted && controller.signal.reason instanceof DOMException && controller.signal.reason.message === "cancelled") {
+				return;
+			}
 			const message = error instanceof Error ? error.message : String(error);
 			const errorCode = error instanceof PluginMediaError ? error.code : "provider-failed";
 			await this.workspace.dispatch(cwd, [{ type: "job.fail", jobId: job.id, error: message, errorCode }]);
 		} finally {
+			this.jobControllers.delete(job.id);
 			this.activeJobIds.delete(job.id);
 		}
 	}
 
 	private createProviderContext(cwd: string, jobId: string): ContentProviderGenerationContext {
+		let controller = this.jobControllers.get(jobId);
+		if (!controller) {
+			controller = new AbortController();
+			this.jobControllers.set(jobId, controller);
+		}
+		const signal = controller.signal;
 		return {
-			signal: this.abortController.signal,
+			cwd,
+			signal,
 			readReference: async (reference) => {
 				const stored = await this.artifacts.readReference(reference);
 				if (!stored) throw new Error(`content reference data not found: ${reference.id}`);
@@ -411,6 +469,7 @@ export class ContentGenerationService {
 		const project = await this.workspace.load(cwd);
 		const job = project.jobs.find((candidate) => candidate.id === jobId);
 		if (!job) throw new Error(`content generation job not found: ${jobId}`);
+		if (job.status === "cancelled") return project;
 		const node = requireNode(project, job.nodeId);
 		const assetId = job.outputAssetId ?? crypto.randomUUID();
 		const fileName = generatedFileName(node.name, generated.kind, assetId, generated.mimeType);
@@ -513,7 +572,7 @@ function assignReferenceCandidates(
 	candidates: readonly ReferenceCandidate[],
 	preferredModeId?: string,
 ) {
-	const strictPreferredMode = shouldResolveStrictContentGenerationMode(
+	let strictPreferredMode = shouldResolveStrictContentGenerationMode(
 		model,
 		preferredModeId,
 		candidates.flatMap((candidate) =>
@@ -522,6 +581,20 @@ function assignReferenceCandidates(
 				: [],
 		),
 	);
+	if (strictPreferredMode && preferredModeId && isStrictContentGenerationMode(preferredModeId)) {
+		const preferred = model.modes.find((mode) => mode.id === preferredModeId);
+		const activeOutsidePreferred = candidates.some((candidate) => {
+			if (candidate.origin === "binding") return false;
+			if (candidate.slotId) {
+				return !isContentReferenceSlotCompatibleWithMode(model, preferredModeId, {
+					slotId: candidate.slotId,
+					kind: candidate.asset.kind,
+				});
+			}
+			return !preferred?.inputs.some((slot) => slot.accepts.includes(candidate.asset.kind));
+		});
+		if (activeOutsidePreferred) strictPreferredMode = false;
+	}
 	const preferredMode = strictPreferredMode ? model.modes.find((mode) => mode.id === preferredModeId) : undefined;
 	const normalizedCandidates = candidates.flatMap((candidate) => {
 		if (
@@ -621,7 +694,12 @@ function referenceShapes(candidates: readonly ReferenceCandidate[]): ContentRefe
 	);
 }
 
-function generatedFileName(label: string | undefined, kind: "image" | "video", assetId: string, mimeType: string): string {
+function generatedFileName(
+	label: string | undefined,
+	kind: "image" | "video" | "audio",
+	assetId: string,
+	mimeType: string,
+): string {
 	const requestedStem = label?.trim() || kind;
 	const stem = requestedStem
 		.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")

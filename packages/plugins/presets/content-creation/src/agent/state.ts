@@ -65,7 +65,7 @@ export function diagnoseContentProject(
 ): ContentAgentDiagnostic[] {
 	const diagnostics: ContentAgentDiagnostic[] = [];
 	for (const node of project.graph.nodes) {
-		if (node.kind === "image-generator" || node.kind === "video-generator") {
+		if (node.kind === "image-generator" || node.kind === "video-generator" || node.kind === "audio-generator") {
 			diagnoseGenerator(project, node, models, diagnostics);
 		}
 		if (
@@ -147,7 +147,8 @@ function diagnoseGenerator(
 		diagnoseVideoStrategyPromptContracts(project, node, prompt, diagnostics);
 		diagnoseFirstLastFrameTopology(project, node, diagnostics);
 	}
-	const outputKind = node.kind === "image-generator" ? "image" : "video";
+	const outputKind =
+		node.kind === "image-generator" ? "image" : node.kind === "audio-generator" ? "audio" : "video";
 	const available = models.filter((model) => model.outputKind === outputKind);
 	if (available.length === 0) {
 		diagnostics.push({

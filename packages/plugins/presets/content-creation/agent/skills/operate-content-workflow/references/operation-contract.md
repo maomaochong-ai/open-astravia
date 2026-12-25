@@ -109,3 +109,10 @@ Keep a batch focused on one understandable change, but include newly created nod
 For Agent-authored video prompts, submit the strategy-specific video plan instead of a raw `prompt` or legacy generic `video-shot` plan. For generated first/last frames, use `image-keyframe` plans: these record frozen visible state, composition, camera axis, environment, light direction, and continuity anchors, while the `first-last-frame-plan` records only continuous transition logic. The edit service compiles and validates all three prompts atomically. Existing user-authored prompts remain editable in the UI; only Agent changes are gated.
 
 Supported operation families for this skill are workflow updates, node add/update/rename/purpose/duplicate/delete, semantic edge connect/delete, concrete image asset binding, and intent-driven video generation configuration. Use only fields present in the tool schema.
+
+## Execute and supporting operations
+
+- `generate` creates a single image, video, or audio generator node, prepares its run for the global confirmation dialog, and opens the canvas in one call. Use it for single-asset work instead of a multi-step workflow; video still requires a method-complete prompt or `promptPlan`.
+- `run` also supports `list` (prepared/active runs plus persisted project jobs) and `wait` (block until a run finishes or `timeoutMs` elapses).
+- `project` lists, creates, activates, exports, and imports projects; `template` lists and applies built-in workflow templates; `entity` extracts characters/scenes/props from text or a node prompt and can create prompt nodes.
+- `media.analyze_reference` inspects a local path or downloads an http(s) URL to report image dimensions or video duration, frame size, and shot windows.

@@ -123,12 +123,12 @@ export function ImageEditWorkspace({ imageUrl, regions, onApply, onClose }: Imag
 
 	return (
 		<div className="nodrag nopan relative h-full w-full overflow-hidden bg-neutral-950" role="group" aria-label={t("imageEdit.title")}>
-			<div className="absolute inset-x-1 top-1 z-20 flex items-center justify-between rounded-md border border-white/15 bg-black/65 p-1 text-white backdrop-blur-sm">
+			<div className="otv-image-edit-toolbar">
 				<div className="flex min-w-0 items-center gap-1">
 					<span className="icon-[lucide--wand-sparkles] block size-3.5 shrink-0" aria-hidden="true" />
 					<span className="truncate text-[10px] font-medium">{t("imageEdit.title")}</span>
 				</div>
-				<div className="flex items-center gap-0.5">
+				<div className="otv-image-edit-actions">
 					{(Object.keys(TOOL_ICONS) as Tool[]).map((candidate) => (
 						<Button key={candidate} type="button" size="icon-xs" variant={tool === candidate ? "secondary" : "ghost"} className="text-white hover:bg-white/15 hover:text-white" onClick={() => setTool(candidate)} title={t(`imageEdit.tool.${candidate}`)} aria-label={t(`imageEdit.tool.${candidate}`)}>
 							<span className={`${TOOL_ICONS[candidate]} block size-4`} aria-hidden="true" />

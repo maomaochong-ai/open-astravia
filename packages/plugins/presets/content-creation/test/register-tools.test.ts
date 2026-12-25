@@ -129,7 +129,22 @@ describe("content creation progressive tool surface", () => {
 		}>;
 	}
 
-	async function execute(operation: "inspect" | "assets" | "edit" | "run", input: Record<string, unknown>) {
+	async function execute(
+		operation:
+			| "inspect"
+			| "assets"
+			| "edit"
+			| "run"
+			| "generate"
+			| "project"
+			| "template"
+			| "entity"
+			| "media"
+			| "remake"
+			| "interactive"
+			| "h3",
+		input: Record<string, unknown>,
+	) {
 		return tool<{ operation: typeof operation; input: Record<string, unknown> }>(CONTENT_EXECUTE_TOOL_NAME).handler(
 			toolContext({ operation, input }),
 		);
@@ -164,6 +179,7 @@ describe("content creation progressive tool surface", () => {
 			"edit.add_node",
 			"edit.configure_video_shot",
 			"run",
+			"generate",
 		]));
 		expect(result.operations.every((entry) => entry.inputSchema === undefined)).toBe(true);
 	});
@@ -214,6 +230,49 @@ describe("content creation progressive tool surface", () => {
 	it("ranks relevant operations for free-text discovery", async () => {
 		const result = await search({ query: "configure video shot", limit: 1 });
 		expect(result.operations[0]?.id).toBe("edit.configure_video_shot");
+	});
+
+	it("executes media, remake, interactive and local H3 planning operations", async () => {
+		const media = await execute("media", { action: "build_srt", cues: [{ startMs: 0, endMs: 1000, text: "你好" }] });
+		expect(media).toMatchObject({ ok: true, srt: expect.stringContaining("00:00:00,000 --> 00:00:01,000") });
+
+		const remake = await execute("remake", {
+			action: "validate_plan",
+			allowedDurations: [5],
+			plan: {
+				adaptedTitle: "测试",
+				logline: "测试",
+				aspectRatio: "9:16",
+				characters: [{ id: "c1", name: "甲", visualPrompt: "黑衣" }],
+				scenes: [{ id: "s1", name: "街口", visualPrompt: "雨夜" }],
+				shots: [{ takeId: "t1", title: "开场", sceneId: "s1", characterIds: ["c1"], durationSec: 5, camera: "中景", visualPrompt: "雨夜", motionPrompt: "行走", lines: [] }],
+			},
+		});
+		expect(remake).toMatchObject({ ok: true, issues: [], takes: [expect.objectContaining({ takeId: "t1" })] });
+
+		const created = await execute("interactive", { action: "create_blank", title: "分支故事" }) as { ok: boolean; story: Record<string, unknown> };
+		expect(created.ok).toBe(true);
+		const validated = await execute("interactive", { action: "validate", story: created.story });
+		expect(validated).toMatchObject({ ok: true, issues: [] });
+
+		const h3 = await execute("h3", { action: "dimensions", aspectRatio: "9:16", resolution: "720p" });
+		expect(h3).toMatchObject({ ok: true, width: 736, height: 1312 });
+
+		const compose = await execute("media", {
+			action: "compose_video",
+			cwd: "C:/project",
+			outputPath: "output/final.mp4",
+			videoPaths: ["output/a.mp4"],
+		});
+		expect(compose).toMatchObject({ ok: false, code: "ffmpeg-runtime-unavailable" });
+
+		const h3Execute = await execute("h3", {
+			action: "execute",
+			cwd: "C:/project",
+			config: { bin: "h3-ncnn-vulkan", modelDir: "models/h3" },
+			input: { prompt: "a dancer", outputPath: "output/dance.mp4" },
+		});
+		expect(h3Execute).toMatchObject({ ok: false, code: "h3-runtime-unavailable" });
 	});
 
 	it("revalidates nested execute input inside the plugin boundary", async () => {
@@ -420,6 +479,55 @@ describe("content creation progressive tool surface", () => {
 		expect(result).toMatchObject({ ok: true, status: "awaiting-confirmation", run: { id: "run" } });
 		expect(result).not.toHaveProperty("cards");
 		expect(runApprovals.getSnapshot()).toEqual(["run"]);
+	});
+
+	it("prepares one-call generation through the same approval boundary", async () => {
+		const result = await execute("generate", {
+			kind: "image",
+			prompt: "Rainy neon alley key visual",
+			aspectRatio: "9:16",
+		}) as { ok: boolean; nodeId: string };
+
+		expect(result).toMatchObject({ ok: true, status: "awaiting-confirmation", nodeId: expect.any(String) });
+		expect(edit).toHaveBeenCalledWith(
+			"C:/project",
+			[expect.objectContaining({
+				type: "add_node",
+				id: result.nodeId,
+				kind: "image-generator",
+				prompt: "Rainy neon alley key visual",
+				aspectRatio: "9:16",
+			})],
+			undefined,
+		);
+		expect(prepareRun).toHaveBeenCalledWith("C:/project", [result.nodeId], 2);
+		expect(runApprovals.getSnapshot()).toEqual(["run"]);
+		expect(openActivityTab).toHaveBeenCalledWith("workspace", expect.objectContaining({ cwd: "C:/project" }));
+	});
+
+	it("accepts alignment operation variants at the nested validation boundary", () => {
+		expect(validateContentOperationInput("run", { action: "list" })).toBeUndefined();
+		expect(validateContentOperationInput("run", { action: "wait", runId: "run", timeoutMs: 1000 })).toBeUndefined();
+		expect(validateContentOperationInput("project", { action: "list" })).toBeUndefined();
+		expect(validateContentOperationInput("project", { action: "create", title: "Campaign" })).toBeUndefined();
+		expect(validateContentOperationInput("project", { action: "import", document: { nodes: [] } })).toBeUndefined();
+		expect(validateContentOperationInput("template", { action: "list" })).toBeUndefined();
+		expect(validateContentOperationInput("template", { action: "use", templateId: "neon-rain" })).toBeUndefined();
+		expect(validateContentOperationInput("entity", { action: "extract", text: "角色：林夏" })).toBeUndefined();
+		expect(validateContentOperationInput("media", { action: "analyze_reference", path: "ref.mp4" })).toBeUndefined();
+		expect(validateContentOperationInput("media", { action: "analyze_reference", url: "https://example.com/a.png" })).toBeUndefined();
+		expect(validateContentOperationInput("media", { action: "analyze_reference" })).toBeUndefined();
+	});
+
+	it("rejects one-call generation input that misses its required prompt", async () => {
+		const result = await execute("generate", { kind: "image" });
+		expect(result).toMatchObject({
+			ok: false,
+			retryable: true,
+			code: "content-operation-input-invalid",
+			details: { operation: "generate" },
+		});
+		expect(edit).not.toHaveBeenCalled();
 	});
 });
 

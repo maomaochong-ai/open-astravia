@@ -9,6 +9,17 @@ import { CONTENT_EXECUTION_OPERATIONS, type ContentExecutionOperation } from "./
 import { CONTENT_EDIT_INPUT_SCHEMA, executeContentEdit, type EditInput } from "./edit";
 import { CONTENT_INSPECT_INPUT_SCHEMA, executeContentInspect, type InspectInput } from "./inspect";
 import { CONTENT_RUN_INPUT_SCHEMA, executeContentRun, type RunInput } from "./run";
+import { CONTENT_GENERATE_INPUT_SCHEMA, executeContentGenerate, type GenerateInput } from "./generate";
+import { CONTENT_TEMPLATE_INPUT_SCHEMA, executeContentTemplate, type TemplateInput } from "./template";
+import { CONTENT_ENTITY_INPUT_SCHEMA, executeContentEntity, type EntityInput } from "./entity";
+import { CONTENT_PROJECT_INPUT_SCHEMA, executeContentProject, type ProjectInput } from "./project";
+import { getContentProjectRegistry } from "../../project/registry";
+import { CONTENT_H3_INPUT_SCHEMA, executeContentH3, type H3Input } from "./h3";
+import { CONTENT_INTERACTIVE_INPUT_SCHEMA, executeContentInteractive, type InteractiveInput } from "./interactive";
+import { CONTENT_MEDIA_INPUT_SCHEMA, executeContentMedia, type MediaInput } from "./media";
+import { CONTENT_REMAKE_INPUT_SCHEMA, executeContentRemake, type RemakeInput } from "./remake";
+import { RemakeAdaptationService } from "../../remake/adaptation";
+import { runReferenceBreakdown } from "../../remake/reference-breakdown";
 import { CONTENT_TOOL_SCOPE_USE } from "./shared";
 
 export const CONTENT_EXECUTE_TOOL_NAME = "content_creation_execute";
@@ -16,7 +27,7 @@ export const CONTENT_EXECUTE_TOOL_NAME = "content_creation_execute";
 const CONTENT_EXECUTE_TOOL_DESCRIPTION = `
 Execute one validated content-creation domain operation. Use content_creation_search first and copy the returned schema into input.
 
-inspect is read-only; assets lists or imports authorized local media; edit atomically applies a revision-bound operation batch; run prepares, reads, or cancels generation. Nested input is validated again inside the plugin. Preparing a run never spends quota, and generation starts only after the user's global confirmation.
+inspect is read-only; assets lists or imports authorized local media; edit atomically applies a revision-bound operation batch; run prepares, lists, waits on, or cancels generation; generate adds one generator node and prepares its run in a single call; project manages listed projects, templates apply built-in workflow templates, entity extracts story entities, and media/remake/interactive/h3 handle production utilities. Nested input is validated again inside the plugin. Preparing a run never spends quota, and generation starts only after the user's global confirmation.
 `.trim();
 
 interface ExecuteInput {
@@ -29,6 +40,14 @@ const OPERATION_SCHEMAS: Readonly<Record<ContentExecutionOperation, TSchema>> = 
 	assets: toTypeBoxSchema(CONTENT_ASSETS_INPUT_SCHEMA),
 	edit: toTypeBoxSchema(CONTENT_EDIT_INPUT_SCHEMA),
 	run: toTypeBoxSchema(CONTENT_RUN_INPUT_SCHEMA),
+	generate: toTypeBoxSchema(CONTENT_GENERATE_INPUT_SCHEMA),
+	project: toTypeBoxSchema(CONTENT_PROJECT_INPUT_SCHEMA),
+	template: toTypeBoxSchema(CONTENT_TEMPLATE_INPUT_SCHEMA),
+	entity: toTypeBoxSchema(CONTENT_ENTITY_INPUT_SCHEMA),
+	media: toTypeBoxSchema(CONTENT_MEDIA_INPUT_SCHEMA),
+	remake: toTypeBoxSchema(CONTENT_REMAKE_INPUT_SCHEMA),
+	interactive: toTypeBoxSchema(CONTENT_INTERACTIVE_INPUT_SCHEMA),
+	h3: toTypeBoxSchema(CONTENT_H3_INPUT_SCHEMA),
 };
 
 export function registerContentExecuteTool(
@@ -37,6 +56,7 @@ export function registerContentExecuteTool(
 	runApprovals: ContentRunApprovalStore,
 	localAssets: ContentLocalAssetService,
 ): void {
+	const projectRegistry = getContentProjectRegistry(ctx.storage);
 	ctx.agent.registerTool<ExecuteInput>({
 		id: "execute-content-creation-operation",
 		name: CONTENT_EXECUTE_TOOL_NAME,
@@ -72,6 +92,48 @@ export function registerContentExecuteTool(
 					return executeContentEdit(ctx, agent, session, trigger.input.input as unknown as EditInput);
 				case "run":
 					return executeContentRun(agent, runApprovals, session.cwd, trigger.input.input as unknown as RunInput);
+				case "generate":
+					return executeContentGenerate(ctx, agent, runApprovals, session, trigger.input.input as unknown as GenerateInput);
+				case "project":
+					return executeContentProject(
+						ctx,
+						agent,
+						projectRegistry,
+						session,
+						trigger.input.input as unknown as ProjectInput,
+					);
+				case "template":
+					return executeContentTemplate(ctx, agent, session, trigger.input.input as unknown as TemplateInput);
+				case "entity":
+					return executeContentEntity(
+						ctx,
+						agent,
+						ctx.ai,
+						session,
+						trigger.input.input as unknown as EntityInput,
+					);
+				case "media":
+					return executeContentMedia(trigger.input.input as unknown as MediaInput, {
+						command: ctx.command,
+						fs: ctx.fs,
+						network: ctx.network,
+						cwd: session.cwd,
+					});
+				case "remake":
+					return executeContentRemake(trigger.input.input as unknown as RemakeInput, {
+						cwd: session.cwd,
+						applyPlan: (cwd, plan, options) => agent.applyRemakePlan(cwd, plan, options),
+						breakdownReference: (cwd, options) =>
+							runReferenceBreakdown({ command: ctx.command, fs: ctx.fs }, cwd, options),
+						adaptPlan: (input) => new RemakeAdaptationService(ctx.ai).adapt(input),
+					});
+				case "interactive":
+					return executeContentInteractive(trigger.input.input as unknown as InteractiveInput);
+				case "h3":
+					return executeContentH3(trigger.input.input as unknown as H3Input, {
+						command: ctx.command,
+						fs: ctx.fs,
+					});
 			}
 		},
 	});

@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { NodeProps } from "@xyflow/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentNodeCard, type ContentFlowNode, type ContentFlowNodeData } from "../src/node/ContentNodeCard";
 
-const editorRender = vi.hoisted(() => vi.fn());
 const surfaceRender = vi.hoisted(() => vi.fn());
 const nodeToolbarRender = vi.hoisted(() => vi.fn());
 const nodeDefinition = vi.hoisted(() => ({
@@ -29,6 +28,8 @@ vi.mock("@xyflow/react", () => ({
 		return isVisible ? <div>{children}</div> : null;
 	},
 	Position: { Bottom: "bottom", Left: "left", Right: "right", Top: "top" },
+	useStore: (selector: (state: Record<string, unknown>) => unknown) =>
+		selector({ transform: [0, 0, 1], nodeLookup: new Map(), width: 1200, height: 800 }),
 }));
 
 vi.mock("@astravia-org/plugin-sdk", () => ({
@@ -49,15 +50,9 @@ vi.mock("../src/node/definitions", () => ({
 	getContentNodeDefinition: () => nodeDefinition,
 }));
 
-vi.mock("../src/node/ContentNodeEditor", () => ({
-	ContentNodeEditor: () => {
-		editorRender();
-		return <div data-testid="content-node-editor" />;
-	},
-}));
-
 vi.mock("../src/node/ContentNodeHandle", () => ({
 	ContentNodeHandle: () => null,
+	getContentNodePortChannel: () => "text",
 }));
 
 vi.mock("../src/node/ContentNodeHeader", () => ({
@@ -127,31 +122,8 @@ function createNodeProps(
 describe("ContentNodeCard render boundary", () => {
 	afterEach(() => {
 		cleanup();
-		editorRender.mockClear();
 		surfaceRender.mockClear();
 		nodeToolbarRender.mockClear();
-	});
-
-	it("does not rerender the editor when only the React Flow position changes", async () => {
-		const data = createNodeData();
-		const props = createNodeProps(data);
-		const view = render(<ContentNodeCard {...props} />);
-
-		await waitFor(() => expect(editorRender).toHaveBeenCalledTimes(1));
-
-		view.rerender(
-			<ContentNodeCard
-				{...props}
-				positionAbsoluteX={120}
-				positionAbsoluteY={80}
-			/>,
-		);
-
-		expect(editorRender).toHaveBeenCalledTimes(1);
-
-		view.rerender(<ContentNodeCard {...props} data={{ ...data, name: "Updated name" }} />);
-
-		expect(editorRender).toHaveBeenCalledTimes(2);
 	});
 
 	it("keeps the node surface stable across selection chrome updates", () => {
@@ -167,29 +139,31 @@ describe("ContentNodeCard render boundary", () => {
 		expect(surfaceRender).toHaveBeenCalledTimes(1);
 	});
 
-	it("mounts an unselected node editor only after dragging stops", async () => {
-		const data = createNodeData();
-		const props = createNodeProps(data, { selected: false });
-		const view = render(<ContentNodeCard {...props} />);
-
-		expect(editorRender).not.toHaveBeenCalled();
-
-		view.rerender(<ContentNodeCard {...props} selected dragging />);
-		view.rerender(
-			<ContentNodeCard
-				{...props}
-				selected
-				dragging
-				positionAbsoluteX={120}
-				positionAbsoluteY={80}
-			/>,
-		);
-
-		expect(editorRender).not.toHaveBeenCalled();
-
-		view.rerender(<ContentNodeCard {...props} selected dragging={false} />);
-
-		await waitFor(() => expect(editorRender).toHaveBeenCalledTimes(1));
+	it("renders the 3d stage card and fires stage actions without crashing", () => {
+		const onStage3DAction = vi.fn();
+		const onOpenNodeWorkbench = vi.fn();
+		const data: ContentFlowNodeData = {
+			...createNodeData(),
+			kind: "stage3d",
+			name: "3D 场景",
+			stage3d: {
+				presetId: "neon-street",
+				lightMood: "neon",
+				actors: [{ id: "a1" }],
+				cameras: [{ id: "cam-1" }],
+				props: [],
+				snapshotUrl: "data:image/png;base64,AAAA",
+			},
+			onStage3DAction,
+			onOpenNodeWorkbench,
+		};
+		render(<ContentNodeCard {...createNodeProps(data)} />);
+		fireEvent.click(screen.getByRole("button", { name: "studio.d3d.openEditor" }));
+		expect(onOpenNodeWorkbench).toHaveBeenCalledWith("director3d");
+		fireEvent.click(screen.getByRole("button", { name: "studio.d3d.syncCameras" }));
+		expect(onStage3DAction).toHaveBeenCalledWith("syncCameras");
+		fireEvent.click(screen.getByRole("button", { name: "studio.d3d.modelCode" }));
+		expect(onStage3DAction).toHaveBeenCalledWith("modelingCode");
 	});
 
 	it("does not mount invisible React Flow toolbars for an unselected node", () => {
@@ -201,21 +175,15 @@ describe("ContentNodeCard render boundary", () => {
 		expect(nodeToolbarRender).not.toHaveBeenCalled();
 	});
 
-	it("keeps an existing editor mounted but hidden while dragging", async () => {
-		const data = createNodeData();
-		const props = createNodeProps(data);
-		const view = render(<ContentNodeCard {...props} />);
-
-		await waitFor(() => expect(editorRender).toHaveBeenCalledTimes(1));
-
-		view.rerender(<ContentNodeCard {...props} dragging />);
-
-		expect(editorRender).toHaveBeenCalledTimes(1);
-		expect(screen.getByTestId("content-node-editor").parentElement?.classList.contains("invisible")).toBe(true);
-
-		view.rerender(<ContentNodeCard {...props} dragging={false} />);
-
-		expect(editorRender).toHaveBeenCalledTimes(1);
-		expect(screen.getByTestId("content-node-editor").parentElement?.classList.contains("invisible")).toBe(false);
+	it("disables deleting a locked node from the floating toolbar", () => {
+		const onDelete = vi.fn();
+		const data = { ...createNodeData(), locked: true, onDelete };
+		render(<ContentNodeCard {...createNodeProps(data)} />);
+		const deleteButton = screen.getByTitle("action.lockedNodeDeleteHint") as HTMLButtonElement;
+		expect(deleteButton.disabled).toBe(true);
+		expect(deleteButton.getAttribute("aria-label")).toBe("action.lockedNodeDeleteHint");
+		fireEvent.click(deleteButton);
+		expect(onDelete).not.toHaveBeenCalled();
 	});
+
 });

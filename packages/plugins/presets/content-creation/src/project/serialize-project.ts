@@ -16,6 +16,7 @@ import type {
 	WorkflowNode,
 } from "./document-schema";
 import { getDefaultNodePurpose } from "./node-semantics";
+import { toUpstreamModelField } from "./upstream-names";
 
 export function serializeContentProject(project: ContentProjectDocument): ContentProjectFile {
 	const nodesById = new Map(project.graph.nodes.map((node) => [node.id, node]));
@@ -40,9 +41,11 @@ export function serializeContentProject(project: ContentProjectDocument): Conten
 				id: asset.id,
 				name: asset.name,
 				type: asset.kind,
-				source: asset.filePath
-					? { storage: "workspace" as const, path: asset.filePath }
-					: { storage: "managed" as const, blobId: asset.blobId ?? asset.id },
+				source: asset.remoteUrl
+					? { storage: "remote" as const, url: asset.remoteUrl }
+					: asset.filePath
+						? { storage: "workspace" as const, path: asset.filePath }
+						: { storage: "managed" as const, blobId: asset.blobId ?? asset.id },
 				origin: generatedBy
 					? { type: "generated" as const, byNode: generatedBy }
 					: { type: "user-imported" as const },
@@ -64,6 +67,7 @@ export function serializeContentProject(project: ContentProjectDocument): Conten
 						y: node.position.y,
 						...(node.width === undefined ? {} : { width: node.width }),
 						...(node.height === undefined ? {} : { height: node.height }),
+						...(node.manualSize ? { manualSize: true } : {}),
 						...(node.locked === undefined ? {} : { locked: node.locked }),
 						layoutOwnership: node.layoutOwnership ?? "user",
 					},
@@ -93,6 +97,44 @@ function serializeNode(
 			inputs: {
 				mediaSources: serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "reference"),
 			},
+			produces: { type: "prompt" },
+		};
+	}
+	if (node.kind === "script" || node.kind === "director") {
+		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
+		const mediaSources = node.kind === "script"
+			? [
+					...serializeMediaInputs(node, edges, nodesById, assetKinds, "ref_image", "reference"),
+					...serializeMediaInputs(node, edges, nodesById, assetKinds, "video", "reference"),
+					...serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "reference"),
+				].filter(
+					(input, index, list) =>
+						list.findIndex(
+							(candidate) =>
+								candidate.fromNode === input.fromNode &&
+								candidate.output === input.output &&
+								candidate.role === input.role &&
+								JSON.stringify(candidate.assetIds) === JSON.stringify(input.assetIds),
+						) === index,
+				)
+			: serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "reference");
+		return {
+			...common,
+			type: node.kind,
+			content: serializePromptContent(node, promptSources[0]),
+			inputs: {
+				promptSources,
+				mediaSources,
+			},
+			...(node.data.scriptShots?.length ? { scriptShots: structuredClone([...node.data.scriptShots]) } : {}),
+			...(node.kind === "director" && node.data.autoCreateWorkflow !== undefined
+				? { autoCreateWorkflow: node.data.autoCreateWorkflow }
+				: {}),
+			...(node.data.outputText ? { outputText: node.data.outputText } : {}),
+			...(node.data.modelKey
+				? { modelKey: node.data.modelKey, model: toUpstreamModelField(node.data.modelKey) ?? node.data.modelKey }
+				: {}),
+			...(node.data.errorMessage ? { errorMessage: node.data.errorMessage } : {}),
 			produces: { type: "prompt" },
 		};
 	}
@@ -144,6 +186,54 @@ function serializeNode(
 				...(node.data.resolution ? { resolution: node.data.resolution } : {}),
 			},
 			produces: { type: "video" },
+			result: serializeResult(node.data.assetId),
+		};
+	}
+	if (node.kind === "editor") {
+		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
+		return {
+			...common,
+			type: "editor",
+			content: serializePromptContent(node, promptSources[0]),
+			inputs: {
+				promptSources,
+				mediaSources: serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "media"),
+			},
+			produces: { type: "video" },
+			result: serializeResult(node.data.assetId),
+			...(node.data.aspectRatio ? { aspectRatio: node.data.aspectRatio } : {}),
+		};
+	}
+	if (node.kind === "stage3d") {
+		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
+		return {
+			...common,
+			type: "stage3d",
+			content: serializePromptContent(node, promptSources[0]),
+			inputs: {
+				promptSources,
+				mediaSources: serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "media"),
+			},
+			...(node.data.stage3d ? { stage: structuredClone(node.data.stage3d) as unknown } : {}),
+			produces: { type: "image" },
+			result: serializeResult(node.data.assetId),
+		};
+	}
+	if (node.kind === "audio-generator") {
+		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
+		return {
+			...common,
+			type: "audio-generator",
+			content: serializePromptContent(node, promptSources[0]),
+			inputs: {
+				promptSources,
+				mediaSources: serializeMediaInputs(node, edges, nodesById, assetKinds, "audio", "referenceAudios", "audio"),
+			},
+			generation: {
+				model: serializeGenerationModel(node),
+				...(node.data.voice ? { voice: node.data.voice } : {}),
+			},
+			produces: { type: "audio" },
 			result: serializeResult(node.data.assetId),
 		};
 	}
@@ -303,10 +393,13 @@ function addMediaBinding(
 }
 
 function semanticOutput(node: ContentNode, sourceHandle: string | undefined): NodeOutputSource["output"] | null {
-	if (node.kind === "prompt") return "prompt";
+	if (node.kind === "prompt" || node.kind === "script" || node.kind === "director") return "prompt";
 	if (node.kind === "asset") return "media-collection";
 	if (node.kind === "image-generator") return "image";
 	if (node.kind === "video-generator") return "video";
+	if (node.kind === "audio-generator") return "audio";
+	if (node.kind === "stage3d") return "image";
+	if (node.kind === "editor") return "video";
 	if (node.kind === "output" || sourceHandle === "content") return "deliverable";
 	return null;
 }
@@ -316,5 +409,7 @@ function semanticMediaOutput(
 	sourceHandle: string | undefined,
 ): MediaInput["output"] | null {
 	const output = semanticOutput(node, sourceHandle);
-	return output === "image" || output === "video" || output === "media-collection" ? output : null;
+	return output === "image" || output === "video" || output === "audio" || output === "media-collection"
+		? output
+		: null;
 }

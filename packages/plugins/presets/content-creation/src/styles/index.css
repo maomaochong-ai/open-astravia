@@ -10,7 +10,38 @@
    会让深色分隔线在深色系统 + 浅色应用时反而脏掉，这里对齐渲染进程的变体定义。 */
 @custom-variant dark (&:is([data-mode="dark"] *));
 
+/* Component CSS relies on these design tokens. */
+@import "./opentv-tokens.css";
+@import "./global-base.css";
+
 /* Component / feature styles (React Flow internals + local animations).
    设置页已全部改用宿主的设置卡片与控件，不再需要自绘样式。 */
 @import "../canvas/GraphWorkspace.css";
+@import "../canvas/canvas-subbar.css";
+@import "../canvas/canvas-rail.css";
+@import "../canvas/material-square.css";
+@import "../canvas/node-param-dock.css";
+@import "../canvas/canvas-menus.css";
+@import "../canvas/branch-compare.css";
+@import "../canvas/canvas-workspace.css";
+@import "../canvas/flow-stage.css";
+@import "../canvas/drawer-content.css";
+@import "../canvas/storyboard-browser.css";
+@import "../canvas/confirm-dialog.css";
 @import "../node/ContentNodeSurface.css";
+@import "../node/opentv-node.css";
+@import "../node/stage3d-node.css";
+@import "../studio/workbench-shell.css";
+@import "../studio/video-editor.css";
+@import "../studio/director3d.css";
+@import "../settings/settings-shell.css";
+@import "../studio/template-library.css";
+@import "../studio/studio-projects.css";
+@import "../studio/studio-assets.css";
+@import "../studio/studio-hub.css";
+@import "../studio/studio-skills.css";
+@import "../studio/remake-shell.css";
+@import "../studio/template-detail.css";
+@import "../interactive/ig-ui.css";
+@import "../interactive/interactive.css";
+@import "../interactive/interactive-hub.css";

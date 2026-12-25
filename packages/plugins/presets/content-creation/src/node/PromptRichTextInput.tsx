@@ -38,6 +38,7 @@ interface PromptRichTextInputProps {
 	manualTitle: string;
 	removeLabel: string;
 	focusRequest?: number;
+	mentionRequest?: number;
 	onResolveMention: (option: PromptMentionOption) => PromptMentionInsertion | null;
 	onChange: (document: ContentPromptDocument) => void;
 	onCommit: (document: ContentPromptDocument) => void;
@@ -61,6 +62,7 @@ export function PromptRichTextInput({
 	manualTitle,
 	removeLabel,
 	focusRequest = 0,
+	mentionRequest = 0,
 	onResolveMention,
 	onChange,
 	onCommit,
@@ -124,6 +126,17 @@ export function PromptRichTextInput({
 		});
 		return () => window.cancelAnimationFrame(frame);
 	}, [focusRequest]);
+	useEffect(() => {
+		if (mentionRequest === 0) return;
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		selectionRangeRef.current = getPromptSelectionRange(editor);
+		mentionRangeRef.current = null;
+		setMentionQuery("");
+		setHighlightedIndex(0);
+		setMenuOpen(true);
+	}, [mentionRequest]);
 
 	const closeMenu = () => {
 		setMenuOpen(false);
@@ -304,7 +317,7 @@ export function PromptRichTextInput({
 							type="button"
 							size="icon-xs"
 							variant="ghost"
-							disabled={disabled || allMentionOptions.length === 0}
+							disabled={disabled}
 							title={manualTitle}
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={openManualPicker}

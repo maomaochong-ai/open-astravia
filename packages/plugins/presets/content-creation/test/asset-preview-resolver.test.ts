@@ -118,6 +118,19 @@ describe("ContentAssetPreviewResolver", () => {
 		expect(readBinaryFile).toHaveBeenCalledWith("C:\\project\\output\\result.png");
 	});
 
+	it("skips workspace-external paths without calling the host filesystem", async () => {
+		const stat = vi.fn<PluginFsApi["stat"]>();
+		const readBinaryFile = vi.fn<PluginFsApi["readBinaryFile"]>();
+		const fs = createFs(readBinaryFile);
+		fs.stat = stat;
+		const resolver = new ContentAssetPreviewResolver(fs, createStorage(async () => null));
+		const external: ContentAsset = { ...ASSET, blobId: undefined, filePath: "D:/outside/result.png" };
+
+		expect(await resolver.resolveAll("C:\\project", [external])).toEqual(new Map());
+		expect(stat).not.toHaveBeenCalled();
+		expect(readBinaryFile).not.toHaveBeenCalled();
+	});
+
 	it("uses the persisted video MIME type when an older host reports generic binary data", async () => {
 		const readBinaryFile = vi.fn<PluginFsApi["readBinaryFile"]>().mockResolvedValue({
 			data: "AAAAGGZ0eXBpc29t",

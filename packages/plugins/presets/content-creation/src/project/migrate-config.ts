@@ -4,6 +4,7 @@ import { contentProjectMigration002To3 } from "./migrations/002_to_3";
 import { contentProjectMigration003To4 } from "./migrations/003_to_4";
 import { contentProjectMigration004To5 } from "./migrations/004_to_5";
 import { contentProjectMigration005To6 } from "./migrations/005_to_6";
+import { contentProjectMigration006To7 } from "./migrations/006_to_7";
 import { CONTENT_CREATION_SCHEMA_VERSION } from "./types";
 
 const CONTENT_PROJECT_MIGRATIONS = [
@@ -12,6 +13,7 @@ const CONTENT_PROJECT_MIGRATIONS = [
 	contentProjectMigration003To4,
 	contentProjectMigration004To5,
 	contentProjectMigration005To6,
+	contentProjectMigration006To7,
 ] as const;
 
 export function migrateContentProjectConfig(value: unknown): VersionedConfigMigrationResult {

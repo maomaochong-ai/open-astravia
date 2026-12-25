@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	appendContentPromptReferences,
+	contentPromptOriginalTextFromData,
 	contentPromptText,
+	contentPromptTextFromData,
 	contentPromptDocumentsEqual,
 	createContentPromptDocument,
 	listContentPromptBindingIds,
@@ -49,5 +51,19 @@ describe("structured prompt documents", () => {
 		]);
 		expect(listContentPromptSourceNodeIds(document)).toEqual(["prompt-node"]);
 		expect(contentPromptDocumentsEqual(document, structuredClone(document))).toBe(true);
+	});
+
+	it("falls back to the flat prompt when a stale prompt document has no text", () => {
+		const staleEmptyDocument = { version: 1 as const, segments: [] };
+		const data = { prompt: "雨夜霓虹街头", promptDocument: staleEmptyDocument };
+
+		expect(contentPromptOriginalTextFromData(data)).toBe("雨夜霓虹街头");
+		expect(contentPromptTextFromData(data)).toBe("雨夜霓虹街头");
+
+		const withDocument = {
+			prompt: "ignored fallback",
+			promptDocument: { version: 1 as const, segments: [{ type: "text" as const, text: "文档文本" }] },
+		};
+		expect(contentPromptOriginalTextFromData(withDocument)).toBe("文档文本");
 	});
 });

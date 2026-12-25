@@ -15,8 +15,13 @@ describe("content node definitions", () => {
 	it("keeps every node kind in a single registry with unique port ids", () => {
 		expect(CONTENT_NODE_DEFINITIONS.map((definition) => definition.kind)).toEqual([
 			"prompt",
+			"script",
 			"image-generator",
 			"video-generator",
+			"audio-generator",
+			"stage3d",
+			"editor",
+			"director",
 			"asset",
 			"output",
 		]);
@@ -60,8 +65,13 @@ describe("content node definitions", () => {
 
 		expect(resolveContentConnection(project, prompt, video)).toEqual({ sourceHandle: "text", targetHandle: "prompt" });
 		expect(listCompatibleNodeKinds(project, prompt, "source", "text")).toEqual([
+			"script",
 			"image-generator",
 			"video-generator",
+			"audio-generator",
+			"stage3d",
+			"editor",
+			"director",
 			"output",
 		]);
 	});

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ContentProjectCommand } from "../project/commands";
 import type { ContentHistoryMetadata, ContentProjectHistoryView } from "../project/history";
 import type { ContentProjectDocument } from "../project/types";
+import type { ContentCanvasState } from "../project/repository";
 import type { ImportedContentAsset, ImportedContentReference } from "../generation/types";
 import type { ContentImageEditRequest } from "../image-edit/image-edit-document";
 import type { ContentCreationPluginRuntime } from "../plugin/runtime";
@@ -11,6 +12,28 @@ import {
 	useContentCreationRuntime,
 } from "../plugin/runtime-context";
 import { GraphWorkspace } from "../canvas/GraphWorkspace";
+import { ConfirmDialog } from "../canvas/ConfirmDialog";
+import { CanvasDocumentTabs } from "../canvas/CanvasDocumentTabs";
+import { createImportedMediaFile, createImportedMediaFileBatch } from "../node/imported-media-file";
+import { RemakeWorkbench } from "../remake/RemakeWorkbench";
+import { ContentStudioHub, type StudioPage } from "../studio/ContentStudioHub";
+import { rememberLastStory } from "../interactive/InteractiveStoryWorkbench";
+import { Director3DWorkbench } from "../studio/Director3DWorkbench";
+import { resolveSubtitleStyle } from "../timeline/editor-filters";
+import type { ContentScriptShot, ContentStage3DNodeData } from "../project/types";
+import type { ContentStoryEntity } from "../agent/entity-extraction";
+import type { RemakePlan } from "../remake/remake-plan";
+import { parseDefaultKindNodeName } from "../project/node-semantics";
+import { resolveNodeExecutionPrompt } from "../node/prompt-sources";
+import { formatDirectorOutputText } from "../node/director-output";
+import {
+	buildScriptGenerationPrompt,
+	parseScriptGenerationResponse,
+	resolveScriptSourceText,
+} from "../node/script-generation";
+import { canvasAssetScopeKey, collectCanvasAssets } from "../canvas/canvas-asset-scope";
+import { isStaleContentCommandError } from "../project/dispatch-errors";
+import { VideoEditorWorkbench } from "../studio/VideoEditorWorkbench";
 import {
 	CONTENT_SELECTION_PROMPT_ATTACHMENT_ID,
 	createContentSelectionPromptAttachment,
@@ -33,15 +56,76 @@ function ContentCreationPanelContent() {
 	const [history, setHistory] = useState<ContentProjectHistoryView>(() => workspaceHistoryEmpty());
 	const [error, setError] = useState<string | null>(null);
 	const [assetPreviewUrls, setAssetPreviewUrls] = useState<ReadonlyMap<string, string>>(new Map());
+	const [directorEntities, setDirectorEntities] = useState<readonly ContentStoryEntity[]>([]);
 	const [selectedNodeIds, setSelectedNodeIds] = useState<readonly string[]>([]);
 	const [modelRevision, setModelRevision] = useState(0);
+	const [studioPage, setStudioPage] = useState<StudioPage | null>(null);
+	const [storyboardViewActive, setStoryboardViewActive] = useState(false);
+	const [viewModeRequest, setViewModeRequest] = useState<{ mode: "canvas" | "storyboard"; seq: number }>();
+	const [restoreInteractiveLast, setRestoreInteractiveLast] = useState(false);
+	const [interactiveStoryTabs, setInteractiveStoryTabs] = useState<
+		Array<{ id: string; title: string; updatedAt: string }>
+	>([]);
+	const [nodeWorkbench, setNodeWorkbench] = useState<"editor" | "director3d" | "remake-editor" | null>(null);
+	const [pendingCanvasClose, setPendingCanvasClose] = useState<{
+		id: string;
+		name: string;
+		nodeCount: number;
+	} | null>(null);
+	const [canvasCloseError, setCanvasCloseError] = useState<string | null>(null);
+	const [canvasCloseLoading, setCanvasCloseLoading] = useState(false);
+	const [canvasState, setCanvasState] = useState<ContentCanvasState>({
+		activeCanvasId: "default",
+		canvases: [{ id: "default", name: "" }],
+	});
+	const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+	const [directorLaunch, setDirectorLaunch] = useState<{
+		sourceNodeId?: string;
+		initialStageData?: ContentStage3DNodeData;
+		initialTab?: "scene" | "actors" | "cameras" | "props" | "light" | "snapshots";
+		initialModelCodeOpen?: boolean;
+		autoSyncCameras?: boolean;
+	} | null>(null);
+	const [editorInitialTab, setEditorInitialTab] = useState<"canvas" | "assets" | "subtitles">("canvas");
 	const promptAttachment = usePromptAttachment();
+	const directorRunsRef = useRef(new Set<string>());
+	const scriptRunsRef = useRef(new Set<string>());
 	const publishedSelectionRef = useRef<string | null>(null);
 	const dismissedSelectionRef = useRef<string | null>(null);
 	const previousSelectionRef = useRef("");
 	const workspace = runtime.workspace;
 	const generation = runtime.generation;
+
+	// Respond to runtime.requestCanvasViewMode(...) calls from studio views (e.g. Remake stage "Open storyboard").
+	useEffect(() => {
+		return runtime.subscribeCanvasViewMode((mode) => {
+			setViewModeRequest((previous) => ({ mode, seq: (previous?.seq ?? 0) + 1 }));
+		});
+	}, [runtime]);
 	const assetPreviewResolver = runtime.assetPreviewResolver;
+	const refreshDirectorEntities = useCallback(
+		(projectId: string | undefined) => {
+			if (!projectId) {
+				setDirectorEntities([]);
+				return Promise.resolve<readonly ContentStoryEntity[]>([]);
+			}
+			return runtime
+				.readPluginJson(projectEntitiesStorageKey(projectId))
+				.then((raw) => {
+					const entities = parseStoredDirectorEntities(raw);
+					setDirectorEntities(entities);
+					return entities;
+				})
+				.catch(() => {
+					setDirectorEntities([]);
+					return [] as readonly ContentStoryEntity[];
+				});
+		},
+		[runtime],
+	);
+	useEffect(() => {
+		void refreshDirectorEntities(project?.projectId);
+	}, [project?.projectId, refreshDirectorEntities]);
 	const models = useMemo(() => generation.listModels(), [generation, modelRevision]);
 	const selectionSignature = useMemo(
 		() => `${project?.projectId ?? ""}\u0000${[...selectedNodeIds].sort().join("\u0001")}`,
@@ -52,7 +136,12 @@ function ContentCreationPanelContent() {
 		const selectedNodes = project.graph.nodes.filter((node) => selectedNodeIds.includes(node.id));
 		if (selectedNodes.length === 0) return null;
 		// 输入框逐条画出条目，所以按节点给名字；label 只是没有 labels 时的回退说法。
-		const names = selectedNodes.map((node) => node.name?.trim() || t(`node.kind.${node.kind}`));
+		const names = selectedNodes.map((node) => {
+			const raw = node.name?.trim() ?? "";
+			const ordinal = parseDefaultKindNodeName(node.kind, raw);
+			if (ordinal !== null) return `${t(`node.kind.${node.kind}`)}${ordinal ? ` ${ordinal}` : ""}`;
+			return raw || t(`node.kind.${node.kind}`);
+		});
 		const label = names.length === 1 ? names[0] : t("selection.count", { count: selectedNodes.length });
 		return createContentSelectionPromptAttachment(project, selectedNodeIds, label, names);
 	}, [project, selectedNodeIds, t]);
@@ -105,6 +194,7 @@ function ContentCreationPanelContent() {
 		let active = true;
 		setProject(workspace.getSnapshot(cwd));
 		setHistory(workspace.getHistoryView(cwd));
+		setSaveState(workspace.getSaveState(cwd));
 		setSelectedNodeIds([]);
 		setError(null);
 		const unsubscribe = workspace.subscribe(cwd, () => {
@@ -112,6 +202,9 @@ function ContentCreationPanelContent() {
 				setProject(workspace.getSnapshot(cwd));
 				setHistory(workspace.getHistoryView(cwd));
 			}
+		});
+		const unsubscribeSave = workspace.subscribeSave(cwd, () => {
+			if (active) setSaveState(workspace.getSaveState(cwd));
 		});
 		void workspace
 			.load(cwd)
@@ -124,17 +217,73 @@ function ContentCreationPanelContent() {
 		return () => {
 			active = false;
 			unsubscribe();
+			unsubscribeSave();
 		};
 	}, [cwd, generation, runtime, t, workspace]);
 	useEffect(() => {
 		let active = true;
-		if (!project) {
-			setAssetPreviewUrls(new Map());
+		const refresh = () => {
+			void workspace
+				.listCanvases(cwd)
+				.then((next) => {
+					if (active) setCanvasState(next);
+				})
+				.catch(() => undefined);
+		};
+		refresh();
+		const unsubscribe = workspace.subscribe(cwd, refresh);
+		return () => {
+			active = false;
+			unsubscribe();
+		};
+	}, [cwd, workspace]);
+	useEffect(() => {
+		let active = true;
+		if (!cwd) {
+			setInteractiveStoryTabs([]);
 			return () => {
 				active = false;
 			};
 		}
-		void assetPreviewResolver.resolveAll(project.cwd, project.assets).then((urls) => {
+		void (runtime.interactiveStories?.load
+			? runtime.interactiveStories.load(cwd, project?.workflow.title)
+			: Promise.resolve([])
+		)
+			.then((stories) => {
+				if (!active) return;
+				setInteractiveStoryTabs(
+					[...stories]
+						.map((story) => ({ id: story.id, title: story.title, updatedAt: story.updatedAt }))
+						.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+				);
+			})
+			.catch(() => {
+				if (active) setInteractiveStoryTabs([]);
+			});
+		return () => {
+			active = false;
+		};
+	}, [cwd, project?.projectId, project?.workflow.title, runtime, studioPage]);
+	const canvasAssetScope = useMemo(() => (project ? collectCanvasAssets(project) : []), [project]);
+	const canvasAssetScopeKeyValue = useMemo(
+		() => (project ? canvasAssetScopeKey(project.cwd, canvasAssetScope) : ""),
+		[canvasAssetScope, project],
+	);
+	const projectRef = useRef(project);
+	projectRef.current = project;
+	useEffect(() => {
+		let active = true;
+		const currentProject = projectRef.current;
+		if (!currentProject || canvasAssetScopeKeyValue === "") {
+			setAssetPreviewUrls((current) => (current.size === 0 ? current : new Map()));
+			return () => {
+				active = false;
+			};
+		}
+		// Only resolve previews for the canvas asset working set; unrelated project assets
+		// (timeline-only or other canvases) are not needed to paint this canvas.
+		const assets = collectCanvasAssets(currentProject);
+		void assetPreviewResolver.resolveAll(currentProject.cwd, assets).then((urls) => {
 			if (active) {
 				setAssetPreviewUrls((current) => (previewUrlMapsEqual(current, urls) ? current : urls));
 			}
@@ -142,7 +291,7 @@ function ContentCreationPanelContent() {
 		return () => {
 			active = false;
 		};
-	}, [assetPreviewResolver, project]);
+	}, [assetPreviewResolver, canvasAssetScopeKeyValue]);
 
 	const dispatch = useCallback(
 		async (commands: readonly ContentProjectCommand[], historyMetadata?: ContentHistoryMetadata) => {
@@ -150,28 +299,14 @@ function ContentCreationPanelContent() {
 				setError(null);
 				await workspace.dispatch(cwd, commands, undefined, historyMetadata);
 			} catch (dispatchError) {
+				// Late async callbacks (auto-height/rAF/generation completion) may target a node the
+				// user already deleted; that is a stale update, not a save failure.
+				if (isStaleContentCommandError(dispatchError)) return;
 				setError(t("error.save"));
 				runtime.notifyError(t("error.save"), dispatchError);
 			}
 		},
 		[cwd, runtime, t, workspace],
-	);
-	const runNode = useCallback(
-		async (nodeId: string) => {
-			if (!cwd) {
-				setError(t("error.outputWorkspaceRequired"));
-				runtime.notifyError(t("error.outputWorkspaceRequired"), new Error("workspace is required"));
-				return;
-			}
-			try {
-				setError(null);
-				await generation.runNode(cwd, nodeId);
-			} catch (generationError) {
-				// The job owns the user-facing error; renderer logging preserves diagnostic details.
-				console.error("[plugin:content-creation] generation failed", generationError);
-			}
-		},
-		[cwd, generation, runtime, t],
 	);
 	const runImageEdit = useCallback(
 		async (nodeId: string, edit: ContentImageEditRequest) => {
@@ -184,7 +319,26 @@ function ContentCreationPanelContent() {
 				setError(null);
 				await generation.runImageEdit(cwd, nodeId, edit);
 			} catch (generationError) {
-				console.error("[plugin:content-creation] image editing failed", generationError);
+				setError(t("error.generate"));
+				runtime.notifyError(t("error.generate"), generationError);
+			}
+		},
+		[cwd, generation, runtime, t],
+	);
+	const retrySave = useCallback(async () => {
+		try {
+			await workspace.retrySave(cwd);
+		} catch (retryError) {
+			setError(t("error.save"));
+			runtime.notifyError(t("error.save"), retryError);
+		}
+	}, [cwd, runtime, t, workspace]);
+	const cancelJob = useCallback(
+		async (jobId: string) => {
+			try {
+				await generation.cancelJob(cwd, jobId);
+			} catch (cancelError) {
+				runtime.notifyError(t("error.cancelJob"), cancelError);
 			}
 		},
 		[cwd, generation, runtime, t],
@@ -201,6 +355,680 @@ function ContentCreationPanelContent() {
 			}
 		},
 		[cwd, runtime, t, workspace],
+	);
+	const switchCanvas = useCallback(
+		(canvasId: string) => {
+			if (!cwd) return;
+			void workspace.switchCanvas(cwd, canvasId).catch((switchError: unknown) => {
+				runtime.notifyError(t("canvas.tabs.switchFailed"), switchError);
+			});
+		},
+		[cwd, runtime, t, workspace],
+	);
+	const createCanvas = useCallback(
+		(name: string) => {
+			if (!cwd) return;
+			void workspace.createCanvas(cwd, name).catch((createError: unknown) => {
+				runtime.notifyError(t("canvas.tabs.createFailed"), createError);
+			});
+		},
+		[cwd, runtime, t, workspace],
+	);
+	const renameCanvas = useCallback(
+		(canvasId: string, name: string) => {
+			if (!cwd) return;
+			void workspace.renameCanvas(cwd, canvasId, name).catch((renameError: unknown) => {
+				runtime.notifyError(t("canvas.tabs.rename"), renameError);
+			});
+		},
+		[cwd, runtime, t, workspace],
+	);
+	const deleteCanvas = useCallback(
+		async (canvasId: string) => {
+			if (!cwd) throw new Error(t("error.outputWorkspaceRequired"));
+			await workspace.deleteCanvas(cwd, canvasId);
+		},
+		[cwd, t, workspace],
+	);
+	const confirmCloseCanvas = useCallback(async () => {
+		if (!pendingCanvasClose || canvasCloseLoading) return;
+		setCanvasCloseLoading(true);
+		setCanvasCloseError(null);
+		try {
+			await deleteCanvas(pendingCanvasClose.id);
+			setCanvasCloseLoading(false);
+			setPendingCanvasClose(null);
+		} catch (closeError) {
+			setCanvasCloseLoading(false);
+			setCanvasCloseError(t("canvas.tabs.deleteFailed"));
+			runtime.notifyError(t("canvas.tabs.deleteFailed"), closeError);
+		}
+	}, [canvasCloseLoading, deleteCanvas, pendingCanvasClose, runtime, t]);
+	const runDirectorAction = useCallback(
+		async (
+			nodeId: string,
+			action: "breakdown" | "characters",
+			prompt: string,
+			options: { aspectRatio?: string; quality?: string; autoBuild?: boolean; modelKey?: string },
+		) => {
+			if (directorRunsRef.current.has(nodeId)) return;
+			directorRunsRef.current.add(nodeId);
+			const hasNode = Boolean(project?.graph.nodes.some((node) => node.id === nodeId));
+			if (hasNode) {
+				await dispatch(
+					[
+						{ type: "node.status", nodeId, status: "running" },
+						{ type: "node.update", nodeId, data: { errorMessage: undefined } },
+					],
+					{ record: false },
+				);
+			}
+			let succeeded = false;
+			let failureMessage: string | null = null;
+			try {
+				if (!cwd) throw new Error(t("studio.remake.workspaceRequired"));
+				if (!prompt.trim()) throw new Error(t("director.promptRequired"));
+				if (typeof runtime.getModels === "function") {
+					const catalog = await runtime.getModels().catch(() => null);
+					if (catalog && catalog.models.length === 0) {
+						throw new Error(t("nodeEditor.modelUnavailable"));
+					}
+				}
+				const directorNode = project?.graph.nodes.find((node) => node.id === nodeId);
+				const aspectRatio = options.aspectRatio ?? directorNode?.data.aspectRatio;
+				const modelKey = options.modelKey ?? directorNode?.data.modelKey;
+				const adapted = await runtime.adaptRemakePlan({
+					sourceText: prompt,
+					...(aspectRatio ? { aspectRatio } : {}),
+					...(modelKey ? { modelKey } : {}),
+					targetDurationSec: 60,
+				});
+				if (!adapted.validation.ok) {
+					throw new Error(t("director.validationFailed", { count: adapted.validation.issues.length }));
+				}
+				// The dock aspect selector is the source of truth for the adapted plan ratio.
+				const plan = aspectRatio && adapted.plan.aspectRatio !== aspectRatio
+					? { ...adapted.plan, aspectRatio }
+					: adapted.plan;
+				// Upstream runNode writes the adapted shots/output back onto the director node so its eyebrow and downstream text readers see the result.
+				const scriptShots = buildDirectorScriptShots(plan);
+				const outputText = formatDirectorOutputText(scriptShots, {
+					title: plan.adaptedTitle,
+					labels: {
+						title: t("director.output.title"),
+						scene: t("director.output.scene"),
+						camera: t("director.output.camera"),
+						visual: t("director.output.visual"),
+						dialogue: t("director.output.dialogue"),
+					},
+					separator: t("director.output.separator"),
+				});
+				if (hasNode) {
+					await dispatch([{ type: "node.update", nodeId, data: { scriptShots, outputText } }]);
+				}
+				if (action === "breakdown") {
+					if (options.autoBuild === false) {
+						runtime.notify(t("director.planReady", { title: plan.adaptedTitle }));
+						succeeded = true;
+						return;
+					}
+					const applied = await runtime.applyRemakePlan(cwd, plan, {
+						idPrefix: `director-${crypto.randomUUID().slice(0, 6)}`,
+						characterLabel: t("remake.node.character"),
+						sceneLabel: t("remake.node.scene"),
+						shotLabel: t("remake.node.shot"),
+						outputLabel: t("remake.node.output"),
+						...(hasNode ? { directorNodeId: nodeId } : {}),
+					});
+					// Bind generated shot nodes so branch derivation knows the current shot branch.
+					const boundShots = scriptShots.map((shot, index) => ({
+						...shot,
+						...(applied.nodeMap.shotPrompts[index] ? { promptNodeId: applied.nodeMap.shotPrompts[index] } : {}),
+						...(applied.nodeMap.shotVideos[index] ? { videoNodeId: applied.nodeMap.shotVideos[index] } : {}),
+					}));
+					if (hasNode) {
+						await dispatch([{ type: "node.update", nodeId, data: { scriptShots: boundShots } }]);
+					}
+					runtime.notify(t("director.breakdownDone", { shots: plan.shots.length, nodes: applied.nodeCount }));
+					succeeded = true;
+					return;
+				}
+				const baseX = (directorNode?.position.x ?? 320) + 360;
+				const baseY = directorNode?.position.y ?? 200;
+				const commands = plan.characters.map((character, index) => ({
+					type: "node.add" as const,
+					node: {
+						id: crypto.randomUUID(),
+						kind: "prompt" as const,
+						name: `角色 · ${character.name}`,
+						purpose: character.role,
+						position: { x: baseX, y: baseY + index * 170 },
+						data: {
+							prompt: [
+								character.name,
+								character.role,
+								character.description,
+								character.visualPrompt,
+								character.voiceStyle ? `声线：${character.voiceStyle}` : undefined,
+							]
+								.filter(Boolean)
+								.join("\n"),
+						},
+					},
+				}));
+				if (commands.length === 0) throw new Error(t("director.noCharacters"));
+				await dispatch(commands);
+				if (project?.projectId) {
+					const key = projectEntitiesStorageKey(project.projectId);
+					const existing = parseStoredDirectorEntities(await runtime.readPluginJson(key).catch(() => null));
+					const merged = mergeDirectorEntities(existing, plan);
+					await runtime.writePluginJson(key, merged).catch(() => undefined);
+					setDirectorEntities(merged);
+				}
+				runtime.notify(t("director.charactersDone", { count: commands.length }));
+				succeeded = true;
+			} catch (directorError) {
+				failureMessage = directorError instanceof Error ? directorError.message : String(directorError);
+				runtime.notifyError(t("error.director"), directorError);
+				throw directorError;
+			} finally {
+				if (hasNode) {
+					const commands: ContentProjectCommand[] = [
+						{ type: "node.status", nodeId, status: succeeded ? "idle" : "failed" },
+					];
+					if (!succeeded && failureMessage) {
+						commands.push({ type: "node.update", nodeId, data: { errorMessage: failureMessage } });
+					}
+					await dispatch(commands, { record: false });
+				}
+				directorRunsRef.current.delete(nodeId);
+			}
+		},
+		[cwd, dispatch, project?.graph.nodes, project?.projectId, runtime, t],
+	);
+	const runScriptAction = useCallback(
+		async (
+			nodeId: string,
+			action: "generate" | "characters",
+			prompt: string,
+			options: { modelKey?: string } = {},
+		) => {
+			if (scriptRunsRef.current.has(nodeId)) return;
+			scriptRunsRef.current.add(nodeId);
+			const hasNode = Boolean(project?.graph.nodes.some((node) => node.id === nodeId));
+			if (hasNode) {
+				await dispatch(
+					[
+						{ type: "node.status", nodeId, status: "running" },
+						{ type: "node.update", nodeId, data: { errorMessage: undefined } },
+					],
+					{ record: false },
+				);
+			}
+			let succeeded = false;
+			let failureMessage: string | null = null;
+			try {
+				const scriptNode = project?.graph.nodes.find((node) => node.id === nodeId);
+				const sourceText = prompt.trim() || resolveScriptSourceText(scriptNode?.data ?? {});
+				if (!sourceText) throw new Error(t("node.script.sourceRequired"));
+				if (typeof runtime.getModels === "function") {
+					const catalog = await runtime.getModels().catch(() => null);
+					if (catalog && catalog.models.length === 0) {
+						throw new Error(t("nodeEditor.modelUnavailable"));
+					}
+				}
+				const modelKey = options.modelKey ?? scriptNode?.data.modelKey;
+				if (action === "generate") {
+					const generationPrompt = buildScriptGenerationPrompt(sourceText);
+					const response = await runtime.completeRemakeText({
+						...(modelKey ? { modelKey } : {}),
+						systemPrompt: generationPrompt.systemPrompt,
+						prompt: generationPrompt.prompt,
+					});
+					const parsed = parseScriptGenerationResponse(response.text, sourceText);
+					const outputText =
+						parsed.outputText ??
+						formatDirectorOutputText(parsed.scriptShots, {
+							labels: {
+								title: t("director.output.title"),
+								scene: t("director.output.scene"),
+								camera: t("director.output.camera"),
+								visual: t("director.output.visual"),
+								dialogue: t("director.output.dialogue"),
+							},
+							separator: t("director.output.separator"),
+						});
+					if (hasNode) {
+						await dispatch([
+							{ type: "node.update", nodeId, data: { scriptShots: parsed.scriptShots, outputText } },
+						]);
+					}
+					runtime.notify(t("node.script.generated", { count: parsed.scriptShots.length }));
+					succeeded = true;
+					return;
+				}
+				const extraction = await runtime.extractContentEntities({
+					text: sourceText,
+					...(modelKey ? { modelKey } : {}),
+				});
+				const existing = projectEntitiesStorageKey(project?.projectId ?? "");
+				const stored = project?.projectId
+					? parseStoredDirectorEntities(await runtime.readPluginJson(existing).catch(() => null))
+					: [];
+				const merged = mergeScriptEntities(stored, extraction.entities);
+				const existingNodeNames = new Set(
+					(project?.graph.nodes ?? []).map((node) => node.name?.trim().toLowerCase() ?? ""),
+				);
+				const baseX = (scriptNode?.position.x ?? 320) + 420;
+				const baseY = scriptNode?.position.y ?? 200;
+				const created = extraction.entities.filter(
+					(entity) => entity.kind === "character" && !existingNodeNames.has(entity.name.trim().toLowerCase()),
+				);
+				const commands: ContentProjectCommand[] = created.map((entity, index) => ({
+					type: "node.add",
+					node: {
+						id: crypto.randomUUID(),
+						kind: "prompt",
+						name: entity.name,
+						purpose: `character: ${entity.description}`.slice(0, 200),
+						position: { x: baseX, y: baseY + index * 170 },
+						data: { prompt: entity.visualPrompt || entity.description },
+					},
+				}));
+				if (commands.length > 0) await dispatch(commands);
+				if (project?.projectId) {
+					await runtime.writePluginJson(existing, merged).catch(() => undefined);
+					setDirectorEntities(merged);
+				}
+				runtime.notify(t("node.script.extractDone", { count: extraction.entities.length }));
+				succeeded = true;
+			} catch (scriptError) {
+				failureMessage = scriptError instanceof Error ? scriptError.message : String(scriptError);
+				runtime.notifyError(t("error.script"), scriptError);
+				throw scriptError;
+			} finally {
+				if (hasNode) {
+					const commands: ContentProjectCommand[] = [
+						{ type: "node.status", nodeId, status: succeeded ? "idle" : "failed" },
+					];
+					if (!succeeded && failureMessage) {
+						commands.push({ type: "node.update", nodeId, data: { errorMessage: failureMessage } });
+					}
+					await dispatch(commands, { record: false });
+				}
+				scriptRunsRef.current.delete(nodeId);
+			}
+		},
+		[dispatch, project, runtime, t],
+	);
+	const runNode = useCallback(
+		async (nodeId: string) => {
+			const node = project?.graph.nodes.find((candidate) => candidate.id === nodeId);
+			if (node?.kind === "director" && project) {
+				const prompt = resolveNodeExecutionPrompt(project, node);
+				if (!prompt.trim()) {
+					runtime.notify(t("director.promptRequired"));
+					return;
+				}
+				try {
+					await runDirectorAction(nodeId, "breakdown", prompt, {
+						autoBuild: node.data.autoCreateWorkflow !== false,
+					});
+				} catch {
+					// runDirectorAction already reported the failure.
+				}
+				return;
+			}
+			if (node?.kind === "script" && project) {
+				const prompt = resolveNodeExecutionPrompt(project, node);
+				if (!prompt.trim() && !resolveScriptSourceText(node.data)) {
+					runtime.notify(t("node.script.sourceRequired"));
+					return;
+				}
+				try {
+					await runScriptAction(nodeId, "generate", prompt, {
+						...(node.data.modelKey ? { modelKey: node.data.modelKey } : {}),
+					});
+				} catch {
+					// runScriptAction already reported the failure.
+				}
+				return;
+			}
+			if (!cwd) {
+				setError(t("error.outputWorkspaceRequired"));
+				runtime.notifyError(t("error.outputWorkspaceRequired"), new Error("workspace is required"));
+				return;
+			}
+			try {
+				setError(null);
+				await generation.runNode(cwd, nodeId);
+			} catch (generationError) {
+				// The job owns the async user-facing error; synchronous preflight failures still need a visible reason.
+				console.error("[plugin:content-creation] generation failed", generationError);
+				const message = generationError instanceof Error ? generationError.message : String(generationError);
+				if (message.includes("requires a prompt") || message.includes("requires a workspace output directory")) {
+					const key = message.includes("prompt") ? "error.promptRequired" : "error.outputWorkspaceRequired";
+					setError(t(key));
+					runtime.notifyError(t(key), new Error(t(key)));
+					return;
+				}
+				setError(t("error.generate"));
+				runtime.notifyError(t("error.generate"), generationError);
+			}
+		},
+		[cwd, generation, project, runDirectorAction, runScriptAction, runtime, t],
+	);
+	const runAllNodes = useCallback(() => {
+		if (!cwd) return;
+		void (async () => {
+			const nodes = project?.graph.nodes ?? [];
+			let ranDirector = false;
+			let ranScript = false;
+			for (const node of nodes) {
+				if (node.kind !== "script" || !project) continue;
+				const prompt = resolveNodeExecutionPrompt(project, node);
+				if (!prompt.trim() && !resolveScriptSourceText(node.data)) continue;
+				try {
+					await runScriptAction(node.id, "generate", prompt, {
+						...(node.data.modelKey ? { modelKey: node.data.modelKey } : {}),
+					});
+					ranScript = true;
+				} catch {
+					// runScriptAction already reported the failure; continue with remaining nodes.
+				}
+			}
+			for (const node of nodes) {
+				if (node.kind !== "director" || !project) continue;
+				const prompt = resolveNodeExecutionPrompt(project, node);
+				if (!prompt.trim()) continue;
+				try {
+					await runDirectorAction(node.id, "breakdown", prompt, {
+						autoBuild: node.data.autoCreateWorkflow !== false,
+					});
+					ranDirector = true;
+				} catch {
+					// runDirectorAction already reported the failure; continue with remaining nodes.
+				}
+			}
+			const hasGenerationNodes = nodes.some(
+				(node) =>
+					node.kind === "image-generator" ||
+					node.kind === "video-generator" ||
+					node.kind === "audio-generator",
+			);
+			if (!hasGenerationNodes && (ranDirector || ranScript)) return;
+			await runtime.prepareAllGenerationRun(cwd);
+		})().catch((error: unknown) => {
+			const message = error instanceof Error ? error.message : String(error);
+			if (message.includes("no executable generation nodes")) {
+				runtime.notify(t("error.noRunnableNodes"));
+				return;
+			}
+			if (message.includes("requires a prompt")) {
+				runtime.notifyError(t("error.promptRequired"), new Error(t("error.promptRequired")));
+				return;
+			}
+			runtime.notifyError(t("error.generate"), error);
+		});
+	}, [cwd, project, runDirectorAction, runScriptAction, runtime, t]);
+	const runScopedNodes = useCallback(
+		(nodeIds: readonly string[]) => {
+			if (!cwd) return;
+			void (async () => {
+				const nodes = project?.graph.nodes ?? [];
+				for (const node of nodes) {
+					if (node.kind !== "script" || !nodeIds.includes(node.id) || !project) continue;
+					const prompt = resolveNodeExecutionPrompt(project, node);
+					if (!prompt.trim() && !resolveScriptSourceText(node.data)) continue;
+					try {
+						await runScriptAction(node.id, "generate", prompt, {
+							...(node.data.modelKey ? { modelKey: node.data.modelKey } : {}),
+						});
+					} catch {
+						// runScriptAction already reported the failure.
+					}
+				}
+				for (const node of nodes) {
+					if (node.kind !== "director" || !nodeIds.includes(node.id) || !project) continue;
+					const prompt = resolveNodeExecutionPrompt(project, node);
+					if (!prompt.trim()) continue;
+					try {
+						await runDirectorAction(node.id, "breakdown", prompt, {
+							autoBuild: node.data.autoCreateWorkflow !== false,
+						});
+					} catch {
+						// runDirectorAction already reported the failure.
+					}
+				}
+				const generatorIds = nodeIds.filter((nodeId) => {
+					const node = nodes.find((candidate) => candidate.id === nodeId);
+					return (
+						node?.kind === "image-generator" ||
+						node?.kind === "video-generator" ||
+						node?.kind === "audio-generator"
+					);
+				});
+				if (generatorIds.length === 0) return;
+				await runtime.prepareRemakeGenerationRun(cwd, generatorIds);
+			})().catch((error: unknown) => {
+				const message = error instanceof Error ? error.message : String(error);
+				if (message.includes("no executable generation nodes")) {
+					runtime.notify(t("error.noRunnableNodes"));
+					return;
+				}
+				if (message.includes("requires a prompt")) {
+					runtime.notifyError(t("error.promptRequired"), new Error(t("error.promptRequired")));
+					return;
+				}
+				runtime.notifyError(t("error.generate"), error);
+			});
+		},
+		[cwd, project, runDirectorAction, runScriptAction, runtime, t],
+	);
+	const runSpawnAudioToVideo = useCallback(
+		async (nodeId: string) => {
+			const audioNode = project?.graph.nodes.find((node) => node.id === nodeId);
+			if (!audioNode) return;
+			const videoId = crypto.randomUUID();
+			await dispatch([
+				{
+					type: "node.add",
+					node: {
+						id: videoId,
+						kind: "video-generator",
+						name: t("node.kind.video-generator"),
+						position: { x: (audioNode.position.x ?? 0) + 440, y: audioNode.position.y ?? 0 },
+						data: { duration: 5, resolution: "720p" },
+					},
+				},
+				{ type: "edge.connect", source: nodeId, target: videoId, sourceHandle: "audio" },
+			]);
+		},
+		[dispatch, project?.graph.nodes, t],
+	);
+	const runEditorAction = useCallback(
+		async (
+			nodeId: string,
+			action: "open" | "quickCompose" | "mixCut" | "subtitleMode" | "batchDrama",
+		) => {
+			if (action === "open" || action === "subtitleMode") {
+				setEditorInitialTab(action === "subtitleMode" ? "subtitles" : "canvas");
+				setNodeWorkbench("editor");
+				return;
+			}
+			if (action === "batchDrama") {
+				setEditorInitialTab("canvas");
+				setNodeWorkbench("editor");
+				return;
+			}
+			if (!cwd) {
+				runtime.notify(t("studio.remake.workspaceRequired"));
+				return;
+			}
+			try {
+				if (action === "mixCut") {
+					const sourceIds = new Set(
+						project?.graph.edges.filter((edge) => edge.target === nodeId).map((edge) => edge.source) ?? [],
+					);
+					const sourceNodes = project?.graph.nodes.filter((node) => sourceIds.has(node.id)) ?? [];
+					const existingClips = new Set(
+						project?.timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.assetId)).filter(Boolean) ?? [],
+					);
+					const commands: ContentProjectCommand[] = [];
+					let videoStart = project?.timeline.tracks.find((track) => track.id === "video-1")?.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0) ?? 0;
+					let audioStart = project?.timeline.tracks.find((track) => track.id === "audio-1")?.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0) ?? 0;
+					for (const source of sourceNodes) {
+						const assetIds = source.kind === "asset" ? [source.data.assetId, ...(source.data.assetIds ?? [])].filter(Boolean) : [source.data.assetId].filter(Boolean);
+						for (const assetId of assetIds as string[]) {
+							if (existingClips.has(assetId)) continue;
+							const asset = project?.assets.find((item) => item.id === assetId);
+							if (!asset) continue;
+							const isAudio = asset.kind === "audio";
+							commands.push({
+								type: "timeline.clip.add",
+								clip: {
+									trackId: isAudio ? "audio-1" : "video-1",
+									assetId,
+									start: isAudio ? audioStart : videoStart,
+									duration: asset.duration ?? 5,
+									sourceIn: 0,
+									speed: 1,
+								},
+							});
+							if (isAudio) audioStart += asset.duration ?? 5;
+							else videoStart += asset.duration ?? 5;
+						}
+					}
+					if (commands.length > 0) await dispatch(commands);
+				}
+				const result = await runtime.renderTimeline(cwd);
+				runtime.notify(t("studio.editor.composeSaved", { path: result.outputPath }));
+			} catch (error) {
+				runtime.notifyError(t("timeline.export.failed"), error);
+			}
+		},
+		[cwd, dispatch, project, runtime, t],
+	);
+	const renderTimelineFromStoryboard = useCallback(
+		async (options?: { withSubtitles?: boolean }) => {
+			if (!cwd || !project) return;
+			const hasVideoClips = project.timeline.tracks.some(
+				(track) => track.kind === "video" && track.clips.length > 0,
+			);
+			if (!hasVideoClips) return;
+			const withSubtitles = options?.withSubtitles !== false;
+			const subtitleStyle = resolveSubtitleStyle(
+				{ fontSize: 32, color: "#ffffff", outlineColor: "#000000", alignment: "bottom" },
+				project.timeline.subtitlePreset ?? "classic",
+			);
+			try {
+				await runtime.renderTimeline(cwd, {
+					subtitleCues: withSubtitles ? (project.timeline.subtitles ?? []) : [],
+					subtitleStyle,
+					fps: 30,
+				});
+			} catch (renderError) {
+				runtime.notifyError(t("canvas.storyboard.renderFailed"), renderError);
+			}
+		},
+		[cwd, project, runtime, t],
+	);
+	const syncStage3DCaptures = useCallback(
+		async (
+			nodeId: string | undefined,
+			basePosition: { x: number; y: number },
+			captures: { label: string; prompt: string; imageDataUrl: string }[],
+			stageData: ContentStage3DNodeData | undefined,
+		): Promise<string[]> => {
+			if (!cwd || !captures.length) return [];
+			const created = captures.map((capture) => ({
+				id: crypto.randomUUID(),
+				capture,
+			}));
+			try {
+				await dispatch(
+					captures.map((capture, index) => ({
+						type: "node.add" as const,
+						node: {
+							id: created[index]!.id,
+							kind: "asset" as const,
+							name: `${capture.label} · 3D`,
+							position: { x: basePosition.x + 420, y: basePosition.y + index * 190 },
+							data: { prompt: capture.prompt },
+						},
+					})),
+				);
+				for (const item of created) {
+					const blob = await (await fetch(item.capture.imageDataUrl)).blob();
+					const file = new File([blob], `camera-${Date.now()}-${item.id.slice(0, 6)}.png`, { type: blob.type || "image/png" });
+					await generation.importAssets(cwd, item.id, [await createImportedMediaFile(file)]);
+				}
+				const linked = created.map((item) => item.id);
+				if (nodeId && stageData) {
+					const cameras = Array.isArray(stageData.cameras) ? stageData.cameras : [];
+					await dispatch([
+						{
+							type: "node.update",
+							nodeId,
+							data: {
+								stage3d: {
+									...stageData,
+									cameras: cameras.map((camera, index) => ({
+										...camera,
+										...(linked[index] ? { linkedNodeId: linked[index] } : {}),
+									})),
+								} as ContentStage3DNodeData,
+							},
+						},
+					]);
+				}
+				return linked;
+			} catch (syncError) {
+				runtime.notifyError(t("studio.d3d.snapshotFailed"), syncError);
+				return [];
+			}
+		},
+		[cwd, dispatch, generation, runtime, t],
+	);
+	const runStage3DAction = useCallback(
+		(nodeId: string, action: "syncCameras" | "modelingCode") => {
+			const node = project?.graph.nodes.find((candidate) => candidate.id === nodeId);
+			const stage = node?.data.stage3d;
+			if (action === "modelingCode") {
+				setDirectorLaunch({ sourceNodeId: nodeId, initialStageData: stage, initialTab: "props", initialModelCodeOpen: true });
+				setNodeWorkbench("director3d");
+				return;
+			}
+			const cameras = Array.isArray(stage?.cameras) ? stage.cameras : [];
+			if (cameras.length === 0) {
+				runtime.notify(t("studio.d3d.noCameras"));
+				return;
+			}
+			setDirectorLaunch({ sourceNodeId: nodeId, initialStageData: stage, initialTab: "cameras", autoSyncCameras: true });
+			setNodeWorkbench("director3d");
+		},
+		[project?.graph.nodes, runtime, t],
+	);
+	const runStage3DAIBuild = useCallback(
+		async (_nodeId: string, prompt: string) => {
+			const brief = prompt.trim();
+			if (!brief) {
+				runtime.notify(t("node.stage3d.aiPromptRequired"));
+				return;
+			}
+			if (!cwd) {
+				runtime.notify(t("error.outputWorkspaceRequired"));
+				return;
+			}
+			try {
+				await runtime.askAgentBuild3D(cwd, brief);
+				runtime.notify(t("node.stage3d.agentSent"));
+			} catch (agentError) {
+				runtime.notifyError(t("node.stage3d.agentFailed"), agentError);
+				throw agentError;
+			}
+		},
+		[cwd, runtime, t],
 	);
 	const importReferences = useCallback(
 		async (nodeId: string, files: readonly ImportedContentReference[], slotId?: string) => {
@@ -236,17 +1064,101 @@ function ContentCreationPanelContent() {
 	}
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-background font-[family-name:var(--font-sans)] text-foreground">
+		<div className="otv-canvas-root flex h-full min-h-0 flex-col">
 			{error ? (
-				<div className="shrink-0 border-b border-destructive/40 bg-destructive/10 px-3.5 py-1.5 text-xs text-destructive">
-					{error}
+				<div
+					className="otv-canvas-error-banner flex shrink-0 items-center justify-between gap-3 border-b border-destructive/40 bg-destructive/10 px-3.5 py-1.5 text-xs text-destructive"
+					role="alert"
+					data-testid="canvas-error-banner"
+				>
+					<span className="min-w-0 flex-1 break-words">{error}</span>
+					<button
+						type="button"
+						className="otv-subbar-icon-btn shrink-0"
+						title={t("action.close")}
+						aria-label={t("action.close")}
+						data-testid="canvas-error-close"
+						onClick={() => setError(null)}
+					>
+						<span className="icon-[lucide--x] block size-3.5" aria-hidden="true" />
+					</button>
 				</div>
 			) : null}
-			<main className="flex min-h-0 flex-1">
+			{!studioPage && !nodeWorkbench && !storyboardViewActive ? (
+				<div className="otv-canvas-doc-tabs" data-testid="canvas-document-tabs">
+					<div className="otv-row1-tabs" role="tablist" aria-label={t("canvas.tabs.openDocuments")}>
+						<CanvasDocumentTabs
+							canvases={canvasState.canvases}
+							activeCanvasId={canvasState.activeCanvasId}
+							activeNodeCount={project?.graph.nodes.length}
+							onSelect={switchCanvas}
+							onRequestClose={(canvas) => {
+								setCanvasCloseError(null);
+								setPendingCanvasClose(canvas);
+							}}
+						/>
+						{interactiveStoryTabs.map((story) => (
+							<button
+								key={`interactive:${story.id}`}
+								type="button"
+								role="tab"
+								aria-selected={false}
+								className="otv-tab-pill"
+								data-testid={`interactive-doc-tab-${story.id}`}
+								title={story.title}
+								onClick={() => {
+									rememberLastStory(cwd, story.id, "edit");
+									setRestoreInteractiveLast(true);
+									setStudioPage("interactive");
+								}}
+							>
+								<span className="icon-[lucide--clapperboard] block size-3 shrink-0" aria-hidden="true" />
+								<span className="otv-tab-label">{story.title}</span>
+							</button>
+						))}
+					</div>
+				</div>
+			) : null}
+			{pendingCanvasClose ? (
+				<ConfirmDialog
+					title={t("subbar.canvas.deleteConfirm", { name: pendingCanvasClose.name })}
+					message={
+						<div data-testid="canvas-tab-close-summary">
+							{pendingCanvasClose.nodeCount === 0
+								? t("subbar.canvas.deleteImpactEmpty")
+								: pendingCanvasClose.nodeCount === 1
+									? t("subbar.canvas.deleteImpactSingle")
+									: t("subbar.canvas.deleteImpactPlural", { count: pendingCanvasClose.nodeCount })}
+						</div>
+					}
+					error={canvasCloseError ?? undefined}
+					confirmLabel={t("canvas.tabs.delete")}
+					tone="danger"
+					testId="canvas-tab-close-dialog"
+					loading={canvasCloseLoading}
+					loadingLabel={t("subbar.canvas.deleteDeleting")}
+					onConfirm={() => void confirmCloseCanvas()}
+					onCancel={() => {
+						if (canvasCloseLoading) return;
+						setPendingCanvasClose(null);
+						setCanvasCloseError(null);
+					}}
+				/>
+			) : null}
+			<main className="relative flex min-h-0 flex-1 overflow-hidden">
 				<GraphWorkspace
 					project={project}
 					assetPreviewUrls={assetPreviewUrls}
 					models={models}
+					entities={directorEntities}
+					canvasState={canvasState}
+					canvasActive={!nodeWorkbench && !studioPage}
+					onViewModeChange={(mode) => setStoryboardViewActive(mode === "storyboard")}
+					viewModeRequest={viewModeRequest}
+					onSwitchCanvas={switchCanvas}
+					onCreateCanvas={createCanvas}
+					onRenameCanvas={renameCanvas}
+					onDeleteCanvas={deleteCanvas}
 					registerShortcutScope={runtime.registerShortcutScope}
 					onDispatch={dispatch}
 					history={history}
@@ -258,7 +1170,206 @@ function ContentCreationPanelContent() {
 					onImportReferences={importReferences}
 					onSelectedNodeIdsChange={setSelectedNodeIds}
 					onOpenSettings={runtime.openSettings}
+					onOpenWorkspaceTool={(tool) => {
+						if (tool === "timeline") setNodeWorkbench("editor");
+						else if (tool === "remake") setStudioPage("remake");
+						else setStudioPage("interactive");
+					}}
+					onOpenStudioPage={(page) => {
+						setRestoreInteractiveLast(false);
+						setStudioPage(page);
+					}}
+					onUploadAssets={async (files) => {
+						if (!cwd || files.length === 0) return;
+						const { imported, failed } = await createImportedMediaFileBatch(files);
+						if (imported.length === 0) {
+							runtime.notifyError(t("canvas.assets.uploadFailed"), failed[0]?.error ?? new Error("no importable media"));
+							return;
+						}
+						try {
+							await generation.importProjectAssets(cwd, imported);
+							if (failed.length > 0) {
+								runtime.notify(t("canvas.assets.uploadSkipped", { count: failed.length }));
+							}
+						} catch (error) {
+							runtime.notifyError(t("canvas.assets.uploadFailed"), error);
+						}
+					}}
+					onOpenInteractiveLast={() => {
+						setRestoreInteractiveLast(true);
+						setStudioPage("interactive");
+					}}
+					onOpenNodeWorkbench={(target, nodeId, options) => {
+						if (target === "remake") setStudioPage("remake");
+						else if (target === "director3d") {
+							const node = project?.graph.nodes.find((candidate) => candidate.id === nodeId);
+							setDirectorLaunch(
+								node?.kind === "stage3d"
+									? {
+											sourceNodeId: node.id,
+											initialStageData: node.data.stage3d,
+											...(options?.initialTab ? { initialTab: options.initialTab } : {}),
+										}
+									: null,
+							);
+							setNodeWorkbench("director3d");
+						} else setNodeWorkbench(target);
+					}}
+					onStage3DAction={runStage3DAction}
+					onStage3DAIBuild={runStage3DAIBuild}
+					onEditorAction={runEditorAction}
+					onDirectorAction={runDirectorAction}
+					onScriptAction={runScriptAction}
+					onSpawnAudioToVideo={runSpawnAudioToVideo}
+					saveState={saveState}
+					onRetrySave={retrySave}
+					onCancelJob={cancelJob}
+					onRenderStoryboard={renderTimelineFromStoryboard}
+					onRunAll={runAllNodes}
+					onRunNodeIds={runScopedNodes}
+					onSaveTemplate={(name) => {
+						if (!cwd) {
+							runtime.notify(t("error.outputWorkspaceRequired"));
+							return;
+						}
+						void runtime
+							.saveCustomTemplate(cwd, name)
+							.then(() => runtime.notify(t("studio.templates.custom.saved")))
+							.catch((saveError: unknown) =>
+								runtime.notifyError(t("studio.templates.custom.saveFailed"), saveError),
+							);
+					}}
 				/>
+				{nodeWorkbench === "editor" ? (
+					<div className="absolute inset-0 z-50 bg-background">
+						<VideoEditorWorkbench
+							runtime={runtime}
+							cwd={cwd}
+							project={project}
+							initialTab={editorInitialTab}
+							onClose={() => setNodeWorkbench(null)}
+						/>
+					</div>
+				) : null}
+				{nodeWorkbench === "director3d" ? (
+					<div className="absolute inset-0 z-50 bg-background">
+						<Director3DWorkbench
+							initialStageData={directorLaunch?.initialStageData}
+							sourceNodeId={directorLaunch?.sourceNodeId}
+							initialTab={directorLaunch?.initialTab}
+							initialModelCodeOpen={directorLaunch?.initialModelCodeOpen}
+							autoSyncCameras={directorLaunch?.autoSyncCameras}
+							onSyncCameras={async (captures, stageData) => {
+								const source = directorLaunch?.sourceNodeId ? project?.graph.nodes.find((candidate) => candidate.id === directorLaunch.sourceNodeId) : undefined;
+								const linked = await syncStage3DCaptures(directorLaunch?.sourceNodeId, source?.position ?? { x: 320, y: 200 }, captures, stageData as ContentStage3DNodeData);
+								if (linked.length) runtime.notify(t("director.camerasSyncedToCanvas", { count: linked.length }));
+								return linked;
+							}}
+							onClose={() => {
+								setNodeWorkbench(null);
+								setDirectorLaunch(null);
+							}}
+							onApplyPrompt={(name, prompt, imageDataUrl, stageData, sourceNodeId) => {
+								if (stageData) {
+									const payload = { prompt, stage3d: { ...(stageData as ContentStage3DNodeData), ...(imageDataUrl ? { snapshotUrl: imageDataUrl } : {}) } };
+									if (sourceNodeId) {
+										void dispatch([{ type: "node.update", nodeId: sourceNodeId, data: payload }]).then(() => {
+											setNodeWorkbench(null);
+											setDirectorLaunch(null);
+										});
+										return;
+									}
+									void dispatch([
+										{
+											type: "node.add",
+											node: {
+												kind: "stage3d",
+												name: t("studio.d3d.nodeName"),
+												position: { x: 320, y: 200 },
+												data: payload,
+											},
+										},
+									]).then(() => {
+										setNodeWorkbench(null);
+										setDirectorLaunch(null);
+									});
+									return;
+								}
+								if (imageDataUrl && cwd) {
+									const nodeId = crypto.randomUUID();
+									void (async () => {
+										try {
+											await dispatch([
+												{
+													type: "node.add",
+													node: {
+														id: nodeId,
+														kind: "asset",
+														name,
+														position: { x: 320, y: 200 },
+													},
+												},
+											]);
+											const blob = await (await fetch(imageDataUrl)).blob();
+											const file = new File([blob], `stage3d-${Date.now()}.png`, { type: "image/png" });
+											await generation.importAssets(cwd, nodeId, [
+												await createImportedMediaFile(file),
+											]);
+											setNodeWorkbench(null);
+										} catch (error) {
+											runtime.notifyError(t("studio.d3d.snapshotFailed"), error);
+										}
+									})();
+									return;
+								}
+								void dispatch([
+									{
+										type: "node.add",
+										node: {
+											kind: "prompt",
+											name,
+											position: { x: 320, y: 200 },
+											data: { prompt },
+										},
+									},
+								]).then(() => setNodeWorkbench(null));
+							}}
+						/>
+					</div>
+				) : null}
+				{nodeWorkbench === "remake-editor" ? (
+					<div className="absolute inset-0 z-50 flex flex-col bg-background">
+						<div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+							<button
+								type="button"
+								className="rounded-lg border border-border/70 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+								onClick={() => setNodeWorkbench(null)}
+							>
+								{t("studio.nav.backToCanvas")}
+							</button>
+							<span className="text-xs font-medium">{t("mode.remake")}</span>
+						</div>
+						<div className="min-h-0 flex-1 overflow-hidden">
+							<RemakeWorkbench runtime={runtime} />
+						</div>
+					</div>
+				) : null}
+				{studioPage ? (
+					<ContentStudioHub
+						runtime={runtime}
+						cwd={cwd}
+						initialPage={studioPage}
+						restoreInteractiveLast={restoreInteractiveLast}
+						onClose={() => {
+							setRestoreInteractiveLast(false);
+							setStudioPage(null);
+						}}
+						onOpenRemakeEditor={() => {
+							setStudioPage(null);
+							setNodeWorkbench("remake-editor");
+						}}
+					/>
+				) : null}
 			</main>
 		</div>
 	);
@@ -266,6 +1377,96 @@ function ContentCreationPanelContent() {
 
 function workspaceHistoryEmpty(): ContentProjectHistoryView {
 	return { canUndo: false, canRedo: false };
+}
+
+function projectEntitiesStorageKey(projectId: string): string {
+	return `projects/${encodeURIComponent(projectId)}/entities.json`;
+}
+
+function parseStoredDirectorEntities(raw: unknown): ContentStoryEntity[] {
+	if (!Array.isArray(raw)) return [];
+	const entities: ContentStoryEntity[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object") continue;
+		const record = item as Record<string, unknown>;
+		const name = typeof record.name === "string" ? record.name.trim() : "";
+		if (!name) continue;
+		const kind = record.kind === "scene" || record.kind === "prop" ? record.kind : "character";
+		const id = typeof record.id === "string" && record.id ? record.id : `ent-${entities.length + 1}`;
+		entities.push({
+			id,
+			name,
+			kind,
+			description: typeof record.description === "string" ? record.description : name,
+			visualPrompt: typeof record.visualPrompt === "string" ? record.visualPrompt : name,
+			...(typeof record.voiceId === "string" && record.voiceId ? { voiceId: record.voiceId } : {}),
+		});
+	}
+	return entities;
+}
+
+function mergeDirectorEntities(existing: readonly ContentStoryEntity[], plan: RemakePlan): ContentStoryEntity[] {
+	const merged = [...existing];
+	const upsert = (entity: ContentStoryEntity) => {
+		const index = merged.findIndex(
+			(candidate) => candidate.name.toLowerCase() === entity.name.toLowerCase() && candidate.kind === entity.kind,
+		);
+		if (index >= 0) merged[index] = { ...merged[index], ...entity, id: merged[index]?.id ?? entity.id };
+		else merged.push(entity);
+	};
+	for (const character of plan.characters) {
+		upsert({
+			id: `ent-${character.id}`,
+			name: character.name,
+			kind: "character",
+			description: character.description || character.role || character.name,
+			visualPrompt: character.visualPrompt || character.name,
+			...(character.voiceStyle ? { voiceId: character.voiceStyle } : {}),
+		});
+	}
+	for (const scene of plan.scenes) {
+		upsert({
+			id: `ent-${scene.id}`,
+			name: scene.name,
+			kind: "scene",
+			description: scene.description || scene.name,
+			visualPrompt: scene.visualPrompt || scene.name,
+		});
+	}
+	return merged;
+}
+
+function mergeScriptEntities(
+	existing: readonly ContentStoryEntity[],
+	incoming: readonly ContentStoryEntity[],
+): ContentStoryEntity[] {
+	const merged = [...existing];
+	for (const entity of incoming) {
+		const index = merged.findIndex(
+			(candidate) => candidate.name.toLowerCase() === entity.name.toLowerCase() && candidate.kind === entity.kind,
+		);
+		if (index >= 0) merged[index] = { ...merged[index], ...entity, id: merged[index]?.id ?? entity.id };
+		else merged.push(entity);
+	}
+	return merged;
+}
+
+function buildDirectorScriptShots(plan: RemakePlan): ContentScriptShot[] {
+	const sceneNames = new Map(plan.scenes.map((scene) => [scene.id, scene.name]));
+	return plan.shots.map((shot, index) => {
+		const ordinal = shot.index ?? index + 1;
+		const dialogue = shot.lines.map((line) => line.text).filter(Boolean).join("\n") || shot.dialogue || "";
+		return {
+			id: `shot-${ordinal}`,
+			index: ordinal,
+			title: shot.title,
+			scene: sceneNames.get(shot.sceneId) ?? shot.sceneId,
+			...(shot.camera ? { camera: shot.camera } : {}),
+			visualPrompt: shot.visualPrompt,
+			...(dialogue ? { dialogue } : {}),
+			durationSec: shot.durationSec,
+		};
+	});
 }
 
 function previewUrlMapsEqual(

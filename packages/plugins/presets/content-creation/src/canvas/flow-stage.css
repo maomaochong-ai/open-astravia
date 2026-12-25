@@ -1,0 +1,519 @@
+/*
+ * web/src/components/canvas/workspace-panels.css (.otv-flow-wrap).
+ */
+
+.otv-flow-wrap {
+	container-type: inline-size;
+	container-name: canvas-flow;
+	--otv-bar-bottom: var(--od-space-24);
+	--otv-bar-height: var(--od-space-32);
+	width: 100%;
+	height: 100%;
+	position: relative;
+	overscroll-behavior: none;
+}
+
+.otv-flow-wrap .react-flow__renderer,
+.otv-flow-wrap .react-flow__pane {
+	background: var(--otv-canvas-bg);
+}
+
+.otv-flow-wrap .react-flow__edge-path {
+	stroke: var(--otv-edge-stroke);
+	stroke-width: 1.4;
+	opacity: 0.72;
+	transition: stroke 140ms ease, stroke-width 140ms ease, opacity 140ms ease, filter 140ms ease;
+}
+
+.otv-flow-wrap .react-flow__edge:hover .react-flow__edge-path {
+	opacity: 1;
+	stroke-width: 1.8;
+}
+
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path {
+	stroke: var(--otv-accent);
+	stroke-width: 2.1;
+	opacity: 1;
+	filter: drop-shadow(0 0 6px color-mix(in srgb, var(--od-info) 20%, transparent));
+}
+
+.otv-bar-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--od-space-28);
+	min-width: var(--od-space-28);
+	padding: 0 var(--od-space-6);
+	border: 0;
+	border-radius: var(--otv-radius-sm);
+	background: transparent;
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.otv-bar-btn:hover:not(:disabled) {
+	background: var(--otv-nav-hover);
+	color: var(--otv-text-1);
+}
+
+.otv-bar-btn.active {
+	background: var(--otv-nav-selected);
+	color: var(--otv-text-1);
+}
+
+.otv-bar-btn:disabled {
+	opacity: 0.42;
+	cursor: default;
+}
+
+.otv-bar-btn:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1.5px var(--otv-focus);
+}
+
+/* ==================== MiniMap Theme Overrides (canvas-enhancements.css 1403-1432) ==================== */
+.otv-minimap.react-flow__minimap {
+	background: var(--otv-surface-2);
+	border: 1px solid var(--otv-border);
+	border-radius: var(--otv-radius-md);
+	box-shadow: var(--otv-shadow-sm);
+	overflow: hidden;
+	cursor: grab;
+	right: 16px;
+	bottom: max(
+		var(--otv-bar-bottom, 24px) + var(--otv-bar-height, 32px) + var(--od-space-16),
+		18px + var(--agent-launcher-space, 0px)
+	);
+	margin: 0;
+	z-index: 22;
+}
+
+.otv-minimap.react-flow__minimap:active {
+	cursor: grabbing;
+}
+
+.otv-minimap .react-flow__minimap-mask {
+	fill: color-mix(in srgb, var(--otv-text-1) 10%, transparent);
+}
+
+.otv-minimap .react-flow__minimap-node {
+	fill: var(--otv-text-2);
+}
+
+.otv-minimap .react-flow__minimap-node.selected {
+	fill: var(--otv-accent);
+}
+
+.otv-flow-wrap.otv-space-panning .react-flow__pane,
+.otv-flow-wrap.otv-space-panning .react-flow__node {
+	cursor: grab;
+}
+
+.otv-flow-wrap.otv-space-panning .react-flow__pane:active,
+.otv-flow-wrap.otv-space-panning .react-flow__node:active {
+	cursor: grabbing;
+}
+
+.otv-flow-wrap.otv-space-panning .react-flow__handle,
+.otv-flow-wrap.otv-space-panning .otv-node .react-flow__handle::before,
+.otv-flow-wrap.otv-space-panning .otv-node:hover .react-flow__handle::before,
+.otv-flow-wrap.otv-space-panning .otv-node.selected .react-flow__handle::before {
+	pointer-events: none;
+}
+
+/* ==================== Canvas drag-drop overlay (canvas-enhancements.css 1432-1462) ==================== */
+.otv-canvas-drop-overlay {
+	position: absolute;
+	inset: 14px;
+	border-radius: var(--otv-radius-lg);
+	border: 2px dashed var(--otv-accent);
+	background: color-mix(in srgb, var(--otv-accent) 8%, transparent);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	z-index: 48;
+}
+
+.otv-canvas-drop-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-8);
+	padding: var(--od-space-8) var(--od-space-14);
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-elevated);
+	border: 1px solid var(--otv-accent);
+	color: var(--otv-text-1);
+	font-size: var(--od-text-sm);
+	font-weight: 600;
+	box-shadow: var(--otv-shadow-md);
+}
+
+
+/* Shortcuts dialog group styling. */
+.otv-shortcut-group-title {
+	margin: 0;
+	font-size: var(--od-text-xs);
+	font-weight: 600;
+	color: var(--otv-text-3);
+}
+
+.otv-shortcut-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-6);
+	font-size: var(--od-text-sm);
+}
+
+.otv-shortcut-kbd {
+	padding: var(--od-space-2) var(--od-space-6);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-xs);
+	background: var(--otv-inset);
+	font-family: var(--od-font-mono);
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-1);
+}
+
+.otv-storyboard-view {
+	position: absolute;
+	inset: 0;
+	/* Above minimap (22) / run-all (20), below the bottom bar (24) so the view toggle stays clickable. */
+	z-index: 23;
+	overflow-y: auto;
+	padding: var(--od-space-16);
+	background: var(--otv-canvas-bg);
+	pointer-events: auto;
+}
+
+.otv-sb-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: var(--od-space-12);
+}
+
+.otv-sb-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-6);
+	padding: var(--od-space-8);
+	border: 1px solid var(--otv-border-subtle);
+	border-radius: var(--otv-radius-md);
+	background: var(--otv-surface-2);
+	color: var(--otv-text-1);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.otv-sb-card:hover {
+	background: var(--otv-hover);
+	border-color: var(--otv-border);
+}
+
+.otv-sb-thumb {
+	position: relative;
+	display: flex;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	border-radius: var(--otv-radius-sm);
+	background: var(--otv-inset);
+}
+
+.otv-sb-thumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.otv-sb-video-tag {
+	position: absolute;
+	left: var(--od-space-6);
+	bottom: var(--od-space-6);
+	padding: var(--od-space-2) var(--od-space-6);
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-media-scrim-strong);
+	color: var(--od-neutral-n0);
+	font-size: var(--od-text-xs);
+}
+
+.otv-sb-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-6);
+	min-width: 0;
+}
+
+.otv-sb-title {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	min-width: 0;
+	font-size: var(--od-text-sm);
+	font-weight: 500;
+}
+
+.otv-sb-status {
+	flex-shrink: 0;
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-3);
+}
+
+.otv-asset-picker-popover {
+	border-radius: var(--otv-radius-md);
+	border: 1px solid var(--otv-border-subtle);
+	background: var(--otv-surface-1);
+	padding: var(--od-space-6);
+	box-shadow: var(--otv-shadow-sm);
+}
+
+.otv-asset-picker-search {
+	height: 32px;
+	font-size: var(--od-text-xs);
+}
+
+.otv-image-edit-toolbar {
+	position: absolute;
+	inset-inline: var(--od-space-4);
+	top: var(--od-space-4);
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--od-space-6);
+	padding: var(--od-space-4) var(--od-space-8);
+	border-radius: var(--otv-radius-md);
+	background: var(--otv-media-scrim-strong);
+	color: var(--od-neutral-n0);
+	font-size: var(--od-text-xs);
+}
+
+.otv-image-edit-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-2);
+}
+
+/* ==================== Semantic Edges & Flowing Connection (canvas-enhancements.css) ==================== */
+.otv-flow-wrap .react-flow__edge-path.otv-semantic-edge-path {
+	stroke-width: 1.75;
+	transition: stroke 140ms ease, stroke-width 140ms ease, opacity 140ms ease;
+}
+
+.otv-flow-wrap .react-flow__edge-path.otv-edge-ch-text {
+	stroke: var(--otv-edge-stroke);
+}
+
+.otv-flow-wrap .react-flow__edge-path.otv-edge-ch-image {
+	stroke: var(--otv-accent);
+	opacity: 0.78;
+}
+
+.otv-flow-wrap .react-flow__edge-path.otv-edge-ch-video {
+	stroke: var(--otv-cyan);
+	opacity: 0.82;
+}
+
+.otv-flow-wrap .react-flow__edge-path.otv-edge-ch-audio {
+	stroke: var(--otv-gold);
+	opacity: 0.85;
+}
+
+.otv-flow-wrap .react-flow__edge:hover .react-flow__edge-path.otv-semantic-edge-path,
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path.otv-semantic-edge-path,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path.otv-semantic-edge-path {
+	stroke-width: 2.25;
+	opacity: 1;
+}
+
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path.otv-edge-ch-text,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path.otv-edge-ch-text,
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path.otv-edge-ch-image,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path.otv-edge-ch-image {
+	stroke: var(--otv-accent);
+}
+
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path.otv-edge-ch-video,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path.otv-edge-ch-video {
+	stroke: var(--otv-cyan);
+}
+
+.otv-flow-wrap .react-flow__edge.selected .react-flow__edge-path.otv-edge-ch-audio,
+.otv-flow-wrap .react-flow__edge.animated .react-flow__edge-path.otv-edge-ch-audio {
+	stroke: var(--otv-gold);
+}
+
+.otv-flow-wrap .react-flow__connection-path {
+	fill: none;
+	stroke: var(--otv-edge-stroke);
+	stroke-width: 1.75;
+}
+
+.otv-flow-wrap[data-connect-channel="image"] .react-flow__connection-path {
+	stroke: var(--otv-accent);
+}
+
+.otv-flow-wrap[data-connect-channel="video"] .react-flow__connection-path {
+	stroke: var(--otv-cyan);
+}
+
+.otv-flow-wrap[data-connect-channel="audio"] .react-flow__connection-path {
+	stroke: var(--otv-gold);
+}
+
+@keyframes otv-edge-flow {
+	from {
+		stroke-dashoffset: 60;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+.otv-connection-flow-overlay,
+.otv-edge-flow-overlay {
+	fill: none;
+	stroke: var(--otv-cyan);
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-dasharray: 16 44;
+	pointer-events: none;
+	animation: otv-edge-flow 1.2s linear infinite;
+}
+
+.otv-connection-flow-overlay.is-reverse {
+	animation-direction: reverse;
+}
+
+.otv-edge-flow-overlay.otv-edge-ch-text {
+	stroke: var(--otv-cyan);
+}
+
+.otv-edge-flow-overlay.otv-edge-ch-image {
+	stroke: var(--otv-accent);
+}
+
+.otv-edge-flow-overlay.otv-edge-ch-video {
+	stroke: var(--otv-cyan);
+}
+
+.otv-edge-flow-overlay.otv-edge-ch-audio {
+	stroke: var(--otv-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.otv-connection-flow-overlay,
+	.otv-edge-flow-overlay {
+		animation: none;
+		stroke-dasharray: none;
+	}
+}
+
+.otv-edge-label-pill {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-2);
+	height: 22px;
+	padding: 0 var(--od-space-6);
+	border-radius: var(--otv-radius-pill);
+	background: var(--otv-elevated);
+	border: 1px solid var(--otv-border);
+	color: var(--otv-text-2);
+	font-size: var(--od-text-xs);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	box-shadow: var(--otv-shadow-sm);
+	opacity: 0;
+	pointer-events: none;
+	z-index: 4;
+	transition: opacity 130ms ease, border-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+}
+
+.otv-edge-label-pill.otv-edge-pill-empty {
+	padding: 0 var(--od-space-4);
+}
+
+.otv-edge-label-text {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	padding: 0 var(--od-space-2);
+}
+
+.otv-edge-delete-btn {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	min-width: 16px;
+	min-height: 16px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	border-radius: var(--otv-radius-pill);
+	color: var(--otv-text-3);
+	cursor: pointer;
+}
+
+.otv-edge-delete-btn:hover {
+	background: var(--otv-danger-soft);
+	color: var(--otv-danger);
+}
+
+.react-flow__edge:hover .otv-edge-label-pill,
+.otv-edge-label-pill:hover,
+.otv-edge-label-pill.hovered,
+.otv-edge-label-pill.selected {
+	opacity: 1;
+	pointer-events: all;
+	color: var(--otv-text-1);
+	border-color: var(--otv-border);
+	box-shadow: var(--otv-shadow-md);
+	z-index: 10;
+}
+
+.otv-edge-label-pill.otv-edge-pill-ch-image.selected,
+.otv-edge-label-pill.otv-edge-pill-ch-image.hovered,
+.otv-edge-label-pill.otv-edge-pill-ch-image:hover {
+	border-color: var(--otv-accent);
+}
+
+.otv-edge-label-pill.otv-edge-pill-ch-video.selected,
+.otv-edge-label-pill.otv-edge-pill-ch-video.hovered,
+.otv-edge-label-pill.otv-edge-pill-ch-video:hover {
+	border-color: var(--otv-cyan);
+}
+
+.otv-edge-label-pill.otv-edge-pill-ch-audio.selected,
+.otv-edge-label-pill.otv-edge-pill-ch-audio.hovered,
+.otv-edge-label-pill.otv-edge-pill-ch-audio:hover {
+	border-color: var(--otv-gold);
+}
+
+.react-flow__edge:hover .otv-edge-label-pill .otv-edge-delete-btn,
+.otv-edge-label-pill:hover .otv-edge-delete-btn,
+.otv-edge-label-pill.hovered .otv-edge-delete-btn,
+.otv-edge-label-pill.selected .otv-edge-delete-btn {
+	display: inline-flex;
+}
+
+/* Keep pan/zoom transforms on the compositor and isolate per-node style/layout recalculation. */
+.otv-flow-wrap .react-flow__viewport {
+	will-change: transform;
+}
+
+.otv-flow-wrap .react-flow__node {
+	contain: layout style;
+}

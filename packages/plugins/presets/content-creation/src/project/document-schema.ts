@@ -40,6 +40,7 @@ const NodeOutputSourceSchema = StrictObject({
 		Type.Literal("prompt"),
 		Type.Literal("image"),
 		Type.Literal("video"),
+		Type.Literal("audio"),
 		Type.Literal("media-collection"),
 		Type.Literal("deliverable"),
 	]),
@@ -48,10 +49,46 @@ const NodeOutputSourceSchema = StrictObject({
 const MediaInputSchema = StrictObject({
 	fromNode: Type.Optional(Type.String()),
 	output: Type.Optional(
-		Type.Union([Type.Literal("image"), Type.Literal("video"), Type.Literal("media-collection")]),
+		Type.Union([
+			Type.Literal("image"),
+			Type.Literal("video"),
+			Type.Literal("audio"),
+			Type.Literal("media-collection"),
+		]),
 	),
 	assetIds: Type.Array(Type.String()),
 	role: Type.String(),
+});
+
+const ScriptShotLineSchema = StrictObject({
+	speakerName: Type.String(),
+	text: Type.String(),
+	startSec: Type.Number(),
+	endSec: Type.Number(),
+});
+
+const ScriptShotSchema = StrictObject({
+	id: Type.String(),
+	index: Type.Number(),
+	title: Type.String(),
+	scene: Type.String(),
+	camera: Type.Optional(Type.String()),
+	lighting: Type.Optional(Type.String()),
+	characters: Type.Optional(Type.Array(Type.String())),
+	visualPrompt: Type.String(),
+	motionPrompt: Type.Optional(Type.String()),
+	dialogue: Type.Optional(Type.String()),
+	sfxPrompt: Type.Optional(Type.String()),
+	durationSec: Type.Number(),
+	handoff: Type.Optional(
+		Type.Union([Type.Literal("continue"), Type.Literal("reverse"), Type.Literal("reset")]),
+	),
+	sceneId: Type.Optional(Type.String()),
+	lines: Type.Optional(Type.Array(ScriptShotLineSchema)),
+	imageNodeId: Type.Optional(Type.String()),
+	videoNodeId: Type.Optional(Type.String()),
+	audioNodeId: Type.Optional(Type.String()),
+	promptNodeId: Type.Optional(Type.String()),
 });
 
 const GenerationModelSchema = Type.Union([
@@ -81,6 +118,37 @@ export const WorkflowNodeSchema = Type.Union([
 		type: Type.Literal("prompt"),
 		content: PromptContentSchema,
 		inputs: StrictObject({ mediaSources: Type.Array(MediaInputSchema) }),
+		produces: StrictObject({ type: Type.Literal("prompt") }),
+	}),
+	StrictObject({
+		...NodeCommon,
+		type: Type.Literal("script"),
+		content: PromptContentSchema,
+		inputs: StrictObject({
+			promptSources: Type.Array(NodeOutputSourceSchema),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		scriptShots: Type.Optional(Type.Array(ScriptShotSchema)),
+		outputText: Type.Optional(Type.String()),
+		modelKey: Type.Optional(Type.String()),
+		model: Type.Optional(Type.String()),
+		errorMessage: Type.Optional(Type.String()),
+		produces: StrictObject({ type: Type.Literal("prompt") }),
+	}),
+	StrictObject({
+		...NodeCommon,
+		type: Type.Literal("director"),
+		content: PromptContentSchema,
+		inputs: StrictObject({
+			promptSources: Type.Array(NodeOutputSourceSchema),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		scriptShots: Type.Optional(Type.Array(ScriptShotSchema)),
+		autoCreateWorkflow: Type.Optional(Type.Boolean()),
+		outputText: Type.Optional(Type.String()),
+		modelKey: Type.Optional(Type.String()),
+		model: Type.Optional(Type.String()),
+		errorMessage: Type.Optional(Type.String()),
 		produces: StrictObject({ type: Type.Literal("prompt") }),
 	}),
 	StrictObject({
@@ -118,6 +186,45 @@ export const WorkflowNodeSchema = Type.Union([
 	}),
 	StrictObject({
 		...NodeCommon,
+		type: Type.Literal("audio-generator"),
+		content: PromptContentSchema,
+		inputs: StrictObject({
+			promptSources: Type.Array(NodeOutputSourceSchema),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		generation: StrictObject({
+			model: GenerationModelSchema,
+			voice: Type.Optional(Type.String()),
+		}),
+		produces: StrictObject({ type: Type.Literal("audio") }),
+		result: GenerationResultSchema,
+	}),
+	StrictObject({
+		...NodeCommon,
+		type: Type.Literal("stage3d"),
+		content: PromptContentSchema,
+		inputs: StrictObject({
+			promptSources: Type.Array(NodeOutputSourceSchema),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		stage: Type.Optional(Type.Unknown()),
+		produces: StrictObject({ type: Type.Literal("image") }),
+		result: GenerationResultSchema,
+	}),
+	StrictObject({
+		...NodeCommon,
+		type: Type.Literal("editor"),
+		content: PromptContentSchema,
+		inputs: StrictObject({
+			promptSources: Type.Array(NodeOutputSourceSchema),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		produces: StrictObject({ type: Type.Literal("video") }),
+		result: GenerationResultSchema,
+		aspectRatio: Type.Optional(Type.String()),
+	}),
+	StrictObject({
+		...NodeCommon,
 		type: Type.Literal("asset"),
 		assets: Type.Array(Type.String()),
 		produces: StrictObject({ type: Type.Literal("media-collection") }),
@@ -138,6 +245,7 @@ export const AssetSchema = StrictObject({
 	source: Type.Union([
 		StrictObject({ storage: Type.Literal("managed"), blobId: Type.String() }),
 		StrictObject({ storage: Type.Literal("workspace"), path: Type.String() }),
+		StrictObject({ storage: Type.Literal("remote"), url: Type.String() }),
 	]),
 	origin: Type.Union([
 		StrictObject({ type: Type.Literal("user-imported") }),
@@ -161,12 +269,36 @@ const TimelineClipSchema = StrictObject({
 	duration: Type.Number(),
 	sourceIn: Type.Number(),
 	speed: Type.Number(),
+	volume: Type.Optional(Type.Number()),
+	muted: Type.Optional(Type.Boolean()),
+	brightness: Type.Optional(Type.Number()),
+	contrast: Type.Optional(Type.Number()),
+	saturation: Type.Optional(Type.Number()),
+	transition: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("fade"), Type.Literal("dissolve"), Type.Literal("wipe")])),
+	transitionDuration: Type.Optional(Type.Number()),
+});
+
+const TimelineSubtitlePresetSchema = Type.Union([
+	Type.Literal("classic"),
+	Type.Literal("cinema"),
+	Type.Literal("vivid"),
+]);
+
+const TimelineSubtitleCueSchema = StrictObject({
+	id: Type.Optional(Type.String()),
+	startMs: Type.Number(),
+	endMs: Type.Number(),
+	text: Type.String(),
+	speaker: Type.Optional(Type.String()),
+	style: Type.Optional(TimelineSubtitlePresetSchema),
 });
 
 const TimelineTrackSchema = StrictObject({
 	id: Type.String(),
 	kind: Type.Union([Type.Literal("video"), Type.Literal("audio")]),
 	clips: Type.Array(TimelineClipSchema),
+	muted: Type.Optional(Type.Boolean()),
+	hidden: Type.Optional(Type.Boolean()),
 });
 
 export const ContentProjectFileSchema = StrictObject({
@@ -203,12 +335,18 @@ export const ContentProjectFileSchema = StrictObject({
 				y: Type.Number(),
 				width: Type.Optional(Type.Number()),
 				height: Type.Optional(Type.Number()),
+				manualSize: Type.Optional(Type.Boolean()),
 				locked: Type.Optional(Type.Boolean()),
 				layoutOwnership: Type.Union([Type.Literal("automatic"), Type.Literal("user")]),
 			}),
 		),
 	}),
-	timeline: StrictObject({ tracks: Type.Array(TimelineTrackSchema) }),
+	timeline: StrictObject({
+			tracks: Type.Array(TimelineTrackSchema),
+			subtitles: Type.Optional(Type.Array(TimelineSubtitleCueSchema)),
+			subtitlePreset: Type.Optional(TimelineSubtitlePresetSchema),
+			subtitleTrackHidden: Type.Optional(Type.Boolean()),
+		}),
 });
 
 export type ContentProjectFile = Static<typeof ContentProjectFileSchema>;
@@ -255,13 +393,21 @@ function validateNodeReferences(
 		"result" in node &&
 		node.result.state === "available" &&
 		((node.type === "image-generator" && assetKindById.get(node.result.assetId) !== "image") ||
-			(node.type === "video-generator" && assetKindById.get(node.result.assetId) !== "video"))
+			(node.type === "stage3d" && node.result.state === "available" && assetKindById.get(node.result.assetId) !== "image") ||
+			(node.type === "video-generator" && assetKindById.get(node.result.assetId) !== "video") ||
+			(node.type === "audio-generator" && assetKindById.get(node.result.assetId) !== "audio"))
 	) {
 		return false;
 	}
 	if (node.type === "asset") return node.assets.every((assetId) => assetIds.has(assetId));
 	const nodeSources =
-		node.type === "image-generator" || node.type === "video-generator"
+		node.type === "image-generator" ||
+		node.type === "video-generator" ||
+		node.type === "audio-generator" ||
+		node.type === "stage3d" ||
+		node.type === "editor" ||
+		node.type === "script" ||
+		node.type === "director"
 			? node.inputs.promptSources
 			: node.type === "output"
 				? node.inputs.contentSources

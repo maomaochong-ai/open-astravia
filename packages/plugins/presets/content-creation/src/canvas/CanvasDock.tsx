@@ -1,241 +1,539 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { cn } from "@astravia-org/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CONTENT_NODE_DEFINITIONS } from "../node/definitions";
-import { NodeKindIcon } from "../node/NodeKindIcon";
-import type { ContentNodeKind } from "../project/types";
-import { NodeDefinitionGrid } from "./NodeLibrary";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import type { CanvasTool } from "./canvas-tools";
+import type { DirectorBranches } from "./director-branches";
 
-const QUICK_CREATE_KINDS: readonly ContentNodeKind[] = ["image-generator", "video-generator", "prompt", "asset"];
-const DOCK_ICON = 34;
-const DOCK_MAX_SCALE = 1.18;
-const DOCK_INFLUENCE = 56;
-const DOCK_GAP = 6;
-const DOCK_DIVIDER_WIDTH = 1;
+type ViewMode = "canvas" | "storyboard";
+type PopoverKind = "view" | "zoom" | "input" | "run" | null;
+export type CanvasInputMode = "auto" | "trackpad" | "mouse";
 
-type DockItem =
-	| { type: "tool"; tool: CanvasTool; key: string }
-	| { type: "history"; action: "undo" | "redo"; key: string }
-	| { type: "node"; kind: ContentNodeKind; key: string }
-	| { type: "divider"; key: string }
-	| { type: "more"; key: string };
+const ZOOM_PRESETS = [50, 75, 100, 125, 150] as const;
+const ZOOM_MIN = 25;
+const ZOOM_MAX = 200;
 
 interface CanvasDockProps {
 	activeTool: CanvasTool;
-	canUndo: boolean;
-	canRedo: boolean;
-	onUndo: () => void;
-	onRedo: () => void;
-	onAdd: (kind: ContentNodeKind) => void;
+	onAutoLayout?: () => void;
 	onToolChange: (tool: CanvasTool) => void;
+	zoomPercent?: number;
+	onSetZoom?: (percent: number) => void;
+	onFitView?: () => void;
+	viewMode?: ViewMode;
+	onViewModeChange?: (mode: ViewMode) => void;
+	onOpenInteractive?: () => void;
+	minimapVisible?: boolean;
+	onToggleMinimap?: () => void;
+	nodeCount?: number;
+	runCount?: number;
+	onRunAll?: () => void;
+	onRunNodeIds?: (nodeIds: readonly string[]) => void;
+	directorBranches?: DirectorBranches;
+	runDisabledReason?: string;
+	inputMode?: CanvasInputMode;
+	onInputModeChange?: (mode: CanvasInputMode) => void;
 }
 
 export function CanvasDock({
 	activeTool,
-	canUndo,
-	canRedo,
-	onUndo,
-	onRedo,
-	onAdd,
+	onAutoLayout,
 	onToolChange,
+	zoomPercent = 100,
+	onSetZoom,
+	onFitView,
+	viewMode = "canvas",
+	onViewModeChange,
+	onOpenInteractive,
+	minimapVisible = true,
+	onToggleMinimap,
+	nodeCount = 0,
+	runCount = 0,
+	onRunAll,
+	onRunNodeIds,
+	directorBranches,
+	runDisabledReason,
+	inputMode = "auto",
+	onInputModeChange,
 }: CanvasDockProps) {
 	const { t } = useTranslation();
 	const rootRef = useRef<HTMLDivElement>(null);
-	const dockRef = useRef<HTMLDivElement>(null);
-	const [open, setOpen] = useState(false);
-	const [mouseX, setMouseX] = useState<number | null>(null);
-	const reducedMotion = usePrefersReducedMotion();
-	const quickDefinitions = useMemo(
-		() => CONTENT_NODE_DEFINITIONS.filter((definition) => QUICK_CREATE_KINDS.includes(definition.kind)),
-		[],
-	);
-	const dockItems = useMemo<DockItem[]>(() => {
-		const items: DockItem[] = [
-			{ type: "tool", tool: "select", key: "tool-select" },
-			{ type: "tool", tool: "pan", key: "tool-pan" },
-			{ type: "divider", key: "divider-tools" },
-			{ type: "history", action: "undo", key: "history-undo" },
-			{ type: "history", action: "redo", key: "history-redo" },
-			{ type: "divider", key: "divider-history" },
-		];
-		items.push(
-			...quickDefinitions.map(
-				(definition) => ({ type: "node", kind: definition.kind, key: definition.kind }) satisfies DockItem,
-			),
-		);
-		items.push({ type: "divider", key: "divider-nodes" }, { type: "more", key: "more" });
-		return items;
-	}, [quickDefinitions]);
-	const slotCenters = useMemo(() => {
-		const centers: number[] = [];
-		let x = 8;
-		for (const [index, item] of dockItems.entries()) {
-			const width = item.type === "divider" ? DOCK_DIVIDER_WIDTH : DOCK_ICON;
-			centers.push(x + width / 2);
-			x += width;
-			if (index < dockItems.length - 1) x += DOCK_GAP;
-		}
-		return centers;
-	}, [dockItems]);
-	const scales = useMemo(() => {
-		if (reducedMotion || mouseX === null) return dockItems.map(() => 1);
-		return slotCenters.map((center, index) =>
-			dockItems[index]?.type === "divider" ? 1 : dockMagnifyScale(Math.abs(mouseX - center)),
-		);
-	}, [dockItems, mouseX, reducedMotion, slotCenters]);
+	const popoverRef = useRef<HTMLDivElement>(null);
+	const triggerRefs = useRef<Partial<Record<Exclude<PopoverKind, null>, HTMLButtonElement | null>>>({});
+	const [openPopover, setOpenPopover] = useState<PopoverKind>(null);
 
 	useEffect(() => {
-		if (!open) return;
+		if (!openPopover) return;
 		const close = (event: PointerEvent) => {
 			if (event.target instanceof globalThis.Node && rootRef.current?.contains(event.target)) return;
-			setOpen(false);
+			setOpenPopover(null);
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			const previous = openPopover;
+			setOpenPopover(null);
+			triggerRefs.current[previous]?.focus();
 		};
 		document.addEventListener("pointerdown", close, true);
-		return () => document.removeEventListener("pointerdown", close, true);
-	}, [open]);
+		window.addEventListener("keydown", onKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", close, true);
+			window.removeEventListener("keydown", onKeyDown);
+		};
+	}, [openPopover]);
 
-	const peakIndex = useMemo(() => {
-		if (mouseX === null) return -1;
-		let best = -1;
-		let bestScale = 1;
-		scales.forEach((scale, index) => {
-			if (dockItems[index]?.type !== "divider" && scale > bestScale) {
-				bestScale = scale;
-				best = index;
-			}
-		});
-		return bestScale > 1.04 ? best : -1;
-	}, [dockItems, mouseX, scales]);
-	const peakLabel = peakIndex >= 0 ? dockItemLabel(dockItems[peakIndex], t) : null;
+	useEffect(() => {
+		if (!openPopover) return;
+		const focusables = popoverRef.current?.querySelectorAll<HTMLElement>(
+			'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+		);
+		focusables?.[0]?.focus();
+	}, [openPopover]);
+
+	const togglePopover = (kind: Exclude<PopoverKind, null>) => {
+		setOpenPopover((current) => (current === kind ? null : kind));
+	};
+	const onPopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+		if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+		const items = Array.from(
+			event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
+		);
+		if (items.length === 0) return;
+		const current = items.indexOf(document.activeElement as HTMLElement);
+		let next = current;
+		if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % items.length;
+		else if (event.key === "ArrowUp") next = current <= 0 ? items.length - 1 : current - 1;
+		else if (event.key === "Home") next = 0;
+		else if (event.key === "End") next = items.length - 1;
+		event.preventDefault();
+		items[next]?.focus();
+	};
+	const closePopover = () => setOpenPopover(null);
+	const clampedZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(zoomPercent)));
+	const isRunning = runCount > 0;
+	const currentIds = directorBranches ? [...directorBranches.current] : undefined;
+	const hasOtherBranches = Boolean(directorBranches?.other.size);
+	const effectiveDisabledReason =
+		currentIds?.length === 0 ? t("canvas.run.noShots") : runDisabledReason;
+	const allDisabledReason = hasOtherBranches && openPopover === "run" ? runDisabledReason : undefined;
+	const runLabel = currentIds
+		? t("canvas.run.current", { count: currentIds.length })
+		: t("canvas.runAll");
+	const showRun = nodeCount > 0 && Boolean(onRunAll || (currentIds && onRunNodeIds));
+	const triggerRun = () => {
+		if (currentIds && onRunNodeIds) {
+			if (currentIds.length > 0) onRunNodeIds(currentIds);
+			return;
+		}
+		onRunAll?.();
+	};
+	const viewLabelKey =
+		viewMode === "storyboard" ? "canvas.view.storyboard" : "canvas.view.canvas";
+	const viewIconClass =
+		viewMode === "storyboard" ? "icon-[lucide--clapperboard]" : "icon-[lucide--workflow]";
 
 	return (
-		<div ref={rootRef} className="pointer-events-auto absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
-			{open ? (
-				<div className="absolute bottom-[calc(100%_+_14px)] left-1/2 z-20 w-[min(320px,calc(100vw_-_48px))] -translate-x-1/2 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg">
-					<div className="mb-2.5 flex flex-col gap-0.5 text-[13px]">
-						<strong className="font-medium">{t("nodeLibrary.createTitle")}</strong>
-					</div>
-					<NodeDefinitionGrid
-						definitions={CONTENT_NODE_DEFINITIONS}
-						compact
-						onSelect={(kind) => {
-							onAdd(kind);
-							setOpen(false);
-						}}
-					/>
+		<div
+			ref={rootRef}
+			className="otv-canvas-bottom-bar nowheel pointer-events-auto"
+			data-testid="canvas-dock"
+			style={openPopover ? { zIndex: 85 } : undefined}
+		>
+			{showRun && effectiveDisabledReason && !isRunning && !openPopover ? (
+				<div id="canvas-run-reason" role="status" className="otv-icon-tooltip otv-bar-run-reason">
+					{effectiveDisabledReason}
 				</div>
 			) : null}
-			<div className="relative inline-flex flex-col items-center overflow-visible pt-10">
-				{peakLabel && peakIndex >= 0 ? (
-					<div
-						className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-border/70 bg-popover/95 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-popover-foreground shadow-sm"
-						style={{ left: slotCenters[peakIndex] }}
-					>
-						{peakLabel}
+			<div className="otv-canvas-bottom-bar-track">
+				<button
+					type="button"
+					className={`otv-bar-btn otv-editor-toggle${activeTool === "select" ? " active" : ""}`}
+					title={t("canvas.tool.select")}
+					aria-label={t("canvas.tool.select")}
+					aria-pressed={activeTool === "select"}
+					data-testid="canvas-dock-tool-select"
+					onClick={() => {
+						onToolChange("select");
+						closePopover();
+					}}
+				>
+					<span className="icon-[lucide--mouse-pointer-2] block size-4" aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					className={`otv-bar-btn otv-editor-toggle${activeTool === "pan" ? " active" : ""}`}
+					title={t("canvas.tool.pan")}
+					aria-label={t("canvas.tool.pan")}
+					aria-pressed={activeTool === "pan"}
+					data-testid="canvas-dock-tool-pan"
+					onClick={() => {
+						onToolChange("pan");
+						closePopover();
+					}}
+				>
+					<span className="icon-[lucide--hand] block size-4" aria-hidden="true" />
+				</button>
+
+				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+
+				{onInputModeChange ? (
+					<div className="otv-bar-anchor">
+						<button
+							type="button"
+							className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+							title={t("canvas.input.device")}
+							aria-label={t("canvas.input.device")}
+							aria-haspopup="menu"
+							aria-expanded={openPopover === "input"}
+							data-testid="canvas-input-mode-btn"
+							onClick={() => togglePopover("input")}
+						>
+							<span className="icon-[lucide--sliders-horizontal] block size-4" aria-hidden="true" />
+						</button>
+						{openPopover === "input" ? (
+							<div
+								ref={popoverRef}
+								role="menu"
+								tabIndex={-1}
+								aria-label={t("canvas.input.device")}
+								className="otv-popover otv-canvas-dock-popover"
+								data-testid="canvas-dock-input-popover"
+								onKeyDown={onPopoverKeyDown}
+							>
+								{(['auto', 'trackpad', 'mouse'] as const).map((mode) => (
+									<button
+										key={mode}
+										type="button"
+										role="menuitemradio"
+										aria-checked={inputMode === mode}
+										className={`otv-mention-item${inputMode === mode ? " active" : ""}`}
+										data-testid={`canvas-input-mode-option-${mode}`}
+										onClick={() => {
+											onInputModeChange(mode);
+											closePopover();
+										}}
+									>
+										<span className="otv-mention-item-label">
+											<span
+												className={`${mode === "trackpad" ? "icon-[lucide--laptop]" : mode === "mouse" ? "icon-[lucide--mouse]" : "icon-[lucide--scale]"} block size-3.5`}
+												aria-hidden="true"
+											/>
+											<span>{t(`canvas.input.${mode}`)}</span>
+										</span>
+										{inputMode === mode ? (
+											<span className="icon-[lucide--check] block size-3.5" aria-hidden="true" />
+										) : null}
+									</button>
+								))}
+							</div>
+						) : null}
 					</div>
 				) : null}
-				<div
-					ref={dockRef}
-					className="inline-flex items-end overflow-visible rounded-2xl border border-border/80 bg-popover/90 px-2 py-1.5 shadow-md backdrop-blur-md"
-					style={{ gap: DOCK_GAP, height: DOCK_ICON + 12 }}
-					onPointerMove={(event) => {
-						if (reducedMotion) return;
-						const bounds = dockRef.current?.getBoundingClientRect();
-						if (bounds) setMouseX(event.clientX - bounds.left);
-					}}
-					onPointerLeave={() => setMouseX(null)}
-				>
-					{dockItems.map((item, index) => {
-						if (item.type === "divider") {
-							return <span key={item.key} className="w-px shrink-0 self-center bg-border" style={{ height: DOCK_ICON * 0.55 }} aria-hidden />;
-						}
-						const label = dockItemLabel(item, t) ?? "";
-						const disabled = item.type === "history" && (item.action === "undo" ? !canUndo : !canRedo);
-						const active =
-							(item.type === "tool" && item.tool === activeTool) || (item.type === "more" && open);
-						const scale = scales[index] ?? 1;
-						return (
+
+				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+
+				{onViewModeChange ? (
+					<>
+						<div className="otv-bar-anchor">
 							<button
-								key={item.key}
-								type="button"
-								title={label}
-								aria-label={label}
-								aria-pressed={item.type === "tool" ? active : undefined}
-								aria-expanded={item.type === "more" ? open : undefined}
-								disabled={disabled}
-								className={cn(
-									"relative z-[1] flex shrink-0 origin-bottom items-center justify-center rounded-[22%] border border-transparent text-foreground outline-none will-change-transform",
-									"focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
-									active ? "bg-primary/12 text-primary" : "bg-muted/55 text-foreground hover:bg-muted",
-									disabled && "cursor-not-allowed opacity-35 hover:bg-muted/55",
-									scale > 1.02 && "z-[2]",
-								)}
-								style={{
-									width: DOCK_ICON,
-									height: DOCK_ICON,
-									transform: `scale(${scale})`,
-									transition: reducedMotion
-										? "transform 120ms ease"
-										: "transform 140ms cubic-bezier(0.25, 0.8, 0.25, 1), background-color 120ms ease",
+								ref={(element) => {
+									triggerRefs.current.view = element;
 								}}
+								type="button"
+								className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+								title={t("canvas.view.switch")}
+								aria-label={t("canvas.view.switch")}
+								aria-haspopup="menu"
+								aria-expanded={openPopover === "view"}
+								data-testid="canvas-dock-view-trigger"
+								onClick={() => togglePopover("view")}
+							>
+								<span className={`${viewIconClass} block size-4`} aria-hidden="true" />
+								<span className="otv-bar-view-label otv-sr-only">{t(viewLabelKey)}</span>
+							</button>
+							{openPopover === "view" ? (
+								<div
+									ref={popoverRef}
+									role="menu"
+									tabIndex={-1}
+									aria-label={t("canvas.view.switch")}
+									className="otv-popover otv-canvas-dock-popover"
+									data-testid="canvas-dock-view-popover"
+									onKeyDown={onPopoverKeyDown}
+								>
+									<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={viewMode === "canvas"}
+										className={`otv-mention-item${viewMode === "canvas" ? " active" : ""}`}
+										data-testid="canvas-view-canvas"
+										onClick={() => {
+											closePopover();
+											onViewModeChange("canvas");
+										}}
+									>
+										<span className="otv-mention-item-label">
+											<span className="icon-[lucide--workflow] block size-3.5" aria-hidden="true" />
+											<span>{t("canvas.view.canvas")}</span>
+										</span>
+										{viewMode === "canvas" ? (
+											<span className="icon-[lucide--check] block size-3.5" aria-hidden="true" />
+										) : null}
+									</button>
+									<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={viewMode === "storyboard"}
+										className={`otv-mention-item${viewMode === "storyboard" ? " active" : ""}`}
+										data-testid="canvas-view-storyboard"
+										onClick={() => {
+											closePopover();
+											onViewModeChange("storyboard");
+										}}
+									>
+										<span className="otv-mention-item-label">
+											<span className="icon-[lucide--clapperboard] block size-3.5" aria-hidden="true" />
+											<span>{t("canvas.view.storyboard")}</span>
+										</span>
+										{viewMode === "storyboard" ? (
+											<span className="icon-[lucide--check] block size-3.5" aria-hidden="true" />
+										) : null}
+									</button>
+									{onOpenInteractive ? (
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={false}
+											className="otv-mention-item"
+											data-testid="canvas-view-interactive"
+											onClick={() => {
+												closePopover();
+												onOpenInteractive();
+											}}
+										>
+											<span className="otv-mention-item-label">
+												<span className="icon-[lucide--git-branch] block size-3.5" aria-hidden="true" />
+												<span>{t("canvas.view.interactive")}</span>
+											</span>
+										</button>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					</>
+				) : null}
+
+				{onAutoLayout ? (
+					<button
+						type="button"
+						className="otv-bar-btn otv-editor-toggle"
+						title={t("canvas.action.autoLayout")}
+						aria-label={t("canvas.action.autoLayout")}
+						data-testid="canvas-auto-layout-btn"
+						onClick={() => {
+							closePopover();
+							onAutoLayout();
+						}}
+					>
+						<span className="icon-[lucide--layout-grid] block size-4" aria-hidden="true" />
+					</button>
+				) : null}
+
+				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+
+				<div className="otv-bar-anchor">
+					<button
+						ref={(element) => {
+							triggerRefs.current.zoom = element;
+						}}
+						type="button"
+						className="otv-bar-btn otv-bar-zoom-btn otv-editor-toggle"
+						title={t("canvas.zoom.label")}
+						aria-label={t("canvas.zoom.current", { percent: clampedZoom })}
+						aria-haspopup="dialog"
+						aria-expanded={openPopover === "zoom"}
+						data-testid="canvas-dock-zoom-trigger"
+						onClick={() => togglePopover("zoom")}
+					>
+						<span>{clampedZoom}%</span>
+						<span className="icon-[lucide--chevron-down] block size-2.5" aria-hidden="true" />
+					</button>
+					{openPopover === "zoom" ? (
+						<div
+							ref={popoverRef}
+							role="dialog"
+							tabIndex={-1}
+							aria-label={t("canvas.zoom.label")}
+							className="otv-popover otv-canvas-dock-popover otv-zoom-popover"
+							data-testid="canvas-dock-zoom-popover"
+							onKeyDown={onPopoverKeyDown}
+						>
+							<div className="otv-zoom-popover-head">
+								<span className="otv-subtle">{t("canvas.zoom.label")}</span>
+								<span className="otv-zoom-value">{clampedZoom}%</span>
+							</div>
+							<input
+								type="range"
+								className="otv-zoom-slider"
+								min={ZOOM_MIN}
+								max={ZOOM_MAX}
+								step={5}
+								value={clampedZoom}
+								aria-label={t("canvas.zoom.current", { percent: clampedZoom })}
+								data-testid="canvas-dock-zoom-slider"
+								onChange={(event) => onSetZoom?.(Number(event.target.value))}
+							/>
+							<div className="otv-canvas-dock-divider" role="separator" />
+							{ZOOM_PRESETS.map((preset) => (
+								<button
+									key={preset}
+									type="button"
+									className={`otv-mention-item${clampedZoom === preset ? " active" : ""}`}
+									data-testid={`canvas-dock-zoom-preset-${preset}`}
+									onClick={() => {
+										onSetZoom?.(preset);
+										closePopover();
+									}}
+								>
+									<span className="otv-mention-item-label">
+										<span>{preset}%</span>
+									</span>
+									{clampedZoom === preset ? (
+										<span className="icon-[lucide--check] block size-3.5" aria-hidden="true" />
+									) : null}
+								</button>
+							))}
+							<div className="otv-canvas-dock-divider" role="separator" />
+							<button
+								type="button"
+								className="otv-mention-item"
+								data-testid="canvas-dock-zoom-fit"
 								onClick={() => {
-									if (item.type === "tool") {
-										onToolChange(item.tool);
-										setOpen(false);
-									} else if (item.type === "history") {
-										if (item.action === "undo") onUndo();
-										else onRedo();
-									} else if (item.type === "node") onAdd(item.kind);
-									else setOpen((value) => !value);
+									closePopover();
+									onFitView?.();
 								}}
 							>
-								<DockItemIcon item={item} />
+								<span className="otv-mention-item-label">
+									<span className="icon-[lucide--expand] block size-3.5" aria-hidden="true" />
+									<span>{t("canvas.zoom.fit")}</span>
+								</span>
 							</button>
-						);
-					})}
+							{onToggleMinimap ? (
+								<button
+									type="button"
+									className={`otv-mention-item${minimapVisible ? " active" : ""}`}
+									aria-pressed={minimapVisible}
+									data-testid="canvas-dock-minimap-toggle"
+									onClick={() => {
+										onToggleMinimap();
+									}}
+								>
+									<span className="otv-mention-item-label">
+										<span className="icon-[lucide--map] block size-3.5" aria-hidden="true" />
+										<span>{t("canvas.minimap.toggle")}</span>
+									</span>
+									{minimapVisible ? (
+										<span className="icon-[lucide--check] block size-3.5" aria-hidden="true" />
+									) : null}
+								</button>
+							) : null}
+						</div>
+					) : null}
 				</div>
+
+				{showRun ? (
+					<>
+						<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+						<button
+							type="button"
+							className="otv-bar-btn otv-bar-run-btn"
+							disabled={isRunning || Boolean(effectiveDisabledReason)}
+							aria-label={isRunning ? t("canvas.run.running") : runLabel}
+							aria-describedby={
+								effectiveDisabledReason && !isRunning && !openPopover ? "canvas-run-reason" : undefined
+							}
+							title={
+								effectiveDisabledReason ??
+								(isRunning
+									? t("canvas.run.running")
+									: currentIds
+										? t("canvas.run.currentHint")
+										: t("canvas.run.hint"))
+							}
+							data-testid="canvas-run-all-btn"
+							onClick={() => {
+								closePopover();
+								triggerRun();
+							}}
+						>
+							{isRunning ? (
+								<span className="icon-[lucide--loader-circle] block size-3.5 animate-spin" aria-hidden="true" />
+							) : (
+								<span className="icon-[lucide--play] block size-3.5" aria-hidden="true" />
+							)}
+							<span className="otv-bar-run-label">
+								{isRunning ? t("canvas.run.running") : runLabel}
+							</span>
+						</button>
+						{hasOtherBranches && currentIds ? (
+							<div className="otv-bar-anchor">
+								<button
+									ref={(element) => {
+										triggerRefs.current.run = element;
+									}}
+									type="button"
+									className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+									aria-label={t("canvas.run.scope")}
+									title={t("canvas.run.scope")}
+									aria-haspopup="menu"
+									aria-expanded={openPopover === "run"}
+									data-testid="director-run-options"
+									onClick={() => togglePopover("run")}
+								>
+									<span className="icon-[lucide--chevron-down] block size-3.5" aria-hidden="true" />
+								</button>
+								{openPopover === "run" ? (
+									<div
+										ref={popoverRef}
+										role="menu"
+										tabIndex={-1}
+										aria-label={t("canvas.run.scope")}
+										className="otv-popover otv-canvas-dock-popover"
+										data-testid="director-run-menu"
+										onKeyDown={onPopoverKeyDown}
+									>
+										<p
+											className="otv-subtle"
+											style={{ margin: "0 0 var(--od-space-8)", fontSize: "var(--od-text-xs)" }}
+										>
+											{t("canvas.run.allWarning")}
+										</p>
+										<button
+											type="button"
+											role="menuitem"
+											className="otv-mention-item"
+											data-testid="director-run-all"
+											disabled={isRunning || Boolean(allDisabledReason)}
+											title={allDisabledReason}
+											onClick={() => {
+												closePopover();
+												onRunAll?.();
+											}}
+										>
+											<span className="otv-mention-item-label">
+												{t("canvas.run.allCount", { count: nodeCount })}
+											</span>
+										</button>
+										{allDisabledReason ? (
+											<p className="otv-subtle" role="status">
+												{allDisabledReason}
+											</p>
+										) : null}
+									</div>
+								) : null}
+							</div>
+						) : null}
+					</>
+				) : null}
 			</div>
 		</div>
 	);
-}
-
-function DockItemIcon({ item }: { item: Exclude<DockItem, { type: "divider" }> }) {
-	if (item.type === "tool") {
-		return <span className={`${item.tool === "select" ? "icon-[lucide--mouse-pointer-2]" : "icon-[lucide--hand]"} block size-4`} aria-hidden="true" />;
-	}
-	if (item.type === "history") {
-		return <span className={`${item.action === "undo" ? "icon-[lucide--undo-2]" : "icon-[lucide--redo-2]"} block size-4`} aria-hidden="true" />;
-	}
-	if (item.type === "node") return <NodeKindIcon kind={item.kind} className="size-4" />;
-	return <span className="icon-[lucide--plus] block size-4" aria-hidden="true" />;
-}
-
-function dockItemLabel(
-	item: DockItem | undefined,
-	t: (key: string) => string,
-): string | null {
-	if (!item || item.type === "divider") return null;
-	if (item.type === "tool") return t(`canvas.tool.${item.tool}`);
-	if (item.type === "history") return t(`action.${item.action}`);
-	if (item.type === "node") return t(`node.kind.${item.kind}`);
-	return t("nodeLibrary.title");
-}
-
-function dockMagnifyScale(distancePx: number): number {
-	if (distancePx >= DOCK_INFLUENCE) return 1;
-	const distance = distancePx / DOCK_INFLUENCE;
-	return 1 + (DOCK_MAX_SCALE - 1) * Math.cos((distance * Math.PI) / 2) ** 2;
-}
-
-function usePrefersReducedMotion(): boolean {
-	const [reduced, setReduced] = useState(false);
-	useEffect(() => {
-		const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-		const sync = () => setReduced(media.matches);
-		sync();
-		media.addEventListener("change", sync);
-		return () => media.removeEventListener("change", sync);
-	}, []);
-	return reduced;
 }

@@ -52,12 +52,23 @@ interface ContentNodeEditorProps {
 	) => Promise<void>;
 	onClearKeyframeSource: (slotId: ContentKeyframeSlotId) => Promise<void>;
 	onAddToTimeline?: () => Promise<void>;
+	onOpenNodeWorkbench?: (
+		target: "editor" | "director3d" | "remake",
+		options?: { initialTab?: "scene" | "actors" | "cameras" | "props" | "light" | "snapshots" },
+	) => void;
+	onDirectorAction?: (
+		action: "breakdown" | "characters",
+		prompt: string,
+		options: { aspectRatio?: string; quality?: string; autoBuild?: boolean; modelKey?: string },
+	) => Promise<void>;
 }
 
 export function ContentNodeEditor(props: ContentNodeEditorProps) {
-	if (props.kind === "image-generator" || props.kind === "video-generator") {
+	const { t } = useTranslation();
+	if (props.kind === "image-generator" || props.kind === "video-generator" || props.kind === "audio-generator") {
 		return <ContentGeneratorComposer {...props} kind={props.kind} />;
 	}
+	if (props.kind === "stage3d" || props.kind === "editor") return null;
 	if (props.kind === "asset") {
 		return (
 			<ContentAssetNodeEditor
@@ -70,16 +81,41 @@ export function ContentNodeEditor(props: ContentNodeEditorProps) {
 			/>
 		);
 	}
-	if (props.kind === "prompt") {
+	if (props.kind === "prompt" || props.kind === "director" || props.kind === "script") {
+		const directorAction =
+			props.kind === "director" ||
+			props.name === t("connectionMenu.item.director") ||
+			props.name === t("connectionMenu.item.directorNode");
 		return (
-			<ContentPromptEditor
-				data={props.data}
-				mentionAssets={props.mentionAssets}
-				referenceAssets={props.referenceAssets}
-				focusPromptRequest={props.focusPromptRequest}
-				onUpdate={props.onUpdate}
-				onImportReferences={props.onImportReferences}
-			/>
+			<div className="flex min-w-0 flex-col gap-2">
+				<ContentPromptEditor
+					data={props.data}
+					mentionAssets={props.mentionAssets}
+					connectedPrompts={props.connectedPrompts}
+					referenceAssets={props.referenceAssets}
+					focusPromptRequest={props.focusPromptRequest}
+					onUpdate={props.onUpdate}
+					onImportReferences={props.onImportReferences}
+					optimizationTarget={props.kind === "script" ? "prompt" : "output"}
+					{...(directorAction
+						? {
+								director: {
+									aspectRatio: props.data.aspectRatio,
+									modelKey: props.data.modelKey,
+									autoBuild: props.data.autoCreateWorkflow !== false,
+									...(props.onDirectorAction
+										? {
+												onRun: (
+													prompt: string,
+													options: { aspectRatio?: string; modelKey?: string; autoBuild: boolean },
+												) => props.onDirectorAction!("breakdown", prompt, options),
+											}
+										: {}),
+								},
+							}
+						: {})}
+				/>
+			</div>
 		);
 	}
 	return <SimpleContentNodeEditor {...props} />;
@@ -94,16 +130,16 @@ function SimpleContentNodeEditor({
 	onUpdate,
 	onRename,
 	onAddToTimeline,
+	onOpenNodeWorkbench,
 }: ContentNodeEditorProps) {
 	const { t } = useTranslation();
 	const [draft, setDraft] = useState(data);
 	const [nameDraft, setNameDraft] = useState(name);
 	const promptInputRef = useRef<HTMLTextAreaElement>(null);
-	const preferredWidth = properties.some((property) => property.editor === "textarea") ? 360 : 260;
 	useEffect(() => setDraft(data), [data]);
 	useEffect(() => setNameDraft(name), [name]);
 	useEffect(() => {
-		if (kind !== "prompt" || focusPromptRequest === 0) return;
+		if ((kind !== "prompt" && kind !== "script") || focusPromptRequest === 0) return;
 		const frame = window.requestAnimationFrame(() => {
 			const input = promptInputRef.current;
 			if (!input) return;
@@ -119,10 +155,7 @@ function SimpleContentNodeEditor({
 	};
 
 	return (
-		<NodeEditorPanel
-			className="min-w-0 max-w-[calc(100vw-32px)] rounded-xl border border-border/70 bg-card p-2.5 text-card-foreground shadow-sm"
-			style={{ width: `min(${preferredWidth}px, calc(100vw - 32px))` }}
-		>
+		<NodeEditorPanel className="min-w-0 w-full">
 			<div className="flex flex-col gap-2">
 				{properties.map((property) => (
 					<label key={property.key} className="flex min-w-0 flex-col gap-1 text-[10px] font-medium text-muted-foreground">
@@ -157,6 +190,14 @@ function SimpleContentNodeEditor({
 					</label>
 				))}
 			</div>
+			{kind === "output" ? (
+				<div className="mt-2 flex justify-end">
+					<Button type="button" size="sm" variant="primary" onClick={() => onOpenNodeWorkbench?.("editor")}>
+						<span className="icon-[lucide--scissors] block size-3.5 shrink-0" aria-hidden="true" />
+						{t("node.action.openEditor")}
+					</Button>
+				</div>
+			) : null}
 			{onAddToTimeline && data.assetId ? (
 				<div className="mt-2 flex justify-end">
 					<Button type="button" size="sm" variant="outline" onClick={() => void onAddToTimeline()}>

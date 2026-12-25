@@ -1,9 +1,12 @@
 import type {
+	TimelineSubtitleCue,
+	TimelineSubtitlePreset,
 	CanvasPosition,
 	ContentAsset,
 	ContentEdge,
 	GenerationJob,
 	ContentNode,
+	ContentNodeData,
 	ContentNodeKind,
 	ContentNodeLayoutOwnership,
 	ContentProjectDocument,
@@ -14,11 +17,20 @@ import type { ContentVideoGenerationPlan } from "../generation/generation-intent
 import { contentNodeDataEqual } from "../node/content-node-data-equal";
 import { resolveContentConnectionResult } from "../node/connections";
 import { createDefaultContentNodeData } from "../node/definitions";
-import { getContentNodeSize } from "../node/geometry";
+import { getContentNodeEmptySize, getContentNodeSize, isContentNodeEmpty } from "../node/geometry";
 import type { ContentKeyframeSlotId } from "../node/keyframe-sources";
-import { createContentPromptDocument } from "../node/prompt-document";
+import { contentPromptText, createContentPromptDocument } from "../node/prompt-document";
 import { PROMPT_REFERENCE_SLOT_ID } from "../node/prompt-sources";
 import { getDefaultNodePurpose } from "./node-semantics";
+
+function samePromptOptimization(
+	left: ContentNodeData["promptOptimization"],
+	right: ContentNodeData["promptOptimization"],
+): boolean {
+	if (left === right) return true;
+	if (!left || !right) return false;
+	return left.text === right.text && left.modelKey === right.modelKey && left.createdAt === right.createdAt;
+}
 
 export type ContentProjectCommand =
 	| { type: "workflow.update"; workflow: Partial<ContentWorkflow> }
@@ -37,9 +49,18 @@ export type ContentProjectCommand =
 	| { type: "node.rename"; nodeId: string; name: string }
 	| { type: "node.set-purpose"; nodeId: string; purpose: string }
 	| { type: "node.update"; nodeId: string; data: ContentNode["data"] }
+	| { type: "node.status"; nodeId: string; status: ContentNode["status"] }
 	| { type: "node.move"; nodeId: string; position: CanvasPosition }
 	| { type: "node.layout"; nodeId: string; position: CanvasPosition }
-	| { type: "node.resize"; nodeId: string; width: number; height: number; position?: CanvasPosition }
+	| {
+			type: "node.resize";
+			nodeId: string;
+			width: number;
+			height: number;
+			position?: CanvasPosition;
+			/** Automatic layout/ratio resize keeps the node on automatic sizing. */
+			automatic?: boolean;
+		}
 	| { type: "node.lock"; nodeId: string; locked: boolean }
 	| {
 			type: "node.duplicate";
@@ -47,6 +68,12 @@ export type ContentProjectCommand =
 			id?: string;
 			position?: CanvasPosition;
 			layoutOwnership?: ContentNodeLayoutOwnership;
+	  }
+	| {
+			type: "node.branch";
+			nodeId: string;
+			id?: string;
+			position?: CanvasPosition;
 	  }
 	| {
 			type: "node.bind-assets";
@@ -92,13 +119,41 @@ export type ContentProjectCommand =
 	| { type: "job.update"; jobId: string; status: "queued" | "running"; progress?: number }
 	| { type: "job.succeed"; jobId: string; asset: ContentAsset }
 	| { type: "job.fail"; jobId: string; error: string; errorCode?: GenerationJob["errorCode"] }
+	| { type: "job.cancel"; jobId: string }
 	| {
 			type: "timeline.clip.add";
 			clip: Omit<TimelineClip, "id"> & { id?: string };
 	  }
 	| { type: "timeline.clip.move"; clipId: string; trackId: string; start: number }
 	| { type: "timeline.clip.trim"; clipId: string; sourceIn: number; duration: number }
-	| { type: "timeline.clip.delete"; clipId: string };
+	| { type: "timeline.clip.delete"; clipId: string }
+	| { type: "timeline.track.update"; trackId: string; muted?: boolean; hidden?: boolean }
+	| { type: "timeline.subtitles.replace"; subtitles: TimelineSubtitleCue[] }
+	| { type: "timeline.subtitle.add"; subtitle: TimelineSubtitleCue; index?: number }
+	| {
+			type: "timeline.subtitle.update";
+			subtitleId: string;
+			patch: Partial<Omit<TimelineSubtitleCue, "id">>;
+	  }
+	| { type: "timeline.subtitle.delete"; subtitleId: string }
+	| { type: "timeline.subtitle-preset.set"; preset: TimelineSubtitlePreset }
+	| { type: "timeline.subtitle-track.set"; hidden: boolean }
+	| {
+			type: "timeline.clip.update";
+			clipId: string;
+			start?: number;
+			duration?: number;
+			sourceIn?: number;
+			speed?: number;
+			trackId?: string;
+			volume?: number;
+			muted?: boolean;
+			brightness?: number;
+			contrast?: number;
+			saturation?: number;
+			transition?: "none" | "fade" | "dissolve" | "wipe";
+			transitionDuration?: number;
+	  };
 
 export class ContentProjectCommandError extends Error {
 	constructor(
@@ -168,6 +223,28 @@ function findClip(project: ContentProjectDocument, clipId: string) {
 	throw new ContentProjectCommandError(`clip not found: ${clipId}`);
 }
 
+
+function assertSubtitleCue(cue: TimelineSubtitleCue, label = "subtitle"): void {
+	assertFiniteNonNegative(cue.startMs, `${label}.startMs`);
+	assertFiniteNonNegative(cue.endMs, `${label}.endMs`);
+	if (cue.endMs < cue.startMs) throw new ContentProjectCommandError(`${label}.endMs must not be before startMs`);
+	if (typeof cue.text !== "string") throw new ContentProjectCommandError(`${label}.text must be a string`);
+	if (cue.style !== undefined && cue.style !== "classic" && cue.style !== "cinema" && cue.style !== "vivid") {
+		throw new ContentProjectCommandError(`${label}.style is invalid`);
+	}
+}
+
+function findSubtitleIndex(project: ContentProjectDocument, subtitleId: string): number {
+	const subtitles = project.timeline.subtitles ?? [];
+	const byId = subtitles.findIndex((cue) => cue.id === subtitleId);
+	if (byId >= 0) return byId;
+	if (/^\d+$/.test(subtitleId)) {
+		const index = Number(subtitleId);
+		if (index >= 0 && index < subtitles.length) return index;
+	}
+	throw new ContentProjectCommandError(`subtitle not found: ${subtitleId}`);
+}
+
 function findJob(project: ContentProjectDocument, jobId: string): GenerationJob {
 	const job = project.jobs.find((candidate) => candidate.id === jobId);
 	if (!job) throw new ContentProjectCommandError(`job not found: ${jobId}`);
@@ -200,7 +277,9 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 				throw new ContentProjectCommandError(`node already exists: ${id}`);
 			}
 			const data = createDefaultContentNodeData(command.node.kind, command.node.data);
-			const size = getContentNodeSize(command.node.kind, data.aspectRatio);
+			const size = isContentNodeEmpty(command.node.kind, data)
+				? getContentNodeEmptySize(command.node.kind, data.aspectRatio)
+				: getContentNodeSize(command.node.kind, data.aspectRatio);
 			project.graph.nodes.push({
 				id,
 				kind: command.node.kind,
@@ -229,13 +308,31 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 		case "node.update": {
 			const node = findNode(project, command.nodeId);
 			const nextData = { ...node.data, ...command.data };
-			if (command.data.prompt !== undefined && command.data.promptDocument === undefined) {
-				nextData.promptDocument = createContentPromptDocument({
-					...nextData,
-					promptDocument: undefined,
-				});
+			if (command.data.prompt !== undefined) {
+				const incomingDocument = command.data.promptDocument;
+				const documentMatchesPrompt =
+					incomingDocument !== undefined &&
+					contentPromptText(incomingDocument) === command.data.prompt.trim();
+				if (!documentMatchesPrompt) {
+					nextData.promptDocument = createContentPromptDocument({
+						...nextData,
+						promptDocument: undefined,
+					});
+				}
+				// An edited prompt supersedes the stored optimized draft unless this update supplies a fresh one.
+				const promptChanged = command.data.prompt !== (node.data.prompt ?? "");
+				const reusesStoredOptimization =
+					command.data.promptOptimization === undefined ||
+					samePromptOptimization(command.data.promptOptimization, node.data.promptOptimization);
+				if (promptChanged && reusesStoredOptimization) {
+					nextData.promptOptimization = undefined;
+				}
 			}
 			node.data = nextData;
+			return;
+		}
+		case "node.status": {
+			findNode(project, command.nodeId).status = command.status;
 			return;
 		}
 		case "node.move": {
@@ -259,6 +356,8 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 			if (node.locked) throw new ContentProjectCommandError(`node is locked: ${command.nodeId}`);
 			node.width = command.width;
 			node.height = command.height;
+			if (command.automatic) delete node.manualSize;
+			else node.manualSize = true;
 			node.layoutOwnership = "user";
 			if (command.position) {
 				assertPosition(command.position);
@@ -286,6 +385,41 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 				layoutOwnership: command.layoutOwnership ?? "user",
 				status: "idle",
 			});
+			return;
+		}
+		case "node.branch": {
+			const source = findNode(project, command.nodeId);
+			const id = command.id ?? crypto.randomUUID();
+			if (project.graph.nodes.some((node) => node.id === id)) {
+				throw new ContentProjectCommandError(`node already exists: ${id}`);
+			}
+			const position = command.position ?? {
+				x: source.position.x + 30,
+				y: source.position.y + 220,
+			};
+			assertPosition(position);
+			const data = structuredClone(source.data);
+			delete data.outputText;
+			delete data.errorMessage;
+			const sourceName = source.name?.trim();
+			project.graph.nodes.push({
+				...structuredClone(source),
+				id,
+				name: sourceName ? `${sourceName} (Branch B)` : "Branch B",
+				position,
+				locked: false,
+				layoutOwnership: "user",
+				status: "idle",
+				data,
+			});
+			const incoming = project.graph.edges.filter((edge) => edge.target === source.id);
+			for (const edge of incoming) {
+				project.graph.edges.push({
+					...structuredClone(edge),
+					id: crypto.randomUUID(),
+					target: id,
+				});
+			}
 			return;
 		}
 		case "node.bind-assets": {
@@ -693,6 +827,7 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 		}
 		case "job.succeed": {
 			const job = findJob(project, command.jobId);
+			if (job.status === "cancelled") return;
 			if (project.assets.some((asset) => asset.id === command.asset.id)) {
 				throw new ContentProjectCommandError(`asset already exists: ${command.asset.id}`);
 			}
@@ -710,12 +845,24 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 		}
 		case "job.fail": {
 			const job = findJob(project, command.jobId);
+			if (job.status === "cancelled") return;
 			job.status = "failed";
 			job.progress = 1;
 			job.error = command.error;
 			job.errorCode = command.errorCode;
 			job.updatedAt = now;
 			findNode(project, job.nodeId).status = "failed";
+			return;
+		}
+		case "job.cancel": {
+			const job = findJob(project, command.jobId);
+			if (job.status !== "queued" && job.status !== "running") return;
+			job.status = "cancelled";
+			job.progress = 0;
+			job.error = undefined;
+			job.errorCode = undefined;
+			job.updatedAt = now;
+			findNode(project, job.nodeId).status = "idle";
 			return;
 		}
 		case "timeline.clip.add": {
@@ -767,6 +914,107 @@ function applyCommand(project: ContentProjectDocument, command: ContentProjectCo
 		case "timeline.clip.delete": {
 			const { track } = findClip(project, command.clipId);
 			track.clips = track.clips.filter((clip) => clip.id !== command.clipId);
+			return;
+		}
+		case "timeline.clip.update": {
+			const { track, clip } = findClip(project, command.clipId);
+			if (command.start !== undefined) {
+				assertFiniteNonNegative(command.start, "clip.start");
+				clip.start = command.start;
+			}
+			if (command.duration !== undefined) {
+				if (!Number.isFinite(command.duration) || command.duration <= 0) {
+					throw new ContentProjectCommandError("clip.duration must be positive");
+				}
+				clip.duration = command.duration;
+			}
+			if (command.sourceIn !== undefined) {
+				assertFiniteNonNegative(command.sourceIn, "clip.sourceIn");
+				clip.sourceIn = command.sourceIn;
+			}
+			if (command.speed !== undefined) {
+				if (!Number.isFinite(command.speed) || command.speed <= 0) {
+					throw new ContentProjectCommandError("clip.speed must be positive");
+				}
+				clip.speed = command.speed;
+			}
+			if (command.volume !== undefined) clip.volume = Math.min(4, Math.max(0, command.volume));
+			if (command.muted !== undefined) clip.muted = command.muted;
+			if (command.brightness !== undefined) clip.brightness = Math.min(1, Math.max(-1, command.brightness));
+			if (command.contrast !== undefined) clip.contrast = Math.min(2, Math.max(0.2, command.contrast));
+			if (command.saturation !== undefined) clip.saturation = Math.min(3, Math.max(0, command.saturation));
+			if (command.transition !== undefined) clip.transition = command.transition;
+			if (command.transitionDuration !== undefined) clip.transitionDuration = Math.min(5, Math.max(0, command.transitionDuration));
+			if (command.trackId !== undefined && command.trackId !== track.id) {
+				const target = findTrack(project, command.trackId);
+				if (target.kind !== track.kind) throw new ContentProjectCommandError("clip track kind mismatch");
+				track.clips = track.clips.filter((candidate) => candidate.id !== clip.id);
+				clip.trackId = target.id;
+				target.clips.push(clip);
+			}
+			return;
+		}
+		case "timeline.track.update": {
+			const track = findTrack(project, command.trackId);
+			if (command.muted !== undefined) {
+				if (typeof command.muted !== "boolean") throw new ContentProjectCommandError("track.muted must be a boolean");
+				track.muted = command.muted;
+			}
+			if (command.hidden !== undefined) {
+				if (typeof command.hidden !== "boolean") throw new ContentProjectCommandError("track.hidden must be a boolean");
+				track.hidden = command.hidden;
+			}
+			return;
+		}
+		case "timeline.subtitles.replace": {
+			if (!Array.isArray(command.subtitles)) throw new ContentProjectCommandError("subtitles must be an array");
+			for (const cue of command.subtitles) assertSubtitleCue(cue);
+			project.timeline.subtitles = structuredClone(command.subtitles);
+			return;
+		}
+		case "timeline.subtitle.add": {
+			assertSubtitleCue(command.subtitle);
+			const subtitles = project.timeline.subtitles ?? [];
+			const cue = structuredClone(command.subtitle);
+			if (command.index !== undefined) {
+				if (!Number.isInteger(command.index) || command.index < 0 || command.index > subtitles.length) {
+					throw new ContentProjectCommandError("subtitle.index is out of bounds");
+				}
+				subtitles.splice(command.index, 0, cue);
+			} else {
+				subtitles.push(cue);
+			}
+			project.timeline.subtitles = subtitles;
+			return;
+		}
+		case "timeline.subtitle.update": {
+			const subtitles = project.timeline.subtitles ?? [];
+			const index = findSubtitleIndex(project, command.subtitleId);
+			const merged: TimelineSubtitleCue = { ...subtitles[index]!, ...command.patch };
+			assertSubtitleCue(merged);
+			subtitles[index] = merged;
+			project.timeline.subtitles = subtitles;
+			return;
+		}
+		case "timeline.subtitle.delete": {
+			const subtitles = project.timeline.subtitles ?? [];
+			const index = findSubtitleIndex(project, command.subtitleId);
+			subtitles.splice(index, 1);
+			project.timeline.subtitles = subtitles;
+			return;
+		}
+		case "timeline.subtitle-preset.set": {
+			if (command.preset !== "classic" && command.preset !== "cinema" && command.preset !== "vivid") {
+				throw new ContentProjectCommandError("subtitle preview preset is invalid");
+			}
+			project.timeline.subtitlePreset = command.preset;
+			return;
+		}
+		case "timeline.subtitle-track.set": {
+			if (typeof command.hidden !== "boolean") {
+				throw new ContentProjectCommandError("subtitleTrackHidden must be a boolean");
+			}
+			project.timeline.subtitleTrackHidden = command.hidden;
 			return;
 		}
 	}

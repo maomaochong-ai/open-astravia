@@ -1,0 +1,485 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = resolve(pluginRoot, "../../../..");
+
+function listCssFiles(dir: string): string[] {
+	const files: string[] = [];
+	for (const entry of readdirSync(dir)) {
+		const full = join(dir, entry);
+		const stat = statSync(full);
+		if (stat.isDirectory()) {
+			files.push(...listCssFiles(full));
+		} else if (entry.endsWith(".css")) {
+			files.push(full);
+		}
+	}
+	return files.sort();
+}
+
+const cssFiles = listCssFiles(join(pluginRoot, "src"));
+const cssTexts = cssFiles.map((file) => ({
+	file,
+	relativePath: relative(pluginRoot, file).replace(/\\/g, "/"),
+	text: readFileSync(file, "utf8"),
+}));
+const allCss = cssTexts.map((entry) => entry.text).join("\n");
+
+function hasClass(className: string): boolean {
+	const escaped = className.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`\\.${escaped}(?![\\w-])`).test(allCss);
+}
+
+describe("content-creation style contract", () => {
+	it("defines the core page and component style classes", () => {
+		const required = [
+			"otv-rail",
+			"otv-rail-btn",
+			"otv-node",
+			"otv-node-surface",
+			"otv-node-eyebrow",
+			"otv-node-actions",
+			"otv-subbar-btn",
+			"otv-panel",
+			"otv-ve-header",
+			"otv-ve-timeline",
+			"otv-d3d-header",
+			"otv-d3d-rail",
+			"otv-sb-overview",
+			"otv-sb-empty-section",
+			"otv-sb-audio-row",
+			"otv-sb-tile",
+			"otv-sb-video-card",
+			"otv-sb-inspect",
+			"rmk-page",
+			"rmk-tabs",
+			"rmk-tab",
+			"rmk-strip",
+			"rmk-shot",
+			"adp-cast",
+			"adp-shot",
+			"otv-ig-hub",
+			"otv-ig-workspace",
+			"otv-skills-page",
+			"otv-project-card",
+			"otv-media-stage",
+			"otv-tpl-dialog",
+			"otv-confirm-viewport",
+			"ig-btn",
+		];
+		const missing = required.filter((className) => !hasClass(className));
+		expect(missing).toEqual([]);
+	});
+
+	it("defines storyboard overview/detail, remake, node and base utility classes", () => {
+		const required = [
+			"otv-btn",
+			"otv-icon-btn",
+			"otv-subtle",
+			"otv-textarea",
+			"otv-subbar-jobs-running",
+			"otv-od-positioner",
+			"otv-canvas-switcher-popover",
+			"otv-d3d-inspector-head",
+			"otv-param-dock-slim",
+			"otv-project-cover",
+			"otv-remake-workflow-nodes",
+			"otv-tpl-dialog-title",
+			"otv-video-stage",
+			"otv-canvas-info-dialog",
+			"adp-gallery",
+			"otv-sb-overview-audio",
+			"otv-sb-overview-media",
+			"otv-sb-overview-footer",
+			"otv-sb-section",
+			"otv-sb-section-head",
+			"otv-sb-filter-pills",
+			"otv-sb-filter-pill",
+			"otv-sb-image-grid",
+			"otv-sb-thumb-box",
+			"otv-sb-tile-title",
+			"otv-sb-video-grid",
+			"otv-sb-play-badge",
+			"otv-sb-media-pill-tr",
+			"otv-sb-media-pill-bl",
+			"otv-sb-audio-list",
+			"otv-sb-audio-row-main",
+			"otv-sb-audio-row-dur",
+			"otv-sb-audio-stage",
+			"otv-sb-waveform-box",
+			"otv-sb-waveform-bar",
+			"otv-sb-waveform-playhead",
+			"otv-sb-waveform-slider",
+			"otv-sb-audio-controls",
+			"otv-sb-audio-play-btn",
+			"otv-sb-split",
+			"otv-sb-rail",
+			"otv-sb-detail-title-input",
+			"otv-sb-detail-subtitle",
+			"otv-sb-status-banner",
+			"otv-sb-generating-overlay",
+			"otv-sb-inspect-action",
+			"otv-sb-inspect-toggle",
+			"otv-sb-inspect-stat",
+			"rmk-pick-list",
+			"rmk-pick-item",
+			"rmk-story-text",
+			"rmk-poster-strip",
+			"rmk-strip",
+			"rmk-shot-add",
+			"rmk-shot-actions",
+			"rmk-stage",
+			"rmk-stage-progress",
+			"rmk-stage-actions",
+			"adp-cast-photo",
+			"adp-cast-card-main",
+			"adp-block",
+			"otv-media-stage",
+			"otv-video-hud",
+			"otv-audio-player",
+			"otv-node-surface",
+			"otv-ve-timeline-shell",
+			"otv-d3d-header-left",
+			"otv-d3d-header-center",
+			"otv-d3d-header-right",
+			"otv-d3d-model-dialog",
+			"otv-ig-hub-hero",
+			"ig-btn",
+			"ig-btn-primary",
+		];
+		const missing = required.filter((className) => !hasClass(className));
+		expect(missing).toEqual([]);
+	});
+
+	it("keeps empty-canvas container queries live and defines the icon tooltip", () => {
+		expect(allCss).toContain("@container canvas-flow");
+		expect(allCss).not.toContain("@container canvas-stage");
+		expect(hasClass("otv-icon-tooltip")).toBe(true);
+	});
+
+	it("keeps every plugin CSS file brace-balanced and free of hard-coded colors", () => {
+		const unbalanced = cssTexts
+			.filter((entry) => (entry.text.match(/\{/g)?.length ?? 0) !== (entry.text.match(/\}/g)?.length ?? 0))
+			.map((entry) => entry.relativePath);
+		expect(unbalanced).toEqual([]);
+
+		// Design-token definitions are the single source of raw color values.
+		const colorWhitelist = new Set(["src/styles/opentv-tokens.css"]);
+		const colorPattern = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
+		const offenders = cssTexts
+			.filter((entry) => !colorWhitelist.has(entry.relativePath))
+			.flatMap((entry) =>
+				Array.from(entry.text.matchAll(colorPattern)).slice(0, 5).map((match) => `${entry.relativePath}: ${match[0]}`),
+			);
+		expect(offenders).toEqual([]);
+	});
+
+	it("keeps the remake workspace free of dead classes, viewport-only breakpoints and the old cast-card leak", () => {
+		const css = readFileSync(join(pluginRoot, "src/studio/remake-shell.css"), "utf8");
+		const deadClasses = [
+			"rmk-stage-counts",
+			"rmk-stage-shot-no",
+			"rmk-stage-shot-run",
+			"rmk-ws-actions",
+			"rmk-ws-avatar",
+			"rmk-ws-cast-model-row",
+			"rmk-ws-graph-initial",
+			"rmk-ws-graph-name",
+			"rmk-ws-graph-node",
+			"rmk-ws-lines",
+			"rmk-ws-people",
+			"rmk-ws-person",
+			"rmk-ws-person-copy",
+			"rmk-ws-relation-chip",
+			"rmk-ws-relations",
+			"rmk-ws-relations-list",
+			"rmk-ws-scene",
+			"rmk-ws-scenes",
+			"rmk-ws-script",
+			"rmk-ws-shot-text",
+			"rmk-dot",
+		];
+		for (const dead of deadClasses) {
+			expect(new RegExp(`\\.${dead}(?![\\w-])`).test(css)).toBe(false);
+		}
+		// The workbench card grids rely on auto-fill; the old upstream max-width container overrides
+		// for .adp-cast-grid / .adp-shot-grid were outranked by the base rule and must stay gone.
+		expect(css).not.toMatch(/@container \(max-width: (?:760|520)px\) \{[^@]*\.adp-(?:cast|shot)-grid/);
+		// The workspace reacts to the panel container width, not the viewport.
+		expect(
+			/@media[^{]*\{[^{}]*\.(?:rmk-ws-shot-grid|rmk-ws-sugs|rmk-ws-formula|rmk-stage-phases|rmk-ws-bar)\b/.test(
+				css,
+			),
+		).toBe(false);
+		expect(css).toMatch(/@container \(max-width: 960px\) \{\s*\.rmk-ws-sugs \{/);
+		// The cast card is a column that stretches its frame and body; no stale flex-start rule may survive.
+		const castCardBlocks = css.match(/\.rmk-ws-cast-card\s*\{[^}]*\}/g) ?? [];
+		expect(castCardBlocks.length).toBeGreaterThan(0);
+		expect(castCardBlocks.some((block) => block.includes("flex-direction: column"))).toBe(true);
+		expect(castCardBlocks.some((block) => block.includes("align-items: flex-start"))).toBe(false);
+		// The production stage is a frameless stack with block spacing, matching the upstream .adp-prod.
+		const stageBlock = css.match(/\.rmk-stage\s*\{[^}]*\}/g) ?? [];
+		const lastStageBlock = stageBlock[stageBlock.length - 1] ?? "";
+		expect(lastStageBlock).toContain("gap: var(--od-space-18)");
+		expect(lastStageBlock).not.toContain("border:");
+		// The three-step lead blocks are borderless rounded cards.
+		expect(css).toMatch(/\.rmk-ws-lead\s*\{[^}]*border:\s*0;[^}]*border-radius:[^}]*background:/);
+		// The inline shot editor responds to its card container; fields/spans are container classes, not viewport utilities.
+		expect(css).toMatch(/\.adp-shot\s*\{[^}]*container-type:\s*inline-size/);
+		expect(css).toContain("@container (min-width: 440px)");
+		expect(css).toContain("@container (min-width: 380px)");
+		const workbenchSource = readFileSync(join(pluginRoot, "src/remake/RemakeWorkbench.tsx"), "utf8");
+		// The whole Remake workbench (not just the inline shot editor) follows its container, never the viewport.
+		expect(workbenchSource).not.toMatch(/\b(?:sm|md|lg|xl):(?:grid-cols|col-span)/);
+		expect(css).toMatch(/\.rmk-workbench\s*\{[^}]*container-type:\s*inline-size/);
+		// Below 960px the workbench is block flow: a fixed-height single-column grid with min-h-0
+		// items collapses its tracks and the panels overlap each other.
+		expect(css).toMatch(/\r?\n\.rmk-workbench-main \{\r?\n\tdisplay: block;/);
+		expect(css).toMatch(
+			/@container \(min-width: 960px\) \{\s*\.rmk-workbench-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*184px minmax\(0, 1fr\) clamp\(300px, 32%, 420px\)/,
+		);
+		// Three panes (plan rail | editor | production rail): each fills the height, scrolls on
+		// its own and is separated from the editor by a full-height divider.
+		expect(css).toMatch(/\.rmk-workbench-plans \{[^}]*overflow-y:\s*auto[^}]*border-right:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-shell-bg\)/);
+		expect(css).toMatch(/\.rmk-workbench-editor \{[^}]*overflow-y:\s*auto[^}]*background:\s*var\(--od-bg\)/);
+		expect(css).toMatch(/\.rmk-workbench-side \{[^}]*overflow-y:\s*auto[^}]*border-left:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-shell-bg\)/);
+		// Phase cells draw a continuous divider between columns and close cleanly in one column.
+		expect(css).toMatch(/\.rmk-stage-phase:nth-child\(odd\) \{\s*\n\t\tborder-left: 0;/);
+		expect(css).toMatch(/@container \(max-width: 640px\) \{[\s\S]*?\.rmk-stage-phase,\s*\n\t\.rmk-stage-phase:nth-child\(odd\) \{[^}]*flex-direction:\s*row[^}]*border-left: 0/);
+		expect(css).toMatch(/@container \(min-width: 520px\) \{\s*\.adp-field-grid\s*\{/);
+		expect(css).toMatch(/\.adp-field-grid\s*>\s*\.adp-span-2\s*\{[^}]*grid-column:\s*1 \/ -1/);
+		// Filmstrip cards: a single thumbnail fills the pair grid instead of leaving half the card empty,
+		// and unselected cards keep the same card surface as the other workbench cards.
+		expect(css).toMatch(/\.rmk-pair:has\(> :only-child\)\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+		expect(css).toMatch(/\n\.rmk-shot \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-surface-1\)/);
+		expect(css).toMatch(/\.adp-cast-card-main\s*\{[^}]*height:\s*100%/);
+		// aspect-ratio blocks in column flex containers need an explicit width, or Chromium computes the height
+		// from the content width (e.g. an 18px icon) and collapses the media area.
+		for (const selector of ["rmk-stage-shot-media", "rmk-stage-film-placeholder", "rmk-ws-cast-frame"]) {
+			const blocks = css.match(new RegExp(`\\.${selector}\\s*\\{[^}]*\\}`, "g")) ?? [];
+			const ratioBlock = blocks.find((block) => block.includes("aspect-ratio")) ?? "";
+			expect(ratioBlock).toContain("aspect-ratio");
+			expect(ratioBlock).toContain("width: 100%");
+		}
+		// Stage action buttons are tokenized secondary pills, not bright white blocks.
+		// Check every rule that styles them, including the .rmk-stage-btn.ig-btn composite (higher specificity).
+		const stageBtnBlocks = css.match(/\.rmk-stage-btn(?:\.ig-btn)?(?:\s*\{[^}]*\})?/g) ?? [];
+		const stageBtnRules = css.match(/\.rmk-stage-btn(?:\.ig-btn)?[^{]*\{[^}]*\}/g) ?? [];
+		expect(stageBtnRules.length).toBeGreaterThanOrEqual(2);
+		for (const rule of stageBtnRules) {
+			expect(rule).not.toContain("var(--od-neutral-n0)");
+			expect(rule).not.toContain("var(--od-neutral-n3)");
+		}
+		expect(stageBtnRules.some((rule) => rule.includes("background: var(--otv-surface-1)"))).toBe(true);
+		expect(stageBtnRules.some((rule) => rule.includes("border: 1px solid var(--otv-border)"))).toBe(true);
+		expect(stageBtnBlocks.length).toBeGreaterThan(0);
+	});
+
+	it("keeps the remake workbench cards consistent: wrapped filmstrip, chip pickers and panel hierarchy", () => {
+		const css = readFileSync(join(pluginRoot, "src/studio/remake-shell.css"), "utf8");
+		// Filmstrip cards auto-fill the row width (grid) and wrap onto new rows instead of scrolling.
+		expect(css).toMatch(/\.rmk-strip \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(124px, 1fr\)\)/);
+		expect(css).not.toMatch(/\.rmk-strip \{[^}]*overflow-x:\s*auto/);
+		expect(css).not.toMatch(/\.rmk-shot \{[^}]*width:\s*124px/);
+		expect(css).toMatch(/\.rmk-strip\[data-ratio='16:9'\] \{[^}]*minmax\(208px, 1fr\)/);
+		// The single thumbnail must stretch across the card instead of collapsing to the icon width.
+		expect(css).toMatch(/\.rmk-thumb \{[^}]*width:\s*100%/);
+		// The add-shot tile matches the card height in its row instead of floating at 120px.
+		expect(css).not.toMatch(/\.rmk-shot-add \{[^}]*align-self:\s*start/);
+		expect(css).toMatch(/\.rmk-shot-add \{[^}]*min-height:\s*120px/);
+		expect(css).toMatch(/\.rmk-shot-main \{[^}]*align-items:\s*stretch/);
+		// Plan list, scene/shot pickers and line rows use the same tokenized card surface.
+		expect(css).toMatch(/\.rmk-plan-item \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-surface-1\)/);
+		expect(css).toMatch(/\.rmk-plan-item\[data-active='true'\] \{[^}]*background:\s*var\(--otv-nav-selected\)/);
+		expect(css).toMatch(/\.adp-select-chip \{[^}]*min-height:\s*34px[^}]*border:\s*1px solid var\(--od-border-subtle\)/);
+		expect(css).not.toMatch(/button\.adp-cast\b/);
+		expect(css).not.toMatch(/button\.adp-shot\b/);
+		expect(css).toMatch(/\.adp-line-row \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*background:\s*var\(--otv-inset\)/);
+		// Workbench panels stack their title, description and rows with one spacing scale.
+		expect(css).toMatch(/\.rmk-workbench-panel \{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--od-space-10\)/);
+		expect(css).toMatch(/\.rmk-workbench-panel-title \{[^}]*font-weight:\s*var\(--od-weight-semibold\)/);
+		expect(css).toMatch(/\.rmk-workbench-note \{[^}]*color:\s*var\(--otv-text-3\)/);
+		// The side column stacks its panels with the same gap, and the stage editor is its own block.
+		expect(css).toMatch(/\.rmk-workbench-side \{[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--od-space-12\)/);
+		expect(css).toMatch(/\.adp-shot \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:[^}]*background:\s*var\(--otv-inset\)/);
+		// Character cards stretch to equal height inside their row.
+		expect(css).toMatch(/\.adp-cast-grid \{[^}]*align-items:\s*stretch/);
+		expect(css).toMatch(/\.adp-cast \{[^}]*height:\s*100%/);
+		// Thumbnails stay compact (16:10) so filmstrip cards do not grow into tall posters.
+		expect(css).toMatch(/\.rmk-thumb \{[^}]*aspect-ratio:\s*var\(--rmk-ratio, 16 \/ 10\)/);
+		// Expanded shot cards no longer stretch their neighbours; the title block stays content-sized.
+		expect(css).toMatch(/\.rmk-stage-shots \{[^}]*align-items:\s*start/);
+		expect(css).toMatch(/\.rmk-stage-shot-main \{[^}]*flex:\s*0 0 auto/);
+		// Progress / formula strips are closed rounded boxes instead of open hairlines.
+		expect(css).toMatch(/\.rmk-stage-phases \{[^}]*overflow:\s*hidden[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:[^}]*background:\s*var\(--otv-inset\)/);
+		expect(css).toMatch(/\.rmk-ws-formula \{[^}]*overflow:\s*hidden[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:[^}]*background:\s*var\(--otv-inset\)/);
+		// The bottom dock floats as a rounded card; no open border-top / border-bottom hairlines remain.
+		expect(css).toMatch(/\.rmk-ws-dock \{[^}]*border:\s*1px solid var\(--od-border-subtle\)[^}]*border-radius:\s*var\(--od-radius-xl\)[^}]*background:\s*var\(--otv-surface-1\)/);
+		expect(css).not.toMatch(/\.rmk-ws-dock \{[^}]*border-top:/);
+		expect(css).not.toMatch(/\.rmk-ws-bar \{[^}]*border-bottom:/);
+		// The floating dock relies on its shadow, so the old page-coloured mask must stay gone.
+		expect(css).not.toMatch(/\.rmk-ws-dock::after/);
+		// Every other open hairline removed in this pass keeps a reverse guard.
+		for (const selector of [
+			"rmk-ws-shot-foot",
+			"rmk-stage-shot-prompt",
+			"rmk-stage-node-prompt",
+			"rmk-stage-revision-compare",
+		]) {
+			expect(css).not.toMatch(new RegExp(`\\.${selector} \\{[^}]*border-top:`));
+		}
+		expect(css).not.toMatch(/\.rmk-workbench-header \{[^}]*border-bottom:/);
+		expect(css).not.toMatch(/\.rmk-ws-beat\[data-frameless='true'\]/);
+		// Workspace text fields carry a visible border before focus, matching the workbench inputs.
+		expect(css).toMatch(/\.rmk-ws-textarea \{[^}]*border:\s*1px solid var\(--otv-border\)[^}]*background:\s*var\(--otv-surface-2\)/);
+		expect(css).toMatch(/\.rmk-ws-input \{[^}]*border:\s*1px solid var\(--otv-border\)[^}]*background:\s*var\(--otv-surface-2\)/);
+		expect(css).not.toMatch(/\.rmk-ws-shot-dialogue \{[^}]*border-color:\s*transparent/);
+	});
+
+	it("unifies node, storyboard and 3D workbench radius, spacing and typography", () => {
+		const storyboardCss = readFileSync(join(pluginRoot, "src/canvas/storyboard-browser.css"), "utf8");
+		const videoGridBlock = storyboardCss.match(/\.otv-sb-video-grid\s*\{[^}]*\}/)?.[0] ?? "";
+		const imageGridBlock = storyboardCss.match(/\.otv-sb-image-grid\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(videoGridBlock).toContain("repeat(4, minmax(0, 1fr))");
+		expect(videoGridBlock).toContain("gap: var(--od-space-10)");
+		expect(imageGridBlock).toContain("repeat(4, minmax(0, 1fr))");
+		const videoThumb = storyboardCss.match(/\.otv-sb-video-thumb-box\s*\{[^}]*aspect-ratio[^}]*\}/)?.[0] ?? "";
+		expect(videoThumb).toContain("aspect-ratio: 4 / 3");
+		expect(videoThumb).toContain("border-radius: var(--otv-radius-xs)");
+
+		const directorCss = readFileSync(join(pluginRoot, "src/studio/director3d.css"), "utf8");
+		const rootBlock = directorCss.match(/\.otv-d3d-root\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(rootBlock).toContain("font-family: var(--otv-font-sans)");
+		expect(rootBlock).toContain("background: var(--otv-bg)");
+		const railBlock = directorCss.match(/\.otv-d3d-rail\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(railBlock).toContain("flex-direction: row");
+		const inspectorBlock = directorCss.match(/\.otv-d3d-inspector\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(inspectorBlock).toContain("min-width: 0");
+		expect(inspectorBlock).toContain("overflow: hidden");
+
+		const nodeCss = readFileSync(join(pluginRoot, "src/node/opentv-node.css"), "utf8");
+		expect(nodeCss).toMatch(/\.otv-node-frameless\s+\.otv-media-stage\s*\{[^}]*background:\s*var\(--otv-elevated\)/);
+		const editorEmptyBlock = nodeCss.match(/\.otv-editor-empty\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(editorEmptyBlock).toContain("height: 100%");
+
+		const globalBase = readFileSync(join(pluginRoot, "src/styles/global-base.css"), "utf8");
+		expect(globalBase).toMatch(/\.otv-flow-wrap,[\s\S]*\.otv-storyboard,[\s\S]*\.otv-rail,[\s\S]*\.otv-d3d-root[\s\S]*font-family:\s*var\(--otv-font-sans\)/);
+	});
+
+	it("keeps the 3D director dock clickable, above the bottom toolbar, and the prompt input contained", () => {
+		const directorCss = readFileSync(join(pluginRoot, "src/studio/director3d.css"), "utf8");
+		const workbenchCss = readFileSync(join(pluginRoot, "src/studio/workbench-shell.css"), "utf8");
+		for (const css of [directorCss, workbenchCss]) {
+			expect(css).toMatch(/\.otv-d3d-bottom-dock\s*\{[^}]*bottom:\s*var\(--od-space-56\)/);
+			expect(css).toMatch(/\.otv-d3d-bottom-dock > \*\s*\{[^}]*pointer-events:\s*auto/);
+		}
+		const bar = directorCss.match(/\.otv-d3d-prompt-bar\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(bar).toContain("box-sizing: border-box");
+		expect(bar).toContain("min-height: 42px");
+		const input = directorCss.match(/\.otv-d3d-prompt-input\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(input).toContain("max-height: 72px");
+		expect(input).toContain("resize: none");
+		expect(directorCss).toContain(".otv-d3d-center > .otv-d3d-viewport");
+	});
+
+	it("unifies sidebar search, drawer typography and form controls with design tokens", () => {
+		const globalBase = readFileSync(join(pluginRoot, "src/styles/global-base.css"), "utf8");
+		const surfaceRule = globalBase.match(/\.otv-flow-wrap,[\s\S]*?\.otv-canvas-bottom-bar\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(surfaceRule).toContain("font-size: var(--od-text-md)");
+		expect(surfaceRule).toContain("line-height: 1.45");
+		expect(globalBase).toMatch(/input,\s*textarea,\s*select\s*\{[^}]*font-family:\s*inherit/);
+
+		const studioCss = readFileSync(join(pluginRoot, "src/studio/studio-projects.css"), "utf8");
+		const searchInputBlock = studioCss.match(/\.otv-search-wrap input\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(searchInputBlock).toContain("font-family: inherit");
+		expect(searchInputBlock).toContain("font-size: var(--od-text-sm)");
+		expect(searchInputBlock).toContain("line-height: 1.4");
+		expect(studioCss).toMatch(/\.otv-search-wrap input::placeholder\s*\{[^}]*color:\s*var\(--otv-text-3\)/);
+		expect(studioCss).toMatch(/\.otv-search-wrap:focus-within\s*\{[^}]*box-shadow:/);
+
+		const railCss = readFileSync(join(pluginRoot, "src/canvas/canvas-rail.css"), "utf8");
+		const drawerTitle = railCss.match(/\.otv-drawer-title\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(drawerTitle).toContain("font-size: var(--od-text-body)");
+		const titleBadge = railCss.match(/\.otv-drawer-title-group \.otv-badge\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(titleBadge).toContain("height: var(--od-space-20)");
+		expect(titleBadge).toContain("padding: 0 var(--od-space-6)");
+
+		const materialCss = readFileSync(join(pluginRoot, "src/canvas/material-square.css"), "utf8");
+		const materialForm = materialCss.match(/\.otv-material-form input,[\s\S]*?\}/)?.[0] ?? "";
+		expect(materialForm).toContain("font-size: var(--od-text-sm)");
+		expect(materialForm).toContain("border-radius: var(--otv-radius-sm)");
+		expect(materialForm).toContain("font-family: inherit");
+
+		const subbarCss = readFileSync(join(pluginRoot, "src/canvas/canvas-subbar.css"), "utf8");
+		expect(subbarCss).not.toMatch(/font-size:\s*10px;/);
+		expect(subbarCss).toContain("font-size: var(--od-text-step-10)");
+		const tabsRow = subbarCss.match(/\.otv-row1-tabs\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(tabsRow).toContain("flex: 1 1 auto");
+		expect(tabsRow).toContain("width: 100%");
+		const currentCanvasBlock = subbarCss.match(/\.otv-current-canvas\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(currentCanvasBlock).toContain("flex-shrink: 0");
+
+		const materialOpenBlock = materialCss.match(/\.otv-material-open-templates\s*\{[^}]*\}/)?.[0] ?? "";
+		expect(materialOpenBlock).toContain("height: var(--od-control)");
+		expect(materialOpenBlock).toContain("border-radius: var(--otv-radius-sm)");
+		expect(materialOpenBlock).toContain("font-size: var(--od-text-sm)");
+		expect(globalBase).toContain(".otv-canvas-root");
+
+		const subbarTsx = readFileSync(join(pluginRoot, "src/canvas/CanvasSubBar.tsx"), "utf8");
+		expect(subbarTsx).not.toContain("icon-[lucide--square-dashed]");
+		expect(subbarTsx).toContain("icon-[lucide--frame]");
+	});
+
+	it("keeps the workspace step tabs on the upstream pill-sm sizing", () => {
+		const css = readFileSync(join(pluginRoot, "src/studio/remake-shell.css"), "utf8");
+		const stepsBlocks = [...css.matchAll(/\.rmk-ws-steps\s*\{[^}]*\}/g)].map((match) => match[0]);
+		expect(stepsBlocks.some((block) => block.includes("gap: var(--od-space-4)"))).toBe(true);
+		const stepsLayout = stepsBlocks.find((block) => block.includes("overflow-x: auto")) ?? "";
+		expect(stepsLayout).toContain("gap: var(--od-space-4)");
+		const segmentBlocks = [...css.matchAll(/\.rmk-ws-segment\s*\{[^}]*\}/g)].map((match) => match[0]);
+		expect(segmentBlocks.some((block) => block.includes("gap: var(--od-space-4)"))).toBe(true);
+		const tabRule = css.match(/\.rmk-ws-steps \.rmk-tab,\s*[\s\S]*?\{[^}]*\}/)?.[0] ?? "";
+		expect(tabRule).toContain("height: var(--od-control-sm)");
+		expect(tabRule).toContain("padding: 0 var(--od-space-10)");
+		expect(tabRule).toContain("font-size: var(--od-text-sm)");
+		expect(tabRule).toContain("font-weight: var(--od-weight-regular)");
+		const activeRule =
+			css.match(/\.rmk-ws-steps \.rmk-tab\[aria-selected='true'\],[\s\S]*?\{[^}]*\}/)?.[0] ?? "";
+		expect(activeRule).toContain("font-weight: var(--od-weight-medium)");
+		// The old 26px dock-tab override that disagreed with the upstream pill size must stay gone.
+		expect(css).not.toMatch(/\.rmk-ws-segment \.rmk-tab\s*\{[^}]*height:\s*26px/);
+	});
+
+	it("styles canvas tab close buttons", () => {
+		expect(hasClass("otv-tab-close")).toBe(true);
+		expect(allCss).toMatch(/\.otv-tab-close:hover \{/);
+	});
+
+	it("keeps host CSS layer order above Tailwind base and below utilities", () => {
+		const hostEntries = [
+			{
+				styles: join(repoRoot, "apps/desktop/src/renderer/styles.css"),
+				layerOrder: join(repoRoot, "apps/desktop/src/renderer/layer-order.css"),
+			},
+			{
+				styles: join(repoRoot, "apps/desktop/src/plugin-view-host/styles.css"),
+				layerOrder: join(repoRoot, "apps/desktop/src/plugin-view-host/layer-order.css"),
+			},
+		];
+		for (const entry of hostEntries) {
+			const styles = readFileSync(entry.styles, "utf8");
+			const firstImport = /@import\s+["']([^"']+)["']/.exec(styles)?.[1];
+			expect(firstImport).toBe("./layer-order.css");
+			const layerOrder = readFileSync(entry.layerOrder, "utf8");
+			const orderLine = "@layer theme, base, astravia-plugins, components, utilities;";
+			expect(layerOrder).toContain(orderLine);
+			const baseIndex = orderLine.indexOf("base");
+			const pluginsIndex = orderLine.indexOf("astravia-plugins");
+			expect(baseIndex).toBeGreaterThanOrEqual(0);
+			expect(pluginsIndex).toBeGreaterThan(baseIndex);
+		}
+	});
+});

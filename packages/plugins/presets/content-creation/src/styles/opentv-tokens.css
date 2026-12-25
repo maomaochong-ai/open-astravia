@@ -1,0 +1,446 @@
+/*
+ *   - node_modules/open-design-ui/dist/tokens.css  (structural --od-* tokens)
+ *   - web/src/styles/tokens.css                    (--otv-* semantic tokens)
+ * Colour tokens are remapped onto Astravia host semantic variables so the
+ */
+
+:root {
+	/* ===== open-design-ui structural tokens ===== */
+	--r1: 4px;
+	--r2: 8px;
+	--r3: 12px;
+	--r4: 16px;
+	--r5: 20px;
+	--r6: 24px;
+	--r7: 28px;
+	--r8: 32px;
+	--r9: 40px;
+	--full: 9999px;
+	--od-font-sans: "Albert Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+	--od-font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+	--od-font-display: "DM Serif Text", Georgia, "Songti SC", serif;
+	--od-text-xs: 11px;
+	--od-text-sm: 12px;
+	--od-text-md: 13px;
+	--od-text-body: 14px;
+	--od-text-heading: 16px;
+	--od-text-title: 20px;
+	--od-text-section: 24px;
+	--od-text-display: 32px;
+	--od-text-step-7: 7px;
+	--od-text-step-8: 8px;
+	--od-text-step-9: 9px;
+	--od-text-step-10: 10px;
+	--od-text-step-15: 15px;
+	--od-text-step-17: 17px;
+	--od-text-step-18: 18px;
+	--od-text-step-22: 22px;
+	--od-text-step-26: 26px;
+	--od-text-step-28: 28px;
+	--od-text-step-30: 30px;
+	--od-text-step-36: 36px;
+	--od-text-step-52: 52px;
+	--od-weight-regular: 400;
+	--od-weight-medium: 500;
+	--od-weight-semibold: 600;
+	--od-weight-bold: 700;
+	--od-leading-tight: 1.25;
+	--od-leading-body: 1.5;
+	--od-leading-prose: 1.7;
+	--od-space-2: 2px;
+	--od-space-4: 4px;
+	--od-space-5: 5px;
+	--od-space-6: 6px;
+	--od-space-8: 8px;
+	--od-space-10: 10px;
+	--od-space-12: 12px;
+	--od-space-14: 14px;
+	--od-space-16: 16px;
+	--od-space-18: 18px;
+	--od-space-20: 20px;
+	--od-space-22: 22px;
+	--od-space-24: 24px;
+	--od-space-26: 26px;
+	--od-space-28: 28px;
+	--od-space-32: 32px;
+	--od-space-40: 40px;
+	--od-space-44: 44px;
+	--od-space-48: 48px;
+	--od-space-56: 56px;
+	--od-space-64: 64px;
+	--od-space-70: 70px;
+	--od-radius-xs: 2px;
+	--od-radius-sm: var(--r1);
+	--od-radius-md: var(--r2);
+	--od-radius-lg: var(--r3);
+	--od-radius-xl: var(--r4);
+	--od-radius-full: var(--full);
+	--od-radius-pill: var(--full);
+	--od-radius-step-18: 18px;
+	--od-radius-step-20: var(--r5);
+	--od-control-sm: 28px;
+	--od-control: 32px;
+	--od-icon: 16px;
+	--od-icon-button: 32px;
+	--od-duration-fast: 150ms;
+	--od-duration-normal: 200ms;
+	--od-duration-slow: 300ms;
+	--od-duration-loading: 1043ms;
+	--od-ease-out: cubic-bezier(0, 0, 0, 1);
+	--od-ease-standard: cubic-bezier(0.33, 0, 0.67, 1);
+	--od-glass-backdrop: blur(28px) saturate(1.8);
+	--od-scrim-backdrop: blur(50px);
+	--od-neutral-n0: #ffffff;
+	--od-neutral-n1: #fafafa;
+	--od-neutral-n2: #f7f7f7;
+	--od-neutral-n3: #ededed;
+	--od-neutral-n4: #dbdbdb;
+	--od-neutral-n5: #bdbdbd;
+	--od-neutral-n6: #a3a3a3;
+	--od-neutral-n7: #848484;
+	--od-neutral-n8: #5c5c5c;
+	--od-neutral-n9: #494949;
+	--od-neutral-n10: #353535;
+	--od-neutral-n11: #121212;
+
+	/* ===== semantic colour tokens → Astravia host variables ===== */
+	--od-bg: var(--background);
+	--od-canvas: var(--background);
+	--od-panel: var(--card);
+	--od-card: var(--card);
+	--od-raised: var(--popover);
+	--od-inset: var(--muted);
+	--od-hover: var(--accent);
+	--od-chrome-active: var(--accent);
+	--od-border: var(--border);
+	--od-border-faint: color-mix(in srgb, var(--border) 55%, transparent);
+	--od-border-subtle: color-mix(in srgb, var(--border) 70%, transparent);
+	--od-border-strong: color-mix(in srgb, var(--border) 60%, var(--muted-foreground));
+	--od-border-selected: var(--ring);
+	--od-strong: var(--foreground);
+	--od-text: var(--foreground);
+	--od-muted: var(--muted-foreground);
+	--od-dim: color-mix(in srgb, var(--muted-foreground) 82%, transparent);
+	--od-placeholder: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+	--od-focus: var(--ring);
+	--od-accent: var(--primary);
+	--od-accent-hover: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+	--od-accent-soft: color-mix(in srgb, var(--primary) 14%, var(--card));
+	--od-brand: var(--primary);
+	--od-brand-soft: var(--od-accent-soft);
+	--od-brand-border: color-mix(in srgb, var(--primary) 32%, var(--border));
+	--od-brand-foreground: var(--primary-foreground);
+	--od-action: var(--primary);
+	--od-action-hover: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+	--od-on-action: var(--primary-foreground);
+	--od-on-brand: var(--primary-foreground);
+	--od-success: #22c55e;
+	--od-link: var(--primary);
+	--od-info: var(--primary);
+	--od-danger: var(--destructive);
+	--od-danger-ink: var(--destructive);
+	--od-danger-soft: color-mix(in srgb, var(--destructive) 14%, transparent);
+	--od-on-danger: var(--destructive-foreground);
+	--od-warning: #f59e0b;
+	--od-warning-soft: color-mix(in srgb, #f59e0b 14%, transparent);
+	--od-gold: #d4a24a;
+	--od-overlay: rgb(0 0 0 / 45%);
+	--od-selected: color-mix(in srgb, var(--primary) 18%, transparent);
+	--od-glass: color-mix(in srgb, var(--popover) 70%, transparent);
+	--od-scrim: color-mix(in srgb, var(--background) 60%, transparent);
+	--od-scrim-solid: var(--background);
+	--od-skeleton-base: var(--muted);
+	--od-skeleton-highlight: color-mix(in srgb, var(--muted) 60%, var(--card));
+	--od-disabled: var(--muted);
+	--od-foreground-disabled: var(--muted-foreground);
+	--od-shadow-xs: 0 1px 0 rgb(18 18 18 / 4%);
+	--od-shadow-sm: 0 1px 2px rgb(18 18 18 / 5%), 0 1px 3px rgb(18 18 18 / 4%);
+	--od-shadow-md: 0 6px 24px rgb(18 18 18 / 7%), 0 2px 6px rgb(18 18 18 / 4%);
+	--od-shadow-lg: 0 24px 60px rgb(18 18 18 / 16%), 0 8px 16px rgb(18 18 18 / 7%);
+	--od-shadow-dropdown: 0 4px 16px rgb(18 18 18 / 12%);
+	--od-shadow-popover-v33: 0 4px 16px rgb(18 18 18 / 16%);
+
+	--otv-shell-bg: color-mix(in srgb, var(--od-bg) 45%, var(--od-inset));
+	--otv-bg: color-mix(in srgb, var(--od-bg) 88%, var(--od-card, var(--od-panel)));
+	--otv-canvas-bg: var(--od-bg);
+	--otv-surface-1: var(--od-card, var(--od-panel));
+	--otv-surface-2: color-mix(in srgb, var(--od-card, var(--od-panel)) 55%, var(--od-hover));
+	--otv-surface-3: var(--od-hover);
+	--otv-composer-bg: var(--od-bg);
+	--otv-inset: color-mix(in srgb, var(--od-bg) 25%, var(--od-inset));
+	--otv-elevated: var(--od-card, var(--od-panel));
+	--otv-hover: var(--od-hover);
+	--otv-nav-hover: color-mix(in srgb, var(--otv-text-2) 8%, var(--otv-shell-bg));
+	--otv-nav-selected: color-mix(in srgb, var(--otv-text-2) 15%, var(--otv-shell-bg));
+	--otv-active: var(--od-chrome-active);
+	--otv-dot-color: color-mix(in srgb, var(--od-border) 70%, transparent);
+	--otv-overlay: var(--od-overlay);
+
+	/* Card surfaces: derived from the host theme tokens so cards stay legible in both dark and light mode. */
+	--otv-glass-card-bg: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--card) 97%, var(--foreground) 3%) 0%,
+		var(--card) 100%
+	);
+	--otv-glass-card-bg-hover: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--card) 92%, var(--foreground) 8%) 0%,
+		color-mix(in srgb, var(--card) 96%, var(--foreground) 4%) 100%
+	);
+	--otv-glass-card-border: color-mix(in srgb, var(--border) 78%, transparent);
+	--otv-glass-card-border-hover: color-mix(in srgb, var(--border) 55%, var(--foreground) 22%);
+	--otv-glass-card-shadow:
+		0 1px 2px color-mix(in srgb, black 10%, transparent),
+		0 8px 22px -12px color-mix(in srgb, black 24%, transparent);
+	--otv-glass-card-shadow-hover:
+		0 2px 4px color-mix(in srgb, black 12%, transparent),
+		0 12px 28px -12px color-mix(in srgb, black 30%, transparent);
+	--otv-media-scrim: color-mix(in srgb, var(--od-neutral-n11) 64%, transparent);
+	--otv-media-scrim-strong: color-mix(in srgb, var(--od-neutral-n11) 84%, transparent);
+	--otv-pass-text: var(--od-neutral-n0);
+	--otv-media-hud-grad: linear-gradient(
+		180deg,
+		transparent 0%,
+		color-mix(in srgb, var(--od-neutral-n11) 74%, transparent) 100%
+	);
+	--otv-featured-scrim: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--od-neutral-n11) 42%, transparent) 0%,
+		color-mix(in srgb, var(--od-neutral-n11) 8%, transparent) 38%,
+		color-mix(in srgb, var(--od-neutral-n11) 52%, transparent) 72%,
+		color-mix(in srgb, var(--od-neutral-n11) 86%, transparent) 100%
+	);
+
+	--otv-stage-hud-bg: rgba(11, 12, 18, 0.78);
+	--otv-stage-hud-border: rgba(255, 255, 255, 0.12);
+	--otv-stage-hud-text: #f4f4f6;
+	--otv-stage-caption: 10.5px;
+	--otv-stage-input-size: 11.5px;
+	--otv-stage-input-padding: 9px;
+	--otv-stage-inset: 7px;
+	--otv-stage-hud-inset: 3px;
+
+	/* Text hierarchy */
+	--otv-text-1: var(--od-strong);
+	--otv-text-2: var(--od-muted);
+	--otv-text-3: var(--od-dim);
+	--otv-text-subtle: var(--od-dim);
+	--otv-description: var(--od-muted);
+	--otv-text-inverse: var(--od-bg);
+	--otv-text-on-accent: var(--od-raised);
+	--otv-on-brand: var(--od-on-brand);
+
+	/* Primary inverted CTA */
+	--otv-cta-bg: var(--od-action);
+	--otv-cta-hover: var(--od-action-hover);
+	--otv-cta-text: var(--od-on-action);
+	--otv-brand-surface: var(--od-neutral-n0);
+	--otv-hero-tile-bg: var(--od-action);
+	--otv-hero-tile-text: var(--od-on-action);
+	--otv-hero-tile-border: color-mix(in srgb, var(--od-action) 16%, transparent);
+
+	/* Brand & semantic accents */
+	--otv-accent: var(--od-accent);
+	--otv-accent-hover: var(--od-accent-hover);
+	--otv-accent-soft: color-mix(in srgb, var(--od-accent) 14%, var(--otv-surface-1));
+	--otv-accent-soft-hover: color-mix(in srgb, var(--od-accent) 22%, var(--otv-surface-1));
+	--otv-accent-text: var(--od-success);
+	--otv-cyan: var(--od-info, var(--od-accent));
+	--otv-cyan-soft: color-mix(in srgb, var(--od-info, var(--od-accent)) 14%, var(--otv-surface-1));
+	--otv-gold: var(--od-gold);
+	--otv-gold-soft: color-mix(in srgb, var(--od-gold) 16%, var(--otv-surface-1));
+	--otv-gold-soft-hover: color-mix(in srgb, var(--od-gold) 24%, var(--otv-surface-1));
+
+	/* Membership & analytics viz */
+	--otv-member-ink: var(--od-gold);
+	--otv-member-ink-muted: color-mix(in srgb, var(--od-gold) 74%, var(--otv-text-2));
+	--otv-member-surface: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--od-gold) 10%, var(--otv-surface-1)) 0%,
+		var(--otv-surface-1) 58%,
+		color-mix(in srgb, var(--od-gold) 14%, var(--otv-surface-1)) 100%
+	);
+	--otv-member-surface-flat: color-mix(in srgb, var(--od-gold) 8%, var(--otv-surface-1));
+	--otv-member-pill-bg: color-mix(in srgb, var(--od-gold) 15%, var(--otv-surface-1));
+	--otv-member-pill-border: color-mix(in srgb, var(--od-gold) 32%, var(--od-border));
+	--otv-member-border: color-mix(in srgb, var(--od-gold) 26%, var(--od-border));
+	--otv-member-border-strong: color-mix(in srgb, var(--od-gold) 48%, var(--od-border));
+	--otv-member-cta-bg: var(--otv-cta-bg);
+	--otv-member-cta-hover: var(--otv-cta-hover);
+	--otv-member-cta-text: var(--otv-cta-text);
+	--otv-viz-1: var(--od-gold);
+	--otv-viz-2: var(--otv-text-2);
+	--otv-viz-3: var(--otv-text-3);
+	--otv-viz-4: var(--od-border-strong);
+
+	/* Semantic status */
+	--otv-success: var(--od-success);
+	--otv-success-soft: color-mix(in srgb, var(--od-success) 15%, var(--otv-surface-1));
+	--otv-success-soft-hover: color-mix(in srgb, var(--od-success) 24%, var(--otv-surface-1));
+	--otv-warning: var(--od-warning);
+	--otv-warning-soft: color-mix(in srgb, var(--od-warning) 16%, var(--otv-surface-1));
+	--otv-danger: var(--od-danger-ink, var(--od-danger));
+	--otv-danger-soft: color-mix(in srgb, var(--od-danger) 15%, var(--otv-surface-1));
+	--otv-danger-soft-hover: color-mix(in srgb, var(--od-danger) 24%, var(--otv-surface-1));
+
+	/* Borders, edges, focus & scrollbars */
+	--otv-border: var(--od-border);
+	--otv-border-subtle: color-mix(in srgb, var(--od-border) 55%, transparent);
+	--otv-node-selected: color-mix(in srgb, var(--od-strong) 88%, var(--od-bg));
+	--otv-edge-stroke: var(--od-border-strong);
+	--otv-focus: var(--od-focus);
+	--otv-scrollbar-thumb: color-mix(in srgb, var(--od-border-strong) 55%, transparent);
+	--otv-scrollbar-thumb-hover: color-mix(in srgb, var(--od-border-strong) 80%, transparent);
+	--otv-scrollbar-thumb-active: var(--od-dim);
+
+	/* Brand gradients */
+	--color-brand-gradient-from: var(--od-accent);
+	--color-brand-gradient-to: var(--od-success);
+	--otv-grad-agent: linear-gradient(
+		135deg,
+		var(--color-brand-gradient-from, var(--od-accent)) 0%,
+		var(--color-brand-gradient-to, var(--od-success)) 100%
+	);
+	--otv-grad-banner: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--color-brand-gradient-to, var(--od-success)) 14%, var(--otv-surface-1)) 0%,
+		color-mix(in srgb, var(--color-brand-gradient-from, var(--od-accent)) 14%, var(--otv-surface-1)) 100%
+	);
+	--otv-banner-border: var(--otv-member-border);
+	--otv-banner-text: var(--otv-text-1);
+	--otv-banner-text-muted: var(--otv-text-2);
+	--otv-banner-accent: var(--otv-member-ink);
+	--otv-banner-cta-bg: var(--otv-cta-bg);
+	--otv-banner-cta-hover: var(--otv-cta-hover);
+	--otv-banner-cta-text: var(--otv-cta-text);
+	--otv-banner-close-bg: transparent;
+	--otv-banner-close-hover: var(--otv-hover);
+	--otv-banner-badge-bg: var(--otv-member-pill-bg);
+	--otv-banner-badge-border: var(--otv-member-pill-border);
+	--otv-banner-badge-text: var(--otv-member-ink);
+	--otv-grad-promo: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-brand-gradient-to, var(--od-success)) 18%, var(--otv-surface-1)) 0%,
+		var(--otv-surface-1) 100%
+	);
+
+	/* Shadows */
+	--otv-shadow-sm: var(--od-shadow-sm);
+	--otv-shadow-md: var(--od-shadow-md);
+	--otv-shadow-lg: var(--od-shadow-lg);
+
+	/* Dimensions & controls */
+	--otv-control-h-sm: var(--od-space-24);
+	--otv-control-h-md: var(--od-control-sm);
+	--otv-control-h: var(--od-control);
+	--otv-row-1-h: 36px;
+	--otv-row-1-home-h: 46px;
+	--otv-row-2-h: 42px;
+	--otv-rail-w: 54px;
+	--otv-rail-btn-w: 48px;
+	--otv-drawer-w: 316px;
+	--otv-bar-bottom: var(--od-space-24);
+	--otv-bar-height: var(--od-space-32);
+	--otv-agent-w: 336px;
+	--otv-sidebar-w: 212px;
+	--otv-storyboard-sidebar-w: 280px;
+	--otv-sc-nav-w: 232px;
+	--otv-sc-list-w: 256px;
+	--otv-radius-xs: var(--od-radius-sm);
+	--otv-radius-sm: var(--od-radius-md);
+	--otv-radius-md: var(--od-radius-lg);
+	--otv-radius-lg: var(--od-radius-xl);
+	--otv-radius-pill: var(--od-radius-pill);
+
+	/* Typography */
+	--otv-font-sans: var(--od-font-sans), 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+	--otv-font-mono: var(--od-font-mono);
+
+	/* Theme-invariant mini-window preview swatches */
+	--otv-preview-light-bg: var(--od-neutral-n0);
+	--otv-preview-light-surface: color-mix(in srgb, var(--od-neutral-n0) 95%, var(--od-neutral-n11));
+	--otv-preview-light-bar: color-mix(in srgb, var(--od-neutral-n0) 88%, var(--od-neutral-n11));
+	--otv-preview-light-ink: color-mix(in srgb, var(--od-neutral-n11) 90%, var(--od-neutral-n0));
+	--otv-preview-dark-bg: var(--od-neutral-n11);
+	--otv-preview-dark-surface: color-mix(in srgb, var(--od-neutral-n11) 88%, var(--od-neutral-n0));
+	--otv-preview-dark-bar: color-mix(in srgb, var(--od-neutral-n11) 82%, var(--od-neutral-n0));
+	--otv-preview-dark-ink: color-mix(in srgb, var(--od-neutral-n0) 95%, var(--od-neutral-n11));
+
+	/* OpenSkydive floating HUD & guide overlay tokens */
+	--otv-sk-hud-bg: color-mix(in srgb, var(--od-neutral-n11) 88%, transparent);
+	--otv-sk-hud-panel-bg: color-mix(in srgb, var(--od-neutral-n11) 95%, transparent);
+	--otv-sk-hud-surface: color-mix(in srgb, var(--od-neutral-n0) 6%, transparent);
+	--otv-sk-hud-surface-hover: color-mix(in srgb, var(--od-neutral-n0) 12%, transparent);
+	--otv-sk-hud-border: color-mix(in srgb, var(--od-neutral-n0) 13%, transparent);
+	--otv-sk-hud-border-strong: color-mix(in srgb, var(--od-neutral-n0) 22%, transparent);
+	--otv-sk-hud-text: var(--od-neutral-n0);
+	--otv-sk-hud-muted: color-mix(in srgb, var(--od-neutral-n0) 66%, transparent);
+	--otv-sk-hud-accent: var(--od-accent);
+	--otv-sk-hud-accent-soft: color-mix(in srgb, var(--od-accent) 16%, transparent);
+	--otv-sk-hud-accent-border: color-mix(in srgb, var(--od-accent) 45%, transparent);
+	--otv-sk-hud-warn-soft: color-mix(in srgb, var(--od-warning) 18%, var(--od-neutral-n11));
+	--otv-sk-hud-warn-border: color-mix(in srgb, var(--od-warning) 52%, transparent);
+	--otv-sk-hud-danger-soft: color-mix(in srgb, var(--od-danger) 20%, transparent);
+	--otv-sk-hud-danger-border: color-mix(in srgb, var(--od-danger) 55%, transparent);
+	--otv-sk-hud-shadow: 0 14px 36px color-mix(in srgb, var(--od-neutral-n11) 58%, transparent), inset 0 1px 0 color-mix(in srgb, var(--od-neutral-n0) 10%, transparent);
+	--otv-sk-hud-shadow-active: 0 16px 42px color-mix(in srgb, var(--od-neutral-n11) 66%, transparent), 0 0 22px color-mix(in srgb, var(--od-accent) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--od-neutral-n0) 14%, transparent);
+	--otv-sk-orb-shell-bg: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--od-neutral-n0) 24%, var(--od-neutral-n10)) 0%, var(--od-neutral-n11) 74%);
+	--otv-sk-orb-blob-a: radial-gradient(circle, color-mix(in srgb, var(--od-accent) 85%, var(--od-neutral-n0)) 0%, transparent 70%);
+	--otv-sk-orb-blob-b: radial-gradient(circle, color-mix(in srgb, var(--od-info, var(--od-accent)) 75%, transparent) 0%, transparent 72%);
+	--otv-sk-orb-blob-c: radial-gradient(circle, color-mix(in srgb, var(--od-neutral-n0) 65%, transparent) 0%, transparent 68%);
+	--otv-sk-pill-h: 46px;
+	--otv-sk-pill-min-w: 248px;
+	--otv-sk-pill-max-w: 320px;
+	--otv-sk-drawer-w: 392px;
+	--otv-sk-orb-size: 28px;
+	--otv-sk-mini-orb-size: 38px;
+	--otv-sk-dock-bottom: 72px;
+	--otv-sk-circle-btn-size: 30px;
+	--otv-sk-badge-size: 20px;
+	--otv-sk-dot-size: 6px;
+	--otv-sk-corner-size: 9px;
+	--otv-sk-log-max-h: 196px;
+	--otv-sk-answer-w: 340px;
+	--otv-sk-select-min-w: 260px;
+	--otv-sk-select-max-w: 360px;
+	--otv-sk-progress-max-w: 420px;
+	--otv-sk-size-col-w: 64px;
+	--otv-sk-z-overlay: 9980;
+	--otv-sk-z-hud: 9990;
+	--otv-sk-z-cursor: 9995;
+}
+
+/* ==================== Responsive Breakpoint Ladder ==================== */
+@media (max-width: 1279px) {
+	:root {
+		--otv-agent-w: 304px;
+		--otv-drawer-w: 300px;
+		--otv-sc-nav-w: 204px;
+		--otv-sc-list-w: 224px;
+		--otv-storyboard-sidebar-w: 244px;
+	}
+}
+
+@media (max-width: 1024px) {
+	:root {
+		--otv-sidebar-w: 184px;
+		--otv-agent-w: 288px;
+		--otv-storyboard-sidebar-w: 220px;
+	}
+}
+
+@media (max-width: 960px) {
+	:root {
+		--otv-row-2-h: 40px;
+	}
+}
+
+@media (max-width: 720px) {
+	:root {
+		--otv-rail-w: 44px;
+		--otv-rail-btn-w: 36px;
+		--otv-row-1-h: 36px;
+		--otv-row-1-home-h: 42px;
+		--otv-row-2-h: 40px;
+	}
+}

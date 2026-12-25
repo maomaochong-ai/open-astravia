@@ -1,0 +1,411 @@
+/*
+ * (.otv-template-link, "Home templates" .otv-featured-* / .otv-cover-* rules).
+ */
+
+/* Secondary navigation shares typography without changing each control's shape. */
+.otv-template-link {
+  color: var(--otv-text-2);
+  font-size: var(--od-text-sm);
+  font-weight: 500;
+}
+
+.otv-template-link:hover,
+.otv-template-link:focus-visible {
+  color: var(--otv-text-1);
+}
+
+/* Home templates */
+.otv-featured-home-heading {
+  margin: 0;
+  font-size: var(--od-text-body);
+  font-weight: 600;
+}
+
+.otv-featured-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--od-space-12);
+  flex-wrap: wrap;
+}
+
+.otv-featured-page-subtitle {
+  margin-top: var(--od-space-4);
+  font-size: var(--od-text-sm);
+  color: var(--otv-text-2);
+}
+
+.otv-home-templates {
+  margin-top: var(--od-space-12);
+}
+
+.otv-home-templates,
+.otv-featured-section {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--od-space-12);
+  min-width: 0;
+}
+
+.otv-featured-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--od-space-12);
+}
+
+.otv-featured-header h1,
+.otv-featured-header h2 {
+  margin: 0;
+  font-size: var(--od-text-body);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.otv-featured-header > :last-child {
+  margin-left: auto;
+}
+
+/* Keep the md hit areas as the labels get smaller. */
+.otv-featured-header .otv-template-link {
+  padding-inline: var(--od-space-24);
+}
+
+.otv-featured-more .otv-template-link {
+  padding-inline: var(--od-space-26);
+}
+
+.otv-featured-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--od-space-10) var(--od-space-12);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.otv-featured-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--od-space-4);
+  min-width: 0;
+}
+
+.otv-featured-mode-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--od-space-2);
+  padding: var(--od-space-2);
+  border-radius: var(--otv-radius-pill);
+  background: var(--otv-inset);
+  border: 1px solid var(--otv-border-subtle);
+  flex-shrink: 0;
+}
+
+.otv-featured-mode-btn {
+  height: var(--od-control-sm);
+  padding: 0 var(--od-space-10);
+  border-radius: var(--otv-radius-pill);
+  font-size: var(--od-text-xs);
+  font-weight: 500;
+  color: var(--otv-text-2);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.otv-featured-mode-btn:hover {
+  color: var(--otv-text-1);
+  background: var(--otv-nav-hover);
+}
+
+.otv-featured-mode-btn.active {
+  background: var(--otv-nav-selected);
+  color: var(--otv-text-1);
+  font-weight: 600;
+}
+
+@container (max-width: 550px) {
+  .otv-featured-header {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.otv-featured-tab {
+  height: 32px;
+  padding: 0 var(--od-space-12);
+  border: 0;
+  border-radius: var(--otv-radius-pill);
+  background: transparent;
+  color: var(--otv-text-2);
+  font-size: var(--od-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.otv-featured-tab:hover {
+  background: var(--otv-nav-hover);
+  color: var(--otv-text-1);
+}
+
+.otv-featured-tab[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--otv-text-1);
+  background: var(--otv-nav-selected);
+}
+
+.otv-featured-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--od-space-24) var(--od-space-16);
+}
+
+@container (min-width: 528px) {
+  .otv-featured-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 800px) {
+  .otv-featured-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.otv-featured-card {
+  min-width: 0;
+}
+
+.otv-featured-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--otv-radius-md);
+  color: var(--od-neutral-n0);
+}
+
+.otv-featured-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  color: inherit;
+  border-radius: inherit;
+}
+
+.otv-featured-use {
+  position: absolute;
+  right: var(--od-space-12);
+  bottom: var(--od-space-12);
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  border-radius: var(--otv-radius-sm);
+}
+
+.otv-featured-cover > button:focus-visible {
+  outline-offset: calc(-1 * var(--od-space-2));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .otv-featured-card:not(:hover, :focus-within) .otv-featured-use {
+    opacity: 0;
+  }
+}
+
+.otv-featured-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--od-space-16);
+  text-align: center;
+  font-size: var(--od-text-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.otv-featured-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.otv-featured-cover > img.otv-cover-blur {
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  filter: blur(20px) brightness(0.45);
+}
+
+.otv-featured-cover > img.otv-cover-portrait {
+  object-fit: contain;
+}
+
+.otv-featured-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--od-space-40);
+  height: var(--od-space-40);
+  display: grid;
+  place-items: center;
+  border-radius: var(--otv-radius-pill);
+  background: var(--otv-media-scrim);
+  color: var(--od-neutral-n0);
+  opacity: 0;
+}
+
+.otv-featured-poster:is(:hover, :focus-visible) .otv-featured-play {
+  opacity: 1;
+}
+
+.otv-featured-copy {
+  margin-top: var(--od-space-10);
+  min-width: 0;
+}
+
+.otv-featured-copy h3 {
+  display: block;
+  margin: 0 0 var(--od-space-4);
+  font-size: var(--od-text-md);
+  font-weight: 600;
+  min-width: 0;
+}
+
+.otv-featured-title-btn {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.otv-featured-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--od-space-6);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--od-text-sm);
+  color: var(--otv-description);
+}
+
+.otv-featured-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--otv-radius-pill);
+  flex-shrink: 0;
+  background: var(--od-accent);
+}
+
+.otv-featured-dot[data-mode='canvas'] {
+  background: var(--od-success);
+}
+
+.otv-featured-dot[data-mode='reference'] {
+  background: var(--od-info);
+}
+
+.otv-featured-dot[data-mode='agent-remix'] {
+  background: var(--od-gold);
+}
+
+.otv-featured-meta-text {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.otv-featured-empty {
+  padding: var(--od-space-40) var(--od-space-16);
+  text-align: center;
+  font-size: var(--od-text-sm);
+  color: var(--otv-text-3);
+  border: 1px dashed var(--otv-border-subtle);
+  border-radius: var(--otv-radius-md);
+}
+
+.otv-featured-more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--od-space-8);
+}
+
+/* Custom template cards ("My templates" section, plugin-only). */
+.otv-tpl-card {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-8);
+	padding: var(--od-space-10);
+	border-radius: var(--otv-radius-md);
+	background: var(--otv-surface-2);
+	border: 1px solid transparent;
+	min-width: 0;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.otv-tpl-card:hover {
+	background: var(--otv-hover);
+	border-color: var(--otv-border-subtle);
+}
+
+.otv-tpl-card-title {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--od-text-sm);
+	font-weight: 600;
+	color: var(--otv-text-1);
+}
+
+.otv-tpl-card-meta {
+	display: block;
+	margin-top: var(--od-space-2);
+	font-size: var(--od-text-xs);
+	color: var(--otv-text-3);
+}
+
+/* Sample cover media inside a template card. */
+.otv-tpl-sample-cover {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.otv-featured-poster,
+.otv-featured-use,
+.otv-featured-title-btn,
+.otv-template-link {
+	border: 0;
+	font: inherit;
+	cursor: pointer;
+}
+
+.otv-featured-poster,
+.otv-featured-use {
+	padding: 0;
+	background: transparent;
+}
+
+.otv-featured-poster:disabled,
+.otv-featured-use:disabled,
+.otv-featured-title-btn:disabled {
+	cursor: default;
+}

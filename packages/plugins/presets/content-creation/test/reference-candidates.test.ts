@@ -83,4 +83,36 @@ describe("content asset reference candidates", () => {
 			{ id: "project", origin: "project" },
 		]);
 	});
+
+	it("keeps the semantic input role from a connected edge as the candidate slot", () => {
+		const project = createContentProject("C:/project");
+		project.assets.push(structuredClone(ASSETS[0]!));
+		project.graph.nodes.push(
+			{
+				id: "image-generator",
+				kind: "image-generator",
+				position: { x: 0, y: 0 },
+				status: "succeeded",
+				data: { assetId: "attached" },
+			},
+			{
+				id: "video-generator",
+				kind: "video-generator",
+				position: { x: 300, y: 0 },
+				status: "idle",
+				data: { prompt: "Dance" },
+			},
+		);
+		project.graph.edges.push({
+			id: "first-frame-edge",
+			source: "image-generator",
+			target: "video-generator",
+			role: "firstFrame",
+		});
+
+		const connected = listContentAssetReferenceCandidates(project, "video-generator").find(
+			(candidate) => candidate.origin === "connected",
+		);
+		expect(connected).toMatchObject({ asset: { id: "attached" }, slotId: "firstFrame" });
+	});
 });

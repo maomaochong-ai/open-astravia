@@ -1,7 +1,7 @@
 {
 	"id": "content-creation",
 	"name": "%plugin.name%",
-	"version": "0.1.3",
+	"version": "0.1.71",
 	"icon": "icon.png",
 	"defaultLocale": "zh",
 	"pluginApiVersion": "^2.10.0",
@@ -23,6 +23,9 @@
 		"agent.skills.control",
 		"agent.tools.register",
 		"agent.toolHandler.execute",
+		"agent.command.run",
+		"agent.command.spawn",
+		"agent.session.write",
 		"ai.complete",
 		"media.generate",
 		"network.fetch",
@@ -43,9 +46,20 @@
 			"agent/skills"
 		],
 		"skillPresentation": {
-			"defaultVisibility": "hidden"
+			"defaultVisibility": "visible",
+			"surfaces": {
+				"abilityCatalog": "visible",
+				"agentConfiguration": "visible",
+				"commandPalette": "visible",
+				"skillPicker": "visible",
+				"pluginDetail": "visible"
+			}
 		}
 	},
+	"commands": [
+		"ffmpeg",
+		"h3-ncnn-vulkan"
+	],
 	"network": {
 		"allowedHosts": [
 			"*"

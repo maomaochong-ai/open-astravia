@@ -5,7 +5,10 @@ interface ContentCreationManifest {
 	permissions?: string[];
 	agent?: {
 		skillPaths?: string[];
-		skillPresentation?: { defaultVisibility?: "visible" | "hidden" };
+		skillPresentation?: {
+			defaultVisibility?: "visible" | "hidden";
+			surfaces?: Record<string, "visible" | "hidden">;
+		};
 		systemPrompt?: {
 			promptPaths?: string[];
 		};
@@ -23,7 +26,14 @@ describe("content creation agent contributions", () => {
 		);
 
 		expect(manifest.agent?.skillPaths).toEqual(["agent/skills"]);
-		expect(manifest.agent?.skillPresentation).toEqual({ defaultVisibility: "hidden" });
+		expect(manifest.agent?.skillPresentation?.defaultVisibility).toBe("visible");
+		expect(manifest.agent?.skillPresentation?.surfaces).toEqual({
+			abilityCatalog: "visible",
+			agentConfiguration: "visible",
+			commandPalette: "visible",
+			skillPicker: "visible",
+			pluginDetail: "visible",
+		});
 		expect(manifest.agent?.systemPrompt?.promptPaths).toEqual([
 			"agent/prompts/content-workflow-routing.md",
 		]);

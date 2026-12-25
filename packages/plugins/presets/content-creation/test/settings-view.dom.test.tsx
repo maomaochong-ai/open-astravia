@@ -28,7 +28,7 @@ vi.mock("@astravia-org/theme-ui/plugin-ui", () => ({
 		title?: string;
 		children?: ReactNode;
 	}) => (
-		<div data-setting-section-id={section.id}>
+		<div id={section.id} data-setting-section-id={section.id}>
 			<h2>{title ?? section.title}</h2>
 			<div className="overflow-hidden rounded-xl bg-card">{children}</div>
 		</div>
@@ -77,6 +77,7 @@ describe("ContentSettingsView", () => {
 		const { store } = createStore();
 		const { container } = render(<ContentSettingsView store={store} />);
 		await waitFor(() => expect(screen.getAllByText("settings.secret.empty").length).toBe(4));
+		expect(screen.getByText("settings.group.openai.description")).toBeTruthy();
 
 		const sections = [...container.querySelectorAll("[data-setting-section-id]")].map((element) =>
 			element.getAttribute("data-setting-section-id"),
@@ -86,6 +87,7 @@ describe("ContentSettingsView", () => {
 			"content-provider-replicate",
 			"content-provider-google",
 			"content-provider-custom",
+			"content-provider-local-h3",
 		]);
 		expect(container.querySelector(".content-settings-card")).toBeNull();
 	});
@@ -98,10 +100,11 @@ describe("ContentSettingsView", () => {
 		// 每个卡片内「行数 - 1」条分隔线：首行前与末行后都不得出现。
 		const hairlinesIn = (id: string): number =>
 			container.querySelectorAll(`[data-setting-section-id="${id}"] div[aria-hidden="true"].h-px`).length;
-		expect(hairlinesIn("content-provider-openai")).toBe(1);
+		expect(hairlinesIn("content-provider-openai")).toBe(2);
 		expect(hairlinesIn("content-provider-replicate")).toBe(0);
 		expect(hairlinesIn("content-provider-google")).toBe(0);
-		expect(hairlinesIn("content-provider-custom")).toBe(3);
+		expect(hairlinesIn("content-provider-custom")).toBe(4);
+		expect(hairlinesIn("content-provider-local-h3")).toBe(6);
 	});
 
 	it("shows a saved secret as a state, never as a value", async () => {
@@ -143,5 +146,33 @@ describe("ContentSettingsView", () => {
 		await waitFor(() =>
 			expect(writeJson).toHaveBeenCalledWith("settings.json", expect.objectContaining({ openaiModel: "gpt-image-3" })),
 		);
+	});
+
+	it("renders the settings group nav and scrolls to the clicked group", async () => {
+		const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+		const scrollIntoView = vi.fn();
+		HTMLElement.prototype.scrollIntoView = scrollIntoView;
+		try {
+			const { store } = createStore();
+			render(<ContentSettingsView store={store} />);
+			await waitFor(() => expect(screen.getAllByText("settings.secret.empty").length).toBe(4));
+
+			const nav = screen.getByRole("navigation", { name: "settings.nav.label" });
+			const buttons = nav.querySelectorAll(".otv-settings-nav-item");
+			expect(buttons.length).toBe(5);
+			expect(screen.getByTestId("settings-nav-openai").getAttribute("aria-current")).toBe("true");
+			expect(screen.getByTestId("settings-nav-openai").textContent).toBe("settings.group.openai.title");
+
+			fireEvent.click(screen.getByTestId("settings-nav-google"));
+			expect(screen.getByTestId("settings-nav-google").getAttribute("aria-current")).toBe("true");
+			expect(screen.getByTestId("settings-nav-openai").getAttribute("aria-current")).toBeNull();
+			expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+		} finally {
+			if (originalScrollIntoView === undefined) {
+				delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+			} else {
+				HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+			}
+		}
 	});
 });
