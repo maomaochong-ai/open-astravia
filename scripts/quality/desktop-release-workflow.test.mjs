@@ -237,9 +237,12 @@ describe("Desktop release workflow contracts", () => {
 		expect(publish.run).toBe(
 			`node scripts/publish-update-channel-r2.mjs --metadata-dir "${runnerTemp}/update-channel" --expect-version "${versionRef}"`,
 		);
-		// 官网不能被指向一个清单还没上线的版本。
+		// 官网不能被指向一个还没定稿的版本：官网版本分支等 Release 元数据定稿后即可发布，
+		// R2 镜像改为可选项，不再卡住官网。
 		const website = jobs["publish-website"];
-		expect(website.needs).toEqual(["prepare", "publish-update-channel"]);
+		expect(website.needs).toEqual(["prepare", "publish-update-metadata"]);
+		// R2 镜像由仓库变量显式开启；未开启时开源版直接从 GitHub Release 下载。
+		expect(r2.if).toContain("vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true'");
 		expect(website.permissions).toEqual({ contents: "write", "pull-requests": "write" });
 		expect(website.outputs.ref).toBe("$" + "{{ steps.publish.outputs.ref }}");
 		const bump = website.steps.find((step) => step.name?.startsWith("Bump website version"));
