@@ -1608,6 +1608,8 @@
 	"ornamentNoneHint": "Leave the spot empty for a cleaner page.",
 	"ornamentViviTitle": "MaoMao",
 	"ornamentViviHint": "Astravia's stoat MaoMao — blinks, waves and crawls across the composer now and then.",
+			"ornamentMaomaoWinterTitle": "Winter MaoMao",
+			"ornamentMaomaoWinterHint": "A white woolly caterpillar in a Santa hat resting on the composer; snow piles on the top edge and frost creeps into two corners. Right-click to switch quickly.",
 	"ornamentMarioTitle": "Mario",
 	"ornamentMarioHint": "A row of pixel blocks — bump the question block to pop a mushroom out of it.",
 	"section_appearance-texture": "Texture",

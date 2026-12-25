@@ -46,6 +46,7 @@ export function ornamentFootprint(ornament: HeroOrnamentSelection): OrnamentFoot
 		case "none":
 			return null;
 		case "vivi":
+		case "maomao-winter":
 			return VIVI_FOOTPRINT;
 		case "mario":
 			return MARIO_FOOTPRINT;

@@ -1,17 +1,48 @@
+import { useHeroOrnament } from "@shared/hooks/useHeroOrnament";
 import { motion } from "motion/react";
+import type { MouseEvent } from "react";
 import type { OrnamentProps } from "../ornament-registry";
 import { useOrnamentSlot } from "../useOrnamentSlot";
 
 const MAOMAO_IMAGE_URL = "./new-session/maomao.webp";
+const MAOMAO_WINTER_IMAGE_URL = "./new-session/maomao-winter.webp";
+
+/**
+ * 两张素材底边留白不同：
+ * - 经典 MaoMao（992×484）底边就是身体最低点，用 bottom-[14px] 把底边抬到输入框顶边；
+ * - 冬季毛毛虫（480×270）底部留了约 16px 透明边（与上游冬季素材同规格），同样宽度下
+ *   身体底缘比图底高约 4px，所以用 bottom-[10px] 落在同一条顶边线上。
+ */
+const CLASSIC = { src: MAOMAO_IMAGE_URL, offsetClassName: "bottom-[14px]" } as const;
+const WINTER = { src: MAOMAO_WINTER_IMAGE_URL, offsetClassName: "bottom-[10px]" } as const;
 
 /**
  * MaoMao：一张静态图，趴在输入框顶边上，前爪和尾巴垂过边沿。
  *
- * 不再播动画、也不给隐藏按钮：不想要就在「设置 - 外观 - 装饰件」里选「无」。
+ * 右键装饰件可在经典 MaoMao 与戴圣诞帽的冬季毛毛虫之间快速切换。
  */
-export function ViviOrnament({ mounted }: OrnamentProps): JSX.Element {
-	// 页面被压窄（窗口小、活动面板/侧边栏展开）时插槽放不下素材，整块 MaoMao 不渲染。
+export function ViviOrnament({ mounted, autoplay }: OrnamentProps): JSX.Element {
+	return <MaomaoFigure mounted={mounted} autoplay={autoplay} {...CLASSIC} switchTo="maomao-winter" />;
+}
+
+/** 冬季 MaoMao：戴圣诞帽的毛毛虫；输入框上的积雪与冰霜由 WinterComposerDecor 画。 */
+export function MaomaoWinterOrnament({ mounted, autoplay }: OrnamentProps): JSX.Element {
+	return <MaomaoFigure mounted={mounted} autoplay={autoplay} {...WINTER} switchTo="vivi" />;
+}
+
+function MaomaoFigure({
+	mounted,
+	offsetClassName,
+	src,
+	switchTo,
+}: OrnamentProps & { readonly offsetClassName: string; readonly src: string; readonly switchTo: "vivi" | "maomao-winter" }): JSX.Element {
 	const slot = useOrnamentSlot();
+	const { setOrnament } = useHeroOrnament();
+	const quickSwitch = (event: MouseEvent<HTMLImageElement>) => {
+		event.preventDefault();
+		event.stopPropagation();
+		setOrnament(switchTo);
+	};
 
 	return (
 		<motion.div
@@ -26,14 +57,12 @@ export function ViviOrnament({ mounted }: OrnamentProps): JSX.Element {
 			{slot.visible ? (
 				<img
 					alt=""
-					// 让身体底缘压在输入框顶边上。素材是 992×484，128px 宽时高 62.4px（比旧素材更扁），
-					// 四边几乎没有透明边，所以图片底边就是身体最低点：容器底在输入框顶边上方 19px，
-					// bottom 取 +14px 正好把底边抬到框顶（实测差 0.3px）。换素材先量一次实际位置。
-					// 离右缘留 32px，不贴着输入框右角。
-					className="pointer-events-none absolute right-8 bottom-[14px] h-auto w-32"
+					// 让身体底缘压在输入框顶边上；离右缘留 32px，不贴着输入框右角。
+					className={`pointer-events-auto absolute right-8 h-auto w-32 cursor-pointer ${offsetClassName}`}
 					data-testid="vivi-ornament"
 					draggable={false}
-					src={MAOMAO_IMAGE_URL}
+					onContextMenu={quickSwitch}
+					src={src}
 				/>
 			) : null}
 		</motion.div>

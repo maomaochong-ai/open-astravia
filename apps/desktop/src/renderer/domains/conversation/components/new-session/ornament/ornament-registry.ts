@@ -1,7 +1,7 @@
 import type { OrnamentId } from "@shared/theme/ornament";
 import type { ComponentType } from "react";
 import { MarioOrnament } from "./presets/MarioOrnament";
-import { ViviOrnament } from "./presets/ViviOrnament";
+import { MaomaoWinterOrnament, ViviOrnament } from "./presets/ViviOrnament";
 
 export interface OrnamentProps {
 	/** 是否允许自动播放动画（跟随「头像动效」偏好）。 */
@@ -17,6 +17,7 @@ export interface OrnamentProps {
  * 再在这里挂上组件（决定新会话页怎么画）。两处都以 id 对齐，漏一处会有类型报错。
  */
 export const ORNAMENT_COMPONENTS: Record<OrnamentId, ComponentType<OrnamentProps> | null> = {
+	"maomao-winter": MaomaoWinterOrnament,
 	mario: MarioOrnament,
 	none: null,
 	vivi: ViviOrnament,

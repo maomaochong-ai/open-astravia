@@ -7,7 +7,7 @@ import type { InputSegment } from "@shared/lib/input-tokens";
 import type { AppshotAttachment } from "@shared/store/atoms";
 import type { TodoItem } from "@shared/store/todo-atoms";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
-import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import type { ComponentProps, ComponentType, MouseEvent, ReactNode } from "react";
 import type { ConnectorGridItem } from "../../hooks/useConnectorGrid";
 import type { ContextRingModel } from "../../hooks/useContextRingModel";
 import type { QueueRecallTarget } from "../../hooks/useQueueCardModel";
@@ -19,6 +19,10 @@ import type { QuestionPanel } from "../QuestionPanel";
 import type { InputActionBarModel } from "../useInputActionBarModel";
 import type { ActiveActionCapsule } from "./ActiveActionCapsules";
 import type { TriggerMatch } from "./editor/tokens/trigger";
+
+export interface InputBarCardDecorProps {
+	readonly topConnected: boolean;
+}
 
 export interface ConnectedInputBarProps {
 	onSend: (overrideText?: string, context?: SendInteractionContext) => Promise<void>;
@@ -45,6 +49,8 @@ export interface ConnectedInputBarProps {
 	sendPending?: { readonly label: string };
 	/** 工具栏左侧紧跟命令按钮（分隔线之后）的宿主扩展动作，例如新会话页的分支选择。 */
 	toolbarLeading?: ReactNode;
+	/** 画在输入框卡片内部、内容之下的宿主装饰（例如新会话页的冬季积雪）；命令区接上卡片顶边时 topConnected 为真。 */
+	cardDecor?: ComponentType<InputBarCardDecorProps>;
 	/** 新会话没有 runtimeId 时，由页面 Connector 负责先创建 Session 再启动目标。 */
 	startNewSessionGoal?: StartNewSessionGoal;
 }
@@ -187,6 +193,8 @@ export type InputBarTrailingTool = {
 };
 
 export interface InputBarModel {
+	/** 宿主传入的卡片装饰，原样透给卡片。 */
+	cardDecor?: ComponentType<InputBarCardDecorProps>;
 	contentWidth: InputBarContentWidth;
 	dropZone: Omit<SessionDropZoneViewProps, "children" | "className">;
 	isStreaming: boolean;

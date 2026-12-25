@@ -1607,6 +1607,8 @@
 	"ornamentNoneHint": "空着这块位置，页面更清爽。",
 	"ornamentViviTitle": "MaoMao",
 	"ornamentViviHint": "Astravia 的白鼬 MaoMao，会不时眨眼、挥手、从输入框上爬过。",
+			"ornamentMaomaoWinterTitle": "冬季 MaoMao",
+			"ornamentMaomaoWinterHint": "戴圣诞帽的白色毛毛虫，趴在输入框顶边上；输入框顶边积雪、两角结霜。右键装饰件可快速切换。",
 	"ornamentMarioTitle": "马里奥",
 	"ornamentMarioHint": "一排像素砖块，顶一下中间的问号砖块会蹦出蘑菇。",
 	"section_appearance-texture": "纹理",

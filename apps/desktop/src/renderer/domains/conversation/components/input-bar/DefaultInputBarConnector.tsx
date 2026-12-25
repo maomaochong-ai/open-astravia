@@ -189,6 +189,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		dropZone,
 		isStreaming: session.isStreaming,
 		sendPending: props.sendPending,
+		cardDecor: props.cardDecor,
 		pendingQuestion: interactions.pendingQuestion,
 		pendingMcpElicitation: interactions.pendingMcpElicitation,
 		pendingPlanReview: interactions.pendingPlanReview,

@@ -17,6 +17,7 @@ vi.mock("./presets/MarioOrnament", () => ({
 }));
 
 vi.mock("./presets/ViviOrnament", () => ({
+	MaomaoWinterOrnament: () => <div data-testid="maomao-winter" />,
 	ViviOrnament: () => <div data-testid="vivi" />,
 }));
 

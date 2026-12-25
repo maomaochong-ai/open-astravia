@@ -13,6 +13,7 @@ import {
 import { NewSessionBackground } from "./NewSessionBackground";
 import { NewSessionHero } from "./NewSessionHero";
 import { NewSessionContextBlock } from "./NewSessionContextBlock";
+import { WinterComposerDecor } from "./ornament/WinterComposerDecor";
 import type { NewSessionContextBlockModel } from "./useNewSessionContextBlock";
 import { NewSessionOptionsRow } from "./NewSessionOptionsRow";
 import { NewSessionWorktreeSelector } from "./worktree/NewSessionWorktreeSelector";
@@ -212,6 +213,7 @@ export function NewSessionPageView({
 								cwdOverride={cwd}
 								onExpandedChange={onCommandPanelExpandedChange}
 								sendPending={preparingProject ? { label: preparingLabel } : undefined}
+							cardDecor={WinterComposerDecor}
 							/>
 						)}
 						{/* 窄插槽下的项目选择器：跟着输入栏一起位移，横向留白与输入框卡片对齐

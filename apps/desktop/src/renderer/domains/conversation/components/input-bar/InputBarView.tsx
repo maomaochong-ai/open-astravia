@@ -35,6 +35,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 		model.pendingMcpElicitation || model.pendingQuestion || model.pendingPlanReview,
 	);
 	const commands = model.commands;
+	const CardDecor = model.cardDecor;
 	const surface = useThemeSurface("chat.inputBar");
 	const ThemedInputBarBackground = useThemeComponent(
 		"chat.inputBarBackground",
@@ -158,6 +159,7 @@ export function InputBarView({ model, className, classNames, children }: InputBa
 							}}
 						>
 							<ThemedInputBarBackground />
+							{CardDecor ? <CardDecor topConnected={Boolean(commands?.slashVisible)} /> : null}
 							<MessageInput.Content className={classNames?.cardContent}>
 								{/*
 								 * 顶部附件区只剩「不是一个词」的东西：重编辑提示、Appshot 复合卡片、
