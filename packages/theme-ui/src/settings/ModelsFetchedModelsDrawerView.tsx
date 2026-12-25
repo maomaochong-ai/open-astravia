@@ -65,7 +65,8 @@ export interface ModelsFetchedModelsDrawerViewProps {
 	readonly onToggle: (modelId: string) => void;
 	readonly onSelectAll: () => void;
 	readonly onDeselectAll: () => void;
-	readonly onTest: (modelId: string) => void;
+	/** 省略时不显示连通性测试按钮（图片服务拉取没有该能力）。 */
+	readonly onTest?: (modelId: string) => void;
 	readonly onRetry: () => void;
 	readonly onApply: () => void;
 	readonly onClose: () => void;
@@ -199,7 +200,8 @@ const FetchedModelRow = memo(function FetchedModelRow({
 	readonly row: FetchedModelRowView;
 	readonly labels: ModelsFetchedModelsDrawerViewLabels;
 	readonly onToggle: (modelId: string) => void;
-	readonly onTest: (modelId: string) => void;
+	/** 省略时不显示连通性测试按钮（图片服务拉取没有该能力）。 */
+	readonly onTest?: (modelId: string) => void;
 }): JSX.Element {
 	const subtitle = [row.name, row.ownedBy].filter(Boolean).join(" · ");
 
@@ -245,7 +247,7 @@ const FetchedModelRow = memo(function FetchedModelRow({
 				)}
 			</span>
 
-			<FetchedModelTestControl row={row} labels={labels} onTest={onTest} />
+			{onTest ? <FetchedModelTestControl row={row} labels={labels} onTest={onTest} /> : null}
 		</div>
 	);
 });
@@ -257,7 +259,8 @@ function FetchedModelTestControl({
 }: {
 	readonly row: FetchedModelRowView;
 	readonly labels: ModelsFetchedModelsDrawerViewLabels;
-	readonly onTest: (modelId: string) => void;
+	/** 省略时不显示连通性测试按钮（图片服务拉取没有该能力）。 */
+	readonly onTest?: (modelId: string) => void;
 }): JSX.Element {
 	const test = row.test;
 	if (test?.status === "testing") {
@@ -274,7 +277,7 @@ function FetchedModelTestControl({
 			<Button
 				variant="ghost"
 				size="xs"
-				onClick={() => onTest(row.id)}
+				onClick={() => onTest?.(row.id)}
 				title={test.message}
 				className={cn("shrink-0", ok ? "text-emerald-400" : "text-destructive")}
 			>
@@ -284,7 +287,7 @@ function FetchedModelTestControl({
 		);
 	}
 	return (
-		<Button variant="ghost" size="xs" onClick={() => onTest(row.id)} title={labels.testAction} className="shrink-0">
+		<Button variant="ghost" size="xs" onClick={() => onTest?.(row.id)} title={labels.testAction} className="shrink-0">
 			<span className="icon-[solar--plug-circle-linear] h-3 w-3" />
 			{labels.testAction}
 		</Button>

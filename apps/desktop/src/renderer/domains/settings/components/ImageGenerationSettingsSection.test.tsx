@@ -26,10 +26,25 @@ function model(overrides: {
 			startEdit: vi.fn(),
 			cancel: vi.fn(),
 			updateDraft: vi.fn(),
+			addModel: vi.fn(),
+			updateModel: vi.fn(),
+			removeModel: vi.fn(),
 			save: vi.fn(async () => undefined),
 			remove: vi.fn(async () => undefined),
+			fetched: {
+				canStart: false,
+				state: null,
+				start: vi.fn(),
+				close: vi.fn(),
+				setSearch: vi.fn(),
+				toggle: vi.fn(),
+				selectAll: vi.fn(),
+				deselectAll: vi.fn(),
+				apply: vi.fn(),
+			},
 			labels: {
 				add: "Add service",
+				addModel: "Add manually",
 				apiKey: "API key",
 				apiKeyKeepHint: "Saved",
 				baseUrl: "Base URL",
@@ -37,8 +52,12 @@ function model(overrides: {
 				delete: "Delete",
 				description: "Custom services",
 				edit: "Edit",
+				fetchModels: "Fetch from API",
+				fetchModelsHint: "Enter Base URL and key",
 				model: "Model",
+				models: "Models",
 				name: "Name",
+				removeModel: "Remove model",
 				save: "Save",
 				supportsImageToImage: "Image to image",
 				supportsTextToImage: "Text to image",
@@ -62,16 +81,16 @@ function model(overrides: {
 }
 
 describe("ImageGenerationSettingsSection", () => {
-	it("没有任何 provider 时下拉仍可展开，行内只说明缺失、不再挂安装引导", () => {
+	it("没有任何 provider 时下拉禁用，行内只说明缺失、不再挂安装引导", () => {
 		const view = model({
-			imageToImageOptions: [{ label: "Auto", value: "auto" }],
-			textToImageOptions: [{ label: "Auto", value: "auto" }],
+			imageToImageOptions: [{ label: "Auto", value: "__auto__" }],
+			textToImageOptions: [{ label: "Auto", value: "__auto__" }],
 		});
 		render(<ImageGenerationSettingsSection model={view} />);
 
 		const textToImage = screen.getByLabelText("Text to image") as HTMLButtonElement;
-		// 只有「自动选择」时下拉仍可展开：禁用会让入口看起来坏掉。
-		expect(textToImage.disabled).toBe(false);
+		// 只有「自动选择」时没有可选项，下拉禁用并在行内说明缺失。
+		expect(textToImage.disabled).toBe(true);
 		expect(screen.getAllByText("no providers")).toHaveLength(2);
 		// 「去能力页安装图像服务」这类引导链接属于能力页的事，设置项里不再出现。
 		expect(screen.queryByText(/[Ii]nstall an image service/)).toBeNull();
@@ -80,10 +99,10 @@ describe("ImageGenerationSettingsSection", () => {
 
 	it("offers every installed provider and hides the missing hint", () => {
 		const view = model({
-			imageToImageOptions: [{ label: "Auto", value: "auto" }],
+			imageToImageOptions: [{ label: "Auto", value: "__auto__" }],
 			textToImageOptions: [
-				{ label: "Auto", value: "auto" },
-				{ label: "Studio · Flux", value: "studio::flux" },
+				{ label: "Auto", value: "__auto__" },
+				{ group: "Studio", label: "Flux", value: "studio::flux" },
 			],
 			textToImageRouteId: "studio::flux",
 		});

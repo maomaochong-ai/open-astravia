@@ -18,6 +18,8 @@ export interface MotionSelectOption {
 	readonly disabled?: boolean;
 	/** 禁用时 title / 提示 */
 	readonly title?: string;
+	/** 所属分组的标题。相邻且同组的选项排在同一个标题下，选中后触发器显示「分组 · 选项」。 */
+	readonly group?: string;
 }
 
 export interface MotionSelectProps {
@@ -36,6 +38,21 @@ function textOf(label: ReactNode): string | undefined {
 	return typeof label === "string" ? label : undefined;
 }
 
+interface OptionSection {
+	readonly group: string | undefined;
+	readonly options: MotionSelectOption[];
+}
+
+function sectionsOf(options: readonly MotionSelectOption[]): OptionSection[] {
+	const sections: OptionSection[] = [];
+	for (const option of options) {
+		const last = sections.at(-1);
+		if (last && last.group === option.group) last.options.push(option);
+		else sections.push({ group: option.group, options: [option] });
+	}
+	return sections;
+}
+
 export function MotionSelect({
 	value,
 	onValueChange,
@@ -48,6 +65,39 @@ export function MotionSelect({
 	const [open, setOpen] = useState(false);
 	const selected = options.find((option) => option.value === value);
 	const display = selected?.label ?? placeholder ?? "";
+
+	const renderOption = (option: MotionSelectOption): JSX.Element => {
+		const isSelected = option.value === value;
+		return (
+			<button
+				key={option.value}
+				type="button"
+				disabled={option.disabled}
+				title={option.title}
+				onClick={() => {
+					if (option.disabled) return;
+					setOpen(false);
+					onValueChange(option.value);
+				}}
+				className={cn(
+					// 与 @astravia-org/ui SelectItem / 原 Agent 菜单项同皮
+					"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium transition-colors outline-none",
+					"disabled:pointer-events-none disabled:opacity-50",
+					isSelected ? "bg-accent text-foreground" : "text-foreground hover:bg-accent",
+				)}
+			>
+				<span
+					className="min-w-0 flex-1 truncate whitespace-nowrap text-left"
+					title={option.title ?? textOf(option.label)}
+				>
+					{option.label}
+				</span>
+				{isSelected ? (
+					<span className="icon-[mdi--check] ml-auto h-3.5 w-3.5 shrink-0 text-primary" />
+				) : null}
+			</button>
+		);
+	};
 
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -65,7 +115,10 @@ export function MotionSelect({
 						triggerClassName,
 					)}
 				>
-					<span className="min-w-0 flex-1 truncate text-left">{display}</span>
+					<span className="min-w-0 flex-1 truncate text-left">
+						{selected?.group ? `${selected.group} · ` : null}
+						{display}
+					</span>
 					<span className="icon-[mdi--chevron-down] ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
 				</button>
 			</PopoverTrigger>
@@ -84,7 +137,9 @@ export function MotionSelect({
 							// 但选项文案长度不受控（例如 shell 的安装路径），只靠 max-w 仍会让整条面板溢出窗口，
 							// 所以同时限制宽度上限并让选项文字截断——截断比面板跑出屏幕好。
 							"z-50 w-max min-w-[var(--radix-popover-trigger-width)] max-w-[min(360px,var(--radix-popover-content-available-width))]",
-							"gap-0 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
+							// 选项可能有几十上百个（按服务商列模型），超出可用高度时面板内滚动
+							"max-h-[min(360px,var(--radix-popover-content-available-height))] overflow-x-hidden overflow-y-auto",
+							"gap-0 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
 							SELECT_PANEL_CLASS,
 							"data-open:animate-none data-closed:animate-none",
 						)}
@@ -96,40 +151,21 @@ export function MotionSelect({
 							exit={{ opacity: 0 }}
 							transition={{ duration: 0.12, ease: "easeOut" }}
 						>
-							{options.map((option) => {
-								const isSelected = option.value === value;
-								return (
-									<button
-										key={option.value}
-										type="button"
-										disabled={option.disabled}
-										title={option.title}
-										onClick={() => {
-											if (option.disabled) return;
-											setOpen(false);
-											onValueChange(option.value);
-										}}
-										className={cn(
-											// 与 @astravia-org/ui SelectItem / 原 Agent 菜单项同皮
-											"flex w-full items-center gap-2 rounded-md px-2 py-[5px] text-[12px] font-medium transition-colors outline-none",
-											"disabled:pointer-events-none disabled:opacity-50",
-											isSelected
-												? "bg-accent text-foreground"
-												: "text-foreground hover:bg-accent",
-										)}
-									>
-										<span
-											className="min-w-0 flex-1 truncate whitespace-nowrap text-left"
-											title={option.title ?? textOf(option.label)}
+							{sectionsOf(options).map((section, index) =>
+								section.group === undefined ? (
+									section.options.map(renderOption)
+								) : (
+									<div key={`group-${index}`} role="group" aria-label={section.group}>
+										<div
+											aria-hidden="true"
+											className="truncate px-2 pt-2 pb-1 text-[11px] text-muted-foreground"
 										>
-											{option.label}
-										</span>
-										{isSelected ? (
-											<span className="icon-[mdi--check] ml-auto h-3.5 w-3.5 shrink-0 text-primary" />
-										) : null}
-									</button>
-								);
-							})}
+											{section.group}
+										</div>
+										{section.options.map(renderOption)}
+									</div>
+								),
+							)}
 						</motion.div>
 					</PopoverContent>
 				) : null}

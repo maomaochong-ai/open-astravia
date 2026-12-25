@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,9 +75,10 @@ describe("CustomImageProviderManager", () => {
 	const input = {
 		name: "My Images",
 		baseUrl: "https://img.example.com/v1/",
-		model: "gpt-image-1",
-		supportsTextToImage: true,
-		supportsImageToImage: true,
+		models: [
+			{ id: "gpt-image-1", supportsTextToImage: true, supportsImageToImage: true },
+			{ id: "gpt-image-mini", supportsTextToImage: true, supportsImageToImage: false },
+		],
 		apiKey: API_KEY,
 	};
 
@@ -108,14 +109,73 @@ describe("CustomImageProviderManager", () => {
 			kind: "image",
 			modes: ["text-to-image", "image-to-image"],
 			defaultModelId: "gpt-image-1",
-			models: [{ id: "gpt-image-1", sourceDisplayName: "My Images", modes: ["text-to-image", "image-to-image"] }],
+			models: [
+				{ id: "gpt-image-1", sourceDisplayName: "My Images", modes: ["text-to-image", "image-to-image"] },
+				{ id: "gpt-image-mini", sourceDisplayName: "My Images", modes: ["text-to-image"] },
+			],
 		});
 		expect(JSON.stringify(providers)).not.toContain(API_KEY);
 	});
 
 	it("only offers the modes the user marked", () => {
-		createManager().save({ ...input, supportsImageToImage: false });
+		createManager().save({
+			...input,
+			models: [{ id: "gpt-image-1", supportsTextToImage: true, supportsImageToImage: false }],
+		});
 		expect(registry.listProviders()[0]?.capabilities[0]).toMatchObject({ modes: ["text-to-image"] });
+	});
+
+	it("migrates a v1 single-model store to the v2 model list without changing ids", () => {
+		const legacyPath = join(directory, "custom-image-providers.json");
+		writeFileSync(
+			legacyPath,
+			JSON.stringify({
+				schemaVersion: 1,
+				providers: [
+					{
+						id: "legacy-id",
+						name: "Legacy",
+						baseUrl: "https://legacy.example/v1",
+						model: "legacy-model",
+						supportsTextToImage: true,
+						supportsImageToImage: false,
+					},
+				],
+			}),
+		);
+		fetchMock.mockResolvedValue(jsonResponse({ models: [{ id: "m1" }, { id: "m2" }] }));
+		const manager = createManager();
+		expect(manager.list()[0]).toMatchObject({
+			id: "legacy-id",
+			models: [{ id: "legacy-model", supportsTextToImage: true, supportsImageToImage: false }],
+		});
+	});
+
+	it("fetches the model list from {baseUrl}/models and reports failures as reasons", async () => {
+		const manager = createManager();
+		const saved = manager.save(input);
+		fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: "flux", owned_by: "acme" }, { id: "sdxl" }] }));
+		await expect(
+			manager.fetchModels({ id: saved.id, baseUrl: "https://img.example.com/v1/" }),
+		).resolves.toEqual({ ok: true, models: [{ id: "flux", ownedBy: "acme" }, { id: "sdxl" }] });
+		expect(fetchMock).toHaveBeenCalledWith(
+			"https://img.example.com/v1/models",
+			expect.objectContaining({ method: "GET", headers: { Authorization: `Bearer ${API_KEY}` } }),
+		);
+
+		fetchMock.mockResolvedValueOnce(new Response("nope", { status: 404 }));
+		await expect(
+			manager.fetchModels({ baseUrl: "https://img.example.com/v1", apiKey: API_KEY }),
+		).resolves.toEqual({ ok: false, reason: "not-supported", status: 404 });
+
+		// 主机变了就不沿用旧 key。
+		await expect(
+			manager.fetchModels({ id: saved.id, baseUrl: "https://other.example/v1" }),
+		).resolves.toEqual({ ok: false, reason: "api-key-required" });
+		await expect(manager.fetchModels({ baseUrl: "ftp://bad" })).resolves.toEqual({
+			ok: false,
+			reason: "invalid-base-url",
+		});
 	});
 
 	it("keeps the API key in the vault only — never in the store file, list result or provider list", () => {
@@ -248,11 +308,26 @@ describe("CustomImageProviderManager", () => {
 		const manager = createManager();
 		expect(() => manager.save({ ...input, baseUrl: "ftp://x" })).toThrow(/http/);
 		expect(() => manager.save({ ...input, baseUrl: "https://user:pass@x.example/v1" })).toThrow(/credentials/);
-		expect(() => manager.save({ ...input, supportsTextToImage: false, supportsImageToImage: false })).toThrow(
-			/at least one/i,
-		);
+		expect(() =>
+			manager.save({
+				...input,
+				models: [{ id: "m", supportsTextToImage: false, supportsImageToImage: false }],
+			}),
+		).toThrow(/at least one/i);
 		expect(() => manager.save({ ...input, apiKey: "" })).toThrow(/API key/);
-		expect(() => manager.save({ ...input, model: " " })).toThrow(/Model/);
+		expect(() => manager.save({ ...input, models: [] })).toThrow(/At least one model/);
+		expect(() => manager.save({ ...input, models: [{ id: " ", supportsTextToImage: true, supportsImageToImage: false }] })).toThrow(
+			/Model name/,
+		);
+		expect(() =>
+			manager.save({
+				...input,
+				models: [
+					{ id: "dup", supportsTextToImage: true, supportsImageToImage: false },
+					{ id: "dup", supportsTextToImage: true, supportsImageToImage: false },
+				],
+			}),
+		).toThrow(/twice/);
 		expect(registry.listProviders()).toEqual([]);
 	});
 });

@@ -249,6 +249,7 @@ export function createSystemApi(
 				list: () => ipc.invoke("astravia:media:custom-image-providers:list"),
 				save: (input) => ipc.invoke("astravia:media:custom-image-providers:save", input),
 				remove: (id) => ipc.invoke("astravia:media:custom-image-providers:remove", id),
+				fetchModels: (request) => ipc.invoke("astravia:media:custom-image-providers:fetch-models", request),
 			},
 			customVideoProviders: {
 				list: () => ipc.invoke("astravia:media:custom-video-providers:list"),

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
+import { type CustomImageProvidersModel, useCustomImageProvidersModel } from "./useCustomImageProvidersModel";
 
 export const AUTO_IMAGE_PROVIDER_ID = "__auto__";
 
@@ -13,68 +14,13 @@ type ImageGenerationRoute = { providerId?: string; modelId?: string };
 export interface ImageGenerationProviderOption {
 	value: string;
 	label: string;
+	/** 所属服务商；下拉按它分组。 */
+	group?: string;
 }
-
-export interface CustomImageProviderDraft {
-	id?: string;
-	name: string;
-	baseUrl: string;
-	apiKey: string;
-	model: string;
-	supportsTextToImage: boolean;
-	supportsImageToImage: boolean;
-	/** 编辑时：库里已有 key，留空即沿用。 */
-	hasStoredApiKey: boolean;
-}
-
-type CustomLabelKey =
-	| "add"
-	| "apiKey"
-	| "apiKeyKeepHint"
-	| "baseUrl"
-	| "cancel"
-	| "delete"
-	| "description"
-	| "edit"
-	| "model"
-	| "name"
-	| "save"
-	| "supportsImageToImage"
-	| "supportsTextToImage"
-	| "title";
-
-const CUSTOM_LABEL_KEYS: readonly CustomLabelKey[] = [
-	"add",
-	"apiKey",
-	"apiKeyKeepHint",
-	"baseUrl",
-	"cancel",
-	"delete",
-	"description",
-	"edit",
-	"model",
-	"name",
-	"save",
-	"supportsImageToImage",
-	"supportsTextToImage",
-	"title",
-];
 
 export interface ImageGenerationSettingsModel {
-	/** 自定义 OpenAI 兼容图片服务：列表、内联表单与保存。 */
-	custom: {
-		providers: readonly CustomImageProviderSummary[];
-		draft: CustomImageProviderDraft | null;
-		error: string | null;
-		saving: boolean;
-		startAdd: () => void;
-		startEdit: (id: string) => void;
-		cancel: () => void;
-		updateDraft: (patch: Partial<CustomImageProviderDraft>) => void;
-		save: () => Promise<void>;
-		remove: (id: string) => Promise<void>;
-		labels: Record<CustomLabelKey, string>;
-	};
+	/** 自定义 OpenAI 兼容图片服务：列表、内联表单、模型拉取与保存。 */
+	custom: CustomImageProvidersModel;
 	actions: {
 		setImageToImageRoute: (value: string) => Promise<void>;
 		setTextToImageRoute: (value: string) => Promise<void>;
@@ -117,7 +63,9 @@ function parseRouteId(value: string): ImageGenerationRoute {
 function defaultModelId(provider: MediaProviderDescriptor, mode: ImageGenerationMode): string | undefined {
 	for (const capability of provider.capabilities) {
 		if (capability.operation === "generate" && capability.kind === "image" && capability.modes.includes(mode)) {
-			return capability.defaultModelId;
+			// 同一服务商的模型能力可以不同，默认模型未必支持当前模式。
+			const supported = capability.models?.filter((model) => model.modes.includes(mode));
+			return supported?.find((model) => model.id === capability.defaultModelId)?.id ?? supported?.[0]?.id;
 		}
 	}
 	return undefined;
@@ -141,20 +89,35 @@ function optionsForMode(
 	unavailableLabel: string,
 ): ImageGenerationProviderOption[] {
 	const options: ImageGenerationProviderOption[] = [{ value: AUTO_IMAGE_PROVIDER_ID, label: "" }];
-	const candidates = providers.flatMap((provider) => {
-		if (!supportsMode(provider, mode)) return [];
+	// 没有模型目录的服务商自成一项，排在分组之前，免得看起来属于上一个分组。
+	const ungrouped: ImageGenerationProviderOption[] = [];
+	const groups = new Map<string, ImageGenerationProviderOption[]>();
+	for (const provider of providers) {
+		if (!supportsMode(provider, mode)) continue;
 		const providerLabel = provider.displayName ?? provider.id;
 		const models = provider.capabilities.flatMap((capability) =>
 			capability.operation === "generate" && capability.kind === "image"
 				? (capability.models ?? []).filter((model) => model.modes.includes(mode))
 				: [],
 		);
-		if (models.length === 0) return [{ value: routeId({ providerId: provider.id }), label: providerLabel }];
-		return models.map((model) => ({
-			value: routeId({ providerId: provider.id, modelId: model.id }),
-			label: `${model.sourceDisplayName ?? providerLabel} · ${model.displayName ?? model.id}`,
-		}));
-	});
+		if (models.length === 0) {
+			ungrouped.push({ value: routeId({ providerId: provider.id }), label: providerLabel });
+			continue;
+		}
+		for (const model of models) {
+			const group = model.sourceDisplayName ?? providerLabel;
+			const key = `${provider.id}\n${group}`;
+			const option = {
+				value: routeId({ providerId: provider.id, modelId: model.id }),
+				label: model.displayName ?? model.id,
+				group,
+			};
+			const members = groups.get(key);
+			if (members) members.push(option);
+			else groups.set(key, [option]);
+		}
+	}
+	const candidates = [...ungrouped, ...[...groups.values()].flat()];
 	const selectedProvider = providers.find((provider) => provider.id === selectedProviderId);
 	const selectedValue = routeId({
 		providerId: selectedProviderId,
@@ -175,9 +138,6 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 	const [imageToImageModelId, setImageToImageModelId] = useState<string | undefined>();
 	const [loading, setLoading] = useState(true);
 	const [customProviders, setCustomProviders] = useState<CustomImageProviderSummary[]>([]);
-	const [draft, setDraft] = useState<CustomImageProviderDraft | null>(null);
-	const [customError, setCustomError] = useState<string | null>(null);
-	const [saving, setSaving] = useState(false);
 
 	const load = useCallback(async () => {
 		setLoading(true);
@@ -239,107 +199,7 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 		[load],
 	);
 
-	const startAdd = useCallback(() => {
-		setCustomError(null);
-		setDraft({
-			name: "",
-			baseUrl: "",
-			apiKey: "",
-			model: "",
-			supportsTextToImage: true,
-			supportsImageToImage: false,
-			hasStoredApiKey: false,
-		});
-	}, []);
-
-	const startEdit = useCallback(
-		(id: string) => {
-			const entry = customProviders.find((candidate) => candidate.id === id);
-			if (!entry) return;
-			setCustomError(null);
-			setDraft({
-				id: entry.id,
-				name: entry.name,
-				baseUrl: entry.baseUrl,
-				apiKey: "",
-				model: entry.model,
-				supportsTextToImage: entry.supportsTextToImage,
-				supportsImageToImage: entry.supportsImageToImage,
-				hasStoredApiKey: entry.hasApiKey,
-			});
-		},
-		[customProviders],
-	);
-
-	const cancelDraft = useCallback(() => {
-		setDraft(null);
-		setCustomError(null);
-	}, []);
-
-	const updateDraft = useCallback((patch: Partial<CustomImageProviderDraft>) => {
-		setDraft((current) => (current ? { ...current, ...patch } : current));
-	}, []);
-
-	const saveDraft = useCallback(async (): Promise<void> => {
-		if (!draft) return;
-		const name = draft.name.trim();
-		const model = draft.model.trim();
-		const baseUrl = draft.baseUrl.trim();
-		const apiKey = draft.apiKey.trim();
-		if (!name || !model || !baseUrl) return setCustomError(t("agentSettings.imageGeneration.custom.errors.required"));
-		if (!/^https?:\/\//i.test(baseUrl)) {
-			return setCustomError(t("agentSettings.imageGeneration.custom.errors.baseUrl"));
-		}
-		if (!draft.supportsTextToImage && !draft.supportsImageToImage) {
-			return setCustomError(t("agentSettings.imageGeneration.custom.errors.capability"));
-		}
-		if (!apiKey && !draft.hasStoredApiKey) {
-			return setCustomError(t("agentSettings.imageGeneration.custom.errors.apiKey"));
-		}
-		setSaving(true);
-		setCustomError(null);
-		try {
-			await window.astravia.media.customImageProviders.save({
-				...(draft.id ? { id: draft.id } : {}),
-				name,
-				baseUrl,
-				model,
-				supportsTextToImage: draft.supportsTextToImage,
-				supportsImageToImage: draft.supportsImageToImage,
-				...(apiKey ? { apiKey } : {}),
-			});
-			setDraft(null);
-			recordSettingsUsage({ tab: "agent", action: "saved", target: "custom-image-provider" });
-			await load();
-		} catch (error) {
-			// 主进程的校验错误文案不含 key；key 只存在于 draft 里，不进错误。
-			const message =
-				error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': /, "") : "";
-			setCustomError(t("agentSettings.imageGeneration.custom.errors.saveFailed", { message }));
-		} finally {
-			setSaving(false);
-		}
-	}, [draft, load, t]);
-
-	const removeCustom = useCallback(
-		async (id: string): Promise<void> => {
-			try {
-				await window.astravia.media.customImageProviders.remove(id);
-				recordSettingsUsage({ tab: "agent", action: "deleted", target: "custom-image-provider" });
-			} finally {
-				await load();
-			}
-		},
-		[load],
-	);
-
-	const customLabels = useMemo(
-		() =>
-			Object.fromEntries(
-				CUSTOM_LABEL_KEYS.map((key) => [key, t(`agentSettings.imageGeneration.custom.${key}`)]),
-			) as Record<CustomLabelKey, string>,
-		[t],
-	);
+	const custom = useCustomImageProvidersModel(customProviders, load);
 
 	const textToImageOptions = useMemo(
 		() =>
@@ -373,19 +233,7 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 	);
 
 	return {
-		custom: {
-			providers: customProviders,
-			draft,
-			error: customError,
-			saving,
-			startAdd,
-			startEdit,
-			cancel: cancelDraft,
-			updateDraft,
-			save: saveDraft,
-			remove: removeCustom,
-			labels: customLabels,
-		},
+		custom,
 		actions: {
 			setImageToImageRoute: (value) => setRoute("image-to-image", value),
 			setTextToImageRoute: (value) => setRoute("text-to-image", value),

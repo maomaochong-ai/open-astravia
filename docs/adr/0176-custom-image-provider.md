@@ -2,7 +2,7 @@
 
 ## 状态
 
-已接受，已实施。
+已接受，已实施。2026-12-25 修订：对齐上游 v0.6.63（openvetta/open-vetta#167），一个服务可持有多个模型、支持从接口拉取模型列表、默认图片模型下拉按服务商分组；决策 6–8 为本次修订。
 
 ## 背景
 
@@ -137,3 +137,45 @@ store 同寿命：
 
 未运行：界面层没有单独用例（表单校验是渲染层的便利，真正生效的是主进程校验）；
 真实第三方图片服务未接入测试——需要一个付费端点，本轮未获授权。
+
+## 修订：多模型、接口拉取与分组（2026-12-25）
+
+### 6. 一个服务多个模型，存储升到 v2
+
+- `custom-image-providers.json` 升到 `schemaVersion: 2`：服务上原来的
+  `model / supportsTextToImage / supportsImageToImage` 换成 `models[]`，每个模型各自标注能力；
+  服务 id 不变，已保存的默认模型与 CredentialVault 里的 key 继续有效。
+- 读取时用 `@astravia/toolkit/versioned-config` 在内存里把 v1 迁移为 v2（`custom-image-provider-store.ts`），
+  下次保存才写回；不合并地址相同的旧配置，避免服务 id 变化让默认模型失效。
+- 每个服务最多 200 个模型；模型名 trimmed 后不能为空、服务内不能重复；每个模型至少勾选文生图或
+  图生图之一。`createOpenAiCompatibleImageProvider` 把 `models[]` 映射成 descriptor 的
+  `models` 与 `defaultModelId`（取第一个模型），`runGenerate` 按 `input.modelId` 或首个支持当前
+  模式的模型选模型。
+
+### 7. 从接口拉取模型列表
+
+- 主进程新增 `fetchCustomImageModels`：`GET {baseUrl}/models`，15 秒超时，带 `Authorization: Bearer`。
+  只接受 http(s) 的 Base URL 并复用 `validateMediaServiceBaseUrl` 的约束；API Key 可来自表单
+  （未保存的新 key 单向传给主进程），也可来自已存 key——但仅限 Base URL 的 origin 未变，与保存规则一致。
+- 接口不区分图片模型，也不报告能力：列出全部模型、不按名称猜测；新加入的模型默认只标文生图。
+- 失败按原因码返回（`invalid-base-url` / `api-key-required` / `unauthorized` / `not-supported` /
+  `http` / `invalid-response` / `no-models` / `timeout` / `network`），网络错误细节经 key 脱敏；
+  渲染层按界面语言给出说明，手动添加模型始终可用。
+- IPC/preload 新增 `customImageProviders.fetchModels(request)`；旧宿主没有该方法时渲染层不崩。
+
+### 8. 默认图片模型下拉按服务商分组
+
+- `ImageGenerationProviderOption` 增加可选 `group`（模型 `sourceDisplayName ?? provider.displayName`），
+  `MotionSelect` 选项支持 `group`：相邻同组选项归入一个带 `role="group"` 的标题段，触发器显示
+  「分组 · 选项」，面板内容多时内部滚动；不分组选项留在最前，避免看起来属于上一个分组。
+- 同一服务商不同模型能力可能不同，默认模型只从支持当前模式的模型里选。
+- 设置页在没有具体服务可选时禁用两条路由下拉并在行内说明缺失（与上游新形态一致，取代第 5 节的旧约定）。
+
+### 验证（本次修订）
+
+- `custom-image-provider-manager.test.ts`：多模型注册与能力并集、v1→v2 迁移保留 id、
+  `fetchModels` 成功/404/换主机不沿用旧 key/非法 URL、重复模型与空能力拒绝、密钥不外泄。
+- `useImageGenerationSettingsModel.test.tsx`：分组排序与 `group/label` 字段。
+- `MotionSelect.test.tsx`：分组标题、计数与选中后触发器「分组 · 选项」。
+- `ImageGenerationSettingsSection.test.tsx`：无可用服务时下拉禁用与缺失提示。
+- 真实第三方图片服务的 `/models` 接口未接入测试（需要付费端点）。

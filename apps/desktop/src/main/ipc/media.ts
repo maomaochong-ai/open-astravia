@@ -3,6 +3,9 @@ import { ipcMain } from "electron";
 import { parseFile } from "music-metadata";
 import type {
 	AudioMetadata,
+	CustomImageModel,
+	CustomImageModelsRequest,
+	CustomImageModelsResult,
 	CustomImageProviderInput,
 	CustomImageProviderSummary,
 	CustomVideoProviderInput,
@@ -21,26 +24,47 @@ const CHANNELS = {
 	CUSTOM_PROVIDERS_LIST: "astravia:media:custom-image-providers:list",
 	CUSTOM_PROVIDERS_SAVE: "astravia:media:custom-image-providers:save",
 	CUSTOM_PROVIDERS_REMOVE: "astravia:media:custom-image-providers:remove",
+	CUSTOM_PROVIDERS_FETCH_MODELS: "astravia:media:custom-image-providers:fetch-models",
 	CUSTOM_VIDEO_PROVIDERS_LIST: "astravia:media:custom-video-providers:list",
 	CUSTOM_VIDEO_PROVIDERS_SAVE: "astravia:media:custom-video-providers:save",
 	CUSTOM_VIDEO_PROVIDERS_REMOVE: "astravia:media:custom-video-providers:remove",
 	VIDEO_SERVICE_TEMPLATES_LIST: "astravia:media:video-service-templates:list",
 } as const;
 
+function parseCustomImageModel(value: unknown): CustomImageModel {
+	if (typeof value !== "object" || value === null) throw new Error("Invalid custom image model");
+	const raw = value as Record<string, unknown>;
+	if (typeof raw.id !== "string") throw new Error("Invalid custom image model");
+	return {
+		id: raw.id,
+		supportsTextToImage: raw.supportsTextToImage === true,
+		supportsImageToImage: raw.supportsImageToImage === true,
+	};
+}
+
+function parseCustomImageModelsRequest(value: unknown): CustomImageModelsRequest {
+	if (typeof value !== "object" || value === null) throw new Error("Invalid image models request");
+	const raw = value as Record<string, unknown>;
+	if (typeof raw.baseUrl !== "string") throw new Error("Invalid image models request");
+	return {
+		...(typeof raw.id === "string" ? { id: raw.id } : {}),
+		baseUrl: raw.baseUrl,
+		...(typeof raw.apiKey === "string" ? { apiKey: raw.apiKey } : {}),
+	};
+}
+
 /** 跨进程入参校验：渲染层传来的只是 unknown，字段不全就不进领域层。 */
 function parseCustomImageProviderInput(value: unknown): CustomImageProviderInput {
 	if (typeof value !== "object" || value === null) throw new Error("Invalid custom image provider");
 	const raw = value as Record<string, unknown>;
-	if (typeof raw.name !== "string" || typeof raw.baseUrl !== "string" || typeof raw.model !== "string") {
+	if (typeof raw.name !== "string" || typeof raw.baseUrl !== "string" || !Array.isArray(raw.models)) {
 		throw new Error("Invalid custom image provider");
 	}
 	return {
 		...(typeof raw.id === "string" ? { id: raw.id } : {}),
 		name: raw.name,
 		baseUrl: raw.baseUrl,
-		model: raw.model,
-		supportsTextToImage: raw.supportsTextToImage === true,
-		supportsImageToImage: raw.supportsImageToImage === true,
+		models: raw.models.map(parseCustomImageModel),
 		...(typeof raw.apiKey === "string" ? { apiKey: raw.apiKey } : {}),
 	};
 }
@@ -90,6 +114,11 @@ export function registerMediaIpc(): () => void {
 		getDesktopMediaRuntime().customImageProviders.remove(id);
 		notifyMediaProvidersChanged();
 	});
+	ipcMain.handle(
+		CHANNELS.CUSTOM_PROVIDERS_FETCH_MODELS,
+		(_event, request: unknown): Promise<CustomImageModelsResult> =>
+			getDesktopMediaRuntime().customImageProviders.fetchModels(parseCustomImageModelsRequest(request)),
+	);
 	ipcMain.handle(CHANNELS.CUSTOM_VIDEO_PROVIDERS_LIST, (): CustomVideoProviderSummary[] => {
 		try {
 			return getDesktopMediaRuntime().customVideoProviders.list();
@@ -139,6 +168,7 @@ export function registerMediaIpc(): () => void {
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_LIST);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_SAVE);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_REMOVE);
+		ipcMain.removeHandler(CHANNELS.CUSTOM_PROVIDERS_FETCH_MODELS);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_LIST);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_SAVE);
 		ipcMain.removeHandler(CHANNELS.CUSTOM_VIDEO_PROVIDERS_REMOVE);

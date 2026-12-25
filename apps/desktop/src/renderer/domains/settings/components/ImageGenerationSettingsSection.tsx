@@ -1,41 +1,83 @@
 import { Button } from "@astravia-org/ui";
-import {
-	CheckboxField,
-	InputField,
-	MotionSelect,
-	SettingRow,
-	SettingSection,
-} from "@astravia-org/theme-ui/settings";
+import { CheckboxField, InputField, MotionSelect, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
+import { CustomImageModelsDrawer } from "./CustomImageModelsDrawer";
 import type { ImageGenerationSettingsModel } from "./useImageGenerationSettingsModel";
+import type { CustomImageModelDraft } from "./useCustomImageProvidersModel";
 
-/**
- * 只有「自动选择」一项说明当前没有任何图像 provider。这种时候下拉仍然可用——禁用会让入口
- * 看起来坏掉，而点开看到唯一的自动项就说明了真实状态；不在行里再挂一个「去某页安装」的
- * 引导链接：设置项只负责这一项设置本身，缺什么、去哪儿补属于能力页的事。
- */
-function providerMissing(options: readonly { value: string }[]): boolean {
-	return options.length <= 1;
+/** 下拉里至少有一个具体服务/模型可选（跳过自动选择哨兵项）。 */
+function hasSelectableProvider(options: readonly ImageGenerationSettingsModel["textToImageOptions"][number][]): boolean {
+	return options.some((option) => option.value !== "__auto__");
 }
 
-interface ImageSelectProps {
-	ariaLabel: string;
-	onChange: (value: string) => void;
-	options: readonly { value: string; label: string }[];
-	value: string;
-}
-
-function ImageRouteSelect({ ariaLabel, onChange, options, value }: ImageSelectProps): JSX.Element {
+function CustomModelsField({
+	model,
+	models,
+}: {
+	model: ImageGenerationSettingsModel["custom"];
+	models: readonly CustomImageModelDraft[];
+}): JSX.Element {
+	const { fetched, labels } = model;
 	return (
-		<MotionSelect
-			value={value}
-			onValueChange={onChange}
-			options={options}
-			aria-label={ariaLabel}
-		/>
+		<div role="group" aria-label={labels.models} className="flex flex-col gap-2">
+			<div className="flex items-center justify-between gap-3">
+				<span className="text-[12px] font-medium text-muted-foreground">{labels.models}</span>
+				<div className="flex shrink-0 gap-2">
+					<Button
+						variant="field"
+						size="sm"
+						type="button"
+						disabled={!fetched.canStart}
+						title={fetched.canStart ? undefined : labels.fetchModelsHint}
+						onClick={fetched.start}
+					>
+						{labels.fetchModels}
+					</Button>
+					<Button variant="field" size="sm" type="button" onClick={model.addModel}>
+						{labels.addModel}
+					</Button>
+				</div>
+			</div>
+			{models.map((item) => (
+				<div
+					key={item.key}
+					role="group"
+					aria-label={item.id || labels.model}
+					className="flex flex-wrap items-center gap-x-4 gap-y-2"
+				>
+					<div className="min-w-[180px] flex-1">
+						<InputField
+							value={item.id}
+							onChange={(id) => model.updateModel(item.key, { id })}
+							placeholder="gpt-image-1"
+							aria-label={labels.model}
+						/>
+					</div>
+					<CheckboxField
+						checked={item.supportsTextToImage}
+						onChange={(supportsTextToImage) => model.updateModel(item.key, { supportsTextToImage })}
+						label={labels.supportsTextToImage}
+					/>
+					<CheckboxField
+						checked={item.supportsImageToImage}
+						onChange={(supportsImageToImage) => model.updateModel(item.key, { supportsImageToImage })}
+						label={labels.supportsImageToImage}
+					/>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						type="button"
+						aria-label={labels.removeModel}
+						title={labels.removeModel}
+						onClick={() => model.removeModel(item.key)}
+					>
+						<span aria-hidden="true" className="icon-[solar--trash-bin-trash-linear] h-3.5 w-3.5" />
+					</Button>
+				</div>
+			))}
+		</div>
 	);
 }
-
 
 /** 自定义服务的内联表单：保存前只留在本地 state，API Key 不回显。 */
 function CustomProviderForm({ model }: { model: ImageGenerationSettingsModel["custom"] }): JSX.Element | null {
@@ -83,27 +125,7 @@ function CustomProviderForm({ model }: { model: ImageGenerationSettingsModel["cu
 					aria-label={labels.apiKey}
 				/>,
 			)}
-			{field(
-				labels.model,
-				<InputField
-					value={draft.model}
-					onChange={(modelName) => model.updateDraft({ model: modelName })}
-					placeholder="gpt-image-1"
-					aria-label={labels.model}
-				/>,
-			)}
-			<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-				<CheckboxField
-					checked={draft.supportsTextToImage}
-					onChange={(supportsTextToImage) => model.updateDraft({ supportsTextToImage })}
-					label={labels.supportsTextToImage}
-				/>
-				<CheckboxField
-					checked={draft.supportsImageToImage}
-					onChange={(supportsImageToImage) => model.updateDraft({ supportsImageToImage })}
-					label={labels.supportsImageToImage}
-				/>
-			</div>
+			<CustomModelsField model={model} models={draft.models} />
 			{model.error && (
 				<p role="alert" className="text-[12px] text-destructive">
 					{model.error}
@@ -141,7 +163,13 @@ function CustomProviderList({ model }: { model: ImageGenerationSettingsModel["cu
 				<div key={provider.id} className="flex items-center justify-between gap-4 px-5 py-2.5">
 					<div className="min-w-0 flex-1">
 						<div className="truncate text-[13px] text-foreground" title={provider.name}>
-							{provider.name} · {provider.model}
+							{provider.name}
+						</div>
+						<div
+							className="truncate text-[12px] text-muted-foreground"
+							title={provider.models.map((item) => item.id).join("\n")}
+						>
+							{provider.models.map((item) => item.id).join(" · ")}
 						</div>
 						<div className="truncate text-[12px] text-muted-foreground" title={provider.baseUrl}>
 							{provider.baseUrl}
@@ -166,13 +194,14 @@ function CustomProviderList({ model }: { model: ImageGenerationSettingsModel["cu
 				</div>
 			))}
 			<CustomProviderForm model={model} />
+			<CustomImageModelsDrawer model={model} />
 		</div>
 	);
 }
 
 export function ImageGenerationSettingsSection({ model }: { model: ImageGenerationSettingsModel }): JSX.Element {
-	const textToImageMissing = providerMissing(model.textToImageOptions);
-	const imageToImageMissing = providerMissing(model.imageToImageOptions);
+	const hasTextToImageOptions = hasSelectableProvider(model.textToImageOptions);
+	const hasImageToImageOptions = hasSelectableProvider(model.imageToImageOptions);
 
 	return (
 		<div className="mt-6">
@@ -187,25 +216,27 @@ export function ImageGenerationSettingsSection({ model }: { model: ImageGenerati
 					<>
 						<SettingRow
 							title={model.labels.textToImage}
-							description={textToImageMissing ? model.labels.noProviders : undefined}
+							description={hasTextToImageOptions ? undefined : model.labels.noProviders}
 						>
-							<ImageRouteSelect
-								ariaLabel={model.labels.textToImage}
-								onChange={(value) => void model.actions.setTextToImageRoute(value)}
-								options={model.textToImageOptions}
+							<MotionSelect
 								value={model.textToImageRouteId}
+								onValueChange={(value) => void model.actions.setTextToImageRoute(value)}
+								options={model.textToImageOptions}
+								disabled={!hasTextToImageOptions}
+								aria-label={model.labels.textToImage}
 							/>
 						</SettingRow>
 						<SettingRow
 							title={model.labels.imageToImage}
-							description={imageToImageMissing ? model.labels.noProviders : undefined}
+							description={hasImageToImageOptions ? undefined : model.labels.noProviders}
 							border={false}
 						>
-							<ImageRouteSelect
-								ariaLabel={model.labels.imageToImage}
-								onChange={(value) => void model.actions.setImageToImageRoute(value)}
-								options={model.imageToImageOptions}
+							<MotionSelect
 								value={model.imageToImageRouteId}
+								onValueChange={(value) => void model.actions.setImageToImageRoute(value)}
+								options={model.imageToImageOptions}
+								disabled={!hasImageToImageOptions}
+								aria-label={model.labels.imageToImage}
 							/>
 						</SettingRow>
 						<CustomProviderList model={model.custom} />

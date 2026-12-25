@@ -55,9 +55,10 @@ describe("useImageGenerationSettingsModel", () => {
 		expect(result.current.textToImageRouteId).toBe("remote%3Aall::openai%2Fgpt-image-2");
 		expect(result.current.textToImageOptions.map((option) => option.value)).toEqual([
 			AUTO_IMAGE_PROVIDER_ID,
-			"remote%3Aall::openai%2Fgpt-image-2",
 			"remote%3Atext-only",
+			"remote%3Aall::openai%2Fgpt-image-2",
 		]);
+		expect(result.current.textToImageOptions.at(-1)).toMatchObject({ group: "OpenAI", label: "GPT Image 2" });
 		expect(result.current.imageToImageOptions.map((option) => option.value)).toEqual([
 			AUTO_IMAGE_PROVIDER_ID,
 			"remote%3Aall::openai%2Fgpt-image-2",

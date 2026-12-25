@@ -56,9 +56,7 @@ describe("media HTTP failure classification", () => {
 			id: "svc",
 			name: "Svc",
 			baseUrl: "https://api.example.com/v1",
-			model: "img-1",
-			supportsTextToImage: true,
-			supportsImageToImage: false,
+			models: [{ id: "img-1", supportsTextToImage: true, supportsImageToImage: false }],
 		};
 		const input = {
 			operation: "generate" as const,
