@@ -1,6 +1,6 @@
 ---
 name: opentv-comic-drama
-description: End-to-end AI motion comic (漫剧 / 动态漫画) production playbook for OpenDesign TV: novel/script -> entity extraction & consistency lock -> stylized panels (Nano Banana 3 / GPT Image 2.6 / Seedream 5.0) -> motion/ref2v/extend/upscale video -> multi-speaker voiceover -> FFmpeg + SRT final.mp4.
+description: End-to-end AI motion comic (漫剧 / 动态漫画) production playbook for OpenDesign TV - novel/script -> entity extraction & consistency lock -> stylized panels (Nano Banana 3 / GPT Image 2.6 / Seedream 5.0) -> motion/ref2v/extend/upscale video -> multi-speaker voiceover -> FFmpeg + SRT final.mp4.
 ---
 
 # OpenDesign TV Motion Comic (漫剧) Playbook

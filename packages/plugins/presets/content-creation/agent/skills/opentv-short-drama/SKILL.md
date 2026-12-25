@@ -1,6 +1,6 @@
 ---
 name: opentv-short-drama
-description: End-to-end 9:16 vertical AI short drama (短剧) production playbook for OpenDesign TV: premise -> entity extraction & consistency lock -> character sheet -> keyframes -> H3/HappyWan/lipsync/extend clips -> multi-speaker TTS/BGM -> FFmpeg + SRT final.mp4.
+description: End-to-end 9:16 vertical AI short drama (短剧) production playbook for OpenDesign TV - premise -> entity extraction & consistency lock -> character sheet -> keyframes -> H3/HappyWan/lipsync/extend clips -> multi-speaker TTS/BGM -> FFmpeg + SRT final.mp4.
 ---
 
 # OpenDesign TV Short Drama (9:16 竖屏短剧) Playbook
