@@ -177,7 +177,7 @@ jobs:
           EOF
           }
           bucket_reachable() {
-            rclone lsd "r2:${BUCKET}" --max-depth 0 >/dev/null 2>&1
+            LSD_ERROR="$(rclone lsd "r2:${BUCKET}" --max-depth 0 2>&1)"
           }
           ACCESS_KEY_ID="${SITE_ACCESS_KEY_ID:-${DOWNLOAD_ACCESS_KEY_ID}}"
           SECRET_ACCESS_KEY="${SITE_SECRET_ACCESS_KEY:-${DOWNLOAD_SECRET_ACCESS_KEY}}"
@@ -195,6 +195,7 @@ jobs:
             fi
             exit 0
           fi
+          echo "::warning::主 R2 凭据探测失败：${LSD_ERROR}"
           if [[ -n "${LEGACY_ACCOUNT_ID}" && -n "${LEGACY_ACCESS_KEY_ID}" && -n "${LEGACY_SECRET_ACCESS_KEY}" ]]; then
             echo "::notice::主 R2 凭据不可用（桶 ${BUCKET} 不可达），尝试旧版 R2_* 凭据。"
             write_config "${LEGACY_ACCOUNT_ID}" "${LEGACY_ACCESS_KEY_ID}" "${LEGACY_SECRET_ACCESS_KEY}"
@@ -202,6 +203,7 @@ jobs:
               echo "R2 凭据：旧版 R2_* 账号。"
               exit 0
             fi
+            echo "::warning::旧版 R2_* 凭据探测失败：${LSD_ERROR}"
           fi
           echo "::error::R2 桶 ${BUCKET} 不可达：桶名写错，或当前凭据未获授权/账号未开通 R2。" >&2
           exit 1
