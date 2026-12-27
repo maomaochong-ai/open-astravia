@@ -118,7 +118,7 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 		const created = await runtime.createSession(
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
-				{ sessionId: "plugin-runtime-host", cwd },
+				{ sessionId: "plugin-runtime-host", cwd, executionMode: "full-access" },
 				{ sessionDir: conversationDir, scenario: "batch" },
 			),
 		);
@@ -201,7 +201,7 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 		const created = await runtime.createSession(
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
-				{ sessionId: "question-runtime-host", cwd },
+				{ sessionId: "question-runtime-host", cwd, executionMode: "full-access" },
 				{
 					sessionDir: conversationDir,
 					scenario: "conversation",

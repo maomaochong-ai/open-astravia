@@ -47,7 +47,7 @@ describe("Astravia Desktop packaged updater", () => {
 
 		await focusMainRenderer();
 		await browser.execute(() => {
-			window.location.hash = "/settings/general";
+			window.location.hash = "/settings/about";
 		});
 		const checkButton = await $('[data-testid="updater-check"]');
 		await checkButton.waitForDisplayed({ timeout: UPDATE_TIMEOUT_MS });
