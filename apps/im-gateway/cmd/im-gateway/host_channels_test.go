@@ -208,3 +208,37 @@ func TestBuildHostTransport_DisabledPairingSlotsAreNotSelected(t *testing.T) {
 		t.Fatalf("Name() = %q, want telegram", tr.Name())
 	}
 }
+
+func TestPolicyFromSpec_AllChannels(t *testing.T) {
+	cases := []struct {
+		name     string
+		spec     *buildSpec
+		platform string
+		want     []string
+	}{
+		{"wechat", &buildSpec{Wechat: &hostproto.WechatConfig{Enabled: true, AllowedUserIDs: []string{"wx1"}}}, "wechat", []string{"wx1"}},
+		{"feishu", &buildSpec{Feishu: &hostproto.FeishuConfig{AllowedUserIDs: []string{"ou1"}}}, "feishu", []string{"ou1"}},
+		{"telegram", &buildSpec{Telegram: &hostproto.TelegramConfig{AllowedUserIDs: []int64{100, 200}}}, "telegram", []string{"100", "200"}},
+		{"slack", &buildSpec{Slack: &hostproto.SlackConfig{AllowedUserIDs: []string{"U1"}}}, "slack", []string{"U1"}},
+		{"discord", &buildSpec{Discord: &hostproto.DiscordConfig{AllowedUserIDs: []string{"D1"}}}, "discord", []string{"D1"}},
+		{"signal", &buildSpec{Signal: &hostproto.SignalConfig{AllowedNumbers: []string{"+861"}}}, "signal", []string{"+861"}},
+		{"whatsapp", &buildSpec{Whatsapp: &hostproto.WhatsappConfig{Enabled: true, AllowedNumbers: []string{"+862"}}}, "whatsapp", []string{"+862"}},
+		{"imessage", &buildSpec{IMessage: &hostproto.IMessageConfig{Enabled: true, AllowedHandles: []string{"a@b.c"}}}, "imessage", []string{"a@b.c"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := policyFromSpec(tc.spec)
+			if p.Platform != tc.platform {
+				t.Fatalf("platform = %q, want %q", p.Platform, tc.platform)
+			}
+			if len(p.AllowedUsers) != len(tc.want) {
+				t.Fatalf("allowed = %v, want %v", p.AllowedUsers, tc.want)
+			}
+			for i := range tc.want {
+				if p.AllowedUsers[i] != tc.want[i] {
+					t.Errorf("allowed[%d] = %q, want %q", i, p.AllowedUsers[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

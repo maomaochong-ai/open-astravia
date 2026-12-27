@@ -3,6 +3,13 @@ import { selectConversationDocumentEntries } from "@astravia/runtime-core";
 import type { StoredSessionEvent } from "@astravia/runtime-core/kernel";
 import type { CodingAgentPermissionMode, CodingAgentPlanModeState, CodingAgentPlanStatus } from "./contracts.js";
 import { PLAN_MODE_SNAPSHOT_TYPE, parsePlanModeSnapshot } from "./plan-mode-snapshot.js";
+import type { SwarmAccessRole, SwarmVerifierCommandContext } from "./plan-mode-tool-policy.js";
+import type { SwarmClaimScope } from "./swarm-path-policy.js";
+
+export interface SwarmRoleContext {
+	readonly verifier?: SwarmVerifierCommandContext;
+	readonly claims?: SwarmClaimScope;
+}
 
 export type PlanModeStateListener = (state: CodingAgentPlanModeState) => void;
 
@@ -39,11 +46,35 @@ export class CodingAgentPlanModeRuntime {
 	private persistenceTail: Promise<void> = Promise.resolve();
 	private latestPersistence: Promise<void> = Promise.resolve();
 	private activeTurn = false;
+	/** 会话级蜂巢访问角色：由宿主在开巢/建工蜂时设置，仅存内存。 */
+	private swarmRole: SwarmAccessRole | null = null;
+	/** 核实者可运行检查的工蜂工作副本；只读工蜂与其它角色没有。 */
+	private swarmVerifier: SwarmVerifierCommandContext | undefined;
+	/** 共享目录模式下工蜂声明的可写路径；通用工蜂以外的角色没有。 */
+	private swarmClaims: SwarmClaimScope | undefined;
 
 	constructor(private readonly options: CodingAgentPlanModeRuntimeOptions) {}
 
 	readState(): CodingAgentPlanModeState {
 		return this.state;
+	}
+
+	readSwarmRole(): SwarmAccessRole | null {
+		return this.swarmRole;
+	}
+
+	readSwarmVerifier(): SwarmVerifierCommandContext | undefined {
+		return this.swarmVerifier;
+	}
+
+	readSwarmClaims(): SwarmClaimScope | undefined {
+		return this.swarmClaims;
+	}
+
+	setSwarmRole(role: SwarmAccessRole | null, context?: SwarmRoleContext): void {
+		this.swarmRole = role;
+		this.swarmVerifier = role === "reader" && context?.verifier ? context.verifier : undefined;
+		this.swarmClaims = role === "worker" && context?.claims ? context.claims : undefined;
 	}
 
 	readPermissionMode(): CodingAgentPermissionMode {

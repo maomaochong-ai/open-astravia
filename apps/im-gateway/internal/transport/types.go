@@ -25,10 +25,14 @@ type InboundMessage struct {
 	// conversation with UserID. Group chats, channels and unknown cases leave
 	// it false; the router only picks private chats as the default
 	// automation delivery target.
-	Private     bool
-	Attachments []Attachment // empty for first milestone (text-only)
-	ReceivedAt  time.Time
-	Raw         any // platform-specific, do not touch from upper layers
+	Private bool
+	// Addressed reports whether the bot was explicitly addressed (DM, @bot in group, or button callback).
+	Addressed bool
+	// SenderAliases carries alternate sender identities (e.g. WhatsApp PN/LID, Signal number/UUID).
+	SenderAliases []string
+	Attachments   []Attachment // empty for first milestone (text-only)
+	ReceivedAt    time.Time
+	Raw           any // platform-specific, do not touch from upper layers
 }
 
 // OutboundMessage is a normalized representation of a message the upper layers
@@ -130,6 +134,30 @@ type Capabilities struct {
 	// bridge still emits an optional "still working" ack after a short
 	// delay so the user is not left in silence on long turns.
 	DeferUntilTurnEnd bool
+}
+
+// Sender is the minimal input required to make an access-control decision
+// before a transport performs side effects such as downloading media.
+type Sender struct {
+	UserID    string
+	Aliases   []string
+	Private   bool
+	Addressed bool
+}
+
+// Admitter is implemented by access.Gate so transports can pre-check access
+// before downloading attachments or touching per-peer state.
+type Admitter interface {
+	Admit(s Sender) bool
+}
+
+// Admit checks whether h permits s. Handlers that do not implement Admitter
+// return true (e.g. unit tests wiring a transport directly to a stub handler).
+func Admit(h MessageHandler, s Sender) bool {
+	if a, ok := h.(Admitter); ok {
+		return a.Admit(s)
+	}
+	return true
 }
 
 // MessageHandler is what a Transport calls when an inbound message arrives.

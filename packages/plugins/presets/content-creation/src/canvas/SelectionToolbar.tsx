@@ -54,13 +54,13 @@ export function SelectionToolbar({
 
 	return (
 		<div
-			className="otv-multiselect-bar nowheel nodrag"
+			className="cc-multiselect-bar nowheel nodrag"
 			role="toolbar"
 			aria-label={t("selection.toolbarLabel")}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
-			<span className="otv-multiselect-badge">{t("selection.count", { count: nodeIds.length })}</span>
-			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<span className="cc-multiselect-badge">{t("selection.count", { count: nodeIds.length })}</span>
+			<span className="cc-multiselect-sep" aria-hidden="true" />
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button type="button" size="xs" variant="ghost">
@@ -84,12 +84,12 @@ export function SelectionToolbar({
 			<Button type="button" size="xs" variant="ghost" onClick={() => onLayout("grid")}>
 				{t("selection.layout.grid")}
 			</Button>
-			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<span className="cc-multiselect-sep" aria-hidden="true" />
 			<Button
 				type="button"
 				size="xs"
 				variant="primary"
-				className="otv-multiselect-run-btn"
+				className="cc-multiselect-run-btn"
 				onClick={onRunSelected}
 				title={t("selection.runSelectedHint")}
 				aria-label={t("selection.runSelected")}
@@ -125,7 +125,7 @@ export function SelectionToolbar({
 				type="button"
 				size="icon-xs"
 				variant="ghost"
-				className="otv-multiselect-danger"
+				className="cc-multiselect-danger"
 				disabled={allLocked}
 				onClick={onDelete}
 				title={allLocked ? t("action.lockedNodeDeleteHint") : t("action.deleteNodes")}
@@ -133,7 +133,7 @@ export function SelectionToolbar({
 			>
 				<span className="icon-[lucide--trash-2] block size-4 shrink-0" aria-hidden="true" />
 			</Button>
-			<span className="otv-multiselect-sep" aria-hidden="true" />
+			<span className="cc-multiselect-sep" aria-hidden="true" />
 			<Button
 				type="button"
 				size="icon-xs"

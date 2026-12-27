@@ -81,7 +81,7 @@ Agent（tool handlers / skills）─────┘
   时间戳、预览 URL 与私有存储 ID。外层按完整 Schema 再次校验嵌套输入，生成准备阶段不调用供应商。
 - **生成与素材**：供应商适配与素材存储位于独立 `generation` 模块，不进入组件；运行计划按依赖排序，
   真实生成需用户确认。
-- **面板隔离**：插件面板根容器 `.otv-canvas-root` 是自洽的布局边界（尺寸约束 + `contain: layout paint`），
+- **面板隔离**：插件面板根容器 `.cc-canvas-root` 是自洽的布局边界（尺寸约束 + `contain: layout paint`），
   内部侧栏展开收起不得外溢到宿主活动栏；弹层 Portal 只允许落在插件根节点内，禁止退回 `document.body`。
 - **样式作用域**：全部 CSS 由 `@astravia-org/plugin-vite` 包进 `@scope ([data-astravia-plugin-root])`；
   同一顶层规则只允许定义一次，契约测试会拦截重复定义。
@@ -119,7 +119,7 @@ packages/plugins/presets/content-creation/
 
 - 只通过公开插件 SDK（`@astravia-org/plugin-sdk`）访问宿主能力，不深导宿主或其它包的 `src/**`。
 - 面向用户的文案必须走 `locales/` 的 i18n 键，不在组件里写死中英文字面量。
-- 新增面板/弹层必须挂在 `.otv-canvas-root` 之内或经 `plugin-portal.ts` 落在插件根节点；不要修改宿主
+- 新增面板/弹层必须挂在 `.cc-canvas-root` 之内或经 `plugin-portal.ts` 落在插件根节点；不要修改宿主
   `document.body` 或依赖全局样式。
 - 修改项目文档结构、命令语义或 Agent 操作 Schema 时，同步更新 `docs/adr/` 与契约测试。
 - 测试覆盖遵循仓库 `.agents/skills/astravia-testing/SKILL.md`；`bun run test` 当前要求全绿。
@@ -151,5 +151,5 @@ packages/plugins/presets/content-creation/
 
 ## 致谢与许可
 
-本插件是 Astravia 项目的一部分，遵循仓库根 [Apache-2.0](../../../../LICENSE) 许可；上游署名与第三方
+本插件是 Astravia 项目的一部分，遵循仓库根 [Apache-2.0](../../../../LICENSE) 许可；参考实现署名与第三方
 声明见仓库根 [`NOTICE`](../../../../NOTICE)。

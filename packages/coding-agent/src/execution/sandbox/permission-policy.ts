@@ -9,12 +9,57 @@ export interface CodingAgentSandboxPermissionContext {
 	): Promise<EcosystemPermissionHookResult | undefined>;
 }
 
+/**
+ * 为 true 时只能本次允许：路径落在敏感拒绝列表里，或 unsandboxed 的命令认不出单一程序
+ * （会话级授权按程序认，认不出就无从限定范围）。network 的会话授权总是可用。
+ */
 export function isSensitiveSandboxRequest(
 	request: SandboxPermissionRequest,
 	isDeniedPath: (targetPath: string) => boolean,
 ): boolean {
-	if (isDeniedPath(request.resolvedTarget)) return true;
-	return request.grantRoot ? isDeniedPath(request.grantRoot) : false;
+	switch (request.capability) {
+		case "file.read":
+		case "file.write":
+			if (isDeniedPath(request.resolvedTarget)) return true;
+			return request.grantRoot ? isDeniedPath(request.grantRoot) : false;
+		case "network":
+			return false;
+		case "unsandboxed":
+			return request.program === undefined;
+	}
+}
+
+function toHookInput(request: SandboxPermissionRequest): {
+	readonly toolInput: Readonly<Record<string, unknown>>;
+	readonly runIdSuffix: string;
+} {
+	switch (request.capability) {
+		case "file.read":
+		case "file.write":
+			return {
+				toolInput: {
+					capability: request.capability,
+					target: request.target,
+					resolvedTarget: request.resolvedTarget,
+					grantRoot: request.grantRoot,
+					command: request.command,
+					reason: request.reason,
+				},
+				runIdSuffix: `${request.capability}:${request.resolvedTarget}`,
+			};
+		case "network":
+		case "unsandboxed":
+			return {
+				toolInput: {
+					capability: request.capability,
+					command: request.command,
+					cwd: request.cwd,
+					justification: request.justification,
+					program: request.program,
+				},
+				runIdSuffix: `${request.capability}:${request.command}`,
+			};
+	}
 }
 
 export async function confirmSandboxPermission(
@@ -28,15 +73,7 @@ export async function confirmSandboxPermission(
 		try {
 			const hookDecision = await context.requestEcosystemPermission({
 				toolName: request.toolName,
-				toolInput: {
-					capability: request.capability,
-					target: request.target,
-					resolvedTarget: request.resolvedTarget,
-					grantRoot: request.grantRoot,
-					command: request.command,
-					reason: request.reason,
-				},
-				runIdSuffix: `${request.capability}:${request.resolvedTarget}`,
+				...toHookInput(request),
 				signal,
 			});
 			if (hookDecision?.decision === "deny") return "deny";

@@ -281,6 +281,7 @@ describe("CustomImageProviderManager", () => {
 			prompt: "a red fox",
 			size: "1280x720",
 			response_format: "b64_json",
+			watermark: false,
 		});
 	});
 
@@ -310,6 +311,7 @@ describe("CustomImageProviderManager", () => {
 			prompt: "remove the hat",
 			size: "720x1280",
 			response_format: "b64_json",
+			watermark: false,
 			image: `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`,
 		});
 	});

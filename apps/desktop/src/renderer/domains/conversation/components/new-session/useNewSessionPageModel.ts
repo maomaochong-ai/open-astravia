@@ -31,7 +31,6 @@ import {
 	readSessionManagerFn,
 	retryProgressAtom,
 	sendMessageFnRef,
-	sessionExecutionModeAtom,
 	switchSessionInputDraftScope,
 } from "@shared/store/atoms";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -56,9 +55,11 @@ import {
 import { createNewSessionTargetStrategyRegistry } from "./target-strategy";
 import { useNewSessionActivityPanel } from "./useNewSessionActivityPanel";
 import { type NewSessionContextBlockModel, useNewSessionContextBlock } from "./useNewSessionContextBlock";
+import { useNewSessionExecutionMode } from "./useNewSessionExecutionMode";
 import { useNewSessionHeroEntry } from "./useNewSessionHeroEntry";
 import { useNewSessionModelDefault } from "./useNewSessionModelDefault";
 import { useNewSessionSend } from "./useNewSessionSend";
+import { useNewSessionSwarm } from "./useNewSessionSwarm";
 import { useNewSessionTargetIdentity } from "./useNewSessionTargetIdentity";
 import { useNewSessionTeamDraft } from "./useNewSessionTeamDraft";
 import { useShortViewport } from "./useShortViewport";
@@ -90,6 +91,8 @@ interface NewSessionPageModel {
 	onSelectPendingProject: (name: string) => void;
 	onSelectProject: (cwd: string | null) => void;
 	onSelectTarget: (targetKey: NewSessionTargetKey | null) => void;
+	/** 「团队协作」：这次会话用哪个蜂巢技能或不用。 */
+	swarm: ReturnType<typeof useNewSessionSwarm>;
 	onToggleActivity: () => void;
 	onTogglePin: () => Promise<void>;
 	/** 待创建项目正在落盘：发送按钮与项目选择器都进入准备态。 */
@@ -162,7 +165,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	const setCurrentScenario = useSetAtom(currentScenarioAtom);
 	const setActiveToolNames = useSetAtom(activeToolNamesAtom);
 	const authUser = useAtomValue(authUserAtom);
-	const executionMode = useAtomValue(sessionExecutionModeAtom);
+	const executionMode = useNewSessionExecutionMode();
 	const openSession = useCallback<NonNullable<(typeof openSessionFnRef)["current"]>>(async (...args) => {
 		await readSessionManagerFn(openSessionFnRef, "openSession")?.(...args);
 	}, []);
@@ -198,6 +201,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		[applyCreatedProject, contextCwd, createProject, currentSelection, setConfirm],
 	);
 
+	const swarm = useNewSessionSwarm(contextCwd);
 	const worktree = useNewSessionWorktree(
 		currentSelection?.kind === "project" && !selectedTeamKey && !isSshProjectUri(currentSelection.cwd)
 			? currentSelection.cwd
@@ -211,6 +215,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		openSession,
 		sendMessage,
 		...(selectedAgentProfileId ? { agentProfileId: selectedAgentProfileId } : {}),
+		...(swarm.off ? { withoutSwarm: true } : {}),
 	});
 	const teamDraft = useNewSessionTeamDraft({
 		targetKey: selectedTeamKey,
@@ -363,6 +368,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		onSend: targetStrategies.resolve(targetKey).dispatch,
 		onStartGoal: newSessionSend.startGoal,
 		onSelectTarget: handleSelectTarget,
+		swarm,
 		onToggleActivity: handleToggleActivity,
 		onTogglePin: handleTogglePin,
 		preparingProject,

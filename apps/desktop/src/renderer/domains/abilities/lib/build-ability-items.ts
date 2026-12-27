@@ -22,6 +22,7 @@ import type {
 } from "@preload/api";
 import type { AbilityMember, MarketAbility } from "@shared/lib/api";
 import { builtinSkillIconUrl } from "@shared/lib/builtin-skill-icons";
+import { pixelBeeIconUrl, SWARM_COORDINATOR_COLOR, swarmWorkerColor } from "@shared/lib/pixel-bee-icon";
 import type { TFunction } from "i18next";
 import {
 	type BuiltinMcpPreset,
@@ -232,6 +233,14 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 		const id = isExternal ? `${localId}:${skill.source}` : localId;
 		if (seen.has(id)) continue;
 		seen.add(id);
+		// 蜂巢技能共用像素蜂图标：内置的是金色蜂后，用户/插件的是各自色板的工蜂。
+		const swarmIcon =
+			skill.swarmColor === undefined
+				? undefined
+				: pixelBeeIconUrl(
+						isBuiltin ? "queen" : "worker",
+						isBuiltin ? SWARM_COORDINATOR_COLOR : swarmWorkerColor(skill.swarmColor),
+					);
 		items.push({
 			type: skill.type,
 			id,
@@ -240,7 +249,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 			title: getSkillDisplayName(skill),
 			description: getSkillDisplayDescription(skill),
 			// 包内显式声明优先；未声明的内置 Skill 才走 renderer 静态兼容映射。
-			icon: skill.icon ?? (isBuiltin ? builtinSkillIconUrl(skill.name) : undefined),
+			icon: skill.icon ?? swarmIcon ?? (isBuiltin ? builtinSkillIconUrl(skill.name) : undefined),
 			category: "",
 			tags: [],
 			author: "",
@@ -257,6 +266,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 			isBuiltin,
 			fromMarket: false,
 			skillSource: skill.source,
+			...(skill.swarmColor !== undefined ? { swarmColor: skill.swarmColor } : {}),
 			skillProvenance:
 				skill.provenance ??
 				(skill.source === "plugin" && skill.sourcePluginId

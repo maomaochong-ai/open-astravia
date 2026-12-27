@@ -71,6 +71,37 @@ console.log(result.text, result.usage.totalTokens);
 
 `complete` 是单轮契约（`systemPrompt + prompt`），不接受工具或图片。多轮对话使用下方的 `chat`；插件提供 API Key 仍然不被接受——凭据永远由宿主注入。
 
+## 模型配置错误：`PluginAiError`
+
+请求还没发给服务商、就因为用户的模型配置无法进行时，`complete` / `stream` / `chat` 抛出 `PluginAiError`（`pluginApiVersion` 写 `^2.21.0`）：
+
+| `code` | 含义 |
+| --- | --- |
+| `model-not-configured` | 宿主里一个可用的模型都没有 |
+| `model-unavailable` | 模型已被删除、停用，或不接受文本输入 |
+| `credentials-missing` | 模型存在，但服务商没有可用的凭据 |
+
+另有 `modelSource`（`"request"` 是插件传了 `modelKey`，`"default"` 是宿主选的）、`modelKey` 与 `provider`。`message` 已按界面语言写好，可以直接显示。
+
+通常不需要自己判断，把错误原样交给 `notify` 即可，宿主会补上原因和跳转按钮：
+
+```ts
+try {
+  await ctx.ai.complete({ modelKey: settings.modelKey ?? undefined, prompt });
+} catch (error) {
+  ctx.ui.notify({
+    message: "生成失败，内容没有改动。",
+    error,
+    // 插件让用户单独选模型时提供：所选模型失效后，「更换模型」会打开这里
+    modelSettingsAction: () => ctx.ui.openWorkspaceView("settings"),
+  });
+}
+```
+
+- 重新包装错误时用 `new Error(message, { cause: error })` 保留原因，否则宿主认不出来。
+- 不调用 `notify` 就不会有任何引导：宿主分不清请求来自用户点击还是后台任务，不会自行弹提示。
+- 限流、断网、余额不足、API Key 填错等服务商返回的失败不属于这一类，仍是普通错误。
+
 ## 流式完成
 
 `ctx.ai.stream()` 与 `complete()` 接受相同请求并返回相同的最终结果，但会在生成期间通过

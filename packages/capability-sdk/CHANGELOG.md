@@ -4,6 +4,11 @@ All notable changes to `@astravia-org/capability-sdk` are documented in this fil
 
 ## [Unreleased]
 
+### Added
+
+- MCP server capabilities accept an optional `scope` (`global` | `project`) and project root `cwd` on list/get/upsert/set-enabled/remove; list and detail outputs gain optional `scope` and `readOnly`.
+- Skill domain: `SkillInfo.swarm` marks swarm skills; `skill.swarm.read` / `create` / `update` / `delete` capabilities and `SwarmSkillDocument` / `SwarmSkillCreateInput` / `SwarmSkillUpdateInput` / `SwarmSkillDeleteResult` types are available to official plugins.
+
 ### Changed (breaking)
 
 - Scheduler task capabilities (`task.list` / `get` / `history.list` / `create` / `update` / `set-enabled`) move to version 2 and a new task shape: `cron` + `isOnce` become a structured `schedule` (once / interval / hourly / daily / weekly / monthly / custom cron), `cwd` becomes a `runTarget` (new session per run, or one bound session inside a project; `projectCwd` may be omitted on input to use the default conversation), `modelKey` becomes an optional `model` with reasoning level, and `executionMode` / `skill` are removed (automations always run with full access; skills are inline tokens in the prompt). Tasks gain optional webhook `notification` and a `suspendedReason`; history records add `skipped` / `missed` statuses with a reason. Old-shape input fails schema validation instead of being misread, and version-1 bindings no longer resolve.

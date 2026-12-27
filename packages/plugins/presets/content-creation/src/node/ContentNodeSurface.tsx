@@ -126,30 +126,30 @@ function PromptEmpty({
 	const { t } = useTranslation();
 	return (
 		<div
-			className="otv-media-empty otv-media-empty-rich otv-text-empty-rich otv-node-prompt-empty"
+			className="cc-media-empty cc-media-empty-rich cc-text-empty-rich cc-node-prompt-empty"
 			style={{ minHeight: 244 }}
 		>
-			<div className="otv-empty-stage-center">
-				<span className="otv-empty-stage-glyph" aria-hidden="true">
+			<div className="cc-empty-stage-center">
+				<span className="cc-empty-stage-glyph" aria-hidden="true">
 					<span className="icon-[lucide--align-left] block size-11" />
 				</span>
 			</div>
-			<div className="otv-empty-try-section nodrag">
-				<span className="otv-empty-try-kicker">{t("node.empty.try.kicker")}</span>
-				<div className="otv-empty-try-list">
+			<div className="cc-empty-try-section nodrag">
+				<span className="cc-empty-try-kicker">{t("node.empty.try.kicker")}</span>
+				<div className="cc-empty-try-list">
 					{PROMPT_TRY_ROWS.map((row) => (
 						<button
 							key={row.key}
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							onClick={(event) => {
 								event.stopPropagation();
 								onPick(row);
 							}}
 						>
 							<span className={`${row.icon} block size-3.5 shrink-0`} aria-hidden="true" />
-							<span className="otv-empty-try-label">{t(row.key)}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t(row.key)}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 					))}
 				</div>
@@ -184,27 +184,27 @@ function ModeEmpty({
 	const { t } = useTranslation();
 	return (
 		<div
-			className={`otv-media-empty otv-media-empty-rich${className ? ` ${className}` : ""}`}
+			className={`cc-media-empty cc-media-empty-rich${className ? ` ${className}` : ""}`}
 			style={minHeight ? { minHeight } : undefined}
 		>
-			<div className="otv-empty-stage-center">
-				<span className="otv-empty-stage-glyph" aria-hidden="true">
+			<div className="cc-empty-stage-center">
+				<span className="cc-empty-stage-glyph" aria-hidden="true">
 					<span className={`${glyph} block`} style={{ width: "clamp(28px, 18cqmin, 50px)", height: "clamp(28px, 18cqmin, 50px)" }} />
 				</span>
 				{promptText ? (
-					<div className="otv-media-empty-prompt" data-has-prompt="true">
+					<div className="cc-media-empty-prompt" data-has-prompt="true">
 						{promptText}
 					</div>
 				) : null}
 			</div>
-			<div className="otv-empty-try-section nodrag">
-				<span className="otv-empty-try-kicker">{t("node.empty.try.kicker")}</span>
-				<div className="otv-empty-try-list">
+			<div className="cc-empty-try-section nodrag">
+				<span className="cc-empty-try-kicker">{t("node.empty.try.kicker")}</span>
+				<div className="cc-empty-try-list">
 					{rows.map((row) => (
 						<button
 							key={row.modeId}
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							data-active={activeModeId === row.modeId ? "true" : "false"}
 							onClick={(event) => {
 								event.stopPropagation();
@@ -212,22 +212,22 @@ function ModeEmpty({
 							}}
 						>
 							<span className={`${row.icon} block size-3.5 shrink-0`} aria-hidden="true" />
-							<span className="otv-empty-try-label">{t(row.labelKey)}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t(row.labelKey)}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 					))}
 					{onSpawn ? (
 						<button
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							onClick={(event) => {
 								event.stopPropagation();
 								onSpawn();
 							}}
 						>
 							<span className={`${spawnIcon ?? "icon-[lucide--film]"} block size-3.5 shrink-0`} aria-hidden="true" />
-							<span className="otv-empty-try-label">{t(spawnLabelKey ?? "node.audio.mode.toVideo")}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t(spawnLabelKey ?? "node.audio.mode.toVideo")}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 					) : null}
 				</div>
@@ -268,7 +268,7 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 	const [mediaStageRef, mediaNear] = useNearViewport<HTMLDivElement>();
 	const promptText = kind === "prompt" ? contentPromptOriginalTextFromData(data) : "";
 	const optimizationText = kind === "prompt" ? (data.promptOptimization?.text.trim() ?? "") : "";
-	// Mirrors upstream TextNode: only treat the optimized copy as a separate output note when it differs.
+	// Text node behaviour: only treat the optimized copy as a separate output note when it differs.
 	const showOptimizationNote = Boolean(
 		optimizationText && optimizationText !== promptText.trim() && !promptText.includes(optimizationText),
 	);
@@ -286,7 +286,7 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 	const emptyText = kind === "prompt" ? t("node.prompt.doubleClickToEdit") : t(descriptionKey);
 	const generationOverlay = isBusy ? (
 		<div
-			className="otv-node-generation-overlay pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center backdrop-blur-[2px]"
+			className="cc-node-generation-overlay pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center backdrop-blur-[2px]"
 			style={{ gap: "clamp(8px, 2.5cqmin, 14px)" }}
 			aria-label={t("action.generating")}
 		>
@@ -318,22 +318,15 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 		}
 		return (
 			<div
-				className="flex h-full w-full flex-col justify-between [container-type:size]"
+				className="flex h-full w-full flex-col [container-type:size]"
 				style={{ gap: "var(--od-space-14)" }}
 			>
-				{showOptimizationNote ? (
-					<div className="otv-node-output-note nodrag nowheel" data-testid="prompt-optimization-note">
-						<span className="icon-[lucide--sparkles] mr-1 inline-block size-3 align-middle" aria-hidden="true" />
-						{t("node.prompt.optimized")}
-						{data.promptOptimization?.text}
-					</div>
-				) : null}
 				<textarea
-					className="otv-node-clean-textarea nodrag nowheel min-h-0 flex-1"
+					className="cc-node-clean-textarea nodrag nowheel min-h-0 flex-1"
 					rows={5}
 					value={promptDraft}
 					autoFocus={promptEditing}
-					placeholder={t("node.prompt.empty")}
+					placeholder={t("node.prompt.placeholder")}
 					onClick={(event) => event.stopPropagation()}
 					onChange={(event) => setPromptDraft(event.target.value)}
 					onBlur={() => {
@@ -341,18 +334,25 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 						if (!promptDraft.trim() && !promptText) setPromptEditing(false);
 					}}
 				/>
+				{showOptimizationNote ? (
+					<div className="cc-node-output-note nodrag nowheel" data-testid="prompt-optimization-note">
+						<span className="icon-[lucide--sparkles] mr-1 inline-block size-3 align-middle" aria-hidden="true" />
+						{t("node.prompt.optimized")}
+						{data.promptOptimization?.text}
+					</div>
+				) : null}
 				{referenceAssets.length > 0 ? (
 					<div
-						className="otv-node-inputs-strip min-w-0"
-						style={{ borderTop: "1px solid var(--otv-border-subtle)", paddingTop: "var(--od-space-8)" }}
+						className="cc-node-inputs-strip min-w-0"
+						style={{ borderTop: "1px solid var(--cc-border-subtle)", paddingTop: "var(--od-space-8)" }}
 					>
 						{referenceAssets.slice(0, 2).map((asset) => (
-							<span key={asset.id} className="otv-node-input-chip">
+							<span key={asset.id} className="cc-node-input-chip">
 								<ContentAssetKindIcon kind={asset.kind} className="size-3 shrink-0" />
 								<span>{asset.name}</span>
 							</span>
 						))}
-						<span style={{ fontSize: "var(--od-text-xs)", color: "var(--otv-description)" }}>
+						<span style={{ fontSize: "var(--od-text-xs)", color: "var(--cc-description)" }}>
 							{t("node.prompt.references", { count: referenceAssets.length })}
 						</span>
 					</div>
@@ -375,7 +375,7 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 						activeModeId={data.modeId}
 						glyph={EMPTY_GLYPHS.audio}
 						onApplyMode={onApplyMode}
-						className="otv-audio-empty otv-audio-empty-rich"
+						className="cc-audio-empty cc-audio-empty-rich"
 						spawnLabelKey="node.audio.mode.toVideo"
 						spawnIcon="icon-[lucide--film]"
 						onSpawn={onSpawnAudioToVideo}
@@ -389,7 +389,7 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 		return (
 			<div
 				ref={mediaStageRef}
-				className={`otv-media-stage relative h-full w-full [container-type:size]${kind === "video-generator" ? " otv-video-stage" : ""}`}
+				className={`cc-media-stage relative h-full w-full [container-type:size]${kind === "video-generator" ? " cc-video-stage" : ""}`}
 				onDoubleClick={(event) => {
 					if (!canPreview || !onOpenMediaPreview) return;
 					event.stopPropagation();
@@ -416,7 +416,7 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 							onClose={onCloseImageEdit}
 						/>
 					) : (
-						<div className="otv-original-preview relative h-full w-full">
+						<div className="cc-original-preview relative h-full w-full">
 							<img
 								key={`${assetUrl}:${retryCount}`}
 								className="block h-full w-full border-0 bg-background object-contain"
@@ -435,11 +435,11 @@ export const ContentNodeSurface = memo(function ContentNodeSurface({
 								}}
 							/>
 							{imageFailed ? (
-								<div className="otv-recoverable-media" role="alert">
+								<div className="cc-recoverable-media" role="alert">
 									<span>{t("node.media.loadFailed")}</span>
 									<button
 										type="button"
-										className="otv-recoverable-media-btn nodrag"
+										className="cc-recoverable-media-btn nodrag"
 										onClick={(event) => {
 											event.stopPropagation();
 											setFailedSrc(null);

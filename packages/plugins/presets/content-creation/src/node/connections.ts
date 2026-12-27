@@ -1,5 +1,5 @@
 import type { ContentEdge, ContentNode, ContentNodeKind, ContentProjectDocument } from "../project/types";
-import { normalizePortHandle } from "../project/upstream-names";
+import { normalizePortHandle } from "../project/template-names";
 import {
 	CONTENT_NODE_DEFINITIONS,
 	createDefaultContentNodeData,

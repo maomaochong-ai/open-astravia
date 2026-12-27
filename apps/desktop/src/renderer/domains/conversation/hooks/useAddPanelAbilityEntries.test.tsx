@@ -225,6 +225,36 @@ describe("useAddPanelAbilityEntries", () => {
 		}, { timeout: 5000 });
 	});
 
+	it("蜂巢技能单独成组并置顶", async () => {
+		setupIpc([], {
+			listedSkills: [
+				{
+					name: "my-skill",
+					alias: "My Skill",
+					description: "user installed",
+					source: "user",
+					provenance: { kind: "native", scope: "user" },
+					type: "skill",
+				},
+				{
+					name: "swarm-skill",
+					alias: "Swarm Skill",
+					description: "swarm only",
+					source: "user",
+					provenance: { kind: "native", scope: "user" },
+					type: "skill",
+					swarmColor: 4,
+				},
+			],
+		});
+
+		const { result } = renderHook(() => useAddPanelAbilityEntries(true));
+		await waitFor(() => {
+			const swarm = result.current.find((candidate) => candidate.label === "Swarm Skill");
+			expect(swarm?.groupId).toBe("swarm");
+		}, { timeout: 5000 });
+	});
+
 	// 回归：通用 Agent 技能此前和用户自己装的技能混在「我的」里，看不出它受
 	// 「适配通用 Agent Skill」开关控制。
 	it("通用 Agent 技能单独成组，不与「我的」混在一起", async () => {

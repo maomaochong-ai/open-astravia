@@ -29,6 +29,12 @@ export const EditToolInputSchema = Type.Object({
 		Type.String({ description: "Exact text to find and replace (must match exactly and be unique in the file)" }),
 	),
 	newText: Type.Optional(Type.String({ description: "New text to replace the old text with" })),
+	replaceAll: Type.Optional(
+		Type.Boolean({
+			description:
+				"Exact-text mode only: replace every occurrence of oldText instead of requiring it to be unique (e.g. renaming a selector or identifier within this file). Default false.",
+		}),
+	),
 	edits: Type.Optional(
 		Type.Array(BlockEditInputSchema, {
 			description:

@@ -42,7 +42,20 @@ function createRuntime() {
 		remove: vi.fn(async () => undefined),
 	};
 	const runtime = {
-		workspace: { load: vi.fn(async () => project), dispatch },
+		workspace: {
+			load: vi.fn(async () => project),
+			dispatch,
+			listCanvases: vi.fn(async () => ({
+				activeCanvasId: "default",
+				canvases: [{ id: "default", name: "" }],
+			})),
+			createCanvas: vi.fn(async (_cwd: string, name: string) => ({
+				canvas: { id: "canvas-new", name },
+				project: { ...project, revision: 0, graph: { nodes: [], edges: [] } },
+			})),
+			switchCanvas: vi.fn(async () => project),
+			deleteCanvas: vi.fn(async () => undefined),
+		},
 		remakePlans: { load: vi.fn(async () => []), save: vi.fn(async () => undefined) },
 		applyRemakePlan: vi.fn(),
 		customTemplates,
@@ -74,7 +87,7 @@ describe("template library page", () => {
 
 		expect(screen.getByTestId("featured-wall")).toBeTruthy();
 		expect(screen.getByText("studio.templates.featured.title")).toBeTruthy();
-		expect(document.querySelectorAll(".otv-featured-card")).toHaveLength(150);
+		expect(document.querySelectorAll(".cc-featured-card")).toHaveLength(150);
 		for (const id of [
 			"case-neon-rain",
 			"case-cyber-changan",
@@ -116,14 +129,14 @@ describe("template library page", () => {
 		);
 
 		fireEvent.click(screen.getByTestId("featured-tab-short-drama"));
-		expect(document.querySelectorAll(".otv-featured-card")).toHaveLength(55);
+		expect(document.querySelectorAll(".cc-featured-card")).toHaveLength(55);
 		expect(screen.getByTestId("featured-case-case-neon-rain")).toBeTruthy();
 		expect(screen.getByTestId("featured-case-case-twist-revenge")).toBeTruthy();
 		expect(screen.getByTestId("featured-case-case-midnight-call")).toBeTruthy();
 		expect(screen.queryByTestId("featured-case-case-xianxia-sword")).toBeNull();
 
 		fireEvent.click(screen.getByTestId("featured-tab-recommended"));
-		expect(document.querySelectorAll(".otv-featured-card")).toHaveLength(150);
+		expect(document.querySelectorAll(".cc-featured-card")).toHaveLength(150);
 	}, 30_000);
 
 	it("opens the detail dialog, switches prompt tab and related items", async () => {
@@ -141,19 +154,19 @@ describe("template library page", () => {
 		fireEvent.click(screen.getByTestId("home-poster-case-xianxia-sword"));
 		const dialog = await screen.findByTestId("template-detail-dialog");
 		expect(dialog.tagName).toBe("DIALOG");
-		expect(dialog.className).toContain("otv-tpl-dialog");
-		expect(dialog.querySelector(".otv-tpl-title")?.textContent).toBe("青锋破云 · 仙侠动态漫剧");
+		expect(dialog.className).toContain("cc-tpl-dialog");
+		expect(dialog.querySelector(".cc-tpl-title")?.textContent).toBe("青锋破云 · 仙侠动态漫剧");
 
 		fireEvent.click(within(dialog).getByRole("tab", { name: "studio.templates.tab.prompt" }));
-		const prompt = dialog.querySelector(".otv-tpl-prompt-text");
+		const prompt = dialog.querySelector(".cc-tpl-prompt-text");
 		expect(prompt?.textContent).toContain("云海悬崖");
-		expect(dialog.querySelector(".otv-tpl-prompt-actions button")).toBeTruthy();
+		expect(dialog.querySelector(".cc-tpl-prompt-actions button")).toBeTruthy();
 
-		const related = dialog.querySelectorAll(".otv-tpl-related-card");
+		const related = dialog.querySelectorAll(".cc-tpl-related-card");
 		expect(related.length).toBeGreaterThan(0);
 		fireEvent.click(related[0]!);
 		await waitFor(() => {
-			const title = screen.getByTestId("template-detail-dialog").querySelector(".otv-tpl-title");
+			const title = screen.getByTestId("template-detail-dialog").querySelector(".cc-tpl-title");
 			expect(title?.textContent).not.toBe("青锋破云 · 仙侠动态漫剧");
 		});
 	}, 30_000);
@@ -194,6 +207,7 @@ describe("template library page", () => {
 			canvas: { id: "canvas-new", name: "青锋破云 · 仙侠动态漫剧" },
 			project: freshProject,
 		}));
+		const switchCanvas = vi.fn(async () => freshProject);
 		const listCanvases = vi.fn(async () => ({
 			activeCanvasId: "default",
 			canvases: [
@@ -201,7 +215,7 @@ describe("template library page", () => {
 				{ id: "canvas-old", name: "青锋破云 · 仙侠动态漫剧" },
 			],
 		}));
-		Object.assign(runtime.workspace, { createCanvas, listCanvases });
+		Object.assign(runtime.workspace, { createCanvas, switchCanvas, listCanvases });
 		const onClose = vi.fn();
 		render(
 			<ContentStudioHub
@@ -219,6 +233,40 @@ describe("template library page", () => {
 		expect(createCanvas).toHaveBeenCalledWith("C:/project", "青锋破云 · 仙侠动态漫剧 2");
 		const commands = (dispatch.mock.calls[0] as unknown as [string, Array<{ type: string }>])?.[1] ?? [];
 		expect(commands.filter((command) => command.type === "node.add")).toHaveLength(7);
+		expect(switchCanvas).toHaveBeenCalledWith("C:/project", "canvas-new");
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
+	it("opens a new canvas tab when applying a custom template", async () => {
+		const { runtime } = createRuntime();
+		const createCanvas = vi.fn(async (_cwd: string, name: string) => ({
+			canvas: { id: "canvas-custom", name },
+			project: { projectId: "fresh", revision: 0, workflow: { title: "" }, graph: { nodes: [], edges: [] }, assets: [] },
+		}));
+		const switchCanvas = vi.fn(async () => undefined);
+		const applyCustomTemplate = vi.fn(async () => ({ nodeCount: 2, revision: 1 }));
+		Object.assign(runtime, { applyCustomTemplate });
+		Object.assign(runtime.workspace, {
+			createCanvas,
+			switchCanvas,
+			listCanvases: vi.fn(async () => ({ activeCanvasId: "default", canvases: [{ id: "default", name: "" }] })),
+			deleteCanvas: vi.fn(async () => undefined),
+		});
+		const onClose = vi.fn();
+		render(
+			<ContentStudioHub
+				runtime={runtime}
+				cwd="C:/project"
+				initialPage="templates"
+				onClose={onClose}
+				onOpenRemakeEditor={vi.fn()}
+			/>,
+		);
+		const card = await screen.findByTestId("custom-template-custom-1");
+		fireEvent.click(card.querySelector(".my-template-open") as HTMLElement);
+		await waitFor(() => expect(applyCustomTemplate).toHaveBeenCalledWith("C:/project", "custom-1"));
+		expect(createCanvas).toHaveBeenCalledWith("C:/project", "My Custom Template");
+		await waitFor(() => expect(switchCanvas).toHaveBeenCalledWith("C:/project", "canvas-custom"));
 		expect(onClose).toHaveBeenCalledOnce();
 	});
 
@@ -235,12 +283,12 @@ describe("template library page", () => {
 		);
 
 		fireEvent.click(
-			screen.getByTestId("featured-case-case-digital-lipsync").querySelector(".otv-featured-use") as HTMLElement,
+			screen.getByTestId("featured-case-case-digital-lipsync").querySelector(".cc-featured-use") as HTMLElement,
 		);
 		expect(notify).toHaveBeenCalledWith("studio.templates.applyUnsupported");
 
 		fireEvent.click(
-			screen.getByTestId("featured-case-case-neon-rain").querySelector(".otv-featured-use") as HTMLElement,
+			screen.getByTestId("featured-case-case-neon-rain").querySelector(".cc-featured-use") as HTMLElement,
 		);
 		await waitFor(() => expect(screen.getByText("studio.remake.title")).toBeTruthy());
 	});

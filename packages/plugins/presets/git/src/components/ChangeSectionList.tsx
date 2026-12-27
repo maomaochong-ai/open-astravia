@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import type { ListMode } from "../git/fileTree";
 import type { ChangeEntry } from "../git/types";
+import { ChangeFileList } from "./ChangeFileList";
 import type { MenuPoint } from "./ChangeMenu";
-import { GitFlatList } from "./GitFlatList";
 import { ChevronIcon } from "./icons";
 import { SplitHandle } from "./SplitHandle";
 
@@ -14,22 +15,21 @@ export const SECTION_MIN_HEIGHT = MIN_BODY + HEADER;
 
 /**
  * One labelled, collapsible section of the change list (conflicts / staged /
- * unstaged) listing its files as flat rows.
- *
- * A flat list keeps every file on one line with its own name only — a nested
- * tree pushed names out of the narrow panel and hid where a file actually lives.
- * The full path is shown by the diff pane once a file is picked. Each section
- * owns its own selection, so batch actions always address a single, unambiguous
- * side.
+ * unstaged) over its files. Each section owns its own selection, so batch actions
+ * always address a single, unambiguous side.
  */
 export function ChangeSectionList({
 	title,
 	entries,
+	mode,
 	collapsed,
 	onToggleCollapsed,
 	selectedPaths,
+	activePath,
 	onSelectionChange,
 	renderMenu,
+	renderMeta,
+	renderActions,
 	actions,
 	tone,
 	weight,
@@ -39,17 +39,22 @@ export function ChangeSectionList({
 }: {
 	title: string;
 	entries: readonly ChangeEntry[];
+	mode: ListMode;
 	collapsed: boolean;
 	onToggleCollapsed: () => void;
 	selectedPaths: readonly string[];
+	activePath: string | null;
 	onSelectionChange: (paths: string[], added: string | null) => void;
 	/** Context-menu body for the right-clicked paths in this section. */
 	renderMenu?: (paths: string[], close: () => void, point?: MenuPoint) => ReactNode;
-	/** Section-level buttons, revealed on hover of the header. */
+	renderMeta: (entry: ChangeEntry) => ReactNode;
+	/** Buttons on a file or directory row, for the paths it stands for. */
+	renderActions: (paths: string[]) => ReactNode;
+	/** Buttons on everything in the section, always in view. */
 	actions?: ReactNode;
 	tone?: "danger";
-	/** Flex weight; defaults to the file count so sections start proportional to their size. */
-	weight?: number;
+	/** Share of the height left for all expanded sections. */
+	weight: number;
 	/** Present when the section below can be resized against this one. */
 	onResize?: (deltaY: number) => void;
 	onResizeStart?: () => void;
@@ -59,33 +64,39 @@ export function ChangeSectionList({
 	if (entries.length === 0) return null;
 
 	return (
-		// Expanded sections share all the space left below the commit box, split in
-		// proportion to how many files each holds; the tree scrolls internally once
+		// Expanded sections share all the space left above the commit box, split in
+		// proportion to their weights; the list scrolls internally once
 		// its share is too small. A collapsed section keeps only its header.
 		<div
 			className={`relative flex flex-col ${collapsed ? "shrink-0" : "min-h-0"}`}
-			style={collapsed ? undefined : { flex: `${weight ?? entries.length} 1 0`, minHeight: MIN_BODY }}
+			style={collapsed ? undefined : { flex: `${weight} 1 0`, minHeight: MIN_BODY }}
 		>
-			<div className="group flex h-7 items-center gap-1 px-1.5">
+			<div className="flex h-7 shrink-0 items-center gap-1 pl-3 pr-3">
 				<button
 					type="button"
 					onClick={onToggleCollapsed}
-					className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] font-medium tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+					aria-expanded={!collapsed}
+					className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
 				>
-					<ChevronIcon className={`h-3 w-3 shrink-0 text-muted-foreground/60 transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+					<ChevronIcon className={`h-3 w-3 shrink-0 transition-transform ${collapsed ? "-rotate-90" : ""}`} />
 					<span className={`truncate ${tone === "danger" ? "text-orange-500" : ""}`}>{title}</span>
-					<span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground/80">{entries.length}</span>
 				</button>
-				{actions && <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">{actions}</div>}
+				{actions && <span className="flex shrink-0 items-center">{actions}</span>}
+				<span className="min-w-[18px] shrink-0 rounded-full bg-accent px-1.5 text-center text-[11px] leading-[18px] tabular-nums text-muted-foreground">
+					{entries.length}
+				</span>
 			</div>
 			{!collapsed && (
 				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-					<GitFlatList
+					<ChangeFileList
 						entries={entries}
+						mode={mode}
 						selectedPaths={selectedPaths}
+						activePath={activePath}
 						onSelectionChange={onSelectionChange}
 						renderMenu={renderMenu}
-						showDirectory={false}
+						renderMeta={renderMeta}
+						renderActions={renderActions}
 					/>
 				</div>
 			)}

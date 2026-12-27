@@ -3,7 +3,7 @@ import type {
 	PluginActivityTabContribution,
 	PluginBottomPanelContribution,
 	PluginCardRendererContribution,
-	PluginComposerButtonContribution,
+	PluginComposerActionContribution,
 	PluginFileExplorerContextMenuContribution,
 	PluginFileExplorerDecorationProvider,
 	PluginFileExplorerEntry,
@@ -33,6 +33,12 @@ export type ResolvedPluginNewSessionContextContribution = PluginNewSessionContex
 	pluginIconUrl?: string;
 };
 
+/** 宿主侧补全的输入栏动作：草稿读写权限在注册时定下来。 */
+export type ResolvedPluginComposerActionContribution = PluginComposerActionContribution & {
+	canReadDraft: boolean;
+	canWriteDraft: boolean;
+};
+
 /** Host-normalized workspace view with a resolved full-color image source. */
 export type ResolvedPluginWorkspaceViewContribution = PluginWorkspaceViewContribution & {
 	iconUrl?: string;
@@ -54,7 +60,7 @@ export interface LoadedPlugin {
 	activityTabs: PluginActivityTabContribution[];
 	bottomPanels: ResolvedPluginBottomPanelContribution[];
 	inputActions: PluginInputActionContribution[];
-	composerButtons: PluginComposerButtonContribution[];
+	composerActions: ResolvedPluginComposerActionContribution[];
 	newSessionContexts: ResolvedPluginNewSessionContextContribution[];
 	headerActions: PluginHeaderActionContribution[];
 	cardRenderers: PluginCardRendererContribution[];
@@ -85,7 +91,7 @@ export class PluginLocalContributions {
 	readonly activityTabs: PluginActivityTabContribution[] = [];
 	readonly bottomPanels: ResolvedPluginBottomPanelContribution[] = [];
 	readonly inputActions: PluginInputActionContribution[] = [];
-	readonly composerButtons: PluginComposerButtonContribution[] = [];
+	readonly composerActions: ResolvedPluginComposerActionContribution[] = [];
 	readonly newSessionContexts: ResolvedPluginNewSessionContextContribution[] = [];
 	readonly headerActions: PluginHeaderActionContribution[] = [];
 	readonly cardRenderers: PluginCardRendererContribution[] = [];
@@ -104,7 +110,7 @@ export class PluginLocalContributions {
 		this.activityTabs.length = 0;
 		this.bottomPanels.length = 0;
 		this.inputActions.length = 0;
-		this.composerButtons.length = 0;
+		this.composerActions.length = 0;
 		this.newSessionContexts.length = 0;
 		this.headerActions.length = 0;
 		this.cardRenderers.length = 0;
@@ -130,7 +136,7 @@ export class PluginLocalContributions {
 			activityTabs: this.activityTabs,
 			bottomPanels: this.bottomPanels,
 			inputActions: this.inputActions,
-			composerButtons: this.composerButtons,
+			composerActions: this.composerActions,
 			newSessionContexts: this.newSessionContexts,
 			headerActions: this.headerActions,
 			cardRenderers: this.cardRenderers,

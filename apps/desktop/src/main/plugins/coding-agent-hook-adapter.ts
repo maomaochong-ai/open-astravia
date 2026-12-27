@@ -243,6 +243,15 @@ function toPluginEvent(event: EcosystemHookEvent): PluginCodingAgentHookEvent {
 				stopHookActive: event.stopHookActive,
 				lastAssistantMessage: event.lastAssistantMessage,
 			};
+		case "AssistantMessagePreCommit":
+			return {
+				...common,
+				eventName: event.eventName,
+				turnId: event.turnId,
+				assistantMessage: event.assistantMessage,
+				toolCalls: event.toolCalls,
+				rejectionCount: event.rejectionCount,
+			};
 	}
 }
 
@@ -255,11 +264,12 @@ function completedRun(
 	const entries: HookOutputEntry[] = [
 		...(effect.stopReason ? [{ kind: "Stop" as const, text: effect.stopReason }] : []),
 		...(effect.blockReason ? [{ kind: "Warning" as const, text: effect.blockReason }] : []),
+		...(effect.replyRejection ? [{ kind: "Feedback" as const, text: effect.replyRejection.feedback }] : []),
 		...(effect.feedbackMessage ? [{ kind: "Feedback" as const, text: effect.feedbackMessage }] : []),
 		...effect.additionalContexts.map((text) => ({ kind: "Context" as const, text })),
 	];
 	return baseRun(binding, eventName, startedAtMs, {
-		status: effect.shouldStop ? "Stopped" : effect.shouldBlock ? "Blocked" : "Completed",
+		status: effect.shouldStop ? "Stopped" : effect.shouldBlock || effect.replyRejection ? "Blocked" : "Completed",
 		entries,
 	});
 }

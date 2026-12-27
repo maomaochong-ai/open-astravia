@@ -1,4 +1,36 @@
 {
+	"sandboxUnavailable": {
+		"title": "沙盒不可用，会话没有打开",
+		"body": "你的输入已放回输入框。可以重新检测，或让这个会话改用完全访问，然后重新发送。完全访问下，命令可以读写整台电脑。",
+		"bodyExisting": "可以重新检测，或让这个会话改用完全访问后打开。完全访问下，命令可以读写整台电脑。",
+		"tag": "无法启动",
+		"cardTitle": "{{platform}} 沙盒",
+		"reason": "原因",
+		"details": "详细信息",
+		"recheck": "重新检测",
+		"checking": "正在检测…",
+		"recovered": "沙盒可以用了",
+		"resend": "请重新发送刚才的内容。",
+		"stillUnavailable": "沙盒仍然不可用",
+		"installGuide": "查看安装说明",
+		"useFullAccessOnce": "本会话改用完全访问",
+		"openSettings": "打开设置",
+		"close": "关闭"
+	},
+	"sandboxReason": {
+		"binary_not_found": "未找到沙盒组件（Linux 需要 bubblewrap）",
+		"userns_unavailable": "系统禁止非特权 user namespace",
+		"binary_not_executable": "沙盒组件不可执行",
+		"probe_command_failed": "沙盒探测命令失败",
+		"unsupported_platform": "当前平台不支持沙盒",
+		"backend_error": "沙盒后端初始化失败",
+		"unsupported_host_option": "沙盒组件版本不匹配",
+		"limited_host_capabilities": "沙盒组件缺少必要能力",
+		"temp_root_not_isolated": "沙盒临时目录不可用",
+		"write_root_not_enforced": "沙盒没能拦住越界写入",
+		"deny_write_not_enforced": "沙盒没能拦住禁止的写入",
+		"unknown_error": "未知沙盒错误"
+	},
 	"annotations": {
 		"title": "问答批注",
 		"ask": "问问 AI",
@@ -66,6 +98,7 @@
 			"knowledgeHistory": "知识库加工历史",
 			"workflow": "工作流",
 			"plan": "计划",
+			"swarm": "蜂群",
 			"ports": "端口映射"
 		},
 		"backgroundTasks": {
@@ -477,6 +510,7 @@
 	"capability": {
 		"network": "网络",
 		"read": "读",
+		"unsandboxed": "不经沙箱",
 		"write": "写"
 	},
 	"chatExport": {
@@ -797,8 +831,7 @@
 		"assistantFoldTip": {
 			"collapseLabel": "收起",
 			"expandLabel": "展开",
-			"streaming": "正在处理 · {{duration}}",
-			"waiting": "已等待 · {{duration}}",
+			"stopped": "已停止",
 			"done": "完成",
 			"work": {
 				"collapse": "已完成",
@@ -810,8 +843,6 @@
 		"assistantMessage": {
 			"predicting": "Astravia 正在预测…",
 			"processing": "处理中…",
-			"waiting": "等待模型响应",
-			"preparing": "正在准备请求",
 			"creatingSession": "正在创建会话"
 		},
 		"duration": {
@@ -1044,11 +1075,11 @@
 			"cancel": "取消"
 		},
 		"progressGroup": {
-			"fallbackTitle": "正在处理",
-			"genericDone": "完成了 {{count}} 步操作",
+			"stageCount": "{{count}}个任务",
+			"worked": "工作过程",
+			"workedFor": "工作了{{duration}}",
 			"genericRunning": "正在处理…",
 			"thinking": "正在思考",
-			"thinkingActivity": "思考：{{text}}",
 			"thinkingLabel": "思考"
 		},
 		"toolCallGroup": {
@@ -1126,6 +1157,9 @@
 			"memberCount": "{{count}} 位成员",
 			"groupTeams": "团队",
 			"groupAgents": "专家",
+			"groupSwarm": "蜂巢协作",
+			"swarm": "蜂巢协作",
+			"swarmSubtitle": "蜂后拆解任务，工蜂并行处理，最后三方合并",
 			"pick": "切换专家",
 			"pickTitle": "指定一个团队或单个专家来完成这次任务",
 			"switchTitle": "更换本次会话的团队或专家",
@@ -1204,6 +1238,23 @@
 			"checkoutBlockedMessage": "现在切换项目目录的分支会影响正在运行的会话。建议打开「新建工作树」，在独立目录里使用分支 {{branch}}。",
 			"checkoutBlockedEnableWorktree": "打开新建工作树",
 			"checkoutFailedTitle": "无法切换分支"
+		},
+		"swarmSelector": {
+			"trigger": "团队协作",
+			"triggerTitle": "这次会话要不要用蜂巢协作",
+			"description": "选一个蜂巢，由蜂后把任务拆开，派几只工蜂分头去做。不选时，会按任务判断要不要开蜂群。",
+			"clear": "由模型判断",
+			"searchPlaceholder": "搜索蜂巢",
+			"empty": "没有匹配的蜂巢",
+			"create": "新建蜂巢",
+			"close": "关闭",
+			"off": "不使用蜂巢",
+			"offDescription": "这次会话不会派出工蜂",
+			"unavailable": {
+				"scenario": "当前会话类型不支持蜂巢协作",
+				"switchedOff": "蜂巢模式已在设置中关闭",
+				"session": "这个会话创建时没有启用蜂巢"
+			}
 		}
 	},
 	"planMode": {
@@ -1295,10 +1346,27 @@
 		"expand": "展开面板"
 	},
 	"sandboxGrantsBadge": {
+		"close": "关闭",
+		"firstTarget": "首次触发目标",
+		"grantedAt": "授权时间",
 		"revoke": "撤销",
 		"revokeAll": "全部撤销",
+		"scope": "授权范围",
+		"stageDescription": "这条授权在本会话内持续有效，撤销后相关操作会重新询问。",
 		"title": "本会话沙箱授权",
 		"tooltip": "本会话沙箱授权"
+	},
+	"sandboxPermission": {
+		"command": "命令：{{command}}",
+		"directory": "目录：{{cwd}}",
+		"fromSubagent": "子代理「{{taskName}}」发起的申请",
+		"networkGrantScope": "本会话所有命令",
+		"networkScope": "只放开网络，文件限制不变。选「本会话不再询问」后，本会话之后的命令都可联网。",
+		"networkTitle": "允许这条命令联网？",
+		"reason": "原因：{{justification}}",
+		"unsandboxedOnceScope": "这条命令将不经沙箱运行，可访问全部文件、网络和钥匙串。它包含多个程序或命令替换，只能允许本次。",
+		"unsandboxedProgramScope": "这条命令将不经沙箱运行，可访问全部文件、网络和钥匙串。选「本会话不再询问」只对之后运行 {{program}} 的命令生效。",
+		"unsandboxedTitle": "允许这条命令不经沙箱运行？"
 	},
 	"sendButton": {
 		"sendMessage": "发送消息",
@@ -1381,6 +1449,7 @@
 		"operationsEmptyHint": "当前会话还没有可用的操作。压缩上下文需要已绑定的会话。",
 		"categoryEmpty": "{{category}}里还没有内容",
 		"groups": {
+			"swarm": "蜂巢技能",
 			"actions": "直接动作",
 			"builtin": "内置",
 			"agents": "通用 Agent",
@@ -1415,6 +1484,9 @@
 			"errorTitle": "无法压缩上下文",
 			"errorMessage": "加入压缩队列失败，请重试",
 			"needsSession": "需要先开始一段对话"
+		},
+		"swarm": {
+			"blockedTitle": "无法使用「{{name}}」"
 		},
 		"emptyNoMatch": "未找到匹配项",
 		"emptyNoMatchHint": "换个关键词试试，或直接输入你的需求。",

@@ -18,8 +18,10 @@ export const PLUGIN_PERMISSION_LABEL_KEYS = {
 	"ui.slot.workspace-view": "permission.uiSlotWorkspaceView",
 	"ui.slot.new-session-context": "permission.uiSlotNewSessionContext",
 	"ui.slot.header-action": "permission.uiSlotHeaderAction",
+	"ui.slot.composer-action": "permission.uiSlotComposerAction",
 	"ui.shortcuts.register": "permission.uiShortcutsRegister",
 	"conversation.draft.read": "permission.conversationDraftRead",
+	"conversation.draft.write": "permission.conversationDraftWrite",
 	"ui.file-explorer.decorations": "permission.uiFileExplorerDecorations",
 	"ui.file-explorer.context-menu": "permission.uiFileExplorerContextMenu",
 	"ui.file-explorer.toolbar": "permission.uiFileExplorerToolbar",
@@ -195,11 +197,24 @@ export const PLUGIN_PERMISSION_PRESENTATIONS = {
 		visual: "interface",
 		uiPreview: "workspaceView",
 	},
+	"ui.slot.composer-action": {
+		descriptionKey: "permission.description.uiSlotComposerAction",
+		group: "interface",
+		risk: "low",
+		visual: "interface",
+		uiPreview: "workspaceView",
+	},
 	"conversation.draft.read": {
 		descriptionKey: "permission.description.conversationDraftRead",
 		group: "projectData",
 		// 能读到用户发送前逐字输入的内容，比任何界面插槽都敏感。
 		risk: "high",
+		visual: "data",
+	},
+	"conversation.draft.write": {
+		descriptionKey: "permission.description.conversationDraftWrite",
+		group: "projectData",
+		risk: "medium",
 		visual: "data",
 	},
 	"ui.shortcuts.register": {

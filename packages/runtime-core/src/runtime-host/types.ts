@@ -4,7 +4,7 @@ import type {
 	RuntimeAgentRuntime,
 	RuntimeAgentRuntimeOptions,
 } from "../agents/index.js";
-import type { ErrorEvent, SessionEvent, SessionExecutionMode } from "../contracts.js";
+import type { ErrorEvent, SessionConfig, SessionEvent, SessionExecutionMode } from "../contracts.js";
 import type { RuntimeObservationPort, RuntimeObservationPublisher } from "../observation/index.js";
 import type { RuntimeHostAgentBackendRetirement, RuntimeHostAgentBackendRevision } from "./agent-backend-admission.js";
 import type { RuntimeHostSessionBackend } from "./session-backend.js";
@@ -188,7 +188,8 @@ export interface RuntimeHostOptions {
 	sessionCompactionObserver?: (
 		event: Extract<SessionEvent, { readonly type: "compaction.start" | "compaction.end" }>,
 	) => void;
-	getDefaultExecutionMode?: () => SessionExecutionMode | Promise<SessionExecutionMode>;
+	/** 会话没有显式指定模式、且尚未加载时调用；恢复既有会话时 config.sessionPath 有值。 */
+	getDefaultExecutionMode?: (config: SessionConfig) => SessionExecutionMode | Promise<SessionExecutionMode>;
 	sandboxHostPath?: string;
 	linuxBubblewrapPath?: string;
 	macosSandboxExecPath?: string;

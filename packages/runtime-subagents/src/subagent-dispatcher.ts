@@ -61,6 +61,12 @@ export class SubagentDispatcher<TProfile> {
 		return this.list();
 	}
 
+	setMaxConcurrent(value: number): void {
+		this.assertNotDisposed();
+		this.pool.setMaxConcurrent(value);
+		this.drainQueue();
+	}
+
 	clearFinished(): number {
 		if (this.disposed) return 0;
 		const removed = this.pool.removeFinished();

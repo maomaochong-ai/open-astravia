@@ -12,6 +12,7 @@ import type {
 	SkillProvenance,
 } from "./contracts.js";
 import { collectSkillFiles } from "./skill-files.js";
+import { isSwarmMarkedSkill, resolveSwarmSkillColor } from "./swarm-marker.js";
 
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -72,7 +73,10 @@ async function loadSkillFromFile(
 				baseDir,
 				source,
 				provenance: provenanceForSource(source),
-				disableModelInvocation: frontmatter["disable-model-invocation"] === true,
+				// 蜂巢技能（metadata 带标记）一律只能显式调用：模型不能自行选用或经 invoke_skill 调起。
+				disableModelInvocation:
+					frontmatter["disable-model-invocation"] === true || isSwarmMarkedSkill(frontmatter.metadata),
+				swarmColor: resolveSwarmSkillColor(name, frontmatter.metadata),
 				content,
 			},
 			diagnostics,

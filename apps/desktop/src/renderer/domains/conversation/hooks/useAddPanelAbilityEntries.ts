@@ -144,6 +144,8 @@ function groupOf(item: AbilityItem): string {
 	 * （例如插件 source 被归一成 system、或技能来自包内自带图标）就归到「内置」。
 	 * 反过来，「内置」只用于确实随 App 分发的条目。
 	 */
+	// 蜂巢技能（带色板标记）单独成组并置顶：它们只能在 `/` 面板显式插入，不与其他来源混排。
+	if (item.type === "skill" && item.swarmColor !== undefined) return "swarm";
 	if (isFromMarket(item)) return "market";
 	if (item.isBuiltin || skillSource === "builtin" || skillProvenance?.kind === "builtin") {
 		return "builtin";

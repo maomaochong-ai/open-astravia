@@ -1,7 +1,7 @@
 {
 	"id": "content-creation",
 	"name": "%plugin.name%",
-	"version": "0.1.75",
+	"version": "0.1.92",
 	"icon": "icon.png",
 	"defaultLocale": "zh",
 	"pluginApiVersion": "^2.10.0",

@@ -162,6 +162,7 @@ function createSnapshot(
 		contextCompositionPublisher: definition.contextCompositionPublisher,
 		agentRunPreparer: definition.agentRunPreparer,
 		continuationPolicy: definition.continuationPolicy,
+		replyReviewer: definition.replyReviewer,
 		modelCallContextTransformer: definition.modelCallContextTransformer,
 		manualCompactionStrategy: definition.manualCompactionStrategy,
 		contextSummaryStrategy: definition.contextSummaryStrategy,

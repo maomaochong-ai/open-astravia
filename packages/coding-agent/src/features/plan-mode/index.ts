@@ -22,13 +22,35 @@ export {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_PLAN_MODE_OBSERVATION,
 	CODING_AGENT_PLAN_MODE_STATE_READ,
+	CODING_AGENT_SWARM_ROLE_SET,
+	type CodingAgentSwarmRoleClaims,
+	type CodingAgentSwarmRoleVerifier,
 	readCodingAgentPlanModeObservation,
 } from "./plan-mode-session-extension-contract.js";
-export { createPlanModeToolInterceptor } from "./plan-mode-tool-interceptor.js";
+export { createPlanModeToolInterceptor, createReadOnlyToolInterceptor } from "./plan-mode-tool-interceptor.js";
 export {
 	CODING_AGENT_EXIT_PLAN_MODE_TOOL_NAME,
 	composePlanModeToolSelection,
 	evaluatePlanModeToolCall,
+	isSwarmToolName,
+	isToolVisibleForSwarmRole,
 	isToolVisibleInPlanMode,
 	type PlanModeToolVerdict,
+	type ReadOnlyToolProfile,
+	SWARM_BOARD_TOOL_NAMES,
+	SWARM_COORDINATOR_TOOL_NAMES,
+	SWARM_WORKER_DENIED_TOOL_NAMES,
+	type SwarmAccessRole,
+	type SwarmToolBlockOptions,
+	type SwarmVerifierCommandContext,
+	swarmToolBlockReason,
+	WEB_READ_TOOL_NAMES,
 } from "./plan-mode-tool-policy.js";
+export {
+	copyOfCommand,
+	isPathInsideCwd,
+	isPathWithinClaims,
+	type SwarmClaimScope,
+	type VerifiableCopy,
+	verifierCommandHint,
+} from "./swarm-path-policy.js";

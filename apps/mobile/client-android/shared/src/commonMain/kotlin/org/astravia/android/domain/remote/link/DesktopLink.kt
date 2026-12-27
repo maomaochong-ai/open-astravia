@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -136,6 +138,11 @@ class DesktopLink(
     private var unansweredProbes = 0
     private var probeJob: Job? = null
     private var p2pJob: Job? = null
+
+    /** The local-network or relay connection opened beside P2P for requests too large for it. */
+    private var side: Candidate? = null
+    private var sideIdleJob: Job? = null
+    private val sideMutex = Mutex()
     private var backoffMs = INITIAL_BACKOFF_MS
     private var reconnectAttempt = 0
 
@@ -189,6 +196,7 @@ class DesktopLink(
         clearProbe()
         clearP2pProbe()
         stopRttSampling()
+        closeSide()
         active?.let(::dispose)
         active = null
         publish(LinkSnapshot.Offline)
@@ -202,7 +210,8 @@ class DesktopLink(
     ): JsonElement? {
         val candidate = active
         if (candidate == null || !_snapshot.value.isUsable) throw LinkOfflineException()
-        val connection = candidate.connection
+        val beside = candidate.channel == LinkChannel.P2p && payload != null && payload.toString().encodeToByteArray().size > MAX_P2P_PAYLOAD_BYTES
+        val connection = if (beside) connectionBesideP2p() else candidate.connection
         // A sequence gap puts the connection into `recovering` until the desktop
         // replays the missing tail, which is typical right after a (re)connect.
         // The link is still up, so wait for the replay instead of failing.
@@ -214,7 +223,50 @@ class DesktopLink(
         if (connection.state.value != RemoteConnectionState.Online) throw LinkOfflineException()
         // Not taken as the latency: a request's round trip includes the desktop's work on it,
         // hundreds of milliseconds for a session list, which made the figure jump.
-        return connection.request(method, payload, sessionId)
+        return try {
+            connection.request(method, payload, sessionId)
+        } finally {
+            if (beside) scheduleSideClose()
+        }
+    }
+
+    /**
+     * The local-network or relay connection for a request P2P cannot carry, such as a picture.
+     * The desktop answers on the link a request came in on, and events keep to P2P. It stays
+     * open a little while, so several attachments share one.
+     */
+    private suspend fun connectionBesideP2p(): RemoteConnection =
+        sideMutex.withLock {
+            sideIdleJob?.cancel()
+            side?.takeIf { it.connection.state.value in USABLE }?.let { return it.connection }
+            closeSide()
+            val current = generation
+            val opened = raceLan(current) ?: connectRelay(current) ?: throw LinkOfflineException()
+            if (current != generation) {
+                dispose(opened)
+                throw LinkOfflineException()
+            }
+            side = opened
+            opened.connection
+        }
+
+    private fun scheduleSideClose() {
+        sideIdleJob?.cancel()
+        sideIdleJob =
+            scope.launch {
+                delay(SIDE_IDLE_MS)
+                // Another request may still be on it.
+                while ((side?.connection?.snapshot()?.pendingRequestCount ?: 0) > 0) delay(RETIRE_POLL_MS)
+                side?.let(::dispose)
+                side = null
+            }
+    }
+
+    private fun closeSide() {
+        sideIdleJob?.cancel()
+        sideIdleJob = null
+        side?.let(::dispose)
+        side = null
     }
 
     private fun launchAttempt() {
@@ -651,6 +703,14 @@ class DesktopLink(
         const val UNAUTHORIZED = "unauthorized"
         const val UNKNOWN_PAIRING = "unknown_pairing"
 
+        /**
+         * Largest serialized payload sent over P2P. A WebRTC data channel fails for good on a
+         * message over 256 KiB, and sealing a request makes it 4/3 of its size on the wire.
+         */
+        const val MAX_P2P_PAYLOAD_BYTES = 190_000
+
+        private const val SIDE_IDLE_MS = 10_000L
+        private val USABLE = setOf(RemoteConnectionState.Online, RemoteConnectionState.Recovering)
         private const val INITIAL_BACKOFF_MS = 1_000L
         private const val UNRESPONSIVE = "unresponsive"
         private const val UNANSWERED_PROBE_LIMIT = 2

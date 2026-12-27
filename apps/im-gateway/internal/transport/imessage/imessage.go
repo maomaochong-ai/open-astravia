@@ -101,11 +101,6 @@ type Options struct {
 	// PollInterval is the delay between chat.db polls. Defaults to 2s.
 	PollInterval time.Duration
 
-	// AllowedHandles restricts inbound messages to these sender handles
-	// (phone numbers in +E.164 form or iCloud email addresses, as stored
-	// in the handle table). Empty allows every sender.
-	AllowedHandles []string
-
 	// InboxDir is where inbound attachments are copied (via the shared
 	// inbox package) so the agent can read them. Empty drops attachments
 	// with a hint reply.
@@ -114,8 +109,7 @@ type Options struct {
 
 // Transport implements transport.Transport for iMessage.
 type Transport struct {
-	opts    Options
-	allowed map[string]struct{} // lowercased handles; nil = allow all
+	opts Options
 
 	runScript scriptRunner
 
@@ -143,16 +137,8 @@ func New(opts Options) (*Transport, error) {
 	if opts.PollInterval <= 0 {
 		opts.PollInterval = 2 * time.Second
 	}
-	var allowed map[string]struct{}
-	if len(opts.AllowedHandles) > 0 {
-		allowed = make(map[string]struct{}, len(opts.AllowedHandles))
-		for _, h := range opts.AllowedHandles {
-			allowed[strings.ToLower(strings.TrimSpace(h))] = struct{}{}
-		}
-	}
 	return &Transport{
 		opts:      opts,
-		allowed:   allowed,
 		runScript: osascriptRunner,
 	}, nil
 }
@@ -276,18 +262,25 @@ func (t *Transport) pollOnce(ctx context.Context, handler transport.MessageHandl
 		if isFromMe == 1 {
 			continue
 		}
-		if !t.handleAllowed(handle) {
-			continue
-		}
 
 		body := text.String
 		if body == "" {
 			body = extractAttributedText(attributed)
 		}
-		attachments, hadAttachmentRows := t.collectAttachments(ctx, rowID, guid)
+		private := isDirectChatGUID(chatGUID)
+		admitted := transport.Admit(handler, transport.Sender{
+			UserID:    handle,
+			Private:   private,
+			Addressed: private,
+		})
+		var attachments []transport.Attachment
+		var hadAttachmentRows bool
+		if admitted {
+			attachments, hadAttachmentRows = t.collectAttachments(ctx, rowID, guid)
+		}
 
 		if body == "" && len(attachments) == 0 {
-			if hadAttachmentRows && t.opts.InboxDir == "" {
+			if admitted && hadAttachmentRows && t.opts.InboxDir == "" {
 				// Attachment-only message with no inbox configured: tell
 				// the user their file went nowhere. Best effort.
 				_, _ = t.SendMessage(ctx, chatGUID, transport.OutboundMessage{Text: attachmentDropHint})
@@ -299,7 +292,8 @@ func (t *Transport) pollOnce(ctx context.Context, handler transport.MessageHandl
 			Platform:    "imessage",
 			ChatID:      chatGUID,
 			UserID:      handle,
-			Private:     isDirectChatGUID(chatGUID),
+			Private:     private,
+			Addressed:   private,
 			MessageID:   guid,
 			Text:        body,
 			Attachments: attachments,
@@ -312,15 +306,6 @@ func (t *Transport) pollOnce(ctx context.Context, handler transport.MessageHandl
 	}
 	t.cursor = maxRowID
 	return nil
-}
-
-// handleAllowed reports whether the sender handle passes AllowedHandles.
-func (t *Transport) handleAllowed(handle string) bool {
-	if t.allowed == nil {
-		return true
-	}
-	_, ok := t.allowed[strings.ToLower(strings.TrimSpace(handle))]
-	return ok
 }
 
 // collectAttachments copies each attachment file of one message row into

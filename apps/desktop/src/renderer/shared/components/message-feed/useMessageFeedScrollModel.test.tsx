@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from "@testing-library/react";
+import { setStreamingMotionOverride } from "@astravia-org/theme-ui/shared/streaming-motion";
+import { StrictMode } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useMessageFeedScrollModel } from "./useMessageFeedScrollModel";
@@ -20,6 +22,8 @@ describe("useMessageFeedScrollModel", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
+		setStreamingMotionOverride(null);
+		document.body.replaceChildren();
 	});
 
 	it("stops the follow loop once the viewport is already at the bottom", () => {
@@ -317,7 +321,8 @@ describe("useMessageFeedScrollModel", () => {
 		expect(element.scrollTop).toBe(624);
 	});
 
-	it("glides to the growing tail while streaming instead of jumping a whole line at once", () => {
+	it("classic: glides to the growing tail while streaming instead of jumping a whole line at once", () => {
+		setStreamingMotionOverride("classic");
 		const frames: FrameRequestCallback[] = [];
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
 			frames.push(callback);
@@ -364,55 +369,8 @@ describe("useMessageFeedScrollModel", () => {
 		expect(positions.length * 16).toBeLessThanOrEqual(320);
 	});
 
-	it("follows growth of the rendered message list even without a Virtuoso height callback", () => {
-		const frames: FrameRequestCallback[] = [];
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			frames.push(callback);
-			return frames.length;
-		});
-		vi.stubGlobal("cancelAnimationFrame", vi.fn());
-		const observers: Array<{ targets: Element[]; callback: () => void }> = [];
-		vi.stubGlobal(
-			"ResizeObserver",
-			class {
-				readonly entry: { targets: Element[]; callback: () => void };
-				constructor(callback: () => void) {
-					this.entry = { targets: [], callback };
-					observers.push(this.entry);
-				}
-				observe(target: Element) {
-					this.entry.targets.push(target);
-				}
-				disconnect() {}
-			},
-		);
-		const { result } = renderHook(() =>
-			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-list-growth" }),
-		);
-		const element = document.createElement("div");
-		const list = document.createElement("div");
-		list.dataset.messageFeedLayoutPart = "list";
-		element.appendChild(list);
-		Object.defineProperties(element, {
-			scrollHeight: { configurable: true, writable: true, value: 1000 },
-			clientHeight: { configurable: true, value: 400 },
-			scrollTop: { configurable: true, writable: true, value: 600 },
-		});
-		act(() => result.current.scrollerRef(element));
-		drainFrames(frames);
-
-		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1040 });
-		act(() => {
-			for (const observer of observers) {
-				if (observer.targets.includes(list)) observer.callback();
-			}
-		});
-		drainFrames(frames);
-
-		expect(element.scrollTop).toBe(640);
-	});
-
-	it("caps the glide at about 60 updates per second on high refresh displays", () => {
+	it("classic: caps the glide at about 60 updates per second on high refresh displays", () => {
+		setStreamingMotionOverride("classic");
 		const frames: FrameRequestCallback[] = [];
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
 			frames.push(callback);
@@ -485,13 +443,16 @@ describe("useMessageFeedScrollModel", () => {
 		expect(frames).toHaveLength(0);
 	});
 
-	it("keeps the finished reply at the bottom when streaming ends and the layout settles", () => {
+	/** 可手动推进帧的消息流；scrollTop 像浏览器一样夹在有效范围内。 */
+	function mountFeed(
+		initial: { active: boolean; items: Array<{ id: string; user?: boolean }> },
+		wrapper?: typeof StrictMode,
+	) {
 		const frames: FrameRequestCallback[] = [];
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			frames.push(callback);
-			return frames.length;
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+		vi.stubGlobal("cancelAnimationFrame", () => {
+			frames.length = 0;
 		});
-		vi.stubGlobal("cancelAnimationFrame", vi.fn());
 		vi.stubGlobal(
 			"ResizeObserver",
 			class {
@@ -499,56 +460,213 @@ describe("useMessageFeedScrollModel", () => {
 				disconnect() {}
 			},
 		);
-		const { result, rerender } = renderHook(
-			({ active }: { active: boolean }) =>
-				useMessageFeedScrollModel({ active, items: [{ id: "message-1" }], resetKey: "feed-finish" }),
-			{ initialProps: { active: true } },
-		);
+		let height = 1000;
+		let top = 600;
 		const element = document.createElement("div");
 		Object.defineProperties(element, {
-			scrollHeight: { configurable: true, writable: true, value: 1000 },
-			clientHeight: { configurable: true, value: 400 },
-			scrollTop: { configurable: true, writable: true, value: 600 },
+			scrollHeight: { get: () => height },
+			clientHeight: { value: 400 },
+			scrollTop: {
+				get: () => Math.min(top, height - 400),
+				set: (value: number) => {
+					top = Math.max(0, Math.min(value, height - 400));
+				},
+			},
 		});
-		act(() => result.current.scrollerRef(element));
-		drainFrames(frames);
+		const hook = renderHook(
+			(props: typeof initial) =>
+				useMessageFeedScrollModel({
+					...props,
+					resetKey: "feed-climb",
+					getItemKey: (item) => item.id,
+					shouldFollowOnAppend: (item) => item.user === true,
+				}),
+			{ initialProps: initial, ...(wrapper ? { wrapper } : {}) },
+		);
+		act(() => hook.result.current.scrollerRef(element));
+		let now = 0;
+		const run = (count: number): number[] => {
+			const positions: number[] = [];
+			for (let index = 0; index < count; index++) {
+				now += 16;
+				act(() => {
+					for (const callback of frames.splice(0)) callback(now);
+				});
+				positions.push(element.scrollTop);
+			}
+			return positions;
+		};
+		run(5);
+		return {
+			element,
+			hook,
+			run,
+			grow: (px: number) => {
+				height += px;
+				act(() => hook.result.current.onTotalListHeightChange(height));
+			},
+		};
+	}
 
-		// 流结束后的最后一帧定稿把内容拉长，同时 scrollTop 停在旧位置。
-		Object.defineProperty(element, "scrollHeight", { configurable: true, writable: true, value: 1300 });
-		rerender({ active: false });
-		drainFrames(frames);
+	const ascending = (positions: readonly number[]) =>
+		positions.every((position, index) => index === 0 || position >= (positions[index - 1] ?? 0));
 
-		expect(element.scrollTop).toBe(900);
+	it("keeps rising steadily while lines keep arriving, and lands on the tail", () => {
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] });
+		const positions: number[] = [];
+		for (let line = 0; line < 12; line++) {
+			feed.grow(28);
+			positions.push(...feed.run(25));
+		}
+		const steady = positions.slice(100);
+		expect(ascending(positions)).toBe(true);
+		// 旧效果每行约 200ms 滑完就停，一半时间不动；现在任意 100ms 内都在上升。
+		for (let index = 6; index < steady.length; index++) {
+			expect(steady[index]).toBeGreaterThan(steady[index - 6] as number);
+		}
+		feed.run(150);
+		expect(feed.element.scrollTop).toBe(600 + 12 * 28);
 	});
 
-	it("clamps back to the tail when the streamed content shrinks below the current scroll position", () => {
-		const frames: FrameRequestCallback[] = [];
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			frames.push(callback);
-			return frames.length;
+	it("glides a just-sent message into view, then keeps gliding when the reply ends", () => {
+		const feed = mountFeed({ active: false, items: [{ id: "a" }] });
+		feed.hook.rerender({ active: false, items: [{ id: "a" }, { id: "b", user: true }] });
+		// Virtuoso 自己的贴底会瞬间跳过去，滑动期间必须关掉。
+		expect(feed.hook.result.current.followOutput).toBe(false);
+		feed.grow(120);
+		const sent = feed.run(120);
+		expect(sent[0]).toBeLessThan(620);
+		expect(ascending(sent)).toBe(true);
+		expect(sent.at(-1)).toBe(720);
+
+		const items = [{ id: "a" }, { id: "b", user: true }, { id: "c" }];
+		feed.hook.rerender({ active: true, items });
+		feed.hook.rerender({ active: false, items });
+		feed.grow(40);
+		const ended = feed.run(120);
+		expect(ended[0]).toBeLessThan(740);
+		expect(ended.at(-1)).toBe(760);
+	});
+
+	it("cuts most of a long trip after sending from far up, and glides the rest", () => {
+		const feed = mountFeed({ active: false, items: [{ id: "a" }] });
+		feed.hook.rerender({ active: false, items: [{ id: "a" }, { id: "b", user: true }] });
+		feed.grow(5000);
+		const positions = feed.run(150);
+		expect(positions[0]).toBeGreaterThan(5000);
+		expect(positions[0]).toBeLessThan(5500);
+		expect(positions.at(-1)).toBe(5600);
+	});
+
+	it("keeps the label under a growing reply still on screen, and frees it when the reader scrolls up", () => {
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] });
+		feed.element.innerHTML = `<div><div data-message-feed-layout-part="list"><div><div data-tail-content></div><p></p></div></div><div></div></div>`;
+		const content = feed.element.querySelector("[data-tail-content]") as HTMLElement;
+		const label = feed.element.querySelector("p") as HTMLElement;
+		const last = feed.element.firstElementChild?.lastElementChild as HTMLElement;
+		Object.defineProperty(content, "offsetHeight", { value: 300 });
+		last.getBoundingClientRect = () => ({ bottom: feed.element.scrollHeight - feed.element.scrollTop }) as DOMRect;
+		const lift = () => Number(/-([\d.]+)px/.exec(label.style.transform)?.[1] ?? 0);
+		/** 标签底边在视口里的位置：自然位置减去上移量。 */
+		const labelBottom = () => feed.element.scrollHeight - feed.element.scrollTop - lift();
+
+		for (let line = 0; line < 8; line++) {
+			feed.grow(22);
+			// 新行排好版、滚动还没动的那一刻就要补上，否则会先跳下去一帧。
+			expect(labelBottom()).toBe(400);
+			for (let frame = 0; frame < 20; frame++) {
+				feed.run(1);
+				expect(labelBottom()).toBe(400);
+			}
+		}
+
+		feed.grow(22);
+		expect(lift()).toBeGreaterThan(0);
+		act(() => {
+			feed.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
 		});
-		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		expect(lift()).toBe(0);
+	});
+
+	it("holds the label in the same frame when the reply is re-laid out shorter", () => {
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] });
+		const resized: Array<() => void> = [];
 		vi.stubGlobal(
 			"ResizeObserver",
 			class {
-				observe() {}
+				constructor(private readonly notify: () => void) {}
+				observe(target: Element) {
+					if (target.matches('[data-message-feed-layout-part="list"]')) resized.push(this.notify);
+				}
 				disconnect() {}
 			},
 		);
-		const { result } = renderHook(() =>
-			useMessageFeedScrollModel({ active: true, items: [{ id: "message-1" }], resetKey: "feed-shrink" }),
-		);
-		const element = document.createElement("div");
-		Object.defineProperties(element, {
-			scrollHeight: { configurable: true, writable: true, value: 1000 },
-			clientHeight: { configurable: true, value: 400 },
-			scrollTop: { configurable: true, writable: true, value: 650 },
-		});
-		act(() => result.current.scrollerRef(element));
-		act(() => result.current.onTotalListHeightChange(1000));
-		act(() => frames.shift()?.(1000));
+		feed.element.innerHTML = `<div><div data-message-feed-layout-part="list"><div><div data-tail-content></div><p></p></div></div><div></div></div>`;
+		const label = feed.element.querySelector("p") as HTMLElement;
+		const last = feed.element.firstElementChild?.lastElementChild as HTMLElement;
+		Object.defineProperty(feed.element.querySelector("[data-tail-content]"), "offsetHeight", { value: 300 });
+		let extent = 1000;
+		last.getBoundingClientRect = () => ({ bottom: extent - feed.element.scrollTop }) as DOMRect;
+		const labelBottom = () =>
+			extent - feed.element.scrollTop + Number(/translateY\((.*)px\)/.exec(label.style.transform)?.[1] ?? 0);
+		feed.hook.rerender({ active: true, items: [{ id: "a" }] });
+		expect(resized).toHaveLength(1);
 
-		expect(element.scrollTop).toBe(600);
+		extent = 1044;
+		feed.grow(44);
+		feed.run(2);
+		expect(labelBottom()).toBe(400);
+		// 表格或代码块重排后矮了 10px：Virtuoso 要晚一帧才通报，这里不等它、也不等下一帧。
+		extent = 1034;
+		act(() => resized[0]?.());
+		expect(labelBottom()).toBe(400);
+	});
+
+	it("keeps the previous reply where it is when it folds as the next message is sent", () => {
+		const feed = mountFeed({ active: false, items: [{ id: "a" }] });
+		feed.element.innerHTML = `<div><div data-message-feed-layout-part="list"><div id="reply"></div></div><div></div></div>`;
+		document.body.append(feed.element);
+		const last = feed.element.firstElementChild?.lastElementChild as HTMLElement;
+		let replyBottom = 1000;
+		last.getBoundingClientRect = () =>
+			({ bottom: feed.element.scrollHeight - feed.element.scrollTop }) as DOMRect;
+		const reply = feed.element.querySelector("#reply") as HTMLElement;
+		reply.getBoundingClientRect = () => ({ bottom: replyBottom - feed.element.scrollTop }) as DOMRect;
+		const onScreen = () => replyBottom - feed.element.scrollTop;
+		expect(onScreen()).toBe(400);
+
+		// 用户消息与等待中的回复同时到达，共 80px；上一条回复收起 200px。
+		feed.hook.rerender({ active: true, items: [{ id: "a" }, { id: "u", user: true }, { id: "b" }] });
+		replyBottom = 800;
+		feed.grow(-120);
+		expect(onScreen()).toBe(400);
+		const path: number[] = [];
+		for (let frame = 0; frame < 60; frame++) {
+			feed.run(1);
+			path.push(onScreen());
+		}
+		expect(path.every((y, index) => index === 0 || y <= (path[index - 1] ?? 0))).toBe(true);
+		expect(path.at(-1)).toBe(320);
+	});
+
+	it("still follows the tail after its effects are replayed on mount", () => {
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] }, StrictMode);
+		feed.grow(28);
+		feed.run(150);
+		expect(feed.element.scrollTop).toBe(628);
+	});
+
+	it("lets go as soon as the reader scrolls up mid-climb", () => {
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] });
+		feed.grow(56);
+		feed.run(5);
+		act(() => {
+			feed.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
+		});
+		feed.element.scrollTop = 500;
+		feed.grow(56);
+		feed.run(30);
+		expect(feed.element.scrollTop).toBe(500);
 	});
 
 	it("recognizes an upward scrollbar drag as history-browsing intent", () => {
@@ -611,7 +729,7 @@ describe("useMessageFeedScrollModel", () => {
 		expect(readScrollTop).not.toHaveBeenCalled();
 	});
 
-	it("never queries Virtuoso state to memorize a position", () => {
+	it("captures state once after scrolling settles instead of on every scroll frame", () => {
 		vi.useFakeTimers();
 		vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
 		vi.stubGlobal("cancelAnimationFrame", vi.fn());
@@ -639,11 +757,14 @@ describe("useMessageFeedScrollModel", () => {
 		act(() => {
 			element.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
 			element.dispatchEvent(new Event("scroll"));
+			element.dispatchEvent(new Event("scroll"));
+			element.dispatchEvent(new Event("scroll"));
 		});
+		expect(getState).not.toHaveBeenCalled();
+
 		act(() => vi.advanceTimersByTime(250));
 
-		// 打开会话固定落在最新一条，因此没有必要读取并缓存阅读位置。
-		expect(getState).not.toHaveBeenCalled();
+		expect(getState).toHaveBeenCalledOnce();
 	});
 
 	it("coalesces virtual total-height changes and pins the tail only while follow intent is active", () => {
@@ -778,7 +899,7 @@ describe("useMessageFeedScrollModel", () => {
 		expect(scrollToIndex).not.toHaveBeenCalled();
 	});
 
-	it("opens an existing session at the tail even if the reader left it mid-way", () => {
+	it("caches measured item state and exposes it for a later remount", () => {
 		vi.stubGlobal(
 			"ResizeObserver",
 			class {
@@ -786,55 +907,88 @@ describe("useMessageFeedScrollModel", () => {
 				disconnect() {}
 			},
 		);
-		const resetKey = `feed-reopen-${Math.random()}`;
+		const resetKey = `feed-state-${Math.random()}`;
+		const snapshot = {
+			scrollTop: 240,
+			ranges: [{ startIndex: 0, endIndex: 1, size: 180 }],
+		};
+		const first = renderHook(() =>
+			useMessageFeedScrollModel({
+				active: false,
+				items: [{ id: "message-1" }, { id: "message-2" }],
+				resetKey,
+			}),
+		);
+		(first.result.current.virtuosoRef as { current: VirtuosoHandle | null }).current = {
+			getState: (callback: (state: typeof snapshot) => void) => callback(snapshot),
+		} as unknown as VirtuosoHandle;
+		const element = document.createElement("div");
+		act(() => first.result.current.scrollerRef(element));
+		// The reader scrolls up into the history: that position is worth coming back to.
+		act(() => {
+			element.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+		});
+		first.unmount();
+
+		const second = renderHook(() =>
+			useMessageFeedScrollModel({
+				active: false,
+				items: [{ id: "message-1" }, { id: "message-2" }],
+				resetKey,
+			}),
+		);
+
+		expect(second.result.current).toMatchObject({
+			followOutput: false,
+			restoreStateFrom: snapshot,
+			initialTopMostItemIndex: undefined,
+		});
+		second.unmount();
+
+		const progressive = renderHook(
+			({ items }: { items: Array<{ id: string }> }) =>
+				useMessageFeedScrollModel({
+					active: false,
+					items,
+					resetKey,
+				}),
+			{ initialProps: { items: [] as Array<{ id: string }> } },
+		);
+
+		expect(progressive.result.current.restoreStateFrom).toBeUndefined();
+
+		progressive.rerender({ items: [{ id: "message-1" }, { id: "message-2" }] });
+
+		expect(progressive.result.current.restoreStateFrom).toBeUndefined();
+		progressive.unmount();
+	});
+
+	it("does not remember a position while the feed follows its tail", () => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const resetKey = `feed-tail-${Math.random()}`;
 		const items = [{ id: "message-1" }, { id: "message-2" }];
 		const first = renderHook(() => useMessageFeedScrollModel({ active: false, items, resetKey }));
-		// The reader browses the history, then leaves the session.
-		act(() => {
-			first.result.current.scrollerRef(document.createElement("div"));
-		});
+		// Mid-way to the bottom while heights are still being measured.
+		(first.result.current.virtuosoRef as { current: VirtuosoHandle | null }).current = {
+			getState: (callback: (state: { scrollTop: number; ranges: [] }) => void) =>
+				callback({ scrollTop: 120, ranges: [] }),
+		} as unknown as VirtuosoHandle;
+		act(() => first.result.current.scrollerRef(document.createElement("div")));
 		first.unmount();
 
 		const second = renderHook(() => useMessageFeedScrollModel({ active: false, items, resetKey }));
 
-		// 打开会话总是落在最新一条：不恢复上次停留的位置。
 		expect(second.result.current).toMatchObject({
 			followOutput: "auto",
 			restoreStateFrom: undefined,
 			initialTopMostItemIndex: { index: "LAST", align: "end" },
 		});
 		second.unmount();
-	});
-
-	it("re-anchors the tail when history arrives after an empty mount", () => {
-		const frames: FrameRequestCallback[] = [];
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			frames.push(callback);
-			return frames.length;
-		});
-		vi.stubGlobal("cancelAnimationFrame", vi.fn());
-		vi.stubGlobal(
-			"ResizeObserver",
-			class {
-				observe() {}
-				disconnect() {}
-			},
-		);
-		const { result, rerender } = renderHook(
-			({ items }: { items: Array<{ id: string }> }) =>
-				useMessageFeedScrollModel({ active: false, items, resetKey: "feed-hydrate" }),
-			{ initialProps: { items: [] as Array<{ id: string }> } },
-		);
-		const scrollToIndex = vi.fn();
-		(result.current.virtuosoRef as { current: VirtuosoHandle | null }).current = {
-			scrollToIndex,
-		} as unknown as VirtuosoHandle;
-
-		rerender({ items: [{ id: "message-1" }, { id: "message-2" }] });
-		act(() => {
-			for (const callback of frames.splice(0)) callback(0);
-		});
-
-		expect(scrollToIndex).toHaveBeenCalledWith({ index: "LAST", align: "end", behavior: "auto" });
 	});
 });

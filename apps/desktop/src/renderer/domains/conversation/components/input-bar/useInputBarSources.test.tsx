@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { pendingPlanReviewsAtom, pendingQuestionsAtom, sandboxPermissionDrawerAtom } from "@shared/store/atoms";
+import { pendingPlanReviewsAtom, pendingQuestionsAtom, sandboxPermissionDrawersAtom } from "@shared/store/atoms";
 import { renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -10,13 +10,15 @@ import { useInputBarInteractionSource } from "./useInputBarSources";
 describe("useInputBarInteractionSource", () => {
 	it("only exposes a sandbox request to the owning runtime scope", () => {
 		const store = createStore();
-		store.set(sandboxPermissionDrawerAtom, {
-			requestId: "sandbox-request",
-			runtimeId: "team-member-runtime",
-			title: "Sandbox access",
-			message: "Allow path access",
-			onConfirm: vi.fn(),
-			onCancel: vi.fn(),
+		store.set(sandboxPermissionDrawersAtom, {
+			"team-member-runtime": {
+				requestId: "sandbox-request",
+				runtimeId: "team-member-runtime",
+				title: "Sandbox access",
+				message: "Allow path access",
+				onConfirm: vi.fn(),
+				onCancel: vi.fn(),
+			},
 		});
 		store.set(pendingQuestionsAtom, {
 			"team-member-runtime": {
@@ -32,8 +34,10 @@ describe("useInputBarInteractionSource", () => {
 			() => useInputBarInteractionSource(["team-leader-runtime", "team-member-runtime"]),
 			{ wrapper },
 		);
+		const newSessionPage = renderHook(() => useInputBarInteractionSource(undefined), { wrapper });
 
 		expect(ordinaryChat.result.current.sandboxPermission).toBeNull();
+		expect(newSessionPage.result.current.sandboxPermission).toBeNull();
 		expect(owningTeam.result.current.sandboxPermission).toMatchObject({
 			requestId: "sandbox-request",
 			runtimeId: "team-member-runtime",

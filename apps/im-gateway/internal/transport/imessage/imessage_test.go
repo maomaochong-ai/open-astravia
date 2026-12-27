@@ -239,24 +239,52 @@ func TestPollOnce_SkipsFromMe(t *testing.T) {
 	}
 }
 
-func TestPollOnce_AllowedHandlesFilter(t *testing.T) {
+func TestPollOnce_GroupChatNotAddressed(t *testing.T) {
 	f := newFakeChatDB(t)
 	f.addHandle(1, "+15551234567")
-	f.addHandle(2, "stranger@example.com")
 	f.addChat(1, "iMessage;-;+15551234567")
-	f.addChat(2, "iMessage;-;stranger@example.com")
+	f.addChat(2, "iMessage;+;chat987654321")
 
-	tr, _ := newTestTransport(t, f, Options{AllowedHandles: []string{"+15551234567"}})
-	f.addMessage(10, "guid-ok", "hi", nil, 0, 0, 1, 1)
-	f.addMessage(11, "guid-blocked", "spam", nil, 0, 0, 2, 2)
+	tr, _ := newTestTransport(t, f, Options{})
+	f.addMessage(10, "guid-dm", "hi", nil, 0, 0, 1, 1)
+	f.addMessage(11, "guid-group", "group msg", nil, 0, 0, 1, 2)
 
 	h := &captureHandler{}
 	if err := tr.pollOnce(context.Background(), h); err != nil {
 		t.Fatalf("pollOnce: %v", err)
 	}
 	msgs := h.messages()
-	if len(msgs) != 1 || msgs[0].MessageID != "guid-ok" {
-		t.Fatalf("allowlist should filter, got %+v", msgs)
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 messages, got %+v", msgs)
+	}
+	if !msgs[0].Addressed || !msgs[0].Private {
+		t.Errorf("DM must be Addressed=true Private=true: %+v", msgs[0])
+	}
+	if msgs[1].Addressed || msgs[1].Private {
+		t.Errorf("group chat must be Addressed=false Private=false: %+v", msgs[1])
+	}
+}
+
+type denyAdmitterHandler struct {
+	captureHandler
+}
+
+func (h *denyAdmitterHandler) Admit(transport.Sender) bool { return false }
+
+func TestPollOnce_AdmitPrecheckSkipsAttachments(t *testing.T) {
+	f := newFakeChatDB(t)
+	f.addHandle(1, "+15551234567")
+	f.addChat(1, "iMessage;-;+15551234567")
+
+	tr, _ := newTestTransport(t, f, Options{InboxDir: t.TempDir()})
+	f.addMessage(10, "guid-1", "hi", nil, 0, 0, 1, 1)
+
+	h := &denyAdmitterHandler{}
+	if err := tr.pollOnce(context.Background(), h); err != nil {
+		t.Fatalf("pollOnce: %v", err)
+	}
+	if len(h.messages()) != 1 {
+		t.Fatalf("expected message to reach handler for gate decision, got %d", len(h.messages()))
 	}
 }
 

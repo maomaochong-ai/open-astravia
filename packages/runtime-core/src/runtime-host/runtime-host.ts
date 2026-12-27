@@ -17,6 +17,7 @@ import type {
 	SessionStateSnapshot,
 	SettingsPatch,
 } from "../contracts.js";
+import { DEFAULT_SESSION_EXECUTION_MODE } from "../contracts.js";
 import type { ConversationDocument } from "../conversation/document.js";
 import type { ConversationMessageRecord } from "../conversation/message-contract.js";
 import { runtimeError } from "../errors.js";
@@ -169,7 +170,7 @@ export class RuntimeHost implements SessionFacade {
 			queueSidecar: this.queueSidecar,
 			backend: this.agentBackends,
 			operations: this.sessionOperations,
-			getDefaultExecutionMode: options.getDefaultExecutionMode ?? (() => "sandbox"),
+			getDefaultExecutionMode: options.getDefaultExecutionMode ?? (() => DEFAULT_SESSION_EXECUTION_MODE),
 			createRequest: (config, executionMode, sessionIdRef) =>
 				this.sessionRequestFactory.create(config, executionMode, sessionIdRef),
 			assertHostOpen: () => this.assertOpen(),

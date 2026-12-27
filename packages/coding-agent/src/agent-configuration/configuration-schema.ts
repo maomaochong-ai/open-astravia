@@ -62,8 +62,11 @@ export type AgentConfigurationFailureCode =
 	| "AGENT_CONFIGURATION_CLOSED";
 
 export class AgentConfigurationError extends Error {
-	constructor(readonly code: AgentConfigurationFailureCode) {
-		super(code);
+	constructor(
+		readonly code: AgentConfigurationFailureCode,
+		detail?: string,
+	) {
+		super(detail ? `${code}: ${detail}` : code);
 		this.name = "AgentConfigurationError";
 	}
 }

@@ -6,12 +6,14 @@ import { getAstraviaHomePath } from "@astravia/action-rpc";
 import type { SshHost } from "@astravia/ssh-transport";
 import { atomicWriteJSON, atomicWriteJSONAsync } from "@astravia/toolkit/atomic-write";
 import { normalizeAppIconId } from "../../shared/app-icon.js";
+import { DESKTOP_DEFAULT_EXECUTION_MODE } from "../../shared/execution-mode-defaults.js";
 import { isLanguagePreference, type LanguagePreference } from "../../shared/i18n/config.js";
 import {
 	DEFAULT_NOTIFICATION_PREFERENCES,
 	type DesktopNotificationPreferences,
 	normalizeNotificationPreferences,
 } from "../../shared/notification-preferences.js";
+import { normalizeSandboxDirectories, type SandboxDirectories } from "../../shared/sandbox-directories.js";
 import type { DesktopSessionAssistancePreferences } from "../../shared/session-assistance-preferences.js";
 import { normalizeShortcutsConfig, type ShortcutsConfig } from "../../shared/shortcuts.js";
 import { normalizeWorktreeCleanup, type WorktreeCleanupSettings } from "../../shared/worktrees-ipc.js";
@@ -41,8 +43,12 @@ export interface ExperimentalConfig {
 export interface ImageGenerationConfig {
 	textToImageProviderId?: string;
 	textToImageModelId?: string;
+	/** 由模型在每次生图时自选可用模型；为 true 时 Provider/Model 固定偏好不生效。 */
+	textToImageModelChoice?: boolean;
 	imageToImageProviderId?: string;
 	imageToImageModelId?: string;
+	/** 由模型在每次改图时自选可用模型；为 true 时 Provider/Model 固定偏好不生效。 */
+	imageToImageModelChoice?: boolean;
 }
 
 /** Agent 视频生成 Provider 偏好；按生成方式分别记录 providerId / modelId，空值表示自动选择。 */
@@ -57,12 +63,21 @@ export interface VideoGenerationConfig {
 	videoToVideoModelId?: string;
 }
 
+export type ExecutionModeDefaultSource = "factory" | "user" | "legacy-unconfirmed";
+
 export interface DesktopConfig {
 	schemaVersion: number;
 	projects: ProjectEntry[];
 	archivedProjects: ProjectEntry[];
 	workspacePath: string;
 	defaultExecutionMode: "sandbox" | "full-access";
+	/** defaultExecutionMode 的来源。legacy-unconfirmed 表示 v2 时代落盘的 full-access，需要用户确认一次。 */
+	executionModeDefaultSource: ExecutionModeDefaultSource;
+	/**
+	 * 默认值从完全访问迁到沙盒的时刻（毫秒时间戳）。迁移只影响新会话：在此之前创建的会话
+	 * 重新打开时仍用完全访问。没有迁移过、或用户之后又主动改了默认值时为空。
+	 */
+	fullAccessForSessionsBefore?: number;
 	debugMode?: boolean;
 	astraviaAppPath?: string;
 	astraviaCliAppPath?: string;
@@ -105,6 +120,8 @@ export interface DesktopConfig {
 	sshHosts?: SshHost[];
 	/** 自动清理 worktree（设置 → 存储）。缺省不清理。 */
 	worktreeCleanup?: WorktreeCleanupSettings;
+	/** 沙箱会话长期放行的工作区外目录（ADR-0190）；只能由用户在设置页改，不提供给 Agent 的动作。 */
+	sandboxDirectories?: SandboxDirectories;
 }
 
 export interface RemoteControlDeviceRecord {
@@ -198,7 +215,8 @@ const DEFAULT_CONFIG: DesktopConfig = {
 	projects: [],
 	archivedProjects: [],
 	workspacePath: join(getAstraviaHomePath(), "workspace"),
-	defaultExecutionMode: "full-access",
+	defaultExecutionMode: DESKTOP_DEFAULT_EXECUTION_MODE,
+	executionModeDefaultSource: "factory",
 	defaultAgentMode: "work",
 	debugMode: false,
 	notificationsEnabled: true,
@@ -221,7 +239,25 @@ function migrateProjectEntries(entries: unknown): ProjectEntry[] {
 }
 
 export function normalizeExecutionMode(value: unknown): "sandbox" | "full-access" {
-	return value === "sandbox" ? "sandbox" : "full-access";
+	return value === "full-access" ? "full-access" : DESKTOP_DEFAULT_EXECUTION_MODE;
+}
+
+export function normalizeExecutionModeDefaultSource(value: unknown): ExecutionModeDefaultSource {
+	return value === "factory" || value === "user" || value === "legacy-unconfirmed" ? value : "factory";
+}
+
+export function withUserExecutionMode(config: DesktopConfig, mode: "sandbox" | "full-access"): DesktopConfig {
+	return {
+		...config,
+		defaultExecutionMode: mode,
+		executionModeDefaultSource: "user",
+		fullAccessForSessionsBefore: nextFullAccessCutoff(config, mode),
+	};
+}
+
+function nextFullAccessCutoff(config: DesktopConfig, mode: "sandbox" | "full-access"): number | undefined {
+	if (config.executionModeDefaultSource === "legacy-unconfirmed") return mode === "sandbox" ? Date.now() : undefined;
+	return mode === config.defaultExecutionMode ? config.fullAccessForSessionsBefore : undefined;
 }
 
 export function normalizeAgentMode(value: unknown): string {
@@ -302,23 +338,22 @@ export function normalizeExperimental(value: unknown): ExperimentalConfig {
 export function normalizeImageGeneration(value: unknown): ImageGenerationConfig {
 	if (typeof value !== "object" || value === null) return {};
 	const input = value as Record<string, unknown>;
+	const nonEmptyString = (candidate: unknown): string | undefined =>
+		typeof candidate === "string" && candidate.trim().length > 0 ? candidate : undefined;
+	const textToImageProviderId = nonEmptyString(input.textToImageProviderId);
+	const imageToImageProviderId = nonEmptyString(input.imageToImageProviderId);
+	// 「由 Agent 选择」与固定 Provider 互斥：固定偏好存在时以固定偏好为准，选了由 Agent 选择则丢弃固定偏好。
+	const textToImageModelChoice =
+		textToImageProviderId === undefined && input.textToImageModelChoice === true ? true : undefined;
+	const imageToImageModelChoice =
+		imageToImageProviderId === undefined && input.imageToImageModelChoice === true ? true : undefined;
 	return {
-		textToImageProviderId:
-			typeof input.textToImageProviderId === "string" && input.textToImageProviderId.trim().length > 0
-				? input.textToImageProviderId
-				: undefined,
-		textToImageModelId:
-			typeof input.textToImageModelId === "string" && input.textToImageModelId.trim().length > 0
-				? input.textToImageModelId
-				: undefined,
-		imageToImageProviderId:
-			typeof input.imageToImageProviderId === "string" && input.imageToImageProviderId.trim().length > 0
-				? input.imageToImageProviderId
-				: undefined,
-		imageToImageModelId:
-			typeof input.imageToImageModelId === "string" && input.imageToImageModelId.trim().length > 0
-				? input.imageToImageModelId
-				: undefined,
+		textToImageProviderId,
+		textToImageModelId: textToImageModelChoice === true ? undefined : nonEmptyString(input.textToImageModelId),
+		textToImageModelChoice,
+		imageToImageProviderId,
+		imageToImageModelId: imageToImageModelChoice === true ? undefined : nonEmptyString(input.imageToImageModelId),
+		imageToImageModelChoice,
 	};
 }
 
@@ -502,6 +537,9 @@ function parseDesktopConfig(parsed: Record<string, unknown>, sshHosts: SshHost[]
 				? expandTildePath(parsed.workspacePath)
 				: DEFAULT_CONFIG.workspacePath,
 		defaultExecutionMode: normalizeExecutionMode(parsed.defaultExecutionMode),
+		executionModeDefaultSource: normalizeExecutionModeDefaultSource(parsed.executionModeDefaultSource),
+		fullAccessForSessionsBefore:
+			typeof parsed.fullAccessForSessionsBefore === "number" ? parsed.fullAccessForSessionsBefore : undefined,
 		// 兼容 0.x 的旧字段名 agentMode（当时语义是全局工作模式），老用户配置不丢。
 		defaultAgentMode: normalizeAgentMode(parsed.defaultAgentMode ?? parsed.agentMode),
 		debugMode: typeof parsed.debugMode === "boolean" ? parsed.debugMode : false,
@@ -524,6 +562,7 @@ function parseDesktopConfig(parsed: Record<string, unknown>, sshHosts: SshHost[]
 		remoteControl: normalizeRemoteControl(parsed.remoteControl),
 		sshHosts,
 		worktreeCleanup: normalizeWorktreeCleanup(parsed.worktreeCleanup),
+		sandboxDirectories: normalizeSandboxDirectories(parsed.sandboxDirectories),
 	};
 }
 

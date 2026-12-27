@@ -10,7 +10,6 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@astravia-org/theme-sdk/appearance", () => ({ useThemeSurface: () => null }));
-vi.mock("@shared/components/BotAvatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../hooks/useAssistantMessageModel", () => ({
 	useAssistantMessageModel: () => ({
 		conclusionText: "",
@@ -20,22 +19,8 @@ vi.mock("../../hooks/useAssistantMessageModel", () => ({
 		isPredicting: false,
 		liveThinkingId: "source-block",
 		segments: [
-			{
-				type: "progress_group",
-				id: "first",
-				stageId: "shared",
-				label: "第一段",
-				closed: false,
-				blocks: [],
-			},
-			{
-				type: "progress_group",
-				id: "latest",
-				stageId: "shared",
-				label: "第二段",
-				closed: false,
-				blocks: [],
-			},
+			{ type: "tool_group", blocks: [{ type: "thinking", id: "first", text: "" }] },
+			{ type: "tool_group", blocks: [{ type: "thinking", id: "latest", text: "" }] },
 		],
 		durationAvailable: false,
 		streamingTailIndex: -1,
@@ -57,8 +42,8 @@ vi.mock("./WorkSegmentRenderer", () => ({
 		liveThinkingId,
 		isLiveActivity,
 		segment,
-	}: { liveThinkingId?: string | null; isLiveActivity?: boolean; segment: { id: string } }) => (
-		<span data-testid={`segment-${segment.id}`} data-live-thinking={liveThinkingId ?? ""}>
+	}: { liveThinkingId?: string | null; isLiveActivity?: boolean; segment: { blocks: { id: string }[] } }) => (
+		<span data-testid={`segment-${segment.blocks[0]?.id}`} data-live-thinking={liveThinkingId ?? ""}>
 			{isLiveActivity ? "live" : "idle"}
 		</span>
 	),
@@ -67,7 +52,7 @@ vi.mock("./WorkSegmentRenderer", () => ({
 import { AssistantMessage } from "./AssistantMessage";
 
 describe("AssistantMessage live activity wiring", () => {
-	it("同一流式阶段被切成多段时只把最后一段标为实时活动", () => {
+	it("有多段步骤时只把最后一段标为实时活动", () => {
 		render(
 			<AssistantMessage
 				isStreaming

@@ -301,6 +301,9 @@ func (b *Bridge) handleDeferred(ctx context.Context, ev hostclient.AgentEvent) e
 		// turn-end, so the agent gets a real result to continue from.
 		b.handleHostRequest(ctx, ev.Raw)
 		return nil
+	case "extension_ui_request":
+		b.handleExtensionUIRequest(ctx, ev.Raw)
+		return nil
 	case hostclient.AgentEventTypeSessionPathChanged:
 		b.handleSessionPathChanged(ev.Raw)
 		return nil
@@ -387,6 +390,9 @@ func (b *Bridge) handle(ctx context.Context, ev hostclient.AgentEvent) error {
 	switch ev.Type {
 	case "host_request":
 		b.handleHostRequest(ctx, ev.Raw)
+		return nil
+	case "extension_ui_request":
+		b.handleExtensionUIRequest(ctx, ev.Raw)
 		return nil
 	case hostclient.AgentEventTypeSessionPathChanged:
 		b.handleSessionPathChanged(ev.Raw)
@@ -784,6 +790,31 @@ type hostRequest struct {
 // reported back to the agent as host_response{success:false}; we never
 // drop the request silently because that would leave the tool hanging
 // until its 30s timeout.
+// handleExtensionUIRequest cancels interactive extension dialogs (select,
+// confirm, input, editor) immediately so headless IM turns never hang waiting
+// for a UI response. Non-blocking notifications (notify, setStatus, etc.) are
+// ignored.
+func (b *Bridge) handleExtensionUIRequest(ctx context.Context, raw json.RawMessage) {
+	if b.responder == nil {
+		return
+	}
+	var req struct {
+		ID     string `json:"id"`
+		Method string `json:"method"`
+	}
+	if err := json.Unmarshal(raw, &req); err != nil || req.ID == "" {
+		return
+	}
+	switch req.Method {
+	case "select", "confirm", "input", "editor":
+		_ = b.responder(ctx, hostclient.Command{
+			ID:   req.ID,
+			Type: "extension_ui_response",
+			Data: map[string]any{"cancelled": true},
+		})
+	}
+}
+
 func (b *Bridge) handleHostRequest(ctx context.Context, raw json.RawMessage) {
 	var req hostRequest
 	if err := json.Unmarshal(raw, &req); err != nil || req.ID == "" {

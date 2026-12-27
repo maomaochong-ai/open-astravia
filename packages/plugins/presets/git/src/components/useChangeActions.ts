@@ -16,6 +16,8 @@ export interface ChangeActions {
 	handlers: ChangeMenuHandlers;
 	stageAllFiles: () => void;
 	unstageAllFiles: () => void;
+	/** Always asks first, whatever the setting says: one click would lose everything unstaged. */
+	discardAllFiles: () => void;
 	busy: boolean;
 	pendingDiscard: PendingDiscard | null;
 	confirmDiscard: () => void;
@@ -85,6 +87,7 @@ export function useChangeActions(root: string, groups: StatusGroups): ChangeActi
 		handlers,
 		stageAllFiles: () => run(() => stageAll(root)),
 		unstageAllFiles: () => run(() => unstageAll(root)),
+		discardAllFiles: () => setPendingDiscard(splitTracked(groups.unstaged.map((entry) => entry.path))),
 		busy,
 		pendingDiscard,
 		confirmDiscard: () => {

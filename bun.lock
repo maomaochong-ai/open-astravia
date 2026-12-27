@@ -62,7 +62,7 @@
     },
     "apps/desktop": {
       "name": "@astravia/desktop",
-      "version": "0.6.58",
+      "version": "0.6.70",
       "dependencies": {
         "@astravia-org/capability-sdk": "workspace:*",
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -70,6 +70,7 @@
         "@astravia-org/theme-ui": "workspace:*",
         "@astravia-org/ui": "workspace:*",
         "@astravia/action-rpc": "workspace:*",
+        "@astravia/agent-swarm": "workspace:*",
         "@astravia/agent-team": "workspace:*",
         "@astravia/ai": "workspace:*",
         "@astravia/capability-runtime": "workspace:*",
@@ -83,6 +84,7 @@
         "@astravia/runtime-mcp": "workspace:*",
         "@astravia/runtime-node": "workspace:*",
         "@astravia/runtime-storage": "workspace:*",
+        "@astravia/runtime-subagents": "workspace:*",
         "@astravia/runtime-telemetry": "workspace:*",
         "@astravia/runtime-tools": "workspace:*",
         "@astravia/ssh-transport": "workspace:*",
@@ -218,7 +220,7 @@
         "app-builder-bin": "5.0.0-alpha.12",
         "concurrently": "^9.2.1",
         "cross-env": "^10.1.0",
-        "electron": "^34.2.0",
+        "electron": "^37.10.3",
         "electron-builder": "^26.16.1",
         "expect-webdriverio": "^5.7.0",
         "jsdom": "26.1.0",
@@ -300,6 +302,18 @@
       "devDependencies": {
         "@types/node": "^24.3.0",
         "typescript": "^5.7.3",
+      },
+    },
+    "packages/agent-swarm": {
+      "name": "@astravia/agent-swarm",
+      "version": "0.0.1",
+      "dependencies": {
+        "@astravia/runtime-core": "workspace:*",
+        "@sinclair/typebox": "^0.34.41",
+      },
+      "devDependencies": {
+        "@types/node": "^22.10.5",
+        "typescript": "^5.9.2",
       },
     },
     "packages/agent-team": {
@@ -635,7 +649,7 @@
     },
     "packages/plugins/plugin-sdk": {
       "name": "@astravia-org/plugin-sdk",
-      "version": "0.3.18",
+      "version": "0.3.20",
       "dependencies": {
         "@astravia-org/capability-sdk": "^0.2.0",
         "@sinclair/typebox": "^0.34.41",
@@ -784,7 +798,7 @@
     },
     "packages/plugins/presets/content-creation": {
       "name": "@astravia/plugin-content-creation",
-      "version": "0.1.75",
+      "version": "0.1.92",
       "dependencies": {
         "@astravia/toolkit": "workspace:*",
         "@sinclair/typebox": "^0.34.41",
@@ -819,9 +833,6 @@
       "version": "0.2.3",
       "dependencies": {
         "@pierre/diffs": "^1.2.11",
-        "@pierre/trees": "1.0.0-beta.4",
-        "react-markdown": "^10.1.0",
-        "remark-gfm": "^4.0.0",
       },
       "devDependencies": {
         "@astravia-org/plugin-sdk": "workspace:*",
@@ -1085,7 +1096,7 @@
       "name": "@astravia/remote-desktop",
       "version": "0.0.1",
       "devDependencies": {
-        "electron": "^34.2.0",
+        "electron": "^37.10.3",
         "typescript": "^5.9.2",
       },
     },
@@ -1442,6 +1453,8 @@
     "@astravia/action-rpc": ["@astravia/action-rpc@workspace:packages/action-rpc"],
 
     "@astravia/agent-core": ["@astravia/agent-core@workspace:packages/agent"],
+
+    "@astravia/agent-swarm": ["@astravia/agent-swarm@workspace:packages/agent-swarm"],
 
     "@astravia/agent-team": ["@astravia/agent-team@workspace:packages/agent-team"],
 
@@ -2370,8 +2383,6 @@
     "@pierre/theme": ["@pierre/theme@2.0.0", "https://registry.npmmirror.com/@pierre/theme/-/theme-2.0.0.tgz", {}, "sha512-yNDd9GYLQl1mEUJR8AneJ5e4ohLIHQd/wZLWr4fagt78vS2RwwZNW530vVgHqXFAyFVcFlRmGUD5ramXH46OXw=="],
 
     "@pierre/theming": ["@pierre/theming@1.0.1", "https://registry.npmmirror.com/@pierre/theming/-/theming-1.0.1.tgz", { "peerDependencies": { "@pierre/theme": "^1.1.0 || ^2.0.0", "@shikijs/themes": "^3.0.0 || ^4.0.0", "react": "^18.3.1 || ^19.0.0", "react-dom": "^18.3.1 || ^19.0.0", "shiki": "^3.0.0 || ^4.0.0" }, "optionalPeers": ["@pierre/theme", "@shikijs/themes", "react", "react-dom", "shiki"] }, "sha512-WCI5Qd7iprDpISL9fBYOLe8RV53+b7mFNA3bPzl60/2CKCSrsKN8zEcep6Y3BAzvARlmca50zGjDodqPGiTUKA=="],
-
-    "@pierre/trees": ["@pierre/trees@1.0.0-beta.4", "https://registry.npmmirror.com/@pierre/trees/-/trees-1.0.0-beta.4.tgz", { "dependencies": { "preact": "11.0.0-beta.0", "preact-render-to-string": "6.6.5" }, "peerDependencies": { "react": "^18.3.1 || ^19.0.0", "react-dom": "^18.3.1 || ^19.0.0" } }, "sha512-OfT1yk9ne8Te5+GB5zUY8yqE6B8BqjBHQJleH4lu8ltwNpoocZl4vXt1AzlEExpxI/pp+AFX5QG+lR3JjtTEag=="],
 
     "@pkgjs/parseargs": ["@pkgjs/parseargs@0.11.0", "https://registry.npmmirror.com/@pkgjs/parseargs/-/parseargs-0.11.0.tgz", {}, "sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg=="],
 
@@ -3737,7 +3748,7 @@
 
     "ejs": ["ejs@3.1.10", "https://registry.npmmirror.com/ejs/-/ejs-3.1.10.tgz", { "dependencies": { "jake": "^10.8.5" }, "bin": { "ejs": "bin/cli.js" } }, "sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA=="],
 
-    "electron": ["electron@34.5.8", "https://registry.npmmirror.com/electron/-/electron-34.5.8.tgz", { "dependencies": { "@electron/get": "^2.0.0", "@types/node": "^20.9.0", "extract-zip": "^2.0.1" }, "bin": { "electron": "cli.js" } }, "sha512-vxLD65mabTzYmEVa9KceMHM0+zO+vqgrhcyNVlmTd0IGV5J7XZ8v/qElm0o4YQ4wPeq7olZkUjZkBQQEdr23/g=="],
+    "electron": ["electron@37.10.3", "https://registry.npmmirror.com/electron/-/electron-37.10.3.tgz", { "dependencies": { "@electron/get": "^2.0.0", "@types/node": "^22.7.7", "extract-zip": "^2.0.1" }, "bin": { "electron": "cli.js" } }, "sha512-3IjCGSjQmH50IbW2PFveaTzK+KwcFX9PEhE7KXb9v5IT8cLAiryAN7qezm/XzODhDRlLu0xKG1j8xWBtZ/bx/g=="],
 
     "electron-builder": ["electron-builder@26.18.0", "https://registry.npmmirror.com/electron-builder/-/electron-builder-26.18.0.tgz", { "dependencies": { "app-builder-lib": "26.18.0", "builder-util": "26.16.0", "builder-util-runtime": "9.7.0", "chalk": "^4.1.2", "ci-info": "^4.2.0", "dmg-builder": "26.18.0", "fs-extra": "^10.1.0", "lazy-val": "^1.0.5", "simple-update-notifier": "2.0.0", "yargs": "^17.6.2" }, "bin": { "electron-builder": "./cli.js", "install-app-deps": "./install-app-deps.js" } }, "sha512-ASgIuQnOq4RuD8jMhS9hI0LS3EMRT1I/M5R6utqifB/BHN80IcCjBdt+DED+NmNPvmBgEtrlExXZitNdA7kXOg=="],
 
@@ -5893,8 +5904,6 @@
 
     "@pierre/diffs/diff": ["diff@9.0.0", "https://registry.npmmirror.com/diff/-/diff-9.0.0.tgz", {}, "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw=="],
 
-    "@pierre/trees/preact": ["preact@11.0.0-beta.0", "https://registry.npmmirror.com/preact/-/preact-11.0.0-beta.0.tgz", {}, "sha512-IcODoASASYwJ9kxz7+MJeiJhvLriwSb4y4mHIyxdgaRZp6kPUud7xytrk/6GZw8U3y6EFJaRb5wi9SrEK+8+lg=="],
-
     "@poppinss/dumper/@sindresorhus/is": ["@sindresorhus/is@7.2.0", "https://registry.npmmirror.com/@sindresorhus/is/-/is-7.2.0.tgz", {}, "sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw=="],
 
     "@poppinss/dumper/supports-color": ["supports-color@10.2.2", "https://registry.npmmirror.com/supports-color/-/supports-color-10.2.2.tgz", {}, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
@@ -6128,8 +6137,6 @@
     "echarts/tslib": ["tslib@2.3.0", "https://registry.npmmirror.com/tslib/-/tslib-2.3.0.tgz", {}, "sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg=="],
 
     "edgedriver/which": ["which@6.0.1", "https://registry.npmmirror.com/which/-/which-6.0.1.tgz", { "dependencies": { "isexe": "^4.0.0" }, "bin": { "node-which": "bin/which.js" } }, "sha512-oGLe46MIrCRqX7ytPUf66EAYvdeMIZYn3WaocqqKZAxrBpkqHfL/qvTyJ/bTk5+AqHCjXmrv3CEWgy368zhRUg=="],
-
-    "electron/@types/node": ["@types/node@20.19.43", "https://registry.npmmirror.com/@types/node/-/node-20.19.43.tgz", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA=="],
 
     "electron-builder/chalk": ["chalk@4.1.2", "https://registry.npmmirror.com/chalk/-/chalk-4.1.2.tgz", { "dependencies": { "ansi-styles": "^4.1.0", "supports-color": "^7.1.0" } }, "sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA=="],
 

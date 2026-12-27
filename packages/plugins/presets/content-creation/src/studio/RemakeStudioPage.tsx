@@ -7,7 +7,7 @@ import type { StoredRemakePlan, StoredRemakeRun, StoredRemakeSettings, StoredRem
 import { Button } from "../interactive/ig-ui";
 import { RiCheckLine, RiFileTextLine, RiFilmLine, RiLink, RiUploadLine } from "../interactive/ig-icons";
 import { ConfirmDialog } from "../canvas/ConfirmDialog";
-import { getUpstreamStill } from "../assets/preview-assets";
+import { getTemplateStill } from "../assets/preview-assets";
 import { settingsToModels } from "../remake/remake-settings";
 import { extractFirstVideoUrl } from "./remake-examples";
 import { FeaturedTemplateCard } from "./FeaturedTemplateCard";
@@ -471,13 +471,23 @@ export function RemakeStudioPage({
 						source: extra?.source,
 					});
 			const recordId = extra?.existingId ?? stored?.id;
+			// Sample media is imported only now, after the overwrite confirmation, so cancelling
+			// the dialog never leaves orphan assets in the project. Re-applying a saved sample
+			// remake restores the same covers instead of creating bare nodes.
+			let media = extra?.media;
+			if (!media && (!extra?.source || extra.source.kind === "sample")) {
+				const sample =
+					STUDIO_SAMPLES.find((item) => item.id === extra?.source?.sampleId) ??
+					STUDIO_SAMPLES.find((item) => item.plan.adaptedTitle === plan.adaptedTitle);
+				if (sample) media = await importSampleWorkflowMedia(runtime, cwd, sample);
+			}
 			const result = await runtime.applyRemakePlan(cwd, plan, {
 				idPrefix: `remake-${crypto.randomUUID().slice(0, 6)}`,
 				characterLabel: t("remake.node.character"),
 				sceneLabel: t("remake.node.scene"),
 				shotLabel: t("remake.node.shot"),
 				outputLabel: t("remake.node.output"),
-				...(extra?.media ? { media: extra.media } : {}),
+				...(media ? { media } : {}),
 				...(extra?.models ? { models: extra.models } : {}),
 				...(extra?.shotSource ? { shotSource: extra.shotSource } : {}),
 			});
@@ -521,9 +531,7 @@ export function RemakeStudioPage({
 					return;
 				}
 				setMessage(t("studio.remake.breakingDown"));
-				const media = await importSampleWorkflowMedia(runtime, cwd, sample);
 				applyExtra = {
-					...(media ? { media } : {}),
 					...(sample.coverUrl ? { coverUrl: sample.coverUrl } : {}),
 					source: {
 						kind: "sample",
@@ -714,6 +722,7 @@ export function RemakeStudioPage({
 				sourceLabel: activeRecord.name,
 				existingNodes: nodeCount,
 				coverUrl: activeRecord.coverUrl,
+				source: activeRecord.source,
 				existingId: activeRecord.id,
 				models: settingsToModels(activeRecord.settings),
 				shotSource: activeRecord.settings?.shotSource,
@@ -723,6 +732,7 @@ export function RemakeStudioPage({
 		}
 		await applyPlan(activeRecord.plan, activeRecord.name, {
 			coverUrl: activeRecord.coverUrl,
+			source: activeRecord.source,
 			existingId: activeRecord.id,
 			navigate: false,
 			models: settingsToModels(activeRecord.settings),
@@ -768,7 +778,7 @@ export function RemakeStudioPage({
 					{[0, 1].map((copy) => (
 						<div className="rmk-poster-set" key={copy}>
 							{POSTER_STILLS.map(({ name, focus }) => (
-								<img key={name} src={getUpstreamStill(name)} style={{ objectPosition: focus }} alt="" decoding="async" />
+								<img key={name} src={getTemplateStill(name)} style={{ objectPosition: focus }} alt="" decoding="async" />
 							))}
 						</div>
 					))}
@@ -964,7 +974,7 @@ export function RemakeStudioPage({
 
 				<section className="rmk-from-samples">
 					<h2 className="rmk-section-title">{t("studio.remake.fromSamples")}</h2>
-					<div className="otv-featured-grid">
+					<div className="cc-featured-grid">
 						{STUDIO_SAMPLES.map((sample) => (
 							<FeaturedTemplateCard
 								key={sample.id}

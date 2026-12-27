@@ -15,8 +15,8 @@ import Testing
 	/// every step's text at once and froze the phone.
 	@Test func everyPieceOfALongTurnIsARowOfItsOwn() {
 		let steps = (0 ..< 40).map { reply("a\($0)", text: "第 \($0) 步", tools: [tool("t\($0)")]) }
-		let chat = ChatLines.build([.user(id: "u1", text: "开始", at: 1)] + steps)
-		#expect(chat.lines.count == 84, "timestamp, message, header, a work group and a text per step, copy")
+		let chat = ChatLines.build([.user(id: "u1", text: "开始", at: 1)] + steps + [reply("a40", text: "全部完成")])
+		#expect(chat.lines.count == 86, "timestamp, message, header, fold, a text and a work group per step, answer, copy")
 		#expect(chat.lines.map(\.id).count == Set(chat.lines.map(\.id)).count)
 		#expect(chat.lines[2].id == "a0-head")
 		#expect(chat.lines.last?.id == "a0-foot")
@@ -44,9 +44,9 @@ import Testing
 			guard case let .piece(segment, live, ends, _) = line else { return nil }
 			return (segment.id, live, ends)
 		}
-		#expect(pieces.map(\.0) == ["a1-work", "a1-text", "a2-work"])
-		#expect(pieces.map(\.1) == [false, false, true])
-		#expect(pieces.map(\.2) == [false, false, true], "the last piece closes the turn")
+		#expect(pieces.map(\.0) == ["a1-text", "a1-work"], "the text comes before the tools it announces")
+		#expect(pieces.map(\.1) == [false, true])
+		#expect(pieces.map(\.2) == [false, true], "the last piece closes the turn")
 		#expect(!chat.lines.contains { $0.id == "a1-foot" })
 	}
 
@@ -114,6 +114,21 @@ import Testing
 		}
 		#expect(blockIds == ["a1-text-b0", "a1-text-b1"])
 		#expect(liveIds == ["a2-text"])
+	}
+
+	@Test func finishedWorkFoldsIntoABarThatOpensAgain() {
+		let items: [TranscriptItem] = [
+			.user(id: "u1", text: "修一下", at: 1),
+			reply("a1", text: "我先跑测试", tools: [tool("t1")]),
+			reply("a2", text: "修好了"),
+		]
+		let folded = ChatDisplayRows.build(items).rows
+		#expect(folded.map(\.id) == ["ts", "u1", "a1-head", "a1-fold", "a2-text-b0", "a1-foot"])
+		let opened = ChatDisplayRows.build(items, opened: ["a1"]).rows
+		#expect(opened.map(\.id) == ["ts", "u1", "a1-head", "a1-fold", "a1-text-b0", "a1-work", "a2-text-b0", "a1-foot"])
+		#expect(opened.contains(.fold(turnId: "a1", open: true)))
+		let running = ChatDisplayRows.build(items, waiting: true).rows
+		#expect(running.contains { $0.id == "a1-fold" }, "the answer is in: whether the session went idle yet makes no difference")
 	}
 
 	@Test func hidesLeadingTimestampWhenOlderHistoryExists() {

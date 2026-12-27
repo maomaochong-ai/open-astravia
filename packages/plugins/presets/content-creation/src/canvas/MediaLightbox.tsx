@@ -1,8 +1,7 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect } from "react";
-import { createPortal } from "react-dom";
+import { PluginPortal } from "./PluginPortal";
 import { useDialogFocus } from "./use-dialog-focus";
-import { getPluginPortalTarget } from "./plugin-portal";
 
 export interface MediaLightboxProps {
 	url: string;
@@ -29,15 +28,15 @@ export function MediaLightbox({ url, kind, title, subtitle, onClose }: MediaLigh
 	const dialog = (
 		<div
 			ref={dialogRef}
-			className="otv-lightbox-backdrop"
+			className="cc-lightbox-backdrop"
 			role="dialog"
 			aria-modal="true"
 			aria-label={label}
 			data-testid="media-lightbox"
 			onClick={onClose}
 		>
-			<div className="otv-lightbox-shell" onClick={(event) => event.stopPropagation()}>
-				<div className="otv-lightbox-bar">
+			<div className="cc-lightbox-shell" onClick={(event) => event.stopPropagation()}>
+				<div className="cc-lightbox-bar">
 					<div style={{ display: "flex", flexDirection: "column", gap: "var(--od-space-2)", minWidth: 0 }}>
 						<strong
 							style={{
@@ -50,18 +49,18 @@ export function MediaLightbox({ url, kind, title, subtitle, onClose }: MediaLigh
 							{label}
 						</strong>
 						{subtitle ? (
-							<span className="otv-subtle" style={{ fontSize: "var(--od-text-xs)" }}>
+							<span className="cc-subtle" style={{ fontSize: "var(--od-text-xs)" }}>
 								{subtitle}
 							</span>
 						) : null}
 					</div>
 					<div style={{ display: "flex", alignItems: "center", gap: "var(--od-space-6)", flexShrink: 0 }}>
-						<a className="otv-btn" href={url} download style={{ height: 30 }}>
+						<a className="cc-btn" href={url} download style={{ height: 30 }}>
 							<span>{kind === "video" ? "MP4" : "PNG"}</span>
 						</a>
 						<button
 							type="button"
-							className="otv-icon-btn"
+							className="cc-icon-btn"
 							aria-label={t("action.close")}
 							title={t("action.close")}
 							onClick={onClose}
@@ -70,16 +69,15 @@ export function MediaLightbox({ url, kind, title, subtitle, onClose }: MediaLigh
 						</button>
 					</div>
 				</div>
-				<div className="otv-lightbox-stage">
+				<div className="cc-lightbox-stage">
 					{kind === "video" ? (
-						<video key={url} src={url} controls autoPlay playsInline className="otv-lightbox-media" />
+						<video key={url} src={url} controls autoPlay playsInline className="cc-lightbox-media" />
 					) : (
-						<img src={url} alt={label} className="otv-lightbox-media" />
+						<img src={url} alt={label} className="cc-lightbox-media" />
 					)}
 				</div>
 			</div>
 		</div>
 	);
-	const target = getPluginPortalTarget();
-	return target ? createPortal(dialog, target) : dialog;
+	return <PluginPortal>{dialog}</PluginPortal>;
 }

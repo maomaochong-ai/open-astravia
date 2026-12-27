@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import type { OpenMarketplaceCatalog, OpenMarketplaceSourceSnapshot } from "@preload/api";
 import type { MarketAbility } from "@shared/lib/api";
+import { authSignedInAtom } from "@shared/store/auth-atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ cloud: true, fetchMarket: vi.fn(), language: { language: "en" } }));
@@ -95,6 +97,7 @@ const api = {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.cloud = true;
+	getDefaultStore().set(authSignedInAtom, true);
 	mocks.fetchMarket.mockResolvedValue([]);
 	api.listOpenMarketplaces.mockResolvedValue(catalog());
 	api.refreshOpenMarketplaces.mockResolvedValue(catalog("x-api-mcp"));
@@ -128,6 +131,15 @@ describe("useAbilityData independent markets", () => {
 		expect(mocks.fetchMarket).not.toHaveBeenCalled();
 		expect(result.current.error).toContain("abilities:error.loadFailed");
 		expect(result.current.error).toContain("Official");
+	});
+
+	it("does not request or report the cloud marketplace while signed out (open-source build)", async () => {
+		getDefaultStore().set(authSignedInAtom, false);
+		mocks.fetchMarket.mockRejectedValue(new Error("offline"));
+		const { result } = renderHook(() => useAbilityData());
+		await waitFor(() => expect(result.current.refreshing).toBe(false));
+		expect(mocks.fetchMarket).not.toHaveBeenCalled();
+		expect(result.current.error).toBeNull();
 	});
 
 	it("keeps GitHub usable when cloud fails and shows the separate failure", async () => {

@@ -14,7 +14,7 @@ interface ContentNodeHeaderProps {
 }
 
 /**
- * Colors for active/hover states come from `.otv-node*.otv-node-eyebrow-*` CSS.
+ * Colors for active/hover states come from `.cc-node*.cc-node-eyebrow-*` CSS.
  */
 export const ContentNodeHeader = memo(function ContentNodeHeader({
 	kind,
@@ -27,9 +27,9 @@ export const ContentNodeHeader = memo(function ContentNodeHeader({
 }: ContentNodeHeaderProps) {
 	const { t } = useTranslation();
 	return (
-		<div className="otv-node-eyebrow" data-active={active || undefined}>
-			<div className="otv-node-eyebrow-left">
-				<span className="otv-node-eyebrow-icon">
+		<div className="cc-node-eyebrow" data-active={active || undefined}>
+			<div className="cc-node-eyebrow-left">
+				<span className="cc-node-eyebrow-icon">
 					{status === "running" ? (
 						<span className="icon-[lucide--loader-circle] block size-3.5 animate-spin" aria-hidden="true" />
 					) : status === "queued" ? (
@@ -38,25 +38,25 @@ export const ContentNodeHeader = memo(function ContentNodeHeader({
 						<NodeKindIcon kind={kind} className="size-3.5" />
 					)}
 				</span>
-				<span className="otv-node-eyebrow-title" title={title}>
+				<span className="cc-node-eyebrow-title" title={title}>
 					{title}
 				</span>
 			</div>
-			<div className="otv-node-eyebrow-right">
+			<div className="cc-node-eyebrow-right">
 				{eyebrowRight ? (
-					<span className="otv-node-eyebrow-meta" data-kind="dimensions">
+					<span className="cc-node-eyebrow-meta" data-kind="dimensions">
 						{eyebrowRight}
 					</span>
 				) : null}
 				{status !== "idle" ? (
-					<span className="otv-node-eyebrow-meta" data-status={status}>
+					<span className="cc-node-eyebrow-meta" data-status={status}>
 						{t(`node.status.${status}`)}
 					</span>
 				) : null}
 				{locked ? (
 					<button
 						type="button"
-						className="otv-node-eyebrow-icon-btn nodrag nopan"
+						className="cc-node-eyebrow-icon-btn nodrag nopan"
 						title={t("action.unlockNode")}
 						aria-label={t("action.unlockNode")}
 						onPointerDown={(event) => event.stopPropagation()}

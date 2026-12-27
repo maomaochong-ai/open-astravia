@@ -6,6 +6,9 @@ export interface BashToolInput extends ToolEventInputBase {
 	command: string;
 	timeout?: number;
 	run_in_background?: boolean;
+	/** 沙箱会话里为这条命令申请的提权（ADR-0178）。 */
+	sandbox_permissions?: "network" | "unsandboxed";
+	justification?: string;
 }
 
 export interface ReadToolInput extends ToolEventInputBase {
@@ -24,6 +27,8 @@ export interface EditToolInput extends ToolEventInputBase {
 	path: string;
 	oldText?: string;
 	newText?: string;
+	/** 替换全部出现位置（仅精确文本模式）。 */
+	replaceAll?: boolean;
 	edits?: BlockEditInput[];
 }
 

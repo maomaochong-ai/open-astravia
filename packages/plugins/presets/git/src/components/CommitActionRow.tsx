@@ -1,5 +1,6 @@
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@astravia-org/ui";
-import { ChevronIcon, CommitIcon } from "./icons";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@astravia-org/ui";
+import { CheckIcon, ChevronIcon } from "./icons";
+import { IDLE_ACTION } from "./MessageComposer";
 
 export interface CommitActionExtra {
 	id: string;
@@ -9,7 +10,7 @@ export interface CommitActionExtra {
 }
 
 /**
- * 「提交」这一行：一颗实心绿主键 + 紧贴的下拉。
+ * 「提交」：一颗主键 + 紧贴的下拉，都是宿主的 Button。
  *
  * 面板与顶栏气泡共用同一个组件，而不是各写一遍同一串 class——两处的按钮必须长得一模一样，
  * 复制粘贴只会在下一次改动时悄悄分叉。主键负责最常做的事（无暂存时连「全部暂存」一起做），
@@ -36,34 +37,37 @@ export function CommitActionRow({
 	extras: readonly CommitActionExtra[];
 	onCommit: () => void;
 }): JSX.Element {
-	// 两半共用同一档绿：禁用时压成同色系的灰绿，而不是换成中性灰——后者会让按钮
-	// 断成「一块灰 + 一块绿」两个物件。
-	const tone = canCommit ? "bg-[#1f883d] text-white hover:bg-[#1a7f37]" : "bg-[#1f883d]/35 text-white/60";
+	// 底色画在外层，两半都透明：能不能提交，看起来都是完整的一颗按钮，中间不会裂开。
+	// 宿主 Button 自带的底色、圆角、边框优先级高于插件，要 ! 才盖得过。
+	const half = `border-0! bg-transparent! text-inherit! opacity-100! ${canCommit ? "hover:bg-background/10!" : "hover:bg-foreground/[0.06]!"}`;
 
 	return (
-		<div className="flex items-stretch overflow-hidden rounded-lg">
-			<button
+		<div className={`flex w-full min-w-0 items-stretch overflow-hidden rounded-lg transition-colors ${canCommit ? "bg-foreground text-background" : IDLE_ACTION}`}>
+			<Button
 				type="button"
+				variant="ghost"
 				disabled={!canCommit}
 				title={disabledReason ?? undefined}
 				onClick={onCommit}
-				className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 px-2 text-[12px] font-medium transition-colors ${tone}`}
+				className={`min-w-0 flex-1 rounded-r-none! text-[12.5px] ${half}`}
 			>
-				<CommitIcon className="h-3.5 w-3.5 shrink-0" />
+				<CheckIcon className="size-3.5" />
 				<span className="truncate">{label}</span>
-			</button>
+			</Button>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="icon"
 						disabled={busy}
 						title={moreLabel}
 						aria-label={moreLabel}
-						// 分隔线只占八成高度并居中：通高的那条会把按钮视觉上劈成两半。
-						className={`relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors before:absolute before:top-[10%] before:left-0 before:h-[80%] before:w-px before:bg-white/15 ${tone}`}
+						// 两半之间一条不顶边的细线。
+						className={`relative rounded-l-none! before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-current before:opacity-25 ${half}`}
 					>
-						<ChevronIcon className="h-3.5 w-3.5" />
-					</button>
+						<ChevronIcon className="size-3.5" />
+					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" data-astravia-plugin-root="git">
 					{extras.map((extra) => (

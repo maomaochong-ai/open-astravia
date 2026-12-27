@@ -1,12 +1,10 @@
 import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
-import type { ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
-import type { ChatToolCallPresentationViewModel } from "@shared/store/atoms";
+import type { ChatToolCallPresentationViewModel, ThinkingBlock, ToolCallBlock } from "@shared/store/atoms";
 import { languageAtom, pluginAgentToolLabelsAtom, pluginI18nByIdAtom } from "@shared/store/atoms";
-import { LiveThinkingView } from "@astravia-org/theme-ui/chat/LiveThinkingView";
 import { ProgressGroup } from "@astravia-org/theme-ui/chat/ProgressGroupView";
 import { SegmentShell } from "@astravia-org/theme-ui/chat/MessageBlockSegmentsView";
 import { useAtomValue } from "jotai";
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { CompactionBlockView } from "../blocks/CompactionBlock";
 import { ErrorBlockView } from "../blocks/ErrorBlock";
@@ -15,11 +13,14 @@ import { ConciseThinkingBlockView } from "../blocks/ThinkingBlock";
 import { EmbeddedToolCallBlockView, ToolCallBlockView } from "../blocks/ToolCallBlock";
 import { toolLabel } from "../blocks/tool-views/shared/parse-tool";
 import { useExpansion } from "./expansionStore";
-import type { GroupBlock, ProgressGroupSegment, WorkSegment } from "./progressGroupModel";
-import { isProgressGroupDone } from "./progressGroupModel";
+import type { GroupBlock, WorkGroupSegment, WorkSegment } from "./progressGroupModel";
+import { workSections, workSegmentKey, workSteps } from "./progressGroupModel";
 import { compactWorkActivityText, selectWorkGroupActivity } from "./workActivityModel";
 import { ToolCallPresentation } from "./ToolCallPresentation";
 import { ContentRenderer } from "./ContentRendering";
+import { PROCESS_ROW_ALIGN } from "./rowAlignment";
+import { formatTurnDuration } from "./turnDuration";
+import { workDurationSeconds } from "./workDurationModel";
 
 function useToolLabelInputs(): void {
 	// toolLabel reads these stores outside React; subscribe here so live titles and rows
@@ -64,39 +65,56 @@ const StageRow = memo(function StageRow({ block, exportMode }: StageRowProps) {
 	);
 });
 
-interface StageGroupProps {
-	segment: ProgressGroupSegment;
-	fallbackTitle: string;
+interface WorkGroupProps {
+	segment: WorkGroupSegment;
 	exportMode: boolean;
 	isLiveActivity: boolean;
 	liveThinkingId?: string | null;
 }
 
-const StageGroup = memo(function StageGroup({
-	segment,
-	fallbackTitle,
-	exportMode,
-	isLiveActivity,
-	liveThinkingId,
-}: StageGroupProps) {
-	const [expanded, toggle] = useExpansion(`stage:${segment.id}`);
+/** One quiet row for a stretch of work: titled by its stage (their number once several are done), or by how long it took when the agent named none. */
+const WorkGroup = memo(function WorkGroup({ segment, exportMode, isLiveActivity, liveThinkingId }: WorkGroupProps) {
+	const [expanded, toggle] = useExpansion(`stage:${workSegmentKey(segment)}`);
 	const { t } = useTranslation("chat");
 	useToolLabelInputs();
-	const done = isProgressGroupDone(segment);
-	const activity = isLiveActivity && !done ? selectWorkGroupActivity(segment.blocks) : null;
-	let liveTitle: string | null = null;
+	const steps = workSteps(segment.blocks);
+	const tools = steps.filter((block): block is ToolCallBlock => block.type === "tool_call");
+	const done = !isLiveActivity && tools.every((block) => block.status !== "pending");
+
+	const activity = isLiveActivity ? selectWorkGroupActivity(steps) : null;
+	let action: string | null = null;
 	if (activity?.type === "thinking") {
-		liveTitle = t("messageList.progressGroup.thinkingActivity", { text: activity.preview });
+		action = t("messageList.progressGroup.thinking");
 	} else if (activity?.type === "tool") {
 		const phase = compactWorkActivityText(activity.block.currentPhase ?? "");
 		const description = compactWorkActivityText(
 			typeof activity.block.args.description === "string" ? activity.block.args.description : "",
 		);
-		liveTitle = phase || description || toolLabel(activity.block, true).name;
+		action = phase || description || toolLabel(activity.block, true).name;
 	}
+
+	const sections = workSections(segment.blocks);
+	const seconds = workDurationSeconds(segment.blocks);
+	const duration = seconds === null ? null : formatTurnDuration(Math.max(1, seconds), t);
+	// 做完后留下阶段标题：比用时更说明做了什么。做过几个阶段时只说个数，免得整段用时看着像最后一个阶段的。
+	const stageCount = sections.filter((section) => section.title).length;
+	const stage = !done
+		? segment.stage
+		: stageCount > 1
+			? t("messageList.progressGroup.stageCount", { count: stageCount })
+			: (sections.at(-1)?.title ?? segment.stage);
+	let title: string;
+	if (stage) title = stage;
+	else if (!done) title = action ?? t("messageList.progressGroup.genericRunning");
+	else if (tools.length === 0) title = t("messageList.progressGroup.thinkingLabel");
+	else if (duration === null) title = t("messageList.progressGroup.worked");
+	else title = t("messageList.progressGroup.workedFor", { duration });
+	// 阶段标题几步才换一次；进行中旁边带上当前动作，一步跑得久时不像卡住，做完换成用时。
+	const detail = stage ? (done ? duration : action) : null;
+
 	return (
 		<ProgressGroup.Root
-			blockCount={segment.blocks.length}
+			blockCount={steps.length}
 			done={done}
 			exportMode={exportMode}
 			expanded={expanded}
@@ -104,44 +122,76 @@ const StageGroup = memo(function StageGroup({
 		>
 			<ProgressGroup.Frame>
 				<ProgressGroup.Trigger>
-					<ProgressGroup.Status />
-					<ProgressGroup.Title>
-						{liveTitle ?? segment.summary ?? segment.label ?? fallbackTitle}
-					</ProgressGroup.Title>
+					<ProgressGroup.Title>{title}</ProgressGroup.Title>
+					{detail ? (
+						<span
+							data-work-detail=""
+							className="min-w-0 shrink-[99] truncate text-[12px] text-muted-foreground/50"
+						>
+							{`· ${detail}`}
+						</span>
+					) : null}
 					<ProgressGroup.Chevron />
 				</ProgressGroup.Trigger>
 				<ProgressGroup.Content>
-					{/* thinking 与工具调用按原顺序同列，展开阶段后才可见。 */}
-					{segment.blocks.map((block) =>
-						block.type === "tool_call" ? (
-							block.toolName === CODEMODE_TOOL ? (
-								<ContentRenderer key={block.toolCallId} block={block} exportMode={exportMode}>
-									<EmbeddedToolCallBlockView block={block} exportMode={exportMode} aliased />
-								</ContentRenderer>
-							) : (
-								<StageRow key={block.toolCallId} block={block} exportMode={exportMode} />
-							)
-						) : (
-							<ContentRenderer key={block.id} block={block} exportMode={exportMode}>
-								{liveThinkingId === block.id ? (
-									// 进行中的思考就地展示实时滚动卡片，不脱离所属阶段组。
-									<LiveThinkingView key={`thinking-${block.id}`} text={block.text} />
-								) : (
-									<ConciseThinkingBlockView
-										key={`thinking-${block.id}`}
-										text={block.text}
-										exportMode={exportMode}
-										title={t("messageList.progressGroup.thinkingLabel")}
-									/>
-								)}
-							</ContentRenderer>
-						),
-					)}
+					{sections.map((section) => (
+						<Fragment key={section.key}>
+							{/* 只有一个阶段时，标题就是这一行本身，不再重复。 */}
+							{section.title && sections.length > 1 ? (
+								<ProgressGroup.RowFrame>
+									<div className="px-1.5 pt-1.5 pb-0.5 text-[12px] font-medium text-muted-foreground">
+										{section.title}
+									</div>
+								</ProgressGroup.RowFrame>
+							) : null}
+							{section.steps.map((block) => (
+								<WorkStep
+									key={block.type === "tool_call" ? block.toolCallId : block.id}
+									block={block}
+									exportMode={exportMode}
+									thinkingLive={block.type === "thinking" && liveThinkingId === block.id}
+								/>
+							))}
+						</Fragment>
+					))}
 				</ProgressGroup.Content>
 			</ProgressGroup.Frame>
 		</ProgressGroup.Root>
 	);
 });
+
+function WorkStep({
+	block,
+	exportMode,
+	thinkingLive,
+}: {
+	block: GroupBlock;
+	exportMode: boolean;
+	thinkingLive: boolean;
+}): JSX.Element {
+	if (block.type === "thinking") {
+		return (
+			<ContentRenderer block={block} exportMode={exportMode}>
+				<ProgressGroup.RowFrame>
+					<ConciseThinkingBlockView
+						id={block.id}
+						text={block.text}
+						pending={thinkingLive}
+						exportMode={exportMode}
+					/>
+				</ProgressGroup.RowFrame>
+			</ContentRenderer>
+		);
+	}
+	if (block.toolName === CODEMODE_TOOL) {
+		return (
+			<ContentRenderer block={block} exportMode={exportMode}>
+				<EmbeddedToolCallBlockView block={block} exportMode={exportMode} aliased />
+			</ContentRenderer>
+		);
+	}
+	return <StageRow block={block} exportMode={exportMode} />;
+}
 
 interface WorkSegmentRendererProps {
 	segment: WorkSegment;
@@ -150,7 +200,7 @@ interface WorkSegmentRendererProps {
 	isStreamingTail?: boolean;
 	/** This is the last process segment in the currently streaming assistant turn. */
 	isLiveActivity?: boolean;
-	/** 仍在追加的 thinking block id：就地换成实时滚动卡片。 */
+	/** 仍在追加的 thinking block id：该行显示为进行中。 */
 	liveThinkingId?: string | null;
 	animateIn?: boolean;
 	exportMode?: boolean;
@@ -174,24 +224,13 @@ function arePropsEqual(previous: WorkSegmentRendererProps, next: WorkSegmentRend
 	}
 	const a = previous.segment;
 	const b = next.segment;
-	if (a.type !== b.type) return false;
-	if (a.type === "single") return b.type === "single" && a.block === b.block;
-	if (a.type === "tool_group") return b.type === "tool_group" && areBlocksEqual(a.blocks, b.blocks as GroupBlock[]);
-	if (a.type === "progress_divider") return b.type === "progress_divider" && a.block === b.block;
-	const other = b as ProgressGroupSegment;
-	return (
-		a.label === other.label &&
-		a.summary === other.summary &&
-		a.closed === other.closed &&
-		areBlocksEqual(a.blocks, other.blocks)
-	);
+	if (a.type === "single" || b.type === "single") return a.type === "single" && b.type === "single" && a.block === b.block;
+	return a.stage === b.stage && areBlocksEqual(a.blocks, b.blocks);
 }
 
 /**
- * Work-mode segment renderer. Completed stages carry agent-authored titles;
- * the active stage projects its latest tool/thinking activity while keeping
- * the full rows folded. Errors and plugin tool cards were already bubbled out
- * by `groupBlocksForWork`.
+ * Renders one segment from `groupBlocksForWork`: a group as one folded row, everything else
+ * (texts, errors, plugin cards) as itself.
  */
 export const WorkSegmentRenderer = memo(function WorkSegmentRenderer({
 	segment,
@@ -203,46 +242,11 @@ export const WorkSegmentRenderer = memo(function WorkSegmentRenderer({
 	animateIn = false,
 	exportMode = false,
 }: WorkSegmentRendererProps) {
-	const { t } = useTranslation("chat");
 	let content: JSX.Element | null;
-
-	if (segment.type === "progress_divider") {
-		// Work 渲染下 progress 本身不成卡片，标题已由所属阶段承载。
-		content = null;
-	} else if (segment.type === "progress_group") {
+	if (segment.type === "tool_group") {
 		content = (
-			<StageGroup
+			<WorkGroup
 				segment={segment}
-				fallbackTitle={t("messageList.progressGroup.fallbackTitle")}
-				exportMode={exportMode}
-				isLiveActivity={isLiveActivity}
-				liveThinkingId={liveThinkingId}
-			/>
-		);
-	} else if (segment.type === "tool_group") {
-		// No progress call in this message: heuristic grouping with a generic title.
-		const blocks = segment.blocks as (ToolCallBlock | ThinkingBlock)[];
-		const toolBlocks = blocks.filter((block): block is ToolCallBlock => block.type === "tool_call");
-		const done = toolBlocks.every((block) => block.status !== "pending");
-		const firstThinking = blocks.find((block): block is ThinkingBlock => block.type === "thinking");
-		content = (
-			<StageGroup
-				segment={{
-					type: "progress_group",
-					// 兜底组没有 progress 调用可依附，用首个 block 的 id 保证展开态 key 稳定且不串。
-					id: `heuristic-${toolBlocks[0]?.toolCallId ?? firstThinking?.id ?? "empty"}`,
-					stageId: "heuristic",
-					closed: done && !isLiveActivity,
-					blocks,
-				}}
-				fallbackTitle={
-					// 纯 thinking 的兜底组不该说「完成了 0 步操作」。
-					toolBlocks.length === 0
-						? t(isLiveActivity ? "messageList.progressGroup.thinking" : "messageList.progressGroup.thinkingLabel")
-						: done
-							? t("messageList.progressGroup.genericDone", { count: toolBlocks.length })
-							: t("messageList.progressGroup.genericRunning")
-				}
 				exportMode={exportMode}
 				isLiveActivity={isLiveActivity}
 				liveThinkingId={liveThinkingId}
@@ -254,17 +258,15 @@ export const WorkSegmentRenderer = memo(function WorkSegmentRenderer({
 				content = <TextBlockView text={segment.block.text} isStreamingTail={isStreamingTail} />;
 				break;
 			case "thinking":
-				// 正在追加的那条就地展示实时滚动卡片，结束后回到折叠条。
-				content =
-					liveThinkingId === segment.block.id ? (
-						<LiveThinkingView text={segment.block.text} />
-					) : (
-						<ConciseThinkingBlockView
-							text={segment.block.text}
-							exportMode={exportMode}
-							title={t("messageList.progressGroup.thinkingLabel")}
-						/>
-					);
+				content = (
+					<ConciseThinkingBlockView
+						id={segment.block.id}
+						text={segment.block.text}
+						pending={liveThinkingId === segment.block.id}
+						exportMode={exportMode}
+						plain
+					/>
+				);
 				break;
 			case "tool_call":
 				content = presentation ? (
@@ -283,7 +285,11 @@ export const WorkSegmentRenderer = memo(function WorkSegmentRenderer({
 				content = <ErrorBlockView block={segment.block} exportMode={exportMode} />;
 				break;
 			case "compaction":
-				content = <CompactionBlockView block={segment.block} exportMode={exportMode} />;
+				content = (
+					<div className={PROCESS_ROW_ALIGN}>
+						<CompactionBlockView block={segment.block} exportMode={exportMode} />
+					</div>
+				);
 				break;
 			default:
 				content = null;
@@ -292,7 +298,7 @@ export const WorkSegmentRenderer = memo(function WorkSegmentRenderer({
 
 	return (
 		<SegmentShell animateIn={animateIn}>
-			{segment.type === "single" || segment.type === "progress_divider" ? (
+			{segment.type === "single" ? (
 				<ContentRenderer block={segment.block} isStreamingTail={isStreamingTail} exportMode={exportMode}>
 					{content}
 				</ContentRenderer>

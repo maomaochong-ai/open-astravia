@@ -22,6 +22,22 @@ export function createOfficialSkillsApi(
 			assertOfficial();
 			await skills.uninstall(capabilitySessionId, name, type);
 		},
+		readSwarm: async (name) => {
+			assertOfficial();
+			return skills.readSwarm(capabilitySessionId, name);
+		},
+		createSwarm: async (input) => {
+			assertOfficial();
+			return skills.createSwarm(capabilitySessionId, input);
+		},
+		updateSwarm: async (input) => {
+			assertOfficial();
+			return skills.updateSwarm(capabilitySessionId, input);
+		},
+		deleteSwarm: async (name) => {
+			assertOfficial();
+			return skills.deleteSwarm(capabilitySessionId, name);
+		},
 		installFromMarket: async (type, slug) => {
 			assertOfficial();
 			// 市场下载走主进程鉴权/匿名通道，不经 capability session。

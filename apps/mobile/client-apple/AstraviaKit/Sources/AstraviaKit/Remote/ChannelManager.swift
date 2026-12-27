@@ -33,6 +33,8 @@ public struct ChannelManagerOptions {
 	public var rttSampleIntervalMs: Double = 2_000
 	/// How long a request waits for a recovering connection to catch up.
 	public var recoveryWaitMs: Double = 3_000
+	/// How long a request too large for P2P waits for a standby when none is up.
+	public var standbyWaitMs: Double = 15_000
 	public var now: () -> Double = WallClock.nowMs
 
 	public init(desktop: DesktopRecord, link: LinkIdentity, createTransport: @escaping TransportFactory) {
@@ -82,6 +84,10 @@ public final class ChannelManager {
 			watch = nil
 		}
 	}
+
+	/// Largest serialized payload sent over P2P. A WebRTC data channel fails for good on a
+	/// message over 256 KiB, and sealing a request makes it 4/3 of its size on the wire.
+	nonisolated static let maxP2pPayloadBytes = 190_000
 
 	public private(set) var snapshot: LinkSnapshot = .offline
 	private var active: Candidate?
@@ -232,15 +238,34 @@ public final class ChannelManager {
 
 	public func request(_ method: RemoteRequestMethod, payload: JSONValue? = nil, sessionId: String? = nil) async throws -> JSONValue? {
 		guard let active, snapshot.status == .online, snapshot.peerOnline else { throw LinkOfflineError() }
+		var connection = active.connection
+		if active.channel == .p2p, let payload, payload.serialized().utf8.count > Self.maxP2pPayloadBytes {
+			connection = try await connectionBesideP2p()
+		}
 		// A sequence gap puts the connection into `recovering` until the desktop
 		// replays the missing tail, which is typical right after a (re)connect.
 		// The link is still up, so wait for the replay instead of failing.
-		if active.connection.state == .recovering {
-			_ = await waitForState(active.connection, .online, timeoutMs: options.recoveryWaitMs)
+		if connection.state == .recovering {
+			_ = await waitForState(connection, .online, timeoutMs: options.recoveryWaitMs)
 		}
 		// Not taken as the latency: a request's round trip includes the desktop's work on it,
 		// hundreds of milliseconds for a session list, which made the figure jump.
-		return try await active.connection.request(method, payload: payload, sessionId: sessionId)
+		return try await connection.request(method, payload: payload, sessionId: sessionId)
+	}
+
+	/// The LAN or relay connection for a request P2P cannot carry, such as a picture: the
+	/// standby, opened now if there is none. The desktop answers on the link a request came in on.
+	private func connectionBesideP2p() async throws -> RemoteConnection {
+		let deadline = options.now() + options.standbyWaitMs
+		while running, let active {
+			// P2P dropped meanwhile, and the link fell back to a channel without the limit.
+			if active.channel != .p2p { return active.connection }
+			if let standby, standby.connection.state == .online || standby.connection.state == .recovering { return standby.connection }
+			guard options.now() < deadline else { break }
+			scheduleStandby(afterMs: 0)
+			try await Task.sleep(nanoseconds: 50_000_000)
+		}
+		throw LinkOfflineError()
 	}
 
 	private func attempt() async {

@@ -362,32 +362,46 @@ func TestStart_OffsetAdvances(t *testing.T) {
 	}
 }
 
-func TestStart_AllowedUserFilter(t *testing.T) {
+func TestStart_InboundSetsAddressedAndPrivate(t *testing.T) {
 	f := newFakeAPI(t)
 	f.serveGetMe("astraviabot")
 	f.serveUpdatesOnce(
-		privateTextUpdate(1, 555, 555, 1, "from stranger"),
-		privateTextUpdate(2, 100, 100, 2, "from friend"),
+		privateTextUpdate(1, 100, 100, 1, "from friend"),
 	)
 
-	tr := newTestTransport(t, f, Options{AllowedUserIDs: []int64{100}})
+	tr := newTestTransport(t, f, Options{})
 	ch := make(chanHandler, 8)
 	runTransport(t, tr, ch)
 
 	select {
 	case m := <-ch:
 		if m.UserID != "100" || m.Text != "from friend" {
-			t.Errorf("filter passed the wrong message: %+v", m)
+			t.Errorf("unexpected message: %+v", m)
+		}
+		if !m.Addressed || !m.Private {
+			t.Errorf("DM must be Addressed=true Private=true: %+v", m)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("allowed user's message never arrived")
+		t.Fatal("private message never arrived")
 	}
-	// Both updates were in one batch and dispatch is sequential, so if the
-	// stranger's message had passed it would have arrived first.
+}
+
+func TestHandleCallback_SetsAddressedAndPrivate(t *testing.T) {
+	tr := newTestTransport(t, newFakeAPI(t), Options{})
+	ch := make(chanHandler, 4)
+	tr.handleCallback(context.Background(), &callbackQuery{
+		ID:   "cb-1",
+		From: tgUser{ID: 100},
+		Data: "yes",
+	}, ch)
+
 	select {
 	case m := <-ch:
-		t.Errorf("unexpected extra inbound: %+v", m)
-	default:
+		if !m.Addressed || !m.Private {
+			t.Errorf("callback must be Addressed=true Private=true: %+v", m)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("callback never arrived")
 	}
 }
 
@@ -991,5 +1005,42 @@ func TestTelegram_Integration_ConnectAndStop(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Error("Start did not return after Stop+cancel")
+	}
+}
+
+type denyAdmitHandler struct {
+	mu  sync.Mutex
+	got []transport.InboundMessage
+}
+
+func (h *denyAdmitHandler) HandleInbound(_ context.Context, m transport.InboundMessage) error {
+	h.mu.Lock()
+	h.got = append(h.got, m)
+	h.mu.Unlock()
+	return nil
+}
+
+func (h *denyAdmitHandler) Admit(transport.Sender) bool { return false }
+
+func TestHandleMessage_AdmitBeforeMediaDownload(t *testing.T) {
+	f := newFakeAPI(t)
+	f.handle("getFile", func(_ []byte, w http.ResponseWriter, _ *http.Request) {
+		respondResult(w, map[string]any{"file_id": "big", "file_path": "photos/big.dat"})
+	})
+	tr := newTestTransport(t, f, Options{InboxDir: t.TempDir()})
+	h := &denyAdmitHandler{}
+
+	tr.handleMessage(context.Background(), &tgMessage{
+		MessageID: 7,
+		From:      &tgUser{ID: 100},
+		Chat:      tgChat{ID: 100, Type: "private"},
+		Photo: []photoSize{
+			{FileID: "small", Width: 90, Height: 90},
+			{FileID: "big", Width: 800, Height: 600},
+		},
+	}, h)
+
+	if n := len(f.recorded("getFile")); n != 0 {
+		t.Errorf("denied sender must not trigger media download, saw %d getFile calls", n)
 	}
 }

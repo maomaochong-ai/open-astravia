@@ -36,6 +36,16 @@ describe("SubagentCoordinator scheduling", () => {
 		expect(fixture.coordinator.get("third")).toMatchObject({ status: "queued" });
 	});
 
+	it("starts queued subagents immediately when the concurrency limit is raised", async () => {
+		const fixture = createFixture({ maxConcurrent: 1 });
+		fixture.coordinator.spawnMany([request("first"), request("second")]);
+		await waitUntil(() => fixture.coordinator.get("first")?.status === "running");
+		expect(fixture.coordinator.get("second")?.status).toBe("queued");
+
+		fixture.coordinator.setMaxConcurrent(2);
+		await waitUntil(() => fixture.coordinator.get("second")?.status === "running");
+	});
+
 	it("interrupts and resumes the same transcript through follow-up", async () => {
 		const fixture = createFixture();
 		await fixture.coordinator.spawn(request("resumable"));

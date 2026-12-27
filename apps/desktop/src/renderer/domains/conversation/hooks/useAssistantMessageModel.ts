@@ -3,6 +3,7 @@ import type { ChatAgentMessageViewModel } from "@shared/store/atoms";
 import { pluginToolCallSlotsAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
+import { earlierReplyHiddenBlocks, hiddenSegmentKeys } from "../components/message-list/earlierReplyFold";
 import {
 	findLastProcessBlockIndex,
 	getAssistantFoldData,
@@ -12,23 +13,23 @@ import {
 } from "../components/message-list/messageBlockModel";
 import { groupBlocksForWork } from "../components/message-list/progressGroupModel";
 import type { AssistantMessageModel } from "../components/message-list/types";
-import { pinApprovedPlanBlocks } from "../services/plan-review";
 
 interface AssistantMessageModelInput {
-	expanded: boolean;
 	exportMode: boolean;
 	isStreaming: boolean;
 	isTailMessage: boolean;
+	/** The user has sent another message since this reply. */
+	isEarlier?: boolean;
 	message: ChatAgentMessageViewModel;
 	/** The Runtime is predicting the next prompt; shown on the tail reply once it has finished. */
 	predicting?: boolean;
 }
 
 export function useAssistantMessageModel({
-	expanded,
 	exportMode,
 	isStreaming,
 	isTailMessage,
+	isEarlier = false,
 	message,
 	predicting = false,
 }: AssistantMessageModelInput): AssistantMessageModel {
@@ -51,32 +52,19 @@ export function useAssistantMessageModel({
 		() => getAssistantFoldData(message.blocks, customToolNames),
 		[message.blocks, customToolNames],
 	);
-	const visibleBlocks = useMemo(() => {
-		// 收起时渲染整个答案区（含插件产物卡片），而不是只留文本。
-		if (exportMode && foldData) return foldData.answerBlocks;
-		if (!foldData || expanded || isCurrentlyStreaming) return message.blocks;
-		return pinApprovedPlanBlocks(foldData.processBlocks, foldData.answerBlocks);
-	}, [expanded, exportMode, foldData, isCurrentlyStreaming, message.blocks]);
+	// 每段文字都留在原处，其间的步骤各自收成一行；只有导出仍把过程整体收进折叠条。
+	const visibleBlocks = exportMode && foldData ? foldData.answerBlocks : message.blocks;
 	const segments = useMemo(
 		() => groupBlocksForWork(visibleBlocks, customToolNames, isCurrentlyStreaming, standaloneToolCallIds),
 		[visibleBlocks, customToolNames, isCurrentlyStreaming, standaloneToolCallIds],
 	);
-	// 折叠条按「阶段数」计数，而不是原始 block 数——用户看到的单位就是阶段。
-	const processSegments = useMemo(() => {
-		if (exportMode || isCurrentlyStreaming || !foldData) return [];
-		return groupBlocksForWork(foldData.processBlocks, customToolNames, false, standaloneToolCallIds);
-	}, [exportMode, isCurrentlyStreaming, foldData, customToolNames, standaloneToolCallIds]);
-
-	const answerSegments = useMemo(() => {
-		if (exportMode || isCurrentlyStreaming || !foldData) return segments;
-		return groupBlocksForWork(
-			expanded ? foldData.answerBlocks : pinApprovedPlanBlocks(foldData.processBlocks, foldData.answerBlocks),
-			customToolNames,
-			false,
-			standaloneToolCallIds,
-		);
-	}, [exportMode, isCurrentlyStreaming, foldData, segments, expanded, customToolNames, standaloneToolCallIds]);
-
+	// 停止或失败的回复没有像样的结论，照原样留着。
+	const foldsEarlier = isEarlier && !exportMode && !isCurrentlyStreaming && message.phase === "completed";
+	const earlierSegmentKeys = useMemo(() => {
+		if (!foldsEarlier) return null;
+		const hidden = earlierReplyHiddenBlocks(message.blocks, customToolNames, standaloneToolCallIds);
+		return hidden && hiddenSegmentKeys(segments, hidden);
+	}, [customToolNames, foldsEarlier, message.blocks, segments, standaloneToolCallIds]);
 	const workFoldCount = useMemo(() => {
 		if (!foldData) return 0;
 		const processSegments = groupBlocksForWork(
@@ -85,8 +73,7 @@ export function useAssistantMessageModel({
 			false,
 			presentationToolCallIds,
 		);
-		return processSegments.filter((segment) => segment.type === "progress_group" || segment.type === "tool_group")
-			.length;
+		return processSegments.filter((segment) => segment.type === "tool_group").length;
 	}, [foldData, customToolNames, presentationToolCallIds]);
 	const exportProcessSegments = useMemo(
 		() =>
@@ -118,7 +105,13 @@ export function useAssistantMessageModel({
 				.filter(Boolean)
 				.join("\n\n");
 		}
-		if (findLastProcessBlockIndex(blocks, customToolNames) !== -1) return "";
+		if (findLastProcessBlockIndex(blocks, customToolNames) !== -1) {
+			// 停在某一步上、没有收尾：复制最后写出的那段。
+			const texts = blocks.filter(
+				(block): block is TextBlock => block.type === "text" && block.text.trim().length > 0,
+			);
+			return texts.at(-1)?.text.trim() ?? "";
+		}
 		return blocks
 			.filter((block): block is TextBlock => block.type === "text")
 			.map((block) => block.text.trim())
@@ -128,6 +121,7 @@ export function useAssistantMessageModel({
 
 	return {
 		conclusionText,
+		earlierSegmentKeys,
 		exportProcessSegments,
 		foldData,
 		isCurrentlyStreaming,
@@ -135,8 +129,6 @@ export function useAssistantMessageModel({
 		liveThinkingId,
 		workFoldCount,
 		segments,
-		processSegments,
-		answerSegments,
 		durationAvailable:
 			message.durationSeconds !== undefined &&
 			Number.isFinite(message.durationSeconds) &&

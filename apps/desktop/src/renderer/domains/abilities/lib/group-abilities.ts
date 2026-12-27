@@ -11,16 +11,24 @@ import {
 	ABILITY_CATEGORY_OTHER,
 	ABILITY_GROUP_PERSONAL_SKILLS,
 	ABILITY_GROUP_PERSONAL_TOOLS,
+	ABILITY_GROUP_SWARM_SKILLS,
 	ABILITY_GROUP_UNIVERSAL_SKILLS,
 	type AbilityGroup,
 	type AbilityItem,
 } from "../types";
-import { isUniversalSkill } from "./ability-catalog-query";
+import { isSwarmSkill, isUniversalSkill } from "./ability-catalog-query";
 
 /** 少于这个数量的分类不单独成组。 */
 const MIN_CATEGORY_SIZE = 2;
 
-export function groupAbilities(items: AbilityItem[]): AbilityGroup[] {
+/** 蜂巢技能组：排在最前，内置在前；没有蜂巢技能时为空。 */
+function swarmSkillGroup(items: AbilityItem[]): AbilityGroup[] {
+	const swarm = items.filter(isSwarmSkill).sort((a, b) => Number(b.isBuiltin) - Number(a.isBuiltin));
+	return swarm.length > 0 ? [{ category: ABILITY_GROUP_SWARM_SKILLS, items: swarm }] : [];
+}
+
+export function groupAbilities(allItems: AbilityItem[]): AbilityGroup[] {
+	const items = allItems.filter((item) => !isSwarmSkill(item));
 	const categorySizes = new Map<string, number>();
 	// 不同来源可能只提供部分语言：逐语言补齐，冲突时保留先到的非空译名。
 	const i18nByCategory = new Map<string, Record<string, string>>();
@@ -46,7 +54,7 @@ export function groupAbilities(items: AbilityItem[]): AbilityGroup[] {
 		else buckets.set(key, [item]);
 	}
 
-	return Array.from(buckets, ([category, list]) => ({
+	const categories = Array.from(buckets, ([category, list]) => ({
 		category,
 		categoryI18n: i18nByCategory.get(category),
 		items: list,
@@ -57,6 +65,7 @@ export function groupAbilities(items: AbilityItem[]): AbilityGroup[] {
 			b.items.length - a.items.length ||
 			a.category.localeCompare(b.category),
 	);
+	return [...swarmSkillGroup(allItems), ...categories];
 }
 
 function groupRank(category: string): number {
@@ -71,9 +80,12 @@ function groupRank(category: string): number {
  * 以及各 Agent 共用目录里的通用技能。
  */
 export function groupPersonalAbilities(items: AbilityItem[]): AbilityGroup[] {
-	const universal = items.filter(isUniversalSkill);
-	const own = items.filter((item) => !isUniversalSkill(item));
+	const swarm = items.filter(isSwarmSkill).sort((a, b) => Number(b.isBuiltin) - Number(a.isBuiltin));
+	const rest = items.filter((item) => !isSwarmSkill(item));
+	const universal = rest.filter(isUniversalSkill);
+	const own = rest.filter((item) => !isUniversalSkill(item));
 	return [
+		...(swarm.length > 0 ? [{ category: ABILITY_GROUP_SWARM_SKILLS, items: swarm }] : []),
 		{ category: ABILITY_GROUP_PERSONAL_SKILLS, items: own.filter((item) => item.type === "skill") },
 		{ category: ABILITY_GROUP_PERSONAL_TOOLS, items: own.filter((item) => item.type !== "skill") },
 		{ category: ABILITY_GROUP_UNIVERSAL_SKILLS, items: universal },

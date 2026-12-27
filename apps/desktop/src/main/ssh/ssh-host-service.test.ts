@@ -15,6 +15,7 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 		archivedProjects: [],
 		workspacePath: "/workspace",
 		defaultExecutionMode: "full-access",
+		executionModeDefaultSource: "user",
 		notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
 		...initial,
 	};

@@ -1249,6 +1249,23 @@
         }
       }
     },
+    "chat.processDone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        }
+      }
+    },
     "chat.stepsDone %lld": {
       "extractionState": "manual",
       "localizations": {

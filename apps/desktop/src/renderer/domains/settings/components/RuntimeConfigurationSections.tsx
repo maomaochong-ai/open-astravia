@@ -71,21 +71,75 @@ function RuntimeConfigurationControl({
 		);
 	}
 	const numeric = schema.type === "number" || schema.type === "integer";
+	if (numeric) {
+		return (
+			<RuntimeNumberField
+				field={field}
+				value={typeof value === "number" ? value : undefined}
+				onChange={(next) => onChange(next)}
+			/>
+		);
+	}
 	return (
 		<Input
-			type={numeric ? "number" : "text"}
-			min={numeric ? schema.minimum : undefined}
-			max={numeric ? schema.maximum : undefined}
+			type="text"
+			aria-label={field.title}
+			className={cn(INPUT_FILL_CLASS, "w-[200px]")}
+			value={typeof value === "string" ? value : ""}
+			onChange={(event) => onChange(event.target.value)}
+		/>
+	);
+}
+
+/** A numeric runtime setting commits once when the user leaves the field, so a large number is not saved digit by digit. */
+function RuntimeNumberField({
+	field,
+	value,
+	onChange,
+}: {
+	field: RuntimeConfigurationFieldModel;
+	value: number | undefined;
+	onChange: (value: number) => void;
+}): JSX.Element {
+	const { schema } = field;
+	const draftFor = (current: number | undefined): string => (current === undefined ? "" : String(current));
+	const [draft, setDraft] = useState(draftFor(value));
+	useEffect(() => {
+		setDraft(draftFor(value));
+	}, [value]);
+
+	const commit = (): void => {
+		const parsed = Number(draft.trim());
+		const minimum = schema.minimum;
+		const maximum = schema.maximum;
+		const integer = schema.type === "integer";
+		const valid =
+			draft.trim() !== "" &&
+			Number.isFinite(parsed) &&
+			(!integer || Number.isInteger(parsed)) &&
+			(minimum === undefined || parsed >= minimum) &&
+			(maximum === undefined || parsed <= maximum);
+		if (!valid) {
+			setDraft(draftFor(value));
+			return;
+		}
+		if (parsed !== value) onChange(parsed);
+	};
+
+	return (
+		<Input
+			type="number"
+			min={schema.minimum}
+			max={schema.maximum}
 			step={schema.type === "integer" ? 1 : undefined}
 			aria-label={field.title}
-			className={cn(INPUT_FILL_CLASS, "w-[200px] text-right tabular-nums")}
-			value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
-			onChange={(event) => {
-				if (!numeric) {
-					onChange(event.target.value);
-					return;
-				}
-				if (event.target.value !== "") onChange(Number(event.target.value));
+			className={cn(INPUT_FILL_CLASS, "w-28 text-right tabular-nums")}
+			value={draft}
+			onChange={(event) => setDraft(event.target.value)}
+			onBlur={commit}
+			onKeyDown={(event) => {
+				if (event.key === "Enter") event.currentTarget.blur();
+				if (event.key === "Escape") setDraft(draftFor(value));
 			}}
 		/>
 	);

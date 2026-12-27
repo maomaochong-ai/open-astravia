@@ -33,7 +33,7 @@ ContentNodeCard / ContentGeneratorComposer
   -> job.succeed + asset + node.assetId
 ```
 
-`ContentGenerationService` 负责领域编排：解析节点或上游提示词、读取图片/视频参考素材、创建任务、调用 Provider、保存产物并把结果写回项目。Provider 只负责模型描述和请求/响应转换，Artifact Store 只负责保存内容字节。
+`ContentGenerationService` 负责领域编排：解析节点或参考实现提示词、读取图片/视频参考素材、创建任务、调用 Provider、保存产物并把结果写回项目。Provider 只负责模型描述和请求/响应转换，Artifact Store 只负责保存内容字节。
 
 模型能力不再用单层布尔标记表示，而是拆成三个层次：
 

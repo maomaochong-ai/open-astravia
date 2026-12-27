@@ -89,6 +89,10 @@ export function selectAgentPromptResourceResolver(
 			throw new AgentConfigurationError("AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE");
 		return delegate?.(text, reference, context) ?? { text, promptRef: reference };
 	};
+	resolver.readUserOnlySkillNames = async (context) => {
+		const names = (await delegate?.readUserOnlySkillNames?.(context)) ?? [];
+		return names.filter((name) => allowsAgentResource(read().skills, name));
+	};
 	resolver.bindForTurn = async (context) => {
 		const configuration = read();
 		const bound = (await delegate?.bindForTurn?.(context)) ?? delegate;
@@ -110,9 +114,14 @@ export function validateAgentResourceSelection(
 ): void {
 	for (const kind of ["skills", "tools", "mcpServers", "plugins"] as const) {
 		const selected = configuration[kind];
-		if (selected?.some((id) => !catalog[kind].includes(id)))
-			throw new AgentConfigurationError("AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE");
+		const missing = selected?.filter((id) => !catalog[kind].includes(id)) ?? [];
+		if (missing.length > 0) {
+			throw new AgentConfigurationError(
+				"AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE",
+				`${kind}: ${missing.join(", ")}`,
+			);
+		}
 	}
 	if (configuration.modelKey !== null && !catalog.models.some(({ key }) => key === configuration.modelKey))
-		throw new AgentConfigurationError("AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE");
+		throw new AgentConfigurationError("AGENT_CONFIGURATION_RESOURCE_UNAVAILABLE", `model: ${configuration.modelKey}`);
 }

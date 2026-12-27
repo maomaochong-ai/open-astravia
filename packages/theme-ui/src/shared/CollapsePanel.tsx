@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { useStreamingMotion } from "./streaming-motion";
 
 /**
  * 折叠面板：CSS `grid-template-rows: 0fr → 1fr` 过渡，取代 framer-motion 的
@@ -17,6 +18,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
  * 提交，压在动画收尾那一帧上就是肉眼可见的一顿。
  */
 
+/** 弹簧曲线收尾软，时长稍长于固定缓动，体感相近。 */
 const DURATION_MS = 200;
 /** 空闲期迟迟不来时的兜底：最多拖这么久也要把子树卸掉，别让 DOM 一直挂着。 */
 const IDLE_UNMOUNT_TIMEOUT_MS = 2000;
@@ -56,6 +58,7 @@ export function CollapsePanel({
 	hidden = false,
 	contentClassName,
 }: CollapsePanelProps): JSX.Element | null {
+	const motion = useStreamingMotion();
 	// 首帧就是 open（导出态、forceExpanded）时直接落到展开态，不播入场动画，
 	// 与原来的 `<AnimatePresence initial={false}>` 行为一致。
 	const [mounted, setMounted] = useState(open);
@@ -77,7 +80,7 @@ export function CollapsePanel({
 		};
 
 		// 首帧的 state 就是目标状态，既不播动画也不排任何定时器——否则每个「初始收起」
-		// 的面板都会在挂载时白排一个 200ms timer，工作模式一条消息几十行就是几十个。
+		// 的面板都会在挂载时白排一个 定时器，工作模式一条消息几十行就是几十个。
 		if (firstRunRef.current) {
 			firstRunRef.current = false;
 			return;
@@ -115,7 +118,11 @@ export function CollapsePanel({
 			hidden={hidden}
 			// `[&[hidden]]:hidden`：`grid` 是作者样式，会盖过 UA 的 `[hidden]{display:none}`，
 			// 所以导出态的 hidden 属性必须自己配一条规则。规则挂在属性上，导出脚本摘掉属性即可展开。
-			className={`${settled ? "hidden" : "grid"} [&[hidden]]:hidden transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)] motion-reduce:transition-none ${
+			className={`${settled ? "hidden" : "grid"} [&[hidden]]:hidden transition-[grid-template-rows,opacity] ${
+				motion === "smooth"
+					? "duration-200 ease-[var(--streaming-spring,ease-out)]"
+					: "duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)]"
+			} motion-reduce:transition-none ${
 				expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
 			}`}
 		>

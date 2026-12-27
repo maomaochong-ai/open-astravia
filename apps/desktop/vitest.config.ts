@@ -14,6 +14,7 @@ export default defineConfig({
 	resolve: {
 		alias: [
 			{ find: /^@astravia\/agent-team$/, replacement: resolve(__dirname, "../../packages/agent-team/src/index.ts") },
+			{ find: /^@astravia\/agent-swarm$/, replacement: resolve(__dirname, "../../packages/agent-swarm/src/index.ts") },
 			{ find: "@astravia/runtime-telemetry/langfuse", replacement: resolve(__dirname, "../../packages/runtime-telemetry/src/langfuse.ts") },
 			{ find: "@astravia/runtime-telemetry", replacement: resolve(__dirname, "../../packages/runtime-telemetry/src/index.ts") },
 			{

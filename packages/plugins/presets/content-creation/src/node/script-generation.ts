@@ -86,7 +86,7 @@ export function parseScriptGenerationResponse(
 	return { scriptShots: shots, ...(outputText ? { outputText } : {}) };
 }
 
-/** Upstream ScriptNode source order: prompt → outputText → shot list text. */
+/** Script node source order: prompt → outputText → shot list text. */
 export function resolveScriptSourceText(
 	data: Pick<ContentNodeData, "prompt" | "outputText" | "scriptShots">,
 ): string {

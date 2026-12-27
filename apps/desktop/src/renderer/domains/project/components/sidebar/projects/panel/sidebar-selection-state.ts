@@ -1,4 +1,7 @@
-export type SidebarSelectionTarget = { kind: "conversation"; path: string } | { kind: "agent-team"; sessionId: string };
+export type SidebarSelectionTarget =
+	| { kind: "conversation"; path: string }
+	| { kind: "agent-team"; sessionId: string }
+	| { kind: "agent-swarm"; sessionId: string };
 
 interface SidebarSelectionSources {
 	currentPath: string;

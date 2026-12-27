@@ -149,13 +149,14 @@ describe("reviewing a turn from the card and the panel", () => {
 		expect(panelOpen).toBe(true);
 		cleanup();
 		render(<GitPanel />);
-		expect(await screen.findByText("review.title(count=2)")).toBeTruthy();
+		expect(await screen.findByText("list.files(count=2)")).toBeTruthy();
 
 		// A line comment (added through the diff gutter in the app) plus an overall note.
 		act(() =>
 			addReviewComment("s1", { path: "notes.md", side: "additions", start: 1, end: 1, body: "Keep it a draft", excerpt: ["final"] }),
 		);
-		expect(await screen.findByText("review.commentCount(count=1)")).toBeTruthy();
+		// Counted on the file's row and again beside the send button.
+		await waitFor(() => expect(screen.getAllByText("review.commentCount(count=1)")).toHaveLength(2));
 		fireEvent.change(screen.getByLabelText("review.feedbackTitle"), { target: { value: "Close, but not yet." } });
 		fireEvent.click(screen.getByRole("button", { name: /review\.send/ }));
 
@@ -168,7 +169,7 @@ describe("reviewing a turn from the card and the panel", () => {
 		// Sent feedback is cleared; the review itself stays.
 		await waitFor(() => expect(reviewOf()?.comments).toEqual([]));
 		expect((screen.getByLabelText("review.feedbackTitle") as HTMLTextAreaElement).value).toBe("");
-		expect(screen.getByText("review.title(count=2)")).toBeTruthy();
+		expect(screen.getByText("list.files(count=2)")).toBeTruthy();
 	});
 
 	it("gives each file of the turn the same icon the file panel shows", async () => {
@@ -261,14 +262,16 @@ describe("a turn that ran while something else wrote to the same directory", () 
 	it("lists the other file in the panel without a way to put it back", async () => {
 		requestReview("s1", "notes.md");
 		render(<GitPanel />);
-		expect(await screen.findByText("review.title(count=1)")).toBeTruthy();
+		expect(await screen.findByText("list.files(count=1)")).toBeTruthy();
 		expect(screen.getByText("review.otherSection(count=1)")).toBeTruthy();
 		expect(await screen.findByText("review.otherBanner")).toBeTruthy();
 		// The list row comes first; the diff pane repeats the path in its header.
 		const notesRow = screen.getAllByTitle("notes.md")[0]?.parentElement as HTMLElement;
 		expect(notesRow.querySelector('[aria-label="review.revertFile"]')).toBeNull();
-		// Nor in the diff pane, whose button spells the action out.
-		expect(screen.queryByText("review.revertFile")).toBeNull();
+		// Nor over its diff, where the button spells the action out; the turn's own file keeps it.
+		const section = (path: string) => document.querySelector(`[data-diff-key="${path}"]`) as HTMLElement;
+		expect(section("notes.md").textContent).not.toContain("review.revertFile");
+		expect(section("app.ts").textContent).toContain("review.revertFile");
 	});
 });
 

@@ -215,6 +215,7 @@ public enum L10n {
 			}
 			return nil
 		}
+		public static var processDone: String { tr("chat.processDone") }
 		public static func stepsDone(_ n: Int) -> String { tr("chat.stepsDone \(n)") }
 		public static func thinkingActivity(_ text: String) -> String { tr("chat.thinkingActivity \(text)") }
 		public static var copy: String { tr("chat.copy") }

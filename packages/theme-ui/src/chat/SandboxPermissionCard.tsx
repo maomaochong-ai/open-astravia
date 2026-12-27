@@ -1,3 +1,4 @@
+import { Button } from "@astravia-org/ui";
 import type { JSX } from "react";
 
 export interface SandboxPermissionCardLabels {
@@ -22,42 +23,41 @@ export interface SandboxPermissionCardProps {
 
 export function SandboxPermissionCard({ labels, request }: SandboxPermissionCardProps): JSX.Element {
 	return (
-		<div className="space-y-3 p-1.5">
-			<div className="flex items-start gap-2">
-				<div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+		<div className="flex flex-col gap-2.5 p-1">
+			<div className="flex items-start gap-2.5">
+				<span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-500">
 					<span className="icon-[solar--shield-keyhole-minimalistic-linear] h-4 w-4" />
-				</div>
-				<div className="min-w-0 flex-1">
-					<div className="text-[13px] font-medium text-foreground">{request.title}</div>
-					<div className="mt-1 max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
-						{request.message}
-					</div>
+				</span>
+				<div className="min-w-0 flex-1 pt-1 text-[13px] leading-5 font-medium text-foreground">
+					{request.title}
 				</div>
 			</div>
-			<div className="flex justify-end gap-2">
-				<button
-					type="button"
-					onClick={request.onCancel}
-					className="h-7 rounded-lg px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-				>
+			<div className="max-h-44 overflow-auto rounded-xl border border-border/60 bg-muted/35 px-3 py-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-foreground/85 select-text">
+				{request.message}
+			</div>
+			<div className="flex items-center justify-end gap-1.5 pt-0.5">
+				<Button type="button" variant="ghost" size="sm" onClick={request.onCancel} className="text-muted-foreground">
 					{labels.deny}
-				</button>
-				<button
-					type="button"
-					onClick={request.onConfirm}
-					className="h-7 rounded-lg bg-amber-500 px-3 text-[12px] font-medium text-white transition-colors hover:bg-amber-600"
-				>
-					{labels.allow}
-				</button>
+				</Button>
 				{!request.sensitive && request.onAllowSession ? (
-					<button
+					<Button
 						type="button"
+						variant="outline"
+						size="sm"
 						onClick={request.onAllowSession}
-						className="h-7 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-[12px] font-medium text-amber-600 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
+						className="border-amber-500/35 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
 					>
 						{labels.allowSession}
-					</button>
+					</Button>
 				) : null}
+				<Button
+					type="button"
+					size="sm"
+					onClick={request.onConfirm}
+					className="bg-amber-500 text-white hover:bg-amber-600"
+				>
+					{labels.allow}
+				</Button>
 			</div>
 		</div>
 	);

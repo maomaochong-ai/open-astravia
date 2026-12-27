@@ -191,11 +191,15 @@ describe("CanvasSubBar", () => {
 		expect(screen.getByTestId("subbar-jobs-count").textContent).toBe("1");
 	});
 
-	it("exposes the export action", () => {
+	it("exposes the export action as an icon-only control", () => {
 		const onExport = vi.fn();
 		renderSubBar({ onExport });
+		const button = screen.getByTestId("subbar-export-btn");
 
-		fireEvent.click(screen.getByTestId("subbar-export-btn"));
+		expect(button.className).toContain("cc-subbar-icon-btn");
+		expect(button.className).not.toContain("cc-subbar-label-actions");
+		expect(button.textContent ?? "").toBe("");
+		fireEvent.click(button);
 		expect(onExport).toHaveBeenCalledOnce();
 	});
 
@@ -217,7 +221,7 @@ describe("CanvasSubBar", () => {
 
 		const pill = screen.getByLabelText("subbar.jobs.active:1");
 		expect(pill.textContent).toContain("subbar.jobs.active:1");
-		expect(pill.className).toContain("otv-badge-accent");
+		expect(pill.className).toContain("cc-badge-accent");
 		fireEvent.click(pill);
 		expect(screen.getByTestId("subbar-jobs-popover")).toBeTruthy();
 		expect(screen.getByTestId("subbar-job-item-j1").getAttribute("data-status")).toBe("running");
@@ -346,7 +350,7 @@ describe("CanvasSubBar", () => {
 		});
 		fireEvent.click(screen.getByTestId("canvas-switcher-btn"));
 		const popover = screen.getByTestId("canvas-switcher-popover");
-		const ordinals = Array.from(popover.querySelectorAll(".otv-canvas-switcher-ordinal")).map((el) => el.textContent);
+		const ordinals = Array.from(popover.querySelectorAll(".cc-canvas-switcher-ordinal")).map((el) => el.textContent);
 		expect(ordinals).toEqual(["#1", "#2"]);
 	});
 

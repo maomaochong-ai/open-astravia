@@ -3,7 +3,7 @@ import { Button } from "@astravia-org/ui";
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import type { ReviewComment, ReviewSide } from "../git/turnReview";
-import { CloseIcon, CommentIcon } from "./icons";
+import { CloseIcon } from "./icons";
 
 /** A line range on one side of a diff, as picked from the gutter. */
 export interface CommentRange {
@@ -23,31 +23,33 @@ function useRangeLabel(): (range: CommentRange) => string {
 }
 
 /*
- * Both cards sit inside the diff's line grid, which inherits a monospace,
+ * Both sit inside the diff's line grid, which inherits a monospace,
  * pre-formatted context from the renderer; `git-annotation` resets that.
  */
-const CARD = "git-annotation mx-2 my-1.5 max-w-[640px] rounded-lg border border-border/70 bg-card text-[12px] shadow-xs";
 
-/** A comment already added to the review, shown under the lines it is about. */
-export function ReviewCommentCard({ comment, onRemove }: { comment: ReviewComment; onRemove: () => void }): JSX.Element {
+/** A comment already added to the review, written under the lines it is about. */
+export function ReviewCommentNote({ comment, onRemove }: { comment: ReviewComment; onRemove: () => void }): JSX.Element {
 	const { t } = useTranslation();
 	const label = useRangeLabel();
+	// 只批了一行、就在它下面：不用再说是第几行。
+	const showRange = comment.start !== comment.end || comment.side === "deletions";
 	return (
-		<div className={`${CARD} px-2.5 py-2`}>
-			<div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-				<CommentIcon className="h-3 w-3 text-sky-500" />
-				<span className="truncate">{label(comment)}</span>
-				<button
-					type="button"
-					onClick={onRemove}
-					title={t("review.removeComment")}
-					aria-label={t("review.removeComment")}
-					className="ml-auto flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-				>
-					<CloseIcon className="h-3 w-3" />
-				</button>
+		<div className="git-annotation group/note flex items-start gap-2 py-2 pl-[4ch] pr-3 text-[13px] text-[var(--git-note)]">
+			<div className="min-w-0 max-w-[72ch]">
+				{showRange && <div className="text-[11px] opacity-70">{label(comment)}</div>}
+				<p className="m-0 whitespace-pre-wrap break-words">{comment.body}</p>
 			</div>
-			<p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">{comment.body}</p>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-xs"
+				onClick={onRemove}
+				title={t("review.removeComment")}
+				aria-label={t("review.removeComment")}
+				className="-my-0.5 shrink-0 text-muted-foreground not-group-hover/note:not-focus-visible:opacity-0!"
+			>
+				<CloseIcon className="h-3 w-3" />
+			</Button>
 		</div>
 	);
 }
@@ -78,11 +80,8 @@ export function ReviewCommentComposer({
 		}
 	};
 	return (
-		<div className={`${CARD} overflow-hidden transition-shadow focus-within:ring-1 focus-within:ring-ring/40`}>
-			<div className="flex items-center gap-1.5 px-2.5 pt-2 text-[11px] text-muted-foreground">
-				<CommentIcon className="h-3 w-3 text-sky-500" />
-				{t("review.commentOn", { lines: label(range) })}
-			</div>
+		<div className="git-annotation my-1.5 ml-[4ch] mr-3 max-w-[640px] overflow-hidden rounded-md border border-border transition-colors focus-within:border-ring">
+			<div className="px-2.5 pt-2 text-[11px] text-muted-foreground">{t("review.commentOn", { lines: label(range) })}</div>
 			<textarea
 				// biome-ignore lint/a11y/noAutofocus: the editor exists because the user just asked to write here.
 				autoFocus

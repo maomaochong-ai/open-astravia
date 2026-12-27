@@ -53,8 +53,8 @@
 
 优先查看：
 
-- `CODEX_HOME\.sandbox\sandbox.log`
-- `CODEX_HOME\.sandbox\setup_error.json`（如果 setup 失败）
+- `%USERPROFILE%\.vetta\windows-sandbox\.sandbox\sandbox.log`
+- `%USERPROFILE%\.vetta\windows-sandbox\.sandbox\setup_error.json`（如果 setup 失败）
 
 建议定位顺序：
 

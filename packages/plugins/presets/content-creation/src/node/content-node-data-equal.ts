@@ -1,6 +1,19 @@
 import type { ContentNodeData, ContentNodeInputBinding } from "../project/types";
 import { contentPromptDocumentsEqual } from "./prompt-document";
 
+/**
+ * Semantic equality for the rendered node payload. Callbacks are omitted by JSON serialization and
+ * are routed through a stable delegate, so node cards can skip re-rendering when only project
+ * references changed.
+ */
+export function contentFlowNodeDataEqual(
+	left: Record<string, unknown>,
+	right: Record<string, unknown>,
+): boolean {
+	if (left === right) return true;
+	return JSON.stringify(left) === JSON.stringify(right);
+}
+
 export function contentNodeDataEqual(left: ContentNodeData, right: ContentNodeData): boolean {
 	return (
 		left.prompt === right.prompt &&

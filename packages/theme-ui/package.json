@@ -20,6 +20,10 @@
 			"types": "./src/index.ts",
 			"import": "./src/index.ts"
 		},
+		"./swarm": {
+			"types": "./src/swarm/index.ts",
+			"import": "./src/swarm/index.ts"
+		},
 		"./action-approval": {
 			"types": "./src/action-approval/index.ts",
 			"import": "./src/action-approval/index.ts"
@@ -308,9 +312,9 @@
 			"types": "./src/chat/CompactionStepView.tsx",
 			"import": "./src/chat/CompactionStepView.tsx"
 		},
-		"./chat/ComposerPluginButton": {
-			"types": "./src/chat/ComposerPluginButton.tsx",
-			"import": "./src/chat/ComposerPluginButton.tsx"
+		"./chat/ComposerActionRowView": {
+			"types": "./src/chat/ComposerActionRowView.tsx",
+			"import": "./src/chat/ComposerActionRowView.tsx"
 		},
 		"./chat/ContextRingView": {
 			"types": "./src/chat/ContextRingView.tsx",
@@ -363,10 +367,6 @@
 		"./chat/KnowledgeToolViews": {
 			"types": "./src/chat/KnowledgeToolViews.tsx",
 			"import": "./src/chat/KnowledgeToolViews.tsx"
-		},
-		"./chat/LiveThinkingView": {
-			"types": "./src/chat/LiveThinkingView.tsx",
-			"import": "./src/chat/LiveThinkingView.tsx"
 		},
 		"./chat/MessageActions": {
 			"types": "./src/chat/MessageActions.tsx",
@@ -852,7 +852,19 @@
 			"types": "./src/skills/skill-icon.tsx",
 			"import": "./src/skills/skill-icon.tsx"
 		},
-		"./styles.css": "./src/styles.css"
+		"./styles.css": "./src/styles.css",
+		"./shared/streaming-motion": {
+			"types": "./src/shared/streaming-motion.ts",
+			"import": "./src/shared/streaming-motion.ts"
+		},
+		"./shared/BotStatusAvatar": {
+			"types": "./src/shared/BotStatusAvatar.tsx",
+			"import": "./src/shared/BotStatusAvatar.tsx"
+		},
+		"./shared/FoldAway": {
+			"types": "./src/shared/FoldAway.tsx",
+			"import": "./src/shared/FoldAway.tsx"
+		}
 	},
 	"files": [
 		"src"

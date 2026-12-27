@@ -14,8 +14,11 @@
 export const REVEAL_TICK_MS = 32;
 /** 追平系数：放出速率略高于到达速率，积压不会无限增长。 */
 const CATCH_UP_RATIO = 1.15;
-/** 允许的最大滞后：积压超过这么多毫秒的量时加速追平。 */
-const MAX_LAG_MS = 1200;
+/** 积压超过这么多毫秒的量就加速追平，超出的部分约在 DRAIN_MS 内放完。 */
+const MAX_LAG_MS = 400;
+const DRAIN_MS = 250;
+/** 预算最多按这么久累计：一阵一阵到达的大块摊到随后几个 tick，不一次砸出。 */
+const MAX_BUDGET_MS = 120;
 /** 积压超过这么多字符（切回正在流式的会话）直接对齐，不追。 */
 const SNAP_BACKLOG_CHARS = 1500;
 /** 没有速率样本时的默认放出速率（字符/毫秒）：约 60 字/秒。 */
@@ -191,14 +194,14 @@ export function planReveal(input: RevealPlanInput): RevealStep | null {
 	if (final) return { end: text.length, held: false };
 
 	const rate = Math.max(MIN_RATE_PER_MS, input.ratePerMs);
-	const elapsed = Math.max(0, input.elapsedMs);
+	const elapsed = Math.min(MAX_BUDGET_MS, Math.max(0, input.elapsedMs));
 	let budget: number;
 	if (backlog >= SNAP_BACKLOG_CHARS) {
 		budget = backlog;
 	} else {
 		budget = rate * elapsed * CATCH_UP_RATIO;
-		const maxLag = rate * MAX_LAG_MS;
-		if (backlog > maxLag) budget = Math.max(budget, backlog - maxLag / 2);
+		const excess = backlog - rate * MAX_LAG_MS;
+		if (excess > 0) budget += (excess * elapsed) / DRAIN_MS;
 	}
 	let end = snapToTokenBoundary(text, revealed + Math.max(1, Math.ceil(budget)));
 
@@ -212,7 +215,8 @@ export function planReveal(input: RevealPlanInput): RevealStep | null {
 	let held = false;
 	if (heldMs < HOLD_MAX_MS) {
 		const safe = holdBackUnclosedInline(text, end);
-		if (safe < end && end - safe < HOLD_MAX_CHARS) {
+		// 起始标记已经按原文露出（扣留超时后放出的）就不再扣，否则剩下的会每 800ms 才蹦一截。
+		if (safe >= revealed && safe < end && end - safe < HOLD_MAX_CHARS) {
 			// The closing delimiter may already have arrived beyond this tick's character
 			// budget. Reveal the complete inline construct instead of timing out into raw markup.
 			const lookahead = text.slice(safe, safe + HOLD_MAX_CHARS).split("\n", 1)[0] ?? "";

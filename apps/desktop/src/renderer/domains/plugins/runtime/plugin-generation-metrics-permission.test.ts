@@ -12,6 +12,7 @@ vi.mock("./plugin-host-bridge", () => ({
 		conversation: {
 			getGenerationMetrics: () => snapshot,
 			onGenerationMetrics: () => ({ dispose: vi.fn() }),
+			getMessages: () => [],
 		},
 	},
 	registerPluginMediaProviderHandler: vi.fn(),
@@ -36,11 +37,13 @@ describe("generation metrics permission", () => {
 		expect(() => api.onGenerationMetrics(() => undefined)).not.toThrow();
 		// 指标权限不连带读对话内容。
 		expect(() => api.on(() => undefined)).toThrow("agent.session.read");
+		expect(() => api.getMessages()).toThrow("agent.session.read");
 	});
 
 	it("treats agent.session.read as covering metrics", () => {
 		const api = createConversationApi(installedPlugin(["agent.session.read"]), []);
 		expect(api.getGenerationMetrics()).toBe(snapshot);
+		expect(api.getMessages()).toEqual([]);
 	});
 
 	it("refuses plugins with neither permission", () => {

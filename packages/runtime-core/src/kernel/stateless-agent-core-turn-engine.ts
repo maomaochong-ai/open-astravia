@@ -17,6 +17,7 @@ import {
 	type Context,
 	type Message,
 	type Model,
+	type ModelStreamResponse,
 	streamSimple,
 	type Tool,
 	Type,
@@ -47,6 +48,7 @@ import type {
 import { KERNEL_ERROR_CODES, TurnExecutionError, turnProtocolError } from "./errors.js";
 import { withPromptCacheDiagnostics } from "./model-call-diagnostics.js";
 import { composeModelCallSystemPrompt, resolveModelCallFrame } from "./model-call-frame.js";
+import { createReviewedModelResponse } from "./reviewed-model-response.js";
 import { RuntimeToolExecutionError } from "./tool-execution-error.js";
 
 const DEFAULT_MAX_RECOVERY_ATTEMPTS = 100;
@@ -179,37 +181,11 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 				const frame = frames.get(modelCallIndex);
 				if (!frame) throw turnProtocolError(`Missing model-call frame at index ${modelCallIndex}`);
 				currentFrame = frame;
-				const runtimeMessages = toRuntimeMessages(callMessages, identities);
-				const finalizedMessages = request.snapshot.modelCallMessageFinalizer
-					? [
-							...(await request.snapshot.modelCallMessageFinalizer.finalize(
-								{
-									sessionId: request.sessionId,
-									turnId: request.turnId,
-									messages: runtimeMessages,
-									modelBinding: request.modelBinding ?? {
-										model,
-										reasoning: this.options.streamOptions?.reasoning,
-									},
-								},
-								signal,
-							)),
-						]
-					: runtimeMessages;
-				// instructionOverride 替换整段 Prompt，Frame 上算出的稳定前缀长度随即失效，必须丢弃。
-				const stableLength = request.instructionOverride ? 0 : frame.systemPromptStableLength;
-				const promptCacheSystemPromptBlocks = request.instructionOverride
-					? undefined
-					: frame.promptCacheSystemPromptBlocks;
-				const context: Context = {
-					systemPrompt: composeModelCallSystemPrompt({
-						instructions: request.instructionOverride ?? frame.instructions,
-					}),
-					...(stableLength !== undefined ? { systemPromptStableLength: stableLength } : {}),
-					...(promptCacheSystemPromptBlocks ? { promptCacheSystemPromptBlocks } : {}),
-					messages: finalizedMessages,
-					tools: tools.map(toModelTool),
-				};
+				const review = await request.snapshot.replyReviewer?.open({
+					sessionId: request.sessionId,
+					turnId: request.turnId,
+					signal,
+				});
 				const effectiveStreamOptions = {
 					...this.options.streamOptions,
 					...(request.modelBinding ? { reasoning: request.modelBinding.reasoning } : {}),
@@ -217,43 +193,66 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 					...(frame.promptCacheKey ? { promptCacheKey: frame.promptCacheKey } : {}),
 					signal,
 				};
-				const generation = telemetry.startGeneration(context, effectiveStreamOptions);
-				const apiKey = request.modelBinding?.credential
-					? await request.modelBinding.credential.resolve()
-					: this.options.resolveApiKey
-						? await this.options.resolveApiKey(model)
-						: await this.options.getApiKey?.(model.provider);
-				const providerStream: StreamFn = async (...args) => {
-					// Context reports and credentials are preparation; only this boundary
-					// means the provider is being invoked. Preserve lifecycle event order.
-					await eventDelivery.waitForCurrentDelivery(signal);
-					signal.throwIfAborted();
-					await request.reportObservation?.({ type: "model.request.started", modelCallIndex, source: "agent" });
-					signal.throwIfAborted();
-					return (this.options.streamFn ?? streamSimple)(...args);
-				};
-				const streamFn = lifecycle ? wrapStreamFnWithModelCallLifecycle(lifecycle, providerStream) : providerStream;
-				const response = await (async () => {
-					try {
-						const source = await streamFn(model, context, {
-							...effectiveStreamOptions,
-							apiKey: apiKey || this.options.streamOptions?.apiKey,
-						});
-						return await adaptApiProvider({
-							api: model.api,
-							stream: () => source,
-							streamSimple: () => source,
-						}).stream({ model, context });
-					} catch (error) {
-						generation.failed(error);
-						throw error;
-					}
-				})();
-				const diagnosedResponse = withPromptCacheDiagnostics(response, context);
-				return {
-					callId: `${request.turnId}:model-call:${modelCallIndex + 1}`,
-					snapshotId: request.snapshot.id,
-					response: {
+				const requestReply = async (
+					requestMessages: readonly Message[],
+					stream: StreamFn,
+					retry?: number,
+				): Promise<ModelStreamResponse> => {
+					const runtimeMessages = toRuntimeMessages(requestMessages, identities);
+					const finalizedMessages = request.snapshot.modelCallMessageFinalizer
+						? [
+								...(await request.snapshot.modelCallMessageFinalizer.finalize(
+									{
+										sessionId: request.sessionId,
+										turnId: request.turnId,
+										messages: runtimeMessages,
+										modelBinding: request.modelBinding ?? {
+											model,
+											reasoning: this.options.streamOptions?.reasoning,
+										},
+									},
+									signal,
+								)),
+							]
+						: runtimeMessages;
+					// instructionOverride 替换整段 Prompt，Frame 上算出的稳定前缀长度随即失效，必须丢弃。
+					const stableLength = request.instructionOverride ? 0 : frame.systemPromptStableLength;
+					const promptCacheSystemPromptBlocks = request.instructionOverride
+						? undefined
+						: frame.promptCacheSystemPromptBlocks;
+					const context: Context = {
+						systemPrompt: composeModelCallSystemPrompt({
+							instructions: request.instructionOverride ?? frame.instructions,
+						}),
+						...(stableLength !== undefined ? { systemPromptStableLength: stableLength } : {}),
+						...(promptCacheSystemPromptBlocks ? { promptCacheSystemPromptBlocks } : {}),
+						messages: finalizedMessages,
+						tools: tools.map(toModelTool),
+					};
+					const generation = telemetry.startGeneration(context, effectiveStreamOptions, retry);
+					const apiKey = request.modelBinding?.credential
+						? await request.modelBinding.credential.resolve()
+						: this.options.resolveApiKey
+							? await this.options.resolveApiKey(model)
+							: await this.options.getApiKey?.(model.provider);
+					const response = await (async () => {
+						try {
+							const source = await stream(model, context, {
+								...effectiveStreamOptions,
+								apiKey: apiKey || this.options.streamOptions?.apiKey,
+							});
+							return await adaptApiProvider({
+								api: model.api,
+								stream: () => source,
+								streamSimple: () => source,
+							}).stream({ model, context });
+						} catch (error) {
+							generation.failed(error);
+							throw error;
+						}
+					})();
+					const diagnosedResponse = withPromptCacheDiagnostics(response, context);
+					return {
 						events: diagnosedResponse.events,
 						...(diagnosedResponse.metadata ? { metadata: diagnosedResponse.metadata } : {}),
 						result: diagnosedResponse.result.then(
@@ -269,7 +268,38 @@ export class StatelessAgentCoreTurnEngine implements TurnEnginePort {
 								throw error;
 							},
 						),
-					},
+					};
+				};
+				const providerStream: StreamFn = async (...args) => {
+					// Context reports and credentials are preparation; only this boundary
+					// means the provider is being invoked. Preserve lifecycle event order.
+					await eventDelivery.waitForCurrentDelivery(signal);
+					signal.throwIfAborted();
+					await request.reportObservation?.({ type: "model.request.started", modelCallIndex, source: "agent" });
+					signal.throwIfAborted();
+					return (this.options.streamFn ?? streamSimple)(...args);
+				};
+				const streamFn = lifecycle ? wrapStreamFnWithModelCallLifecycle(lifecycle, providerStream) : providerStream;
+				const response = await requestReply(callMessages, streamFn);
+				let retries = 0;
+				return {
+					callId: `${request.turnId}:model-call:${modelCallIndex + 1}`,
+					snapshotId: request.snapshot.id,
+					response: review
+						? createReviewedModelResponse({
+								first: response,
+								review,
+								// Like side requests, retries stay out of the lifecycle: the context report must keep
+								// describing the conversation, which never contains the withheld replies.
+								retry: async (transcript) =>
+									requestReply(
+										[...callMessages, ...transcript],
+										this.options.streamFn ?? streamSimple,
+										++retries,
+									),
+								signal,
+							})
+						: response,
 				};
 			},
 			toolPolicy: {

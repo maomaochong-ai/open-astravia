@@ -19,11 +19,10 @@ const (
 
 // testTransport builds a Transport with just the fields normalizeMessage
 // reads, bypassing New so no sqlite store is needed.
-func testTransport(allowed ...string) *Transport {
+func testTransport(_ ...string) *Transport {
 	return &Transport{
 		selfUser: selfUser,
 		selfLID:  "111222333444555",
-		allowed:  normalizeAllowedNumbers(allowed),
 		quotes:   make(map[string]string),
 	}
 }
@@ -97,30 +96,22 @@ func TestNormalizeIgnoresFromMe(t *testing.T) {
 	}
 }
 
-func TestNormalizeAllowlist(t *testing.T) {
-	tr := testTransport("+86 139-1111-1111")
-	if _, ok := tr.normalizeMessage(dmEvent("in list")); !ok {
-		t.Fatal("allowlisted sender must be delivered")
-	}
-
-	evt := dmEvent("not in list")
-	other := types.NewJID(otherUser, types.DefaultUserServer)
-	evt.Info.Chat = other
-	evt.Info.Sender = other
-	if _, ok := tr.normalizeMessage(evt); ok {
-		t.Fatal("non-allowlisted sender must be dropped")
-	}
-}
-
-func TestNormalizeAllowlistMatchesSenderAlt(t *testing.T) {
-	tr := testTransport("+8613911111111")
+func TestNormalizeMessage_AliasesIncludeSenderAlt(t *testing.T) {
+	tr := testTransport()
 	evt := dmEvent("via lid")
 	lid := types.NewJID("999888777", types.HiddenUserServer)
 	evt.Info.Chat = lid
 	evt.Info.Sender = lid
 	evt.Info.SenderAlt = types.NewJID(peerUser, types.DefaultUserServer)
-	if _, ok := tr.normalizeMessage(evt); !ok {
-		t.Fatal("sender matching via SenderAlt must be delivered")
+	msg, ok := tr.normalizeMessage(evt)
+	if !ok {
+		t.Fatal("message must survive normalization; access.Gate decides delivery")
+	}
+	if len(msg.SenderAliases) != 2 || msg.SenderAliases[0] != "999888777" || msg.SenderAliases[1] != peerUser {
+		t.Errorf("SenderAliases = %v, want [999888777 %s]", msg.SenderAliases, peerUser)
+	}
+	if !msg.Addressed || !msg.Private {
+		t.Errorf("DM must be Addressed=true Private=true: %+v", msg)
 	}
 }
 
@@ -252,10 +243,6 @@ func TestNumberHelpers(t *testing.T) {
 	}
 	if got := numberToJID("+86 139"); got != "86139@s.whatsapp.net" {
 		t.Errorf("numberToJID = %q", got)
-	}
-	m := normalizeAllowedNumbers([]string{"+8613800138000", "", "   "})
-	if len(m) != 1 {
-		t.Errorf("normalizeAllowedNumbers kept %d entries, want 1", len(m))
 	}
 }
 

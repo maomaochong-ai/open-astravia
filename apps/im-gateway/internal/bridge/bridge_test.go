@@ -775,3 +775,34 @@ func TestBridge_DeferredMode_NoIntermediateEmissions(t *testing.T) {
 		t.Errorf("intermediate content leaked into digest: %q", calls[0].Text)
 	}
 }
+
+func TestBridge_CancelsInteractiveExtensionUIRequest(t *testing.T) {
+	tr := newFakeTransport(transport.Capabilities{MaxMessageLength: 1000})
+	b := New(tr, "c1")
+	var mu sync.Mutex
+	var cmds []hostclient.Command
+	b.SetHostResponder(func(_ context.Context, cmd hostclient.Command) error {
+		mu.Lock()
+		cmds = append(cmds, cmd)
+		mu.Unlock()
+		return nil
+	})
+
+	confirmRaw, _ := json.Marshal(map[string]any{"type": "extension_ui_request", "id": "x", "method": "confirm"})
+	notifyRaw, _ := json.Marshal(map[string]any{"type": "extension_ui_request", "id": "y", "method": "notify"})
+	events := make(chan hostclient.AgentEvent, 4)
+	events <- hostclient.AgentEvent{Type: "extension_ui_request", Raw: confirmRaw}
+	events <- hostclient.AgentEvent{Type: "extension_ui_request", Raw: notifyRaw}
+	events <- plainEvent(hostclient.AgentEventTypeAgentEnd)
+	close(events)
+	_ = b.Run(context.Background(), events)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(cmds) != 1 {
+		t.Fatalf("expected 1 command, got %+v", cmds)
+	}
+	if cmds[0].ID != "x" || cmds[0].Type != "extension_ui_response" || cmds[0].Data["cancelled"] != true {
+		t.Fatalf("unexpected command: %+v", cmds[0])
+	}
+}

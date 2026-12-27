@@ -3,9 +3,10 @@ import type { Transition } from "motion/react";
 import type { JSX, ReactNode } from "react";
 import { memo, useId, useState } from "react";
 import { CollapsePanel } from "../shared/CollapsePanel";
+import { getStreamingMotion } from "../shared/streaming-motion";
 import { CopyIconButton } from "./CopyIconButton";
 
-/** Slide-up + fade for new message segments (not typewriter). */
+/** Classic entrance: slide-up + fade for new message segments (not typewriter). */
 const SEGMENT_INITIAL = { opacity: 0, y: 16 };
 const SEGMENT_ANIMATE = { opacity: 1, y: 0 };
 const SEGMENT_TRANSITION = {
@@ -83,7 +84,12 @@ export const SegmentShell = memo(function SegmentShell({
 	animateIn = false,
 	children,
 }: SegmentShellProps): JSX.Element | null {
+	// The entrance is decided once: switching wrappers later would remount the segment.
+	const [smooth] = useState(() => getStreamingMotion() === "smooth");
+	const [enters] = useState(animateIn);
 	if (!children) return null;
+	// CSS only: the message list re-measures on every size change, so no per-frame JS on top.
+	if (smooth) return <div className={enters ? "streaming-enter" : undefined}>{children}</div>;
 	// Always the same wrapper so flipping animateIn does not remount children
 	// (that remount dumped the whole segment as one flash).
 	return (

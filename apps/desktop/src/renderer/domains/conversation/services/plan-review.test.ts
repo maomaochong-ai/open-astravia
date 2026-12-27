@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composePlanFeedback, isApprovedPlanBlock, pinApprovedPlanBlocks, splitPlanIntoSegments } from "./plan-review";
+import { composePlanFeedback, isApprovedPlanBlock, splitPlanIntoSegments } from "./plan-review";
 
 describe("splitPlanIntoSegments", () => {
 	it("separates the preamble, each top-level step and trailing sections", () => {
@@ -60,7 +60,7 @@ describe("composePlanFeedback", () => {
 	});
 });
 
-describe("approved plan blocks in a collapsed turn", () => {
+describe("approved plan blocks", () => {
 	const planCall = (decision: string) => ({
 		type: "tool_call",
 		toolName: "exit_plan_mode",
@@ -72,14 +72,5 @@ describe("approved plan blocks in a collapsed turn", () => {
 		expect(isApprovedPlanBlock(planCall("revise"))).toBe(false);
 		expect(isApprovedPlanBlock({ type: "tool_call", toolName: "exit_plan_mode" })).toBe(false);
 		expect(isApprovedPlanBlock({ ...planCall("approve"), toolName: "write" })).toBe(false);
-	});
-
-	it("keeps the approved plan above the answer while the execution steps stay folded", () => {
-		const approved = planCall("approve");
-		const rejected = planCall("revise");
-		const edit = { type: "tool_call", toolName: "edit" };
-		const answer = { type: "text" };
-		expect(pinApprovedPlanBlocks([rejected, approved, edit], [answer])).toEqual([approved, answer]);
-		expect(pinApprovedPlanBlocks([edit], [answer])).toEqual([answer]);
 	});
 });

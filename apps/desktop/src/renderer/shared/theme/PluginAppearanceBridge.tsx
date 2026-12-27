@@ -1,4 +1,4 @@
-import type { InstalledPlugin } from "@preload/api";
+import type { InstalledPlugin, InstalledPluginTheme } from "@preload/api";
 import { resolvePluginText } from "@astravia-org/plugin-sdk";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect } from "react";
@@ -7,9 +7,22 @@ import { applyStoredTheme, THEME_STORAGE_KEY } from "./apply";
 import { type PluginDecor, pluginDecorId } from "./plugin-decor";
 import { DEFAULT_THEME_ID, resolveThemeId } from "./themes";
 import { type PluginTheme, pluginThemeId, setPluginThemes, syncPluginThemeCache } from "./themes/plugin-themes";
+import type { ThemePairing } from "./tokens";
 
 interface PluginAppearance extends PluginDecor {
 	themes: PluginTheme[];
+}
+
+/** 清单里写的是插件内的 id，选择里存的是带插件前缀的 id。 */
+function qualifyPairing(
+	pluginId: string,
+	{ newSession, chat, ornament }: NonNullable<InstalledPluginTheme["pairing"]>,
+): ThemePairing {
+	return {
+		...(newSession && { newSession: pluginDecorId(pluginId, newSession) }),
+		...(chat && { chat: pluginDecorId(pluginId, chat) }),
+		...(ornament && { ornament: pluginDecorId(pluginId, ornament) }),
+	};
 }
 
 function collectPluginAppearance(plugins: readonly InstalledPlugin[], locale: string): PluginAppearance {
@@ -26,6 +39,7 @@ function collectPluginAppearance(plugins: readonly InstalledPlugin[], locale: st
 				themes: (plugin.themes ?? []).map((theme) => ({
 					...localized(theme),
 					id: pluginThemeId(plugin.id, theme.id),
+					pairing: theme.pairing && qualifyPairing(plugin.id, theme.pairing),
 				})),
 				backgrounds: (plugin.backgrounds ?? []).map((background) => ({
 					...localized(background),

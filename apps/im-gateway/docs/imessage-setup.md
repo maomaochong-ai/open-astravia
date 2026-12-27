@@ -29,7 +29,7 @@ transport:
   name: imessage
   imessage:
     dbPath: "" # default ~/Library/Messages/chat.db
-    allowedHandles: [] # phone numbers (+E.164) or iCloud emails; empty = every sender
+    allowedHandles: [] # phone numbers (+E.164) or iCloud emails; required; empty = deny everyone
 ```
 
 ## 5. Verify
@@ -61,3 +61,8 @@ Send an iMessage to the signed-in account from another device. Only messages tha
 - **`unable to open chat.db` / permission errors**: Full Disk Access is missing, or the app was not restarted after granting it.
 - **Sending silently does nothing**: Automation permission for Messages.app was denied. Re-enable it and restart.
 - **Nothing is received**: confirm Messages.app itself is receiving the messages, and that the sender passes `allowedHandles`.
+
+
+## Group chats
+
+iMessage group chats are rejected: the gateway cannot tell whether the bot was addressed, so only allowlisted private chats are accepted.

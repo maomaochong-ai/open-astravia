@@ -335,3 +335,42 @@ func TestWriter_ConcurrentWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeInbound_AccessPairingFrames(t *testing.T) {
+	v, err := DecodeInbound([]byte(`{"type":"access_pairing_start","code":"ABCD2345","ttlSeconds":600,"confirmReply":"Paired!"}`))
+	if err != nil {
+		t.Fatalf("decode start: %v", err)
+	}
+	start, ok := v.(*AccessPairingStartFrame)
+	if !ok {
+		t.Fatalf("expected *AccessPairingStartFrame, got %T", v)
+	}
+	if start.Code != "ABCD2345" || start.TTLSeconds != 600 || start.ConfirmReply != "Paired!" {
+		t.Errorf("start frame mismatch: %+v", start)
+	}
+
+	v, err = DecodeInbound([]byte(`{"type":"access_pairing_cancel"}`))
+	if err != nil {
+		t.Fatalf("decode cancel: %v", err)
+	}
+	if _, ok := v.(*AccessPairingCancelFrame); !ok {
+		t.Fatalf("expected *AccessPairingCancelFrame, got %T", v)
+	}
+}
+
+func TestEncodeFrame_AccessEvents(t *testing.T) {
+	data, err := EncodeFrame(AccessPairedEvent{Type: TypeAccessPaired, Platform: "telegram", UserID: "100"})
+	if err != nil {
+		t.Fatalf("encode paired: %v", err)
+	}
+	if !strings.Contains(string(data), `"type":"access_paired"`) {
+		t.Errorf("paired frame missing type: %s", data)
+	}
+	data, err = EncodeFrame(AccessPairingEndedEvent{Type: TypeAccessPairingEnded, Reason: "expired"})
+	if err != nil {
+		t.Fatalf("encode ended: %v", err)
+	}
+	if !strings.Contains(string(data), `"reason":"expired"`) {
+		t.Errorf("ended frame missing reason: %s", data)
+	}
+}

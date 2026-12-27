@@ -47,8 +47,10 @@ import { dismissToast, showToast } from "@shared/store/toast-atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { type MutableRefObject, startTransition, useCallback, useRef } from "react";
+import { sandboxUnavailableOf } from "@/shared/sandbox-unavailable";
 import { removedWorktreeOf } from "@/shared/worktrees-ipc";
 import { removedWorktreeSessionAtom } from "../components/RemovedWorktreeSessionStage";
+import { sandboxUnavailableSessionAtom } from "../components/SandboxUnavailableStage";
 import {
 	bumpOpenSessionToken,
 	currentUnsubscribe,
@@ -67,6 +69,11 @@ import {
 } from "../services/conversation-feed-store";
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
 import { presentSessionPreview } from "../services/session-preview-presenter";
+import {
+	forgetPreviewMapping,
+	rememberPreviewMapping,
+	takeReusablePreviewMapping,
+} from "../services/session-preview-reuse";
 import { reclaimableSupersededSessionPath } from "../services/superseded-session-reclaim";
 import { isMissingSessionError, isNoAvailableModelError, sessionOpenFailureToast } from "./session-open-failure";
 import { persistSelectedModel } from "./useModelSelectorModel";
@@ -178,6 +185,7 @@ export function useSessionOpener(): SessionOpenerController {
 			// 取自己的调用令牌；每个异步边界都执行 newest-wins 校验。
 			// subscribe() 若已完成还会立即释放旧操作刚建好的 IPC 订阅，避免泄漏。
 			const myOpenToken = bumpOpenSessionToken();
+			forgetPreviewMapping();
 			const commitActiveSession = (session: ActiveSession): void => {
 				if (!sameActiveSession(activeSessionRef.current, session)) setActiveSession(session);
 				activeSessionRef.current = session;
@@ -338,9 +346,11 @@ export function useSessionOpener(): SessionOpenerController {
 					},
 					onFull: async (history) => {
 						markSessionSwitch("session-preview-history-loaded");
+						const items = fullHistoryToChat(history);
+						if (sessionPath) rememberPreviewMapping(sessionPath, history, items);
 						dispatchConversationFeed({
 							type: "history.loaded",
-							items: fullHistoryToChat(history),
+							items,
 							revision: fullRevision,
 						});
 						markSessionSwitch("session-preview-history-committed");
@@ -454,6 +464,7 @@ export function useSessionOpener(): SessionOpenerController {
 						executionMode,
 						scenario,
 						...(options?.agentProfileId ? { agentProfileId: options.agentProfileId } : {}),
+						...(options?.withoutSwarm ? { withoutSwarm: true } : {}),
 						...(resolvedWorktreePath ? { worktreePath: resolvedWorktreePath } : {}),
 					},
 					sessionKind,
@@ -491,8 +502,18 @@ export function useSessionOpener(): SessionOpenerController {
 				activeSessionRef.current = null;
 				setChatStreamOwner(null);
 				const removedWorktree = removedWorktreeOf(message);
+				const sandboxUnavailable = sandboxUnavailableOf(message);
 				clearOwnPendingTransition();
-				const notifyOpenFailure = () =>
+				const notifyOpenFailure = (): void => {
+					// 沙盒起不来要由用户选下一步，一闪而过的提示条不够。
+					if (sandboxUnavailable) {
+						getDefaultStore().set(sandboxUnavailableSessionAtom, {
+							...sandboxUnavailable,
+							cwd,
+							...(sessionPath ? { sessionPath } : {}),
+						});
+						return;
+					}
 					showToast(
 						sessionOpenFailureToast({
 							message,
@@ -502,8 +523,9 @@ export function useSessionOpener(): SessionOpenerController {
 								void navigate({ to: "/settings/$tab", params: { tab: "models" }, search: {} }),
 						}),
 					);
+				};
 				if (navigateBeforeCreate) {
-					if (isNoAvailableModelError(message)) notifyOpenFailure();
+					notifyOpenFailure();
 					try {
 						options?.onCreateError?.(error);
 					} catch (restoreError) {
@@ -625,7 +647,13 @@ export function useSessionOpener(): SessionOpenerController {
 				const attach = (): void => {
 					const store = getDefaultStore();
 					const shown = store.get(conversationFeedAtom).items;
-					const items = fullHistoryToChat(snapshot.history);
+					// 预览已把同一份完整历史映射过时（会话文件没变），直接复用它，
+					// 不再在渲染主线程上把上万条记录映射第二遍。
+					const reusable =
+						!snapshot.runningTurnId && sessionPath
+							? takeReusablePreviewMapping(sessionPath, snapshot.history)
+							: undefined;
+					const items = reusable ?? fullHistoryToChat(snapshot.history);
 					markSessionSwitch("session-history-mapped");
 					startTransition(() => {
 						dispatchConversationFeed(

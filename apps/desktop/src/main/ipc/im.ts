@@ -54,6 +54,8 @@ const CHANNELS = {
 	FEISHU_BIND_EVENT: "astravia:im:feishu:bind-event",
 	CLEAR_CHANNEL: "astravia:im:clear-channel",
 	CLEAR_AUTOMATION_DELIVERY_CHAT: "astravia:im:clear-automation-delivery-chat",
+	ACCESS_START_PAIRING: "astravia:im:access:start-pairing",
+	ACCESS_CANCEL_PAIRING: "astravia:im:access:cancel-pairing",
 	// Fire-and-forget broadcast: "something in the IM routing table
 	// changed, you may want to refresh." No payload, no subscription
 	// handshake — every webContents that wants it just listens.
@@ -281,6 +283,10 @@ export function registerImIpc(webContents: WebContents): () => void {
 		return host.clearChannel(transport);
 	});
 
+	ipcMain.handle(CHANNELS.ACCESS_START_PAIRING, () => host.startAccessPairing());
+
+	ipcMain.handle(CHANNELS.ACCESS_CANCEL_PAIRING, () => host.cancelAccessPairing());
+
 	ipcMain.handle(CHANNELS.CLEAR_AUTOMATION_DELIVERY_CHAT, () => {
 		host.clearAutomationDeliveryChat();
 	});
@@ -370,6 +376,8 @@ export function registerImIpc(webContents: WebContents): () => void {
 		ipcMain.removeHandler(CHANNELS.WHATSAPP_UNSUBSCRIBE);
 		ipcMain.removeHandler(CHANNELS.CLEAR_CHANNEL);
 		ipcMain.removeHandler(CHANNELS.CLEAR_AUTOMATION_DELIVERY_CHAT);
+		ipcMain.removeHandler(CHANNELS.ACCESS_START_PAIRING);
+		ipcMain.removeHandler(CHANNELS.ACCESS_CANCEL_PAIRING);
 		ipcMain.removeHandler(CHANNELS.SIGNAL_START_BIND);
 		ipcMain.removeHandler(CHANNELS.SIGNAL_LOGOUT);
 		ipcMain.removeHandler(CHANNELS.SIGNAL_SUBSCRIBE);

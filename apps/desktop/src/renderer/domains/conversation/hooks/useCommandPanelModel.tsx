@@ -1,4 +1,6 @@
 import type { SkillInfo } from "@preload/api";
+import { activeSessionAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +28,7 @@ import { COMPACTION_OPERATION_KEY, useCommandPanelCompaction } from "./useComman
 import { type ConnectorGridItem, useConnectorGrid } from "./useConnectorGrid";
 import { skillIconOf, useSkillIconMap } from "./useSkillIconMap";
 import { useSkillList } from "./useSkillList";
+import { SWARM_UNAVAILABLE_REASON_KEYS, useSwarmAvailability } from "./useSwarmAvailability";
 
 export interface CommandPanelModelInput {
 	inputActions?: InputActionBarModel;
@@ -92,6 +95,19 @@ export function useCommandPanelModel({
 	 * 的名称、图标、是否出现都跟能力页一致，面板不再自己扫 `mcp.json` 或猜技能来源。
 	 */
 	const abilityEntries = useAddPanelAbilityEntries(open);
+	const activeSession = useAtomValue(activeSessionAtom);
+	const hasSwarmEntries = abilityEntries.some((entry) => entry.groupId === "swarm");
+	const swarmUnavailable = useSwarmAvailability(activeSession?.runtimeId, open && hasSwarmEntries);
+	const swarmDisabledReason = swarmUnavailable ? t(SWARM_UNAVAILABLE_REASON_KEYS[swarmUnavailable]) : undefined;
+	const localizedEntries = useMemo(
+		() =>
+			abilityEntries.map((entry) =>
+				entry.groupId === "swarm" && swarmDisabledReason
+					? { ...entry, disabledReason: swarmDisabledReason }
+					: entry,
+			),
+		[abilityEntries, swarmDisabledReason],
+	);
 
 	/**
 	 * 默认停在「全部」：与能力页「有什么就列什么」一致，用户不必先猜东西属于哪一类。
@@ -119,8 +135,8 @@ export function useCommandPanelModel({
 	});
 
 	const catalog = useMemo(
-		() => buildAddPanelCatalog({ entries: abilityEntries }),
-		[abilityEntries],
+		() => buildAddPanelCatalog({ entries: localizedEntries }),
+		[localizedEntries],
 	);
 
 	const searching = query.trim().length > 0;
@@ -177,6 +193,7 @@ export function useCommandPanelModel({
 
 	const activateEntry = useCallback(
 		(entry: AddPanelEntry) => {
+			if (entry.disabledReason) return;
 			switch (entry.category) {
 				case "skill": {
 					// 通用技能的 id 末尾还会带上来源后缀（如 `:agents-user`），不能从 id 末段反推技能名；

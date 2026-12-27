@@ -11,6 +11,8 @@ export interface ConversationMessageRow {
 	readonly isLastUserMessage: boolean;
 	/** Author of an agent message when the conversation has named participants. */
 	readonly participant?: ConversationParticipantViewModel;
+	/** The user has sent another message since: a finished reply keeps only its conclusion in view. */
+	readonly isEarlier?: boolean;
 	/** Place of an agent message in a reply the agent resumed without a user message. */
 	readonly replySegment?: ReplySegment;
 }

@@ -209,6 +209,38 @@ describe("Desktop Plugin Coding Agent Hook adapter", () => {
 		expect((await adapter.dispatch(preToolEvent("turn-2"))).shouldBlock).toBe(false);
 	});
 
+	it("asks for reply reviews only while a plugin reviews replies, and lets the reply through when the check fails", async () => {
+		const reply = allHookEvents().find((event) => event.eventName === "AssistantMessagePreCommit");
+		if (!reply) throw new Error("Missing reply event");
+		const adapter = await createAdapter();
+		desktopPluginHookRegistry.register("plugin-a", {
+			id: "stop",
+			eventName: "Stop",
+			handlerId: "handler-stop",
+			scope_use: ["cli"],
+		});
+		expect(adapter.supports(reply)).toBe(false);
+
+		desktopPluginHookRegistry.register("plugin-a", {
+			id: "contract",
+			eventName: "AssistantMessagePreCommit",
+			handlerId: "handler-1",
+			scope_use: ["cli"],
+		});
+		const nextTurn = { ...reply, turnId: "turn-2" };
+		expect(adapter.supports(nextTurn)).toBe(true);
+
+		setDesktopPluginHookInvoker(async () => ({ action: "reject", feedback: "use a list" }));
+		const rejected = await adapter.dispatch(nextTurn);
+		expect(rejected.replyRejection).toEqual({ feedback: "use a list", onExhausted: "deliver" });
+		expect(rejected.runs).toMatchObject([{ status: "Blocked" }]);
+
+		setDesktopPluginHookInvoker(async () => Promise.reject(new Error("down")));
+		const failed = await adapter.dispatch(nextTurn);
+		expect(failed.replyRejection).toBeUndefined();
+		expect(failed.runs).toMatchObject([{ status: "Failed" }]);
+	});
+
 	it("filters dynamic hooks by plugin state, scenario and tool name, never by agent mode", async () => {
 		for (const registration of [
 			{ id: "allowed", scope_use: ["cli"], agent_mode: ["coding"], toolNames: ["bash"] },
@@ -357,6 +389,14 @@ function allHookEvents(): EcosystemHookEvent[] {
 			agentTranscriptPath: "C:/sessions/agent-1.jsonl",
 		},
 		{ ...base, eventName: "Stop", turnId: "turn-1", stopHookActive: false, lastAssistantMessage: "done" },
+		{
+			...base,
+			eventName: "AssistantMessagePreCommit",
+			turnId: "turn-1",
+			assistantMessage: "done",
+			toolCalls: [],
+			rejectionCount: 0,
+		},
 	];
 }
 

@@ -15,6 +15,30 @@ export async function createImportedMediaFile(file: File, name = file.name): Pro
 	};
 }
 
+/**
+ * Build an importable media asset from an in-memory data URL (canvas snapshot / 3D capture).
+ * The host storage `putBlob` expects raw base64, and a synthetic `File` is rejected because it
+ * has no filesystem backing path.
+ */
+export function createImportedMediaData(
+	dataUrl: string,
+	name: string,
+	fallbackMimeType = "image/png",
+): ImportedContentAsset | null {
+	const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(dataUrl);
+	if (!match) return null;
+	const mimeType = match[1] || fallbackMimeType;
+	let data = match[3] ?? "";
+	if (!match[2]) {
+		const bytes = new TextEncoder().encode(decodeURIComponent(data));
+		let binary = "";
+		for (const byte of bytes) binary += String.fromCharCode(byte);
+		data = btoa(binary);
+	}
+	if (!data) return null;
+	return { name, mimeType, data };
+}
+
 export interface ImportedMediaFileBatch {
 	imported: ImportedContentAsset[];
 	failed: Array<{ name: string; error: unknown }>;

@@ -6,6 +6,8 @@ import {
 	resolveContentPrompt,
 	resolveNodeExecutionPrompt,
 } from "../src/node/prompt-sources";
+import { migrateContentProjectDocument } from "../src/project/migrate-project";
+import { serializeContentProject } from "../src/project/persistence";
 import { createContentProject } from "../src/project/types";
 
 describe("connected prompt sources", () => {
@@ -219,5 +221,29 @@ describe("connected prompt sources", () => {
 		};
 
 		expect(resolveContentPrompt([], data)).toBe("Keep <Picture 2> moving like <Video 1> with <Audio 1>");
+	});
+
+	it("round-trips a text node fed by another text node and keeps its model key", () => {
+		const project = createContentProject("C:/project");
+		project.graph.nodes.push(
+			{ id: "brief", kind: "prompt", position: { x: 0, y: 0 }, status: "idle", data: { prompt: "Opening brief" } },
+			{ id: "writer", kind: "prompt", position: { x: 300, y: 0 }, status: "idle", data: { modelKey: "provider/model" } },
+		);
+		project.graph.edges.push({
+			id: "edge",
+			source: "brief",
+			target: "writer",
+			sourceHandle: "text",
+			targetHandle: "prompt",
+		});
+
+		const restored = migrateContentProjectDocument(serializeContentProject(project), null, "C:/project")?.project;
+		expect(restored?.graph.nodes.find((node) => node.id === "writer")?.data.modelKey).toBe("provider/model");
+		expect(restored?.graph.edges).toEqual([
+			expect.objectContaining({ source: "brief", target: "writer", targetHandle: "prompt" }),
+		]);
+		expect(listConnectedPromptSources(restored!, "writer").map((source) => source.prompt)).toEqual([
+			"Opening brief",
+		]);
 	});
 });

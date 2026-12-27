@@ -1,4 +1,4 @@
-import { createAssistantMessage } from "@astravia/ai";
+import { type AssistantMessage, type AssistantMessageEvent, createAssistantMessage } from "@astravia/ai";
 import type { ConversationAgentMessageEvent } from "@astravia/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { reduceConversationMessageEvent } from "./message-stream";
@@ -158,5 +158,98 @@ describe("reduceConversationMessageEvent", () => {
 		expect(running.endedAt).toBeUndefined();
 		expect(running.durationSeconds).toBeUndefined();
 		expect(running.blocks).toContainEqual(expect.objectContaining({ type: "tool_call", toolCallId: "call-1" }));
+	});
+
+	describe("text that only the terminal event carries", () => {
+		const call = (id: string) => ({ type: "toolCall" as const, id, name: "read", arguments: { path: "a.md" } });
+		const text = (value: string) => ({ type: "text" as const, text: value });
+
+		function terminalMessage(content: AssistantMessage["content"], stopReason: "stop" | "toolUse"): AssistantMessage {
+			return {
+				...createAssistantMessage(
+					{ api: "message-stream-test", provider: "message-stream-test", model: "fixture" },
+					{ timestamp: 1_001, stopReason },
+				),
+				content,
+			};
+		}
+
+		function reduceAll(events: readonly AssistantMessageEvent[]) {
+			let state: ReturnType<typeof reduceConversationMessageEvent> | undefined;
+			events.forEach((event, index) => {
+				const envelope = textEvent({
+					conversationId: "conversation",
+					messageId: "message",
+					authorId: "a",
+					sequence: index + 1,
+					delta: "",
+				});
+				state = reduceConversationMessageEvent(state, { ...envelope, event });
+			});
+			return state!.message;
+		}
+
+		const delta = (value: string): AssistantMessageEvent => ({
+			type: "text_delta",
+			contentIndex: 0,
+			delta: value,
+			partial: terminalMessage([], "stop"),
+		});
+		const done = (reason: "stop" | "toolUse", content: AssistantMessage["content"]): AssistantMessageEvent => ({
+			type: "done",
+			reason,
+			message: terminalMessage(content, reason),
+		});
+		const firstCall = [delta("Looking."), done("toolUse", [text("Looking."), call("call-1")])];
+		const shape = (message: ReturnType<typeof reduceAll>) =>
+			message.blocks.map((block) => (block.type === "text" ? block.text : block.type));
+
+		it("shows the final answer of a later model call at once", () => {
+			const message = reduceAll([...firstCall, done("stop", [text("Summary.")])]);
+			expect(message.phase).toBe("completed");
+			expect(shape(message)).toEqual(["Looking.", "tool_call", "Summary."]);
+			expect(message.text).toBe("Looking.Summary.");
+		});
+
+		it("adds only the end that did not stream", () => {
+			expect(shape(reduceAll([...firstCall, delta("Sum"), done("stop", [text("Summary.")])]))).toEqual([
+				"Looking.",
+				"tool_call",
+				"Summary.",
+			]);
+		});
+
+		it("does not repeat text that streamed, even when an earlier call wrote the same words", () => {
+			expect(shape(reduceAll([...firstCall, delta("Summary."), done("stop", [text("Summary.")])]))).toEqual([
+				"Looking.",
+				"tool_call",
+				"Summary.",
+			]);
+			expect(shape(reduceAll([...firstCall, done("stop", [text("Looking.")])]))).toEqual([
+				"Looking.",
+				"tool_call",
+				"Looking.",
+			]);
+		});
+
+		it("leaves streamed text alone when the provider rewrote it at the end", () => {
+			expect(shape(reduceAll([...firstCall, delta("Draft"), done("stop", [text("Summary.")])]))).toEqual([
+				"Looking.",
+				"tool_call",
+				"Draft",
+			]);
+		});
+
+		it("places missing text above the tool calls it introduced", () => {
+			const toolEnd: AssistantMessageEvent = {
+				type: "toolcall_end",
+				contentIndex: 1,
+				toolCall: call("call-2"),
+				partial: terminalMessage([], "toolUse"),
+			};
+			const message = reduceAll([...firstCall, toolEnd, done("toolUse", [text("Next."), call("call-2")])]);
+			expect(message.phase).toBe("streaming");
+			expect(shape(message)).toEqual(["Looking.", "tool_call", "Next.", "tool_call"]);
+		});
 	});
 });

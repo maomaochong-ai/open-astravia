@@ -40,7 +40,7 @@ export interface InteractivePlayerHandle {
 const row: CSSProperties = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--od-space-8)' };
 const fill: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' };
 const overlay: CSSProperties = { ...fill, display: 'grid', justifyItems: 'center', alignContent: 'safe center',
-  background: 'var(--otv-stage-hud-bg)', color: 'var(--otv-stage-hud-text)', textAlign: 'center',
+  background: 'var(--cc-stage-hud-bg)', color: 'var(--cc-stage-hud-text)', textAlign: 'center',
   gap: 'var(--od-space-12)', padding: 'var(--od-space-16)', overflow: 'auto', boxSizing: 'border-box' };
 
 interface LocalPreferences {
@@ -400,12 +400,12 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
       disabled={!session.lastChoiceNodeId} onClick={lastChoice}>{copy.lastChoice}</Button>
   );
   return (
-    <section className="otv-ig-player" data-testid="interactive-player" data-aspect={story.aspectRatio}
+    <section className="cc-ig-player" data-testid="interactive-player" data-aspect={story.aspectRatio}
       data-node-id={node.id} data-status={status} style={{ position: 'relative', minWidth: 0, overflow: 'auto' }}>
-      <header className="otv-ig-player-hud" style={row}>
+      <header className="cc-ig-player-hud" style={row}>
         <strong style={{ marginInlineEnd: 'auto' }}>{title ? story.title : `${node.code} · ${node.title}`}</strong>
         {!title && story.variables.filter(variable => variable.showInHud).map(variable => (
-          <span key={variable.id} data-testid={`player-variable-${variable.id}`} className="otv-ig-badge">
+          <span key={variable.id} data-testid={`player-variable-${variable.id}`} className="cc-ig-badge">
             {variable.hudLabel || variable.name} {variable.type === 'boolean' ? (session.variables[variable.id] ? '✓' : '—') : session.variables[variable.id]}
           </span>
         ))}
@@ -418,10 +418,10 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
         </>}
         {onExit && <IconButton variant="ghost" icon={<RiCloseLine />} aria-label={copy.exitPreview} data-testid="player-exit" onClick={onExit} />}
       </header>
-      <div className="otv-ig-player-stage" data-testid="player-stage" data-aspect={story.aspectRatio}
+      <div className="cc-ig-player-stage" data-testid="player-stage" data-aspect={story.aspectRatio}
         style={{ position: 'relative', marginInline: 'auto', overflow: 'hidden', flexShrink: 0,
           width: portrait ? 'min(100%, 31.5dvh)' : 'min(100%, 96dvh)', aspectRatio: portrait ? '9/16' : '16/9',
-          background: 'var(--otv-preview-dark-bg)', color: 'var(--otv-stage-hud-text)', borderRadius: 'var(--otv-radius-lg)' }}>
+          background: 'var(--cc-preview-dark-bg)', color: 'var(--cc-stage-hud-text)', borderRadius: 'var(--cc-radius-lg)' }}>
         {isVideo && !title ? (
           <video key={visit} ref={video} playsInline src={mediaUrl} poster={poster} style={fill} data-testid="player-video"
             onLoadedMetadata={event => {
@@ -444,14 +444,14 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
         ) : image ? (
           <img alt="" src={image} style={{ ...fill, transform: `scale(${1 + 0.055 * displayTimeMs / Math.max(1, duration)})` }} />
         ) : !title && !ended && (
-          <div className="otv-ig-placeholder" style={{ ...overlay, background: 'var(--otv-preview-dark-surface)' }}>
+          <div className="cc-ig-placeholder" style={{ ...overlay, background: 'var(--cc-preview-dark-surface)' }}>
             <small>{node.code}</small><strong>{node.title}</strong>{node.summary}
           </div>
         )}
         {audioUrl && !title && !ended && <audio key={`audio-${visit}`} ref={audio} src={audioUrl}
           onLoadedMetadata={event => { event.currentTarget.currentTime = audioStartTime; }} onError={() => setMediaError(true)} />}
         {prefetch.map(url => <video key={url} src={url} hidden muted preload="metadata" aria-hidden />)}
-        {title && <div className="otv-ig-player-cover" style={overlay}>
+        {title && <div className="cc-ig-player-cover" style={overlay}>
           <h2>{story.title}</h2>
           {story.description && <p>{story.description}</p>}
           {initial.issue && <p role="alert" data-testid="player-save-warning">
@@ -463,12 +463,12 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
             {initial.issue ? copy.startOver : copy.startPlaying}
           </Button>
         </div>}
-        {ended && <div className="otv-ig-ending-card" data-testid="player-ending-card" style={{ ...overlay, gap: 'var(--od-space-8)' }}>
-          <span className="otv-ig-badge">{endingTypes[ending?.kind ?? 'neutral']}</span>
+        {ended && <div className="cc-ig-ending-card" data-testid="player-ending-card" style={{ ...overlay, gap: 'var(--od-space-8)' }}>
+          <span className="cc-ig-badge">{endingTypes[ending?.kind ?? 'neutral']}</span>
           <h2>{ending?.title ?? node.title}</h2>
           <p>{ending?.summary ?? node.summary}</p>
           <small>{copy.explored(session.currentPath.length, percent)}</small>
-          <div className="otv-ig-ending-actions" style={{ ...row, justifyContent: 'center' }}>
+          <div className="cc-ig-ending-actions" style={{ ...row, justifyContent: 'center' }}>
             <Button icon={<RiGitBranchLine />} data-testid="player-ending-tree" onClick={() => setTree(true)}>
               {copy.exploreBranch}
             </Button>
@@ -480,20 +480,20 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
           const area = event.hotspot;
           if (!area || event.kind !== 'hotspot' || currentTimeMs < event.triggerAtMs || currentTimeMs > (event.endAtMs ?? duration)
             || !session.processedEventKeys.includes(`${visit}:${event.id}`) || session.processedEventKeys.includes(`${visit}:click:${event.id}`)) return null;
-          return <Button key={event.id} className="otv-ig-hotspot" data-testid={`player-hotspot-${event.id}`}
+          return <Button key={event.id} className="cc-ig-hotspot" data-testid={`player-hotspot-${event.id}`}
             style={{ position: 'absolute', left: `min(${area.xPct}%, calc(100% - 44px))`, top: `min(${area.yPct}%, calc(100% - 44px))`, width: `${area.widthPct}%`,
-              height: `${area.heightPct}%`, background: 'var(--otv-stage-hud-bg)', color: 'var(--otv-stage-hud-text)',
-              border: '2px solid var(--otv-stage-hud-text)', whiteSpace: 'normal' }}
+              height: `${area.heightPct}%`, background: 'var(--cc-stage-hud-bg)', color: 'var(--cc-stage-hud-text)',
+              border: '2px solid var(--cc-stage-hud-text)', whiteSpace: 'normal' }}
             onClick={() => dispatch({ type: 'hotspot_click', eventId: event.id, actionKey: `${visit}:hit:${event.id}` })}>{area.label}</Button>;
         })}
-        {qte && <div className="otv-ig-qte" style={overlay}>
+        {qte && <div className="cc-ig-qte" style={overlay}>
           <strong>{qte.prompt}</strong>
           <Button size="lg" data-testid="player-qte" disabled={!active} onClick={tap}>{qte.key} · {taps}/{qte.requiredTaps}</Button>
           <progress value={taps} max={qte.requiredTaps} />
         </div>}
         {playable && <PlayableDecisionOverlay key={`${decision}:${effectiveBranchMode}`} story={story} node={node}
           choices={choices} active={active} onChoose={choose} locale={locale} />}
-        {muted && autoMuted && !title && !ended && !mediaError && <Button className="otv-ig-unmute-pill" variant="plain"
+        {muted && autoMuted && !title && !ended && !mediaError && <Button className="cc-ig-unmute-pill" variant="plain"
           data-testid="player-unmute-hint" icon={<RiVolumeUpFill />} onClick={() => changeMute(false)}>
           {copy.enableSound}
         </Button>}
@@ -508,16 +508,16 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
         </div>}
       </div>
       {!title && !ended && <>
-        <div className="otv-ig-subtitles" data-testid="player-subtitles" style={{ textAlign: 'center', minHeight: '1.6em' }}>
+        <div className="cc-ig-subtitles" data-testid="player-subtitles" style={{ textAlign: 'center', minHeight: '1.6em' }}>
           {node.subtitles?.length ? lines?.map(line => <div key={line.id}>{line.speaker && `${line.speaker} · `}{line.text}</div>)
             : node.dialogue && <span>{node.speaker && `${node.speaker} · `}{node.dialogue}</span>}
         </div>
         {!!deadline && deadline > 0 && <progress data-testid="player-countdown" aria-label={copy.timeLeft}
           style={{ width: '100%' }} value={Math.max(0, deadline - elapsed)} max={deadline} />}
         {!!choices.length && (!playable || node.branchInteraction?.allowButtonFallback !== false) &&
-          <div className={playable ? 'otv-ig-quick-choices' : 'otv-ig-choices'} data-testid="player-choices">
+          <div className={playable ? 'cc-ig-quick-choices' : 'cc-ig-choices'} data-testid="player-choices">
           {choices.map(({ choice, enabled, lockedHint }, index) => (
-            <Button key={`${visit}:${choice.id}`} className="otv-ig-choice-btn" variant="secondary" data-testid={`player-choice-${choice.id}`}
+            <Button key={`${visit}:${choice.id}`} className="cc-ig-choice-btn" variant="secondary" data-testid={`player-choice-${choice.id}`}
               disabled={!enabled} onClick={event => { if (event.detail < 2) choose(index); }}
               style={{ minHeight: 44, minWidth: 44, height: 'auto', whiteSpace: 'normal', padding: 'var(--od-space-8)' }}>
               {index < 4 && <kbd>{index + 1}</kbd>} {choice.label}
@@ -525,7 +525,7 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
             </Button>
           ))}
         </div>}
-        <div className="otv-ig-player-controls" style={row}>
+        <div className="cc-ig-player-controls" style={row}>
           <IconButton size="sm" data-testid="player-toggle-play" icon={paused ? <RiPlayFill /> : <RiPauseFill />}
             aria-label={paused ? copy.play : copy.pause} onClick={() => setPaused(!paused)} />
           <span>{copy.clock(displayTimeMs)} / {copy.clock(duration)}</span>
@@ -553,10 +553,10 @@ const PlayerSession = forwardRef<InteractivePlayerHandle, InteractivePlayerProps
           </div>
         </div>
       </>}
-      {feedback && <div role="status" className="otv-ig-feedback" data-testid="player-feedback">{feedback}</div>}
+      {feedback && <div role="status" className="cc-ig-feedback" data-testid="player-feedback">{feedback}</div>}
       {saveError && <div role="alert">{copy.saveFailed}</div>}
-      {resumed && <div role="status" data-testid="player-resume-banner" className="otv-ig-resume-banner"
-        style={{ ...row, position: 'sticky', bottom: 0, marginInlineStart: 0, width: 'fit-content', background: 'var(--otv-surface-1)' }}>
+      {resumed && <div role="status" data-testid="player-resume-banner" className="cc-ig-resume-banner"
+        style={{ ...row, position: 'sticky', bottom: 0, marginInlineStart: 0, width: 'fit-content', background: 'var(--cc-surface-1)' }}>
         {copy.resumed}
         <Button size="xs" variant="ghost" onClick={restart}>{copy.startOver}</Button>
       </div>}

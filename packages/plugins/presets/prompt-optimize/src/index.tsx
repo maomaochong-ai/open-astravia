@@ -1,4 +1,9 @@
-import { definePlugin, useTranslation } from "@astravia-org/plugin-sdk";
+import {
+	definePlugin,
+	type PluginComposerActionContext,
+	type PluginComposerActionState,
+	useTranslation,
+} from "@astravia-org/plugin-sdk";
 import { ScrollFade, StageChoiceCard, StageDialog } from "@astravia-org/theme-ui/plugin-ui";
 import { Button } from "@astravia-org/ui";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
@@ -65,6 +70,28 @@ function useFlowState(): FlowState {
 	const [state, setState] = useState(getFlowState);
 	useEffect(() => subscribeFlow(() => setState(getFlowState())), []);
 	return state;
+}
+
+/** 输入框上的「优化提示词」按钮：生成中转圈，舞台开着时呈选中态。 */
+function useOptimizeAction(context: PluginComposerActionContext): PluginComposerActionState {
+	const { t } = useTranslation();
+	const state = useFlowState();
+	const staged = state.phase === "choosing" || (state.phase === "results" && state.staged);
+	return {
+		title: t("action.title"),
+		tooltipDescription: t("action.description"),
+		icon: <OptimizeGlyph />,
+		busy: getFlowBusy(),
+		active: staged,
+		onClick: () => void startOptimize(context.draft.read()),
+		tooltipLinks: [
+			{
+				id: "settings",
+				label: t("action.settings"),
+				onSelect: openSettings,
+			},
+		],
+	};
 }
 
 /** 卡片依次浮起（po-rise），每张晚一点点。 */
@@ -307,21 +334,7 @@ export default definePlugin({
 			sidebar: false,
 			component: SettingsView,
 		});
-		ctx.ui.registerComposerButton({
-			id: "optimize",
-			label: "%action.title%",
-			// 说明只有一句、两种模式都适用：注册发生在激活那一刻，按模式分叉的文案在用户改设置后就会过时。
-			description: "%action.description%",
-			icon: <OptimizeGlyph />,
-			scope_use: ["conversation", "project"],
-			onClick: ({ draft }) => void startOptimize(draft ?? ""),
-			onOpenSettings: openSettings,
-			settingsLabel: "%action.settings%",
-			// 与上游同一条语义：忙态把按钮切成转圈并置为不可点，悬停/聚焦都收不到事件，
-			// 卡片不可能在一次点击之后又冒出来（之前只靠 canShowCard 拦开卡，按钮仍可悬停）。
-			busy: getFlowBusy,
-			subscribeState: subscribeFlow,
-		});
+		ctx.ui.registerComposerAction({ id: "optimize", order: 10, useAction: useOptimizeAction });
 	},
 	deactivate() {
 		if (routeListener) window.removeEventListener("hashchange", routeListener);

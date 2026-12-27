@@ -13,7 +13,7 @@ const BRANCH_OUTPUT_KINDS = new Set<ContentNode["kind"]>([
 ]);
 
 /**
- * Port of upstream `getDirectorBranches`: derives the current shot branch from
+ * Derives the current shot branch from
  * director `scriptShots` node bindings (image/video/audio/prompt bindings) and
  * treats unbound downstream media nodes as the other branch.
  */

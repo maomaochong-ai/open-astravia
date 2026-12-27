@@ -5,6 +5,13 @@
 @import "./file-preview/syntax-tokens.css";
 /* Command Menu 的一次性装饰动效（组件侧也会 side-effect import）。 */
 @import "./overlays/command-menu.css";
+/* 会话消息流的上下渐隐：两层 mask 把滚动条槽位排除在渐隐之外。 */
+@import "./chat/message-feed-fade.css";
+/* 会话流动效：弹簧曲线与新内容入场。 */
+@import "./shared/streaming-motion.css";
+/* 蜂巢蜜蜂与蜂巢的步进动画（组件侧也会 side-effect import）。 */
+@import "./swarm/pixel-bee.css";
+@import "./swarm/swarm.css";
 
 @keyframes pulse {
 	0%,
@@ -87,6 +94,7 @@ textarea::placeholder {
 	--color-input: var(--input);
 	--color-input-bar-bg: var(--input-bar-bg);
 	--color-muted: var(--muted);
+	--color-panel: var(--panel);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-popover: var(--popover);
 	--color-popover-foreground: var(--popover-foreground);

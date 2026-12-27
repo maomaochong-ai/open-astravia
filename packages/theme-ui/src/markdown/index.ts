@@ -11,5 +11,5 @@ export type { InlineTokenAnnotation, InlineTokenPiece, InlineTokenSupport } from
 export type { MarkdownContentProps, MarkdownLabels } from "./MarkdownContent";
 export { MarkdownContent } from "./MarkdownContent";
 export type { RichContentLabels } from "./rich-labels";
-export type { StableMarkdownSplit } from "./stable-blocks";
+export type { StableMarkdownSplit, StableSplitOptions } from "./stable-blocks";
 export { splitStableMarkdownBlocks } from "./stable-blocks";

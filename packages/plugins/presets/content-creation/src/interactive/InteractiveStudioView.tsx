@@ -87,9 +87,9 @@ function ExportIssues({ report, zh, onFocus, onRetry, onClose }: {
     return () => element.close();
   }, []);
   return (
-    <dialog ref={dialog} className="otv-ig-export-dialog" data-testid="interactive-export-blocked" onCancel={onClose}
-      style={{ background: 'var(--otv-surface-1)', color: 'var(--otv-text-1)', width: 'min(560px, 90vw)',
-        maxHeight: '80dvh', overflow: 'auto', border: '1px solid var(--otv-border)', borderRadius: 'var(--otv-radius-lg)' }}>
+    <dialog ref={dialog} className="cc-ig-export-dialog" data-testid="interactive-export-blocked" onCancel={onClose}
+      style={{ background: 'var(--cc-surface-1)', color: 'var(--cc-text-1)', width: 'min(560px, 90vw)',
+        maxHeight: '80dvh', overflow: 'auto', border: '1px solid var(--cc-border)', borderRadius: 'var(--cc-radius-lg)' }}>
       <div style={stack}>
         <h2>{studio.resolveIssues}</h2>
         {report.budgetExceeded && <p>{studio.budgetExceeded}</p>}
@@ -484,21 +484,21 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
     onProduceNode={openNodeProduction} generatingNodeId={generatingNodeId}
     onChangeStory={edit} onPlayFromNode={launch} onSelectNode={setSelected} />;
   return (
-    <section className="otv-ig-studio" data-testid="interactive-studio" data-mode={mode}
+    <section className="cc-ig-studio" data-testid="interactive-studio" data-mode={mode}
       style={{ minWidth: 0, minHeight: 0, height: '100%', flex: 1, display: 'flex', flexDirection: 'column' }}>
       <input type="file" hidden accept=".json,application/json" ref={manifestFile} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) importManifest(file);
       }} />
-      <header className="otv-ig-topbar">
-        <div className="otv-ig-topbar-left">
+      <header className="cc-ig-topbar">
+        <div className="cc-ig-topbar-left">
           <Button size="sm" variant="ghost" icon={<RiArrowLeftSLine size={16} />} disabled={busy} onClick={() => back()}>
             {studio.canvas}
           </Button>
           <Divider orientation="vertical" />
           {renaming && story ? (
-            <input autoFocus className="otv-ig-input otv-ig-rename-input" aria-label={studio.filmTitle}
+            <input autoFocus className="cc-ig-input cc-ig-rename-input" aria-label={studio.filmTitle}
               data-testid="studio-title" value={story.title} disabled={busy}
               onChange={event => edit({ ...story, title: event.target.value })}
               onBlur={() => setRenaming(false)}
@@ -506,13 +506,13 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
           ) : (
             <Dropdown>
               <DropdownTrigger render={
-                <Button size="sm" variant="ghost" className="otv-ig-story-trigger" disabled={busy || loading}
+                <Button size="sm" variant="ghost" className="cc-ig-story-trigger" disabled={busy || loading}
                   data-testid="studio-story-select">
-                  <span className="otv-ig-ellipsis">{story?.title ?? studio.title}</span>
+                  <span className="cc-ig-ellipsis">{story?.title ?? studio.title}</span>
                   <RiArrowDownSLine size={14} aria-hidden />
                 </Button>
               } />
-              <DropdownContent placement="bottom-start" positionerClassName="otv-od-positioner">
+              <DropdownContent placement="bottom-start" positionerClassName="cc-od-positioner">
                 {!!stories.length && <>
                   <DropdownGroup>
                     <DropdownGroupLabel>{studio.projectFilms}</DropdownGroupLabel>
@@ -537,7 +537,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
                     <DropdownSubTrigger icon={<RiLayoutGridLine size={14} />} data-testid="studio-template">
                       {studio.fromTemplate}
                     </DropdownSubTrigger>
-                    <DropdownContent placement="right-start" positionerClassName="otv-od-positioner">
+                    <DropdownContent placement="right-start" positionerClassName="cc-od-positioner">
                       {INTERACTIVE_TEMPLATES.map(template => (
                         <DropdownItem key={template.id} onClick={() => create({ mode: 'template', templateId: template.id })}>
                           {template.title}
@@ -561,9 +561,9 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
           )}
         </div>
 
-        <div className="otv-ig-topbar-center">
+        <div className="cc-ig-topbar-center">
           {story && (
-            <div className="otv-ig-segmented" role="group" aria-label={studio.mode}>
+            <div className="cc-ig-segmented" role="group" aria-label={studio.mode}>
               {(['edit', 'split', 'play'] as const).map(item => (
                 <Button key={item} size="xs" variant="plain" data-testid={`studio-mode-${item}`}
                   aria-pressed={mode === item} disabled={busy} onClick={() => switchMode(item)}>
@@ -574,11 +574,11 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
           )}
         </div>
 
-        <div className="otv-ig-topbar-right">
+        <div className="cc-ig-topbar-right">
           {story && <>
             {mode !== 'play' && <>
               {saving !== 'saved' && (
-                <span role="status" className="otv-ig-save-hint" data-testid="studio-save-status">{saveLabel[saving]}</span>
+                <span role="status" className="cc-ig-save-hint" data-testid="studio-save-status">{saveLabel[saving]}</span>
               )}
               <Button size="sm" variant="ghost" data-testid="studio-validation"
                 title={saveLabel[saving]} onClick={() => { setMode('edit'); setShowIssues(!showIssues); }}>
@@ -594,7 +594,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
                     <RiArrowDownSLine size={13} aria-hidden />
                   </Button>
                 } />
-                <DropdownContent placement="bottom-end" positionerClassName="otv-od-positioner">
+                <DropdownContent placement="bottom-end" positionerClassName="cc-od-positioner">
                   <DropdownGroup>
                     <DropdownGroupLabel data-testid="studio-production-progress">
                       {studio.progress(storyboardCount, videoCount, stages.length)}
@@ -621,7 +621,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
                   <RiArrowDownSLine size={13} aria-hidden />
                 </Button>
               } />
-              <DropdownContent placement="bottom-end" positionerClassName="otv-od-positioner">
+              <DropdownContent placement="bottom-end" positionerClassName="cc-od-positioner">
                 <DropdownItem icon={<RiDownloadLine size={14} />} data-testid="studio-export-html"
                   onClick={() => exportFilm('html')}>
                   {studio.exportHtml}
@@ -637,7 +637,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
                 <IconButton size="sm" variant="ghost" disabled={busy} icon={<RiMoreLine size={16} />}
                   aria-label={studio.moreActions} />
               } />
-              <DropdownContent placement="bottom-end" positionerClassName="otv-od-positioner">
+              <DropdownContent placement="bottom-end" positionerClassName="cc-od-positioner">
                 <DropdownItem icon={<RiAspectRatioLine size={14} />} data-testid="studio-aspect"
                   shortcut={story.aspectRatio}
                   onClick={() => edit({ ...story, aspectRatio: story.aspectRatio === '16:9' ? '9:16' : '16:9' })}>
@@ -662,7 +662,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
       {loading ? <p>{studio.loading}</p> : loadError ? (
         <div role="alert">{loadError} <Button onClick={() => setReload(reload + 1)}>{studio.retry}</Button></div>
       ) : !story ? (
-        <div className="otv-ig-empty" data-testid="studio-empty"
+        <div className="cc-ig-empty" data-testid="studio-empty"
           style={{ ...stack, ...scroll, maxWidth: 660, margin: 'auto', padding: 'var(--od-space-24)' }}>
           <h2>{studio.start}</h2>
           {importCanvas}
@@ -684,7 +684,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
           </div>)}
         </div>}
         {mode === 'edit' ? (
-          <div className="otv-ig-workspace" data-testid="studio-editor" inert={busy}
+          <div className="cc-ig-workspace" data-testid="studio-editor" inert={busy}
             style={{ ...scroll, flex: 1, display: 'grid', gridTemplateColumns: 'minmax(min(230px, 25%), 21%) minmax(0, 1fr) minmax(min(290px, 33%), 26%)', gridTemplateRows: 'minmax(300px, 1fr)' }}>
             <StoryVariablesAndDiagnostics projectAssets={projectAssets} story={story} locale={locale} validation={validation} simulation={simulation}
               simulating={simulating} onChangeStory={edit} onFocusNode={setSelected} onFixTiming={fixTiming} onPlayPath={launch}
@@ -712,7 +712,7 @@ function Studio({ runtime, cwd, zh, initialStoryId, initialMode, onOpenStory, on
               })} onRevertMedia={id => run(async () => apply((await interactiveApi.revertNodeMedia(projectId, story.id, id)).story))} />
           </div>
         ) : mode === 'split' ? (
-          <div className="otv-ig-split" data-testid="studio-split"
+          <div className="cc-ig-split" data-testid="studio-split"
             style={{ ...scroll, flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gridTemplateRows: 'minmax(300px, 1fr)' }}>
             {graph}
             <div style={scroll}>

@@ -16,12 +16,14 @@ import type {
 	PromptSegment,
 	WorkflowNode,
 } from "./document-schema";
+import { normalizeVideoMediaInputRoles } from "./media-roles";
 
 export function hydrateContentProject(
 	document: ContentProjectFile,
 	cwd: string | null,
 	runtime: ContentProjectRuntimeDocument,
 ): ContentProjectDocument {
+	const nodes = document.nodes.map(normalizeHydratedWorkflowNode);
 	return {
 		schemaVersion: document.schemaVersion,
 		revision: document.revision,
@@ -31,8 +33,8 @@ export function hydrateContentProject(
 		updatedAt: document.updatedAt,
 		workflow: structuredClone(document.workflow),
 		graph: {
-			nodes: document.nodes.map((node) => hydrateNode(node, document, runtime.nodeStatuses[node.id])),
-			edges: hydrateEdges(document.nodes),
+			nodes: nodes.map((node) => hydrateNode(node, document, runtime.nodeStatuses[node.id])),
+			edges: hydrateEdges(nodes),
 		},
 		assets: document.assets.map((asset) => ({
 			id: asset.id,
@@ -81,6 +83,13 @@ export function hydrateContentProject(
 	};
 }
 
+function normalizeHydratedWorkflowNode(node: WorkflowNode): WorkflowNode {
+	if (node.type !== "video-generator") return node;
+	const mediaSources = normalizeVideoMediaInputRoles(node.inputs.mediaSources);
+	if (mediaSources === node.inputs.mediaSources) return node;
+	return { ...node, inputs: { ...node.inputs, mediaSources: [...mediaSources] } };
+}
+
 function hydrateNode(
 	node: WorkflowNode,
 	document: ContentProjectFile,
@@ -104,7 +113,10 @@ function hydrateNode(
 		return {
 			...common,
 			kind: "prompt",
-			data: hydratePromptData(node.content, node.inputs.mediaSources),
+			data: {
+				...hydratePromptData(node.content, node.inputs.mediaSources, node.inputs.promptSources),
+				...((node.modelKey ?? node.model) ? { modelKey: node.modelKey ?? node.model } : {}),
+			},
 		};
 	}
 	if (node.type === "script" || node.type === "director") {
@@ -290,6 +302,7 @@ function hydrateEdges(nodes: readonly WorkflowNode[]) {
 	const edges = new Map<string, ReturnType<typeof createEdge>>();
 	for (const node of nodes) {
 		if (node.type === "prompt") {
+			addNodeEdges(edges, node.id, "prompt", node.inputs.promptSources ?? []);
 			addMediaEdges(edges, node.id, "media", node.inputs.mediaSources);
 			continue;
 		}

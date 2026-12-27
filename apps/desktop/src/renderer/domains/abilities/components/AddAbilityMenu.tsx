@@ -14,11 +14,13 @@ export function AddAbilityMenu({
 	onImportSkill,
 	onImportPlugin,
 	onAddMcp,
+	onCreateSwarmSkill,
 }: {
 	importing: boolean;
 	onImportSkill: () => void;
 	onImportPlugin: () => void;
 	onAddMcp: () => void;
+	onCreateSwarmSkill: () => void;
 }): JSX.Element {
 	const { t } = useTranslation("abilities");
 
@@ -65,6 +67,15 @@ export function AddAbilityMenu({
 						<span className="block text-[13px] font-medium">{t("add.addMcp")}</span>
 						<span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground/70">
 							{t("add.addMcpHint")}
+						</span>
+					</span>
+				</DropdownMenuItem>
+				<DropdownMenuItem onSelect={onCreateSwarmSkill} className="items-start gap-2.5 py-1.5">
+					<span className="icon-[solar--pen-new-square-linear] mt-0.5 h-4 w-4 shrink-0" />
+					<span className="min-w-0">
+						<span className="block text-[13px] font-medium">{t("add.createSwarmSkill")}</span>
+						<span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground/70">
+							{t("add.createSwarmSkillHint")}
 						</span>
 					</span>
 				</DropdownMenuItem>

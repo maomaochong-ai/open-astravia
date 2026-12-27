@@ -13,21 +13,21 @@ export interface OrnamentFootprint {
 	readonly minSlotWidth: number;
 }
 
-/** Vivi：128px 宽，右锚 4px，插槽低于 ORNAMENT_MIN_SLOT_WIDTH 时收起。 */
-export const VIVI_FOOTPRINT: OrnamentFootprint = {
+/** MaoMao：128px 宽，右锚 4px，插槽低于 ORNAMENT_MIN_SLOT_WIDTH 时收起。 */
+export const MAOMAO_FOOTPRINT: OrnamentFootprint = {
 	width: 128,
 	rightOffset: 4,
 	minSlotWidth: ORNAMENT_MIN_SLOT_WIDTH,
 };
 
-/** 马里奥：一排三块砖 120px 宽，右锚 8px，门槛比 Vivi 窄一档（420）。 */
+/** 马里奥：一排三块砖 120px 宽，右锚 8px，门槛比 MaoMao 窄一档（420）。 */
 export const MARIO_FOOTPRINT: OrnamentFootprint = {
 	width: 120,
 	rightOffset: 8,
 	minSlotWidth: 420,
 };
 
-/** 插件装饰件与 Vivi 同锚点：右锚 4px，默认按 ORNAMENT_MIN_SLOT_WIDTH 收起。 */
+/** 插件装饰件与 MaoMao 同锚点：右锚 4px，默认按 ORNAMENT_MIN_SLOT_WIDTH 收起。 */
 export const PLUGIN_ORNAMENT_RIGHT_OFFSET = 4;
 
 /** 选项行与装饰件之间必须留出的安全间距（px），避免最后一个 chip 贴到素材边缘。 */
@@ -45,9 +45,9 @@ export function ornamentFootprint(ornament: HeroOrnamentSelection): OrnamentFoot
 	switch (ornament.id) {
 		case "none":
 			return null;
-		case "vivi":
+		case "maomao":
 		case "maomao-winter":
-			return VIVI_FOOTPRINT;
+			return MAOMAO_FOOTPRINT;
 		case "mario":
 			return MARIO_FOOTPRINT;
 	}

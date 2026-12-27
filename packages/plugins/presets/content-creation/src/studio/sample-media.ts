@@ -51,7 +51,7 @@ function mediaSetForSample(sample: StudioSample): TemplateMediaSet {
 }
 
 /**
- * Import the sample workflow's upstream media (node stills, shot videos, final cut) into project
+ * Import the sample workflow media (node stills, shot videos, final cut) into project
  * assets and map them onto the Remake plan nodes so canvas cards show real covers.
  * Returns undefined when the media cannot be fetched; the plan still applies without covers.
  */

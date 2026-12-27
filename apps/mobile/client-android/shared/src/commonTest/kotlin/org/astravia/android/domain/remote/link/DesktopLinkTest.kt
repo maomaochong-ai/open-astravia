@@ -214,6 +214,41 @@ class DesktopLinkTest {
         }
 
     @Test
+    fun sendsWhatP2pCannotCarryBesideIt() =
+        runTest {
+            val desktop = FakeDesktop(backgroundScope)
+            val channels = mutableListOf<Pair<RemoteRequestMethod, String?>>()
+            desktop.handler = { request ->
+                if (request.method != RemoteRequestMethod.DiagnosticsSnapshot) channels += request.method to channelOf(request.requestId)
+                respond(request.requestId, buildJsonObject { put("uploadId", "u1") })
+            }
+            val link = link(desktop, p2p = true)
+            link.start()
+            assertTrue(eventually { link.snapshot.value.channel == LinkChannel.P2p && desktop.openSockets == 1 })
+            val opened = desktop.opened.size
+
+            // A WebRTC data channel fails on a message over 256 KiB, which a picture easily is.
+            val picture = buildJsonObject { put("data", "a".repeat(DesktopLink.MAX_P2P_PAYLOAD_BYTES)) }
+            link.request(RemoteRequestMethod.SessionUpload, picture, "s1")
+            link.request(RemoteRequestMethod.SessionUpload, picture, "s1")
+            link.request(RemoteRequestMethod.SessionList)
+
+            val relay = "wss://relay.example/v2/relay/${FakeDesktop.PAIRING_ID}/mobile"
+            assertEquals<List<Pair<RemoteRequestMethod, String?>>>(
+                listOf(
+                    RemoteRequestMethod.SessionUpload to relay,
+                    RemoteRequestMethod.SessionUpload to relay,
+                    RemoteRequestMethod.SessionList to "webrtc-control",
+                ),
+                channels,
+            )
+            assertEquals(opened + 1, desktop.opened.size, "both uploads share one connection")
+            assertEquals(LinkChannel.P2p, link.snapshot.value.channel)
+            assertTrue(eventually(timeoutMs = 20_000) { desktop.openSockets == 1 }, "it closes once idle")
+            assertEquals(LinkChannel.P2p, link.snapshot.value.channel)
+        }
+
+    @Test
     fun fallsBackToTheRelayWhenP2pDropsAndRetriesTheUpgrade() =
         runTest {
             val desktop = FakeDesktop(backgroundScope)

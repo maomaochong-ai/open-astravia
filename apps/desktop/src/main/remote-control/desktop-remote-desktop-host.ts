@@ -72,10 +72,10 @@ export async function startDesktopRemoteDesktopHost(
 			if (!window.isDestroyed()) window.webContents.send("astravia:remote-desktop:control-close");
 		},
 	});
-	window.webContents.on("console-message", (_event, level, message) => {
-		const fields = { sessionId, level };
-		if (level >= 2) log.warn(`renderer: ${message}`, fields);
-		else log.info(`renderer: ${message}`, fields);
+	window.webContents.on("console-message", (event) => {
+		const fields = { sessionId, level: event.level };
+		if (event.level === "warning" || event.level === "error") log.warn(`renderer: ${event.message}`, fields);
+		else log.info(`renderer: ${event.message}`, fields);
 	});
 	const onInput = (_event: Electron.IpcMainEvent, message: unknown): void => {
 		if (_event.sender.id !== window.webContents.id) return;

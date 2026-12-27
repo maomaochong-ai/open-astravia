@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"astravia-im-gateway/internal/access"
 	"astravia-im-gateway/internal/command"
 	"astravia-im-gateway/internal/hostclient"
 	hclocal "astravia-im-gateway/internal/hostclient/local"
@@ -220,6 +221,30 @@ func runHostWithIO(opts hostOptions) int {
 		})
 	})
 
+	initialPolicy := policyFromSpec(currentSpec)
+	gate := access.NewGate(r, initialPolicy, access.Options{
+		Audit: emitLog,
+		OnPaired: func(platform, userID string) {
+			_ = out.WriteFrame(hostproto.AccessPairedEvent{
+				Type:     hostproto.TypeAccessPaired,
+				Platform: platform,
+				UserID:   userID,
+			})
+		},
+		OnPairingEnded: func(reason access.PairingEndReason) {
+			_ = out.WriteFrame(hostproto.AccessPairingEndedEvent{
+				Type:   hostproto.TypeAccessPairingEnded,
+				Reason: string(reason),
+			})
+		},
+		Reply: r.Reply,
+	})
+	if len(initialPolicy.AllowedUsers) == 0 && initialPolicy.Platform != "" {
+		emitLog("warn", "im access: allowlist empty, all inbound messages will be denied", map[string]any{
+			"platform": initialPolicy.Platform,
+		})
+	}
+
 	// 4. Start transport (or skip if awaiting bind).
 	tCtx, tCancel := context.WithCancel(context.Background())
 	var transportDone chan error
@@ -231,7 +256,7 @@ func runHostWithIO(opts hostOptions) int {
 		emitStatus(hostproto.TransportStatusConnecting, "")
 		transportDone = make(chan error, 1)
 		go func(t transport.Transport, ctx context.Context, done chan error) {
-			done <- t.Start(ctx, r)
+			done <- t.Start(ctx, gate)
 		}(t, tCtx, transportDone)
 	}
 
@@ -241,10 +266,13 @@ func runHostWithIO(opts hostOptions) int {
 
 	// 5. Emit ready + initial status.
 	if err := out.WriteFrame(hostproto.ReadyEvent{
-		Type:         hostproto.TypeReady,
-		Version:      version,
-		Transport:    tr.Name(),
-		Capabilities: []string{hostproto.CapabilityAutomationDelivery},
+		Type:      hostproto.TypeReady,
+		Version:   version,
+		Transport: tr.Name(),
+		Capabilities: []string{
+			hostproto.CapabilityAutomationDelivery,
+			hostproto.CapabilityAccessPairing,
+		},
 	}); err != nil {
 		emitLog("error", "write ready", map[string]any{"err": err.Error()})
 	}
@@ -278,6 +306,7 @@ func runHostWithIO(opts hostOptions) int {
 		stateStore: stateStore,
 		emitLog:    emitLog,
 		emitStatus: emitStatus,
+		gate:       gate,
 		coord:      coord,
 		coordKind:  coordKind,
 		rebuildCh:  bindRebuildCh,
@@ -457,6 +486,7 @@ type hostRuntime struct {
 	stateStore *state.MemoryStore
 	emitLog    func(level, msg string, fields map[string]any)
 	emitStatus func(status, lastErr string)
+	gate       *access.Gate
 
 	// coord drives the active pairing-based channel's bind flow. nil when
 	// the active transport needs no pairing (or none has been selected via
@@ -498,6 +528,15 @@ func (h *hostRuntime) handleFrame(frame any) frameAction {
 		}
 		next.Log = h.emitLog
 		h.spec = next
+		if h.gate != nil {
+			nextPolicy := policyFromSpec(next)
+			h.gate.SetPolicy(nextPolicy)
+			if len(nextPolicy.AllowedUsers) == 0 && nextPolicy.Platform != "" {
+				h.emitLog("warn", "im access: allowlist empty, all inbound messages will be denied", map[string]any{
+					"platform": nextPolicy.Platform,
+				})
+			}
+		}
 		// Rebuild the coordinator for whatever channel is now active. A
 		// coordinator for a channel we just switched away from is
 		// canceled so its in-flight bind cannot resurface.
@@ -538,6 +577,22 @@ func (h *hostRuntime) handleFrame(frame any) frameAction {
 
 	case *hostproto.SignalLogoutFrame:
 		return h.bindFrameAction("signal", "signal_logout", frameAction{logout: true})
+
+	case *hostproto.AccessPairingStartFrame:
+		if h.gate != nil {
+			ttl := time.Duration(f.TTLSeconds) * time.Second
+			if ttl <= 0 {
+				ttl = 10 * time.Minute
+			}
+			h.gate.StartPairing(f.Code, ttl, f.ConfirmReply)
+		}
+		return frameAction{}
+
+	case *hostproto.AccessPairingCancelFrame:
+		if h.gate != nil {
+			h.gate.CancelPairing()
+		}
+		return frameAction{}
 
 	case *hostproto.ShutdownFrame:
 		return frameAction{stop: true}
@@ -602,11 +657,7 @@ func newBindCoordinator(
 	case "wechat":
 		return newWechatBindCoordinator(spec.WechatStatePath, out, emitLog, rebuildCh), "wechat"
 	case "whatsapp":
-		var allowed []string
-		if spec.Whatsapp != nil {
-			allowed = spec.Whatsapp.AllowedNumbers
-		}
-		return newWhatsappBindCoordinator(spec.WhatsappStatePath, allowed, out, emitLog, rebuildCh), "whatsapp"
+		return newWhatsappBindCoordinator(spec.WhatsappStatePath, out, emitLog, rebuildCh), "whatsapp"
 	case "feishu":
 		return newFeishuBindCoordinator(spec.Feishu, out, emitLog, rebuildCh), "feishu"
 	case "signal":

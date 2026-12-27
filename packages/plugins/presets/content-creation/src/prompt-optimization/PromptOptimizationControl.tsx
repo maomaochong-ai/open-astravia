@@ -1,6 +1,8 @@
-import { ModelPicker, useTranslation } from "@astravia-org/plugin-sdk";
+import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@astravia-org/ui";
 import { useState } from "react";
+import { getPluginPortalTarget } from "../canvas/plugin-portal";
+import { NodeModelPicker } from "../node/NodeModelPicker";
 
 export interface PromptOptimizationControlProps {
 	selectedModelKey?: string;
@@ -42,7 +44,7 @@ export function PromptOptimizationControl({
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent
-				data-astravia-plugin-root="content-creation"
+				portalContainer={getPluginPortalTarget() ?? undefined}
 				align="end"
 				side="bottom"
 				className="w-72"
@@ -53,7 +55,7 @@ export function PromptOptimizationControl({
 					<span>{t("nodeEditor.promptOptimization.title")}</span>
 				</div>
 				{/* 宿主的模型选择器，与会话输入栏同一份清单；未选时自动带上用户的默认模型。 */}
-				<ModelPicker
+				<NodeModelPicker
 					value={selectedModelKey ?? null}
 					onChange={(modelKey) => {
 						if (modelKey) onModelChange(modelKey);
@@ -62,7 +64,6 @@ export function PromptOptimizationControl({
 					placeholder={t("nodeEditor.promptOptimization.model")}
 					ariaLabel={t("nodeEditor.promptOptimization.model")}
 					className="w-full"
-					menuClassName="z-[110]"
 				/>
 				<Button
 					type="button"

@@ -11,7 +11,7 @@
 @custom-variant dark (&:is([data-mode="dark"] *));
 
 /* Component CSS relies on these design tokens. */
-@import "./opentv-tokens.css";
+@import "./canvas-tokens.css";
 @import "./global-base.css";
 
 /* Component / feature styles (React Flow internals + local animations).
@@ -29,7 +29,7 @@
 @import "../canvas/storyboard-browser.css";
 @import "../canvas/confirm-dialog.css";
 @import "../node/ContentNodeSurface.css";
-@import "../node/opentv-node.css";
+@import "../node/content-node.css";
 @import "../node/stage3d-node.css";
 @import "../studio/workbench-shell.css";
 @import "../studio/video-editor.css";

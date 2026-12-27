@@ -30,6 +30,7 @@ import type {
 	McpServerDetail,
 	McpServerSummary,
 	McpServerUpsertData,
+	McpTarget,
 	MediaProviderDescriptor,
 	ModelConfigSnapshot,
 	ModelDefaultResult,
@@ -62,6 +63,10 @@ import type {
 	SkillType,
 	StorageUsageCleanResult,
 	StorageUsageScan,
+	SwarmSkillCreateInput,
+	SwarmSkillDeleteResult,
+	SwarmSkillDocument,
+	SwarmSkillUpdateInput,
 	UpdaterState,
 	VideoGenerationSettings,
 	VideoGenerationSettingsUpdate,
@@ -115,6 +120,7 @@ import type {
 	PluginServiceResponse,
 	PluginServiceStatus,
 	PluginThemeFile,
+	PluginThemePairing,
 } from "@astravia-org/plugin-sdk";
 
 export type {
@@ -171,6 +177,8 @@ export interface PluginNpmDistribution {
 export interface InstalledPluginTheme extends PluginThemeFile {
 	id: string;
 	label: string;
+	/** 主题搭配的背景与装饰件，写的是同一插件里的 id。 */
+	pairing?: PluginThemePairing;
 }
 
 /** 同一张图的明暗两版地址；插件只给一张时两版相同。 */
@@ -528,8 +536,8 @@ export interface DesktopPluginCapabilityImApi {
 
 export interface DesktopPluginCapabilityAiApi {
 	listModels(sessionId: string): Promise<AiModelListResult>;
-	complete(sessionId: string, input: AiCompleteInput): Promise<AiCompleteResult>;
-	stream(sessionId: string, requestId: string, input: AiCompleteInput): Promise<AiCompleteResult>;
+	complete(sessionId: string, input: AiCompleteInput): Promise<PluginAiOutcome<AiCompleteResult>>;
+	stream(sessionId: string, requestId: string, input: AiCompleteInput): Promise<PluginAiOutcome<AiCompleteResult>>;
 	cancelStream(sessionId: string, requestId: string): Promise<void>;
 	onStreamEvent(
 		listener: (payload: {
@@ -538,7 +546,7 @@ export interface DesktopPluginCapabilityAiApi {
 			readonly event: AiCompleteEvent;
 		}) => void,
 	): () => void;
-	chat(sessionId: string, input: AiChatInput): Promise<AiChatResult>;
+	chat(sessionId: string, input: AiChatInput): Promise<PluginAiOutcome<AiChatResult>>;
 }
 
 export interface DesktopPluginCapabilityModelsApi {
@@ -584,11 +592,11 @@ export interface DesktopPluginCapabilityArtifactsApi {
 }
 
 export interface DesktopPluginCapabilityMcpApi {
-	list(sessionId: string): Promise<McpServerSummary[]>;
-	get(sessionId: string, name: string): Promise<McpServerDetail>;
-	upsert(sessionId: string, name: string, data: McpServerUpsertData): Promise<McpServerDetail>;
-	setEnabled(sessionId: string, name: string, enabled: boolean): Promise<void>;
-	remove(sessionId: string, name: string): Promise<void>;
+	list(sessionId: string, target?: McpTarget): Promise<McpServerSummary[]>;
+	get(sessionId: string, name: string, target?: McpTarget): Promise<McpServerDetail>;
+	upsert(sessionId: string, name: string, data: McpServerUpsertData, target?: McpTarget): Promise<McpServerDetail>;
+	setEnabled(sessionId: string, name: string, enabled: boolean, target?: McpTarget): Promise<void>;
+	remove(sessionId: string, name: string, target?: McpTarget): Promise<void>;
 }
 
 export interface DesktopPluginCapabilityBatchTasksApi {
@@ -636,6 +644,10 @@ export interface DesktopPluginCapabilitySkillsApi {
 	listInstalled(sessionId: string): Promise<Record<string, InstalledSkill>>;
 	setEnabled(sessionId: string, name: string, enabled: boolean): Promise<SkillSetEnabledResult>;
 	uninstall(sessionId: string, name: string, type?: SkillType): Promise<void>;
+	readSwarm(sessionId: string, name: string): Promise<SwarmSkillDocument | null>;
+	createSwarm(sessionId: string, input: SwarmSkillCreateInput): Promise<SwarmSkillDocument>;
+	updateSwarm(sessionId: string, input: SwarmSkillUpdateInput): Promise<SwarmSkillDocument>;
+	deleteSwarm(sessionId: string, name: string): Promise<SwarmSkillDeleteResult>;
 }
 
 export interface DesktopPluginCapabilityShortcutsApi {
@@ -708,6 +720,7 @@ export interface DesktopPluginCapabilityWebhookApi {
 
 export interface DesktopPluginSystemApi {
 	list(sessionId: string): Promise<InstalledPlugin[]>;
+	hostApiVersion(sessionId: string): Promise<string>;
 	installFromUrl(sessionId: string, url: string, options?: { initiator?: "plugin-cli" }): Promise<InstalledPlugin>;
 	installFromPath(
 		sessionId: string,
@@ -1211,6 +1224,7 @@ export interface PluginOffscreenCaptureResult {
 	probe?: unknown;
 }
 
+import type { PluginAiOutcome } from "../../shared/plugin-ai-outcome.js";
 import type {
 	PluginRemoteCallRequest,
 	PluginRemoteCallResult,

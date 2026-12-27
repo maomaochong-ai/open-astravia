@@ -19,6 +19,7 @@ import { buildMessageHeightEstimates, createMessageItemSizeRecorder } from "../c
 import { collectAgentUsages } from "../components/message-list/message-list-derived";
 import { ModelSwitchBoundary } from "../components/message-list/MessageItem";
 import { MessageTimeline } from "../components/message-list/MessageTimeline";
+import { lastUserMessageIndex } from "../components/message-list/earlierReplyFold";
 import type { ReplySegment } from "../components/message-list/replySegments";
 import { DefaultAgentMessage, DefaultEventMessage, DefaultUserMessage } from "./defaults";
 import { ConversationRowDecorations } from "./extensions";
@@ -102,6 +103,7 @@ interface TemplateRowProps {
 	readonly index: number;
 	readonly isTail: boolean;
 	readonly isLastUserMessage: boolean;
+	readonly isEarlier: boolean;
 	readonly participant?: ConversationParticipantViewModel;
 	readonly replySegment?: ReplySegment;
 }
@@ -157,13 +159,8 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 		},
 		[diagnosticsEnabled, scroll.onTotalListHeightChange],
 	);
-	const lastUserMessageId = useMemo(() => {
-		for (let index = messages.length - 1; index >= 0; index--) {
-			const message = messages[index];
-			if (message.kind === "user") return message.id;
-		}
-		return null;
-	}, [messages]);
+	const lastUserIndex = useMemo(() => lastUserMessageIndex(messages), [messages]);
+	const lastUserMessageId = messages[lastUserIndex]?.id ?? null;
 	const sessionUsagesRef = useRef<readonly Usage[]>([]);
 	sessionUsagesRef.current = useMemo<readonly Usage[]>(
 		() => collectAgentUsages(deferredContentReady ? messages : messages.slice(-4), sessionUsagesRef.current),
@@ -186,6 +183,7 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 							index={index}
 							isTail={isTail}
 							isLastUserMessage={isLastUserMessage}
+							isEarlier={index < lastUserIndex}
 							{...(participant ? { participant } : {})}
 							{...(replySegment ? { replySegment } : {})}
 						/>
@@ -194,6 +192,7 @@ export function ConversationMessages({ children }: { readonly children?: ReactNo
 			);
 		},
 		[
+			lastUserIndex,
 			lastUserMessageId,
 			messages.length,
 			modelSwitchLabels,

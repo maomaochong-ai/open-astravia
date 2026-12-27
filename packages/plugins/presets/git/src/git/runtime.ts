@@ -16,21 +16,6 @@ import type {
 /** Resize the activity panel that hosts the Git tab (px or "max"). */
 export type PanelResizer = (width: number | "max") => void;
 
-/** One-shot "show this file's diff": the panel may not be mounted when the click happens. */
-export interface PanelFocusRequest {
-	root: string;
-	path: string;
-}
-
-/**
- * One-shot "show me every change" request (the turn card title / "view all").
- * Separate from {@link PanelFocusRequest} because "no path" must not be confused
- * with "no request": a focus request always carries a path.
- */
-export interface PanelShowAllRequest {
-	root: string;
-}
-
 /**
  * Bring the Git tab to the front, opening the activity panel if it is closed.
  *
@@ -50,12 +35,6 @@ interface GitRuntime {
 	resizePanel: PanelResizer | null;
 	conversation: PluginConversationApi | null;
 	openPanel: PanelOpener | null;
-	/** Pending focus request, kept here so a not-yet-mounted panel still picks it up. */
-	panelFocus: PanelFocusRequest | null;
-	panelFocusListeners: Set<(request: PanelFocusRequest) => void>;
-	/** Pending "show all changes" request, kept for a panel that is not mounted yet. */
-	panelShowAll: PanelShowAllRequest | null;
-	panelShowAllListeners: Set<(request: PanelShowAllRequest) => void>;
 	refreshListeners: Set<() => void>;
 	/** Tail of the serialized write chain (see {@link enqueueWrite}). */
 	writeQueue: Promise<void>;
@@ -94,10 +73,6 @@ function runtime(): GitRuntime {
 			resizePanel: null,
 			conversation: null,
 			openPanel: null,
-			panelFocus: null,
-			panelFocusListeners: new Set<(request: PanelFocusRequest) => void>(),
-			panelShowAll: null,
-			panelShowAllListeners: new Set<(request: PanelShowAllRequest) => void>(),
 			refreshListeners: new Set<() => void>(),
 			writeQueue: Promise.resolve(),
 			refreshTimer: null,
@@ -371,60 +346,6 @@ export function setPanelOpener(open: PanelOpener): void {
  */
 export function openPanel(options?: { cwd?: string }): void {
 	runtime().openPanel?.(options);
-}
-
-/**
- * Ask the panel to select `path` and show its diff once it is mounted.
- *
- * A pending request survives until a panel for that root actually consumes it:
- * the tab may mount with `git status` still in flight, and the entry the user
- * clicked must not be dropped just because the tree was empty at that moment.
- */
-export function requestPanelFocus(request: PanelFocusRequest): void {
-	runtime().panelFocus = request;
-	for (const listener of runtime().panelFocusListeners) listener(request);
-}
-
-/** The pending focus path for a panel showing `root`, or null. Does not consume it. */
-export function peekPanelFocus(root: string): string | null {
-	const pending = runtime().panelFocus;
-	return pending && pending.root === root ? pending.path : null;
-}
-
-/** Drop the pending request once a panel has actually selected it. */
-export function clearPanelFocus(path: string): void {
-	if (runtime().panelFocus?.path === path) runtime().panelFocus = null;
-}
-
-export function onPanelFocus(listener: (request: PanelFocusRequest) => void): () => void {
-	const set = runtime().panelFocusListeners;
-	set.add(listener);
-	return () => set.delete(listener);
-}
-
-/**
- * Ask the panel to show the whole change list (no file selected), e.g. after a single-file
- * stage moved that file to another section and the diff pane lost its target.
- */
-export function requestPanelShowAll(request: PanelShowAllRequest): void {
-	runtime().panelShowAll = request;
-	for (const listener of runtime().panelShowAllListeners) listener(request);
-}
-
-/** Pending "show all" request for a panel showing `root`, or null. Does not consume it. */
-export function peekPanelShowAll(root: string): boolean {
-	return runtime().panelShowAll?.root === root;
-}
-
-/** Drop the pending request once a panel has actually shown the full list. */
-export function clearPanelShowAll(root: string): void {
-	if (runtime().panelShowAll?.root === root) runtime().panelShowAll = null;
-}
-
-export function onPanelShowAll(listener: (request: PanelShowAllRequest) => void): () => void {
-	const set = runtime().panelShowAllListeners;
-	set.add(listener);
-	return () => set.delete(listener);
 }
 
 /** Subscribe a panel to global refresh signals (turn-end, etc). Returns unsubscribe. */

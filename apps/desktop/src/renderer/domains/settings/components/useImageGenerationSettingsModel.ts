@@ -7,9 +7,10 @@ import { recordSettingsUsage } from "./recordSettingsUsage";
 import { type CustomImageProvidersModel, useCustomImageProvidersModel } from "./useCustomImageProvidersModel";
 
 export const AUTO_IMAGE_PROVIDER_ID = "__auto__";
+export const MODEL_CHOICE_IMAGE_PROVIDER_ID = "__model_choice__";
 
 type ImageGenerationMode = "text-to-image" | "image-to-image";
-type ImageGenerationRoute = { providerId?: string; modelId?: string };
+type ImageGenerationRoute = { providerId?: string; modelId?: string; modelChoice?: boolean };
 
 export interface ImageGenerationProviderOption {
 	value: string;
@@ -48,6 +49,7 @@ function supportsMode(provider: MediaProviderDescriptor, mode: ImageGenerationMo
 }
 
 function routeId(route: ImageGenerationRoute): string {
+	if (route.modelChoice) return MODEL_CHOICE_IMAGE_PROVIDER_ID;
 	if (!route.providerId) return AUTO_IMAGE_PROVIDER_ID;
 	return route.modelId
 		? `${encodeURIComponent(route.providerId)}::${encodeURIComponent(route.modelId)}`
@@ -56,6 +58,7 @@ function routeId(route: ImageGenerationRoute): string {
 
 function parseRouteId(value: string): ImageGenerationRoute {
 	if (value === AUTO_IMAGE_PROVIDER_ID) return {};
+	if (value === MODEL_CHOICE_IMAGE_PROVIDER_ID) return { modelChoice: true };
 	const [providerId, modelId] = value.split("::", 2);
 	return { providerId: decodeURIComponent(providerId), ...(modelId ? { modelId: decodeURIComponent(modelId) } : {}) };
 }
@@ -76,7 +79,9 @@ function selectedRouteId(
 	mode: ImageGenerationMode,
 	providerId: string | undefined,
 	modelId: string | undefined,
+	modelChoice: boolean,
 ): string {
+	if (modelChoice) return MODEL_CHOICE_IMAGE_PROVIDER_ID;
 	const provider = providers.find((candidate) => candidate.id === providerId);
 	return routeId({ providerId, modelId: modelId ?? (provider ? defaultModelId(provider, mode) : undefined) });
 }
@@ -88,7 +93,10 @@ function optionsForMode(
 	selectedModelId: string | undefined,
 	unavailableLabel: string,
 ): ImageGenerationProviderOption[] {
-	const options: ImageGenerationProviderOption[] = [{ value: AUTO_IMAGE_PROVIDER_ID, label: "" }];
+	const options: ImageGenerationProviderOption[] = [
+		{ value: AUTO_IMAGE_PROVIDER_ID, label: "" },
+		{ value: MODEL_CHOICE_IMAGE_PROVIDER_ID, label: "" },
+	];
 	// 没有模型目录的服务商自成一项，排在分组之前，免得看起来属于上一个分组。
 	const ungrouped: ImageGenerationProviderOption[] = [];
 	const groups = new Map<string, ImageGenerationProviderOption[]>();
@@ -129,13 +137,25 @@ function optionsForMode(
 	return options.concat(candidates);
 }
 
+/** 两个固定哨兵项（自动选择 / 由 Agent 选择）的文案在渲染前按当前语言填入。 */
+function labelSentinelOption(
+	option: ImageGenerationProviderOption,
+	labels: { auto: string; modelChoice: string },
+): ImageGenerationProviderOption {
+	if (option.value === AUTO_IMAGE_PROVIDER_ID) return { ...option, label: labels.auto };
+	if (option.value === MODEL_CHOICE_IMAGE_PROVIDER_ID) return { ...option, label: labels.modelChoice };
+	return option;
+}
+
 export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel {
 	const { t } = useTranslation("settings");
 	const [providers, setProviders] = useState<MediaProviderDescriptor[]>([]);
 	const [textToImageProviderId, setTextToImageProviderId] = useState<string | undefined>();
 	const [textToImageModelId, setTextToImageModelId] = useState<string | undefined>();
+	const [textToImageModelChoice, setTextToImageModelChoice] = useState(false);
 	const [imageToImageProviderId, setImageToImageProviderId] = useState<string | undefined>();
 	const [imageToImageModelId, setImageToImageModelId] = useState<string | undefined>();
+	const [imageToImageModelChoice, setImageToImageModelChoice] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [customProviders, setCustomProviders] = useState<CustomImageProviderSummary[]>([]);
 
@@ -157,8 +177,10 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 			}
 			setTextToImageProviderId(config.imageGeneration?.textToImageProviderId ?? undefined);
 			setTextToImageModelId(config.imageGeneration?.textToImageModelId ?? undefined);
+			setTextToImageModelChoice(config.imageGeneration?.textToImageModelChoice === true);
 			setImageToImageProviderId(config.imageGeneration?.imageToImageProviderId ?? undefined);
 			setImageToImageModelId(config.imageGeneration?.imageToImageModelId ?? undefined);
+			setImageToImageModelChoice(config.imageGeneration?.imageToImageModelChoice === true);
 		} finally {
 			setLoading(false);
 		}
@@ -172,24 +194,35 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 	const setRoute = useCallback(
 		async (mode: ImageGenerationMode, value: string): Promise<void> => {
 			const route = parseRouteId(value);
-			const providerId = route.providerId ?? null;
-			const modelId = route.modelId ?? null;
+			const modelChoice = route.modelChoice === true;
+			const providerId = modelChoice ? null : (route.providerId ?? null);
+			const modelId = modelChoice ? null : (route.modelId ?? null);
 			if (mode === "text-to-image") {
 				setTextToImageProviderId(route.providerId);
 				setTextToImageModelId(route.modelId);
+				setTextToImageModelChoice(modelChoice);
 			} else {
 				setImageToImageProviderId(route.providerId);
 				setImageToImageModelId(route.modelId);
+				setImageToImageModelChoice(modelChoice);
 			}
 			const patch =
 				mode === "text-to-image"
-					? { textToImageProviderId: providerId, textToImageModelId: modelId }
-					: { imageToImageProviderId: providerId, imageToImageModelId: modelId };
+					? {
+							textToImageProviderId: providerId,
+							textToImageModelId: modelId,
+							textToImageModelChoice: modelChoice,
+						}
+					: {
+							imageToImageProviderId: providerId,
+							imageToImageModelId: modelId,
+							imageToImageModelChoice: modelChoice,
+						};
 			try {
 				await window.astravia.config.set({ imageGeneration: patch });
 				recordSettingsUsage({
 					tab: "agent",
-					action: providerId ? "selected" : "reset",
+					action: modelChoice || providerId ? "selected" : "reset",
 					target: mode,
 				});
 			} catch {
@@ -210,9 +243,10 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 				textToImageModelId,
 				t("agentSettings.imageGeneration.unavailable"),
 			).map((option) =>
-				option.value === AUTO_IMAGE_PROVIDER_ID
-					? { ...option, label: t("agentSettings.imageGeneration.auto") }
-					: option,
+				labelSentinelOption(option, {
+					auto: t("agentSettings.imageGeneration.auto"),
+					modelChoice: t("agentSettings.imageGeneration.modelChoice"),
+				}),
 			),
 		[providers, t, textToImageModelId, textToImageProviderId],
 	);
@@ -225,9 +259,10 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 				imageToImageModelId,
 				t("agentSettings.imageGeneration.unavailable"),
 			).map((option) =>
-				option.value === AUTO_IMAGE_PROVIDER_ID
-					? { ...option, label: t("agentSettings.imageGeneration.auto") }
-					: option,
+				labelSentinelOption(option, {
+					auto: t("agentSettings.imageGeneration.auto"),
+					modelChoice: t("agentSettings.imageGeneration.modelChoice"),
+				}),
 			),
 		[imageToImageModelId, imageToImageProviderId, providers, t],
 	);
@@ -239,7 +274,13 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 			setTextToImageRoute: (value) => setRoute("text-to-image", value),
 		},
 		imageToImageOptions,
-		imageToImageRouteId: selectedRouteId(providers, "image-to-image", imageToImageProviderId, imageToImageModelId),
+		imageToImageRouteId: selectedRouteId(
+			providers,
+			"image-to-image",
+			imageToImageProviderId,
+			imageToImageModelId,
+			imageToImageModelChoice,
+		),
 		labels: {
 			description: t("agentSettings.imageGeneration.description"),
 			imageToImage: t("agentSettings.imageGeneration.imageToImage"),
@@ -250,6 +291,12 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 		},
 		loading,
 		textToImageOptions,
-		textToImageRouteId: selectedRouteId(providers, "text-to-image", textToImageProviderId, textToImageModelId),
+		textToImageRouteId: selectedRouteId(
+			providers,
+			"text-to-image",
+			textToImageProviderId,
+			textToImageModelId,
+			textToImageModelChoice,
+		),
 	};
 }

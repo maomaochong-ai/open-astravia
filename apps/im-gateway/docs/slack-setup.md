@@ -46,8 +46,8 @@ For standalone use:
 transport:
   name: slack
   slack:
-    allowedUserIds: [] # empty = every user
-    allowedChannelIds: [] # channel IDs (C…/D…), NOT names; empty = every channel
+    allowedUserIds: [] # required; empty = deny everyone
+    allowedChannelIds: [] # channel IDs (C…/D…), NOT names; empty = every channel (user allowlist still applies)
 ```
 
 ```yaml

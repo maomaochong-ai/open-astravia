@@ -551,6 +551,36 @@ export interface ContinuationPolicy {
 	collect(context: ContinuationPolicyContext): Promise<readonly (UserMessage | ContinuationMessage)[]>;
 }
 
+export interface ReplyReviewContext {
+	readonly sessionId: string;
+	readonly turnId: string;
+	readonly signal: AbortSignal;
+}
+
+export type ReplyReviewDecision =
+	| { readonly action: "accept" }
+	| {
+			readonly action: "reject";
+			/** Shown to the model only. */
+			readonly feedback: string;
+			readonly maxRetries?: number;
+			/** What the user gets once the retries are used up: the last reply, or an error in its place. */
+			readonly onExhausted: "deliver" | "fail";
+	  };
+
+/** `rejections` counts the replies already withheld within this model call. */
+export type ReplyReview = (candidate: AssistantMessage, rejections: number) => Promise<ReplyReviewDecision>;
+
+/**
+ * Decides whether a finished model reply may be shown and stored.
+ *
+ * `open` runs before each model call. Returning undefined keeps normal streaming; returning a review
+ * holds the reply back until it is accepted.
+ */
+export interface ReplyReviewer {
+	open(context: ReplyReviewContext): Promise<ReplyReview | undefined>;
+}
+
 export interface RuntimeSnapshot {
 	readonly id: string;
 	/** 允许 Agent Core 从模型正文恢复的无副作用工具调用白名单。 */
@@ -563,6 +593,7 @@ export interface RuntimeSnapshot {
 	readonly contextCompositionPublisher?: ContextCompositionPublisher;
 	readonly agentRunPreparer?: AgentRunPreparer;
 	readonly continuationPolicy?: ContinuationPolicy;
+	readonly replyReviewer?: ReplyReviewer;
 	readonly modelCallContextTransformer?: ModelCallContextTransformer;
 	readonly modelCallMessageFinalizer?: ModelCallMessageFinalizer;
 	readonly conversationContextProjector?: ConversationContextProjector;
@@ -687,6 +718,7 @@ export interface RuntimeCapabilityDefinition {
 	readonly contextCompositionPublisher?: ContextCompositionPublisher;
 	readonly agentRunPreparer?: AgentRunPreparer;
 	readonly continuationPolicy?: ContinuationPolicy;
+	readonly replyReviewer?: ReplyReviewer;
 	readonly modelCallContextTransformer?: ModelCallContextTransformer;
 	readonly modelCallMessageFinalizer?: ModelCallMessageFinalizer;
 	readonly conversationContextProjector?: ConversationContextProjector;

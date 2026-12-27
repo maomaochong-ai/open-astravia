@@ -13,7 +13,7 @@ export interface ContentPromptOptimizationProfile {
 
 export const CONTENT_PROMPT_NODE_OPTIMIZATION_PROFILE = {
 	instruction:
-		"Rewrite this as a clear, reusable upstream prompt for downstream image, video, or audio generation nodes. Keep it provider-neutral and retain all useful constraints.",
+		"Rewrite this as a clear, reusable prompt for downstream image, video, or audio generation nodes. Keep it provider-neutral and retain all useful constraints.",
 	temperature: 0.3,
 } satisfies ContentPromptOptimizationProfile;
 

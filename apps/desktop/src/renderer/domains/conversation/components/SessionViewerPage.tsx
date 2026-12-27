@@ -1,13 +1,16 @@
 import { ActivityPanel } from "@domains/activity-panel/components/ActivityPanel";
+import { useReadableBoardPosts } from "@domains/agent-swarm/swarm-board-post-display";
 import { Button } from "@shared/components/ui/button";
 import { cn } from "@shared/lib/utils";
-import { pageHeaderRightSlotAtom } from "@shared/store/atoms";
+import { pageHeaderLeftSlotAtom, pageHeaderRightSlotAtom, pageHeaderTitleAtom } from "@shared/store/atoms";
+import { activeSessionAtom } from "@shared/store/chat-atoms";
 import { useActiveSessionRuntimeIds } from "@shared/workspace/active-session-runtime";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import { useThemeSurface } from "@astravia-org/theme-sdk/appearance";
 import { SessionViewerPageView } from "@astravia-org/theme-ui/chat";
+import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSessionViewerPageModel } from "../hooks/useSessionViewerPageModel";
@@ -18,23 +21,29 @@ import { TranscriptConversation } from "./TranscriptConversation";
 export function SessionViewerPage(): JSX.Element {
 	const { t } = useTranslation("chat");
 	const navigate = useNavigate();
-	const isSubagent = useSearch({ strict: false }).origin === "subagent";
+	const search = useSearch({ strict: false }) as { origin?: string; title?: string };
+	const isSubagent = search.origin === "subagent";
+	const childTitle = isSubagent ? search.title : undefined;
+	const parentCwd = useAtomValue(activeSessionAtom)?.cwd ?? null;
+	const setHeaderTitle = useSetAtom(pageHeaderTitleAtom);
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
 	const surface = useThemeSurface("chat.sessionViewerPage");
 	const model = useSessionViewerPageModel();
+	const messages = useReadableBoardPosts(model.messages);
+	const setHeaderLeft = useSetAtom(pageHeaderLeftSlotAtom);
 	const setHeaderRight = useSetAtom(pageHeaderRightSlotAtom);
 	const workspace = useMemo(() => {
-		const cwd = model.kbCwd || model.imCwd || null;
+		// 子代理记录沿用父会话的工作区与活动面板，回到当前对话时仍停在原来的标签。
+		const cwd = (isSubagent && parentCwd) || model.kbCwd || model.imCwd || null;
 		return createActivityWorkspace(
 			cwd ?? model.path ?? (model.isKnowledge ? "knowledge:unbound" : "viewer:unbound"),
 			cwd,
 			activeRuntimeIds,
 		);
-	}, [activeRuntimeIds, model.imCwd, model.isKnowledge, model.kbCwd, model.path]);
+	}, [activeRuntimeIds, isSubagent, model.imCwd, model.isKnowledge, model.kbCwd, model.path, parentCwd]);
 	const header = useMemo(
 		() => (
 			<div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-				{isSubagent ? <Button size="sm" variant="ghost" onClick={() => void navigate({ to: "/" })}>{t("subagentCard.back")}</Button> : null}
 				<span className="hidden truncate sm:inline">{t(isSubagent ? "subagentCard.viewerSubtitle" : "sessionViewer.header.subtitle")}</span>
 				<span
 					className={
@@ -83,7 +92,6 @@ export function SessionViewerPage(): JSX.Element {
 			model.onStartExport,
 			model.onTogglePanel,
 			model.panelOpen,
-			navigate,
 			t,
 		],
 	);
@@ -92,6 +100,28 @@ export function SessionViewerPage(): JSX.Element {
 		setHeaderRight(header);
 		return () => setHeaderRight(null);
 	}, [header, setHeaderRight]);
+
+	useEffect(() => {
+		if (!isSubagent) return;
+		const back = t("subagentCard.back");
+		setHeaderLeft(
+			<ButtonGroup blur={false} className="no-drag">
+				<ButtonGroupItem
+					aria-label={back}
+					title={back}
+					icon={<span aria-hidden="true" className="icon-[solar--alt-arrow-left-linear] size-4" />}
+					onClick={() => void navigate({ to: "/" })}
+				/>
+			</ButtonGroup>,
+		);
+		return () => setHeaderLeft(null);
+	}, [isSubagent, navigate, setHeaderLeft, t]);
+
+	useEffect(() => {
+		if (!childTitle) return;
+		setHeaderTitle(childTitle);
+		return () => setHeaderTitle(null);
+	}, [childTitle, setHeaderTitle]);
 
 	return (
 		<SessionViewerPageView
@@ -109,9 +139,9 @@ export function SessionViewerPage(): JSX.Element {
 					/>
 				) : null
 			}
-			messageList={
-				<TranscriptConversation feedKey={model.path || null} messages={model.messages} workspace={workspace} />
-			}
+		messageList={
+			<TranscriptConversation feedKey={model.path || null} messages={messages} workspace={workspace} />
+		}
 			activityPanel={
 				model.isKnowledge ? (
 					<ActivityPanel

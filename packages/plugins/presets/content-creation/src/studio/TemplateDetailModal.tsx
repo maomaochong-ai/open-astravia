@@ -39,7 +39,11 @@ import {
 import { useMediaScrubber } from "./use-media-scrubber";
 
 const buttonSizes = { sm: "sm", md: "md", lg: "lg" } as const;
-const iconSizeStyles = { sm: "ig-btn-sm", md: "ig-btn-md", lg: "ig-btn-lg" } as const;
+const iconSizeStyles = {
+	sm: "ig-icon-btn ig-btn-sm",
+	md: "ig-icon-btn ig-btn-md",
+	lg: "ig-icon-btn ig-btn-lg",
+} as const;
 function buttonClasses(variant: string, size: string): string {
 	return `ig-btn ig-btn-${variant} ig-btn-${size}`;
 }
@@ -312,9 +316,9 @@ function DetailVideoPlayer({
 
   if (failed) {
     return (
-      <div className="otv-tpl-media-error">
-        {poster && <img src={poster} alt="" className="otv-tpl-media-cover" />}
-        <div className="otv-tpl-media-error-scrim" role="alert">
+      <div className="cc-tpl-media-error">
+        {poster && <img src={poster} alt="" className="cc-tpl-media-cover" />}
+        <div className="cc-tpl-media-error-scrim" role="alert">
           <p>{t('studio.templates.previewUnavailable')}</p>
           {sourceUrl && (
             <a
@@ -337,14 +341,14 @@ function DetailVideoPlayer({
 
   return (
     <div
-      className="otv-tpl-player"
+      className="cc-tpl-player"
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      {showBackdrop && poster && <img src={poster} alt="" aria-hidden className="otv-tpl-media-blur" />}
+      {showBackdrop && poster && <img src={poster} alt="" aria-hidden className="cc-tpl-media-blur" />}
       <video
         ref={videoRef}
-        className="otv-tpl-video"
+        className="cc-tpl-video"
         src={activeSrc}
         poster={poster}
         aria-label={title}
@@ -377,28 +381,28 @@ function DetailVideoPlayer({
         }}
       />
 
-      <div className="otv-tpl-player-hud" onClick={(e) => e.stopPropagation()}>
-        <div className="otv-tpl-player-bar">
-          <div className="otv-tpl-player-group">
+      <div className="cc-tpl-player-hud" onClick={(e) => e.stopPropagation()}>
+        <div className="cc-tpl-player-bar">
+          <div className="cc-tpl-player-group">
             <Button
               type="button"
               variant="plain"
-              className="otv-tpl-player-btn"
+              className="cc-tpl-player-btn"
               aria-label={t(playing ? 'action.pause' : 'action.play')}
               onClick={togglePlay}
             >
               {playing ? <RiPauseFill size={16} aria-hidden /> : <RiPlayFill size={16} aria-hidden />}
             </Button>
-            <span className="otv-tpl-player-time">
+            <span className="cc-tpl-player-time">
               {formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}
             </span>
           </div>
 
-          <div className="otv-tpl-player-group">
+          <div className="cc-tpl-player-group">
             <Button
               type="button"
               variant="plain"
-              className="otv-tpl-player-btn"
+              className="cc-tpl-player-btn"
               aria-label={t(muted ? 'action.unmute' : 'action.mute')}
               onClick={toggleMute}
             >
@@ -408,7 +412,7 @@ function DetailVideoPlayer({
             <Button
               type="button"
               variant="plain"
-              className="otv-tpl-player-btn"
+              className="cc-tpl-player-btn"
               aria-label={t(isFullscreen ? 'studio.editor.fullscreen.exit' : 'action.fullscreen')}
               onClick={toggleFullscreen}
             >
@@ -421,7 +425,7 @@ function DetailVideoPlayer({
                   <Button
                     type="button"
                     variant="plain"
-                    className="otv-tpl-player-btn"
+                    className="cc-tpl-player-btn"
                     aria-label={t('studio.templates.morePlayback')}
                   >
                     <RiMore2Line size={16} aria-hidden />
@@ -431,12 +435,12 @@ function DetailVideoPlayer({
               <DropdownContent
                 container={stageRef.current ?? undefined}
                 placement="top-end"
-                positionerClassName="otv-od-positioner"
-                className="otv-tpl-player-menu"
+                positionerClassName="cc-od-positioner"
+                className="cc-tpl-player-menu"
               >
                 {PLAYBACK_RATES.map((rate) => (
                   <DropdownItem key={rate} onClick={() => applyPlaybackRate(rate)}>
-                    <span className="otv-tpl-player-menu-row">
+                    <span className="cc-tpl-player-menu-row">
                       <span>{rate === 1 ? t('studio.templates.normalSpeed') : `${rate}x`}</span>
                       {playbackRate === rate && <RiCheckLine size={14} aria-hidden />}
                     </span>
@@ -458,7 +462,7 @@ function DetailVideoPlayer({
 
         <Slider
           label={t('studio.templates.seek')}
-          className="otv-tpl-player-scrubber"
+          className="cc-tpl-player-scrubber"
           min={0}
           max={maxDuration}
           step={scrubberStep}
@@ -683,8 +687,8 @@ export function TemplateDetailModal({
   return (
     <dialog
       ref={dialogRef}
-      className="otv-tpl-dialog"
-      aria-labelledby="otv-tpl-dialog-title"
+      className="cc-tpl-dialog"
+      aria-labelledby="cc-tpl-dialog-title"
       data-testid="template-detail-dialog"
       onClose={handleDismiss}
       onClick={(e) => {
@@ -693,9 +697,9 @@ export function TemplateDetailModal({
     >
       {item && (
         <>
-          <header className="otv-tpl-dialog-header">
-            <div className="otv-tpl-breadcrumb">
-              <span className="otv-tpl-breadcrumb-current" title={title}>{title}</span>
+          <header className="cc-tpl-dialog-header">
+            <div className="cc-tpl-breadcrumb">
+              <span className="cc-tpl-breadcrumb-current" title={title}>{title}</span>
             </div>
             <IconButton
               type="button"
@@ -707,12 +711,12 @@ export function TemplateDetailModal({
             />
           </header>
 
-          <div ref={bodyRef} className="otv-tpl-dialog-body">
-            <div className="otv-tpl-layout">
-              <div className="otv-tpl-main">
+          <div ref={bodyRef} className="cc-tpl-dialog-body">
+            <div className="cc-tpl-layout">
+              <div className="cc-tpl-main">
                 <div
                   ref={stageRef}
-                  className="otv-tpl-media-stage"
+                  className="cc-tpl-media-stage"
                   data-portrait={isPortraitStage ? 'true' : 'false'}
                   style={{ background: item.posterGradient }}
                 >
@@ -732,13 +736,13 @@ export function TemplateDetailModal({
                   ) : resolvedCover && failedCoverSrc !== resolvedCover ? (
                     <>
                       {isNarrowMedia && (
-                        <img src={resolvedCover} alt="" aria-hidden className="otv-tpl-media-blur" />
+                        <img src={resolvedCover} alt="" aria-hidden className="cc-tpl-media-blur" />
                       )}
                       <img
                         ref={coverImgRef}
                         src={resolvedCover}
                         alt={title}
-                        className={isNarrowMedia ? 'otv-tpl-media-cover otv-tpl-media-cover-contain' : 'otv-tpl-media-cover'}
+                        className={isNarrowMedia ? 'cc-tpl-media-cover cc-tpl-media-cover-contain' : 'cc-tpl-media-cover'}
                         style={isNarrowMedia ? undefined : { objectPosition: item.coverPosition }}
                         onLoad={(e) => {
                           const img = e.currentTarget;
@@ -750,48 +754,48 @@ export function TemplateDetailModal({
                       />
                     </>
                   ) : (
-                    <span className="otv-tpl-media-fallback">{title}</span>
+                    <span className="cc-tpl-media-fallback">{title}</span>
                   )}
 
                   {(!item.sample?.video || failedVideoKey === `${item.id}:${item.sample.video}`) && item.episodesLabel && (
-                    <span className="otv-tpl-media-tag">
+                    <span className="cc-tpl-media-tag">
                       {item.episodesLabel}
                     </span>
                   )}
                 </div>
               </div>
 
-              <div className="otv-tpl-inspector-slot">
-                <aside className="otv-tpl-inspector">
-                  <div className="otv-tpl-inspector-scroll">
-                    <div className="otv-tpl-pills">
-                      <span className="otv-tpl-pill otv-tpl-pill-mode" data-mode={mode}>
-                        <span className="otv-tpl-dot" aria-hidden />
+              <div className="cc-tpl-inspector-slot">
+                <aside className="cc-tpl-inspector">
+                  <div className="cc-tpl-inspector-scroll">
+                    <div className="cc-tpl-pills">
+                      <span className="cc-tpl-pill cc-tpl-pill-mode" data-mode={mode}>
+                        <span className="cc-tpl-dot" aria-hidden />
                         {modeLabel}
                       </span>
-                      {categoryLabel && <span className="otv-tpl-pill">{categoryLabel}</span>}
-                      <span className="otv-tpl-pill">{item.aspectRatio}</span>
+                      {categoryLabel && <span className="cc-tpl-pill">{categoryLabel}</span>}
+                      <span className="cc-tpl-pill">{item.aspectRatio}</span>
                     </div>
 
-                    <h2 className="otv-tpl-title otv-tpl-dialog-title" id="otv-tpl-dialog-title">{title}</h2>
-                    {subtitle && <p className="otv-tpl-desc" title={subtitle}>{subtitle}</p>}
+                    <h2 className="cc-tpl-title cc-tpl-dialog-title" id="cc-tpl-dialog-title">{title}</h2>
+                    {subtitle && <p className="cc-tpl-desc" title={subtitle}>{subtitle}</p>}
 
-                    <div className="otv-tpl-metrics">
+                    <div className="cc-tpl-metrics">
                       {hasWorkflow && (
-                        <div className="otv-tpl-metric">
-                          <span className="otv-tpl-metric-label">{t('studio.templates.metric.workflowNodes')}</span>
-                          <strong className="otv-tpl-metric-val">
+                        <div className="cc-tpl-metric">
+                          <span className="cc-tpl-metric-label">{t('studio.templates.metric.workflowNodes')}</span>
+                          <strong className="cc-tpl-metric-val">
                             {t('studio.templates.metric.nodesUnit', { count: item.nodeCount })}
                           </strong>
                         </div>
                       )}
-                      <div className="otv-tpl-metric">
-                        <span className="otv-tpl-metric-label">{t('studio.templates.metric.estCost')}</span>
-                        <strong className="otv-tpl-metric-val">{item.estCost || '~$0.25'}</strong>
+                      <div className="cc-tpl-metric">
+                        <span className="cc-tpl-metric-label">{t('studio.templates.metric.estCost')}</span>
+                        <strong className="cc-tpl-metric-val">{item.estCost || '~$0.25'}</strong>
                       </div>
-                      <div className="otv-tpl-metric">
-                        <span className="otv-tpl-metric-label">{metric4Label}</span>
-                        <strong className="otv-tpl-metric-val" title={metric4Value}>{metric4Value}</strong>
+                      <div className="cc-tpl-metric">
+                        <span className="cc-tpl-metric-label">{metric4Label}</span>
+                        <strong className="cc-tpl-metric-val" title={metric4Value}>{metric4Value}</strong>
                       </div>
                     </div>
 
@@ -802,17 +806,17 @@ export function TemplateDetailModal({
                         ? resolvedModels
                         : resolvedModels.slice(0, MAX_VISIBLE_MODELS);
                       return (
-                        <div className="otv-tpl-section">
-                          <span className="otv-tpl-section-label">{t('studio.templates.section.models')}</span>
-                          <div className="otv-tpl-chips">
+                        <div className="cc-tpl-section">
+                          <span className="cc-tpl-section-label">{t('studio.templates.section.models')}</span>
+                          <div className="cc-tpl-chips">
                             {visibleModels.map((model) => (
-                              <span key={model} className="otv-tpl-chip">{model}</span>
+                              <span key={model} className="cc-tpl-chip">{model}</span>
                             ))}
                             {hiddenCount > 0 && (
                               <Button
                                 type="button"
                                 variant="plain"
-                                className="otv-tpl-chip otv-tpl-chip-toggle"
+                                className="cc-tpl-chip cc-tpl-chip-toggle"
                                 aria-expanded={modelsExpanded}
                                 onClick={() => setModelsExpanded((prev) => !prev)}
                               >
@@ -825,13 +829,13 @@ export function TemplateDetailModal({
                     })()}
                   </div>
 
-                  <div className="otv-tpl-actions">
-                    <div className="otv-tpl-actions-row">
+                  <div className="cc-tpl-actions">
+                    <div className="cc-tpl-actions-row">
                       <Button
                         type="button"
                         variant="primary"
                         size="lg"
-                        className="otv-tpl-cta-primary"
+                        className="cc-tpl-cta-primary"
                         data-testid="use-preview-template"
                         disabled={busy}
                         loading={openingCaseId === item.id}
@@ -858,7 +862,7 @@ export function TemplateDetailModal({
 
                       {item.sourceUrl && (
                         <a
-                          className={`${buttonClasses('secondary', iconSizeStyles.lg)} otv-tpl-icon-link`}
+                          className={`${buttonClasses('secondary', iconSizeStyles.lg)} cc-tpl-icon-link`}
                           href={item.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -885,7 +889,7 @@ export function TemplateDetailModal({
 
                     {item.sourceUrl && isMultiEpisode && (
                       <a
-                        className="otv-tpl-series-link"
+                        className="cc-tpl-series-link"
                         href={item.sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -896,7 +900,7 @@ export function TemplateDetailModal({
                     )}
 
                     {isMultiEpisode && (
-                      <p className="otv-tpl-footnote">
+                      <p className="cc-tpl-footnote">
                         {t('studio.templates.serializedHint')}
                       </p>
                     )}
@@ -905,14 +909,14 @@ export function TemplateDetailModal({
               </div>
             </div>
 
-            <div className="otv-tpl-tabs-block">
-              <div className="otv-tpl-tabs" role="tablist" aria-label={t('studio.templates.tabsLabel')}>
+            <div className="cc-tpl-tabs-block">
+              <div className="cc-tpl-tabs" role="tablist" aria-label={t('studio.templates.tabsLabel')}>
                 <Button
                   type="button"
                   variant="plain"
                   role="tab"
                   aria-selected={activeTab === 'primary'}
-                  className={`otv-tpl-tab ${activeTab === 'primary' ? 'active' : ''}`}
+                  className={`cc-tpl-tab ${activeTab === 'primary' ? 'active' : ''}`}
                   onClick={() => setActiveTab('primary')}
                 >
                   {showWorkflowNodes
@@ -924,57 +928,57 @@ export function TemplateDetailModal({
                   variant="plain"
                   role="tab"
                   aria-selected={activeTab === 'prompt'}
-                  className={`otv-tpl-tab ${activeTab === 'prompt' ? 'active' : ''}`}
+                  className={`cc-tpl-tab ${activeTab === 'prompt' ? 'active' : ''}`}
                   onClick={() => setActiveTab('prompt')}
                 >
                   {t('studio.templates.tab.prompt')}
                 </Button>
               </div>
 
-              <div className="otv-tpl-tab-panel" role="tabpanel">
+              <div className="cc-tpl-tab-panel" role="tabpanel">
                 {activeTab === 'primary' ? (
                   showWorkflowNodes ? (
-                    <div className="otv-tpl-workflow-wrap">
-                      <div className="otv-tpl-node-grid">
+                    <div className="cc-tpl-workflow-wrap">
+                      <div className="cc-tpl-node-grid">
                         {previewNodes.map((node, idx) => {
                           const data = node.data as { label?: string; nodeType?: string; model?: string } | undefined;
                           const typeTag = formatNodeTypeTag(data?.nodeType || node.type || 'node', zh);
                           const nodeLabel = data?.label || `${typeTag} ${idx + 1}`;
                           const nodeModel = data?.model ? formatModelLabel(data.model) : undefined;
                           return (
-                            <div key={node.id || idx} className="otv-tpl-node-card">
-                              <span className="otv-tpl-node-type">{typeTag}</span>
-                              <strong className="otv-tpl-node-label" title={nodeLabel}>{nodeLabel}</strong>
+                            <div key={node.id || idx} className="cc-tpl-node-card">
+                              <span className="cc-tpl-node-type">{typeTag}</span>
+                              <strong className="cc-tpl-node-label" title={nodeLabel}>{nodeLabel}</strong>
                               {nodeModel && (
-                                <span className="otv-tpl-node-model" title={nodeModel}>{nodeModel}</span>
+                                <span className="cc-tpl-node-model" title={nodeModel}>{nodeModel}</span>
                               )}
                             </div>
                           );
                         })}
                       </div>
 
-                      <p className="otv-tpl-workflow-note">
+                      <p className="cc-tpl-workflow-note">
                         {zh
                           ? t('studio.templates.promptHint')
                           : 'Opening copies this workflow to your workspace without auto-generating.'}
                       </p>
                     </div>
                   ) : (
-                    <div className="otv-tpl-workflow-wrap">
-                      <div className="otv-tpl-beats-grid">
+                    <div className="cc-tpl-workflow-wrap">
+                      <div className="cc-tpl-beats-grid">
                         {resolvedBeats.map((beat, idx) => (
-                          <div key={`${beat.title}-${idx}`} className="otv-tpl-beat-card">
-                            <div className="otv-tpl-beat-head">
-                              <span className="otv-tpl-beat-index">{String(idx + 1).padStart(2, '0')}</span>
-                              {beat.time && <span className="otv-tpl-beat-time">{beat.time}</span>}
+                          <div key={`${beat.title}-${idx}`} className="cc-tpl-beat-card">
+                            <div className="cc-tpl-beat-head">
+                              <span className="cc-tpl-beat-index">{String(idx + 1).padStart(2, '0')}</span>
+                              {beat.time && <span className="cc-tpl-beat-time">{beat.time}</span>}
                             </div>
-                            <strong className="otv-tpl-beat-title">{beat.title}</strong>
-                            <p className="otv-tpl-beat-desc">{beat.description}</p>
+                            <strong className="cc-tpl-beat-title">{beat.title}</strong>
+                            <p className="cc-tpl-beat-desc">{beat.description}</p>
                           </div>
                         ))}
                       </div>
                       {mode === 'reference' && item.nodeCount > 0 && (
-                        <p className="otv-tpl-workflow-note">
+                        <p className="cc-tpl-workflow-note">
                           {zh
                             ? `参考画布原含 ${item.nodeCount} 个节点，点击「一键做同款」将创建项目并把参考提示词写入 AI 导演台。`
                             : `Reference blueprint spans ${item.nodeCount} nodes. Remix creates a project with the reference prompt loaded into the AI Director node.`}
@@ -983,9 +987,9 @@ export function TemplateDetailModal({
                     </div>
                   )
                 ) : (
-                  <div className="otv-tpl-prompt-box">
-                    <pre className="otv-tpl-prompt-text">{resolvedPrompt}</pre>
-                    <div className="otv-tpl-prompt-actions">
+                  <div className="cc-tpl-prompt-box">
+                    <pre className="cc-tpl-prompt-text">{resolvedPrompt}</pre>
+                    <div className="cc-tpl-prompt-actions">
                       <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopyPrompt()}>
                         {copiedPrompt ? <RiCheckLine size={13} aria-hidden /> : <RiFileCopyLine size={13} aria-hidden />}
                         {t(copiedPrompt ? 'studio.templates.copied' : 'studio.templates.copyPromptShort')}
@@ -997,8 +1001,8 @@ export function TemplateDetailModal({
             </div>
 
             {relatedItems.length > 0 && (
-              <section className="otv-tpl-related">
-                <div className="otv-tpl-related-head">
+              <section className="cc-tpl-related">
+                <div className="cc-tpl-related-head">
                   <h3>{t('studio.templates.related')}</h3>
                   {categoryLabel && (
                     <Button
@@ -1015,7 +1019,7 @@ export function TemplateDetailModal({
                     </Button>
                   )}
                 </div>
-                <div className="otv-tpl-related-grid">
+                <div className="cc-tpl-related-grid">
                   {relatedItems.map((rel) => {
                     const relTitle = zh ? rel.titleZh : rel.titleEn;
                     const relMode = resolveTemplateMode(rel);
@@ -1030,22 +1034,22 @@ export function TemplateDetailModal({
                         key={rel.id}
                         type="button"
                         variant="plain"
-                        className="otv-tpl-related-card"
+                        className="cc-tpl-related-card"
                         onClick={() => onSelect(rel)}
                       >
-                        <div className="otv-tpl-related-cover" style={{ background: rel.posterGradient }}>
+                        <div className="cc-tpl-related-cover" style={{ background: rel.posterGradient }}>
                           {rel.coverImage ? (
                             <TemplateCoverImage
                               src={rel.coverImage}
                               objectPosition={rel.coverPosition}
-                              fallback={<span className="otv-tpl-related-fallback">{relTitle}</span>}
+                              fallback={<span className="cc-tpl-related-fallback">{relTitle}</span>}
                             />
                           ) : (
-                            <span className="otv-tpl-related-fallback">{relTitle}</span>
+                            <span className="cc-tpl-related-fallback">{relTitle}</span>
                           )}
                         </div>
-                        <strong className="otv-tpl-related-title" title={relTitle}>{relTitle}</strong>
-                        <span className="otv-tpl-related-meta">{relMeta}</span>
+                        <strong className="cc-tpl-related-title" title={relTitle}>{relTitle}</strong>
+                        <span className="cc-tpl-related-meta">{relMeta}</span>
                       </Button>
                     );
                   })}

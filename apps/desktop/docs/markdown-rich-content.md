@@ -41,6 +41,7 @@ bun scripts/quality/run-vitest.mjs --config apps/desktop/vitest.config.ts --run 
 node --test apps/desktop/scripts/markdown-preview.node-test.mjs
 node --test apps/desktop/scripts/markdown-link-icon.node-test.mjs
 node apps/desktop/scripts/markdown-render.bench.mjs
+node apps/desktop/scripts/streaming-motion.ab.mjs
 node apps/desktop/scripts/markdown-isolation.test.mjs
 ```
 
@@ -49,6 +50,8 @@ node apps/desktop/scripts/markdown-isolation.test.mjs
 第三条用同样的临时构建检查链接徽标排版：取到站点图标与退回通用地球图标时，图标都必须与文字垂直居中。
 
 第四条是可重复运行的长消息基准，包含长正文、大表格和长代码，每个场景按 50ms 间隔追加 40 次，输出解析次数、累计解析字符数和 React 渲染耗时；可追加输出 JSON 文件路径。它使用 production profiling 构建与简化样式，衡量渲染计算，不代表真实 Desktop 的 GPU、滚动或完整布局耗时。耗时只用于同机对比，不作为跨机器的硬性测试门槛；组件测试约束解析频率与最终内容完整性。
+
+`streaming-motion.ab.mjs` 用真实组件与样式对比会话流动效的新旧两种效果（同一份构建、交替运行），输出主线程、渲染进程与 GPU 进程的 CPU 占用、帧间隔和出字连续性。它不含系统窗口合成的开销，同样只用于同机对比。
 
 2026-09-23 在 Windows、Chromium 151.0.7922.10 上，以相同夹具分别运行本轮优化前后的观察值：
 

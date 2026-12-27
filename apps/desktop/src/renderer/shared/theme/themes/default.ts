@@ -30,6 +30,7 @@ export const defaultTheme: ThemeDef = {
 		secondaryForeground: "rgb(220, 224, 234)",
 		muted: "rgb(30, 30, 32)",
 		mutedForeground: "rgb(138, 144, 160)",
+		panel: "rgb(30, 30, 32)",
 		accent: "rgb(40, 44, 62)",
 		accentForeground: "rgb(220, 224, 234)",
 		destructive: "rgb(255, 91, 91)",
@@ -69,6 +70,7 @@ export const defaultTheme: ThemeDef = {
 		// 与 card(250) 拉开约 12，bg-muted 的控件（下拉、操作按钮）在 card 上才看得出
 		muted: "rgb(238, 238, 238)",
 		mutedForeground: "rgb(82, 82, 82)",
+		panel: "rgb(250, 250, 250)",
 		accent: "rgb(226, 232, 248)",
 		accentForeground: "rgb(0, 0, 0)",
 		destructive: "rgb(229, 75, 79)",

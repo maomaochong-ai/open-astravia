@@ -1,4 +1,5 @@
 import enAbilities from "./locales/en/abilities.json";
+import enAgentSwarm from "./locales/en/agent-swarm.json";
 import enAgentTeams from "./locales/en/agent-teams.json";
 import enAutomation from "./locales/en/automation.json";
 import enBatchTasks from "./locales/en/batch-tasks.json";
@@ -24,4 +25,5 @@ export const enResources = {
 	"batch-tasks": enBatchTasks,
 	automation: enAutomation,
 	"agent-teams": enAgentTeams,
+	"agent-swarm": enAgentSwarm,
 } as const;

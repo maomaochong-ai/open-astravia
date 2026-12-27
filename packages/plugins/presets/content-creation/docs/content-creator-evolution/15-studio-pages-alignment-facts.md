@@ -105,7 +105,7 @@
 | 搜索 | `.otv-search-wrap` + `RiSearchLine.otv-subtle`（198-206 行） | 同 `.otv-search-wrap` + `icon-[lucide--search]`（545-554 行） | 图标来源不同 |
 | 骨架 | 3 个 `.otv-project-skeleton`（`!projectsLoaded` 时，209-218 行） | 6 个（`items===null` 时，557-565 行） | 数量不同（6 vs 3） |
 | 空态 | `RiClapperboardLine.otv-subtle` + `.otv-muted`（219-223 行） | `icon-[lucide--clapperboard]` + `.otv-muted`（566-572 行） | 图标来源不同 |
-| 卡片 | `Link.otv-project-open`（231 行）+ `ProjectCover`（238 行，`useProjectCovers` 多源封面）+ `.otv-project-cost`（244 行，`totalCostUsd`） | `<button.otv-project-open>`（580 行）+ 静态 `<img src=UPSTREAM_STILLS["project-studio"]>`（590 行）+ 无 cost；**多出** `.otv-project-desc`（600-604 行，描述段） | 封面是硬编码单图；缺成本；多描述段 |
+| 卡片 | `Link.otv-project-open`（231 行）+ `ProjectCover`（238 行，`useProjectCovers` 多源封面）+ `.otv-project-cost`（244 行，`totalCostUsd`） | `<button.otv-project-open>`（580 行）+ 静态 `<img src=TEMPLATE_STILLS["project-studio"]>`（590 行）+ 无 cost；**多出** `.otv-project-desc`（600-604 行，描述段） | 封面是硬编码单图；缺成本；多描述段 |
 | 改编链接 | `Link.otv-project-meta data-testid="project-adaptation-link"`（256-262 行） | `<button.otv-project-adaptation-link onClick>`（618-626 行） | 元素/类名不同 |
 | 卡片动作 | `ProjectDownload` + `IconButton ghost` 删除（263-274 行） | 两个裸 `otv-subbar-icon-btn`（导出 628-638 / 删除 639-652 行） | 控件不同 |
 | 新建/链接/删除弹层 | `openModal('link-folder')` + `handleQuickNew()`（无内联表单） | 自制 `ProjectFormDialog` + `ConfirmDialog`（660-745 行） | 交互模型不同 |

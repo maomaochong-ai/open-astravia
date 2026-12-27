@@ -1,5 +1,15 @@
 import * as Diff from "diff";
 import { lineNumberRange, stripLineNumberPrefixes } from "../../shared/numbered-lines.js";
+import {
+	nonOverlappingOffsets,
+	normalizeForFuzzyMatch,
+	overlappingCount,
+	selectMatchTier,
+	type TextSpan,
+} from "./fuzzy-match.js";
+import { createLineEndingView, dominantLineEnding, viewOffsetToSource, withRegionEndings } from "./line-endings.js";
+
+export { normalizeForFuzzyMatch } from "./fuzzy-match.js";
 
 export function detectLineEnding(content: string): "\r\n" | "\n" {
 	const crlfIndex = content.indexOf("\r\n");
@@ -14,44 +24,6 @@ export function normalizeToLF(text: string): string {
 
 export function restoreLineEndings(text: string, ending: "\r\n" | "\n"): string {
 	return ending === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
-}
-
-export function normalizeForFuzzyMatch(text: string): string {
-	return text
-		.split("\n")
-		.map((line) => line.trimEnd())
-		.join("\n")
-		.replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-		.replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-		.replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, "-")
-		.replace(/[\u00A0\u2002-\u200A\u202F\u205F\u3000]/g, " ");
-}
-
-interface FuzzyMatchResult {
-	readonly found: boolean;
-	readonly index: number;
-	readonly matchLength: number;
-	readonly contentForReplacement: string;
-}
-
-function fuzzyFindText(content: string, oldText: string): FuzzyMatchResult {
-	const exactIndex = content.indexOf(oldText);
-	if (exactIndex !== -1) {
-		return { found: true, index: exactIndex, matchLength: oldText.length, contentForReplacement: content };
-	}
-
-	const fuzzyContent = normalizeForFuzzyMatch(content);
-	const fuzzyOldText = normalizeForFuzzyMatch(oldText);
-	const fuzzyIndex = fuzzyContent.indexOf(fuzzyOldText);
-	if (fuzzyIndex === -1) {
-		return { found: false, index: -1, matchLength: 0, contentForReplacement: content };
-	}
-	return {
-		found: true,
-		index: fuzzyIndex,
-		matchLength: fuzzyOldText.length,
-		contentForReplacement: fuzzyContent,
-	};
 }
 
 export function stripBom(content: string): { readonly bom: string; readonly text: string } {
@@ -136,9 +108,23 @@ export function generateDiffString(
 
 export interface ExactTextEditResult {
 	readonly content: string;
+	/** Original file in LF view (BOM stripped). */
 	readonly baseContent: string;
+	/** Written bytes derived into LF view (BOM stripped). */
 	readonly newContent: string;
 	readonly strippedPrefixCount: number;
+	/** How many places were replaced: always 1 unless replaceAll was requested. */
+	readonly replacedCount: number;
+}
+
+function toLfView(text: string): string {
+	return text.replaceAll("\r\n", "\n");
+}
+
+function lineOfViewOffset(view: string, offset: number): number {
+	let line = 1;
+	for (let index = view.indexOf("\n"); index !== -1 && index < offset; index = view.indexOf("\n", index + 1)) line++;
+	return line;
 }
 
 export function prepareExactTextEdit(
@@ -146,57 +132,74 @@ export function prepareExactTextEdit(
 	oldText: string,
 	newText: string,
 	displayPath: string,
+	replaceAll = false,
 ): ExactTextEditResult {
-	const { bom, text: content } = stripBom(rawContent);
-	const originalEnding = detectLineEnding(content);
-	const normalizedContent = normalizeToLF(content);
-	// The model was shown `42:` line numbers for the text it is replacing, so those numbers identify
-	// a prefix it may have copied into the replacement even after rewriting the line.
-	const lineOfOffset = (offset: number): number => normalizedContent.slice(0, offset).split("\n").length;
-	let normalizedOldText = normalizeToLF(oldText);
-	let matchResult = fuzzyFindText(normalizedContent, normalizedOldText);
-	if (!matchResult.found) {
-		// A file that genuinely contains a `12:`-prefixed line must still be matchable literally, so
-		// the prefix-stripped form is only tried as a fallback.
-		const fallback = stripLineNumberPrefixes(oldText, lineNumberRange(1, normalizedContent.split("\n").length));
-		if (fallback.strippedLines.length > 0) {
-			normalizedOldText = normalizeToLF(fallback.text);
-			matchResult = fuzzyFindText(normalizedContent, normalizedOldText);
-		}
+	if (replaceAll && oldText.length === 0) {
+		throw new Error("replaceAll needs a non-empty oldText — an empty string matches everywhere.");
 	}
-	if (!matchResult.found) {
-		throw new Error(
+	const { bom, text: source } = stripBom(rawContent);
+	const lineEndingView = createLineEndingView(source);
+	const view = lineEndingView.view;
+	const notFound = (): Error =>
+		new Error(
 			`Could not find the exact text in ${displayPath}. The old text must match exactly including all whitespace and newlines.`,
 		);
+
+	let tier = selectMatchTier(view, toLfView(oldText));
+	if (tier === undefined) {
+		// A file that genuinely contains a `12:`-prefixed line must still be matchable literally, so
+		// the prefix-stripped form is only tried as a fallback.
+		const fallback = stripLineNumberPrefixes(oldText, lineNumberRange(1, view.split("\n").length));
+		if (fallback.strippedLines.length > 0) tier = selectMatchTier(view, toLfView(fallback.text));
+	}
+	if (tier === undefined) throw notFound();
+
+	if (!replaceAll) {
+		const occurrences = overlappingCount(tier.haystack, tier.needle);
+		if (occurrences > 1) {
+			throw new Error(
+				`Found ${occurrences} occurrences of the text in ${displayPath}. The text must be unique. Please provide more context to make it unique, or pass replaceAll: true if every occurrence should change.`,
+			);
+		}
+	}
+	const offsets = nonOverlappingOffsets(tier.haystack, tier.needle);
+	const viewSpans: TextSpan[] = [];
+	for (const offset of replaceAll ? offsets : offsets.slice(0, 1)) {
+		const span = tier.toView({ start: offset, end: offset + tier.needle.length });
+		if (span === undefined) throw notFound();
+		viewSpans.push(span);
 	}
 
-	const fuzzyContent = normalizeForFuzzyMatch(normalizedContent);
-	const fuzzyOldText = normalizeForFuzzyMatch(normalizedOldText);
-	const occurrences = fuzzyContent.split(fuzzyOldText).length - 1;
-	if (occurrences > 1) {
-		throw new Error(
-			`Found ${occurrences} occurrences of the text in ${displayPath}. The text must be unique. Please provide more context to make it unique.`,
-		);
-	}
-
-	const startLine = lineOfOffset(matchResult.index);
-	const endLine = lineOfOffset(matchResult.index + Math.max(1, matchResult.matchLength) - 1);
+	const first = viewSpans[0];
+	const last = viewSpans.at(-1) ?? first;
+	const startLine = lineOfViewOffset(view, first.start);
+	const endLine = lineOfViewOffset(view, Math.max(last.start, last.end - 1));
 	const sanitizedNewText = stripLineNumberPrefixes(newText, lineNumberRange(startLine, endLine));
-	const normalizedNewText = normalizeToLF(sanitizedNewText.text);
-	const baseContent = matchResult.contentForReplacement;
-	const replacedContent =
-		baseContent.substring(0, matchResult.index) +
-		normalizedNewText +
-		baseContent.substring(matchResult.index + matchResult.matchLength);
-	if (baseContent === replacedContent) {
+	const replacement = toLfView(sanitizedNewText.text);
+
+	const fileEnding = dominantLineEnding(source, "\n");
+	let written = "";
+	let cursor = 0;
+	for (const span of viewSpans) {
+		const start = viewOffsetToSource(lineEndingView, span.start);
+		const end = viewOffsetToSource(lineEndingView, span.end);
+		const region = source.slice(start, end);
+		written +=
+			source.slice(cursor, start) +
+			withRegionEndings(region, replacement, dominantLineEnding(region, fileEnding), normalizeForFuzzyMatch);
+		cursor = end;
+	}
+	written += source.slice(cursor);
+	if (written === source) {
 		throw new Error(
 			`No changes made to ${displayPath}. The replacement produced identical content. This might indicate an issue with special characters or the text not existing as expected.`,
 		);
 	}
 	return {
-		content: bom + restoreLineEndings(replacedContent, originalEnding),
-		baseContent,
-		newContent: replacedContent,
+		content: bom + written,
+		baseContent: view,
+		newContent: toLfView(written),
 		strippedPrefixCount: sanitizedNewText.strippedLines.length,
+		replacedCount: viewSpans.length,
 	};
 }

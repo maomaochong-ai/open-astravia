@@ -47,8 +47,10 @@ import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { SESSION_SEARCH_CHANNELS } from "../../shared/session-search.js";
 import { DEFAULT_AGENT_MODE, isAgentMode, MODE_PROMPTS } from "../agent-modes/index.js";
 import { stopSessionBackgroundWork } from "../agent-runtime/stop-session-work.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
 import { agentTeamSessionService } from "../agent-teams/team-session-service.js";
 import { stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
+import { withUserExecutionMode } from "../config/desktop-config-store.js";
 import { clearFinishedWork } from "../conversations/clear-finished-work";
 import { createToolCallDeltaCoalescer } from "../conversations/coalesce-tool-call-deltas.js";
 import { onConversationListChanged } from "../conversations/conversation-list-events.js";
@@ -77,6 +79,7 @@ import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { SandboxGrantPendingRegistry } from "../conversations/sandbox-grant-pending.js";
 import { isConversationSubCwd, readSessionCwdFromHeader } from "../conversations/session-paths.js";
 import { listRuntimeSessionProjects, listSessionHistory } from "../conversations/session-query-service.js";
 import { slimSessionEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
@@ -259,6 +262,8 @@ const CHANNELS = {
 	MCP_APP_RELEASE: "astravia:session:mcp-app-release",
 	SANDBOX_GRANT_REQUEST: "astravia:session:sandbox-grant-request",
 	SANDBOX_GRANT_RESPONSE: "astravia:session:sandbox-grant-response",
+	SANDBOX_GRANT_LIST_PENDING: "astravia:session:sandbox-grant-list-pending",
+	SANDBOX_GRANT_RESOLVED: "astravia:session:sandbox-grant-resolved",
 	SANDBOX_GRANTS_LIST: "astravia:session:sandbox-grants-list",
 	SANDBOX_GRANTS_REVOKE: "astravia:session:sandbox-grants-revoke",
 	SANDBOX_GRANTS_REVOKE_ALL: "astravia:session:sandbox-grants-revoke-all",
@@ -475,6 +480,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		running: boolean;
 		sessionId?: string;
 		reason?: "agent_end" | "aborted" | "error";
+		cwd?: string;
 	}) => {
 		if (payload.running) runningSessionPaths.add(payload.sessionPath);
 		else runningSessionPaths.delete(payload.sessionPath);
@@ -499,7 +505,8 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 				for (const path of runtimeInstance.getRunningSessionPaths()) runningSessionPaths.add(path);
 				syncBackgroundThrottling();
 				unsubscribeRunning = runtimeInstance.onRunningChanged((sessionPath, running, sessionId, reason) => {
-					broadcastRunningChanged({ sessionPath, running, sessionId, reason });
+					const cwd = sessionId ? sessionCwdMap.get(sessionId) : undefined;
+					broadcastRunningChanged({ sessionPath, running, sessionId, reason, ...(cwd ? { cwd } : {}) });
 					if (!sessionId || !interactiveResidency.has(sessionId)) return;
 					interactiveResidency.touch(sessionId);
 					if (!running) scheduleIdleInteractiveSessionReconcile();
@@ -577,7 +584,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	const subscriptionMap = new Map<string, () => void>();
 	const questionMap = new Map<string, (result: CodingAgentQuestionResult) => void>();
 	const mcpElicitationMap = new Map<string, (result: DesktopMcpElicitationResponse) => void>();
-	const sandboxGrantMap = new Map<string, (decision: CodingAgentSandboxAuthorizationDecision) => void>();
+	const sandboxGrants = new SandboxGrantPendingRegistry();
 	const pluginToolMap = new Map<string, (result: unknown) => void>();
 	const pluginToolRendererHost = new PluginToolRendererHostLifecycle({
 		// 插件工具干活期间主窗口不节流，窗口在后台（切到别的应用、最小化）也照常推进。
@@ -784,11 +791,24 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		if (webContents.isDestroyed()) return Promise.resolve("deny");
 		return new Promise<CodingAgentSandboxAuthorizationDecision>((resolve) => {
 			const waitingKey = `sandbox:${request.requestId}`;
+			let settled = false;
 			const finish = (decision: CodingAgentSandboxAuthorizationDecision): void => {
-				sandboxGrantMap.delete(request.requestId);
+				if (settled) return;
+				settled = true;
+				sandboxGrants.remove(request.requestId);
 				if (signal) signal.removeEventListener("abort", onAbort);
 				petPresentationController.endWaiting(request.sessionId, waitingKey);
 				resolve(decision);
+				if (!webContents.isDestroyed()) {
+					try {
+						webContents.send(CHANNELS.SANDBOX_GRANT_RESOLVED, {
+							requestId: request.requestId,
+							sessionId: request.sessionId,
+						});
+					} catch {
+						// Renderer may be between reloads; the pending snapshot recovers the real state.
+					}
+				}
 			};
 			const onAbort = (): void => finish("deny");
 			if (signal?.aborted) {
@@ -796,7 +816,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 				return;
 			}
 			if (signal) signal.addEventListener("abort", onAbort, { once: true });
-			sandboxGrantMap.set(request.requestId, finish);
+			sandboxGrants.add({ request, finish });
 			petPresentationController.beginWaiting(request.sessionId, waitingKey, "notice.waiting.permission");
 			webContents.send(CHANNELS.SANDBOX_GRANT_REQUEST, request);
 			const sessionPath = getRuntime().getSessionPath(request.sessionId);
@@ -1178,6 +1198,11 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			sessionId,
 			...summarizeAgentPluginRuntimeConfig(pluginAgentContributionService.buildRuntimeConfig()),
 		});
+		await swarmSessionService.resumeIfPausedForCoordinator(sessionId).catch((error: unknown) => {
+			sessionLog.warn(
+				`resume paused swarm for session=${sessionId} failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		});
 		return getConversationService().promptInteractiveSession(sessionId, req, sessionCwdMap.get(sessionId));
 	});
 
@@ -1200,7 +1225,11 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		// spawned. Subagents and background commands outlive the turn by design, so
 		// cancelling the turn alone would leave workflows running behind the button.
 		const settled = await settleWithin(
-			Promise.allSettled([getRuntime().abort(sessionId), stopSessionBackgroundWork(getRuntime(), sessionId)]),
+			Promise.allSettled([
+				swarmSessionService.pauseIfRunningForCoordinator(sessionId),
+				getRuntime().abort(sessionId),
+				stopSessionBackgroundWork(getRuntime(), sessionId),
+			]),
 			ABORT_REPLY_DEADLINE_MS,
 		);
 		if (!settled) sessionLog.warn(`abort for ${sessionId} still running after ${ABORT_REPLY_DEADLINE_MS}ms`);
@@ -1273,10 +1302,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	ipcMain.handle(CHANNELS.SET_GLOBAL_EXECUTION_MODE, async (_event, mode: unknown) => {
 		assertExecutionMode(mode);
 		await assertSandboxAvailableForMode(mode as SessionExecutionMode, resolveDefaultExecutionMode);
-		await updateDesktopConfig((settings) => ({
-			...settings,
-			defaultExecutionMode: mode as SessionExecutionMode,
-		}));
+		await updateDesktopConfig((settings) => withUserExecutionMode(settings, mode as SessionExecutionMode));
 	});
 
 	// 只更新「新会话默认工作模式」。工作模式在会话创建时固化、会话内不可变，
@@ -1667,13 +1693,12 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		return mcpAppRegistry.release(id);
 	});
 
+	ipcMain.handle(CHANNELS.SANDBOX_GRANT_LIST_PENDING, () => sandboxGrants.listRequests());
 	ipcMain.handle(CHANNELS.SANDBOX_GRANT_RESPONSE, (_event, requestId: unknown, decision: unknown) => {
 		assertNonEmptyString(requestId, "requestId");
-		const resolve = sandboxGrantMap.get(requestId);
-		if (!resolve) return;
 		const value: CodingAgentSandboxAuthorizationDecision =
 			decision === "allow_once" || decision === "allow_session" ? decision : "deny";
-		resolve(value);
+		sandboxGrants.settle(requestId, value);
 	});
 
 	ipcMain.handle(CHANNELS.PLUGIN_TOOL_RESPONSE, (_event, requestId: unknown, result: unknown) => {
@@ -1952,10 +1977,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		planReviewBroker.cancelAll();
 		for (const resolve of mcpElicitationMap.values()) resolve({ action: "cancel" });
 		mcpElicitationMap.clear();
-		for (const resolve of sandboxGrantMap.values()) {
-			resolve("deny");
-		}
-		sandboxGrantMap.clear();
+		sandboxGrants.cancelAll("deny");
 		for (const resolve of pluginToolMap.values()) {
 			resolve({ error: "Plugin host renderer is unavailable" });
 		}
@@ -2124,10 +2146,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			planReviewBroker.cancelAll();
 			for (const resolve of mcpElicitationMap.values()) resolve({ action: "cancel" });
 			mcpElicitationMap.clear();
-			for (const resolve of sandboxGrantMap.values()) {
-				resolve("deny");
-			}
-			sandboxGrantMap.clear();
+			sandboxGrants.cancelAll("deny");
 			for (const resolve of pluginToolMap.values()) {
 				resolve({ error: "Plugin host renderer disposed" });
 			}

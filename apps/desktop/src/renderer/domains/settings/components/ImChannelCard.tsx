@@ -17,6 +17,7 @@ export function ImChannelCard({
 	configured,
 	isActive,
 	transportStatus,
+	allowlistEmpty,
 	configureLabel,
 	onConfigure,
 	onActivate,
@@ -27,6 +28,8 @@ export function ImChannelCard({
 	configured: boolean;
 	isActive: boolean;
 	transportStatus: ImTransportStatus;
+	/** 渠道已启用但白名单为空：所有入站消息都会被拒绝。 */
+	allowlistEmpty?: boolean;
 	configureLabel: string;
 	onConfigure: () => void;
 	onActivate?: () => void;
@@ -35,6 +38,7 @@ export function ImChannelCard({
 	const effectiveStatus: ImTransportStatus = isActive ? transportStatus : "offline";
 
 	return (
+		<div className="grid gap-1.5">
 		<ImChannelCardView
 			name={name}
 			subtitle={subtitle}
@@ -53,5 +57,12 @@ export function ImChannelCard({
 				statusLabel: t(STATUS_LABEL[effectiveStatus] as "imbStatusOffline"),
 			}}
 		/>
+		{allowlistEmpty && (
+			<p className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/15 px-2 py-1 text-[11px] text-amber-400">
+				<span className="icon-[mdi--shield-alert-outline] mt-0.5 h-3.5 w-3.5 shrink-0" />
+				<span>{t("imAccessEmptyWarning")}</span>
+			</p>
+		)}
+		</div>
 	);
 }

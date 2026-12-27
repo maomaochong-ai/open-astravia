@@ -133,7 +133,6 @@ describe("feed rendering boundaries", () => {
 		const model = renderHook(() =>
 			useAssistantMessageModel({
 				message,
-				expanded: false,
 				exportMode: false,
 				isStreaming: false,
 				isTailMessage: false,
@@ -142,8 +141,7 @@ describe("feed rendering boundaries", () => {
 
 		expect(model.result.current.foldData?.processBlocks).toEqual([inspectBlock, delegateBlock]);
 		expect(model.result.current.foldData?.answerBlocks).toEqual([summaryBlock]);
-		expect(model.result.current.segments).toEqual([{ type: "single", block: summaryBlock }]);
-		expect(model.result.current.processSegments).toHaveLength(2);
-		expect(model.result.current.answerSegments).toEqual([{ type: "single", block: summaryBlock }]);
+		expect(model.result.current.segments.at(-1)).toEqual({ type: "single", block: summaryBlock });
+		expect(model.result.current.segments.length).toBeGreaterThan(1);
 	});
 });

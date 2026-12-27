@@ -4,7 +4,8 @@ import type {
 	PluginActivityTabContribution,
 	PluginBottomPanelContribution,
 	PluginCardRendererContribution,
-	PluginComposerButtonContext,
+	PluginComposerActionContribution,
+	PluginComposerActionSurface,
 	PluginFileExplorerContextMenuContribution,
 	PluginFileExplorerDecorationProvider,
 	PluginFileExplorerEntry,
@@ -214,30 +215,21 @@ export interface RegisteredInputAction {
 /** Input-action toggles shown beneath the AI input bar, published by PluginGlobalSlotHost. */
 export const pluginInputActionsAtom = atom<RegisteredInputAction[]>([]);
 
-/** 输入栏模型选择器左侧的一枚插件按钮（一次点击 = 一次动作，不是开关）。 */
-export interface RegisteredComposerButton {
+/** 输入栏模型选择器左侧的一个插件动作。已按 `order`、插件 id、注册顺序排好，就是显示顺序。 */
+export interface RegisteredComposerAction {
 	pluginId: string;
-	/** 命名空间化的 id（`${pluginId}:${contributionId}`）。 */
-	buttonId: string;
-	label: string;
-	description?: string;
-	icon?: RegisteredInputAction["icon"];
-	disabled: boolean;
-	/** 允许出现的对话场景（fail-closed）。 */
-	scope_use?: RegisteredInputAction["scope_use"];
-	onClick: (context: PluginComposerButtonContext) => void;
-	onOpenSettings?: () => void;
-	settingsLabel?: string;
-	/** 要开说明卡的那一刻问一次：`false` 表示这次不弹（例如动作正在执行）。 */
-	canShowCard?: () => boolean;
-	/** 正在执行：按钮换转圈、不可点，也不弹卡。 */
-	busy?: () => boolean;
-	/** 忙态变化通知，宿主据此重渲染按钮。 */
-	subscribeState?: (listener: () => void) => () => void;
+	/** Namespaced id (`${pluginId}:${contributionId}`). */
+	actionId: string;
+	/** 出现在哪些页面；省略视为两处都出现。 */
+	surfaces?: readonly PluginComposerActionSurface[];
+	useAction: PluginComposerActionContribution["useAction"];
+	/** 注册时是否获授 `conversation.draft.read` / `conversation.draft.write`。 */
+	canReadDraft: boolean;
+	canWriteDraft: boolean;
 }
 
-/** Composer buttons published by PluginGlobalSlotHost. */
-export const pluginComposerButtonsAtom = atom<RegisteredComposerButton[]>([]);
+/** 输入栏的插件动作，由 PluginGlobalSlotHost 发布。 */
+export const pluginComposerActionsAtom = atom<RegisteredComposerAction[]>([]);
 
 /** 新会话上下文区的一个贡献。激活与否由宿主裁决，见 new-session-context-activation。 */
 export interface RegisteredNewSessionContext {

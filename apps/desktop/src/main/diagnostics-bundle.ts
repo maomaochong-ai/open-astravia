@@ -8,6 +8,7 @@ import { logRingBuffer } from "./logger/log-ring-buffer.js";
 import { APP_LOG_TYPE_LIST, getAppLogBaseDir } from "./logger.js";
 import { memorySamplerSnapshot } from "./memory/memory-sampler.js";
 import { getDesktopModelsDiagnosticsReport } from "./models/model-diagnostics.js";
+import { readWindowsSandboxLogs } from "./sandbox/windows-sandbox-log.js";
 import { startupTraceSnapshot } from "./startup-trace.js";
 
 // 单个诊断包内日志文件的总字节预算：足够带出最近上下文，又不至于产出超大 zip。
@@ -40,6 +41,7 @@ export async function buildDiagnosticsBundle(): Promise<DiagnosticsBundleResult>
 	addStartupTrace(zip);
 	addMemorySnapshot(zip);
 	addModelsDiagnostics(zip);
+	addWindowsSandboxLogs(zip);
 
 	const zipPath = join(app.getPath("temp"), diagnosticsBundleFileName());
 	await zip.writeZipPromise(zipPath);
@@ -118,6 +120,11 @@ function addSystemInfo(zip: AdmZip): void {
 		exportedAt: new Date().toISOString(),
 	};
 	zip.addFile("system-info.json", Buffer.from(JSON.stringify(info, null, 2), "utf-8"));
+}
+
+function addWindowsSandboxLogs(zip: AdmZip): void {
+	if (process.platform !== "win32") return;
+	for (const file of readWindowsSandboxLogs()) zip.addFile(`sandbox/${file.name}`, Buffer.from(file.content, "utf-8"));
 }
 
 // 模型配置诊断：服务商数/生效数/校验错误，全部脱敏，不含任何密钥或请求头值。

@@ -16,10 +16,11 @@ import { NEW_SESSION_TEXTURE_CATALOG, type NewSessionTextureId } from "@shared/t
 import { ORNAMENT_CATALOG, type OrnamentId } from "@shared/theme/ornament";
 import { type PluginBackground, type PluginDecorId, pluginBackgroundsFor } from "@shared/theme/plugin-decor";
 import { useThemeRuntime } from "@shared/theme/runtime";
+import { isThemePairingIntactAtom, restoreThemePairingAtom } from "@shared/theme/theme-pairing";
 import { THEME_MAP } from "@shared/theme/themes";
 import type { ThemeDef } from "@shared/theme/tokens";
 import type { UiFontFamily } from "@shared/theme/ui-font";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_ICON_GROUPS, type AppIconGroupId, type AppIconId } from "@/shared/app-icon";
@@ -159,6 +160,8 @@ export interface AppearanceSettingsModel {
 		/** 界面大小：只接受档位表里的值，主进程负责套用到主窗口。 */
 		setUiZoom: (factor: number) => void;
 		resetUiZoom: () => void;
+		/** 把背景与装饰件恢复成当前主题的默认搭配。 */
+		restoreThemePairing: () => void;
 		setChatBackground: (id: ChatBackgroundId | PluginDecorId) => void;
 		/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示。 */
 		setGithubStarVisible: (visible: boolean) => void;
@@ -183,6 +186,7 @@ export interface AppearanceSettingsModel {
 			uiTheme: string;
 		};
 		colorThemes: { close: string; description: string; viewMore: string };
+		themePairing: { intact: string; changed: string; restore: string };
 		textureHint: string;
 		cursorHint: string;
 		chatBackgroundHint: string;
@@ -214,6 +218,8 @@ export interface AppearanceSettingsModel {
 	/** 新会话页右上角是否显示「给 Astravia 点 Star」。 */
 	githubStarVisible: boolean;
 	themeName: string;
+	/** 当前主题的搭配是否原样在用；主题没有搭配时为 null。 */
+	themePairing: "changed" | "intact" | null;
 	themes: AppearanceColorThemeOption[];
 	uiThemes: AppearanceUiThemeOption[];
 	/** 界面大小：六档吸附滑块与快捷键共用同一列档位。 */
@@ -482,10 +488,15 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 				if (!theme.pluginName) return theme;
 				const modeHint =
 					theme.onlyMode && t(theme.onlyMode === "dark" ? "colorThemeDarkOnly" : "colorThemeLightOnly");
-				return { ...theme, hint: [theme.pluginName, modeHint].filter(Boolean).join(" · ") };
+				const pairingHint = theme.pairing && t("colorThemePairing.hint");
+				return { ...theme, hint: [theme.pluginName, modeHint, pairingHint].filter(Boolean).join(" · ") };
 			}),
 		[colorThemes, t],
 	);
+
+	const pairing = colorThemes.find((theme) => theme.id === themeName)?.pairing;
+	const isPairingIntact = useAtomValue(isThemePairingIntactAtom);
+	const restorePairing = useSetAtom(restoreThemePairingAtom);
 
 	const labels = useMemo(
 		() => ({
@@ -493,6 +504,11 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 				close: t("colorThemePicker.close"),
 				description: t("colorThemePicker.description"),
 				viewMore: t("colorThemePicker.viewMore"),
+			},
+			themePairing: {
+				intact: t("colorThemePairing.intact"),
+				changed: t("colorThemePairing.changed"),
+				restore: t("colorThemePairing.restore"),
 			},
 			newSessionDecorHint: t("newSessionDecorHint"),
 			newSessionDecorTitle: t("newSessionDecorTitle"),
@@ -585,8 +601,15 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 					value: String(UI_ZOOM_DEFAULT),
 				});
 			},
+			restoreThemePairing: () => {
+				if (!pairing) return;
+				restorePairing(pairing);
+				recordSettingsUsage({ tab: "appearance", action: "changed", target: "theme-pairing", value: "reset" });
+			},
 		}),
 		[
+			pairing,
+			restorePairing,
 			selectTheme,
 			setAppIcon,
 			setLanguage,
@@ -624,6 +647,7 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 		chatBackgroundOptions,
 		githubStarVisible,
 		themeName,
+		themePairing: pairing ? (isPairingIntact(pairing) ? "intact" : "changed") : null,
 		themes,
 		font,
 		fontOptions,

@@ -127,7 +127,8 @@ describe("TextBlockView streaming tail", () => {
 
 	it("releases an open link as plain text after the hold timeout", () => {
 		const { container } = renderView("See [report](/tmp/rep", true);
-		advance(1200);
+		// 超时后按出字节奏放出，不一次砸出来。
+		advance(1600);
 		expect(shownText(container)).toBe("See [report](/tmp/rep");
 	});
 

@@ -10,8 +10,8 @@ export interface ContentCanvasConnectOrigin {
 export interface ContentCanvasPendingConnects {
 	/** Pending quick-add drag started from an output (downstream). */
 	downstreamNodeId?: string;
-	/** Pending quick-add drag started from an input (upstream). */
-	upstreamNodeId?: string;
+	/** Pending quick-add drag started from an input handle. */
+	pendingSourceNodeId?: string;
 }
 
 const EMPTY_PENDING: ContentCanvasPendingConnects = {};

@@ -1,5 +1,5 @@
 import type { InstalledPluginTheme } from "@preload/api";
-import type { ThemeDef } from "../tokens";
+import type { ThemeDef, ThemePairing } from "../tokens";
 import { monoTheme } from "./mono";
 
 /**
@@ -13,6 +13,7 @@ export const PLUGIN_THEME_CACHE_KEY = "astravia-color-theme-cache";
 export interface PluginTheme extends Pick<InstalledPluginTheme, "light" | "dark" | "label"> {
 	id: string;
 	pluginName: string;
+	pairing?: ThemePairing;
 }
 
 let registered: readonly PluginTheme[] = [];
@@ -33,6 +34,7 @@ function toThemeDef(theme: PluginTheme): ThemeDef {
 		id: theme.id,
 		label: theme.label,
 		pluginName: theme.pluginName,
+		pairing: theme.pairing,
 		light: { ...monoTheme.light, ...theme.light },
 		dark: { ...monoTheme.dark, ...theme.dark },
 		...(theme.light && theme.dark ? {} : { onlyMode: theme.light ? "light" : "dark" }),

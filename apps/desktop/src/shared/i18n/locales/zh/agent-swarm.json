@@ -1,0 +1,257 @@
+{
+	"stage": {
+		"end": {
+			"eyebrow": "结束蜂群",
+			"tag": "改动都还在",
+			"title_other": "{{count}} 个工蜂还有改动没落地",
+			"description": "落地会把改动写进你的工作目录，成为未提交的改动。蜂群结束后，丢弃的改动不能再恢复。",
+			"changes_other": "{{count}} 个文件未落地",
+			"landAll": "全部落地",
+			"reviewEach": "逐个看",
+			"discardAll": "全部丢弃",
+			"keepRunning": "先不结束",
+			"close": "关闭"
+		},
+		"restart": {
+			"eyebrow": "蜂群已暂停",
+			"tag": "重启时中断",
+			"title": "蜂群在重启时中断了",
+			"unfinished_other": "{{count}} 个工蜂没做完",
+			"description": "Astravia 不会自己重新开动，免得在你不在时花钱。继续会从没做完的地方接着做，改动都还在。",
+			"continue": "继续",
+			"end": "结束蜂群",
+			"later": "稍后再说",
+			"close": "关闭"
+		}
+	},
+	"chat": {
+		"undoLand": "撤销"
+	},
+	"state": {
+		"working": "工作中",
+		"waiting": "等待中",
+		"idle": "空闲",
+		"queued": "排队中",
+		"blocked": "受阻",
+		"retired": "已退役",
+		"paused": "已暂停"
+	},
+	"coordinator": {
+		"name": "蜂后",
+		"thinking": "思考中",
+		"standby": "待命"
+	},
+	"workerKind": {
+		"general": "通用",
+		"readonly": "只读",
+		"verifier": "核实者"
+	},
+	"view": {
+		"overview": "概览",
+		"board": "留言板",
+		"hive": "蜂巢图",
+		"landings": "落地记录"
+	},
+	"overview": {
+		"all": "全部",
+		"team": "团队",
+		"goal": "目标",
+		"noGoal": "没有记录目标",
+		"tasks": "任务进展",
+		"noTasks": "还没有安排任务",
+		"steps": "待办",
+		"done": "已完成 {{done}} / {{total}}",
+		"taskStatus": {
+			"pending": "未开始",
+			"in_progress": "进行中",
+			"done": "已完成",
+			"cancelled": "已取消"
+		},
+		"openRecord": "查看记录",
+		"sharedWorkspace": "共用目录",
+		"sharedWorkspaceHint": "工蜂直接在你的项目目录里改，改动立即生效，不能按工蜂撤销。",
+		"ownedPaths": "负责的文件"
+	},
+	"summary": {
+		"active": "{{workers}} 个工蜂 · {{busy}} 个在忙 · {{cost}}",
+		"paused": "已暂停 · {{workers}} 个工蜂 · 改动都还在",
+		"ended": "已结束 · {{workers}} 个工蜂"
+	},
+	"retiredGroup_other": "已退役 {{count}}",
+	"intent": {
+		"question": "问",
+		"reply": "回复",
+		"inform": "告知",
+		"failed": "失败",
+		"notice": "通知"
+	},
+	"waitingDetail": "{{what}} · {{minutes}} 分",
+	"retry": "重试 {{attempt}}/{{max}}",
+	"blocked": {
+		"conflict_other": "同步冲突 · {{count}} 个文件",
+		"requestFailed": "请求失败"
+	},
+	"todo": "待办 {{done}}/{{total}}",
+	"unlanded_other": "{{count}} 个文件未落地",
+	"system": {
+		"landed_other": "蜂后落地了 @{{worker}} 的改动 · {{count}} 个文件",
+		"landedVerified_other": "蜂后落地了 @{{worker}} 的改动 · {{count}} 个文件 · 已核实",
+		"landedOutdated_other": "蜂后落地了 @{{worker}} 的改动 · {{count}} 个文件 · 核实后有改动",
+		"discarded": "@{{worker}} 的改动已丢弃，可在落地记录中恢复",
+		"retired": "@{{worker}} 已退役",
+		"conflict_other": "@{{worker}} 同步冲突 · {{count}} 个文件",
+		"directive": "你私下给 @{{worker}} 下了指示：{{excerpt}}"
+	},
+	"board": {
+		"newPosts_other": "{{count}} 条新消息",
+		"showMore": "展开",
+		"showLess": "收起",
+		"empty": "还没有帖子",
+		"awaitingReply": "等 {{name}} 回应"
+	},
+	"hive": {
+		"openRecordHint": "再点一次打开对话"
+	},
+	"pauseSwarm": "暂停",
+	"resumeSwarm": "继续",
+	"landSwarm": "落地",
+	"endSwarm": "结束蜂群",
+	"a11y": {
+		"bee": "{{name}}，{{state}}",
+		"beeDetail": "{{name}}，{{state}}：{{detail}}"
+	},
+	"card": {
+		"title": "蜂巢",
+		"busy_other": "{{count}} 个在忙",
+		"blocked_other": "{{count}} 个受阻",
+		"unlanded_other": "{{count}} 处未落地",
+		"more": "+{{count}}",
+		"moreTasks_other": "还有 {{count}} 个任务",
+		"excludesExternal": "不含外部 agent 的费用",
+		"open": "打开蜂群面板"
+	},
+	"reply": {
+		"title": "{{name}} 回复",
+		"instruction": "你的指示：",
+		"openRecord": "查看记录",
+		"pendingTitle": "已发给 {{name}}",
+		"pending": "等它回复…"
+	},
+	"tab": "蜂群",
+	"switcher": {
+		"label": "要回看的蜂群",
+		"latest": "最近一次 · {{time}}",
+		"earlier": "更早第 {{index}} 次 · {{time}}"
+	},
+	"browserProfile": "浏览器配置 {{profileId}}",
+	"errors": {
+		"actionFailed": "蜂群操作没有完成",
+		"unavailable": "这个对话没有在运行蜂群",
+		"notRunning": "蜂群暂停或已结束，消息没有发出",
+		"unknownWorker": "找不到这只工蜂",
+		"retiredWorker": "这只工蜂已经退役",
+		"directMessageFailed": "没能发给 @{{worker}}"
+	},
+	"landingLog": {
+		"files_other": "{{count}} 个文件",
+		"verified": "已核实",
+		"discarded": "改动已丢弃",
+		"undo": "撤销",
+		"restore": "恢复",
+		"undone": "已撤销",
+		"restored": "已恢复",
+		"outdated": "核实后有改动",
+		"moreFiles_other": "还有 {{count}} 个"
+	},
+	"direct": {
+		"empty": "写点要对 @{{worker}} 说的话再发送",
+		"emptyTitle": "消息是空的"
+	},
+	"teamRetirement": {
+		"title": "Agent Team 已并入蜂群",
+		"message": "{{teams}} 个团队已转为技能，{{conversations}} 个团队会话已转为普通会话。原团队数据与成员执行记录已移入归档。",
+		"showArchive": "打开归档"
+	},
+	"profileRetirement": {
+		"title": "智能体已改为技能",
+		"message": "{{profiles}} 个自建智能体已转为技能，{{tasks}} 个定时任务改为使用对应技能。原智能体档案已移入归档。",
+		"showArchive": "打开归档"
+	},
+	"guide": {
+		"title": "了解蜂巢模式",
+		"open": "查看",
+		"description": "跟着一个例子，看一组工蜂怎么一起做完一件事。",
+		"close": "关闭",
+		"next": "下一步",
+		"done": "知道了",
+		"docs": "查看文档",
+		"request": "给咖啡店官网加上在线预订",
+		"followUp": "做得怎么样了？",
+		"goal": "给咖啡店官网加上在线预订",
+		"tasks": {
+			"research": "看看同类网站怎么做预订",
+			"page": "做预订页面和表单",
+			"server": "保存预订，发确认邮件",
+			"checker": "完整走一遍，找出问题"
+		},
+		"posts": {
+			"ask": "同类网站要填哪些信息？",
+			"found": "只要姓名、手机、日期和人数。",
+			"date": "日期用什么格式传给你？",
+			"format": "用 2026-12-24 这种格式。"
+		},
+		"steps": {
+			"plan": {
+				"title": "你说目标，蜂后分工",
+				"body": "正在和你对话的 Agent 就是蜂后。它把任务拆开，每块交给一只工蜂，你不用提前设置。"
+			},
+			"work": {
+				"title": "工蜂同时干活",
+				"body": "有疑问时，它们会互相提问。点一只蜜蜂，看看它在做什么。"
+			},
+			"merge": {
+				"title": "改好再合回项目",
+				"body": "写代码时，每只工蜂默认在自己的副本里改，不会互相覆盖。试试把改动合回项目，再撤销。"
+			},
+			"report": {
+				"title": "蜂后检查并汇报",
+				"body": "全部做完后，蜂后告诉你结果。中途想改要求，直接跟它说就行。"
+			},
+			"fit": {
+				"title": "什么时候用",
+				"body": "能拆成几块、各做各的，就适合。每只工蜂都要花模型费用，小事不必用。"
+			}
+		},
+		"merge": {
+			"copy": "@{{worker}} 的副本",
+			"project": "你的项目",
+			"land": "合回项目",
+			"landLabel": "把 @{{worker}} 的改动合回项目",
+			"undoLabel": "撤销 @{{worker}} 的改动",
+			"untouched": "工蜂还在副本里改，你的项目没有变化。",
+			"some": "合回了一只工蜂的改动。平时这一步由蜂后来做。",
+			"all": "改动都进了你的项目，蜂群结束前都能撤销。"
+		},
+		"fit": {
+			"prompt": "点一个任务，看看适不适合。",
+			"swarm": "适合用蜂巢",
+			"single": "一个 Agent 就够了",
+			"typo": {
+				"task": "改掉首页的一个错别字",
+				"why": "一下就能做完，派工蜂反而更慢、更贵。"
+			},
+			"compare": {
+				"task": "对比五款产品，做成表格",
+				"why": "每只工蜂查一款，同时进行，最后汇总。"
+			},
+			"pages": {
+				"task": "给 App 设计六个页面",
+				"why": "先定好风格，再让每只工蜂负责几个页面。"
+			},
+			"chain": {
+				"task": "修一个原因不明的问题",
+				"why": "每一步都要看上一步的结果，工蜂只会互相等。"
+			}
+		}
+	}
+}

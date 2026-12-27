@@ -1,12 +1,17 @@
 import type { HookDispatchEffect } from "@astravia/coding-agent/hooks";
 import type { PluginCodingAgentHookEventName } from "@astravia-org/plugin-sdk";
 
+/** Every retry is a full, billed model request. */
+const MAX_REPLY_RETRIES = 10;
+
 export function parseDesktopPluginHookResult(
 	eventName: PluginCodingAgentHookEventName,
 	value: unknown,
 ): HookDispatchEffect {
 	if (value === undefined || value === null) return emptyEffect();
 	if (!isRecord(value)) throw new Error("Plugin Hook result must be an object");
+
+	if (eventName === "AssistantMessagePreCommit") return parseReplyReviewResult(value);
 
 	const action = value.action;
 	if (action !== "continue" && action !== "block" && action !== "stop" && action !== "continue-agent") {
@@ -52,6 +57,38 @@ export function parseDesktopPluginHookResult(
 		updatedToolInput,
 		permissionDecision,
 		permissionMessage: optionalString(value.permissionMessage, "permissionMessage"),
+	};
+}
+
+function parseReplyReviewResult(value: Record<string, unknown>): HookDispatchEffect {
+	if (value.action === "continue") {
+		assertAllowedKeys(value, new Set(["action"]));
+		return emptyEffect();
+	}
+	if (value.action !== "reject") throw new Error("Plugin Hook result action is invalid");
+	assertAllowedKeys(value, new Set(["action", "feedback", "maxRetries", "onExhausted"]));
+	const feedback = optionalString(value.feedback, "feedback");
+	if (!feedback) throw new Error("Plugin Hook reject result requires feedback");
+	const { maxRetries, onExhausted } = value;
+	if (
+		maxRetries !== undefined &&
+		(typeof maxRetries !== "number" ||
+			!Number.isInteger(maxRetries) ||
+			maxRetries < 0 ||
+			maxRetries > MAX_REPLY_RETRIES)
+	) {
+		throw new Error(`Plugin Hook maxRetries must be an integer from 0 to ${MAX_REPLY_RETRIES}`);
+	}
+	if (onExhausted !== undefined && onExhausted !== "deliver" && onExhausted !== "fail") {
+		throw new Error("Plugin Hook onExhausted is invalid");
+	}
+	return {
+		...emptyEffect(),
+		replyRejection: {
+			feedback,
+			...(maxRetries === undefined ? {} : { maxRetries }),
+			onExhausted: onExhausted ?? "deliver",
+		},
 	};
 }
 

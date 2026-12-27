@@ -1,4 +1,10 @@
 {
+	"executionModeMigration": {
+		"title": "Default access for new sessions",
+		"body": "Astravia now runs tools in a sandbox by default. Your previous default was Full access — switch to the sandbox? This only affects sessions you create from now on; existing sessions keep full access. You can change this later in Settings → General.",
+		"useSandbox": "Switch to sandbox (recommended)",
+		"keepFullAccess": "Keep full access"
+	},
 	"clearChannel": "Disconnect",
 	"clearChannelConfirm": "Disconnect this channel? The credentials and account details stored on this machine are removed, and you will have to set it up again.",
 	"clearChannelOk": "Disconnected",
@@ -425,6 +431,20 @@
 		"commandDisabledMessage": "\"{{plugin}}\" tried to run {{file}}, but you turned it off in the plugin settings.",
 		"openSettings": "Open Settings"
 	},
+	"pluginAi": {
+		"notConfigured": "No model is available yet. Add one first.",
+		"defaultUnavailable": "The model {{model}} is no longer available. Choose another one.",
+		"requestedUnavailable": "The selected model {{model}} is no longer available. Choose another one in the plugin.",
+		"credentialsMissing": "{{provider}} has no usable credentials. Enter an API key or sign in again.",
+		"addModel": "Add a model",
+		"changeModel": "Change model",
+		"fillCredentials": "Open settings"
+	},
+	"pluginNotify": {
+		"copyStack": "Copy stack trace",
+		"stackCopied": "Stack trace copied to the clipboard",
+		"stackCopyFailed": "Copy failed — copy it manually from the console"
+	},
 	"extensions": {
 		"title": "More options",
 		"description": "Pages contributed by installed plugins. Each plugin's own settings live inside its page.",
@@ -476,10 +496,34 @@
 				"ocr": {
 					"title": "Text recognition (OCR)",
 					"description": "Configure the text-recognition service shared by Agent, Shimo, and other capabilities. PP-OCRv5 runs locally by default."
+				},
+				"swarm": {
+					"title": "Swarm mode",
+					"description": "Controls how many workers run at once, the total worker limit, the default worker model and command safety flags."
 				}
 			}
 		},
 		"fields": {
+			"maxActiveWorkers": {
+				"title": "Active workers at once",
+				"description": "Maximum number of workers running the model at the same time (1–8); standby and queued workers do not count."
+			},
+			"maxWorkersPerSwarm": {
+				"title": "Workers per swarm",
+				"description": "Maximum number of workers a swarm may spawn in total (at least 1), including retired ones."
+			},
+			"workerDefaultModel": {
+				"title": "Default worker model",
+				"description": "Used when a worker has no model of its own; leave empty to follow the queen session model. Format: provider/id."
+			},
+			"dangerousCommandFlags": {
+				"title": "Dangerous command flags",
+				"description": "Comma-separated command flags rejected in full-access mode."
+			},
+			"sandboxReadOnlyPaths": {
+				"title": "Sandbox read-only paths",
+				"description": "Extra absolute paths workers may read in sandbox mode, comma-separated."
+			},
 			"enabled": {
 				"title": "Automatic compaction",
 				"description": "Compact long conversations as they approach the model limit. Manual compaction remains available when this is off."
@@ -873,7 +917,7 @@
 		"saving": "Saving",
 		"imageGeneration": {
 			"auto": "Automatic",
-			"description": "Choose the default model Agent uses to generate or edit images; Automatic follows available services.",
+			"description": "Choose the default model Agent uses to generate or edit images; Automatic follows available services, and Let Agent choose picks an available model for each request.",
 			"custom": {
 				"add": "Add service",
 				"addModel": "Add manually",
@@ -917,6 +961,7 @@
 			},
 			"imageToImage": "Image-to-image model",
 			"loading": "Loading image generation services…",
+			"modelChoice": "Let Agent choose",
 			"noProviders": "No image generation services are currently available.",
 			"textToImage": "Text-to-image model",
 			"unavailable": "Unavailable"
@@ -1562,6 +1607,7 @@
 	"section_remote-pairing": "Add a phone",
 	"section_general-basics": "Basics",
 	"section_general-notifications": "Notifications",
+	"section_general-sandbox": "Folders the sandbox can access",
 	"section_general-network": "Network proxy",
 	"section_general-app": "App",
 	"section_general-developer": "Developer",
@@ -1606,10 +1652,10 @@
 	"ornamentHint": "The ornament slot above the composer on the new session page",
 	"ornamentNoneTitle": "None",
 	"ornamentNoneHint": "Leave the spot empty for a cleaner page.",
-	"ornamentViviTitle": "MaoMao",
-	"ornamentViviHint": "Astravia's stoat MaoMao — blinks, waves and crawls across the composer now and then.",
-			"ornamentMaomaoWinterTitle": "Winter MaoMao",
-			"ornamentMaomaoWinterHint": "A white woolly caterpillar in a Santa hat resting on the composer; snow piles on the top edge and frost creeps into two corners. Right-click to switch quickly.",
+	"ornamentMaomaoTitle": "MaoMao",
+	"ornamentMaomaoHint": "Astravia's pet MaoMao resting on the composer edge — right-click to switch between the classic and winter looks.",
+	"ornamentMaomaoWinterTitle": "Winter MaoMao",
+	"ornamentMaomaoWinterHint": "A white woolly caterpillar in a Santa hat resting on the composer; snow piles on the top edge and frost creeps into two corners. Right-click to switch quickly.",
 	"ornamentMarioTitle": "Mario",
 	"ornamentMarioHint": "A row of pixel blocks — bump the question block to pop a mushroom out of it.",
 	"section_appearance-texture": "Texture",
@@ -2603,9 +2649,15 @@
 	"imSignalAccount": "Signal account",
 	"imSignalAttachments": "Attachments directory (optional)",
 	"imMessageDbPath": "chat.db path (optional)",
-	"imAllowlist": "Allowlist (optional)",
+	"imAllowlist": "Allowed accounts",
 	"imAllowlistPlaceholder": "Comma-separated IDs, numbers, or handles",
-	"imAllowlistDesc": "Leave empty to accept all sources.",
+	"imAllowlistDesc": "Only these accounts can use Claw. Leave empty to block everyone.",
+	"imAllowlistTelegramNumeric": "Telegram IDs must be numeric.",
+	"imAccessEmptyWarning": "No accounts are authorized; all messages will be rejected.",
+	"imPairingStart": "Generate pairing code",
+	"imPairingCancel": "Cancel",
+	"imPairingCodeHint": "Send this code in a private chat to the {{platform}} bot from your own account.",
+	"imPairingStartFailed": "Could not start pairing. Make sure the channel is running.",
 	"imWhatsappBindDesc": "Start the WhatsApp QR pairing flow to connect this account.",
 	"imWhatsappBind": "Start binding",
 	"imWhatsappLogout": "Unbind",
@@ -3127,6 +3179,61 @@
 		"close": "Close"
 	},
 	"tabExperimental": "Experimental",
+	"sandboxDirectories": {
+		"writable": "Read and write",
+		"writableDesc": "Sandboxed sessions can read and write these folders outside the workspace without asking each time. Choose data folders, not folders that contain programs: if the agent changes a program's files, that program later runs outside the sandbox.",
+		"writableAdd": "Add a read and write folder",
+		"readable": "Read only",
+		"readableDesc": "Sandboxed sessions can read these folders outside the workspace without asking. Writing still asks.",
+		"readableAdd": "Add a read-only folder",
+		"placeholder": "Absolute path, or starting with ~/",
+		"add": "Add",
+		"edit": "Edit {{entry}}",
+		"remove": "Remove {{entry}}",
+		"problemInvalid": "Enter an absolute path, or one starting with ~/.",
+		"problemMissing": "This folder doesn't exist.",
+		"problemNotDirectory": "This is a file. Choose a folder.",
+		"problemTooBroad": "Too broad: you can't add a drive root, your home folder, or a folder that contains sensitive folders.",
+		"problemSensitive": "This location holds sign-in credentials or Astravia's own data, so it can't be added.",
+		"problemDuplicate": "This folder is already in the list.",
+		"problemFull": "The list is full. Remove one you don't need first."
+	},
+	"swarmSettings": {
+		"enabled": "Enable swarm mode",
+		"enabledDesc": "Let agents in conversations and projects dispatch a group of workers to work in parallel. Applies only to sessions created afterwards; existing sessions keep how they were created.",
+		"workerDefaultModel": "Default worker model",
+		"workerDefaultModelDesc": "When the queen does not name a model for a worker, use the model chosen here; when the queen names one, that wins. Choose “Follow queen” to use the queen's current model.",
+		"followCoordinator": "Follow queen",
+		"workerDefaultModelUnavailable": "This model is no longer available (deleted or provider disabled); workers fall back to the queen's model.",
+		"maxActiveWorkers": "Concurrent worker limit",
+		"maxActiveWorkersDesc": "Workers running a model at the same time; standby and queued workers do not count; extra tasks wait in the queue.",
+		"maxWorkersPerSwarm": "Total workers per swarm",
+		"maxWorkersPerSwarmDesc": "Total workers one swarm can ever dispatch (retired included), to keep spend under control; further spawns are refused.",
+		"dangerousCommandFlags": "Dangerous flags",
+		"dangerousCommandFlagsDesc": "Commands in a swarm carrying these flags are rejected in full-access mode and told to switch to sandbox mode. Built-in flags cannot be edited or removed; you can add your own.",
+		"addFlag": "Add dangerous flag",
+		"flagPlaceholder": "e.g. --force",
+		"flagInvalid": "Flags cannot contain spaces and are at most 128 characters.",
+		"sandboxReadOnlyPaths": "Readable in sandbox",
+		"sandboxReadOnlyPathsDesc": "In sandbox mode worker commands use a temporary home and external tools cannot find their sign-in data. List directories or files here that workers may read (not write), such as a tool's sign-in folder. Use an absolute path or start with ~/.",
+		"addPath": "Add sandbox-readable path",
+		"pathPlaceholder": "~/.config/some-tool",
+		"pathInvalid": "Use an absolute path or start with ~/.",
+		"addEntry": "Add",
+		"editEntry": "Edit {{entry}}",
+		"removeEntry": "Remove {{entry}}",
+		"entryBuiltin": "Built-in",
+		"entryDuplicate": "That entry is already in the list.",
+		"entryListFull": "The list is full; remove an unused entry first.",
+		"increase": "Increase",
+		"decrease": "Decrease",
+		"createSkill": "New swarm",
+		"manageSkills": "Manage swarms"
+	},
+	"tabSwarm": "Swarm mode",
+	"section_swarm-mode": "Swarm mode",
+	"section_swarm-workers": "Workers",
+	"section_swarm-safety": "Safety",
 	"section_appearance-download-button": "Download button preview",
 	"section_workspaces": "Workspaces",
 	"shortcutSpaceDesc": "Switch to a workspace by its position in the sidebar.",
@@ -3143,6 +3250,12 @@
 	"githubStarAction": "Star on GitHub",
 	"colorThemeDarkOnly": "Dark only",
 	"colorThemeLightOnly": "Light only",
+	"colorThemePairing": {
+		"hint": "Matching decor",
+		"intact": "Backgrounds and ornament follow this theme. You can still change each one below.",
+		"changed": "Some backgrounds or the ornament differ from this theme's default look.",
+		"restore": "Restore default look"
+	},
 	"colorThemePicker": {
 		"description": "Click a theme to use it.",
 		"viewMore": "View more",
@@ -3208,4 +3321,3 @@
 	"aboutContributors": "Astravia contributors",
 	"aboutContributorsAction": "View"
 }
-

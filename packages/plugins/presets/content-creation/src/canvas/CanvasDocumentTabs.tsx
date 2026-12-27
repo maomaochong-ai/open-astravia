@@ -9,7 +9,7 @@ export interface CanvasDocumentTabsProps {
 	onRequestClose: (canvas: { id: string; name: string; nodeCount: number }) => void;
 }
 
-/** Open canvas tabs at the top of the panel; each tab carries a close button when >1 canvas exists. */
+/** Open canvas tabs at the top of the panel; the close button hides the tab and keeps the canvas in the project. */
 export function CanvasDocumentTabs({
 	canvases,
 	activeCanvasId,
@@ -36,7 +36,7 @@ export function CanvasDocumentTabs({
 						role="tab"
 						tabIndex={0}
 						aria-selected={active}
-						className={`otv-tab-pill${active ? " active" : ""}`}
+						className={`cc-tab-pill${active ? " active" : ""}`}
 						data-testid={`canvas-doc-tab-${canvas.id}`}
 						title={name}
 						onClick={() => {
@@ -50,13 +50,13 @@ export function CanvasDocumentTabs({
 						}}
 					>
 						<span className="icon-[lucide--frame] block size-3 shrink-0" aria-hidden="true" />
-						<span className="otv-tab-label">{name}</span>
+						<span className="cc-tab-label">{name}</span>
 						{closable ? (
 							<button
 								type="button"
-								className="otv-tab-close"
-								title={t("canvas.tabs.delete")}
-								aria-label={`${t("canvas.tabs.delete")} · ${name}`}
+								className="cc-tab-close"
+								title={t("canvas.tabs.close")}
+								aria-label={`${t("canvas.tabs.close")} · ${name}`}
 								data-testid={`canvas-doc-tab-close-${canvas.id}`}
 								onClick={(event) => {
 									event.stopPropagation();

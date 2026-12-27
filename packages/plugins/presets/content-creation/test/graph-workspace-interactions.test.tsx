@@ -85,7 +85,7 @@ vi.mock("../src/canvas/SelectionToolbar", () => ({
 		selectionToolbarCapture.props = props;
 		const nodeIds = props.nodeIds as readonly string[];
 		return nodeIds.length > 1 ? (
-			<div data-testid="selection-toolbar-mock" className="otv-multiselect-bar" data-count={nodeIds.length} />
+			<div data-testid="selection-toolbar-mock" className="cc-multiselect-bar" data-count={nodeIds.length} />
 		) : null;
 	},
 }));
@@ -136,7 +136,7 @@ describe("GraphWorkspace mouse interactions", () => {
 			/>,
 		);
 
-		const bar = container.querySelector(".otv-flow-wrap .otv-canvas-bottom-bar");
+		const bar = container.querySelector(".cc-flow-wrap .cc-canvas-bottom-bar");
 		expect(bar).toBeTruthy();
 		const shifted = (bar as HTMLElement).closest('[style*="margin-left"]');
 		expect(shifted).toBeTruthy();
@@ -156,10 +156,10 @@ describe("GraphWorkspace mouse interactions", () => {
 				onOpenSettings={() => undefined}
 			/>,
 		);
-		const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
+		const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
 		fireEvent.dragEnter(flow, { dataTransfer: { types: ["Files"] } });
-		expect(container.querySelector(".otv-canvas-drop-overlay")).toBeTruthy();
-		expect(container.querySelector(".otv-canvas-drop-pill")).toBeTruthy();
+		expect(container.querySelector(".cc-canvas-drop-overlay")).toBeTruthy();
+		expect(container.querySelector(".cc-canvas-drop-pill")).toBeTruthy();
 	});
 
 	it("holds Space to temporarily pan the canvas", () => {
@@ -181,20 +181,20 @@ describe("GraphWorkspace mouse interactions", () => {
 			.spyOn(HTMLElement.prototype, "getClientRects")
 			.mockReturnValue([{ width: 900, height: 600 }] as unknown as DOMRectList);
 		try {
-			const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
-			expect(flow.className).not.toContain("otv-space-panning");
+			const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
+			expect(flow.className).not.toContain("cc-space-panning");
 			fireEvent.keyDown(window, { code: "Space" });
-			expect(flow.className).toContain("otv-space-panning");
+			expect(flow.className).toContain("cc-space-panning");
 			expect(reactFlowCapture.props?.panOnDrag).toBe(true);
 			expect(reactFlowCapture.props?.selectionOnDrag).toBe(false);
 			fireEvent.keyUp(window, { code: "Space" });
-			expect(flow.className).not.toContain("otv-space-panning");
+			expect(flow.className).not.toContain("cc-space-panning");
 
 			// Interactive controls keep their native Space activation.
 			const button = document.createElement("button");
 			flow.appendChild(button);
 			fireEvent.keyDown(button, { code: "Space" });
-			expect(flow.className).not.toContain("otv-space-panning");
+			expect(flow.className).not.toContain("cc-space-panning");
 			button.remove();
 		} finally {
 			rects.mockRestore();
@@ -217,13 +217,13 @@ describe("GraphWorkspace mouse interactions", () => {
 		);
 
 		const readMinimap = () => minimapCapture.props as Record<string, unknown> | null;
-		expect(readMinimap()?.className).toContain("otv-minimap");
+		expect(readMinimap()?.className).toContain("cc-minimap");
 		minimapCapture.props = null;
 		fireEvent.click(screen.getByTestId("canvas-dock-zoom-trigger"));
 		fireEvent.click(screen.getByTestId("canvas-dock-minimap-toggle"));
 		expect(readMinimap()).toBeNull();
 		fireEvent.click(screen.getByTestId("canvas-dock-minimap-toggle"));
-		expect(readMinimap()?.className).toContain("otv-minimap");
+		expect(readMinimap()?.className).toContain("cc-minimap");
 	});
 
 	it("persists the minimap visibility preference in localStorage", () => {
@@ -265,9 +265,9 @@ describe("GraphWorkspace mouse interactions", () => {
 					onOpenSettings={() => undefined}
 				/>,
 			);
-			const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
+			const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
 			fireEvent.keyDown(window, { code: "Space" });
-			expect(flow.className).not.toContain("otv-space-panning");
+			expect(flow.className).not.toContain("cc-space-panning");
 		} finally {
 			rects.mockRestore();
 		}
@@ -359,7 +359,7 @@ describe("GraphWorkspace mouse interactions", () => {
 			/>,
 		);
 
-		const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
+		const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
 		const dataTransfer = { types: ["application/x-astravia-material-preset"], dropEffect: "" };
 		const notCancelled = fireEvent.dragOver(flow, { dataTransfer });
 		expect(notCancelled).toBe(false);
@@ -393,7 +393,7 @@ describe("GraphWorkspace mouse interactions", () => {
 			});
 		});
 
-		const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
+		const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
 		const dataTransfer = {
 			types: ["application/x-astravia-material-preset"],
 			getData: (type: string) => (type === "application/x-astravia-material-preset" ? "char-linye-detective" : ""),
@@ -442,7 +442,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				getNodes: () => [],
 			});
 		});
-		const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
+		const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
 		const dropEvent = createEvent.drop(flow, {
 			dataTransfer: {
 				types: ["application/x-astravia-material-preset"],
@@ -470,7 +470,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				onOpenSettings={() => undefined}
 			/>,
 		);
-		expect(minimapCapture.props?.className).toContain("otv-minimap");
+		expect(minimapCapture.props?.className).toContain("cc-minimap");
 		expect(minimapCapture.props?.pannable).toBe(true);
 		expect(minimapCapture.props?.zoomable).toBe(true);
 		expect(minimapCapture.props?.ariaLabel).toBe("canvas.minimap.aria");
@@ -517,15 +517,15 @@ describe("GraphWorkspace mouse interactions", () => {
 			/>,
 		);
 
-		expect(container.querySelector(".otv-storyboard-view")).toBeNull();
+		expect(container.querySelector(".cc-storyboard-view")).toBeNull();
 		fireEvent.click(screen.getByTestId("canvas-dock-view-trigger"));
 		fireEvent.click(screen.getByTestId("canvas-view-storyboard"));
 		expect(screen.getByTestId("storyboard-view")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-stage")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-stage")).toBeTruthy();
 		expect(screen.getByTestId("storyboard-card-img1")).toBeTruthy();
 		expect(screen.queryByTestId("canvas-run-all-btn")).toBeNull();
 		fireEvent.click(screen.getByTestId("storyboard-back-to-canvas"));
-		expect(container.querySelector(".otv-storyboard-view")).toBeNull();
+		expect(container.querySelector(".cc-storyboard-view")).toBeNull();
 	});
 
 	it("switches to the storyboard view when the runtime requests it and back to the canvas", () => {
@@ -546,7 +546,7 @@ describe("GraphWorkspace mouse interactions", () => {
 		);
 		expect(screen.getByTestId("storyboard-view")).toBeTruthy();
 		rerender(<GraphWorkspace {...baseProps} viewModeRequest={{ mode: "canvas", seq: 2 }} />);
-		expect(container.querySelector(".otv-storyboard-view")).toBeNull();
+		expect(container.querySelector(".cc-storyboard-view")).toBeNull();
 	});
 
 	it("defaults to box selection with right-button panning and switches with the pan tool", () => {
@@ -1031,8 +1031,8 @@ describe("GraphWorkspace mouse interactions", () => {
 			/>,
 		);
 
-		const flow = container.querySelector(".otv-flow-wrap") as HTMLElement;
-		expect(flow.className).not.toContain("otv-space-panning");
+		const flow = container.querySelector(".cc-flow-wrap") as HTMLElement;
+		expect(flow.className).not.toContain("cc-space-panning");
 
 		const toolScope = shortcutScopeCapture.options.find((options) => options.id === "graph-tools");
 		const bindings = (toolScope?.bindings as Array<Record<string, unknown>>) ?? [];
@@ -1041,7 +1041,7 @@ describe("GraphWorkspace mouse interactions", () => {
 		act(() => {
 			(panBinding?.run as (event: KeyboardEvent) => void)({} as KeyboardEvent);
 		});
-		expect((container.querySelector(".otv-flow-wrap") as HTMLElement).className).toContain("otv-space-panning");
+		expect((container.querySelector(".cc-flow-wrap") as HTMLElement).className).toContain("cc-space-panning");
 		rects.mockRestore();
 	});
 
@@ -1078,10 +1078,10 @@ describe("GraphWorkspace mouse interactions", () => {
 		act(() => {
 			onSelectionChange({ nodes: [{ id: "a" }, { id: "b" }], edges: [] });
 		});
-		const toolbar = container.querySelector(".otv-flow-wrap .otv-multiselect-bar") as HTMLElement;
+		const toolbar = container.querySelector(".cc-flow-wrap .cc-multiselect-bar") as HTMLElement;
 		expect(toolbar).toBeTruthy();
 		expect(toolbar.getAttribute("data-count")).toBe("2");
-		expect(container.querySelector('[data-testid="react-flow-mock"] .otv-multiselect-bar')).toBeNull();
+		expect(container.querySelector('[data-testid="react-flow-mock"] .cc-multiselect-bar')).toBeNull();
 		expect(typeof selectionToolbarCapture.props?.onClearSelection).toBe("function");
 
 		act(() => {
@@ -1114,7 +1114,7 @@ describe("GraphWorkspace mouse interactions", () => {
 		expect(reactFlowCapture.props?.elevateNodesOnSelect).toBe(false);
 		expect(reactFlowCapture.props?.elevateEdgesOnSelect).toBe(false);
 
-		const flowWrap = small.container.querySelector(".otv-flow-wrap") as HTMLElement;
+		const flowWrap = small.container.querySelector(".cc-flow-wrap") as HTMLElement;
 		act(() => {
 			(reactFlowCapture.props?.onSelectionStart as (event: unknown) => void)({});
 		});
@@ -1163,7 +1163,7 @@ describe("GraphWorkspace mouse interactions", () => {
 	it("drives the canvas left offset from structured drawer layout and storyboard mode", () => {
 		const { container } = renderBase();
 		const shifted = () => container.querySelector('[style*="margin-left"]') as HTMLElement;
-		expect(shifted().style.marginLeft).toBe("var(--otv-rail-w)");
+		expect(shifted().style.marginLeft).toBe("var(--cc-rail-w)");
 
 		act(() => {
 			(overlayCapture.props?.onSidePanelLayoutChange as (layout: unknown) => void)({
@@ -1172,7 +1172,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				expanded: false,
 			});
 		});
-		expect(shifted().style.marginLeft).toBe("var(--otv-rail-w)");
+		expect(shifted().style.marginLeft).toBe("var(--cc-rail-w)");
 
 		act(() => {
 			(overlayCapture.props?.onSidePanelLayoutChange as (layout: unknown) => void)({
@@ -1181,7 +1181,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				expanded: false,
 			});
 		});
-		expect(shifted().style.marginLeft).toContain("var(--otv-drawer-w)");
+		expect(shifted().style.marginLeft).toContain("var(--cc-drawer-w)");
 
 		act(() => {
 			(overlayCapture.props?.onSidePanelLayoutChange as (layout: unknown) => void)({
@@ -1190,7 +1190,7 @@ describe("GraphWorkspace mouse interactions", () => {
 				expanded: true,
 			});
 		});
-		expect(shifted().style.marginLeft).toContain("var(--otv-drawer-expanded-w, 540px)");
+		expect(shifted().style.marginLeft).toContain("var(--cc-drawer-expanded-w, 540px)");
 
 		fireEvent.click(screen.getByTestId("canvas-dock-view-trigger"));
 		fireEvent.click(screen.getByTestId("canvas-view-storyboard"));
@@ -1358,7 +1358,7 @@ describe("GraphWorkspace mouse interactions", () => {
 		expect(disabledRun.disabled).toBe(true);
 		expect(disabledRun.getAttribute("title")).toBe("error.noRunnableNodes");
 		expect(screen.getByRole("status").textContent).toBe("error.noRunnableNodes");
-		expect(screen.getByRole("status").className).toContain("otv-icon-tooltip");
+		expect(screen.getByRole("status").className).toContain("cc-icon-tooltip");
 		first.unmount();
 
 		const runnableProject = createContentProject("C:\\\\project");
@@ -1429,7 +1429,7 @@ describe("GraphWorkspace mouse interactions", () => {
 					getNodes: () => [],
 				});
 			});
-			const flow = view.container.querySelector(".otv-flow-wrap") as HTMLElement;
+			const flow = view.container.querySelector(".cc-flow-wrap") as HTMLElement;
 			const dataTransfer = {
 				types: ["application/x-astravia-material-preset"],
 				getData: (type: string) => (type === "application/x-astravia-material-preset" ? "user-custom" : ""),

@@ -291,11 +291,15 @@ struct TurnPieceView: View {
 	var segment: TurnSegment
 	var live: Bool
 	var activity: WorkStep?
+	/// The desktop's id of the chat, which a plugin's view sends its messages to.
+	var sessionId: String
 
 	var body: some View {
 		switch segment {
-		case let .work(_, steps):
-			WorkGroupView(steps: steps, live: live, activity: activity)
+		case let .work(_, steps, stage):
+			WorkGroupView(steps: steps, stage: stage, live: live, activity: activity)
+		case let .view(card):
+			PluginViewCard(tool: card, sessionId: sessionId)
 		case let .text(_, text):
 			StreamingMarkdown(text: text, live: live)
 		case let .error(_, message, count):
@@ -316,10 +320,6 @@ struct TurnPieceView: View {
 			.background(Theme.red.opacity(0.08), in: .rect(cornerRadius: 14))
 			.accessibilityElement(children: .combine)
 			.accessibilityIdentifier("turn.error")
-		case let .view(card):
-			// 插件自定义视图（PluginViewCard）依赖 AppModel 的 pluginViews 业务 API，本仓库尚未移植；
-			// 先降级为普通工具卡片，保留 viewTools 的拆分数据流。
-			ToolCardView(tool: card)
 		}
 	}
 }
@@ -384,25 +384,51 @@ private struct TurnActionIcon: ViewModifier {
 	}
 }
 
+/// Stands for a finished turn's work; tapping it shows or hides the steps that led to the answer.
+struct TurnFoldBar: View {
+	var open: Bool
+	var toggle: () -> Void
+
+	var body: some View {
+		Button(action: toggle) {
+			HStack(spacing: 6) {
+				Text(L10n.Chat.processDone)
+				Image(systemName: "chevron.right")
+					.font(.caption.weight(.semibold))
+					.rotationEffect(.degrees(open ? 90 : 0))
+					.foregroundStyle(.tertiary)
+			}
+			.font(.subheadline.weight(.medium))
+			.foregroundStyle(.secondary)
+			.padding(.vertical, 6)
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.accessibilityIdentifier("turn.fold")
+	}
+}
+
 /// Consecutive thinking and tool calls folded into one row: while live it names
-/// the current step, afterwards it counts them; expanding lists every step.
+/// the current step, afterwards the stage they belong to, or how many there were
+/// when the agent named none; expanding lists every step.
 struct WorkGroupView: View {
 	var steps: [WorkStep]
+	var stage: WorkStage?
 	var live: Bool
 	var activity: WorkStep?
 	@State private var open = false
 
 	private var title: String {
-		guard live else { return L10n.Chat.stepsDone(steps.count) }
+		guard live else { return stage?.title ?? L10n.Chat.stepsDone(steps.count) }
 		switch activity {
 		case let .thinking(_, text)?:
 			let tail = text.split(whereSeparator: \.isNewline).last.map(String.init) ?? text
 			return L10n.Chat.thinkingActivity(String(tail.suffix(40)))
 		case let .tool(card)?:
 			let summary = summarizeArgs(card.args)
-			return card.label ?? (summary.isEmpty ? card.toolName : "\(card.toolName) · \(summary)")
+			return card.label ?? ToolArguments.text(card.args, "description") ?? (summary.isEmpty ? card.toolName : "\(card.toolName) · \(summary)")
 		case nil:
-			return L10n.Chat.working
+			return stage?.title ?? L10n.Chat.working
 		}
 	}
 
@@ -422,10 +448,12 @@ struct WorkGroupView: View {
 						.lineLimit(1)
 						.shimmer(live)
 						.frame(maxWidth: .infinity, alignment: .leading)
-					Image(systemName: "chevron.right")
-						.font(.caption.weight(.semibold))
-						.rotationEffect(.degrees(open ? 90 : 0))
-						.foregroundStyle(.tertiary)
+					if !steps.isEmpty {
+						Image(systemName: "chevron.right")
+							.font(.caption.weight(.semibold))
+							.rotationEffect(.degrees(open ? 90 : 0))
+							.foregroundStyle(.tertiary)
+					}
 				}
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
@@ -434,6 +462,8 @@ struct WorkGroupView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			// A stage only just named has nothing to list yet.
+			.allowsHitTesting(!steps.isEmpty)
 			.accessibilityIdentifier("turn.work")
 			if open {
 				VStack(alignment: .leading, spacing: 0) {

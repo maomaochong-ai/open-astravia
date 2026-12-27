@@ -4,6 +4,10 @@ All notable changes to `@astravia/runtime-core` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `RuntimeCapabilityDefinition` 新增可选 `replyReviewer`：每次模型请求前决定是否检查回复，检查期间回复不产生任何事件，被拒的回复与反馈只进入同一次模型调用内的重试请求（ADR-0189）。未提供或不需要检查时保持逐段流式输出。
+
 ### Fixed
 
 - 后台任务与子代理通知不再缓冲到整轮结束才续跑：AgentSession 把续跑上下文交给活动 Turn，Engine 在工具批次全部结束后、下一次模型调用前并入，等待者跟随该 Turn 结束；队列上下文写回存储前先等待前置事件落盘，避免版本冲突中断回合。

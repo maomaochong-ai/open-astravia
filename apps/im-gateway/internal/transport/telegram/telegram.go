@@ -62,11 +62,6 @@ type Options struct {
 	// https://api.telegram.org). Used by tests to point at a fake server.
 	BaseURL string
 
-	// AllowedUserIDs restricts which Telegram user IDs may talk to the bot
-	// in private chats. Empty means accept all private chats. Group-chat
-	// gating is done by @-mention instead, not by this list.
-	AllowedUserIDs []int64
-
 	// InboxDir is where inbound media (photo / document / voice) is
 	// persisted via the shared inbox package. Empty disables inbound media:
 	// the media is dropped and the user gets a hint reply.
@@ -76,9 +71,8 @@ type Options struct {
 // Transport implements transport.Transport (and transport.Reactor) for
 // Telegram. Construct via New; the zero value is not usable.
 type Transport struct {
-	opts    Options
-	api     *apiClient
-	allowed map[int64]bool
+	opts Options
+	api  *apiClient
 
 	// botUsername is resolved via getMe at Start and used to detect group
 	// @-mentions. Written once before polling begins.
@@ -97,15 +91,10 @@ func New(opts Options) (*Transport, error) {
 	if base == "" {
 		base = defaultBaseURL
 	}
-	allowed := make(map[int64]bool, len(opts.AllowedUserIDs))
-	for _, id := range opts.AllowedUserIDs {
-		allowed[id] = true
-	}
 	return &Transport{
-		opts:    opts,
-		api:     newAPIClient(base, opts.BotToken),
-		allowed: allowed,
-		done:    make(chan struct{}),
+		opts: opts,
+		api:  newAPIClient(base, opts.BotToken),
+		done: make(chan struct{}),
 	}, nil
 }
 
@@ -248,11 +237,10 @@ func (t *Transport) handleMessage(ctx context.Context, m *tgMessage, handler tra
 		text = m.Caption
 	}
 
+	private := false
 	switch m.Chat.Type {
 	case "private":
-		if len(t.allowed) > 0 && !t.allowed[m.From.ID] {
-			return
-		}
+		private = true
 	case "group", "supergroup":
 		// Only respond when explicitly addressed; strip the mention so the
 		// agent sees a clean prompt.
@@ -266,9 +254,14 @@ func (t *Transport) handleMessage(ctx context.Context, m *tgMessage, handler tra
 		return
 	}
 
-	attachments, mediaDropped := t.collectAttachments(ctx, m)
-	if mediaDropped {
-		_, _ = t.SendMessage(ctx, chatID, transport.OutboundMessage{Text: inboundMediaHint})
+	userID := strconv.FormatInt(m.From.ID, 10)
+	var attachments []transport.Attachment
+	if transport.Admit(handler, transport.Sender{UserID: userID, Private: private, Addressed: true}) {
+		var mediaDropped bool
+		attachments, mediaDropped = t.collectAttachments(ctx, m)
+		if mediaDropped {
+			_, _ = t.SendMessage(ctx, chatID, transport.OutboundMessage{Text: inboundMediaHint})
+		}
 	}
 	if text == "" && len(attachments) == 0 {
 		return
@@ -282,8 +275,9 @@ func (t *Transport) handleMessage(ctx context.Context, m *tgMessage, handler tra
 	_ = handler.HandleInbound(ctx, transport.InboundMessage{
 		Platform:    "telegram",
 		ChatID:      chatID,
-		UserID:      strconv.FormatInt(m.From.ID, 10),
-		Private:     m.Chat.Type == "private",
+		UserID:      userID,
+		Private:     private,
+		Addressed:   true,
 		MessageID:   strconv.FormatInt(m.MessageID, 10),
 		ReplyToID:   replyTo,
 		Text:        text,
@@ -312,10 +306,13 @@ func (t *Transport) handleCallback(ctx context.Context, cb *callbackQuery, handl
 		chatID = strconv.FormatInt(cb.From.ID, 10)
 	}
 
+	private := cb.Message == nil || cb.Message.Chat.Type == "private"
 	_ = handler.HandleInbound(ctx, transport.InboundMessage{
 		Platform:   "telegram",
 		ChatID:     chatID,
 		UserID:     strconv.FormatInt(cb.From.ID, 10),
+		Private:    private,
+		Addressed:  true,
 		MessageID:  messageID,
 		ActionID:   cb.ID,
 		Text:       cb.Data,

@@ -11,6 +11,7 @@ export const SETTINGS_TAB_LOADERS = {
 	appshot: async () => ({ default: (await import("./AppshotSettings")).AppshotSettings }),
 	archive: async () => ({ default: (await import("./ArchivedProjectsSettings")).ArchivedProjectsSettings }),
 	experimental: async () => ({ default: (await import("./ExperimentalSettings")).ExperimentalSettings }),
+	swarm: async () => ({ default: (await import("./SwarmSettings")).SwarmSettings }),
 	extensions: async () => ({ default: (await import("./ExtensionsSettings")).ExtensionsSettings }),
 	environment: async () => ({ default: (await import("./EnvironmentSettings")).EnvironmentSettings }),
 	general: async () => ({ default: (await import("./GeneralSettings")).GeneralSettings }),

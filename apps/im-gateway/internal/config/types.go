@@ -54,13 +54,15 @@ var TransportNames = []TransportName{
 // FeishuConfig holds the non-secret part of feishu transport configuration.
 // Secrets (AppSecret) live in Credentials.
 type FeishuConfig struct {
-	BaseURL string `yaml:"baseUrl,omitempty"` // optional override; defaults to open.feishu.cn
+	BaseURL        string   `yaml:"baseUrl,omitempty"` // optional override; defaults to open.feishu.cn
+	AllowedUserIDs []string `yaml:"allowedUserIds,omitempty"`
+	GroupPolicy    string   `yaml:"groupPolicy,omitempty"`
 }
 
-// MockConfig is empty for now; the mock transport reads from stdin and
-// writes to stdout regardless of config. Reserved for future flags like
-// "delay every reply by N ms".
-type MockConfig struct{}
+type MockConfig struct {
+	AllowedUserIDs []string `yaml:"allowedUserIds,omitempty"`
+	GroupPolicy    string   `yaml:"groupPolicy,omitempty"`
+}
 
 // WechatConfig holds the non-secret part of the wechat (iLink) transport
 // configuration. Credentials are NOT in this struct — they live in the
@@ -73,27 +75,32 @@ type WechatConfig struct {
 
 	// QuotaWindow is the rolling window length for QuotaPerWindow.
 	// Defaults to 24h.
-	QuotaWindow time.Duration `yaml:"quotaWindow,omitempty"`
+	QuotaWindow    time.Duration `yaml:"quotaWindow,omitempty"`
+	AllowedUserIDs []string      `yaml:"allowedUserIds,omitempty"`
+	GroupPolicy    string        `yaml:"groupPolicy,omitempty"`
 }
 
 // TelegramConfig holds the non-secret part of telegram transport
 // configuration. The bot token lives in Credentials.
 type TelegramConfig struct {
-	AllowedUserIDs []int64 `yaml:"allowedUserIds,omitempty"` // empty = accept all DMs
+	AllowedUserIDs []int64 `yaml:"allowedUserIds,omitempty"` // required; empty = deny everyone
+	GroupPolicy    string  `yaml:"groupPolicy,omitempty"`
 }
 
 // SlackConfig holds the non-secret part of slack transport configuration.
 // Tokens live in Credentials.
 type SlackConfig struct {
-	AllowedUserIDs    []string `yaml:"allowedUserIds,omitempty"`
+	AllowedUserIDs    []string `yaml:"allowedUserIds,omitempty"`    // required; empty = deny everyone
 	AllowedChannelIDs []string `yaml:"allowedChannelIds,omitempty"` // channel IDs, not names
+	GroupPolicy       string   `yaml:"groupPolicy,omitempty"`
 }
 
 // DiscordConfig holds the non-secret part of discord transport
 // configuration. The bot token lives in Credentials.
 type DiscordConfig struct {
-	AllowedUserIDs  []string `yaml:"allowedUserIds,omitempty"`
+	AllowedUserIDs  []string `yaml:"allowedUserIds,omitempty"` // required; empty = deny everyone
 	AllowedGuildIDs []string `yaml:"allowedGuildIds,omitempty"`
+	GroupPolicy     string   `yaml:"groupPolicy,omitempty"`
 }
 
 // SignalConfig configures the signal transport. Nothing here is secret —
@@ -104,12 +111,13 @@ type DiscordConfig struct {
 // runs `signal-cli daemon --http` on a loopback port for the process
 // lifetime. Set endpoint to point at a daemon you run yourself instead.
 type SignalConfig struct {
-	Endpoint       string   `yaml:"endpoint,omitempty"`  // set = talk to your own daemon; empty = gateway runs signal-cli
-	Account        string   `yaml:"account,omitempty"`   // E.164 number; discovered from signal-cli when empty
-	CLIPath        string   `yaml:"cliPath,omitempty"`   // explicit signal-cli executable; empty = search PATH + package-manager locations
-	ConfigDir      string   `yaml:"configDir,omitempty"` // signal-cli --config; empty = signal-cli default
-	ProxyURL       string   `yaml:"proxyUrl,omitempty"`  // proxy for signal-cli; empty = HTTPS_PROXY/HTTP_PROXY, then the OS proxy settings
-	AllowedNumbers []string `yaml:"allowedNumbers,omitempty"`
+	Endpoint       string   `yaml:"endpoint,omitempty"`       // set = talk to your own daemon; empty = gateway runs signal-cli
+	Account        string   `yaml:"account,omitempty"`        // E.164 number; discovered from signal-cli when empty
+	CLIPath        string   `yaml:"cliPath,omitempty"`        // explicit signal-cli executable; empty = search PATH + package-manager locations
+	ConfigDir      string   `yaml:"configDir,omitempty"`      // signal-cli --config; empty = signal-cli default
+	ProxyURL       string   `yaml:"proxyUrl,omitempty"`       // proxy for signal-cli; empty = HTTPS_PROXY/HTTP_PROXY, then the OS proxy settings
+	AllowedNumbers []string `yaml:"allowedNumbers,omitempty"` // required; empty = deny everyone
+	GroupPolicy    string   `yaml:"groupPolicy,omitempty"`
 	AttachmentsDir string   `yaml:"attachmentsDir,omitempty"` // signal-cli attachment cache dir; derived from configDir when empty
 }
 
@@ -118,14 +126,16 @@ type SignalConfig struct {
 // the sqlite database at cfg.Paths.WhatsappState, established via QR
 // pairing.
 type WhatsappConfig struct {
-	AllowedNumbers []string `yaml:"allowedNumbers,omitempty"` // E.164, empty = accept all DMs
+	AllowedNumbers []string `yaml:"allowedNumbers,omitempty"` // E.164, required; empty = deny everyone
+	GroupPolicy    string   `yaml:"groupPolicy,omitempty"`
 }
 
 // IMessageConfig configures the macOS-local imessage transport. No
 // credentials — access is granted via macOS permissions on the host Mac.
 type IMessageConfig struct {
-	DBPath         string   `yaml:"dbPath,omitempty"` // default ~/Library/Messages/chat.db
-	AllowedHandles []string `yaml:"allowedHandles,omitempty"`
+	DBPath         string   `yaml:"dbPath,omitempty"`         // default ~/Library/Messages/chat.db
+	AllowedHandles []string `yaml:"allowedHandles,omitempty"` // required; empty = deny everyone
+	GroupPolicy    string   `yaml:"groupPolicy,omitempty"`
 }
 
 // HostClientConfig governs how the gateway spawns and manages

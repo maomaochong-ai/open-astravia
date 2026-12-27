@@ -33,6 +33,7 @@ export type {
 	PluginThemeColorToken,
 	PluginThemeFile,
 	PluginThemeManifest,
+	PluginThemePairing,
 	PluginThemeShadowToken,
 	PluginThemeTokens,
 } from "./manifest.js";
@@ -96,11 +97,10 @@ export type {
 	PluginBottomPanelContribution,
 	PluginActivityTabRetention,
 	PluginActivityTabTargetOptions,
+	PluginActivityPanelWidthOptions,
 	PluginCaptureRegion,
 	PluginOpenActivityTabOptions,
 	PluginPromptDecoration,
-	PluginComposerButtonContext,
-	PluginComposerButtonContribution,
 	PluginInputActionContribution,
 	PluginNewSessionContext,
 	PluginNewSessionContextActivation,
@@ -117,6 +117,7 @@ export type {
 	PluginNotifyOptions,
 	PluginHeaderActionContribution,
 	PluginHeaderActionMenuItem,
+	PluginHeaderActionMenuItemKind,
 	PluginHeaderActionPopoverProps,
 	PluginHeaderActionState,
 	PluginHeaderActionContext,
@@ -127,6 +128,14 @@ export type {
 	PluginHeaderActionSurface,
 	PluginUiApi,
 } from "./ui.js";
+export type {
+	PluginComposerActionContext,
+	PluginComposerActionContribution,
+	PluginComposerActionState,
+	PluginComposerActionSurface,
+	PluginComposerDraftApi,
+	PluginComposerTooltipLink,
+} from "./composer-action.js";
 
 // Keyboard shortcuts (host ShortcutScopeStack)
 export type {
@@ -154,6 +163,7 @@ export type {
 	PluginAgentToolHandler,
 	PluginCodingAgentHookEvent,
 	PluginCodingAgentHookEventName,
+	PluginReplyRejection,
 	PluginCodingAgentHookEventOf,
 	PluginCodingAgentHookHandler,
 	PluginCodingAgentHookHandlerContext,
@@ -197,6 +207,8 @@ export type {
 	PluginAiChatUserMessage,
 	PluginAiCompleteRequest,
 	PluginAiCompleteResult,
+	PluginAiErrorCode,
+	PluginAiFailure,
 	PluginAiStreamOptions,
 	PluginAiTextDeltaEvent,
 	PluginAiModel,
@@ -204,6 +216,8 @@ export type {
 	PluginAiToolCall,
 	PluginAiUsage,
 } from "./ai.js";
+export { PluginAiError } from "./ai.js";
+
 
 // Official host capabilities
 export type {
@@ -215,6 +229,8 @@ export type {
 	PluginOfficialVideoGenerationSettings,
 	PluginOfficialVideoGenerationSettingsUpdate,
 	PluginOfficialDownloadItem,
+	PluginOfficialStorageScan,
+	PluginOfficialStorageCleanResult,
 	PluginOfficialUpdaterState,
 	PluginOfficialWebhookKind,
 	PluginOfficialWebhookEndpoint,
@@ -224,11 +240,15 @@ export type {
 	PluginOfficialWebhookMessage,
 	PluginOfficialWebhookSendResult,
 	PluginOfficialSkillInfo,
+	PluginOfficialSwarmSkill,
+	PluginOfficialSwarmSkillDraft,
+	PluginOfficialSwarmSkillPatch,
 	PluginOfficialInstalledSkill,
 	PluginOfficialShortcutBinding,
 	PluginOfficialQuickPanelSettings,
 	PluginOfficialImStatus,
 	PluginOfficialImLog,
+	PluginOfficialMcpTarget,
 	PluginOfficialMcpServerSummary,
 	PluginOfficialMcpServerDetail,
 	PluginOfficialMcpUpsertData,
@@ -238,6 +258,7 @@ export type {
 	PluginOfficialBatchProjectUpdateData,
 	PluginOfficialSchedulerModel,
 	PluginOfficialSchedulerNotification,
+	PluginOfficialSchedulerPrecheck,
 	PluginOfficialSchedulerRunTarget,
 	PluginOfficialSchedulerSchedule,
 	PluginOfficialSchedulerTaskCreateData,

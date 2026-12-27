@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"astravia-im-gateway/internal/access"
 	"astravia-im-gateway/internal/hostproto"
 	"astravia-im-gateway/internal/transport"
 	"astravia-im-gateway/internal/transport/wechat"
@@ -342,7 +343,7 @@ func TestHost_AutomationDeliveryAnswersWithRequestID(t *testing.T) {
 
 	ready := waitForType(t, out, hostproto.TypeReady, 2*time.Second)
 	capabilities, _ := ready["capabilities"].([]any)
-	if len(capabilities) != 1 || capabilities[0] != hostproto.CapabilityAutomationDelivery {
+	if len(capabilities) != 2 || capabilities[0] != hostproto.CapabilityAutomationDelivery || capabilities[1] != hostproto.CapabilityAccessPairing {
 		t.Fatalf("ready capabilities = %v", ready["capabilities"])
 	}
 
@@ -635,5 +636,326 @@ func TestHost_WechatSessionTimeoutRecovers(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("did not exit after shutdown frame")
+	}
+}
+
+// recordingTransport captures the handler passed to Start so tests can push
+// inbound messages directly through the real access.Gate wired by the host.
+type recordingTransport struct {
+	name string
+
+	mu      sync.Mutex
+	handler transport.MessageHandler
+	started chan struct{}
+}
+
+func newRecordingTransport() *recordingTransport {
+	return &recordingTransport{name: "recording", started: make(chan struct{}, 1)}
+}
+
+func (t *recordingTransport) Name() string { return t.name }
+func (t *recordingTransport) Capabilities() transport.Capabilities {
+	return transport.Capabilities{}
+}
+func (t *recordingTransport) Start(ctx context.Context, h transport.MessageHandler) error {
+	t.mu.Lock()
+	t.handler = h
+	t.mu.Unlock()
+	select {
+	case t.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+func (t *recordingTransport) Stop() error { return nil }
+func (t *recordingTransport) SendMessage(_ context.Context, _ string, _ transport.OutboundMessage) (string, error) {
+	return "", nil
+}
+func (t *recordingTransport) EditMessage(_ context.Context, _, _ string, _ transport.OutboundMessage) error {
+	return nil
+}
+func (t *recordingTransport) DeleteMessage(_ context.Context, _, _ string) error { return nil }
+func (t *recordingTransport) ShowTyping(_ context.Context, _ string) error       { return nil }
+func (t *recordingTransport) EndStream(_ context.Context, _, _ string) error     { return nil }
+func (t *recordingTransport) SendAttachment(_ context.Context, _ string, _ transport.OutboundAttachment) (string, error) {
+	return "", nil
+}
+
+func (rt *recordingTransport) waitHandler(t *testing.T) transport.MessageHandler {
+	t.Helper()
+	select {
+	case <-rt.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("transport Start never ran")
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.handler == nil {
+		t.Fatal("transport handler is nil")
+	}
+	return rt.handler
+}
+
+func hasFrameType(out *captureWriter, typ string) bool {
+	for _, ev := range out.Lines() {
+		if ev["type"] == typ {
+			return true
+		}
+	}
+	return false
+}
+
+func waitForLogMsg(t *testing.T, out *captureWriter, msg string, timeout time.Duration) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		for _, ev := range out.Lines() {
+			if ev["type"] == hostproto.TypeLog && ev["msg"] == msg {
+				return ev
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timeout waiting for log %q. captured:\n%s", msg, out.Bytes())
+	return nil
+}
+
+// TestHost_TransportStartedWithGate asserts the host wraps the router in
+// access.Gate before handing it to the transport.
+func TestHost_TransportStartedWithGate(t *testing.T) {
+	in := newPipeReader()
+	out := &captureWriter{}
+	rec := newRecordingTransport()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- runHostWithIO(hostOptions{
+			stdin:          in,
+			stdout:         out,
+			buildTransport: func(*buildSpec) (transport.Transport, error) { return rec, nil },
+			initTimeout:    2 * time.Second,
+			shutdownGrace:  500 * time.Millisecond,
+		})
+	}()
+
+	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{
+		Type:            hostproto.TypeInit,
+		Telegram:        &hostproto.TelegramConfig{BotToken: "t", AllowedUserIDs: []int64{100}},
+		ConversationCwd: testConversationCwd,
+	})
+	in.Write(initData)
+
+	handler := rec.waitHandler(t)
+	if _, ok := handler.(*access.Gate); !ok {
+		t.Fatalf("transport handler = %T, want *access.Gate", handler)
+	}
+
+	in.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("host did not exit")
+	}
+}
+
+// TestHost_StrangerMessageDoesNotOpenSession asserts an empty allowlist denies
+// strangers: no delivery_chat proposal and an audit warning is logged.
+func TestHost_StrangerMessageDoesNotOpenSession(t *testing.T) {
+	in := newPipeReader()
+	out := &captureWriter{}
+	rec := newRecordingTransport()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- runHostWithIO(hostOptions{
+			stdin:          in,
+			stdout:         out,
+			buildTransport: func(*buildSpec) (transport.Transport, error) { return rec, nil },
+			initTimeout:    2 * time.Second,
+			shutdownGrace:  500 * time.Millisecond,
+		})
+	}()
+
+	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{
+		Type:            hostproto.TypeInit,
+		Telegram:        &hostproto.TelegramConfig{BotToken: "t"},
+		ConversationCwd: testConversationCwd,
+	})
+	in.Write(initData)
+
+	handler := rec.waitHandler(t)
+	waitForType(t, out, hostproto.TypeReady, 2*time.Second)
+	waitForLogMsg(t, out, "im access: allowlist empty, all inbound messages will be denied", 2*time.Second)
+
+	if err := handler.HandleInbound(context.Background(), transport.InboundMessage{
+		Platform: "telegram", ChatID: "c1", UserID: "stranger", Private: true, Addressed: true, Text: "hi",
+	}); err != nil {
+		t.Fatalf("HandleInbound: %v", err)
+	}
+
+	ev := waitForLogMsg(t, out, "im access denied", 2*time.Second)
+	if ev["level"] != "warn" {
+		t.Errorf("denied log level = %v, want warn", ev["level"])
+	}
+	time.Sleep(150 * time.Millisecond)
+	if hasFrameType(out, hostproto.TypeDeliveryChat) {
+		t.Fatalf("stranger message must not emit delivery_chat:\n%s", out.Bytes())
+	}
+
+	in.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("host did not exit")
+	}
+}
+
+// TestHost_ConfigUpdateRefreshesPolicy asserts config_update replaces the
+// gate policy so an allowlisted sender is admitted afterwards.
+func TestHost_ConfigUpdateRefreshesPolicy(t *testing.T) {
+	in := newPipeReader()
+	out := &captureWriter{}
+	rec := newRecordingTransport()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- runHostWithIO(hostOptions{
+			stdin:          in,
+			stdout:         out,
+			buildTransport: func(*buildSpec) (transport.Transport, error) { return rec, nil },
+			initTimeout:    2 * time.Second,
+			shutdownGrace:  500 * time.Millisecond,
+		})
+	}()
+
+	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{
+		Type:            hostproto.TypeInit,
+		Telegram:        &hostproto.TelegramConfig{BotToken: "t"},
+		ConversationCwd: testConversationCwd,
+	})
+	in.Write(initData)
+
+	handler := rec.waitHandler(t)
+	waitForType(t, out, hostproto.TypeReady, 2*time.Second)
+
+	// Empty allowlist: denied, no delivery_chat.
+	_ = handler.HandleInbound(context.Background(), transport.InboundMessage{
+		Platform: "telegram", ChatID: "c1", UserID: "100", Private: true, Addressed: true, Text: "hi",
+	})
+	time.Sleep(100 * time.Millisecond)
+	if hasFrameType(out, hostproto.TypeDeliveryChat) {
+		t.Fatalf("denied sender must not emit delivery_chat")
+	}
+
+	updateData, _ := hostproto.EncodeFrame(hostproto.ConfigUpdateFrame{
+		Type:     hostproto.TypeConfigUpdate,
+		Telegram: &hostproto.TelegramConfig{BotToken: "t", AllowedUserIDs: []int64{100}},
+	})
+	in.Write(updateData)
+	// Give the main loop a moment to process config_update.
+	deadline := time.Now().Add(2 * time.Second)
+	for !hasFrameType(out, hostproto.TypeLog) || !containsLog(out, "transport (re)started") {
+		if time.Now().After(deadline) {
+			t.Fatalf("config_update did not rebuild transport. captured:\n%s", out.Bytes())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// The rebuilt transport captured a fresh handler (same gate instance).
+	// Push again using the gate captured before rebuild.
+	_ = handler.HandleInbound(context.Background(), transport.InboundMessage{
+		Platform: "telegram", ChatID: "c1", UserID: "100", Private: true, Addressed: true, Text: "hi again",
+	})
+	deadline = time.Now().Add(2 * time.Second)
+	for !hasFrameType(out, hostproto.TypeDeliveryChat) {
+		if time.Now().After(deadline) {
+			t.Fatalf("allowlisted sender after config_update must emit delivery_chat. captured:\n%s", out.Bytes())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	in.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("host did not exit")
+	}
+}
+
+func containsLog(out *captureWriter, msg string) bool {
+	for _, ev := range out.Lines() {
+		if ev["type"] == hostproto.TypeLog && ev["msg"] == msg {
+			return true
+		}
+	}
+	return false
+}
+
+// TestHost_PairingFrames asserts access_pairing_start opens a window and a
+// matching private message emits access_paired.
+func TestHost_PairingFrames(t *testing.T) {
+	in := newPipeReader()
+	out := &captureWriter{}
+	rec := newRecordingTransport()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- runHostWithIO(hostOptions{
+			stdin:          in,
+			stdout:         out,
+			buildTransport: func(*buildSpec) (transport.Transport, error) { return rec, nil },
+			initTimeout:    2 * time.Second,
+			shutdownGrace:  500 * time.Millisecond,
+		})
+	}()
+
+	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{
+		Type:            hostproto.TypeInit,
+		Telegram:        &hostproto.TelegramConfig{BotToken: "t"},
+		ConversationCwd: testConversationCwd,
+	})
+	in.Write(initData)
+
+	handler := rec.waitHandler(t)
+	ready := waitForType(t, out, hostproto.TypeReady, 2*time.Second)
+	caps, _ := ready["capabilities"].([]any)
+	found := false
+	for _, c := range caps {
+		if c == hostproto.CapabilityAccessPairing {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ready capabilities missing %q: %v", hostproto.CapabilityAccessPairing, caps)
+	}
+
+	pairData, _ := hostproto.EncodeFrame(hostproto.AccessPairingStartFrame{
+		Type:         hostproto.TypeAccessPairingStart,
+		Code:         "ABCD2345",
+		TTLSeconds:   600,
+		ConfirmReply: "Paired!",
+	})
+	in.Write(pairData)
+	// Wait until the pairing window is open by polling through a probe is not
+	// possible; sleep briefly for the main loop to apply the frame.
+	time.Sleep(100 * time.Millisecond)
+
+	if err := handler.HandleInbound(context.Background(), transport.InboundMessage{
+		Platform: "telegram", ChatID: "c1", UserID: "u9", Private: true, Addressed: true, Text: "abcd2345",
+	}); err != nil {
+		t.Fatalf("HandleInbound: %v", err)
+	}
+
+	paired := waitForType(t, out, hostproto.TypeAccessPaired, 2*time.Second)
+	if paired["userId"] != "u9" || paired["platform"] != "telegram" {
+		t.Fatalf("access_paired = %v", paired)
+	}
+
+	in.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("host did not exit")
 	}
 }

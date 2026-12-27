@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { graphLog, listBranches } from "../../git/log";
 import { parseLog } from "../../git/parseLog";
 import { onRefreshSignal, resizePanel } from "../../git/runtime";
-import type { BranchRef, CommitNode, GraphSelection } from "../../git/types";
+import type { BranchRef, CommitNode, GraphScope, GraphSelection } from "../../git/types";
 import { SplitHandle } from "../SplitHandle";
 import { BranchSelector } from "./BranchSelector";
 import type { CommitMenuTarget } from "./CommitActions";
@@ -16,18 +16,19 @@ const PAGE = 200;
 const DETAIL_MIN_WIDTH = 460;
 // 关闭详情时把面板收窄到此宽度（低于阈值即收起详情，回到只剩 graph）。
 const COLLAPSE_WIDTH = 380;
-const GRAPH_DEFAULT_WIDTH = 260;
+const GRAPH_DEFAULT_WIDTH = 340;
 const GRAPH_MIN_WIDTH = 180;
 // 详情展开时给右侧保留的最小宽度，限制 graph 列最大宽度。
 const DETAIL_RESERVED_WIDTH = 300;
 
 type Status = "loading" | "ready" | "error";
 
-/** Graph sub-view: top branch switcher, left commit graph, right commit detail (width-gated). */
+/** History: the commit graph under its branch filter on the left, right commit detail (width-gated). */
 export function GraphView({ root, reloadToken }: { root: string; reloadToken: number }): JSX.Element {
 	const { t } = useTranslation();
 	const [selection, setSelection] = useState<GraphSelection>({ scope: "local", branch: null });
-	const [branches, setBranches] = useState<BranchRef[]>([]);
+	const [branches, setBranches] = useState<Record<GraphScope, BranchRef[]>>({ local: [], remote: [] });
+	const [filesOpen, setFilesOpen] = useState(false);
 	const [nodes, setNodes] = useState<CommitNode[]>([]);
 	const [status, setStatus] = useState<Status>("loading");
 	const [errMsg, setErrMsg] = useState("");
@@ -44,16 +45,18 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 	const [containerWidth, setContainerWidth] = useState(0);
 	const [graphWidth, setGraphWidth] = useState(GRAPH_DEFAULT_WIDTH);
 
-	// Branch list for the current scope (independent of the graph window).
+	// Both scopes' branches for the one dropdown (independent of the graph window).
 	useEffect(() => {
 		let alive = true;
-		listBranches(root, selection.scope)
-			.then((list) => alive && setBranches(list))
-			.catch(() => alive && setBranches([]));
+		for (const scope of ["local", "remote"] as const) {
+			listBranches(root, scope)
+				.catch(() => [])
+				.then((list) => alive && setBranches((prev) => ({ ...prev, [scope]: list })));
+		}
 		return () => {
 			alive = false;
 		};
-	}, [root, selection.scope, reloadToken, refresh]);
+	}, [root, reloadToken, refresh]);
 
 	// (Re)load the first window whenever selection / root / refresh changes.
 	useEffect(() => {
@@ -141,13 +144,14 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 
 	const graphBody = (
 		<div className="flex min-h-0 flex-1 flex-col">
+			<BranchSelector selection={selection} branches={branches} onChange={setSelection} />
 			{status === "loading" && (
-				<div className="px-3 py-4 text-[12px] text-muted-foreground">{t("state.loading")}</div>
+				<div className="px-4 py-4 text-[12px] text-muted-foreground">{t("state.loading")}</div>
 			)}
-			{status === "error" && <div className="px-3 py-4 text-[12px] text-rose-500">{errMsg}</div>}
+			{status === "error" && <div className="px-4 py-4 text-[12px] text-destructive">{errMsg}</div>}
 			{status === "ready" &&
 				(nodes.length === 0 ? (
-					<div className="px-3 py-4 text-[12px] text-muted-foreground">{t("list.empty")}</div>
+					<div className="px-4 py-4 text-[12px] text-muted-foreground">{t("list.empty")}</div>
 				) : (
 					<>
 						<GitGraphCanvas
@@ -161,7 +165,7 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 							}}
 						/>
 						{loadingMore && (
-							<div className="shrink-0 border-t border-border py-1.5 text-center text-[12px] text-muted-foreground">
+							<div className="shrink-0 py-1.5 text-center text-[12px] text-muted-foreground">
 								{t("state.loading")}
 							</div>
 						)}
@@ -173,12 +177,12 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<CommitActions key={root} root={root} target={menu} onClose={() => setMenu(null)} />
-			<BranchSelector selection={selection} branches={branches} onChange={setSelection} />
 			<div ref={containerRef} className="flex min-h-0 flex-1 overflow-hidden">
 				{showDetail ? (
 					<div
-						className="relative flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-border"
-						style={{ width: graphWidth }}
+						className="relative flex min-h-0 shrink-0 flex-col overflow-hidden"
+						// 默认宽度在刚够宽的面板里会把详情挤没，先按容器收一收。
+						style={{ width: Math.max(GRAPH_MIN_WIDTH, Math.min(graphWidth, containerWidth - DETAIL_RESERVED_WIDTH)) }}
 					>
 						{graphBody}
 						<SplitHandle onDrag={onSplitDrag} />
@@ -191,6 +195,8 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 						key={`${root}:${selectedNode.hash}`}
 						root={root}
 						node={selectedNode}
+						filesOpen={filesOpen}
+						onFilesOpenChange={setFilesOpen}
 						onClose={handleClose}
 					/>
 				)}

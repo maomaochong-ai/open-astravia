@@ -112,9 +112,9 @@ describe("StoryboardView", () => {
 				onOpenInteractive={vi.fn()}
 			/>,
 		);
-		expect(container.querySelector(".otv-sb-overview .otv-sb-overview-audio")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-overview .otv-sb-overview-media")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-overview .otv-sb-overview-footer")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview .cc-sb-overview-audio")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview .cc-sb-overview-media")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview .cc-sb-overview-footer")).toBeTruthy();
 		expect(screen.getByText("canvas.storyboard.noImages")).toBeTruthy();
 		expect(screen.getByText("canvas.storyboard.noAudio")).toBeTruthy();
 		expect(screen.queryByTestId("storyboard-card-img1")).toBeNull();
@@ -139,7 +139,7 @@ describe("StoryboardView", () => {
 		expect(onBackToCanvas).toHaveBeenCalledOnce();
 		fireEvent.click(screen.getByTestId("storyboard-open-interactive-btn"));
 		expect(onOpenInteractive).toHaveBeenCalledOnce();
-		expect(second.container.querySelector(".otv-sb-inspect")).toBeNull();
+		expect(second.container.querySelector(".cc-sb-inspect")).toBeNull();
 	});
 
 	it("renders the upstream overview sections, image categories, collapse and inspect drawer", () => {
@@ -219,24 +219,24 @@ describe("StoryboardView", () => {
 			/>,
 		);
 
-		expect(container.querySelector(".otv-sb-overview > .otv-sb-overview-audio")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-overview > .otv-sb-overview-media")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-overview > .otv-sb-overview-footer")).toBeTruthy();
-		const counts = Array.from(container.querySelectorAll(".otv-sb-section-count")).map((node) => node.textContent);
+		expect(container.querySelector(".cc-sb-overview > .cc-sb-overview-audio")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview > .cc-sb-overview-media")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview > .cc-sb-overview-footer")).toBeTruthy();
+		const counts = Array.from(container.querySelectorAll(".cc-sb-section-count")).map((node) => node.textContent);
 		expect(counts).toEqual(["1", "1", "2"]);
 
-		const audioRow = container.querySelector(".otv-sb-audio-row");
+		const audioRow = container.querySelector(".cc-sb-audio-row");
 		expect(audioRow?.textContent).toContain("Voice");
 		expect(audioRow?.textContent).toContain("00:05");
-		expect(container.querySelector(".otv-sb-image-grid .otv-sb-tile")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-sb-video-grid .otv-sb-video-card")).toHaveLength(2);
-		const video = container.querySelector(".otv-sb-video-card video") as HTMLVideoElement | null;
+		expect(container.querySelector(".cc-sb-image-grid .cc-sb-tile")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-sb-video-grid .cc-sb-video-card")).toHaveLength(2);
+		const video = container.querySelector(".cc-sb-video-card video") as HTMLVideoElement | null;
 		expect(video?.muted).toBe(true);
 		expect(video?.hasAttribute("playsinline")).toBe(true);
 		expect(video?.getAttribute("preload")).toBe("metadata");
-		expect(container.querySelector(".otv-sb-video-card .otv-sb-play-badge")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-video-card .otv-sb-media-pill-tr")?.textContent).toBe("5秒");
-		expect(container.querySelector(".otv-sb-video-card .otv-sb-media-pill-bl")?.textContent).toContain("node.kind.video-generator");
+		expect(container.querySelector(".cc-sb-video-card .cc-sb-play-badge")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-video-card .cc-sb-media-pill-tr")?.textContent).toBe("5秒");
+		expect(container.querySelector(".cc-sb-video-card .cc-sb-media-pill-bl")?.textContent).toContain("node.kind.video-generator");
 
 		const imageFilters = screen.getByRole("group", { name: "canvas.storyboard.imageFilters" });
 		for (const label of [
@@ -249,29 +249,29 @@ describe("StoryboardView", () => {
 			expect(imageFilters.textContent).toContain(label);
 		}
 		fireEvent.click(screen.getByRole("button", { name: "canvas.storyboard.imageCategory.character" }));
-		expect(container.querySelectorAll(".otv-sb-image-grid .otv-sb-tile")).toHaveLength(1);
+		expect(container.querySelectorAll(".cc-sb-image-grid .cc-sb-tile")).toHaveLength(1);
 		fireEvent.click(screen.getByRole("button", { name: "canvas.storyboard.imageCategory.scene" }));
 		expect(screen.getByText("canvas.storyboard.noMatchingImages")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-sb-image-grid .otv-sb-tile")).toHaveLength(0);
+		expect(container.querySelectorAll(".cc-sb-image-grid .cc-sb-tile")).toHaveLength(0);
 		const allImagePill = Array.from(imageFilters.querySelectorAll("button")).find(
 			(button) => button.textContent === "canvas.storyboard.filter.all",
 		);
 		fireEvent.click(allImagePill!);
-		expect(container.querySelectorAll(".otv-sb-image-grid .otv-sb-tile")).toHaveLength(1);
+		expect(container.querySelectorAll(".cc-sb-image-grid .cc-sb-tile")).toHaveLength(1);
 
 		fireEvent.click(screen.getByRole("button", { name: "canvas.storyboard.collapseImages" }));
 		expect(screen.getByRole("button", { name: "canvas.storyboard.expandImages" })).toBeTruthy();
-		expect(container.querySelector(".otv-sb-image-grid")).toBeNull();
+		expect(container.querySelector(".cc-sb-image-grid")).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "canvas.storyboard.expandImages" }));
-		expect(container.querySelector(".otv-sb-image-grid")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-image-grid")).toBeTruthy();
 
 		expect(screen.queryByTestId("storyboard-inspect-panel")).toBeNull();
 		fireEvent.click(screen.getByTestId("storyboard-inspect-toggle"));
 		const inspect = screen.getByTestId("storyboard-inspect-panel");
-		expect(inspect.className).toContain("otv-sb-inspect");
+		expect(inspect.className).toContain("cc-sb-inspect");
 		expect(inspect.textContent).toContain("canvas.storyboard.inspectClips 2");
 		expect(inspect.textContent).toContain("canvas.storyboard.inspectSubtitles 1");
-		const chips = Array.from(inspect.querySelectorAll(".otv-sb-inspect-chip")).map((chip) => chip.textContent);
+		const chips = Array.from(inspect.querySelectorAll(".cc-sb-inspect-chip")).map((chip) => chip.textContent);
 		expect(chips).toContain("img-model");
 		expect(chips).toContain("vid-model");
 		expect(chips).toContain("9:16");
@@ -283,10 +283,10 @@ describe("StoryboardView", () => {
 		expect(screen.getByTestId("storyboard-back-to-canvas")).toBeTruthy();
 		expect(screen.getByTestId("storyboard-open-interactive-btn")).toBeTruthy();
 		fireEvent.click(screen.getByTestId("storyboard-card-img1"));
-		expect(container.querySelector(".otv-sb-split")).toBeTruthy();
-		expect(container.querySelector(".otv-sb-overview")).toBeNull();
+		expect(container.querySelector(".cc-sb-split")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview")).toBeNull();
 		fireEvent.click(screen.getByTitle("canvas.storyboard.closePreview"));
-		expect(container.querySelector(".otv-sb-overview")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-overview")).toBeTruthy();
 	});
 
 	it("switches sort mode and direction from the topbar sort menu", () => {
@@ -373,9 +373,9 @@ describe("StoryboardView", () => {
 		expect(video?.muted).toBe(true);
 		expect(video?.hasAttribute("playsinline")).toBe(true);
 		expect(video?.getAttribute("preload")).toBe("metadata");
-		expect(card.querySelector(".otv-sb-play-badge")).toBeTruthy();
-		expect(card.querySelector(".otv-sb-media-pill-tr")?.textContent).toBe("8.5秒");
-		expect(card.querySelector(".otv-sb-media-pill-bl")?.textContent).toContain("1920 × 1080");
+		expect(card.querySelector(".cc-sb-play-badge")).toBeTruthy();
+		expect(card.querySelector(".cc-sb-media-pill-tr")?.textContent).toBe("8.5秒");
+		expect(card.querySelector(".cc-sb-media-pill-bl")?.textContent).toContain("1920 × 1080");
 
 		fireEvent.click(card);
 		const subtitle = screen.getByTestId("storyboard-detail-subtitle");
@@ -384,7 +384,7 @@ describe("StoryboardView", () => {
 		expect(subtitle.textContent).toContain("8.5秒");
 
 		const titleInput = screen.getByTestId("storyboard-title-input") as HTMLInputElement;
-		expect(titleInput.className).toContain("otv-sb-detail-title-input");
+		expect(titleInput.className).toContain("cc-sb-detail-title-input");
 		fireEvent.change(titleInput, { target: { value: "Renamed clip" } });
 		fireEvent.keyDown(titleInput, { key: "Enter" });
 		fireEvent.blur(titleInput);
@@ -408,18 +408,18 @@ describe("StoryboardView", () => {
 		fireEvent.click(screen.getByTestId("storyboard-card-img1"));
 		fireEvent.click(screen.getByTestId("storyboard-more-btn"));
 		const menu = screen.getByTestId("storyboard-more-menu");
-		expect(menu.className).toContain("otv-sb-popover-menu");
-		expect(menu.querySelectorAll(".otv-sb-menu-item").length).toBeGreaterThanOrEqual(4);
-		const items = menu.querySelectorAll(".otv-sb-menu-item");
+		expect(menu.className).toContain("cc-sb-popover-menu");
+		expect(menu.querySelectorAll(".cc-sb-menu-item").length).toBeGreaterThanOrEqual(4);
+		const items = menu.querySelectorAll(".cc-sb-menu-item");
 		fireEvent.click(items[0]!);
 		expect(onFocusNode).toHaveBeenCalledWith("img1");
 
 		fireEvent.click(screen.getByTestId("storyboard-more-btn"));
-		fireEvent.click(screen.getByTestId("storyboard-more-menu").querySelectorAll(".otv-sb-menu-item")[2]!);
+		fireEvent.click(screen.getByTestId("storyboard-more-menu").querySelectorAll(".cc-sb-menu-item")[2]!);
 		expect(onDuplicateNode).toHaveBeenCalledWith("img1");
 
 		fireEvent.click(screen.getByTestId("storyboard-more-btn"));
-		fireEvent.click(screen.getByTestId("storyboard-more-menu").querySelectorAll(".otv-sb-menu-item")[3]!);
+		fireEvent.click(screen.getByTestId("storyboard-more-menu").querySelectorAll(".cc-sb-menu-item")[3]!);
 		expect(onDeleteNode).toHaveBeenCalledWith("img1");
 	});
 
@@ -471,17 +471,17 @@ describe("StoryboardView", () => {
 		expect(screen.getByText("01:05")).toBeTruthy();
 
 		fireEvent.click(screen.getByTestId("storyboard-card-running-img"));
-		expect(container.querySelector(".otv-sb-generating-overlay")?.getAttribute("role")).toBe("status");
+		expect(container.querySelector(".cc-sb-generating-overlay")?.getAttribute("role")).toBe("status");
 		fireEvent.click(screen.getByTitle("canvas.storyboard.closePreview"));
 
 		fireEvent.click(screen.getByTestId("storyboard-card-failed-img"));
-		expect(container.querySelector(".otv-sb-status-banner")?.getAttribute("role")).toBe("alert");
+		expect(container.querySelector(".cc-sb-status-banner")?.getAttribute("role")).toBe("alert");
 
 		fireEvent.click(screen.getByText("Voiceover"));
-		const audioStage = container.querySelector(".otv-sb-preview-stage .otv-sb-audio-stage");
+		const audioStage = container.querySelector(".cc-sb-preview-stage .cc-sb-audio-stage");
 		expect(audioStage).toBeTruthy();
-		expect(audioStage?.querySelectorAll(".otv-sb-waveform-bar")).toHaveLength(48);
-		expect(audioStage?.querySelector(".otv-sb-audio-play-btn")).toBeTruthy();
+		expect(audioStage?.querySelectorAll(".cc-sb-waveform-bar")).toHaveLength(48);
+		expect(audioStage?.querySelector(".cc-sb-audio-play-btn")).toBeTruthy();
 		expect(audioStage?.querySelector('audio[src="blob:voice"]')).toBeTruthy();
 	});
 
@@ -613,7 +613,7 @@ describe("StoryboardView", () => {
 		expect(screen.getByTestId("storyboard-consistency-message").textContent).toBe(
 			"canvas.storyboard.consistencyApplied",
 		);
-		const chips = Array.from(document.querySelectorAll(".otv-sb-inspect-chip")).map((chip) => chip.textContent);
+		const chips = Array.from(document.querySelectorAll(".cc-sb-inspect-chip")).map((chip) => chip.textContent);
 		expect(chips).toContain("m1");
 		expect(chips).toContain("m2");
 	});
@@ -664,7 +664,7 @@ describe("StoryboardView", () => {
 		);
 		fireEvent.click(screen.getByTestId("storyboard-inspect-toggle"));
 		const panel = screen.getByTestId("storyboard-inspect-panel");
-		expect(panel.className).toContain("otv-sb-inspect");
+		expect(panel.className).toContain("cc-sb-inspect");
 		expect(panel.textContent).toContain("canvas.storyboard.inspectEmptyGenerators");
 		expect(panel.textContent).toContain("canvas.storyboard.inspectFailedNodes");
 		expect(panel.textContent).toContain("canvas.storyboard.inspectUnusedVideos");
@@ -675,6 +675,6 @@ describe("StoryboardView", () => {
 		fireEvent.click(locateButtons[0]!);
 		expect(onFocusNode).toHaveBeenCalledWith("idle-node");
 		fireEvent.click(screen.getByRole("button", { name: "canvas.storyboard.inspectOpen" }));
-		expect(container.querySelector(".otv-sb-split")).toBeTruthy();
+		expect(container.querySelector(".cc-sb-split")).toBeTruthy();
 	});
 });

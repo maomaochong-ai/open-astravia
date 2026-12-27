@@ -12,6 +12,7 @@ import type {
 import type { InputSegment } from "@shared/lib/input-tokens";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
+import { DESKTOP_DEFAULT_EXECUTION_MODE } from "@/shared/execution-mode-defaults";
 import type { BrowserCapture } from "../../../shared/browser-capture";
 import type { LastActiveSession } from "./last-active-session-storage";
 import { LAST_ACTIVE_SESSION_STORAGE_KEY, readLastActiveSession } from "./last-active-session-storage";
@@ -343,13 +344,35 @@ export const isConversationBusyAtom = atom<boolean>(
 function getStoredExecutionMode(): SessionExecutionMode {
 	// 纯 Node 环境（单元测试、无 DOM 渲染）没有 localStorage，按默认模式走。
 	try {
-		return localStorage.getItem("astravia-session-execution-mode") === "sandbox" ? "sandbox" : "full-access";
+		return localStorage.getItem("astravia-session-execution-mode") === "full-access"
+			? "full-access"
+			: DESKTOP_DEFAULT_EXECUTION_MODE;
 	} catch {
-		return "full-access";
+		return DESKTOP_DEFAULT_EXECUTION_MODE;
 	}
 }
 
+/** 当前会话（或正在新建的会话）的实际执行模式。设置里的默认值见 defaultExecutionModeAtom。 */
 export const sessionExecutionModeAtom = atom<SessionExecutionMode>(getStoredExecutionMode());
+
+const defaultExecutionModeValueAtom = atom<SessionExecutionMode>(getStoredExecutionMode());
+
+/**
+ * 新会话的默认执行模式，真源是主进程的 desktop-config。
+ * 有会话打开时只改默认值：那个会话的模式没有变，它的显示也不能变。
+ */
+export const defaultExecutionModeAtom = atom(
+	(get) => get(defaultExecutionModeValueAtom),
+	(get, set, mode: SessionExecutionMode) => {
+		set(defaultExecutionModeValueAtom, mode);
+		try {
+			localStorage.setItem("astravia-session-execution-mode", mode);
+		} catch {
+			// 纯 Node 环境没有 localStorage。
+		}
+		if (get(activeSessionAtom) === null) set(sessionExecutionModeAtom, mode);
+	},
+);
 
 /**
  * 新会话的默认工作模式（agent_mode 轴）。真源在主进程 desktop-config 的
@@ -517,6 +540,8 @@ export interface OpenSessionOptions {
 	preserveMessagesBeforeCreate?: boolean;
 	/** Lets a staged new-session send restore its input snapshot if creation fails. */
 	onCreateError?: (error: unknown) => void;
+	/** 新建会话明确不用蜂巢：本会话不注入蜂巢工具。 */
+	withoutSwarm?: boolean;
 	/** New session runs in this worktree instead of the project directory. */
 	worktreePath?: string;
 	/**

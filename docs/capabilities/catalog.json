@@ -2895,6 +2895,9 @@
             "maxLength": 256,
             "type": "string"
           },
+          "textToImageModelChoice": {
+            "type": "boolean"
+          },
           "imageToImageProviderId": {
             "minLength": 1,
             "maxLength": 129,
@@ -2904,6 +2907,9 @@
             "minLength": 1,
             "maxLength": 256,
             "type": "string"
+          },
+          "imageToImageModelChoice": {
+            "type": "boolean"
           }
         }
       },
@@ -2940,6 +2946,16 @@
               }
             ]
           },
+          "textToImageModelChoice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "imageToImageProviderId": {
             "anyOf": [
               {
@@ -2958,6 +2974,16 @@
                 "minLength": 1,
                 "maxLength": 256,
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageToImageModelChoice": {
+            "anyOf": [
+              {
+                "type": "boolean"
               },
               {
                 "type": "null"
@@ -2982,6 +3008,9 @@
             "maxLength": 256,
             "type": "string"
           },
+          "textToImageModelChoice": {
+            "type": "boolean"
+          },
           "imageToImageProviderId": {
             "minLength": 1,
             "maxLength": 129,
@@ -2991,6 +3020,9 @@
             "minLength": 1,
             "maxLength": 256,
             "type": "string"
+          },
+          "imageToImageModelChoice": {
+            "type": "boolean"
           }
         }
       },
@@ -6665,7 +6697,24 @@
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
-        "properties": {}
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "const": "global",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "type": "string"
+              }
+            ]
+          },
+          "cwd": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        }
       },
       "kind": "query",
       "layer": "domain",
@@ -6707,6 +6756,21 @@
             },
             "url": {
               "type": "string"
+            },
+            "scope": {
+              "anyOf": [
+                {
+                  "const": "global",
+                  "type": "string"
+                },
+                {
+                  "const": "project",
+                  "type": "string"
+                }
+              ]
+            },
+            "readOnly": {
+              "type": "boolean"
             }
           }
         }
@@ -6818,6 +6882,21 @@
             "type": "number"
           },
           "debug": {
+            "type": "boolean"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "const": "global",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "type": "string"
+              }
+            ]
+          },
+          "readOnly": {
             "type": "boolean"
           }
         }
@@ -7028,6 +7107,21 @@
             "type": "number"
           },
           "debug": {
+            "type": "boolean"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "const": "global",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "type": "string"
+              }
+            ]
+          },
+          "readOnly": {
             "type": "boolean"
           }
         }
@@ -14034,6 +14128,20 @@
             },
             "icon": {
               "type": "string"
+            },
+            "swarm": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "color"
+              ],
+              "properties": {
+                "color": {
+                  "minimum": 0,
+                  "maximum": 15,
+                  "type": "integer"
+                }
+              }
             }
           }
         }
@@ -14167,6 +14275,244 @@
       "kind": "command",
       "layer": "domain",
       "outputSchema": false,
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.skill.swarm.read",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        }
+      },
+      "kind": "query",
+      "layer": "domain",
+      "outputSchema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "description",
+              "color",
+              "body",
+              "content",
+              "builtin"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "color": {
+                "minimum": 0,
+                "maximum": 15,
+                "type": "integer"
+              },
+              "body": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "builtin": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.skill.swarm.create",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "body"
+        ],
+        "properties": {
+          "name": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "description": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "color": {
+            "minimum": 0,
+            "maximum": 15,
+            "type": "integer"
+          },
+          "body": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "color",
+          "body",
+          "content",
+          "builtin"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "minimum": 0,
+            "maximum": 15,
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "builtin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.skill.swarm.update",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "description": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "color": {
+            "minimum": 0,
+            "maximum": 15,
+            "type": "integer"
+          },
+          "body": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "color",
+          "body",
+          "content",
+          "builtin"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "minimum": 0,
+            "maximum": 15,
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "builtin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.domain.astravia.skill.swarm.delete",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "domain",
+      "outputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "version": 1
     },
     {

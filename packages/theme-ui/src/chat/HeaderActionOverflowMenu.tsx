@@ -96,6 +96,26 @@ function OverflowEntry({
 	);
 }
 
+/**
+ * 收进下拉里的一组动作：普通项直接执行，菜单项展开二级菜单，气泡内容在二级浮层里内联展开。
+ * 放在 `DropdownMenuContent` 里用；顶栏挤窄时的「更多」与输入栏的收纳共用这一份。
+ */
+export function ActionOverflowEntries({
+	items,
+	onClose,
+}: {
+	readonly items: readonly HeaderActionBarItem[];
+	readonly onClose: () => void;
+}): JSX.Element {
+	return (
+		<>
+			{items.map((item) => (
+				<OverflowEntry key={item.key} item={item} onClose={onClose} />
+			))}
+		</>
+	);
+}
+
 /** 页头挤窄时替代整排按钮的那一个下拉：点开仍能用到原来的动作。 */
 export function HeaderActionOverflowMenu({
 	items,

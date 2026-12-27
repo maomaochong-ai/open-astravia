@@ -142,6 +142,11 @@ describe("remote transcript conversion", () => {
 	});
 
 	describe("history pages", () => {
+		/** Past this a WebRTC data channel fails instead of sending. */
+		const DATA_CHANNEL_MESSAGE_BYTES = 256 * 1024;
+		/** What a page weighs once sealed: base64 over its JSON. */
+		const sealedSize = (entries: readonly RemoteTranscriptEntry[]) =>
+			Math.ceil(Buffer.byteLength(JSON.stringify(entries)) / 3) * 4;
 		const turns = (count: number): RemoteTranscriptEntry[] =>
 			Array.from({ length: count }, (_, turn): RemoteTranscriptEntry[] => [
 				{ kind: "user", id: `u${turn}`, text: `question ${turn}` },
@@ -201,7 +206,7 @@ describe("remote transcript conversion", () => {
 				}),
 			);
 			const page = pageTranscript(entries, { limit: 20 });
-			expect(Buffer.byteLength(JSON.stringify(page.entries))).toBeLessThanOrEqual(400 * 1024);
+			expect(sealedSize(page.entries)).toBeLessThan(DATA_CHANNEL_MESSAGE_BYTES);
 			expect(page.entries.length).toBeGreaterThan(0);
 			expect(page.entries.at(-1)?.id).toBe("a19");
 			expect(page.hasMore).toBe(true);
@@ -211,13 +216,14 @@ describe("remote transcript conversion", () => {
 			const huge: RemoteTranscriptEntry = {
 				kind: "assistant",
 				id: "a",
-				text: "x".repeat(600_000),
-				thinking: "t".repeat(600_000),
+				text: "长".repeat(600_000),
+				thinking: "想".repeat(600_000),
 				toolCalls: [],
 			};
 			const [entry] = pageTranscript([huge], { limit: 10 }).entries;
-			expect(entry?.kind === "assistant" && entry.text.length).toBe(100_001);
-			expect(entry?.kind === "assistant" && entry.thinking?.length).toBe(20_001);
+			expect(entry?.kind === "assistant" && entry.text.length).toBe(40_001);
+			expect(entry?.kind === "assistant" && entry.thinking?.length).toBe(10_001);
+			expect(sealedSize(entry ? [entry] : [])).toBeLessThan(DATA_CHANNEL_MESSAGE_BYTES);
 		});
 	});
 });

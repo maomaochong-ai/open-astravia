@@ -71,6 +71,41 @@ describe("Greenfield runtime session services", () => {
 		expect(session?.modifiedAt).toBe(touchedAt.getTime());
 	});
 
+	it("hides child subagent sessions from the user conversation list", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "ordinary", createdAt: 10, cwd });
+		await repository.append("ordinary", 0, [
+			started("ordinary", 100),
+			userMessage("ordinary", "normal question", 110),
+			assistantMessage("ordinary", "normal answer", 120),
+			completed("ordinary", 130),
+		]);
+		// 旧版本误写进用户目录的子代理会话：首条用户消息是 <subagent_task> 任务块。
+		await repository.create({ sessionId: "legacy-child", createdAt: 20, cwd });
+		await repository.append("legacy-child", 0, [
+			started("legacy-child", 200),
+			userMessage("legacy-child", "<subagent_task>\nid: worker-1\n</subagent_task>\n\nwork", 210),
+			assistantMessage("legacy-child", "done", 220),
+			completed("legacy-child", 230),
+		]);
+		const subagentsDir = join(rootDir, ".subagents", "parent-1");
+		const childRepository = new FileConversationRepository({ rootDir: subagentsDir });
+		await childRepository.create({ sessionId: "child-in-hidden-dir", createdAt: 30, cwd });
+		await childRepository.append("child-in-hidden-dir", 0, [
+			started("child-in-hidden-dir", 300),
+			userMessage("child-in-hidden-dir", "child work", 310),
+			completed("child-in-hidden-dir", 320),
+		]);
+		await repository.close();
+		await childRepository.close();
+
+		const catalog = new FileConversationRuntimeSessionCatalog({ roots: [{ cwd, sessionDir: rootDir }] });
+		expect((await catalog.listSessions(cwd, rootDir)).map((session) => session.id)).toEqual(["ordinary"]);
+		expect((await catalog.listSessions(cwd, subagentsDir)).map((session) => session.id)).toEqual([]);
+	});
+
 	it("lists, reads, renames and deletes conversation artifacts without exposing storage details", async () => {
 		const rootDir = await createTemporaryRoot();
 		const cwd = join(rootDir, "workspace");

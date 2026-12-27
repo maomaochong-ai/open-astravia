@@ -785,23 +785,23 @@ export function TimelineWorkspace({
 				<div
 					key={clip.id}
 					{...commonProps}
-					className={`otv-ve-clip otv-ve-clip-audio${isBgm ? " is-bgm" : ""}${selected ? " is-selected" : ""}${muted ? " is-muted" : ""}${previewUrl ? "" : " is-missing"}`}
+					className={`cc-ve-clip cc-ve-clip-audio${isBgm ? " is-bgm" : ""}${selected ? " is-selected" : ""}${muted ? " is-muted" : ""}${previewUrl ? "" : " is-missing"}`}
 					onClick={(event) => {
 						event.stopPropagation();
 						setSelection({ kind: "clip", id: clip.id });
 					}}
 					onPointerDown={(event) => startDrag(event, clip, "move")}
 				>
-					<div className="otv-ve-clip-body">
-						<div className="otv-ve-audio-head">
-							<span className="otv-ve-clip-tag">
+					<div className="cc-ve-clip-body">
+						<div className="cc-ve-audio-head">
+							<span className="cc-ve-clip-tag">
 								{isBgm ? t("studio.editor.audio.bgm") : t("studio.editor.audio.voiceover")}
 							</span>
-							<span className="otv-ve-clip-title">{clipTitle(project, clip, t("timeline.clip.untitled"))}</span>
-							<span className="otv-ve-clip-badge">{Math.round((clip.volume ?? 1) * 100)}%</span>
+							<span className="cc-ve-clip-title">{clipTitle(project, clip, t("timeline.clip.untitled"))}</span>
+							<span className="cc-ve-clip-badge">{Math.round((clip.volume ?? 1) * 100)}%</span>
 						</div>
 						<svg
-							className="otv-ve-waveform-svg"
+							className="cc-ve-waveform-svg"
 							viewBox="0 0 100 12"
 							preserveAspectRatio="none"
 							aria-hidden="true"
@@ -819,13 +819,13 @@ export function TimelineWorkspace({
 						</svg>
 					</div>
 					<div
-						className="otv-ve-trim-handle is-left"
+						className="cc-ve-trim-handle is-left"
 						role="separator"
 						aria-label={t("timeline.clip.trimStart")}
 						onPointerDown={(event) => startDrag(event, clip, "trim-start")}
 					/>
 					<div
-						className="otv-ve-trim-handle is-right"
+						className="cc-ve-trim-handle is-right"
 						role="separator"
 						aria-label={t("timeline.clip.trimEnd")}
 						onPointerDown={(event) => startDrag(event, clip, "trim-end")}
@@ -837,7 +837,7 @@ export function TimelineWorkspace({
 			<div
 				key={clip.id}
 				{...commonProps}
-				className={`otv-ve-clip otv-ve-clip-video${selected ? " is-selected" : ""}${muted ? " is-muted" : ""}`}
+				className={`cc-ve-clip cc-ve-clip-video${selected ? " is-selected" : ""}${muted ? " is-muted" : ""}`}
 				onClick={(event) => {
 					event.stopPropagation();
 					setSelection({ kind: "clip", id: clip.id });
@@ -845,40 +845,40 @@ export function TimelineWorkspace({
 				onPointerDown={(event) => startDrag(event, clip, "move")}
 			>
 				{previewUrl && asset?.kind === "image" ? (
-					<div className="otv-ve-clip-thumb">
+					<div className="cc-ve-clip-thumb">
 						<img src={previewUrl} alt="" draggable={false} />
 					</div>
 				) : previewUrl && asset?.kind === "video" ? (
-					<div className="otv-ve-clip-thumb">
+					<div className="cc-ve-clip-thumb">
 						<video src={previewUrl} muted preload="metadata" />
 					</div>
 				) : null}
-				<div className="otv-ve-clip-body">
-					<div className="otv-ve-clip-info">
-						<span className="otv-ve-clip-title">{clipTitle(project, clip, t("timeline.clip.untitled"))}</span>
-						<div className="otv-ve-clip-badges">
-							<span className="otv-ve-clip-badge">{length.toFixed(1)}s</span>
+				<div className="cc-ve-clip-body">
+					<div className="cc-ve-clip-info">
+						<span className="cc-ve-clip-title">{clipTitle(project, clip, t("timeline.clip.untitled"))}</span>
+						<div className="cc-ve-clip-badges">
+							<span className="cc-ve-clip-badge">{length.toFixed(1)}s</span>
 							{clip.speed !== 1 ? (
-								<span className="otv-ve-clip-badge is-accent">{clip.speed}×</span>
+								<span className="cc-ve-clip-badge is-accent">{clip.speed}×</span>
 							) : null}
 							{hasFilter ? (
-								<span className="otv-ve-clip-badge is-filter">{t("studio.editor.clip.filters")}</span>
+								<span className="cc-ve-clip-badge is-filter">{t("studio.editor.clip.filters")}</span>
 							) : null}
-							{clip.muted ? <span className="otv-ve-clip-badge">{t("action.mute")}</span> : null}
+							{clip.muted ? <span className="cc-ve-clip-badge">{t("action.mute")}</span> : null}
 						</div>
 					</div>
 				</div>
 				{clip.transition && clip.transition !== "none" ? (
-					<span className="otv-ve-clip-trans-chip">{t(`studio.editor.transition.${clip.transition}`)}</span>
+					<span className="cc-ve-clip-trans-chip">{t(`studio.editor.transition.${clip.transition}`)}</span>
 				) : null}
 				<div
-					className="otv-ve-trim-handle is-left"
+					className="cc-ve-trim-handle is-left"
 					role="separator"
 					aria-label={t("timeline.clip.trimStart")}
 					onPointerDown={(event) => startDrag(event, clip, "trim-start")}
 				/>
 				<div
-					className="otv-ve-trim-handle is-right"
+					className="cc-ve-trim-handle is-right"
 					role="separator"
 					aria-label={t("timeline.clip.trimEnd")}
 					onPointerDown={(event) => startDrag(event, clip, "trim-end")}
@@ -891,7 +891,7 @@ export function TimelineWorkspace({
 	const audioTracks = project.timeline.tracks.filter((track) => track.kind === "audio");
 
 	return (
-		<div className="otv-ve-timeline-shell">
+		<div className="cc-ve-timeline-shell">
 			<EditorPreviewMonitor
 				project={project}
 				previewUrls={previewUrls}
@@ -911,23 +911,23 @@ export function TimelineWorkspace({
 				subtitlesVisible={!trackHidden.has("subtitle-track")}
 			/>
 			<section
-				className="otv-ve-bottom"
+				className="cc-ve-bottom"
 				style={{ height: timelineHeight, maxHeight: "none" }}
 				aria-label={t("studio.editor.timelineLabel")}
 			>
 				<div
-					className="otv-ve-resize-handle"
+					className="cc-ve-resize-handle"
 					role="separator"
 					aria-orientation="horizontal"
 					aria-label={t("studio.editor.timelineResize")}
 					onPointerDown={onTimelineResizeStart}
 				/>
-				<div className="otv-ve-timeline">
-			<div className="otv-ve-tl-toolbar">
-				<div className="otv-ve-tl-tools">
+				<div className="cc-ve-timeline">
+			<div className="cc-ve-tl-toolbar">
+				<div className="cc-ve-tl-tools">
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.tl.split")}
 						title={t("studio.editor.tl.split")}
 						data-testid="tl-split"
@@ -938,7 +938,7 @@ export function TimelineWorkspace({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.tl.duplicate")}
 						title={t("studio.editor.tl.duplicate")}
 						data-testid="tl-duplicate"
@@ -949,7 +949,7 @@ export function TimelineWorkspace({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.tl.delete")}
 						title={t("studio.editor.tl.delete")}
 						data-testid="tl-delete"
@@ -958,10 +958,10 @@ export function TimelineWorkspace({
 					>
 						<span className="icon-[lucide--trash-2] block size-3.5" aria-hidden="true" />
 					</button>
-					<span className="otv-ve-tl-divider" aria-hidden="true" />
+					<span className="cc-ve-tl-divider" aria-hidden="true" />
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="tl-close-gaps"
 						onClick={() => closeVideoGaps()}
 					>
@@ -970,7 +970,7 @@ export function TimelineWorkspace({
 					{subtitleCues && onSubtitleCuesChange ? (
 						<button
 							type="button"
-							className="otv-ve-header-btn otv-ve-header-btn-icon"
+							className="cc-ve-header-btn cc-ve-header-btn-icon"
 							aria-label={t("studio.editor.tl.addSubtitle")}
 							title={t("studio.editor.tl.addSubtitle")}
 							data-testid="tl-add-subtitle"
@@ -979,10 +979,10 @@ export function TimelineWorkspace({
 							<span className="icon-[lucide--captions] block size-3.5" aria-hidden="true" />
 						</button>
 					) : null}
-					<span className="otv-ve-tl-divider" aria-hidden="true" />
+					<span className="cc-ve-tl-divider" aria-hidden="true" />
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("action.undo")}
 						title={t("action.undo")}
 						data-testid="tl-undo"
@@ -992,7 +992,7 @@ export function TimelineWorkspace({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("action.redo")}
 						title={t("action.redo")}
 						data-testid="tl-redo"
@@ -1002,7 +1002,7 @@ export function TimelineWorkspace({
 					</button>
 					<button
 						type="button"
-						className="otv-editor-toggle"
+						className="cc-editor-toggle"
 						aria-pressed={snapEnabled}
 						data-testid="tl-snap"
 						onClick={() => setSnapEnabled((value) => !value)}
@@ -1011,12 +1011,12 @@ export function TimelineWorkspace({
 						<span>{t("studio.editor.tl.snap")}</span>
 					</button>
 				</div>
-				<div className="otv-ve-tl-tools">
+				<div className="cc-ve-tl-tools">
 					{showExport ? (
 						<>
 							<button
 								type="button"
-								className="otv-ve-header-btn"
+								className="cc-ve-header-btn"
 								disabled={exporting || timelineEntries.video.length === 0 || !runtime}
 								onClick={() => void exportTimeline()}
 							>
@@ -1024,14 +1024,14 @@ export function TimelineWorkspace({
 									? `${t("timeline.export.exporting")} ${Math.round(exportProgress * 100)}%`
 									: t("timeline.export")}
 							</button>
-							{exportStatus ? <span className="otv-ve-clip-badge">{exportStatus}</span> : null}
-							{exportError ? <span className="otv-ve-clip-badge text-destructive">{exportError}</span> : null}
+							{exportStatus ? <span className="cc-ve-clip-badge">{exportStatus}</span> : null}
+							{exportError ? <span className="cc-ve-clip-badge text-destructive">{exportError}</span> : null}
 						</>
 					) : null}
-					<div className="otv-ve-zoom-box">
+					<div className="cc-ve-zoom-box">
 						<button
 							type="button"
-							className="otv-ve-header-btn otv-ve-header-btn-icon"
+							className="cc-ve-header-btn cc-ve-header-btn-icon"
 							aria-label={t("studio.editor.tl.zoomOut")}
 							title={t("studio.editor.tl.zoomOut")}
 							data-testid="tl-zoom-out"
@@ -1041,7 +1041,7 @@ export function TimelineWorkspace({
 						</button>
 						<input
 							type="range"
-							className="otv-ve-zoom-slider"
+							className="cc-ve-zoom-slider"
 							aria-label={t("studio.editor.tl.zoomLabel")}
 							min={MIN_ZOOM}
 							max={MAX_ZOOM}
@@ -1052,7 +1052,7 @@ export function TimelineWorkspace({
 						/>
 						<button
 							type="button"
-							className="otv-ve-header-btn otv-ve-header-btn-icon"
+							className="cc-ve-header-btn cc-ve-header-btn-icon"
 							aria-label={t("studio.editor.tl.zoomIn")}
 							title={t("studio.editor.tl.zoomIn")}
 							data-testid="tl-zoom-in"
@@ -1060,12 +1060,12 @@ export function TimelineWorkspace({
 						>
 							<span className="icon-[lucide--plus] block size-3.5" aria-hidden="true" />
 						</button>
-						<span className="otv-ve-zoom-label" data-testid="tl-zoom-label">
+						<span className="cc-ve-zoom-label" data-testid="tl-zoom-label">
 							{zoomPercent}%
 						</span>
 						<button
 							type="button"
-							className="otv-ve-header-btn"
+							className="cc-ve-header-btn"
 							data-testid="tl-fit"
 							onClick={() => {
 								const width = scrollRef.current?.clientWidth ?? 800;
@@ -1080,22 +1080,22 @@ export function TimelineWorkspace({
 			</div>
 			<div
 				ref={scrollRef}
-				className="otv-ve-tl-scroll"
+				className="cc-ve-tl-scroll"
 				onWheel={(event) => {
 					if (!event.ctrlKey && !event.metaKey) return;
 					event.preventDefault();
 					setZoom((value) => clamp(value + (event.deltaY < 0 ? 10 : -10), MIN_ZOOM, MAX_ZOOM));
 				}}
 			>
-				<div className="otv-ve-tl-grid" style={{ width: TRACK_HEADER_WIDTH + timelineWidth }}>
-					<div className="otv-ve-tl-row is-ruler">
-						<div className="otv-ve-track-header is-ruler">
-							<span className="otv-ve-track-title">{t("timeline.playhead")}</span>
-							<span className="otv-ve-clip-badge">{playhead.toFixed(1)}s</span>
+				<div className="cc-ve-tl-grid" style={{ width: TRACK_HEADER_WIDTH + timelineWidth }}>
+					<div className="cc-ve-tl-row is-ruler">
+						<div className="cc-ve-track-header is-ruler">
+							<span className="cc-ve-track-title">{t("timeline.playhead")}</span>
+							<span className="cc-ve-clip-badge">{playhead.toFixed(1)}s</span>
 						</div>
 						<div
 							ref={rulerLaneRef}
-							className="otv-ve-ruler-lane"
+							className="cc-ve-ruler-lane"
 							data-testid="tl-ruler"
 							style={{ width: timelineWidth }}
 							onPointerDown={scrubPlayhead}
@@ -1104,7 +1104,7 @@ export function TimelineWorkspace({
 								tick.major ? (
 									<div
 										key={tick.time}
-										className="otv-ve-ruler-tick"
+										className="cc-ve-ruler-tick"
 										style={{ left: `${tick.time * zoom}px` }}
 									>
 										{tick.time}s
@@ -1112,13 +1112,13 @@ export function TimelineWorkspace({
 								) : (
 									<div
 										key={tick.time}
-										className="otv-ve-ruler-subtick"
+										className="cc-ve-ruler-subtick"
 										style={{ left: `${tick.time * zoom}px` }}
 									/>
 								),
 							)}
 							<div
-								className="otv-ve-playhead-head"
+								className="cc-ve-playhead-head"
 								data-testid="tl-playhead-head"
 								style={{ left: `${playhead * zoom}px` }}
 								onPointerDown={startPlayheadDrag}
@@ -1126,17 +1126,17 @@ export function TimelineWorkspace({
 						</div>
 					</div>
 					{videoTracks.map((track) => (
-						<div className="otv-ve-tl-row is-video" key={track.id}>
-							<div className="otv-ve-track-header">
-								<span className="otv-ve-track-title">
+						<div className="cc-ve-tl-row is-video" key={track.id}>
+							<div className="cc-ve-track-header">
+								<span className="cc-ve-track-title">
 									<span className="icon-[lucide--film] block size-3.5" aria-hidden="true" />
 									V1 · {t("track.role.video")}
 								</span>
-								<span className="otv-ve-track-actions">
-									<span className="otv-ve-clip-badge">{track.clips.length}</span>
+								<span className="cc-ve-track-actions">
+									<span className="cc-ve-clip-badge">{track.clips.length}</span>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.visibility")}
 										title={t("studio.editor.track.visibility")}
 										aria-pressed={!trackHidden.has(track.id)}
@@ -1150,7 +1150,7 @@ export function TimelineWorkspace({
 									</button>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.mute")}
 										title={t("studio.editor.track.mute")}
 										aria-pressed={trackMuted.has(track.id)}
@@ -1165,7 +1165,7 @@ export function TimelineWorkspace({
 								</span>
 							</div>
 							<div
-								className="otv-ve-track-lane is-video"
+								className="cc-ve-track-lane is-video"
 								data-timeline-track={track.id}
 								style={{ width: timelineWidth }}
 								onPointerDown={startLaneScrub}
@@ -1175,17 +1175,17 @@ export function TimelineWorkspace({
 						</div>
 					))}
 					{subtitleCues && onSubtitleCuesChange ? (
-						<div className="otv-ve-tl-row is-subtitle">
-							<div className="otv-ve-track-header">
-								<span className="otv-ve-track-title">
+						<div className="cc-ve-tl-row is-subtitle">
+							<div className="cc-ve-track-header">
+								<span className="cc-ve-track-title">
 									<span className="icon-[lucide--captions] block size-3.5" aria-hidden="true" />
 									T1 · {t("track.role.subtitles")}
 								</span>
-								<span className="otv-ve-track-actions">
-									<span className="otv-ve-clip-badge">{subtitleCues.length}</span>
+								<span className="cc-ve-track-actions">
+									<span className="cc-ve-clip-badge">{subtitleCues.length}</span>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.visibility")}
 										title={t("studio.editor.track.visibility")}
 										aria-pressed={!trackHidden.has("subtitle-track")}
@@ -1199,7 +1199,7 @@ export function TimelineWorkspace({
 									</button>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.addSubtitle")}
 										title={t("studio.editor.track.addSubtitle")}
 										data-testid="track-add-subtitle"
@@ -1210,7 +1210,7 @@ export function TimelineWorkspace({
 								</span>
 							</div>
 							<div
-								className="otv-ve-track-lane is-subtitle"
+								className="cc-ve-track-lane is-subtitle"
 								data-timeline-track="subtitle-track"
 								style={{ width: timelineWidth }}
 								onPointerDown={startLaneScrub}
@@ -1223,7 +1223,7 @@ export function TimelineWorkspace({
 									return (
 										<div
 											key={index}
-											className={`otv-ve-clip otv-ve-clip-subtitle${selected ? " is-selected" : ""}`}
+											className={`cc-ve-clip cc-ve-clip-subtitle${selected ? " is-selected" : ""}`}
 											style={{
 												left: `${startSec * zoom}px`,
 												width: `${Math.max(18, (endSec - startSec) * zoom)}px`,
@@ -1237,17 +1237,17 @@ export function TimelineWorkspace({
 											}}
 											onPointerDown={(event) => startSubtitleDrag(event, index, cue, "move")}
 										>
-											<div className="otv-ve-clip-body">
-												<span className="otv-ve-clip-title">{active.text}</span>
+											<div className="cc-ve-clip-body">
+												<span className="cc-ve-clip-title">{active.text}</span>
 											</div>
 											<div
-												className="otv-ve-trim-handle is-left"
+												className="cc-ve-trim-handle is-left"
 												role="separator"
 												aria-label={t("timeline.clip.trimStart")}
 												onPointerDown={(event) => startSubtitleDrag(event, index, cue, "trim-start")}
 											/>
 											<div
-												className="otv-ve-trim-handle is-right"
+												className="cc-ve-trim-handle is-right"
 												role="separator"
 												aria-label={t("timeline.clip.trimEnd")}
 												onPointerDown={(event) => startSubtitleDrag(event, index, cue, "trim-end")}
@@ -1259,19 +1259,19 @@ export function TimelineWorkspace({
 						</div>
 					) : null}
 					{audioTracks.map((track) => (
-						<div className="otv-ve-tl-row is-audio" key={track.id}>
-							<div className="otv-ve-track-header">
-								<span className="otv-ve-track-title">
+						<div className="cc-ve-tl-row is-audio" key={track.id}>
+							<div className="cc-ve-track-header">
+								<span className="cc-ve-track-title">
 									<span className="icon-[lucide--audio-lines] block size-3.5" aria-hidden="true" />
 									{track.id === "audio-2"
 										? `A2 · ${t("track.role.bgm")}`
 										: `A1 · ${t("track.role.voiceover")}`}
 								</span>
-								<span className="otv-ve-track-actions">
-									<span className="otv-ve-clip-badge">{track.clips.length}</span>
+								<span className="cc-ve-track-actions">
+									<span className="cc-ve-clip-badge">{track.clips.length}</span>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.visibility")}
 										title={t("studio.editor.track.visibility")}
 										aria-pressed={!trackHidden.has(track.id)}
@@ -1285,7 +1285,7 @@ export function TimelineWorkspace({
 									</button>
 									<button
 										type="button"
-										className="otv-ve-header-btn otv-ve-header-btn-icon"
+										className="cc-ve-header-btn cc-ve-header-btn-icon"
 										aria-label={t("studio.editor.track.mute")}
 										title={t("studio.editor.track.mute")}
 										aria-pressed={trackMuted.has(track.id)}
@@ -1300,7 +1300,7 @@ export function TimelineWorkspace({
 								</span>
 							</div>
 							<div
-								className="otv-ve-track-lane"
+								className="cc-ve-track-lane"
 								data-timeline-track={track.id}
 								style={{ width: timelineWidth }}
 								onPointerDown={startLaneScrub}
@@ -1311,13 +1311,13 @@ export function TimelineWorkspace({
 					))}
 					{snapGuide !== null ? (
 						<div
-							className="otv-ve-playhead-line"
+							className="cc-ve-playhead-line"
 							style={{ left: TRACK_HEADER_WIDTH + snapGuide * zoom, opacity: 0.5 }}
 							aria-hidden="true"
 						/>
 					) : null}
 					<div
-						className="otv-ve-playhead-line"
+						className="cc-ve-playhead-line"
 						data-testid="tl-playhead-line"
 						style={{ left: TRACK_HEADER_WIDTH + playhead * zoom }}
 					/>

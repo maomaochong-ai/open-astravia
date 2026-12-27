@@ -33,4 +33,11 @@ export function useSettingsPageHeader({ title, description, action }: SettingsPa
 	useEffect(() => {
 		setAction(action ?? null);
 	}, [action, setAction]);
+
+	// 离开设置页（如从「蜂巢模式」跳到能力页）时右侧动作必须清掉，否则会留在其他页面的页头。
+	useEffect(() => {
+		return () => {
+			setAction(null);
+		};
+	}, [setAction]);
 }

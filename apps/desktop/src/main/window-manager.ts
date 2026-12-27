@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { app, BrowserWindow, nativeTheme } from "electron";
+import { APP_LAUNCH_ID_ARG_PREFIX } from "../shared/app-lifecycle-ipc.js";
 import { isSpeechInputBuildEnabled } from "../shared/feature-flags.js";
 import { getWindowIconOverride } from "./app-icon/app-icon-service.js";
 import { setAppMonitorWindowVisible } from "./app-monitor/app-monitor-service.js";
@@ -41,7 +43,15 @@ export const trayIconPaths = {
 	linuxDarkPanel: join(buildDir, "tray", "linux", "tray-dark-panel.png"),
 };
 
+/** 本次应用启动的标识：同一进程内重载或重建窗口时不变，renderer 据此区分重新打开应用与界面重载。 */
+const launchId = randomUUID();
+
 let mainWindow: BrowserWindow | null = null;
+/** 渲染进程意外崩溃自动重载的限流窗口与次数上限，防止坏页面陷入无限闪屏循环。 */
+export const RENDERER_CRASH_WINDOW_MS = 30_000;
+export const RENDERER_CRASH_MAX_RELOADS = 3;
+/** 窗口隐藏期间崩溃的渲染进程，等窗口再次显示时再重载。 */
+const pendingCrashReloads = new WeakSet<BrowserWindow>();
 
 export function getMainWindow(): BrowserWindow | null {
 	return mainWindow;
@@ -54,6 +64,7 @@ export function setMainWindow(win: BrowserWindow | null): void {
 export function createWindow(): BrowserWindow {
 	const windowLog = getAppLogger("window");
 	const rendererLog = getAppLogger("renderer", "render");
+	let crashReloadTimestamps: number[] = [];
 	const preloadPath = join(resDir, "preload/index.js");
 	const rendererPath = join(resDir, "renderer/index.html");
 	const { language: initialLanguage, preference: initialLanguagePreference } = getLanguageState();
@@ -92,6 +103,7 @@ export function createWindow(): BrowserWindow {
 			additionalArguments: [
 				`--astravia-lang=${initialLanguage}`,
 				`--astravia-lang-pref=${initialLanguagePreference}`,
+				`${APP_LAUNCH_ID_ARG_PREFIX}${launchId}`,
 			],
 			// 会话级内置浏览器用 <webview> 标签渲染预览页面。
 			webviewTag: true,
@@ -122,6 +134,7 @@ export function createWindow(): BrowserWindow {
 	});
 	mainWindow.on("show", () => {
 		windowLog.info("show");
+		resumeCrashedRendererIfPending(mainWindow as BrowserWindow);
 		setAppMonitorWindowVisible(true);
 	});
 	mainWindow.on("hide", () => {
@@ -133,6 +146,7 @@ export function createWindow(): BrowserWindow {
 	});
 	mainWindow.on("closed", () => {
 		windowLog.info("closed");
+		if (mainWindow) pendingCrashReloads.delete(mainWindow);
 		setAppMonitorWindowVisible(false);
 	});
 	mainWindow.webContents.on("did-finish-load", () => {
@@ -146,16 +160,53 @@ export function createWindow(): BrowserWindow {
 			isMainFrame,
 		});
 	});
+	mainWindow.webContents.on("render-process-gone", (_event, details) => {
+		if (details?.reason === "clean-exit") return;
+		const win = mainWindow;
+		if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+		if (!win.isVisible()) {
+			pendingCrashReloads.add(win);
+			windowLog.warn("renderer crashed while hidden; deferring reload until shown", {
+				reason: details?.reason,
+				exitCode: details?.exitCode,
+			});
+			return;
+		}
+		const now = Date.now();
+		crashReloadTimestamps = crashReloadTimestamps.filter((ts) => now - ts <= RENDERER_CRASH_WINDOW_MS);
+		if (crashReloadTimestamps.length >= RENDERER_CRASH_MAX_RELOADS) {
+			windowLog.error("renderer crash reload limit reached; skipping auto reload", {
+				reason: details?.reason,
+				exitCode: details?.exitCode,
+				attemptsInWindow: crashReloadTimestamps.length,
+			});
+			return;
+		}
+		crashReloadTimestamps.push(now);
+		windowLog.warn("renderer crashed unexpectedly; reloading main window", {
+			reason: details?.reason,
+			exitCode: details?.exitCode,
+			attempt: crashReloadTimestamps.length,
+		});
+		void loadMainWindow(win);
+	});
 	mainWindow.webContents.on("preload-error", (_event, preloadPathForError, error) => {
 		windowLog.error("preload-error", { preloadPath: preloadPathForError, error });
 	});
-	mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+	mainWindow.webContents.on("console-message", (event) => {
+		const { level, message, lineNumber, sourceId } = event;
 		// Chromium defers remaining ResizeObserver callbacks to the next frame while a split pane is
 		// continuously resized. It reports that normal delivery behavior as an internal console error.
-		if (isChromiumResizeObserverDiagnostic(message, line, sourceId)) return;
-		const levelLabel: RendererConsoleLevel = (["log", "info", "warn", "error"] as const)[level] ?? "log";
+		if (isChromiumResizeObserverDiagnostic(message, lineNumber, sourceId)) return;
+		const levelMap: Record<typeof level, RendererConsoleLevel> = {
+			debug: "log",
+			info: "info",
+			warning: "warn",
+			error: "error",
+		};
+		const levelLabel: RendererConsoleLevel = levelMap[level] ?? "log";
 		if (!shouldPersistRendererConsoleMessage(levelLabel, message)) return;
-		rendererLog[levelLabel](`[${sourceId}:${line}] ${message}`);
+		rendererLog[levelLabel](`[${sourceId}:${lineNumber}] ${message}`);
 	});
 	mainWindow.webContents.on("unresponsive", () => {
 		windowLog.error("unresponsive");
@@ -183,6 +234,14 @@ export function createWindow(): BrowserWindow {
 	});
 
 	return mainWindow;
+}
+
+function resumeCrashedRendererIfPending(win: BrowserWindow): boolean {
+	if (!pendingCrashReloads.delete(win)) return false;
+	if (win.isDestroyed() || win.webContents.isDestroyed()) return false;
+	getAppLogger("window").info("reloading renderer that crashed while hidden");
+	void loadMainWindow(win);
+	return true;
 }
 
 export async function loadMainWindow(win: BrowserWindow): Promise<void> {

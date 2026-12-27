@@ -3,7 +3,7 @@ import type { GroupBlock } from "./progressGroupModel";
 
 export const WORK_ACTIVITY_PREVIEW_MAX_CHARACTERS = 80;
 
-export type WorkGroupActivity = { type: "tool"; block: ToolCallBlock } | { type: "thinking"; preview: string };
+export type WorkGroupActivity = { type: "tool"; block: ToolCallBlock } | { type: "thinking" };
 
 /** Collapse streamed prose into one stable-width line while retaining its latest content. */
 export function compactWorkActivityText(text: string, maxCharacters = WORK_ACTIVITY_PREVIEW_MAX_CHARACTERS): string {
@@ -30,8 +30,7 @@ export function selectWorkGroupActivity(blocks: readonly GroupBlock[]): WorkGrou
 	for (let index = blocks.length - 1; index >= 0; index--) {
 		const block = blocks[index];
 		if (block.type === "tool_call") return { type: "tool", block };
-		const preview = compactWorkActivityText(block.text);
-		if (preview) return { type: "thinking", preview };
+		if (block.text.trim()) return { type: "thinking" };
 	}
 
 	return null;

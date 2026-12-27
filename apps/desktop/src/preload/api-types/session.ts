@@ -93,6 +93,8 @@ export interface DesktopCodingAgentSessionConfig extends SessionConfig {
 	readonly appendSystemPrompt?: string;
 	readonly enableBackgroundTasks?: boolean;
 	readonly includeAgentSkills?: boolean;
+	/** 明确「不用蜂巢」：本会话不带蜂巢工具。 */
+	readonly withoutSwarm?: boolean;
 }
 
 /** 工作模式选项（由主进程模式注册表下发，不含提示词正文）。 */
@@ -132,6 +134,11 @@ export interface DesktopUserQuestionResolvedEvent {
 }
 
 export interface DesktopPlanReviewResolvedEvent {
+	requestId: string;
+	sessionId: string;
+}
+
+export interface DesktopSandboxGrantResolvedEvent {
 	requestId: string;
 	sessionId: string;
 }
@@ -242,7 +249,10 @@ export interface DesktopSessionApi {
 	readMcpAppResource(request: DesktopMcpAppResourceRead): Promise<unknown>;
 	releaseMcpAppSurface(id: string): Promise<boolean>;
 	onSandboxGrantRequest(handler: (request: CodingAgentSandboxAuthorizationFunctionRequest) => void): () => void;
+	onSandboxGrantResolved(handler: (event: DesktopSandboxGrantResolvedEvent) => void): () => void;
 	respondToSandboxGrant(requestId: string, decision: CodingAgentSandboxAuthorizationDecision): Promise<void>;
+	/** 当前仍等待用户确认的沙箱权限请求快照，供 Renderer 初始化或重载后恢复真实状态。 */
+	listPendingSandboxGrants(): Promise<CodingAgentSandboxAuthorizationFunctionRequest[]>;
 	listSandboxGrants(sessionId: string): Promise<RuntimeSandboxGrantInfo[]>;
 	revokeSandboxGrant(sessionId: string, grantId: string): Promise<boolean>;
 	revokeAllSandboxGrants(sessionId: string): Promise<number>;
@@ -313,6 +323,8 @@ export interface DesktopSessionApi {
 			running: boolean;
 			sessionId?: string;
 			reason?: "agent_end" | "aborted" | "error";
+			/** Working directory of an interactive session; absent for sessions this window did not open. */
+			cwd?: string;
 		}) => void,
 	): () => void;
 	/**

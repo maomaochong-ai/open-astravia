@@ -6,6 +6,8 @@ All notable changes to `@astravia/im-gateway` are documented in this file.
 
 ### Breaking Changes
 
+- IM 网关不再有「白名单为空 = 放行所有人」的语义：任何渠道（含 mock）的白名单为空时一律拒绝所有消息，未授权消息不回复、不下载附件、不建会话。用户身份鉴权统一收口到 `internal/access` 的 `access.Gate`，桌面端可用配对码把属主账号加入白名单；Signal / iMessage 群聊因无法判断点名而一律拒绝。
+
 - 独立模式（`im-gateway start`）的 Signal 默认行为改变：`transport.signal.endpoint` 留空不再表示「连接 127.0.0.1:8080 上的 daemon」，而是由网关自行托管 signal-cli。仍想连自己运行的 daemon 时显式写上 `endpoint`（此时 `account` 必填）。新增可选的 `transport.signal.cliPath` / `configDir`。
 - IM 侧彻底移除「项目」概念，并与 desktop「对话」物理分家：所有 IM 会话统一落在 im-gateway 自己的 cwd（`~/.astravia/im-gateway/conversation/`），与 desktop 的 `~/.astravia/conversation` 互不可见。删除 `/projects` `/use` 命令；`/new` 改为「在当前对话中开启新 session」。`config.PathsConfig.ConversationCwd` 默认值同步切换。详见 ADR-0004 与 ADR-0005（`docs/adr/`）。
 - `hostproto` 破坏性升级：`InitFrame.projects` 与 `ProjectsUpdateFrame` 删除；`InitFrame.conversationCwd`（必填，绝对路径）取而代之。`SessionStateEntry` / `StatePatchEvent` 中的 `projectId` 字段更名为 `chatId`。

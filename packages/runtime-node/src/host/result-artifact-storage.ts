@@ -80,6 +80,18 @@ export interface NodeResultArtifactStorageOptions {
 	readonly mcpRoot: string;
 }
 
+/** 应用在 agentDir 下存放大结果的位置；写入方与沙箱放行共用这一处。 */
+export function nodeResultArtifactRoots(agentDir: string): NodeResultArtifactStorageOptions {
+	return { codingRoot: join(agentDir, "tool-results"), mcpRoot: join(agentDir, "mcp-results") };
+}
+
+/** 一个会话自己的大结果目录。结果被截断时，模型拿到的「Full result」路径就在这里面。 */
+export function nodeSessionResultDirectories(agentDir: string, sessionId: string): readonly string[] {
+	const { codingRoot, mcpRoot } = nodeResultArtifactRoots(agentDir);
+	const segment = safeResultArtifactSegment(sessionId);
+	return [join(resolve(codingRoot), segment), join(resolve(mcpRoot), segment)];
+}
+
 export function createNodeResultArtifactStorage(options: NodeResultArtifactStorageOptions): NodeResultArtifactStorage {
 	const coding = new NodeCodingToolResultArtifactStore(options.codingRoot);
 	const mcp = new NodeMcpToolResultArtifactStore(options.mcpRoot);

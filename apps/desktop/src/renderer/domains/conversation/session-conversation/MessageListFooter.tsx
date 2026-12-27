@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { PluginTurnCardHost } from "../../plugins/components/PluginTurnCardHost";
 import { classifyChatError } from "../services/classifyChatError";
 import { StreamingIndicator } from "../components/message-list/AssistantMessage";
+import { SwarmReplyCards } from "@domains/agent-swarm/SwarmReplyCards";
+import { SwarmConversationCard } from "../components/swarm-card/SwarmConversationCard";
 import { WorkflowFooterItems } from "./WorkflowFooterItems";
 
 export const MessageListFooter = memo(function MessageListFooter({
@@ -13,6 +15,7 @@ export const MessageListFooter = memo(function MessageListFooter({
 	pendingLabel,
 	waiting,
 	sessionId,
+	swarmRuntimeId,
 }: {
 	isCompacting: boolean;
 	pendingLabel?: string;
@@ -20,6 +23,8 @@ export const MessageListFooter = memo(function MessageListFooter({
 	waiting: boolean;
 	/** Workflows only exist for an established live session. */
 	sessionId?: string;
+	/** Runtime of the shown session, which its swarm is stored under; not the session's path. */
+	swarmRuntimeId?: string;
 }) {
 	const { t } = useTranslation("chat");
 	const retryProgress = useAtomValue(retryProgressAtom);
@@ -63,6 +68,8 @@ export const MessageListFooter = memo(function MessageListFooter({
 				</MessageListFooterPrimitive.Waiting>
 			) : null}
 			{sessionId ? <WorkflowFooterItems /> : null}
+			{swarmRuntimeId ? <SwarmReplyCards runtimeId={swarmRuntimeId} /> : null}
+			{swarmRuntimeId ? <SwarmConversationCard runtimeId={swarmRuntimeId} /> : null}
 			<PluginTurnCardHost />
 		</MessageListFooterPrimitive.Root>
 	);

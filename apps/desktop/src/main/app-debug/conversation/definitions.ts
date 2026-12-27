@@ -60,7 +60,7 @@ function mapConversationError(error: unknown): never {
 			throw new DebugError("DEBUG_CONVERSATION_TIMEOUT", error.message, details);
 		case "TURN_ABORTED":
 			throw new DebugError("DEBUG_CONVERSATION_ABORTED", error.message, details);
-		case "TURN_FAILED":
+		default:
 			throw new DebugError("DEBUG_CONVERSATION_FAILED", error.message, details);
 	}
 }

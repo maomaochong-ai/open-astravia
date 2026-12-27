@@ -27,8 +27,12 @@ const imageGenerationSettingsType = Type.Object(
 	{
 		textToImageProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
 		textToImageModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		/** 文生图由模型在每次调用时自选可用模型；为 true 时 Provider/Model 固定偏好不生效。 */
+		textToImageModelChoice: Type.Optional(Type.Boolean()),
 		imageToImageProviderId: Type.Optional(Type.String({ minLength: 1, maxLength: 129 })),
 		imageToImageModelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		/** 图生图由模型在每次调用时自选可用模型；为 true 时 Provider/Model 固定偏好不生效。 */
+		imageToImageModelChoice: Type.Optional(Type.Boolean()),
 	},
 	{ additionalProperties: false },
 );
@@ -37,8 +41,10 @@ const imageGenerationSettingsUpdateType = Type.Object(
 	{
 		textToImageProviderId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 129 }), Type.Null()])),
 		textToImageModelId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()])),
+		textToImageModelChoice: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
 		imageToImageProviderId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 129 }), Type.Null()])),
 		imageToImageModelId: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()])),
+		imageToImageModelChoice: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
 	},
 	{ additionalProperties: false, minProperties: 1 },
 );

@@ -896,6 +896,203 @@ describe("runAgentTurn", () => {
 		await expect(run.result).resolves.toMatchObject({ status: "completed" });
 		expect(events).toContainEqual({ type: "diagnostic", source: "observer", message: "observer failed" });
 	});
+
+	it("T1: does not execute a tool call truncated by the output limit", async () => {
+		const executions: string[] = [];
+		const contexts: Message[][] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(assistant([toolCall("w1", "typed", { value: "half" })], "length")),
+					successResponse(assistant([{ type: "text", text: "ok" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+		});
+		const events = await collect(run.events);
+		const result = await run.result;
+
+		expect(executions).toEqual([]);
+		expect(contexts[1]?.at(-1)).toMatchObject({
+			role: "toolResult",
+			toolCallId: "w1",
+			isError: true,
+			details: { code: "AGENT_TOOL_INPUT_INCOMPLETE" },
+		});
+		const lastMsg = contexts[1]?.at(-1);
+		const lastText = lastMsg?.role === "toolResult" ? lastMsg.content.find((part) => part.type === "text")?.text : "";
+		expect(lastText).toContain("output token limit");
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2, toolCalls: 0 });
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "tool_validation",
+				valid: false,
+				call: expect.objectContaining({ id: "w1" }),
+			}),
+		);
+		expect(events.filter((event) => event.type === "tool_execution_finish")).toHaveLength(1);
+	});
+
+	it("T2: executes completed calls that precede the truncated call", async () => {
+		const executions: string[] = [];
+		const contexts: Message[][] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(
+						assistant([toolCall("a", "typed", { value: "1" }), toolCall("b", "typed", { value: "2" })], "length"),
+					),
+					successResponse(assistant([{ type: "text", text: "ok" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+		});
+		const result = await run.result;
+
+		expect(executions).toEqual(["1"]);
+		expect(contexts[1]?.slice(-2)).toMatchObject([
+			{ role: "toolResult", toolCallId: "a", isError: false },
+			{
+				role: "toolResult",
+				toolCallId: "b",
+				isError: true,
+				details: { code: "AGENT_TOOL_INPUT_INCOMPLETE" },
+			},
+		]);
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2, toolCalls: 1 });
+	});
+
+	it("T3: executes a tool call that finished before a later truncated text block", async () => {
+		const executions: string[] = [];
+		const contexts: Message[][] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(
+						assistant([toolCall("a", "typed", { value: "1" }), { type: "text", text: "trailing" }], "length"),
+					),
+					successResponse(assistant([{ type: "text", text: "ok" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+		});
+		const result = await run.result;
+
+		expect(executions).toEqual(["1"]);
+		expect(contexts[1]?.at(-1)).toMatchObject({ role: "toolResult", toolCallId: "a", isError: false });
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2, toolCalls: 1 });
+	});
+
+	it("T4: fails after two output-limit continuations of truncated tool calls", async () => {
+		const executions: string[] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver([
+				successResponse(assistant([toolCall("t1", "typed", { value: "x" })], "length")),
+				successResponse(assistant([toolCall("t2", "typed", { value: "x" })], "length")),
+				successResponse(assistant([toolCall("t3", "typed", { value: "x" })], "length")),
+			]),
+		});
+		const result = await run.result;
+
+		expect(result).toMatchObject({
+			status: "failed",
+			modelCalls: 3,
+			failure: { code: "AGENT_OUTPUT_LIMIT_EXHAUSTED" },
+		});
+		expect(executions).toEqual([]);
+		expect(result.messages.at(-1)).toMatchObject({
+			role: "toolResult",
+			toolCallId: "t3",
+			isError: true,
+			details: { code: "AGENT_TOOL_INPUT_INCOMPLETE" },
+		});
+	});
+
+	it("T5: resets the truncation streak after a complete tool call", async () => {
+		const executions: string[] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver([
+				successResponse(assistant([toolCall("t1", "typed", { value: "x" })], "length")),
+				successResponse(assistant([toolCall("t2", "typed", { value: "x" })], "length")),
+				successResponse(assistant([toolCall("ok", "typed", { value: "y" })], "toolUse")),
+				successResponse(assistant([toolCall("t3", "typed", { value: "x" })], "length")),
+				successResponse(assistant([{ type: "text", text: "done" }])),
+			]),
+		});
+		const result = await run.result;
+
+		expect(result).toMatchObject({ status: "completed", modelCalls: 5, toolCalls: 1 });
+		expect(executions).toEqual(["y"]);
+	});
+
+	it("T6: skips a truncated call like any unstarted call when steering arrives", async () => {
+		const executions: string[] = [];
+		const steering = { role: "user", content: "change direction", timestamp: 2 } as const;
+		const steeringBatches: Message[][] = [[], [], [steering], []];
+		const contexts: Message[][] = [];
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(
+				[
+					successResponse(
+						assistant([toolCall("a", "typed", { value: "1" }), toolCall("b", "typed", { value: "2" })], "length"),
+					),
+					successResponse(assistant([{ type: "text", text: "redirected" }])),
+				],
+				(context) => contexts.push([...context.messages]),
+			),
+			takeSteeringMessages: async () => steeringBatches.shift() ?? [],
+		});
+		const result = await run.result;
+
+		expect(executions).toEqual(["1"]);
+		expect(contexts[1]?.slice(-3)).toMatchObject([
+			{ role: "toolResult", toolCallId: "a", isError: false },
+			{
+				role: "toolResult",
+				toolCallId: "b",
+				isError: true,
+				content: [{ type: "text", text: "Skipped due to queued user message." }],
+			},
+			steering,
+		]);
+		expect(result).toMatchObject({ status: "completed", modelCalls: 2 });
+	});
 });
 
 function request(responses: readonly ModelStreamResponse[]): AgentTurnRequest {
@@ -930,7 +1127,8 @@ function resolveResponse(response: ModelStreamResponse, index: number): Resolved
 function successResponse(message: AssistantMessage): ModelStreamResponse {
 	const stream = new LanguageModelStream();
 	stream.push({ type: "start", partial: message });
-	stream.push({ type: "done", reason: message.stopReason === "toolUse" ? "toolUse" : "stop", message });
+	const reason = message.stopReason === "toolUse" || message.stopReason === "length" ? message.stopReason : "stop";
+	stream.push({ type: "done", reason, message });
 	return { events: stream, result: stream.result() };
 }
 
@@ -951,7 +1149,10 @@ function failedResponse(error: unknown): ModelStreamResponse {
 	return { events: stream, result: stream.result() };
 }
 
-function assistant(content: AssistantMessage["content"], stopReason: "stop" | "toolUse" = "stop"): AssistantMessage {
+function assistant(
+	content: AssistantMessage["content"],
+	stopReason: AssistantMessage["stopReason"] = "stop",
+): AssistantMessage {
 	return {
 		role: "assistant",
 		content,

@@ -1,13 +1,15 @@
-import { BotAvatar } from "@shared/components/BotAvatar";
 import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ChatAgentMessageViewModel, ChatToolCallPresentationViewModel } from "@shared/store/chat-atoms";
 import type { Usage } from "@astravia/ai/protocol";
 import { useThemeSurface } from "@astravia-org/theme-sdk/appearance";
+import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "@astravia-org/theme-ui/appearance/ThemeSurface";
-import { AgentAvatarView } from "@astravia-org/theme-ui/chat/AgentAvatarView";
 import { AssistantMessage as AssistantMessagePrimitive } from "@astravia-org/theme-ui/chat/AssistantMessageView";
+import { AgentAvatarView } from "@astravia-org/theme-ui/chat/AgentAvatarView";
 import { Message } from "@astravia-org/theme-ui/chat/MessageView";
 import { MessageLayout } from "@astravia-org/theme-ui/chat/MessageLayoutView";
+import { ProgressGroup } from "@astravia-org/theme-ui/chat/ProgressGroupView";
+import { FoldAway } from "@astravia-org/theme-ui/shared/FoldAway";
 import { useAtomValue } from "jotai";
 import { createContext, type ReactNode, useCallback, useContext, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,8 +17,9 @@ import { MessageCardsHost } from "../components/MessageCardsHost";
 import { CopyButton, formatTime, RelativeTimeLabel } from "../components/message-list/MessageActions";
 import { SegmentRenderer } from "../components/message-list/MessageBlockSegments";
 import { MessageTokenUsage } from "../components/message-list/MessageTokenUsage";
-import type { ReplySegment } from "../components/message-list/replySegments";
 import { useExpansion } from "../components/message-list/expansionStore";
+import { selectReplyActivity } from "../components/message-list/replyActivityModel";
+import type { ReplySegment } from "../components/message-list/replySegments";
 import { type BlockSegment, segmentKey } from "../components/message-list/messageBlockModel";
 import { workSegmentKey } from "../components/message-list/progressGroupModel";
 import { formatTurnDuration } from "../components/message-list/turnDuration";
@@ -32,36 +35,31 @@ import { ConversationUsagesContext } from "./usages";
 export interface AgentMessageInput {
 	readonly message: ChatAgentMessageViewModel;
 	readonly isTail: boolean;
+	/** The user has sent another message since: only the conclusion stays in view. */
+	readonly isEarlier?: boolean;
 	/** The conversation has a running Turn. */
 	readonly isStreaming: boolean;
 	readonly exportMode?: boolean;
 	readonly pendingLabel?: string;
 	readonly participant?: ConversationParticipantViewModel;
 	readonly predicting?: boolean;
-	readonly sessionUsages?: readonly Usage[];
 	readonly openTeamMember?: (memberId: string) => void;
+	readonly sessionUsages?: readonly Usage[];
 	/** Place in a reply the agent resumed without a user message; absent for a reply of one message. */
 	readonly replySegment?: ReplySegment;
 }
 
-type FoldState =
-	| {
-			readonly kind: "streaming";
-			readonly count: number;
-			readonly startedAt: number | undefined;
-			readonly waitingForFirstActivity: boolean;
-	  }
-	| { readonly kind: "complete"; readonly count: number; readonly exportPanelId: string | undefined };
+interface FoldState {
+	readonly count: number;
+	readonly exportPanelId: string | undefined;
+}
 
 interface AgentMessageState {
 	readonly input: AgentMessageInput;
 	readonly model: AssistantMessageModel;
-	readonly expanded: boolean;
-	readonly toggleExpanded: () => void;
 	readonly exportFoldPanelId: string | undefined;
 	readonly labels: AgentMessageLabels;
 	readonly isAwaitingFirstActivity: boolean;
-	readonly awaitingLabel: string;
 	readonly fold: FoldState | null;
 	/** Usage shown with the reply: the whole reply's on its last message. */
 	readonly usages: readonly Usage[];
@@ -72,54 +70,51 @@ interface AgentMessageState {
 
 type AgentMessageLabels = ReturnType<typeof useAgentMessageLabels>;
 
-function useAgentMessageLabels() {
+function useAgentMessageLabels(stopped: boolean) {
 	const { t } = useTranslation("chat");
 	return useMemo(() => {
 		const phrases = t("messageList.streamingPhrases", { returnObjects: true });
 		return {
 			processing: t("messageList.assistantMessage.processing"),
-			waiting: t("messageList.assistantMessage.waiting"),
-			preparing: t("messageList.assistantMessage.preparing"),
+			stopped: t("messageList.assistantFoldTip.stopped"),
 			predicting: t("messageList.assistantMessage.predicting"),
-			streamingFold: (elapsed: number) =>
-				t("messageList.assistantFoldTip.streaming", {
-					duration: formatTurnDuration(elapsed, t),
-				}),
-			waitingFold: (elapsed: number) =>
-				t("messageList.assistantFoldTip.waiting", {
-					duration: formatTurnDuration(elapsed, t),
-				}),
 			// 被折走的过程里一个阶段都没有（例如只有零散的单次调用）时，不说数量。
 			expandFold: (count: number) =>
-				count === 0
+				stopped
+					? t("messageList.assistantFoldTip.stopped")
+					: count === 0
 					? t("messageList.assistantFoldTip.work.expandZero")
 					: t("messageList.assistantFoldTip.work.expand", { count }),
 			collapseFold: (count: number) =>
-				count === 0
+				stopped
+					? t("messageList.assistantFoldTip.stopped")
+					: count === 0
 					? t("messageList.assistantFoldTip.work.collapseZero")
 					: t("messageList.assistantFoldTip.work.collapse", { count }),
 			doneFold: t("messageList.assistantFoldTip.done", { defaultValue: "完成" }),
 			streamingPhrases: Array.isArray(phrases) ? (phrases as string[]) : [],
 		};
-	}, [t]);
+	}, [t, stopped]);
 }
 
 function useAgentMessageInputState(input: AgentMessageInput): AgentMessageState {
 	const { message, exportMode = false } = input;
-	// 展开态外置：Virtuoso 会卸载滚出视窗的高条目，组件内 state 会被清掉。
-	// 已完成的消息中间步骤默认合上，用户可点击“已完成”随时展开查看。
-	const [expanded, toggleExpanded] = useExpansion(`fold:${message.id}`, false);
 	const generatedId = useId();
 	const exportFoldPanelId = exportMode ? `export-assistant-fold-${generatedId}` : undefined;
 	const model = useAssistantMessageModel({
-		expanded,
 		exportMode,
 		isStreaming: input.isStreaming,
 		isTailMessage: input.isTail,
+		isEarlier: input.isEarlier ?? false,
 		message,
 		predicting: input.predicting ?? false,
 	});
-	const labels = useAgentMessageLabels();
+	const labels = useAgentMessageLabels(message.phase === "aborted" || message.phase === "failed");
+	const hasBlocks = message.blocks.length > 0;
+	const isAwaitingFirstActivity = model.isCurrentlyStreaming && !hasBlocks && (message.text?.length ?? 0) === 0;
+	// 会话里没有整条回复的折叠条；导出的静态页面仍把过程收在它下面。
+	const fold: FoldState | null =
+		exportMode && model.foldData ? { count: model.workFoldCount, exportPanelId: exportFoldPanelId } : null;
 	const toolCallPresentations = useMemo(
 		() => new Map(message.toolCallPresentations?.map((presentation) => [presentation.toolCallId, presentation]) ?? []),
 		[message.toolCallPresentations],
@@ -131,39 +126,19 @@ function useAgentMessageInputState(input: AgentMessageInput): AgentMessageState 
 				: undefined,
 		[toolCallPresentations],
 	);
-	const hasBlocks = message.blocks.length > 0;
-	const isAwaitingFirstActivity = model.isCurrentlyStreaming && !hasBlocks && (message.text?.length ?? 0) === 0;
-	const awaitingLabel =
-		input.pendingLabel ?? (message.modelRequestStartedAt === undefined ? labels.preparing : labels.waiting);
-	const fold: FoldState | null = model.isCurrentlyStreaming
-		? {
-				kind: "streaming",
-				count: message.blocks.length,
-				startedAt:
-					(isAwaitingFirstActivity ? message.modelRequestStartedAt : undefined) ??
-					message.startedAt ??
-					message.timestamp,
-				waitingForFirstActivity: isAwaitingFirstActivity,
-			}
-		: model.foldData
-			? { kind: "complete", count: model.workFoldCount, exportPanelId: exportFoldPanelId }
-			: null;
 	const usages = input.replySegment?.replyUsages ?? message.usages ?? [];
 	const showTokenUsage = !exportMode && usages.length > 0;
 	return {
 		input,
 		model,
-		expanded,
-		toggleExpanded,
 		exportFoldPanelId,
 		labels,
+		presentationFor,
 		isAwaitingFirstActivity,
-		awaitingLabel,
 		fold,
 		usages,
 		showTokenUsage,
 		hasActions: model.conclusionText.length > 0 || showTokenUsage,
-		presentationFor,
 	};
 }
 
@@ -192,7 +167,9 @@ export function AgentMessageProvider({
 	return (
 		<AgentMessageContext.Provider value={state}>
 			<Message.Root>
-				<MessageLayout.Incoming className={surface?.rootClassName} data-theme-surface-root="chat.assistantMessage">
+				<MessageLayout.Incoming
+					className={cn("group/agent-message", surface?.rootClassName)}
+					data-theme-surface-root="chat.assistantMessage">
 					<ThemeSurface slot="chat.assistantMessage" />
 					<MessageLayout.IncomingSurface>{children}</MessageLayout.IncomingSurface>
 				</MessageLayout.Incoming>
@@ -224,13 +201,16 @@ function AgentMessageRoot({ children }: { readonly children?: ReactNode }) {
 			input={{
 				message,
 				isTail: row.isTail,
+				isEarlier: row.isEarlier ?? false,
 				isStreaming,
 				predicting,
 				sessionUsages,
 				...(awaitingOutput && feed.pendingLabel ? { pendingLabel: feed.pendingLabel } : {}),
-				...(row.participant ? { participant: row.participant } : {}),
 				...(row.replySegment ? { replySegment: row.replySegment } : {}),
-				...(feed.capabilities.openTeamMember ? { openTeamMember: feed.capabilities.openTeamMember } : {}),
+				...(row.participant ? { participant: row.participant } : {}),
+				...(feed.capabilities.openTeamMember
+					? { openTeamMember: feed.capabilities.openTeamMember }
+					: {}),
 			}}
 		>
 			{children}
@@ -238,107 +218,104 @@ function AgentMessageRoot({ children }: { readonly children?: ReactNode }) {
 	);
 }
 
-/** Avatar, author, time, Turn duration and the running status. */
+/** What woke the agent, on a message that continues a reply; an ordinary reply starts with its content. */
 function AgentMessageHeader() {
-	const { t } = useTranslation("chat");
-	const { input, model, labels, isAwaitingFirstActivity, awaitingLabel } = useAgentMessagePart("AgentMessage.Header");
-	const { message, participant } = input;
+	const { input, model, labels } = useAgentMessagePart("AgentMessage.Header");
 	const resumes = input.replySegment?.resumes;
-	if (resumes) {
-		return (
-			<AgentMessageWakeHeader
-				message={message}
-				previousEndedAt={resumes.previousEndedAt}
-				durationAvailable={model.durationAvailable}
-				status={
-					model.isCurrentlyStreaming ? (isAwaitingFirstActivity ? awaitingLabel : labels.processing) : undefined
-				}
-			/>
-		);
-	}
+	if (!resumes && !input.participant) return null;
 	return (
-		<MessageLayout.Header>
-			<MessageLayout.HeaderLeading asChild>
-				{participant ? (
-					<AgentAvatarView
-						name={participant.name}
-						avatar={participant.avatar}
-						active={model.isCurrentlyStreaming}
-						size="lg"
-					/>
-				) : (
-					<BotAvatar active={model.isCurrentlyStreaming} />
-				)}
-			</MessageLayout.HeaderLeading>
-			<Message.Author>{participant?.name ?? "Astravia"}</Message.Author>
-			{message.timestamp ? <Message.Meta>{formatTime(message.timestamp)}</Message.Meta> : null}
-			{model.durationAvailable ? (
-				<>
-					<span className="text-[11px] text-muted-foreground/20">·</span>
-					<Message.Meta>{formatTurnDuration(message.durationSeconds ?? 0, t)}</Message.Meta>
-				</>
+		<>
+			{input.participant ? (
+				<MessageLayout.Header>
+					<MessageLayout.HeaderLeading asChild>
+						<AgentAvatarView
+							name={input.participant.name}
+							avatar={input.participant.avatar}
+							active={model.isCurrentlyStreaming}
+							size="lg"
+						/>
+					</MessageLayout.HeaderLeading>
+					<Message.Author>{input.participant.name}</Message.Author>
+				</MessageLayout.Header>
 			) : null}
-			{model.isCurrentlyStreaming ? (
-				<Message.Status className="flex">
-					<AssistantMessagePrimitive.StreamingStatus
-						label={isAwaitingFirstActivity ? awaitingLabel : labels.processing}
-					/>
-				</Message.Status>
+			{resumes ? (
+				<AgentMessageWakeHeader
+					message={input.message}
+					previousEndedAt={resumes.previousEndedAt}
+					durationAvailable={model.durationAvailable}
+					status={model.isCurrentlyStreaming ? (input.pendingLabel ?? labels.processing) : undefined}
+				/>
 			) : null}
-		</MessageLayout.Header>
+		</>
 	);
 }
 
-/** The work summary bar: elapsed time while running, then a toggle for the process steps. */
+/** In an export, the toggle for the process steps kept out of the answer; the page's own script opens it. */
 function AgentMessageFold() {
-	const { fold, expanded, toggleExpanded, labels } = useAgentMessagePart("AgentMessage.Fold");
-	if (fold?.kind === "streaming") {
-		return (
+	const { fold, labels } = useAgentMessagePart("AgentMessage.Fold");
+	if (!fold) return null;
+	return (
+		<div className="flex flex-col">
 			<AssistantMessagePrimitive.Fold
-				state="streaming"
 				count={fold.count}
-				expanded
-				startedAt={fold.startedAt}
-				waitingForFirstActivity={fold.waitingForFirstActivity}
-				onToggle={() => undefined}
-				labels={labels}
-			/>
-		);
-	}
-	if (fold?.kind === "complete") {
-		return (
-			<AssistantMessagePrimitive.Fold
-				state="complete"
-				count={fold.count}
-				expanded={expanded}
-				onToggle={toggleExpanded}
+				expanded={false}
+				onToggle={() => {}}
 				exportPanelId={fold.exportPanelId}
 				labels={labels}
 			/>
-		);
-	}
-	return null;
+		</div>
+	);
 }
 
-/** Thinking, tool calls and text of the reply, grouped into work segments. */
+/** Stands for everything before the conclusion of an earlier reply; opens to show it again. */
+function EarlierStepsToggle({
+	durationSeconds,
+	expanded,
+	onToggle,
+}: {
+	readonly durationSeconds: number | undefined;
+	readonly expanded: boolean;
+	readonly onToggle: () => void;
+}) {
+	const { t } = useTranslation("chat");
+	const title = durationSeconds
+		? t("messageList.progressGroup.workedFor", { duration: formatTurnDuration(durationSeconds, t) })
+		: t("messageList.progressGroup.worked");
+	return (
+		<ProgressGroup.Root blockCount={1} done expanded={expanded} onToggle={onToggle}>
+			<ProgressGroup.Frame>
+				<ProgressGroup.Trigger data-earlier-steps="">
+					<ProgressGroup.Title>{title}</ProgressGroup.Title>
+					<ProgressGroup.Chevron />
+				</ProgressGroup.Trigger>
+			</ProgressGroup.Frame>
+		</ProgressGroup.Root>
+	);
+}
+
+/**
+ * The reply in the order it happened: every text stays visible, and the thinking and tool calls
+ * between two texts share one row that opens to show the steps. Once the user has sent another
+ * message, everything before the conclusion folds into one row.
+ */
 function AgentMessageContent() {
-	const { input, model, expanded, labels, exportFoldPanelId, isAwaitingFirstActivity, presentationFor } =
+	const { input, model, exportFoldPanelId, isAwaitingFirstActivity, presentationFor } =
 		useAgentMessagePart("AgentMessage.Content");
 	const { message, exportMode = false } = input;
 	const {
 		segments,
-		processSegments,
-		answerSegments,
 		exportProcessSegments,
 		streamingTailIndex,
 		isCurrentlyStreaming,
 		liveThinkingId,
-		foldData,
+		earlierSegmentKeys,
 	} = model;
+	const [earlierExpanded, toggleEarlier] = useExpansion(`earlier:${message.id}`);
 	if (message.blocks.length === 0) {
 		if (isAwaitingFirstActivity) return null;
 		return (
 			<div
+				data-tail-content=""
 				className="text-[14px] leading-[1.6] text-foreground"
 				style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
 			>
@@ -347,82 +324,68 @@ function AgentMessageContent() {
 		);
 	}
 
-	const hasFoldedProcess =
-		!exportMode && !isCurrentlyStreaming && Boolean(foldData) && (processSegments?.length ?? 0) > 0;
-
 	return (
-		<div className="flex flex-col gap-0.5">
+		// 消息流据此让新行从状态标签上方逐渐露出（message-feed/tail-stage）。
+		<div className="flex flex-col gap-0.5" data-tail-content="">
 			{exportProcessSegments.length > 0 && (
 				<div id={exportFoldPanelId} data-export-collapse-panel="" hidden className="flex flex-col gap-0.5">
 					{exportProcessSegments.map((segment) => (
 						<SegmentRenderer
 							key={`export-${segmentKey(segment)}`}
 							segment={segment}
-							presentation={presentationFor(segment)}
 							exportMode
 						/>
 					))}
 				</div>
 			)}
-			{hasFoldedProcess ? (
-				<>
-					{expanded && (
-						<AssistantMessagePrimitive.ProcessContainer completedLabel={labels.doneFold}>
-							{processSegments?.map((segment) => (
-								<WorkSegmentRenderer
-									key={workSegmentKey(segment)}
-									segment={segment}
-									isStreamingTail={false}
-									isLiveActivity={false}
-									liveThinkingId={null}
-									presentation={presentationFor(segment as BlockSegment)}
-									onTeamMemberOpen={input.openTeamMember}
-									animateIn={false}
-									exportMode={exportMode}
-								/>
-							))}
-						</AssistantMessagePrimitive.ProcessContainer>
-					)}
-					{(answerSegments ?? segments).map((segment, index) => (
+			{/* 与收起的内容同一条曲线：这一行长出来的同时下面在变矮，结论只往一个方向走。 */}
+			{exportMode ? null : (
+				<FoldAway key="earlier-toggle" folded={!earlierSegmentKeys}>
+					<EarlierStepsToggle
+						durationSeconds={message.durationSeconds}
+						expanded={earlierExpanded}
+						onToggle={toggleEarlier}
+					/>
+				</FoldAway>
+			)}
+			{segments.map((segment, index) => {
+				const key = workSegmentKey(segment);
+				const isLast = isCurrentlyStreaming && index === segments.length - 1;
+				return (
+					<FoldAway key={key} folded={!earlierExpanded && (earlierSegmentKeys?.has(key) ?? false)}>
 						<WorkSegmentRenderer
-							key={workSegmentKey(segment)}
 							segment={segment}
 							isStreamingTail={index === streamingTailIndex}
-							isLiveActivity={isCurrentlyStreaming && index === (answerSegments ?? segments).length - 1}
+							isLiveActivity={isLast}
 							liveThinkingId={liveThinkingId}
 							presentation={presentationFor(segment as BlockSegment)}
 							onTeamMemberOpen={input.openTeamMember}
-							animateIn={isCurrentlyStreaming && index === (answerSegments ?? segments).length - 1}
+							animateIn={isLast}
 							exportMode={exportMode}
 						/>
-					))}
-				</>
-			) : (
-				segments.map((segment, index) => (
-					<WorkSegmentRenderer
-						key={workSegmentKey(segment)}
-						segment={segment}
-						isStreamingTail={index === streamingTailIndex}
-						isLiveActivity={isCurrentlyStreaming && index === segments.length - 1}
-						liveThinkingId={liveThinkingId}
-						presentation={presentationFor(segment as BlockSegment)}
-						onTeamMemberOpen={input.openTeamMember}
-						animateIn={isCurrentlyStreaming && index === segments.length - 1}
-						exportMode={exportMode}
-					/>
-				))
-			)}
+					</FoldAway>
+				);
+			})}
 		</div>
 	);
 }
 
-/** Rotating phrases under a reply that is producing output. */
+/** Status below the content: running from sending until the reply ends, or stopped by the user; a phase the host names comes first. */
 function AgentMessageStreamingIndicator() {
-	const { model, isAwaitingFirstActivity, labels } = useAgentMessagePart("AgentMessage.StreamingIndicator");
-	if (!model.isCurrentlyStreaming || isAwaitingFirstActivity) return null;
+	const { input, model, isAwaitingFirstActivity, labels } = useAgentMessagePart("AgentMessage.StreamingIndicator");
+	if (!model.isCurrentlyStreaming) {
+		// 被用户停下的回复没有收尾文字，在同一位置说明它为什么到此为止。
+		if (input.message.phase !== "aborted" || input.exportMode) return null;
+		return <div className="mt-2 text-[13px] text-muted-foreground/70">{labels.stopped}</div>;
+	}
+	const phrases = isAwaitingFirstActivity && input.pendingLabel ? [input.pendingLabel] : labels.streamingPhrases;
 	return (
-		<div className="mt-2 flex items-center">
-			<AssistantMessagePrimitive.StreamingIndicator phrases={labels.streamingPhrases} />
+		// 独立成层：里面的头像与文字不随正文的小数行高重新取整（message-feed/tail-stage 只给它整像素位移）。
+		<div className="mt-2 flex items-center will-change-transform">
+			<AssistantMessagePrimitive.StreamingIndicator
+				phrases={phrases}
+				activity={selectReplyActivity(input.message.blocks, input.message.text)}
+			/>
 		</div>
 	);
 }
@@ -441,7 +404,7 @@ function AgentMessageActions({ children }: { readonly children?: ReactNode }) {
 	);
 }
 
-/** One row of reply actions (copy, usage, then time); collapses when empty. */
+/** One row of reply actions (copy, usage, prediction, then time); collapses when empty. */
 function AgentMessageActionBar({ children }: { readonly children?: ReactNode }) {
 	return <div className="flex items-center gap-1 empty:hidden">{children}</div>;
 }
@@ -461,6 +424,34 @@ function AgentMessageTime() {
 	return <RelativeTimeLabel endedAt={endedAt} />;
 }
 
+/**
+ * When the reply started and how long it took. Shown only while the pointer (or focus) is on
+ * the reply; it keeps its place, so nothing shifts. An export has no hover and always shows it.
+ */
+function AgentMessageTiming() {
+	const { t } = useTranslation("chat");
+	const { input, model } = useAgentMessagePart("AgentMessage.Timing");
+	const { message, exportMode, replySegment } = input;
+	const parts = [
+		message.timestamp ? formatTime(message.timestamp) : "",
+		// A resumed message already states its duration in the wake header.
+		model.durationAvailable && !replySegment?.resumes ? formatTurnDuration(message.durationSeconds ?? 0, t) : "",
+	].filter(Boolean);
+	if (parts.length === 0) return null;
+	return (
+		<Message.Meta
+			data-reply-timing=""
+			className={cn(
+				"whitespace-nowrap",
+				!exportMode &&
+					"opacity-0 transition-opacity duration-150 group-focus-within/agent-message:opacity-100 group-hover/agent-message:opacity-100",
+			)}
+		>
+			{parts.join(" · ")}
+		</Message.Meta>
+	);
+}
+
 /** Tokens and cost of the reply, compared with the whole conversation. */
 function AgentMessageTokenUsage() {
 	const { input, usages, showTokenUsage } = useAgentMessagePart("AgentMessage.TokenUsage");
@@ -468,11 +459,15 @@ function AgentMessageTokenUsage() {
 	return <MessageTokenUsage usages={usages} sessionUsages={input.sessionUsages} />;
 }
 
-/** Shown on the newest reply while the Runtime predicts the next prompt. */
+/** Shown while the Runtime predicts the next prompt; sits before the hover-only timing, whose place looks empty. */
 function AgentMessagePredictingStatus() {
 	const { model, labels } = useAgentMessagePart("AgentMessage.PredictingStatus");
 	if (!model.isPredicting) return null;
-	return <AssistantMessagePrimitive.PredictingStatus label={labels.predicting} />;
+	return (
+		<span className="mx-1 inline-flex whitespace-nowrap">
+			<AssistantMessagePrimitive.PredictingStatus label={labels.predicting} />
+		</span>
+	);
 }
 
 /** Plugin and subagent cards produced by the reply. */
@@ -501,16 +496,17 @@ export function AgentMessageBody() {
 				<AgentMessageActionBar>
 					<AgentMessageCopyAction />
 					<AgentMessageTokenUsage />
+					<AgentMessagePredictingStatus />
 					<AgentMessageTime />
+					<AgentMessageTiming />
 				</AgentMessageActionBar>
-				<AgentMessagePredictingStatus />
 			</AgentMessageActions>
 			<AgentMessageCards />
 		</>
 	);
 }
 
-/** Parts for `<Conversation.AgentMessage>` templates. */
+/** Parts for `<Conversation.AgentMessage>` templates (ADR-0147). */
 export const AgentMessage = {
 	Root: AgentMessageRoot,
 	Header: AgentMessageHeader,
@@ -521,6 +517,7 @@ export const AgentMessage = {
 	ActionBar: AgentMessageActionBar,
 	CopyAction: AgentMessageCopyAction,
 	Time: AgentMessageTime,
+	Timing: AgentMessageTiming,
 	TokenUsage: AgentMessageTokenUsage,
 	PredictingStatus: AgentMessagePredictingStatus,
 	Cards: AgentMessageCards,

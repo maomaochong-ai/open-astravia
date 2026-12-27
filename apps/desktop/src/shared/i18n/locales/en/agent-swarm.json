@@ -1,0 +1,257 @@
+{
+	"stage": {
+		"end": {
+			"eyebrow": "End swarm",
+			"tag": "Changes kept",
+			"title_other": "{{count}} workers have changes that have not landed",
+			"description": "Landing writes the changes into your folder as uncommitted edits. Once the swarm has ended, discarded changes can't be restored.",
+			"changes_other": "{{count}} files not landed",
+			"landAll": "Land all",
+			"reviewEach": "Review each",
+			"discardAll": "Discard all",
+			"keepRunning": "Not yet",
+			"close": "Close"
+		},
+		"restart": {
+			"eyebrow": "Swarm paused",
+			"tag": "Interrupted by restart",
+			"title": "The swarm was interrupted by a restart",
+			"unfinished_other": "{{count}} workers did not finish",
+			"description": "Astravia does not start it again by itself, so nothing is spent while you are away. Continue picks up the unfinished work; all changes are kept.",
+			"continue": "Continue",
+			"end": "End swarm",
+			"later": "Later",
+			"close": "Close"
+		}
+	},
+	"chat": {
+		"undoLand": "Undo"
+	},
+	"state": {
+		"working": "Working",
+		"waiting": "Waiting",
+		"idle": "Idle",
+		"queued": "Queued",
+		"blocked": "Blocked",
+		"retired": "Retired",
+		"paused": "Paused"
+	},
+	"coordinator": {
+		"name": "Queen",
+		"thinking": "Thinking",
+		"standby": "Standing by"
+	},
+	"workerKind": {
+		"general": "General",
+		"readonly": "Read-only",
+		"verifier": "Verifier"
+	},
+	"view": {
+		"overview": "Overview",
+		"board": "Board",
+		"hive": "Hive map",
+		"landings": "Landings"
+	},
+	"overview": {
+		"all": "All",
+		"team": "Team",
+		"goal": "Goal",
+		"noGoal": "No goal recorded",
+		"tasks": "Tasks",
+		"noTasks": "No tasks planned yet",
+		"steps": "Todo",
+		"done": "{{done}} of {{total}} done",
+		"taskStatus": {
+			"pending": "Not started",
+			"in_progress": "In progress",
+			"done": "Done",
+			"cancelled": "Cancelled"
+		},
+		"openRecord": "View record",
+		"sharedWorkspace": "Shared folder",
+		"sharedWorkspaceHint": "Workers edit your project folder directly. Changes take effect at once and can't be undone per worker.",
+		"ownedPaths": "Files it owns"
+	},
+	"summary": {
+		"active": "{{workers}} workers · {{busy}} busy · {{cost}}",
+		"paused": "Paused · {{workers}} workers · all changes kept",
+		"ended": "Ended · {{workers}} workers"
+	},
+	"retiredGroup_other": "Retired ({{count}})",
+	"intent": {
+		"question": "Asked",
+		"reply": "Replied",
+		"inform": "FYI",
+		"failed": "Failed",
+		"notice": "Notice"
+	},
+	"waitingDetail": "{{what}} · {{minutes}} min",
+	"retry": "Retry {{attempt}}/{{max}}",
+	"blocked": {
+		"conflict_other": "Sync conflict · {{count}} files",
+		"requestFailed": "Request failed"
+	},
+	"todo": "Todo {{done}}/{{total}}",
+	"unlanded_other": "{{count}} files not landed",
+	"system": {
+		"landed_other": "Queen landed @{{worker}}'s changes · {{count}} files",
+		"landedVerified_other": "Queen landed @{{worker}}'s changes · {{count}} files · verified",
+		"landedOutdated_other": "Queen landed @{{worker}}'s changes · {{count}} files · changed since verified",
+		"discarded": "@{{worker}}'s changes were discarded; restore them from the landing log",
+		"retired": "@{{worker}} retired",
+		"conflict_other": "@{{worker}} hit a sync conflict · {{count}} files",
+		"directive": "You messaged @{{worker}} directly: {{excerpt}}"
+	},
+	"board": {
+		"newPosts_other": "{{count}} new posts",
+		"showMore": "Show more",
+		"showLess": "Show less",
+		"empty": "No posts yet",
+		"awaitingReply": "Waiting on {{name}}"
+	},
+	"hive": {
+		"openRecordHint": "Click again to open the conversation"
+	},
+	"pauseSwarm": "Pause",
+	"resumeSwarm": "Continue",
+	"landSwarm": "Land",
+	"endSwarm": "End swarm",
+	"a11y": {
+		"bee": "{{name}}, {{state}}",
+		"beeDetail": "{{name}}, {{state}}: {{detail}}"
+	},
+	"card": {
+		"title": "Swarm",
+		"busy_other": "{{count}} busy",
+		"blocked_other": "{{count}} blocked",
+		"unlanded_other": "{{count}} not landed",
+		"more": "+{{count}}",
+		"moreTasks_other": "{{count}} more tasks",
+		"excludesExternal": "Excludes external agents",
+		"open": "Open the swarm panel"
+	},
+	"reply": {
+		"title": "{{name}} replied",
+		"instruction": "You asked:",
+		"openRecord": "View record",
+		"pendingTitle": "Sent to {{name}}",
+		"pending": "Waiting for its reply…"
+	},
+	"tab": "Swarm",
+	"switcher": {
+		"label": "Swarm to review",
+		"latest": "Latest · {{time}}",
+		"earlier": "Earlier #{{index}} · {{time}}"
+	},
+	"browserProfile": "browser profile {{profileId}}",
+	"errors": {
+		"actionFailed": "The swarm action didn't finish",
+		"unavailable": "This conversation isn't running a swarm",
+		"notRunning": "The swarm is paused or has ended, so the message wasn't sent",
+		"unknownWorker": "There's no worker by that name",
+		"retiredWorker": "That worker has retired",
+		"directMessageFailed": "Couldn't send to @{{worker}}"
+	},
+	"landingLog": {
+		"files_other": "{{count}} files",
+		"verified": "Verified",
+		"discarded": "Changes discarded",
+		"undo": "Undo",
+		"restore": "Restore",
+		"undone": "Undone",
+		"restored": "Restored",
+		"outdated": "Changed since verified",
+		"moreFiles_other": "{{count}} more"
+	},
+	"direct": {
+		"empty": "Write something for @{{worker}} before sending",
+		"emptyTitle": "Nothing to send"
+	},
+	"teamRetirement": {
+		"title": "Agent Team is now part of Swarm",
+		"message": "{{teams}} teams became skills and {{conversations}} team conversations became ordinary conversations. The original team data and member records were moved to the archive.",
+		"showArchive": "Show archive"
+	},
+	"profileRetirement": {
+		"title": "Agents are now skills",
+		"message": "{{profiles}} agents you created became skills, and {{tasks}} scheduled tasks now start with the matching skill. The original agent profiles were moved to the archive.",
+		"showArchive": "Show archive"
+	},
+	"guide": {
+		"title": "Learn about swarm mode",
+		"open": "View",
+		"description": "Follow one example to see how a group of workers gets a job done together.",
+		"close": "Close",
+		"next": "Next",
+		"done": "Got it",
+		"docs": "Read the docs",
+		"request": "Add online booking to the coffee shop website",
+		"followUp": "How is it going?",
+		"goal": "Add online booking to the coffee shop website",
+		"tasks": {
+			"research": "See how similar sites handle booking",
+			"page": "Build the booking page and form",
+			"server": "Save bookings and send confirmations",
+			"checker": "Try the whole flow and look for problems"
+		},
+		"posts": {
+			"ask": "What do similar sites ask for?",
+			"found": "Just name, phone, date, and party size.",
+			"date": "What date format should I send?",
+			"format": "Like this: 2026-12-24."
+		},
+		"steps": {
+			"plan": {
+				"title": "You set the goal, the queen plans",
+				"body": "The Agent you are talking to is the queen. It splits up the task and gives each part to a worker. You set nothing up."
+			},
+			"work": {
+				"title": "Workers work at the same time",
+				"body": "They ask each other when something is unclear. Click a bee to see what it is doing."
+			},
+			"merge": {
+				"title": "Changes are merged when ready",
+				"body": "For code, each worker edits its own copy by default, so nobody overwrites anyone. Try merging the changes, then undoing it."
+			},
+			"report": {
+				"title": "The queen checks and reports",
+				"body": "When everything is done, the queen tells you the result. To change something midway, just tell it."
+			},
+			"fit": {
+				"title": "When to use it",
+				"body": "Use it when the work splits into separate parts. Every worker costs model usage, so skip it for small things."
+			}
+		},
+		"merge": {
+			"copy": "@{{worker}}'s copy",
+			"project": "Your project",
+			"land": "Merge",
+			"landLabel": "Merge @{{worker}}'s changes",
+			"undoLabel": "Undo @{{worker}}'s changes",
+			"untouched": "The workers are editing copies. Your project hasn't changed.",
+			"some": "One worker's changes are in. Normally the queen does this for you.",
+			"all": "All changes are in your project. You can undo them until the swarm ends."
+		},
+		"fit": {
+			"prompt": "Pick a task to see whether it suits a swarm.",
+			"swarm": "Good for a swarm",
+			"single": "One Agent is enough",
+			"typo": {
+				"task": "Fix a typo on the home page",
+				"why": "It takes a moment. Sending workers would be slower and cost more."
+			},
+			"compare": {
+				"task": "Compare five products in a table",
+				"why": "Each worker looks up a product at the same time, then the results are combined."
+			},
+			"pages": {
+				"task": "Design six screens for an app",
+				"why": "Settle the style first, then give each worker a few screens."
+			},
+			"chain": {
+				"task": "Track down a bug with an unknown cause",
+				"why": "Each step depends on the one before, so workers would only wait for each other."
+			}
+		}
+	}
+}

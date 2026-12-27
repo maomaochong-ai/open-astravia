@@ -1,6 +1,7 @@
 import type { PluginCommandRunResult } from "@astravia-org/plugin-sdk";
 import { enqueueWrite, getGitCommand } from "./runtime";
 import type { ChangeEntry, ChangeSection } from "./types";
+import { parseNumstatZ } from "./turnSnapshot";
 import { rebaseOntoWorkspace } from "./workspacePath";
 
 /** Max git processes in flight for a per-file fan-out (one `git diff` each). */
@@ -293,6 +294,38 @@ export async function diffStatForEntries(
 
 	return { additions, deletions };
 }
+export interface FileLineCounts {
+	additions: number;
+	deletions: number;
+}
+
+/** Key of a file's line counts: the same path can be changed on both sides, each with its own numbers. */
+export function lineCountKey(section: ChangeSection, path: string): string {
+	return `${section}:${path}`;
+}
+
+/**
+ * Line counts of every staged and unstaged file, in two git calls whatever the
+ * number of files. Untracked, conflicting and binary files have none.
+ */
+export async function fileLineCounts(root: string): Promise<Map<string, FileLineCounts>> {
+	const out = new Map<string, FileLineCounts>();
+	const sides = [
+		["staged", ["diff", "--cached", "--numstat", "-z"]],
+		["unstaged", ["diff", "--numstat", "-z"]],
+	] as const;
+	await Promise.all(
+		sides.map(async ([section, args]) => {
+			const res = await git(root, [...args]);
+			if (res.exitCode !== 0) return;
+			for (const [path, counts] of parseNumstatZ(res.stdout)) {
+				if (!counts.binary) out.set(lineCountKey(section, path), { additions: counts.additions, deletions: counts.deletions });
+			}
+		}),
+	);
+	return out;
+}
+
 /**
  * Run a mutating git command. NOT queued — callers inside an {@link enqueueWrite}
  * task must use this one, since enqueuing from within a queued task would wait

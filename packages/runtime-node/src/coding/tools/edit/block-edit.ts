@@ -104,7 +104,7 @@ function resolveBlocks(
 					.map((match) => match.start)
 					.join(
 						", ",
-					)}), so it cannot identify one block. Add a neighbouring line to oldText — that extra context is what makes it unique. The candidates are:\n${describeMatches(lines, headMatches, 1)}`,
+					)}), so it cannot identify one block. Add a neighbouring line to oldText — that extra context is what makes it unique. If every one of them should get the same change, use exact-text mode with \`replaceAll: true\` instead. The candidates are:\n${describeMatches(lines, headMatches, 1)}`,
 			);
 			continue;
 		}

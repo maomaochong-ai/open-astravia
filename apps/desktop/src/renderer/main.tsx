@@ -1,10 +1,12 @@
 import { AppBootLoadingView } from "@astravia-org/theme-ui/app-boot";
 import { createRoot } from "react-dom/client";
 import { preloadStartupPage } from "./root-layout/preload-startup-page";
+import { resetStartupLocationOnLaunch } from "./root-layout/startup-location";
 import { installInactiveWindowAnimationPause } from "./shared/lib/inactive-window-animations";
 import { installLiveAnimations } from "./shared/lib/live-animations";
 import { applyPlatformAttribute } from "./shared/lib/platform";
 import { installScopedSelectAll } from "./shared/lib/scoped-select-all";
+import { installStreamingMotionAb } from "./shared/lib/streaming-motion-ab";
 import { applyInitialTheme } from "./shared/theme/apply";
 import { applyStoredCursorStyle } from "./shared/theme/cursor";
 import { getDefaultStore } from "jotai";
@@ -41,6 +43,7 @@ applyStoredFont();
 // 窗口不在前台时停掉无限循环的动画：毛玻璃窗口每出一帧都很贵，没人看的时候不该为它付费。
 installInactiveWindowAnimationPause();
 // 「进行中」指示器的呼吸/波纹由这里统一挂 steps(16) 合成器动画并锁同一相位：整页每秒最多多出 10 帧。
+if (import.meta.env.DEV) installStreamingMotionAb();
 installLiveAnimations();
 // ⌘A 只全选用户最后点过的那块内容；界面文字默认不可选（styles.css）。
 installScopedSelectAll();
@@ -81,6 +84,8 @@ const bootPaintedPromise = new Promise<void>((resolve) => {
 	});
 	window.setTimeout(settle, BOOT_PAINT_FALLBACK_MS);
 });
+// 必须早于 renderApp：其中的会话 atom 在模块加载时就读取待恢复记录。
+resetStartupLocationOnLaunch(window.astravia.appLifecycle.launchId);
 const renderAppPromise = import("./renderApp");
 
 /**

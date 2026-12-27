@@ -271,7 +271,16 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 	}
 
 	text := extractText(msg)
-	attachments := t.extractAndPersistAttachments(ctx, peer, msg)
+	admitted := transport.Admit(handler, transport.Sender{
+		UserID:    peer,
+		Private:   true,
+		Addressed: true,
+	})
+
+	var attachments []transport.Attachment
+	if admitted {
+		attachments = t.extractAndPersistAttachments(ctx, peer, msg)
+	}
 
 	if text == "" && len(attachments) == 0 {
 		t.log.Debug("wechat dropping unsupported message",
@@ -281,18 +290,20 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 		return
 	}
 
-	// Reset the per-peer quota window: any inbound message reopens the
-	// 24h/10 budget per the upstream protocol rules.
-	t.quota.OnInbound(peer)
+	if admitted {
+		// Reset the per-peer quota window: any inbound message reopens the
+		// 24h/10 budget per the upstream protocol rules.
+		t.quota.OnInbound(peer)
 
-	// Persist the latest context_token for this peer so subsequent sends
-	// can echo it. Survives gateway restart.
-	if msg.ContextToken != "" {
-		if err := t.store.SetContextToken(peer, msg.ContextToken); err != nil {
-			t.log.Warn("wechat persist context_token failed",
-				zap.String("peer", peer),
-				zap.Error(err),
-			)
+		// Persist the latest context_token for this peer so subsequent sends
+		// can echo it. Survives gateway restart.
+		if msg.ContextToken != "" {
+			if err := t.store.SetContextToken(peer, msg.ContextToken); err != nil {
+				t.log.Warn("wechat persist context_token failed",
+					zap.String("peer", peer),
+					zap.Error(err),
+				)
+			}
 		}
 	}
 
@@ -300,6 +311,7 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 		Platform:    "wechat",
 		ChatID:      peer, // 1-on-1 only in M1: chat == peer
 		Private:     true,
+		Addressed:   true,
 		UserID:      peer,
 		MessageID:   formatMessageID(msg),
 		Text:        text,

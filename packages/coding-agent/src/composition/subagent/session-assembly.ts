@@ -18,6 +18,7 @@ import type {
 	SubagentTypeDefinition,
 	SubagentTypeRegistryLike,
 } from "@astravia/runtime-subagents";
+import type { CodingAgentSubagentSandboxAuthorizationRoute } from "../../execution/sandbox/authorization-routing.js";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentRuntimeToolRegistration, CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 import {
@@ -64,6 +65,7 @@ export interface CodingAgentSubagentChildCompositionRequest {
 	readonly activation: CodingAgentToolActivation;
 	readonly inheritedMcpView: McpRuntimeToolView;
 	readonly skillPolicy: NonNullable<CodingAgentSubagentProfile["skillPolicy"]>;
+	readonly sandboxAuthorizationRoute: CodingAgentSubagentSandboxAuthorizationRoute;
 }
 
 export interface CodingAgentSubagentChildComposition {
@@ -294,6 +296,11 @@ async function openChild(
 			),
 			inheritedMcpView,
 			skillPolicy: resolvedProfile.skillPolicy,
+			sandboxAuthorizationRoute: {
+				parentSessionId,
+				subagentSessionId: childSessionId,
+				taskName: requestOrSnapshot.taskName,
+			},
 		});
 	} catch (error) {
 		await workspaceLease.release();

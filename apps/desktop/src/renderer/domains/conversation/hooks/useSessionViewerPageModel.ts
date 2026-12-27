@@ -12,6 +12,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../services/chat-service";
 import { applyViewerHistoryDelta } from "../services/viewer-history-delta";
+import {
+	getViewerPreview,
+	isViewerPreviewComplete,
+	prefetchViewerPreview,
+	setViewerPreview,
+} from "../services/viewer-preview-cache";
 
 /**
  * 判断 filePath 是否位于 dir 目录之下，分隔符无关（Windows 上 session path 用反斜杠、
@@ -47,7 +53,7 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 	const encodedPath = params.path as string | undefined;
 	const path = encodedPath ? decodeURIComponent(encodedPath) : "";
 
-	const [messages, setMessages] = useState<ChatConversationItem[]>([]);
+	const [messages, setMessages] = useState<ChatConversationItem[]>(() => (path ? (getViewerPreview(path) ?? []) : []));
 	const [error, setError] = useState<string | null>(null);
 	const [exporting, setExporting] = useState(false);
 	const imCwd = useAtomValue(defaultImConversationCwdAtom);
@@ -78,17 +84,42 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		if (!path) return;
 		let cancelled = false;
 		let unsubscribe: (() => void) | undefined;
+		setMessages(getViewerPreview(path) ?? []);
+		setError(null);
 
 		(async () => {
-			try {
-				const initial = await window.astravia.session.openViewer(path);
-				if (cancelled) return;
-				setMessages(fullHistoryToChat(initial.history));
+			// 先用缓存或文件尾部快速出首屏，再用完整历史替换；大文件打开不再长时间空白。
+			if (!getViewerPreview(path)) {
+				await prefetchViewerPreview(path);
+			}
+			if (cancelled) return;
+			const preview = getViewerPreview(path);
+			if (preview) setMessages(preview);
 
+			const subscribe = async (): Promise<void> => {
 				unsubscribe = await window.astravia.session.subscribeViewer(path, (delta) => {
 					setMessages((prev) => applyViewerHistoryDelta(prev, delta));
 				});
 				if (cancelled) unsubscribe?.();
+			};
+
+			// 尾部预览已经覆盖整份文件：跳过整份重读，直接订阅增量。
+			if (isViewerPreviewComplete(path)) {
+				try {
+					await subscribe();
+				} catch {
+					// 订阅失败不影响已加载的首屏内容。
+				}
+				return;
+			}
+
+			try {
+				const initial = await window.astravia.session.openViewer(path);
+				if (cancelled) return;
+				const next = fullHistoryToChat(initial.history);
+				setViewerPreview(path, next, { complete: true });
+				setMessages(next);
+				await subscribe();
 			} catch (err) {
 				if (!cancelled) setError((err as Error).message);
 			}

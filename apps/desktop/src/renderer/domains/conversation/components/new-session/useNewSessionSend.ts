@@ -33,6 +33,8 @@ interface NewSessionSendOptions {
 	 * 技能 / MCP / 插件白名单，渲染层不经手任何能力字段。
 	 */
 	readonly agentProfileId?: string;
+	/** 这次新建的会话不带蜂巢工具（用户选了「不用」）。 */
+	readonly withoutSwarm?: boolean;
 }
 
 export function useNewSessionSend(options: NewSessionSendOptions): {
@@ -40,7 +42,8 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 	readonly startGoal: StartNewSessionGoal;
 } {
 	const sendingRef = useRef(false);
-	const { cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage, agentProfileId } = options;
+	const { cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage, agentProfileId, withoutSwarm } =
+		options;
 
 	const send = useCallback(
 		async (overrideText?: string, context?: SendInteractionContext): Promise<void> => {
@@ -64,6 +67,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				await openSession(targetCwd, undefined, executionMode, {
 					interactionId,
 					...(agentProfileId ? { agentProfileId } : {}),
+					...(withoutSwarm ? { withoutSwarm } : {}),
 					...(prepareWorktree ? { prepareWorktree: (onProgress) => prepareWorktree(targetCwd, onProgress) } : {}),
 					navigateBeforeCreate: true,
 					preserveMessagesBeforeCreate: true,
@@ -81,7 +85,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				sendingRef.current = false;
 			}
 		},
-		[agentProfileId, cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage],
+		[agentProfileId, cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage, withoutSwarm],
 	);
 
 	const startGoal = useCallback<StartNewSessionGoal>(
@@ -99,6 +103,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 					interactionId,
 					...(modelKey ? { initialGoalModelKey: modelKey } : {}),
 					...(agentProfileId ? { agentProfileId } : {}),
+					...(withoutSwarm ? { withoutSwarm } : {}),
 					...(prepareWorktree ? { prepareWorktree: (onProgress) => prepareWorktree(targetCwd, onProgress) } : {}),
 					navigateBeforeCreate: true,
 					onPromptReady: (sessionId) => {
@@ -115,7 +120,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				sendingRef.current = false;
 			}
 		},
-		[agentProfileId, cwd, executionMode, openSession, prepareCwd, prepareWorktree],
+		[agentProfileId, cwd, executionMode, openSession, prepareCwd, prepareWorktree, withoutSwarm],
 	);
 
 	return { send, startGoal };

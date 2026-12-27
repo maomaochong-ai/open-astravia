@@ -98,6 +98,8 @@ export interface AddPanelEntry {
 	readonly fallbackIcon: string;
 	/** 条目类型：图标兜底时用来区分「技能默认图」与「分类图」。 */
 	readonly kind?: "skill" | "mcp" | "plugin" | "bundle" | "file";
+	/** 当前会话暂时不能使用该条目时的原因（例如蜂巢技能在不能开蜂群的会话里置灰）。 */
+	readonly disabledReason?: string;
 }
 
 export interface AddPanelGroup {
@@ -145,6 +147,7 @@ export function addPanelEntryKey(category: AddPanelCategory, id: string): string
  * 未知 groupId 落到该分类的默认组标题。
  */
 const GROUP_TITLE_KEYS: Record<string, string> = {
+	swarm: "slashPanel.groups.swarm",
 	actions: "slashPanel.groups.actions",
 	builtin: "slashPanel.groups.builtin",
 	agents: "slashPanel.groups.agents",
@@ -176,6 +179,7 @@ function groupTitleKey(category: AddPanelCategory, groupId: string): string {
  * 每次打开都可能换位置。
  */
 const GROUP_ORDER: readonly string[] = [
+	"swarm",
 	"builtin",
 	"market",
 	"plugin",

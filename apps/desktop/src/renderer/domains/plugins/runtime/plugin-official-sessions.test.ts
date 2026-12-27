@@ -106,3 +106,48 @@ describe("official.sessions.list 的可用性透传", () => {
 		expect(session.access).toEqual({ readHistory: false, interactiveResume: false, rename: false, delete: false });
 	});
 });
+
+describe("official.sessions.onRunningChanged", () => {
+	type RunningPayload = Parameters<Parameters<Window["astravia"]["session"]["onRunningChanged"]>[0]>[0];
+	let emit: (payload: RunningPayload) => void = () => {};
+
+	beforeEach(() => {
+		pluginRendererCapabilityHost.bindSession(SESSION, { id: "git", enabled: true, trustLevel: "official" });
+		Object.defineProperty(globalThis, "window", {
+			configurable: true,
+			value: {
+				astravia: {
+					session: {
+						onRunningChanged: (handler: (payload: RunningPayload) => void) => {
+							emit = handler;
+							return () => {};
+						},
+					},
+				},
+			},
+		});
+	});
+
+	it("passes on where the session works and how its turn ended", () => {
+		const seen: unknown[] = [];
+		createOfficialSessionsApi(PLUGIN, SESSION).onRunningChanged((event) => seen.push(event));
+		emit({ sessionPath: "/s.jsonl", running: true, sessionId: "rt-1", cwd: "/work" });
+		emit({ sessionPath: "/s.jsonl", running: false, sessionId: "rt-1", cwd: "/work", reason: "aborted" });
+		// A session the host has no directory for comes through without one.
+		emit({ sessionPath: "/t.jsonl", running: false, reason: "agent_end" });
+		expect(seen).toEqual([
+			{ sessionPath: "/s.jsonl", running: true, sessionId: "rt-1", cwd: "/work" },
+			{ sessionPath: "/s.jsonl", running: false, sessionId: "rt-1", cwd: "/work", reason: "aborted" },
+			{ sessionPath: "/t.jsonl", running: false, reason: "agent_end" },
+		]);
+	});
+
+	it("refuses plugins that are not official", () => {
+		pluginRendererCapabilityHost.bindSession(SESSION, {
+			id: "other",
+			enabled: true,
+			trustLevel: "community",
+		} as never);
+		expect(() => createOfficialSessionsApi(PLUGIN, SESSION).onRunningChanged(() => {})).toThrow(/official/);
+	});
+});

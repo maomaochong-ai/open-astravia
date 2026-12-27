@@ -45,7 +45,7 @@ function retryUrl(url: string, retry: number): string {
 }
 
 /**
- * Preview monitor ported to upstream `.otv-ve-monitor` / `.otv-ve-stage-*` / `.otv-ve-transport` structure.
+ * Preview monitor using `.cc-ve-monitor` / `.cc-ve-stage-*` / `.cc-ve-transport` structure.
  */
 export function EditorPreviewMonitor({
 	project,
@@ -157,30 +157,30 @@ export function EditorPreviewMonitor({
 	};
 
 	return (
-		<div className="otv-ve-monitor" ref={monitorRef} data-testid="editor-preview-monitor">
+		<div className="cc-ve-monitor" ref={monitorRef} data-testid="editor-preview-monitor">
 			<div
-				className="otv-ve-stage-viewport"
+				className="cc-ve-stage-viewport"
 				onClick={() => onTogglePlay()}
 				role="presentation"
 			>
-				<div className="otv-ve-stage-bounds">
+				<div className="cc-ve-stage-bounds">
 					<div
-						className="otv-ve-stage-frame"
+						className="cc-ve-stage-frame"
 						data-testid="editor-preview-frame"
 						data-preview-frame={stageLabel}
 						style={{ ["--ve-aspect" as string]: `${aspectValue ?? 16 / 9}` }}
 					>
 						{resolvedUrl && activeAsset ? (
 							activeAsset.kind === "audio" ? (
-								<div className="otv-ve-stage-layer">
-									<div className="otv-ve-stage-empty">
+								<div className="cc-ve-stage-layer">
+									<div className="cc-ve-stage-empty">
 										<span className="icon-[lucide--audio-lines] block size-8" aria-hidden="true" />
 										<span>{activeAsset.name}</span>
 									</div>
-									<audio className="otv-ve-hidden-audio" src={resolvedUrl} muted={muted} preload="metadata" />
+									<audio className="cc-ve-hidden-audio" src={resolvedUrl} muted={muted} preload="metadata" />
 								</div>
 							) : activeAsset.kind === "image" ? (
-								<div className="otv-ve-stage-layer">
+								<div className="cc-ve-stage-layer">
 									<img
 										key={resolvedUrl}
 										src={resolvedUrl}
@@ -191,7 +191,7 @@ export function EditorPreviewMonitor({
 									/>
 								</div>
 							) : (
-								<div className="otv-ve-stage-layer">
+								<div className="cc-ve-stage-layer">
 									<video
 										key={resolvedUrl}
 										ref={videoRef}
@@ -206,19 +206,19 @@ export function EditorPreviewMonitor({
 								</div>
 							)
 						) : (
-							<div className="otv-ve-stage-empty">
+							<div className="cc-ve-stage-empty">
 								<span className="icon-[lucide--play] block size-9" aria-hidden="true" />
 								<p className="m-0">{t("preview.placeholder")}</p>
 							</div>
 						)}
 
 						{failed ? (
-							<div className="otv-ve-stage-empty" role="alert" data-testid="preview-error">
+							<div className="cc-ve-stage-empty" role="alert" data-testid="preview-error">
 								<span className="icon-[lucide--alert-triangle] block size-8" aria-hidden="true" />
 								<span>{t("node.media.loadFailed")}</span>
 								<button
 									type="button"
-									className="otv-ve-header-btn"
+									className="cc-ve-header-btn"
 									data-testid="preview-retry"
 									onClick={(event) => {
 										event.stopPropagation();
@@ -232,9 +232,9 @@ export function EditorPreviewMonitor({
 						) : null}
 
 						{activeCue && !failed ? (
-							<div className="otv-ve-subtitle-overlay">
+							<div className="cc-ve-subtitle-overlay">
 								<div
-									className={`otv-ve-subtitle-cue style-${activeCue.style ?? subtitlePreset}`}
+									className={`cc-ve-subtitle-cue style-${activeCue.style ?? subtitlePreset}`}
 									data-testid="preview-subtitle-cue"
 									style={{
 										...(subtitleStyle
@@ -250,16 +250,16 @@ export function EditorPreviewMonitor({
 							</div>
 						) : null}
 
-						<span className="otv-ve-stage-badge">{badge}</span>
+						<span className="cc-ve-stage-badge">{badge}</span>
 					</div>
 				</div>
 			</div>
 
-			<div className="otv-ve-transport">
-				<div className="otv-ve-transport-group">
+			<div className="cc-ve-transport">
+				<div className="cc-ve-transport-group">
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.transport.start")}
 						title={t("studio.editor.transport.start")}
 						data-testid="preview-jump-start"
@@ -269,7 +269,7 @@ export function EditorPreviewMonitor({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.transport.stepBack")}
 						title={t("studio.editor.transport.stepBack")}
 						data-testid="preview-step-back"
@@ -279,7 +279,7 @@ export function EditorPreviewMonitor({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t(playing ? "action.pause" : "action.play")}
 						title={t(playing ? "action.pause" : "action.play")}
 						data-testid="preview-play-toggle"
@@ -292,7 +292,7 @@ export function EditorPreviewMonitor({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.transport.stepForward")}
 						title={t("studio.editor.transport.stepForward")}
 						data-testid="preview-step-forward"
@@ -302,7 +302,7 @@ export function EditorPreviewMonitor({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t("studio.editor.transport.end")}
 						title={t("studio.editor.transport.end")}
 						data-testid="preview-jump-end"
@@ -310,20 +310,20 @@ export function EditorPreviewMonitor({
 					>
 						<span className="icon-[lucide--skip-forward] block size-4" aria-hidden="true" />
 					</button>
-					<span className="otv-ve-timecode">
-						<span className="otv-ve-timecode-now" data-testid="preview-timecode-now">
+					<span className="cc-ve-timecode">
+						<span className="cc-ve-timecode-now" data-testid="preview-timecode-now">
 							{formatEditorTimecode(playhead, fps)}
 						</span>
-						<span className="otv-ve-timecode-sep">/</span>
-						<span className="otv-ve-timecode-total" data-testid="preview-timecode-total">
+						<span className="cc-ve-timecode-sep">/</span>
+						<span className="cc-ve-timecode-total" data-testid="preview-timecode-total">
 							{formatEditorTimecode(duration, fps)}
 						</span>
 					</span>
 				</div>
-				<div className="otv-ve-transport-group">
+				<div className="cc-ve-transport-group">
 					<button
 						type="button"
-						className="otv-ve-header-btn otv-ve-header-btn-icon"
+						className="cc-ve-header-btn cc-ve-header-btn-icon"
 						aria-label={t(muted ? "action.unmute" : "action.mute")}
 						title={t(muted ? "action.unmute" : "action.mute")}
 						aria-pressed={muted}
@@ -341,7 +341,7 @@ export function EditorPreviewMonitor({
 					{fullscreenSupported ? (
 						<button
 							type="button"
-							className="otv-ve-header-btn otv-ve-header-btn-icon"
+							className="cc-ve-header-btn cc-ve-header-btn-icon"
 							aria-label={t(isFullscreen ? "studio.editor.fullscreen.exit" : "action.fullscreen")}
 							title={t(isFullscreen ? "studio.editor.fullscreen.exit" : "action.fullscreen")}
 							data-testid="preview-fullscreen"

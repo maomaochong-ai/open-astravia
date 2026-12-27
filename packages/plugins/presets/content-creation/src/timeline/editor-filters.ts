@@ -28,7 +28,7 @@ export const SUBTITLE_STYLE_PRESETS: Record<SubtitlePresetId, SubtitlePreset> = 
 	vivid: {
 		id: "vivid",
 		fontSizeFactor: 1.15,
-		color: "var(--otv-warning)",
+		color: "var(--cc-warning)",
 		outlineColor: "var(--od-neutral-n11)",
 		alignment: "bottom",
 	},

@@ -83,10 +83,17 @@ export class AgentEngineTelemetry {
 			: undefined;
 	}
 
-	startGeneration(context: Context, streamOptions: SimpleStreamOptions | undefined): GenerationTelemetry {
+	/** `retry` marks a repeated request within the current model call, after its reply was withheld. */
+	startGeneration(
+		context: Context,
+		streamOptions: SimpleStreamOptions | undefined,
+		retry?: number,
+	): GenerationTelemetry {
 		if (!this.agentObservation || !this.traceChildren) return NOOP_GENERATION;
 		const modelCallId = this.options.turnId
-			? `${this.options.turnId}:model-call:${++this.modelCallIndex}`
+			? retry === undefined
+				? `${this.options.turnId}:model-call:${++this.modelCallIndex}`
+				: `${this.options.turnId}:model-call:${this.modelCallIndex}:retry:${retry}`
 			: undefined;
 		const observation = safely(() =>
 			this.agentObservation!.startObservation(

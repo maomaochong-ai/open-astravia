@@ -75,6 +75,7 @@ export function useProjectsPanelModel({
 	} = useProjects();
 	const archivedSessionPaths = useAtomValue(archivedSessionPathsAtom);
 	const teamSidebar = useTeamSidebarConversations();
+	const agentConversations = useMemo(() => [...teamSidebar.conversations], [teamSidebar.conversations]);
 	const activeSessionPathValue = useAtomValue(activeSessionPathAtom);
 	const pendingSessionPath = useAtomValue(pendingSessionPathAtom);
 	const activeSessionCwd = useAtomValue(activeSessionCwdAtom);
@@ -88,8 +89,11 @@ export function useProjectsPanelModel({
 	const routeParams = matches[matches.length - 1]?.params as
 		| { path?: string; cwd?: string; sessionId?: string }
 		| undefined;
-	const viewerSessionPath = routeParams?.path ? decodeURIComponent(routeParams.path) : "";
-	const newSessionSearchCwd = useSearch({ strict: false }) as { cwd?: string };
+	const routeSearch = useSearch({ strict: false }) as { cwd?: string; origin?: string };
+	// 子代理/工蜂的只读查看是覆盖在当前对话上的视图，不改变侧栏选中的会话。
+	const viewerSessionPath =
+		routeParams?.path && routeSearch.origin !== "subagent" ? decodeURIComponent(routeParams.path) : "";
+	const newSessionSearchCwd = routeSearch;
 	/**
 	 * `/project/$cwd` 的参数值本身是编码过的（见导航处的 encodeURIComponent）；
 	 * 新会话页则把 cwd 放在 search 上，没有 `$cwd` 路径参数。两者都要落到同一个「当前路由
@@ -568,12 +572,12 @@ export function useProjectsPanelModel({
 			sessionsInSelectedSpace(
 				projectSidebarConversations(
 					ordinaryDefaultSessions,
-					defaultConversationSource === "conversation" ? teamSidebar.conversations : [],
+					defaultConversationSource === "conversation" ? agentConversations : [],
 					{ kind: "default" },
 				),
 				spacesState,
 			),
-		[defaultConversationSource, ordinaryDefaultSessions, teamSidebar.conversations, spacesState],
+		[defaultConversationSource, ordinaryDefaultSessions, agentConversations, spacesState],
 	);
 	const defaultSessions = useMemo(
 		() =>
@@ -587,14 +591,14 @@ export function useProjectsPanelModel({
 		for (const project of filteredProjects) {
 			result.set(
 				project.cwd,
-				projectSidebarConversations(sessionsMap.get(project.cwd) ?? EMPTY_SESSIONS, teamSidebar.conversations, {
+				projectSidebarConversations(sessionsMap.get(project.cwd) ?? EMPTY_SESSIONS, agentConversations, {
 					kind: "project",
 					projectPath: project.cwd,
 				}),
 			);
 		}
 		return result;
-	}, [filteredProjects, sessionsMap, teamSidebar.conversations]);
+	}, [filteredProjects, sessionsMap, agentConversations]);
 	const projectSidebarSessions = useMemo(() => {
 		if (archivedSessionPaths.size === 0) return allProjectSidebarSessions;
 		const result = new Map<string, SidebarConversationInfo[]>();

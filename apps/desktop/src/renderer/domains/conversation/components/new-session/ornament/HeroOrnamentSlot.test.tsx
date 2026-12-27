@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 装饰件位按「设置 - 外观 - 装饰件」的选择决定挂谁：
- * 选「无」时这块位置一个节点都不该留，选 Vivi / 马里奥时挂上对应的那枚。
+ * 选「无」时这块位置一个节点都不该留，选 MaoMao / 马里奥时挂上对应的那枚。
  */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,9 +16,9 @@ vi.mock("./presets/MarioOrnament", () => ({
 	MarioOrnament: () => <div data-testid="mario" />,
 }));
 
-vi.mock("./presets/ViviOrnament", () => ({
+vi.mock("./presets/MaomaoOrnament", () => ({
 	MaomaoWinterOrnament: () => <div data-testid="maomao-winter" />,
-	ViviOrnament: () => <div data-testid="vivi" />,
+	MaomaoOrnament: () => <div data-testid="maomao" />,
 }));
 
 function renderSlot(ornamentId: OrnamentId): void {
@@ -35,11 +35,11 @@ describe("HeroOrnamentSlot", () => {
 		renderSlot("none");
 
 		expect(screen.queryByTestId("mario")).toBeNull();
-		expect(screen.queryByTestId("vivi")).toBeNull();
+		expect(screen.queryByTestId("maomao")).toBeNull();
 	});
 
 	it.each([
-		["vivi", "vivi"],
+		["maomao", "maomao"],
 		["mario", "mario"],
 	] satisfies readonly (readonly [OrnamentId, string])[])("选择 %s 时渲染对应装饰件", (ornamentId, testId) => {
 		renderSlot(ornamentId);

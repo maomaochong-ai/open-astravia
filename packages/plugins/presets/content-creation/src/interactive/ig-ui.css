@@ -8,7 +8,7 @@
 	justify-content: center;
 	gap: var(--od-space-6);
 	border: 1px solid transparent;
-	border-radius: var(--otv-radius-sm);
+	border-radius: var(--cc-radius-sm);
 	font-size: var(--od-text-xs);
 	font-weight: 500;
 	line-height: 1;
@@ -66,28 +66,28 @@
 }
 
 .ig-btn-primary {
-	background: var(--otv-accent);
-	color: var(--otv-text-inverse);
-	border-color: var(--otv-accent);
+	background: var(--cc-accent);
+	color: var(--cc-text-inverse);
+	border-color: var(--cc-accent);
 	font-weight: 600;
 }
 
 .ig-btn-secondary {
-	background: var(--otv-surface-2);
-	color: var(--otv-text-1);
-	border-color: var(--otv-border-subtle);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-1);
+	border-color: var(--cc-border-subtle);
 }
 
 .ig-btn-outline {
 	background: transparent;
-	color: var(--otv-text-1);
-	border-color: var(--otv-border);
+	color: var(--cc-text-1);
+	border-color: var(--cc-border);
 }
 
 .ig-btn-ghost,
 .ig-btn-plain {
 	background: transparent;
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 }
 
 .ig-btn-primary:hover:not(:disabled),
@@ -95,13 +95,13 @@
 .ig-btn-outline:hover:not(:disabled),
 .ig-btn-ghost:hover:not(:disabled),
 .ig-btn-plain:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 
 .ig-btn-primary:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--otv-accent) 85%, black);
-	color: var(--otv-text-inverse);
+	background: color-mix(in srgb, var(--cc-accent) 85%, black);
+	color: var(--cc-text-inverse);
 }
 
 .ig-btn:focus-visible,
@@ -109,7 +109,7 @@
 .ig-dropdown-item:focus-visible,
 .ig-select:focus-visible,
 .ig-slider:focus-visible {
-	outline: 2px solid var(--otv-accent);
+	outline: 2px solid var(--cc-accent);
 	outline-offset: 1px;
 }
 
@@ -135,9 +135,9 @@
 	gap: var(--od-space-4);
 	height: 20px;
 	padding: 0 var(--od-space-6);
-	border-radius: var(--otv-radius-pill);
-	background: var(--otv-surface-2);
-	color: var(--otv-text-2);
+	border-radius: var(--cc-radius-pill);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-2);
 	font-size: 11px;
 	font-weight: 600;
 }
@@ -152,33 +152,33 @@
 	width: 8px;
 	height: 8px;
 	border-radius: 999px;
-	background: var(--otv-text-3);
+	background: var(--cc-text-3);
 	flex-shrink: 0;
 }
 
 .ig-badge-success .ig-badge-dot,
 .ig-badge-dot.ig-badge-success {
-	background: var(--otv-success);
+	background: var(--cc-success);
 }
 
 .ig-badge-warning .ig-badge-dot,
 .ig-badge-dot.ig-badge-warning {
-	background: var(--otv-warning);
+	background: var(--cc-warning);
 }
 
 .ig-badge-danger .ig-badge-dot,
 .ig-badge-dot.ig-badge-danger {
-	background: var(--otv-danger);
+	background: var(--cc-danger);
 }
 
 .ig-badge-info .ig-badge-dot,
 .ig-badge-dot.ig-badge-info {
-	background: var(--otv-accent);
+	background: var(--cc-accent);
 }
 
 .ig-divider {
 	display: block;
-	background: var(--otv-border-subtle);
+	background: var(--cc-border-subtle);
 	flex-shrink: 0;
 }
 
@@ -208,10 +208,10 @@
 	max-height: 360px;
 	overflow-y: auto;
 	padding: var(--od-space-4);
-	border: 1px solid var(--otv-border);
-	border-radius: var(--otv-radius-md);
-	background: var(--otv-elevated);
-	box-shadow: var(--otv-shadow-md);
+	border: 1px solid var(--cc-border);
+	border-radius: var(--cc-radius-md);
+	background: var(--cc-elevated);
+	box-shadow: var(--cc-shadow-md);
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -236,7 +236,7 @@
 	position: static;
 	max-height: 240px;
 	box-shadow: none;
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	margin: var(--od-space-2) 0 var(--od-space-4) var(--od-space-6);
 }
 
@@ -250,7 +250,7 @@
 	padding: var(--od-space-4) var(--od-space-8);
 	font-size: 11px;
 	font-weight: 600;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 }
 
 .ig-dropdown-item {
@@ -261,16 +261,16 @@
 	min-height: 28px;
 	padding: 0 var(--od-space-8);
 	border: 0;
-	border-radius: var(--otv-radius-sm);
+	border-radius: var(--cc-radius-sm);
 	background: transparent;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	text-align: left;
 	cursor: pointer;
 }
 
 .ig-dropdown-item:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 }
 
 .ig-dropdown-item:disabled {
@@ -288,24 +288,24 @@
 
 .ig-dropdown-shortcut,
 .ig-dropdown-caret {
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: 11px;
 }
 
 .ig-dropdown-sep {
 	height: 1px;
 	margin: var(--od-space-4) 0;
-	background: var(--otv-border-subtle);
+	background: var(--cc-border-subtle);
 }
 
 .ig-select {
 	height: 32px;
 	max-width: 100%;
 	padding: 0 var(--od-space-8);
-	border: 1px solid var(--otv-border);
-	border-radius: var(--otv-radius-sm);
-	background: var(--otv-bg);
-	color: var(--otv-text-1);
+	border: 1px solid var(--cc-border);
+	border-radius: var(--cc-radius-sm);
+	background: var(--cc-bg);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 }
 
@@ -319,10 +319,10 @@
 
 .ig-slider {
 	width: 100%;
-	accent-color: var(--otv-accent);
+	accent-color: var(--cc-accent);
 }
 
-/* Count shown inside a pill filter Button (upstream `.otv-pill-count` equivalent). */
+/* Count shown inside a pill filter Button. */
 .ig-filter-count {
 	font-size: var(--od-text-xs);
 	font-weight: 500;

@@ -37,7 +37,7 @@ transport:
     cliPath: "" # explicit executable, for installs outside PATH
     configDir: "" # signal-cli --config; empty = signal-cli's own default
     proxyUrl: "" # empty = HTTPS_PROXY/HTTP_PROXY, then the OS proxy settings
-    allowedNumbers: [] # empty = every sender
+    allowedNumbers: [] # required; empty = deny everyone
     attachmentsDir: "" # derived from configDir when empty
 ```
 

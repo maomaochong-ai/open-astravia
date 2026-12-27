@@ -1,4 +1,5 @@
 import type { DesktopNotificationPreferences } from "../../shared/notification-preferences.js";
+import type { SandboxDirectories, SandboxDirectoryProblem } from "../../shared/sandbox-directories.js";
 import type {
 	DesktopSessionAssistancePatch,
 	DesktopSessionAssistancePreferences,
@@ -42,8 +43,11 @@ export interface DesktopConfigData {
 	workspacePath: string;
 	astraviaAppPath?: string;
 	defaultExecutionMode?: "sandbox" | "full-access";
+	readonly executionModeDefaultSource?: "factory" | "user" | "legacy-unconfirmed";
 	/** 自动清理 worktree（设置 → 存储）。缺省不清理。 */
 	worktreeCleanup?: WorktreeCleanupSettings;
+	/** 沙箱会话长期放行的工作区外目录。 */
+	sandboxDirectories?: SandboxDirectories;
 	/** 未配置的辅助任务使用会话的模型与思考强度。 */
 	sessionAssistance?: DesktopSessionAssistancePreferences;
 	/** 输入框是否可引用 MCP（斜杠面板列出服务与工具）。缺省为开。 */
@@ -102,8 +106,12 @@ export interface DesktopConfigData {
 	imageGeneration?: {
 		textToImageProviderId?: string | null;
 		textToImageModelId?: string | null;
+		/** 由模型在每次生图时自选可用模型（「由 Agent 选择」）。 */
+		textToImageModelChoice?: boolean | null;
 		imageToImageProviderId?: string | null;
 		imageToImageModelId?: string | null;
+		/** 由模型在每次改图时自选可用模型（「由 Agent 选择」）。 */
+		imageToImageModelChoice?: boolean | null;
 	};
 	/** 视频生成 Provider 偏好；每个生成方式空值表示自动选择。 */
 	videoGeneration?: {
@@ -180,8 +188,12 @@ export interface DesktopConfigData {
 }
 
 /** `config.set` 的补丁形态：proxy 与 sessionAssistance 走补丁语义，其余字段整体覆盖。 */
-export type DesktopConfigPatchData = Partial<Omit<DesktopConfigData, "proxy" | "sessionAssistance">> & {
+export type DesktopConfigPatchData = Partial<
+	Omit<DesktopConfigData, "proxy" | "sessionAssistance" | "sandboxDirectories">
+> & {
 	proxy?: DesktopProxyConfigPatchData;
+	/** 按字段合并。 */
+	sandboxDirectories?: Partial<SandboxDirectories>;
 	sessionAssistance?: DesktopSessionAssistancePatch;
 };
 
@@ -192,6 +204,10 @@ export interface ShortcutsBindingsChangedEvent {
 export interface DesktopConfigApi {
 	get(): Promise<DesktopConfigData>;
 	set(config: DesktopConfigPatchData): Promise<void>;
+	/** 目录能否加进沙箱放行列表；可以时返回 null。 */
+	checkSandboxDirectory(path: string): Promise<SandboxDirectoryProblem | null>;
+	/** 重新检测沙盒，不必重启应用；仍不可用时以最新原因拒绝。 */
+	recheckSandbox(): Promise<void>;
 	/** 全局快捷键绑定被 GUI 或 Action 更新后广播。 */
 	onShortcutsChanged(handler: (event: ShortcutsBindingsChangedEvent) => void): () => void;
 	/**

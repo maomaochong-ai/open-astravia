@@ -1,9 +1,11 @@
+import { SwarmStages } from "../domains/agent-swarm/SwarmStages";
 import { FilePreviewDialog } from "../domains/file-preview/components/FilePreviewDialog";
 import { KnowledgeDropOverlay } from "../domains/knowledge-base/components/KnowledgeDropOverlay";
 import { NotificationCenterDialog } from "../domains/message/components/notification-center/NotificationCenterDialog";
 import { PluginGlobalSlotHost } from "../domains/plugins/components/PluginGlobalSlotHost";
 import { SpaceEditorDialog } from "../domains/project/components/SpaceEditorDialog";
 import { SetupWizard } from "../domains/setup-wizard";
+import { ExecutionModeMigrationDialog } from "../domains/settings/components/execution-mode-migration/ExecutionModeMigrationDialog";
 import { ThemeChangeApproval } from "../shared/action-approval/appearance/ThemeChangeApproval";
 import { BatchTasksExecutionApproval } from "../shared/action-approval/batch-tasks/BatchTasksExecutionApproval";
 import { BatchTasksProjectApproval } from "../shared/action-approval/batch-tasks/BatchTasksProjectApproval";
@@ -22,6 +24,7 @@ import { Toaster } from "../shared/components/ui/Toaster";
 import { DiagnosticsExportDialog } from "../shared/components/DiagnosticsExportDialog";
 import { ConfirmDialog } from "../shared/components/ui/confirm-dialog";
 import { RemovedWorktreeSessionStage } from "../domains/conversation/components/RemovedWorktreeSessionStage";
+import { SandboxUnavailableStage } from "../domains/conversation/components/SandboxUnavailableStage";
 import { WorktreeWrapUpStage } from "../domains/conversation/components/WorktreeWrapUpStage";
 import { useThemeComponent } from "@astravia-org/theme-sdk";
 
@@ -80,8 +83,11 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedToaster />
 			{/* 首次启动引导：盖在其它 overlay 之上；完成后写 localStorage 并通知 SidebarTour */}
 			<RemovedWorktreeSessionStage />
+			<SandboxUnavailableStage />
 			<WorktreeWrapUpStage />
+			<SwarmStages />
 			<SetupWizard />
+			<ExecutionModeMigrationDialog />
 		</>
 	);
 }

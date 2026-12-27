@@ -65,6 +65,7 @@
 	--secondary-foreground: rgb(220, 224, 234);
 	--muted: rgb(30, 30, 32);
 	--muted-foreground: rgb(138, 144, 160);
+	--panel: rgb(30, 30, 32);
 	--accent: rgb(40, 44, 62);
 	--accent-foreground: rgb(220, 224, 234);
 	--destructive: rgb(255, 91, 91);
@@ -172,6 +173,7 @@
 	--secondary-foreground: rgb(0, 0, 0);
 	--muted: rgb(242, 242, 242);
 	--muted-foreground: rgb(82, 82, 82);
+	--panel: rgb(250, 250, 250);
 	--accent: rgb(226, 232, 248);
 	--accent-foreground: rgb(0, 0, 0);
 	--destructive: rgb(229, 75, 79);
@@ -644,15 +646,12 @@ textarea:disabled,
 }
 
 /* 拖动侧边栏 / 活动面板 / 底部面板时（ResizeHandle 在 <html> 上挂 data-resizing），宽度逐帧变化，
-   带蒙版的大图层每帧都要整张重新光栅化：Windows 虚拟机 2.7x 缩放下实测会话页消息流渐隐把拖动拖到 13fps、
-   新会话页涂鸦底纹拖到 7fps，去掉后都回到 60fps。所以非 mac 在拖动期间临时关掉这两层，松手即恢复。 */
+   带蒙版的大图层每帧都要整张重新光栅化：Windows 虚拟机 2.7x 缩放下实测会话页消息流渐隐把拖动拖到 13fps，
+   去掉后回到 60fps；非 mac 在拖动期间临时关掉消息流渐隐，松手即恢复。
+   涂鸦底纹另在 [data-chat-doodle] 里冻结尺寸重算、由 viewBox 拉伸补满，拖拽时保持显示不再隐藏。 */
 :root:not([data-platform="mac"])[data-resizing] [data-feed-fade] {
 	mask-image: none !important;
 	-webkit-mask-image: none !important;
-}
-
-:root:not([data-platform="mac"])[data-resizing] [data-chat-doodle] {
-	visibility: hidden;
 }
 
 /* ⌘T 里浮在列表上的按钮组：没有模糊时半透明底会透出下面的列表文字，改成实色。 */
@@ -761,10 +760,12 @@ textarea:disabled,
 	background-color: rgb(0 0 0 / 0.48);
 }
 
+/* 没有模糊时半透明底会把底下的界面透出来：新会话页的输入框、按钮会在「团队协作」等舞台后面
+   留下一层可见的虚影。非 mac 平台退化为实色背景，舞台完全盖住底层界面。 */
 :root:not([data-platform="mac"]) [data-slot="stage-dialog-overlay"] {
 	backdrop-filter: none !important;
 	-webkit-backdrop-filter: none !important;
-	background-color: color-mix(in srgb, var(--background) 94%, transparent);
+	background-color: var(--background);
 }
 
 :root:not([data-platform="mac"]) :is(.frosted-surface, [data-slot="frosted-surface"]) {
@@ -832,6 +833,28 @@ textarea:disabled,
    让沉浸式与常规页头的按钮落点完全一致；左侧同样跟随侧边栏是否在位。 */
 .app-main-frame[data-header-overlay] > .main-content-header {
 	padding: 0.5rem 0.5rem 0;
+}
+
+/* 非 mac 平台禁用了消息流的三层 mask（避免 Windows 高分屏每帧全视口离屏合成）。
+   没有 mask 时滚到页头下面的消息会直接压到标题上；在页头下方补一层指向背景色的实色渐变，
+   盖住顶栏区域并向消息区淡出，让标题与滚动内容保持层次。
+   顶栏这一段用不透明的 `--background`（而不是半透明）：带壁纸/插件背景时顶端会盖住纹路，
+   但能保证滚动文字不与标题叠在一起；插件主题若给 `app.pageHeader` 表面上了色，
+   该表面会画在这层伪元素之上，观感仍由主题决定。 */
+:root:not([data-platform="mac"]) [data-header-overlay="true"] > .main-content-header::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 -48px 0;
+	z-index: -1;
+	pointer-events: none;
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0,
+		var(--background) 42px,
+		color-mix(in srgb, var(--background) 85%, transparent) 54px,
+		color-mix(in srgb, var(--background) 50%, transparent) 70px,
+		transparent 100%
+	);
 }
 .sidebar-dock:not([inert]) ~ .app-main-frame[data-header-overlay] > .main-content-header {
 	padding-left: 0;

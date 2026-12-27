@@ -1,7 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { cn } from "@astravia-org/ui";
 import {
-	CONTENT_NODE_DEFINITIONS,
 	type ContentNodeCategory,
 	type ContentNodeDefinition,
 } from "../node/definitions";
@@ -134,28 +133,28 @@ export function EmptyCanvasStarter({ onAdd, onOpenAssets, offsetLeft, onContextM
 
 	return (
 		<section
-			className="otv-empty-canvas-overlay"
+			className="cc-empty-canvas-overlay"
 			data-testid="empty-canvas-starter"
 			style={offsetLeft ? { left: offsetLeft } : undefined}
 			onContextMenu={(event) => {
 				if (!onContextMenu) return;
-				if (!(event.target instanceof Element) || !event.target.closest(".otv-empty-card")) return;
+				if (!(event.target instanceof Element) || !event.target.closest(".cc-empty-card")) return;
 				event.preventDefault();
 				onContextMenu(event.clientX, event.clientY);
 			}}
 		>
-			<div className="otv-empty-canvas-box">
-				<div className="otv-empty-hint-pill">
+			<div className="cc-empty-canvas-box">
+				<div className="cc-empty-hint-pill">
 					<span>{t("canvas.empty.doubleClick")}</span>
-					<span className="icon-[lucide--mouse-pointer-click] otv-empty-hint-icon block size-3.5" aria-hidden="true" />
+					<span className="icon-[lucide--mouse-pointer-click] cc-empty-hint-icon block size-3.5" aria-hidden="true" />
 					<span>{t("canvas.empty.createNode")}</span>
 				</div>
-				<div className="otv-empty-cards-4">
+				<div className="cc-empty-cards-4">
 					{EMPTY_CANVAS_CARDS.map((card) => (
 						<button
 							key={card.key}
 							type="button"
-							className="otv-empty-card"
+							className="cc-empty-card"
 							title={t(card.titleKey)}
 							data-testid={`empty-card-${card.key}`}
 							onClick={() => {
@@ -163,10 +162,10 @@ export function EmptyCanvasStarter({ onAdd, onOpenAssets, offsetLeft, onContextM
 								else onOpenAssets?.();
 							}}
 						>
-							<span className="otv-empty-card-icon">
+							<span className="cc-empty-card-icon">
 								<span className={`${card.iconClass} block size-5`} aria-hidden="true" />
 							</span>
-							<span className="otv-empty-card-title">{t(card.labelKey)}</span>
+							<span className="cc-empty-card-title">{t(card.labelKey)}</span>
 						</button>
 					))}
 				</div>
@@ -211,26 +210,26 @@ export function CanvasCreateMenu({ left, top, onSelect }: CanvasCreateMenuProps)
 	const { t } = useTranslation();
 	return (
 		<div
-			className="otv-popover otv-canvas-create-menu nodrag nowheel"
+			className="cc-popover cc-canvas-create-menu nodrag nowheel"
 			data-testid="canvas-create-menu"
 			style={{ left, top }}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
-			<div className="otv-menu-label">{t("nodeLibrary.createTitle")}</div>
-			<div className="otv-menu-node-list">
+			<div className="cc-menu-label">{t("nodeLibrary.createTitle")}</div>
+			<div className="cc-menu-node-list">
 				{CANVAS_CREATE_ENTRIES.map((entry) => (
 					<button
 						key={entry.key}
 						type="button"
-						className="otv-menu-node-item"
+						className="cc-menu-node-item"
 						onClick={() => onSelect(entry.kind, entry.nameOverrideKey ? t(entry.nameOverrideKey) : undefined)}
 					>
-						<span className="otv-menu-node-icon">
+						<span className="cc-menu-node-icon">
 							<CanvasCreateEntryIcon icon={entry.icon} />
 						</span>
-						<span className="otv-menu-node-label">{t(entry.labelKey)}</span>
+						<span className="cc-menu-node-label">{t(entry.labelKey)}</span>
 						{entry.badgeKey ? (
-							<span className="otv-badge otv-badge-accent">{t(entry.badgeKey)}</span>
+							<span className="cc-badge cc-badge-accent">{t(entry.badgeKey)}</span>
 						) : null}
 					</button>
 				))}

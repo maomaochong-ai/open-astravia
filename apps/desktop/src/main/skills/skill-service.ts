@@ -78,6 +78,10 @@ export interface ListedSkill {
 	type: InstalledSkillType;
 	/** 插件贡献 skill 时带宿主插件 iconUrl，供命令区 / 能力页展示。 */
 	icon?: string;
+	/** 蜂巢技能的色板序号（0–15）；普通技能缺省。 */
+	swarmColor?: number;
+	/** 只能显式调用（蜂巢技能强制）。 */
+	disableModelInvocation?: boolean;
 }
 
 export function getSkillBaseDir(): string {
@@ -241,6 +245,8 @@ export class SkillService {
 					...(pluginSource ? { sourcePluginId: pluginSource.pluginId } : {}),
 					type: "skill",
 					...(icon ? { icon } : {}),
+					...(skill.swarmColor !== undefined ? { swarmColor: skill.swarmColor } : {}),
+					...(skill.disableModelInvocation ? { disableModelInvocation: true } : {}),
 				};
 			});
 

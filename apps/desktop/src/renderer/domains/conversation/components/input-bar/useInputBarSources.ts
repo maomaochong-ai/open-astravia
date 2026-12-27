@@ -11,7 +11,7 @@ import {
 	pendingPlanReviewsAtom,
 	pendingQuestionsAtom,
 	promptAttachmentAtom,
-	sandboxPermissionDrawerAtom,
+	sandboxPermissionDrawersAtom,
 	todoItemsBySessionAtom,
 } from "@shared/store/atoms";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
@@ -77,7 +77,7 @@ export function useInputBarInteractionSource(runtimeId?: string | readonly strin
 	const pendingQuestions = useAtomValue(pendingQuestionsAtom);
 	const pendingMcpElicitations = useAtomValue(pendingMcpElicitationsAtom);
 	const pendingPlanReviews = useAtomValue(pendingPlanReviewsAtom);
-	const sandboxPermission = useAtomValue(sandboxPermissionDrawerAtom);
+	const sandboxPermissionDrawers = useAtomValue(sandboxPermissionDrawersAtom);
 	const runtimeIds =
 		runtimeId === undefined ? undefined : new Set(typeof runtimeId === "string" ? [runtimeId] : runtimeId);
 	const scopedRuntimeIds = runtimeIds ? [...runtimeIds] : [];
@@ -85,6 +85,7 @@ export function useInputBarInteractionSource(runtimeId?: string | readonly strin
 	const pendingQuestionRuntimeId = scopedRuntimeIds.find((id) => pendingQuestions[id]);
 	const pendingMcpRuntimeId = scopedRuntimeIds.find((id) => pendingMcpElicitations[id]);
 	const pendingPlanReviewRuntimeId = scopedRuntimeIds.find((id) => pendingPlanReviews[id]);
+	const sandboxPermissionRuntimeId = scopedRuntimeIds.find((id) => sandboxPermissionDrawers[id]);
 	return {
 		pendingPlanReview: pendingPlanReviewRuntimeId ? pendingPlanReviews[pendingPlanReviewRuntimeId] : undefined,
 		pendingMcpElicitation: runtimeIds
@@ -101,10 +102,9 @@ export function useInputBarInteractionSource(runtimeId?: string | readonly strin
 			: primaryRuntimeId
 				? pendingQuestions[primaryRuntimeId]
 				: undefined,
-		sandboxPermission:
-			sandboxPermission && (runtimeIds === undefined || runtimeIds.has(sandboxPermission.runtimeId))
-				? sandboxPermission
-				: null,
+		sandboxPermission: sandboxPermissionRuntimeId
+			? (sandboxPermissionDrawers[sandboxPermissionRuntimeId] ?? null)
+			: null,
 	};
 }
 

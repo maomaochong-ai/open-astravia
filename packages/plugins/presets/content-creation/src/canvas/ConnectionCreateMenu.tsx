@@ -98,7 +98,7 @@ export function ConnectionCreateMenu({ left, top, kinds, onSelect, onOpenTool, o
 			return;
 		}
 		const items = Array.from(
-			event.currentTarget.querySelectorAll<HTMLButtonElement>('.otv-quick-connect-item:not([disabled])'),
+			event.currentTarget.querySelectorAll<HTMLButtonElement>('.cc-quick-connect-item:not([disabled])'),
 		);
 		if (items.length === 0) return;
 		const current = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -155,18 +155,18 @@ export function ConnectionCreateMenu({ left, top, kinds, onSelect, onOpenTool, o
 			role="menu"
 			tabIndex={-1}
 			data-testid="connection-create-menu"
-			className="otv-quick-connect-menu text-popover-foreground nodrag nowheel"
+			className="cc-quick-connect-menu text-popover-foreground nodrag nowheel"
 			style={{ left, top }}
 			onKeyDown={onMenuKeyDown}
 			onPointerDown={(event) => event.stopPropagation()}
 		>
-			<div className="otv-quick-connect-header">
-				<span className="otv-quick-connect-title">
+			<div className="cc-quick-connect-header">
+				<span className="cc-quick-connect-title">
 					<span className="icon-[lucide--arrow-right] block size-3.5 shrink-0" aria-hidden="true" />
-					<span className="otv-quick-connect-title-text">{t("connectionMenu.title")}</span>
+					<span className="cc-quick-connect-title-text">{t("connectionMenu.title")}</span>
 				</span>
 			</div>
-			<div className="otv-quick-connect-list">
+			<div className="cc-quick-connect-list">
 				{MENU_ENTRIES.map((entry) => {
 					const disabled = "disabled" in entry || ("kind" in entry && !kinds.includes(entry.kind)) || ("tool" in entry && !onOpenTool);
 					return (
@@ -176,15 +176,15 @@ export function ConnectionCreateMenu({ left, top, kinds, onSelect, onOpenTool, o
 							role="menuitem"
 							disabled={disabled}
 							data-disabled={disabled || undefined}
-							className="otv-quick-connect-item"
+							className="cc-quick-connect-item"
 							onClick={() => runEntry(entry)}
 						>
 							<span className="text-muted-foreground">
 								<EntryIcon icon={entry.icon} />
 							</span>
-							<span className="otv-quick-connect-label min-w-0 flex-1">{t(entry.labelKey)}</span>
+							<span className="cc-quick-connect-label min-w-0 flex-1">{t(entry.labelKey)}</span>
 							{"badgeKey" in entry && entry.badgeKey ? (
-								<span className="otv-badge otv-badge-accent otv-quick-connect-badge">
+								<span className="cc-badge cc-badge-accent cc-quick-connect-badge">
 									{t(entry.badgeKey)}
 								</span>
 							) : null}

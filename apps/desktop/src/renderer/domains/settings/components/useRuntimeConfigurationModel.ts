@@ -54,18 +54,23 @@ export interface RuntimeConfigurationModel {
 /** 配置定义的 `presentation.group` 取这个值时，只出现在「实验性功能」页，不出现在 Agent 配置页。 */
 const EXPERIMENTAL_PRESENTATION_GROUP = "experimental";
 
+const SWARM_PRESENTATION_GROUP = "swarm";
+
 function entriesForScope(
 	catalog: DesktopRuntimeConfigurationCatalog | undefined,
-	scope: "agent" | "experimental",
+	scope: "agent" | "experimental" | "swarm",
 ): DesktopRuntimeConfigurationCatalog["entries"] {
-	return (catalog?.entries ?? []).filter(
-		(entry) =>
-			(asRecord(entry.descriptor.presentation)?.group === EXPERIMENTAL_PRESENTATION_GROUP) ===
-			(scope === "experimental"),
-	);
+	return (catalog?.entries ?? []).filter((entry) => {
+		const group = asRecord(entry.descriptor.presentation)?.group;
+		if (scope === "experimental") return group === EXPERIMENTAL_PRESENTATION_GROUP;
+		if (scope === "swarm") return group === SWARM_PRESENTATION_GROUP;
+		return group !== EXPERIMENTAL_PRESENTATION_GROUP && group !== SWARM_PRESENTATION_GROUP;
+	});
 }
 
-export function useRuntimeConfigurationModel(scope: "agent" | "experimental" = "agent"): RuntimeConfigurationModel {
+export function useRuntimeConfigurationModel(
+	scope: "agent" | "experimental" | "swarm" = "agent",
+): RuntimeConfigurationModel {
 	const { t } = useTranslation("settings");
 	const [catalog, setCatalog] = useState<DesktopRuntimeConfigurationCatalog>();
 	const translate = useCallback(

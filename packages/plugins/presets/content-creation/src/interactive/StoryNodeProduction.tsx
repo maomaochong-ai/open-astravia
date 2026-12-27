@@ -21,7 +21,7 @@ export type Editor = Fields & { node: StoryNode; update: (patch: Partial<StoryNo
 export function StoryText({ label, value, change, multiline, testId }: {
   label: string; value?: string; change: (text: string) => void; multiline?: boolean; testId?: string;
 }) {
-  return <label className="otv-ig-field">{label}
+  return <label className="cc-ig-field">{label}
     {multiline ? <textarea data-testid={testId} rows={3} value={value ?? ''} onChange={event => change(event.target.value)} />
       : <input data-testid={testId} value={value ?? ''} onChange={event => change(event.target.value)} />}
   </label>;
@@ -32,7 +32,7 @@ export function StoryNumber({ label, value, change, min, max, step = 'any', clea
   step?: number | 'any'; clear?: () => void;
 }) {
   const [draft, setDraft] = useState<string>();
-  return <label className="otv-ig-field">{label}
+  return <label className="cc-ig-field">{label}
     <input type="number" min={min} max={max} step={step} value={draft ?? value ?? ''}
       onBlur={() => setDraft(undefined)} onChange={event => {
         const input = event.currentTarget;
@@ -54,7 +54,7 @@ export function Select<Value extends string>({ label, value, options, change, te
     value: key,
     label: options[key as Value] ?? key,
   }));
-  return <div className="otv-ig-field">
+  return <div className="cc-ig-field">
     <span>{label}</span>
     <SelectDropdown
       testId={testId}
@@ -106,10 +106,10 @@ export function BranchEditor({ story, node, copy, branch, change }: Fields & {
     return <Button key={id} size="xs" variant={id === active ? 'primary' : 'secondary'} aria-pressed={id === active}
       aria-label={label} title={label} onClick={event => { event.stopPropagation(); select(id); }}
       style={{ position: 'absolute', left: `${point.xPct}%`, top: `${point.yPct}%`, transform: 'translate(-50%, -50%)',
-        width: 24, height: 24, padding: 0, borderRadius: 'var(--otv-radius-pill)',
-        outline: id === active ? '2px solid var(--otv-focus)' : '1px solid var(--otv-border)' }}>{text}</Button>;
+        width: 24, height: 24, padding: 0, borderRadius: 'var(--cc-radius-pill)',
+        outline: id === active ? '2px solid var(--cc-focus)' : '1px solid var(--cc-border)' }}>{text}</Button>;
   }
-  return <section className="otv-ig-block">
+  return <section className="cc-ig-block">
     <strong>{copy.interactionStyle}</strong>
     <Select<BranchInteractionMode> label={copy.mode} testId="inspector-branch-mode" value={mode}
       options={copy.branchModes}
@@ -121,7 +121,7 @@ export function BranchEditor({ story, node, copy, branch, change }: Fields & {
       <small>{copy.placeMarker}</small>
       <div data-testid="inspector-branch-stage" style={{ position: 'relative', cursor: 'crosshair', margin: 'var(--od-space-12) auto',
         width: story.aspectRatio === '9:16' ? 'min(100%, 150px)' : '100%', aspectRatio: story.aspectRatio.replace(':', '/'),
-        background: 'var(--otv-accent-soft)', borderRadius: 'var(--otv-radius-md)' }}
+        background: 'var(--cc-accent-soft)', borderRadius: 'var(--cc-radius-md)' }}
         onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
           if (rect.width <= 0 || rect.height <= 0) return;
@@ -140,7 +140,7 @@ export function BranchEditor({ story, node, copy, branch, change }: Fields & {
         {copy.autoArrange}
       </Button>
       {walk && <>
-        <div className="otv-ig-pair">
+        <div className="cc-ig-pair">
           <StoryText label={copy.actorName} value={actor.name} change={name => editActor({ name })} />
           <Select label={copy.avatar} value={actor.avatarStyle ?? 'umbrella_traveler'}
             options={copy.avatars}
@@ -152,7 +152,7 @@ export function BranchEditor({ story, node, copy, branch, change }: Fields & {
       </>}
       {mode === 'prop_drag' && <StoryText label={copy.dropTarget} value={dropTarget.label}
         change={label => change({ dropTarget: { ...dropTarget, label } })} />}
-      {extra && <div className="otv-ig-pair"><Coordinates copy={copy} point={extra} change={moveExtra} /></div>}
+      {extra && <div className="cc-ig-pair"><Coordinates copy={copy} point={extra} change={moveExtra} /></div>}
       <label><input type="checkbox" checked={branch.allowButtonFallback !== false}
         onChange={event => change({ allowButtonFallback: event.target.checked })} />
         {copy.showChoiceButtons}</label>
@@ -187,7 +187,7 @@ function Production({ editor, disabled, onGenerate }: {
   const continuing = !!parent && hasMedia(parent) && (inherit ?? true);
   const durationSec = duration ?? story.production?.defaultDurationSec ?? 5;
   const modelField = (kind: 'image' | 'video', label: string) => (
-    <div className="otv-ig-field">
+    <div className="cc-ig-field">
       <span>{label}</span>
       <SelectDropdown variant="outline" ariaLabel={label} testId={`inspector-${kind}-model`}
         value={kind === 'image' ? image : video} onValueChange={kind === 'image' ? setImage : setVideo}
@@ -212,7 +212,7 @@ function Production({ editor, disabled, onGenerate }: {
       setTarget(undefined);
     }
   }
-  return <section className="otv-ig-block">
+  return <section className="cc-ig-block">
     <header>
       <strong>{copy.generate}</strong>
       {promptSource && <Button size="xs" variant="ghost" onClick={() => update({ visualPrompt: promptSource })}>
@@ -221,41 +221,41 @@ function Production({ editor, disabled, onGenerate }: {
     </header>
     <StoryText label={copy.visualPrompt} multiline testId="inspector-visual-prompt"
       value={node.visualPrompt} change={visualPrompt => update({ visualPrompt })} />
-    {!!story.cast?.length && <div className="otv-ig-field">
+    {!!story.cast?.length && <div className="cc-ig-field">
       <span>{copy.cast}</span>
-      <div className="otv-ig-cast-chips">
+      <div className="cc-ig-cast-chips">
         {story.cast.map(member => {
           const checked = characterIds.includes(member.id);
           const src = storyMediaUrl(story.projectId, member.referenceAssetPath, member.referenceUrl);
           return <Button key={member.id} size="xs" variant="outline" aria-pressed={checked}
             onClick={() => update({ characterIds: checked
               ? characterIds.filter(id => id !== member.id) : [...characterIds, member.id] })}>
-            {src && <img className="otv-ig-cast-thumb" src={src} alt="" />}
-            <span className="otv-ig-ellipsis">{member.name}</span>
+            {src && <img className="cc-ig-cast-thumb" src={src} alt="" />}
+            <span className="cc-ig-ellipsis">{member.name}</span>
           </Button>;
         })}
       </div>
     </div>}
     {modelField('image', copy.imageModel)}
-    <div className="otv-ig-video-settings">
+    <div className="cc-ig-video-settings">
       {modelField('video', copy.videoModel)}
       <Select label={copy.length} value={String(durationSec)}
         options={{ ...copy.durations, [durationSec]: copy.seconds(durationSec) }}
         change={value => setDuration(Number(value))} />
     </div>
-    {(parent && hasMedia(parent) || hasReferences) && <div className="otv-ig-continuity">
+    {(parent && hasMedia(parent) || hasReferences) && <div className="cc-ig-continuity">
       {parent && hasMedia(parent) && <>
         <label><input type="checkbox" checked={continuing}
           onChange={event => setInherit(event.target.checked)} />{copy.continueScene}</label>
         {parents.filter(hasMedia).length > 1 && <SelectDropdown variant="outline" ariaLabel={copy.previousScene}
           value={parent.id} onValueChange={setParentId} menuStyle={{ maxWidth: 300 }}
           options={parents.filter(hasMedia).map(item => ({ value: item.id, label: `${item.code} · ${item.title}` }))} />}
-        {continuing && <span className="otv-ig-chip">{copy.from} {parent.code} · {parent.title}</span>}
+        {continuing && <span className="cc-ig-chip">{copy.from} {parent.code} · {parent.title}</span>}
       </>}
       {hasReferences && <label><input type="checkbox" checked={useReferences}
         onChange={event => setUseReferences(event.target.checked)} />{copy.usePortraits}</label>}
     </div>}
-    <div className="otv-ig-production-actions">
+    <div className="cc-ig-production-actions">
       <Button size="sm" variant="secondary" data-testid="inspector-gen-image" disabled={disabled}
         loading={target === 'image'} onClick={() => generate('image')}>{copy.generateImage}</Button>
       <Button size="sm" variant="primary" data-testid="inspector-gen-video" disabled={disabled}
@@ -317,20 +317,20 @@ export function Media({ editor, props }: { editor: Editor; props: StoryNodeInspe
   }
   return <>
     <header>
-      <span className="otv-ig-chip" data-stage={stage}>{stages[stage]}</span>
+      <span className="cc-ig-chip" data-stage={stage}>{stages[stage]}</span>
       <strong>{copy.media} · {kinds[media.kind]}</strong>
-      {usage > 1 && <span className="otv-ig-chip" data-severity="warning">{copy.usedBy(usage)}</span>}
+      {usage > 1 && <span className="cc-ig-chip" data-severity="warning">{copy.usedBy(usage)}</span>}
     </header>
-    <div className="otv-ig-media">
+    <div className="cc-ig-media">
       {media.kind === 'video' && src ? <video controls playsInline muted preload="metadata" src={src} poster={poster || undefined} />
         : src || poster ? <img src={src || poster} alt={node.title} /> : <span>{node.title}</span>}
     </div>
     {onGenerateNodeMedia && <Production editor={editor} disabled={pending}
       onGenerate={request => run(() => onGenerateNodeMedia(request))} />}
-    {(onLinkNodeToCanvas || (media.sourceCanvasNodeId && onSyncNodeFromCanvas)) && <section className="otv-ig-block">
+    {(onLinkNodeToCanvas || (media.sourceCanvasNodeId && onSyncNodeFromCanvas)) && <section className="cc-ig-block">
       <header>
         <strong>{copy.canvasEditing}</strong>
-        {media.sourceCanvasNodeId && <span className="otv-ig-chip" data-severity="success">
+        {media.sourceCanvasNodeId && <span className="cc-ig-chip" data-severity="success">
           {copy.linked}
         </span>}
       </header>
@@ -349,7 +349,7 @@ export function Media({ editor, props }: { editor: Editor; props: StoryNodeInspe
     </Button>}
     <StoryNumber label={copy.durationSeconds} min={0.1} value={Number((media.durationMs / 1000).toFixed(2))}
       change={seconds => setDuration(seconds * 1000)} />
-    <div className="otv-ig-field">
+    <div className="cc-ig-field">
       <span>{copy.replaceMedia}</span>
       <SelectDropdown
         variant="outline"
@@ -377,7 +377,7 @@ export function Media({ editor, props }: { editor: Editor; props: StoryNodeInspe
         onChange={input => update({ media: { ...media, placeholderConfirmed: input.target.checked } })} />
       {copy.allowStoryboard}
     </label>}
-    {(bounds.length > 0 || issues.length > 0) && <div className="otv-ig-block" role="alert" data-severity="error">
+    {(bounds.length > 0 || issues.length > 0) && <div className="cc-ig-block" role="alert" data-severity="error">
       <strong>{copy.timingOutOfBounds}</strong>
       {(bounds.length ? bounds : issues.map(issue => issue.message)).map((text, index) => <div key={index}>{text}</div>)}
       <Button size="xs" variant="secondary" disabled={pending} onClick={() => run(() => props.onFixTiming(node.id))}>

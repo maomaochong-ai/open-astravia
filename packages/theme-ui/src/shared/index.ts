@@ -3,6 +3,7 @@ export { ACTIVITY_STATUS_DOT_CSS, ActivityStatusDot, ActivityStatusDotStyles } f
 export type { AvatarStackViewProps } from "./AvatarStackView";
 export { AvatarStackView } from "./AvatarStackView";
 export { BotAvatar } from "./BotAvatar";
+export { type BotActivity, BotStatusAvatar } from "./BotStatusAvatar";
 export type {
 	CodeBlockCopyButtonLabels,
 	CodeBlockCopyButtonViewProps,
@@ -15,6 +16,7 @@ export { ContextMenuView } from "./ContextMenuView";
 export { ExperimentalBadge } from "./ExperimentalBadge";
 export type { FileIconThemeProviderProps } from "./FileIconThemeContext";
 export { FileIconThemeProvider, useFileIconThemeId } from "./FileIconThemeContext";
+export { FoldAway } from "./FoldAway";
 export type { GithubStarLinkProps } from "./GithubStarLink";
 export { GithubStarLink } from "./GithubStarLink";
 export type { KbdProps, KbdSize, KbdVariant } from "./Kbd";
@@ -47,6 +49,8 @@ export type { StageDialogContentProps, StageDialogProps } from "./StageDialogCon
 export { StageDialog, StageDialogContent } from "./StageDialogContent";
 export type { SyntaxHighlightedCodeProps } from "./SyntaxHighlightedCode";
 export { SyntaxHighlightedCode } from "./SyntaxHighlightedCode";
+export type { StreamingMotion } from "./streaming-motion";
+export { getStreamingMotion, setStreamingMotionOverride, useStreamingMotion } from "./streaming-motion";
 export type { TabBarDragEvent, TabBarItem, TabBarProps } from "./TabBar";
 export { TabBar } from "./TabBar";
 export type { TimePickerProps } from "./TimePicker";

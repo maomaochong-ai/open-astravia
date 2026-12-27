@@ -88,7 +88,7 @@ export function useDiagnosticsExportDialogModel(): DiagnosticsExportDialogModel 
 			contentsTitle: t("diagnosticsExport.contentsTitle"),
 			contentsLogs: t("diagnosticsExport.contentsLogs"),
 			contentsRecentLogs: t("diagnosticsExport.contentsRecentLogs"),
-			contentsSystem: t("diagnosticsExport.contentsSystem"),
+			contentsSystem: t(isWindows ? "diagnosticsExport.contentsSystemWindows" : "diagnosticsExport.contentsSystem"),
 			privacyNote: t("diagnosticsExport.privacyNote"),
 			stepsTitle: t("diagnosticsExport.stepsTitle"),
 			stepExport: t("diagnosticsExport.stepExport"),

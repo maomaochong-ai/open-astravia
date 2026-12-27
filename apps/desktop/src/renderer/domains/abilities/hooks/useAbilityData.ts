@@ -20,6 +20,8 @@ import { cloudEnabled } from "@shared/components/cloud-slots";
 import { i18n } from "@shared/i18n";
 import type { MarketAbility } from "@shared/lib/api";
 import { fetchMarketAbilities } from "@shared/lib/api";
+import { authSignedInAtom } from "@shared/store/auth-atoms";
+import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getOpenMarketplaceLoadState, shouldReportAbilityLoadFailure } from "../lib/ability-load-policy";
@@ -54,6 +56,9 @@ export interface AbilityData {
 }
 
 export function useAbilityData(): AbilityData {
+	const signedIn = useAtomValue(authSignedInAtom);
+	// 云能力市场只在云构建且已登录时请求；未登录或开源构建不请求，也不提示加载失败。
+	const cloudMarketplaceEnabled = cloudEnabled && signedIn;
 	const [serverMarket, setServerMarket] = useState<MarketAbility[]>([]);
 	const open = useOpenMarketplaceData();
 	const loadOpen = open.load;
@@ -99,9 +104,9 @@ export function useAbilityData(): AbilityData {
 
 			const local = loadLocalState();
 
-			// 市场浏览无需登录；主进程有会话时会自动带上凭证。lite 构建无 astravia 官方市场，
-			// 只保留 github 开放市场（openMarketplaces）与本地来源。
-			const remote = cloudEnabled ? fetchMarketAbilities() : Promise.resolve([]);
+			// 云能力市场需要已登录且云服务编入构建；lite 构建或未登录时只保留 github 开放市场
+			// （openMarketplaces）与本地来源。
+			const remote = cloudMarketplaceEnabled ? fetchMarketAbilities() : Promise.resolve([]);
 			const openResultPromise = loadOpen(forceOpenMarketplaceRefresh);
 
 			// 本地态先落地并结束列表转圈；市场两条在后台合并。
@@ -137,7 +142,7 @@ export function useAbilityData(): AbilityData {
 				setRefreshing(false);
 			});
 		},
-		[applyLocalState, loadLocalState, loadOpen],
+		[applyLocalState, cloudMarketplaceEnabled, loadLocalState, loadOpen],
 	);
 
 	const refresh = useCallback(() => load(true), [load]);
@@ -173,7 +178,7 @@ export function useAbilityData(): AbilityData {
 
 	const error = shouldReportAbilityLoadFailure({
 		localFailed,
-		server: { attempted: cloudEnabled, usable: cloudEnabled && !serverFailed },
+		server: { attempted: cloudMarketplaceEnabled, usable: cloudMarketplaceEnabled && !serverFailed },
 		open: getOpenMarketplaceLoadState(open.catalog),
 	})
 		? i18n.t("abilities:error.loadFailed")
@@ -194,7 +199,11 @@ export function useAbilityData(): AbilityData {
 		error:
 			[
 				...new Set(
-					[error, open.error, serverFailed ? i18n.t("abilities:error.serverFailed") : null].filter(Boolean),
+					[
+						error,
+						open.error,
+						cloudMarketplaceEnabled && serverFailed ? i18n.t("abilities:error.serverFailed") : null,
+					].filter(Boolean),
 				),
 			].join(" / ") || null,
 		refresh,

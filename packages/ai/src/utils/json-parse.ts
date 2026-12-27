@@ -26,3 +26,20 @@ export function parseStreamingJson<T = any>(partialJson: string | undefined): T 
 		}
 	}
 }
+
+export type ToolArgumentsParse =
+	| { readonly ok: true; readonly value: Record<string, unknown> }
+	| { readonly ok: false };
+
+/** 最终化工具参数：只接受完整 JSON 对象；空串视为无参数 `{}`。不做任何修补。 */
+export function parseToolArgumentsStrict(raw: string | undefined): ToolArgumentsParse {
+	if (raw === undefined || raw.trim() === "") return { ok: true, value: {} };
+	try {
+		const value: unknown = JSON.parse(raw);
+		return typeof value === "object" && value !== null && !Array.isArray(value)
+			? { ok: true, value: value as Record<string, unknown> }
+			: { ok: false };
+	} catch {
+		return { ok: false };
+	}
+}

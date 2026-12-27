@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createNodeSandboxCodingToolEnvironment } from "../../src/coding/index.js";
 
+const UNUSED_OPERATIONS = {
+	async exec(): Promise<{ exitCode: number }> {
+		throw new Error("unsandboxed command operations must not run in this test");
+	},
+};
+
 describe("Node sandbox coding tool environment", () => {
 	it.each([
 		{ platform: "linux" as const, command: "bash" },
@@ -15,6 +21,7 @@ describe("Node sandbox coding tool environment", () => {
 					return { exitCode: 0 };
 				},
 			},
+			unsandboxedCommandOperations: UNUSED_OPERATIONS,
 			editPathPolicy: allowAllPaths,
 			writePathPolicy: allowAllPaths,
 		});
@@ -39,6 +46,7 @@ describe("Node sandbox coding tool environment", () => {
 						return { exitCode: 0 };
 					},
 				},
+				unsandboxedCommandOperations: UNUSED_OPERATIONS,
 				editPathPolicy: allowAllPaths,
 				writePathPolicy: allowAllPaths,
 			}),

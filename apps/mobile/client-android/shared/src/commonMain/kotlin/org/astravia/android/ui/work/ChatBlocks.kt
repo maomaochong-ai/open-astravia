@@ -76,10 +76,13 @@ import org.astravia.android.domain.remote.TranscriptAttachment
 import org.astravia.android.domain.work.AgentTurn
 import org.astravia.android.domain.work.SkillReference
 import org.astravia.android.domain.work.SkillTokens
+import org.astravia.android.domain.work.ToolArguments
 import org.astravia.android.domain.work.TurnSegment
+import org.astravia.android.domain.work.WorkStage
 import org.astravia.android.domain.work.WorkStep
 import org.astravia.android.resources.Res
 import org.astravia.android.resources.chat_duration_ms
+import org.astravia.android.resources.chat_process_done
 import org.astravia.android.resources.chat_steps_done
 import org.astravia.android.resources.chat_thinking
 import org.astravia.android.resources.chat_thinking_activity
@@ -165,6 +168,8 @@ fun MarkerRow(text: String) {
  */
 @Composable
 fun AgentTurnView(turn: AgentTurn, note: String?, pluginViews: PluginViewContext? = null) {
+    val process = remember(turn) { turn.process }
+    var opened by rememberSaveable(turn.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = 20.dp).testTag("turn.${turn.id}"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -185,11 +190,13 @@ fun AgentTurnView(turn: AgentTurn, note: String?, pluginViews: PluginViewContext
                 )
             }
         }
+        if (process.isNotEmpty()) TurnFoldBar(opened) { opened = !opened }
         turn.segments.forEachIndexed { index, segment ->
+            if (!opened && segment.id in process) return@forEachIndexed
             when (segment) {
                 is TurnSegment.Work -> {
                     val live = turn.streaming && index == turn.segments.lastIndex
-                    WorkGroupView(segment.steps, live = live, activity = turn.activity.takeIf { it?.id in segment.steps.map(WorkStep::id) })
+                    WorkGroupView(segment.steps, stage = segment.stage, live = live, activity = turn.activity.takeIf { it?.id in segment.steps.map(WorkStep::id) })
                 }
                 is TurnSegment.View -> PluginStep(segment.card, pluginViews)
                 is TurnSegment.Text ->
@@ -264,16 +271,41 @@ private fun CopyButton(text: String) {
     }
 }
 
+/** Stands for a finished turn's work; tapping it shows or hides the steps that led to the answer. */
+@Composable
+private fun TurnFoldBar(open: Boolean, onToggle: () -> Unit) {
+    val arrow by animateFloatAsState(if (open) 90f else 0f, label = "turn fold arrow")
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 4.dp)
+            .testTag("turn.fold"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(Res.string.chat_process_done),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.astraviaExtra.secondaryText,
+        )
+        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp).rotate(arrow), tint = MaterialTheme.workColors.faint)
+    }
+}
+
 /**
  * Consecutive thinking and tool calls folded into one row: while live it names
- * the current step, afterwards it counts them; expanding lists every step.
+ * the current step, afterwards the stage they belong to, or how many there were
+ * when the agent named none; expanding lists every step.
  */
 @Composable
-fun WorkGroupView(steps: List<WorkStep>, live: Boolean, activity: WorkStep?) {
+fun WorkGroupView(steps: List<WorkStep>, stage: WorkStage? = null, live: Boolean, activity: WorkStep?) {
     var open by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.workColors
     val title =
         when {
+            !live && stage != null -> stage.title
             !live -> pluralStringResource(Res.plurals.chat_steps_done, steps.size, steps.size)
             activity is WorkStep.Thinking -> {
                 val tail = activity.text.lines().lastOrNull { it.isNotBlank() } ?: activity.text
@@ -282,9 +314,9 @@ fun WorkGroupView(steps: List<WorkStep>, live: Boolean, activity: WorkStep?) {
             activity is WorkStep.Tool -> {
                 val card = activity.card
                 val summary = summarizeArgs(card.args)
-                card.label ?: if (summary.isEmpty()) card.toolName else "${card.toolName} · $summary"
+                card.label ?: ToolArguments.text(card.args, "description") ?: if (summary.isEmpty()) card.toolName else "${card.toolName} · $summary"
             }
-            else -> stringResource(Res.string.chat_working)
+            else -> stage?.title ?: stringResource(Res.string.chat_working)
         }
     val failed = steps.any { it is WorkStep.Tool && it.card.status == ToolCardStatus.Failed }
     val arrow by animateFloatAsState(if (open) 90f else 0f, label = "work group arrow")
@@ -298,7 +330,8 @@ fun WorkGroupView(steps: List<WorkStep>, live: Boolean, activity: WorkStep?) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { open = !open }
+                // A stage only just named has nothing to list yet.
+                .clickable(enabled = steps.isNotEmpty()) { open = !open }
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .testTag("turn.work"),
             verticalAlignment = Alignment.CenterVertically,
@@ -322,7 +355,9 @@ fun WorkGroupView(steps: List<WorkStep>, live: Boolean, activity: WorkStep?) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp).rotate(arrow), tint = colors.faint)
+            if (steps.isNotEmpty()) {
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp).rotate(arrow), tint = colors.faint)
+            }
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp)) {

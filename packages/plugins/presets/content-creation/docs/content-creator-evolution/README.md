@@ -24,6 +24,7 @@
 | [节点与参数 Dock 事实包](./14-opentv-node-dock-facts.md) | 上游节点视觉与参数 Dock 的结构是什么，插件差在哪里？ |
 | [画布页对齐事实包](./15-canvas-workspace-alignment-facts.md) | 逐项对照上游画布页的壳层、底栏、节点、Dock、空态与交互，具体差异与功能问题有哪些？ |
 | [画布节点样式对齐事实包](./16-canvas-node-visual-alignment-facts.md) | 节点尺寸、frameless、端口、Prompt/媒体空态与 Editor 预览还差哪些？ |
+| [画布与短剧改编全面对标报告](./17-canvas-and-remake-benchmark-report.md) | 画布功能、画布样式与短剧改编进入后的功能分别差在哪里，剩余缺口如何排序？ |
 
 ## 分析快照
 

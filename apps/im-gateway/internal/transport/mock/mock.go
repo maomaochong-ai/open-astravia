@@ -140,6 +140,8 @@ func (t *Transport) Start(ctx context.Context, handler transport.MessageHandler)
 			Platform:   "mock",
 			ChatID:     raw.ChatID,
 			UserID:     raw.UserID,
+			Private:    true,
+			Addressed:  true,
 			MessageID:  raw.MessageID,
 			ReplyToID:  raw.ReplyToID,
 			Text:       raw.Text,

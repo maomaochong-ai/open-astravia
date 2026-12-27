@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createImportedMediaFile } from "../src/node/imported-media-file";
+import { createImportedMediaData, createImportedMediaFile } from "../src/node/imported-media-file";
 
 describe("createImportedMediaFile", () => {
 	afterEach(() => vi.unstubAllGlobals());
@@ -28,5 +28,18 @@ describe("createImportedMediaFile", () => {
 			mimeType: "image/png",
 			file,
 		});
+	});
+
+	it("builds an in-memory asset from a base64 data URL for canvas snapshots and 3D captures", () => {
+		expect(createImportedMediaData("data:image/png;base64,QUJD", "view.png")).toEqual({
+			name: "view.png",
+			mimeType: "image/png",
+			data: "QUJD",
+		});
+	});
+
+	it("rejects malformed or empty data URLs", () => {
+		expect(createImportedMediaData("not-a-data-url", "x.png")).toBeNull();
+		expect(createImportedMediaData("data:image/png;base64,", "x.png")).toBeNull();
 	});
 });

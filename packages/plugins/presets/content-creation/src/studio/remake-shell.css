@@ -1,4 +1,4 @@
-/* ===== Upstream remake/adapt styles extracted for ADR-0127 ===== */
+/* ===== Remake/adapt styles extracted for ADR-0127 ===== */
 /* Picked file / portrait */
 .rmk-file {
   display: flex;
@@ -7,7 +7,7 @@
   padding: var(--od-space-12);
   border: 1px solid var(--od-border);
   border-radius: var(--od-radius-xl);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   min-width: 0;
 }
 .rmk-file-thumb {
@@ -121,7 +121,7 @@
 .rmk-field > input:disabled {
   cursor: not-allowed;
 }
-/* ---- Built-in sample list (ported from upstream adapt.css .adp-samples) ---- */
+/* ---- Built-in sample list (· .adp-samples) ---- */
 .rmk-pick-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -137,9 +137,9 @@
   min-width: 0;
   height: auto;
   padding: var(--od-space-8);
-  border: 1px solid var(--otv-border-subtle);
+  border: 1px solid var(--cc-border-subtle);
   border-radius: var(--od-radius-lg);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   color: inherit;
   text-align: left;
   white-space: normal;
@@ -149,17 +149,17 @@
     border-color var(--od-duration-fast) var(--od-ease-out);
 }
 .rmk-pick-item.ig-btn:hover:not(:disabled) {
-  background: var(--otv-nav-hover);
-  border-color: var(--otv-border);
+  background: var(--cc-nav-hover);
+  border-color: var(--cc-border);
   color: inherit;
 }
 .rmk-pick-item.ig-btn[aria-pressed='true'] {
-  background: var(--otv-nav-selected);
-  border-color: var(--otv-border);
+  background: var(--cc-nav-selected);
+  border-color: var(--cc-border);
   color: inherit;
 }
 .rmk-pick-item:focus-visible {
-  outline: 1px solid var(--otv-focus);
+  outline: 1px solid var(--cc-focus);
   outline-offset: var(--od-space-2);
 }
 .rmk-pick-item:disabled {
@@ -209,21 +209,21 @@
 .rmk-pick-item[aria-pressed='false'] .rmk-pick-check {
   visibility: hidden;
 }
-/* ---- Story tab (ported from upstream adapt.css .adp-story-*) ---- */
+/* ---- Story tab (· .adp-story-*) ---- */
 .rmk-story-title-card {
   display: flex;
   align-items: center;
   width: 100%;
   min-height: 44px;
   padding: var(--od-space-4) var(--od-space-10);
-  border: 1px solid var(--otv-border);
-  border-radius: var(--otv-radius-lg);
-  background: var(--otv-composer-bg);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-composer-bg);
   cursor: text;
   transition: border-color var(--od-duration-fast) var(--od-ease-out);
 }
 .rmk-story-title-card:focus-within {
-  border-color: var(--otv-focus);
+  border-color: var(--cc-focus);
 }
 .rmk-story-title {
   width: 100%;
@@ -279,9 +279,9 @@
   gap: var(--od-space-6);
   height: var(--od-control);
   padding: 0 var(--od-space-14);
-  border: 1px solid var(--otv-border);
+  border: 1px solid var(--cc-border);
   border-radius: var(--od-radius-pill);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   color: var(--od-text);
   font-size: var(--od-text-sm);
   font-weight: var(--od-weight-medium);
@@ -292,7 +292,7 @@
     border-color var(--od-duration-fast) var(--od-ease-out);
 }
 .rmk-stage-btn:hover:not(:disabled) {
-  background: var(--otv-nav-hover);
+  background: var(--cc-nav-hover);
   border-color: var(--od-border-strong);
 }
 .rmk-stage-btn:disabled {
@@ -313,7 +313,7 @@
   padding: var(--od-space-6);
   border: 1px solid var(--od-border-subtle);
   border-radius: var(--od-radius-lg);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   color: inherit;
   text-align: left;
   transition:
@@ -328,11 +328,11 @@
 }
 .rmk-shot:hover {
   border-color: var(--od-border-strong);
-  background: var(--otv-nav-hover);
+  background: var(--cc-nav-hover);
 }
 .rmk-shot[aria-current='true'] {
   border-color: var(--od-strong);
-  background: var(--otv-nav-selected);
+  background: var(--cc-nav-selected);
 }
 .rmk-shot-meta {
   display: flex;
@@ -342,7 +342,7 @@
   padding: 0 var(--od-space-2);
 }
 .rmk-shot-no {
-  font-family: var(--otv-font-mono);
+  font-family: var(--cc-font-mono);
   font-size: var(--od-text-sm);
   font-weight: var(--od-weight-semibold);
   font-variant-numeric: tabular-nums;
@@ -350,7 +350,7 @@
 }
 .rmk-shot-time {
   padding: 0;
-  font-family: var(--otv-font-mono);
+  font-family: var(--cc-font-mono);
   font-size: var(--od-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--od-dim);
@@ -434,9 +434,9 @@
 	width: 100%;
 	min-width: 0;
 	padding: var(--od-space-6) var(--od-space-10);
-	border: 1px solid var(--otv-border);
+	border: 1px solid var(--cc-border);
 	border-radius: var(--od-radius-md, var(--od-radius-lg));
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	color: var(--od-strong);
 	font: inherit;
 	font-size: var(--od-text-sm);
@@ -475,7 +475,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 }
 /* Plugin Remake workflow preview adaptation. */
 /* Remake launchpad layout additions (tokenized). */
@@ -489,7 +489,7 @@ textarea.adp-input {
 	gap: 2px;
 	padding: 4px;
 	border-radius: 999px;
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 	max-width: 100%;
 }
 .rmk-tab {
@@ -503,18 +503,18 @@ textarea.adp-input {
 	border: 0;
 	border-radius: 999px;
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	white-space: nowrap;
 	transition: background-color var(--od-duration-fast) var(--od-ease-out), color var(--od-duration-fast) var(--od-ease-out);
 }
 .rmk-tab:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 .rmk-tab[aria-selected='true'] {
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 .rmk-field .rmk-textarea {
 	flex: 1 1 auto;
@@ -549,8 +549,8 @@ textarea.adp-input {
 	padding: 0 6px;
 	overflow: hidden;
 	border-radius: 999px;
-	background: var(--otv-inset);
-	color: var(--otv-text-3);
+	background: var(--cc-inset);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -577,12 +577,12 @@ textarea.adp-input {
 	border: 0;
 	border-radius: var(--od-radius-sm);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 }
 .rmk-shot-action:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 .rmk-shot-action:disabled {
 	opacity: 0.35;
@@ -598,12 +598,12 @@ textarea.adp-input {
 	border: 1px dashed var(--od-border-strong);
 	border-radius: var(--od-radius-lg);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 }
 .rmk-shot-add:hover {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 .adp-cast {
 	position: relative;
@@ -619,13 +619,13 @@ textarea.adp-input {
 	padding: var(--od-space-6);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: inherit;
 	text-align: left;
 }
 .adp-cast[data-active='true'] .adp-cast-card-main {
 	border-color: var(--od-border-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .adp-cast-photo {
 	display: flex;
@@ -634,8 +634,8 @@ textarea.adp-input {
 	aspect-ratio: 3 / 4;
 	width: 100%;
 	border-radius: var(--od-radius-md);
-	background: linear-gradient(160deg, color-mix(in srgb, var(--od-accent) 14%, var(--otv-inset)) 0%, var(--otv-inset) 70%);
-	color: var(--otv-text-2);
+	background: linear-gradient(160deg, color-mix(in srgb, var(--od-accent) 14%, var(--cc-inset)) 0%, var(--cc-inset) 70%);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-section);
 	font-weight: 600;
 }
@@ -647,7 +647,7 @@ textarea.adp-input {
 }
 .adp-cast-name {
 	overflow: hidden;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: 600;
 	text-overflow: ellipsis;
@@ -655,7 +655,7 @@ textarea.adp-input {
 }
 .adp-cast-meta {
 	overflow: hidden;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -673,11 +673,11 @@ textarea.adp-input {
 	border: 0;
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--od-bg) 70%, transparent);
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 }
 .adp-cast-remove:hover {
-	color: var(--otv-danger);
+	color: var(--cc-danger);
 }
 .rmk-stage {
 	display: flex;
@@ -693,12 +693,12 @@ textarea.adp-input {
 }
 .rmk-stage-title {
 	margin: 0;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: 600;
 }
 .rmk-stage-meta {
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-progress-wrap {
@@ -735,7 +735,7 @@ textarea.adp-input {
 }
 .rmk-stage-empty {
 	margin: 0;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	line-height: 1.5;
 }
@@ -749,7 +749,7 @@ textarea.adp-input {
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--od-space-8);
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-shots {
@@ -766,7 +766,7 @@ textarea.adp-input {
 	gap: var(--od-space-6);
 	padding: var(--od-space-6);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-stage-shot-main {
 	display: flex;
@@ -774,15 +774,15 @@ textarea.adp-input {
 	gap: 2px;
 	flex: 1 1 auto;
 	min-width: 0;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-shot-main > span {
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-shot-main .rmk-stage-shot-error {
-	color: var(--otv-danger);
+	color: var(--cc-danger);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -793,23 +793,23 @@ textarea.adp-input {
 	height: 20px;
 	padding: 0 6px;
 	border-radius: 999px;
-	background: var(--otv-inset);
-	color: var(--otv-text-3);
+	background: var(--cc-inset);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	white-space: nowrap;
 }
 .rmk-stage-chip.is-running,
 .rmk-stage-chip.is-queued {
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 .rmk-stage-chip.is-succeeded {
-	background: var(--otv-success-soft);
-	color: var(--otv-text-1);
+	background: var(--cc-success-soft);
+	color: var(--cc-text-1);
 }
 .rmk-stage-chip.is-failed {
-	background: var(--otv-danger-soft);
-	color: var(--otv-danger);
+	background: var(--cc-danger-soft);
+	color: var(--cc-danger);
 }
 .rmk-stage-actions {
 	display: grid;
@@ -824,7 +824,7 @@ textarea.adp-input {
 /* ADR-0136 production-stage execution controls. */
 .rmk-stage-error {
 	margin: 0;
-	color: var(--otv-danger);
+	color: var(--cc-danger);
 	font-size: var(--od-text-xs);
 	line-height: 1.5;
 }
@@ -837,7 +837,7 @@ textarea.adp-input {
  * matching CSS rules, leaving the header, buttons and panels
  * unstyled. Tokenized only — no hardcoded colours.
  * ============================================================ */
-/* ---- Page / hero (upstream remake.css) ---- */
+/* ---- Page / hero ---- */
 .rmk-page {
 	position: relative;
 	isolation: isolate;
@@ -862,7 +862,7 @@ textarea.adp-input {
 	margin: 0 auto;
 	container-type: inline-size;
 }
-/* ---- Hero poster strip (ported from upstream adapt.css, assets from stills) ---- */
+/* ---- Hero poster strip (assets from stills) ---- */
 .rmk-poster-strip {
 	--poster-gap: calc(var(--od-space-2) * 1.5);
 	--visible-posters: 7;
@@ -921,10 +921,10 @@ textarea.adp-input {
 	position: absolute;
 	inset: 0;
 	backdrop-filter: blur(8px);
-	background: radial-gradient(ellipse at 50% 49%, var(--otv-bg), transparent 78%);
+	background: radial-gradient(ellipse at 50% 49%, var(--cc-bg), transparent 78%);
 	mask-image: linear-gradient(to bottom, transparent 10%, currentColor 66%);
 }
-/* ---- Composer (upstream adapt.css hub composer) ---- */
+/* ---- Composer ---- */
 .rmk-composer {
 	display: flex;
 	flex-direction: column;
@@ -941,15 +941,15 @@ textarea.adp-input {
 	gap: var(--od-space-6);
 	width: 100%;
 	padding: var(--od-space-10) var(--od-space-10) var(--od-space-8) var(--od-space-12);
-	border: 1px solid var(--otv-border);
-	border-radius: var(--otv-radius-lg);
-	background: var(--otv-composer-bg);
+	border: 1px solid var(--cc-border);
+	border-radius: var(--cc-radius-lg);
+	background: var(--cc-composer-bg);
 	transition:
 		border-color 120ms ease,
 		background-color 120ms ease;
 }
 .rmk-main:focus-within {
-	border-color: var(--otv-focus);
+	border-color: var(--cc-focus);
 }
 .rmk-main-action {
 	display: flex;
@@ -970,7 +970,7 @@ textarea.adp-input {
 	color: var(--od-placeholder);
 }
 .rmk-main-action-note[data-error='true'] {
-	color: var(--otv-danger);
+	color: var(--cc-danger);
 }
 .rmk-from-samples {
 	display: flex;
@@ -1022,7 +1022,7 @@ textarea.adp-input {
 	padding: var(--od-space-10) var(--od-space-12) var(--od-space-10) var(--od-space-16);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-workbench-heading {
 	display: flex;
@@ -1058,10 +1058,10 @@ textarea.adp-input {
 	gap: var(--od-space-6);
 	height: 30px;
 	padding: 0 var(--od-space-12);
-	border: 1px solid var(--otv-border);
+	border: 1px solid var(--cc-border);
 	border-radius: var(--od-radius-pill);
 	background: transparent;
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-sm);
 	font-weight: var(--od-weight-medium);
 	white-space: nowrap;
@@ -1072,9 +1072,9 @@ textarea.adp-input {
 		color var(--od-duration-fast) var(--od-ease-out);
 }
 .rmk-header-btn:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 	border-color: var(--od-border-strong);
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 .rmk-header-btn:disabled {
 	cursor: not-allowed;
@@ -1095,7 +1095,7 @@ textarea.adp-input {
 	color: var(--od-danger);
 }
 .rmk-header-btn-danger:hover:not(:disabled) {
-	background: var(--otv-danger-soft);
+	background: var(--cc-danger-soft);
 	border-color: color-mix(in srgb, var(--od-danger) 55%, transparent);
 	color: var(--od-danger);
 }
@@ -1107,7 +1107,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 /* ---- Local file upload ---- */
 /* ---- Shot grid / card (workflow preview) ---- */
@@ -1115,7 +1115,7 @@ textarea.adp-input {
 .rmk-shot-title {
 	display: -webkit-box;
 	overflow: hidden;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-semibold);
 	line-height: 1.35;
@@ -1137,9 +1137,9 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border-radius: var(--od-radius-xl);
 	border: 1px solid var(--od-border-subtle);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 }
-.otv-remake-workflow-nodes {
+.cc-remake-workflow-nodes {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--od-space-6);
@@ -1147,7 +1147,7 @@ textarea.adp-input {
 }
 /* ============================================================
  * ADR-0001 remake launchpad & recent workspace alignment.
- * Upstream remake.css launchpad classes + ig-btn/ig-icon-btn
+ * Launchpad classes + ig-btn/ig-icon-btn
  * compatibility overrides. Token-only; no hard-coded colors.
  * ============================================================ */
 /* ---------- Dropzone (drag + probe) ---------- */
@@ -1162,7 +1162,7 @@ textarea.adp-input {
 	padding: var(--od-space-28) var(--od-space-24);
 	border: 1px dashed var(--od-border-strong);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	text-align: center;
 }
@@ -1252,8 +1252,8 @@ textarea.adp-input {
 	overflow: hidden;
 	padding: 0;
 	border: 0;
-	border-radius: var(--otv-radius-lg);
-	background: var(--otv-surface-2);
+	border-radius: var(--cc-radius-lg);
+	background: var(--cc-surface-2);
 	color: var(--od-neutral-n0);
 	text-align: left;
 	white-space: normal;
@@ -1261,7 +1261,7 @@ textarea.adp-input {
 	cursor: pointer;
 }
 .rmk-recent-item.ig-btn:hover:not(:disabled) {
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	color: var(--od-neutral-n0);
 }
 .rmk-recent-item.ig-btn:disabled {
@@ -1269,7 +1269,7 @@ textarea.adp-input {
 	opacity: 0.6;
 }
 .rmk-recent-item.ig-btn:focus-visible {
-	outline: 2px solid var(--otv-focus);
+	outline: 2px solid var(--cc-focus);
 	outline-offset: -2px;
 }
 .rmk-recent-poster {
@@ -1310,7 +1310,7 @@ textarea.adp-input {
 	width: 100%;
 	min-width: 0;
 	padding: var(--od-space-32) var(--od-space-12) var(--od-space-10);
-	background: linear-gradient(transparent, var(--otv-media-scrim) 55%, var(--otv-media-scrim-strong));
+	background: linear-gradient(transparent, var(--cc-media-scrim) 55%, var(--cc-media-scrim-strong));
 	font-size: var(--od-text-sm);
 }
 .rmk-recent-title {
@@ -1332,12 +1332,12 @@ textarea.adp-input {
 	place-items: center;
 	width: 28px;
 	height: 28px;
-	border-radius: var(--otv-radius-pill);
-	background: var(--otv-media-scrim);
+	border-radius: var(--cc-radius-pill);
+	background: var(--cc-media-scrim);
 	color: var(--od-neutral-n0);
 }
 .rmk-recent-arrow.ig-icon-btn:hover:not(:disabled) {
-	background: var(--otv-media-scrim-strong);
+	background: var(--cc-media-scrim-strong);
 	color: var(--od-neutral-n0);
 }
 .rmk-recent-arrow.is-left {
@@ -1346,7 +1346,7 @@ textarea.adp-input {
 .rmk-recent-arrow.is-right {
 	right: var(--od-space-6);
 }
-/* ---------- Recent remake workspace (upstream adapt.css workspace) ---------- */
+/* ---------- Recent remake workspace ---------- */
 .rmk-ws-content {
 	max-width: 1120px;
 }
@@ -1368,10 +1368,10 @@ textarea.adp-input {
 	gap: var(--od-space-10) var(--od-space-16);
 	margin-inline: calc(-1 * var(--rmk-gutter, var(--od-space-28)));
 	padding: var(--od-space-10) var(--rmk-gutter, var(--od-space-28));
-	background: var(--otv-bg);
+	background: var(--cc-bg);
 	box-shadow:
-		calc(-1 * var(--od-space-6)) 0 0 var(--otv-bg),
-		var(--od-space-6) 0 0 var(--otv-bg);
+		calc(-1 * var(--od-space-6)) 0 0 var(--cc-bg),
+		var(--od-space-6) 0 0 var(--cc-bg);
 }
 .rmk-ws-bar::before {
 	content: "";
@@ -1380,7 +1380,7 @@ textarea.adp-input {
 	bottom: 100%;
 	left: calc(-1 * var(--od-space-6));
 	height: var(--od-space-20);
-	background: var(--otv-bg);
+	background: var(--cc-bg);
 }
 .rmk-ws-bar-left {
 	grid-area: left;
@@ -1512,9 +1512,9 @@ textarea.adp-input {
 	display: block;
 	width: 100%;
 	aspect-ratio: 16 / 10;
-	border: 1px solid var(--otv-border-subtle);
+	border: 1px solid var(--cc-border-subtle);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	object-fit: cover;
 }
 .rmk-ws-beat-head {
@@ -1563,18 +1563,18 @@ textarea.adp-input {
 	padding: var(--od-space-12) var(--od-space-14);
 	border: 0;
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: inherit;
 	text-align: left;
 	white-space: normal;
 	cursor: pointer;
 }
 .rmk-ws-run.ig-btn:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 	color: inherit;
 }
 .rmk-ws-run.ig-btn[data-selected='true'] {
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 	box-shadow: inset 0 0 0 var(--od-space-2) var(--od-strong);
 	color: inherit;
 }
@@ -1660,7 +1660,7 @@ textarea.adp-input {
 	padding: var(--od-space-14);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-ws-shot-head {
 	display: flex;
@@ -1694,17 +1694,17 @@ textarea.adp-input {
 	border: 0;
 	border-radius: var(--od-radius-pill);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	white-space: nowrap;
 }
 .rmk-tab.ig-btn:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 .rmk-tab.ig-btn[aria-selected='true'] {
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 .rmk-tabs:has(.rmk-tabs-indicator) .rmk-tab.ig-btn[aria-selected='true'] {
 	background: transparent;
@@ -1716,7 +1716,7 @@ textarea.adp-input {
 	left: 0;
 	z-index: 0;
 	border-radius: var(--od-radius-pill);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 	pointer-events: none;
 	transition:
 		transform 180ms var(--od-ease-out),
@@ -1731,7 +1731,7 @@ textarea.adp-input {
 	padding: var(--od-space-10) var(--od-space-14);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	box-shadow: var(--od-shadow-lg);
 }
 .rmk-ws-evidence {
@@ -1747,7 +1747,7 @@ textarea.adp-input {
 	margin: 0;
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 }
 .rmk-ws-formula-item {
 	display: flex;
@@ -1809,9 +1809,9 @@ textarea.adp-input {
 	min-width: 0;
 	margin: var(--od-space-4) 0 0;
 	padding: var(--od-space-6) var(--od-space-8);
-	border: 1px solid var(--otv-border);
+	border: 1px solid var(--cc-border);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	color: var(--od-text);
 	font-family: inherit;
 	font-size: var(--od-text-sm);
@@ -1831,15 +1831,15 @@ textarea.adp-input {
 .rmk-ws-textarea:focus-visible,
 .rmk-ws-input:focus-visible {
 	border-color: var(--od-strong);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-ws-input {
 	width: 100%;
 	min-width: 0;
 	padding: var(--od-space-4) var(--od-space-8);
-	border: 1px solid var(--otv-border);
+	border: 1px solid var(--cc-border);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	color: var(--od-strong);
 	font-family: inherit;
 	font-size: var(--od-text-sm);
@@ -1872,7 +1872,7 @@ textarea.adp-input {
 
 
 /* ============================================================
- * ADR-0002 Remake workspace alignment (upstream AdaptStudio).
+ * ADR-0002 Remake workspace alignment.
  * Step 1 breakdown panel + direction, step 2 cast/curve/script,
  * step 3 production stage. Token-only; no hard-coded colours.
  * ============================================================ */
@@ -1906,7 +1906,7 @@ textarea.adp-input {
 }
 
 /* Step 1 · breakdown panel container + independent scroll stage
- * 对照上游 adapt.css 的 .adp-breakdown / .adp-breakdown > .adp-stage：
+ * 结构说明：.adp-breakdown / .adp-breakdown > .adp-stage：
  * 边框与圆角由面板承载、内边距与滚动由内部 stage 承载；步骤 1 的顶栏与 Dock
  * 去掉边框 / 阴影 / 外扩伪元素与负边距，避免出现两条不相接的线。
  */
@@ -1914,9 +1914,9 @@ textarea.adp-input {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-	border: 1px solid var(--otv-border-subtle);
-	border-radius: var(--otv-radius-lg);
-	background: color-mix(in srgb, var(--otv-surface-2) 20%, var(--otv-surface-1));
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-lg);
+	background: color-mix(in srgb, var(--cc-surface-2) 20%, var(--cc-surface-1));
 }
 .rmk-ws-breakdown-stage {
 	--panel-padding: clamp(var(--od-space-16), 3.5cqi, var(--od-space-28));
@@ -1933,7 +1933,7 @@ textarea.adp-input {
 	scrollbar-width: thin;
 }
 .rmk-ws-breakdown:has(> .rmk-ws-breakdown-stage:focus-visible) {
-	outline: 2px solid var(--otv-focus);
+	outline: 2px solid var(--cc-focus);
 	outline-offset: 2px;
 }
 .rmk-workspace[data-step='1'] {
@@ -1984,7 +1984,7 @@ textarea.adp-input {
 }
 .rmk-ws-formula-num {
 	color: var(--od-muted);
-	font-family: var(--otv-font-mono);
+	font-family: var(--cc-font-mono);
 	font-size: var(--od-text-xs);
 	font-variant-numeric: tabular-nums;
 }
@@ -2002,7 +2002,7 @@ textarea.adp-input {
 .rmk-ws-refresh-input {
 	width: 180px;
 	border-color: var(--od-border-subtle);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	font-weight: var(--od-weight-regular);
 }
 .rmk-ws-sugs {
@@ -2020,7 +2020,7 @@ textarea.adp-input {
 	padding: var(--od-space-16);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	text-align: left;
 	cursor: pointer;
@@ -2030,11 +2030,11 @@ textarea.adp-input {
 }
 .rmk-ws-sug:hover:not(:disabled) {
 	border-color: var(--od-border-strong);
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 }
 .rmk-ws-sug[data-selected='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .rmk-ws-sug:disabled {
 	cursor: not-allowed;
@@ -2090,7 +2090,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-ws-own[data-selected='true'] {
 	border-color: var(--od-strong);
@@ -2160,7 +2160,7 @@ textarea.adp-input {
 	padding: var(--od-space-12) var(--od-space-16);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	font-size: var(--od-text-sm);
 	line-height: var(--od-leading-body);
@@ -2210,7 +2210,7 @@ textarea.adp-input {
 .rmk-ws-steps::-webkit-scrollbar {
 	display: none;
 }
-/* Step strip and option segments follow the upstream pill tabs (size sm: 28px row, 10px x-padding, 12px text). */
+/* Step strip and option segments follow the pill tabs (size sm: 28px row, 10px x-padding, 12px text). */
 .rmk-ws-steps .rmk-tab,
 .rmk-ws-steps .rmk-tab.ig-btn,
 .rmk-ws-segment .rmk-tab,
@@ -2235,7 +2235,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-ws-cast-frame {
 	position: relative;
@@ -2243,7 +2243,7 @@ textarea.adp-input {
 	aspect-ratio: 3 / 4;
 	border-radius: var(--od-radius-lg);
 	overflow: hidden;
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 }
 .rmk-ws-cast-photo {
 	display: block;
@@ -2259,7 +2259,7 @@ textarea.adp-input {
 	gap: var(--od-space-8);
 	width: 100%;
 	height: 100%;
-	background-image: radial-gradient(var(--otv-dot-color) 1px, transparent 1px);
+	background-image: radial-gradient(var(--cc-dot-color) 1px, transparent 1px);
 	background-size: 16px 16px;
 	color: var(--od-dim);
 }
@@ -2287,7 +2287,7 @@ textarea.adp-input {
 	border-radius: var(--od-radius-sm);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-medium);
-	background: var(--otv-media-scrim);
+	background: var(--cc-media-scrim);
 	color: var(--od-neutral-n0);
 }
 .rmk-ws-cast-role {
@@ -2307,7 +2307,7 @@ textarea.adp-input {
 	align-items: center;
 	justify-content: center;
 	gap: var(--od-space-8);
-	background: var(--otv-media-scrim);
+	background: var(--cc-media-scrim);
 	color: var(--od-neutral-n0);
 	font-size: var(--od-text-xs);
 }
@@ -2368,7 +2368,7 @@ textarea.adp-input {
 }
 .rmk-ws-shot[data-active='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .rmk-ws-shot-head {
 	display: flex;
@@ -2439,8 +2439,8 @@ textarea.adp-input {
 	padding: 0 var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-pill);
-	background: var(--otv-surface-2);
-	color: var(--otv-text-2);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-medium);
 	white-space: nowrap;
@@ -2452,7 +2452,7 @@ textarea.adp-input {
 .rmk-ws-shot-more:hover,
 .rmk-ws-shot-more:focus-visible {
 	border-color: var(--od-border-strong);
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 
 /* Relationship graph */
@@ -2464,7 +2464,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-graph-tools {
 	display: flex;
@@ -2493,7 +2493,7 @@ textarea.adp-input {
 	stroke-width: 2;
 }
 .rmk-graph-node-card {
-	fill: var(--otv-surface-1);
+	fill: var(--cc-surface-1);
 	stroke: var(--od-border);
 	stroke-width: 1;
 }
@@ -2567,12 +2567,12 @@ textarea.adp-input {
 	stroke: var(--od-focus);
 }
 .rmk-graph-label-pill {
-	fill: var(--otv-surface-1);
+	fill: var(--cc-surface-1);
 	stroke: var(--od-border);
 }
 .rmk-graph-label[data-active='true'] .rmk-graph-label-pill {
 	stroke: var(--od-strong);
-	fill: var(--otv-nav-selected);
+	fill: var(--cc-nav-selected);
 }
 .rmk-graph-label[data-dimmed='true'] {
 	opacity: 0.35;
@@ -2589,7 +2589,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	min-height: 64px;
 }
 .rmk-graph-inspector-id {
@@ -2709,7 +2709,7 @@ textarea.adp-input {
 	padding: 0;
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 	list-style: none;
 }
 .rmk-stage-phase {
@@ -2741,7 +2741,7 @@ textarea.adp-input {
 }
 .rmk-formula-num {
 	color: var(--od-muted);
-	font-family: var(--otv-font-mono);
+	font-family: var(--cc-font-mono);
 	font-size: var(--od-text-xs);
 	font-variant-numeric: tabular-nums;
 }
@@ -2805,7 +2805,7 @@ textarea.adp-input {
 	padding: var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-stage-shot-media {
 	position: relative;
@@ -2822,7 +2822,8 @@ textarea.adp-input {
 .rmk-stage-shot-preview {
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
+	cursor: pointer;
 }
 .rmk-stage-shot-placeholder {
 	display: inline-flex;
@@ -2851,9 +2852,9 @@ textarea.adp-input {
 	gap: var(--od-space-8);
 	width: 100%;
 	aspect-ratio: 16 / 9;
-	border: 1px solid var(--otv-border-subtle);
+	border: 1px solid var(--cc-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	color: var(--od-muted);
 	font-size: var(--od-text-xs);
 }
@@ -2954,7 +2955,7 @@ textarea.adp-input {
 	padding: var(--od-space-16);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	font-size: var(--od-text-body);
 	font-weight: var(--od-weight-regular);
@@ -2963,12 +2964,12 @@ textarea.adp-input {
 }
 .rmk-ws-sug.ig-btn:hover:not(:disabled) {
 	border-color: var(--od-border-strong);
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 	color: var(--od-text);
 }
 .rmk-ws-sug.ig-btn[data-selected='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .rmk-stage-btn.ig-btn {
 	display: inline-flex;
@@ -2977,16 +2978,16 @@ textarea.adp-input {
 	gap: var(--od-space-6);
 	height: var(--od-control);
 	padding: 0 var(--od-space-14);
-	border: 1px solid var(--otv-border);
+	border: 1px solid var(--cc-border);
 	border-radius: var(--od-radius-pill);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	font-size: var(--od-text-sm);
 	font-weight: var(--od-weight-medium);
 	white-space: nowrap;
 }
 .rmk-stage-btn.ig-btn:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 	border-color: var(--od-border-strong);
 	color: var(--od-text);
 }
@@ -3006,8 +3007,8 @@ textarea.adp-input {
 	padding: 0 var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-pill);
-	background: var(--otv-surface-2);
-	color: var(--otv-text-2);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-medium);
 	white-space: nowrap;
@@ -3019,7 +3020,7 @@ textarea.adp-input {
 .rmk-stage-prompt-trigger:hover,
 .rmk-stage-prompt-trigger:focus-visible {
 	border-color: var(--od-border-strong);
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 .rmk-stage-shot-prompt-body {
 	display: flex;
@@ -3041,7 +3042,7 @@ textarea.adp-input {
 }
 .rmk-stage-prompt-text {
 	margin: 0;
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-sm);
 	line-height: 1.6;
 	overflow-wrap: anywhere;
@@ -3083,7 +3084,7 @@ textarea.adp-input {
 }
 .rmk-chip[aria-pressed='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 	color: var(--od-text);
 }
 .rmk-chip:disabled {
@@ -3104,7 +3105,7 @@ textarea.adp-input {
 	padding: var(--od-space-10);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-ws-lib-grid {
 	display: grid;
@@ -3144,7 +3145,7 @@ textarea.adp-input {
 }
 .rmk-ws-lib-tile[data-selected='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 	color: var(--od-text);
 }
 .rmk-ws-lib-tile:disabled {
@@ -3159,7 +3160,7 @@ textarea.adp-input {
 	padding: var(--od-space-12) var(--od-space-16);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }
 .rmk-stage-review-head {
 	display: flex;
@@ -3191,14 +3192,14 @@ textarea.adp-input {
 	padding: var(--od-space-10) var(--od-space-12);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	overflow-wrap: anywhere;
 }
 .rmk-stage-review-shot {
 	flex-shrink: 0;
 	padding: 0 var(--od-space-6);
 	border-radius: var(--od-radius-pill);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 	color: var(--od-strong);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-semibold);
@@ -3241,7 +3242,7 @@ textarea.adp-input {
 
 .rmk-stage-shot[data-review-focus='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .rmk-stage-revision {
 	display: flex;
@@ -3251,7 +3252,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	font-size: var(--od-text-xs);
 }
 .rmk-stage-revision > strong {
@@ -3264,7 +3265,7 @@ textarea.adp-input {
 	padding: var(--od-space-8) var(--od-space-10);
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-sm);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	font: inherit;
 	font-size: var(--od-text-sm);
@@ -3296,7 +3297,7 @@ textarea.adp-input {
 	line-height: var(--od-leading-body);
 }
 
-/* ADR-0015 third revision: pills, cast grid, shot cards and film review alignment with upstream adapt.css */
+/* ADR-0015 third revision: pills, cast grid, shot cards and film review alignment */
 .rmk-ws-segment {
 	align-self: auto;
 	justify-content: flex-start;
@@ -3315,9 +3316,9 @@ textarea.adp-input {
 	background: transparent;
 }
 .rmk-ws-cast-frame {
-	border: 1px solid var(--otv-border-subtle);
+	border: 1px solid var(--cc-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	transition: border-color var(--od-duration-normal) var(--od-ease-out);
 }
 .rmk-ws-cast-card:hover .rmk-ws-cast-frame {
@@ -3366,9 +3367,9 @@ textarea.adp-input {
 	background: transparent;
 }
 .rmk-stage-shot-media {
-	border: 1px solid var(--otv-border-subtle);
+	border: 1px solid var(--cc-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 	transition: border-color var(--od-duration-normal) var(--od-ease-out);
 }
 .rmk-stage-shot:hover .rmk-stage-shot-media {
@@ -3386,7 +3387,7 @@ textarea.adp-input {
 	height: 20px;
 	padding: 0 var(--od-space-6);
 	border-radius: var(--od-radius-sm);
-	background: var(--otv-media-scrim);
+	background: var(--cc-media-scrim);
 	color: var(--od-neutral-n0);
 	font-size: var(--od-text-step-10);
 	font-weight: var(--od-weight-medium);
@@ -3493,7 +3494,7 @@ textarea.adp-input {
 	padding: var(--od-space-20) var(--od-space-22);
 	border: 0;
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 }
 .adp-shot {
 	container-type: inline-size;
@@ -3530,7 +3531,7 @@ textarea.adp-input {
 	padding: var(--od-space-6) var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	font-size: var(--od-text-xs);
 }
 .adp-check-pill {
@@ -3541,7 +3542,7 @@ textarea.adp-input {
 	padding: var(--od-space-6) var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	font-size: var(--od-text-xs);
 	line-height: var(--od-leading-body);
 }
@@ -3557,7 +3558,7 @@ textarea.adp-input {
 	padding: var(--od-space-8);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 }
 .adp-line-row > .adp-input {
 	min-width: 0;
@@ -3582,15 +3583,17 @@ textarea.adp-input {
 	container-type: inline-size;
 	gap: var(--od-space-10);
 	padding: var(--od-space-10);
-	background: var(--otv-bg);
+	background: var(--cc-bg);
+	color: var(--cc-text-1);
+	font-family: var(--cc-font-sans);
 }
 .rmk-workbench-notice {
 	margin: 0;
 	padding: var(--od-space-8) var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
-	color: var(--otv-text-2);
+	background: var(--cc-surface-1);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 	line-height: var(--od-leading-body);
 	overflow-wrap: anywhere;
@@ -3614,7 +3617,7 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-shell-bg);
+	background: var(--cc-shell-bg);
 }
 /* The side pane must stay a plain flex item: making it a query container
  * (`container-type: inline-size`) collapses its panel children to 0×0 on first paint in
@@ -3632,27 +3635,132 @@ textarea.adp-input {
 	padding: var(--od-space-24);
 	border: 1px dashed var(--od-border-strong);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-shell-bg);
-	color: var(--otv-text-3);
+	background: var(--cc-shell-bg);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	text-align: center;
 }
-/* Wide workbench: plan rail | editor | production rail, each pane fills the height and
- * scrolls on its own so short columns no longer float in empty page space. */
-@container (min-width: 960px) {
+/* Workbench: three independently scrolling columns — plan rail | editor | production rail.
+ * Each column owns its scroll so short content never floats and long content never pushes the others. */
+.rmk-workbench {
+	padding: 0;
+	gap: 0;
+	height: 100%;
+}
+.rmk-workbench-header {
+	flex: 0 0 auto;
+	padding: var(--od-space-12) var(--od-space-24);
+	border: 0;
+	border-radius: 0;
+	background: var(--cc-bg);
+	box-shadow: inset 0 -1px 0 var(--od-border-subtle);
+}
+.rmk-workbench-notice {
+	margin: var(--od-space-10) var(--od-space-24) 0;
+}
+.rmk-workbench-main {
+	display: grid;
+	grid-template-columns: 232px minmax(0, 1fr) clamp(320px, 28vw, 400px);
+	grid-template-rows: minmax(0, 1fr);
+	align-items: stretch;
+	gap: var(--od-space-16);
+	width: 100%;
+	max-width: none;
+	min-height: 0;
+	margin: 0;
+	padding: var(--od-space-16) var(--od-space-20) var(--od-space-20);
+	overflow: hidden;
+}
+.rmk-workbench-plans,
+.rmk-workbench-editor,
+.rmk-workbench-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-12);
+	min-width: 0;
+	min-height: 0;
+	padding: 2px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	scrollbar-gutter: stable;
+}
+.rmk-workbench-plans {
+	padding: var(--od-space-12);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-xl);
+	background: var(--cc-surface-1);
+}
+.rmk-workbench-side {
+	padding: 2px;
+}
+.rmk-workbench-editor,
+.rmk-workbench-side {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+.rmk-workbench-plans > .rmk-workbench-panel-title {
+	padding-inline: var(--od-space-2);
+}
+.rmk-workbench-plans .rmk-plan-list {
+	flex-direction: column;
+	gap: var(--od-space-8);
+	overflow: visible;
+	padding: 0;
+}
+.rmk-workbench-plans .rmk-plan-item {
+	flex: 0 0 auto;
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+	padding: var(--od-space-10) var(--od-space-12);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-lg);
+	background: var(--cc-surface-2);
+	text-align: left;
+}
+.rmk-workbench-plans .rmk-plan-item[data-active="true"] {
+	border-color: var(--cc-accent);
+	background: var(--cc-accent-soft);
+}
+.rmk-workbench-editor > .rmk-workbench-panel,
+.rmk-workbench-side > .rmk-workbench-panel {
+	flex: 0 0 auto;
+	min-width: 0;
+}
+.rmk-workbench-empty {
+	min-height: 240px;
+	border-radius: var(--od-radius-xl);
+}
+@container (max-width: 1040px) {
 	.rmk-workbench-main {
-		display: grid;
-		align-items: stretch;
-		grid-template-columns: 196px minmax(0, 1fr) clamp(300px, 30%, 400px);
-		grid-template-rows: minmax(0, 1fr);
-		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		gap: var(--od-space-16);
+		overflow-y: auto;
 	}
 	.rmk-workbench-plans,
 	.rmk-workbench-editor,
 	.rmk-workbench-side {
-		min-height: 0;
-		overflow-y: auto;
-		scrollbar-gutter: stable;
+		overflow: visible;
+	}
+	.rmk-workbench-plans .rmk-plan-list {
+		flex-direction: row;
+		overflow-x: auto;
+	}
+	.rmk-workbench-plans .rmk-plan-item {
+		flex: 0 0 auto;
+		width: auto;
+		min-width: 168px;
+		max-width: 240px;
+	}
+	.rmk-workbench-side {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		align-items: start;
+	}
+	.rmk-workbench-side > .rmk-workbench-panel:first-child {
+		grid-column: 1 / -1;
 	}
 }
 /* Narrow workbench: the action group moves to its own deterministic grid row instead of
@@ -3711,7 +3819,7 @@ textarea.adp-input {
 	padding: var(--od-space-8) var(--od-space-10);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	color: var(--od-text);
 	text-align: left;
 	cursor: pointer;
@@ -3721,11 +3829,11 @@ textarea.adp-input {
 }
 .rmk-plan-item:hover {
 	border-color: var(--od-border-strong);
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 }
 .rmk-plan-item[data-active='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
+	background: var(--cc-nav-selected);
 }
 .rmk-plan-item-name,
 .rmk-plan-item-sub {
@@ -3735,19 +3843,19 @@ textarea.adp-input {
 	white-space: nowrap;
 }
 .rmk-plan-item-name {
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-medium);
 }
 .rmk-plan-item-sub {
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-step-10);
 }
 .rmk-workbench-panel-title {
 	margin: 0;
 	min-width: 0;
 	overflow: hidden;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-xs);
 	font-weight: var(--od-weight-semibold);
 	letter-spacing: 0.01em;
@@ -3768,13 +3876,13 @@ textarea.adp-input {
 }
 .rmk-workbench-subtitle {
 	margin: 2px 0 0;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	line-height: 1.4;
 }
 .rmk-workbench-note {
 	margin: 0;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	line-height: var(--od-leading-body);
 }
@@ -3807,17 +3915,17 @@ textarea.adp-input {
 	padding: var(--od-space-6) var(--od-space-8);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-md);
-	background: var(--otv-inset);
+	background: var(--cc-inset);
 	font-size: var(--od-text-xs);
 	line-height: var(--od-leading-body);
 }
 .rmk-take-row-id {
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-weight: var(--od-weight-medium);
 }
 .rmk-take-row-meta {
-	color: var(--otv-text-3);
-	font-family: var(--otv-font-mono);
+	color: var(--cc-text-3);
+	font-family: var(--cc-font-mono);
 	font-size: var(--od-text-xs);
 	font-variant-numeric: tabular-nums;
 }
@@ -3832,8 +3940,8 @@ textarea.adp-input {
 	overflow-wrap: anywhere;
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-1);
-	color: var(--otv-text-2);
+	background: var(--cc-surface-1);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-xs);
 	line-height: 1.35;
 	text-align: left;
@@ -3844,12 +3952,12 @@ textarea.adp-input {
 }
 .adp-select-chip:hover {
 	border-color: var(--od-border-strong);
-	background: var(--otv-nav-hover);
+	background: var(--cc-nav-hover);
 }
 .adp-select-chip[data-active='true'] {
 	border-color: var(--od-strong);
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 
 /* ============================================================
@@ -3875,10 +3983,10 @@ textarea.adp-input {
 	outline: none;
 	border: 1px solid var(--od-border);
 	border-radius: var(--od-radius-xl);
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 	box-shadow: var(--od-shadow-lg);
-	color: var(--otv-text-1);
-	font-family: var(--otv-font-sans);
+	color: var(--cc-text-1);
+	font-family: var(--cc-font-sans);
 }
 .rmk-modal-sm {
 	width: min(440px, 100%);
@@ -3912,7 +4020,7 @@ textarea.adp-input {
 }
 .rmk-modal-subtitle {
 	margin: 0;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	line-height: 1.4;
 }
@@ -3927,7 +4035,7 @@ textarea.adp-input {
 	border: 1px solid transparent;
 	border-radius: var(--od-radius-pill);
 	background: transparent;
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	cursor: pointer;
 	transition:
 		background-color var(--od-duration-fast) var(--od-ease-out),
@@ -3935,8 +4043,8 @@ textarea.adp-input {
 }
 .rmk-modal-close:hover,
 .rmk-modal-close:focus-visible {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 .rmk-modal-body {
 	display: flex;
@@ -3956,7 +4064,7 @@ textarea.adp-input {
 	gap: var(--od-space-8);
 	padding: var(--od-space-12) var(--od-space-16);
 	border-top: 1px solid var(--od-border-subtle);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 }
 .rmk-modal-footer > * {
 	flex: 0 0 auto;
@@ -3969,10 +4077,10 @@ textarea.adp-input {
 	padding: var(--od-space-12);
 	border: 1px solid var(--od-border-subtle);
 	border-radius: var(--od-radius-lg);
-	background: var(--otv-surface-2);
+	background: var(--cc-surface-2);
 }
 .rmk-prompt-modal-block .rmk-stage-prompt-text {
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-sm);
 	line-height: 1.65;
 }
@@ -3980,4 +4088,431 @@ textarea.adp-input {
 	padding: 0;
 	border: 0;
 	background: transparent;
+}
+
+/* ============================================================
+ * ADR 0035 Remake workbench polish: shot preview playback,
+ * cast/scene/shot card hover & keyboard focus states.
+ * ============================================================ */
+.rmk-stage-shot-media {
+	cursor: pointer;
+}
+.rmk-stage-shot-play {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	transform: translate(-50%, -50%);
+	border: 1px solid color-mix(in srgb, var(--od-neutral-n0) 26%, transparent);
+	border-radius: var(--od-radius-full);
+	background: var(--cc-media-scrim);
+	color: var(--od-neutral-n0);
+	cursor: pointer;
+	opacity: 0.92;
+	transition:
+		opacity var(--od-duration-fast) var(--od-ease-out),
+		background-color var(--od-duration-fast) var(--od-ease-out),
+		transform var(--od-duration-fast) var(--od-ease-out);
+}
+.rmk-stage-shot-play:hover,
+.rmk-stage-shot-play:focus-visible {
+	background: var(--cc-media-scrim-strong);
+	transform: translate(-50%, -50%) scale(1.06);
+}
+.rmk-stage-shot-play[data-playing='true'] {
+	opacity: 0;
+	pointer-events: none;
+}
+.rmk-stage-shot:hover .rmk-stage-shot-play[data-playing='true'],
+.rmk-stage-shot:focus-within .rmk-stage-shot-play[data-playing='true'] {
+	opacity: 1;
+	pointer-events: auto;
+}
+.adp-cast-card-main {
+	cursor: pointer;
+	transition:
+		border-color var(--od-duration-fast) var(--od-ease-out),
+		background-color var(--od-duration-fast) var(--od-ease-out);
+}
+.adp-cast-card-main:hover {
+	border-color: var(--od-border-strong);
+	background: var(--cc-nav-hover);
+}
+.adp-cast-card-main:focus-visible,
+.adp-select-chip:focus-visible,
+.rmk-shot-main:focus-visible,
+.rmk-shot-action:focus-visible,
+.rmk-shot-add:focus-visible,
+.rmk-header-btn:focus-visible {
+	outline: 2px solid var(--cc-focus);
+	outline-offset: 1px;
+}
+.rmk-shot-no {
+	font-family: var(--cc-font-mono);
+	font-variant-numeric: tabular-nums;
+}
+.adp-field > span {
+	font-weight: var(--od-weight-medium);
+	letter-spacing: 0.01em;
+}
+.adp-shot {
+	gap: var(--od-space-10);
+}
+.adp-cast-grid + .adp-field-grid,
+.adp-shot-grid + .adp-shot {
+	padding-top: var(--od-space-2);
+}
+
+/* ---------- Workspace three-step visual consistency pass ---------- */
+.rmk-ws-steps {
+	padding: 4px;
+	gap: 2px;
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-pill);
+	background: var(--cc-inset);
+}
+.rmk-tabs:has(.rmk-tabs-indicator) .rmk-tabs-indicator {
+	border-radius: var(--od-radius-pill);
+	background: var(--cc-surface-1);
+	box-shadow: var(--od-shadow-sm);
+}
+.rmk-ws-steps .rmk-tab:focus-visible {
+	outline: 2px solid var(--cc-focus);
+	outline-offset: 2px;
+}
+.rmk-ws-steps .rmk-tab:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.rmk-ws-stage {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-24);
+	min-width: 0;
+	padding: clamp(var(--od-space-16), 3cqi, var(--od-space-28));
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-lg);
+	background: color-mix(in srgb, var(--cc-surface-2) 20%, var(--cc-surface-1));
+}
+.rmk-workspace[data-step='2'] .rmk-ws-body,
+.rmk-workspace[data-step='3'] .rmk-ws-body {
+	gap: var(--od-space-16);
+}
+.rmk-workspace[data-step='1'] .rmk-ws-bar {
+	position: sticky;
+	top: 0;
+	margin-inline: calc(-1 * var(--rmk-gutter, var(--od-space-28)));
+	padding: var(--od-space-10) var(--rmk-gutter, var(--od-space-28));
+	background: var(--cc-bg);
+}
+.rmk-workspace[data-step='1'] .rmk-ws-bar::before {
+	display: block;
+}
+.rmk-workspace[data-step='1'] .rmk-ws-dock.rmk-ws-dock-options {
+	position: sticky;
+	bottom: var(--od-space-12);
+	padding: var(--od-space-10) var(--od-space-14);
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--od-radius-xl);
+	background: var(--cc-surface-1);
+	box-shadow: var(--od-shadow-lg);
+}
+.rmk-workspace .rmk-ws-dock-actions {
+	gap: var(--od-space-10);
+}
+@media (max-width: 640px) {
+	.rmk-ws-stage {
+		padding: var(--od-space-14);
+		border-radius: var(--od-radius-lg);
+	}
+}
+
+/* ---------- Remake workspace card surface consistency across all three steps ---------- */
+.rmk-ws-stage,
+.rmk-ws-breakdown {
+  background: var(--cc-surface-1);
+  border: 1px solid var(--cc-border-subtle);
+  border-radius: var(--od-radius-xl);
+}
+.rmk-ws-cast-card,
+.rmk-ws-shot,
+.rmk-ws-sug,
+.rmk-ws-sug.ig-btn,
+.rmk-ws-own,
+.rmk-ws-formula,
+.rmk-ws-run.ig-btn,
+.rmk-ws-beat,
+.rmk-stage-shot,
+.rmk-stage-review,
+.rmk-stage-revision,
+.rmk-stage-phases {
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-border-subtle);
+  border-radius: var(--od-radius-xl);
+  box-shadow: none;
+}
+.rmk-ws-cast-card {
+  padding: var(--od-space-12);
+}
+.rmk-ws-beat {
+  padding: var(--od-space-12);
+}
+.rmk-ws-beat-frame,
+.rmk-ws-cast-frame,
+.rmk-stage-shot-media {
+  background: var(--cc-inset);
+  border: 1px solid var(--cc-border-subtle);
+}
+.rmk-ws-beat-frame {
+  border-radius: var(--od-radius-lg);
+}
+.rmk-ws-shot[data-active='true'],
+.rmk-ws-sug[data-selected='true'],
+.rmk-ws-sug.ig-btn[data-selected='true'],
+.rmk-ws-run.ig-btn[data-selected='true'],
+.rmk-ws-own[data-selected='true'] {
+  background: var(--cc-nav-selected);
+  border-color: var(--od-border-strong);
+}
+.rmk-ws-shot-more {
+  background: var(--cc-surface-1);
+  border: 1px solid var(--cc-border-subtle);
+}
+.rmk-ws-lib-tile {
+  background: var(--cc-surface-1);
+  border: 1px solid var(--cc-border-subtle);
+}
+.rmk-stage-shot {
+  padding: var(--od-space-10);
+}
+.rmk-stage-shot-media {
+  border: 0;
+}
+.rmk-stage-shot[data-review-focus='true'] {
+  background: var(--cc-surface-2);
+  border-color: var(--od-border-strong);
+}
+.rmk-stage-review {
+  background: var(--cc-surface-2);
+}
+.rmk-stage-review-item {
+  background: var(--cc-surface-1);
+  border-color: var(--cc-border-subtle);
+}
+
+/* ---------- Workspace modal disclosure consistency ---------- */
+.rmk-ws-options-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cc-text-3);
+  font-size: var(--od-text-xs);
+}
+.rmk-modal-body .rmk-ws-options {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--od-space-14);
+}
+.rmk-modal-body .rmk-ws-option {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--od-space-12);
+  flex-wrap: nowrap;
+}
+.rmk-modal-body .rmk-ws-option > :last-child {
+  min-width: 0;
+  max-width: 62%;
+}
+.rmk-modal-body .rmk-ws-option-label {
+  color: var(--cc-text-2);
+  font-size: var(--od-text-sm);
+}
+.rmk-modal-body .rmk-ws-lib {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.rmk-modal-body .rmk-ws-lib-grid {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--od-space-10);
+}
+.rmk-modal-body .rmk-stage-revision,
+.rmk-modal-body .rmk-stage-review {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.rmk-modal-body .rmk-stage-revision-compare {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rmk-modal-body .rmk-stage-revision-compare > button {
+  justify-self: flex-start;
+}
+.rmk-modal-body .rmk-stage-review-list {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Remake workbench: portrait upload / library row inside the character editor. */
+.rmk-workbench-portrait-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--od-space-8);
+}
+.rmk-workbench-portrait-library {
+	min-width: 0;
+	flex: 1 1 180px;
+	max-width: 100%;
+}
+
+/* Remake workbench right rail: overview stats and shot inspector. */
+.rmk-workbench-status {
+	flex: 0 0 auto;
+	padding: 2px 8px;
+	border: 1px solid var(--od-border-subtle);
+	border-radius: var(--cc-radius-pill);
+	color: var(--cc-text-3);
+	font-size: var(--od-text-xs);
+	font-weight: 600;
+}
+.rmk-workbench-status[data-applied="true"] {
+	border-color: transparent;
+	background: var(--cc-accent-soft);
+	color: var(--cc-accent-text);
+}
+.rmk-workbench-stats {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--od-space-8);
+}
+.rmk-workbench-stat {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	padding: var(--od-space-10) var(--od-space-12);
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-md);
+	background: var(--cc-surface-2);
+}
+.rmk-workbench-stat strong {
+	overflow: hidden;
+	color: var(--cc-text-1);
+	font-size: var(--od-text-heading);
+	font-weight: var(--od-weight-semibold);
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rmk-workbench-stat span {
+	color: var(--cc-text-3);
+	font-size: var(--od-text-xs);
+}
+.rmk-workbench-inspector {
+	display: flex;
+	flex-direction: column;
+	gap: var(--od-space-10);
+	min-width: 0;
+}
+.rmk-workbench-inspector-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--od-space-8);
+}
+.rmk-workbench-inspector-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--od-space-6) var(--od-space-12);
+	color: var(--cc-text-3);
+	font-size: var(--od-text-xs);
+}
+.rmk-workbench-inspector-actions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--od-space-6);
+}
+.rmk-workbench-inspector-actions .rmk-header-btn {
+	width: 100%;
+}
+
+.rmk-workbench-inspector-value {
+	display: block;
+	min-height: 30px;
+	padding: 6px 10px;
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-md);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-2);
+	font-size: var(--od-text-sm);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Remake workspace steps 2/3: inner stage scroll keeps the rounded frame and dock fixed. */
+.rmk-workspace[data-step='2'] .rmk-ws-stage,
+.rmk-workspace[data-step='3'] .rmk-ws-stage {
+	max-height: clamp(360px, calc(100vh - 300px), 1100px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+.rmk-workspace[data-step='2'] .rmk-ws-dock,
+.rmk-workspace[data-step='3'] .rmk-ws-dock {
+	position: static;
+}
+/* Custom direction option: hover the card/text only; the leading radio keeps its idle look. */
+.rmk-ws-own-toggle.ig-btn:hover:not(:disabled) {
+	background: transparent;
+	color: inherit;
+}
+.rmk-ws-own:hover:not([data-selected='true']) {
+	border-color: var(--od-border-strong);
+}
+.rmk-ws-own-toggle:hover .rmk-ws-own-radio {
+	border-color: var(--od-border-strong);
+	background: transparent;
+	color: transparent;
+}
+.rmk-ws-own[data-selected='true'] .rmk-ws-own-toggle:hover .rmk-ws-own-radio {
+	border-color: var(--od-action);
+	background: var(--od-action);
+	color: var(--od-on-action);
+}
+/* Right rail inspector context tabs. */
+.rmk-workbench-inspector-tabs {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--od-space-4);
+	padding: var(--od-space-2);
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-md);
+	background: var(--cc-surface-2);
+}
+.rmk-workbench-inspector-tab {
+	height: 26px;
+	border: 0;
+	border-radius: var(--cc-radius-sm);
+	background: transparent;
+	color: var(--cc-text-3);
+	font-size: var(--od-text-xs);
+	font-weight: 600;
+	cursor: pointer;
+}
+.rmk-workbench-inspector-tab[aria-selected='true'] {
+	background: var(--cc-surface-1);
+	color: var(--cc-text-1);
+	box-shadow: var(--cc-shadow-sm);
+}
+.rmk-workbench-inspector-textarea {
+	min-height: 64px;
+	resize: vertical;
 }

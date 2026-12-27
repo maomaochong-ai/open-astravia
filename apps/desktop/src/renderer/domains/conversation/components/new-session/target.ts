@@ -2,6 +2,9 @@ export type NewSessionTargetKey = string & { readonly __newSessionTargetKey: uni
 
 export const CONVERSATION_TARGET_KEY = "conversation" as NewSessionTargetKey;
 
+/** 蜂巢协作：一次性「创建」动作，不是从既有列表里选一个对象。 */
+export const SWARM_TARGET_KEY = "swarm" as NewSessionTargetKey;
+
 export function teamTargetKey(teamId: string): NewSessionTargetKey {
 	return `team:${teamId}` as NewSessionTargetKey;
 }

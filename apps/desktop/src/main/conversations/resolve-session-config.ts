@@ -40,6 +40,14 @@ export interface DesktopCodingAgentSessionConfig extends SessionConfig {
 	readonly sessionRuntimeTools?: readonly CodingAgentRuntimeToolRegistration[];
 	readonly bindPinnedModelContext?: CodingAgentPinnedModelContextBinder;
 	readonly promptCacheKey?: string;
+	readonly commandSafety?: {
+		readonly dangerousCommandFlags: readonly string[];
+		readonly sandboxReadOnlyPaths: readonly string[];
+	};
+	/** 新建会话时明确「不用蜂巢」：本会话不带蜂巢工具，模型不能自行开巢。 */
+	readonly withoutSwarm?: boolean;
+	/** 预填到会话待办列表的条目（蜂巢工蜂使用）。 */
+	readonly initialTodos?: readonly string[];
 }
 
 export interface ResolvedDesktopSessionConfig {
@@ -117,6 +125,9 @@ export async function resolveDesktopSessionConfig(
 		promptCacheKey: _promptCacheKey,
 		agentConfiguration: _agentConfiguration,
 		sessionRuntimeTools: _sessionRuntimeTools,
+		commandSafety: _commandSafety,
+		withoutSwarm: _withoutSwarm,
+		initialTodos: _initialTodos,
 		...runtimeConfig
 	} = config ?? {};
 	return {
@@ -136,8 +147,10 @@ export async function resolveDesktopSessionConfig(
 					automaticRetry: config?.automaticRetry,
 					agentConfiguration: config?.agentConfiguration,
 					sessionRuntimeTools: config?.sessionRuntimeTools,
+					commandSafety: config?.commandSafety,
 					bindPinnedModelContext: config?.bindPinnedModelContext,
 					promptCacheKey: config?.promptCacheKey,
+					...(config?.initialTodos?.length ? { initialTodos: config.initialTodos } : {}),
 				},
 				config?.agent,
 			),

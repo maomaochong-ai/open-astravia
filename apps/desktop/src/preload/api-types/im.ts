@@ -32,11 +32,13 @@ export interface ImBridgeConfig {
 		verificationToken: string;
 		encryptKey: string;
 		baseUrl?: string;
+		allowedUserIds?: string[];
 	};
 	wechat: {
 		bound: boolean;
 		ilinkBotId?: string;
 		ilinkUserId?: string;
+		allowedUserIds?: string[];
 	};
 	telegram: {
 		botToken: string;
@@ -125,6 +127,13 @@ export interface ImSetConfigPayload {
 	};
 	// null clears the override; undefined preserves the current value.
 	agentModel?: ImAgentModelRef | null;
+}
+
+export interface ImAccessPairingStartResult {
+	ok: boolean;
+	code?: string;
+	expiresInSeconds?: number;
+	error?: string;
 }
 
 export interface ImSetConfigResult {
@@ -423,6 +432,10 @@ export interface DesktopImApi {
 	 * default "对话" project session list without manual reload. Returns
 	 * an unsubscribe function. */
 	onSessionChanged(handler: () => void): () => void;
+	/** Open a short-lived pairing window on the active channel. */
+	startAccessPairing(): Promise<ImAccessPairingStartResult>;
+	/** Close any active pairing window on the active channel. */
+	cancelAccessPairing(): Promise<{ ok: boolean }>;
 	/** Wechat (iLink) bind flow. See ImWechatApi. */
 	wechat: ImWechatApi;
 	/** Whatsapp QR pairing flow. See ImWhatsappApi. */

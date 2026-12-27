@@ -20,6 +20,7 @@
 	--color-input-bar-bg: var(--input-bar-bg);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
+	--color-panel: var(--panel);
 	--color-popover: var(--popover);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);

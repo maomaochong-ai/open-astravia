@@ -7,7 +7,7 @@
 
 资产侧栏（左栏「资产库」抽屉）的素材卡片与参考实现对比后发现尺寸与样式偏差，审查同时发现若干功能问题：
 
-1. **卡片名称字号/字重被全局规则覆盖**：`studio-assets.css` 里的 `.otv-asset-name` 是资产页卡片使用的 13px/600 样式，但类名与抽屉卡片相同且加载顺序靠后，把抽屉卡片的 11px/500 覆盖掉了。
+1. **卡片名称字号/字重被全局规则覆盖**：`studio-assets.css` 里的 `.cc-asset-name` 是资产页卡片使用的 13px/600 样式，但类名与抽屉卡片相同且加载顺序靠后，把抽屉卡片的 11px/500 覆盖掉了。
 2. **卡片右下角添加按钮被压缩**：抽屉卡片布局规则缺少 `flex-shrink: 0`，长文件名把 22px 的添加按钮挤到约 14px 宽，图标与按钮点击区变形。
 3. **预览按钮拖拽方式未对齐**：可预览素材的整卡覆盖按钮没有 `draggable` / `onDragStart`，而是由父卡片承担拖拽；非可预览卡片反而始终 `draggable`，拖拽手柄与 cursor 与参考实现不一致。
 4. **功能问题**：
@@ -17,14 +17,14 @@
 
 ## 决策
 
-1. 资产页卡片名称规则收窄为 `.otv-asset-card .otv-asset-name`，不再影响抽屉卡片；抽屉 `.otv-asset-name` 增加 `min-width: 0`。
-2. `.otv-asset-add` 增加 `position: relative; z-index: 2; flex-shrink: 0`，保持 22×22 点击区，名称超长时只截断名称。
-3. 可预览卡片改为 `draggable={false}`，由 `.otv-asset-tile-preview` 按钮承担 `draggable` 与 `onDragStart`；不可预览卡片由自身拖拽；预览按钮 cursor 对齐为 `grab`。
+1. 资产页卡片名称规则收窄为 `.cc-asset-card .cc-asset-name`，不再影响抽屉卡片；抽屉 `.cc-asset-name` 增加 `min-width: 0`。
+2. `.cc-asset-add` 增加 `position: relative; z-index: 2; flex-shrink: 0`，保持 22×22 点击区，名称超长时只截断名称。
+3. 可预览卡片改为 `draggable={false}`，由 `.cc-asset-tile-preview` 按钮承担 `draggable` 与 `onDragStart`；不可预览卡片由自身拖拽；预览按钮 cursor 对齐为 `grab`。
 4. `GraphOverlayAsset` 增加可选 `path`，由 `asset.filePath` 传入并纳入搜索；来源按 `filePath` 判定（有 `filePath` 为生成、其余为本地，远端模板素材不再误归生成历史）；`visibleAssets` 变化时裁剪已选但不可见的素材 ID。
 
 ## 备选方案
 
-- **重命名资产页的 `.otv-asset-name`**：会波及资产页样式合同与测试；收窄选择器改动最小且语义清晰。
+- **重命名资产页的 `.cc-asset-name`**：会波及资产页样式合同与测试；收窄选择器改动最小且语义清晰。
 - **去掉抽屉卡片多选功能**：会移除现有的批量添加能力并破坏对应测试，本次保留功能只修正样式与状态一致性。
 
 ## 后果

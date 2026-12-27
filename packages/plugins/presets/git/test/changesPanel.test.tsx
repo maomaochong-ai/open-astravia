@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitChanges } from "../src/components/GitChanges";
 import { setGitCommand } from "../src/git/runtime";
@@ -9,26 +9,13 @@ vi.mock("@astravia-org/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key, locale: "en" }),
 }));
 
-// 两个改动文件刻意放在不同层级深目录里：平铺后只留文件名，目录不再挤进行内。
+// 两个改动文件刻意放在不同层级的深目录里：平铺后文件名在前，目录跟在后面。
 const NESTED = "packages/plugins/presets/git/src/components/GitChanges.tsx";
 const SHALLOW = "apps/desktop/src/main/index.ts";
 
 const groups: StatusGroups = {
 	conflict: [],
 	staged: [],
-	unstaged: [
-		{ path: NESTED, code: "M" },
-		{ path: SHALLOW, code: "D" },
-	],
-};
-
-/** 同时有暂存与未暂存两段的分区，用来验证分区之间的拉伸。 */
-const MIXED: StatusGroups = {
-	conflict: [],
-	staged: [
-		{ path: "packages/plugins/presets/git/src/staged-a.ts", code: "M" },
-		{ path: "packages/plugins/presets/git/src/staged-b.ts", code: "A" },
-	],
 	unstaged: [
 		{ path: NESTED, code: "M" },
 		{ path: SHALLOW, code: "D" },
@@ -76,43 +63,87 @@ function drag(handle: HTMLElement, fromY: number, toY: number): void {
 	window.dispatchEvent(new MouseEvent("pointerup", {}));
 }
 
+/** 同时有暂存与未暂存两段的分区，用来验证分区之间的拉伸。 */
+const MIXED: StatusGroups = {
+	conflict: [],
+	staged: [
+		{ path: "packages/plugins/presets/git/src/staged-a.ts", code: "M" },
+		{ path: "packages/plugins/presets/git/src/staged-b.ts", code: "A" },
+	],
+	unstaged: [
+		{ path: NESTED, code: "M" },
+		{ path: SHALLOW, code: "D" },
+	],
+};
+
 function setup(sections: StatusGroups = groups) {
-	const run = vi.fn(async (_file: string, args: string[] = []) => ({
-		exitCode: 0,
-		stderr: "",
-		stdout: patch(args.at(-1) ?? ""),
-	}));
+	/** 面板实际交给 git 执行的命令，按先后记录。 */
+	const commands: string[][] = [];
+	const run = vi.fn(async (_file: string, args: string[] = []) => {
+		commands.push(args);
+		if (args.includes("--numstat")) return { exitCode: 0, stderr: "", stdout: args.includes("--cached") ? "" : `4\t2\t${NESTED}\0` };
+		return { exitCode: 0, stderr: "", stdout: patch(args.at(-1) ?? "") };
+	});
 	setGitCommand({ run });
 	const view = render(<GitChanges root="/repo" groups={sections} onOpenGraph={() => {}} />);
-	// 行的 title 是完整路径，用它定位行；行内文本即「文件名 + 状态字母」。
+	// 行的 title 是完整路径，用它定位行；行内文本依次是文件名、目录、行数、状态字母。
 	const row = (path: string): HTMLElement => {
 		const el = view.container.querySelector<HTMLElement>(`button[title="${path}"]`);
 		if (!el) throw new Error(`row missing: ${path}`);
 		return el;
 	};
-	return { ...view, run, row };
+	return { ...view, run, commands, row };
 }
 
 describe("changes panel", () => {
-	it("lists nested files flat with only their file names", async () => {
+	it("lists files flat, each with its directory and what happened to it", async () => {
 		const { row } = setup();
 
-		expect(row(NESTED).textContent).toBe("GitChanges.tsxM");
-		expect(row(SHALLOW).textContent).toBe("index.tsD");
-		// 目录名一个都不该进行内文本（这正是平铺要解决的信息挤占）。
-		expect(row(NESTED).textContent).not.toContain("components");
-		expect(row(SHALLOW).textContent).not.toContain("src");
+		await waitFor(() => expect(row(NESTED).textContent).toBe("GitChanges.tsxpackages/plugins/presets/git/src/components+4−2M"));
+		expect(row(SHALLOW).textContent).toBe("index.tsapps/desktop/src/mainD");
 	});
 
-	it("gives each row the icon of its file type", async () => {
-		const { row } = setup();
+	it("stages or discards everything from the section title", async () => {
+		const { run, commands } = setup();
+		fireEvent.click(screen.getByRole("button", { name: "action.stageAll" }));
+		await waitFor(() => expect(run.mock.calls.some(([, args]) => args?.[0] === "add")).toBe(true));
 
-		// 两种扩展名必须拿到不同的类型图标，而不是一律那张白纸图标。
-		const tokenOf = (path: string): string | null =>
-			row(path).querySelector("svg")?.getAttribute("data-icon-token") ?? null;
-		expect(tokenOf(NESTED)).toBe("react");
-		expect(tokenOf(SHALLOW)).toBe("typescript");
-		expect(tokenOf(NESTED)).not.toBe(tokenOf(SHALLOW));
+		await waitFor(() => expect((screen.getByRole("button", { name: "action.discardAll" }) as HTMLButtonElement).disabled).toBe(false));
+		run.mockClear();
+		commands.length = 0;
+		fireEvent.click(screen.getByRole("button", { name: "action.discardAll" }));
+		// 丢弃不可恢复：先确认，确认前什么都不做。
+		const confirm = await screen.findByRole("button", { name: "discard.confirm" });
+		expect(commands).toEqual([]);
+		fireEvent.click(confirm);
+		await waitFor(() => expect(run.mock.calls.some(([, args]) => args?.includes(NESTED) && args.includes(SHALLOW))).toBe(true));
+	});
+
+	it("stages a single file, or a whole directory in the tree", async () => {
+		const { row, run } = setup();
+		const press = (path: string, name: string) =>
+			fireEvent.click(within(row(path).parentElement as HTMLElement).getByRole("button", { name }));
+		const staged = () => run.mock.calls.filter(([, args]) => args?.includes("add")).map(([, args]) => args?.slice(args.indexOf("--") + 1));
+
+		press(SHALLOW, "menu.stage");
+		await waitFor(() => expect(staged()).toEqual([[SHALLOW]]));
+
+		fireEvent.click(screen.getByRole("button", { name: "view.switchToTree" }));
+		const dir = "packages/plugins/presets/git/src/components/";
+		await waitFor(() =>
+			expect((within(row(dir).parentElement as HTMLElement).getByRole("button", { name: "menu.stage" }) as HTMLButtonElement).disabled).toBe(false),
+		);
+		press(dir, "menu.stage");
+		await waitFor(() => expect(staged()).toEqual([[SHALLOW], [NESTED]]));
+	});
+
+	it("takes a staged file back out, and offers no discard there", async () => {
+		const { row, run } = setup(MIXED);
+		const path = "packages/plugins/presets/git/src/staged-a.ts";
+		const actions = within(row(path).parentElement as HTMLElement);
+		expect(actions.queryByRole("button", { name: "menu.discard" })).toBeNull();
+		fireEvent.click(actions.getByRole("button", { name: "menu.unstage" }));
+		await waitFor(() => expect(run.mock.calls.some(([, args]) => args?.at(-1) === path && /reset|restore/.test(args.join(" ")))).toBe(true));
 	});
 
 	it("names an untracked nested repository by its directory", async () => {
@@ -131,10 +162,11 @@ describe("changes panel", () => {
 		expect(screen.queryByTitle("action.hideList")).toBeNull();
 		expect(screen.queryByTitle("action.showList")).toBeNull();
 		fireEvent.click(row(SHALLOW));
-		// 点选后列表仍在原处生效（选中态落在行上，而不是被收起）。
-		expect(row(SHALLOW).className.split(" ")).toContain("bg-accent");
-		expect(row(NESTED).className.split(" ")).not.toContain("bg-accent");
+		// 点选后列表仍在原处生效（标记落在行上，而不是被收起）。
+		expect(row(SHALLOW).getAttribute("aria-current")).toBe("true");
+		expect(row(NESTED).getAttribute("aria-current")).toBeNull();
 	});
+
 
 	it("lets the lower section grow by dragging the divider", async () => {
 		setup(MIXED);
@@ -171,21 +203,18 @@ describe("changes panel", () => {
 		await waitFor(() => expect(weightOf(staged) * pxPerWeight).toBeGreaterThanOrEqual(76));
 	});
 
-	it("shows the selected file's full path under its name in the diff header", async () => {
-		const { row } = setup();
+	it("stacks every file's diff and loads the one picked in the list", async () => {
+		const { container, row, run } = setup();
+		const section = (path: string) => container.querySelector(`[data-diff-key="unstaged:${path}"]`) as HTMLElement;
+		const diffText = (path: string): string => section(path).querySelector("diffs-container")?.shadowRoot?.textContent ?? "";
 
-		// 拉宽后默认选中第一个改动文件，路径行随即可读。
-		const pathLine = await screen.findByText(NESTED);
-		expect(pathLine.className).toContain("text-muted-foreground");
-		// 文件名在列表里也有一份，这里只取详情头部那一个：它和路径同属一列。
-		const headerColumn = pathLine.parentElement as HTMLElement;
-		const nameLine = headerColumn.querySelector("span") as HTMLElement;
-		expect(nameLine.textContent).toBe("GitChanges.tsx");
-		// 「标题下方」是结构要求：路径必须在文件名之后（同一列内往下）。
-		expect(nameLine.compareDocumentPosition(pathLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		// 每个文件一段，标题里带着目录；默认是列表里的第一个。
+		expect(section(NESTED).textContent).toContain("GitChanges.tsxpackages/plugins/presets/git/src/components");
+		await waitFor(() => expect(diffText(SHALLOW)).toContain(SHALLOW));
+		// 没滚到附近的文件不去跑 git diff。
+		expect(run.mock.calls.some(([, args]) => args?.at(-1) === NESTED)).toBe(false);
 
-		fireEvent.click(row(SHALLOW));
-		await waitFor(() => expect(screen.getByText(SHALLOW)).toBeTruthy());
-		expect(screen.queryByText(NESTED)).toBeNull();
+		fireEvent.click(row(NESTED));
+		await waitFor(() => expect(diffText(NESTED)).toContain(NESTED));
 	});
 });

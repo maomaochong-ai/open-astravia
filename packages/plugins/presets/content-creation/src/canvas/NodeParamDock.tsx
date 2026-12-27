@@ -37,7 +37,7 @@ function EditorDock({
 	};
 	return (
 		<div
-			className="otv-param-dock-wrap nowheel"
+			className="cc-param-dock-wrap nowheel"
 			data-node-id={node.id}
 			data-placement={placement}
 			data-popover-direction={popoverDirection}
@@ -45,19 +45,19 @@ function EditorDock({
 			data-testid="editor-param-dock"
 			style={anchorStyle}
 		>
-			<div className="otv-param-dock otv-param-dock-slim">
-				<div className="otv-dock-workbench-header">
-					<div className="otv-dock-workbench-badges">
-						<span className="otv-badge otv-badge-accent">
+			<div className="cc-param-dock cc-param-dock-slim">
+				<div className="cc-dock-workbench-header">
+					<div className="cc-dock-workbench-badges">
+						<span className="cc-badge cc-badge-accent">
 							<span className="icon-[lucide--timeline] block size-3" aria-hidden="true" />
 							<span>
 								{summary.aspectRatio} · {summary.resolution}
 							</span>
 						</span>
-						<span className="otv-badge">
+						<span className="cc-badge">
 							{t("studio.editor.chip.clips", { count: summary.clipCount })}
 						</span>
-						<span className="otv-badge otv-dock-workbench-summary">
+						<span className="cc-badge cc-dock-workbench-summary">
 							{t("studio.editor.cardStats", {
 								visuals: summary.visualCount,
 								audio: summary.audioCount,
@@ -65,11 +65,11 @@ function EditorDock({
 							})}
 						</span>
 					</div>
-					<div className="otv-dock-workbench-actions">
+					<div className="cc-dock-workbench-actions">
 						{data.onEditorAction ? (
 							<button
 								type="button"
-								className="otv-dock-inline-btn"
+								className="cc-dock-inline-btn"
 								data-testid="dock-editor-quick-compose"
 								title={t("studio.editor.action.directCompose")}
 								onClick={() => data.onEditorAction?.("quickCompose")}
@@ -80,7 +80,7 @@ function EditorDock({
 						) : null}
 						<button
 							type="button"
-							className="otv-subbar-btn otv-subbar-export-btn"
+							className="cc-subbar-btn cc-subbar-export-btn"
 							data-testid="dock-open-video-editor-btn"
 							onClick={openEditor}
 						>
@@ -144,7 +144,7 @@ function Stage3DDock({
 	};
 	return (
 		<div
-			className="otv-param-dock-wrap nowheel"
+			className="cc-param-dock-wrap nowheel"
 			data-node-id={node.id}
 			data-placement={placement}
 			data-popover-direction={popoverDirection}
@@ -152,10 +152,10 @@ function Stage3DDock({
 			data-testid="stage3d-param-dock"
 			style={anchorStyle}
 		>
-			<div className="otv-param-dock otv-param-dock-slim">
-				<div className="otv-dock-body">
+			<div className="cc-param-dock cc-param-dock-slim">
+				<div className="cc-dock-body">
 					<textarea
-						className="otv-dock-textarea nodrag nowheel"
+						className="cc-dock-textarea nodrag nowheel"
 						rows={2}
 						value={prompt}
 						onChange={(event) => updateStage({ prompt: event.target.value })}
@@ -169,31 +169,31 @@ function Stage3DDock({
 						data-testid="stage3d-ai-prompt-input"
 					/>
 				</div>
-				<div className="otv-dock-footer-bar">
-					<div className="otv-dock-footer-controls">
+				<div className="cc-dock-footer-bar">
+					<div className="cc-dock-footer-controls">
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							onClick={() => data.onOpenNodeWorkbench?.("director3d", { initialTab: "props" })}
 							title={t("studio.d3d.uploadModel")}
 						>
 							<span className="icon-[lucide--upload] block size-3" aria-hidden="true" />
 							<span>{t("node.stage3d.upload")}</span>
 						</button>
-						<span className="otv-dock-sep" aria-hidden="true" />
+						<span className="cc-dock-sep" aria-hidden="true" />
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							onClick={cycleLighting}
 							title={t("node.stage3d.lightingHint")}
 						>
 							<span className="icon-[lucide--sun] block size-3" aria-hidden="true" />
 							<span>{t(`studio.d3d.mood.${lightMood}`)}</span>
 						</button>
-						<span className="otv-dock-sep" aria-hidden="true" />
+						<span className="cc-dock-sep" aria-hidden="true" />
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							onClick={addActor}
 							title={t("studio.d3d.addActor")}
 						>
@@ -202,20 +202,20 @@ function Stage3DDock({
 								+ {t("node.stage3d.figure")} ({actors.length})
 							</span>
 						</button>
-						<span className="otv-dock-sep" aria-hidden="true" />
+						<span className="cc-dock-sep" aria-hidden="true" />
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							onClick={() => data.onStage3DAction?.("modelingCode")}
 							title={t("studio.d3d.modelCode")}
 						>
 							<span className="icon-[lucide--code] block size-3" aria-hidden="true" />
 							<span>{t("studio.d3d.modelCode")}</span>
 						</button>
-						<span className="otv-dock-sep" aria-hidden="true" />
+						<span className="cc-dock-sep" aria-hidden="true" />
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							onClick={() => data.onOpenNodeWorkbench?.("director3d")}
 							title={t("studio.d3d.openHint")}
 						>
@@ -223,10 +223,10 @@ function Stage3DDock({
 							<span>{t("studio.d3d.openEditor")}</span>
 						</button>
 					</div>
-					<div className="otv-dock-footer-right">
+					<div className="cc-dock-footer-right">
 						<button
 							type="button"
-							className="otv-subbar-btn otv-subbar-export-btn"
+							className="cc-subbar-btn cc-subbar-export-btn"
 							disabled={aiDisabled}
 							title={
 								!prompt.trim()
@@ -323,10 +323,10 @@ function ScriptDockActions({ node }: { node: ContentFlowNode }) {
 		}
 	};
 	return (
-		<div className="otv-dock-script-actions nodrag" style={{ display: "flex", flexWrap: "wrap", gap: "var(--od-space-4)", marginBottom: "var(--od-space-6)" }}>
+		<div className="cc-dock-script-actions nodrag" style={{ display: "flex", flexWrap: "wrap", gap: "var(--od-space-4)", marginBottom: "var(--od-space-6)" }}>
 			<button
 				type="button"
-				className="otv-dock-inline-btn"
+				className="cc-dock-inline-btn"
 				data-testid="dock-script-generate"
 				disabled={generating || isBusy}
 				onClick={() => void generate()}
@@ -337,13 +337,13 @@ function ScriptDockActions({ node }: { node: ContentFlowNode }) {
 				/>
 				<span>{t("node.script.try.generate")}</span>
 			</button>
-			<button type="button" className="otv-dock-inline-btn" data-testid="dock-script-add-shot" onClick={addShot}>
+			<button type="button" className="cc-dock-inline-btn" data-testid="dock-script-add-shot" onClick={addShot}>
 				<span className="icon-[lucide--plus] block size-3" aria-hidden="true" />
 				<span>{t("node.script.addShotCount", { count: shots.length })}</span>
 			</button>
 			<button
 				type="button"
-				className="otv-dock-inline-btn"
+				className="cc-dock-inline-btn"
 				data-testid="dock-script-extract"
 				disabled={!sourceText || extracting}
 				onClick={() => void extract()}
@@ -392,7 +392,7 @@ export function NodeParamDock({
 
 	return (
 		<div
-			className="otv-param-dock-wrap nowheel"
+			className="cc-param-dock-wrap nowheel"
 			data-node-id={node.id}
 			data-placement={placement}
 			data-popover-direction={popoverDirection}
@@ -400,12 +400,12 @@ export function NodeParamDock({
 			data-testid="node-param-dock"
 			style={anchorStyle}
 		>
-			<div className="otv-param-dock otv-param-dock-slim">
+			<div className="cc-param-dock cc-param-dock-slim">
 				{data.kind === "prompt" || data.kind === "director" ? (
-					<div className="otv-dock-expand-row">
+					<div className="cc-dock-expand-row">
 						<button
 							type="button"
-							className="otv-dock-inline-btn"
+							className="cc-dock-inline-btn"
 							data-testid="dock-expand-prompt-btn"
 							onClick={() => {
 								setPromptDraft(String(data.nodeData.prompt ?? ""));
@@ -417,18 +417,18 @@ export function NodeParamDock({
 						</button>
 					</div>
 				) : null}
-			<div className="otv-dock-body">
+			<div className="cc-dock-body">
 				{data.generationTakes && data.generationTakes.length > 1 ? (
-					<div className="otv-dock-takes-row">
-						<span className="otv-subtle">{t("canvas.dock.takes")}</span>
-						<div className="otv-node-takes" role="group" aria-label={t("canvas.dock.takes")}>
+					<div className="cc-dock-takes-row">
+						<span className="cc-subtle">{t("canvas.dock.takes")}</span>
+						<div className="cc-node-takes" role="group" aria-label={t("canvas.dock.takes")}>
 							{data.generationTakes.map((take, index) => {
 								const active = data.nodeData.assetId === take.assetId;
 								return (
 									<button
 										key={take.assetId}
 										type="button"
-										className={`otv-badge otv-take-chip${active ? " active" : ""}`}
+										className={`cc-badge cc-take-chip${active ? " active" : ""}`}
 										aria-pressed={active}
 										data-testid={`dock-take-${index + 1}`}
 										onClick={() => {
@@ -460,6 +460,9 @@ export function NodeParamDock({
 						focusPromptRequest={focusPromptRequest}
 						onUpdate={data.onUpdate}
 						onRename={data.onRename}
+						job={data.job}
+						onCancelJob={data.onCancelJob}
+						onCancelNodeAction={data.onCancelNodeAction}
 						onRunNode={data.onRunNode}
 						onImportAssets={data.onImportAssets}
 						onImportReferences={data.onImportReferences}
@@ -474,24 +477,24 @@ export function NodeParamDock({
 			{promptExpanded ? (
 				<div
 					ref={expandedDialogRef}
-					className="otv-dock-expanded-backdrop"
+					className="cc-dock-expanded-backdrop"
 					role="dialog"
 					aria-modal="true"
 					aria-label={t("canvas.dock.expandPrompt")}
 					data-testid="dock-expanded-backdrop"
 				>
-					<div className="otv-dock-expanded-panel">
+					<div className="cc-dock-expanded-panel">
 						<textarea
-							className="otv-textarea otv-dock-expanded-textarea"
+							className="cc-textarea cc-dock-expanded-textarea"
 							data-testid="dock-expanded-textarea"
 							value={promptDraft}
 							autoFocus
 							onChange={(event) => setPromptDraft(event.target.value)}
 						/>
-						<footer className="otv-dock-expanded-actions">
+						<footer className="cc-dock-expanded-actions">
 							<button
 								type="button"
-								className="otv-subbar-btn"
+								className="cc-subbar-btn"
 								data-testid="dock-expanded-cancel"
 								onClick={() => setPromptExpanded(false)}
 							>
@@ -499,7 +502,7 @@ export function NodeParamDock({
 							</button>
 							<button
 								type="button"
-								className="otv-subbar-btn otv-subbar-export-btn"
+								className="cc-subbar-btn cc-subbar-export-btn"
 								data-testid="dock-expanded-save"
 								onClick={() => {
 									void data.onUpdate({

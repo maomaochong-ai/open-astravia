@@ -35,8 +35,8 @@ For standalone use:
 transport:
   name: discord
   discord:
-    allowedUserIds: [] # empty = every user may DM the bot
-    allowedGuildIds: [] # empty = every server the bot is in
+    allowedUserIds: [] # required; empty = deny everyone
+    allowedGuildIds: [] # empty = every server the bot is in; user allowlist still applies
 ```
 
 ```yaml

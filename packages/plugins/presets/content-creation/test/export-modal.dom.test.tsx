@@ -73,7 +73,7 @@ describe("ExportModal", () => {
 		renderModal({ exporting: true, progress: 0.5 });
 		expect(screen.getByTestId("export-modal-progress")).toBeTruthy();
 		expect(screen.getByText("timeline.export.progress")).toBeTruthy();
-		const bar = document.body.querySelector(".otv-export-progress-bar") as HTMLElement;
+		const bar = document.body.querySelector(".cc-export-progress-bar") as HTMLElement;
 		expect(bar.style.width).toBe("50%");
 	});
 
@@ -123,7 +123,7 @@ describe("ExportModal", () => {
 		try {
 			renderModal({ result: "C:\\out\\final.mp4" });
 			const complete = screen.getByTestId("export-modal-complete");
-			expect(complete.className).toContain("otv-export-complete");
+			expect(complete.className).toContain("cc-export-complete");
 			expect(screen.getByTestId("export-modal-path").textContent).toBe("C:\\out\\final.mp4");
 			const copy = screen.getByTestId("export-modal-copy-path");
 			expect(copy.textContent).toBe("studio.editor.copyPath");

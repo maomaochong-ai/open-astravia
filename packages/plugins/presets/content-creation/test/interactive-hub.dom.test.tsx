@@ -165,7 +165,7 @@ describe("InteractiveStoryWorkbench", () => {
 		expect(scroll.className).toContain("min-h-0");
 		expect(scroll.className).toContain("flex-1");
 		expect(scroll.className).toContain("overflow-y-auto");
-		expect(container.querySelector(".otv-ig-hub")).toBeTruthy();
+		expect(container.querySelector(".cc-ig-hub")).toBeTruthy();
 	});
 
 	it("restores the last opened interactive story when opened from the canvas dock", async () => {

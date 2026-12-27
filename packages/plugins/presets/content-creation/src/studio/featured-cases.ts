@@ -1,8 +1,8 @@
 import neonRainVideo from "../assets/samples/neon-rain.mp4";
 import cyberChanganVideo from "../assets/samples/cyber-changan.mp4";
-import { UPSTREAM_COVERS, UPSTREAM_STILLS } from "../assets/preview-assets";
+import { TEMPLATE_COVERS, TEMPLATE_STILLS } from "../assets/preview-assets";
 import { getTemplateWorkflowGraph } from "./template-workflows";
-import { UPSTREAM_TEMPLATE_CASES } from "./upstream-templates";
+import { IMPORTED_TEMPLATE_CASES } from "./template-catalog";
 
 export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
 
@@ -26,7 +26,7 @@ export interface CanvasNodeData {
   audioTrackKind?: string;
   dialogueText?: string;
   prompt?: string;
-  /** Remote media URL carried by ported upstream templates. */
+  /** Remote media URL carried by imported templates. */
   mediaUrl?: string;
   mediaMimeType?: string;
   mediaKind?: "image" | "video" | "audio";
@@ -50,24 +50,24 @@ export interface CanvasEdge {
 }
 
 const COVER_BY_PATH: Record<string, string> = {
-  "/covers/ab-compare.jpg": UPSTREAM_COVERS["ab-compare"],
-  "/covers/cyber-changan.jpg": UPSTREAM_COVERS["cyber-changan"],
-  "/covers/digital-lipsync.jpg": UPSTREAM_COVERS["digital-lipsync"],
-  "/covers/mecha-wasteland.jpg": UPSTREAM_COVERS["mecha-wasteland"],
-  "/covers/midnight-call.jpg": UPSTREAM_COVERS["midnight-call"],
-  "/covers/neon-rain.jpg": UPSTREAM_COVERS["neon-rain"],
-  "/covers/twist-revenge.jpg": UPSTREAM_COVERS["twist-revenge"],
-  "/covers/xianxia-sword.jpg": UPSTREAM_COVERS["xianxia-sword"],
-  "/covers/last-ferry.webp": UPSTREAM_COVERS["last-ferry"],
-  "/covers/pet-ip.svg": UPSTREAM_COVERS["pet-ip"],
-  "/covers/game-ads.webp": UPSTREAM_STILLS["ig-game-cyber-boss"],
+  "/covers/ab-compare.jpg": TEMPLATE_COVERS["ab-compare"],
+  "/covers/cyber-changan.jpg": TEMPLATE_COVERS["cyber-changan"],
+  "/covers/digital-lipsync.jpg": TEMPLATE_COVERS["digital-lipsync"],
+  "/covers/mecha-wasteland.jpg": TEMPLATE_COVERS["mecha-wasteland"],
+  "/covers/midnight-call.jpg": TEMPLATE_COVERS["midnight-call"],
+  "/covers/neon-rain.jpg": TEMPLATE_COVERS["neon-rain"],
+  "/covers/twist-revenge.jpg": TEMPLATE_COVERS["twist-revenge"],
+  "/covers/xianxia-sword.jpg": TEMPLATE_COVERS["xianxia-sword"],
+  "/covers/last-ferry.webp": TEMPLATE_COVERS["last-ferry"],
+  "/covers/pet-ip.svg": TEMPLATE_COVERS["pet-ip"],
+  "/covers/game-ads.webp": TEMPLATE_STILLS["ig-game-cyber-boss"],
 };
 
 export function templateCoverUrl(path: string): string {
   const mapped = COVER_BY_PATH[path];
   if (mapped) return mapped;
   console.warn(`[content-creation] Unknown template cover path "${path}"; using fallback cover.`);
-  return UPSTREAM_COVERS["neon-rain"];
+  return TEMPLATE_COVERS["neon-rain"];
 }
 
 const neonRainSample = {
@@ -145,7 +145,7 @@ export interface FeaturedCanvasCase {
   featured?: boolean;
   isOfficial?: boolean;
   buildGraph?: () => { nodes: CanvasNode[]; edges: CanvasEdge[] };
-  /** Lazy graph loader for large ported upstream template catalog entries. */
+  /** Lazy graph loader for large template catalog entries. */
   loadGraph?: () => Promise<{ nodes: CanvasNode[]; edges: CanvasEdge[] }>;
   /** First workflow nodes kept inline so the detail modal can preview without loading the graph. */
   previewNodes?: CanvasNode[];
@@ -865,5 +865,5 @@ const BUILTIN_FEATURED_CANVAS_CASES: FeaturedCanvasCase[] = [
 
 export const FEATURED_CANVAS_CASES: FeaturedCanvasCase[] = [
   ...BUILTIN_FEATURED_CANVAS_CASES,
-  ...UPSTREAM_TEMPLATE_CASES,
+  ...IMPORTED_TEMPLATE_CASES,
 ];

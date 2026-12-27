@@ -24,6 +24,11 @@ export function createCodingAgentPromptResourceResolver(
 			emitError: options.emitError,
 		});
 	};
+	resolver.readUserOnlySkillNames = async (context) => {
+		await options.resourceLoader.refreshSkillsIfChanged(context.signal);
+		const { skills } = options.resourceLoader.getSkills();
+		return skills.filter((skill) => skill.disableModelInvocation).map(({ name }) => name);
+	};
 	resolver.bindForTurn = async (context) => {
 		const skills = await capturePromptSkills(options.resourceLoader, context.signal);
 		return createCodingAgentPromptResourceResolver({

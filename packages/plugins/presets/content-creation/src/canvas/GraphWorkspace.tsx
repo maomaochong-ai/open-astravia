@@ -17,7 +17,7 @@ import {
 	usePluginShortcutScope,
 	useTranslation,
 } from "@astravia-org/plugin-sdk";
-import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findContentFlowAlignmentGuides } from "./alignment-guides";
 import { listCompatibleNodeKinds, resolveContentConnection } from "../node/connections";
 import type { ContentProjectCommand } from "../project/commands";
@@ -40,8 +40,8 @@ import type {
 } from "../generation/types";
 import type { ContentImageEditRequest } from "../image-edit/image-edit-document";
 import { AlignmentGuidesLayer, type AlignmentGuidesLayerHandle } from "./AlignmentGuidesLayer";
+import { buildAllToolsPlan, type AllToolId } from "./all-tools";
 import { clampCanvasOverlayPosition } from "./overlay-position";
-import { computeMinimapInset } from "./minimap-placement";
 import { shouldOpenConnectionCreateMenu } from "./connection-drop-menu";
 import { ContentCanvasSelectionProvider } from "./ContentCanvasSelectionContext";
 import { ContentCanvasConnectingProvider, type ContentCanvasConnectOrigin } from "./ContentCanvasConnectingContext";
@@ -99,7 +99,7 @@ import {
 
 const nodeTypes: NodeTypes = { contentNode: ContentNodeCard };
 const CANVAS_BACKGROUND = (
-	<Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--otv-dot-color)" />
+	<Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--cc-dot-color)" />
 );
 const CREATE_MENU_SIZE = { width: 320, height: 420 };
 const CONNECTION_MENU_SIZE = { width: 320, height: 340 };
@@ -112,13 +112,14 @@ interface GraphWorkspaceProps {
 	project: ContentProjectDocument;
 	assetPreviewUrls: ReadonlyMap<string, string>;
 	models: readonly ContentModelDescriptor[];
-	/** Project story entities shown on the director node (upstream `project.entities`). */
+	/** Project story entities shown on the director node (from `project.entities`). */
 	entities?: readonly ContentStoryEntity[];
 	onDispatch: (commands: readonly ContentProjectCommand[], history?: ContentHistoryMetadata) => Promise<void>;
 	history?: ContentProjectHistoryView;
 	onUndo?: () => Promise<void>;
 	onRedo?: () => Promise<void>;
 	onRunNode: (nodeId: string) => Promise<void>;
+	onCancelNodeAction?: (nodeId: string) => void;
 	onRunImageEdit?: (nodeId: string, edit: ContentImageEditRequest) => Promise<void>;
 	onImportAssets: (
 		nodeId: string,
@@ -135,7 +136,12 @@ interface GraphWorkspaceProps {
 	onOpenNodeWorkbench?: (
 		target: "editor" | "director3d" | "remake",
 		nodeId?: string,
-		options?: { initialTab?: "scene" | "actors" | "cameras" | "props" | "light" | "snapshots" },
+		options?: {
+			initialTab?: "scene" | "actors" | "cameras" | "props" | "light" | "snapshots";
+			sourceNodeId?: string;
+			initialStageData?: ContentNode["data"]["stage3d"];
+			initialModelCodeOpen?: boolean;
+		},
 	) => void;
 	onStage3DAction?: (nodeId: string, action: "syncCameras" | "modelingCode") => void;
 	onStage3DAIBuild?: (nodeId: string, prompt: string) => Promise<void> | void;
@@ -165,6 +171,8 @@ interface GraphWorkspaceProps {
 	viewportConfig?: Readonly<ContentCanvasViewportConfig>;
 	/** False while a workbench / studio overlay covers the canvas; becoming true refits the viewport. */
 	canvasActive?: boolean;
+	/** True while a workbench / studio overlay covers the canvas; stops the hidden canvas from painting. */
+	covered?: boolean;
 	onViewModeChange?: (mode: "canvas" | "storyboard") => void;
 	/** External request to switch the canvas/storyboard view; `seq` increments per request. */
 	viewModeRequest?: { mode: "canvas" | "storyboard"; seq: number };
@@ -194,6 +202,7 @@ export function GraphWorkspace({
 	onUndo = async () => undefined,
 	onRedo = async () => undefined,
 	onRunNode,
+	onCancelNodeAction,
 	onRunImageEdit = async () => undefined,
 	onImportAssets,
 	onImportReferences,
@@ -218,6 +227,7 @@ export function GraphWorkspace({
 	keybindings = DEFAULT_CONTENT_CANVAS_KEYBINDINGS,
 	viewportConfig = DEFAULT_CONTENT_CANVAS_VIEWPORT,
 	canvasActive = true,
+	covered = false,
 	onViewModeChange,
 	viewModeRequest,
 	canvasState = DEFAULT_SINGLE_CANVAS_STATE,
@@ -474,7 +484,7 @@ export function GraphWorkspace({
 				applyNodeSelection([nodeId]);
 			},
 			onDelete: (nodeId) => {
-				if (project.graph.nodes.find((node) => node.id === nodeId)?.locked) return;
+				if (latestProjectRef.current.graph.nodes.find((node) => node.id === nodeId)?.locked) return;
 				applyNodeSelection(selectedNodeIdsRef.current.filter((id) => id !== nodeId));
 				void onDispatch([{ type: "node.delete", nodeId }]);
 			},
@@ -485,11 +495,12 @@ export function GraphWorkspace({
 				applyNodeSelection([id]);
 			},
 			onPortClick: (nodeId, side, point) => {
-				const node = project.graph.nodes.find((candidate) => candidate.id === nodeId);
+				const current = latestProjectRef.current;
+				const node = current.graph.nodes.find((candidate) => candidate.id === nodeId);
 				const instance = flowInstanceRef.current;
 				if (!node || !instance) return;
 				const direction = side === "left" ? "target" : "source";
-				const kinds = listCompatibleNodeKinds(project, node, direction);
+				const kinds = listCompatibleNodeKinds(current, node, direction);
 				if (kinds.length === 0) return;
 				const bounds = flowContainerRef.current?.getBoundingClientRect();
 				if (!bounds) return;
@@ -511,14 +522,14 @@ export function GraphWorkspace({
 				});
 			},
 			onToggleLock: (nodeId) => {
-				const node = project.graph.nodes.find((candidate) => candidate.id === nodeId);
+				const node = latestProjectRef.current.graph.nodes.find((candidate) => candidate.id === nodeId);
 				if (node) void onDispatch([{ type: "node.lock", nodeId, locked: !node.locked }]);
 			},
 			onRename: async (nodeId, name) => {
 				await onDispatch([{ type: "node.rename", nodeId, name }]);
 			},
 			onUpdate: async (nodeId, data) => {
-				const node = project.graph.nodes.find((candidate) => candidate.id === nodeId);
+				const node = latestProjectRef.current.graph.nodes.find((candidate) => candidate.id === nodeId);
 				const commands: ContentProjectCommand[] = [{ type: "node.update", nodeId, data }];
 				if (
 					node &&
@@ -568,6 +579,8 @@ export function GraphWorkspace({
 				]);
 			},
 			onRunNode,
+			onCancelJob,
+			onCancelNodeAction,
 			onRunImageEdit,
 			onImportAssets,
 			onImportReferences,
@@ -604,7 +617,7 @@ export function GraphWorkspace({
 						clip: {
 							trackId: "video-1",
 							sourceNodeId: nodeId,
-							start: getNextClipStart(project, "video-1"),
+							start: getNextClipStart(latestProjectRef.current, "video-1"),
 							duration: 5,
 							sourceIn: 0,
 							speed: 1,
@@ -612,15 +625,27 @@ export function GraphWorkspace({
 					},
 				]),
 		}),
-		[applyNodeSelection, onDispatch, onDirectorAction, onEditorAction, onImportAssets, onImportReferences, onOpenNodeWorkbench, onRunImageEdit, onRunNode, onScriptAction, onStage3DAction, onStage3DAIBuild, project],
+		[applyNodeSelection, onCancelJob, onCancelNodeAction, onDispatch, onDirectorAction, onEditorAction, onImportAssets, onImportReferences, onOpenNodeWorkbench, onRunImageEdit, onRunNode, onScriptAction, onStage3DAction, onStage3DAIBuild],
+	);
+	// Node data captures callbacks created per project change. Route them through a stable delegate so
+	// semantically unchanged nodes can be reused instead of re-rendering every card on each edit.
+	const actionsRef = useRef<ContentNodeActions | null>(null);
+	actionsRef.current = actions;
+	const stableActions = useMemo<ContentNodeActions>(
+		() =>
+			new Proxy({} as ContentNodeActions, {
+				get: (_target, property) =>
+					(actionsRef.current as unknown as Record<PropertyKey, unknown> | null)?.[property],
+			}),
+		[],
 	);
 	const directorBranches = useMemo(
 		() => getDirectorBranches(project.graph.nodes, project.graph.edges),
 		[project.graph.edges, project.graph.nodes],
 	);
 	const synchronizedNodesBase = useMemo(
-		() => toContentFlowNodes(project, models, actions, assetPreviewUrls, entities),
-		[actions, assetPreviewUrls, entities, models, project],
+		() => toContentFlowNodes(project, models, stableActions, assetPreviewUrls, entities),
+		[assetPreviewUrls, entities, models, project, stableActions],
 	);
 	const synchronizedNodes = useMemo(() => {
 		if (!directorBranches || directorBranches.other.size === 0) return synchronizedNodesBase;
@@ -1464,8 +1489,8 @@ export function GraphWorkspace({
 		viewMode === "storyboard"
 			? "0px"
 			: sidePanelLayout.open && sidePanelLayout.pinned
-				? `calc(var(--otv-rail-w) + ${sidePanelLayout.expanded ? "var(--otv-drawer-expanded-w, 540px)" : "var(--otv-drawer-w)"} + var(--od-space-20))`
-				: "var(--otv-rail-w)";
+				? `calc(var(--cc-rail-w) + ${sidePanelLayout.expanded ? "var(--cc-drawer-expanded-w, 540px)" : "var(--cc-drawer-w)"} + var(--od-space-20))`
+				: "var(--cc-rail-w)";
 	const runningNodeCount = project.graph.nodes.filter(
 		(node) => node.status === "running" || node.status === "queued",
 	).length;
@@ -1589,6 +1614,26 @@ export function GraphWorkspace({
 		observer.observe(el);
 		return () => observer.disconnect();
 	}, []);
+	const runAllTool = useCallback(
+		(toolId: AllToolId) => {
+			const plan = buildAllToolsPlan(project, toolId, t);
+			if (!plan) return;
+			void (async () => {
+				await onDispatch(plan.commands);
+				if (!plan.open) return;
+				if (plan.open.target === "editor") {
+					onOpenNodeWorkbench?.("editor", plan.open.nodeId);
+					return;
+				}
+				onOpenNodeWorkbench?.("director3d", plan.open.nodeId, {
+					...(plan.open.sourceNodeId ? { sourceNodeId: plan.open.sourceNodeId } : {}),
+					...(plan.open.initialStageData ? { initialStageData: plan.open.initialStageData } : {}),
+					...(plan.open.initialModelCodeOpen ? { initialModelCodeOpen: true } : {}),
+				});
+			})();
+		},
+		[onDispatch, onOpenNodeWorkbench, project, t],
+	);
 	const handleMiniMapClick = useCallback(
 		(_event: unknown, point: { x: number; y: number }) => {
 			const instance = flowInstanceRef.current;
@@ -1604,12 +1649,12 @@ export function GraphWorkspace({
 		() =>
 			minimapVisible ? (
 				<MiniMap
-					className="otv-minimap"
+					className="cc-minimap"
 					pannable
 					zoomable
 					position="bottom-right"
 					ariaLabel={t("canvas.minimap.aria")}
-					maskStrokeColor="var(--otv-focus)"
+					maskStrokeColor="var(--cc-focus)"
 					maskStrokeWidth={2}
 					style={compactMinimap ? { width: 112, height: 84 } : undefined}
 					onClick={handleMiniMapClick}
@@ -1638,41 +1683,14 @@ export function GraphWorkspace({
 			popoverDirection: anchor.popoverDirection,
 		};
 	}, [singleSelectedFlowNode, flowViewport, stageSize, draggingNodePosition]);
-	// While a node dock is open and would cover the minimap, lift the minimap above the dock
-	// while keeping it pinned to the right edge (never jump to the left or the top-right corner).
-	useLayoutEffect(() => {
-		const stage = stageRef.current;
-		if (!minimapVisible || !stage || !singleSelectedFlowNode || viewMode !== "canvas") return;
-		const map = stage.querySelector<HTMLElement>(".otv-minimap");
-		const dock = stage.querySelector<HTMLElement>(".otv-param-dock-wrap");
-		if (!map || !dock) return;
-		const place = () => {
-			const frame = stage.getBoundingClientRect();
-			const panel = dock.getBoundingClientRect();
-			// Clear our inline override first so the computed bottom is the stylesheet base value.
-			map.style.removeProperty("inset");
-			const baseBottom = Number.parseFloat(window.getComputedStyle(map).bottom) || 0;
-			map.style.inset = computeMinimapInset({
-				frame,
-				dock: panel,
-				mapWidth: map.offsetWidth,
-				mapHeight: map.offsetHeight,
-				baseBottom,
-			});
-		};
-		place();
-		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-		observer?.observe(dock);
-		window.addEventListener("resize", place);
-		return () => {
-			observer?.disconnect();
-			window.removeEventListener("resize", place);
-			map.style.removeProperty("inset");
-		};
-	}, [dockAnchorProps, minimapVisible, singleSelectedFlowNode, viewMode]);
-
 	return (
-		<div className="flex h-full min-w-0 flex-1 flex-col">
+		<div
+			className="flex h-full min-w-0 flex-1 flex-col"
+			// Keep the canvas mounted (selection/viewport survive) but out of the paint tree while a
+			// workbench or studio overlay covers it, so its composited layers cannot bleed through.
+			style={covered ? { visibility: "hidden" } : undefined}
+			aria-hidden={covered || undefined}
+		>
 			{viewMode === "canvas" ? (
 				<CanvasSubBar
 					project={project}
@@ -1706,7 +1724,7 @@ export function GraphWorkspace({
 			) : null}
 			<div
 				ref={flowContainerRef}
-				className={`content-creation-flow otv-flow-wrap relative min-h-0 flex-1 overflow-hidden${canvasTool === "pan" || spacePressed ? " otv-space-panning" : ""}`}
+				className={`content-creation-flow cc-flow-wrap relative min-h-0 flex-1 overflow-hidden${canvasTool === "pan" || spacePressed ? " cc-space-panning" : ""}`}
 				data-connecting={connecting ? "true" : undefined}
 				data-connect-channel={
 					connectOrigin
@@ -1732,7 +1750,7 @@ export function GraphWorkspace({
 								origin={connectOrigin}
 								pending={{
 									downstreamNodeId: pendingMenu?.direction === "source" ? pendingMenu.nodeId : undefined,
-									upstreamNodeId: pendingMenu?.direction === "target" ? pendingMenu.nodeId : undefined,
+									pendingSourceNodeId: pendingMenu?.direction === "target" ? pendingMenu.nodeId : undefined,
 								}}
 							>
 			<ContentCanvasSelectionProvider count={activeSelectedNodeIds.length}>
@@ -1883,7 +1901,7 @@ export function GraphWorkspace({
 					</>
 				) : null}
 				{viewMode === "storyboard" ? (
-					<div className="otv-sb-stage" data-testid="storyboard-stage">
+					<div className="cc-sb-stage" data-testid="storyboard-stage">
 						<StoryboardView
 							nodes={project.graph.nodes}
 							assets={project.assets}
@@ -1998,6 +2016,7 @@ export function GraphWorkspace({
 					}}
 					onAddNamedNode={(kind, name, center) => addNode(kind, center, name)}
 					onAddPromptNode={(name, prompt) => addNode("prompt", undefined, name, { prompt })}
+					onRunAllTool={runAllTool}
 					onApplyMaterialPreset={applyMaterialPreset}
 					onSidePanelLayoutChange={setSidePanelLayout}
 					onOpenSettings={onOpenSettings}
@@ -2042,8 +2061,8 @@ export function GraphWorkspace({
 					/>
 				) : null}
 				{viewMode === "canvas" && (canvasDropActive || importingCanvasDrop) ? (
-					<div className="otv-canvas-drop-overlay">
-						<div className="otv-canvas-drop-pill">
+					<div className="cc-canvas-drop-overlay">
+						<div className="cc-canvas-drop-pill">
 							<span className="icon-[lucide--folder-input] block size-4 text-muted-foreground" aria-hidden="true" />
 							<span>{t(importingCanvasDrop ? "assetNode.importing" : "canvas.drop.createAsset")}</span>
 						</div>

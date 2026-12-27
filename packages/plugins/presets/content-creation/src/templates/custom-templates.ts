@@ -1,7 +1,7 @@
 import type { PluginStorageApi } from "@astravia-org/plugin-sdk";
 import type { ContentProjectCommand } from "../project/commands";
 import type { ContentNode, ContentProjectDocument } from "../project/types";
-import { normalizeImportedNodeData } from "../project/upstream-names";
+import { normalizeImportedNodeData } from "../project/template-names";
 
 export interface ContentCustomTemplateNode {
 	readonly id: string;

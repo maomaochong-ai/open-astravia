@@ -41,13 +41,25 @@ export interface PluginOffscreenCaptureOptions {
 	 * 期望的设备像素比，用于需要比屏幕更锐的交付图（如放大合成的渲染图）。
 	 *
 	 * 宿主把窗口放大、页面缩放同样倍数来实现：页面看到的 CSS 视口与不传时完全一致，
-	 * 只有位图更密。只升不降（显示器本身已够就按显示器出），上限 4；放大后的窗口边长
-	 * 超出宿主上限时自动降到放得下的倍率。实际倍率以结果的 `scaleFactor` 为准。
+	 * 只有位图更密。默认只升不降（显示器本身已够就按显示器出，要更低见
+	 * `exactPixelRatio`），上限 4；放大后的窗口边长超出宿主上限时自动降到放得下的
+	 * 倍率。实际倍率以结果的 `scaleFactor` 为准。
 	 *
 	 * 缩放按会话键隔离；不带 `sessionKey` 的一次性请求共用一个分区，倍率不同的并发
 	 * 一次性请求可能互相影响，需要指定倍率时请带 `sessionKey`。旧宿主忽略此字段。
 	 */
 	pixelRatio?: number;
+	/**
+	 * 为 true 时按 `pixelRatio` 原样出图，低于显示器缩放也照办，用于只要缩略图的场景：
+	 * 位图越小，宿主在浏览器 UI 线程上的同步编码越短（2880×1800 的 JPEG 约 27ms，会卡住
+	 * 所有窗口的输入）。
+	 *
+	 * 页面缩放最低 0.25（Chromium 的下限，再低它会悄悄抬回去、CSS 视口随之出错），所以
+	 * 实际倍率不低于显示器缩放 × 0.25，上限与窗口边长约束同 `pixelRatio`。缩小后经典
+	 * 滚动条仍占同样的窗口像素，折成 CSS 像素更宽（0.25 时约 60px），要精确 CSS 宽度的
+	 * 页面请隐藏滚动条。旧宿主忽略此字段、照常不低于显示器缩放，以 `scaleFactor` 为准。
+	 */
+	exactPixelRatio?: boolean;
 }
 
 export interface PluginOffscreenCaptureResult {

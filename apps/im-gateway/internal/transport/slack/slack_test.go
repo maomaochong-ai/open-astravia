@@ -283,20 +283,17 @@ func TestHandleEventsAPI_ChannelMessageWithoutMentionDropped(t *testing.T) {
 	}
 }
 
-func TestHandleEventsAPI_AllowedUserFilter(t *testing.T) {
-	tr := newTestTransport(t, Options{
-		BotToken: "xoxb-1", AppToken: "xapp-1",
-		AllowedUserIDs: []string{"UOK"},
-	})
+func TestHandleEventsAPI_DMAddressed(t *testing.T) {
+	tr := newTestTransport(t, Options{BotToken: "xoxb-1", AppToken: "xapp-1"})
 	h := &captureHandler{}
 
-	_ = tr.handleEventsAPI(context.Background(), wrapCallback("message", dmMessage("UNOPE", "D1", "hi")), h)
-	if len(h.snapshot()) != 0 {
-		t.Error("disallowed user should be dropped")
+	_ = tr.handleEventsAPI(context.Background(), wrapCallback("message", dmMessage("U1", "D1", "hi")), h)
+	got := h.snapshot()
+	if len(got) != 1 {
+		t.Fatalf("expected 1 inbound, got %d", len(got))
 	}
-	_ = tr.handleEventsAPI(context.Background(), wrapCallback("message", dmMessage("UOK", "D1", "hi")), h)
-	if len(h.snapshot()) != 1 {
-		t.Error("allowed user should pass")
+	if !got[0].Addressed || !got[0].Private {
+		t.Errorf("DM must be Addressed=true Private=true: %+v", got[0])
 	}
 }
 
@@ -441,15 +438,16 @@ func TestHandleInteractive_NonBlockActionsIgnored(t *testing.T) {
 	}
 }
 
-func TestHandleInteractive_UserFilter(t *testing.T) {
-	tr := newTestTransport(t, Options{
-		BotToken: "xoxb-1", AppToken: "xapp-1",
-		AllowedUserIDs: []string{"UOK"},
-	})
+func TestHandleInteractive_SetsAddressed(t *testing.T) {
+	tr := newTestTransport(t, Options{BotToken: "xoxb-1", AppToken: "xapp-1"})
 	h := &captureHandler{}
-	_ = tr.handleInteractive(context.Background(), blockActionsCallback("UNOPE", "C1", "1.2", "a", "v"), h)
-	if len(h.snapshot()) != 0 {
-		t.Error("disallowed user's button press should be dropped")
+	_ = tr.handleInteractive(context.Background(), blockActionsCallback("U1", "C1", "1.2", "a", "v"), h)
+	got := h.snapshot()
+	if len(got) != 1 {
+		t.Fatalf("expected 1 inbound, got %d", len(got))
+	}
+	if !got[0].Addressed || got[0].Private {
+		t.Errorf("channel button press must be Addressed=true Private=false: %+v", got[0])
 	}
 }
 

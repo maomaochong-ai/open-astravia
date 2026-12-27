@@ -38,7 +38,7 @@ export interface CanvasPosition {
 	y: number;
 }
 
-/** Storyboard shot owned by a script node (upstream ScriptShot fields). */
+/** Storyboard shot owned by a script node (script shot fields). */
 export interface ContentScriptShot {
 	id: string;
 	index: number;
@@ -55,7 +55,7 @@ export interface ContentScriptShot {
 	handoff?: "continue" | "reverse" | "reset";
 	sceneId?: string;
 	lines?: ContentScriptShotLine[];
-	/** Bound canvas nodes for branch derivation (upstream scriptShots binding subset). */
+	/** Bound canvas nodes for branch derivation (script shot binding subset). */
 	imageNodeId?: string;
 	videoNodeId?: string;
 	audioNodeId?: string;
@@ -136,6 +136,10 @@ export interface ContentStage3DNodeData {
 	readonly props?: readonly unknown[];
 	readonly cameras?: readonly unknown[];
 	readonly snapshotUrl?: string;
+	/** Imported / generated 3D models keyed by the prop id that owns them, stored as base64 payloads. */
+	readonly modelAssets?: Readonly<
+		Record<string, { readonly name: string; readonly format: "glb" | "gltf" | "obj"; readonly dataBase64: string }>
+	>;
 }
 
 export interface ContentNode {
@@ -173,7 +177,7 @@ export interface ContentAsset {
 	blobId?: string;
 	/** Workspace-relative path for generated material, for example `output/image-ab12cd34.png`. */
 	filePath?: string;
-	/** Remote media URL from an imported upstream template; streamed in place instead of stored as a blob. */
+	/** Remote media URL from an imported template; streamed in place instead of stored as a blob. */
 	remoteUrl?: string;
 	kind: AssetKind;
 	name: string;

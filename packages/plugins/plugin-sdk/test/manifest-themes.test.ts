@@ -127,6 +127,29 @@ describe("plugin manifest backgrounds and ornaments contract", () => {
 		expect(() => parsePluginManifest(withBackground(overrides))).toThrow(/Invalid plugin/);
 	});
 
+	describe("theme pairing", () => {
+		const paired = (pairing: Record<string, unknown>) => ({
+			...decorPack,
+			themes: [{ id: "winter", label: "Winter", path: "themes/winter.json", pairing }],
+		});
+
+		it("keeps the backgrounds and ornament a theme goes with", () => {
+			const pairing = { newSession: "snow", chat: "fjord", ornament: "pine" };
+			expect(parsePluginManifest(paired(pairing)).themes?.[0]?.pairing).toEqual(pairing);
+			expect(parsePluginManifest(paired({ ornament: "pine" })).themes?.[0]?.pairing).toEqual({ ornament: "pine" });
+		});
+
+		it.each([
+			["an undeclared background", { newSession: "aurora" }, "undeclared background 'aurora'"],
+			["a background that is not offered on that page", { chat: "snow" }, 'surface "chat"'],
+			["an undeclared ornament", { ornament: "globe" }, "undeclared ornament 'globe'"],
+			["a misspelled slot", { chatBackground: "fjord" }, "Invalid plugin"],
+			["an empty pairing", {}, "Invalid plugin"],
+		])("rejects %s", (_case, pairing, message) => {
+			expect(() => parsePluginManifest(paired(pairing))).toThrow(message);
+		});
+	});
+
 	it("rejects an ornament wide enough to cover the composer", () => {
 		expect(() =>
 			parsePluginManifest({ ...decorPack, ornaments: [{ ...decorPack.ornaments[0], width: 900 }] }),

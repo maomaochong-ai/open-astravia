@@ -34,6 +34,47 @@ function readLastStory(cwd: string | null | undefined): StoredLastStory | null {
 export function rememberLastStory(cwd: string | null | undefined, storyId: string, mode: "edit" | "split" | "play"): void {
 	try {
 		localStorage.setItem(lastStoryKey(cwd), JSON.stringify({ storyId, mode } satisfies StoredLastStory));
+		restoreClosedStoryTab(cwd, storyId);
+	} catch {
+		// Ignore storage failures.
+	}
+}
+
+function closedStoryTabsKey(cwd: string | null | undefined): string {
+	return `astravia.content.interactiveClosedTabs.${cwd ?? "global"}`;
+}
+
+function readClosedStoryTabs(cwd: string | null | undefined): string[] {
+	try {
+		const raw = localStorage.getItem(closedStoryTabsKey(cwd));
+		if (!raw) return [];
+		const parsed = JSON.parse(raw) as unknown;
+		return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Story ids the user closed in the canvas tab bar; the story itself stays in the interactive hub. */
+export function isStoryTabClosed(cwd: string | null | undefined, storyId: string): boolean {
+	return readClosedStoryTabs(cwd).includes(storyId);
+}
+
+export function closeStoryTab(cwd: string | null | undefined, storyId: string): void {
+	try {
+		const current = readClosedStoryTabs(cwd);
+		if (current.includes(storyId)) return;
+		localStorage.setItem(closedStoryTabsKey(cwd), JSON.stringify([...current, storyId]));
+	} catch {
+		// Ignore storage failures.
+	}
+}
+
+export function restoreClosedStoryTab(cwd: string | null | undefined, storyId: string): void {
+	try {
+		const current = readClosedStoryTabs(cwd);
+		if (!current.includes(storyId)) return;
+		localStorage.setItem(closedStoryTabsKey(cwd), JSON.stringify(current.filter((id) => id !== storyId)));
 	} catch {
 		// Ignore storage failures.
 	}

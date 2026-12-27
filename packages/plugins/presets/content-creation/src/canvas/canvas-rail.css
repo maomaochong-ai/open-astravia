@@ -1,34 +1,34 @@
 /*
- *   web/src/components/canvas/workspace-panels.css  (.otv-rail* / .otv-drawer-header / .otv-drawer-body)
- *   web/src/components/drawers/floating-drawers.css (.otv-drawer.otv-drawer-floating / .otv-drawer-pop)
- * so `.otv-rail` is pinned to the canvas left edge instead of being a flex item of the workspace.
+ *   web/src/components/canvas/workspace-panels.css  (.cc-rail* / .cc-drawer-header / .cc-drawer-body)
+ *   web/src/components/drawers/floating-drawers.css (.cc-drawer.cc-drawer-floating / .cc-drawer-pop)
+ * so `.cc-rail` is pinned to the canvas left edge instead of being a flex item of the workspace.
  */
 
 /* ==================== Left Tool Rail ==================== */
-.otv-rail {
+.cc-rail {
 	position: absolute;
 	left: 0;
 	top: 0;
 	bottom: 0;
-	width: var(--otv-rail-w);
+	width: var(--cc-rail-w);
 	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: space-between;
 	padding: var(--od-space-4) var(--od-space-2) var(--od-space-6);
-	background: var(--otv-shell-bg);
+	background: var(--cc-shell-bg);
 	overflow-y: auto;
 	scrollbar-width: none;
 	z-index: 20;
 	pointer-events: auto;
 }
 
-.otv-rail::-webkit-scrollbar {
+.cc-rail::-webkit-scrollbar {
 	display: none;
 }
 
-.otv-rail-group {
+.cc-rail-group {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -36,30 +36,30 @@
 	width: 100%;
 }
 
-.otv-rail-group-bottom {
+.cc-rail-group-bottom {
 	gap: var(--od-space-2);
 }
 
-.otv-rail-sep {
+.cc-rail-sep {
 	width: 24px;
 	height: 1px;
-	background: var(--otv-border);
+	background: var(--cc-border);
 	margin: var(--od-space-2) 0;
 	flex-shrink: 0;
 }
 
-.otv-rail-btn {
+.cc-rail-btn {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	gap: var(--od-space-4);
-	width: var(--otv-rail-btn-w);
+	width: var(--cc-rail-btn-w);
 	min-height: 40px;
 	padding: var(--od-space-5) var(--od-space-2);
 	border: 0;
-	border-radius: var(--otv-radius-sm);
-	color: var(--otv-text-3);
+	border-radius: var(--cc-radius-sm);
+	color: var(--cc-text-3);
 	background: transparent;
 	font-size: var(--od-text-step-10);
 	font-weight: 500;
@@ -71,106 +71,106 @@
 	transition: background 120ms ease, color 120ms ease;
 }
 
-.otv-rail-btn span {
+.cc-rail-btn span {
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.otv-rail-btn:hover {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+.cc-rail-btn:hover {
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 
-.otv-rail-btn.active {
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+.cc-rail-btn.active {
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 
-.otv-rail-btn:focus-visible {
-	outline: 2px solid var(--otv-focus);
+.cc-rail-btn:focus-visible {
+	outline: 2px solid var(--cc-focus);
 	outline-offset: 1px;
 }
 
 /* Bottom utility buttons use icon-only sizing, mirroring IconButton size="xs". */
-.otv-rail-icon-btn {
+.cc-rail-icon-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 30px;
 	height: 30px;
 	border: 0;
-	border-radius: var(--otv-radius-sm);
+	border-radius: var(--cc-radius-sm);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	cursor: pointer;
 	transition: background 120ms ease, color 120ms ease;
 }
 
-.otv-rail-icon-btn:hover {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+.cc-rail-icon-btn:hover {
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 
-.otv-rail-icon-btn:focus-visible {
-	outline: 2px solid var(--otv-focus);
+.cc-rail-icon-btn:focus-visible {
+	outline: 2px solid var(--cc-focus);
 	outline-offset: 1px;
 }
 
-.otv-rail-icon-btn:disabled {
+.cc-rail-icon-btn:disabled {
 	opacity: 0.4;
 	cursor: default;
 }
 
-.otv-rail-icon-btn:disabled:hover {
+.cc-rail-icon-btn:disabled:hover {
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 }
 
-.otv-canvas-info-dialog-head {
+.cc-canvas-info-dialog-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--od-space-12);
 }
 
-.otv-canvas-info-dialog-head h2 {
+.cc-canvas-info-dialog-head h2 {
 	margin: 0;
 	font-size: var(--od-text-md);
 	font-weight: 600;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 
 /* ==================== Floating Drawer Shell ==================== */
-.otv-drawer {
+.cc-drawer {
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	overflow: hidden;
-	background: var(--otv-surface-1);
-	border: 1px solid var(--otv-border-subtle);
-	border-radius: var(--otv-radius-md);
+	background: var(--cc-surface-1);
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-md);
 	z-index: 18;
 }
 
-.otv-drawer.otv-drawer-floating {
+.cc-drawer.cc-drawer-floating {
 	position: absolute;
-	left: calc(var(--otv-rail-w) + var(--od-space-10));
+	left: calc(var(--cc-rail-w) + var(--od-space-10));
 	top: var(--od-space-8);
 	bottom: var(--od-space-12);
-	width: var(--otv-drawer-w);
-	max-width: calc(100% - var(--otv-rail-w) - var(--od-space-16));
+	width: var(--cc-drawer-w);
+	max-width: calc(100% - var(--cc-rail-w) - var(--od-space-16));
 	margin: 0;
 	z-index: 32;
-	border-radius: var(--otv-radius-lg);
-	box-shadow: var(--otv-shadow-lg);
-	border: 1px solid var(--otv-border);
-	background: var(--otv-surface-1);
-	animation: otv-drawer-pop 150ms cubic-bezier(0.16, 1, 0.3, 1);
+	border-radius: var(--cc-radius-lg);
+	box-shadow: var(--cc-shadow-lg);
+	border: 1px solid var(--cc-border);
+	background: var(--cc-surface-1);
+	animation: cc-drawer-pop 150ms cubic-bezier(0.16, 1, 0.3, 1);
 	pointer-events: auto;
 }
 
-@keyframes otv-drawer-pop {
+@keyframes cc-drawer-pop {
 	from {
 		opacity: 0;
 		transform: translateX(-8px);
@@ -181,7 +181,7 @@
 	}
 }
 
-.otv-drawer-header {
+.cc-drawer-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -190,14 +190,14 @@
 	flex-shrink: 0;
 }
 
-.otv-drawer-title-group {
+.cc-drawer-title-group {
 	display: flex;
 	align-items: center;
 	gap: var(--od-space-6);
 	min-width: 0;
 }
 
-.otv-drawer-title {
+.cc-drawer-title {
 	margin: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -205,10 +205,10 @@
 	font-size: var(--od-text-body);
 	font-weight: 600;
 	line-height: 1.3;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 
-.otv-drawer-title-group .otv-badge {
+.cc-drawer-title-group .cc-badge {
 	height: var(--od-space-20);
 	min-width: var(--od-space-20);
 	padding: 0 var(--od-space-6);
@@ -216,14 +216,14 @@
 	line-height: 1;
 }
 
-.otv-drawer-header-actions {
+.cc-drawer-header-actions {
 	display: flex;
 	align-items: center;
 	gap: var(--od-space-2);
 	flex-shrink: 0;
 }
 
-.otv-drawer-body {
+.cc-drawer-body {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
@@ -233,12 +233,12 @@
 	gap: var(--od-space-12);
 }
 
-.otv-drawer-hint {
+.cc-drawer-hint {
 	font-size: var(--od-text-xs);
 	line-height: 1.45;
 }
 
-.otv-drawer-empty {
+.cc-drawer-empty {
 	font-size: var(--od-text-sm);
 	padding: var(--od-space-20) var(--od-space-6);
 	text-align: center;
@@ -246,25 +246,25 @@
 
 
 @media (max-width: 720px) {
-	.otv-rail-btn {
-		width: var(--otv-rail-btn-w);
+	.cc-rail-btn {
+		width: var(--cc-rail-btn-w);
 		height: 34px;
 		min-height: 34px;
 		padding: 0;
 	}
-	.otv-rail-btn span {
+	.cc-rail-btn span {
 		display: none;
 	}
 }
 
 @media (max-height: 680px) {
-	.otv-rail-group {
+	.cc-rail-group {
 		gap: var(--od-space-2);
 	}
-	.otv-rail-sep {
+	.cc-rail-sep {
 		margin: 0;
 	}
-	.otv-rail-btn {
+	.cc-rail-btn {
 		min-height: 36px;
 		gap: var(--od-space-2);
 		padding: var(--od-space-4) var(--od-space-2);
@@ -272,31 +272,31 @@
 }
 
 /* Pinned drawer occupies the layout column pushed by the canvas margin-left. */
-.otv-drawer.otv-drawer-pinned {
+.cc-drawer.cc-drawer-pinned {
 	position: absolute;
-	left: var(--otv-rail-w);
+	left: var(--cc-rail-w);
 	top: var(--od-space-8);
 	bottom: var(--od-space-12);
-	width: var(--otv-drawer-w);
-	max-width: calc(100% - var(--otv-rail-w) - var(--od-space-16));
+	width: var(--cc-drawer-w);
+	max-width: calc(100% - var(--cc-rail-w) - var(--od-space-16));
 	margin: 0;
 	z-index: 18;
 	box-shadow: none;
-	border: 1px solid var(--otv-border-subtle);
-	background: var(--otv-surface-1);
+	border: 1px solid var(--cc-border-subtle);
+	background: var(--cc-surface-1);
 	pointer-events: auto;
 }
 
-.otv-drawer.otv-drawer-expanded {
-	width: min(var(--otv-drawer-expanded-w, 540px), calc(100vw - 140px));
+.cc-drawer.cc-drawer-expanded {
+	width: min(var(--cc-drawer-expanded-w, 540px), calc(100vw - 140px));
 }
 
-.otv-drawer.otv-drawer-floating.otv-drawer-expanded,
-.otv-drawer.otv-drawer-pinned.otv-drawer-expanded {
-	max-width: calc(100% - var(--otv-rail-w) - var(--od-space-16));
+.cc-drawer.cc-drawer-floating.cc-drawer-expanded,
+.cc-drawer.cc-drawer-pinned.cc-drawer-expanded {
+	max-width: calc(100% - var(--cc-rail-w) - var(--od-space-16));
 }
 
-.otv-chip-rail {
+.cc-chip-rail {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -306,20 +306,20 @@
 	padding-bottom: var(--od-space-2);
 }
 
-.otv-chip-rail::-webkit-scrollbar {
+.cc-chip-rail::-webkit-scrollbar {
 	display: none;
 }
 
-.otv-chip {
+.cc-chip {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--od-space-5);
 	height: 28px;
 	padding: 0 var(--od-space-10);
 	border: 0;
-	border-radius: var(--otv-radius-pill);
-	background: var(--otv-surface-1);
-	color: var(--otv-text-2);
+	border-radius: var(--cc-radius-pill);
+	background: var(--cc-surface-1);
+	color: var(--cc-text-2);
 	font-size: var(--od-text-sm);
 	font-weight: 500;
 	white-space: nowrap;
@@ -327,18 +327,18 @@
 	flex-shrink: 0;
 }
 
-.otv-chip:hover {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+.cc-chip:hover {
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 
-.otv-chip.active {
-	background: var(--otv-nav-selected);
-	color: var(--otv-text-1);
+.cc-chip.active {
+	background: var(--cc-nav-selected);
+	color: var(--cc-text-1);
 }
 
 /* Style contract: canvas info dialog shell. */
-.otv-canvas-info-dialog {
+.cc-canvas-info-dialog {
 	display: flex;
 	flex-direction: column;
 	gap: var(--od-space-12);
@@ -347,5 +347,5 @@
 	max-width: min(440px, calc(100vw - var(--od-space-32)));
 	max-height: min(560px, calc(100vh - var(--od-space-48)));
 	overflow-y: auto;
-	background: var(--otv-surface-1);
+	background: var(--cc-surface-1);
 }

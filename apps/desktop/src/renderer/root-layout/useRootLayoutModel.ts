@@ -50,7 +50,7 @@ import {
 	pendingSessionCreationAtom,
 	pendingSessionOpenAtom,
 	projectsAtom,
-	sandboxPermissionDrawerAtom,
+	sandboxPermissionDrawersAtom,
 	sidebarCollapsedAtom,
 	sidebarWidthAtom,
 } from "../shared/store/atoms";
@@ -59,6 +59,8 @@ import { startSpaceStoreSync } from "../shared/store/space-store-sync";
 import { showToast } from "../shared/store/toast-atoms";
 import { shouldShowChatRoutePending } from "./chat-route-pending";
 import { syncPendingInteractions } from "./pending-interaction-sync";
+import { formatSandboxGrantPrompt } from "./sandbox-grant-prompt";
+import { syncSandboxPermissionDrawers } from "./sandbox-permission-drawers";
 import type { RootLayoutModel } from "./types";
 
 type SessionRestoreState = "pending" | "restoring" | "complete";
@@ -67,7 +69,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const { openProject, ensureLocalSession } = useProjectActions();
 	const projects = useAtomValue(projectsAtom);
 	const navigate = useNavigate();
-	const setSandboxPermissionDrawer = useSetAtom(sandboxPermissionDrawerAtom);
+	const setSandboxPermissionDrawers = useSetAtom(sandboxPermissionDrawersAtom);
 	const setCommandMenuOpen = useSetAtom(commandMenuOpenAtom);
 	const recordRecentSessionVisit = useSetAtom(recordRecentSessionVisitAtom);
 	const stepWorkspace = useSetAtom(stepWorkspaceAtom);
@@ -413,57 +415,21 @@ export function useRootLayoutModel(): RootLayoutModel {
 		};
 	}, [setMcpTasks]);
 
-	const grantQueueRef = useRef<Parameters<Parameters<typeof window.astravia.session.onSandboxGrantRequest>[0]>[0][]>(
-		[],
+	useEffect(
+		() =>
+			syncSandboxPermissionDrawers({
+				source: {
+					onRequest: (handler) => window.astravia.session.onSandboxGrantRequest(handler),
+					onResolved: (handler) => window.astravia.session.onSandboxGrantResolved(handler),
+					listPending: () => window.astravia.session.listPendingSandboxGrants(),
+				},
+				formatPrompt: (request) => formatSandboxGrantPrompt(request, i18n.getFixedT(null, "chat")),
+				respond: (requestId, decision) => void window.astravia.session.respondToSandboxGrant(requestId, decision),
+				apply: setSandboxPermissionDrawers,
+				onError: (error) => console.warn("[RootLayout] sync sandbox grants failed", error),
+			}),
+		[setSandboxPermissionDrawers],
 	);
-	const grantActiveRef = useRef(false);
-
-	useEffect(() => {
-		const showGrant = (
-			request: Parameters<Parameters<typeof window.astravia.session.onSandboxGrantRequest>[0]>[0],
-		) => {
-			grantActiveRef.current = true;
-			const showNext = () => {
-				const nextRequest = grantQueueRef.current.shift();
-				if (nextRequest) {
-					showGrant(nextRequest);
-				} else {
-					grantActiveRef.current = false;
-				}
-			};
-			setSandboxPermissionDrawer({
-				requestId: request.requestId,
-				runtimeId: request.sessionId,
-				title: request.title,
-				message: request.message,
-				sensitive: request.sensitive,
-				onConfirm: () => {
-					void window.astravia.session.respondToSandboxGrant(request.requestId, "allow_once");
-					setSandboxPermissionDrawer(null);
-					showNext();
-				},
-				onCancel: () => {
-					void window.astravia.session.respondToSandboxGrant(request.requestId, "deny");
-					setSandboxPermissionDrawer(null);
-					showNext();
-				},
-				onAllowSession: request.sensitive
-					? undefined
-					: () => {
-							void window.astravia.session.respondToSandboxGrant(request.requestId, "allow_session");
-							setSandboxPermissionDrawer(null);
-							showNext();
-						},
-			});
-		};
-		return window.astravia.session.onSandboxGrantRequest((request) => {
-			if (grantActiveRef.current) {
-				grantQueueRef.current.push(request);
-				return;
-			}
-			showGrant(request);
-		});
-	}, [setSandboxPermissionDrawer]);
 
 	// 调度任务（自动化）"立即执行"时，session 在 main 进程已经建好，但 JSONL
 	// 要等 assistant 首个回复才落盘。这里订阅 task.started，乐观地把 session

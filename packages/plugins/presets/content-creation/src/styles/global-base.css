@@ -4,7 +4,7 @@
 
 * {
 	scrollbar-width: thin;
-	scrollbar-color: var(--otv-scrollbar-thumb) transparent;
+	scrollbar-color: var(--cc-scrollbar-thumb) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -17,37 +17,53 @@
 }
 
 *::-webkit-scrollbar-thumb {
-	border-radius: var(--otv-radius-pill);
-	background: var(--otv-scrollbar-thumb);
+	border-radius: var(--cc-radius-pill);
+	background: var(--cc-scrollbar-thumb);
 }
 
 *::-webkit-scrollbar-thumb:hover {
-	background: var(--otv-scrollbar-thumb-hover);
+	background: var(--cc-scrollbar-thumb-hover);
 }
 
 select option {
-	background-color: var(--otv-elevated);
-	color: var(--otv-text-1);
+	background-color: var(--cc-elevated);
+	color: var(--cc-text-1);
+}
+
+/* Top-layer portal host for modals and full-screen workbenches. It must be a fixed, viewport-sized
+ * box so relative/percentage children (editor workbench, 3D director root, dialog backdrops) fill
+ * the screen and cannot extend the host document's scroll height. */
+.cc-portal-root {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	overflow: hidden;
+	overscroll-behavior: contain;
+	pointer-events: none;
+}
+
+.cc-portal-root > * {
+	pointer-events: auto;
 }
 
 /* Plugin surfaces inherit the design-system typography instead of the host default. */
-.otv-flow-wrap,
-.otv-storyboard,
-.otv-rail,
-.otv-drawer,
-.otv-d3d-root,
-.otv-d3d-shell,
-.otv-panel,
-.otv-popover,
-.otv-canvas-topbar,
-.otv-canvas-subbar {
-	font-family: var(--otv-font-sans);
+.cc-flow-wrap,
+.cc-storyboard,
+.cc-rail,
+.cc-drawer,
+.cc-d3d-root,
+.cc-d3d-shell,
+.cc-panel,
+.cc-popover,
+.cc-canvas-topbar,
+.cc-canvas-subbar {
+	font-family: var(--cc-font-sans);
 	font-size: var(--od-text-md);
 	line-height: 1.45;
-	color: var(--otv-text-1);
+	color: var(--cc-text-1);
 }
 
-.otv-canvas-root {
+.cc-canvas-root {
 	/* 插件面板是宿主活动栏里的一块独立区域：固定占满可用空间并做布局隔离，
 	   内部侧栏/工具条展开收起、画布平移缩放产生的尺寸变化不能外溢到宿主布局。 */
 	position: relative;
@@ -58,9 +74,9 @@ select option {
 	overflow: hidden;
 	overscroll-behavior: contain;
 	contain: layout paint;
-	background: var(--otv-bg);
-	color: var(--otv-text-1);
-	font-family: var(--otv-font-sans);
+	background: var(--cc-bg);
+	color: var(--cc-text-1);
+	font-family: var(--cc-font-sans);
 	font-size: var(--od-text-md);
 	line-height: 1.45;
 }
@@ -71,30 +87,30 @@ select {
 	font-family: inherit;
 }
 
-/* Shared plugin controls ported from the upstream global base (tokenized). */
-.otv-panel {
+/* Shared plugin controls ported from the global base (tokenized). */
+.cc-panel {
 	display: flex;
 	flex-direction: column;
 	gap: var(--od-space-10);
 	padding: var(--od-space-14);
-	border: 1px solid var(--otv-border-subtle);
-	border-radius: var(--otv-radius-md);
-	background: var(--otv-surface-1);
-	color: var(--otv-text-1);
+	border: 1px solid var(--cc-border-subtle);
+	border-radius: var(--cc-radius-md);
+	background: var(--cc-surface-1);
+	color: var(--cc-text-1);
 	min-width: 0;
 }
 
-.otv-btn {
+.cc-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: var(--od-space-6);
-	height: var(--otv-control-h);
+	height: var(--cc-control-h);
 	padding: 0 var(--od-space-12);
 	border: 0;
-	border-radius: var(--otv-radius-sm);
-	background: var(--otv-surface-2);
-	color: var(--otv-text-1);
+	border-radius: var(--cc-radius-sm);
+	background: var(--cc-surface-2);
+	color: var(--cc-text-1);
 	font-size: var(--od-text-sm);
 	font-weight: 500;
 	line-height: 1;
@@ -104,16 +120,16 @@ select {
 	transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
 }
 
-.otv-btn:hover:not(:disabled) {
-	background: var(--otv-hover);
+.cc-btn:hover:not(:disabled) {
+	background: var(--cc-hover);
 }
 
-.otv-btn:disabled {
+.cc-btn:disabled {
 	opacity: 0.48;
 	cursor: not-allowed;
 }
 
-.otv-icon-btn {
+.cc-icon-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -121,33 +137,39 @@ select {
 	height: 32px;
 	padding: 0;
 	border: 0;
-	border-radius: var(--otv-radius-sm);
+	border-radius: var(--cc-radius-sm);
 	background: transparent;
-	color: var(--otv-text-2);
+	color: var(--cc-text-2);
 	flex-shrink: 0;
 	transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.otv-icon-btn:hover:not(:disabled) {
-	background: var(--otv-nav-hover);
-	color: var(--otv-text-1);
+.cc-icon-btn:hover:not(:disabled) {
+	background: var(--cc-nav-hover);
+	color: var(--cc-text-1);
 }
 
-.otv-icon-btn:disabled {
+.cc-icon-btn:disabled {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
 
-.otv-subtle {
-	color: var(--otv-text-3);
+.cc-subtle {
+	color: var(--cc-text-3);
 }
 
-/* Home sub-page content shell (port of upstream .otv-home-container):
+/* Home sub-page content shell (`.cc-home-container`):
  * centers the page content at a fixed width inside the scroll host. */
-.otv-home-container {
+.cc-home-container {
 	width: 100%;
 	max-width: 1120px;
 	margin: 0 auto;
 	display: flex;
 	flex-direction: column;
+}
+
+/* Unified resize grip for resizable textareas (replace Chromium's default corner lines). */
+textarea::-webkit-resizer {
+	background:
+		linear-gradient(135deg, transparent 0 56%, var(--cc-text-3) 56% 63%, transparent 63% 72%, var(--cc-text-3) 72% 79%, transparent 79%) no-repeat right bottom / 12px 12px;
 }

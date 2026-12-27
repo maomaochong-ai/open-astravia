@@ -34,18 +34,18 @@ export function LeftToolRail({ activeDrawer, onToggle, onAddStage3D, onOpenSetti
 	];
 
 	return (
-		<nav className="otv-rail" aria-label={t("canvas.rail.label")} data-testid="canvas-rail">
-			<div className="otv-rail-group">
+		<nav className="cc-rail" aria-label={t("canvas.rail.label")} data-testid="canvas-rail">
+			<div className="cc-rail-group">
 				{items.map((item) => {
 					const active = activeDrawer === item.id;
 					return (
 						<Fragment key={item.id}>
 							{item.id === "add" ? (
-								<div className="otv-rail-sep" role="separator" aria-orientation="horizontal" />
+								<div className="cc-rail-sep" role="separator" aria-orientation="horizontal" />
 							) : null}
 							<button
 								type="button"
-								className={`otv-rail-btn${active ? " active" : ""}`}
+								className={`cc-rail-btn${active ? " active" : ""}`}
 								title={t(item.labelKey)}
 								aria-label={t(item.labelKey)}
 								aria-pressed={active}
@@ -60,7 +60,7 @@ export function LeftToolRail({ activeDrawer, onToggle, onAddStage3D, onOpenSetti
 				})}
 				<button
 					type="button"
-					className="otv-rail-btn"
+					className="cc-rail-btn"
 					title={t("canvas.rail.studio3d")}
 					aria-label={t("canvas.rail.studio3d")}
 					data-testid="rail-btn-stage3d"
@@ -70,11 +70,11 @@ export function LeftToolRail({ activeDrawer, onToggle, onAddStage3D, onOpenSetti
 					<span>{t("canvas.rail.studio3d")}</span>
 				</button>
 			</div>
-			<div className="otv-rail-group otv-rail-group-bottom">
+			<div className="cc-rail-group cc-rail-group-bottom">
 				{onOpenSettings ? (
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.rail.settings")}
 						aria-label={t("canvas.rail.settings")}
 						data-testid="rail-btn-settings"
@@ -86,7 +86,7 @@ export function LeftToolRail({ activeDrawer, onToggle, onAddStage3D, onOpenSetti
 				{onOpenShortcuts ? (
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.rail.shortcuts")}
 						aria-label={t("canvas.rail.shortcuts")}
 						data-testid="rail-btn-shortcuts"
@@ -98,7 +98,7 @@ export function LeftToolRail({ activeDrawer, onToggle, onAddStage3D, onOpenSetti
 				{onOpenHelp ? (
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.rail.help")}
 						aria-label={t("canvas.rail.help")}
 						data-testid="rail-btn-help"

@@ -17,6 +17,10 @@ describe("skill domain capabilities", () => {
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.installed.list`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.installed.set-enabled`,
 			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.installed.uninstall`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.swarm.read`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.swarm.create`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.swarm.update`,
+			`${CAPABILITY_PREFIXES.ASTRAVIA_DOMAIN}skill.swarm.delete`,
 		]);
 	});
 
@@ -119,6 +123,57 @@ describe("skill domain capabilities", () => {
 		expect(skill).not.toHaveProperty("ignored");
 	});
 
+	it("carries the swarm marker color on listed skills and rejects colors outside the palette", () => {
+		const [skill] = DOMAIN_SKILL_CAPABILITIES.LIST.parseOutput([
+			{ name: "relay", description: "Relay", source: "user", type: "skill", swarm: { color: 15, extra: 1 } },
+		]);
+
+		expect(skill?.swarm).toEqual({ color: 15 });
+		expect(() =>
+			DOMAIN_SKILL_CAPABILITIES.LIST.parseOutput([
+				{ name: "relay", description: "Relay", source: "user", type: "skill", swarm: { color: 16 } },
+			]),
+		).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_OUTPUT }));
+	});
+
+	it("validates swarm skill reads and writes", () => {
+		expect(
+			DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE.parseInput({
+				name: "relay",
+				description: "Relay work",
+				color: 3,
+				body: "Split the task.",
+				ignored: true,
+			}),
+		).toEqual({ name: "relay", description: "Relay work", color: 3, body: "Split the task." });
+		expect(() =>
+			DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE.parseInput({ name: "relay", description: "Relay", body: "  " }),
+		).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
+		expect(() => DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE.parseInput({ name: "relay", color: 1.5 })).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }),
+		);
+		expect(DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE.parseInput({ name: "relay", body: "New body" })).toEqual({
+			name: "relay",
+			body: "New body",
+		});
+		expect(DOMAIN_SKILL_CAPABILITIES.SWARM_READ.parseOutput(null)).toBeNull();
+		expect(
+			DOMAIN_SKILL_CAPABILITIES.SWARM_READ.parseOutput({
+				name: "swarm",
+				displayName: "Swarm",
+				description: "Use the swarm",
+				color: 0,
+				body: "Body",
+				content: "---\nname: swarm\n---\nBody\n",
+				builtin: true,
+			}),
+		).toMatchObject({ name: "swarm", builtin: true });
+		expect(DOMAIN_SKILL_CAPABILITIES.SWARM_DELETE.parseOutput({ name: "relay", description: "Relay" })).toEqual({
+			name: "relay",
+			description: "Relay",
+		});
+	});
+
 	it("rejects malformed structured provenance", () => {
 		expect(() =>
 			DOMAIN_SKILL_CAPABILITIES.LIST.parseOutput([
@@ -169,7 +224,7 @@ describe("skill domain capabilities", () => {
 	});
 
 	it("publishes skill enums and installed records in its catalog", () => {
-		expect(DOMAIN_SKILL_CAPABILITY_CATALOG).toHaveLength(4);
+		expect(DOMAIN_SKILL_CAPABILITY_CATALOG).toHaveLength(8);
 		expect(DOMAIN_SKILL_CAPABILITY_CATALOG[0]?.inputSchema).toMatchObject({
 			type: "object",
 			additionalProperties: false,

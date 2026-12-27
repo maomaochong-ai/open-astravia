@@ -52,13 +52,13 @@ export function PlayerStoryTreeModal({
     position: node.position,
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-    style: { padding: 0, width: 200, border: 'none', background: 'transparent', boxShadow: 'none', borderRadius: 'var(--otv-radius-md)' },
+    style: { padding: 0, width: 200, border: 'none', background: 'transparent', boxShadow: 'none', borderRadius: 'var(--cc-radius-md)' },
     data: {
       label: node.visibility !== 'unlocked' ? (
-        <Button disabled variant="secondary" className="otv-ig-tree-locked" data-testid="player-tree-locked"
+        <Button disabled variant="secondary" className="cc-ig-tree-locked" data-testid="player-tree-locked"
           icon={<RiLockLine />}>{copy.lockedScene}</Button>
       ) : (
-        <Button className="otv-ig-tree-node" variant="outline"
+        <Button className="cc-ig-tree-node" variant="outline"
           data-testid={`player-tree-node-${node.nodeId}`} aria-current={node.isCurrent ? 'step' : undefined}
           onClick={() => { onRewind(node.nodeId); onClose(); }}>
           {node.posterUrl && <img src={storyMediaUrl(story.projectId, undefined, node.posterUrl) || node.posterUrl} alt="" />}
@@ -70,14 +70,14 @@ export function PlayerStoryTreeModal({
   }));
   const edges = tree.edges.map(({ source, target, locked }, index) => ({
     id: `edge-${index}`, source: ids.get(source)!, target: ids.get(target)!,
-    style: { stroke: 'var(--otv-text-2)', strokeDasharray: locked ? '5 5' : undefined },
+    style: { stroke: 'var(--cc-text-2)', strokeDasharray: locked ? '5 5' : undefined },
   }));
   return (
-    <dialog ref={dialog} className="otv-ig-tree-modal" data-testid="player-tree-modal"
+    <dialog ref={dialog} className="cc-ig-tree-modal" data-testid="player-tree-modal"
       aria-label={copy.storyTree} onCancel={onClose}
-      style={{ width: 'min(1440px, 94vw)', margin: 'auto', padding: 'var(--od-space-16)', maxHeight: '85dvh', overflow: 'auto', background: 'var(--otv-surface-1)',
-        color: 'var(--otv-text-1)', border: '1px solid var(--otv-border)', borderRadius: 'var(--otv-radius-lg)' }}>
-      <header className="otv-ig-toolbar" style={{ display: 'flex', gap: 'var(--od-space-10)', flexWrap: 'wrap', alignItems: 'center' }}>
+      style={{ width: 'min(1440px, 94vw)', margin: 'auto', padding: 'var(--od-space-16)', maxHeight: '85dvh', overflow: 'auto', background: 'var(--cc-surface-1)',
+        color: 'var(--cc-text-1)', border: '1px solid var(--cc-border)', borderRadius: 'var(--cc-radius-lg)' }}>
+      <header className="cc-ig-toolbar" style={{ display: 'flex', gap: 'var(--od-space-10)', flexWrap: 'wrap', alignItems: 'center' }}>
         <strong style={{ marginInlineEnd: 'auto' }}>
           {copy.progress(progress)}
         </strong>
@@ -88,7 +88,7 @@ export function PlayerStoryTreeModal({
         <IconButton variant="ghost" icon={<RiCloseLine />} aria-label={copy.close} onClick={onClose} />
       </header>
       <progress style={{ marginBlock: 'var(--od-space-12)' }} max={100} value={progress.unlockPercent} />
-      <div className="otv-ig-tree-graph" style={{ height: 'min(58dvh, 560px)' }}>
+      <div className="cc-ig-tree-graph" style={{ height: 'min(58dvh, 560px)' }}>
         {ready && <ReactFlow key={reveal ? 'author' : 'player'} nodes={nodes} edges={edges} fitView fitViewOptions={{ padding: 0.06, maxZoom: 1.1 }} minZoom={0.1}
           proOptions={{ hideAttribution: true }}
           nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} nodesFocusable={false}

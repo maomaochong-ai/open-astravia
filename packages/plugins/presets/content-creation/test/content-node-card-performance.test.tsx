@@ -139,6 +139,20 @@ describe("ContentNodeCard render boundary", () => {
 		expect(surfaceRender).toHaveBeenCalledTimes(1);
 	});
 
+	it("skips re-rendering when a rebuilt node payload is semantically unchanged", () => {
+		const data = createNodeData();
+		const view = render(<ContentNodeCard {...createNodeProps(data)} />);
+		expect(surfaceRender).toHaveBeenCalledTimes(1);
+
+		view.rerender(<ContentNodeCard {...createNodeProps(createNodeData())} />);
+		expect(surfaceRender).toHaveBeenCalledTimes(1);
+
+		view.rerender(
+			<ContentNodeCard {...createNodeProps({ ...createNodeData(), nodeData: { prompt: "changed" } })} />,
+		);
+		expect(surfaceRender).toHaveBeenCalledTimes(2);
+	});
+
 	it("renders the 3d stage card and fires stage actions without crashing", () => {
 		const onStage3DAction = vi.fn();
 		const onOpenNodeWorkbench = vi.fn();

@@ -68,13 +68,32 @@ export function ImChannelConfigDialog({
 						</>
 					)}
 					{isIMessage && field(t("imMessageDbPath"), "path", "text", "~/Library/Messages/chat.db")}
-					{!isWhatsApp && (
-						<label className="grid gap-1.5">
-							<span className="text-[12px] font-medium text-foreground">{t("imAllowlist")}</span>
-							<Input value={model.form.allowlist} onChange={(event: React.ChangeEvent<HTMLInputElement>) => update("allowlist", event.target.value)} placeholder={t("imAllowlistPlaceholder")} />
-							<span className="text-[11px] text-muted-foreground">{t("imAllowlistDesc")}</span>
-						</label>
-					)}
+					<label className="grid gap-1.5">
+						<span className="text-[12px] font-medium text-foreground">{t("imAllowlist")}</span>
+						<Input value={model.form.allowlist} onChange={(event: React.ChangeEvent<HTMLInputElement>) => update("allowlist", event.target.value)} placeholder={t("imAllowlistPlaceholder")} />
+						<span className="text-[11px] text-muted-foreground">{t("imAllowlistDesc")}</span>
+					</label>
+					<div className="rounded-xl border border-border/50 bg-card/40 p-3">
+						{model.pairingCode ? (
+							<div className="flex items-center justify-between gap-3">
+								<div className="min-w-0">
+									<div className="text-[11px] text-muted-foreground">
+										{t("imPairingCodeHint", { platform: CHANNEL_NAMES[transport] })}
+									</div>
+									<div className="mt-1 font-mono text-[20px] font-semibold tracking-[0.2em] text-foreground">
+										{model.pairingCode}
+									</div>
+								</div>
+								<Button variant="ghost" size="sm" onClick={() => void model.onCancelPairing()} disabled={model.busy}>
+									{t("imPairingCancel")}
+								</Button>
+							</div>
+						) : (
+							<Button variant="field" size="sm" onClick={() => void model.onStartPairing()} disabled={model.busy}>
+								{t("imPairingStart")}
+							</Button>
+						)}
+					</div>
 					{isWhatsApp && <p className="rounded-lg bg-card/40 p-3 text-[12px] text-muted-foreground">{t("imWhatsappBindDesc")}</p>}
 					{(model.error || model.message) && <p className={`text-[12px] ${model.error ? "text-destructive" : "text-emerald-400"}`}>{model.error ?? model.message}</p>}
 				</div>

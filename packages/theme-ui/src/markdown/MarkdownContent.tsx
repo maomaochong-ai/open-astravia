@@ -2,7 +2,7 @@ import { MarkdownHostProvider } from "./host";
 import type { MarkdownHost } from "./host";
 import { MarkdownImage } from "./MarkdownImage";
 import { PreviewErrorBoundary } from "../file-preview/PreviewErrorBoundary";
-import { createContext, memo, useContext, useMemo, useRef } from "react";
+import { createContext, memo, useContext, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
@@ -21,6 +21,7 @@ import {
 	MarkdownTableHeaderCell,
 	MarkdownTableRow,
 } from "../shared/MarkdownTable";
+import { getStreamingMotion, isStreamingMotionForced } from "../shared/streaming-motion";
 import { SkillTypeIcon } from "../skills/skill-icon";
 import { FileLinkBadge } from "./FileLinkBadge";
 import { type OpenUrlHandler, UrlLinkBadge } from "./UrlLinkBadge";
@@ -226,9 +227,11 @@ export const MarkdownContent = memo(function MarkdownContent({
 	const frozenBlocksRef = useRef(false);
 	if (isStreamingTail && !inlineTokens) frozenBlocksRef.current = true;
 	const splitDocuments = frozenBlocksRef.current && !inlineTokens;
+	// 分块方式在实例存活期间不能变，否则已上屏的块会合并重挂；A/B 切换对新消息生效，掉帧降级不影响它。
+	const [splitOptions] = useState(() => ({ paragraphs: !(isStreamingMotionForced() && getStreamingMotion() === "classic") }));
 	const candidateSplit = useMemo(
-		() => splitDocuments ? splitStableMarkdownBlocks(displayText) : null,
-		[displayText, splitDocuments],
+		() => splitDocuments ? splitStableMarkdownBlocks(displayText, splitOptions) : null,
+		[displayText, splitDocuments, splitOptions],
 	);
 	// Keep small replies responsive; bound full parsing of long tails without splitting
 	// paragraphs/lists/reference definitions into semantically different documents.
@@ -466,12 +469,15 @@ export const MarkdownContent = memo(function MarkdownContent({
 	// 已冻结块并回单一文档，已上屏的节点会整段重挂并再包成 `.streaming-chunk` 重放淡入。
 	// 稳定块只按已闭合的顶层围栏切分，分块与整篇渲染结果一致，因此结束后不需要再合并。
 	const split = useMemo(
-		() => renderText === displayText ? candidateSplit : splitDocuments ? splitStableMarkdownBlocks(renderText) : null,
-		[renderText, displayText, candidateSplit, splitDocuments],
+		() => renderText === displayText ? candidateSplit : splitDocuments ? splitStableMarkdownBlocks(renderText, splitOptions) : null,
+		[renderText, displayText, candidateSplit, splitDocuments, splitOptions],
 	);
 	const committed = split?.committed ?? [];
 	const tail = split ? split.tail : renderText;
-	const showTail = !split || tail.length > 0 || committed.length === 0;
+	const documents = tail.length > 0 || committed.length === 0 ? [...committed, tail] : committed;
+	// 长尾块降频解析时不淡入：放出记录每次都变，会绕过降频逐次重解析。
+	const activeReveals = renderInterval === 0 ? reveals : [];
+	let offset = 0;
 
 	// overflow-wrap:anywhere 而不是 break-words（break-word）：两者都能在行尾断开超长词，
 	// 但只有 anywhere 会同时收缩元素的 min-content 宽度。sha256、URL、base64 这类没有断点的串
@@ -479,28 +485,27 @@ export const MarkdownContent = memo(function MarkdownContent({
 	// 表现就是「文字叠到旁边的列里」。
 	return (
 		<MarkdownHostProvider host={host}><div className={cn("markdown-body [overflow-wrap:anywhere]", className)}>
-			{committed.map((block, index) => (
-				<MarkdownDocument
-					key={`committed-${index}`}
-					components={components}
-					definition={definition}
-					live={false}
-					text={block}
-				/>
-			))}
-			{showTail ? (
-				<MarkdownDocument
-					key="tail"
-					components={components}
-					definition={definition}
-					inlineTokens={inlineTokens}
-					live={isStreamingTail}
-					text={tail}
-					// 长尾块降频解析时不淡入：放出记录每次都变，会绕过降频逐次重解析。
-					reveals={renderInterval === 0 ? reveals : undefined}
-					revealOffset={renderText.length - tail.length}
-				/>
-			) : null}
+			{documents.map((block, index) => {
+				const start = offset;
+				offset += block.length;
+				const end = offset;
+				const isTail = index === committed.length;
+				// 刚冻结的块里可能还有字没淡入完：只在重叠期间传，其余时候保持 undefined，memo 才挡得住重解析。
+				const fading = activeReveals.some((reveal) => reveal.end > start && reveal.start < end);
+				return (
+					<MarkdownDocument
+						// 按次序做 key：尾块冻结时沿用原实例，已上屏的节点不重挂。
+						key={index}
+						components={components}
+						definition={definition}
+						inlineTokens={isTail ? inlineTokens : undefined}
+						live={isTail && isStreamingTail}
+						text={block}
+						reveals={fading ? activeReveals : undefined}
+						revealOffset={start}
+					/>
+				);
+			})}
 		</div></MarkdownHostProvider>
 	);
 });

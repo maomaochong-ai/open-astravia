@@ -53,6 +53,7 @@ export const anthropicStreamEventSchema = Type.Union([
 					Type.Literal("tool_use"),
 					Type.Literal("pause_turn"),
 					Type.Literal("refusal"),
+					Type.Literal("model_context_window_exceeded"),
 					Type.Null(),
 				]),
 			},

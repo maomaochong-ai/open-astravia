@@ -45,6 +45,7 @@ export interface ImConfig {
 	feishu: {
 		appId: string;
 		baseUrl?: string;
+		allowedUserIds?: string[];
 	};
 	wechat: {
 		// `bound` mirrors the on-disk wechat.json existence — kept here so
@@ -54,6 +55,7 @@ export interface ImConfig {
 		bound: boolean;
 		ilinkBotId?: string;
 		ilinkUserId?: string;
+		allowedUserIds?: string[];
 	};
 	telegram: {
 		allowedUserIds?: number[];
@@ -97,6 +99,8 @@ export interface ImConfig {
 	};
 	transportMode: "long-connection";
 	agentModel?: ImAgentModelRef;
+	/** 已经就「白名单为空」发过系统通知的渠道，避免每次启动重复通知。 */
+	accessNoticeShownFor?: ImTransportSelector[];
 }
 
 const DEFAULT_PATH = join(getAstraviaHomePath(), "desktop-app", "im-config.json");
@@ -150,11 +154,16 @@ export function loadImConfig(filePath = DEFAULT_PATH): ImConfig {
 			feishu: {
 				appId: parsed.feishu?.appId ?? "",
 				baseUrl: parsed.feishu?.baseUrl,
+				allowedUserIds: optionalStringArray(parsed.feishu?.allowedUserIds),
 			},
 			wechat: {
 				bound: Boolean(parsed.wechat?.bound),
 				ilinkBotId: parsed.wechat?.ilinkBotId,
 				ilinkUserId: parsed.wechat?.ilinkUserId,
+				// 旧版微信绑定只记录了 ilinkUserId；升级时自动补进白名单，避免把自己锁在外面。
+				allowedUserIds:
+					optionalStringArray(parsed.wechat?.allowedUserIds) ??
+					(optionalString(parsed.wechat?.ilinkUserId) ? [parsed.wechat!.ilinkUserId!] : undefined),
 			},
 			telegram: {
 				allowedUserIds: optionalNumberArray(parsed.telegram?.allowedUserIds),
@@ -184,6 +193,9 @@ export function loadImConfig(filePath = DEFAULT_PATH): ImConfig {
 				allowedHandles: optionalStringArray(parsed.imessage?.allowedHandles),
 			},
 			transportMode: "long-connection",
+			accessNoticeShownFor: Array.isArray(parsed.accessNoticeShownFor)
+				? parsed.accessNoticeShownFor.filter((t): t is ImTransportSelector => isImTransportSelector(t))
+				: undefined,
 			agentModel:
 				parsed.agentModel &&
 				typeof parsed.agentModel.provider === "string" &&

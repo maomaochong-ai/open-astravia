@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { pruneReveals, STREAMING_FADE_MS, type StreamingReveal } from "./streaming-fade";
-import { DEFAULT_RATE_PER_MS, planReveal, REVEAL_TICK_MS, STREAMING_STALL_FLUSH_MS } from "./streaming-reveal";
+import { getStreamingMotion, watchStreamingFrames } from "../shared/streaming-motion";
+import { pruneReveals, REVEAL_SPREAD_MS, type StreamingReveal, staggerReveal, streamingFadeMs } from "./streaming-fade";
+import {
+	DEFAULT_RATE_PER_MS,
+	planReveal,
+	REVEAL_TICK_MS,
+	STREAMING_STALL_FLUSH_MS,
+	snapToTokenBoundary,
+} from "./streaming-reveal";
 
 /**
  * 逐字 reveal 的长度上限。超过这个长度（上下文压缩摘要能到 20k–72k 字符）不再逐字推进：
@@ -40,6 +47,9 @@ function clearTimeoutRef(ref: { current: number | null }): void {
 		ref.current = null;
 	}
 }
+
+/** 不超过这么多字算短回复。 */
+const BRIEF_TEXT_CHARS = 40;
 
 /** 到达速率的采样窗口：只看最近这么久。 */
 const RATE_WINDOW_MS = 1500;
@@ -96,11 +106,12 @@ export function useStreamingDisplayText(text: string, active: boolean): Streamin
 		const shown = displayRef.current.length;
 		const final = !activeRef.current;
 		const stalled = !final && now - lastArrivalAtRef.current >= STREAMING_STALL_FLUSH_MS;
+		const ratePerMs = estimateRate(samplesRef.current, now);
 		const step = planReveal({
 			text: target,
 			revealed: shown,
 			final,
-			ratePerMs: estimateRate(samplesRef.current, now),
+			ratePerMs,
 			elapsedMs: lastAdvanceAtRef.current ? now - lastAdvanceAtRef.current : REVEAL_TICK_MS,
 			stalled,
 			heldMs: heldSinceRef.current === null ? 0 : now - heldSinceRef.current,
@@ -111,18 +122,26 @@ export function useStreamingDisplayText(text: string, active: boolean): Streamin
 			const next = target.slice(0, step.end);
 			displayRef.current = next;
 			const at = performance.now();
+			// 几个字的回复和最后一批字没有后续要衔接，用最短的淡入，不拖沓。
+			const brief = final || target.length <= BRIEF_TEXT_CHARS;
+			const fadeMs = streamingFadeMs(brief ? Number.POSITIVE_INFINITY : ratePerMs);
+			const batch = { start: shown, end: next.length, at, fadeMs };
+			const added =
+				getStreamingMotion() === "smooth"
+					? staggerReveal(batch, (index) => snapToTokenBoundary(next, index))
+					: [batch];
 			setDisplay((current) => ({
 				text: next,
-				reveals: [...pruneReveals(current.reveals, at), { start: shown, end: next.length, at }],
+				reveals: [...pruneReveals(current.reveals, at), ...added],
 			}));
 			clearTimeoutRef(fadeClearTimerRef);
 			fadeClearTimerRef.current = window.setTimeout(() => {
 				fadeClearTimerRef.current = null;
-				// 计时从最后一次放出算起，到点时所有记录都已淡入完。
+				// 计时从最后一次放出算起，按最长的淡入等，到点时所有记录都已淡入完。
 				setDisplay((current) =>
 					current.reveals.length === 0 ? current : { text: current.text, reveals: NO_REVEALS },
 				);
-			}, STREAMING_FADE_MS);
+			}, streamingFadeMs() + REVEAL_SPREAD_MS);
 			lastAdvanceAtRef.current = now;
 		}
 		if (displayRef.current.length >= target.length) lastAdvanceAtRef.current = now;
@@ -133,6 +152,8 @@ export function useStreamingDisplayText(text: string, active: boolean): Streamin
 			streamedRef.current = false;
 		}
 	}, []);
+
+	useEffect(() => (active ? watchStreamingFrames() : undefined), [active]);
 
 	useEffect(
 		() => () => {

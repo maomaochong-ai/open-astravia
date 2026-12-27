@@ -21,19 +21,23 @@ Object.defineProperty(window, "astravia", {
 	},
 });
 
-function renderTriggerModel() {
-	return renderHook(() =>
-		useInputBarTriggerModel({
-			hasSession: true,
-			isStreaming: false,
-			isEmpty: true,
-			canSend: false,
-			firstSuggestion: undefined,
-			activeSession: { cwd: "C:/workspace", runtimeId: "runtime-1" },
-			focusInputRequest: 0,
-			onSend: vi.fn(async () => undefined),
-			onAbort: vi.fn(async () => undefined),
-		}),
+function renderTriggerModel(overrides: Partial<Parameters<typeof useInputBarTriggerModel>[0]> = {}) {
+	return renderHook(
+		(props: { attentionDrawerTabId?: string | null }) =>
+			useInputBarTriggerModel({
+				hasSession: true,
+				isStreaming: false,
+				isEmpty: true,
+				canSend: false,
+				firstSuggestion: undefined,
+				activeSession: { cwd: "C:/workspace", runtimeId: "runtime-1" },
+				focusInputRequest: 0,
+				onSend: vi.fn(async () => undefined),
+				onAbort: vi.fn(async () => undefined),
+				...overrides,
+				...props,
+			}),
+		{ initialProps: { attentionDrawerTabId: overrides.attentionDrawerTabId ?? null } },
 	);
 }
 
@@ -67,5 +71,28 @@ describe("useInputBarTriggerModel", () => {
 		act(() => result.current.handleTriggerChange(null));
 		act(() => result.current.handleTriggerChange(mention));
 		expect(result.current.atOpen).toBe(true);
+	});
+
+	it("auto-expands the drawer when a sandbox permission request arrives and collapses it when resolved", () => {
+		const { result, rerender } = renderTriggerModel();
+		expect(result.current.drawerActiveTab).toBeNull();
+
+		rerender({ attentionDrawerTabId: "sandbox-permission" });
+		expect(result.current.drawerActiveTab).toBe("sandbox-permission");
+
+		// 用户手动收起后，同一个请求还在也不应该反复弹开。
+		act(() => result.current.setDrawerActiveTab(null));
+		expect(result.current.drawerActiveTab).toBeNull();
+
+		rerender({ attentionDrawerTabId: null });
+		expect(result.current.drawerActiveTab).toBeNull();
+	});
+
+	it("keeps another drawer tab open when the sandbox permission request resolves", () => {
+		const { result, rerender } = renderTriggerModel({ attentionDrawerTabId: "sandbox-permission" });
+		act(() => result.current.setDrawerActiveTab("queue"));
+
+		rerender({ attentionDrawerTabId: null });
+		expect(result.current.drawerActiveTab).toBe("queue");
 	});
 });

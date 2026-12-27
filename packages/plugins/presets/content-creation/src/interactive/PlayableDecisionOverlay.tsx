@@ -77,19 +77,19 @@ type Controls = Pick<Props, 'active' | 'onChoose'> & Interaction;
 
 function Sprite({ actor }: { actor: StoryCharacterActor }) {
   const style = actor.avatarStyle ?? 'umbrella_traveler';
-  const dark = 'var(--otv-preview-dark-bg)';
-  const gold = 'var(--otv-gold)';
+  const dark = 'var(--cc-preview-dark-bg)';
+  const gold = 'var(--cc-gold)';
   const red = 'var(--od-danger)';
-  return <svg viewBox="0 0 80 100" aria-hidden fill={dark} style={{ color: actor.accentColor || 'var(--otv-cyan)' }}>
+  return <svg viewBox="0 0 80 100" aria-hidden fill={dark} style={{ color: actor.accentColor || 'var(--cc-cyan)' }}>
     {style === 'custom' ? <>
       <circle cx="40" cy="62" r="23" fill="currentColor" opacity=".35" />
       <circle cx="40" cy="62" r="17" stroke="currentColor" strokeWidth="3" />
-      <path d="M40 47 44 58 55 62 44 66 40 77 36 66 25 62 36 58Z" fill="var(--otv-stage-hud-text)" />
+      <path d="M40 47 44 58 55 62 44 66 40 77 36 66 25 62 36 58Z" fill="var(--cc-stage-hud-text)" />
     </> : <>
       <path d="M32 76h7v21H28l4-5zm11 0h7l1 16 5 5H43Z" />
       <path d="M31 47Q40 42 50 47L61 85 41 80 21 85Z" />
       <circle cx="41" cy="35" r="14" />
-      <path d="M36 35 52 32Q55 49 41 45Z" fill="var(--otv-stage-hud-text)" />
+      <path d="M36 35 52 32Q55 49 41 45Z" fill="var(--cc-stage-hud-text)" />
       <circle cx="48" cy="37" r="1.6" />
       {style === 'cyber_agent' ? <>
         <path d="M24 43 41 49 56 41 53 54 70 87 43 79 12 90 29 57Z" stroke="currentColor" strokeWidth="1.5" />
@@ -102,7 +102,7 @@ function Sprite({ actor }: { actor: StoryCharacterActor }) {
         <path d="M55 65 38 5" stroke={gold} strokeWidth="3" />
         <path d="M2 35Q6 11 37 7 59 3 78 19 65 16 54 24 42 21 32 29 16 26 2 35Z" fill={red} />
         <path d="M14 25Q28 5 55 11" fill="none" stroke={gold} strokeWidth="2" />
-        <path className="otv-ig-scarf" d="M46 45C30 49 20 38 3 50L12 51 5 60Q22 48 44 54Z" fill={red} />
+        <path className="cc-ig-scarf" d="M46 45C30 49 20 38 3 50L12 51 5 60Q22 48 44 54Z" fill={red} />
         <path d="M46 51 51 63 57 61" fill="none" stroke="currentColor" strokeWidth="5" />
       </>}
     </>}
@@ -113,16 +113,16 @@ function Marker({ zone, walk, progress, active, onClick }: {
   zone: Zone; walk?: boolean; progress?: number; active: boolean; onClick: () => void;
 }) {
   const { choice, enabled, Icon, hotkey, hint, lockedHint } = zone;
-  return <Button variant="plain" className="otv-ig-zone" style={position(zone)}
+  return <Button variant="plain" className="cc-ig-zone" style={position(zone)}
     data-testid={`playable-${walk ? 'zone' : 'hotspot'}-${choice.id}`} data-near={progress !== undefined}
     disabled={!active} aria-disabled={!enabled || !active} title={enabled ? hint || choice.label : lockedHint}
     onClick={onClick}>
     <Icon size={20} />
-    {progress !== undefined && <svg className="otv-ig-dwell" viewBox="0 0 48 48" aria-hidden>
+    {progress !== undefined && <svg className="cc-ig-dwell" viewBox="0 0 48 48" aria-hidden>
       <circle cx="24" cy="24" r="22" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress}
         fill="none" stroke="currentColor" strokeWidth="3" />
     </svg>}
-    <span className="otv-ig-zone-label" data-above={zone.yPct > 72} data-lower={zone.yPct >= 50}
+    <span className="cc-ig-zone-label" data-above={zone.yPct > 72} data-lower={zone.yPct >= 50}
       style={{ maxWidth: `${Math.max(24, Math.min(zone.xPct, 100 - zone.xPct, 22) * 2)}cqw` }}>
       {hotkey && <kbd>{hotkey}</kbd>}<span>{choice.label}</span>
     </span>
@@ -232,16 +232,16 @@ function Walk({ actor, zones, active, dwell, copy, onChoose, onLocked }: Control
   }, [active]);
 
   return <>
-    <div className="otv-ig-ground" aria-hidden onClick={event => {
+    <div className="cc-ig-ground" aria-hidden onClick={event => {
       if (active) setTarget(pointOnStage(event.currentTarget, event.clientX, event.clientY));
     }} />
-    {target && <span className="otv-ig-destination" style={position(target)} />}
-    {trail.map(step => <span key={step.time} className="otv-ig-footprint" style={position(step)} />)}
+    {target && <span className="cc-ig-destination" style={position(target)} />}
+    {trail.map(step => <span key={step.time} className="cc-ig-footprint" style={position(step)} />)}
     {zones.map(zone => <Marker key={zone.choice.id} zone={zone} walk active={active}
       progress={near?.index === zone.index ? near.progress : undefined} onClick={() => setTarget(zone)} />)}
-    <div className="otv-ig-actor" data-testid="playable-actor" data-moving={active && pose.moving}
+    <div className="cc-ig-actor" data-testid="playable-actor" data-moving={active && pose.moving}
       data-left={pose.left} style={position(pose)} role="img" aria-label={actor.name}><Sprite actor={actor} /></div>
-    <div className="otv-ig-dpad">
+    <div className="cc-ig-dpad">
       {directions.map(({ key, Icon, dx, dy }) => <Button key={key} variant="plain" disabled={!active}
         aria-label={copy.directions[key]}
         onPointerDown={event => {
@@ -280,12 +280,12 @@ function PropDock({ zones, target, active, copy, onChoose, onLocked }: Controls 
     setOver(false);
   }
   return <>
-    <div className="otv-ig-drop-target" data-testid="playable-drop-target" style={position(target)} data-over={over} ref={drop}>
+    <div className="cc-ig-drop-target" data-testid="playable-drop-target" style={position(target)} data-over={over} ref={drop}>
       <RiCrosshairLine size={26} /><span>{target.label || copy.dropHere}</span>
     </div>
-    <div className="otv-ig-prop-dock">
+    <div className="cc-ig-prop-dock">
       {zones.map(({ choice, Icon, index, enabled, hint, hotkey, lockedHint }) => (
-        <Button key={choice.id} variant="plain" className="otv-ig-prop-card" data-testid={`playable-prop-${choice.id}`}
+        <Button key={choice.id} variant="plain" className="cc-ig-prop-card" data-testid={`playable-prop-${choice.id}`}
           disabled={!active} aria-disabled={!enabled || !active} title={enabled ? hint || choice.label : lockedHint}
           onPointerDown={event => {
             if (!enabled || event.button !== 0 || drag.current) return;
@@ -334,12 +334,12 @@ export function PlayableDecisionOverlay(props: Props) {
   }, [toast]);
   if (config.mode === 'drama_buttons' || !config.zones.length) return null;
   const controls = { ...config, active, onChoose, onLocked: setToast };
-  return <div className="otv-ig-playable" data-mode={config.mode} data-active={active} data-dense={config.zones.length > 2}>
-    <div className="otv-ig-prompt">{config.prompt}</div>
+  return <div className="cc-ig-playable" data-mode={config.mode} data-active={active} data-dense={config.zones.length > 2}>
+    <div className="cc-ig-prompt">{config.prompt}</div>
     {config.mode === 'character_walk' ? <Walk {...controls} />
       : config.mode === 'prop_drag' ? <PropDock key={String(active)} {...controls} />
         : config.zones.map(zone => <Marker key={zone.choice.id} zone={zone} active={active}
           onClick={() => zone.enabled ? onChoose(zone.index) : setToast(zone.lockedHint)} />)}
-    {toast && <span className="otv-ig-lock-toast" role="status"><RiLockLine size={16} />{toast}</span>}
+    {toast && <span className="cc-ig-lock-toast" role="status"><RiLockLine size={16} />{toast}</span>}
   </div>;
 }

@@ -43,6 +43,7 @@ export function createCodingAgentNodeSessionExecutionEnvironment(
 					cwd: context.cwd,
 					resolveShell: resolveShellInvocation,
 					environment: command.commandEnvironment,
+					unsandboxedCommandOperations: command.commandOperations,
 					protectedDirectories: pathPolicy.protectedCommandDirectories,
 					editPathPolicy: createCodingAgentEditPathPolicy(pathPolicy.boundaries),
 					writePathPolicy: createCodingAgentWritePathPolicy(pathPolicy.boundaries),

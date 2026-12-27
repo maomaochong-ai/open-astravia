@@ -1294,6 +1294,15 @@
 			"optionalHint": "All permissions are optional. Adjust anytime in Settings → Permissions",
 			"macOnlyHint": "System permissions and App Snapshot are macOS only. You can skip this step on your current platform."
 		},
+		"executionMode": {
+			"title": "Tool access",
+			"subtitle": "New sessions run commands in a sandbox and ask before leaving the project",
+			"sandbox": "Sandboxed (recommended)",
+			"sandboxDesc": "Read and write only this project; sensitive folders are blocked",
+			"fullAccess": "Full access",
+			"fullAccessDesc": "Commands can reach every file on this computer; use only for trusted tasks",
+			"unavailable": "Sandbox is not available on this computer: {{reason}}"
+		},
 		"languageAppearance": {
 			"title": "Language & appearance",
 			"subtitle": "Language defaults to your system. Adjust theme mode and colors — change anytime in Settings",
@@ -1419,6 +1428,7 @@
 		"contentsLogs": "Recent app log files",
 		"contentsRecentLogs": "Recent in-memory logs from this run",
 		"contentsSystem": "System info: Astravia version, operating system, CPU architecture and UI language",
+		"contentsSystemWindows": "System information: Astravia version, OS, CPU architecture and interface language, plus the sandbox component's setup log (without command records)",
 		"privacyNote": "Note: the package may contain project paths, file names and error details. Use your judgment before sending it.",
 		"stepsTitle": "How to report",
 		"stepExport": "Click the button below and choose where to save the package",

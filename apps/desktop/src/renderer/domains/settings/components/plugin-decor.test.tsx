@@ -67,7 +67,8 @@ async function launch() {
 			<PluginAppearanceBridge />
 			<Settings />
 			<section aria-label="new session">
-				<NewSessionBackground />
+				<NewSessionBackground layer="page" />
+				<NewSessionBackground layer="column" />
 				<HeroOrnamentSlot autoplay={false} mounted />
 			</section>
 			<section aria-label="chat">
@@ -195,4 +196,90 @@ describe("插件随包的背景与装饰件", () => {
 
 		await waitFor(() => expect(hasDefaultDoodle("new session")).toBe(true));
 	}, 30_000);
+});
+describe("主题搭配", () => {
+	const PAIRED = "Winter Decor Pack · colorThemePairing.hint";
+	const PLAIN = "Slate Decor Pack";
+	const RESTORE = "colorThemePairing.restore";
+	const colors = { light: { background: "#ffffff" }, dark: { background: "#101010" } };
+	const pack = () =>
+		decorPack({
+			themes: [
+				{ id: "winter", label: "Winter", ...colors, pairing: { newSession: "snow", chat: "fjord", ornament: "pine" } },
+				{ id: "slate", label: "Slate", ...colors },
+			],
+		});
+	const chooseTheme = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+	const setting = (name: string) => screen.getByRole("button", { name }).textContent;
+	const look = () => ({
+		texture: setting("section_appearance-texture"),
+		chat: setting("chatAppearanceBackground"),
+		ornament: setting("section_appearance-ornament"),
+	});
+	const WINTER = { texture: "Snow", chat: "Fjord", ornament: "Pine" };
+
+	beforeEach(() => {
+		Object.defineProperty(window, "matchMedia", {
+			configurable: true,
+			value: vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+		});
+		listPlugins = async () => [pack()];
+	});
+
+	it("选中主题时背景与装饰件一起换上，换到没有搭配的主题时恢复自己原来的选择", async () => {
+		await launch();
+		await pick("section_appearance-texture", "textureGridTitle");
+		const own = look();
+
+		await chooseTheme(PAIRED);
+		expect(look()).toEqual(WINTER);
+		expect(backgroundOf("chat")?.backgroundImage).toContain("fjord");
+		expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
+
+		await chooseTheme(PLAIN);
+		expect(look()).toEqual(own);
+		expect(screen.queryByText("colorThemePairing.intact")).toBeNull();
+	});
+
+	it("手动改过的项保持不动：重选当前主题、重启、换走主题都不会覆盖", async () => {
+		const session = await launch();
+		const own = look();
+		await chooseTheme(PAIRED);
+		await pick("section_appearance-texture", "textureGridTitle");
+		await chooseTheme(PAIRED);
+		expect(look()).toEqual({ ...WINTER, texture: "textureGridTitle" });
+		session.unmount();
+
+		await launch();
+		expect(look()).toEqual({ ...WINTER, texture: "textureGridTitle" });
+		await chooseTheme(PLAIN);
+		expect(look()).toEqual({ ...own, texture: "textureGridTitle" });
+	});
+
+	it("改乱后一键恢复默认搭配，之后换走主题仍回到选它之前的样子", async () => {
+		await launch();
+		const own = look();
+		await chooseTheme(PAIRED);
+		await pick("section_appearance-texture", "textureGridTitle");
+		await pick("chatAppearanceBackground", "chatBackgroundNoneTitle");
+
+		await userEvent.click(screen.getByRole("button", { name: RESTORE }));
+		expect(look()).toEqual(WINTER);
+		expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
+
+		await chooseTheme(PLAIN);
+		expect(look()).toEqual(own);
+	});
+
+	it("插件更新后才有搭配：正在用的外观不被改动，但可以一键换上", async () => {
+		listPlugins = async () => [decorPack({ themes: [{ id: "winter", label: "Winter", ...colors }] })];
+		await launch();
+		await chooseTheme("Winter Decor Pack");
+		const own = look();
+
+		await changePlugins([pack()]);
+		expect(look()).toEqual(own);
+		await userEvent.click(screen.getByRole("button", { name: RESTORE }));
+		expect(look()).toEqual(WINTER);
+	});
 });

@@ -40,6 +40,12 @@ function Sidebar() {
 }
 ```
 
+拿不到 hook 的地方（点击回调、`activate()`）用 `ctx.conversation.getMessages({ limit })` 一次性读：返回当前活动会话最后 `limit` 条消息（不传则全部），旧的在前，没有会话时为空数组。需要 `agent.session.read` 与 Plugin API `^2.16.0`，旧宿主上方法不存在。只在点击时读一次的场景别在常驻组件里挂 `useConversationMessages`：它随流式输出每次更新都会重渲。
+
+```ts
+const recent = ctx.conversation.getMessages?.({ limit: 6 }) ?? [];
+```
+
 ## 对话：事件
 
 `ctx.conversation.on(listener)` 推实时事件，返回 `Disposable`。需要 `agent.session.read`。调用方可提前 `dispose()`；插件 activation 结束时宿主也会兜底释放仍存活的订阅，避免重载后的旧 listener 继续收到事件。
@@ -58,6 +64,9 @@ const sub = ctx.conversation.on((event) => {
 });
 // 之后：sub.dispose();
 ```
+
+这些事件只来自当前活动会话：用户切到别的会话后，原会话后面的 `turn-end` 不会再送到。需要跟踪所有会话回合起止的官方插件，订阅 `ctx.official.sessions.onRunningChanged`：每个会话开始运行时推一次 `running: true`，停下时推一次 `running: false`，带 `sessionId` 与 `sessionPath`。SDK 0.3.25 起还带 `cwd`（会话的工作目录，只有用户在桌面端打开过的会话才有）和 `reason`（`agent_end` / `aborted` / `error`）；旧宿主不带这两项，拿不到 `cwd` 时应退回只处理活动会话。活动会话的回合会同时出现在两条通道里，按 `sessionId` 去重。
+
 ## 生成指标
 
 做 tok/s 读数、首字延迟、本轮用量这类插件时，**不要自己从 `message-updated` 数字符、打时间戳**：那样量到的是事件跨进程、批量派发的节奏，数字会抖，字符换算 token 中英文能差好几倍，而且 `message-updated` 只有正文，思考与工具参数的生成期间什么都收不到。宿主把这些算好了，插件只管展示。
@@ -261,6 +270,7 @@ hook.dispose();
 | `PreCompact` / `PostCompact` | manual / auto trigger | 通用结果 |
 | `SubagentStart` / `SubagentStop` | agentId、agentType、停止信息 | `SubagentStop` 可请求继续 Agent |
 | `Stop` | 最后回复与 Stop 状态 | 可返回 `continue-agent` 与续跑片段 |
+| `AssistantMessagePreCommit` | 回复正文、待执行的工具调用、已拒绝次数 | 只能返回 `continue` 或 `reject`，见[在回复显示之前检查](#在回复显示之前检查) |
 
 通用结果包括 `continue`、`block` 和 `stop`；`continue` 可附加 `additionalContexts` 或
 `feedbackMessage`。事件完整字段以 `PluginCodingAgentHookEvent` 类型为准。宿主内部的 transcript 路径
@@ -276,6 +286,37 @@ hook.dispose();
   - 旧宿主会忽略这个字段、照常放行，所以依赖它的插件必须把 `pluginApiVersion` 写成 `^2.18.0`。
 - Hook 不能扩大宿主工具权限，也不能绕过 execution mode / sandbox / confirmation。
 - handler 可使用受权限约束的 `host`；返回值会在 Main 进程首次进入 Hook 领域边界时做结构校验。
+
+### 在回复显示之前检查
+
+`AssistantMessagePreCommit`（Plugin API `^2.21.0`）在模型写完一条回复、但用户还没看到、历史也还没保存时触发。返回 `reject` 后，宿主在后台把这条回复和 `feedback` 交给模型重写；用户只会看到通过检查的那一条，被拒的回复和 `feedback` 不显示、不保存，也不参与压缩和导出。想让用户看到纠偏过程时，继续用 `Stop` 的 `continue-agent`。
+
+```ts
+ctx.agent.registerHook({
+  id: "answer-format",
+  eventName: "AssistantMessagePreCommit",
+  scope_use: ["conversation", "project"],
+  handler({ event }) {
+    // 只检查最终回答；还要调用工具的中间回复直接放行。
+    if (event.toolCalls.length > 0) return { action: "continue" };
+    if (event.assistantMessage.includes("## 结论")) return { action: "continue" };
+    return { action: "reject", feedback: "回答必须包含「## 结论」一节。", maxRetries: 2 };
+  },
+});
+```
+
+| 字段 | 缺省 | 说明 |
+| --- | --- | --- |
+| `feedback` | 必填 | 为什么不通过、要怎么改。只有模型能看到。 |
+| `maxRetries` | `3` | 这条回复最多重写几次，0 到 10 的整数。 |
+| `onExhausted` | `"deliver"` | 次数用完还不通过时：`"deliver"` 把最后一次的回复交给用户，`"fail"` 改为显示一条错误，回复内容不显示。 |
+
+- **注册后不再逐字显示。** 宿主要等检查通过才能放出内容，所以 `scope_use` 覆盖到的会话里，每条回复都会等写完再一次出现。只在真的需要静默打回时注册，不需要时用 `dispose()` 注销，下一个 Turn 起恢复逐字显示。
+- 一个 Turn 里的每条模型回复都会触发，包括要调用工具的中间回复。工具在检查通过后才执行，被拒回复里的工具不会执行。
+- 每次重写都是一次完整的计费请求，并且不计入设置里的「用量」。插件想留记录，用自己的 logger 记。
+- 多个插件同时拒绝时，`feedback` 合并后一起给模型，`maxRetries` 取最小值，任何一个写了 `"fail"` 就按 `"fail"` 处理。
+- handler 抛错、超时或返回非法结果时这条回复放行，不能把它当成唯一的安全防线。
+- 旧宿主不认识这个事件，注册会抛错，所以 `pluginApiVersion` 要写成 `^2.21.0`。
 
 ## 注册动态系统提示词 Provider
 
@@ -542,6 +583,7 @@ interface PluginCaptureApi {
 		format?: "jpeg" | "png";
 		quality?: number; // 仅 jpeg，0–1
 		pixelRatio?: number; // 期望的设备像素比（只升不降，上限 4）；旧宿主忽略
+		exactPixelRatio?: boolean; // true 时低于显示器缩放也照办（页面缩放最低 0.25）；旧宿主忽略
 	}): Promise<{ dataUrl: string; scaleFactor: number }>;
 	releaseOffscreen(sessionKey: string): Promise<void>; // 幂等；下次同 key 重新加载
 }
@@ -549,6 +591,7 @@ interface PluginCaptureApi {
 
 - `scaleFactor` 是实际设备像素比。不传 `pixelRatio` 时跟随主显示器（Retina 为 2）。
 - `pixelRatio` 用于需要比屏幕更锐的交付图：宿主把窗口与页面缩放同时放大，页面看到的 CSS 视口不变，只有位图更密。显示器本身已够就按显示器出；放大后窗口边长超出宿主上限时自动降低，实际倍率以 `scaleFactor` 为准。缩放按 `sessionKey` 隔离，需要指定倍率时请带 `sessionKey`（一次性请求共用一个分区，倍率不同的并发请求可能互相影响）。
+- `exactPixelRatio: true` 用于只要缩略图的场景：低于显示器缩放也按 `pixelRatio` 出图，位图越小，宿主在 UI 线程上的同步编码越短（2880×1800 的 JPEG 约 27ms，会卡住所有窗口的输入）。页面缩放最低 0.25，这是 Chromium 的下限，再低它会悄悄抬回去，CSS 视口随之出错；所以实际倍率不低于显示器缩放 × 0.25。缩小后经典滚动条仍占同样的窗口像素，折成 CSS 像素更宽（0.25 时约 60px），要精确 CSS 宽度的页面请隐藏滚动条。旧宿主忽略这个字段，实际倍率仍以 `scaleFactor` 为准。
 - 会话窗口闲置约 30s 自动回收；插件禁用/卸载/重载、App 退出时统一清扫；每插件并存会话上限 4。
 - `readyExpression` 求值抛错按「未就绪」处理并继续轮询，直到超时。
 

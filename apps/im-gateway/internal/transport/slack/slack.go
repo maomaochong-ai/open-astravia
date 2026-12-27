@@ -55,11 +55,9 @@ type Options struct {
 	BotToken string
 	// AppToken is the app-level token used for Socket Mode ("xapp-...").
 	AppToken string
-	// AllowedUserIDs restricts inbound processing to these Slack user IDs.
-	// Empty allows every user.
-	AllowedUserIDs []string
 	// AllowedChannelIDs restricts inbound processing to these channel IDs
-	// (IDs, not names). Empty allows every channel.
+	// (IDs, not names). Empty scopes to every channel; user authorization is
+	// enforced by access.Gate.
 	AllowedChannelIDs []string
 	// InboxDir is where inbound files are persisted (per-day subdirectory
 	// via the shared inbox package). Empty disables inbound file handling —
@@ -73,7 +71,6 @@ type Transport struct {
 	api             *slackapi.Client
 	httpClient      *http.Client
 	inboxDir        string
-	allowedUsers    map[string]struct{}
 	allowedChannels map[string]struct{}
 
 	// botUserID is resolved via auth.test in Start, before the event loop
@@ -99,7 +96,6 @@ func New(opts Options) (*Transport, error) {
 			slackapi.OptionAppLevelToken(opts.AppToken)),
 		httpClient:      &http.Client{},
 		inboxDir:        opts.InboxDir,
-		allowedUsers:    toSet(opts.AllowedUserIDs),
 		allowedChannels: toSet(opts.AllowedChannelIDs),
 		done:            make(chan struct{}),
 	}
@@ -234,7 +230,7 @@ func (t *Transport) handleMessageEvent(ctx context.Context, ev *slackevents.Mess
 	if ev.User == "" || ev.User == t.botUserID {
 		return nil
 	}
-	if !t.userAllowed(ev.User) || !t.channelAllowed(ev.Channel) {
+	if !t.channelAllowed(ev.Channel) {
 		return nil
 	}
 
@@ -247,6 +243,7 @@ func (t *Transport) handleMessageEvent(ctx context.Context, ev *slackevents.Mess
 		ChatID:    ev.Channel,
 		UserID:    ev.User,
 		Private:   true, // only ChannelTypeIM reaches here
+		Addressed: true,
 		MessageID: ev.TimeStamp,
 		ReplyToID: ev.ThreadTimeStamp,
 		Text:      strings.TrimSpace(ev.Text),
@@ -264,13 +261,14 @@ func (t *Transport) handleAppMention(ctx context.Context, ev *slackevents.AppMen
 	if strings.HasPrefix(ev.Channel, "D") {
 		return nil
 	}
-	if !t.userAllowed(ev.User) || !t.channelAllowed(ev.Channel) {
+	if !t.channelAllowed(ev.Channel) {
 		return nil
 	}
 	return t.forwardInbound(ctx, handler, transport.InboundMessage{
 		Platform:  "slack",
 		ChatID:    ev.Channel,
 		UserID:    ev.User,
+		Addressed: true,
 		MessageID: ev.TimeStamp,
 		ReplyToID: ev.ThreadTimeStamp,
 		Text:      stripBotMention(ev.Text, t.botUserID),
@@ -283,7 +281,11 @@ func (t *Transport) handleAppMention(ctx context.Context, ev *slackevents.AppMen
 // neither text nor attachments are dropped; if that happened because files
 // could not be persisted (no inbox configured) the user gets a hint reply.
 func (t *Transport) forwardInbound(ctx context.Context, handler transport.MessageHandler, msg transport.InboundMessage, files []slackapi.File) error {
-	if len(files) > 0 {
+	if len(files) > 0 && transport.Admit(handler, transport.Sender{
+		UserID:    msg.UserID,
+		Private:   msg.Private,
+		Addressed: msg.Addressed,
+	}) {
 		if t.inboxDir == "" {
 			if msg.Text == "" {
 				_, _ = t.SendMessage(ctx, msg.ChatID, transport.OutboundMessage{Text: inboundMediaHint})
@@ -374,7 +376,7 @@ func (t *Transport) handleInteractive(ctx context.Context, cb slackapi.Interacti
 	if cb.Type != slackapi.InteractionTypeBlockActions {
 		return nil
 	}
-	if !t.userAllowed(cb.User.ID) || !t.channelAllowed(cb.Channel.ID) {
+	if !t.channelAllowed(cb.Channel.ID) {
 		return nil
 	}
 	for _, action := range cb.ActionCallback.BlockActions {
@@ -389,6 +391,8 @@ func (t *Transport) handleInteractive(ctx context.Context, cb slackapi.Interacti
 			Platform:   "slack",
 			ChatID:     cb.Channel.ID,
 			UserID:     cb.User.ID,
+			Private:    strings.HasPrefix(cb.Channel.ID, "D"),
+			Addressed:  true,
 			MessageID:  cb.Message.Timestamp,
 			Text:       action.Value,
 			ActionID:   actionID,
@@ -604,10 +608,6 @@ func buildButtonBlocks(text string, rows [][]transport.Button) []slackapi.Block 
 		blocks = append(blocks, slackapi.NewActionBlock(fmt.Sprintf("astravia_btn_row_%d", r), elems...))
 	}
 	return blocks
-}
-
-func (t *Transport) userAllowed(id string) bool {
-	return len(t.allowedUsers) == 0 || contains(t.allowedUsers, id)
 }
 
 func (t *Transport) channelAllowed(id string) bool {

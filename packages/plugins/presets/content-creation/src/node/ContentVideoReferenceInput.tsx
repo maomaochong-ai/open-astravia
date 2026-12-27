@@ -2,7 +2,7 @@ import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ChangeEvent, useRef } from "react";
 import type { ContentModelDescriptor, ImportedContentReference } from "../generation/types";
 import type { ContentAsset, ContentNodeInputBinding } from "../project/types";
-import { ConnectedAssetPicker, type ConnectedReferenceOption } from "./ConnectedAssetPicker";
+import type { ConnectedReferenceOption } from "./ConnectedAssetPicker";
 import { ContentAssetThumbnail } from "./ContentAssetThumbnail";
 import { ContentReferenceInput } from "./ContentReferenceInput";
 import { createImportedMediaFile } from "./imported-media-file";

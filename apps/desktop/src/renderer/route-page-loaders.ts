@@ -34,3 +34,7 @@ export const loadSettingsPage = async () => ({
 export const loadPluginWorkspaceViewRoute = async () => ({
 	default: (await import("./domains/plugins/components/PluginWorkspaceViewRoute")).PluginWorkspaceViewRoute,
 });
+
+export const loadSessionViewerPage = async () => ({
+	default: (await import("./domains/conversation/components/SessionViewerPage")).SessionViewerPage,
+});

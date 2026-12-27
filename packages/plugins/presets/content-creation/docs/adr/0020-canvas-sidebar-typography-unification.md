@@ -10,17 +10,17 @@
 
 ## 决策
 
-1. **统一基础排版**：`.otv-flow-wrap`、`.otv-storyboard`、`.otv-rail`、`.otv-drawer`、`.otv-d3d-root`、`.otv-d3d-shell`、`.otv-panel`、`.otv-popover`、`.otv-canvas-topbar`、`.otv-canvas-subbar`、`.otv-canvas-bottom-bar` 统一 `font-size: var(--od-text-md)`（13px）、`line-height: 1.45`、`color: var(--otv-text-1)`；全局表单元素 `font-family: inherit`。
-2. **搜索框统一**：`.otv-search-wrap input` 使用 `--od-text-sm`（12px）、`line-height: 1.4`、`font-family: inherit`，占位符 `--otv-text-3`；聚焦时与 `.otv-input` 一致显示 `--otv-focus` 边框 + 2px 聚焦环。
-3. **抽屉标题层级**：`.otv-drawer-title` 提升为 `--od-text-body`（14px）/600；标题旁计数徽标统一为 20px 高、`--od-space-6` 水平内边距、11px 字号。
-4. **材料表单控件**：输入框/下拉/文本域统一 `--od-text-sm`、`--otv-radius-sm`、6/8 内边距与继承字体。
+1. **统一基础排版**：`.cc-flow-wrap`、`.cc-storyboard`、`.cc-rail`、`.cc-drawer`、`.cc-d3d-root`、`.cc-d3d-shell`、`.cc-panel`、`.cc-popover`、`.cc-canvas-topbar`、`.cc-canvas-subbar`、`.cc-canvas-bottom-bar` 统一 `font-size: var(--od-text-md)`（13px）、`line-height: 1.45`、`color: var(--cc-text-1)`；全局表单元素 `font-family: inherit`。
+2. **搜索框统一**：`.cc-search-wrap input` 使用 `--od-text-sm`（12px）、`line-height: 1.4`、`font-family: inherit`，占位符 `--cc-text-3`；聚焦时与 `.cc-input` 一致显示 `--cc-focus` 边框 + 2px 聚焦环。
+3. **抽屉标题层级**：`.cc-drawer-title` 提升为 `--od-text-body`（14px）/600；标题旁计数徽标统一为 20px 高、`--od-space-6` 水平内边距、11px 字号。
+4. **材料表单控件**：输入框/下拉/文本域统一 `--od-text-sm`、`--cc-radius-sm`、6/8 内边距与继承字体。
 5. **字面字号清理**：subbar 计数徽标 `10px` 改为 `var(--od-text-step-10)`；3D 导演台根容器基础字号改为 `--od-text-md` 与统一行高。
 
-## 与上游一致性
+## 一致性核对
 
-| 项目 | 修改前 | 修改后 | 上游一致 |
+| 项目 | 修改前 | 修改后 | 一致 |
 | --- | --- | --- | --- |
-| 根容器基础字号 | 继承宿主 16px | 统一 `--od-text-md`（13px） | 一致（上游 body 同为 `--od-text-md`） |
+| 根容器基础字号 | 继承宿主 16px | 统一 `--od-text-md`（13px） | 一致（参考实现 body 同为 `--od-text-md`） |
 | 侧栏搜索输入 | 16px | 12px、继承字体、统一聚焦环 | 一致 |
 | 抽屉标题/计数 | 13px / 24px 徽标 | 14px / 20px 徽标 | 标题与列表层级更一致 |
 | 筛选 chip / 列表标签 / 副标题 | 12 / 12 / 11px | 保持不变并成为侧栏基准 | 一致 |

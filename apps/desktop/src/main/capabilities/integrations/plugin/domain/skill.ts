@@ -4,6 +4,8 @@ import {
 	type SkillInfo,
 	type SkillSetEnabledResult,
 	type SkillType,
+	type SwarmSkillDeleteResult,
+	type SwarmSkillDocument,
 } from "@astravia-org/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
@@ -57,6 +59,40 @@ export const pluginSkillMethods = {
 			name,
 			type: resolvedType,
 		});
+	},
+
+	readSwarmSkill(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		name: string,
+	): Promise<SwarmSkillDocument | null> {
+		return this.client(sessionId, { official: true }).invoke(DOMAIN_SKILL_CAPABILITIES.SWARM_READ, { name });
+	},
+
+	createSwarmSkill(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		input: unknown,
+	): Promise<SwarmSkillDocument> {
+		const parsed = DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE.parseInput(input);
+		return this.client(sessionId, { official: true }).invoke(DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE, parsed);
+	},
+
+	updateSwarmSkill(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		input: unknown,
+	): Promise<SwarmSkillDocument> {
+		const parsed = DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE.parseInput(input);
+		return this.client(sessionId, { official: true }).invoke(DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE, parsed);
+	},
+
+	deleteSwarmSkill(
+		this: PluginCapabilitySessionAccess,
+		sessionId: string,
+		name: string,
+	): Promise<SwarmSkillDeleteResult> {
+		return this.client(sessionId, { official: true }).invoke(DOMAIN_SKILL_CAPABILITIES.SWARM_DELETE, { name });
 	},
 };
 

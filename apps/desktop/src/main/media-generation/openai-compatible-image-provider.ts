@@ -61,6 +61,58 @@ function dimensionsToSize(dimensions: MediaDimensions | undefined): string {
 	return dimensions ? `${dimensions.width}x${dimensions.height}` : DEFAULT_SIZE;
 }
 
+const ARK_MIN_PIXELS = 1280 * 720;
+const ARK_MAX_PIXELS = Math.floor(2048 * 2048 * 1.1025);
+
+/** Volcengine Ark serves image-to-image on `/images/generations` with an `image` field; it has no `/images/edits`. */
+function isVolcengineArk(baseUrl: string): boolean {
+	try {
+		return /(?:^|\.)volces\.com$/i.test(new URL(baseUrl).hostname);
+	} catch {
+		return false;
+	}
+}
+
+/** Ark image models accept width×height only inside a total-pixel window (1K–~4K). */
+function fitArkSize(dimensions: MediaDimensions | undefined): string {
+	const source = dimensions ?? { width: 1024, height: 1024 };
+	const ratio = Math.min(16, Math.max(1 / 16, source.width / source.height));
+	let width = ratio >= 1 ? source.width : source.height * ratio;
+	let height = ratio >= 1 ? source.width / ratio : source.height;
+	const round8 = (value: number) => Math.max(16, Math.round(value / 8) * 8);
+	width = round8(width);
+	height = round8(height);
+	let pixels = width * height;
+	if (pixels < ARK_MIN_PIXELS) {
+		const scale = Math.sqrt(ARK_MIN_PIXELS / pixels);
+		width = Math.max(16, Math.ceil((width * scale) / 8) * 8);
+		height = Math.max(16, Math.ceil((height * scale) / 8) * 8);
+	} else if (pixels > ARK_MAX_PIXELS) {
+		const scale = Math.sqrt(ARK_MAX_PIXELS / pixels);
+		width = Math.max(16, Math.floor((width * scale) / 8) * 8);
+		height = Math.max(16, Math.floor((height * scale) / 8) * 8);
+	}
+	pixels = width * height;
+	if (pixels < ARK_MIN_PIXELS) {
+		const scale = Math.sqrt(ARK_MIN_PIXELS / pixels);
+		width = Math.max(16, Math.ceil((width * scale) / 8) * 8);
+		height = Math.max(16, Math.ceil((height * scale) / 8) * 8);
+	}
+	return `${width}x${height}`;
+}
+
+function arkImageBody(model: string, prompt: string, size: string, imageDataUrl?: string): string {
+	return JSON.stringify({
+		model,
+		prompt,
+		size,
+		response_format: "b64_json",
+		// Ark models stamp an "AI生成" mark into the bottom-right corner by default.
+		watermark: false,
+		...(imageDataUrl ? { image: imageDataUrl } : {}),
+	});
+}
+
 function sniffMime(base64: string): string {
 	const prefix = base64.slice(0, 24);
 	if (prefix.startsWith("iVBORw0KGgo")) return "image/png";
@@ -173,7 +225,8 @@ async function runGenerate(
 			retryable: false,
 		});
 	}
-	const size = dimensionsToSize(input.dimensions);
+	const ark = isVolcengineArk(baseUrl);
+	let size = ark ? fitArkSize(input.dimensions) : dimensionsToSize(input.dimensions);
 	const headers = { Authorization: `Bearer ${apiKey}` };
 	const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
@@ -188,22 +241,43 @@ async function runGenerate(
 			});
 		}
 		const resolved = await artifacts.resolveInput(source);
-		const form = new FormData();
-		form.set("model", model);
-		form.set("prompt", input.prompt);
-		form.set("n", "1");
-		form.set("size", size);
-		form.set(
-			"image",
-			new Blob([new Uint8Array(resolved.data)], { type: resolved.mimeType }),
-			`image.${extensionForMime(resolved.mimeType)}`,
-		);
-		response = await fetchImpl(`${baseUrl}/images/edits`, {
-			method: "POST",
-			headers,
-			body: form,
-			signal: requestSignal,
-		});
+		const imageDataUrl = `data:${resolved.mimeType};base64,${Buffer.from(resolved.data).toString("base64")}`;
+		if (ark) {
+			size = fitArkSize(input.dimensions);
+			response = await fetchImpl(`${baseUrl}/images/generations`, {
+				method: "POST",
+				headers: { ...headers, "Content-Type": "application/json" },
+				body: arkImageBody(model, input.prompt, size, imageDataUrl),
+				signal: requestSignal,
+			});
+		} else {
+			const form = new FormData();
+			form.set("model", model);
+			form.set("prompt", input.prompt);
+			form.set("n", "1");
+			form.set("size", size);
+			form.set(
+				"image",
+				new Blob([new Uint8Array(resolved.data)], { type: resolved.mimeType }),
+				`image.${extensionForMime(resolved.mimeType)}`,
+			);
+			response = await fetchImpl(`${baseUrl}/images/edits`, {
+				method: "POST",
+				headers,
+				body: form,
+				signal: requestSignal,
+			});
+			// Some relays expose the Ark contract under /images/generations without implementing /images/edits.
+			if (response.status === 404 || response.status === 405) {
+				size = fitArkSize(input.dimensions);
+				response = await fetchImpl(`${baseUrl}/images/generations`, {
+					method: "POST",
+					headers: { ...headers, "Content-Type": "application/json" },
+					body: arkImageBody(model, input.prompt, size, imageDataUrl),
+					signal: requestSignal,
+				});
+			}
+		}
 	} else {
 		if (input.inputs.length !== 0) {
 			return failedJob({
@@ -215,7 +289,9 @@ async function runGenerate(
 		response = await fetchImpl(`${baseUrl}/images/generations`, {
 			method: "POST",
 			headers: { ...headers, "Content-Type": "application/json" },
-			body: JSON.stringify({ model, prompt: input.prompt, n: 1, size }),
+			body: ark
+				? arkImageBody(model, input.prompt, size)
+				: JSON.stringify({ model, prompt: input.prompt, n: 1, size }),
 			signal: requestSignal,
 		});
 	}

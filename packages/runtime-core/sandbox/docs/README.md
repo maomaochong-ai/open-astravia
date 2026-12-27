@@ -24,4 +24,4 @@ cargo build -p codex-windows-sandbox --bins
 注意：
 
 - 命令参数分隔符 `--` 之后的内容会被视为“要在沙盒中执行的命令”。
-- 运行时状态目录默认在 `CODEX_HOME`（若未设置则回退到 `%USERPROFILE%\.codex` 或 `<cwd>\.codex`）。
+- 运行时状态目录默认在 `%USERPROFILE%\.vetta\windows-sandbox`，不使用 Codex 的 `CODEX_HOME` 或 `~/.codex`。

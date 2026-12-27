@@ -33,14 +33,14 @@ function ContextAction({
 		<button
 			type="button"
 			role="menuitem"
-			className={`otv-ctx-item${danger ? " danger" : ""}`}
+			className={`cc-ctx-item${danger ? " danger" : ""}`}
 			disabled={disabled}
 			title={title}
 			data-testid={testId}
 			onClick={onSelect}
 		>
-			<span className="otv-ctx-item-main">
-				<span className="otv-ctx-item-icon [&>*]:size-3.5">{icon}</span>
+			<span className="cc-ctx-item-main">
+				<span className="cc-ctx-item-icon [&>*]:size-3.5">{icon}</span>
 				<span>{label}</span>
 			</span>
 		</button>
@@ -92,7 +92,7 @@ export function NodeCanvasContextMenu({
 			ref={menuRef}
 			role="menu"
 			tabIndex={-1}
-			className="otv-ctx-menu nodrag nowheel"
+			className="cc-ctx-menu nodrag nowheel"
 			style={{ left, top }}
 			data-testid="canvas-context-menu"
 			onKeyDown={onKeyDown}
@@ -152,7 +152,7 @@ export function EdgeCanvasContextMenu({ left, top, onDelete, onClose }: EdgeCanv
 			ref={menuRef}
 			role="menu"
 			tabIndex={-1}
-			className="otv-ctx-menu nodrag nowheel"
+			className="cc-ctx-menu nodrag nowheel"
 			style={{ left, top }}
 			data-testid="canvas-context-menu"
 			onKeyDown={onKeyDown}

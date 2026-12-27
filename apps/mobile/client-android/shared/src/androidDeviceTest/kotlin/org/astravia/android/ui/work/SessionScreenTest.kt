@@ -169,6 +169,8 @@ class SessionScreenTest {
         composeRule.onNodeWithText("帮我整理周报").assertIsDisplayed()
         composeRule.onNodeWithTag("chat.list").performScrollToNode(hasText("×2"))
         composeRule.onNodeWithText("×2").assertIsDisplayed()
+        composeRule.onNodeWithTag("turn.work").assertDoesNotExist()
+        composeRule.onNodeWithTag("turn.fold").performClick()
         composeRule.onNodeWithText(str(Res.plurals.chat_steps_done, 2)).performClick()
         composeRule.onNodeWithText("web_search: 周报").assertIsDisplayed()
         composeRule.onNodeWithTag("turn.copy").assertIsDisplayed()

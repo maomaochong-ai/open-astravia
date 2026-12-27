@@ -10,6 +10,7 @@ function createConfig(): DesktopConfig {
 		archivedProjects: [],
 		workspacePath: "C:\\workspace",
 		defaultExecutionMode: "full-access",
+		executionModeDefaultSource: "user",
 		notificationsEnabled: true,
 		notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
 		experimental: { astraviaCli: false, promptPrediction: false, agentSkills: true },
@@ -142,6 +143,48 @@ describe("AgentSettingsService", () => {
 		});
 		await expect(service.setVideoGeneration({ imageToVideoProviderId: "custom-video:three" })).resolves.toEqual({
 			imageToVideoProviderId: "custom-video:three",
+		});
+	});
+
+	it("toggles model choice per image mode and keeps it mutually exclusive with pinned routes", async () => {
+		let current: DesktopConfig = {
+			...createConfig(),
+			imageGeneration: {
+				textToImageProviderId: "cpa:images",
+				textToImageModelId: "codex/gpt-image-2",
+			},
+		};
+		const service = new AgentSettingsService({
+			readConfig: async () => current,
+			updateConfig: async (update) => {
+				current = await update(current);
+				return current;
+			},
+		});
+
+		// 切到模型选择：清掉固定 Provider/Model，只保留模式标记。
+		await expect(
+			service.setImageGeneration({
+				textToImageProviderId: null,
+				textToImageModelId: null,
+				textToImageModelChoice: true,
+			}),
+		).resolves.toEqual({ textToImageModelChoice: true });
+		// 另一侧不影响文生图，且可单独开启模型选择。
+		await expect(service.setImageGeneration({ imageToImageModelChoice: true })).resolves.toEqual({
+			textToImageModelChoice: true,
+			imageToImageModelChoice: true,
+		});
+		// 显式固定 Provider 时退出模型选择（固定偏好优先）。
+		await expect(
+			service.setImageGeneration({ textToImageProviderId: "remote:images", textToImageModelChoice: true }),
+		).resolves.toEqual({
+			textToImageProviderId: "remote:images",
+			imageToImageModelChoice: true,
+		});
+		// 清除模型选择回到自动选择。
+		await expect(service.setImageGeneration({ imageToImageModelChoice: false })).resolves.toEqual({
+			textToImageProviderId: "remote:images",
 		});
 	});
 });

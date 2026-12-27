@@ -65,8 +65,10 @@ export {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_PLAN_MODE_OBSERVATION,
 	CODING_AGENT_PLAN_MODE_STATE_READ,
+	CODING_AGENT_SWARM_ROLE_SET,
 	readCodingAgentPlanModeObservation,
 } from "../features/plan-mode/plan-mode-session-extension-contract.js";
+export type { SwarmAccessRole } from "../features/plan-mode/plan-mode-tool-policy.js";
 export {
 	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
 	CODING_AGENT_SESSION_TITLE_GENERATE,

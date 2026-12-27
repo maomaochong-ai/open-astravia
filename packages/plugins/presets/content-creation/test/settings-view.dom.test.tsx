@@ -158,7 +158,7 @@ describe("ContentSettingsView", () => {
 			await waitFor(() => expect(screen.getAllByText("settings.secret.empty").length).toBe(4));
 
 			const nav = screen.getByRole("navigation", { name: "settings.nav.label" });
-			const buttons = nav.querySelectorAll(".otv-settings-nav-item");
+			const buttons = nav.querySelectorAll(".cc-settings-nav-item");
 			expect(buttons.length).toBe(5);
 			expect(screen.getByTestId("settings-nav-openai").getAttribute("aria-current")).toBe("true");
 			expect(screen.getByTestId("settings-nav-openai").textContent).toBe("settings.group.openai.title");

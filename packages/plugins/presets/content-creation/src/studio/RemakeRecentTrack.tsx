@@ -13,7 +13,7 @@ export interface RemakeRecentItemView {
 	readonly disabled: boolean;
 }
 
-/** Upstream `RecentProjectTrack` treatment: snap-scrolling poster cards with edge fade and arrows. */
+/** Recent project track: snap-scrolling poster cards with edge fade and arrows. */
 export function RemakeRecentTrack({
 	items,
 	onOpen,

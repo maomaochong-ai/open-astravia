@@ -38,6 +38,8 @@ export interface ContentNodeActions {
 	/** Resize from measured media natural dimensions while the node is still auto-sized. */
 	onAutoResize?: (nodeId: string, width: number, height: number) => void;
 	onRunNode: (nodeId: string) => Promise<void>;
+	onCancelJob?: (jobId: string) => void | Promise<void>;
+	onCancelNodeAction?: (nodeId: string) => void;
 	onRunImageEdit: (nodeId: string, edit: ContentImageEditRequest) => Promise<void>;
 	onImportAssets: (nodeId: string, files: readonly ImportedContentAsset[]) => Promise<void>;
 	onImportReferences: (nodeId: string, files: readonly ImportedContentReference[], slotId?: string) => Promise<void>;
@@ -163,7 +165,7 @@ export function toContentFlowNodes(
 						const asset = project.assets.find((candidate) => candidate.id === binding.assetId);
 						return asset ? [{ binding, asset: withPreview(asset) }] : [];
 					});
-		// Upstream DirectorNode surfaces connected image / stage3d outputs as reference images automatically.
+		// The director node surfaces connected image / stage3d outputs as reference images automatically.
 		const connectedImageRefs =
 			node.kind === "director"
 				? project.graph.edges
@@ -311,6 +313,10 @@ export function toContentFlowNodes(
 				onUpdate: (data) => actions.onUpdate(node.id, data),
 				onResize: (position, width, height) => actions.onResize(node.id, position, width, height),
 				onRunNode: () => actions.onRunNode(node.id),
+				onCancelJob: actions.onCancelJob,
+				onCancelNodeAction: actions.onCancelNodeAction
+					? () => actions.onCancelNodeAction?.(node.id)
+					: undefined,
 				onRunImageEdit: (edit) => actions.onRunImageEdit(node.id, edit),
 				onImportAssets: (files) => actions.onImportAssets(node.id, files),
 				onImportReferences: (files, slotId) => actions.onImportReferences(node.id, files, slotId),

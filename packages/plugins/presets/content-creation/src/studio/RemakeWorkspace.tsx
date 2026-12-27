@@ -29,6 +29,7 @@ import {
 	RiArrowLeftLine,
 	RiArrowRightLine,
 	RiCheckLine,
+	RiClapperboardLine,
 	RiDeleteBinLine,
 	RiFileCopyLine,
 	RiFilmLine,
@@ -152,7 +153,7 @@ function deriveDirections(
 ): DirectionSuggestion[] {
 	const lead = plan.characters[0]?.name ?? plan.adaptedTitle;
 	const hook = plan.shots[0]?.title ?? plan.logline;
-	const start = (variant * 3) % DIRECTION_KEYS.length;
+	const start = variant % DIRECTION_KEYS.length;
 	const picks: DirectionKey[] = [0, 1, 2].map(
 		(offset) => DIRECTION_KEYS[(start + offset) % DIRECTION_KEYS.length]!,
 	);
@@ -392,7 +393,7 @@ export function RemakeWorkspace({
 		setSelectedCharId(null);
 	}, [step]);
 
-	// Applying from step 2 always lands on step 3 (upstream sets step 3 right after building the
+	// Applying from step 2 always lands on step 3 (the workspace sets step 3 right after building the
 	// workflow). Only react to a changed appliedAt so the initial mount keeps the landing rule
 	// (multi-version records open on step 1 even when a workflow exists).
 	const appliedAtRef = useRef<string | undefined>(workflow?.appliedAt);
@@ -761,7 +762,7 @@ export function RemakeWorkspace({
 	const [library, setLibrary] = useState<readonly RemakeLibraryItem[]>([]);
 	const [libraryStatus, setLibraryStatus] = useState<"loading" | "ready" | "error">("loading");
 	const [libraryFor, setLibraryFor] = useState<string | null>(null);
-	const [settingsOpen, setSettingsOpen] = useState(true);
+	const [settingsOpen, setSettingsOpen] = useState(false);
 	const libraryRef = useRef<readonly RemakeLibraryItem[]>([]);
 	const castFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -1128,6 +1129,9 @@ export function RemakeWorkspace({
 		shotSettingsIndex !== null && shotSettingsIndex >= 0 && shotSettingsIndex < draft.shots.length
 			? draft.shots[shotSettingsIndex]
 			: undefined;
+
+	const libraryCharacter =
+		libraryFor !== null ? draft.characters.find((character) => character.id === libraryFor) : undefined;
 
 	return (
 		<div
@@ -1507,64 +1511,62 @@ export function RemakeWorkspace({
 						</div>
 					</div>
 
-						<footer className="rmk-ws-dock rmk-ws-dock-options">
-							<div className="rmk-ws-options">
-								<div className="rmk-ws-option">
-									<span className="rmk-ws-option-label">{t("studio.remake.ws.styleLabel")}</span>
-									<SegmentTabs
-										value={styleMode}
-										options={[
-											{ value: "live", label: t("studio.remake.ws.style.live") },
-											{
-												value: "suggested",
-												label: useCustomOnly
-													? t("studio.remake.ws.style.described")
-													: t("studio.remake.ws.style.suggested"),
-											},
-										]}
-										onChange={setStyleMode}
-										ariaLabel={t("studio.remake.ws.styleLabel")}
-										disabled={drafting}
-										testIdPrefix="remake-ws-style"
-									/>
-								</div>
-								<div className="rmk-ws-option">
-								<span className="rmk-ws-option-label">
-									{t("studio.remake.ws.shotCountLabel", { max: MAX_REMAKE_EPISODE_SEC })}
-								</span>
-									<SegmentTabs
-										value={String(shotCount)}
-										options={SHOT_COUNT_OPTIONS.map((option) => ({
-											value: String(option),
-											label:
-												option === "auto"
-													? t("studio.remake.ws.shotCountAuto")
-													: t("studio.remake.ws.shotCountOption", { count: option }),
-										}))}
-										onChange={(next) =>
-											setShotCount(next === "auto" ? "auto" : (Number(next) as Exclude<ShotCountOption, "auto">))
-										}
-										ariaLabel={t("studio.remake.ws.shotCountLabel", { max: MAX_REMAKE_EPISODE_SEC })}
-										disabled={drafting}
-										testIdPrefix="remake-ws-shotcount"
-									/>
-								</div>
-								<div className="rmk-ws-option">
-									<span className="rmk-ws-option-label">{t("studio.remake.ws.ratioLabel")}</span>
-									<SegmentTabs
-										value={aspectRatio}
-										options={[
-											{ value: "9:16", label: t("studio.remake.ws.ratioPortrait") },
-											{ value: "16:9", label: t("studio.remake.ws.ratioLandscape") },
-										]}
-										onChange={setAspectRatio}
-										ariaLabel={t("studio.remake.ws.ratioLabel")}
-										disabled={drafting}
-										testIdPrefix="remake-ws-ratio"
-									/>
-								</div>
-							</div>
-							<div className="rmk-ws-dock-actions">
+<footer className="rmk-ws-dock rmk-ws-dock-options">
+													<div className="rmk-ws-options">
+														<div className="rmk-ws-option">
+															<span className="rmk-ws-option-label">{t("studio.remake.ws.styleLabel")}</span>
+															<SegmentTabs
+																value={styleMode}
+																options={[
+																	{ value: "live", label: t("studio.remake.ws.style.live") },
+																	{
+																		value: "suggested",
+																		label: useCustomOnly
+																			? t("studio.remake.ws.style.described")
+																			: (activeSuggestion?.visualStyle ?? t("studio.remake.ws.style.suggested")),
+																	},
+																]}
+																onChange={setStyleMode}
+																ariaLabel={t("studio.remake.ws.styleLabel")}
+																testIdPrefix="remake-ws-style"
+																disabled={drafting}
+															/>
+														</div>
+														<div className="rmk-ws-option">
+															<span className="rmk-ws-option-label">
+																{t("studio.remake.ws.shotCountLabel", { max: MAX_REMAKE_EPISODE_SEC })}
+															</span>
+															<SegmentTabs
+																value={String(shotCount)}
+																options={SHOT_COUNT_OPTIONS.map((option) => ({
+																	value: String(option),
+																	label:
+																		option === "auto"
+																			? t("studio.remake.ws.shotCountAuto")
+																			: t("studio.remake.ws.shotCountOption", { count: option }),
+																}))}
+																onChange={(next) => setShotCount(next === "auto" ? "auto" : (Number(next) as ShotCountOption))}
+																ariaLabel={t("studio.remake.ws.shotCountLabel", { max: MAX_REMAKE_EPISODE_SEC })}
+																testIdPrefix="remake-ws-shotcount"
+																disabled={drafting}
+															/>
+														</div>
+														<div className="rmk-ws-option">
+															<span className="rmk-ws-option-label">{t("studio.remake.ws.ratioLabel")}</span>
+															<SegmentTabs
+																value={aspectRatio}
+																options={[
+																	{ value: "9:16", label: t("studio.remake.ws.ratioPortrait") },
+																	{ value: "16:9", label: t("studio.remake.ws.ratioLandscape") },
+																]}
+																onChange={setAspectRatio}
+																ariaLabel={t("studio.remake.ws.ratioLabel")}
+																testIdPrefix="remake-ws-ratio"
+																disabled={drafting}
+															/>
+														</div>
+													</div>
+																				<div className="rmk-ws-dock-actions">
 								{draft ? (
 									<Button
 										type="button"
@@ -1601,6 +1603,7 @@ export function RemakeWorkspace({
 
 				{step === 2 ? (
 					<>
+						<div className="rmk-ws-stage">
 						{hasWorkflow ? (
 							<div className="rmk-ws-alert" data-testid="remake-ws-started-hint">
 								<span>{t("studio.remake.ws.startedHint")}</span>
@@ -1775,9 +1778,14 @@ export function RemakeWorkspace({
 													readOnly={castBusyAny}
 													onChange={(event) => updateCharacter(character.id, { role: event.target.value })}
 												/>
-												<span className="rmk-ws-cast-meta" title={character.description ?? ""}>
-													{character.description || "—"}
-												</span>
+												<input
+													className="rmk-ws-input"
+													value={character.description ?? ""}
+													placeholder={t("remake.character.description")}
+													aria-label={t("remake.character.description")}
+													readOnly={castBusyAny}
+													onChange={(event) => updateCharacter(character.id, { description: event.target.value })}
+												/>
 												<textarea
 													className="rmk-ws-textarea"
 													rows={3}
@@ -1842,9 +1850,7 @@ export function RemakeWorkspace({
 													icon={<RiImageLine size={12} />}
 													aria-expanded={libraryFor === character.id}
 													disabled={castBusyAny}
-													onClick={() =>
-														setLibraryFor((current) => (current === character.id ? null : character.id))
-													}
+													onClick={() => setLibraryFor(character.id)}
 													data-testid={`remake-ws-cast-library-${character.id}`}
 												>
 													{t("studio.remake.ws.libraryOpen")}
@@ -1865,44 +1871,6 @@ export function RemakeWorkspace({
 													{t("studio.remake.ws.castUpload")}
 												</Button>
 											</div>
-											{libraryFor === character.id ? (
-												<div className="rmk-ws-lib" data-testid={`remake-ws-library-${character.id}`}>
-													{libraryStatus === "loading" ? (
-														<p className="rmk-ws-note">{t("studio.remake.ws.libraryLoading")}</p>
-													) : null}
-													{libraryStatus === "error" ? (
-														<p className="rmk-ws-note" data-tone="danger" role="alert">
-															{t("studio.remake.ws.libraryError")}
-														</p>
-													) : null}
-													{libraryStatus === "ready" && library.length === 0 ? (
-														<p className="rmk-ws-note">{t("studio.remake.ws.libraryEmpty")}</p>
-													) : null}
-													{library.length > 0 ? (
-														<div className="rmk-ws-lib-grid">
-															{library.map((item) => {
-																const selected = character.libraryItemId === item.id;
-																return (
-																	<button
-																		key={item.id}
-																		type="button"
-																		className="rmk-ws-lib-tile"
-																		data-selected={selected}
-																		aria-pressed={selected}
-																		disabled={castBusyAny}
-																		title={item.name}
-																		onClick={() => bindLibraryItem(character.id, item)}
-																		data-testid={`remake-ws-lib-tile-${item.id}`}
-																	>
-																		<img src={item.imageUrl} alt={item.name} />
-																		<span>{item.name}</span>
-																	</button>
-																);
-															})}
-														</div>
-													) : null}
-												</div>
-											) : null}
 											{!canGen ? (
 												<span className="rmk-ws-note">{t("studio.remake.ws.castNeedsWorkflowHint")}</span>
 											) : null}
@@ -2044,57 +2012,34 @@ export function RemakeWorkspace({
 							</p>
 						) : null}
 
-						<footer className="rmk-ws-dock rmk-ws-dock-options">
-							<div className="rmk-ws-options-panel">
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									icon={<RiSettingsLine size={12} />}
-									aria-expanded={settingsOpen}
-									onClick={() => setSettingsOpen((value) => !value)}
-									data-testid="remake-ws-settings-toggle"
-								>
-									{t("studio.remake.ws.settingsTitle")}
-								</Button>
-								{settingsOpen ? (
-									<div className="rmk-ws-options">
-									<div className="rmk-ws-option">
-										<span className="rmk-ws-option-label">{t("studio.remake.ws.shotSource")}</span>
-										<SelectDropdown
-											size="sm"
-											value={shotSourceValue}
-											options={[{ value: "image-to-video", label: t("studio.remake.ws.shotSourceImage") }, { value: "text-to-video", label: t("studio.remake.ws.shotSourceText") }]}
-											onValueChange={updateShotSource}
-											ariaLabel={t("studio.remake.ws.shotSource")}
-											testId="remake-ws-shot-source"
-										/>
-									</div>
-
-								<div className="rmk-ws-option">
-									<span className="rmk-ws-option-label">{t("studio.remake.ws.videoModel")}</span>
-									{videoModels.length > 0 ? (
-										<SelectDropdown
-											size="sm"
-											value={videoModelValue}
-											options={modelOptions(videoModels)}
-											onValueChange={(value) => updateModelChoice("videoModel", value)}
-											ariaLabel={t("studio.remake.ws.videoModel")}
-											testId="remake-ws-video-model"
-										/>
-									) : (
-										<span className="rmk-ws-note">{t("studio.remake.ws.modelUnavailable")}</span>
-									)}
-								</div>
-																</div>
-								) : null}
-							</div>
-							<div className="rmk-ws-dock-actions">
+						</div>
+<footer className="rmk-ws-dock rmk-ws-dock-options">
+													<div className="rmk-ws-options-panel">
+														<Button
+															type="button"
+															variant="secondary"
+															size="sm"
+															icon={<RiSettingsLine size={12} />}
+															aria-haspopup="dialog"
+															aria-expanded={settingsOpen}
+															onClick={() => setSettingsOpen(true)}
+															data-testid="remake-ws-settings-toggle"
+														>
+															{t("studio.remake.ws.settingsTitle")}
+														</Button>
+														<span className="rmk-ws-options-summary">
+															{shotSourceValue === "text-to-video"
+																? t("studio.remake.ws.shotSourceText")
+																: t("studio.remake.ws.shotSourceImage")}
+														</span>
+													</div>
+																				<div className="rmk-ws-dock-actions">
 
 								<Button
 									type="button"
-									variant="ghost"
+									variant="secondary"
 									size="lg"
+									icon={<RiClapperboardLine size={14} />}
 									onClick={onOpenWorkbench}
 									data-testid="remake-ws-edit"
 								>
@@ -2135,6 +2080,7 @@ export function RemakeWorkspace({
 
 				{step === 3 ? (
 					<>
+						<div className="rmk-ws-stage">
 						<section className="rmk-ws-block" data-testid="remake-ws-production">
 							<div className="rmk-ws-lead">
 								<span className="rmk-ws-kicker">{t("studio.remake.ws.status.ready")}</span>
@@ -2164,12 +2110,14 @@ export function RemakeWorkspace({
 								onUpdatePlan={(plan) => updateDraft(() => plan)}
 							/>
 						) : null}
+						</div>
 						<footer className="rmk-ws-dock">
 							<div className="rmk-ws-dock-actions">
 								<Button
 									type="button"
 									variant="secondary"
 									size="lg"
+									icon={<RiClapperboardLine size={14} />}
 									onClick={onOpenWorkbench}
 									data-testid="remake-ws-production-edit"
 								>
@@ -2179,6 +2127,7 @@ export function RemakeWorkspace({
 									type="button"
 									variant="ghost"
 									size="lg"
+									icon={<RiRefreshLine size={14} />}
 									onClick={() => goToStep(1)}
 									data-testid="remake-ws-adapt-again"
 								>
@@ -2255,6 +2204,114 @@ export function RemakeWorkspace({
 								setShotSettingsIndex(null);
 							}}
 						/>
+					</div>
+				</RemakeModal>
+			) : null}
+			{settingsOpen && step === 2 ? (
+				<RemakeModal
+					title={t("studio.remake.ws.settingsTitle")}
+					testId="remake-ws-settings-modal"
+					size="sm"
+					onClose={() => setSettingsOpen(false)}
+					footer={
+						<Button
+							type="button"
+							variant="primary"
+							size="sm"
+							onClick={() => setSettingsOpen(false)}
+							data-testid="remake-ws-settings-done"
+						>
+							{t("remake.modal.close")}
+						</Button>
+					}
+				>
+					<div className="rmk-ws-options">
+						<div className="rmk-ws-option">
+							<span className="rmk-ws-option-label">{t("studio.remake.ws.shotSource")}</span>
+							<SelectDropdown
+								size="sm"
+								value={shotSourceValue}
+								options={[
+									{ value: "image-to-video", label: t("studio.remake.ws.shotSourceImage") },
+									{ value: "text-to-video", label: t("studio.remake.ws.shotSourceText") },
+								]}
+								onValueChange={updateShotSource}
+								ariaLabel={t("studio.remake.ws.shotSource")}
+								testId="remake-ws-shot-source"
+							/>
+						</div>
+						<div className="rmk-ws-option">
+							<span className="rmk-ws-option-label">{t("studio.remake.ws.videoModel")}</span>
+							{videoModels.length > 0 ? (
+								<SelectDropdown
+									size="sm"
+									value={videoModelValue}
+									options={modelOptions(videoModels)}
+									onValueChange={(value) => updateModelChoice("videoModel", value)}
+									ariaLabel={t("studio.remake.ws.videoModel")}
+									testId="remake-ws-video-model"
+								/>
+							) : (
+								<span className="rmk-ws-note">{t("studio.remake.ws.modelUnavailable")}</span>
+							)}
+						</div>
+					</div>
+				</RemakeModal>
+			) : null}
+			{libraryCharacter && libraryFor ? (
+				<RemakeModal
+					title={t("studio.remake.ws.libraryOpen")}
+					subtitle={libraryCharacter.name}
+					testId="remake-ws-library-modal"
+					size="md"
+					onClose={() => setLibraryFor(null)}
+					footer={
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							onClick={() => setLibraryFor(null)}
+							data-testid="remake-ws-library-close"
+						>
+							{t("remake.modal.close")}
+						</Button>
+					}
+				>
+					<div className="rmk-ws-lib" data-testid={`remake-ws-library-${libraryCharacter.id}`}>
+						{libraryStatus === "loading" ? (
+							<p className="rmk-ws-note">{t("studio.remake.ws.libraryLoading")}</p>
+						) : null}
+						{libraryStatus === "error" ? (
+							<p className="rmk-ws-note" data-tone="danger" role="alert">
+								{t("studio.remake.ws.libraryError")}
+							</p>
+						) : null}
+						{libraryStatus === "ready" && library.length === 0 ? (
+							<p className="rmk-ws-note">{t("studio.remake.ws.libraryEmpty")}</p>
+						) : null}
+						{library.length > 0 ? (
+							<div className="rmk-ws-lib-grid">
+								{library.map((item) => {
+									const selected = libraryCharacter.libraryItemId === item.id;
+									return (
+										<button
+											key={item.id}
+											type="button"
+											className="rmk-ws-lib-tile"
+											data-selected={selected}
+											aria-pressed={selected}
+											disabled={castBusyAny}
+											title={item.name}
+											onClick={() => bindLibraryItem(libraryCharacter.id, item)}
+											data-testid={`remake-ws-lib-tile-${item.id}`}
+										>
+											<img src={item.imageUrl} alt={item.name} />
+											<span>{item.name}</span>
+										</button>
+									);
+								})}
+							</div>
+						) : null}
 					</div>
 				</RemakeModal>
 			) : null}

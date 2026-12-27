@@ -15,7 +15,7 @@ export function seekFilm(video: FilmSeekTarget | null | undefined, seconds: numb
 	video.scrollIntoView?.({ block: "center" });
 }
 
-/** Format seconds as mm:ss with an optional tenths digit, matching the upstream review clock. */
+/** Format seconds as mm:ss with an optional tenths digit, matching the review clock. */
 export function filmClock(seconds: number): string {
 	const safe = Math.max(0, seconds);
 	const whole = Math.floor(safe);

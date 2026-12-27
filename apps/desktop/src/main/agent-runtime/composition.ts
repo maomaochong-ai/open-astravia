@@ -29,6 +29,7 @@ import {
 	type RuntimeHostSessionBackendRouteDecision,
 	RuntimeObservationHub,
 	type RuntimeObservationPublisher,
+	type SessionConfig,
 } from "@astravia/runtime-core";
 import {
 	createDesktopHistoricalSessionFormat,
@@ -56,7 +57,8 @@ import {
 	NodeTextFileStorage,
 } from "@astravia/runtime-node/host";
 import { loadAstraviaCredentials } from "@astravia/runtime-node/mcp";
-import { setSandboxSessionReadRootResolver } from "@astravia/runtime-node/sandbox";
+import { setSandboxSessionReadRootResolver, setSandboxUserDirectoriesResolver } from "@astravia/runtime-node/sandbox";
+import { normalizeSandboxDirectories } from "../../shared/sandbox-directories.js";
 import { getModePrompt } from "../agent-modes/index.js";
 import { createDesktopAgentObservability } from "../agent-observability/composition.js";
 import {
@@ -66,6 +68,7 @@ import {
 } from "../config/desktop-config-store.js";
 import { DEFAULT_SERVER_URL } from "../constants.js";
 import { resolveDesktopRuntimeSessionRoots } from "../conversations/session-catalog-roots.js";
+import { resolveSessionDefaultExecutionMode } from "../conversations/session-default-execution-mode.js";
 import { resolveSessionListCwd } from "../conversations/session-paths.js";
 import { getAppLanguage, mainT } from "../i18n/index.js";
 import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
@@ -94,6 +97,7 @@ import { createDesktopPromptRuntimeSources } from "./resource-runtime.js";
 import { createRuntimeLifecycleLogPort } from "./runtime-lifecycle-log-port.js";
 import { createRuntimeRetryLogPort } from "./runtime-retry-log-port.js";
 import { createSessionInitializationLogPort } from "./session-initialization-log-port.js";
+import { readRegisteredSessionReadRoots } from "./session-read-root-registry.js";
 
 const log = getAppLogger("runtime");
 
@@ -154,7 +158,8 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	const providerObservationRuntime = getDesktopProviderObservationRuntime();
 	const runtimeConfiguration = getDesktopRuntimeConfigurationService();
 	const modelStream = createLoopbackSessionAffinityStream(providerObservationRuntime?.streamFn);
-	const getDefaultExecutionMode = async () => (await readDesktopConfig()).defaultExecutionMode;
+	const getDefaultExecutionMode = async (config: SessionConfig) =>
+		resolveSessionDefaultExecutionMode(await readDesktopConfig(), config.sessionPath);
 	const sandboxHostPath = resolveWindowsSandboxHostBinary()?.path;
 	const linuxBubblewrapPath = getAvailableLinuxBubblewrapPath();
 	const macosSandboxExecPath = getAvailableMacosSandboxExecPath();
@@ -401,7 +406,14 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	});
 	// 同空间兄弟项目：prompt 前按变化告知，read 越界时实时放行。
 	siblingProjects.attachRuntime(runtime);
-	setSandboxSessionReadRootResolver((sessionId) => siblingProjects.readRoots(sessionId));
+	setSandboxSessionReadRootResolver(async (sessionId) => [
+		...(await siblingProjects.readRoots(sessionId)),
+		...readRegisteredSessionReadRoots(sessionId),
+	]);
+	// 用户在设置里长期放行的目录（ADR-0190）：每次工具调用实时读取，改完对已打开的会话也生效。
+	setSandboxUserDirectoriesResolver(async () =>
+		normalizeSandboxDirectories((await readDesktopConfig()).sandboxDirectories),
+	);
 	return { runtime };
 }
 

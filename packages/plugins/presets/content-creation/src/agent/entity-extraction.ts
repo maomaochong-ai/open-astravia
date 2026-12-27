@@ -1,4 +1,5 @@
-import type { PluginAiApi, PluginAiCompleteResult } from "@astravia-org/plugin-sdk";
+import type { PluginAiCompleteResult } from "@astravia-org/plugin-sdk";
+import { completeContentText, type ContentAiClient } from "../shared/ai-request";
 
 export type ContentStoryEntityKind = "character" | "scene" | "prop";
 
@@ -14,6 +15,7 @@ export interface ContentStoryEntity {
 export interface ContentEntityExtractionInput {
 	readonly text: string;
 	readonly modelKey?: string;
+	readonly signal?: AbortSignal;
 }
 
 export interface ContentEntityExtractionResult {
@@ -129,7 +131,7 @@ export function deterministicStoryEntities(text: string): ContentStoryEntity[] {
 }
 
 export class ContentEntityExtractionService {
-	constructor(private readonly ai: Pick<PluginAiApi, "complete">) {}
+	constructor(private readonly ai: ContentAiClient) {}
 
 	async extract(input: ContentEntityExtractionInput): Promise<ContentEntityExtractionResult> {
 		const text = input.text?.trim();
@@ -141,13 +143,17 @@ export class ContentEntityExtractionService {
 		}
 		try {
 			const { systemPrompt, prompt } = buildEntityExtractionPrompt(text);
-			const result = await this.ai.complete({
-				...(input.modelKey ? { modelKey: input.modelKey } : {}),
-				systemPrompt,
-				prompt,
-				temperature: 0.2,
-				maxTokens: 4_000,
-			});
+			const result = await completeContentText(
+				this.ai,
+				{
+					...(input.modelKey ? { modelKey: input.modelKey } : {}),
+					systemPrompt,
+					prompt,
+					temperature: 0.2,
+					maxTokens: 4_000,
+				},
+				input.signal,
+			);
 			const entities = parseEntityExtractionResponse(result.text);
 			if (entities.length > 0) {
 				return {

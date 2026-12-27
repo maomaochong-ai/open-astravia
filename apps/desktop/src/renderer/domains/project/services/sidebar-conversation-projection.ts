@@ -1,6 +1,10 @@
+import { pixelBeeIconUrl, SWARM_COORDINATOR_COLOR } from "@shared/lib/pixel-bee-icon";
 import type { SessionInfo } from "@shared/store/atoms";
 import { type SpaceState, spaceOf } from "@shared/store/spaces";
-import type { DesktopTeamSidebarConversation } from "../../../../shared/sidebar-conversation";
+import type {
+	DesktopSwarmSidebarConversation,
+	DesktopTeamSidebarConversation,
+} from "../../../../shared/sidebar-conversation";
 
 export type SidebarConversationInfo =
 	| ({
@@ -20,6 +24,20 @@ export type SidebarConversationInfo =
 			readonly teamId: string;
 			readonly teamSessionId: string;
 			readonly memberAvatarUrls: readonly string[];
+			readonly sessionTitle: string;
+	  }
+	| {
+			readonly kind: "agent-swarm";
+			/** 平铺视图里用来标出会话来自哪个项目；按项目分组时为空。 */
+			readonly titleExtra?: string;
+			readonly id: string;
+			readonly path: string;
+			readonly cwd: string;
+			readonly firstMessage: string;
+			readonly modifiedAt: number;
+			readonly swarmSessionId: string;
+			readonly workerCount: number;
+			readonly status: string;
 			readonly sessionTitle: string;
 	  };
 
@@ -43,7 +61,10 @@ export interface SidebarConversationIdentityLabels {
 
 const sidebarProjectionCache = new WeakMap<
 	readonly SessionInfo[],
-	WeakMap<readonly DesktopTeamSidebarConversation[], Map<string, SidebarConversationInfo[]>>
+	WeakMap<
+		readonly (DesktopTeamSidebarConversation | DesktopSwarmSidebarConversation)[],
+		Map<string, SidebarConversationInfo[]>
+	>
 >();
 
 function placementCacheKey(placement: SidebarConversationPlacement): string {
@@ -52,42 +73,60 @@ function placementCacheKey(placement: SidebarConversationPlacement): string {
 
 export function projectSidebarConversations(
 	ordinarySessions: readonly SessionInfo[],
-	teamSessions: readonly DesktopTeamSidebarConversation[],
+	agentSessions: readonly (DesktopTeamSidebarConversation | DesktopSwarmSidebarConversation)[],
 	placement: SidebarConversationPlacement,
 ): SidebarConversationInfo[] {
-	let byTeamSessions = sidebarProjectionCache.get(ordinarySessions);
-	if (!byTeamSessions) {
-		byTeamSessions = new WeakMap();
-		sidebarProjectionCache.set(ordinarySessions, byTeamSessions);
+	let byAgentSessions = sidebarProjectionCache.get(ordinarySessions);
+	if (!byAgentSessions) {
+		byAgentSessions = new WeakMap();
+		sidebarProjectionCache.set(ordinarySessions, byAgentSessions);
 	}
-	let byPlacement = byTeamSessions.get(teamSessions);
+	let byPlacement = byAgentSessions.get(agentSessions);
 	if (!byPlacement) {
 		byPlacement = new Map();
-		byTeamSessions.set(teamSessions, byPlacement);
+		byAgentSessions.set(agentSessions, byPlacement);
 	}
 	const cacheKey = placementCacheKey(placement);
 	const cached = byPlacement.get(cacheKey);
 	if (cached) return cached;
 
-	const projectedTeams = teamSessions.filter((session) => samePlacement(session.placement, placement));
-	const teamPaths = new Set(projectedTeams.map((session) => normalizedPath(session.coordinationSessionPath)));
+	const projectedAgents = agentSessions.filter((session) => samePlacement(session.placement, placement));
+	const agentPaths = new Set(
+		projectedAgents.map((session) =>
+			normalizedPath(session.kind === "agent-team" ? session.coordinationSessionPath : session.coordinatorSessionId),
+		),
+	);
 	const projected = [
 		...ordinarySessions
-			.filter((session) => !teamPaths.has(normalizedPath(session.path)))
+			.filter((session) => !agentPaths.has(normalizedPath(session.path)))
 			.map((session): SidebarConversationInfo => ({ ...session, kind: "conversation" })),
-		...projectedTeams.map(
-			(session): SidebarConversationInfo => ({
-				kind: "agent-team",
-				id: session.teamSessionId,
-				path: session.coordinationSessionPath,
-				cwd: session.cwd,
-				firstMessage: session.sessionTitle,
-				modifiedAt: session.updatedAt,
-				teamId: session.teamId,
-				teamSessionId: session.teamSessionId,
-				memberAvatarUrls: session.memberAvatarUrls,
-				sessionTitle: session.sessionTitle,
-			}),
+		...projectedAgents.map(
+			(session): SidebarConversationInfo =>
+				session.kind === "agent-team"
+					? {
+							kind: "agent-team",
+							id: session.teamSessionId,
+							path: session.coordinationSessionPath,
+							cwd: session.cwd,
+							firstMessage: session.sessionTitle,
+							modifiedAt: session.updatedAt,
+							teamId: session.teamId,
+							teamSessionId: session.teamSessionId,
+							memberAvatarUrls: session.memberAvatarUrls,
+							sessionTitle: session.sessionTitle,
+						}
+					: {
+							kind: "agent-swarm",
+							id: session.swarmSessionId,
+							path: session.coordinatorSessionId,
+							cwd: session.cwd,
+							firstMessage: session.sessionTitle,
+							modifiedAt: session.updatedAt,
+							swarmSessionId: session.swarmSessionId,
+							workerCount: session.workerCount,
+							status: session.status,
+							sessionTitle: session.sessionTitle,
+						},
 		),
 	].sort((left, right) => right.modifiedAt - left.modifiedAt);
 	byPlacement.set(cacheKey, projected);
@@ -95,7 +134,9 @@ export function projectSidebarConversations(
 }
 
 export function sidebarConversationKey(session: SidebarConversationInfo): string {
-	return session.kind === "agent-team" ? `agent-team:${session.teamSessionId}` : `conversation:${session.path}`;
+	if (session.kind === "agent-team") return `agent-team:${session.teamSessionId}`;
+	if (session.kind === "agent-swarm") return `agent-swarm:${session.swarmSessionId}`;
+	return `conversation:${session.path}`;
 }
 
 /** Keeps source-specific identity rules out of the list components. */
@@ -107,6 +148,14 @@ export function sidebarConversationIdentity(
 		return {
 			key: sidebarConversationKey(session),
 			label: labels.conversationLabel ?? session.firstMessage,
+			mutable: true,
+		};
+	}
+	if (session.kind === "agent-swarm") {
+		return {
+			key: sidebarConversationKey(session),
+			label: session.sessionTitle || labels.untitledTeamLabel,
+			trailingAvatarUrls: [pixelBeeIconUrl("queen", SWARM_COORDINATOR_COLOR)],
 			mutable: true,
 		};
 	}
@@ -131,11 +180,13 @@ export function isSidebarConversationActive(
 }
 
 /**
- * 会话在工作空间里的记名键：团队会话按 teamSessionId 记，普通会话按文件路径记。
- * 展示（默认对话区）与清除（「清除对话」）必须用同一个键，否则两边判定会分叉。
+ * 会话在工作空间里的记名键：团队会话按 teamSessionId 记，蜂巢会话按 swarmSessionId 记，
+ * 普通会话按文件路径记。展示（默认对话区）与清除（「清除对话」）必须用同一个键。
  */
 export function sidebarConversationSpaceKey(session: SidebarConversationInfo): string {
-	return session.kind === "agent-team" ? session.teamSessionId : session.path;
+	if (session.kind === "agent-team") return session.teamSessionId;
+	if (session.kind === "agent-swarm") return session.swarmSessionId;
+	return session.path;
 }
 
 /**
@@ -153,7 +204,7 @@ export function sessionsInSelectedSpace<T extends SidebarConversationInfo>(
 }
 
 function samePlacement(
-	left: DesktopTeamSidebarConversation["placement"],
+	left: (DesktopTeamSidebarConversation | DesktopSwarmSidebarConversation)["placement"],
 	right: SidebarConversationPlacement,
 ): boolean {
 	if (left.kind !== right.kind) return false;

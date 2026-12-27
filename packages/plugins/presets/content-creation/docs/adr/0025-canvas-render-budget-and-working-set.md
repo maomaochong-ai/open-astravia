@@ -23,7 +23,7 @@
 4. **画布资产工作集**：新增 `collectCanvasAssets(project)` 与 `canvasAssetScopeKey(cwd, assets)`；面板只为当前画布节点图引用的资产解析预览，并用作用集签名作为 effect 依赖，任务进度等无关项目更新不再重新解析预览。
 5. **用 IntersectionObserver 替代轮询**：画布可见性变化由 `IntersectionObserver` 与窗口焦点事件驱动，移除 400ms 定时器。
 6. **浮层与子元素稳定化**：抽屉关闭时节点/资产筛选直接返回原集合；`Background` 提升为模块级元素，`MiniMap` 通过 `useMemo` 与稳定点击回调复用。
-7. **合成层与布局隔离**：视口增加 `will-change: transform`，节点根增加 `contain: layout style`，让平移/缩放停留在合成层并减少单节点样式/布局重算的波及范围。
+7. **合成层与布局隔离**：视口增加 `will-change: transform`，节点根增加 `contain: layout style`，让平移/缩放停留在合成层并减少单节点样式/布局重算的波及范围。（视口的强制 `will-change: transform` 会在 47+ 节点的大画布上固定整层重光栅，已由 [0033](0033-canvas-flicker-template-references-and-cancel.md) 撤销；节点 `contain: layout style` 保留。）
 
 ## 领域模型
 

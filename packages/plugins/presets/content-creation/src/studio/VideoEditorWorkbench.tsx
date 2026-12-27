@@ -589,36 +589,36 @@ export function VideoEditorWorkbench({
 
 	return (
 		<div
-			className="otv-ve-overlay"
+			className="cc-ve-overlay"
 			role="dialog"
 			aria-modal="true"
 			aria-label={t("editor.title")}
 			data-testid="video-editor-workbench"
 		>
-			<header className="otv-ve-header">
-				<div className="otv-ve-header-left">
+			<header className="cc-ve-header">
+				<div className="cc-ve-header-left">
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="close-video-editor-btn"
 						onClick={onClose}
 					>
 						<span className="icon-[lucide--arrow-left] block size-3.5" aria-hidden="true" />
 						<span>{backLabel}</span>
 					</button>
-					<span className="otv-ve-header-sep" aria-hidden="true" />
-					<div className="otv-ve-node-badge" title={projectTitle}>
+					<span className="cc-ve-header-sep" aria-hidden="true" />
+					<div className="cc-ve-node-badge" title={projectTitle}>
 						<span className="icon-[lucide--clapperboard] block size-3.5" aria-hidden="true" />
 						<span>{projectTitle}</span>
 					</div>
 				</div>
-				<div className="otv-ve-header-center">
-					<div className="otv-ve-seg-group" role="group" aria-label={t("studio.editor.aspect")}>
+				<div className="cc-ve-header-center">
+					<div className="cc-ve-seg-group" role="group" aria-label={t("studio.editor.aspect")}>
 						{(["16:9", "9:16", "1:1", "4:3"] as const).map((ratio) => (
 							<button
 								key={ratio}
 								type="button"
-								className="otv-editor-toggle"
+								className="cc-editor-toggle"
 								aria-pressed={editorAspect === ratio}
 								onClick={() => {
 									aspectTouchedRef.current = true;
@@ -629,12 +629,12 @@ export function VideoEditorWorkbench({
 							</button>
 						))}
 					</div>
-					<div className="otv-ve-seg-group" role="group" aria-label={t("studio.editor.resolutionGroup")}>
+					<div className="cc-ve-seg-group" role="group" aria-label={t("studio.editor.resolutionGroup")}>
 						{(["720p", "1080p"] as const).map((resolution) => (
 							<button
 								key={resolution}
 								type="button"
-								className="otv-editor-toggle"
+								className="cc-editor-toggle"
 								aria-pressed={exportResolution === resolution}
 								onClick={() => setExportResolution(resolution)}
 							>
@@ -643,10 +643,10 @@ export function VideoEditorWorkbench({
 						))}
 					</div>
 				</div>
-				<div className="otv-ve-header-right">
+				<div className="cc-ve-header-right">
 					<span
 						role="status"
-						className="otv-ve-save-pill"
+						className="cc-ve-save-pill"
 						data-saving={saving || exporting}
 						data-testid="editor-save-pill"
 					>
@@ -657,7 +657,7 @@ export function VideoEditorWorkbench({
 						<span>{t(saving || exporting ? "studio.editor.saving" : "studio.editor.saved")}</span>
 					</span>
 					{exportResult ? (
-						<button type="button" className="otv-ve-header-btn" onClick={() => setPreviewOpen(true)}>
+						<button type="button" className="cc-ve-header-btn" onClick={() => setPreviewOpen(true)}>
 							<span className="icon-[lucide--play] block size-3.5" aria-hidden="true" />
 							<span>{t("studio.editor.previewResult")}</span>
 						</button>
@@ -665,7 +665,7 @@ export function VideoEditorWorkbench({
 					<button
 						type="button"
 						aria-pressed={settingsOpen}
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						onClick={() => setSettingsOpen((value) => !value)}
 					>
 						{t("studio.editor.projectSettings")}
@@ -673,7 +673,7 @@ export function VideoEditorWorkbench({
 					{exporting ? (
 						<button
 							type="button"
-							className="otv-ve-header-btn otv-ve-export-cancel"
+							className="cc-ve-header-btn cc-ve-export-cancel"
 							data-testid="editor-export-cancel"
 							onClick={() => exportAbortRef.current?.abort()}
 						>
@@ -684,7 +684,7 @@ export function VideoEditorWorkbench({
 					<button
 						type="button"
 						disabled={exporting}
-						className="otv-ve-export-btn"
+						className="cc-ve-export-btn"
 						data-testid="render-export-btn"
 						onClick={() => {
 							setExportResult(null);
@@ -697,13 +697,13 @@ export function VideoEditorWorkbench({
 				</div>
 			</header>
 			{message ? (
-				<div className="otv-ve-header-message" role="status" data-testid="editor-message">
+				<div className="cc-ve-header-message" role="status" data-testid="editor-message">
 					{message}
 				</div>
 			) : null}
 			{exporting && exportProgress !== null ? (
 				<div
-					className="otv-ve-render-progress"
+					className="cc-ve-render-progress"
 					role="progressbar"
 					aria-label={t("timeline.export.exporting")}
 					aria-valuemin={0}
@@ -711,26 +711,26 @@ export function VideoEditorWorkbench({
 					aria-valuenow={Math.round(exportProgress * 100)}
 				>
 					<div
-						className="otv-ve-render-progress-bar"
+						className="cc-ve-render-progress-bar"
 						style={{ width: `${Math.round(exportProgress * 100)}%` }}
 					/>
 				</div>
 			) : null}
 			{settingsOpen ? (
-				<div className="otv-ve-export-settings">
-					<label className="otv-ve-field">
+				<div className="cc-ve-export-settings">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.settings.fps")}</span>
-						<select className="otv-ve-input" value={fps} onChange={(event) => setFps(Number(event.target.value))}>
+						<select className="cc-ve-input" value={fps} onChange={(event) => setFps(Number(event.target.value))}>
 							<option value={24}>24</option>
 							<option value={25}>25</option>
 							<option value={30}>30</option>
 							<option value={60}>60</option>
 						</select>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.settings.resolution")}</span>
 						<select
-							className="otv-ve-input"
+							className="cc-ve-input"
 							value={exportResolution}
 							onChange={(event) => setExportResolution(event.target.value === "1080p" ? "1080p" : "720p")}
 						>
@@ -738,10 +738,10 @@ export function VideoEditorWorkbench({
 							<option value="1080p">1080P</option>
 						</select>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.fontSize")}</span>
 						<input
-							className="otv-ve-input"
+							className="cc-ve-input"
 							type="number"
 							min={16}
 							max={120}
@@ -749,28 +749,28 @@ export function VideoEditorWorkbench({
 							onChange={(event) => setSubtitleStyle({ ...subtitleStyle, fontSize: Number(event.target.value) || 48 })}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.color")}</span>
 						<input
-							className="otv-ve-input"
+							className="cc-ve-input"
 							type="color"
 							value={subtitleStyle.color}
 							onChange={(event) => setSubtitleStyle({ ...subtitleStyle, color: event.target.value })}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.outline")}</span>
 						<input
-							className="otv-ve-input"
+							className="cc-ve-input"
 							type="color"
 							value={subtitleStyle.outlineColor}
 							onChange={(event) => setSubtitleStyle({ ...subtitleStyle, outlineColor: event.target.value })}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.alignment")}</span>
 						<select
-							className="otv-ve-input"
+							className="cc-ve-input"
 							value={subtitleStyle.alignment}
 							onChange={(event) =>
 								setSubtitleStyle({ ...subtitleStyle, alignment: event.target.value as "top" | "middle" | "bottom" })
@@ -781,13 +781,13 @@ export function VideoEditorWorkbench({
 							<option value="bottom">{t("studio.editor.subtitle.alignBottom")}</option>
 						</select>
 					</label>
-					<span className="otv-ve-field-note">{t("studio.editor.settings.hint")}</span>
+					<span className="cc-ve-field-note">{t("studio.editor.settings.hint")}</span>
 				</div>
 			) : null}
-			<div className="otv-ve-main">
-				<aside className="otv-ve-bin" aria-label={t("studio.editor.binLabel")}>
-					<div className="otv-ve-bin-tabs">
-						<div className="otv-ve-bin-tablist" role="tablist" aria-label={t("studio.editor.binLabel")}>
+			<div className="cc-ve-main">
+				<aside className="cc-ve-bin" aria-label={t("studio.editor.binLabel")}>
+					<div className="cc-ve-bin-tabs">
+						<div className="cc-ve-bin-tablist" role="tablist" aria-label={t("studio.editor.binLabel")}>
 							{(
 								[
 									["canvas", "editor.tab.canvas", "icon-[lucide--layers]"],
@@ -799,7 +799,7 @@ export function VideoEditorWorkbench({
 									key={id}
 									type="button"
 									role="tab"
-									className="otv-editor-toggle"
+									className="cc-editor-toggle"
 									aria-selected={tab === id}
 									aria-pressed={tab === id}
 									data-testid={`editor-bin-tab-${id}`}
@@ -810,20 +810,20 @@ export function VideoEditorWorkbench({
 								</button>
 							))}
 						</div>
-						<div className="otv-ve-bin-panel" role="tabpanel">
+						<div className="cc-ve-bin-panel" role="tabpanel">
 							{tab === "canvas" ? (
-								<div className="otv-ve-bin-actions">
-									<div className="otv-ve-bin-actions-row">
+								<div className="cc-ve-bin-actions">
+									<div className="cc-ve-bin-actions-row">
 										<button
 											type="button"
-											className="otv-ve-header-btn otv-ve-full-btn"
+											className="cc-ve-header-btn cc-ve-full-btn"
 											onClick={() => void addAllToTimeline()}
 										>
 											{t("studio.editor.addAll")}
 										</button>
 										<button
 											type="button"
-											className="otv-ve-header-btn otv-ve-full-btn"
+											className="cc-ve-header-btn cc-ve-full-btn"
 											onClick={() => void closeVideoGaps()}
 										>
 											{t("studio.editor.closeGaps")}
@@ -832,10 +832,10 @@ export function VideoEditorWorkbench({
 								</div>
 							) : null}
 							{tab === "assets" ? (
-								<div className="otv-ve-bin-actions">
+								<div className="cc-ve-bin-actions">
 									<button
 										type="button"
-										className="otv-editor-toggle otv-ve-full-btn"
+										className="cc-editor-toggle cc-ve-full-btn"
 										disabled={uploading}
 										data-testid="editor-upload-btn"
 										onClick={() => uploadInputRef.current?.click()}
@@ -846,7 +846,7 @@ export function VideoEditorWorkbench({
 									<input
 										ref={uploadInputRef}
 										type="file"
-										className="otv-ve-hidden-input"
+										className="cc-ve-hidden-input"
 										accept="video/*,image/*,audio/*"
 										multiple
 										data-testid="editor-upload-input"
@@ -858,13 +858,13 @@ export function VideoEditorWorkbench({
 									/>
 								</div>
 							) : null}
-							<div className="otv-ve-bin-scroll">
+							<div className="cc-ve-bin-scroll">
 								{tab === "subtitles" ? (
 									<div className="flex min-h-0 flex-col gap-2">
-										<div className="otv-ve-bin-actions-row">
+										<div className="cc-ve-bin-actions-row">
 											<button
 												type="button"
-												className="otv-ve-header-btn"
+												className="cc-ve-header-btn"
 												data-testid="editor-add-subtitle"
 												onClick={addSubtitleCue}
 											>
@@ -876,18 +876,18 @@ export function VideoEditorWorkbench({
 											</span>
 										</div>
 										{cues.length === 0 ? (
-											<div className="otv-ve-bin-empty">
+											<div className="cc-ve-bin-empty">
 												<span className="icon-[lucide--captions] block size-5" aria-hidden="true" />
 												<span>{t("studio.editor.subtitleEmpty")}</span>
 											</div>
 										) : (
-											<ul className="otv-ve-sub-list m-0 list-none p-0" data-testid="editor-subtitle-list">
+											<ul className="cc-ve-sub-list m-0 list-none p-0" data-testid="editor-subtitle-list">
 												{cues.map((cue, index) => {
 													const selected = selection?.kind === "subtitle" && selection.id === String(index);
 													return (
 														<li
 															key={index}
-															className={`otv-ve-sub-cue-card${selected ? " is-selected" : ""}`}
+															className={`cc-ve-sub-cue-card${selected ? " is-selected" : ""}`}
 															data-testid={`editor-subtitle-cue-${index}`}
 															role="button"
 															tabIndex={0}
@@ -899,13 +899,13 @@ export function VideoEditorWorkbench({
 																}
 															}}
 														>
-															<div className="otv-ve-sub-cue-head">
-																<span className="otv-ve-sub-cue-time">
+															<div className="cc-ve-sub-cue-head">
+																<span className="cc-ve-sub-cue-time">
 																	{(cue.startMs / 1000).toFixed(1)}s - {(cue.endMs / 1000).toFixed(1)}s
 																</span>
 																<button
 																	type="button"
-																	className="otv-ve-header-btn otv-ve-header-btn-icon"
+																	className="cc-ve-header-btn cc-ve-header-btn-icon"
 																	aria-label={t("studio.editor.subtitle.delete")}
 																	title={t("studio.editor.subtitle.delete")}
 																	data-testid={`editor-subtitle-delete-${index}`}
@@ -917,7 +917,7 @@ export function VideoEditorWorkbench({
 																	<span className="icon-[lucide--trash-2] block size-3.5" aria-hidden="true" />
 																</button>
 															</div>
-															<p className="otv-ve-sub-cue-text">{cue.text}</p>
+															<p className="cc-ve-sub-cue-text">{cue.text}</p>
 														</li>
 													);
 												})}
@@ -925,15 +925,15 @@ export function VideoEditorWorkbench({
 										)}
 									</div>
 								) : assets.length === 0 ? (
-									<div className="otv-ve-bin-empty">
+									<div className="cc-ve-bin-empty">
 										<span className="icon-[lucide--image] block size-5" aria-hidden="true" />
 										<span>{t("editor.empty")}</span>
 									</div>
 								) : (
-									<div className="otv-ve-media-list">
+									<div className="cc-ve-media-list">
 										{assets.map((asset) => (
-											<div key={asset.id} className="otv-ve-media-card" data-testid={`editor-media-card-${asset.id}`}>
-												<div className="otv-ve-media-thumb">
+											<div key={asset.id} className="cc-ve-media-card" data-testid={`editor-media-card-${asset.id}`}>
+												<div className="cc-ve-media-thumb">
 													{asset.previewUrl && asset.kind === "image" ? (
 														<img src={asset.previewUrl} alt={asset.name} loading="lazy" />
 													) : asset.previewUrl && asset.kind === "video" ? (
@@ -951,18 +951,18 @@ export function VideoEditorWorkbench({
 														/>
 													)}
 												</div>
-												<div className="otv-ve-media-meta">
-													<div className="otv-ve-media-name-row">
-														<span className="otv-ve-media-name">{asset.name}</span>
+												<div className="cc-ve-media-meta">
+													<div className="cc-ve-media-name-row">
+														<span className="cc-ve-media-name">{asset.name}</span>
 													</div>
-													<span className="otv-ve-media-sub">
+													<span className="cc-ve-media-sub">
 														{t(`studio.assets.filter.${asset.kind}`)}
 														{asset.duration ? ` · ${asset.duration.toFixed(1)}s` : ""}
 													</span>
 												</div>
 												<button
 													type="button"
-													className="otv-editor-toggle"
+													className="cc-editor-toggle"
 													aria-label={`${t("editor.add")} ${asset.name}`}
 													title={t("editor.add")}
 													data-testid={`editor-media-add-${asset.id}`}
@@ -978,7 +978,7 @@ export function VideoEditorWorkbench({
 						</div>
 					</div>
 				</aside>
-				<div className="otv-ve-center" ref={centerRef}>
+				<div className="cc-ve-center" ref={centerRef}>
 					<TimelineWorkspace
 						project={currentProject}
 						runtime={runtime}
@@ -1004,7 +1004,7 @@ export function VideoEditorWorkbench({
 						}}
 					/>
 				</div>
-				<aside className="otv-ve-right">
+				<aside className="cc-ve-right">
 					<EditorInspector
 						project={currentProject}
 						selection={selection}

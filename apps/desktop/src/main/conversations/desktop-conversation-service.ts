@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
 import type { AgentTeamDocument } from "@astravia/agent-team";
+import { CodingAgentSandboxUnavailableError } from "@astravia/coding-agent/host-services";
 import { CODING_AGENT_SESSION_TITLE_GENERATE } from "@astravia/coding-agent/session-extensions";
 import {
 	isSessionError,
@@ -16,13 +17,14 @@ import {
 import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@astravia/runtime-desktop";
 import { isSshProjectUri, normalizeProjectCwd } from "@astravia/ssh-transport";
 import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
 import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
-import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
+import { assertSandboxAvailableForMode, SandboxUnavailableError } from "../sandbox/capability.js";
 import { emitConversationListChanged } from "./conversation-list-events.js";
 import {
 	type ConversationOwnershipCatalogPort,
@@ -38,12 +40,14 @@ import { readSessionAgentBinding, recordSessionAgentBinding } from "./session-ag
 import { recordSessionAgentMode } from "./session-agent-mode-store.js";
 import { type ResolvedSessionAgentProfile, resolveSessionAgentProfile } from "./session-agent-profile.js";
 import { DesktopSessionCreationTrace } from "./session-creation-trace.js";
+import { resolveSessionDefaultExecutionMode } from "./session-default-execution-mode.js";
 import {
 	isConversationCwd,
 	readDesktopSessionHeader,
 	resolveSessionDirForCwd,
 	resolveSessionListCwd,
 } from "./session-paths.js";
+import { readSessionSwarmOptOut, recordSessionSwarmOptOut } from "./session-swarm-opt-out-store.js";
 
 const log = getAppLogger("conversation-service");
 
@@ -57,7 +61,8 @@ export type DesktopConversationErrorCode =
 	| "TURN_ABORTED"
 	| "TURN_FAILED"
 	/** 新建会话时指定的 Agent 已不存在（列表过期或并发删除）；恢复既有会话不会报这个，见 createSession。 */
-	| "AGENT_PROFILE_UNAVAILABLE";
+	| "AGENT_PROFILE_UNAVAILABLE"
+	| "SANDBOX_UNAVAILABLE";
 
 /** 兜底标题：首条用户文本压成单行、截到 30 字符，与语言无关。 */
 function fallbackSessionTitle(text: string): string {
@@ -220,27 +225,65 @@ export class DesktopConversationService {
 			// 桌面配置读一次就够：沙箱检查要用默认执行模式，随后的配置解析也要用它。
 			// 每次都读要走「读文件 + 迁移 + 读 SSH 主机 + 解析」并且串行排队，重复读只会拖慢创建。
 			const desktopConfig = await trace.measure("read-desktop-config", () => readDesktopConfig());
-			await trace.measure("sandbox-check", () =>
-				assertSandboxAvailableForMode(config?.executionMode, async () => desktopConfig.defaultExecutionMode),
-			);
+			try {
+				await trace.measure("sandbox-check", () =>
+					assertSandboxAvailableForMode(config?.executionMode, async () =>
+						resolveSessionDefaultExecutionMode(desktopConfig, config?.sessionPath),
+					),
+				);
+			} catch (error) {
+				if (error instanceof SandboxUnavailableError) {
+					throw new DesktopConversationError("SANDBOX_UNAVAILABLE", error.message, {
+						platform: error.capability.platform,
+						reason: error.capability.reason ?? "unknown_error",
+						backend: error.capability.backend,
+					});
+				}
+				throw error;
+			}
 			// 绑定的 Agent：新建取渲染层传入的身份，恢复取会话目录旁挂的记录。
 			// 能力白名单在这里由主进程查表折算，渲染层始终只经手身份。
 			const agentProfile = await trace.measure("resolve-agent-profile", () => this.resolveBoundAgentProfile(config));
+			// 「不用蜂巢」是会话身份：新建时由调用方传入，恢复时从会话目录旁的记录读回，重启后仍生效。
+			const existingSessionPath =
+				config?.sessionPath && isAbsolute(config.sessionPath) ? resolve(config.sessionPath) : undefined;
+			const withoutSwarm =
+				config?.withoutSwarm === true ||
+				(existingSessionPath
+					? await trace.measure("read-swarm-opt-out", () => readSessionSwarmOptOut(existingSessionPath))
+					: false);
+			const swarmTools =
+				source !== "automation" && !withoutSwarm ? swarmSessionService.toolRegistrations() : undefined;
 			const resolvedConfig = await trace.measure("resolve-config", () =>
 				resolveDesktopSessionConfig(
-					agentProfile
-						? {
-								...config,
-								agentConfiguration: agentProfile.agentConfiguration,
-								systemPromptVolatileAddon: agentProfile.systemPromptVolatileAddon,
-							}
-						: config,
+					{
+						...config,
+						...(agentProfile
+							? {
+									agentConfiguration: agentProfile.agentConfiguration,
+									systemPromptVolatileAddon: agentProfile.systemPromptVolatileAddon,
+								}
+							: {}),
+						...(swarmTools ? { sessionRuntimeTools: swarmTools } : {}),
+					},
 					kind,
 					source,
 					desktopConfig,
 				),
 			);
-			const result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
+			let result: { sessionId: string };
+			try {
+				result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
+			} catch (error) {
+				if (error instanceof CodingAgentSandboxUnavailableError) {
+					throw new DesktopConversationError("SANDBOX_UNAVAILABLE", error.message, {
+						platform: error.platform,
+						reason: error.reason,
+						backend: null,
+					});
+				}
+				throw error;
+			}
 			const sessionPath = this.runtime.getSessionPath(result.sessionId);
 			if (!sessionPath) {
 				throw new DesktopConversationError("TURN_FAILED", "Runtime did not expose the created session path.");
@@ -248,6 +291,9 @@ export class DesktopConversationService {
 			// 工作模式在这里固化：新会话写入当前默认值，历史会话补写回落值。
 			// 已有记录不覆盖，所以之后改默认值不会改写任何已存在会话。
 			await trace.measure("record-agent-mode", () => recordSessionAgentMode(sessionPath, resolvedConfig.agentMode));
+			if (withoutSwarm) {
+				await trace.measure("record-swarm-opt-out", () => recordSessionSwarmOptOut(sessionPath));
+			}
 			// Agent 归属同样只固化一次：会话属于哪个 Agent 是会话身份，中途不可改。
 			if (agentProfile) {
 				await trace.measure("record-agent-binding", () =>
@@ -272,6 +318,10 @@ export class DesktopConversationService {
 				source,
 				...(agentProfile ? { agentProfileId: agentProfile.agentProfileId } : {}),
 			};
+			// 重启后蜂巢状态的内存缓存为空；会话打开时从会话文档恢复，对话页卡片与活动面板才能立刻显示。
+			if (source !== "automation" && !withoutSwarm) {
+				swarmSessionService.findByCoordinator(result.sessionId);
+			}
 			trace.complete({ sessionId: result.sessionId, kind, source });
 			return session;
 		} catch (error) {

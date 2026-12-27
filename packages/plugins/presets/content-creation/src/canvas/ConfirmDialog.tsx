@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ReactNode, useEffect } from "react";
+import { PluginPortal } from "./PluginPortal";
 import { useDialogFocus } from "./use-dialog-focus";
 
 export interface ConfirmDialogProps {
@@ -49,10 +50,10 @@ export function ConfirmDialog({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [loading, onCancel]);
 
-	return (
-		<div className="otv-confirm-viewport" data-testid="confirm-dialog-viewport">
+	const dialog = (
+		<div className="cc-confirm-viewport" data-testid="confirm-dialog-viewport">
 			<div
-				className="otv-confirm-backdrop otv-modal-backdrop absolute inset-0 bg-black/45"
+				className="cc-confirm-backdrop cc-modal-backdrop absolute inset-0 bg-black/45"
 				data-testid="confirm-dialog-backdrop"
 				onPointerDown={(event) => {
 					if (!loading && event.target === event.currentTarget) onCancel();
@@ -64,19 +65,19 @@ export function ConfirmDialog({
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
-				className="otv-popover otv-confirm-dialog"
+				className="cc-popover cc-confirm-dialog"
 				data-testid={testId}
 			>
-				<div className="otv-confirm-body">
-					<h2 className="otv-confirm-title">{title}</h2>
-					{message ? <div className="otv-confirm-message">{message}</div> : null}
-					{description ? <p className="otv-confirm-description">{description}</p> : null}
-					{error ? <div className="otv-confirm-error">{error}</div> : null}
+				<div className="cc-confirm-body">
+					<h2 className="cc-confirm-title">{title}</h2>
+					{message ? <div className="cc-confirm-message">{message}</div> : null}
+					{description ? <p className="cc-confirm-description">{description}</p> : null}
+					{error ? <div className="cc-confirm-error">{error}</div> : null}
 				</div>
-				<footer className="otv-confirm-footer">
+				<footer className="cc-confirm-footer">
 					<button
 						type="button"
-						className="otv-subbar-btn"
+						className="cc-subbar-btn"
 						data-testid="confirm-dialog-cancel"
 						data-confirm-role="cancel"
 						disabled={loading}
@@ -88,7 +89,7 @@ export function ConfirmDialog({
 					</button>
 					<button
 						type="button"
-						className={`otv-subbar-btn${tone === "danger" ? " otv-confirm-danger" : " otv-subbar-export-btn"}`}
+						className={`cc-subbar-btn${tone === "danger" ? " cc-confirm-danger" : " cc-subbar-export-btn"}`}
 						data-testid="confirm-dialog-confirm"
 						data-confirm-role="confirm"
 						disabled={loading}
@@ -103,4 +104,5 @@ export function ConfirmDialog({
 			</div>
 		</div>
 	);
+	return <PluginPortal>{dialog}</PluginPortal>;
 }

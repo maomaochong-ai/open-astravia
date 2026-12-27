@@ -74,6 +74,7 @@ describe("Coding Agent Child Composition policy", () => {
 			activation: { mode: "explicit", toolNames: ["read", "mcp_parent_lookup"] },
 			inheritedMcpView,
 			skillPolicy: { mode: "inherit" },
+			sandboxAuthorizationRoute: CHILD_ROUTE,
 		};
 		const compositionCalls: Array<{
 			readonly options: CodingAgentRuntimeCompositionOptions;
@@ -191,12 +192,15 @@ describe("Coding Agent Child Composition policy", () => {
 			activation: { mode: "scope", scope: "cli" },
 			inheritedMcpView: { tools: [] },
 			skillPolicy: { mode: "allow", names: ["allowed"] },
+			sandboxAuthorizationRoute: CHILD_ROUTE,
 		});
 
 		expect(childOptions?.promptResourceSource?.getSkills().skills.map(({ name }) => name)).toEqual(["allowed"]);
 		expect(resourceSource.getSkills().skills.map(({ name }) => name)).toEqual(["allowed", "hidden"]);
 	});
 });
+
+const CHILD_ROUTE = { parentSessionId: "parent", subagentSessionId: "child", taskName: "child task" };
 
 function compositionFixture() {
 	const createAssembly = vi.fn(async (request: RuntimeSessionCreateRequest) =>

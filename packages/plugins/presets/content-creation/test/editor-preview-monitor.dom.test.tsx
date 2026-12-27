@@ -68,23 +68,23 @@ describe("EditorPreviewMonitor", () => {
 
 	it("renders the upstream monitor stage structure, badge, timecode and subtitle overlay", () => {
 		const { container } = renderMonitor();
-		expect(container.querySelector(".otv-ve-monitor")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-stage-viewport")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-stage-bounds")).toBeTruthy();
-		const frame = container.querySelector(".otv-ve-stage-frame") as HTMLElement;
+		expect(container.querySelector(".cc-ve-monitor")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-stage-viewport")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-stage-bounds")).toBeTruthy();
+		const frame = container.querySelector(".cc-ve-stage-frame") as HTMLElement;
 		expect(frame).toBeTruthy();
 		expect(frame.getAttribute("data-preview-frame")).toBe("16:9");
-		expect(container.querySelector(".otv-ve-stage-badge")?.textContent).toBe("16:9 · 1080P");
+		expect(container.querySelector(".cc-ve-stage-badge")?.textContent).toBe("16:9 · 1080P");
 		expect(container.querySelector("video")?.getAttribute("style")).toContain("brightness(1.1)");
 		expect(screen.getByTestId("preview-timecode-now").textContent).toBe("00:01:15");
 		expect(screen.getByTestId("preview-timecode-total").textContent).toBe("00:05:00");
-		const cue = container.querySelector(".otv-ve-subtitle-overlay .otv-ve-subtitle-cue.style-cinema");
+		const cue = container.querySelector(".cc-ve-subtitle-overlay .cc-ve-subtitle-cue.style-cinema");
 		expect(cue?.textContent).toBe("Hello world");
 	});
 
 	it("toggles playback from the stage click and routes transport controls", () => {
 		const { container, props } = renderMonitor();
-		fireEvent.click(container.querySelector(".otv-ve-stage-viewport")!);
+		fireEvent.click(container.querySelector(".cc-ve-stage-viewport")!);
 		expect(props.onTogglePlay).toHaveBeenCalledOnce();
 		fireEvent.click(screen.getByTestId("preview-play-toggle"));
 		expect(props.onTogglePlay).toHaveBeenCalledTimes(2);
@@ -120,7 +120,7 @@ describe("EditorPreviewMonitor", () => {
 	it("renders the empty state when no clips or preview urls exist", () => {
 		const project = createContentProject("C:/project");
 		const { container } = renderMonitor({ project, previewUrls: new Map() });
-		expect(container.querySelector(".otv-ve-stage-empty")?.textContent).toContain("preview.placeholder");
+		expect(container.querySelector(".cc-ve-stage-empty")?.textContent).toContain("preview.placeholder");
 		expect(screen.getByTestId("preview-timecode-now").textContent).toBe("00:01:15");
 	});
 });

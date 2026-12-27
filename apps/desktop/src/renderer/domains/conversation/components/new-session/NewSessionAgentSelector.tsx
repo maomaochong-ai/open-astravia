@@ -1,6 +1,7 @@
 import { teamMemberAvatarUrls, useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import { useLocalizedAgentTeamDocument } from "@shared/agent-teams/agent-team-localization";
 import { BotAvatar } from "@shared/components/BotAvatar";
+import { pixelBeeIconUrl, SWARM_COORDINATOR_COLOR } from "@shared/lib/pixel-bee-icon";
 import { type AgentTeamDocument, listLibraryAgentProfiles } from "@astravia/agent-team";
 import { cn } from "@shared/lib/utils";
 import { StagePickerListView, type StagePickerOptionView } from "@astravia-org/theme-ui/chat/StagePickerListView";
@@ -15,12 +16,14 @@ import {
 	filterTargetOptions,
 	type NewSessionTargetKey,
 	type NewSessionTargetOption,
+	SWARM_TARGET_KEY,
 	teamTargetKey,
 } from "./target";
 
 export interface NewSessionAgentSelectorProps {
 	readonly selectedKey: NewSessionTargetKey | null;
 	readonly onSelect: (targetKey: NewSessionTargetKey | null) => void;
+	readonly onStartSwarm?: () => void;
 	readonly className?: string;
 }
 
@@ -34,6 +37,7 @@ const SEARCH_THRESHOLD = 5;
 export function NewSessionAgentSelector({
 	selectedKey,
 	onSelect,
+	onStartSwarm,
 	className,
 }: NewSessionAgentSelectorProps): JSX.Element {
 	const { t } = useTranslation("chat");
@@ -95,6 +99,17 @@ export function NewSessionAgentSelector({
 	);
 	const visibleTeams = useMemo(() => filterTargetOptions(teamOptions, query), [teamOptions, query]);
 	const visibleAgents = useMemo(() => filterTargetOptions(agentOptions, query), [agentOptions, query]);
+	const swarmOption: NewSessionTargetOption = {
+		targetKey: SWARM_TARGET_KEY,
+		title: t("newSession.agentSelector.swarm"),
+		subtitle: t("newSession.agentSelector.swarmSubtitle"),
+		avatarUrls: [pixelBeeIconUrl("queen", SWARM_COORDINATOR_COLOR)],
+		selected: false,
+	};
+	const visibleSwarm = useMemo(
+		() => (filterTargetOptions([swarmOption], query).length > 0 ? [swarmOption] : []),
+		[query, swarmOption],
+	);
 	const selectedOption = [...teamOptions, ...agentOptions].find((option) => option.targetKey === selectedKey);
 	const searchVisible = teamOptions.length + agentOptions.length > SEARCH_THRESHOLD;
 
@@ -104,10 +119,15 @@ export function NewSessionAgentSelector({
 	}, []);
 	const handleSelect = useCallback(
 		(next: string | null) => {
+			if (next === SWARM_TARGET_KEY) {
+				handleOpenChange(false);
+				onStartSwarm?.();
+				return;
+			}
 			onSelect(next as NewSessionTargetKey | null);
 			handleOpenChange(false);
 		},
-		[handleOpenChange, onSelect],
+		[handleOpenChange, onSelect, onStartSwarm],
 	);
 
 	const triggerLabel = selectedOption
@@ -158,6 +178,7 @@ export function NewSessionAgentSelector({
 							sections={[
 								{ label: t("newSession.agentSelector.groupTeams"), options: visibleTeams.map(toStageOption) },
 								{ label: t("newSession.agentSelector.groupAgents"), options: visibleAgents.map(toStageOption) },
+								{ label: t("newSession.agentSelector.groupSwarm"), options: visibleSwarm.map(toStageOption) },
 							]}
 							labels={{
 								searchPlaceholder: t("newSession.agentSelector.searchPlaceholder"),

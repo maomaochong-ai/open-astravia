@@ -618,3 +618,46 @@ func TestTransport_CursorPersisted(t *testing.T) {
 // Compile-time check that we satisfy transport.Transport. (Already in
 // wechat.go but doubling here makes test failures clearer.)
 var _ transport.Transport = (*Transport)(nil)
+
+type denyWechatAdmitHandler struct {
+	mu  sync.Mutex
+	got []transport.InboundMessage
+}
+
+func (h *denyWechatAdmitHandler) HandleInbound(_ context.Context, m transport.InboundMessage) error {
+	h.mu.Lock()
+	h.got = append(h.got, m)
+	h.mu.Unlock()
+	return nil
+}
+
+func (h *denyWechatAdmitHandler) Admit(transport.Sender) bool { return false }
+
+func TestDispatchInbound_DeniedSenderDoesNotTouchQuotaOrContextToken(t *testing.T) {
+	tr, _, _ := newBoundTransport(t)
+
+	// Exhaust quota for "stranger": OnInbound would reset it to full if called.
+	for range 10 {
+		tr.quota.RecordSend("stranger")
+	}
+	if got := tr.quota.Remaining("stranger"); got != 0 {
+		t.Fatalf("setup: Remaining = %d, want 0", got)
+	}
+
+	h := &denyWechatAdmitHandler{}
+	tr.dispatchInbound(context.Background(), &ilink.WeixinMessage{
+		FromUserID:   "stranger",
+		ContextToken: "ctx-stranger",
+		ItemList: []ilink.MessageItem{{
+			Type:     ilink.MessageItemTypeText,
+			TextItem: &ilink.TextItem{Text: "hi"},
+		}},
+	}, h)
+
+	if got := tr.quota.Remaining("stranger"); got != 0 {
+		t.Errorf("denied sender must not reset quota, Remaining = %d", got)
+	}
+	if tok := tr.store.ContextToken("stranger"); tok != "" {
+		t.Errorf("denied sender must not persist context token, got %q", tok)
+	}
+}

@@ -12,7 +12,7 @@ import {
 import { type ChatBackgroundId, getStoredChatBackgroundId } from "../theme/chat-appearance";
 import { type CursorStyle, getStoredCursorStyle } from "../theme/cursor";
 import { getStoredNewSessionTextureId, type NewSessionTextureId } from "../theme/new-session-texture";
-import { getStoredOrnamentId, type OrnamentId } from "../theme/ornament";
+import { getStoredOrnamentId, type OrnamentId, syncWinterOrnament } from "../theme/ornament";
 import type { PluginDecor, PluginDecorId } from "../theme/plugin-decor";
 import { getStoredFont, type UiFontFamily } from "../theme/ui-font";
 
@@ -86,6 +86,7 @@ export type SettingsTab =
 	| "remote"
 	| "sshHosts"
 	| "experimental"
+	| "swarm"
 	| "spaces"
 	| "about";
 
@@ -105,6 +106,7 @@ export type { UiFontFamily };
  */
 export const fontAtom = atom<UiFontFamily>(getStoredFont());
 export type { OrnamentId };
+syncWinterOrnament();
 /** 新会话页装饰件位当前挂着谁。 */
 export const heroOrnamentAtom = atom<OrnamentId | PluginDecorId>(getStoredOrnamentId());
 export type { NewSessionTextureId };
@@ -166,7 +168,8 @@ export interface SandboxPermissionDrawerState {
 	onAllowSession?: () => void;
 }
 
-export const sandboxPermissionDrawerAtom = atom<SandboxPermissionDrawerState | null>(null);
+/** 每个会话当前要展示的沙箱审批抽屉；按会话 runtimeId 索引，互不阻塞。 */
+export const sandboxPermissionDrawersAtom = atom<Record<string, SandboxPermissionDrawerState>>({});
 
 /**
  * 全局 Command Menu（⌘K）的开合。放 atom 而非组件内部 state：唤起点有两个

@@ -243,33 +243,73 @@ interface LayerSize {
 	readonly height: number;
 }
 
+const RESIZING_ATTRIBUTE = "data-resizing";
+
+/** 拖拽侧栏/活动面板期间，宿主会在 <html> 上挂 data-resizing。 */
+function isResizingDocument(): boolean {
+	return typeof document !== "undefined" && document.documentElement.hasAttribute(RESIZING_ATTRIBUTE);
+}
+
 /**
  * 量出底衬的实际像素尺寸，交给 SVG 的遮罩与填充矩形。
  *
  * 不能只写 `100%`：Chromium 会缓存 `<mask>` 里按百分比算出的内容，容器变宽时
  * （例如活动面板打开 → 拖宽 → 关掉）遮罩仍停在旧宽度，多出来的那一截就是空白。
  * 写成具体像素后，尺寸一变属性就变，遮罩随之失效重画。
+ *
+ * 拖拽期间不逐帧更新：每帧改一次属性会让整张遮罩重新栅格化，之前只能把底纹整个
+ * 藏掉；这里冻结到松手后再量一次，期间由 SVG 的 viewBox 拉伸补满容器，纹理一直在。
  */
 function useLayerSize(): readonly [RefObject<HTMLDivElement | null>, LayerSize | null] {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [size, setSize] = useState<LayerSize | null>(null);
+	const pendingRef = useRef<LayerSize | null>(null);
 
 	useLayoutEffect(() => {
 		const node = ref.current;
 		if (!node) return;
-		const update = (width: number, height: number): void => {
+		const apply = (width: number, height: number): void => {
 			const next = { width: Math.ceil(width), height: Math.ceil(height) };
+			if (next.width <= 0 || next.height <= 0) return;
 			setSize((prev) => (prev && prev.width === next.width && prev.height === next.height ? prev : next));
 		};
-		const rect = node.getBoundingClientRect();
-		update(rect.width, rect.height);
-		if (typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver((entries) => {
-			const box = entries[0]?.contentRect;
-			if (box) update(box.width, box.height);
+		const update = (width: number, height: number): void => {
+			if (isResizingDocument()) {
+				pendingRef.current = { width: Math.ceil(width), height: Math.ceil(height) };
+				return;
+			}
+			pendingRef.current = null;
+			apply(width, height);
+		};
+		const measure = (): void => {
+			const rect = node.getBoundingClientRect();
+			update(rect.width, rect.height);
+		};
+		measure();
+		const observer = typeof ResizeObserver === "undefined"
+			? null
+			: new ResizeObserver((entries) => {
+				const box = entries[0]?.contentRect;
+				if (box) update(box.width, box.height);
+			});
+		observer?.observe(node);
+		const mutationObserver = typeof MutationObserver === "undefined"
+			? null
+			: new MutationObserver(() => {
+				if (isResizingDocument()) return;
+				const pending = pendingRef.current;
+				pendingRef.current = null;
+				if (pending) apply(pending.width, pending.height);
+				else measure();
+			});
+		mutationObserver?.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: [RESIZING_ATTRIBUTE],
 		});
-		observer.observe(node);
-		return () => observer.disconnect();
+		return () => {
+			observer?.disconnect();
+			mutationObserver?.disconnect();
+		};
 	}, []);
 
 	return [ref, size];
@@ -299,7 +339,12 @@ export function ChatDoodleBackdrop({ fade = "chat" }: ChatDoodleBackdropProps): 
 			className="pointer-events-none absolute inset-0 overflow-hidden"
 			style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
 		>
-			<svg className="h-full w-full" fill="none">
+			<svg
+				className="h-full w-full"
+				fill="none"
+				preserveAspectRatio="none"
+				viewBox={size && size.width > 0 && size.height > 0 ? `0 0 ${size.width} ${size.height}` : undefined}
+			>
 				<defs>
 					{layers.map((layer) => (
 						<pattern

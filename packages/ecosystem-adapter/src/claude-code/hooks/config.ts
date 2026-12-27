@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
+	CommandHookEventName,
 	ConfiguredHookHandler,
 	HookConfigLayer,
 	HookConfigSource,
 	HookDiagnostic,
-	HookEventName,
 } from "../../hooks/types.js";
 import {
 	claudeCommandHookHandlerSchema,
@@ -29,7 +29,7 @@ export interface ClaudeHookDiscoveryResult {
 }
 
 /** Events Astravia host can fire and this profile can load. */
-const SUPPORTED_EVENT_NAMES: readonly HookEventName[] = [
+const SUPPORTED_EVENT_NAMES: readonly CommandHookEventName[] = [
 	"SessionStart",
 	"SessionEnd",
 	"UserPromptSubmit",
@@ -193,7 +193,7 @@ function appendDocument(
 			});
 			continue;
 		}
-		const typedEvent = eventName as HookEventName;
+		const typedEvent = eventName as CommandHookEventName;
 		const groupsResult = claudeHookEventGroupsSchema.safeParse(rawGroups);
 		if (!groupsResult.success) {
 			diagnostics.push({
@@ -332,7 +332,7 @@ function appendDocument(
 }
 
 function matcherForEvent(
-	eventName: HookEventName,
+	eventName: CommandHookEventName,
 	value: unknown,
 ): { invalid: false; value?: string } | { invalid: true } {
 	if (!eventUsesClaudeMatcher(eventName)) return { invalid: false };

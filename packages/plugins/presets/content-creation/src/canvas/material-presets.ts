@@ -8,7 +8,6 @@ import assets_materials_cyber_changan_jpg from "../assets/materials/cyber-changa
 import assets_materials_twist_revenge_jpg from "../assets/materials/twist-revenge.jpg";
 import assets_materials_xianxia_sword_jpg from "../assets/materials/xianxia-sword.jpg";
 import assets_materials_mecha_wasteland_jpg from "../assets/materials/mecha-wasteland.jpg";
-import assets_materials_midnight_call_jpg from "../assets/materials/midnight-call.jpg";
 export type MaterialCategory = "character" | "style" | "palette" | "composition" | "rhythm" | "camera";
 
 export interface MaterialPreset {
@@ -38,7 +37,6 @@ const CYBER_CHANGAN_JPG = assets_materials_cyber_changan_jpg;
 const TWIST_REVENGE_JPG = assets_materials_twist_revenge_jpg;
 const XIANXIA_SWORD_JPG = assets_materials_xianxia_sword_jpg;
 const MECHA_WASTELAND_JPG = assets_materials_mecha_wasteland_jpg;
-const MIDNIGHT_CALL_JPG = assets_materials_midnight_call_jpg;
 
 export const MATERIAL_CATEGORY_TABS: readonly { id: MaterialCategory; labelKey: string }[] = [
 	{ id: "character", labelKey: "canvas.material.category.character" },

@@ -184,18 +184,18 @@ describe("node workbenches", () => {
 
 	it("uses upstream header and segmented-control classes in the 3D workbench", () => {
 		const { container } = render(<Director3DWorkbench onApplyPrompt={vi.fn()} onClose={vi.fn()} />);
-		expect(container.querySelector(".otv-d3d-header")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-d3d-segmented .otv-d3d-seg-btn").length).toBe(2);
+		expect(container.querySelector(".cc-d3d-header")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-d3d-segmented .cc-d3d-seg-btn").length).toBe(2);
 	});
 
 	it("uses upstream director3d inner panel classes instead of rounded border cards", () => {
 		const { container } = render(<Director3DWorkbench onApplyPrompt={vi.fn()} onClose={vi.fn()} />);
-		expect(container.querySelector(".otv-d3d-left-drawer")).toBeTruthy();
-		expect(container.querySelector(".otv-d3d-inspector")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-d3d-panel-scroll").length).toBeGreaterThanOrEqual(2);
-		expect(container.querySelectorAll(".otv-d3d-section-label").length).toBeGreaterThan(0);
-		expect(container.querySelectorAll("label.otv-d3d-field").length).toBeGreaterThan(0);
-		expect(container.querySelectorAll("label.otv-d3d-input").length).toBe(0);
+		expect(container.querySelector(".cc-d3d-left-drawer")).toBeTruthy();
+		expect(container.querySelector(".cc-d3d-inspector")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-d3d-panel-scroll").length).toBeGreaterThanOrEqual(2);
+		expect(container.querySelectorAll(".cc-d3d-section-label").length).toBeGreaterThan(0);
+		expect(container.querySelectorAll("label.cc-d3d-field").length).toBeGreaterThan(0);
+		expect(container.querySelectorAll("label.cc-d3d-input").length).toBe(0);
 		expect(container.innerHTML).not.toContain("rounded-2xl border border-border/70");
 	});
 });

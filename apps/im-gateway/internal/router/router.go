@@ -433,6 +433,14 @@ func buildPromptMessage(msg transport.InboundMessage) string {
 	return b.String()
 }
 
+// Reply sends a plain-text message via the router's currently active transport.
+// Used by access.Gate for pairing confirmations and rate-limit notices so
+// replies follow in-process transport swaps seamlessly.
+func (r *Router) Reply(ctx context.Context, chatID, text string) error {
+	_, err := r.getTransport().SendMessage(ctx, chatID, transport.OutboundMessage{Text: text})
+	return err
+}
+
 func (r *Router) replyError(ctx context.Context, chatID string, err error) {
 	_, _ = r.getTransport().SendMessage(ctx, chatID, transport.OutboundMessage{
 		Text: fmt.Sprintf("error: %v", err),

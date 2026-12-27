@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
+	CommandHookEventName,
 	ConfiguredHookHandler,
 	HookConfigLayer,
 	HookConfigSource,
 	HookDiagnostic,
-	HookEventName,
 } from "../../hooks/types.js";
 import {
 	codexCommandHookHandlerSchema,
@@ -22,7 +22,7 @@ export interface CodexHookDiscoveryResult {
 	diagnostics: HookDiagnostic[];
 }
 
-const EVENT_NAMES: readonly HookEventName[] = [
+const EVENT_NAMES: readonly CommandHookEventName[] = [
 	"PreToolUse",
 	"PermissionRequest",
 	"PostToolUse",
@@ -203,7 +203,7 @@ async function appendSource(
 }
 
 function matcherForEvent(
-	eventName: HookEventName,
+	eventName: CommandHookEventName,
 	value: unknown,
 ): { invalid: false; value?: string } | { invalid: true } {
 	if (!eventUsesLatestCodexMatcher(eventName)) return { invalid: false };

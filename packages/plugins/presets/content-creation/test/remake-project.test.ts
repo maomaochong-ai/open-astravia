@@ -61,7 +61,7 @@ describe("remake project mapping", () => {
 		expect(kinds.filter((kind) => kind === "image-generator")).toHaveLength(3);
 		expect(kinds.filter((kind) => kind === "prompt")).toHaveLength(2);
 		expect(kinds.filter((kind) => kind === "video-generator")).toHaveLength(2);
-		expect(kinds.filter((kind) => kind === "output")).toHaveLength(1);
+		expect(kinds.filter((kind) => kind === "editor")).toHaveLength(1);
 
 		const firstVideo = next.graph.nodes.find((node) => node.id === nodeIds.shotVideos[0]);
 		expect(firstVideo).toMatchObject({
@@ -98,7 +98,7 @@ describe("remake project mapping", () => {
 		});
 		const next = applyContentProjectCommands(project, commands);
 		expect(nodeIds.outputNodeId).toBeUndefined();
-		expect(next.graph.nodes.some((node) => node.kind === "output")).toBe(false);
+		expect(next.graph.nodes.some((node) => node.kind === "editor")).toBe(false);
 		expect(next.workflow.deliverables).toEqual([]);
 	});
 

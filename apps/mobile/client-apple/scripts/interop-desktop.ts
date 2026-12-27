@@ -251,6 +251,27 @@ const longReply = [
 	"整个过程大约需要五分钟。完成后我会把新的安装包路径和校验和一起发给你，你可以直接在测试机上安装验证。",
 ].join("");
 
+/** Two stages of tool calls with words in between, each reply a history entry of its own like the desktop's. */
+async function streamStages(deviceId: string, sessionId: string): Promise<void> {
+	const replies = [
+		{ text: "我先看一下项目结构。", tools: [["progress", { label: "正在查看项目" }], ["bash", { command: "ls", description: "列出项目文件" }], ["read", { path: "package.json" }]] },
+		{ text: "", tools: [["bash", { command: "bun test", description: "运行测试" }]] },
+		{ text: "", tools: [["progress", { summary: "看完了项目结构", label: "正在修复问题" }], ["edit", { path: "src/index.ts" }], ["bash", { command: "bun test", description: "重新运行测试" }]] },
+	] as const;
+	for (const [step, reply] of replies.entries()) {
+		const entry = { kind: "assistant", id: `a-${Date.now()}-stage-${step}`, text: reply.text, thinking: "", toolCalls: [] as unknown[], at: Date.now() };
+		histories.get(sessionId)?.splice(-1, 0, entry);
+		if (reply.text) emitAll(deviceId, "session.message", { kind: "assistant_delta", text: reply.text }, sessionId);
+		for (const [index, [toolName, args]] of reply.tools.entries()) {
+			const call = { toolCallId: `stage-${Date.now()}-${step}-${index}`, toolName, args: JSON.stringify(args) };
+			emitAll(deviceId, "session.tool", { ...call, phase: "started" }, sessionId);
+			await delay(toolName === "progress" ? 50 : 1_500);
+			entry.toolCalls.push({ ...call, result: "OK", durationMs: 1_500 });
+			emitAll(deviceId, "session.tool", { ...call, phase: "completed", result: "OK", durationMs: 1_500 }, sessionId);
+		}
+	}
+}
+
 async function streamReply(deviceId: string, sessionId: string, text: string, note = ""): Promise<void> {
 	const turn = recordTurn(sessionId, text);
 	const session = sessions.find((entry) => entry.id === sessionId);
@@ -263,6 +284,8 @@ async function streamReply(deviceId: string, sessionId: string, text: string, no
 	const tool = { toolCallId: `tool-${Date.now()}`, toolName: "bash", args: "{\"command\":\"ls -la\"}", result: "total 8\ndrwxr-xr-x  README.md", durationMs: 42 };
 	turn.toolCalls.push(tool);
 	emitAll(deviceId, "session.tool", { ...tool, phase: "completed" }, sessionId);
+	// `ASTRAVIA_INTEROP_STAGES=1` works through named stages first, as an agent calling `progress` does.
+	if (process.env.ASTRAVIA_INTEROP_STAGES === "1") await streamStages(deviceId, sessionId);
 	for (const chunk of ["收到：", text, note, "。\n\n", "- 第一步已完成\n", "- 需要你确认下一步"]) {
 		await delay(40);
 		turn.text += chunk;

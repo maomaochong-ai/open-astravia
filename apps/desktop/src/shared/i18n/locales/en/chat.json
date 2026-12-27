@@ -1,4 +1,36 @@
 {
+	"sandboxUnavailable": {
+		"title": "Sandbox unavailable, session not opened",
+		"body": "Your input is back in the message box. Check again, or switch this session to full access, then resend. With full access, commands can read and write anything on this computer.",
+		"bodyExisting": "Check again, or open this session with full access. With full access, commands can read and write anything on this computer.",
+		"tag": "Can't start",
+		"cardTitle": "{{platform}} sandbox",
+		"reason": "Reason",
+		"details": "Details",
+		"recheck": "Check again",
+		"checking": "Checking…",
+		"recovered": "The sandbox is working",
+		"resend": "Send your message again.",
+		"stillUnavailable": "The sandbox is still unavailable",
+		"installGuide": "Installation guide",
+		"useFullAccessOnce": "Use full access for this session",
+		"openSettings": "Open settings",
+		"close": "Close"
+	},
+	"sandboxReason": {
+		"binary_not_found": "sandbox component was not found (Linux needs bubblewrap)",
+		"userns_unavailable": "unprivileged user namespaces are disabled",
+		"binary_not_executable": "sandbox helper is not executable",
+		"probe_command_failed": "sandbox probe command failed",
+		"unsupported_platform": "sandbox is not supported on this platform",
+		"backend_error": "sandbox backend failed to initialize",
+		"unsupported_host_option": "sandbox helper version does not match",
+		"limited_host_capabilities": "sandbox helper lacks required capabilities",
+		"temp_root_not_isolated": "sandbox temporary folder is not usable",
+		"write_root_not_enforced": "sandbox did not block writes outside allowed folders",
+		"deny_write_not_enforced": "sandbox did not block a forbidden write",
+		"unknown_error": "unknown sandbox error"
+	},
 	"annotations": {
 		"title": "Q&A notes",
 		"ask": "Ask AI",
@@ -66,6 +98,7 @@
 			"knowledgeHistory": "Processing history",
 			"workflow": "Workflows",
 			"plan": "Plan",
+			"swarm": "Swarm",
 			"ports": "Port forwarding"
 		},
 		"backgroundTasks": {
@@ -478,6 +511,7 @@
 	"capability": {
 		"network": "Network",
 		"read": "Read",
+		"unsandboxed": "Unsandboxed",
 		"write": "Write"
 	},
 	"chatExport": {
@@ -798,8 +832,7 @@
 		"assistantFoldTip": {
 			"collapseLabel": "Collapse",
 			"expandLabel": "Expand",
-			"streaming": "Processing · {{duration}}",
-			"waiting": "Waiting · {{duration}}",
+			"stopped": "Stopped",
 			"done": "Done",
 			"work": {
 				"collapse": "Completed",
@@ -811,8 +844,6 @@
 		"assistantMessage": {
 			"predicting": "Astravia is predicting…",
 			"processing": "Processing…",
-			"waiting": "Waiting for model response",
-			"preparing": "Preparing request",
 			"creatingSession": "Creating conversation"
 		},
 		"duration": {
@@ -1047,11 +1078,11 @@
 			"cancel": "Cancel"
 		},
 		"progressGroup": {
-			"fallbackTitle": "Working",
-			"genericDone": "Completed {{count}} steps",
+			"stageCount": "{{count}} tasks",
+			"worked": "Worked",
+			"workedFor": "Worked for {{duration}}",
 			"genericRunning": "Working on it",
 			"thinking": "Thinking",
-			"thinkingActivity": "Thinking: {{text}}",
 			"thinkingLabel": "Thinking"
 		},
 		"toolCallGroup": {
@@ -1129,6 +1160,9 @@
 			"memberCount": "{{count}} members",
 			"groupTeams": "Teams",
 			"groupAgents": "Experts",
+			"groupSwarm": "Swarm",
+			"swarm": "Swarm",
+			"swarmSubtitle": "A queen splits the job, workers run in parallel, then merge",
 			"pick": "Switch expert",
 			"pickTitle": "Pick a team or a single expert for this task",
 			"switchTitle": "Switch the team or expert for this session",
@@ -1207,6 +1241,23 @@
 			"checkoutBlockedMessage": "Switching branches in the project directory would disrupt a running session. Turn on \"New worktree\" to work on {{branch}} in an isolated directory instead.",
 			"checkoutBlockedEnableWorktree": "Turn on new worktree",
 			"checkoutFailedTitle": "Couldn't switch branch"
+		},
+		"swarmSelector": {
+			"trigger": "Teamwork",
+			"triggerTitle": "Whether this session works as a swarm",
+			"description": "Pick a swarm and its coordinator splits the task among several workers. If you don't choose, the model decides by the task.",
+			"clear": "Let the model decide",
+			"searchPlaceholder": "Search swarms",
+			"empty": "No matching swarm",
+			"create": "New swarm",
+			"close": "Close",
+			"off": "No swarm",
+			"offDescription": "This session won't send out workers",
+			"unavailable": {
+				"scenario": "Swarm collaboration is unavailable for this session type",
+				"switchedOff": "Swarm mode is turned off in settings",
+				"session": "This session was created without swarm"
+			}
 		}
 	},
 	"planMode": {
@@ -1298,10 +1349,27 @@
 		"expand": "Expand panel"
 	},
 	"sandboxGrantsBadge": {
+		"close": "Close",
+		"firstTarget": "First triggered by",
+		"grantedAt": "Granted at",
 		"revoke": "Revoke",
 		"revokeAll": "Revoke all",
+		"scope": "Scope",
+		"stageDescription": "This grant stays active for the rest of the session. Once revoked, matching operations ask again.",
 		"title": "Sandbox grants for this session",
 		"tooltip": "Sandbox grants for this session"
+	},
+	"sandboxPermission": {
+		"command": "Command: {{command}}",
+		"directory": "Directory: {{cwd}}",
+		"fromSubagent": "Requested by subagent “{{taskName}}”",
+		"networkGrantScope": "All commands in this session",
+		"networkScope": "Only network access is opened; file restrictions stay. “Don't ask again this session” lets later commands in this session use the network.",
+		"networkTitle": "Let this command use the network?",
+		"reason": "Reason: {{justification}}",
+		"unsandboxedOnceScope": "The command runs outside the sandbox and can reach all files, the network and the keychain. It chains several programs or substitutions, so it can only be allowed once.",
+		"unsandboxedProgramScope": "The command runs outside the sandbox and can reach all files, the network and the keychain. “Don't ask again this session” only covers later commands that run {{program}}.",
+		"unsandboxedTitle": "Run this command outside the sandbox?"
 	},
 	"sendButton": {
 		"sendMessage": "Send message",
@@ -1384,6 +1452,7 @@
 		"operationsEmptyHint": "No actions for this session yet. Compacting needs a bound session.",
 		"categoryEmpty": "Nothing in {{category}} yet",
 		"groups": {
+			"swarm": "Swarm skills",
 			"actions": "Direct actions",
 			"builtin": "Built-in",
 			"agents": "Agent skills",
@@ -1418,6 +1487,9 @@
 			"errorTitle": "Couldn't compact context",
 			"errorMessage": "Couldn't queue context compaction. Try again.",
 			"needsSession": "Start a conversation first"
+		},
+		"swarm": {
+			"blockedTitle": "Can't use \"{{name}}\""
 		},
 		"emptyNoMatch": "No matches found",
 		"emptyNoMatchHint": "Try another keyword, or just type your request.",

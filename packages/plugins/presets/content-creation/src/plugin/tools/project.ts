@@ -364,7 +364,6 @@ export async function executeContentProject(
 			}
 			case "canvas_delete": {
 				const cwd = resolveContentProjectCwd(input, session.cwd);
-				const state = await agent.listCanvases(cwd);
 				const project = await agent.deleteCanvas(cwd, input.canvasId);
 				const nextState = await agent.listCanvases(cwd);
 				return {

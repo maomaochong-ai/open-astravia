@@ -71,26 +71,31 @@ const configTemplate = `# astravia im-gateway configuration
 # One of: mock, feishu, wechat, telegram, slack, discord, signal, whatsapp, imessage
 transport:
   name: mock
+  mock:
+    allowedUserIds: ["dev"]            # required; empty = deny everyone
   # feishu:
   #   baseUrl: https://open.feishu.cn  # optional override
+  #   allowedUserIds: []               # required; empty = deny everyone
+  # wechat:
+  #   allowedUserIds: []               # required; empty = deny everyone
   # telegram:
-  #   allowedUserIds: []               # numeric user IDs; empty = accept all DMs
+  #   allowedUserIds: []               # numeric user IDs; required; empty = deny everyone
   # slack:
-  #   allowedUserIds: []
+  #   allowedUserIds: []               # required; empty = deny everyone
   #   allowedChannelIds: []            # channel IDs, not names
   # discord:
-  #   allowedUserIds: []
+  #   allowedUserIds: []               # required; empty = deny everyone
   #   allowedGuildIds: []
   # signal:
   #   endpoint: http://127.0.0.1:8080  # signal-cli daemon --http address
   #   account: "+8613800000000"        # E.164 number the daemon serves
-  #   allowedNumbers: []
+  #   allowedNumbers: []               # required; empty = deny everyone
   #   attachmentsDir: ""               # signal-cli attachment cache, enables inbound media
   # whatsapp:
-  #   allowedNumbers: []               # E.164; session db lives at paths.whatsappState
+  #   allowedNumbers: []               # E.164; required; empty = deny everyone; session db lives at paths.whatsappState
   # imessage:
   #   dbPath: ""                       # default ~/Library/Messages/chat.db (macOS only)
-  #   allowedHandles: []
+  #   allowedHandles: []               # required; empty = deny everyone
 
 hostClient:
   # Path to the coding-agent binary. Empty = search $PATH for "astravia".

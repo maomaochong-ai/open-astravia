@@ -83,7 +83,9 @@ describe("planReveal", () => {
 	});
 
 	test("does not use an unrelated next line as an inline closing delimiter", () => {
-		expect(planReveal({ ...base, text: "See [broken\nNext paragraph", revealed: 4, ratePerMs: 0.02 })).toEqual({
+		expect(
+			planReveal({ ...base, text: "See [broken\nNext paragraph", revealed: 4, ratePerMs: 0.02, elapsedMs: 10 }),
+		).toEqual({
 			end: 4,
 			held: true,
 		});
@@ -114,6 +116,25 @@ describe("planReveal", () => {
 		expect(huge?.end).toBe(2000);
 	});
 
+	test("keeps up with a fast model: a burst is spread over a few ticks and never lags by more than about a third of a second", () => {
+		const ratePerMs = 1;
+		let arrived = 0;
+		let revealed = 0;
+		const steps: number[] = [];
+		const backlogs: number[] = [];
+		for (let tick = 0; tick < 60; tick++) {
+			// 每 500ms 来一大块。
+			if (tick % 5 === 0) arrived += 500;
+			const text = "字".repeat(arrived);
+			const next = planReveal({ ...base, text, revealed, ratePerMs })?.end ?? revealed;
+			steps.push(next - revealed);
+			revealed = next;
+			if (tick % 5 === 4) backlogs.push(arrived - revealed);
+		}
+		expect(Math.max(...steps)).toBeLessThan(300);
+		expect(Math.max(...backlogs)).toBeLessThan(150);
+	});
+
 	test("reveals everything at once when the stream is final, ignoring holds", () => {
 		const text = `${"a ".repeat(100)}[open](/tmp/li`;
 		const step = planReveal({ ...base, text, revealed: 0, final: true, ratePerMs: 0.01, elapsedMs: 1 });
@@ -129,6 +150,11 @@ describe("planReveal", () => {
 		const released = planReveal({ ...base, text, revealed: "See ".length, ratePerMs: 1, heldMs: HOLD_MAX_MS });
 		expect(released?.held).toBe(false);
 		expect(released?.end).toBeGreaterThan("See ".length);
+		// 已经露出一截的不再重新扣住，接着放完。
+		expect(planReveal({ ...base, text, revealed: "See [report](".length, ratePerMs: 1, stalled: true })).toEqual({
+			end: text.length,
+			held: false,
+		});
 	});
 });
 

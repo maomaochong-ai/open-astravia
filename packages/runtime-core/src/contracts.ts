@@ -3,6 +3,7 @@ import type { AssistantMessageEvent, CacheUsageReporting, Message, Model, StopRe
 import type { ContextCompositionReport } from "./context-composition/contracts.js";
 import type { RuntimeFailure, RuntimeFailureDetails, RuntimeFailureOrigin } from "./failure-contract.js";
 import type { SessionContextRecord } from "./kernel/contracts.js";
+import type { SandboxPermissionCapability } from "./sandbox/contracts.js";
 import type { SessionContextState, SessionContextStateEvent } from "./session-context-state.js";
 import type { SessionExtensionEndpointToken, SessionExtensionObservation } from "./session-extensions/contracts.js";
 
@@ -246,7 +247,7 @@ export interface RuntimeSandboxGrantInfo {
 	id: string;
 	sessionId: string;
 	toolName: string;
-	capability: "file.read" | "file.write" | "network";
+	capability: SandboxPermissionCapability;
 	grantRoot: string;
 	firstTarget: string;
 	createdAt: number;
@@ -391,6 +392,9 @@ export interface SessionHistoryInfo {
 }
 
 export type SessionExecutionMode = "sandbox" | "full-access";
+
+/** 未显式指定执行模式时的出厂默认值。 */
+export const DEFAULT_SESSION_EXECUTION_MODE: SessionExecutionMode = "sandbox";
 
 /** RuntimeHost 创建 Conversation Session 时选择的平级主 Agent 与配置作用域。 */
 export interface RuntimeSessionAgentSelection {

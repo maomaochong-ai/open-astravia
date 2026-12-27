@@ -42,7 +42,7 @@ export function FeaturedTemplateCard({
 }: FeaturedTemplateCardProps) {
 	const { t } = useTranslation();
 	const fallback = (
-		<span className="otv-featured-fallback" aria-hidden>
+		<span className="cc-featured-fallback" aria-hidden>
 			{title}
 		</span>
 	);
@@ -52,8 +52,8 @@ export function FeaturedTemplateCard({
 	);
 
 	return (
-		<article className="otv-featured-card" data-has-sample={hasSample} data-mode={mode} data-testid={cardTestId}>
-			<div className="otv-featured-cover" style={{ background: posterGradient }}>
+		<article className="cc-featured-card" data-has-sample={hasSample} data-mode={mode} data-testid={cardTestId}>
+			<div className="cc-featured-cover" style={{ background: posterGradient }}>
 				{coverImage ? (
 					<TemplateCoverImage src={coverImage} objectPosition={coverPosition} fallback={fallback} />
 				) : (
@@ -61,19 +61,19 @@ export function FeaturedTemplateCard({
 				)}
 				<button
 					type="button"
-					className="otv-featured-poster"
+					className="cc-featured-poster"
 					data-testid={preview?.testId ?? actionTestId}
 					aria-label={preview?.label ?? actionLabel}
 					disabled={!preview && disabled}
 					onClick={preview?.onOpen ?? onUse}
 				>
 					{preview?.showPlay ? (
-						<span className="otv-featured-play" aria-hidden>
+						<span className="cc-featured-play" aria-hidden>
 							<RiPlayFill size={18} />
 						</span>
 					) : null}
 					{!preview ? (
-						<span className="otv-featured-use" aria-hidden>
+						<span className="cc-featured-use" aria-hidden>
 							{action}
 						</span>
 					) : null}
@@ -81,7 +81,7 @@ export function FeaturedTemplateCard({
 				{preview ? (
 					<button
 						type="button"
-						className="otv-featured-use"
+						className="cc-featured-use"
 						data-testid={actionTestId}
 						aria-label={actionLabel}
 						disabled={disabled || loading}
@@ -91,20 +91,20 @@ export function FeaturedTemplateCard({
 					</button>
 				) : null}
 			</div>
-			<div className="otv-featured-copy">
+			<div className="cc-featured-copy">
 				<h3 title={title}>
 					<button
 						type="button"
-						className="otv-featured-title-btn"
+						className="cc-featured-title-btn"
 						disabled={!preview && disabled}
 						onClick={preview?.onOpen ?? onUse}
 					>
 						{title}
 					</button>
 				</h3>
-				<p className="otv-featured-meta" title={subtitle || metaLine}>
-					<span className="otv-featured-dot" data-mode={mode} aria-hidden />
-					<span className="otv-featured-meta-text">{metaLine}</span>
+				<p className="cc-featured-meta" title={subtitle || metaLine}>
+					<span className="cc-featured-dot" data-mode={mode} aria-hidden />
+					<span className="cc-featured-meta-text">{metaLine}</span>
 				</p>
 			</div>
 		</article>

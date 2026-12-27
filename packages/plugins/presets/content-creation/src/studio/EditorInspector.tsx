@@ -63,7 +63,7 @@ function formatNumber(value: number): string {
 }
 
 /**
- * Four-branch editor inspector (subtitle / audio / video / project) using upstream `.otv-ve-inspector*` classes.
+ * Four-branch editor inspector (subtitle / audio / video / project) using `.cc-ve-inspector*` classes.
  */
 export function EditorInspector({
 	project,
@@ -120,31 +120,31 @@ export function EditorInspector({
 			onCuesChange(cues.map((cue, index) => (index === selectedCueIndex ? { ...cue, ...patch } : cue)));
 		};
 		return (
-			<div className="otv-ve-inspector" data-testid="inspector-subtitle">
-				<div className="otv-ve-inspector-head">
-					<span className="otv-ve-inspector-title">
+			<div className="cc-ve-inspector" data-testid="inspector-subtitle">
+				<div className="cc-ve-inspector-head">
+					<span className="cc-ve-inspector-title">
 						<span className="icon-[lucide--captions] block size-4" aria-hidden="true" />
-						<span className="otv-ve-inspector-title-text">{t("studio.editor.inspector.subtitle")}</span>
+						<span className="cc-ve-inspector-title-text">{t("studio.editor.inspector.subtitle")}</span>
 					</span>
 				</div>
-				<div className="otv-ve-inspector-body">
-					<label className="otv-ve-field">
+				<div className="cc-ve-inspector-body">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.content")}</span>
 						<textarea
-							className="otv-ve-textarea"
+							className="cc-ve-textarea"
 							data-testid="inspector-subtitle-text"
 							value={selectedCue.text}
 							onChange={(event) => updateCue({ text: event.target.value })}
 						/>
 					</label>
-					<div className="otv-ve-field">
+					<div className="cc-ve-field">
 						<span>{t("studio.editor.subtitle.style")}</span>
-						<div className="otv-ve-pill-grid is-cols-3">
+						<div className="cc-ve-pill-grid is-cols-3">
 							{SUBTITLE_PRESET_IDS.map((preset) => (
 								<button
 									key={preset}
 									type="button"
-									className="otv-editor-toggle"
+									className="cc-editor-toggle"
 									aria-pressed={activeSubtitleStyle === preset}
 									data-testid={`subtitle-preset-${preset}`}
 									onClick={() => {
@@ -158,7 +158,7 @@ export function EditorInspector({
 						</div>
 						<button
 							type="button"
-							className="otv-ve-header-btn"
+							className="cc-ve-header-btn"
 							data-testid="subtitle-apply-all"
 							onClick={() => {
 								onSubtitlePresetChange(activeSubtitleStyle);
@@ -168,21 +168,21 @@ export function EditorInspector({
 							{t("studio.editor.subtitle.applyAll")}
 						</button>
 					</div>
-					<details className="otv-ve-disclosure" data-testid="disclosure-subtitle-timing">
-						<summary className="otv-ve-disclosure-summary">
-							<span className="otv-ve-disclosure-title">{t("studio.editor.subtitle.timing")}</span>
-							<span className="otv-ve-disclosure-value">
+					<details className="cc-ve-disclosure" data-testid="disclosure-subtitle-timing">
+						<summary className="cc-ve-disclosure-summary">
+							<span className="cc-ve-disclosure-title">{t("studio.editor.subtitle.timing")}</span>
+							<span className="cc-ve-disclosure-value">
 								{(selectedCue.startMs / 1000).toFixed(1)}s – {(selectedCue.endMs / 1000).toFixed(1)}s
 							</span>
 						</summary>
-						<div className="otv-ve-disclosure-body">
-							<div className="otv-ve-field-grid">
-								<label className="otv-ve-field">
+						<div className="cc-ve-disclosure-body">
+							<div className="cc-ve-field-grid">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.start")}</span>
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-start"
 										value={formatNumber(selectedCue.startMs / 1000)}
 										onChange={(event) => {
@@ -193,12 +193,12 @@ export function EditorInspector({
 										}}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.subtitle.end")}</span>
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-end"
 										value={formatNumber(selectedCue.endMs / 1000)}
 										onChange={(event) => {
@@ -211,10 +211,10 @@ export function EditorInspector({
 						</div>
 					</details>
 				</div>
-				<div className="otv-ve-inspector-footer">
+				<div className="cc-ve-inspector-footer">
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="inspector-subtitle-duplicate"
 						onClick={() => {
 							const duration = Math.max(200, selectedCue.endMs - selectedCue.startMs);
@@ -230,7 +230,7 @@ export function EditorInspector({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="inspector-subtitle-delete"
 						onClick={() => {
 							onCuesChange(cues.filter((_, index) => index !== selectedCueIndex));
@@ -252,22 +252,22 @@ export function EditorInspector({
 		const activePreset = activeFilterPreset(selectedClip);
 		const videoInspector = (
 			<>
-				<label className="otv-ve-field">
+				<label className="cc-ve-field">
 					<span>{t("studio.editor.clip.label")}</span>
 					<input
-						className="otv-ve-input"
+						className="cc-ve-input"
 						data-testid="inspector-clip-label"
 						readOnly
 						value={clipAsset?.name ?? t("timeline.clip.untitled")}
 					/>
 				</label>
-				<div className="otv-ve-field-grid">
-					<label className="otv-ve-field">
+				<div className="cc-ve-field-grid">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.clip.start")}</span>
 						<input
 							type="number"
 							step={0.1}
-							className="otv-ve-input"
+							className="cc-ve-input"
 							data-testid="inspector-clip-start"
 							value={formatNumber(selectedClip.start)}
 							onChange={(event) =>
@@ -275,12 +275,12 @@ export function EditorInspector({
 							}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.clip.duration")}</span>
 						<input
 							type="number"
 							step={0.1}
-							className="otv-ve-input"
+							className="cc-ve-input"
 							data-testid="inspector-clip-duration"
 							value={formatNumber(selectedClip.duration)}
 							onChange={(event) =>
@@ -288,12 +288,12 @@ export function EditorInspector({
 							}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.clip.sourceIn")}</span>
 						<input
 							type="number"
 							step={0.1}
-							className="otv-ve-input"
+							className="cc-ve-input"
 							data-testid="inspector-clip-source-in"
 							value={formatNumber(selectedClip.sourceIn ?? 0)}
 							onChange={(event) =>
@@ -301,26 +301,26 @@ export function EditorInspector({
 							}
 						/>
 					</label>
-					<label className="otv-ve-field">
+					<label className="cc-ve-field">
 						<span>{t("studio.editor.clip.sourceOut")}</span>
 						<input
 							type="number"
 							step={0.1}
-							className="otv-ve-input"
+							className="cc-ve-input"
 							data-testid="inspector-clip-source-out"
 							value={formatNumber(sourceOut)}
 							readOnly
 						/>
 					</label>
 				</div>
-				<div className="otv-ve-field">
+				<div className="cc-ve-field">
 					<span>{t("studio.editor.clip.speedPresets")}</span>
-					<div className="otv-ve-pill-grid is-cols-4">
+					<div className="cc-ve-pill-grid is-cols-4">
 						{SPEED_PRESETS.map((preset) => (
 							<button
 								key={preset}
 								type="button"
-								className="otv-editor-toggle"
+								className="cc-editor-toggle"
 								aria-pressed={Math.abs(selectedClip.speed - preset) < 0.001}
 								data-testid={`inspector-speed-${preset}`}
 								onClick={() => onClipUpdate(selectedClip.id, { speed: preset })}
@@ -336,13 +336,13 @@ export function EditorInspector({
 					onClipUpdate,
 					t,
 				)}
-				<details className="otv-ve-disclosure" data-testid="disclosure-color-grade">
-					<summary className="otv-ve-disclosure-summary">
-						<span className="otv-ve-disclosure-title">{t("studio.editor.clip.colorGrade")}</span>
+				<details className="cc-ve-disclosure" data-testid="disclosure-color-grade">
+					<summary className="cc-ve-disclosure-summary">
+						<span className="cc-ve-disclosure-title">{t("studio.editor.clip.colorGrade")}</span>
 					</summary>
-					<div className="otv-ve-disclosure-body">
-						<div className="otv-ve-color-sliders">
-							<label className="otv-ve-slider-row">
+					<div className="cc-ve-disclosure-body">
+						<div className="cc-ve-color-sliders">
+							<label className="cc-ve-slider-row">
 								<span>{t("studio.editor.clip.brightness")}</span>
 								<input
 									type="range"
@@ -356,7 +356,7 @@ export function EditorInspector({
 									}
 								/>
 							</label>
-							<label className="otv-ve-slider-row">
+							<label className="cc-ve-slider-row">
 								<span>{t("studio.editor.clip.contrast")}</span>
 								<input
 									type="range"
@@ -370,7 +370,7 @@ export function EditorInspector({
 									}
 								/>
 							</label>
-							<label className="otv-ve-slider-row">
+							<label className="cc-ve-slider-row">
 								<span>{t("studio.editor.clip.saturation")}</span>
 								<input
 									type="range"
@@ -391,41 +391,41 @@ export function EditorInspector({
 		);
 		return (
 			<div
-				className="otv-ve-inspector"
+				className="cc-ve-inspector"
 				data-testid={clipIsAudio ? "inspector-audio" : "inspector-video"}
 			>
-				<div className="otv-ve-inspector-head">
-					<span className="otv-ve-inspector-title">
+				<div className="cc-ve-inspector-head">
+					<span className="cc-ve-inspector-title">
 						<span
 							className={`${clipIsAudio ? "icon-[lucide--audio-lines]" : "icon-[lucide--film]"} block size-4`}
 							aria-hidden="true"
 						/>
-						<span className="otv-ve-inspector-title-text">
+						<span className="cc-ve-inspector-title-text">
 							{t(clipIsAudio ? "studio.editor.inspector.audio" : "studio.editor.inspector.video")}
 						</span>
 					</span>
-					<span className="otv-ve-clip-badge">{formatNumber(selectedClip.duration / speed)}s</span>
+					<span className="cc-ve-clip-badge">{formatNumber(selectedClip.duration / speed)}s</span>
 				</div>
-				<div className="otv-ve-inspector-body">
+				<div className="cc-ve-inspector-body">
 					{clipIsAudio ? (
 						<>
-							<label className="otv-ve-field">
+							<label className="cc-ve-field">
 								<span>{t("studio.editor.clip.label")}</span>
 								<input
-									className="otv-ve-input"
+									className="cc-ve-input"
 									data-testid="inspector-clip-label"
 									readOnly
 									value={clipAsset?.name ?? t("timeline.clip.untitled")}
 								/>
 							</label>
-							<div className="otv-ve-field">
+							<div className="cc-ve-field">
 								<span>{t("studio.editor.clip.trackRole")}</span>
-								<div className="otv-ve-pill-grid is-cols-3">
+								<div className="cc-ve-pill-grid is-cols-3">
 									{(["vo", "bgm", "sfx"] as const).map((role) => (
 										<button
 											key={role}
 											type="button"
-											className="otv-editor-toggle"
+											className="cc-editor-toggle"
 											aria-pressed={audioRoleFromTrack(selectedClip.trackId) === role}
 											data-testid={`inspector-track-role-${role}`}
 											onClick={() => onClipUpdate(selectedClip.id, { trackId: trackIdForAudioRole(role) })}
@@ -443,14 +443,14 @@ export function EditorInspector({
 							</div>
 						</>
 					) : null}
-					<div className="otv-ve-field">
+					<div className="cc-ve-field">
 						<span>
 							{t("studio.editor.clip.volumePercent", { value: volumePercent })}
 						</span>
-						<div className="otv-ve-slider-with-btn">
+						<div className="cc-ve-slider-with-btn">
 							<input
 								type="range"
-								className="otv-ve-slider-grow"
+								className="cc-ve-slider-grow"
 								min={0}
 								max={200}
 								step={5}
@@ -461,8 +461,8 @@ export function EditorInspector({
 								}
 							/>
 						</div>
-						<label className="otv-ve-toggle-row">
-							<span className="otv-ve-toggle-label-group">
+						<label className="cc-ve-toggle-row">
+							<span className="cc-ve-toggle-label-group">
 								<input
 									type="checkbox"
 									checked={Boolean(selectedClip.muted)}
@@ -475,13 +475,13 @@ export function EditorInspector({
 					</div>
 					{clipIsAudio ? (
 						<>
-							<div className="otv-ve-field-grid">
-								<label className="otv-ve-field">
+							<div className="cc-ve-field-grid">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.start")}</span>
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-clip-start"
 										value={formatNumber(selectedClip.start)}
 										onChange={(event) =>
@@ -491,12 +491,12 @@ export function EditorInspector({
 										}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.duration")}</span>
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-clip-duration"
 										value={formatNumber(selectedClip.duration)}
 										onChange={(event) =>
@@ -506,12 +506,12 @@ export function EditorInspector({
 										}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.sourceIn")}</span>
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-clip-source-in"
 										value={formatNumber(selectedClip.sourceIn ?? 0)}
 										onChange={(event) =>
@@ -522,14 +522,14 @@ export function EditorInspector({
 									/>
 								</label>
 							</div>
-							<div className="otv-ve-field">
+							<div className="cc-ve-field">
 								<span>{t("studio.editor.clip.speedPresets")}</span>
-								<div className="otv-ve-pill-grid is-cols-4">
+								<div className="cc-ve-pill-grid is-cols-4">
 									{SPEED_PRESETS.map((preset) => (
 										<button
 											key={preset}
 											type="button"
-											className="otv-editor-toggle"
+											className="cc-editor-toggle"
 											aria-pressed={Math.abs(selectedClip.speed - preset) < 0.001}
 											data-testid={`inspector-speed-${preset}`}
 											onClick={() => onClipUpdate(selectedClip.id, { speed: preset })}
@@ -543,11 +543,11 @@ export function EditorInspector({
 					) : (
 						<>
 							{videoInspector}
-							<div className="otv-ve-field-grid">
-								<label className="otv-ve-field">
+							<div className="cc-ve-field-grid">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.transition")}</span>
 									<select
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-clip-transition"
 										value={selectedClip.transition ?? "none"}
 										onChange={(event) =>
@@ -562,14 +562,14 @@ export function EditorInspector({
 										<option value="wipe">{t("studio.editor.transition.wipe")}</option>
 									</select>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.clip.transitionDuration")}</span>
 									<input
 										type="number"
 										min={0.1}
 										max={5}
 										step={0.1}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-clip-transition-duration"
 										value={formatNumber(selectedClip.transitionDuration ?? 0.5)}
 										onChange={(event) =>
@@ -582,19 +582,19 @@ export function EditorInspector({
 							</div>
 						</>
 					)}
-					<details className="otv-ve-disclosure" data-testid="disclosure-clip-advanced">
-						<summary className="otv-ve-disclosure-summary">
-							<span className="otv-ve-disclosure-title">{t("studio.editor.clip.advanced")}</span>
+					<details className="cc-ve-disclosure" data-testid="disclosure-clip-advanced">
+						<summary className="cc-ve-disclosure-summary">
+							<span className="cc-ve-disclosure-title">{t("studio.editor.clip.advanced")}</span>
 						</summary>
-						<div className="otv-ve-disclosure-body">
+						<div className="cc-ve-disclosure-body">
 							{clipIsAudio ? (
-								<div className="otv-ve-field-grid">
-									<label className="otv-ve-field">
+								<div className="cc-ve-field-grid">
+									<label className="cc-ve-field">
 										<span>{t("studio.editor.clip.start")}</span>
 										<input
 											type="number"
 											step={0.1}
-											className="otv-ve-input"
+											className="cc-ve-input"
 											value={formatNumber(selectedClip.start)}
 											onChange={(event) =>
 												onClipUpdate(selectedClip.id, {
@@ -603,12 +603,12 @@ export function EditorInspector({
 											}
 										/>
 									</label>
-									<label className="otv-ve-field">
+									<label className="cc-ve-field">
 										<span>{t("studio.editor.clip.sourceIn")}</span>
 										<input
 											type="number"
 											step={0.1}
-											className="otv-ve-input"
+											className="cc-ve-input"
 											value={formatNumber(selectedClip.sourceIn ?? 0)}
 											onChange={(event) =>
 												onClipUpdate(selectedClip.id, {
@@ -619,20 +619,20 @@ export function EditorInspector({
 									</label>
 								</div>
 							) : null}
-							<label className="otv-ve-field">
+							<label className="cc-ve-field">
 								<span>{t("studio.editor.clip.exactSplit")}</span>
-								<div className="otv-ve-slider-with-btn">
+								<div className="cc-ve-slider-with-btn">
 									<input
 										type="number"
 										step={0.1}
-										className="otv-ve-input otv-ve-slider-grow"
+										className="cc-ve-input cc-ve-slider-grow"
 										data-testid="inspector-split-at"
 										value={splitAt}
 										onChange={(event) => setSplitAt(event.target.value)}
 									/>
 									<button
 										type="button"
-										className="otv-ve-header-btn"
+										className="cc-ve-header-btn"
 										data-testid="inspector-split-at-btn"
 										onClick={() => {
 											const value = Number(splitAt);
@@ -649,10 +649,10 @@ export function EditorInspector({
 						</div>
 					</details>
 				</div>
-				<div className="otv-ve-inspector-footer">
+				<div className="cc-ve-inspector-footer">
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="inspector-clip-split"
 						onClick={() => {
 							const value = Number(splitAt);
@@ -666,7 +666,7 @@ export function EditorInspector({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="inspector-clip-duplicate"
 						onClick={() => onDuplicateClip(selectedClip.id)}
 					>
@@ -674,7 +674,7 @@ export function EditorInspector({
 					</button>
 					<button
 						type="button"
-						className="otv-ve-header-btn"
+						className="cc-ve-header-btn"
 						data-testid="inspector-clip-delete"
 						onClick={() => {
 							onDeleteClip(selectedClip.id);
@@ -704,16 +704,16 @@ export function EditorInspector({
 		0,
 	);
 	return (
-		<div className="otv-ve-inspector" data-testid="inspector-project">
-			<div className="otv-ve-inspector-head">
-				<span className="otv-ve-inspector-title">
+		<div className="cc-ve-inspector" data-testid="inspector-project">
+			<div className="cc-ve-inspector-head">
+				<span className="cc-ve-inspector-title">
 					<span className="icon-[lucide--settings-2] block size-4" aria-hidden="true" />
-					<span className="otv-ve-inspector-title-text">{t("studio.editor.projectSettings")}</span>
+					<span className="cc-ve-inspector-title-text">{t("studio.editor.projectSettings")}</span>
 				</span>
 			</div>
-			<div className="otv-ve-inspector-body">
-				<div className="otv-ve-status-strip" data-testid="inspector-project-summary">
-					<span className="otv-ve-status-text">
+			<div className="cc-ve-inspector-body">
+				<div className="cc-ve-status-strip" data-testid="inspector-project-summary">
+					<span className="cc-ve-status-text">
 						{t("studio.editor.projectCounts", {
 							visuals: videoClips,
 							audio: audioClips,
@@ -722,9 +722,9 @@ export function EditorInspector({
 						})}
 					</span>
 				</div>
-				<div className="otv-ve-toggle-list">
-					<label className="otv-ve-toggle-row">
-						<span className="otv-ve-toggle-label-group">
+				<div className="cc-ve-toggle-list">
+					<label className="cc-ve-toggle-row">
+						<span className="cc-ve-toggle-label-group">
 							<input
 								type="checkbox"
 								checked={keepOriginalAudio}
@@ -734,8 +734,8 @@ export function EditorInspector({
 							<span>{t("studio.editor.keepOriginalAudio")}</span>
 						</span>
 					</label>
-					<label className="otv-ve-toggle-row">
-						<span className="otv-ve-toggle-label-group">
+					<label className="cc-ve-toggle-row">
+						<span className="cc-ve-toggle-label-group">
 							<input
 								type="checkbox"
 								checked={exportSubtitles}
@@ -746,14 +746,14 @@ export function EditorInspector({
 						</span>
 					</label>
 				</div>
-				<div className="otv-ve-field">
+				<div className="cc-ve-field">
 					<span>{t("studio.editor.aspect")}</span>
-					<div className="otv-ve-pill-grid is-cols-4">
+					<div className="cc-ve-pill-grid is-cols-4">
 						{ASPECT_OPTIONS.map((ratio) => (
 							<button
 								key={ratio}
 								type="button"
-								className="otv-editor-toggle"
+								className="cc-editor-toggle"
 								aria-pressed={aspect === ratio}
 								data-testid={`inspector-aspect-${ratio}`}
 								onClick={() => onExportSettingsChange({ aspect: ratio })}
@@ -763,15 +763,15 @@ export function EditorInspector({
 						))}
 					</div>
 				</div>
-				<div className="otv-ve-field-grid">
-					<div className="otv-ve-field">
+				<div className="cc-ve-field-grid">
+					<div className="cc-ve-field">
 						<span>{t("studio.editor.resolutionGroup")}</span>
-						<div className="otv-ve-pill-grid is-cols-2">
+						<div className="cc-ve-pill-grid is-cols-2">
 							{RESOLUTION_OPTIONS.map((value) => (
 								<button
 									key={value}
 									type="button"
-									className="otv-editor-toggle"
+									className="cc-editor-toggle"
 									aria-pressed={resolution === value}
 									data-testid={`inspector-resolution-${value}`}
 									onClick={() => onExportSettingsChange({ resolution: value })}
@@ -781,14 +781,14 @@ export function EditorInspector({
 							))}
 						</div>
 					</div>
-					<div className="otv-ve-field">
+					<div className="cc-ve-field">
 						<span>{t("studio.editor.settings.fps")}</span>
-						<div className="otv-ve-pill-grid is-cols-4">
+						<div className="cc-ve-pill-grid is-cols-4">
 							{FPS_OPTIONS.map((value) => (
 								<button
 									key={value}
 									type="button"
-									className="otv-editor-toggle"
+									className="cc-editor-toggle"
 									aria-pressed={fps === value}
 									data-testid={`inspector-fps-${value}`}
 									onClick={() => onExportSettingsChange({ fps: value })}
@@ -799,25 +799,25 @@ export function EditorInspector({
 						</div>
 					</div>
 				</div>
-				<details className="otv-ve-disclosure" data-testid="disclosure-export-params">
-					<summary className="otv-ve-disclosure-summary">
-						<span className="otv-ve-disclosure-title">{t("studio.editor.exportParamsTitle")}</span>
-						<span className="otv-ve-disclosure-value">
+				<details className="cc-ve-disclosure" data-testid="disclosure-export-params">
+					<summary className="cc-ve-disclosure-summary">
+						<span className="cc-ve-disclosure-title">{t("studio.editor.exportParamsTitle")}</span>
+						<span className="cc-ve-disclosure-value">
 							{aspect} · {resolution === "720p" ? "720P" : "1080P"} · {fps} fps
 						</span>
 					</summary>
-					<div className="otv-ve-disclosure-body">
-						<div className="otv-ve-field-note">{t("studio.editor.settings.hint")}</div>
-						<div className="otv-ve-field">
+					<div className="cc-ve-disclosure-body">
+						<div className="cc-ve-field-note">{t("studio.editor.settings.hint")}</div>
+						<div className="cc-ve-field">
 							<span>{t("studio.editor.subtitle.style")}</span>
-							<div className="otv-ve-field-grid">
-								<label className="otv-ve-field">
+							<div className="cc-ve-field-grid">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.subtitle.fontSize")}</span>
 									<input
 										type="number"
 										min={16}
 										max={120}
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-fontSize"
 										value={subtitleStyle.fontSize}
 										onChange={(event) =>
@@ -828,11 +828,11 @@ export function EditorInspector({
 										}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.subtitle.color")}</span>
 									<input
 										type="color"
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-color"
 										value={subtitleStyle.color}
 										onChange={(event) =>
@@ -840,11 +840,11 @@ export function EditorInspector({
 										}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.subtitle.outline")}</span>
 									<input
 										type="color"
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-outline"
 										value={subtitleStyle.outlineColor}
 										onChange={(event) =>
@@ -852,10 +852,10 @@ export function EditorInspector({
 										}
 									/>
 								</label>
-								<label className="otv-ve-field">
+								<label className="cc-ve-field">
 									<span>{t("studio.editor.subtitle.alignment")}</span>
 									<select
-										className="otv-ve-input"
+										className="cc-ve-input"
 										data-testid="inspector-subtitle-alignment"
 										value={subtitleStyle.alignment}
 										onChange={(event) =>
@@ -874,7 +874,7 @@ export function EditorInspector({
 						</div>
 					</div>
 				</details>
-				<p className="otv-ve-inspector-hint">{t("studio.editor.inspectorHint")}</p>
+				<p className="cc-ve-inspector-hint">{t("studio.editor.inspectorHint")}</p>
 			</div>
 		</div>
 	);
@@ -887,14 +887,14 @@ function videoInspectorFilters(
 	t: (key: string) => string,
 ) {
 	return (
-		<div className="otv-ve-field">
+		<div className="cc-ve-field">
 			<span>{t("studio.editor.clip.filters")}</span>
-			<div className="otv-ve-filter-grid">
+			<div className="cc-ve-filter-grid">
 				{FILTER_PRESETS.map((preset) => (
 					<button
 						key={preset.id}
 						type="button"
-						className={`otv-ve-filter-tile${activePreset === preset.id ? " is-active" : ""}`}
+						className={`cc-ve-filter-tile${activePreset === preset.id ? " is-active" : ""}`}
 						aria-pressed={activePreset === preset.id}
 						data-testid={`inspector-filter-${preset.id}`}
 						onClick={() =>
@@ -905,13 +905,13 @@ function videoInspectorFilters(
 							})
 						}
 					>
-						<span className="otv-ve-filter-swatch">
+						<span className="cc-ve-filter-swatch">
 							<span
-								className="otv-ve-filter-grad"
+								className="cc-ve-filter-grad"
 								style={{ filter: getPreviewCssFilter(preset) }}
 							/>
 						</span>
-						<span className="otv-ve-filter-name">{t(`studio.editor.filter.${preset.id}`)}</span>
+						<span className="cc-ve-filter-name">{t(`studio.editor.filter.${preset.id}`)}</span>
 					</button>
 				))}
 			</div>

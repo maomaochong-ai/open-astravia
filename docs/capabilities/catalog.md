@@ -143,6 +143,10 @@
 | `cap.domain.astravia.skill.installed.list` | domain | query | 1 |
 | `cap.domain.astravia.skill.installed.set-enabled` | domain | command | 1 |
 | `cap.domain.astravia.skill.installed.uninstall` | domain | command | 1 |
+| `cap.domain.astravia.skill.swarm.read` | domain | query | 1 |
+| `cap.domain.astravia.skill.swarm.create` | domain | command | 1 |
+| `cap.domain.astravia.skill.swarm.update` | domain | command | 1 |
+| `cap.domain.astravia.skill.swarm.delete` | domain | command | 1 |
 | `cap.domain.astravia.updater.state.get` | domain | query | 1 |
 | `cap.domain.astravia.updater.current-version.get` | domain | query | 1 |
 | `cap.domain.astravia.updater.check` | domain | command | 1 |

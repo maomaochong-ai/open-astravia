@@ -24,7 +24,7 @@ export interface FlowDockAnchor {
 
 const DEFAULT_DOCK_HEIGHT = 200;
 
-/** Rough dock height per node kind, mirroring upstream `estimateDockHeight`. */
+/** Rough dock height per node kind. */
 export function estimateFlowDockHeight(kind: string): number {
 	if (kind === "editor" || kind === "stage3d") return 96;
 	if (kind === "script") return 210;
@@ -33,7 +33,7 @@ export function estimateFlowDockHeight(kind: string): number {
 }
 
 /**
- * Port of upstream CanvasWorkspace `dockAnchor`: prefer below the selected card,
+ * Dock anchor: prefer below the selected card,
  * flip above when the card sits near the bottom edge, clamp horizontally to the stage.
  * `panUp` / `fitBottom` viewport nudges are intentionally not part of the pure result.
  */
@@ -85,14 +85,14 @@ export function computeFlowDockAnchor({ node, viewport, stage, kind }: FlowDockA
 				bottom: "auto",
 				transform: "translate(-50%, -100%)",
 				...(cssVars({
-					"--otv-dock-max-h": `${Math.floor(clampedTop - 8)}px`,
-					"--otv-dock-popover-max-h": `${popoverMaxHeight}px`,
+					"--cc-dock-max-h": `${Math.floor(clampedTop - 8)}px`,
+					"--cc-dock-popover-max-h": `${popoverMaxHeight}px`,
 				}) as CSSProperties),
 			},
 		};
 	}
 
-	// If even a compact dock won't fit below, use the wider side of the card (upstream side fallback).
+	// If even a compact dock won't fit below, use the wider side of the card.
 	if (roomBelow < compactHeight) {
 		const right = nodeCenterX <= stageW / 2;
 		const halfCard = (nodeWidth * viewport.zoom) / 2;
@@ -108,7 +108,7 @@ export function computeFlowDockAnchor({ node, viewport, stage, kind }: FlowDockA
 					bottom: "auto",
 					width,
 					transform: "none",
-					...(cssVars({ "--otv-dock-max-h": `${Math.max(0, bottomSafeEdge - 16)}px` }) as CSSProperties),
+					...(cssVars({ "--cc-dock-max-h": `${Math.max(0, bottomSafeEdge - 16)}px` }) as CSSProperties),
 				},
 			};
 		}
@@ -130,8 +130,8 @@ export function computeFlowDockAnchor({ node, viewport, stage, kind }: FlowDockA
 			bottom: "auto",
 			transform: "translateX(-50%)",
 			...(cssVars({
-				"--otv-dock-max-h": `${Math.max(0, bottomSafeEdge - clampedTop)}px`,
-				"--otv-dock-popover-max-h": `${popoverMaxHeight}px`,
+				"--cc-dock-max-h": `${Math.max(0, bottomSafeEdge - clampedTop)}px`,
+				"--cc-dock-popover-max-h": `${popoverMaxHeight}px`,
 			}) as CSSProperties),
 		},
 	};

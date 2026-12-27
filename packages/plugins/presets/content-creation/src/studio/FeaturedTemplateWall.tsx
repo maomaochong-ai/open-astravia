@@ -111,14 +111,14 @@ export function FeaturedTemplateWall({
 
 	return (
 		<section
-			className={variant === "home" ? "otv-home-templates" : "otv-featured-section"}
+			className={variant === "home" ? "cc-home-templates" : "cc-featured-section"}
 			data-testid={variant === "home" ? "home-featured-wall" : "featured-wall"}
 		>
 			{variant === "page" ? (
-				<div className="otv-featured-page-header">
+				<div className="cc-featured-page-header">
 					<div>
-						<h1 className="otv-page-title">{t("studio.templates.featured.title")}</h1>
-						<div className="otv-muted otv-featured-page-subtitle">
+						<h1 className="cc-page-title">{t("studio.templates.featured.title")}</h1>
+						<div className="cc-muted cc-featured-page-subtitle">
 							{t("studio.templates.featured.subtitle")}
 							{featuredItems.length > 0 &&
 								` · ${t("studio.templates.featured.count", { count: featuredItems.length })}`}
@@ -127,21 +127,21 @@ export function FeaturedTemplateWall({
 					{headerRight}
 				</div>
 			) : (
-				<div className="otv-featured-header">
+				<div className="cc-featured-header">
 					<h1>{t("studio.templates.featured.title")}</h1>
-					<button type="button" className="otv-template-link" onClick={() => onViewAll?.()}>
+					<button type="button" className="cc-template-link" onClick={() => onViewAll?.()}>
 						{t("studio.templates.featured.allTemplates")}
 						<RiArrowRightLine size={13} aria-hidden />
 					</button>
 				</div>
 			)}
-			<div className="otv-featured-toolbar">
-				<div className="otv-featured-tabs">
+			<div className="cc-featured-toolbar">
+				<div className="cc-featured-tabs">
 					{visibleCategories.map((tab) => (
 						<button
 							key={tab.id}
 							type="button"
-							className={`otv-featured-tab ${category === tab.id ? "active" : ""}`}
+							className={`cc-featured-tab ${category === tab.id ? "active" : ""}`}
 							aria-pressed={category === tab.id}
 							data-testid={`featured-tab-${tab.id}`}
 							onClick={() => {
@@ -155,7 +155,7 @@ export function FeaturedTemplateWall({
 				</div>
 
 			{variant === "page" && modeCounts.canvas > 0 && modeCounts.remix > 0 && (
-					<div className="otv-featured-mode-filters" role="group" aria-label={t("studio.templates.featured.filterLabel")}>
+					<div className="cc-featured-mode-filters" role="group" aria-label={t("studio.templates.featured.filterLabel")}>
 						{(
 							[
 								{ id: "all", label: t("studio.templates.featured.mode.all", { count: modeCounts.all }) },
@@ -166,7 +166,7 @@ export function FeaturedTemplateWall({
 							<button
 								key={opt.id}
 								type="button"
-								className={`otv-featured-mode-btn ${modeFilter === opt.id ? "active" : ""}`}
+								className={`cc-featured-mode-btn ${modeFilter === opt.id ? "active" : ""}`}
 								aria-pressed={modeFilter === opt.id}
 								data-testid={`featured-mode-${opt.id}`}
 								onClick={() => setModeFilter(opt.id)}
@@ -179,11 +179,11 @@ export function FeaturedTemplateWall({
 			</div>
 
 			{displayedItems.length === 0 ? (
-				<div className="otv-featured-empty" data-testid="featured-empty">
+				<div className="cc-featured-empty" data-testid="featured-empty">
 					{t("studio.templates.featured.empty")}
 				</div>
 			) : (
-				<div className="otv-featured-grid" data-category={category}>
+				<div className="cc-featured-grid" data-category={category}>
 					{displayedItems.map((item) => {
 						const title = zh ? item.titleZh : item.titleEn;
 						const subtitle = zh ? item.subtitleZh : item.subtitleEn;
@@ -230,8 +230,8 @@ export function FeaturedTemplateWall({
 			)}
 
 			{variant === "home" && remainingCount > 0 && (
-				<div className="otv-featured-more">
-					<button type="button" className="otv-template-link" onClick={() => onViewAll?.()}>
+				<div className="cc-featured-more">
+					<button type="button" className="cc-template-link" onClick={() => onViewAll?.()}>
 						{t("studio.templates.featured.viewAll", { count: items.length })}
 						<RiArrowRightLine size={13} aria-hidden />
 					</button>

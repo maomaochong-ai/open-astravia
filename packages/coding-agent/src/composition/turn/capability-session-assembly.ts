@@ -27,12 +27,16 @@ import type { AgentSessionConfiguration } from "../../agent-configuration/sessio
 import type { CodingAgentSessionExecutionRuntime } from "../../execution/session/runtime.js";
 import type { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
+import { CodingAgentReplyReviewHookReviewer } from "../../extensions/runtime/reply-review-hook-reviewer.js";
 import { CodingAgentStopHookContinuationSource } from "../../extensions/runtime/stop-hook-continuation-source.js";
 import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import {
 	type CodingAgentPlanModeExtensionRuntime,
 	composePlanModeToolSelection,
 	createPlanModeToolInterceptor,
+	isPathInsideCwd,
+	isToolVisibleForSwarmRole,
+	swarmToolBlockReason,
 } from "../../features/plan-mode/index.js";
 import type { CodingAgentTodoRuntime } from "../../features/todo/contracts.js";
 import { DynamicContributionCatalog } from "../../interception/contribution-catalog.js";
@@ -67,6 +71,8 @@ import type {
 	CodingAgentSystemPromptOptionsResolver,
 	CodingAgentToolActivation,
 } from "../../runtime-contracts/index.js";
+import { createCommandSafetyToolInterceptor } from "../../tool-policy/command-safety-tool-interceptor.js";
+import type { CodingAgentCommandSafetyPolicy } from "../contracts/runtime-session-options.js";
 import type { CodingAgentSessionInitializationTimeline } from "../session-initialization/initialization-timeline.js";
 import type { CodingAgentSubagentRuntime } from "../subagent/runtime.js";
 import type { CodingToolsRuntimeComposition } from "../tool-surface/runtime-tools-composition.js";
@@ -149,6 +155,7 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	readonly continuationSources: readonly SessionExtensionContinuationSource[];
 	readonly todoRuntime: CodingAgentTodoRuntime;
 	readonly planModeRuntime: CodingAgentPlanModeExtensionRuntime;
+	readonly commandSafety?: CodingAgentCommandSafetyPolicy;
 	readonly todoToolRegistration?: CodingAgentRuntimeToolRegistration;
 	readonly memoryRuntime?: CodingAgentMemoryRolloverRuntime;
 	readonly subagentRuntime?: CodingAgentSubagentRuntime;
@@ -329,6 +336,47 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 			isPlanActive: () => options.planModeRuntime.readPermissionMode() === "plan",
 		}),
 	});
+	const swarmRoleInterceptor: CodingAgentToolInterceptor = {
+		async before({ tool, input }) {
+			const role = options.planModeRuntime.readSwarmRole();
+			if (!role) return undefined;
+			if (role === "worker" && (tool.name === "write" || tool.name === "edit")) {
+				const target = typeof input.path === "string" ? input.path : undefined;
+				if (!target || !isPathInsideCwd(options.session.cwd, target)) {
+					return {
+						block: {
+							reason: `Swarm workers may only change files inside their workspace (${options.session.cwd}).`,
+						},
+					};
+				}
+			}
+			const verifier = role === "reader" ? options.planModeRuntime.readSwarmVerifier() : undefined;
+			const claims = role === "worker" ? options.planModeRuntime.readSwarmClaims() : undefined;
+			const reason = swarmToolBlockReason(
+				role,
+				tool.name,
+				input,
+				verifier || claims ? { ...(verifier ? { verifier } : {}), ...(claims ? { claims } : {}) } : undefined,
+			);
+			return reason ? { block: { reason } } : undefined;
+		},
+	};
+	toolInterceptionCatalog.register({
+		sourceId: "plan-mode",
+		localId: "swarm-role-gate",
+		revision: "session",
+		order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.planMode + 1,
+		value: swarmRoleInterceptor,
+	});
+	if (options.commandSafety && options.commandSafety.dangerousCommandFlags.length > 0) {
+		toolInterceptionCatalog.register({
+			sourceId: "command-safety",
+			localId: "dangerous-flags",
+			revision: "session",
+			order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.planMode + 5,
+			value: createCommandSafetyToolInterceptor(options.commandSafety),
+		});
+	}
 	if (options.extensionEvents) {
 		toolInterceptionCatalog.register({
 			sourceId: "coding-extension",
@@ -388,14 +436,24 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 			.readAvailableModels()
 			.map((model) => ({ key: `${model.provider}/${model.id}`, name: model.name })),
 	}));
-	const bindToolSelection = () =>
-		composePlanModeToolSelection(
-			options.planModeRuntime.bindForTurn().isPlanActive,
-			createAgentToolSelection(
-				options.agentConfiguration.readAdmitted(),
-				options.mcpController?.readCatalog() ?? [],
-			),
+	const bindToolSelection = () => {
+		const planActive = options.planModeRuntime.bindForTurn().isPlanActive;
+		const configured = createAgentToolSelection(
+			options.agentConfiguration.readAdmitted(),
+			options.mcpController?.readCatalog() ?? [],
 		);
+		const withSwarmRole = (toolName: string): boolean => {
+			if (!configured(toolName)) return false;
+			return isToolVisibleForSwarmRole(options.planModeRuntime.readSwarmRole(), toolName);
+		};
+		const withPlan = composePlanModeToolSelection(planActive, withSwarmRole, "plan");
+		return (toolName: string): boolean => {
+			const role = options.planModeRuntime.readSwarmRole();
+			// 蜂巢角色自带只读/工具面约束，不再叠加普通 Plan 模式 profile（避免放出 exit_plan_mode）。
+			if (role === "coordinator" || role === "reader") return withSwarmRole(toolName);
+			return withPlan(toolName);
+		};
+	};
 	const modelCallFrameComposer = new CodingAgentModelCallFrameComposer({
 		promptCacheKey: options.session.promptCacheKey,
 		allowsTool: (name) => bindToolSelection()(name),
@@ -433,6 +491,22 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 				order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.planMode,
 				value: createPlanModeToolInterceptor(options.planModeRuntime.bindForTurn()),
 			});
+			catalog.register({
+				sourceId: "plan-mode",
+				localId: "swarm-role-gate",
+				revision: "turn",
+				order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.planMode + 1,
+				value: swarmRoleInterceptor,
+			});
+			if (options.commandSafety && options.commandSafety.dangerousCommandFlags.length > 0) {
+				catalog.register({
+					sourceId: "command-safety",
+					localId: "dangerous-flags",
+					revision: "turn",
+					order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.planMode + 5,
+					value: createCommandSafetyToolInterceptor(options.commandSafety),
+				});
+			}
 			catalog.register({
 				sourceId: "ecosystem",
 				localId: "tool-hooks",
@@ -510,6 +584,7 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		conversationContextProjector: options.conversationContextProjector,
 		agentRunPreparer: options.extensionEvents,
 		continuationPolicy: continuationOrchestrator,
+		replyReviewer: new CodingAgentReplyReviewHookReviewer(options.hookRuntime),
 		modelCallFrameComposer,
 		inputRequestPreparer: promptAdapter,
 	};

@@ -103,26 +103,26 @@ describe("TimelineWorkspace (upstream timeline)", () => {
 		]) {
 			expect(screen.getByTestId(testId)).toBeTruthy();
 		}
-		expect(container.querySelector(".otv-ve-tl-toolbar")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-tl-scroll .otv-ve-tl-grid")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-tl-row.is-ruler .otv-ve-ruler-lane")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-ruler-tick")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-tl-toolbar")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-tl-scroll .cc-ve-tl-grid")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-tl-row.is-ruler .cc-ve-ruler-lane")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-ruler-tick")).toBeTruthy();
 		expect(screen.getByTestId("tl-playhead-head")).toBeTruthy();
 		expect(screen.getByTestId("tl-playhead-line")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-ve-tl-row.is-video")).toHaveLength(1);
-		expect(container.querySelectorAll(".otv-ve-tl-row.is-subtitle")).toHaveLength(1);
-		expect(container.querySelectorAll(".otv-ve-tl-row.is-audio")).toHaveLength(2);
-		expect(container.querySelector(".otv-ve-track-header")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-ve-tl-row.is-video")).toHaveLength(1);
+		expect(container.querySelectorAll(".cc-ve-tl-row.is-subtitle")).toHaveLength(1);
+		expect(container.querySelectorAll(".cc-ve-tl-row.is-audio")).toHaveLength(2);
+		expect(container.querySelector(".cc-ve-track-header")).toBeTruthy();
 		const videoClip = screen.getByTestId("timeline-clip-clip-v1");
-		expect(videoClip.className).toContain("otv-ve-clip-video");
-		expect(videoClip.querySelectorAll(".otv-ve-trim-handle")).toHaveLength(2);
-		expect(videoClip.querySelector(".otv-ve-clip-body")).toBeTruthy();
+		expect(videoClip.className).toContain("cc-ve-clip-video");
+		expect(videoClip.querySelectorAll(".cc-ve-trim-handle")).toHaveLength(2);
+		expect(videoClip.querySelector(".cc-ve-clip-body")).toBeTruthy();
 		const audioClip = screen.getByTestId("timeline-clip-clip-a1");
-		expect(audioClip.className).toContain("otv-ve-clip-audio");
-		expect(audioClip.querySelector(".otv-ve-audio-head")).toBeTruthy();
-		expect(audioClip.querySelector(".otv-ve-waveform-svg")).toBeTruthy();
+		expect(audioClip.className).toContain("cc-ve-clip-audio");
+		expect(audioClip.querySelector(".cc-ve-audio-head")).toBeTruthy();
+		expect(audioClip.querySelector(".cc-ve-waveform-svg")).toBeTruthy();
 		const subtitleClip = screen.getByTestId("timeline-subtitle-0");
-		expect(subtitleClip.className).toContain("otv-ve-clip-subtitle");
+		expect(subtitleClip.className).toContain("cc-ve-clip-subtitle");
 	});
 
 	it("sets the playhead from ruler clicks and selection from clip/subtitle clicks", async () => {
@@ -223,7 +223,7 @@ describe("TimelineWorkspace (upstream timeline)", () => {
 		expect(nextCues).toHaveLength(3);
 		expect(nextCues[2]?.text).toBe("studio.editor.tl.addSubtitleText");
 
-		const lane = container.querySelector(".otv-ve-track-lane.is-video") as HTMLElement;
+		const lane = container.querySelector(".cc-ve-track-lane.is-video") as HTMLElement;
 		expect(screen.getByTestId("tl-zoom-label").textContent).toBe("100%");
 		const initialWidth = lane.style.width;
 		fireEvent.click(screen.getByTestId("tl-zoom-in"));
@@ -337,7 +337,7 @@ describe("TimelineWorkspace (upstream timeline)", () => {
 		act(() => {
 			window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 320 }));
 		});
-		expect(container.querySelector(".otv-ve-playhead-line")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-playhead-line")).toBeTruthy();
 	});
 
 	it("duplicates and deletes the selected subtitle from the toolbar", async () => {

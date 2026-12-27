@@ -3,9 +3,10 @@ import {
 	ABILITY_CATEGORY_ASTRAVIA_BUILTIN,
 	ABILITY_CATEGORY_CONNECTORS,
 	ABILITY_CATEGORY_OTHER,
+	ABILITY_GROUP_SWARM_SKILLS,
 	type SkillAbility,
 } from "../types";
-import { groupAbilities } from "./group-abilities";
+import { groupAbilities, groupPersonalAbilities } from "./group-abilities";
 
 function ability(slug: string, overrides: Partial<SkillAbility> = {}): SkillAbility {
 	return {
@@ -100,5 +101,19 @@ describe("groupAbilities", () => {
 			[ABILITY_CATEGORY_OTHER, ["market-skill"]],
 			[ABILITY_CATEGORY_ASTRAVIA_BUILTIN, ["system-plugin"]],
 		]);
+	});
+
+	it("puts swarm skills in their own leading group, builtin first, in both scopes", () => {
+		const items = [
+			ability("market-skill", { category: "Design" }),
+			ability("my-swarm", { category: "", fromMarket: false, swarmColor: 3 }),
+			ability("builtin-swarm", { category: "", isBuiltin: true, readonly: true, fromMarket: false, swarmColor: 0 }),
+		];
+
+		expect(groupAbilities(items).map((group) => [group.category, group.items.map((item) => item.slug)])).toEqual([
+			[ABILITY_GROUP_SWARM_SKILLS, ["builtin-swarm", "my-swarm"]],
+			[ABILITY_CATEGORY_OTHER, ["market-skill"]],
+		]);
+		expect(groupPersonalAbilities([items[1]!]).map((group) => group.category)).toEqual([ABILITY_GROUP_SWARM_SKILLS]);
 	});
 });

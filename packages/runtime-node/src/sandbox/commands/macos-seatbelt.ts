@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import {
 	ACTION_RPC_ENDPOINT_FILE_ENV,
 	getActionRpcEndpointFilePath,
@@ -12,7 +12,7 @@ import type { SandboxShellGrant } from "@astravia/runtime-core/sandbox";
 import type { ForegroundCommandOperations } from "@astravia/runtime-tools";
 import { lowerChildProcessPriority } from "../../coding/host/process-tree.js";
 import { getSandboxShellGrant } from "../sandbox-permissions.js";
-import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
+import type { NodeSandboxEnvironment, NodeSandboxScope, NodeSandboxShell } from "./contracts.js";
 import { resolveGitGlobalConfig } from "./git-config.js";
 
 const MACOS_ENV_WHITELIST = ["PATH", "LANG", "LC_ALL", "TERM", "ASTRAVIA_CLI_APP_PATH"] as const;
@@ -20,6 +20,7 @@ const MACOS_ENV_WHITELIST = ["PATH", "LANG", "LC_ALL", "TERM", "ASTRAVIA_CLI_APP
 export interface MacosSeatbeltCommandOptions {
 	readonly sandboxExecPath?: string;
 	readonly resolveShell: () => NodeSandboxShell;
+	readonly scope?: NodeSandboxScope;
 }
 
 function killProcessGroup(pid: number): void {
@@ -72,30 +73,40 @@ function normalizeExistingPath(path: string): string {
 	return realpathSync(path);
 }
 
+/** The real path of `path`, or of its nearest existing ancestor joined with the rest: a claim may name a file not written yet. */
+function normalizePossiblyMissingPath(path: string): string {
+	if (existsSync(path)) return realpathSync(path);
+	const parent = dirname(path);
+	return parent === path ? path : join(normalizePossiblyMissingPath(parent), basename(path));
+}
+
+function expandHome(path: string, homeDir: string): string {
+	return path === "~" ? homeDir : path.startsWith("~/") ? join(homeDir, path.slice(2)) : path;
+}
+
+/** What one command's sandbox profile allows beyond the default. */
+export interface MacosSandboxScope {
+	/** Replaces the working directory as the writable root. */
+	readonly writableRoots?: readonly string[];
+	readonly readOnlyPaths?: readonly string[];
+}
+
 function buildPathFilters(kind: "subpath" | "literal", paths: readonly string[]): string {
 	return paths.map((path) => `(${kind} ${JSON.stringify(path)})`).join(" ");
 }
 
-/** 沙箱里的 `astravia action` 要连的本机动作服务：只放行它的 endpoint 文件与那一个端口。 */
+/** 沙箱里的 `astravia action` 要连的本机动作服务：只放行它的 endpoint 文件和那一个端口。 */
 export interface MacosSandboxActionServer {
 	readonly endpointFile: string;
 	readonly port: number;
 }
 
-/**
- * 解析本机动作服务的 endpoint。
- *
- * macOS 沙箱默认拒绝全部网络与整个配置目录，`astravia` 垫片因此既读不到 endpoint 文件、
- * 也连不上服务；只放行这一条通道，其余回环端口、Unix socket 与外网仍然拒绝，避免经本机
- * 代理或 docker.sock 绕出沙箱。
- */
 export function resolveMacosSandboxActionServer(
 	env: NodeSandboxEnvironment | undefined,
 ): MacosSandboxActionServer | undefined {
 	try {
 		const endpointFile = realpathSync(env?.[ACTION_RPC_ENDPOINT_FILE_ENV] ?? getActionRpcEndpointFilePath());
-		const parsed: unknown = JSON.parse(readFileSync(endpointFile, "utf8"));
-		const url = typeof parsed === "object" && parsed !== null ? (parsed as { url?: unknown }).url : undefined;
+		const { url } = JSON.parse(readFileSync(endpointFile, "utf8")) as { url?: unknown };
 		if (typeof url !== "string") return undefined;
 		const { hostname, port } = new URL(url);
 		if (hostname !== "127.0.0.1" && hostname !== "localhost") return undefined;
@@ -106,11 +117,24 @@ export function resolveMacosSandboxActionServer(
 	}
 }
 
+/**
+ * network 提权追加的规则：出站覆盖经 mDNSResponder 的域名解析与 TCP/UDP 连接；
+ * bind/inbound 让 dig、nslookup 这类自己收 UDP 回包的工具与本机监听可用。
+ * 文件读写规则不变，钥匙串仍在拒绝列表里。
+ */
+const MACOS_NETWORK_RULES = [
+	"(allow network-outbound)",
+	"(allow network-inbound)",
+	"(allow network-bind)",
+	"(allow system-socket)",
+] as const;
+
 export function buildMacosSandboxProfile(
 	cwd: string,
 	tempRoot: string,
 	grant: SandboxShellGrant | undefined,
 	actionServer?: MacosSandboxActionServer,
+	scope: MacosSandboxScope = {},
 ): string {
 	const homeDir = normalizeExistingPath(homedir());
 	const realCwd = normalizeExistingPath(cwd);
@@ -129,7 +153,15 @@ export function buildMacosSandboxProfile(
 		join(homeDir, ".pi"),
 	].filter((path) => path !== realCwd && !realCwd.startsWith(`${path}/`));
 	const grantWriteRoots = (grant?.allowWriteRoots ?? []).filter((path) => existsSync(path)).map(normalizeExistingPath);
-	const writablePaths = Array.from(new Set([realCwd, sandboxHome, sandboxTmp, ...tempDirs, ...grantWriteRoots]));
+	const workRoots = scope.writableRoots
+		? scope.writableRoots.filter((path) => isAbsolute(path)).map(normalizePossiblyMissingPath)
+		: [realCwd];
+	const readOnlyPaths = (scope.readOnlyPaths ?? [])
+		.map((path) => expandHome(path, homeDir))
+		.filter((path) => isAbsolute(path) && existsSync(path))
+		.map(normalizeExistingPath);
+	const readOnlyOutsideWork = readOnlyPaths.filter((path) => !workRoots.some((root) => isInside(path, root)));
+	const writablePaths = Array.from(new Set([...workRoots, sandboxHome, sandboxTmp, ...tempDirs, ...grantWriteRoots]));
 	const writableDeviceLiterals = ["/dev/null", "/dev/zero", "/dev/tty", "/dev/stdout", "/dev/stderr"];
 	const writableDeviceSubpaths = ["/dev/fd"];
 	return [
@@ -141,7 +173,12 @@ export function buildMacosSandboxProfile(
 		`(deny file-read* ${buildPathFilters("subpath", sensitiveDenyPaths)})`,
 		`(allow file-write* ${buildPathFilters("subpath", writablePaths)} ${buildPathFilters("subpath", writableDeviceSubpaths)} ${buildPathFilters("literal", writableDeviceLiterals)})`,
 		`(deny file-write* ${buildPathFilters("subpath", sensitiveDenyPaths)})`,
-		// 只放行动作服务的 endpoint 文件与它那一个回环端口。
+		// The user's read-only grants come after the sensitive list, so they win for reading; they are never writable.
+		...(readOnlyPaths.length > 0 ? [`(allow file-read* ${buildPathFilters("subpath", readOnlyPaths)})`] : []),
+		...(readOnlyOutsideWork.length > 0
+			? [`(deny file-write* ${buildPathFilters("subpath", readOnlyOutsideWork)})`]
+			: []),
+		...(grant?.escalation === "network" ? MACOS_NETWORK_RULES : []),
 		...(actionServer
 			? [
 					`(allow file-read* ${buildPathFilters("literal", [actionServer.endpointFile])})`,
@@ -149,6 +186,26 @@ export function buildMacosSandboxProfile(
 				]
 			: []),
 	].join("\n");
+}
+
+function isInside(path: string, root: string): boolean {
+	const rel = relative(root, path);
+	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/** Read-only paths under the real home show at the same place under the sandbox's home, as links. */
+async function mirrorReadOnlyPathsIntoHome(sandboxHome: string, readOnlyPaths: readonly string[]): Promise<void> {
+	const homeDir = normalizeExistingPath(homedir());
+	for (const raw of readOnlyPaths) {
+		const path = expandHome(raw, homeDir);
+		if (!isAbsolute(path) || !existsSync(path)) continue;
+		const real = normalizeExistingPath(path);
+		const rel = relative(homeDir, real);
+		if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) continue;
+		const link = join(sandboxHome, rel);
+		await mkdir(dirname(link), { recursive: true });
+		await symlink(real, link).catch(() => undefined);
+	}
 }
 
 function resolveAstraviaCliAppPath(env: NodeSandboxEnvironment | undefined): string | undefined {
@@ -193,9 +250,7 @@ function buildSandboxEnv(
 					: baseEnv[key];
 		if (typeof value === "string" && value.length > 0) nextEnv[key] = value;
 	}
-	// 垫片要读的就是这个文件：把沙箱内的路径指向已经放行的那一份。
 	if (actionServer) nextEnv[ACTION_RPC_ENDPOINT_FILE_ENV] = actionServer.endpointFile;
-	// 沙箱 HOME 是空的：git 需要真实的全局配置才知道提交者是谁。
 	const gitGlobalConfig = resolveGitGlobalConfig();
 	if (gitGlobalConfig) nextEnv.GIT_CONFIG_GLOBAL = gitGlobalConfig;
 	nextEnv.HOME = join(tempRoot, "home");
@@ -218,12 +273,18 @@ export function createMacosSeatbeltCommandOperations(
 					await mkdir(join(tempRoot, "home"), { recursive: true });
 					await mkdir(join(tempRoot, "tmp"), { recursive: true });
 					const astraviaShimDir = await createAstraviaCliShim(tempRoot, env);
+					const scope: MacosSandboxScope = {
+						...(options.scope?.writableRoots
+							? { writableRoots: options.scope.writableRoots({ command, cwd }) }
+							: {}),
+						...(options.scope?.readOnlyPaths ? { readOnlyPaths: options.scope.readOnlyPaths } : {}),
+					};
+					if (scope.readOnlyPaths) await mirrorReadOnlyPathsIntoHome(join(tempRoot, "home"), scope.readOnlyPaths);
 					const profilePath = join(tempRoot, "profile.sb");
-					// 只有真的装了 CLI 垫片才需要放行动作服务：没有垫片就没有调用方。
 					const actionServer = astraviaShimDir ? resolveMacosSandboxActionServer(env) : undefined;
 					await writeFile(
 						profilePath,
-						buildMacosSandboxProfile(cwd, tempRoot, getSandboxShellGrant(cwd), actionServer),
+						buildMacosSandboxProfile(cwd, tempRoot, getSandboxShellGrant(cwd), actionServer, scope),
 						"utf8",
 					);
 					const child = spawn(sandboxExecPath, ["-f", profilePath, shell.executable, ...shell.args, command], {

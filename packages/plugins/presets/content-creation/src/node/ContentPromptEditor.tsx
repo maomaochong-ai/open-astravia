@@ -1,4 +1,4 @@
-import { ModelPicker, useTranslation } from "@astravia-org/plugin-sdk";
+import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { ImportedContentReference } from "../generation/types";
 import { CONTENT_PROMPT_NODE_OPTIMIZATION_PROFILE } from "../prompt-optimization/prompt-optimization-service";
@@ -17,6 +17,7 @@ import {
 	listContentPromptBindingIds,
 } from "./prompt-document";
 import { NodeEditorPanel } from "./NodeEditorPanel";
+import { NodeModelPicker } from "./NodeModelPicker";
 import type { PromptMentionOption } from "./PromptMentionMenu";
 import { PromptRichTextInput, type PromptMentionInsertion } from "./PromptRichTextInput";
 import { PROMPT_REFERENCE_SLOT_ID, type ConnectedPromptSource } from "./prompt-sources";
@@ -41,6 +42,7 @@ interface ContentPromptEditorProps {
 	focusPromptRequest: number;
 	onUpdate: (data: ContentNodeData) => Promise<void>;
 	onImportReferences: (files: readonly ImportedContentReference[]) => Promise<void>;
+	onCancelRun?: () => void;
 	director?: DirectorPromptConfig;
 	/** "prompt" writes the optimized copy back into the editable prompt; "output" keeps it as the visible optimized draft. */
 	optimizationTarget?: "prompt" | "output";
@@ -56,6 +58,7 @@ export function ContentPromptEditor({
 	focusPromptRequest,
 	onUpdate,
 	onImportReferences,
+	onCancelRun,
 	director,
 	optimizationTarget = "output",
 }: ContentPromptEditorProps) {
@@ -72,8 +75,19 @@ export function ContentPromptEditor({
 	const [isOptimizing, setIsOptimizing] = useState(false);
 	const [hasPromptContent, setHasPromptContent] = useState(() => hasOptimizableContent(data));
 	const { selectedModelKey, setSelectedModelKey, optimizePrompt, reportError } = usePromptOptimization(
-		data.promptOptimization?.modelKey,
+		data.modelKey ?? data.promptOptimization?.modelKey,
 	);
+	useEffect(() => {
+		if (data.modelKey) setSelectedModelKey(data.modelKey);
+	}, [data.modelKey, setSelectedModelKey]);
+	const applyModelKey = (modelKey: string | null) => {
+		if (!modelKey) return;
+		setSelectedModelKey(modelKey);
+		if (draftRef.current.modelKey === modelKey) return;
+		const next = { ...draftRef.current, modelKey };
+		draftRef.current = next;
+		void onUpdate(next);
+	};
 	const removeReferenceLabel = t("nodeEditor.reference.remove");
 	const assetById = useMemo(
 		() =>
@@ -327,16 +341,11 @@ export function ContentPromptEditor({
 			/>
 			{director ? (
 				<>
-					<div className="otv-dock-footer-bar" data-testid="director-dock-footer">
-						<div className="otv-dock-footer-controls">
-							<ModelPicker
+					<div className="cc-dock-footer-bar" data-testid="director-dock-footer">
+						<div className="cc-dock-footer-controls">
+							<NodeModelPicker
 								value={data.modelKey ?? null}
-								onChange={(modelKey) => {
-									if (!modelKey) return;
-									const next = { ...draftRef.current, modelKey };
-									draftRef.current = next;
-									void onUpdate(next);
-								}}
+								onChange={applyModelKey}
 								autoSelectDefault
 								placeholder={t("director.modelFallback")}
 								ariaLabel={t("nodeEditor.model")}
@@ -345,7 +354,7 @@ export function ContentPromptEditor({
 							<span className="text-[11px] text-muted-foreground">{t("director.modeText")}</span>
 							<select
 								aria-label={t("nodeEditor.aspectRatio")}
-								className="rounded-md border border-border/60 bg-background px-1.5 py-1 text-[11px]"
+								className="cc-dock-select"
 								value={data.aspectRatio ?? director.aspectRatio ?? "9:16"}
 								onChange={(event) => {
 									const next = { ...draftRef.current, aspectRatio: event.target.value };
@@ -360,14 +369,25 @@ export function ContentPromptEditor({
 								))}
 							</select>
 						</div>
-						<div className="otv-dock-footer-right">
+						<div className="cc-dock-footer-right">
 							<span className="text-[10px] tabular-nums text-muted-foreground" data-testid="director-prompt-count">
 								{promptLength}
 							</span>
+							{directorRunning && onCancelRun ? (
+								<button
+									type="button"
+									className="cc-subbar-btn cc-dock-stop-btn"
+									data-testid="dock-director-stop-btn"
+									onClick={onCancelRun}
+								>
+									<span className="icon-[lucide--square] block size-3" aria-hidden="true" />
+									<span>{t("action.stopGenerating")}</span>
+								</button>
+							) : null}
 							{director.onRun ? (
 								<button
 									type="button"
-									className="otv-subbar-btn otv-subbar-export-btn"
+									className="cc-subbar-btn cc-subbar-export-btn"
 									data-testid="dock-director-run-btn"
 									disabled={directorRunning || promptLength === 0}
 									onClick={() => void runDirectorFromDock()}
@@ -388,7 +408,26 @@ export function ContentPromptEditor({
 						</p>
 					) : null}
 				</>
-			) : null}		</NodeEditorPanel>
+			) : (
+				<div className="cc-dock-footer-bar" data-testid="prompt-dock-footer">
+					<div className="cc-dock-footer-controls">
+						<NodeModelPicker
+							value={data.modelKey ?? null}
+							onChange={applyModelKey}
+							autoSelectDefault
+							placeholder={t("director.modelFallback")}
+							ariaLabel={t("nodeEditor.model")}
+							className="max-w-[200px]"
+						/>
+					</div>
+					<div className="cc-dock-footer-right">
+						<span className="text-[10px] tabular-nums text-muted-foreground" data-testid="prompt-count">
+							{promptLength}
+						</span>
+					</div>
+				</div>
+			)}
+		</NodeEditorPanel>
 	);
 }
 

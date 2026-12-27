@@ -1,3 +1,8 @@
+import type {
+	SandboxCommandEscalationRequest,
+	SandboxPathPermissionRequest,
+	SandboxPermissionRequest,
+} from "@astravia/runtime-core/sandbox";
 import {
 	defineSessionExtensionService,
 	optionalSessionExtensionFunction,
@@ -6,6 +11,7 @@ import {
 import {
 	CODING_AGENT_SANDBOX_AUTHORIZATION_EXTENSION_ID,
 	CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION,
+	type CodingAgentSandboxAuthorizationFunctionRequest,
 	type CodingAgentSandboxAuthorizationPort,
 } from "./authorization-contract.js";
 
@@ -27,19 +33,7 @@ export function createCodingAgentSandboxAuthorizationSessionExtension(): Session
 					try {
 						const decision = await context.functions.invoke(
 							CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION,
-							{
-								requestId: context.createId(),
-								sessionId,
-								title: "沙箱权限请求",
-								message: formatSandboxAuthorizationMessage(request, sensitive),
-								toolName: request.toolName,
-								capability: request.capability,
-								target: request.target,
-								resolvedTarget: request.resolvedTarget,
-								grantRoot: request.grantRoot,
-								command: request.command,
-								sensitive,
-							},
+							toFunctionRequest(context.createId(), sessionId, request, sensitive),
 							signal,
 						);
 						return decision === "allow_session" && sensitive ? "allow_once" : decision;
@@ -57,10 +51,40 @@ export function createCodingAgentSandboxAuthorizationSessionExtension(): Session
 	};
 }
 
-function formatSandboxAuthorizationMessage(
-	request: Parameters<CodingAgentSandboxAuthorizationPort["request"]>[1],
+function toFunctionRequest(
+	requestId: string,
+	sessionId: string,
+	request: SandboxPermissionRequest,
 	sensitive: boolean,
-): string {
+): CodingAgentSandboxAuthorizationFunctionRequest {
+	const base = { requestId, sessionId, title: "沙箱权限请求", toolName: request.toolName, sensitive };
+	switch (request.capability) {
+		case "file.read":
+		case "file.write":
+			return {
+				...base,
+				message: formatPathMessage(request, sensitive),
+				capability: request.capability,
+				target: request.target,
+				resolvedTarget: request.resolvedTarget,
+				grantRoot: request.grantRoot,
+				command: request.command,
+			};
+		case "network":
+		case "unsandboxed":
+			return {
+				...base,
+				message: formatEscalationMessage(request),
+				capability: request.capability,
+				command: request.command,
+				cwd: request.cwd,
+				justification: request.justification,
+				program: request.program,
+			};
+	}
+}
+
+function formatPathMessage(request: SandboxPathPermissionRequest, sensitive: boolean): string {
 	return [
 		`工具：${request.toolName}`,
 		`权限：${request.capability}`,
@@ -75,4 +99,22 @@ function formatSandboxAuthorizationMessage(
 	]
 		.filter((line): line is string => typeof line === "string")
 		.join("\n");
+}
+
+/** 宿主没有自己的文案时的兜底说明；桌面端按界面语言重新排版。 */
+function formatEscalationMessage(request: SandboxCommandEscalationRequest): string {
+	const scope =
+		request.capability === "network"
+			? '只放开网络，文件限制不变。"本会话不再询问"后，本会话后续命令都可联网。'
+			: request.program
+				? `这条命令将不经沙箱运行，可访问全部文件、网络与钥匙串。"本会话不再询问"只对之后运行 ${request.program} 的命令生效。`
+				: "这条命令将不经沙箱运行，可访问全部文件、网络与钥匙串。它包含多个程序或命令替换，只能本次允许。";
+	return [
+		`申请：${request.capability}`,
+		`原因：${request.justification}`,
+		`命令：${request.command}`,
+		`目录：${request.cwd}`,
+		"",
+		scope,
+	].join("\n");
 }

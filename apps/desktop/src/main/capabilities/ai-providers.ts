@@ -25,6 +25,7 @@ import {
 } from "@astravia-org/capability-sdk";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
+import { AiModelConfigurationError } from "./ai-model-failure.js";
 
 const DOMAIN_AI_PROVIDER_OWNER = "astravia.domain.ai";
 
@@ -104,19 +105,27 @@ async function resolveRequestedModel(requestedModelKey: string | undefined): Pro
 	const modelRegistry = getOrCreateSharedModelRuntime();
 	const modelKey = requestedModelKey ?? (await models.list()).defaultModel;
 	if (!modelKey) {
-		throw new CapabilityError(CAPABILITY_ERROR_CODES.NOT_FOUND, "No default AI model is configured");
+		throw new AiModelConfigurationError(CAPABILITY_ERROR_CODES.NOT_FOUND, "No default AI model is configured", {
+			code: "model-not-configured",
+		});
 	}
-	const model = modelRegistry
-		.getAvailable()
-		.find((entry) => entry.input.includes("text") && toModelKey(entry.provider, entry.id) === modelKey);
-	if (!model) {
-		throw new CapabilityError(CAPABILITY_ERROR_CODES.NOT_FOUND, `AI model is not available: ${modelKey}`);
+	const matches = (entry: Model<Api>): boolean =>
+		entry.input.includes("text") && toModelKey(entry.provider, entry.id) === modelKey;
+	const model = modelRegistry.getAvailable().find(matches);
+	// 没有凭据的内置服务商不在可用列表里；先分清是缺凭据还是模型没了，用户要去的地方不同。
+	const known = model ?? modelRegistry.getAll().find(matches);
+	if (!known) {
+		throw new AiModelConfigurationError(CAPABILITY_ERROR_CODES.NOT_FOUND, `AI model is not available: ${modelKey}`, {
+			code: "model-unavailable",
+			modelKey,
+		});
 	}
-	const apiKey = await modelRegistry.getApiKey(model);
-	if (!apiKey) {
-		throw new CapabilityError(
+	const apiKey = model && (await modelRegistry.getApiKey(model));
+	if (!model || !apiKey) {
+		throw new AiModelConfigurationError(
 			CAPABILITY_ERROR_CODES.PROVIDER_FAILED,
 			`AI model credentials are unavailable: ${modelKey}`,
+			{ code: "credentials-missing", modelKey, provider: known.provider },
 		);
 	}
 	return { modelKey, model, apiKey };

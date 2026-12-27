@@ -127,26 +127,26 @@ describe("VideoEditorWorkbench", () => {
 			<VideoEditorWorkbench runtime={runtime} cwd="C:/project" project={createProject()} onClose={vi.fn()} />,
 		);
 
-		expect(screen.getByTestId("video-editor-workbench").className).toContain("otv-ve-overlay");
-		expect(container.querySelector(".otv-ve-header-left")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-header-center")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-header-right")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-header-left .otv-ve-header-sep")).toBeTruthy();
-		expect(container.querySelector(".otv-ve-node-badge")?.textContent).toContain("雨夜短剧项目");
-		expect(container.querySelector(".otv-ve-save-pill")?.getAttribute("data-saving")).toBe("false");
-		expect(container.querySelector(".otv-ve-save-pill")?.textContent).toContain("studio.editor.saved");
+		expect(screen.getByTestId("video-editor-workbench").className).toContain("cc-ve-overlay");
+		expect(container.querySelector(".cc-ve-header-left")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-header-center")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-header-right")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-header-left .cc-ve-header-sep")).toBeTruthy();
+		expect(container.querySelector(".cc-ve-node-badge")?.textContent).toContain("雨夜短剧项目");
+		expect(container.querySelector(".cc-ve-save-pill")?.getAttribute("data-saving")).toBe("false");
+		expect(container.querySelector(".cc-ve-save-pill")?.textContent).toContain("studio.editor.saved");
 
 		const aspectGroup = container.querySelector(
-			'.otv-ve-header-center .otv-ve-seg-group[aria-label="studio.editor.aspect"]',
+			'.cc-ve-header-center .cc-ve-seg-group[aria-label="studio.editor.aspect"]',
 		) as HTMLElement;
 		const resolutionGroup = container.querySelector(
-			'.otv-ve-header-center .otv-ve-seg-group[aria-label="studio.editor.resolutionGroup"]',
+			'.cc-ve-header-center .cc-ve-seg-group[aria-label="studio.editor.resolutionGroup"]',
 		) as HTMLElement;
 		expect(aspectGroup).toBeTruthy();
 		expect(resolutionGroup).toBeTruthy();
 		const aspectButtons = within(aspectGroup).getAllByRole("button");
 		expect(aspectButtons.map((button) => button.textContent)).toEqual(["16:9", "9:16", "1:1", "4:3"]);
-		for (const button of aspectButtons) expect(button.className).toContain("otv-editor-toggle");
+		for (const button of aspectButtons) expect(button.className).toContain("cc-editor-toggle");
 		expect(within(aspectGroup).getByText("16:9").getAttribute("aria-pressed")).toBe("true");
 		fireEvent.click(within(aspectGroup).getByText("9:16"));
 		expect(within(aspectGroup).getByText("9:16").getAttribute("aria-pressed")).toBe("true");
@@ -154,7 +154,7 @@ describe("VideoEditorWorkbench", () => {
 
 		const resolutionButtons = within(resolutionGroup).getAllByRole("button");
 		expect(resolutionButtons.map((button) => button.textContent)).toEqual(["720P", "1080P"]);
-		for (const button of resolutionButtons) expect(button.className).toContain("otv-editor-toggle");
+		for (const button of resolutionButtons) expect(button.className).toContain("cc-editor-toggle");
 		fireEvent.click(within(resolutionGroup).getByText("1080P"));
 		expect(within(resolutionGroup).getByText("1080P").getAttribute("aria-pressed")).toBe("true");
 		expect(within(resolutionGroup).getByText("720P").getAttribute("aria-pressed")).toBe("false");
@@ -166,8 +166,8 @@ describe("VideoEditorWorkbench", () => {
 			<VideoEditorWorkbench runtime={runtime} cwd="C:/project" project={createProject()} onClose={vi.fn()} />,
 		);
 
-		expect(container.querySelector(".otv-ve-bin .otv-ve-bin-tabs")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-ve-media-card")).toHaveLength(2);
+		expect(container.querySelector(".cc-ve-bin .cc-ve-bin-tabs")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-ve-media-card")).toHaveLength(2);
 		const addButton = screen.getByTestId("editor-media-add-asset-1");
 		fireEvent.click(addButton);
 		await waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
@@ -191,7 +191,7 @@ describe("VideoEditorWorkbench", () => {
 			),
 		);
 		await waitFor(() => {
-			const cues = container.querySelectorAll(".otv-ve-sub-list .otv-ve-sub-cue-card");
+			const cues = container.querySelectorAll(".cc-ve-sub-list .cc-ve-sub-cue-card");
 			expect(cues).toHaveLength(1);
 			expect(cues[0]?.textContent).toContain("studio.editor.tl.addSubtitleText");
 		});

@@ -255,6 +255,50 @@ import Testing
 		manager.stop()
 	}
 
+	/// A WebRTC data channel fails on a message over 256 KiB, which a picture easily is.
+	@Test func sendsWhatP2pCannotCarryOverTheStandby() async throws {
+		let link = makeLink()
+		let desktop = FakeDesktop()
+		desktop.mobileIdentityKey = link.identity.publicKey
+		var uploads: [RemoteConnection] = []
+		var small: [RemoteConnection] = []
+		desktop.onRequest = { connection, request in
+			if request.method == .sessionUpload { uploads.append(connection) }
+			if request.method == .sessionList { small.append(connection) }
+			try? connection.respond(requestId: request.requestId, success: true, payload: ["uploadId": "u1"])
+		}
+		let (manager, _) = manager(desktop, link: link)
+		manager.start()
+		#expect(await eventually { manager.snapshot.channel == .lan })
+		let lan = try #require(desktop.onlineAcceptor())
+		try lan.emitEvent(.deviceStatus, payload: deviceStatus(screen: true))
+		#expect(await eventually { manager.snapshot.channel == .p2p })
+		let p2p = try #require(desktop.acceptors.last)
+
+		let picture = PromptAttachment(kind: .image, name: "photo-1.jpg", mimeType: "image/jpeg", data: Data(count: RemoteAPI.maxUploadBytes))
+		_ = try await manager.request(.sessionUpload, payload: picture.json, sessionId: "s1")
+		_ = try await manager.request(.sessionList)
+		#expect(uploads.count == 1 && uploads.first === lan)
+		#expect(small.count == 1 && small.first === p2p, "what fits stays on P2P")
+		#expect(manager.snapshot.channel == .p2p)
+
+		// Right after the standby dropped, the upload waits for the next one.
+		lan.close()
+		_ = try await manager.request(.sessionUpload, payload: picture.json, sessionId: "s1")
+		#expect(uploads.count == 2 && uploads.last !== p2p && uploads.last !== lan)
+		#expect(manager.snapshot.channel == .p2p)
+		manager.stop()
+	}
+
+	@Test func theLargestP2pPayloadFitsOneDataChannelMessage() throws {
+		let room = ChannelManager.maxP2pPayloadBytes - JSONValue.object(["data": .string("")]).serialized().utf8.count
+		let payload: JSONValue = ["data": .string(String(repeating: "a", count: room))]
+		#expect(payload.serialized().utf8.count == ChannelManager.maxP2pPayloadBytes)
+		let request = RemoteFrame.request(RemoteRequest(requestId: UUID().uuidString, method: .sessionUpload, sessionId: String(repeating: "s", count: 256), payload: payload))
+		let sealed = try RemoteCrypto.sealFrame(key: Data(count: 32), frame: request)
+		#expect(RemoteFrame.sealed(sealed).encodedLine().utf8.count <= 256 * 1024)
+	}
+
 	@Test func rebuildsTheStandbyWhenItDrops() async throws {
 		let link = makeLink()
 		let desktop = FakeDesktop()

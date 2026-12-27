@@ -58,7 +58,7 @@ function Cast({ story, projectAssets, onChangeStory, onFocusNode, locale }: Stor
   }
   function modelField(key: 'imageModel' | 'videoModel', label: string) {
     const options = models[key].map(modelOption);
-    return <div className="otv-ig-field">{label}
+    return <div className="cc-ig-field">{label}
       <SelectDropdown variant="outline" ariaLabel={label} value={production[key] ?? ''} disabled={!options.length}
         placeholder={options.length ? copy.selectModel : copy.noModels}
         options={options.length ? [{ value: '', label: copy.automatic }, ...options] : []}
@@ -70,9 +70,9 @@ function Cast({ story, projectAssets, onChangeStory, onFocusNode, locale }: Stor
   const portraitOptions = [{ value: '', label: copy.none },
     ...Array.from(portraits, ([value, asset]) => ({ value, label: asset.name || value }))];
   return <>
-    <section className="otv-ig-block">
+    <section className="cc-ig-block">
       <strong>{copy.styleAndModels}</strong>
-      <div className="otv-ig-field">{preset}
+      <div className="cc-ig-field">{preset}
         <SelectDropdown variant="outline" ariaLabel={preset} value={production.stylePreset ?? ''}
           options={[{ value: '', label: copy.custom },
             ...STORY_STYLE_PRESETS.map(item => ({ value: item.id, label: copy.styleLabel(item) }))]}
@@ -95,7 +95,7 @@ function Cast({ story, projectAssets, onChangeStory, onFocusNode, locale }: Stor
       const edit = (patch: Partial<StoryCastMember>) => changeCast(withAt(cast, index, { ...member, ...patch }));
       const usedBy = story.nodes.filter(node => node.characterIds?.includes(member.id));
       const src = storyMediaUrl(story.projectId, member.referenceAssetPath, member.referenceUrl);
-      return <section className="otv-ig-block" key={member.id}>
+      return <section className="cc-ig-block" key={member.id}>
         <header>
           <strong>{copy.character} {index + 1}</strong>
           <RemoveItem label={copy.removeCharacter} remove={() => remove(member.id)} />
@@ -103,7 +103,7 @@ function Cast({ story, projectAssets, onChangeStory, onFocusNode, locale }: Stor
         <StoryText label={copy.characterName} value={member.name} change={name => edit({ name })} />
         <StoryText label={copy.appearance} multiline value={member.description}
           change={description => edit({ description })} />
-        <div className="otv-ig-field">{portraitLabel}
+        <div className="cc-ig-field">{portraitLabel}
           <SelectDropdown variant="outline" ariaLabel={portraitLabel} options={portraitOptions}
             value={member.referenceAssetPath || member.referenceUrl || ''} menuStyle={{ maxWidth: 300 }}
             placeholder={copy.outsideLibrary} onValueChange={value => {
@@ -111,8 +111,8 @@ function Cast({ story, projectAssets, onChangeStory, onFocusNode, locale }: Stor
               edit({ referenceAssetPath: asset?.relativePath || undefined, referenceUrl: asset?.url });
             }} />
         </div>
-        {src && <div className="otv-ig-media"><img loading="lazy" src={src} alt={member.name} /></div>}
-        {!!usedBy.length && <div className="otv-ig-links">
+        {src && <div className="cc-ig-media"><img loading="lazy" src={src} alt={member.name} /></div>}
+        {!!usedBy.length && <div className="cc-ig-links">
           <small>{copy.scenes}</small>
           {usedBy.map(node => <Button key={node.id} size="xs" variant="secondary" title={node.title}
             onClick={() => onFocusNode(node.id)}>{node.code}</Button>)}
@@ -150,7 +150,7 @@ function Variables({ story, onChangeStory, onFocusNode, locale }: StoryVariables
   const change = (variables: StoryVariableDef[]) => onChangeStory({ ...story, variables });
   const types = copy.types;
   return <>
-    <div className="otv-ig-pair">
+    <div className="cc-ig-pair">
       {(['number', 'boolean'] as const).map(type => <Button size="xs" variant="outline" key={type} icon={<RiAddLine />}
         onClick={() => change([...story.variables, {
           id: crypto.randomUUID(), type, name: `${types[type]} ${story.variables.length + 1}`, initialValue: type === 'number' ? 0 : false,
@@ -160,7 +160,7 @@ function Variables({ story, onChangeStory, onFocusNode, locale }: StoryVariables
       const edit = (patch: Partial<StoryVariableDef>) => change(withAt(story.variables, index, { ...variable, ...patch }));
       const usedBy = references.filter(item => item.ids.has(variable.id));
       const used = usedBy.length > 0;
-      return <section className="otv-ig-block" key={variable.id}>
+      return <section className="cc-ig-block" key={variable.id}>
         <header>
           <strong>{types[variable.type]} · {index + 1}</strong>
           <RemoveItem label={copy.removeStat} disabled={used}
@@ -170,7 +170,7 @@ function Variables({ story, onChangeStory, onFocusNode, locale }: StoryVariables
         {variable.type === 'number' ? <>
           <StoryNumber label={copy.initial} value={Number(variable.initialValue)}
             change={initialValue => edit({ initialValue })} />
-          <div className="otv-ig-pair">
+          <div className="cc-ig-pair">
             <StoryNumber label={copy.min} value={variable.min} max={variable.max}
               change={min => edit({ min })} clear={() => edit({ min: undefined })} />
             <StoryNumber label={copy.max} value={variable.max} min={variable.min}
@@ -182,7 +182,7 @@ function Variables({ story, onChangeStory, onFocusNode, locale }: StoryVariables
           {copy.showViewer}</label>
         {variable.showInHud && <StoryText label={copy.displayName} value={variable.hudLabel}
           change={hudLabel => edit({ hudLabel })} />}
-        {used && <div className="otv-ig-links">
+        {used && <div className="cc-ig-links">
           <small>{copy.usedIn}</small>
           {usedBy.map(({ node }) => <Button key={node.id} size="xs" variant="ghost"
             onClick={() => onFocusNode(node.id)}>{node.code}</Button>)}
@@ -196,7 +196,7 @@ function Diagnostics({ story, validation, onFocusNode, onFixTiming, locale }: St
   const copy = getInteractiveStudioCopy(locale).diagnostics;
   const [fixing, setFixing] = useState('');
   const [error, setError] = useState('');
-  if (!validation) return <div className="otv-ig-empty">{copy.noChecks}</div>;
+  if (!validation) return <div className="cc-ig-empty">{copy.noChecks}</div>;
   const { budgetExceeded, issues, publishable } = validation;
   const errors = issues.filter(issue => issue.severity === 'error').length;
   const shared = validation.stats.sharedMediaAssets;
@@ -205,19 +205,19 @@ function Diagnostics({ story, validation, onFocusNode, onFixTiming, locale }: St
     : publishable ? copy.ready : copy.issues(errors);
   const severityNames = copy.severityNames;
   return <>
-    <div className="otv-ig-note" role="status" data-severity={budgetExceeded ? 'warning' : publishable ? 'success' : 'error'}>
+    <div className="cc-ig-note" role="status" data-severity={budgetExceeded ? 'warning' : publishable ? 'success' : 'error'}>
       <strong>{status}</strong>
     </div>
     {error && <div role="alert">{error}</div>}
     {(['error', 'warning', 'info'] as const).map(severity => {
       const group = issues.filter(issue => issue.severity === severity);
       if (!group.length) return null;
-      return <section className="otv-ig-stack" key={severity}>
+      return <section className="cc-ig-stack" key={severity}>
         <strong>{severityNames[severity]} · {group.length}</strong>
         {group.map(issue => {
           const node = issue.nodeId ? byId.get(issue.nodeId) : story.nodes[0];
-          return <div className="otv-ig-note" key={issue.id} data-severity={severity}>
-            <Button size="xs" variant="plain" className="otv-ig-item" disabled={!node} onClick={() => node && onFocusNode(node.id)}>
+          return <div className="cc-ig-note" key={issue.id} data-severity={severity}>
+            <Button size="xs" variant="plain" className="cc-ig-item" disabled={!node} onClick={() => node && onFocusNode(node.id)}>
               <strong>{node && `${node.code} · `}{copy.issueMessage(issue.message, englishIssues[issue.code])}</strong>
               {copy.showFixHint && <span>{issue.fixHint}</span>}
             </Button>
@@ -245,9 +245,9 @@ function Diagnostics({ story, validation, onFocusNode, onFixTiming, locale }: St
         : item.assetPath.startsWith('data:')
           ? copy.builtInMedia
           : (item.assetPath.split('/').at(-1) || item.assetPath);
-      return <div key={item.assetPath} className="otv-ig-block">
+      return <div key={item.assetPath} className="cc-ig-block">
         <strong>{label} × {item.nodeIds.length}</strong>
-        <div className="otv-ig-links">{item.nodeIds.map(id => <Button key={id} size="xs" variant="secondary"
+        <div className="cc-ig-links">{item.nodeIds.map(id => <Button key={id} size="xs" variant="secondary"
           onClick={() => onFocusNode(id)}>{byId.get(id)?.code ?? id}</Button>)}</div>
       </div>;
     })}
@@ -264,8 +264,8 @@ function Endings({ story, validation, simulation, simulating, onRunFullSimulatio
   return <>
     <strong>{copy.endings}</strong>
     {(validation?.budgetExceeded || simulation?.budgetExceeded) &&
-      <div className="otv-ig-note" data-severity="warning">{copy.primaryPaths}</div>}
-    <div className="otv-ig-table-wrap">
+      <div className="cc-ig-note" data-severity="warning">{copy.primaryPaths}</div>}
+    <div className="cc-ig-table-wrap">
       <table>
         <thead><tr><th>{copy.ending}</th><th>{copy.reachable}</th><th>{copy.paths}</th>
           {story.variables.map(variable => <th key={variable.id}>{variable.name}</th>)}</tr></thead>
@@ -295,7 +295,7 @@ function Endings({ story, validation, simulation, simulating, onRunFullSimulatio
         const start = path.nodeSequence[0];
         const initial = path.trace[0]?.beforeVars ?? buildInitialVariables(story.variables);
         const decisions = path.trace.filter(trace => trace.trigger !== 'start' && trace.label).map(trace => trace.label);
-        return <Button key={index} className="otv-ig-item otv-ig-path" size="xs" variant="outline"
+        return <Button key={index} className="cc-ig-item cc-ig-path" size="xs" variant="outline"
           disabled={!start || !onPlayPath} onClick={() => onPlayPath?.(start, { ...initial })}>
           <strong><RiPlayLine size={15} /> {index + 1} · {path.ending?.title || path.status}</strong>
           <span>{path.nodeSequence.map(id => codes.get(id) ?? id).join(' → ')}</span>
@@ -311,14 +311,14 @@ export function StoryVariablesAndDiagnostics(props: StoryVariablesAndDiagnostics
   const [tab, setTab] = useState('cast');
   const errors = props.validation?.issues.filter(issue => issue.severity === 'error').length ?? 0;
   const tabs = copy.tabs;
-  return <section className="otv-ig-side" data-testid="story-diagnostics">
-    <nav className="otv-ig-tabs otv-ig-pair" style={{ display: 'grid' }}>
+  return <section className="cc-ig-side" data-testid="story-diagnostics">
+    <nav className="cc-ig-tabs cc-ig-pair" style={{ display: 'grid' }}>
       {Object.entries(tabs).map(([key, text]) => <Button key={key} variant="ghost" size="xs"
         aria-pressed={tab === key} onClick={() => setTab(key)}>
         {text}{key === 'diagnostics' && errors > 0 && <Badge variant="danger" size="sm" count={errors} />}
       </Button>)}
     </nav>
-    <div className="otv-ig-scroll" key={tab}>
+    <div className="cc-ig-scroll" key={tab}>
       {tab === 'cast' && <Cast {...props} />}
       {tab === 'variables' && <Variables {...props} />}
       {tab === 'diagnostics' && <Diagnostics {...props} />}

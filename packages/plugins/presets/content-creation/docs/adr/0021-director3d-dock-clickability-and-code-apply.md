@@ -14,21 +14,21 @@
 
 根因（均经无头 Chromium 测量确认）：
 
-- `.otv-d3d-bottom-dock` 设了 `pointer-events: none`，只给 `.otv-d3d-prompt-bar` 恢复了 `pointer-events: auto`；同级的「Sculta 3D 建模工作室」与「添加到画布」按钮继承 `none`，实际计算值 `pointer-events: none`，点击事件永远到不了按钮。
-- `.otv-d3d-bottom-dock` 绝对定位 `bottom: 14px`，压在高度约 43px 的视口底栏（变换/九宫格/截图）上；`.otv-d3d-prompt-bar` 缺少 `box-sizing: border-box`，`width: 100%` 叠加内边距后比 Dock 宽 20px；`textarea` 没有高度约束，长提示词撑破 42px 栏。
+- `.cc-d3d-bottom-dock` 设了 `pointer-events: none`，只给 `.cc-d3d-prompt-bar` 恢复了 `pointer-events: auto`；同级的「Sculta 3D 建模工作室」与「添加到画布」按钮继承 `none`，实际计算值 `pointer-events: none`，点击事件永远到不了按钮。
+- `.cc-d3d-bottom-dock` 绝对定位 `bottom: 14px`，压在高度约 43px 的视口底栏（变换/九宫格/截图）上；`.cc-d3d-prompt-bar` 缺少 `box-sizing: border-box`，`width: 100%` 叠加内边距后比 Dock 宽 20px；`textarea` 没有高度约束，长提示词撑破 42px 栏。
 - 建模代码对话框：默认生成的代码是舞台快照 JSON（`actors/props/cameras/lighting`），而 `applyModelingCode` 只接受含 `parts` 的 JSON，点「应用到场景」必然提示无法解析。
 - `capture()` 的 `renderer.render` 在 `try` 之外；快照/运镜各调用两次截图。
 
 ## 决策
 
-1. **Dock 可点击**：`director3d.css` 与 `workbench-shell.css` 的 `.otv-d3d-bottom-dock` 保留 `pointer-events: none`（空白区域不挡画布），新增 `.otv-d3d-bottom-dock > * { pointer-events: auto; }`，所有子按钮可点击；删除仅给 prompt-bar 的重复 `pointer-events: auto` 规则。
-2. **Dock 布局**：`bottom: 14px` → `bottom: var(--od-space-56)`，浮在视口底栏上方；`.otv-d3d-prompt-bar` 补 `box-sizing: border-box`、`min-height: 42px; height: auto`、上下 6px 内边距；`.otv-d3d-prompt-input` 限制 `max-height: 72px`、`resize: none`、`overflow-y: auto`，长文本在框内滚动。视口根元素加 `otv-d3d-viewport` 类，`.otv-d3d-center > .otv-d3d-viewport` 弹性占据底栏以上空间。
+1. **Dock 可点击**：`director3d.css` 与 `workbench-shell.css` 的 `.cc-d3d-bottom-dock` 保留 `pointer-events: none`（空白区域不挡画布），新增 `.cc-d3d-bottom-dock > * { pointer-events: auto; }`，所有子按钮可点击；删除仅给 prompt-bar 的重复 `pointer-events: auto` 规则。
+2. **Dock 布局**：`bottom: 14px` → `bottom: var(--od-space-56)`，浮在视口底栏上方；`.cc-d3d-prompt-bar` 补 `box-sizing: border-box`、`min-height: 42px; height: auto`、上下 6px 内边距；`.cc-d3d-prompt-input` 限制 `max-height: 72px`、`resize: none`、`overflow-y: auto`，长文本在框内滚动。视口根元素加 `cc-d3d-viewport` 类，`.cc-d3d-center > .cc-d3d-viewport` 弹性占据底栏以上空间。
 3. **建模代码应用**：`applyModelingCode` 在无 `parts` 时调用新的 `stageSnapshotFromCode`（校验 actors/props/cameras/lighting）应用舞台快照，并同步 `active/start/endCameraId` 与选中项；预设 `parts` JSON 路径保持不变。
 4. **其它功能修复**：`capture()` 把 `renderer.render` 纳入 `try`；`captureSnapshot` / `recordMove` 只调用一次 `captureSceneImage()`（原来条件判断和赋值各调一次）。
 
-## 与上游一致性
+## 一致性核对
 
-| 项目 | 修改前 | 修改后 | 上游一致 |
+| 项目 | 修改前 | 修改后 | 一致 |
 | --- | --- | --- | --- |
 | 底部 Dock 按钮 | 继承 `pointer-events: none`，全部不可点击 | 子元素 `pointer-events: auto` | 一致（恢复交互） |
 | Dock 位置 | 压住底部工具栏 | 位于工具栏上方 12px | 合理本地适配 |

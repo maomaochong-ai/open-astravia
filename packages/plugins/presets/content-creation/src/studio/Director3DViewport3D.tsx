@@ -792,12 +792,12 @@ export const Director3DViewport3D = forwardRef<Director3DViewportHandle, Directo
 			return (
 				<div
 					ref={containerRef}
-					className="otv-d3d-webgl-error grid h-full w-full place-items-center text-xs text-muted-foreground"
+					className="cc-d3d-webgl-error grid h-full w-full place-items-center text-xs text-muted-foreground"
 				>
 					{props.webglErrorLabel ?? "studio.d3d.webglUnavailable"}
 				</div>
 			);
 		}
-		return <div ref={containerRef} className="otv-d3d-viewport relative h-full w-full overflow-hidden" />;
+		return <div ref={containerRef} className="cc-d3d-viewport relative h-full w-full overflow-hidden" />;
 	},
 );

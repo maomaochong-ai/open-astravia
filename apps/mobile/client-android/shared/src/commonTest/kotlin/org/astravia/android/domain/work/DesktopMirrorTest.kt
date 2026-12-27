@@ -323,13 +323,13 @@ class DesktopMirrorTest {
             assertEquals("s2", mirror.sendPrompt(null, "  帮我写周报 "))
             assertTrue(eventually { mirror.state.value.transcript("s2").pendingQuestion?.requestId == "q1" })
             val transcript = mirror.state.value.transcript("s2")
-            assertEquals(2, transcript.items.size)
+            assertEquals(3, transcript.items.size, "the prompt, the reply that called the tool, the one that answered")
             val user = transcript.items.first() as TranscriptItem.User
             assertEquals("帮我写周报", user.text)
             assertEquals(5L, user.at, "the desktop's copy replaced the optimistic bubble")
             val turn = (transcript.items.last() as TranscriptItem.Assistant).turn
             assertEquals("好的，已完成", turn.text)
-            assertEquals(listOf("web_search"), turn.tools.map { it.toolName })
+            assertEquals(listOf("web_search"), (transcript.items[1] as TranscriptItem.Assistant).turn.tools.map { it.toolName })
             assertEquals(RemoteSessionStatus.WaitingInput, mirror.state.value.session("s2")?.status)
             assertEquals("帮我写周报", mirror.state.value.session("s2")?.title)
 

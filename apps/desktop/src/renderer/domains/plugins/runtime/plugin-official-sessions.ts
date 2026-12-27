@@ -131,6 +131,8 @@ export function createOfficialSessionsApi(
 					sessionPath: payload.sessionPath,
 					running: payload.running,
 					...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+					...(payload.cwd ? { cwd: payload.cwd } : {}),
+					...(payload.reason ? { reason: payload.reason } : {}),
 				});
 			});
 		},

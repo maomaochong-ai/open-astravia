@@ -1,8 +1,12 @@
+import { getStreamingMotion } from "@astravia-org/theme-ui/shared/streaming-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FollowOutput, IndexLocationWithAlign, StateSnapshot, VirtuosoHandle } from "react-virtuoso";
+import { attachScrollbarPresence } from "./scrollbar-presence";
+import { createTailClimb, type TailClimb } from "./tail-climb";
+import { createTailStage, MESSAGE_FEED_LIST_SELECTOR, measureExtent, type TailStage } from "./tail-stage";
 
 /**
- * 跟随底部的滑动时间常数：剩余距离按 e^(-t/τ) 衰减，一行（约 24px）的增长约 200ms 滑完。
+ * classic 动效下跟随底部的滑动时间常数（smooth 见 tail-climb）：剩余距离按 e^(-t/τ) 衰减，一行（约 24px）的增长约 200ms 滑完。
  * 按时间而不是按帧算，120Hz 与 60Hz 屏上速度一致。
  */
 const GLIDE_TIME_CONSTANT_MS = 60;
@@ -11,27 +15,114 @@ const MIN_GLIDE_FRAME_MS = 15;
 /** 首帧或长时间未推进时按这个间隔计步，避免一次跨太远。 */
 const DEFAULT_GLIDE_FRAME_MS = 16;
 const MAX_GLIDE_FRAME_MS = 100;
+/** 发送消息、回复结束之后，继续用滑动跟随这么久：等回复开始，或等收尾内容（操作栏等）长完。 */
+const GLIDE_HOLD_MS = 1200;
+/** 发送时离底部超过一屏：先跳到离底部这么多屏的地方，再滑完剩下的。 */
+const SEND_GLIDE_VIEWPORTS = 0.6;
+const MAX_CACHED_FEED_STATES = 24;
 const SCROLL_SETTLE_DELAY_MS = 180;
-/**
- * 用户滚轮刚动过的这一小段时间里不代他写 scrollTop。
- *
- * 自动贴底与浏览器自身的滚轮滚动叠在一起时两者各走一段：滚轮推一下、贴底又拉回去，
- * 手感就是“拉扯”。这段时间交给滚轮自己跑；用户明确要求回到最新（滚到底、点箭头）
- * 或手停下后（滚动定格）再恢复跟随。
- */
-const WHEEL_QUIET_MS = 140;
 const SCROLL_TO_BOTTOM_VISIBILITY_THRESHOLD_PX = 500;
 const INITIAL_TAIL_LOCATION: IndexLocationWithAlign = { index: "LAST", align: "end" };
 
+interface CachedFeedState {
+	readonly itemIdentity: string | null;
+	readonly itemCount: number;
+	readonly snapshot: StateSnapshot;
+}
+
 interface InitialViewportSelection {
 	readonly resetKey: string | null | undefined;
+	readonly snapshot?: StateSnapshot;
 	readonly initialTopMostItemIndex?: IndexLocationWithAlign | number;
+}
+
+const feedStateCache = new Map<string, CachedFeedState>();
+
+function readCachedFeedState(
+	key: string | null | undefined,
+	itemCount: number,
+	itemIdentity: string | null,
+): StateSnapshot | undefined {
+	if (!key || itemCount === 0) return undefined;
+	const cached = feedStateCache.get(key);
+	return cached?.itemCount === itemCount && cached.itemIdentity === itemIdentity ? cached.snapshot : undefined;
+}
+
+function cacheFeedState(
+	key: string | null | undefined,
+	itemCount: number,
+	itemIdentity: string | null,
+	snapshot: StateSnapshot,
+): void {
+	if (!key || itemCount === 0) return;
+	feedStateCache.delete(key);
+	feedStateCache.set(key, {
+		itemIdentity,
+		itemCount,
+		snapshot: {
+			scrollTop: snapshot.scrollTop,
+			ranges: snapshot.ranges.map((range) => ({ ...range })),
+		},
+	});
+	while (feedStateCache.size > MAX_CACHED_FEED_STATES) {
+		const oldestKey = feedStateCache.keys().next().value;
+		if (oldestKey === undefined) break;
+		feedStateCache.delete(oldestKey);
+	}
+}
+
+function getItemIdentity<T>(items: readonly T[], getItemKey?: (item: T) => string | null): string | null {
+	if (!getItemKey || items.length === 0) return null;
+	const first = getItemKey(items[0]);
+	const last = getItemKey(items[items.length - 1]);
+	return `${items.length}:${first ?? ""}:${last ?? ""}`;
+}
+
+/**
+ * 这次追加在末尾的条目。发送时用户消息常与等待中的回复一起到达，只看最后一条会认不出来；
+ * 原来的末尾不在原位说明是补历史或换内容，只认最后一条。
+ */
+function appendedItems<T>(
+	items: readonly T[],
+	previousCount: number,
+	previousLastKey: string | null,
+	getItemKey?: (item: T) => string | null,
+): readonly T[] {
+	if (items.length <= previousCount) return [];
+	const anchor = items[previousCount - 1];
+	const kept = previousLastKey !== null && anchor !== undefined && (getItemKey?.(anchor) ?? null) === previousLastKey;
+	return items.slice(kept ? previousCount : -1);
 }
 
 /** 本帧应滑过的距离：时间衰减，至少 1px（不足 1px 时直接到位），避免尾巴拖很久。 */
 function getGlideStep(diff: number, elapsedMs: number): number {
 	const eased = diff * (1 - Math.exp(-elapsedMs / GLIDE_TIME_CONSTANT_MS));
 	return Math.min(diff, Math.max(1, eased));
+}
+
+/**
+ * 发送消息时，上一条回复可能同时收起前面的内容。记住它的底边：它上方变矮多少，滚动位置就跟着退多少，
+ * 结论留在眼前原处，只有新消息滑进来。
+ */
+interface SendAnchor {
+	readonly row: Element;
+	/** 底边在内容里的位置。 */
+	bottom: number;
+	/** 发送那一刻的滚动位置。 */
+	readonly top: number;
+	/** 已接管滚动位置。 */
+	engaged: boolean;
+}
+
+function contentBottom(scroller: HTMLElement, row: Element, scrollTop: number): number {
+	return row.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scrollTop;
+}
+
+function captureSendAnchor(scroller: HTMLElement | null): SendAnchor | null {
+	const row = scroller?.querySelector(MESSAGE_FEED_LIST_SELECTOR)?.lastElementChild;
+	if (!scroller || !row) return null;
+	const top = scroller.scrollTop;
+	return { row, bottom: contentBottom(scroller, row, top), top, engaged: false };
 }
 
 export interface MessageFeedScrollModel {
@@ -71,17 +162,19 @@ export function useMessageFeedScrollModel<T>({
 	shouldFollowOnAppend,
 }: MessageFeedScrollModelInput<T>): MessageFeedScrollModel {
 	const virtuosoRef = useRef<VirtuosoHandle>(null);
+	const itemIdentity = getItemIdentity(items, getItemKey);
 	const initialViewportSelectionRef = useRef<InitialViewportSelection | null>(null);
 	if (initialViewportSelectionRef.current === null || initialViewportSelectionRef.current.resetKey !== resetKey) {
-		// 打开会话总是落在最新一条：不恢复上次停留的位置。Virtuoso 的初始索引只在
-		// 列表挂载时生效，明确给出了定位目标（如打开分叉的父条目）时交给下面的 effect 居中。
+		// Virtuoso 的 restoreStateFrom 是初始化输入。会话先以空列表挂载、随后再补齐历史时，
+		// 不应在中途注入旧快照或改写初始索引，否则会覆盖正在进行的底部定位。
+		const snapshot = readCachedFeedState(resetKey, items.length, itemIdentity);
 		initialViewportSelectionRef.current = {
 			resetKey,
-			initialTopMostItemIndex: initialTargetKey ? undefined : INITIAL_TAIL_LOCATION,
+			snapshot,
+			initialTopMostItemIndex: snapshot === undefined ? INITIAL_TAIL_LOCATION : undefined,
 		};
 	}
-	const { initialTopMostItemIndex } = initialViewportSelectionRef.current;
-	const restoreStateFrom: StateSnapshot | undefined = undefined;
+	const { initialTopMostItemIndex, snapshot: restoreStateFrom } = initialViewportSelectionRef.current;
 	const scrollerElementRef = useRef<HTMLElement | null>(null);
 	const [scrollerElement, setScrollerElement] = useState<HTMLElement | null>(null);
 	const [scrollToBottomVisibilityState, setScrollToBottomVisibilityState] = useState(() => ({
@@ -93,7 +186,7 @@ export function useMessageFeedScrollModel<T>({
 	const layoutResizingRef = useRef(layoutResizing);
 	const previousLayoutResizingRef = useRef(layoutResizing);
 	layoutResizingRef.current = layoutResizing;
-	const shouldInitiallyFollowBottom = !initialTargetKey;
+	const shouldInitiallyFollowBottom = !initialTargetKey && restoreStateFrom === undefined;
 	const [followOutputState, setFollowOutputState] = useState(() => ({
 		resetKey,
 		enabled: shouldInitiallyFollowBottom,
@@ -111,12 +204,60 @@ export function useMessageFeedScrollModel<T>({
 	const pointerScrollingRef = useRef(false);
 	const browsingHistoryRef = useRef(!shouldInitiallyFollowBottom);
 	const lastUserScrollDirectionRef = useRef<"up" | "down" | null>(null);
+	// 流式期间滑动跟随；刚发出消息、回复刚结束时也继续滑，不瞬间跳到底。
+	// 切换必须在当次渲染就生效：Virtuoso 在子组件的布局效果里就会按 followOutput 贴底。
+	const lastItem = items.at(-1);
+	const lastKey = lastItem === undefined ? null : (getItemKey?.(lastItem) ?? null);
+	const previousFeedRef = useRef({ resetKey, active, itemCount: items.length, lastKey });
+	const previousFeed = previousFeedRef.current;
+	const sameFeed = previousFeed.resetKey === resetKey;
+	const sentNow =
+		sameFeed &&
+		previousFeed.itemCount > 0 &&
+		shouldFollowOnAppend !== undefined &&
+		appendedItems(items, previousFeed.itemCount, previousFeed.lastKey, getItemKey).some(shouldFollowOnAppend);
+	const endedNow = sameFeed && previousFeed.active && !active;
+	const [glideHoldKey, setGlideHoldKey] = useState<{ readonly resetKey: string | null | undefined } | null>(null);
+	const glideHoldTimerRef = useRef<number | null>(null);
+	const gliding =
+		active ||
+		(getStreamingMotion() === "smooth" &&
+			(sentNow || endedNow || (glideHoldKey !== null && glideHoldKey.resetKey === resetKey)));
+	const sendAnchorRef = useRef<SendAnchor | null>(null);
+	if (sentNow && getStreamingMotion() === "smooth" && !sendAnchorRef.current) {
+		// 必须在渲染时量：布局效果里 Virtuoso 可能已经换上了新内容。
+		sendAnchorRef.current = captureSendAnchor(scrollerElementRef.current);
+	}
 	const activeRef = useRef(active);
 	activeRef.current = active;
+	const glidingRef = useRef(gliding);
+	glidingRef.current = gliding;
+	const sendGlideRef = useRef(false);
+	useLayoutEffect(() => {
+		previousFeedRef.current = { resetKey, active, itemCount: items.length, lastKey };
+		if (sentNow) sendGlideRef.current = true;
+		if (!sentNow && !endedNow) return;
+		if (glideHoldTimerRef.current !== null) window.clearTimeout(glideHoldTimerRef.current);
+		setGlideHoldKey({ resetKey });
+		glideHoldTimerRef.current = window.setTimeout(() => {
+			glideHoldTimerRef.current = null;
+			sendGlideRef.current = false;
+			sendAnchorRef.current = null;
+			setGlideHoldKey(null);
+		}, GLIDE_HOLD_MS);
+	});
+	useEffect(
+		() => () => {
+			if (glideHoldTimerRef.current !== null) window.clearTimeout(glideHoldTimerRef.current);
+		},
+		[],
+	);
+	const climbRef = useRef<TailClimb | null>(null);
+	/** 上次写入的 scrollTop；与实际值不符说明位置被用户或虚拟列表改过，从实际位置重新起步。 */
+	const writtenScrollTopRef = useRef<number | null>(null);
+	const stageRef = useRef<TailStage>(null as unknown as TailStage);
+	stageRef.current ??= createTailStage();
 	const skipNextLerpRef = useRef(false);
-	/** 滚轮手势进行中：不让自动贴底和它抢同一个 scrollTop。 */
-	const wheelGestureRef = useRef(false);
-	const wheelQuietTimerRef = useRef<number | null>(null);
 	const scrollSettleTimerRef = useRef<number | null>(null);
 	const interactionResetKeyRef = useRef(resetKey);
 	if (interactionResetKeyRef.current !== resetKey) {
@@ -126,7 +267,11 @@ export function useMessageFeedScrollModel<T>({
 		pointerScrollingRef.current = false;
 	}
 	const stateKeyRef = useRef(resetKey);
+	const stateItemCountRef = useRef(items.length);
+	const stateItemIdentityRef = useRef(itemIdentity);
 	stateKeyRef.current = resetKey;
+	stateItemCountRef.current = items.length;
+	stateItemIdentityRef.current = itemIdentity;
 	const setShouldFollowBottom = useCallback((shouldFollow: boolean) => {
 		shouldFollowBottomRef.current = shouldFollow;
 		const currentResetKey = stateKeyRef.current;
@@ -135,6 +280,22 @@ export function useMessageFeedScrollModel<T>({
 				? current
 				: { resetKey: currentResetKey, enabled: shouldFollow },
 		);
+	}, []);
+	// Only a position the reader chose is remembered. While the feed follows its tail the
+	// viewport may be anywhere on the way to the bottom (estimated heights, content still
+	// measuring); remembering that would bring the feed back mid-way with following off.
+	const captureState = useCallback(() => {
+		const key = stateKeyRef.current;
+		const itemCount = stateItemCountRef.current;
+		const identity = stateItemIdentityRef.current;
+		if (!key || itemCount === 0) return;
+		if (shouldFollowBottomRef.current) {
+			feedStateCache.delete(key);
+			return;
+		}
+		const handle = virtuosoRef.current;
+		if (!handle || typeof handle.getState !== "function") return;
+		handle.getState((snapshot) => cacheFeedState(key, itemCount, identity, snapshot));
 	}, []);
 	const updateScrollToBottomVisibility = useCallback(() => {
 		visibilityAnimationFrameRef.current = null;
@@ -154,79 +315,105 @@ export function useMessageFeedScrollModel<T>({
 		visibilityAnimationFrameRef.current = requestAnimationFrame(updateScrollToBottomVisibility);
 	}, [updateScrollToBottomVisibility]);
 
-	const tickLerp = useCallback((now: number) => {
-		const element = scrollerElementRef.current;
-		if (!element || !shouldFollowBottomRef.current) {
-			lerpAnimationFrameRef.current = null;
-			lastGlideAtRef.current = null;
-			return;
+	/** 当前内容总高度与追赶它的平滑高度；视口被别处滚动过时，从实际位置重新起步。 */
+	const syncClimb = useCallback((element: HTMLElement) => {
+		const extent = measureExtent(element);
+		climbRef.current ??= createTailClimb(extent);
+		const climb = climbRef.current;
+		const anchor = sendAnchorRef.current;
+		if (anchor?.row.isConnected) {
+			if (!anchor.engaged) {
+				anchor.engaged = true;
+				if (writtenScrollTopRef.current === null || Math.abs(anchor.top - writtenScrollTopRef.current) > 1) {
+					climb.moveTo(anchor.top + element.clientHeight);
+				}
+			}
+			const bottom = contentBottom(element, anchor.row, element.scrollTop);
+			climb.moveTo(climb.position() + bottom - anchor.bottom);
+			anchor.bottom = bottom;
+			// 上方变矮时浏览器会夹住滚动位置，Virtuoso 也会按它的估算再修正一次：这段时间只认这里算出的位置。
+			const top = Math.max(0, Math.round(climb.position() - element.clientHeight));
+			if (Math.abs(element.scrollTop - top) > 0.5) element.scrollTop = top;
+			writtenScrollTopRef.current = element.scrollTop;
 		}
-		if (wheelGestureRef.current) {
-			// 滚轮刚推过：让原生滚动先走完这一段，只保持跟随意图，不写 scrollTop。
-			lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
-			return;
+		const actual = element.scrollTop;
+		const overflows = extent > element.clientHeight;
+		if (overflows && (writtenScrollTopRef.current === null || Math.abs(actual - writtenScrollTopRef.current) > 1)) {
+			climb.moveTo(actual + element.clientHeight);
+			writtenScrollTopRef.current = actual;
+		} else if (!overflows && !glidingRef.current) {
+			climb.moveTo(extent);
 		}
-		const lastGlideAt = lastGlideAtRef.current;
-		if (lastGlideAt !== null && now - lastGlideAt < MIN_GLIDE_FRAME_MS) {
-			lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
-			return;
-		}
-		const elapsed =
-			lastGlideAt === null ? DEFAULT_GLIDE_FRAME_MS : Math.min(MAX_GLIDE_FRAME_MS, Math.max(0, now - lastGlideAt));
-		const target = Math.max(0, element.scrollHeight - element.clientHeight);
-		const diff = target - element.scrollTop;
-		if (diff < -0.5) {
-			// 内容收短（思考卡片折叠、流式结束后的 Markdown 重排）时浏览器可能把 scrollTop
-			// 留在最大滚动位置之外；向下方向是「回到目标」，直接夹回去，别把越界当成已结束。
-			element.scrollTop = target;
-			lastGlideAtRef.current = null;
-			lerpAnimationFrameRef.current = null;
-			return;
-		}
-		if (activeRef.current && diff > element.clientHeight) {
-			// 流式中一次长出超过一屏（切回会话、展开大块结果）：直接贴底，不拖长动画。
-			element.scrollTop = target;
-			lastGlideAtRef.current = null;
-			lerpAnimationFrameRef.current = null;
-			return;
-		}
-		if (diff > 0.5) {
-			lastGlideAtRef.current = now;
-			element.scrollTop += getGlideStep(diff, elapsed);
-			lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
-		} else {
-			lastGlideAtRef.current = null;
-			lerpAnimationFrameRef.current = null;
-		}
+		return { climb, extent };
 	}, []);
 
-	/** 流结束后 Markdown 定稿、工具结果折叠会分几帧改高度：连续贴底到高度稳定，避免停在中间。 */
-	const settleAtBottom = useCallback(() => {
-		if (snapAnimationFrameRef.current !== null) {
-			cancelAnimationFrame(snapAnimationFrameRef.current);
-			snapAnimationFrameRef.current = null;
-		}
-		let frames = 0;
-		let stable = 0;
-		const step = (): void => {
-			snapAnimationFrameRef.current = null;
-			if (!shouldFollowBottomRef.current) return;
+	const tickLerp = useCallback(
+		(now: number) => {
 			const element = scrollerElementRef.current;
-			if (!element) return;
+			if (!element || !shouldFollowBottomRef.current) {
+				stageRef.current.clear();
+				lerpAnimationFrameRef.current = null;
+				lastGlideAtRef.current = null;
+				return;
+			}
+			if (getStreamingMotion() === "smooth") {
+				const { climb, extent } = syncClimb(element);
+				const viewport = element.clientHeight;
+				if (glidingRef.current && extent - climb.position() > viewport) {
+					// 超过一屏不拖长动画：流式中直接贴底；刚发送时先跳近，留最后一段滑过去。
+					climb.moveTo(sendGlideRef.current ? extent - viewport * SEND_GLIDE_VIEWPORTS : extent);
+				}
+				const settled = climb.step(now, extent, !activeRef.current && !sendGlideRef.current);
+				// 只在跨过一个物理像素时才写：慢速上升时高刷屏不会白出帧。
+				const ratio = window.devicePixelRatio || 1;
+				const shown = Math.round(climb.position() * ratio) / ratio;
+				const next = Math.max(0, Math.round(shown - viewport));
+				if (next !== element.scrollTop) element.scrollTop = next;
+				// 浏览器会把滚动位置取整、夹住：补偿量按实际生效的位置算，两者差半像素标签就会抖。
+				const applied = element.scrollTop;
+				writtenScrollTopRef.current = applied;
+				// 停稳后、下一行到来前也保留不足一像素的补偿，否则标签会在停下和起步时各跳一下。
+				if (glidingRef.current && (!settled || (activeRef.current && applied > 0))) {
+					stageRef.current.apply(element, extent - (applied > 0 ? applied + viewport : shown));
+				} else stageRef.current.clear();
+				if (settled) {
+					climb.rest();
+					sendGlideRef.current = false;
+					lerpAnimationFrameRef.current = null;
+				} else {
+					lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
+				}
+				return;
+			}
+			const lastGlideAt = lastGlideAtRef.current;
+			if (lastGlideAt !== null && now - lastGlideAt < MIN_GLIDE_FRAME_MS) {
+				lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
+				return;
+			}
+			const elapsed =
+				lastGlideAt === null
+					? DEFAULT_GLIDE_FRAME_MS
+					: Math.min(MAX_GLIDE_FRAME_MS, Math.max(0, now - lastGlideAt));
 			const target = Math.max(0, element.scrollHeight - element.clientHeight);
-			if (Math.abs(target - element.scrollTop) > 0.5) {
+			const diff = target - element.scrollTop;
+			if (glidingRef.current && diff > element.clientHeight) {
+				// 流式中一次长出超过一屏（切回会话、展开大块结果）：直接贴底，不拖长动画。
 				element.scrollTop = target;
-				stable = 0;
+				lastGlideAtRef.current = null;
+				lerpAnimationFrameRef.current = null;
+				return;
+			}
+			if (diff > 0.5) {
+				lastGlideAtRef.current = now;
+				element.scrollTop += getGlideStep(diff, elapsed);
+				lerpAnimationFrameRef.current = requestAnimationFrame(tickLerp);
 			} else {
-				stable += 1;
+				lastGlideAtRef.current = null;
+				lerpAnimationFrameRef.current = null;
 			}
-			frames += 1;
-			if (frames < 30 && stable < 3) {
-				snapAnimationFrameRef.current = requestAnimationFrame(step);
-			}
-		};
-		snapAnimationFrameRef.current = requestAnimationFrame(step);
-	}, []);
+		},
+		[syncClimb],
+	);
 
 	const startFollowingBottom = useCallback(() => {
 		if (lerpAnimationFrameRef.current === null) {
@@ -239,6 +426,10 @@ export function useMessageFeedScrollModel<T>({
 		browsingHistoryRef.current = true;
 		setShouldFollowBottom(false);
 		lastGlideAtRef.current = null;
+		climbRef.current?.rest();
+		stageRef.current.clear();
+		sendGlideRef.current = false;
+		sendAnchorRef.current = null;
 		if (lerpAnimationFrameRef.current !== null) {
 			cancelAnimationFrame(lerpAnimationFrameRef.current);
 			lerpAnimationFrameRef.current = null;
@@ -258,7 +449,6 @@ export function useMessageFeedScrollModel<T>({
 	);
 	const scrollToItem = useCallback(
 		(index: number) => {
-			wheelGestureRef.current = false;
 			stopFollowingBottom();
 			skipNextLerpRef.current = true;
 			virtuosoRef.current?.scrollToIndex({ index, align: "start", behavior: "smooth" });
@@ -266,8 +456,6 @@ export function useMessageFeedScrollModel<T>({
 		[stopFollowingBottom],
 	);
 	const scrollToBottom = useCallback(() => {
-		// 用户主动要求回到最新：立刻恢复跟随，不等滚轮窗口到期。
-		wheelGestureRef.current = false;
 		browsingHistoryRef.current = false;
 		lastUserScrollDirectionRef.current = null;
 		setShouldFollowBottom(true);
@@ -276,13 +464,6 @@ export function useMessageFeedScrollModel<T>({
 
 	const onWheel = useCallback(
 		(event: WheelEvent) => {
-			// 手势窗口用定时器结束：与 rAF 用自己的时间轴，不依赖两个时钟对齐。
-			wheelGestureRef.current = true;
-			if (wheelQuietTimerRef.current !== null) window.clearTimeout(wheelQuietTimerRef.current);
-			wheelQuietTimerRef.current = window.setTimeout(() => {
-				wheelQuietTimerRef.current = null;
-				wheelGestureRef.current = false;
-			}, WHEEL_QUIET_MS);
 			if (event.deltaY < 0) {
 				lastUserScrollDirectionRef.current = "up";
 				stopFollowingBottom();
@@ -319,13 +500,12 @@ export function useMessageFeedScrollModel<T>({
 		pointerScrollingRef.current = false;
 	}, []);
 	const settleScroll = useCallback(() => {
-		// 手停下来了：滚轮窗口一并结束，之后的增长重新跟上。
-		wheelGestureRef.current = false;
 		if (scrollSettleTimerRef.current !== null) {
 			window.clearTimeout(scrollSettleTimerRef.current);
 			scrollSettleTimerRef.current = null;
 		}
-	}, []);
+		captureState();
+	}, [captureState]);
 	const scheduleScrollSettle = useCallback(() => {
 		if (scrollSettleTimerRef.current !== null) window.clearTimeout(scrollSettleTimerRef.current);
 		scrollSettleTimerRef.current = window.setTimeout(settleScroll, SCROLL_SETTLE_DELAY_MS);
@@ -346,32 +526,6 @@ export function useMessageFeedScrollModel<T>({
 		scheduleScrollSettle();
 	}, [scheduleScrollSettle, scheduleScrollToBottomVisibilityUpdate, stopFollowingBottom]);
 
-	/**
-	 * 会话先以空列表挂载、历史随后补齐时，Virtuoso 的 initialTopMostItemIndex 已经失效
-	 * （它只在首次挂载时读取，空列表上的 LAST 解析成第 0 条）。这里在第一批发历史到达时
-	 * 明确滚到最后一条，否则长列表会停在按估算高度算出的中部。
-	 */
-	const hydrationTailRef = useRef<{ resetKey: string | null | undefined; pending: boolean }>({
-		resetKey,
-		pending: items.length === 0 && !initialTargetKey,
-	});
-	if (hydrationTailRef.current.resetKey !== resetKey) {
-		hydrationTailRef.current = {
-			resetKey,
-			pending: items.length === 0 && !initialTargetKey,
-		};
-	}
-	useEffect(() => {
-		const hydration = hydrationTailRef.current;
-		if (!hydration.pending || items.length === 0) return;
-		hydration.pending = false;
-		if (initialTargetKey) return;
-		setShouldFollowBottom(true);
-		requestAnimationFrame(() => {
-			virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end", behavior: "auto" });
-		});
-	}, [initialTargetKey, items.length, setShouldFollowBottom]);
-
 	const previousResetKeyRef = useRef<string | null | undefined>(resetKey);
 	useEffect(() => {
 		if (previousResetKeyRef.current === resetKey) return;
@@ -380,6 +534,11 @@ export function useMessageFeedScrollModel<T>({
 			cancelAnimationFrame(lerpAnimationFrameRef.current);
 			lerpAnimationFrameRef.current = null;
 		}
+		climbRef.current = null;
+		stageRef.current.clear();
+		writtenScrollTopRef.current = null;
+		sendGlideRef.current = false;
+		sendAnchorRef.current = null;
 		browsingHistoryRef.current = !shouldInitiallyFollowBottom;
 		lastUserScrollDirectionRef.current = null;
 		setShouldFollowBottom(shouldInitiallyFollowBottom);
@@ -416,40 +575,26 @@ export function useMessageFeedScrollModel<T>({
 		if (shouldFollowBottomRef.current) startFollowingBottom();
 	}, [active, items, startFollowingBottom]);
 
-	const previousActiveRef = useRef(active);
-	useEffect(() => {
-		const wasActive = previousActiveRef.current;
-		previousActiveRef.current = active;
-		if (wasActive && !active && shouldFollowBottomRef.current) settleAtBottom();
-	}, [active, settleAtBottom]);
-
-	const previousItemCountRef = useRef(items.length);
+	const previousItemsRef = useRef({ count: items.length, lastKey });
 	useLayoutEffect(() => {
-		const previousCount = previousItemCountRef.current;
-		previousItemCountRef.current = items.length;
-		const appendedItem = items.at(-1);
+		const previous = previousItemsRef.current;
+		previousItemsRef.current = { count: items.length, lastKey };
 		if (
-			items.length > previousCount &&
-			appendedItem !== undefined &&
-			(shouldFollowOnAppend?.(appendedItem) ?? false)
+			shouldFollowOnAppend !== undefined &&
+			appendedItems(items, previous.count, previous.lastKey, getItemKey).some(shouldFollowOnAppend)
 		) {
 			browsingHistoryRef.current = false;
 			lastUserScrollDirectionRef.current = null;
 			setShouldFollowBottom(true);
 		}
-	}, [items, setShouldFollowBottom, shouldFollowOnAppend]);
+	}, [getItemKey, items, lastKey, setShouldFollowBottom, shouldFollowOnAppend]);
 
 	const scrollerRef = useCallback((element: HTMLElement | Window | null) => {
 		const next = element instanceof HTMLElement ? element : null;
 		scrollerElementRef.current = next;
 		lastScrollTopRef.current = next?.scrollTop ?? 0;
 		setScrollerElement(next);
-		if (next) {
-			// 滚动到底/顶时不再把滚轮交给外层容器：否则外层（会话页、侧栏）跟着滚，
-			// 而列表又被程序化贴底拉回来，鼠标滚起来就是「一下跟一下不跟」的拉扯感。
-			next.style.overscrollBehavior = "contain";
-			next.style.overflowAnchor = "none";
-		}
+		if (next) next.style.overflowAnchor = "none";
 	}, []);
 
 	const snapToBottom = useCallback(() => {
@@ -467,27 +612,76 @@ export function useMessageFeedScrollModel<T>({
 		snapAnimationFrameRef.current = requestAnimationFrame(snapToBottom);
 	}, [snapToBottom]);
 
+	const isResizing = useCallback(
+		() =>
+			layoutResizingRef.current ||
+			(typeof document !== "undefined" && document.documentElement.hasAttribute("data-resizing")),
+		[],
+	);
+
+	/** 内容高度刚变、还没绘制：立刻按新高度补偿正文之后的部分，否则标签会错位一帧再回来。 */
+	const holdTail = useCallback(() => {
+		const element = scrollerElementRef.current;
+		if (!element || !glidingRef.current || !shouldFollowBottomRef.current || getStreamingMotion() !== "smooth")
+			return;
+		const { climb, extent } = syncClimb(element);
+		const applied = element.scrollTop;
+		stageRef.current.apply(element, extent - (applied > 0 ? applied + element.clientHeight : climb.position()));
+	}, [syncClimb]);
+
 	// 流式期间内容按行增长：直接跳到底会让整屏文字一格一格往上蹦，改为滑过去（超过一屏仍直接贴底，见 tickLerp）。
 	const onTotalListHeightChange = useCallback(
 		(_height: number) => {
+			if (isResizing()) return;
 			updateScrollToBottomVisibility();
 			// 此刻 scrollHeight 可能还没更新：距离留到下一帧的滑动里再量。
-			if (activeRef.current && shouldFollowBottomRef.current && !layoutResizingRef.current) {
+			if (glidingRef.current && shouldFollowBottomRef.current) {
+				holdTail();
 				startFollowingBottom();
 				return;
 			}
 			scheduleSnapToBottom();
 		},
-		[scheduleSnapToBottom, startFollowingBottom, updateScrollToBottomVisibility],
+		[holdTail, isResizing, scheduleSnapToBottom, startFollowingBottom, updateScrollToBottomVisibility],
 	);
 
 	useEffect(() => {
 		const wasResizing = previousLayoutResizingRef.current;
 		previousLayoutResizingRef.current = layoutResizing;
 		if (!wasResizing || layoutResizing) return;
-		const animationFrame = requestAnimationFrame(snapToBottom);
+		const animationFrame = requestAnimationFrame(() => {
+			snapToBottom();
+			updateScrollToBottomVisibility();
+		});
 		return () => cancelAnimationFrame(animationFrame);
-	}, [layoutResizing, snapToBottom]);
+	}, [layoutResizing, snapToBottom, updateScrollToBottomVisibility]);
+
+	// 不等 Virtuoso 通报总高度，自己盯着列表：表格、代码块重排、之前的回复收起时，
+	// 在同一帧绘制前就补上。列表元素会随数据重建，每次渲染后核对。
+	const listObserverRef = useRef<{ readonly list: Element; readonly observer: ResizeObserver } | null>(null);
+	useLayoutEffect(() => {
+		const list = scrollerElement?.querySelector(MESSAGE_FEED_LIST_SELECTOR) ?? null;
+		if (listObserverRef.current?.list === list) return;
+		listObserverRef.current?.observer.disconnect();
+		listObserverRef.current = null;
+		if (!list) return;
+		const observer = new ResizeObserver(() => {
+			if (isResizing() || !glidingRef.current || !shouldFollowBottomRef.current) return;
+			holdTail();
+			startFollowingBottom();
+		});
+		observer.observe(list);
+		listObserverRef.current = { list, observer };
+	});
+	useEffect(
+		() => () => {
+			listObserverRef.current?.observer.disconnect();
+			listObserverRef.current = null;
+		},
+		[],
+	);
+
+	useEffect(() => (scrollerElement ? attachScrollbarPresence(scrollerElement) : undefined), [scrollerElement]);
 
 	useEffect(() => {
 		const element = scrollerElement;
@@ -501,24 +695,11 @@ export function useMessageFeedScrollModel<T>({
 		element.addEventListener("scroll", onScroll, { passive: true });
 		element.addEventListener("scrollend", settleScroll, { passive: true });
 		const resizeObserver = new ResizeObserver(() => {
+			if (isResizing()) return;
 			updateScrollToBottomVisibility();
 			scheduleSnapToBottom();
 		});
 		resizeObserver.observe(element);
-		// Virtuoso 的 totalListHeightChanged 只在它自己的总高度状态更新时回调；流式期间
-		// 单个回复的文字不断变长，直接观察内容列表的高度更可靠，保证每一段新输出都能
-		// 触发贴底滑动，不会停在半路。
-		const list = element.querySelector<HTMLElement>('[data-message-feed-layout-part="list"]');
-		let listObserver: ResizeObserver | null = null;
-		if (list && typeof ResizeObserver !== "undefined") {
-			listObserver = new ResizeObserver(() => {
-				updateScrollToBottomVisibility();
-				if (!shouldFollowBottomRef.current) return;
-				if (activeRef.current && !layoutResizingRef.current) startFollowingBottom();
-				else scheduleSnapToBottom();
-			});
-			listObserver.observe(list);
-		}
 		return () => {
 			element.removeEventListener("wheel", onWheel);
 			element.removeEventListener("touchstart", onTouchStart);
@@ -529,17 +710,19 @@ export function useMessageFeedScrollModel<T>({
 			element.removeEventListener("scroll", onScroll);
 			element.removeEventListener("scrollend", settleScroll);
 			resizeObserver.disconnect();
-			listObserver?.disconnect();
 			if (scrollSettleTimerRef.current !== null) {
 				window.clearTimeout(scrollSettleTimerRef.current);
 				scrollSettleTimerRef.current = null;
 			}
+			captureState();
 			if (snapAnimationFrameRef.current !== null) {
 				cancelAnimationFrame(snapAnimationFrameRef.current);
 				snapAnimationFrameRef.current = null;
 			}
 		};
 	}, [
+		captureState,
+		isResizing,
 		onPointerDown,
 		onPointerEnd,
 		onScroll,
@@ -549,27 +732,28 @@ export function useMessageFeedScrollModel<T>({
 		scheduleSnapToBottom,
 		scrollerElement,
 		settleScroll,
-		startFollowingBottom,
 		updateScrollToBottomVisibility,
 	]);
 
 	useEffect(
 		() => () => {
-			if (lerpAnimationFrameRef.current !== null) cancelAnimationFrame(lerpAnimationFrameRef.current);
-			if (snapAnimationFrameRef.current !== null) cancelAnimationFrame(snapAnimationFrameRef.current);
-			if (visibilityAnimationFrameRef.current !== null) {
-				cancelAnimationFrame(visibilityAnimationFrameRef.current);
+			// 句柄必须一并清空：效果会被重放（StrictMode 挂载时就会），留着已取消的句柄，跟随循环就再也启动不了。
+			for (const frameRef of [lerpAnimationFrameRef, snapAnimationFrameRef, visibilityAnimationFrameRef]) {
+				if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+				frameRef.current = null;
 			}
+			stageRef.current.clear();
 			if (scrollSettleTimerRef.current !== null) window.clearTimeout(scrollSettleTimerRef.current);
+			captureState();
 		},
-		[],
+		[captureState],
 	);
 
 	// Virtuoso 的 followOutput 只短暂观察内容增长。总高度事件覆盖延迟挂载、
 	// Markdown 与工具结果的多轮重测；列表渲染窗口保持固定，不在滚动过程中改布局参数。
 	// 流式期间交给上面的滑动跟随：Virtuoso 的 followOutput 会在增长时瞬间贴底，抵消滑动。
 	return {
-		followOutput: followOutputEnabled && !active ? "auto" : false,
+		followOutput: followOutputEnabled && !gliding ? "auto" : false,
 		initialTopMostItemIndex,
 		onAtBottomChange,
 		onTotalListHeightChange,

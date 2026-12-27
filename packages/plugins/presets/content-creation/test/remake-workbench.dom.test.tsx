@@ -791,6 +791,56 @@ describe("RemakeWorkbench", () => {
 		expect(screen.getByText("remake.error.staleWorkflow")).toBeTruthy();
 	});
 
+	it("imports the sample media when applying a sample-sourced plan to the project", async () => {
+		const { STUDIO_SAMPLES } = await import("../src/studio/sample-workflows");
+		const sample = STUDIO_SAMPLES[0]!;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(3) })),
+		);
+		const importTemplateMediaAssets = vi.fn(
+			async (_cwd: string | null, files: ReadonlyArray<{ name: string }>) =>
+				Object.fromEntries(files.map((file) => [file.name, `asset:${file.name}`])),
+		);
+		const applyRemakePlan = vi.fn().mockResolvedValue({
+			projectId: "project",
+			revision: 2,
+			nodeCount: 6,
+			edgeCount: 5,
+			nodeIds: ["remake-1-shot-1-video"],
+		});
+		const record = {
+			id: "sample-plan",
+			name: sample.title,
+			plan: sample.plan,
+			updatedAt: "2026-12-22T00:00:00.000Z",
+			source: {
+				kind: "sample" as const,
+				title: sample.title,
+				summary: sample.sourceSummary,
+				aspectRatio: sample.aspectRatio,
+				sampleId: sample.id,
+			},
+		};
+		const runtime = {
+			remakePlans: { load: vi.fn().mockResolvedValue([record]), save: vi.fn().mockResolvedValue(undefined) },
+			generation: { listModels: () => [{ outputKind: "video", durations: [5] }] },
+			applyRemakePlan,
+			importTemplateMediaAssets,
+			prepareRemakeGenerationRun: vi.fn(),
+			notifyError: vi.fn(),
+		} as unknown as ContentCreationPluginRuntime;
+		render(<RemakeWorkbench runtime={runtime} />);
+		const apply = await screen.findByRole("button", { name: "remake.apply" });
+		fireEvent.click(apply);
+		await waitFor(() => expect(applyRemakePlan).toHaveBeenCalledOnce());
+		expect(importTemplateMediaAssets).toHaveBeenCalledOnce();
+		expect(applyRemakePlan.mock.calls[0]?.[2]).toMatchObject({
+			media: { outputVideo: expect.stringMatching(/^asset:/) },
+		});
+		vi.unstubAllGlobals();
+	});
+
 	it("groups the top bar actions and opens the shooting prompt in a modal", async () => {
 		const plan = {
 			adaptedTitle: "雨夜重逢",
@@ -891,4 +941,143 @@ describe("RemakeWorkbench", () => {
 		fireEvent.click(screen.getByTestId("remake-shot-prompt-close"));
 		expect(screen.queryByTestId("remake-shot-prompt-modal")).toBeNull();
 	});
+	it("binds a portrait from the local character library to the selected character", async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const runtime = {
+			remakePlans: { load: vi.fn().mockResolvedValue([]), save },
+			generation: { listModels: () => [{ outputKind: "video", durations: [5, 8] }] },
+			applyRemakePlan: vi.fn(),
+			prepareRemakeGenerationRun: vi.fn(),
+			notifyError: vi.fn(),
+			readPluginJson: vi.fn().mockResolvedValue({
+				version: 1,
+				items: [
+					{
+						id: "lib-1",
+						name: "旧角",
+						imageUrl: "data:image/png;base64,AAAA",
+						source: "upload",
+						createdAt: "2026-01-01T00:00:00.000Z",
+					},
+				],
+			}),
+			writePluginJson: vi.fn().mockResolvedValue(undefined),
+		} as unknown as ContentCreationPluginRuntime;
+
+		render(<RemakeWorkbench runtime={runtime} />);
+		await waitFor(() => expect(screen.getByRole("button", { name: "remake.new" })).toBeTruthy());
+		fireEvent.click(screen.getByRole("button", { name: "remake.new" }));
+		fireEvent.click(screen.getByRole("button", { name: "remake.character.add" }));
+
+		const select = await waitFor(() => screen.getByLabelText("studio.remake.ws.libraryOpen") as HTMLSelectElement);
+		expect(select.querySelectorAll("option")).toHaveLength(2);
+		fireEvent.change(select, { target: { value: "lib-1" } });
+		expect(screen.getByRole("button", { name: "studio.remake.ws.castUpload" })).toBeTruthy();
+		await waitFor(
+			() =>
+				expect(save).toHaveBeenCalledWith(
+					"C:/project",
+					expect.arrayContaining([
+						expect.objectContaining({
+							plan: expect.objectContaining({
+								characters: [
+									expect.objectContaining({
+										photoUrl: "data:image/png;base64,AAAA",
+										libraryItemId: "lib-1",
+									}),
+								],
+							}),
+						}),
+					]),
+				),
+			{ timeout: 1500 },
+		);
+	});
+
+	it("shows overview stats and edits the selected shot from the right inspector", async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const runtime = {
+			remakePlans: { load: vi.fn().mockResolvedValue([]), save },
+			generation: { listModels: () => [{ outputKind: "video", durations: [5, 8] }] },
+			applyRemakePlan: vi.fn(),
+			prepareRemakeGenerationRun: vi.fn(),
+			notifyError: vi.fn(),
+		} as unknown as ContentCreationPluginRuntime;
+
+		render(<RemakeWorkbench runtime={runtime} />);
+		await waitFor(() => expect(screen.getByRole("button", { name: "remake.new" })).toBeTruthy());
+		fireEvent.click(screen.getByRole("button", { name: "remake.new" }));
+
+		const overview = screen.getByTestId("remake-workbench-overview");
+		expect(overview.textContent).toContain("remake.workbench.overview");
+		expect(overview.textContent).toContain("remake.workbench.shots");
+		expect(overview.textContent).toContain("remake.workbench.seconds");
+
+		const inspector = screen.getByTestId("remake-workbench-inspector");
+		expect(inspector.textContent).toContain("remake.workbench.inspector");
+		const titleInput = screen.getByLabelText(
+			"remake.workbench.inspector · remake.shot.title",
+		) as HTMLInputElement;
+		fireEvent.change(titleInput, { target: { value: "开场对峙" } });
+		await waitFor(
+			() =>
+				expect(save).toHaveBeenCalledWith(
+					"C:/project",
+					expect.arrayContaining([
+						expect.objectContaining({
+							plan: expect.objectContaining({
+								shots: [expect.objectContaining({ title: "开场对峙" })],
+							}),
+						}),
+					]),
+				),
+			{ timeout: 1500 },
+		);
+	});
+
+	it("links the right inspector tabs to character, scene and shot selections", async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const runtime = {
+			remakePlans: { load: vi.fn().mockResolvedValue([]), save },
+			generation: { listModels: () => [{ outputKind: "video", durations: [5, 8] }] },
+			applyRemakePlan: vi.fn(),
+			prepareRemakeGenerationRun: vi.fn(),
+			notifyError: vi.fn(),
+		} as unknown as ContentCreationPluginRuntime;
+
+		render(<RemakeWorkbench runtime={runtime} />);
+		await waitFor(() => expect(screen.getByRole("button", { name: "remake.new" })).toBeTruthy());
+		fireEvent.click(screen.getByRole("button", { name: "remake.new" }));
+
+		const shotTab = screen.getByTestId("remake-inspector-tab-shot");
+		const characterTab = screen.getByTestId("remake-inspector-tab-character");
+		const sceneTab = screen.getByTestId("remake-inspector-tab-scene");
+		expect(shotTab.getAttribute("aria-selected")).toBe("true");
+		expect(characterTab.getAttribute("aria-selected")).toBe("false");
+
+		fireEvent.click(screen.getByRole("button", { name: "remake.character.add" }));
+		expect(characterTab.getAttribute("aria-selected")).toBe("true");
+		const inspectorName = screen.getByLabelText(
+			"remake.workbench.inspector · remake.character.name",
+		) as HTMLInputElement;
+		fireEvent.change(inspectorName, { target: { value: "林夏" } });
+		expect(screen.getByLabelText("remake.character.name")).toHaveProperty("value", "林夏");
+
+		fireEvent.click(screen.getByRole("button", { name: "remake.scene.add" }));
+		expect(sceneTab.getAttribute("aria-selected")).toBe("true");
+		const inspectorScene = screen.getByLabelText(
+			"remake.workbench.inspector · remake.scene.name",
+		) as HTMLInputElement;
+		fireEvent.change(inspectorScene, { target: { value: "雨夜街口" } });
+		expect(screen.getByLabelText("remake.scene.name")).toHaveProperty("value", "雨夜街口");
+
+		// Selecting the character card from the middle column focuses the character inspector.
+		fireEvent.click(screen.getByTestId(/^remake-cast-/).querySelector(".adp-cast-card-main")!);
+		expect(characterTab.getAttribute("aria-selected")).toBe("true");
+
+		fireEvent.click(shotTab);
+		expect(shotTab.getAttribute("aria-selected")).toBe("true");
+		expect(screen.getByLabelText("remake.workbench.inspector · remake.shot.title")).toBeTruthy();
+	});
+
 });

@@ -228,9 +228,9 @@ public enum TranscriptReducer {
 			next.items.append(.user(id: nextLocalId("user"), text: text, at: at, attachments: attachments))
 			return next
 		case let .assistantDelta(text):
-			return updateStreaming(state) { $0.text += text }
+			return updateStreaming(startingNextReply(state)) { $0.text += text }
 		case let .thinkingDelta(text):
-			return updateStreaming(state) { $0.thinking += text }
+			return updateStreaming(startingNextReply(state)) { $0.thinking += text }
 		case .turnEnd:
 			var next = state
 			next.items = finalizeStreaming(state.items, state.sessionState)
@@ -238,8 +238,37 @@ public enum TranscriptReducer {
 		}
 	}
 
+	/// `turn_end` only comes once the whole run is over, while each run is many replies of the model:
+	/// words after a tool call belong to the next one, as the desktop's history has it. Kept in one
+	/// reply, all the text of a run would pile up below all its tools.
+	private static func startingNextReply(_ state: TranscriptState) -> TranscriptState {
+		guard case var .assistant(turn) = state.items.last, turn.streaming, !turn.tools.isEmpty else { return state }
+		var next = state
+		turn.streaming = false
+		turn.tools = settled(turn.tools, failed: false)
+		next.items[next.items.count - 1] = .assistant(turn)
+		return next
+	}
+
+	private static func settled(_ tools: [ToolCard], failed: Bool) -> [ToolCard] {
+		tools.map { tool in
+			var tool = tool
+			if tool.status == .running || tool.status == .generating { tool.status = failed ? .failed : .done }
+			return tool
+		}
+	}
+
+	/// The reply of the current run that made this call, when it is not the one being written.
+	private static func earlierReply(_ state: TranscriptState, calling toolCallId: String) -> Int? {
+		for index in state.items.indices.reversed() {
+			guard case let .assistant(turn) = state.items[index] else { return nil }
+			if turn.tools.contains(where: { $0.toolCallId == toolCallId }) { return turn.streaming ? nil : index }
+		}
+		return nil
+	}
+
 	private static func applyTool(_ state: TranscriptState, _ event: RemoteToolEvent) -> TranscriptState {
-		updateStreaming(state) { turn in
+		let patch: (inout AssistantTurn) -> Void = { turn in
 			let index = turn.tools.firstIndex { $0.toolCallId == event.toolCallId }
 			let existing = index.map { turn.tools[$0] }
 			let merged = ToolCard(
@@ -253,6 +282,13 @@ public enum TranscriptReducer {
 			)
 			if let index { turn.tools[index] = merged } else { turn.tools.append(merged) }
 		}
+		if let index = earlierReply(state, calling: event.toolCallId), case var .assistant(turn) = state.items[index] {
+			patch(&turn)
+			var next = state
+			next.items[index] = .assistant(turn)
+			return next
+		}
+		return updateStreaming(state, patch)
 	}
 
 	private static func statusForPhase(_ phase: RemoteToolPhase, _ previous: ToolCardStatus?) -> ToolCardStatus {
@@ -281,11 +317,7 @@ public enum TranscriptReducer {
 		guard case var .assistant(turn) = items.last, turn.streaming else { return items }
 		let failed = sessionState.status == .error
 		turn.streaming = false
-		turn.tools = turn.tools.map { tool in
-			var tool = tool
-			if tool.status == .running || tool.status == .generating { tool.status = failed ? .failed : .done }
-			return tool
-		}
+		turn.tools = settled(turn.tools, failed: failed)
 		if failed, let message = sessionState.error?.message { turn.error = message }
 		var output = Array(items.dropLast())
 		if turn.text.isEmpty, turn.thinking.isEmpty, turn.tools.isEmpty, turn.error == nil { return output }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createRef } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackgroundTasksBadgeView } from "./BackgroundTasksBadgeView";
@@ -23,8 +23,6 @@ describe("Header status capsules height alignment", () => {
 	});
 
 	it("matches the 32px (h-8) height of the header action ButtonGroup on both status capsules", () => {
-		const containerRef = createRef<HTMLDivElement>();
-
 		act(() =>
 			root.render(
 				<div>
@@ -33,9 +31,18 @@ describe("Header status capsules height alignment", () => {
 						count={1}
 						open={false}
 						grants={[]}
-						labels={{ tooltip: "1 grant", title: "Grants", revokeAll: "Revoke all", revoke: "Revoke" }}
-						containerRef={containerRef}
-						onToggle={vi.fn()}
+						labels={{
+							tooltip: "1 grant",
+							title: "Grants",
+							revokeAll: "Revoke all",
+							revoke: "Revoke",
+							close: "Close",
+							scope: "Scope",
+							firstTarget: "First triggered by",
+							grantedAt: "Granted at",
+							stageDescription: "Grant details",
+						}}
+						onOpenChange={vi.fn()}
 						onRevokeAll={vi.fn()}
 						onRevoke={vi.fn()}
 					/>

@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect, useRef, useState } from "react";
+import { PluginPortal } from "../canvas/PluginPortal";
 import { useDialogFocus } from "../canvas/use-dialog-focus";
 
 export type ExportAspect = "16:9" | "9:16" | "1:1" | "4:3";
@@ -91,10 +92,10 @@ export function ExportModal(props: ExportModalProps) {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [onClose, props.exporting]);
 
-	return (
-		<div className="otv-confirm-viewport" data-testid="export-modal-viewport">
+	const dialog = (
+		<div className="cc-confirm-viewport" data-testid="export-modal-viewport">
 			<div
-				className="otv-confirm-backdrop otv-modal-backdrop absolute inset-0 bg-black/45"
+				className="cc-confirm-backdrop cc-modal-backdrop absolute inset-0 bg-black/45"
 				data-testid="export-modal-backdrop"
 				onPointerDown={(event) => {
 					if (event.target === event.currentTarget) requestClose();
@@ -105,11 +106,11 @@ export function ExportModal(props: ExportModalProps) {
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("studio.editor.export")}
-				className="otv-popover otv-export-modal"
+				className="cc-popover cc-export-modal"
 				data-testid="export-modal"
 			>
-				<h2 className="otv-export-title">{t("studio.editor.export")}</h2>
-				<label className="otv-export-row">
+				<h2 className="cc-export-title">{t("studio.editor.export")}</h2>
+				<label className="cc-export-row">
 					<span>{t("studio.editor.aspect")}</span>
 					<select
 						value={aspect}
@@ -123,7 +124,7 @@ export function ExportModal(props: ExportModalProps) {
 						))}
 					</select>
 				</label>
-				<label className="otv-export-row">
+				<label className="cc-export-row">
 					<span>{t("studio.editor.settings.resolution")}</span>
 					<select
 						value={resolution}
@@ -137,7 +138,7 @@ export function ExportModal(props: ExportModalProps) {
 						))}
 					</select>
 				</label>
-				<label className="otv-export-row">
+				<label className="cc-export-row">
 					<span>{t("studio.editor.settings.fps")}</span>
 					<select
 						value={fps}
@@ -151,7 +152,7 @@ export function ExportModal(props: ExportModalProps) {
 						))}
 					</select>
 				</label>
-				<label className="otv-export-check">
+				<label className="cc-export-check">
 					<input
 						type="checkbox"
 						checked={keepOriginalAudio}
@@ -160,7 +161,7 @@ export function ExportModal(props: ExportModalProps) {
 					/>
 					<span>{t("studio.editor.keepOriginalAudio")}</span>
 				</label>
-				<label className="otv-export-check">
+				<label className="cc-export-check">
 					<input
 						type="checkbox"
 						checked={subtitles}
@@ -170,30 +171,30 @@ export function ExportModal(props: ExportModalProps) {
 					<span>{t("studio.editor.exportSubtitles")}</span>
 				</label>
 				{props.exporting ? (
-					<div className="otv-export-progress-wrap" data-testid="export-modal-progress">
-						<div className="otv-export-progress">
+					<div className="cc-export-progress-wrap" data-testid="export-modal-progress">
+						<div className="cc-export-progress">
 							<div
-								className="otv-export-progress-bar"
+								className="cc-export-progress-bar"
 								style={{ width: `${progressPercent}%` }}
 							/>
 						</div>
-						<span className="otv-export-progress-label">
+						<span className="cc-export-progress-label">
 							{t("timeline.export.progress", { progress: progressPercent })}
 						</span>
 					</div>
 				) : null}
 				{props.result && !props.exporting ? (
-					<div className="otv-export-complete" data-testid="export-modal-complete">
-						<p className="otv-export-success" data-testid="export-modal-success">
+					<div className="cc-export-complete" data-testid="export-modal-complete">
+						<p className="cc-export-success" data-testid="export-modal-success">
 							{t("studio.editor.composeSaved", { path: props.result })}
 						</p>
-						<div className="otv-export-complete-row">
-							<span className="otv-export-complete-path" data-testid="export-modal-path">
+						<div className="cc-export-complete-row">
+							<span className="cc-export-complete-path" data-testid="export-modal-path">
 								{props.result}
 							</span>
 							<button
 								type="button"
-								className="otv-subbar-btn"
+								className="cc-subbar-btn"
 								data-testid="export-modal-copy-path"
 								onClick={() => void copyPath(props.result ?? "")}
 							>
@@ -206,17 +207,17 @@ export function ExportModal(props: ExportModalProps) {
 						</div>
 					</div>
 				) : null}
-				<p className="otv-export-specs" data-testid="export-modal-specs">
+				<p className="cc-export-specs" data-testid="export-modal-specs">
 					{aspect} · {resolution === "720p" ? "720P" : "1080P"} · {fps} fps
 					{typeof props.subtitleCount === "number" && props.subtitleCount > 0
 						? ` · ${t("studio.editor.subtitleCount", { count: props.subtitleCount })}`
 						: ""}
 				</p>
-				<footer className="otv-export-actions">
+				<footer className="cc-export-actions">
 					{props.result && !props.exporting ? null : props.exporting && props.onCancelExport ? (
 						<button
 							type="button"
-							className="otv-subbar-btn"
+							className="cc-subbar-btn"
 							data-testid="export-modal-cancel"
 							onClick={() => props.onCancelExport?.()}
 						>
@@ -225,7 +226,7 @@ export function ExportModal(props: ExportModalProps) {
 					) : (
 						<button
 							type="button"
-							className="otv-subbar-btn"
+							className="cc-subbar-btn"
 							data-testid="export-modal-cancel"
 							disabled={props.exporting}
 							onClick={requestClose}
@@ -235,7 +236,7 @@ export function ExportModal(props: ExportModalProps) {
 					)}
 					<button
 						type="button"
-						className="otv-subbar-btn otv-subbar-export-btn"
+						className="cc-subbar-btn cc-subbar-export-btn"
 						data-testid="export-modal-confirm"
 						disabled={props.exporting}
 						onClick={() => {
@@ -256,4 +257,5 @@ export function ExportModal(props: ExportModalProps) {
 			</div>
 		</div>
 	);
+	return <PluginPortal>{dialog}</PluginPortal>;
 }

@@ -1294,6 +1294,15 @@
 			"optionalHint": "权限均为可选，可随时在「设置 › 权限」中调整",
 			"macOnlyHint": "系统权限与应用快照仅支持 macOS，当前平台可跳过此步骤"
 		},
+		"executionMode": {
+			"title": "工具访问范围",
+			"subtitle": "新会话默认在沙盒中运行命令，越出项目的操作会先问你",
+			"sandbox": "沙盒受限（推荐）",
+			"sandboxDesc": "只能读写当前项目，敏感目录不可访问",
+			"fullAccess": "完全访问",
+			"fullAccessDesc": "命令可访问这台电脑上的所有文件，请只对可信任务使用",
+			"unavailable": "此电脑暂不支持沙盒：{{reason}}"
+		},
 		"languageAppearance": {
 			"title": "语言与外观",
 			"subtitle": "语言默认跟随系统；也可改主题模式与配色，之后可在设置中随时更改",
@@ -1419,6 +1428,7 @@
 		"contentsLogs": "最近的应用日志文件",
 		"contentsRecentLogs": "本次运行期间内存里的最近日志",
 		"contentsSystem": "系统信息：Astravia 版本、操作系统、处理器架构和界面语言",
+		"contentsSystemWindows": "系统信息：Astravia 版本、操作系统、处理器架构和界面语言；以及沙盒组件的安装日志（不含命令记录）",
 		"privacyNote": "注意：诊断包里可能有项目路径、文件名和报错内容，请酌情发送。",
 		"stepsTitle": "怎么反馈",
 		"stepExport": "点下面的按钮，选好位置保存诊断包",

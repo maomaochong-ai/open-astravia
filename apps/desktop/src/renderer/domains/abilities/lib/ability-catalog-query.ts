@@ -46,6 +46,11 @@ export function isUniversalSkill(item: AbilityItem): boolean {
 	return item.type === "skill" && Boolean(item.skillSource?.startsWith("agents-"));
 }
 
+/** 是否为蜂巢技能：带 `astravia-swarm` 标记、只能在 `/` 面板显式调用。 */
+export function isSwarmSkill(item: AbilityItem): boolean {
+	return item.type === "skill" && item.swarmColor !== undefined;
+}
+
 /** 是否为手动安装/本地创建的能力（本地导入的 skill、本地插件包/npm 插件、手动添加的 MCP 服务）。 */
 export function isManuallyInstalledAbility(item: AbilityItem): boolean {
 	if (!item.installed || item.isBuiltin) return false;
@@ -66,14 +71,15 @@ export function isManuallyInstalledAbility(item: AbilityItem): boolean {
 	return false;
 }
 
-/** 「公开」展示已列入市场的条目以及 Astravia 内置能力。 */
+/** 「公开」展示已列入市场的条目、Astravia 内置能力与蜂巢技能。 */
 export function isAbilityListedInDiscover(item: AbilityItem): boolean {
+	if (isSwarmSkill(item)) return true;
 	return (item.fromMarket && (!item.market || isMarketAbilityListed(item.market))) || item.isBuiltin;
 }
 
-/** 「个人」只展示通用 skill 和手动安装的能力。 */
+/** 「个人」展示通用 skill、手动安装的能力与蜂巢技能。 */
 export function isAbilityListedInPersonal(item: AbilityItem): boolean {
-	return isUniversalSkill(item) || isManuallyInstalledAbility(item);
+	return isSwarmSkill(item) || isUniversalSkill(item) || isManuallyInstalledAbility(item);
 }
 
 /** 按分区、关键词与各筛选维度过滤并排序，不分页。 */

@@ -50,28 +50,28 @@ describe("TemplateDetailModal (upstream port)", () => {
 		render(<TemplateDetailModal {...props} />);
 		const dialog = screen.getByTestId("template-detail-dialog");
 		expect(dialog.tagName).toBe("DIALOG");
-		expect(dialog.className).toContain("otv-tpl-dialog");
+		expect(dialog.className).toContain("cc-tpl-dialog");
 		expect(dialog.getAttribute("open")).not.toBeNull();
-		expect(dialog.querySelector(".otv-tpl-title")?.textContent).toBe(props.item.titleZh);
-		expect(dialog.querySelector(".otv-tpl-desc")?.textContent).toBe(props.item.subtitleZh);
-		expect(dialog.querySelectorAll(".otv-tpl-pill").length).toBeGreaterThanOrEqual(3);
-		expect(dialog.querySelectorAll(".otv-tpl-metric").length).toBe(3);
+		expect(dialog.querySelector(".cc-tpl-title")?.textContent).toBe(props.item.titleZh);
+		expect(dialog.querySelector(".cc-tpl-desc")?.textContent).toBe(props.item.subtitleZh);
+		expect(dialog.querySelectorAll(".cc-tpl-pill").length).toBeGreaterThanOrEqual(3);
+		expect(dialog.querySelectorAll(".cc-tpl-metric").length).toBe(3);
 
-		const video = dialog.querySelector("video.otv-tpl-video") as HTMLVideoElement;
+		const video = dialog.querySelector("video.cc-tpl-video") as HTMLVideoElement;
 		expect(video).toBeTruthy();
 		expect(video.getAttribute("src")).toBe(props.item.sample?.video);
 		expect(screen.getByRole("button", { name: "action.play" })).toBeTruthy();
-		expect(dialog.querySelector(".otv-tpl-player-scrubber")).toBeTruthy();
-		expect(dialog.querySelector(".otv-tpl-player-time")?.textContent).toContain("0:00");
+		expect(dialog.querySelector(".cc-tpl-player-scrubber")).toBeTruthy();
+		expect(dialog.querySelector(".cc-tpl-player-time")?.textContent).toContain("0:00");
 
 		fireEvent.click(screen.getByRole("button", { name: "studio.templates.morePlayback" }));
 		const rateItem = screen.getByRole("menuitem", { name: /1\.5x/ });
 		fireEvent.click(rateItem);
 		expect(video.playbackRate).toBe(1.5);
 
-		const firstTab = dialog.querySelectorAll(".otv-tpl-tab")[0] as HTMLButtonElement;
+		const firstTab = dialog.querySelectorAll(".cc-tpl-tab")[0] as HTMLButtonElement;
 		expect(firstTab.getAttribute("aria-selected")).toBe("true");
-		expect(dialog.querySelectorAll(".otv-tpl-node-card").length).toBe(6);
+		expect(dialog.querySelectorAll(".cc-tpl-node-card").length).toBe(6);
 	});
 
 	it("shows the prompt tab, copies prompt and share link through the clipboard", async () => {
@@ -82,9 +82,9 @@ describe("TemplateDetailModal (upstream port)", () => {
 		const dialog = screen.getByTestId("template-detail-dialog");
 
 		fireEvent.click(screen.getByRole("tab", { name: "studio.templates.tab.prompt" }));
-		const promptText = dialog.querySelector(".otv-tpl-prompt-text")?.textContent ?? "";
+		const promptText = dialog.querySelector(".cc-tpl-prompt-text")?.textContent ?? "";
 		expect(promptText.length).toBeGreaterThan(10);
-		const copyButton = dialog.querySelector(".otv-tpl-prompt-actions button") as HTMLButtonElement;
+		const copyButton = dialog.querySelector(".cc-tpl-prompt-actions button") as HTMLButtonElement;
 		fireEvent.click(copyButton);
 		await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(promptText));
 		expect(props.toast).toHaveBeenCalledWith("studio.templates.copiedPrompt");
@@ -107,7 +107,7 @@ describe("TemplateDetailModal (upstream port)", () => {
 		const dialog = screen.getByTestId("template-detail-dialog");
 		fireEvent.click(screen.getByRole("tab", { name: "studio.templates.tab.prompt" }));
 		expect(() =>
-			fireEvent.click(dialog.querySelector(".otv-tpl-prompt-actions button") as HTMLButtonElement),
+			fireEvent.click(dialog.querySelector(".cc-tpl-prompt-actions button") as HTMLButtonElement),
 		).not.toThrow();
 		expect(props.toast).not.toHaveBeenCalled();
 	});
@@ -118,14 +118,14 @@ describe("TemplateDetailModal (upstream port)", () => {
 		const dialog = screen.getByTestId("template-detail-dialog");
 		fireEvent.click(screen.getByRole("tab", { name: "studio.templates.tab.prompt" }));
 
-		const related = dialog.querySelectorAll(".otv-tpl-related-card");
+		const related = dialog.querySelectorAll(".cc-tpl-related-card");
 		expect(related.length).toBeGreaterThan(0);
 		fireEvent.click(related[0]!);
 		expect(props.onSelect).toHaveBeenCalledOnce();
 		const nextItem = props.onSelect.mock.calls[0]?.[0] as (typeof FEATURED_CANVAS_CASES)[number];
 
 		rerender(<TemplateDetailModal {...props} item={nextItem} />);
-		const tabs = screen.getByTestId("template-detail-dialog").querySelectorAll(".otv-tpl-tab");
+		const tabs = screen.getByTestId("template-detail-dialog").querySelectorAll(".cc-tpl-tab");
 		expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
 		expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
 
@@ -146,7 +146,7 @@ describe("TemplateDetailModal (upstream port)", () => {
 		const plain = { ...source, buildGraph: undefined, nodes: undefined };
 		render(<TemplateDetailModal {...props} item={plain} />);
 		const dialog = screen.getByTestId("template-detail-dialog");
-		expect(dialog.querySelectorAll(".otv-tpl-beat-card").length).toBe(4);
-		expect(dialog.querySelector(".otv-tpl-media-cover")).toBeTruthy();
+		expect(dialog.querySelectorAll(".cc-tpl-beat-card").length).toBe(4);
+		expect(dialog.querySelector(".cc-tpl-media-cover")).toBeTruthy();
 	});
 });

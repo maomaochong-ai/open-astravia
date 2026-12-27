@@ -12,6 +12,8 @@
 
 - 权限：无
 - 传入 `error` 时：variant 默认 `error`、Toast **不自动消失**，并提供 **「复制堆栈」** 一键复制（含 `pluginId@version`、Error.stack / 序列化详情）；同时 `console.error` 一份便于 DevTools
+- `error` 是 `ctx.ai` 抛出的模型配置错误时（见 [ai](./ai.md#模型配置错误pluginaierror)），改为 `warning`，在 `message` 下补一行原因，按钮换成去设置模型；同一插件的同类提示还在屏幕上时原地更新，不叠加
+
 - React 组件拿不到 `ctx`：在 `activate` 里把 `ctx.ui.notify` 存到模块变量再调用
 
 ```ts
@@ -21,6 +23,7 @@ interface PluginNotifyOptions {
   variant?: "info" | "success" | "warning" | "error";
   error?: unknown;                 // 有则附加「复制堆栈」
   durationMs?: number;             // 0 = 手动关闭；有 error 时默认 0
+  modelSettingsAction?: () => void; // 插件自己选的模型失效时，「更换模型」按钮打开的位置；不提供就没有按钮
 }
 ```
 
@@ -869,6 +872,85 @@ function useHistory() {
 | 样式 | 不可自定义（仅 `popover` 组件内部自由） |
 | 顶栏名额 | 7 格，内置与插件共用 |
 | 出现位置 | 仅会话页 |
+
+## 输入框按钮 registerComposerAction
+
+在输入框**模型选择器左侧**放一个图标按钮，点它直接执行、弹菜单或弹气泡。适合「对我正在写的这段话做点什么」：优化提示词、套模板、翻译草稿。需要 Plugin API `^2.15.0`。
+
+- 权限：`ui.slot.composer-action`（缺权限 **warn + noop**）
+- 读草稿要 `conversation.draft.read`，改写草稿要 `conversation.draft.write`；未授予时读到空串、写入被忽略并在控制台警告
+- 会话页与新会话页都会出现，`surfaces` 可以收窄
+
+与 [输入栏动作 registerInputAction](#输入栏动作-registerinputaction) 的分工：那是输入框下方的**开关**，开着时给下一次发送加料；这是一次性的**动作**，点了就做完。
+
+声明方式与 [顶栏动作](#会话页顶栏动作-registerheaderaction) 相同：`useAction` 是一个 React hook，返回此刻的声明，`onClick` / `menuItems` / `popover` 三选一，校验与截断规则一样。区别有三点：没有文字（`label` 不生效，名称全靠 `title`），多了 `busy`，多了提示卡入口 `tooltipLinks` 与说明 `tooltipDescription`。
+
+```tsx
+ctx.ui.registerComposerAction({
+  id: "polish",
+  order: 10,
+  useAction: ({ hasDraft, draft }) => {
+    const [busy, setBusy] = useState(false);
+    return {
+      title: t("polish.title"),
+      icon: <span className="icon-[solar--magic-stick-3-linear]" />,
+      disabled: !hasDraft,
+      disabledReason: t("polish.empty"),
+      busy,
+      onClick: async () => {
+        setBusy(true);
+        try {
+          const { text } = await ctx.ai.complete({ prompt: draft.read() });
+          draft.replace(text);
+        } finally {
+          setBusy(false);
+        }
+      },
+    };
+  },
+});
+```
+
+上下文（`PluginComposerActionContext`）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `surface` | `"conversation"` 或 `"new-session"` |
+| `cwd` | 当前工作目录，没有项目时为 `null` |
+| `hasDraft` | 输入框有没有内容。只在空与非空之间切换时变化，hook 不会每敲一个字重跑一次 |
+| `draft.read()` | 此刻的草稿全文，在点击回调里调用；引用的文件、技能以文本形式出现 |
+| `draft.replace(text)` | 整体替换草稿并把焦点还给输入框；用户按撤销能回到替换前 |
+
+`busy: true` 时宿主把图标换成转圈并拦下点击。等模型、等网络这类事情要设它，否则用户会以为没点上而连点。
+
+图标按 14px 显示，与右侧模型选择器的图标同高，比顶栏按钮小一号；`icon` 里不必再写尺寸。
+
+鼠标停在按钮上时宿主弹出写着 `title` 的提示卡（代替原生悬浮提示，鼠标可以移进去）。`tooltipLinks` 里的入口最多 3 个，每项 `{ id, label, icon?, onSelect }`，名称最长 24 字；点了提示卡先收起再调 `onSelect`。入口有两种摆法：给了 `icon` 的排在标题右边、只显示图标，`label` 作悬浮提示与读屏名称；不给 `icon` 的是主题色加粗的文字链接，接在 `tooltipDescription` 末尾（没有说明时在标题下一行），名称要写成能单独读懂的动作，例如「配置优化提示词」而不是「设置」。用来放「设置」这类和按钮有关、又不值得单占一格的去处：
+
+```tsx
+tooltipLinks: [
+  {
+    id: "settings",
+    label: t("polish.settings"),
+    icon: <span className="icon-[solar--settings-linear]" />,
+    onSelect: () => ctx.ui.openWorkspaceView("settings"),
+  },
+],
+```
+
+`tooltipDescription`（Plugin API `^2.16.0`）是提示卡里标题下面的一句说明，最长 80 字，讲清按钮做什么；只有图标的按钮光看标题往往猜不出点了会怎样。旧宿主忽略它，不需要为它提高 `pluginApiVersion` 下限。
+
+按钮禁用时收不到悬停，退回原生提示（先写 `disabledReason`）；按钮收进收纳时不显示提示卡。
+
+### 宿主怎么摆放
+
+- 所有插件的按钮排成一行，按 `order` 从左到右，紧挨模型选择器；`useAction` 返回 `null` 的不占位；
+- 输入框变窄时这一行先让位：放不下的按钮**从右往左**收进这一行最右边的「收纳」按钮，点开是一个列表；收纳里的菜单动作展开二级菜单，气泡动作的内容在二级浮层里内联展开（宽度随内容，最宽约 32rem）；
+- 被收纳的按钮带角标时，收纳按钮也带一个点。
+
+所以不要假定自己一定露在输入框上，也不要在文案里写「左边的按钮」。需要全屏展示结果（多个候选让用户挑一个）时，在 [全局浮层](#全局浮层-registerglobalslot) 里放 `StageDialogContent`，由按钮的回调打开它，见 [styling-and-pitfalls](./styling-and-pitfalls.md#全屏舞台浮层-stagedialogcontent)。
+
+官方示例：`packages/plugins/presets/prompt-optimize`（优化提示词：直接改写、挑方向、多版本挑选）。
 
 ## 工具行内渲染 registerToolCallSlot
 

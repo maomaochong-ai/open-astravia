@@ -380,7 +380,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 		const { session } = targetView;
 		if (session.kind === "conversation") {
 			panel.actions.renameSession(sessionsCwd, session.path, name);
-		} else {
+		} else if (session.kind === "agent-team") {
 			void window.astravia.agentTeams
 				.renameSession({ id: session.teamSessionId, coordinationSessionPath: session.path }, name)
 				.then(() => notifyTeamSessionsChanged(session.teamId));

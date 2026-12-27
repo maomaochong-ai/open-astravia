@@ -112,6 +112,7 @@ describe("Agent 设置的上下文压缩配置", () => {
 
 		const reserve = screen.getByRole("spinbutton", { name: "剩余空间阈值（tokens）" });
 		fireEvent.change(reserve, { target: { value: "24000" } });
+		fireEvent.blur(reserve);
 		await waitFor(() =>
 			expect(set).toHaveBeenCalledWith("coding.compaction", {
 				reserveTokens: 24_000,
@@ -121,6 +122,7 @@ describe("Agent 设置的上下文压缩配置", () => {
 		const threshold = screen.getByRole("spinbutton", { name: "上下文压缩阈值（%）" });
 		expect((threshold as HTMLInputElement).value).toBe("80");
 		fireEvent.change(threshold, { target: { value: "75" } });
+		fireEvent.blur(threshold);
 		await waitFor(() =>
 			expect(set).toHaveBeenCalledWith("coding.compaction", {
 				contextThresholdPercent: 75,

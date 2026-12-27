@@ -1,7 +1,15 @@
 import type { RuntimeConfigurationSnapshotSource } from "@astravia/runtime-core/configuration";
 import type { CodingToolRegistration } from "@astravia/runtime-tools";
-import { createNodeSandboxHost, type NodeSandboxHost, type NodeSandboxHostOptions } from "../../sandbox/index.js";
-import { createForegroundCommandToolExecutor } from "../shared/foreground-command-executor.js";
+import {
+	createNodeSandboxHost,
+	getSandboxShellGrant,
+	type NodeSandboxHost,
+	type NodeSandboxHostOptions,
+} from "../../sandbox/index.js";
+import {
+	createForegroundCommandToolExecutor,
+	type ForegroundCommandOperations,
+} from "../shared/foreground-command-executor.js";
 import { createBashToolRegistration } from "../tools/bash/index.js";
 import { createEditToolRegistration, type EditPathPolicy } from "../tools/edit/index.js";
 import { createReadToolRegistration, type ReadToolOptions } from "../tools/read/index.js";
@@ -16,6 +24,8 @@ export interface NodeSandboxCodingToolEnvironmentOptions extends NodeSandboxHost
 	readonly writePathPolicy: WritePathPolicy;
 	readonly configurationSource?: RuntimeConfigurationSnapshotSource;
 	readonly readOptions?: Pick<ReadToolOptions, "binaryContentHint" | "preserveFullText" | "readPdf">;
+	/** 用户批准 unsandboxed 的那条命令走的执行路径：宿主完全访问模式下的命令执行。 */
+	readonly unsandboxedCommandOperations: ForegroundCommandOperations;
 }
 
 export interface NodeSandboxCodingToolEnvironment {
@@ -32,8 +42,18 @@ export function createNodeSandboxCodingToolEnvironment(
 ): NodeSandboxCodingToolEnvironment | undefined {
 	const hostServices = createNodeSandboxHost(options);
 	if (!hostServices) return undefined;
+	const sandboxed = hostServices.commandOperations;
+	const unsandboxed = options.unsandboxedCommandOperations;
+	const operations: ForegroundCommandOperations = {
+		exec: (command, cwd, execOptions) =>
+			(getSandboxShellGrant(cwd)?.escalation === "unsandboxed" ? unsandboxed : sandboxed).exec(
+				command,
+				cwd,
+				execOptions,
+			),
+	};
 	const executor = createForegroundCommandToolExecutor({
-		operations: hostServices.commandOperations,
+		operations,
 		environment: options.environment,
 		protectedDirectories: options.protectedDirectories,
 	});

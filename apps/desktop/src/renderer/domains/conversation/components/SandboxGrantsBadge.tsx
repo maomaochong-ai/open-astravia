@@ -11,8 +11,7 @@ export function SandboxGrantsBadge({ runtimeIds }: { readonly runtimeIds: readon
 			open={model.open}
 			grants={model.grants}
 			labels={model.labels}
-			containerRef={model.containerRef}
-			onToggle={model.onToggle}
+			onOpenChange={model.onOpenChange}
 			onRevokeAll={model.onRevokeAll}
 			onRevoke={model.onRevoke}
 		/>

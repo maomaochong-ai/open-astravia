@@ -144,6 +144,7 @@
 		"exportHtml": "导出会话 HTML"
 	},
 	"imBridge": {
+		"pairingConfirmReply": "配对成功，现在可以和 Claw 对话了。",
 		"testConnectionPassed": "字段格式校验通过；保存后将由桥接进程进行真实连接验证。",
 		"validation": {
 			"appIdRequired": "App ID 不能为空",

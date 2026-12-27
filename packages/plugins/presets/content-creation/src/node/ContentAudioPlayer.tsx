@@ -56,12 +56,16 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 		setRetry(0);
 	}, [src, durationHint]);
 
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		const pauseWhenHidden = () => {
+			if (document.hidden) audioRef.current?.pause();
+		};
+		document.addEventListener("visibilitychange", pauseWhenHidden);
+		return () => {
+			document.removeEventListener("visibilitychange", pauseWhenHidden);
 			audioRef.current?.pause();
-		},
-		[],
-	);
+		};
+	}, []);
 
 	const maxDuration = duration > 0 ? duration : 1;
 	const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
@@ -91,7 +95,7 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 
 	return (
 		<div className="relative w-full">
-			<div className="otv-audio-player nodrag" role="group" aria-label={title || t("node.audio.player")}>
+			<div className="cc-audio-player nodrag" role="group" aria-label={title || t("node.audio.player")}>
 				<audio
 					key={resolvedSrc}
 					ref={audioRef}
@@ -115,7 +119,7 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 				/>
 				<button
 					type="button"
-					className="otv-audio-play-btn"
+					className="cc-audio-play-btn"
 					aria-label={t(playing ? "action.pause" : "action.play")}
 					onClick={togglePlay}
 				>
@@ -124,19 +128,19 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 						aria-hidden="true"
 					/>
 				</button>
-				<div className="otv-audio-wave-wrap">
-					<div className="otv-audio-wave-bars" aria-hidden="true">
+				<div className="cc-audio-wave-wrap">
+					<div className="cc-audio-wave-bars" aria-hidden="true">
 						{WAVE_BARS.map((height, index) => (
 							<span
 								key={index}
-								className={`otv-audio-bar${index / WAVE_BARS.length <= progressRatio ? " active" : ""}`}
+								className={`cc-audio-bar${index / WAVE_BARS.length <= progressRatio ? " active" : ""}`}
 								style={{ height }}
 							/>
 						))}
 					</div>
 					<input
 						type="range"
-						className="otv-audio-scrubber"
+						className="cc-audio-scrubber"
 						aria-label={t("node.audio.seek")}
 						min={0}
 						max={maxDuration}
@@ -149,13 +153,13 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 						}}
 					/>
 				</div>
-				<span className="otv-audio-time">
+				<span className="cc-audio-time">
 					{formatTime(playing ? currentTime : duration, duration)}
 				</span>
 				{ready ? (
 					<button
 						type="button"
-						className="otv-audio-mute-btn"
+						className="cc-audio-mute-btn"
 						data-testid="audio-mute-btn"
 						aria-label={t(muted ? "action.unmute" : "action.mute")}
 						title={t(muted ? "action.unmute" : "action.mute")}
@@ -169,12 +173,12 @@ export function ContentAudioPlayer({ src, title, durationHint }: ContentAudioPla
 				) : null}
 			</div>
 			{failed ? (
-				<div className="otv-recoverable-media" role="alert">
+				<div className="cc-recoverable-media" role="alert">
 					<span className="icon-[lucide--alert-triangle] block size-5" aria-hidden="true" />
 					<span>{t("node.media.loadFailed")}</span>
 					<button
 						type="button"
-						className="otv-recoverable-media-btn nodrag"
+						className="cc-recoverable-media-btn nodrag"
 						onClick={(event) => {
 							event.stopPropagation();
 							setFailed(false);

@@ -1,10 +1,18 @@
 import { ipcMain } from "electron";
 import { PLUGIN_CAPABILITY_CHANNELS } from "../../shared/plugin-capability-ipc.js";
+import { settlePluginAiRequest } from "../capabilities/ai-model-failure.js";
 import { getDesktopCapabilityHost } from "../capabilities/capability-host.js";
 
 function requireString(value: unknown, field: string): string {
 	if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a string`);
 	return value;
+}
+
+/** MCP 配置落点：`{ scope?, cwd? }`，字段形状交给能力合同校验，这里只挡掉非对象。 */
+function optionalMcpTarget(value: unknown): { scope?: "global" | "project"; cwd?: string } | undefined {
+	if (value === undefined) return undefined;
+	if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("target must be an object");
+	return value as { scope?: "global" | "project"; cwd?: string };
 }
 
 function requireText(value: unknown, field: string): string {
@@ -192,7 +200,7 @@ export function registerPluginCapabilitiesIpc(): () => void {
 		adapter.listAiModels(requireString(sessionId, "sessionId")),
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.AI_COMPLETE, (_event, sessionId: unknown, input: unknown) =>
-		adapter.completeAi(requireString(sessionId, "sessionId"), input),
+		settlePluginAiRequest(() => adapter.completeAi(requireString(sessionId, "sessionId"), input)),
 	);
 	ipcMain.handle(
 		PLUGIN_CAPABILITY_CHANNELS.AI_STREAM,
@@ -207,18 +215,20 @@ export function registerPluginCapabilitiesIpc(): () => void {
 			const abort = (): void => controller.abort();
 			event.sender.once("destroyed", abort);
 			try {
-				return await adapter.streamAi(sessionId, input, {
-					signal: controller.signal,
-					onEvent: (streamEvent) => {
-						if (!event.sender.isDestroyed()) {
-							event.sender.send(PLUGIN_CAPABILITY_CHANNELS.AI_STREAM_EVENT, {
-								sessionId,
-								requestId,
-								event: streamEvent,
-							});
-						}
-					},
-				});
+				return await settlePluginAiRequest(() =>
+					adapter.streamAi(sessionId, input, {
+						signal: controller.signal,
+						onEvent: (streamEvent) => {
+							if (!event.sender.isDestroyed()) {
+								event.sender.send(PLUGIN_CAPABILITY_CHANNELS.AI_STREAM_EVENT, {
+									sessionId,
+									requestId,
+									event: streamEvent,
+								});
+							}
+						},
+					}),
+				);
 			} finally {
 				event.sender.removeListener("destroyed", abort);
 				aiStreams.delete(key);
@@ -235,7 +245,7 @@ export function registerPluginCapabilitiesIpc(): () => void {
 		},
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.AI_CHAT, (_event, sessionId: unknown, input: unknown) =>
-		adapter.chatAi(requireString(sessionId, "sessionId"), input),
+		settlePluginAiRequest(() => adapter.chatAi(requireString(sessionId, "sessionId"), input)),
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.AGENT_SETTINGS_EXPERIMENTAL_GET, (_event, sessionId: unknown) =>
 		adapter.getAgentExperimental(requireString(sessionId, "sessionId")),
@@ -385,28 +395,46 @@ export function registerPluginCapabilitiesIpc(): () => void {
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.ARTIFACT_RELEASE, (_event, sessionId: unknown, artifactId: unknown) =>
 		adapter.releaseArtifact(requireString(sessionId, "sessionId"), requireString(artifactId, "artifactId")),
 	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_LIST, (_event, sessionId: unknown) =>
-		adapter.listMcpServers(requireString(sessionId, "sessionId")),
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_LIST, (_event, sessionId: unknown, target?: unknown) =>
+		adapter.listMcpServers(requireString(sessionId, "sessionId"), optionalMcpTarget(target)),
 	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_GET, (_event, sessionId: unknown, name: unknown) =>
-		adapter.getMcpServer(requireString(sessionId, "sessionId"), requireString(name, "name")),
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_GET,
+		(_event, sessionId: unknown, name: unknown, target?: unknown) =>
+			adapter.getMcpServer(
+				requireString(sessionId, "sessionId"),
+				requireString(name, "name"),
+				optionalMcpTarget(target),
+			),
 	);
 	ipcMain.handle(
 		PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_UPSERT,
-		(_event, sessionId: unknown, name: unknown, data: unknown) =>
-			adapter.upsertMcpServer(requireString(sessionId, "sessionId"), requireString(name, "name"), data),
+		(_event, sessionId: unknown, name: unknown, data: unknown, target?: unknown) =>
+			adapter.upsertMcpServer(
+				requireString(sessionId, "sessionId"),
+				requireString(name, "name"),
+				data,
+				optionalMcpTarget(target),
+			),
 	);
 	ipcMain.handle(
 		PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_SET_ENABLED,
-		(_event, sessionId: unknown, name: unknown, enabled: unknown) =>
+		(_event, sessionId: unknown, name: unknown, enabled: unknown, target?: unknown) =>
 			adapter.setMcpServerEnabled(
 				requireString(sessionId, "sessionId"),
 				requireString(name, "name"),
 				requireBoolean(enabled, "enabled"),
+				optionalMcpTarget(target),
 			),
 	);
-	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_REMOVE, (_event, sessionId: unknown, name: unknown) =>
-		adapter.removeMcpServer(requireString(sessionId, "sessionId"), requireString(name, "name")),
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.MCP_SERVER_REMOVE,
+		(_event, sessionId: unknown, name: unknown, target?: unknown) =>
+			adapter.removeMcpServer(
+				requireString(sessionId, "sessionId"),
+				requireString(name, "name"),
+				optionalMcpTarget(target),
+			),
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.BATCH_PROJECT_LIST, (_event, sessionId: unknown) =>
 		adapter.listBatchProjects(requireString(sessionId, "sessionId")),
@@ -644,6 +672,18 @@ export function registerPluginCapabilitiesIpc(): () => void {
 				requireString(name, "name"),
 				optionalSkillType(type),
 			),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.SKILL_SWARM_READ, (_event, sessionId: unknown, name: unknown) =>
+		adapter.readSwarmSkill(requireString(sessionId, "sessionId"), requireString(name, "name")),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.SKILL_SWARM_CREATE, (_event, sessionId: unknown, input: unknown) =>
+		adapter.createSwarmSkill(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.SKILL_SWARM_UPDATE, (_event, sessionId: unknown, input: unknown) =>
+		adapter.updateSwarmSkill(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.SKILL_SWARM_DELETE, (_event, sessionId: unknown, name: unknown) =>
+		adapter.deleteSwarmSkill(requireString(sessionId, "sessionId"), requireString(name, "name")),
 	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.SHORTCUT_SETTINGS_GET, (_event, sessionId: unknown) =>
 		adapter.getShortcutSettings(requireString(sessionId, "sessionId")),

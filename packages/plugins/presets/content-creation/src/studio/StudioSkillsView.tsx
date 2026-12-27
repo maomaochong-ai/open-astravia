@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContentCreationPluginRuntime } from "../plugin/runtime";
+import { PluginPortal } from "../canvas/PluginPortal";
 import { useDialogFocus } from "../canvas/use-dialog-focus";
 import type { ReactNode } from "react";
 import type { ContentImportedSkill, ImportedSkillFile } from "../skills/custom-skills";
@@ -222,15 +223,15 @@ export function StudioSkillsView({
 	};
 
 	return (
-		<div className="otv-skills-page" data-testid="skills-view">
-			<header className="otv-skills-header">
-				<h1 className="otv-skills-title">{t("studio.skills.title")}</h1>
-				<div className="otv-skills-actions">
-					<div className="otv-skills-search">
+		<div className="cc-skills-page" data-testid="skills-view">
+			<header className="cc-skills-header">
+				<h1 className="cc-skills-title">{t("studio.skills.title")}</h1>
+				<div className="cc-skills-actions">
+					<div className="cc-skills-search">
 						<span className="icon-[lucide--search] block size-3.5" aria-hidden="true" />
 						<input
 							type="text"
-							className="otv-skills-search-input"
+							className="cc-skills-search-input"
 							value={search}
 							onChange={(event) => setSearch(event.target.value)}
 							placeholder={t("studio.skills.search")}
@@ -240,7 +241,7 @@ export function StudioSkillsView({
 						{search ? (
 							<button
 								type="button"
-								className="otv-subbar-icon-btn"
+								className="cc-subbar-icon-btn"
 								aria-label={t("studio.skills.clearSearch")}
 								onClick={() => setSearch("")}
 							>
@@ -263,7 +264,7 @@ export function StudioSkillsView({
 					/>
 					<button
 						type="button"
-						className="otv-subbar-btn"
+						className="cc-subbar-btn"
 						disabled={busy || !cwd}
 						title={t("studio.skills.importHint")}
 						data-testid="skills-import-btn"
@@ -271,10 +272,10 @@ export function StudioSkillsView({
 					>
 						{t("studio.skills.import")}
 					</button>
-					<div className="otv-skills-more" ref={menuRef}>
+					<div className="cc-skills-more" ref={menuRef}>
 						<button
 							type="button"
-							className="otv-subbar-icon-btn"
+							className="cc-subbar-icon-btn"
 							aria-label={t("studio.skills.more")}
 							aria-expanded={menuOpen}
 							data-testid="skills-more-menu"
@@ -283,11 +284,11 @@ export function StudioSkillsView({
 							<span className="icon-[lucide--ellipsis] block size-4" aria-hidden="true" />
 						</button>
 						{menuOpen ? (
-							<div className="otv-popover otv-skills-menu" role="menu">
+							<div className="cc-popover cc-skills-menu" role="menu">
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										setGroup("all");
 										setSearch("");
@@ -299,7 +300,7 @@ export function StudioSkillsView({
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										setFailedCovers({});
 										setReloadKey((key) => key + 1);
@@ -314,12 +315,12 @@ export function StudioSkillsView({
 				</div>
 			</header>
 
-			<div className="otv-skills-tabs" role="group" aria-label={t("studio.skills.categories")}>
+			<div className="cc-skills-tabs" role="group" aria-label={t("studio.skills.categories")}>
 				{STUDIO_SKILL_GROUPS.map((item) => (
 					<button
 						key={item.id}
 						type="button"
-						className="otv-skills-pill-btn"
+						className="cc-skills-pill-btn"
 						data-testid={`skills-cat-${item.id}`}
 						data-active={group === item.id ? "true" : undefined}
 						aria-pressed={group === item.id}
@@ -331,12 +332,12 @@ export function StudioSkillsView({
 			</div>
 
 			{filtered.length === 0 ? (
-				<div className="otv-skills-empty">
+				<div className="cc-skills-empty">
 					<span>{t("studio.skills.empty")}</span>
 					{group !== "all" || search ? (
 						<button
 							type="button"
-							className="otv-subbar-btn"
+							className="cc-subbar-btn"
 							onClick={() => {
 								setGroup("all");
 								setSearch("");
@@ -347,7 +348,7 @@ export function StudioSkillsView({
 					) : null}
 				</div>
 			) : (
-				<section className="otv-skills-grid" data-testid="skills-grid">
+				<section className="cc-skills-grid" data-testid="skills-grid">
 					{filtered.map((card) => {
 						const title = zh ? card.titleZh : card.titleEn;
 						const summary = (zh ? card.summaryZh : card.summaryEn).trim().replace(/[。；;]+$/, "");
@@ -355,33 +356,33 @@ export function StudioSkillsView({
 						return (
 							<article
 								key={card.id}
-								className="otv-skills-card"
+								className="cc-skills-card"
 								data-testid={`skill-card-${card.id}`}
 								data-skill-id={card.id}
 							>
-								<div className="otv-skills-cover" data-testid={`skill-cover-${card.id}`}>
+								<div className="cc-skills-cover" data-testid={`skill-cover-${card.id}`}>
 									{showCover && card.coverUrl ? (
 										<img
 											src={card.coverUrl}
 											alt={title}
-											className="otv-skills-cover-img"
+											className="cc-skills-cover-img"
 											loading="lazy"
 											decoding="async"
 											onError={() => setFailedCovers((previous) => ({ ...previous, [card.id]: true }))}
 										/>
 									) : (
-										<div className="otv-skills-cover-fallback">{title}</div>
+										<div className="cc-skills-cover-fallback">{title}</div>
 									)}
 									<button
 										type="button"
-										className="otv-skills-cover-hit"
+										className="cc-skills-cover-hit"
 										aria-label={title}
 										data-testid={`skill-detail-btn-${card.id}`}
 										onClick={() => setDetail(card)}
 									/>
 									<button
 										type="button"
-										className="otv-skills-cover-cta"
+										className="cc-skills-cover-cta"
 										aria-label={`${t("studio.skills.use")} ${title}`}
 										data-testid={`skill-use-btn-${card.id}`}
 										onClick={(event) => {
@@ -389,27 +390,27 @@ export function StudioSkillsView({
 											void useSkill(card);
 										}}
 									>
-										<span className="otv-skills-cta-pill">{t("studio.skills.use")}</span>
+										<span className="cc-skills-cta-pill">{t("studio.skills.use")}</span>
 									</button>
 								</div>
-								<div className="otv-skills-copy">
-									<div className="otv-skills-copy-head">
-										<h2 className="otv-skills-card-title" title={title}>
+								<div className="cc-skills-copy">
+									<div className="cc-skills-copy-head">
+										<h2 className="cc-skills-card-title" title={title}>
 											<button
 												type="button"
-												className="otv-skills-title-btn"
+												className="cc-skills-title-btn"
 												onClick={() => setDetail(card)}
 											>
 												{title}
 											</button>
 										</h2>
 										{card.custom ? (
-											<span className="otv-skills-state-quiet">{t("studio.skills.custom")}</span>
+											<span className="cc-skills-state-quiet">{t("studio.skills.custom")}</span>
 										) : (
-											<span className="otv-skills-slash-quiet">{card.slashCommand}</span>
+											<span className="cc-skills-slash-quiet">{card.slashCommand}</span>
 										)}
 									</div>
-									<p className="otv-skills-card-desc" title={summary}>
+									<p className="cc-skills-card-desc" title={summary}>
 										{summary}
 									</p>
 								</div>
@@ -420,49 +421,50 @@ export function StudioSkillsView({
 			)}
 
 			{detail ? (
+				<PluginPortal>
 				<div
-					className="otv-modal-backdrop"
+					className="cc-modal-backdrop"
 					role="presentation"
 					onClick={() => setDetail(null)}
 				>
 					<SkillDetailPanel label={zh ? detail.titleZh : detail.titleEn}>
-						<div className="otv-skills-dialog-header">
-							<span className="otv-skills-dialog-header-title">{zh ? detail.titleZh : detail.titleEn}</span>
+						<div className="cc-skills-dialog-header">
+							<span className="cc-skills-dialog-header-title">{zh ? detail.titleZh : detail.titleEn}</span>
 							<button
 								type="button"
-								className="otv-subbar-icon-btn"
+								className="cc-subbar-icon-btn"
 								aria-label={t("studio.skills.close")}
 								onClick={() => setDetail(null)}
 							>
 								<span className="icon-[lucide--x] block size-4" aria-hidden="true" />
 							</button>
 						</div>
-						<div className="otv-skills-dialog-body">
-							<div className="otv-skills-detail-main">
-								<div className="otv-skills-detail-cover">
+						<div className="cc-skills-dialog-body">
+							<div className="cc-skills-detail-main">
+								<div className="cc-skills-detail-cover">
 									{detail.coverUrl && !failedCovers[detail.id] ? (
-										<img src={detail.coverUrl} alt={zh ? detail.titleZh : detail.titleEn} className="otv-skills-cover-img" />
+										<img src={detail.coverUrl} alt={zh ? detail.titleZh : detail.titleEn} className="cc-skills-cover-img" />
 									) : (
-										<div className="otv-skills-cover-fallback">{zh ? detail.titleZh : detail.titleEn}</div>
+										<div className="cc-skills-cover-fallback">{zh ? detail.titleZh : detail.titleEn}</div>
 									)}
 								</div>
-								<div className="otv-skills-guide">
-									<p className="otv-skills-detail-summary">{zh ? detail.summaryZh : detail.summaryEn}</p>
+								<div className="cc-skills-guide">
+									<p className="cc-skills-detail-summary">{zh ? detail.summaryZh : detail.summaryEn}</p>
 									{(zh ? detail.applicableScenariosZh : detail.applicableScenariosEn).length > 0 ? (
-										<section className="otv-skills-guide-section">
-											<h3 className="otv-skills-guide-heading">{t("studio.skills.detailScenarios")}</h3>
-											<ul className="otv-skills-guide-list">
+										<section className="cc-skills-guide-section">
+											<h3 className="cc-skills-guide-heading">{t("studio.skills.detailScenarios")}</h3>
+											<ul className="cc-skills-guide-list">
 												{(zh ? detail.applicableScenariosZh : detail.applicableScenariosEn).map((item) => (
 													<li key={item}>{item}</li>
 												))}
 											</ul>
 										</section>
 									) : null}
-									<div className="otv-skills-detail-columns">
+									<div className="cc-skills-detail-columns">
 										{(zh ? detail.requiredInputsZh : detail.requiredInputsEn).length > 0 ? (
-											<section className="otv-skills-guide-section">
-												<h3 className="otv-skills-guide-heading">{t("studio.skills.detailInputs")}</h3>
-												<ul className="otv-skills-guide-list">
+											<section className="cc-skills-guide-section">
+												<h3 className="cc-skills-guide-heading">{t("studio.skills.detailInputs")}</h3>
+												<ul className="cc-skills-guide-list">
 													{(zh ? detail.requiredInputsZh : detail.requiredInputsEn).map((item) => (
 														<li key={item}>{item}</li>
 													))}
@@ -470,9 +472,9 @@ export function StudioSkillsView({
 											</section>
 										) : null}
 										{(zh ? detail.expectedDeliverablesZh : detail.expectedDeliverablesEn).length > 0 ? (
-											<section className="otv-skills-guide-section">
-												<h3 className="otv-skills-guide-heading">{t("studio.skills.detailDeliverables")}</h3>
-												<ul className="otv-skills-guide-list">
+											<section className="cc-skills-guide-section">
+												<h3 className="cc-skills-guide-heading">{t("studio.skills.detailDeliverables")}</h3>
+												<ul className="cc-skills-guide-list">
 													{(zh ? detail.expectedDeliverablesZh : detail.expectedDeliverablesEn).map((item) => (
 														<li key={item}>{item}</li>
 													))}
@@ -481,19 +483,19 @@ export function StudioSkillsView({
 										) : null}
 									</div>
 									{detail.tags.length > 0 ? (
-										<div className="otv-skills-tags">
+										<div className="cc-skills-tags">
 											{detail.tags.map((tag) => (
-												<span key={tag} className="otv-skills-tag">{tag}</span>
+												<span key={tag} className="cc-skills-tag">{tag}</span>
 											))}
 										</div>
 									) : null}
 								</div>
 							</div>
-							<aside className="otv-skills-detail-side">
-								<code className="otv-skills-slash">{detail.slashCommand}</code>
+							<aside className="cc-skills-detail-side">
+								<code className="cc-skills-slash">{detail.slashCommand}</code>
 								<button
 									type="button"
-									className="otv-subbar-btn otv-subbar-export-btn"
+									className="cc-subbar-btn cc-subbar-export-btn"
 									disabled={busy || !cwd}
 									data-testid="skill-detail-use-btn"
 									onClick={() => void useSkill(detail)}
@@ -503,7 +505,7 @@ export function StudioSkillsView({
 								{detail.custom ? (
 									<button
 										type="button"
-										className="otv-subbar-btn"
+										className="cc-subbar-btn"
 										disabled={busy}
 										onClick={() => void removeCustomSkill(detail)}
 									>
@@ -511,8 +513,8 @@ export function StudioSkillsView({
 									</button>
 								) : null}
 								{detail.markdown ? (
-									<section className="otv-skills-guide-section">
-										<h3 className="otv-skills-guide-heading">{t("studio.skills.detailGuide")}</h3>
+									<section className="cc-skills-guide-section">
+										<h3 className="cc-skills-guide-heading">{t("studio.skills.detailGuide")}</h3>
 										<SkillMarkdown source={detail.markdown} />
 									</section>
 								) : null}
@@ -520,6 +522,7 @@ export function StudioSkillsView({
 						</div>
 					</SkillDetailPanel>
 				</div>
+				</PluginPortal>
 			) : null}
 		</div>
 	);
@@ -533,7 +536,7 @@ function SkillDetailPanel({ label, children }: { label: string; children: ReactN
 			role="dialog"
 			aria-modal="true"
 			aria-label={label}
-			className="otv-skills-dialog"
+			className="cc-skills-dialog"
 			data-testid="skill-detail-modal"
 			onClick={(event) => event.stopPropagation()}
 		>

@@ -1,5 +1,6 @@
 import type { SkillInfo } from "@preload/api";
 import { SkillTypeIcon } from "@astravia-org/theme-ui/skills/skill-icon";
+import { pixelBeeIconUrl, swarmWorkerColor } from "@shared/lib/pixel-bee-icon";
 import { motion } from "motion/react";
 import { SkillListEmpty } from "./SkillListEmpty";
 import type { SkillListProps } from "./types";
@@ -43,7 +44,11 @@ function SkillListItem({
 			)}
 			{/* 与能力广场同一套图标：市场目录的图 → Solar 预设 → 默认图 */}
 			<span className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded border border-border/40 bg-accent/50 text-foreground">
-				<SkillTypeIcon icon={icon} className="h-3 w-3" />
+				{skill.swarmColor !== undefined ? (
+					<img src={pixelBeeIconUrl("worker", swarmWorkerColor(skill.swarmColor))} alt="" className="h-4 w-4" />
+				) : (
+					<SkillTypeIcon icon={icon} className="h-3 w-3" />
+				)}
 			</span>
 			<span className="shrink-0 truncate text-[12.5px] font-medium text-foreground">
 				{skill.alias || skill.name}

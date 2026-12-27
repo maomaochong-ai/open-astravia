@@ -47,7 +47,7 @@ export function describeWake(reasons: readonly ConversationWakeReason[], t: TFun
 
 /**
  * Header of a message that continues a reply: what woke the agent and how long it had
- * been idle, in place of the avatar and name the reply already showed.
+ * been idle.
  */
 export function AgentMessageWakeHeader({
 	message,
@@ -76,7 +76,7 @@ export function AgentMessageWakeHeader({
 				)}
 				aria-hidden="true"
 			/>
-			<Message.Meta className="shrink-0">{wake.label}</Message.Meta>
+			<Message.Meta className="shrink-0 whitespace-nowrap">{wake.label}</Message.Meta>
 			{wake.command ? (
 				<code className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/80" title={wake.command}>
 					{wake.command}
@@ -88,7 +88,7 @@ export function AgentMessageWakeHeader({
 			) : null}
 			{durationAvailable ? <WakeMeta>{formatTurnDuration(message.durationSeconds ?? 0, t)}</WakeMeta> : null}
 			{status ? (
-				<Message.Status className="flex">
+				<Message.Status className="flex shrink-0 whitespace-nowrap" data-wake-status="">
 					<AssistantMessagePrimitive.StreamingStatus label={status} />
 				</Message.Status>
 			) : null}
@@ -99,8 +99,8 @@ export function AgentMessageWakeHeader({
 function WakeMeta({ children }: { readonly children: string }) {
 	return (
 		<>
-			<span className="text-[11px] text-muted-foreground/20">·</span>
-			<Message.Meta className="shrink-0">{children}</Message.Meta>
+			<span className="shrink-0 text-[11px] text-muted-foreground/20">·</span>
+			<Message.Meta className="shrink-0 whitespace-nowrap">{children}</Message.Meta>
 		</>
 	);
 }

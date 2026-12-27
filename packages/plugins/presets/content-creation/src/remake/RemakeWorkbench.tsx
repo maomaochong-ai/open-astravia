@@ -11,11 +11,18 @@ import {
 	type RemakeShot,
 } from "./remake-plan";
 import type { StoredRemakePlan, StoredRemakeRun, StoredRemakeWorkflow } from "./remake-plan-store";
-import type { RemakeProjectNodeMap } from "./remake-project";
+import type { RemakeProjectMedia, RemakeProjectNodeMap } from "./remake-project";
 import { existingAppliedNodeIds } from "./remake-applied-nodes";
 import { settingsToModels } from "./remake-settings";
+import {
+	addRemakeLibraryItem,
+	loadRemakeLibrary,
+	type RemakeLibraryItem,
+} from "./remake-library";
 import { RemakeProductionStage } from "./RemakeProductionStage";
 import { RemakeShotFilmstrip } from "./RemakeShotFilmstrip";
+import { importSampleWorkflowMedia } from "../studio/sample-media";
+import { STUDIO_SAMPLES } from "../studio/sample-workflows";
 
 const ASPECT_RATIOS = ["9:16", "16:9", "1:1", "4:3", "3:4"] as const;
 const HANDOFFS = ["continue", "reverse", "reset"] as const;
@@ -134,12 +141,28 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 	const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
 	const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
 	const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
+	const [inspectorKind, setInspectorKind] = useState<"shot" | "character" | "scene">("shot");
 	const [exportMessage, setExportMessage] = useState<string | null>(null);
 	const [appliedByPlan, setAppliedByPlan] = useState<
 		Record<string, { nodeIds: readonly string[]; nodeMap: RemakeProjectNodeMap | null }>
 	>({});
 	const dirtyRef = useRef(false);
 	const saveErrorRef = useRef(false);
+	const [library, setLibrary] = useState<readonly RemakeLibraryItem[]>([]);
+	const portraitInputRef = useRef<HTMLInputElement>(null);
+	const portraitTargetRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		let active = true;
+		void loadRemakeLibrary(runtime)
+			.then((items) => {
+				if (active) setLibrary(items);
+			})
+			.catch(() => undefined);
+		return () => {
+			active = false;
+		};
+	}, [runtime]);
 
 	useEffect(() => {
 		let active = true;
@@ -278,6 +301,31 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 		};
 		updatePlan((current) => ({ ...current, characters: [...current.characters, character] }));
 		setSelectedCharacterId(character.id);
+		setInspectorKind("character");
+	};
+	const uploadCharacterPortrait = (charId: string, file: File) => {
+		if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) return;
+		const reader = new FileReader();
+		reader.onload = () => {
+			const imageUrl = typeof reader.result === "string" ? reader.result : "";
+			if (!imageUrl) return;
+			updateCharacter(charId, { photoUrl: imageUrl, libraryItemId: undefined });
+			const owner = plan?.characters.find((character) => character.id === charId);
+			const item: RemakeLibraryItem = {
+				id: newId("lib"),
+				name: owner?.name.trim() || charId,
+				imageUrl,
+				source: "upload",
+				createdAt: new Date().toISOString(),
+			};
+			void addRemakeLibraryItem(runtime, library, item)
+				.then((next) => setLibrary(next))
+				.catch(() => undefined);
+		};
+		reader.readAsDataURL(file);
+	};
+	const bindCharacterPortrait = (charId: string, item: RemakeLibraryItem) => {
+		updateCharacter(charId, { photoUrl: item.imageUrl, libraryItemId: item.id });
 	};
 	const updateCharacter = (id: string, patch: Partial<RemakeCharacter>) => {
 		updatePlan((current) => ({
@@ -302,6 +350,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 		const scene: RemakeScene = { id: newId("scene"), name: t("remake.newScene"), visualPrompt: "" };
 		updatePlan((current) => ({ ...current, scenes: [...current.scenes, scene] }));
 		setSelectedSceneId(scene.id);
+		setInspectorKind("scene");
 	};
 	const updateScene = (id: string, patch: Partial<RemakeScene>) => {
 		updatePlan((current) => ({
@@ -336,6 +385,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 		};
 		updatePlan((current) => ({ ...current, shots: reindexShots([...current.shots, shot]) }));
 		setSelectedShotId(String(plan.shots.length));
+		setInspectorKind("shot");
 	};
 	const updateShot = (index: number, updater: (shot: RemakeShot) => RemakeShot) => {
 		updatePlan((current) => ({
@@ -405,12 +455,23 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 				globalThis.crypto?.randomUUID?.().slice(0, 4) ?? Math.random().toString(36).slice(2, 6);
 			const models = settingsToModels(selected.settings);
 			const shotSource = selected.settings?.shotSource;
+			let media: RemakeProjectMedia | undefined;
+			if (
+				(!selected.source || selected.source.kind === "sample") &&
+				typeof runtime.importTemplateMediaAssets === "function"
+			) {
+				const sample =
+					STUDIO_SAMPLES.find((item) => item.id === selected.source?.sampleId) ??
+					STUDIO_SAMPLES.find((item) => item.plan.adaptedTitle === directed.adaptedTitle);
+				if (sample) media = await importSampleWorkflowMedia(runtime, cwd, sample);
+			}
 			const result = await runtime.applyRemakePlan(cwd, directed, {
 				idPrefix: `remake-${selected.id.slice(-8)}-${applyToken}`,
 				characterLabel: t("remake.node.character"),
 				sceneLabel: t("remake.node.scene"),
 				shotLabel: t("remake.node.shot"),
 				outputLabel: t("remake.node.output"),
+				...(media ? { media } : {}),
 				...(models ? { models } : {}),
 				...(shotSource ? { shotSource } : {}),
 			});
@@ -556,7 +617,10 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							scenes={plan.scenes}
 							selectedIndex={Math.max(0, selectedShotIndex(plan, selectedShotId))}
 							aspectRatio={plan.aspectRatio}
-							onSelect={(index) => setSelectedShotId(String(index))}
+							onSelect={(index) => {
+								setSelectedShotId(String(index));
+								setInspectorKind("shot");
+							}}
 							onMove={moveShot}
 							onDuplicate={duplicateShot}
 							onDelete={removeShot}
@@ -571,7 +635,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							<label className="adp-field text-xs">
 								<span className="text-muted-foreground">{t("remake.planName")}</span>
 								<input
-									className="otv-input adp-input"
+									className="cc-input adp-input"
 									value={selected.name}
 									onChange={(event) => {
 										const name = event.target.value;
@@ -586,7 +650,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							<label className="adp-field text-xs">
 								<span className="text-muted-foreground">{t("remake.aspectRatio")}</span>
 								<select
-									className="otv-input adp-input"
+									className="cc-input adp-input"
 									value={plan.aspectRatio}
 									onChange={(event) => updatePlan((current) => ({ ...current, aspectRatio: event.target.value }))}
 								>
@@ -600,7 +664,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							<label className="adp-field text-xs adp-span-2">
 								<span className="text-muted-foreground">{t("remake.adaptedTitle")}</span>
 								<input
-									className="otv-input adp-input"
+									className="cc-input adp-input"
 									value={plan.adaptedTitle}
 									onChange={(event) => updatePlan((current) => ({ ...current, adaptedTitle: event.target.value }))}
 								/>
@@ -608,7 +672,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							<label className="adp-field text-xs adp-span-2">
 								<span className="text-muted-foreground">{t("remake.logline")}</span>
 								<textarea
-									className="otv-input otv-textarea adp-input min-h-14"
+									className="cc-input cc-textarea adp-input min-h-14"
 									value={plan.logline}
 									onChange={(event) => updatePlan((current) => ({ ...current, logline: event.target.value }))}
 								/>
@@ -633,8 +697,11 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									>
 										<button
 											type="button"
-											className="adp-cast-card-main"
-											onClick={() => setSelectedCharacterId(character.id)}
+										className="adp-cast-card-main"
+										onClick={() => {
+											setSelectedCharacterId(character.id);
+											setInspectorKind("character");
+										}}
 										>
 										<span className="adp-cast-photo" data-empty={character.photoUrl ? undefined : "true"}>
 											{character.photoUrl ? (
@@ -666,10 +733,63 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 							</div>
 							{selectedCharacter ? (
 								<div className="adp-field-grid">
+									<div className="adp-span-2 rmk-workbench-portrait-row">
+										<input
+											ref={portraitInputRef}
+											type="file"
+											hidden
+											accept="image/png,image/jpeg,image/webp"
+											onChange={(event) => {
+												const file = event.target.files?.[0];
+												const targetId = portraitTargetRef.current;
+												event.target.value = "";
+												if (file && targetId) uploadCharacterPortrait(targetId, file);
+											}}
+										/>
+										<button
+											type="button"
+											className="rmk-header-btn"
+											onClick={() => {
+												portraitTargetRef.current = selectedCharacter.id;
+												portraitInputRef.current?.click();
+											}}
+										>
+											{t("studio.remake.ws.castUpload")}
+										</button>
+										{library.length > 0 ? (
+											<select
+												className="cc-input adp-input rmk-workbench-portrait-library"
+												aria-label={t("studio.remake.ws.libraryOpen")}
+												value={selectedCharacter.libraryItemId ?? ""}
+												onChange={(event) => {
+													const item = library.find((candidate) => candidate.id === event.target.value);
+													if (item) bindCharacterPortrait(selectedCharacter.id, item);
+												}}
+											>
+												<option value="">{t("studio.remake.ws.libraryOpen")}</option>
+												{library.map((item) => (
+													<option key={item.id} value={item.id}>
+														{item.name}
+													</option>
+												))}
+											</select>
+										) : null}
+										{selectedCharacter.photoUrl ? (
+											<button
+												type="button"
+												className="rmk-header-btn"
+												onClick={() =>
+													updateCharacter(selectedCharacter.id, { photoUrl: undefined, libraryItemId: undefined })
+												}
+											>
+												{t("studio.remake.ws.castClear")}
+											</button>
+										) : null}
+									</div>
 									<label className="adp-field text-xs">
 										<span className="text-muted-foreground">{t("remake.character.name")}</span>
 										<input
-											className="otv-input adp-input"
+											className="cc-input adp-input"
 											value={selectedCharacter.name}
 											onChange={(event) => updateCharacter(selectedCharacter.id, { name: event.target.value })}
 										/>
@@ -677,7 +797,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs">
 										<span className="text-muted-foreground">{t("remake.character.role")}</span>
 										<input
-											className="otv-input adp-input"
+											className="cc-input adp-input"
 											value={selectedCharacter.role ?? ""}
 											onChange={(event) => updateCharacter(selectedCharacter.id, { role: event.target.value })}
 										/>
@@ -685,7 +805,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs adp-span-2">
 										<span className="text-muted-foreground">{t("remake.character.description")}</span>
 										<textarea
-											className="otv-input otv-textarea adp-input min-h-14"
+											className="cc-input cc-textarea adp-input min-h-14"
 											value={selectedCharacter.description ?? ""}
 											onChange={(event) => updateCharacter(selectedCharacter.id, { description: event.target.value })}
 										/>
@@ -693,7 +813,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs adp-span-2">
 										<span className="text-muted-foreground">{t("remake.character.visualPrompt")}</span>
 										<textarea
-											className="otv-input otv-textarea adp-input min-h-14"
+											className="cc-input cc-textarea adp-input min-h-14"
 											value={selectedCharacter.visualPrompt}
 											onChange={(event) => updateCharacter(selectedCharacter.id, { visualPrompt: event.target.value })}
 										/>
@@ -701,7 +821,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs">
 										<span className="text-muted-foreground">{t("remake.character.voiceStyle")}</span>
 										<input
-											className="otv-input adp-input"
+											className="cc-input adp-input"
 											value={selectedCharacter.voiceStyle ?? ""}
 											onChange={(event) => updateCharacter(selectedCharacter.id, { voiceStyle: event.target.value })}
 										/>
@@ -734,7 +854,10 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 										data-active={selectedScene?.id === scene.id ? "true" : "false"}
 										aria-pressed={selectedScene?.id === scene.id}
 										className="adp-select-chip"
-										onClick={() => setSelectedSceneId(scene.id)}
+										onClick={() => {
+											setSelectedSceneId(scene.id);
+											setInspectorKind("scene");
+										}}
 									>
 										{scene.name || scene.id}
 									</button>
@@ -745,7 +868,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs">
 										<span className="text-muted-foreground">{t("remake.scene.name")}</span>
 										<input
-											className="otv-input adp-input"
+											className="cc-input adp-input"
 											value={selectedScene.name}
 											onChange={(event) => updateScene(selectedScene.id, { name: event.target.value })}
 										/>
@@ -753,7 +876,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs">
 										<span className="text-muted-foreground">{t("remake.scene.description")}</span>
 										<input
-											className="otv-input adp-input"
+											className="cc-input adp-input"
 											value={selectedScene.description ?? ""}
 											onChange={(event) => updateScene(selectedScene.id, { description: event.target.value })}
 										/>
@@ -761,7 +884,7 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 									<label className="adp-field text-xs adp-span-2">
 										<span className="text-muted-foreground">{t("remake.scene.visualPrompt")}</span>
 										<textarea
-											className="otv-input otv-textarea adp-input min-h-14"
+											className="cc-input cc-textarea adp-input min-h-14"
 											value={selectedScene.visualPrompt}
 											onChange={(event) => updateScene(selectedScene.id, { visualPrompt: event.target.value })}
 										/>
@@ -794,7 +917,10 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 										data-active={selectedShotIndex(plan, selectedShotId) === index ? "true" : "false"}
 										aria-pressed={selectedShotIndex(plan, selectedShotId) === index}
 										className="adp-select-chip"
-										onClick={() => setSelectedShotId(String(index))}
+										onClick={() => {
+											setSelectedShotId(String(index));
+											setInspectorKind("shot");
+										}}
 									>
 										{index + 1}. {shot.title || t("remake.defaultShotTitle")}
 									</button>
@@ -819,6 +945,275 @@ export function RemakeWorkbench({ runtime }: { runtime: ContentCreationPluginRun
 				)}
 
 				<aside className="rmk-workbench-side">
+					{plan ? (
+						<section className="rmk-workbench-panel" data-testid="remake-workbench-overview">
+							<div className="rmk-workbench-panel-head">
+								<h2 className="rmk-workbench-panel-title">{t("remake.workbench.overview")}</h2>
+								<span
+									className="rmk-workbench-status"
+									data-applied={appliedNodeIds.length > 0 ? "true" : "false"}
+								>
+									{appliedNodeIds.length > 0
+										? t("remake.workbench.applied")
+										: t("remake.workbench.notApplied")}
+								</span>
+							</div>
+							<div className="rmk-workbench-stats">
+								<div className="rmk-workbench-stat">
+									<strong>{plan.shots.length}</strong>
+									<span>{t("remake.workbench.shots")}</span>
+								</div>
+								<div className="rmk-workbench-stat">
+									<strong>
+										{t("remake.workbench.seconds", {
+											sec: plan.shots.reduce((sum, shot) => sum + shot.durationSec, 0),
+										})}
+									</strong>
+									<span>{t("remake.workbench.runtime")}</span>
+								</div>
+								<div className="rmk-workbench-stat">
+									<strong>{plan.characters.length}</strong>
+									<span>{t("remake.workbench.characters")}</span>
+								</div>
+								<div className="rmk-workbench-stat">
+									<strong>{plan.scenes.length}</strong>
+									<span>{t("remake.workbench.scenes")}</span>
+								</div>
+							</div>
+						</section>
+					) : null}
+					{plan ? (
+						<section className="rmk-workbench-panel" data-testid="remake-workbench-inspector">
+							<div className="rmk-workbench-panel-head">
+								<h2 className="rmk-workbench-panel-title">{t("remake.workbench.inspector")}</h2>
+							</div>
+							<div className="rmk-workbench-inspector-tabs" role="tablist" aria-label={t("remake.workbench.inspector")}>
+								{(["shot", "character", "scene"] as const).map((tab) => (
+									<button
+										key={tab}
+										type="button"
+										role="tab"
+										aria-selected={inspectorKind === tab}
+										className="rmk-workbench-inspector-tab"
+										data-testid={`remake-inspector-tab-${tab}`}
+										onClick={() => setInspectorKind(tab)}
+									>
+										{t(
+											tab === "shot"
+												? "remake.workbench.shots"
+												: tab === "character"
+													? "remake.workbench.characters"
+													: "remake.workbench.scenes",
+										)}
+									</button>
+								))}
+							</div>
+							{inspectorKind === "shot" ? (
+								selectedShot ? (
+									(() => {
+										const shotIndex = selectedShotIndex(plan, selectedShotId);
+										return (
+											<div className="rmk-workbench-inspector">
+												<div className="adp-field text-xs">
+													<span className="text-muted-foreground">{t("remake.shot.title")}</span>
+													<input
+														className="cc-input adp-input"
+														aria-label={`${t("remake.workbench.inspector")} · ${t("remake.shot.title")}`}
+														value={selectedShot.title}
+														onChange={(event) =>
+															updateShot(shotIndex, (current) => ({
+																...current,
+																title: event.target.value,
+															}))
+														}
+													/>
+												</div>
+												<div className="rmk-workbench-inspector-grid">
+													<div className="adp-field text-xs">
+														<span className="text-muted-foreground">{t("remake.shot.duration")}</span>
+														<input
+															type="number"
+															min={1}
+															step={1}
+															className="cc-input adp-input"
+															aria-label={`${t("remake.workbench.inspector")} · ${t("remake.shot.duration")}`}
+															value={selectedShot.durationSec}
+															onChange={(event) =>
+																updateShot(shotIndex, (current) => ({
+																	...current,
+																	durationSec: Math.max(1, Number(event.target.value) || 1),
+																}))
+															}
+														/>
+													</div>
+													<div className="adp-field text-xs">
+														<span className="text-muted-foreground">{t("remake.shot.camera")}</span>
+														<input
+															className="cc-input adp-input"
+															aria-label={`${t("remake.workbench.inspector")} · ${t("remake.shot.camera")}`}
+															value={selectedShot.camera}
+															onChange={(event) =>
+																updateShot(shotIndex, (current) => ({
+																	...current,
+																	camera: event.target.value,
+																}))
+															}
+														/>
+													</div>
+												</div>
+												<div className="adp-field text-xs">
+													<span className="text-muted-foreground">{t("remake.shot.scene")}</span>
+													<span className="rmk-workbench-inspector-value">
+														{plan.scenes.find((scene) => scene.id === selectedShot.sceneId)?.name ||
+															selectedShot.sceneId ||
+															t("remake.next.none")}
+													</span>
+												</div>
+												<div className="rmk-workbench-inspector-meta">
+													<span>{t("remake.workbench.linesCount", { count: selectedShot.lines.length })}</span>
+													<span>
+														{selectedShot.characterIds.length > 0
+															? selectedShot.characterIds
+																	.map((id) => plan.characters.find((character) => character.id === id)?.name ?? id)
+																	.join(" · ")
+															: t("remake.character.empty")}
+													</span>
+												</div>
+												<div className="rmk-workbench-inspector-actions">
+													<button
+														type="button"
+														className="rmk-header-btn"
+														disabled={shotIndex <= 0}
+														onClick={() => moveShot(shotIndex, -1)}
+													>
+														{t("remake.workbench.moveUp")}
+													</button>
+													<button
+														type="button"
+														className="rmk-header-btn"
+														disabled={shotIndex >= plan.shots.length - 1}
+														onClick={() => moveShot(shotIndex, 1)}
+													>
+														{t("remake.workbench.moveDown")}
+													</button>
+													<button
+														type="button"
+														className="rmk-header-btn"
+														onClick={() => duplicateShot(shotIndex)}
+													>
+														{t("remake.shot.duplicate")}
+													</button>
+													<button
+														type="button"
+														className="rmk-header-btn rmk-header-btn-danger"
+														disabled={plan.shots.length <= 1}
+														onClick={() => removeShot(shotIndex)}
+													>
+														{t("remake.shot.remove")}
+													</button>
+												</div>
+											</div>
+										);
+									})()
+								) : (
+									<p className="rmk-workbench-note">{t("remake.workbench.inspectorEmpty")}</p>
+								)
+							) : null}
+							{inspectorKind === "character" ? (
+								selectedCharacter ? (
+									<div className="rmk-workbench-inspector">
+										<div className="rmk-workbench-inspector-grid">
+											<div className="adp-field text-xs">
+												<span className="text-muted-foreground">{t("remake.character.name")}</span>
+												<input
+													className="cc-input adp-input"
+													aria-label={`${t("remake.workbench.inspector")} · ${t("remake.character.name")}`}
+													value={selectedCharacter.name}
+													onChange={(event) =>
+														updateCharacter(selectedCharacter.id, { name: event.target.value })
+													}
+												/>
+											</div>
+											<div className="adp-field text-xs">
+												<span className="text-muted-foreground">{t("remake.character.role")}</span>
+												<input
+													className="cc-input adp-input"
+													aria-label={`${t("remake.workbench.inspector")} · ${t("remake.character.role")}`}
+													value={selectedCharacter.role ?? ""}
+													onChange={(event) =>
+														updateCharacter(selectedCharacter.id, { role: event.target.value })
+													}
+												/>
+											</div>
+										</div>
+										<div className="adp-field text-xs">
+											<span className="text-muted-foreground">{t("remake.character.voiceStyle")}</span>
+											<input
+												className="cc-input adp-input"
+												aria-label={`${t("remake.workbench.inspector")} · ${t("remake.character.voiceStyle")}`}
+												value={selectedCharacter.voiceStyle ?? ""}
+												onChange={(event) =>
+													updateCharacter(selectedCharacter.id, { voiceStyle: event.target.value })
+												}
+											/>
+										</div>
+										<div className="adp-field text-xs">
+											<span className="text-muted-foreground">{t("remake.character.description")}</span>
+											<textarea
+												className="cc-input cc-textarea adp-input rmk-workbench-inspector-textarea"
+												aria-label={`${t("remake.workbench.inspector")} · ${t("remake.character.description")}`}
+												value={selectedCharacter.description ?? ""}
+												onChange={(event) =>
+													updateCharacter(selectedCharacter.id, { description: event.target.value })
+												}
+											/>
+										</div>
+									</div>
+								) : (
+									<p className="rmk-workbench-note">{t("remake.workbench.inspectorEmpty")}</p>
+								)
+							) : null}
+							{inspectorKind === "scene" ? (
+								selectedScene ? (
+									<div className="rmk-workbench-inspector">
+										<div className="adp-field text-xs">
+											<span className="text-muted-foreground">{t("remake.scene.name")}</span>
+											<input
+												className="cc-input adp-input"
+												aria-label={`${t("remake.workbench.inspector")} · ${t("remake.scene.name")}`}
+												value={selectedScene.name}
+												onChange={(event) => updateScene(selectedScene.id, { name: event.target.value })}
+											/>
+										</div>
+										<div className="adp-field text-xs">
+											<span className="text-muted-foreground">{t("remake.scene.description")}</span>
+											<textarea
+												className="cc-input cc-textarea adp-input rmk-workbench-inspector-textarea"
+												aria-label={`${t("remake.workbench.inspector")} · ${t("remake.scene.description")}`}
+												value={selectedScene.description ?? ""}
+												onChange={(event) =>
+													updateScene(selectedScene.id, { description: event.target.value })
+												}
+											/>
+										</div>
+										<div className="adp-field text-xs">
+											<span className="text-muted-foreground">{t("remake.scene.visualPrompt")}</span>
+											<textarea
+												className="cc-input cc-textarea adp-input rmk-workbench-inspector-textarea"
+												aria-label={`${t("remake.workbench.inspector")} · ${t("remake.scene.visualPrompt")}`}
+												value={selectedScene.visualPrompt}
+												onChange={(event) =>
+													updateScene(selectedScene.id, { visualPrompt: event.target.value })
+												}
+											/>
+										</div>
+									</div>
+								) : (
+									<p className="rmk-workbench-note">{t("remake.workbench.inspectorEmpty")}</p>
+								)
+							) : null}
+						</section>
+					) : null}
 					{plan ? (
 						<section className="rmk-workbench-panel" data-testid="remake-workbench-stage">
 							<RemakeProductionStage
@@ -949,7 +1344,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs">
 					<span className="text-muted-foreground">{t("remake.shot.title")}</span>
 					<input
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.title}
 						onChange={(event) => onChange((current) => ({ ...current, title: event.target.value }))}
 					/>
@@ -960,7 +1355,7 @@ export function ShotEditor({
 						type="number"
 						min={1}
 						step={1}
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.durationSec}
 						onChange={(event) =>
 							onChange((current) => ({ ...current, durationSec: Math.max(1, Number(event.target.value) || 1) }))
@@ -970,7 +1365,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs">
 					<span className="text-muted-foreground">{t("remake.shot.takeId")}</span>
 					<input
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.takeId ?? ""}
 						onChange={(event) => onChange((current) => ({ ...current, takeId: event.target.value || undefined }))}
 					/>
@@ -980,7 +1375,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs">
 					<span className="text-muted-foreground">{t("remake.shot.scene")}</span>
 					<select
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.sceneId}
 						onChange={(event) => onChange((current) => ({ ...current, sceneId: event.target.value }))}
 					>
@@ -995,7 +1390,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs">
 					<span className="text-muted-foreground">{t("remake.shot.handoff")}</span>
 					<select
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.handoff ?? ""}
 						onChange={(event) =>
 							onChange((current) => ({
@@ -1046,7 +1441,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs">
 					<span className="text-muted-foreground">{t("remake.shot.camera")}</span>
 					<input
-						className="otv-input adp-input"
+						className="cc-input adp-input"
 						value={shot.camera}
 						onChange={(event) => onChange((current) => ({ ...current, camera: event.target.value }))}
 					/>
@@ -1065,7 +1460,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs adp-span-2">
 					<span className="text-muted-foreground">{t("remake.shot.visualPrompt")}</span>
 					<textarea
-						className="otv-input otv-textarea adp-input min-h-14"
+						className="cc-input cc-textarea adp-input min-h-14"
 						value={shot.visualPrompt}
 						onChange={(event) => onChange((current) => ({ ...current, visualPrompt: event.target.value }))}
 					/>
@@ -1073,7 +1468,7 @@ export function ShotEditor({
 				<label className="adp-field text-xs adp-span-2">
 					<span className="text-muted-foreground">{t("remake.shot.motionPrompt")}</span>
 					<textarea
-						className="otv-input otv-textarea adp-input min-h-14"
+						className="cc-input cc-textarea adp-input min-h-14"
 						value={shot.motionPrompt}
 						onChange={(event) => onChange((current) => ({ ...current, motionPrompt: event.target.value }))}
 					/>
@@ -1096,14 +1491,14 @@ export function ShotEditor({
 								<input
 									aria-label={t("remake.line.speaker")}
 									placeholder={t("remake.line.speaker")}
-									className="otv-input adp-input adp-line-speaker"
+									className="cc-input adp-input adp-line-speaker"
 									value={line.speakerName}
 									onChange={(event) => updateLine(lineIndex, { speakerName: event.target.value })}
 								/>
 								<input
 									aria-label={t("remake.line.text")}
 									placeholder={t("remake.line.text")}
-									className="otv-input adp-input adp-line-text"
+									className="cc-input adp-input adp-line-text"
 									value={line.text}
 									onChange={(event) => updateLine(lineIndex, { text: event.target.value })}
 								/>
@@ -1111,7 +1506,7 @@ export function ShotEditor({
 									aria-label={t("remake.line.start")}
 									type="number"
 									step={0.05}
-									className="otv-input adp-input adp-line-sec"
+									className="cc-input adp-input adp-line-sec"
 									value={line.startSec}
 									onChange={(event) => updateLine(lineIndex, { startSec: Number(event.target.value) || 0 })}
 								/>
@@ -1119,7 +1514,7 @@ export function ShotEditor({
 									aria-label={t("remake.line.end")}
 									type="number"
 									step={0.05}
-									className="otv-input adp-input adp-line-sec"
+									className="cc-input adp-input adp-line-sec"
 									value={line.endSec}
 									onChange={(event) => updateLine(lineIndex, { endSec: Number(event.target.value) || 0 })}
 								/>

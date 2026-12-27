@@ -1,10 +1,9 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { NodeKindIcon } from "../node/NodeKindIcon";
 import type { ContentAsset, ContentNode, ContentNodeKind } from "../project/types";
 import type { DirectorBranches } from "./director-branches";
-import { getPluginPortalTarget } from "./plugin-portal";
+import { PluginPortal } from "./PluginPortal";
 import { useDialogFocus } from "./use-dialog-focus";
 
 export interface BranchCompareDialogProps {
@@ -60,11 +59,11 @@ export function BranchCompareDialog({
 		return (
 			<li
 				key={node.id}
-				className="otv-branch-compare-card"
+				className="cc-branch-compare-card"
 				data-testid={`branch-compare-node-${node.id}`}
 				data-branch-node-id={node.id}
 			>
-				<div className="otv-branch-compare-thumb">
+				<div className="cc-branch-compare-thumb">
 					{showVisual && asset?.kind === "video" ? (
 						<video src={previewUrl} muted playsInline preload="metadata" aria-hidden="true" />
 					) : showVisual && previewUrl ? (
@@ -73,22 +72,22 @@ export function BranchCompareDialog({
 						<NodeKindIcon kind={node.kind} className="size-5" />
 					)}
 				</div>
-				<div className="otv-branch-compare-info">
-					<span className="otv-branch-compare-name" title={label}>
+				<div className="cc-branch-compare-info">
+					<span className="cc-branch-compare-name" title={label}>
 						{label}
 					</span>
-					<span className="otv-branch-compare-meta">
+					<span className="cc-branch-compare-meta">
 						{t(`node.kind.${node.kind}`)} · {t(`node.status.${node.status}`)}
 					</span>
 					{snippet && !showVisual ? (
-						<span className="otv-branch-compare-snippet" title={snippet}>
+						<span className="cc-branch-compare-snippet" title={snippet}>
 							{snippet}
 						</span>
 					) : null}
 				</div>
 				<button
 					type="button"
-					className="otv-subbar-btn otv-branch-compare-locate"
+					className="cc-subbar-btn cc-branch-compare-locate"
 					data-testid={`branch-compare-locate-${node.id}`}
 					onClick={() => onLocateNode(node.id)}
 				>
@@ -100,7 +99,7 @@ export function BranchCompareDialog({
 
 	const dialog = (
 		<div
-			className="otv-branch-compare-backdrop"
+			className="cc-branch-compare-backdrop"
 			data-testid="branch-compare-dialog"
 			onClick={(event) => {
 				if (event.target === event.currentTarget) onClose();
@@ -111,14 +110,14 @@ export function BranchCompareDialog({
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("canvas.branchCompare.title")}
-				className="otv-branch-compare-shell"
+				className="cc-branch-compare-shell"
 			>
-				<header className="otv-branch-compare-head">
-					<div className="otv-branch-compare-title-group">
+				<header className="cc-branch-compare-head">
+					<div className="cc-branch-compare-title-group">
 						<span className="icon-[lucide--git-branch] block size-4 shrink-0" aria-hidden="true" />
 						<div>
-							<h2 className="otv-branch-compare-title">{t("canvas.branchCompare.title")}</h2>
-							<p className="otv-branch-compare-subtitle">
+							<h2 className="cc-branch-compare-title">{t("canvas.branchCompare.title")}</h2>
+							<p className="cc-branch-compare-subtitle">
 								{t("canvas.branchCompare.subtitle", {
 									current: currentNodes.length,
 									other: otherNodes.length,
@@ -128,7 +127,7 @@ export function BranchCompareDialog({
 					</div>
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						aria-label={t("canvas.branchCompare.close")}
 						title={t("canvas.branchCompare.close")}
 						data-testid="branch-compare-close"
@@ -137,35 +136,34 @@ export function BranchCompareDialog({
 						<span className="icon-[lucide--x] block size-4" aria-hidden="true" />
 					</button>
 				</header>
-				<div className="otv-branch-compare-columns">
-					<section className="otv-branch-compare-col" data-testid="branch-compare-current">
-						<header className="otv-branch-compare-col-head">
-							<span className="otv-branch-compare-badge otv-branch-compare-badge-current">
+				<div className="cc-branch-compare-columns">
+					<section className="cc-branch-compare-col" data-testid="branch-compare-current">
+						<header className="cc-branch-compare-col-head">
+							<span className="cc-branch-compare-badge cc-branch-compare-badge-current">
 								{t("canvas.branchCompare.current")}
 							</span>
-							<span className="otv-branch-compare-count">{currentNodes.length}</span>
+							<span className="cc-branch-compare-count">{currentNodes.length}</span>
 						</header>
 						{currentNodes.length === 0 ? (
-							<p className="otv-drawer-empty">{t("canvas.branchCompare.emptyCurrent")}</p>
+							<p className="cc-drawer-empty">{t("canvas.branchCompare.emptyCurrent")}</p>
 						) : (
-							<ul className="otv-branch-compare-list">{currentNodes.map(renderNode)}</ul>
+							<ul className="cc-branch-compare-list">{currentNodes.map(renderNode)}</ul>
 						)}
 					</section>
-					<section className="otv-branch-compare-col" data-testid="branch-compare-other">
-						<header className="otv-branch-compare-col-head">
-							<span className="otv-branch-compare-badge">{t("canvas.branchCompare.other")}</span>
-							<span className="otv-branch-compare-count">{otherNodes.length}</span>
+					<section className="cc-branch-compare-col" data-testid="branch-compare-other">
+						<header className="cc-branch-compare-col-head">
+							<span className="cc-branch-compare-badge">{t("canvas.branchCompare.other")}</span>
+							<span className="cc-branch-compare-count">{otherNodes.length}</span>
 						</header>
 						{otherNodes.length === 0 ? (
-							<p className="otv-drawer-empty">{t("canvas.branchCompare.emptyOther")}</p>
+							<p className="cc-drawer-empty">{t("canvas.branchCompare.emptyOther")}</p>
 						) : (
-							<ul className="otv-branch-compare-list">{otherNodes.map(renderNode)}</ul>
+							<ul className="cc-branch-compare-list">{otherNodes.map(renderNode)}</ul>
 						)}
 					</section>
 				</div>
 			</div>
 		</div>
 	);
-	const target = getPluginPortalTarget();
-	return target ? createPortal(dialog, target) : dialog;
+	return <PluginPortal>{dialog}</PluginPortal>;
 }

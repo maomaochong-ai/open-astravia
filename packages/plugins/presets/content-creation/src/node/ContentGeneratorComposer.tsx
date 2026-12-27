@@ -1,5 +1,4 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { Button } from "@astravia-org/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	assignContentReferenceSlots,
@@ -24,6 +23,7 @@ import type {
 	ContentNodeInputBinding,
 	ContentNodeKind,
 	ContentNodeStatus,
+	GenerationJob,
 } from "../project/types";
 import { contentNodeDataEqual } from "./content-node-data-equal";
 import { ContentGenerationControls } from "./ContentGenerationControls";
@@ -32,7 +32,6 @@ import {
 	type ContentGeneratorAssetMention,
 } from "./ContentGeneratorPromptEditor";
 import { ContentReferenceInput } from "./ContentReferenceInput";
-import type { ConnectedReferenceOption } from "./ConnectedAssetPicker";
 import { createImportedMediaFile } from "./imported-media-file";
 import { contentPromptText } from "./prompt-document";
 import { ContentVideoReferenceInput } from "./ContentVideoReferenceInput";
@@ -56,8 +55,10 @@ interface ContentGeneratorComposerProps {
 	mentionAssets: readonly ContentAssetReferenceCandidate[];
 	keyframeReferences: readonly ContentKeyframeReference[];
 	referenceAssets: readonly { binding: ContentNodeInputBinding; asset: ContentAsset }[];
+	job?: GenerationJob;
 	onUpdate: (data: ContentNodeData) => Promise<void>;
 	onRunNode: () => Promise<void>;
+	onCancelJob?: (jobId: string) => void | Promise<void>;
 	onImportReferences: (files: readonly ImportedContentReference[], slotId?: string) => Promise<void>;
 	onSetKeyframeSource: (
 		slotId: ContentKeyframeSlotId,
@@ -68,9 +69,9 @@ interface ContentGeneratorComposerProps {
 }
 
 const AUDIO_DOCK_TABS = [
-	{ modeId: "text-to-speech", labelKey: "node.audio.mode.tts", tag: "TTS", icon: "icon-[lucide--mic]" },
-	{ modeId: "text-to-music", labelKey: "node.audio.mode.music", tag: "BGM", icon: "icon-[lucide--music]" },
-	{ modeId: "text-to-sfx", labelKey: "node.audio.mode.sfx", tag: "SFX", icon: "icon-[lucide--audio-lines]" },
+	{ modeId: "text-to-speech", labelKey: "node.audio.mode.tts", tagKey: "node.audio.tag.tts", icon: "icon-[lucide--mic]" },
+	{ modeId: "text-to-music", labelKey: "node.audio.mode.music", tagKey: "node.audio.tag.bgm", icon: "icon-[lucide--music]" },
+	{ modeId: "text-to-sfx", labelKey: "node.audio.mode.sfx", tagKey: "node.audio.tag.sfx", icon: "icon-[lucide--audio-lines]" },
 ] as const;
 
 export function ContentGeneratorComposer({
@@ -83,8 +84,10 @@ export function ContentGeneratorComposer({
 	mentionAssets,
 	keyframeReferences,
 	referenceAssets,
+	job,
 	onUpdate,
 	onRunNode,
+	onCancelJob,
 	onImportReferences,
 	onSetKeyframeSource,
 	onClearKeyframeSource,
@@ -122,6 +125,12 @@ export function ContentGeneratorComposer({
 		asset,
 	}));
 	const boundAssetIds = new Set(boundReferenceAssets.map(({ asset }) => asset.id));
+	// A connected image edge with a keyframe role (firstFrame/lastFrame) is already exposed through
+	// keyframeReferences; listing it again as an edge reference counts the same image twice and
+	// makes single-slot video modes reject it as incompatible.
+	const keyframeSlotAssets = new Set(
+		resolvedKeyframeAssets.map(({ binding, asset }) => `${binding.slotId}:${asset.id}`),
+	);
 	const connectedEdgeReferences = mentionAssets.flatMap((candidate) => {
 		if (candidate.origin !== "connected" || !candidate.sourceNodeId || boundAssetIds.has(candidate.asset.id)) {
 			return [];
@@ -133,6 +142,7 @@ export function ContentGeneratorComposer({
 				: candidate.asset.kind === "video"
 					? "referenceVideos"
 					: "referenceAudios");
+		if (keyframeSlotAssets.has(`${slotId}:${candidate.asset.id}`)) return [];
 		return [
 			{
 				binding: {
@@ -187,9 +197,10 @@ export function ContentGeneratorComposer({
 				}),
 			)
 		: selectedReferenceAssets;
-	const acceptedKinds = selectedModel
-		? listAcceptedReferenceKinds(selectedModel, referenceShapes, resolution.mode?.id ?? draft.modeId)
-		: [];
+	// Upload / canvas-reference stay available whenever any model mode accepts media: picking a
+	// reference switches the effective mode (e.g. text-to-image -> image-to-image) instead of
+	// greying out the entry on the current reference-less mode.
+	const acceptedKinds = selectedModel ? listAcceptedReferenceKinds(selectedModel, referenceShapes) : [];
 	const selectedAssetIds = new Set([
 		...activeReferenceAssets.map(({ asset }) => asset.id),
 		...promptReferenceAssets.map(({ asset }) => asset.id),
@@ -198,7 +209,7 @@ export function ContentGeneratorComposer({
 		.filter(({ asset }) => !selectedAssetIds.has(asset.id))
 		.map((candidate) => ({
 			...candidate,
-				slotId: selectedModel
+			slotId: selectedModel
 				? slotIdForReferenceKind(
 						selectedModel,
 						referenceShapes,
@@ -206,6 +217,25 @@ export function ContentGeneratorComposer({
 						resolution.mode?.id ?? draft.modeId,
 					)
 				: null,
+		}));
+	// Canvas reference mirrors the model dock's 「画布参考」 entry: every project asset is
+	// selectable, not only assets already wired by an edge.
+	const canvasReferenceOptions = mentionAssets
+		.filter((candidate) => !selectedAssetIds.has(candidate.asset.id))
+		.filter((candidate, index, list) => list.findIndex((other) => other.asset.id === candidate.asset.id) === index)
+		.map((candidate) => ({
+			asset: candidate.asset,
+			sourceNodeId: candidate.sourceNodeId,
+			slotId:
+				candidate.slotId ??
+				(selectedModel
+					? slotIdForReferenceKind(
+							selectedModel,
+							referenceShapes,
+							candidate.asset.kind,
+							resolution.mode?.id ?? draft.modeId,
+						)
+					: null),
 		}));
 	const promptReferenceAssetIds = new Set(promptReferenceAssets.map(({ asset }) => asset.id));
 	const generatorAssetMentions: ContentGeneratorAssetMention[] = mentionAssets.flatMap((candidate) => {
@@ -225,6 +255,8 @@ export function ContentGeneratorComposer({
 		return slotId ? [{ candidate, slotId, binding }] : [];
 	});
 	const isRunning = status === "running" || status === "queued";
+	const activeJobId =
+		isRunning && (job?.status === "running" || job?.status === "queued") ? job.id : undefined;
 	const resolvedPrompt = resolveContentPrompt(connectedPrompts, draft);
 	const canGenerate = Boolean(selectedModel && resolution.mode && resolvedPrompt && !isRunning);
 	const aspectRatioAssets = [...activeReferenceAssets, ...promptReferenceAssets].map(({ asset }) => asset);
@@ -271,13 +303,22 @@ export function ContentGeneratorComposer({
 		const current = draft.prompt?.trim() ?? "";
 		commit({ ...draft, prompt: current ? `${current}, ${value}` : value });
 	};
-	const selectConnectedReference = (option: ConnectedReferenceOption) => {
+	const selectConnectedReference = (option: {
+		asset: ConnectedContentAsset["asset"];
+		sourceNodeId?: string;
+		slotId: string | null;
+	}) => {
 		if (!option.slotId) return;
 		commit({
 			...draft,
 			inputs: [
 				...(draft.inputs ?? []),
-				{ id: crypto.randomUUID(), assetId: option.asset.id, slotId: option.slotId, sourceNodeId: option.sourceNodeId },
+				{
+					id: crypto.randomUUID(),
+					assetId: option.asset.id,
+					slotId: option.slotId,
+					...(option.sourceNodeId ? { sourceNodeId: option.sourceNodeId } : {}),
+				},
 			],
 		});
 		setActiveChipMenu(null);
@@ -380,7 +421,7 @@ export function ContentGeneratorComposer({
 		<>
 			<NodeEditorPanel className="relative min-w-0 w-full">
 			{kind === "audio-generator" ? (
-				<div className="otv-dock-audio-tabs mb-2" data-testid="dock-audio-mode-tabs">
+				<div className="cc-dock-audio-tabs mb-2" data-testid="dock-audio-mode-tabs">
 					{AUDIO_DOCK_TABS.map((tab) => {
 						const active = (draft.modeId ?? "text-to-speech") === tab.modeId;
 						return (
@@ -388,14 +429,14 @@ export function ContentGeneratorComposer({
 								key={tab.modeId}
 								type="button"
 								disabled={isRunning}
-								className="otv-dock-audio-tab"
+								className="cc-dock-audio-tab"
 								data-active={active ? "true" : "false"}
 								onClick={() => commit({ ...draft, modeId: tab.modeId })}
 							>
-								<span className="otv-dock-audio-tab-inner">
+								<span className="cc-dock-audio-tab-inner">
 									<span className={`${tab.icon} block size-3 shrink-0`} aria-hidden="true" />
 									<span>{t(tab.labelKey)}</span>
-									<span className="otv-dock-audio-tag">{tab.tag}</span>
+									<span className="cc-dock-audio-tag">{t(tab.tagKey)}</span>
 								</span>
 							</button>
 						);
@@ -426,7 +467,7 @@ export function ContentGeneratorComposer({
 				</button>
 				<button
 					type="button"
-					disabled={isRunning || connectedReferenceOptions.length === 0}
+					disabled={isRunning || acceptedKinds.length === 0}
 					className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-40"
 					onClick={() => setActiveChipMenu((current) => (current === "canvas" ? null : "canvas"))}
 				>
@@ -450,17 +491,23 @@ export function ContentGeneratorComposer({
 			{activeChipMenu ? (
 				<div className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-border/60 bg-muted/20 p-2">
 					{activeChipMenu === "canvas"
-						? connectedReferenceOptions.map((option) => (
-								<button
-									key={`${option.sourceNodeId}:${option.asset.id}`}
-									type="button"
-									disabled={!option.slotId || isRunning}
-									className="rounded-lg border border-border/60 bg-background/70 px-2 py-1 text-[11px] text-foreground disabled:opacity-40"
-									onClick={() => selectConnectedReference(option)}
-								>
-									{option.asset.name}
-								</button>
-							))
+						? canvasReferenceOptions.length === 0
+							? (
+								<span className="text-[11px] text-muted-foreground">
+									{t("nodeEditor.reference.noAssets")}
+								</span>
+							)
+							: canvasReferenceOptions.map((option) => (
+									<button
+										key={option.asset.id}
+										type="button"
+										disabled={!option.slotId || isRunning}
+										className="rounded-lg border border-border/60 bg-background/70 px-2 py-1 text-[11px] text-foreground disabled:opacity-40"
+										onClick={() => selectConnectedReference(option)}
+									>
+										{option.asset.name}
+									</button>
+								))
 						: promptChips
 								.find((chip) => chip.id === activeChipMenu)
 								?.options.map(([labelKey, value]) => (
@@ -573,7 +620,10 @@ export function ContentGeneratorComposer({
 				models={availableModels}
 				selectedModel={selectedModel}
 				resolvedAspectRatio={resolvedAspectRatio}
+				resolvedModeId={resolution.mode?.id ?? draft.modeId}
 				isRunning={isRunning}
+				activeJobId={activeJobId}
+				onCancelJob={onCancelJob}
 				canGenerate={canGenerate}
 				onChange={commit}
 				onModelChange={(model) => {

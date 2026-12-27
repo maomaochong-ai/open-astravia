@@ -13,6 +13,7 @@ export type ActivityTabKey =
 	| "todo"
 	| "background-tasks"
 	| "workflow"
+	| "swarm"
 	| "debug"
 	| "knowledge-history"
 	| "browser"

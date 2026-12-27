@@ -56,6 +56,9 @@ export const ABILITY_CATEGORY_CONNECTORS = "__connectors__";
  */
 export const ABILITY_CATEGORY_ASTRAVIA_BUILTIN = "__astravia_builtin__";
 
+/** 蜂巢技能分组 key：带 `astravia-swarm` 标记的技能单独成组，排在最前。 */
+export const ABILITY_GROUP_SWARM_SKILLS = "__swarm_skills__";
+
 /** 「个人」分区的分组 key，按来路而非市场分类划分；规则见 `groupPersonalAbilities`。 */
 export const ABILITY_GROUP_PERSONAL_SKILLS = "__personal_skills__";
 export const ABILITY_GROUP_PERSONAL_TOOLS = "__personal_tools__";
@@ -136,6 +139,8 @@ export interface SkillAbility extends AbilityBase {
 	/** listSkills 的来源标识（`agents-user` / `builtin` 等）。 */
 	skillSource?: string;
 	skillProvenance?: SkillProvenance;
+	/** 蜂巢技能色板序号（0–15）；普通技能缺省。 */
+	swarmColor?: number;
 }
 
 export interface McpAbility extends AbilityBase {

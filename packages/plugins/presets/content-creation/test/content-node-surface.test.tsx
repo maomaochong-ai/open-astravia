@@ -27,15 +27,15 @@ describe("ContentNodeSurface", () => {
 			/>,
 		);
 
-		expect(markup).toContain("otv-media-empty otv-media-empty-rich");
-		expect(markup).toContain("otv-empty-stage-center");
-		expect(markup).toContain("otv-empty-stage-glyph");
-		expect(markup).toContain("otv-empty-try-section");
+		expect(markup).toContain("cc-media-empty cc-media-empty-rich");
+		expect(markup).toContain("cc-empty-stage-center");
+		expect(markup).toContain("cc-empty-stage-glyph");
+		expect(markup).toContain("cc-empty-try-section");
 		expect(markup).toContain("node.empty.try.kicker");
 		expect(markup).toContain("node.image.mode.imageToImage");
 		expect(markup).toContain('data-active="false"');
 		expect(markup).not.toContain("node.image.mode.upscale");
-		expect(markup).not.toContain("otv-empty-stage-desc");
+		expect(markup).not.toContain("cc-empty-stage-desc");
 		expect(markup).not.toContain("node.description.image-generator");
 		expect(markup).not.toContain("border-dashed");
 	});
@@ -72,11 +72,11 @@ describe("ContentNodeSurface", () => {
 		expect(markup).toContain("<video");
 		expect(markup).toContain('preload="metadata"');
 		expect(markup).not.toContain(" controls=");
-		expect(markup).toContain("otv-video-stage");
+		expect(markup).toContain("cc-video-stage");
 		expect(markup).not.toContain('pointer-events-none"');
 		expect(markup).toContain("data-content-video-controls");
-		expect(markup).toContain("otv-video-hud-time");
-		expect(markup).toContain("otv-video-hud-scrubber");
+		expect(markup).toContain("cc-video-hud-time");
+		expect(markup).toContain("cc-video-hud-scrubber");
 	});
 
 	it("renders the prompt optimization as an upstream output-note block", () => {
@@ -91,11 +91,11 @@ describe("ContentNodeSurface", () => {
 				descriptionKey="node.description.prompt"
 			/>,
 		);
-		const note = container.querySelector(".otv-node-output-note") as HTMLElement;
+		const note = container.querySelector(".cc-node-output-note") as HTMLElement;
 		expect(note).toBeTruthy();
 		expect(note.textContent).toContain("optimized wording");
 		// The textarea stays the primary editable body (upstream TextNode) and shows the original prompt.
-		const textarea = container.querySelector("textarea.otv-node-clean-textarea") as HTMLTextAreaElement;
+		const textarea = container.querySelector("textarea.cc-node-clean-textarea") as HTMLTextAreaElement;
 		expect(textarea).toBeTruthy();
 		expect(textarea.value).toBe("rainy rooftop");
 	});
@@ -112,7 +112,7 @@ describe("ContentNodeSurface", () => {
 				descriptionKey="node.description.prompt"
 			/>,
 		);
-		expect(container.querySelector(".otv-node-output-note")).toBeNull();
+		expect(container.querySelector(".cc-node-output-note")).toBeNull();
 	});
 
 	it("shows a themed busy overlay while generating", () => {
@@ -137,7 +137,7 @@ describe("ContentNodeSurface", () => {
 
 		expect(markup).toContain("action.generating");
 		expect(markup).toContain("job.progress");
-		expect(markup).toContain("otv-node-generation-overlay");
+		expect(markup).toContain("cc-node-generation-overlay");
 		expect(markup).not.toContain("bg-background/45");
 	});
 
@@ -162,7 +162,7 @@ describe("ContentNodeSurface", () => {
 			/>,
 		);
 
-		expect(markup).not.toContain("otv-node-error-strip");
+		expect(markup).not.toContain("cc-node-error-strip");
 		expect(GENERATION_ERROR_KEYS["quota-exhausted"]).toBe("job.error.quotaExhausted");
 	});
 
@@ -215,8 +215,8 @@ describe("ContentNodeSurface", () => {
 			/>,
 		);
 
-		expect(markup).toContain("otv-node-inputs-strip");
-		expect(markup).toContain("otv-node-input-chip");
+		expect(markup).toContain("cc-node-inputs-strip");
+		expect(markup).toContain("cc-node-input-chip");
 		expect(markup).toContain("Cover");
 	});
 
@@ -260,12 +260,12 @@ describe("ContentNodeSurface", () => {
 		const image = container.querySelector("img") as HTMLImageElement;
 		expect(image.getAttribute("src")).toBe("/assets/result.png");
 		fireEvent.error(image);
-		const overlay = container.querySelector(".otv-recoverable-media");
+		const overlay = container.querySelector(".cc-recoverable-media");
 		expect(overlay).toBeTruthy();
 		expect(overlay?.textContent).toContain("node.media.loadFailed");
 		const retry = screen.getByRole("button", { name: "node.media.retry" });
 		fireEvent.click(retry);
-		expect(container.querySelector(".otv-recoverable-media")).toBeNull();
+		expect(container.querySelector(".cc-recoverable-media")).toBeNull();
 		const reloaded = container.querySelector("img") as HTMLImageElement;
 		expect(reloaded.getAttribute("src")).toBe("/assets/result.png?retry=1");
 	});
@@ -283,7 +283,7 @@ describe("ContentNodeSurface", () => {
 				onOpenMediaPreview={onOpen}
 			/>,
 		);
-		fireEvent.doubleClick(image.container.querySelector(".otv-media-stage")!);
+		fireEvent.doubleClick(image.container.querySelector(".cc-media-stage")!);
 		expect(onOpen).toHaveBeenCalledTimes(1);
 		cleanup();
 		const onOpenVideo = vi.fn();
@@ -298,7 +298,7 @@ describe("ContentNodeSurface", () => {
 				onOpenMediaPreview={onOpenVideo}
 			/>,
 		);
-		fireEvent.doubleClick(video.container.querySelector(".otv-media-stage")!);
+		fireEvent.doubleClick(video.container.querySelector(".cc-media-stage")!);
 		expect(onOpenVideo).toHaveBeenCalledTimes(1);
 	});
 
@@ -316,17 +316,17 @@ describe("ContentNodeSurface", () => {
 		const audio = container.querySelector("audio") as HTMLAudioElement;
 		expect(audio).toBeTruthy();
 		expect(audio.hasAttribute("controls")).toBe(false);
-		expect(container.querySelector(".otv-audio-player")).toBeTruthy();
-		expect(container.querySelector(".otv-audio-play-btn")).toBeTruthy();
-		expect(container.querySelector(".otv-audio-wave-wrap")).toBeTruthy();
-		expect(container.querySelector(".otv-audio-wave-bars")).toBeTruthy();
-		expect(container.querySelectorAll(".otv-audio-bar")).toHaveLength(16);
-		expect(container.querySelector(".otv-audio-scrubber")).toBeTruthy();
-		expect(container.querySelector(".otv-audio-time")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-player")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-play-btn")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-wave-wrap")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-wave-bars")).toBeTruthy();
+		expect(container.querySelectorAll(".cc-audio-bar")).toHaveLength(16);
+		expect(container.querySelector(".cc-audio-scrubber")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-time")).toBeTruthy();
 		// Upstream shows the mute control only once metadata has loaded.
-		expect(container.querySelector(".otv-audio-mute-btn")).toBeNull();
+		expect(container.querySelector(".cc-audio-mute-btn")).toBeNull();
 		fireEvent.loadedMetadata(audio);
-		expect(container.querySelector(".otv-audio-mute-btn")).toBeTruthy();
+		expect(container.querySelector(".cc-audio-mute-btn")).toBeTruthy();
 	});
 
 	it("shows a retry overlay when audio fails and reloads with a retry param", () => {
@@ -343,11 +343,11 @@ describe("ContentNodeSurface", () => {
 		const audio = container.querySelector("audio") as HTMLAudioElement;
 		expect(audio.getAttribute("src")).toBe("/assets/voice.mp3");
 		fireEvent.error(audio);
-		const overlay = container.querySelector(".otv-recoverable-media");
+		const overlay = container.querySelector(".cc-recoverable-media");
 		expect(overlay).toBeTruthy();
 		expect(overlay?.textContent).toContain("node.media.loadFailed");
 		fireEvent.click(screen.getByRole("button", { name: "node.media.retry" }));
-		expect(container.querySelector(".otv-recoverable-media")).toBeNull();
+		expect(container.querySelector(".cc-recoverable-media")).toBeNull();
 		const reloaded = container.querySelector("audio") as HTMLAudioElement;
 		expect(reloaded.getAttribute("src")).toBe("/assets/voice.mp3?retry=1");
 	});
@@ -363,12 +363,12 @@ describe("ContentNodeSurface", () => {
 				onApplyPromptSuggestion={onApply}
 			/>,
 		);
-		expect(container.querySelector(".otv-media-empty-rich.otv-text-empty-rich")).toBeTruthy();
-		const rows = container.querySelectorAll(".otv-empty-try-row");
+		expect(container.querySelector(".cc-media-empty-rich.cc-text-empty-rich")).toBeTruthy();
+		const rows = container.querySelectorAll(".cc-empty-try-row");
 		expect(rows).toHaveLength(4);
 		fireEvent.click(rows[1]!);
 		expect(onApply).toHaveBeenCalledWith("node.empty.starter.video");
-		expect(container.querySelector("textarea.otv-node-clean-textarea")).toBeTruthy();
+		expect(container.querySelector("textarea.cc-node-clean-textarea")).toBeTruthy();
 	});
 
 	it("returns to the prompt empty state when leaving an empty inline editor", () => {
@@ -380,12 +380,12 @@ describe("ContentNodeSurface", () => {
 				descriptionKey="node.description.prompt"
 			/>,
 		);
-		fireEvent.click(container.querySelectorAll(".otv-empty-try-row")[0]!);
-		const textarea = container.querySelector("textarea.otv-node-clean-textarea") as HTMLTextAreaElement;
+		fireEvent.click(container.querySelectorAll(".cc-empty-try-row")[0]!);
+		const textarea = container.querySelector("textarea.cc-node-clean-textarea") as HTMLTextAreaElement;
 		expect(textarea).toBeTruthy();
 		fireEvent.blur(textarea);
-		expect(container.querySelector("textarea.otv-node-clean-textarea")).toBeNull();
-		expect(container.querySelectorAll(".otv-empty-try-row")).toHaveLength(4);
+		expect(container.querySelector("textarea.cc-node-clean-textarea")).toBeNull();
+		expect(container.querySelectorAll(".cc-empty-try-row")).toHaveLength(4);
 	});
 
 	it("renders prompt content as an inline editable textarea", () => {
@@ -399,7 +399,7 @@ describe("ContentNodeSurface", () => {
 				onApplyPromptSuggestion={onApply}
 			/>,
 		);
-		const textarea = container.querySelector("textarea.otv-node-clean-textarea") as HTMLTextAreaElement;
+		const textarea = container.querySelector("textarea.cc-node-clean-textarea") as HTMLTextAreaElement;
 		expect(textarea).toBeTruthy();
 		expect(textarea.value).toBe("A rainy street");
 		expect(textarea.rows).toBe(5);
@@ -448,9 +448,9 @@ describe("ContentNodeSurface", () => {
 				descriptionKey="node.description.video-generator"
 			/>,
 		);
-		expect(videoMarkup).toContain("otv-media-empty otv-media-empty-rich");
+		expect(videoMarkup).toContain("cc-media-empty cc-media-empty-rich");
 		expect(videoMarkup).toContain("node.video.mode.firstLast");
-		expect(videoMarkup).not.toContain("otv-empty-stage-desc");
+		expect(videoMarkup).not.toContain("cc-empty-stage-desc");
 		const audioMarkup = renderToStaticMarkup(
 			<ContentNodeSurface
 				kind="audio-generator"
@@ -459,10 +459,10 @@ describe("ContentNodeSurface", () => {
 				descriptionKey="node.description.audio-generator"
 			/>,
 		);
-		expect(audioMarkup).toContain("otv-audio-empty-rich");
+		expect(audioMarkup).toContain("cc-audio-empty-rich");
 		expect(audioMarkup).toContain("node.audio.mode.tts");
-		expect(audioMarkup).not.toContain("otv-empty-stage-desc");
-		expect(audioMarkup).toContain("otv-media-empty-prompt");
+		expect(audioMarkup).not.toContain("cc-empty-stage-desc");
+		expect(audioMarkup).toContain("cc-media-empty-prompt");
 		expect(audioMarkup).toContain("Narrate the scene");
 	});
 });

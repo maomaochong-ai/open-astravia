@@ -115,10 +115,11 @@ async function runOcrInWindow(
 	// Always surface renderer-side warnings/errors — they're a critical signal
 	// when something silently fails inside ocr-web (e.g. wasm fetch, model
 	// load). Info-level mirroring stays gated behind --verbose.
-	win.webContents.on("console-message", (_event, level, message) => {
-		const lvl: "info" | "warn" | "error" = level >= 3 ? "error" : level === 2 ? "warn" : "info";
+	win.webContents.on("console-message", (event) => {
+		const lvl: "info" | "warn" | "error" =
+			event.level === "error" ? "error" : event.level === "warning" ? "warn" : "info";
 		if (lvl !== "info" || hooks.debug) {
-			hooks.onLog?.(lvl, message);
+			hooks.onLog?.(lvl, event.message);
 		}
 	});
 	win.webContents.on("did-fail-load", (_event, code, description, validatedURL) => {

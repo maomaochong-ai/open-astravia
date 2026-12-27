@@ -25,6 +25,7 @@ import {
 	type ReferenceBreakdown,
 	type ReferenceBreakdownOptions,
 } from "../remake/reference-breakdown";
+import { completeContentText } from "../shared/ai-request";
 import { joinContentPath } from "../shared/path";
 import { ContentRemakePlanStore } from "../remake/remake-plan-store";
 import {
@@ -348,14 +349,19 @@ export class ContentCreationPluginRuntime {
 		prompt: string;
 		systemPrompt?: string;
 		modelKey?: string;
+		signal?: AbortSignal;
 	}): Promise<{ text: string; modelKey: string }> {
-		const result = await this.ctx.ai.complete({
-			...(input.modelKey ? { modelKey: input.modelKey } : {}),
-			...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {}),
-			prompt: input.prompt,
-			temperature: 0.4,
-			maxTokens: 4_000,
-		});
+		const result = await completeContentText(
+			this.ctx.ai,
+			{
+				...(input.modelKey ? { modelKey: input.modelKey } : {}),
+				...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {}),
+				prompt: input.prompt,
+				temperature: 0.4,
+				maxTokens: 4_000,
+			},
+			input.signal,
+		);
 		return { text: result.text, modelKey: result.modelKey };
 	}
 

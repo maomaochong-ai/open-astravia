@@ -16,7 +16,7 @@ Private chats are unaffected — the bot always sees every direct message.
 
 ## 3. Find your user ID (optional, recommended)
 
-Leaving the allowlist empty means anyone who finds the bot can talk to it. To restrict it, get your numeric user ID from [@userinfobot](https://t.me/userinfobot) and add it to `allowedUserIds`.
+The allowlist is required: leaving it empty rejects every message. Get your numeric user ID from [@userinfobot](https://t.me/userinfobot) and add it to `allowedUserIds`, or use the pairing code in the desktop app. Group messages also require an @-mention of the bot and an allowlisted sender.
 
 ## 4. Configure the gateway
 
@@ -28,7 +28,7 @@ For standalone (`im-gateway start`) use, put the token in credentials and the re
 transport:
   name: telegram
   telegram:
-    allowedUserIds: [123456789] # empty = accept every private chat
+    allowedUserIds: [123456789] # required; empty = deny everyone
 ```
 
 ```yaml

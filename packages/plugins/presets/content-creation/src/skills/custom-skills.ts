@@ -1,4 +1,4 @@
-import type { PluginFsApi, PluginStorageApi } from "@astravia-org/plugin-sdk";
+import type { PluginFsApi } from "@astravia-org/plugin-sdk";
 import { joinContentPath } from "../shared/path";
 
 export const CUSTOM_SKILLS_STORAGE_KEY = "custom-skills.json";

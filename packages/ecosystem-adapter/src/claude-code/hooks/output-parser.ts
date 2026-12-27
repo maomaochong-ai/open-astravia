@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { HookEventName } from "../../hooks/types.js";
+import type { CommandHookEventName } from "../../hooks/types.js";
 import {
 	compactOutputSchema,
 	permissionRequestOutputSchema,
@@ -46,7 +46,7 @@ interface UniversalWireOutput {
 	systemMessage?: string | null;
 }
 
-export function parseClaudeOutput(eventName: HookEventName, stdout: string): ClaudeOutputParseResult {
+export function parseClaudeOutput(eventName: CommandHookEventName, stdout: string): ClaudeOutputParseResult {
 	let root: unknown;
 	try {
 		root = JSON.parse(stdout.trim()) as unknown;
@@ -141,7 +141,7 @@ export function parseClaudeOutput(eventName: HookEventName, stdout: string): Cla
 }
 
 function parseWithSchema<T extends UniversalWireOutput>(
-	eventName: HookEventName,
+	eventName: CommandHookEventName,
 	schema: ZodType<T>,
 	root: unknown,
 	map: (wire: T) => ClaudeOutput,
@@ -163,7 +163,7 @@ function fromUniversal(wire: UniversalWireOutput): ClaudeOutput {
 	};
 }
 
-function invalid(eventName: HookEventName): ClaudeOutputParseResult {
+function invalid(eventName: CommandHookEventName): ClaudeOutputParseResult {
 	return { ok: false, message: `hook returned invalid ${eventName} JSON output` };
 }
 

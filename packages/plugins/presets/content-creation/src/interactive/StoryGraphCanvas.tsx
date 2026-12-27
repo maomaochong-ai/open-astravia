@@ -73,17 +73,17 @@ function SceneCard({ id, data, selected }: NodeProps<Card>) {
   const linked = graphCopy.linked;
   const VideoIcon = scene.media.kind === 'video' ? RiFilmLine : RiImageLine;
   return (
-    <article className="otv-ig-scene" data-role={scene.role} data-selected={selected} data-playing={playing}
+    <article className="cc-ig-scene" data-role={scene.role} data-selected={selected} data-playing={playing}
       data-testid={`story-node-${id}`}>
       <Handle type="target" position={Position.Left} />
       <header>
-        <span className="otv-ig-chip">{entry ? graphCopy.entry : roles[scene.role]}</span>
-        <span className="otv-ig-ellipsis">{scene.code}</span>
+        <span className="cc-ig-chip">{entry ? graphCopy.entry : roles[scene.role]}</span>
+        <span className="cc-ig-ellipsis">{scene.code}</span>
         {playing && <RiPlayLine size={16} />}
         {!!(errors || warnings) && <Badge size="sm" variant={errors ? 'danger' : 'warning'} count={errors || warnings}
           label={graphCopy.issueCounts(errors, warnings)} />}
       </header>
-      <div className="otv-ig-thumb">
+      <div className="cc-ig-thumb">
         {data.poster ? <img loading="lazy" alt="" src={data.poster} /> : <VideoIcon size={28} />}
         {scene.media.sourceCanvasNodeId && <span role="img" aria-label={linked} title={linked} style={{ top: 'var(--od-space-6)', bottom: 'auto' }}>
           <RiLink size={14} />
@@ -93,18 +93,18 @@ function SceneCard({ id, data, selected }: NodeProps<Card>) {
           {generating ? graphCopy.generating : stages[stage]}
         </span>
         <div style={{ position: 'absolute', display: 'flex', gap: 'var(--od-space-6)' }}>
-          {play && <Button className="otv-ig-scene-play nodrag nopan" size="xs" icon={produce ? undefined : <RiPlayLine />}
+          {play && <Button className="cc-ig-scene-play nodrag nopan" size="xs" icon={produce ? undefined : <RiPlayLine />}
             onClick={event => { event.stopPropagation(); play(id); }}>{playText}</Button>}
-          {produce && <Button className="otv-ig-scene-play nodrag nopan" size="xs" variant="secondary"
+          {produce && <Button className="cc-ig-scene-play nodrag nopan" size="xs" variant="secondary"
             onClick={event => { event.stopPropagation(); produce(id); }}>{graphCopy.produce}</Button>}
         </div>
       </div>
-      <strong className="otv-ig-ellipsis" title={scene.title}>{scene.title || roles[scene.role]}</strong>
-      <span className="otv-ig-ellipsis">{scene.dialogue || scene.summary || scene.ending?.summary || '—'}</span>
+      <strong className="cc-ig-ellipsis" title={scene.title}>{scene.title || roles[scene.role]}</strong>
+      <span className="cc-ig-ellipsis">{scene.dialogue || scene.summary || scene.ending?.summary || '—'}</span>
       <footer style={{ flexWrap: 'wrap' }}>
         <RiGitBranchLine size={14} />{scene.choices.length} {graphCopy.choices}
-        {!!scene.choices.length && mode && mode !== 'drama_buttons' && <span className="otv-ig-chip">{modes[mode]}</span>}
-        {!!effects.length && <span className="otv-ig-chip">{graphCopy.effects} × {effects.length}</span>}
+        {!!scene.choices.length && mode && mode !== 'drama_buttons' && <span className="cc-ig-chip">{modes[mode]}</span>}
+        {!!effects.length && <span className="cc-ig-chip">{graphCopy.effects} × {effects.length}</span>}
       </footer>
       {scene.role !== 'ending' && <>
         {scene.choices.map((choice, index) => (
@@ -147,24 +147,24 @@ function graphEdges(story: InteractiveStoryDocument, validation: ValidationRepor
         missing.push({
           id: target, type: 'output', sourcePosition: Position.Right, targetPosition: Position.Left,
           position: { x: node.position.x + 326, y: node.position.y + 50 * missingCount++ - 48 },
-          className: 'otv-ig-missing', data: { label: graphCopy.unlinked, owner: node.id },
+          className: 'cc-ig-missing', data: { label: graphCopy.unlinked, owner: node.id },
           draggable: false, connectable: false, selectable: false,
         });
       }
       const hidden = link.kind !== 'sequential' && link.kind !== 'choice';
       const status = broken ? 'error' : report?.status ?? (hidden ? 'hidden' : 'valid');
-      const stroke = status === 'error' ? 'var(--otv-danger)' : status === 'hidden' ? 'var(--otv-cyan)' : 'var(--otv-text-2)';
+      const stroke = status === 'error' ? 'var(--cc-danger)' : status === 'hidden' ? 'var(--cc-cyan)' : 'var(--cc-text-2)';
       const text = link.kind === 'choice' ? link.label || names.choice
         : [names[link.kind], link.eventId && !link.kind.startsWith('qte') && link.label].filter(Boolean).join(' · ');
       const label = `${status === 'error' ? '! ' : status === 'hidden' ? '⚡︎ ' : ''}${text}`;
       edges.push({
         id, source: node.id, target, sourceHandle: link.choiceId ? `choice:${link.choiceId}` : 'next',
-        type: 'default', className: `otv-ig-edge-${status}`, ariaLabel: report?.reason || label,
+        type: 'default', className: `cc-ig-edge-${status}`, ariaLabel: report?.reason || label,
         label: label.length > 20 ? `${label.slice(0, 19)}…` : label,
         style: { stroke, strokeWidth: 2, strokeDasharray: status === 'valid' ? undefined : '6 5' },
         markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
-        labelStyle: { fill: status === 'valid' ? 'var(--otv-text-1)' : stroke, fontWeight: 600 },
-        labelBgStyle: { fill: 'var(--otv-surface-1)', stroke }, labelBgPadding: [6, 4], labelBgBorderRadius: 6,
+        labelStyle: { fill: status === 'valid' ? 'var(--cc-text-1)' : stroke, fontWeight: 600 },
+        labelBgStyle: { fill: 'var(--cc-surface-1)', stroke }, labelBgPadding: [6, 4], labelBgBorderRadius: 6,
       });
     });
   }
@@ -278,7 +278,7 @@ function Graph({ story, validation, selectedNodeId, activePlayNodeId, onSelectNo
     { label: graphCopy.zoomIn, icon: <RiAddLine />, action: () => flow.zoomIn() },
   ];
   return (
-    <div className="otv-ig-graph" ref={graph} data-testid="story-graph">
+    <div className="cc-ig-graph" ref={graph} data-testid="story-graph">
       <ReactFlow<Node> nodes={[...nodes.map(node => drag?.id === node.id ? { ...node, position: drag.position } : node),
         ...missing.map(node => ({ ...node, measured: sizes.get(node.id) }))]}
         nodeTypes={nodeTypes} edges={edges} onConnect={connect} fitView fitViewOptions={fitOptions} minZoom={0.1}
@@ -297,10 +297,10 @@ function Graph({ story, validation, selectedNodeId, activePlayNodeId, onSelectNo
         onNodeDragStart={(_, node) => onSelectNode(node.id)}
         onNodeDrag={(_, node) => setDrag(node)}
         onNodeDragStop={(_, node) => { setDrag(null); update(node.id, { position: node.position }); }}>
-        <Background gap={20} size={1.3} color="var(--otv-dot-color)" />
-        <MiniMap pannable zoomable position="top-left" nodeColor={node => node.selected ? 'var(--otv-accent)' : 'var(--otv-edge-stroke)'}
-          bgColor="var(--otv-surface-1)" maskColor="var(--otv-dot-color)" />
-        <Panel position="bottom-center" className="otv-ig-tools">
+        <Background gap={20} size={1.3} color="var(--cc-dot-color)" />
+        <MiniMap pannable zoomable position="top-left" nodeColor={node => node.selected ? 'var(--cc-accent)' : 'var(--cc-edge-stroke)'}
+          bgColor="var(--cc-surface-1)" maskColor="var(--cc-dot-color)" />
+        <Panel position="bottom-center" className="cc-ig-tools">
           <Button size="xs" icon={<RiAddLine />} onClick={() => add(false)}>{graphCopy.addScene}</Button>
           <Button size="xs" variant="secondary" icon={<RiFlagLine />} onClick={() => add(true)}>{graphCopy.addEnding}</Button>
           <Divider orientation="vertical" />

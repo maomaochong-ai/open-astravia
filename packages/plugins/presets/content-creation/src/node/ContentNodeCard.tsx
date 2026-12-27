@@ -3,6 +3,7 @@ import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
 import { type DragEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getContentNodeDefinition } from "./definitions";
+import { contentFlowNodeDataEqual } from "./content-node-data-equal";
 import type {
 	AssetKind,
 	CanvasPosition,
@@ -68,7 +69,7 @@ export interface ContentFlowNodeData extends Record<string, unknown> {
 	locked: boolean;
 	models: readonly ContentModelDescriptor[];
 	referenceAssets: readonly { binding: ContentNodeInputBinding; asset: ContentAsset }[];
-	/** Project story entities surfaced on the director card (upstream `project.entities`). */
+	/** Project story entities surfaced on the director card (from `project.entities`). */
 	entities?: readonly ContentStoryEntity[];
 	branchLabel?: string;
 	onSelectNode?: () => void;
@@ -84,6 +85,8 @@ export interface ContentFlowNodeData extends Record<string, unknown> {
 	manualSize?: boolean;
 	onAutoResizeHeight?: (height: number) => void;
 	onRunNode: () => Promise<void>;
+	onCancelJob?: (jobId: string) => void | Promise<void>;
+	onCancelNodeAction?: () => void;
 	onRunImageEdit: (edit: ContentImageEditRequest) => Promise<void>;
 	onImportAssets: (files: readonly ImportedContentAsset[]) => Promise<void>;
 	onImportReferences: (files: readonly ImportedContentReference[], slotId?: string) => Promise<void>;
@@ -132,7 +135,7 @@ function areContentNodeCardPropsEqual(
 	next: NodeProps<ContentFlowNode>,
 ) {
 	return (
-		previous.data === next.data &&
+		contentFlowNodeDataEqual(previous.data, next.data) &&
 		previous.selected === next.selected &&
 		previous.dragging === next.dragging
 	);
@@ -156,27 +159,28 @@ export function Stage3DCardBody({
 	const actorCount = stage?.actors?.length ?? 0;
 	const cameraCount = stage?.cameras?.length ?? 0;
 	const propCount = stage?.props?.length ?? 0;
+	const hasModel = Object.keys(stage?.modelAssets ?? {}).length > 0;
 	const connectedPrompts = data.connectedPrompts ?? [];
 	const referenceAssets = data.referenceAssets ?? [];
 	const hasInputs = connectedPrompts.length > 0 || referenceAssets.length > 0;
 	const presetNameKey = stage?.presetId ? STAGE3D_PRESET_NAME_KEYS[stage.presetId] : undefined;
 	const presetName = t(presetNameKey ?? "node.kind.stage3d");
 	return (
-		// The wrapper is hoisted upstream around NodeFrame and has no own styles; here the
+		// The wrapper sits outside the node frame and has no own styles; here the
 		// surface plays that role, so `display: contents` keeps its children as flex items.
-		<div className="otv-stage3d-wrap" style={{ display: "contents" }}>
+		<div className="cc-stage3d-wrap" style={{ display: "contents" }}>
 			{hasInputs ? (
-				<div className="otv-node-inputs-strip nodrag nopan nowheel">
+				<div className="cc-node-inputs-strip nodrag nopan nowheel">
 					{connectedPrompts.length > 0 ? (
-						<span className="otv-node-input-chip" title={connectedPrompts[0]?.prompt ?? ""}>
+						<span className="cc-node-input-chip" title={connectedPrompts[0]?.prompt ?? ""}>
 							<span className="icon-[lucide--file-text] block size-3" aria-hidden="true" />
 							<span>{t("node.stage3d.sceneBrief")}</span>
 						</span>
 					) : null}
 					{referenceAssets.slice(0, 4).map(({ asset }) => (
-						<span key={asset.id} className="otv-node-input-chip" title={asset.name}>
+						<span key={asset.id} className="cc-node-input-chip" title={asset.name}>
 							{asset.previewUrl ? (
-								<img src={asset.previewUrl} alt={asset.name} className="otv-node-input-thumb" />
+								<img src={asset.previewUrl} alt={asset.name} className="cc-node-input-thumb" />
 							) : (
 								<span className="icon-[lucide--image] block size-3" aria-hidden="true" />
 							)}
@@ -186,7 +190,7 @@ export function Stage3DCardBody({
 				</div>
 			) : null}
 			<div
-				className="otv-stage3d-card-stage"
+				className="cc-stage3d-card-stage"
 				onDoubleClick={(event) => {
 					event.stopPropagation();
 					onOpen();
@@ -194,10 +198,10 @@ export function Stage3DCardBody({
 				title={t("studio.d3d.openHint")}
 			>
 				{stage?.snapshotUrl ? (
-					<img src={stage.snapshotUrl} alt={data.name} className="otv-stage3d-card-thumb" draggable={false} />
+					<img src={stage.snapshotUrl} alt={data.name} className="cc-stage3d-card-thumb" draggable={false} />
 				) : (
-					<div className="otv-stage3d-iso-placeholder">
-						<svg viewBox="0 0 120 84" className="otv-stage3d-iso-svg" aria-hidden="true">
+					<div className="cc-stage3d-iso-placeholder">
+						<svg viewBox="0 0 120 84" className="cc-stage3d-iso-svg" aria-hidden="true">
 							<polygon points="60,12 104,32 60,52 16,32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
 							<polygon points="16,32 60,52 60,74 16,54" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.6" strokeLinejoin="round" />
 							<polygon points="104,32 60,52 60,74 104,54" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.4" strokeLinejoin="round" />
@@ -205,31 +209,31 @@ export function Stage3DCardBody({
 							<circle cx="72" cy="33" r="4.5" fill="currentColor" opacity="0.7" />
 							<path d="M84,22 L96,17 L96,27 Z" fill="currentColor" opacity="0.85" />
 						</svg>
-						<span className="otv-stage3d-iso-caption">{t("studio.d3d.stageCaption")}</span>
+						<span className="cc-stage3d-iso-caption">{t("studio.d3d.stageCaption")}</span>
 					</div>
 				)}
-				<div className="otv-stage3d-hud-badge">
+				<div className="cc-stage3d-hud-badge">
 					<span className="icon-[lucide--box] block size-[11px]" aria-hidden="true" />
 					<span>{presetName}</span>
 				</div>
-				<div className="otv-stage3d-preset-badge">
+				<div className="cc-stage3d-preset-badge">
 					<span className="icon-[lucide--sun] block size-[11px]" aria-hidden="true" />
 					<span>{stage?.lightMood ? t(`studio.d3d.mood.${stage.lightMood}`) : t("studio.d3d.mood.neon")}</span>
 				</div>
 			</div>
-			<div className="otv-stage3d-stats-row nodrag nopan nowheel">
+			<div className="cc-stage3d-stats-row nodrag nopan nowheel">
 				<span>{t("studio.d3d.stats", { actors: actorCount, cameras: cameraCount, props: propCount })}</span>
-				<span className={stage?.snapshotUrl ? "otv-badge otv-badge-accent" : "otv-badge"}>
+				<span className={hasModel ? "cc-badge cc-badge-accent" : "cc-badge"}>
 					<span className="icon-[lucide--sparkles] block size-[10px]" aria-hidden="true" />
-					<span>{presetName}</span>
+					<span>{hasModel ? t("studio.d3d.glbReady") : presetName}</span>
 				</span>
 			</div>
-			<div className="otv-stage3d-primary-row nodrag nopan nowheel">
+			<div className="cc-stage3d-primary-row nodrag nopan nowheel">
 				<Button
 					type="button"
 					variant="primary"
 					size="sm"
-					className="otv-stage3d-open-btn nodrag"
+					className="cc-stage3d-open-btn nodrag"
 					data-testid="open-director-3d-btn"
 					onClick={onOpen}
 				>
@@ -237,12 +241,12 @@ export function Stage3DCardBody({
 					<span>{t("studio.d3d.openEditor")}</span>
 				</Button>
 			</div>
-			<div className="otv-stage3d-secondary-row nodrag nopan nowheel">
+			<div className="cc-stage3d-secondary-row nodrag nopan nowheel">
 				<Button
 					type="button"
 					variant="secondary"
 					size="xs"
-					className="otv-stage3d-mini-btn nodrag"
+					className="cc-stage3d-mini-btn nodrag"
 					onClick={() => data.onStage3DAction?.("syncCameras")}
 				>
 					<span className="icon-[lucide--git-fork] block size-3" aria-hidden="true" />
@@ -252,7 +256,7 @@ export function Stage3DCardBody({
 					type="button"
 					variant="secondary"
 					size="xs"
-					className="otv-stage3d-mini-btn nodrag"
+					className="cc-stage3d-mini-btn nodrag"
 					onClick={() => data.onStage3DAction?.("modelingCode")}
 				>
 					<span className="icon-[lucide--code] block size-3" aria-hidden="true" />
@@ -318,7 +322,7 @@ function EditorCardBody({
 	return (
 		<div
 			ref={previewStageRef}
-			className="otv-media-stage otv-video-stage h-full w-full"
+			className="cc-media-stage cc-video-stage h-full w-full"
 			onDoubleClick={(event) => {
 				event.stopPropagation();
 				openEditor();
@@ -328,7 +332,7 @@ function EditorCardBody({
 				data.assetKind === "image" ? (
 					<img
 						key={previewSrc}
-						className="otv-editor-preview-media"
+						className="cc-editor-preview-media"
 						src={previewSrc}
 						alt={data.name}
 						draggable={false}
@@ -342,7 +346,7 @@ function EditorCardBody({
 					<video
 						ref={videoRef}
 						key={previewSrc}
-						className="otv-editor-preview-media"
+						className="cc-editor-preview-media"
 						src={previewSrc}
 						playsInline
 						preload="metadata"
@@ -365,12 +369,12 @@ function EditorCardBody({
 				)
 			) : null}
 			{previewSrc && previewFailed ? (
-				<div className="otv-recoverable-media" role="alert" data-testid="editor-preview-error">
+				<div className="cc-recoverable-media" role="alert" data-testid="editor-preview-error">
 					<span className="icon-[lucide--alert-triangle] block size-5" aria-hidden="true" />
 					<span>{t("node.media.loadFailed")}</span>
 					<button
 						type="button"
-						className="otv-recoverable-media-btn nodrag"
+						className="cc-recoverable-media-btn nodrag"
 						data-testid="editor-preview-retry"
 						onClick={(event) => {
 							event.stopPropagation();
@@ -383,24 +387,24 @@ function EditorCardBody({
 				</div>
 			) : null}
 			{!previewSrc ? (
-				<div className="otv-editor-empty">
-					<div className="otv-editor-empty-head">
-						<div className="otv-editor-empty-icon">
+				<div className="cc-editor-empty">
+					<div className="cc-editor-empty-head">
+						<div className="cc-editor-empty-icon">
 							<span className="icon-[lucide--clapperboard] block size-5" aria-hidden="true" />
 						</div>
-						<div className="otv-editor-empty-summary">
+						<div className="cc-editor-empty-summary">
 							<div>
 								{t("studio.editor.nodeName")} · {summary.aspectRatio} · {summary.resolution}
 							</div>
 							<div>{trackSummary}</div>
 						</div>
 					</div>
-					<div className="otv-editor-templates nodrag">
+					<div className="cc-editor-templates nodrag">
 						<Button
 							type="button"
 							variant="secondary"
 							size="xs"
-							className="otv-editor-tpl-pill nodrag"
+							className="cc-editor-tpl-pill nodrag"
 							onClick={(event) => {
 								stop(event);
 								data.onEditorAction?.("mixCut");
@@ -413,7 +417,7 @@ function EditorCardBody({
 							type="button"
 							variant="secondary"
 							size="xs"
-							className="otv-editor-tpl-pill nodrag"
+							className="cc-editor-tpl-pill nodrag"
 							onClick={(event) => {
 								stop(event);
 								data.onEditorAction?.("subtitleMode");
@@ -426,7 +430,7 @@ function EditorCardBody({
 							type="button"
 							variant="secondary"
 							size="xs"
-							className="otv-editor-tpl-pill nodrag"
+							className="cc-editor-tpl-pill nodrag"
 							onClick={(event) => {
 								stop(event);
 								data.onEditorAction?.("batchDrama");
@@ -436,7 +440,7 @@ function EditorCardBody({
 							{t("studio.editor.action.batchDrama")}
 						</Button>
 					</div>
-					<div className="otv-editor-card-actions nodrag">
+					<div className="cc-editor-card-actions nodrag">
 						<Button
 							type="button"
 							variant="primary"
@@ -474,14 +478,14 @@ function EditorCardBody({
 			) : null}
 			{previewSrc ? (
 				<div
-					className="otv-video-hud nodrag"
+					className="cc-video-hud nodrag"
 					onClick={(event) => event.stopPropagation()}
 					onDoubleClick={(event) => event.stopPropagation()}
 				>
 					{data.assetKind !== "image" ? (
 						<button
 							type="button"
-							className="otv-video-hud-btn"
+							className="cc-video-hud-btn"
 							title={t(previewPlaying ? "action.pause" : "action.play")}
 							aria-label={t(previewPlaying ? "action.pause" : "action.play")}
 							onClick={togglePreviewPlayback}
@@ -489,15 +493,13 @@ function EditorCardBody({
 							<span className={previewPlaying ? "icon-[lucide--pause] block size-3.5" : "icon-[lucide--play] block size-3.5"} aria-hidden="true" />
 						</button>
 					) : null}
-					<span className="otv-video-hud-time" style={{ flex: 1 }}>
-						{t("studio.editor.hudReady")}
-					</span>
-					<div className="otv-editor-hud-group">
+					<span className="cc-video-hud-time cc-editor-hud-label">{t("studio.editor.hudReady")}</span>
+					<div className="cc-editor-hud-group">
 						<Button
 							type="button"
 							variant="ghost"
 							size="icon-xs"
-							className="otv-video-hud-btn nodrag"
+							className="cc-video-hud-btn nodrag"
 							disabled={isBusy || !hasRenderableClips}
 							title={
 								hasRenderableClips
@@ -516,7 +518,7 @@ function EditorCardBody({
 							type="button"
 							variant="ghost"
 							size="xs"
-							className="otv-editor-hud-action nodrag"
+							className="cc-editor-hud-action nodrag"
 							data-testid="open-video-editor-btn"
 							onClick={openEditor}
 						>
@@ -541,10 +543,9 @@ function DirectorCardBody({ data }: { data: ContentFlowNodeData }) {
 	const isBusy = data.status === "running" || data.status === "queued";
 	const [extracting, setExtracting] = useState(false);
 	const [breakingDown, setBreakingDown] = useState(false);
-	const hasConnectedText = connectedPrompts.length > 0;
 	const connectedText = connectedPrompts.map((source) => source.prompt).filter(Boolean).join("\n\n");
 	const effectivePrompt = prompt.trim() || data.nodeData.outputText?.trim() || connectedText;
-	// Keep parity with the upstream extract source order: prompt -> outputText -> upstream text.
+	// Keep the extracted text order: prompt -> outputText -> input text.
 	const canExtract = Boolean(effectivePrompt);
 	const runBreakdown = async () => {
 		if (breakingDown) return;
@@ -574,7 +575,7 @@ function DirectorCardBody({ data }: { data: ContentFlowNodeData }) {
 	return (
 		<>
 			<textarea
-				className="otv-node-clean-textarea nodrag nowheel"
+				className="cc-node-clean-textarea nodrag nowheel"
 				rows={3}
 				value={prompt}
 				onChange={(event) =>
@@ -596,20 +597,20 @@ function DirectorCardBody({ data }: { data: ContentFlowNodeData }) {
 					checked={autoBuild}
 					onChange={(event) => void data.onUpdate({ ...data.nodeData, autoCreateWorkflow: event.target.checked })}
 				/>
-					<span className="otv-muted">{t("node.director.autoWorkflow")}</span>
+					<span className="cc-muted">{t("node.director.autoWorkflow")}</span>
 			</label>
 			{hasInputs ? (
-				<div className="otv-node-inputs-strip nodrag nopan nowheel">
+				<div className="cc-node-inputs-strip nodrag nopan nowheel">
 					{connectedPrompts.length > 0 ? (
-						<span className="otv-node-input-chip" title={connectedPrompts.map((source) => source.prompt).filter(Boolean).join("\n\n")}>
+						<span className="cc-node-input-chip" title={connectedPrompts.map((source) => source.prompt).filter(Boolean).join("\n\n")}>
 							<span className="icon-[lucide--file-text] block size-3" aria-hidden="true" />
 							<span>{t("node.director.textBrief")}</span>
 						</span>
 					) : null}
 					{referenceAssets.map(({ asset }) => (
-						<span key={asset.id} className="otv-node-input-chip" title={asset.name}>
+						<span key={asset.id} className="cc-node-input-chip" title={asset.name}>
 							{asset.previewUrl ? (
-								<img src={asset.previewUrl} alt={asset.name} className="otv-node-input-thumb" />
+								<img src={asset.previewUrl} alt={asset.name} className="cc-node-input-thumb" />
 							) : (
 								<span className="icon-[lucide--image] block size-3" aria-hidden="true" />
 							)}
@@ -621,13 +622,13 @@ function DirectorCardBody({ data }: { data: ContentFlowNodeData }) {
 			{entities.length > 0 ? (
 				<div style={{ display: "flex", alignItems: "center", gap: "var(--od-space-4)", flexWrap: "wrap" }}>
 					{entities.slice(0, 6).map((entity) => (
-						<span key={entity.id} className="otv-node-entity-tag" title={entity.description}>
+						<span key={entity.id} className="cc-node-entity-tag" title={entity.description}>
 							{entity.name}
 						</span>
 					))}
 				</div>
 			) : null}
-			<div className="otv-node-footer-actions nodrag nopan nowheel">
+			<div className="cc-node-footer-actions nodrag nopan nowheel">
 				<Button
 					type="button"
 					variant="primary"
@@ -765,7 +766,7 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 					}}
 				>
 					{shots.map((shot) => (
-						<div key={shot.id} className="otv-shot-mini">
+						<div key={shot.id} className="cc-shot-mini">
 							<div
 								style={{
 									display: "flex",
@@ -787,14 +788,14 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 								>
 									#{shot.index} {shot.title}
 								</span>
-								<span style={{ fontSize: "var(--od-text-xs)", flexShrink: 0, color: "var(--otv-text-3)" }}>
+								<span style={{ fontSize: "var(--od-text-xs)", flexShrink: 0, color: "var(--cc-text-3)" }}>
 									{shot.durationSec}s
 								</span>
 							</div>
 							<span
 								style={{
 									fontSize: "var(--od-text-xs)",
-									color: "var(--otv-text-3)",
+									color: "var(--cc-text-3)",
 									display: "-webkit-box",
 									WebkitLineClamp: 2,
 									WebkitBoxOrient: "vertical",
@@ -804,7 +805,7 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 								{shot.scene || shot.visualPrompt}
 							</span>
 							{shot.dialogue ? (
-								<span style={{ fontSize: "var(--od-text-xs)", color: "var(--otv-text-3)" }}>
+								<span style={{ fontSize: "var(--od-text-xs)", color: "var(--cc-text-3)" }}>
 									“{shot.dialogue}”
 								</span>
 							) : null}
@@ -812,28 +813,28 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 					))}
 				</div>
 			) : showEmptyTry ? (
-				<div className="otv-media-empty otv-media-empty-rich otv-script-empty-rich" style={{ minHeight: 236 }}>
-					<div className="otv-empty-stage-center">
-						<span className="otv-empty-stage-glyph" aria-hidden="true">
+				<div className="cc-media-empty cc-media-empty-rich cc-script-empty-rich" style={{ minHeight: 236 }}>
+					<div className="cc-empty-stage-center">
+						<span className="cc-empty-stage-glyph" aria-hidden="true">
 							<span className="icon-[lucide--align-left] block size-11" />
 						</span>
 					</div>
-					<div className="otv-empty-try-section nodrag">
-						<span className="otv-empty-try-kicker">{t("node.empty.try.kicker")}</span>
-						<div className="otv-empty-try-list">
+					<div className="cc-empty-try-section nodrag">
+						<span className="cc-empty-try-kicker">{t("node.empty.try.kicker")}</span>
+						<div className="cc-empty-try-list">
 							{SCRIPT_TRY_ROWS.map((row) => (
 								<button
 									key={row.key}
 									type="button"
-									className="otv-empty-try-row"
+									className="cc-empty-try-row"
 									onClick={(event) => {
 										stop(event);
 										applyStarter(SCRIPT_STARTER_KEYS[row.key]);
 									}}
 								>
 									<span className={`${row.icon} block size-3.5 shrink-0`} aria-hidden="true" />
-									<span className="otv-empty-try-label">{t(row.labelKey)}</span>
-									<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+									<span className="cc-empty-try-label">{t(row.labelKey)}</span>
+									<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 								</button>
 							))}
 						</div>
@@ -849,7 +850,7 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 								}}
 							>
 								{entities.slice(0, 6).map((entity) => (
-									<span key={entity.id} className="otv-node-entity-tag" title={entity.description}>
+									<span key={entity.id} className="cc-node-entity-tag" title={entity.description}>
 										{entity.name}
 									</span>
 								))}
@@ -860,21 +861,21 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 			) : (
 				<>
 					<textarea
-						className="otv-node-clean-textarea nodrag nowheel"
+						className="cc-node-clean-textarea nodrag nowheel"
 						rows={4}
 						value={prompt}
 						onChange={(event) => void data.onUpdate({ ...data.nodeData, prompt: event.target.value, outputText: undefined })}
 						placeholder={t("node.script.placeholder")}
 					/>
 					{outputTrim && outputTrim !== promptTrim ? (
-						<div className="otv-node-output-note nodrag nowheel" data-testid="script-output-note">
+						<div className="cc-node-output-note nodrag nowheel" data-testid="script-output-note">
 							{data.nodeData.outputText}
 						</div>
 					) : null}
-					<div className="otv-empty-try-list nodrag">
+					<div className="cc-empty-try-list nodrag">
 						<button
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							disabled={generating || isBusy}
 							onClick={(event) => {
 								stop(event);
@@ -885,24 +886,24 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 								className={`${generating ? "icon-[lucide--loader-circle] animate-spin" : "icon-[lucide--sparkles]"} block size-3.5 shrink-0`}
 								aria-hidden="true"
 							/>
-							<span className="otv-empty-try-label">{t("node.script.try.generate")}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t("node.script.try.generate")}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 						<button
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							onClick={(event) => {
 								stop(event);
 								addShot();
 							}}
 						>
 							<span className="icon-[lucide--plus] block size-3.5 shrink-0" aria-hidden="true" />
-							<span className="otv-empty-try-label">{t("node.script.try.addShot")}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t("node.script.try.addShot")}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 						<button
 							type="button"
-							className="otv-empty-try-row"
+							className="cc-empty-try-row"
 							disabled={!sourceText || extracting}
 							onClick={(event) => {
 								stop(event);
@@ -913,8 +914,8 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 								className={`${extracting ? "icon-[lucide--loader-circle] animate-spin" : "icon-[lucide--user]"} block size-3.5 shrink-0`}
 								aria-hidden="true"
 							/>
-							<span className="otv-empty-try-label">{t("node.script.try.extract")}</span>
-							<span className="otv-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
+							<span className="cc-empty-try-label">{t("node.script.try.extract")}</span>
+							<span className="cc-empty-try-arrow icon-[lucide--chevron-right] block size-3" aria-hidden="true" />
 						</button>
 					</div>
 				</>
@@ -922,14 +923,14 @@ function ScriptCardBody({ data }: { data: ContentFlowNodeData }) {
 			{!showEmptyTry && entities.length > 0 ? (
 				<div style={{ display: "flex", alignItems: "center", gap: "var(--od-space-4)", flexWrap: "wrap" }}>
 					{entities.slice(0, 6).map((entity) => (
-						<span key={entity.id} className="otv-node-entity-tag" title={entity.description}>
+						<span key={entity.id} className="cc-node-entity-tag" title={entity.description}>
 							{entity.name}
 						</span>
 					))}
 				</div>
 			) : null}
 			{shots.length > 0 ? (
-				<div className="otv-node-footer-actions nodrag">
+				<div className="cc-node-footer-actions nodrag">
 					<Button type="button" variant="secondary" size="sm" onClick={addShot} style={{ flex: "1 1 0", height: 32, fontSize: "var(--od-text-sm)" }}>
 						<span className="icon-[lucide--plus] block size-3" aria-hidden="true" />
 						<span>{t("node.script.addShotCount", { count: shots.length })}</span>
@@ -1021,7 +1022,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 	const title = data.branchLabel ? `${data.branchLabel} · ${baseTitle}` : baseTitle;
 	const singleSelection = selected && selectionCount === 1;
 	const showQuickToolbar = !connecting && (singleSelection || (hovered && selectionCount === 0));
-	// Upstream NodeActions places the bar above the card and clamps it into the viewport.
+	// The action bar sits above the card and clamps into the viewport.
 	// The selectors only track the viewport while the toolbar can actually be visible; otherwise
 	// every pan/zoom frame would re-render every node card in the canvas.
 	const toolbarOffset = useStore((state) => {
@@ -1062,7 +1063,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 		}
 		return null;
 	};
-	const leftPending = pendingConnects.upstreamNodeId === id;
+	const leftPending = pendingConnects.pendingSourceNodeId === id;
 	const rightPending = pendingConnects.downstreamNodeId === id;
 	const rejectedInput =
 		data.status === "failed" &&
@@ -1284,7 +1285,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 					: "";
 	return (
 		<div
-			className={`otv-node group relative h-full w-full overflow-visible${wideNode ? " wide" : ""}${mediaFrameless ? " otv-node-frameless" : ""}${selected ? " selected" : ""}${statusClass}`}
+			className={`cc-node group relative h-full w-full overflow-visible${wideNode ? " wide" : ""}${mediaFrameless ? " cc-node-frameless" : ""}${selected ? " selected" : ""}${statusClass}`}
 			onPointerDownCapture={(event) => {
 				// React Flow ignores pointerdown inside `.nodrag` areas (textareas, buttons), so
 				// clicking a prompt/script body would never show the quick toolbar or dock.
@@ -1320,7 +1321,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 					style={{ translate: `${toolbarShift ?? 0}px 0` }}
 				>
 					<div
-					className="otv-node-actions text-popover-foreground"
+					className="cc-node-actions text-popover-foreground"
 					role="group"
 					aria-label={t("node.actions.label")}
 					data-hovered={hovered ? "true" : "false"}
@@ -1342,94 +1343,103 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 							<span className="icon-[lucide--maximize-2] block size-4 shrink-0" aria-hidden="true" />
 						</Button>
 					) : null}
-					{data.kind === "image-generator" || data.kind === "video-generator" || data.kind === "audio-generator" ? (
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							className="nodrag"
-							disabled={!hasRunPrompt || data.status === "running" || data.status === "queued"}
-							onClick={() => void data.onRunNode()}
-								title={
-									data.status === "queued"
-										? t("node.status.queued")
-										: hasRunPrompt
-											? t("action.runNode")
-											: t("node.run.promptRequired")
-								}
-								aria-label={t("action.runNode")}
-						>
-							<span className="icon-[lucide--play] block size-4 shrink-0" aria-hidden="true" />
-						</Button>
-					) : null}
-					{data.kind === "script" ? (
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							className="nodrag"
-							disabled={!canRunScript || !data.onScriptAction || data.status === "running" || data.status === "queued"}
-							onClick={() =>
+					{(() => {
+						const busy = data.status === "running" || data.status === "queued";
+						const isGenerator =
+							data.kind === "image-generator" ||
+							data.kind === "video-generator" ||
+							data.kind === "audio-generator";
+						if (busy && isGenerator && data.job?.id && data.onCancelJob) {
+							return (
+								<Button
+									type="button"
+									size="icon-xs"
+									variant="ghost"
+									className="nodrag"
+									onClick={() => void data.onCancelJob?.(data.job!.id)}
+									title={t("action.stopGenerating")}
+									aria-label={t("action.stopGenerating")}
+									data-testid="node-stop-generating"
+								>
+									<span className="icon-[lucide--square] block size-4 shrink-0" aria-hidden="true" />
+								</Button>
+							);
+						}
+						if (busy && (data.kind === "script" || data.kind === "director") && data.onCancelNodeAction) {
+							return (
+								<Button
+									type="button"
+									size="icon-xs"
+									variant="ghost"
+									className="nodrag"
+									onClick={() => data.onCancelNodeAction?.()}
+									title={t("action.stopGenerating")}
+									aria-label={t("action.stopGenerating")}
+									data-testid={data.kind === "script" ? "node-script-stop-button" : "node-director-stop-button"}
+								>
+									<span className="icon-[lucide--square] block size-4 shrink-0" aria-hidden="true" />
+								</Button>
+							);
+						}
+						let disabled = busy;
+						let title = t("action.runNode");
+						let onClick: (() => void) | undefined;
+						if (isGenerator) {
+							disabled = disabled || !hasRunPrompt;
+							if (data.status === "queued") title = t("node.status.queued");
+							else if (!hasRunPrompt) title = t("node.run.promptRequired");
+							onClick = () => void data.onRunNode();
+						} else if (data.kind === "script") {
+							disabled = disabled || !canRunScript || !data.onScriptAction;
+							if (data.status === "queued") title = t("node.status.queued");
+							else if (!canRunScript) title = t("node.run.promptRequired");
+							onClick = () =>
 								void data
 									.onScriptAction?.("generate", scriptRunPrompt, {
 										...(data.nodeData.modelKey ? { modelKey: data.nodeData.modelKey } : {}),
 									})
-									?.catch(() => undefined)
-							}
-							title={
-								data.status === "queued"
-									? t("node.status.queued")
-									: canRunScript
-										? t("action.runNode")
-										: t("node.run.promptRequired")
-							}
-							aria-label={t("action.runNode")}
-							data-testid="node-script-run-button"
-						>
-							<span className="icon-[lucide--play] block size-4 shrink-0" aria-hidden="true" />
-						</Button>
-					) : null}
-					{data.kind === "director" ? (
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							className="nodrag"
-							disabled={!canRunDirector || data.status === "running" || data.status === "queued"}
-							onClick={() =>
+									?.catch(() => undefined);
+						} else if (data.kind === "director") {
+							disabled = disabled || !canRunDirector;
+							if (data.status === "queued") title = t("node.status.queued");
+							else if (!canRunDirector) title = t("node.run.promptRequired");
+							onClick = () =>
 								void data
 									.onDirectorAction?.("breakdown", directorRunPrompt, {
 										autoBuild: data.nodeData.autoCreateWorkflow !== false,
 										...(data.nodeData.modelKey ? { modelKey: data.nodeData.modelKey } : {}),
 									})
-									?.catch(() => undefined)
-							}
-							title={
-								data.status === "queued"
-									? t("node.status.queued")
-									: canRunDirector
-										? t("action.runNode")
-										: t("node.run.promptRequired")
-							}
-							aria-label={t("action.runNode")}
-						>
-							<span className="icon-[lucide--play] block size-4 shrink-0" aria-hidden="true" />
-						</Button>
-					) : null}
-					{data.kind === "image-generator" ? (
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							className="nodrag"
-							disabled={!imageEditModel || data.status === "running" || data.status === "queued"}
-							onClick={() => { setImageEditRegions([]); setImageEditActive(true); }}
-							title={t("imageEdit.open")}
-							aria-label={t("imageEdit.open")}
-						>
-							<span className="icon-[lucide--wand-sparkles] block size-4 shrink-0" aria-hidden="true" />
-						</Button>
-					) : null}
+									?.catch(() => undefined);
+						} else if (data.kind === "editor") {
+							const canCompose =
+								(data.editorSummary?.clipCount ?? 0) > 0 || (data.editorSummary?.visualCount ?? 0) > 0;
+							disabled = disabled || !canCompose || !data.onEditorAction;
+							title = canCompose ? t("action.runNode") : t("studio.editor.noClipsHint");
+							onClick = () => data.onEditorAction?.("quickCompose");
+						} else if (data.kind === "stage3d") {
+							disabled = disabled || !data.onOpenNodeWorkbench;
+							title = t("studio.d3d.openEditor");
+							onClick = () => data.onOpenNodeWorkbench?.("director3d");
+						} else {
+							disabled = true;
+							title = t("action.runNotApplicable");
+						}
+						return (
+							<Button
+								type="button"
+								size="icon-xs"
+								variant="ghost"
+								className="nodrag"
+								disabled={disabled}
+								onClick={onClick}
+								title={title}
+								aria-label={t("action.runNode")}
+								data-testid="node-run-button"
+							>
+								<span className="icon-[lucide--play] block size-4 shrink-0" aria-hidden="true" />
+							</Button>
+						);
+					})()}
 					{data.onBranchNode ? (
 						<Button
 							type="button"
@@ -1451,6 +1461,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 						className="nodrag"
 						onClick={data.onToggleLock}
 						title={t(data.locked ? "action.unlockNode" : "action.lockNode")}
+						aria-label={t(data.locked ? "action.unlockNode" : "action.lockNode")}
 					>
 						{data.locked ? (
 							<span className="icon-[lucide--lock-open] block size-4 shrink-0" aria-hidden="true" />
@@ -1465,6 +1476,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 						className="nodrag"
 						onClick={data.onDuplicate}
 						title={t("action.duplicateNode")}
+						aria-label={t("action.duplicateNode")}
 					>
 						<span className="icon-[lucide--copy] block size-4 shrink-0" aria-hidden="true" />
 					</Button>
@@ -1485,7 +1497,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 			) : null}
 			<div
 				ref={surfaceRef}
-				className={`otv-node-surface${mediaFrameless ? " frameless" : ""} relative z-0 h-full w-full overflow-hidden text-card-foreground ${data.locked ? "opacity-90" : ""}`}
+				className={`cc-node-surface${mediaFrameless ? " frameless" : ""} relative z-0 h-full w-full overflow-hidden text-card-foreground ${data.locked ? "opacity-90" : ""}`}
 				onDragEnter={handleDragEnter}
 				onDragOver={handleDragOver}
 				onDragLeave={handleDragLeave}
@@ -1535,14 +1547,14 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 				)}
 				{data.kind === "director" && (data.status === "running" || data.status === "queued") ? (
 					<div
-						className="otv-node-generation-overlay pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[2px]"
+						className="cc-node-generation-overlay pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[2px]"
 						aria-label={t("action.generating")}
 					>
 						<span className="icon-[lucide--loader-circle] block size-5 animate-spin text-primary" aria-hidden="true" />
 					</div>
 				) : null}
 				{importingDrop ? (
-				<span className="otv-node-uploading-badge" data-testid="node-uploading-badge">
+				<span className="cc-node-uploading-badge" data-testid="node-uploading-badge">
 					<span className="icon-[lucide--loader-circle] block size-3 animate-spin" aria-hidden="true" />
 					<span>{t("assetNode.importing")}</span>
 				</span>
@@ -1557,11 +1569,11 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 				) : null}
 			</div>
 			{data.status === "failed" && jobErrorMessage ? (
-				<div className="otv-node-error-strip nodrag nopan" role="alert" data-testid="node-error-strip" title={jobErrorMessage}>
+				<div className="cc-node-error-strip nodrag nopan" role="alert" data-testid="node-error-strip" title={jobErrorMessage}>
 					<div style={{ display: "flex", flexDirection: "column", gap: "var(--od-space-6)", minWidth: 0 }}>
 						<div style={{ display: "flex", alignItems: "flex-start", gap: "var(--od-space-6)" }}>
-							<span className="otv-node-error-icon icon-[lucide--alert-triangle] block size-3.5 shrink-0" aria-hidden="true" />
-							<span className="otv-node-error-summary">{jobErrorMessage}</span>
+							<span className="cc-node-error-icon icon-[lucide--alert-triangle] block size-3.5 shrink-0" aria-hidden="true" />
+							<span className="cc-node-error-summary">{jobErrorMessage}</span>
 						</div>
 						<div style={{ display: "flex", flexWrap: "wrap", gap: "var(--od-space-6)" }}>
 							{rejectedInput ? (
@@ -1581,7 +1593,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 							{!data.locked ? (
 								<button
 									type="button"
-									className="otv-node-error-retry"
+									className="cc-node-error-retry"
 									onClick={(event) => {
 										event.stopPropagation();
 										void data.onRunNode();

@@ -19,6 +19,7 @@ export type SettingsTabLabelKey =
 	| "tabRemote"
 	| "tabSshHosts"
 	| "tabExperimental"
+	| "tabSwarm"
 	| "tabLauncher"
 	| "tabUsage"
 	| "tabStorage"
@@ -188,6 +189,14 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		group: "agent",
 	},
 	{
+		key: "swarm",
+		label: "蜂巢模式",
+		labelKey: "tabSwarm",
+		icon: "icon-[mdi--bee]",
+		iconBackgroundClass: "bg-settings-icon-7",
+		group: "agent",
+	},
+	{
 		key: "remote",
 		label: "远程连接",
 		labelKey: "tabRemote",
@@ -277,6 +286,7 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "usage", id: "usage-models", title: "模型明细", titleKey: "section_usage-models" },
 	{ tab: "usage", id: "usage-heatmap", title: "每日活跃", titleKey: "section_usage-heatmap" },
 	{ tab: "general", id: "general-notifications", title: "通知", titleKey: "section_general-notifications" },
+	{ tab: "general", id: "general-sandbox", title: "沙箱可访问的目录", titleKey: "section_general-sandbox" },
 	{ tab: "general", id: "general-network", title: "网络代理", titleKey: "section_general-network" },
 	{ tab: "general", id: "general-app", title: "应用", titleKey: "section_general-app" },
 	{ tab: "general", id: "general-developer", title: "开发者", titleKey: "section_general-developer" },
@@ -368,6 +378,9 @@ export const SETTINGS_SECTIONS = [
 		title: "实验性功能",
 		titleKey: "section_experimental-features",
 	},
+	{ tab: "swarm", id: "swarm-mode", title: "蜂巢模式", titleKey: "section_swarm-mode" },
+	{ tab: "swarm", id: "swarm-workers", title: "工蜂", titleKey: "section_swarm-workers" },
+	{ tab: "swarm", id: "swarm-safety", title: "安全", titleKey: "section_swarm-safety" },
 	{ tab: "pet", id: "pet-display", title: "显示与窗口", titleKey: "section_pet-display" },
 	{ tab: "pet", id: "pet-behavior", title: "行为", titleKey: "section_pet-behavior" },
 	{ tab: "pet", id: "pet-actions", title: "动作", titleKey: "section_pet-actions" },

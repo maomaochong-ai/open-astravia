@@ -18,8 +18,10 @@ struct SessionView: View {
 	@State private var links = ReplyLinks()
 	/// Caches `ChatLines` + block-expanded `ChatDisplayRow`s across unrelated view updates.
 	@State private var displayCache = SessionDisplayCache()
-	/// Reads each reply aloud as it is written.
-	@AppStorage(ReadAloud.autoReadKey) private var autoRead = true
+	/// Turns whose finished work the user opened.
+	@State private var openedTurns: Set<String> = []
+	/// Reads each reply aloud as it is written; off until the user turns it on.
+	@AppStorage(ReadAloud.autoReadKey) private var autoRead = false
 	/// How much of the latest reply has gone to the reader.
 	@State private var speechFeed = SpeechFeed()
 
@@ -44,18 +46,18 @@ struct SessionView: View {
 		guard let cwd = model.session(id)?.projectCwd, cwd != model.conversationCwd else { return nil }
 		return cwd
 	}
-	/// Tool names the desktop draws with a plugin view. The plugin view host is not wired
-	/// into this client yet, so tool calls stay folded into the regular work group.
-	private var viewTools: Set<String> { [] }
 
 	var body: some View {
 		let transcript = box.state
 		let active = transcript.sessionState.status.isActive
+		// Tool names the desktop draws with a plugin view.
+		let viewTools = model.pluginViews.toolNames
 		let built = displayCache.resolve(
 			items: transcript.items,
 			waiting: active,
 			viewTools: viewTools,
-			hasOlder: transcript.hasOlder
+			hasOlder: transcript.hasOlder,
+			opened: openedTurns
 		)
 		let rows = built.rows
 		let speechSource = SpeechSource.latest(built.lines)
@@ -85,6 +87,7 @@ struct SessionView: View {
 					horizontalInset: horizontalInset,
 					links: links,
 					scrollToBottomPending: $scrollToBottomPending,
+					openedTurns: $openedTurns,
 					fetchOlder: { await model.fetchOlder(id) },
 					insertOlder: { page, currentTop in
 						insertOlder(page, currentTop: currentTop, transcript: transcript, active: active, viewTools: viewTools)
@@ -233,14 +236,16 @@ struct SessionView: View {
 			transcript.items,
 			waiting: active,
 			viewTools: viewTools,
-			hideLeadingTimestamp: transcript.hasOlder
+			hideLeadingTimestamp: transcript.hasOlder,
+			opened: openedTurns
 		).rows.map(\.id)
 		let merged = TranscriptReducer.reduce(transcript, .older(entries: page.entries, hasOlder: page.hasOlder))
 		let after = Set(ChatDisplayRows.build(
 			merged.items,
 			waiting: active,
 			viewTools: viewTools,
-			hideLeadingTimestamp: merged.hasOlder
+			hideLeadingTimestamp: merged.hasOlder,
+			opened: openedTurns
 		).rows.map(\.id))
 		let anchor = ChatPagination.survivingTopAnchor(currentTop: currentTop, before: before, after: after)
 		model.insertOlder(id, page)
@@ -261,6 +266,7 @@ private struct ChatTranscriptView: View {
 	let horizontalInset: CGFloat
 	let links: ReplyLinks
 	@Binding var scrollToBottomPending: Bool
+	@Binding var openedTurns: Set<String>
 	let fetchOlder: () async -> OlderPage?
 	let insertOlder: (OlderPage, String?) -> String?
 
@@ -416,13 +422,18 @@ private struct ChatTranscriptView: View {
 			TurnHeader(id: id, startedAt: startedAt, streaming: streaming, empty: empty, note: streaming ? L10n.Chat.activity(liveDetail) : nil)
 				.padding(.bottom, ends ? 20 : 10)
 				.frame(maxWidth: .infinity, alignment: .leading)
-		case let .work(_, steps, live, ends, activity):
-			WorkGroupView(steps: steps, live: live, activity: activity)
+		case let .fold(id, open):
+			TurnFoldBar(open: open) {
+				withAnimation(.snappy) { openedTurns.formSymmetricDifference([id]) }
+			}
+			.padding(.bottom, 6)
+			.frame(maxWidth: .infinity, alignment: .leading)
+		case let .work(_, steps, stage, live, ends, activity):
+			WorkGroupView(steps: steps, stage: stage, live: live, activity: activity)
 				.padding(.bottom, ends ? 20 : 10)
 				.frame(maxWidth: .infinity, alignment: .leading)
 		case let .pluginView(card, ends):
-			// 插件自定义视图宿主尚未接入本客户端，与 ChatViews 的降级保持一致。
-			ToolCardView(tool: card)
+			PluginViewCard(tool: card, sessionId: sessionId)
 				.padding(.bottom, ends ? 20 : 10)
 				.frame(maxWidth: .infinity, alignment: .leading)
 		case let .liveText(_, text, ends):
@@ -434,7 +445,7 @@ private struct ChatTranscriptView: View {
 				.padding(.bottom, bottomSpacing)
 				.frame(maxWidth: .infinity, alignment: .leading)
 		case let .error(_, message, count, ends):
-			TurnPieceView(segment: .error(id: row.id, message: message, count: count), live: false, activity: nil)
+			TurnPieceView(segment: .error(id: row.id, message: message, count: count), live: false, activity: nil, sessionId: sessionId)
 				.padding(.bottom, ends ? 20 : 10)
 				.frame(maxWidth: .infinity, alignment: .leading)
 		case let .foot(id, conclusion):
@@ -457,6 +468,7 @@ private final class SessionDisplayCache {
 	private var lastWaiting = false
 	private var lastViewTools: Set<String> = []
 	private var lastHasOlder = false
+	private var lastOpened: Set<String> = []
 	private var hasValue = false
 	private var cached: (lines: [ChatLine], rows: [ChatDisplayRow]) = ([], [])
 
@@ -464,11 +476,13 @@ private final class SessionDisplayCache {
 		items: [TranscriptItem],
 		waiting: Bool,
 		viewTools: Set<String>,
-		hasOlder: Bool
+		hasOlder: Bool,
+		opened: Set<String>
 	) -> (lines: [ChatLine], rows: [ChatDisplayRow]) {
 		if hasValue,
 		   lastWaiting == waiting,
 		   lastHasOlder == hasOlder,
+		   lastOpened == opened,
 		   lastViewTools == viewTools,
 		   lastItems == items
 		{
@@ -478,12 +492,14 @@ private final class SessionDisplayCache {
 			items,
 			waiting: waiting,
 			viewTools: viewTools,
-			hideLeadingTimestamp: hasOlder
+			hideLeadingTimestamp: hasOlder,
+			opened: opened
 		)
 		lastItems = items
 		lastWaiting = waiting
 		lastViewTools = viewTools
 		lastHasOlder = hasOlder
+		lastOpened = opened
 		hasValue = true
 		cached = built
 		return built

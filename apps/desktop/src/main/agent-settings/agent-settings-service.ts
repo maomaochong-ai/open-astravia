@@ -9,6 +9,7 @@ import type {
 import {
 	type DesktopConfig,
 	type DesktopConfigUpdater,
+	type ImageGenerationConfig,
 	normalizeExperimental,
 	normalizeImageGeneration,
 	normalizeVideoGeneration,
@@ -16,6 +17,50 @@ import {
 	updateDesktopConfig,
 	type VideoGenerationConfig,
 } from "../config/desktop-config-store.js";
+
+type ImageRouteMode = "textToImage" | "imageToImage";
+
+/**
+ * 把一侧（文生图/图生图）的部分更新合并进当前图片偏好。
+ *
+ * 「由 Agent 选择」与固定 Provider/Model 是同一选择器的三种互斥状态：显式选固定偏好或模型时
+ * 退出由 Agent 选择，反之丢弃固定偏好；其余字段只在本次显式给出时才改。
+ */
+function mergeImageRouteUpdate(
+	target: ImageGenerationConfig,
+	mode: ImageRouteMode,
+	input: ImageGenerationSettingsUpdate,
+): void {
+	const providerKey = `${mode}ProviderId` as const;
+	const modelKey = `${mode}ModelId` as const;
+	const choiceKey = `${mode}ModelChoice` as const;
+	const choice = input[choiceKey];
+	const providerId = input[providerKey];
+	const modelId = input[modelKey];
+
+	if (choice === true) {
+		target[choiceKey] = true;
+		delete target[providerKey];
+		delete target[modelKey];
+	} else if (choice === false || choice === null) {
+		delete target[choiceKey];
+	}
+	if (providerId === null) {
+		delete target[providerKey];
+		// 沿用原规则：清掉 Provider 时未同时给模型，就一并清掉旧模型。
+		delete target[modelKey];
+	} else if (providerId !== undefined) {
+		target[providerKey] = providerId;
+		delete target[choiceKey];
+		if (modelId === undefined) delete target[modelKey];
+	}
+	if (modelId === null) {
+		delete target[modelKey];
+	} else if (modelId !== undefined) {
+		target[modelKey] = modelId;
+		delete target[choiceKey];
+	}
+}
 
 export interface AgentSettingsServiceOptions {
 	readonly readConfig: () => Promise<DesktopConfig>;
@@ -77,33 +122,10 @@ export class AgentSettingsService {
 
 	async setImageGeneration(input: ImageGenerationSettingsUpdate): Promise<ImageGenerationSettings> {
 		const config = await this.options.updateConfig((current) => {
-			const currentSettings = normalizeImageGeneration(current.imageGeneration);
-			const imageGeneration = normalizeImageGeneration({
-				...currentSettings,
-				...(input.textToImageProviderId === null
-					? { textToImageProviderId: undefined }
-					: input.textToImageProviderId !== undefined
-						? { textToImageProviderId: input.textToImageProviderId }
-						: {}),
-				...(input.textToImageModelId === null ||
-				(input.textToImageProviderId !== undefined && input.textToImageModelId === undefined)
-					? { textToImageModelId: undefined }
-					: input.textToImageModelId !== undefined
-						? { textToImageModelId: input.textToImageModelId }
-						: {}),
-				...(input.imageToImageProviderId === null
-					? { imageToImageProviderId: undefined }
-					: input.imageToImageProviderId !== undefined
-						? { imageToImageProviderId: input.imageToImageProviderId }
-						: {}),
-				...(input.imageToImageModelId === null ||
-				(input.imageToImageProviderId !== undefined && input.imageToImageModelId === undefined)
-					? { imageToImageModelId: undefined }
-					: input.imageToImageModelId !== undefined
-						? { imageToImageModelId: input.imageToImageModelId }
-						: {}),
-			});
-			return { ...current, imageGeneration };
+			const imageGeneration: ImageGenerationConfig = normalizeImageGeneration(current.imageGeneration);
+			mergeImageRouteUpdate(imageGeneration, "textToImage", input);
+			mergeImageRouteUpdate(imageGeneration, "imageToImage", input);
+			return { ...current, imageGeneration: normalizeImageGeneration(imageGeneration) };
 		});
 		return normalizeImageGeneration(config.imageGeneration);
 	}

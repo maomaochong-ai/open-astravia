@@ -1,7 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ReactNode, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { getPluginPortalTarget } from "./plugin-portal";
+import { PluginPortal } from "./PluginPortal";
 import { useDialogFocus } from "./use-dialog-focus";
 import {
 	DEFAULT_CONTENT_CANVAS_KEYBINDINGS,
@@ -31,7 +30,7 @@ function CanvasInfoDialog({
 
 	const dialog = (
 		<div
-			className="otv-modal-backdrop pointer-events-auto fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4"
+			className="cc-modal-backdrop pointer-events-auto fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4"
 			data-testid="canvas-info-backdrop"
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
@@ -43,14 +42,14 @@ function CanvasInfoDialog({
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
-				className="otv-popover otv-canvas-info-dialog flex max-h-[min(560px,calc(100vh-48px))] w-[min(440px,calc(100vw-32px))] flex-col gap-3 overflow-y-auto"
+				className="cc-popover cc-canvas-info-dialog flex max-h-[min(560px,calc(100vh-48px))] w-[min(440px,calc(100vw-32px))] flex-col gap-3 overflow-y-auto"
 				data-testid="canvas-info-dialog"
 			>
-				<div className="otv-canvas-info-dialog-head">
+				<div className="cc-canvas-info-dialog-head">
 					<h2>{title}</h2>
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						aria-label={translate("canvas.drawer.close")}
 						title={translate("canvas.drawer.close")}
 						onClick={onClose}
@@ -62,8 +61,7 @@ function CanvasInfoDialog({
 			</div>
 		</div>
 	);
-	const target = getPluginPortalTarget();
-	return target ? createPortal(dialog, target) : dialog;
+	return <PluginPortal>{dialog}</PluginPortal>;
 }
 
 function useT() {
@@ -120,15 +118,15 @@ export function ShortcutsDialog({
 	];
 	return (
 		<CanvasInfoDialog title={translate("canvas.dialog.shortcuts.title")} onClose={onClose}>
-			<div className="otv-drawer-stack">
+			<div className="cc-drawer-stack">
 				{groups.map((group) => (
-					<div key={group.titleKey} className="otv-drawer-stack-xs">
-						<h3 className="otv-shortcut-group-title">{translate(group.titleKey)}</h3>
-						<ul className="otv-shortcut-list">
+					<div key={group.titleKey} className="cc-drawer-stack-xs">
+						<h3 className="cc-shortcut-group-title">{translate(group.titleKey)}</h3>
+						<ul className="cc-shortcut-list">
 							{group.items.map((item) => (
 								<li key={item.labelKey} className="flex items-center justify-between gap-4">
-									<span className="text-[var(--otv-text-2)]">{translate(item.labelKey)}</span>
-									<kbd className="otv-shortcut-kbd">{item.keys}</kbd>
+									<span className="text-[var(--cc-text-2)]">{translate(item.labelKey)}</span>
+									<kbd className="cc-shortcut-kbd">{item.keys}</kbd>
 								</li>
 							))}
 						</ul>
@@ -148,11 +146,11 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
 	];
 	return (
 		<CanvasInfoDialog title={translate("canvas.dialog.help.title")} onClose={onClose}>
-			<div className="otv-drawer-stack">
+			<div className="cc-drawer-stack">
 				{sections.map((section) => (
-					<div key={section.titleKey} className="otv-drawer-stack-xs">
-						<h3 className="otv-shortcut-group-title">{translate(section.titleKey)}</h3>
-						<p className="otv-drawer-hint">{translate(section.bodyKey)}</p>
+					<div key={section.titleKey} className="cc-drawer-stack-xs">
+						<h3 className="cc-shortcut-group-title">{translate(section.titleKey)}</h3>
+						<p className="cc-drawer-hint">{translate(section.bodyKey)}</p>
 					</div>
 				))}
 			</div>

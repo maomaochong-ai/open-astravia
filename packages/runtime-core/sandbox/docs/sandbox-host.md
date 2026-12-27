@@ -80,9 +80,8 @@ codex-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]
 - 运行时状态目录（日志、setup marker、helper 副本等）所在根目录。
 - 默认解析顺序：
   1. 显式 `--codex-home`
-  2. 环境变量 `CODEX_HOME`
-  3. `%USERPROFILE%\.codex`
-  4. `<cwd>\.codex`
+  2. `%USERPROFILE%\.vetta\windows-sandbox`
+- `CODEX_HOME` 与 `~/.codex` 属于 Codex，不会使用。
 
 `--timeout-ms <U64>`
 

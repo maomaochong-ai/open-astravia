@@ -147,7 +147,7 @@ export function CanvasSubBar({
 				return;
 			}
 			// Clicks inside the open popover or on its trigger are handled by the buttons themselves.
-			if (target.closest(".otv-subbar-popover")) return;
+			if (target.closest(".cc-subbar-popover")) return;
 			if (target.closest('[data-testid="canvas-switcher-btn"]') || target.closest('[data-testid="canvas-current-btn"]') || target.closest('[data-testid="subbar-more-btn"]') || target.closest('[data-testid="subbar-jobs-pill"]')) return;
 			// Any other click, including other buttons in the same sub-bar, closes the popover.
 			closePopovers();
@@ -246,16 +246,16 @@ export function CanvasSubBar({
 		<>
 			<div
 				ref={rootRef}
-				className="otv-row2"
+				className="cc-row2"
 			data-testid="canvas-sub-bar"
 			data-popover-open={anyPopoverOpen ? "true" : undefined}
 		>
-			<div className="otv-row2-inner">
-				<div className="otv-row2-left">
+			<div className="cc-row2-inner">
+				<div className="cc-row2-left">
 					{activeCanvas ? (
 						<button
 							type="button"
-							className="otv-current-canvas"
+							className="cc-current-canvas"
 							aria-label={t("subbar.canvas.switch")}
 							aria-haspopup="menu"
 							aria-expanded={switcherOpen}
@@ -264,13 +264,13 @@ export function CanvasSubBar({
 							onClick={toggleSwitcher}
 						>
 							<span className="icon-[lucide--frame] block size-3.5 shrink-0" aria-hidden="true" />
-							<span className="otv-tab-label">{activeName}</span>
+							<span className="cc-tab-label">{activeName}</span>
 							<span className="icon-[lucide--chevron-down] block size-3 shrink-0 opacity-60" aria-hidden="true" />
 						</button>
 					) : null}
 					<button
 						type="button"
-						className="otv-subbar-btn otv-canvas-action"
+						className="cc-subbar-btn cc-canvas-action"
 						aria-label={t("canvas.tabs.add")}
 						title={t("canvas.tabs.add")}
 						data-testid="add-canvas-btn"
@@ -278,11 +278,11 @@ export function CanvasSubBar({
 					>
 						<span className="icon-[lucide--plus] block size-4" aria-hidden="true" />
 					</button>
-					<div className="otv-subbar-anchor" data-align="start">
+					<div className="cc-subbar-anchor" data-align="start">
 						<button
 							ref={switcherBtnRef}
 							type="button"
-							className="otv-subbar-btn otv-canvas-action"
+							className="cc-subbar-btn cc-canvas-action"
 							aria-label={t("subbar.canvas.switch")}
 							aria-haspopup="menu"
 							aria-expanded={switcherOpen}
@@ -294,10 +294,10 @@ export function CanvasSubBar({
 						</button>
 						{switcherOpen ? (
 							<div
-								className="otv-popover otv-subbar-popover otv-canvas-switcher-popover"
+								className="cc-popover cc-subbar-popover cc-canvas-switcher-popover"
 								data-testid="canvas-switcher-popover"
 							>
-								<div className="otv-canvas-switcher-title">{t("subbar.canvas.all")}</div>
+								<div className="cc-canvas-switcher-title">{t("subbar.canvas.all")}</div>
 								{canvases.map((canvas, index) => {
 									const isActive = canvas.id === activeCanvas?.id;
 									const name = displayName(canvas.name, index);
@@ -305,13 +305,13 @@ export function CanvasSubBar({
 									return (
 										<div
 											key={canvas.id}
-											className={`otv-form-row otv-canvas-switcher-row${isActive ? " active" : ""}`}
+											className={`cc-form-row cc-canvas-switcher-row${isActive ? " active" : ""}`}
 										>
 											{editing ? (
 												<input
 													// biome-ignore lint/a11y/noAutofocus: rename field opens on explicit action
 													autoFocus
-													className="otv-canvas-switcher-rename-input"
+													className="cc-canvas-switcher-rename-input"
 													value={editingName}
 													aria-label={t("canvas.tabs.rename")}
 													onChange={(event) => setEditingName(event.target.value)}
@@ -330,7 +330,7 @@ export function CanvasSubBar({
 											) : (
 												<button
 													type="button"
-													className="otv-canvas-switcher-item"
+													className="cc-canvas-switcher-item"
 													aria-current={isActive ? "page" : undefined}
 													title={name}
 													data-testid={`canvas-menu-item-${canvas.id}`}
@@ -339,25 +339,25 @@ export function CanvasSubBar({
 														if (!isActive) onSwitchCanvas(canvas.id);
 													}}
 												>
-													<span className="otv-canvas-switcher-name-group">
+													<span className="cc-canvas-switcher-name-group">
 														<span
 															className="icon-[lucide--frame] block size-3.5"
 															aria-hidden="true"
 														/>
-														<span className="otv-tab-label">{name}</span>
+														<span className="cc-tab-label">{name}</span>
 														{(displayNameCounts.get(name) ?? 0) > 1 ? (
-															<span className="otv-canvas-switcher-ordinal">#{index + 1}</span>
+															<span className="cc-canvas-switcher-ordinal">#{index + 1}</span>
 														) : null}
 													</span>
 													{typeof canvas.nodeCount === "number" || isActive ? (
-														<span className="otv-canvas-switcher-count">{isActive ? project.graph.nodes.length : canvas.nodeCount}</span>
+														<span className="cc-canvas-switcher-count">{isActive ? project.graph.nodes.length : canvas.nodeCount}</span>
 													) : null}
 												</button>
 											)}
 											{!editing ? (
 												<button
 													type="button"
-													className="otv-subbar-icon-btn"
+													className="cc-subbar-icon-btn"
 													title={t("canvas.tabs.rename")}
 													aria-label={t("canvas.tabs.rename")}
 													data-testid={`rename-canvas-btn-${canvas.id}`}
@@ -372,7 +372,7 @@ export function CanvasSubBar({
 											{canvases.length > 1 && !editing ? (
 												<button
 													type="button"
-													className="otv-subbar-icon-btn"
+													className="cc-subbar-icon-btn"
 													title={t("canvas.tabs.delete")}
 													aria-label={t("canvas.tabs.delete")}
 													data-testid={`delete-canvas-btn-${canvas.id}`}
@@ -401,10 +401,10 @@ export function CanvasSubBar({
 					</div>
 				</div>
 
-				<div className="otv-row2-right">
+				<div className="cc-row2-right">
 					<button
 						type="button"
-						className="otv-subbar-icon-btn otv-subbar-undo-btn"
+						className="cc-subbar-icon-btn cc-subbar-undo-btn"
 						disabled={!history.canUndo}
 						title={t("subbar.action.undo")}
 						aria-label={t("subbar.action.undo")}
@@ -415,7 +415,7 @@ export function CanvasSubBar({
 					</button>
 					<button
 						type="button"
-						className="otv-subbar-icon-btn otv-subbar-redo-btn"
+						className="cc-subbar-icon-btn cc-subbar-redo-btn"
 						disabled={!history.canRedo}
 						title={t("subbar.action.redo")}
 						aria-label={t("subbar.action.redo")}
@@ -428,35 +428,35 @@ export function CanvasSubBar({
 						saveState === "error" && onRetrySave ? (
 							<button
 								type="button"
-								className="otv-subbar-sync-pill is-error"
+								className="cc-subbar-sync-pill is-error"
 								title={`${t("subbar.sync.error")} · ${t("subbar.sync.retry")}`}
 								data-testid="subbar-sync-retry"
 								onClick={() => void onRetrySave()}
 							>
-								<span className="otv-sync-dot" aria-hidden="true" />
-								<span className="otv-hide-label-md">
+								<span className="cc-sync-dot" aria-hidden="true" />
+								<span className="cc-hide-label-md">
 									{t("subbar.sync.error")} · {t("subbar.sync.retry")}
 								</span>
 							</button>
 						) : (
 							<span
-								className={`otv-subbar-sync-pill${saveState === "saving" ? " is-syncing" : ""}`}
+								className={`cc-subbar-sync-pill${saveState === "saving" ? " is-syncing" : ""}`}
 								role="status"
 								aria-label={saveLabel}
 								title={saveLabel}
 								data-testid="subbar-sync-pill"
 							>
-								<span className="otv-sync-dot" aria-hidden="true" />
-								<span className="otv-hide-label-md">{saveLabel}</span>
+								<span className="cc-sync-dot" aria-hidden="true" />
+								<span className="cc-hide-label-md">{saveLabel}</span>
 							</span>
 						)
 					) : null}
-					<div className="otv-subbar-anchor">
+					<div className="cc-subbar-anchor">
 						<button
 							ref={jobsBtnRef}
 							type="button"
-							className={`otv-badge otv-subbar-jobs-pill${
-								activeJobCount > 0 ? " otv-badge-accent otv-subbar-jobs-running" : " otv-subbar-jobs-idle"
+							className={`cc-badge cc-subbar-jobs-pill${
+								activeJobCount > 0 ? " cc-badge-accent cc-subbar-jobs-running" : " cc-subbar-jobs-idle"
 							}`}
 							title={
 								activeJobCount > 0
@@ -480,11 +480,11 @@ export function CanvasSubBar({
 						>
 							<span className="icon-[lucide--activity] block size-3.5" aria-hidden="true" />
 							{activeJobCount > 0 ? (
-								<span className="otv-subbar-jobs-count" data-testid="subbar-jobs-count">
+								<span className="cc-subbar-jobs-count" data-testid="subbar-jobs-count">
 									{activeJobCount}
 								</span>
 							) : null}
-							<span className="otv-hide-label-md">
+							<span className="cc-hide-label-md">
 								{activeJobCount > 0
 									? t("subbar.jobs.active", { count: activeJobCount })
 									: t("subbar.jobs.idle")}
@@ -493,16 +493,16 @@ export function CanvasSubBar({
 						{jobsOpen ? (
 							<div
 								role="menu"
-								className="otv-popover otv-subbar-popover otv-subbar-jobs-popover"
+								className="cc-popover cc-subbar-popover cc-subbar-jobs-popover"
 								aria-label={t("subbar.jobs.idle")}
 								data-testid="subbar-jobs-popover"
 								onKeyDown={onMenuKeyDown}
 							>
-								<div role="presentation" className="otv-subbar-menu-label">
+								<div role="presentation" className="cc-subbar-menu-label">
 									{t("subbar.jobs.idle")}
 								</div>
 								{displayJobs.length === 0 ? (
-									<p className="otv-subbar-jobs-empty">{t("subbar.jobs.empty")}</p>
+									<p className="cc-subbar-jobs-empty">{t("subbar.jobs.empty")}</p>
 								) : (
 									displayJobs.map((job) => {
 										const activeJob = job.status === "queued" || job.status === "running";
@@ -513,38 +513,38 @@ export function CanvasSubBar({
 										return (
 											<div
 												key={job.id}
-												className={`otv-subbar-job${activeJob ? " is-active" : ""}`}
+												className={`cc-subbar-job${activeJob ? " is-active" : ""}`}
 												data-testid={`subbar-job-item-${job.id}`}
 												data-status={job.status}
 											>
 												<button
 													type="button"
 													role="menuitem"
-													className="otv-subbar-job-main"
+													className="cc-subbar-job-main"
 													title={t("subbar.jobs.focus")}
 													onClick={() => {
 														closePopovers({ focusTrigger: true });
 														onFocusNodes([job.nodeId]);
 													}}
 												>
-													<span className="otv-subbar-job-name">
+													<span className="cc-subbar-job-name">
 														{jobNodeNames.get(job.nodeId) ?? job.nodeId}
 													</span>
-													<span className="otv-subbar-job-meta">
+													<span className="cc-subbar-job-meta">
 														{statusLabel}
 														{job.status === "running" && job.progress > 0
 															? ` · ${Math.round(job.progress * 100)}%`
 															: ""}
 													</span>
 													{job.error ? (
-														<span className="otv-subbar-job-error">{job.error}</span>
+														<span className="cc-subbar-job-error">{job.error}</span>
 													) : null}
 												</button>
 												{activeJob && onCancelJob ? (
 													<button
 														type="button"
 														role="menuitem"
-														className="otv-subbar-icon-btn otv-subbar-job-cancel"
+														className="cc-subbar-icon-btn cc-subbar-job-cancel"
 														title={t("subbar.jobs.cancel")}
 														aria-label={t("subbar.jobs.cancel")}
 														data-testid={`subbar-job-cancel-${job.id}`}
@@ -563,21 +563,20 @@ export function CanvasSubBar({
 					{onExport ? (
 						<button
 							type="button"
-							className="otv-subbar-btn otv-subbar-label-actions otv-subbar-export-btn"
+							className="cc-subbar-icon-btn cc-subbar-export-btn"
 							title={t("subbar.action.export")}
 							aria-label={t("subbar.action.export")}
 							data-testid="subbar-export-btn"
 							onClick={onExport}
 						>
 							<span className="icon-[lucide--download] block size-4" aria-hidden="true" />
-							<span className="otv-hide-label-md">{t("subbar.action.export")}</span>
 						</button>
 					) : null}
-					<div className="otv-subbar-anchor">
+					<div className="cc-subbar-anchor">
 						<button
 							ref={moreBtnRef}
 							type="button"
-							className="otv-subbar-icon-btn otv-subbar-more-btn"
+							className="cc-subbar-icon-btn cc-subbar-more-btn"
 							aria-label={t("subbar.more")}
 							aria-haspopup="menu"
 							aria-expanded={moreOpen}
@@ -592,12 +591,12 @@ export function CanvasSubBar({
 							<span className="icon-[lucide--ellipsis] block size-4" aria-hidden="true" />
 						</button>
 						{moreOpen ? (
-							<div role="menu" className="otv-popover otv-subbar-popover otv-subbar-more-menu" onKeyDown={onMenuKeyDown}>
-								<div role="presentation" className="otv-subbar-menu-label">{t("projectMenu.section.canvas")}</div>
+							<div role="menu" className="cc-popover cc-subbar-popover cc-subbar-more-menu" onKeyDown={onMenuKeyDown}>
+								<div role="presentation" className="cc-subbar-menu-label">{t("projectMenu.section.canvas")}</div>
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									disabled={summary.nodeCount === 0}
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
@@ -609,25 +608,25 @@ export function CanvasSubBar({
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
 										onResetZoom();
 									}}
 								>
 									<span>{t("projectMenu.action.resetZoom")}</span>
-									<span className="otv-subbar-menu-meta">{t("projectMenu.zoom.default")}</span>
+									<span className="cc-subbar-menu-meta">{t("projectMenu.zoom.default")}</span>
 								</button>
 								{onOpenBranchCompare ? (
 									<>
-										<div role="separator" className="otv-subbar-menu-sep" />
-										<div role="presentation" className="otv-subbar-menu-label">
+										<div role="separator" className="cc-subbar-menu-sep" />
+										<div role="presentation" className="cc-subbar-menu-label">
 											{t("projectMenu.section.branch")}
 										</div>
 										<button
 											type="button"
 											role="menuitem"
-											className="otv-subbar-menu-item"
+											className="cc-subbar-menu-item"
 											data-testid="subbar-branch-compare-btn"
 											disabled={!branchCompareSummary}
 											onClick={() => {
@@ -635,12 +634,12 @@ export function CanvasSubBar({
 												onOpenBranchCompare();
 											}}
 										>
-											<span className="otv-subbar-menu-item-main">
+											<span className="cc-subbar-menu-item-main">
 												<span className="icon-[lucide--git-branch] block size-3.5" aria-hidden="true" />
 												<span>{t("projectMenu.action.branchCompare")}</span>
 											</span>
 											{branchCompareSummary ? (
-												<span className="otv-subbar-menu-meta">
+												<span className="cc-subbar-menu-meta">
 													{t("projectMenu.branchCompareMeta", {
 														current: branchCompareSummary.current,
 														other: branchCompareSummary.other,
@@ -650,12 +649,12 @@ export function CanvasSubBar({
 										</button>
 									</>
 								) : null}
-								<div role="separator" className="otv-subbar-menu-sep" />
-								<div role="presentation" className="otv-subbar-menu-label">{t("projectMenu.section.jobs")}</div>
+								<div role="separator" className="cc-subbar-menu-sep" />
+								<div role="presentation" className="cc-subbar-menu-label">{t("projectMenu.section.jobs")}</div>
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									disabled={activeJobCount === 0}
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
@@ -663,12 +662,12 @@ export function CanvasSubBar({
 									}}
 								>
 									<span>{t("projectMenu.action.activeJobs")}</span>
-									<span className="otv-subbar-menu-meta">{activeJobCount}</span>
+									<span className="cc-subbar-menu-meta">{activeJobCount}</span>
 								</button>
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									disabled={failedJobCount === 0}
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
@@ -676,14 +675,14 @@ export function CanvasSubBar({
 									}}
 								>
 									<span>{t("projectMenu.action.failedJobs")}</span>
-									<span className="otv-subbar-menu-meta">{failedJobCount}</span>
+									<span className="cc-subbar-menu-meta">{failedJobCount}</span>
 								</button>
-								<div role="separator" className="otv-subbar-menu-sep" />
-								<div role="presentation" className="otv-subbar-menu-label">{t("projectMenu.section.workspace")}</div>
+								<div role="separator" className="cc-subbar-menu-sep" />
+								<div role="presentation" className="cc-subbar-menu-label">{t("projectMenu.section.workspace")}</div>
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
 										onOpenStudio?.();
@@ -694,7 +693,7 @@ export function CanvasSubBar({
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
 										onOpenRemake?.();
@@ -705,7 +704,7 @@ export function CanvasSubBar({
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
 										onOpenEditor?.();
@@ -718,7 +717,7 @@ export function CanvasSubBar({
 										<button
 											type="button"
 											role="menuitem"
-											className="otv-subbar-menu-item"
+											className="cc-subbar-menu-item"
 											data-testid="subbar-save-template-btn"
 											onClick={() => {
 												setTemplateName(project.workflow.title === "Untitled content workflow" ? "" : project.workflow.title);
@@ -729,9 +728,9 @@ export function CanvasSubBar({
 											{t("subbar.action.saveTemplate")}
 										</button>
 										{templateOpen ? (
-											<div className="otv-subbar-template-popover">
+											<div className="cc-subbar-template-popover">
 												<input
-													className="otv-canvas-switcher-rename-input"
+													className="cc-canvas-switcher-rename-input"
 													value={templateName}
 													placeholder={t("studio.templates.custom.placeholder")}
 													aria-label={t("studio.templates.custom.placeholder")}
@@ -747,7 +746,7 @@ export function CanvasSubBar({
 												/>
 												<button
 													type="button"
-													className="otv-subbar-menu-item"
+													className="cc-subbar-menu-item"
 													disabled={!templateName.trim()}
 													onClick={() => {
 														onSaveTemplate(templateName.trim());
@@ -761,11 +760,11 @@ export function CanvasSubBar({
 										) : null}
 									</>
 								) : null}
-								<div role="separator" className="otv-subbar-menu-sep" />
+								<div role="separator" className="cc-subbar-menu-sep" />
 								<button
 									type="button"
 									role="menuitem"
-									className="otv-subbar-menu-item"
+									className="cc-subbar-menu-item"
 									onClick={() => {
 										closePopovers({ focusTrigger: true });
 										onOpenSettings();
@@ -783,16 +782,16 @@ export function CanvasSubBar({
 				<ConfirmDialog
 					title={t("subbar.canvas.deleteConfirm", { name: pendingDelete.name })}
 					message={
-						<div className="otv-canvas-delete-summary" data-testid="delete-canvas-confirm-summary">
-							<div className="otv-canvas-delete-summary-head">
-								<span className="otv-canvas-delete-name">{pendingDelete.name}</span>
+						<div className="cc-canvas-delete-summary" data-testid="delete-canvas-confirm-summary">
+							<div className="cc-canvas-delete-summary-head">
+								<span className="cc-canvas-delete-name">{pendingDelete.name}</span>
 								{pendingDelete.isActive ? (
-									<span className="otv-canvas-switcher-active-pill">
+									<span className="cc-canvas-switcher-active-pill">
 										{t("subbar.canvas.deleteActiveBadge")}
 									</span>
 								) : null}
 							</div>
-							<div className="otv-canvas-delete-meta">
+							<div className="cc-canvas-delete-meta">
 								<span>
 									{deleteNodeCount === 0
 										? t("subbar.canvas.deleteEmptyCount")
@@ -802,7 +801,7 @@ export function CanvasSubBar({
 								</span>
 							</div>
 							{pendingDelete.isActive ? (
-								<p className="otv-canvas-delete-note">{t("subbar.canvas.deleteActiveNotice")}</p>
+								<p className="cc-canvas-delete-note">{t("subbar.canvas.deleteActiveNotice")}</p>
 							) : null}
 						</div>
 					}

@@ -32,7 +32,7 @@ const HUB_POSTERS = [
 const row: CSSProperties = { display: 'flex', gap: 'var(--od-space-10)', alignItems: 'center', flexWrap: 'wrap' };
 const grid: CSSProperties = { display: 'grid', gap: 'var(--od-space-16)', gridTemplateColumns: 'repeat(auto-fit,minmax(min(320px,100%),1fr))' };
 const panel: CSSProperties = { display: 'grid', gap: 'var(--od-space-12)', alignContent: 'start', padding: 'var(--od-space-20)',
-  background: 'var(--otv-surface-1)', border: '1px solid var(--otv-border-subtle)', borderRadius: 'var(--otv-radius-lg)' };
+  background: 'var(--cc-surface-1)', border: '1px solid var(--cc-border-subtle)', borderRadius: 'var(--cc-radius-lg)' };
 
 export function ScriptImport({ zh, busy, onImport }: {
   zh: boolean;
@@ -46,7 +46,7 @@ export function ScriptImport({ zh, busy, onImport }: {
   const [reading, setReading] = useState(false);
   const [error, setError] = useState(false);
   return (
-    <div className="otv-ig-script" style={{ display: 'grid', gap: 'var(--od-space-12)' }}>
+    <div className="cc-ig-script" style={{ display: 'grid', gap: 'var(--od-space-12)' }}>
       <h3>{hub.importScript}</h3>
       <input ref={fileInput} data-testid="interactive-script-file" type="file" hidden accept=".txt,.md,.markdown,text/plain,text/markdown"
         onChange={async event => {
@@ -64,7 +64,7 @@ export function ScriptImport({ zh, busy, onImport }: {
             setReading(false);
           }
         }} />
-      <textarea className="otv-ig-textarea" data-testid="interactive-script-text" rows={5}
+      <textarea className="cc-ig-textarea" data-testid="interactive-script-text" rows={5}
         aria-label={hub.script} disabled={reading || busy} value={text}
         onChange={event => setText(event.target.value)}
         placeholder={hub.scriptExample} />
@@ -94,12 +94,12 @@ function TemplateLibrary({ zh, busy, onCreate }: { zh: boolean; busy: boolean; o
   function pills(label: string, options: Record<string, string>, value: string, select: (id: string) => void) {
     return <div role="group" aria-label={label} style={{ ...row, gap: 'var(--od-space-6)' }}>
       {Object.entries(options).map(([id, text]) => <Button key={id} size="sm" variant={value === id ? 'secondary' : 'ghost'}
-        aria-pressed={value === id} onClick={() => select(id)} style={{ borderRadius: 'var(--otv-radius-pill)' }}>
+        aria-pressed={value === id} onClick={() => select(id)} style={{ borderRadius: 'var(--cc-radius-pill)' }}>
         {text}
       </Button>)}
     </div>;
   }
-  return <section className="otv-ig-stack">
+  return <section className="cc-ig-stack">
     <h2>{hub.templates}</h2>
     <div style={{ ...row, justifyContent: 'space-between' }}>
       {pills(hub.type, { '': all, playable: hub.samples, skeleton: hub.skeletons }, kind, setKind)}
@@ -111,22 +111,22 @@ function TemplateLibrary({ zh, busy, onCreate }: { zh: boolean; busy: boolean; o
       </div>
     </div>
     {pills(hub.category, { '': all, ...Object.fromEntries(Array.from(categories, name => [name, name])) }, category, setCategory)}
-    {!templates.length && <div className="otv-ig-empty" role="status">
+    {!templates.length && <div className="cc-ig-empty" role="status">
       {hub.noMatches}
       <Button size="sm" variant="ghost" onClick={() => { setKind(''); setCategory(''); setDifficulty(''); setRatio(''); }}>
         {hub.clearFilters}
       </Button>
     </div>}
-    <div className="otv-ig-templates" style={{ ...grid, gridTemplateColumns: 'repeat(auto-fill,minmax(min(320px,100%),1fr))' }}>
+    <div className="cc-ig-templates" style={{ ...grid, gridTemplateColumns: 'repeat(auto-fill,minmax(min(320px,100%),1fr))' }}>
       {templates.map(template => (
-        <article key={template.id} className="otv-ig-card" style={{ ...panel, padding: 'var(--od-space-16)' }}>
+        <article key={template.id} className="cc-ig-card" style={{ ...panel, padding: 'var(--od-space-16)' }}>
           <TemplateTopologyPreview template={template} zh={zh} />
           <div style={row}>
             <h3>{template.title}</h3>
-            {template.category && <span className="otv-ig-chip">{template.category}</span>}
+            {template.category && <span className="cc-ig-chip">{template.category}</span>}
           </div>
           <p>{template.description}</p>
-          <div className="otv-ig-stack">
+          <div className="cc-ig-stack">
             <span>{hub.templateStats(template)}</span>
             <small>{template.tags.join(' · ')}</small>
           </div>
@@ -190,13 +190,13 @@ export function InteractiveHubView({ runtime, cwd: _cwd, projectName, zh, onOpen
     });
   }
   const myStoriesSection = (loadError || (stories && stories.length > 0)) && (
-    <section className="otv-ig-stack">
+    <section className="cc-ig-stack">
       <h2>{hub.myFilms}</h2>
-      <div className="otv-ig-library" data-testid="interactive-story-list" style={grid}>
+      <div className="cc-ig-library" data-testid="interactive-story-list" style={grid}>
         {loadError ? (
           <Button variant="outline" onClick={() => setReload(reload + 1)}>{hub.loadFailed}</Button>
         ) : stories?.map(item => (
-          <article key={`${item.projectId}:${item.id}`} className="otv-ig-card" style={panel} data-testid={`interactive-story-${item.id}`}>
+          <article key={`${item.projectId}:${item.id}`} className="cc-ig-card" style={panel} data-testid={`interactive-story-${item.id}`}>
             <small>{item.projectName ?? item.projectId}</small>
             <h3>{item.title}</h3>
             <span>{hub.filmStats(item)}</span>
@@ -225,12 +225,12 @@ export function InteractiveHubView({ runtime, cwd: _cwd, projectName, zh, onOpen
     </section>
   );
   return (
-    <div className="otv-ig-hub" data-testid="interactive-hub">
-      <header className="otv-ig-hub-hero" aria-labelledby="otv-ig-hub-title">
-        <div className="otv-ig-poster-strip" aria-hidden>
-          <div className="otv-ig-poster-track" style={{ '--poster-count': HUB_POSTERS.length } as CSSProperties}>
+    <div className="cc-ig-hub" data-testid="interactive-hub">
+      <header className="cc-ig-hub-hero" aria-labelledby="cc-ig-hub-title">
+        <div className="cc-ig-poster-strip" aria-hidden>
+          <div className="cc-ig-poster-track" style={{ '--poster-count': HUB_POSTERS.length } as CSSProperties}>
             {[0, 1].map(copy => (
-              <div className="otv-ig-poster-set" key={copy}>
+              <div className="cc-ig-poster-set" key={copy}>
                 {HUB_POSTERS.map(({ name, focus }) => (
                   <img
                     key={name}
@@ -244,11 +244,11 @@ export function InteractiveHubView({ runtime, cwd: _cwd, projectName, zh, onOpen
             ))}
           </div>
         </div>
-        <div className="otv-ig-hub-intro">
-          <h1 id="otv-ig-hub-title">{hub.title}</h1>
+        <div className="cc-ig-hub-intro">
+          <h1 id="cc-ig-hub-title">{hub.title}</h1>
           <p>{hub.subtitle}</p>
         </div>
-        <div className="otv-ig-hub-actions">
+        <div className="cc-ig-hub-actions">
           {latestStory && (
             <Button icon={<RiEditLine />} data-testid="interactive-resume-latest" disabled={busy}
               onClick={() => open(latestStory.projectId, latestStory.id)}>
@@ -269,12 +269,12 @@ export function InteractiveHubView({ runtime, cwd: _cwd, projectName, zh, onOpen
           </Button>
         </div>
       </header>
-      <div className="otv-ig-hub-body">
+      <div className="cc-ig-hub-body">
         {myStoriesSection}
         <TemplateLibrary zh={zh} busy={busy} onCreate={templateId => create({ mode: 'template', templateId })} />
         <Divider />
         <div style={grid}>
-          <section ref={canvasPanel} className="otv-ig-card" style={panel}>
+          <section ref={canvasPanel} className="cc-ig-card" style={panel}>
             <h3>{hub.importExisting}</h3>
             <SelectDropdown
               testId="interactive-project"
@@ -306,7 +306,7 @@ export function InteractiveHubView({ runtime, cwd: _cwd, projectName, zh, onOpen
               onOpenStory(story.id);
             })}>{hub.importCreate}</Button>
           </section>
-          <section ref={scriptPanel} className="otv-ig-card" style={panel}>
+          <section ref={scriptPanel} className="cc-ig-card" style={panel}>
             <ScriptImport zh={zh} busy={busy} onImport={(scriptText, title) => create({ mode: 'script', scriptText, title })} />
           </section>
         </div>

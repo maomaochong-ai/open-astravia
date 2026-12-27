@@ -269,7 +269,7 @@ export function StoryboardView({
 			if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
 				return;
 			}
-			if (document.querySelector(".otv-lightbox-backdrop, .otv-modal-backdrop, .otv-popover")) return;
+			if (document.querySelector(".cc-lightbox-backdrop, .cc-modal-backdrop, .cc-popover")) return;
 			event.preventDefault();
 			navigateSelection(null);
 		};
@@ -308,17 +308,17 @@ export function StoryboardView({
 	};
 
 	const renderAudioSection = (compact: boolean) => (
-		<section className="otv-sb-section" aria-label={t("canvas.storyboard.audio")}>
-			<div className="otv-sb-section-head">
-				<div className="otv-sb-section-left">
-					<span className="otv-sb-section-title">
+		<section className="cc-sb-section" aria-label={t("canvas.storyboard.audio")}>
+			<div className="cc-sb-section-head">
+				<div className="cc-sb-section-left">
+					<span className="cc-sb-section-title">
 						<span>{t("canvas.storyboard.audio")}</span>
-						<span className="otv-sb-section-count">{filtered.audio.length}</span>
+						<span className="cc-sb-section-count">{filtered.audio.length}</span>
 					</span>
 				</div>
 				<button
 					type="button"
-					className="otv-rail-icon-btn"
+					className="cc-rail-icon-btn"
 					aria-expanded={audioExpanded}
 					aria-label={audioExpanded ? t("canvas.storyboard.collapseAudio") : t("canvas.storyboard.expandAudio")}
 					onClick={() => setAudioExpanded((value) => !value)}
@@ -328,27 +328,27 @@ export function StoryboardView({
 			</div>
 			{audioExpanded ? (
 				filtered.audio.length === 0 ? (
-					<div className="otv-sb-empty-section">
+					<div className="cc-sb-empty-section">
 						{searchQuery.trim() ? t("canvas.storyboard.noMatchingAudio") : t("canvas.storyboard.noAudio")}
 					</div>
 				) : (
-					<div className="otv-sb-audio-list">
+					<div className="cc-sb-audio-list">
 						{filtered.audio.map((item) => {
 							const active = selectedItem?.id === item.id;
 							return (
-								<div key={item.id} className={`otv-sb-audio-row${compact ? "" : " has-chat-action"}${active ? " active" : ""}`}>
+								<div key={item.id} className={`cc-sb-audio-row${compact ? "" : " has-chat-action"}${active ? " active" : ""}`}>
 									<button
 										type="button"
-										className="otv-sb-audio-row-hit"
+										className="cc-sb-audio-row-hit"
 										onClick={() => navigateSelection(item.id)}
 									>
-										<span className="otv-sb-audio-row-main">
+										<span className="cc-sb-audio-row-main">
 											{renderStatusIcon(item) ?? (
-												<span className="icon-[lucide--music] block size-3.5 text-[var(--otv-text-3)]" aria-hidden="true" />
+												<span className="icon-[lucide--music] block size-3.5 text-[var(--cc-text-3)]" aria-hidden="true" />
 											)}
-											<span className="otv-sb-audio-row-title" title={itemTitle(item)}>{itemTitle(item)}</span>
+											<span className="cc-sb-audio-row-title" title={itemTitle(item)}>{itemTitle(item)}</span>
 										</span>
-										<span className="otv-sb-audio-row-dur">{formatAudioClock(item.durationSec)}</span>
+										<span className="cc-sb-audio-row-dur">{formatAudioClock(item.durationSec)}</span>
 									</button>
 								</div>
 							);
@@ -360,19 +360,19 @@ export function StoryboardView({
 	);
 
 	const renderImagesSection = (compact: boolean) => (
-		<section className="otv-sb-section" aria-label={t("canvas.storyboard.images")}>
-			<div className="otv-sb-section-head">
-				<div className="otv-sb-section-left">
-					<span className="otv-sb-section-title">
+		<section className="cc-sb-section" aria-label={t("canvas.storyboard.images")}>
+			<div className="cc-sb-section-head">
+				<div className="cc-sb-section-left">
+					<span className="cc-sb-section-title">
 						<span>{t("canvas.storyboard.images")}</span>
-						<span className="otv-sb-section-count">{filtered.images.length}</span>
+						<span className="cc-sb-section-count">{filtered.images.length}</span>
 					</span>
-					<div className="otv-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.imageFilters")}>
+					<div className="cc-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.imageFilters")}>
 						{(["all", "character", "scene", "item", "other"] as const).map((filter) => (
 							<button
 								key={filter}
 								type="button"
-								className={`otv-sb-filter-pill${imageFilter === filter ? " active" : ""}`}
+								className={`cc-sb-filter-pill${imageFilter === filter ? " active" : ""}`}
 								onClick={() => setImageFilter(filter)}
 							>
 								{filter === "all"
@@ -384,7 +384,7 @@ export function StoryboardView({
 				</div>
 				<button
 					type="button"
-					className="otv-rail-icon-btn"
+					className="cc-rail-icon-btn"
 					aria-expanded={imagesExpanded}
 					aria-label={imagesExpanded ? t("canvas.storyboard.collapseImages") : t("canvas.storyboard.expandImages")}
 					onClick={() => setImagesExpanded((value) => !value)}
@@ -394,37 +394,37 @@ export function StoryboardView({
 			</div>
 			{imagesExpanded ? (
 				filtered.images.length === 0 ? (
-					<div className="otv-sb-empty-section">
+					<div className="cc-sb-empty-section">
 						{searchQuery.trim() || imageFilter !== "all"
 							? t("canvas.storyboard.noMatchingImages")
 							: t("canvas.storyboard.noImages")}
 					</div>
 				) : (
-					<div className={`otv-sb-image-grid${compact ? " compact" : ""}`}>
+					<div className={`cc-sb-image-grid${compact ? " compact" : ""}`}>
 						{filtered.images.map((item) => {
 							const active = selectedItem?.id === item.id;
 							const title = itemTitle(item);
 							return (
-								<div key={item.id} className={`otv-sb-tile${active ? " active" : ""}`}>
+								<div key={item.id} className={`cc-sb-tile${active ? " active" : ""}`}>
 									<button
 										type="button"
-										className="otv-sb-tile-hit"
+										className="cc-sb-tile-hit"
 										data-testid={`storyboard-card-${cardTestId(item)}`}
 										onClick={() => navigateSelection(item.id)}
 									>
-										<div className="otv-sb-thumb-box">
+										<div className="cc-sb-thumb-box">
 											{item.previewUrl ? (
 												<img src={item.previewUrl} alt={title} loading="lazy" draggable={false} />
 											) : renderStatusIcon(item) ?? (
-												<span className="icon-[lucide--image] block size-5 text-[var(--otv-text-3)]" aria-hidden="true" />
+												<span className="icon-[lucide--image] block size-5 text-[var(--cc-text-3)]" aria-hidden="true" />
 											)}
 											{item.nodeKind ? (
-												<span className="otv-sb-media-pill-tl">
+												<span className="cc-sb-media-pill-tl">
 													<NodeKindIcon kind={item.nodeKind} className="size-3" />
 												</span>
 											) : null}
 										</div>
-										<span className="otv-sb-tile-title" title={title}>{title}</span>
+										<span className="cc-sb-tile-title" title={title}>{title}</span>
 									</button>
 								</div>
 							);
@@ -436,19 +436,19 @@ export function StoryboardView({
 	);
 
 	const renderVideosSection = (compact: boolean) => (
-		<section className="otv-sb-section" aria-label={t("canvas.storyboard.videos")}>
-			<div className="otv-sb-section-head">
-				<div className="otv-sb-section-left">
-					<span className="otv-sb-section-title">
+		<section className="cc-sb-section" aria-label={t("canvas.storyboard.videos")}>
+			<div className="cc-sb-section-head">
+				<div className="cc-sb-section-left">
+					<span className="cc-sb-section-title">
 						<span>{t("canvas.storyboard.videos")}</span>
-						<span className="otv-sb-section-count">{filtered.videos.length}</span>
+						<span className="cc-sb-section-count">{filtered.videos.length}</span>
 					</span>
-					<div className="otv-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.videoFilters")}>
+					<div className="cc-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.videoFilters")}>
 						{(["all", "clip", "final"] as const).map((filter) => (
 							<button
 								key={filter}
 								type="button"
-								className={`otv-sb-filter-pill${videoFilter === filter ? " active" : ""}`}
+								className={`cc-sb-filter-pill${videoFilter === filter ? " active" : ""}`}
 								onClick={() => setVideoFilter(filter)}
 							>
 								{filter === "all"
@@ -462,7 +462,7 @@ export function StoryboardView({
 				</div>
 				<button
 					type="button"
-					className="otv-rail-icon-btn"
+					className="cc-rail-icon-btn"
 					aria-expanded={videosExpanded}
 					aria-label={videosExpanded ? t("canvas.storyboard.collapseVideos") : t("canvas.storyboard.expandVideos")}
 					onClick={() => setVideosExpanded((value) => !value)}
@@ -472,48 +472,48 @@ export function StoryboardView({
 			</div>
 			{videosExpanded ? (
 				filtered.videos.length === 0 ? (
-					<div className="otv-sb-empty-section">
+					<div className="cc-sb-empty-section">
 						{searchQuery.trim() || videoFilter !== "all"
 							? t("canvas.storyboard.noMatchingVideos")
 							: t("canvas.storyboard.noVideos")}
 					</div>
 				) : (
-					<div className={`otv-sb-video-grid${compact ? " compact" : ""}`}>
+					<div className={`cc-sb-video-grid${compact ? " compact" : ""}`}>
 						{filtered.videos.map((item) => {
 							const active = selectedItem?.id === item.id;
 							const title = itemTitle(item);
 							const durationLabel = formatVideoDuration(item.durationSec, isZh);
 							return (
-								<div key={item.id} className={`otv-sb-video-card${active ? " active" : ""}`}>
+								<div key={item.id} className={`cc-sb-video-card${active ? " active" : ""}`}>
 									<button
 										type="button"
-										className="otv-sb-tile-hit"
+										className="cc-sb-tile-hit"
 										data-testid={`storyboard-card-${cardTestId(item)}`}
 										onClick={() => navigateSelection(item.id)}
 									>
-										<div className="otv-sb-video-thumb-box">
+										<div className="cc-sb-video-thumb-box">
 											{item.previewUrl ? (
 												<>
 													<video src={item.previewUrl} muted playsInline preload="metadata" />
-													<span className="otv-sb-play-badge" aria-hidden="true">
+													<span className="cc-sb-play-badge" aria-hidden="true">
 														<span className="icon-[lucide--play] block size-3.5" />
 													</span>
 												</>
 											) : renderStatusIcon(item) ?? (
-												<span className="icon-[lucide--film] block size-5 text-[var(--otv-text-3)]" aria-hidden="true" />
+												<span className="icon-[lucide--film] block size-5 text-[var(--cc-text-3)]" aria-hidden="true" />
 											)}
 											{item.videoCategory === "final" ? (
-												<span className="otv-sb-media-pill-tl">{t("canvas.storyboard.filter.final")}</span>
+												<span className="cc-sb-media-pill-tl">{t("canvas.storyboard.filter.final")}</span>
 											) : null}
 											{durationLabel ? (
-												<span className="otv-sb-media-pill-tr">{durationLabel}</span>
+												<span className="cc-sb-media-pill-tr">{durationLabel}</span>
 											) : null}
-											<span className="otv-sb-media-pill-bl">
+											<span className="cc-sb-media-pill-bl">
 												{t("node.kind.video-generator")}
 												{item.resolutionLabel ? ` · ${item.resolutionLabel}` : ""}
 											</span>
 										</div>
-										<span className="otv-sb-tile-title" title={title}>{title}</span>
+										<span className="cc-sb-tile-title" title={title}>{title}</span>
 									</button>
 								</div>
 							);
@@ -525,10 +525,10 @@ export function StoryboardView({
 	);
 
 	const backButton = (
-		<div className="otv-sb-footer-actions">
+		<div className="cc-sb-footer-actions">
 			<button
 				type="button"
-				className="otv-sb-back-pill"
+				className="cc-sb-back-pill"
 				data-testid="storyboard-back-to-canvas"
 				onClick={() => onBackToCanvas?.()}
 			>
@@ -538,7 +538,7 @@ export function StoryboardView({
 			{onOpenInteractive ? (
 				<button
 					type="button"
-					className="otv-sb-back-pill"
+					className="cc-sb-back-pill"
 					data-testid="storyboard-open-interactive-btn"
 					onClick={() => onOpenInteractive()}
 				>
@@ -597,7 +597,7 @@ export function StoryboardView({
 	};
 
 	return (
-		<div className="otv-storyboard" data-testid="storyboard-view">
+		<div className="cc-storyboard" data-testid="storyboard-view">
 			<input
 				ref={fileInputRef}
 				type="file"
@@ -609,11 +609,11 @@ export function StoryboardView({
 					event.target.value = "";
 				}}
 			/>
-			<header className="otv-sb-topbar">
-				<div className="otv-sb-topbar-left">
+			<header className="cc-sb-topbar">
+				<div className="cc-sb-topbar-left">
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						disabled={!canGoBack}
 						title={t("canvas.storyboard.back")}
 						aria-label={t("canvas.storyboard.back")}
@@ -623,7 +623,7 @@ export function StoryboardView({
 					</button>
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						disabled={!canGoForward}
 						title={t("canvas.storyboard.forward")}
 						aria-label={t("canvas.storyboard.forward")}
@@ -631,16 +631,16 @@ export function StoryboardView({
 					>
 						<span className="icon-[lucide--chevron-right] block size-4" aria-hidden="true" />
 					</button>
-					<h2 className="otv-sb-topbar-title">{t("canvas.storyboard.title")}</h2>
+					<h2 className="cc-sb-topbar-title">{t("canvas.storyboard.title")}</h2>
 				</div>
-				<div className="otv-sb-topbar-right">
+				<div className="cc-sb-topbar-right">
 					{searchOpen || searchQuery ? (
-						<div className="otv-sb-search-box">
-							<span className="icon-[lucide--search] block size-3.5 shrink-0 text-[var(--otv-text-3)]" aria-hidden="true" />
+						<div className="cc-sb-search-box">
+							<span className="icon-[lucide--search] block size-3.5 shrink-0 text-[var(--cc-text-3)]" aria-hidden="true" />
 							<input
 								ref={searchInputRef}
 								type="text"
-								className="otv-sb-search-input"
+								className="cc-sb-search-input"
 								value={searchQuery}
 								onChange={(event) => setSearchQuery(event.target.value)}
 								onKeyDown={(event) => {
@@ -654,7 +654,7 @@ export function StoryboardView({
 							/>
 							<button
 								type="button"
-								className="otv-rail-icon-btn"
+								className="cc-rail-icon-btn"
 								aria-label={t("canvas.storyboard.clearSearch")}
 								onClick={() => {
 									setSearchQuery("");
@@ -667,7 +667,7 @@ export function StoryboardView({
 					) : (
 						<button
 							type="button"
-							className="otv-rail-icon-btn"
+							className="cc-rail-icon-btn"
 							title={t("canvas.storyboard.searchMedia")}
 							aria-label={t("canvas.storyboard.searchMedia")}
 							onClick={() => {
@@ -680,7 +680,7 @@ export function StoryboardView({
 					)}
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.storyboard.inspectTitle")}
 						aria-label={t("canvas.storyboard.inspectTitle")}
 						aria-expanded={inspectOpen}
@@ -691,7 +691,7 @@ export function StoryboardView({
 					</button>
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.storyboard.sort")}
 						aria-label={t("canvas.storyboard.sort")}
 						aria-expanded={sortMenuOpen}
@@ -704,7 +704,7 @@ export function StoryboardView({
 					</button>
 					{sortMenuOpen ? (
 						<div
-							className="otv-popover otv-sb-popover-menu"
+							className="cc-popover cc-sb-popover-menu"
 							data-testid="storyboard-sort-menu"
 							style={{ position: "absolute", top: 40, right: 12, zIndex: 40 }}
 						>
@@ -712,7 +712,7 @@ export function StoryboardView({
 								<button
 									key={option}
 									type="button"
-									className="otv-sb-menu-item"
+									className="cc-sb-menu-item"
 									data-testid={`storyboard-sort-${option}`}
 									onClick={() => {
 										setSortBy(option);
@@ -726,11 +726,11 @@ export function StoryboardView({
 							))}
 							<button
 								type="button"
-								className="otv-sb-menu-item"
+								className="cc-sb-menu-item"
 								data-testid="storyboard-sort-direction"
 								onClick={() => setSortDirection((value) => (value === "asc" ? "desc" : "asc"))}
 							>
-								<span className="otv-sb-menu-item-main">
+								<span className="cc-sb-menu-item-main">
 									<span
 										className={
 											sortDirection === "asc"
@@ -753,7 +753,7 @@ export function StoryboardView({
 					{onAddNode || onUploadAssets ? (
 						<button
 							type="button"
-							className="otv-rail-icon-btn"
+							className="cc-rail-icon-btn"
 							title={t("canvas.storyboard.createOrUpload")}
 							aria-label={t("canvas.storyboard.createOrUpload")}
 							aria-expanded={addMenuOpen}
@@ -766,17 +766,17 @@ export function StoryboardView({
 						</button>
 					) : null}
 					{addMenuOpen ? (
-						<div className="otv-popover otv-sb-popover-menu" style={{ position: "absolute", top: 40, right: 12, zIndex: 40 }}>
+						<div className="cc-popover cc-sb-popover-menu" style={{ position: "absolute", top: 40, right: 12, zIndex: 40 }}>
 							{onUploadAssets ? (
 								<button
 									type="button"
-									className="otv-sb-menu-item"
+									className="cc-sb-menu-item"
 									onClick={() => {
 										setAddMenuOpen(false);
 										fileInputRef.current?.click();
 									}}
 								>
-									<span className="otv-sb-menu-item-main">
+									<span className="cc-sb-menu-item-main">
 										<span className="icon-[lucide--upload] block size-3.5" aria-hidden="true" />
 										<span>{t("canvas.storyboard.upload")}</span>
 									</span>
@@ -786,39 +786,39 @@ export function StoryboardView({
 								<>
 									<button
 										type="button"
-										className="otv-sb-menu-item"
+										className="cc-sb-menu-item"
 										onClick={() => {
 											setAddMenuOpen(false);
 											onAddNode("image-generator");
 										}}
 									>
-										<span className="otv-sb-menu-item-main">
+										<span className="cc-sb-menu-item-main">
 											<span className="icon-[lucide--image] block size-3.5" aria-hidden="true" />
 											<span>{t("canvas.storyboard.newImageNode")}</span>
 										</span>
 									</button>
 									<button
 										type="button"
-										className="otv-sb-menu-item"
+										className="cc-sb-menu-item"
 										onClick={() => {
 											setAddMenuOpen(false);
 											onAddNode("video-generator");
 										}}
 									>
-										<span className="otv-sb-menu-item-main">
+										<span className="cc-sb-menu-item-main">
 											<span className="icon-[lucide--video] block size-3.5" aria-hidden="true" />
 											<span>{t("canvas.storyboard.newVideoNode")}</span>
 										</span>
 									</button>
 									<button
 										type="button"
-										className="otv-sb-menu-item"
+										className="cc-sb-menu-item"
 										onClick={() => {
 											setAddMenuOpen(false);
 											onAddNode("audio-generator");
 										}}
 									>
-										<span className="otv-sb-menu-item-main">
+										<span className="cc-sb-menu-item-main">
 											<span className="icon-[lucide--mic] block size-3.5" aria-hidden="true" />
 											<span>{t("canvas.storyboard.newAudioNode")}</span>
 										</span>
@@ -831,68 +831,68 @@ export function StoryboardView({
 			</header>
 
 			{selectedItem === null ? (
-				<div className="otv-sb-overview-wrap">
-					<div className="otv-sb-overview">
-						<aside className="otv-sb-overview-audio">{renderAudioSection(false)}</aside>
-						<main className="otv-sb-overview-media">
+				<div className="cc-sb-overview-wrap">
+					<div className="cc-sb-overview">
+						<aside className="cc-sb-overview-audio">{renderAudioSection(false)}</aside>
+						<main className="cc-sb-overview-media">
 							{renderImagesSection(false)}
 							{renderVideosSection(false)}
 						</main>
-						<div className="otv-sb-overview-footer">{backButton}</div>
+						<div className="cc-sb-overview-footer">{backButton}</div>
 					</div>
 					{inspectOpen ? (
-						<aside className="otv-sb-inspect" data-testid="storyboard-inspect-panel">
-							<div className="otv-sb-inspect-head">
-								<h3 className="otv-sb-inspect-title">{t("canvas.storyboard.inspectTitle")}</h3>
+						<aside className="cc-sb-inspect" data-testid="storyboard-inspect-panel">
+							<div className="cc-sb-inspect-head">
+								<h3 className="cc-sb-inspect-title">{t("canvas.storyboard.inspectTitle")}</h3>
 								<button
 									type="button"
-									className="otv-rail-icon-btn"
+									className="cc-rail-icon-btn"
 									aria-label={t("canvas.storyboard.closePreview")}
 									onClick={() => setInspectOpen(false)}
 								>
 									<span className="icon-[lucide--x] block size-4" aria-hidden="true" />
 								</button>
 							</div>
-							<div className="otv-sb-inspect-stats">
-								<span className="otv-sb-inspect-stat">
+							<div className="cc-sb-inspect-stats">
+								<span className="cc-sb-inspect-stat">
 									{t("canvas.storyboard.inspectGenerators")} {inspectStats.generatorCount}
 								</span>
-								<span className="otv-sb-inspect-stat">
+								<span className="cc-sb-inspect-stat">
 									{t("canvas.storyboard.inspectWithMedia")} {inspectStats.mediaCount}
 								</span>
-								<span className="otv-sb-inspect-stat">
+								<span className="cc-sb-inspect-stat">
 									{t("canvas.storyboard.inspectFailed")} {inspectStats.failedCount}
 								</span>
-								<span className="otv-sb-inspect-stat">
+								<span className="cc-sb-inspect-stat">
 									{t("canvas.storyboard.inspectClips")} {inspectStats.clipCount}
 								</span>
-								<span className="otv-sb-inspect-stat">
+								<span className="cc-sb-inspect-stat">
 									{t("canvas.storyboard.inspectSubtitles")} {inspectStats.subtitleCount}
 								</span>
 							</div>
 							{inspectStats.ready ? (
-								<p className="otv-sb-inspect-ready" data-testid="storyboard-inspect-ready">
+								<p className="cc-sb-inspect-ready" data-testid="storyboard-inspect-ready">
 									{t("canvas.storyboard.inspectReady")}
 								</p>
 							) : (
-								<div className="otv-sb-inspect-pending">
-									<div className="otv-sb-inspect-head">
+								<div className="cc-sb-inspect-pending">
+									<div className="cc-sb-inspect-head">
 										<h4>{t("canvas.storyboard.inspectPending")}</h4>
 									</div>
 									{inspectStats.idleWithoutMedia.length > 0 ? (
-										<div className="otv-sb-inspect-group">
-											<span className="otv-sb-consistency-label">
+										<div className="cc-sb-inspect-group">
+											<span className="cc-sb-consistency-label">
 												{t("canvas.storyboard.inspectEmptyGenerators")}
 											</span>
 											{inspectStats.idleWithoutMedia.map((node) => (
-												<div key={node.id} className="otv-sb-inspect-item">
-													<span className="otv-sb-inspect-item-title">
+												<div key={node.id} className="cc-sb-inspect-item">
+													<span className="cc-sb-inspect-item-title">
 														{node.name?.trim() || t(`node.kind.${node.kind}`)}
 													</span>
 													{onFocusNode ? (
 														<button
 															type="button"
-															className="otv-sb-back-pill"
+															className="cc-sb-back-pill"
 															onClick={() => onFocusNode(node.id)}
 														>
 															{t("canvas.storyboard.inspectLocate")}
@@ -903,22 +903,22 @@ export function StoryboardView({
 										</div>
 									) : null}
 									{inspectStats.failedNodes.length > 0 ? (
-										<div className="otv-sb-inspect-group">
-											<span className="otv-sb-consistency-label">
+										<div className="cc-sb-inspect-group">
+											<span className="cc-sb-consistency-label">
 												{t("canvas.storyboard.inspectFailedNodes")}
 											</span>
 											{inspectStats.failedNodes.map((node) => (
-												<div key={node.id} className="otv-sb-inspect-item">
-													<span className="otv-sb-inspect-item-title">
+												<div key={node.id} className="cc-sb-inspect-item">
+													<span className="cc-sb-inspect-item-title">
 														{node.name?.trim() || t(`node.kind.${node.kind}`)}
-														<span className="otv-sb-inspect-item-meta">
+														<span className="cc-sb-inspect-item-meta">
 															{t("canvas.storyboard.statusFailed")}
 														</span>
 													</span>
 													{onFocusNode ? (
 														<button
 															type="button"
-															className="otv-sb-back-pill"
+															className="cc-sb-back-pill"
 															onClick={() => onFocusNode(node.id)}
 														>
 															{t("canvas.storyboard.inspectLocate")}
@@ -929,18 +929,18 @@ export function StoryboardView({
 										</div>
 									) : null}
 									{inspectStats.unusedVideos.length > 0 ? (
-										<div className="otv-sb-inspect-group">
-											<span className="otv-sb-consistency-label">
+										<div className="cc-sb-inspect-group">
+											<span className="cc-sb-consistency-label">
 												{t("canvas.storyboard.inspectUnusedVideos")}
 											</span>
 											{inspectStats.unusedVideos.map((item) => (
-												<div key={item.id} className="otv-sb-inspect-item">
-													<span className="otv-sb-inspect-item-title" title={itemTitle(item)}>
+												<div key={item.id} className="cc-sb-inspect-item">
+													<span className="cc-sb-inspect-item-title" title={itemTitle(item)}>
 														{itemTitle(item)}
 													</span>
 													<button
 														type="button"
-														className="otv-sb-back-pill"
+														className="cc-sb-back-pill"
 														onClick={() => navigateSelection(item.id)}
 													>
 														{t("canvas.storyboard.inspectOpen")}
@@ -951,33 +951,33 @@ export function StoryboardView({
 									) : null}
 								</div>
 							)}
-							<section className="otv-sb-inspect-section">
-								<div className="otv-sb-inspect-head">
-									<h4 className="otv-sb-inspect-title">{t("canvas.storyboard.consistencyTitle")}</h4>
+							<section className="cc-sb-inspect-section">
+								<div className="cc-sb-inspect-head">
+									<h4 className="cc-sb-inspect-title">{t("canvas.storyboard.consistencyTitle")}</h4>
 									{consistencyMessage ? (
-										<span className="otv-sb-inspect-meta" data-testid="storyboard-consistency-message">
+										<span className="cc-sb-inspect-meta" data-testid="storyboard-consistency-message">
 											{consistencyMessage}
 										</span>
 									) : null}
 								</div>
 								{consistencyChips.length > 0 ? (
-									<div className="otv-sb-inspect-chips">
+									<div className="cc-sb-inspect-chips">
 										{consistencyChips.map((chip) => (
-											<span key={chip} className="otv-sb-inspect-chip" title={chip}>{chip}</span>
+											<span key={chip} className="cc-sb-inspect-chip" title={chip}>{chip}</span>
 										))}
 									</div>
 								) : (
-									<p className="otv-sb-inspect-meta">{t("canvas.storyboard.consistencyEmpty")}</p>
+									<p className="cc-sb-inspect-meta">{t("canvas.storyboard.consistencyEmpty")}</p>
 								)}
-								<div className="otv-sb-consistency-form">
-									<div className="otv-sb-consistency-field">
-										<span className="otv-sb-consistency-label">{t("canvas.storyboard.consistencyAspect")}</span>
-										<div className="otv-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.consistencyAspect")}>
+								<div className="cc-sb-consistency-form">
+									<div className="cc-sb-consistency-field">
+										<span className="cc-sb-consistency-label">{t("canvas.storyboard.consistencyAspect")}</span>
+										<div className="cc-sb-filter-pills" role="group" aria-label={t("canvas.storyboard.consistencyAspect")}>
 											{["16:9", "9:16", "1:1", "4:3"].map((ratio) => (
 												<button
 													key={ratio}
 													type="button"
-													className={`otv-sb-filter-pill${consistencyAspect === ratio ? " active" : ""}`}
+													className={`cc-sb-filter-pill${consistencyAspect === ratio ? " active" : ""}`}
 													aria-pressed={consistencyAspect === ratio}
 													onClick={() => setConsistencyAspect(ratio)}
 												>
@@ -986,10 +986,10 @@ export function StoryboardView({
 											))}
 										</div>
 									</div>
-									<label className="otv-sb-consistency-field">
-										<span className="otv-sb-consistency-label">{t("canvas.storyboard.consistencyModel")}</span>
+									<label className="cc-sb-consistency-field">
+										<span className="cc-sb-consistency-label">{t("canvas.storyboard.consistencyModel")}</span>
 										<select
-											className="otv-sb-consistency-select"
+											className="cc-sb-consistency-select"
 											data-testid="storyboard-consistency-model"
 											aria-label={t("canvas.storyboard.consistencyModel")}
 											value={consistencyModelKey}
@@ -1005,7 +1005,7 @@ export function StoryboardView({
 									</label>
 									<button
 										type="button"
-										className="otv-sb-inspect-action"
+										className="cc-sb-inspect-action"
 										data-testid="storyboard-apply-consistency"
 										disabled={!canApplyConsistency}
 										onClick={() => void applyConsistency()}
@@ -1015,10 +1015,10 @@ export function StoryboardView({
 									</button>
 								</div>
 							</section>
-							<div className="otv-sb-inspect-actions">
+							<div className="cc-sb-inspect-actions">
 								<button
 									type="button"
-									className={`otv-sb-inspect-toggle${includeSubtitles ? " active" : ""}`}
+									className={`cc-sb-inspect-toggle${includeSubtitles ? " active" : ""}`}
 									aria-pressed={includeSubtitles}
 									data-testid="storyboard-include-subtitles"
 									onClick={() => setIncludeSubtitles((value) => !value)}
@@ -1028,7 +1028,7 @@ export function StoryboardView({
 								</button>
 								<button
 									type="button"
-									className="otv-sb-inspect-action"
+									className="cc-sb-inspect-action"
 									data-testid="storyboard-render-final"
 									disabled={!canRenderStoryboard || renderingFinal}
 									onClick={() => void renderStoryboard()}
@@ -1048,22 +1048,22 @@ export function StoryboardView({
 					) : null}
 				</div>
 			) : (
-				<div className="otv-sb-split">
-					<aside className="otv-sb-rail">
-						<div className="otv-sb-rail-scroll">
+				<div className="cc-sb-split">
+					<aside className="cc-sb-rail">
+						<div className="cc-sb-rail-scroll">
 							{renderAudioSection(true)}
 							{renderImagesSection(true)}
 							{renderVideosSection(true)}
 						</div>
-						<div className="otv-sb-rail-footer">{backButton}</div>
+						<div className="cc-sb-rail-footer">{backButton}</div>
 					</aside>
-					<main className="otv-sb-detail">
-						<div className="otv-sb-detail-header">
-							<div className="otv-sb-detail-title-wrap">
+					<main className="cc-sb-detail">
+						<div className="cc-sb-detail-header">
+							<div className="cc-sb-detail-title-wrap">
 								{selectedItem.nodeId && onRenameNode ? (
 									<input
 										type="text"
-										className="otv-sb-detail-title-input"
+										className="cc-sb-detail-title-input"
 										data-testid="storyboard-title-input"
 										value={titleDraft}
 										onChange={(event) => setTitleDraft(event.target.value)}
@@ -1078,19 +1078,19 @@ export function StoryboardView({
 										aria-label={t("canvas.storyboard.nodeTitle")}
 									/>
 								) : (
-									<span className="otv-sb-detail-title-text" title={selectedTitle}>{selectedTitle}</span>
+									<span className="cc-sb-detail-title-text" title={selectedTitle}>{selectedTitle}</span>
 								)}
 								{selectedSubtitle ? (
-									<span className="otv-sb-detail-subtitle" data-testid="storyboard-detail-subtitle">
+									<span className="cc-sb-detail-subtitle" data-testid="storyboard-detail-subtitle">
 										{selectedSubtitle}
 									</span>
 								) : null}
 							</div>
-							<div className="otv-sb-detail-actions">
+							<div className="cc-sb-detail-actions">
 								{selectedItem.nodeId && onFocusNode ? (
 									<button
 										type="button"
-										className="otv-rail-icon-btn"
+										className="cc-rail-icon-btn"
 										title={t("canvas.storyboard.locate")}
 										aria-label={t("canvas.storyboard.locate")}
 										onClick={() => onFocusNode(selectedItem.nodeId!)}
@@ -1101,7 +1101,7 @@ export function StoryboardView({
 								{selectedItem.previewUrl && selectedItem.kind !== "audio" ? (
 									<button
 										type="button"
-										className="otv-rail-icon-btn"
+										className="cc-rail-icon-btn"
 										title={t("canvas.storyboard.expandPreview")}
 										aria-label={t("canvas.storyboard.expandPreview")}
 										onClick={() =>
@@ -1119,7 +1119,7 @@ export function StoryboardView({
 									<a
 										href={selectedItem.previewUrl}
 										download={selectedTitle}
-										className="otv-rail-icon-btn"
+										className="cc-rail-icon-btn"
 										title={t("canvas.storyboard.download")}
 										aria-label={t("canvas.storyboard.download")}
 									>
@@ -1128,7 +1128,7 @@ export function StoryboardView({
 								) : null}
 								<button
 									type="button"
-									className="otv-rail-icon-btn"
+									className="cc-rail-icon-btn"
 									title={t("canvas.storyboard.moreActions")}
 									aria-label={t("canvas.storyboard.moreActions")}
 									aria-expanded={moreMenuOpen}
@@ -1139,20 +1139,20 @@ export function StoryboardView({
 								</button>
 								{moreMenuOpen ? (
 									<div
-										className="otv-popover otv-sb-popover-menu"
+										className="cc-popover cc-sb-popover-menu"
 										data-testid="storyboard-more-menu"
 										style={{ position: "absolute", top: 36, right: 0, zIndex: 40 }}
 									>
 										{selectedItem.nodeId && onFocusNode ? (
 											<button
 												type="button"
-												className="otv-sb-menu-item"
+												className="cc-sb-menu-item"
 												onClick={() => {
 													setMoreMenuOpen(false);
 													onFocusNode(selectedItem.nodeId!);
 												}}
 											>
-												<span className="otv-sb-menu-item-main">
+												<span className="cc-sb-menu-item-main">
 													<span className="icon-[lucide--crosshair] block size-3.5" aria-hidden="true" />
 													<span>{t("canvas.storyboard.menu.locate")}</span>
 												</span>
@@ -1162,10 +1162,10 @@ export function StoryboardView({
 											<a
 												href={selectedItem.previewUrl}
 												download={selectedTitle}
-												className="otv-sb-menu-item"
+												className="cc-sb-menu-item"
 												onClick={() => setMoreMenuOpen(false)}
 											>
-												<span className="otv-sb-menu-item-main">
+												<span className="cc-sb-menu-item-main">
 													<span className="icon-[lucide--download] block size-3.5" aria-hidden="true" />
 													<span>{t("canvas.storyboard.menu.download")}</span>
 												</span>
@@ -1174,13 +1174,13 @@ export function StoryboardView({
 										{selectedItem.nodeId && onDuplicateNode ? (
 											<button
 												type="button"
-												className="otv-sb-menu-item"
+												className="cc-sb-menu-item"
 												onClick={() => {
 													setMoreMenuOpen(false);
 													onDuplicateNode(selectedItem.nodeId!);
 												}}
 											>
-												<span className="otv-sb-menu-item-main">
+												<span className="cc-sb-menu-item-main">
 													<span className="icon-[lucide--copy] block size-3.5" aria-hidden="true" />
 													<span>{t("canvas.storyboard.menu.duplicate")}</span>
 												</span>
@@ -1189,14 +1189,14 @@ export function StoryboardView({
 										{selectedItem.nodeId && onDeleteNode ? (
 											<button
 												type="button"
-												className="otv-sb-menu-item danger"
+												className="cc-sb-menu-item danger"
 												onClick={() => {
 													setMoreMenuOpen(false);
 													onDeleteNode(selectedItem.nodeId!);
 													navigateSelection(null);
 												}}
 											>
-												<span className="otv-sb-menu-item-main">
+												<span className="cc-sb-menu-item-main">
 													<span className="icon-[lucide--trash-2] block size-3.5" aria-hidden="true" />
 													<span>{t("canvas.storyboard.menu.delete")}</span>
 												</span>
@@ -1206,7 +1206,7 @@ export function StoryboardView({
 								) : null}
 								<button
 									type="button"
-									className="otv-rail-icon-btn"
+									className="cc-rail-icon-btn"
 									title={t("canvas.storyboard.closePreview")}
 									aria-label={t("canvas.storyboard.closePreview")}
 									onClick={() => navigateSelection(null)}
@@ -1215,8 +1215,8 @@ export function StoryboardView({
 								</button>
 							</div>
 						</div>
-						<div className="otv-sb-detail-body">
-							<div className="otv-sb-preview-stage">
+						<div className="cc-sb-detail-body">
+							<div className="cc-sb-preview-stage">
 								{selectedItem.kind === "audio" ? (
 									<StoryboardAudioStage
 										audioUrl={selectedItem.previewUrl}
@@ -1225,19 +1225,19 @@ export function StoryboardView({
 										status={selectedItem.status}
 									/>
 								) : (
-									<div className="otv-sb-visual-stage">
+									<div className="cc-sb-visual-stage">
 										{selectedItem.kind === "video" ? (
 											selectedItem.previewUrl ? (
-												<video src={selectedItem.previewUrl} controls playsInline className="otv-sb-visual-video" />
+												<video src={selectedItem.previewUrl} controls playsInline className="cc-sb-visual-video" />
 											) : (
-												<div className="otv-sb-visual-empty">
+												<div className="cc-sb-visual-empty">
 													<span
 														className={
 															selectedBusy
-																? "icon-[lucide--loader-circle] block size-6 animate-spin text-[var(--otv-text-3)]"
+																? "icon-[lucide--loader-circle] block size-6 animate-spin text-[var(--cc-text-3)]"
 																: selectedQueued
-																	? "icon-[lucide--clock] block size-6 text-[var(--otv-text-3)]"
-																	: "icon-[lucide--film] block size-6 text-[var(--otv-text-3)]"
+																	? "icon-[lucide--clock] block size-6 text-[var(--cc-text-3)]"
+																	: "icon-[lucide--film] block size-6 text-[var(--cc-text-3)]"
 														}
 														aria-hidden="true"
 													/>
@@ -1254,20 +1254,20 @@ export function StoryboardView({
 											<img
 												src={selectedItem.previewUrl}
 												alt={selectedTitle}
-												className="otv-sb-visual-img"
+												className="cc-sb-visual-img"
 												onClick={() =>
 													setLightbox({ url: selectedItem.previewUrl, kind: "image", title: selectedTitle })
 												}
 											/>
 										) : (
-											<div className="otv-sb-visual-empty">
+											<div className="cc-sb-visual-empty">
 												<span
 													className={
 														selectedBusy
-															? "icon-[lucide--loader-circle] block size-6 animate-spin text-[var(--otv-text-3)]"
+															? "icon-[lucide--loader-circle] block size-6 animate-spin text-[var(--cc-text-3)]"
 															: selectedQueued
-																? "icon-[lucide--clock] block size-6 text-[var(--otv-text-3)]"
-																: "icon-[lucide--image] block size-6 text-[var(--otv-text-3)]"
+																? "icon-[lucide--clock] block size-6 text-[var(--cc-text-3)]"
+																: "icon-[lucide--image] block size-6 text-[var(--cc-text-3)]"
 													}
 													aria-hidden="true"
 												/>
@@ -1281,7 +1281,7 @@ export function StoryboardView({
 											</div>
 										)}
 										{selectedBusy && selectedItem.previewUrl ? (
-											<div className="otv-sb-generating-overlay" role="status">
+											<div className="cc-sb-generating-overlay" role="status">
 												{selectedQueued ? (
 													<>
 														<span className="icon-[lucide--clock] block size-3" aria-hidden="true" />
@@ -1299,7 +1299,7 @@ export function StoryboardView({
 								)}
 							</div>
 							{selectedItem.status === "failed" ? (
-								<div className="otv-sb-status-banner" role="alert">
+								<div className="cc-sb-status-banner" role="alert">
 									{t("canvas.storyboard.statusFailed")}
 								</div>
 							) : null}

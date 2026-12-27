@@ -4,9 +4,33 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
-- `ctx.ui.registerComposerButton()` 的贡献新增 `busy()` 与 `subscribeState(listener)`：忙态时宿主把按钮换成转圈、置为 `disabled` 并打上 `aria-busy`，因此悬停/聚焦都收不到事件，说明卡不可能在一次点击之后又出现。此前只能用 `canShowCard()` 拦「开卡」这一步，按钮仍是可悬停的普通按钮，动作已开始执行时卡还会被重新打开。不提供 `subscribeState` 时宿主只读一次 `busy()`（静态忙态），旧宿主忽略这两个字段、行为不变，不需要为它提高 `pluginApiVersion` 下限。
+- 官方插件 `ctx.official.skills` 新增蜂巢技能的 `readSwarm` / `createSwarm` / `updateSwarm` / `deleteSwarm`，`list` 结果新增 `swarm: { color }` 标记；`ctx.official.mcp` 的读写接口新增可选配置落点 `PluginOfficialMcpTarget`（`scope`/`cwd`），可按全局或项目层管理。
+- `registerHook` 新增事件 `AssistantMessagePreCommit`，需要 Plugin API `^2.21.0`：模型写完一条回复、还没显示和保存时先交给插件检查，返回 `reject` 与 `feedback` 就在后台让模型重写。此前只能用 `Stop` 的 `continue-agent`，不合格的回复和打回原因都会显示给用户并留在历史里。`maxRetries`（缺省 3，最多 10）限制重写次数，`onExhausted` 决定用完后交出最后一次回复还是显示错误。注册后该会话场景内的回复不再逐字显示，要等检查通过。`Stop` 的行为不变。
 
-- 新增 `ctx.ui.registerComposerButton()`
+- `ctx.ai` 的 `complete` / `stream` / `chat` 省略 `modelKey` 时，不再要求用户设置过默认模型：没有默认或默认已失效时，依次使用当前会话、最近用过的和第一个可用的模型，与新会话一致。此前用户把默认模型设为「跟随会话」，这些调用会直接失败，即使会话本身能正常对话。`listModels().defaultModel` 同步返回实际会用到的模型。显式传入的 `modelKey` 仍然原样使用，失效时报错。这是宿主行为，类型与 `pluginApiVersion` 不变。
+
+- 新增 `PluginAiError`，需要 Plugin API `^2.21.0`：没有可用模型、模型失效或缺少凭据时，`ctx.ai` 抛出带 `code` 的错误和按界面语言写好的 `message`。此前只有一串带 IPC 前缀的英文，插件无法判断原因，用户也不知道该怎么办。`ctx.ui.notify({ error })` 收到它时，宿主会说明原因并给出去设置模型的按钮，已有插件不用改代码。`notify` 新增可选的 `modelSettingsAction`，用来指定插件自己选的模型失效后去哪里换。导入 `PluginAiError` 的插件装到旧宿主上会加载失败，必须写 `^2.21.0`；只用 `modelSettingsAction` 时旧宿主会忽略它。
+
+- 清单 `themes[]` 新增可选的 `pairing`，需要 Plugin API `^2.22.0`：主题可以指定和自己一起用的新会话页背景、聊天背景与装饰件，用户选中主题时一起换上。此前三者必须由用户分别挑选，成套设计的主题装好后只换了颜色。用户之后仍可单独改，也可以一键恢复；换到别的主题时，没改过的项回到原来的选择。只能引用本插件声明的 id，写错会在校验时报错。
+
+- 新增输入框按钮 `ctx.ui.registerComposerAction()`，需要 Plugin API `^2.15.0` 与新权限 `ui.slot.composer-action`：在输入框模型选择器左侧放图标按钮，声明方式与顶栏动作相同（`useAction` hook，`onClick` / `menuItems` / `popover` 三选一），另有 `busy` 让宿主显示转圈并拦下点击。此前插件只能在输入框下方放开关型的 input action，做不了「对正在写的这段话做点什么」这种一次性动作。按钮放不下时宿主会从右往左收进这一行最右边的收纳，插件不要假定自己一定露在输入框上。
+
+- 输入框按钮的声明新增 `tooltipDescription`（需要 Plugin API `^2.16.0`）与 `tooltipLinks`：悬停提示卡里标题下的一句说明，以及最多 3 个带图标或文字的快捷入口，用来放「设置」这类与按钮相关的去处。
+
+- 新权限 `conversation.draft.write`：输入框按钮通过 `context.draft.replace(text)` 整体替换草稿，用户按撤销能回到替换前。读草稿沿用 `conversation.draft.read`（`context.draft.read()`），未授予时读到空串、写入被忽略。
+
+- 新增 `ctx.conversation.getMessages({ limit })`，需要 Plugin API `^2.16.0` 与 `agent.session.read`：一次性读出当前活动会话最近的消息，与 `useConversationMessages()` 同源。此前在点击回调这类拿不到 hook 的地方，只能从订阅之后的 `message-added` 事件自己攒，订阅之前的历史拿不到；为此在常驻组件里挂 hook 又会让它随流式输出不停重渲。旧宿主上方法不存在，用前判断。
+
+- 离屏截图新增 `exactPixelRatio`：为 true 时按 `pixelRatio` 原样出图，低于显示器缩放也照办。页面缩放最低 0.25（Chromium 的下限），实际倍率看结果的 `scaleFactor`。旧宿主忽略这个字段、照常按显示器缩放出图，不需要为它提高 `pluginApiVersion` 下限。
+
+- `tailwind-theme.css` 登记 `--color-panel`，插件可用 `bg-panel` 取活动面板的底色。
+
+- 官方插件新增 `ctx.official.plugins.hostApiVersion()`：返回正在运行的 Astravia 支持的 Plugin API 版本，`pluginApiVersion` 不变。
+
+- 官方插件 `official.sessions.onRunningChanged` 的事件新增 `cwd` 与 `reason`：会话的工作目录，以及这一轮是正常结束、被中断还是出错。只对用户在桌面端打开过的交互会话提供 `cwd`；旧宿主两者都不提供，仅官方插件可用，`pluginApiVersion` 不变。
+
+- 官方插件 `ctx.official.scheduler` 的任务新增可选运行条件 `precheck`（`command` 与可选的 `timeoutSeconds`，缺省 30 秒）：到点后在项目目录先执行命令，退出码 0 才调用模型，其他退出码跳过本次且不创建会话；`updateTask` 传 `null` 清除，历史记录新增 `precheckOutput`。这是增量字段，旧宿主会忽略；`pluginApiVersion` 不变。
+
 
 - 离屏截图新增 `pixelRatio`：期望的设备像素比（只升不降，上限 4）。此前离屏窗口只能按显示器缩放出图，要更锐的交付图（放大合成的渲染图）只能退回 html-to-image 这类 DOM 克隆方案，既会出现克隆重排导致的多余换行，又依赖插件渲染进程不被节流——应用退到后台就截不动。宿主用窗口与页面缩放同时放大实现，页面布局与不传时一致，实际倍率看结果的 `scaleFactor`。旧宿主忽略这个字段、照常按显示器缩放出图，不需要为它提高 `pluginApiVersion` 下限。
 

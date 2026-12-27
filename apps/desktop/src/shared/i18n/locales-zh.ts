@@ -1,4 +1,5 @@
 import zhAbilities from "./locales/zh/abilities.json";
+import zhAgentSwarm from "./locales/zh/agent-swarm.json";
 import zhAgentTeams from "./locales/zh/agent-teams.json";
 import zhAutomation from "./locales/zh/automation.json";
 import zhBatchTasks from "./locales/zh/batch-tasks.json";
@@ -24,4 +25,5 @@ export const zhResources = {
 	"batch-tasks": zhBatchTasks,
 	automation: zhAutomation,
 	"agent-teams": zhAgentTeams,
+	"agent-swarm": zhAgentSwarm,
 } as const;

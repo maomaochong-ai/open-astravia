@@ -39,11 +39,11 @@ interface ContentNodeHandleProps {
 	channel?: ContentNodePortChannel;
 	compat?: ContentNodePortCompat;
 	pending?: boolean;
-	/** Opens the upstream quick-connect menu when the action handle is clicked (not dragged). */
+	/** Opens the quick-connect menu when the action handle is clicked (not dragged). */
 	onActionClick?: (point: { x: number; y: number }) => void;
 }
 
-/** Upstream magnetic pull distance bounds (NodeFrame updateMagneticHandle). */
+/** Magnetic pull distance bounds for handle dragging. */
 const MAGNET_TARGET_MIN = 10;
 const MAGNET_TARGET_MAX = 52;
 
@@ -68,7 +68,7 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 	const updateMagnetic = useCallback(
 		(clientX: number, clientY: number) => {
 			const handleEl = handleRef.current;
-			const nodeEl = handleEl?.closest(".otv-node") as HTMLElement | null;
+			const nodeEl = handleEl?.closest(".cc-node") as HTMLElement | null;
 			if (!handleEl || !nodeEl) return;
 			const rect = nodeEl.getBoundingClientRect();
 			const nodeW = nodeEl.offsetWidth;
@@ -86,8 +86,8 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 			const targetY = Math.min(maxY, Math.max(minY, localY));
 			const dx = targetX - restX;
 			const dy = targetY - nodeH / 2;
-			handleEl.style.setProperty("--otv-mag-x", `${dx.toFixed(1)}px`);
-			handleEl.style.setProperty("--otv-mag-y", `${dy.toFixed(1)}px`);
+			handleEl.style.setProperty("--cc-mag-x", `${dx.toFixed(1)}px`);
+			handleEl.style.setProperty("--cc-mag-y", `${dy.toFixed(1)}px`);
 			handleEl.dataset.magnetic = "true";
 		},
 		[isLeft],
@@ -97,8 +97,8 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 		const handleEl = handleRef.current;
 		if (!handleEl) return;
 		delete handleEl.dataset.magnetic;
-		handleEl.style.setProperty("--otv-mag-x", "0px");
-		handleEl.style.setProperty("--otv-mag-y", "0px");
+		handleEl.style.setProperty("--cc-mag-x", "0px");
+		handleEl.style.setProperty("--cc-mag-y", "0px");
 	}, []);
 
 	const handleLeave = useCallback(
@@ -126,7 +126,7 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 			/>
 			<div
 				ref={zoneRef}
-				className={`otv-handle-zone nodrag ${isLeft ? "otv-handle-zone-left" : "otv-handle-zone-right"}`}
+				className={`cc-handle-zone nodrag ${isLeft ? "cc-handle-zone-left" : "cc-handle-zone-right"}`}
 				aria-hidden="true"
 				onMouseMove={onZoneMove}
 				onMouseDown={onZoneMove}
@@ -140,11 +140,11 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 				title={tooltip}
 				aria-label={label}
 				data-active={active || selected ? "true" : undefined}
-				className={`content-creation-node-action-handle otv-handle otv-handle-port otv-port-ch-${channel} ${
+				className={`content-creation-node-action-handle cc-handle cc-handle-port cc-port-ch-${channel} ${
 					isLeft
-						? "otv-handle-left content-creation-node-action-handle-left"
-						: "otv-handle-right content-creation-node-action-handle-right"
-				}${compat ? ` ${compat}` : ""}${pending ? " otv-handle-pending" : ""}`}
+						? "cc-handle-left content-creation-node-action-handle-left"
+						: "cc-handle-right content-creation-node-action-handle-right"
+				}${compat ? ` ${compat}` : ""}${pending ? " cc-handle-pending" : ""}`}
 				onMouseMove={onZoneMove}
 				onMouseLeave={handleLeave}
 				onClick={(event) => {
@@ -155,7 +155,7 @@ export const ContentNodeHandle = memo(function ContentNodeHandle({
 				}}
 			>
 				<span aria-hidden="true">+</span>
-				<span className="otv-handle-tooltip" role="tooltip">
+				<span className="cc-handle-tooltip" role="tooltip">
 					{tooltip}
 				</span>
 			</Handle>

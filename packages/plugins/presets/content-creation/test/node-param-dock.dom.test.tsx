@@ -67,17 +67,17 @@ describe("NodeParamDock", () => {
 		const { container } = render(<NodeParamDock node={createNode(data)} />);
 
 		const wrap = screen.getByTestId("node-param-dock");
-		expect(wrap.className).toContain("otv-param-dock-wrap");
+		expect(wrap.className).toContain("cc-param-dock-wrap");
 		expect(wrap.getAttribute("data-node-id")).toBe("n1");
 		expect(wrap.getAttribute("data-placement")).toBe("bottom");
 		expect(wrap.getAttribute("data-expanded")).toBe("false");
-		const dock = container.querySelector(".otv-param-dock");
+		const dock = container.querySelector(".cc-param-dock");
 		expect(dock).toBeTruthy();
-		expect(dock?.className).toContain("otv-param-dock-slim");
-		expect(container.querySelectorAll(".otv-param-dock")).toHaveLength(1);
-		expect(container.querySelector(".otv-param-dock-wrap [data-node-editor-panel]")).toBeNull();
-		expect(container.querySelector(".otv-dock-body")).toBeTruthy();
-		expect(container.querySelector(".otv-dock-header")).toBeNull();
+		expect(dock?.className).toContain("cc-param-dock-slim");
+		expect(container.querySelectorAll(".cc-param-dock")).toHaveLength(1);
+		expect(container.querySelector(".cc-param-dock-wrap [data-node-editor-panel]")).toBeNull();
+		expect(container.querySelector(".cc-dock-body")).toBeTruthy();
+		expect(container.querySelector(".cc-dock-header")).toBeNull();
 		expect(screen.getByTestId("dock-editor").getAttribute("data-kind")).toBe("image-generator");
 		expect(editorProps.current?.kind).toBe("image-generator");
 		expect(editorProps.current?.onUpdate).toBe(data.onUpdate);
@@ -226,7 +226,7 @@ describe("NodeParamDock", () => {
 		const stageDock = screen.getByTestId("stage3d-param-dock");
 		expect(stageDock.getAttribute("data-placement")).toBe("bottom");
 		expect(stageDock.getAttribute("data-expanded")).toBe("false");
-		expect(stageDock.querySelectorAll(".otv-param-dock")).toHaveLength(1);
+		expect(stageDock.querySelectorAll(".cc-param-dock")).toHaveLength(1);
 		const openWorkbenchButton = screen.getByTitle("studio.d3d.openHint");
 		expect(openWorkbenchButton.textContent).toContain("studio.d3d.openEditor");
 
@@ -254,7 +254,7 @@ describe("NodeParamDock", () => {
 		expect(editorDock.getAttribute("data-expanded")).toBe("false");
 		expect(editorDock.textContent).toContain("9:16");
 		expect(editorDock.textContent).toContain("studio.editor.chip.clips");
-		expect(editorDock.querySelectorAll(".otv-param-dock")).toHaveLength(1);
+		expect(editorDock.querySelectorAll(".cc-param-dock")).toHaveLength(1);
 		fireEvent.click(screen.getByTestId("dock-open-video-editor-btn"));
 		expect(onEditorAction).toHaveBeenCalledWith("open");
 		fireEvent.click(screen.getByTestId("dock-editor-quick-compose"));

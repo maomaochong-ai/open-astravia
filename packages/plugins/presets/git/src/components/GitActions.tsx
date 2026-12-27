@@ -1,5 +1,12 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { ButtonGroup, ButtonGroupItem } from "@astravia-org/ui";
+import {
+	ButtonGroupItem,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@astravia-org/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	aheadBehind,
@@ -15,7 +22,7 @@ import {
 } from "../git/run";
 import { emitRefreshSignal, notifyError, onRefreshSignal } from "../git/runtime";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { FetchIcon, PullIcon, PushIcon, SyncIcon } from "./icons";
+import { ChevronIcon, FetchIcon, PullIcon, PushIcon, RefreshIcon, SyncIcon } from "./icons";
 
 type ActionKind = "fetch" | "pull" | "push" | "sync";
 
@@ -26,11 +33,12 @@ interface PendingPublish {
 }
 
 /**
- * Left-side action row in the changes toolbar: fetch / pull / push (with
- * ahead-behind counts) plus the working-tree added/deleted line totals. Reloads
- * on the shared refresh signal and after each action.
+ * Everything between this branch and its remote, at the end of the panel's top
+ * bar: one press syncs, the menu holds the single steps. The counts say how far
+ * apart the two are and reload on the shared refresh signal. Renders items for
+ * the `ButtonGroup` it sits in.
  */
-export function GitActions({ root, labelled = false }: { root: string; labelled?: boolean }): JSX.Element {
+export function GitActions({ root, onRefresh }: { root: string; onRefresh: () => void }): JSX.Element {
 	const { t } = useTranslation();
 	const [ab, setAb] = useState<{ ahead: number; behind: number } | null>(null);
 	const [stat, setStat] = useState({ additions: 0, deletions: 0, untrackedTruncated: false });
@@ -124,78 +132,60 @@ export function GitActions({ root, labelled = false }: { root: string; labelled?
 		});
 	}, [pendingPublish, runAction, root]);
 
-	const spin = (kind: ActionKind): string => (busy === kind ? "animate-spin" : "");
-
-	/** One toolbar action, rendered either as a bare icon or as a labelled segment. */
-	const items: Array<{
-		kind: ActionKind;
-		/** Visible label; kept short so the segments stay compact. */
-		label: string;
-		/** Tooltip, where the longer explanation lives. */
-		title: string;
-		icon: (className: string) => JSX.Element;
-		count?: number;
-		tone?: string;
-		onClick: () => void;
-	}> = [
+	const entries: Array<{ label: string; icon: JSX.Element; count?: string; onSelect: () => void }> = [
+		{ label: t("action.fetch"), icon: <FetchIcon className="size-3.5" />, onSelect: () => runAction("fetch", async () => (await gitFetch(root), "done")) },
 		{
-			kind: "fetch",
-			label: t("action.fetch"),
-			title: t("action.fetch"),
-			icon: (cn) => <FetchIcon className={cn} />,
-			onClick: () => runAction("fetch", async () => (await gitFetch(root), "done")),
-		},
-		{
-			kind: "pull",
 			label: t("action.pull"),
-			title: t("action.pull"),
-			icon: (cn) => <PullIcon className={cn} />,
-			count: ab && ab.behind > 0 ? ab.behind : undefined,
-			tone: "text-sky-500",
-			onClick: () => runAction("pull", async () => (await gitPull(root), "done")),
+			icon: <PullIcon className="size-3.5" />,
+			count: ab && ab.behind > 0 ? `↓${ab.behind}` : undefined,
+			onSelect: () => runAction("pull", async () => (await gitPull(root), "done")),
 		},
-		{
-			kind: "push",
-			label: t("action.push"),
-			title: t("action.push"),
-			icon: (cn) => <PushIcon className={cn} />,
-			count: ab && ab.ahead > 0 ? ab.ahead : undefined,
-			tone: "text-emerald-500",
-			onClick: handlePush,
-		},
-		{ kind: "sync", label: t("action.syncLabel"), title: t("action.sync"), icon: (cn) => <SyncIcon className={cn} />, onClick: handleSync },
+		{ label: t("action.push"), icon: <PushIcon className="size-3.5" />, count: ab && ab.ahead > 0 ? `↑${ab.ahead}` : undefined, onSelect: handlePush },
 	];
 
 	return (
-		<div className="flex items-center gap-2">
-			{/* 宿主按钮组：宽面板下多显示一行文案，窄面板下只留图标。 */}
-			<ButtonGroup blur={false}>
-				{items.map((item) => {
-					const count =
-						item.count !== undefined ? (
-							<span className={`text-[11px] font-semibold tabular-nums leading-none ${item.tone ?? ""}`}>{item.count}</span>
-						) : null;
-					const label =
-						labelled || count ? (
-							<span className="inline-flex items-center gap-1">
-								{labelled && <span className="text-[12px] font-normal">{item.label}</span>}
-								{count}
-							</span>
-						) : undefined;
-					return (
-						<ButtonGroupItem
-							key={item.kind}
-							title={item.count ? `${item.title} (${item.count})` : item.title}
-							aria-label={item.title}
-							disabled={busy !== null}
-							onClick={item.onClick}
-							icon={item.icon(`h-4 w-4 ${item.count ? (item.tone ?? "") : "text-muted-foreground"} ${spin(item.kind)}`)}
-							label={label}
-							className={label ? "px-2" : undefined}
-						/>
-					);
-				})}
-			</ButtonGroup>
+		<>
+			<ButtonGroupItem
+				icon={<SyncIcon className={`size-3.5 ${busy ? "animate-spin" : ""}`} />}
+				label={
+					<span className="flex items-center gap-1.5 tabular-nums">
+						{/* 窄面板里只留图标和数字。 */}
+						<span className="@max-[520px]:hidden">{t("action.syncLabel")}</span>
+						{ab && ab.behind > 0 && <span className="text-sky-500">↓{ab.behind}</span>}
+						{ab && ab.ahead > 0 && <span className="text-[var(--git-added)]">↑{ab.ahead}</span>}
+					</span>
+				}
+				disabled={busy !== null}
+				title={t("action.sync")}
+				aria-label={t("action.sync")}
+				onClick={handleSync}
+				className="px-2.5 text-[12px]"
+			/>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<ButtonGroupItem
+						icon={<ChevronIcon className="size-3.5" />}
+						disabled={busy !== null}
+						title={t("action.syncMore")}
+						aria-label={t("action.syncMore")}
+						className="w-7"
+					/>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" data-astravia-plugin-root="git">
+					{entries.map(({ label, icon, count, onSelect }) => (
+						<DropdownMenuItem key={label} onSelect={onSelect}>
+							{icon}
+							{label}
+							{count && <span className="ml-auto pl-6 text-[11px] tabular-nums text-muted-foreground">{count}</span>}
+						</DropdownMenuItem>
+					))}
+					<DropdownMenuSeparator />
+					<DropdownMenuItem onSelect={onRefresh}>
+						<RefreshIcon className="size-3.5" />
+						{t("action.refresh")}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
 
 			{stat.additions > 0 && (
 				<span
@@ -222,6 +212,6 @@ export function GitActions({ root, labelled = false }: { root: string; labelled?
 				onConfirm={confirmPublish}
 				onCancel={() => setPendingPublish(null)}
 			/>
-		</div>
+		</>
 	);
 }

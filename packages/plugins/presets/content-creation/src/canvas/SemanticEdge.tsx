@@ -95,7 +95,7 @@ function getCardBorderPoint(
 	}
 }
 
-/** Port of upstream `computeEdgeAnchors`: edge leaves/enters the card border with short stems. */
+/** Edge leaves/enters the card border with short stems. */
 export function computeContentEdgeAnchors(params: {
 	sourceX: number;
 	sourceY: number;
@@ -181,7 +181,7 @@ export function buildContentEdgePath(
 	return [edgePath, labelX, labelY];
 }
 
-/** Port of upstream `SemanticEdge`: channel-colored stemmed bezier, flow overlay and hover delete pill. */
+/** Semantic edge: channel-colored stemmed bezier, flow overlay and hover delete pill. */
 export function ContentSemanticEdge({
 	id,
 	source,
@@ -237,47 +237,52 @@ export function ContentSemanticEdge({
 					markerEnd={markerEnd}
 					style={style}
 					interactionWidth={24}
-					className={`otv-semantic-edge-path otv-edge-ch-${channel}`}
+					className={`cc-semantic-edge-path cc-edge-ch-${channel}`}
 				/>
 				{showFlow ? (
 					<path
 						d={edgePath}
 						fill="none"
-						className={`otv-edge-flow-overlay otv-edge-ch-${channel}`}
+						className={`cc-edge-flow-overlay cc-edge-ch-${channel}`}
 						aria-hidden="true"
 					/>
 				) : null}
 			</g>
-			<EdgeLabelRenderer>
-				<div
-					className={`otv-edge-label-pill nodrag nopan otv-edge-pill-ch-${channel}${selected ? " selected" : ""}${
-						hovered ? " hovered" : ""
-					}${!semanticLabel ? " otv-edge-pill-empty" : ""}`}
-					style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-					onMouseEnter={() => setHovered(true)}
-					onMouseLeave={() => setHovered(false)}
-				>
-					{semanticLabel ? (
-						<span className="otv-edge-label-text">
-							<span className={`otv-port-dot otv-port-ch-${channel}`} aria-hidden="true" />
-							<span>{semanticLabel}</span>
-						</span>
-					) : null}
-					<button
-						type="button"
-						className="otv-edge-delete-btn"
-						aria-label={semanticLabel ? `断开「${semanticLabel}」连线` : "断开连线"}
-						title={semanticLabel ? `${semanticLabel} · 断开连线` : "断开连线"}
-						onMouseDown={(event) => event.stopPropagation()}
-						onClick={(event) => {
-							event.stopPropagation();
-							edgeData?.onDelete?.(id);
-						}}
+			{/* Idle unlabeled edges do not need an absolutely positioned pill + button in the DOM:
+			    large template graphs carry hundreds of edges and each extra layer costs raster work on
+			    every zoom step. The pill mounts when a label exists or the edge is hovered/selected. */}
+			{semanticLabel || hovered || selected ? (
+				<EdgeLabelRenderer>
+					<div
+						className={`cc-edge-label-pill nodrag nopan cc-edge-pill-ch-${channel}${selected ? " selected" : ""}${
+							hovered ? " hovered" : ""
+						}${!semanticLabel ? " cc-edge-pill-empty" : ""}`}
+						style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+						onMouseEnter={() => setHovered(true)}
+						onMouseLeave={() => setHovered(false)}
 					>
-						<span className="icon-[lucide--x] block size-3" aria-hidden="true" />
-					</button>
-				</div>
-			</EdgeLabelRenderer>
+						{semanticLabel ? (
+							<span className="cc-edge-label-text">
+								<span className={`cc-port-dot cc-port-ch-${channel}`} aria-hidden="true" />
+								<span>{semanticLabel}</span>
+							</span>
+						) : null}
+						<button
+							type="button"
+							className="cc-edge-delete-btn"
+							aria-label={semanticLabel ? `断开「${semanticLabel}」连线` : "断开连线"}
+							title={semanticLabel ? `${semanticLabel} · 断开连线` : "断开连线"}
+							onMouseDown={(event) => event.stopPropagation()}
+							onClick={(event) => {
+								event.stopPropagation();
+								edgeData?.onDelete?.(id);
+							}}
+						>
+							<span className="icon-[lucide--x] block size-3" aria-hidden="true" />
+						</button>
+					</div>
+				</EdgeLabelRenderer>
+			) : null}
 		</>
 	);
 }

@@ -600,6 +600,17 @@ export function AppearanceSettingsView({ model }: { model: AppearanceSettingsMod
 						labels={{ title: model.labels.sections.theme, ...model.labels.colorThemes }}
 						onSelect={model.actions.changeThemeName}
 					/>
+					{model.themePairing && (
+						// 高度固定：恢复按钮出现和消失时，下面的设置项不跟着跳。
+						<div className="mt-4 flex min-h-8 items-center justify-between gap-4">
+							<p className="text-[12px] text-muted-foreground">{model.labels.themePairing[model.themePairing]}</p>
+							{model.themePairing === "changed" && (
+								<Button variant="secondary" size="sm" onClick={model.actions.restoreThemePairing}>
+									{model.labels.themePairing.restore}
+								</Button>
+							)}
+						</div>
+					)}
 				</div>
 			)}
 

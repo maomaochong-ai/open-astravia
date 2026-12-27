@@ -62,6 +62,10 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 			permissions.require("agent.session.write");
 			await pluginHostBridge.conversation.abort();
 		},
+		getMessages: (options) => {
+			permissions.require("agent.session.read");
+			return pluginHostBridge.conversation.getMessages(options);
+		},
 		getGenerationMetrics: () => {
 			requireGenerationMetricsPermission(permissions);
 			return pluginHostBridge.conversation.getGenerationMetrics();

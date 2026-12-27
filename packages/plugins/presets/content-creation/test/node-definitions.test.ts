@@ -45,6 +45,7 @@ describe("content node definitions", () => {
 			"audio",
 		]);
 		expect(getContentNodeDefinition("prompt").inputs).toMatchObject([
+			{ id: "prompt", dataType: "prompt", multiple: true },
 			{ id: "media", dataType: "media", multiple: true },
 		]);
 		expect(getContentNodeDefinition("prompt").outputs[0]).toMatchObject({
@@ -65,6 +66,7 @@ describe("content node definitions", () => {
 
 		expect(resolveContentConnection(project, prompt, video)).toEqual({ sourceHandle: "text", targetHandle: "prompt" });
 		expect(listCompatibleNodeKinds(project, prompt, "source", "text")).toEqual([
+			"prompt",
 			"script",
 			"image-generator",
 			"video-generator",
@@ -74,5 +76,22 @@ describe("content node definitions", () => {
 			"director",
 			"output",
 		]);
+	});
+
+	it("lets a text node receive both text and media references", () => {
+		const project = createContentProject("C:/project");
+		const upstreamPrompt = node("upstream-text", "prompt");
+		const upstreamImage = node("upstream-image", "image-generator");
+		const prompt = node("target-text", "prompt");
+		project.graph.nodes.push(upstreamPrompt, upstreamImage, prompt);
+
+		expect(resolveContentConnection(project, upstreamPrompt, prompt)).toEqual({
+			sourceHandle: "text",
+			targetHandle: "prompt",
+		});
+		expect(resolveContentConnection(project, upstreamImage, prompt)).toEqual({
+			sourceHandle: "image",
+			targetHandle: "media",
+		});
 	});
 });

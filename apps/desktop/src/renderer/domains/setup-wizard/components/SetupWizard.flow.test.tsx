@@ -84,6 +84,13 @@ function installAstraviaStub(): void {
 	Object.defineProperty(window, "astravia", {
 		configurable: true,
 		value: {
+			config: {
+				get: vi.fn(async () => ({
+					defaultExecutionMode: "sandbox",
+					sandbox: { status: "available" },
+				})),
+				set: vi.fn(async () => undefined),
+			},
 			auth: {
 				startOAuth: vi.fn(async () => undefined),
 				reopenOAuth: vi.fn(async () => undefined),
@@ -120,6 +127,9 @@ describe("SetupWizard 引导流程", () => {
 		expect(screen.getByTestId("language-step")).toBeTruthy();
 
 		clickText("setupWizard.next");
+		expect(screen.getByText("setupWizard.executionMode.title")).toBeTruthy();
+
+		clickText("setupWizard.next");
 		expect(screen.getByText("login.oauthButton")).toBeTruthy();
 		expect(screen.queryByText("setupWizard.login.signedInTitle")).toBeNull();
 
@@ -143,6 +153,10 @@ describe("SetupWizard 引导流程", () => {
 		expect(screen.queryByTestId("welcome-step")).toBeNull();
 
 		clickText("setupWizard.back");
+		expect(screen.getByText("setupWizard.executionMode.title")).toBeTruthy();
+		expect(screen.queryByTestId("welcome-step")).toBeNull();
+
+		clickText("setupWizard.back");
 		expect(screen.getByTestId("language-step")).toBeTruthy();
 	});
 
@@ -154,6 +168,9 @@ describe("SetupWizard 引导流程", () => {
 		});
 		// 在语言外观步变为已登录不应跳到欢迎页
 		expect(screen.getByTestId("language-step")).toBeTruthy();
+
+		clickText("setupWizard.next");
+		expect(screen.getByText("setupWizard.executionMode.title")).toBeTruthy();
 
 		clickText("setupWizard.next");
 		expect(screen.getByText("setupWizard.login.signedInTitle")).toBeTruthy();
@@ -169,6 +186,9 @@ describe("SetupWizard 引导流程", () => {
 
 	it("未登录时可从登录步继续到欢迎页，跳过会关闭并标记完成", () => {
 		renderWizard();
+		clickText("setupWizard.next");
+		expect(screen.getByText("setupWizard.executionMode.title")).toBeTruthy();
+
 		clickText("setupWizard.next");
 		expect(screen.getByText("login.oauthButton")).toBeTruthy();
 
@@ -187,6 +207,8 @@ describe("SetupWizard 引导流程", () => {
 		renderWizard(store);
 
 		expect(screen.getByTestId("language-step")).toBeTruthy();
+		clickText("setupWizard.next");
+		expect(screen.getByText("setupWizard.executionMode.title")).toBeTruthy();
 		clickText("setupWizard.next");
 		expect(screen.getByTestId("welcome-step")).toBeTruthy();
 	});

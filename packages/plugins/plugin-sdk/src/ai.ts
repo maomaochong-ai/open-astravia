@@ -95,6 +95,45 @@ export interface PluginAiCompleteResult {
 	usage: PluginAiUsage;
 }
 
+/**
+ * Model setup problems the user can fix, as opposed to a provider or network failure:
+ * - `model-not-configured`: the host has no usable model at all.
+ * - `model-unavailable`: the model was removed, disabled or does not accept text.
+ * - `credentials-missing`: the model exists but its provider has no usable credentials.
+ */
+export type PluginAiErrorCode = "model-not-configured" | "model-unavailable" | "credentials-missing";
+
+export interface PluginAiFailure {
+	code: PluginAiErrorCode;
+	/** Localized by the host; safe to show as is. */
+	message: string;
+	/** `"request"` when the plugin passed `modelKey`, `"default"` when the host picked the model. */
+	modelSource: "request" | "default";
+	modelKey?: string;
+	provider?: string;
+}
+
+/**
+ * Thrown by `ctx.ai.complete()` / `stream()` / `chat()` when no request could be made because of
+ * the model setup. Pass it to `ctx.ui.notify({ error })` and the host explains the cause and links
+ * to the right settings page.
+ */
+export class PluginAiError extends Error {
+	readonly code: PluginAiErrorCode;
+	readonly modelSource: "request" | "default";
+	readonly modelKey?: string;
+	readonly provider?: string;
+
+	constructor(failure: PluginAiFailure) {
+		super(failure.message);
+		this.name = "PluginAiError";
+		this.code = failure.code;
+		this.modelSource = failure.modelSource;
+		this.modelKey = failure.modelKey;
+		this.provider = failure.provider;
+	}
+}
+
 export interface PluginAiTextDeltaEvent {
 	/** Newly generated text in this event. */
 	delta: string;

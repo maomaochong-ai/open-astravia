@@ -15,8 +15,9 @@ import type {
 	PromptSegment,
 	WorkflowNode,
 } from "./document-schema";
+import { defaultVideoImageRole } from "./media-roles";
 import { getDefaultNodePurpose } from "./node-semantics";
-import { toUpstreamModelField } from "./upstream-names";
+import { toTemplateModelField } from "./template-names";
 
 export function serializeContentProject(project: ContentProjectDocument): ContentProjectFile {
 	const nodesById = new Map(project.graph.nodes.map((node) => [node.id, node]));
@@ -90,13 +91,18 @@ function serializeNode(
 		purpose: node.purpose?.trim() || getDefaultNodePurpose(node.kind),
 	};
 	if (node.kind === "prompt") {
+		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
 		return {
 			...common,
 			type: "prompt",
-			content: serializePromptContent(node),
+			content: serializePromptContent(node, promptSources[0]),
 			inputs: {
+				promptSources,
 				mediaSources: serializeMediaInputs(node, edges, nodesById, assetKinds, "media", "reference"),
 			},
+			...(node.data.modelKey
+				? { modelKey: node.data.modelKey, model: toTemplateModelField(node.data.modelKey) ?? node.data.modelKey }
+				: {}),
 			produces: { type: "prompt" },
 		};
 	}
@@ -132,7 +138,7 @@ function serializeNode(
 				: {}),
 			...(node.data.outputText ? { outputText: node.data.outputText } : {}),
 			...(node.data.modelKey
-				? { modelKey: node.data.modelKey, model: toUpstreamModelField(node.data.modelKey) ?? node.data.modelKey }
+				? { modelKey: node.data.modelKey, model: toTemplateModelField(node.data.modelKey) ?? node.data.modelKey }
 				: {}),
 			...(node.data.errorMessage ? { errorMessage: node.data.errorMessage } : {}),
 			produces: { type: "prompt" },
@@ -167,6 +173,9 @@ function serializeNode(
 	}
 	if (node.kind === "video-generator") {
 		const promptSources = serializeNodeSources(node.id, "prompt", edges, nodesById);
+		const imageEdgeCount = edges.filter(
+			(edge) => edge.target === node.id && edge.targetHandle === "image",
+		).length;
 		return {
 			...common,
 			type: "video-generator",
@@ -174,7 +183,15 @@ function serializeNode(
 			inputs: {
 				promptSources,
 				mediaSources: [
-					...serializeMediaInputs(node, edges, nodesById, assetKinds, "image", "firstFrame", "image"),
+					...serializeMediaInputs(
+						node,
+						edges,
+						nodesById,
+						assetKinds,
+						"image",
+						defaultVideoImageRole(imageEdgeCount),
+						"image",
+					),
 					...serializeMediaInputs(node, edges, nodesById, assetKinds, "video", "referenceVideos", "video"),
 					...serializeMediaInputs(node, edges, nodesById, assetKinds, "audio", "referenceAudios", "audio"),
 				],

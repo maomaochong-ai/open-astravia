@@ -137,6 +137,7 @@ export const createDesktopCodingAgentSessionExecutionEnvironment: CodingAgentSes
 						cwd: context.cwd,
 						resolveShell: host.resolveShell,
 						environment: command.commandEnvironment,
+						unsandboxedCommandOperations: command.commandOperations,
 						protectedDirectories: host.protectedCommandDirectories,
 						editPathPolicy: host.editPathPolicy,
 						writePathPolicy: host.writePathPolicy,

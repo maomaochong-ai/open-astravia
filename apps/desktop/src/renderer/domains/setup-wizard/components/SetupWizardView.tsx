@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import type { SetupWizardModel } from "../hooks/useSetupWizard";
 import type { SetupWizardStepId } from "../steps";
 import { CloudLoginStep } from "@shared/components/cloud-slots";
+import { ExecutionModeStep } from "./steps/ExecutionModeStep";
 import { LanguageAppearanceStep } from "./steps/LanguageAppearanceStep";
 import { PermissionsStep } from "./steps/PermissionsStep";
 import { WelcomeStep } from "./steps/WelcomeStep";
@@ -20,6 +21,8 @@ function StepBody({
 			return <PermissionsStep />;
 		case "languageAppearance":
 			return <LanguageAppearanceStep />;
+		case "executionMode":
+			return <ExecutionModeStep />;
 		case "login":
 			// lite 构建下 steps 列表不含 login，此分支不可达（槽位渲染 null 兜底）
 			return <CloudLoginStep onSuccess={onLoginSuccess} />;

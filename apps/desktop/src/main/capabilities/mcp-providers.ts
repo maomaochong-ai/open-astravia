@@ -19,15 +19,15 @@ export function registerDesktopMcpProviders(registry: CapabilityRegistry): Dispo
 	const mcp = getDesktopMcpSettingsService();
 	return registry.registerOwner(DOMAIN_MCP_PROVIDER_OWNER, [
 		bindCapability(DOMAIN_MCP_CAPABILITIES.LIST_SERVERS, {
-			execute: async (_input, context) => {
+			execute: async (input, context) => {
 				assertNotAborted(context.signal);
-				return mcp.list();
+				return mcp.list(input);
 			},
 		}),
 		bindCapability(DOMAIN_MCP_CAPABILITIES.GET_SERVER, {
-			execute: async ({ name }, context) => {
+			execute: async ({ name, scope, cwd }, context) => {
 				assertNotAborted(context.signal);
-				return mcp.get(name);
+				return mcp.get(name, { scope, cwd });
 			},
 		}),
 		bindCapability(DOMAIN_MCP_CAPABILITIES.UPSERT_SERVER, {

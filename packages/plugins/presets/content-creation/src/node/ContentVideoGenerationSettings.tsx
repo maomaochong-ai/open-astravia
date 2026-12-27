@@ -6,6 +6,7 @@ import { resolveSupportedModelOption } from "../generation/model-options";
 import type { ContentGenerationModeId, ContentModelDescriptor } from "../generation/types";
 import type { ContentNodeData } from "../project/types";
 import { CONTENT_GENERATION_TRIGGER_CLASS } from "./content-generation-control-styles";
+import { getPluginPortalTarget } from "../canvas/plugin-portal";
 import { useCanvasOverlayOutsideDismiss } from "./use-canvas-overlay-dismiss";
 
 const AUTOMATIC_ASPECT_RATIO = "__automatic__";
@@ -15,6 +16,8 @@ type VideoGenerationMethod = "text" | "frames" | "omni";
 interface ContentVideoGenerationSettingsProps {
 	draft: ContentNodeData;
 	model?: ContentModelDescriptor;
+	/** Effective mode the references resolved to; falls back to the saved mode. */
+	modeId?: string;
 	resolvedAspectRatio?: string;
 	onChange: (data: ContentNodeData) => void;
 }
@@ -22,6 +25,7 @@ interface ContentVideoGenerationSettingsProps {
 export function ContentVideoGenerationSettings({
 	draft,
 	model,
+	modeId,
 	resolvedAspectRatio,
 	onChange,
 }: ContentVideoGenerationSettingsProps) {
@@ -38,8 +42,11 @@ export function ContentVideoGenerationSettings({
 	const resolution = resolveSupportedModelOption(draft.resolution, resolutions, model?.defaultResolution);
 	const resolutionLabel = resolution ? translateResolutionOption(t, resolution) : undefined;
 	const availableMethods = videoMethods(model);
-	const method = resolveVideoMethod(draft.modeId, availableMethods);
-	const selectedMode = model?.modes.find((candidate) => candidate.id === availableMethods[method ?? "frames"]);
+	const effectiveModeId = modeId ?? draft.modeId;
+	const method = resolveVideoMethod(effectiveModeId, availableMethods);
+	const selectedMode =
+		model?.modes.find((candidate) => candidate.id === effectiveModeId) ??
+		model?.modes.find((candidate) => candidate.id === availableMethods[method ?? "frames"]);
 	const configurableAspectRatio = selectedMode?.aspectRatioPolicy !== "input-derived";
 	const aspectRatio = configurableAspectRatio ? draft.aspectRatio ?? AUTOMATIC_ASPECT_RATIO : AUTOMATIC_ASPECT_RATIO;
 	const audioGeneration = selectedMode?.audioGeneration ?? "none";
@@ -76,7 +83,7 @@ export function ContentVideoGenerationSettings({
 			{open ? (
 				<PopoverContent
 					ref={contentRef}
-					data-astravia-plugin-root="content-creation"
+					portalContainer={getPluginPortalTarget() ?? undefined}
 					align="start"
 					side="top"
 					sideOffset={10}

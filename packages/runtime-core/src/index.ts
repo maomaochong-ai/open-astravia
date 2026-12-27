@@ -36,6 +36,7 @@ export type {
 	ToolUpdateEvent,
 	UsageUpdateEvent,
 } from "./contracts.js";
+export { DEFAULT_SESSION_EXECUTION_MODE } from "./contracts.js";
 export {
 	applyConversationDocumentCommand,
 	type ConversationAgentAuthorReference,

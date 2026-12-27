@@ -9,10 +9,10 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError } from "../../protocol/index.js";
-import { TruncatedProviderStreamError } from "../../provider-kit/index.js";
+import { MalformedToolCallTracker, TruncatedProviderStreamError } from "../../provider-kit/index.js";
 import type { LanguageModelStream } from "../../runtime/language-model-adapter.js";
 import type { AssistantMessage, Model, StopReason, TextContent, ThinkingContent, ToolCall } from "../../types.js";
-import { parseStreamingJson } from "../../utils/json-parse.js";
+import { parseStreamingJson, parseToolArgumentsStrict } from "../../utils/json-parse.js";
 
 type BedrockStreamBlock = (TextContent | ThinkingContent | ToolCall) & { partialJson?: string };
 
@@ -25,6 +25,7 @@ interface ActiveBlock {
 export class BedrockEventReducer {
 	readonly #activeBlocks = new Map<number, ActiveBlock>();
 	readonly #closedBlocks = new Set<number>();
+	readonly #malformedToolCalls = new MalformedToolCallTracker();
 	#messageStarted = false;
 	#messageStopped = false;
 
@@ -92,6 +93,7 @@ export class BedrockEventReducer {
 		if (!this.#messageStarted) this.#fail("Stream ended without messageStart");
 		if (!this.#messageStopped) this.#truncated("Stream ended without messageStop");
 		if (this.#activeBlocks.size > 0) this.#fail("Stream ended with open content blocks");
+		this.#malformedToolCalls.assertSettled(this.output, this.model);
 	}
 
 	#startMessage(role: string | undefined): void {
@@ -190,7 +192,15 @@ export class BedrockEventReducer {
 		} else if (block.type === "thinking") {
 			this.stream.push({ type: "thinking_end", contentIndex, content: block.thinking, partial: this.output });
 		} else {
-			if (block.partialJson) block.arguments = parseStreamingJson(block.partialJson);
+			if (block.partialJson) {
+				const parsed = parseToolArgumentsStrict(block.partialJson);
+				if (parsed.ok) {
+					block.arguments = parsed.value;
+				} else {
+					block.arguments = parseStreamingJson(block.partialJson);
+					this.#malformedToolCalls.record(contentIndex);
+				}
+			}
 			Reflect.deleteProperty(block, "partialJson");
 			this.stream.push({ type: "toolcall_end", contentIndex, toolCall: block, partial: this.output });
 		}

@@ -11,9 +11,12 @@ export const HOOK_EVENT_NAMES = [
 	"SubagentStart",
 	"SubagentStop",
 	"Stop",
+	"AssistantMessagePreCommit",
 ] as const;
 
 export type HookEventName = (typeof HOOK_EVENT_NAMES)[number];
+/** Events a Codex or Claude Code command hook can be configured for. */
+export type CommandHookEventName = Exclude<HookEventName, "AssistantMessagePreCommit">;
 export type HookPermissionMode = "default" | "acceptEdits" | "plan" | "dontAsk" | "bypassPermissions";
 export type SessionStartSource = "startup" | "resume" | "clear" | "compact";
 /**
@@ -68,7 +71,7 @@ export interface HookDiagnostic {
 }
 
 export interface ConfiguredHookHandler {
-	eventName: HookEventName;
+	eventName: CommandHookEventName;
 	matcher?: string;
 	command: string;
 	args?: readonly string[];
@@ -281,7 +284,17 @@ export interface HookHandlerOutcome {
 	permissionMessage?: string;
 }
 
+/** A finished reply the host must withhold and ask the model to write again. */
+export interface HookReplyRejection {
+	/** For the model only; hosts must not show or store it. */
+	feedback: string;
+	maxRetries?: number;
+	onExhausted: "deliver" | "fail";
+}
+
 export interface HookDispatchEffect {
+	/** `AssistantMessagePreCommit` only. */
+	replyRejection?: HookReplyRejection;
 	shouldStop: boolean;
 	stopReason?: string;
 	shouldBlock: boolean;

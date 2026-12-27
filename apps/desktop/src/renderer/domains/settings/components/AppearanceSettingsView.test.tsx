@@ -76,6 +76,7 @@ function model(
 		activeUiThemeId: "default",
 		labels: {
 			colorThemes: { close: "关闭主题", description: "点一下即可换上", viewMore: "查看更多" },
+			themePairing: { intact: "已跟随主题", changed: "已单独改过", restore: "恢复默认搭配" },
 			newSessionDecorHint: "newSessionDecorHint",
 			newSessionDecorTitle: "新会话页装饰",
 			ornamentHint: "ornamentHint",
@@ -140,6 +141,7 @@ function model(
 		chatBackgroundId: "none",
 		chatBackgroundOptions: [{ active: true, hint: "chatBackgroundNoneHint", id: "none", label: "无" }],
 		themeName: "default",
+		themePairing: null,
 		themes: [],
 		uiThemes: [],
 		uiZoom: { factor: 1, stepIndex: 2, steps: [0.75, 0.9, 1, 1.1, 1.25, 1.5], default: 1 },
@@ -237,16 +239,16 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 					actions: { setOrnament },
 					ornamentOptions: [
 						{ active: true, hint: "ornamentNoneHint", id: "none", label: "无" },
-						{ active: false, hint: "ornamentViviHint", id: "vivi", label: "MaoMao" },
+						{ active: false, hint: "ornamentMaomaoHint", id: "maomao", label: "MaoMao" },
 					],
 				})}
 			/>,
 		);
 
 		await userEvent.click(view.getByRole("button", { name: "装饰件" }));
-		await userEvent.click(within(view.getByRole("dialog", { name: "装饰件" })).getByTitle("ornamentViviHint"));
+		await userEvent.click(within(view.getByRole("dialog", { name: "装饰件" })).getByTitle("ornamentMaomaoHint"));
 
-		expect(setOrnament).toHaveBeenCalledWith("vivi");
+		expect(setOrnament).toHaveBeenCalledWith("maomao");
 		expect(view.getByRole("dialog", { name: "装饰件" })).toBeTruthy();
 		await userEvent.keyboard("{Escape}");
 		expect(view.queryByRole("dialog")).toBeNull();

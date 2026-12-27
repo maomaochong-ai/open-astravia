@@ -1,33 +1,7 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { extname } from "node:path";
 import { type CustomScheme, protocol } from "electron";
+import { createPluginAssetResponse } from "./plugin-asset-response.js";
 import { resolvePluginFilePath } from "./plugin-catalog.js";
-
-function contentTypeForPath(path: string): string {
-	switch (extname(path).toLowerCase()) {
-		case ".js":
-		case ".mjs":
-			return "text/javascript; charset=utf-8";
-		case ".css":
-			return "text/css; charset=utf-8";
-		case ".json":
-			return "application/json; charset=utf-8";
-		case ".wasm":
-			return "application/wasm";
-		case ".svg":
-			return "image/svg+xml";
-		case ".png":
-			return "image/png";
-		case ".jpg":
-		case ".jpeg":
-			return "image/jpeg";
-		case ".webp":
-			return "image/webp";
-		default:
-			return "application/octet-stream";
-	}
-}
 
 function moduleResponse(source: string): Response {
 	return new Response(source, {
@@ -128,6 +102,7 @@ export const readJsonFile = sdk.readJsonFile;
 export const writeJsonFile = sdk.writeJsonFile;
 export const definePluginPromptContext = sdk.definePluginPromptContext;
 export const PluginAppActionError = sdk.PluginAppActionError;
+export const PluginAiError = sdk.PluginAiError;
 export const PluginMediaError = sdk.PluginMediaError;
 export const usePluginShortcutScope = sdk.usePluginShortcutScope;
 export const ModelPicker = sdk.ModelPicker;
@@ -168,9 +143,6 @@ export const StageDialogContent = themeUi.StageDialogContent;
 const ui = globalThis.__ASTRAVIA_PLUGIN_HOST__.astraviaUi;
 // 与 theme-ui 侧同一条规则：公开面新增的组件必须逐个转发，漏一个插件就会加载失败。
 export const Tooltip = ui.Tooltip;
-export const TooltipContent = ui.TooltipContent;
-export const TooltipProvider = ui.TooltipProvider;
-export const TooltipTrigger = ui.TooltipTrigger;
 export const Button = ui.Button;
 export const ButtonGroup = ui.ButtonGroup;
 export const ButtonGroupItem = ui.ButtonGroupItem;
@@ -283,16 +255,7 @@ export function registerPluginProtocols(): void {
 		const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
 		const filePath = resolvePluginFilePath(pluginId, relativePath);
 		if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
-		const body = await readFile(filePath);
-		return new Response(body, {
-			headers: {
-				"content-type": contentTypeForPath(filePath),
-				"access-control-allow-origin": "*",
-				// Never cache plugin assets — remoteEntry.js has a fixed name, so a
-				// cached copy would pin stale code across rebuilds/restarts.
-				"cache-control": "no-store",
-			},
-		});
+		return createPluginAssetResponse(filePath, request);
 	});
 
 	protocol.handle("astravia-host", async (request) => {

@@ -93,12 +93,9 @@ const gatewayIntents = discordgo.IntentGuilds |
 type Options struct {
 	BotToken string
 
-	// AllowedUserIDs restricts which users' DMs are accepted. Empty allows
-	// everyone.
-	AllowedUserIDs []string
-
 	// AllowedGuildIDs restricts which guilds' channel messages are
-	// accepted. Empty allows every guild the bot is a member of.
+	// accepted. Empty scopes to every guild the bot is a member of;
+	// user authorization is enforced by access.Gate.
 	AllowedGuildIDs []string
 
 	// InboxDir is where inbound attachments are persisted (per-day subdirs
@@ -119,7 +116,6 @@ type Options struct {
 type Transport struct {
 	opts          Options
 	session       *discordgo.Session
-	allowedUsers  map[string]struct{}
 	allowedGuilds map[string]struct{}
 	inboxDir      string
 
@@ -157,7 +153,6 @@ func New(opts Options) (*Transport, error) {
 	t := &Transport{
 		opts:                  opts,
 		session:               session,
-		allowedUsers:          toSet(opts.AllowedUserIDs),
 		allowedGuilds:         toSet(opts.AllowedGuildIDs),
 		inboxDir:              opts.InboxDir,
 		done:                  make(chan struct{}),
@@ -313,14 +308,12 @@ func (t *Transport) handleMessageCreate(ctx context.Context, m *discordgo.Messag
 	}
 
 	text := m.Content
-	if m.GuildID == "" {
-		// DM
-		if !allowed(t.allowedUsers, m.Author.ID) {
-			return
-		}
-	} else {
-		if !allowed(t.allowedGuilds, m.GuildID) {
-			return
+	private := m.GuildID == ""
+	if !private {
+		if len(t.allowedGuilds) > 0 {
+			if _, ok := t.allowedGuilds[m.GuildID]; !ok {
+				return
+			}
 		}
 		if !mentionsUser(m.Mentions, botID) {
 			return
@@ -329,8 +322,14 @@ func (t *Transport) handleMessageCreate(ctx context.Context, m *discordgo.Messag
 	}
 	text = strings.TrimSpace(text)
 
+	admitted := transport.Admit(handler, transport.Sender{
+		UserID:    m.Author.ID,
+		Private:   private,
+		Addressed: true,
+	})
+
 	var attachments []transport.Attachment
-	if len(m.Attachments) > 0 {
+	if admitted && len(m.Attachments) > 0 {
 		if t.inboxDir == "" {
 			t.notify(ctx, m.ChannelID, inboundMediaHint)
 		} else {
@@ -361,7 +360,8 @@ func (t *Transport) handleMessageCreate(ctx context.Context, m *discordgo.Messag
 		Platform:    "discord",
 		ChatID:      m.ChannelID,
 		UserID:      m.Author.ID,
-		Private:     m.GuildID == "", // bots cannot join group DMs
+		Private:     private, // bots cannot join group DMs
+		Addressed:   true,
 		MessageID:   m.ID,
 		ReplyToID:   replyTo,
 		Text:        text,
@@ -394,12 +394,11 @@ func (t *Transport) handleInteraction(ctx context.Context, i *discordgo.Interact
 	if userID == "" {
 		return
 	}
-	if i.GuildID == "" {
-		if !allowed(t.allowedUsers, userID) {
+	private := i.GuildID == ""
+	if !private && len(t.allowedGuilds) > 0 {
+		if _, ok := t.allowedGuilds[i.GuildID]; !ok {
 			return
 		}
-	} else if !allowed(t.allowedGuilds, i.GuildID) {
-		return
 	}
 
 	// Ack even if delivery fails later; a lost ack only degrades UX
@@ -415,6 +414,8 @@ func (t *Transport) handleInteraction(ctx context.Context, i *discordgo.Interact
 		Platform:   "discord",
 		ChatID:     i.ChannelID,
 		UserID:     userID,
+		Private:    private,
+		Addressed:  true,
 		MessageID:  messageID,
 		Text:       data.CustomID,
 		ActionID:   i.ID,
@@ -706,15 +707,6 @@ func attachmentKind(contentType string) transport.AttachmentKind {
 		return transport.AttachmentImage
 	}
 	return transport.AttachmentFile
-}
-
-// allowed implements the "empty allowlist admits everyone" rule.
-func allowed(set map[string]struct{}, id string) bool {
-	if len(set) == 0 {
-		return true
-	}
-	_, ok := set[id]
-	return ok
 }
 
 func toSet(ids []string) map[string]struct{} {

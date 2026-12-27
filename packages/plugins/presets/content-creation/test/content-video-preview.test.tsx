@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentVideoPreview } from "../src/node/ContentVideoPreview";
 
@@ -18,6 +18,7 @@ describe("ContentVideoPreview", () => {
 	afterEach(() => {
 		cleanup();
 		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 	});
 
 	it("keeps the video clickable like upstream while the HUD stays interactive", () => {
@@ -61,10 +62,51 @@ describe("ContentVideoPreview", () => {
 
 	it("uses the upstream HUD layout: play, current time, scrubber, total time, mute", () => {
 		const { container } = render(<ContentVideoPreview src="data:video/mp4;base64,AAAA" />);
-		const hud = container.querySelector(".otv-video-hud") as HTMLElement;
-		const times = hud.querySelectorAll(".otv-video-hud-time");
+		const hud = container.querySelector(".cc-video-hud") as HTMLElement;
+		const times = hud.querySelectorAll(".cc-video-hud-time");
 		expect(times).toHaveLength(2);
-		expect(hud.querySelector(".otv-video-hud-scrubber")).toBeTruthy();
-		expect(hud.querySelectorAll(".otv-video-hud-btn")).toHaveLength(2);
+		expect(hud.querySelector(".cc-video-hud-scrubber")).toBeTruthy();
+		expect(hud.querySelectorAll(".cc-video-hud-btn")).toHaveLength(2);
+	});
+
+	it("unmounts the video element while the node is far outside the viewport", () => {
+		let callback: IntersectionObserverCallback | null = null;
+		class FakeIntersectionObserver {
+			constructor(next: IntersectionObserverCallback) {
+				callback = next;
+			}
+			observe() {}
+			disconnect() {}
+			unobserve() {}
+			takeRecords() {
+				return [];
+			}
+		}
+		vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+		const { container } = render(<ContentVideoPreview src="data:video/mp4;base64,AAAA" />);
+		const fire = (isIntersecting: boolean) =>
+			callback?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+		expect(container.querySelector("video")).toBeNull();
+		fire(true);
+		return waitFor(() => expect(container.querySelector("video")).not.toBeNull()).then(() => {
+			fire(false);
+			return waitFor(() => expect(container.querySelector("video")).toBeNull());
+		});
+	});
+
+	it("pauses another mounted preview when a second one starts playing", () => {
+		const firstPause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+		const { container } = render(
+			<>
+				<ContentVideoPreview src="data:video/mp4;base64,AAAA" />
+				<ContentVideoPreview src="data:video/mp4;base64,BBBB" />
+			</>,
+		);
+		const [first] = Array.from(container.querySelectorAll("video"));
+		expect(first).toBeTruthy();
+		Object.defineProperty(first!, "paused", { value: false, configurable: true });
+		const second = Array.from(container.querySelectorAll("video"))[1]!;
+		fireEvent.play(second);
+		expect(firstPause).toHaveBeenCalled();
 	});
 });

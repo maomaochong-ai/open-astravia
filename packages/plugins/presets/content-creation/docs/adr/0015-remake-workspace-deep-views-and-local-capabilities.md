@@ -10,7 +10,7 @@ accepted（2026-12-23 起草；2026-12-24 精简，十六轮修订的界面与�
 
 ## 背景
 
-本记录承接 `0001-remake-recent-session-workspace.md`（工作区三步骤与上游 `AdaptStudio` 对齐）。目标始终是：把上游的深层界面从「不渲染」推进到**可对齐则对齐、不能对齐则本地自研实现**，每个入口点击后必须有真实可观察结果或明确失败提示，不得留假控件；确无承载的维度写明真实原因。
+本记录承接 `0001-remake-recent-session-workspace.md`（工作区三步骤与参考实现 `AdaptStudio` 对齐）。目标始终是：把参考实现的深层界面从「不渲染」推进到**可对齐则对齐、不能对齐则本地自研实现**，每个入口点击后必须有真实可观察结果或明确失败提示，不得留假控件；确无承载的维度写明真实原因。
 
 ## 当前有效结论
 
@@ -25,7 +25,7 @@ accepted（2026-12-23 起草；2026-12-24 精简，十六轮修订的界面与�
 | 打开分镜 | `runtime.requestCanvasViewMode("storyboard")` + 订阅信号切 `StoryboardView`，不提升 `GraphWorkspace` 状态 |
 | 导演调整这一镜 | `runtime.completeRemakeText`（`ctx.ai.complete`）生成 `{ visualPrompt, motionPrompt }` 重画建议 → 对比 → 采用并重拍：先更新 plan，再 `node.update` 写 prompt 节点 `prompt`，再重跑视频节点；任一步失败回滚 plan 与原 prompt。不可用 / 非 JSON 明确报错 |
 | 取消排队 | 批量执行采用**协作式跳过**：排队中节点轮到时跳过，不试图中止正在运行的 `runNode`（无取消信号合同） |
-| 自动审片 | 本地为**文本/AI 审片**（基于剧本与提示词输出问题数组），不是上游的视频理解审片，界面明确注明；问题可「查看这一镜」「带入导演调整」（suggestion + reason 合并 ≤300 字）；支持可选 `atSec` 时间码，`src/remake/film-review.ts` 提供 `seekFilm` / `filmClock` |
+| 自动审片 | 本地为**文本/AI 审片**（基于剧本与提示词输出问题数组），不是参考实现的视频理解审片，界面明确注明；问题可「查看这一镜」「带入导演调整」（suggestion + reason 合并 ≤300 字）；支持可选 `atSec` 时间码，`src/remake/film-review.ts` 提供 `seekFilm` / `filmClock` |
 | 资产预览回显 | `RemakeProductionStage` 加载项目后调用 `runtime.assetPreviewResolver.resolveAll(cwd, assets)`，`previewForNode` 在资产缺 `previewUrl` 时回退解析结果（持久化资产只有 filePath/blobId）；`loadProject` 用 `loadSeqRef` 丢弃陈旧响应 |
 | 过期工作流节点 | `src/remake/remake-applied-nodes.ts` 的 `existingAppliedNodeIds(runtime, cwd, nodeIds)`：生成前只把仍在当前画布的节点交给 `prepareRemakeGenerationRun`；部分缺失提示 `remake.error.skippedNodes`（`{{count}}`），全部缺失提示 `remake.error.staleWorkflow` 并引导重新「落地到项目图谱」；无 `workspace.load` 或读取失败时原样透传 |
 | 工作流与版本（run） | `workflow` 写入存储记录与当前 run（`status: "ready"`）；每次应用使用唯一前缀 `remake-<planId>-<token>` 避免 `node already exists`；工作台 `updatePlan` 同步当前 run 的 `plan/adaptedTitle/logline`，`withAppliedWorkflow` 写 `story.plan`，应用传 `models` 与 `shotSource`；工作台 `onUpdatePlan` 回写导演调整 |
@@ -46,9 +46,9 @@ accepted（2026-12-23 起草；2026-12-24 精简，十六轮修订的界面与�
 - **「换 X 重拍」「去画布调整内容」「先画这一镜首帧」**：无云端订单、模型能力标记与首帧节点，不伪造。
 - **逐镜首帧图回退**：本地每镜只有 prompt 节点与 video-generator 节点，没有首帧图像节点。
 - **停止生成**：`runNode` 没有取消信号合同，只有协作式取消排队。
-- **上游视频理解审片 / 连续性观测（continuity / 结尾回看）**：本地以文本/AI 审片替代并在界面注明。
-- **证据区**为本地派生文案（上游来自服务端拆解）。
-- **本地保留的扩展**：Dock 设置入口仍为折叠面板（上游 popover）；logline 可编辑（上游只读）；步骤 3 底部 4 按钮（生成全部就绪节点 / 应用到画布 / 准备生成 / 刷新状态）与「制作进度」标题、添加镜头与更多镜头设置、步骤 1 的 chip 形态选择器均属本地自研；阶段 active 标记因无阶段级实时进度信号，运行中所有未完成阶段同时转圈。
+- **参考实现视频理解审片 / 连续性观测（continuity / 结尾回看）**：本地以文本/AI 审片替代并在界面注明。
+- **证据区**为本地派生文案（参考实现来自服务端拆解）。
+- **本地保留的扩展**：Dock 设置入口仍为折叠面板（参考实现 popover）；logline 可编辑（参考实现只读）；步骤 3 底部 4 按钮（生成全部就绪节点 / 应用到画布 / 准备生成 / 刷新状态）与「制作进度」标题、添加镜头与更多镜头设置、步骤 1 的 chip 形态选择器均属本地自研；阶段 active 标记因无阶段级实时进度信号，运行中所有未完成阶段同时转圈。
 - 若未来接入上述语义，在 `StoredRemakeSettings`、`RemakeProjectMappingOptions` 与阶段/审片数据模型上扩展即可，不改变现有节点映射契约。
 
 ### 4. 关键文件

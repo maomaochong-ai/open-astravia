@@ -65,11 +65,6 @@ type Options struct {
 	// (credentials, prekeys, app state). Required.
 	StatePath string
 
-	// AllowedNumbers optionally restricts private chats to these E.164
-	// numbers (e.g. "+8613800138000"). Empty allows everyone. Group
-	// messages are gated by @-mention instead and ignore this list.
-	AllowedNumbers []string
-
 	// InboxDir is where inbound media is persisted (per-day subdirs via the
 	// shared inbox package). Empty disables inbound media: media-only
 	// messages get a hint reply and are dropped.
@@ -89,7 +84,6 @@ type Transport struct {
 	client    *whatsmeow.Client
 	container *sqlstore.Container
 	inboxDir  string
-	allowed   map[string]struct{} // digits-only numbers; empty = allow all
 
 	// Self identity, filled at Start from the paired device. Kept as plain
 	// fields (not read from client.Store) so normalizeMessage is directly
@@ -134,7 +128,6 @@ func New(opts Options) (*Transport, error) {
 		client:    whatsmeow.NewClient(device, waLog.Noop),
 		container: container,
 		inboxDir:  opts.InboxDir,
-		allowed:   normalizeAllowedNumbers(opts.AllowedNumbers),
 		quotes:    make(map[string]string),
 		done:      make(chan struct{}),
 	}, nil
@@ -294,19 +287,26 @@ func (t *Transport) handleMessage(ctx context.Context, evt *events.Message, hand
 	if !ok {
 		return
 	}
-	t.rememberQuote(evt.Info.ID, evt.Info.Sender.ToNonAD().String())
-
-	parts := mediaParts(evt.Message)
-	if len(parts) > 0 {
-		if t.inboxDir == "" {
-			if msg.Text == "" {
-				// Media-only message and nowhere to put it: hint and drop.
-				_, _ = t.SendMessage(ctx, msg.ChatID, transport.OutboundMessage{Text: inboundMediaHint})
-				return
+	admitted := transport.Admit(handler, transport.Sender{
+		UserID:    msg.UserID,
+		Aliases:   msg.SenderAliases,
+		Private:   msg.Private,
+		Addressed: msg.Addressed,
+	})
+	if admitted {
+		t.rememberQuote(evt.Info.ID, evt.Info.Sender.ToNonAD().String())
+		parts := mediaParts(evt.Message)
+		if len(parts) > 0 {
+			if t.inboxDir == "" {
+				if msg.Text == "" {
+					// Media-only message and nowhere to put it: hint and drop.
+					_, _ = t.SendMessage(ctx, msg.ChatID, transport.OutboundMessage{Text: inboundMediaHint})
+					return
+				}
+				// Caption survives as text; media silently dropped.
+			} else {
+				msg.Attachments = t.downloadAttachments(ctx, evt.Info.ID, parts)
 			}
-			// Caption survives as text; media silently dropped.
-		} else {
-			msg.Attachments = t.downloadAttachments(ctx, evt.Info.ID, parts)
 		}
 	}
 	if msg.Text == "" && len(msg.Attachments) == 0 {

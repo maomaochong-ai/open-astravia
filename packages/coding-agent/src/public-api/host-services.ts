@@ -10,6 +10,10 @@ import {
 	type CodingAgentSharedModelSource,
 } from "../adapters/runtime-core/shared-model-controller.js";
 import { AuthStorage, type CodingAgentAuthRuntime, createCodingAgentAuthRuntime } from "../auth/index.js";
+import {
+	CODING_AGENT_SANDBOX_UNAVAILABLE,
+	CodingAgentSandboxUnavailableError,
+} from "../execution/sandbox/sandbox-unavailable-error.js";
 import { type CodingAgentHtmlExportRuntime, createCodingAgentHtmlExportRuntime } from "../export-html/index.js";
 import { createCodingAgentHostFromSessionFactory } from "../host/coding-agent-host.js";
 import { createHostBashExecutor } from "../host/command-execution/index.js";
@@ -53,6 +57,8 @@ export {
 	createCodingAgentNodeSessionExecutionEnvironment,
 	createCodingAgentPluginMcpRuntime,
 	createHostBashExecutor,
+	CODING_AGENT_SANDBOX_UNAVAILABLE,
+	CodingAgentSandboxUnavailableError,
 	SettingsRuntime,
 };
 export type { HostBashExecutor } from "../host/command-execution/index.js";

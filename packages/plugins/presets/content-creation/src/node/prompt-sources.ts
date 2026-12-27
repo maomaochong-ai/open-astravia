@@ -49,7 +49,7 @@ export function listConnectedPromptSources(
 	targetNodeId: string,
 ): ConnectedPromptSource[] {
 	const targetNode = project.graph.nodes.find((node) => node.id === targetNodeId);
-	// Upstream DirectorNode collects text-like inputs from every incoming edge regardless of handle id.
+	// The director node collects text-like inputs from every incoming edge regardless of handle id.
 	const acceptAnyHandle = targetNode?.kind === "director";
 	const seen = new Set<string>();
 	const sources: ConnectedPromptSource[] = [];

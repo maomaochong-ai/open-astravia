@@ -14,7 +14,9 @@ import {
 	RiFileCopyLine,
 	RiFileTextLine,
 	RiFilmLine,
+	RiPauseFill,
 	RiPenLine,
+	RiPlayFill,
 	RiRefreshLine,
 	RiSparklingLine,
 	RiVideoAddLine,
@@ -132,6 +134,60 @@ function buildReviewPrompt(plan: RemakePlan): string {
 		.join("\n");
 }
 
+function StageShotPreview({ src, label }: { src: string; label: string }) {
+	const { t } = useTranslation();
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const [playing, setPlaying] = useState(false);
+	useEffect(() => {
+		setPlaying(false);
+	}, [src]);
+	useEffect(() => {
+		return () => {
+			const video = videoRef.current;
+			if (video && !video.paused) video.pause();
+		};
+	}, []);
+	const toggle = () => {
+		const video = videoRef.current;
+		if (!video) return;
+		if (video.paused) {
+			void video.play().catch(() => setPlaying(false));
+			return;
+		}
+		video.pause();
+	};
+	const playLabel = t(playing ? "action.pause" : "action.play");
+	return (
+		<>
+			<video
+				ref={videoRef}
+				className="rmk-stage-shot-preview"
+				src={src}
+				playsInline
+				preload="metadata"
+				aria-label={label}
+				onClick={toggle}
+				onPlay={() => setPlaying(true)}
+				onPause={() => setPlaying(false)}
+				onEnded={() => setPlaying(false)}
+			/>
+			<button
+				type="button"
+				className="rmk-stage-shot-play"
+				data-playing={playing}
+				aria-label={playLabel}
+				title={playLabel}
+				onClick={(event) => {
+					event.stopPropagation();
+					toggle();
+				}}
+			>
+				{playing ? <RiPauseFill size={14} aria-hidden /> : <RiPlayFill size={14} aria-hidden />}
+			</button>
+		</>
+	);
+}
+
 const REVISION_SYSTEM_PROMPT =
 	'You are a short-drama director. Reply with exactly one JSON object: {"visualPrompt": string, "motionPrompt": string}. No Markdown, no commentary.';
 const REVIEW_SYSTEM_PROMPT =
@@ -179,6 +235,7 @@ export function RemakeProductionStage({
 	const [reviewIssues, setReviewIssues] = useState<readonly ReviewIssue[]>([]);
 	const [reviewError, setReviewError] = useState<string | null>(null);
 	const [reviewFocus, setReviewFocus] = useState<number | null>(null);
+	const reviewRequestRef = useRef(0);
 	const [promptShotIndex, setPromptShotIndex] = useState<number | null>(null);
 	const [promptCopied, setPromptCopied] = useState(false);
 	const promptCopiedTimer = useRef<number | null>(null);
@@ -582,6 +639,7 @@ export function RemakeProductionStage({
 	};
 
 	const runReview = async () => {
+		const requestId = ++reviewRequestRef.current;
 		const complete = runtime.completeRemakeText;
 		if (typeof complete !== "function") {
 			setReviewError(t("remake.stage.aiUnavailable"));
@@ -590,11 +648,13 @@ export function RemakeProductionStage({
 		}
 		setReviewPhase("running");
 		setReviewError(null);
+		setReviewIssues([]);
 		try {
 			const result = await complete.call(runtime, {
 				systemPrompt: REVIEW_SYSTEM_PROMPT,
 				prompt: buildReviewPrompt(plan),
 			});
+			if (reviewRequestRef.current !== requestId) return;
 			const parsed = extractJson(result?.text ?? "");
 			const rawList = Array.isArray(parsed)
 				? parsed
@@ -622,12 +682,25 @@ export function RemakeProductionStage({
 			setReviewIssues(issues);
 			setReviewPhase("ready");
 		} catch (error) {
+			if (reviewRequestRef.current !== requestId) return;
 			setReviewError(error instanceof Error ? error.message : String(error));
 			setReviewPhase("error");
 			if (typeof runtime.notifyError === "function") {
 				runtime.notifyError(t("remake.stage.reviewFailed"), error);
 			}
 		}
+	};
+
+	const revisionEntry =
+		revisionShot !== null && revisionShot >= 0 && revisionShot < plan.shots.length
+			? { index: revisionShot, shot: plan.shots[revisionShot]! }
+			: undefined;
+	const closeReview = () => {
+		reviewRequestRef.current += 1;
+		setReviewPhase("idle");
+		setReviewError(null);
+		setReviewIssues([]);
+		setReviewFocus(null);
 	};
 
 	const clampShotIndex = (index: number): number =>
@@ -809,7 +882,10 @@ export function RemakeProductionStage({
 								>
 									<div className="rmk-stage-shot-media" data-empty={!preview}>
 										{preview ? (
-											<video className="rmk-stage-shot-preview" src={preview} muted playsInline preload="metadata" />
+											<StageShotPreview
+												src={preview}
+												label={t("remake.stage.previewShot", { index: index + 1 })}
+											/>
 										) : (
 											<span className="rmk-stage-shot-placeholder" aria-hidden="true">
 												{status === "running" ? <span className="rmk-spin" /> : <RiFilmLine size={18} />}
@@ -839,76 +915,6 @@ export function RemakeProductionStage({
 										<RiFileTextLine size={12} aria-hidden />
 										{t("remake.stage.viewShotPrompt")}
 									</button>
-									{revisionShot === index ? (
-										<div className="rmk-stage-revision" data-testid={`remake-shot-revision-${index}`}>
-											<strong>{t("remake.stage.directorTitle")}</strong>
-											<textarea
-												className="rmk-stage-revision-input"
-												maxLength={300}
-												value={revisionNote}
-												placeholder={t("remake.stage.directorPlaceholder")}
-												aria-label={t("remake.stage.directorTitle")}
-												onChange={(event) => setRevisionNote(event.target.value)}
-												data-testid="remake-shot-revision-note"
-											/>
-											<div className="rmk-stage-revision-actions">
-												<Button
-													type="button"
-													variant="secondary"
-													size="sm"
-													icon={<RiSparklingLine size={12} />}
-													loading={revisionPhase === "suggesting"}
-													disabled={revisionPhase === "suggesting" || revisionPhase === "adopting"}
-													onClick={() => void suggestRevision()}
-													data-testid="remake-shot-revision-suggest"
-												>
-													{t("remake.stage.directorSuggest")}
-												</Button>
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													icon={<RiCloseLine size={12} />}
-													disabled={revisionPhase === "suggesting" || revisionPhase === "adopting"}
-													onClick={closeRevision}
-													data-testid="remake-shot-revision-cancel"
-												>
-													{t("remake.stage.directorCancel")}
-												</Button>
-											</div>
-											{revisionError ? (
-												<p className="rmk-stage-error" role="alert" data-testid="remake-shot-revision-error">
-													{revisionError}
-												</p>
-											) : null}
-											{revisionSuggestion ? (
-												<div className="rmk-stage-revision-compare">
-													<div className="rmk-stage-revision-col">
-														<span className="rmk-stage-shot-prompt-label">{t("remake.stage.directorCurrent")}</span>
-														<p>{shot.visualPrompt}</p>
-														<p>{shot.motionPrompt}</p>
-													</div>
-													<div className="rmk-stage-revision-col">
-														<span className="rmk-stage-shot-prompt-label">{t("remake.stage.directorSuggestion")}</span>
-														<p>{revisionSuggestion.visualPrompt}</p>
-														<p>{revisionSuggestion.motionPrompt}</p>
-													</div>
-													<Button
-														type="button"
-														variant="primary"
-														size="sm"
-														icon={<RiCheckLine size={12} />}
-														loading={revisionPhase === "adopting"}
-														disabled={revisionPhase === "adopting"}
-														onClick={() => void adoptRevision()}
-														data-testid="remake-shot-revision-adopt"
-													>
-														{t("remake.stage.directorAdopt")}
-													</Button>
-												</div>
-											) : null}
-										</div>
-									) : null}
 									<div className="rmk-stage-shot-actions">
 										{queued && nodeId ? (
 											<>
@@ -1010,96 +1016,6 @@ export function RemakeProductionStage({
 						</div>
 					</div>
 
-					{reviewPhase !== "idle" ? (
-						<div className="rmk-stage-review" data-testid="remake-stage-review-panel">
-							<div className="rmk-stage-review-head">
-								<strong>{t("remake.stage.reviewTitle")}</strong>
-								<span className="rmk-stage-review-note">{t("remake.stage.reviewNote")}</span>
-							</div>
-							{reviewPhase === "running" ? (
-								<p className="rmk-stage-review-note">{t("remake.stage.reviewRunning")}</p>
-							) : null}
-							{reviewError ? (
-								<p className="rmk-stage-error" role="alert">
-									{reviewError}
-								</p>
-							) : null}
-							{reviewPhase === "ready" ? (
-								<div className="rmk-stage-review-body">
-									{reviewIssues.length === 0 ? (
-										<p className="rmk-stage-review-note" data-testid="remake-review-empty">
-											{t("remake.stage.reviewEmpty")}
-										</p>
-									) : (
-										<>
-											<p className="rmk-stage-review-note" data-testid="remake-review-found">
-												{t("remake.stage.reviewFound", { count: reviewIssues.length })}
-											</p>
-											<ul className="rmk-stage-review-list">
-												{reviewIssues.map((issue, issueIndex) => (
-													<li
-														key={`${issue.shotIndex}-${issueIndex}`}
-														className="rmk-stage-review-item"
-														data-testid={`remake-review-item-${issueIndex}`}
-													>
-														<div className="rmk-stage-review-lead">
-															{issue.atSec !== undefined ? (
-																<Button
-																	type="button"
-																	variant="secondary"
-																	size="sm"
-																	aria-label={t("remake.stage.reviewSeekAria", { time: filmClock(issue.atSec) })}
-																	onClick={() => seekFilm(filmVideoRef.current, issue.atSec ?? 0)}
-																	data-testid={`remake-review-seek-${issueIndex}`}
-																>
-																	{filmClock(issue.atSec)}
-																</Button>
-															) : null}
-															<span className="rmk-stage-review-shot">
-																{`S${String(issue.shotIndex).padStart(2, "0")}`}
-															</span>
-														</div>
-														<div className="rmk-stage-review-text">
-															<span className="rmk-stage-review-reason">{issue.reason}</span>
-															<span className="rmk-stage-review-suggestion">{issue.suggestion}</span>
-														</div>
-														<div className="rmk-stage-review-actions">
-															<Button
-																type="button"
-																variant="ghost"
-																size="sm"
-																onClick={() => {
-																	const idx = clampShotIndex(issue.shotIndex - 1);
-																	setReviewFocus(idx);
-																	shotElRefs.current.get(idx)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-																}}
-																data-testid={`remake-review-view-${issueIndex}`}
-															>
-																{t("remake.stage.reviewViewShot")}
-															</Button>
-															<Button
-																type="button"
-																variant="ghost"
-																size="sm"
-																onClick={() => {
-																	const idx = clampShotIndex(issue.shotIndex - 1);
-																	setReviewFocus(idx);
-																	openRevision(idx, [issue.suggestion, issue.reason].filter(Boolean).join("\n").slice(0, 300));
-																}}
-																data-testid={`remake-review-adopt-${issueIndex}`}
-															>
-																{t("remake.stage.reviewAdopt")}
-															</Button>
-														</div>
-													</li>
-												))}
-											</ul>
-										</>
-									)}
-								</div>
-							) : null}
-						</div>
-					) : null}
 				</>
 			)}
 
@@ -1151,6 +1067,197 @@ export function RemakeProductionStage({
 					{t("remake.stage.refresh")}
 				</Button>
 			</div>
+			{revisionEntry ? (
+				<RemakeModal
+					title={t("remake.stage.directorTitle")}
+					subtitle={`S${String(revisionEntry.index + 1).padStart(2, "0")} · ${
+						revisionEntry.shot.title || `${t("remake.defaultShotTitle")} ${revisionEntry.index + 1}`
+					} · ${revisionEntry.shot.durationSec}s`}
+					testId="remake-shot-revision-modal"
+					onClose={() => {
+						if (revisionPhase === "suggesting" || revisionPhase === "adopting") return;
+						closeRevision();
+					}}
+				>
+					<div className="rmk-stage-revision" data-testid={`remake-shot-revision-${revisionEntry.index}`}>
+						<strong>{t("remake.stage.directorTitle")}</strong>
+						<textarea
+							className="rmk-stage-revision-input"
+							maxLength={300}
+							value={revisionNote}
+							placeholder={t("remake.stage.directorPlaceholder")}
+							aria-label={t("remake.stage.directorTitle")}
+							onChange={(event) => setRevisionNote(event.target.value)}
+							data-testid="remake-shot-revision-note"
+						/>
+						<div className="rmk-stage-revision-actions">
+							<Button
+								type="button"
+								variant="secondary"
+								size="sm"
+								icon={<RiSparklingLine size={12} />}
+								loading={revisionPhase === "suggesting"}
+								disabled={revisionPhase === "suggesting" || revisionPhase === "adopting"}
+								onClick={() => void suggestRevision()}
+								data-testid="remake-shot-revision-suggest"
+							>
+								{t("remake.stage.directorSuggest")}
+							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								icon={<RiCloseLine size={12} />}
+								disabled={revisionPhase === "suggesting" || revisionPhase === "adopting"}
+								onClick={closeRevision}
+								data-testid="remake-shot-revision-cancel"
+							>
+								{t("remake.stage.directorCancel")}
+							</Button>
+						</div>
+						{revisionError ? (
+							<p className="rmk-stage-error" role="alert" data-testid="remake-shot-revision-error">
+								{revisionError}
+							</p>
+						) : null}
+						{revisionSuggestion ? (
+							<div className="rmk-stage-revision-compare">
+								<div className="rmk-stage-revision-col">
+									<span className="rmk-stage-shot-prompt-label">{t("remake.stage.directorCurrent")}</span>
+									<p>{revisionEntry.shot.visualPrompt}</p>
+									<p>{revisionEntry.shot.motionPrompt}</p>
+								</div>
+								<div className="rmk-stage-revision-col">
+									<span className="rmk-stage-shot-prompt-label">{t("remake.stage.directorSuggestion")}</span>
+									<p>{revisionSuggestion.visualPrompt}</p>
+									<p>{revisionSuggestion.motionPrompt}</p>
+								</div>
+								<Button
+									type="button"
+									variant="primary"
+									size="sm"
+									icon={<RiCheckLine size={12} />}
+									loading={revisionPhase === "adopting"}
+									disabled={revisionPhase === "adopting"}
+									onClick={() => void adoptRevision()}
+									data-testid="remake-shot-revision-adopt"
+								>
+									{t("remake.stage.directorAdopt")}
+								</Button>
+							</div>
+						) : null}
+					</div>
+				</RemakeModal>
+			) : null}
+			{reviewPhase !== "idle" ? (
+				<RemakeModal
+					title={t("remake.stage.reviewTitle")}
+					subtitle={t("remake.stage.reviewNote")}
+					testId="remake-stage-review-modal"
+					onClose={closeReview}
+					footer={
+						<Button
+							type="button"
+							variant="primary"
+							size="sm"
+							onClick={closeReview}
+							data-testid="remake-stage-review-close"
+						>
+							{t("remake.modal.close")}
+						</Button>
+					}
+				>
+					<div className="rmk-stage-review" data-testid="remake-stage-review-panel">
+						<div className="rmk-stage-review-head">
+							<strong>{t("remake.stage.reviewTitle")}</strong>
+							<span className="rmk-stage-review-note">{t("remake.stage.reviewNote")}</span>
+						</div>
+						{reviewPhase === "running" ? (
+							<p className="rmk-stage-review-note">{t("remake.stage.reviewRunning")}</p>
+						) : null}
+						{reviewError ? (
+							<p className="rmk-stage-error" role="alert">
+								{reviewError}
+							</p>
+						) : null}
+						{reviewPhase === "ready" ? (
+							<div className="rmk-stage-review-body">
+								{reviewIssues.length === 0 ? (
+									<p className="rmk-stage-review-note" data-testid="remake-review-empty">
+										{t("remake.stage.reviewEmpty")}
+									</p>
+								) : (
+									<>
+										<p className="rmk-stage-review-note" data-testid="remake-review-found">
+											{t("remake.stage.reviewFound", { count: reviewIssues.length })}
+										</p>
+										<ul className="rmk-stage-review-list">
+											{reviewIssues.map((issue, issueIndex) => (
+												<li
+													key={`${issue.shotIndex}-${issueIndex}`}
+													className="rmk-stage-review-item"
+													data-testid={`remake-review-item-${issueIndex}`}
+												>
+													<div className="rmk-stage-review-lead">
+														{issue.atSec !== undefined ? (
+															<Button
+																type="button"
+																variant="secondary"
+																size="sm"
+																aria-label={t("remake.stage.reviewSeekAria", { time: filmClock(issue.atSec) })}
+																onClick={() => seekFilm(filmVideoRef.current, issue.atSec ?? 0)}
+																data-testid={`remake-review-seek-${issueIndex}`}
+															>
+																{filmClock(issue.atSec)}
+															</Button>
+														) : null}
+														<span className="rmk-stage-review-shot">
+															{`S${String(issue.shotIndex).padStart(2, "0")}`}
+														</span>
+													</div>
+													<div className="rmk-stage-review-text">
+														<span className="rmk-stage-review-reason">{issue.reason}</span>
+														<span className="rmk-stage-review-suggestion">{issue.suggestion}</span>
+													</div>
+													<div className="rmk-stage-review-actions">
+														<Button
+															type="button"
+															variant="ghost"
+															size="sm"
+															onClick={() => {
+																const idx = clampShotIndex(issue.shotIndex - 1);
+																setReviewFocus(idx);
+																shotElRefs.current.get(idx)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+															}}
+															data-testid={`remake-review-view-${issueIndex}`}
+														>
+															{t("remake.stage.reviewViewShot")}
+														</Button>
+														<Button
+															type="button"
+															variant="ghost"
+															size="sm"
+															onClick={() => {
+																const idx = clampShotIndex(issue.shotIndex - 1);
+																setReviewFocus(idx);
+																closeReview();
+																openRevision(idx, [issue.suggestion, issue.reason].filter(Boolean).join("\n").slice(0, 300));
+															}}
+															data-testid={`remake-review-adopt-${issueIndex}`}
+														>
+															{t("remake.stage.reviewAdopt")}
+														</Button>
+													</div>
+												</li>
+											))}
+										</ul>
+									</>
+								)}
+							</div>
+						) : null}
+					</div>
+				</RemakeModal>
+			) : null}
 			{promptEntry ? (
 				<RemakeModal
 					title={t("remake.stage.viewShotPrompt")}

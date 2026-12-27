@@ -45,10 +45,10 @@ describe("SelectionToolbar", () => {
 
 	it("does not render with zero or one selected node", () => {
 		const { container: empty } = renderToolbar([]);
-		expect(empty.querySelector(".otv-multiselect-bar")).toBeNull();
+		expect(empty.querySelector(".cc-multiselect-bar")).toBeNull();
 		cleanup();
 		const { container: single } = renderToolbar(["a"]);
-		expect(single.querySelector(".otv-multiselect-bar")).toBeNull();
+		expect(single.querySelector(".cc-multiselect-bar")).toBeNull();
 	});
 
 	it("renders an accessible toolbar with run selected, upstream separators and actions", () => {
@@ -56,14 +56,14 @@ describe("SelectionToolbar", () => {
 			"a",
 			"b",
 		]);
-		const toolbar = container.querySelector(".otv-multiselect-bar") as HTMLElement;
+		const toolbar = container.querySelector(".cc-multiselect-bar") as HTMLElement;
 		expect(toolbar).toBeTruthy();
 		expect(toolbar.className).toContain("nowheel");
 		expect(toolbar.className).toContain("nodrag");
 		expect(toolbar.getAttribute("role")).toBe("toolbar");
 		expect(toolbar.getAttribute("aria-label")).toBe("selection.toolbarLabel");
-		expect(toolbar.querySelector(".otv-multiselect-badge")?.textContent).toBe("selection.count:2");
-		expect(toolbar.querySelectorAll(".otv-multiselect-sep").length).toBeGreaterThan(0);
+		expect(toolbar.querySelector(".cc-multiselect-badge")?.textContent).toBe("selection.count:2");
+		expect(toolbar.querySelectorAll(".cc-multiselect-sep").length).toBeGreaterThan(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "selection.clear" }));
 		expect(onClearSelection).toHaveBeenCalledOnce();

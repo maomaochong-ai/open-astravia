@@ -1,3 +1,4 @@
+import type { ImTransportSelector } from "@preload/api";
 import { ModelSelect } from "@shared/components/ModelSelect";
 import { Button, Switch, cn } from "@astravia-org/ui";
 import { ImChannelIconView, SettingHeading, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
@@ -21,6 +22,27 @@ import { ImChannelConfigDialog } from "./ImChannelConfigDialog";
 import { ImChannelGuideDialog } from "./ImChannelGuideDialog";
 import { SignalBindDialog } from "./SignalBindDialog";
 import { WechatBindDialog } from "./WechatBindDialog";
+
+function isEmptyAllowlist(config: NonNullable<ImBridgeSettingsModel["config"]>, transport: ImTransportSelector): boolean {
+	switch (transport) {
+		case "feishu":
+			return (config.feishu.allowedUserIds?.length ?? 0) === 0;
+		case "wechat":
+			return (config.wechat.allowedUserIds?.length ?? 0) === 0;
+		case "telegram":
+			return (config.telegram.allowedUserIds?.length ?? 0) === 0;
+		case "slack":
+			return (config.slack.allowedUserIds?.length ?? 0) === 0;
+		case "discord":
+			return (config.discord.allowedUserIds?.length ?? 0) === 0;
+		case "signal":
+			return (config.signal.allowedNumbers?.length ?? 0) === 0;
+		case "whatsapp":
+			return (config.whatsapp.allowedNumbers?.length ?? 0) === 0;
+		case "imessage":
+			return (config.imessage.allowedHandles?.length ?? 0) === 0;
+	}
+}
 
 const GENERIC_CHANNEL_DESC_KEY = {
 	telegram: "imChannelDialogDesc.telegram",
@@ -257,6 +279,11 @@ export function ImBridgeSettingsView({ model }: { model: ImBridgeSettingsModel }
 								configured={isImChannelConfigured(config, channel.transport)}
 								isActive={isActive}
 								transportStatus={model.transportStatus}
+								allowlistEmpty={
+									isActive &&
+									config.enabled &&
+									isEmptyAllowlist(config, channel.transport)
+								}
 								configureLabel={presentation.configureLabel}
 								onConfigure={presentation.onConfigure}
 								onActivate={

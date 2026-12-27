@@ -41,7 +41,11 @@ export async function createCodexHookAdapter(
 	return {
 		id: codexHookProfileFca51f6.id,
 		// SessionEnd / PostToolUseFailure are Claude-only in this release; Codex profile stays at 10 events.
-		supports: (event) => event.eventName !== "SessionEnd" && event.eventName !== "PostToolUseFailure",
+		// AssistantMessagePreCommit is Astravia-native and has no Codex equivalent.
+		supports: (event) =>
+			event.eventName !== "SessionEnd" &&
+			event.eventName !== "PostToolUseFailure" &&
+			event.eventName !== "AssistantMessagePreCommit",
 		dispatch: (event, signal) => dispatcher.dispatch(toLatestCodexRequest(event), signal),
 	};
 }
@@ -59,6 +63,7 @@ function toLatestCodexRequest(event: EcosystemHookEvent): HookRequest {
 			return { ...common, eventName: event.eventName, source: event.source };
 		case "SessionEnd":
 		case "PostToolUseFailure":
+		case "AssistantMessagePreCommit":
 			throw new Error(`Codex profile does not support ${event.eventName}`);
 		case "UserPromptSubmit":
 			return {

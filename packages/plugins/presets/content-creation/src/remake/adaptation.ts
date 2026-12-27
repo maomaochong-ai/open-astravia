@@ -1,4 +1,5 @@
-import type { PluginAiApi, PluginAiCompleteResult } from "@astravia-org/plugin-sdk";
+import type { PluginAiCompleteResult } from "@astravia-org/plugin-sdk";
+import { completeContentText, type ContentAiClient } from "../shared/ai-request";
 import {
 	validateRemakePlan,
 	type RemakeCharacter,
@@ -27,6 +28,8 @@ export interface RemakeAdaptationInput {
 	readonly modelKey?: string;
 	/** 换主演模式下的目标演员，织入 sourceText 提示词；缺省时行为不变。 */
 	readonly leadCast?: RemakeLeadCast;
+	/** 节点停止生成时中止宿主模型请求。 */
+	readonly signal?: AbortSignal;
 }
 
 export interface RemakeAdaptationResult {
@@ -224,17 +227,21 @@ export function parseRemakeAdaptationResponse(text: string): RemakePlan {
 }
 
 export class RemakeAdaptationService {
-	constructor(private readonly ai: Pick<PluginAiApi, "complete">) {}
+	constructor(private readonly ai: ContentAiClient) {}
 
 	async adapt(input: RemakeAdaptationInput): Promise<RemakeAdaptationResult> {
 		const { systemPrompt, prompt } = buildRemakeAdaptationPrompt(input);
-		const result = await this.ai.complete({
-			...(input.modelKey ? { modelKey: input.modelKey } : {}),
-			systemPrompt,
-			prompt,
-			temperature: 0.4,
-			maxTokens: 8_000,
-		});
+		const result = await completeContentText(
+			this.ai,
+			{
+				...(input.modelKey ? { modelKey: input.modelKey } : {}),
+				systemPrompt,
+				prompt,
+				temperature: 0.4,
+				maxTokens: 8_000,
+			},
+			input.signal,
+		);
 		const plan = parseRemakeAdaptationResponse(result.text);
 		const validation = validateRemakePlan(plan, input.allowedDurations ?? []);
 		return { plan, validation, modelKey: result.modelKey, usage: result.usage };

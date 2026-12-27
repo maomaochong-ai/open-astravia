@@ -338,6 +338,21 @@ function domainOutput(capabilityId: CapabilityId): unknown {
 		};
 	}
 	if (capabilityId === DOMAIN_SKILL_CAPABILITIES.SET_ENABLED.id) return { name: "review", enabled: false };
+	if (
+		capabilityId === DOMAIN_SKILL_CAPABILITIES.SWARM_READ.id ||
+		capabilityId === DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE.id ||
+		capabilityId === DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE.id
+	) {
+		return {
+			name: "relay",
+			description: "Relay work",
+			color: 3,
+			body: "Split the task.",
+			content: "---\nname: relay\n---\n\nSplit the task.\n",
+			builtin: false,
+		};
+	}
+	if (capabilityId === DOMAIN_SKILL_CAPABILITIES.SWARM_DELETE.id) return { name: "relay", description: "Relay work" };
 	if (capabilityId === DOMAIN_SHORTCUT_CAPABILITIES.GET_SETTINGS.id) {
 		return {
 			bindings: [

@@ -177,7 +177,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
   padding: var(--od-space-6);
   border: 1px solid var(--od-border-subtle);
   border-radius: var(--od-radius-lg);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   color: inherit;
   text-align: left;
   transition:
@@ -204,7 +204,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
   padding: var(--od-space-6);
   border: 1px solid var(--od-border-subtle);
   border-radius: var(--od-radius-lg);
-  background: var(--otv-surface-1);
+  background: var(--cc-surface-1);
   color: inherit;
   text-align: left;
   transition:
@@ -269,10 +269,10 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 		text,
 		`.rmk-shot-time {
   padding: 0 var(--od-space-2);
-  font-family: var(--otv-font-mono);`,
+  font-family: var(--cc-font-mono);`,
 		`.rmk-shot-time {
   padding: 0;
-  font-family: var(--otv-font-mono);`,
+  font-family: var(--cc-font-mono);`,
 		"shot time padding",
 	);
 
@@ -318,8 +318,8 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 	height: 20px;
 	padding: 0 6px;
 	border-radius: 999px;
-	background: var(--otv-inset);
-	color: var(--otv-text-3);
+	background: var(--cc-inset);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -331,8 +331,8 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 	height: 20px;
 	padding: 0 6px;
 	border-radius: 999px;
-	background: var(--otv-inset);
-	color: var(--otv-text-3);
+	background: var(--cc-inset);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -358,7 +358,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 	border: 1px dashed var(--od-border-strong);
 	border-radius: var(--od-radius-lg);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 	flex-shrink: 0;
 }`,
@@ -372,7 +372,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 	border: 1px dashed var(--od-border-strong);
 	border-radius: var(--od-radius-lg);
 	background: transparent;
-	color: var(--otv-text-3);
+	color: var(--cc-text-3);
 	font-size: var(--od-text-xs);
 }`,
 		"shot add block",
@@ -487,7 +487,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 		overflow-y: auto;
 		padding: var(--od-space-16) var(--od-space-12);
 		border-right: 1px solid var(--od-border-subtle);
-		background: var(--otv-shell-bg);
+		background: var(--cc-shell-bg);
 	}
 	.rmk-workbench-editor {
 		min-height: 0;
@@ -500,7 +500,7 @@ import { existingAppliedNodeIds } from "../remake/remake-applied-nodes";`,
 		overflow-y: auto;
 		padding: var(--od-space-16) var(--od-space-12);
 		border-left: 1px solid var(--od-border-subtle);
-		background: var(--otv-shell-bg);
+		background: var(--cc-shell-bg);
 	}
 }`,
 		"workbench panes",

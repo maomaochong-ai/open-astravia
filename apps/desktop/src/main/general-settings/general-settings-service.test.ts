@@ -10,6 +10,7 @@ function createConfig(): DesktopConfig {
 		archivedProjects: [],
 		workspacePath: "C:\\workspace",
 		defaultExecutionMode: "full-access",
+		executionModeDefaultSource: "user",
 		debugMode: true,
 		notificationsEnabled: true,
 		notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,

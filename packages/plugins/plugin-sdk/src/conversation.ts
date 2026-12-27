@@ -95,6 +95,12 @@ export interface PluginConversationApi {
 	/** Abort the active conversation's current turn. */
 	abort(): Promise<void>;
 	/**
+	 * 当前活动会话此刻的消息，旧的在前；`limit` 只取最后几条。没有活动会话时为空数组。
+	 * 与 `useConversationMessages()` 同源，给拿不到 hook 的地方（点击回调、`activate()`）一次性读用。
+	 * 需要 `agent.session.read`。Plugin API `^2.16.0`；旧宿主上为 `undefined`。
+	 */
+	getMessages(options?: { readonly limit?: number }): ConversationMessage[];
+	/**
 	 * Subscribe to real-time conversation events. The listener is replayed one
 	 * `conversation-changed` with the current state right after subscribing (in a
 	 * microtask), so logic keyed off the active conversation — e.g. deciding

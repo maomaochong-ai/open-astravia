@@ -298,32 +298,43 @@ func (t *Transport) handleInbound(ctx context.Context, event *larkim.P2MessageRe
 
 	var text string
 	var attachments []transport.Attachment
+	admitted := transport.Admit(handler, transport.Sender{
+		UserID:    userID,
+		Private:   true,
+		Addressed: true,
+	})
 
 	switch strVal(msg.MessageType) {
 	case "text":
 		text = stripBotMentions(extractText(content), msg.Mentions)
 	case "image":
-		if key := extractImageKey(content); key != "" {
-			if att, err := t.fetchInboundImage(ctx, msgID, 0, key); err == nil {
-				attachments = append(attachments, att)
+		if admitted {
+			if key := extractImageKey(content); key != "" {
+				if att, err := t.fetchInboundImage(ctx, msgID, 0, key); err == nil {
+					attachments = append(attachments, att)
+				}
 			}
 		}
 	case "file":
-		if key, name := extractFileKey(content); key != "" {
-			if att, err := t.fetchInboundFile(ctx, msgID, key, name); err == nil {
-				attachments = append(attachments, att)
+		if admitted {
+			if key, name := extractFileKey(content); key != "" {
+				if att, err := t.fetchInboundFile(ctx, msgID, key, name); err == nil {
+					attachments = append(attachments, att)
+				}
 			}
 		}
 	case "post":
 		var imageKeys []string
 		text, imageKeys = extractPost(content)
-		for i, key := range imageKeys {
-			if att, err := t.fetchInboundImage(ctx, msgID, i, key); err == nil {
-				attachments = append(attachments, att)
+		if admitted {
+			for i, key := range imageKeys {
+				if att, err := t.fetchInboundImage(ctx, msgID, i, key); err == nil {
+					attachments = append(attachments, att)
+				}
 			}
 		}
 	default:
-		if chatID != "" {
+		if admitted && chatID != "" {
 			_, _ = t.SendMessage(ctx, chatID, transport.OutboundMessage{Text: inboundMediaHint})
 		}
 		return nil
@@ -339,6 +350,7 @@ func (t *Transport) handleInbound(ctx context.Context, event *larkim.P2MessageRe
 		Platform:    "feishu",
 		ChatID:      chatID,
 		Private:     true, // group chats are dropped above
+		Addressed:   true,
 		UserID:      userID,
 		MessageID:   msgID,
 		Text:        text,

@@ -256,13 +256,43 @@ class TranscriptReducer(private val now: () -> Long) {
                 val (items, attachments) = dropMatchingLocalUser(state.items, event.text)
                 state.copy(items = items + TranscriptItem.User(nextLocalId("user"), event.text, event.at, attachments))
             }
-            is RemoteMessageEvent.AssistantDelta -> updateStreaming(state) { it.copy(text = it.text + event.text) }
-            is RemoteMessageEvent.ThinkingDelta -> updateStreaming(state) { it.copy(thinking = it.thinking + event.text) }
+            is RemoteMessageEvent.AssistantDelta -> updateStreaming(startingNextReply(state)) { it.copy(text = it.text + event.text) }
+            is RemoteMessageEvent.ThinkingDelta -> updateStreaming(startingNextReply(state)) { it.copy(thinking = it.thinking + event.text) }
             is RemoteMessageEvent.TurnEnd -> state.copy(items = finalizeStreaming(state.items, state.sessionState))
         }
 
-    private fun applyTool(state: TranscriptState, event: RemoteToolEvent): TranscriptState =
-        updateStreaming(state) { turn ->
+    /**
+     * `turn_end` only comes once the whole run is over, while each run is many replies of the model:
+     * words after a tool call belong to the next one, as the desktop's history has it. Kept in one
+     * reply, all the text of a run would pile up below all its tools.
+     */
+    private fun startingNextReply(state: TranscriptState): TranscriptState {
+        val turn = (state.items.lastOrNull() as? TranscriptItem.Assistant)?.turn ?: return state
+        if (!turn.streaming || turn.tools.isEmpty()) return state
+        val ended = turn.copy(streaming = false, tools = settled(turn.tools, failed = false))
+        return state.copy(items = state.items.dropLast(1) + TranscriptItem.Assistant(ended))
+    }
+
+    private fun settled(tools: List<ToolCard>, failed: Boolean): List<ToolCard> =
+        tools.map { tool ->
+            if (tool.status == ToolCardStatus.Running || tool.status == ToolCardStatus.Generating) {
+                tool.copy(status = if (failed) ToolCardStatus.Failed else ToolCardStatus.Done)
+            } else {
+                tool
+            }
+        }
+
+    /** The reply of the current run that made this call, when it is not the one being written. */
+    private fun earlierReply(state: TranscriptState, toolCallId: String): Int? {
+        for (index in state.items.indices.reversed()) {
+            val turn = (state.items[index] as? TranscriptItem.Assistant)?.turn ?: return null
+            if (turn.tools.any { it.toolCallId == toolCallId }) return if (turn.streaming) null else index
+        }
+        return null
+    }
+
+    private fun applyTool(state: TranscriptState, event: RemoteToolEvent): TranscriptState {
+        val patch = { turn: AssistantTurn ->
             val index = turn.tools.indexOfFirst { it.toolCallId == event.toolCallId }
             val existing = turn.tools.getOrNull(index)
             val merged =
@@ -277,6 +307,11 @@ class TranscriptReducer(private val now: () -> Long) {
                 )
             turn.copy(tools = if (index >= 0) turn.tools.toMutableList().also { it[index] = merged } else turn.tools + merged)
         }
+        val earlier = earlierReply(state, event.toolCallId) ?: return updateStreaming(state, patch)
+        val items = state.items.toMutableList()
+        items[earlier] = TranscriptItem.Assistant(patch((items[earlier] as TranscriptItem.Assistant).turn))
+        return state.copy(items = items)
+    }
 
     private fun statusForPhase(phase: RemoteToolPhase, previous: ToolCardStatus?): ToolCardStatus =
         when (phase) {
@@ -303,14 +338,7 @@ class TranscriptReducer(private val now: () -> Long) {
         val turn =
             last.turn.copy(
                 streaming = false,
-                tools =
-                    last.turn.tools.map { tool ->
-                        if (tool.status == ToolCardStatus.Running || tool.status == ToolCardStatus.Generating) {
-                            tool.copy(status = if (failed) ToolCardStatus.Failed else ToolCardStatus.Done)
-                        } else {
-                            tool
-                        }
-                    },
+                tools = settled(last.turn.tools, failed),
                 error = if (failed && sessionState.error?.message != null) sessionState.error.message else last.turn.error,
             )
         val output = items.dropLast(1)

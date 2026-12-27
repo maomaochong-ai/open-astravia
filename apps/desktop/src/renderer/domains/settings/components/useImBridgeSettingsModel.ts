@@ -55,6 +55,11 @@ export interface ImChannelDialogModel {
 	onTest: () => Promise<void>;
 	onBind: () => Promise<void>;
 	onLogout: () => Promise<void>;
+	/** 配对码（仅当前渠道支持配对时存在）。 */
+	pairingCode: string | null;
+	pairingExpiresAt: number | null;
+	onStartPairing: () => Promise<void>;
+	onCancelPairing: () => Promise<void>;
 	/** 解除绑定：清空该渠道的凭据与标识，必要时停用桥接。 */
 	onClear: () => Promise<void>;
 }
@@ -133,6 +138,8 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 	const [channelBusy, setChannelBusy] = useState(false);
 	const [channelError, setChannelError] = useState<string | null>(null);
 	const [channelMessage, setChannelMessage] = useState<string | null>(null);
+	const [channelPairingCode, setChannelPairingCode] = useState<string | null>(null);
+	const [channelPairingExpiresAt, setChannelPairingExpiresAt] = useState<number | null>(null);
 	const [status, setStatus] = useState<ImBridgeStatus | null>(null);
 	const [showSecret, setShowSecret] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -431,6 +438,8 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			setChannelError(null);
 			setChannelMessage(null);
 			setChannelShowSecret(false);
+			setChannelPairingCode(null);
+			setChannelPairingExpiresAt(null);
 			setChannelForm(channelFormFromConfig(config, transport));
 			setChannelDialogTransport(transport);
 		},
@@ -448,9 +457,16 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 
 	const handleSaveChannel = useCallback(async () => {
 		if (!config || !channelDialogTransport || channelBusy) return;
-		setChannelBusy(true);
 		setChannelError(null);
 		setChannelMessage(null);
+		if (channelDialogTransport === "telegram") {
+			const allowlist = splitAllowlist(channelForm.allowlist) ?? [];
+			if (allowlist.some((value) => !/^\d+$/.test(value))) {
+				setChannelError(t("imAllowlistTelegramNumeric"));
+				return;
+			}
+		}
+		setChannelBusy(true);
 		try {
 			const result = await window.astravia.im.setConfig(
 				channelFormToPayload(config, channelDialogTransport, channelForm),
@@ -506,6 +522,30 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			setChannelBusy(false);
 		}
 	}, [channelBusy, channelDialogTransport, refreshConfig, t]);
+
+	const handleStartPairing = useCallback(async () => {
+		if (channelBusy) return;
+		setChannelBusy(true);
+		setChannelError(null);
+		setChannelMessage(null);
+		try {
+			const result = await window.astravia.im.startAccessPairing();
+			if (!result.ok || !result.code) {
+				setChannelError(result.error ?? t("imPairingStartFailed"));
+				return;
+			}
+			setChannelPairingCode(result.code);
+			setChannelPairingExpiresAt(Date.now() + (result.expiresInSeconds ?? 600) * 1000);
+		} finally {
+			setChannelBusy(false);
+		}
+	}, [channelBusy, t]);
+
+	const handleCancelPairing = useCallback(async () => {
+		setChannelPairingCode(null);
+		setChannelPairingExpiresAt(null);
+		await window.astravia.im.cancelAccessPairing();
+	}, []);
 
 	/**
 	 * 解除绑定。静态凭据渠道（飞书 / Telegram / Slack / Discord）与 iMessage
@@ -594,6 +634,10 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			onTest: handleTestChannel,
 			onBind: handleChannelBind,
 			onLogout: handleChannelLogout,
+			pairingCode: channelPairingCode,
+			pairingExpiresAt: channelPairingExpiresAt,
+			onStartPairing: handleStartPairing,
+			onCancelPairing: handleCancelPairing,
 			onClear: async () => {
 				if (channelDialogTransport) await handleClearChannel(channelDialogTransport);
 			},
@@ -746,7 +790,7 @@ function channelFormToPayload(
 			...base,
 			telegram: {
 				botToken: form.botToken.trim(),
-				allowedUserIds: allowlist?.flatMap((value) => (/^\\d+$/.test(value) ? [Number(value)] : [])),
+				allowedUserIds: allowlist?.flatMap((value) => (/^\d+$/.test(value) ? [Number(value)] : [])),
 			},
 		};
 	// 对话框只编辑用户允许列表；频道/服务器允许列表原样回传，

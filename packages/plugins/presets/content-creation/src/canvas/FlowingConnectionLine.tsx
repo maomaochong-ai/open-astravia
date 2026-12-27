@@ -1,6 +1,6 @@
 import { Position, getBezierPath, type ConnectionLineComponentProps } from "@xyflow/react";
 
-/** Port of upstream `FlowingConnectionLine`: handle-aligned bezier plus flowing overlay. */
+/** Handle-aligned bezier plus flowing overlay for connections. */
 export function ContentFlowingConnectionLine({
 	fromX,
 	fromY,
@@ -34,12 +34,12 @@ export function ContentFlowingConnectionLine({
 	});
 	const isReverse = fromHandle?.type === "target";
 	return (
-		<g className="otv-connection-line-group">
+		<g className="cc-connection-line-group">
 			<path d={path} fill="none" className="react-flow__connection-path" style={connectionLineStyle} />
 			<path
 				d={path}
 				fill="none"
-				className={`otv-connection-flow-overlay${isReverse ? " is-reverse" : ""}`}
+				className={`cc-connection-flow-overlay${isReverse ? " is-reverse" : ""}`}
 			/>
 		</g>
 	);

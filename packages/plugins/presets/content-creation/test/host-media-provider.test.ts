@@ -5,6 +5,7 @@ import type {
 	PluginMediaProviderDescriptor,
 } from "@astravia-org/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
+import { assignContentReferenceSlots } from "../src/generation/model-inputs";
 import { HostMediaProvider } from "../src/generation/host-media-provider";
 
 const providerDescriptor: PluginMediaProviderDescriptor = {
@@ -509,5 +510,31 @@ describe("HostMediaProvider", () => {
 				{ readReference: vi.fn() },
 			),
 		).rejects.toMatchObject({ code: "quota-exhausted", retryable: false });
+	});
+
+	it("accepts template-style video nodes wired to more than eight reference images", () => {
+		const videoProvider: PluginMediaProviderDescriptor = {
+			id: "volces",
+			ownerId: "host",
+			protocolVersion: 5,
+			capabilities: [
+				{
+					operation: "generate",
+					kind: "video",
+					modes: ["text-to-video", "image-to-video", "reference-to-video"],
+					aspectRatios: ["16:9"],
+				},
+			],
+		};
+		const apis = createApis();
+		const provider = new HostMediaProvider(apis.media, apis.jobs, [videoProvider]);
+		const model = provider.listModels().find((candidate) => candidate.outputKind === "video");
+		expect(model).toBeDefined();
+		if (!model) return;
+
+		const assignment = assignContentReferenceSlots(model, [], Array.from({ length: 14 }, () => "image"));
+		expect(assignment.mode?.id).toBe("reference-to-video");
+		expect(assignment.references).toHaveLength(14);
+		expect(assignment.reason).toBeNull();
 	});
 });

@@ -782,6 +782,18 @@ const conversation: PluginConversationApi = {
 		const active = store.get(activeSessionAtom);
 		if (active?.runtimeId) await window.astravia.session.abort(active.runtimeId);
 	},
+	getMessages: (options?: { readonly limit?: number }): ConversationMessage[] => {
+		const items = store.get(chatMessagesAtom);
+		const limit = options?.limit;
+		const messages: ConversationMessage[] = [];
+		// 从尾部往前取，只映射要用的那几条：长会话里点一下不必把整段历史过一遍。
+		for (let index = items.length - 1; index >= 0; index--) {
+			if (limit !== undefined && messages.length >= limit) break;
+			const mapped = toPluginConversationMessage(items[index]);
+			if (mapped) messages.push(mapped);
+		}
+		return messages.reverse();
+	},
 	getGenerationMetrics: (): GenerationMetricsSnapshot => generationMetrics.getSnapshot(),
 	onGenerationMetrics: (listener: (snapshot: GenerationMetricsSnapshot) => void): Disposable => {
 		const unsubscribe = generationMetrics.subscribe(listener);

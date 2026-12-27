@@ -3,9 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodingAgentPromptRequestAdapter } from "../../src/adapters/runtime-core/prompt-request-adapter.js";
+import { DEFAULT_AGENT_CONFIGURATION } from "../../src/agent-configuration/configuration-schema.js";
+import { selectAgentPromptResourceResolver } from "../../src/agent-configuration/resource-selection.js";
 import { createCodingAgentPromptResourceResolver } from "../../src/resources/prompt-resource-resolver.js";
 import { expandPromptResourceReference } from "../../src/resources/prompt-resources/prompt-resource-expander.js";
 import type { Skill } from "../../src/resources/skills/index.js";
+import { CODING_AGENT_EXTENSION_INPUT_SOURCE_METADATA_KEY } from "../../src/runtime-contracts/extension-runtime.js";
+import { CODING_AGENT_MODEL_AUTHORED_PROMPT_METADATA_KEY } from "../../src/runtime-contracts/prompt-runtime.js";
 import { preparePrompt } from "./prompt-adapter-test-fixture.js";
 
 describe("Coding Agent prompt resource resolver", () => {
@@ -188,6 +192,60 @@ describe("Coding Agent prompt resource resolver", () => {
 		const content = prepared.input.context?.find((record) => record.type === "skill_expansion")?.content ?? "";
 		expect(content).toContain("review body");
 		expect(content).not.toContain("audit body");
+	});
+
+	describe("inline @skill references", () => {
+		/** An adapter over one skill only the user may invoke and one the model may pick itself. */
+		function adapterWithSkills(): CodingAgentPromptRequestAdapter {
+			const skills = ["relay", "review"].map((name) => {
+				const dir = join(root, name);
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(join(dir, "SKILL.md"), skillDocument(name, `${name} instructions`));
+				return { ...createSkill(name, dir, join(dir, "SKILL.md")), disableModelInvocation: name === "relay" };
+			});
+			return new CodingAgentPromptRequestAdapter({
+				now: () => 42,
+				resolvePromptResource: selectAgentPromptResourceResolver(
+					createCodingAgentPromptResourceResolver({
+						resourceLoader: {
+							refreshSkillsIfChanged: async () => false,
+							getSkills: () => ({ skills, diagnostics: [] }),
+						},
+					}),
+					() => DEFAULT_AGENT_CONFIGURATION,
+				),
+			});
+		}
+		const expansions = async (text: string, metadata?: Record<string, unknown>) => {
+			const prepared = await preparePrompt(
+				adapterWithSkills(),
+				{ text, ...(metadata ? { metadata } : {}) },
+				{ sessionId: "session-1", queueing: false },
+			);
+			expect(prepared.input.message).toMatchObject({ content: [{ type: "text", text }] });
+			return (prepared.input.context ?? []).filter(({ type }) => type === "skill_expansion");
+		};
+
+		it("sends the body of a user-only skill along, since the model cannot load it", async () => {
+			const loaded = await expansions('@skill:relay compare them, then @skill:"relay" again');
+			expect(loaded).toHaveLength(1);
+			expect(loaded[0]).toMatchObject({ modelVisible: true, display: false });
+			expect(String(loaded[0]?.content ?? "")).toContain("relay instructions");
+			expect(loaded[0]?.metadata).toBeUndefined();
+		});
+
+		it("leaves skills the model can load, unknown names and mid-word text alone", async () => {
+			expect(await expansions("@skill:review this, @skill:missing that, mail a@skill:relay")).toEqual([]);
+		});
+
+		it("does not let a brief a model wrote, or an extension, invoke a user-only skill", async () => {
+			expect(
+				await expansions("@skill:relay go", { [CODING_AGENT_MODEL_AUTHORED_PROMPT_METADATA_KEY]: true }),
+			).toEqual([]);
+			expect(
+				await expansions("@skill:relay go", { [CODING_AGENT_EXTENSION_INPUT_SOURCE_METADATA_KEY]: "extension" }),
+			).toEqual([]);
+		});
 	});
 });
 

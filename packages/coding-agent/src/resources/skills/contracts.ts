@@ -28,6 +28,8 @@ export interface Skill {
 	readonly source: string;
 	readonly provenance?: SkillProvenance;
 	readonly disableModelInvocation: boolean;
+	/** 蜂巢技能的色板序号（0–15）；普通技能缺省。 */
+	readonly swarmColor?: number;
 	readonly content: string;
 }
 

@@ -7,6 +7,9 @@ import type {
 	PluginCodingAgentHookRegistration,
 	PluginCodingAgentHookResult,
 	PluginContext,
+	PluginOfficialSchedulerPrecheck,
+	PluginOfficialSchedulerTaskCreateData,
+	PluginOfficialSchedulerTaskUpdateData,
 } from "../src/index.js";
 import { PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES, PLUGIN_PERMISSIONS } from "../src/index.js";
 
@@ -33,8 +36,9 @@ describe("plugin-sdk public API", () => {
 	});
 
 	it("exports the canonical Coding Agent Hook event catalog and event-specific types", () => {
-		expect(PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES).toHaveLength(12);
+		expect(PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES).toHaveLength(13);
 		expect(PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES).toContain("PermissionRequest");
+		expect(PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES).toContain("AssistantMessagePreCommit");
 		expectTypeOf<PluginCodingAgentHookEventOf<"PreToolUse">["eventName"]>().toEqualTypeOf<"PreToolUse">();
 		expectTypeOf<
 			Extract<PluginCodingAgentHookResult<"Stop">, { action: "continue-agent" }>
@@ -52,5 +56,14 @@ describe("plugin-sdk public API", () => {
 			}),
 		} satisfies PluginCodingAgentHookRegistration<"PreToolUse">;
 		expect(registration.eventName).toBe("PreToolUse");
+	});
+
+	it("exposes an optional scheduler precheck in official plugin task data", () => {
+		expectTypeOf<PluginOfficialSchedulerTaskCreateData["precheck"]>().toEqualTypeOf<
+			PluginOfficialSchedulerPrecheck | undefined
+		>();
+		expectTypeOf<PluginOfficialSchedulerTaskUpdateData["precheck"]>().toEqualTypeOf<
+			PluginOfficialSchedulerPrecheck | null | undefined
+		>();
 	});
 });

@@ -133,19 +133,19 @@ export function CanvasDock({
 	return (
 		<div
 			ref={rootRef}
-			className="otv-canvas-bottom-bar nowheel pointer-events-auto"
+			className="cc-canvas-bottom-bar nowheel pointer-events-auto"
 			data-testid="canvas-dock"
 			style={openPopover ? { zIndex: 85 } : undefined}
 		>
 			{showRun && effectiveDisabledReason && !isRunning && !openPopover ? (
-				<div id="canvas-run-reason" role="status" className="otv-icon-tooltip otv-bar-run-reason">
+				<div id="canvas-run-reason" role="status" className="cc-icon-tooltip cc-bar-run-reason">
 					{effectiveDisabledReason}
 				</div>
 			) : null}
-			<div className="otv-canvas-bottom-bar-track">
+			<div className="cc-canvas-bottom-bar-track">
 				<button
 					type="button"
-					className={`otv-bar-btn otv-editor-toggle${activeTool === "select" ? " active" : ""}`}
+					className={`cc-bar-btn cc-editor-toggle${activeTool === "select" ? " active" : ""}`}
 					title={t("canvas.tool.select")}
 					aria-label={t("canvas.tool.select")}
 					aria-pressed={activeTool === "select"}
@@ -159,7 +159,7 @@ export function CanvasDock({
 				</button>
 				<button
 					type="button"
-					className={`otv-bar-btn otv-editor-toggle${activeTool === "pan" ? " active" : ""}`}
+					className={`cc-bar-btn cc-editor-toggle${activeTool === "pan" ? " active" : ""}`}
 					title={t("canvas.tool.pan")}
 					aria-label={t("canvas.tool.pan")}
 					aria-pressed={activeTool === "pan"}
@@ -172,13 +172,13 @@ export function CanvasDock({
 					<span className="icon-[lucide--hand] block size-4" aria-hidden="true" />
 				</button>
 
-				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+				<span className="cc-canvas-bottom-bar-sep" aria-hidden="true" />
 
 				{onInputModeChange ? (
-					<div className="otv-bar-anchor">
+					<div className="cc-bar-anchor">
 						<button
 							type="button"
-							className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+							className="cc-bar-btn cc-bar-icon-trigger cc-editor-toggle"
 							title={t("canvas.input.device")}
 							aria-label={t("canvas.input.device")}
 							aria-haspopup="menu"
@@ -194,7 +194,7 @@ export function CanvasDock({
 								role="menu"
 								tabIndex={-1}
 								aria-label={t("canvas.input.device")}
-								className="otv-popover otv-canvas-dock-popover"
+								className="cc-popover cc-canvas-dock-popover"
 								data-testid="canvas-dock-input-popover"
 								onKeyDown={onPopoverKeyDown}
 							>
@@ -204,14 +204,14 @@ export function CanvasDock({
 										type="button"
 										role="menuitemradio"
 										aria-checked={inputMode === mode}
-										className={`otv-mention-item${inputMode === mode ? " active" : ""}`}
+										className={`cc-mention-item${inputMode === mode ? " active" : ""}`}
 										data-testid={`canvas-input-mode-option-${mode}`}
 										onClick={() => {
 											onInputModeChange(mode);
 											closePopover();
 										}}
 									>
-										<span className="otv-mention-item-label">
+										<span className="cc-mention-item-label">
 											<span
 												className={`${mode === "trackpad" ? "icon-[lucide--laptop]" : mode === "mouse" ? "icon-[lucide--mouse]" : "icon-[lucide--scale]"} block size-3.5`}
 												aria-hidden="true"
@@ -228,17 +228,17 @@ export function CanvasDock({
 					</div>
 				) : null}
 
-				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+				<span className="cc-canvas-bottom-bar-sep" aria-hidden="true" />
 
 				{onViewModeChange ? (
 					<>
-						<div className="otv-bar-anchor">
+						<div className="cc-bar-anchor">
 							<button
 								ref={(element) => {
 									triggerRefs.current.view = element;
 								}}
 								type="button"
-								className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+								className="cc-bar-btn cc-bar-icon-trigger cc-editor-toggle"
 								title={t("canvas.view.switch")}
 								aria-label={t("canvas.view.switch")}
 								aria-haspopup="menu"
@@ -247,7 +247,7 @@ export function CanvasDock({
 								onClick={() => togglePopover("view")}
 							>
 								<span className={`${viewIconClass} block size-4`} aria-hidden="true" />
-								<span className="otv-bar-view-label otv-sr-only">{t(viewLabelKey)}</span>
+								<span className="cc-bar-view-label cc-sr-only">{t(viewLabelKey)}</span>
 							</button>
 							{openPopover === "view" ? (
 								<div
@@ -255,7 +255,7 @@ export function CanvasDock({
 									role="menu"
 									tabIndex={-1}
 									aria-label={t("canvas.view.switch")}
-									className="otv-popover otv-canvas-dock-popover"
+									className="cc-popover cc-canvas-dock-popover"
 									data-testid="canvas-dock-view-popover"
 									onKeyDown={onPopoverKeyDown}
 								>
@@ -263,14 +263,14 @@ export function CanvasDock({
 										type="button"
 										role="menuitemradio"
 										aria-checked={viewMode === "canvas"}
-										className={`otv-mention-item${viewMode === "canvas" ? " active" : ""}`}
+										className={`cc-mention-item${viewMode === "canvas" ? " active" : ""}`}
 										data-testid="canvas-view-canvas"
 										onClick={() => {
 											closePopover();
 											onViewModeChange("canvas");
 										}}
 									>
-										<span className="otv-mention-item-label">
+										<span className="cc-mention-item-label">
 											<span className="icon-[lucide--workflow] block size-3.5" aria-hidden="true" />
 											<span>{t("canvas.view.canvas")}</span>
 										</span>
@@ -282,14 +282,14 @@ export function CanvasDock({
 										type="button"
 										role="menuitemradio"
 										aria-checked={viewMode === "storyboard"}
-										className={`otv-mention-item${viewMode === "storyboard" ? " active" : ""}`}
+										className={`cc-mention-item${viewMode === "storyboard" ? " active" : ""}`}
 										data-testid="canvas-view-storyboard"
 										onClick={() => {
 											closePopover();
 											onViewModeChange("storyboard");
 										}}
 									>
-										<span className="otv-mention-item-label">
+										<span className="cc-mention-item-label">
 											<span className="icon-[lucide--clapperboard] block size-3.5" aria-hidden="true" />
 											<span>{t("canvas.view.storyboard")}</span>
 										</span>
@@ -302,14 +302,14 @@ export function CanvasDock({
 											type="button"
 											role="menuitemradio"
 											aria-checked={false}
-											className="otv-mention-item"
+											className="cc-mention-item"
 											data-testid="canvas-view-interactive"
 											onClick={() => {
 												closePopover();
 												onOpenInteractive();
 											}}
 										>
-											<span className="otv-mention-item-label">
+											<span className="cc-mention-item-label">
 												<span className="icon-[lucide--git-branch] block size-3.5" aria-hidden="true" />
 												<span>{t("canvas.view.interactive")}</span>
 											</span>
@@ -324,7 +324,7 @@ export function CanvasDock({
 				{onAutoLayout ? (
 					<button
 						type="button"
-						className="otv-bar-btn otv-editor-toggle"
+						className="cc-bar-btn cc-editor-toggle"
 						title={t("canvas.action.autoLayout")}
 						aria-label={t("canvas.action.autoLayout")}
 						data-testid="canvas-auto-layout-btn"
@@ -337,15 +337,15 @@ export function CanvasDock({
 					</button>
 				) : null}
 
-				<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+				<span className="cc-canvas-bottom-bar-sep" aria-hidden="true" />
 
-				<div className="otv-bar-anchor">
+				<div className="cc-bar-anchor">
 					<button
 						ref={(element) => {
 							triggerRefs.current.zoom = element;
 						}}
 						type="button"
-						className="otv-bar-btn otv-bar-zoom-btn otv-editor-toggle"
+						className="cc-bar-btn cc-bar-zoom-btn cc-editor-toggle"
 						title={t("canvas.zoom.label")}
 						aria-label={t("canvas.zoom.current", { percent: clampedZoom })}
 						aria-haspopup="dialog"
@@ -362,17 +362,17 @@ export function CanvasDock({
 							role="dialog"
 							tabIndex={-1}
 							aria-label={t("canvas.zoom.label")}
-							className="otv-popover otv-canvas-dock-popover otv-zoom-popover"
+							className="cc-popover cc-canvas-dock-popover cc-zoom-popover"
 							data-testid="canvas-dock-zoom-popover"
 							onKeyDown={onPopoverKeyDown}
 						>
-							<div className="otv-zoom-popover-head">
-								<span className="otv-subtle">{t("canvas.zoom.label")}</span>
-								<span className="otv-zoom-value">{clampedZoom}%</span>
+							<div className="cc-zoom-popover-head">
+								<span className="cc-subtle">{t("canvas.zoom.label")}</span>
+								<span className="cc-zoom-value">{clampedZoom}%</span>
 							</div>
 							<input
 								type="range"
-								className="otv-zoom-slider"
+								className="cc-zoom-slider"
 								min={ZOOM_MIN}
 								max={ZOOM_MAX}
 								step={5}
@@ -381,19 +381,19 @@ export function CanvasDock({
 								data-testid="canvas-dock-zoom-slider"
 								onChange={(event) => onSetZoom?.(Number(event.target.value))}
 							/>
-							<div className="otv-canvas-dock-divider" role="separator" />
+							<div className="cc-canvas-dock-divider" role="separator" />
 							{ZOOM_PRESETS.map((preset) => (
 								<button
 									key={preset}
 									type="button"
-									className={`otv-mention-item${clampedZoom === preset ? " active" : ""}`}
+									className={`cc-mention-item${clampedZoom === preset ? " active" : ""}`}
 									data-testid={`canvas-dock-zoom-preset-${preset}`}
 									onClick={() => {
 										onSetZoom?.(preset);
 										closePopover();
 									}}
 								>
-									<span className="otv-mention-item-label">
+									<span className="cc-mention-item-label">
 										<span>{preset}%</span>
 									</span>
 									{clampedZoom === preset ? (
@@ -401,17 +401,17 @@ export function CanvasDock({
 									) : null}
 								</button>
 							))}
-							<div className="otv-canvas-dock-divider" role="separator" />
+							<div className="cc-canvas-dock-divider" role="separator" />
 							<button
 								type="button"
-								className="otv-mention-item"
+								className="cc-mention-item"
 								data-testid="canvas-dock-zoom-fit"
 								onClick={() => {
 									closePopover();
 									onFitView?.();
 								}}
 							>
-								<span className="otv-mention-item-label">
+								<span className="cc-mention-item-label">
 									<span className="icon-[lucide--expand] block size-3.5" aria-hidden="true" />
 									<span>{t("canvas.zoom.fit")}</span>
 								</span>
@@ -419,14 +419,14 @@ export function CanvasDock({
 							{onToggleMinimap ? (
 								<button
 									type="button"
-									className={`otv-mention-item${minimapVisible ? " active" : ""}`}
+									className={`cc-mention-item${minimapVisible ? " active" : ""}`}
 									aria-pressed={minimapVisible}
 									data-testid="canvas-dock-minimap-toggle"
 									onClick={() => {
 										onToggleMinimap();
 									}}
 								>
-									<span className="otv-mention-item-label">
+									<span className="cc-mention-item-label">
 										<span className="icon-[lucide--map] block size-3.5" aria-hidden="true" />
 										<span>{t("canvas.minimap.toggle")}</span>
 									</span>
@@ -441,10 +441,10 @@ export function CanvasDock({
 
 				{showRun ? (
 					<>
-						<span className="otv-canvas-bottom-bar-sep" aria-hidden="true" />
+						<span className="cc-canvas-bottom-bar-sep" aria-hidden="true" />
 						<button
 							type="button"
-							className="otv-bar-btn otv-bar-run-btn"
+							className="cc-bar-btn cc-bar-run-btn"
 							disabled={isRunning || Boolean(effectiveDisabledReason)}
 							aria-label={isRunning ? t("canvas.run.running") : runLabel}
 							aria-describedby={
@@ -469,18 +469,18 @@ export function CanvasDock({
 							) : (
 								<span className="icon-[lucide--play] block size-3.5" aria-hidden="true" />
 							)}
-							<span className="otv-bar-run-label">
+							<span className="cc-bar-run-label">
 								{isRunning ? t("canvas.run.running") : runLabel}
 							</span>
 						</button>
 						{hasOtherBranches && currentIds ? (
-							<div className="otv-bar-anchor">
+							<div className="cc-bar-anchor">
 								<button
 									ref={(element) => {
 										triggerRefs.current.run = element;
 									}}
 									type="button"
-									className="otv-bar-btn otv-bar-icon-trigger otv-editor-toggle"
+									className="cc-bar-btn cc-bar-icon-trigger cc-editor-toggle"
 									aria-label={t("canvas.run.scope")}
 									title={t("canvas.run.scope")}
 									aria-haspopup="menu"
@@ -496,12 +496,12 @@ export function CanvasDock({
 										role="menu"
 										tabIndex={-1}
 										aria-label={t("canvas.run.scope")}
-										className="otv-popover otv-canvas-dock-popover"
+										className="cc-popover cc-canvas-dock-popover"
 										data-testid="director-run-menu"
 										onKeyDown={onPopoverKeyDown}
 									>
 										<p
-											className="otv-subtle"
+											className="cc-subtle"
 											style={{ margin: "0 0 var(--od-space-8)", fontSize: "var(--od-text-xs)" }}
 										>
 											{t("canvas.run.allWarning")}
@@ -509,7 +509,7 @@ export function CanvasDock({
 										<button
 											type="button"
 											role="menuitem"
-											className="otv-mention-item"
+											className="cc-mention-item"
 											data-testid="director-run-all"
 											disabled={isRunning || Boolean(allDisabledReason)}
 											title={allDisabledReason}
@@ -518,12 +518,12 @@ export function CanvasDock({
 												onRunAll?.();
 											}}
 										>
-											<span className="otv-mention-item-label">
+											<span className="cc-mention-item-label">
 												{t("canvas.run.allCount", { count: nodeCount })}
 											</span>
 										</button>
 										{allDisabledReason ? (
-											<p className="otv-subtle" role="status">
+											<p className="cc-subtle" role="status">
 												{allDisabledReason}
 											</p>
 										) : null}

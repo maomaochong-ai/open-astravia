@@ -1,6 +1,7 @@
 // react-i18next 类型增强：基于 zh 资源给 t() / useTranslation 提供 key 自动补全与校验。
 import "i18next";
 import type abilities from "@/shared/i18n/locales/zh/abilities.json";
+import type agentSwarm from "@/shared/i18n/locales/zh/agent-swarm.json";
 import type agentTeams from "@/shared/i18n/locales/zh/agent-teams.json";
 import type automation from "@/shared/i18n/locales/zh/automation.json";
 import type batchTasks from "@/shared/i18n/locales/zh/batch-tasks.json";
@@ -29,6 +30,7 @@ declare module "i18next" {
 			"batch-tasks": typeof batchTasks;
 			automation: typeof automation;
 			"agent-teams": typeof agentTeams;
+			"agent-swarm": typeof agentSwarm;
 		};
 	}
 }

@@ -68,6 +68,9 @@ const installedSkillSourceType = Type.Union([
 	Type.Literal(INSTALLED_SKILL_SOURCES.CUSTOM),
 ]);
 const skillNonBlankInputStringType = Type.String({ pattern: "\\S" });
+/** 工蜂色板序号，与 theme-ui `pixel-bee-sprites.json` 的 16 色 palette 对应。 */
+const swarmSkillColorType = Type.Integer({ minimum: 0, maximum: 15 });
+const swarmSkillMarkerType = Type.Object({ color: swarmSkillColorType }, { additionalProperties: false });
 
 const skillInfoType = Type.Object(
 	{
@@ -80,6 +83,8 @@ const skillInfoType = Type.Object(
 		presentation: Type.Optional(SkillPresentationSchema),
 		sourcePluginId: Type.Optional(Type.String()),
 		icon: Type.Optional(Type.String()),
+		/** 蜂巢技能标记：只能由用户显式调用，颜色是工蜂色板序号。 */
+		swarm: Type.Optional(swarmSkillMarkerType),
 	},
 	{ additionalProperties: false },
 );
@@ -130,6 +135,42 @@ const skillUninstallInputType = Type.Object(
 	{ additionalProperties: false },
 );
 
+const swarmSkillNameInputType = Type.Object({ name: skillNonBlankInputStringType }, { additionalProperties: false });
+const swarmSkillDocumentType = Type.Object(
+	{
+		name: Type.String(),
+		displayName: Type.Optional(Type.String()),
+		description: Type.String(),
+		color: swarmSkillColorType,
+		body: Type.String(),
+		content: Type.String(),
+		builtin: Type.Boolean(),
+	},
+	{ additionalProperties: false },
+);
+const swarmSkillCreateInputType = Type.Object(
+	{
+		name: skillNonBlankInputStringType,
+		description: skillNonBlankInputStringType,
+		color: Type.Optional(swarmSkillColorType),
+		body: skillNonBlankInputStringType,
+	},
+	{ additionalProperties: false },
+);
+const swarmSkillUpdateInputType = Type.Object(
+	{
+		name: skillNonBlankInputStringType,
+		description: Type.Optional(skillNonBlankInputStringType),
+		color: Type.Optional(swarmSkillColorType),
+		body: Type.Optional(skillNonBlankInputStringType),
+	},
+	{ additionalProperties: false },
+);
+const swarmSkillDeleteResultType = Type.Object(
+	{ name: Type.String(), description: Type.String() },
+	{ additionalProperties: false },
+);
+
 export type SkillType = Static<typeof skillTypeType>;
 export type SkillProvenance = Static<typeof skillProvenanceType>;
 export type SkillPresentationSurface = Static<typeof skillPresentationSurfaceType>;
@@ -147,6 +188,12 @@ export type SkillListInput = Readonly<Static<typeof skillListInputType>>;
 export type SkillSetEnabledInput = Readonly<Static<typeof skillSetEnabledInputType>>;
 export type SkillSetEnabledResult = Readonly<Static<typeof skillSetEnabledResultType>>;
 export type SkillUninstallInput = Readonly<Static<typeof skillUninstallInputType>>;
+export type SwarmSkillMarker = Readonly<Static<typeof swarmSkillMarkerType>>;
+export type SwarmSkillNameInput = Readonly<Static<typeof swarmSkillNameInputType>>;
+export type SwarmSkillDocument = Readonly<Static<typeof swarmSkillDocumentType>>;
+export type SwarmSkillCreateInput = Readonly<Static<typeof swarmSkillCreateInputType>>;
+export type SwarmSkillUpdateInput = Readonly<Static<typeof swarmSkillUpdateInputType>>;
+export type SwarmSkillDeleteResult = Readonly<Static<typeof swarmSkillDeleteResultType>>;
 
 export function isSkillVisibleOnSurface(
 	skill: Pick<SkillInfo, "presentation" | "provenance" | "source">,
@@ -195,6 +242,14 @@ const skillSetEnabledInputSchema = defineCapabilityInputSchema(skillSetEnabledIn
 const skillSetEnabledOutputSchema = defineCapabilityOutputSchema(skillSetEnabledResultType, { clean: true });
 const skillUninstallInputSchema = defineCapabilityInputSchema(skillUninstallInputType, { clean: true });
 const skillNoOutputSchema = defineCapabilityNoOutputSchema();
+const swarmSkillNameInputSchema = defineCapabilityInputSchema(swarmSkillNameInputType, { clean: true });
+const swarmSkillReadOutputSchema = defineCapabilityOutputSchema(Type.Union([swarmSkillDocumentType, Type.Null()]), {
+	clean: true,
+});
+const swarmSkillDocumentOutputSchema = defineCapabilityOutputSchema(swarmSkillDocumentType, { clean: true });
+const swarmSkillCreateInputSchema = defineCapabilityInputSchema(swarmSkillCreateInputType, { clean: true });
+const swarmSkillUpdateInputSchema = defineCapabilityInputSchema(swarmSkillUpdateInputType, { clean: true });
+const swarmSkillDeleteOutputSchema = defineCapabilityOutputSchema(swarmSkillDeleteResultType, { clean: true });
 
 export const DOMAIN_SKILL_CAPABILITIES = {
 	LIST: defineCapability<SkillListInput, SkillInfo[]>({
@@ -228,6 +283,42 @@ export const DOMAIN_SKILL_CAPABILITIES = {
 		version: 1,
 		input: skillUninstallInputSchema,
 		output: skillNoOutputSchema,
+	}),
+	/** 读取蜂巢技能（用户目录或内置）；不存在或不是蜂巢技能时为 null。 */
+	SWARM_READ: defineCapability<SwarmSkillNameInput, SwarmSkillDocument | null>({
+		id: "cap.domain.astravia.skill.swarm.read",
+		kind: "query",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: swarmSkillNameInputSchema,
+		output: swarmSkillReadOutputSchema,
+	}),
+	/** 在用户技能目录新建蜂巢技能；同名已存在时失败，不覆盖。 */
+	SWARM_CREATE: defineCapability<SwarmSkillCreateInput, SwarmSkillDocument>({
+		id: "cap.domain.astravia.skill.swarm.create",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: swarmSkillCreateInputSchema,
+		output: swarmSkillDocumentOutputSchema,
+	}),
+	/** 修改用户的蜂巢技能；内置技能只读。 */
+	SWARM_UPDATE: defineCapability<SwarmSkillUpdateInput, SwarmSkillDocument>({
+		id: "cap.domain.astravia.skill.swarm.update",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: swarmSkillUpdateInputSchema,
+		output: swarmSkillDocumentOutputSchema,
+	}),
+	/** 删除用户的蜂巢技能；内置技能只读。 */
+	SWARM_DELETE: defineCapability<SwarmSkillNameInput, SwarmSkillDeleteResult>({
+		id: "cap.domain.astravia.skill.swarm.delete",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.DOMAIN,
+		version: 1,
+		input: swarmSkillNameInputSchema,
+		output: swarmSkillDeleteOutputSchema,
 	}),
 } as const;
 

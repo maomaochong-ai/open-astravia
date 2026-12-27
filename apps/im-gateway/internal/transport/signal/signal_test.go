@@ -98,6 +98,12 @@ func TestNormalizeEnvelope_Private(t *testing.T) {
 	if !msg.Private {
 		t.Error("a direct message must be marked private")
 	}
+	if !msg.Addressed {
+		t.Error("a direct message must be marked Addressed")
+	}
+	if len(msg.SenderAliases) != 1 || msg.SenderAliases[0] != "uuid-1" {
+		t.Errorf("SenderAliases = %v, want [uuid-1]", msg.SenderAliases)
+	}
 }
 
 func TestNormalizeEnvelope_GroupWithQuote(t *testing.T) {
@@ -126,6 +132,9 @@ func TestNormalizeEnvelope_GroupWithQuote(t *testing.T) {
 	if msg.ReplyToID != "1699999990000" {
 		t.Errorf("ReplyToID: %q", msg.ReplyToID)
 	}
+	if msg.Addressed {
+		t.Error("group messages have no mention info and must be Addressed=false")
+	}
 }
 
 func TestNormalizeEnvelope_UUIDFallback(t *testing.T) {
@@ -151,26 +160,6 @@ func TestNormalizeEnvelope_IgnoredKinds(t *testing.T) {
 		if _, ok := normalizeEnvelope(decodeEnvelope(t, raw)); ok {
 			t.Errorf("%s envelope should be ignored", name)
 		}
-	}
-}
-
-func TestSenderAllowed(t *testing.T) {
-	tr := mustNew(t, Options{
-		Endpoint:       "http://127.0.0.1:8080",
-		Account:        "+86",
-		AllowedNumbers: []string{"+8613900000001"},
-	})
-	allowed := transport.InboundMessage{ChatID: "+8613900000001", UserID: "+8613900000001"}
-	blocked := transport.InboundMessage{ChatID: "+8613900000009", UserID: "+8613900000009"}
-	group := transport.InboundMessage{ChatID: "group:abc=", UserID: "+8613900000009"}
-	if !tr.senderAllowed(allowed) {
-		t.Error("allowlisted sender should pass")
-	}
-	if tr.senderAllowed(blocked) {
-		t.Error("non-allowlisted private sender should be filtered")
-	}
-	if !tr.senderAllowed(group) {
-		t.Error("group messages are not filtered by the allowlist")
 	}
 }
 
@@ -233,16 +222,15 @@ func TestResolveTarget(t *testing.T) {
 // SSE inbound end-to-end
 // =============================================================================
 
-func TestSSEInbound_NormalizationAndAllowlist(t *testing.T) {
+func TestSSEInbound_Normalization(t *testing.T) {
 	d := newFakeDaemon(t)
 	tr := mustNew(t, Options{
-		Endpoint:       d.srv.URL,
-		Account:        "+8613800000000",
-		AllowedNumbers: []string{"+8613900000001"},
+		Endpoint: d.srv.URL,
+		Account:  "+8613800000000",
 	})
 	inCh := startTransport(t, tr)
 
-	// 1) allowlisted private message with a quote.
+	// 1) private message with a quote.
 	d.events <- sseReceiveFrame(`{
 		"sourceNumber": "+8613900000001",
 		"timestamp": 1700000000123,
@@ -251,14 +239,7 @@ func TestSSEInbound_NormalizationAndAllowlist(t *testing.T) {
 			"quote": {"id": 1699999990000, "author": "+8613800000000"}
 		}
 	}`)
-	// 2) non-allowlisted private message: must be filtered.
-	d.events <- sseReceiveFrame(`{
-		"sourceNumber": "+8613900000009",
-		"timestamp": 1700000000200,
-		"dataMessage": {"message": "spam"}
-	}`)
-	// 3) group message from a non-allowlisted number: passes (allowlist is
-	// private-chat only).
+	// 2) group message: forwarded with Addressed=false so access.Gate decides.
 	d.events <- sseReceiveFrame(`{
 		"sourceNumber": "+8613900000009",
 		"timestamp": 1700000000300,
@@ -275,13 +256,19 @@ func TestSSEInbound_NormalizationAndAllowlist(t *testing.T) {
 	if m1.Text != "hi there" {
 		t.Errorf("m1 Text: %q", m1.Text)
 	}
+	if !m1.Addressed || !m1.Private {
+		t.Errorf("private message must be Addressed=true Private=true: %+v", m1)
+	}
 
 	m2 := waitInbound(t, inCh)
 	if m2.ChatID != "group:Z3JvdXA=" || m2.Text != "group hello" {
-		t.Errorf("expected the group message (spam filtered), got %+v", m2)
+		t.Errorf("expected the group message, got %+v", m2)
 	}
 	if m2.UserID != "+8613900000009" {
 		t.Errorf("m2 UserID: %q", m2.UserID)
+	}
+	if m2.Addressed {
+		t.Errorf("group message must be Addressed=false: %+v", m2)
 	}
 }
 

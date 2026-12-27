@@ -172,7 +172,8 @@ describe("ContentGenerationControls option mounting", () => {
 		expect(screen.getByTestId("menu-root").getAttribute("data-modal")).toBe("false");
 		expect(screen.getByTestId("popover-root").getAttribute("data-modal")).toBe("false");
 		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("h-7");
-		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("border-0");
+		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("border-transparent");
+		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("bg-muted");
 		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).not.toContain("pointer-events-auto");
 		fireEvent.click(screen.getByTestId("menu-toggle"));
 		expect(screen.getAllByTestId("menu-item")).toHaveLength(1);
@@ -181,7 +182,7 @@ describe("ContentGenerationControls option mounting", () => {
 		fireEvent.click(screen.getByTestId("popover-toggle"));
 
 		expect(screen.getByTestId("video-settings-panel").className).toContain("bg-popover");
-		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("bg-transparent");
+		expect(screen.getByLabelText("nodeEditor.videoSettings.open").className).toContain("bg-muted");
 		expect(screen.getByText("nodeEditor.videoSettings.method.frames")).toBeTruthy();
 		expect(screen.getByText("nodeEditor.videoSettings.method.omni").closest("button")).toHaveProperty("disabled", true);
 		expect(screen.getByText("720p")).toBeTruthy();
@@ -366,6 +367,38 @@ describe("ContentGenerationControls option mounting", () => {
 		expect(screen.getByText("nodeEditor.videoSettings.method.omni").closest("button")).not.toHaveProperty("disabled", true);
 	});
 
+	it("shows the mode resolved from wired references when the node has no saved mode", () => {
+		const model: ContentModelDescriptor = {
+			...videoModel,
+			modes: [
+				{ id: "text-to-video", inputs: [] },
+				...videoModel.modes,
+				{
+					id: "reference-to-video",
+					inputs: [{ id: "referenceImages", accepts: ["image"], minItems: 1, maxItems: 999 }],
+				},
+			],
+		};
+		render(
+			<ContentGenerationControls
+				kind="video-generator"
+				draft={{ duration: 5, resolution: "720p" }}
+				models={[model]}
+				selectedModel={model}
+				resolvedModeId="reference-to-video"
+				isRunning={false}
+				canGenerate
+				onChange={vi.fn()}
+				onModelChange={vi.fn()}
+				onSubmit={vi.fn()}
+			/>,
+		);
+
+		expect(screen.getByLabelText("nodeEditor.videoSettings.open").textContent).toContain(
+			"nodeEditor.videoSettings.method.omni",
+		);
+	});
+
 	it("uses input-derived ratio and always-on audio for a declared frame capability", () => {
 		const model: ContentModelDescriptor = {
 			...videoModel,
@@ -422,7 +455,49 @@ describe("ContentGenerationControls option mounting", () => {
 				onSubmit={vi.fn()}
 			/>,
 		);
-		expect(container.querySelector(".otv-dock-footer-bar .otv-dock-footer-controls")).toBeTruthy();
-		expect(container.querySelector(".otv-dock-footer-bar .otv-dock-footer-right .otv-dock-run-btn")).toBeTruthy();
+		expect(container.querySelector(".cc-dock-footer-bar .cc-dock-footer-controls")).toBeTruthy();
+		expect(container.querySelector(".cc-dock-footer-bar .cc-dock-footer-right .cc-dock-run-btn")).toBeTruthy();
+		// The kind label must never wrap onto two lines when the model/settings controls fill the row.
+		const kindLabel = screen.getByText("node.kind.image-generator").parentElement;
+		expect(kindLabel?.className).toContain("shrink-0");
+		expect(kindLabel?.className).toContain("whitespace-nowrap");
+	});
+
+	it("offers a stop control while a generation job is active", () => {
+		const onCancelJob = vi.fn();
+		render(
+			<ContentGenerationControls
+				kind="image-generator"
+				draft={{ aspectRatio: "1:1", quality: "standard" }}
+				models={imageModels}
+				selectedModel={imageModels[0]}
+				isRunning
+				activeJobId="job-running"
+				onCancelJob={onCancelJob}
+				canGenerate={false}
+				onChange={vi.fn()}
+				onModelChange={vi.fn()}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		fireEvent.click(screen.getByTestId("dock-stop-generating"));
+		expect(onCancelJob).toHaveBeenCalledWith("job-running");
+	});
+
+	it("omits the stop control when no cancellable job is attached", () => {
+		render(
+			<ContentGenerationControls
+				kind="image-generator"
+				draft={{ aspectRatio: "1:1", quality: "standard" }}
+				models={imageModels}
+				selectedModel={imageModels[0]}
+				isRunning
+				canGenerate={false}
+				onChange={vi.fn()}
+				onModelChange={vi.fn()}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		expect(screen.queryByTestId("dock-stop-generating")).toBeNull();
 	});
 });

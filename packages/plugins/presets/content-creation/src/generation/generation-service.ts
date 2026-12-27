@@ -9,7 +9,6 @@ import type {
 import {
 	isContentInputBindingAvailable,
 	listConnectedContentAssets,
-	listContentNodeAssetIds,
 } from "../node/material-assets";
 import {
 	listConnectedPromptSources,
@@ -24,6 +23,7 @@ import {
 } from "../node/prompt-document";
 import type { ContentCreationWorkspace } from "../project/workspace";
 import type { ContentHistoryMetadata } from "../project/history";
+import { isStaleContentCommandError } from "../project/dispatch-errors";
 import { joinContentPath } from "../shared/path";
 import {
 	assignContentReferenceSlots,
@@ -98,16 +98,22 @@ export class ContentGenerationService {
 	async cancelJob(cwd: string | null, jobId: string): Promise<ContentProjectDocument> {
 		const project = await this.workspace.load(cwd);
 		const job = project.jobs.find((candidate) => candidate.id === jobId);
-		if (!job) throw new Error(`content generation job not found: ${jobId}`);
+		// A job disappears when its node or the canvas is cleared while a late cancel arrives.
+		if (!job) return project;
 		if (job.status !== "queued" && job.status !== "running") return project;
 		const controller = this.jobControllers.get(jobId);
 		controller?.abort(new DOMException("cancelled", "AbortError"));
-		return await this.workspace.dispatch(
-			cwd,
-			[{ type: "job.cancel", jobId }],
-			undefined,
-			{ record: false },
-		);
+		try {
+			return await this.workspace.dispatch(
+				cwd,
+				[{ type: "job.cancel", jobId }],
+				undefined,
+				{ record: false },
+			);
+		} catch (error) {
+			if (isStaleContentCommandError(error)) return await this.workspace.load(cwd);
+			throw error;
+		}
 	}
 
 	listModels(outputKind?: ContentGenerationOutputKind): ContentModelDescriptor[] {
@@ -388,9 +394,18 @@ export class ContentGenerationService {
 			}
 			const message = error instanceof Error ? error.message : String(error);
 			const errorCode = error instanceof PluginMediaError ? error.code : undefined;
-			await this.workspace.dispatch(cwd, [
-				{ type: "job.fail", jobId, error: message, ...(errorCode ? { errorCode } : {}) },
-			]);
+			try {
+				await this.workspace.dispatch(cwd, [
+					{ type: "job.fail", jobId, error: message, ...(errorCode ? { errorCode } : {}) },
+				]);
+			} catch (failError) {
+				// Clearing or replacing the canvas removes the job while the provider request is still
+				// unwinding; the old job no longer exists, so there is nothing left to mark failed.
+				if (isStaleContentCommandError(failError) || isStaleContentCommandError(error)) {
+					return await this.workspace.load(cwd);
+				}
+				throw failError;
+			}
 			throw error;
 		} finally {
 			this.jobControllers.delete(jobId);
@@ -451,12 +466,21 @@ export class ContentGenerationService {
 				return stored;
 			},
 			onExecution: async (execution) => {
-				await this.workspace.dispatch(cwd, [
-					{ type: "job.attach", jobId, execution, status: "queued", progress: 0 },
-				]);
+				try {
+					await this.workspace.dispatch(cwd, [
+						{ type: "job.attach", jobId, execution, status: "queued", progress: 0 },
+					]);
+				} catch (error) {
+					if (!isStaleContentCommandError(error)) throw error;
+				}
 			},
 			onProgress: async ({ status, progress }) => {
-				await this.workspace.dispatch(cwd, [{ type: "job.update", jobId, status, progress }]);
+				try {
+					await this.workspace.dispatch(cwd, [{ type: "job.update", jobId, status, progress }]);
+				} catch (error) {
+					// The job is gone after a canvas clear/switch; late progress ticks are not errors.
+					if (!isStaleContentCommandError(error)) throw error;
+				}
 			},
 		};
 	}
@@ -468,35 +492,54 @@ export class ContentGenerationService {
 	): Promise<ContentProjectDocument> {
 		const project = await this.workspace.load(cwd);
 		const job = project.jobs.find((candidate) => candidate.id === jobId);
-		if (!job) throw new Error(`content generation job not found: ${jobId}`);
-		if (job.status === "cancelled") return project;
+		if (!job) {
+			// The canvas or node was cleared while the provider request was in flight.
+			await this.artifacts.releaseGenerated(generated);
+			return project;
+		}
+		if (job.status === "cancelled") {
+			await this.artifacts.releaseGenerated(generated);
+			return project;
+		}
 		const node = requireNode(project, job.nodeId);
 		const assetId = job.outputAssetId ?? crypto.randomUUID();
 		const fileName = generatedFileName(node.name, generated.kind, assetId, generated.mimeType);
 		const stored = await this.artifacts.putGenerated(cwd, fileName, generated);
-		const completed = await this.workspace.dispatch(cwd, [
-			{
-				type: "job.succeed",
-				jobId,
-				asset: {
-					id: assetId,
-					filePath: stored.filePath,
-					kind: generated.kind,
-					name: fileName,
-					mimeType: stored.mimeType,
-					duration: generated.duration,
-					width: generated.width,
-					height: generated.height,
-					createdAt: new Date().toISOString(),
+		try {
+			const completed = await this.workspace.dispatch(cwd, [
+				{
+					type: "job.succeed",
+					jobId,
+					asset: {
+						id: assetId,
+						filePath: stored.filePath,
+						kind: generated.kind,
+						name: fileName,
+						mimeType: stored.mimeType,
+						duration: generated.duration,
+						width: generated.width,
+						height: generated.height,
+						createdAt: new Date().toISOString(),
+					},
 				},
-			},
-		]);
-		await this.artifacts.releaseGenerated(generated);
-		return completed;
+			]);
+			return completed;
+		} catch (error) {
+			if (isStaleContentCommandError(error)) {
+				return await this.workspace.load(cwd);
+			}
+			throw error;
+		} finally {
+			await this.artifacts.releaseGenerated(generated);
+		}
 	}
 
 	private async failInterruptedJob(cwd: string, jobId: string, error: string): Promise<void> {
-		await this.workspace.dispatch(cwd, [{ type: "job.fail", jobId, error, errorCode: "provider-failed" }]);
+		try {
+			await this.workspace.dispatch(cwd, [{ type: "job.fail", jobId, error, errorCode: "provider-failed" }]);
+		} catch (dispatchError) {
+			if (!isStaleContentCommandError(dispatchError)) throw dispatchError;
+		}
 	}
 
 	private async resolveReferences(

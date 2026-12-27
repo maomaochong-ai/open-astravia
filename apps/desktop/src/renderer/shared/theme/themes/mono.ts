@@ -11,6 +11,7 @@ export const monoTheme: ThemeDef = {
 		...defaultTheme.dark,
 		background: "#0f0f0f",
 		muted: "rgb(24, 24, 24)",
+		panel: "rgb(24, 24, 24)",
 		secondary: "#171717",
 		card: "rgb(29, 29, 29)",
 		// 浮层要比卡片亮一档：popover 与 card 同深时，菜单贴在卡片上完全看不出边界。
@@ -43,6 +44,7 @@ export const monoTheme: ThemeDef = {
 		popover: "rgb(255, 255, 255)",
 		// 比 card(245) 深约 9~10，bg-muted 的控件（下拉、操作按钮）在 card 上才看得出
 		muted: "rgb(236, 236, 236)",
+		panel: "rgb(245, 245, 245)",
 		// secondary 略深于 muted，便于 bg-secondary 可辨
 		secondary: "#f1f0f0",
 		// 边框适当加深以适配 #faf9f9 底色，层次清晰不发白

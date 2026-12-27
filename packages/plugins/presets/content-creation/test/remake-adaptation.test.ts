@@ -102,4 +102,20 @@ describe("remake adaptation", () => {
 		expect(result.modelKey).toBe("model-a");
 		expect(result.usage?.totalTokens).toBe(30);
 	});
+
+	it("routes an abortable request through host streaming so stop actually cancels it", async () => {
+		const complete = vi.fn();
+		const stream = vi.fn().mockRejectedValue(new DOMException("aborted", "AbortError"));
+		const service = new RemakeAdaptationService({ complete, stream });
+		const controller = new AbortController();
+		controller.abort();
+		await expect(
+			service.adapt({ sourceText: "旧友在雨夜重逢", signal: controller.signal }),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(stream).toHaveBeenCalledWith(
+			expect.objectContaining({ prompt: expect.any(String) }),
+			expect.objectContaining({ signal: controller.signal }),
+		);
+		expect(complete).not.toHaveBeenCalled();
+	});
 });

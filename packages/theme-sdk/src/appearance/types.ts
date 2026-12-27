@@ -22,6 +22,8 @@ export interface ThemeColorTokens {
 	readonly inputBarBg: string;
 	readonly muted: string;
 	readonly mutedForeground: string;
+	/** 右侧活动面板及其选中页签的底色，与 card / muted 解耦，单独调不影响别处。 */
+	readonly panel: string;
 	readonly popover: string;
 	readonly popoverForeground: string;
 	readonly primary: string;

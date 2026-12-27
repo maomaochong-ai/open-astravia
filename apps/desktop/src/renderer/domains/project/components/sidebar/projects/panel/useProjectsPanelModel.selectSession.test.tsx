@@ -15,10 +15,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const navigateSpy = vi.fn();
 const waitForCommittedPaintSpy = vi.fn();
 let routeMatches: Array<{ pathname: string; params: Record<string, string> }> = [{ pathname: "/", params: {} }];
+let routeSearch: { cwd?: string; origin?: string } = {};
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => navigateSpy,
 	useMatches: () => routeMatches,
-	useSearch: () => ({}),
+	useSearch: () => routeSearch,
 }));
 
 vi.mock("@shared/lib/committed-paint", () => ({
@@ -39,6 +40,9 @@ vi.mock("../../../../hooks/useProjects", () => ({
 }));
 vi.mock("../../../../hooks/useTeamSidebarConversations", () => ({
 	useTeamSidebarConversations: () => ({ conversations: [], loading: false }),
+}));
+vi.mock("../../../../hooks/useSwarmSidebarConversations", () => ({
+	useSwarmSidebarConversations: () => ({ conversations: [], loading: false }),
 }));
 
 const { useProjectsPanelModel } = await import("./useProjectsPanelModel.js");
@@ -113,6 +117,25 @@ describe("useProjectsPanelModel 平铺会话归属", () => {
 	});
 });
 
+describe("useProjectsPanelModel viewer selection", () => {
+	it("keeps the sidebar on its own conversation while a subagent record is viewed", () => {
+		const cwd = "/repo/a";
+		useProjectsMock.mockReturnValue(projectsState(new Map([[cwd, [makeSession("coordinator", cwd)]]])));
+		getDefaultStore().set(activeSessionAtom, { cwd, sessionPath: "coordinator", runtimeId: "rt" });
+		routeMatches = [{ pathname: "/viewer/x", params: { path: encodeURIComponent("worker-session-path") } }];
+		routeSearch = { origin: "subagent" };
+
+		const { result, rerender } = renderHook(() =>
+			useProjectsPanelModel({ filter: "all", onOpenSession: vi.fn().mockResolvedValue(undefined) }),
+		);
+		expect(result.current.activeSessionPath).toBe("coordinator");
+
+		routeSearch = {};
+		rerender();
+		expect(result.current.activeSessionPath).toBe("worker-session-path");
+	});
+});
+
 describe("useProjectsPanelModel.selectSession", () => {
 	beforeEach(() => {
 		navigateSpy.mockClear();
@@ -120,6 +143,7 @@ describe("useProjectsPanelModel.selectSession", () => {
 		waitForCommittedPaintSpy.mockReset();
 		waitForCommittedPaintSpy.mockResolvedValue("painted");
 		routeMatches = [{ pathname: "/", params: {} }];
+		routeSearch = {};
 		useProjectsMock.mockReset();
 		getDefaultStore().set(activeSessionAtom, null);
 		getDefaultStore().set(pendingSessionOpenAtom, null);

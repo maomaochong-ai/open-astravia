@@ -63,7 +63,7 @@ function Target({ story, copy, value, change, label }: Fields & {
       : []),
     ...story.nodes.map(node => ({ value: node.id, label: `${node.code} · ${node.title}` })),
   ];
-  return <div className="otv-ig-field">
+  return <div className="cc-ig-field">
     <span>{text}</span>
     <SelectDropdown
       variant="outline"
@@ -91,7 +91,7 @@ function VariableInput({ story, copy, id, change }: Fields & { id: string; chang
       : []),
     ...story.variables.map(item => ({ value: item.id, label: item.name })),
   ];
-  return <div className="otv-ig-field">
+  return <div className="cc-ig-field">
     <span>{text}</span>
     <SelectDropdown
       variant="outline"
@@ -123,14 +123,14 @@ function Conditions({ story, copy, group, change }: Fields & {
   const clauses = group?.clauses ?? [];
   const mode = group?.mode ?? 'all';
   const first = story.variables[0];
-  return <div className="otv-ig-stack">
+  return <div className="cc-ig-stack">
     {clauses.length > 1 && <Select label={copy.match} value={mode}
       options={{ all: copy.all, any: copy.any }} change={next => change({ mode: next, clauses })} />}
     {clauses.map((clause, index) => {
       const flag = story.variables.find(item => item.id === clause.variableId)?.type === 'boolean';
       const update = (patch: Partial<typeof clause>) => change({ mode, clauses: withAt(clauses, index, { ...clause, ...patch }) });
       const comparisons = { eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' };
-      return <div className="otv-ig-rule" key={index}>
+      return <div className="cc-ig-rule" key={index}>
         <VariableInput story={story} copy={copy} id={clause.variableId}
           change={variable => update({ variableId: variable.id, op: 'eq', value: variable.initialValue })} />
         <Select label={copy.compare} value={clause.op}
@@ -150,12 +150,12 @@ function Effects({ story, copy, effects = [], change }: Fields & {
   effects?: StoryEffect[]; change: (effects: StoryEffect[]) => void;
 }) {
   const first = story.variables[0];
-  return <div className="otv-ig-stack">
+  return <div className="cc-ig-stack">
     {effects.map((effect, index) => {
       const flag = story.variables.find(item => item.id === effect.variableId)?.type === 'boolean';
       const update = (patch: Partial<StoryEffect>) => change(withAt(effects, index, { ...effect, ...patch }));
       const set = copy.set;
-      return <div className="otv-ig-rule" key={index}>
+      return <div className="cc-ig-rule" key={index}>
         <VariableInput story={story} copy={copy} id={effect.variableId}
           change={variable => update({ variableId: variable.id, op: 'set', value: variable.initialValue })} />
         <Select label={copy.action} value={effect.op}
@@ -190,7 +190,7 @@ function Choices({ story, node, update, copy }: Editor) {
     <Select label={copy.showChoices} value={trigger.mode}
       options={{ at_end: copy.atEnd, at_time: copy.atTime }}
       change={mode => setTimer({ mode, triggerAtMs: mode === 'at_time' ? trigger.triggerAtMs ?? 0 : undefined })} />
-    <div className="otv-ig-pair">
+    <div className="cc-ig-pair">
       {trigger.mode === 'at_time' && <StoryNumber label={copy.choiceAtSeconds} min={0}
         value={trigger.triggerAtMs != null ? Number((trigger.triggerAtMs / 1000).toFixed(2)) : undefined}
         change={seconds => setTimer({ triggerAtMs: Math.max(0, Math.round(seconds * 1000)) })} />}
@@ -210,7 +210,7 @@ function Choices({ story, node, update, copy }: Editor) {
       const edit = (patch: Partial<StoryChoice>) => update({ choices: withAt(choices, index, { ...choice, ...patch }) });
       const zone = zones[index];
       const editZone = (patch: Partial<StoryChoiceZone>) => change({ zones: withAt(zones, index, { ...zone, ...patch }) });
-      return <section key={choice.id} className="otv-ig-block">
+      return <section key={choice.id} className="cc-ig-block">
         <header><strong>{copy.choice} {index + 1}</strong>
           <RemoveItem label={copy.removeChoice} remove={() => update({
             choices: withoutAt(choices, index),
@@ -219,7 +219,7 @@ function Choices({ story, node, update, copy }: Editor) {
           })} />
         </header>
         <StoryText label={copy.choiceLabel} value={choice.label} change={label => edit({ label })} />
-        {spatial && <div className="otv-ig-pair">
+        {spatial && <div className="cc-ig-pair">
           <Coordinates copy={copy} point={zone} change={editZone} />
           <Select label={copy.icon} value={zone.icon ?? 'flag'}
             options={copy.icons}
@@ -274,7 +274,7 @@ function EventFields({ story, copy, event, edit }: Fields & {
     return <>
       {branches.map((branch, index) => {
         const update = (patch: Partial<typeof branch>) => edit({ branches: withAt(branches, index, { ...branch, ...patch }) });
-        return <div key={branch.id} className="otv-ig-stack">
+        return <div key={branch.id} className="cc-ig-stack">
           <Divider />
           <header><strong>{copy.branch} {index + 1}</strong>
             <RemoveItem label={copy.removeBranch} remove={() => edit({ branches: withoutAt(branches, index) })} />
@@ -297,7 +297,7 @@ function EventFields({ story, copy, event, edit }: Fields & {
     const update = (patch: Partial<typeof hotspot>) => edit({ hotspot: { ...hotspot, ...patch } });
     return <>
       <StoryText label={copy.hotspotLabel} value={hotspot.label} change={label => update({ label })} />
-      <div className="otv-ig-pair">
+      <div className="cc-ig-pair">
         <StoryNumber label={copy.xPercent} min={0} max={100 - hotspot.widthPct} value={hotspot.xPct} change={xPct => update({ xPct })} />
         <StoryNumber label={copy.yPercent} min={0} max={100 - hotspot.heightPct} value={hotspot.yPct} change={yPct => update({ yPct })} />
         <StoryNumber label={copy.widthPercent} min={1} max={100 - hotspot.xPct}
@@ -316,7 +316,7 @@ function EventFields({ story, copy, event, edit }: Fields & {
     const update = (patch: Partial<typeof qte>) => edit({ qte: { ...qte, ...patch } });
     return <>
       <StoryText label={copy.prompt} value={qte.prompt} change={prompt => update({ prompt })} />
-      <div className="otv-ig-pair">
+      <div className="cc-ig-pair">
         <StoryText label={copy.key} value={qte.key} change={key => update({ key })} />
         <StoryNumber label={copy.taps} min={1} step={1} value={qte.requiredTaps}
           change={requiredTaps => update({ requiredTaps })} />
@@ -346,12 +346,12 @@ function Events({ story, copy, node, update }: Editor) {
     </Button>
     {node.events.map((event, index) => {
       const edit = (patch: Partial<StoryTimedEvent>) => update({ events: withAt(node.events, index, { ...event, ...patch }) });
-      return <section key={event.id} className="otv-ig-block">
+      return <section key={event.id} className="cc-ig-block">
         <header><strong>{names[event.kind]} · {index + 1}</strong>
           <RemoveItem label={copy.removeInteraction} remove={() => update({ events: withoutAt(node.events, index) })} />
         </header>
         <StoryText label={copy.name} value={event.label} change={label => edit({ label })} />
-        <div className="otv-ig-pair">
+        <div className="cc-ig-pair">
           <StoryNumber label={copy.startSeconds} min={0} value={Number((event.triggerAtMs / 1000).toFixed(2))}
             change={seconds => edit({ triggerAtMs: Math.max(0, Math.round(seconds * 1000)) })} />
           {(event.kind === 'hotspot' || event.endAtMs !== undefined) && <StoryNumber label={copy.endSeconds}
@@ -371,7 +371,7 @@ function Basics({ editor, onChangeStory }: { editor: Editor; onChangeStory: Stor
   const ending = node.ending ?? { id: node.id, kind: 'neutral', title: node.title };
   const entry = node.id === story.startNodeId;
   return <>
-    <div className="otv-ig-pair">
+    <div className="cc-ig-pair">
       <StoryText label={copy.code} value={node.code} change={code => update({ code })} />
       <Select label={copy.sceneType} value={node.role}
         options={copy.roles}
@@ -383,7 +383,7 @@ function Basics({ editor, onChangeStory }: { editor: Editor; onChangeStory: Stor
     </Button>
     <StoryText label={copy.speaker} value={node.speaker} change={speaker => update({ speaker })} />
     <StoryText label={copy.dialogue} multiline value={node.dialogue} change={dialogue => update({ dialogue })} />
-    {node.role === 'ending' && <section className="otv-ig-block">
+    {node.role === 'ending' && <section className="cc-ig-block">
       <StoryText label={copy.endingTitle} value={ending.title} change={title => update({ ending: { ...ending, title } })} />
       <Select label={copy.endingType} value={ending.kind}
         options={copy.endingOptions}
@@ -398,7 +398,7 @@ export function StoryNodeInspector(props: StoryNodeInspectorProps) {
   const { story, node, onChangeStory, locale } = props;
   const copy = getInteractivePlayerCopy(locale);
   const [tab, setTab] = useState<string>(props.initialTab ?? 'basic');
-  if (!node) return <div className="otv-ig-empty">{copy.selectScene}</div>;
+  if (!node) return <div className="cc-ig-empty">{copy.selectScene}</div>;
   const editor: Editor = {
     story, node, copy, update: patch => onChangeStory({
       ...story, nodes: story.nodes.map(item => item.id === node.id ? { ...item, ...patch } : item),
@@ -411,21 +411,21 @@ export function StoryNodeInspector(props: StoryNodeInspectorProps) {
     || (key === 'events' && !node.events.length)
   );
   const current = disabled(tab) ? 'basic' : tab;
-  return <aside className="otv-ig-side" data-testid="story-inspector">
-    <header className="otv-ig-actions">
+  return <aside className="cc-ig-side" data-testid="story-inspector">
+    <header className="cc-ig-actions">
       <Button size="xs" icon={<RiPlayLine />} onClick={() => props.onPlayFromNode(node.id)}>{copy.playHere}</Button>
       <IconButton variant="ghost" size="xs" icon={<RiFileCopyLine />} aria-label={copy.duplicateScene}
         onClick={() => props.onDuplicateNode(node.id)} />
       <RemoveItem label={copy.deleteScene} remove={() => props.onDeleteNode(node.id)} />
     </header>
-    <nav className="otv-ig-tabs">
+    <nav className="cc-ig-tabs">
       {Object.entries(tabs).map(([key, label]) => <Button key={key} size="xs" variant="ghost" aria-pressed={key === current}
         disabled={disabled(key)} onClick={() => setTab(key)}>
         {label}{key === 'media' && issues.some(issue => issue.code === 'timing_out_of_bounds') && ' !'}
       </Button>)}
     </nav>
-    <div key={`${node.id}:${current}`} className="otv-ig-scroll">
-      {current !== 'media' && issues.map(issue => <div key={issue.id} className="otv-ig-note" data-severity={issue.severity}>
+    <div key={`${node.id}:${current}`} className="cc-ig-scroll">
+      {current !== 'media' && issues.map(issue => <div key={issue.id} className="cc-ig-note" data-severity={issue.severity}>
         {copy.issue(issue)}
         {issue.code === 'timing_out_of_bounds' && <Button size="xs" variant="ghost" onClick={() => setTab('media')}>
           {copy.reviewTiming}

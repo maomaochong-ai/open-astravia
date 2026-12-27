@@ -96,7 +96,7 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 		expect(screen.getByTestId("featured-wall")).toBeTruthy();
 		expect(screen.getByText("studio.templates.featured.title")).toBeTruthy();
 		expect(screen.getByText("studio.templates.custom.title")).toBeTruthy();
-		expect(document.querySelectorAll(".otv-featured-card")).toHaveLength(150);
+		expect(document.querySelectorAll(".cc-featured-card")).toHaveLength(150);
 		fireEvent.click(screen.getByRole("button", { name: "studio.nav.skills" }));
 		expect(screen.getByTestId("skills-view")).toBeTruthy();
 		expect(screen.getByTestId("skill-card-opentv-director")).toBeTruthy();
@@ -134,8 +134,10 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 				onOpenRemakeEditor={vi.fn()}
 			/>,
 		);
-		expect(screen.getByTestId("projects-skeleton")).toBeTruthy();
-		expect(document.querySelectorAll(".otv-project-skeleton").length).toBe(6);
+		// The skeleton is delayed so instant loads never flash a placeholder.
+		expect(screen.queryByTestId("projects-skeleton")).toBeNull();
+		await waitFor(() => expect(screen.getByTestId("projects-skeleton")).toBeTruthy());
+		expect(document.querySelectorAll(".cc-project-skeleton").length).toBe(6);
 		expect(screen.queryByTestId("project-card-project-1:C:/project")).toBeNull();
 		resolveProjects([]);
 		const card = await screen.findByTestId("project-card-project-1:C:/project");
@@ -230,7 +232,9 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 			listProjects: vi.fn(async () => [
 				{ cwd: "C:/other", projectId: "project-2", title: "赛博长安", revision: 1, updatedAt: "2026-12-18T12:00:00.000Z" },
 			]),
-			assetPreviewResolver: { resolveAll: vi.fn(async () => new Map()) },
+			assetPreviewResolver: {
+				resolveAll: vi.fn(async () => new Map([["asset-0", "https://broken.invalid/hero.png"]])),
+			},
 			openWorkspaceTab,
 			notify: vi.fn(),
 			notifyError: vi.fn(),
@@ -255,6 +259,12 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 		expect(screen.getByTestId("assets-filter-image").textContent).toContain("10");
 		fireEvent.click(screen.getByTestId("assets-next"));
 		expect(screen.getByText("2 / 2")).toBeTruthy();
+		// A cover URL that fails to load is replaced by the built-in still instead of a broken image.
+		const heroCover = screen.getByAltText("hero-final.png") as HTMLImageElement;
+		expect(heroCover.getAttribute("src")).toBe("https://broken.invalid/hero.png");
+		fireEvent.error(heroCover);
+		await waitFor(() => expect(heroCover.getAttribute("src")).not.toBe("https://broken.invalid/hero.png"));
+		expect(heroCover.getAttribute("src")).toBeTruthy();
 		fireEvent.click(screen.getByTestId("assets-filter-script"));
 		expect(screen.getByText("开场脚本")).toBeTruthy();
 		expect(screen.getByTestId(/^asset-card-script:/)).toBeTruthy();
@@ -341,16 +351,16 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 		);
 
 		expect(screen.getByTestId("projects-view")).toBeTruthy();
-		expect(document.querySelector(".otv-page-header .otv-page-title")).toBeTruthy();
-		expect(document.querySelector(".otv-filter-bar .otv-search-wrap")).toBeTruthy();
+		expect(document.querySelector(".cc-page-header .cc-page-title")).toBeTruthy();
+		expect(document.querySelector(".cc-filter-bar .cc-search-wrap")).toBeTruthy();
 		expect(screen.getByTestId("projects-filter-all").classList.contains("ig-btn")).toBe(true);
 		expect(screen.getByTestId("projects-filter-short-drama").getAttribute("aria-pressed")).toBe("false");
 		expect(screen.getByTestId("projects-new-btn").classList.contains("ig-btn")).toBe(true);
 		expect(screen.getByTestId("projects-new-btn").querySelector("span[aria-hidden='true']")).toBeTruthy();
 		const currentCard = await screen.findByTestId("project-card-project-1:C:/project");
-		expect(document.querySelector(".otv-grid-3 .otv-card.otv-project-card")).toBeTruthy();
+		expect(document.querySelector(".cc-grid-3 .cc-card.cc-project-card")).toBeTruthy();
 		expect(currentCard.textContent).toContain("雨夜项目");
-		expect(currentCard.querySelector(".otv-project-desc")?.textContent).toBe("雨夜霓虹侦探短剧");
+		expect(currentCard.querySelector(".cc-project-desc")?.textContent).toBe("雨夜霓虹侦探短剧");
 		await waitFor(() => expect(currentCard.textContent).toContain("studio.projects.canvasCount"));
 		expect(screen.getByText("赛博长安")).toBeTruthy();
 
@@ -447,7 +457,7 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 
 		await screen.findByTestId("project-card-project-1:C:/project");
 		const currentCard = screen.getByTestId("project-card-project-1:C:/project");
-		expect(currentCard.querySelector(".otv-media-badge")?.textContent).toBe("9:16");
+		expect(currentCard.querySelector(".cc-media-badge")?.textContent).toBe("9:16");
 		expect(screen.getByTestId("projects-filter-short-drama").textContent).toContain("1");
 		expect(screen.getByTestId("projects-filter-video").textContent).toContain("1");
 
@@ -499,5 +509,61 @@ it("navigates projects, templates and skills in the studio hub", async () => {
 		fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
 		await waitFor(() => expect(deleteProject).toHaveBeenCalledWith("C:/project", "project-1"));
 		expect(notify).toHaveBeenCalledWith(expect.stringContaining("studio.projects.deleted"));
+	});
+
+	it("selects several projects and deletes them in one batch", async () => {
+		const deleteProject = vi.fn(async () => undefined);
+		const notify = vi.fn();
+		const runtime = {
+			workspace: {
+				load: vi.fn(async (cwd: string) => ({
+					projectId: cwd === "C:/project" ? "project-1" : "project-2",
+					revision: 1,
+					updatedAt: "2026-12-19T12:00:00.000Z",
+					workflow: { title: cwd === "C:/project" ? "雨夜项目" : "赛博长安" },
+					graph: { nodes: [], edges: [] },
+					assets: [],
+				})),
+				listCanvases: vi.fn(async () => ({ activeCanvasId: "default", canvases: [{ id: "default", name: "" }] })),
+			},
+			listProjects: vi.fn(async () => [
+				{ cwd: "C:/other", projectId: "project-2", title: "赛博长安", revision: 3, updatedAt: "2026-12-18T12:00:00.000Z" },
+			]),
+			remakePlans: { load: vi.fn(async () => []) },
+			interactiveStories: { load: vi.fn(async () => []) },
+			deleteProject,
+			notify,
+			notifyError: vi.fn(),
+		} as unknown as ContentCreationPluginRuntime;
+
+		render(
+			<ContentStudioHub
+				runtime={runtime}
+				cwd="C:/project"
+				initialPage="projects"
+				onClose={vi.fn()}
+				onOpenRemakeEditor={vi.fn()}
+			/>,
+		);
+
+		await screen.findByTestId("project-card-project-1:C:/project");
+		expect(screen.queryByTestId("projects-selection-bar")).toBeNull();
+
+		fireEvent.click(screen.getByTestId("project-select-project-1"));
+		expect(screen.getByTestId("projects-selection-bar")).toBeTruthy();
+		fireEvent.click(screen.getByTestId("projects-clear-selection"));
+		expect(screen.queryByTestId("projects-selection-bar")).toBeNull();
+
+		fireEvent.click(screen.getByTestId("project-select-project-1"));
+		fireEvent.click(screen.getByTestId("project-select-project-2"));
+		expect(screen.getByTestId("projects-selected-count").textContent).toContain("studio.projects.selectedCount");
+		expect(screen.getByTestId("projects-selected-count").textContent).toContain("2");
+
+		fireEvent.click(screen.getByTestId("projects-delete-selected"));
+		fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+		await waitFor(() => expect(deleteProject).toHaveBeenCalledTimes(2));
+		expect(deleteProject).toHaveBeenCalledWith("C:/project", "project-1");
+		expect(deleteProject).toHaveBeenCalledWith("C:/other", "project-2");
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining("studio.projects.deletedMany"));
 	});
 });

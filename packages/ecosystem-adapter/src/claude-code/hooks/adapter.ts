@@ -53,7 +53,8 @@ export async function createClaudeHookAdapter(options: ClaudeHookAdapterOptions)
 
 	return {
 		id: CLAUDE_CODE_HOOK_PROFILE_ID,
-		supports: () => true,
+		// Claude Code has no event that reviews a reply before it is shown.
+		supports: (event) => event.eventName !== "AssistantMessagePreCommit",
 		dispatch: (event, signal) => dispatcher.dispatch(toClaudeRequest(event), signal),
 		async registerContribution(source) {
 			const dynamic = discoverClaudeHookHandlersFromDocument(
@@ -178,5 +179,7 @@ function toClaudeRequest(event: EcosystemHookEvent): HookRequest {
 				stopHookActive: event.stopHookActive,
 				lastAssistantMessage: event.lastAssistantMessage,
 			};
+		case "AssistantMessagePreCommit":
+			throw new Error(`Claude Code profile does not support ${event.eventName}`);
 	}
 }

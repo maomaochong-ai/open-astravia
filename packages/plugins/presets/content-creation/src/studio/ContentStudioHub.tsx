@@ -85,21 +85,58 @@ export function ContentStudioHub({
 		}
 	};
 
+	const createNamedCanvas = async (baseName: string): Promise<string | undefined> => {
+		if (!cwd || typeof runtime.workspace.createCanvas !== "function") return undefined;
+		const existing = runtime.workspace.listCanvases
+			? await runtime.workspace.listCanvases(cwd).catch(() => null)
+			: null;
+		const names = new Set((existing?.canvases ?? []).map((canvas) => canvas.name.trim()));
+		let canvasName = baseName;
+		let suffix = 2;
+		while (names.has(canvasName)) {
+			canvasName = `${baseName} ${suffix}`;
+			suffix += 1;
+		}
+		const created = await runtime.workspace.createCanvas(cwd, canvasName);
+		return created?.canvas.id;
+	};
 	const applyCustomTemplateById = (template: ContentCustomTemplateSummary) => {
 		if (!cwd || customTemplateBusy) return;
 		setCustomTemplateBusy(true);
 		setTemplateMessage(null);
-		void runtime
-			.applyCustomTemplate(cwd, template.id)
-			.then(() => {
+		void (async () => {
+			const previousState = runtime.workspace.listCanvases
+				? await runtime.workspace.listCanvases(cwd).catch(() => null)
+				: null;
+			let createdCanvasId: string | undefined;
+			try {
+				const baseName = template.name.trim().slice(0, 32) || t("studio.templates.custom.title");
+				createdCanvasId = await createNamedCanvas(baseName);
+				if (!createdCanvasId) throw new Error(t("canvas.tabs.createFailed"));
+				if (typeof runtime.workspace.switchCanvas === "function") {
+					await runtime.workspace.switchCanvas(cwd, createdCanvasId);
+				}
+				await runtime.applyCustomTemplate(cwd, template.id);
+				if (createdCanvasId && typeof runtime.workspace.switchCanvas === "function") {
+					await runtime.workspace.switchCanvas(cwd, createdCanvasId).catch(() => undefined);
+				}
 				setTemplateMessage(t("studio.templates.custom.applied", { name: template.name }));
 				onClose();
-			})
-			.catch((error: unknown) => {
+			} catch (error) {
+				if (createdCanvasId) {
+					if (previousState?.activeCanvasId && typeof runtime.workspace.switchCanvas === "function") {
+						await runtime.workspace.switchCanvas(cwd, previousState.activeCanvasId).catch(() => undefined);
+					}
+					if (typeof runtime.workspace.deleteCanvas === "function") {
+						await runtime.workspace.deleteCanvas(cwd, createdCanvasId).catch(() => undefined);
+					}
+				}
 				setTemplateMessage(error instanceof Error ? error.message : String(error));
 				runtime.notifyError(t("studio.templates.custom.applyFailed"), error);
-			})
-			.finally(() => setCustomTemplateBusy(false));
+			} finally {
+				setCustomTemplateBusy(false);
+			}
+		})();
 	};
 
 	const exportCustomTemplateById = (template: ContentCustomTemplateSummary) => {
@@ -130,37 +167,44 @@ export function ContentStudioHub({
 		if (hasGraph && cwd) {
 			setTemplateBusy(true);
 			try {
-				// Applying a template opens its own canvas tab (upstream creates a new project) so the
-				// template never overwrites the graph the user is currently working on.
+				// Applying a template opens its own canvas tab and writes only to that tab,
+				// so the template never overwrites the graph the user is currently working on.
 				const title = (locale.toLowerCase().startsWith("zh") ? item.titleZh : item.titleEn) || item.titleZh;
 				const baseName = title.trim().slice(0, 32) || t("studio.templates.featured.title");
-				let targetProject = await runtime.workspace.load(cwd);
-				if (typeof runtime.workspace.createCanvas === "function") {
-					const existing = runtime.workspace.listCanvases
-						? await runtime.workspace.listCanvases(cwd).catch(() => null)
-						: null;
-					const names = new Set((existing?.canvases ?? []).map((canvas) => canvas.name.trim()));
-					let canvasName = baseName;
-					let suffix = 2;
-					while (names.has(canvasName)) {
-						canvasName = `${baseName} ${suffix}`;
-						suffix += 1;
+				const previousState = runtime.workspace.listCanvases
+					? await runtime.workspace.listCanvases(cwd).catch(() => null)
+					: null;
+				const createdCanvasId = await createNamedCanvas(baseName);
+				if (!createdCanvasId) throw new Error(t("canvas.tabs.createFailed"));
+				try {
+					if (typeof runtime.workspace.switchCanvas === "function") {
+						await runtime.workspace.switchCanvas(cwd, createdCanvasId);
 					}
-					const created = await runtime.workspace.createCanvas(cwd, canvasName);
-					targetProject = created?.project ?? (await runtime.workspace.load(cwd));
+					const targetProject = await runtime.workspace.load(cwd);
+					const { commands, nodeCount, mediaImportFailed } = await prepareFeaturedTemplateCommands(
+						targetProject,
+						item,
+						runtime,
+						cwd,
+					);
+					await runtime.workspace.dispatch(cwd, commands);
+					if (typeof runtime.workspace.switchCanvas === "function") {
+						await runtime.workspace.switchCanvas(cwd, createdCanvasId).catch(() => undefined);
+					}
+					runtime.notify(t("studio.templates.appliedNodes", { count: nodeCount }));
+					if (mediaImportFailed) {
+						runtime.notify(t("studio.templates.mediaImportFailed"));
+					}
+					onClose();
+				} catch (applyError) {
+					if (previousState?.activeCanvasId && typeof runtime.workspace.switchCanvas === "function") {
+						await runtime.workspace.switchCanvas(cwd, previousState.activeCanvasId).catch(() => undefined);
+					}
+					if (typeof runtime.workspace.deleteCanvas === "function") {
+						await runtime.workspace.deleteCanvas(cwd, createdCanvasId).catch(() => undefined);
+					}
+					throw applyError;
 				}
-				const { commands, nodeCount, mediaImportFailed } = await prepareFeaturedTemplateCommands(
-					targetProject,
-					item,
-					runtime,
-					cwd,
-				);
-				await runtime.workspace.dispatch(cwd, commands);
-				runtime.notify(t("studio.templates.appliedNodes", { count: nodeCount }));
-				if (mediaImportFailed) {
-					runtime.notify(t("studio.templates.mediaImportFailed"));
-				}
-				onClose();
 				return;
 			} catch (error) {
 				runtime.notifyError(t("studio.templates.applyFailed"), error);
@@ -177,13 +221,13 @@ export function ContentStudioHub({
 	};
 
 	return (
-		<div className="absolute inset-0 z-50 flex min-h-0 otv-studio-hub">
-			<aside className="otv-sidebar">
-				<div className="otv-sidebar-head">
-					<RiClapperboardLine size={16} className="otv-sidebar-head-icon" />
+		<div className="absolute inset-0 z-50 flex min-h-0 cc-studio-hub">
+			<aside className="cc-sidebar">
+				<div className="cc-sidebar-head">
+					<RiClapperboardLine size={16} className="cc-sidebar-head-icon" />
 					<span>{t("plugin.name")}</span>
 				</div>
-				<nav className="otv-sidebar-scroll">
+				<nav className="cc-sidebar-scroll">
 					{navItems.map((item) => {
 						const selected = item.id !== "canvas" && page === item.id;
 						return (
@@ -191,7 +235,7 @@ export function ContentStudioHub({
 								key={item.id}
 								type="button"
 								aria-current={selected ? "page" : undefined}
-								className={`otv-nav-item${selected ? " active" : ""}`}
+								className={`cc-nav-item${selected ? " active" : ""}`}
 								onClick={() => {
 									if (item.id === "canvas") onClose();
 									else setPage(item.id);
@@ -203,8 +247,8 @@ export function ContentStudioHub({
 						);
 					})}
 				</nav>
-				<div className="otv-sidebar-foot">
-					<button type="button" className="otv-sidebar-back" onClick={onClose}>
+				<div className="cc-sidebar-foot">
+					<button type="button" className="cc-sidebar-back" onClick={onClose}>
 						<RiArrowLeftLine size={14} />
 						{t("studio.nav.backToCanvas")}
 					</button>
@@ -234,7 +278,7 @@ export function ContentStudioHub({
 				) : null}
 				{page === "projects" ? (
 					<div className="min-h-0 flex-1 overflow-y-auto p-6">
-						<div className="otv-home-container">
+						<div className="cc-home-container">
 							<StudioProjectsView
 								runtime={runtime}
 								cwd={cwd}
@@ -248,7 +292,7 @@ export function ContentStudioHub({
 				) : null}
 				{page === "assets" ? (
 					<div className="min-h-0 flex-1 overflow-y-auto p-6">
-						<div className="otv-home-container">
+						<div className="cc-home-container">
 							<StudioAssetsView
 								runtime={runtime}
 								cwd={cwd}
@@ -261,7 +305,7 @@ export function ContentStudioHub({
 				) : null}
 				{page === "templates" ? (
 					<div className="min-h-0 flex-1 overflow-y-auto p-6">
-						<div className="otv-home-container">
+						<div className="cc-home-container">
 							<FeaturedTemplateWall
 								variant="page"
 								busy={templateBusy}
@@ -270,7 +314,7 @@ export function ContentStudioHub({
 								onOpenDetail={setDetailItem}
 								onUseTemplate={(item) => void handleUseTemplate(item)}
 							/>
-							<section className="otv-featured-section my-templates-panel mb-6 mt-6" data-testid="my-templates">
+							<section className="cc-featured-section my-templates-panel mb-6 mt-6" data-testid="my-templates">
 								<div className="my-templates-head">
 									<div>
 										<h2 className="m-0 text-sm font-semibold">{t("studio.templates.custom.title")}</h2>
@@ -278,7 +322,7 @@ export function ContentStudioHub({
 									</div>
 									<div className="my-templates-actions">
 										<input
-											className="otv-input my-templates-name"
+											className="cc-input my-templates-name"
 											placeholder={t("studio.templates.custom.placeholder")}
 											aria-label={t("studio.templates.custom.placeholder")}
 											value={templateName}
@@ -337,11 +381,11 @@ export function ContentStudioHub({
 								</div>
 								{templateMessage ? <p className="mt-2 mb-0 text-[11px] text-muted-foreground">{templateMessage}</p> : null}
 								{customTemplates.length === 0 ? (
-									<p className="otv-drawer-empty">{t("studio.templates.custom.empty")}</p>
+									<p className="cc-drawer-empty">{t("studio.templates.custom.empty")}</p>
 								) : (
 									<ul className="my-templates-list">
 										{customTemplates.map((template) => (
-											<li key={template.id} className="otv-card otv-project-card my-template-card" data-testid={`custom-template-${template.id}`}>
+											<li key={template.id} className="cc-card cc-project-card my-template-card" data-testid={`custom-template-${template.id}`}>
 												<button
 													type="button"
 													className="my-template-open"
@@ -360,10 +404,10 @@ export function ContentStudioHub({
 														</span>
 													</span>
 												</button>
-												<div className="otv-project-actions">
+												<div className="cc-project-actions">
 													<button
 														type="button"
-														className="otv-subbar-icon-btn"
+														className="cc-subbar-icon-btn"
 														aria-label={`${t("studio.templates.custom.export")} ${template.name}`}
 														title={t("studio.templates.custom.export")}
 														disabled={customTemplateBusy}
@@ -373,7 +417,7 @@ export function ContentStudioHub({
 													</button>
 													<button
 														type="button"
-														className="otv-subbar-icon-btn"
+														className="cc-subbar-icon-btn"
 														aria-label={`${t("studio.templates.custom.delete")} ${template.name}`}
 														title={t("studio.templates.custom.delete")}
 														disabled={customTemplateBusy}

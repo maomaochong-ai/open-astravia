@@ -5,11 +5,16 @@ import type { CommitNode } from "../../git/types";
 import { type HostMode, useHostMode } from "../hostTheme";
 import { CommitRow } from "./CommitRow";
 
-// Geometry constants ported from Zed (crates/git_ui/src/git_graph.rs).
-const ROW_HEIGHT = 24;
-const LANE_WIDTH = 12;
-const LEFT_PADDING = 12;
+// Edge geometry ported from Zed (crates/git_ui/src/git_graph.rs); sizes are the panel's own.
+const ROW_HEIGHT = 28;
+/** Gap above and below a row's fill, so it is as tall as a file row and stays centred on its dot. */
+const ROW_GAP = 1;
+const LANE_WIDTH = 14;
+const LEFT_PADDING = 13;
+/** Space above the first row and below the last. */
+const EDGE_PADDING = 2;
 const CIRCLE_RADIUS = 3.5;
+const SELECTED_RADIUS = 4.5;
 const CIRCLE_STROKE = 1.5;
 const LINE_WIDTH = 1.5;
 const CURVE_H = ROW_HEIGHT / 3;
@@ -28,7 +33,7 @@ const LANE_COLORS: Record<HostMode, string[]> = {
 const COLORS_COUNT = LANE_COLORS.dark.length;
 
 const laneCenterX = (lane: number): number => LEFT_PADDING + lane * LANE_WIDTH + LANE_WIDTH / 2;
-const rowCenterY = (row: number): number => row * ROW_HEIGHT + ROW_HEIGHT / 2;
+const rowCenterY = (row: number): number => EDGE_PADDING + row * ROW_HEIGHT + ROW_HEIGHT / 2;
 
 /** Build an SVG path for one edge, porting Zed's segment rendering geometry. */
 function linePath(line: GraphLine): string {
@@ -96,7 +101,7 @@ export function GitGraphCanvas({
 	onReachEnd?: () => void;
 	onContextMenu?: (node: CommitNode, event: MouseEvent<HTMLElement>) => void;
 }): JSX.Element {
-	const mode = useHostMode();
+	const colors = LANE_COLORS[useHostMode()];
 	const layout = useMemo(() => computeGraphLayout(nodes, COLORS_COUNT), [nodes]);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const onReachEndRef = useRef(onReachEnd);
@@ -129,8 +134,7 @@ export function GitGraphCanvas({
 		};
 	}, []);
 
-	const colors = LANE_COLORS[mode];
-	const totalHeight = nodes.length * ROW_HEIGHT;
+	const totalHeight = nodes.length * ROW_HEIGHT + EDGE_PADDING * 2;
 
 	const first = Math.max(0, Math.floor(view.top / ROW_HEIGHT) - OVERSCAN);
 	const last = Math.min(nodes.length - 1, Math.ceil((view.top + view.height) / ROW_HEIGHT) + OVERSCAN);
@@ -152,7 +156,7 @@ export function GitGraphCanvas({
 
 	return (
 		<div ref={scrollRef} className="git-graph-canvas relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-			<svg className="pointer-events-none absolute left-0 top-0" width={graphWidth} height={totalHeight} aria-hidden>
+			<svg className="pointer-events-none absolute left-0 top-0 z-10" width={graphWidth} height={totalHeight} aria-hidden>
 				<title>git graph</title>
 				{visibleLines.map((line) => (
 					<path
@@ -165,17 +169,25 @@ export function GitGraphCanvas({
 						strokeLinejoin="round"
 					/>
 				))}
-				{visibleDots.map((c) => (
-					<circle
-						key={c.hash}
-						cx={laneCenterX(c.lane)}
-						cy={rowCenterY(c.row)}
-						r={CIRCLE_RADIUS}
-						fill={colors[c.colorIdx % colors.length]}
-						stroke="var(--muted)"
-						strokeWidth={1}
-					/>
-				))}
+				{visibleDots.map((c) => {
+					const color = colors[c.colorIdx % colors.length];
+					const cx = laneCenterX(c.lane);
+					const cy = rowCenterY(c.row);
+					// HEAD 画成空心圆，选中的点放大。
+					const head = nodes[c.row]?.refs.includes("HEAD");
+					const r = c.hash === selectedHash ? SELECTED_RADIUS : CIRCLE_RADIUS;
+					return (
+						<circle
+							key={c.hash}
+							cx={cx}
+							cy={cy}
+							r={r}
+							fill={head ? "var(--panel)" : color}
+							stroke={head ? color : "var(--panel)"}
+							strokeWidth={head ? 2 : 1}
+						/>
+					);
+				})}
 			</svg>
 			<div className="relative" style={{ height: totalHeight }}>
 				{visibleRows.map((i) => {
@@ -186,8 +198,8 @@ export function GitGraphCanvas({
 							node={node}
 							selected={node.hash === selectedHash}
 							graphWidth={graphWidth}
-							top={i * ROW_HEIGHT}
-							height={ROW_HEIGHT}
+							top={EDGE_PADDING + i * ROW_HEIGHT + ROW_GAP}
+							height={ROW_HEIGHT - ROW_GAP * 2}
 							onContextMenu={onContextMenu}
 							onSelect={onSelect}
 						/>

@@ -24,7 +24,6 @@ type whatsappBindCoordinator struct {
 
 	mu        sync.Mutex
 	statePath string
-	allowed   []string
 	cancel    context.CancelFunc
 }
 
@@ -34,7 +33,6 @@ var _ bindCoordinator = (*whatsappBindCoordinator)(nil)
 
 func newWhatsappBindCoordinator(
 	statePath string,
-	allowed []string,
 	out *hostproto.Writer,
 	emitLog func(level, msg string, fields map[string]any),
 	rebuildCh chan<- struct{},
@@ -44,18 +42,14 @@ func newWhatsappBindCoordinator(
 		emitLog:   emitLog,
 		rebuildCh: rebuildCh,
 		statePath: statePath,
-		allowed:   allowed,
 	}
 }
 
-// Adopt picks up the state path / allow-list from the latest config_update.
+// Adopt picks up the state path from the latest config_update.
 func (c *whatsappBindCoordinator) Adopt(spec *buildSpec) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.statePath = spec.WhatsappStatePath
-	if spec.Whatsapp != nil {
-		c.allowed = spec.Whatsapp.AllowedNumbers
-	}
 }
 
 // Start kicks off the pairing flow. A second Start while a flow is running is
@@ -93,7 +87,6 @@ func (c *whatsappBindCoordinator) run(ctx context.Context) {
 
 	c.mu.Lock()
 	statePath := c.statePath
-	allowed := c.allowed
 	c.mu.Unlock()
 
 	if statePath == "" {
@@ -102,7 +95,7 @@ func (c *whatsappBindCoordinator) run(ctx context.Context) {
 		return
 	}
 
-	tr, err := whatsapp.New(whatsapp.Options{StatePath: statePath, AllowedNumbers: allowed})
+	tr, err := whatsapp.New(whatsapp.Options{StatePath: statePath})
 	if err != nil {
 		if ctx.Err() != nil {
 			c.emitBindStatus(hostproto.WechatBindStatusCancelled, "")

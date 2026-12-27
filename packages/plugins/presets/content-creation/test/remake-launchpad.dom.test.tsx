@@ -83,8 +83,8 @@ describe("RemakeStudioPage launchpad (upstream-aligned)", () => {
 		}
 
 		// The "from samples" gallery uses the upstream featured card grid.
-		expect(container.querySelector(".rmk-from-samples .otv-featured-grid")).toBeTruthy();
-		expect(container.querySelectorAll(".rmk-from-samples .otv-featured-card")).toHaveLength(STUDIO_SAMPLES.length);
+		expect(container.querySelector(".rmk-from-samples .cc-featured-grid")).toBeTruthy();
+		expect(container.querySelectorAll(".rmk-from-samples .cc-featured-card")).toHaveLength(STUDIO_SAMPLES.length);
 		expect(screen.getByTestId("remake-sample-neon-rain")).toBeTruthy();
 		expect(screen.getByTestId("remake-sample-cyber-changan")).toBeTruthy();
 
@@ -162,6 +162,33 @@ describe("RemakeStudioPage launchpad (upstream-aligned)", () => {
 		expect(legacyCard.querySelector(".rmk-recent-poster img")?.getAttribute("src")).toBe(sample.coverUrl);
 		expect(fallbackCard.querySelector(".rmk-recent-poster img")).toBeNull();
 		expect(fallbackCard.querySelector(".rmk-recent-fallback")).toBeTruthy();
+	});
+
+	it("imports sample media only after the overwrite confirmation is accepted", async () => {
+		const { runtime, applyRemakePlan, importTemplateMediaAssets } = createRuntime();
+		const fetchMock = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(3) }));
+		vi.stubGlobal("fetch", fetchMock);
+		(runtime.workspace.load as ReturnType<typeof vi.fn>).mockResolvedValue({
+			assets: [],
+			graph: { nodes: [{ id: "existing", kind: "prompt", position: { x: 0, y: 0 }, data: {} }] },
+		});
+		render(
+			<RemakeStudioPage runtime={runtime} cwd="C:/project" onOpenCanvas={vi.fn()} onOpenRemakeEditor={vi.fn()} />,
+		);
+		fireEvent.click(screen.getByTestId("remake-sample-option-neon-rain"));
+		fireEvent.click(screen.getByTestId("remake-launch-cta"));
+		await waitFor(() => expect(screen.getByTestId("remake-apply-dialog")).toBeTruthy());
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(importTemplateMediaAssets).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+		expect(screen.queryByTestId("remake-apply-dialog")).toBeNull();
+		expect(importTemplateMediaAssets).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByTestId("remake-launch-cta"));
+		await waitFor(() => expect(screen.getByTestId("remake-apply-dialog")).toBeTruthy());
+		fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+		await waitFor(() => expect(applyRemakePlan).toHaveBeenCalledOnce());
+		expect(importTemplateMediaAssets).toHaveBeenCalledOnce();
 	});
 
 	it("records the generated plan to remakePlans before applying", async () => {

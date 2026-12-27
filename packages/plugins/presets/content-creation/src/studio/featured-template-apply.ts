@@ -8,14 +8,14 @@ import type {
 	ContentNodeKind,
 	ContentProjectDocument,
 } from "../project/types";
-import { fromUpstreamNodeType, fromUpstreamScriptShot } from "../project/upstream-names";
+import { fromTemplateNodeType, fromTemplateScriptShot } from "../project/template-names";
 import type { CanvasEdge, CanvasNode, FeaturedCanvasCase } from "./featured-cases";
 import { assignTemplateMedia, templateMediaSetFor, type TemplateMediaKind } from "./template-media";
 
 export function mapFeaturedNodeKind(type: string): ContentNodeKind {
 	const key = type.toLowerCase();
 	if (key === "text" || key === "director") return "prompt";
-	const mapped = fromUpstreamNodeType(key);
+	const mapped = fromTemplateNodeType(key);
 	return mapped ?? "prompt";
 }
 
@@ -30,7 +30,7 @@ export function resolveFeaturedTemplateGraph(
 	return undefined;
 }
 
-/** Resolve sync graphs or lazily load a large ported upstream template graph. */
+/** Resolve sync graphs or lazily load a large template graph. */
 export async function loadFeaturedTemplateGraph(
 	item: FeaturedCanvasCase,
 ): Promise<{ nodes: CanvasNode[]; edges: CanvasEdge[] } | undefined> {
@@ -86,7 +86,7 @@ function mapNodeData(node: CanvasNode, kind: ContentNodeKind): ContentNodeData {
 	if (typeof source.voiceId === "string") data.voice = source.voiceId;
 	if (Array.isArray(source.scriptShots)) {
 		const shots = source.scriptShots
-			.map((raw, index) => fromUpstreamScriptShot(raw, index))
+			.map((raw, index) => fromTemplateScriptShot(raw, index))
 			.filter((shot): shot is NonNullable<typeof shot> => Boolean(shot));
 		if (shots.length > 0) data.scriptShots = shots;
 	}
@@ -101,9 +101,9 @@ function mapNodeData(node: CanvasNode, kind: ContentNodeKind): ContentNodeData {
 export interface FeaturedTemplateApplyOptions {
 	/** Maps template-native node id → imported project asset id. */
 	assetIdsByNodeId?: ReadonlyMap<string, string>;
-	/** Remote assets created for ported upstream template nodes. */
+	/** Remote assets created for imported template nodes. */
 	remoteAssetsByNodeId?: ReadonlyMap<string, ContentAsset>;
-	/** Pre-resolved graph for lazily loaded upstream templates. */
+	/** Pre-resolved graph for lazily loaded templates. */
 	graph?: { nodes: CanvasNode[]; edges: CanvasEdge[] };
 }
 
@@ -201,7 +201,7 @@ export function buildFeaturedTemplateCommands(
 		});
 	}
 
-	// Upstream template canvases can carry ports or types the local contract rejects; drop those
+	// Imported template canvases can carry ports or types the local contract rejects; drop those
 	// edges instead of letting one bad connection abort the whole template apply.
 	const simulatedNodes: ContentNode[] = graph.nodes.map((node) => ({
 		id: idMap.get(node.id) ?? node.id,

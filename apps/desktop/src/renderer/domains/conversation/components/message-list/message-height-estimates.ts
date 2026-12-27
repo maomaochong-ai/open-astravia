@@ -2,6 +2,7 @@ import { conversationItemRenderKey } from "@shared/conversation";
 import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import type { ContentBlock } from "@shared/store/atoms";
 import type { SizeFunction } from "react-virtuoso";
+import { earlierReplyHiddenBlocks, lastUserMessageIndex } from "./earlierReplyFold";
 import { groupBlocks, standaloneToolCallIdsOf } from "./messageBlockModel";
 import type { ChatConversationItem } from "./types";
 
@@ -120,22 +121,30 @@ function estimateAgentBlockHeight(
 	}
 }
 
-function estimateAgentBlocksHeight(item: Extract<ChatConversationItem, { kind: "agent" }>): number {
+function estimateAgentBlocksHeight(item: Extract<ChatConversationItem, { kind: "agent" }>, earlier: boolean): number {
 	const streaming = item.phase === "streaming";
 	const persistentToolCallIds = standaloneToolCallIdsOf(
 		item.blocks,
 		new Set(item.toolCallPresentations?.map((presentation) => presentation.toolCallId) ?? []),
 	);
-	const segments = groupBlocks(item.blocks, new Set(), persistentToolCallIds);
-	return segments.reduce((total, segment) => {
-		if (segment.type === "tool_group") return total + COLLAPSED_TOOL_GROUP_HEIGHT;
-		if (segment.type === "progress_divider") return total + PROGRESS_DIVIDER_HEIGHT;
-		return total + estimateAgentBlockHeight(segment.block, persistentToolCallIds, streaming);
-	}, 0);
+	const hidden =
+		earlier && item.phase === "completed"
+			? earlierReplyHiddenBlocks(item.blocks, new Set(), persistentToolCallIds)
+			: null;
+	const visible = hidden ? item.blocks.filter((block) => !hidden.has(block)) : item.blocks;
+	const segments = groupBlocks(visible, new Set(), persistentToolCallIds);
+	return segments.reduce(
+		(total, segment) => {
+			if (segment.type === "tool_group") return total + COLLAPSED_TOOL_GROUP_HEIGHT;
+			if (segment.type === "progress_divider") return total + PROGRESS_DIVIDER_HEIGHT;
+			return total + estimateAgentBlockHeight(segment.block, persistentToolCallIds, streaming);
+		},
+		hidden ? COLLAPSED_TOOL_GROUP_HEIGHT : 0,
+	);
 }
 
-function inferMessageItemHeight(item: ChatConversationItem): number {
-	const revision = itemRevision(item);
+function inferMessageItemHeight(item: ChatConversationItem, earlier: boolean): number {
+	const revision = itemRevision(item, earlier);
 	const cached = inferredHeightCache.get(item);
 	if (cached?.revision === revision) return cached.height;
 
@@ -150,7 +159,7 @@ function inferMessageItemHeight(item: ChatConversationItem): number {
 		height = 44 + textHeight + imagesHeight + appshotHeight + fileBadgesHeight + settingsBadgeHeight;
 	} else if (item.kind === "agent") {
 		const blocksHeight =
-			item.blocks.length > 0 ? estimateAgentBlocksHeight(item) : estimateTextHeight(item.text ?? "");
+			item.blocks.length > 0 ? estimateAgentBlocksHeight(item, earlier) : estimateTextHeight(item.text ?? "");
 		height = 72 + blocksHeight;
 	} else {
 		const summary = "summary" in item.event && typeof item.event.summary === "string" ? item.event.summary : "";
@@ -215,7 +224,13 @@ function blockRevision(block: ContentBlock, streaming = false): string {
 	return revision;
 }
 
-function itemRevision(item: ChatConversationItem): string {
+/** An earlier reply folds down to its conclusion, so its height is kept apart from the whole reply's. */
+function itemRevision(item: ChatConversationItem, earlier: boolean): string {
+	const revision = contentRevision(item);
+	return earlier && item.kind === "agent" ? `earlier:${revision}` : revision;
+}
+
+function contentRevision(item: ChatConversationItem): string {
 	const cached = itemRevisionCache.get(item);
 	if (cached !== undefined) return cached;
 
@@ -247,8 +262,8 @@ function itemRevision(item: ChatConversationItem): string {
 	return revision;
 }
 
-function measurementKey(scope: string | null | undefined, item: ChatConversationItem): string {
-	return `${scope ?? "pending"}\u001f${conversationItemRenderKey(item)}\u001f${itemRevision(item)}`;
+function measurementKey(scope: string | null | undefined, item: ChatConversationItem, earlier: boolean): string {
+	return `${scope ?? "pending"}\u001f${conversationItemRenderKey(item)}\u001f${itemRevision(item, earlier)}`;
 }
 
 function cacheMeasuredHeight(key: string, height: number): void {
@@ -265,20 +280,25 @@ export function buildMessageHeightEstimates(
 	items: readonly ChatConversationItem[],
 	scope: string | null | undefined,
 ): number[] {
-	return items.map((item) => measuredHeightCache.get(measurementKey(scope, item)) ?? inferMessageItemHeight(item));
+	const lastUserIndex = lastUserMessageIndex(items);
+	return items.map((item, index) => {
+		const earlier = index < lastUserIndex;
+		return measuredHeightCache.get(measurementKey(scope, item, earlier)) ?? inferMessageItemHeight(item, earlier);
+	});
 }
 
 export function createMessageItemSizeRecorder(
 	items: readonly ChatConversationItem[],
 	scope: string | null | undefined,
 ): SizeFunction {
+	const lastUserIndex = lastUserMessageIndex(items);
 	return (element, field) => {
 		const size = element[field];
 		if (field !== "offsetHeight" || size <= 0) return size;
 		// `data-index` is the position in `items`; `data-item-index` is the list's anchored index.
 		const index = Number.parseInt(element.dataset.index ?? "", 10);
 		const item = Number.isInteger(index) ? items[index] : undefined;
-		if (item) cacheMeasuredHeight(measurementKey(scope, item), size);
+		if (item) cacheMeasuredHeight(measurementKey(scope, item, index < lastUserIndex), size);
 		return size;
 	};
 }

@@ -9,17 +9,19 @@ import (
 // Frame type discriminators. Strings are the wire format.
 const (
 	// Inbound (parent → child)
-	TypeInit              = "init"
-	TypeConfigUpdate      = "config_update"
-	TypeShutdown          = "shutdown"
-	TypeWechatBindStart   = "wechat_bind_start"
-	TypeWechatLogout      = "wechat_logout"
-	TypeWhatsappBindStart = "whatsapp_bind_start"
-	TypeWhatsappLogout    = "whatsapp_logout"
-	TypeSignalBindStart   = "signal_bind_start"
-	TypeSignalLogout      = "signal_logout"
-	TypeFeishuBindStart   = "feishu_bind_start"
-	TypeFeishuLogout      = "feishu_logout"
+	TypeInit                = "init"
+	TypeConfigUpdate        = "config_update"
+	TypeShutdown            = "shutdown"
+	TypeWechatBindStart     = "wechat_bind_start"
+	TypeWechatLogout        = "wechat_logout"
+	TypeWhatsappBindStart   = "whatsapp_bind_start"
+	TypeWhatsappLogout      = "whatsapp_logout"
+	TypeSignalBindStart     = "signal_bind_start"
+	TypeSignalLogout        = "signal_logout"
+	TypeFeishuBindStart     = "feishu_bind_start"
+	TypeFeishuLogout        = "feishu_logout"
+	TypeAccessPairingStart  = "access_pairing_start"
+	TypeAccessPairingCancel = "access_pairing_cancel"
 
 	// Outbound (child → parent)
 	TypeReady              = "ready"
@@ -43,6 +45,8 @@ const (
 	TypeFeishuBindStatus   = "feishu_bind_status"
 	TypeFeishuBound        = "feishu_bound"
 	TypeFeishuUnbound      = "feishu_unbound"
+	TypeAccessPaired       = "access_paired"
+	TypeAccessPairingEnded = "access_pairing_ended"
 )
 
 // Automation delivery frames. TypeAutomationDelivery (parent → child) is only
@@ -83,7 +87,9 @@ type FeishuConfig struct {
 	// Empty uses the mainland Feishu default; the flow switches to the
 	// Lark host on its own when the scanning user belongs to a Lark
 	// tenant.
-	AccountsDomain string `json:"accountsDomain,omitempty"`
+	AccountsDomain string   `json:"accountsDomain,omitempty"`
+	AllowedUserIDs []string `json:"allowedUserIds,omitempty"` // empty = deny everyone
+	GroupPolicy    string   `json:"groupPolicy,omitempty"`
 }
 
 // WechatConfig is the (small) wechat slot in InitFrame. Unlike feishu,
@@ -97,31 +103,36 @@ type FeishuConfig struct {
 //     keep that file alongside its other astravia data and override the
 //     ~/.astravia/im-gateway/wechat.json default).
 type WechatConfig struct {
-	Enabled   bool   `json:"enabled"`
-	StatePath string `json:"statePath,omitempty"`
+	Enabled        bool     `json:"enabled"`
+	StatePath      string   `json:"statePath,omitempty"`
+	AllowedUserIDs []string `json:"allowedUserIds,omitempty"` // empty = deny everyone
+	GroupPolicy    string   `json:"groupPolicy,omitempty"`
 }
 
 // TelegramConfig carries the credentials and options for the telegram
 // transport (official Bot API, long polling — no public ingress needed).
 type TelegramConfig struct {
 	BotToken       string  `json:"botToken"`
-	AllowedUserIDs []int64 `json:"allowedUserIds,omitempty"` // empty = accept all DMs
+	AllowedUserIDs []int64 `json:"allowedUserIds,omitempty"` // empty = deny everyone
+	GroupPolicy    string  `json:"groupPolicy,omitempty"`
 }
 
 // SlackConfig carries the credentials for the slack transport (Socket Mode:
 // bot token + app-level token, no public ingress needed).
 type SlackConfig struct {
-	BotToken          string   `json:"botToken"` // xoxb-…
-	AppToken          string   `json:"appToken"` // xapp-…
-	AllowedUserIDs    []string `json:"allowedUserIds,omitempty"`
+	BotToken          string   `json:"botToken"`                    // xoxb-…
+	AppToken          string   `json:"appToken"`                    // xapp-…
+	AllowedUserIDs    []string `json:"allowedUserIds,omitempty"`    // empty = deny everyone
 	AllowedChannelIDs []string `json:"allowedChannelIds,omitempty"` // channel IDs, not names
+	GroupPolicy       string   `json:"groupPolicy,omitempty"`
 }
 
 // DiscordConfig carries the credentials for the discord transport.
 type DiscordConfig struct {
 	BotToken        string   `json:"botToken"`
-	AllowedUserIDs  []string `json:"allowedUserIds,omitempty"`
+	AllowedUserIDs  []string `json:"allowedUserIds,omitempty"` // empty = deny everyone
 	AllowedGuildIDs []string `json:"allowedGuildIds,omitempty"`
+	GroupPolicy     string   `json:"groupPolicy,omitempty"`
 }
 
 // SignalConfig selects the signal transport. Two modes share this slot:
@@ -144,7 +155,8 @@ type SignalConfig struct {
 	// Only then may an unbind delete the local account data — a directory
 	// the user manages themselves is never wiped.
 	OwnsConfigDir  bool     `json:"ownsConfigDir,omitempty"`
-	AllowedNumbers []string `json:"allowedNumbers,omitempty"`
+	AllowedNumbers []string `json:"allowedNumbers,omitempty"` // empty = deny everyone
+	GroupPolicy    string   `json:"groupPolicy,omitempty"`
 	AttachmentsDir string   `json:"attachmentsDir,omitempty"` // signal-cli attachment cache; derived from ConfigDir when empty
 }
 
@@ -155,7 +167,8 @@ type SignalConfig struct {
 type WhatsappConfig struct {
 	Enabled        bool     `json:"enabled"`
 	StatePath      string   `json:"statePath,omitempty"`
-	AllowedNumbers []string `json:"allowedNumbers,omitempty"`
+	AllowedNumbers []string `json:"allowedNumbers,omitempty"` // empty = deny everyone
+	GroupPolicy    string   `json:"groupPolicy,omitempty"`
 }
 
 // IMessageConfig configures the macOS-local imessage transport (chat.db
@@ -163,8 +176,9 @@ type WhatsappConfig struct {
 // via macOS permissions (Full Disk Access + Automation) on the host Mac.
 type IMessageConfig struct {
 	Enabled        bool     `json:"enabled"`
-	DBPath         string   `json:"dbPath,omitempty"` // default ~/Library/Messages/chat.db
-	AllowedHandles []string `json:"allowedHandles,omitempty"`
+	DBPath         string   `json:"dbPath,omitempty"`         // default ~/Library/Messages/chat.db
+	AllowedHandles []string `json:"allowedHandles,omitempty"` // empty = deny everyone
+	GroupPolicy    string   `json:"groupPolicy,omitempty"`
 }
 
 // SessionStateEntry mirrors a single (im_user, chatID) routing entry.
@@ -304,6 +318,38 @@ type ReadyEvent struct {
 
 // CapabilityAutomationDelivery marks support for TypeAutomationDelivery.
 const CapabilityAutomationDelivery = "automation_delivery"
+
+// CapabilityAccessPairing marks support for TypeAccessPairingStart / Cancel.
+const CapabilityAccessPairing = "access_pairing"
+
+// AccessPairingStartFrame opens a short-lived pairing window for the active
+// channel. Any private message matching Code pairs its sender.
+type AccessPairingStartFrame struct {
+	Type         string `json:"type"` // always TypeAccessPairingStart
+	Code         string `json:"code"`
+	TTLSeconds   int    `json:"ttlSeconds"`
+	ConfirmReply string `json:"confirmReply,omitempty"`
+}
+
+// AccessPairingCancelFrame closes any active pairing window.
+type AccessPairingCancelFrame struct {
+	Type string `json:"type"` // always TypeAccessPairingCancel
+}
+
+// AccessPairedEvent notifies the parent that a sender successfully claimed the
+// active pairing code so the parent can persist UserID into the channel allowlist.
+type AccessPairedEvent struct {
+	Type     string `json:"type"` // always TypeAccessPaired
+	Platform string `json:"platform"`
+	UserID   string `json:"userId"`
+}
+
+// AccessPairingEndedEvent notifies the parent that the pairing window closed
+// without a claim (expired, too_many_attempts, or cancelled).
+type AccessPairingEndedEvent struct {
+	Type   string `json:"type"` // always TypeAccessPairingEnded
+	Reason string `json:"reason"`
+}
 
 // AutomationDeliveryFrame asks the sidecar to send a finished automation's
 // result text to ChatID. The parent owns the choice of chat (it persists the
@@ -667,6 +713,18 @@ func DecodeInbound(line []byte) (any, error) {
 		var f AutomationDeliveryFrame
 		if err := json.Unmarshal(line, &f); err != nil {
 			return nil, fmt.Errorf("hostproto: parse automation_delivery: %w", err)
+		}
+		return &f, nil
+	case TypeAccessPairingStart:
+		var f AccessPairingStartFrame
+		if err := json.Unmarshal(line, &f); err != nil {
+			return nil, fmt.Errorf("hostproto: parse access_pairing_start: %w", err)
+		}
+		return &f, nil
+	case TypeAccessPairingCancel:
+		var f AccessPairingCancelFrame
+		if err := json.Unmarshal(line, &f); err != nil {
+			return nil, fmt.Errorf("hostproto: parse access_pairing_cancel: %w", err)
 		}
 		return &f, nil
 	case "":

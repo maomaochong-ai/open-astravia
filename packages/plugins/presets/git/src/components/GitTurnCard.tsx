@@ -15,7 +15,11 @@ import { useTurnReview } from "./useTurnReview";
 const MAX_ITEMS = 8;
 
 const FOOTER_BUTTON =
-	"inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+	"inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+
+// 卡片变窄时次要操作依次收成图标，留给「提交本轮」完整的文字；`!` 用来盖过宿主的同名工具类。
+const REVERT_LABEL = "@max-[300px]/turn-card:hidden!";
+const REVIEW_LABEL = "@max-[236px]/turn-card:hidden!";
 
 /**
  * 消息列表底部的「本轮改动」卡（turn 卡，不绑定 tool 调用）。
@@ -100,7 +104,7 @@ export function GitTurnCard(): JSX.Element | null {
 
 	return (
 		// 去线留白：卡片用 card 背景与内边距分块，不加边框与分隔线。
-		<div className="rounded-lg bg-card p-2 text-[12px]">
+		<div className="@container/turn-card rounded-lg bg-card p-2 text-[12px]">
 			<div className="flex items-center gap-2 px-1 py-0.5">
 				<GitIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 				<button
@@ -158,20 +162,24 @@ export function GitTurnCard(): JSX.Element | null {
 				<button
 					type="button"
 					onClick={() => showReview()}
+					title={t("turnCard.review")}
+					aria-label={t("turnCard.review")}
 					className={`${FOOTER_BUTTON} text-foreground hover:bg-accent/50`}
 				>
 					<ReviewIcon className="h-3.5 w-3.5" />
-					{t("turnCard.review")}
+					<span className={REVIEW_LABEL}>{t("turnCard.review")}</span>
 				</button>
 				{allReverted ? null : (
 					<button
 						type="button"
 						disabled={files.busy}
 						onClick={() => files.apply(kept.map((file) => file.path), "revert")}
+						title={t("turnCard.revertAll")}
+						aria-label={t("turnCard.revertAll")}
 						className={`${FOOTER_BUTTON} text-muted-foreground hover:bg-accent/50 hover:text-foreground`}
 					>
 						<UndoIcon className="h-3.5 w-3.5" />
-						{t("turnCard.revertAll")}
+						<span className={REVERT_LABEL}>{t("turnCard.revertAll")}</span>
 					</button>
 				)}
 				{repoRoot ? (
@@ -180,10 +188,10 @@ export function GitTurnCard(): JSX.Element | null {
 						disabled={committing || allReverted}
 						onClick={commitThisTurn}
 						title={mixedCount > 0 ? t("turnCard.commitSkipsMixed", { count: mixedCount }) : undefined}
-						className={`${FOOTER_BUTTON} ml-auto text-sky-500 hover:bg-sky-500/10 hover:text-sky-400`}
+						className={`${FOOTER_BUTTON} ml-auto min-w-0 shrink! text-sky-500 hover:bg-sky-500/10 hover:text-sky-400`}
 					>
-						<CommitIcon className="h-3.5 w-3.5" />
-						{t("turnCard.commitTurn")}
+						<CommitIcon className="h-3.5 w-3.5 shrink-0" />
+						<span className="truncate">{t("turnCard.commitTurn")}</span>
 					</button>
 				) : null}
 			</div>

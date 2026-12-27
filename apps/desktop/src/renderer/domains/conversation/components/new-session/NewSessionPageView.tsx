@@ -16,6 +16,7 @@ import { NewSessionContextBlock } from "./NewSessionContextBlock";
 import { WinterComposerDecor } from "./ornament/WinterComposerDecor";
 import type { NewSessionContextBlockModel } from "./useNewSessionContextBlock";
 import { NewSessionOptionsRow } from "./NewSessionOptionsRow";
+import type { NewSessionSwarmModel } from "./useNewSessionSwarm";
 import { NewSessionWorktreeSelector } from "./worktree/NewSessionWorktreeSelector";
 import type { NewSessionWorktreeModel } from "./worktree/useNewSessionWorktree";
 import { NewSessionProjectSelector } from "./project-selector/NewSessionProjectSelector";
@@ -59,6 +60,7 @@ interface NewSessionPageViewProps {
 	projectTakenNames: readonly string[];
 	targetKey: NewSessionTargetKey | null;
 	onSelectTarget: (targetKey: NewSessionTargetKey | null) => void;
+	swarm?: NewSessionSwarmModel;
 	teamComposer: { readonly model: TeamChatViewModel | null; readonly actions: TeamChatActions | null };
 	/** 插件上下文区：由选中的目标或输入框里提到的能力唤起。 */
 	contextBlock: NewSessionContextBlockModel;
@@ -89,6 +91,7 @@ export function NewSessionPageView({
 	projectTakenNames,
 	targetKey,
 	onSelectTarget,
+	swarm,
 	contextBlock,
 	worktree,
 	teamComposer,
@@ -125,10 +128,11 @@ export function NewSessionPageView({
 		: { duration: PANEL_REVEAL_DURATION * 0.6, ease: PANEL_REVEAL_EASE };
 
 	return (
-		<div className="new-session-layout flex h-full min-w-0 flex-1">
+		<div className="new-session-layout relative flex h-full min-w-0 flex-1">
+			<NewSessionBackground layer="page" />
 			<NewSessionPageLayoutView
 				isShort={isShort}
-				background={<NewSessionBackground />}
+				background={<NewSessionBackground layer="column" />}
 				themedBackground={<ThemedNewSessionBackground />}
 				dropZone={(children) => (
 					<div
@@ -176,6 +180,7 @@ export function NewSessionPageView({
 							takenNames={projectTakenNames}
 							targetKey={targetKey}
 							onSelectTarget={onSelectTarget}
+							swarm={swarm}
 							showProjectSelector={!stackProjectSelector}
 						/>
 					</motion.div>

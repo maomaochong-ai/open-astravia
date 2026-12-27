@@ -83,6 +83,28 @@ import Testing
 		#expect(finished?.streaming == false)
 	}
 
+	/// A run is many replies of the model but ends in one `turn_end`: kept as one reply, all its
+	/// text piled up below all its tools while it streamed.
+	@Test func wordsAfterAToolCallStartTheNextReply() {
+		let state = run([
+			.state(RemoteSessionState(status: .running)),
+			.message(.assistantDelta("先看看")),
+			.tool(RemoteToolEvent(toolCallId: "t1", toolName: "read", phase: .started)),
+			.tool(RemoteToolEvent(toolCallId: "t2", toolName: "read", phase: .started)),
+			.message(.thinkingDelta("明白了")),
+			.message(.assistantDelta("现在改")),
+			.tool(RemoteToolEvent(toolCallId: "t3", toolName: "edit", phase: .started)),
+			.tool(RemoteToolEvent(toolCallId: "t2", toolName: "read", phase: .completed, result: "late")),
+			.message(.assistantDelta("改好了")),
+		])
+		let replies = state.items.compactMap(assistant)
+		#expect(replies.map(\.text) == ["先看看", "现在改", "改好了"])
+		#expect(replies.map { $0.tools.map(\.toolCallId) } == [["t1", "t2"], ["t3"], []])
+		#expect(replies.map(\.streaming) == [false, false, true])
+		#expect(replies[0].tools[1].result == "late", "a late result finds its call")
+		#expect(replies[1].thinking == "明白了")
+	}
+
 	@Test func surfacesAndClearsAPendingQuestion() {
 		let request = RemoteQuestionRequest(requestId: "q1", questions: [RemoteQuestionItem(question: "继续？", header: "确认", options: [RemoteQuestionOption(label: "是", description: "")], multiSelect: false)])
 		let asked = run([.state(RemoteSessionState(status: .running)), .question(request)])
@@ -361,7 +383,12 @@ import Testing
 		#expect(sessionId == "s2")
 		#expect(await eventually { model.transcript("s2").pendingQuestion?.requestId == "q1" })
 		let transcript = model.transcript("s2")
-		#expect(transcript.items.count == 2)
+		#expect(transcript.items.count == 3, "the prompt, the reply that called the tool, the one that answered")
+		if case let .assistant(turn) = transcript.items[1] {
+			#expect(turn.tools.map(\.toolName) == ["web_search"])
+		} else {
+			Issue.record("expected the reply that called the tool")
+		}
 		if case let .user(_, text, at, _) = transcript.items.first {
 			#expect(text == "帮我写周报")
 			#expect(at == 5)
@@ -370,7 +397,6 @@ import Testing
 		}
 		if case let .assistant(turn) = transcript.items.last {
 			#expect(turn.text == "好的，已完成")
-			#expect(turn.tools.map(\.toolName) == ["web_search"])
 		} else {
 			Issue.record("expected an assistant turn")
 		}
@@ -644,7 +670,7 @@ import Testing
 
 		let localId = try #require(model.startSession("你好"))
 		#expect(await eventually { !model.isStarting(localId) })
-		#expect(await eventually { model.transcript("s2").items.count == 2 })
+		#expect(await eventually { model.transcript("s2").items.count == 3 })
 
 		// The chat opens the session as soon as the prompt is out; the desktop's history
 		// (the fake's never has "你好") may not have it yet and must not replace the chat.
@@ -656,7 +682,7 @@ import Testing
 			return
 		}
 		#expect(text == "你好")
-		#expect(model.transcript("s2").items.count == 2, "the reply streaming in stays too")
+		#expect(model.transcript("s2").items.count == 3, "the reply streaming in stays too")
 
 		await model.openSession("s2")
 		#expect(log.entries.contains { $0.method == .sessionHistory && $0.sessionId == "s2" }, "only the first opening skips history")

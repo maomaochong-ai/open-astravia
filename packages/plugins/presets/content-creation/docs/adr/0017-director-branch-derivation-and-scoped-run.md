@@ -2,34 +2,34 @@
 
 - 状态：已接受
 - 日期：2026-12-23
-- 上游基准：`shared/canvas-graph.ts`（`getDirectorBranches`）、`web/src/components/canvas/CanvasBottomBar.tsx`、`web/src/components/canvas/nodes/NodeFrame.tsx`
+- 参考基线：`shared/canvas-graph.ts`（`getDirectorBranches`）、`web/src/components/canvas/CanvasBottomBar.tsx`、`web/src/components/canvas/nodes/NodeFrame.tsx`
 
 ## 背景
 
-上游会依据导演节点 `scriptShots` 中保存的图片/视频/音频节点绑定，推导出“当前分支”与“其他分支”（如上次拆解保留的旧稿），并在画布中给对应节点标题加前缀、在底栏把主运行按钮切换为“运行当前分镜 (N)”，同时在其他分支存在时提供“运行全部”的范围菜单。插件此前缺少这套推导与范围运行，底栏只能运行全部，拆解后也无法区分当前分镜与旧稿。
+参考实现会依据导演节点 `scriptShots` 中保存的图片/视频/音频节点绑定，推导出“当前分支”与“其他分支”（如上次拆解保留的旧稿），并在画布中给对应节点标题加前缀、在底栏把主运行按钮切换为“运行当前分镜 (N)”，同时在其他分支存在时提供“运行全部”的范围菜单。插件此前缺少这套推导与范围运行，底栏只能运行全部，拆解后也无法区分当前分镜与旧稿。
 
 ## 决策
 
 ### 1. 分支推导（`src/canvas/director-branches.ts`）
 
-- 移植上游 `getDirectorBranches` 语义到插件节点类型：
+- 移植参考实现 `getDirectorBranches` 语义到插件节点类型：
   - `imageNodeId` 仅当对应节点为 `image-generator` 且存在导演 → 图片节点的入边时计入当前分支；
   - `videoNodeId` 在 `video-generator` 且其入边来自当前图片节点、导演节点，或存在已绑定的 `promptNodeId` 时计入当前分支；
   - `audioNodeId` 在 `audio-generator` 且其入边来自导演节点，或同镜头绑定了当前图片/提示词节点时计入当前分支；
   - `editor` 仅当其视觉来源全部属于当前分支时计入当前分支（混合来源不会被隐式调度）；
   - `other` 为导演下游未被计入当前分支的媒体/编辑器节点。
-- 插件用 `promptNodeId` 对应上游以图片节点承载镜头提示词的差异；`scriptShots` 绑定字段同步进入文档 Schema、持久化往返与数据差异比较。
+- 插件用 `promptNodeId` 对应参考实现以图片节点承载镜头提示词的差异；`scriptShots` 绑定字段同步进入文档 Schema、持久化往返与数据差异比较。
 - 无导演、或既无任何绑定且下游编辑器少于 2 个、或当前/其他分支都为空时返回 `undefined`。
 
 ### 2. 拆解生成的节点连线（`src/remake/remake-project.ts`）
 
 - `RemakeProjectMappingOptions` 新增可选 `directorNodeId`；提供时每个镜头视频节点额外建立 `director (text) → 视频节点 (prompt)` 连线，使分支推导能发现该镜头属于导演下游。
-- 上一次拆解留下的镜头节点仍保留与导演的连线，重新拆解并更新绑定后它们自然落入“其他分支”，与上游“其他分支包含保留旧稿”的行为一致。
+- 上一次拆解留下的镜头节点仍保留与导演的连线，重新拆解并更新绑定后它们自然落入“其他分支”，与参考实现“其他分支包含保留旧稿”的行为一致。
 - 仅导演面板的自动拆解传入该选项，模板、短剧工作台等独立建图路径不受影响。
 
 ### 3. 节点标题标签（`GraphWorkspace` / `ContentNodeCard`）
 
-- 仅当 `other` 非空时，为当前分支节点注入 `canvas.branch.current` 前缀、其他分支节点注入 `canvas.branch.other` 前缀；卡片标题渲染为 `${branchLabel} · ${baseTitle}`，与上游 `NodeFrame` 一致。无其他分支时不显示标签。
+- 仅当 `other` 非空时，为当前分支节点注入 `canvas.branch.current` 前缀、其他分支节点注入 `canvas.branch.other` 前缀；卡片标题渲染为 `${branchLabel} · ${baseTitle}`，与参考实现 `NodeFrame` 一致。无其他分支时不显示标签。
 
 ### 4. 底栏范围运行（`CanvasDock` / `GraphWorkspace` / `ContentCreationPanel`）
 
@@ -41,14 +41,14 @@
 
 ### 5. 分支入口与分支对比界面（`CanvasContextMenu` / `CanvasSubBar` / `BranchCompareDialog`）
 
-- 节点右键菜单新增「A/B 分支对比」操作（`context-action-branch`，上游 `CanvasContextMenu` 同位置），调用现有 `node.branch` 命令生成分支节点并选中；锁定的节点仍可分支，删除保持禁用。
+- 节点右键菜单新增「A/B 分支对比」操作（`context-action-branch`，参考实现 `CanvasContextMenu` 同位置），调用现有 `node.branch` 命令生成分支节点并选中；锁定的节点仍可分支，删除保持禁用。
 - 画布左上角项目菜单（`CanvasSubBar` 的更多菜单）新增「分支」分区与「A/B 分支对比」入口（`subbar-branch-compare-btn`），右侧显示 `当前 N · 其他 M` 计数；无导演分支数据时禁用。点击后打开分支对比弹窗。
 - 新增 `BranchCompareDialog`（Portal 弹窗）：
   - 左右两列分别列出当前分支与其他分支节点，显示节点名称、类型、状态、素材缩略图（图片/视频取节点绑定资产预览）或提示词/输出文本摘要；
   - 顶部显示两列节点计数与标题，空分支给出空态说明（其他分支为空时提示重新拆解后旧稿会出现在这里）；
   - 每个节点提供「定位节点」按钮，关闭弹窗并选中/聚焦该节点；支持点击遮罩、关闭按钮与 Esc 退出（捕获阶段阻止底层快捷键）。
 
-## 与上游一致性
+## 一致性核对
 
 | 项目 | 修改前 | 修改后 |
 | --- | --- | --- |
@@ -58,15 +58,15 @@
 | 范围菜单 | 无 | 其他分支存在时显示“运行全部”下拉，并提示额外费用/旧稿 |
 | 空分支 | 无提示 | 禁用主运行按钮并提示重新拆解或手动选择节点 |
 | 拆解连线 | 生成节点不连导演，无法推导下游 | 拆解生成的镜头视频连接导演，旧稿自动落入其他分支 |
-| 右键菜单分支入口 | 仅工具条有分支按钮 | 节点右键菜单新增「A/B 分支对比」，与工具条、上游位置一致 |
+| 右键菜单分支入口 | 仅工具条有分支按钮 | 节点右键菜单新增「A/B 分支对比」，与工具条、参考实现位置一致 |
 | 项目菜单分支入口 | 无 | 左上角更多菜单新增「分支 / A/B 分支对比」并显示当前/其他计数 |
-| 分支对比界面 | 无（上游仅有分支创建） | 新增左右分栏对比弹窗，展示当前/其他分支节点素材、状态并可定位到画布 |
+| 分支对比界面 | 无（参考实现仅有分支创建） | 新增左右分栏对比弹窗，展示当前/其他分支节点素材、状态并可定位到画布 |
 
 ## 保留差异
 
-- 上游节点绑定字段固定为图片/视频/音频；插件因拆解生成独立提示词节点，额外支持 `promptNodeId` 作为镜头绑定。
-- 上游节点标题标签由 `NodeFrame` 统一处理；插件通过适配器注入 `data.branchLabel` 后由 `ContentNodeCard` 拼接，效果一致。
-- 插件底栏菜单复用现有 `.otv-popover` 绝对定位模式，未引入上游 Popover Portal 容器。
+- 参考实现节点绑定字段固定为图片/视频/音频；插件因拆解生成独立提示词节点，额外支持 `promptNodeId` 作为镜头绑定。
+- 参考实现节点标题标签由 `NodeFrame` 统一处理；插件通过适配器注入 `data.branchLabel` 后由 `ContentNodeCard` 拼接，效果一致。
+- 插件底栏菜单复用现有 `.cc-popover` 绝对定位模式，未引入参考实现 Popover Portal 容器。
 
 ## 验证
 

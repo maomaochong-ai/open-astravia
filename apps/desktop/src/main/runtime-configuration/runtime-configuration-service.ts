@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { AGENT_SWARM_CONFIGURATION, type AgentSwarmConfiguration } from "@astravia/agent-swarm";
 import {
 	CODING_AGENT_COMPACTION_CONFIGURATION,
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
@@ -24,7 +25,7 @@ import type {
 
 const BUILTIN_DEFINITION_SOURCE = {
 	id: "desktop-builtins",
-	revision: "coding-context-images-ocr-and-experimental-and-retry-v5",
+	revision: "coding-context-images-ocr-experimental-retry-and-swarm-v6",
 } as const;
 const DESKTOP_LAYER_SOURCE_ID = "desktop.runtime-configuration";
 const DESKTOP_LAYER_ID = "desktop.persisted-settings";
@@ -78,6 +79,19 @@ export class DesktopRuntimeConfigurationService {
 		}
 	}
 
+	/** 蜂巢运行期读取同一配置快照：并发上限、工蜂上限与默认模型。 */
+	readSwarmSettings(): AgentSwarmConfiguration {
+		this.synchronize();
+		const lease = this.center.acquire();
+		try {
+			return lease.snapshot.read(AGENT_SWARM_CONFIGURATION) ?? AGENT_SWARM_CONFIGURATION.defaultValue;
+		} finally {
+			void lease
+				.release()
+				.catch((error) => this.dependencies.logger.warn("failed to release swarm configuration snapshot", error));
+		}
+	}
+
 	/** Turn admission 同步读取同一配置快照；无效的磁盘层由 Resolver 回退到产品默认值。 */
 	readCompactionSettings(): ResolvedCompactionSettings {
 		this.synchronize();
@@ -124,7 +138,8 @@ export class DesktopRuntimeConfigurationService {
 			configurationId !== CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id &&
 			configurationId !== CODING_AGENT_RETRY_CONFIGURATION.id &&
 			configurationId !== CODING_IMAGE_CONFIGURATION.id &&
-			configurationId !== ASTRAVIA_OCR_CONFIGURATION.id
+			configurationId !== ASTRAVIA_OCR_CONFIGURATION.id &&
+			configurationId !== AGENT_SWARM_CONFIGURATION.id
 		) {
 			throw new Error(`Runtime Configuration is not editable: ${configurationId}`);
 		}
@@ -149,6 +164,7 @@ export class DesktopRuntimeConfigurationService {
 				const currentRetry = isRecord(settings.retry) ? settings.retry : {};
 				settings.retry = { ...currentRetry, maxRetries: retry.maxRetries };
 			} else if (configurationId === CODING_IMAGE_CONFIGURATION.id) settings.images = decoded;
+			else if (configurationId === AGENT_SWARM_CONFIGURATION.id) settings.swarm = decoded;
 			else settings.ocr = decoded;
 		});
 		this.dependencies.logger.info("runtime configuration updated", { configurationId });
@@ -181,6 +197,10 @@ export class DesktopRuntimeConfigurationService {
 				source: BUILTIN_DEFINITION_SOURCE,
 				definition: ASTRAVIA_OCR_CONFIGURATION,
 			});
+			this.center.definitions.upsert({
+				source: BUILTIN_DEFINITION_SOURCE,
+				definition: AGENT_SWARM_CONFIGURATION,
+			});
 			this.builtinPublished = true;
 		}
 
@@ -200,6 +220,8 @@ export class DesktopRuntimeConfigurationService {
 		if (isRecord(images)) values[CODING_IMAGE_CONFIGURATION.id] = toJsonObject(images);
 		const ocr = settings.ocr;
 		if (isRecord(ocr)) values[ASTRAVIA_OCR_CONFIGURATION.id] = toJsonObject(ocr);
+		const swarm = settings.swarm;
+		if (isRecord(swarm)) values[AGENT_SWARM_CONFIGURATION.id] = toJsonObject(swarm);
 		const revision = hashJson(values);
 		this.center.layers.replaceSource({ id: DESKTOP_LAYER_SOURCE_ID, revision }, [
 			{
@@ -212,12 +234,6 @@ export class DesktopRuntimeConfigurationService {
 	}
 
 	private readPersistedValue(configurationId: string): RuntimeConfigurationJsonObject {
-		const field =
-			configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id
-				? "experimental"
-				: configurationId === CODING_IMAGE_CONFIGURATION.id
-					? "images"
-					: "ocr";
 		if (configurationId === CODING_AGENT_COMPACTION_CONFIGURATION.id) {
 			const compaction = this.dependencies.readAgentSettings().compaction;
 			return isRecord(compaction) ? projectPersistedCompactionSettings(compaction) : {};
@@ -226,6 +242,14 @@ export class DesktopRuntimeConfigurationService {
 			const retry = this.dependencies.readAgentSettings().retry;
 			return isRecord(retry) ? projectPersistedRetrySettings(retry) : {};
 		}
+		const field =
+			configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id
+				? "experimental"
+				: configurationId === CODING_IMAGE_CONFIGURATION.id
+					? "images"
+					: configurationId === AGENT_SWARM_CONFIGURATION.id
+						? "swarm"
+						: "ocr";
 		const value = this.dependencies.readAgentSettings()[field];
 		return isRecord(value) ? toJsonObject(value) : {};
 	}
@@ -312,6 +336,9 @@ function resolveConsumers(configurationId: string): DesktopRuntimeConfigurationC
 			{ kind: "tool", id: "extract_text_from_img", support: "native" },
 			{ kind: "runtime", id: "plugin-ocr", support: "native" },
 		];
+	}
+	if (configurationId === AGENT_SWARM_CONFIGURATION.id) {
+		return [{ kind: "runtime", id: "swarm", support: "native" }];
 	}
 	if (configurationId !== CODING_IMAGE_CONFIGURATION.id) return [];
 	return [

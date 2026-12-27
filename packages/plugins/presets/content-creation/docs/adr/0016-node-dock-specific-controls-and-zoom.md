@@ -2,12 +2,12 @@
 
 - 状态：已接受
 - 日期：2026-12-23
-- 上游基准：`web/src/components/canvas/NodeParamDock.tsx`、`CanvasBottomBar.tsx`（缩放弹层）
+- 参考基线：`web/src/components/canvas/NodeParamDock.tsx`、`CanvasBottomBar.tsx`（缩放弹层）
 
 ## 背景
 
 1. 节点点击后的浮动 Dock 中，部分节点（典型为分镜脚本 `script`）与提示词节点共用同一套通用控件，没有把节点自身专业操作（添加分镜、提取角色、生成脚本文本）暴露出来，用户看到的“选项”与普通提示词节点完全一样。
-2. 画布底部 Dock 的缩放百分比按钮点击后弹层不可见/无法操作，表现为“缩放按钮无效”。根因：`.otv-canvas-bottom-bar-track` 设置 `overflow-x: auto`，在 CSS 中会令 `overflow-y` 计算为 `auto`，把向上绝对定位的 `.otv-canvas-dock-popover`（缩放、视图、输入设备弹层）整体裁掉。
+2. 画布底部 Dock 的缩放百分比按钮点击后弹层不可见/无法操作，表现为“缩放按钮无效”。根因：`.cc-canvas-bottom-bar-track` 设置 `overflow-x: auto`，在 CSS 中会令 `overflow-y` 计算为 `auto`，把向上绝对定位的 `.cc-canvas-dock-popover`（缩放、视图、输入设备弹层）整体裁掉。
 3. 画布/侧栏与剪辑器仍有“变量名/占位符”类文本：侧栏节点列表空名回退为节点 ID；剪辑器左上角标题直接显示未本地化的 `Untitled content workflow` 或模板变量 `{{title}}`；插件运行时语言包未随源码重建导致 `node.kind.script` / `node.script.try.*` 直出键名。
 
 ## 决策
@@ -20,7 +20,7 @@
 
 ### 2. 画布 Dock 缩放弹层（`canvas-workspace.css`）
 
-- `.otv-canvas-bottom-bar-track` 改为 `overflow: visible`，使缩放%（滑块、预设、适应画布、小地图）、视图切换、输入设备弹层都能正常向上展开并可点击。
+- `.cc-canvas-bottom-bar-track` 改为 `overflow: visible`，使缩放%（滑块、预设、适应画布、小地图）、视图切换、输入设备弹层都能正常向上展开并可点击。
 - 触发按钮的 `aria-expanded`、弹层 z-index 提升、Esc/外部点击关闭保持原实现；缩放仍通过 `flowInstanceRef.zoomTo(percent / 100)` 生效。
 
 ### 3. 变量名 / 占位符修复
@@ -35,7 +35,7 @@
 
 - `ContentVideoPreview` 在 `loadedmetadata` 时上报 `videoWidth/videoHeight`，经与图片相同的 `onAssetNaturalSize` → `auto` resize 流程按真实视频比例重算自动尺寸；配合上一轮“过期自动尺寸不再胜出”，横屏/竖屏视频均铺满节点框。
 
-## 与上游一致性
+## 一致性核对
 
 | 项目 | 修改前 | 修改后 |
 | --- | --- | --- |
@@ -47,8 +47,8 @@
 
 ## 保留差异
 
-- 上游 Dock 为统一大组合器（内嵌模型选择、成本估算、@引用浮层、token 计数等）；插件按节点拆分为多个专用 Dock，控件集合与行为已覆盖对应能力，视觉结构未逐像素照搬上游。
-- 上游 Dock 弹层使用 Popover Portal 容器；插件采用绝对定位 + 轨道 visible，效果一致但实现不同。
+- 参考实现 Dock 为统一大组合器（内嵌模型选择、成本估算、@引用浮层、token 计数等）；插件按节点拆分为多个专用 Dock，控件集合与行为已覆盖对应能力，视觉结构未逐像素照搬参考实现。
+- 参考实现 Dock 弹层使用 Popover Portal 容器；插件采用绝对定位 + 轨道 visible，效果一致但实现不同。
 
 ## 验证
 

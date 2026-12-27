@@ -40,10 +40,10 @@ describe("ContentNodeHandle channel classes", () => {
 			<ContentNodeHandle label="Image input" side="left" type="target" active selected channel="image" />,
 		);
 		const classes = getAllByTestId("rf-handle").map((node) => node.className);
-		const actionHandle = classes.find((cls) => cls.includes("otv-handle-port"));
+		const actionHandle = classes.find((cls) => cls.includes("cc-handle-port"));
 		expect(actionHandle).toBeTruthy();
-		expect(actionHandle).toContain("otv-handle-left");
-		expect(actionHandle).toContain("otv-port-ch-image");
+		expect(actionHandle).toContain("cc-handle-left");
+		expect(actionHandle).toContain("cc-port-ch-image");
 		// Upstream 26px handle body: no Tailwind transparent/border overrides.
 		expect(actionHandle).not.toContain("!bg-transparent");
 		expect(actionHandle).not.toContain("!border-0");
@@ -54,7 +54,7 @@ describe("ContentNodeHandle channel classes", () => {
 		const { getAllByTestId } = render(
 			<ContentNodeHandle label="Output" side="right" type="source" active selected onActionClick={onActionClick} />,
 		);
-		const actionHandle = getAllByTestId("rf-handle").find((node) => node.className.includes("otv-handle-port"))!;
+		const actionHandle = getAllByTestId("rf-handle").find((node) => node.className.includes("cc-handle-port"))!;
 		fireEvent.click(actionHandle);
 		expect(onActionClick).toHaveBeenCalledTimes(1);
 		expect(onActionClick.mock.calls[0]?.[0]).toEqual({ x: expect.any(Number), y: expect.any(Number) });

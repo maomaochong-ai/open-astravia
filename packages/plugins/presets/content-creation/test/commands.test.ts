@@ -178,13 +178,24 @@ describe("applyContentProjectCommands", () => {
 		expect(project.graph.nodes[0]).toMatchObject({ purpose: "根据分镜提示词生成最终成片" });
 	});
 
-	it("rejects incompatible and cyclic connections while allowing multiple prompt sources", () => {
-		const incompatible = applyContentProjectCommands(createContentProject("C:/project"), [
+	it("links text nodes to text nodes, rejects incompatible connections and allows multiple prompt sources", () => {
+		const prompts = applyContentProjectCommands(createContentProject("C:/project"), [
 			{ type: "node.add", node: { id: "first", kind: "prompt", position: { x: 0, y: 0 } } },
 			{ type: "node.add", node: { id: "second", kind: "prompt", position: { x: 200, y: 0 } } },
 		]);
+		const linked = applyContentProjectCommands(prompts, [
+			{ type: "edge.connect", source: "first", target: "second" },
+		]);
+		expect(linked.graph.edges).toEqual([
+			expect.objectContaining({ source: "first", target: "second", targetHandle: "prompt" }),
+		]);
+
+		const incompatible = applyContentProjectCommands(createContentProject("C:/project"), [
+			{ type: "node.add", node: { id: "image", kind: "image-generator", position: { x: 0, y: 0 } } },
+			{ type: "node.add", node: { id: "audio", kind: "audio-generator", position: { x: 200, y: 0 } } },
+		]);
 		expect(() =>
-			applyContentProjectCommands(incompatible, [{ type: "edge.connect", source: "first", target: "second" }]),
+			applyContentProjectCommands(incompatible, [{ type: "edge.connect", source: "image", target: "audio" }]),
 		).toThrow(ContentProjectCommandError);
 
 		const occupied = applyContentProjectCommands(createContentProject("C:/project"), [

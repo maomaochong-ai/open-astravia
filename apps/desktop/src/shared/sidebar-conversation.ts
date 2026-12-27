@@ -16,3 +16,17 @@ export interface DesktopTeamSidebarConversation {
 	readonly updatedAt: number;
 	readonly placement: DesktopSidebarPlacement;
 }
+
+/** Product-level Swarm conversation projection consumed by the sidebar. */
+export interface DesktopSwarmSidebarConversation {
+	readonly kind: "agent-swarm";
+	readonly swarmSessionId: string;
+	readonly coordinatorSessionId: string;
+	readonly cwd: string;
+	readonly workerCount: number;
+	readonly status: string;
+	readonly sessionTitle: string;
+	readonly createdAt: number;
+	readonly updatedAt: number;
+	readonly placement: DesktopSidebarPlacement;
+}

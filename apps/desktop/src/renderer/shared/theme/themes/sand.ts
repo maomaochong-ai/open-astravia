@@ -15,6 +15,7 @@ const DARK_BG = "rgb(32, 32, 32)"; // #202020
 const DARK_MUTED = "rgb(44, 44, 44)"; // #2c2c2c
 const DARK_SECONDARY = "rgb(26, 26, 26)"; // 略深于 muted
 const DARK_CARD = "rgb(28, 28, 28)"; // #1c1c1c
+const DARK_PANEL = "rgb(44, 44, 44)"; // #2c2c2c
 const DARK_POPOVER = DARK_CARD;
 const DARK_ACCENT = "rgb(69, 69, 69)"; // #454545
 // 中性灰边框（覆盖经典主题偏蓝的 border/input）
@@ -27,6 +28,7 @@ const LIGHT_BG = "rgb(240, 241, 242)"; // #f0f1f2
 const LIGHT_MUTED = "rgb(232, 233, 235)"; // #e8e9eb（与 card 拉开约 14，bg-muted 控件在 card 上可辨）
 const LIGHT_SECONDARY = "rgb(226, 228, 231)"; // #e2e4e7（用户气泡，明显深于背景）
 const LIGHT_CARD = "rgb(246, 247, 248)"; // #f6f7f8
+const LIGHT_PANEL = "rgb(246, 247, 248)"; // #f6f7f8
 const LIGHT_POPOVER = LIGHT_CARD;
 const LIGHT_ACCENT = "rgb(222, 224, 228)"; // #dee0e4（hover 要比 muted 控件再深一档）
 const LIGHT_BORDER = "rgb(214, 216, 219)"; // #d6d8db
@@ -39,6 +41,7 @@ export const sandTheme: ThemeDef = {
 		...defaultTheme.dark,
 		background: DARK_BG,
 		muted: DARK_MUTED,
+		panel: DARK_PANEL,
 		secondary: DARK_SECONDARY,
 		card: DARK_CARD,
 		popover: DARK_POPOVER,
@@ -54,6 +57,7 @@ export const sandTheme: ThemeDef = {
 		...defaultTheme.light,
 		background: LIGHT_BG,
 		muted: LIGHT_MUTED,
+		panel: LIGHT_PANEL,
 		secondary: LIGHT_SECONDARY,
 		card: LIGHT_CARD,
 		popover: LIGHT_POPOVER,

@@ -90,7 +90,7 @@ export function TurnFileRow({
 					onClick={onToggle}
 					title={t(reverted ? "review.restoreFile" : "review.revertFile")}
 					aria-label={t(reverted ? "review.restoreFile" : "review.revertFile")}
-					className="mx-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-[opacity,color,background-color] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring/50 group-hover/row:opacity-100 disabled:pointer-events-none disabled:opacity-30 data-[pinned=true]:opacity-100"
+					className="mx-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground not-group-hover/row:not-focus-visible:not-data-[pinned=true]:opacity-0! outline-none transition-[opacity,color,background-color] hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30"
 					data-pinned={reverted || undefined}
 				>
 					{reverted ? <RedoIcon className="h-3.5 w-3.5" /> : <UndoIcon className="h-3.5 w-3.5" />}

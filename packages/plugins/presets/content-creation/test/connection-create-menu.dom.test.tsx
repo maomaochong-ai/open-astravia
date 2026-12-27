@@ -60,7 +60,7 @@ describe("ConnectionCreateMenu", () => {
 		);
 		const menu = screen.getByTestId("connection-create-menu");
 		expect(document.activeElement).toBe(menu);
-		const items = Array.from(menu.querySelectorAll<HTMLButtonElement>(".otv-quick-connect-item:not([disabled])"));
+		const items = Array.from(menu.querySelectorAll<HTMLButtonElement>(".cc-quick-connect-item:not([disabled])"));
 		expect(items.length).toBeGreaterThan(1);
 		fireEvent.keyDown(menu, { key: "ArrowDown" });
 		expect(document.activeElement).toBe(items[0]);

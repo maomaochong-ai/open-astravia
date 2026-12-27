@@ -12,7 +12,7 @@
 2. 导入模板后，剪辑工作台节点（`editor` 节点的成片预览）播放视频没有声音。
 3. 打开画布后整体很卡顿（大模板 47–141 个节点时尤其明显）。
 
-上游对照：上游模板应用会创建新项目（新画布），剪辑/成片节点播放视频不静音；上游用 React Flow 的 `onlyRenderVisibleElements` 并让视频缩略图由 `IntersectionObserver` 懒加载。
+参考实现对照：参考实现模板应用会创建新项目（新画布），剪辑/成片节点播放视频不静音；参考实现用 React Flow 的 `onlyRenderVisibleElements` 并让视频缩略图由 `IntersectionObserver` 懒加载。
 
 实测（CDP，开发壳）：此前 `onlyRenderVisibleElements={nodes.length > 24}` 在每次平移/缩放时都会卸载并重新挂载进入/离开视口的节点；一次滚轮缩放采样中 `getBoundingClientRect`、`querySelector`、`removeChild`、`appendChild`、`jsxDEV` 占满主要耗时——每个节点卡片较重（媒体、控件、自动测高），反复挂载代价极高。同时，大模板有 20–30 个远端视频节点，都会在挂载时立即创建 `<video preload="metadata">` 并请求远端媒体。
 
@@ -25,7 +25,7 @@
 
 ### 2. 剪辑节点成片预览恢复声音
 
-- `EditorCardBody` 的预览 `<video>` 去掉写死的 `muted`，与上游 `EditorNode` 一致：点击播放时带音频播放（视频节点预览与剪辑工作台监听器原本就默认非静音，本次只修复编辑器节点卡片）。
+- `EditorCardBody` 的预览 `<video>` 去掉写死的 `muted`，与参考实现 `EditorNode` 一致：点击播放时带音频播放（视频节点预览与剪辑工作台监听器原本就默认非静音，本次只修复编辑器节点卡片）。
 
 ### 3. 画布流畅度
 
@@ -42,5 +42,5 @@
 
 ## 验证
 
-- 单测：`test/canvas-document-tabs.dom.test.tsx`（关闭按钮/确认回调/键盘切换/最后一张隐藏关闭）；`test/content-node-surface.test.tsx` 新增 IntersectionObserver 未命中时不创建 `<video>`、命中后挂载；`test/content-node-card-bodies.dom.test.tsx` 断言编辑器预览 `muted` 为 false；`test/featured-templates.dom.test.tsx` 新增模板应用到新画布（含重名去重）用例；`test/graph-workspace-interactions.test.tsx` 更新 React Flow 调优断言；`test/style-contract.test.ts` 覆盖 `.otv-tab-close`。
+- 单测：`test/canvas-document-tabs.dom.test.tsx`（关闭按钮/确认回调/键盘切换/最后一张隐藏关闭）；`test/content-node-surface.test.tsx` 新增 IntersectionObserver 未命中时不创建 `<video>`、命中后挂载；`test/content-node-card-bodies.dom.test.tsx` 断言编辑器预览 `muted` 为 false；`test/featured-templates.dom.test.tsx` 新增模板应用到新画布（含重名去重）用例；`test/graph-workspace-interactions.test.tsx` 更新 React Flow 调优断言；`test/style-contract.test.ts` 覆盖 `.cc-tab-close`。
 - 实机：0.1.70/0.1.71 重载后确认画布标签出现关闭按钮，点击弹出删除确认并显示节点数；`content-visibility` 移除后媒体懒加载正常登记；141 节点画布打开长任务记录见上。

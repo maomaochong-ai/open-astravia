@@ -12,7 +12,6 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@astravia-org/theme-sdk/appearance", () => ({ useThemeSurface: () => null }));
-vi.mock("@shared/components/BotAvatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../hooks/useAssistantMessageModel", () => ({
 	useAssistantMessageModel: () => ({
 		conclusionText: "done",

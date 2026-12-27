@@ -1,0 +1,102 @@
+import type { SwarmSessionDocument } from "@astravia/agent-swarm";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const REFRESH_INTERVAL_MS = 3_000;
+
+interface Subscription {
+	disposed: boolean;
+	unsubscribe?: () => void;
+}
+
+/**
+ * 蜂巢会话的实时数据源：按调用方给定的加载器低频刷新，并对每个选中蜂巢建立推送订阅。
+ * 主进程每写入一次蜂巢状态就推送最新文档，任务完成与进度勾选无需等待下一次轮询。
+ * `key` 变化代表加载条件（会话 id / 工作区会话列表）变了，此时重启定时器并重新加载。
+ */
+export function useLiveSwarmSessions(
+	load: () => Promise<readonly SwarmSessionDocument[]>,
+	key: string,
+): { readonly sessions: readonly SwarmSessionDocument[]; readonly refresh: () => Promise<void> } {
+	const [sessions, setSessions] = useState<readonly SwarmSessionDocument[]>([]);
+	const loadRef = useRef(load);
+	loadRef.current = load;
+	const subscriptionsRef = useRef(new Map<string, Subscription>());
+
+	const mergeList = useCallback((selected: readonly SwarmSessionDocument[]) => {
+		const selectedIds = new Set(selected.map((session) => session.id));
+		for (const [id, subscription] of subscriptionsRef.current) {
+			if (selectedIds.has(id)) continue;
+			subscription.disposed = true;
+			subscription.unsubscribe?.();
+			subscriptionsRef.current.delete(id);
+		}
+		setSessions((current) => {
+			const currentById = new Map(current.map((session) => [session.id, session]));
+			return selected
+				.map((session) => {
+					const known = currentById.get(session.id);
+					return known && known.updatedAt > session.updatedAt ? known : session;
+				})
+				.sort((left, right) => right.updatedAt - left.updatedAt);
+		});
+		for (const session of selected) {
+			if (subscriptionsRef.current.has(session.id)) continue;
+			const subscription: Subscription = { disposed: false };
+			subscriptionsRef.current.set(session.id, subscription);
+			void Promise.resolve()
+				.then(() => window.astravia.agentSwarm.subscribe(session.id, (next) => setSessions(applyUpdated(next))))
+				.then((unsubscribe) => {
+					if (subscription.disposed) unsubscribe();
+					else subscription.unsubscribe = unsubscribe;
+				})
+				.catch(() => undefined);
+		}
+	}, []);
+
+	const refresh = useCallback(async () => {
+		try {
+			mergeList(await loadRef.current());
+		} catch {
+			// 预加载不可用或宿主未就绪时保持当前状态。
+		}
+	}, [mergeList]);
+
+	useEffect(() => {
+		void refresh();
+		if (!key) return;
+		const timer = setInterval(() => void refresh(), REFRESH_INTERVAL_MS);
+		return () => clearInterval(timer);
+	}, [refresh, key]);
+
+	useEffect(
+		() => () => {
+			for (const subscription of subscriptionsRef.current.values()) {
+				subscription.disposed = true;
+				subscription.unsubscribe?.();
+			}
+			subscriptionsRef.current.clear();
+		},
+		[],
+	);
+
+	return { sessions, refresh };
+}
+
+/** 按蜂后会话 id 读取单个蜂巢；重启后也能从会话文档恢复。 */
+export async function loadSwarmByCoordinator(runtimeId: string): Promise<readonly SwarmSessionDocument[]> {
+	try {
+		const found = await window.astravia.agentSwarm.findByCoordinator(runtimeId);
+		return found ? [found] : [];
+	} catch {
+		return [];
+	}
+}
+
+function applyUpdated(
+	next: SwarmSessionDocument,
+): (current: readonly SwarmSessionDocument[]) => SwarmSessionDocument[] {
+	return (current) => {
+		const rest = current.filter((session) => session.id !== next.id);
+		return [next, ...rest].sort((left, right) => right.updatedAt - left.updatedAt);
+	};
+}

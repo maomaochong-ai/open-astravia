@@ -69,8 +69,8 @@ export function StoryboardAudioStage({
 
 	if (!resolvedUrl) {
 		return (
-			<div className="otv-sb-audio-stage" aria-label={title}>
-				<div className="otv-sb-audio-empty">
+			<div className="cc-sb-audio-stage" aria-label={title}>
+				<div className="cc-sb-audio-empty">
 					{isRunning ? (
 						<>
 							<span className="icon-[lucide--loader-circle] block size-5 animate-spin" aria-hidden="true" />
@@ -104,13 +104,13 @@ export function StoryboardAudioStage({
 
 	if (failed) {
 		return (
-			<div className="otv-sb-audio-stage" aria-label={title}>
-				<div className="otv-sb-audio-empty" role="alert">
+			<div className="cc-sb-audio-stage" aria-label={title}>
+				<div className="cc-sb-audio-empty" role="alert">
 					<span className="icon-[lucide--alert-triangle] block size-5" aria-hidden="true" />
 					<span>{t("node.media.loadFailed")}</span>
 					<button
 						type="button"
-						className="otv-sb-back-pill"
+						className="cc-sb-back-pill"
 						onClick={() => {
 							setFailed(false);
 							setRetry((count) => count + 1);
@@ -124,7 +124,7 @@ export function StoryboardAudioStage({
 	}
 
 	return (
-		<div className="otv-sb-audio-stage" aria-label={title}>
+		<div className="cc-sb-audio-stage" aria-label={title}>
 			<audio
 				key={resolvedUrl}
 				ref={audioRef}
@@ -143,28 +143,28 @@ export function StoryboardAudioStage({
 					setPlaying(false);
 				}}
 			/>
-			<div className="otv-sb-waveform-box">
-				<div className="otv-sb-waveform" aria-hidden="true">
+			<div className="cc-sb-waveform-box">
+				<div className="cc-sb-waveform" aria-hidden="true">
 					{WAVEFORM_BARS.map((heightPct, index) => {
 						const barRatio = (index + 0.5) / WAVEFORM_BARS.length;
 						const active = barRatio <= progressRatio;
 						return (
 							<span
 								key={index}
-								className={`otv-sb-waveform-bar${active ? " active" : ""}`}
+								className={`cc-sb-waveform-bar${active ? " active" : ""}`}
 								style={{ height: `${heightPct}%` }}
 							/>
 						);
 					})}
 				</div>
 				<div
-					className="otv-sb-waveform-playhead"
+					className="cc-sb-waveform-playhead"
 					style={{ left: `${progressRatio * 100}%` }}
 					aria-hidden="true"
 				/>
 				<input
 					type="range"
-					className="otv-sb-waveform-slider"
+					className="cc-sb-waveform-slider"
 					aria-label={t("canvas.storyboard.seekAudio")}
 					min={0}
 					max={effectiveDuration > 0 ? effectiveDuration : 1}
@@ -178,13 +178,13 @@ export function StoryboardAudioStage({
 					}}
 				/>
 			</div>
-			<div className="otv-sb-audio-controls">
-				<span className="otv-sb-audio-time">
+			<div className="cc-sb-audio-controls">
+				<span className="cc-sb-audio-time">
 					{formatAudioClock(currentTime)} / {formatAudioClock(effectiveDuration > 0 ? effectiveDuration : undefined)}
 				</span>
 				<button
 					type="button"
-					className="otv-sb-audio-play-btn"
+					className="cc-sb-audio-play-btn"
 					aria-label={playing ? t("canvas.storyboard.pauseAudio") : t("canvas.storyboard.playAudio")}
 					onClick={togglePlay}
 				>
@@ -193,7 +193,7 @@ export function StoryboardAudioStage({
 						aria-hidden="true"
 					/>
 				</button>
-				<span className="otv-sb-audio-controls-spacer" aria-hidden="true" />
+				<span className="cc-sb-audio-controls-spacer" aria-hidden="true" />
 			</div>
 		</div>
 	);

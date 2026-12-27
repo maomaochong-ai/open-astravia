@@ -566,6 +566,50 @@ describe("ContentGenerationService", () => {
 			expect.objectContaining({ readReference: expect.any(Function) }),
 		);
 	});
+
+	it("ignores late generation progress and completion after the project is replaced", async () => {
+		const fixture = await createFixture();
+		let startGeneration!: () => void;
+		let finishGeneration!: () => void;
+		const generationStarted = new Promise<void>((resolve) => {
+			startGeneration = resolve;
+		});
+		const generationGate = new Promise<void>((resolve) => {
+			finishGeneration = resolve;
+		});
+		fixture.generate.mockImplementationOnce(async (_request, context) => {
+			startGeneration();
+			await generationGate;
+			await context.onProgress?.({ status: "running", progress: 0.5 });
+			return {
+				kind: "image",
+				mimeType: "image/png",
+				source: { type: "inline", data: "iVBORw0KGgoAAA" },
+			};
+		});
+
+		const run = fixture.service.runNode("C:/project", "image");
+		await generationStarted;
+		// Replacing the project (template import / canvas reset) drops the job while the provider is in flight.
+		await fixture.workspace.importDocument(
+			"C:/project",
+			serializeContentProject(createContentProject("C:/project")),
+			true,
+		);
+		finishGeneration();
+
+		await expect(run).resolves.toBeDefined();
+		const project = fixture.workspace.getSnapshot("C:/project");
+		expect(project?.jobs).toHaveLength(0);
+		expect(project?.assets).toHaveLength(0);
+		expect(fixture.releaseGenerated).toHaveBeenCalledOnce();
+	});
+
+	it("treats cancelling a job that no longer exists as a no-op", async () => {
+		const fixture = await createFixture();
+		await expect(fixture.service.cancelJob("C:/project", "missing-job")).resolves.toBeDefined();
+		expect(fixture.workspace.getSnapshot("C:/project")?.jobs).toHaveLength(0);
+	});
 });
 
 async function createFixture(kind: "image-generator" | "video-generator" = "image-generator") {

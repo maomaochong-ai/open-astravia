@@ -1,0 +1,47 @@
+/* 临界阻尼弹簧（response 0.28s）采样成的曲线：起步快、收尾软、不回弹。 */
+:root {
+	--streaming-spring: linear(
+		0,
+		0.163 10%,
+		0.423 20%,
+		0.637 30%,
+		0.786 40%,
+		0.877 50%,
+		0.934 60%,
+		0.965 70%,
+		0.984 80%,
+		0.994 90%,
+		1
+	);
+}
+
+/* 新出现的一段或一行：高度与内容一起展开。只在挂载时播一次，播完不留任何样式。
+   需要从 0 插值到 auto，不支持的内核直接显示，不播半截动画。
+   min-height 归零：flex 列里的子项默认不能小于内容高度，会把展开动画整个顶掉。 */
+@supports (interpolate-size: allow-keywords) {
+	.streaming-enter {
+		interpolate-size: allow-keywords;
+		animation: streaming-enter 200ms var(--streaming-spring);
+	}
+}
+
+@keyframes streaming-enter {
+	from {
+		height: 0;
+		min-height: 0;
+		opacity: 0;
+		overflow: clip;
+	}
+	to {
+		height: auto;
+		min-height: 0;
+		opacity: 1;
+		overflow: clip;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.streaming-enter {
+		animation: none;
+	}
+}

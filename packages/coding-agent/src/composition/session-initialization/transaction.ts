@@ -354,6 +354,7 @@ async function initializeSession<TOwnershipBinding>(
 				continuationSources: sessionExtensions.continuationSources,
 				todoRuntime,
 				planModeRuntime,
+				...(sessionOptions.commandSafety ? { commandSafety: sessionOptions.commandSafety } : {}),
 				todoToolRegistration: todoEnabled ? todoRegistration : undefined,
 				memoryRuntime,
 				subagentRuntime,

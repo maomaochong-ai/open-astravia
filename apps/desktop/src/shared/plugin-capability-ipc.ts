@@ -98,6 +98,10 @@ export const PLUGIN_CAPABILITY_CHANNELS = {
 	SKILL_INSTALLED_LIST: "astravia:plugins:capabilities:skill:installed:list",
 	SKILL_INSTALLED_SET_ENABLED: "astravia:plugins:capabilities:skill:installed:set-enabled",
 	SKILL_INSTALLED_UNINSTALL: "astravia:plugins:capabilities:skill:installed:uninstall",
+	SKILL_SWARM_READ: "astravia:plugins:capabilities:skill:swarm:read",
+	SKILL_SWARM_CREATE: "astravia:plugins:capabilities:skill:swarm:create",
+	SKILL_SWARM_UPDATE: "astravia:plugins:capabilities:skill:swarm:update",
+	SKILL_SWARM_DELETE: "astravia:plugins:capabilities:skill:swarm:delete",
 	SHORTCUT_SETTINGS_GET: "astravia:plugins:capabilities:shortcut:settings:get",
 	SHORTCUT_BINDING_SET: "astravia:plugins:capabilities:shortcut:binding:set",
 	SHORTCUT_BINDING_RESET: "astravia:plugins:capabilities:shortcut:binding:reset",
@@ -149,6 +153,7 @@ export const PLUGIN_CAPABILITY_CHANNELS = {
 
 export const PLUGIN_SYSTEM_CHANNELS = {
 	LIST: "astravia:plugins:system:list",
+	HOST_API_VERSION: "astravia:plugins:system:host-api-version",
 	INSTALL_FROM_URL: "astravia:plugins:system:install-from-url",
 	INSTALL_FROM_PATH: "astravia:plugins:system:install-from-path",
 	UNINSTALL: "astravia:plugins:system:uninstall",

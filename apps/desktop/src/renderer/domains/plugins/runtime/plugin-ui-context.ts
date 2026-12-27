@@ -2,11 +2,12 @@ import { isSshProjectUri } from "@astravia/ssh-transport/project-uri";
 import type {
 	Disposable,
 	PluginAbilityDetailSlotContribution,
+	PluginActivityPanelWidthOptions,
 	PluginActivityTabContribution,
 	PluginActivityTabTargetOptions,
 	PluginBottomPanelContribution,
 	PluginCardRendererContribution,
-	PluginComposerButtonContribution,
+	PluginComposerActionContribution,
 	PluginContext,
 	PluginFilePreviewContribution,
 	PluginGlobalSlotContribution,
@@ -15,7 +16,6 @@ import type {
 	PluginInputActionContribution,
 	PluginNavBadge,
 	PluginNewSessionContextContribution,
-	PluginNotifyOptions,
 	PluginOpenActivityTabOptions,
 	PluginPreviewFileRef,
 	PluginPromptAttachment,
@@ -49,19 +49,12 @@ import {
 	setActivityTabDefaultWidthAtom,
 	workspaceViewHeaderKey,
 } from "@shared/store/atoms";
-import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
 import QRCode from "qrcode";
 import type { ComponentType } from "react";
 import { explicitTabVisibility, withPluginTabVisibility } from "./attached-tabs";
 import { assertActivityTabSessionId, classifyActivityTabRequest } from "./plugin-activity-tab-focus";
 import type { PluginAgentApiRegistration } from "./plugin-agent-context";
-import {
-	copyTextToClipboard,
-	formatPluginErrorDetail,
-	formatPluginErrorSummary,
-	resolvePluginDisplayText,
-} from "./plugin-host-apis";
 import { activateInputActionIds } from "./plugin-input-action-state";
 import type {
 	PluginLocalContributions,
@@ -70,6 +63,7 @@ import type {
 	ResolvedPluginWorkspaceViewContribution,
 } from "./plugin-local-contributions";
 import { resolveNavIcon } from "./plugin-nav-icon";
+import { createPluginNotify } from "./plugin-notify";
 import {
 	createPluginPermissionApi,
 	hasPluginPermission,
@@ -257,7 +251,7 @@ export function createPluginUiApi({
 		activityTabs,
 		bottomPanels,
 		inputActions,
-		composerButtons,
+		composerActions,
 		newSessionContexts,
 		headerActions,
 		cardRenderers,
@@ -578,43 +572,49 @@ export function createPluginUiApi({
 	 * 两者都是「输入区的一枚入口」，单独开一个权限只会让插件为了同一块区域要两次授权。
 	 * 这里不参与工作集、不写 contribution mode，因为它不是开关。
 	 */
-	const registerComposerButton = (contribution: PluginComposerButtonContribution): Disposable => {
-		createPluginPermissionApi(plugin).require("ui.slot.input-action");
+	const registerComposerAction = (contribution: PluginComposerActionContribution): Disposable => {
+		if (!hasPluginPermission(plugin, "ui.slot.composer-action")) {
+			warnSkippedPluginContribution(plugin, "ui.slot.composer-action", "composer action");
+			return noopDisposable;
+		}
 		if (typeof contribution.id !== "string" || contribution.id.trim().length === 0) {
-			throw new Error("Composer button id is required");
+			throw new Error("Composer action id is required");
 		}
-		if (typeof contribution.label !== "string" || contribution.label.trim().length === 0) {
-			throw new Error("Composer button label is required");
+		if (contribution.id.length > 64) {
+			throw new Error("Composer action id must be at most 64 characters");
 		}
-		if (typeof contribution.onClick !== "function") {
-			throw new Error("Composer button onClick is required");
+		if (composerActions.some((existing) => existing.id === contribution.id)) {
+			throw new Error(`Composer action id already registered: ${contribution.id}`);
 		}
-		const canReadDraft = hasPluginPermission(plugin, "conversation.draft.read");
-		const normalized: PluginComposerButtonContribution = {
-			id: `${plugin.id}:${contribution.id}`,
-			label: contribution.label,
-			description: contribution.description,
-			icon: resolvePluginContributionIcon(contribution.icon, plugin.iconUrl),
-			disabled: contribution.disabled === true,
-			scope_use: contribution.scope_use,
-			onClick: (context) =>
-				contribution.onClick({
-					...context,
-					// 草稿是敏感输入：没授予 read 权限时给 null，而不是空串——空串会让人以为「用户没打东西」。
-					draft: canReadDraft ? context.draft : null,
-				}),
-			onOpenSettings: contribution.onOpenSettings,
-			settingsLabel: contribution.settingsLabel,
-			canShowCard: contribution.canShowCard,
-			busy: contribution.busy,
-			subscribeState: contribution.subscribeState,
+		if (typeof contribution.useAction !== "function") {
+			throw new Error("Composer action `useAction` must be a function (a React hook returning the action state)");
+		}
+		if (contribution.order !== undefined && !Number.isFinite(contribution.order)) {
+			throw new Error("Composer action order must be a finite number");
+		}
+		if (contribution.surfaces !== undefined) {
+			const allowedSurfaces = new Set(["conversation", "new-session"]);
+			if (
+				!Array.isArray(contribution.surfaces) ||
+				contribution.surfaces.some((surface) => !allowedSurfaces.has(surface))
+			) {
+				throw new Error("Composer action surfaces must be an array of conversation | new-session");
+			}
+		}
+		const normalized = {
+			id: contribution.id,
+			order: contribution.order,
+			...(contribution.surfaces ? { surfaces: [...new Set(contribution.surfaces)] } : {}),
+			useAction: contribution.useAction,
+			canReadDraft: hasPluginPermission(plugin, "conversation.draft.read"),
+			canWriteDraft: hasPluginPermission(plugin, "conversation.draft.write"),
 		};
-		composerButtons.push(normalized);
+		composerActions.push(normalized);
 		onChanged();
 		return {
 			dispose: () => {
-				const index = composerButtons.findIndex((button) => button.id === normalized.id);
-				if (index >= 0) composerButtons.splice(index, 1);
+				const index = composerActions.indexOf(normalized);
+				if (index >= 0) composerActions.splice(index, 1);
 				onChanged();
 			},
 		};
@@ -911,12 +911,12 @@ export function createPluginUiApi({
 		validateActivityTabCwd(options?.cwd);
 		setPluginActivityTabVisible(plugin.id, tabId, visible === true, options?.cwd);
 	};
-	const setActivityPanelWidth = (width: number | "max", options?: PluginActivityTabTargetOptions): void => {
+	const setActivityPanelWidth = (width: number | "max", options?: PluginActivityPanelWidthOptions): void => {
 		createPluginPermissionApi(plugin).require("ui.slot.activity-tab");
 		if (width !== "max" && !Number.isFinite(width)) {
 			throw new Error('Activity panel width must be a finite number or "max"');
 		}
-		validateActivityTabCwd(options?.cwd);
+		assertActivityTabSessionId(options?.sessionId);
 		// 后台会话的工具请求不能拉宽用户正在看的面板。
 		if (classifyActivityTabRequest(options?.sessionId) === "background") return;
 		const store = getDefaultStore();
@@ -1047,56 +1047,7 @@ export function createPluginUiApi({
 		disposers.push(dispose);
 		return { dispose };
 	};
-	const notify = (options: PluginNotifyOptions): void => {
-		if (options == null || typeof options !== "object" || typeof options.message !== "string") {
-			throw new Error("notify() requires { message: string }");
-		}
-		const message = options.message.trim();
-		if (message.length === 0) {
-			throw new Error("notify() message must be non-empty");
-		}
-		const hasError = options.error !== undefined;
-		const variant = options.variant ?? (hasError ? "error" : "info");
-		// 清单里的 name 通常是 `%plugin.name%` 这种 catalog 键，直接塞进 toast 会原样显示。
-		const title = resolvePluginDisplayText(plugin, options.title?.trim() || plugin.name);
-		const detail = hasError ? formatPluginErrorDetail(plugin, options.error) : null;
-		// 失败原因直接进正文：此前只藏在「复制堆栈」里，用户看到的永远只有「拉取失败」这类标题。
-		const reason = hasError ? formatPluginErrorSummary(options.error) : null;
-		const body = reason && !message.includes(reason) ? `${message}：${reason}` : message;
-		const durationMs = options.durationMs ?? (hasError ? 0 : undefined);
-		showToast({
-			variant,
-			title,
-			message: body,
-			durationMs,
-			action: detail
-				? {
-						label: "复制堆栈",
-						onClick: () => {
-							void copyTextToClipboard(detail).then((ok) => {
-								showToast({
-									variant: ok ? "success" : "warning",
-									message: ok ? "错误堆栈已复制到剪贴板" : "复制失败，请手动从控制台复制",
-									durationMs: 2500,
-								});
-							});
-						},
-					}
-				: undefined,
-		});
-		if (detail) {
-			logPluginRuntimeError(
-				"plugin notification reported an error",
-				{
-					pluginId: plugin.id,
-					pluginVersion: plugin.activeVersion,
-					capabilitySessionId,
-					stage: "notify",
-				},
-				options.error,
-			);
-		}
-	};
+	const notify = createPluginNotify(plugin, capabilitySessionId);
 
 	return {
 		registerGlobalSlot,
@@ -1109,7 +1060,7 @@ export function createPluginUiApi({
 		registerActivityTab,
 		registerBottomPanel,
 		registerInputAction,
-		registerComposerButton,
+		registerComposerAction,
 		registerNewSessionContext,
 		registerHeaderAction,
 		registerCardRenderer,

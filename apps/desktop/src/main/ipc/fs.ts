@@ -3,6 +3,7 @@ import { watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { resolveNodeConfigurationValue } from "@astravia/runtime-node/host";
+import { checkSandboxUserDirectory } from "@astravia/runtime-node/sandbox";
 import { isSshProjectUri } from "@astravia/ssh-transport";
 import { BrowserWindow, clipboard, ipcMain } from "electron";
 import type {
@@ -23,6 +24,7 @@ import type {
 import { FS_READ_TEXT_PREVIEW_CHANNEL } from "../../preload/fs-types.js";
 import { isRemoteMcpServer } from "../../shared/mcp-server-kind.js";
 import { normalizeNotificationPreferences } from "../../shared/notification-preferences.js";
+import { normalizeSandboxDirectories } from "../../shared/sandbox-directories.js";
 import {
 	type AppshotConfig,
 	type AppshotGesture,
@@ -55,6 +57,7 @@ import {
 	readConfigSync,
 	readDesktopConfig,
 	updateDesktopConfig,
+	withUserExecutionMode,
 } from "../config/desktop-config-store.js";
 import { mergeSessionAssistancePreferences } from "../config/session-assistance-preferences.js";
 import {
@@ -90,6 +93,7 @@ import {
 	getLinuxSandboxCapability,
 	getSandboxCapability,
 	initializeSandboxCapability,
+	recheckSandboxCapability,
 	type SandboxCapability,
 } from "../sandbox/capability.js";
 import { getDesktopShortcutService } from "../shortcuts/shortcut-service.js";
@@ -167,6 +171,8 @@ const CHANNELS = {
 	DIR_CHANGED: "astravia:fs:dir-changed",
 	CONFIG_GET: "astravia:config:get",
 	CONFIG_SET: "astravia:config:set",
+	CONFIG_CHECK_SANDBOX_DIRECTORY: "astravia:config:check-sandbox-directory",
+	CONFIG_RECHECK_SANDBOX: "astravia:config:recheck-sandbox",
 	MODELS_GET: "astravia:models:get",
 	MODELS_SET: "astravia:models:set",
 	MODELS_GET_DIAGNOSTICS: "astravia:models:get-diagnostics",
@@ -485,6 +491,8 @@ export function registerFsIpc(): () => void {
 		};
 	});
 
+	ipcMain.handle(CHANNELS.CONFIG_RECHECK_SANDBOX, () => recheckSandboxCapability());
+
 	ipcMain.handle(CHANNELS.CONFIG_SET, async (_event, config: unknown) => {
 		if (typeof config !== "object" || config === null) throw new Error("Invalid config");
 		// proxy 与 sessionAssistance 走补丁语义（口令可省略 / 两组偏好分别整组替换），故单独放宽为 unknown。
@@ -492,17 +500,20 @@ export function registerFsIpc(): () => void {
 			proxy?: unknown;
 			sessionAssistance?: unknown;
 		};
-		const next = await updateDesktopConfig(
-			(current): DesktopConfig => ({
+		const next = await updateDesktopConfig((current): DesktopConfig => {
+			const withExecutionMode =
+				patch.defaultExecutionMode !== undefined
+					? withUserExecutionMode(current, normalizeExecutionMode(patch.defaultExecutionMode))
+					: current;
+			return {
 				// updater 在中央队列里拿到最新快照；这张白名单只决定哪些字段允许被补丁改写。
 				...current,
 				projects: patch.projects ?? current.projects,
 				archivedProjects: patch.archivedProjects ?? current.archivedProjects,
 				workspacePath: patch.workspacePath ?? current.workspacePath,
-				defaultExecutionMode:
-					patch.defaultExecutionMode !== undefined
-						? normalizeExecutionMode(patch.defaultExecutionMode)
-						: current.defaultExecutionMode,
+				defaultExecutionMode: withExecutionMode.defaultExecutionMode,
+				executionModeDefaultSource: withExecutionMode.executionModeDefaultSource,
+				fullAccessForSessionsBefore: withExecutionMode.fullAccessForSessionsBefore,
 				defaultAgentMode:
 					patch.defaultAgentMode !== undefined
 						? normalizeAgentMode(patch.defaultAgentMode)
@@ -560,8 +571,12 @@ export function registerFsIpc(): () => void {
 						: current.appshot,
 				// 补丁省略 password 即沿用已存口令，渲染层不必回传明文。
 				proxy: patch.proxy !== undefined ? mergeProxyConfigPatch(current.proxy, patch.proxy) : current.proxy,
-			}),
-		);
+				sandboxDirectories:
+					patch.sandboxDirectories !== undefined
+						? normalizeSandboxDirectories({ ...current.sandboxDirectories, ...patch.sandboxDirectories })
+						: current.sandboxDirectories,
+			};
+		});
 		// Allow all known roots for file operations
 		for (const p of next.projects) allowProjectRoot(p.path);
 		for (const p of next.archivedProjects) allowProjectRoot(p.path);
@@ -572,6 +587,11 @@ export function registerFsIpc(): () => void {
 		}
 		// 代理改动必须立刻生效：用户改完地址不该还得重启应用。
 		if (patch.proxy !== undefined) await refreshDesktopProxy();
+	});
+
+	ipcMain.handle(CHANNELS.CONFIG_CHECK_SANDBOX_DIRECTORY, async (_event, path: unknown) => {
+		assertNonEmptyString(path, "path");
+		return (await checkSandboxUserDirectory(path)) ?? null;
 	});
 
 	ipcMain.handle(CHANNELS.MODELS_GET, async (): Promise<ModelsConfig> => {
@@ -764,6 +784,8 @@ export function registerFsIpc(): () => void {
 		ipcMain.removeHandler(CHANNELS.UNWATCH_DIR);
 		ipcMain.removeHandler(CHANNELS.CONFIG_GET);
 		ipcMain.removeHandler(CHANNELS.CONFIG_SET);
+		ipcMain.removeHandler(CHANNELS.CONFIG_CHECK_SANDBOX_DIRECTORY);
+		ipcMain.removeHandler(CHANNELS.CONFIG_RECHECK_SANDBOX);
 		ipcMain.removeHandler(CHANNELS.MODELS_GET);
 		ipcMain.removeHandler(CHANNELS.MODELS_SET);
 		ipcMain.removeHandler(CHANNELS.MODELS_GET_DIAGNOSTICS);

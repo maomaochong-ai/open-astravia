@@ -22,6 +22,8 @@ vi.mock("../domains/conversation/components/ChatPage", () => ({ ChatPage: () => 
 // 活动面板的文件卡同理：它自己就是一棵目录树 + 预览的依赖树，这里只需要「被预取过」
 // 这个事实，不需要真的把它求值一遍。
 vi.mock("../domains/activity-panel/builtins/file-tab", () => ({ preloadFileTabContent: () => Promise.resolve() }));
+// 会话查看页同样加进了空闲预取列表；这里不需要真的求值它的整棵依赖图。
+vi.mock("../domains/conversation/components/SessionViewerPage", () => ({ SessionViewerPage: () => null }));
 
 afterEach(() => {
 	cleanup();

@@ -1,4 +1,4 @@
-import { ComposerPluginActions } from "./ComposerPluginActions";
+import { PluginComposerActions } from "./PluginComposerActions";
 import { InputBarToolbar } from "./InputBarToolbarActions";
 import { InputBarModelAction } from "./InputBarToolbar";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
@@ -36,6 +36,8 @@ import { useDefaultExecutionModeSelectorModel } from "../../hooks/useExecutionMo
 import { ModelMenuFooterContext } from "./model-menu-footer-context";
 import { usePlanModeModel } from "../../hooks/usePlanModeModel";
 import { useGoalModeModel } from "../../hooks/useGoalModeModel";
+import { useSwarmComposer } from "@domains/agent-swarm/useSwarmComposer";
+import { useSwarmSkillSendGate } from "../../hooks/useSwarmAvailability";
 
 /** 普通 Chat 的默认配方；每项能力由独立 source/model 提供，其他 Connector 可自行取舍。 */
 export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(props: ConnectedInputBarProps): JSX.Element {
@@ -45,6 +47,8 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 	const captures = useAtomValue(browserCapturesAtom);
 	const runtimeId = session.activeSession?.runtimeId;
 	const interactions = useInputBarInteractionSource(runtimeId);
+	const swarmComposer = useSwarmComposer(runtimeId);
+	const holdSwarmSkillDraft = useSwarmSkillSendGate(runtimeId, session.effectiveCwd || undefined);
 	// 输入框里的灰字预测：占位显示首条，Tab 填入。
 	const inlineSuggestion = useInlinePromptSuggestion({
 		runtimeId,
@@ -80,13 +84,16 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 				await goalMode.submitDraft(overrideText);
 				return;
 			}
+			if (overrideText === undefined && (await swarmComposer.sendDirective())) return;
+			if (overrideText === undefined && (await holdSwarmSkillDraft())) return;
 			await props.onSend(overrideText, context);
 		},
-		[composingGoal, goalMode.submitDraft, props.onSend],
+		[composingGoal, goalMode.submitDraft, holdSwarmSkillDraft, props.onSend, swarmComposer.sendDirective],
 	);
 	const dropZone = useSessionDropZoneModel(session.effectiveCwd || undefined);
 	const trigger = useInputBarTriggerModel({
 		activeSession: session.activeSession,
+		attentionDrawerTabId: interactions.sandboxPermission ? "sandbox-permission" : null,
 		canSend: canSend,
 		firstSuggestion: firstSuggestion,
 		focusInputRequest: session.focusInputRequest,
@@ -95,6 +102,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		isStreaming: session.isStreaming,
 		onAbort: props.onAbort,
 		onExpandedChange: props.onExpandedChange,
+		onAtItemSelect: swarmComposer.selectAtItem,
 		onSend: handleSend,
 	});
 	const imageAttachments = useMemo(
@@ -212,6 +220,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 			slashFilter: trigger.slashFilter,
 			atOpen: trigger.atOpen,
 			atFilter: trigger.atFilter,
+			...(swarmComposer.atItems.length > 0 ? { atItems: swarmComposer.atItems } : {}),
 			onTriggerChange: trigger.handleTriggerChange,
 			onSlashClose: trigger.handleSlashClose,
 			onSlashSelect: trigger.handleSlashSelect,
@@ -272,7 +281,12 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		<ModelMenuFooterContext.Provider value={executionModeModel}>
 			<InputBar model={model}>
 				<InputBarToolbar model={model} leading={props.toolbarLeading}>
-					{model.commands?.slashOpen ? null : <ComposerPluginActions />}
+					{model.commands?.slashOpen ? null : (
+						<PluginComposerActions
+							surface={session.activeSession ? "conversation" : "new-session"}
+							cwd={session.effectiveCwd || null}
+						/>
+					)}
 					<InputBarModelAction visible={!model.commands?.slashOpen} />
 				</InputBarToolbar>
 			</InputBar>

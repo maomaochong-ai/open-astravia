@@ -162,6 +162,7 @@ function mergeTerminalMessage(
 			blocks: [...next.blocks, ...blocks],
 		};
 	} else {
+		if (phase === "completed") next = restoreMissingText(next, terminal, messageId);
 		for (let index = 0; index < terminal.content.length; index += 1) {
 			const part = terminal.content[index];
 			if (part?.type !== "toolCall") continue;
@@ -172,6 +173,7 @@ function mergeTerminalMessage(
 			);
 		}
 	}
+	next = { ...next, blocks: withRequestedAt(next.blocks, terminal.timestamp) };
 	if (phase === "aborted") {
 		next = settlePendingToolCalls(next, "cancelled");
 	}
@@ -188,6 +190,64 @@ function mergeTerminalMessage(
 		endedAt,
 		...(next.startedAt === undefined ? {} : { durationSeconds: Math.max(0, (endedAt - next.startedAt) / 1_000) }),
 	};
+}
+
+/**
+ * The terminal message holds everything its model call wrote. Text that never arrived as a
+ * delta is added here; otherwise it would stay hidden until the next durable history sync.
+ */
+function restoreMissingText(
+	message: ConversationAgentMessageViewModel,
+	terminal: AssistantMessage,
+	messageId: string,
+): ConversationAgentMessageViewModel {
+	const expected = terminal.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+	if (expected.trim().length === 0) return message;
+
+	// One message spans several model calls: this call's blocks follow the last tool call of an earlier one.
+	const ownToolCallIds = new Set(terminal.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])));
+	const blocks = [...message.blocks];
+	let callStart = blocks.length;
+	while (callStart > 0) {
+		const previous = blocks[callStart - 1];
+		if (previous?.type === "tool_call" && !ownToolCallIds.has(previous.toolCallId)) break;
+		callStart -= 1;
+	}
+	let shown = "";
+	let lastTextIndex = -1;
+	let firstToolIndex = -1;
+	for (let index = callStart; index < blocks.length; index += 1) {
+		const block = blocks[index];
+		if (block?.type === "text") {
+			shown += block.text;
+			lastTextIndex = index;
+		} else if (block?.type === "tool_call" && firstToolIndex < 0) firstToolIndex = index;
+	}
+	// A provider may rewrite its text when it finishes; only a clean continuation can be added without repeating it.
+	if (shown.endsWith(expected) || !expected.startsWith(shown)) return message;
+
+	const missing = expected.slice(shown.length);
+	const lastText = blocks[lastTextIndex];
+	if (lastText?.type === "text") blocks[lastTextIndex] = { ...lastText, text: `${lastText.text}${missing}` };
+	else {
+		blocks.splice(firstToolIndex < 0 ? blocks.length : firstToolIndex, 0, {
+			type: "text",
+			id: `${messageId}:text:${blocks.length}`,
+			text: missing,
+		});
+	}
+	return { ...message, text: `${message.text ?? ""}${missing}`, blocks };
+}
+
+/** Stamps the steps of the model call that just ended; earlier calls already stamped theirs. */
+export function withRequestedAt(blocks: readonly ContentBlock[], requestedAt: number | undefined): ContentBlock[] {
+	return blocks.map((block) =>
+		requestedAt !== undefined &&
+		(block.type === "thinking" || block.type === "tool_call") &&
+		block.requestedAt === undefined
+			? { ...block, requestedAt }
+			: block,
+	);
 }
 
 /** Projects provider-neutral Assistant content into the shared Renderer block contract. */

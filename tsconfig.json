@@ -96,6 +96,8 @@
 			"@astravia/runtime-subagents/*": ["./packages/runtime-subagents/src/*"],
 			"@astravia/agent-team": ["./packages/agent-team/src/index.ts"],
 			"@astravia/agent-team/*": ["./packages/agent-team/src/*"],
+			"@astravia/agent-swarm": ["./packages/agent-swarm/src/index.ts"],
+			"@astravia/agent-swarm/*": ["./packages/agent-swarm/src/*"],
 			"@astravia-org/plugin-sdk": ["./packages/plugins/plugin-sdk/src/index.ts"],
 			"@astravia-org/plugin-sdk/logger": ["./packages/plugins/plugin-sdk/src/logger.ts"],
 			"@astravia-org/plugin-sdk/manifest": ["./packages/plugins/plugin-sdk/src/manifest.ts"],

@@ -32,7 +32,7 @@ import assets_stills_xianxia_sword_webp from "./stills/xianxia-sword.webp";
  * (commit 3f9b254a670553b89fbab492ce5c251fd03c7546, Apache-2.0).
  */
 
-export const UPSTREAM_COVERS = {
+export const TEMPLATE_COVERS = {
 	"ab-compare": assets_covers_ab_compare_jpg,
 	"cyber-changan": assets_covers_cyber_changan_jpg,
 	"digital-lipsync": assets_covers_digital_lipsync_jpg,
@@ -45,7 +45,7 @@ export const UPSTREAM_COVERS = {
 	"pet-ip": assets_covers_pet_ip_svg,
 } as const;
 
-export const UPSTREAM_STILLS = {
+export const TEMPLATE_STILLS = {
 	"ab-compare": assets_stills_ab_compare_webp,
 	"cyber-changan": assets_stills_cyber_changan_webp,
 	"digital-lipsync": assets_stills_digital_lipsync_webp,
@@ -68,13 +68,13 @@ export const UPSTREAM_STILLS = {
 	"last-ferry-turn": assets_stills_last_ferry_turn_webp,
 } as const;
 
-export type UpstreamCoverId = keyof typeof UPSTREAM_COVERS;
-export type UpstreamStillId = keyof typeof UPSTREAM_STILLS;
+export type TemplateCoverId = keyof typeof TEMPLATE_COVERS;
+export type TemplateStillId = keyof typeof TEMPLATE_STILLS;
 
-export function getUpstreamCover(id: UpstreamCoverId): string {
-	return UPSTREAM_COVERS[id];
+export function getTemplateCover(id: TemplateCoverId): string {
+	return TEMPLATE_COVERS[id];
 }
 
-export function getUpstreamStill(id: UpstreamStillId): string {
-	return UPSTREAM_STILLS[id];
+export function getTemplateStill(id: TemplateStillId): string {
+	return TEMPLATE_STILLS[id];
 }

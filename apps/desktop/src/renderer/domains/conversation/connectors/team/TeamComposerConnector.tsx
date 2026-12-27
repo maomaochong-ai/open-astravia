@@ -1,5 +1,5 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
-import { ComposerPluginActions } from "../../components/input-bar/ComposerPluginActions";
+import { PluginComposerActions } from "../../components/input-bar/PluginComposerActions";
 import { TeamModelSelector } from "./TeamModelSelector";
 import {
 	type InputSegment,
@@ -602,7 +602,17 @@ export function TeamComposerConnector({
 			<InputBar model={inputModel}>
 				<InputBarToolbar model={inputModel}>
 					{/* 与普通会话同款：插件动作按钮排在模型选择器左侧。 */}
-					<ComposerPluginActions />
+					<PluginComposerActions
+						surface="conversation"
+						cwd={teamCwd}
+						draft={{
+							hasDraft: !isEmpty,
+							read: () => teamModelRef.current.draft,
+							replace: (text) => {
+								actions.setDraft(text, parseInputSegments(text).segments);
+							},
+						}}
+					/>
 					<TeamModelSelector
 						key={`${model.teamId}:${model.activeSessionId ?? "new"}`}
 						model={model}

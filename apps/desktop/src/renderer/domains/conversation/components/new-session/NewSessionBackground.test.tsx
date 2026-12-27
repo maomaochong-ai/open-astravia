@@ -34,7 +34,7 @@ async function renderBackground(stored: string | null) {
 	else window.localStorage.setItem(STORAGE_KEY, stored);
 	vi.resetModules();
 	const { NewSessionBackground } = await import("./NewSessionBackground");
-	return render(<NewSessionBackground />);
+	return render(<NewSessionBackground layer="column" />);
 }
 
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe("NewSessionBackground", () => {
 		render(
 			<>
 				<TexturePicker />
-				<NewSessionBackground />
+				<NewSessionBackground layer="column" />
 			</>,
 		);
 		expect(screen.getByTestId("doodle")).toBeTruthy();
@@ -115,5 +115,48 @@ describe("NewSessionBackground", () => {
 
 		expect(screen.queryByTestId("grid")).toBeNull();
 		expect(window.localStorage.getItem(STORAGE_KEY)).toBe("none");
+	});
+
+	it.each([
+		["cover", "page"],
+		["tile", "column"],
+	] as const)("插件背景 %s 只画在 %s 层", async (fit, expected) => {
+		window.localStorage.setItem(STORAGE_KEY, "winter/eve");
+		vi.resetModules();
+		const [{ NewSessionBackground }, { pluginDecorAtom }, { createStore, Provider }] = await Promise.all([
+			import("./NewSessionBackground"),
+			import("@shared/store/atoms"),
+			import("jotai"),
+		]);
+		const store = createStore();
+		store.set(pluginDecorAtom, {
+			backgrounds: [
+				{
+					id: "winter/eve",
+					label: "平安夜",
+					pluginName: "冬季",
+					surfaces: ["new-session"],
+					fit,
+					opacity: 1,
+					image: { light: "light.png", dark: "dark.png" },
+				},
+			],
+			ornaments: [],
+		});
+		render(
+			<Provider store={store}>
+				<div data-testid="page">
+					<NewSessionBackground layer="page" />
+				</div>
+				<div data-testid="column">
+					<NewSessionBackground layer="column" />
+				</div>
+			</Provider>,
+		);
+
+		for (const layer of ["page", "column"]) {
+			const drawn = screen.getByTestId(layer).querySelector("[data-plugin-background]");
+			expect(drawn !== null).toBe(layer === expected);
+		}
 	});
 });

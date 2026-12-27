@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { UPSTREAM_COVERS } from "../src/assets/preview-assets";
+import { TEMPLATE_COVERS } from "../src/assets/preview-assets";
 import { TEMPLATE_MEDIA_ASSETS } from "../src/assets/template-media";
 import { FEATURED_CANVAS_CASES, FEATURED_CATEGORIES, templateCoverUrl } from "../src/studio/featured-cases";
 import {
@@ -71,9 +71,9 @@ describe("featured cases catalog", () => {
 	it("falls back to a bundled cover and warns for unknown cover paths", () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		try {
-			expect(templateCoverUrl("/covers/missing-cover.jpg")).toBe(UPSTREAM_COVERS["neon-rain"]);
+			expect(templateCoverUrl("/covers/missing-cover.jpg")).toBe(TEMPLATE_COVERS["neon-rain"]);
 			expect(warn).toHaveBeenCalledWith(expect.stringContaining("missing-cover.jpg"));
-			expect(templateCoverUrl("/covers/neon-rain.jpg")).toBe(UPSTREAM_COVERS["neon-rain"]);
+			expect(templateCoverUrl("/covers/neon-rain.jpg")).toBe(TEMPLATE_COVERS["neon-rain"]);
 			expect(warn).toHaveBeenCalledTimes(1);
 		} finally {
 			warn.mockRestore();

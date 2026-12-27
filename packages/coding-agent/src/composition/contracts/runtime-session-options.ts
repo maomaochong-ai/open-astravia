@@ -23,6 +23,12 @@ import type {
 
 export type CodingAgentInitialTodoLockSource = "scene";
 
+/** 产品的命令安全策略：拒绝危险命令参数，并记录沙箱额外只读路径。 */
+export interface CodingAgentCommandSafetyPolicy {
+	readonly dangerousCommandFlags: readonly string[];
+	readonly sandboxReadOnlyPaths: readonly string[];
+}
+
 export interface CodingAgentRuntimeSessionOptions {
 	readonly sessionId: string;
 	readonly scenario?: ConversationScenario;
@@ -81,6 +87,8 @@ export interface CodingAgentRuntimeSessionOptions {
 	readonly sessionTools?: readonly CodingAgentSessionToolRegistration[];
 	/** 仅由产品宿主为单个 Session 注入的中立 Runtime Tool 注册。 */
 	readonly sessionRuntimeTools?: readonly CodingAgentRuntimeToolRegistration[];
+	/** 命令安全策略：危险参数拦截与沙箱额外只读路径。 */
+	readonly commandSafety?: CodingAgentCommandSafetyPolicy;
 }
 
 /** RuntimeHost 创建前可用的 Coding Agent 产品配置；Session id 可由后端按路径解析。 */
@@ -145,7 +153,28 @@ export function parseCodingAgentRuntimeSessionConfiguration(value: unknown): Cod
 			throw new Error("Coding Agent Runtime Session field env must contain only string values");
 		}
 	}
-	return { ...value, ...(agentConfiguration ? { agentConfiguration } : {}) } as CodingAgentRuntimeSessionConfiguration;
+	const commandSafety = parseCommandSafetyPolicy(value.commandSafety);
+	return {
+		...value,
+		...(agentConfiguration ? { agentConfiguration } : {}),
+		...(commandSafety ? { commandSafety } : {}),
+	} as CodingAgentRuntimeSessionConfiguration;
+}
+
+function parseCommandSafetyPolicy(value: unknown): CodingAgentCommandSafetyPolicy | undefined {
+	if (value === undefined) return undefined;
+	if (!isRecord(value)) throw new Error("Coding Agent Runtime Session field commandSafety must be an object");
+	const dangerousCommandFlags = stringArrayField(value.dangerousCommandFlags, "dangerousCommandFlags");
+	const sandboxReadOnlyPaths = stringArrayField(value.sandboxReadOnlyPaths, "sandboxReadOnlyPaths");
+	return { dangerousCommandFlags, sandboxReadOnlyPaths };
+}
+
+function stringArrayField(value: unknown, field: string): readonly string[] {
+	if (value === undefined) return [];
+	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+		throw new Error(`Coding Agent Runtime Session field commandSafety.${field} must be a string array`);
+	}
+	return value.map((item) => item.trim()).filter((item) => item.length > 0);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

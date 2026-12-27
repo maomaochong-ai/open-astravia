@@ -34,7 +34,7 @@ export function formatSkillsForPrompt(
 		"\n\n# Skills",
 		"",
 		...selectionGuidance,
-		"A user message may reference a skill as `@skill:name`: invoke that skill. If no listed skill has that name, say so in one sentence, then continue with the closest fitting skill or with regular tools.",
+		"A user message may reference a skill as `@skill:name`: invoke that skill. If the message comes with that skill's `<skill name=…>` block, it is already loaded: follow it without invoking it. Otherwise, if no listed skill has that name, say so in one sentence, then continue with the closest fitting skill or with regular tools.",
 		"",
 		"<available_skills>",
 	];

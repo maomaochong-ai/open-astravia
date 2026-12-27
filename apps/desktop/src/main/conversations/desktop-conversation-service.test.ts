@@ -8,6 +8,7 @@ import { onConversationListChanged } from "./conversation-list-events.js";
 import type { ConversationOwnershipCatalogPort } from "./conversation-ownership-catalog.js";
 import { type DesktopConversationError, DesktopConversationService } from "./desktop-conversation-service.js";
 import { readSessionAgentBinding, recordSessionAgentBinding } from "./session-agent-binding-store.js";
+import { readSessionSwarmOptOut } from "./session-swarm-opt-out-store.js";
 
 vi.mock("../logger.js", () => ({
 	getAppLogger: () => ({
@@ -584,6 +585,62 @@ describe("DesktopConversationService agent binding", () => {
 
 		expect(session.agentProfileId).toBeUndefined();
 		expect(runtime.createSession).toHaveBeenCalledOnce();
+	});
+});
+
+describe("DesktopConversationService swarm opt-out", () => {
+	interface CapturedSessionConfig {
+		readonly agent?: { readonly sessionConfiguration?: { readonly sessionRuntimeTools?: readonly unknown[] } };
+	}
+
+	function swarmToolsOf(call: unknown): readonly unknown[] | undefined {
+		return (call as CapturedSessionConfig | undefined)?.agent?.sessionConfiguration?.sessionRuntimeTools;
+	}
+
+	it("injects swarm tools on a normal session", async () => {
+		const cwd = await createTemporaryRoot();
+		const sessionPath = join(cwd, "normal.conversation.jsonl");
+		const createSession = vi.fn(async (_config?: unknown) => ({ sessionId: "session-1" }));
+		const runtime = {
+			createSession,
+			getSessionPath: vi.fn(() => sessionPath),
+			subscribe: vi.fn(() => () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		await service.createSession({ cwd }, "other", "interactive");
+
+		expect(swarmToolsOf(createSession.mock.calls[0]?.[0])?.length ?? 0).toBeGreaterThan(0);
+	});
+
+	it("keeps swarm tools off a session created without swarm, and remembers it when reopened", async () => {
+		const cwd = await createTemporaryRoot();
+		const sessionPath = join(cwd, "opt-out.conversation.jsonl");
+		const createSession = vi.fn(async (_config?: unknown) => ({ sessionId: "session-1" }));
+		const runtime = {
+			createSession,
+			getSessionPath: vi.fn(() => sessionPath),
+			subscribe: vi.fn(() => () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		await service.createSession({ cwd, withoutSwarm: true }, "other", "interactive");
+
+		expect(swarmToolsOf(createSession.mock.calls[0]?.[0])).toBeUndefined();
+		expect(await readSessionSwarmOptOut(sessionPath)).toBe(true);
+
+		await writeFile(sessionPath, "{}\n", "utf8");
+		const reopenSession = vi.fn(async (_config?: unknown) => ({ sessionId: "session-2" }));
+		const reopenRuntime = {
+			createSession: reopenSession,
+			getSessionPath: vi.fn(() => sessionPath),
+			subscribe: vi.fn(() => () => undefined),
+		} as unknown as RuntimeHost;
+		const reopened = new DesktopConversationService(reopenRuntime);
+
+		await reopened.createSession({ cwd, sessionPath }, "other", "interactive");
+
+		expect(swarmToolsOf(reopenSession.mock.calls[0]?.[0])).toBeUndefined();
 	});
 });
 

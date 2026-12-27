@@ -20,14 +20,14 @@ const PREVIEW_CHARS = 1_200;
 const LEGACY_PAGE_ENTRIES = 240;
 const MAX_PAGE_ENTRIES = 120;
 /**
- * A page's entries in UTF-8 bytes. Sealed and base64-encoded it stays well under the
- * relay's and the P2P channel's 1.5 MB per frame; a long chat sent whole went over and
- * was dropped, so the phone waited out the request and showed the history as failed.
+ * A page's entries in UTF-8 bytes. Sealed and base64-encoded it stays under the 256 KiB
+ * one WebRTC data channel message may be: a longer one fails the whole P2P channel, so
+ * the phone lost the link and showed the history as failed.
  */
-const PAGE_BUDGET_BYTES = 400 * 1024;
+const PAGE_BUDGET_BYTES = 160 * 1024;
 /** What one entry's reply and thinking keep when that entry alone is past the budget. */
-const OVERSIZED_TEXT_CHARS = 100_000;
-const OVERSIZED_THINKING_CHARS = 20_000;
+const OVERSIZED_TEXT_CHARS = 40_000;
+const OVERSIZED_THINKING_CHARS = 10_000;
 
 export interface TranscriptPage {
 	readonly entries: RemoteTranscriptEntry[];

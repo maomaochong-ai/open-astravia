@@ -188,6 +188,18 @@ describe("skills", () => {
 			);
 		});
 
+		it("should force disableModelInvocation for swarm-marked skills", async () => {
+			const { skills } = await loadTestSkillsFromDir({
+				dir: join(fixturesDir, "swarm-marked"),
+				source: "test",
+			});
+
+			expect(skills).toHaveLength(1);
+			expect(skills[0].name).toBe("swarm-marked");
+			expect(skills[0].disableModelInvocation).toBe(true);
+			expect(skills[0].swarmColor).toBe(0);
+		});
+
 		it("should default disableModelInvocation to false when not specified", async () => {
 			const { skills } = await loadTestSkillsFromDir({
 				dir: join(fixturesDir, "valid-skill"),

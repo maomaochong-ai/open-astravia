@@ -43,12 +43,16 @@ const VIDEO_TO_VIDEO_MODE: ContentGenerationMode = {
 	id: "video-to-video",
 	inputs: [{ id: "referenceVideos", accepts: ["video"], minItems: 1, maxItems: 1 }],
 };
+// Host media protocols forward every wired reference to the provider, which owns the real
+// per-model limits. Keeping a small local cap (previously 8 images) rejected template graphs
+// whose video nodes are wired to a dozen or more character/scene reference images.
+const HOST_REFERENCE_ITEM_LIMIT = 999;
 const REFERENCE_TO_VIDEO_MODE: ContentGenerationMode = {
 	id: "reference-to-video",
 	inputs: [
-		{ id: "referenceImages", accepts: ["image"], minItems: 0, maxItems: 8 },
-		{ id: "referenceVideos", accepts: ["video"], minItems: 0, maxItems: 1 },
-		{ id: "referenceAudios", accepts: ["audio"], minItems: 0, maxItems: 1 },
+		{ id: "referenceImages", accepts: ["image"], minItems: 0, maxItems: HOST_REFERENCE_ITEM_LIMIT },
+		{ id: "referenceVideos", accepts: ["video"], minItems: 0, maxItems: HOST_REFERENCE_ITEM_LIMIT },
+		{ id: "referenceAudios", accepts: ["audio"], minItems: 0, maxItems: HOST_REFERENCE_ITEM_LIMIT },
 	],
 	minTotalItems: 1,
 };

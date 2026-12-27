@@ -503,7 +503,7 @@ export function GitHeaderPanel({ close }: { close: () => void }): JSX.Element {
 				</div>
 			</div>
 
-			{/* 与面板里的提交行共用同一个组件：同样的绿色主键、同样的下拉、同样的禁用档位。 */}
+			{/* 与面板里的提交行共用同一个组件：同样的主键、同样的下拉、同样的禁用档位。 */}
 			<CommitActionRow
 				label={commitLabel}
 				moreLabel={t("commit.more")}

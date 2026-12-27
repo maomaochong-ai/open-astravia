@@ -37,13 +37,13 @@ export function TemplateCoverImage({
 	return (
 		<>
 			{portrait && (
-				<img src={resolvedSrc} alt="" aria-hidden="true" className="otv-cover-blur" loading={loading} />
+				<img src={resolvedSrc} alt="" aria-hidden="true" className="cc-cover-blur" loading={loading} />
 			)}
 			<img
 				ref={imgRef}
 				src={resolvedSrc}
 				alt={alt}
-				className={portrait ? "otv-cover-portrait" : undefined}
+				className={portrait ? "cc-cover-portrait" : undefined}
 				style={portrait ? undefined : { objectPosition }}
 				loading={loading}
 				onLoad={(event) => {

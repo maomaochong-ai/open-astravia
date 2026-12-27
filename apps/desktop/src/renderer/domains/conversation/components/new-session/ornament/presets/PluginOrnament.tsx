@@ -4,7 +4,7 @@ import { useAtomValue } from "jotai";
 import { motion } from "motion/react";
 import { useOrnamentSlot } from "../useOrnamentSlot";
 
-/** 输入框顶边在插槽容器底边之上的距离，与 ViviOrnament 的定位同源。 */
+/** 输入框顶边在插槽容器底边之上的距离，与 MaomaoOrnament 的定位同源。 */
 const COMPOSER_EDGE_OFFSET = 19;
 
 /**
@@ -27,7 +27,7 @@ export function PluginOrnament({
 			initial={{ opacity: 0 }}
 			animate={{ opacity: mounted ? 1 : 0 }}
 			transition={{ duration: 0.5, delay: 0.2 }}
-			// 容器位置与 ViviOrnament 一致，尺寸依据见那边的说明。
+			// 容器位置与 MaomaoOrnament 一致，尺寸依据见那边的说明。
 			className="pointer-events-none absolute inset-x-0 -bottom-[75px] z-30 h-20 select-none"
 			ref={slot.ref}
 		>

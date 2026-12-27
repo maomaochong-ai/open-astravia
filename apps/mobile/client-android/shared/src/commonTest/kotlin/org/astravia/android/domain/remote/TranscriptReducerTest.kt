@@ -114,6 +114,32 @@ class TranscriptReducerTest {
         assertEquals(false, finished?.streaming)
     }
 
+    /**
+     * A run is many replies of the model but ends in one `turn_end`: kept as one reply, all its
+     * text piled up below all its tools while it streamed.
+     */
+    @Test
+    fun wordsAfterAToolCallStartTheNextReply() {
+        val state =
+            run(
+                state(RemoteSessionStatus.Running),
+                TranscriptAction.Message(RemoteMessageEvent.AssistantDelta("先看看")),
+                TranscriptAction.Tool(RemoteToolEvent("t1", "read", RemoteToolPhase.Started)),
+                TranscriptAction.Tool(RemoteToolEvent("t2", "read", RemoteToolPhase.Started)),
+                TranscriptAction.Message(RemoteMessageEvent.ThinkingDelta("明白了")),
+                TranscriptAction.Message(RemoteMessageEvent.AssistantDelta("现在改")),
+                TranscriptAction.Tool(RemoteToolEvent("t3", "edit", RemoteToolPhase.Started)),
+                TranscriptAction.Tool(RemoteToolEvent("t2", "read", RemoteToolPhase.Completed, result = "late")),
+                TranscriptAction.Message(RemoteMessageEvent.AssistantDelta("改好了")),
+            )
+        val replies = state.items.mapNotNull(::assistant)
+        assertEquals(listOf("先看看", "现在改", "改好了"), replies.map { it.text })
+        assertEquals(listOf(listOf("t1", "t2"), listOf("t3"), emptyList()), replies.map { reply -> reply.tools.map { it.toolCallId } })
+        assertEquals(listOf(false, false, true), replies.map { it.streaming })
+        assertEquals("late", replies[0].tools[1].result, "a late result finds its call")
+        assertEquals("明白了", replies[1].thinking)
+    }
+
     @Test
     fun surfacesAndClearsAPendingQuestion() {
         val asked = run(state(RemoteSessionStatus.Running), TranscriptAction.Question(question))

@@ -179,7 +179,7 @@ function renderBlocks(source: string): ReactNode[] {
 
 export function SkillMarkdown({ source, className }: SkillMarkdownProps) {
 	return (
-		<div className={className ? `otv-skills-markdown ${className}` : "otv-skills-markdown"}>
+		<div className={className ? `cc-skills-markdown ${className}` : "cc-skills-markdown"}>
 			{renderBlocks(source)}
 		</div>
 	);

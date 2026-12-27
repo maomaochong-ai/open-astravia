@@ -4,24 +4,25 @@ import { cloudEnabled } from "@shared/components/cloud-slots";
 import { fetchServerInfo } from "@shared/lib/api";
 import {
 	defaultConversationCwdAtom,
+	defaultExecutionModeAtom,
 	defaultImConversationCwdAtom,
 	deployModeAtom,
 	knowledgeBaseEnabledAtom,
 	knowledgeProcessingCwdAtom,
 	persistDefaultConversationCwd,
-	sessionExecutionModeAtom,
 	setLinkOpenTargetAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
 import { modelCatalog } from "@shared/store/model-catalog";
 import { useSetAtom } from "jotai";
 import { useEffect } from "react";
+import { DESKTOP_DEFAULT_EXECUTION_MODE } from "@/shared/execution-mode-defaults";
 
 export function useAppInit(): void {
 	const setWorkspacePath = useSetAtom(workspacePathAtom);
 	const setDefaultConversationCwd = useSetAtom(defaultConversationCwdAtom);
 	const setDefaultImConversationCwd = useSetAtom(defaultImConversationCwdAtom);
-	const setSessionExecutionMode = useSetAtom(sessionExecutionModeAtom);
+	const setDefaultExecutionMode = useSetAtom(defaultExecutionModeAtom);
 	const setDeployMode = useSetAtom(deployModeAtom);
 	const setKnowledgeBaseEnabled = useSetAtom(knowledgeBaseEnabledAtom);
 	const setKnowledgeProcessingCwd = useSetAtom(knowledgeProcessingCwdAtom);
@@ -47,9 +48,8 @@ export function useAppInit(): void {
 			if (config.defaultImConversationCwd) {
 				setDefaultImConversationCwd(config.defaultImConversationCwd);
 			}
-			const executionMode = config.defaultExecutionMode ?? "full-access";
-			setSessionExecutionMode(executionMode);
-			localStorage.setItem("astravia-session-execution-mode", executionMode);
+			const executionMode = config.defaultExecutionMode ?? DESKTOP_DEFAULT_EXECUTION_MODE;
+			setDefaultExecutionMode(executionMode);
 			setKnowledgeBaseEnabled(config.knowledgeBase?.enabled === true);
 			setLinkOpenTarget(config.linkOpenTarget === "system" ? "system" : "builtin");
 			if (config.knowledgeProcessingCwd) {
@@ -67,7 +67,7 @@ export function useAppInit(): void {
 	}, [
 		setWorkspacePath,
 		setDefaultConversationCwd,
-		setSessionExecutionMode,
+		setDefaultExecutionMode,
 		setDeployMode,
 		refreshProjects,
 		refreshBatchProjects,

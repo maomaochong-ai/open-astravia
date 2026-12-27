@@ -187,7 +187,7 @@ export const REMAKE_SAMPLE_OVERRIDES: Readonly<Record<string, Partial<StudioSamp
 			"kind": "editor"
 		}
 	],
-	"videoUrl": "assets_samples_cyber_changan_mp4",
+	"videoUrl": assets_samples_cyber_changan_mp4,
 	"shotUrls": [
 		assets_materials_cyber_changan_shot_1_webp,
 		assets_materials_cyber_changan_shot_2_webp

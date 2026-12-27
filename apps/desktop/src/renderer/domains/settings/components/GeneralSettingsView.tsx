@@ -3,6 +3,7 @@ import { BUILTIN_NOTIFICATION_SOUND_IDS, isBuiltinNotificationSoundId } from "@/
 import { GeneralSettingsView as ThemeGeneralSettingsView } from "@astravia-org/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
 import { ProxySettingsSection } from "./ProxySettingsSection";
+import { SandboxDirectoriesSection } from "./SandboxDirectoriesSection";
 import type { GeneralSettingsModel } from "./useGeneralSettingsModel";
 import { useProxySettingsModel } from "./useProxySettingsModel";
 
@@ -68,7 +69,12 @@ export function GeneralSettingsView({ model }: GeneralSettingsViewProps): JSX.El
 			// 导出阶段由引导弹窗自己显示；入口这里不再挂 loading。
 			onExportDiagnostics={() => void model.actions.exportDiagnostics()}
 			onStartAppGuide={model.actions.startAppGuide}
-			networkSection={<ProxySettingsSection model={proxy} />}
+			networkSection={
+				<>
+					<SandboxDirectoriesSection />
+					<ProxySettingsSection model={proxy} />
+				</>
+			}
 		/>
 	);
 }

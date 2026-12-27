@@ -208,6 +208,17 @@ describe("plugin color themes", () => {
 		expect(() => validatePluginPackageResources(dir, themePack)).toThrow("Invalid plugin theme themes/broken.json");
 	});
 
+	it("carries a theme's pairing along with its colors", () => {
+		const dir = writeThemePack({ "nord.json": { dark: { background: "#2e3440" } } });
+		const manifest: PluginManifest = {
+			...themePack,
+			themes: [{ id: "nord", label: "Nord", path: "themes/nord.json", pairing: { chat: "fjord" } }],
+		};
+		expect(readPluginThemes(dir, manifest, { warn: () => {} })).toEqual([
+			{ id: "nord", label: "Nord", pairing: { chat: "fjord" }, dark: { background: "#2e3440" } },
+		]);
+	});
+
 	it("keeps the readable themes of an installed plugin when one file went bad on disk", () => {
 		const dir = writeThemePack({ "nord.json": { dark: { background: "#2e3440" } } });
 		const warnings: string[] = [];

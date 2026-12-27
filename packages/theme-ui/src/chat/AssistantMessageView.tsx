@@ -1,59 +1,27 @@
 import type { JSX, ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { type BotActivity, BotStatusAvatar } from "../shared/BotStatusAvatar";
 
 export interface AssistantMessageFoldLabels {
-	streamingFold: (elapsed: number) => string;
-	waitingFold: (elapsed: number) => string;
 	expandFold: (count: number) => string;
 	collapseFold: (count: number) => string;
 	doneFold?: string;
 }
 
-function useElapsedSeconds(startedAt: number | undefined, active: boolean): number {
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		if (!active) return;
-		const timer = window.setInterval(() => setNow(Date.now()), 1000);
-		return () => window.clearInterval(timer);
-	}, [active]);
-	if (!startedAt) return 0;
-	return Math.max(0, Math.floor((now - startedAt) / 1000));
-}
-
+/** Toggle for the process steps of a finished reply. */
 export function AssistantMessageFold({
-	state,
 	count,
 	expanded,
-	startedAt,
-	waitingForFirstActivity = false,
 	onToggle,
 	exportPanelId,
 	labels,
 }: {
-	state: "streaming" | "complete";
 	count: number;
 	expanded: boolean;
-	startedAt?: number;
-	waitingForFirstActivity?: boolean;
 	onToggle: () => void;
 	exportPanelId?: string;
 	labels: AssistantMessageFoldLabels;
 }): JSX.Element {
-	const elapsedSeconds = useElapsedSeconds(startedAt, state === "streaming");
-	if (state === "streaming") {
-		return (
-			<div className={waitingForFirstActivity ? "mb-1" : "mb-3"}>
-				<div className={waitingForFirstActivity ? "flex items-center" : "mb-2 flex items-center"}>
-					<span className="processing-shimmer text-[12px] font-medium">
-						{waitingForFirstActivity
-							? labels.waitingFold(elapsedSeconds)
-							: labels.streamingFold(elapsedSeconds)}
-					</span>
-				</div>
-				{!waitingForFirstActivity && <div className="h-px w-full rounded-full bg-border/80" />}
-			</div>
-		);
-	}
 	return (
 		<div className={expanded ? "mb-0" : "mb-3"}>
 			<button
@@ -83,7 +51,14 @@ export function AssistantMessageFold({
 	);
 }
 
-export function StreamingIndicator({ phrases }: { phrases: string[] }): JSX.Element {
+/** Running status of a reply: the bot acts out `activity` beside the rotating phrases. */
+export function StreamingIndicator({
+	phrases,
+	activity = "waiting",
+}: {
+	phrases: string[];
+	activity?: BotActivity;
+}): JSX.Element {
 	const list = Array.isArray(phrases) ? phrases : [];
 	const [index, setIndex] = useState(0);
 	const text = list[index] ?? "";
@@ -93,8 +68,9 @@ export function StreamingIndicator({ phrases }: { phrases: string[] }): JSX.Elem
 		return () => window.clearTimeout(timer);
 	}, [index, list.length]);
 	return (
-		<span className="processing-shimmer inline-flex text-[11px] font-medium text-muted-foreground/55" aria-label={text}>
-			{text}
+		<span className="inline-flex items-center gap-[5px]">
+			<BotStatusAvatar activity={activity} />
+			<span className="processing-shimmer text-[13px] font-medium text-muted-foreground/70">{text}</span>
 		</span>
 	);
 }

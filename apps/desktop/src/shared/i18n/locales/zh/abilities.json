@@ -25,9 +25,38 @@
 		"connectors": "连接",
 		"other": "其他",
 		"astraviaBuiltin": "Astravia 内置",
+		"swarmSkills": "蜂巢技能",
 		"personalSkills": "我的技能",
 		"personalTools": "我的 MCP 与插件",
 		"universalSkills": "通用技能"
+	},
+	"swarm": {
+		"stage": {
+			"createTitle": "新建蜂巢技能",
+			"editTitle": "编辑蜂巢技能",
+			"description": "蜂巢技能是一份派工蜂的打法。只能由你在输入框里用 / 调用，模型不会自己选用。",
+			"readonlyNote": "内置技能只读，随应用升级。复制一份到你的技能目录后可以随意改。",
+			"nameLabel": "名字",
+			"nameHint": "小写字母、数字和连字符，调用时写 /名字。创建后不能改。",
+			"namePlaceholder": "my-swarm",
+			"descriptionLabel": "说明",
+			"descriptionPlaceholder": "一句话说明这套打法做什么",
+			"colorLabel": "颜色",
+			"colorOption": "颜色 {{index}}",
+			"bodyLabel": "正文（Markdown）",
+			"bodyPlaceholder": "写给蜂后的打法：怎么拆活、派几只工蜂、何时核实、怎么收尾…",
+			"save": "保存",
+			"copy": "复制为我的技能",
+			"convert": "转为普通技能",
+			"convertHint": "去掉蜂巢标记，模型可以自己选用它。",
+			"delete": "删除",
+			"deleteConfirm": "删除 /{{name}}？技能文件会被移除，无法撤销。",
+			"deleteConfirmAction": "确认删除",
+			"errors": {
+				"exists": "已经有名为 {{name}} 的技能，换个名字。",
+				"generic": "保存失败：{{error}}"
+			}
+		}
 	},
 	"search": {
 		"placeholder": "搜索能力"
@@ -103,6 +132,8 @@
 		"importPlugin": "导入插件包",
 		"importPluginHint": "从本地 .astraviapkg 安装（兼容旧 .zip，需包含 plugin.json）",
 		"addMcp": "手动添加 MCP",
+		"createSwarmSkill": "新建蜂巢技能",
+		"createSwarmSkillHint": "写一份派工蜂的打法，在输入框里用 / 调用",
 		"addMcpHint": "手动配置 stdio 或 HTTP MCP 服务"
 	},
 	"empty": {

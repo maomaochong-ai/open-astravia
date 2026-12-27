@@ -409,11 +409,28 @@ export const PluginModuleFederationManifestSchema = Type.Object(
 );
 
 /** A color theme shipped by the plugin; the colors live in the referenced JSON file (see `theme.ts`). */
+/**
+ * Backgrounds and ornament that belong with a theme, as ids declared by the same plugin.
+ * Selecting the theme applies them; a slot that is left out keeps the user's choice.
+ */
+export const PluginThemePairingSchema = Type.Object(
+	{
+		/** Background of the new-session page. */
+		newSession: Type.Optional(PluginIdSchema),
+		/** Background of the chat page. */
+		chat: Type.Optional(PluginIdSchema),
+		ornament: Type.Optional(PluginIdSchema),
+	},
+	{ additionalProperties: false, minProperties: 1 },
+);
+
 export const PluginThemeManifestSchema = Type.Object(
 	{
 		id: PluginIdSchema,
 		label: NonWhitespaceStringSchema,
 		path: NonWhitespaceStringSchema,
+		/** Needs Plugin API `^2.22.0`. */
+		pairing: Type.Optional(PluginThemePairingSchema),
 	},
 	{ additionalProperties: false },
 );
@@ -528,6 +545,7 @@ export type PluginProvidersManifest = Static<typeof PluginProvidersManifestSchem
 export type PluginNetworkManifest = Static<typeof PluginNetworkManifestSchema>;
 export type PluginBrowserManifest = Static<typeof PluginBrowserManifestSchema>;
 export type PluginThemeManifest = Static<typeof PluginThemeManifestSchema>;
+export type PluginThemePairing = Static<typeof PluginThemePairingSchema>;
 export type PluginAppearanceImage = Static<typeof PluginAppearanceImageSchema>;
 export type PluginBackgroundSurface = Static<typeof PluginBackgroundSurfaceSchema>;
 export type PluginBackgroundManifest = Static<typeof PluginBackgroundManifestSchema>;

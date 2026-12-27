@@ -49,7 +49,7 @@ export function BinaryFilePreview({ versions }: { versions: FileVersions }): JSX
 	);
 
 	return (
-		<div className="flex h-full min-h-[360px] flex-col">
+		<div className="flex h-[480px] flex-col pt-2">
 			{sides.length > 1 ? (
 				<div className="flex shrink-0 px-2 pb-1.5">
 					<SegmentedControl items={items} value={side} onChange={(next) => setPicked({ versions, side: next })} />
@@ -60,7 +60,7 @@ export function BinaryFilePreview({ versions }: { versions: FileVersions }): JSX
 			{loaded.status === "loading" ? (
 				<div className="px-3 py-2 text-[12px] text-muted-foreground">{t("diff.loading")}</div>
 			) : loaded.status === "error" ? (
-				<div className="px-3 py-2 text-[12px] text-rose-500">
+				<div className="px-3 py-2 text-[12px] text-destructive">
 					{t("binaryPreview.failed")} {loaded.message}
 				</div>
 			) : (

@@ -135,4 +135,13 @@ describe("content model input compatibility", () => {
 		};
 		expect(slotIdForReferenceKind(model, [], "image", "text-to-video")).toBe("firstFrame");
 	});
+
+	it("lists accepted reference kinds across all modes so a reference-less text mode keeps upload enabled", () => {
+		const model = REPLICATE_IMAGE_MODELS.find((candidate) => candidate.modelId === "bytedance/seedream-4.5");
+		expect(model).toBeDefined();
+		if (!model) return;
+
+		expect(listAcceptedReferenceKinds(model, [], "text-to-image")).toEqual([]);
+		expect(listAcceptedReferenceKinds(model, [])).toContain("image");
+	});
 });

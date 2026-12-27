@@ -27,7 +27,7 @@ export function InteractiveDebuggerPanel({
   const value = (item: number | boolean) => typeof item === 'boolean' ? (item ? '✓' : '—') : item;
   const diff = (before: number | boolean, after: number | boolean) => `${value(before)} → ${value(after)}`;
   return (
-    <section className="otv-ig-debugger" data-testid="interactive-debugger" style={{ display: 'grid', gap: 'var(--od-space-12)', padding: 'var(--od-space-12)' }}>
+    <section className="cc-ig-debugger" data-testid="interactive-debugger" style={{ display: 'grid', gap: 'var(--od-space-12)', padding: 'var(--od-space-12)' }}>
       <strong>{copy.debugStart}</strong>
       <form style={{ display: 'flex', gap: 'var(--od-space-10)', flexWrap: 'wrap', alignItems: 'center' }}
         onSubmit={event => { event.preventDefault(); onLaunchDebug(selected, buildInitialVariables(story.variables, variables)); }}>
@@ -49,7 +49,7 @@ export function InteractiveDebuggerPanel({
               {variable.type === 'boolean'
                 ? <input type="checkbox" data-testid={`debug-variable-${variable.id}`} checked={!!current}
                     onChange={event => setVariables({ ...variables, [variable.id]: event.target.checked })} />
-                : <input type="number" className="otv-ig-input" data-testid={`debug-variable-${variable.id}`}
+                : <input type="number" className="cc-ig-input" data-testid={`debug-variable-${variable.id}`}
                     style={{ width: 76 }} min={variable.min} max={variable.max} step="any" required
                     value={Number.isNaN(current) ? '' : Number(current)}
                     onChange={event => setVariables({ ...variables, [variable.id]: event.target.valueAsNumber })} />}
@@ -62,13 +62,13 @@ export function InteractiveDebuggerPanel({
       </form>
       <Divider />
       <strong>{copy.currentValues}</strong>
-      <div className="otv-ig-debug-vars" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--od-space-12)' }}>
+      <div className="cc-ig-debug-vars" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--od-space-12)' }}>
         {story.variables.map(({ id, name }) => {
           const last = traces.find(entry => entry.beforeVars[id] !== entry.afterVars[id]);
           return (
-            <span key={id} className="otv-ig-badge" data-testid={`debug-current-${id}`}>
+            <span key={id} className="cc-ig-badge" data-testid={`debug-current-${id}`}>
               {name} <b>{value(session.variables[id])}</b>{' '}
-              {last && <small style={{ color: 'var(--otv-accent)' }}>{diff(last.beforeVars[id], last.afterVars[id])}</small>}
+              {last && <small style={{ color: 'var(--cc-accent)' }}>{diff(last.beforeVars[id], last.afterVars[id])}</small>}
             </span>
           );
         })}
@@ -76,7 +76,7 @@ export function InteractiveDebuggerPanel({
       <strong>{copy.history}</strong>
       <div data-testid="debug-trace" style={{ maxHeight: 280, overflow: 'auto' }}>
         {traces.map(entry => (
-          <article key={entry.seq} className="otv-ig-trace-row" style={{ paddingBlock: 'var(--od-space-8)' }}>
+          <article key={entry.seq} className="cc-ig-trace-row" style={{ paddingBlock: 'var(--od-space-8)' }}>
             <small>#{entry.seq} · {copy.timestamp(entry.atMs)}</small>
             <div>
               <Button size="xs" variant="secondary" disabled={!session.nodeSnapshots[entry.fromNodeId]}

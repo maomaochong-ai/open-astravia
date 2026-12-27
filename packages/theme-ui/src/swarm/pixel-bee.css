@@ -1,0 +1,155 @@
+/* Swarm pixel bee (docs/swarm/ui.md「蜜蜂组件」).
+ * Pixel art is low frame rate by nature: every animation is steps() and only changes on a frame flip.
+ * Only opacity and transform move, each on its own element, so the compositor runs them.
+ * Every duration is a whole number of 110ms ticks and swarm-motion locks them to one start time,
+ * so all bees flip on the same tick. `.swarm-motion-paused` on any ancestor freezes them;
+ * reduced motion stops them and the badges and text carry the state. */
+
+.pixel-bee {
+	--pixel-bee-rim: transparent;
+	/* Behind the badge glyph; a view sets it to its own surface colour. */
+	--pixel-bee-badge-bg: var(--background);
+	position: relative;
+	display: inline-block;
+	flex: none;
+}
+/* The design file's ink outline disappears on dark surfaces; a faint outer rim separates them. */
+[data-mode="dark"] .pixel-bee,
+.dark .pixel-bee {
+	--pixel-bee-rim: rgb(255 255 255 / 0.2);
+}
+
+.pixel-bee__sprite {
+	position: absolute;
+	inset: 0;
+}
+.pixel-bee__layer {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.pixel-bee__rim {
+	fill: var(--pixel-bee-rim);
+}
+
+/* Frame A (wing raised, as drawn) by default. */
+.pixel-bee__wing-down {
+	opacity: 0;
+}
+
+/* Working: flap (9 flips a second) and bob. The coordinator flaps at half speed. */
+.pixel-bee--working .pixel-bee__sprite {
+	animation: pixel-bee-bob 0.44s steps(1, end) infinite;
+}
+.pixel-bee--working .pixel-bee__wing-up {
+	animation: pixel-bee-frame-a 0.22s steps(1, end) infinite;
+}
+.pixel-bee--working .pixel-bee__wing-down {
+	animation: pixel-bee-frame-b 0.22s steps(1, end) infinite;
+}
+.pixel-bee--queen.pixel-bee--working .pixel-bee__sprite {
+	animation-duration: 0.88s;
+}
+.pixel-bee--queen.pixel-bee--working .pixel-bee__wing-up,
+.pixel-bee--queen.pixel-bee--working .pixel-bee__wing-down {
+	animation-duration: 0.44s;
+}
+
+/* Idle and paused: wing folded (frame B), still. */
+.pixel-bee--idle .pixel-bee__wing-up,
+.pixel-bee--paused .pixel-bee__wing-up {
+	opacity: 0;
+}
+.pixel-bee--idle .pixel-bee__wing-down,
+.pixel-bee--paused .pixel-bee__wing-down {
+	opacity: 1;
+}
+
+.pixel-bee--queued {
+	opacity: 0.38;
+}
+.pixel-bee--retired {
+	opacity: 0.55;
+}
+
+/* Badge: top-right corner, 6 pixel units square. */
+.pixel-bee__badge {
+	position: absolute;
+	width: calc(var(--pixel-bee-unit) * 6);
+	height: calc(var(--pixel-bee-unit) * 6);
+	right: calc(var(--pixel-bee-unit) * -1);
+	top: calc(var(--pixel-bee-unit) * -1);
+}
+.pixel-bee__badge-frame {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.pixel-bee__badge-bg {
+	fill: var(--pixel-bee-badge-bg);
+}
+.pixel-bee__badge--waiting .pixel-bee__glyph {
+	fill: var(--foreground);
+}
+.pixel-bee__badge--waiting .pixel-bee__frame-a {
+	animation: pixel-bee-frame-a 1.32s steps(1, end) infinite;
+}
+.pixel-bee__badge--waiting .pixel-bee__frame-b {
+	opacity: 0;
+	animation: pixel-bee-frame-b 1.32s steps(1, end) infinite;
+}
+.pixel-bee__badge--blocked .pixel-bee__glyph {
+	fill: var(--destructive);
+}
+.pixel-bee__badge--blocked {
+	animation: pixel-bee-blink 0.88s steps(1, end) infinite;
+}
+.pixel-bee__badge--idle .pixel-bee__glyph,
+.pixel-bee__badge--paused .pixel-bee__glyph {
+	fill: var(--muted-foreground);
+}
+
+@keyframes pixel-bee-frame-a {
+	0% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0;
+	}
+}
+@keyframes pixel-bee-frame-b {
+	0% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+@keyframes pixel-bee-bob {
+	0% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(calc(var(--pixel-bee-unit) * -1));
+	}
+}
+@keyframes pixel-bee-blink {
+	50% {
+		opacity: 0.25;
+	}
+}
+
+.swarm-motion-paused .pixel-bee,
+.swarm-motion-paused .pixel-bee * {
+	animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+	.pixel-bee,
+	.pixel-bee * {
+		animation: none !important;
+	}
+}

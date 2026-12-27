@@ -3,6 +3,7 @@ import { PLUGIN_SYSTEM_CHANNELS } from "../../shared/plugin-capability-ipc.js";
 import { PLUGIN_MANAGEMENT_CHANNELS } from "../../shared/plugin-ipc.js";
 import { getDesktopCapabilityHost } from "../capabilities/capability-host.js";
 import type { PluginActionService } from "../plugins/plugin-action-service.js";
+import { PLUGIN_API_VERSION } from "../plugins/plugin-api-version.js";
 import { listPlugins, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { startPluginDevWatch } from "../plugins/plugin-dev-watch.js";
 import { createPluginLifecycleService } from "../plugins/plugin-lifecycle-production.js";
@@ -73,6 +74,10 @@ export function registerPluginManagementIpc(pluginActionService: PluginActionSer
 	ipcMain.handle(PLUGIN_SYSTEM_CHANNELS.LIST, (_event, sessionId: unknown) => {
 		capabilityAdapter.assertOfficialSession(asPluginId(sessionId));
 		return lifecycle.list();
+	});
+	ipcMain.handle(PLUGIN_SYSTEM_CHANNELS.HOST_API_VERSION, (_event, sessionId: unknown) => {
+		capabilityAdapter.assertOfficialSession(asPluginId(sessionId));
+		return PLUGIN_API_VERSION;
 	});
 	ipcMain.handle(
 		PLUGIN_SYSTEM_CHANNELS.INSTALL_FROM_URL,

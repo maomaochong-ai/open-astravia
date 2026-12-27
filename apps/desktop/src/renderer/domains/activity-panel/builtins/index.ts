@@ -7,6 +7,7 @@ import { fileTabDefinition } from "./file-tab";
 import { knowledgeHistoryTabDefinition } from "./knowledge-history-tab";
 import { planTabDefinition } from "./plan-tab";
 import { portsTabDefinition } from "./ports-tab";
+import { swarmTabDefinition } from "./swarm-tab";
 import { todoTabDefinition } from "./todo-tab";
 import { workflowTabDefinition } from "./workflow-tab";
 
@@ -20,6 +21,7 @@ export const BUILTIN_ACTIVITY_TABS: readonly ActivityTabDefinition[] = [
 	browserTabDefinition,
 	planTabDefinition,
 	todoTabDefinition,
+	swarmTabDefinition,
 	portsTabDefinition,
 	backgroundTasksTabDefinition,
 	workflowTabDefinition,

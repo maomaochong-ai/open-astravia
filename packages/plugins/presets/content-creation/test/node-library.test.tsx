@@ -36,8 +36,8 @@ describe("node creation surfaces", () => {
 		expect(markup).toContain("canvas.empty.imageHint");
 		expect(markup).toContain("canvas.empty.videoHint");
 		expect(markup).toContain("canvas.empty.audioHint");
-		expect(markup).toContain("otv-empty-cards-4");
-		expect(markup).not.toContain("otv-empty-card-desc");
+		expect(markup).toContain("cc-empty-cards-4");
+		expect(markup).not.toContain("cc-empty-card-desc");
 		expect(markup).not.toContain("node.description.prompt");
 		expect(markup).not.toContain("bg-muted/80");
 		expect(markup).not.toMatch(/bg-sky-|bg-amber-|bg-emerald-|text-sky-|text-amber-|text-emerald-/);

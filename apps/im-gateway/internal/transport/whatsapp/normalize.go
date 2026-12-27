@@ -39,41 +39,33 @@ func (t *Transport) normalizeMessage(evt *events.Message) (*transport.InboundMes
 			return nil, false
 		}
 		text = stripMentions(text, t.selfUser, t.selfLID)
-	} else if !t.senderAllowed(evt.Info) {
-		return nil, false
 	}
 
 	if text == "" && len(mediaParts(evt.Message)) == 0 {
 		return nil, false
 	}
 
-	return &transport.InboundMessage{
-		Platform:   "whatsapp",
-		ChatID:     evt.Info.Chat.ToNonAD().String(),
-		UserID:     evt.Info.Sender.ToNonAD().String(),
-		Private:    !evt.Info.IsGroup,
-		MessageID:  evt.Info.ID,
-		ReplyToID:  ctxInfo.GetStanzaID(),
-		Text:       text,
-		ReceivedAt: evt.Info.Timestamp,
-		Raw:        evt,
-	}, true
-}
+	var aliases []string
+	if evt.Info.Sender.User != "" {
+		aliases = append(aliases, evt.Info.Sender.User)
+	}
+	if evt.Info.SenderAlt.User != "" && evt.Info.SenderAlt.User != evt.Info.Sender.User {
+		aliases = append(aliases, evt.Info.SenderAlt.User)
+	}
 
-// senderAllowed applies the private-chat allowlist. Both the sender's primary
-// address and its alternative (PN vs LID) are checked so the filter keeps
-// working regardless of the chat's addressing mode.
-func (t *Transport) senderAllowed(info types.MessageInfo) bool {
-	if len(t.allowed) == 0 {
-		return true
-	}
-	if _, ok := t.allowed[info.Sender.User]; ok {
-		return true
-	}
-	if _, ok := t.allowed[info.SenderAlt.User]; ok {
-		return true
-	}
-	return false
+	return &transport.InboundMessage{
+		Platform:      "whatsapp",
+		ChatID:        evt.Info.Chat.ToNonAD().String(),
+		UserID:        evt.Info.Sender.ToNonAD().String(),
+		Private:       !evt.Info.IsGroup,
+		Addressed:     true,
+		SenderAliases: aliases,
+		MessageID:     evt.Info.ID,
+		ReplyToID:     ctxInfo.GetStanzaID(),
+		Text:          text,
+		ReceivedAt:    evt.Info.Timestamp,
+		Raw:           evt,
+	}, true
 }
 
 // extractTextAndContext pulls the user-visible text and the quote/mention
@@ -130,19 +122,6 @@ func stripMentions(text string, users ...string) string {
 		}
 	}
 	return strings.TrimSpace(text)
-}
-
-// normalizeAllowedNumbers converts E.164-ish inputs ("+86 138-0013-8000")
-// into the digits-only form JID user parts use. Empty entries are dropped;
-// an empty result map means "allow all".
-func normalizeAllowedNumbers(numbers []string) map[string]struct{} {
-	out := make(map[string]struct{}, len(numbers))
-	for _, n := range numbers {
-		if d := digitsOnly(n); d != "" {
-			out[d] = struct{}{}
-		}
-	}
-	return out
 }
 
 func digitsOnly(s string) string {

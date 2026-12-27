@@ -12,8 +12,8 @@ import {
 	type PluginI18nEntry,
 	type RegisteredHeaderAction,
 	pluginI18nByIdAtom,
-	type RegisteredComposerButton,
-	pluginComposerButtonsAtom,
+	type RegisteredComposerAction,
+	pluginComposerActionsAtom,
 	pluginInputActionsAtom,
 	pluginHeaderActionsAtom,
 	pluginNewSessionContextsAtom,
@@ -68,7 +68,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	const setActivityTabs = useSetAtom(pluginActivityTabsAtom);
 	const setBottomPanels = useSetAtom(pluginBottomPanelsAtom);
 	const setInputActions = useSetAtom(pluginInputActionsAtom);
-	const setComposerButtons = useSetAtom(pluginComposerButtonsAtom);
+	const setComposerActions = useSetAtom(pluginComposerActionsAtom);
 	const setNewSessionContexts = useSetAtom(pluginNewSessionContextsAtom);
 	const setHeaderActions = useSetAtom(pluginHeaderActionsAtom);
 	const setCardRenderers = useSetAtom(pluginCardRenderersAtom);
@@ -316,27 +316,30 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		}
 	}, [plugins, revision, hostLoading, setInputActions]);
 
-	// Publish composer buttons (left of the input bar's model selector).
+	// Publish composer actions in display order (left to right beside the model picker).
 	useEffect(() => {
-		const buttons: RegisteredComposerButton[] = plugins.flatMap((plugin) =>
-			plugin.composerButtons.map((button) => ({
-				pluginId: plugin.id,
-				buttonId: button.id,
-				label: button.label,
-				description: button.description,
-				icon: button.icon,
-				disabled: button.disabled === true,
-				scope_use: button.scope_use,
-				onClick: button.onClick,
-				onOpenSettings: button.onOpenSettings,
-				settingsLabel: button.settingsLabel,
-				canShowCard: button.canShowCard,
-				busy: button.busy,
-				subscribeState: button.subscribeState,
-			})),
-		);
-		if (buttons.length > 0 || !hostLoading) setComposerButtons(buttons);
-	}, [plugins, revision, hostLoading, setComposerButtons]);
+		const actions: RegisteredComposerAction[] = plugins
+			.flatMap((plugin) =>
+				plugin.composerActions.map((contribution, index) => ({
+					pluginId: plugin.id,
+					actionId: `${plugin.id}:${contribution.id}`,
+					...(contribution.surfaces ? { surfaces: contribution.surfaces } : {}),
+					useAction: contribution.useAction,
+					canReadDraft: contribution.canReadDraft,
+					canWriteDraft: contribution.canWriteDraft,
+					sortOrder: contribution.order ?? Number.MAX_SAFE_INTEGER,
+					registrationIndex: index,
+				})),
+			)
+			.sort(
+				(left, right) =>
+					left.sortOrder - right.sortOrder ||
+					left.pluginId.localeCompare(right.pluginId) ||
+					left.registrationIndex - right.registrationIndex,
+			)
+			.map(({ sortOrder: _sortOrder, registrationIndex: _registrationIndex, ...action }) => action);
+		if (actions.length > 0 || !hostLoading) setComposerActions(actions);
+	}, [plugins, revision, hostLoading, setComposerActions]);
 
 	// Publish new-session context blocks. 激活裁决在宿主那边做，这里只发布注册表。
 	useEffect(() => {
@@ -461,7 +464,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			setActivityTabs([]);
 			setBottomPanels([]);
 			setInputActions([]);
-			setComposerButtons([]);
+			setComposerActions([]);
 			setCardRenderers([]);
 			setToolCallSlots([]);
 			setTurnCards([]);
@@ -478,7 +481,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 		setActivityTabs,
 		setBottomPanels,
 		setInputActions,
-		setComposerButtons,
+		setComposerActions,
 		setCardRenderers,
 		setToolCallSlots,
 		setTurnCards,

@@ -181,8 +181,15 @@ macOS 主窗口带毛玻璃，页面每出一帧系统都要整窗重新合成�
 表达「还在进行」的常驻动效（呼吸文字、状态点、波纹、转弧）：
 
 - CSS 只写静止态（相位 0 的外观必须就是正常外观，光晕这类没有动画就该看不见的元素写 `opacity: 0`），**不写 `animation` / `@keyframes … infinite`**。
-- 元素带登记在 `shared/lib/live-animations.ts` 里的类名（`.processing-shimmer`、`.tool-call-shimmer-text`、`.astravia-live-dot`、`.todo-label-sheen`、`.todo-marker-spin`、`.activity-dot-halo/-core`、`.send-button-ripple-1/-2`）。宿主用 Web Animations API 挂 `steps(16)` 的 opacity/transform 动画，并把 `startTime` 锁到文档时间线原点：所有指示器同拍，整页每秒最多因此多出 10 帧，主线程零开销。新增一种指示器就往登记表加一行。
-- 流式期间的内容动效不要用逐元素动画：短语渐亮靠「最新短语偏暗、下一次放出时变亮」，只随内容更新出帧；rAF 逐帧追随滚动只留给大跳，短距离直接落位；头像小动作在流式中关闭。
+- 元素带登记在 `shared/lib/live-animations.ts` 里的类名（`.processing-shimmer`、`.tool-call-shimmer-text`、`.astravia-live-dot`、`.todo-label-sheen`、`.todo-marker-spin`、`.activity-dot-halo/-core`、`.send-button-ripple-1/-2`）。宿主用 Web Animations API 挂 `steps(16)` 的 opacity/transform 动画，并把 `startTime` 锁到文档时间线原点：所有指示器同拍，整页每秒最多因此多出 10 帧，主线程零开销。新增一种指示器就往登记表加一行。只有 `.tool-call-shimmer-text` 例外地用平滑曲线：它旁边的转圈图标本来就逐帧重绘，不会多出帧。
+- 流式期间的内容动效统一由 `@astravia-org/theme-ui/shared/streaming-motion` 控制，分 `smooth`（默认）与 `classic`（掉帧时自动退回，也是 A/B 的对照组）。新增过渡用 `playTransition` 或 `.streaming-enter`，两者都已处理 classic 与「减少动态效果」：
+  - 淡入、位移、缩放用 CSS 或 Web Animations；折叠与新行撑开用 CSS，曲线取 `--streaming-spring`。消息流里不用 motion，也不写每帧改布局的 JS；滚动跟随是唯一例外。
+  - 跟随底部走 `tail-climb.ts`：视口按内容的平均到达速度持续上升，不是每多一行冲一下再停；发送消息与回复收尾也走它，不瞬间贴底。用户往上滚立即松手。正文后面的状态标签、操作栏与页脚由 `tail-stage.ts` 按同一高度补偿：满一屏后钉在原处，不满一屏时匀速下移，新行从标签上方渐变露出（非 mac 用裁切）。自定义回复模板用 `AgentMessage.Content` 即可自动生效。
+  - 发送消息时上一条回复会收起前面的内容（`FoldAway`）：滚动以它的底边为锚点同步回退，结论只能往上走，不能先被顶下去或跳开。
+  - 只给刚变化的内容播一次性过渡，播完不留样式；思考与工具调用同样是一行折叠条，标题不滚动展示思考内容。
+  - 消息流底部不再叠加柔边：macOS 已有 32px 渐隐，Windows / Linux 为滚动性能特意去掉了遮罩。
+  - 改动后跑 `node apps/desktop/scripts/streaming-motion.ab.mjs` 对比两种效果的开销；开发版控制台用 `__streamingMotion("classic" | "smooth" | "auto")` 看观感。
+- 头像小动作在流式中关闭。
 - `will-change` 对这类动画没有额外收益（实测主线程提交次数不变），不要为它加。
 
 ---

@@ -89,7 +89,7 @@ class FakeDesktop(private val scope: CoroutineScope) {
         val lan = url.startsWith("ws://")
         when {
             lan && forgotPairing -> ForgottenTransport()
-            reachable && (!lan || lanReachable) -> Socket(manual = url.endsWith(PairingFlow.MANUAL_PAIRING_PATH)).also { sockets += it }
+            reachable && (!lan || lanReachable) -> Socket(url, manual = url.endsWith(PairingFlow.MANUAL_PAIRING_PATH)).also { sockets += it }
             else -> DeadTransport()
         }
     }
@@ -137,6 +137,9 @@ class FakeDesktop(private val scope: CoroutineScope) {
         socket.closeReason = "pairing not approved"
         socket.drop()
     }
+
+    /** Which of the [opened] sockets a request that is not answered yet came in on. */
+    fun channelOf(requestId: String): String? = requestSockets[requestId]?.url
 
     suspend fun respond(requestId: String, payload: JsonElement?) {
         requestSockets.remove(requestId)?.sendSession(RemoteResponse(requestId, success = true, payload = payload))
@@ -189,7 +192,7 @@ class FakeDesktop(private val scope: CoroutineScope) {
         sockets.filter { it.online }.forEach { it.sendPeerStatus(online = false) }
     }
 
-    inner class Socket(private val manual: Boolean = false) : RemoteTransport {
+    inner class Socket(val url: String, private val manual: Boolean = false) : RemoteTransport {
         private val channel = Channel<RemoteFrame>(Channel.UNLIMITED)
         private val ephemeral = RemoteCrypto.generateIdentityKeyPair()
         private var keys: RemoteSessionKeys? = null

@@ -34,7 +34,7 @@ describe("WinterComposerDecor", () => {
 	});
 
 	it("其他装饰件或未选中时不渲染", () => {
-		useHeroOrnament.mockReturnValue({ ornament: { kind: "builtin", id: "vivi" } });
+		useHeroOrnament.mockReturnValue({ ornament: { kind: "builtin", id: "maomao" } });
 		render(<WinterComposerDecor topConnected={false} />);
 		expect(screen.queryByTestId("winter-composer-decor")).toBeNull();
 	});

@@ -1,30 +1,27 @@
 // @vitest-environment jsdom
 
+import { pageHeaderLeftSlotAtom, pageHeaderRightSlotAtom, pageHeaderTitleAtom } from "@shared/store/atoms";
+import { activeSessionAtom } from "@shared/store/chat-atoms";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type * as Jotai from "jotai";
+import { getDefaultStore } from "jotai";
 import type * as ThemeChat from "@astravia-org/theme-ui/chat";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionViewerPage } from "./SessionViewerPage";
 
 const captured = vi.hoisted(() => ({
-	setHeader: vi.fn(),
 	onStartExport: vi.fn(),
 	onTogglePanel: vi.fn(),
 	feed: vi.fn(),
 	navigate: vi.fn(),
 	origin: undefined as "subagent" | undefined,
+	messages: [{ id: "message-1" }] as unknown[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => captured.navigate,
-	useSearch: () => ({ origin: captured.origin }),
-}));
-
-vi.mock("jotai", async (importOriginal) => ({
-	...(await importOriginal<typeof Jotai>()),
-	useSetAtom: () => captured.setHeader,
+	useSearch: () => (captured.origin ? { origin: captured.origin, title: "@api" } : {}),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@astravia-org/theme-sdk/appearance", () => ({ useThemeSurface: () => undefined }));
@@ -37,7 +34,7 @@ vi.mock("../hooks/useSessionViewerPageModel", () => ({
 	useSessionViewerPageModel: () => ({
 		path: "C:/sessions/example.jsonl",
 		error: null,
-		messages: [{ id: "message-1" }],
+		messages: captured.messages,
 		exporting: false,
 		exportTitle: "Example",
 		isKnowledge: false,
@@ -54,26 +51,84 @@ vi.mock("../hooks/useSessionViewerPageModel", () => ({
 }));
 vi.mock("./ChatExportHost", () => ({ ChatExportHost: () => null }));
 vi.mock("./TranscriptConversation", () => ({
-	TranscriptConversation: (props: unknown) => {
+	TranscriptConversation: (props: { messages: { text?: string }[]; workspace: { cwd: string } }) => {
 		captured.feed(props);
-		return <section />;
+		return (
+			<section data-testid="feed" data-cwd={props.workspace.cwd}>
+				{props.messages.map((message) => message.text).join("")}
+			</section>
+		);
 	},
 }));
+
+const store = getDefaultStore();
 
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
 	captured.origin = undefined;
+	captured.messages = [{ id: "message-1" }];
+	store.set(activeSessionAtom, null);
 });
 
 describe("SessionViewerPage header composition", () => {
-	it("shows a back action for a subagent transcript", async () => {
+	it("heads a child session with a way back on the left of its name, and keeps the parent's activity panel", async () => {
 		captured.origin = "subagent";
-		render(<SessionViewerPage />);
-		const header = captured.setHeader.mock.calls.find(([value]) => value !== null)?.[0];
-		render(header);
-		await userEvent.click(screen.getByText("subagentCard.back"));
+		store.set(activeSessionAtom, { runtimeId: "runtime-1", cwd: "/project", sessionPath: "/s/main.jsonl" } as never);
+		const page = render(<SessionViewerPage />);
+		expect(store.get(pageHeaderTitleAtom)).toBe("@api");
+		expect(screen.getByTestId("feed").dataset.cwd).toBe("/project");
+		const left = render(<>{store.get(pageHeaderLeftSlotAtom)}</>);
+		await userEvent.click(screen.getByRole("button", { name: "subagentCard.back" }));
 		expect(captured.navigate).toHaveBeenCalledWith({ to: "/" });
+		left.unmount();
+		page.unmount();
+		expect(store.get(pageHeaderLeftSlotAtom)).toBeNull();
+		expect(store.get(pageHeaderTitleAtom)).toBeNull();
+	});
+
+	it("shows the board posts a worker was given without the model's envelope", () => {
+		captured.origin = "subagent";
+		captured.messages = [
+			{
+				id: "m",
+				kind: "user",
+				text: '<board_post seq="1" from="@coordinator" intent="question">\nStart on the API\n</board_post>',
+			},
+		];
+		render(<SessionViewerPage />);
+		expect(screen.getByTestId("feed").textContent).toBe("coordinator.name · intent.question · #1\nStart on the API");
+	});
+
+	it("makes the local board delivery envelope readable too", () => {
+		captured.origin = "subagent";
+		captured.messages = [
+			{ id: "m", kind: "user", text: "[#4 @coordinator intent=question] Check the landing flow" },
+		];
+		render(<SessionViewerPage />);
+		expect(screen.getByTestId("feed").textContent).toBe("coordinator.name · intent.question · #4\nCheck the landing flow");
+	});
+
+	it("strips the legacy swarm worker task envelope so only the brief is shown", () => {
+		captured.origin = "subagent";
+		captured.messages = [
+			{
+				id: "m",
+				kind: "user",
+				text: [
+					"<subagent_task>",
+					"id: worker-session-1",
+					"path: /root/review",
+					"type: swarm-worker",
+					"task_name: review",
+					"</subagent_task>",
+					"",
+					"Review the lifecycle changes.",
+				].join("\n"),
+			},
+		];
+		render(<SessionViewerPage />);
+		expect(screen.getByTestId("feed").textContent).toBe("Review the lifecycle changes.");
 	});
 
 	it("mounts viewer actions in the page header and wires their commands", async () => {
@@ -84,10 +139,8 @@ describe("SessionViewerPage header composition", () => {
 				feedKey: "C:/sessions/example.jsonl",
 			}),
 		);
-		const header = captured.setHeader.mock.calls.find(([value]) => value !== null)?.[0];
-		expect(header).toBeTruthy();
-
-		render(header);
+		expect(store.get(pageHeaderLeftSlotAtom)).toBeNull();
+		render(<>{store.get(pageHeaderRightSlotAtom)}</>);
 		expect(screen.getByText("sessionViewer.badge.liveUpdate")).toBeTruthy();
 		await userEvent.click(screen.getByTitle("sessionViewer.exportButton.title"));
 		await userEvent.click(screen.getByTitle("sessionViewer.panelToggleButton.titleOpen"));

@@ -17,6 +17,7 @@ import { isApprovedPlanBlock } from "../../services/plan-review";
 import { McpAppSurface } from "../mcp-app/McpAppSurface";
 import { CodemodeEntryCard } from "../codemode/CodemodeEntryCard";
 import { PlanEntryCard } from "../PlanEntryCard";
+import { PROCESS_ROW_ALIGN } from "../message-list/rowAlignment";
 import { MarkdownContent } from "./TextBlock";
 import { AskUserQuestionView } from "./tool-views/AskUserQuestionView";
 import { ExitPlanModeView } from "./tool-views/ExitPlanModeView";
@@ -257,7 +258,7 @@ export function ToolCallBlockViewHost({
 			panelId={expansion.panelId}
 			onToggle={expansion.onToggle}
 		>
-			<ToolCall.Frame>
+			<ToolCall.Frame className={aliased ? PROCESS_ROW_ALIGN : undefined}>
 				<ToolCall.Trigger>
 					<ToolCall.StatusIcon
 						pending={projection.isPending}

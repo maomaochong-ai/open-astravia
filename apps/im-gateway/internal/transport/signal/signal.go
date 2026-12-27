@@ -63,9 +63,6 @@ type Options struct {
 	Endpoint string
 	// Account is the bot's own E.164 number the daemon is registered as.
 	Account string
-	// AllowedNumbers restricts which private-chat senders are forwarded.
-	// Empty means all senders are allowed. Group messages are not filtered.
-	AllowedNumbers []string
 	// InboxDir is where inbound attachments are persisted (via the shared
 	// inbox package). Empty disables inbound media handling — attachments
 	// are dropped and only text survives.
@@ -96,8 +93,7 @@ type ManagedOptions struct {
 // Transport implements transport.Transport (and transport.Reactor) for
 // Signal via signal-cli.
 type Transport struct {
-	opts    Options
-	allowed map[string]struct{}
+	opts Options
 
 	// endpoint is the daemon base URL. Fixed at construction in
 	// user-managed mode; assigned by Start in managed mode, hence the
@@ -183,17 +179,9 @@ func New(opts Options) (*Transport, error) {
 		opts.AttachmentsDir = defaultAttachmentsDir(opts.Managed.CLI.ConfigDir)
 	}
 
-	allowed := make(map[string]struct{}, len(opts.AllowedNumbers))
-	for _, n := range opts.AllowedNumbers {
-		if n != "" {
-			allowed[n] = struct{}{}
-		}
-	}
-
 	return &Transport{
 		opts:           opts,
 		endpoint:       opts.Endpoint,
-		allowed:        allowed,
 		rpcClient:      &http.Client{Timeout: 30 * time.Second},
 		eventClient:    &http.Client{},
 		backoffInitial: 1 * time.Second,
@@ -373,27 +361,18 @@ func (t *Transport) dispatchFrame(ctx context.Context, data []byte, handler tran
 	if !ok {
 		return
 	}
-	if !t.senderAllowed(msg) {
-		return
+	if transport.Admit(handler, transport.Sender{
+		UserID:    msg.UserID,
+		Aliases:   msg.SenderAliases,
+		Private:   msg.Private,
+		Addressed: msg.Addressed,
+	}) {
+		msg.Attachments = t.collectAttachments(env, msg.MessageID)
 	}
-	msg.Attachments = t.collectAttachments(env, msg.MessageID)
 	if msg.Text == "" && len(msg.Attachments) == 0 {
 		return
 	}
 	_ = handler.HandleInbound(ctx, msg)
-}
-
-// senderAllowed applies the AllowedNumbers allowlist. Only private chats are
-// filtered; group traffic passes (group membership is the daemon's concern).
-func (t *Transport) senderAllowed(msg transport.InboundMessage) bool {
-	if len(t.allowed) == 0 {
-		return true
-	}
-	if strings.HasPrefix(msg.ChatID, groupChatPrefix) {
-		return true
-	}
-	_, ok := t.allowed[msg.UserID]
-	return ok
 }
 
 // collectAttachments copies the envelope's attachments from signal-cli's
@@ -818,16 +797,28 @@ func normalizeEnvelope(env *envelope) (transport.InboundMessage, bool) {
 		replyTo = strconv.FormatInt(dm.Quote.ID, 10)
 	}
 
+	private := dm.GroupInfo == nil || dm.GroupInfo.GroupID == ""
+	var aliases []string
+	if env.SourceNumber != "" && env.SourceUUID != "" {
+		if userID == env.SourceNumber {
+			aliases = []string{env.SourceUUID}
+		} else {
+			aliases = []string{env.SourceNumber}
+		}
+	}
+
 	return transport.InboundMessage{
-		Platform:   "signal",
-		ChatID:     chatID,
-		UserID:     userID,
-		Private:    dm.GroupInfo == nil || dm.GroupInfo.GroupID == "",
-		MessageID:  strconv.FormatInt(ts, 10),
-		ReplyToID:  replyTo,
-		Text:       dm.Message,
-		ReceivedAt: time.Now(),
-		Raw:        env,
+		Platform:      "signal",
+		ChatID:        chatID,
+		UserID:        userID,
+		Private:       private,
+		Addressed:     private,
+		SenderAliases: aliases,
+		MessageID:     strconv.FormatInt(ts, 10),
+		ReplyToID:     replyTo,
+		Text:          dm.Message,
+		ReceivedAt:    time.Now(),
+		Raw:           env,
 	}, true
 }
 

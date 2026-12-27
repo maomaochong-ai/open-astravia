@@ -58,6 +58,12 @@ export class SubagentCoordinator<TProfile = unknown> implements SubagentCoordina
 		return this.dispatcher.clearFinished();
 	}
 
+	/** 运行中调整并发上限；调高后立即启动排队中的子代理。 */
+	setMaxConcurrent(value: number): void {
+		this.assertNotDisposed();
+		this.dispatcher.setMaxConcurrent(value);
+	}
+
 	spawn(request: SubagentSpawnRequest): Promise<SubagentSnapshot> {
 		return this.dispatcher.spawn(request);
 	}

@@ -1,0 +1,244 @@
+import { type Static, Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
+import type { SwarmSessionDocument, SwarmSessionStateRecord } from "./contracts.js";
+import { AGENT_SWARM_SCHEMA_VERSION, SWARM_SESSION_STATE_CUSTOM_TYPE } from "./contracts.js";
+
+const id = Type.String({ minLength: 1, maxLength: 256, pattern: "^\\S(?:[^\\r\\n]*\\S)?$" });
+const text = Type.String({ maxLength: 64_000 });
+const timestamp = Type.Number({ minimum: 0 });
+
+const coordinator = Type.Object(
+	{ id, sessionId: Type.String({ minLength: 1, maxLength: 256 }) },
+	{ additionalProperties: false },
+);
+const treeSnapshot = Type.Object({ files: Type.Record(Type.String(), Type.String()) }, { additionalProperties: false });
+const worker = Type.Object(
+	{
+		id,
+		handle: id,
+		sessionId: Type.String({ maxLength: 256 }),
+		sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
+		workingCopyPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4_096 })),
+		workingCopyKind: Type.Optional(Type.Union([Type.Literal("worktree"), Type.Literal("clone")])),
+		baseSnapshot: Type.Optional(treeSnapshot),
+		baseSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		kind: Type.Optional(Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")])),
+		model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		paths: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), { maxItems: 256 })),
+		todos: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 512 }), { maxItems: 64 })),
+		todosProgress: Type.Optional(
+			Type.Array(
+				Type.Object(
+					{
+						content: Type.String({ minLength: 1, maxLength: 2_000 }),
+						status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("done")]),
+					},
+					{ additionalProperties: false },
+				),
+				{ maxItems: 128 },
+			),
+		),
+		unlandedFiles: Type.Optional(Type.Integer({ minimum: 0 })),
+		copyChangedAt: Type.Optional(timestamp),
+		copyFingerprint: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		blockedReason: Type.Optional(Type.Literal("sync-conflict")),
+		blockedFiles: Type.Optional(Type.Integer({ minimum: 0 })),
+		waitingFor: Type.Optional(
+			Type.Object(
+				{ what: Type.String({ minLength: 1, maxLength: 1_000 }), since: timestamp },
+				{ additionalProperties: false },
+			),
+		),
+		unfinishedTurn: Type.Optional(Type.Boolean()),
+		state: Type.Union([
+			Type.Literal("idle"),
+			Type.Literal("running"),
+			Type.Literal("paused"),
+			Type.Literal("completed"),
+			Type.Literal("failed"),
+			Type.Literal("retired"),
+		]),
+	},
+	{ additionalProperties: false },
+);
+const task = Type.Object(
+	{
+		id,
+		title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+		objective: text,
+		assignedWorkerId: Type.Optional(id),
+		state: Type.Union([
+			Type.Literal("queued"),
+			Type.Literal("running"),
+			Type.Literal("completed"),
+			Type.Literal("failed"),
+			Type.Literal("cancelled"),
+		]),
+		createdAt: timestamp,
+		updatedAt: timestamp,
+	},
+	{ additionalProperties: false },
+);
+const boardDelivery = Type.Object(
+	{
+		recipientId: id,
+		recipient: id,
+		intent: Type.Union([Type.Literal("inform"), Type.Literal("question")]),
+		status: Type.Union([Type.Literal("pending"), Type.Literal("delivered")]),
+		echoCut: Type.Optional(Type.Boolean()),
+	},
+	{ additionalProperties: false },
+);
+const boardPost = Type.Object(
+	{
+		id,
+		seq: Type.Optional(Type.Integer({ minimum: 1 })),
+		authorWorkerId: id,
+		// 留言板保存回复全文（只有进入蜂后上下文的投递才截断到 4K），正文不设长度上限。
+		text: Type.String({ minLength: 1 }),
+		intent: Type.Union([Type.Literal("inform"), Type.Literal("question")]),
+		to: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 10_000 })),
+		deliveries: Type.Optional(Type.Array(boardDelivery, { maxItems: 10_000 })),
+		source: Type.Optional(
+			Type.Union([
+				Type.Literal("model"),
+				Type.Literal("auto-return"),
+				Type.Literal("system"),
+				Type.Literal("user-directive"),
+			]),
+		),
+		system: Type.Optional(
+			Type.Union([
+				Type.Object(
+					{
+						kind: Type.Literal("landed"),
+						worker: id,
+						files: Type.Integer({ minimum: 0 }),
+						verdict: Type.Union([Type.Literal("verified"), Type.Literal("outdated"), Type.Literal("none")]),
+					},
+					{ additionalProperties: false },
+				),
+				Type.Object({ kind: Type.Literal("discarded"), worker: id }, { additionalProperties: false }),
+				Type.Object({ kind: Type.Literal("retired"), worker: id }, { additionalProperties: false }),
+				Type.Object(
+					{ kind: Type.Literal("conflict"), worker: id, files: Type.Integer({ minimum: 0 }) },
+					{ additionalProperties: false },
+				),
+				Type.Object(
+					{ kind: Type.Literal("directive"), worker: id, excerpt: Type.String({ minLength: 1, maxLength: 512 }) },
+					{ additionalProperties: false },
+				),
+			]),
+		),
+		timestamp,
+	},
+	{ additionalProperties: false },
+);
+
+export const SwarmSessionDocumentSchema = Type.Object(
+	{
+		schemaVersion: Type.Literal(AGENT_SWARM_SCHEMA_VERSION),
+		id,
+		title: Type.Optional(Type.String({ minLength: 1, maxLength: 128, pattern: "\\S" })),
+		name: Type.String({ minLength: 1, maxLength: 128, pattern: "\\S" }),
+		goal: Type.Optional(Type.String({ minLength: 1, maxLength: 16_000 })),
+		summary: Type.Optional(Type.String({ minLength: 1, maxLength: 16_000 })),
+		cwd: Type.String({ minLength: 1, maxLength: 4_096 }),
+		workspaceMode: Type.Union([Type.Literal("copy"), Type.Literal("shared")]),
+		status: Type.Union([
+			Type.Literal("running"),
+			Type.Literal("paused"),
+			Type.Literal("ending"),
+			Type.Literal("completed"),
+			Type.Literal("failed"),
+			Type.Literal("cancelled"),
+		]),
+		pauseReason: Type.Optional(Type.Union([Type.Literal("user-stop"), Type.Literal("app-restart")])),
+		pausedAt: Type.Optional(timestamp),
+		coordinator,
+		workers: Type.Array(worker, { minItems: 1, maxItems: 1_000_000 }),
+		tasks: Type.Array(task, { maxItems: 1_024 }),
+		board: Type.Array(boardPost, { maxItems: 100_000 }),
+		landings: Type.Optional(
+			Type.Array(
+				Type.Object(
+					{
+						id,
+						workerId: id,
+						files: Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), { maxItems: 100_000 }),
+						kind: Type.Optional(Type.Union([Type.Literal("landed"), Type.Literal("discarded")])),
+						status: Type.Union([
+							Type.Literal("landed"),
+							Type.Literal("undone"),
+							Type.Literal("discarded"),
+							Type.Literal("restored"),
+						]),
+						undoSnapshot: Type.Optional(treeSnapshot),
+						undoSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+						discardSnapshot: Type.Optional(treeSnapshot),
+						discardSnapshotRef: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+						verified: Type.Optional(Type.Boolean()),
+						verdictOutdated: Type.Optional(Type.Boolean()),
+						at: timestamp,
+					},
+					{ additionalProperties: false },
+				),
+				{ maxItems: 10_000 },
+			),
+		),
+		createdAt: timestamp,
+		updatedAt: timestamp,
+	},
+	{ additionalProperties: false },
+);
+type ParsedSwarmSessionDocument = Static<typeof SwarmSessionDocumentSchema>;
+
+export function parseSwarmSessionDocument(value: unknown): SwarmSessionDocument {
+	if (!Value.Check(SwarmSessionDocumentSchema, value)) throw new Error("Invalid swarm session document");
+	const session: ParsedSwarmSessionDocument = value;
+	assertSwarmSessionInvariants(session);
+	return session;
+}
+
+export function isSwarmSessionStateRecord(value: unknown): value is SwarmSessionStateRecord {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"customType" in value &&
+		value.customType === SWARM_SESSION_STATE_CUSTOM_TYPE &&
+		"session" in value &&
+		isRecord(value.session)
+	);
+}
+
+function assertSwarmSessionInvariants(session: SwarmSessionDocument): void {
+	const workerIds = new Set<string>();
+	const handles = new Set<string>();
+	for (const worker of session.workers) {
+		if (workerIds.has(worker.id)) throw new Error(`Duplicate swarm worker id: ${worker.id}`);
+		workerIds.add(worker.id);
+		if (worker.id === session.coordinator.id) throw new Error("The coordinator must not also be a worker");
+		if (handles.has(worker.handle)) throw new Error(`Duplicate swarm worker handle: ${worker.handle}`);
+		handles.add(worker.handle);
+	}
+
+	const taskIds = new Set<string>();
+	for (const task of session.tasks) {
+		if (taskIds.has(task.id)) throw new Error(`Duplicate swarm task id: ${task.id}`);
+		taskIds.add(task.id);
+		if (task.assignedWorkerId !== undefined && !workerIds.has(task.assignedWorkerId)) {
+			throw new Error(`Swarm task references an unknown worker: ${task.id}`);
+		}
+	}
+
+	for (const post of session.board) {
+		if (post.authorWorkerId !== session.coordinator.id && !workerIds.has(post.authorWorkerId)) {
+			throw new Error(`Swarm board post references an unknown participant: ${post.id}`);
+		}
+	}
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}

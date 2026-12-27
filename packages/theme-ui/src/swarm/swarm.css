@@ -1,0 +1,158 @@
+/* Swarm board and hive (docs/swarm/ui.md「视图」). Same rules as pixel-bee.css: steps() on the shared
+ * 110ms beat for anything that loops, only opacity and transform, frozen by `.swarm-motion-paused`. */
+
+.swarm-surface {
+	/* The surface the views sit on; hosts on another surface override it. */
+	--swarm-surface: var(--background);
+	--swarm-cell-fill: color-mix(in srgb, var(--foreground) 7%, var(--swarm-surface));
+	/* The hive's comb: wax walls between recessed cells, occupied cells a shade brighter, honey-gold glow at the queen. */
+	--swarm-comb-wall: color-mix(in oklab, #d99a16 34%, var(--swarm-surface));
+	--swarm-comb-cell: color-mix(in oklab, #f5b82e 5%, var(--swarm-surface));
+	--swarm-comb-occupied: color-mix(in oklab, #f5b82e 13%, var(--swarm-surface));
+	--swarm-comb-bevel: rgb(255 255 255 / 0.6);
+	--swarm-comb-glow: 0.22;
+}
+[data-mode="dark"] .swarm-surface,
+.dark .swarm-surface {
+	--swarm-comb-wall: color-mix(in oklab, #f5b82e 24%, var(--swarm-surface));
+	--swarm-comb-cell: color-mix(in oklab, #f5b82e 3%, var(--swarm-surface));
+	--swarm-comb-occupied: color-mix(in oklab, #f5b82e 9%, var(--swarm-surface));
+	--swarm-comb-bevel: rgb(255 255 255 / 0.07);
+	--swarm-comb-glow: 0.14;
+}
+
+/* Members' Markdown at the panel's size: the host renderer sets chat sizes on each block. */
+.swarm-markdown {
+	font-size: 13px;
+	line-height: 1.6;
+}
+.swarm-markdown :is(p, li, ul, ol, blockquote) {
+	font-size: inherit;
+	line-height: inherit;
+}
+.swarm-markdown :is(h1, h2, h3, h4) {
+	font-size: 14px;
+}
+.swarm-markdown .markdown-body > :first-child {
+	margin-top: 0;
+}
+.swarm-markdown .markdown-body > :last-child {
+	margin-bottom: 0;
+}
+.swarm-markdown--folded {
+	/* Clamps across the blocks inside; the height catches what the clamp does not count, such as a code block. */
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 6;
+	max-height: calc(8 * 1.6em);
+	overflow: hidden;
+}
+
+/* The comb fades out towards every edge of the pane: solid round the queen, gone at the borders. Static, so
+ * the mask is rasterised once. */
+.swarm-hive-comb {
+	mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 35%, transparent 100%);
+}
+
+.swarm-hive-cell {
+	transition: transform 0.2s ease-out;
+}
+.swarm-hive-cell:hover {
+	transform: scale(1.06);
+}
+.swarm-hive-cell .pixel-bee {
+	--pixel-bee-badge-bg: var(--swarm-comb-occupied);
+}
+
+/* A called-out cell flashes a ring in the asker's colour until it starts on the question. */
+.swarm-hive-callout-ring--live {
+	animation: swarm-blink 0.88s steps(1, end) infinite;
+}
+
+/* The dot that runs along a call-out curve: ten stops, one per tick. The wrapper is rotated onto the
+ * line, so the stops are the curve in its own frame: x = t·L, y = 0.56·t(1−t)·L (see hive-geometry). */
+.swarm-hive-link-dot {
+	animation: swarm-link-dot 1.1s steps(1, end) infinite;
+}
+@keyframes swarm-link-dot {
+	0% {
+		transform: translate(0, 0);
+	}
+	10% {
+		transform: translate(calc(var(--swarm-link-length) * 0.1), calc(var(--swarm-link-length) * 0.0504));
+	}
+	20% {
+		transform: translate(calc(var(--swarm-link-length) * 0.2), calc(var(--swarm-link-length) * 0.0896));
+	}
+	30% {
+		transform: translate(calc(var(--swarm-link-length) * 0.3), calc(var(--swarm-link-length) * 0.1176));
+	}
+	40% {
+		transform: translate(calc(var(--swarm-link-length) * 0.4), calc(var(--swarm-link-length) * 0.1344));
+	}
+	50% {
+		transform: translate(calc(var(--swarm-link-length) * 0.5), calc(var(--swarm-link-length) * 0.14));
+	}
+	60% {
+		transform: translate(calc(var(--swarm-link-length) * 0.6), calc(var(--swarm-link-length) * 0.1344));
+	}
+	70% {
+		transform: translate(calc(var(--swarm-link-length) * 0.7), calc(var(--swarm-link-length) * 0.1176));
+	}
+	80% {
+		transform: translate(calc(var(--swarm-link-length) * 0.8), calc(var(--swarm-link-length) * 0.0896));
+	}
+	90%,
+	100% {
+		transform: translate(calc(var(--swarm-link-length) * 0.9), calc(var(--swarm-link-length) * 0.0504));
+	}
+}
+
+/* One bubble at a time over the poster's cell; it pops in, then fades after six seconds. */
+.swarm-hive-bubble {
+	transform: translate(-50%, -100%);
+	transition: opacity 0.3s ease-out;
+	animation: swarm-bubble-in 0.25s ease-out;
+}
+.swarm-hive-bubble[data-leaving] {
+	opacity: 0;
+}
+@keyframes swarm-bubble-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -80%);
+	}
+}
+
+@keyframes swarm-blink {
+	50% {
+		opacity: 0.25;
+	}
+}
+
+/* Banner: each cell bobs with the bee that carries it, neighbours half a cycle apart. */
+.swarm-banner-cargo {
+	animation: pixel-bee-bob 0.44s steps(1, end) infinite;
+}
+.swarm-banner-worker--offbeat .swarm-banner-cargo,
+.swarm-banner-worker--offbeat .pixel-bee .pixel-bee__sprite {
+	animation-delay: -0.22s;
+}
+
+.swarm-motion-paused .swarm-banner-cargo,
+.swarm-motion-paused .swarm-hive-callout-ring--live,
+.swarm-motion-paused .swarm-hive-link-dot {
+	animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+	.swarm-banner-cargo,
+	.swarm-hive-callout-ring--live,
+	.swarm-hive-link-dot,
+	.swarm-hive-bubble {
+		animation: none !important;
+		transition: none !important;
+	}
+	.swarm-hive-cell:hover {
+		transform: none;
+	}
+}

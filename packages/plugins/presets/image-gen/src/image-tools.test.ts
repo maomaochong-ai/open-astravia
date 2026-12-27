@@ -14,10 +14,12 @@ import type {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImageRepository } from "./image-repository";
 import { registerImageTools, selectImageProvider } from "./image-tools";
+import { encodeImageModelSelection } from "./model-choice";
 
 interface GenerateToolInput {
 	prompt: string;
 	size?: string;
+	model?: string;
 }
 
 interface EditToolInput extends GenerateToolInput {
@@ -273,6 +275,147 @@ describe("image generation media tools", () => {
 		expect(read).not.toHaveBeenCalled();
 		expect(releaseArtifact).toHaveBeenCalledWith(artifact);
 	});
+	it("honors the model picked in model-choice mode and reports the route back", async () => {
+		getImageGeneration.mockResolvedValue({ textToImageModelChoice: true });
+		listProviders.mockResolvedValue(multiModelProviders());
+		mockSuccessfulArtifact("blob-model-choice");
+		const selection = encodeImageModelSelection("remote:all", "gpt-image-2");
+
+		const generated = await tool<GenerateToolInput>("generate-image").handler(
+			toolContext({ prompt: "draw a castle", model: selection }),
+		);
+
+		expect(submit.mock.lastCall?.[0]).toMatchObject({
+			providerId: "remote:all",
+			modelId: "gpt-image-2",
+			mode: "text-to-image",
+		});
+		expect(generated).toMatchObject({
+			ok: true,
+			imageModel: { providerId: "remote:all", modelId: "gpt-image-2", source: "model-choice" },
+		});
+	});
+
+	it("falls back to automatic selection when the picked model is unknown or not usable", async () => {
+		getImageGeneration.mockResolvedValue({ textToImageModelChoice: true });
+		listProviders.mockResolvedValue(multiModelProviders());
+		mockSuccessfulArtifact("blob-fallback");
+
+		const generated = await tool<GenerateToolInput>("generate-image").handler(
+			toolContext({ prompt: "draw", model: "missing%3Aprovider::model" }),
+		);
+
+		expect(submit.mock.lastCall?.[0]).toMatchObject({ providerId: "desktop-app:astravia" });
+		expect(generated).toMatchObject({
+			ok: true,
+			images: [expect.objectContaining({ id: "blob-fallback" })],
+			imageModel: { providerId: "desktop-app:astravia", source: "auto" },
+		});
+	});
+
+	it("ignores the model parameter unless model-choice mode is enabled", async () => {
+		getImageGeneration.mockResolvedValue({
+			textToImageProviderId: "remote:all",
+			textToImageModelId: "gpt-image-1",
+		});
+		listProviders.mockResolvedValue(multiModelProviders());
+		mockSuccessfulArtifact("blob-pinned");
+
+		const generated = await tool<GenerateToolInput>("generate-image").handler(
+			toolContext({ prompt: "draw", model: encodeImageModelSelection("remote:all", "gpt-image-2") }),
+		);
+
+		expect(submit.mock.lastCall?.[0]).toMatchObject({ providerId: "remote:all", modelId: "gpt-image-1" });
+		expect(generated).toMatchObject({
+			ok: true,
+			images: [expect.objectContaining({ id: "blob-pinned" })],
+			imageModel: { providerId: "remote:all", modelId: "gpt-image-1", source: "pinned" },
+		});
+	});
+
+	it("uses the model-choice route for edits when image-to-image model choice is on", async () => {
+		getImageGeneration.mockResolvedValue({ imageToImageModelChoice: true });
+		listProviders.mockResolvedValue(multiModelProviders());
+		mockSuccessfulArtifact("blob-edit-model");
+		persist.mockResolvedValue({
+			id: "blob-edit-model",
+			rootId: "blob-edit-model",
+			url: "astravia-media://local/blob-edit-model",
+			mimeType: "image/png",
+		});
+
+		const generated = await tool<EditToolInput>("edit-image").handler(
+			toolContext({
+				prompt: "make it night",
+				sourceImagePath: "C:/project/source.png",
+				model: encodeImageModelSelection("remote:all", "edit-only"),
+			}),
+		);
+
+		expect(submit.mock.lastCall?.[0]).toMatchObject({
+			providerId: "remote:all",
+			modelId: "edit-only",
+			mode: "image-to-image",
+		});
+		expect(generated).toMatchObject({
+			ok: true,
+			images: [expect.objectContaining({ id: "blob-edit-model" })],
+			imageModel: { providerId: "remote:all", modelId: "edit-only", source: "model-choice" },
+		});
+	});
+
+	function multiModelProviders() {
+		return [
+			{
+				id: "desktop-app:astravia",
+				ownerId: "desktop-app",
+				protocolVersion: 2,
+				capabilities: [
+					{ operation: "generate" as const, kind: "image" as const, modes: ["text-to-image" as const, "image-to-image" as const] },
+				],
+			},
+			{
+				id: "remote:all",
+				ownerId: "remote",
+				protocolVersion: 2,
+				displayName: "Remote Images",
+				capabilities: [
+					{
+						operation: "generate" as const,
+						kind: "image" as const,
+						modes: ["text-to-image" as const, "image-to-image" as const],
+						models: [
+							{ id: "gpt-image-1", displayName: "GPT Image 1", modes: ["text-to-image" as const, "image-to-image" as const] },
+							{ id: "gpt-image-2", displayName: "GPT Image 2", modes: ["text-to-image" as const, "image-to-image" as const] },
+							{ id: "edit-only", displayName: "Edit Only", modes: ["image-to-image" as const] },
+						],
+						defaultModelId: "gpt-image-1",
+					},
+				],
+			},
+		];
+	}
+
+	function mockSuccessfulArtifact(blobId: string): void {
+		const artifact = imageArtifact(`${blobId}-artifact`, "image/png", 64);
+		const job = succeededJob(`${blobId}-job`, artifact);
+		submit.mockResolvedValue(job);
+		wait.mockResolvedValue(job);
+		persistArtifact.mockResolvedValue({
+			type: "plugin-blob",
+			blobId,
+			url: `astravia-media://local/${blobId}`,
+			mimeType: "image/png",
+			sizeBytes: 64,
+		});
+		persist.mockResolvedValue({
+			id: blobId,
+			rootId: blobId,
+			url: `astravia-media://local/${blobId}`,
+			mimeType: "image/png",
+		});
+	}
+
 });
 
 describe("selectImageProvider", () => {

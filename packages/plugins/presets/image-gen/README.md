@@ -10,7 +10,7 @@
 
 ## 出图链路
 
-一律走宿主 `ctx.media` 协议，默认选择 desktop 内置的 `desktop-app:astravia` 图片 Provider；用户可在「设置 → Agent 配置 → 图片」分别为文生图和图生图指定 Provider，或恢复为自动选择。
+一律走宿主 `ctx.media` 协议，默认选择 desktop 内置的 `desktop-app:astravia` 图片 Provider；用户可在「设置 → Agent 配置 → 图片」分别为文生图和图生图选择「自动选择」（跟随可用服务）、指定某个 Provider/模型，或「由 Agent 选择」：由对话模型在每次调用 `generate_image` / `edit_image` 时通过 `model` 参数从宿主注入的可用模型清单里自选本次使用的模型（可沿用上一次的模型，也可按请求换成更合适的模型），选错或未传时回退自动选择，工具结果会回传实际使用的 Provider/模型。
 插件不感知模型、不持有任何 key，也不能指定网关路径；内置 Provider 在主进程固定调用
 `POST /api/v1/images/{generate,edit}`。模型选择、provider 形态适配（含改图协议差异）、
 尺寸白名单与按次计费都在服务端，管理员在 admin 配置；能不能出图由用户的订阅档位决定

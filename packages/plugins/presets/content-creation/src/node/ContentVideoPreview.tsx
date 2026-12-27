@@ -8,7 +8,10 @@ interface ContentVideoPreviewProps {
 	onNaturalSize?: (width: number, height: number) => void;
 }
 
-/** Upstream `formatMediaTime` (utils/mediaPlayback.ts): sub-second clips show one decimal. */
+/** Every mounted canvas preview: playing one pauses the others so decoders never contend. */
+const mountedPreviewVideos = new Set<HTMLVideoElement>();
+
+/** Format media time: sub-second clips show one decimal. */
 function formatMediaTime(value: number, duration?: number): string {
 	if (!Number.isFinite(value) || value < 0) return "0:00";
 	const clamp = (sec: number) => (typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? Math.min(sec, duration) : sec);
@@ -22,24 +25,57 @@ function formatMediaTime(value: number, duration?: number): string {
 }
 
 /**
- * Mirrors upstream VideoNode's transport: video element with click-to-play and a
+ * Video transport: video element with click-to-play and a
  * hover-revealed overlay HUD (play, current time, scrubber, total time, mute).
  */
 export function ContentVideoPreview({ src, onNaturalSize }: ContentVideoPreviewProps) {
 	const { t } = useTranslation();
+	const rootRef = useRef<HTMLDivElement>(null);
 	const videoRef = useRef<HTMLVideoElement>(null);
+	const [inView, setInView] = useState(() => typeof IntersectionObserver === "undefined");
 	const [playing, setPlaying] = useState(false);
 	const [muted, setMuted] = useState(false);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [duration, setDuration] = useState(0);
+
+	// Large template canvases can hold dozens of video nodes. Keep the element mounted only while
+	// the node is near the viewport so off-screen videos release their media decoders and GPU
+	// compositor layers instead of starving the one the user is actually playing.
+	useEffect(() => {
+		if (typeof IntersectionObserver === "undefined") {
+			setInView(true);
+			return;
+		}
+		const element = rootRef.current;
+		if (!element) {
+			setInView(true);
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => setInView(entries.some((entry) => entry.isIntersecting)),
+			{ rootMargin: "320px" },
+		);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
 
 	useEffect(() => {
 		setPlaying(false);
 		setMuted(false);
 		setCurrentTime(0);
 		setDuration(0);
-		return () => videoRef.current?.pause();
 	}, [src]);
+
+	useEffect(() => {
+		if (!inView) setPlaying(false);
+		const video = videoRef.current;
+		if (!video) return;
+		mountedPreviewVideos.add(video);
+		return () => {
+			mountedPreviewVideos.delete(video);
+			if (!video.paused) video.pause();
+		};
+	}, [inView, src]);
 
 	const togglePlay = useCallback((event?: MouseEvent) => {
 		event?.stopPropagation();
@@ -83,29 +119,39 @@ export function ContentVideoPreview({ src, onNaturalSize }: ContentVideoPreviewP
 		setMuted(video.muted);
 	}, []);
 
+	const handlePlay = useCallback(() => {
+		const current = videoRef.current;
+		for (const other of mountedPreviewVideos) {
+			if (other !== current && !other.paused) other.pause();
+		}
+		setPlaying(true);
+	}, []);
+
 	const maxDuration = duration > 0 ? duration : 1;
 
 	return (
-		<div className="otv-original-preview relative h-full w-full">
-			<video
-				ref={videoRef}
-				className="block h-full w-full"
-				src={src}
-				muted={muted}
-				playsInline
-				loop
-				preload="metadata"
-				draggable={false}
-				onLoadedMetadata={onLoadedMetadata}
-				onDurationChange={onLoadedMetadata}
-				onTimeUpdate={onTimeUpdate}
-				onPlay={() => setPlaying(true)}
-				onPause={() => setPlaying(false)}
-				onEnded={() => setPlaying(false)}
-				onClick={togglePlay}
-			/>
+		<div ref={rootRef} className="cc-original-preview relative h-full w-full">
+			{inView ? (
+				<video
+					ref={videoRef}
+					className="block h-full w-full"
+					src={src}
+					muted={muted}
+					playsInline
+					loop
+					preload="metadata"
+					draggable={false}
+					onLoadedMetadata={onLoadedMetadata}
+					onDurationChange={onLoadedMetadata}
+					onTimeUpdate={onTimeUpdate}
+					onPlay={handlePlay}
+					onPause={() => setPlaying(false)}
+					onEnded={() => setPlaying(false)}
+					onClick={togglePlay}
+				/>
+			) : null}
 			<div
-				className="otv-video-hud nodrag nowheel"
+				className="cc-video-hud nodrag nowheel"
 				data-content-video-controls
 				onClick={(event) => event.stopPropagation()}
 			>
@@ -114,9 +160,9 @@ export function ContentVideoPreview({ src, onNaturalSize }: ContentVideoPreviewP
 					icon={playing ? "icon-[lucide--pause]" : "icon-[lucide--play]"}
 					onClick={togglePlay}
 				/>
-				<span className="otv-video-hud-time">{formatMediaTime(currentTime, duration)}</span>
+				<span className="cc-video-hud-time">{formatMediaTime(currentTime, duration)}</span>
 				<Slider
-					className="otv-video-hud-scrubber"
+					className="cc-video-hud-scrubber"
 					value={[Math.min(currentTime, maxDuration)]}
 					min={0}
 					max={maxDuration}
@@ -125,7 +171,7 @@ export function ContentVideoPreview({ src, onNaturalSize }: ContentVideoPreviewP
 					aria-label={t("action.seekVideo")}
 					onValueChange={handleSeek}
 				/>
-				<span className="otv-video-hud-time">{formatMediaTime(duration, duration)}</span>
+				<span className="cc-video-hud-time">{formatMediaTime(duration, duration)}</span>
 				<VideoControlButton
 					label={t(muted ? "action.unmute" : "action.mute")}
 					icon={muted ? "icon-[lucide--volume-x]" : "icon-[lucide--volume-2]"}
@@ -148,7 +194,7 @@ function VideoControlButton({
 	return (
 		<button
 			type="button"
-			className="otv-video-hud-btn"
+			className="cc-video-hud-btn"
 			title={label}
 			aria-label={label}
 			onClick={onClick}

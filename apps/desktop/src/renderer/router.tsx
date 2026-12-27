@@ -13,6 +13,7 @@ import {
 	loadKnowledgeBasePage,
 	loadNewSessionPage,
 	loadPluginWorkspaceViewRoute,
+	loadSessionViewerPage,
 	loadSettingsPage,
 } from "./route-page-loaders";
 import { RouteErrorPage } from "./shared/components/RouteErrorPage";
@@ -28,9 +29,7 @@ function RouteErrorWithPaint(props: ErrorComponentProps): JSX.Element {
 
 const ChatPage = lazyRoutePage(loadChatPage);
 const NewSessionPage = lazyRoutePage(loadNewSessionPage);
-const SessionViewerPage = lazyRoutePage(async () => ({
-	default: (await import("./domains/conversation/components/SessionViewerPage")).SessionViewerPage,
-}));
+const SessionViewerPage = lazyRoutePage(loadSessionViewerPage);
 const AutomationPage = lazyRoutePage(loadAutomationPage);
 const BatchTasksPage = lazyRoutePage(loadBatchTasksPage);
 const AbilitiesPage = lazyRoutePage(loadAbilitiesPage);
@@ -250,8 +249,12 @@ const sessionViewerRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/viewer/$path",
 	component: SessionViewerPage,
+	pendingComponent: NoPendingComponent,
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(search.origin === "subagent" ? { origin: "subagent" as const } : {}),
+		...(search.origin === "subagent" && typeof search.title === "string" && search.title.trim().length > 0
+			? { title: search.title.trim().slice(0, 120) }
+			: {}),
 	}),
 });
 

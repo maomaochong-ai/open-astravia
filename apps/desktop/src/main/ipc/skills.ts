@@ -19,6 +19,14 @@ import {
 	recordSkillResourceEvent,
 	writeSkillsManifest,
 } from "../skills/skill-service.js";
+import {
+	convertRegularSkillToSwarm,
+	convertSwarmSkillToRegular,
+	createSwarmSkill,
+	deleteSwarmSkill,
+	readSwarmSkill,
+	updateSwarmSkill,
+} from "../skills/swarm-skill-service.js";
 import { allowProjectRoot } from "./fs.js";
 
 function assertNonEmptyString(value: unknown, fieldName: string): asserts value is string {
@@ -141,6 +149,35 @@ export function registerSkillsIpc(): () => void {
 		throw new Error(`SKILL.md 不存在：${skillMd}`);
 	});
 
+	ipcMain.handle("astravia:skills:swarm-read", async (_event, name: unknown) => {
+		assertNonEmptyString(name, "name");
+		return readSwarmSkill(name);
+	});
+
+	ipcMain.handle("astravia:skills:swarm-create", async (_event, draft: unknown) => {
+		return createSwarmSkill(draft as { name: string; description: string; color?: number; body: string });
+	});
+
+	ipcMain.handle("astravia:skills:swarm-update", async (_event, name: unknown, patch: unknown) => {
+		assertNonEmptyString(name, "name");
+		return updateSwarmSkill(name, patch as { description?: string; color?: number; body?: string });
+	});
+
+	ipcMain.handle("astravia:skills:swarm-convert-to-swarm", async (_event, name: unknown) => {
+		assertNonEmptyString(name, "name");
+		return convertRegularSkillToSwarm(name);
+	});
+
+	ipcMain.handle("astravia:skills:swarm-convert-to-regular", async (_event, name: unknown) => {
+		assertNonEmptyString(name, "name");
+		await convertSwarmSkillToRegular(name);
+	});
+
+	ipcMain.handle("astravia:skills:swarm-delete", async (_event, name: unknown) => {
+		assertNonEmptyString(name, "name");
+		return deleteSwarmSkill(name);
+	});
+
 	ipcMain.handle("astravia:skills:import-custom", async (_event, archiveBuffer: unknown) => {
 		if (!(archiveBuffer instanceof ArrayBuffer) && !Buffer.isBuffer(archiveBuffer)) {
 			throw new Error("Invalid archive buffer");
@@ -238,6 +275,12 @@ export function registerSkillsIpc(): () => void {
 		ipcMain.removeHandler("astravia:skills:toggle");
 		ipcMain.removeHandler("astravia:skills:get-market-manifest");
 		ipcMain.removeHandler("astravia:skills:get-skill-md-path");
+		ipcMain.removeHandler("astravia:skills:swarm-read");
+		ipcMain.removeHandler("astravia:skills:swarm-create");
+		ipcMain.removeHandler("astravia:skills:swarm-update");
+		ipcMain.removeHandler("astravia:skills:swarm-convert-to-swarm");
+		ipcMain.removeHandler("astravia:skills:swarm-convert-to-regular");
+		ipcMain.removeHandler("astravia:skills:swarm-delete");
 		ipcMain.removeHandler("astravia:skills:import-custom");
 	};
 }

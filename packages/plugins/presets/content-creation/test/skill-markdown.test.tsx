@@ -32,7 +32,7 @@ describe("SkillMarkdown (ADR-0137)", () => {
 		].join("\n");
 		const { container } = render(<SkillMarkdown source={source} />);
 
-		expect(container.querySelector(".otv-skills-markdown")).toBeTruthy();
+		expect(container.querySelector(".cc-skills-markdown")).toBeTruthy();
 		expect(container.querySelector("h3")?.textContent).toBe("Main title");
 		expect(container.querySelector("h4")?.textContent).toBe("Section title");
 		expect(container.querySelector("h5")?.textContent).toBe("Minor title");

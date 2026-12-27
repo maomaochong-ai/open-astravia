@@ -2,12 +2,17 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
 import {
+	type AccessPairedEvent,
+	type AccessPairingEndedEvent,
 	type AutomationDeliveryResultEvent,
+	CAPABILITY_ACCESS_PAIRING,
 	CAPABILITY_AUTOMATION_DELIVERY,
 	type CodingAgentSpec,
 	type DeliveryChatEvent,
 	type DiscordConfig,
 	decodeEvent,
+	EVENT_ACCESS_PAIRED,
+	EVENT_ACCESS_PAIRING_ENDED,
 	EVENT_AUTOMATION_DELIVERY_RESULT,
 	EVENT_DELIVERY_CHAT,
 	EVENT_FEISHU_BIND_STATUS,
@@ -37,6 +42,8 @@ import {
 	type FeishuConfig,
 	type FeishuQREvent,
 	type FeishuUnboundEvent,
+	FRAME_ACCESS_PAIRING_CANCEL,
+	FRAME_ACCESS_PAIRING_START,
 	FRAME_AUTOMATION_DELIVERY,
 	FRAME_CONFIG_UPDATE,
 	FRAME_FEISHU_BIND_START,
@@ -102,6 +109,10 @@ export interface SidecarHooks {
 	onStatePatch?: (event: StatePatchEvent) => void;
 	/** 收到一个可做自动化结果接收对话的提议；由父进程决定并落盘。 */
 	onDeliveryChat?: (event: DeliveryChatEvent) => void;
+	/** A sender claimed the active pairing code; parent should persist it into the allowlist. */
+	onAccessPaired?: (event: AccessPairedEvent) => void;
+	/** The pairing window closed without a claim. */
+	onAccessPairingEnded?: (event: AccessPairingEndedEvent) => void;
 	/** Generic numeric metric. */
 	onMetric?: (event: MetricEvent) => void;
 	/** Backoff/restart-cycle reported a definitive failure. */
@@ -230,7 +241,7 @@ const DEFAULT_AUTOMATION_DELIVERY_TIMEOUT = 20_000;
 type ManagerState =
 	| { kind: "idle" }
 	| { kind: "spawning"; child: ChildProcess; readyTimer: NodeJS.Timeout }
-	| { kind: "running"; child: ChildProcess; acceptsAutomationDelivery: boolean }
+	| { kind: "running"; child: ChildProcess; acceptsAutomationDelivery: boolean; acceptsAccessPairing: boolean }
 	| { kind: "stopping"; child: ChildProcess }
 	| { kind: "backoff"; timer: NodeJS.Timeout }
 	| { kind: "fatal"; reason: string };
@@ -301,6 +312,27 @@ export class SidecarManager {
 			this.pendingAutomationDeliveries.set(requestId, settle);
 			this.writeFrame({ type: FRAME_AUTOMATION_DELIVERY, requestId, chatId, text });
 		});
+	}
+
+	/** Whether the running sidecar declared access_pairing support. */
+	get supportsAccessPairing(): boolean {
+		return this.state.kind === "running" && this.state.acceptsAccessPairing;
+	}
+
+	/** Open a pairing window on the active channel. Returns false when unsupported or offline. */
+	startAccessPairing(code: string, ttlSeconds: number, confirmReply?: string): boolean {
+		if (this.state.kind !== "running") return false;
+		if (!this.state.acceptsAccessPairing) return false;
+		this.writeFrame({ type: FRAME_ACCESS_PAIRING_START, code, ttlSeconds, confirmReply });
+		return true;
+	}
+
+	/** Close any active pairing window on the active channel. */
+	cancelAccessPairing(): boolean {
+		if (this.state.kind !== "running") return false;
+		if (!this.state.acceptsAccessPairing) return false;
+		this.writeFrame({ type: FRAME_ACCESS_PAIRING_CANCEL });
+		return true;
 	}
 
 	/** Manual restart triggered by the UI. Resets backoff. */
@@ -594,6 +626,12 @@ export class SidecarManager {
 			case EVENT_DELIVERY_CHAT:
 				this.hooks.onDeliveryChat?.(event);
 				break;
+			case EVENT_ACCESS_PAIRED:
+				this.hooks.onAccessPaired?.(event);
+				break;
+			case EVENT_ACCESS_PAIRING_ENDED:
+				this.hooks.onAccessPairingEnded?.(event);
+				break;
 			case EVENT_STATUS:
 				this.hooks.onStatus?.(event);
 				break;
@@ -665,6 +703,7 @@ export class SidecarManager {
 			kind: "running",
 			child: this.state.child,
 			acceptsAutomationDelivery: event.capabilities?.includes(CAPABILITY_AUTOMATION_DELIVERY) ?? false,
+			acceptsAccessPairing: event.capabilities?.includes(CAPABILITY_ACCESS_PAIRING) ?? false,
 		};
 		this.hooks.onReady?.(event);
 	}

@@ -18,7 +18,7 @@ export interface RuntimeHostSessionLifecycleOptions {
 	readonly queueSidecar: RuntimeHostQueueSidecar;
 	readonly backend: RuntimeHostAgentBackendRegistry;
 	readonly operations: RuntimeHostSessionOperations;
-	readonly getDefaultExecutionMode: () => SessionExecutionMode | Promise<SessionExecutionMode>;
+	readonly getDefaultExecutionMode: (config: SessionConfig) => SessionExecutionMode | Promise<SessionExecutionMode>;
 	readonly createRequest: (
 		config: SessionConfig,
 		executionMode: SessionExecutionMode,
@@ -178,7 +178,7 @@ export class RuntimeHostSessionLifecycle {
 			}
 		}
 
-		const executionMode = config.executionMode ?? (await this.options.getDefaultExecutionMode());
+		const executionMode = config.executionMode ?? (await this.options.getDefaultExecutionMode(config));
 		const sessionIdRef: { current?: string } = {};
 		const request = this.options.createRequest(config, executionMode, sessionIdRef);
 		const assembly = await this.options.backend.createAssembly(request);

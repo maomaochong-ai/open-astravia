@@ -278,6 +278,14 @@ export function forgetRemovedConversationPaths(state: SpaceState, sessionPaths: 
 	return changed ? { ...state, locations, conversations } : state;
 }
 
+/** 忘掉当前空间的上次位置；选中的空间、归属和其他空间的位置不变。 */
+export function forgetSelectedSpaceLocation(state: SpaceState): SpaceState {
+	if (!Object.hasOwn(state.locations, state.selected)) return state;
+	const locations = { ...state.locations };
+	delete locations[state.selected];
+	return { ...state, locations };
+}
+
 export function forgetSpace(state: SpaceState, id: string): SpaceState {
 	if (id === MAIN_SPACE || !spaceExists(state, id)) return state;
 	const locations = { ...state.locations };

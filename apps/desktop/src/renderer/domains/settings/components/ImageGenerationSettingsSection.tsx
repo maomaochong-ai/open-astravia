@@ -2,12 +2,19 @@ import { Button } from "@astravia-org/ui";
 import { CheckboxField, InputField, MotionSelect, SettingRow, SettingSection } from "@astravia-org/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
 import { CustomImageModelsDrawer } from "./CustomImageModelsDrawer";
-import type { ImageGenerationSettingsModel } from "./useImageGenerationSettingsModel";
 import type { CustomImageModelDraft } from "./useCustomImageProvidersModel";
+import {
+	AUTO_IMAGE_PROVIDER_ID,
+	type ImageGenerationProviderOption,
+	type ImageGenerationSettingsModel,
+	MODEL_CHOICE_IMAGE_PROVIDER_ID,
+} from "./useImageGenerationSettingsModel";
 
-/** 下拉里至少有一个具体服务/模型可选（跳过自动选择哨兵项）。 */
-function hasSelectableProvider(options: readonly ImageGenerationSettingsModel["textToImageOptions"][number][]): boolean {
-	return options.some((option) => option.value !== "__auto__");
+/** 下拉里至少有一个具体服务/模型可选（跳过自动选择与由 Agent 选择两个哨兵项）。 */
+function hasSelectableProvider(options: readonly ImageGenerationProviderOption[]): boolean {
+	return options.some(
+		(option) => option.value !== AUTO_IMAGE_PROVIDER_ID && option.value !== MODEL_CHOICE_IMAGE_PROVIDER_ID,
+	);
 }
 
 function CustomModelsField({
@@ -202,7 +209,6 @@ function CustomProviderList({ model }: { model: ImageGenerationSettingsModel["cu
 export function ImageGenerationSettingsSection({ model }: { model: ImageGenerationSettingsModel }): JSX.Element {
 	const hasTextToImageOptions = hasSelectableProvider(model.textToImageOptions);
 	const hasImageToImageOptions = hasSelectableProvider(model.imageToImageOptions);
-
 	return (
 		<div className="mt-6">
 			<SettingSection

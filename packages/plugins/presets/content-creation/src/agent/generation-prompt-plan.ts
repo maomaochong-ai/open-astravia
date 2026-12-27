@@ -6,7 +6,6 @@ import {
 } from "./video-shot-methods";
 import {
 	VIDEO_PROMPT_PLAN_FIELD_GUIDANCE,
-	VIDEO_PROMPT_PLAN_SCHEMA,
 	type ContentAnimateStillPromptPlan,
 	type ContentFirstLastFramePromptPlan,
 	type ContentLegacyVideoPromptPlan,

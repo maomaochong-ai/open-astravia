@@ -35,6 +35,16 @@ vi.mock("@astravia-org/theme-ui/chat", async (importOriginal) => ({
 vi.mock("../../plugins/components/PluginTurnCardHost", () => ({ PluginTurnCardHost: () => null }));
 vi.mock("../components/message-list/AssistantMessage", () => ({ StreamingIndicator: () => null }));
 vi.mock("./WorkflowFooterItems", () => ({ WorkflowFooterItems: () => null }));
+vi.mock("@domains/agent-swarm/SwarmReplyCards", () => ({
+	SwarmReplyCards: ({ runtimeId }: { runtimeId?: string }) => (
+		<div data-testid="swarm-replies">{runtimeId}</div>
+	),
+}));
+vi.mock("../components/swarm-card/SwarmConversationCard", () => ({
+	SwarmConversationCard: ({ runtimeId }: { runtimeId?: string }) => (
+		<div data-testid="swarm-card">{runtimeId}</div>
+	),
+}));
 
 import { retryProgressAtom } from "@shared/store/atoms";
 import { MessageListFooter } from "./MessageListFooter";
@@ -69,5 +79,16 @@ describe("MessageListFooter retry progress", () => {
 		);
 
 		expect(screen.getByText("正在启动会话")).toBeTruthy();
+	});
+
+	it("renders the swarm card under the messages for the active runtime", () => {
+		render(
+			<Provider store={store}>
+				<MessageListFooter isCompacting={false} waiting={false} swarmRuntimeId="runtime-swarm" />
+			</Provider>,
+		);
+
+		expect(screen.getByTestId("swarm-card").textContent).toBe("runtime-swarm");
+		expect(screen.getByTestId("swarm-replies").textContent).toBe("runtime-swarm");
 	});
 });

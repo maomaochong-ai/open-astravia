@@ -175,18 +175,30 @@ func TestHandleMessageCreate_NicknameMentionStripped(t *testing.T) {
 	}
 }
 
-func TestHandleMessageCreate_UserAllowlist(t *testing.T) {
-	tr := newTestTransport(t, Options{AllowedUserIDs: []string{"u-ok"}})
+func TestHandleMessageCreate_GuildMessageAddressed(t *testing.T) {
+	tr := newTestTransport(t, Options{})
 	h := &captureHandler{}
 
-	tr.handleMessageCreate(context.Background(), makeMessage("", "ch-1", "u-blocked", "hi"), h)
-	if len(h.snapshot()) != 0 {
-		t.Fatal("DM from a user outside the allowlist must be dropped")
-	}
+	m := makeMessage("g-1", "ch-1", "u-1", "<@!bot-1> hello")
+	m.Mentions = []*discordgo.User{{ID: "bot-1"}}
+	tr.handleMessageCreate(context.Background(), m, h)
 
-	tr.handleMessageCreate(context.Background(), makeMessage("", "ch-1", "u-ok", "hi"), h)
-	if len(h.snapshot()) != 1 {
-		t.Error("DM from an allowlisted user must be delivered")
+	got := h.snapshot()
+	if len(got) != 1 {
+		t.Fatalf("expected 1 inbound, got %d", len(got))
+	}
+	if !got[0].Addressed || got[0].Private {
+		t.Errorf("guild @bot message must be Addressed=true Private=false, got %+v", got[0])
+	}
+}
+
+func TestHandleMessageCreate_DMAddressed(t *testing.T) {
+	tr := newTestTransport(t, Options{})
+	h := &captureHandler{}
+	tr.handleMessageCreate(context.Background(), makeMessage("", "ch-1", "u-1", "hi"), h)
+	got := h.snapshot()
+	if len(got) != 1 || !got[0].Addressed || !got[0].Private {
+		t.Fatalf("DM must be Addressed=true Private=true, got %+v", got)
 	}
 }
 
@@ -514,16 +526,6 @@ func TestStripUserMention(t *testing.T) {
 	}
 	if got := stripUserMention("keep <@other> intact", "b1"); got != "keep <@other> intact" {
 		t.Errorf("other mentions must survive: %q", got)
-	}
-}
-
-func TestAllowed(t *testing.T) {
-	if !allowed(nil, "anyone") {
-		t.Error("empty allowlist must admit everyone")
-	}
-	set := toSet([]string{"a", "b"})
-	if !allowed(set, "a") || allowed(set, "c") {
-		t.Error("allowlist membership wrong")
 	}
 }
 

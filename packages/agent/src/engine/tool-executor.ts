@@ -1,6 +1,7 @@
 import type { Message, ToolCall, ToolResultMessage } from "@astravia/ai";
 import { Value } from "@sinclair/typebox/value";
 import { AgentToolExecutionError, ToolCallSupersededError } from "../tool-execution-error.js";
+import { TRUNCATED_TOOL_CALL_ERROR_CODE, truncatedToolCallMessage } from "./truncated-tool-calls.js";
 import type {
 	AgentExecutionEvent,
 	AgentInputCollector,
@@ -20,6 +21,7 @@ interface ExecuteToolCallsRequest {
 	readonly emit: (event: AgentExecutionEvent) => void;
 	readonly takeSteeringMessages?: AgentInputCollector;
 	readonly hasPendingSteering?: () => boolean;
+	readonly truncatedCallId?: string;
 }
 
 export interface ToolExecutionBatchResult {
@@ -50,7 +52,11 @@ export async function executeRuntimeToolCalls(request: ExecuteToolCallsRequest):
 		}
 		const call = request.calls[index];
 		if (!call) break;
-		results.push(await executeOne(call, request));
+		results.push(
+			call.id === request.truncatedCallId
+				? rejectTruncatedCall(call, request.emit)
+				: await executeOne(call, request),
+		);
 	}
 	return { results };
 }
@@ -160,6 +166,16 @@ function validateToolInput(
 	} catch (error) {
 		return { valid: false, error: error instanceof Error ? error.message : "Tool input validation failed" };
 	}
+}
+
+function rejectTruncatedCall(call: ToolCall, emit: (event: AgentExecutionEvent) => void): ToolResultMessage {
+	const startedAt = Date.now();
+	const message = truncatedToolCallMessage(call);
+	emit({ type: "tool_validation", call, valid: false, error: message });
+	emit({ type: "tool_execution_start", call, startedAt });
+	const result = toolError(call, message, TRUNCATED_TOOL_CALL_ERROR_CODE);
+	emit({ type: "tool_execution_finish", call, result, startedAt, durationMs: 0, phases: [] });
+	return result;
 }
 
 function skipToolCall(call: ToolCall, emit: (event: AgentExecutionEvent) => void): ToolResultMessage {

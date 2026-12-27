@@ -25,6 +25,10 @@ export function createOfficialPluginsApi(
 ): PluginOfficialApi["plugins"] {
 	const pluginSystem = window.astravia.plugins.internalCapabilities.pluginSystem;
 	return {
+		hostApiVersion: async () => {
+			assertOfficial();
+			return pluginSystem.hostApiVersion(capabilitySessionId);
+		},
 		list: async () => {
 			assertOfficial();
 			return (await pluginSystem.list(capabilitySessionId)).map(summarizePlugin);

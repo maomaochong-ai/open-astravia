@@ -1,6 +1,6 @@
 import type { ContentBlock, ToolCallBlock } from "@shared/store/atoms";
 import { describe, expect, it } from "vitest";
-import { groupBlocksForWork, isProgressGroupDone, type ProgressGroupSegment } from "./progressGroupModel";
+import { groupBlocksForWork, type WorkGroupSegment, workSections, workSegmentKey } from "./progressGroupModel";
 
 let counter = 0;
 
@@ -13,177 +13,107 @@ function tool(
 	return { type: "tool_call", toolCallId: `t${counter}`, toolName, args, status };
 }
 
-function progress(args: { label?: string; summary?: string }): ToolCallBlock {
-	return tool("progress", args);
-}
+const progress = (args: { label?: string; summary?: string }, status?: ToolCallBlock["status"]) =>
+	tool("progress", args, status);
 
 function text(value: string): ContentBlock {
 	counter += 1;
 	return { type: "text", id: `x${counter}`, text: value };
 }
 
-function thinking(value: string): ContentBlock {
+function thinking(): ContentBlock {
 	counter += 1;
-	return { type: "thinking", id: `k${counter}`, text: value };
+	return { type: "thinking", id: `k${counter}`, text: "想" };
 }
 
-function stages(blocks: ContentBlock[], streaming = false): ProgressGroupSegment[] {
-	return groupBlocksForWork(blocks, new Set(), streaming).filter(
-		(segment): segment is ProgressGroupSegment => segment.type === "progress_group",
-	);
-}
+/** 每段一个字：组写成「组:阶段」，单独显示的写块类型或工具名。 */
+const layout = (blocks: ContentBlock[], streaming = false, custom: string[] = [], pinned: string[] = []) =>
+	groupBlocksForWork(blocks, new Set(custom), streaming, new Set(pinned)).map((segment) => {
+		if (segment.type === "tool_group") return `组:${segment.stage ?? ""}`;
+		return segment.block.type === "tool_call" ? segment.block.toolName : segment.block.type;
+	});
+const firstGroup = (blocks: ContentBlock[]) =>
+	groupBlocksForWork(blocks, new Set()).find((segment): segment is WorkGroupSegment => segment.type === "tool_group");
 
-describe("groupBlocksForWork", () => {
-	it("滑动窗口：下一次 progress 的 summary 关闭并改写上一阶段", () => {
-		const result = stages([
-			progress({ label: "探索项目配置" }),
-			tool("read"),
-			tool("grep"),
-			progress({ summary: "查阅了 5 个配置文件", label: "定位调用点" }),
-			tool("grep"),
-			text("结论如下"),
+describe("步骤分组", () => {
+	it("两段正文之间只有一组：中途报出阶段不会切成两块", () => {
+		const blocks = [tool("read"), thinking(), progress({ label: "新建设计" }), tool("bash"), text("结论")];
+		expect(layout(blocks)).toEqual(["组:新建设计", "text"]);
+		expect(layout([tool("read"), text("先说一句"), tool("bash"), text("结论")])).toEqual([
+			"组:",
+			"text",
+			"组:",
+			"text",
 		]);
-
-		expect(result).toHaveLength(2);
-		expect(result[0].summary).toBe("查阅了 5 个配置文件");
-		expect(result[0].blocks).toHaveLength(2);
-		expect(isProgressGroupDone(result[0])).toBe(true);
-		expect(result[1].label).toBe("定位调用点");
-		expect(result[1].summary).toBeUndefined();
-		expect(result[1].blocks).toHaveLength(1);
 	});
 
-	it("正文文本隐式关闭最后一个阶段，标题退回 label", () => {
-		const [stage] = stages([progress({ label: "整理数据" }), tool("read"), text("整理完成")]);
-		expect(stage.closed).toBe(true);
-		expect(stage.summary).toBeUndefined();
-		expect(stage.label).toBe("整理数据");
+	it("插件卡片、已批准的计划、错误与上下文压缩断开一组，阶段延续到后一组", () => {
+		const plan = tool("exit_plan_mode");
+		const error: ContentBlock = { type: "error", id: "e", text: "boom", kind: "unknown" };
+		const compaction: ContentBlock = { type: "compaction", id: "c", status: "running" };
+		const stage = progress({ label: "画图" });
+		for (const [block, name] of [
+			[tool("chart"), "chart"],
+			[plan, "exit_plan_mode"],
+			[error, "error"],
+			[compaction, "compaction"],
+		] as const) {
+			expect(layout([stage, tool("read"), block, tool("read")], false, ["chart"], [plan.toolCallId])).toEqual([
+				"组:画图",
+				name,
+				"组:画图",
+			]);
+		}
 	});
 
-	it("流式期间末尾阶段保持进行中", () => {
-		const [stage] = stages([progress({ label: "整理数据" }), tool("read")], true);
-		expect(stage.closed).toBe(false);
-		expect(isProgressGroupDone(stage)).toBe(false);
-	});
-
-	it("组内有 pending 调用时不算完成", () => {
-		const [stage] = stages([progress({ label: "整理数据" }), tool("read", {}, "pending"), text("好了")]);
-		expect(stage.closed).toBe(true);
-		expect(isProgressGroupDone(stage)).toBe(false);
-	});
-
-	it("没有任何 progress 调用时退回启发式合组", () => {
-		const segments = groupBlocksForWork([tool("read"), thinking("hmm"), tool("grep"), text("答案")], new Set());
-		expect(segments.map((segment) => segment.type)).toEqual(["tool_group", "single"]);
-		expect(stages([tool("read"), tool("grep")])).toHaveLength(0);
-	});
-
-	it("首次开组前的裸调用归入启发式兜底组，不混进后续阶段", () => {
-		const segments = groupBlocksForWork(
-			[tool("read"), tool("grep"), progress({ label: "整理数据" }), tool("read")],
-			new Set(),
-		);
-		expect(segments[0].type).toBe("tool_group");
-		const [stage] = stages([tool("read"), tool("grep"), progress({ label: "整理数据" }), tool("read")]);
-		expect(stage.blocks).toHaveLength(1);
-	});
-
-	it("失败的工具调用留在阶段组内，不冒泡到组外", () => {
-		const blocks = [
-			progress({ label: "整理数据" }),
-			tool("read"),
-			tool("write", {}, "error"),
-			tool("read"),
-			progress({ summary: "整理了 2 份数据" }),
-		];
-		const segments = groupBlocksForWork(blocks, new Set());
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group"]);
-		const parts = stages(blocks);
-		expect(parts).toHaveLength(1);
-		expect(parts[0].blocks).toHaveLength(3);
-		expect(parts[0].summary).toBe("整理了 2 份数据");
-	});
-
-	it("codemode 调用留在阶段组内，不拆开阶段", () => {
-		const blocks = [
-			progress({ label: "整理数据" }),
-			tool("read"),
-			tool("codemode", { code: "return 1" }),
-			tool("grep"),
-			progress({ summary: "整理了数据" }),
-		];
-		const segments = groupBlocksForWork(blocks, new Set());
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group"]);
-		const [stage] = stages(blocks);
-		expect(stage.blocks.map((block) => (block.type === "tool_call" ? block.toolName : block.type))).toEqual([
-			"read",
-			"codemode",
-			"grep",
+	it("失败的调用、脚本与空白正文留在组内", () => {
+		expect(layout([tool("read"), tool("write", {}, "error"), text("  "), tool("codemode"), tool("read")])).toEqual([
+			"组:",
 		]);
-		expect(stage.summary).toBe("整理了数据");
 	});
 
-	it("插件自定义 UI 工具永远组外单独渲染", () => {
-		const segments = groupBlocksForWork(
-			[progress({ label: "生成图表" }), tool("read"), tool("plugin_chart"), tool("read")],
-			new Set(["plugin_chart"]),
-		);
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group", "single", "progress_group"]);
+	it("单独一次普通调用也成组；思考、提问单独出现时保持自己的一行", () => {
+		expect(layout([tool("bash")])).toEqual(["组:"]);
+		expect(layout([thinking(), text("答案")])).toEqual(["thinking", "text"]);
+		expect(layout([tool("ask_user_question")])).toEqual(["ask_user_question"]);
 	});
 
-	it("团队工具从 Work 阶段中提升，避免成员结果跟随阶段折叠", () => {
-		const delegated = tool("team_send_message");
-		const segments = groupBlocksForWork(
-			[progress({ label: "协作" }), delegated, tool("read"), text("完成")],
-			new Set(),
-			false,
-			new Set([delegated.toolCallId]),
-		);
-
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group", "single", "progress_group", "single"]);
-		expect(segments[1]).toMatchObject({ type: "single", block: delegated });
+	it("刚报出、还没有步骤的阶段只在进行中显示", () => {
+		expect(layout([progress({ label: "核对素材" })], true)).toEqual(["组:核对素材"]);
+		expect(layout([progress({ label: "核对素材" }), text("好了")])).toEqual(["text"]);
 	});
 
-	it("error 块冒泡到组外", () => {
-		counter += 1;
-		const errorBlock: ContentBlock = { type: "error", id: "e1", text: "boom", kind: "unknown" };
-		const segments = groupBlocksForWork([progress({ label: "整理数据" }), tool("read"), errorBlock], new Set());
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group", "single"]);
+	it("标题写完才切换，写的过程中保留上一个阶段", () => {
+		const running = [progress({ label: "核对素材" }), tool("read"), progress({ label: "排" }, "pending")];
+		expect(layout(running, true)).toEqual(["组:核对素材"]);
 	});
 
-	it("只报了一句就直接作答时，空阶段仍然保留标题", () => {
-		const result = stages([progress({ label: "核对数据" }), text("已核对完毕")]);
-		expect(result).toHaveLength(1);
-		expect(result[0].label).toBe("核对数据");
-		expect(result[0].blocks).toHaveLength(0);
-	});
-
-	it("空白文本分片不打断进行中的阶段", () => {
-		const [stage] = stages([progress({ label: "整理数据" }), tool("read"), text("  "), tool("grep"), text("好了")]);
-		expect(stage.blocks).toHaveLength(2);
-	});
-
-	it("thinking 进组但不产生独立分段", () => {
-		const segments = groupBlocksForWork(
-			[progress({ label: "整理数据" }), thinking("think"), tool("read"), text("好了")],
-			new Set(),
-		);
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group", "single"]);
+	it("单独一步后面再来一步时沿用同一个 key，行不会重新入场", () => {
+		const first = thinking();
+		const key = (blocks: ContentBlock[]) => groupBlocksForWork(blocks, new Set(), true).map(workSegmentKey);
+		expect(key([first])).toEqual(key([first, tool("read")]));
 	});
 });
 
-describe("groupBlocksForWork 的上下文压缩步骤", () => {
-	it("独立成行，不并进阶段组，也不结束当前阶段", () => {
-		const compaction: ContentBlock = { type: "compaction", id: "c1", status: "running" };
-		const segments = groupBlocksForWork(
-			[progress({ label: "修改页面" }), tool("edit"), compaction, tool("edit")],
-			new Set(),
-			true,
-		);
+describe("展开后的阶段小标题", () => {
+	it("按阶段分段：已结束的用 summary，进行中的用 label，之前的步骤没有标题", () => {
+		const group = firstGroup([
+			tool("dir_tree"),
+			progress({ label: "核对素材" }),
+			tool("read"),
+			tool("read"),
+			progress({ summary: "核对了 5 张图", label: "排版" }),
+			tool("write"),
+		]);
+		expect(workSections(group?.blocks ?? []).map(({ title, steps }) => [title, steps.length])).toEqual([
+			[undefined, 1],
+			["核对了 5 张图", 2],
+			["排版", 1],
+		]);
+	});
 
-		expect(segments.map((segment) => segment.type)).toEqual(["progress_group", "single", "progress_group"]);
-		expect(segments[1]).toEqual({ type: "single", block: compaction });
-		const groups = segments.filter((segment): segment is ProgressGroupSegment => segment.type === "progress_group");
-		expect(new Set(groups.map((group) => group.stageId)).size).toBe(1);
+	it("没有步骤的阶段不留空标题", () => {
+		const group = firstGroup([progress({ label: "甲" }), progress({ label: "乙" }), tool("read"), tool("read")]);
+		expect(workSections(group?.blocks ?? []).map((section) => section.title)).toEqual(["乙"]);
 	});
 });

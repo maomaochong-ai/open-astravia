@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CapabilitiesTour } from "@shared/tour";
+import { useNavigate } from "@tanstack/react-router";
 import { resolveCategoryLabel } from "../lib/ability-presentation";
 import {
 	ABILITY_CATEGORY_ASTRAVIA_BUILTIN,
@@ -11,6 +12,7 @@ import {
 	ABILITY_CATEGORY_OTHER,
 	ABILITY_GROUP_PERSONAL_SKILLS,
 	ABILITY_GROUP_PERSONAL_TOOLS,
+	ABILITY_GROUP_SWARM_SKILLS,
 	ABILITY_GROUP_UNIVERSAL_SKILLS,
 	EMPTY_ABILITY_FILTER,
 	type AbilitiesModel,
@@ -23,6 +25,8 @@ import { AbilityFilterMenu, countActiveAbilityFilters } from "./AbilityFilterMen
 import { AbilityMcpDialogs } from "./AbilityMcpDialogs";
 import { AddAbilityMenu } from "./AddAbilityMenu";
 import { MarketplaceSourcesDialog } from "./MarketplaceSourcesDialog";
+import { SwarmSkillCard } from "./swarm/SwarmSkillCard";
+import { SwarmSkillStage, type SwarmSkillStageTarget } from "./swarm/SwarmSkillStage";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
@@ -35,9 +39,11 @@ export interface AbilitiesPageViewProps {
 
 export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Element {
 	const { t, i18n } = useTranslation("abilities");
+	const navigate = useNavigate();
 	const skillFileInputRef = useRef<HTMLInputElement>(null);
 	const pluginFileInputRef = useRef<HTMLInputElement>(null);
 	const [sourcesDialogOpen, setSourcesDialogOpen] = useState(false);
+	const [swarmStage, setSwarmStage] = useState<SwarmSkillStageTarget | null>(null);
 	const isPublic = model.scope === "discover" || (model.scope as string) === "public";
 	const filtered = countActiveAbilityFilters(model.filter) > 0;
 	// 「公开」只剩一组时（搜索命中很少）标题不提供任何区分，直接列卡片；「个人」的标题说明来路，始终显示。
@@ -55,6 +61,8 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 				return t("group.personalSkills");
 			case ABILITY_GROUP_PERSONAL_TOOLS:
 				return t("group.personalTools");
+			case ABILITY_GROUP_SWARM_SKILLS:
+				return t("group.swarmSkills");
 			case ABILITY_GROUP_UNIVERSAL_SKILLS:
 				return t("group.universalSkills");
 			default:
@@ -195,6 +203,12 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 										model.setScope("mine");
 										model.startAddManualMcp();
 									}}
+									onCreateSwarmSkill={() =>
+										setSwarmStage({
+											kind: "create",
+											draft: { name: "", description: "", color: 0, body: "" },
+										})
+									}
 								/>
 							</div>
 						</div>
@@ -254,9 +268,23 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 												</div>
 											)}
 											<div className="grid grid-cols-1 gap-x-3 gap-y-0.5 min-[800px]:grid-cols-2">
-												{group.items.map((item) => (
-													<AbilityCard key={item.id} item={item} actions={cardActions} />
-												))}
+												{group.items.map((item) =>
+													group.category === ABILITY_GROUP_SWARM_SKILLS && item.type === "skill" ? (
+														<SwarmSkillCard
+															key={item.id}
+															item={item}
+															onOpen={() => {
+																if (item.skillProvenance?.kind === "provided") {
+																	void navigate({ to: "/abilities", search: { detail: item.id } });
+																	return;
+																}
+																setSwarmStage({ kind: "open", name: item.slug, builtin: item.isBuiltin });
+															}}
+														/>
+													) : (
+														<AbilityCard key={item.id} item={item} actions={cardActions} />
+													),
+												)}
 											</div>
 										</section>
 									))}
@@ -275,6 +303,14 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 			</div>
 
 			<AbilityMcpDialogs mcp={model.mcp} />
+			{swarmStage && (
+				<SwarmSkillStage
+					target={swarmStage}
+					onCopy={(draft) => setSwarmStage({ kind: "create", draft })}
+					onChanged={model.refresh}
+					onClose={() => setSwarmStage(null)}
+				/>
+			)}
 			{sourcesDialogOpen && (
 				<MarketplaceSourcesDialog
 					sources={model.marketplaceSources}

@@ -3,9 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import { createConversationAgentMessage } from "@shared/conversation";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const useExpansionMock = vi.hoisted(() => vi.fn(() => [false, vi.fn()] as const));
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({
@@ -19,7 +17,6 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@astravia-org/theme-sdk/appearance", () => ({ useThemeSurface: () => null }));
-vi.mock("@shared/components/BotAvatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../hooks/useAssistantMessageModel", () => ({
 	useAssistantMessageModel: () => ({
 		conclusionText: "",
@@ -41,18 +38,13 @@ vi.mock("./MessageActions", () => ({
 }));
 vi.mock("./MessageTokenUsage", () => ({ MessageTokenUsage: () => null }));
 vi.mock("./MessageBlockSegments", () => ({ SegmentRenderer: ({ children }: { children?: ReactNode }) => children }));
-vi.mock("./expansionStore", () => ({ useExpansion: useExpansionMock }));
 vi.mock("./WorkSegmentRenderer", () => ({ WorkSegmentRenderer: () => null }));
 
 import { AssistantMessage } from "./AssistantMessage";
 
 describe("AssistantMessage first-response waiting state", () => {
-	beforeEach(() => useExpansionMock.mockClear());
-
-	it("shows preparation before the provider request instead of attributing initialization to the model", () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(13_000));
-		render(
+	it("shows only the running status before the first output: no timer, no divider, no separate waiting label", () => {
+		const { container } = render(
 			<AssistantMessage
 				isStreaming
 				isTailMessage
@@ -66,32 +58,9 @@ describe("AssistantMessage first-response waiting state", () => {
 			/>,
 		);
 
-		expect(screen.getByText("messageList.assistantMessage.preparing")).toBeTruthy();
-		expect(screen.getByText("waited 12s")).toBeTruthy();
-		expect(screen.queryByText("…")).toBeNull();
-		expect(useExpansionMock).toHaveBeenCalledWith("fold:assistant-waiting", false);
-		vi.useRealTimers();
-	});
-
-	it("starts the model waiting timer at the request boundary, excluding preparation", () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(13_000));
-		render(
-			<AssistantMessage
-				isStreaming
-				isTailMessage
-				message={createConversationAgentMessage({
-					id: "assistant-requested",
-					phase: "streaming",
-					blocks: [],
-					startedAt: 1_000,
-					modelRequestStartedAt: 11_000,
-				})}
-			/>,
-		);
-		expect(screen.getByText("messageList.assistantMessage.waiting")).toBeTruthy();
-		expect(screen.getByText("waited 2s")).toBeTruthy();
-		vi.useRealTimers();
+		expect(container.querySelectorAll(".processing-shimmer")).toHaveLength(1);
+		expect(container.querySelector("button")).toBeNull();
+		expect(screen.queryByText(/assistantFoldTip|assistantMessage\./)).toBeNull();
 	});
 
 	it("uses the caller-provided phase label while the first activity is pending", () => {
@@ -110,6 +79,5 @@ describe("AssistantMessage first-response waiting state", () => {
 		);
 
 		expect(screen.getByText("团队正在加载")).toBeTruthy();
-		expect(screen.queryByText("messageList.assistantMessage.waiting")).toBeNull();
 	});
 });

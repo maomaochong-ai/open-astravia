@@ -35,7 +35,7 @@ describe("editor subtitle/filter presets", () => {
 		const originalDocument = globalThis.document;
 		try {
 			vi.stubGlobal("document", undefined);
-			expect(resolveCssColorToHex("var(--otv-warning)", "#f59e0b")).toBe("#f59e0b");
+			expect(resolveCssColorToHex("var(--cc-warning)", "#f59e0b")).toBe("#f59e0b");
 			expect(resolveCssColorToHex("not-a-color", SUBTITLE_PRESET_HEX_FALLBACKS.classic.color)).toBe("#ffffff");
 		} finally {
 			vi.stubGlobal("document", originalDocument);

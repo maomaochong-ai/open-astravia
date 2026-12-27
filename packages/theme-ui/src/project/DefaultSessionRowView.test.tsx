@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from "@astravia-org/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +22,6 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof DefaultSession
 	root = createRoot(container);
 	act(() => {
 		root?.render(
-			<TooltipProvider>
 				<DefaultSessionRowView
 				label="重构登录流程"
 				contextMenuEnabled
@@ -37,7 +35,6 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof DefaultSession
 				onSelect={vi.fn()}
 					{...overrides}
 				/>
-			</TooltipProvider>,
 		);
 	});
 	return container;

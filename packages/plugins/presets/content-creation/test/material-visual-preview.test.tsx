@@ -23,7 +23,7 @@ describe("MaterialVisualPreview", () => {
 				const { container, unmount } = render(
 					<MaterialVisualPreview preset={preset} category={category.id} />,
 				);
-				const visual = container.querySelector(".otv-material-visual-card");
+				const visual = container.querySelector(".cc-material-visual-card");
 				expect(visual, `${category.id}/${preset.id}`).toBeTruthy();
 				const img = visual?.querySelector("img");
 				const svg = visual?.querySelector("svg");
@@ -72,7 +72,7 @@ describe("MaterialVisualPreview", () => {
 		const { container, unmount } = render(
 			<MaterialVisualPreview preset={preset} category={preset.category} size="sm" />,
 		);
-		const box = container.querySelector(".otv-material-visual.otv-material-visual-sm") as HTMLElement | null;
+		const box = container.querySelector(".cc-material-visual.cc-material-visual-sm") as HTMLElement | null;
 		expect(box).toBeTruthy();
 		expect(box?.style.width).toBe("32px");
 		expect(box?.style.height).toBe("32px");

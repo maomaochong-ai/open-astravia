@@ -66,6 +66,7 @@ function executeExactTextMode(
 	displayPath: string,
 	oldText: string,
 	newText: string,
+	replaceAll: boolean,
 	signal: AbortSignal,
 ): Promise<EditToolResult> {
 	return new Promise((resolve, reject) => {
@@ -93,19 +94,22 @@ function executeExactTextMode(
 				if (aborted) return;
 				const rawContent = (await operations.readFile(absolutePath)).toString("utf-8");
 				if (aborted) return;
-				const edit = prepareExactTextEdit(rawContent, oldText, newText, displayPath);
+				const edit = prepareExactTextEdit(rawContent, oldText, newText, displayPath, replaceAll);
 				assertNoStructuralRegression(rawContent, edit.content, displayPath);
 				if (aborted) return;
 				await operations.writeFile(absolutePath, edit.content);
 				if (aborted) return;
 				signal.removeEventListener("abort", onAbort);
+				// Both sides derive from real bytes, so the diff shows every byte that changed.
 				const diff = generateDiffString(edit.baseContent, edit.newContent);
 				resolve({
 					content: [
 						{
 							type: "text",
 							text:
-								`Successfully replaced text in ${displayPath}.` +
+								(edit.replacedCount > 1
+									? `Successfully replaced ${edit.replacedCount} occurrences in ${displayPath}.`
+									: `Successfully replaced text in ${displayPath}.`) +
 								(edit.strippedPrefixCount > 0
 									? `\n\nNote: removed ${edit.strippedPrefixCount} leaked line-number prefix(es) from the replacement text.`
 									: ""),
@@ -130,12 +134,17 @@ export function createEditTool(cwd: string, options: EditToolOptions): RuntimeTo
 		description: EDIT_TOOL_DESCRIPTION,
 		inputSchema: EditToolInputSchema,
 		async execute(request) {
-			const { path, oldText, newText, edits } = request.input;
+			const { path, oldText, newText, edits, replaceAll } = request.input;
 			const absolutePath = resolveExistingPath(path, cwd, options.pathHost);
 			const rejectionReason = pathPolicy.getRejectionReason(absolutePath);
 			if (rejectionReason !== undefined) throw new Error(rejectionReason);
 			if (edits !== undefined && (oldText !== undefined || newText !== undefined)) {
 				throw new Error("Use either `edits` (block mode) or `oldText`/`newText` (exact-text mode), not both.");
+			}
+			if (edits !== undefined && replaceAll === true) {
+				throw new Error(
+					"`replaceAll` only applies to exact-text mode: pass `oldText`/`newText` with `replaceAll: true` instead of `edits`.",
+				);
 			}
 			if (edits !== undefined) {
 				return executeBlockMode(operations, absolutePath, path, edits, request.signal);
@@ -145,7 +154,15 @@ export function createEditTool(cwd: string, options: EditToolOptions): RuntimeTo
 					"Missing edit payload: provide `edits` (block mode, preferred) or both `oldText` and `newText`.",
 				);
 			}
-			return executeExactTextMode(operations, absolutePath, path, oldText, newText, request.signal);
+			return executeExactTextMode(
+				operations,
+				absolutePath,
+				path,
+				oldText,
+				newText,
+				replaceAll === true,
+				request.signal,
+			);
 		},
 	};
 }

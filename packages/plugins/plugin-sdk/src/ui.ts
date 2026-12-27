@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import type { PluginComposerActionContribution } from "./composer-action.js";
 import type { ConversationMessage } from "./conversation.js";
 import type { Disposable } from "./disposable.js";
 import type { PluginImageRef } from "./images.js";
@@ -380,11 +381,6 @@ export interface PluginActivityTabTargetOptions {
 	 * navigation change cannot redirect the command to another conversation.
 	 */
 	cwd?: string;
-	/**
-	 * 触发本次命令的会话 id（工具 handler 传 `session.id`）。宿主据此判断请求来自后台会话时
-	 * 只上栏、不抢前台面板（Plugin API `^2.14.0`）。用户点击触发的调用不传。
-	 */
-	sessionId?: string;
 }
 
 /** Options for {@link PluginUiApi.openActivityTab}. */
@@ -396,6 +392,20 @@ export interface PluginOpenActivityTabOptions extends PluginActivityTabTargetOpt
 	 * the user's current width.
 	 */
 	width?: number | "max";
+	/**
+	 * 触发本次命令的会话 id（工具 handler 传 session.id）。请求来自后台会话时宿主只上栏、
+	 * 不抢前台面板（Plugin API ^2.14.0）。用户点击触发的调用不传。
+	 */
+	sessionId?: string;
+}
+
+/** Options for {@link PluginUiApi.setActivityPanelWidth}. */
+export interface PluginActivityPanelWidthOptions {
+	/**
+	 * Same as {@link PluginOpenActivityTabOptions.sessionId}: when that session is in
+	 * the background the call is ignored, so it never resizes the panel the user is looking at.
+	 */
+	sessionId?: string;
 }
 
 export interface PluginCaptureRegion {
@@ -414,59 +424,6 @@ export interface PluginPromptDecoration {
 	metadata?: Record<string, unknown>;
 	/** Hidden plugin-owned instructions appended to the next agent turn. */
 	instructions?: string[];
-}
-
-/**
- * 输入栏模型选择器左侧的一枚按钮。与 `PluginInputActionContribution` 的区别：那个是**开关**
- * （激活后进 prompt decoration），这个是**动作**（点一下就执行），所以不参与工作集与 decoratePrompt。
- */
-export interface PluginComposerButtonContribution {
-	id: string;
-	label: string;
-	/** 悬停提示卡里的那一行说明。不写就不出卡（只剩按钮的原生 title）。 */
-	description?: string;
-	/** 按钮图标。省略则继承 `plugin.json#icon`。 */
-	icon?: ReactNode;
-	/** 当前不可用（例如草稿为空）。按钮变灰但仍可悬停读说明。 */
-	disabled?: boolean;
-	/** 允许出现的对话场景（fail-closed：缺省/空 = 任何会话都不显示）。 */
-	scope_use?: readonly ConversationScenario[];
-	/** 点击时执行。`context` 是点击当下的会话坐标。 */
-	onClick(context: PluginComposerButtonContext): void;
-	/** 提示卡右上角的设置入口。 */
-	onOpenSettings?(): void;
-	/** 设置入口的无障碍名（如「优化提示词设置」）。缺省时宿主退到按钮名。 */
-	settingsLabel?: string;
-	/**
-	 * 动作是否正在执行：按钮换成转圈、暂时不可点，悬停/聚焦都不弹说明卡。缺省不忙。
-	 *
-	 * 它与 `canShowCard` 的分工：那个只能拦「这一次要不要弹卡」，按钮本身还是可悬停、可再点；
-	 * 忙态要的是上游的一致行为——点下去按钮立刻进进度态，卡片不再出现，也不会被误点第二次。
-	 * 要让它实时变化，配对给 {@link subscribeState}；宿主在状态变化时重渲染，不轮询。
-	 */
-	busy?(): boolean;
-	/** 忙态变化通知：调用监听器即表示 `busy()` 的结果可能变了。返回取消订阅。 */
-	subscribeState?(listener: () => void): () => void;
-	/**
-	 * 此刻允不允许弹说明卡；缺省允许。宿主在**要开卡的那一刻**问一次，不是订阅。
-	 *
-	 * 用途：动作已经开始执行（按钮图标换成进度、转圈之类）时返回 `false`——那时弹出
-	 * 「这个按钮能做什么」会挡住输入框，答的也不是用户当下关心的事。忙态请优先用
-	 * {@link busy}：它还会把按钮本身置为不可点。
-	 */
-	canShowCard?(): boolean;
-}
-
-export interface PluginComposerButtonContext {
-	readonly sessionPath: string | null;
-	readonly cwd: string | null;
-	/**
-	 * 点击那一刻输入框里的草稿。需要 `conversation.draft.read`；未授予时为 `null`。
-	 *
-	 * 只给这一次点击的快照，不是订阅：插件拿不到用户逐键输入的全程内容。回写用
-	 * `ctx.conversation.insertText()`（它替换草稿，不是追加）。
-	 */
-	readonly draft: string | null;
 }
 
 /**
@@ -628,10 +585,19 @@ export interface PluginNotifyOptions {
 	/**
 	 * Optional failure cause. Host formats message + stack and adds a
 	 * "复制堆栈" action so the user can paste it into bug reports / chat.
+	 *
+	 * A `PluginAiError` (also when wrapped as `cause`) is shown as a setup problem instead:
+	 * the host appends the reason and replaces the action with a link to the model settings.
 	 */
 	error?: unknown;
 	/**
-	 * Auto-dismiss delay in ms. `0` keeps the toast until dismissed.
+	 * Opens the place where the user picks this plugin's model. Used as the "change model"
+	 * action when `error` says the model the plugin asked for is unavailable; the host cannot
+	 * know where a plugin keeps that choice. Ignored for every other error.
+	 */
+	modelSettingsAction?: () => void;
+	/**
+	 * Auto-dismiss delay in ms.
 	 * Defaults: sticky (`0`) when `error` is present, otherwise host default (~4s).
 	 */
 	durationMs?: number;
@@ -997,10 +963,11 @@ export interface PluginUiApi {
 	 */
 	registerInputAction(contribution: PluginInputActionContribution): Disposable;
 	/**
-	 * Register a one-shot button shown left of the input bar's model selector.
-	 * Unlike an input action this is not a toggle: clicking runs `onClick`.
+	 * Register an icon action shown left of the input bar's model selector.
+	 * Shaped like a header action (useAction returning click / menuItems / popover);
+	 * overflow collapses into a menu at the end of the row. Needs ui.slot.composer-action.
 	 */
-	registerComposerButton(contribution: PluginComposerButtonContribution): Disposable;
+	registerComposerAction(contribution: PluginComposerActionContribution): Disposable;
 	/**
 	 * Register a card renderer keyed by `type`. Cards rendered beneath a message
 	 * come from tool results' out-of-band `details.cards` (or `pendingFor` for
@@ -1069,7 +1036,7 @@ export interface PluginUiApi {
 	 * 时生效（避免 activate 重放覆盖用户手拖的宽度）；这个是命令式的，每次调用都
 	 * 生效，供插件在自己的标签卡被激活、进入某种视图时按需调整。用户随后仍可拖动。
 	 */
-	setActivityPanelWidth(width: number | "max", options?: PluginActivityTabTargetOptions): void;
+	setActivityPanelWidth(width: number | "max", options?: PluginActivityPanelWidthOptions): void;
 	/**
 	 * 这个会话此刻是否在用户眼前：普通会话就是正在显示的那一个，团队会话里任一成员都算。
 	 * 传工具 handler 上下文里的 `session.id`。用来决定一个工具的副作用该不该落到用户

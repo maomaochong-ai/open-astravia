@@ -10,10 +10,10 @@ import { useSandboxAvailability } from "@shared/hooks/useSandboxAvailability";
 import {
 	confirmDialogAtom,
 	debugModeAtom,
+	defaultExecutionModeAtom,
 	type LinkOpenTarget,
 	linkOpenTargetAtom,
 	type SessionExecutionMode,
-	sessionExecutionModeAtom,
 	setLinkOpenTargetAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
@@ -22,6 +22,7 @@ import { showToast } from "@shared/store/toast-atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DESKTOP_DEFAULT_EXECUTION_MODE } from "@/shared/execution-mode-defaults";
 import { DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_NOTIFICATION_SOUND_ID } from "@/shared/notification-preferences";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
@@ -112,7 +113,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	const { t } = useTranslation("settings");
 	const [workspacePath, setWorkspacePath] = useAtom(workspacePathAtom);
 	const [debugMode, setDebugMode] = useAtom(debugModeAtom);
-	const [executionMode, setExecutionMode] = useAtom(sessionExecutionModeAtom);
+	const [executionMode, setExecutionMode] = useAtom(defaultExecutionModeAtom);
 	const linkOpenTarget = useAtomValue(linkOpenTargetAtom);
 	const setLinkOpenTarget = useSetAtom(setLinkOpenTargetAtom);
 	const setConfirmDialog = useSetAtom(confirmDialogAtom);
@@ -136,9 +137,8 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		void window.astravia.config.get().then((config) => {
 			setNotificationsEnabled(config.notificationsEnabled !== false);
 			setNotificationPreferences(config.notificationPreferences);
-			const mode = config.defaultExecutionMode ?? "full-access";
+			const mode = config.defaultExecutionMode ?? DESKTOP_DEFAULT_EXECUTION_MODE;
 			setExecutionMode(mode);
-			localStorage.setItem("astravia-session-execution-mode", mode);
 		});
 	}, [setExecutionMode]);
 
@@ -257,13 +257,11 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			}
 			const previousMode = executionMode;
 			setExecutionMode(nextMode);
-			localStorage.setItem("astravia-session-execution-mode", nextMode);
 			try {
 				await window.astravia.config.set({ defaultExecutionMode: nextMode });
 				recordSettingsUsage({ tab: "general", action: "changed", target: "execution-mode", value: nextMode });
 			} catch (error) {
 				setExecutionMode(previousMode);
-				localStorage.setItem("astravia-session-execution-mode", previousMode);
 				console.error("[GeneralSettings] failed to switch execution mode:", error);
 				notifySandboxUnavailable(sandboxUnavailableReason ?? String(error));
 			}

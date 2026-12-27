@@ -25,7 +25,7 @@ describe("selectWorkGroupActivity", () => {
 	it("没有 pending 工具时按块顺序返回最新 thinking", () => {
 		const activity = selectWorkGroupActivity([tool("read", "success"), thinking("  正在继续分析\n边界条件  ")]);
 
-		expect(activity).toMatchObject({ type: "thinking", preview: "正在继续分析 边界条件" });
+		expect(activity).toEqual({ type: "thinking" });
 	});
 
 	it("忽略空 thinking 并退回最近的工具", () => {

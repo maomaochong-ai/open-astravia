@@ -144,6 +144,7 @@
 		"exportHtml": "Export Conversation as HTML"
 	},
 	"imBridge": {
+		"pairingConfirmReply": "Paired. You can now chat with Claw.",
 		"testConnectionPassed": "Field format check passed. The bridge process will verify the real connection after you save.",
 		"validation": {
 			"appIdRequired": "App ID is required",

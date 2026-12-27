@@ -5,7 +5,10 @@ export {
 export { HookDispatcher, type HookDispatcherOptions } from "./dispatcher.js";
 export { NodeHookCommandExecutor, type NodeHookCommandExecutorOptions } from "./node-command-executor.js";
 export {
+	type AssistantReplyCandidate,
+	type AssistantReplyReview,
 	aggregateHookDispatchOutcomes,
+	type EcosystemAssistantMessagePreCommitEvent,
 	type EcosystemCompactEvent,
 	type EcosystemHookAdapter,
 	type EcosystemHookEvent,
@@ -26,6 +29,7 @@ export {
 	emptyHookDispatchOutcome,
 } from "./runtime.js";
 export type {
+	CommandHookEventName,
 	CompactHookRequest,
 	CompactionTrigger,
 	ConfiguredHookHandler,
@@ -48,6 +52,7 @@ export type {
 	HookOutputEntry,
 	HookOutputEntryKind,
 	HookPermissionMode,
+	HookReplyRejection,
 	HookRequest,
 	HookRunStatus,
 	HookRunSummary,

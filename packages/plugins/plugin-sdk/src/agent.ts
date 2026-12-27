@@ -230,6 +230,7 @@ export const PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES = [
 	"SubagentStart",
 	"SubagentStop",
 	"Stop",
+	"AssistantMessagePreCommit",
 ] as const;
 
 export type PluginCodingAgentHookEventName = (typeof PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES)[number];
@@ -320,6 +321,20 @@ export type PluginCodingAgentHookEvent =
 			turnId: string;
 			stopHookActive: boolean;
 			lastAssistantMessage: string | null;
+		})
+	| (PluginCodingAgentHookEventBase & {
+			/**
+			 * A model reply is complete but not yet shown or saved. Fires for every model reply of the
+			 * Turn, including those that call tools. Needs Plugin API `^2.21.0`.
+			 */
+			eventName: "AssistantMessagePreCommit";
+			turnId: string;
+			/** The reply's text, without thinking. Empty when the reply only calls tools. */
+			assistantMessage: string;
+			/** Tools this reply wants to call. None of them has run. Empty for a final answer. */
+			toolCalls: readonly { toolUseId: string; toolName: string; toolInput: unknown }[];
+			/** How many earlier attempts at this same reply were rejected. */
+			rejectionCount: number;
 		});
 
 export type PluginCodingAgentHookEventOf<E extends PluginCodingAgentHookEventName> = Extract<
@@ -337,7 +352,24 @@ type PluginCodingAgentHookTerminalResult =
 	| { action: "block"; reason: string }
 	| { action: "stop"; reason?: string };
 
-export type PluginCodingAgentHookResult<E extends PluginCodingAgentHookEventName> =
+export interface PluginReplyRejection {
+	action: "reject";
+	/** Why the reply was rejected and what to change. Only the model sees it. */
+	feedback: string;
+	/** Retries allowed for this reply, 0 to 10. Defaults to 3. */
+	maxRetries?: number;
+	/**
+	 * What the user gets when the retries are used up: the last reply (`"deliver"`, default), or an
+	 * error in its place (`"fail"`).
+	 */
+	onExhausted?: "deliver" | "fail";
+}
+
+export type PluginCodingAgentHookResult<E extends PluginCodingAgentHookEventName> = E extends "AssistantMessagePreCommit"
+	? { action: "continue" } | PluginReplyRejection
+	: PluginCodingAgentLifecycleHookResult<E>;
+
+type PluginCodingAgentLifecycleHookResult<E extends PluginCodingAgentHookEventName> =
 	| PluginCodingAgentHookTerminalResult
 	| (PluginCodingAgentHookContinueResult &
 			(E extends "PreToolUse" ? { updatedToolInput?: Record<string, unknown> } : object) &

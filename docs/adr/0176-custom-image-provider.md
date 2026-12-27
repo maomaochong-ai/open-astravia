@@ -179,3 +179,15 @@ store 同寿命：
 - `MotionSelect.test.tsx`：分组标题、计数与选中后触发器「分组 · 选项」。
 - `ImageGenerationSettingsSection.test.tsx`：无可用服务时下拉禁用与缺失提示。
 - 真实第三方图片服务的 `/models` 接口未接入测试（需要付费端点）。
+
+### 9. 火山方舟（Volcengine Ark）图生图协议与尺寸兼容
+
+- 火山方舟没有 OpenAI 风格的 `/images/edits`；文生图与图生图共用 `POST {baseUrl}/images/generations`
+  JSON，图生图通过 `image` 字段传参考图（`data:<mime>;base64,...`），响应格式使用 `b64_json`。
+  对 `*.volces.com` 的 baseUrl 直接走该协议；其他 OpenAI 兼容服务仍先走 `/images/edits`，
+  仅在 404/405 时回退到 `images/generations` JSON。
+- 方舟 Seedream 图片模型要求输出 `size` 的总像素在 `1280x720`（921600）到
+  `2048x2048x1.1025`（4624220）之间；插件按画幅传来的 1024 级尺寸（如 1024x576）会被归一化到
+  合法区间（如 1280x720 / 720x1280 / 960x960），并保留宽高比。
+- 验证：`custom-image-provider-manager.test.ts` 新增方舟文生图（尺寸归一化）与图生图（data URL 参考图）两条用例；
+  真实方舟端点未在自动化测试中调用。

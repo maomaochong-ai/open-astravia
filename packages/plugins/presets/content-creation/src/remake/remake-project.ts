@@ -268,13 +268,16 @@ export function buildRemakeProjectCommands(
 			type: "node.add",
 			node: {
 				id: outputNodeId,
-				kind: "output",
+				kind: "editor",
 				name: plan.adaptedTitle || outputLabel,
 				purpose: outputLabel,
 				position: { x: baseX + 720, y: 0 },
 				data: (() => {
 					const assetId = media?.outputVideo ?? mediaAt(media?.shotVideos, 0);
-					return assetId ? { assetId } : {};
+					return {
+						...(aspectRatio ? { aspectRatio } : {}),
+						...(assetId ? { assetId } : {}),
+					};
 				})(),
 			},
 		});
@@ -284,7 +287,7 @@ export function buildRemakeProjectCommands(
 				source: videoId,
 				target: outputNodeId,
 				sourceHandle: "video",
-				targetHandle: "content",
+				targetHandle: "media",
 			});
 		}
 	}

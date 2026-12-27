@@ -192,17 +192,17 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 		// 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
 		<div className="min-h-0 flex-1 overflow-y-auto" data-testid="content-settings">
 			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 pt-10 pb-5">
-				<div className="otv-settings-header mb-4">
-					<h1 className="otv-settings-title">{t("settings.page.title")}</h1>
-					<p className="otv-settings-subtitle">{t("settings.page.tagline")}</p>
+				<div className="cc-settings-header mb-4">
+					<h1 className="cc-settings-title">{t("settings.page.title")}</h1>
+					<p className="cc-settings-subtitle">{t("settings.page.tagline")}</p>
 				</div>
 
-				<nav className="otv-settings-nav" aria-label={t("settings.nav.label")}>
+				<nav className="cc-settings-nav" aria-label={t("settings.nav.label")}>
 					{PROVIDER_GROUPS.map((group) => (
 						<button
 							key={group.id}
 							type="button"
-							className="otv-settings-nav-item"
+							className="cc-settings-nav-item"
 							aria-current={activeGroup === group.id ? "true" : undefined}
 							data-testid={`settings-nav-${group.id}`}
 							onClick={() => jumpToGroup(group.id)}
@@ -225,7 +225,7 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 							key={group.id}
 							section={{ id: `content-provider-${group.id}`, title: t(`settings.group.${group.id}.title`) }}
 						>
-							<p className="otv-settings-section-hint px-4 pt-2">
+							<p className="cc-settings-section-hint px-4 pt-2">
 								{t(`settings.group.${group.id}.description`)}
 							</p>
 							{rows.map((row, index) => (
@@ -256,7 +256,7 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 					);
 				})}
 
-				<p className="otv-settings-section-hint px-4">
+				<p className="cc-settings-section-hint px-4">
 					{t("settings.page.footer", { count: CONTENT_SECRET_KEYS.length })}
 				</p>
 			</div>

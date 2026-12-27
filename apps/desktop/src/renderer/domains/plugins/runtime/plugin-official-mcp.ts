@@ -6,29 +6,29 @@ export function createOfficialMcpApi(
 ): PluginOfficialApi["mcp"] {
 	const mcp = window.astravia.plugins.internalCapabilities.mcp;
 	return {
-		list: async () => {
+		list: async (target) => {
 			assertOfficial();
-			return mcp.list(capabilitySessionId);
+			return mcp.list(capabilitySessionId, target);
 		},
-		get: async (name) => {
+		get: async (name, target) => {
 			assertOfficial();
-			return mcp.get(capabilitySessionId, name);
+			return mcp.get(capabilitySessionId, name, target);
 		},
-		listNames: async () => {
+		listNames: async (target) => {
 			assertOfficial();
-			return (await mcp.list(capabilitySessionId)).map((server) => server.name);
+			return (await mcp.list(capabilitySessionId, target)).map((server) => server.name);
 		},
-		upsert: async (name, data) => {
+		upsert: async (name, data, target) => {
 			assertOfficial();
-			return mcp.upsert(capabilitySessionId, name, data);
+			return mcp.upsert(capabilitySessionId, name, data, target);
 		},
-		setEnabled: async (name, enabled) => {
+		setEnabled: async (name, enabled, target) => {
 			assertOfficial();
-			await mcp.setEnabled(capabilitySessionId, name, enabled);
+			await mcp.setEnabled(capabilitySessionId, name, enabled, target);
 		},
-		remove: async (name) => {
+		remove: async (name, target) => {
 			assertOfficial();
-			await mcp.remove(capabilitySessionId, name);
+			await mcp.remove(capabilitySessionId, name, target);
 		},
 	};
 }

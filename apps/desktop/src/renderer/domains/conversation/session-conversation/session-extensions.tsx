@@ -1,5 +1,5 @@
 import type { ConversationUserMessageViewModel } from "@shared/conversation";
-import { activeSessionAtom, isCompactingAtom } from "@shared/store/atoms";
+import { activeSessionAtom, activeSessionRuntimeIdAtom, isCompactingAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { type ReactNode, useMemo } from "react";
 import { AnnotationMessageMarker } from "../components/annotations/AnnotationMenus";
@@ -119,6 +119,7 @@ export function SessionWaitingFooter() {
 	const items = useAtomValue(feed.items);
 	const isStreaming = useAtomValue(feed.streaming);
 	const isCompacting = useAtomValue(isCompactingAtom);
+	const swarmRuntimeId = useAtomValue(activeSessionRuntimeIdAtom);
 	const tail = items.at(-1);
 	// Automatic compaction already shows as a running step of the reply.
 	const compactingInReply =
@@ -128,6 +129,7 @@ export function SessionWaitingFooter() {
 			isCompacting={isCompacting && !compactingInReply}
 			waiting={isStreaming && items.at(-1)?.kind !== "agent"}
 			sessionId={feed.key ?? undefined}
+			swarmRuntimeId={swarmRuntimeId ?? undefined}
 			pendingLabel={feed.pendingLabel}
 		/>
 	);

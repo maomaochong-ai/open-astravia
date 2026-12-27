@@ -26,7 +26,7 @@ export interface AssistantFoldData {
 
 /**
  * 正在追加的 thinking：只有消息末尾那个 thinking block 还会收到 delta。
- * 它在原位改用实时滚动卡片渲染，其余 thinking 仍是折叠条。
+ * 它显示为进行中的一行，其余 thinking 是已完成的一行。
  */
 export function selectLiveThinkingId(blocks: readonly ContentBlock[], isStreaming: boolean): string | null {
 	if (!isStreaming) return null;
@@ -57,11 +57,11 @@ export function segmentKey(segment: BlockSegment): string {
 
 /**
  * 在列表里自成一张卡片、不并入工具组的调用：宿主给的展示物，加上已批准的计划。
- * 计划只是分组上独立，折叠分界不变（见 pinApprovedPlanBlocks）。
+ * 计划只是分组上独立，不影响答案区的分界。
  */
 export function standaloneToolCallIdsOf(
 	blocks: readonly ContentBlock[],
-	presentationToolCallIds: ReadonlySet<string>,
+	presentationToolCallIds: ReadonlySet<string> = new Set(),
 ): Set<string> {
 	const ids = new Set(presentationToolCallIds);
 	for (const block of blocks) {

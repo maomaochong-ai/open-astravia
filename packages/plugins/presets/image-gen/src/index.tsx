@@ -14,6 +14,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import "./style.css";
 import { createImageRepository, type ImageRepository } from "./image-repository";
 import { registerImageTools } from "./image-tools";
+import { registerModelChoicePrompt } from "./model-choice";
 
 /**
  * Card type this plugin renders. Both this renderer registration and the
@@ -834,6 +835,7 @@ export default definePlugin({
 		pluginCtx = ctx;
 		imageRepository = createImageRepository(ctx.storage);
 		registerImageTools(ctx, imageRepository);
+		registerModelChoicePrompt(ctx);
 		ctx.ui.registerInputAction({
 			id: "image-mode",
 			label: "%action.imageMode.label%",

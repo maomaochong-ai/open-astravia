@@ -68,8 +68,11 @@ export const CONTENT_NODE_DEFINITIONS: readonly ContentNodeDefinition[] = [
 		labelKey: "node.kind.prompt",
 		descriptionKey: "node.description.prompt",
 		defaultData: {},
-		inputs: [{ id: "media", labelKey: "port.mediaReference", dataType: "media", multiple: true }],
-		outputs: [{ id: "text", labelKey: "port.prompt", dataType: "prompt", multiple: true }],
+		inputs: [
+			{ id: "prompt", labelKey: "port.prompt", dataType: "prompt", multiple: true },
+			{ id: "media", labelKey: "port.mediaReference", dataType: "media", multiple: true },
+		],
+		outputs: [{ id: "text", labelKey: "port.textOutput", dataType: "prompt", multiple: true }],
 		properties: [PROMPT_PROPERTY],
 	},
 	{

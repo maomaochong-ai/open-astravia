@@ -1,4 +1,10 @@
 {
+	"executionModeMigration": {
+		"title": "新会话的默认访问范围",
+		"body": "新版本默认在沙盒中运行工具。你之前的默认设置是「完全访问」，要改用沙盒吗？只影响之后新建的会话，已有会话保持完全访问。之后可在「设置 → 通用」修改。",
+		"useSandbox": "改用沙盒（推荐）",
+		"keepFullAccess": "保持完全访问"
+	},
 	"clearChannel": "解除绑定",
 	"clearChannelConfirm": "确认解除该渠道的绑定吗？将清除本机保存的凭据与账号信息，需要重新配置才能继续使用。",
 	"clearChannelOk": "已解除绑定",
@@ -425,6 +431,20 @@
 		"commandDisabledMessage": "「{{plugin}}」尝试执行 {{file}}，但你已在插件设置里关闭它。",
 		"openSettings": "前往设置"
 	},
+	"pluginAi": {
+		"notConfigured": "还没有可用的模型，请先添加一个。",
+		"defaultUnavailable": "模型 {{model}} 已不可用，请换一个。",
+		"requestedUnavailable": "选用的模型 {{model}} 已不可用，请在插件里换一个。",
+		"credentialsMissing": "服务商 {{provider}} 没有可用的凭据，请填写 API Key 或重新登录。",
+		"addModel": "去添加模型",
+		"changeModel": "更换模型",
+		"fillCredentials": "前往设置"
+	},
+	"pluginNotify": {
+		"copyStack": "复制堆栈",
+		"stackCopied": "错误堆栈已复制到剪贴板",
+		"stackCopyFailed": "复制失败，请手动从控制台复制"
+	},
 	"extensions": {
 		"title": "更多选项",
 		"description": "已安装插件提供的页面入口，点击直接打开。插件自身的配置在各自页面里。",
@@ -476,10 +496,34 @@
 				"ocr": {
 					"title": "文字识别（OCR）",
 					"description": "配置 Agent、拾墨和其它能力共用的文字识别服务。默认在本地使用 PP-OCRv5。"
+				},
+				"swarm": {
+					"title": "蜂巢模式",
+					"description": "控制蜂巢的并发工蜂数量、累计工蜂上限、工蜂默认模型与命令安全参数。"
 				}
 			}
 		},
 		"fields": {
+			"maxActiveWorkers": {
+				"title": "同时工作的工蜂上限",
+				"description": "同一时刻在跑模型的工蜂数量上限（1–8）；待命与排队的工蜂不占名额。"
+			},
+			"maxWorkersPerSwarm": {
+				"title": "单个蜂巢工蜂上限",
+				"description": "一个蜂巢累计最多派出的工蜂数量（至少 1），含已退役的工蜂。"
+			},
+			"workerDefaultModel": {
+				"title": "工蜂默认模型",
+				"description": "工蜂未单独指定模型时使用；留空表示跟随蜂后会话的模型。格式为 provider/id。"
+			},
+			"dangerousCommandFlags": {
+				"title": "危险命令参数",
+				"description": "完全访问模式下拒绝执行的命令参数，逗号分隔。"
+			},
+			"sandboxReadOnlyPaths": {
+				"title": "沙箱只读路径",
+				"description": "沙箱模式下额外允许读取的绝对路径，逗号分隔。"
+			},
 			"enabled": {
 				"title": "自动压缩",
 				"description": "在上下文接近模型上限时自动整理长对话；关闭后仍可手动压缩。"
@@ -872,7 +916,7 @@
 		"saving": "保存中",
 		"imageGeneration": {
 			"auto": "自动选择",
-			"description": "选择 Agent 生成或编辑图片时使用的默认模型；自动选择会跟随可用服务。",
+			"description": "选择 Agent 生成或编辑图片时使用的默认模型；自动选择会跟随可用服务；由 Agent 选择则每次按需求挑选可用模型。",
 			"custom": {
 				"add": "添加服务",
 				"addModel": "手动添加",
@@ -916,6 +960,7 @@
 			},
 			"imageToImage": "图生图模型",
 			"loading": "正在读取图片生成服务…",
+			"modelChoice": "由 Agent 选择",
 			"noProviders": "当前没有可用的图片生成服务。",
 			"textToImage": "文生图模型",
 			"unavailable": "不可用"
@@ -1561,6 +1606,7 @@
 	"section_remote-pairing": "添加手机",
 	"section_general-basics": "基础",
 	"section_general-notifications": "通知",
+	"section_general-sandbox": "沙箱可访问的目录",
 	"section_general-network": "网络代理",
 	"section_general-app": "应用",
 	"section_general-developer": "开发者",
@@ -1605,10 +1651,10 @@
 	"ornamentHint": "新会话页输入框上方那块挂饰位",
 	"ornamentNoneTitle": "无",
 	"ornamentNoneHint": "空着这块位置，页面更清爽。",
-	"ornamentViviTitle": "MaoMao",
-	"ornamentViviHint": "Astravia 的白鼬 MaoMao，会不时眨眼、挥手、从输入框上爬过。",
-			"ornamentMaomaoWinterTitle": "冬季 MaoMao",
-			"ornamentMaomaoWinterHint": "戴圣诞帽的白色毛毛虫，趴在输入框顶边上；输入框顶边积雪、两角结霜。右键装饰件可快速切换。",
+	"ornamentMaomaoTitle": "MaoMao",
+	"ornamentMaomaoHint": "Astravia 的宠物 MaoMao，趴在输入框顶边上；右键可在经典与冬季造型间切换。",
+	"ornamentMaomaoWinterTitle": "冬季 MaoMao",
+	"ornamentMaomaoWinterHint": "戴圣诞帽的白色毛毛虫，趴在输入框顶边上；输入框顶边积雪、两角结霜。右键装饰件可快速切换。",
 	"ornamentMarioTitle": "马里奥",
 	"ornamentMarioHint": "一排像素砖块，顶一下中间的问号砖块会蹦出蘑菇。",
 	"section_appearance-texture": "纹理",
@@ -2602,9 +2648,15 @@
 	"imSignalAccount": "Signal 账号",
 	"imSignalAttachments": "附件目录（可选）",
 	"imMessageDbPath": "chat.db 路径（可选）",
-	"imAllowlist": "允许列表（可选）",
+	"imAllowlist": "允许的账号",
 	"imAllowlistPlaceholder": "使用逗号分隔 ID、号码或句柄",
-	"imAllowlistDesc": "留空表示不限制来源。",
+	"imAllowlistDesc": "只有列表中的账号能使用 Claw。留空时拒绝所有消息。",
+	"imAllowlistTelegramNumeric": "Telegram ID 必须是数字。",
+	"imAccessEmptyWarning": "未授权任何账号，所有消息都会被拒绝。",
+	"imPairingStart": "生成配对码",
+	"imPairingCancel": "取消",
+	"imPairingCodeHint": "在 {{platform}} 里用你自己的账号私聊机器人，发送这个配对码。",
+	"imPairingStartFailed": "无法开始配对，请确认渠道正在运行。",
 	"imWhatsappBindDesc": "点击绑定后，Claw 会启动 WhatsApp 二维码配对流程。",
 	"imWhatsappBind": "开始绑定",
 	"imWhatsappLogout": "解除绑定",
@@ -3120,6 +3172,61 @@
 		"close": "关闭"
 	},
 	"tabExperimental": "实验性功能",
+	"sandboxDirectories": {
+		"writable": "可读写的目录",
+		"writableDesc": "沙箱会话可以直接读写这些工作区外的目录，不再逐次询问。请选数据目录，不要选程序所在的目录：Agent 改写了程序文件后，这些程序之后会在沙箱外运行。",
+		"writableAdd": "添加可读写的目录",
+		"readable": "只读的目录",
+		"readableDesc": "沙箱会话可以直接读取这些工作区外的目录，写入仍会询问。",
+		"readableAdd": "添加只读的目录",
+		"placeholder": "绝对路径，或以 ~/ 开头",
+		"add": "添加",
+		"edit": "修改 {{entry}}",
+		"remove": "删除 {{entry}}",
+		"problemInvalid": "要填绝对路径，或以 ~/ 开头。",
+		"problemMissing": "找不到这个目录。",
+		"problemNotDirectory": "这是一个文件，要选目录。",
+		"problemTooBroad": "范围太大：不能添加磁盘根目录、用户主目录，或包含敏感目录的上级目录。",
+		"problemSensitive": "这里存放登录凭据或 Astravia 自己的数据，不能添加。",
+		"problemDuplicate": "列表里已经有这个目录了。",
+		"problemFull": "列表已满，先删掉不用的再添加。"
+	},
+	"swarmSettings": {
+		"enabled": "开启蜂巢模式",
+		"enabledDesc": "让对话与项目里的 Agent 派出一组工蜂并行工作。只对之后新建的会话生效，已有会话保持创建时的样子。",
+		"workerDefaultModel": "工蜂默认模型",
+		"workerDefaultModelDesc": "蜂后派工蜂时没有指定模型，就用这里选的模型；蜂后指定了模型时以蜂后的为准。选「跟随蜂后」则用蜂后当时的模型。",
+		"followCoordinator": "跟随蜂后",
+		"workerDefaultModelUnavailable": "这个模型已不可用（被删除或服务商已停用），工蜂会改用蜂后的模型。",
+		"maxActiveWorkers": "同时工作上限",
+		"maxActiveWorkersDesc": "同一时刻在跑模型的工蜂数，待命和排队的不算；超出时排队等名额。",
+		"maxWorkersPerSwarm": "单个蜂群工蜂总数",
+		"maxWorkersPerSwarmDesc": "一个蜂群累计能派出的工蜂数（含已退役），用来防止花费失控；超出时拒绝再派。",
+		"dangerousCommandFlags": "危险参数",
+		"dangerousCommandFlagsDesc": "蜂群里的命令带这些参数时，在完全访问模式下会被拒绝，并提示切换到沙箱模式。内置参数不能修改或删除，可以添加自己的。",
+		"addFlag": "添加危险参数",
+		"flagPlaceholder": "如 --force",
+		"flagInvalid": "参数里不能有空格，最长 128 个字符。",
+		"sandboxReadOnlyPaths": "沙箱内可读",
+		"sandboxReadOnlyPathsDesc": "沙箱模式下工蜂的命令使用临时主目录，外部工具会找不到自己的登录信息。在这里列出允许读取（不能写入）的目录或文件，比如某个工具的登录目录。填绝对路径，或以 ~/ 开头。",
+		"addPath": "添加沙箱内可读路径",
+		"pathPlaceholder": "~/.config/某个工具",
+		"pathInvalid": "要填绝对路径，或以 ~/ 开头。",
+		"addEntry": "添加",
+		"editEntry": "修改 {{entry}}",
+		"removeEntry": "删除 {{entry}}",
+		"entryBuiltin": "内置",
+		"entryDuplicate": "列表里已经有这一项了。",
+		"entryListFull": "列表已满，先删掉不用的再添加。",
+		"increase": "增加",
+		"decrease": "减少",
+		"createSkill": "新建蜂巢",
+		"manageSkills": "管理蜂巢"
+	},
+	"tabSwarm": "蜂巢模式",
+	"section_swarm-mode": "蜂巢模式",
+	"section_swarm-workers": "工蜂",
+	"section_swarm-safety": "安全",
 	"section_appearance-download-button": "下载按钮预览",
 	"section_workspaces": "工作空间",
 	"shortcutSpaceDesc": "按侧栏顺序切换到对应工作空间。",
@@ -3136,6 +3243,12 @@
 	"githubStarAction": "去点 Star",
 	"colorThemeDarkOnly": "仅深色",
 	"colorThemeLightOnly": "仅浅色",
+	"colorThemePairing": {
+		"hint": "自带搭配",
+		"intact": "背景和装饰件已跟随这款主题，也可以在下面单独更换。",
+		"changed": "背景或装饰件已单独改过，和这款主题的默认搭配不同。",
+		"restore": "恢复默认搭配"
+	},
 	"colorThemePicker": {
 		"description": "点一下即可换上。",
 		"viewMore": "查看更多",
@@ -3201,4 +3314,3 @@
 	"aboutContributors": "Astravia 的贡献者",
 	"aboutContributorsAction": "查看"
 }
-

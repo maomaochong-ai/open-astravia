@@ -29,12 +29,6 @@ export interface StatusGroups {
 	unstaged: ChangeEntry[];
 }
 
-/** A file identified by both its section and path — sections may repeat a path. */
-export interface ChangeRef {
-	section: ChangeSection;
-	path: string;
-}
-
 /** Which ref namespace the graph draws: local branches or remote-tracking branches. */
 export type GraphScope = "local" | "remote";
 

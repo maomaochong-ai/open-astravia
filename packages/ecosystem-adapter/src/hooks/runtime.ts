@@ -4,6 +4,7 @@ import type {
 	HookContributionLease,
 	HookDispatchOutcome,
 	HookPermissionMode,
+	HookReplyRejection,
 	SessionEndCause,
 	SessionStartSource,
 	SubagentHookContext,
@@ -106,6 +107,28 @@ export interface EcosystemStopEvent extends EcosystemHookEventBase {
 	lastAssistantMessage: string | null;
 }
 
+export interface AssistantReplyCandidate {
+	assistantMessage: string;
+	toolCalls: readonly { toolUseId: string; toolName: string; toolInput: unknown }[];
+}
+
+/**
+ * Astravia-native: a model reply is finished but not yet shown or stored. Command hook profiles have no
+ * equivalent, so only callback adapters may support it.
+ */
+export interface EcosystemAssistantMessagePreCommitEvent extends EcosystemHookEventBase, AssistantReplyCandidate {
+	eventName: "AssistantMessagePreCommit";
+	turnId: string;
+	/** Replies already rejected within the same model call. */
+	rejectionCount: number;
+}
+
+/** Returns undefined when the reply may be shown. */
+export type AssistantReplyReview = (
+	candidate: AssistantReplyCandidate,
+	rejectionCount: number,
+) => Promise<HookReplyRejection | undefined>;
+
 export type EcosystemHookEvent =
 	| EcosystemSessionStartEvent
 	| EcosystemSessionEndEvent
@@ -117,7 +140,8 @@ export type EcosystemHookEvent =
 	| EcosystemCompactEvent
 	| EcosystemSubagentStartEvent
 	| EcosystemSubagentStopEvent
-	| EcosystemStopEvent;
+	| EcosystemStopEvent
+	| EcosystemAssistantMessagePreCommitEvent;
 
 export interface EcosystemHookAdapter {
 	readonly id: string;
@@ -145,6 +169,7 @@ export interface EcosystemHookRuntimeOptions {
 }
 
 const DEFAULT_MAX_STOP_CONTINUATIONS = 8;
+const NO_REPLY: AssistantReplyCandidate = { assistantMessage: "", toolCalls: [] };
 
 export class EcosystemHookRuntime {
 	private readonly host: EcosystemHookHost;
@@ -392,6 +417,32 @@ export class EcosystemHookRuntime {
 		return outcome.continuationFragments;
 	}
 
+	/**
+	 * Call before each model request. Returns undefined when no hook wants to review replies, so the
+	 * host can keep streaming; otherwise the host must hold the reply back until the review passes it.
+	 */
+	async openAssistantReplyReview(signal?: AbortSignal): Promise<AssistantReplyReview | undefined> {
+		const toEvent = (
+			turnId: string,
+			candidate: AssistantReplyCandidate,
+			rejectionCount: number,
+		): EcosystemAssistantMessagePreCommitEvent => ({
+			...this.baseEvent(),
+			...candidate,
+			eventName: "AssistantMessagePreCommit",
+			turnId,
+			rejectionCount,
+		});
+		// Probing must not start a hook turn: that would make Stop fire in turns where it does not today.
+		const probe = toEvent(this.currentTurnId ?? this.turnIdAt(this.turnSequence + 1), NO_REPLY, 0);
+		const adapters = await this.getAdapters();
+		if (!adapters.some((adapter) => adapter.supports(probe))) return undefined;
+		return async (candidate, rejectionCount) => {
+			const outcome = await this.dispatch(toEvent(this.ensureTurnId(), candidate, rejectionCount), signal);
+			return outcome.replyRejection;
+		};
+	}
+
 	private async dispatch(event: EcosystemHookEvent, signal?: AbortSignal): Promise<HookDispatchOutcome> {
 		const adapters = await this.getAdapters();
 		const supported = adapters.filter((adapter) => adapter.supports(event));
@@ -428,8 +479,12 @@ export class EcosystemHookRuntime {
 	}
 
 	private ensureTurnId(): string {
-		this.currentTurnId ??= `${this.host.getSessionId()}:turn-${++this.turnSequence}`;
+		this.currentTurnId ??= this.turnIdAt(++this.turnSequence);
 		return this.currentTurnId;
+	}
+
+	private turnIdAt(sequence: number): string {
+		return `${this.host.getSessionId()}:turn-${sequence}`;
 	}
 
 	private finishTurn(): void {
@@ -460,7 +515,9 @@ export function aggregateHookDispatchOutcomes(outcomes: readonly HookDispatchOut
 		: outcomes.some((outcome) => outcome.permissionDecision === "allow")
 			? "allow"
 			: undefined;
+	const replyRejection = mergeReplyRejections(outcomes.flatMap((outcome) => outcome.replyRejection ?? []));
 	return {
+		...(replyRejection ? { replyRejection } : {}),
 		shouldStop,
 		stopReason: outcomes.find((outcome) => outcome.stopReason)?.stopReason,
 		shouldBlock,
@@ -473,6 +530,17 @@ export function aggregateHookDispatchOutcomes(outcomes: readonly HookDispatchOut
 		permissionMessage: outcomes.find((outcome) => outcome.permissionDecision === permissionDecision)
 			?.permissionMessage,
 		runs: outcomes.flatMap((outcome) => outcome.runs),
+	};
+}
+
+/** Every rejecting hook's feedback reaches the model; on limits and fallback the strictest hook wins. */
+function mergeReplyRejections(rejections: readonly HookReplyRejection[]): HookReplyRejection | undefined {
+	if (rejections.length === 0) return undefined;
+	const limits = rejections.flatMap(({ maxRetries }) => maxRetries ?? []);
+	return {
+		feedback: rejections.map(({ feedback }) => feedback).join("\n\n"),
+		...(limits.length > 0 ? { maxRetries: Math.min(...limits) } : {}),
+		onExhausted: rejections.some(({ onExhausted }) => onExhausted === "fail") ? "fail" : "deliver",
 	};
 }
 

@@ -37,6 +37,7 @@ import { getDesktopProjectService } from "../projects/project-service-instance.j
 import { getDesktopSchedulerService } from "../scheduler/scheduler-service.js";
 import { getDesktopShortcutService } from "../shortcuts/shortcut-service.js";
 import { getDesktopSkillService } from "../skills/skill-service.js";
+import { createSwarmSkill, deleteSwarmSkill, readSwarmSkill, updateSwarmSkill } from "../skills/swarm-skill-service.js";
 import { getDesktopStorageService } from "../storage/host.js";
 import { getAppVersion, updaterService } from "../updater.js";
 import { getWebhookManager } from "../webhook/index.js";
@@ -434,6 +435,30 @@ export function registerDesktopDomainProviders(
 			execute: async ({ name }, context) => {
 				assertNotAborted(context.signal);
 				await skills.uninstall(name);
+			},
+		}),
+		bindCapability(DOMAIN_SKILL_CAPABILITIES.SWARM_READ, {
+			execute: async ({ name }, context) => {
+				assertNotAborted(context.signal);
+				return readSwarmSkill(name);
+			},
+		}),
+		bindCapability(DOMAIN_SKILL_CAPABILITIES.SWARM_CREATE, {
+			execute: async (input, context) => {
+				assertNotAborted(context.signal);
+				return createSwarmSkill(input);
+			},
+		}),
+		bindCapability(DOMAIN_SKILL_CAPABILITIES.SWARM_UPDATE, {
+			execute: async ({ name, ...patch }, context) => {
+				assertNotAborted(context.signal);
+				return updateSwarmSkill(name, patch);
+			},
+		}),
+		bindCapability(DOMAIN_SKILL_CAPABILITIES.SWARM_DELETE, {
+			execute: async ({ name }, context) => {
+				assertNotAborted(context.signal);
+				return deleteSwarmSkill(name);
 			},
 		}),
 	]);

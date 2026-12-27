@@ -406,6 +406,88 @@ describe("node editor interaction boundary", () => {
 		await waitFor(() => expect(onRunNode).toHaveBeenCalledOnce());
 	});
 
+	it("resolves a template video node whose firstFrame arrives as both a keyframe and a connected edge", async () => {
+		const onUpdate = vi.fn().mockResolvedValue(undefined);
+		const onRunNode = vi.fn().mockResolvedValue(undefined);
+		const generatedAsset = {
+			id: "first-frame-image",
+			filePath: "output/first.png",
+			kind: "image" as const,
+			name: "A组04·大特写",
+			mimeType: "image/png",
+			previewUrl: "astravia-media://first",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		};
+		render(
+			<ContentGeneratorComposer
+				connectedAssets={[{ sourceNodeId: "image-node", asset: generatedAsset, role: "firstFrame" }]}
+				connectedPrompts={[]}
+				data={{ prompt: "以首帧为准，斗笠下的眼抬起", aspectRatio: "16:9", duration: 5, resolution: "720p" }}
+				kind="video-generator"
+				mentionAssets={[
+					{
+						origin: "connected",
+						sourceNodeId: "image-node",
+						slotId: "firstFrame",
+						asset: generatedAsset,
+					},
+				]}
+				keyframeReferences={[
+					{
+						slotId: "firstFrame",
+						asset: generatedAsset,
+						sourceNodeId: "image-node",
+						origin: "node-output",
+					},
+				]}
+				models={[
+					{
+						providerId: "host-media",
+						modelId: "host-media:video:volces:doubao-seedance-2-0-260128",
+						displayName: "volces · doubao-seedance-2-0-260128",
+						outputKind: "video",
+						aspectRatios: ["16:9"],
+						durations: [5],
+						resolutions: ["720p"],
+						defaultResolution: "720p",
+						modes: [
+							{ id: "text-to-video", inputs: [] },
+							{
+								id: "image-to-video",
+								inputs: [{ id: "firstFrame", accepts: ["image"], minItems: 1, maxItems: 1 }],
+							},
+							{
+								id: "reference-to-video",
+								inputs: [{ id: "referenceImages", accepts: ["image"], minItems: 0, maxItems: 999 }],
+								minTotalItems: 1,
+							},
+						],
+					},
+				]}
+				onImportReferences={vi.fn()}
+				onSetKeyframeSource={vi.fn()}
+				onClearKeyframeSource={vi.fn()}
+				onRunNode={onRunNode}
+				onUpdate={onUpdate}
+				referenceAssets={[]}
+				status="idle"
+			/>,
+		);
+
+		expect(screen.queryByText("nodeEditor.reference.incompatible")).toBeNull();
+		const generate = screen.getByRole("button", { name: "generate" });
+		expect(generate.hasAttribute("disabled")).toBe(false);
+		fireEvent.click(generate);
+		expect(onUpdate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				providerId: "host-media",
+				modelId: "host-media:video:volces:doubao-seedance-2-0-260128",
+				modeId: "image-to-video",
+			}),
+		);
+		await waitFor(() => expect(onRunNode).toHaveBeenCalledOnce());
+	});
+
 	it("appends director presets and opens the canvas reference menu from the dock", async () => {
 		const onUpdate = vi.fn().mockResolvedValue(undefined);
 		render(

@@ -1,5 +1,6 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { type ReactNode, useEffect } from "react";
+import { PluginPortal } from "../canvas/PluginPortal";
 import { useDialogFocus } from "../canvas/use-dialog-focus";
 import { RiCloseLine } from "../interactive/ig-icons";
 
@@ -28,10 +29,10 @@ export function RemakeModal({ title, subtitle, size = "md", testId, onClose, chi
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [onClose]);
 
-	return (
-		<div className="otv-confirm-viewport rmk-modal-viewport" data-testid={testId ? `${testId}-viewport` : undefined}>
+	const dialog = (
+		<div className="cc-confirm-viewport rmk-modal-viewport" data-testid={testId ? `${testId}-viewport` : undefined}>
 			<div
-				className="otv-confirm-backdrop otv-modal-backdrop rmk-modal-backdrop"
+				className="cc-confirm-backdrop cc-modal-backdrop rmk-modal-backdrop"
 				data-testid={testId ? `${testId}-backdrop` : undefined}
 				onPointerDown={(event) => {
 					if (event.target === event.currentTarget) onClose();
@@ -42,7 +43,7 @@ export function RemakeModal({ title, subtitle, size = "md", testId, onClose, chi
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
-				className={`otv-popover rmk-modal rmk-modal-${size}`}
+				className={`cc-popover rmk-modal rmk-modal-${size}`}
 				data-testid={testId}
 			>
 				<header className="rmk-modal-head">
@@ -65,4 +66,5 @@ export function RemakeModal({ title, subtitle, size = "md", testId, onClose, chi
 			</div>
 		</div>
 	);
+	return <PluginPortal>{dialog}</PluginPortal>;
 }

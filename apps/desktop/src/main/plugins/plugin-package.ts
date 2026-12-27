@@ -82,7 +82,8 @@ export function readPluginThemes(
 ): InstalledPluginTheme[] {
 	return (manifest.themes ?? []).flatMap((theme) => {
 		try {
-			return [{ id: theme.id, label: theme.label, ...readPluginThemeFile(dir, theme.path) }];
+			const { path, ...declared } = theme;
+			return [{ ...declared, ...readPluginThemeFile(dir, path) }];
 		} catch (error) {
 			logger.warn(`themes: 跳过 ${manifest.id}/${theme.id}：`, error);
 			return [];

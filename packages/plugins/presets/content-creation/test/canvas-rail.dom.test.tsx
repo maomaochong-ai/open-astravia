@@ -75,17 +75,17 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		renderOverlay();
 
 		const rail = screen.getByTestId("canvas-rail");
-		expect(rail.className).toContain("otv-rail");
-		expect(screen.getByTestId("rail-btn-nodes").className).toContain("otv-rail-btn");
+		expect(rail.className).toContain("cc-rail");
+		expect(screen.getByTestId("rail-btn-nodes").className).toContain("cc-rail-btn");
 		expect(screen.queryByTestId("canvas-drawer")).toBeNull();
 
 		fireEvent.click(screen.getByTestId("rail-btn-nodes"));
 		const drawer = screen.getByTestId("canvas-drawer");
-		expect(drawer.className).toContain("otv-drawer");
-		expect(drawer.className).toContain("otv-drawer-floating");
+		expect(drawer.className).toContain("cc-drawer");
+		expect(drawer.className).toContain("cc-drawer-floating");
 		expect(screen.getByTestId("canvas-drawer-count").textContent).toBe("2");
 		expect(screen.getByText("Prompt")).toBeTruthy();
-		const chips = Array.from(drawer.querySelectorAll(".otv-chip"));
+		const chips = Array.from(drawer.querySelectorAll(".cc-chip"));
 		expect(chips.some((chip) => chip.innerHTML.includes("icon-[lucide--square]"))).toBe(false);
 		expect(chips.some((chip) => chip.innerHTML.includes("icon-[lucide--message-circle]"))).toBe(true);
 		expect(chips.some((chip) => chip.innerHTML.includes("icon-[lucide--image]"))).toBe(true);
@@ -94,8 +94,10 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		expect(screen.queryByTestId("canvas-drawer")).toBeNull();
 	});
 
-	it("opens add/all drawers with the node grid and closes from the header button", () => {
-		renderOverlay();
+	it("opens the add drawer with the compact node grid and all-tools with workflow tools", () => {
+		const onRunAllTool = vi.fn();
+		const onOpenStudioPage = vi.fn();
+		renderOverlay({ onRunAllTool, onOpenStudioPage });
 
 		fireEvent.click(screen.getByTestId("rail-btn-add"));
 		expect(screen.getByTestId("node-grid").textContent).toBe("compact");
@@ -103,7 +105,27 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		expect(screen.queryByTestId("canvas-drawer")).toBeNull();
 
 		fireEvent.click(screen.getByTestId("rail-btn-all"));
-		expect(screen.getByTestId("node-grid").textContent).toBe("full");
+		expect(screen.queryByTestId("node-grid")).toBeNull();
+		expect(screen.getByTestId("all-tool-editor-workbench")).toBeTruthy();
+		expect(screen.getByTestId("all-tool-short-drama")).toBeTruthy();
+		fireEvent.click(screen.getByTestId("all-tool-short-drama"));
+		expect(onRunAllTool).toHaveBeenCalledWith("short-drama");
+		expect(screen.queryByTestId("canvas-drawer")).toBeNull();
+
+		fireEvent.click(screen.getByTestId("rail-btn-all"));
+		fireEvent.click(screen.getByTestId("all-tool-template-library"));
+		expect(onOpenStudioPage).toHaveBeenCalledWith("templates");
+	});
+
+	it("filters all-tools by the search query", () => {
+		renderOverlay();
+		fireEvent.click(screen.getByTestId("rail-btn-all"));
+		const search = screen.getByLabelText("canvas.tools.searchPlaceholder");
+		fireEvent.change(search, { target: { value: "upscale" } });
+		expect(screen.getByTestId("all-tool-upscale")).toBeTruthy();
+		expect(screen.queryByTestId("all-tool-short-drama")).toBeNull();
+		fireEvent.change(search, { target: { value: "zzzz-no-match" } });
+		expect(screen.getByText("canvas.tools.empty")).toBeTruthy();
 	});
 
 	it("closes the drawer on Escape and outside pointerdown", () => {
@@ -142,7 +164,7 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 
 		fireEvent.click(screen.getByTestId("rail-btn-nodes"));
 		const popover = document.createElement("div");
-		popover.className = "otv-popover";
+		popover.className = "cc-popover";
 		document.body.appendChild(popover);
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(screen.getByTestId("canvas-drawer")).toBeTruthy();
@@ -170,10 +192,10 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 
 		for (const category of ["palette", "composition", "rhythm", "camera"]) {
 			fireEvent.click(screen.getByTestId(`material-category-${category}`));
-			const cards = screen.getByTestId("material-grid").querySelectorAll(".otv-material-card");
+			const cards = screen.getByTestId("material-grid").querySelectorAll(".cc-material-card");
 			expect(cards.length).toBeGreaterThan(0);
 			for (const card of cards) {
-				expect(card.querySelector(".otv-material-visual-card img, .otv-material-visual-card svg")).toBeTruthy();
+				expect(card.querySelector(".cc-material-visual-card img, .cc-material-visual-card svg")).toBeTruthy();
 			}
 		}
 	});
@@ -199,7 +221,7 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		expect(screen.getByTestId("canvas-drawer").getAttribute("data-drawer-mode")).toBe("floating");
 
 		fireEvent.click(screen.getByTestId("canvas-drawer-expand"));
-		expect(screen.getByTestId("canvas-drawer").className).toContain("otv-drawer-expanded");
+		expect(screen.getByTestId("canvas-drawer").className).toContain("cc-drawer-expanded");
 		expect(localStorage.getItem("astravia.content.drawerExpanded")).toBe("true");
 
 		fireEvent.click(screen.getByTestId("canvas-drawer-pin"));
@@ -275,7 +297,7 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		renderOverlay();
 
 		fireEvent.click(screen.getByTestId("rail-btn-nodes"));
-		const nodeChips = document.querySelectorAll(".otv-chip-rail .otv-chip");
+		const nodeChips = document.querySelectorAll(".cc-chip-rail .cc-chip");
 		expect(nodeChips.length).toBeGreaterThanOrEqual(11);
 		expect(screen.getByRole("button", { name: "canvas.rail.filterAll" }).className).toContain("active");
 		// Every node kind is filterable from the sidebar, including script / stage3d / director.
@@ -284,7 +306,7 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		}
 
 		fireEvent.click(screen.getByTestId("rail-btn-assets"));
-		expect(document.querySelectorAll(".otv-chip-rail .otv-chip").length).toBeGreaterThan(0);
+		expect(document.querySelectorAll(".cc-chip-rail .cc-chip").length).toBeGreaterThan(0);
 		expect(screen.getByRole("button", { name: "canvas.rail.filterAll" }).className).toContain("active");
 	});
 
@@ -333,8 +355,8 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		});
 
 		fireEvent.click(screen.getByTestId("rail-btn-nodes"));
-		expect(document.querySelector(".otv-node-thumb img")).toBeTruthy();
-		expect(document.querySelector(".otv-list-row.active")).toBeTruthy();
+		expect(document.querySelector(".cc-node-thumb img")).toBeTruthy();
+		expect(document.querySelector(".cc-list-row.active")).toBeTruthy();
 		fireEvent.click(screen.getByTitle("canvas.nodes.run"));
 		fireEvent.click(screen.getByTitle("canvas.nodes.duplicate"));
 		fireEvent.click(screen.getByTitle("canvas.nodes.delete"));
@@ -388,7 +410,7 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		const imageTile = screen.getByTestId("canvas-asset-img");
 		expect(screen.getByTestId("canvas-asset-aud")).toBeTruthy();
 		expect(imageTile.getAttribute("draggable")).toBe("false");
-		const preview = imageTile.querySelector(".otv-asset-tile-preview") as HTMLElement;
+		const preview = imageTile.querySelector(".cc-asset-tile-preview") as HTMLElement;
 		expect(preview.getAttribute("draggable")).toBe("true");
 		const transferred = new Map<string, string>();
 		const dragStart = createEvent.dragStart(preview);
@@ -421,9 +443,9 @@ describe("GraphOverlayLayer left rail and floating drawer shell", () => {
 		renderOverlay({ onUploadAssets });
 		fireEvent.click(screen.getByTestId("rail-btn-assets"));
 		const tabs = screen.getByTestId("asset-tab-local").parentElement as HTMLElement;
-		expect(tabs.className).toContain("otv-asset-tabs");
-		expect(tabs.querySelectorAll(".otv-chip")).toHaveLength(4);
-		expect(document.querySelector(".otv-asset-upload-btn")).toBeNull();
+		expect(tabs.className).toContain("cc-asset-tabs");
+		expect(tabs.querySelectorAll(".cc-chip")).toHaveLength(4);
+		expect(document.querySelector(".cc-asset-upload-btn")).toBeNull();
 		const input = screen.getByTestId("canvas-asset-upload-input") as HTMLInputElement;
 		const clickSpy = vi.spyOn(input, "click").mockImplementation(() => undefined);
 		fireEvent.click(screen.getByTestId("asset-tab-upload"));

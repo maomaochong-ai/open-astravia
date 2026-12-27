@@ -1,5 +1,5 @@
 import { TEMPLATE_MEDIA_ASSETS } from "../assets/template-media";
-import { UPSTREAM_COVERS, UPSTREAM_STILLS } from "../assets/preview-assets";
+import { TEMPLATE_COVERS, TEMPLATE_STILLS } from "../assets/preview-assets";
 import cyberChanganSample from "../assets/samples/cyber-changan.mp4";
 import midnightTrainSample from "../assets/samples/midnight-train.mp4";
 import neonRainSample from "../assets/samples/neon-rain.mp4";
@@ -186,8 +186,8 @@ function placeholderMediaSet(
 ): TemplateMediaSet {
 	const key = item.id.replace(/^case-/, "");
 	const images = [
-		UPSTREAM_STILLS[key as keyof typeof UPSTREAM_STILLS],
-		UPSTREAM_COVERS[key as keyof typeof UPSTREAM_COVERS],
+		TEMPLATE_STILLS[key as keyof typeof TEMPLATE_STILLS],
+		TEMPLATE_COVERS[key as keyof typeof TEMPLATE_COVERS],
 	].filter((value): value is string => Boolean(value));
 	const videos = rotated(ALL_SAMPLES, rotation % ALL_SAMPLES.length);
 	const voices = rotated(ALL_VOICES, rotation % ALL_VOICES.length);
@@ -210,8 +210,8 @@ export function templateMediaSetFor(item: FeaturedCanvasCase): TemplateMediaSet 
 			return CYBER_CHANGAN_MEDIA;
 		case "case-midnight-call": {
 			const images = [
-				UPSTREAM_COVERS["midnight-call"],
-				UPSTREAM_STILLS["midnight-call"],
+				TEMPLATE_COVERS["midnight-call"],
+				TEMPLATE_STILLS["midnight-call"],
 			].filter((value): value is string => Boolean(value));
 			return {
 				images,
@@ -222,8 +222,8 @@ export function templateMediaSetFor(item: FeaturedCanvasCase): TemplateMediaSet 
 		}
 		case "case-xianxia-sword": {
 			const images = [
-				UPSTREAM_STILLS["xianxia-sword"],
-				UPSTREAM_COVERS["xianxia-sword"],
+				TEMPLATE_STILLS["xianxia-sword"],
+				TEMPLATE_COVERS["xianxia-sword"],
 			].filter((value): value is string => Boolean(value));
 			return {
 				images,

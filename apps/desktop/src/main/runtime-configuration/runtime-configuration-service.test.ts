@@ -1,3 +1,4 @@
+import { AGENT_SWARM_CONFIGURATION_ID } from "@astravia/agent-swarm";
 import {
 	CODING_AGENT_COMPACTION_CONFIGURATION,
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
@@ -37,6 +38,7 @@ describe("DesktopRuntimeConfigurationService", () => {
 
 		expect(catalog.entries.map(({ configurationId }) => configurationId)).toEqual([
 			ASTRAVIA_OCR_CONFIGURATION_ID,
+			AGENT_SWARM_CONFIGURATION_ID,
 			CODING_AGENT_COMPACTION_CONFIGURATION_ID,
 			CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
 			CODING_IMAGE_CONFIGURATION_ID,
@@ -49,6 +51,22 @@ describe("DesktopRuntimeConfigurationService", () => {
 			id: "model-input-images",
 			support: "native",
 		});
+		await harness.service.close();
+	});
+
+	it("persists swarm settings and rejects invalid worker limits", async () => {
+		const harness = createHarness();
+		await harness.service.set(AGENT_SWARM_CONFIGURATION_ID, { maxActiveWorkers: 3 });
+		expect(harness.readAgentSettings().swarm).toEqual({
+			enabled: true,
+			maxActiveWorkers: 3,
+			maxWorkersPerSwarm: 16,
+			workerDefaultModel: "",
+			dangerousCommandFlags: "--dangerously-skip-permissions,--yolo",
+			sandboxReadOnlyPaths: "",
+		});
+		await expect(harness.service.set(AGENT_SWARM_CONFIGURATION_ID, { maxActiveWorkers: 99 })).rejects.toThrow();
+		expect(harness.service.readSwarmSettings()).toMatchObject({ maxActiveWorkers: 3, maxWorkersPerSwarm: 16 });
 		await harness.service.close();
 	});
 

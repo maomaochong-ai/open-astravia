@@ -9,12 +9,19 @@
 } from "@astravia-org/plugin-sdk";
 import { PluginMediaError } from "@astravia-org/plugin-sdk";
 import type { ImageRepository } from "./image-repository";
+import {
+	type ImageMode,
+	isModelChoiceEnabled,
+	resolveImageModelChoice,
+	supportsImageMode,
+} from "./model-choice";
 import { EDIT_IMAGE_TOOL_DESCRIPTION, GENERATE_IMAGE_TOOL_DESCRIPTION } from "./tool-descriptions";
 
 interface GenerateImageInput {
 	description?: string;
 	prompt: string;
 	size?: string;
+	model?: string;
 }
 
 interface EditImageInput extends GenerateImageInput {
@@ -36,6 +43,12 @@ const sizeSchema = {
 		"Output dimensions as WIDTHxHEIGHT. Choose a size matching the requested aspect ratio; omit for 1024x1024.",
 };
 
+const modelSchema = {
+	type: "string",
+	description:
+		"Optional image-model selector id from the available image models list. Only honored when the image-generation setting for this operation is 'model selection'; ignored otherwise. Omit to use the default automatic selection.",
+};
+
 const generateParameters = {
 	type: "object",
 	properties: {
@@ -46,6 +59,7 @@ const generateParameters = {
 				"Detailed English image prompt including subject, style, lighting, and composition.",
 		},
 		size: sizeSchema,
+		model: modelSchema,
 	},
 	required: ["prompt"],
 	additionalProperties: false,
@@ -70,6 +84,7 @@ const editParameters = {
 				"Absolute local image path. Use this instead of sourceImageId for uploaded or attached files.",
 		},
 		size: sizeSchema,
+		model: modelSchema,
 	},
 	required: ["prompt"],
 	additionalProperties: false,
@@ -86,7 +101,13 @@ function cards(images: PluginImageRef[]): unknown[] {
 	];
 }
 
-function result(kind: "generated" | "edited", images: PluginImageRef[]): Record<string, unknown> {
+interface ImageModelRoute {
+	readonly providerId: string;
+	readonly modelId?: string;
+	readonly source: "model-choice" | "auto" | "pinned";
+}
+
+function result(kind: "generated" | "edited", images: PluginImageRef[], imageModel: ImageModelRoute): Record<string, unknown> {
 	const marker =
 		images.length > 0
 			? `${IMAGE_REFS_OPEN}${JSON.stringify(images)}${IMAGE_REFS_CLOSE}`
@@ -99,6 +120,12 @@ function result(kind: "generated" | "edited", images: PluginImageRef[]): Record<
 				: `Edited ${images.length} image(s). ${marker}`,
 		images,
 		cards: cards(images),
+		// 回传本次实际使用的模型，模型下一轮才能判断沿用还是换一个。
+		imageModel: {
+			providerId: imageModel.providerId,
+			...(imageModel.modelId ? { modelId: imageModel.modelId } : {}),
+			source: imageModel.source,
+		},
 	};
 }
 
@@ -134,21 +161,12 @@ function dimensionsFromSize(size: string | undefined): { width: number; height: 
 	return width > 0 && height > 0 ? { width, height } : undefined;
 }
 
-function supportsMode(provider: PluginMediaProviderDescriptor, mode: PluginMediaGenerationMode): boolean {
-	return provider.capabilities.some(
-		(capability) =>
-			capability.operation === "generate" &&
-			capability.kind === "image" &&
-			capability.modes.includes(mode),
-	);
-}
-
 export function selectImageProvider(
 	providers: readonly PluginMediaProviderDescriptor[],
 	mode: PluginMediaGenerationMode,
 	preferredProviderId?: string,
 ): PluginMediaProviderDescriptor {
-	const candidates = providers.filter((provider) => supportsMode(provider, mode));
+	const candidates = providers.filter((provider) => supportsImageMode(provider, mode));
 	if (preferredProviderId && preferredProviderId !== AUTO_PROVIDER_ID) {
 		const preferred = candidates.find((provider) => provider.id === preferredProviderId);
 		if (preferred) return preferred;
@@ -169,17 +187,27 @@ export function selectImageProvider(
 	return provider;
 }
 
+type ImageGenerateCapability = Extract<
+	PluginMediaProviderDescriptor["capabilities"][number],
+	{ operation: "generate" }
+>;
+
+function imageCapabilities(
+	provider: PluginMediaProviderDescriptor,
+	mode: PluginMediaGenerationMode,
+): ImageGenerateCapability[] {
+	return provider.capabilities.filter(
+		(capability): capability is ImageGenerateCapability =>
+			capability.operation === "generate" && capability.kind === "image" && capability.modes.includes(mode),
+	);
+}
+
 export function selectImageModel(
 	provider: PluginMediaProviderDescriptor,
 	mode: PluginMediaGenerationMode,
 	preferredModelId?: string,
 ): string | undefined {
-	const capabilities = provider.capabilities.filter(
-		(
-			capability,
-		): capability is Extract<PluginMediaProviderDescriptor["capabilities"][number], { operation: "generate" }> =>
-			capability.operation === "generate" && capability.kind === "image" && capability.modes.includes(mode),
-	);
+	const capabilities = imageCapabilities(provider, mode);
 	if (preferredModelId) {
 		const available = capabilities.some(
 			(capability) =>
@@ -207,14 +235,35 @@ export function selectImageModel(
 
 async function findProviderAndModel(
 	ctx: PluginContext,
-	mode: PluginMediaGenerationMode,
-): Promise<{ providerId: string; modelId?: string }> {
+	mode: ImageMode,
+	requestedSelection: string | undefined,
+): Promise<ImageModelRoute> {
 	const providers = await ctx.media.listProviders();
 	const settings = await ctx.official.agent.getImageGeneration();
+	if (isModelChoiceEnabled(settings, mode)) {
+		const selected = requestedSelection
+			? resolveImageModelChoice(providers, mode, requestedSelection.trim())
+			: undefined;
+		if (selected) {
+			const provider = providers.find((candidate) => candidate.id === selected.providerId);
+			return {
+				providerId: selected.providerId,
+				modelId: selected.modelId ?? (provider ? selectImageModel(provider, mode, undefined) : undefined),
+				source: "model-choice",
+			};
+		}
+		// 未传、传错或选了不支持的模型时宽容回退到默认自动选择，不阻断出图。
+		const provider = selectImageProvider(providers, mode, undefined);
+		return { providerId: provider.id, modelId: selectImageModel(provider, mode, undefined), source: "auto" };
+	}
 	const preferredProviderId = mode === "text-to-image" ? settings.textToImageProviderId : settings.imageToImageProviderId;
 	const preferredModelId = mode === "text-to-image" ? settings.textToImageModelId : settings.imageToImageModelId;
 	const provider = selectImageProvider(providers, mode, preferredProviderId);
-	return { providerId: provider.id, modelId: selectImageModel(provider, mode, preferredModelId) };
+	return {
+		providerId: provider.id,
+		modelId: selectImageModel(provider, mode, preferredModelId),
+		source: preferredProviderId ? "pinned" : "auto",
+	};
 }
 
 function requireImageArtifact(artifact: PluginMediaArtifact | undefined): PluginMediaArtifact {
@@ -230,18 +279,18 @@ function requireImageArtifact(artifact: PluginMediaArtifact | undefined): Plugin
 
 async function generateThroughMedia(
 	ctx: PluginContext,
-	input: { prompt: string; size?: string },
+	input: { prompt: string; size?: string; model?: string },
 	source?: PluginMediaInput,
-): Promise<{ blob: PluginStoredBlobRef; providerId: string }> {
-	const mode = source ? "image-to-image" : "text-to-image";
-	const { providerId, modelId } = await findProviderAndModel(ctx, mode);
+): Promise<{ blob: PluginStoredBlobRef; providerId: string; imageModel: ImageModelRoute }> {
+	const mode: ImageMode = source ? "image-to-image" : "text-to-image";
+	const route = await findProviderAndModel(ctx, mode, input.model);
 	const submitted = await ctx.media.submit({
 		operation: "generate",
-		providerId,
+		providerId: route.providerId,
 		kind: "image",
 		mode,
 		prompt: input.prompt,
-		modelId,
+		modelId: route.modelId,
 		dimensions: dimensionsFromSize(input.size),
 		inputs: source ? [source] : [],
 	});
@@ -256,7 +305,8 @@ async function generateThroughMedia(
 		if (saved.type !== "plugin-blob") throw new Error("Generated image was not saved to plugin storage");
 		return {
 			blob: { id: saved.blobId, url: saved.url, mimeType: saved.mimeType },
-			providerId,
+			providerId: route.providerId,
+			imageModel: route,
 		};
 	} finally {
 		await ctx.artifacts.release(artifact).catch(() => undefined);
@@ -282,7 +332,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 		timeoutMs: 300_000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {
-			let generated: { blob: PluginStoredBlobRef; providerId: string };
+			let generated: { blob: PluginStoredBlobRef; providerId: string; imageModel: ImageModelRoute };
 			try {
 				generated = await generateThroughMedia(ctx, trigger.input);
 			} catch (error) {
@@ -294,7 +344,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 				sessionId: session.id,
 			});
 			openHistoryTab(ctx, session);
-			return result("generated", [image]);
+			return result("generated", [image], generated.imageModel);
 		},
 	});
 
@@ -336,11 +386,12 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 					? { kind: "image", source: { type: "workspace-file", path: input.sourceImagePath } }
 					: null;
 			if (!source) throw new Error("Image source was not found");
-			let generated: { blob: PluginStoredBlobRef; providerId: string };
+			let generated: { blob: PluginStoredBlobRef; providerId: string; imageModel: ImageModelRoute };
 			try {
 				generated = await generateThroughMedia(ctx, {
 					prompt: input.prompt,
 					size: input.size,
+					model: input.model,
 				}, source);
 			} catch (error) {
 				if (error instanceof PluginMediaError) return mediaFailure(error);
@@ -357,7 +408,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 				sessionId: session.id,
 			});
 			openHistoryTab(ctx, session);
-			return result("edited", [image]);
+			return result("edited", [image], generated.imageModel);
 		},
 	});
 }

@@ -19,13 +19,22 @@ import {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_PLAN_MODE_OBSERVATION,
 	CODING_AGENT_PLAN_MODE_STATE_READ,
+	CODING_AGENT_SWARM_ROLE_SET,
 } from "./plan-mode-session-extension-contract.js";
+import type { SwarmAccessRole, SwarmVerifierCommandContext } from "./plan-mode-tool-policy.js";
+import type { SwarmClaimScope } from "./swarm-path-policy.js";
 import { createExitPlanModeTool } from "./tool/index.js";
 
 /** 其他产品能力（工具面闸门、执行闸门、Hook 宿主）读取权限状态的窄口。 */
 export interface CodingAgentPlanModeExtensionRuntime {
 	readPermissionMode(): CodingAgentPlanModeState["permissionMode"];
 	bindForTurn(): PlanModeTurnBinding;
+	/** 当前会话的蜂巢访问角色；未进入蜂巢时为 null。 */
+	readSwarmRole(): SwarmAccessRole | null;
+	/** 核实者可运行检查的工蜂工作副本；其他角色为 undefined。 */
+	readSwarmVerifier(): SwarmVerifierCommandContext | undefined;
+	/** 共享目录模式下该工蜂声明的可写路径；其他角色为 undefined。 */
+	readSwarmClaims(): SwarmClaimScope | undefined;
 }
 
 export const CODING_AGENT_PLAN_MODE_RUNTIME = defineSessionExtensionService<CodingAgentPlanModeExtensionRuntime>(
@@ -70,11 +79,47 @@ export function createCodingAgentPlanModeSessionExtension(
 			const service: CodingAgentPlanModeExtensionRuntime = {
 				readPermissionMode: () => runtime.readPermissionMode(),
 				bindForTurn: () => runtime.bindForTurn(),
+				readSwarmRole: () => runtime.readSwarmRole(),
+				readSwarmVerifier: () => runtime.readSwarmVerifier(),
+				readSwarmClaims: () => runtime.readSwarmClaims(),
 			};
 			return {
 				contributions: [
 					{ kind: "service", token: CODING_AGENT_PLAN_MODE_RUNTIME, value: service },
 					{ kind: "endpoint", token: CODING_AGENT_PLAN_MODE_STATE_READ, handle: () => runtime.readState() },
+					{
+						kind: "endpoint",
+						token: CODING_AGENT_SWARM_ROLE_SET,
+						handle: ({ role, verifier, claims }) => {
+							if (role !== null && role !== "coordinator" && role !== "reader" && role !== "worker") {
+								throw new Error(`Unknown swarm access role: ${String(role)}`);
+							}
+							runtime.setSwarmRole(role, {
+								...(role === "reader" && verifier
+									? {
+											verifier: {
+												cwd: String(verifier.cwd),
+												copies: (verifier.copies ?? []).map(
+													(copy: { readonly worker: string; readonly cwd: string }) => ({
+														worker: String(copy.worker),
+														cwd: String(copy.cwd),
+													}),
+												),
+											},
+										}
+									: {}),
+								...(role === "worker" && claims
+									? {
+											claims: {
+												cwd: String(claims.cwd),
+												paths: (claims.paths ?? []).map((path: string) => String(path)),
+											},
+										}
+									: {}),
+							});
+							return { role: runtime.readSwarmRole() };
+						},
+					},
 					{
 						kind: "endpoint",
 						token: CODING_AGENT_PERMISSION_MODE_SET,

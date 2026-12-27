@@ -11,7 +11,7 @@ export interface ContentMediaSize {
 	readonly height: number;
 }
 
-/** Upstream `shared/media-node-layout.ts` anchor widths (height derived from the ratio). */
+/** Media node layout anchor widths (height derived from the ratio). */
 const MEDIA_NODE_WIDTHS: Record<string, number> = {
 	"21:9": 368,
 	"2.39:1": 368,
@@ -63,7 +63,7 @@ const EMPTY_NODE_SIZES: Partial<Record<ContentNodeKind, ContentNodeSize>> = {
 	output: { width: 280, height: 150 },
 };
 
-/** Upstream `getNodeWidthForAspect`: anchor width for a produced asset's width/height ratio. */
+/** Node width for aspect: anchor width for a produced asset's width/height ratio. */
 export function getMediaNodeWidthForAspect(width: number, height: number): number {
 	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
 		return DEFAULT_MEDIA_WIDTH;
@@ -115,7 +115,7 @@ export function getContentNodeSize(
 	// Editor keeps its fixed default card only when neither media nor an aspect ratio is known.
 	if (mediaSized && (kind !== "editor" || hasMediaDimensions || Boolean(aspectRatio?.trim()))) {
 		if (hasMediaDimensions && media) {
-			// Match the produced asset ratio (upstream resolveMediaStageLayout) so the stage fills the card.
+			// Match the produced asset ratio so the stage fills the card.
 			const width = getMediaNodeWidthForAspect(media.width, media.height);
 			const ratio = media.width / media.height;
 			const boundedRatio =

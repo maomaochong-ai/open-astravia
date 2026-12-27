@@ -27,6 +27,9 @@ export const FRAME_FEISHU_LOGOUT = "feishu_logout" as const;
 /** 只向 ready 事件里声明 CAPABILITY_AUTOMATION_DELIVERY 的 sidecar 发送。 */
 export const FRAME_AUTOMATION_DELIVERY = "automation_delivery" as const;
 export const CAPABILITY_AUTOMATION_DELIVERY = "automation_delivery" as const;
+export const FRAME_ACCESS_PAIRING_START = "access_pairing_start" as const;
+export const FRAME_ACCESS_PAIRING_CANCEL = "access_pairing_cancel" as const;
+export const CAPABILITY_ACCESS_PAIRING = "access_pairing" as const;
 
 /** 自动化结果的投递回执，与投递帧的 requestId 对应。 */
 export const EVENT_AUTOMATION_DELIVERY_RESULT = "automation_delivery_result" as const;
@@ -54,6 +57,8 @@ export const EVENT_FEISHU_QR = "feishu_qr" as const;
 export const EVENT_FEISHU_BIND_STATUS = "feishu_bind_status" as const;
 export const EVENT_FEISHU_BOUND = "feishu_bound" as const;
 export const EVENT_FEISHU_UNBOUND = "feishu_unbound" as const;
+export const EVENT_ACCESS_PAIRED = "access_paired" as const;
+export const EVENT_ACCESS_PAIRING_ENDED = "access_pairing_ended" as const;
 
 // =============================================================================
 // Shared payload types
@@ -78,6 +83,8 @@ export interface FeishuConfig {
 	 * switches to the Lark host by itself for a Lark tenant.
 	 */
 	accountsDomain?: string;
+	allowedUserIds?: string[];
+	groupPolicy?: string;
 }
 
 /**
@@ -96,6 +103,8 @@ export interface FeishuConfig {
 export interface WechatConfig {
 	enabled: boolean;
 	statePath?: string;
+	allowedUserIds?: string[];
+	groupPolicy?: string;
 }
 
 /**
@@ -105,6 +114,7 @@ export interface WechatConfig {
 export interface TelegramConfig {
 	botToken: string;
 	allowedUserIds?: number[];
+	groupPolicy?: string;
 }
 
 /**
@@ -116,12 +126,14 @@ export interface SlackConfig {
 	appToken: string;
 	allowedUserIds?: string[];
 	allowedChannelIds?: string[];
+	groupPolicy?: string;
 }
 
 export interface DiscordConfig {
 	botToken: string;
 	allowedUserIds?: string[];
 	allowedGuildIds?: string[];
+	groupPolicy?: string;
 }
 
 /**
@@ -156,6 +168,7 @@ export interface SignalConfig {
 	 */
 	ownsConfigDir?: boolean;
 	allowedNumbers?: string[];
+	groupPolicy?: string;
 	attachmentsDir?: string;
 }
 
@@ -169,6 +182,7 @@ export interface WhatsappConfig {
 	enabled: boolean;
 	statePath?: string;
 	allowedNumbers?: string[];
+	groupPolicy?: string;
 }
 
 /**
@@ -181,6 +195,7 @@ export interface IMessageConfig {
 	enabled: boolean;
 	dbPath?: string;
 	allowedHandles?: string[];
+	groupPolicy?: string;
 }
 
 export interface SessionStateEntry {
@@ -359,6 +374,17 @@ export interface AutomationDeliveryFrame {
 	text: string;
 }
 
+export interface AccessPairingStartFrame {
+	type: typeof FRAME_ACCESS_PAIRING_START;
+	code: string;
+	ttlSeconds: number;
+	confirmReply?: string;
+}
+
+export interface AccessPairingCancelFrame {
+	type: typeof FRAME_ACCESS_PAIRING_CANCEL;
+}
+
 export type InboundFrame =
 	| InitFrame
 	| ConfigUpdateFrame
@@ -371,7 +397,9 @@ export type InboundFrame =
 	| SignalLogoutFrame
 	| FeishuBindStartFrame
 	| FeishuLogoutFrame
-	| AutomationDeliveryFrame;
+	| AutomationDeliveryFrame
+	| AccessPairingStartFrame
+	| AccessPairingCancelFrame;
 
 // =============================================================================
 // Outbound events (child → parent)
@@ -599,6 +627,17 @@ export interface FeishuUnboundEvent {
 	reason?: string;
 }
 
+export interface AccessPairedEvent {
+	type: typeof EVENT_ACCESS_PAIRED;
+	platform: string;
+	userId: string;
+}
+
+export interface AccessPairingEndedEvent {
+	type: typeof EVENT_ACCESS_PAIRING_ENDED;
+	reason: string;
+}
+
 export type OutboundEvent =
 	| ReadyEvent
 	| AutomationDeliveryResultEvent
@@ -622,7 +661,9 @@ export type OutboundEvent =
 	| FeishuQREvent
 	| FeishuBindStatusEvent
 	| FeishuBoundEvent
-	| FeishuUnboundEvent;
+	| FeishuUnboundEvent
+	| AccessPairedEvent
+	| AccessPairingEndedEvent;
 
 // =============================================================================
 // Encode / decode helpers
@@ -671,6 +712,8 @@ export function decodeEvent(line: string): OutboundEvent | null {
 		case EVENT_FEISHU_BIND_STATUS:
 		case EVENT_FEISHU_BOUND:
 		case EVENT_FEISHU_UNBOUND:
+		case EVENT_ACCESS_PAIRED:
+		case EVENT_ACCESS_PAIRING_ENDED:
 			return parsed as OutboundEvent;
 		default:
 			throw new Error(`hostproto: unknown event type "${parsed.type}"`);

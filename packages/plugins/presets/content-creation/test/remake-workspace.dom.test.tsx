@@ -536,7 +536,9 @@ describe("RemakeWorkspace alignment", () => {
 		const { runtime, save, applyRemakePlan } = await openWorkspace(draftRecord());
 		await waitFor(() => expect(screen.getByTestId("remake-ws-cast-model")).toBeTruthy());
 		const imageSelect = screen.getByTestId("remake-ws-cast-model") as HTMLSelectElement;
-		const videoSelect = screen.getByTestId("remake-ws-video-model") as HTMLSelectElement;
+		fireEvent.click(screen.getByTestId("remake-ws-settings-toggle"));
+		expect(screen.getByTestId("remake-ws-settings-modal").getAttribute("role")).toBe("dialog");
+		const videoSelect = (await screen.findByTestId("remake-ws-video-model")) as HTMLSelectElement;
 		expect(Array.from(imageSelect.options).map((option) => option.value)).toEqual(["", "p-img::img-1"]);
 		fireEvent.change(imageSelect, { target: { value: "p-img::img-1" } });
 		await waitFor(() => {
@@ -550,8 +552,10 @@ describe("RemakeWorkspace alignment", () => {
 			const saved = save.mock.calls.at(-1)?.[1] as Array<{
 				settings?: { videoModel?: { providerId: string; modelId: string } };
 			}>;
-			expect(saved[0]?.settings?.videoModel).toEqual({ providerId: "p-vid", modelId: "vid-1" });
-		});
+				expect(saved[0]?.settings?.videoModel).toEqual({ providerId: "p-vid", modelId: "vid-1" });
+			});
+			fireEvent.click(screen.getByTestId("remake-ws-settings-done"));
+			expect(screen.queryByTestId("remake-ws-settings-modal")).toBeNull();
 
 		// apply against an empty canvas so the confirm dialog is skipped, and check models reach the mapper
 		(runtime.workspace.load as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -722,6 +726,7 @@ describe("RemakeWorkspace alignment", () => {
 
 	it("switches the shot source to text-to-video and passes it to apply", async () => {
 		const { runtime, save, applyRemakePlan } = await openWorkspace(draftRecord());
+		fireEvent.click(await screen.findByTestId("remake-ws-settings-toggle"));
 		const sourceSelect = (await screen.findByTestId("remake-ws-shot-source")) as HTMLSelectElement;
 		fireEvent.change(sourceSelect, { target: { value: "text-to-video" } });
 		await waitFor(() =>
@@ -901,6 +906,7 @@ describe("RemakeWorkspace alignment", () => {
 		});
 		fireEvent.click(screen.getByTestId("remake-stage-review"));
 		const item = await screen.findByTestId("remake-review-item-0");
+		expect(screen.getByTestId("remake-stage-review-modal").getAttribute("role")).toBe("dialog");
 		expect(item.textContent).toContain("S02");
 		expect(item.textContent).toContain("节奏拖沓");
 		expect(screen.getByTestId("remake-stage-review-panel").textContent).toContain("remake.stage.reviewNote");
@@ -1206,5 +1212,48 @@ describe("RemakeWorkspace alignment", () => {
 			).toHaveBeenCalledWith("remake.error.staleWorkflow"),
 		);
 		expect(stalePrepare).not.toHaveBeenCalled();
+	});
+
+	it("cycles through three distinct direction suggestion sets across regenerations", async () => {
+		await openWorkspace(draftRecord());
+		fireEvent.click(screen.getByTestId("remake-ws-step-1"));
+		const firstTitle = () => document.querySelector(".rmk-ws-sug .rmk-ws-sug-title")?.textContent;
+		const titles = [firstTitle()];
+		fireEvent.click(screen.getByTestId("remake-ws-regenerate"));
+		titles.push(firstTitle());
+		fireEvent.click(screen.getByTestId("remake-ws-regenerate"));
+		titles.push(firstTitle());
+		expect(new Set(titles).size).toBe(3);
+	});
+
+	it("lets the cast card description be edited and saves it with the plan", async () => {
+		const { save } = await openWorkspace(draftRecord());
+		fireEvent.click(screen.getByTestId("remake-ws-step-2"));
+		const description = screen.getAllByLabelText("remake.character.description")[0] as HTMLInputElement;
+		fireEvent.change(description, { target: { value: "沉默寡言的夜班侦探" } });
+		await waitFor(() => {
+			const saved = save.mock.calls.at(-1)?.[1] as Array<{ plan: { characters: Array<{ description?: string }> } }>;
+			expect(saved[0]?.plan.characters[0]?.description).toBe("沉默寡言的夜班侦探");
+		});
+	});
+
+	it("plays a generated shot preview from the production stage card", async () => {
+		const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+		await openWorkspace(producedRecord());
+		const card = await screen.findByTestId("remake-shot-card-0");
+		const video = await waitFor(() => {
+			const element = card.querySelector("video.rmk-stage-shot-preview");
+			expect(element).toBeTruthy();
+			return element as HTMLVideoElement;
+		});
+		expect(video.getAttribute("src")).toBe("https://x/shot1.mp4");
+		const button = card.querySelector(".rmk-stage-shot-play") as HTMLButtonElement;
+		expect(button).toBeTruthy();
+		fireEvent.click(button);
+		expect(play).toHaveBeenCalledOnce();
+		Object.defineProperty(video, "paused", { value: false, configurable: true });
+		fireEvent.click(button);
+		expect(pause).toHaveBeenCalled();
 	});
 });

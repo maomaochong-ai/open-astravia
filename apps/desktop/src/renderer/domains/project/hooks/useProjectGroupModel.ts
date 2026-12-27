@@ -283,6 +283,7 @@ export function useProjectGroupModel({
 				onRenameSession(projectCwd, session.path, name);
 				return;
 			}
+			if (session.kind === "agent-swarm") return;
 			void window.astravia.agentTeams
 				.renameSession({ id: session.teamSessionId, coordinationSessionPath: session.path }, name)
 				.then(() => {

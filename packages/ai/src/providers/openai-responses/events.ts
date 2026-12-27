@@ -2,7 +2,11 @@ import type OpenAI from "openai";
 import type { ResponseCreateParamsStreaming, ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import { calculateCost } from "../../models.js";
 import { AIStreamProtocolError } from "../../protocol/index.js";
-import { EmptyProviderStreamError, TruncatedProviderStreamError } from "../../provider-kit/index.js";
+import {
+	EmptyProviderStreamError,
+	MalformedToolCallTracker,
+	TruncatedProviderStreamError,
+} from "../../provider-kit/index.js";
 import type { LanguageModelStreamEvent } from "../../runtime/language-model-adapter.js";
 import type {
 	Api,
@@ -14,7 +18,7 @@ import type {
 	ToolCall,
 	Usage,
 } from "../../types.js";
-import { parseStreamingJson } from "../../utils/json-parse.js";
+import { parseStreamingJson, parseToolArgumentsStrict } from "../../utils/json-parse.js";
 import { validateResponsesStreamEvent } from "./response-schema.js";
 
 export interface OpenAIResponsesStreamOptions {
@@ -72,6 +76,7 @@ export async function processResponsesStream<TApi extends Api>(
 	options?: OpenAIResponsesStreamOptions,
 ): Promise<void> {
 	const itemTracker = new ResponsesItemTracker(model);
+	const malformedToolCalls = new MalformedToolCallTracker();
 	let receivedProviderEvent = false;
 
 	for await (const value of openaiStream) {
@@ -155,7 +160,7 @@ export async function processResponsesStream<TApi extends Api>(
 			block.arguments = parseStreamingJson(event.arguments);
 		} else if (event.type === "response.output_item.done") {
 			const state = itemTracker.take(event);
-			finalizeOutputItem(event, state, output, stream, model);
+			finalizeOutputItem(event, state, output, stream, model, malformedToolCalls);
 		} else if (event.type === "response.completed" || event.type === "response.incomplete") {
 			if (itemTracker.size > 0) {
 				throw protocolError(model, "Response completed with unfinished output items", {
@@ -163,6 +168,7 @@ export async function processResponsesStream<TApi extends Api>(
 				});
 			}
 			applyCompletedResponse(event.response, output, model, options);
+			malformedToolCalls.assertSettled(output, model);
 			// 回复到此完整。不等连接关闭：有的中转会继续挂着连接，或随后异常断开，把已完成的回复变成失败。
 			return;
 		} else if (event.type === "error") {
@@ -194,6 +200,7 @@ function finalizeOutputItem<TApi extends Api>(
 	output: AssistantMessage,
 	stream: ResponsesEventSink,
 	model: Model<TApi>,
+	malformedToolCalls: MalformedToolCallTracker,
 ): void {
 	const item = event.item;
 	if (item.type === "reasoning" && state.kind === "reasoning") {
@@ -217,11 +224,20 @@ function finalizeOutputItem<TApi extends Api>(
 		return;
 	}
 	if (item.type === "function_call" && state.kind === "function_call") {
+		const rawArgs = state.partialJson || item.arguments || "{}";
+		const parsed = parseToolArgumentsStrict(rawArgs);
+		let args: Record<string, unknown>;
+		if (parsed.ok) {
+			args = parsed.value;
+		} else {
+			args = parseStreamingJson(rawArgs);
+			malformedToolCalls.record(state.blockIndex);
+		}
 		const toolCall: ToolCall = {
 			type: "toolCall",
 			id: `${item.call_id}|${item.id}`,
 			name: item.name,
-			arguments: parseStreamingJson(state.partialJson || item.arguments || "{}"),
+			arguments: args,
 		};
 		output.content[state.blockIndex] = toolCall;
 		stream.push({ type: "toolcall_end", contentIndex: state.blockIndex, toolCall, partial: output });

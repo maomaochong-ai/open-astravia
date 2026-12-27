@@ -6,7 +6,7 @@
 
 ## 背景
 
-短剧改编（Remake）工作台与三步工作区（拆解与改编 / 选角与剧本 / 开拍成片）经过多轮和上游 `opentv` 的视觉对齐后，用户在十五、十六轮集中反馈了四类结构性问题：
+短剧改编（Remake）工作台与三步工作区（拆解与改编 / 选角与剧本 / 开拍成片）经过多轮和参考实现 `参考实现` 的视觉对齐后，用户在十五、十六轮集中反馈了四类结构性问题：
 
 1. 工作台左中右三栏只是同一底色上的三列排布：内容短的左栏与中间编辑区底部出现大片空白，右栏制作进度很长，栏间没有边界，无法区分三栏。
 2. 工作台顶部胶片条原先只能横向滚动、卡片固定 124px 宽；改自适应换行后卡片又被 9:16 缩略图撑到 348px 高，`+ 添加镜头` 虚线框与卡片高度不一致。
@@ -20,24 +20,24 @@
 
 1. **工作台采用「三栏都是独立全高滚动窗格」的 App Shell 模型**（`@container (min-width: 960px)`）：
    - `.rmk-workbench-main` 为 `184px minmax(0,1fr) clamp(300px,32%,420px)` 三列、`grid-template-rows: minmax(0,1fr)`、`padding: 0; overflow: hidden`；三栏各自 `min-height: 0; overflow-y: auto` 撑满高度并独立滚动。
-   - 左栏 `.rmk-workbench-plans` 与右栏 `.rmk-workbench-side` 使用 `--otv-shell-bg` 底色与全高 `border-right` / `border-left` 分隔，中间 `.rmk-workbench-editor` 使用 `--od-bg` 底色 + 16px 内边距 + 16px 子项间距（取代 `space-y-4`）。
+   - 左栏 `.rmk-workbench-plans` 与右栏 `.rmk-workbench-side` 使用 `--cc-shell-bg` 底色与全高 `border-right` / `border-left` 分隔，中间 `.rmk-workbench-editor` 使用 `--od-bg` 底色 + 16px 内边距 + 16px 子项间距（取代 `space-y-4`）。
    - 窄容器（< 960px）保持块流单列（固定高度单列 grid + `min-h-0` 项会塌陷重叠）。
 
 2. **胶片条是自适应网格，卡片内的媒体区保持紧凑固定比例**：
    - `.rmk-strip` 为 `grid-template-columns: repeat(auto-fill, minmax(124px, 1fr))`（16:9 → 208px，1:1 → 164px），卡片随容器宽度自适应并自动换行，不再横向滚动。
    - `.rmk-thumb` 默认比例统一为 `16 / 10`（与逐镜卡媒体区一致），不随素材竖屏比例把卡片撑高；缩略图区 `.rmk-pair` / `.rmk-thumb` 显式 `width: 100%`、`.rmk-shot-main` `align-items: stretch`，避免图标宽度把媒体区塌成小方块。
-   - 卡片内部顺序对齐上游胶片卡：媒体 → `.rmk-shot-meta`（`#n` 与时长同行）→ 标题 → `.rmk-shot-chips` → 贴底操作行；`+ 添加镜头` 与卡片同行时随网格行拉伸等高（`min-height: 120px` 只兜底单独成行）。
+   - 卡片内部顺序对齐胶片卡：媒体 → `.rmk-shot-meta`（`#n` 与时长同行）→ 标题 → `.rmk-shot-chips` → 贴底操作行；`+ 添加镜头` 与卡片同行时随网格行拉伸等高（`min-height: 120px` 只兜底单独成行）。
 
 3. **逐镜卡按内容定高，不随同行卡片拉伸**：`.rmk-stage-shots { align-items: start }`，`.rmk-stage-shot-main { flex: 0 0 auto }`（覆盖基础 `flex: 1 1 auto`），展开提示词的卡片变高不会把兄弟卡拉成空白卡，「查看拍摄提示词」在各卡同一位置。
 
 4. **「闭合容器」是分割线的唯一合法形态**：
-   - 多格条带（`.rmk-stage-phases` 制作进度、`.rmk-ws-formula` 公式条）改为闭合圆角容器：`border: 1px solid var(--od-border-subtle); border-radius: var(--od-radius-lg); background: var(--otv-inset); overflow: hidden`，格线只在容器内部（4/2/1 列时按奇偶与行首布置：双列偶列保留全高竖线、第 3 格起加顶线；单列去掉竖线、水平线分隔）。
+   - 多格条带（`.rmk-stage-phases` 制作进度、`.rmk-ws-formula` 公式条）改为闭合圆角容器：`border: 1px solid var(--od-border-subtle); border-radius: var(--od-radius-lg); background: var(--cc-inset); overflow: hidden`，格线只在容器内部（4/2/1 列时按奇偶与行首布置：双列偶列保留全高竖线、第 3 格起加顶线；单列去掉竖线、水平线分隔）。
    - 不再使用「单边 1px 细线」做区块分隔：顶部步骤栏底边、底部操作栏顶边、卡片内提示词/底部元信息顶边、镜头编辑器顶边、工作台顶栏底边全部移除，改由间距、表面颜色与容器边界承担。
-   - 底部操作栏 `.rmk-ws-dock` 改为浮动圆角卡片：`position: sticky; bottom: var(--od-space-12); border: 1px solid subtle; border-radius: var(--od-radius-xl); background: var(--otv-surface-1); box-shadow: var(--od-shadow-lg)`，不再做全宽顶边线；`[data-step='1']` 仍覆盖为内联透明（步骤 1 的选项栏不是浮层）。
-   - 镜头编辑器 `.adp-shot` 改为闭合内嵌卡（`--otv-inset` 底 + 四边细边 + 圆角 + 12px 内边距）。
+   - 底部操作栏 `.rmk-ws-dock` 改为浮动圆角卡片：`position: sticky; bottom: var(--od-space-12); border: 1px solid subtle; border-radius: var(--od-radius-xl); background: var(--cc-surface-1); box-shadow: var(--od-shadow-lg)`，不再做全宽顶边线；`[data-step='1']` 仍覆盖为内联透明（步骤 1 的选项栏不是浮层）。
+   - 镜头编辑器 `.adp-shot` 改为闭合内嵌卡（`--cc-inset` 底 + 四边细边 + 圆角 + 12px 内边距）。
    - 允许的例外只有：闭合容器内部格线、工作台三栏的全高分栏线。
 
-5. **文本输入控件常态可见边框，与工作台表单一致**：`.rmk-ws-input` / `.rmk-ws-textarea` 常态 `border: 1px solid var(--otv-border)` + `background: var(--otv-surface-2)` + `--od-radius-md`；hover 边 `--od-border-strong`；focus/focus-visible 边 `--od-strong` + 底 `--otv-surface-1`。`.rmk-ws-shot-dialogue` 等不再用透明边底覆盖。标题型输入 `.rmk-ws-title-input` 保持无边框（标题语义，focus-visible 有内描边）。
+5. **文本输入控件常态可见边框，与工作台表单一致**：`.rmk-ws-input` / `.rmk-ws-textarea` 常态 `border: 1px solid var(--cc-border)` + `background: var(--cc-surface-2)` + `--od-radius-md`；hover 边 `--od-border-strong`；focus/focus-visible 边 `--od-strong` + 底 `--cc-surface-1`。`.rmk-ws-shot-dialogue` 等不再用透明边底覆盖。标题型输入 `.rmk-ws-title-input` 保持无边框（标题语义，focus-visible 有内描边）。
 
 6. **过期工作流节点在生成前过滤，而不是让 `prepareRun` 抛错**：新增 `src/remake/remake-applied-nodes.ts` 的 `existingAppliedNodeIds(runtime, cwd, nodeIds)`，调用前加载当前项目、只把仍存在的节点交给 `prepareRemakeGenerationRun`；部分缺失时提示 `remake.error.skippedNodes`（`{{count}}`），全部缺失时提示 `remake.error.staleWorkflow` 并引导重新「落地到项目图谱」；无 `workspace.load` 或读取失败时原样透传（保留既有失败语义）。
 
@@ -46,7 +46,7 @@
 - **让三栏共用一条主滚动条、仅缩短右栏内容** —— 否决：只要三栏内容长度不同就必然出现某栏下方大片空白；分栏独立滚动 + 分栏边界才能让空白成为栏内留白。
 - **给所有列固定高度并隐藏溢出** —— 否决：会截断右栏制作进度或中间长表单，用户无法滚动查看。
 - **胶片条保留 9:16 缩略图、只把卡片宽度压小** —— 否决：124px 宽的竖向卡片含标题、chips、操作行后仍达 348px 高，横向占位小但纵向占位大，一屏放不下几镜；16:10 与逐镜卡媒体区一致，也更符合缩略选择器的用途。
-- **把提示词展开做成弹层/侧栏** —— 否决：`<details>` 原地展开是上游既有交互，改动会破坏测试与心智；用 `align-items: start` + `flex: 0 0 auto` 保留原地展开并消除拉伸空白。
+- **把提示词展开做成弹层/侧栏** —— 否决：`<details>` 原地展开是参考实现既有交互，改动会破坏测试与心智；用 `align-items: start` + `flex: 0 0 auto` 保留原地展开并消除拉伸空白。
 - **继续用 `border-top` 做区块分隔，仅在窄屏换样式** —— 否决：用户明确指出「不闭合的线条」本身观感差；改为闭合容器是统一视觉语言，避免后续每加一块就要补一组断点覆盖。
 - **输入框仅提高边框对比度（保留透明底）** —— 否决：与工作台 `.adp-input` 已经采用的有边有底样式不统一；统一为同一套 token。
 - **在工作流记录中保存 canvasId 并在切换画布时自动重建节点** —— 暂不采用：自动重建会产生新的重复节点且涉及存储模型变更；先过滤 + 引导重新落地，风险最小。

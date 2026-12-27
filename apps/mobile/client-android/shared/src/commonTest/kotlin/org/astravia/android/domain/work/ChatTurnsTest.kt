@@ -55,10 +55,10 @@ class ChatTurnsTest {
         val turn =
             turns(
                 ChatTurns.build(
-                    listOf(reply("a1", text = "我先跑测试", tools = listOf(tool("t1"))), reply("a2", text = "修好了", tools = listOf(tool("t2")))),
+                    listOf(reply("a1", text = "我先跑测试", tools = listOf(tool("t1"))), reply("a2", text = "再改一处", tools = listOf(tool("t2"))), reply("a3", text = "修好了")),
                 ),
             )[0]
-        assertEquals(listOf("a1-work", "a1-text", "a2-work", "a2-text"), turn.segments.map { it.id })
+        assertEquals(listOf("a1-text", "a1-work", "a2-text", "a2-work", "a3-text"), turn.segments.map { it.id })
         assertEquals("修好了", turn.conclusion, "the copy button takes the answer after the last work group")
     }
 
@@ -129,6 +129,93 @@ class ChatTurnsTest {
         assertEquals(listOf(TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1"))))), turn.segments)
     }
 
+    private fun progress(id: String, args: String) = ToolCard(id, "progress", ToolCardStatus.Done, args = args)
+
+    private fun turn(vararg replies: TranscriptItem, viewTools: Set<String> = emptySet()) = turns(ChatTurns.build(replies.toList(), viewTools = viewTools))[0]
+
+    @Test
+    fun progressCallsNameTheStagesAndAreNoSteps() {
+        val turn =
+            turn(
+                reply("a1", tools = listOf(progress("p1", """{"label":"查看代码"}"""), tool("t1"))),
+                reply("a2", thinking = "找到了", tools = listOf(tool("t2"))),
+                reply("a3", tools = listOf(progress("p2", """{"summary":"看完了代码","label":"修复问题"}"""), tool("t3")), streaming = true),
+            )
+        assertEquals(
+            listOf(
+                TurnSegment.Work(
+                    "p1-stage",
+                    listOf(WorkStep.Tool(tool("t1")), WorkStep.Thinking("a2-thinking", "找到了"), WorkStep.Tool(tool("t2"))),
+                    WorkStage("p1", "查看代码", "看完了代码"),
+                ),
+                TurnSegment.Work("p2-stage", listOf(WorkStep.Tool(tool("t3"))), WorkStage("p2", "修复问题")),
+            ),
+            turn.segments,
+        )
+        assertTrue(turn.process.isEmpty(), "stays open while the agent works")
+    }
+
+    @Test
+    fun aStageStillBeingWrittenChangesNothingYetAndTextClosesOne() {
+        val live = turn(reply("a1", tools = listOf(progress("p1", """{"label":"查看代码"}"""), tool("t1"), named("p2", "progress", ToolCardStatus.Generating)), streaming = true))
+        assertEquals(listOf("p1-stage"), live.segments.map { it.id })
+        assertEquals(WorkStep.Tool(tool("t1")), live.activity)
+
+        val closed = turn(reply("a1", tools = listOf(progress("p1", """{"label":"查看代码"}"""), tool("t1"))), reply("a2", text = "看完了，继续", tools = listOf(tool("t2"))))
+        assertEquals(TurnSegment.Work("a2-work", listOf(WorkStep.Tool(tool("t2")))), closed.segments.last())
+    }
+
+    @Test
+    fun aViewInterruptsAStageWhichThenGoesOn() {
+        val view = named("v1", "render_ui")
+        val turn =
+            turn(
+                reply("a1", tools = listOf(progress("p1", """{"label":"画图"}"""), tool("t1"), view, tool("t2"), progress("p2", """{"summary":"画好了"}"""))),
+                reply("a2", text = "请看"),
+                viewTools = setOf("render_ui"),
+            )
+        val stage = WorkStage("p1", "画图", "画好了")
+        assertEquals(
+            listOf(
+                TurnSegment.Work("p1-stage", listOf(WorkStep.Tool(tool("t1"))), stage),
+                TurnSegment.View(view),
+                TurnSegment.Work("a1-work-3", listOf(WorkStep.Tool(tool("t2"))), stage),
+                TurnSegment.Text("a2-text", "请看"),
+            ),
+            turn.segments,
+        )
+        assertEquals(setOf("p1-stage"), turn.process, "the view is part of the answer")
+    }
+
+    @Test
+    fun onlyWorkThatLedToAnAnswerFolds() {
+        assertTrue(turn(reply("a1", text = "你好")).process.isEmpty())
+        val looking = reply("a1", text = "我看看", tools = listOf(tool("t1")))
+        assertTrue(turn(looking).process.isEmpty(), "stopped before answering")
+        assertEquals(setOf("a1-text", "a1-work"), turn(looking, reply("a2", text = "好了")).process)
+    }
+
+    @Test
+    fun anAgentWokenAgainKeepsItsEarlierAnswerAndFold() {
+        val work = reply("a1", tools = listOf(tool("t1")))
+        val answer = reply("a2", text = "已在后台运行")
+        assertEquals(setOf("a1-work"), turn(work, answer, reply("a3", tools = listOf(tool("t2")), streaming = true)).process)
+        val done = turn(work, answer, reply("a3", tools = listOf(tool("t2"))), reply("a4", text = "跑完了"))
+        assertEquals(setOf("a1-work", "a3-work"), done.process, "both answers stay")
+    }
+
+    @Test
+    fun anAnswerFollowedByATickedTodoAndAShortLineStays() {
+        val todo = ToolCard("t2", "todo", ToolCardStatus.Done, args = """{"action":"update"}""")
+        val turn =
+            turn(
+                reply("a1", tools = listOf(tool("t1"))),
+                reply("a2", text = "结论。".repeat(60), tools = listOf(todo)),
+                reply("a3", text = "都做完了。"),
+            )
+        assertEquals(setOf("a1-work", "a2-work"), turn.process)
+    }
+
     private fun named(id: String, name: String, status: ToolCardStatus = ToolCardStatus.Done) = ToolCard(id, name, status)
 
     @Test
@@ -142,14 +229,13 @@ class ChatTurnsTest {
             )[0]
         assertEquals(
             listOf(
+                TurnSegment.Text("a1-text", "好的"),
                 TurnSegment.Work("a1-work", listOf(WorkStep.Tool(tool("t1")))),
                 TurnSegment.View(named("t2", "render_ui")),
                 TurnSegment.Work("a1-work-2", listOf(WorkStep.Tool(tool("t3")))),
-                TurnSegment.Text("a1-text", "好的"),
             ),
             turn.segments,
         )
-        assertEquals("好的", turn.conclusion)
     }
 
     @Test

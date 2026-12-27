@@ -12,6 +12,7 @@ import type {
 	ContentNodeInputBinding,
 	ContentNodeKind,
 	ContentNodeStatus,
+	GenerationJob,
 } from "../project/types";
 import type { ContentNodePropertyDefinition } from "./definitions";
 import { ContentAssetNodeEditor } from "./ContentAssetNodeEditor";
@@ -42,7 +43,10 @@ interface ContentNodeEditorProps {
 	focusPromptRequest: number;
 	onUpdate: (data: ContentNodeData) => Promise<void>;
 	onRename: (name: string) => Promise<void>;
+	job?: GenerationJob;
 	onRunNode: () => Promise<void>;
+	onCancelJob?: (jobId: string) => void | Promise<void>;
+	onCancelNodeAction?: () => void;
 	onImportAssets: (files: readonly ImportedContentAsset[]) => Promise<void>;
 	onImportReferences: (files: readonly ImportedContentReference[], slotId?: string) => Promise<void>;
 	onSetKeyframeSource: (
@@ -96,6 +100,7 @@ export function ContentNodeEditor(props: ContentNodeEditorProps) {
 					focusPromptRequest={props.focusPromptRequest}
 					onUpdate={props.onUpdate}
 					onImportReferences={props.onImportReferences}
+					onCancelRun={props.onCancelNodeAction}
 					optimizationTarget={props.kind === "script" ? "prompt" : "output"}
 					{...(directorAction
 						? {

@@ -117,7 +117,12 @@ export const WorkflowNodeSchema = Type.Union([
 		...NodeCommon,
 		type: Type.Literal("prompt"),
 		content: PromptContentSchema,
-		inputs: StrictObject({ mediaSources: Type.Array(MediaInputSchema) }),
+		inputs: StrictObject({
+			promptSources: Type.Optional(Type.Array(NodeOutputSourceSchema)),
+			mediaSources: Type.Array(MediaInputSchema),
+		}),
+		modelKey: Type.Optional(Type.String()),
+		model: Type.Optional(Type.String()),
 		produces: StrictObject({ type: Type.Literal("prompt") }),
 	}),
 	StrictObject({

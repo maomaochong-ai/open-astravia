@@ -18,10 +18,22 @@ public enum WorkStep: Equatable, Identifiable, Sendable {
 	}
 }
 
+/// The stage a work group belongs to, as the agent named it through the desktop's `progress` tool (ADR-0047).
+/// A stage that a plugin's view interrupts spans several groups, which share its `id`.
+public struct WorkStage: Equatable, Sendable {
+	public var id: String
+	/// What the stage is doing, written when it starts.
+	public var label: String
+	/// What it achieved, written by the call that starts the next one.
+	public var summary: String?
+
+	public var title: String { summary ?? label }
+}
+
 /// A piece of a turn in display order: thinking and tools fold together until
 /// the agent writes text, which closes the group (as the desktop's work stages do).
 public enum TurnSegment: Equatable, Identifiable, Sendable {
-	case work(id: String, steps: [WorkStep])
+	case work(id: String, steps: [WorkStep], stage: WorkStage? = nil)
 	/// A tool call a plugin draws with its own view (ADR-0173): a card of its own, not a step of a folded group.
 	case view(ToolCard)
 	case text(id: String, text: String)
@@ -30,7 +42,7 @@ public enum TurnSegment: Equatable, Identifiable, Sendable {
 
 	public var id: String {
 		switch self {
-		case let .work(id, _), let .text(id, _), let .error(id, _, _): id
+		case let .work(id, _, _), let .text(id, _), let .error(id, _, _): id
 		case let .view(card): card.id
 		}
 	}
@@ -42,6 +54,11 @@ public struct AgentTurn: Equatable, Identifiable, Sendable {
 	public var segments: [TurnSegment]
 	public var streaming: Bool
 	public var startedAt: Double?
+	/// The stage the next step joins.
+	var stage: WorkStage?
+	/// Texts that answered: written by a finished reply that called no tool. Whatever follows one is
+	/// another run, e.g. the agent woken by a background task.
+	var answers: Set<String> = []
 
 	/// The closing answer, for the copy button: the text after the last work group.
 	public var conclusion: String {
@@ -58,8 +75,76 @@ public struct AgentTurn: Equatable, Identifiable, Sendable {
 
 	/// What the agent is doing right now, for the live group title.
 	public var activity: WorkStep? {
-		guard streaming, case let .work(_, steps) = segments.last else { return nil }
+		guard streaming, case let .work(_, steps, _) = segments.last else { return nil }
 		return steps.last(where: \.pending) ?? steps.last
+	}
+
+	/// The segments that led to an answer, folded away once it is there. Each run folds on its own,
+	/// so a reply woken again keeps its earlier answer; the run still going stays open.
+	public var process: Set<String> {
+		var hidden: Set<String> = []
+		var run: [TurnSegment] = []
+		for segment in segments {
+			run.append(segment)
+			if answers.contains(segment.id) {
+				hidden.formUnion(TurnFold.process(of: run))
+				run = []
+			}
+		}
+		if !streaming { hidden.formUnion(TurnFold.process(of: run)) }
+		return hidden
+	}
+}
+
+/// Where a finished run splits into process and answer, as the desktop's `getAssistantFoldData` does.
+enum TurnFold {
+	/// Ids of the segments to fold; empty when there is no answer to leave in their place.
+	static func process(of run: [TurnSegment]) -> Set<String> {
+		guard let lastWork = run.lastIndex(where: isWork) else { return [] }
+		var start = lastWork + 1
+		// A plugin's view is part of the answer, together with the words that introduce it.
+		if let view = run.firstIndex(where: { if case .view = $0 { true } else { false } }) {
+			start = min(start, (run[..<view].lastIndex(where: isWork) ?? -1) + 1)
+		}
+		let answer = run[start...]
+		let hasView = answer.contains { if case .view = $0 { true } else { false } }
+		let texts = answer.compactMap { if case let .text(_, text) = $0 { text } else { nil } }
+		guard hasView || !texts.isEmpty else { return [] }
+		var hidden = Set(run[..<start].map(\.id))
+		// The answer, then a todo ticked off, then a short closing line: the answer stays.
+		if !hasView, texts.count == 1, isShortEpilogue(texts[0]), isTodoUpdate(run[lastWork]), lastWork > 0,
+		   case let .text(id, text) = run[lastWork - 1], text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 160
+		{
+			hidden.remove(id)
+		}
+		return hidden
+	}
+
+	private static func isWork(_ segment: TurnSegment) -> Bool {
+		if case .work = segment { true } else { false }
+	}
+
+	private static func isTodoUpdate(_ segment: TurnSegment) -> Bool {
+		guard case let .work(_, steps, _) = segment, steps.count == 1, case let .tool(card) = steps[0] else { return false }
+		return card.toolName.lowercased().contains("todo") && ToolArguments.text(card.args, "action") == "update"
+	}
+
+	private static func isShortEpilogue(_ text: String) -> Bool {
+		let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard text.count <= 80 else { return false }
+		return text.range(of: #"(?m)```|^\s{0,3}#{1,6}\s|^\s*[-*+]\s|^\s*\d+[.)]\s|\|.+\|"#, options: .regularExpression) == nil
+	}
+}
+
+/// Reads a tool call's arguments, which arrive as JSON text cut to a preview: a long one no longer parses.
+public enum ToolArguments {
+	/// A text argument, trimmed; nil when missing or blank.
+	public static func text(_ args: String?, _ key: String) -> String? {
+		guard let data = args?.data(using: .utf8),
+		      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+		      let value = (object[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty
+		else { return nil }
+		return value
 	}
 }
 
@@ -79,6 +164,8 @@ public enum ChatBlock: Equatable, Identifiable, Sendable {
 public enum ChatTurns {
 	/// The turn shown while the session works but nothing of it has arrived yet.
 	public nonisolated static let pendingTurnId = "pending-turn"
+	/// Names the stages of the work and does nothing else, so it is never shown as a step.
+	static let progressTool = "progress"
 
 	/// Merges consecutive assistant items into one turn. A user message or a
 	/// marker (e.g. compaction) ends the turn; errors stay inside it. `waiting`
@@ -131,24 +218,34 @@ public enum ChatTurns {
 		}
 		steps += reply.tools.map(WorkStep.tool)
 		let text = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
+		func appendText() {
+			guard !text.isEmpty else { return }
+			let id = "\(reply.id)-text"
+			turn.segments.append(.text(id: id, text: reply.text))
+			turn.stage = nil
+			if reply.tools.isEmpty, reply.error == nil, !reply.streaming { turn.answers.insert(id) }
+		}
 		if !steps.isEmpty || !text.isEmpty {
 			// New output means the attempts that failed before it were retried
 			// successfully; like the desktop, those failures are dropped.
 			while case .error = turn.segments.last { turn.segments.removeLast() }
 		}
+		// A model writes its text before it calls tools.
+		let thought = steps.count - reply.tools.count
 		for (index, step) in steps.enumerated() {
-			if case let .tool(card) = step, viewTools.contains(card.toolName) {
+			if index == thought { appendText() }
+			if case let .tool(card) = step, card.toolName == progressTool {
+				advance(card, in: &turn)
+			} else if case let .tool(card) = step, viewTools.contains(card.toolName) {
 				turn.segments.append(.view(card))
-			} else if case let .work(id, previous) = turn.segments.last {
-				turn.segments[turn.segments.count - 1] = .work(id: id, steps: previous + [step])
+			} else if case let .work(id, previous, stage) = turn.segments.last, stage?.id == turn.stage?.id {
+				turn.segments[turn.segments.count - 1] = .work(id: id, steps: previous + [step], stage: stage)
 			} else {
 				// The first group of a reply keeps its plain id; later ones, split off by a view, are told apart by where they start.
-				turn.segments.append(.work(id: index == 0 ? "\(reply.id)-work" : "\(reply.id)-work-\(index)", steps: [step]))
+				turn.segments.append(.work(id: index == 0 ? "\(reply.id)-work" : "\(reply.id)-work-\(index)", steps: [step], stage: turn.stage))
 			}
 		}
-		if !text.isEmpty {
-			turn.segments.append(.text(id: "\(reply.id)-text", text: reply.text))
-		}
+		if reply.tools.isEmpty { appendText() }
 		if let error = reply.error {
 			if case let .error(id, message, count) = turn.segments.last, message == error {
 				turn.segments[turn.segments.count - 1] = .error(id: id, message: message, count: count + 1)
@@ -156,6 +253,22 @@ public enum ChatTurns {
 				turn.segments.append(.error(id: "\(reply.id)-error", message: error, count: 1))
 			}
 		}
+	}
+
+	/// A `progress` call: titles the stage that ends with what it achieved, and starts the next one.
+	/// Until its arguments have streamed in there is nothing to change.
+	private static func advance(_ card: ToolCard, in turn: inout AgentTurn) {
+		let summary = ToolArguments.text(card.args, "summary")
+		let label = ToolArguments.text(card.args, "label")
+		guard summary != nil || label != nil else { return }
+		if let summary, let ending = turn.stage {
+			for (index, segment) in turn.segments.enumerated() {
+				guard case let .work(id, steps, stage?) = segment, stage.id == ending.id else { continue }
+				turn.segments[index] = .work(id: id, steps: steps, stage: WorkStage(id: stage.id, label: stage.label, summary: summary))
+			}
+		}
+		turn.stage = label.map { WorkStage(id: card.toolCallId, label: $0) }
+		if let stage = turn.stage { turn.segments.append(.work(id: "\(stage.id)-stage", steps: [], stage: stage)) }
 	}
 }
 
@@ -168,6 +281,8 @@ public enum ChatLine: Equatable, Identifiable, Sendable {
 	case marker(id: String, text: String)
 	/// `empty` while the turn has nothing to show yet; `ends` when nothing of the turn follows.
 	case head(id: String, startedAt: Double?, streaming: Bool, empty: Bool, ends: Bool)
+	/// Stands for the finished work of the turn: the pieces named in `process`, which show only once it is opened.
+	case fold(id: String, process: Set<String>)
 	/// `live` for the last piece of a streaming turn, which `activity` then names.
 	case piece(TurnSegment, live: Bool, ends: Bool, activity: WorkStep?)
 	/// The copy button under a finished turn.
@@ -178,6 +293,7 @@ public enum ChatLine: Equatable, Identifiable, Sendable {
 		case .timestamp: "ts"
 		case let .user(id, _, _), let .marker(id, _): id
 		case let .head(id, _, _, _, _): "\(id)-head"
+		case let .fold(id, _): "\(id)-fold"
 		case let .piece(segment, _, _, _): segment.id
 		case let .foot(id, _): "\(id)-foot"
 		}
@@ -201,6 +317,8 @@ public enum ChatLines {
 			case let .turn(turn):
 				let copy = !turn.streaming && !turn.conclusion.isEmpty
 				lines.append(.head(id: turn.id, startedAt: turn.startedAt, streaming: turn.streaming, empty: turn.segments.isEmpty, ends: turn.segments.isEmpty && !copy))
+				let process = turn.process
+				if !process.isEmpty { lines.append(.fold(id: turn.id, process: process)) }
 				for (index, segment) in turn.segments.enumerated() {
 					let last = index == turn.segments.count - 1
 					let live = turn.streaming && last
@@ -230,7 +348,9 @@ public enum ChatDisplayRow: Equatable, Identifiable, Sendable {
 	case user(id: String, text: String, attachments: [TranscriptAttachment])
 	case marker(id: String, text: String)
 	case head(id: String, startedAt: Double?, streaming: Bool, empty: Bool, ends: Bool)
-	case work(id: String, steps: [WorkStep], live: Bool, ends: Bool, activity: WorkStep?)
+	/// The bar that opens and closes a turn's finished work.
+	case fold(turnId: String, open: Bool)
+	case work(id: String, steps: [WorkStep], stage: WorkStage?, live: Bool, ends: Bool, activity: WorkStep?)
 	case pluginView(ToolCard, ends: Bool)
 	case liveText(id: String, text: String, ends: Bool)
 	case markdownBlock(id: String, block: MarkdownBlock, bottomSpacing: Double)
@@ -242,7 +362,8 @@ public enum ChatDisplayRow: Equatable, Identifiable, Sendable {
 		case .timestamp: "ts"
 		case let .user(id, _, _), let .marker(id, _): id
 		case let .head(id, _, _, _, _): "\(id)-head"
-		case let .work(id, _, _, _, _): id
+		case let .fold(id, _): "\(id)-fold"
+		case let .work(id, _, _, _, _, _): id
 		case let .pluginView(card, _): card.id
 		case let .liveText(id, _, _): id
 		case let .markdownBlock(id, _, _): id
@@ -266,10 +387,12 @@ public enum ChatDisplayRows {
 	/// Expands `ChatLines` into block-level lazy display rows.
 	/// Settled `.text` pieces are split into individual `MarkdownBlock` rows with the exact
 	/// same vertical rhythm (16pt between blocks, 10pt/20pt after the last block).
-	public static func build(_ lines: [ChatLine], hideLeadingTimestamp: Bool = false) -> [ChatDisplayRow] {
+	/// `opened` holds the ids of the turns whose finished work the user opened.
+	public static func build(_ lines: [ChatLine], hideLeadingTimestamp: Bool = false, opened: Set<String> = []) -> [ChatDisplayRow] {
 		let start = hideLeadingTimestamp && lines.first.map { if case .timestamp = $0 { true } else { false } } == true ? 1 : 0
 		var rows: [ChatDisplayRow] = []
 		rows.reserveCapacity(lines.count)
+		var hidden: Set<String> = []
 		for line in lines[start...] {
 			switch line {
 			case let .timestamp(at):
@@ -280,10 +403,15 @@ public enum ChatDisplayRows {
 				rows.append(.marker(id: id, text: text))
 			case let .head(id, startedAt, streaming, empty, ends):
 				rows.append(.head(id: id, startedAt: startedAt, streaming: streaming, empty: empty, ends: ends))
+			case let .fold(id, process):
+				let open = opened.contains(id)
+				hidden = open ? [] : process
+				rows.append(.fold(turnId: id, open: open))
 			case let .piece(segment, live, ends, activity):
+				if hidden.contains(segment.id) { continue }
 				switch segment {
-				case let .work(id, steps):
-					rows.append(.work(id: id, steps: steps, live: live, ends: ends, activity: activity))
+				case let .work(id, steps, stage):
+					rows.append(.work(id: id, steps: steps, stage: stage, live: live, ends: ends, activity: activity))
 				case let .view(card):
 					rows.append(.pluginView(card, ends: ends))
 				case let .text(id, text):
@@ -311,10 +439,11 @@ public enum ChatDisplayRows {
 		_ items: [TranscriptItem],
 		waiting: Bool = false,
 		viewTools: Set<String> = [],
-		hideLeadingTimestamp: Bool = false
+		hideLeadingTimestamp: Bool = false,
+		opened: Set<String> = []
 	) -> (lines: [ChatLine], rows: [ChatDisplayRow]) {
 		let lines = ChatLines.build(items, waiting: waiting, viewTools: viewTools).lines
-		return (lines, build(lines, hideLeadingTimestamp: hideLeadingTimestamp))
+		return (lines, build(lines, hideLeadingTimestamp: hideLeadingTimestamp, opened: opened))
 	}
 }
 

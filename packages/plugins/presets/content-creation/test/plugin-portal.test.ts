@@ -8,14 +8,30 @@ describe("getPluginPortalTarget", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("returns the plugin-scoped root when present", () => {
+	it("mounts into an inner full-viewport layer under a plugin-scoped host", () => {
 		const root = document.createElement("div");
 		root.setAttribute("data-astravia-plugin-root", "content-creation");
 		document.body.appendChild(root);
-		expect(getPluginPortalTarget()).toBe(root);
+
+		const layer = getPluginPortalTarget();
+		expect(layer).toBeTruthy();
+		expect(layer).not.toBe(root);
+		// The scoping root carries the plugin attribute; @scope rules never apply to the root
+		// itself, so the fixed full-viewport box must be a descendant of it.
+		const host = layer?.parentElement;
+		expect(host?.id).toBe("content-creation-portal-root");
+		expect(host?.parentElement).toBe(document.body);
+		expect(host?.getAttribute("data-astravia-plugin-root")).toBe("content-creation");
+		expect(layer?.classList.contains("cc-portal-root")).toBe(true);
+		expect(layer?.style.position).toBe("fixed");
+		expect(layer?.style.top).toBe("0px");
+		expect(layer?.style.left).toBe("0px");
+		expect(getPluginPortalTarget()).toBe(layer);
+		expect(document.querySelectorAll("#content-creation-portal-root")).toHaveLength(1);
+		expect(document.querySelectorAll(".cc-portal-root")).toHaveLength(1);
 	});
 
-	it("falls back to document.body when no plugin root exists", () => {
-		expect(getPluginPortalTarget()).toBe(document.body);
+	it("returns null when no plugin root is mounted so callers render inline", () => {
+		expect(getPluginPortalTarget()).toBeNull();
 	});
 });

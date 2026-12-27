@@ -49,7 +49,7 @@ function ensureDir(): void {
 }
 
 function writeStrict(path: string, data: string): void {
-	writeFileSync(path, data, "utf-8");
+	writeFileSync(path, data, { encoding: "utf-8", mode: 0o600 });
 	try {
 		chmodSync(path, 0o600);
 	} catch {

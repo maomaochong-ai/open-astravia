@@ -23,16 +23,16 @@ describe("CanvasDock (upstream bottom bar)", () => {
 		);
 
 		const bar = screen.getByTestId("canvas-dock");
-		expect(bar.className).toContain("otv-canvas-bottom-bar");
-		expect(bar.querySelector(".otv-canvas-bottom-bar-track")).toBeTruthy();
-		expect(bar.querySelectorAll(".otv-canvas-bottom-bar-sep").length).toBeGreaterThan(0);
+		expect(bar.className).toContain("cc-canvas-bottom-bar");
+		expect(bar.querySelector(".cc-canvas-bottom-bar-track")).toBeTruthy();
+		expect(bar.querySelectorAll(".cc-canvas-bottom-bar-sep").length).toBeGreaterThan(0);
 
 		fireEvent.click(screen.getByTestId("canvas-dock-tool-pan"));
 		expect(onToolChange).toHaveBeenCalledWith("pan");
 		fireEvent.click(screen.getByTestId("canvas-auto-layout-btn"));
 		expect(onAutoLayout).toHaveBeenCalledOnce();
 		expect(screen.queryByTestId("canvas-dock-history-undo")).toBeNull();
-		expect(container.querySelector(".otv-canvas-dock-popover")).toBeNull();
+		expect(container.querySelector(".cc-canvas-dock-popover")).toBeNull();
 	});
 
 	it("switches views through the view popover and closes on Escape", () => {
@@ -123,7 +123,7 @@ describe("CanvasDock (upstream bottom bar)", () => {
 			<CanvasDock activeTool="select" onToolChange={vi.fn()} nodeCount={2} onRunAll={onRunAll} />,
 		);
 		const runButton = screen.getByTestId("canvas-run-all-btn") as HTMLButtonElement;
-		expect(runButton.closest(".otv-canvas-bottom-bar")).toBeTruthy();
+		expect(runButton.closest(".cc-canvas-bottom-bar")).toBeTruthy();
 		expect(runButton.disabled).toBe(false);
 		fireEvent.click(runButton);
 		expect(onRunAll).toHaveBeenCalledOnce();
@@ -138,7 +138,7 @@ describe("CanvasDock (upstream bottom bar)", () => {
 			/>,
 		);
 		expect((screen.getByTestId("canvas-run-all-btn") as HTMLButtonElement).disabled).toBe(true);
-		expect(screen.getByTestId("canvas-run-all-btn").className).toContain("otv-bar-run-btn");
+		expect(screen.getByTestId("canvas-run-all-btn").className).toContain("cc-bar-run-btn");
 
 		rerender(
 			<CanvasDock
@@ -217,7 +217,7 @@ describe("CanvasDock (upstream bottom bar)", () => {
 				onInputModeChange={onInputModeChange}
 			/>,
 		);
-		const track = screen.getByTestId("canvas-dock").querySelector(".otv-canvas-bottom-bar-track") as HTMLElement;
+		const track = screen.getByTestId("canvas-dock").querySelector(".cc-canvas-bottom-bar-track") as HTMLElement;
 		// Only the trigger lives in the bar; the three options are inside the popover.
 		expect(track.querySelectorAll('[data-testid^="canvas-input-mode-option-"]')).toHaveLength(0);
 		fireEvent.click(screen.getByTestId("canvas-input-mode-btn"));

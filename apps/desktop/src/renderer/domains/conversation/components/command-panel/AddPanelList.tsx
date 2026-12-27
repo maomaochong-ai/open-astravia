@@ -45,6 +45,8 @@ const EntryRow = memo(function EntryRow({
 			aria-selected={active}
 			tabIndex={-1}
 			data-entry-key={entry.key}
+			aria-disabled={entry.disabledReason ? true : undefined}
+			title={entry.disabledReason}
 			onClick={() => onActivate(entry.key)}
 			onKeyDown={(event) => {
 				if (event.key === "Enter" || event.key === " ") {
@@ -53,7 +55,8 @@ const EntryRow = memo(function EntryRow({
 				}
 			}}
 			className={cn(
-				"group/entry flex h-8 cursor-pointer items-center gap-2 rounded-md px-1.5 transition-colors",
+				"group/entry flex h-8 items-center gap-2 rounded-md px-1.5 transition-colors",
+				entry.disabledReason ? "cursor-not-allowed opacity-50" : "cursor-pointer",
 				active ? "bg-foreground/12 text-foreground" : "text-foreground/85 hover:bg-foreground/6 hover:text-foreground",
 			)}
 		>
@@ -68,6 +71,12 @@ const EntryRow = memo(function EntryRow({
 			/>
 
 			<span className={cn("min-w-0 flex-1 truncate text-xs", active && "font-medium")}>{entry.label}</span>
+			{entry.disabledReason ? (
+				<span className="min-w-0 max-w-[55%] shrink-0 truncate text-[10px] text-muted-foreground/70">
+					{entry.disabledReason}
+				</span>
+			) : null}
+
 
 			{/* 顺序固定：详情在左、收藏在最右。收藏是行尾的持久状态，放最右才不随悬停位移。 */}
 			<button

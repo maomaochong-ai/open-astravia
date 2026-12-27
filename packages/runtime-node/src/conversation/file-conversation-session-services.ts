@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import { closeSync, type Dirent, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { type FileHandle, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
 import type {
 	HistoryEntry,
 	ProjectInfo,
@@ -31,7 +29,7 @@ import { acquireConversationFileLock } from "./conversation-file-lock.js";
 import { resolveSessionIdFromPath } from "./conversation-file-path.js";
 import { FileConversationOwnershipManager } from "./conversation-ownership-lease.js";
 import { FileConversationRepository } from "./file-conversation-repository.js";
-import type { HistoryParseRequest, HistoryParseRequestPayload, HistoryParseResponse } from "./history-parse-worker.js";
+import { requestHistoryParse } from "./history-parse-worker-pool.js";
 import { nodeErrorCode } from "./node-error-code.js";
 import type { SessionInfoIndexPort } from "./session-info-index.js";
 
@@ -47,6 +45,27 @@ interface CachedSessionHistoryInfo {
 	readonly info: SessionHistoryInfo;
 }
 const SESSION_INFO_CACHE_LIMIT = 512;
+/** 一次会话列表同时读入/解析的文件数上限；解析本身由线程池并行。 */
+const SESSION_LIST_READ_CONCURRENCY = 8;
+
+async function mapWithConcurrency<T, R>(
+	items: readonly T[],
+	concurrency: number,
+	mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+	const results = new Array<R>(items.length);
+	let next = 0;
+	const worker = async (): Promise<void> => {
+		while (true) {
+			const index = next;
+			next += 1;
+			if (index >= items.length) return;
+			results[index] = await mapper(items[index] as T);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, () => worker()));
+	return results;
+}
 /**
  * `SessionHistoryInfo` 只能靠「整份文件读入 + 全量投影」算出来，而列表在每个 Turn 边界都会重列一次。
  * 记住上一份结果，文件大小与 mtime 都没变时只 stat：多会话并发时不再反复解析几 MB 的会话。
@@ -442,27 +461,38 @@ export class FileConversationRuntimeSessionCatalog implements RuntimeSessionCata
 			if (nodeErrorCode(error) === "ENOENT") return [];
 			throw error;
 		}
-		const sessions = await Promise.all(
-			entries
-				.filter((entry) => entry.isFile() && entry.name.endsWith(CONVERSATION_FILE_SUFFIX))
-				.map(async (entry) => {
-					const sessionPath = join(sessionDir, entry.name);
-					try {
-						return await readListedSessionHistoryInfo(sessionPath, cwd, this.sessionInfoIndex);
-					} catch (error) {
-						// 文件真的没了才是删除了。其它失败（比如另一写入者正在替换/追写，这一趟读不出完整文件）
-						// 只是暂时读不到：返回上一次的结果，否则会话会从侧栏凭空消失。
-						if (nodeErrorCode(error) === "ENOENT") return undefined;
-						const cached = sessionInfoCache.get(sessionInfoCacheKey(resolve(sessionPath), cwd))?.info;
-						if (cached) return cached;
-						// 冷启动时还没有缓存：退到“只读文件头”的降级结果，而不是把会话藏起来。
-						// 侧栏宁可少一条预览，也不能让用户以为会话被删了。
-						return readDegradedSessionHistoryInfo(sessionPath, cwd);
-					}
-				}),
+		const entryList = entries.filter((entry) => entry.isFile() && entry.name.endsWith(CONVERSATION_FILE_SUFFIX));
+		// 一个项目可能有上百个会话：无界并发会让主进程同时读入大量文件、内存与事件循环一起抖。
+		// 限制在固定并发内，线程池负责把解析摊到多个工作线程。
+		const sessions = await mapWithConcurrency(entryList, SESSION_LIST_READ_CONCURRENCY, async (entry) => {
+			const sessionPath = join(sessionDir, entry.name);
+			try {
+				return await readListedSessionHistoryInfo(sessionPath, cwd, this.sessionInfoIndex);
+			} catch (error) {
+				// 文件真的没了才是删除了。其它失败（比如另一写入者正在替换/追写，这一趟读不出完整文件）
+				// 只是暂时读不到：返回上一次的结果，否则会话会从侧栏凭空消失。
+				if (nodeErrorCode(error) === "ENOENT") return undefined;
+				const cached = sessionInfoCache.get(sessionInfoCacheKey(resolve(sessionPath), cwd))?.info;
+				if (cached) return cached;
+				// 冷启动时还没有缓存：退到“只读文件头”的降级结果，而不是把会话藏起来。
+				// 侧栏宁可少一条预览，也不能让用户以为会话被删了。
+				return readDegradedSessionHistoryInfo(sessionPath, cwd);
+			}
+		});
+		return sessions.filter(
+			(session): session is SessionHistoryInfo => session !== undefined && !isInternalChildSession(session),
 		);
-		return sessions.filter((session): session is SessionHistoryInfo => session !== undefined);
 	}
+}
+
+/**
+ * 子代理（普通子代理与蜂巢工蜂）自己的会话记录不属于用户的对话列表：
+ * 新记录落在父会话目录的 `.subagents` 下；旧版本误写进用户目录的记录以
+ * `<subagent_task>` 任务块开头，也在这里一并隐藏，避免侧栏出现重复会话。
+ */
+function isInternalChildSession(session: SessionHistoryInfo): boolean {
+	if (session.path.replaceAll("\\", "/").split("/").includes(".subagents")) return true;
+	return session.firstMessage.trimStart().startsWith("<subagent_task>");
 }
 
 /** Native conversation 文件到 Runtime 历史合同的只读投影。 */
@@ -491,7 +521,7 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
 		// 大会话才走 worker：解析与投影是同步纯计算，几 MB 的会话会把宿主的事件循环
 		// 一起占住（桌面端表现就是所有窗口一起卡）；但 worker 有启动与回传成本，
 		// 小会话反而更慢，所以按体积分流。
-		if (await isLargeSessionFile(sessionPath)) {
+		if (await isLargeSessionFile(sessionPath, HISTORY_WORKER_MIN_BYTES)) {
 			const offThread = await readHistoryOffThread(sessionPath);
 			if (offThread) {
 				// 解析 worker 只回传历史；没有文档投影就不能接着增量，只能当纯历史缓存用。
@@ -509,13 +539,7 @@ export class FileConversationRuntimeSessionFileHistoryReader implements RuntimeS
 }
 
 /**
- * 解析 worker 的宿主侧：懒创建、一次一个请求、超时或出错返回 undefined 让调用方回退。
- *
- * 用 `undefined` 而不是抛错表达「这条路不可用」——回退是正常路径，不该污染调用栈。
- */
-const HISTORY_WORKER_TIMEOUT_MS = 15_000;
-/**
- * 低于这个体积就在调用线程解析。
+ * 整份历史（打开会话）的门槛。
  *
  * worker 省下的是「主线程被占住的时长」，代价是线程启动与结果回传的搬运——回传是一次
  * structured clone，几万条历史对象要按值复制。实测（本机）：
@@ -525,94 +549,30 @@ const HISTORY_WORKER_TIMEOUT_MS = 15_000;
  *   300 KB / 300 条     调用线程 21 ms  走 worker 972 ms
  *
  * 也就是说：worker 换来的是「不卡住整个应用」，但把「看到内容」推迟了 4 倍。
- * 用户对首屏的期待是快，所以门槛放在 8 MB——到这一档，主线程被占住半秒以上
+ * 用户对首屏的期待是快，所以整份历史的门槛仍放在 8 MB——到这一档主线程被占住半秒以上
  * 已经会把别的窗口一起拖慢，值得用延迟换响应。
  */
 const HISTORY_WORKER_MIN_BYTES = 8_000_000;
-let historyWorker: Worker | undefined;
-let historyWorkerFailed = false;
-let historyRequestId = 0;
-const historyPending = new Map<number, (response: HistoryParseResponse | null) => void>();
+/**
+ * 列表摘要（侧栏 / 展开项目 / 切换工作空间）的门槛。
+ *
+ * 与整份历史不同，摘要回传只有几个字段，几乎没有搬运成本；而列表每次都要读一个项目的
+ * 全部会话，任何一份稍大的文件在调用线程解析都会把主线程按住。门槛因此低得多。
+ */
+const SESSION_INFO_WORKER_MIN_BYTES = 512_000;
 
-function historyWorkerPath(): string {
-	// 与编译产物同目录：dist/conversation/history-parse-worker.js 由 tsc 直接产出。
-	return join(dirname(fileURLToPath(import.meta.url)), "history-parse-worker.js");
-}
-
-function settleHistoryWorker(response: HistoryParseResponse | null): void {
-	const resolve = historyPending.get(response?.id ?? -1);
-	if (!resolve) return;
-	historyPending.delete(response?.id ?? -1);
-	resolve(response);
-}
-
-function ensureHistoryWorker(): Worker | undefined {
-	if (historyWorker) return historyWorker;
-	if (historyWorkerFailed) return undefined;
-	try {
-		const worker = new Worker(historyWorkerPath());
-		worker.on("message", (response: HistoryParseResponse) => settleHistoryWorker(response));
-		worker.on("error", () => {
-			// 出错即作废：剩下的请求全部回退，下一次调用重新尝试创建。
-			historyWorkerFailed = true;
-			historyWorker = undefined;
-			for (const resolve of [...historyPending.values()]) resolve(null);
-			historyPending.clear();
-		});
-		worker.on("exit", () => {
-			if (historyWorker !== worker) return;
-			historyWorker = undefined;
-			for (const resolve of [...historyPending.values()]) resolve(null);
-			historyPending.clear();
-		});
-		// 空闲不阻止进程退出：桌面端退出时不该被这个线程拖住。
-		worker.unref();
-		historyWorker = worker;
-		return worker;
-	} catch {
-		historyWorkerFailed = true;
-		return undefined;
-	}
-}
-
-async function isLargeSessionFile(sessionPath: string): Promise<boolean> {
+async function isLargeSessionFile(sessionPath: string, minBytes: number): Promise<boolean> {
 	try {
 		const info = await stat(sessionPath);
-		return info.size >= HISTORY_WORKER_MIN_BYTES;
+		return info.size >= minBytes;
 	} catch {
 		// 读不到大小就按小会话处理：随后那次读取会给出真正的错误。
 		return false;
 	}
 }
 
-async function requestHistoryWorker(request: HistoryParseRequestPayload): Promise<HistoryParseResponse | undefined> {
-	const worker = ensureHistoryWorker();
-	if (!worker) return undefined;
-	historyRequestId += 1;
-	const id = historyRequestId;
-	const response = await new Promise<HistoryParseResponse | null>((resolve) => {
-		const timer = setTimeout(() => {
-			historyPending.delete(id);
-			resolve(null);
-		}, HISTORY_WORKER_TIMEOUT_MS);
-		timer.unref?.();
-		historyPending.set(id, (value) => {
-			clearTimeout(timer);
-			resolve(value);
-		});
-		try {
-			worker.postMessage({ ...request, id } satisfies HistoryParseRequest);
-		} catch {
-			historyPending.delete(id);
-			clearTimeout(timer);
-			resolve(null);
-		}
-	});
-	return response ?? undefined;
-}
-
 async function readHistoryOffThread(sessionPath: string): Promise<{ history: HistoryEntry[] } | undefined> {
-	const response = await requestHistoryWorker({ kind: "history", sessionPath });
+	const response = await requestHistoryParse({ kind: "history", sessionPath });
 	if (!response) return undefined;
 	if (!response.ok) {
 		// worker 读到了文件但解析失败：这是真实错误，交给调用方决定怎么报。
@@ -632,7 +592,7 @@ async function readSessionInfoOffThread(
 	sessionPath: string,
 	fallbackCwd: string,
 ): Promise<SessionHistoryInfo | undefined> {
-	const response = await requestHistoryWorker({ kind: "session-info", sessionPath, fallbackCwd });
+	const response = await requestHistoryParse({ kind: "session-info", sessionPath, fallbackCwd });
 	if (!response) return undefined;
 	if (!response.ok) throw new Error(`Failed to parse session history: ${response.error}`);
 	if (response.kind !== "session-info") return undefined;
@@ -741,8 +701,9 @@ async function readListedSessionHistoryInfo(
 			),
 		);
 	}
-	// 大会话整份解析要一秒以上：把它留在工作线程，否则侧栏每重列一次就把所有窗口卡一次。
-	if (stats.size >= HISTORY_WORKER_MIN_BYTES) {
+	// 稍大的会话就交给工作线程：摘要回传极小，而列表每次都要读整个项目的会话，
+	// 留在调用线程解析就会在展开项目、切换工作空间时把所有窗口一起卡住。
+	if (stats.size >= SESSION_INFO_WORKER_MIN_BYTES) {
 		const offThread = await readSessionInfoOffThread(path, fallbackCwd);
 		if (offThread) return remember(offThread);
 	}

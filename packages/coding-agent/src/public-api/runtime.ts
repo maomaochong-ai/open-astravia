@@ -10,6 +10,7 @@ export type {
 	CodingAgentPinnedModelContextBinder,
 	CodingAgentRuntimeToolRegistration,
 } from "../runtime-contracts/index.js";
+export { CODING_AGENT_MODEL_AUTHORED_PROMPT_METADATA_KEY } from "../runtime-contracts/prompt-runtime.js";
 export {
 	type CodingAgentRuntimeExtensionCommandActionPorts,
 	type CodingAgentRuntimeExtensionCommandContextActions,

@@ -4,7 +4,13 @@ import type {
 	RuntimeSessionExecutionController,
 	SessionExecutionMode,
 } from "@astravia/runtime-core";
-import type { AgentFeatureDefinition, AgentSession, CapabilityBinding } from "@astravia/runtime-core/kernel";
+import type {
+	AgentFeatureDefinition,
+	AgentSession,
+	CapabilityBinding,
+	RuntimeToolDefinition,
+	RuntimeToolExecutionRequest,
+} from "@astravia/runtime-core/kernel";
 import { sessionExtensionObservation } from "@astravia/runtime-core/session-extensions";
 import {
 	type BackgroundCommandService,
@@ -34,7 +40,8 @@ import {
 	CODING_AGENT_BACKGROUND_TASK_NOTIFICATION,
 } from "../background/notification.js";
 import type { CodingAgentSandboxAuthorizationPort } from "../sandbox/authorization-contract.js";
-import { createCodingAgentSandboxToolRegistrations } from "../sandbox/tool-registrations.js";
+import { CodingAgentSandboxUnavailableError } from "../sandbox/sandbox-unavailable-error.js";
+import { type CodingAgentSandboxTools, createCodingAgentSandboxTools } from "../sandbox/tool-registrations.js";
 
 const SESSION_EXECUTION_FEATURE_ID = "coding-session-execution-tools";
 
@@ -63,10 +70,11 @@ export class CodingAgentSessionExecutionRuntime {
 	private readonly fullAccessRegistrations: readonly CodingAgentRuntimeToolRegistration[];
 	private readonly sourceBindings = new Map<string, CapabilityBinding | undefined>();
 	private mode: SessionExecutionMode;
+	private sandboxTools: CodingAgentSandboxTools | undefined;
 	private nextCatalogGeneration = 0;
 
 	constructor(private readonly options: CodingAgentSessionExecutionRuntimeOptions) {
-		this.mode = options.initialMode ?? "full-access";
+		this.mode = options.initialMode ?? "sandbox";
 		this.backgroundService = options.environment.backgroundService;
 		this.fullAccessRegistrations = [
 			...declareCodingAgentPlatformTools(
@@ -78,15 +86,15 @@ export class CodingAgentSessionExecutionRuntime {
 		for (const toolName of SESSION_EXECUTION_TOOL_NAMES) {
 			this.sourceBindings.set(toolName, options.resolveToolEntry?.(toolName)?.binding);
 		}
-		const initialRegistry = this.createModeRegistry(
-			this.buildModeRegistrations(this.mode, this.fullAccessRegistrations, {
-				mode: this.mode,
-				sessionId: options.readSessionId(),
-				sandboxHostPath: options.sandboxHostPath,
-				linuxBubblewrapPath: options.linuxBubblewrapPath,
-				macosSandboxExecPath: options.macosSandboxExecPath,
-			}),
-		);
+		const initialMode = this.buildMode(this.mode, this.fullAccessRegistrations, {
+			mode: this.mode,
+			sessionId: options.readSessionId(),
+			sandboxHostPath: options.sandboxHostPath,
+			linuxBubblewrapPath: options.linuxBubblewrapPath,
+			macosSandboxExecPath: options.macosSandboxExecPath,
+		});
+		this.sandboxTools = initialMode.sandboxTools;
+		const initialRegistry = this.createModeRegistry(initialMode.registrations);
 		this.catalog = new GenerationalCodingToolCatalog(initialRegistry, {
 			resolveAvailabilityErrorCode: (toolName) => this.resolveAvailabilityErrorCode(toolName),
 		});
@@ -114,10 +122,11 @@ export class CodingAgentSessionExecutionRuntime {
 			isBusy: () =>
 				session.state === "running" || session.state === "cancelling" || session.state === "recovery_required",
 			reconfigure: async (update) => {
-				const registrations = this.buildModeRegistrations(update.mode, this.fullAccessRegistrations, update);
-				const next = this.createModeRegistry(registrations);
+				const nextMode = this.buildMode(update.mode, this.fullAccessRegistrations, update);
+				const next = this.createModeRegistry(nextMode.registrations);
 				this.catalog.publish(next);
 				this.mode = update.mode;
+				this.sandboxTools = nextMode.sandboxTools;
 			},
 		};
 	}
@@ -165,6 +174,22 @@ export class CodingAgentSessionExecutionRuntime {
 		this.disposeTaskNotifications = undefined;
 		this.disposeTaskEvents?.();
 		this.disposeTaskEvents = undefined;
+	}
+
+	/**
+	 * 组合层的只读工具（ls/glob/grep/find/tree）不归本运行时注册，但沙箱模式下必须与 read
+	 * 同一守卫，否则可绕过拒绝列表（openastravia/open-astravia#112）。平台没有 sandbox 后端时
+	 * read 本身也不可用，这里同样拒绝。
+	 */
+	async executeReadOnlyTool<TInput extends object>(
+		tool: RuntimeToolDefinition<TInput>,
+		request: RuntimeToolExecutionRequest<TInput>,
+	) {
+		if (this.mode === "full-access") return tool.execute(request);
+		if (!this.sandboxTools) {
+			throw new Error(`Access denied by sandbox: no sandbox backend is available for tool "${tool.name}".`);
+		}
+		return this.sandboxTools.guardReadOnlyTool(tool).execute(request);
 	}
 
 	readMode(): SessionExecutionMode {
@@ -224,31 +249,44 @@ export class CodingAgentSessionExecutionRuntime {
 		return this.options.enableBackgroundTasks !== false || !BACKGROUND_TASK_TOOL_NAMES.has(toolName);
 	}
 
-	private buildModeRegistrations(
+	private buildMode(
 		mode: SessionExecutionMode,
 		fullAccessRegistrations: readonly CodingAgentRuntimeToolRegistration[],
 		update: RuntimeExecutionModeUpdate,
-	): readonly CodingAgentRuntimeToolRegistration[] {
+	): {
+		readonly registrations: readonly CodingAgentRuntimeToolRegistration[];
+		readonly sandboxTools?: CodingAgentSandboxTools;
+	} {
 		const taskRegistrations = fullAccessRegistrations.filter(
 			({ tool }) => tool.name === "task_output" || tool.name === "task_stop",
 		);
-		if (mode === "full-access") return fullAccessRegistrations;
-		return [
-			...declareCodingAgentPlatformTools(
-				createCodingAgentSandboxToolRegistrations({
-					cwd: this.options.cwd,
-					authorization: this.options.sandboxAuthorization,
-					environment: this.options.environment.sandbox,
-					windowsSandboxHostPath: update.sandboxHostPath,
-					linuxBubblewrapPath: update.linuxBubblewrapPath,
-					macosSandboxExecPath: update.macosSandboxExecPath,
-					getSessionId: this.options.readSessionId,
-				}),
-			).map((registration) =>
-				inheritModelOrder(registration, this.options.resolveToolEntry?.(registration.tool.name)),
-			),
-			...taskRegistrations,
-		];
+		if (mode === "full-access") return { registrations: fullAccessRegistrations };
+		let sandboxTools: CodingAgentSandboxTools | undefined;
+		try {
+			sandboxTools = createCodingAgentSandboxTools({
+				cwd: this.options.cwd,
+				authorization: this.options.sandboxAuthorization,
+				environment: this.options.environment.sandbox,
+				windowsSandboxHostPath: update.sandboxHostPath,
+				linuxBubblewrapPath: update.linuxBubblewrapPath,
+				macosSandboxExecPath: update.macosSandboxExecPath,
+				getSessionId: this.options.readSessionId,
+			});
+		} catch (error) {
+			throw new CodingAgentSandboxUnavailableError(process.platform, "backend_error", error);
+		}
+		if (!sandboxTools) {
+			throw new CodingAgentSandboxUnavailableError(process.platform, "unsupported_platform");
+		}
+		return {
+			registrations: [
+				...declareCodingAgentPlatformTools(sandboxTools.registrations).map((registration) =>
+					inheritModelOrder(registration, this.options.resolveToolEntry?.(registration.tool.name)),
+				),
+				...taskRegistrations,
+			],
+			sandboxTools,
+		};
 	}
 
 	private createModeRegistry(

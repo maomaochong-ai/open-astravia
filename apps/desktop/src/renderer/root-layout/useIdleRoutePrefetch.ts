@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { loadChatPage, loadNewSessionPage } from "../route-page-loaders";
+import { loadChatPage, loadNewSessionPage, loadSessionViewerPage } from "../route-page-loaders";
 
 /**
  * 空闲期预取高频入口的 chunk。
@@ -24,6 +24,7 @@ const PREFETCHERS: ReadonlyArray<() => Promise<unknown>> = [
 	() => import("../domains/abilities/components/AbilitiesPage"),
 	() => loadNewSessionPage(),
 	() => loadChatPage(),
+	() => loadSessionViewerPage(),
 	// 文件卡按需 import：它自己带着目录树与预览的一整条依赖链，静态引入会让每个
 	// 用到本 hook 的入口（包括测试）在加载时就求值一整套与它无关的模块。
 	() => import("../domains/activity-panel/builtins/file-tab").then((module) => module.preloadFileTabContent()),

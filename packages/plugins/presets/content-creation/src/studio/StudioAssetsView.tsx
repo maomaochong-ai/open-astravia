@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { UPSTREAM_STILLS } from "../assets/preview-assets";
+import { PluginPortal } from "../canvas/PluginPortal";
+import { TEMPLATE_STILLS } from "../assets/preview-assets";
 import { Button, IconButton } from "../interactive/ig-ui";
 import {
 	RiArrowRightUpLine,
@@ -14,11 +15,28 @@ import type { ContentCreationPluginRuntime } from "../plugin/runtime";
 import type { ContentAsset, ContentProjectDocument } from "../project/types";
 
 const PAGE_SIZE = 24;
+const SKELETON_DELAY_MS = 180;
+const assetsCacheByRuntime = new WeakMap<object, Map<string, StudioAssetItem[]>>();
+
+function readAssetsCache(runtime: ContentCreationPluginRuntime, cwd: string | null): StudioAssetItem[] | null {
+	const cache = assetsCacheByRuntime.get(runtime);
+	if (!cache) return null;
+	return cache.get(cwd ?? "") ?? null;
+}
+
+function writeAssetsCache(runtime: ContentCreationPluginRuntime, cwd: string | null, items: StudioAssetItem[]): void {
+	let cache = assetsCacheByRuntime.get(runtime);
+	if (!cache) {
+		cache = new Map();
+		assetsCacheByRuntime.set(runtime, cache);
+	}
+	cache.set(cwd ?? "", items);
+}
 const WAVE_HEIGHTS = [12, 22, 16, 30, 20, 34, 18, 28, 14, 26, 20, 32, 16, 24, 12];
 const STILL_BY_KIND = {
-	image: UPSTREAM_STILLS["project-storyboard"],
-	video: UPSTREAM_STILLS["project-film"],
-	audio: UPSTREAM_STILLS["project-studio"],
+	image: TEMPLATE_STILLS["project-storyboard"],
+	video: TEMPLATE_STILLS["project-film"],
+	audio: TEMPLATE_STILLS["project-studio"],
 } as const;
 
 export type StudioAssetKind = "image" | "video" | "audio" | "script";
@@ -53,7 +71,7 @@ function scriptName(node: { name?: string; id: string }): string {
 	return node.name?.trim() || node.id;
 }
 
-// Upstream `visibleAssets` filters intermediate remake artifacts and readme scripts.
+// Visible assets filter out intermediate remake artifacts and readme scripts.
 const INTERMEDIATE_ASSET_PREFIX = /^(orig-shot-|orig-clip-|orig-audio-|remake-image-|remake-video-|remake-audio-|role-)/;
 
 function isIntermediateAsset(name: string): boolean {
@@ -155,21 +173,29 @@ export function StudioAssetsView({
 	onClose,
 	translate: t,
 }: StudioAssetsViewProps) {
-	const [items, setItems] = useState<StudioAssetItem[] | null>(null);
+	const [items, setItems] = useState<StudioAssetItem[] | null>(() => readAssetsCache(runtime, cwd));
+	const [skeletonVisible, setSkeletonVisible] = useState(false);
 	const [kindFilter, setKindFilter] = useState<AssetFilter>("all");
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(0);
 	const [preview, setPreview] = useState<StudioAssetItem | null>(null);
+	const [failedPreviews, setFailedPreviews] = useState<ReadonlySet<string>>(new Set());
+	const markPreviewFailed = (id: string) =>
+		setFailedPreviews((current) => (current.has(id) ? current : new Set([...current, id])));
 
 	useEffect(() => {
 		let active = true;
 		const reload = (showSkeleton: boolean) => {
-			if (showSkeleton) setItems(null);
+			if (showSkeleton && !readAssetsCache(runtime, cwd)) setItems(null);
 			void loadStudioAssets(runtime, cwd).then((next) => {
-				if (active) setItems(next);
+				writeAssetsCache(runtime, cwd, next);
+				if (active) {
+					setItems(next);
+					setSkeletonVisible(false);
+				}
 			});
 		};
-		reload(true);
+		reload(!readAssetsCache(runtime, cwd));
 		const handleFocus = () => reload(false);
 		const handleVisibility = () => {
 			if (document.visibilityState === "visible") reload(false);
@@ -182,6 +208,15 @@ export function StudioAssetsView({
 			document.removeEventListener("visibilitychange", handleVisibility);
 		};
 	}, [cwd, runtime]);
+
+	useEffect(() => {
+		if (items !== null) {
+			setSkeletonVisible(false);
+			return;
+		}
+		const timer = window.setTimeout(() => setSkeletonVisible(true), SKELETON_DELAY_MS);
+		return () => window.clearTimeout(timer);
+	}, [items]);
 
 	const counts = useMemo(() => {
 		const list = items ?? [];
@@ -226,14 +261,14 @@ export function StudioAssetsView({
 			style={{ display: "flex", flexDirection: "column", gap: "var(--od-space-18)" }}
 			data-testid="assets-view"
 		>
-			<div className="otv-page-header">
+			<div className="cc-page-header">
 				<div>
-					<h1 className="otv-page-title">{t("studio.assets.title")}</h1>
-					<div className="otv-page-subtitle">{t("studio.assets.subtitle")}</div>
+					<h1 className="cc-page-title">{t("studio.assets.title")}</h1>
+					<div className="cc-page-subtitle">{t("studio.assets.subtitle")}</div>
 				</div>
 			</div>
-			<div className="otv-filter-bar">
-				<div className="otv-od-tabs-scroll" role="group" aria-label={t("studio.assets.title")}>
+			<div className="cc-filter-bar">
+				<div className="cc-od-tabs-scroll" role="group" aria-label={t("studio.assets.title")}>
 					{(["all", "image", "video", "audio", "script"] as const).map((kind) => (
 						<Button
 							key={kind}
@@ -241,7 +276,7 @@ export function StudioAssetsView({
 							variant={kindFilter === kind ? "secondary" : "ghost"}
 							aria-pressed={kindFilter === kind}
 							data-testid={`assets-filter-${kind}`}
-							style={{ borderRadius: "var(--otv-radius-pill)" }}
+							style={{ borderRadius: "var(--cc-radius-pill)" }}
 							onClick={() => {
 								setKindFilter(kind);
 								setPage(0);
@@ -252,8 +287,8 @@ export function StudioAssetsView({
 						</Button>
 					))}
 				</div>
-				<div className="otv-search-wrap" style={{ width: "min(240px, 100%)", maxWidth: "100%" }}>
-					<RiSearchLine size={14} className="otv-subtle" />
+				<div className="cc-search-wrap" style={{ width: "min(240px, 100%)", maxWidth: "100%" }}>
+					<RiSearchLine size={14} className="cc-subtle" />
 					<input
 						type="text"
 						aria-label={t("studio.assets.search")}
@@ -266,79 +301,80 @@ export function StudioAssetsView({
 					/>
 				</div>
 			</div>
-			{items !== null && pages > 1 ? (
-				<div className="otv-assets-pager">
-					<Button
-						variant="secondary"
-						size="sm"
-						data-testid="assets-prev"
-						disabled={current === 0}
-						onClick={() => setPage(Math.max(0, current - 1))}
-					>
-						{t("studio.assets.previous")}
-					</Button>
-					<span aria-live="polite">{current + 1} / {pages}</span>
-					<Button
-						variant="secondary"
-						size="sm"
-						data-testid="assets-next"
-						disabled={current >= pages - 1}
-						onClick={() => setPage(Math.min(pages - 1, current + 1))}
-					>
-						{t("studio.assets.next")}
-					</Button>
-				</div>
-			) : null}
+			<div className="cc-assets-section">
 			{items === null ? (
-				<div className="otv-grid-4" aria-busy="true">
-					{[0, 1, 2, 3].map((index) => (
-						<div key={index} className="otv-project-skeleton">
-							<div className="otv-project-skeleton-thumb" />
-							<div className="otv-project-skeleton-line otv-project-skeleton-line--wide" />
-						</div>
-					))}
-				</div>
+				skeletonVisible ? (
+					<div className="cc-featured-grid" aria-busy="true" data-testid="assets-skeleton">
+						{[0, 1, 2, 3, 4, 5].map((index) => (
+							<div key={index} className="cc-project-skeleton" aria-hidden="true">
+								<div className="cc-project-skeleton-thumb" />
+								<div className="cc-project-skeleton-line cc-project-skeleton-line--wide" />
+							</div>
+						))}
+					</div>
+				) : (
+					<div className="cc-assets-pending" aria-busy="true" />
+				)
 			) : filtered.length === 0 ? (
-				<div className="otv-card otv-card-pad" style={{ padding: "var(--od-space-48)", alignItems: "center", gap: "var(--od-space-10)" }}>
-					<RiImageLine size={24} className="otv-subtle" />
-					<p className="otv-muted" style={{ margin: 0 }}>
+				<div className="cc-card cc-card-pad" style={{ padding: "var(--od-space-48)", alignItems: "center", gap: "var(--od-space-10)" }}>
+					<RiImageLine size={24} className="cc-subtle" />
+					<p className="cc-muted" style={{ margin: 0 }}>
 						{query.trim() || kindFilter !== "all" ? t("studio.assets.noMatches") : t("studio.assets.empty")}
 					</p>
 				</div>
 			) : (
-				<div className="otv-grid-4">
+				<div className="cc-featured-grid">
 					{pageItems.map((item) => {
-						const previewUrl = item.previewUrl ?? (item.kind !== "script" ? STILL_BY_KIND[item.kind] : undefined);
+						const fallbackStill = item.kind !== "script" ? STILL_BY_KIND[item.kind] : undefined;
+						const previewFailed = failedPreviews.has(item.id);
+						const previewUrl = (previewFailed ? undefined : item.previewUrl) ?? fallbackStill;
 						return (
-							<article key={item.id} className="otv-card otv-asset-card" data-testid={`asset-card-${item.id}`}>
-								<div className="otv-media-stage">
+							<article key={item.id} className="cc-card cc-asset-card" data-testid={`asset-card-${item.id}`}>
+								<div className="cc-media-stage">
 									{item.kind === "image" ? (
 										<button
 											type="button"
-											className="otv-asset-preview"
+											className="cc-asset-preview"
 											aria-label={`${t("studio.assets.preview")} ${item.name}`}
 											onClick={() => setPreview(item)}
 										>
-											<img src={previewUrl} alt={item.name} loading="lazy" />
+											<img
+												src={previewUrl}
+												alt={item.name}
+												loading="lazy"
+												onError={(event) => {
+													if (previewUrl !== fallbackStill) {
+														event.currentTarget.src = fallbackStill ?? "";
+													}
+													markPreviewFailed(item.id);
+												}}
+											/>
 										</button>
 									) : null}
 									{item.kind === "video" ? (
 										<button
 											type="button"
-											className="otv-asset-preview"
+											className="cc-asset-preview"
 											aria-label={`${t("studio.assets.preview")} ${item.name}`}
 											onClick={() => setPreview(item)}
 										>
-											{item.previewUrl ? (
-												<video src={item.previewUrl} poster={STILL_BY_KIND.video} muted playsInline preload="metadata" />
+											{item.previewUrl && !previewFailed ? (
+												<video
+													src={item.previewUrl}
+													poster={STILL_BY_KIND.video}
+													muted
+													playsInline
+													preload="metadata"
+													onError={() => markPreviewFailed(item.id)}
+												/>
 											) : (
 												<img src={STILL_BY_KIND.video} alt={item.name} loading="lazy" />
 											)}
 										</button>
 									) : null}
 									{item.kind === "audio" ? (
-										<div className="otv-audio-stage">
-											<div className="otv-audio-waves" aria-hidden="true">
+										<div className="cc-audio-stage">
+											<div className="cc-audio-waves" aria-hidden="true">
 												{WAVE_HEIGHTS.map((height, index) => (
 													<span key={index} style={{ height }} />
 												))}
@@ -347,16 +383,16 @@ export function StudioAssetsView({
 										</div>
 									) : null}
 									{item.kind === "script" ? (
-										<div className="otv-script-stage">
-											<RiFileTextLine size={20} className="otv-muted" />
-											<div className="otv-script-lines" aria-hidden="true">
+										<div className="cc-script-stage">
+											<RiFileTextLine size={20} className="cc-muted" />
+											<div className="cc-script-lines" aria-hidden="true">
 												<span />
 												<span />
 												<span />
 											</div>
 										</div>
 									) : null}
-									<span className="otv-media-badge">
+									<span className="cc-media-badge">
 										{item.kind === "image" ? <RiImageLine size={11} /> : null}
 										{item.kind === "video" ? <RiFilmLine size={11} /> : null}
 										{item.kind === "audio" ? <RiMusic2Line size={11} /> : null}
@@ -364,17 +400,17 @@ export function StudioAssetsView({
 										<span>{badgeLabel(item)}</span>
 									</span>
 								</div>
-								<div className="otv-asset-body">
-									<div className="otv-asset-name" title={item.name}>
+								<div className="cc-asset-body">
+									<div className="cc-asset-name" title={item.name}>
 										{item.name}
 									</div>
-									<div className="otv-asset-meta-row">
-										<span className="otv-asset-project" title={item.projectName}>
+									<div className="cc-asset-meta-row">
+										<span className="cc-asset-project" title={item.projectName}>
 											{item.projectName}
 										</span>
 										<button
 											type="button"
-											className="otv-link-action"
+											className="cc-link-action"
 											data-testid={`asset-open-project-${item.id}`}
 											onClick={() => openProject(item)}
 										>
@@ -388,17 +424,42 @@ export function StudioAssetsView({
 					})}
 				</div>
 			)}
+				{items !== null && pages > 1 ? (
+					<nav className="cc-assets-pager" aria-label={t("studio.assets.title")}>
+						<Button
+							variant="secondary"
+							size="sm"
+							data-testid="assets-prev"
+							disabled={current === 0}
+							onClick={() => setPage(Math.max(0, current - 1))}
+						>
+							{t("studio.assets.previous")}
+						</Button>
+						<span aria-live="polite">{current + 1} / {pages}</span>
+						<Button
+							variant="secondary"
+							size="sm"
+							data-testid="assets-next"
+							disabled={current >= pages - 1}
+							onClick={() => setPage(Math.min(pages - 1, current + 1))}
+						>
+							{t("studio.assets.next")}
+						</Button>
+					</nav>
+				) : null}
+			</div>
 			{preview ? (
-				<div className="otv-modal-backdrop" role="presentation" onClick={() => setPreview(null)}>
+				<PluginPortal>
+				<div className="cc-modal-backdrop" role="presentation" onClick={() => setPreview(null)}>
 					<div
 						role="dialog"
 						aria-modal="true"
 						aria-label={preview.name}
-						className="otv-popover otv-asset-dialog"
+						className="cc-popover cc-asset-dialog"
 						onClick={(event) => event.stopPropagation()}
 					>
-						<div className="otv-asset-dialog-header">
-							<strong className="otv-asset-dialog-title" title={preview.name}>{preview.name}</strong>
+						<div className="cc-asset-dialog-header">
+							<strong className="cc-asset-dialog-title" title={preview.name}>{preview.name}</strong>
 							<IconButton
 								variant="ghost"
 								size="sm"
@@ -412,10 +473,11 @@ export function StudioAssetsView({
 						) : preview.kind === "image" && preview.previewUrl ? (
 							<img src={preview.previewUrl} alt={preview.name} />
 						) : (
-							<pre className="otv-script-preview">{preview.content}</pre>
+							<pre className="cc-script-preview">{preview.content}</pre>
 						)}
 					</div>
 				</div>
+				</PluginPortal>
 			) : null}
 		</div>
 	);

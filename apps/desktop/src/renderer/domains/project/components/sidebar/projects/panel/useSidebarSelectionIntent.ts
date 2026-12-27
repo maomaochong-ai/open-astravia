@@ -13,13 +13,17 @@ function sameSelection(left: SidebarSelectionTarget | null, right: SidebarSelect
 	if (!left || !right) return left === right;
 	if (left.kind === "conversation" && right.kind === "conversation") return left.path === right.path;
 	if (left.kind === "agent-team" && right.kind === "agent-team") return left.sessionId === right.sessionId;
+	if (left.kind === "agent-swarm" && right.kind === "agent-swarm") return left.sessionId === right.sessionId;
 	return false;
 }
 
 function isSelectionTarget(value: unknown): value is SidebarSelectionTarget {
 	if (typeof value !== "object" || value === null || !("kind" in value)) return false;
 	if (value.kind === "conversation") return "path" in value && typeof value.path === "string";
-	return value.kind === "agent-team" && "sessionId" in value && typeof value.sessionId === "string";
+	if (value.kind === "agent-team" || value.kind === "agent-swarm") {
+		return "sessionId" in value && typeof value.sessionId === "string";
+	}
+	return false;
 }
 
 export function useSidebarSelectionIntent(settledSelection: SidebarSelectionTarget | null): {

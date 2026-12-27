@@ -25,9 +25,38 @@
 		"connectors": "Connections",
 		"other": "Other",
 		"astraviaBuiltin": "Built into Astravia",
+		"swarmSkills": "Swarm skills",
 		"personalSkills": "My skills",
 		"personalTools": "My MCP servers and plugins",
 		"universalSkills": "Universal skills"
+	},
+	"swarm": {
+		"stage": {
+			"createTitle": "New swarm skill",
+			"editTitle": "Edit swarm skill",
+			"description": "A swarm skill is a playbook for dispatching workers. Only you can invoke it by typing / in the composer; the model will not pick it on its own.",
+			"readonlyNote": "Built-in skills are read-only and ship with the app. Copy one into your skills folder to edit it freely.",
+			"nameLabel": "Name",
+			"nameHint": "Lowercase letters, digits and hyphens; invoke it as /name. Cannot be changed after creation.",
+			"namePlaceholder": "my-swarm",
+			"descriptionLabel": "Description",
+			"descriptionPlaceholder": "One sentence on what this playbook does",
+			"colorLabel": "Color",
+			"colorOption": "Color {{index}}",
+			"bodyLabel": "Body (Markdown)",
+			"bodyPlaceholder": "The playbook for the queen: how to split the work, how many workers, when to verify, how to wrap up…",
+			"save": "Save",
+			"copy": "Copy to my skills",
+			"convert": "Convert to regular skill",
+			"convertHint": "Remove the swarm marker so the model can pick this skill on its own.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete /{{name}}? The skill file will be removed and this cannot be undone.",
+			"deleteConfirmAction": "Confirm delete",
+			"errors": {
+				"exists": "A skill named {{name}} already exists; choose another name.",
+				"generic": "Save failed: {{error}}"
+			}
+		}
 	},
 	"search": {
 		"placeholder": "Search abilities"
@@ -103,6 +132,8 @@
 		"importPlugin": "Import plugin package",
 		"importPluginHint": "Install from a local .astraviapkg (legacy .zip is supported; must contain plugin.json)",
 		"addMcp": "Add MCP manually",
+		"createSwarmSkill": "New swarm skill",
+		"createSwarmSkillHint": "Write a worker playbook and invoke it with / in the composer",
 		"addMcpHint": "Configure a stdio or HTTP MCP server by hand"
 	},
 	"empty": {

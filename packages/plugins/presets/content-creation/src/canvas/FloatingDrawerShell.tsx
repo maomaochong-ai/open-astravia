@@ -22,11 +22,11 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 			const target = event.target;
 			if (!(target instanceof Element)) return;
 			if (
-				target.closest(".otv-drawer") ||
-				target.closest(".otv-rail") ||
-				target.closest(".otv-popover") ||
-				target.closest(".otv-modal-backdrop") ||
-				target.closest(".otv-lightbox-backdrop")
+				target.closest(".cc-drawer") ||
+				target.closest(".cc-rail") ||
+				target.closest(".cc-popover") ||
+				target.closest(".cc-modal-backdrop") ||
+				target.closest(".cc-lightbox-backdrop")
 			) {
 				return;
 			}
@@ -34,7 +34,7 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-			if (document.querySelector(".otv-modal-backdrop, .otv-lightbox-backdrop, .otv-popover")) return;
+			if (document.querySelector(".cc-modal-backdrop, .cc-lightbox-backdrop, .cc-popover")) return;
 			event.preventDefault();
 			onClose();
 		};
@@ -48,26 +48,26 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 
 	return (
 		<aside
-			className={`otv-drawer ${pinned ? "otv-drawer-pinned" : "otv-drawer-floating"}${expanded ? " otv-drawer-expanded" : ""}`}
+			className={`cc-drawer ${pinned ? "cc-drawer-pinned" : "cc-drawer-floating"}${expanded ? " cc-drawer-expanded" : ""}`}
 			aria-label={ariaLabel}
 			data-drawer-mode={pinned ? "pinned" : "floating"}
 			data-testid="canvas-drawer"
 		>
-			<div className="otv-drawer-header">
-				<div className="otv-drawer-title-group">
-					<h3 className="otv-drawer-title">{title}</h3>
+			<div className="cc-drawer-header">
+				<div className="cc-drawer-title-group">
+					<h3 className="cc-drawer-title">{title}</h3>
 					{typeof count === "number" ? (
-						<span className="otv-badge" data-testid="canvas-drawer-count">
+						<span className="cc-badge" data-testid="canvas-drawer-count">
 							{count}
 						</span>
 					) : null}
 				</div>
-				<div className="otv-drawer-header-actions">
+				<div className="cc-drawer-header-actions">
 					{headerActions}
 					{onToggleExpand ? (
 						<button
 							type="button"
-							className="otv-rail-icon-btn"
+							className="cc-rail-icon-btn"
 							title={t(expanded ? "canvas.drawer.collapse" : "canvas.drawer.expand")}
 							aria-label={t(expanded ? "canvas.drawer.collapse" : "canvas.drawer.expand")}
 							aria-pressed={expanded}
@@ -80,7 +80,7 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 					{onTogglePin ? (
 						<button
 							type="button"
-							className="otv-rail-icon-btn"
+							className="cc-rail-icon-btn"
 							title={t(pinned ? "canvas.drawer.unpin" : "canvas.drawer.pin")}
 							aria-label={t(pinned ? "canvas.drawer.unpin" : "canvas.drawer.pin")}
 							aria-pressed={pinned}
@@ -92,7 +92,7 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 					) : null}
 					<button
 						type="button"
-						className="otv-rail-icon-btn"
+						className="cc-rail-icon-btn"
 						title={t("canvas.drawer.close")}
 						aria-label={t("canvas.drawer.close")}
 						data-testid="canvas-drawer-close"
@@ -102,7 +102,7 @@ export function FloatingDrawerShell({ ariaLabel, title, count, headerActions, pi
 					</button>
 				</div>
 			</div>
-			<div className="otv-drawer-body">{children}</div>
+			<div className="cc-drawer-body">{children}</div>
 		</aside>
 	);
 }
