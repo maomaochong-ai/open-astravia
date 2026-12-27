@@ -10,6 +10,7 @@ import {
 	pendingMessageEditAtom,
 	pendingPlanReviewsAtom,
 	pendingQuestionsAtom,
+	pendingSessionOpenAtom,
 	promptAttachmentAtom,
 	sandboxPermissionDrawersAtom,
 	todoItemsBySessionAtom,
@@ -35,12 +36,16 @@ const inputActiveSessionAtom = selectAtom(
 
 export function useInputBarSessionSource(cwdOverride?: string) {
 	const activeSession = useAtomValue(inputActiveSessionAtom);
+	const pendingOpen = useAtomValue(pendingSessionOpenAtom);
 	const isStreaming = useAtomValue(isConversationBusyAtom);
 	const isBlank = useAtomValue(inputBlankAtom);
 	const placeholderVisible = useAtomValue(inputPlaceholderVisibleAtom);
 	const focusInputRequest = useAtomValue(focusInputRequestAtom);
-	const effectiveCwd = activeSession?.cwd ?? cwdOverride ?? "";
-	const hasSession = Boolean(activeSession) || Boolean(cwdOverride);
+	// Opening an existing session clears activeSession until the Runtime is hydrated, but
+	// the target path/cwd is already known. Treat it as an editable session during that
+	// window so clicking the composer focuses immediately instead of waiting for hydration.
+	const effectiveCwd = activeSession?.cwd ?? pendingOpen?.cwd ?? cwdOverride ?? "";
+	const hasSession = Boolean(activeSession) || Boolean(pendingOpen) || Boolean(cwdOverride);
 
 	return {
 		activeSession,

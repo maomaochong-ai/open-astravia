@@ -147,33 +147,64 @@ jobs:
           SITE_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY }}
           DOWNLOAD_ACCESS_KEY_ID: ${{ secrets.ASTRAVIA_R2_ACCESS_KEY_ID }}
           DOWNLOAD_SECRET_ACCESS_KEY: ${{ secrets.ASTRAVIA_R2_SECRET_ACCESS_KEY }}
+          LEGACY_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          LEGACY_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          LEGACY_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          INPUT_BUCKET: ${{ inputs.r2_bucket }}
+          VAR_BUCKET: ${{ vars.ASTRAVIA_WEBSITE_R2_BUCKET }}
         run: |
           # 官网镜像优先用自己的令牌；没配就回落到下载桶那套，省掉一次另发令牌的操作。
           # 回落是否成立取决于那套令牌能不能写目标桶（账号级可以，单桶级不行），
-          # 单桶级会在下一步的 lsd 上以 AccessDenied 失败，错误文案已写明这个可能。
+          # 单桶级会在 lsd 上以 AccessDenied 失败。凭据可用性在配置阶段就探测：
+          # 主凭据不可用时再尝试旧版 R2_* 凭据（与 ASTRAVIA_R2_* 可能属于不同账号），
+          # 失败时明确报错而不是等到上传阶段才暴露。
+          BUCKET="${INPUT_BUCKET:-${VAR_BUCKET:-${R2_SHARED_BUCKET}}}"
+          if [[ -z "${BUCKET}" ]]; then
+            echo "::error::没有指定 R2 桶：给仓库变量 ASTRAVIA_WEBSITE_R2_BUCKET 赋值，或用 workflow_dispatch 的 r2_bucket 输入。" >&2
+            exit 1
+          fi
+          write_config() {
+            cat > "${HOME}/.config/rclone/rclone.conf" <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          endpoint = https://${1}.r2.cloudflarestorage.com
+          env_auth = false
+          access_key_id = ${2}
+          secret_access_key = ${3}
+          no_check_bucket = true
+          chunk_size = 32M
+          EOF
+          }
+          bucket_reachable() {
+            rclone lsd "r2:${BUCKET}" --max-depth 0 >/dev/null 2>&1
+          }
           ACCESS_KEY_ID="${SITE_ACCESS_KEY_ID:-${DOWNLOAD_ACCESS_KEY_ID}}"
           SECRET_ACCESS_KEY="${SITE_SECRET_ACCESS_KEY:-${DOWNLOAD_SECRET_ACCESS_KEY}}"
-          if [[ -n "${SITE_ACCESS_KEY_ID}" ]]; then
-            echo "R2 凭据：ASTRAVIA_WEBSITE_R2_*（官网镜像专用）。"
-          elif [[ -n "${DOWNLOAD_ACCESS_KEY_ID}" ]]; then
-            echo "::notice::ASTRAVIA_WEBSITE_R2_* 未配置，R2 凭据回落到下载桶令牌 ASTRAVIA_R2_*。"
-          fi
           if [[ -z "${ACCOUNT_ID}" || -z "${ACCESS_KEY_ID}" || -z "${SECRET_ACCESS_KEY}" ]]; then
             echo "::error::缺少 R2 凭据：需要 ASTRAVIA_R2_ACCOUNT_ID，以及 ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID/ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY 或 ASTRAVIA_R2_ACCESS_KEY_ID/ASTRAVIA_R2_SECRET_ACCESS_KEY 任意一组。" >&2
             exit 1
           fi
           mkdir -p "${HOME}/.config/rclone"
-          cat > "${HOME}/.config/rclone/rclone.conf" <<EOF
-          [r2]
-          type = s3
-          provider = Cloudflare
-          endpoint = https://${ACCOUNT_ID}.r2.cloudflarestorage.com
-          env_auth = false
-          access_key_id = ${ACCESS_KEY_ID}
-          secret_access_key = ${SECRET_ACCESS_KEY}
-          no_check_bucket = true
-          chunk_size = 32M
-          EOF
+          write_config "${ACCOUNT_ID}" "${ACCESS_KEY_ID}" "${SECRET_ACCESS_KEY}"
+          if bucket_reachable; then
+            if [[ -n "${SITE_ACCESS_KEY_ID}" ]]; then
+              echo "R2 凭据：ASTRAVIA_WEBSITE_R2_*（官网镜像专用）。"
+            elif [[ -n "${DOWNLOAD_ACCESS_KEY_ID}" ]]; then
+              echo "::notice::ASTRAVIA_WEBSITE_R2_* 未配置，R2 凭据回落到下载桶令牌 ASTRAVIA_R2_*。"
+            fi
+            exit 0
+          fi
+          if [[ -n "${LEGACY_ACCOUNT_ID}" && -n "${LEGACY_ACCESS_KEY_ID}" && -n "${LEGACY_SECRET_ACCESS_KEY}" ]]; then
+            echo "::notice::主 R2 凭据不可用（桶 ${BUCKET} 不可达），尝试旧版 R2_* 凭据。"
+            write_config "${LEGACY_ACCOUNT_ID}" "${LEGACY_ACCESS_KEY_ID}" "${LEGACY_SECRET_ACCESS_KEY}"
+            if bucket_reachable; then
+              echo "R2 凭据：旧版 R2_* 账号。"
+              exit 0
+            fi
+          fi
+          echo "::error::R2 桶 ${BUCKET} 不可达：桶名写错，或当前凭据未获授权/账号未开通 R2。" >&2
+          exit 1
 
       - name: Upload website to R2
         if: ${{ vars.ASTRAVIA_R2_MIRROR_ENABLED == 'true' && (vars.ASTRAVIA_WEBSITE_R2_BUCKET != '' || inputs.r2_bucket != '' || env.R2_SHARED_BUCKET != '') }}

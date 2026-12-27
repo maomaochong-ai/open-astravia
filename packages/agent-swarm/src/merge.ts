@@ -97,6 +97,8 @@ export function mergeWorkingCopies(base: TreeSnapshot, branches: readonly MergeB
 			.filter((change): change is Extract<PathChange, { content: FileContent }> => change.kind !== "delete")
 			.map((change) => change.content);
 
+		// 多方都删除同一路径是同一结果，不是冲突；不写回文件即视为删除。
+		if (hasDelete && presentContents.length === 0) continue;
 		if (!hasDelete && presentContents.every((content) => content === presentContents[0])) {
 			mergedFiles[path] = presentContents[0];
 			continue;

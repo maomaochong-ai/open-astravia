@@ -192,6 +192,42 @@ describe("SwarmRuntimePortImpl", () => {
 		expect(result.session.tasks[0]).toMatchObject({ assignedWorkerId: "worker-3", objective: "review the diff" });
 	});
 
+	it("rejects invalid spawn tasks before adding new workers", async () => {
+		const { port, deps, persisted } = harness(session());
+		await expect(
+			port.spawn({
+				sourceRuntimeSessionId: "coordinator-session",
+				goal: "ship the feature",
+				workers: [{ name: "reviewer", brief: "review the diff", kind: "verifier" }],
+				tasks: [{ title: "check api", worker: "missing-worker" }],
+			}),
+		).rejects.toThrow("Unknown swarm worker: missing-worker");
+		expect(deps.addWorkers).not.toHaveBeenCalled();
+		expect(persisted).toEqual([]);
+	});
+
+	it("rejects mixing a retired worker handle with new workers before persisting", async () => {
+		const retired = session({
+			workers: [
+				{ id: "w1", handle: "builder", sessionId: "w1-session", state: "retired" },
+				{ id: "w2", handle: "researcher", sessionId: "w2-session", state: "idle" },
+			],
+		});
+		const { port, deps, persisted } = harness(retired);
+		await expect(
+			port.spawn({
+				sourceRuntimeSessionId: "coordinator-session",
+				goal: "g",
+				workers: [
+					{ name: "builder", brief: "retry" },
+					{ name: "reviewer", brief: "review", kind: "verifier" },
+				],
+			}),
+		).rejects.toThrow("Swarm worker is retired: builder");
+		expect(deps.addWorkers).not.toHaveBeenCalled();
+		expect(persisted).toEqual([]);
+	});
+
 	it("rejects switching workspace mode on an existing swarm", async () => {
 		const { port } = harness(session());
 		await expect(

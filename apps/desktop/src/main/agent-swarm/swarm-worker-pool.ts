@@ -202,8 +202,13 @@ export class SwarmWorkerPool {
 	private startEntry(entry: QueuedTurn): void {
 		const session = this.options.readSession();
 		const worker = session.workers.find((candidate) => candidate.id === entry.workerId);
-		if (!worker) {
-			this.options.onError?.(new Error(`Swarm worker not found: ${entry.workerId}`), "start worker turn");
+		if (!worker || worker.state === "retired") {
+			this.options.onError?.(
+				new Error(
+					worker ? `Swarm worker is retired: ${worker.handle}` : `Swarm worker not found: ${entry.workerId}`,
+				),
+				"start worker turn",
+			);
 			this.drainQueue();
 			return;
 		}
@@ -359,9 +364,12 @@ function applySnapshots(
 			changed = true;
 		}
 		const worker = workers.find((candidate) => candidate.id === meta.workerId);
+		// 退役是终态：迟到的子代理状态更新不能把已退役工蜂重新标成运行或完成。
 		const workerMoves =
+			worker !== undefined &&
+			worker.state !== "retired" &&
 			workerState !== null &&
-			(workerState === "running" || (worker ? isForwardWorkerTransition(worker.state, workerState) : false));
+			(workerState === "running" || isForwardWorkerTransition(worker.state, workerState));
 		if (worker && workerState !== null && worker.state !== workerState && workerMoves) {
 			workers = workers.map((candidate) => {
 				if (candidate.id !== worker.id) return candidate;

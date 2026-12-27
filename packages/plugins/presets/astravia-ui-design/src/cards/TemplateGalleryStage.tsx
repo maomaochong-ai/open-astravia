@@ -18,6 +18,13 @@ interface TemplateGalleryStageProps {
 	headerActions?: ReactNode;
 	/** 上面压着二次确认框时让出 Esc，否则一次按键把两层一起关掉。 */
 	escDisabled?: boolean;
+	/**
+	 * 叠在舞台之上的内容（画布入口的二次确认框）。
+	 * 必须渲染在 Dialog 内容内部：Radix 模态弹窗只给自己的内容节点放行指针事件，
+	 * portal 到 body 的同级浮层会继承 block-interactivity 的 pointer-events:none，
+	 * 按钮可见却点不动；点在浮层上还会被当成「点击外部」先把整个舞台关掉。
+	 */
+	overlay?: ReactNode;
 }
 
 /**
@@ -31,6 +38,7 @@ export function TemplateGalleryStage({
 	busy,
 	headerActions,
 	escDisabled,
+	overlay,
 }: TemplateGalleryStageProps) {
 	const { t } = useTranslation();
 	const systems = useDesignSystems();
@@ -149,6 +157,7 @@ export function TemplateGalleryStage({
 								</Button>
 							</DialogClose>
 						</div>
+						{overlay}
 					</PluginScope>
 				</StageDialogContent>
 			</Dialog>

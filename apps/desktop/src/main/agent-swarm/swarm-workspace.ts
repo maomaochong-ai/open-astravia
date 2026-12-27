@@ -86,16 +86,39 @@ export async function applyTree(dir: string, snapshot: TreeSnapshot): Promise<vo
 	const desired = new Set(Object.keys(snapshot.files));
 	for (const relativePath of existing) {
 		if (desired.has(relativePath)) continue;
-		await rm(join(dir, ...relativePath.split("/")), { force: true });
+		await rm(treeTarget(dir, relativePath), { force: true });
 	}
 	for (const [relativePath, content] of Object.entries(snapshot.files)) {
-		const target = join(dir, ...relativePath.split("/"));
+		const target = treeTarget(dir, relativePath);
 		await mkdir(dirname(target), { recursive: true });
 		// 目标若是 worktree 里原有的符号链接，先删链接再写，避免跨链接改写外部目标。
 		const existing = await lstat(target).catch(() => null);
 		if (existing?.isSymbolicLink()) await rm(target, { force: true });
 		await writeFile(target, content, "utf8");
 	}
+}
+
+/**
+ * 把快照里的相对路径解析到目标目录内；拒绝绝对路径、空段、`.`、`..` 以及反斜杠/盘符，
+ * 避免被篡改或旧格式的快照通过路径穿越读写目标目录之外的文件。
+ */
+function treeTarget(dir: string, relativePath: string): string {
+	const segments = relativePath.split("/");
+	if (
+		relativePath.length === 0 ||
+		relativePath.startsWith("/") ||
+		segments.some(
+			(segment) =>
+				segment.length === 0 ||
+				segment === "." ||
+				segment === ".." ||
+				segment.includes("\\") ||
+				segment.includes(":"),
+		)
+	) {
+		throw new Error(`Unsafe swarm snapshot path: ${relativePath}`);
+	}
+	return join(dir, ...segments);
 }
 
 /**

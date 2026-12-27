@@ -336,6 +336,29 @@ describe("SwarmSessionService spawn", () => {
 		expect(service.findByCoordinator("coordinator-session")?.id).toBe(second?.id);
 	});
 
+	it("does not dispose the user's ordinary coordinator session when deleting a swarm", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief: "Read the API module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
+		const swarm = service.listSessions()[0]!;
+		await service.endSwarm(swarm.id, "done");
+		expect(service.listSessions().find((session) => session.id === swarm.id)?.status).toBe("completed");
+		const dispose = fake.runtime.disposeSession as ReturnType<typeof vi.fn>;
+		dispose.mockClear();
+		await service.deleteSession(swarm.id);
+		expect(dispose).not.toHaveBeenCalledWith("coordinator-session");
+	});
+
 	it("leaves no swarm, working copies or read-only gate when the first spawn fails validation", async () => {
 		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
 		expect(spawn).toBeDefined();

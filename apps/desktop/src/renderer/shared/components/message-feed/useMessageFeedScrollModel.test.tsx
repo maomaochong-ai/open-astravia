@@ -867,6 +867,60 @@ describe("useMessageFeedScrollModel", () => {
 		expect(result.current.initialTopMostItemIndex).toEqual({ index: "LAST", align: "end" });
 	});
 
+	it("lands on the tail once history fills an initially empty session", () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
+		const { result, rerender } = renderHook(
+			({ items }: { items: Array<{ id: string }> }) =>
+				useMessageFeedScrollModel({
+					active: false,
+					items,
+					resetKey: "feed-hydrate-tail",
+				}),
+			{ initialProps: { items: [] as Array<{ id: string }> } },
+		);
+		const scrollToIndex = vi.fn();
+		(result.current.virtuosoRef as { current: VirtuosoHandle | null }).current = {
+			scrollToIndex,
+		} as unknown as VirtuosoHandle;
+		expect(scrollToIndex).not.toHaveBeenCalled();
+
+		rerender({ items: [{ id: "message-1" }, { id: "message-2" }] });
+		act(() => {
+			for (const callback of frames.splice(0)) callback(0);
+		});
+
+		expect(scrollToIndex).toHaveBeenCalledWith({ index: "LAST", align: "end", behavior: "auto" });
+	});
+
+	it("lets wheel scrolling settle before writing scrollTop at the bottom", () => {
+		vi.useFakeTimers();
+		const feed = mountFeed({ active: true, items: [{ id: "a" }] });
+		act(() => {
+			feed.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
+		});
+		feed.element.scrollTop = 300;
+		act(() => {
+			feed.element.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
+		});
+		feed.element.scrollTop = 600;
+		act(() => feed.hook.result.current.onAtBottomChange(true));
+		feed.grow(28);
+
+		// 滚轮手势窗口内只恢复跟随意图，不抢在原生滚动前面写 scrollTop，避免「推一下又被拉回去」。
+		const duringWheel = feed.run(4);
+		expect(duringWheel.every((position) => position === 600)).toBe(true);
+
+		act(() => vi.advanceTimersByTime(160));
+		const afterWheel = feed.run(120);
+		expect(ascending(afterWheel)).toBe(true);
+		expect(feed.element.scrollTop).toBe(628);
+	});
+
 	it("does not issue a second tail scroll when switching sessions", () => {
 		const frames: FrameRequestCallback[] = [];
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {

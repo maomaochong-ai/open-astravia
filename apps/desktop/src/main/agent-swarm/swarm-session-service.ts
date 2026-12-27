@@ -8,6 +8,7 @@ import {
 	appendBoardMessage,
 	appendBoardSystemEvent,
 	formatBoardPostForModel,
+	isTerminalStatus,
 	parseSwarmListSetting,
 	parseWorkerMention,
 	pauseSwarm,
@@ -83,6 +84,11 @@ export class SwarmSessionService {
 	 * 只还原这些会话，不碰用户自己开的 plan 模式。
 	 */
 	private readonly readOnlyCoordinators = new Set<string>();
+	/**
+	 * 由蜂巢自己创建的独立蜂后运行时；只有这些会话在删除蜂巢时可释放。
+	 * 惰性建巢时蜂后就是用户正在用的普通会话，绝不能按这个集合之外的推断去销毁。
+	 */
+	private readonly ownedCoordinatorSessions = new Set<string>();
 	/** 每个蜂巢一个 runtime-subagents 工蜂调度池（按蜂巢会话 id 缓存）。 */
 	private readonly workerPools = new Map<string, SwarmWorkerPool>();
 	private readonly swarmExecutionModes = new Map<string, SessionExecutionMode>();
@@ -663,25 +669,7 @@ export class SwarmSessionService {
 		status: "queued" | "pending" | "running" | "completed" | "failed" | "interrupted",
 		errorMessage?: string,
 	): Promise<void> {
-		const measured = await this.measureWorkerInSession(swarmSessionId, workerId);
-		if (measured) {
-			await this.mutateSession(swarmSessionId, (session) => {
-				const worker = session.workers.find((candidate) => candidate.id === workerId);
-				if (!worker || worker.state === "retired") return session;
-				if (
-					measured.unlandedFiles === worker.unlandedFiles &&
-					measured.copyFingerprint === worker.copyFingerprint &&
-					measured.copyChangedAt === worker.copyChangedAt
-				) {
-					return session;
-				}
-				return {
-					...session,
-					workers: session.workers.map((candidate) => (candidate.id === workerId ? measured : candidate)),
-					updatedAt: Date.now(),
-				};
-			});
-		}
+		await this.refreshWorkerMeasurement(swarmSessionId, workerId);
 		if (status === "completed") {
 			await this.handleWorkerReply(swarmSessionId, workerId, finalText);
 			return;
@@ -697,11 +685,42 @@ export class SwarmSessionService {
 		}
 	}
 
+	/**
+	 * 在互斥锁内重新量一只工蜂的副本并写回，避免先读后写期间到达的待办/后台等待更新被旧快照覆盖。
+	 */
+	private async refreshWorkerMeasurement(swarmSessionId: string, workerId: string): Promise<void> {
+		await this.sessionState.exclusive(swarmSessionId, async () => {
+			const current = this.sessionState.get(swarmSessionId);
+			const worker = current?.workers.find((candidate) => candidate.id === workerId);
+			if (!current || !worker) return;
+			if (worker.state === "retired" || (worker.kind ?? "general") !== "general" || !worker.workingCopyPath) return;
+			const measured = await this.measureWorkerFrom(worker);
+			if (!measured) return;
+			if (
+				measured.unlandedFiles === worker.unlandedFiles &&
+				measured.copyFingerprint === worker.copyFingerprint &&
+				measured.copyChangedAt === worker.copyChangedAt
+			) {
+				return;
+			}
+			await this.persistSession({
+				...current,
+				workers: current.workers.map((candidate) => (candidate.id === workerId ? measured : candidate)),
+				updatedAt: Date.now(),
+			});
+		});
+	}
+
 	/** 量一只工蜂的副本，返回更新后的工蜂字段（指纹变化时推进 copyChangedAt）。 */
 	private async measureWorkerInSession(swarmSessionId: string, workerId: string): Promise<SwarmWorker | undefined> {
-		const session = this.sessionState.get(swarmSessionId);
-		const worker = session?.workers.find((candidate) => candidate.id === workerId);
-		if (!session || !worker) return undefined;
+		const current = this.sessionState.get(swarmSessionId);
+		const worker = current?.workers.find((candidate) => candidate.id === workerId);
+		if (!worker) return undefined;
+		return this.measureWorkerFrom(worker);
+	}
+
+	/** 读取工蜂副本快照并生成新的工蜂字段；调用方需保证 state 与读写顺序。 */
+	private async measureWorkerFrom(worker: SwarmWorker): Promise<SwarmWorker | undefined> {
 		if (worker.state === "retired" || (worker.kind ?? "general") !== "general") return undefined;
 		if (!worker.workingCopyPath) return undefined;
 		let snapshot: Awaited<ReturnType<typeof snapshotTree>>;
@@ -755,7 +774,7 @@ export class SwarmSessionService {
 
 	private async persistSession(session: SwarmSessionDocument): Promise<void> {
 		await this.sessionState.persist(session);
-		if (session.status === "completed") {
+		if (isTerminalStatus(session.status)) {
 			// 先撤回尚未开始的蜂巢自动消息，再释放蜂后角色；否则旧消息会在工具已隐藏后才跑。
 			this.turnCoordinator.cancelQueuedPrompts(session.id);
 			this.releaseCoordinatorReadOnlyGate(session);
@@ -861,9 +880,11 @@ export class SwarmSessionService {
 			updatedAt: now,
 		};
 		const executionMode = options.executionMode ?? "full-access";
-		const coordinatorSessionId =
-			options.coordinatorSessionId ??
-			(await this.runtimeManager.createCoordinatorRuntime(draft, executionMode)).sessionId;
+		let coordinatorSessionId = options.coordinatorSessionId;
+		if (!coordinatorSessionId) {
+			coordinatorSessionId = (await this.runtimeManager.createCoordinatorRuntime(draft, executionMode)).sessionId;
+			this.ownedCoordinatorSessions.add(coordinatorSessionId);
+		}
 		const next: SwarmSessionDocument = {
 			...draft,
 			coordinator: { ...draft.coordinator, sessionId: coordinatorSessionId },
@@ -1213,8 +1234,9 @@ export class SwarmSessionService {
 				if (worker.sessionId) this.unwatchWorkerRuntime(worker.sessionId);
 			}
 			const coordinatorSessionId = session.coordinator.sessionId;
-			// 惰性建巢的蜂后是用户自己的普通会话，只能解除只读闸门，不能销毁它。
-			const coordinatorOwnedBySwarm = !this.readOnlyCoordinators.has(coordinatorSessionId);
+			// 惰性建巢的蜂后是用户自己的普通会话，只能解除只读闸门，不能销毁它；
+			// 只销毁 {@link create} 独立创建出来的蜂后运行时。
+			const coordinatorOwnedBySwarm = this.ownedCoordinatorSessions.delete(coordinatorSessionId);
 			this.releaseCoordinatorReadOnlyGate(session);
 			await Promise.allSettled(
 				[

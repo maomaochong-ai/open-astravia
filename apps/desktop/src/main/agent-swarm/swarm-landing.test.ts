@@ -107,4 +107,26 @@ describe("undoSwarmLanding", () => {
 		expect(undone.session.landings?.[0].status).toBe("undone");
 		await expect(undoSwarmLanding(deps, undone.session, "land:1", 30)).rejects.toThrow("not active");
 	});
+
+	it("refuses to overwrite edits made after the landing", async () => {
+		const { trees, deps, session } = setup();
+		trees.set("/w1", { files: { "a.txt": "A", "b.txt": "B1" } });
+		const landed = await landSwarmWorker(deps, session, "w1", { landingId: "land:1", now: 10 });
+		trees.set("/base", { files: { "a.txt": "A-later", "b.txt": "B1" } });
+		await expect(undoSwarmLanding(deps, landed.session, "land:1", 20)).rejects.toThrow(
+			"Changed since the landing: a.txt",
+		);
+		expect(trees.get("/base")?.files["a.txt"]).toBe("A-later");
+	});
+
+	it("refuses to undo an earlier landing while a later landing is still active", async () => {
+		const { trees, deps, session } = setup();
+		trees.set("/w1", { files: { "a.txt": "A", "b.txt": "B1" } });
+		const first = await landSwarmWorker(deps, session, "w1", { landingId: "land:1", now: 10 });
+		trees.set("/w1", { files: { "a.txt": "A", "b.txt": "B2" } });
+		const second = await landSwarmWorker(deps, first.session, "w1", { landingId: "land:2", now: 20 });
+		await expect(undoSwarmLanding(deps, second.session, "land:1", 30)).rejects.toThrow(
+			"Only the most recent landing can be undone",
+		);
+	});
 });

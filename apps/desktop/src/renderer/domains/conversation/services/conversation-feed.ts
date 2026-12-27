@@ -397,9 +397,7 @@ function commitUserMessage(
 					timestamp: event.message.timestamp ?? event.timestamp,
 				});
 	// Each user message inside a Turn opens the next assistant segment, like history projection.
-	const segment =
-		messages.filter((item) => item.kind === "user" && item.turnId === event.turnId && item.id !== event.messageId)
-			.length + 1;
+	const segment = countTurnUserMessages(messages, event.turnId, event.messageId) + 1;
 	const nextAssistantId = conversationAssistantMessageId(event.turnId, segment);
 	const draft: AgentItem =
 		reusesEmptyDraft && assistant?.kind === "agent"
@@ -726,10 +724,18 @@ function recordWakeReason(
 	return withItems(resolved.state, replaceAt(resolved.items, resolved.index, { ...item, wakeReasons }));
 }
 
+/** Count user messages of a Turn without allocating a filtered array on every streamed delta. */
+function countTurnUserMessages(items: readonly ChatConversationItem[], turnId: string, excludeId?: string): number {
+	let count = 0;
+	for (const item of items) {
+		if (item.kind === "user" && item.turnId === turnId && item.id !== excludeId) count += 1;
+	}
+	return count;
+}
+
 /** Segment numbering matches history projection: one segment per user message in the Turn. */
 function currentAssistantId(items: readonly ChatConversationItem[], turnId: string): string {
-	const segment = items.filter((item) => item.kind === "user" && item.turnId === turnId).length;
-	return conversationAssistantMessageId(turnId, segment);
+	return conversationAssistantMessageId(turnId, countTurnUserMessages(items, turnId));
 }
 
 function isLocalDraft(item: ChatConversationItem | undefined): item is AgentItem {

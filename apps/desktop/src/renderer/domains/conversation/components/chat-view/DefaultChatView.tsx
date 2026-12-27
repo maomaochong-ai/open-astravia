@@ -9,6 +9,8 @@ import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ActivityTabId } from "@domains/activity-panel/registry/types";
 import type { ConversationScenario } from "@astravia-org/plugin-sdk";
+import { chatMessagesAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { memo, type ReactNode } from "react";
 import { ChatExportHost } from "../ChatExportHost";
 
@@ -18,7 +20,8 @@ export interface DefaultChatViewProps {
 	readonly children: ReactNode;
 	/** 消息流上方的常驻条（Team 的成员胶囊条就住在这里）。 */
 	readonly subHeader?: ReactNode;
-	readonly messages: readonly ChatConversationItem[];
+	/** Export 时才需要完整消息；普通会话视图不传，避免随每条流式增量重渲染整层外壳。 */
+	readonly messages?: readonly ChatConversationItem[];
 	readonly workspace: ActivityWorkspace;
 	readonly workSurface: WorkSurfaceScope | null;
 	readonly rootClassName?: string;
@@ -53,6 +56,15 @@ function sameActivity(
 	return left.enablePluginTabs === right.enablePluginTabs &&
 		left.pluginScenario === right.pluginScenario &&
 		sameOptionalIds(left.enabledBuiltinTabs, right.enabledBuiltinTabs);
+}
+
+function ChatExportHostFromStore({
+	title,
+	participants,
+	onFinished,
+}: Pick<NonNullable<DefaultChatViewProps["exportState"]>, "title" | "participants" | "onFinished">): JSX.Element {
+	const messages = useAtomValue(chatMessagesAtom);
+	return <ChatExportHost messages={messages} title={title} participants={participants} onFinished={onFinished} />;
 }
 
 const ActivityColumn = memo(
@@ -91,12 +103,20 @@ export function DefaultChatView({
 		<PerfSendProfiler id="ChatView(total)">
 			<div className={cn("relative flex h-full min-w-0 flex-1 flex-col bg-background", rootClassName)}>
 				{exportState ? (
-					<ChatExportHost
-						messages={messages}
-						title={exportState.title}
-						participants={exportState.participants}
-						onFinished={exportState.onFinished}
-					/>
+					messages ? (
+						<ChatExportHost
+							messages={messages}
+							title={exportState.title}
+							participants={exportState.participants}
+							onFinished={exportState.onFinished}
+						/>
+					) : (
+						<ChatExportHostFromStore
+							title={exportState.title}
+							participants={exportState.participants}
+							onFinished={exportState.onFinished}
+						/>
+					)
 				) : null}
 				{/* 墙纸在最底层，内容整行 `relative` 盖在它上面——纹路只是背景，不参与命中与布局。 */}
 				{Backdrop ? <Backdrop /> : null}

@@ -3736,8 +3736,22 @@ textarea.adp-input {
 	.rmk-workbench-main {
 		display: flex;
 		flex-direction: column;
+		align-items: stretch;
 		gap: var(--od-space-16);
+		overflow-x: hidden;
 		overflow-y: auto;
+	}
+	/* 纵向堆叠时三个面板按内容自然撑开，由 main 统一滚动；否则列方向 flex
+	 * 会把带 min-height: 0 的面板压缩到视口高度，内容溢出后盖住相邻面板。 */
+	.rmk-workbench-main > .rmk-workbench-plans,
+	.rmk-workbench-main > .rmk-workbench-editor,
+	.rmk-workbench-main > .rmk-workbench-side {
+		flex: 0 0 auto;
+		width: 100%;
+		min-height: auto;
+		height: auto;
+		overflow: visible;
+		scrollbar-gutter: auto;
 	}
 	.rmk-workbench-plans,
 	.rmk-workbench-editor,
@@ -3756,7 +3770,7 @@ textarea.adp-input {
 	}
 	.rmk-workbench-side {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
 		align-items: start;
 	}
 	.rmk-workbench-side > .rmk-workbench-panel:first-child {

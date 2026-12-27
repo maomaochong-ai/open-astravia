@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeWorkingCopies, resolveConflicts } from "@astravia/agent-swarm";
@@ -79,6 +79,16 @@ describe("swarm workspace filesystem adapter", () => {
 		expect(await readFile(join(root, "outside.txt"), "utf8")).toBe("OUTSIDE");
 		expect(await readFile(join(base, "link.txt"), "utf8")).toBe("NEW");
 		expect((await lstat(join(base, "link.txt"))).isSymbolicLink()).toBe(false);
+	});
+
+	it("rejects snapshot paths that escape the target directory", async () => {
+		const root = currentRoot();
+		const base = join(root, "base");
+		await mkdir(base, { recursive: true });
+		for (const unsafe of ["../outside.txt", "a/../../outside.txt", "/tmp/outside.txt", "a\\..\\outside.txt"]) {
+			await expect(applyTree(base, { files: { [unsafe]: "X" } })).rejects.toThrow("Unsafe swarm snapshot path");
+		}
+		expect(await readdir(root)).toEqual(["base"]);
 	});
 
 	it("skips git metadata and node_modules when snapshotting and opening a working copy", async () => {

@@ -244,6 +244,18 @@ describe("content-creation style contract", () => {
 			/\.rmk-workbench-main \{[^}]*display:\s*grid[^}]*grid-template-columns:\s*232px minmax\(0, 1fr\) clamp\(320px, 28vw, 400px\)/,
 		);
 		expect(css).toMatch(/@container \(max-width: 1040px\) \{[\s\S]*?\.rmk-workbench-main \{[^}]*display:\s*flex[^}]*flex-direction:\s*column/);
+		// 纵向堆叠时三块面板必须按内容自然撑开：只设 min-height: 0 的列方向 flex 子项会被压缩，
+		// 内容溢出后盖住相邻面板，表现为窄宽度下卡片互相重叠。
+		const narrowWorkbench = css.slice(
+			css.indexOf("@container (max-width: 1040px)"),
+			css.indexOf("@container (max-width: 860px)"),
+		);
+		expect(narrowWorkbench).toMatch(
+			/\.rmk-workbench-main > \.rmk-workbench-plans,\s*\n\s*\.rmk-workbench-main > \.rmk-workbench-editor,\s*\n\s*\.rmk-workbench-main > \.rmk-workbench-side \{[^}]*flex:\s*0 0 auto[^}]*min-height:\s*auto[^}]*height:\s*auto[^}]*overflow:\s*visible/,
+		);
+		expect(narrowWorkbench).toMatch(
+			/grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(280px, 100%\), 1fr\)\)/,
+		);
 		expect(css).toMatch(
 			/\.rmk-workbench-plans,\s*\n\.rmk-workbench-editor,\s*\n\.rmk-workbench-side \{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*overflow-y:\s*auto/,
 		);

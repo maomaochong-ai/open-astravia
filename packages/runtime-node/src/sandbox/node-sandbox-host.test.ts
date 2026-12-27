@@ -4,6 +4,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import type { SandboxShellGrant } from "@astravia/runtime-core/sandbox";
 import type { ForegroundCommandOperations } from "@astravia/runtime-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { shellInstallReadRoots } from "./commands/windows-host.js";
 import { buildWindowsSandboxPolicy } from "./commands/windows-policy.js";
 import { findLinuxBubblewrapBinary, resolveLinuxBubblewrapPath } from "./executables.js";
 import { createNodeSandboxHost } from "./node-sandbox-host.js";
@@ -100,6 +101,27 @@ describe("Node sandbox host", () => {
 		expect(policy.allowReadRoots).toContain(
 			dirname(resolve("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")),
 		);
+	});
+
+	it("adds the shell's own install roots to the Windows read allow-list", () => {
+		const extra = resolve("C:/Program Files/Git");
+		const policy = buildWindowsSandboxPolicy({
+			cwd: resolve("C:/workspace"),
+			tempRoot: resolve("C:/temp/sandbox"),
+			shellCommandPath: resolve("C:/Program Files/Git/bin/bash.exe"),
+			env: { SystemRoot: resolve("C:/Windows") },
+			extraReadRoots: [extra],
+		});
+
+		expect(policy.allowReadRoots).toContain(extra);
+	});
+
+	it("Git Bash needs its install root readable; other shells need nothing extra", () => {
+		// bin\bash.exe 只是入口，MSYS 运行时在安装根的 usr\bin；只放开 bin 会让子进程加载 DLL 失败。
+		const gitBash = resolve("C:/Program Files/Git/bin/bash.exe");
+		expect(shellInstallReadRoots(gitBash)).toEqual([dirname(gitBash), dirname(dirname(gitBash))]);
+		expect(shellInstallReadRoots(resolve("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"))).toEqual([]);
+		expect(shellInstallReadRoots(resolve("C:/Windows/System32/cmd.exe"))).toEqual([]);
 	});
 });
 

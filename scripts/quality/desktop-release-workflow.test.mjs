@@ -340,12 +340,22 @@ describe("Desktop release workflow contracts", () => {
 			"SITE_SECRET_ACCESS_KEY",
 			"DOWNLOAD_ACCESS_KEY_ID",
 			"DOWNLOAD_SECRET_ACCESS_KEY",
+			"LEGACY_ACCOUNT_ID",
+			"LEGACY_ACCESS_KEY_ID",
+			"LEGACY_SECRET_ACCESS_KEY",
+			"INPUT_BUCKET",
+			"VAR_BUCKET",
 		]);
 		expect(configure.env.SITE_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_WEBSITE_R2_ACCESS_KEY_ID");
 		expect(configure.env.SITE_SECRET_ACCESS_KEY).toContain("secrets.ASTRAVIA_WEBSITE_R2_SECRET_ACCESS_KEY");
 		expect(configure.env.DOWNLOAD_ACCESS_KEY_ID).toContain("secrets.ASTRAVIA_R2_ACCESS_KEY_ID");
+		expect(configure.env.LEGACY_ACCOUNT_ID).toContain("secrets.R2_ACCOUNT_ID");
+		expect(configure.env.LEGACY_ACCESS_KEY_ID).toContain("secrets.R2_ACCESS_KEY_ID");
+		expect(configure.env.LEGACY_SECRET_ACCESS_KEY).toContain("secrets.R2_SECRET_ACCESS_KEY");
 		expect(configure.run).toMatch(/SITE_ACCESS_KEY_ID:-\$\{DOWNLOAD_ACCESS_KEY_ID\}/);
 		expect(configure.run).toMatch(/SITE_SECRET_ACCESS_KEY:-\$\{DOWNLOAD_SECRET_ACCESS_KEY\}/);
+		expect(configure.run).toContain("bucket_reachable");
+		expect(configure.run).toContain("LEGACY_ACCESS_KEY_ID");
 		expect(configure.run).toContain("exit 1");
 
 		// 桶是共用的，安装包与插件就挂在同一个根目录下：清理候选只含站点独占的目录，

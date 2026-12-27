@@ -1,11 +1,48 @@
 // @vitest-environment jsdom
 
-import { pendingPlanReviewsAtom, pendingQuestionsAtom, sandboxPermissionDrawersAtom } from "@shared/store/atoms";
+import {
+	activeSessionAtom,
+	pendingPlanReviewsAtom,
+	pendingQuestionsAtom,
+	pendingSessionOpenAtom,
+	sandboxPermissionDrawersAtom,
+} from "@shared/store/atoms";
 import { renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { useInputBarInteractionSource } from "./useInputBarSources";
+import { useInputBarInteractionSource, useInputBarSessionSource } from "./useInputBarSources";
+
+describe("useInputBarSessionSource", () => {
+	it("keeps the composer editable while an existing session is still hydrating", () => {
+		const store = createStore();
+		store.set(activeSessionAtom, null);
+		store.set(pendingSessionOpenAtom, {
+			cwd: "/repo/target",
+			sessionPath: "/sessions/target.jsonl",
+			interactionId: "open-target",
+		});
+		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+
+		const { result } = renderHook(() => useInputBarSessionSource(undefined), { wrapper });
+
+		// Before the Runtime handle arrives the input box must already accept focus and typing;
+		// sending is staged and waits for the same transition in useSessionMessageSender.
+		expect(result.current.hasSession).toBe(true);
+		expect(result.current.effectiveCwd).toBe("/repo/target");
+		expect(result.current.activeSession).toBeNull();
+	});
+
+	it("does not invent a session when neither active nor pending nor cwdOverride exists", () => {
+		const store = createStore();
+		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+
+		const { result } = renderHook(() => useInputBarSessionSource(undefined), { wrapper });
+
+		expect(result.current.hasSession).toBe(false);
+		expect(result.current.effectiveCwd).toBe("");
+	});
+});
 
 describe("useInputBarInteractionSource", () => {
 	it("only exposes a sandbox request to the owning runtime scope", () => {
