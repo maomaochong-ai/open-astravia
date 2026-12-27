@@ -11,7 +11,6 @@ import {
 } from "../design-systems/apply";
 import { designSystemById } from "../design-systems/index";
 import { getPluginCtx, notify } from "../plugin-context";
-import { PluginPortal } from "../plugin-portal";
 import { Button } from "@astravia-org/ui";
 import type { DesignSession } from "../astravia-design/design-session";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -28,16 +27,9 @@ type PendingAction =
 	| { kind: "overwrite"; systemId: string }
 	| { kind: "restore" };
 
-/**
- * 二次确认框套一层 portal：宫格 Dialog 是 body 上的 fixed 层，画布内 absolute 的
- * ConfirmDialog 会被它整个盖住。z 比宫格高一档。
- */
+/** 舞台内部叠层：在 Dialog 内容里渲染，继承 Radix 放行的指针事件。 */
 function ConfirmLayer({ children }: { children: ReactNode }) {
-	return (
-		<PluginPortal>
-			<div className="fixed inset-0 z-[1010]">{children}</div>
-		</PluginPortal>
-	);
+	return <div className="fixed inset-0 z-[1010]">{children}</div>;
 }
 
 /**
@@ -145,66 +137,64 @@ export function DesignSystemDialog({ session, open, onClose }: DesignSystemDialo
 
 	const pendingSystem = pending && pending.kind !== "restore" ? designSystemById(pending.systemId) : undefined;
 
-	return (
-		<>
-			<TemplateGalleryStage
-				appliedId={appliedId}
-				busy={busy}
-				escDisabled={pending !== null}
-				headerActions={
-					backupAvailable ? (
-						<Button
-							variant="field"
-							size="sm"
-							className="w-full"
-							disabled={busy}
-							onClick={() => setPending({ kind: "restore" })}
-						>
-							{t("ds.restore")}
-						</Button>
-					) : undefined
-				}
-				onApply={(systemId) => requestApply(systemId)}
-				onClose={onClose}
-			/>
+	const overlay =
+		pending?.kind === "restyle" && pendingSystem ? (
+			<ConfirmLayer>
+				<ConfirmDialog
+					title={t("ds.confirm.restyle.title", { name: pendingSystem.name })}
+					description={t("ds.confirm.restyle.desc", { count: pending.frameCount })}
+					confirmLabel={t("ds.confirm.apply")}
+					cancelLabel={t("ds.confirm.cancel")}
+					onConfirm={() => doApply(pendingSystem.id)}
+					onCancel={() => setPending(null)}
+				/>
+			</ConfirmLayer>
+		) : pending?.kind === "overwrite" && pendingSystem ? (
+			<ConfirmLayer>
+				<ConfirmDialog
+					title={t("ds.confirm.overwrite.title")}
+					description={t("ds.confirm.overwrite.desc", { name: pendingSystem.name })}
+					confirmLabel={t("ds.confirm.apply")}
+					cancelLabel={t("ds.confirm.cancel")}
+					onConfirm={() => doApply(pendingSystem.id)}
+					onCancel={() => setPending(null)}
+				/>
+			</ConfirmLayer>
+		) : pending?.kind === "restore" ? (
+			<ConfirmLayer>
+				<ConfirmDialog
+					title={t("ds.confirm.restore.title")}
+					description={t("ds.confirm.restore.desc")}
+					confirmLabel={t("ds.confirm.restore.confirm")}
+					cancelLabel={t("ds.confirm.cancel")}
+					danger
+					onConfirm={doRestore}
+					onCancel={() => setPending(null)}
+				/>
+			</ConfirmLayer>
+		) : null;
 
-			{pending?.kind === "restyle" && pendingSystem ? (
-				<ConfirmLayer>
-					<ConfirmDialog
-						title={t("ds.confirm.restyle.title", { name: pendingSystem.name })}
-						description={t("ds.confirm.restyle.desc", { count: pending.frameCount })}
-						confirmLabel={t("ds.confirm.apply")}
-						cancelLabel={t("ds.confirm.cancel")}
-						onConfirm={() => doApply(pendingSystem.id)}
-						onCancel={() => setPending(null)}
-					/>
-				</ConfirmLayer>
-			) : null}
-			{pending?.kind === "overwrite" && pendingSystem ? (
-				<ConfirmLayer>
-					<ConfirmDialog
-						title={t("ds.confirm.overwrite.title")}
-						description={t("ds.confirm.overwrite.desc", { name: pendingSystem.name })}
-						confirmLabel={t("ds.confirm.apply")}
-						cancelLabel={t("ds.confirm.cancel")}
-						onConfirm={() => doApply(pendingSystem.id)}
-						onCancel={() => setPending(null)}
-					/>
-				</ConfirmLayer>
-			) : null}
-			{pending?.kind === "restore" ? (
-				<ConfirmLayer>
-					<ConfirmDialog
-						title={t("ds.confirm.restore.title")}
-						description={t("ds.confirm.restore.desc")}
-						confirmLabel={t("ds.confirm.restore.confirm")}
-						cancelLabel={t("ds.confirm.cancel")}
-						danger
-						onConfirm={doRestore}
-						onCancel={() => setPending(null)}
-					/>
-				</ConfirmLayer>
-			) : null}
-		</>
+	return (
+		<TemplateGalleryStage
+			appliedId={appliedId}
+			busy={busy}
+			escDisabled={pending !== null}
+			overlay={overlay}
+			headerActions={
+				backupAvailable ? (
+					<Button
+						variant="field"
+						size="sm"
+						className="w-full"
+						disabled={busy}
+						onClick={() => setPending({ kind: "restore" })}
+					>
+						{t("ds.restore")}
+					</Button>
+				) : undefined
+			}
+			onApply={(systemId) => requestApply(systemId)}
+			onClose={onClose}
+		/>
 	);
 }

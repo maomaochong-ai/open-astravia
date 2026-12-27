@@ -58,8 +58,10 @@ export const CORE_TOOL_NAMES: ReadonlySet<string> = ALWAYS_LOADED_TOOL_NAMES;
 const DEFERRED_PREFIXES = ["mcp_", "plugin_"];
 
 /**
- * 会话级工具（团队协调、子代理控制）不在注册表里标来源，但它们定义的是本次会话的角色：
- * 把 `team_*` / `spawn_agent` 之类延后会让团队与子代理直接失效，比省几个 token 严重得多。
+ * 会话级工具（团队协调、蜂巢、子代理控制）不在注册表里标来源，但它们定义的是本次会话的角色：
+ * 把 `team_*` / `swarm_*` / `spawn_agent` 之类延后会让团队、蜂巢与子代理直接失效，比省几个 token 严重得多。
+ * 蜂巢工具被下沉进索引时，模型只能看到同类的 `dispatch_workflows`，于是把蜂巢任务错派成工作流，
+ * 对话页自然也不会出现蜂巢回合卡与回复卡片。
  */
 const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"spawn_agent",
@@ -78,6 +80,15 @@ const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set([
 	"team_cancel_task",
 	"team_send_message",
 	"team_read_shared_history",
+	"swarm_spawn",
+	"swarm_tasks",
+	"swarm_land",
+	"swarm_undo_land",
+	"swarm_remove",
+	"swarm_end",
+	"swarm_claim",
+	"board_post",
+	"board_read",
 ]);
 
 /**

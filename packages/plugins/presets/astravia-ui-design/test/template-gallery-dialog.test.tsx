@@ -68,6 +68,29 @@ describe("TemplateGalleryStage", () => {
 	// 画布入口把 Dialog 挂在画布根之下：portal 只逃出了 DOM，React 事件仍沿组件树冒泡。
 	// 画布根的 pointerdown 会 setPointerCapture 并把随后的 click 改派给自己，Dialog 里
 	// 的按钮就全点不动了——所以指针事件必须在蒙层这一层被吃掉。
+	it("renders the overlay inside the dialog content so modal pointer events stay enabled", () => {
+		const onConfirm = vi.fn();
+		act(() => {
+			root.render(
+				<TemplateGalleryStage
+					onApply={vi.fn()}
+					onClose={vi.fn()}
+					overlay={
+						<button type="button" data-testid="confirm-apply" onClick={onConfirm}>
+							apply
+						</button>
+					}
+				/>,
+			);
+		});
+
+		const dialog = document.body.querySelector<HTMLElement>("[role=dialog]");
+		const button = document.body.querySelector<HTMLElement>('[data-testid="confirm-apply"]');
+		expect(dialog?.contains(button ?? null)).toBe(true);
+		fire(button as HTMLElement, "click");
+		expect(onConfirm).toHaveBeenCalledTimes(1);
+	});
+
 	it("keeps pointer events from reaching the React-tree ancestor", () => {
 		const onPointerDown = vi.fn();
 		act(() => {

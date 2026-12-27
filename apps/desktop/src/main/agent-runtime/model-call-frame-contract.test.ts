@@ -143,6 +143,50 @@ describe("Desktop RuntimeHost model-call frame contract", () => {
 		expect(sharedProviderBody(after.body)).not.toEqual(sharedProviderBody(before.body));
 	}, 30_000);
 
+	it("offers swarm_spawn on a conversation session with deferred tools enabled", async () => {
+		const cwd = await temporaryDirectory("desktop-frame-swarm-workspace-");
+		const server = await createServer();
+		const model = { ...MODEL, baseUrl: server.baseUrl };
+		const agentStateDir = await temporaryDirectory("desktop-frame-swarm-agent-");
+		const sessionDir = await temporaryDirectory("desktop-frame-swarm-sessions-");
+		const fixture = createRuntimeFixture("runtime", agentStateDir, model);
+		fixtures.push(fixture);
+		const created = await fixture.runtime.createSession({
+			cwd,
+			agentDir: agentStateDir,
+			sessionDir,
+			model,
+			thinkingLevel: "off",
+			executionMode: "full-access",
+			agent: createCodingAgentRuntimeSessionSelection({
+				scenario: "conversation",
+				enableBackgroundTasks: false,
+				includeAgentSkills: false,
+				deferredTools: true,
+				sessionRuntimeTools: [
+					{
+						tool: {
+							name: "swarm_spawn",
+							label: "swarm_spawn",
+							description: "Spawn swarm workers.",
+							inputSchema: { type: "object", properties: {} } as never,
+							async execute() {
+								return { content: [] };
+							},
+						},
+						scopeUse: ["project", "conversation"] as const,
+						category: "agent-control" as const,
+						modelOrder: 2450,
+					},
+				],
+			}),
+		});
+
+		await fixture.runtime.prompt(created.sessionId, { text: "Open a swarm for this task" });
+
+		expect(toolNames(observeRequest(server, 0).body.tools)).toContain("swarm_spawn");
+	}, 30_000);
+
 	it("applies Skill add, change and deletion on the next model call without rebuilding the session", async () => {
 		const observations: Record<RuntimeBackend, readonly SkillFrameObservation[]> = {
 			runtime: [],

@@ -76,6 +76,12 @@ describe("mergeWorkingCopies", () => {
 		expect(result.merged.files).toEqual({});
 	});
 
+	it("treats identical deletions as one deletion instead of a conflict", () => {
+		const result = mergeWorkingCopies(tree({ "a.txt": "A" }), [branch("w1", {}), branch("w2", {})]);
+		expect(result.conflicts).toEqual([]);
+		expect(result.merged.files).toEqual({});
+	});
+
 	it("flags a delete against a modification as delete-modify", () => {
 		const result = mergeWorkingCopies(tree({ "a.txt": "A" }), [branch("w1", {}), branch("w2", { "a.txt": "A'" })]);
 		expect(result.conflicts).toEqual([

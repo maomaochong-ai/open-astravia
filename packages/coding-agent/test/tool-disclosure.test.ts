@@ -57,8 +57,22 @@ describe("isCoreTool", () => {
 		expect(isCoreTool({ name: "bm_read", disclosureOrigin: "mcp" })).toBe(false);
 	});
 
-	it("会话级工具永远常驻：团队与子代理被延后等于直接失效", () => {
-		for (const name of ["team_list_members", "team_delegate_task", "spawn_agent", "dispatch_workflows"]) {
+	it("会话级工具永远常驻：团队、蜂巢与子代理被延后等于直接失效", () => {
+		for (const name of [
+			"team_list_members",
+			"team_delegate_task",
+			"spawn_agent",
+			"dispatch_workflows",
+			"swarm_spawn",
+			"swarm_tasks",
+			"swarm_land",
+			"swarm_undo_land",
+			"swarm_remove",
+			"swarm_end",
+			"swarm_claim",
+			"board_post",
+			"board_read",
+		]) {
 			expect(isCoreTool({ name, disclosureOrigin: "builtin" }), name).toBe(true);
 			expect(isCoreTool({ name, disclosureOrigin: "session" }), name).toBe(true);
 		}

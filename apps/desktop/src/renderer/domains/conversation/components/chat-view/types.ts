@@ -1,4 +1,3 @@
-import type { ChatConversationItem } from "@shared/store/atoms";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 
 export interface ChatViewProps {
@@ -23,7 +22,6 @@ export interface ChatViewModel {
 	header: ChatViewHeaderModel;
 	isStreaming: boolean;
 	pendingLabel?: string;
-	messages: ChatConversationItem[];
 	rootClassName?: string;
 	sessionId: string | null;
 	workSurface: WorkSurfaceScope | null;

@@ -112,6 +112,10 @@ function harness(maxConcurrent = 2) {
 			latest = { ...latest, status };
 			return latest;
 		},
+		setWorkers(workers: SwarmSessionDocument["workers"]) {
+			latest = { ...latest, workers };
+			return latest;
+		},
 		get latest() {
 			return latest;
 		},
@@ -260,6 +264,40 @@ describe("SwarmWorkerPool", () => {
 		h.pool.interruptAll();
 		await new Promise((resolve) => setTimeout(resolve, 120));
 		expect(h.fake.prompts).toHaveLength(1);
+	});
+
+	it("does not start queued work for a worker that was retired while waiting", async () => {
+		const h = harness(1);
+		const tasks = [task("task:aaa11111", "worker-1", "first"), task("task:bbb22222", "worker-2", "second")];
+		await h.pool.dispatch(h.setTasks(tasks), tasks);
+		await vi.waitFor(() => expect(h.fake.prompts).toHaveLength(1));
+		h.setWorkers(
+			h.latest.workers.map((worker) =>
+				worker.id === "worker-2" ? { ...worker, state: "retired" as const } : worker,
+			),
+		);
+		await vi.waitFor(() => expect(h.fake.pending).toHaveLength(1));
+		h.fake.pending[0].finish();
+		await vi.waitFor(() => expect(h.latest.tasks[0].state).toBe("completed"));
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(h.fake.prompts).toHaveLength(1);
+		expect(h.createdSessions).toEqual(["worker-1:worker-session-1"]);
+	});
+
+	it("keeps a retired worker retired when a late completion snapshot arrives", async () => {
+		const h = harness();
+		const only = task("task:aaa11111", "worker-1", "job");
+		await h.pool.dispatch(h.setTasks([only]), [only]);
+		await vi.waitFor(() => expect(h.fake.prompts).toHaveLength(1));
+		h.setWorkers(
+			h.latest.workers.map((worker) =>
+				worker.id === "worker-1" ? { ...worker, state: "retired" as const } : worker,
+			),
+		);
+		h.fake.pending[0].finish();
+		await vi.waitFor(() => expect(h.latest.tasks[0].state).toBe("completed"));
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		expect(h.latest.workers.find((worker) => worker.id === "worker-1")?.state).toBe("retired");
 	});
 
 	it("keeps the running task and worker intact when a pause interrupts the worker turn", async () => {

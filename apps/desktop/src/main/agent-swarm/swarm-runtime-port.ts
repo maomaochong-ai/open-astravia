@@ -138,12 +138,31 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 		const locked = await this.deps.exclusive(ensured.id, async () => {
 			let session = this.deps.findSessionByRuntimeSessionId(input.sourceRuntimeSessionId) ?? ensured;
 			this.assertCoordinator(session, input.sourceRuntimeSessionId);
+			this.assertSwarmActive(session, "spawn workers");
 			const newWorkers = input.workers.filter(
 				(item) => !session.workers.some((worker) => worker.handle === item.name),
 			);
-			// 先校验新增定义，再调用 addWorkers 创建副本与写入状态；
-			// 失败时蜂巢文档保持原样，不产生半成品。
+			// 先校验新增定义和本次全部输入（含任务点名、简报与退役工蜂），再调用 addWorkers
+			// 创建副本与写入状态；失败时蜂巢文档保持原样，不产生半成品。
 			validateWorkerDefinitions(session.workspaceMode, session.workers, newWorkers);
+			const seenNames = new Set<string>();
+			for (const item of input.workers) {
+				if (seenNames.has(item.name)) throw new Error(`Swarm worker names must be unique: ${item.name}`);
+				seenNames.add(item.name);
+				const existing = session.workers.find((worker) => worker.handle === item.name);
+				if (existing?.state === "retired") throw new Error(`Swarm worker is retired: ${item.name}`);
+				if (!item.brief.trim()) throw new Error(`Swarm worker brief must not be empty: ${item.name}`);
+			}
+			const availableHandles = new Set([
+				...session.workers.filter((worker) => worker.state !== "retired").map((worker) => worker.handle),
+				...input.workers.map((worker) => worker.name),
+			]);
+			for (const item of input.tasks ?? []) {
+				if (!item.title.trim()) throw new Error("A swarm spawn task requires a title");
+				if (item.worker && !availableHandles.has(item.worker)) {
+					throw new Error(`Unknown swarm worker: ${item.worker}`);
+				}
+			}
 			if (newWorkers.length > 0) {
 				if (!this.deps.addWorkers) throw new Error(`Unknown swarm worker: ${newWorkers[0]?.name ?? ""}`);
 				session = await this.deps.addWorkers({ session, workers: newWorkers });
@@ -151,15 +170,10 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			const now = Date.now();
 			const assigned: SwarmTask[] = [];
 			let next = session;
-			for (const item of input.workers) {
-				const worker = next.workers.find((candidate) => candidate.handle === item.name);
-				if (!worker || worker.state === "retired") throw new Error(`Unknown swarm worker: ${item.name}`);
-			}
-			// 显式任务先入任务表；点名的工蜂必须存在且未退役。
+			// 显式任务先入任务表；点名的工蜂必须存在且未退役（上面已预校验）。
 			const taskedWorkerIds = new Set<string>();
 			for (const item of input.tasks ?? []) {
 				const title = item.title.trim();
-				if (!title) throw new Error("A swarm spawn task requires a title");
 				const worker = item.worker ? resolveActiveWorker(next, item.worker) : undefined;
 				const task: SwarmTask = {
 					id: `task:${randomUUID()}`,
@@ -176,7 +190,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			}
 			for (const item of input.workers) {
 				const worker = next.workers.find((candidate) => candidate.handle === item.name);
-				if (!worker || worker.state === "retired") throw new Error(`Unknown swarm worker: ${item.name}`);
+				if (!worker) throw new Error(`Unknown swarm worker: ${item.name}`);
 				next = appendBoardMessage(next, {
 					id: `post:${randomUUID()}`,
 					authorWorkerId: next.coordinator.id,
@@ -578,7 +592,7 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 				retiredDoc = this.retireWorkerRecord(latest, worker.id, now);
 			} else if (input.changes === "discard" && hasCopy && hasChanges) {
 				const snapshot = measured.snapshot;
-				const files = changedFiles.length > 0 ? changedFiles : currentWorker.unlandedFiles ? [] : [];
+				const files = changedFiles;
 				const record: SwarmLandingRecord = {
 					id: `landing:${randomUUID()}`,
 					workerId: worker.id,

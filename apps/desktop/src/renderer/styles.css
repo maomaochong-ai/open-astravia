@@ -840,12 +840,35 @@ textarea:disabled,
    盖住顶栏区域并向消息区淡出，让标题与滚动内容保持层次。
    顶栏这一段用不透明的 `--background`（而不是半透明）：带壁纸/插件背景时顶端会盖住纹路，
    但能保证滚动文字不与标题叠在一起；插件主题若给 `app.pageHeader` 表面上了色，
-   该表面会画在这层伪元素之上，观感仍由主题决定。 */
-:root:not([data-platform="mac"]) [data-header-overlay="true"] > .main-content-header::before {
+   该表面会画在这层伪元素之上，观感仍由主题决定。
+   会话页有并排的活动面板，顶栏遮罩不能横跨整行盖住活动面板标签的边框，
+   此时改用下方消息列自己的局部渐变（见下一条规则）。 */
+:root:not([data-platform="mac"]) [data-header-overlay="true"]:not(:has([data-feed-fade])) > .main-content-header::before {
 	content: "";
 	position: absolute;
 	inset: 0 0 -48px 0;
 	z-index: -1;
+	pointer-events: none;
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0,
+		var(--background) 42px,
+		color-mix(in srgb, var(--background) 85%, transparent) 54px,
+		color-mix(in srgb, var(--background) 50%, transparent) 70px,
+		transparent 100%
+	);
+}
+
+/* 会话页的顶栏渐隐收进消息列内部：只盖住消息流顶部，活动面板的标签栏与上边框保持完整。
+   高度沿用非 mac 页头高度（2.5rem = 8px 上内边距 + 32px 页头）加 48px 淡出区，
+   与覆盖整行的顶栏遮罩使用同一组色标，观感不变。消息列在沉浸式顶栏下被负 margin
+   上提到窗口顶端，所以这里从 top:0 起算即可与顶栏对齐。 */
+:root:not([data-platform="mac"]) [data-header-overlay="true"] :has(> [data-feed-fade])::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto 0;
+	z-index: 20;
+	height: calc(2.5rem + 48px);
 	pointer-events: none;
 	background: linear-gradient(
 		to bottom,

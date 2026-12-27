@@ -1,4 +1,4 @@
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePageHeaderImmersive } from "@shared/app-shell/page-header";
@@ -17,7 +17,7 @@ import { ChatHeaderActions } from "@astravia-org/theme-ui/chat";
 import type { HeaderActionBarItem } from "@astravia-org/theme-ui/chat";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
 import { BackgroundTasksBadge } from "./BackgroundTasksBadge";
-import { countRunningShellCommands } from "../services/running-shell-commands";
+import { runningShellCommandsAtom } from "../services/running-shell-commands-atom";
 import { SandboxGrantsBadge } from "./SandboxGrantsBadge";
 import { ChatHeaderNewSessionButton } from "./chat-view/ChatHeaderNewSessionButton";
 import { DefaultChatView, ChatComposer } from "./chat-view/DefaultChatView";
@@ -55,7 +55,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const { actions, model } = useChatViewModel();
 	const participants = useBoundAgentParticipants();
 	const runtimeIds = useActiveSessionRuntimeIds();
-	const runningCommands = useMemo(() => countRunningShellCommands(model.messages), [model.messages]);
+	const runningCommands = useAtomValue(runningShellCommandsAtom);
 	const pin = useWindowPinAction();
 	const notifications = useNotificationHeaderAction();
 	const terminal = useOpenTerminal(model.workSurface);
@@ -181,7 +181,6 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 
 	return (
 		<DefaultChatView
-			messages={model.messages}
 			workspace={workspace}
 			workSurface={model.workSurface}
 			rootClassName={model.rootClassName}

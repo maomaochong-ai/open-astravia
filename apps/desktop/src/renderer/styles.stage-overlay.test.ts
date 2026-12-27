@@ -21,11 +21,23 @@ describe("stage dialog overlay", () => {
 describe("immersive page header on Windows/Linux", () => {
 	it("fades scrolled messages out under the header when the message mask is disabled", () => {
 		const body = ruleBody(
-			':root:not([data-platform="mac"]) [data-header-overlay="true"] > .main-content-header::before',
+			':root:not([data-platform="mac"]) [data-header-overlay="true"]:not(:has([data-feed-fade])) > .main-content-header::before',
 		);
 		expect(body).toContain("background: linear-gradient(");
 		expect(body).toContain("var(--background) 42px");
 		expect(body).toContain("transparent 100%");
 		expect(body).toContain("pointer-events: none");
+	});
+
+	it("keeps the fade inside the chat column on conversation pages so activity tabs are not covered", () => {
+		const body = ruleBody(
+			':root:not([data-platform="mac"]) [data-header-overlay="true"] :has(> [data-feed-fade])::before',
+		);
+		expect(body).toContain("background: linear-gradient(");
+		expect(body).toContain("var(--background) 42px");
+		expect(body).toContain("color-mix(in srgb, var(--background) 85%, transparent) 54px");
+		expect(body).toContain("transparent 100%");
+		expect(body).toContain("pointer-events: none");
+		expect(body).toContain("height: calc(2.5rem + 48px);");
 	});
 });

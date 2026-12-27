@@ -120,6 +120,21 @@ export async function undoSwarmLanding(
 	if ((landing.kind ?? "landed") !== "landed") {
 		throw new Error(`Swarm landing is not active: ${landingId}`);
 	}
+	const latestActive = [...landings]
+		.reverse()
+		.find((candidate) => (candidate.kind ?? "landed") === "landed" && candidate.status === "landed");
+	if (latestActive?.id !== landingId) {
+		throw new Error(`Only the most recent landing can be undone; undo later landings first: ${landingId}`);
+	}
+	// 落地之后蜂后目录又变过（手动编辑或后续动作）时拒绝整树回滚，避免覆盖后续改动。
+	const worker = session.workers.find((candidate) => candidate.id === landing.workerId);
+	if (worker?.baseSnapshot) {
+		const current = await deps.snapshotTree(session.cwd);
+		const changed = changedPaths(worker.baseSnapshot, current);
+		if (changed.length > 0) {
+			throw new Error(`Changed since the landing: ${changed.join(", ")}`);
+		}
+	}
 	await deps.applyTree(session.cwd, landing.undoSnapshot);
 	const undone: SwarmLandingRecord = { ...landing, status: "undone" };
 	return {

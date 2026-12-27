@@ -123,7 +123,12 @@ export async function createCodingAgentSessionPeripheralAssembly(
 			knowledgePageWriter: sessionOptions.knowledgePageWriter ?? profile.knowledgeRuntime?.write,
 			recallReader: sessionOptions.recallReader,
 		}),
-		...(sessionOptions.sessionRuntimeTools ?? []),
+		// 宿主为单会话注入的工具（蜂巢、专家团等）定义本次会话的角色，属于会话级工具：
+		// 标记 session 来源让披露策略始终把它们放进下发集合，不因 category 被当作内置长尾延后。
+		...(sessionOptions.sessionRuntimeTools ?? []).map((registration) => ({
+			...registration,
+			tool: { ...registration.tool, disclosureOrigin: "session" as const },
+		})),
 	];
 	const specializedToolFeature = createCodingAgentSpecializedToolFeature({
 		registrations: specializedToolRegistrations,

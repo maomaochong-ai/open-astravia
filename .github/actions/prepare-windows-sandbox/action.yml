@@ -10,10 +10,10 @@ runs:
       shell: pwsh
       env:
         SANDBOX_REPOSITORY: maomaochong-ai/codex
-        SANDBOX_TAG: astravia-sandbox-v1.0.0
-        SANDBOX_COMMIT: 0110b9f41e1c841210dc7019e6da4050f029436c
+        SANDBOX_TAG: astravia-sandbox-v1.1.0
+        SANDBOX_COMMIT: bcf06cfd1c4482ca22f30d4ac5dbde0288656f44
         SANDBOX_ARCHIVE: astravia-windows-sandbox-x86_64-pc-windows-msvc.zip
-        SANDBOX_ARCHIVE_SHA256: 67eb456349b56ccda979d650b10745d555ff0bd677e999ce1313c4a357328af5
+        SANDBOX_ARCHIVE_SHA256: d30db1d6fde4ea5c76bda739fe28d8d67303184c7c4e14885c477a28209d10e3
       run: |
         $ErrorActionPreference = "Stop"
         $ProgressPreference = "SilentlyContinue"

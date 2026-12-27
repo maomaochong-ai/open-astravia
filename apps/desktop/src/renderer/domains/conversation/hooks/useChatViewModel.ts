@@ -50,7 +50,6 @@ export function useChatViewModel(): ChatViewModelResult {
 	const pendingSessionOpen = useAtomValue(pendingSessionOpenAtom);
 	const pendingSessionCreation = useAtomValue(pendingSessionCreationAtom);
 	const scenario = useAtomValue(currentScenarioAtom) ?? undefined;
-	const messages = useAtomValue(chatMessagesAtom);
 	const hasMessages = useAtomValue(hasChatMessagesAtom);
 	const isStreaming = useAtomValue(isConversationBusyAtom);
 	const [panelOpen, setPanelOpen] = useAtom(activityPanelOpenAtom);
@@ -221,7 +220,6 @@ export function useChatViewModel(): ChatViewModelResult {
 			exportTitle: sessionTitle ?? t("chatView.defaultSessionTitle"),
 			header,
 			isStreaming,
-			messages,
 			pendingLabel: pendingSessionCreation
 				? (pendingSessionCreation.statusLabel ?? t("messageList.assistantMessage.creatingSession"))
 				: undefined,
