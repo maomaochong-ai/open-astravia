@@ -1,0 +1,29 @@
+{
+	"id": "farsight",
+	"name": "%plugin.name%",
+	"icon": "icon.svg",
+	"version": "0.1.0",
+	"pluginApiVersion": "^2.0.0",
+	"entry": "dist/mf-manifest.json",
+	"moduleFederation": {
+		"remoteName": "farsight",
+		"expose": "./plugin"
+	},
+	"styles": [
+		"dist/style.css"
+	],
+	"permissions": [
+		"ui.slot.activity-tab",
+		"ui.slot.global",
+		"storage.read",
+		"storage.write",
+		"desktop-control.observe",
+		"desktop-control.interact",
+		"desktop-control.frontmost",
+		"ai.complete"
+	],
+	"description": "%plugin.description%",
+	"author": "Astravia",
+	"defaultLocale": "zh",
+	"guidingWords": []
+}

@@ -1597,6 +1597,76 @@
 	"tabArchive": "Archived",
 	"tabShortcuts": "Shortcuts",
 	"tabAppshot": "App Snapshot",
+	"tabFarsight": "Farsight",
+	"farsight": {
+		"permission": {
+			"granted": "Granted",
+			"required": "Required",
+			"open": "Open settings",
+			"mic": "Microphone",
+			"micHint": "Voice command input",
+			"micManaged": "Requested by the host when speech input starts",
+			"accessibility": "Accessibility",
+			"accessibilityHint": "Cross-app clicks and typing",
+			"screen": "Screen Recording",
+			"screenHint": "Cross-app screen reading"
+		},
+		"brain": {
+			"model": "Default vision model",
+			"modelHint": "Reads the screenshot and element list and emits commands",
+			"builtin": "Local Qwen2.5-VL",
+			"ollama": "Local Ollama"
+		},
+		"prefs": {
+			"mode": "Control mode",
+			"modeDrive": "Auto execute",
+			"modeGuide": "Guide only",
+			"modeDryRun": "Dry run",
+			"stt": "Recognition engine",
+			"sttStream": "Streaming Zipformer",
+			"sttLocal": "Local refine SenseVoice",
+			"sttDuplex": "Full duplex AmphionLive",
+			"screenControl": "Control screen",
+			"duplex": "Full duplex interaction",
+			"tts": "Speak replies",
+			"capsule": "Floating capsule shape",
+			"capsuleHint": "How the bottom-right entry is shown",
+			"capsuleExpanded": "Expanded",
+			"capsuleOrb": "Collapsed orb",
+			"capsuleHidden": "Hidden"
+		},
+		"models": {
+			"download": "Download",
+			"running": "Running",
+			"role": {
+				"streaming": "Real-time bilingual streaming recognition (bundled)",
+				"sensevoice": "Bilingual ASR with punctuation refinement",
+				"amphion": "Full-duplex speech while acting, interrupt at any time",
+				"whisper": "Lightweight multilingual speech model",
+				"eou": "Semantic turn-end detection to avoid premature cuts",
+				"vlm": "Local vision brain (macOS MLX)",
+				"dexter": "Pixel-level pointer when no element list exists"
+			},
+			"tier": {
+				"bundled": "Bundled",
+				"recommended": "Recommended",
+				"flagship": "Flagship",
+				"fallback": "Fallback",
+				"pairing": "Recommended pairing",
+				"offline": "Offline",
+				"advanced": "Advanced"
+			},
+			"state": {
+				"bundled": "Bundled",
+				"idle": "Not downloaded",
+				"downloading": "Downloading",
+				"downloaded": "Downloaded",
+				"failed": "Download failed",
+				"paused": "Paused",
+				"canceled": "Canceled"
+			}
+		}
+	},
 	"betaBadge": "BETA",
 	"tabEnvironment": "Environment",
 	"tabExtensions": "More options",
@@ -1786,6 +1856,10 @@
 	"section_webhook-channels": "Channel List",
 	"section_shortcuts-global": "Global Shortcuts",
 	"section_shortcuts-quickpanel": "Quick Panel",
+	"section_farsight-permissions": "System Permissions",
+	"section_farsight-brain": "Vision Brain",
+	"section_farsight-prefs": "Voice & Control Preferences",
+	"section_farsight-models": "Local Model Library",
 	"section_appshot-gesture": "Trigger Shortcut",
 	"section_appshot-permissions": "Permissions",
 	"section_archived-list": "Archived List",

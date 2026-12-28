@@ -1,0 +1,97 @@
+/** 千里眼执行记录、偏好与活动流模型。 */
+
+export type OperationStatus = "pending" | "running" | "done" | "confirm" | "failed";
+
+export type FarsightMode = "drive" | "guide" | "dry-run";
+
+export type FarsightSttEngine = "stream" | "local" | "duplex";
+
+export interface FarsightPrefs {
+	/** 看屏模型 spec，如 `builtin-local:qwen2.5-vl-7b`。 */
+	visionModel: string;
+	mode: FarsightMode;
+	sttEngine: FarsightSttEngine;
+	/** 执行关键操作或完成时语音播报。 */
+	ttsOn: boolean;
+	/** 操控屏幕总开关；关闭后只保留快捷直控。 */
+	screenControl: boolean;
+	/** 全双工（AmphionLive）交互开关。 */
+	duplex: boolean;
+	collapsed: boolean;
+	hidden: boolean;
+}
+
+export interface OperationStep {
+	id?: string;
+	/** 动作描述，如「点击侧栏「会话」」。 */
+	text: string;
+	/** 动作目标，如 `#3` 或 `(500,500)`。 */
+	target: string;
+	status: OperationStatus;
+	/** 复核备注，如「命中」「无目标」。 */
+	note?: string;
+	/** 所属轮次（1 起）。 */
+	round?: number;
+	/** 动作类型标签，如 click / type / scroll / key / drag / launchApp。 */
+	kind?: string;
+}
+
+export interface FarsightExecutionRecord {
+	id: string;
+	/** 本次语音指令的目标（用户原话）。 */
+	goal: string;
+	startedAt: string;
+	durationMs: number;
+	rounds: number;
+	status: "done" | "partial" | "failed";
+	steps: OperationStep[];
+	/** Agent 的具体回复（执行历史回放的正文）。 */
+	agentReply?: string;
+}
+
+export type FarsightActivityEvent =
+	| {
+			id: string;
+			at: string;
+			type: "transcript";
+			source: "stream" | "local" | "duplex";
+			text: string;
+	  }
+	| {
+			id: string;
+			at: string;
+			type: "command";
+			/** 指令来源：即时指令 / 快速规则 / 规划器。 */
+			via: "instant" | "quick" | "planner";
+			text: string;
+	  }
+	| {
+			id: string;
+			at: string;
+			type: "safety";
+			text: string;
+			decision: "confirmed" | "skipped";
+	  }
+	| {
+			id: string;
+			at: string;
+			type: "service";
+			text: string;
+	  };
+
+export type FarsightActivityEventInput =
+	| Omit<Extract<FarsightActivityEvent, { type: "transcript" }>, "id" | "at">
+	| Omit<Extract<FarsightActivityEvent, { type: "command" }>, "id" | "at">
+	| Omit<Extract<FarsightActivityEvent, { type: "safety" }>, "id" | "at">
+	| Omit<Extract<FarsightActivityEvent, { type: "service" }>, "id" | "at">;
+
+export interface ActiveExecution {
+	id: string;
+	goal: string;
+	startedAt: number;
+	mode: FarsightMode;
+	round: number;
+	target: "own-window" | "frontmost";
+	steps: OperationStep[];
+	agentReply?: string;
+}

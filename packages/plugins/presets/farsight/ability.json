@@ -1,0 +1,68 @@
+{
+	"schemaVersion": 1,
+	"type": "plugin",
+	"slug": "farsight",
+	"version": "0.1.0",
+	"detail": {
+		"blocks": [
+			{
+				"type": "feature-grid",
+				"title": "语音与屏幕操控伴侣",
+				"items": [
+					{
+						"title": "语音操控",
+						"description": "用语音下达指令，千里眼看屏、派发动作并复核执行结果。",
+						"icon": "solar:microphone-3-linear"
+					},
+					{
+						"title": "实时执行面板",
+						"description": "在活动面板查看目标分解、执行概览与每一步的操控状态。",
+						"icon": "solar:eye-linear"
+					},
+					{
+						"title": "执行历史",
+						"description": "回看每次语音指令的具体回复记录，随时追溯执行过程。",
+						"icon": "solar:history-linear"
+					},
+					{
+						"title": "权限可控",
+						"description": "麦克风、辅助功能与屏幕录制权限按需开启，缺权限即时提示。",
+						"icon": "solar:shield-check-linear"
+					}
+				]
+			}
+		],
+		"i18n": {
+			"en": {
+				"blocks": [
+					{
+						"type": "feature-grid",
+						"title": "Voice and screen control companion",
+						"items": [
+							{
+								"title": "Voice control",
+								"description": "Issue voice commands and Farsight reads the screen, dispatches actions and verifies results.",
+								"icon": "solar:microphone-3-linear"
+							},
+							{
+								"title": "Live execution panel",
+								"description": "Follow goal breakdown, execution stats and per-step control status in the activity panel.",
+								"icon": "solar:eye-linear"
+							},
+							{
+								"title": "Execution history",
+								"description": "Revisit the specific reply record of every voice command.",
+								"icon": "solar:history-linear"
+							},
+							{
+								"title": "Controlled permissions",
+								"description": "Microphone, Accessibility and Screen Recording are enabled as needed, with missing ones surfaced.",
+								"icon": "solar:shield-check-linear"
+							}
+						]
+					}
+				]
+			}
+		}
+	}
+}

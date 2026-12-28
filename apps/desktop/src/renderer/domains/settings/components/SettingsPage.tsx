@@ -29,6 +29,7 @@ const SETTINGS_CONTENT: Record<Exclude<SettingsTab, "mcp">, LazyExoticComponent<
 	spaces: lazy(SETTINGS_TAB_LOADERS.spaces),
 	shortcuts: lazy(SETTINGS_TAB_LOADERS.shortcuts),
 	appshot: lazy(SETTINGS_TAB_LOADERS.appshot),
+	farsight: lazy(SETTINGS_TAB_LOADERS.farsight),
 	archive: lazy(SETTINGS_TAB_LOADERS.archive),
 	team: lazy(SETTINGS_TAB_LOADERS.team),
 	context: lazy(SETTINGS_TAB_LOADERS.context),

@@ -11,6 +11,7 @@ export type SettingsTabLabelKey =
 	| "tabArchive"
 	| "tabShortcuts"
 	| "tabAppshot"
+	| "tabFarsight"
 	| "tabEnvironment"
 	| "tabExtensions"
 	| "tabKnowledge"
@@ -138,6 +139,14 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		iconBackgroundClass: "bg-settings-icon-3",
 		group: "app",
 		macOnly: true,
+	},
+	{
+		key: "farsight",
+		label: "千里眼",
+		labelKey: "tabFarsight",
+		icon: "icon-[solar--eye-linear]",
+		iconBackgroundClass: "bg-settings-icon-3",
+		group: "app",
 	},
 	{
 		key: "pet",
@@ -360,6 +369,10 @@ export const SETTINGS_SECTIONS = [
 	{ tab: "webhook", id: "webhook-channels", title: "渠道列表", titleKey: "section_webhook-channels" },
 	{ tab: "shortcuts", id: "shortcuts-global", title: "全局快捷键", titleKey: "section_shortcuts-global" },
 	{ tab: "shortcuts", id: "shortcuts-quickpanel", title: "快捷面板", titleKey: "section_shortcuts-quickpanel" },
+	{ tab: "farsight", id: "farsight-permissions", title: "系统权限", titleKey: "section_farsight-permissions" },
+	{ tab: "farsight", id: "farsight-brain", title: "看屏大脑", titleKey: "section_farsight-brain" },
+	{ tab: "farsight", id: "farsight-prefs", title: "语音与操控偏好", titleKey: "section_farsight-prefs" },
+	{ tab: "farsight", id: "farsight-models", title: "本地模型库", titleKey: "section_farsight-models" },
 	{ tab: "appshot", id: "appshot-gesture", title: "触发快捷键", titleKey: "section_appshot-gesture" },
 	{ tab: "appshot", id: "appshot-permissions", title: "权限", titleKey: "section_appshot-permissions" },
 	{ tab: "archive", id: "archived-list", title: "归档列表", titleKey: "section_archived-list" },

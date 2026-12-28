@@ -1596,6 +1596,76 @@
 	"tabArchive": "已归档",
 	"tabShortcuts": "快捷键",
 	"tabAppshot": "应用快照",
+	"tabFarsight": "千里眼",
+	"farsight": {
+		"permission": {
+			"granted": "已开启",
+			"required": "需开启",
+			"open": "打开设置",
+			"mic": "麦克风",
+			"micHint": "语音指令输入",
+			"micManaged": "语音输入时由宿主申请",
+			"accessibility": "辅助功能",
+			"accessibilityHint": "跨应用点击与打字",
+			"screen": "屏幕录制",
+			"screenHint": "跨应用看屏"
+		},
+		"brain": {
+			"model": "默认看屏模型",
+			"modelHint": "读取截图与元素表并产出指令",
+			"builtin": "本地 Qwen2.5-VL",
+			"ollama": "本地 Ollama"
+		},
+		"prefs": {
+			"mode": "操控模式",
+			"modeDrive": "自动执行",
+			"modeGuide": "仅指引",
+			"modeDryRun": "预演",
+			"stt": "识别引擎",
+			"sttStream": "流式 Zipformer",
+			"sttLocal": "本地精修 SenseVoice",
+			"sttDuplex": "全双工 AmphionLive",
+			"screenControl": "操控屏幕",
+			"duplex": "全双工交互",
+			"tts": "语音反馈播报",
+			"capsule": "悬浮胶囊形态",
+			"capsuleHint": "右下角入口的显示方式",
+			"capsuleExpanded": "展开",
+			"capsuleOrb": "收起圆球",
+			"capsuleHidden": "隐藏"
+		},
+		"models": {
+			"download": "下载",
+			"running": "运行中",
+			"role": {
+				"streaming": "中文实时流式识别（随包）",
+				"sensevoice": "中英混说与标点精修",
+				"amphion": "全双工边说边干、随时打断",
+				"whisper": "多语种轻量语音模型",
+				"eou": "语义停顿断句，减少误截断",
+				"vlm": "本地视觉看屏大脑（macOS MLX）",
+				"dexter": "无元素表时的像素级指针"
+			},
+			"tier": {
+				"bundled": "随包",
+				"recommended": "推荐首选",
+				"flagship": "旗舰",
+				"fallback": "备选",
+				"pairing": "推荐搭配",
+				"offline": "纯离线",
+				"advanced": "进阶可选"
+			},
+			"state": {
+				"bundled": "已随包",
+				"idle": "未下载",
+				"downloading": "下载中",
+				"downloaded": "已下载",
+				"failed": "下载失败",
+				"paused": "已暂停",
+				"canceled": "已取消"
+			}
+		}
+	},
 	"betaBadge": "BETA",
 	"tabEnvironment": "应用环境",
 	"tabExtensions": "更多选项",
@@ -1785,6 +1855,10 @@
 	"section_webhook-channels": "渠道列表",
 	"section_shortcuts-global": "全局快捷键",
 	"section_shortcuts-quickpanel": "快捷面板",
+	"section_farsight-permissions": "系统权限",
+	"section_farsight-brain": "看屏大脑",
+	"section_farsight-prefs": "语音与操控偏好",
+	"section_farsight-models": "本地模型库",
 	"section_appshot-gesture": "触发快捷键",
 	"section_appshot-permissions": "权限",
 	"section_archived-list": "归档列表",

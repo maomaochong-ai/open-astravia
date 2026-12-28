@@ -78,6 +78,7 @@ export type SettingsTab =
 	| "webhook"
 	| "shortcuts"
 	| "appshot"
+	| "farsight"
 	| "archive"
 	| "team"
 	| "context"

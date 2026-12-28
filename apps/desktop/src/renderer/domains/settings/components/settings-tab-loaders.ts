@@ -9,6 +9,7 @@ export const SETTINGS_TAB_LOADERS = {
 	context: async () => ({ default: (await import("./AgentSettings")).AgentSettings }),
 	appearance: async () => ({ default: (await import("./AppearanceSettings")).AppearanceSettings }),
 	appshot: async () => ({ default: (await import("./AppshotSettings")).AppshotSettings }),
+	farsight: async () => ({ default: (await import("./FarsightSettings")).FarsightSettings }),
 	archive: async () => ({ default: (await import("./ArchivedProjectsSettings")).ArchivedProjectsSettings }),
 	experimental: async () => ({ default: (await import("./ExperimentalSettings")).ExperimentalSettings }),
 	swarm: async () => ({ default: (await import("./SwarmSettings")).SwarmSettings }),
