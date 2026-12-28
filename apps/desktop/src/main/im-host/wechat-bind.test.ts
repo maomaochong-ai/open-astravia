@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SidecarHooks } from "./sidecar-manager.js";
 
 vi.mock("electron", () => ({
-	app: { isPackaged: false, getPath: () => "/tmp/astravia-test", getLocale: () => "zh-CN", getSystemLocale: () => "zh-CN" },
+	app: {
+		isPackaged: false,
+		getPath: () => "/tmp/astravia-test",
+		getLocale: () => "zh-CN",
+		getSystemLocale: () => "zh-CN",
+	},
 	BrowserWindow: { getAllWindows: () => [] },
 	clipboard: {},
 	ipcMain: { handle: vi.fn(), on: vi.fn() },

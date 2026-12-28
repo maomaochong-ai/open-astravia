@@ -8,7 +8,7 @@ import {
 } from "../schema.js";
 
 /**
-	 * 桌面操控（computer use）Foundation Capability。
+ * 桌面操控（computer use）Foundation Capability。
  *
  * 操控目标分两级：`own-window` 是 Astravia 自有窗口（免屏幕录制权限），`frontmost` 是最前应用
  * （跨应用：点击/打字需「辅助功能」，看屏需「屏幕录制」）。宿主拥有元素树/截屏/动作执行/权限，
