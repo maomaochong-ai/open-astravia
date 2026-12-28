@@ -96,6 +96,7 @@ export interface ImHostPublicConfig {
 		bound: boolean;
 		ilinkBotId?: string;
 		ilinkUserId?: string;
+		allowedUserIds?: string[];
 	};
 	// Static-credential channels mirror the feishu pattern: secrets are
 	// echoed back so the settings form can re-render saved values.
@@ -402,6 +403,9 @@ export class ImHost {
 					} catch (err) {
 						this.appendLog("warn", `save wechat bound state failed: ${(err as Error).message}`);
 					}
+					// 把刚写入的白名单推给正在运行的 sidecar：它之前以空白名单启动，
+					// 不更新访问策略的话扫码后发来的消息仍会全部被拒绝。
+					this.manager.updateConfig(this.buildSidecarConfig());
 					this.dispatchWechatBindEvent({ kind: "bound", ...event });
 				},
 				onWechatUnbound: (event) => {
@@ -969,6 +973,7 @@ export class ImHost {
 				bound: this.config.wechat.bound,
 				ilinkBotId: this.config.wechat.ilinkBotId,
 				ilinkUserId: this.config.wechat.ilinkUserId,
+				allowedUserIds: this.config.wechat.allowedUserIds,
 			},
 			telegram: {
 				botToken: this.credentials.telegram?.botToken ?? "",

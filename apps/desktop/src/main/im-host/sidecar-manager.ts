@@ -294,6 +294,27 @@ export class SidecarManager {
 	}
 
 	/**
+	 * 只发 config_update 帧更新运行中 sidecar 的配置（例如扫码绑定后补上的白名单），
+	 * 不重启进程：sidecar 内部会按新策略刷新访问控制并重建传输。
+	 * 未运行时仅记录配置，等下次启动生效。
+	 */
+	updateConfig(next: SidecarConfig): void {
+		this.currentConfig = next;
+		if (this.state.kind !== "running") return;
+		this.writeFrame({
+			type: FRAME_CONFIG_UPDATE,
+			feishu: next.feishu,
+			wechat: next.wechat,
+			telegram: next.telegram,
+			slack: next.slack,
+			discord: next.discord,
+			signal: next.signal,
+			whatsapp: next.whatsapp,
+			imessage: next.imessage,
+		});
+	}
+
+	/**
 	 * 把一次自动化的结果发到当前渠道的 `chatId`。sidecar 确认发送后
 	 * resolve 为 undefined。不会启动或重启 sidecar。
 	 */
