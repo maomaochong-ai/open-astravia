@@ -9,11 +9,12 @@ import { showToast } from "@shared/store/toast-atoms";
 import { useStore } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { swarmActionErrorMessage } from "./swarm-action-error";
 import { readSwarmDirective, SWARM_MENTION_KIND, swarmMentionItems } from "./swarm-mentions";
 import { loadSwarmByCoordinator, useLiveSwarmSessions } from "./useLiveSwarmSessions";
 
 export interface SwarmComposer {
-	/** 输入框 @ 面板顶部的在职工蜂；没有运行中的蜂巢时为空。 */
+	/** 输入框 @ 面板顶部的在职工蜂；蜂巢结束后为空，暂停时仍可点名。 */
 	readonly atItems: readonly AtPanelItem[];
 	/** 把选中的工蜂插入草稿；不是工蜂的条目返回 false 交回文件面板处理。 */
 	readonly selectAtItem: (item: AtPanelItem) => boolean;
@@ -24,13 +25,17 @@ export interface SwarmComposer {
 	readonly sendDirective: () => Promise<boolean>;
 }
 
-/** 蜂后会话的输入框：运行中的蜂巢里 @ 一只工蜂，就可以绕过蜂后直接给它下指示。 */
+/** 蜂后会话的输入框：蜂巢未结束时 @ 一只工蜂，就可以绕过蜂后直接给它下指示。 */
 export function useSwarmComposer(runtimeId: string | null | undefined): SwarmComposer {
 	const { t } = useTranslation("agent-swarm");
 	const store = useStore();
 	const load = useCallback(() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])), [runtimeId]);
 	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
-	const session = sessions.find((candidate) => candidate.status === "running") ?? null;
+	const session =
+		sessions.find(
+			(candidate) =>
+				candidate.status !== "completed" && candidate.status !== "failed" && candidate.status !== "cancelled",
+		) ?? null;
 	const atItems = useMemo(() => swarmMentionItems(session), [session]);
 
 	const selectAtItem = useCallback((item: AtPanelItem) => {
@@ -63,11 +68,11 @@ export function useSwarmComposer(runtimeId: string | null | undefined): SwarmCom
 		try {
 			await window.astravia.agentSwarm.messageWorker(session.id, directive.worker, directive.text);
 			replaceInputSegments([]);
-		} catch {
+		} catch (error) {
 			showToast({
 				variant: "error",
-				title: t("errors.actionFailed"),
-				message: t("errors.directMessageFailed", { worker: directive.worker }),
+				title: t("errors.directMessageFailed", { worker: directive.worker }),
+				message: swarmActionErrorMessage(error, t),
 			});
 		}
 		focusInputEditor();

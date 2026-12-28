@@ -23,6 +23,7 @@ import {
 	toolCallResponseEvents,
 } from "../../../../cli-host/test/support/openai-responses-test-server.js";
 import { getModePrompt } from "../agent-modes/index.js";
+import { createSwarmToolRegistrations } from "../agent-swarm/swarm-tool-registration.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
 import { createDesktopMcpSupervisor } from "./mcp-supervisor.js";
@@ -163,28 +164,57 @@ describe("Desktop RuntimeHost model-call frame contract", () => {
 				enableBackgroundTasks: false,
 				includeAgentSkills: false,
 				deferredTools: true,
-				sessionRuntimeTools: [
-					{
-						tool: {
-							name: "swarm_spawn",
-							label: "swarm_spawn",
-							description: "Spawn swarm workers.",
-							inputSchema: { type: "object", properties: {} } as never,
-							async execute() {
-								return { content: [] };
-							},
-						},
-						scopeUse: ["project", "conversation"] as const,
-						category: "agent-control" as const,
-						modelOrder: 2450,
-					},
-				],
+				sessionRuntimeTools: createSwarmToolRegistrations({} as never),
 			}),
 		});
 
 		await fixture.runtime.prompt(created.sessionId, { text: "Open a swarm for this task" });
 
-		expect(toolNames(observeRequest(server, 0).body.tools)).toContain("swarm_spawn");
+		const tools = toolNames(observeRequest(server, 0).body.tools);
+		// 开巢前只允许 spawn；其余蜂巢工具在 coordinator 角色生效后按角色出现。
+		expect(tools).toContain("swarm_spawn");
+		for (const hidden of ["swarm_tasks", "swarm_land", "board_post", "board_read"]) {
+			expect(tools, hidden).not.toContain(hidden);
+		}
+	}, 30_000);
+
+	it("expands an explicitly referenced swarm skill and offers swarm_spawn in the same frame", async () => {
+		const cwd = await temporaryDirectory("desktop-frame-swarm-skill-workspace-");
+		const server = await createServer();
+		const model = { ...MODEL, baseUrl: server.baseUrl };
+		const agentStateDir = await temporaryDirectory("desktop-frame-swarm-skill-agent-");
+		const sessionDir = await temporaryDirectory("desktop-frame-swarm-skill-sessions-");
+		const skillDirectory = join(cwd, ".astravia", "skills", "swarm");
+		await mkdir(skillDirectory, { recursive: true });
+		const skillBody = "Use swarm_spawn to split this task.";
+		await writeFile(
+			join(skillDirectory, "SKILL.md"),
+			`---\nname: swarm\ndescription: "Run this task with a swarm"\ndisable-model-invocation: true\nmetadata:\n  astravia-swarm: "0"\n---\n\n${skillBody}\n`,
+			"utf8",
+		);
+		const fixture = createRuntimeFixture("runtime", agentStateDir, model);
+		fixtures.push(fixture);
+		const created = await fixture.runtime.createSession({
+			cwd,
+			agentDir: agentStateDir,
+			sessionDir,
+			model,
+			thinkingLevel: "off",
+			executionMode: "full-access",
+			agent: createCodingAgentRuntimeSessionSelection({
+				scenario: "conversation",
+				enableBackgroundTasks: false,
+				includeAgentSkills: false,
+				deferredTools: true,
+				sessionRuntimeTools: createSwarmToolRegistrations({} as never),
+			}),
+		});
+
+		await fixture.runtime.prompt(created.sessionId, { text: "@skill:swarm do this task" });
+
+		const body = observeRequest(server, 0).body;
+		expect(collectStringValues(body.input).join("\n")).toContain(skillBody);
+		expect(toolNames(body.tools)).toContain("swarm_spawn");
 	}, 30_000);
 
 	it("applies Skill add, change and deletion on the next model call without rebuilding the session", async () => {

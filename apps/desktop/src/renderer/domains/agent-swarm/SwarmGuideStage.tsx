@@ -26,6 +26,7 @@ import {
 import { useSwarmLabels } from "./swarm-labels";
 
 /** 文档站「蜂巢协作」；站点按浏览器语言给中文或英文，地址不带语言前缀。 */
+const SWARM_DOCS_URL = "https://docs.astravia.dev/product/swarm/";
 
 /** 上一条气泡消失后再出下一条，读得完。 */
 const POST_INTERVAL_MS = SWARM_BUBBLE_MS + 400;
@@ -263,6 +264,10 @@ export function SwarmGuideStage({ onClose }: { onClose: () => void }): JSX.Eleme
 				<div className="mt-5 flex items-center gap-2">
 					<Button size="sm" onClick={() => (last ? onClose() : setIndex(index + 1))}>
 						{t(last ? "guide.done" : "guide.next")}
+					</Button>
+					<Button size="sm" variant="ghost" onClick={() => void window.astravia.shell.openExternal(SWARM_DOCS_URL)}>
+						{t("guide.docs")}
+						<span aria-hidden className="icon-[solar--arrow-right-up-linear] size-3.5" />
 					</Button>
 				</div>
 			</StageDialogContent>

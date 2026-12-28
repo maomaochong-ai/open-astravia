@@ -900,20 +900,21 @@ export class SwarmSessionService {
 	}
 
 	async send(sessionId: string, input: SendSwarmMessageInput): Promise<SwarmSessionDocument> {
+		const initial = await this.readSession(sessionId);
+		if (isTerminalStatus(initial.status) || initial.status === "ending") {
+			throw new Error(`Swarm is ${initial.status}; it cannot accept new messages.`);
+		}
 		// 用户以 `@工蜂名 正文` 发消息：直接私下投递给该工蜂，不经过蜂后。
 		const mention = parseWorkerMention(input.text);
 		if (mention) {
-			const initial = await this.readSession(sessionId);
-			if (initial.status === "paused") await this.resume(sessionId);
 			const wake = await this.sessionState.exclusive(sessionId, async () => {
 				const session = await this.readSession(sessionId);
 				if (session.status !== "running") {
 					throw new Error(`Swarm is ${session.status}; it cannot accept new directives.`);
 				}
-				const worker = session.workers.find(
-					(candidate) => candidate.handle === mention.handle && candidate.state !== "retired",
-				);
-				if (!worker) return undefined;
+				const worker = session.workers.find((candidate) => candidate.handle === mention.handle);
+				if (!worker) throw new Error(`Unknown swarm worker: ${mention.handle}`);
+				if (worker.state === "retired") throw new Error(`Swarm worker ${mention.handle} has retired.`);
 				await this.persistSession(
 					appendBoardSystemEvent(session, {
 						id: `post:${randomUUID()}`,
@@ -927,17 +928,22 @@ export class SwarmSessionService {
 				);
 				return { workerId: worker.id, text: `[用户私下指示] ${mention.text}` };
 			});
-			if (wake) {
-				const current = await this.readSession(sessionId);
-				await this.getWorkerPool(current).wake(current, wake.workerId, wake.text);
-				return this.readSession(sessionId);
-			}
+			const current = await this.readSession(sessionId);
+			await this.getWorkerPool(current).wake(current, wake.workerId, wake.text);
+			return this.readSession(sessionId);
 		}
 		// 用户给蜂后发消息即从暂停恢复，并和面板「继续」一样重新派发未完成任务；
 		// 只改状态不重派会让被中断的工蜂永远停在 running（也无法落地）。
-		const current = await this.readSession(sessionId);
-		if (current.status === "paused") await this.resume(sessionId);
+		if (initial.status === "paused") await this.resume(sessionId);
 		return this.turnCoordinator.send(sessionId, input);
+	}
+
+	/** 仍有工蜂在工作的蜂巢对应的蜂后会话 id，供空闲回收与忙碌判定使用。 */
+	workingCoordinatorSessionIds(): readonly string[] {
+		return this.sessionState
+			.values()
+			.filter((session) => session.status === "running" || session.status === "ending")
+			.map((session) => session.coordinator.sessionId);
 	}
 
 	/** 用户停止 = 暂停：中断所有工作中的工蜂，保留工作副本与未投递帖子。 */
@@ -1041,8 +1047,12 @@ export class SwarmSessionService {
 	/** 蜂后向某只工蜂发一条私下指示：作为 board_post(question) 点名该工蜂并唤醒它。 */
 	async messageWorker(sessionId: string, worker: string, text: string): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		const target = session.workers.find((candidate) => candidate.handle === worker && candidate.state !== "retired");
+		if (session.status !== "running") {
+			throw new Error(`Swarm is ${session.status}; it cannot accept new messages.`);
+		}
+		const target = session.workers.find((candidate) => candidate.handle === worker);
 		if (!target) throw new Error(`Unknown swarm worker: ${worker}`);
+		if (target.state === "retired") throw new Error(`Swarm worker ${worker} has retired.`);
 		await this.port.postBoard({
 			sourceRuntimeSessionId: session.coordinator.sessionId,
 			intent: "question",

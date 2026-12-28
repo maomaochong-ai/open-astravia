@@ -97,4 +97,41 @@ describe("useSwarmComposer", () => {
 		expect(mocks.replaceInputSegments).not.toHaveBeenCalled();
 		expect(mocks.showToast).toHaveBeenCalledWith(expect.objectContaining({ variant: "info" }));
 	});
+
+	it("explains a known refusal when the worker refuses the message", async () => {
+		store.set(inputSegmentsAtom, [
+			{ kind: "member", memberId: "swarm:api", handle: "api", label: "api" },
+			{ kind: "text", text: " check the logs" },
+		]);
+		mocks.messageWorker.mockRejectedValueOnce(new Error("Swarm is paused; it cannot accept new messages."));
+		const { result } = renderHook(() => useSwarmComposer("runtime-1"));
+		await expect(result.current.sendDirective()).resolves.toBe(true);
+
+		expect(mocks.replaceInputSegments).not.toHaveBeenCalled();
+		expect(mocks.showToast).toHaveBeenCalledWith({
+			variant: "error",
+			title: 'errors.directMessageFailed:{"worker":"api"}',
+			message: "errors.notRunning:{}",
+		});
+	});
+
+	it("distinguishes an unknown worker from a retired one", async () => {
+		store.set(inputSegmentsAtom, [
+			{ kind: "member", memberId: "swarm:api", handle: "api", label: "api" },
+			{ kind: "text", text: " check the logs" },
+		]);
+		mocks.messageWorker.mockRejectedValueOnce(new Error("Unknown swarm worker: api"));
+		const first = renderHook(() => useSwarmComposer("runtime-1"));
+		await expect(first.result.current.sendDirective()).resolves.toBe(true);
+		expect(mocks.showToast).toHaveBeenLastCalledWith(
+			expect.objectContaining({ message: "errors.unknownWorker:{}" }),
+		);
+
+		mocks.messageWorker.mockRejectedValueOnce(new Error("Swarm worker api has retired."));
+		const second = renderHook(() => useSwarmComposer("runtime-1"));
+		await expect(second.result.current.sendDirective()).resolves.toBe(true);
+		expect(mocks.showToast).toHaveBeenLastCalledWith(
+			expect.objectContaining({ message: "errors.retiredWorker:{}" }),
+		);
+	});
 });

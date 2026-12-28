@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
 import { prefetchViewerPreview } from "../../conversation/services/viewer-preview-cache";
+import { swarmActionErrorMessage } from "../../agent-swarm/swarm-action-error";
 import { createSwarmLabels } from "../../agent-swarm/swarm-labels";
 import { swarmFocusRequestAtom, swarmPanelModeAtom, swarmPickedIdAtom } from "../../agent-swarm/swarm-panel-state";
 import { SwarmLandingLog } from "../../agent-swarm/SwarmLandingLog";
@@ -172,7 +173,7 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 			showToast({
 				variant: "error",
 				title: t("errors.actionFailed"),
-				message: error instanceof Error ? error.message : String(error),
+				message: swarmActionErrorMessage(error, t),
 			});
 		} finally {
 			setBusy(false);

@@ -35,9 +35,14 @@ describe("swarmMentionItems", () => {
 		expect(items[0]?.avatar).toMatch(/^data:/);
 	});
 
-	it("offers no candidates when the swarm is paused or ended", () => {
-		expect(swarmMentionItems(document({ status: "paused" }))).toEqual([]);
-		expect(swarmMentionItems(document({ status: "completed" }))).toEqual([]);
+	it("keeps offering candidates while paused so a worker can be resumed by a direct message", () => {
+		expect(swarmMentionItems(document({ status: "paused" })).map((item) => item.name)).toEqual(["@api", "@ui"]);
+	});
+
+	it("offers no candidates when the swarm has ended", () => {
+		for (const status of ["completed", "failed", "cancelled"] as const) {
+			expect(swarmMentionItems(document({ status }))).toEqual([]);
+		}
 		expect(swarmMentionItems(null)).toEqual([]);
 	});
 });

@@ -66,11 +66,21 @@ function parseCreateInput(value: unknown): {
 	if (typeof record.workerCount !== "number" || !Number.isInteger(record.workerCount) || record.workerCount < 1) {
 		throw new Error("workerCount must be a positive integer");
 	}
+	if (record.sessionId !== undefined && (typeof record.sessionId !== "string" || !record.sessionId.trim())) {
+		throw new Error("sessionId must be a non-empty string when provided");
+	}
+	if (
+		record.executionMode !== undefined &&
+		record.executionMode !== "sandbox" &&
+		record.executionMode !== "full-access"
+	) {
+		throw new Error("executionMode must be sandbox or full-access");
+	}
 	return {
 		cwd,
 		workspaceMode: record.workspaceMode,
 		workerCount: record.workerCount,
-		...(typeof record.sessionId === "string" && record.sessionId ? { sessionId: record.sessionId } : {}),
+		...(typeof record.sessionId === "string" ? { sessionId: record.sessionId.trim() } : {}),
 		...(record.executionMode === "sandbox" || record.executionMode === "full-access"
 			? { executionMode: record.executionMode }
 			: {}),
@@ -84,10 +94,17 @@ function parseEndChoice(value: unknown): SwarmEndChoice | undefined {
 	if (record.kind === "land-all" || record.kind === "discard-all" || record.kind === "continue") {
 		return { kind: record.kind };
 	}
-	if (record.kind === "decisions" && typeof record.decisions === "object" && record.decisions !== null) {
+	if (record.kind === "decisions") {
+		if (typeof record.decisions !== "object" || record.decisions === null || Array.isArray(record.decisions)) {
+			throw new Error("Invalid swarm end choice decisions");
+		}
 		const decisions: Record<string, "land" | "discard"> = {};
 		for (const [worker, decision] of Object.entries(record.decisions as Record<string, unknown>)) {
-			if (decision === "land" || decision === "discard") decisions[worker] = decision;
+			if (!worker.trim()) throw new Error("Invalid swarm end choice worker");
+			if (decision !== "land" && decision !== "discard") {
+				throw new Error("decisions must be land or discard");
+			}
+			decisions[worker] = decision;
 		}
 		return { kind: "decisions", decisions };
 	}
@@ -152,12 +169,15 @@ export function registerAgentSwarmIpc(): () => void {
 	ipcMain.handle(CHANNELS.RESUME, (_event, id: unknown) =>
 		swarmSessionService.resume(requiredString(id, "sessionId")),
 	);
-	ipcMain.handle(CHANNELS.LAND, (_event, id: unknown, worker: unknown) =>
-		swarmSessionService.land(
+	ipcMain.handle(CHANNELS.LAND, (_event, id: unknown, worker: unknown) => {
+		if (worker !== undefined && (typeof worker !== "string" || worker.trim().length === 0)) {
+			throw new Error("worker must be a non-empty string when provided");
+		}
+		return swarmSessionService.land(
 			requiredString(id, "sessionId"),
-			typeof worker === "string" && worker.trim() ? worker.trim() : undefined,
-		),
-	);
+			typeof worker === "string" ? worker.trim() : undefined,
+		);
+	});
 	ipcMain.handle(CHANNELS.UNDO_LAND, (_event, id: unknown, landingId: unknown) =>
 		swarmSessionService.undoLand(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
 	);
@@ -165,8 +185,14 @@ export function registerAgentSwarmIpc(): () => void {
 		swarmSessionService.restoreDiscard(requiredString(id, "sessionId"), requiredString(landingId, "landingId")),
 	);
 	ipcMain.handle(CHANNELS.REMOVE_WORKER, (_event, id: unknown, worker: unknown, changes: unknown) => {
-		const mode = changes === "land" || changes === "discard" ? changes : undefined;
-		return swarmSessionService.removeWorker(requiredString(id, "sessionId"), requiredString(worker, "worker"), mode);
+		if (changes !== undefined && changes !== "land" && changes !== "discard") {
+			throw new Error("changes must be land or discard");
+		}
+		return swarmSessionService.removeWorker(
+			requiredString(id, "sessionId"),
+			requiredString(worker, "worker"),
+			changes,
+		);
 	});
 	ipcMain.handle(CHANNELS.MESSAGE_WORKER, (_event, id: unknown, worker: unknown, text: unknown) =>
 		swarmSessionService.messageWorker(
@@ -179,12 +205,21 @@ export function registerAgentSwarmIpc(): () => void {
 		if (typeof input !== "object" || input === null) throw new Error("Invalid board post input");
 		const record = input as Record<string, unknown>;
 		const text = requiredString(record.text, "text");
-		const intent = record.intent === "question" ? "question" : "inform";
-		const to = Array.isArray(record.to)
-			? record.to.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-			: undefined;
+		if (record.intent !== "question" && record.intent !== "inform") {
+			throw new Error("intent must be question or inform");
+		}
+		let to: string[] | undefined;
+		if (record.to !== undefined) {
+			if (
+				!Array.isArray(record.to) ||
+				record.to.some((item) => typeof item !== "string" || item.trim().length === 0)
+			) {
+				throw new Error("to must be an array of non-empty worker names");
+			}
+			to = record.to.map((item) => item.trim());
+		}
 		return swarmSessionService.postBoard(requiredString(id, "sessionId"), {
-			intent,
+			intent: record.intent,
 			text,
 			...(to?.length ? { to } : {}),
 		});
@@ -203,12 +238,15 @@ export function registerAgentSwarmIpc(): () => void {
 		if (decision !== "continue" && decision !== "end") throw new Error("decision must be continue or end");
 		return swarmSessionService.resumeAfterRestart(requiredString(id, "sessionId"), decision);
 	});
-	ipcMain.handle(CHANNELS.LIST_EARLIER, (_event, coordinatorSessionId: unknown, excludeSwarmId: unknown) =>
-		swarmSessionService.listEarlierSwarms(
+	ipcMain.handle(CHANNELS.LIST_EARLIER, (_event, coordinatorSessionId: unknown, excludeSwarmId: unknown) => {
+		if (excludeSwarmId !== undefined && (typeof excludeSwarmId !== "string" || !excludeSwarmId.trim())) {
+			throw new Error("excludeSwarmId must be a non-empty string when provided");
+		}
+		return swarmSessionService.listEarlierSwarms(
 			requiredString(coordinatorSessionId, "coordinatorSessionId"),
-			typeof excludeSwarmId === "string" && excludeSwarmId ? excludeSwarmId : undefined,
-		),
-	);
+			typeof excludeSwarmId === "string" ? excludeSwarmId.trim() : undefined,
+		);
+	});
 	const subscriptions = new Map<string, () => void>();
 	ipcMain.handle(CHANNELS.SUBSCRIBE, (event, id: unknown) => {
 		const sessionId = requiredString(id, "sessionId");

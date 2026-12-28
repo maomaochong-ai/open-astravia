@@ -1,7 +1,7 @@
 import { type SwarmMemberId, SwarmTurnCardView } from "@astravia-org/theme-ui/swarm";
 import { useWindowActive } from "@shared/hooks/useWindowActive";
 import { useSetAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSwarmLabels } from "../../../agent-swarm/swarm-labels";
 import { swarmFocusRequestAtom } from "../../../agent-swarm/swarm-panel-state";
 import { loadSwarmByCoordinator, useLiveSwarmSessions } from "../../../agent-swarm/useLiveSwarmSessions";
@@ -24,6 +24,17 @@ export function SwarmConversationCard({ runtimeId }: { readonly runtimeId: strin
 	const openPanel = useOpenSwarmPanel(session?.cwd);
 	const setFocusRequest = useSetAtom(swarmFocusRequestAtom);
 	const windowActive = useWindowActive();
+	const cardRef = useRef<HTMLDivElement>(null);
+	const [inViewport, setInViewport] = useState(true);
+	useEffect(() => {
+		const node = cardRef.current;
+		if (!node || typeof IntersectionObserver !== "function") return;
+		const observer = new IntersectionObserver((entries) =>
+			setInViewport(entries.some((entry) => entry.isIntersecting)),
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [session?.id]);
 
 	const openWorker = useCallback(
 		(memberId: SwarmMemberId) => {
@@ -43,13 +54,13 @@ export function SwarmConversationCard({ runtimeId }: { readonly runtimeId: strin
 	if (!session || !model) return null;
 
 	return (
-		<div data-swarm-card>
+		<div ref={cardRef} data-swarm-card>
 			<SwarmTurnCardView
 				model={model}
 				labels={labels}
 				onOpen={openPanel}
 				onSelectWorker={openWorker}
-				motionPaused={!windowActive}
+				motionPaused={!windowActive || !inViewport}
 			/>
 		</div>
 	);

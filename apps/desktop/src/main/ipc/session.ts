@@ -660,6 +660,11 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			(sessionId) => getRuntime().getSessionPath(sessionId),
 			getRuntime().getRunningSessionPaths(),
 		);
+		// 蜂巢工蜂在独立子会话里工作，蜂后自身空闲时 RuntimeHost 不会把它算作 running；
+		// 不清掉的话蜂后会被当成空闲会话回收，正在工作的工蜂也随之失去协调者。
+		for (const coordinatorSessionId of swarmSessionService.workingCoordinatorSessionIds()) {
+			runningIds.add(coordinatorSessionId);
+		}
 		void reconcileIdleInteractiveSessions({
 			tracker: interactiveResidency,
 			runningIds,
@@ -1497,6 +1502,10 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		...new Set([
 			...getRuntime().getRunningSessionPaths(),
 			...agentTeamSessionService.getRunningCoordinationSessionPaths(),
+			...swarmSessionService.workingCoordinatorSessionIds().flatMap((sessionId) => {
+				const path = getRuntime().getSessionPath(sessionId);
+				return path ? [path] : [];
+			}),
 		]),
 	]);
 
@@ -1528,7 +1537,13 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			scope === "claw" ? DEFAULT_IM_CONVERSATION_SESSION_DIR : DEFAULT_CONVERSATION_SESSION_DIR,
 		);
 
-		const running = getRuntime().getRunningSessionPaths();
+		const running = [
+			...getRuntime().getRunningSessionPaths(),
+			...swarmSessionService.workingCoordinatorSessionIds().flatMap((sessionId) => {
+				const path = getRuntime().getSessionPath(sessionId);
+				return path ? [path] : [];
+			}),
+		];
 		const sessionDirWithSep = `${targetSessionDir}/`;
 		const blocking = running.filter((p) => resolve(p).startsWith(sessionDirWithSep));
 		if (blocking.length > 0) {

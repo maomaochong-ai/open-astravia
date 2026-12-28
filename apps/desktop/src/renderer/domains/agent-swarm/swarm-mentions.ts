@@ -19,11 +19,13 @@ interface IndexedWorker {
 }
 
 /**
- * 当前蜂巢里用户可以直接私信的工蜂：仍在运行、尚未退役，按派工顺序排列。
- * 暂停或已结束的蜂巢没有可投递对象，返回空列表。
+ * 当前蜂巢里用户可以直接私信的工蜂：尚未退役，按派工顺序排列。
+ * 暂停的蜂巢仍可点名工蜂（发送时会提示蜂巢未运行），只有终态蜂巢才没有可投递对象。
  */
 export function swarmMentionItems(session: SwarmSessionDocument | null | undefined): AtPanelItem[] {
-	if (!session || session.status !== "running") return [];
+	if (!session || session.status === "completed" || session.status === "failed" || session.status === "cancelled") {
+		return [];
+	}
 	return session.workers
 		.map((worker, dispatchIndex): IndexedWorker => ({ worker, dispatchIndex }))
 		.filter(({ worker }) => worker.state !== "retired")

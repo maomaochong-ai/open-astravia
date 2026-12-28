@@ -416,6 +416,127 @@ describe("SwarmSessionService spawn", () => {
 		).toBe(true);
 	});
 
+	it("rejects direct messages to an unknown or retired worker instead of delivering them to the coordinator", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [
+					{ name: "alpha", brief: "Read the API module", kind: "readonly" },
+					{ name: "beta", brief: "Read the UI module", kind: "readonly" },
+				],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(2));
+		const swarmId = service.listSessions()[0]!.id;
+		const promptCount = fake.prompts.length;
+
+		await expect(service.send(swarmId, { requestId: "req-unknown", text: "@nobody check this" })).rejects.toThrow(
+			"Unknown swarm worker: nobody",
+		);
+		await service.removeWorker(swarmId, "alpha");
+		await expect(service.send(swarmId, { requestId: "req-retired", text: "@alpha check this" })).rejects.toThrow(
+			"Swarm worker alpha has retired.",
+		);
+		expect(fake.prompts).toHaveLength(promptCount);
+	});
+
+	it("rejects direct worker messages with distinct unknown, retired and not-running errors", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [
+					{ name: "alpha", brief: "Read the API module", kind: "readonly" },
+					{ name: "beta", brief: "Read the UI module", kind: "readonly" },
+				],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(2));
+		const swarmId = service.listSessions()[0]!.id;
+
+		await expect(service.messageWorker(swarmId, "nobody", "check this")).rejects.toThrow(
+			"Unknown swarm worker: nobody",
+		);
+		await service.removeWorker(swarmId, "alpha");
+		await expect(service.messageWorker(swarmId, "alpha", "check this")).rejects.toThrow(
+			"Swarm worker alpha has retired.",
+		);
+		await service.pause(swarmId);
+		await expect(service.messageWorker(swarmId, "beta", "check this")).rejects.toThrow(
+			"Swarm is paused; it cannot accept new messages.",
+		);
+		await expect(service.send(swarmId, { requestId: "req-paused", text: "@beta check this" })).rejects.toThrow(
+			"Swarm is paused; it cannot accept new directives.",
+		);
+		expect(service.listSessions()[0]?.status).toBe("paused");
+	});
+
+	it("rejects messages once the swarm has ended", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief: "Read the API module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
+		const swarmId = service.listSessions()[0]!.id;
+		await service.endSwarm(swarmId, "done");
+		expect(service.listSessions()[0]?.status).toBe("completed");
+		const promptCount = fake.prompts.length;
+
+		await expect(service.send(swarmId, { requestId: "req-1", text: "hello" })).rejects.toThrow(
+			"Swarm is completed; it cannot accept new messages.",
+		);
+		await expect(service.send(swarmId, { requestId: "req-2", text: "@alpha hello" })).rejects.toThrow(
+			"Swarm is completed; it cannot accept new messages.",
+		);
+		expect(fake.prompts).toHaveLength(promptCount);
+	});
+
+	it("reports the coordinator sessions of working swarms so they are not reclaimed as idle", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief: "Read the API module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
+		expect(service.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
+
+		const swarmId = service.listSessions()[0]!.id;
+		await service.pause(swarmId);
+		expect(service.workingCoordinatorSessionIds()).toEqual([]);
+
+		await service.send(swarmId, { requestId: "req-1", text: "继续推进" });
+		expect(service.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
+
+		await service.endSwarm(swarmId, "done");
+		expect(service.workingCoordinatorSessionIds()).toEqual([]);
+	});
+
 	it("rejects an unknown worker model before opening the swarm", async () => {
 		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
 		await expect(
