@@ -350,6 +350,11 @@ export interface DesktopSessionApi {
 	 */
 	openViewerTail(path: string, tailBytes?: number): Promise<{ history: HistoryEntry[]; truncated: boolean }>;
 	/**
+	 * 只让主进程把这份历史读进缓存，不回传内容。悬停预取用它，避免把整份历史
+	 * 结构化克隆进渲染进程后又立刻丢弃。
+	 */
+	prefetchViewer?(path: string): Promise<void>;
+	/**
 	 * Subscribe to live updates for a viewer-mode session. Handler fires
 	 * whenever the underlying .jsonl is written, carrying only the entries
 	 * appended since the previous push (`mode: "delta"`); `mode: "full"`

@@ -48,6 +48,12 @@ export class RuntimeSessionProjection {
 	private sessionId: string;
 	private readonly messages: Message[];
 	private document: ConversationDocument;
+	/**
+	 * 历史投影的缓存。整份文档的投影随会话长度线性增长，而 attach / getFullHistory /
+	 * getHistorySince 在每次切会话和每回合结束时都会读取它；不缓存就是每读一次都重新
+	 * 投影一遍整份文档。写路径只在 apply / replace* 里发生，那里同步失效即可。
+	 */
+	private cachedHistory: HistoryEntry[] | undefined;
 
 	constructor(conversation: StoredConversation, document: ConversationDocument) {
 		if (conversation.sessionId !== document.identity.sessionId) {
@@ -73,6 +79,7 @@ export class RuntimeSessionProjection {
 			this.messages.push(event.message);
 		}
 		this.document = applyStoredEventToConversationDocument(this.document, event, this.document.journalVersion + 1);
+		this.cachedHistory = undefined;
 	}
 
 	replaceDocument(document: ConversationDocument): void {
@@ -84,7 +91,9 @@ export class RuntimeSessionProjection {
 				`Document journal ${document.journalVersion} is behind projection ${this.document.journalVersion}`,
 			);
 		}
+		if (document === this.document) return;
 		this.document = document;
+		this.cachedHistory = undefined;
 		this.messages.splice(0, this.messages.length, ...selectConversationDocumentMessages(document));
 	}
 
@@ -92,6 +101,7 @@ export class RuntimeSessionProjection {
 		assertMatchingConversation(conversation, document);
 		this.sessionId = conversation.sessionId;
 		this.document = document;
+		this.cachedHistory = undefined;
 		this.messages.splice(0, this.messages.length, ...selectConversationDocumentMessages(document));
 	}
 
@@ -104,7 +114,8 @@ export class RuntimeSessionProjection {
 	}
 
 	readHistory(): readonly HistoryEntry[] {
-		return projectConversationDocumentHistory(this.document);
+		if (!this.cachedHistory) this.cachedHistory = projectConversationDocumentHistory(this.document);
+		return this.cachedHistory;
 	}
 
 	readDocument(): ConversationDocument {

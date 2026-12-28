@@ -11,6 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 /**
@@ -55,6 +56,17 @@ describe("会话历史预取", () => {
 		vi.advanceTimersByTime(200);
 
 		expect(readHistory).toHaveBeenCalledTimes(1);
+	});
+
+	it("默认预取走只写主进程缓存的 prefetchViewer，不再整份回传历史", () => {
+		const prefetchViewer = vi.fn().mockResolvedValue(undefined);
+		const openViewer = vi.fn().mockResolvedValue({ history: [] });
+		vi.stubGlobal("window", { astravia: { session: { prefetchViewer, openViewer } } });
+		scheduleSessionHistoryPrefetch("/ws/a.jsonl");
+		vi.advanceTimersByTime(200);
+
+		expect(prefetchViewer).toHaveBeenCalledWith("/ws/a.jsonl");
+		expect(openViewer).not.toHaveBeenCalled();
 	});
 
 	it("没有 sessionPath 时什么都不做（新建会话行、组头等）", () => {

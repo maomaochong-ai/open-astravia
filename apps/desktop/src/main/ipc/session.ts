@@ -1,6 +1,6 @@
 ﻿import { randomUUID } from "node:crypto";
 import { type Dirent, type FSWatcher, watch } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type {
 	CodingAgentQuestionFunctionRequest,
@@ -285,6 +285,8 @@ const CHANNELS = {
 	VIEWER_OPEN: "astravia:session:viewer-open",
 	/** 只读文件尾部做首屏预览；完整历史随后仍走 VIEWER_OPEN。 */
 	VIEWER_OPEN_TAIL: "astravia:session:viewer-open-tail",
+	/** 悬停预取：只在主进程里把历史读进缓存，不回传历史，也不占渲染进程内存。 */
+	VIEWER_PREFETCH: "astravia:session:viewer-prefetch",
 	VIEWER_SUBSCRIBE: "astravia:session:viewer-subscribe",
 	VIEWER_UNSUBSCRIBE: "astravia:session:viewer-unsubscribe",
 	VIEWER_EVENT: "astravia:session:viewer-event",
@@ -2048,6 +2050,37 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 		// 首屏快速预览的同步读盘：打开会话时这一步决定首屏，读大文件会占主线程。
 		loopLagProbe.tag("viewer-open-tail-read");
 		return readSessionHistoryTail(abs, budget);
+	});
+
+	/**
+	 * 悬停预取只写主进程缓存。
+	 *
+	 * 原先渲染层直接调 VIEWER_OPEN 做预取：主进程把整份历史投影出来以后，还要通过
+	 * structured clone 把这几十 MB 对象图送进渲染进程，然后调用方直接把它丢掉。
+	 * 悬停几个大会话就是反复整份解析 + 两次内存峰值 + GC 抖动。这里只读不传，返回空。
+	 */
+	const VIEWER_PREFETCH_MAX_BYTES = 16_000_000;
+	let viewerPrefetchInFlight: string | undefined;
+	ipcMain.handle(CHANNELS.VIEWER_PREFETCH, async (_event, path: unknown) => {
+		assertNonEmptyString(path, "path");
+		const abs = resolve(path);
+		// 一次只跑一份：快速扫过侧栏时不让多份大会话同时解析抢主线程/工作线程。
+		if (viewerPrefetchInFlight !== undefined) return;
+		try {
+			const info = await stat(abs);
+			// 超大会话预取代价高、对象图也大，留给用户真正点击时按需加载。
+			if (info.size >= VIEWER_PREFETCH_MAX_BYTES) return;
+		} catch {
+			return;
+		}
+		viewerPrefetchInFlight = abs;
+		try {
+			loopLagProbe.tag("viewer-prefetch");
+			const readAsync = getRuntime().readSessionHistoryFromFileAsync;
+			await (readAsync ? readAsync.call(getRuntime(), abs) : getRuntime().readSessionHistoryFromFile(abs));
+		} finally {
+			viewerPrefetchInFlight = undefined;
+		}
 	});
 
 	ipcMain.handle(CHANNELS.VIEWER_SUBSCRIBE, async (_event, path: unknown) => {

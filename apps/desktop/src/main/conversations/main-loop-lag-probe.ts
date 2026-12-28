@@ -87,8 +87,11 @@ export function startLoopLagProbe(options: LoopLagProbeOptions): LoopLagProbe {
 		if (lag < threshold) return;
 		// 标签只消费一次：下一段阻塞默认是「无标签」，避免把旧标签张冠李戴。
 		// 显式标签优先，其次是用模块级打标的那一段。
+		// 打标发生在阻塞开始前，所以标签的年龄里本来就包含这段阻塞本身：只拿 phaseTtlMs
+		// 卡会让超过 TTL 的长阻塞（真正最该归因的那些）一律丢掉标签、变成 unlabeled。
+		// 判定为「不超过 TTL 之前打的标」：年龄 = lag（阻塞本身）+ 阻塞开始前的领先量。
 		const moduleTag =
-			pendingPhase !== undefined && Date.now() - pendingPhaseAt <= phaseTtlMs ? pendingPhase : undefined;
+			pendingPhase !== undefined && Date.now() - pendingPhaseAt <= phaseTtlMs + lag ? pendingPhase : undefined;
 		const tag = currentTag ?? moduleTag;
 		currentTag = undefined;
 		pendingPhase = undefined;

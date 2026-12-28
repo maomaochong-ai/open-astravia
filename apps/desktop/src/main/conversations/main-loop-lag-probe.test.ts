@@ -118,6 +118,31 @@ describe("主线程阻塞探针", () => {
 		}
 	});
 
+	it("超过 TTL 的长阻塞仍然带着标签（阻塞时长本身不算标签过期）", () => {
+		vi.useFakeTimers();
+		try {
+			let clock = 0;
+			const onLag = vi.fn();
+			const probe = startLoopLagProbe({
+				intervalMs: 100,
+				lagThresholdMs: 300,
+				phaseTtlMs: 1_000,
+				now: () => clock,
+				onLag,
+			});
+
+			tagLoopPhase("session-get-full-history");
+			// 一次 6 秒的同步阻塞：标签在阻塞开始前打的，年龄会超过 TTL，但它就是这次阻塞的名字。
+			clock += 6_100;
+			vi.advanceTimersByTime(100);
+			expect(onLag).toHaveBeenCalledWith(6_000, "session-get-full-history");
+
+			probe.stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("成片阻塞时回调一次风暴，冷却期内不重复回调", () => {
 		vi.useFakeTimers();
 		try {

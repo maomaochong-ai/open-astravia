@@ -22,7 +22,11 @@ export interface SessionHistoryPrefetchOptions {
 }
 
 function defaultRead(sessionPath: string): Promise<unknown> {
-	return window.astravia.session.openViewer(sessionPath);
+	const session = window.astravia.session;
+	// 新宿主提供只写主进程缓存的预取入口；老宿主退回 openViewer（仍会整份回传，
+	// 但只在没有 prefetchViewer 时发生）。
+	if (typeof session.prefetchViewer === "function") return session.prefetchViewer(sessionPath);
+	return session.openViewer(sessionPath);
 }
 
 /** 悬停开始：排队一次预取。 */
