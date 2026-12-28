@@ -31,7 +31,7 @@ Astravia 把模型、项目文件、本机工具和可复用能力放进同一�
 它不只是聊天界面：Astravia 能读懂工作区、在可见的权限边界内调用工具、交付真实文件，并把整条执行轨迹留给你复核。
 
 <p align="center">
-  <img src="docs/assets/screenshot-main.webp" alt="Astravia 桌面工作区">
+  <img src="docs/assets/screenshot-newyear.webp" alt="Astravia 元旦主题工作区">
 </p>
 
 ## 为什么选择 Astravia
@@ -190,6 +190,20 @@ Logo 和应用图标也可以用设计画布来做。
 - **只重跑失败的。** 重置失败的目录，已完成的不受影响。
 
 自动化在你的电脑上执行，需要 Astravia 开着、电脑没有睡眠。错过的执行会记录下来，但不会补跑。详见[自动化](https://docs.astravia.dev/product/automation/)和[批量任务](https://docs.astravia.dev/product/batch-tasks/)指南。
+
+## 蜂巢协作
+
+把一个目标交给蜂巢：蜂后把目标拆成几块，多只工蜂在各自的隔离副本里并行完成，最后蜂后做文件级三方合并、把结果落地。你只对蜂后说话，拆解与合并都由它安排。
+
+<p align="center">
+  <img src="docs/assets/swarm-overview.webp" width="49%" alt="蜂巢协作概览，蜂后把目标拆给多只工蜂并行处理">
+  <img src="docs/assets/swarm-report.webp" width="49%" alt="蜂巢产出的结构化调研报告">
+</p>
+
+- **蜂后拆解，工蜂并行。** 一个目标、一次交付。蜂后把目标拆成互不依赖的子任务，每只工蜂认领一块同时推进，各改各的隔离工作副本，看不到彼此的中间改动。
+- **留言板沟通。** 工蜂需要传递的结论公开发到留言板，全队可见，不靠互相猜测。
+- **文件级三方合并。** 做完由蜂后以初始快照为共同祖先做文件级合并：只有一方改动的文件取该方版本，多方改出不同结果时列为冲突、交蜂后裁决。
+- **改动都在，随时落地。** 结束蜂巢时可一次全部落地、逐个查看或全部丢弃；丢弃前会存快照，之后还能在落地记录里恢复。
 
 ## 插件系统
 

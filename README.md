@@ -31,7 +31,7 @@ Astravia brings models, project files, local tools, and reusable capabilities in
 It is more than a chat interface: Astravia can inspect a workspace, use tools with visible permission boundaries, produce real files, and keep the execution trail available for review.
 
 <p align="center">
-  <img src="docs/assets/screenshot-main.webp" alt="Astravia desktop workspace">
+  <img src="docs/assets/screenshot-newyear.webp" alt="Astravia New Year themed workspace">
 </p>
 
 ## Why Astravia
@@ -190,6 +190,20 @@ Once a task works in a normal session, put it on a schedule or run it across man
 - **Rerun only the failures.** Reset the failed folders without touching the finished ones.
 
 Automations run on your computer, so Astravia must be open and the computer awake. Missed runs are recorded but not made up later. See the [automation](https://docs.astravia.dev/product/automation/) and [batch task](https://docs.astravia.dev/product/batch-tasks/) guides.
+
+## Swarm
+
+Hand one goal to a swarm: a queen splits it into tasks, worker bees finish them in parallel inside isolated working copies, and the queen lands a file-level three-way merge. You only talk to the queen; it owns both the split and the merge.
+
+<p align="center">
+  <img src="docs/assets/swarm-overview.webp" width="49%" alt="A swarm overview, with a queen splitting one goal across worker bees working in parallel">
+  <img src="docs/assets/swarm-report.webp" width="49%" alt="A structured research report produced by a swarm">
+</p>
+
+- **The queen splits, the workers run in parallel.** One goal, one delivery. The queen breaks the goal into independent tasks; each worker takes one and works in its own isolated working copy, never seeing the others' intermediate changes.
+- **A message board for coordination.** Workers post the conclusions they need to share publicly on the board, visible to the whole swarm.
+- **File-level three-way merge.** The queen merges against the initial snapshot: a file changed by only one side takes that version, and a file changed differently by several sides is listed as a conflict for the queen to resolve.
+- **Changes stay until you land them.** End the swarm by landing everything at once, reviewing each change, or discarding them all. A snapshot is kept before discarding, so changes can be restored from the landing log.
 
 ## Plugins
 
