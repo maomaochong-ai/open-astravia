@@ -219,6 +219,22 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	],
 	// plugin-sdk 没有自己的测试入口，它的公开 UI 契约由 theme-ui 的导出面测试钉住。
 	["packages/plugins/plugin-sdk/src/ui.ts", { workspaceKey: "theme-ui", tests: ["src/plugin-ui/exports.test.ts"] }],
+	// 插件桌面操控 facade 的权限校验在桌面侧插件上下文中验证。
+	[
+		"packages/plugins/plugin-sdk/src/context.ts",
+		desktopTests("src/renderer/domains/plugins/runtime/plugin-context-desktop-control.test.ts"),
+	],
+	[
+		"packages/plugins/plugin-sdk/src/desktop-control.ts",
+		desktopTests("src/renderer/domains/plugins/runtime/plugin-context-desktop-control.test.ts"),
+	],
+	[
+		"packages/plugins/plugin-sdk/src/permissions.ts",
+		desktopTests(
+			"src/renderer/domains/plugins/runtime/plugin-context-desktop-control.test.ts",
+			"src/renderer/domains/plugins/runtime/plugin-context-browser.test.ts",
+		),
+	],
 ]);
 
 /**
