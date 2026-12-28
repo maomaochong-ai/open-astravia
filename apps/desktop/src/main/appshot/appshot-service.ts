@@ -295,6 +295,143 @@ export function resetHelperPermissions(): Promise<void> {
 
 // ----- 捕获主流程 -------------------------------------------------------------
 
+/**
+ * 抓前台窗口并返回原始结果（供桌面操控引擎复用）：截屏 + AX 文本 + 窗口元信息，
+ * 不做落盘归一、不推事件。仅 macOS 可用。
+ */
+export async function captureFrontmostWindow(noScreenshot: boolean): Promise<HelperResult> {
+	if (process.platform !== "darwin") {
+		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
+	}
+	const dir = appshotCacheDir();
+	await mkdir(dir, { recursive: true });
+	return runHelper(dir, noScreenshot);
+}
+
+export interface FrontmostElementPayload {
+	n: number;
+	role: string;
+	name?: string;
+	value?: string;
+	disabled?: boolean;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+export type FrontmostElementsResult =
+	| {
+			ok: true;
+			elements: FrontmostElementPayload[];
+			window: { x: number; y: number; w: number; h: number };
+	  }
+	| { ok: false; error: string; message?: string };
+
+export type FrontmostActionResult = { ok: true } | { ok: false; error: string; message?: string };
+
+/** 以自定义参数 spawn helper 并解析 stdout JSON。 */
+function runHelperArgs(args: string[], timeoutMs: number): Promise<Record<string, unknown>> {
+	if (process.platform !== "darwin") {
+		return Promise.resolve({ ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" });
+	}
+	const bin = resolveAppshotHelperBinary();
+	clearHelperQuarantine();
+	return new Promise((resolvePromise, rejectPromise) => {
+		const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+		let settled = false;
+		const timer = setTimeout(() => {
+			if (settled) return;
+			settled = true;
+			child.kill("SIGKILL");
+			rejectPromise(new Error(`appshot helper ${args[0] ?? ""} timed out after ${timeoutMs}ms`));
+		}, timeoutMs);
+		child.stdout.on("data", (chunk: Buffer) => {
+			stdoutChunks.push(chunk);
+		});
+		child.stderr.on("data", (chunk: Buffer) => {
+			stderrChunks.push(chunk);
+		});
+		child.on("error", (err) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			rejectPromise(err);
+		});
+		child.on("close", () => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+			const stderr = Buffer.concat(stderrChunks).toString("utf8");
+			try {
+				resolvePromise(JSON.parse(stdout) as Record<string, unknown>);
+			} catch {
+				rejectPromise(new Error(`appshot helper output is not JSON: ${(stderr || stdout).slice(0, 500)}`));
+			}
+		});
+	});
+}
+
+/** 读取最前应用的 AX 可交互元素树（0..1000 归一化坐标），跨应用操控用。 */
+export async function captureFrontmostElements(): Promise<FrontmostElementsResult> {
+	if (process.platform !== "darwin") {
+		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
+	}
+	try {
+		const result = await runHelperArgs(["--elements", "--exclude-pid", String(process.pid)], HELPER_TIMEOUT_MS);
+		if (result.ok !== true) {
+			return {
+				ok: false,
+				error: typeof result.error === "string" ? result.error : "helper-failed",
+				message: typeof result.message === "string" ? result.message : undefined,
+			};
+		}
+		const rawElements = Array.isArray(result.elements) ? (result.elements as FrontmostElementPayload[]) : [];
+		const rawWindow = (result.window ?? { x: 0, y: 0, w: 0, h: 0 }) as {
+			x?: unknown;
+			y?: unknown;
+			w?: unknown;
+			h?: unknown;
+		};
+		return {
+			ok: true,
+			elements: rawElements,
+			window: {
+				x: typeof rawWindow.x === "number" ? rawWindow.x : 0,
+				y: typeof rawWindow.y === "number" ? rawWindow.y : 0,
+				w: typeof rawWindow.w === "number" ? rawWindow.w : 0,
+				h: typeof rawWindow.h === "number" ? rawWindow.h : 0,
+			},
+		};
+	} catch (error) {
+		return { ok: false, error: "helper-failed", message: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+/** 用 CGEvent 在最前应用执行一个桌面动作；动作 JSON 形状对应 DesktopAction。 */
+export async function performFrontmostAction(action: unknown): Promise<FrontmostActionResult> {
+	if (process.platform !== "darwin") {
+		return { ok: false, error: "unsupported", message: "appshot helper 仅支持 macOS" };
+	}
+	try {
+		const result = await runHelperArgs(
+			["--act", JSON.stringify(action), "--exclude-pid", String(process.pid)],
+			HELPER_TIMEOUT_MS,
+		);
+		if (result.ok === true) return { ok: true };
+		return {
+			ok: false,
+			error: typeof result.error === "string" ? result.error : "act-failed",
+			message: typeof result.message === "string" ? result.message : undefined,
+		};
+	} catch (error) {
+		return { ok: false, error: "helper-failed", message: error instanceof Error ? error.message : String(error) };
+	}
+}
+
 let captureInFlight = false;
 
 /** 手势触发入口：整个流程失败时兜底推 CAPTURE_ERROR，绝不向上抛。 */

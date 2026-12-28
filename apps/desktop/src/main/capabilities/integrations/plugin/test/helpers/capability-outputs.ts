@@ -22,6 +22,7 @@ import {
 	DOMAIN_WEBHOOK_CAPABILITIES,
 	FOUNDATION_ARTIFACT_CAPABILITIES,
 	FOUNDATION_BROWSER_CAPABILITIES,
+	FOUNDATION_DESKTOP_CONTROL_CAPABILITIES,
 	FOUNDATION_FILESYSTEM_CAPABILITIES,
 	FOUNDATION_JOB_CAPABILITIES,
 	FOUNDATION_NETWORK_CAPABILITIES,
@@ -30,6 +31,24 @@ import {
 } from "@astravia-org/capability-sdk";
 
 function foundationOutput(capabilityId: CapabilityId): unknown {
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.ELEMENT_SNAPSHOT.id) {
+		return { target: "own-window", revision: 1, elements: [] };
+	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.SCREEN_SNAPSHOT.id) {
+		return { target: "own-window", revision: 2, dataUrl: "data:image/png;base64,AA==" };
+	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.ACT.id) {
+		return { target: "own-window", revision: 3 };
+	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.LAUNCH_APP.id) {
+		return { launched: true };
+	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_STATUS.id) {
+		return { supported: true, microphone: true, accessibility: false, screenRecording: false };
+	}
+	if (capabilityId === FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.PERMISSION_REQUEST.id) {
+		return { granted: true };
+	}
 	if (capabilityId === FOUNDATION_BROWSER_CAPABILITIES.RUNTIME_STATUS.id) {
 		return { phase: "ready", version: "0.34.0" };
 	}

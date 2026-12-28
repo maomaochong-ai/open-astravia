@@ -21,6 +21,9 @@ export const PLUGIN_CAPABILITY_PERMISSIONS = {
 	BROWSER_PROFILE_PERSIST: "browser.profile.persist",
 	BROWSER_ATTACH: "browser.attach",
 	BROWSER_RUNTIME_MANAGE: "browser.runtime.manage",
+	DESKTOP_CONTROL_OBSERVE: "desktop-control.observe",
+	DESKTOP_CONTROL_INTERACT: "desktop-control.interact",
+	DESKTOP_CONTROL_FRONTMOST: "desktop-control.frontmost",
 } as const;
 
 export interface PluginCapabilityAdapterOptions {

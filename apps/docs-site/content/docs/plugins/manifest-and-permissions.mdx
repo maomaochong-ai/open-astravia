@@ -165,6 +165,9 @@ description: 声明插件身份、加载入口、样式、权限、命令、网�
   <Accordion title="浏览器">
     `browser.open`、`browser.read`、`browser.interact`、`browser.profile.persist`、`browser.attach`、`browser.runtime.manage`。`browser.interact` 必须与 `browser.read` 一起声明，`browser.open` 只打开内置浏览器面板、不读取也不操作页面。
   </Accordion>
+  <Accordion title="桌面操控">
+    `desktop-control.observe`、`desktop-control.interact`、`desktop-control.frontmost`。前两项覆盖 Astravia 自有窗口的元素树/截屏与动作，免系统隐私权限；`desktop-control.frontmost` 才允许操作最前应用、打开外部应用以及查询/申请辅助功能与屏幕录制权限。
+  </Accordion>
   <Accordion title="模型、媒体与 OCR">
     `ai.models.list`、`ai.complete`、`models.manage`、`media.generate`、`media.provider.register`、`ai.ocr.recognize`、`ai.ocr.provider.register`
   </Accordion>

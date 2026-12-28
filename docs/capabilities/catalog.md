@@ -17,6 +17,12 @@
 | `cap.foundation.astravia.browser.read-text` | foundation | query | 1 |
 | `cap.foundation.astravia.browser.screenshot` | foundation | query | 1 |
 | `cap.foundation.astravia.browser.act` | foundation | command | 1 |
+| `cap.foundation.astravia.desktop-control.element-snapshot` | foundation | query | 1 |
+| `cap.foundation.astravia.desktop-control.screen-snapshot` | foundation | query | 1 |
+| `cap.foundation.astravia.desktop-control.act` | foundation | command | 1 |
+| `cap.foundation.astravia.desktop-control.launch-app` | foundation | command | 1 |
+| `cap.foundation.astravia.desktop-control.permission-status` | foundation | query | 1 |
+| `cap.foundation.astravia.desktop-control.permission-request` | foundation | command | 1 |
 | `cap.foundation.astravia.fs.read-directory` | foundation | query | 1 |
 | `cap.foundation.astravia.fs.read-file` | foundation | query | 1 |
 | `cap.foundation.astravia.fs.read-binary-file` | foundation | query | 1 |

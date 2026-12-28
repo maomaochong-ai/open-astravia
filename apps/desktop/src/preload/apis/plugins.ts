@@ -84,6 +84,19 @@ export function createPluginsApi(ipc: IpcRenderer, webUtils: WebUtils): Pick<Des
 					act: (sessionId, browserSessionId, action, options) =>
 						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.BROWSER_ACT, sessionId, browserSessionId, action, options),
 				},
+				desktopControl: {
+					elementSnapshot: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ELEMENT_SNAPSHOT, sessionId, input),
+					screenSnapshot: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_SCREEN_SNAPSHOT, sessionId, input),
+					act: (sessionId, input) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ACT, sessionId, input),
+					launchApp: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP, sessionId, input),
+					permissionStatus: (sessionId) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_STATUS, sessionId),
+					permissionRequest: (sessionId, input) =>
+						ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_REQUEST, sessionId, input),
+				},
 				artifacts: {
 					persist: (sessionId, input) => ipc.invoke(PLUGIN_CAPABILITY_CHANNELS.ARTIFACT_PERSIST, sessionId, input),
 					release: (sessionId, artifactId) =>

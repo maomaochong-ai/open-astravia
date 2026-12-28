@@ -196,6 +196,32 @@ export function registerPluginCapabilitiesIpc(): () => void {
 				options,
 			),
 	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ELEMENT_SNAPSHOT,
+		(_event, sessionId: unknown, input: unknown) =>
+			adapter.desktopElementSnapshot(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_SCREEN_SNAPSHOT,
+		(_event, sessionId: unknown, input: unknown) =>
+			adapter.desktopScreenSnapshot(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_ACT, (_event, sessionId: unknown, input: unknown) =>
+		adapter.desktopAct(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_LAUNCH_APP,
+		(_event, sessionId: unknown, input: unknown) =>
+			adapter.desktopLaunchApp(requireString(sessionId, "sessionId"), input),
+	);
+	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_STATUS, (_event, sessionId: unknown) =>
+		adapter.desktopPermissionStatus(requireString(sessionId, "sessionId")),
+	);
+	ipcMain.handle(
+		PLUGIN_CAPABILITY_CHANNELS.DESKTOP_CONTROL_PERMISSION_REQUEST,
+		(_event, sessionId: unknown, input: unknown) =>
+			adapter.desktopPermissionRequest(requireString(sessionId, "sessionId"), input),
+	);
 	ipcMain.handle(PLUGIN_CAPABILITY_CHANNELS.AI_MODEL_LIST, (_event, sessionId: unknown) =>
 		adapter.listAiModels(requireString(sessionId, "sessionId")),
 	);

@@ -83,6 +83,9 @@ ctx.permissions.require("fs.read");  // 缺则抛 Plugin permission denied: fs.r
 | `browser.profile.persist` | 创建宿主管理的持久 profile | [browser](./browser.md#多账号-profile) |
 | `browser.attach` | 附着用户自行开启调试的 Chrome | [browser](./browser.md) |
 | `browser.runtime.manage` | 安装/修复浏览器运行时 | [browser](./browser.md) |
+| `desktop-control.observe` | `ctx.desktopControl.elementSnapshot/screenSnapshot/permissionStatus`；own-window 元素树与窗口截屏 | — |
+| `desktop-control.interact` | `ctx.desktopControl.act`；own-window 点击/输入/按键/滚动/拖拽 | — |
+| `desktop-control.frontmost` | `target: "frontmost"` 的快照与动作、`launchApp`、`permissionRequest` | — |
 | `storage.read` | `ctx.storage.list/readFile/readSnapshot/readBlob/getBlobRef` | [conversation-and-agent](./conversation-and-agent.md#插件私有存储-api) |
 | `storage.write` | `ctx.storage.writeFile/commit/putBlob/putBlobFromFile` | 同上 |
 | `secrets.read` | `ctx.secrets.get/has/keys` | [conversation-and-agent](./conversation-and-agent.md#密钥-api) |

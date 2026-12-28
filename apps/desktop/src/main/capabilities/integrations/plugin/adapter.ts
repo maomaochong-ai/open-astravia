@@ -22,6 +22,7 @@ import { type PluginUpdaterMethods, pluginUpdaterMethods } from "./domain/update
 import { type PluginWebhookMethods, pluginWebhookMethods } from "./domain/webhook.js";
 import { type PluginArtifactMethods, pluginArtifactMethods } from "./foundation/artifacts.js";
 import { type PluginBrowserMethods, pluginBrowserMethods } from "./foundation/browser.js";
+import { type PluginDesktopControlMethods, pluginDesktopControlMethods } from "./foundation/desktop-control.js";
 import { type PluginFilesystemMethods, pluginFilesystemMethods } from "./foundation/filesystem.js";
 import { type PluginGatewayMethods, pluginGatewayMethods } from "./foundation/gateway.js";
 import { type PluginJobMethods, pluginJobMethods } from "./foundation/jobs.js";
@@ -43,6 +44,7 @@ const MAX_CLOSED_SESSION_DIAGNOSTICS = 256;
 export interface PluginCapabilityAdapter
 	extends PluginArtifactMethods,
 		PluginBrowserMethods,
+		PluginDesktopControlMethods,
 		PluginFilesystemMethods,
 		PluginJobMethods,
 		PluginNetworkMethods,
@@ -223,6 +225,7 @@ Object.assign(
 	PluginCapabilityAdapter.prototype,
 	pluginArtifactMethods,
 	pluginBrowserMethods,
+	pluginDesktopControlMethods,
 	pluginFilesystemMethods,
 	pluginJobMethods,
 	pluginNetworkMethods,

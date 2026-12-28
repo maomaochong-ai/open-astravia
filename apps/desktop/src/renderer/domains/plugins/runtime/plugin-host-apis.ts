@@ -8,6 +8,7 @@ import type {
 	PluginCommandSpawnExit,
 	PluginCommandSpawnHandle,
 	PluginConversationApi,
+	PluginDesktopControlApi,
 	PluginFsApi,
 	PluginGatewayApi,
 	PluginI18nApi,
@@ -290,6 +291,37 @@ export function createBrowserApi(plugin: InstalledPlugin, capabilitySessionId: s
 		act: (sessionId, action, options) => {
 			permissions.require("browser.interact");
 			return browser.act(capabilitySessionId, sessionId, action, options);
+		},
+	};
+}
+
+export function createDesktopControlApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginDesktopControlApi {
+	const permissions = createPermissionApi(plugin);
+	const desktopControl = window.astravia.plugins.internalCapabilities.desktopControl;
+	return {
+		elementSnapshot: (input) => {
+			permissions.require(input.target === "frontmost" ? "desktop-control.frontmost" : "desktop-control.observe");
+			return desktopControl.elementSnapshot(capabilitySessionId, input);
+		},
+		screenSnapshot: (input) => {
+			permissions.require(input.target === "frontmost" ? "desktop-control.frontmost" : "desktop-control.observe");
+			return desktopControl.screenSnapshot(capabilitySessionId, input);
+		},
+		act: (input) => {
+			permissions.require(input.target === "frontmost" ? "desktop-control.frontmost" : "desktop-control.interact");
+			return desktopControl.act(capabilitySessionId, input);
+		},
+		launchApp: (input) => {
+			permissions.require("desktop-control.frontmost");
+			return desktopControl.launchApp(capabilitySessionId, input);
+		},
+		permissionStatus: () => {
+			permissions.require("desktop-control.observe");
+			return desktopControl.permissionStatus(capabilitySessionId);
+		},
+		permissionRequest: (input) => {
+			permissions.require("desktop-control.frontmost");
+			return desktopControl.permissionRequest(capabilitySessionId, input);
 		},
 	};
 }

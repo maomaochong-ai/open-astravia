@@ -15,6 +15,7 @@ import { registerBrowserCaptureIpc } from "./browser-capture.js";
 import { registerClipboardIpc } from "./clipboard.js";
 import { registerConversationTagsIpc } from "./conversation-tags.js";
 import { registerDebugIpc } from "./debug.js";
+import { registerDesktopControlIpc } from "./desktop-control.js";
 import { registerDiagnosticsIpc } from "./diagnostics.js";
 import { registerDialogIpc } from "./dialog.js";
 import { registerDownloadsIpc } from "./downloads.js";
@@ -105,6 +106,7 @@ interface IpcTeardown {
 	teardownSessionPins: () => void;
 	teardownQuickPanel: () => void;
 	teardownAppshot: () => void;
+	teardownDesktopControl: () => void;
 	teardownDiagnostics: () => void;
 	teardownOnboarding: () => void;
 	teardownRemotePairing: () => void;
@@ -173,6 +175,7 @@ export function registerAllIpc(
 		teardownWorktrees: registerWorktreesIpc(webContents),
 		teardownQuickPanel: registerQuickPanelIpc(),
 		teardownAppshot: registerAppshotIpc(),
+		teardownDesktopControl: registerDesktopControlIpc(webContents),
 		teardownDiagnostics: registerDiagnosticsIpc(),
 		teardownOnboarding: registerOnboardingIpc(),
 		teardownRemotePairing: registerRemotePairingIpc(options.remoteAccessManager),
@@ -227,6 +230,7 @@ export function teardownAllIpc(teardown: IpcTeardown): void {
 	teardown.teardownWorktrees();
 	teardown.teardownQuickPanel();
 	teardown.teardownAppshot();
+	teardown.teardownDesktopControl();
 	teardown.teardownDiagnostics();
 	teardown.teardownOnboarding();
 	teardown.teardownRemotePairing();

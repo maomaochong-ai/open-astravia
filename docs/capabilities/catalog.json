@@ -1128,6 +1128,555 @@
       "version": 1
     },
     {
+      "id": "cap.foundation.astravia.desktop-control.element-snapshot",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "interactiveOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "kind": "query",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "target",
+          "revision",
+          "elements"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "elements": {
+            "maxItems": 2048,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "n",
+                "role",
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "properties": {
+                "n": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "role": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "x": {
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "type": "integer"
+                },
+                "y": {
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "type": "integer"
+                },
+                "w": {
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "type": "integer"
+                },
+                "h": {
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.screen-snapshot",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "query",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "target",
+          "revision",
+          "dataUrl"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataUrl": {
+            "pattern": "^data:image/(png|jpeg);base64,",
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.act",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "target",
+          "action"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "snapshotRevision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "click",
+                    "type": "string"
+                  },
+                  "element": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "point": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      },
+                      "y": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "double",
+                    "type": "string"
+                  },
+                  "element": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "point": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      },
+                      "y": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "text"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "type",
+                    "type": "string"
+                  },
+                  "text": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "element": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "combo"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "key",
+                    "type": "string"
+                  },
+                  "combo": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "scroll",
+                    "type": "string"
+                  },
+                  "dx": {
+                    "type": "integer"
+                  },
+                  "dy": {
+                    "type": "integer"
+                  },
+                  "point": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      },
+                      "y": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "drag",
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      },
+                      "y": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "to": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      },
+                      "y": {
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "wait",
+                    "type": "string"
+                  },
+                  "milliseconds": {
+                    "minimum": 0,
+                    "maximum": 120000,
+                    "type": "integer"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "target",
+          "revision"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "output": {
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.launch-app",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "maxLength": 128,
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "launched"
+        ],
+        "properties": {
+          "launched": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.permission-status",
+      "inputSchema": false,
+      "kind": "query",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "supported",
+          "microphone",
+          "accessibility",
+          "screenRecording"
+        ],
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "microphone": {
+            "type": "boolean"
+          },
+          "accessibility": {
+            "type": "boolean"
+          },
+          "screenRecording": {
+            "type": "boolean"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
+      "id": "cap.foundation.astravia.desktop-control.permission-request",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "permission"
+        ],
+        "properties": {
+          "permission": {
+            "anyOf": [
+              {
+                "const": "microphone",
+                "type": "string"
+              },
+              {
+                "const": "accessibility",
+                "type": "string"
+              },
+              {
+                "const": "screen-recording",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "foundation",
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "version": 1
+    },
+    {
       "id": "cap.foundation.astravia.fs.read-directory",
       "inputSchema": {
         "type": "object",

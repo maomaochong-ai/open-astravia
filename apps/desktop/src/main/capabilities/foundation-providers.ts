@@ -16,6 +16,7 @@ import { persistArtifact } from "../artifacts/artifact-persistence.js";
 import type { ArtifactStore } from "../artifacts/artifact-store.js";
 import type { BrowserAutomationService } from "../browser-automation/index.js";
 import { gatewayUnavailableResponse, getCloudBridge } from "../cloud-bridge.js";
+import { requireDesktopControlService } from "../desktop-control/index.js";
 import {
 	assertFilesystemRealPathWithinProject,
 	createFilesystemDirectory,
@@ -52,6 +53,7 @@ import {
 	setThemeStorageValue,
 } from "../themes/theme-data-store.js";
 import { registerDesktopBrowserProvider } from "./browser-provider.js";
+import { registerDesktopDesktopControlProvider } from "./desktop-control-provider.js";
 import { themeIdFromStorageCapabilityNamespace } from "./integrations/theme-capability-adapter.js";
 import { registerDesktopJobProvider } from "./job-provider.js";
 import { toPluginNetworkCapabilityError } from "./plugin-network-error.js";
@@ -96,6 +98,7 @@ export function registerDesktopFoundationProviders(
 	browser: BrowserAutomationService,
 ): Disposable {
 	const browserRegistration = registerDesktopBrowserProvider(registry, browser);
+	const desktopControlRegistration = registerDesktopDesktopControlProvider(registry, requireDesktopControlService);
 	const artifactRegistration = registry.registerOwner(FOUNDATION_ARTIFACT_PROVIDER_OWNER, [
 		bindCapability(FOUNDATION_ARTIFACT_CAPABILITIES.PERSIST, {
 			execute: async (input, context) => {
@@ -313,6 +316,7 @@ export function registerDesktopFoundationProviders(
 	return {
 		dispose: () => {
 			browserRegistration.dispose();
+			desktopControlRegistration.dispose();
 			void browser.closeAll();
 			networkStorageRegistration.dispose();
 			filesystemRegistration.dispose();

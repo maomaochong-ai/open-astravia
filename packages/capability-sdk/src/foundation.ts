@@ -1,6 +1,7 @@
 import { createCapabilityCatalog } from "./catalog.js";
 import { FOUNDATION_ARTIFACT_CAPABILITIES } from "./foundation/artifact.js";
 import { FOUNDATION_BROWSER_CAPABILITIES } from "./foundation/browser.js";
+import { FOUNDATION_DESKTOP_CONTROL_CAPABILITIES } from "./foundation/desktop-control.js";
 import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "./foundation/filesystem.js";
 import { FOUNDATION_GATEWAY_CAPABILITIES } from "./foundation/gateway.js";
 import { FOUNDATION_JOB_CAPABILITIES } from "./foundation/job.js";
@@ -42,6 +43,26 @@ export {
 	FOUNDATION_BROWSER_CAPABILITIES,
 	FOUNDATION_BROWSER_CAPABILITY_CATALOG,
 } from "./foundation/browser.js";
+export {
+	type DesktopActInput,
+	type DesktopAction,
+	type DesktopActionResult,
+	type DesktopElement,
+	type DesktopElementSnapshot,
+	type DesktopElementSnapshotInput,
+	type DesktopLaunchAppInput,
+	type DesktopLaunchAppResult,
+	type DesktopPermissionKind,
+	type DesktopPermissionRequestInput,
+	type DesktopPermissionRequestResult,
+	type DesktopPermissionStatus,
+	type DesktopPoint,
+	type DesktopScreenSnapshot,
+	type DesktopScreenSnapshotInput,
+	type DesktopTarget,
+	FOUNDATION_DESKTOP_CONTROL_CAPABILITIES,
+	FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG,
+} from "./foundation/desktop-control.js";
 export {
 	type FilesystemEntry,
 	type FilesystemFileRef,
@@ -106,6 +127,7 @@ export {
 export const FOUNDATION_CAPABILITY_CATALOG = createCapabilityCatalog([
 	...Object.values(FOUNDATION_ARTIFACT_CAPABILITIES),
 	...Object.values(FOUNDATION_BROWSER_CAPABILITIES),
+	...Object.values(FOUNDATION_DESKTOP_CONTROL_CAPABILITIES),
 	...Object.values(FOUNDATION_FILESYSTEM_CAPABILITIES),
 	...Object.values(FOUNDATION_JOB_CAPABILITIES),
 	...Object.values(FOUNDATION_STORAGE_CAPABILITIES),

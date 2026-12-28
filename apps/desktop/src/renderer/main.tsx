@@ -17,6 +17,7 @@ import { applyStoredFont } from "./shared/theme/ui-font";
 import { captureReactError, initializeRendererErrorMonitoring } from "./telemetry/error-monitoring";
 import { initializeLongTaskProbe } from "./telemetry/long-task-probe";
 import { initializeViteHmrDiagnostics } from "./telemetry/vite-hmr-diagnostics";
+import { installDesktopControlHandlers } from "./desktop-control/install.js";
 import "./styles.css";
 
 initializeViteHmrDiagnostics();
@@ -47,6 +48,8 @@ if (import.meta.env.DEV) installStreamingMotionAb();
 installLiveAnimations();
 // ⌘A 只全选用户最后点过的那块内容；界面文字默认不可选（styles.css）。
 installScopedSelectAll();
+// own-window 桌面操控：元素树收集与 DOM 动作执行经 preload 接到主进程。
+installDesktopControlHandlers();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

@@ -346,6 +346,24 @@ export type {
 	PluginBrowserTextContent,
 } from "./browser.js";
 export type {
+	PluginDesktopAction,
+	PluginDesktopActionResult,
+	PluginDesktopActInput,
+	PluginDesktopControlApi,
+	PluginDesktopElement,
+	PluginDesktopElementSnapshot,
+	PluginDesktopElementSnapshotInput,
+	PluginDesktopLaunchAppInput,
+	PluginDesktopLaunchAppResult,
+	PluginDesktopPermissionKind,
+	PluginDesktopPermissionRequestInput,
+	PluginDesktopPermissionRequestResult,
+	PluginDesktopPermissionStatus,
+	PluginDesktopScreenSnapshot,
+	PluginDesktopScreenSnapshotInput,
+	PluginDesktopTarget,
+} from "./desktop-control.js";
+export type {
 	PluginCaptureApi,
 	PluginOffscreenCaptureOptions,
 	PluginOffscreenCaptureResult,
