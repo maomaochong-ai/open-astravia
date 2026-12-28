@@ -5,6 +5,11 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuTrigger,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
 } from "@astravia-org/ui";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import type { InteractionMode } from "../astravia-design/interaction-mode";
@@ -143,22 +148,30 @@ export function InteractionToolbar({
 					>
 						<span className="truncate">{path}</span>
 					</span>
-					<label className="flex h-7 min-w-0 max-w-48 shrink items-center px-2.5">
-						<select
-							value={currentFrameId ?? ""}
-							onChange={(event) => event.target.value && onPickFrame(event.target.value)}
+					<Select
+						value={currentFrameId ?? undefined}
+						onValueChange={(value) => value && onPickFrame(value)}
+					>
+						<SelectTrigger
+							size="sm"
 							title={t("interaction.pages")}
 							aria-label={t("interaction.pages")}
-							className="min-w-0 max-w-28 shrink truncate border-none bg-transparent text-xs font-normal text-inherit outline-none focus:outline-none"
+							className="h-7 min-w-0 max-w-36 rounded-md bg-transparent px-2 text-xs font-normal text-foreground hover:bg-accent data-[state=open]:bg-accent"
 						>
-							{currentFrameId === null ? <option value="">{t("interaction.pages")}</option> : null}
+							<SelectValue placeholder={t("interaction.pages")} />
+						</SelectTrigger>
+						<SelectContent
+							data-astravia-plugin-root="astravia-ui-design"
+							className="max-h-80"
+							onCloseAutoFocus={(event) => event.preventDefault()}
+						>
 							{frames.map((frame) => (
-								<option key={frame.id} value={frame.id}>
+								<SelectItem key={frame.id} value={frame.id}>
 									{frame.title}
-								</option>
+								</SelectItem>
 							))}
-						</select>
-					</label>
+						</SelectContent>
+					</Select>
 				</ButtonGroup>
 			)}
 			<ButtonGroup variant="glass" className="ml-auto shrink-0">

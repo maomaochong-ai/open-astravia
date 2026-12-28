@@ -87,8 +87,8 @@ async function flush(): Promise<void> {
 	});
 }
 
-function picker(): HTMLSelectElement {
-	const select = host.querySelector("select");
+function picker(): HTMLElement {
+	const select = host.querySelector<HTMLElement>('[aria-label="canvas.picker.label"]');
 	if (!select) throw new Error("design picker not rendered");
 	return select;
 }
@@ -134,8 +134,7 @@ it.each([
 	await act(async () => setPendingDesignPath(SECOND, cwd));
 	await flush();
 
-	expect([...picker().options].map((option) => option.value)).toEqual([FIRST, SECOND]);
-	expect(picker().value).toBe(SECOND);
+	expect(picker().textContent).toContain("second.astd");
 	expect(mocks.startDesignServer).toHaveBeenLastCalledWith(expect.anything(), SECOND, expect.any(Function));
 });
 
@@ -147,8 +146,26 @@ it("leaves a request for another project's cwd for that project's canvas", async
 	await act(async () => setPendingDesignPath("D:/other/x.astd", "D:/other"));
 	await flush();
 
-	expect(picker().value).toBe(FIRST);
+	expect(picker().textContent).toContain("first.astd");
 	expect(mocks.startDesignServer).toHaveBeenCalledTimes(1);
+});
+
+it("switches the open design from the Astravia design picker", async () => {
+	mocks.designs = [FIRST, SECOND];
+	await act(async () => root.render(<CanvasTab />));
+	await flush();
+
+	const trigger = host.querySelector<HTMLElement>('[aria-label="canvas.picker.label"]');
+	expect(trigger?.getAttribute("role")).toBe("combobox");
+	act(() => {
+		trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+	});
+	const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')];
+	expect(options.map((option) => option.textContent)).toEqual(["first.astd", "second.astd"]);
+	act(() => options[1]?.click());
+	await flush();
+
+	expect(mocks.startDesignServer).toHaveBeenLastCalledWith(expect.anything(), SECOND, expect.any(Function));
 });
 
 // 「打开画布」turn 卡靠这个隐藏：画布切到别的标签卡后仍保活挂着，不能拿挂载当可见。

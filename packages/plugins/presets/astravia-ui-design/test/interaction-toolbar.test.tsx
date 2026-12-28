@@ -113,6 +113,48 @@ describe("InteractionToolbar", () => {
 		expect(has(host, "interaction.openExternal.short")).toBe(true);
 	});
 
+	it("页面下拉用 Astravia Select，选中页面后通知切换", () => {
+		const picked: string[] = [];
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		act(() =>
+			createRoot(host).render(
+				<InteractionToolbar
+					path="/detail"
+					canBack
+					canForward
+					frames={[
+						{ id: "index", title: "Home" },
+						{ id: "detail", title: "Detail" },
+					]}
+					currentFrameId="index"
+					mode="desktop"
+					iconOnly={false}
+					hideRoute={false}
+					device={null}
+					onPickDevice={() => {}}
+					onBack={() => {}}
+					onForward={() => {}}
+					onReload={() => {}}
+					onHome={() => {}}
+					onPickFrame={(id) => picked.push(id)}
+					onOpenExternal={() => {}}
+				/>,
+			),
+		);
+		const trigger = host.querySelector<HTMLElement>('[aria-label="interaction.pages"]');
+		expect(trigger?.getAttribute("role")).toBe("combobox");
+		expect(trigger?.textContent).toContain("Home");
+		act(() => {
+			trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+		});
+		const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')];
+		expect(options.map((option) => option.textContent)).toEqual(["Home", "Detail"]);
+		expect(document.body.querySelector('[data-slot="select-content"]')).not.toBeNull();
+		act(() => options[1]?.click());
+		expect(picked).toEqual(["detail"]);
+	});
+
 	it("头部永远一行：右侧按钮组和路由胶囊都不换行", () => {
 		const host = render({ iconOnly: false, hideRoute: false });
 		expect(host.innerHTML).not.toContain("flex-wrap");
