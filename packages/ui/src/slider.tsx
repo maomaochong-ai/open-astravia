@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "./utils";
 
 export interface SliderProps {
@@ -38,6 +38,13 @@ export function Slider({
 	const draggingRef = useRef(false);
 	const pointerStartX = useRef(0);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
+	useEffect(
+		() => () => {
+			dragCleanupRef.current?.();
+		},
+		[],
+	);
 	const current = value?.[0] ?? internalValue;
 	const percent = useMemo(() => {
 		if (max <= min) return 0;
@@ -69,30 +76,55 @@ export function Slider({
 				if (disabled || event.button !== 0) return;
 				event.preventDefault();
 				inputRef.current?.focus();
+				dragCleanupRef.current?.();
+				const element = event.currentTarget;
+				const pointerId = event.pointerId;
 				draggingRef.current = true;
 				pointerStartX.current = event.clientX;
 				setDragging(true);
-				event.currentTarget.setPointerCapture(event.pointerId);
-				updateFromPointer(event.currentTarget, event.clientX);
-			}}
-			onPointerMove={(event) => {
-				if (!draggingRef.current) return;
-				if (Math.abs(event.clientX - pointerStartX.current) >= 4) setScrubbing(true);
-				updateFromPointer(event.currentTarget, event.clientX);
-			}}
-			onPointerUp={(event) => {
-				if (!draggingRef.current) return;
-				const next = updateFromPointer(event.currentTarget, event.clientX);
-				draggingRef.current = false;
-				setDragging(false);
-				setScrubbing(false);
-				event.currentTarget.releasePointerCapture(event.pointerId);
-				onValueCommit?.([next ?? current]);
-			}}
-			onPointerCancel={() => {
-				draggingRef.current = false;
-				setDragging(false);
-				setScrubbing(false);
+				// 指针捕获在部分 Windows/Electron 场景会失败或丢失 pointerup，
+				// 导致滑块卡在按下时的那一档；每次拖动同时挂 window 级监听兜底。
+				try {
+					element.setPointerCapture(pointerId);
+				} catch {
+					// 捕获不可用时仍靠 window 监听完成拖动与松手。
+				}
+				updateFromPointer(element, event.clientX);
+				const finishDrag = (): void => {
+					if (!draggingRef.current) return;
+					draggingRef.current = false;
+					setDragging(false);
+					setScrubbing(false);
+					window.removeEventListener("pointermove", handleMove);
+					window.removeEventListener("pointerup", handleUp);
+					window.removeEventListener("pointercancel", handleCancel);
+					try {
+						element.releasePointerCapture(pointerId);
+					} catch {
+						// 未捕获或已松开。
+					}
+					dragCleanupRef.current = undefined;
+				};
+				function handleMove(moveEvent: PointerEvent): void {
+					if (!draggingRef.current) return;
+					if (Math.abs(moveEvent.clientX - pointerStartX.current) >= 4) setScrubbing(true);
+					updateFromPointer(element, moveEvent.clientX);
+				}
+				function handleUp(upEvent: PointerEvent): void {
+					if (!draggingRef.current) return;
+					const next = updateFromPointer(element, upEvent.clientX);
+					finishDrag();
+					onValueCommit?.([next ?? current]);
+				}
+				function handleCancel(): void {
+					finishDrag();
+				}
+				dragCleanupRef.current = () => {
+					finishDrag();
+				};
+				window.addEventListener("pointermove", handleMove);
+				window.addEventListener("pointerup", handleUp);
+				window.addEventListener("pointercancel", handleCancel);
 			}}
 			className={cn(
 				"relative flex h-6 w-full cursor-pointer touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",

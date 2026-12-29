@@ -84,6 +84,20 @@ describe("StepSlider", () => {
 		expect(onIndexChange).not.toHaveBeenCalled();
 	});
 
+	test("指针移出滑块后（事件只到 window）仍能继续拖动并提交", () => {
+		const { slider, onIndexChange, onIndexCommit } = mount();
+
+		pointer(slider, "pointerdown", 5);
+		act(() => {
+			window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 270 }));
+		});
+		expect(onIndexChange).toHaveBeenLastCalledWith(5);
+		act(() => {
+			window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 270 }));
+		});
+		expect(onIndexCommit).toHaveBeenCalledWith(5);
+	});
+
 	test("禁用时不响应指针", () => {
 		const { slider, onIndexChange, onIndexCommit } = mount({ disabled: true });
 

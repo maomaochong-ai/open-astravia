@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Slider, Switch } from "@astravia-org/ui";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
@@ -81,6 +81,10 @@ function PetSizeSlider({
 	disabled: boolean;
 }): JSX.Element {
 	const [draft, setDraft] = useState<number>();
+	// 外部改了大小（例如在桌宠身上滚动滚轮）时丢掉拖动中的旧草稿，滑块跟真实值一致。
+	useEffect(() => {
+		setDraft(undefined);
+	}, [size.value]);
 	const shown = draft ?? size.value;
 	return (
 		<div className="flex w-56 items-center gap-3">

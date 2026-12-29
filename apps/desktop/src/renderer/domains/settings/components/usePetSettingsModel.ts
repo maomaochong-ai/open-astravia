@@ -65,12 +65,18 @@ export function usePetSettingsModel(): PetSettingsModel {
 	const [decorations, setDecorations] = useState<PetDecoration[]>([]);
 	const [actionVideos, setActionVideos] = useState<PetActionVideo[]>([]);
 	const sizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+	/** 每次主进程配置事件递增：迟到的写回响应不能覆盖更新的外部改动（如滚轮缩放）。 */
+	const configVersionRef = useRef(0);
 
 	useEffect(() => {
 		let disposed = false;
 		let receivedConfigEvent = false;
 		const unsubscribe = window.astravia.pet.onConfigChanged((next) => {
 			receivedConfigEvent = true;
+			configVersionRef.current += 1;
+			// 主进程已经给出更新的真实值（例如滚轮调了大小）：取消还没写出的旧滑块值。
+			clearTimeout(sizeTimerRef.current);
+			sizeTimerRef.current = undefined;
 			if (!disposed) setConfig(next);
 		});
 		void window.astravia.pet.getConfig().then((next) => {
@@ -91,8 +97,10 @@ export function usePetSettingsModel(): PetSettingsModel {
 
 	const persist = useCallback(async (patch: Partial<PetConfig>) => {
 		setConfig((current) => ({ ...current, ...patch }));
+		const version = configVersionRef.current;
 		const next = await window.astravia.pet.setConfig(patch);
-		setConfig(next);
+		// 请求期间收到了更新的配置事件时，以那条为准，不用旧响应把它盖回去。
+		if (configVersionRef.current === version) setConfig(next);
 	}, []);
 
 	const handleEnabled = useCallback((checked: boolean) => {
