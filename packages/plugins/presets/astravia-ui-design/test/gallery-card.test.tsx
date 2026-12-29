@@ -45,6 +45,10 @@ describe("GalleryCard", () => {
 		render(<GalleryCard card={card()} onOpen={() => {}} onContextMenu={() => {}} />);
 		const button = host.querySelector("button") as HTMLElement;
 		expect(button.className).not.toContain("bg-card");
+		// 插件无 preflight：卡片按钮必须自己清掉原生外观，否则 Windows 上封面外会多一圈系统边框。
+		expect(button.className).toContain("appearance-none");
+		expect(button.className).toContain("border-0");
+		expect(button.className).toContain("bg-transparent");
 		const preview = button.firstElementChild as HTMLElement;
 		expect(preview.className).toContain("rounded-xl");
 		expect(preview.className).toContain("aspect-[16/10]");

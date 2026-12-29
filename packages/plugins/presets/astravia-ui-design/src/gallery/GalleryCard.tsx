@@ -29,7 +29,9 @@ export function GalleryCard({ card, onOpen, onContextMenu }: GalleryCardProps) {
 			type="button"
 			onClick={onOpen}
 			onContextMenu={onContextMenu}
-			className="group flex w-full flex-col text-left transition-transform duration-200 hover:-translate-y-0.5"
+			// 插件不引入 preflight：原生 <button> 在 Windows 上带着系统边框与圆角底，
+			// 会围在封面外多出一圈框；这里显式清掉外观，只保留卡片自己的封面圆角。
+			className="group flex w-full cursor-pointer appearance-none flex-col border-0 bg-transparent p-0 text-left font-[inherit] outline-none transition-transform duration-200 hover:-translate-y-0.5 focus-visible:rounded-xl focus-visible:ring-2 focus-visible:ring-ring"
 		>
 			<div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted/40">
 				{card.coverDataUrl ? (
