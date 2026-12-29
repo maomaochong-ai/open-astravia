@@ -71,7 +71,13 @@ export type AgentMode = string;
 /** Desktop 在 Runtime 基础状态上组合的 Coding Agent 产品状态。 */
 /** Snapshot returned by `session.attach`: durable history plus the Turn replayed as events. */
 export interface DesktopSessionAttachmentSnapshot {
-	readonly history: HistoryEntry[];
+	/**
+	 * 完整历史。调用方带上与本地一致的游标且服务端历史未变时省略，此时用
+	 * `historyUnchanged` 表示沿用渲染端已经显示的历史。
+	 */
+	readonly history?: HistoryEntry[];
+	/** 服务端历史与调用方携带的游标完全一致：本地历史可以直接沿用，不必再传一遍。 */
+	readonly historyUnchanged?: boolean;
 	/** Messages of this Turn are rebuilt from the replayed events, not from `history`. */
 	readonly runningTurnId?: string;
 }
@@ -201,6 +207,11 @@ export interface DesktopSessionApi {
 			readonly onSnapshot: (snapshot: DesktopSessionAttachmentSnapshot) => void;
 			readonly onEvent: (event: SessionEvent) => void;
 		},
+		/**
+		 * 调用方已经持有的历史游标。与服务端当前历史一致时快照不再回传整份历史，
+		 * 避免打开会话时同一份完整历史过两次 IPC。
+		 */
+		historyCursor?: HistoryCursor | null,
 	): Promise<() => void>;
 	/** ask_user_question：监听主进程发来的提问请求（携 sessionId + questions）。 */
 	onQuestionRequest(handler: (request: CodingAgentQuestionFunctionRequest) => void): () => void;

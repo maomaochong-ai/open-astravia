@@ -1943,7 +1943,7 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 	// Subscribe and read history as one snapshot: the running Turn is replayed
 	// from its start before this reply, and the preload holds those events until the
 	// renderer has applied the snapshot.
-	ipcMain.handle(CHANNELS.ATTACH, async (_event, sessionId: unknown) => {
+	ipcMain.handle(CHANNELS.ATTACH, async (_event, sessionId: unknown, historyCursor: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		const subscriptionId = `${sessionId}:${randomUUID()}`;
 		const forwarder = forwardSessionEvents(sessionId, subscriptionId);
@@ -1952,8 +1952,13 @@ export function registerSessionIpc(webContents: WebContents): { warmRuntime: () 
 			attachment.unsubscribe();
 			forwarder.dispose();
 		});
+		// 渲染端刚用预览读过同一份历史时，不再把整份历史回传一次：只有游标对得上
+		// 且没有正在跑的 Turn 才允许省略（运行中的 Turn 消息来自事件回放）。
+		const cursor = parseHistoryCursor(historyCursor);
+		const historyUnchanged =
+			cursor !== null && !attachment.runningTurnId && historyDelta(attachment.history, cursor).mode === "unchanged";
 		const snapshot = {
-			history: attachment.history,
+			...(historyUnchanged ? { historyUnchanged: true } : { history: attachment.history }),
 			...(attachment.runningTurnId ? { runningTurnId: attachment.runningTurnId } : {}),
 		};
 		await replaySessionRegistries(sessionId, subscriptionId);

@@ -629,7 +629,7 @@ export function historyToChat(
  * Convert full history entries (including compaction boundaries) into ChatMessages.
  * Unlike historyToChat, this preserves the complete conversation across compactions.
  */
-export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem[] {
+function* fullHistoryToChatGenerator(entries: HistoryEntry[]): Generator<void, ChatConversationItem[], void> {
 	const messages: ChatConversationItem[] = [];
 	const toolCallIndex = new Map<string, ToolCallBlock>();
 	const historyErrors = createDeferredHistoryErrors();
@@ -707,6 +707,7 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 	let pendingCaptures: ReturnType<typeof parseBrowserCaptureContext> = null;
 
 	for (const entry of entries) {
+		yield;
 		const retriedTurnId = failedTurnId;
 		if (entry.type !== "assistant_turn_timing") failedTurnId = undefined;
 		if (entry.type === "compaction" && entry.turnId) {
@@ -966,6 +967,46 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 	// The running Turn may not have produced a reply yet; it opens with the compaction step.
 	for (const turnId of pendingCompactions.keys()) currentAssistant(turnId);
 	return messages;
+}
+
+/** 同步映射一份完整历史；调用方需自行确认它不会在渲染主线程上造成长任务。 */
+export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem[] {
+	const steps = fullHistoryToChatGenerator(entries);
+	let next = steps.next();
+	while (!next.done) next = steps.next();
+	return next.value;
+}
+
+/** 长历史映射的分片大小：每映射这么多条让出一次主线程。 */
+const FULL_HISTORY_MAP_CHUNK = 400;
+
+function yieldToRenderer(): Promise<void> {
+	return new Promise((resolve) => {
+		if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+			window.requestAnimationFrame(() => resolve());
+			return;
+		}
+		setTimeout(resolve, 0);
+	});
+}
+
+/**
+ * 分片把完整历史映射成消息。
+ *
+ * 上万条历史同步映射是一次几百毫秒到秒级的主线程长任务，期间点击、输入与滚动都会卡住。
+ * 这里每映射一段就让出一次事件循环，让界面继续响应；结果与同步版逐条一致。
+ */
+export async function fullHistoryToChatAsync(entries: HistoryEntry[]): Promise<ChatConversationItem[]> {
+	if (entries.length <= FULL_HISTORY_MAP_CHUNK) return fullHistoryToChat(entries);
+	const steps = fullHistoryToChatGenerator(entries);
+	let next = steps.next();
+	let processed = 0;
+	while (!next.done) {
+		next = steps.next();
+		processed += 1;
+		if (processed % FULL_HISTORY_MAP_CHUNK === 0) await yieldToRenderer();
+	}
+	return next.value;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

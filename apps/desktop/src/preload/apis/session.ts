@@ -137,14 +137,16 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 					[sessionId],
 					decodeSessionEvent,
 				),
-			attach: (sessionId, handlers) =>
+			attach: (sessionId, handlers, historyCursor) =>
 				attachById(
 					ipc,
 					CHANNELS.ATTACH,
 					CHANNELS.EVENT,
 					CHANNELS.UNSUBSCRIBE,
 					handlers,
-					[sessionId],
+					historyCursor
+						? [sessionId, { length: historyCursor.length, anchorEntryId: historyCursor.anchorEntryId }]
+						: [sessionId],
 					decodeSessionEvent,
 				),
 			onQuestionRequest: (handler) => onIpcEvent(ipc, CHANNELS.QUESTION_REQUEST, handler),

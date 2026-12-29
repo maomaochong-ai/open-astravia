@@ -34,10 +34,12 @@ function entryIdOf(entry: HistoryEntry): string | null {
 	return typeof id === "string" ? id : null;
 }
 
-function cursorOf(history: readonly HistoryEntry[]): { length: number; anchorEntryId: string | null } {
+export function historyCursorOf(history: readonly HistoryEntry[]): HistoryCursor {
 	const last = history.at(-1);
 	return { length: history.length, anchorEntryId: last ? entryIdOf(last) : null };
 }
+
+const cursorOf = historyCursorOf;
 
 /**
  * 决定这次该传多少历史。
