@@ -298,7 +298,16 @@ const RETIRED_CODEMODE_TESTS = desktopTests(
 	"src/renderer/domains/conversation/session-conversation/MessageListFooter.test.tsx",
 );
 const RETIRED_AGENT_TEAM_DIRECTORY_TESTS = desktopTests("src/renderer/shared/agent-teams/agent-team-directory.test.ts");
+/** 内容创作设置页删除自绘外壳样式后，导航与布局约定由设置页测试继续钉住。 */
+const RETIRED_CONTENT_CREATION_SETTINGS_TESTS = {
+	workspaceKey: "presets/content-creation",
+	tests: ["test/settings-view.dom.test.tsx"],
+};
 const RETIRED_SOURCE_TESTS = new Map([
+	[
+		"packages/plugins/presets/content-creation/src/settings/settings-shell.css",
+		RETIRED_CONTENT_CREATION_SETTINGS_TESTS,
+	],
 	[
 		"apps/desktop/src/renderer/domains/abilities/components/detail/PluginPermissionsView.tsx",
 		RETIRED_PERMISSIONS_TESTS,
