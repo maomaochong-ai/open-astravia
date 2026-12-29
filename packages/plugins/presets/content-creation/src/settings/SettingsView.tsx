@@ -192,23 +192,28 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 		// 宿主把插件页铺满且不替它滚动（外层 overflow-hidden、插件根是 display: contents），滚动容器得自己给。
 		<div className="min-h-0 flex-1 overflow-y-auto" data-testid="content-settings">
 			<div className="mx-auto flex w-full max-w-2xl flex-col gap-2 px-6 pt-10 pb-5">
-				<div className="cc-settings-header mb-4">
-					<h1 className="cc-settings-title">{t("settings.page.title")}</h1>
-					<p className="cc-settings-subtitle">{t("settings.page.tagline")}</p>
+				<div className="mb-4 flex flex-col gap-1">
+					<h1 className="text-[15px] font-semibold text-foreground">{t("settings.page.title")}</h1>
+					<p className="text-[12px] leading-relaxed text-muted-foreground">{t("settings.page.tagline")}</p>
 				</div>
 
-				<nav className="cc-settings-nav" aria-label={t("settings.nav.label")}>
+				<nav className="sticky top-0 z-[5] flex flex-wrap gap-1.5 border-b border-border/60 bg-card/90 py-2 backdrop-blur" aria-label={t("settings.nav.label")}>
 					{PROVIDER_GROUPS.map((group) => (
-						<button
+						<Button
 							key={group.id}
 							type="button"
-							className="cc-settings-nav-item"
+							size="xs"
+							variant="ghost"
+							className={cn(
+								"rounded-full px-2.5 text-[11px] font-medium",
+								activeGroup === group.id ? "bg-primary/10 text-primary" : "text-muted-foreground",
+							)}
 							aria-current={activeGroup === group.id ? "true" : undefined}
 							data-testid={`settings-nav-${group.id}`}
 							onClick={() => jumpToGroup(group.id)}
 						>
 							{t(`settings.group.${group.id}.title`)}
-						</button>
+						</Button>
 					))}
 				</nav>
 
@@ -225,7 +230,7 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 							key={group.id}
 							section={{ id: `content-provider-${group.id}`, title: t(`settings.group.${group.id}.title`) }}
 						>
-							<p className="cc-settings-section-hint px-4 pt-2">
+							<p className="px-4 pt-2 text-[11px] leading-relaxed text-muted-foreground">
 								{t(`settings.group.${group.id}.description`)}
 							</p>
 							{rows.map((row, index) => (
@@ -256,7 +261,7 @@ export function ContentSettingsView({ store }: { store: ContentSettingsStore }):
 					);
 				})}
 
-				<p className="cc-settings-section-hint px-4">
+				<p className="px-4 text-[11px] leading-relaxed text-muted-foreground">
 					{t("settings.page.footer", { count: CONTENT_SECRET_KEYS.length })}
 				</p>
 			</div>
