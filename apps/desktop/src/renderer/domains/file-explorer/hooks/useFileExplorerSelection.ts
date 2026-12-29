@@ -106,16 +106,29 @@ export function useFileExplorerSelection(input: {
 		[flatPaths],
 	);
 
-	const replaceWith = useCallback(
-		(entry: FsEntry) => {
-			commit({
+	const replaceWith = useCallback((entry: FsEntry) => {
+		setState((prev) => {
+			if (
+				prev.paths.length === 1 &&
+				prev.paths[0] === entry.path &&
+				prev.anchorPath === entry.path &&
+				prev.focusedPath === entry.path
+			) {
+				return prev;
+			}
+			const next: FileExplorerSelectionState = {
 				paths: [entry.path],
 				anchorPath: entry.path,
 				focusedPath: entry.path,
-			});
-		},
-		[commit],
-	);
+			};
+			queueMicrotask(() =>
+				emitPluginFileExplorerSelectionChanged(
+					collectEntriesByPaths(getDefaultStore().get(fileTreeCacheAtom), next.paths),
+				),
+			);
+			return next;
+		});
+	}, []);
 
 	/** Move the keyboard focus row without touching the selection (plugin reveal with `select: false`). */
 	const focusEntry = useCallback((entry: FsEntry) => {

@@ -9,7 +9,7 @@ import {
 	fileTreeCacheAtom,
 	type FsEntry,
 } from "@shared/store/atoms";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,6 +120,34 @@ describe("FilesPanel 文件定位与聚焦流程", () => {
 			expect(row?.getAttribute("data-file-path")).toBe(TARGET);
 			expect(row?.getAttribute("aria-selected")).toBe("true");
 		});
+	});
+
+	it("点击文件后选区停在被点的文件上，展开态不变也不重建行", async () => {
+		const readDir = vi.fn(async (path: string) => (path === ROOT ? ROOT_ENTRIES : []));
+		Object.defineProperty(window, "astravia", {
+			configurable: true,
+			value: {
+				fs: {
+					readDir,
+					watchDir: vi.fn(async () => {}),
+					unwatchDir: vi.fn(async () => {}),
+					onDirChanged: vi.fn(() => noop),
+				},
+			},
+		});
+		const { container } = renderPanel();
+		const readme = await screen.findByText("README.md");
+		const before = getDefaultStore().get(expandedDirsAtom);
+
+		await act(async () => {
+			fireEvent.click(readme);
+		});
+
+		await waitFor(() => {
+			expect(container.querySelector('[data-file-path$="/README.md"]')?.getAttribute("aria-selected")).toBe("true");
+		});
+		expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(1);
+		expect(getDefaultStore().get(expandedDirsAtom)).toBe(before);
 	});
 
 	it("局部定位请求可重复把键盘焦点交回当前树，即使文件路径未变", async () => {
