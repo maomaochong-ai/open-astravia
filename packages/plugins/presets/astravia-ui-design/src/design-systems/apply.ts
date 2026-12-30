@@ -1,6 +1,7 @@
 import type { PluginFsApi } from "@astravia-org/plugin-sdk";
 import { ensureDesignIgnored } from "../astravia-design/design-ignore";
 import { manifestPathOf, type AstraviaDesignManifest } from "../astravia-design/manifest-types";
+import { DIRECTION_FILE } from "../direction/record";
 import { designSystemById } from "./index";
 import type { DesignSystem } from "./types";
 
@@ -15,7 +16,7 @@ const DEFAULT_SYSTEM_SOURCE = "https://github.com/VoltAgent/awesome-design-md";
 const BACKUP_DIR = ".snapshots/design-system-backup";
 
 /** 备份/还原覆盖的文件范围：体系应用与全量重设会动到的所有源码。 */
-const BACKUP_SCOPES = ["theme.css", "DESIGN.md", "frames/", "components/"];
+const BACKUP_SCOPES = ["theme.css", "DESIGN.md", DIRECTION_FILE, "frames/", "components/"];
 
 export interface ApplyResult {
 	/** direct = 零 frame，theme.css 已直写；restyle = 已落 DESIGN.md，等 agent 全量重设。 */
@@ -102,7 +103,10 @@ export async function restoreBackup(fs: PluginFsApi, dirPath: string): Promise<v
 	const backupRoot = `${dirPath}/${BACKUP_DIR}`;
 	const backup = await fs.listFilesRecursive(backupRoot).catch(() => []);
 	if (backup.length === 0) throw new Error("no design-system backup to restore");
+	const backedUp = new Set(backup.map((file) => file.relPath.replaceAll("\\", "/")));
 	for (const relPath of await listScopedFiles(fs, dirPath)) {
+		// 旧版本留下的备份不含方向记录，别把现有的那份删没了。
+		if (relPath === DIRECTION_FILE && !backedUp.has(relPath)) continue;
 		await fs.delete(`${dirPath}/${relPath}`).catch(() => {});
 	}
 	for (const file of backup) {
@@ -138,6 +142,8 @@ export async function applyDesignSystem(fs: PluginFsApi, astraviaDesignPath: str
 
 	await snapshotBeforeApply(fs, dirPath);
 	await fs.writeFile(`${dirPath}/DESIGN.md`, designMdWithFrontmatter(system));
+	// 体系取代了发牌的方向：留着旧记录，截图检查会一直催着选方向，`show` 会重印旧配色。
+	if (await fs.stat(`${dirPath}/${DIRECTION_FILE}`)) await fs.delete(`${dirPath}/${DIRECTION_FILE}`);
 	if (frames.length === 0) {
 		await fs.writeFile(`${dirPath}/theme.css`, system.themeCss);
 		return { mode: "direct", frames, astraviaDesignPath, dirPath };

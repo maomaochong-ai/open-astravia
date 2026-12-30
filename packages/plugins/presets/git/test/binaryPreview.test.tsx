@@ -52,7 +52,13 @@ function fixtureCommand(): PluginCommandApi {
 			try {
 				const stdout = execFileSync("git", args, {
 					cwd: root,
-					env: { ...process.env, HOME: home, ...options.env },
+					env: {
+						...process.env,
+						HOME: home,
+						GIT_CONFIG_NOSYSTEM: "1",
+						GIT_ATTR_NOSYSTEM: "1",
+						...options.env,
+					},
 					stdio: ["ignore", "pipe", "pipe"],
 				});
 				return { exitCode: 0, stdout: stdout.toString(options.stdoutEncoding ?? "utf8"), stderr: "" };

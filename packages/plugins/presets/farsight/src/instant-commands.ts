@@ -9,6 +9,10 @@ const APP_NAMES = [
 	"lark",
 	"feishu",
 	"chrome",
+	"谷歌浏览器",
+	"google chrome",
+	"edge",
+	"firefox",
 	"safari",
 	"finder",
 	"访达",
@@ -18,12 +22,38 @@ const APP_NAMES = [
 	"terminal",
 	"微信",
 	"wechat",
+	"企业微信",
+	"钉钉",
+	"dingtalk",
+	"qq",
 	"剪映",
+	"capcut",
 	"系统设置",
 	"system settings",
 	"settings",
 	"计算器",
 	"calculator",
+	"日历",
+	"calendar",
+	"邮件",
+	"mail",
+	"提醒事项",
+	"reminders",
+	"音乐",
+	"music",
+	"照片",
+	"photos",
+	"预览",
+	"preview",
+	"活动监视器",
+	"activity monitor",
+	"vscode",
+	"visual studio code",
+	"obsidian",
+	"notion",
+	"figma",
+	"postman",
+	"spotify",
 ];
 
 export interface InstantMatch {
@@ -80,14 +110,20 @@ export function matchInstantCommand(
 	if (/^(?:重做|恢复|redo)$/i.test(text)) {
 		return record([{ verb: "key", combo: "cmd+shift+z", raw: "press cmd+shift+z", label: zh ? "重做" : "Redo" }], zh ? "已重做。" : "Redid action.");
 	}
-	if (/^(?:往下滚|向下滚|往下翻|向下翻|下一页|翻页|scroll\s+down|page\s+down)$/i.test(text)) {
+	if (/^(?:往下滚|向下滚|往下翻|向下翻|滚动向下|向下滚动|下一页|翻页|scroll\s+down|page\s+down)$/i.test(text)) {
 		return record([{ verb: "scroll", x: 500, y: 500, dx: 0, dy: 420, raw: "scroll 500 500 0 420", label: zh ? "向下滚动" : "Scroll down" }], zh ? "已向下滚动。" : "Scrolled down.");
 	}
-	if (/^(?:往上滚|向上滚|往上翻|向上翻|上一页|scroll\s+up|page\s+up)$/i.test(text)) {
+	if (/^(?:往上滚|向上滚|往上翻|向上翻|滚动向上|向上滚动|上一页|scroll\s+up|page\s+up)$/i.test(text)) {
 		return record([{ verb: "scroll", x: 500, y: 500, dx: 0, dy: -420, raw: "scroll 500 500 0 -420", label: zh ? "向上滚动" : "Scroll up" }], zh ? "已向上滚动。" : "Scrolled up.");
 	}
 	if (/^(?:关闭弹窗|取消|esc|escape)$/i.test(text)) {
 		return record([{ verb: "key", combo: "escape", raw: "press escape", label: zh ? "Esc 关闭" : "Esc" }], zh ? "已按 Esc。" : "Pressed Escape.");
+	}
+	if (/^(?:停|停一下|停止|停止生成|别生成了|中止|终止|取消生成|停掉|打断|stop|abort|cancel)$/i.test(text)) {
+		return record(
+			[{ verb: "agent_stop", raw: "agent stop", label: zh ? "中止 Agent" : "Stop agent" }],
+			zh ? "已请求中止当前 Agent。" : "Asked the agent to stop.",
+		);
 	}
 	const appPattern = new RegExp(`^(?:打开|启动|切到|open)\\s*(${APP_NAMES.join("|")})$`, "i");
 	const openApp = text.match(appPattern);

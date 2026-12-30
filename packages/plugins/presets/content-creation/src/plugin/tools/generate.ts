@@ -12,14 +12,20 @@ import {
 import { contentCreationToolError } from "./tool-error";
 
 export const CONTENT_GENERATE_OPERATION_DESCRIPTION = `
-Generate one image, video, or audio asset in a single call: reuse or create the workspace project, add the generator node to the canvas, and prepare a run that waits for the user's global confirmation.
+Generate one image, video, or audio asset in a single call: reuse or create the workspace project, configure a generator node on the canvas, and prepare a run that waits for the user's global confirmation.
 
-Image and audio accept a plain prompt. Video requires a method-complete prompt or a promptPlan; read the direct-video-creation skill before authoring video. Image generation may bind already-imported reference assetIds. Use inspect/assets/edit when the request needs a multi-node workflow, video reference media, or a specific node ID.
+When the selected node (selection context / prompt attachment) is an existing generator node of the matching kind, pass its node ID as targetNodeId to update and run that node in place. Omitting targetNodeId reuses a single selected matching generator node automatically; only when none is selected does the call add a new node. Image and audio accept a plain prompt. Video requires a method-complete prompt or a promptPlan; read the direct-video-creation skill before authoring video. Image generation may bind already-imported reference assetIds. Use inspect/assets/edit when the request needs a multi-node workflow, video reference media, or a specific node ID.
 `.trim();
 
 const COMMON_GENERATE_PROPERTIES = {
 	projectDir: CONTENT_PROJECT_DIR_PROPERTY,
 	expectedRevision: CONTENT_REVISION_PROPERTY,
+	targetNodeId: {
+		type: "string",
+		minLength: 1,
+		description:
+			"Existing generator node to update and run in place (for example the selected 图片生成 node). Omit to reuse the single selected matching generator node or create a new node.",
+	},
 	name: { type: "string", minLength: 1 },
 	purpose: { type: "string", minLength: 1 },
 	modelSelection: { type: "string", enum: ["automatic", "specific"] },
@@ -81,6 +87,7 @@ export interface GenerateInput extends ContentProjectInput {
 	prompt?: string;
 	promptPlan?: unknown;
 	expectedRevision?: number;
+	targetNodeId?: string;
 	name?: string;
 	purpose?: string;
 	aspectRatio?: string;
@@ -100,18 +107,36 @@ export async function executeContentGenerate(
 	runApprovals: ContentRunApprovalStore,
 	session: { readonly id: string; readonly cwd: string },
 	input: GenerateInput,
+	readSelectedNodeIds?: () => readonly string[],
 ) {
 	try {
 		const cwd = resolveContentProjectCwd(input, session.cwd);
-		const nodeId = crypto.randomUUID();
-		const operations: unknown[] = [
-			{
-				type: "add_node",
-				id: nodeId,
-				kind: generatorNodeKind(input.kind),
-				...agentNodeFields(input),
-			},
-		];
+		const nodeKind = generatorNodeKind(input.kind);
+		const fields = agentNodeFields(input);
+		let targetNodeId = input.targetNodeId?.trim() || undefined;
+		if (!targetNodeId && readSelectedNodeIds) {
+			const selected = readSelectedNodeIds();
+			if (selected.length === 1) {
+				const candidate = selected[0];
+				const selectedProject = await agent.readProject(cwd).catch(() => undefined);
+				if (selectedProject?.graph.nodes.some((node) => node.id === candidate && node.kind === nodeKind)) {
+					targetNodeId = candidate;
+				}
+			}
+		}
+		if (targetNodeId) {
+			const project = await agent.readProject(cwd);
+			const target = project.graph.nodes.find((node) => node.id === targetNodeId);
+			if (!target) throw new Error(`node not found: ${targetNodeId}`);
+			if (target.kind !== nodeKind) {
+				throw new Error(`targetNodeId must identify an existing ${nodeKind} node`);
+			}
+		}
+		const nodeId = targetNodeId ?? crypto.randomUUID();
+		const createdNodeIds: string[] = targetNodeId ? [] : [nodeId];
+		const operations: unknown[] = targetNodeId
+			? [{ type: "update_node", nodeId: targetNodeId, ...fields }]
+			: [{ type: "add_node", id: nodeId, kind: nodeKind, ...fields }];
 		if (input.referenceAssetIds?.length) {
 			if (input.kind !== "image") {
 				throw new Error(
@@ -119,6 +144,7 @@ export async function executeContentGenerate(
 				);
 			}
 			const assetNodeId = crypto.randomUUID();
+			createdNodeIds.push(assetNodeId);
 			operations.unshift({
 				type: "add_node",
 				id: assetNodeId,
@@ -138,11 +164,6 @@ export async function executeContentGenerate(
 		try {
 			run = await agent.prepareRun(cwd, [nodeId], project.revision);
 		} catch (error) {
-			const createdNodeIds = operations.flatMap((operation) => {
-				if (typeof operation !== "object" || operation === null) return [];
-				const candidate = operation as { type?: string; id?: unknown };
-				return candidate.type === "add_node" && typeof candidate.id === "string" ? [candidate.id] : [];
-			});
 			if (createdNodeIds.length > 0) {
 				await agent
 					.edit(cwd, createdNodeIds.map((createdId) => ({ type: "delete_node", nodeId: createdId })))
@@ -158,6 +179,7 @@ export async function executeContentGenerate(
 			projectId: project.projectId,
 			revision: project.revision,
 			nodeId,
+			reused: Boolean(targetNodeId),
 			run,
 		};
 	} catch (error) {

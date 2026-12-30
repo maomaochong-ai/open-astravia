@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { disposeHighlighter, isHighlighterLoaded } from "@pierre/diffs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_DIFF_HIGHLIGHTER_IDLE_DISPOSE_MS } from "../src/components/diffHighlighterLifecycle";
 import { GitPanel } from "../src/components/GitPanel";
 import { setGitCommand, setPanelResizer } from "../src/git/runtime";
 
@@ -16,6 +18,7 @@ vi.mock("@astravia-org/plugin-sdk", async (importOriginal) => {
 
 const HASH = "a".repeat(40);
 const PORCELAIN = "1 .M N... 100644 100644 100644 0000000 0000000 src/main.ts\n";
+const PATCH = "diff --git a/src/main.ts b/src/main.ts\n--- a/src/main.ts\n+++ b/src/main.ts\n@@ -1 +1 @@\n-old\n+new\n";
 
 beforeEach(() => {
 	Object.defineProperty(CSSStyleSheet.prototype, "replaceSync", { configurable: true, value() {} });
@@ -47,7 +50,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function setup() {
+function setup({ diff = "" }: { diff?: string } = {}) {
 	const calls: string[][] = [];
 	setGitCommand({
 		run: async (_file: string, args: string[] = []) => {
@@ -57,6 +60,7 @@ function setup() {
 			if (args[0] === "branch" && args.includes("--show-current")) return { exitCode: 0, stdout: "dev\n", stderr: "" };
 			if (args[0] === "branch") return { exitCode: 0, stdout: `dev ${HASH}\n`, stderr: "" };
 			if (args[0] === "rev-list") return { exitCode: 0, stdout: "2\t3\n", stderr: "" };
+			if (args.includes("diff")) return { exitCode: 0, stdout: diff, stderr: "" };
 			if (args[0] === "log") return { exitCode: 0, stdout: "", stderr: "" };
 			return { exitCode: 0, stdout: "", stderr: "" };
 		},
@@ -64,6 +68,30 @@ function setup() {
 	render(<GitPanel />);
 	return { calls };
 }
+
+describe("git panel diff highlighter", () => {
+	it("keeps the highlighter loaded while the panel is open, however long no diff is shown", async () => {
+		await disposeHighlighter();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			setup({ diff: PATCH });
+			await vi.waitFor(() => expect(document.querySelector("diffs-container")).not.toBeNull());
+			await vi.waitFor(() => expect(isHighlighterLoaded()).toBe(true));
+
+			// Leaving the diff for the history leaves the panel open with no diff in it.
+			fireEvent.click(screen.getByRole("button", { name: /view\.tabGraph/ }));
+			await vi.waitFor(() => expect(document.querySelector("diffs-container")).toBeNull());
+			await vi.advanceTimersByTimeAsync(DEFAULT_DIFF_HIGHLIGHTER_IDLE_DISPOSE_MS * 3);
+			expect(isHighlighterLoaded()).toBe(true);
+
+			cleanup();
+			await vi.advanceTimersByTimeAsync(DEFAULT_DIFF_HIGHLIGHTER_IDLE_DISPOSE_MS);
+			expect(isHighlighterLoaded()).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
 
 describe("git panel view switcher", () => {
 	it("switches between changes and graph from the host segmented control", async () => {

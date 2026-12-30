@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginAgentApi, PluginCommandApi } from "@astravia-org/plugin-sdk";
@@ -27,6 +27,8 @@ let root: string;
 const reviewOf = (id = "s1") => getTurnReview({ id, cwd: root });
 /** Plugin storage kept in memory; it outlives `resetTurnReviews`, as the disk outlives a restart. */
 const storageFiles = new Map<string, string>();
+/** Commands the host could not start, each of which it logs as an error. */
+const spawnFailures: string[] = [];
 
 const git = (...args: string[]): string =>
 	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -41,12 +43,18 @@ function fixtureCommand(): PluginCommandApi {
 			throw new Error("not used");
 		},
 		run: async (_file, args = [], options) => {
-			if (options?.cwd !== root) throw new Error("Fixture command escaped temporary repository");
+			// Like the host: a process cannot start in a directory that is gone.
+			if (options?.cwd !== undefined && !existsSync(options.cwd)) {
+				spawnFailures.push(args.join(" "));
+				throw new Error("Command failed to start: git (ENOENT)");
+			}
+			const dir = options?.cwd ?? (args[0] === "-C" ? args[1] : undefined);
+			if (dir !== root) throw new Error("Fixture command escaped temporary repository");
 			try {
 				const stdout = execFileSync("git", args, {
-					cwd: root,
+					cwd: options?.cwd ?? tmpdir(),
 					encoding: "utf8",
-					env: { ...process.env, ...options.env },
+					env: { ...process.env, ...options?.env },
 					stdio: ["ignore", "pipe", "pipe"],
 				});
 				return { exitCode: 0, stdout, stderr: "" };
@@ -81,6 +89,7 @@ beforeEach(async () => {
 	git("commit", "-m", "initial");
 	setGitCommand(fixtureCommand());
 	storageFiles.clear();
+	spawnFailures.length = 0;
 	setStorageApi({
 		readFile: async (path: string) => storageFiles.get(path) ?? null,
 		writeFile: async (path: string, data: string) => {
@@ -270,6 +279,25 @@ describe("turn review across an app restart", () => {
 		await startTurn();
 		await hydrateTurnReviews();
 		expect(reviewOf()).toBeNull();
+	});
+
+	it("skips a review whose directory was removed without a failing command, and shows it again once it is back", async () => {
+		await startTurn();
+		write("app.ts", "edited\n");
+		await endTurn();
+		const away = `${root}-away`;
+		renameSync(root, away);
+		try {
+			await restart();
+			expect(reviewOf()).toBeNull();
+			expect(spawnFailures).toEqual([]);
+		} finally {
+			renameSync(away, root);
+		}
+
+		// A removed worktree can be restored from its snapshot; its review was kept.
+		await restart();
+		expect(reviewOf()?.files.map((file) => file.path)).toEqual(["app.ts"]);
 	});
 
 	it("drops a saved review whose snapshots git no longer has", async () => {

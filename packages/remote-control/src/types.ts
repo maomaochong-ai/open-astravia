@@ -77,6 +77,8 @@ export interface RemoteSealed {
 
 export type RemoteRequestMethod =
 	| "project.list"
+	/** Sent only to a desktop that declares `projectCreate` (ADR-0227). */
+	| "project.create"
 	| "session.list"
 	| "session.create"
 	| "session.open"
@@ -289,6 +291,11 @@ export interface RemoteConnectionSnapshot extends RemoteDiagnostics {
 export type RemoteConnectionEvent =
 	/** Emitted once per handshake after successfully decrypting the peer's first session frame. */
 	| { readonly type: "peer-authenticated" }
+	/**
+	 * The peer resumed past what this journal holds and was told to resync. Events sent before
+	 * that may have been dropped as already seen, so state sent once per connection is due again.
+	 */
+	| { readonly type: "peer-resynced" }
 	| { readonly type: "state"; readonly state: RemoteConnectionState }
 	| { readonly type: "remote-request"; readonly request: RemoteRequest }
 	| { readonly type: "remote-event"; readonly event: RemoteEvent }

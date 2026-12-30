@@ -3,8 +3,18 @@ import { FarsightActivityPanel } from "./activity-panel";
 import { FarsightActivityStore, setFarsightActivityStore } from "./activity-store";
 import { FarsightCapsule } from "./capsule";
 import { FarsightCompanion } from "./companion";
+import { FarsightGuideOverlay } from "./guide-overlay";
+import {
+	EOU_SERVICE_ID,
+	ensureEouService,
+	maybeEnsureEouService,
+	stopEouService,
+	syncEouService,
+} from "./local-services";
+import { setHostDownloadsHost } from "./model-downloads";
 import { createFarsightRepository, setFarsightRepository } from "./repository";
 import { setFarsightRuntime } from "./runtime";
+import { setHostSpeechInput } from "./speech";
 import "./style.css";
 
 function speakLocally(text: string): void {
@@ -20,6 +30,15 @@ function speakLocally(text: string): void {
 	}
 }
 
+function FarsightGlobalSlot() {
+	return (
+		<>
+			<FarsightGuideOverlay />
+			<FarsightCapsule />
+		</>
+	);
+}
+
 export default definePlugin({
 	activate(ctx) {
 		const repository = createFarsightRepository(ctx.storage);
@@ -29,6 +48,7 @@ export default definePlugin({
 		const companion = new FarsightCompanion({
 			desktopControl: ctx.desktopControl,
 			ai: ctx.ai,
+			conversation: ctx.conversation,
 			repository,
 			store,
 			locale: () => ctx.i18n.locale,
@@ -37,7 +57,26 @@ export default definePlugin({
 			},
 			speak: speakLocally,
 		});
-		setFarsightRuntime({ companion, store });
+		const serviceDeps = { services: ctx.services, network: ctx.network, downloads: ctx.downloads };
+		setFarsightRuntime({
+			companion,
+			store,
+			speak: speakLocally,
+			eouService: {
+				ensure: async () => {
+					await ensureEouService(serviceDeps);
+				},
+				stop: async () => {
+					await stopEouService(serviceDeps);
+				},
+			},
+		});
+		setHostSpeechInput(ctx.speech);
+		setHostDownloadsHost(ctx.downloads);
+		const serviceSubscription = ctx.services.onStatusChange((status) => {
+			if (status.serviceId === EOU_SERVICE_ID) void syncEouService(serviceDeps);
+		});
+		void maybeEnsureEouService(serviceDeps).catch(() => undefined);
 
 		ctx.ui.registerActivityTab({
 			id: "activity",
@@ -48,10 +87,16 @@ export default definePlugin({
 			defaultWidth: 420,
 			initiallyVisible: true,
 		});
-		ctx.ui.registerGlobalSlot({ id: "capsule", component: FarsightCapsule });
+		ctx.ui.registerGlobalSlot({
+			id: "capsule",
+			component: FarsightGlobalSlot,
+		});
 
 		return () => {
 			companion.cancel();
+			serviceSubscription.dispose();
+			setHostSpeechInput(null);
+			setHostDownloadsHost(null);
 			setFarsightRuntime(null);
 			setFarsightActivityStore(null);
 			setFarsightRepository(null);

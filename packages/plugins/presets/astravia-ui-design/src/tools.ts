@@ -258,15 +258,20 @@ function lazyToolHandler<TInput>(
 	};
 }
 
+/** 建稿结果会催着走发牌流程，用户点了名的风格要在同一处给出岔路，否则模型只照着催的那句做。 */
+const NAMED_STYLE_FIRST =
+	'Most requests name no style: adjectives ("极简", "premium", "dark") and products mentioned for another reason ("syncs to Notion", "for Shopify sellers") do not count. Only when the user asked for the look of a named style ("in the Linear style", "玻璃拟态风格", "涂鸦风格"), call astravia_design_direction action "style" with that name and skip the rest unless it misses. In every other case: ';
+
 /** astravia_design_create 结果开头那句「先做什么」：没有方向就不许开画。 */
 function firstStep(dealt: { ask: readonly unknown[] } | null, awaitingProposal: boolean): string {
 	if (awaitingProposal) {
-		return "FIRST propose three directions with astravia_design_direction action \"propose\" as `direction.propose` describes, ask the user to pick when the result carries `ask`, choose, and apply its sheet — no frame before that. ";
+		return NAMED_STYLE_FIRST + "FIRST propose three directions with astravia_design_direction action \"propose\" as `direction.propose` describes, ask the user to pick when the result carries `ask`, choose, and apply its sheet — no frame before that. ";
 	}
 	if (!dealt) return "";
-	return dealt.ask.length > 0
+	const step = dealt.ask.length > 0
 		? "FIRST ask the user `direction.ask`, then choose with astravia_design_direction and apply its sheet — no frame before that. "
 		: "FIRST choose one of `direction.options` with astravia_design_direction and apply its sheet — no frame before that. ";
+	return NAMED_STYLE_FIRST + step;
 }
 
 /**
@@ -1080,11 +1085,11 @@ export function registerDesignTools(ctx: PluginContext): void {
 		name: "astravia_design_direction",
 		label: "%tool.astravia_design_direction%",
 		description:
-			'Set the art direction for a new landing page or app screens, so the look is decided instead of defaulted. Landing pages: `deal` returns three options drawn from a researched library. App screens: `propose` three directions of your own (the tool checks they avoid generated defaults and differ from each other); `deal` with `for: "app"` reprints how and some raw ingredients. Then `choose` one by id to get its direction sheet (theme.css tokens, fonts to install, composition), saved in the design as direction.json; `show` reprints it in a later turn; `redraw` re-deals one landing slot for a stated reason.\nDo NOT use when the design follows a style pack or DESIGN.md unless `keep` is ["palette","type"], for slides or posters, or for code in the user\'s own repository.\nOnly for the .astd design open on the canvas.',
+			'Set the art direction for a new landing page or app screens, so the look is decided instead of defaulted. Landing pages: `deal` returns three options drawn from a researched library. App screens: `propose` three directions of your own (the tool checks they avoid generated defaults and differ from each other); `deal` with `for: "app"` reprints how and some raw ingredients. Then `choose` one by id to get its direction sheet (theme.css tokens, fonts to install, composition), saved in the design as direction.json; `show` reprints it in a later turn; `redraw` re-deals one landing slot for a stated reason. `style` applies a ready-made style from the user\'s design library, for any product type, and only when the user named that style themselves (a product, "in the Linear style", or a named visual style, "Doodle Pop", "玻璃拟态", "涂鸦风格"); adjectives such as minimal, premium, playful or retro are not names and never use it.\nDo NOT use when the design follows a style pack or DESIGN.md unless `keep` is ["palette","type"], for slides or posters (except `style`), or for code in the user\'s own repository.\nOnly for the .astd design open on the canvas.',
 		parameters: {
 			type: "object",
 			properties: {
-				action: { type: "string", enum: ["deal", "propose", "choose", "show", "redraw"] },
+				action: { type: "string", enum: ["deal", "propose", "choose", "show", "redraw", "style"] },
 				for: {
 					type: "string",
 					enum: ["page", "app"],
@@ -1133,6 +1138,7 @@ export function registerDesignTools(ctx: PluginContext): void {
 					description: "choose: the user's picks for the questions in `ask`, by question id (the look answer is `id`).",
 				},
 				preferences: PREFERENCES_SCHEMA_SYNC,
+				style: { type: "string", description: "style: the style name exactly as the user said it." },
 				slot: {
 					type: "string",
 					description: "redraw (landing pages): direction, hero, type, palette, section:<role>.",

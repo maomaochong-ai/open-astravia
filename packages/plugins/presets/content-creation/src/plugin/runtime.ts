@@ -155,6 +155,17 @@ export class ContentCreationPluginRuntime {
 		this.ctx.ui.setPromptAttachment(attachment);
 	}
 
+	private selectedNodeIds: readonly string[] = [];
+
+	/** The canvas selection is also the default target for one-call generation tools. */
+	setSelectedNodeIds(nodeIds: readonly string[]): void {
+		this.selectedNodeIds = [...nodeIds];
+	}
+
+	readSelectedNodeIds(): readonly string[] {
+		return this.selectedNodeIds;
+	}
+
 	notifyError(message: string, error: unknown): void {
 		this.ctx.ui.notify({ message, error });
 	}

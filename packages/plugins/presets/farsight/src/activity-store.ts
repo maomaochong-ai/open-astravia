@@ -1,10 +1,19 @@
-import type { ActiveExecution, FarsightActivityEvent, FarsightActivityEventInput } from "./model";
+import type {
+	ActiveExecution,
+	FarsightActivityEvent,
+	FarsightActivityEventInput,
+	OperationStep,
+} from "./model";
 
 const MAX_EVENTS = 200;
 
 export interface FarsightActivityState {
 	active: ActiveExecution | null;
 	events: readonly FarsightActivityEvent[];
+	/** 当前保留在屏幕上的引导标注（新一轮指令或 clear 时清空）。 */
+	annotations: readonly OperationStep[];
+	/** Guide 模式下屏幕上保留的解答卡片文本。 */
+	answer: string | null;
 }
 
 type Listener = (state: FarsightActivityState) => void;
@@ -17,7 +26,12 @@ function createId(prefix: string): string {
 }
 
 export class FarsightActivityStore {
-	private state: FarsightActivityState = { active: null, events: [] };
+	private state: FarsightActivityState = {
+		active: null,
+		events: [],
+		annotations: [],
+		answer: null,
+	};
 	private readonly listeners = new Set<Listener>();
 
 	getState(): FarsightActivityState {
@@ -42,7 +56,7 @@ export class FarsightActivityStore {
 			round: 1,
 			steps: [...execution.steps],
 		};
-		this.set({ ...this.state, active });
+		this.set({ ...this.state, active, annotations: [], answer: null });
 		return active;
 	}
 
@@ -54,6 +68,27 @@ export class FarsightActivityStore {
 	clearActive(): void {
 		if (this.state.active === null) return;
 		this.set({ ...this.state, active: null });
+	}
+
+	/** 记录一条引导标注；同 id 覆盖，供下一步继续追加。 */
+	upsertAnnotation(step: OperationStep): void {
+		const id = step.id;
+		const existing = id ? this.state.annotations.findIndex((item) => item.id === id) : -1;
+		const annotations =
+			existing >= 0
+				? this.state.annotations.map((item, index) => (index === existing ? { ...step } : item))
+				: [...this.state.annotations, { ...step }];
+		this.set({ ...this.state, annotations });
+	}
+
+	setAnswer(text: string): void {
+		if (this.state.answer === text) return;
+		this.set({ ...this.state, answer: text });
+	}
+
+	clearAnnotations(): void {
+		if (this.state.annotations.length === 0 && this.state.answer === null) return;
+		this.set({ ...this.state, annotations: [], answer: null });
 	}
 
 	pushEvent(event: FarsightActivityEventInput): FarsightActivityEvent {

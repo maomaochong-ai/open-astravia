@@ -1570,12 +1570,10 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 			</div>
 			{data.status === "failed" && jobErrorMessage ? (
 				<div className="cc-node-error-strip nodrag nopan" role="alert" data-testid="node-error-strip" title={jobErrorMessage}>
-					<div style={{ display: "flex", flexDirection: "column", gap: "var(--od-space-6)", minWidth: 0 }}>
-						<div style={{ display: "flex", alignItems: "flex-start", gap: "var(--od-space-6)" }}>
-							<span className="cc-node-error-icon icon-[lucide--alert-triangle] block size-3.5 shrink-0" aria-hidden="true" />
-							<span className="cc-node-error-summary">{jobErrorMessage}</span>
-						</div>
-						<div style={{ display: "flex", flexWrap: "wrap", gap: "var(--od-space-6)" }}>
+					<span className="cc-node-error-icon icon-[lucide--alert-triangle] block size-3.5 shrink-0" aria-hidden="true" />
+					<span className="cc-node-error-summary">{jobErrorMessage}</span>
+					{rejectedInput || !data.locked ? (
+						<div className="cc-node-error-actions">
 							{rejectedInput ? (
 								<Button
 									type="button"
@@ -1603,7 +1601,7 @@ export const ContentNodeCard = memo(function ContentNodeCard({ id, data, draggin
 								</button>
 							) : null}
 						</div>
-					</div>
+					) : null}
 				</div>
 			) : null}
 			{definition.inputs.length > 0 ? (

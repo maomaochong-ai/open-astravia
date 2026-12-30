@@ -1,8 +1,8 @@
 /**
  * `astravia_design_direction`：发方向的 agent 工具。
  *
- * 一个工具、五个动作，而不是五个工具：工具描述每轮都在系统提示里，这一步只在新设计
- * 开头用一两次，不值得占五份描述。落地页走 deal（从研究库发牌），App 走 propose（agent
+ * 一个工具、六个动作，而不是六个工具：工具描述每轮都在系统提示里，这一步只在新设计
+ * 开头用一两次，不值得占六份描述。落地页走 deal（从研究库发牌），App 走 propose（agent
  * 自拟三案、工具校验，见 proposal.ts）。规则（何时发、怎么挑、挑完先改 theme.css）归 skill
  * 正文；这里的描述只说做什么、什么时候不用。
  */
@@ -39,6 +39,7 @@ import {
 	startProposal,
 } from "./record";
 import { readDirectionRecord, writeDirectionRecord } from "./direction-file";
+import { applyNamedStyle } from "./style-action";
 import { renderAppSheet, renderPageSheet } from "./sheet";
 import type { AppInput } from "./deal";
 
@@ -50,6 +51,7 @@ interface DirectionInput extends DealParams {
 	answers?: unknown;
 	preferences?: unknown;
 	id?: unknown;
+	style?: unknown;
 	slot?: unknown;
 	reason?: unknown;
 	options?: unknown;
@@ -95,11 +97,11 @@ export function registerDirectionTool(ctx: PluginContext, options: DirectionTool
 		name: DIRECTION_TOOL_NAME,
 		label: "%tool.astravia_design_direction%",
 		description:
-			'Set the art direction for a new landing page or app screens, so the look is decided instead of defaulted. Landing pages: `deal` returns three options drawn from a researched library. App screens: `propose` three directions of your own (the tool checks they avoid generated defaults and differ from each other); `deal` with `for: "app"` reprints how and some raw ingredients. Then `choose` one by id to get its direction sheet (theme.css tokens, fonts to install, composition), saved in the design as direction.json; `show` reprints it in a later turn; `redraw` re-deals one landing slot for a stated reason.\nDo NOT use when the design follows a style pack or DESIGN.md unless `keep` is ["palette","type"], for slides or posters, or for code in the user\'s own repository.\nOnly for the .astd design open on the canvas.',
+			'Set the art direction for a new landing page or app screens, so the look is decided instead of defaulted. Landing pages: `deal` returns three options drawn from a researched library. App screens: `propose` three directions of your own (the tool checks they avoid generated defaults and differ from each other); `deal` with `for: "app"` reprints how and some raw ingredients. Then `choose` one by id to get its direction sheet (theme.css tokens, fonts to install, composition), saved in the design as direction.json; `show` reprints it in a later turn; `redraw` re-deals one landing slot for a stated reason. `style` applies a ready-made style from the user\'s design library, for any product type, and only when the user named that style themselves (a product, "in the Linear style", or a named visual style, "Doodle Pop", "玻璃拟态", "涂鸦风格"); adjectives such as minimal, premium, playful or retro are not names and never use it.\nDo NOT use when the design follows a style pack or DESIGN.md unless `keep` is ["palette","type"], for slides or posters (except `style`), or for code in the user\'s own repository.\nOnly for the .astd design open on the canvas.',
 		parameters: {
 			type: "object",
 			properties: {
-				action: { type: "string", enum: ["deal", "propose", "choose", "show", "redraw"] },
+				action: { type: "string", enum: ["deal", "propose", "choose", "show", "redraw", "style"] },
 				for: {
 					type: "string",
 					enum: ["page", "app"],
@@ -148,6 +150,7 @@ export function registerDirectionTool(ctx: PluginContext, options: DirectionTool
 					description: "choose: the user's picks for the questions in `ask`, by question id (the look answer is `id`).",
 				},
 				preferences: PREFERENCES_SCHEMA,
+				style: { type: "string", description: "style: the style name exactly as the user said it." },
 				slot: {
 					type: "string",
 					description: "redraw (landing pages): direction, hero, type, palette, section:<role>.",
@@ -176,6 +179,8 @@ export function registerDirectionTool(ctx: PluginContext, options: DirectionTool
 			const writeRecord = (record: DirectionRecord) => writeDirectionRecord(host.fs, dirPath, record);
 
 			try {
+				if (input.action === "style") return await applyNamedStyle(ctx, host.fs, target, input.style);
+
 				const dealSession = await openDealSession(ctx);
 				const { lib, dealer, history } = dealSession;
 
@@ -287,7 +292,7 @@ export function registerDirectionTool(ctx: PluginContext, options: DirectionTool
 					};
 				}
 
-				throw new DirectionError('Pass `action`: "deal", "propose", "choose", "show" or "redraw".');
+				throw new DirectionError('Pass `action`: "deal", "propose", "choose", "show", "redraw" or "style".');
 			} catch (error) {
 				if (error instanceof DirectionError) return { ok: false, error: error.message };
 				throw error;

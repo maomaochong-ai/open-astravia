@@ -2032,7 +2032,11 @@ export const DesignCanvas = memo(function DesignCanvas({
 			className={`relative h-full w-full select-none overflow-hidden outline-none astravia-design-canvas-bg ${
 				view.interacting ? "astravia-design-interacting" : ""
 			} ${isDraggingCanvas ? "astravia-design-dragging" : ""}`}
-			style={{ cursor }}
+			// opacity 不是 1：逼合成器先把整块画布合成一张，再按面板的左上圆角裁一次。
+			// 否则 frame 与顶部渐隐层各自成合成层、各裁各的，弧线上的半透明像素盖不严，
+			// 深色主题下浅色设计稿会沿圆角透出一圈亮边。isolation 实测无效；filter 有效，
+			// 但会成为 fixed 后代的包含块，右键菜单会错位。
+			style={{ cursor, opacity: 0.999 }}
 			tabIndex={-1}
 			role="application"
 			// 画布是自己的操作面，任何位置都不弹浏览器原生菜单；frame 上的右键由

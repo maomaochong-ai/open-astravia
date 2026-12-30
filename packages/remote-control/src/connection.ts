@@ -535,6 +535,7 @@ export class RemoteConnection {
 				// The tail was evicted; the peer must reload state instead of
 				// waiting for a continuous sequence that no longer exists.
 				await this.emitEvent("session.resync");
+				this.emit({ type: "peer-resynced" });
 				return;
 			}
 			// Keys exist as soon as the handshake derived them, which can be a

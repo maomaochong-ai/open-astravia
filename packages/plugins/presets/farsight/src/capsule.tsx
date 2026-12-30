@@ -1,16 +1,28 @@
 import { useTranslation } from "@astravia-org/plugin-sdk";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { AMPHION_LIVE_WS_URL, type AmphionLiveHandle, startAmphionLiveSession } from "./duplex-client";
+import {
+	AMPHION_LIVE_WS_URL,
+	type AmphionLiveHandle,
+	createDelegateQueue,
+	type DelegateQueue,
+	startAmphionLiveSession,
+} from "./duplex-client";
+import { decideTurnComplete, mergeTranscript } from "./eou";
+import { LocalUtteranceCapture, transcribeLocally } from "./local-stt";
 import { readFarsightPrefs, subscribeFarsightPrefs, writeFarsightPrefs } from "./preferences";
 import { getFarsightRuntime } from "./runtime";
 import { getHostSpeechInput, type HostSpeechInputEvent, type HostSpeechInputStatus } from "./speech";
+import { stripConsumedPrefix, takeFinishedClauses } from "./transcript-clauses";
+import { appendLevel, levelsForDisplay } from "./voice-levels";
 import type { FarsightMode, FarsightPrefs } from "./model";
 
 const POSITION_KEY = "astravia.farsight.orb-position";
 
 function usePrefs(): FarsightPrefs {
-	return useSyncExternalStore(subscribeFarsightPrefs, readFarsightPrefs, readFarsightPrefs);
+	const [prefs, setPrefs] = useState<FarsightPrefs>(readFarsightPrefs);
+	useEffect(() => subscribeFarsightPrefs(setPrefs), []);
+	return prefs;
 }
 
 function useActivityStatus(): { listening: boolean; partial: string; lastText: string } {
@@ -63,7 +75,54 @@ export function FarsightCapsule(): JSX.Element | null {
 	const [position, setPosition] = useState(() => readPosition() ?? { x: 0, y: 0 });
 	const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
 	const duplexRef = useRef<AmphionLiveHandle | null>(null);
+	const delegateQueueRef = useRef<DelegateQueue | null>(null);
+	const localCaptureRef = useRef<LocalUtteranceCapture | null>(null);
+	const pendingTranscriptRef = useRef("");
+	const consumedPartialRef = useRef("");
+	const incrementalChainRef = useRef<Promise<void>>(Promise.resolve());
 	const [duplexOn, setDuplexOn] = useState(false);
+	const [localRecording, setLocalRecording] = useState(false);
+	const [localBusy, setLocalBusy] = useState(false);
+	const [levels, setLevels] = useState<number[]>([]);
+
+	const getDelegateQueue = useCallback((): DelegateQueue => {
+		if (!delegateQueueRef.current) {
+			delegateQueueRef.current = createDelegateQueue(async (text) => {
+				await getFarsightRuntime()?.companion.handleTranscript(text, "duplex");
+			});
+		}
+		return delegateQueueRef.current;
+	}, []);
+
+	/** 结束本地整句录音：编码 WAV → SenseVoice/Whisper 转写；服务不可用时回退宿主流式识别。 */
+	const finishLocalCapture = useCallback(async () => {
+		const capture = localCaptureRef.current;
+		if (!capture) return;
+		localCaptureRef.current = null;
+		setLocalRecording(false);
+		setLevels([]);
+		const wav = await capture.stop().catch(() => null);
+		if (!wav) return;
+		setLocalBusy(true);
+		const result = await transcribeLocally(wav).catch(() => null);
+		setLocalBusy(false);
+		if (result) {
+			if (result.text) {
+				window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: result.text }));
+				await getFarsightRuntime()?.companion.handleTranscript(result.text, "local");
+			}
+			return;
+		}
+		getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.localFallback") });
+		const speech = getHostSpeechInput();
+		if (!speech) return;
+		try {
+			const started = await speech.start();
+			setSessionId(started.sessionId);
+		} catch {
+			setSessionId(null);
+		}
+	}, [t]);
 
 	useEffect(() => {
 		const speech = getHostSpeechInput();
@@ -77,11 +136,44 @@ export function FarsightCapsule(): JSX.Element | null {
 			}
 			if (event.type === "partial") {
 				window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: event.text }));
+				// 流式识别边说边执行：已以标点收尾的子句立即提交，剩余部分等最终转写。
+				const prefs = readFarsightPrefs();
+				if (prefs.sttEngine === "stream" && prefs.mode === "drive") {
+					const { clauses, consumed } = takeFinishedClauses(event.text, consumedPartialRef.current);
+					if (clauses.length > 0) {
+						consumedPartialRef.current = consumed;
+						for (const clause of clauses) {
+							incrementalChainRef.current = incrementalChainRef.current
+								.then(async () => {
+									await runtime?.companion.handleTranscript(clause, "stream");
+								})
+								.catch(() => undefined);
+						}
+					}
+				}
 				return;
 			}
 			if (event.type === "final") {
-				const engine = readFarsightPrefs().sttEngine;
-				void runtime?.companion.handleTranscript(event.text, engine === "duplex" ? "duplex" : engine === "local" ? "local" : "stream");
+				const consumed = consumedPartialRef.current;
+				consumedPartialRef.current = "";
+				const finalText = consumed ? stripConsumedPrefix(event.text, consumed) : event.text;
+				if (!finalText.trim()) return;
+				const merged = mergeTranscript(pendingTranscriptRef.current, finalText);
+				void (async () => {
+					const complete = await decideTurnComplete(merged);
+					if (!complete) {
+						pendingTranscriptRef.current = merged;
+						window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: merged }));
+						return;
+					}
+					pendingTranscriptRef.current = "";
+					// 与提前执行的子句串行，避免同一轮指令并发执行。
+					incrementalChainRef.current = incrementalChainRef.current
+						.then(async () => {
+							await runtime?.companion.handleTranscript(merged, "stream");
+						})
+						.catch(() => undefined);
+				})();
 			}
 		};
 		const dispose = speech.onEvent(onEvent);
@@ -89,38 +181,56 @@ export function FarsightCapsule(): JSX.Element | null {
 			dispose();
 			duplexRef.current?.stop();
 			duplexRef.current = null;
+			localCaptureRef.current?.cancel();
+			localCaptureRef.current = null;
+			delegateQueueRef.current?.clear();
 		};
 	}, [runtime]);
 
 	const toggleMic = useCallback(async () => {
+		if (localCaptureRef.current) {
+			await finishLocalCapture();
+			return;
+		}
 		const speech = getHostSpeechInput();
 		if (duplexRef.current) {
 			duplexRef.current.stop();
 			duplexRef.current = null;
+			delegateQueueRef.current?.clear();
 			setDuplexOn(false);
+			setLevels([]);
 			return;
 		}
-		if (!speech) return;
 		if (sessionId) {
-			await speech.stop(sessionId).catch(() => undefined);
+			await speech?.stop(sessionId).catch(() => undefined);
+			pendingTranscriptRef.current = "";
+			consumedPartialRef.current = "";
 			setSessionId(null);
 			return;
 		}
-		if (readFarsightPrefs().duplex) {
+		const prefs = readFarsightPrefs();
+		if (prefs.duplex) {
 			try {
 				const handle = await startAmphionLiveSession({
 					wsUrl: AMPHION_LIVE_WS_URL,
 					locale: navigator.language || "zh-CN",
 					sceneInstructions: t("capsule.duplexScene"),
 					onReady: () => setDuplexOn(true),
-					onReplyText: () => undefined,
-					onDelegate: (text) => void runtime?.companion.handleTranscript(text, "duplex"),
+					onLevels: (next) =>
+						setLevels((prev) => next.reduce((acc, value) => appendLevel(acc, (value / 20) * 100), prev)),
+					onReplyText: (text, isFinal) => {
+						window.dispatchEvent(new CustomEvent("astravia:farsight-partial", { detail: text }));
+						if (isFinal && readFarsightPrefs().ttsOn) getFarsightRuntime()?.speak?.(text);
+					},
+					onDelegate: (text) => getDelegateQueue().enqueue(text),
 					onYield: () => undefined,
 					onFallback: () => {
-					duplexRef.current = null;
-					setDuplexOn(false);
-					runtime?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
-				},
+						duplexRef.current = null;
+						delegateQueueRef.current?.clear();
+						setDuplexOn(false);
+						setLevels([]);
+						getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
+					},
 				});
 				duplexRef.current = handle;
 				setDuplexOn(true);
@@ -128,16 +238,34 @@ export function FarsightCapsule(): JSX.Element | null {
 			} catch {
 				duplexRef.current = null;
 				setDuplexOn(false);
-				runtime?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
+				getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.duplexFallback") });
 			}
 		}
+		if (prefs.sttEngine === "local") {
+			try {
+				setLevels([]);
+				const capture = new LocalUtteranceCapture({
+					onSilence: () => void finishLocalCapture(),
+					onLevel: (level) => setLevels((prev) => appendLevel(prev, level * 100)),
+				});
+				await capture.start();
+				localCaptureRef.current = capture;
+				setLocalRecording(true);
+				return;
+			} catch {
+				getFarsightRuntime()?.store.pushEvent({ type: "service", text: t("capsule.localFallback") });
+			}
+		}
+		if (!speech) return;
+		pendingTranscriptRef.current = "";
+		consumedPartialRef.current = "";
 		try {
 			const started = await speech.start();
 			setSessionId(started.sessionId);
 		} catch {
 			setSessionId(null);
 		}
-	}, [sessionId, runtime, t]);
+	}, [finishLocalCapture, getDelegateQueue, sessionId, t]);
 
 	const submitDraft = useCallback(async () => {
 		const text = draft.trim();
@@ -184,8 +312,10 @@ export function FarsightCapsule(): JSX.Element | null {
 		);
 	}
 
-	const listening = sessionId !== null || duplexOn || speechStatus?.phase === "listening";
+	const listening =
+		sessionId !== null || duplexOn || localRecording || localBusy || speechStatus?.phase === "listening";
 	const busy = runtime?.companion.isBusy() ?? false;
+	const displayLevels = levelsForDisplay(levels);
 
 	if (prefs.collapsed) {
 		return (
@@ -221,6 +351,17 @@ export function FarsightCapsule(): JSX.Element | null {
 					<span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]">
 						{busy ? t("capsule.executing") : listening ? t("capsule.listening") : t("panel.idle")}
 					</span>
+					{listening && displayLevels.length > 0 && (
+						<span data-farsight-levels="" aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
+							{displayLevels.map((height, index) => (
+								<span
+									key={index}
+									className="w-[3px] rounded-full bg-[var(--primary)]"
+									style={{ height: `${height}%` }}
+								/>
+							))}
+						</span>
+					)}
 				</div>
 				<div className="flex items-center gap-1">
 					<button
@@ -307,13 +448,29 @@ export function FarsightCapsule(): JSX.Element | null {
 				</button>
 				<button
 					type="button"
+					aria-pressed={prefs.controlTarget === "frontmost"}
+					aria-label={t("capsule.controlTarget")}
+					onClick={() =>
+						writeFarsightPrefs({ controlTarget: prefs.controlTarget === "frontmost" ? "own-window" : "frontmost" })
+					}
+					className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
+						prefs.controlTarget === "frontmost"
+							? "bg-[var(--primary)]/15 text-[var(--primary)]"
+							: "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
+					}`}
+				>
+					<span className="icon-[solar--monitor-linear] h-3.5 w-3.5" />
+					{t(prefs.controlTarget === "frontmost" ? "capsule.targetFrontmost" : "capsule.targetOwn")}
+				</button>
+				<button
+					type="button"
 					aria-pressed={prefs.duplex}
 					onClick={() => writeFarsightPrefs({ duplex: !prefs.duplex, sttEngine: !prefs.duplex ? "duplex" : "stream" })}
 					className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] ${
 						prefs.duplex ? "bg-[var(--primary)]/15 text-[var(--primary)]" : "bg-[var(--foreground)]/[0.06] text-[var(--muted-foreground)]"
 					}`}
 				>
-					<span className="icon-[solar--sound-wave-linear] h-3.5 w-3.5" />
+					<span className="icon-[solar--microphone-3-linear] h-3.5 w-3.5" />
 					{t("capsule.duplex")}
 				</button>
 				<button

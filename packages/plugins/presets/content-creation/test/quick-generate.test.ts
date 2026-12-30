@@ -59,7 +59,7 @@ function createMemoryRepository(): ContentProjectRepository {
 	};
 }
 
-function createQuickGenerateHarness() {
+function createQuickGenerateHarness(selectedNodeIds: readonly string[] = []) {
 	const workspace = new ContentCreationWorkspace(createMemoryRepository());
 	const runNode = vi.fn(async (cwd: string | null, _nodeId: string) => await workspace.load(cwd));
 	const generation = {
@@ -81,7 +81,8 @@ function createQuickGenerateHarness() {
 		ui: { openActivityTab },
 	} as unknown as PluginContext;
 	const localAssets = { list: vi.fn(), import: vi.fn() } as unknown as ContentLocalAssetService;
-	registerContentCreationTools(ctx, agent, runApprovals, localAssets);
+	let selection: readonly string[] = selectedNodeIds;
+	registerContentCreationTools(ctx, agent, runApprovals, localAssets, () => selection);
 	const executeTool = registered.get(CONTENT_EXECUTE_TOOL_NAME);
 	if (!executeTool) throw new Error("execute tool was not registered");
 	return {
@@ -90,6 +91,9 @@ function createQuickGenerateHarness() {
 		runApprovals,
 		runNode,
 		openActivityTab,
+		setSelection: (nodeIds: readonly string[]) => {
+			selection = nodeIds;
+		},
 		generate: (input: Record<string, unknown>) =>
 			executeTool.handler({
 				session: { id: "session", cwd: "C:/project" },
@@ -161,6 +165,67 @@ describe("one-call content generation", () => {
 		await agent.startRun(result.run.id);
 		await vi.waitFor(() => expect(agent.getRun(result.run.id)?.status).toBe("succeeded"));
 		expect(runNode).toHaveBeenCalledWith("C:/project", result.nodeId);
+	});
+
+	it("reuses the single selected image-generator node instead of adding another node", async () => {
+		const { generate, workspace, setSelection } = createQuickGenerateHarness();
+		const created = await generate({ kind: "image", prompt: "first prompt" }) as { nodeId: string };
+		setSelection([created.nodeId]);
+
+		const result = await generate({ kind: "image", prompt: "updated prompt", aspectRatio: "16:9" }) as {
+			ok: boolean;
+			nodeId: string;
+			reused: boolean;
+		};
+
+		expect(result).toMatchObject({ ok: true, nodeId: created.nodeId, reused: true });
+		const project = await workspace.load("C:/project");
+		expect(project.graph.nodes).toHaveLength(1);
+		expect(project.graph.nodes[0]).toMatchObject({
+			id: created.nodeId,
+			kind: "image-generator",
+			data: expect.objectContaining({ prompt: "updated prompt", aspectRatio: "16:9" }),
+		});
+	});
+
+	it("updates an explicit targetNodeId for an existing video-generator node", async () => {
+		const { generate, workspace } = createQuickGenerateHarness();
+		const created = await generate({ kind: "video", promptPlan: createTextToVideoPlan(), duration: 5 }) as {
+			nodeId: string;
+		};
+
+		const result = await generate({
+			kind: "video",
+			targetNodeId: created.nodeId,
+			promptPlan: createTextToVideoPlan(),
+			duration: 8,
+		}) as { ok: boolean; nodeId: string; reused: boolean };
+
+		expect(result).toMatchObject({ ok: true, nodeId: created.nodeId, reused: true });
+		const project = await workspace.load("C:/project");
+		expect(project.graph.nodes).toHaveLength(1);
+		expect(project.graph.nodes[0]).toMatchObject({
+			id: created.nodeId,
+			kind: "video-generator",
+			data: expect.objectContaining({ duration: 8 }),
+		});
+	});
+
+	it("rejects a targetNodeId whose kind does not match the requested generation", async () => {
+		const { generate, workspace } = createQuickGenerateHarness();
+		const image = await generate({ kind: "image", prompt: "hero" }) as { nodeId: string };
+
+		const result = await generate({
+			kind: "video",
+			targetNodeId: image.nodeId,
+			promptPlan: createTextToVideoPlan(),
+		}) as { ok: boolean; error: string };
+
+		expect(result).toMatchObject({
+			ok: false,
+			error: "targetNodeId must identify an existing video-generator node",
+		});
+		expect((await workspace.load("C:/project")).graph.nodes).toHaveLength(1);
 	});
 
 	it("binds already-imported reference assets to the generated image node", async () => {

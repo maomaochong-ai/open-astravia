@@ -1,3 +1,4 @@
+import type { PluginContext } from "@astravia-org/plugin-sdk";
 import { designMdWithFrontmatter } from "../design-systems/apply";
 import type { DesignResource, DesignResourceRole, DesignSystem } from "../design-systems/types";
 import { getPluginCtx } from "../plugin-context";
@@ -94,18 +95,29 @@ const BINARY_TIMEOUT_MS = 20_000;
 export async function installSystemResources(system: DesignSystem, cwd: string): Promise<StartedFromSystem> {
 	const ctx = getPluginCtx();
 	const resourcesDir = `${DESIGN_RESOURCES_DIR}/${system.id}`;
-	const written = await writeResources(system, `${cwd}/${resourcesDir}`);
-	// 清单跟着资料走：一份都没落下来就不写，免得 skill 引着 agent 去读一个空包。
-	if (written.length > 0) {
-		await ctx.fs
-			.writeFile(`${cwd}/${resourcesDir}/${RESOURCE_INDEX_FILE}`, buildResourceIndex(system.name, written))
-			.catch(() => {});
-	}
+	const written = await writeSystemPack(ctx, system, `${cwd}/${resourcesDir}`);
 	return { cwd, resourcesDir, written: written.map((resource) => resource.path) };
 }
 
-async function writeResources(system: DesignSystem, targetRoot: string): Promise<DesignResource[]> {
-	const ctx = getPluginCtx();
+/** 把一套体系的资料连同 `INDEX.md` 写进 `targetRoot`，返回实际写成功的资源。 */
+export async function writeSystemPack(
+	io: Pick<PluginContext, "fs" | "network">,
+	system: DesignSystem,
+	targetRoot: string,
+): Promise<DesignResource[]> {
+	const written = await writeResources(io, system, targetRoot);
+	// 清单跟着资料走：一份都没落下来就不写，免得 skill 引着 agent 去读一个空包。
+	if (written.length > 0) {
+		await io.fs.writeFile(`${targetRoot}/${RESOURCE_INDEX_FILE}`, buildResourceIndex(system.name, written)).catch(() => {});
+	}
+	return written;
+}
+
+async function writeResources(
+	ctx: Pick<PluginContext, "fs" | "network">,
+	system: DesignSystem,
+	targetRoot: string,
+): Promise<DesignResource[]> {
 	const written: DesignResource[] = [];
 	for (const resource of system.resources) {
 		const target = `${targetRoot}/${resource.path}`;
@@ -148,13 +160,7 @@ export async function startDesignFromSystem(
 	// 项目名由用户在对话框里给：他点的是风格，不是在给项目起名。
 	const { cwd } = await createDesignProject(projectName);
 	const resourcesDir = `${DESIGN_RESOURCES_DIR}/${system.id}`;
-	const written = await writeResources(system, `${cwd}/${resourcesDir}`);
-	// 清单跟着资料走：一份都没落下来就不写，免得 skill 引着 agent 去读一个空包。
-	if (written.length > 0) {
-		await ctx.fs
-			.writeFile(`${cwd}/${resourcesDir}/${RESOURCE_INDEX_FILE}`, buildResourceIndex(system.name, written))
-			.catch(() => {});
-	}
+	const written = await writeSystemPack(ctx, system, `${cwd}/${resourcesDir}`);
 	await ctx.official.navigation.open({
 		target: "new-session",
 		cwd,

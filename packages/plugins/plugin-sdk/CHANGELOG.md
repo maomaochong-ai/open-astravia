@@ -4,6 +4,8 @@ All notable changes to `@astravia-org/plugin-sdk` are documented in this file.
 
 ## [Unreleased]
 
+- `ctx.ui.registerToolCallSlot` 新增可选的 `foldable`，需要 Plugin API `^2.24.0`：工具调用留在折叠的工作过程里，插件的视图就是其中那一行，没有再展开的一层，适合过程记录而不是交付物。这类工具不会多出 `md_intro` 参数，codemode 脚本仍可调用；手机端按普通工具行显示。缺省行为不变，旧宿主忽略这个选项。
+- `ctx.ui.openWorkspaceView(viewId, { params })`
 - 官方插件 `ctx.official.skills` 新增蜂巢技能的 `readSwarm` / `createSwarm` / `updateSwarm` / `deleteSwarm`，`list` 结果新增 `swarm: { color }` 标记；`ctx.official.mcp` 的读写接口新增可选配置落点 `PluginOfficialMcpTarget`（`scope`/`cwd`），可按全局或项目层管理。
 - `registerHook` 新增事件 `AssistantMessagePreCommit`，需要 Plugin API `^2.21.0`：模型写完一条回复、还没显示和保存时先交给插件检查，返回 `reject` 与 `feedback` 就在后台让模型重写。此前只能用 `Stop` 的 `continue-agent`，不合格的回复和打回原因都会显示给用户并留在历史里。`maxRetries`（缺省 3，最多 10）限制重写次数，`onExhausted` 决定用完后交出最后一次回复还是显示错误。注册后该会话场景内的回复不再逐字显示，要等检查通过。`Stop` 的行为不变。
 

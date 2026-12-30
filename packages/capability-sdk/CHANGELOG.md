@@ -6,6 +6,7 @@ All notable changes to `@astravia-org/capability-sdk` are documented in this fil
 
 ### Added
 
+- Navigation domain: `HostedRouteRef.params` carries up to 32 string parameters to a hosted page, so a plugin can open its view on a specific item instead of the start page. Additive on version 1.
 - MCP server capabilities accept an optional `scope` (`global` | `project`) and project root `cwd` on list/get/upsert/set-enabled/remove; list and detail outputs gain optional `scope` and `readOnly`.
 - Skill domain: `SkillInfo.swarm` marks swarm skills; `skill.swarm.read` / `create` / `update` / `delete` capabilities and `SwarmSkillDocument` / `SwarmSkillCreateInput` / `SwarmSkillUpdateInput` / `SwarmSkillDeleteResult` types are available to official plugins.
 

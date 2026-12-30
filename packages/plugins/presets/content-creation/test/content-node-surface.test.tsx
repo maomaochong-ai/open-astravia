@@ -409,10 +409,10 @@ describe("ContentNodeSurface", () => {
 	});
 
 	it("waits for the node to approach the viewport before mounting remote media", async () => {
-		let callback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+		const callbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
 		class FakeIntersectionObserver {
 			constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
-				callback = cb;
+				callbacks.push(cb);
 			}
 			observe() {}
 			disconnect() {}
@@ -430,8 +430,10 @@ describe("ContentNodeSurface", () => {
 				/>,
 			);
 			expect(container.querySelector("video")).toBeNull();
-			expect(callback).toBeTypeOf("function");
-			callback!([{ isIntersecting: true }]);
+			expect(callbacks).toHaveLength(1);
+			callbacks[0]!([{ isIntersecting: true }]);
+			await waitFor(() => expect(callbacks.length).toBeGreaterThan(1));
+			callbacks[1]!([{ isIntersecting: true }]);
 			await waitFor(() => expect(container.querySelector("video")).toBeTruthy());
 			expect(container.querySelector("video")?.getAttribute("src")).toBe("https://cdn.example/clip.mp4");
 		} finally {

@@ -15,6 +15,7 @@ export type {
 	PluginAgentManifest,
 	PluginBrowserManifest,
 	PluginCliProviderManifest,
+	PluginOAuthProviderManifest,
 	PluginServiceArtifact,
 	PluginServicePlatform,
 	PluginServiceProviderManifest,
@@ -55,6 +56,10 @@ export type {
 } from "./file-explorer.js";
 export type { PluginFileIconAssociations, PluginFileIconTheme } from "./file-explorer.js";
 
+// Projects and spaces
+export type { PluginProject, PluginProjectListOptions, PluginProjectsApi } from "./projects.js";
+export type { PluginSpace, PluginSpacesApi } from "./projects.js";
+
 // Conversation
 export type {
 	ConversationState,
@@ -81,6 +86,7 @@ export type {
 	PluginNavBadge,
 	PluginNavBadgeTone,
 	PluginWorkspaceViewProps,
+	PluginOpenWorkspaceViewOptions,
 	PluginWorkspaceViewContribution,
 	PluginWorkspaceViewHeader,
 	PluginSidebarState,
@@ -115,6 +121,7 @@ export type {
 	PluginToolCallSlotContribution,
 	PluginTurnCardContribution,
 	PluginNotifyOptions,
+	PluginNotification,
 	PluginHeaderActionContribution,
 	PluginHeaderActionMenuItem,
 	PluginHeaderActionMenuItemKind,
@@ -285,6 +292,10 @@ export type {
 export type {
 	PluginFsEntry,
 	PluginFsFileRef,
+	PluginFsGrant,
+	PluginFsGrantAccess,
+	PluginFsPickDirectoryOptions,
+	PluginFsPickFileOptions,
 	PluginFsListFilesRecursiveOptions,
 	PluginFsBinaryReadResult,
 	PluginFsStatResult,
@@ -355,6 +366,9 @@ export type {
 	PluginDesktopElementSnapshotInput,
 	PluginDesktopLaunchAppInput,
 	PluginDesktopLaunchAppResult,
+	PluginDesktopOverlayAnnotation,
+	PluginDesktopOverlayBox,
+	PluginDesktopOverlayInput,
 	PluginDesktopPermissionKind,
 	PluginDesktopPermissionRequestInput,
 	PluginDesktopPermissionRequestResult,
@@ -363,6 +377,20 @@ export type {
 	PluginDesktopScreenSnapshotInput,
 	PluginDesktopTarget,
 } from "./desktop-control.js";
+export type {
+	PluginSpeechApi,
+	PluginSpeechErrorCode,
+	PluginSpeechEvent,
+	PluginSpeechPhase,
+	PluginSpeechStatus,
+} from "./speech.js";
+export type {
+	PluginDownloadEvent,
+	PluginDownloadItem,
+	PluginDownloadsApi,
+	PluginDownloadStartParams,
+	PluginDownloadStatus,
+} from "./downloads.js";
 export type {
 	PluginCaptureApi,
 	PluginOffscreenCaptureOptions,
@@ -455,6 +483,7 @@ export type {
 	PluginPutBlobFromFileInput,
 	PluginStorageApi,
 	PluginStorageChange,
+	PluginStorageChangeEvent,
 	PluginStorageCommitOptions,
 	PluginStorageCommitResult,
 	PluginStorageEncoding,
@@ -532,3 +561,12 @@ export {
 // Host-rendered model picker (same component as the chat input bar)
 export type { PluginModelPickerProps, PluginModelPickerReasoning } from "./model-picker.js";
 export { ModelPicker } from "./model-picker.js";
+
+// Host-scheduled background tasks
+export type { PluginScheduleApi, PluginScheduleHandle, PluginScheduleInterval, PluginScheduleProgress, PluginScheduleRunContext, PluginScheduleStatus, PluginScheduleTask } from "./schedule.js";
+
+// Ability catalog
+export type { PluginAbilitiesApi, PluginAbilityInfo, PluginAbilityQuery, PluginAbilityResult, PluginAbilitySearchField, PluginAbilityType } from "./abilities.js";
+
+// OAuth connections
+export type { PluginConnectionClient, PluginConnectionStatus, PluginConnectionsApi } from "./connections.js";

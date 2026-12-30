@@ -111,7 +111,7 @@ async function flush(): Promise<void> {
 }
 
 function toggle(): { design: HTMLButtonElement; interaction: HTMLButtonElement } {
-	const group = host.querySelector('[role="radiogroup"]');
+	const group = host.querySelector('[role="group"][aria-label="interaction.toggle.label"]');
 	if (!group) throw new Error("mode toggle not rendered");
 	const [design, interaction] = [...group.querySelectorAll("button")];
 	if (!design || !interaction) throw new Error("mode toggle buttons missing");
@@ -147,8 +147,8 @@ it("默认在设计模式，两个选项都在同一组里", async () => {
 	const { design, interaction } = toggle();
 	expect(design.textContent).toBe("interaction.toggle.design");
 	expect(interaction.textContent).toBe("interaction.toggle.interaction");
-	expect(design.getAttribute("aria-checked")).toBe("true");
-	expect(interaction.getAttribute("aria-checked")).toBe("false");
+	expect(design.getAttribute("aria-pressed")).toBe("true");
+	expect(interaction.getAttribute("aria-pressed")).toBe("false");
 	expect(interaction.disabled).toBe(false);
 });
 

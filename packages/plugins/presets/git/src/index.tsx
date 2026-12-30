@@ -1,7 +1,6 @@
-import { definePlugin } from "@astravia-org/plugin-sdk";
+import { type PluginContext, definePlugin } from "@astravia-org/plugin-sdk";
+import { type ComponentType, lazy, Suspense } from "react";
 import "./style.css";
-import { GitPanel } from "./components/GitPanel";
-import { GitSettingsView } from "./components/GitSettingsView";
 import { GitTurnCard } from "./components/GitTurnCard";
 import { useGitHeaderAction } from "./components/HeaderStatusAction";
 import { GitIcon } from "./components/icons";
@@ -9,6 +8,7 @@ import { useGitTabMeta } from "./components/useGitTabMeta";
 import {
 	emitRefreshSignal,
 	invalidateGitTabProbe,
+	onRefreshSignal,
 	setAiApi,
 	setConversationApi,
 	setFsApi,
@@ -20,9 +20,72 @@ import {
 	setStorageApi,
 	setUiApi,
 } from "./git/runtime";
+import { parseStatus } from "./git/parseStatus";
+import { resolveRepoAnchor, statusPorcelain } from "./git/run";
+import { FileStatusBadges } from "./git/statusBadges";
+import { createStatusRefresher, type StatusRefresher } from "./git/statusRefresher";
 import { CHANGES_TAB_ID } from "./git/tab-visibility";
 import { registerTurnLedger } from "./git/turnLedger";
 import { handleConversationEvent, handleSessionRunning, hydrateTurnReviews } from "./git/turnReview";
+
+/**
+ * 面板与设置页按需懒加载：避免启动时把 `@pierre/diffs` 及其高亮引擎随入口 chunk
+ * 一并求值进主渲染进程，仅在用户实际打开 Git 面板或设置页时加载。
+ */
+function lazySurface<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): (props: P) => JSX.Element {
+	const Lazy = lazy(load);
+	return function LazyGitSurface(props: P) {
+		return (
+			<Suspense fallback={null}>
+				<Lazy {...props} />
+			</Suspense>
+		);
+	};
+}
+
+const GitPanel = lazySurface(async () => ({ default: (await import("./components/GitPanel")).GitPanel }));
+const GitSettingsView = lazySurface(async () => ({
+	default: (await import("./components/GitSettingsView")).GitSettingsView,
+}));
+
+/**
+ * 文件树右侧的一字状态标记（M/A/D/R/U）。宿主已有的插件装饰管线就能画：这里只维护
+ * 「工作区根 → 仓库相对状态」的内存索引，行渲染时查表，不跑命令。
+ */
+function startStatusBadges(ctx: PluginContext): StatusBadgeRuntime | null {
+	// 清单升级过但权限还没授予时，别让这一块把整个 Git 面板一起带下去。
+	if (!ctx.permissions.has("ui.file-explorer.decorations") || !ctx.permissions.has("workspace.read")) return null;
+
+	const badges = new FileStatusBadges();
+	const refresher: StatusRefresher = createStatusRefresher({
+		listRoots: () => ctx.fileExplorer.getWorkspaceRoots(),
+		resolveRepo: resolveRepoAnchor,
+		readStatus: async (root) => parseStatus(await statusPorcelain(root)),
+		applySlices: (slices) => badges.replace(slices),
+	});
+	ctx.fileExplorer.registerDecorationProvider(badges.provider());
+	// 保存、还原、重命名都会改工作区；面板里的暂存/提交/丢弃不改文件但会改索引，
+	// 所以除了文件事件，还要跟面板自己的刷新信号。
+	const fileWatcher = ctx.fileExplorer.onDidChangeFiles(() => refresher.schedule());
+	const refreshSignal = onRefreshSignal(() => refresher.schedule());
+	void refresher.refresh();
+	return {
+		// 工作区根换了之后要按新根重算，文件树不会为此发事件。
+		schedule: () => refresher.schedule(),
+		dispose: () => {
+			fileWatcher.dispose();
+			refreshSignal();
+			refresher.dispose();
+		},
+	};
+}
+
+interface StatusBadgeRuntime {
+	schedule(): void;
+	dispose(): void;
+}
+
+let statusBadges: StatusBadgeRuntime | null = null;
 
 export default definePlugin({
 	activate(ctx) {
@@ -44,6 +107,7 @@ export default definePlugin({
 		setConversationApi(ctx.conversation);
 		// 本轮审阅落在插件存储里：重启后 turn 卡与面板「本轮」视图照旧可用。
 		void hydrateTurnReviews();
+		statusBadges = startStatusBadges(ctx);
 		// 本轮审阅只认领本会话工具改的文件：同目录里别的 Agent、编辑器写的改动只读展示。
 		registerTurnLedger(ctx.agent);
 
@@ -65,6 +129,8 @@ export default definePlugin({
 			if (event.type === "turn-end") {
 				invalidateGitTabProbe();
 				emitRefreshSignal();
+			} else if (event.type === "conversation-changed") {
+				statusBadges?.schedule();
 			}
 		});
 		// 会话事件只有屏幕上那一个会话的。后台跑完、或跑到一半被切走的会话，靠宿主对所有
@@ -128,5 +194,9 @@ export default definePlugin({
 
 		// 运行态广播是宿主的原始订阅，不随 ctx 一起回收，由本次激活的清理函数退订。
 		return stopRunningFeed;
+	},
+	deactivate() {
+		statusBadges?.dispose();
+		statusBadges = null;
 	},
 });

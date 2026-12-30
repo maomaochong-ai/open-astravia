@@ -381,5 +381,14 @@
 	"gallery.delete.description": "The design files in this project are removed from disk, and the project leaves the sidebar and gallery. This cannot be undone.",
 	"gallery.delete.confirmHint": "Type the project name “{{name}}” to confirm",
 	"gallery.delete.confirm": "Delete permanently",
-	"gallery.delete.failed": "Could not delete the project"
+	"gallery.delete.failed": "Could not delete the project",
+	"toolCall.create.creating": "Creating…",
+	"toolCall.create.failed": "Couldn’t create the design",
+	"toolCall.create.cancelled": "Cancelled",
+	"toolCall.create.product.mobile": "Mobile app",
+	"toolCall.create.product.desktop": "Desktop app",
+	"toolCall.create.product.watch": "Watch app",
+	"toolCall.create.product.landing": "Landing page",
+	"toolCall.create.product.slide": "Slides",
+	"toolCall.create.product.poster": "Poster"
 }

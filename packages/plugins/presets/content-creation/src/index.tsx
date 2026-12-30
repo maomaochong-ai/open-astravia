@@ -1,12 +1,19 @@
 import { definePlugin } from "@astravia-org/plugin-sdk";
+import { lazy, Suspense } from "react";
 import "@xyflow/react/dist/style.css";
 import "./styles/index.css";
 import { ContentRunApprovalDialog } from "./plugin/ContentRunApprovalDialog";
 import { registerContentCreationTools } from "./plugin/tools";
-import { ContentCreationPanel } from "./panel/ContentCreationPanel";
 import { ContentCreationPluginRuntime } from "./plugin/runtime";
-import { ContentSettingsView } from "./settings/SettingsView";
 import { SETTINGS_VIEW_ID } from "./settings/view-id";
+
+/** 画布工作台与设置页按打开时机懒加载，避免冷启动即求值 `@xyflow/react` 整套画布模块。 */
+const LazyContentCreationPanel = lazy(async () => ({
+	default: (await import("./panel/ContentCreationPanel")).ContentCreationPanel,
+}));
+const LazyContentSettingsView = lazy(async () => ({
+	default: (await import("./settings/SettingsView")).ContentSettingsView,
+}));
 
 export default definePlugin({
 	async activate(ctx) {
@@ -21,7 +28,11 @@ export default definePlugin({
 		};
 		try {
 			// Each contribution closes over this activation's runtime instead of reading module state.
-			const WorkspacePanel = () => <ContentCreationPanel runtime={runtime} />;
+			const WorkspacePanel = () => (
+				<Suspense fallback={null}>
+					<LazyContentCreationPanel runtime={runtime} />
+				</Suspense>
+			);
 			const RunApprovalDialog = () => <ContentRunApprovalDialog runtime={runtime} />;
 			// icon 省略：宿主用 plugin.json#icon → ctx.plugin.iconUrl 填品牌图。
 			ctx.ui.registerActivityTab({
@@ -43,11 +54,21 @@ export default definePlugin({
 				// 日常入口是内容创作活动 Tab；这页只放密钥与模型配置。
 				sidebar: false,
 				component: function ContentCreationSettingsView() {
-					return <ContentSettingsView store={runtime.settings} />;
+					return (
+						<Suspense fallback={null}>
+							<LazyContentSettingsView store={runtime.settings} />
+						</Suspense>
+					);
 				},
 			});
 			ctx.ui.registerGlobalSlot({ id: "run-approval", component: RunApprovalDialog });
-			registerContentCreationTools(ctx, runtime.agent, runtime.runApprovals, runtime.localAssets);
+			registerContentCreationTools(
+				ctx,
+				runtime.agent,
+				runtime.runApprovals,
+				runtime.localAssets,
+				() => runtime.readSelectedNodeIds(),
+			);
 			return cleanup;
 		} catch (error) {
 			cleanup();

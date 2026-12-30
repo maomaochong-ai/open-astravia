@@ -131,6 +131,9 @@ function ContentCreationPanelContent() {
 		void refreshDirectorEntities(project?.projectId);
 	}, [project?.projectId, refreshDirectorEntities]);
 	const models = useMemo(() => generation.listModels(), [generation, modelRevision]);
+	useEffect(() => {
+		runtime.setSelectedNodeIds(selectedNodeIds);
+	}, [runtime, selectedNodeIds]);
 	const selectionSignature = useMemo(
 		() => `${project?.projectId ?? ""}\u0000${[...selectedNodeIds].sort().join("\u0001")}`,
 		[project?.projectId, selectedNodeIds],
@@ -189,6 +192,7 @@ function ContentCreationPanelContent() {
 
 	useEffect(
 		() => () => {
+			runtime.setSelectedNodeIds([]);
 			runtime.publishPromptAttachment(null);
 		},
 		[runtime],

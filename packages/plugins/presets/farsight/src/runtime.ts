@@ -6,6 +6,10 @@ const RUNTIME_KEY = "__astraviaFarsightRuntime_v1";
 export interface FarsightRuntime {
 	companion: FarsightCompanion;
 	store: FarsightActivityStore;
+	/** 本地 EOU 权重下载完成后调用，确保受管服务已安装并启动。 */
+	eouService?: { ensure(): Promise<void>; stop?(): Promise<void> };
+	/** 语音反馈播报（执行/全双工回复），受偏好 ttsOn 控制。 */
+	speak?: (text: string) => void;
 }
 
 interface RuntimeHolder {

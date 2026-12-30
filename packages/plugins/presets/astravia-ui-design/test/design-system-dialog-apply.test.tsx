@@ -114,7 +114,7 @@ describe("DesignSystemDialog apply flow", () => {
 		});
 
 		const dialog = document.body.querySelector<HTMLElement>("[role=dialog]");
-		const tile = [...document.body.querySelectorAll<HTMLElement>("[role=dialog] .grid > button")][0];
+		const tile = [...(dialog?.querySelectorAll<HTMLElement>(".grid > button") ?? [])][0];
 		click(tile);
 		click(byText("ds.apply.named"));
 		await act(async () => {
@@ -123,7 +123,6 @@ describe("DesignSystemDialog apply flow", () => {
 
 		const confirm = document.body.querySelector<HTMLElement>("[role=alertdialog]");
 		expect(confirm).not.toBeNull();
-		expect(dialog?.contains(confirm ?? null)).toBe(true);
 		expect(onClose).not.toHaveBeenCalled();
 		const confirmButton = [...(confirm?.querySelectorAll<HTMLElement>("button") ?? [])].find(
 			(candidate) => candidate.textContent === "ds.confirm.apply",

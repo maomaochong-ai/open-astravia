@@ -2,12 +2,13 @@ import { useTranslation } from "@astravia-org/plugin-sdk";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { JSX } from "react";
 import { getFarsightActivityStore } from "./activity-store";
+import { ModelLibraryEntry, ModelLibraryView } from "./model-library-view";
 import type { ActiveExecution, FarsightActivityEvent, FarsightExecutionRecord, OperationStatus, OperationStep } from "./model";
 import { readFarsightPrefs } from "./preferences";
 import { getFarsightRepository } from "./repository";
 import { getFarsightRuntime } from "./runtime";
 
-type ViewId = "overview" | "operations" | "feed" | "history";
+type ViewId = "overview" | "operations" | "feed" | "history" | "models";
 
 const STATUS_TEXT: Record<OperationStatus, string> = {
 	pending: "text-[var(--muted-foreground)]",
@@ -85,12 +86,17 @@ function formatDuration(ms: number): string {
 	return `${Math.floor(seconds / 60)}m${seconds % 60}s`;
 }
 
+const EMPTY_ACTIVITY_STATE: { active: ActiveExecution | null; events: readonly FarsightActivityEvent[] } = {
+	active: null,
+	events: [],
+};
+
 function useActivitySnapshot(): { active: ActiveExecution | null; events: readonly FarsightActivityEvent[] } {
 	const store = getFarsightActivityStore();
 	const snapshot = useSyncExternalStore(
 		(listener) => (store ? store.subscribe(listener) : () => undefined),
-		() => store?.getState() ?? { active: null, events: [] },
-		() => ({ active: null, events: [] }),
+		() => store?.getState() ?? EMPTY_ACTIVITY_STATE,
+		() => EMPTY_ACTIVITY_STATE,
 	);
 	return snapshot;
 }
@@ -157,7 +163,7 @@ function StepRow({ step, interactive }: { step: OperationStep; interactive: bool
 					</div>
 				)}
 				{interactive && step.status === "failed" && step.id && (
-					<div className="mt-1.5">
+					<div className="mt-1.5 flex flex-wrap items-center gap-1.5">
 						<button
 							type="button"
 							onClick={() => void companion?.retryStep(step.id ?? "")}
@@ -166,6 +172,14 @@ function StepRow({ step, interactive }: { step: OperationStep; interactive: bool
 							<span className="icon-[solar--refresh-circle-linear] h-3.5 w-3.5" />
 							{t("action.retry")}
 						</button>
+						<button
+							type="button"
+							onClick={() => void companion?.recoverWithAgent(step.id ?? "")}
+							className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--foreground)]/[0.07] px-2.5 text-[11px]"
+						>
+							<span className="icon-[solar--code-square-linear] h-3.5 w-3.5" />
+							{t("action.recover")}
+						</button>
 					</div>
 				)}
 			</div>
@@ -173,7 +187,13 @@ function StepRow({ step, interactive }: { step: OperationStep; interactive: bool
 	);
 }
 
-function OverviewView({ active }: { active: ActiveExecution | null }): JSX.Element {
+function OverviewView({
+	active,
+	onOpenModels,
+}: {
+	active: ActiveExecution | null;
+	onOpenModels: () => void;
+}): JSX.Element {
 	const { t } = useTranslation();
 	const prefs = readFarsightPrefs();
 	const runtime = getFarsightRuntime();
@@ -250,6 +270,7 @@ function OverviewView({ active }: { active: ActiveExecution | null }): JSX.Eleme
 				<div className="flex flex-col gap-2 px-3 pb-3">
 					{statusCards}
 					{permissionCard}
+					<ModelLibraryEntry onOpen={onOpenModels} />
 				</div>
 			</div>
 		);
@@ -278,6 +299,7 @@ function OverviewView({ active }: { active: ActiveExecution | null }): JSX.Eleme
 			</div>
 			{statusCards}
 			{permissionCard}
+			<ModelLibraryEntry onOpen={onOpenModels} />
 			<div>
 				<SectionTitle>{t("overview.execution")}</SectionTitle>
 				<div className="mt-1.5 flex flex-col gap-1.5">
@@ -479,6 +501,7 @@ const VIEW_TABS = [
 	{ key: "operations", label: "tabs.operations", icon: "icon-[solar--list-linear]" },
 	{ key: "feed", label: "tabs.feed", icon: "icon-[solar--chat-round-line-linear]" },
 	{ key: "history", label: "tabs.history", icon: "icon-[solar--history-linear]" },
+	{ key: "models", label: "tabs.models", icon: "icon-[solar--database-linear]" },
 ] as const;
 
 export function FarsightActivityPanel(): JSX.Element {
@@ -489,6 +512,7 @@ export function FarsightActivityPanel(): JSX.Element {
 	const [openRecordId, setOpenRecordId] = useState<string | null>(null);
 
 	const openRecord = records.find((record) => record.id === openRecordId) ?? null;
+	const openModels = (): void => setView("models");
 	if (openRecord) {
 		return <RecordView record={openRecord} onBack={() => setOpenRecordId(null)} />;
 	}
@@ -505,7 +529,7 @@ export function FarsightActivityPanel(): JSX.Element {
 				</div>
 			</header>
 
-			<div className="flex shrink-0 items-center px-4 pb-2">
+			<div className="flex shrink-0 items-center overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
 				<SegmentedTabs
 					items={VIEW_TABS.map((tab) => ({ key: tab.key, label: t(tab.label), icon: tab.icon }))}
 					active={view}
@@ -514,10 +538,11 @@ export function FarsightActivityPanel(): JSX.Element {
 			</div>
 
 			<div className="flex min-h-0 flex-1 flex-col overflow-auto">
-				{view === "overview" && <OverviewView active={active} />}
+				{view === "overview" && <OverviewView active={active} onOpenModels={openModels} />}
 				{view === "operations" && <OperationsView active={active} />}
 				{view === "feed" && <FeedView events={events} />}
 				{view === "history" && <HistoryView records={records} onOpen={setOpenRecordId} />}
+				{view === "models" && <ModelLibraryView />}
 			</div>
 		</div>
 	);

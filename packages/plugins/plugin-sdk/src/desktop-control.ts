@@ -9,6 +9,9 @@ import type {
 	DesktopLaunchAppResult,
 	DesktopPermissionKind,
 	DesktopPermissionRequestInput,
+	DesktopOverlayAnnotation,
+	DesktopOverlayBox,
+	DesktopOverlayInput,
 	DesktopPermissionRequestResult,
 	DesktopPermissionStatus,
 	DesktopScreenSnapshot,
@@ -29,6 +32,9 @@ export type PluginDesktopActionResult = DesktopActionResult;
 export type PluginDesktopLaunchAppInput = DesktopLaunchAppInput;
 export type PluginDesktopLaunchAppResult = DesktopLaunchAppResult;
 export type PluginDesktopPermissionStatus = DesktopPermissionStatus;
+export type PluginDesktopOverlayAnnotation = DesktopOverlayAnnotation;
+export type PluginDesktopOverlayBox = DesktopOverlayBox;
+export type PluginDesktopOverlayInput = DesktopOverlayInput;
 export type PluginDesktopPermissionRequestInput = DesktopPermissionRequestInput;
 export type PluginDesktopPermissionRequestResult = DesktopPermissionRequestResult;
 
@@ -42,6 +48,8 @@ export interface PluginDesktopControlApi {
 	screenSnapshot(input: PluginDesktopScreenSnapshotInput): Promise<PluginDesktopScreenSnapshot>;
 	act(input: PluginDesktopActInput): Promise<PluginDesktopActionResult>;
 	launchApp(input: PluginDesktopLaunchAppInput): Promise<PluginDesktopLaunchAppResult>;
+	/** 在最前应用窗口上显示/清除引导与预演标注（空 annotations 且无 answer 时清除）。 */
+	overlay(input: PluginDesktopOverlayInput): Promise<void>;
 	permissionStatus(): Promise<PluginDesktopPermissionStatus>;
 	permissionRequest(input: PluginDesktopPermissionRequestInput): Promise<PluginDesktopPermissionRequestResult>;
 }

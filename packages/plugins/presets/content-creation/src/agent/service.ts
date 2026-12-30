@@ -48,6 +48,11 @@ export class ContentCreationAgentService {
 		return createContentCreationAgentState(project, this.listModels());
 	}
 
+	/** Read the live project document without creating an agent inspection snapshot. */
+	async readProject(cwd: string): Promise<ContentProjectDocument> {
+		return await this.workspace.load(cwd);
+	}
+
 	async edit(
 		cwd: string,
 		operations: readonly unknown[],

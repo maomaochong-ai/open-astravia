@@ -1,3 +1,5 @@
+import type { Disposable } from "./disposable.js";
+
 export interface PluginStoredBlobRef {
 	id: string;
 	url: string;
@@ -40,6 +42,11 @@ export interface PluginStorageCommitResult {
 	changedPaths: string[];
 }
 
+export interface PluginStorageChangeEvent {
+	readonly revision: string;
+	readonly changedPaths: readonly string[];
+}
+
 export interface PluginStorageSnapshot {
 	revision: string;
 	files: Record<string, string | null>;
@@ -65,6 +72,11 @@ export interface PluginStorageApi {
 	): Promise<PluginStorageCommitResult>;
 	/** Read several private files from one committed revision. */
 	readSnapshot(paths: readonly string[], encoding: PluginStorageEncoding): Promise<PluginStorageSnapshot>;
+	/**
+	 * Fired after files of this plugin changed, including changes made by this same instance.
+	 * Blobs are not reported. Requires `storage.read` and Plugin API `^2.23.0`.
+	 */
+	onDidChange(listener: (event: PluginStorageChangeEvent) => void): Disposable;
 	putBlob(input: PluginPutBlobInput): Promise<PluginStoredBlobRef>;
 	/** Copy a user-selected or dropped filesystem file without carrying its bytes through the renderer. */
 	putBlobFromFile(input: PluginPutBlobFromFileInput): Promise<PluginStoredBlobRef>;

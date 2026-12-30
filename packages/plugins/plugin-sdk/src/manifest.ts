@@ -6,6 +6,7 @@ import {
 	PluginCommandNamesSchema,
 	PluginCliProviderManifestSchema,
 	PluginServiceProviderManifestSchema,
+	PluginOAuthProviderManifestSchema,
 	PluginIdSchema,
 	PluginManifestSchema,
 	PluginMcpServerConfigSchema,
@@ -19,6 +20,7 @@ import {
 	type PluginAgentTeamMemberManifest,
 	type PluginBrowserManifest,
 	type PluginCliProviderManifest,
+	type PluginOAuthProviderManifest,
 	type PluginServiceProviderManifest,
 	type PluginServiceRuntimeKind,
 	type PluginManifest,
@@ -49,6 +51,7 @@ export {
 	PluginServiceArtifactSchema,
 	PluginServicePlatformSchema,
 	PluginServiceProviderManifestSchema,
+	PluginOAuthProviderManifestSchema,
 	PluginIdSchema,
 	PluginManifestSchema,
 	PluginMcpHttpServerConfigSchema,
@@ -87,6 +90,7 @@ export type {
 	BuiltinPluginAgentRole,
 	PluginBrowserManifest,
 	PluginCliProviderManifest,
+	PluginOAuthProviderManifest,
 	PluginServiceArtifact,
 	PluginServicePlatform,
 	PluginServiceProviderManifest,
@@ -446,7 +450,23 @@ function normalizeCliProviders(providers: PluginCliProviderManifest[] | undefine
 				args: provider.install.args ? [...provider.install.args] : undefined,
 				timeoutMs: provider.install.timeoutMs,
 			},
+			...(provider.optional ? { optional: true } : {}),
 		};
+	});
+}
+
+function normalizeOAuthProviders(
+	providers: PluginOAuthProviderManifest[] | undefined,
+): PluginOAuthProviderManifest[] | undefined {
+	if (!providers || providers.length === 0) return undefined;
+	const ids = new Set<string>();
+	return providers.map((provider) => {
+		if (ids.has(provider.id)) throw new Error(`Duplicate OAuth provider id: ${provider.id}`);
+		ids.add(provider.id);
+		for (const url of [provider.authorizationUrl, provider.tokenUrl, provider.revocationUrl, provider.userInfoUrl]) {
+			if (url !== undefined && !URL.canParse(url)) throw new Error(`Invalid OAuth provider URL: ${url}`);
+		}
+		return structuredClone(provider);
 	});
 }
 
@@ -674,6 +694,7 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 			? {
 					cli: normalizeCliProviders(raw.providers.cli),
 					services: normalizedServices,
+					oauth: normalizeOAuthProviders(raw.providers.oauth),
 				}
 			: undefined,
 		styles: normalizeStringArray(raw.styles).map((style) => validatePluginRelativePath(style, "styles")),

@@ -20,7 +20,8 @@
         "content-creation",
         "browser",
         "open-in-app",
-        "prompt-optimize"
+        "prompt-optimize",
+        "farsight"
       ]
     },
     "production": {
@@ -41,7 +42,8 @@
         "content-creation",
         "browser",
         "open-in-app",
-        "prompt-optimize"
+        "prompt-optimize",
+        "farsight"
       ]
     }
   }

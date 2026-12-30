@@ -1,4 +1,3 @@
-import { preloadHighlighter } from "@pierre/diffs";
 import { useTranslation } from "@astravia-org/plugin-sdk";
 import { Button } from "@astravia-org/ui";
 import type { ReactNode } from "react";
@@ -79,13 +78,6 @@ export function GitChanges({ root, groups, onOpenGraph }: { root: string; groups
 	});
 	const [listWidth, setListWidth] = useState(LIST_DEFAULT_WIDTH);
 	const actions = useChangeActions(root, groups);
-
-	// 预热 diff 高亮器：共享高亮器是会话级单例，首个 diff 渲染时若主题尚未挂载，
-	// 渲染器会跳过同步渲染返回空白，须切换文件才恢复。文件列表出现即提前挂载明暗
-	// 两套主题，让首个 diff 直接同步渲染（重复调用因单例守卫而无副作用）。
-	useEffect(() => {
-		void preloadHighlighter({ themes: ["dark-plus", "light-plus"], langs: ["text"] });
-	}, []);
 
 	const wide = containerWidth >= DIFF_MIN_WIDTH;
 	const total = countChanges(groups);

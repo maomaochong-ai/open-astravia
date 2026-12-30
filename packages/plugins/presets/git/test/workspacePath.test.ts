@@ -7,8 +7,8 @@ describe("rebaseOntoWorkspace", () => {
 		expect(rebaseOntoWorkspace("ssh://host-1/srv/app/packages/web", "/srv/app")).toBe("ssh://host-1/srv/app");
 	});
 
-	it("本地项目原样返回", () => {
+	it("本地项目保持绝对路径并按工作区写法还原分隔符", () => {
 		expect(rebaseOntoWorkspace("/work/app/packages/web", "/work/app")).toBe("/work/app");
-		expect(rebaseOntoWorkspace("C:\\work\\app", "C:/work/app")).toBe("C:/work/app");
+		expect(rebaseOntoWorkspace("C:\\work\\app", "C:/work/app")).toBe("C:\\work\\app");
 	});
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { planWithLocalVision, resolveVisionEndpoint } from "../src/vision-planner";
+import {
+	OLLAMA_TAGS_ENDPOINT,
+	parseOllamaVisionModels,
+	planWithLocalVision,
+	probeOllamaVisionModels,
+	resolveVisionEndpoint,
+} from "../src/vision-planner";
 
 const image = "data:image/jpeg;base64,AAAA";
 const elements = [{ n: 0, role: "button", name: "发送", x: 100, y: 100, w: 80, h: 32 }];
@@ -20,6 +26,47 @@ describe("resolveVisionEndpoint", () => {
 		expect(resolveVisionEndpoint("builtin-local:qwen2.5-vl-7b")).toEqual({
 			endpoint: "http://127.0.0.1:8086/v1/chat/completions",
 			model: "qwen2.5-vl-7b",
+		});
+		expect(resolveVisionEndpoint("local-ollama")).toEqual({
+			endpoint: "http://127.0.0.1:11434/v1/chat/completions",
+			model: "qwen2.5vl:7b",
+		});
+	});
+});
+
+describe("Ollama vision model detection", () => {
+	it("filters vision-capable models from /api/tags and probes the local endpoint", async () => {
+		expect(
+			parseOllamaVisionModels({
+				models: [
+					{ name: "qwen2.5vl:7b" },
+					{ model: "llama3:8b" },
+					{ name: "llava:13b" },
+					{ name: "qwen2.5vl:7b" },
+					{ name: "minicpm-v" },
+				],
+			}),
+		).toEqual(["llava:13b", "minicpm-v", "qwen2.5vl:7b"]);
+		expect(parseOllamaVisionModels(null)).toEqual([]);
+		let requested = "";
+		const fetchImpl = (async (url: string | URL | Request) => {
+			requested = String(url);
+			return new Response(JSON.stringify({ models: [{ name: "qwen2.5vl:7b" }, { name: "embeddinggemma" }] }), {
+				status: 200,
+			});
+		}) as typeof fetch;
+		expect(await probeOllamaVisionModels(fetchImpl)).toEqual(["qwen2.5vl:7b"]);
+		expect(requested).toBe(OLLAMA_TAGS_ENDPOINT);
+		const failing = (async () => {
+			throw new Error("offline");
+		}) as unknown as typeof fetch;
+		expect(await probeOllamaVisionModels(failing, 50)).toEqual([]);
+	});
+
+	it("uses the model suffix in local-ollama specs", () => {
+		expect(resolveVisionEndpoint("local-ollama:qwen2.5vl:7b")).toEqual({
+			endpoint: "http://127.0.0.1:11434/v1/chat/completions",
+			model: "qwen2.5vl:7b",
 		});
 		expect(resolveVisionEndpoint("local-ollama")).toEqual({
 			endpoint: "http://127.0.0.1:11434/v1/chat/completions",
@@ -57,6 +104,74 @@ describe("planWithLocalVision", () => {
 		};
 		expect(userMessage.content[0]?.text).toContain('#0 button "发送"');
 		expect(userMessage.content[1]?.image_url?.url).toBe("data:image/jpeg;base64,AAAA");
+	});
+
+	it("dispatches each command line as soon as it arrives", async () => {
+		const encoder = new TextEncoder();
+		let secondLineSent = false;
+		let firstLineSeenBeforeSecond = false;
+		const received: string[] = [];
+		const fetchImpl = (async () => {
+			const body = new ReadableStream<Uint8Array>({
+				async start(controller) {
+					controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n'));
+					await new Promise((resolve) => setTimeout(resolve, 25));
+					secondLineSent = true;
+					controller.enqueue(
+						encoder.encode('data: {"choices":[{"delta":{"content":"say \\"done\\"\\n"}}]}\n'),
+					);
+					controller.enqueue(encoder.encode("data: [DONE]\n"));
+					controller.close();
+				},
+			});
+			return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+		}) as typeof fetch;
+		const commands = await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements,
+			goal: "点发送",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "builtin-local:qwen2.5-vl-7b",
+			fetchImpl,
+			onCommand: (command) => {
+				if (command.verb === "el_click") firstLineSeenBeforeSecond = !secondLineSent;
+				received.push(command.raw);
+			},
+		});
+		expect(firstLineSeenBeforeSecond).toBe(true);
+		expect(received).toEqual(["press #0", 'say "done"']);
+		expect(commands).toHaveLength(2);
+	});
+
+	it("passes history and multi-round context for follow-up rounds", async () => {
+		let payload: { messages: Array<{ role: string; content: unknown }> } | null = null;
+		const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+			payload = JSON.parse(String(init?.body)) as typeof payload;
+			return sseResponse(['data: {"choices":[{"delta":{"content":"press #0\\n"}}]}\n', "data: [DONE]\n"]);
+		}) as typeof fetch;
+		await planWithLocalVision({
+			screenshotDataUrl: image,
+			elements,
+			goal: "点发送",
+			mode: "drive",
+			locale: "zh",
+			visionModel: "builtin-local:qwen2.5-vl-7b",
+			round: 2,
+			previousSteps: ['点击「首页」'],
+			history: [
+				{ role: "user", text: "打开设置" },
+				{ role: "assistant", text: "已打开设置。" },
+			],
+			fetchImpl,
+		});
+		const messages = payload?.messages ?? [];
+		expect(messages).toHaveLength(4);
+		expect(messages[1]).toMatchObject({ role: "user", content: "打开设置" });
+		expect(messages[2]).toMatchObject({ role: "assistant", content: "已打开设置。" });
+		const content = messages[3]?.content as Array<{ type: string; text?: string }>;
+		expect(content[0]?.text).toContain("Round: 2");
+		expect(content[0]?.text).toContain('点击「首页」');
 	});
 
 	it("returns null on transport failure, non-image screenshot or rejected actions in guide mode", async () => {

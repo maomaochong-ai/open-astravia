@@ -112,8 +112,11 @@ describe("cover worker", () => {
 		const probe = installSandboxWorker(seededDb());
 		const { refreshCover } = await loadCoverModule();
 		refreshCover(DESIGN, [frame("b", 0, 0, 400, 800)]);
-		await vi.waitFor(() => expect(probe.db.stores?.get("covers")?.get(DESIGN)).toMatch(/^data:image\/jpeg;base64,/));
-		expect(probe.db.closed).toBe(probe.db.opened);
+		await vi.waitFor(() => {
+			expect(probe.db.stores?.get("covers")?.get(DESIGN)).toMatch(/^data:image\/jpeg;base64,/);
+			// 写事务在 put 回调之后才 complete，Worker 等事务落定才关连接；这里一起等，避免和事务提交抢跑。
+			expect(probe.db.closed).toBe(probe.db.opened);
+		});
 	});
 
 	it("runs overlapping requests one after another", async () => {

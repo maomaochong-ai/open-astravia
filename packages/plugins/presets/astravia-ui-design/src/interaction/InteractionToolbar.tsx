@@ -13,6 +13,7 @@ import {
 } from "@astravia-org/ui";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import type { InteractionMode } from "../astravia-design/interaction-mode";
+import { PluginScope } from "../plugin-portal";
 import { type DeviceChoice } from "./device-choice";
 import { DevicePopover } from "./DevicePopover";
 
@@ -160,16 +161,14 @@ export function InteractionToolbar({
 						>
 							<SelectValue placeholder={t("interaction.pages")} />
 						</SelectTrigger>
-						<SelectContent
-							data-astravia-plugin-root="astravia-ui-design"
-							className="max-h-80"
-							onCloseAutoFocus={(event) => event.preventDefault()}
-						>
-							{frames.map((frame) => (
-								<SelectItem key={frame.id} value={frame.id}>
-									{frame.title}
-								</SelectItem>
-							))}
+						<SelectContent className="max-h-80" onCloseAutoFocus={(event) => event.preventDefault()}>
+							<PluginScope>
+								{frames.map((frame) => (
+									<SelectItem key={frame.id} value={frame.id}>
+										{frame.title}
+									</SelectItem>
+								))}
+							</PluginScope>
 						</SelectContent>
 					</Select>
 				</ButtonGroup>

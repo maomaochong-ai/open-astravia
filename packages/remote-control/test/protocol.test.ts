@@ -51,6 +51,7 @@ describe("remote protocol v2", () => {
 			"screen.subscribe",
 			"tool.result",
 			"action.run",
+			"project.create",
 		]) {
 			expect(decodeRemoteFrame({ type: "request", requestId: "r1", method, sessionId: "s1" })).toMatchObject({
 				method,

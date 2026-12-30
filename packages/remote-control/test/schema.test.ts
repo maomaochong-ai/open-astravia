@@ -63,6 +63,7 @@ describe("remote control JSON Schema", () => {
 			"screen.subscribe",
 			"tool.result",
 			"action.run",
+			"project.create",
 		]) {
 			expect(validate({ type: "request", requestId: "r1", method, sessionId: "s1", payload: {} })).toBe(true);
 		}

@@ -18,6 +18,7 @@ import type {
 const roles = new Set(["mobile", "desktop"]);
 const requestMethods = new Set([
 	"project.list",
+	"project.create",
 	"session.list",
 	"session.create",
 	"session.open",

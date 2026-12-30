@@ -1,4 +1,4 @@
-import type { FarsightMode, FarsightPrefs, FarsightSttEngine } from "./model";
+import type { FarsightControlTarget, FarsightMode, FarsightPrefs, FarsightSttEngine } from "./model";
 
 /**
  * 悬浮胶囊、设置页与活动面板共享同一份偏好。
@@ -11,6 +11,7 @@ const KEY = {
 	sttEngine: `${KEY_PREFIX}stt-engine`,
 	ttsOn: `${KEY_PREFIX}tts`,
 	screenControl: `${KEY_PREFIX}screen-control`,
+	controlTarget: `${KEY_PREFIX}control-target`,
 	duplex: `${KEY_PREFIX}duplex`,
 	collapsed: `${KEY_PREFIX}collapsed`,
 	hidden: `${KEY_PREFIX}hidden`,
@@ -24,6 +25,7 @@ export const DEFAULT_FARSIGHT_PREFS: FarsightPrefs = {
 	sttEngine: "stream",
 	ttsOn: true,
 	screenControl: true,
+	controlTarget: "own-window",
 	duplex: false,
 	collapsed: true,
 	hidden: false,
@@ -58,6 +60,10 @@ function parseBoolean(value: string | null, fallback: boolean): boolean {
 	return value !== "0";
 }
 
+function parseControlTarget(value: string | null): FarsightControlTarget {
+	return value === "frontmost" ? "frontmost" : "own-window";
+}
+
 export function readFarsightPrefs(): FarsightPrefs {
 	return {
 		visionModel: readItem(KEY.visionModel) || DEFAULT_FARSIGHT_PREFS.visionModel,
@@ -65,6 +71,7 @@ export function readFarsightPrefs(): FarsightPrefs {
 		sttEngine: parseSttEngine(readItem(KEY.sttEngine)),
 		ttsOn: parseBoolean(readItem(KEY.ttsOn), DEFAULT_FARSIGHT_PREFS.ttsOn),
 		screenControl: parseBoolean(readItem(KEY.screenControl), DEFAULT_FARSIGHT_PREFS.screenControl),
+		controlTarget: parseControlTarget(readItem(KEY.controlTarget)),
 		duplex: parseBoolean(readItem(KEY.duplex), DEFAULT_FARSIGHT_PREFS.duplex),
 		collapsed: parseBoolean(readItem(KEY.collapsed), DEFAULT_FARSIGHT_PREFS.collapsed),
 		hidden: parseBoolean(readItem(KEY.hidden), DEFAULT_FARSIGHT_PREFS.hidden),
@@ -77,6 +84,7 @@ export function writeFarsightPrefs(patch: Partial<FarsightPrefs>): FarsightPrefs
 	if (patch.sttEngine !== undefined) writeItem(KEY.sttEngine, patch.sttEngine);
 	if (patch.ttsOn !== undefined) writeItem(KEY.ttsOn, patch.ttsOn ? "1" : "0");
 	if (patch.screenControl !== undefined) writeItem(KEY.screenControl, patch.screenControl ? "1" : "0");
+	if (patch.controlTarget !== undefined) writeItem(KEY.controlTarget, patch.controlTarget);
 	if (patch.duplex !== undefined) writeItem(KEY.duplex, patch.duplex ? "1" : "0");
 	if (patch.collapsed !== undefined) writeItem(KEY.collapsed, patch.collapsed ? "1" : "0");
 	if (patch.hidden !== undefined) writeItem(KEY.hidden, patch.hidden ? "1" : "0");

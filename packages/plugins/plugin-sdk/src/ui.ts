@@ -36,6 +36,20 @@ export interface PluginWorkspaceViewProps {
 	viewId: string;
 	/** The owning plugin id. */
 	pluginId: string;
+	/**
+	 * Parameters from {@link PluginUiApi.openWorkspaceView}; `{}` when opened without any.
+	 * They change in place while the view stays mounted. Undefined before Plugin API 2.23.
+	 */
+	params?: Readonly<Record<string, string>>;
+}
+
+export interface PluginOpenWorkspaceViewOptions {
+	/**
+	 * What to show, such as `{ site: "acme", tab: "audit" }`. Kept in the URL, so back and
+	 * forward work. At most 32 entries; keys up to 64 and values up to 2048 characters.
+	 * Never put secrets here.
+	 */
+	readonly params?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -549,6 +563,13 @@ export interface PluginToolCallSlotContribution {
 	id: string;
 	toolName: string;
 	component: ComponentType<PluginToolCallSlotProps>;
+	/**
+	 * Keep the call inside the collapsed work process, where `component` is drawn as that
+	 * step's row in place of the host's. The row has no expandable detail, so keep it to one
+	 * light line. Use it for a record of a step rather than a deliverable. Default `false`:
+	 * the component stands on its own in the transcript, always visible. Needs Plugin API `^2.24.0`; older hosts ignore it.
+	 */
+	foldable?: boolean;
 }
 
 /**
@@ -601,6 +622,33 @@ export interface PluginNotifyOptions {
 	 * Defaults: sticky (`0`) when `error` is present, otherwise host default (~4s).
 	 */
 	durationMs?: number;
+	/**
+	 * Also send a system notification when Astravia is not the focused app, for results the user
+	 * would otherwise miss. Requires `notifications.system` and Plugin API `^2.23.0`. The host
+	 * follows the user's notification setting and sends at most 5 per plugin in 10 minutes;
+	 * the toast is always shown.
+	 */
+	system?: boolean;
+	/**
+	 * One of this plugin's workspace views, opened when the user clicks the system notification
+	 * or the toast's "View" action. An `error` keeps its own action. Plugin API `^2.23.0`.
+	 */
+	openView?: { readonly viewId: string; readonly params?: Readonly<Record<string, string>> };
+}
+
+/** A toast shown by {@link PluginUiApi.notify}. Needs Plugin API `^2.23.0`; older hosts return `undefined`. */
+export interface PluginNotification {
+	/**
+	 * Change the toast in place, for example to report progress. Omitted fields keep their
+	 * value, and the auto-dismiss timer restarts: pass `durationMs` with the final message
+	 * when the toast was created with `0`. A new system notification is only sent when the
+	 * patch itself has `system: true`.
+	 *
+	 * Returns `false` without showing anything when the toast is already gone; call `notify`
+	 * again if the user must see the message.
+	 */
+	update(options: Partial<PluginNotifyOptions>): boolean;
+	close(): void;
 }
 
 /**
@@ -915,8 +963,11 @@ export interface PluginUiApi {
 	 * Navigate to one of this plugin's own workspace views. `viewId` is the
 	 * contribution id passed to {@link PluginUiApi.registerWorkspaceView}. No-op
 	 * when the view is not registered (e.g. permission missing).
+	 *
+	 * `options.params` (Plugin API `^2.23.0`) reach the component as the `params` prop.
+	 * Opening a view that is already showing only updates them.
 	 */
-	openWorkspaceView(viewId: string): void;
+	openWorkspaceView(viewId: string, options?: PluginOpenWorkspaceViewOptions): void;
 	/**
 	 * Update (or clear, with `null`) the badge on one of this plugin's workspace
 	 * view entries. Re-registering the view is NOT a way to do this — it would
@@ -1102,7 +1153,7 @@ export interface PluginUiApi {
 	 * Capture `ctx.ui.notify` in `activate` if React components need it
 	 * (components do not receive `ctx`).
 	 */
-	notify(options: PluginNotifyOptions): void;
+	notify(options: PluginNotifyOptions): PluginNotification;
 	/**
 	 * 读当前侧边栏形态。无需权限——这是纯布局信息，不含任何用户数据。
 	 *

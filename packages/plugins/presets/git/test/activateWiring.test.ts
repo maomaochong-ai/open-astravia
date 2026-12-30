@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
 	handleConversationEvent: vi.fn(async (_event: unknown) => {}),
 	hydrateTurnReviews: vi.fn(async () => {}),
 }));
-vi.mock("../src/git/turnReview", () => mocks);
+vi.mock("../src/git/turnReview", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../src/git/turnReview")>();
+	return { ...actual, ...mocks };
+});
 
 import plugin from "../src/index";
 import { getConversationApi } from "../src/git/runtime";
@@ -36,7 +39,7 @@ function createHostContext(): { ctx: PluginContext; emit: (event: unknown) => vo
 			}),
 		},
 		fs: {},
-		official: {},
+		official: { sessions: { onRunningChanged: () => disposable } },
 		storage: { get: async () => null, set: async () => {}, delete: async () => {} },
 		ai: {},
 		ui: {
@@ -50,6 +53,7 @@ function createHostContext(): { ctx: PluginContext; emit: (event: unknown) => vo
 			notify: () => {},
 		},
 		conversation,
+		agent: { registerHook: () => disposable },
 		fileExplorer: {
 			getWorkspaceRoots: () => [],
 			onDidChangeFiles: () => disposable,

@@ -1,6 +1,17 @@
 import type { PluginDesktopElement as DesktopElement } from "@astravia-org/plugin-sdk";
-import { buildPlannerSystemPrompt, formatElementTable, parseCommandLine, type FarsightCommand } from "./commands";
+import {
+	buildPlannerSystemPrompt,
+	formatElementTable,
+	formatPlannerRoundContext,
+	parseCommandLine,
+	type FarsightCommand,
+} from "./commands";
 import type { FarsightMode } from "./model";
+
+export interface PlannerHistoryMessage {
+	role: "user" | "assistant";
+	text: string;
+}
 
 export interface VisionPlanInput {
 	screenshotDataUrl: string;
@@ -10,6 +21,14 @@ export interface VisionPlanInput {
 	locale: string;
 	/** 设置的看屏模型 spec。 */
 	visionModel: string;
+	/** 最近两轮对话，用于跨轮指代消解。 */
+	history?: readonly PlannerHistoryMessage[];
+	/** 当前轮次（1 起），跨页多步操作会触发新一轮截图规划。 */
+	round?: number;
+	/** 之前各轮已执行的动作描述。 */
+	previousSteps?: readonly string[];
+	/** 每解析出一条完整指令行立即回调，供调用方边到边执行。 */
+	onCommand?: (command: FarsightCommand) => void;
 	fetchImpl?: typeof fetch;
 	signal?: AbortSignal;
 }
@@ -23,16 +42,57 @@ const BUILTIN_VLM_ENDPOINT = "http://127.0.0.1:8086/v1/chat/completions";
 const BUILTIN_VLM_MODEL = "qwen2.5-vl-7b";
 const OLLAMA_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions";
 const OLLAMA_MODEL = "qwen2.5vl:7b";
+export const OLLAMA_TAGS_ENDPOINT = "http://127.0.0.1:11434/api/tags";
+const OLLAMA_VISION_MODEL_RE = /(?:vl|vision|llava|moondream|minicpm-v)/i;
 
-/** 看屏模型 spec → 本地 OpenAI 兼容端点（零云端）。 */
+/** 看屏模型 spec → 本地 OpenAI 兼容端点（零云端）；`local-ollama:<model>` 可指定探测到的模型。 */
 export function resolveVisionEndpoint(visionModel: string): VisionEndpoint {
 	if (visionModel.startsWith("local-ollama")) {
-		return { endpoint: OLLAMA_ENDPOINT, model: OLLAMA_MODEL };
+		const model = visionModel.startsWith("local-ollama:")
+			? visionModel.slice("local-ollama:".length).trim()
+			: "";
+		return { endpoint: OLLAMA_ENDPOINT, model: model || OLLAMA_MODEL };
 	}
 	if (visionModel.startsWith("builtin-local")) {
 		return { endpoint: BUILTIN_VLM_ENDPOINT, model: BUILTIN_VLM_MODEL };
 	}
 	return { endpoint: BUILTIN_VLM_ENDPOINT, model: BUILTIN_VLM_MODEL };
+}
+
+/** 从 Ollama `/api/tags` 响应里挑出视觉模型名（去重、排序）。 */
+export function parseOllamaVisionModels(payload: unknown): string[] {
+	if (!payload || typeof payload !== "object") return [];
+	const entries = (payload as { models?: unknown }).models;
+	if (!Array.isArray(entries)) return [];
+	const names: string[] = [];
+	for (const entry of entries) {
+		if (!entry || typeof entry !== "object") continue;
+		const record = entry as { name?: unknown; model?: unknown };
+		const name =
+			typeof record.name === "string" ? record.name : typeof record.model === "string" ? record.model : "";
+		if (!name || !OLLAMA_VISION_MODEL_RE.test(name) || names.includes(name)) continue;
+		names.push(name);
+	}
+	return names.sort();
+}
+
+/** 探测本机已运行的 Ollama 视觉模型；未运行或超时返回空列表。 */
+export async function probeOllamaVisionModels(
+	fetchImpl: typeof fetch = globalThis.fetch,
+	timeoutMs = 1200,
+): Promise<string[]> {
+	if (typeof fetchImpl !== "function") return [];
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		const response = await fetchImpl(OLLAMA_TAGS_ENDPOINT, { method: "GET", signal: controller.signal });
+		if (!response.ok) return [];
+		return parseOllamaVisionModels(await response.json());
+	} catch {
+		return [];
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 function isDataImageUrl(value: string): boolean {
@@ -67,7 +127,12 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 	if (typeof fetchImpl !== "function") return null;
 	const { endpoint, model } = resolveVisionEndpoint(input.visionModel);
 	const systemPrompt = buildPlannerSystemPrompt(input.mode, input.locale);
-	const userPrompt = `Goal: ${input.goal}\n\nVisible elements (0-1000 grid):\n${formatElementTable(input.elements)}`;
+	const roundContext = formatPlannerRoundContext(input.round, input.previousSteps);
+	const userPrompt = `Goal: ${input.goal}${roundContext}\n\nVisible elements (0-1000 grid):\n${formatElementTable(input.elements)}`;
+	const historyMessages = (input.history ?? []).slice(-2).map((message) => ({
+		role: message.role,
+		content: message.text,
+	}));
 
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), 20_000);
@@ -89,6 +154,7 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 				max_tokens: 420,
 				messages: [
 					{ role: "system", content: systemPrompt },
+					...historyMessages,
 					{
 						role: "user",
 						content: [
@@ -101,7 +167,30 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 		});
 		if (!response.ok) return null;
 
-		let accumulated = "";
+		const commands: FarsightCommand[] = [];
+		const dispatchLine = (line: string): void => {
+			const command = parseCommandLine(line, input.mode);
+			if (!command) return;
+			commands.push(command);
+			if (!input.onCommand) return;
+			try {
+				input.onCommand(command);
+			} catch {
+				// 调用方回调异常不影响后续指令解析。
+			}
+		};
+		// 模型输出按行指令；跨 delta 累积到完整换行即派发，实现边到边执行。
+		let contentBuffer = "";
+		const pushContent = (content: string): void => {
+			contentBuffer += content;
+			let newline = contentBuffer.indexOf("\n");
+			while (newline !== -1) {
+				dispatchLine(contentBuffer.slice(0, newline));
+				contentBuffer = contentBuffer.slice(newline + 1);
+				newline = contentBuffer.indexOf("\n");
+			}
+		};
+
 		const contentType = response.headers.get("content-type") ?? "";
 		if (response.body && contentType.includes("text/event-stream")) {
 			const reader = response.body.getReader();
@@ -116,24 +205,20 @@ export async function planWithLocalVision(input: VisionPlanInput): Promise<Farsi
 					const line = buffer.slice(0, newline);
 					buffer = buffer.slice(newline + 1);
 					const delta = extractDelta(line);
-					if (delta) accumulated += delta;
+					if (delta) pushContent(delta);
 					newline = buffer.indexOf("\n");
 				}
 			}
 			const delta = extractDelta(buffer);
-			if (delta) accumulated += delta;
+			if (delta) pushContent(delta);
 		} else {
 			const body = (await response.json()) as {
 				choices?: Array<{ message?: { content?: string }; delta?: { content?: string } }>;
 			};
-			accumulated = body.choices?.[0]?.message?.content ?? body.choices?.[0]?.delta?.content ?? "";
+			const content = body.choices?.[0]?.message?.content ?? body.choices?.[0]?.delta?.content ?? "";
+			if (content) pushContent(content);
 		}
-
-		const commands: FarsightCommand[] = [];
-		for (const line of accumulated.split(/\r?\n/)) {
-			const command = parseCommandLine(line, input.mode);
-			if (command) commands.push(command);
-		}
+		if (contentBuffer.trim()) dispatchLine(contentBuffer);
 		return commands.length > 0 ? commands : null;
 	} catch {
 		return null;

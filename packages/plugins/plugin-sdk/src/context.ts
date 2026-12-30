@@ -1,3 +1,4 @@
+import type { PluginAbilitiesApi } from "./abilities.js";
 import type { PluginAgentApi } from "./agent.js";
 import type { PluginAiApi } from "./ai.js";
 import type { PluginAppActionsApi } from "./app-actions.js";
@@ -7,10 +8,12 @@ import type { PluginCaptureApi } from "./capture.js";
 import type { PluginCommandApi } from "./command.js";
 import type { PluginShellApi } from "./shell.js";
 import type { PluginCliProviderApi } from "./cli-provider.js";
+import type { PluginConnectionsApi } from "./connections.js";
 import type { PluginConversationApi } from "./conversation.js";
 import type { PluginDesktopControlApi } from "./desktop-control.js";
 import type { Disposable } from "./disposable.js";
 import type { PluginFileExplorerApi } from "./file-explorer.js";
+import type { PluginDownloadsApi } from "./downloads.js";
 import type { PluginFsApi } from "./fs.js";
 import type { PluginGatewayApi } from "./gateway.js";
 import type { PluginI18nApi } from "./i18n.js";
@@ -21,8 +24,11 @@ import type { PluginModelsApi } from "./models.js";
 import type { PluginNetworkApi } from "./network.js";
 import type { PluginOfficialApi } from "./official.js";
 import type { PluginPermission } from "./permissions.js";
+import type { PluginProjectsApi, PluginSpacesApi } from "./projects.js";
+import type { PluginScheduleApi } from "./schedule.js";
 import type { PluginSecretsApi } from "./secrets.js";
 import type { PluginServiceApi } from "./service-provider.js";
+import type { PluginSpeechApi } from "./speech.js";
 import type { PluginStorageApi } from "./storage.js";
 import type { PluginUiApi } from "./ui.js";
 
@@ -51,6 +57,16 @@ export interface PluginContext {
 	permissions: PluginPermissionApi;
 	ui: PluginUiApi;
 	fileExplorer: PluginFileExplorerApi;
+	/** The user's projects (`projects.read`, Plugin API `^2.23.0`). */
+	projects: PluginProjectsApi;
+	/** The user's spaces, which group projects (`projects.read`, Plugin API `^2.23.0`). */
+	spaces: PluginSpacesApi;
+	/** Installed and available abilities (`abilities.read`, Plugin API `^2.23.0`). */
+	abilities: PluginAbilitiesApi;
+	/** OAuth accounts of this plugin (`connections.manage`, Plugin API `^2.23.0`). */
+	connections: PluginConnectionsApi;
+	/** Background tasks on the host clock (`schedule.register`, Plugin API `^2.23.0`). */
+	schedule: PluginScheduleApi;
 	conversation: PluginConversationApi;
 	agent: PluginAgentApi;
 	appActions: PluginAppActionsApi;
@@ -75,6 +91,10 @@ export interface PluginContext {
 	browser: PluginBrowserApi;
 	/** 宿主桌面操控能力（`desktop-control.*` 权限）。 */
 	desktopControl: PluginDesktopControlApi;
+	/** 宿主流式语音输入（`speech.input` 权限）。 */
+	speech: PluginSpeechApi;
+	/** 宿主下载管理器（`downloads.manage` 权限）。 */
+	downloads: PluginDownloadsApi;
 	network: PluginNetworkApi;
 	/**
 	 * Astravia 服务端网关调用。**仅内置 official 插件可用**，

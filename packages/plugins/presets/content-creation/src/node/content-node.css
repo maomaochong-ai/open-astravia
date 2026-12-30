@@ -328,10 +328,21 @@
 	flex-shrink: 0;
 }
 
-/* Error summary truncation (workspace-panels.css 994-1002). */
+/* Keep the error strip on one compact row: message ellipsizes, actions stay inline. */
 .cc-node-error-summary {
+	flex: 1 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cc-node-error-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--od-space-4);
+	margin-left: auto;
+	flex-shrink: 0;
 	white-space: nowrap;
 }
 
@@ -399,13 +410,15 @@
 }
 
 .cc-node-error-retry {
-	margin-left: auto;
+	margin-left: 0;
+	padding: 0;
 	border: 0;
 	border-radius: var(--cc-radius-xs);
 	background: transparent;
 	color: inherit;
-	font-size: inherit;
+	font: inherit;
 	font-weight: 600;
+	line-height: 1.2;
 	white-space: nowrap;
 	cursor: pointer;
 	text-decoration: underline;
@@ -595,17 +608,19 @@ display: flex;
 }
 
 .cc-node-error-strip {
-margin-top: var(--od-space-6);
-  padding: var(--od-space-6) var(--od-space-8);
-  border-radius: var(--cc-radius-xs);
-  background: var(--cc-danger-soft);
-  border: 1px solid color-mix(in srgb, var(--od-danger) 20%, transparent);
-  color: var(--cc-danger);
-  font-size: var(--od-text-xs);
-  line-height: 1.4;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--od-space-6);
+	margin-top: var(--od-space-6);
+	padding: var(--od-space-4) var(--od-space-8);
+	border-radius: var(--cc-radius-xs);
+	background: var(--cc-danger-soft);
+	border: 1px solid color-mix(in srgb, var(--od-danger) 20%, transparent);
+	color: var(--cc-danger);
+	font-size: var(--od-text-xs);
+	line-height: 1.4;
+	display: flex;
+	align-items: center;
+	flex-wrap: nowrap;
+	gap: var(--od-space-6);
+	min-width: 0;
 }
 
 .cc-node.error .cc-media-empty-rich .cc-empty-stage-center {

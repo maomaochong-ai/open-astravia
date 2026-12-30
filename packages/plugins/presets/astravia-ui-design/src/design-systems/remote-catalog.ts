@@ -14,6 +14,8 @@ const MAX_THEME_BYTES = 32 * 1024;
 const MAX_SHORT_TEXT = 500;
 /** 一次清单最多接受的条目数，防止畸形源撑爆选择器。 */
 const MAX_ENTRIES = 200;
+/** 单个条目最多接受多少个别名。 */
+const MAX_ALIASES = 20;
 /** 单个条目最多带多少份资源，以及单份资源的体积上限。 */
 const MAX_RESOURCES_PER_ENTRY = 60;
 const MAX_RESOURCE_BYTES = 8 * 1024 * 1024;
@@ -148,9 +150,17 @@ function parseEntry(raw: unknown, repoRootUrl: string): DesignSystem | null {
 	// 清单里署名有两处写法：条目顶层 `author`（上游生成器带出的）和 `origin.author`（早期条目）。
 	const author = shortText(raw.author) ?? (origin ? shortText(origin.author) : null);
 
+	const aliases = Array.isArray(raw.aliases)
+		? raw.aliases
+				.slice(0, MAX_ALIASES)
+				.map(shortText)
+				.filter((alias) => alias !== null)
+		: [];
+
 	return {
 		id,
 		name,
+		...(aliases.length > 0 ? { aliases } : {}),
 		category,
 		vibe,
 		blurb,

@@ -50,6 +50,36 @@ export const PluginCliProviderManifestSchema = Type.Object(
 			),
 		),
 		install: PluginCliCommandSchema,
+		/**
+		 * Only probe for the CLI and leave installing to `ctx.cliProviders.install()`.
+		 * A missing optional CLI does not hold back the plugin's Agent contributions.
+		 * Requires Plugin API `^2.23.0`.
+		 */
+		optional: Type.Optional(Type.Boolean()),
+	},
+	{ additionalProperties: false },
+);
+
+const HttpsUrlSchema = Type.String({ minLength: 9, maxLength: 2_048, pattern: "^https://[^\\s]+$" });
+
+/** An OAuth provider the plugin can connect accounts to through the host's browser flow. */
+export const PluginOAuthProviderManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: Type.String({ minLength: 1, maxLength: 80, pattern: NON_WHITESPACE_PATTERN }),
+		authorizationUrl: HttpsUrlSchema,
+		tokenUrl: HttpsUrlSchema,
+		revocationUrl: Type.Optional(HttpsUrlSchema),
+		userInfoUrl: Type.Optional(HttpsUrlSchema),
+		accountField: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+		scopes: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 256 }), { maxItems: 64 })),
+		clientId: Type.Optional(
+			Type.String({ minLength: 1, maxLength: 512, pattern: NON_WHITESPACE_PATTERN }),
+		),
+		clientAuth: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("basic"), Type.Literal("post")])),
+		extraParams: Type.Optional(Type.Record(Type.String(), Type.String({ maxLength: 512 }))),
+		redirectPort: Type.Optional(Type.Integer({ minimum: 1_024, maximum: 65_535 })),
+		redirectHost: Type.Optional(Type.Union([Type.Literal("127.0.0.1"), Type.Literal("localhost")])),
 	},
 	{ additionalProperties: false },
 );
@@ -147,6 +177,7 @@ export const PluginProvidersManifestSchema = Type.Object(
 	{
 		cli: Type.Optional(Type.Array(PluginCliProviderManifestSchema, { minItems: 1, maxItems: 16 })),
 		services: Type.Optional(Type.Array(PluginServiceProviderManifestSchema, { minItems: 1, maxItems: 8 })),
+		oauth: Type.Optional(Type.Array(PluginOAuthProviderManifestSchema, { minItems: 1, maxItems: 16 })),
 	},
 	{ additionalProperties: false },
 );
@@ -537,6 +568,7 @@ export type PluginAgentTeamMemberManifest = Static<typeof PluginAgentTeamMemberM
 export type PluginSkillPresentation = Static<typeof PluginSkillPresentationSchema>;
 export type PluginSkillPresentationRule = Static<typeof PluginSkillPresentationRuleSchema>;
 export type PluginCliProviderManifest = Static<typeof PluginCliProviderManifestSchema>;
+export type PluginOAuthProviderManifest = Static<typeof PluginOAuthProviderManifestSchema>;
 export type PluginServiceArtifact = Static<typeof PluginServiceArtifactSchema>;
 export type PluginServicePlatform = Static<typeof PluginServicePlatformSchema>;
 export type PluginServiceProviderManifest = Static<typeof PluginServiceProviderManifestSchema>;

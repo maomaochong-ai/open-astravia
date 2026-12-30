@@ -19,6 +19,7 @@
 		"ui.slot.activity-tab",
 		"ui.slot.file-preview",
 		"ui.slot.message",
+		"ui.slot.tool-call",
 		"ui.slot.turn-card",
 		"ui.slot.input-action",
 		"ui.slot.header-action",

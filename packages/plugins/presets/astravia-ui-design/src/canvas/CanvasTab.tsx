@@ -11,6 +11,7 @@ import { exportDesign } from "../export/export-design";
 import { NotesStore } from "../notes/notes-store";
 import { useNotesVisibility } from "../notes/notes-visibility";
 import { getPluginCtx, notify } from "../plugin-context";
+import { PluginScope } from "../plugin-portal";
 import { InteractionView } from "../interaction/InteractionView";
 import { DesignSession } from "../astravia-design/design-session";
 import { noteCanvasOpened } from "../astravia-design/design-target";
@@ -370,16 +371,14 @@ export function CanvasTab() {
 					>
 						<SelectValue placeholder={t("canvas.picker.label")} />
 					</SelectTrigger>
-					<SelectContent
-						data-astravia-plugin-root="astravia-ui-design"
-						className="max-h-80"
-						onCloseAutoFocus={(event) => event.preventDefault()}
-					>
-						{files.map((file) => (
-							<SelectItem key={file} value={file}>
-								{file.split("/").pop()}
-							</SelectItem>
-						))}
+					<SelectContent className="max-h-80" onCloseAutoFocus={(event) => event.preventDefault()}>
+						<PluginScope>
+							{files.map((file) => (
+								<SelectItem key={file} value={file}>
+									{file.split("/").pop()}
+								</SelectItem>
+							))}
+						</PluginScope>
 					</SelectContent>
 				</Select>
 				{SHOW_EXPORT_SHARE ? (

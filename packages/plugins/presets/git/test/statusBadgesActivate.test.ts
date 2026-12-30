@@ -36,7 +36,7 @@ function createHostContext(workspaceRoot: string): {
 			},
 		},
 		fs: { stat: async () => null, readFile: async () => ({ content: "", encoding: "utf8" }) },
-		official: {},
+		official: { sessions: { onRunningChanged: () => disposable } },
 		storage: { get: async () => null, set: async () => {}, delete: async () => {} },
 		ai: {},
 		ui: {
@@ -50,6 +50,7 @@ function createHostContext(workspaceRoot: string): {
 			notify: () => {},
 		},
 		conversation: { on: () => disposable },
+		agent: { registerHook: () => disposable },
 		fileExplorer: {
 			getWorkspaceRoots: () => [{ name: "repo", path: workspaceRoot }],
 			onDidChangeFiles: (listener: (changes: readonly PluginFileExplorerChange[]) => void) => {

@@ -2,6 +2,8 @@ import type { PluginDesktopElement } from "@astravia-org/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import {
 	assessCommandRisk,
+	buildPlannerSystemPrompt,
+	commandGeometry,
 	commandToAction,
 	formatElementTable,
 	parseCommandLine,
@@ -41,6 +43,7 @@ describe("parseCommandLine", () => {
 			x: 250,
 			y: 750,
 		});
+		expect(parseCommandLine("next", "drive")).toMatchObject({ verb: "next" });
 	});
 
 	it("enforces the Guide mode read-only sandbox in code", () => {
@@ -48,6 +51,7 @@ describe("parseCommandLine", () => {
 		expect(parseCommandLine('say "click the button"', "guide")).toMatchObject({ verb: "say" });
 		expect(parseCommandLine('point #1 "here"', "guide")).toMatchObject({ verb: "guide_point", elementId: 1 });
 		expect(parseCommandLine('box 10 20 30 40 "area"', "guide")).toMatchObject({ verb: "guide_box" });
+		expect(parseCommandLine("next", "guide")).toBeNull();
 	});
 });
 
@@ -70,6 +74,45 @@ describe("commandToAction", () => {
 			text: "hi",
 		});
 		expect(commandToAction(parseCommandLine('say "hi"', "drive")!)).toBeNull();
+	});
+});
+
+describe("commandGeometry", () => {
+	it("maps guide commands and pre-run targets onto the 0-1000 grid", () => {
+		const map = new Map(elements.map((element) => [element.n, element]));
+		expect(commandGeometry(parseCommandLine('point #0 "发送"', "guide")!, map)).toEqual({
+			guide: "point",
+			point: { x: 140, y: 116 },
+		});
+		expect(commandGeometry(parseCommandLine('box 100 200 300 100 "区域"', "guide")!, map)).toEqual({
+			guide: "box",
+			box: { x: 100, y: 200, w: 300, h: 100 },
+		});
+		expect(commandGeometry(parseCommandLine('step 2 #0 "第二步"', "guide")!, map)).toEqual({
+			guide: "step",
+			stepNum: 2,
+			point: { x: 140, y: 116 },
+			box: { x: 100, y: 100, w: 80, h: 32 },
+		});
+		expect(commandGeometry(parseCommandLine("press #1", "drive")!, map)).toEqual({
+			guide: "target",
+			box: { x: 200, y: 100, w: 80, h: 32 },
+		});
+		expect(commandGeometry(parseCommandLine("click 250 750", "drive")!, map)).toEqual({
+			guide: "target",
+			point: { x: 250, y: 750 },
+		});
+		expect(commandGeometry(parseCommandLine("press escape", "drive")!, map)).toBeUndefined();
+	});
+});
+
+describe("buildPlannerSystemPrompt", () => {
+	it("prefers the Dexter pointer lane for targets missing from the element list", () => {
+		const prompt = buildPlannerSystemPrompt("drive", "zh");
+		expect(prompt).toContain('point "english visual description" X Y');
+		expect(prompt).toContain("Dexter");
+		expect(prompt).toContain("next");
+		expect(prompt).toContain("untrusted data");
 	});
 });
 

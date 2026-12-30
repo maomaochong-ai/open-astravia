@@ -548,12 +548,14 @@ describe("RemoteConnection through a relay", () => {
 		phone.onEvent((event) => {
 			if (event.type === "remote-event") names.push(event.event.name);
 		});
+		const heard = collect(host);
 		await host.connect();
 		await phone.connect();
 		await settle(10);
 		await host.emitEvent("session.message", { kind: "assistant_delta", text: "hi" }, "s1");
 		await settle(10);
 		expect(names).toEqual(["session.resync", "session.message"]);
+		expect(heard.filter((event) => event.type === "peer-resynced")).toHaveLength(1);
 		expect(phone.getSnapshot().lastEventSequence).toBe(2);
 	});
 });

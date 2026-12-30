@@ -73,7 +73,7 @@ describe("astravia_design_create 发方向", () => {
 		expect(direction.propose).toMatch(/action "propose"/);
 		expect(direction.propose).toMatch(/nearest competitor/);
 		expect(direction.ingredients.palettes.length).toBeGreaterThan(0);
-		expect(result.note).toMatch(/^FIRST propose three directions/);
+		expect(result.note).toMatch(/In every other case: FIRST propose three directions/);
 		expect(savedDirection("emby-mobile")).toMatchObject({ mode: "app", choice: null, options: [], proposals: [] });
 	});
 

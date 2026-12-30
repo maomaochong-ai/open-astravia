@@ -48,6 +48,33 @@ export interface PluginFsListFilesRecursiveOptions {
 	ignoredDirectories?: readonly string[];
 }
 
+export type PluginFsGrantAccess = "read" | "write";
+
+/** A directory or file the user handed to this plugin in the host's picker. */
+export interface PluginFsGrant {
+	/** Stable identifier; picking the same path again returns the same one. */
+	readonly grantId: string;
+	readonly kind: "directory" | "file";
+	/** Absolute path. Pass it, or a path below it, to the other `fs` methods. */
+	readonly path: string;
+	readonly name: string;
+	/** `"write"` includes reading. */
+	readonly access: PluginFsGrantAccess;
+	/** `false` while the path does not exist, for example on an unplugged disk. */
+	readonly available: boolean;
+}
+
+export interface PluginFsPickDirectoryOptions {
+	/** Defaults to `"read"`. `"write"` also needs the `fs.write` permission. */
+	readonly access?: PluginFsGrantAccess;
+	/** Where the picker opens. `~` is expanded. */
+	readonly defaultPath?: string;
+}
+
+export interface PluginFsPickFileOptions extends PluginFsPickDirectoryOptions {
+	readonly filters?: ReadonlyArray<{ readonly name: string; readonly extensions: readonly string[] }>;
+}
+
 export interface PluginFsApi {
 	readDir(dirPath: string): Promise<PluginFsEntry[]>;
 	readFile(filePath: string): Promise<PluginFsReadResult>;
@@ -77,6 +104,20 @@ export interface PluginFsApi {
 		encoding?: "utf8" | "base64",
 		options?: PluginFsSaveAsOptions,
 	): Promise<string | null>;
+	/**
+	 * Let the user choose a directory in the system picker. Choosing it grants **this plugin**
+	 * access through `fs`, also after a restart, until the user revokes it on the plugin's
+	 * detail page. Resolves to `null` when cancelled. Requires `fs.read` and Plugin API `^2.23.0`.
+	 */
+	pickDirectory(options?: PluginFsPickDirectoryOptions): Promise<PluginFsGrant | null>;
+	/** Same as {@link pickDirectory} for a single file. */
+	pickFile(options?: PluginFsPickFileOptions): Promise<PluginFsGrant | null>;
+	/** Everything the user granted through the pickers and has not revoked. */
+	listGrants(): Promise<readonly PluginFsGrant[]>;
+	/** Give a grant back. */
+	releaseGrant(grantId: string): Promise<void>;
+	/** Fired when a grant is added, released or revoked by the user. */
+	onDidChangeGrants(listener: () => void): Disposable;
 	/** Watch one directory for host-debounced changes. Requires `fs.read`. */
 	watchDirectory(dirPath: string, listener: (changedPath: string) => void): Disposable;
 }

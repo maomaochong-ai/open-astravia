@@ -4,6 +4,7 @@ import {
 	FOUNDATION_BROWSER_CAPABILITIES,
 	FOUNDATION_BROWSER_CAPABILITY_CATALOG,
 	FOUNDATION_CAPABILITY_CATALOG,
+	FOUNDATION_DESKTOP_CONTROL_CAPABILITIES,
 	FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG,
 	FOUNDATION_FILESYSTEM_CAPABILITIES,
 	FOUNDATION_FILESYSTEM_CAPABILITY_CATALOG,
@@ -102,14 +103,38 @@ describe("network and namespaced storage foundation capabilities", () => {
 		expect(FOUNDATION_STORAGE_CAPABILITY_CATALOG).toHaveLength(13);
 		expect(FOUNDATION_NETWORK_CAPABILITY_CATALOG).toHaveLength(1);
 		expect(FOUNDATION_GATEWAY_CAPABILITY_CATALOG).toHaveLength(1);
-		expect(FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG).toHaveLength(6);
-		expect(FOUNDATION_CAPABILITY_CATALOG).toHaveLength(45);
+		expect(FOUNDATION_DESKTOP_CONTROL_CAPABILITY_CATALOG).toHaveLength(7);
+		expect(FOUNDATION_CAPABILITY_CATALOG).toHaveLength(46);
 		expect(() => JSON.stringify(FOUNDATION_CAPABILITY_CATALOG)).not.toThrow();
 		expect(
 			FOUNDATION_CAPABILITY_CATALOG.every(({ inputSchema, outputSchema }) => {
 				return inputSchema !== undefined && outputSchema !== undefined;
 			}),
 		).toBe(true);
+	});
+
+	it("validates desktop overlay annotations for the frontmost window", () => {
+		const parsed = FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY.parseInput({
+			target: "frontmost",
+			annotations: [
+				{ kind: "point", point: { x: 100, y: 200 }, label: "发送", step: 1 },
+				{ kind: "target", box: { x: 10, y: 20, w: 100, h: 40 } },
+			],
+			answer: "请点击发送",
+		});
+		expect(parsed).toMatchObject({ target: "frontmost", answer: "请点击发送" });
+		expect(
+			FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY.parseInput({ target: "frontmost", annotations: [] }),
+		).toEqual({
+			target: "frontmost",
+			annotations: [],
+		});
+		expect(() =>
+			FOUNDATION_DESKTOP_CONTROL_CAPABILITIES.OVERLAY.parseInput({
+				target: "frontmost",
+				annotations: [{ kind: "point", point: { x: 1001, y: 0 } }],
+			}),
+		).toThrowError(expect.objectContaining({ code: CAPABILITY_ERROR_CODES.INVALID_INPUT }));
 	});
 
 	it("validates structured browser sessions and actions without exposing engine arguments", () => {

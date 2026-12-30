@@ -2,30 +2,29 @@ import { afterEach, describe, expect, it } from "vitest";
 import { requestReview, resetTurnReviews, takeReviewRequest } from "../src/git/turnReview";
 
 /**
- * turn 卡发的「显示审阅」请求与面板领取请求时的 cwd 来自两个地方（会话与活动面板），
- * 同一个目录可能只差一个分隔符。按原字符串比较时，请求会永远停在队列里：面板开出来了，
- * 却停在变更页而不是本轮审阅。
+ * turn 卡发的「显示审阅」请求由审阅键领取：同一会话的键必须一致，
+ * 不同会话的请求不能互相领走。面板开出来时停在哪个会话，就领取哪个键。
  */
 describe("审阅请求的键", () => {
 	afterEach(() => resetTurnReviews());
 
-	it("反斜杠与正斜杠写法能对上", () => {
-		requestReview("C:\\work\\app", "src/a.ts");
+	it("按原样的审阅键领取请求", () => {
+		requestReview("session-1", "src/a.ts");
 
-		expect(takeReviewRequest("C:/work/app")).toEqual({ path: "src/a.ts" });
+		expect(takeReviewRequest("session-1")).toEqual({ path: "src/a.ts" });
 	});
 
 	it("领取后不会留给下一个请求", () => {
-		requestReview("C:\\work\\app");
+		requestReview("session-1");
 
-		expect(takeReviewRequest("C:/work/app")).toEqual({ path: null });
-		expect(takeReviewRequest("C:/work/app")).toBeUndefined();
+		expect(takeReviewRequest("session-1")).toEqual({ path: null });
+		expect(takeReviewRequest("session-1")).toBeUndefined();
 	});
 
-	it("别的目录不会领走请求", () => {
-		requestReview("C:\\work\\app");
+	it("别的会话不会领走请求", () => {
+		requestReview("session-1");
 
-		expect(takeReviewRequest("C:/work/other")).toBeUndefined();
-		expect(takeReviewRequest("C:/work/app")).toEqual({ path: null });
+		expect(takeReviewRequest("session-2")).toBeUndefined();
+		expect(takeReviewRequest("session-1")).toEqual({ path: null });
 	});
 });

@@ -13,7 +13,8 @@ export function registerContentCreationTools(
 	agent: ContentCreationAgentService,
 	runApprovals: ContentRunApprovalStore,
 	localAssets: ContentLocalAssetService,
+	readSelectedNodeIds?: () => readonly string[],
 ): void {
 	registerContentSearchTool(ctx);
-	registerContentExecuteTool(ctx, agent, runApprovals, localAssets);
+	registerContentExecuteTool(ctx, agent, runApprovals, localAssets, readSelectedNodeIds);
 }

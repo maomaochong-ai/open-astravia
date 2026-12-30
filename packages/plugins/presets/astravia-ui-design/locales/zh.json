@@ -381,5 +381,14 @@
 	"gallery.delete.description": "项目里的设计文件会从磁盘删除，项目也会从侧边栏和画廊移除。这个操作无法撤销。",
 	"gallery.delete.confirmHint": "请输入项目名「{{name}}」确认删除",
 	"gallery.delete.confirm": "永久删除",
-	"gallery.delete.failed": "删除失败"
+	"gallery.delete.failed": "删除失败",
+	"toolCall.create.creating": "正在新建设计…",
+	"toolCall.create.failed": "新建设计失败",
+	"toolCall.create.cancelled": "已取消",
+	"toolCall.create.product.mobile": "手机应用",
+	"toolCall.create.product.desktop": "桌面应用",
+	"toolCall.create.product.watch": "手表应用",
+	"toolCall.create.product.landing": "落地页",
+	"toolCall.create.product.slide": "幻灯片",
+	"toolCall.create.product.poster": "海报"
 }

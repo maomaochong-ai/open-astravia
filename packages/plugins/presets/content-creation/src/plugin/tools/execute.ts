@@ -27,7 +27,7 @@ export const CONTENT_EXECUTE_TOOL_NAME = "content_creation_execute";
 const CONTENT_EXECUTE_TOOL_DESCRIPTION = `
 Execute one validated content-creation domain operation. Use content_creation_search first and copy the returned schema into input.
 
-inspect is read-only; assets lists or imports authorized local media; edit atomically applies a revision-bound operation batch; run prepares, lists, waits on, or cancels generation; generate adds one generator node and prepares its run in a single call; project manages listed projects, templates apply built-in workflow templates, entity extracts story entities, and media/remake/interactive/h3 handle production utilities. Nested input is validated again inside the plugin. Preparing a run never spends quota, and generation starts only after the user's global confirmation.
+inspect is read-only; assets lists or imports authorized local media; edit atomically applies a revision-bound operation batch; run prepares, lists, waits on, or cancels generation; generate configures the selected matching generator node in place (or adds one when none is selected) and prepares its run in a single call; project manages listed projects, templates apply built-in workflow templates, entity extracts story entities, and media/remake/interactive/h3 handle production utilities. Nested input is validated again inside the plugin. Preparing a run never spends quota, and generation starts only after the user's global confirmation.
 `.trim();
 
 interface ExecuteInput {
@@ -55,6 +55,7 @@ export function registerContentExecuteTool(
 	agent: ContentCreationAgentService,
 	runApprovals: ContentRunApprovalStore,
 	localAssets: ContentLocalAssetService,
+	readSelectedNodeIds?: () => readonly string[],
 ): void {
 	const projectRegistry = getContentProjectRegistry(ctx.storage);
 	ctx.agent.registerTool<ExecuteInput>({
@@ -93,7 +94,14 @@ export function registerContentExecuteTool(
 				case "run":
 					return executeContentRun(agent, runApprovals, session.cwd, trigger.input.input as unknown as RunInput);
 				case "generate":
-					return executeContentGenerate(ctx, agent, runApprovals, session, trigger.input.input as unknown as GenerateInput);
+					return executeContentGenerate(
+						ctx,
+						agent,
+						runApprovals,
+						session,
+						trigger.input.input as unknown as GenerateInput,
+						readSelectedNodeIds,
+					);
 				case "project":
 					return executeContentProject(
 						ctx,

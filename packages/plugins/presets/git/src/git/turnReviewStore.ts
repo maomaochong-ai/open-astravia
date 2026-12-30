@@ -1,6 +1,6 @@
 import { readJsonFile, writeJsonFile } from "@astravia-org/plugin-sdk";
-import { getStorageApi } from "./runtime";
-import { type SnapshotRepo, snapshotGit } from "./snapshotRepo";
+import { getGitCommand, getStorageApi } from "./runtime";
+import type { SnapshotRepo } from "./snapshotRepo";
 import type { ReviewComment, TurnReview } from "./turnReview";
 
 /**
@@ -102,11 +102,23 @@ function fromSaved(saved: SavedReview): TurnReview | null {
  * `git gc` prunes them after its grace period (two weeks by default); a shadow
  * repository drops them once a later turn replaces the review. A review whose
  * trees are gone can no longer show a diff or put anything back, and is dropped.
+ *
+ * The directory itself may be gone too, typically a removed worktree. A process
+ * cannot start in a missing directory, which the host reports as git missing, on
+ * every start for every such review. `-C` leaves it to git, which just exits
+ * non-zero. A remote directory stays the cwd: it decides which machine runs git.
  */
 async function treesExist(review: TurnReview): Promise<boolean> {
+	const { repo } = review;
+	const remote = repo.root.startsWith("ssh://");
+	const prefix = [
+		...(remote ? [] : ["-C", repo.root]),
+		...(repo.kind === "shadow" ? [`--git-dir=${repo.gitDir}`] : []),
+	];
 	try {
 		for (const tree of [review.before, review.after]) {
-			const res = await snapshotGit(review.repo, ["cat-file", "-e", `${tree}^{tree}`]);
+			const args = [...prefix, "cat-file", "-e", `${tree}^{tree}`];
+			const res = await getGitCommand().run("git", args, remote ? { cwd: repo.root } : undefined);
 			if (res.exitCode !== 0) return false;
 		}
 		return true;

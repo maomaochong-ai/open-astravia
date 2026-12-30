@@ -17,6 +17,8 @@ export interface DesignSystem {
 	id: string;
 	/** 品牌名，不翻译。 */
 	name: string;
+	/** 用户可能用来称呼它的其它名字（中文名、简称），只用于按名字查找。 */
+	aliases?: readonly string[];
 	/** 分类 key，经 locales 渲染（`ds.category.<key>`）。 */
 	category: string;
 	/** 标志形态是亮底还是暗底（drawer 上的小标识，不做双套主题）。 */

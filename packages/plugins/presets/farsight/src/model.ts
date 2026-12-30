@@ -6,6 +6,9 @@ export type FarsightMode = "drive" | "guide" | "dry-run";
 
 export type FarsightSttEngine = "stream" | "local" | "duplex";
 
+/** 操控目标：自有窗口（免权限）或最前应用（跨应用，需要辅助功能/屏幕录制）。 */
+export type FarsightControlTarget = "own-window" | "frontmost";
+
 export interface FarsightPrefs {
 	/** 看屏模型 spec，如 `builtin-local:qwen2.5-vl-7b`。 */
 	visionModel: string;
@@ -15,6 +18,8 @@ export interface FarsightPrefs {
 	ttsOn: boolean;
 	/** 操控屏幕总开关；关闭后只保留快捷直控。 */
 	screenControl: boolean;
+	/** 操控目标：Astravia 自有窗口或最前应用。 */
+	controlTarget: FarsightControlTarget;
 	/** 全双工（AmphionLive）交互开关。 */
 	duplex: boolean;
 	collapsed: boolean;
@@ -34,6 +39,14 @@ export interface OperationStep {
 	round?: number;
 	/** 动作类型标签，如 click / type / scroll / key / drag / launchApp。 */
 	kind?: string;
+	/** 0-1000 网格上的引导点坐标（用于屏幕标注）。 */
+	point?: { x: number; y: number };
+	/** 0-1000 网格上的引导框（用于屏幕标注）。 */
+	box?: { x: number; y: number; w: number; h: number };
+	/** 引导步骤序号（guide_step）。 */
+	stepNum?: number;
+	/** 标注类型：引导点 / 引导框 / 引导步骤 / 预演目标。 */
+	guide?: "point" | "box" | "step" | "target";
 }
 
 export interface FarsightExecutionRecord {

@@ -20,8 +20,95 @@
 		"desktop-control.observe",
 		"desktop-control.interact",
 		"desktop-control.frontmost",
-		"ai.complete"
+		"speech.input",
+		"downloads.manage",
+		"network.fetch",
+		"ai.complete",
+		"agent.session.write"
 	],
+	"network": {
+		"allowedHosts": [
+			"github.com",
+			"objects.githubusercontent.com",
+			"release-assets.githubusercontent.com"
+		]
+	},
+	"providers": {
+		"services": [
+			{
+				"id": "livekit-eou",
+				"runtime": {
+					"kind": "host-node",
+					"version": "1.0.0",
+					"entry": "eou/server.mjs",
+					"platforms": {
+						"win32-x64": {
+							"executable": "eou/server.mjs",
+							"artifacts": [
+								{
+									"sha256": "a34cb7591fd4fdaadd2c4409f9c389f6df82781f0d85943ab651f34bec8263f9",
+									"archive": "zip",
+									"destination": "eou"
+								}
+							]
+						},
+						"win32-arm64": {
+							"executable": "eou/server.mjs",
+							"artifacts": [
+								{
+									"sha256": "0cda3f892ce7f21bc874f474d3a248eb45b6cdede75a3be43fe9ca8af45c1841",
+									"archive": "zip",
+									"destination": "eou"
+								}
+							]
+						},
+						"darwin-arm64": {
+							"executable": "eou/server.mjs",
+							"artifacts": [
+								{
+									"sha256": "6d90e009e6e4b34b39650d1497f818ba219a9977f4accaad2c45b96a6c17232d",
+									"archive": "zip",
+									"destination": "eou"
+								}
+							]
+						},
+						"linux-x64": {
+							"executable": "eou/server.mjs",
+							"artifacts": [
+								{
+									"sha256": "f2bc431a0e3d953153cb2efc3e4ed7bcbb09d111916ec1390e85cede4cdc01f3",
+									"archive": "zip",
+									"destination": "eou"
+								}
+							]
+						},
+						"linux-arm64": {
+							"executable": "eou/server.mjs",
+							"artifacts": [
+								{
+									"sha256": "2d137e6d16930aa263415a5fc2175247bd1278837782596f0a8250d9ac6de3a8",
+									"archive": "zip",
+									"destination": "eou"
+								}
+							]
+						}
+					}
+				},
+				"process": {
+					"args": [
+						"--data-dir",
+						"${ASTRAVIA_SERVICE_DATA_DIR}",
+						"--port",
+						"${ASTRAVIA_SERVICE_PORT}"
+					]
+				},
+				"health": {
+					"path": "/health",
+					"timeoutMs": 45000
+				}
+			}
+		]
+	},
 	"description": "%plugin.description%",
 	"author": "Astravia",
 	"defaultLocale": "zh",

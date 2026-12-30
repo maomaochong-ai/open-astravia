@@ -17,6 +17,12 @@ const hostedRouteRefType = Type.Object(
 		namespace: Type.String({ pattern: HOSTED_ROUTE_SEGMENT_PATTERN }),
 		ownerId: Type.String({ pattern: HOSTED_ROUTE_SEGMENT_PATTERN }),
 		pageId: Type.String({ pattern: HOSTED_ROUTE_SEGMENT_PATTERN }),
+		/** String parameters handed to the page, kept in the URL so back and forward restore them. */
+		params: Type.Optional(
+			Type.Record(Type.String({ minLength: 1, maxLength: 64 }), Type.String({ maxLength: 2048 }), {
+				maxProperties: 32,
+			}),
+		),
 	},
 	{ additionalProperties: false },
 );

@@ -115,6 +115,27 @@ const desktopLaunchAppResultType = Type.Object({
 	message: Type.Optional(Type.String()),
 });
 
+const desktopOverlayBoxType = Type.Object({
+	x: Type.Integer({ minimum: 0, maximum: 1000 }),
+	y: Type.Integer({ minimum: 0, maximum: 1000 }),
+	w: Type.Integer({ minimum: 0, maximum: 1000 }),
+	h: Type.Integer({ minimum: 0, maximum: 1000 }),
+});
+
+const desktopOverlayAnnotationType = Type.Object({
+	kind: Type.Union([Type.Literal("point"), Type.Literal("box"), Type.Literal("step"), Type.Literal("target")]),
+	point: Type.Optional(desktopPointType),
+	box: Type.Optional(desktopOverlayBoxType),
+	label: Type.Optional(Type.String({ maxLength: 200 })),
+	step: Type.Optional(Type.Integer({ minimum: 1, maximum: 999 })),
+});
+
+const desktopOverlayInputType = Type.Object({
+	target: desktopTargetType,
+	annotations: Type.Array(desktopOverlayAnnotationType, { maxItems: 32 }),
+	answer: Type.Optional(Type.String({ maxLength: 1000 })),
+});
+
 const desktopPermissionStatusType = Type.Object({
 	supported: Type.Boolean(),
 	microphone: Type.Boolean(),
@@ -144,6 +165,9 @@ export type DesktopActInput = Readonly<Static<typeof desktopActInputType>>;
 export type DesktopActionResult = Readonly<Static<typeof desktopActionResultType>>;
 export type DesktopLaunchAppInput = Readonly<Static<typeof desktopLaunchAppInputType>>;
 export type DesktopLaunchAppResult = Readonly<Static<typeof desktopLaunchAppResultType>>;
+export type DesktopOverlayBox = Readonly<Static<typeof desktopOverlayBoxType>>;
+export type DesktopOverlayAnnotation = Readonly<Static<typeof desktopOverlayAnnotationType>>;
+export type DesktopOverlayInput = Readonly<Static<typeof desktopOverlayInputType>>;
 export type DesktopPermissionStatus = Readonly<Static<typeof desktopPermissionStatusType>>;
 export type DesktopPermissionRequestInput = Readonly<Static<typeof desktopPermissionRequestInputType>>;
 export type DesktopPermissionRequestResult = Readonly<Static<typeof desktopPermissionRequestResultType>>;
@@ -152,6 +176,7 @@ const elementSnapshotInput = defineCapabilityInputSchema(desktopElementSnapshotI
 const screenSnapshotInput = defineCapabilityInputSchema(desktopScreenSnapshotInputType, { clean: true });
 const actInput = defineCapabilityInputSchema(desktopActInputType, { clean: true });
 const launchAppInput = defineCapabilityInputSchema(desktopLaunchAppInputType, { clean: true });
+const overlayInput = defineCapabilityInputSchema(desktopOverlayInputType, { clean: true });
 const permissionRequestInput = defineCapabilityInputSchema(desktopPermissionRequestInputType, { clean: true });
 
 const elementSnapshotOutput = defineCapabilityOutputSchema(desktopElementSnapshotType, { clean: true });
@@ -202,6 +227,14 @@ export const FOUNDATION_DESKTOP_CONTROL_CAPABILITIES = {
 		version: 1,
 		input: noOutput,
 		output: permissionStatusOutput,
+	}),
+	OVERLAY: defineCapability<DesktopOverlayInput, undefined>({
+		id: "cap.foundation.astravia.desktop-control.overlay",
+		kind: "command",
+		layer: CAPABILITY_LAYERS.FOUNDATION,
+		version: 1,
+		input: overlayInput,
+		output: noOutput,
 	}),
 	PERMISSION_REQUEST: defineCapability<DesktopPermissionRequestInput, DesktopPermissionRequestResult>({
 		id: "cap.foundation.astravia.desktop-control.permission-request",

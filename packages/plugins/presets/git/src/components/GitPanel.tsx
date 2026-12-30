@@ -9,6 +9,7 @@ import { isGitAvailable } from "../git/tab-visibility";
 import { onReviewRequest, takeReviewRequest, turnFileGroups } from "../git/turnReview";
 import type { StatusGroups } from "../git/types";
 import { BranchBar } from "./BranchBar";
+import { acquireDiffHighlighter } from "./diffHighlighterLifecycle";
 import { GitActions } from "./GitActions";
 import { GitChanges } from "./GitChanges";
 import { GraphView } from "./graph/GraphView";
@@ -37,6 +38,7 @@ export function GitPanel(): JSX.Element {
 	const [graphReloadToken, setGraphReloadToken] = useState(0);
 	const [reviewFocus, setReviewFocus] = useState<ReviewFocus>({ path: null, token: 0 });
 	const loadIdRef = useRef(0);
+	useEffect(() => acquireDiffHighlighter(), []);
 	const focusReview = useCallback((path: string, jump: boolean) => {
 		setReviewFocus((prev) => ({ path, token: jump ? prev.token + 1 : prev.token }));
 	}, []);
