@@ -65,11 +65,18 @@ struct SessionView: View {
 		Group {
 			if rows.isEmpty {
 				VStack {
-					Text(transcript.loaded ? (model.session(id)?.title ?? "") : L10n.Chat.loadingHistory)
-						.font(.system(size: 13))
-						.foregroundStyle(Theme.dim)
-						.frame(maxWidth: .infinity)
-						.padding(.vertical, 64)
+					VStack(spacing: 12) {
+						Text(emptyText(loaded: transcript.loaded))
+							.multilineTextAlignment(.center)
+						if !transcript.loaded, model.loadFailed.contains(id) {
+							Button(L10n.Common.retry, systemImage: "arrow.clockwise") { model.retryLoading(id) }
+						}
+					}
+					.font(.system(size: 13))
+					.foregroundStyle(Theme.dim)
+					.frame(maxWidth: .infinity)
+					.padding(.vertical, 64)
+					.padding(.horizontal, horizontalInset)
 					Spacer(minLength: 0)
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -82,6 +89,7 @@ struct SessionView: View {
 					hasOlder: transcript.hasOlder,
 					olderFailed: model.olderFailed.contains(id),
 					oldestItemId: transcript.items.first?.id ?? "",
+					needsBackfill: transcript.hasOlder && !transcript.stale && transcript.items.count < AppModel.historyPage,
 					historyGeneration: box.historyGeneration,
 					liveDetail: transcript.sessionState.detail,
 					horizontalInset: horizontalInset,
@@ -100,39 +108,44 @@ struct SessionView: View {
 		// A bar, not a plain inset: the conversation fades out under the composer like it
 		// does under the title, instead of running into it.
 		.safeAreaBar(edge: .bottom) {
-			// While the agent waits on an answer, the question takes the composer's place.
-			Group {
-				if let request = transcript.pendingQuestion {
-					QuestionPanel(
-						request: request,
-						onSubmit: { answers in Task { await model.respond(id, requestId: request.requestId, answers: answers) } },
-						onCancel: { Task { await model.respond(id, requestId: request.requestId, answers: [], cancelled: true) } }
-					)
-					.id(request.requestId)
-				} else {
-					ChatInputBar(
-						composer: composer,
-						placeholder: L10n.Chat.composerPlaceholder,
-						skillScope: model.session(id)?.projectCwd,
-						sendDisabled: !model.online || starting,
-						busy: active,
-						onStop: { if !starting { Task { await model.abort(id) } } },
-						onSend: { sent in
-							dismissKeyboard()
-							scrollToBottomPending = true
-							Task {
-								// Keep what was typed so a failed send is not lost.
-								if await model.sendPrompt(id, sent.promptText, attachments: sent.attachments) == nil {
-									composer.restoreIfEmpty(sent)
-									scrollToBottomPending = false
+			VStack(spacing: 0) {
+				if !rows.isEmpty, model.loadFailed.contains(id) {
+					LoadFailedBar { model.retryLoading(id) }
+				}
+				// While the agent waits on an answer, the question takes the composer's place.
+				Group {
+					if let request = transcript.pendingQuestion {
+						QuestionPanel(
+							request: request,
+							onSubmit: { answers in Task { await model.respond(id, requestId: request.requestId, answers: answers) } },
+							onCancel: { Task { await model.respond(id, requestId: request.requestId, answers: [], cancelled: true) } }
+						)
+						.id(request.requestId)
+					} else {
+						ChatInputBar(
+							composer: composer,
+							placeholder: L10n.Chat.composerPlaceholder,
+							skillScope: model.session(id)?.projectCwd,
+							sendDisabled: !model.online || starting,
+							busy: active,
+							onStop: { if !starting { Task { await model.abort(id) } } },
+							onSend: { sent in
+								dismissKeyboard()
+								scrollToBottomPending = true
+								Task {
+									// Keep what was typed so a failed send is not lost.
+									if await model.sendPrompt(id, sent.promptText, attachments: sent.attachments) == nil {
+										composer.restoreIfEmpty(sent)
+										scrollToBottomPending = false
+									}
 								}
 							}
-						}
-					)
+						)
+					}
 				}
+				.frame(maxWidth: CGFloat(AdaptiveLayout.contentMaxWidth))
+				.frame(maxWidth: .infinity)
 			}
-			.frame(maxWidth: CGFloat(AdaptiveLayout.contentMaxWidth))
-			.frame(maxWidth: .infinity)
 		}
 		.animation(.snappy, value: transcript.pendingQuestion?.requestId)
 		// The feed moves on even with reading off, so turning it on does not read out a backlog.
@@ -214,14 +227,17 @@ struct SessionView: View {
 		// A new session is opened once its prompt is out; `openSession` then skips the history, which may still lack it.
 		.task(id: "\(id) \(starting)") {
 			guard !starting else { return }
-			await model.openSession(id)
-			await model.loadModels(id)
-		}
-		// A resync (the desktop restarted) empties every transcript; refetch the one on screen.
-		.onChange(of: transcript.stale) { _, stale in
-			if stale, !starting { Task { await model.openSession(id) } }
+			await model.followSession(id)
 		}
 	}
+
+	/// What the chat says while it shows no message.
+	private func emptyText(loaded: Bool) -> String {
+		if loaded { return model.session(id)?.title ?? "" }
+		if model.loadFailed.contains(id) { return L10n.Chat.loadFailed }
+		return model.online ? L10n.Chat.loadingHistory : L10n.Chat.waitingForLink
+	}
+
 
 	/// Computes the surviving top anchor row before prepending an older page so a turn
 	/// split across the page boundary keeps the viewport anchored in place.
@@ -261,6 +277,8 @@ private struct ChatTranscriptView: View {
 	let hasOlder: Bool
 	let olderFailed: Bool
 	let oldestItemId: String
+	/// Only the first few messages are in; the rest of the first page follows on its own.
+	let needsBackfill: Bool
 	let historyGeneration: Int
 	let liveDetail: String?
 	let horizontalInset: CGFloat
@@ -294,7 +312,7 @@ private struct ChatTranscriptView: View {
 				if hasOlder {
 					OlderHistoryRow(failed: olderFailed) { loadOlder() }
 						.padding(.horizontal, horizontalInset)
-						.task(id: "\(oldestItemId) \(userScrolled)") { if userScrolled { loadOlder() } }
+						.task(id: "\(oldestItemId) \(userScrolled) \(olderFailed)") { if userScrolled, !olderFailed { loadOlder() } }
 				}
 				ForEach(rows) { row in
 					chatRow(row)
@@ -367,6 +385,10 @@ private struct ChatTranscriptView: View {
 			guard !userScrolled else { return }
 			scrollPosition.scrollTo(edge: .bottom)
 		}
+		// The first few messages are in before the rest of the first page; fill it in on its own.
+		.task(id: "\(oldestItemId) \(needsBackfill) \(olderFailed)") {
+			if needsBackfill, !olderFailed { loadOlder() }
+		}
 		// After sending a message, scroll smoothly to the bottom once the new row lands.
 		.onChange(of: rows.last?.id) { _, _ in
 			guard scrollToBottomPending else { return }
@@ -389,6 +411,14 @@ private struct ChatTranscriptView: View {
 	}
 
 	private func applyOlder(_ page: OlderPage) {
+		guard userScrolled else {
+			// Still on the newest message, where the chat opened: stay there.
+			_ = insertOlder(page, nil)
+			var transaction = Transaction()
+			transaction.disablesAnimations = true
+			withTransaction(transaction) { scrollPosition.scrollTo(edge: .bottom) }
+			return
+		}
 		let boundTop = scrollPosition.viewID(type: String.self)
 		let currentTop = boundTop ?? rows.first?.id
 		let surviving = insertOlder(page, currentTop)
@@ -520,6 +550,21 @@ private struct ScrollMetrics: Equatable {
 private enum ChatViewport {
 	nonisolated static func farFromEnd(_ geometry: ScrollGeometry) -> Bool {
 		ChatScroll.offersJump(below: geometry.contentSize.height - geometry.visibleRect.maxY, viewport: geometry.containerSize.height)
+	}
+}
+
+/// Says that what is on screen may be out of date, over the composer.
+private struct LoadFailedBar: View {
+	var retry: () -> Void
+
+	var body: some View {
+		HStack(spacing: 8) {
+			Text(L10n.Chat.updateFailed)
+			Button(L10n.Common.retry, systemImage: "arrow.clockwise", action: retry)
+		}
+		.font(.system(size: 13))
+		.foregroundStyle(Theme.dim)
+		.padding(.bottom, 8)
 	}
 }
 

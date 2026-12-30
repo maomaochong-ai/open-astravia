@@ -28,6 +28,9 @@ public struct ChannelManagerOptions {
 	/// How long a liveness probe waits: the desktop answers it from memory.
 	public var probeTimeoutMs: Double = 5_000
 	public var maxBackoffMs: Double = 30_000
+	/// Away from the screen for longer than this, the app was suspended and its sockets are most
+	/// likely dead: the link is replaced at once instead of waiting `probeTimeoutMs` to find out.
+	public var suspendedAfterMs: Double = 30_000
 	/// In the foreground, how often the round trip is measured: often enough that the figure
 	/// is current whenever someone looks, for a request of under a kilobyte.
 	public var rttSampleIntervalMs: Double = 2_000
@@ -102,6 +105,8 @@ public final class ChannelManager {
 	private var generation = 0
 	private var running = false
 	private var foreground = true
+	/// Since when nothing vouches for the link: the app left the screen, or connected behind it.
+	private var unwatchedSince: Double?
 	private var attemptInFlight = false
 	private var reconnectTimer: Task<Void, Never>?
 	private var probeTimer: Task<Void, Never>?
@@ -145,6 +150,12 @@ public final class ChannelManager {
 		guard running else { return }
 		clearReconnect()
 		backoffMs = 1_000
+		let unwatchedMs = unwatchedSince.map { options.now() - $0 } ?? 0
+		if foreground { unwatchedSince = nil }
+		if snapshot.status == .online, unwatchedMs > options.suspendedAfterMs, let active {
+			reconnectNow(active)
+			return
+		}
 		if snapshot.status == .online {
 			// The link may have died while the app was suspended without the socket knowing.
 			Task { await sampleRtt(verify: true) }
@@ -208,6 +219,7 @@ public final class ChannelManager {
 	/// the LAN or relay, and upgrades again in the foreground.
 	public func setForeground(_ value: Bool) {
 		foreground = value
+		if !value, unwatchedSince == nil { unwatchedSince = options.now() }
 		if !value {
 			clearProbe()
 			clearP2pProbe()
@@ -303,6 +315,7 @@ public final class ChannelManager {
 	private func adopt(_ candidate: Candidate) {
 		let previous = active
 		active = candidate
+		if !foreground { unwatchedSince = options.now() }
 		backoffMs = 1_000
 		reconnectAttempt = 0
 		clearReconnect()
@@ -491,13 +504,7 @@ public final class ChannelManager {
 			return
 		}
 		if candidate.channel == .p2p {
-			clearStandby()
-			var next = snapshot
-			next.status = .connecting
-			next.channel = nil
-			next.peerOnline = false
-			publish(next)
-			Task { await attempt() }
+			reconnectAfterLoss()
 			return
 		}
 		var next = snapshot
@@ -508,6 +515,27 @@ public final class ChannelManager {
 		publish(next)
 		clearProbe()
 		scheduleReconnect(reason)
+	}
+
+	/// Gives up `candidate` without waiting for it to fail; requests on it fail right away.
+	private func reconnectNow(_ candidate: Candidate) {
+		active = nil
+		clearProbe()
+		clearP2pProbe()
+		stopRttSampling()
+		candidate.dispose()
+		candidate.connection.close()
+		reconnectAfterLoss()
+	}
+
+	private func reconnectAfterLoss() {
+		clearStandby()
+		var next = snapshot
+		next.status = .connecting
+		next.channel = nil
+		next.peerOnline = false
+		publish(next)
+		Task { await attempt() }
 	}
 
 	private func deliver(_ event: RemoteEvent) {
@@ -744,6 +772,8 @@ public final class ChannelManager {
 			_ = try await active.connection.request(.diagnosticsSnapshot, timeoutMs: options.probeTimeoutMs)
 		} catch let error as RemoteRequestError where error.code == .requestTimeout {
 			guard self.active === active, snapshot.peerOnline else { return }
+			// The silence timeout still ends a link that brings nothing at all.
+			if !verify, active.connection.transferring { return }
 			missedProbes += 1
 			if verify || missedProbes >= 2 { dropActive(active, reason: "unresponsive") }
 			return

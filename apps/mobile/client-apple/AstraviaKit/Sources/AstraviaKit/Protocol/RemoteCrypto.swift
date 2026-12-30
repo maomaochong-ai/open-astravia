@@ -164,11 +164,19 @@ public enum RemoteCrypto {
 		}
 		let value: JSONValue
 		do {
-			value = try JSONValue.parse(plaintext)
+			value = try JSONValue.parse(inflated(plaintext))
 		} catch {
 			throw RemoteProtocolError("sealed frame is not valid JSON")
 		}
 		return try RemoteFrame.decodeSession(value)
+	}
+
+	/// First byte of a deflated plaintext, followed by raw deflate; JSON never starts with it.
+	private static let deflatedMarker: UInt8 = 1
+
+	private static func inflated(_ plaintext: Data) throws -> Data {
+		guard plaintext.first == deflatedMarker else { return plaintext }
+		return try (plaintext.dropFirst() as NSData).decompressed(using: .zlib) as Data
 	}
 
 	/// Six digits both ends display during a manual pairing; derived from both identity keys.

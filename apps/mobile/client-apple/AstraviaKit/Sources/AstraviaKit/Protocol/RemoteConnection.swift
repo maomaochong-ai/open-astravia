@@ -79,6 +79,7 @@ public struct RemoteRequestError: Error, LocalizedError, Equatable {
 /// that, correlates requests and keeps the inbound event sequence continuous.
 public final class RemoteConnection {
 	private struct PendingRequest {
+		let method: RemoteRequestMethod
 		let continuation: CheckedContinuation<JSONValue?, Error>
 		let startedAt: Double
 		let timeout: Task<Void, Never>
@@ -172,7 +173,7 @@ public final class RemoteConnection {
 		guard state == .online else { throw RemoteRequestError("remote connection is \(state.rawValue)") }
 		let requestId = "\(connectionId)-\(Int64(options.now()))-\(requestCounter)"
 		requestCounter += 1
-		let request = RemoteRequest(requestId: requestId, method: method, sessionId: sessionId, payload: payload)
+		let request = RemoteRequest(requestId: requestId, method: method, sessionId: sessionId, payload: payload, acceptDeflate: true)
 		return try await withCheckedThrowingContinuation { continuation in
 			let timeout = schedule(after: timeoutMs ?? options.requestTimeoutMs) { [weak self] in
 				guard let self, let entry = self.pending.removeValue(forKey: requestId) else { return }
@@ -181,7 +182,7 @@ public final class RemoteConnection {
 				self.emit(.error(RemoteError(code: .requestTimeout, message: message, retryable: true)))
 				entry.continuation.resume(throwing: RemoteRequestError(message, code: .requestTimeout))
 			}
-			pending[requestId] = PendingRequest(continuation: continuation, startedAt: options.now(), timeout: timeout)
+			pending[requestId] = PendingRequest(method: method, continuation: continuation, startedAt: options.now(), timeout: timeout)
 			do {
 				try sendSealed(.request(request))
 			} catch {
@@ -191,6 +192,12 @@ public final class RemoteConnection {
 			}
 		}
 	}
+
+	/// A request whose frames can take many seconds on a slow link is under way. Answers come
+	/// in order, so a probe sent meanwhile waits behind it and says nothing about the link.
+	var transferring: Bool { pending.values.contains { Self.bulkMethods.contains($0.method) } }
+
+	private static let bulkMethods: Set<RemoteRequestMethod> = [.sessionHistory, .sessionUpload, .fileRead, .pluginAsset, .toolCall]
 
 	public func respond(requestId: String, success: Bool, payload: JSONValue? = nil, error: RemoteError? = nil) throws {
 		guard state == .online else { throw RemoteRequestError("remote connection is \(state.rawValue)") }

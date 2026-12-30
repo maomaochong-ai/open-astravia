@@ -12,3 +12,12 @@ public struct Workspace: Equatable, Identifiable, Sendable {
 		self.name = name
 	}
 }
+
+/// How creating a project on the desktop ended.
+public enum ProjectCreation: Equatable, Sendable {
+	case created(RemoteProjectSummary)
+	/// A folder or project of that name is already there; it is left alone.
+	case exists
+	case invalidName
+	case failed
+}

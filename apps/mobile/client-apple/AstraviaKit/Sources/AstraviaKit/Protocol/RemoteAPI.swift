@@ -245,6 +245,8 @@ public struct RemoteDeviceStatus: Equatable, Sendable {
 	/// Whether the desktop answers `plugin.views`, `plugin.asset`, `tool.call` and `plugin.call`.
 	/// Older desktops drop the link on those methods, so nothing sends them unless it is set.
 	public var pluginViews: Bool = false
+	/// Whether the desktop answers `project.create` (ADR-0227). Older desktops drop the link on it, so nothing sends it unless it is set.
+	public var projectCreate: Bool = false
 }
 
 /// Why frames or taps might not reach the phone.
@@ -468,7 +470,8 @@ public enum RemoteAPI {
 			desktopControl: value["desktopControl"]?.boolValue,
 			screen: value["screen"]?.boolValue == true,
 			relayBaseUrl: PairingURI.normalizeRelayBaseUrl(value["relayBaseUrl"]?.stringValue),
-			pluginViews: value["pluginViews"]?.boolValue == true
+			pluginViews: value["pluginViews"]?.boolValue == true,
+			projectCreate: value["projectCreate"]?.boolValue == true
 		)
 	}
 
@@ -511,15 +514,17 @@ public enum RemoteAPI {
 	}
 
 	public static func readProjectSummaries(_ value: JSONValue?) -> [RemoteProjectSummary] {
-		(value?["projects"]?.arrayValue ?? []).compactMap { entry -> RemoteProjectSummary? in
-			guard entry.isObject, let cwd = nonEmpty(entry["cwd"]?.stringValue) else { return nil }
-			return RemoteProjectSummary(
-				cwd: cwd,
-				name: entry["name"]?.stringValue ?? cwd,
-				kind: entry["kind"]?.stringValue == "conversation" ? "conversation" : "project",
-				sessionCount: entry["sessionCount"]?.numberValue ?? 0
-			)
-		}
+		(value?["projects"]?.arrayValue ?? []).compactMap(readProjectSummary)
+	}
+
+	public static func readProjectSummary(_ entry: JSONValue?) -> RemoteProjectSummary? {
+		guard let entry, entry.isObject, let cwd = nonEmpty(entry["cwd"]?.stringValue) else { return nil }
+		return RemoteProjectSummary(
+			cwd: cwd,
+			name: entry["name"]?.stringValue ?? cwd,
+			kind: entry["kind"]?.stringValue == "conversation" ? "conversation" : "project",
+			sessionCount: entry["sessionCount"]?.numberValue ?? 0
+		)
 	}
 
 	/// Largest attachment one `session.upload` may carry, before base64: one

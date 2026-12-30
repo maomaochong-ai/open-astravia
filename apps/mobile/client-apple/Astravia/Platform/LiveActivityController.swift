@@ -8,7 +8,8 @@ private let log = Logger(subsystem: "com.astravia.mobile", category: "activity")
 /// Keeps one Live Activity in step with the busy sessions. ActivityKit only
 /// starts one while the app is in front; after that the app updates it for as
 /// long as it runs, and the stale date marks it once the app has been suspended
-/// too long to know.
+/// too long to know. There is never more than one on the Lock Screen: a finished one
+/// stays for a while, but gives way as soon as the next work starts.
 final class LiveActivityController {
 	/// How long an update stays trustworthy without the next one.
 	private static let freshFor: TimeInterval = 15 * 60
@@ -24,8 +25,18 @@ final class LiveActivityController {
 	private var dismissed = false
 
 	init() {
-		current = Activity<SessionActivityAttributes>.activities.first
+		// Finished ones are listed too while they are still on the Lock Screen.
+		let left = Activity<SessionActivityAttributes>.activities
+		current = left.first { $0.activityState == .active || $0.activityState == .stale }
 		shown = current?.content.state
+		if let keep = current ?? left.first { removeAll(except: keep.id) }
+	}
+
+	/// Takes every other activity off the Lock Screen, finished or left by an earlier launch.
+	private func removeAll(except keep: String) {
+		let others = Activity<SessionActivityAttributes>.activities.map(\.id).filter { $0 != keep }
+		guard !others.isEmpty else { return }
+		Task { await Self.remove(others) }
 	}
 
 	/// An unchanged digest is sent again at most once a minute, to push the stale date back.
@@ -50,7 +61,9 @@ final class LiveActivityController {
 			Task { await Self.update(id, content) }
 		} else if active, !dismissed, ActivityAuthorizationInfo().areActivitiesEnabled {
 			do {
-				current = try Activity.request(attributes: SessionActivityAttributes(), content: content)
+				let started = try Activity.request(attributes: SessionActivityAttributes(), content: content)
+				current = started
+				removeAll(except: started.id)
 				shown = digest
 				pushedAt = Date()
 			} catch {
@@ -96,6 +109,11 @@ final class LiveActivityController {
 	@concurrent private nonisolated static func end(_ id: String, _ content: ActivityContent<LiveDigest>, _ dismissal: ActivityUIDismissalPolicy) async {
 		await find(id)?.end(content, dismissalPolicy: dismissal)
 	}
+
+	@concurrent private nonisolated static func remove(_ ids: [String]) async {
+		for id in ids { await find(id)?.end(nil, dismissalPolicy: .immediate) }
+	}
+
 
 	private nonisolated static func find(_ id: String) -> Activity<SessionActivityAttributes>? {
 		Activity<SessionActivityAttributes>.activities.first { $0.id == id }

@@ -107,12 +107,22 @@ public enum TranscriptReducer {
 		var next = state
 		switch action {
 		case let .history(entries, sessionState, hasOlder):
-			var items = keepingAttachments(entries.map(fromHistoryEntry), from: state.items)
+			var items = entries.map(fromHistoryEntry)
+			// The page is only the end of the chat. What the phone already holds from before it
+			// stays, so reopening a chat never takes the earlier messages off the screen.
+			let overlap = hasOlder ? items.first.flatMap { first in state.items.firstIndex { $0.id == first.id } } : nil
+			items = keepingAttachments(items, from: Array(state.items[(overlap ?? 0)...]))
 			// A snapshot taken mid-turn ends in the partial reply; later deltas must
 			// continue that bubble instead of opening a second one below it.
 			if sessionState.status.isActive, case var .assistant(turn) = items.last {
 				turn.streaming = true
 				items[items.count - 1] = .assistant(turn)
+			}
+			var olderLeft = hasOlder
+			if let overlap, overlap > 0 {
+				items = state.items[..<overlap] + items
+				// A cached copy does not know; the next page settles it.
+				olderLeft = state.stale || state.hasOlder
 			}
 			return TranscriptState(
 				items: items,
@@ -120,7 +130,7 @@ public enum TranscriptReducer {
 				pendingQuestion: sessionState.pendingQuestion,
 				stale: false,
 				loaded: true,
-				hasOlder: hasOlder
+				hasOlder: olderLeft
 			)
 		case let .older(entries, hasOlder):
 			// A refetch since the request went out may already hold some of them.
@@ -173,10 +183,10 @@ public enum TranscriptReducer {
 			next.sessionState.pendingQuestion = nil
 			return next
 		case .resync:
-			var reset = TranscriptState.empty
-			reset.sessionState = state.sessionState
-			reset.stale = true
-			return reset
+			// What was read stays readable until the history is in again.
+			next.stale = true
+			next.pendingQuestion = nil
+			return next
 		}
 	}
 
