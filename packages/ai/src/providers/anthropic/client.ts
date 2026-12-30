@@ -1,10 +1,11 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import type { FetchFunction, Model } from "../../types.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
+import { loadAnthropicSdk } from "../sdk-loaders.js";
 
 const claudeCodeVersion = "2.1.2";
 
-export function createAnthropicClient(
+export async function createAnthropicClient(
 	model: Model<"anthropic-messages">,
 	apiKey: string,
 	interleavedThinking: boolean,
@@ -12,8 +13,9 @@ export function createAnthropicClient(
 	dynamicHeaders?: Record<string, string>,
 	providerFetch?: FetchFunction,
 	maxRetries?: number,
-): { client: Anthropic; isOAuthToken: boolean } {
+): Promise<{ client: Anthropic; isOAuthToken: boolean }> {
 	const resolvedMaxRetries = resolveProviderMaxRetries(maxRetries);
+	const { default: Anthropic } = await loadAnthropicSdk();
 	if (model.provider === "github-copilot") {
 		const betaFeatures = interleavedThinking ? ["interleaved-thinking-2025-05-14"] : [];
 		return {

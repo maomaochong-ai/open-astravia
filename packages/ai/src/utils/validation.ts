@@ -13,6 +13,16 @@ export interface ToolArgumentValidationIssue {
 	readonly message: string;
 }
 
+/** Compiled Ajv validator shape; `errors` is a mutable property read synchronously after a failed call. */
+export type ToolArgumentValidator = ((data: unknown) => boolean) & { errors?: ErrorObject[] | null };
+
+const MAX_CONTENT_CACHED_VALIDATORS = 256;
+
+// Ajv keys its own compiled-schema cache by schema object identity and keeps entries strongly.
+// Callers rebuild projected schemas per model call, so identity alone is not enough.
+const validatorsBySchema = new WeakMap<object, ToolArgumentValidator>();
+const validatorsByContent = new Map<string, ToolArgumentValidator>();
+
 /** Structured Tool input failure; the message retains the historical detailed diagnostics for direct callers. */
 export class ToolArgumentsValidationError extends Error {
 	readonly toolName: string;
@@ -90,9 +100,57 @@ export function validateToolArguments(tool: Tool, toolCall: ToolCall): any {
 		return toolCall.arguments;
 	}
 
-	// Compile the schema
-	const validate = ajv.compile(withInferredDiscriminators(tool.parameters));
+	return validateToolCallArguments(toolCall, getCompiledValidator(tool.parameters));
+}
 
+/**
+ * Binds validation for one schema so hot paths do not look up or recompile it on every tool call.
+ * The returned function validates, coerces, and throws {@link ToolArgumentsValidationError} like
+ * {@link validateToolArguments}.
+ */
+export function createToolArgumentValidator(schema: unknown): (toolCall: ToolCall) => Record<string, unknown> {
+	if (!ajv || isBrowserExtension) {
+		return (toolCall) => toolCall.arguments;
+	}
+	const validate = getCompiledValidator(schema);
+	return (toolCall) => validateToolCallArguments(toolCall, validate);
+}
+
+function getCompiledValidator(schema: unknown): ToolArgumentValidator {
+	const objectSchema = schema !== null && typeof schema === "object" ? schema : undefined;
+	if (objectSchema) {
+		const cached = validatorsBySchema.get(objectSchema);
+		if (cached) return cached;
+	}
+	const contentKey = stableSchemaKey(schema);
+	if (contentKey !== undefined) {
+		const cached = validatorsByContent.get(contentKey);
+		if (cached) {
+			validatorsByContent.delete(contentKey);
+			validatorsByContent.set(contentKey, cached);
+			if (objectSchema) validatorsBySchema.set(objectSchema, cached);
+			return cached;
+		}
+	}
+
+	const transformed = withInferredDiscriminators(schema);
+	const compiled = ajv.compile(transformed) as ToolArgumentValidator;
+	// Ajv retains the schema object in its own strong cache; tool parameter schemas are self-contained,
+	// so drop that entry after compiling to keep memory bounded by our own cache instead.
+	ajv.removeSchema(transformed);
+
+	if (objectSchema) validatorsBySchema.set(objectSchema, compiled);
+	if (contentKey !== undefined) {
+		if (validatorsByContent.size >= MAX_CONTENT_CACHED_VALIDATORS) {
+			const oldest = validatorsByContent.keys().next().value;
+			if (oldest !== undefined) validatorsByContent.delete(oldest);
+		}
+		validatorsByContent.set(contentKey, compiled);
+	}
+	return compiled;
+}
+
+function validateToolCallArguments(toolCall: ToolCall, validate: ToolArgumentValidator): Record<string, unknown> {
 	// Clone arguments so AJV can safely mutate for type coercion
 	const args = structuredClone(toolCall.arguments);
 
@@ -101,7 +159,8 @@ export function validateToolArguments(tool: Tool, toolCall: ToolCall): any {
 		return args;
 	}
 
-	// Format validation errors nicely
+	// `validate.errors` is a mutable property on the compiled function: read it in this same
+	// synchronous block, before any other validation can run.
 	const reportedIssues = validate.errors
 		?.filter((error: ErrorObject) => error.keyword !== "if")
 		.map(toToolArgumentValidationIssue);
@@ -111,6 +170,40 @@ export function validateToolArguments(tool: Tool, toolCall: ToolCall): any {
 			: [{ path: "root", message: "Unknown validation error" }];
 
 	throw new ToolArgumentsValidationError(toolCall.name, issues, toolCall.arguments);
+}
+
+function stableSchemaKey(schema: unknown): string | undefined {
+	try {
+		return serializeStable(schema, new Set());
+	} catch {
+		return undefined;
+	}
+}
+
+function serializeStable(value: unknown, seen: Set<object>): string {
+	if (Array.isArray(value)) {
+		if (seen.has(value)) throw new TypeError("Circular schema");
+		seen.add(value);
+		const serialized = `[${value.map((item) => serializeStable(item, seen)).join(",")}]`;
+		seen.delete(value);
+		return serialized;
+	}
+	if (value !== null && typeof value === "object") {
+		if (seen.has(value)) throw new TypeError("Circular schema");
+		seen.add(value);
+		const record = value as Record<string, unknown>;
+		const serialized = `{${Object.keys(record)
+			.sort()
+			.map((key) => `${JSON.stringify(key)}:${serializeStable(record[key], seen)}`)
+			.join(",")}}`;
+		seen.delete(value);
+		return serialized;
+	}
+	if (value === undefined) return "undefined";
+	if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") {
+		throw new TypeError(`Unsupported schema value: ${typeof value}`);
+	}
+	return JSON.stringify(value) ?? "null";
 }
 
 function toToolArgumentValidationIssue(error: ErrorObject): ToolArgumentValidationIssue {

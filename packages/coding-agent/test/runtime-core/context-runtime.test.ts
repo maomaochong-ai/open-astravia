@@ -1367,7 +1367,7 @@ describe("DefaultCodingAgentContextRuntime", () => {
 	});
 
 	it("treats a successful response whose input usage exceeds the context window as overflow", async () => {
-		const silentOverflow = assistantMessage("truncated response", 101, 4);
+		const silentOverflow = assistantMessage("truncated response", 107, 4);
 		const messages = [
 			userMessage("old request".repeat(40), 1),
 			assistantMessage("old response", 90, 2),
@@ -1576,12 +1576,11 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		expect(first).not.toBe(second);
 	});
 
-	it("keeps an already reduced model-call prefix stable when the pressure drops within one epoch", async () => {
+	it("keeps full ToolResults at high context pressure and extends the model-call prefix", async () => {
 		const runtime = new CodingAgentContextRuntime({
 			hookRuntime: createHookRuntime(),
 			resolveApiKey: () => "key",
 		});
-		// 最近的三个真实用户轮受保护，更早的 ToolResult 在软压力下被截断。
 		const messages: Message[] = [
 			userMessage("goal", 1),
 			toolResultText(20_000, 2),
@@ -1598,10 +1597,8 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		};
 
 		const first = await runtime.transform(input, new AbortController().signal);
-		expect(messageText(first[1])).toContain("shortened by context pressure");
+		expect(messageText(first[1])).toBe("r".repeat(20_000));
 
-		// 下一次调用回报的是已被截断请求的用量，观察到的压力跌破软阈值。若按最新估算重新
-		// 决策，这里就会把原文放回去，使刚刚发出的整个前缀失效。
 		const grown: Message[] = [
 			...messages,
 			anchoredAssistantMessage("ack", { input: 30, cacheRead: 0, output: 0 }, 7),
@@ -1609,10 +1606,10 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		const second = await runtime.transform({ ...input, messages: grown }, new AbortController().signal);
 
 		expect(second.slice(0, first.length)).toEqual(first);
-		expect(messageText(second[1])).toBe(messageText(first[1]));
+		expect(messageText(second[1])).toBe("r".repeat(20_000));
 	});
 
-	it("restarts pressure observation once a compaction is committed", async () => {
+	it("keeps full ToolResults after a compaction is committed", async () => {
 		const observations: RuntimeSessionObservationEvent[] = [];
 		const generateCompaction = vi.fn(
 			async (preparation: CompactionPreparation): Promise<CompactionResult> => ({
@@ -1646,7 +1643,7 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		};
 
 		const beforeCommit = await runtime.transform(input, new AbortController().signal);
-		expect(messageText(beforeCommit[1])).toContain("shortened by context pressure");
+		expect(messageText(beforeCommit[1])).toBe("r".repeat(20_000));
 
 		const commitInput: ContextPreparationInput = {
 			...preparationInput(documentFromMessages(messages), messages, messages, observations),
@@ -1655,8 +1652,6 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		const prepared = await runtime.prepare(commitInput, new AbortController().signal);
 		await runtime.onCompactionCommitted(prepared.compaction!, commitInput, new AbortController().signal);
 
-		// 压缩提交后压力重新观测：新的小上下文不得继续沿用压缩前那一次的高水位，否则同一份
-		// 历史工具结果会被永久截短。
 		const fresh: Message[] = [
 			userMessage("goal", 1),
 			toolResultText(20_000, 2),
@@ -1667,7 +1662,7 @@ describe("DefaultCodingAgentContextRuntime", () => {
 		];
 		const afterCommit = await runtime.transform({ ...input, messages: fresh }, new AbortController().signal);
 
-		expect(messageText(afterCommit[1])).not.toContain("shortened by context pressure");
+		expect(messageText(afterCommit[1])).toBe("r".repeat(20_000));
 	});
 
 	it("runs Extension context once with opaque identities and keeps model-invisible messages out of the call", async () => {
@@ -1868,7 +1863,8 @@ function assistantMessage(text: string, totalTokens: number, timestamp: number):
 		model: MODEL.id,
 		usage: {
 			input: totalTokens,
-			output: 0,
+			// 有内容的回复总会计入输出；0 输出会被当成网关的占位用量。
+			output: 1,
 			cacheRead: 0,
 			cacheWrite: 0,
 			totalTokens,

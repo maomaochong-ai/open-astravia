@@ -65,8 +65,11 @@ export class SessionContextStateProjection {
 				...(this.errorMessage ? { errorMessage: this.errorMessage } : {}),
 			},
 		};
-		const fingerprint = JSON.stringify(data);
-		if (fingerprint === this.fingerprint) return undefined;
+		// 组成报告按消息逐条列出，长会话里有上千项；它发布后不再改动，比较引用即可，无需每个事件都序列化。
+		const fingerprint = JSON.stringify({ ...data, usage: { ...data.usage, composition: undefined } });
+		if (this.state && fingerprint === this.fingerprint && data.usage.composition === this.state.usage.composition) {
+			return undefined;
+		}
 		this.fingerprint = fingerprint;
 		this.state = { ...data, revision: (this.state?.revision ?? 0) + 1 };
 		return this.state;

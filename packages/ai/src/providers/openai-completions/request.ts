@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions.js";
 import { getEnvApiKey } from "../../env-api-keys.js";
 import { requireProviderCredential } from "../../provider-kit/index.js";
@@ -6,11 +6,12 @@ import type { Context, FetchFunction, Message, Model } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
 import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
+import { loadOpenAISdk } from "../sdk-loaders.js";
 import { resolveOpenAICompletionsCompat } from "./compatibility.js";
 import { convertMessages, convertTools } from "./messages.js";
 import type { OpenAICompletionsOptions } from "./options.js";
 
-export function createOpenAICompletionsClient(
+export async function createOpenAICompletionsClient(
 	model: Model<"openai-completions">,
 	context: Context,
 	apiKey?: string,
@@ -18,8 +19,9 @@ export function createOpenAICompletionsClient(
 	providerFetch?: FetchFunction,
 	maxRetries?: number,
 	sessionId?: string,
-): OpenAI {
+): Promise<OpenAI> {
 	const resolvedApiKey = requireProviderCredential(model, apiKey || getEnvApiKey(model.provider));
+	const resolvedMaxRetries = resolveProviderMaxRetries(maxRetries);
 
 	const headers: Record<string, string> = {
 		...buildOpenCodeHeaders(model, sessionId, optionsHeaders),
@@ -36,13 +38,14 @@ export function createOpenAICompletionsClient(
 	}
 	if (optionsHeaders) Object.assign(headers, optionsHeaders);
 
+	const { default: OpenAI } = await loadOpenAISdk();
 	return new OpenAI({
 		apiKey: resolvedApiKey,
 		baseURL: model.gatewayUrl || model.baseUrl,
 		dangerouslyAllowBrowser: true,
 		defaultHeaders: headers,
 		fetch: providerFetch,
-		maxRetries: resolveProviderMaxRetries(maxRetries),
+		maxRetries: resolvedMaxRetries,
 	});
 }
 

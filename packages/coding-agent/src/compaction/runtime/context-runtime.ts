@@ -7,6 +7,9 @@ import {
 import {
 	type ConversationDocument,
 	type ConversationDocumentEntry,
+	conversationDocumentAppendedBranchEntries,
+	conversationDocumentModelMessage,
+	selectConversationDocumentEntries,
 	selectConversationDocumentModelMessages,
 } from "@astravia/runtime-core/conversation";
 import {
@@ -48,7 +51,11 @@ import { CodingAgentAutomaticCompactionStrategy } from "./automatic-compaction-s
 import { CodingAgentCompactionCommitLifecycle } from "./compaction-commit-lifecycle.js";
 import { CompactionPrefireCache } from "./compaction-prefire-cache.js";
 import { CodingAgentContextSummaryStrategy } from "./context-summary-strategy.js";
-import { isRuntimeMessage, toCompactionSessionEntries } from "./conversation-compaction-projection.js";
+import {
+	isRuntimeMessage,
+	toCompactionSessionEntries,
+	toCompactionSessionEntry,
+} from "./conversation-compaction-projection.js";
 import { CodingAgentImageRequestFailureRecovery } from "./image-request-failure-recovery.js";
 import { CodingAgentManualCompactionStrategy } from "./manual-compaction-strategy.js";
 import { projectModelCallContext } from "./model-call-context-projection.js";
@@ -78,19 +85,23 @@ export class DefaultCodingAgentContextRuntime
 	private readonly manualCompaction: CodingAgentManualCompactionStrategy;
 	private readonly contextSummary: CodingAgentContextSummaryStrategy;
 	private readonly commitLifecycle: CodingAgentCompactionCommitLifecycle;
-	private pressureFloor = 0;
 	private autoCompactionEnabledOverride: boolean | undefined;
-	/**
-	 * 压缩资格只由「分支条目 + activeLeafId + 压缩设置」决定，与触发刷新的事件无关。
-	 * `refreshContextState` 在每个非 assistant 事件后都会问一次，而回答它需要把整条
-	 * 分支投影成 session entries 并跑一次 `prepareCompaction`（O(历史)）。长会话下这个
-	 * 重复计算会占满主进程，故按内容版本缓存；非条目事件不会使缓存失效。
-	 */
-	private eligibilityCache:
+	private modelProjectionCache:
 		| {
-				readonly entries: readonly ConversationDocumentEntry[];
-				readonly revision: number;
-				readonly activeLeafId: string | null;
+				readonly document: ConversationDocument;
+				readonly messages: readonly Message[];
+				readonly estimatedTokens: number;
+		  }
+		| undefined;
+	/**
+	 * 压缩资格只由「分支转换后的条目类型/数量/id + activeLeafId + 压缩设置」决定。
+	 * `refreshContextState` 在每个非 assistant 事件后都会问一次；长会话下全量转换 +
+	 * `prepareCompaction` 是 O(历史)，故沿追加分支增量维护摘要，只在异常 id 时回退全量。
+	 */
+	private eligibilityProjection: CompactionEligibilityProjection | undefined;
+	private fallbackEligibilityCache:
+		| {
+				readonly projection: CompactionEligibilityProjection;
 				readonly settings: string;
 				readonly value: ContextCompactionEligibility;
 		  }
@@ -123,8 +134,7 @@ export class DefaultCodingAgentContextRuntime
 			});
 		const circuitBreaker = new ConsecutiveFailureCircuitBreaker({ now: this.now });
 		this.usage = new RuntimeContextUsageTracker({
-			estimateDocumentTokens: (document) =>
-				estimateContextTokens(selectConversationDocumentModelMessages(document).filter(isRuntimeMessage)).tokens,
+			estimateDocumentTokens: (document) => this.estimateDocumentTokens(document),
 		});
 		this.prefire = new CompactionPrefireCache({
 			resolveApiKey: options.resolveApiKey,
@@ -224,20 +234,14 @@ export class DefaultCodingAgentContextRuntime
 			summarizeContext: (input, signal) => this.contextSummary.summarize(input, signal, settings),
 			compactManual: (input, signal) =>
 				this.manualCompaction.compact(input, signal, extensionRuntime, pinnedContext, settings),
-			onManualCompactionCommitted: (record, _input, signal, document) => {
-				this.beginContextEpoch();
-				return this.commitLifecycle.onManualCommitted(record, signal, document, extensionRuntime);
-			},
+			onManualCompactionCommitted: (record, _input, signal, document) =>
+				this.commitLifecycle.onManualCommitted(record, signal, document, extensionRuntime),
 			prepare: (input, signal) =>
 				this.automaticCompaction.prepare(input, signal, settings, extensionRuntime, pinnedContext),
-			onCompactionCommitted: async (record, _input, signal, document) => {
-				this.beginContextEpoch();
-				return this.commitLifecycle.onAutomaticCommitted(record, signal, document, extensionRuntime);
-			},
-			onCompactionContinuationCommitted: (record, _input, result, signal) => {
-				this.beginContextEpoch();
-				return this.commitLifecycle.onContinuationCommitted(record, signal, result.seedDocument, extensionRuntime);
-			},
+			onCompactionCommitted: async (record, _input, signal, document) =>
+				this.commitLifecycle.onAutomaticCommitted(record, signal, document, extensionRuntime),
+			onCompactionContinuationCommitted: (record, _input, result, signal) =>
+				this.commitLifecycle.onContinuationCommitted(record, signal, result.seedDocument, extensionRuntime),
 			onCompactionContinuationFailed: async () => this.commitLifecycle.onContinuationFailed(),
 			transform: (input, signal) =>
 				this.transformWith(
@@ -265,7 +269,6 @@ export class DefaultCodingAgentContextRuntime
 		signal: AbortSignal,
 		document?: ConversationDocument,
 	) {
-		this.beginContextEpoch();
 		return this.commitLifecycle.onAutomaticCommitted(record, signal, document, this.extensionRuntime);
 	}
 
@@ -275,7 +278,6 @@ export class DefaultCodingAgentContextRuntime
 		result: ConversationContinuationResult,
 		signal: AbortSignal,
 	) {
-		this.beginContextEpoch();
 		return this.commitLifecycle.onContinuationCommitted(record, signal, result.seedDocument, this.extensionRuntime);
 	}
 
@@ -293,7 +295,6 @@ export class DefaultCodingAgentContextRuntime
 		signal: AbortSignal,
 		document?: ConversationDocument,
 	): Promise<void> {
-		this.beginContextEpoch();
 		await this.commitLifecycle.onManualCommitted(record, signal, document, this.extensionRuntime);
 	}
 
@@ -303,25 +304,15 @@ export class DefaultCodingAgentContextRuntime
 
 	readCompactionEligibility(document: ConversationDocument): ContextCompactionEligibility {
 		const settings = this.readSettings();
+		const projection = this.resolveEligibilityProjection(document);
+		if (!projection.hasHistory) return { status: "ineligible", reason: "no_history" };
+		if (projection.lastType === "compaction") return { status: "ineligible", reason: "already_compacted" };
+		if (projection.allIdsTruthy) return { status: "eligible" };
 		const settingsKey = `${settings.enabled}:${settings.reserveTokens}:${settings.minFreePercent}:${settings.keepRecentTokens}`;
-		const cached = this.eligibilityCache;
-		if (
-			cached &&
-			cached.entries === document.entries &&
-			cached.revision === document.revision &&
-			cached.activeLeafId === document.activeLeafId &&
-			cached.settings === settingsKey
-		) {
-			return { ...cached.value };
-		}
+		const cached = this.fallbackEligibilityCache;
+		if (cached && cached.projection === projection && cached.settings === settingsKey) return { ...cached.value };
 		const value = computeCompactionEligibility(document, settings);
-		this.eligibilityCache = {
-			entries: document.entries,
-			revision: document.revision,
-			activeLeafId: document.activeLeafId,
-			settings: settingsKey,
-			value,
-		};
+		this.fallbackEligibilityCache = { projection, settings: settingsKey, value };
 		return { ...value };
 	}
 
@@ -362,23 +353,89 @@ export class DefaultCodingAgentContextRuntime
 		const projected = await projectModelCallContext(input, transformAgentContext, signal, {
 			timeBoundary,
 			pinnedContext,
-			pressureFloor: this.pressureFloor,
-			resolveModelForCall: this.options.resolveModelForCall,
 		});
-		this.pressureFloor = projected.pressureFloor;
 		this.usage.recordEstimatedTokens(projected.estimatedTokens);
 		return projected.messages;
 	}
 
-	/**
-	 * A committed compaction rewrites the prefix, so the next model call must re-observe pressure
-	 * instead of inheriting the floor of the epoch it just replaced. Resetting at the commit rather
-	 * than after observing a smaller context keeps the floor latched across the first
-	 * post-compaction call, which is the call that would otherwise revert the reduction and break
-	 * the prefix once more.
-	 */
-	private beginContextEpoch(): void {
-		this.pressureFloor = 0;
+	private estimateDocumentTokens(document: ConversationDocument): number {
+		const cached = this.modelProjectionCache;
+		if (cached && cached.document === document) return cached.estimatedTokens;
+		let messages: readonly Message[] | undefined;
+		if (cached) {
+			const appended = conversationDocumentAppendedBranchEntries(
+				document,
+				cached.document.entries,
+				cached.document.activeLeafId,
+			);
+			if (appended && !appended.some((entry) => entry.type === "compaction")) {
+				const extra: Message[] = [];
+				for (const entry of appended) {
+					const message = conversationDocumentModelMessage(entry);
+					if (message) extra.push(message);
+				}
+				if (extra.length === 0) {
+					this.modelProjectionCache = {
+						document,
+						messages: cached.messages,
+						estimatedTokens: cached.estimatedTokens,
+					};
+					return cached.estimatedTokens;
+				}
+				messages = [...cached.messages, ...extra];
+			}
+		}
+		if (!messages) messages = selectConversationDocumentModelMessages(document);
+		const estimatedTokens = estimateContextTokens(messages.filter(isRuntimeMessage)).tokens;
+		this.modelProjectionCache = { document, messages, estimatedTokens };
+		return estimatedTokens;
+	}
+
+	private resolveEligibilityProjection(document: ConversationDocument): CompactionEligibilityProjection {
+		const previous = this.eligibilityProjection;
+		if (previous && previous.entries === document.entries && previous.activeLeafId === document.activeLeafId) {
+			return previous;
+		}
+		if (previous) {
+			const appended = conversationDocumentAppendedBranchEntries(document, previous.entries, previous.activeLeafId);
+			if (appended) {
+				let hasHistory = previous.hasHistory;
+				let lastType = previous.lastType;
+				let allIdsTruthy = previous.allIdsTruthy;
+				for (const entry of appended) {
+					const converted = toCompactionSessionEntry(entry);
+					if (!converted) continue;
+					if (converted.type === "message" || converted.type === "custom_message") hasHistory = true;
+					lastType = converted.type;
+					if (!converted.id) allIdsTruthy = false;
+				}
+				return this.storeEligibilityProjection(document, { hasHistory, lastType, allIdsTruthy });
+			}
+		}
+		let hasHistory = false;
+		let lastType: CompactionSessionEntryType | undefined;
+		let allIdsTruthy = true;
+		for (const entry of selectConversationDocumentEntries(document)) {
+			const converted = toCompactionSessionEntry(entry);
+			if (!converted) continue;
+			if (converted.type === "message" || converted.type === "custom_message") hasHistory = true;
+			lastType = converted.type;
+			if (!converted.id) allIdsTruthy = false;
+		}
+		return this.storeEligibilityProjection(document, { hasHistory, lastType, allIdsTruthy });
+	}
+
+	private storeEligibilityProjection(
+		document: ConversationDocument,
+		state: Omit<CompactionEligibilityProjection, "entries" | "activeLeafId">,
+	): CompactionEligibilityProjection {
+		const projection: CompactionEligibilityProjection = {
+			entries: document.entries,
+			activeLeafId: document.activeLeafId,
+			...state,
+		};
+		this.eligibilityProjection = projection;
+		return projection;
 	}
 
 	private readSettings(): CompactionSettings {
@@ -387,6 +444,16 @@ export class DefaultCodingAgentContextRuntime
 			? settings
 			: { ...settings, enabled: this.autoCompactionEnabledOverride };
 	}
+}
+
+type CompactionSessionEntryType = NonNullable<ReturnType<typeof toCompactionSessionEntry>>["type"];
+
+interface CompactionEligibilityProjection {
+	readonly entries: readonly ConversationDocumentEntry[];
+	readonly activeLeafId: string | null;
+	readonly hasHistory: boolean;
+	readonly lastType: CompactionSessionEntryType | undefined;
+	readonly allIdsTruthy: boolean;
 }
 
 export function createDefaultCodingAgentContextRuntime(

@@ -143,6 +143,91 @@ describe("McpServerSupervisor", () => {
 		]);
 	});
 
+	it("closes a server started only to list its tools, and starts it again on the first call", async () => {
+		vi.useFakeTimers();
+		try {
+			const source = new MutableConfigSource({ docs: stdio("docs"), remote: http("remote") });
+			const clients = new FakeClientFactory();
+			const supervisor = createSupervisor(source, clients.create, { stdioIdleTimeoutMs: 1_000 });
+			await supervisor.initialize();
+
+			const initial = supervisor.getServerBinding("docs");
+			const client = initial?.client;
+			if (!client) throw new Error("Missing client");
+			expect(initial?.view.status).toBe("ready");
+
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(clients.clients.filter((item) => item.name === "docs")[0]?.closed).toBe(true);
+			expect(supervisor.getServerBinding("docs")?.view).toMatchObject({ status: "idle", pid: undefined });
+			expect(supervisor.getServerBinding("remote")?.view.status).toBe("ready");
+
+			expect(await client.callTool("tool-docs")).toEqual({ content: [] });
+			expect(clients.clients.filter((item) => item.name === "docs")).toHaveLength(2);
+			expect(supervisor.getServerBinding("docs")?.view.status).toBe("ready");
+			await supervisor.shutdown();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(["eager", "cached"])(
+		"never closes a %s server that has been called, since it may hold state",
+		async (start) => {
+			vi.useFakeTimers();
+			try {
+				const source = new MutableConfigSource({ browser: stdio("browser") });
+				const cache = createMemoryMcpCatalogCache();
+				if (start === "cached") {
+					cache.write("browser", mcpServerConfigFingerprint(stdio("browser")), {
+						tools: [{ name: "tool-browser", inputSchema: { type: "object" } }],
+						resources: [],
+					});
+				}
+				const clients = new FakeClientFactory();
+				const supervisor = createSupervisor(source, clients.create, {
+					catalogCache: cache,
+					stdioIdleTimeoutMs: 1_000,
+				});
+				await supervisor.initialize();
+				await supervisor.getServerBinding("browser")?.client?.callTool("tool-browser");
+
+				await vi.advanceTimersByTimeAsync(60_000);
+				expect(await supervisor.reclaimIdleStdioServers()).toBe(0);
+
+				expect(clients.clients).toHaveLength(1);
+				expect(clients.clients[0]?.closed).toBe(false);
+				expect(supervisor.getServerBinding("browser")?.view.status).toBe("ready");
+				await supervisor.shutdown();
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it("does not suspend a stdio server while a lease is held, and reclaims eager stdio servers on demand", async () => {
+		const source = new MutableConfigSource({ eager: stdio("eager") });
+		const clients = new FakeClientFactory();
+		const supervisor = createSupervisor(source, clients.create, { stdioIdleTimeoutMs: 60_000 });
+		await supervisor.initialize();
+		expect(clients.clients).toHaveLength(1);
+		expect(supervisor.getServerBinding("eager")?.view.status).toBe("ready");
+
+		const lease = supervisor.getServerBinding("eager")?.acquireLease();
+		if (!lease) throw new Error("Missing lease");
+		expect(await supervisor.reclaimIdleStdioServers()).toBe(0);
+		expect(clients.clients[0]?.closed).toBe(false);
+
+		await lease.release();
+		expect(await supervisor.reclaimIdleStdioServers()).toBe(1);
+		expect(clients.clients[0]?.closed).toBe(true);
+		expect(supervisor.getServerBinding("eager")?.view.status).toBe("idle");
+
+		const result = await supervisor.getServerBinding("eager")?.client?.callTool("tool-eager");
+		expect(result).toEqual({ content: [] });
+		expect(clients.clients).toHaveLength(2);
+		await supervisor.shutdown();
+	});
+
 	it("returns from initialize without waiting for handshakes when backgroundStart is on", async () => {
 		const source = new MutableConfigSource({ slow: stdio("slow") });
 		let releaseHandshake!: () => void;
@@ -515,12 +600,17 @@ class FakeClient implements McpClientHandle {
 	}
 }
 
-function createSupervisor(source: McpConfigSource, clientFactory: RuntimeMcpClientFactory) {
+function createSupervisor(
+	source: McpConfigSource,
+	clientFactory: RuntimeMcpClientFactory,
+	options: { catalogCache?: ReturnType<typeof createMemoryMcpCatalogCache>; stdioIdleTimeoutMs?: number } = {},
+) {
 	return new McpServerSupervisor({
 		configSource: source,
 		clientFactory,
 		protocolVersion: "test",
 		clientInfo: { name: "runtime-test", version: "1" },
+		...options,
 	});
 }
 

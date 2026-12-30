@@ -1,6 +1,7 @@
 import type { AgentMessage } from "@astravia/agent-core";
 import type { ImageContent, TextContent, ToolResultMessage, UserMessage } from "@astravia/ai";
 import { CODING_IMAGE_CONFIGURATION } from "@astravia/runtime-tools";
+import { memoizeMessageMeasure } from "./message-measure.js";
 
 const IMAGE_OMITTED_PLACEHOLDER = "[earlier image omitted to conserve memory]";
 /** 省略后替换进去的那一项；序列化一次复用，避免每张图重新算一遍占位体积。 */
@@ -126,8 +127,14 @@ function projectOmittedImages(
 }
 
 export function estimateModelMessageRequestBytes(messages: readonly AgentMessage[]): number {
-	return serializedByteLength(messages);
+	// 等于整个数组序列化后的字节数：各条消息之和，加上方括号与逗号。历史消息对象保持不变，
+	// 按对象缓存每条消息的字节数后，只有新消息需要真正 JSON.stringify。
+	let bytes = 2 + Math.max(0, messages.length - 1);
+	for (const message of messages) bytes += messageRequestBytes(message);
+	return bytes;
 }
+
+const messageRequestBytes = memoizeMessageMeasure((message) => utf8ByteLength(JSON.stringify(message) ?? "null"));
 
 function serializedByteLength(value: unknown): number {
 	return utf8ByteLength(JSON.stringify(value) ?? "null");

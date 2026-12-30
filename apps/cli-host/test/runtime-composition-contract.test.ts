@@ -555,7 +555,7 @@ describe("Runtime composition contract", () => {
 						type: "toolCall",
 						id: "search-1",
 						name: "tool_search",
-						arguments: { description: "Activate the matching MCP tool", query: "topic-15" },
+						arguments: { description: "Load the matching MCP tool", select: ["mcp_search_tool_15"] },
 					},
 				],
 				"toolUse",

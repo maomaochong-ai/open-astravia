@@ -1,5 +1,6 @@
-import { BedrockRuntimeClient, type BedrockRuntimeClientConfig } from "@aws-sdk/client-bedrock-runtime";
+import type { BedrockRuntimeClient, BedrockRuntimeClientConfig } from "@aws-sdk/client-bedrock-runtime";
 import { resolveProviderMaxAttempts } from "../retry-policy.js";
+import { loadBedrockRuntimeSdk } from "../sdk-loaders.js";
 import type { BedrockOptions } from "./options.js";
 
 export async function createBedrockClient(options: BedrockOptions): Promise<BedrockRuntimeClient> {
@@ -24,6 +25,7 @@ export async function createBedrockClient(options: BedrockOptions): Promise<Bedr
 		}
 	}
 	config.region = config.region || "us-east-1";
+	const { BedrockRuntimeClient } = await loadBedrockRuntimeSdk();
 	return new BedrockRuntimeClient(config);
 }
 

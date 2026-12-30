@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -161,6 +161,62 @@ describe("FileConversationRepository incremental reads", () => {
 		await writeFile(path, rewritten, "utf8");
 
 		expect((await repository.readDocument(sessionId)).name).toBe("other");
+	});
+
+	it("merges an append from another writer after the mtime changes", async () => {
+		const { repository, rootDir } = await createRepository();
+		const sessionId = "external-append-session";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, turn(sessionId, "turn-1", "original"));
+		expect((await repository.load(sessionId)).version).toBe(4);
+
+		// 另一个实例（或另一个进程）追写同一个文件：mtime 必然变化，但旧前缀没有被改写。
+		const other = new FileConversationRepository({ rootDir });
+		await other.append(sessionId, 4, turn(sessionId, "turn-2", "external"));
+		await other.close();
+		const path = repository.resolveConversationPath(sessionId);
+		const future = new Date(Date.now() + 2000);
+		await utimes(path, future, future);
+
+		const warm = await repository.load(sessionId);
+		expect(warm.version).toBe(8);
+		expect(warm.messages).toMatchObject([
+			{ role: "user", content: "original" },
+			{ role: "assistant", content: [{ type: "text", text: "original answer" }] },
+			{ role: "user", content: "external" },
+			{ role: "assistant", content: [{ type: "text", text: "external answer" }] },
+		]);
+		const cold = new FileConversationRepository({ rootDir });
+		expect(warm).toEqual(await cold.load(sessionId));
+		await cold.close();
+		await repository.close();
+	});
+
+	it("reparses when an in-place rewrite changes the prefix and makes the file larger", async () => {
+		const { repository } = await createRepository();
+		const sessionId = "grown-rewrite-session";
+		await repository.create({ sessionId, createdAt: 100 });
+		await repository.append(sessionId, 0, turn(sessionId, "turn-1", "before"));
+		expect((await repository.load(sessionId)).version).toBe(4);
+
+		const replacement = await createRepository();
+		await replacement.repository.create({ sessionId, createdAt: 100 });
+		await replacement.repository.append(sessionId, 0, turn(sessionId, "turn-1", "rewritten"));
+		await replacement.repository.append(sessionId, 4, turn(sessionId, "turn-2", "second"));
+		const replacementText = await readFile(replacement.repository.resolveConversationPath(sessionId), "utf8");
+		// 整份替换成更长、但大小只增的另一个版本：只按 inode + 大小会误判成追加。
+		await writeFile(repository.resolveConversationPath(sessionId), replacementText, "utf8");
+
+		const loaded = await repository.load(sessionId);
+		expect(loaded.version).toBe(8);
+		expect(loaded.messages).toMatchObject([
+			{ role: "user", content: "rewritten" },
+			{ role: "assistant", content: [{ type: "text", text: "rewritten answer" }] },
+			{ role: "user", content: "second" },
+			{ role: "assistant", content: [{ type: "text", text: "second answer" }] },
+		]);
+		await replacement.repository.close();
+		await repository.close();
 	});
 
 	it("rejects a torn trailing record and recovers once the file is repaired", async () => {

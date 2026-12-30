@@ -7,8 +7,8 @@ import { TOOL_INDEX_INSTRUCTION_ID } from "../../src/tool-policy/tool-disclosure
  *
  * 省 token 的前提是「加载一个工具」不能让整个提示词前缀失效：
  * - 系统提示词的稳定段长度与内容不随本会话加载了哪些工具而变；
- * - 工具索引是易变段，加载工具只会改它自己；
- * - 因此同一会话里第一次调用工具之后，后续请求仍能命中服务商的前缀缓存。
+ * - 工具表（tools 字段）与工具索引也不随加载变化，整段请求前缀保持稳定；
+ * - 加载后的完整定义由替身结果交给模型，后续直接按真名调用，不再改请求前缀。
  *
  * 这里锁的就是这三条——一旦有人把索引混进稳定段，或者让稳定段随工具变化，
  * 每次加载工具都会让整个前缀缓存作废，省下的 token 会被重新计费吃回去。
@@ -60,18 +60,16 @@ describe("按需加载与前缀缓存的契约", () => {
 		expect(stablePrefix(after)).toBe(stablePrefix(before));
 	});
 
-	it("工具索引是易变段：不进稳定前缀，且只随加载状态变化", async () => {
+	it("加载工具不改变工具表与索引内容：请求前缀保持稳定", async () => {
 		const before = await compose([]);
 		const after = await compose(["mcp_memory_bm_read"]);
 
+		expect([...after.tools.keys()]).toEqual([...before.tools.keys()]);
 		const index = (frame: Awaited<ReturnType<typeof compose>>) =>
 			frame.instructions.find((instruction) => instruction.id === TOOL_INDEX_INSTRUCTION_ID);
-
 		expect(index(before)?.cacheability).toBe("volatile");
-		expect(index(before)?.content).toContain("mcp_memory_bm_write");
-		expect(
-			after.instructions.find((instruction) => instruction.id === TOOL_INDEX_INSTRUCTION_ID)?.content,
-		).not.toContain("mcp_memory_bm_read");
+		expect(index(after)?.content).toBe(index(before)?.content);
+		expect(index(after)?.content).toContain("mcp_memory_bm_read");
 		// 索引不占稳定段：稳定前缀里不能出现索引块的内容。
 		expect(stablePrefix(after)).not.toContain("<deferred_tools>");
 	});

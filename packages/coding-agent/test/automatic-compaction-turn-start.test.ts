@@ -43,10 +43,10 @@ function assistantWithUsage(totalTokens: number): AssistantMessage {
 		model: "fixture-model",
 		usage: {
 			input: totalTokens,
-			output: 0,
+			output: 1,
 			cacheRead: 0,
 			cacheWrite: 0,
-			totalTokens,
+			totalTokens: totalTokens + 1,
 			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 		},
 		stopReason: "stop",
@@ -164,7 +164,7 @@ describe("turn-start automatic compaction", () => {
 		const prepared = await strategy.prepare(input, new AbortController().signal, SETTINGS, undefined);
 
 		expect(prepared.compaction).toBeUndefined();
-		expect(prepared.estimatedTokens).toBe(900_000);
+		expect(prepared.estimatedTokens).toBe(900_001);
 	});
 
 	it("never compacts at turn start when the user disabled compaction", async () => {

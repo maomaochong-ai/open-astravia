@@ -133,6 +133,11 @@ export class RuntimeHostSessionLifecycle {
 		return result ? { sessionId: result.sessionId, handle: result.handle } : undefined;
 	}
 
+	/** 返回正在初始化、尚未注册进目录的 Session；用于等待创建完成后再操作同一路径。 */
+	pendingCreationByPath(sessionPath: string): Promise<{ sessionId: string }> | undefined {
+		return this.pendingSessionCreations.get(this.sessionCreationKey(sessionPath));
+	}
+
 	async disposeSession(sessionId: string): Promise<void> {
 		let sessionKey: string;
 		try {

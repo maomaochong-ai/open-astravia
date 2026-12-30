@@ -104,7 +104,7 @@ const openAIResponsesExecutorAdapter = createResponsesAdapter<"openai-responses"
 			}
 		}
 
-		const client = createOpenAIResponsesClient(model, context, apiKey, options);
+		const client = await createOpenAIResponsesClient(model, context, apiKey, options);
 		const providerStream = await client.responses.create(params, signal ? { signal } : undefined);
 		start();
 		await processResponsesStream(providerStream, output, stream, model, streamOptions);

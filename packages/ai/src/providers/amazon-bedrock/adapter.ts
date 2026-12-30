@@ -1,8 +1,4 @@
-import {
-	ConverseStreamCommand,
-	type ConverseStreamCommandInput,
-	type ConverseStreamCommandOutput,
-} from "@aws-sdk/client-bedrock-runtime";
+import type { ConverseStreamCommandInput, ConverseStreamCommandOutput } from "@aws-sdk/client-bedrock-runtime";
 import {
 	AIAbortedError,
 	type AssistantMessage,
@@ -18,6 +14,7 @@ import {
 } from "../../runtime/language-model-adapter.js";
 import { createModelCallMetadataFromMessage } from "../../runtime/model-call-result.js";
 import type { Model } from "../../types.js";
+import { loadBedrockRuntimeSdk } from "../sdk-loaders.js";
 import { createBedrockClient } from "./client.js";
 import { BedrockEventReducer } from "./events.js";
 import type { BedrockOptions } from "./options.js";
@@ -109,7 +106,10 @@ async function sendBedrockCommand(
 	input: ConverseStreamCommandInput,
 	options: BedrockOptions,
 ): Promise<Pick<ConverseStreamCommandOutput, "stream">> {
-	const client = await createBedrockClient(options);
+	const [client, { ConverseStreamCommand }] = await Promise.all([
+		createBedrockClient(options),
+		loadBedrockRuntimeSdk(),
+	]);
 	return await client.send(new ConverseStreamCommand(input), { abortSignal: options.signal });
 }
 

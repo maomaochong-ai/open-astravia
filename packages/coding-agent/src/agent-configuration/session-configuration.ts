@@ -1,9 +1,10 @@
 import type {
 	ConversationDocument,
+	ConversationDocumentEntry,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
 } from "@astravia/runtime-core";
-import { selectConversationDocumentEntries } from "@astravia/runtime-core";
+import { ConversationDocumentBranchEntryTracker } from "@astravia/runtime-core/conversation";
 import type { RuntimeSnapshotAcquireContext, StoredSessionEvent } from "@astravia/runtime-core/kernel";
 import type { RuntimeObservationPublisher } from "@astravia/runtime-core/observation";
 import { AGENT_CONFIGURATION_OBSERVATION } from "./configuration-observability.js";
@@ -22,6 +23,12 @@ import {
 import type { AgentConfigurationResourceCatalog, AgentConfigurationStatus } from "./session-configuration-contract.js";
 
 export const AGENT_CONFIGURATION_CUSTOM_TYPE = "coding-agent.configuration.v1";
+
+const EMPTY_CONFIGURATION_DOCUMENT = parseAgentConfigurationDocument({
+	schemaVersion: 1,
+	revision: 0,
+	selection: { template: null, overrides: {} },
+});
 
 export interface AgentConfigurationAdmission {
 	commit(): void;
@@ -42,6 +49,10 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 	private activeTurn = false;
 	private pendingDocument: AgentConfigurationDocument | undefined;
 	private catalog: (() => AgentConfigurationResourceCatalog) | undefined;
+	private readonly configurationTracker = new ConversationDocumentBranchEntryTracker<AgentConfigurationDocument>(
+		readConfigurationEntry,
+	);
+	private lastSeenConfiguration: AgentConfigurationDocument | undefined;
 
 	constructor(
 		initial: AgentConfigurationSelection | undefined,
@@ -166,7 +177,8 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 
 	async initialize(document: ConversationDocument, context: RuntimeDocumentParticipantContext): Promise<void> {
 		this.context = context;
-		const restored = readDocumentConfiguration(document);
+		const restored = this.configurationTracker.update(document);
+		this.lastSeenConfiguration = restored ?? EMPTY_CONFIGURATION_DOCUMENT;
 		if (restored) this.desired = restored;
 		await this.prepare();
 		if (
@@ -177,13 +189,9 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 	}
 
 	async onDocumentChanged(document: ConversationDocument): Promise<void> {
-		const next =
-			readDocumentConfiguration(document) ??
-			parseAgentConfigurationDocument({
-				schemaVersion: 1,
-				revision: 0,
-				selection: { template: null, overrides: {} },
-			});
+		const next = this.configurationTracker.update(document) ?? EMPTY_CONFIGURATION_DOCUMENT;
+		if (next === this.lastSeenConfiguration) return;
+		this.lastSeenConfiguration = next;
 		// appendCustomEntry synchronously notifies participants before its promise resolves.
 		if (sameDocument(next, this.pendingDocument) || sameDocument(next, this.desired)) return;
 		this.desired = next;
@@ -251,16 +259,13 @@ function sameDocument(left: AgentConfigurationDocument, right: AgentConfiguratio
 	return right !== undefined && JSON.stringify(left) === JSON.stringify(right);
 }
 
-function readDocumentConfiguration(document: ConversationDocument): AgentConfigurationDocument | undefined {
-	for (const entry of [...selectConversationDocumentEntries(document)].reverse()) {
-		if (
-			entry.type === "custom" &&
-			entry.customType.startsWith("coding-agent.configuration.") &&
-			entry.customType !== AGENT_CONFIGURATION_CUSTOM_TYPE
-		)
-			throw new AgentConfigurationError("AGENT_CONFIGURATION_INVALID");
-		if (entry.type === "custom" && entry.customType === AGENT_CONFIGURATION_CUSTOM_TYPE)
-			return parseAgentConfigurationDocument(entry.data);
-	}
+function readConfigurationEntry(entry: ConversationDocumentEntry): AgentConfigurationDocument | undefined {
+	if (entry.type !== "custom") return undefined;
+	if (
+		entry.customType.startsWith("coding-agent.configuration.") &&
+		entry.customType !== AGENT_CONFIGURATION_CUSTOM_TYPE
+	)
+		throw new AgentConfigurationError("AGENT_CONFIGURATION_INVALID");
+	if (entry.customType === AGENT_CONFIGURATION_CUSTOM_TYPE) return parseAgentConfigurationDocument(entry.data);
 	return undefined;
 }

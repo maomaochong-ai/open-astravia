@@ -7,6 +7,7 @@ import type { InFlightBuffer, RunningChangedReason, RuntimeHostSessionRecord } f
 
 export type RuntimeHostSessionEventRelayFailureComponent =
 	| "running-listener"
+	| "session-released-listener"
 	| "session-event-listener"
 	| "session-error-observer"
 	| "session-compaction-observer";
@@ -45,6 +46,7 @@ export class RuntimeHostSessionEventRelay {
 	private readonly runningChangedHandlers = new Set<
 		(sessionPath: string, running: boolean, sessionId?: string, reason?: RunningChangedReason) => void
 	>();
+	private readonly sessionReleasedHandlers = new Set<(sessionId: string) => void>();
 	private readonly contextStateEvents = new Map<string, SessionContextStateEvent>();
 
 	constructor(private readonly options: RuntimeHostSessionEventRelayOptions) {}
@@ -185,6 +187,11 @@ export class RuntimeHostSessionEventRelay {
 		return () => this.runningChangedHandlers.delete(handler);
 	}
 
+	onSessionReleased(handler: (sessionId: string) => void): () => void {
+		this.sessionReleasedHandlers.add(handler);
+		return () => this.sessionReleasedHandlers.delete(handler);
+	}
+
 	release(sessionKey: string, sessionPath: string | undefined, sessionId: string): void {
 		this.detach(sessionKey);
 		this.inFlightBuffers.delete(sessionKey);
@@ -193,6 +200,13 @@ export class RuntimeHostSessionEventRelay {
 		this.nextSequences.delete(sessionKey);
 		this.contextStateEvents.delete(sessionKey);
 		this.markRunning(sessionPath, false, sessionId);
+		for (const handler of this.sessionReleasedHandlers) {
+			try {
+				handler(sessionId);
+			} catch (error) {
+				this.options.reportFailure("listener.notify", "session-released-listener", error, sessionId);
+			}
+		}
 	}
 
 	private replayInFlight(sessionKey: string, _sessionId: string, handler: (event: SessionEvent) => void): void {

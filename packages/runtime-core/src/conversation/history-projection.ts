@@ -13,6 +13,7 @@ import type {
 	ConversationDocumentCustomMessageEntry,
 	ConversationDocumentEntry,
 } from "./document.js";
+import { conversationEntriesAppendLineage } from "./document-state.js";
 
 const ASSISTANT_TURN_TIMING_TYPE = "astravia.assistant_turn_timing";
 const PROMPT_RESOURCE_REFERENCE_TYPE = "prompt_resource_reference";
@@ -22,79 +23,166 @@ const PROMPT_REJECTED_TYPE = "prompt_rejected";
 const TURN_FAILED_TYPE = "turn_failed";
 
 export function selectConversationDocumentBranch(document: ConversationDocument): ConversationDocumentEntry[] {
-	const byId = new Map(document.entries.map((entry) => [entry.id, entry]));
-	const branch: ConversationDocumentEntry[] = [];
-	let current = document.activeLeafId ? byId.get(document.activeLeafId) : undefined;
-	while (current) {
-		branch.unshift(current);
-		current = current.parentId ? byId.get(current.parentId) : undefined;
-	}
-	return branch;
+	return selectBranch(indexDocument(document));
+}
+
+/**
+ * 一份文档的历史投影，连同下一次增量投影要用的依据。
+ *
+ * `history` 里的条目投影出来之后不再改动；下一次投影复用的前缀与这里是同一批对象，
+ * 调用方可以按引用比较找出变化的位置。
+ */
+export interface ConversationHistoryProjection {
+	readonly history: HistoryEntry[];
+	/** 投影时的文档节点；判断下一份文档是否只是在它后面追加。 */
+	readonly entries: readonly ConversationDocumentEntry[];
+	/** 投影所依据的活动分支，从根到叶。 */
+	readonly branch: readonly ConversationDocumentEntry[];
+	/** `historyEnds[k]` 是投影完 `branch[k]` 时 `history` 的长度。 */
+	readonly historyEnds: readonly number[];
 }
 
 export function projectConversationDocumentHistory(document: ConversationDocument): HistoryEntry[] {
-	const branch = selectConversationDocumentBranch(document);
-	const branchIndex = createUserBranchIndex(document.entries);
-	const history: HistoryEntry[] = [];
+	return projectConversationHistory(document).history;
+}
 
-	for (const entry of branch) {
-		if (entry.type === "message") {
-			if (entry.origin?.kind === "continuation") continue;
-			if (!isHistoryMessage(entry.message)) continue;
-			const historyEntry: HistoryEntry = {
-				type: "message",
-				entryId: entry.id,
-				parentId: entry.parentId,
-				...(entry.kind !== undefined || entry.turnId ? { turnId: entry.turnId } : {}),
-				...(entry.kind === undefined && entry.messageId ? { messageId: entry.messageId } : {}),
-				message: entry.message,
-			};
-			if (entry.message.role === "user") {
-				const branchInfo = buildUserBranch(entry, branchIndex);
-				if (branchInfo) historyEntry.branch = branchInfo;
-			}
-			history.push(historyEntry);
-			continue;
-		}
-		if (entry.type === "compaction") {
-			history.push({
-				type: "compaction",
-				entryId: entry.id,
-				summary: entry.summary,
-				tokensBefore: entry.tokensBefore,
-				...(entry.turnId === undefined ? {} : { turnId: entry.turnId }),
-				timestamp: entry.timestamp,
-				...(entry.details === undefined ? {} : { details: entry.details }),
-			});
-			continue;
-		}
-		if (entry.type === "custom") {
-			if (entry.customType === ASSISTANT_TURN_TIMING_TYPE) {
-				const timing = parseAssistantTurnTiming(entry);
-				if (timing) history.push({ type: "assistant_turn_timing", timing, timestamp: entry.timestamp });
-				continue;
-			}
-			if (entry.customType === PROMPT_REJECTED_TYPE) {
-				appendPromptRejectedHistory(history, entry);
-				continue;
-			}
-			if (entry.customType === TURN_FAILED_TYPE) appendTurnFailedHistory(history, entry);
-			continue;
-		}
-		if (entry.type === "custom_message") appendCustomMessageHistory(history, entry);
-		if (entry.type === "tool_timing") {
-			history.push({
-				type: "tool_timing",
-				toolCallId: entry.toolCallId,
-				toolName: entry.toolName,
-				startedAt: entry.startedAt,
-				durationMs: entry.durationMs,
-				phases: [...entry.phases],
-				timestamp: entry.timestamp,
-			});
+/**
+ * 投影文档历史；传入上一次的投影时，复用两条分支共同前缀上已经投影好的条目，只投影其后的节点。
+ * 结果与不传 `previous` 时逐项相等。
+ */
+export function projectConversationHistory(
+	document: ConversationDocument,
+	previous?: ConversationHistoryProjection,
+): ConversationHistoryProjection {
+	const documentIndex = indexDocument(document);
+	const branch = selectBranch(documentIndex);
+	const branchIndex = createUserBranchIndex(document.entries);
+	const reused = previous ? reusableBranchPrefix(previous, document.entries, branch) : 0;
+	const history = previous && reused > 0 ? previous.history.slice(0, previous.historyEnds[reused - 1]) : [];
+	const historyEnds = previous && reused > 0 ? previous.historyEnds.slice(0, reused) : [];
+	for (let index = reused; index < branch.length; index++) {
+		appendEntryHistory(history, branch[index] as ConversationDocumentEntry, branchIndex);
+		historyEnds.push(history.length);
+	}
+	return { history, entries: document.entries, branch, historyEnds };
+}
+
+/**
+ * 上一次投影里还能原样复用的分支节点数。
+ *
+ * 除用户消息外，每个节点的投影只取决于它自己；用户消息还带着「同一位置有几个版本」的分支信息，
+ * 取决于整份文档里的用户消息。文档只是追加、且新增的用户消息都落在新分支未复用的部分时，
+ * 新消息都是复用部分的后代，不会成为其中任何用户消息的另一个版本，复用才成立；其余情况整份重投影。
+ */
+function reusableBranchPrefix(
+	previous: ConversationHistoryProjection,
+	entries: readonly ConversationDocumentEntry[],
+	branch: readonly ConversationDocumentEntry[],
+): number {
+	if (entries.length < previous.entries.length) return 0;
+	const lineage = entries === previous.entries ? undefined : conversationEntriesAppendLineage(entries);
+	const appendedFrom =
+		entries === previous.entries
+			? previous.entries.length
+			: lineage?.parent === previous.entries && lineage.start === previous.entries.length
+				? lineage.start
+				: -1;
+	if (appendedFrom < 0) {
+		for (let index = 0; index < previous.entries.length; index++) {
+			if (entries[index] !== previous.entries[index]) return 0;
 		}
 	}
-	return history;
+	let common = 0;
+	const limit = Math.min(previous.branch.length, branch.length);
+	while (common < limit && previous.branch[common] === branch[common]) common++;
+	if (common === 0) return 0;
+	const unreused = new Set(branch.slice(common));
+	for (let index = appendedFrom < 0 ? previous.entries.length : appendedFrom; index < entries.length; index++) {
+		const added = entries[index] as ConversationDocumentEntry;
+		if (isVisibleUserMessageEntry(added) && !unreused.has(added)) return 0;
+	}
+	return common;
+}
+
+function indexDocument(document: ConversationDocument): DocumentIndex {
+	return { byId: new Map(document.entries.map((entry) => [entry.id, entry])), leafId: document.activeLeafId };
+}
+
+interface DocumentIndex {
+	readonly byId: ReadonlyMap<string, ConversationDocumentEntry>;
+	readonly leafId: string | null;
+}
+
+function selectBranch({ byId, leafId }: DocumentIndex): ConversationDocumentEntry[] {
+	const branch: ConversationDocumentEntry[] = [];
+	let current = leafId ? byId.get(leafId) : undefined;
+	while (current) {
+		branch.push(current);
+		current = current.parentId ? byId.get(current.parentId) : undefined;
+	}
+	return branch.reverse();
+}
+
+function appendEntryHistory(
+	history: HistoryEntry[],
+	entry: ConversationDocumentEntry,
+	branchIndex: UserBranchIndex,
+): void {
+	if (entry.type === "message") {
+		if (entry.origin?.kind === "continuation") return;
+		if (!isHistoryMessage(entry.message)) return;
+		const historyEntry: HistoryEntry = {
+			type: "message",
+			entryId: entry.id,
+			parentId: entry.parentId,
+			...(entry.kind !== undefined || entry.turnId ? { turnId: entry.turnId } : {}),
+			...(entry.kind === undefined && entry.messageId ? { messageId: entry.messageId } : {}),
+			message: entry.message,
+		};
+		if (entry.message.role === "user") {
+			const branchInfo = buildUserBranch(entry, branchIndex);
+			if (branchInfo) historyEntry.branch = branchInfo;
+		}
+		history.push(historyEntry);
+		return;
+	}
+	if (entry.type === "compaction") {
+		history.push({
+			type: "compaction",
+			entryId: entry.id,
+			summary: entry.summary,
+			tokensBefore: entry.tokensBefore,
+			...(entry.turnId === undefined ? {} : { turnId: entry.turnId }),
+			timestamp: entry.timestamp,
+			...(entry.details === undefined ? {} : { details: entry.details }),
+		});
+		return;
+	}
+	if (entry.type === "custom") {
+		if (entry.customType === ASSISTANT_TURN_TIMING_TYPE) {
+			const timing = parseAssistantTurnTiming(entry);
+			if (timing) history.push({ type: "assistant_turn_timing", timing, timestamp: entry.timestamp });
+			return;
+		}
+		if (entry.customType === PROMPT_REJECTED_TYPE) {
+			appendPromptRejectedHistory(history, entry);
+			return;
+		}
+		if (entry.customType === TURN_FAILED_TYPE) appendTurnFailedHistory(history, entry);
+		return;
+	}
+	if (entry.type === "custom_message") appendCustomMessageHistory(history, entry);
+	if (entry.type === "tool_timing") {
+		history.push({
+			type: "tool_timing",
+			toolCallId: entry.toolCallId,
+			toolName: entry.toolName,
+			startedAt: entry.startedAt,
+			durationMs: entry.durationMs,
+			phases: [...entry.phases],
+			timestamp: entry.timestamp,
+		});
+	}
 }
 
 function isHistoryMessage(value: unknown): value is Message {

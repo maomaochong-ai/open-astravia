@@ -1,5 +1,6 @@
 import type { AgentMessage } from "@astravia/agent-core";
 import { type AssistantMessage, measuresPromptContext, type Usage } from "@astravia/ai";
+import { memoizeMessageMeasure } from "../model-context/message-measure.js";
 import { COMPACTION_SUMMARY_PREFIX } from "../model-context/message-types.js";
 import type { CompactionHistoryEntry, CompactionSettings } from "./contracts.js";
 
@@ -205,7 +206,9 @@ export function estimateTextTokens(text: string): number {
 const IMAGE_TOKENS = 1200;
 
 /** Conservatively estimate a message's tokens; see estimateTextTokens for the text policy. */
-export function estimateTokens(message: AgentMessage): number {
+export const estimateTokens: (message: AgentMessage) => number = memoizeMessageMeasure(measureTokens);
+
+function measureTokens(message: AgentMessage): number {
 	let tokens = 0;
 	switch (message.role) {
 		case "user": {

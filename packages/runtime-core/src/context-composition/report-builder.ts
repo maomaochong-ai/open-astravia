@@ -1,3 +1,4 @@
+import { countCodePoints } from "./code-points.js";
 import type {
 	BuildContextCompositionReportInput,
 	ContextCompositionEstimate,
@@ -12,7 +13,8 @@ export async function buildContextCompositionReport(
 ): Promise<ContextCompositionReport> {
 	const sections = await Promise.all(
 		input.sections.map(async (section): Promise<ContextSectionUsage> => {
-			const characters = section.content === undefined ? undefined : countCodePoints(section.content);
+			const characters =
+				section.content === undefined ? undefined : (section.characters ?? countCodePoints(section.content));
 			const estimate =
 				section.content === undefined
 					? { tokens: null, method: "unknown" as const }
@@ -25,6 +27,7 @@ export async function buildContextCompositionReport(
 								source: section.source,
 							},
 							content: section.content,
+							characters,
 						});
 			return {
 				id: section.id,
@@ -67,24 +70,4 @@ function summarizeEstimate(sections: readonly ContextSectionUsage[]): ContextCom
 	if (known.length === 0) return { tokens: null, knownTokens: 0, coverage: "none" };
 	if (known.length !== sections.length) return { tokens: null, knownTokens, coverage: "partial" };
 	return { tokens: knownTokens, knownTokens, coverage: "complete" };
-}
-
-/**
- * 数 code point，不建数组。
- *
- * `Array.from(content).length` 会为每个字符分配一个数组元素：上下文构成报告每轮模型调用前
- * 都要跑一遍，几兆的历史就是几百万个元素的临时数组——实测占过一个主线程阻塞窗口的 4%。
- * 这里只遍历、不分配，结果与 `Array.from(...).length` 完全一致（代理对算一个字符）。
- */
-function countCodePoints(text: string): number {
-	let count = 0;
-	for (let index = 0; index < text.length; index += 1) {
-		count += 1;
-		const code = text.charCodeAt(index);
-		if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
-			const next = text.charCodeAt(index + 1);
-			if (next >= 0xdc00 && next <= 0xdfff) index += 1;
-		}
-	}
-	return count;
 }

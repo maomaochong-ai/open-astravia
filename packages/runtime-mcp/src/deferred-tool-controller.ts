@@ -169,23 +169,26 @@ export class McpDeferredToolController {
 	}
 
 	private search(query: string, maxResults: number) {
-		const matches = scoreMcpDeferredTools(query, this.selectedTools()).slice(0, maxResults);
-		const activated: McpRuntimeToolDescriptor[] = [];
+		// 关键词只列候选：每次加载都会改写整段对话的工具表并让提示词缓存失效，
+		// 只有按确切名称加载才值得这个代价。
+		const selected = this.selectedTools();
+		const matches = scoreMcpDeferredTools(query, selected).slice(0, maxResults);
+		const candidates: McpRuntimeToolDescriptor[] = [];
 		const alreadyActive: string[] = [];
 		for (const match of matches) {
 			if (this.activatedToolNames.has(match.name)) {
 				alreadyActive.push(match.name);
 				continue;
 			}
-			this.activatedToolNames.add(match.name);
-			activated.push(match);
+			candidates.push(match);
 		}
 		return {
-			activated,
+			activated: [],
+			candidates,
 			alreadyActive,
 			hidden: [],
 			unknown: [],
-			totalDeferred: this.selectedTools().length,
+			totalDeferred: selected.length,
 		};
 	}
 
@@ -222,6 +225,7 @@ export class McpDeferredToolController {
 		}
 		return {
 			activated,
+			candidates: [],
 			alreadyActive,
 			hidden,
 			unknown,

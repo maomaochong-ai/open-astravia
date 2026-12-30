@@ -302,7 +302,8 @@ function assistantMessage(text: string, totalTokens: number, timestamp: number):
 		model: MODEL.id,
 		usage: {
 			input: totalTokens,
-			output: 0,
+			// 有内容的回复总会计入输出；0 输出会被当成网关的占位用量。
+			output: 1,
 			cacheRead: 0,
 			cacheWrite: 0,
 			totalTokens,

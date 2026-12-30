@@ -2,7 +2,7 @@
  * Shared utilities for Google Generative AI and Google Cloud Code Assist providers.
  */
 
-import { type Content, FinishReason, FunctionCallingConfigMode, type Part } from "@google/genai";
+import type { Content, FinishReason, FunctionCallingConfigMode, Part } from "@google/genai";
 import type { Context, ImageContent, Model, StopReason, TextContent, Tool } from "../types.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import { transformMessages } from "./transform-messages.js";
@@ -265,46 +265,43 @@ export function convertTools(
 export function mapToolChoice(choice: string): FunctionCallingConfigMode {
 	switch (choice) {
 		case "auto":
-			return FunctionCallingConfigMode.AUTO;
+			return "AUTO" as FunctionCallingConfigMode;
 		case "none":
-			return FunctionCallingConfigMode.NONE;
+			return "NONE" as FunctionCallingConfigMode;
 		case "any":
-			return FunctionCallingConfigMode.ANY;
+			return "ANY" as FunctionCallingConfigMode;
 		default:
-			return FunctionCallingConfigMode.AUTO;
+			return "AUTO" as FunctionCallingConfigMode;
 	}
 }
+
+const GOOGLE_STOP_REASON_MAP: Record<`${FinishReason}`, StopReason> = {
+	STOP: "stop",
+	MAX_TOKENS: "length",
+	BLOCKLIST: "error",
+	PROHIBITED_CONTENT: "error",
+	SPII: "error",
+	SAFETY: "error",
+	IMAGE_SAFETY: "error",
+	IMAGE_PROHIBITED_CONTENT: "error",
+	IMAGE_RECITATION: "error",
+	IMAGE_OTHER: "error",
+	RECITATION: "error",
+	FINISH_REASON_UNSPECIFIED: "error",
+	OTHER: "error",
+	LANGUAGE: "error",
+	MALFORMED_FUNCTION_CALL: "error",
+	UNEXPECTED_TOOL_CALL: "error",
+	NO_IMAGE: "error",
+};
 
 /**
  * Map Gemini FinishReason to our StopReason.
  */
 export function mapStopReason(reason: FinishReason): StopReason {
-	switch (reason) {
-		case FinishReason.STOP:
-			return "stop";
-		case FinishReason.MAX_TOKENS:
-			return "length";
-		case FinishReason.BLOCKLIST:
-		case FinishReason.PROHIBITED_CONTENT:
-		case FinishReason.SPII:
-		case FinishReason.SAFETY:
-		case FinishReason.IMAGE_SAFETY:
-		case FinishReason.IMAGE_PROHIBITED_CONTENT:
-		case FinishReason.IMAGE_RECITATION:
-		case FinishReason.IMAGE_OTHER:
-		case FinishReason.RECITATION:
-		case FinishReason.FINISH_REASON_UNSPECIFIED:
-		case FinishReason.OTHER:
-		case FinishReason.LANGUAGE:
-		case FinishReason.MALFORMED_FUNCTION_CALL:
-		case FinishReason.UNEXPECTED_TOOL_CALL:
-		case FinishReason.NO_IMAGE:
-			return "error";
-		default: {
-			const _exhaustive: never = reason;
-			throw new Error(`Unhandled stop reason: ${_exhaustive}`);
-		}
-	}
+	const mapped = GOOGLE_STOP_REASON_MAP[reason as `${FinishReason}`];
+	if (mapped) return mapped;
+	throw new Error(`Unhandled stop reason: ${String(reason)}`);
 }
 
 /**

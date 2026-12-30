@@ -23,7 +23,7 @@ export function renderMcpToolsPromptSection(
 		? renderServerIndex(tools, options.markdown === true)
 		: renderToolIndex(tools, options.markdown === true);
 	const usage = options.deferred
-		? '**MCP tool usage (deferred)**: the list above is an INDEX — these tools are not loaded into your tool list yet. Before calling one, activate it via the `tool_search` tool (keyword search over this index); activated tools stay callable for the rest of the session. Tool names are prefixed with "mcp_[servername]_". When the user explicitly asks to use a specific MCP server or tool, search for it by name and use it instead of a built-in equivalent.'
+		? '**MCP tool usage (deferred)**: the list above is an INDEX — these tools are not loaded into your tool list yet. Use `tool_search` with keywords to list matching tools, then load the exact names you need with select: ["mcp_[servername]_tool"]; loaded tools stay callable for the rest of the session. Tool names are prefixed with "mcp_[servername]_". When the user explicitly asks to use a specific MCP server or tool, load that exact name and use it instead of a built-in equivalent.'
 		: '**MCP tool usage**: tool names are prefixed with "mcp_[servername]_" (e.g., mcp_filesystem_list_directory). When the user explicitly asks to use a specific MCP server or tool (e.g. "use filesystem MCP to list files"), you MUST use the corresponding MCP tool instead of a built-in equivalent.';
 	const header = options.markdown
 		? "# MCP (Model Context Protocol) Tools\n\nThe following MCP tools are available from external servers:"

@@ -1,6 +1,6 @@
 import type { Message } from "@astravia/ai";
 import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@astravia/runtime-core";
-import { selectConversationDocumentEntries } from "@astravia/runtime-core/conversation";
+import { ConversationDocumentBranchEntryTracker } from "@astravia/runtime-core/conversation";
 import type { StoredSessionEvent } from "@astravia/runtime-core/kernel";
 import type {
 	CodingAgentGoalSnapshot,
@@ -17,6 +17,11 @@ export interface CodingAgentGoalRuntimeOptions {
 
 export class CodingAgentGoalRuntime {
 	private state: CodingAgentGoalSnapshot = null;
+	private readonly snapshotTracker = new ConversationDocumentBranchEntryTracker<CodingAgentGoalSnapshot>((entry) =>
+		entry.type === "custom" && entry.customType === GOAL_SNAPSHOT_TYPE
+			? parseGoalSnapshot(entry.data, entry.id)
+			: undefined,
+	);
 	private readonly listeners = new Set<CodingAgentGoalUpdateListener>();
 	private documentContext: RuntimeDocumentParticipantContext | undefined;
 	private readonly pendingSnapshots: CodingAgentGoalSnapshot[] = [];
@@ -111,7 +116,7 @@ export class CodingAgentGoalRuntime {
 	initialize(document: ConversationDocument, context: RuntimeDocumentParticipantContext): void {
 		if (this.documentContext) throw new Error("Coding Agent Goal Runtime is already initialized");
 		this.documentContext = context;
-		const restored = latestGoalSnapshot(document) ?? null;
+		const restored = this.snapshotTracker.update(document) ?? null;
 		if (restored?.status === "active") {
 			this.commit({
 				...restored,
@@ -127,7 +132,7 @@ export class CodingAgentGoalRuntime {
 	onDocumentChanged(document: ConversationDocument): void {
 		// Earlier queued snapshots must not overwrite a newer user or tool update.
 		if (this.pendingSnapshots.length > 0 || this.pendingSnapshotWrites > 0) return;
-		this.restore(latestGoalSnapshot(document) ?? null);
+		this.restore(this.snapshotTracker.update(document) ?? null);
 	}
 
 	async onSessionEvent(event: StoredSessionEvent): Promise<void> {
@@ -316,14 +321,6 @@ function assistantHasVisibleProgress(message: Extract<Message, { role: "assistan
 			return true;
 		}) ?? false
 	);
-}
-
-function latestGoalSnapshot(document: ConversationDocument): CodingAgentGoalSnapshot | undefined {
-	for (const entry of [...selectConversationDocumentEntries(document)].reverse()) {
-		if (entry.type !== "custom" || entry.customType !== GOAL_SNAPSHOT_TYPE) continue;
-		return parseGoalSnapshot(entry.data, entry.id);
-	}
-	return undefined;
 }
 
 function cloneGoal(state: CodingAgentGoalSnapshot): CodingAgentGoalSnapshot {

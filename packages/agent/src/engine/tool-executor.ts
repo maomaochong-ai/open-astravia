@@ -1,6 +1,7 @@
 import type { Message, ToolCall, ToolResultMessage } from "@astravia/ai";
 import { Value } from "@sinclair/typebox/value";
 import { AgentToolExecutionError, ToolCallSupersededError } from "../tool-execution-error.js";
+import { INVALID_TOOL_INPUT_ERROR_CODE } from "./invalid-tool-inputs.js";
 import { TRUNCATED_TOOL_CALL_ERROR_CODE, truncatedToolCallMessage } from "./truncated-tool-calls.js";
 import type {
 	AgentExecutionEvent,
@@ -77,7 +78,7 @@ async function executeOne(call: ToolCall, request: ExecuteToolCallsRequest): Pro
 		if (!validation.valid) {
 			request.emit({ type: "tool_validation", call, valid: false, error: validation.error });
 			request.emit({ type: "tool_execution_start", call, startedAt });
-			result = toolError(call, validation.error, "AGENT_TOOL_INPUT_INVALID");
+			result = toolError(call, validation.error, INVALID_TOOL_INPUT_ERROR_CODE);
 		} else {
 			request.emit({ type: "tool_validation", call, valid: true });
 			request.emit({ type: "tool_execution_start", call, startedAt });

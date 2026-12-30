@@ -8,10 +8,17 @@ import type { McpClientHandle } from "../client/index.js";
  *
  * 只代理 IMcpClient 的必选方法：可选的任务/订阅接口在没有实例时一律不存在，调用方本来就
  * 按可选处理。代理不吞错：起不来时抛原始错误，与预热启动失败的表现一致。
+ *
+ * `suspend()` 关闭「只为列出工具而启动、从未被调用过」的进程但不退休这个代理：下次调用以
+ * 同一句柄透明重启，已发布的工具清单与 server generation 不变。被调用过的进程可能持有登录态、
+ * 打开的页面或连接，不再因空闲被关闭。
  */
 export class LazyMcpClient implements McpClientHandle {
 	private client: McpClientHandle | undefined;
 	private pending: Promise<McpClientHandle> | undefined;
+	private suspending: Promise<void> | undefined;
+	private called = false;
+	private closed = false;
 
 	constructor(
 		readonly serverName: string,
@@ -27,35 +34,61 @@ export class LazyMcpClient implements McpClientHandle {
 		return this.client !== undefined;
 	}
 
+	/** 当前底层实例（仅用于 supervisor 在惰性启动后取回真实句柄）；未起时返回 undefined。 */
+	attachedClient(): McpClientHandle | undefined {
+		return this.client;
+	}
+
 	async initialize(): Promise<never> {
 		// 代理的握手由 supervisor 负责；走到这里说明有人绕过 ensure 直接初始化。
 		throw new Error(`Lazy MCP client ${this.serverName} must be started through the supervisor`);
 	}
 
-	async listTools(...args: Parameters<McpClientHandle["listTools"]>) {
-		return (await this.resolve()).listTools(...args);
+	listTools(...args: Parameters<McpClientHandle["listTools"]>) {
+		return this.withClient((client) => client.listTools(...args));
 	}
 
-	async callTool(...args: Parameters<McpClientHandle["callTool"]>) {
-		return (await this.resolve()).callTool(...args);
+	callTool(...args: Parameters<McpClientHandle["callTool"]>) {
+		return this.withClient((client) => client.callTool(...args));
 	}
 
-	async listResources(...args: Parameters<McpClientHandle["listResources"]>) {
-		return (await this.resolve()).listResources(...args);
+	listResources(...args: Parameters<McpClientHandle["listResources"]>) {
+		return this.withClient((client) => client.listResources(...args));
 	}
 
-	async readResource(...args: Parameters<McpClientHandle["readResource"]>) {
-		return (await this.resolve()).readResource(...args);
+	readResource(...args: Parameters<McpClientHandle["readResource"]>) {
+		return this.withClient((client) => client.readResource(...args));
 	}
 
-	async listPrompts(...args: Parameters<McpClientHandle["listPrompts"]>) {
-		return (await this.resolve()).listPrompts(...args);
+	listPrompts(...args: Parameters<McpClientHandle["listPrompts"]>) {
+		return this.withClient((client) => client.listPrompts(...args));
+	}
+
+	/**
+	 * 关闭底层进程但保留代理以便下次调用透明重启。
+	 * 没有运行中的进程、正在启动、已关闭或该进程被调用过时返回 false。
+	 */
+	async suspend(): Promise<boolean> {
+		if (this.closed || this.called || this.suspending || this.pending || !this.client) return false;
+		const active = this.client;
+		this.client = undefined;
+		const closing = active
+			.close()
+			.catch(() => undefined)
+			.finally(() => {
+				if (this.suspending === closing) this.suspending = undefined;
+			});
+		this.suspending = closing;
+		await closing;
+		return true;
 	}
 
 	async close(): Promise<void> {
+		this.closed = true;
+		await this.suspending?.catch(() => undefined);
+		await this.pending?.catch(() => undefined);
 		const client = this.client;
 		this.client = undefined;
-		this.pending = undefined;
 		await client?.close();
 	}
 
@@ -71,9 +104,25 @@ export class LazyMcpClient implements McpClientHandle {
 		return this.client?.isClientInitialized() ?? false;
 	}
 
+	private async withClient<T>(run: (client: McpClientHandle) => Promise<T>): Promise<T> {
+		this.called = true;
+		return run(await this.resolve());
+	}
+
 	private async resolve(): Promise<McpClientHandle> {
+		if (this.closed) throw new Error(`MCP server connection is closed: ${this.serverName}`);
+		if (this.suspending) await this.suspending;
+		if (this.closed) throw new Error(`MCP server connection is closed: ${this.serverName}`);
 		if (this.client) return this.client;
-		this.pending ??= this.connect().finally(() => {
+		this.pending ??= (async () => {
+			const client = await this.connect();
+			if (this.closed) {
+				await client.close().catch(() => undefined);
+				throw new Error(`MCP server connection is closed: ${this.serverName}`);
+			}
+			this.client = client;
+			return client;
+		})().finally(() => {
 			this.pending = undefined;
 		});
 		return this.pending;

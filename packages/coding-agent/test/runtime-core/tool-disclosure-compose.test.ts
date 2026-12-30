@@ -76,12 +76,22 @@ describe("按需加载的端到端行为", () => {
 		expect(index?.cacheability).toBe("volatile");
 	});
 
-	it("已加载的工具回到 tools，不再重复出现在索引里", async () => {
-		const frame = await compose({ defer: true, loaded: ["mcp_memory_bm_read"] });
+	it("已加载的工具仍不下发（前缀稳定），但不再包替身、直接执行真工具", async () => {
+		const frame = await compose({ defer: true, loaded: ["mcp_memory_bm_read"], onActivate: () => {} });
 
-		expect([...frame.tools.keys()].sort()).toEqual(["mcp_memory_bm_read", "read"]);
+		expect([...frame.tools.keys()]).toEqual(["read"]);
+		expect(indexBlock(frame)?.content).toContain("mcp_memory_bm_read");
 		expect(indexBlock(frame)?.content).toContain("mcp_memory_bm_write");
-		expect(indexBlock(frame)?.content).not.toContain("mcp_memory_bm_read");
+		const loadedTool = frame.unlistedTools?.get("mcp_memory_bm_read");
+		if (!loadedTool) throw new Error("loaded deferred tool must stay executable");
+		const result = await loadedTool.execute({
+			sessionId: "session-1",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {},
+			signal: new AbortController().signal,
+		});
+		expect(result.details).toBeUndefined();
 	});
 
 	it("核心名单里的工具在任何开关状态下都在 tools 里", async () => {

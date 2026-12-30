@@ -22,6 +22,7 @@ export interface RuntimeHostLifecycleObservation {
 		| "shared-model"
 		| "session-model"
 		| "running-listener"
+		| "session-released-listener"
 		| "session-event-listener"
 		| "session-error-observer"
 		| "session-compaction-observer"

@@ -1,9 +1,10 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { Context, Model, Usage } from "../../types.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../github-copilot-headers.js";
 import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
+import { loadOpenAISdk } from "../sdk-loaders.js";
 import { convertResponsesMessages, convertResponsesTools } from "./messages.js";
 import type { OpenAIResponsesOptions } from "./options.js";
 
@@ -33,19 +34,21 @@ export function resolveOpenAIResponsesHeaders(
 	return headers;
 }
 
-export function createOpenAIResponsesClient(
+export async function createOpenAIResponsesClient(
 	model: Model<"openai-responses">,
 	context: Context,
 	apiKey: string,
 	options?: OpenAIResponsesOptions,
-): OpenAI {
+): Promise<OpenAI> {
+	const maxRetries = resolveProviderMaxRetries(options?.maxRetries);
+	const { default: OpenAI } = await loadOpenAISdk();
 	return new OpenAI({
 		apiKey,
 		baseURL: model.gatewayUrl || model.baseUrl,
 		dangerouslyAllowBrowser: true,
 		defaultHeaders: resolveOpenAIResponsesHeaders(model, context, options),
 		fetch: options?.fetch,
-		maxRetries: resolveProviderMaxRetries(options?.maxRetries),
+		maxRetries,
 	});
 }
 

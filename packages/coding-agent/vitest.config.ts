@@ -8,6 +8,7 @@ export default defineConfig({
 				new URL("./src/public-api/resources.ts", import.meta.url),
 			),
 			"@astravia/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
+			"@astravia/ai/testing": fileURLToPath(new URL("../ai/src/testing/index.ts", import.meta.url)),
 			"@astravia/ai": fileURLToPath(new URL("../ai/src/index.ts", import.meta.url)),
 			"@astravia/ecosystem-adapter/hooks": fileURLToPath(
 				new URL("../ecosystem-adapter/src/hooks/index.ts", import.meta.url),

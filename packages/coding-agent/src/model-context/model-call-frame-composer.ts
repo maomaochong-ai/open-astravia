@@ -305,7 +305,8 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 				codemodeLevel === "only" ? new Map([[CODEMODE_TOOL_NAME, codemode]]) : withCodemode,
 			);
 		}
-		// 按需加载：默认关闭，开启后非核心工具只留索引；已加载的回到下发集合。
+		// 按需加载：默认关闭，开启后非核心工具只留索引；加载后的工具仍不下发，
+		// 避免 `tools` 字段变化打断 prompt 前缀缓存。
 		const disclosed = this.options.deferNonCoreTools?.()
 			? resolveToolDisclosure({
 					tools: toolsWithCodemode,
@@ -324,13 +325,16 @@ export class CodingAgentModelCallFrameComposer implements ModelCallFrameComposer
 		// 但“能执行”不等于“能直接跑”：模型只读过一行索引，参数很可能猜错。未加载的工具
 		// 先走替身：把工具标记为已加载并回完整 schema，让模型按真实契约重试一次。
 		const activateDeferredTool = this.options.activateDeferredTool;
+		const loadedToolNames = new Set(this.options.readLoadedToolNames?.() ?? []);
 		const unlistedTools =
 			disclosed.deferred.size > 0
 				? new Map(
 						[...disclosed.deferred].map(([name, tool]) => [
 							name,
 							{
-								...(activateDeferredTool ? createUnlistedToolStub(tool, activateDeferredTool) : tool),
+								...(!loadedToolNames.has(name) && activateDeferredTool
+									? createUnlistedToolStub(tool, activateDeferredTool)
+									: tool),
 								unlisted: true as const,
 							},
 						]),

@@ -1,3 +1,4 @@
+export * from "./paced-assistant-stream.js";
 export * from "./provider-observation-contracts.js";
 export * from "./provider-observation-middleware.js";
 export * from "./provider-observation-sanitizer.js";

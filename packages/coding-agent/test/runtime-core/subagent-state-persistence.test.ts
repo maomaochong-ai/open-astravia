@@ -103,6 +103,53 @@ describe("CodingAgentSubagentStatePersistence", () => {
 		await runtime.dispose();
 	});
 
+	it("does not rewrite equivalent snapshots whose object keys were reordered by schema parsing", async () => {
+		const initial = snapshot("child-1", "completed");
+		const runtime = new CodingAgentSubagentStatePersistence({
+			restore: () => {},
+			createEntryId: () => "should-not-be-used",
+			now: () => 1,
+		});
+		const context = recordingContext();
+		const persisted = {
+			id: initial.id,
+			taskName: initial.taskName,
+			path: initial.path,
+			agentType: initial.agentType,
+			status: initial.status,
+			task: initial.task,
+			parentSessionId: initial.parentSessionId,
+			sessionFile: initial.sessionFile,
+			startedAt: initial.startedAt,
+			endedAt: initial.endedAt,
+			finalText: initial.finalText,
+			usage: {
+				input: initial.usage.input,
+				output: initial.usage.output,
+				cacheRead: initial.usage.cacheRead,
+				cacheWrite: initial.usage.cacheWrite,
+				costTotal: initial.usage.costTotal,
+			},
+			generation: initial.generation,
+		};
+		await runtime.initialize(
+			conversationDocument([customEntry("state-1", { version: 1, event: "upsert", snapshot: persisted })]),
+			context.value,
+		);
+
+		runtime.recordSnapshots([initial]);
+		await runtime.flush();
+		await runtime.onDocumentChanged(
+			conversationDocument([
+				customEntry("state-1", { version: 1, event: "upsert", snapshot: persisted }),
+				customEntry("other-1", { version: 1, event: "upsert", snapshot: initial }),
+			]),
+		);
+
+		expect(context.entries).toEqual([]);
+		await runtime.dispose();
+	});
+
 	it("reasserts session-level state after an external document rewrite removes its entries", async () => {
 		let sequence = 0;
 		const initial = snapshot("child-1", "completed");

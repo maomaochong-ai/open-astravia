@@ -34,9 +34,22 @@ describe("MCP deferred tool contract", () => {
 			input: { query: "docs" },
 			signal,
 		});
-		expect(result.details).toMatchObject({ activated: [{ name: "old" }], totalDeferred: 1 });
+		expect(result.details).toMatchObject({
+			activated: [],
+			candidates: [{ name: "old" }],
+			totalDeferred: 1,
+		});
 		expect(JSON.stringify(result)).not.toContain("secret");
 		expect(JSON.stringify(result)).not.toContain('"new"');
+		expect(visibility("old")).toBe(false);
+		const loaded = await contribution.tools![0]!.execute({
+			sessionId: "session",
+			turnId: "turn",
+			toolCallId: "select",
+			input: { select: ["old"] },
+			signal,
+		});
+		expect(loaded.details).toMatchObject({ activated: [{ name: "old" }], totalDeferred: 1 });
 		expect(visibility("old")).toBe(true);
 		expect(visibility("new")).toBe(false);
 		await feature.dispose();
@@ -88,7 +101,7 @@ describe("MCP deferred tool contract", () => {
 		expect(instruction).toContain("tool_search");
 	});
 
-	// 上游口径：会话知道、只是被插件门禁暂时关掉的工具照常加载，并如实说明「暂未开放」；
+	// 会话知道、只是被插件门禁暂时关掉的工具照常加载，并如实说明「暂未开放」；
 	// 报「不存在」会让模型误以为工具没了，白白多走一步甚至改道。
 	it("loads a name a plugin keeps switched off and says so instead of calling it missing", async () => {
 		const search = vi.fn(() => ({
@@ -128,7 +141,8 @@ describe("MCP deferred tool contract", () => {
 
 	it("keeps the tool_search schema, clamping and model-visible result", async () => {
 		const search = vi.fn(() => ({
-			activated: [{ name: "mcp_docs_lookup", description: "Search pages" }],
+			activated: [],
+			candidates: [{ name: "mcp_docs_lookup", description: "Search pages" }],
 			alreadyActive: ["mcp_docs_read"],
 			hidden: [],
 			unknown: [],
@@ -160,14 +174,15 @@ describe("MCP deferred tool contract", () => {
 				{
 					type: "text",
 					text:
-						"Activated 1 MCP tool(s) — callable from now on:\n" +
+						'Matching MCP tools, not loaded yet. Load only the ones this task needs with select: ["name"]:\n' +
 						"- mcp_docs_lookup: Search pages\n" +
 						"Already active: mcp_docs_read",
 				},
 			],
 			details: {
 				query: "docs",
-				activated: [{ name: "mcp_docs_lookup", description: "Search pages" }],
+				activated: [],
+				candidates: [{ name: "mcp_docs_lookup", description: "Search pages" }],
 				alreadyActive: ["mcp_docs_read"],
 				hidden: [],
 				unknown: [],
@@ -201,6 +216,14 @@ describe("MCP deferred tool contract", () => {
 			turnId: "turn",
 			toolCallId: "call",
 			input: { query: "docs" },
+			signal: new AbortController().signal,
+		});
+		expect(controller.isToolVisible("mcp_docs_lookup")).toBe(false);
+		await search.execute({
+			sessionId: "session",
+			turnId: "turn",
+			toolCallId: "load",
+			input: { select: ["mcp_docs_lookup"] },
 			signal: new AbortController().signal,
 		});
 		expect(controller.isToolVisible("mcp_docs_lookup")).toBe(true);
@@ -237,6 +260,14 @@ describe("MCP deferred tool contract", () => {
 			turnId: "turn",
 			toolCallId: "call",
 			input: { query: "docs" },
+			signal: new AbortController().signal,
+		});
+		expect(visibility("mcp_docs_lookup")).toBe(false);
+		await search.execute({
+			sessionId: "session",
+			turnId: "turn",
+			toolCallId: "load",
+			input: { select: ["mcp_docs_lookup"] },
 			signal: new AbortController().signal,
 		});
 		expect(visibility("mcp_docs_lookup")).toBe(true);

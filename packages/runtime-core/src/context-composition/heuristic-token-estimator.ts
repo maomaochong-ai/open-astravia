@@ -1,3 +1,4 @@
+import { countCodePoints } from "./code-points.js";
 import type { TokenEstimate, TokenEstimateRequest, TokenEstimator } from "./contracts.js";
 
 export interface HeuristicTokenEstimatorOptions {
@@ -19,7 +20,7 @@ export class HeuristicTokenEstimator implements TokenEstimator {
 
 	estimate(request: TokenEstimateRequest): TokenEstimate {
 		return {
-			tokens: Math.ceil(Array.from(request.content).length / this.#charactersPerToken),
+			tokens: Math.ceil((request.characters ?? countCodePoints(request.content)) / this.#charactersPerToken),
 			method: "heuristic",
 			tokenizerId: this.#tokenizerId,
 		};

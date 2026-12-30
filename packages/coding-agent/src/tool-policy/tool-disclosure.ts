@@ -125,13 +125,15 @@ export interface ToolDisclosureResult {
 /**
  * 把工具表切成「下发」与「只进索引」两半。
  *
- * 已激活的延后工具回到下发集合：模型已经知道它、正在用它，再藏一次只会多一次往返。
+ * 已加载的工具**不**回到下发集合：`tools` 字段一旦随加载变化，服务商的前缀缓存整段失效。
+ * 加载后的完整定义由替身结果（或首次调用回执）交给模型，后续直接按真名调用，仍走
+ * `unlistedTools` 执行——请求里的工具表与索引在整段会话里保持稳定。
  */
 export function resolveToolDisclosure(input: ToolDisclosureInput): ToolDisclosureResult {
 	const listed = new Map<string, RuntimeToolDefinition>();
 	const deferred = new Map<string, RuntimeToolDefinition>();
 	for (const [name, tool] of input.tools) {
-		if (isCoreTool(tool) || input.activated.has(name)) listed.set(name, tool);
+		if (isCoreTool(tool)) listed.set(name, tool);
 		else deferred.set(name, tool);
 	}
 	return { listed, deferred };

@@ -4,6 +4,7 @@ export * from "./finish-reason.js";
 export * from "./identity.js";
 export * from "./message.js";
 export * from "./message-factory.js";
+export * from "./message-memo.js";
 export * from "./model-capabilities.js";
 export * from "./prompt-cache-diagnostics.js";
 export * from "./reasoning.js";

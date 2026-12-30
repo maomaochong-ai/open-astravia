@@ -18,7 +18,7 @@ export const azureOpenAIResponsesAdapter = createResponsesAdapter<
 			options?.apiKey || getEnvApiKey(model.provider),
 			"Azure OpenAI API key is required. Set AZURE_OPENAI_API_KEY environment variable or pass it as an argument.",
 		);
-		const client = createAzureOpenAIResponsesClient(model, apiKey, options);
+		const client = await createAzureOpenAIResponsesClient(model, apiKey, options);
 		const params = buildAzureOpenAIResponsesParams(model, context, options, resolveDeploymentName(model, options));
 		options?.onPayload?.(params);
 		const providerStream = await client.responses.create(params, signal ? { signal } : undefined);

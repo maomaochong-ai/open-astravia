@@ -445,6 +445,31 @@ describe("会话历史投影缓存", () => {
 		expect(serialized).not.toContain("old text");
 	});
 
+	it("clear() 释放已缓存的历史投影，再次读取重新解析", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId: "cache-clear", createdAt: 10, cwd });
+		await repository.append("cache-clear", 0, [
+			started("cache-clear", 100),
+			userMessage("cache-clear", "第一问", 110),
+			completed("cache-clear", 130),
+		]);
+		const path = repository.resolveConversationPath("cache-clear");
+		await repository.close();
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		const first = reader.read(path);
+		const cached = reader.read(path);
+		expect(cached.history[0]).toBe(first.history[0]);
+
+		reader.clear();
+		const afterClear = reader.read(path);
+		expect(afterClear.history[0]).not.toBe(first.history[0]);
+		expect(afterClear.history).toEqual(first.history);
+	});
+
 	it("列表复用已解析的文档投影，并跟着追加与改名更新", async () => {
 		const rootDir = await createTemporaryRoot();
 		const cwd = join(rootDir, "workspace");
@@ -496,5 +521,64 @@ describe("会话历史投影缓存", () => {
 				modifiedAt: 320,
 			}),
 		);
+	});
+
+	it("文件被覆盖改写且变得更大时，不把新的尾部接到旧前缀上", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const sessionId = "cache-grow";
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId, createdAt: 10, cwd });
+		await repository.append(sessionId, 0, [started(sessionId, 100), userMessage(sessionId, "old text", 110)]);
+		const sessionPath = repository.resolveConversationPath(sessionId);
+		await repository.close();
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		expect(JSON.stringify(reader.read(sessionPath).history)).toContain("old text");
+
+		const appended = new FileConversationRepository({ rootDir });
+		const { version } = await appended.load(sessionId);
+		await appended.append(sessionId, version, [userMessage(sessionId, "追加一问", 200)]);
+		await appended.close();
+		const grown = await readFile(sessionPath, "utf8");
+		// 与追加后的文件等长、但前缀里已经改了一个词：只看 inode 与大小会误走增量。
+		await writeFile(sessionPath, grown.replace("old text", "new text"), "utf8");
+
+		const serialized = JSON.stringify(reader.read(sessionPath).history);
+		expect(serialized).toContain("new text");
+		expect(serialized).not.toContain("old text");
+		expect(serialized).toContain("追加一问");
+	});
+
+	it("连续外部追加后持续增量读取，结果与冷解析一致", async () => {
+		const rootDir = await createTemporaryRoot();
+		const cwd = join(rootDir, "workspace");
+		const sessionId = "cache-chain";
+		const repository = new FileConversationRepository({ rootDir });
+		await repository.create({ sessionId, createdAt: 10, cwd });
+		await repository.append(sessionId, 0, [started(sessionId, 100), userMessage(sessionId, "第一问", 110)]);
+		const sessionPath = repository.resolveConversationPath(sessionId);
+		await repository.close();
+
+		const reader = new FileConversationRuntimeSessionFileHistoryReader();
+		clearSessionHistoryCache();
+		expect(JSON.stringify(reader.read(sessionPath).history)).toContain("第一问");
+
+		for (const [message, timestamp] of [
+			["第二问", 200],
+			["第三问", 300],
+		] as const) {
+			const writer = new FileConversationRepository({ rootDir });
+			const { version } = await writer.load(sessionId);
+			await writer.append(sessionId, version, [userMessage(sessionId, message, timestamp)]);
+			await writer.close();
+			expect(JSON.stringify(reader.read(sessionPath).history)).toContain(message);
+		}
+
+		const warm = reader.read(sessionPath).history;
+		clearSessionHistoryCache();
+		const cold = reader.read(sessionPath).history;
+		expect(warm).toEqual(cold);
 	});
 });

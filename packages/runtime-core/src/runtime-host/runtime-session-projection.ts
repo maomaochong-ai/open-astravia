@@ -1,9 +1,13 @@
 import type { Message } from "@astravia/ai";
 import type { ContextCompositionReport } from "../context-composition/contracts.js";
 import type { HistoryEntry } from "../contracts.js";
-import { selectConversationDocumentMessages } from "../conversation/commands.js";
-import { applyStoredEventToConversationDocument, type ConversationDocument } from "../conversation/document.js";
-import { projectConversationDocumentHistory } from "../conversation/history-projection.js";
+import { conversationDocumentMessage, selectConversationDocumentMessages } from "../conversation/commands.js";
+import {
+	applyStoredEventToConversationDocument,
+	type ConversationDocument,
+	conversationDocumentAppendedBranchEntries,
+} from "../conversation/document.js";
+import { type ConversationHistoryProjection, projectConversationHistory } from "../conversation/history-projection.js";
 import type { StoredConversation, StoredSessionEvent } from "../kernel/contracts.js";
 import type { ContextCompactionEligibility } from "../session-context-state.js";
 import type { RuntimeSessionState } from "./session-ports.js";
@@ -49,11 +53,11 @@ export class RuntimeSessionProjection {
 	private readonly messages: Message[];
 	private document: ConversationDocument;
 	/**
-	 * 历史投影的缓存。整份文档的投影随会话长度线性增长，而 attach / getFullHistory /
-	 * getHistorySince 在每次切会话和每回合结束时都会读取它；不缓存就是每读一次都重新
-	 * 投影一遍整份文档。写路径只在 apply / replace* 里发生，那里同步失效即可。
+	 * 历史投影缓存。保留上一次的完整 projection 而不只是 history，这样下一次读取
+	 * 可以按分支公共前缀复用已经投影好的条目，而不是每次重投影整份文档。
 	 */
-	private cachedHistory: HistoryEntry[] | undefined;
+	private historyProjection: ConversationHistoryProjection | undefined;
+	private historyProjectionDocument: ConversationDocument | undefined;
 
 	constructor(conversation: StoredConversation, document: ConversationDocument) {
 		if (conversation.sessionId !== document.identity.sessionId) {
@@ -75,11 +79,9 @@ export class RuntimeSessionProjection {
 		if (event.sessionId !== this.sessionId) {
 			throw new Error(`Projection ${this.sessionId} cannot apply event for ${event.sessionId}`);
 		}
-		if (event.type === "message.appended") {
-			this.messages.push(event.message);
-		}
-		this.document = applyStoredEventToConversationDocument(this.document, event, this.document.journalVersion + 1);
-		this.cachedHistory = undefined;
+		const previous = this.document;
+		const next = applyStoredEventToConversationDocument(previous, event, previous.journalVersion + 1);
+		this.replaceDocumentState(next);
 	}
 
 	replaceDocument(document: ConversationDocument): void {
@@ -92,17 +94,15 @@ export class RuntimeSessionProjection {
 			);
 		}
 		if (document === this.document) return;
-		this.document = document;
-		this.cachedHistory = undefined;
-		this.messages.splice(0, this.messages.length, ...selectConversationDocumentMessages(document));
+		this.replaceDocumentState(document);
 	}
 
 	replaceConversation(conversation: StoredConversation, document: ConversationDocument): void {
 		assertMatchingConversation(conversation, document);
 		this.sessionId = conversation.sessionId;
-		this.document = document;
-		this.cachedHistory = undefined;
-		this.messages.splice(0, this.messages.length, ...selectConversationDocumentMessages(document));
+		this.historyProjection = undefined;
+		this.historyProjectionDocument = undefined;
+		this.replaceDocumentState(document);
 	}
 
 	readMessages(): readonly Message[] {
@@ -114,12 +114,42 @@ export class RuntimeSessionProjection {
 	}
 
 	readHistory(): readonly HistoryEntry[] {
-		if (!this.cachedHistory) this.cachedHistory = projectConversationDocumentHistory(this.document);
-		return this.cachedHistory;
+		if (this.historyProjection && this.historyProjectionDocument === this.document) {
+			return this.historyProjection.history;
+		}
+		const projection = projectConversationHistory(this.document, this.historyProjection);
+		this.historyProjection = projection;
+		this.historyProjectionDocument = this.document;
+		return projection.history;
 	}
 
 	readDocument(): ConversationDocument {
 		return this.document;
+	}
+
+	private replaceDocumentState(document: ConversationDocument): void {
+		const previous = this.document;
+		this.document = document;
+		if (previous.entries === document.entries) {
+			if (previous.activeLeafId !== document.activeLeafId) this.rebuildMessages(document);
+			return;
+		}
+		if (this.appendMessages(previous, document)) return;
+		this.rebuildMessages(document);
+	}
+
+	private appendMessages(previous: ConversationDocument, document: ConversationDocument): boolean {
+		const branch = conversationDocumentAppendedBranchEntries(document, previous.entries, previous.activeLeafId);
+		if (!branch) return false;
+		for (const entry of branch) {
+			const message = conversationDocumentMessage(entry);
+			if (message) this.messages.push(message);
+		}
+		return true;
+	}
+
+	private rebuildMessages(document: ConversationDocument): void {
+		this.messages.splice(0, this.messages.length, ...selectConversationDocumentMessages(document));
 	}
 }
 

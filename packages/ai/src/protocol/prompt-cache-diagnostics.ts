@@ -1,5 +1,6 @@
 import type { Context, PromptCacheSystemPromptBlockSpan } from "./context.js";
 import type { ImageContent, Message, TextContent, ThinkingContent } from "./message.js";
+import { memoizeByMessage } from "./message-memo.js";
 import type { Tool, ToolCall } from "./tool.js";
 import type {
 	PromptCacheChangedSegment,
@@ -26,8 +27,9 @@ export function createPromptCacheDiagnostics(context: Context): PromptCacheDiagn
 	const stableSystemPrompt = systemPrompt.slice(0, stableLength);
 	const volatileSystemPrompt = systemPrompt.slice(stableLength);
 	// 每条消息只序列化一次；历史、整段请求与上次请求前缀的哈希都是同一个数组序列化的前缀，
-	// 一遍流式哈希即可得到，不必把整段上下文反复拼成字符串再逐字符哈希三次。
-	const serializedMessages = context.messages.map((message) => stableSerialize(canonicalizeMessage(message)));
+	// 一遍流式哈希即可得到，不必把整段上下文反复拼成字符串再逐字符哈希三次。历史消息对象
+	// 在后续模型调用中保持不变，按对象缓存序列化结果后，只对新消息真正执行序列化。
+	const serializedMessages = context.messages.map(serializeDiagnosticMessage);
 	const previous = findPreviousDiagnostics(context.messages);
 	const messageCount = serializedMessages.length;
 	const historyCount = Math.max(0, messageCount - 1);
@@ -221,6 +223,10 @@ function normalizeStableLength(value: number | undefined, promptLength: number):
 	if (!Number.isFinite(value)) return 0;
 	return Math.min(promptLength, Math.max(0, Math.trunc(value)));
 }
+
+const serializeDiagnosticMessage = memoizeByMessage<Message, string>((message) =>
+	stableSerialize(canonicalizeMessage(message)),
+);
 
 function canonicalizeMessage(message: Message): unknown {
 	switch (message.role) {

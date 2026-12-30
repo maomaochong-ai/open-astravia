@@ -21,7 +21,7 @@ import { projectPinnedConversationDocument } from "./pinned-conversation-project
 
 export function toCompactionSessionEntries(document: ConversationDocument): SessionEntry[] {
 	return selectConversationDocumentEntries(document).flatMap((entry) => {
-		const converted = toSessionEntry(entry);
+		const converted = toCompactionSessionEntry(entry);
 		return converted ? [converted] : [];
 	});
 }
@@ -146,7 +146,7 @@ export function isRuntimeMessage(value: unknown): value is Message {
 	return value.role === "user" || value.role === "assistant" || value.role === "toolResult";
 }
 
-function toSessionEntry(entry: ConversationDocumentEntry): SessionEntry | undefined {
+export function toCompactionSessionEntry(entry: ConversationDocumentEntry): SessionEntry | undefined {
 	switch (entry.type) {
 		case "message":
 			return isRuntimeMessage(entry.message) ? { ...entry, message: entry.message } : undefined;

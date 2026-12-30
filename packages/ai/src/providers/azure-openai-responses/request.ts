@@ -1,8 +1,9 @@
-import { AzureOpenAI } from "openai";
+import type { AzureOpenAI } from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { Context, Model } from "../../types.js";
 import { convertResponsesMessages, convertResponsesTools } from "../openai-responses/messages.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
+import { loadOpenAISdk } from "../sdk-loaders.js";
 import type { AzureOpenAIResponsesOptions } from "./options.js";
 
 const DEFAULT_AZURE_API_VERSION = "v1";
@@ -18,14 +19,16 @@ export function resolveDeploymentName(
 	return parseDeploymentNameMap(process.env.AZURE_OPENAI_DEPLOYMENT_NAME_MAP).get(model.id) || model.id;
 }
 
-export function createAzureOpenAIResponsesClient(
+export async function createAzureOpenAIResponsesClient(
 	model: Model<"azure-openai-responses">,
 	apiKey: string,
 	options?: AzureOpenAIResponsesOptions,
-): AzureOpenAI {
+): Promise<AzureOpenAI> {
 	const headers = { ...model.headers };
 	Object.assign(headers, options?.headers);
 	const { baseUrl, apiVersion } = resolveAzureConfig(model, options);
+	const maxRetries = resolveProviderMaxRetries(options?.maxRetries);
+	const { AzureOpenAI } = await loadOpenAISdk();
 
 	return new AzureOpenAI({
 		apiKey,
@@ -34,7 +37,7 @@ export function createAzureOpenAIResponsesClient(
 		defaultHeaders: headers,
 		baseURL: baseUrl,
 		fetch: options?.fetch,
-		maxRetries: resolveProviderMaxRetries(options?.maxRetries),
+		maxRetries,
 	});
 }
 

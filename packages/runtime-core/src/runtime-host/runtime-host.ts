@@ -688,6 +688,15 @@ export class RuntimeHost implements SessionFacade {
 		return this.sessionEvents.onRunningChanged(handler);
 	}
 
+	/**
+	 * Subscribe to sessions being disposed. Event subscriptions of a disposed session end silently and
+	 * do not carry over when its file is opened again, even though the session id may be the same.
+	 * Returns an unsubscribe function.
+	 */
+	onSessionDisposed(handler: (sessionId: string) => void): () => void {
+		return this.sessionEvents.onSessionReleased(handler);
+	}
+
 	getSessionPath(sessionId: string): string | undefined {
 		return this.sessionOperations.getSessionPath(sessionId);
 	}

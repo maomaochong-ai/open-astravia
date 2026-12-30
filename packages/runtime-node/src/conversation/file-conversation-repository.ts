@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, type Hash, randomUUID } from "node:crypto";
 import { appendFile, type FileHandle, mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -69,8 +69,11 @@ import { nodeErrorCode } from "./node-error-code.js";
 /**
  * 缓存的源文件字节上限。长会话（数十 MB）每解析一次就要秒级，
  * 但也不能无上限驻留，因此超出后按访问顺序淘汰。
+ * 解析后的对象与投影通常是原始字节的数倍，4 MB 源文件已对应可观的堆占用。
  */
-const MAX_CACHED_CONVERSATION_BYTES = 64 * 1024 * 1024;
+const MAX_CACHED_CONVERSATION_BYTES = 4 * 1024 * 1024;
+/** 缓存会话份数上限；只保留最近活跃的少量会话，避免多会话常驻主进程堆。 */
+const MAX_CACHED_CONVERSATION_ENTRIES = 4;
 /**
  * 单次同步解析的字节上限。长会话可达数十 MB，一次读完并 JSON.parse 全部行会把
  * 主进程事件循环按住数秒（diagnostics 里的 main loop blocked）。按块读取、每块
@@ -86,6 +89,8 @@ export interface FileConversationRepositoryOptions {
 	readonly rootDir: string;
 	/** 缓存的源文件字节上限；仅供测试注入较小的预算。 */
 	readonly maxCachedConversationBytes?: number;
+	/** 缓存的会话份数上限；仅供测试注入较小的预算。 */
+	readonly maxCachedConversationEntries?: number;
 }
 
 interface CachedConversationFile {
@@ -93,6 +98,10 @@ interface CachedConversationFile {
 	readonly mtimeMs: number;
 	/** 已解析到的文件字节偏移；总是落在完整记录边界上。 */
 	readonly offset: number;
+	/** 已解析前缀的 SHA-256 十六进制摘要，用来在 mtime 变化时确认外部追写没有改写旧内容。 */
+	readonly prefixDigest: string;
+	/** 与目录中解析进度同步推进的摘要状态，供下一次追写继续累积。 */
+	readonly prefixHash: Hash;
 	readonly accumulator: ConversationFileParseAccumulator;
 	file: ParsedConversationFile;
 	document: ConversationDocument | undefined;
@@ -107,6 +116,7 @@ export class FileConversationRepository
 {
 	private readonly rootDir: string;
 	private readonly maxCachedConversationBytes: number;
+	private readonly maxCachedConversationEntries: number;
 	private readonly queues = new Map<string, Promise<void>>();
 	/**
 	 * 会话文件只追加，但每次文档命令都要读全文。长会话下这份重复解析会吃满单核，
@@ -119,6 +129,7 @@ export class FileConversationRepository
 	constructor(options: FileConversationRepositoryOptions) {
 		this.rootDir = resolve(options.rootDir);
 		this.maxCachedConversationBytes = options.maxCachedConversationBytes ?? MAX_CACHED_CONVERSATION_BYTES;
+		this.maxCachedConversationEntries = options.maxCachedConversationEntries ?? MAX_CACHED_CONVERSATION_ENTRIES;
 	}
 
 	/** Stable absolute path used by a composition root as the session identity path. */
@@ -549,16 +560,20 @@ export class FileConversationRepository
 			this.forgetParsedFile(sessionId);
 			return;
 		}
+		const textBytes = Buffer.byteLength(text, "utf8");
 		const stats = await stat(this.conversationPath(sessionId));
-		if (stats.ino !== entry.ino) {
+		if (stats.ino !== entry.ino || stats.size !== entry.offset + textBytes) {
 			this.forgetParsedFile(sessionId);
 			return;
 		}
+		entry.prefixHash.update(text, "utf8");
 		const file = conversationFileFromAccumulator(entry.accumulator, sessionId);
 		this.rememberParsedFile(sessionId, {
 			ino: entry.ino,
 			mtimeMs: stats.mtimeMs,
 			offset: stats.size,
+			prefixDigest: entry.prefixHash.copy().digest("hex"),
+			prefixHash: entry.prefixHash,
 			accumulator: entry.accumulator,
 			file,
 			document,
@@ -569,11 +584,10 @@ export class FileConversationRepository
 	}
 
 	/**
-	 * 缓存按源文件字节数封顶，超出后按访问顺序淘汰，避免长会话把内存吃光。
+	 * 缓存按源文件字节数与份数封顶，超出后按访问顺序淘汰，避免多会话/长会话把内存吃光。
 	 *
-	 * 单条也能被淘汰：只有一份缓存时也要看字节上限——长会话单文件就能超预算，
-	 * 留着它等于把几百 MB 的解析结果常驻在主进程里。代价是下次读要重新解析，
-	 * 但这比“开着一个大会话就把主进程内存抬到 GB 级”可控。
+	 * 始终保留当前最新访问的 1 份，即使它单个文件就超过字节预算：长会话的所有回合/文档命令都要
+	 * 落在这份增量状态上，把它自己淘汰掉会让每次写入都退化成整份重解析（主线程秒级阻塞）。
 	 */
 	private rememberParsedFile(sessionId: string, entry: CachedConversationFile): void {
 		const previous = this.parsedFiles.get(sessionId);
@@ -581,9 +595,11 @@ export class FileConversationRepository
 		this.parsedFiles.delete(sessionId);
 		this.parsedFiles.set(sessionId, entry);
 		this.cachedBytes += entry.offset;
-		// 只保留最近使用的这一份，即使它单个文件就超过预算：长会话的所有回合/文档命令都要
-		// 落在这份增量状态上，把它自己淘汰掉会让每次写入都退化成整份重解析（主线程秒级阻塞）。
-		while (this.cachedBytes > this.maxCachedConversationBytes && this.parsedFiles.size > 1) {
+		while (
+			this.parsedFiles.size > 1 &&
+			(this.parsedFiles.size > this.maxCachedConversationEntries ||
+				this.cachedBytes > this.maxCachedConversationBytes)
+		) {
 			const oldest = this.parsedFiles.keys().next();
 			if (oldest.done) break;
 			this.forgetParsedFile(oldest.value);
@@ -657,10 +673,11 @@ export class FileConversationRepository
 	 * 按会话缓存解析结果，只读取上次偏移之后的新增字节。
 	 *
 	 * 会话文件是只追加的：inode、大小、mtime 三者都没变时直接复用解析结果，连文件都不打开；
-	 * 大小只增且 mtime 未变时只解析新增的完整行；大小回退、inode 变化（重写/迁移）
-	 * 或 mtime 变了（别的进程写过）时重新全量解析。
+	 * 大小只增且 mtime 未变时只解析新增的完整行；mtime 变了但大小只增时，先校验已解析前缀的
+	 * 摘要，摘要一致才按追加处理（外部进程/另一个实例追写也能走增量），摘要不一致、大小回退
+	 * 或 inode 变化（重写/迁移）时重新全量解析。
 	 *
-	 * mtime 必须参与判定：只按「大小只增」判断会把「被原地重写成更长的文件」当成追加，
+	 * 摘要必须参与判定：只按「大小只增」判断会把「被原地重写成更长的文件」当成追加，
 	 * 只解析尾部就会读出一份坏投影。
 	 */
 	private async readConversationFile(sessionId: string): Promise<ParsedConversationFile> {
@@ -709,27 +726,39 @@ export class FileConversationRepository
 
 		try {
 			const cached = this.parsedFiles.get(sessionId);
-			// 只有「同 inode + 大小只增 + mtime 未变」才复用累加器：mtime 变了说明内容被重写过。
-			const appendOnly =
-				cached !== undefined &&
-				cached.ino === stats.ino &&
-				stats.size >= cached.offset &&
-				stats.mtimeMs === cached.mtimeMs;
-			const accumulator = appendOnly ? cached.accumulator : createConversationFileParseAccumulator();
-			const offset = appendOnly ? cached.offset : 0;
+			// 同 inode 且严格增长时才可能复用旧前缀；mtime 变化时必须用摘要确认旧前缀未被改写。
+			let appendOnly = false;
+			if (cached !== undefined && cached.ino === stats.ino && stats.size > cached.offset) {
+				appendOnly =
+					stats.mtimeMs === cached.mtimeMs ||
+					(await this.prefixMatches(handle, cached.offset, cached.prefixDigest));
+			}
+			const appendBase = appendOnly ? cached : undefined;
+			const accumulator = appendBase ? appendBase.accumulator : createConversationFileParseAccumulator();
+			const offset = appendBase ? appendBase.offset : 0;
+			const prefixHash = appendBase ? appendBase.prefixHash : createHash("sha256");
 			try {
-				const nextOffset = await this.consumeConversationBytes(handle, accumulator, offset, stats.size, sessionId);
+				const nextOffset = await this.consumeConversationBytes(
+					handle,
+					accumulator,
+					offset,
+					stats.size,
+					sessionId,
+					prefixHash,
+				);
 				const file = conversationFileFromAccumulator(accumulator, sessionId);
 				this.rememberParsedFile(sessionId, {
 					ino: stats.ino,
 					mtimeMs: stats.mtimeMs,
 					offset: nextOffset,
+					prefixDigest: prefixHash.copy().digest("hex"),
+					prefixHash,
 					accumulator,
 					file,
-					document: appendOnly ? cached.document : undefined,
-					documentRecords: appendOnly ? cached.documentRecords : 0,
-					conversation: appendOnly ? cached.conversation : undefined,
-					conversationRecords: appendOnly ? cached.conversationRecords : -1,
+					document: appendBase ? appendBase.document : undefined,
+					documentRecords: appendBase ? appendBase.documentRecords : 0,
+					conversation: appendBase ? appendBase.conversation : undefined,
+					conversationRecords: appendBase ? appendBase.conversationRecords : -1,
 				});
 				return file;
 			} catch (error) {
@@ -742,6 +771,22 @@ export class FileConversationRepository
 		}
 	}
 
+	/** 校验文件前 `length` 字节是否仍是缓存解析时的那份内容。 */
+	private async prefixMatches(handle: FileHandle, length: number, expectedDigest: string): Promise<boolean> {
+		if (length <= 0) return true;
+		const hash = createHash("sha256");
+		const buffer = Buffer.allocUnsafe(CONVERSATION_READ_CHUNK_BYTES);
+		let position = 0;
+		while (position < length) {
+			const wanted = Math.min(buffer.length, length - position);
+			const { bytesRead } = await handle.read(buffer, 0, wanted, position);
+			if (bytesRead === 0) return false;
+			hash.update(buffer.subarray(0, bytesRead));
+			position += bytesRead;
+		}
+		return hash.digest("hex") === expectedDigest;
+	}
+
 	/**
 	 * 逐块读取新增字节并追加到累加器；每块都落在记录边界上，不完整尾行交由解析器报错。
 	 */
@@ -751,6 +796,7 @@ export class FileConversationRepository
 		offset: number,
 		size: number,
 		sessionId: string,
+		prefixHash: Hash,
 	): Promise<number> {
 		if (size <= offset) return offset;
 		const decoder = new StringDecoder("utf8");
@@ -768,6 +814,7 @@ export class FileConversationRepository
 			}
 			if (filled === 0) break;
 			position += filled;
+			prefixHash.update(buffer.subarray(0, filled));
 
 			const text = pendingText + decoder.write(buffer.subarray(0, filled));
 			const boundary = text.lastIndexOf("\n");

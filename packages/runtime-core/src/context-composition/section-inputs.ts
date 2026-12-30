@@ -1,4 +1,5 @@
-import type { Message } from "@astravia/ai";
+import { type Message, memoizeByMessage } from "@astravia/ai";
+import { countCodePoints } from "./code-points.js";
 import type { ContextCompositionSectionInput, ContextSectionSource } from "./contracts.js";
 
 export function instructionSection(input: {
@@ -44,15 +45,22 @@ export function messageSection(input: {
 	readonly source: ContextSectionSource;
 	readonly message: Message;
 }): ContextCompositionSectionInput {
-	const { content, imageCount } = modelVisibleContent(input.message);
+	const { content, characters, imageCount } = readModelVisibleContent(input.message);
 	return {
 		id: input.id,
 		kind: input.kind,
 		source: input.source,
 		content,
+		characters,
 		...(imageCount > 0 ? { attachmentTokens: imageCount * IMAGE_ATTACHMENT_TOKENS } : {}),
 	};
 }
+
+/** 每次模型调用都要逐条报告历史消息；内容没变就不必重新拼接和逐字计数。 */
+const readModelVisibleContent = memoizeByMessage((message: Message) => {
+	const visible = modelVisibleContent(message);
+	return { ...visible, characters: countCodePoints(visible.content) };
+});
 
 function modelVisibleContent(message: Message): { readonly content: string; readonly imageCount: number } {
 	if (typeof message.content === "string") return { content: message.content, imageCount: 0 };

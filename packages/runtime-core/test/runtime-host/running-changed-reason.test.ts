@@ -81,6 +81,24 @@ describe("RuntimeHost running-changed reason", () => {
 		return { sessionId: "session-1", source: "runtime-core", timestamp: 1 };
 	}
 
+	it("reports a disposed session once, even when it was not running", async () => {
+		const host = new RuntimeHost({
+			sessionBackend: { createAssembly: async () => assembly("session-1", () => {}) },
+		});
+		const disposed: string[] = [];
+		const unsubscribe = host.onSessionDisposed((sessionId) => disposed.push(sessionId));
+		await host.createSession({});
+		expect(disposed).toEqual([]);
+		await host.disposeSession("session-1");
+		await host.disposeSession("session-1");
+		expect(disposed).toEqual(["session-1"]);
+
+		unsubscribe();
+		await host.createSession({});
+		await host.disposeSession("session-1");
+		expect(disposed).toEqual(["session-1"]);
+	});
+
 	it("turn.failed 路径（error observation + agent_end）报告 reason=error", async () => {
 		const { emit, observedErrors, reasons } = await setup();
 		emit(lifecycle("agent_start"));

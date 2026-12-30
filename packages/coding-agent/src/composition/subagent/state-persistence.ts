@@ -296,5 +296,30 @@ function cloneSnapshot(snapshot: CodingAgentSubagentSnapshot): CodingAgentSubage
 }
 
 function snapshotsEqual(left: CodingAgentSubagentSnapshot, right: CodingAgentSubagentSnapshot): boolean {
-	return JSON.stringify(left) === JSON.stringify(right);
+	return (
+		left.id === right.id &&
+		left.taskName === right.taskName &&
+		left.path === right.path &&
+		left.agentType === right.agentType &&
+		left.status === right.status &&
+		left.task === right.task &&
+		left.parentSessionId === right.parentSessionId &&
+		left.originToolCallId === right.originToolCallId &&
+		left.sessionFile === right.sessionFile &&
+		left.startedAt === right.startedAt &&
+		left.endedAt === right.endedAt &&
+		left.finalText === right.finalText &&
+		left.errorMessage === right.errorMessage &&
+		left.generation === right.generation &&
+		left.title === right.title &&
+		left.deliveryMode === right.deliveryMode &&
+		left.batchId === right.batchId &&
+		left.usage.input === right.usage.input &&
+		left.usage.output === right.usage.output &&
+		left.usage.cacheRead === right.usage.cacheRead &&
+		left.usage.cacheWrite === right.usage.cacheWrite &&
+		left.usage.costTotal === right.usage.costTotal &&
+		left.todoProgress?.done === right.todoProgress?.done &&
+		left.todoProgress?.total === right.todoProgress?.total
+	);
 }

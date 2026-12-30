@@ -189,7 +189,7 @@ async function produceOpenAICompletions(
 		options?.streamIdleTimeoutMs === 0 ? undefined : (options?.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS);
 	try {
 		const apiKey = requireProviderCredential(model, options?.apiKey || getEnvApiKey(model.provider));
-		const client = createOpenAICompletionsClient(
+		const client = await createOpenAICompletionsClient(
 			model,
 			context,
 			apiKey,

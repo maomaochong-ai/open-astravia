@@ -5,6 +5,8 @@ export {
 	type ConversationDocumentForkResult,
 	type ConversationDocumentStore,
 	conversationDocumentEntry,
+	conversationDocumentMessage,
+	conversationDocumentModelMessage,
 	extractConversationEntryText,
 	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
@@ -16,6 +18,7 @@ export {
 	assertConversationDocumentGraph,
 	type ConversationDocument,
 	type ConversationDocumentBranchSummaryEntry,
+	ConversationDocumentBuilder,
 	type ConversationDocumentCompactionEntry,
 	type ConversationDocumentCustomEntry,
 	type ConversationDocumentCustomMessageEntry,
@@ -32,14 +35,21 @@ export {
 	type ConversationDocumentSessionInfoEntry,
 	type ConversationDocumentThinkingLevelEntry,
 	type ConversationDocumentToolTimingEntry,
+	type ConversationEntriesAppendLineage,
+	conversationDocumentAppendedBranchEntries,
 	conversationDocumentEntryPersistence,
+	conversationEntriesAppendLineage,
 	createEmptyConversationDocument,
 	createSeededConversationDocument,
 	isConversationDocumentEntryEvent,
 	nativeConversationEntryId,
 } from "./document.js";
+export { ConversationDocumentBranchEntryTracker } from "./document-branch-entry-tracker.js";
+export { diffHistory, type HistoryPatch } from "./history-patch.js";
 export {
+	type ConversationHistoryProjection,
 	projectConversationDocumentHistory,
+	projectConversationHistory,
 	selectConversationDocumentBranch,
 } from "./history-projection.js";
 export {

@@ -9,14 +9,14 @@ import {
 	type UserMessage,
 } from "@astravia/ai";
 import { describe, expect, it } from "vitest";
-import { estimateContextTokens } from "../src/compaction/index.js";
+import { estimateContextTokens, estimateTokens } from "../src/compaction/index.js";
 import { projectModelCallContext } from "../src/compaction/runtime/model-call-context-projection.js";
 import { renderGoalInstructions } from "../src/features/goal/goal-instructions.js";
 import type { CodingAgentGoalState } from "../src/features/goal/index.js";
 import { buildSystemPromptDraft, compileSystemPromptDraft } from "../src/model-context/index.js";
 
 describe("prompt cache verification", () => {
-	it("keeps an append-only Tool Loop cache-compatible below context pressure", async () => {
+	it("keeps an append-only Tool Loop cache-compatible", async () => {
 		const firstRequest = conversation();
 		const firstTokens = estimateContextTokens(firstRequest satisfies AgentMessage[]).tokens;
 		const firstResponse = assistant(
@@ -39,35 +39,33 @@ describe("prompt cache verification", () => {
 		expect(secondDiagnostics).toMatchObject({ prefixStatus: "extended", changedSegments: [] });
 	});
 
-	it("proves that crossing the soft pressure threshold rewrites old history", async () => {
-		const firstRequest = conversation();
-		const firstTokens = estimateContextTokens(firstRequest satisfies AgentMessage[]).tokens;
-		const firstResponse = assistant(
-			[{ type: "toolCall", id: "current-call", name: "read", arguments: { path: "current.txt" } }],
-			firstTokens,
-		);
-		const secondRequest = [...firstRequest, firstResponse, toolResult("current-call", "current result", 100)];
-		const secondTokens = estimateContextTokens(secondRequest satisfies AgentMessage[]).tokens;
-		const contextWindow = firstTokens * 2 + 1;
-		expect(firstTokens / contextWindow).toBeLessThan(0.5);
-		expect(secondTokens / contextWindow).toBeGreaterThanOrEqual(0.5);
+	it("only appends to the previous request while usage climbs through the whole context window", async () => {
+		const contextWindow = 40_000;
+		const messages = conversation();
+		let previous = await project(messages, contextWindow);
+		const usageRatios: number[] = [];
+		for (let step = 0; step < 14; step += 1) {
+			// Usage reports what the provider actually received, so a shrunken request would lower the next estimate.
+			const sentTokens = previous.reduce((total, message) => total + estimateTokens(message), 0);
+			usageRatios.push(sentTokens / contextWindow);
+			const callId = `step-call-${step}`;
+			messages.push(
+				assistant(
+					[{ type: "toolCall", id: callId, name: "read", arguments: { path: `step-${step}.txt` } }],
+					Math.ceil(sentTokens),
+					200 + step * 3,
+				),
+				toolResult(callId, "y".repeat(9 * 1024), 201 + step * 3),
+			);
+			if (step % 3 === 2) messages.push(user(`follow-up ${step}`, 202 + step * 3));
 
-		const firstProjection = await project(firstRequest, contextWindow);
-		const firstDiagnostics = createPromptCacheDiagnostics({ messages: [...firstProjection] });
-		const diagnosedResponse = withDiagnostics(firstResponse, firstDiagnostics);
-		const secondProjection = await project(
-			[...firstRequest, diagnosedResponse, toolResult("current-call", "current result", 100)],
-			contextWindow,
-		);
-		const secondDiagnostics = createPromptCacheDiagnostics({ messages: [...secondProjection] });
+			const current = await project(messages, contextWindow);
+			expect(firstDivergentMessage(previous, current)).toBe(previous.length);
+			previous = current;
+		}
 
-		expect(firstDivergentMessage(firstProjection, secondProjection)).toBe(2);
-		expect(text(firstProjection[2])).not.toContain("shortened by context pressure");
-		expect(text(secondProjection[2])).toContain("shortened by context pressure");
-		expect(secondDiagnostics).toMatchObject({
-			prefixStatus: "changed",
-			changedSegments: ["messages"],
-		});
+		expect(usageRatios[0]).toBeLessThan(0.5);
+		expect(usageRatios.at(-1)).toBeGreaterThan(0.75);
 	});
 
 	it("classifies a host-supplied mode prompt as part of the volatile system tail", () => {
@@ -230,11 +228,6 @@ function firstDivergentMessage(previous: readonly Message[], current: readonly M
 		if (JSON.stringify(previous[index]) !== JSON.stringify(current[index])) return index;
 	}
 	return sharedLength;
-}
-
-function text(message: Message | undefined): string {
-	if (!message || message.role !== "toolResult") return "";
-	return message.content.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("");
 }
 
 const MODEL: Model<Api> = {

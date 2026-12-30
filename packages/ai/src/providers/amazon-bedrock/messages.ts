@@ -1,12 +1,10 @@
-import {
+import type {
 	CachePointType,
 	CacheTTL,
-	type ContentBlock,
-	ConversationRole,
+	ContentBlock,
 	ImageFormat,
-	type Message,
-	type SystemContentBlock,
-	ToolResultStatus,
+	Message,
+	SystemContentBlock,
 } from "@aws-sdk/client-bedrock-runtime";
 import type { CacheRetention, Context, JsonValue, Model, ToolResultMessage } from "../../types.js";
 import { sanitizeSurrogates } from "../../utils/sanitize-unicode.js";
@@ -58,7 +56,7 @@ export function convertBedrockMessages(
 		const message = messages[index];
 		if (message.role === "user") {
 			result.push({
-				role: ConversationRole.USER,
+				role: "user",
 				content:
 					typeof message.content === "string"
 						? [{ text: sanitizeSurrogates(message.content) }]
@@ -89,7 +87,7 @@ export function convertBedrockMessages(
 				}
 			}
 			if (contentBlocks.length > 0) {
-				result.push({ role: ConversationRole.ASSISTANT, content: contentBlocks });
+				result.push({ role: "assistant", content: contentBlocks });
 			}
 		} else {
 			const toolResults: ContentBlock.ToolResultMember[] = [toToolResult(message)];
@@ -99,13 +97,13 @@ export function convertBedrockMessages(
 				groupEnd++;
 			}
 			index = groupEnd - 1;
-			result.push({ role: ConversationRole.USER, content: toolResults });
+			result.push({ role: "user", content: toolResults });
 		}
 	}
 
 	if (cacheRetention !== "none" && supportsPromptCaching(model) && result.length > 0) {
 		const lastMessage = result[result.length - 1];
-		if (lastMessage.role === ConversationRole.USER && lastMessage.content) {
+		if (lastMessage.role === "user" && lastMessage.content) {
 			(lastMessage.content as ContentBlock[]).push({
 				cachePoint: cachePoint(cacheRetention),
 			});
@@ -116,8 +114,8 @@ export function convertBedrockMessages(
 
 function cachePoint(cacheRetention: CacheRetention): { type: CachePointType; ttl?: CacheTTL } {
 	return {
-		type: CachePointType.DEFAULT,
-		...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}),
+		type: "default",
+		...(cacheRetention === "long" ? { ttl: "1h" as CacheTTL } : {}),
 	};
 }
 
@@ -130,7 +128,7 @@ function toToolResult(message: ToolResultMessage): ContentBlock.ToolResultMember
 					? { image: createImageBlock(content.mimeType, content.data) }
 					: { text: sanitizeSurrogates(content.text) },
 			),
-			status: message.isError ? ToolResultStatus.ERROR : ToolResultStatus.SUCCESS,
+			status: message.isError ? "error" : "success",
 		},
 	};
 }
@@ -169,16 +167,16 @@ function createImageBlock(mimeType: string, data: string): { source: { bytes: Ui
 	switch (mimeType) {
 		case "image/jpeg":
 		case "image/jpg":
-			format = ImageFormat.JPEG;
+			format = "jpeg";
 			break;
 		case "image/png":
-			format = ImageFormat.PNG;
+			format = "png";
 			break;
 		case "image/gif":
-			format = ImageFormat.GIF;
+			format = "gif";
 			break;
 		case "image/webp":
-			format = ImageFormat.WEBP;
+			format = "webp";
 			break;
 		default:
 			throw new Error(`Unknown image type: ${mimeType}`);

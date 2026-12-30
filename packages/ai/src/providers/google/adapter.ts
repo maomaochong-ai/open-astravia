@@ -10,7 +10,8 @@ export interface GoogleAdapterDependencies {
 }
 
 const sendGoogleContent: GoogleContentSender = async (params, request) => {
-	return await createGoogleClient(request).models.generateContentStream(params);
+	const client = await createGoogleClient(request);
+	return await client.models.generateContentStream(params);
 };
 
 export const googleAdapter = createGoogleAdapter();

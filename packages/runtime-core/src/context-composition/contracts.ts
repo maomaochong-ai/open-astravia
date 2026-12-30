@@ -52,6 +52,8 @@ export interface ContextCompositionSectionInput {
 	readonly source: ContextSectionSource;
 	/** Sensitive content is used only during estimation and is never copied into the report. */
 	readonly content?: string;
+	/** 已统计好的 `content` 字符数，避免同一段内容重复逐字计数。 */
+	readonly characters?: number;
 	/** `<content>` 之外携带的二进制附件（图片）的固定成本，加到这次估算上。 */
 	readonly attachmentTokens?: number;
 }
@@ -60,6 +62,8 @@ export interface TokenEstimateRequest {
 	readonly model: ContextCompositionModel;
 	readonly section: Pick<ContextCompositionSectionInput, "id" | "kind" | "category" | "source">;
 	readonly content: string;
+	/** 已统计好的 `content` 字符数。 */
+	readonly characters?: number;
 }
 
 export interface TokenEstimate {

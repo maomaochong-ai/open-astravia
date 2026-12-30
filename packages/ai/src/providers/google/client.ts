@@ -1,12 +1,15 @@
-import { GoogleGenAI } from "@google/genai";
+import type { GoogleGenAI } from "@google/genai";
 import { getEnvApiKey } from "../../env-api-keys.js";
 import { requireProviderCredential } from "../../provider-kit/index.js";
 import type { ModelCallRequest } from "../../runtime/language-model-adapter.js";
 import { buildOpenCodeHeaders } from "../opencode-headers.js";
 import { resolveProviderMaxRetries } from "../retry-policy.js";
+import { loadGoogleGenAISdk } from "../sdk-loaders.js";
 import type { GoogleOptions } from "./options.js";
 
-export function createGoogleClient(request: ModelCallRequest<"google-generative-ai", GoogleOptions>): GoogleGenAI {
+export async function createGoogleClient(
+	request: ModelCallRequest<"google-generative-ai", GoogleOptions>,
+): Promise<GoogleGenAI> {
 	const { model, options } = request;
 	const httpOptions: {
 		baseUrl?: string;
@@ -24,8 +27,10 @@ export function createGoogleClient(request: ModelCallRequest<"google-generative-
 	if (model.headers || options?.headers || Object.keys(openCodeHeaders).length > 0) {
 		httpOptions.headers = { ...openCodeHeaders, ...model.headers, ...options?.headers };
 	}
+	const apiKey = requireProviderCredential(model, options?.apiKey ?? getEnvApiKey(model.provider));
+	const { GoogleGenAI } = await loadGoogleGenAISdk();
 	return new GoogleGenAI({
-		apiKey: requireProviderCredential(model, options?.apiKey ?? getEnvApiKey(model.provider)),
+		apiKey,
 		httpOptions,
 	});
 }

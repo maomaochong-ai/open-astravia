@@ -40,6 +40,52 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 		await runtime.close();
 	});
 
+	it("waits for a session being resumed before renaming it", async () => {
+		const sessionPath = "C:/sessions/resuming.conversation.jsonl";
+		const entered = deferred();
+		const proceed = deferred();
+		const names: string[] = [];
+		const createAssembly = async (request: RuntimeSessionCreateRequest) => {
+			entered.resolve();
+			await proceed.promise;
+			const created = assembly("session-resuming");
+			return {
+				...created,
+				lifecycle: { ...created.lifecycle, sessionPath: request.sessionPath },
+				historyController: {
+					...created.historyController,
+					setName: async (name: string) => {
+						names.push(name);
+					},
+				},
+			};
+		};
+		let catalogRenameAttempted = false;
+		const runtime = new RuntimeHost({
+			sessionBackend: { createAssembly },
+			sessionCatalog: {
+				...catalog(() => true),
+				renameSession: async () => {
+					catalogRenameAttempted = true;
+					throw new Error("Conversation is already owned by another runtime");
+				},
+			},
+		});
+
+		const creating = runtime.createSession({ sessionPath });
+		await entered.promise;
+		const renaming = runtime.renameSession(sessionPath, "新标题");
+		await Promise.resolve();
+
+		expect(catalogRenameAttempted).toBe(false);
+		proceed.resolve();
+		await creating;
+		await renaming;
+		expect(names).toEqual(["新标题"]);
+		expect(catalogRenameAttempted).toBe(false);
+		await runtime.close();
+	});
+
 	it("exposes a session-scoped view without creating a second lifecycle owner", async () => {
 		const dispose = vi.fn(async () => {});
 		const retry = vi.fn(async () => {});

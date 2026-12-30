@@ -133,7 +133,7 @@ async function produceAnthropicStream(
 						hasImages: model.input.includes("image") && hasCopilotVisionInput(context.messages),
 					})
 				: buildOpenCodeHeaders(model, options?.sessionId, options?.headers);
-		const { client, isOAuthToken } = createAnthropicClient(
+		const { client, isOAuthToken } = await createAnthropicClient(
 			model,
 			apiKey,
 			options?.interleavedThinking ?? true,

@@ -43,18 +43,21 @@ describe("provider retry ownership", () => {
 	it("disables SDK retries by default while preserving explicit opt-in", async () => {
 		const context = { messages: [{ role: "user" as const, content: "hello", timestamp: 1 }] };
 
-		expect(createOpenAIResponsesClient(responsesModel, context, "key").maxRetries).toBe(0);
-		expect(createOpenAIResponsesClient(responsesModel, context, "key", { maxRetries: 2 }).maxRetries).toBe(2);
-		expect(createOpenAICompletionsClient(completionsModel, context, "key").maxRetries).toBe(0);
-		expect(createOpenAICompletionsClient(completionsModel, context, "key", undefined, undefined, 2).maxRetries).toBe(
+		expect((await createOpenAIResponsesClient(responsesModel, context, "key")).maxRetries).toBe(0);
+		expect((await createOpenAIResponsesClient(responsesModel, context, "key", { maxRetries: 2 })).maxRetries).toBe(2);
+		expect((await createOpenAICompletionsClient(completionsModel, context, "key")).maxRetries).toBe(0);
+		expect(
+			(await createOpenAICompletionsClient(completionsModel, context, "key", undefined, undefined, 2)).maxRetries,
+		).toBe(2);
+		expect((await createAnthropicClient(anthropicModel, "key", false)).client.maxRetries).toBe(0);
+		expect(
+			(await createAnthropicClient(anthropicModel, "key", false, undefined, undefined, undefined, 2)).client
+				.maxRetries,
+		).toBe(2);
+		expect((await createAzureOpenAIResponsesClient(azureResponsesModel, "key")).maxRetries).toBe(0);
+		expect((await createAzureOpenAIResponsesClient(azureResponsesModel, "key", { maxRetries: 2 })).maxRetries).toBe(
 			2,
 		);
-		expect(createAnthropicClient(anthropicModel, "key", false).client.maxRetries).toBe(0);
-		expect(
-			createAnthropicClient(anthropicModel, "key", false, undefined, undefined, undefined, 2).client.maxRetries,
-		).toBe(2);
-		expect(createAzureOpenAIResponsesClient(azureResponsesModel, "key").maxRetries).toBe(0);
-		expect(createAzureOpenAIResponsesClient(azureResponsesModel, "key", { maxRetries: 2 }).maxRetries).toBe(2);
 
 		const bedrock = await createBedrockClient({ region: "us-east-1" });
 		const optedInBedrock = await createBedrockClient({ region: "us-east-1", maxRetries: 2 });
@@ -129,7 +132,7 @@ describe("provider retry ownership", () => {
 				}),
 		);
 		vi.stubGlobal("fetch", googleFetch);
-		const client = createGoogleClient({
+		const client = await createGoogleClient({
 			model: {
 				...modelDefaults,
 				api: "google-generative-ai",
@@ -157,13 +160,13 @@ describe("provider retry ownership", () => {
 		expect(googleFetch).toHaveBeenCalledTimes(1);
 	});
 
-	it("leaves native Google and Vertex retry wrappers disabled for the default single attempt", () => {
-		const googleClient = createGoogleClient({
+	it("leaves native Google and Vertex retry wrappers disabled for the default single attempt", async () => {
+		const googleClient = await createGoogleClient({
 			model: { ...modelDefaults, api: "google-generative-ai" },
 			context: { messages: [] },
 			options: { apiKey: "key" },
 		});
-		const vertexClient = createGoogleVertexClient({
+		const vertexClient = await createGoogleVertexClient({
 			model: { ...modelDefaults, api: "google-vertex" },
 			context: { messages: [] },
 			options: { project: "test-project", location: "us-central1" },
@@ -207,9 +210,9 @@ describe("provider retry ownership", () => {
 		});
 	});
 
-	it("rejects invalid retry counts before sending a request", () => {
-		expect(() => createOpenAIResponsesClient(responsesModel, { messages: [] }, "key", { maxRetries: -1 })).toThrow(
-			"maxRetries must be a non-negative safe integer",
-		);
+	it("rejects invalid retry counts before sending a request", async () => {
+		await expect(
+			createOpenAIResponsesClient(responsesModel, { messages: [] }, "key", { maxRetries: -1 }),
+		).rejects.toThrow("maxRetries must be a non-negative safe integer");
 	});
 });

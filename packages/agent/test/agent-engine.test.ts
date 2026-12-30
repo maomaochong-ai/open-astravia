@@ -1055,6 +1055,51 @@ describe("runAgentTurn", () => {
 		expect(executions).toEqual(["y"]);
 	});
 
+	it("stops when the model keeps calling a tool with invalid arguments", async () => {
+		const executions: string[] = [];
+		const invalid = (id: string) => successResponse(assistant([toolCall(id, "typed", {})], "toolUse"));
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver(["1", "2", "3", "4", "5", "6"].map(invalid)),
+		});
+		const result = await run.result;
+
+		expect(result).toMatchObject({
+			status: "failed",
+			modelCalls: 5,
+			failure: { code: "AGENT_TOOL_INPUT_INVALID_EXHAUSTED", message: expect.stringContaining("typed") },
+		});
+		expect(result.messages.at(-1)).toMatchObject({ role: "toolResult", toolCallId: "5", isError: true });
+		expect(executions).toEqual([]);
+	});
+
+	it("keeps going when the model corrects its arguments in between", async () => {
+		const executions: string[] = [];
+		const invalid = (id: string) => successResponse(assistant([toolCall(id, "typed", {})], "toolUse"));
+		const run = runAgentTurn({
+			...request([]),
+			resolveTools: async () => [
+				typedTool((value) => {
+					executions.push(value);
+				}),
+			],
+			resolveModelCall: scriptedResolver([
+				...["1", "2", "3", "4"].map(invalid),
+				successResponse(assistant([toolCall("ok", "typed", { value: "y" })], "toolUse")),
+				...["5", "6", "7", "8"].map(invalid),
+				successResponse(assistant([{ type: "text", text: "done" }])),
+			]),
+		});
+
+		await expect(run.result).resolves.toMatchObject({ status: "completed", modelCalls: 10 });
+		expect(executions).toEqual(["y"]);
+	});
+
 	it("T6: skips a truncated call like any unstarted call when steering arrives", async () => {
 		const executions: string[] = [];
 		const steering = { role: "user", content: "change direction", timestamp: 2 } as const;

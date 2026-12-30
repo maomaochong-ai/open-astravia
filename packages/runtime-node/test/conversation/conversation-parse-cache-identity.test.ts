@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FileConversationRepository } from "../../src/conversation/index.js";
 
 const temporaryRoots: string[] = [];
+// 只写文件上 open 会失败；POSIX root 会无视权限，Windows 没有这类权限位，两者跳过。
+const canRevokeRead = process.platform !== "win32" && process.getuid?.() !== 0;
 
 afterEach(async () => {
 	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { force: true, recursive: true })));
@@ -64,6 +66,43 @@ describe("FileConversationRepository parse cache identity", () => {
 	});
 
 	// 每写一条事件都会先读一遍会话文件；长会话整份重读会把解析压在 Electron 主进程上。
+	it.runIf(canRevokeRead)("evicts the least recently used session beyond the default entry budget", async () => {
+		const { repository } = await createRepository();
+		for (let index = 1; index <= 5; index += 1) {
+			const sessionId = `session-${index}`;
+			await repository.create({ sessionId, createdAt: index });
+			await repository.append(sessionId, 0, turn(sessionId, "turn-1", `hello ${index}`));
+		}
+		const oldestPath = repository.resolveConversationPath("session-1");
+		await chmod(oldestPath, 0o200);
+		try {
+			await expect(repository.load("session-1")).rejects.toThrow();
+			await repository.append("session-5", 3, turn("session-5", "turn-2", "still cached"));
+		} finally {
+			await chmod(oldestPath, 0o644);
+		}
+		await repository.close();
+	});
+
+	it.runIf(canRevokeRead)("evicts older sessions when total cached bytes exceed the byte budget", async () => {
+		const rootDir = await mkdtemp(join(tmpdir(), "astravia-conversation-budget-"));
+		temporaryRoots.push(rootDir);
+		const repository = new FileConversationRepository({ rootDir, maxCachedConversationBytes: 3000 });
+		for (const sessionId of ["session-1", "session-2"]) {
+			await repository.create({ sessionId, createdAt: 100 });
+			await repository.append(sessionId, 0, turn(sessionId, "turn-1", "x".repeat(2048)));
+		}
+		const oldestPath = repository.resolveConversationPath("session-1");
+		await chmod(oldestPath, 0o200);
+		try {
+			await expect(repository.load("session-1")).rejects.toThrow();
+			await repository.append("session-2", 3, turn("session-2", "turn-2", "still cached"));
+		} finally {
+			await chmod(oldestPath, 0o644);
+		}
+		await repository.close();
+	});
+
 	it("reuses the parsed result without opening the file again while inode, size and mtime are unchanged", async () => {
 		const { repository } = await createRepository();
 		const sessionId = "identity-session";

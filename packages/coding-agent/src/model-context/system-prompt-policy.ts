@@ -48,7 +48,7 @@ const builtInToolDescriptions: Record<string, string> = {
 	kb_filter_by_tags:
 		"Filter knowledge base wiki pages by tags using set algebra (all=AND, any=OR, none=NOT); a retrieval shortcut",
 	kb_list_available_tags: "List all tags in the knowledge base with page counts; call before kb_filter_by_tags",
-	tool_search: "Search the deferred MCP tool index by keyword and activate matching tools so they become callable",
+	tool_search: "List deferred tools by keyword or load exact names with select so they become callable",
 };
 
 export const ASTRAVIA_CLI_GUIDANCE = `# Astravia Desktop CLI\n\n${[

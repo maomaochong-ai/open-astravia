@@ -203,7 +203,10 @@ function findCurrentInputIndex(messages: readonly Message[], input: Message | un
 	const inputKey = stableJsonStringify(input);
 	const floor = Math.max(0, messages.length - CURRENT_INPUT_SCAN_LIMIT);
 	for (let index = messages.length - 1; index >= floor; index -= 1) {
-		if (stableJsonStringify(messages[index]) === inputKey) return index;
+		const message = messages[index];
+		// 角色不同或时间戳不同就不可能相等，无需把历史消息逐条序列化。
+		if (!message || message.role !== input.role || message.timestamp !== input.timestamp) continue;
+		if (stableJsonStringify(message) === inputKey) return index;
 	}
 	return -1;
 }

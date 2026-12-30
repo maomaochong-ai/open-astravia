@@ -994,8 +994,10 @@ class RuntimeSessionEventSink implements EventSink {
 
 	private withDynamicState(event: SessionEvent): SessionEvent {
 		if (!this.stateSource) return event;
+		// 读会话状态会重算可用工具等整份投影；流式片段都会经过这里，只有这两类事件需要它。
+		if (event.type !== "usage.update" && !(event.type === "compaction.end" && event.success)) return event;
 		const state = this.stateSource.read();
-		if (event.type === "compaction.end" && event.success) {
+		if (event.type === "compaction.end") {
 			return {
 				...event,
 				contextPercent: state.contextPercent,
@@ -1003,7 +1005,6 @@ class RuntimeSessionEventSink implements EventSink {
 				...(state.contextTokens !== undefined ? { contextTokens: state.contextTokens } : {}),
 			};
 		}
-		if (event.type !== "usage.update") return event;
 		const contextTokens = state.contextTokens ?? event.input + event.output + event.cacheRead + event.cacheWrite;
 		return {
 			...event,

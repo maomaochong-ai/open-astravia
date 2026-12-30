@@ -1,7 +1,7 @@
 export * from "./branch-summary.js";
 export * from "./circuit-breaker.js";
 export * from "./compaction.js";
-export * from "./context-pressure-reduction.js";
+
 export * from "./contracts.js";
 export * from "./microcompact.js";
 export * from "./prefire.js";

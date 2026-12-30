@@ -85,7 +85,7 @@ describe("isCoreTool", () => {
 });
 
 describe("resolveToolDisclosure", () => {
-	it("切开两半，且已激活的延后工具回到下发集合", () => {
+	it("切开两半，已激活状态不改动下发集合（前缀稳定）", () => {
 		const tools = new Map([tool("read"), tool("mcp_memory_bm_read"), tool("mcp_memory_bm_write")]);
 
 		const first = resolveToolDisclosure({ tools, activated: new Set() });
@@ -93,8 +93,8 @@ describe("resolveToolDisclosure", () => {
 		expect([...first.deferred.keys()]).toEqual(["mcp_memory_bm_read", "mcp_memory_bm_write"]);
 
 		const second = resolveToolDisclosure({ tools, activated: new Set(["mcp_memory_bm_read"]) });
-		expect([...second.listed.keys()]).toEqual(["read", "mcp_memory_bm_read"]);
-		expect([...second.deferred.keys()]).toEqual(["mcp_memory_bm_write"]);
+		expect([...second.listed.keys()]).toEqual(["read"]);
+		expect([...second.deferred.keys()]).toEqual(["mcp_memory_bm_read", "mcp_memory_bm_write"]);
 	});
 
 	it("全部是核心工具时延后集合为空", () => {

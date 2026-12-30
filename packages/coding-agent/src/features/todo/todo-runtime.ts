@@ -1,5 +1,5 @@
 import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@astravia/runtime-core";
-import { selectConversationDocumentEntries } from "@astravia/runtime-core";
+import { ConversationDocumentBranchEntryTracker } from "@astravia/runtime-core/conversation";
 import type { StoredSessionEvent } from "@astravia/runtime-core/kernel";
 import type {
 	CodingAgentTodoRuntime as CodingAgentTodoRuntimePort,
@@ -26,6 +26,11 @@ export interface CodingAgentTodoRuntimeOptions {
  */
 export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	private readonly state: TodoState;
+	private readonly snapshotTracker = new ConversationDocumentBranchEntryTracker<TodoSnapshot>((entry) =>
+		entry.type === "custom" && entry.customType === TODO_SNAPSHOT_TYPE
+			? parseTodoSnapshot(entry.data, entry.id)
+			: undefined,
+	);
 	private readonly createEntryId: () => string;
 	private readonly now: () => number;
 	private documentContext: RuntimeDocumentParticipantContext | undefined;
@@ -87,7 +92,7 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 			throw new Error("Coding Agent Todo Runtime is already initialized");
 		}
 		this.documentContext = context;
-		const snapshot = latestTodoSnapshot(document);
+		const snapshot = this.snapshotTracker.update(document);
 		if (snapshot) this.restore(snapshot);
 		this.unsubscribe = this.state.subscribe(() => {
 			if (!this.restoring) this.captureSnapshot();
@@ -101,7 +106,7 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 		// Turn 内的改动要等 toolResult 或 Turn 结束才落盘；此时 Document 里还是旧快照，
 		// 直接回灌会把尚未持久化的本地状态改回去（例如续跑提醒反复复活已完成的 Todo）。
 		if (this.pendingSnapshots.length > 0) return;
-		const snapshot = latestTodoSnapshot(document);
+		const snapshot = this.snapshotTracker.update(document);
 		this.restore(snapshot ?? []);
 	}
 
@@ -147,18 +152,19 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	private schedulePendingSnapshots(): void {
 		const context = this.documentContext;
 		if (!context) return;
-		for (const snapshot of this.pendingSnapshots.splice(0)) {
-			const operation = this.persistenceTail.then(() =>
-				context.appendCustomEntry({
-					entryId: this.createEntryId(),
-					customType: TODO_SNAPSHOT_TYPE,
-					data: snapshot,
-					timestamp: new Date(this.now()).toISOString(),
-				}),
-			);
-			this.latestPersistence = operation;
-			this.persistenceTail = operation.catch(() => undefined);
-		}
+		// 同一批里只有最后一个快照有意义：恢复时只读最新一条。
+		const snapshot = this.pendingSnapshots.splice(0).at(-1);
+		if (!snapshot) return;
+		const operation = this.persistenceTail.then(() =>
+			context.appendCustomEntry({
+				entryId: this.createEntryId(),
+				customType: TODO_SNAPSHOT_TYPE,
+				data: snapshot,
+				timestamp: new Date(this.now()).toISOString(),
+			}),
+		);
+		this.latestPersistence = operation;
+		this.persistenceTail = operation.catch(() => undefined);
 	}
 
 	private restore(snapshot: TodoSnapshot): void {
@@ -173,12 +179,4 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 
 function createTodoEntryId(): string {
 	return globalThis.crypto.randomUUID();
-}
-
-function latestTodoSnapshot(document: ConversationDocument): TodoSnapshot | undefined {
-	for (const entry of [...selectConversationDocumentEntries(document)].reverse()) {
-		if (entry.type !== "custom" || entry.customType !== TODO_SNAPSHOT_TYPE) continue;
-		return parseTodoSnapshot(entry.data, entry.id);
-	}
-	return undefined;
 }
