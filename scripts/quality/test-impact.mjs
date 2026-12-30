@@ -293,6 +293,8 @@ const RETIRED_UPDATER_SETTINGS_TESTS = desktopTests("src/renderer/domains/settin
 const RETIRED_PERMISSIONS_TESTS = desktopTests(
 	"src/renderer/domains/abilities/components/detail/PluginPermissionsStage.test.tsx",
 );
+/** 首次引导不再包含系统权限步，引导步骤顺序与跳过逻辑由 steps 测试继续钉住。 */
+const RETIRED_SETUP_WIZARD_PERMISSIONS_TESTS = desktopTests("src/renderer/domains/setup-wizard/steps.test.ts");
 const RETIRED_CODEMODE_TESTS = desktopTests(
 	"src/renderer/domains/conversation/components/blocks/ToolCallBlock.codemode.test.tsx",
 	"src/renderer/domains/conversation/session-conversation/MessageListFooter.test.tsx",
@@ -327,6 +329,10 @@ const RETIRED_SOURCE_TESTS = new Map([
 	[
 		"apps/desktop/src/renderer/domains/abilities/components/detail/PluginPermissionsView.tsx",
 		RETIRED_PERMISSIONS_TESTS,
+	],
+	[
+		"apps/desktop/src/renderer/domains/setup-wizard/components/steps/PermissionsStep.tsx",
+		RETIRED_SETUP_WIZARD_PERMISSIONS_TESTS,
 	],
 	["apps/desktop/src/renderer/domains/conversation/components/codemode/CodemodeBadge.tsx", RETIRED_CODEMODE_TESTS],
 	["apps/desktop/src/renderer/domains/conversation/session-conversation/CodemodeTurnCard.tsx", RETIRED_CODEMODE_TESTS],
