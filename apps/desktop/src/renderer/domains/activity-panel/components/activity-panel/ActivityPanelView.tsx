@@ -3,6 +3,7 @@ import { isMac } from "@shared/lib/platform";
 import { ACTIVITY_PANEL_MIN_CHAT_AREA } from "@shared/store/atoms";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import { ActivityPanel as ActivityPanelPrimitive } from "@astravia-org/theme-ui/activity/ActivityPanel";
+import { ActivityStandaloneButton } from "@astravia-org/theme-ui/activity";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDockedContentReady } from "../../hooks/useDockedContentReady";
@@ -38,7 +39,12 @@ export function ActivityPanelView({
 	// 内容等过渡结束再挂；浮出的标签不受影响。
 	const desktopRef = useRef<HTMLElement>(null);
 	const surfaceRef = useRef<HTMLDivElement>(null);
-	const dockedContentReady = useDockedContentReady(model.isOpen, model.narrowSheet, surfaceRef);
+	const dockedContentReady = useDockedContentReady(
+		// 独立模式切回分栏时内容已经在场，直接搬回来；等滑出过渡会先卸载，丢掉里面的状态。
+		model.isOpen || model.standalone.enabled,
+		model.narrowSheet,
+		surfaceRef,
+	);
 	const mountDockedContent = renderDockedPanel && dockedContentReady;
 	const tabBar =
 		renderDockedPanel &&
@@ -76,6 +82,17 @@ export function ActivityPanelView({
 					onAttachTab={actions.onAttachTab}
 				/>
 		) : null;
+	const [standaloneOutlet, registerStandaloneOutlet] = useDockedOutlet();
+	const canEnterStandalone =
+		model.standalone.available &&
+		!model.standalone.enabled &&
+		model.tabItems.some((item) => item.key === model.activeTab);
+	const standaloneButton = canEnterStandalone ? (
+		<ActivityStandaloneButton
+			label={t("standalone.enter")}
+			onClick={() => actions.onEnterStandalone(model.activeTab)}
+		/>
+	) : null;
 	// 全屏按钮和标签菜单同属右侧的工具位，只要面板可见就一直可用；
 	// 不跟随「没有溢出标签」等条件隐藏，否则用户进入全屏后找不到退出口。
 	const fullScreen = useActivityTabMaximize(desktopRef);
@@ -105,7 +122,7 @@ export function ActivityPanelView({
 
 	const panelBody = renderDockedPanel ? (
 		<>
-			{tabBar || tabPicker || fullScreenToggle ? (
+			{tabBar || tabPicker || fullScreenToggle || standaloneButton ? (
 				<ActivityPanelPrimitive.Header
 					className={[
 						macTrafficLightGutter ? "pl-[78px]" : "",
@@ -122,6 +139,7 @@ export function ActivityPanelView({
 						<div aria-hidden className="drag-region absolute top-0 left-0 w-[78px]" style={{ height: topInset || undefined }} />
 					) : null}
 					{tabBar}
+					{standaloneButton}
 					{fullScreenToggle}
 					{tabPicker}
 				</ActivityPanelPrimitive.Header>
@@ -172,6 +190,17 @@ export function ActivityPanelView({
 					{panelBody}
 				</ActivityPanelPrimitive.Sheet>
 			</ActivityPanelPrimitive.Root>
+			{model.standalone.enabled && (
+				// 盖住会话列，由外层内容行定位；会话在前台时藏起但不卸载。
+				<div
+					data-activity-standalone-stage=""
+					className={model.standalone.active !== null ? "absolute inset-0 z-10 flex min-w-0 flex-col" : "hidden"}
+				>
+					<Frame className="rounded-xl border-border/60 bg-background [--activity-surface:var(--background)]">
+						<div ref={registerStandaloneOutlet} className="flex min-h-0 flex-1 flex-col" />
+					</Frame>
+				</div>
+			)}
 			{model.dockPreviewBounds && (
 				<div
 					aria-hidden
@@ -186,7 +215,8 @@ export function ActivityPanelView({
 			)}
 			{model.mountedTabs.map((tab) => {
 				const floating = model.floatingTabs.find((placement) => placement.key === tab.id) ?? null;
-				if (!mountDockedContent && floating === null) return null;
+				const isStandalone = model.standalone.keys.has(tab.id as ActivityTabKey);
+				if (!mountDockedContent && floating === null && !isStandalone) return null;
 				return (
 					<ActivityTabSurface
 						key={`${model.workspaceId}:${tab.id}`}
@@ -195,6 +225,11 @@ export function ActivityPanelView({
 						Frame={Frame}
 						floating={floating}
 						isActiveDocked={floating === null && tab.id === model.activeTab}
+						standalone={
+							isStandalone
+								? { outlet: standaloneOutlet, isActive: model.standalone.active === tab.id }
+								: undefined
+						}
 						removeLabel={removeLabel}
 						tab={tab}
 					/>

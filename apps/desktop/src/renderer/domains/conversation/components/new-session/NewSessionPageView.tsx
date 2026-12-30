@@ -31,6 +31,7 @@ import { TeamComposerConnector } from "../../connectors/team/TeamComposerConnect
 import type { TeamChatActions, TeamChatViewModel } from "../../connectors/team/teamChatModel";
 import { isTeamTarget, type NewSessionTargetKey } from "./target";
 import type { StartNewSessionGoal } from "../../services/goal-mode-entry";
+import { SponsorWelcomeToast } from "@shared/sponsors/SponsorWelcomeToast";
 
 
 /** 命令区展开时输入栏下移的距离：面板向上生长，下方留白同步收掉。 */
@@ -65,6 +66,10 @@ interface NewSessionPageViewProps {
 	/** 插件上下文区：由选中的目标或输入框里提到的能力唤起。 */
 	contextBlock: NewSessionContextBlockModel;
 	worktree?: NewSessionWorktreeModel;
+	/** 本页在独立模式里的标识，见 standalone-activity-atoms。 */
+	standaloneScope?: string | null;
+	/** 独立模式前台停在某个面板标签时藏起主列（保持挂载）。 */
+	covered?: boolean;
 	subtitle: string;
 }
 
@@ -95,6 +100,8 @@ export function NewSessionPageView({
 	contextBlock,
 	worktree,
 	teamComposer,
+	standaloneScope,
+	covered = false,
 	subtitle,
 }: NewSessionPageViewProps): JSX.Element {
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
@@ -136,15 +143,19 @@ export function NewSessionPageView({
 				themedBackground={<ThemedNewSessionBackground />}
 				dropZone={(children) => (
 					<div
+						inert={covered}
 						className={cn(
 							"relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background",
+							covered && "invisible",
 							className,
 						)}
-					>
-						{children}
-					</div>
-				)}
-				hero={
+						>
+							{children}
+							{/* 走全局提示，不占页面版面；放在这里是为了只在新会话页出现。 */}
+							<SponsorWelcomeToast />
+						</div>
+					)}
+					hero={
 					// 命令区向上生长会盖到 hero 上，模式切换与吉祥物会浮在面板前面挡住内容，
 					// 因此展开期间把 hero 整块淡出并禁用命中。
 					<motion.div
@@ -261,6 +272,7 @@ export function NewSessionPageView({
 			{/* 会话尚未创建：选中项目时活动面板按项目根取上下文；「对话」与待创建项目没有
 			    可浏览目录，传 null 走空态（conversation 根是所有会话工作区的父目录，不展示）。 */}
 			<CurrentScenarioActivityPanel
+				standaloneScope={standaloneScope}
 				workspace={createActivityWorkspace(
 					activityPanelCwd ?? "new-session:unbound",
 					activityPanelCwd,

@@ -15,6 +15,11 @@ export interface ActivityTabSurfaceProps {
 	Frame: ComponentType<ActivityPanelFrameProps>;
 	floating: FloatingActivityTabPlacement | null;
 	isActiveDocked: boolean;
+	/** 独立模式下这张标签 portal 到独立舞台；没有时不渲染在停靠面板。 */
+	standalone?: {
+		readonly outlet: HTMLDivElement | null;
+		readonly isActive: boolean;
+	};
 	removeLabel: string;
 	tab: ResolvedActivityTab;
 }
@@ -25,6 +30,7 @@ export const ActivityTabSurface = memo(function ActivityTabSurface({
 	Frame,
 	floating,
 	isActiveDocked,
+	standalone,
 	removeLabel,
 	tab,
 }: ActivityTabSurfaceProps): JSX.Element {
@@ -51,7 +57,7 @@ export const ActivityTabSurface = memo(function ActivityTabSurface({
 	}, [actions.onFloatingTabFocus, contentHost, floatingKey]);
 
 	const Content = tab.definition.component;
-	const active = floating !== null || isActiveDocked;
+	const active = floating !== null || (standalone ? standalone.isActive : isActiveDocked);
 	const contentPortal = createPortal(
 		<ActivityTabActivationContextProvider value={active}>
 			<Suspense fallback={null}>
@@ -100,16 +106,15 @@ export const ActivityTabSurface = memo(function ActivityTabSurface({
 		);
 	}
 
+	const outlet = standalone ? standalone.outlet : dockedOutlet;
+	const visible = standalone ? standalone.isActive : isActiveDocked;
 	return (
 		<>
 			{contentPortal}
-			{dockedOutlet
+			{outlet
 				? createPortal(
-						<div
-							ref={attachContentHost}
-							className={isActiveDocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}
-						/>,
-						dockedOutlet,
+						<div ref={attachContentHost} className={visible ? "flex min-h-0 flex-1 flex-col" : "hidden"} />,
+						outlet,
 						`activity-tab-docked:${tab.id}`,
 					)
 				: null}

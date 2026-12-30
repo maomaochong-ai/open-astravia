@@ -1,5 +1,11 @@
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import { atom, type Getter, type Setter } from "jotai";
+import {
+	addStandaloneTab,
+	standaloneActivityHostAtom,
+	standaloneModeAtom,
+	updateStandaloneActivityAtom,
+} from "./standalone-activity-atoms";
 
 export const activityPanelOpenAtom = atom<boolean>(false);
 export const activityPanelResizingAtom = atom<boolean>(false);
@@ -476,3 +482,28 @@ export const ACTIVITY_TAB_ORDER_STORAGE_KEY = "astravia-activity-tab-order";
  * 未出现在此列表中的 tab（如新出现的动态/插件 tab）按自然顺序追加到末尾。
  */
 export const activityTabOrderAtom = createPersistedCwdStringListAtom(ACTIVITY_TAB_ORDER_STORAGE_KEY);
+
+export interface OpenActivityTabInput {
+	readonly workspaceId: string;
+	readonly key: ActivityTabKey;
+	/** 分栏里打开时立刻按这张卡定面板宽度，与翻开面板落在同一帧。 */
+	readonly syncWidth?: boolean;
+	/** 独立模式下是否切到这张标签，默认是。非用户点击的打开可传 false。 */
+	readonly focus?: boolean;
+}
+
+/**
+ * 「打开某张标签卡」的统一入口。分栏时展开右侧面板并选中；独立模式下成为顶栏里的一张标签。
+ */
+export const openActivityTabAtom = atom(
+	null,
+	(get, set, { workspaceId, key, syncWidth, focus = true }: OpenActivityTabInput) => {
+		set(activityPanelTabByProjectAtom, (previous) => new Map(previous).set(workspaceId, key));
+		if (get(standaloneModeAtom) && get(standaloneActivityHostAtom)?.workspaceId === workspaceId) {
+			set(updateStandaloneActivityAtom, (state) => addStandaloneTab(state, key, focus));
+			return;
+		}
+		if (syncWidth) set(setActivityPanelWidthTabAtom, key);
+		set(activityPanelOpenAtom, true);
+	},
+);

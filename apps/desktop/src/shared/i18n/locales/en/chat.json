@@ -399,8 +399,6 @@
 		"download": "Download file",
 		"showTree": "Show file tree",
 		"hideTree": "Hide file tree",
-		"previous": "Previous (←)",
-		"next": "Next (→)",
 		"downloadShort": "Download",
 		"refresh": "Refresh",
 		"close": "Close",
@@ -1148,6 +1146,7 @@
 		"projectSelector": {
 			"placeholder": "Select project",
 			"clear": "No project",
+			"clearDescription": "Just a chat, outside any project folder",
 			"searchPlaceholder": "Search projects",
 			"empty": "No matching project",
 			"newProject": "New project",

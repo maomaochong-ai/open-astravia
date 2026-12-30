@@ -33,6 +33,7 @@ import {
 	sendMessageFnRef,
 	switchSessionInputDraftScope,
 } from "@shared/store/atoms";
+import { showNewSessionTabAtom, standaloneModeAtom } from "@shared/store/standalone-activity-atoms";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -109,6 +110,11 @@ interface NewSessionPageModel {
 	panelTitle: string;
 	pinTitle: string;
 	pinned: boolean;
+	/** 独立模式：本页的标识与当前是否处于其中。 */
+	standaloneScope: string;
+	standaloneMode: boolean;
+	/** 「新会话」标签的悬停提示。 */
+	contextLabel: string;
 	subtitle: string;
 }
 
@@ -118,6 +124,10 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	const navigate = useNavigate();
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const decodedCwd = decodeNewSessionCwd(search.cwd) ?? defaultConversationCwd;
+	const draftKey = newSessionInputDraftKey(decodedCwd);
+	const standaloneMode = useAtomValue(standaloneModeAtom);
+	const showNewSessionTab = useSetAtom(showNewSessionTabAtom);
+	useLayoutEffect(() => showNewSessionTab(draftKey), [draftKey, showNewSessionTab]);
 	const initialTargetKey = search.target ? parseNewSessionTarget(search.target) : null;
 	const [targetKey, setTargetKey] = useState<NewSessionTargetKey | null>(
 		initialTargetKey === "conversation" ? null : initialTargetKey,
@@ -210,6 +220,7 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	const newSessionSend = useNewSessionSend({
 		cwd: contextCwd,
 		executionMode,
+		newSessionDraftKey: draftKey,
 		prepareCwd,
 		prepareWorktree: worktree.prepare,
 		openSession,
@@ -326,14 +337,15 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	]);
 	useEffect(() => {
 		setHeaderTitle(t("appShell.routeTitles.chat"));
-		setHeaderTitleBadge(contextLabel);
-		setHeaderTitleHidden(false);
+		// 独立模式下顶栏第一个标签写「项目 / 新会话」，不再单独画标题。
+		setHeaderTitleBadge(standaloneMode ? null : contextLabel);
+		setHeaderTitleHidden(standaloneMode);
 		return () => {
 			setHeaderTitle("");
 			setHeaderTitleBadge(null);
 			setHeaderTitleHidden(false);
 		};
-	}, [contextLabel, setHeaderTitle, setHeaderTitleBadge, setHeaderTitleHidden, t]);
+	}, [contextLabel, setHeaderTitle, setHeaderTitleBadge, setHeaderTitleHidden, standaloneMode, t]);
 
 	useEffect(() => {
 		void window.astravia.window.isAlwaysOnTop().then(setPinned);
@@ -380,6 +392,9 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 		panelTitle: activityOpen ? t("chat:chatView.panelButton.open") : t("chat:chatView.panelButton.closed"),
 		pinTitle: pinned ? t("chat:chatView.pinButton.pinned") : t("chat:chatView.pinButton.unpinned"),
 		pinned,
+		standaloneScope: draftKey,
+		standaloneMode,
+		contextLabel,
 		subtitle: i18n.t("chat:newSession.subtitle"),
 	};
 }

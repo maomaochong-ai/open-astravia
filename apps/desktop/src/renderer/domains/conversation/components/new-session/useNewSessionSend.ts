@@ -11,6 +11,8 @@ import type { SendInteractionContext } from "../input-bar/types";
 interface NewSessionSendOptions {
 	readonly cwd: string;
 	readonly executionMode: SessionExecutionMode;
+	/** 新会话页的独立模式布局标识。 */
+	readonly newSessionDraftKey?: string;
 	/**
 	 * 发送前必须先跑完的一步，返回真正的目标 cwd（新会话页用它把待创建的项目落盘）。
 	 * 返回 null 表示放弃本次发送——重复发送闸门会随之释放，输入内容留在原地。
@@ -42,8 +44,17 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 	readonly startGoal: StartNewSessionGoal;
 } {
 	const sendingRef = useRef(false);
-	const { cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage, agentProfileId, withoutSwarm } =
-		options;
+	const {
+		cwd,
+		executionMode,
+		newSessionDraftKey,
+		prepareCwd,
+		prepareWorktree,
+		openSession,
+		sendMessage,
+		agentProfileId,
+		withoutSwarm,
+	} = options;
 
 	const send = useCallback(
 		async (overrideText?: string, context?: SendInteractionContext): Promise<void> => {
@@ -66,6 +77,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				dispatchConversationFeed({ type: "turn.pending", startedAt: Date.now() });
 				await openSession(targetCwd, undefined, executionMode, {
 					interactionId,
+					...(newSessionDraftKey ? { newSessionDraftKey } : {}),
 					...(agentProfileId ? { agentProfileId } : {}),
 					...(withoutSwarm ? { withoutSwarm } : {}),
 					...(prepareWorktree ? { prepareWorktree: (onProgress) => prepareWorktree(targetCwd, onProgress) } : {}),
@@ -85,7 +97,17 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				sendingRef.current = false;
 			}
 		},
-		[agentProfileId, cwd, executionMode, prepareCwd, prepareWorktree, openSession, sendMessage, withoutSwarm],
+		[
+			agentProfileId,
+			cwd,
+			executionMode,
+			newSessionDraftKey,
+			prepareCwd,
+			prepareWorktree,
+			openSession,
+			sendMessage,
+			withoutSwarm,
+		],
 	);
 
 	const startGoal = useCallback<StartNewSessionGoal>(
@@ -101,6 +123,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				let startPromise: ReturnType<StartNewSessionGoal> | undefined;
 				await openSession(targetCwd, undefined, executionMode, {
 					interactionId,
+					...(newSessionDraftKey ? { newSessionDraftKey } : {}),
 					...(modelKey ? { initialGoalModelKey: modelKey } : {}),
 					...(agentProfileId ? { agentProfileId } : {}),
 					...(withoutSwarm ? { withoutSwarm } : {}),
@@ -120,7 +143,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 				sendingRef.current = false;
 			}
 		},
-		[agentProfileId, cwd, executionMode, openSession, prepareCwd, prepareWorktree, withoutSwarm],
+		[agentProfileId, cwd, executionMode, newSessionDraftKey, openSession, prepareCwd, prepareWorktree, withoutSwarm],
 	);
 
 	return { send, startGoal };

@@ -15,6 +15,8 @@ export interface ActivityPanelProps {
 	/** Host-selected static abilities. Omitted means every built-in contribution. */
 	enabledBuiltinTabs?: readonly string[];
 	pluginScenario?: ConversationScenario;
+	/** 会话标识；为 null 时不提供独立模式。 */
+	standaloneScope?: string | null;
 }
 
 export interface ActivityPanelModel {
@@ -39,6 +41,12 @@ export interface ActivityPanelModel {
 	panelRef: RefObject<HTMLDivElement | null>;
 	restorableTabs: TabPickerEntry[];
 	showTabPicker: boolean;
+	standalone: {
+		readonly available: boolean;
+		readonly enabled: boolean;
+		readonly keys: ReadonlySet<ActivityTabKey>;
+		readonly active: ActivityTabKey | null;
+	};
 	tabItems: TabBarItem<ActivityTabKey>[];
 	width: number;
 }
@@ -46,6 +54,7 @@ export interface ActivityPanelModel {
 export interface ActivityPanelActions {
 	onAttachTab: (key: string) => void;
 	onClose: () => void;
+	onEnterStandalone: (key: ActivityTabKey) => void;
 	/** 批量关闭：单次状态更新完成，不可关闭的页签会被跳过。 */
 	onCloseTabs: (keys: readonly ActivityTabKey[]) => void;
 	onFloatingResize: (key: ActivityTabKey, delta: ActivityTabPoint) => void;

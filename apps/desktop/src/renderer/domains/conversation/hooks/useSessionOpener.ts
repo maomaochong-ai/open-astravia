@@ -70,6 +70,7 @@ import {
 	nextConversationHistoryRevision,
 	resetConversationFeed,
 } from "../services/conversation-feed-store";
+import { handOverNewSessionLayout } from "../services/new-session-layout";
 import { applySessionHydrationStateAtom } from "../services/session-hydration-state";
 import { presentSessionPreview } from "../services/session-preview-presenter";
 import {
@@ -233,7 +234,11 @@ export function useSessionOpener(): SessionOpenerController {
 			setPendingSessionCreation(null);
 			setPendingSessionOpen(null);
 			if (navigateBeforeCreate) {
-				setPendingSessionCreation({ cwd, interactionId: interactionId ?? "" });
+				setPendingSessionCreation({
+					cwd,
+					interactionId: interactionId ?? "",
+					...(options?.newSessionDraftKey ? { newSessionDraftKey: options.newSessionDraftKey } : {}),
+				});
 			} else if (stageExistingSessionOpen) {
 				setPendingSessionOpen({ cwd, sessionPath, interactionId: interactionId ?? "" });
 				// Draft ownership follows the user's click immediately. Runtime readiness
@@ -417,6 +422,7 @@ export function useSessionOpener(): SessionOpenerController {
 							? {
 									cwd: current.cwd,
 									interactionId: current.interactionId,
+									...(current.newSessionDraftKey ? { newSessionDraftKey: current.newSessionDraftKey } : {}),
 									...(statusLabel ? { statusLabel } : {}),
 								}
 							: current,
@@ -597,6 +603,11 @@ export function useSessionOpener(): SessionOpenerController {
 			// 这里以 main 返回的 effective cwd 为准，保证 FilesPanel/调试 cwd 都指向子目录。
 			const effectiveCwd = createResult.cwd ?? cwd;
 			if (resolvedWorktreePath) rememberWorktreeSessionProject(effectiveCwd, cwd);
+			// 布局先转过去再露出会话标识，页面不会先闪一下默认布局。
+			const newSessionDraftKey = isExistingSessionOpen ? undefined : options?.newSessionDraftKey;
+			if (newSessionDraftKey && canonicalSessionPath) {
+				handOverNewSessionLayout(newSessionDraftKey, { path: canonicalSessionPath, cwd: effectiveCwd });
+			}
 
 			// 拿到 sessionId 就立即写 activeSession；默认再 navigate 到 ChatView。
 			// main 返回 Runtime 实际持有的 canonical sessionPath；历史会话导入时它不同于
@@ -645,6 +656,9 @@ export function useSessionOpener(): SessionOpenerController {
 				});
 			}
 			const cachedKey = resolvedSessionPath;
+			if (!canonicalSessionPath && newSessionDraftKey && cachedKey) {
+				handOverNewSessionLayout(newSessionDraftKey, { path: cachedKey, cwd: effectiveCwd });
+			}
 			let subscribed = false;
 			// History and the running Turn's replay arrive as one snapshot. The
 			// Turn is rebuilt from its events alone, so the snapshot has no gap or overlap.

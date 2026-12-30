@@ -1633,7 +1633,7 @@ a {
 
 :root[data-user-bubble-color]:not([data-user-bubble-color="default"])
 	[data-message-visual="outgoingbubble"] .markdown-body
-	code.bg-muted:not(:where([data-md-table-frame] *, [data-md-code-frame] *)) {
+	code[data-md-inline-code]:not(:where([data-md-table-frame] *, [data-md-code-frame] *)) {
 	background-color: color-mix(in srgb, var(--user-bubble-fg) 12%, var(--user-bubble-bg));
 }
 

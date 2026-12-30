@@ -69,6 +69,25 @@ describe("useNewSessionSend", () => {
 		expect(openSession.mock.calls[0]?.[3]).not.toHaveProperty("agentConfiguration");
 	});
 
+	it("forwards the new-session layout draft key so the created session keeps its layout", async () => {
+		const openSession = vi.fn(
+			async (_cwd: string, _path?: string, _mode?: SessionExecutionMode, _options?: OpenSessionOptions) => {},
+		);
+		const { result } = renderHook(() =>
+			useNewSessionSend({
+				cwd: "C:/workspace",
+				executionMode: "sandbox",
+				newSessionDraftKey: "new:C:/workspace",
+				openSession,
+				sendMessage: async () => undefined,
+			}),
+		);
+		await act(async () => {
+			await result.current.send();
+		});
+		expect(openSession.mock.calls[0]?.[3]).toMatchObject({ newSessionDraftKey: "new:C:/workspace" });
+	});
+
 	it("passes only the selected Agent's identity, never its capabilities", async () => {
 		const openSession = vi.fn(
 			async (_cwd: string, _path?: string, _mode?: SessionExecutionMode, _options?: OpenSessionOptions) => {},

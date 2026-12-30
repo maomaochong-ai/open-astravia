@@ -398,8 +398,6 @@
 		"download": "下载文件",
 		"showTree": "显示文件树",
 		"hideTree": "隐藏文件树",
-		"previous": "上一个 (←)",
-		"next": "下一个 (→)",
 		"downloadShort": "下载",
 		"refresh": "刷新",
 		"close": "关闭",
@@ -1145,6 +1143,7 @@
 		"projectSelector": {
 			"placeholder": "选择项目",
 			"clear": "不指定项目",
+			"clearDescription": "只对话，不在某个项目目录里工作",
 			"searchPlaceholder": "搜索项目",
 			"empty": "没有匹配的项目",
 			"newProject": "新建项目",

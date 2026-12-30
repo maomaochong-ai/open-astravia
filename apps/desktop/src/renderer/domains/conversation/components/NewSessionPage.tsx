@@ -1,10 +1,14 @@
 ﻿import { OrphanRemoteProjectGuard } from "@domains/project/components/orphan-remote/OrphanRemoteProjectGuard";
-import { pageHeaderRightSlotAtom } from "@shared/store/atoms";
+import { StandaloneTabs } from "@domains/activity-panel/components/StandaloneTabs";
+import { pageHeaderLeftSlotAtom, pageHeaderRightSlotAtom } from "@shared/store/atoms";
+import { standaloneActivityActiveAtom } from "@shared/store/standalone-activity-atoms";
 import { decodeNewSessionCwd } from "@shared/app-shell/new-session-route";
 import { useSearch } from "@tanstack/react-router";
 import { useThemeSurface } from "@astravia-org/theme-sdk/appearance";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { SessionHeaderCrumb } from "./SessionHeaderCrumb";
 import { NewSessionHeaderActions } from "./new-session/NewSessionHeaderActions";
 import { NewSessionPageView } from "./new-session/NewSessionPageView";
 import { useNewSessionPageModel } from "./new-session/useNewSessionPageModel";
@@ -22,8 +26,11 @@ export function NewSessionPage(): JSX.Element {
 
 function NewSessionPageContent(): JSX.Element {
 	const surface = useThemeSurface("chat.newSessionPage");
+	const { t } = useTranslation("project");
 	const model = useNewSessionPageModel();
+	const setHeaderLeftSlot = useSetAtom(pageHeaderLeftSlotAtom);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
+	const covered = useAtomValue(standaloneActivityActiveAtom) !== null;
 
 	const headerActions = useMemo(
 		() => (
@@ -35,6 +42,7 @@ function NewSessionPageContent(): JSX.Element {
 				pinTitle={model.pinTitle}
 				pinned={model.pinned}
 				cwd={model.cwd}
+				standalone={model.standaloneMode}
 			/>
 		),
 		[
@@ -45,6 +53,7 @@ function NewSessionPageContent(): JSX.Element {
 			model.pinTitle,
 			model.pinned,
 			model.cwd,
+			model.standaloneMode,
 		],
 	);
 
@@ -53,5 +62,17 @@ function NewSessionPageContent(): JSX.Element {
 		return () => setHeaderRightSlot(null);
 	}, [headerActions, setHeaderRightSlot]);
 
-	return <NewSessionPageView {...model} className={surface?.rootClassName} />;
+	const crumbCwd = model.activityPanelCwd;
+	useEffect(() => {
+		setHeaderLeftSlot(
+			<StandaloneTabs
+				sessionTitle={model.contextLabel}
+				sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} />}
+				sessionLabel={t("standalone.newSession")}
+			/>,
+		);
+		return () => setHeaderLeftSlot(null);
+	}, [crumbCwd, model.contextLabel, setHeaderLeftSlot, t]);
+
+	return <NewSessionPageView {...model} covered={covered} className={surface?.rootClassName} />;
 }

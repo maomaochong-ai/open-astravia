@@ -26,6 +26,8 @@ export {
 } from "./ActivityPanel";
 export type { ActivityPanelFrameProps } from "./ActivityPanelFrame";
 export { ActivityPanelFrame } from "./ActivityPanelFrame";
+export type { ActivityStandaloneButtonProps } from "./ActivityStandaloneButton";
+export { ActivityStandaloneButton } from "./ActivityStandaloneButton";
 export type {
 	BackgroundTaskStageViewLabels,
 	BackgroundTaskStageViewProps,
@@ -37,6 +39,8 @@ export {
 	countOutputLines,
 	splitOutputIntoDisplayLines,
 } from "./BackgroundTaskStageView";
+export type { BackgroundTasksSplitViewProps } from "./BackgroundTasksSplitView";
+export { BackgroundTasksSplitView } from "./BackgroundTasksSplitView";
 export type {
 	BackgroundTaskStatus,
 	BackgroundTasksTabPanelViewProps,
@@ -123,6 +127,12 @@ export type {
 	ScheduleTaskControlItem,
 } from "./ScheduleExecutionTabPanelView";
 export { ScheduleExecutionTabPanelView } from "./ScheduleExecutionTabPanelView";
+export type {
+	StandaloneAddableTabView,
+	StandaloneTabItem,
+	StandaloneTabsViewProps,
+} from "./StandaloneTabsView";
+export { StandaloneTabsView } from "./StandaloneTabsView";
 export type { TodoTabPanelViewLabels, TodoTabPanelViewProps } from "./TodoTabPanelView";
 export { TodoTabPanelView } from "./TodoTabPanelView";
 export type {

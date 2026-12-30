@@ -103,7 +103,7 @@ function parseFrontmatter(raw: string): { entries: FrontmatterEntry[]; body: str
 
 function Frontmatter({ entries }: { entries: FrontmatterEntry[] }): JSX.Element {
 	return (
-		<div className="mb-4 overflow-hidden rounded-lg border border-border bg-muted/40">
+		<div className="mb-4 overflow-hidden rounded-lg border border-border bg-foreground/[0.03]">
 			<div className="border-b border-border/60 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
 				Frontmatter
 			</div>
@@ -281,7 +281,14 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 						<CodeBlock lang={lang} code={code} theme={theme} labels={labels} />
 					);
 				}
-				return <code className="rounded bg-muted px-1 py-0.5 text-[12px] text-foreground">{children}</code>;
+				return (
+					<code
+						data-md-inline-code=""
+						className="rounded bg-foreground/[0.08] px-1 py-0.5 text-[12px] text-foreground"
+					>
+						{children}
+					</code>
+				);
 			},
 			pre: ({ children }) => <>{children}</>,
 			blockquote: ({ children }) => (

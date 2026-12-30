@@ -273,6 +273,7 @@ describe("AppearanceSettingsView 的新会话页装饰区域", () => {
 
 		expect(grid.getAttribute("aria-pressed")).toBe("true");
 		expect(none.getAttribute("aria-pressed")).toBe("false");
+		expect(none.parentElement?.hasAttribute("data-stage-backdrop")).toBe(true);
 	}, RENDER_TIMEOUT);
 
 	it("鼠标指针排在纹理下方，选「白鼬」把样式交回模型", async () => {
@@ -395,6 +396,26 @@ describe("AppearanceSettingsView 的字体区域", () => {
 		expect((within(global).getByRole("combobox") as HTMLSelectElement).value).toBe("system");
 		await userEvent.selectOptions(within(global).getByRole("combobox"), "serif");
 		expect(setFont).toHaveBeenCalledWith("serif");
+	}, 20_000);
+});
+
+describe("默认会话布局", () => {
+	it("选独立模式后成为默认并写入设置", async () => {
+		const { createStore, Provider } = await import("jotai");
+		const { defaultSessionLayoutAtom } = await import("@shared/store/standalone-activity-atoms");
+		const store = createStore();
+		const view = render(
+			<Provider store={store}>
+				<AppearanceSettingsView model={model()} />
+			</Provider>,
+		);
+		const select = view.container.querySelector(
+			'select[aria-label="section_appearance-session-layout"]',
+		) as HTMLSelectElement;
+		expect(select).not.toBeNull();
+		expect(select.value).toBe("split");
+		await userEvent.selectOptions(select, "standalone");
+		expect(store.get(defaultSessionLayoutAtom)).toBe("standalone");
 	}, 20_000);
 });
 

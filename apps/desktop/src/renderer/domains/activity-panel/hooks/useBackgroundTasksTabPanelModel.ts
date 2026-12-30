@@ -1,4 +1,5 @@
 import type { BackgroundTaskStageViewLabels, BackgroundWorkViewItem } from "@astravia-org/theme-ui/activity";
+import { isBackgroundWorkActive } from "@astravia-org/theme-ui/activity/BackgroundTasksTabPanelView";
 import type { DesktopMcpTask } from "@preload/api";
 import { subagentErrorPresentation, subagentObjective, subagentUsageLabel } from "@shared/lib/subagent-presentation";
 import {
@@ -25,6 +26,24 @@ const LIVE_OUTPUT_REFRESH_THROTTLE_MS = 400;
 interface SelectedWorkTarget {
 	readonly id: string;
 	readonly kind: "bash" | "subagent" | "mcp";
+}
+
+/**
+ * Where the selected task's details appear: in a dialog the user opens, or beside the list, which
+ * then always has a selection. `beside-hidden` keeps that selection but stops reading output.
+ */
+export type BackgroundTaskDetailPlacement = "stage" | "beside" | "beside-hidden";
+
+function toTarget(item: BackgroundWorkViewItem): SelectedWorkTarget {
+	return { id: item.id, kind: item.kind ?? "bash" };
+}
+
+function findTarget(
+	items: readonly BackgroundWorkViewItem[],
+	target: SelectedWorkTarget | null,
+): BackgroundWorkViewItem | null {
+	if (!target) return null;
+	return items.find((item) => (item.kind ?? "bash") === target.kind && item.id === target.id) ?? null;
 }
 
 interface BashOutputCache {
@@ -174,7 +193,11 @@ export interface BackgroundTasksTabPanelModel {
 	onCloseStage: () => void;
 }
 
-export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel {
+export function useBackgroundTasksTabPanelModel({
+	detail = "stage",
+}: {
+	readonly detail?: BackgroundTaskDetailPlacement;
+} = {}): BackgroundTasksTabPanelModel {
 	const { t } = useTranslation("chat");
 	const tasksMap = useAtomValue(backgroundTasksBySessionAtom);
 	const mcpTasksMap = useAtomValue(mcpTasksBySessionAtom);
@@ -270,15 +293,18 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 		return [...bashItems, ...subItems, ...mcpItems].sort((a, b) => b.sortAt - a.sortAt).map((row) => row.item);
 	}, [bashTasks, subagents, mcpTasks, now, t]);
 
-	const [selectedTarget, setSelectedTarget] = useState<SelectedWorkTarget | null>(null);
+	const beside = detail !== "stage";
+	// Kept apart so that leaving standalone mode does not pop the dialog open for the row shown there.
+	const [stageTarget, setStageTarget] = useState<SelectedWorkTarget | null>(null);
+	const [besideTarget, setBesideTarget] = useState<SelectedWorkTarget | null>(null);
 	const [bashOutputCache, setBashOutputCache] = useState<BashOutputCache | null>(null);
 
-	const selectedItem = useMemo(() => {
-		if (!selectedTarget) return null;
-		return (
-			items.find((item) => (item.kind ?? "bash") === selectedTarget.kind && item.id === selectedTarget.id) ?? null
-		);
-	}, [items, selectedTarget]);
+	let selectedItem = findTarget(items, beside ? besideTarget : stageTarget);
+	if (beside && !selectedItem) {
+		// Pinned once chosen: a task that starts or finishes later must not replace the output being read.
+		selectedItem = items.find(isBackgroundWorkActive) ?? items[0] ?? null;
+		if (selectedItem) setBesideTarget(toTarget(selectedItem));
+	}
 
 	const selectedBashItem =
 		selectedItem && selectedItem.kind !== "subagent" && selectedItem.kind !== "mcp" ? selectedItem : null;
@@ -294,8 +320,9 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 	const lastFetchKeyRef = useRef<string | null>(null);
 	const lastFetchStatusRef = useRef<string | null>(null);
 
+	const readsOutput = detail !== "beside-hidden";
 	useEffect(() => {
-		if (!selectedBashKey || !selectedBashRuntimeId || !selectedBashId) {
+		if (!readsOutput || !selectedBashKey || !selectedBashRuntimeId || !selectedBashId) {
 			lastFetchKeyRef.current = null;
 			lastFetchStatusRef.current = null;
 			return;
@@ -356,14 +383,17 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedBashId, selectedBashKey, selectedBashRuntimeId, selectedBashStatus, selectedBashTail]);
+	}, [readsOutput, selectedBashId, selectedBashKey, selectedBashRuntimeId, selectedBashStatus, selectedBashTail]);
 
-	const handleSelectItem = useCallback((item: BackgroundWorkViewItem) => {
-		setSelectedTarget({ id: item.id, kind: item.kind ?? "bash" });
-	}, []);
+	const handleSelectItem = useCallback(
+		(item: BackgroundWorkViewItem) => {
+			(beside ? setBesideTarget : setStageTarget)(toTarget(item));
+		},
+		[beside],
+	);
 
 	const handleCloseStage = useCallback(() => {
-		setSelectedTarget(null);
+		setStageTarget(null);
 	}, []);
 
 	const selectedOutput = useMemo(() => {

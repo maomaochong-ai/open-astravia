@@ -2,7 +2,19 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePageHeaderImmersive } from "@shared/app-shell/page-header";
-import { pageHeaderLeftActionsAtom, pageHeaderLeftSlotAtom, pageHeaderRightSlotAtom } from "@shared/store/atoms";
+import {
+	pageHeaderLeftActionsAtom,
+	pageHeaderLeftSlotAtom,
+	pageHeaderRightSlotAtom,
+	pageHeaderTitleHiddenAtom,
+} from "@shared/store/atoms";
+import {
+	selectStandaloneActivityTabAtom,
+	standaloneActivityActiveAtom,
+	standaloneModeAtom,
+} from "@shared/store/standalone-activity-atoms";
+import { StandaloneMenu } from "@domains/activity-panel/components/StandaloneMenu";
+import { StandaloneTabs } from "@domains/activity-panel/components/StandaloneTabs";
 import { SessionHeaderCrumb } from "./SessionHeaderCrumb";
 import { useActiveSessionRuntimeIds } from "@shared/workspace/active-session-runtime";
 import { createConversationActivityWorkspace } from "@shared/workspace/activity-workspace";
@@ -60,7 +72,19 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const notifications = useNotificationHeaderAction();
 	const terminal = useOpenTerminal(model.workSurface);
 	const bottomPanel = useBottomPanelToggle(model.workSurface);
+	const standaloneMode = useAtomValue(standaloneModeAtom);
+	const sessionCovered = useAtomValue(standaloneActivityActiveAtom) !== null;
+	const selectStandaloneTab = useSetAtom(selectStandaloneActivityTabAtom);
+	const openTerminal = useCallback(() => {
+		selectStandaloneTab(null);
+		terminal.open();
+	}, [selectStandaloneTab, terminal.open]);
+	const toggleBottomPanel = useCallback(() => {
+		selectStandaloneTab(null);
+		if (!sessionCovered || !bottomPanel.open) bottomPanel.toggle();
+	}, [bottomPanel, selectStandaloneTab, sessionCovered]);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
+	const setHeaderTitleHidden = useSetAtom(pageHeaderTitleHiddenAtom);
 	const setHeaderLeftActions = useSetAtom(pageHeaderLeftActionsAtom);
 	const setHeaderLeftSlot = useSetAtom(pageHeaderLeftSlotAtom);
 	const workspace = useMemo(
@@ -101,23 +125,36 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 					: terminal.focused
 						? t("chatView.terminalButton.focused")
 						: t("chatView.terminalButton.open"),
-				active: terminal.focused,
+				active: terminal.focused && !sessionCovered,
 				disabled: !terminal.available,
 				icon: <span className="icon-[solar--programming-linear]" />,
-				behavior: { type: "click", onClick: terminal.open },
+				behavior: { type: "click", onClick: openTerminal },
 			},
 			{
 				key: "builtin:bottom-panel",
-				title: bottomPanel.open
-					? t("chatView.bottomPanelButton.open")
-					: t("chatView.bottomPanelButton.closed"),
-				active: bottomPanel.open,
+				title:
+					bottomPanel.open && !sessionCovered
+						? t("chatView.bottomPanelButton.open")
+						: t("chatView.bottomPanelButton.closed"),
+				active: bottomPanel.open && !sessionCovered,
 				icon: <span className="icon-[solar--window-frame-linear]" />,
-				behavior: { type: "click", onClick: bottomPanel.toggle },
+				behavior: { type: "click", onClick: toggleBottomPanel },
 			},
 			notifications,
 		],
-		[actions.openExport, bottomPanel, model.exporting, model.header, notifications, pin, t, terminal],
+		[
+			actions.openExport,
+			bottomPanel,
+			model.exporting,
+			model.header,
+			notifications,
+			openTerminal,
+			pin,
+			sessionCovered,
+			t,
+			terminal,
+			toggleBottomPanel,
+		],
 	);
 	const headerActions = useMemo(
 		() => (
@@ -132,11 +169,16 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 					builtins={builtinHeaderActions}
 					cwd={model.cwd ?? null}
 					pinned={
-						<ChatHeaderActions.Panel
-							title={model.header.panelTitle}
-							open={model.header.panelOpen}
-							onClick={actions.togglePanel}
-						/>
+						// 独立模式没有右侧面板，它的开关换成独立模式菜单。
+						standaloneMode ? (
+							<StandaloneMenu />
+						) : (
+							<ChatHeaderActions.Panel
+								title={model.header.panelTitle}
+								open={model.header.panelOpen}
+								onClick={actions.togglePanel}
+							/>
+						)
 					}
 				/>
 			</>
@@ -149,6 +191,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 			model.header.panelTitle,
 			runtimeIds,
 			runningCommands,
+			standaloneMode,
 			workspace.id,
 		],
 	);
@@ -168,10 +211,22 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 
 	// 标题前挂「项目 / 分支 /」：会话在哪个项目、哪个 worktree 跟标题放一起读。
 	const crumbCwd = model.cwd ?? null;
+	const sessionTitle = model.exportTitle;
 	useEffect(() => {
-		setHeaderLeftSlot(<SessionHeaderCrumb cwd={crumbCwd} />);
+		setHeaderLeftSlot(
+			<>
+				{standaloneMode ? null : <SessionHeaderCrumb cwd={crumbCwd} />}
+				<StandaloneTabs sessionTitle={sessionTitle} sessionCrumb={<SessionHeaderCrumb cwd={crumbCwd} />} />
+			</>,
+		);
 		return () => setHeaderLeftSlot(null);
-	}, [crumbCwd, setHeaderLeftSlot]);
+	}, [crumbCwd, sessionTitle, setHeaderLeftSlot, standaloneMode]);
+
+	// 独立模式下，顶栏第一个标签写「项目 / 分支 / 对话」，不再单独画标题。
+	useEffect(() => {
+		setHeaderTitleHidden(standaloneMode);
+		return () => setHeaderTitleHidden(false);
+	}, [standaloneMode, setHeaderTitleHidden]);
 
 	// 新会话与「展开侧边栏」并进同一颗胶囊：侧边栏不可见时两者总是同时出现。
 	useLayoutEffect(() => {
@@ -183,6 +238,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 		<DefaultChatView
 			workspace={workspace}
 			workSurface={model.workSurface}
+			standaloneScope={model.sessionId}
 			rootClassName={model.rootClassName}
 			exportState={
 				model.exporting

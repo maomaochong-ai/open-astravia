@@ -10,6 +10,7 @@ import type { ConversationParticipantViewModel } from "@shared/conversation";
 import type { ActivityTabId } from "@domains/activity-panel/registry/types";
 import type { ConversationScenario } from "@astravia-org/plugin-sdk";
 import { chatMessagesAtom } from "@shared/store/atoms";
+import { standaloneActivityActiveAtom } from "@shared/store/standalone-activity-atoms";
 import { useAtomValue } from "jotai";
 import { memo, type ReactNode } from "react";
 import { ChatExportHost } from "../ChatExportHost";
@@ -24,6 +25,8 @@ export interface DefaultChatViewProps {
 	readonly messages?: readonly ChatConversationItem[];
 	readonly workspace: ActivityWorkspace;
 	readonly workSurface: WorkSurfaceScope | null;
+	/** 会话标识；给出时页面可以切到独立模式（见 standalone-activity-atoms）。 */
+	readonly standaloneScope?: string | null;
 	readonly rootClassName?: string;
 	readonly exportState?: {
 		readonly title: string;
@@ -68,19 +71,25 @@ function ChatExportHostFromStore({
 }
 
 const ActivityColumn = memo(
-	function ActivityColumn({ workspace, activity }: Pick<DefaultChatViewProps, "workspace" | "activity">) {
+	function ActivityColumn({
+		workspace,
+		activity,
+		standaloneScope,
+	}: Pick<DefaultChatViewProps, "workspace" | "activity" | "standaloneScope">) {
 		return activity ? (
 			<ActivityPanel
 				workspace={workspace}
 				enablePluginTabs={activity.enablePluginTabs}
 				enabledBuiltinTabs={activity.enabledBuiltinTabs}
 				pluginScenario={activity.pluginScenario}
+				standaloneScope={standaloneScope}
 			/>
 		) : (
-			<CurrentScenarioActivityPanel workspace={workspace} />
+			<CurrentScenarioActivityPanel workspace={workspace} standaloneScope={standaloneScope} />
 		);
 	},
 	(previous, next) =>
+		previous.standaloneScope === next.standaloneScope &&
 		previous.workspace.id === next.workspace.id &&
 		previous.workspace.cwd === next.workspace.cwd &&
 		sameIds(previous.workspace.runtimeIds, next.workspace.runtimeIds) &&
@@ -93,11 +102,13 @@ export function DefaultChatView({
 	messages,
 	workspace,
 	workSurface,
+	standaloneScope,
 	rootClassName,
 	exportState,
 	activity,
 }: DefaultChatViewProps): JSX.Element {
 	const { background } = useChatBackground();
+	const covered = useAtomValue(standaloneActivityActiveAtom) !== null;
 	const Backdrop = background.kind === "builtin" ? CHAT_BACKGROUND_COMPONENTS[background.id] : null;
 	return (
 		<PerfSendProfiler id="ChatView(total)">
@@ -131,7 +142,13 @@ export function DefaultChatView({
 					 * 窗口边缘，右边得越过这一行的 gap-2 再加 AppFrame 的 p-2（共 16px），
 					 * 而消息流本身仍然需要被裁住。
 					 */}
-					<div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [overflow-clip-margin:16px] [[data-header-overlay=true]_&]:-mt-11">
+					<div
+						inert={covered}
+						className={cn(
+							"relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [overflow-clip-margin:16px] [[data-header-overlay=true]_&]:-mt-11",
+							covered && "invisible",
+						)}
+					>
 						{/*
 						 * 只压消息列这一段的纹路：卡片和正文几乎没有自带底色，图案直接怼在文字后面会糊。
 						 * 压暗层用的是同一个 --background，颜色上看不出来，只把底下的线条降到四成左右；
@@ -157,7 +174,7 @@ export function DefaultChatView({
 						 */}
 						<BottomPanelHost scope={workSurface} />
 					</div>
-					<ActivityColumn workspace={workspace} activity={activity} />
+					<ActivityColumn workspace={workspace} activity={activity} standaloneScope={standaloneScope} />
 				</div>
 			</div>
 		</PerfSendProfiler>

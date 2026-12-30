@@ -117,6 +117,8 @@ export interface ActiveSession {
 export interface PendingSessionCreation {
 	cwd: string;
 	interactionId: string;
+	/** 新会话页的独立模式布局标识；发出首条消息后转给建出的会话。 */
+	newSessionDraftKey?: string;
 	/** Optional live status label shown while preparing resources (e.g. worktree setup) before session.create. */
 	statusLabel?: string;
 }
@@ -540,6 +542,8 @@ export interface OpenSessionOptions {
 	preserveMessagesBeforeCreate?: boolean;
 	/** Lets a staged new-session send restore its input snapshot if creation fails. */
 	onCreateError?: (error: unknown) => void;
+	/** 新会话页的独立模式布局标识；发出首条消息后转给建出的会话。 */
+	newSessionDraftKey?: string;
 	/** 新建会话明确不用蜂巢：本会话不注入蜂巢工具。 */
 	withoutSwarm?: boolean;
 	/** New session runs in this worktree instead of the project directory. */

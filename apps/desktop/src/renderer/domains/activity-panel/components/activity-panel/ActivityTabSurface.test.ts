@@ -20,6 +20,7 @@ function actions(): ActivityPanelActions {
 		onAttachTab: vi.fn(),
 		onClose: vi.fn(),
 		onCloseTabs: vi.fn(),
+		onEnterStandalone: vi.fn(),
 		onFloatingResize: vi.fn(),
 		onFloatingResizeEnd: vi.fn(),
 		onFloatingTabDragEnd: vi.fn(),
@@ -209,5 +210,60 @@ describe("ActivityTabSurface", () => {
 		expect(content?.getAttribute("data-active")).toBe("false");
 		expect(mounts).toBe(1);
 		expect(unmounts).toBe(0);
+	});
+
+	it("portals standalone tabs into the standalone outlet and hides inactive ones", () => {
+		const standaloneOutlet = document.createElement("div");
+		document.body.append(standaloneOutlet);
+		function Content(): ReturnType<typeof createElement> {
+			return createElement("div", { "data-standalone-content": "" });
+		}
+		const definition: ActivityTabDefinition = {
+			id: "file",
+			source: "builtin",
+			useMeta: () => ({ label: "Files" }),
+			component: Content,
+		};
+		const tab: ResolvedActivityTab = {
+			id: "file",
+			label: "Files",
+			removable: false,
+			pinned: false,
+			source: "builtin",
+			definition,
+		};
+		const shared = {
+			actions: actions(),
+			dockedOutlet,
+			Frame: frame,
+			floating: null,
+			isActiveDocked: false,
+			removeLabel: "Hide tab",
+			tab,
+		};
+		act(() => {
+			root.render(
+				createElement(ActivityTabSurface, {
+					...shared,
+					standalone: { outlet: standaloneOutlet, isActive: true },
+				}),
+			);
+		});
+		const content = standaloneOutlet.querySelector("[data-standalone-content]");
+		expect(content).not.toBeNull();
+		expect(dockedOutlet.querySelector("[data-standalone-content]")).toBeNull();
+		expect(content?.parentElement?.parentElement?.className).not.toContain("hidden");
+
+		act(() => {
+			root.render(
+				createElement(ActivityTabSurface, {
+					...shared,
+					standalone: { outlet: standaloneOutlet, isActive: false },
+				}),
+			);
+		});
+		expect(standaloneOutlet.querySelector("[data-standalone-content]")).toBe(content);
+		expect(content?.parentElement?.parentElement?.className).toContain("hidden");
+		standaloneOutlet.remove();
 	});
 });
