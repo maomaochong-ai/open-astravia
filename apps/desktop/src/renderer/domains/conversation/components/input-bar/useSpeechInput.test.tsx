@@ -132,6 +132,36 @@ describe("useSpeechInput", () => {
 	});
 
 	// 有真实声音时不误报：同样的块数与时长，只要有能量就不该弹静音错误。
+	// 回归：不足 100 ms 的尾部样本原本留在重采样器缓冲里，用户点停后直接丢掉，最后半个字被截断。
+	it("停止录音时送出重采样器尾部样本，并忽略停止后的迟到音频", async () => {
+		const { result } = renderHook(() => useSpeechInput(true));
+		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));
+
+		let push: ((samples: Float32Array) => void) | undefined;
+		mocks.captureStart.mockImplementationOnce(async (fn: (samples: Float32Array) => void) => {
+			push = fn;
+		});
+		act(() => result.current.onToggle());
+		await waitFor(() => expect(push).toBeDefined());
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+
+		// 16 kHz 下 800 个样本不足以凑满 100 ms 整块，重采样器先缓冲。
+		act(() => push?.(new Float32Array(800).fill(0.1)));
+		expect(speechInput.pushAudio).not.toHaveBeenCalled();
+
+		act(() => result.current.onToggle());
+		await waitFor(() => expect(speechInput.stop).toHaveBeenCalledWith("session-1"));
+		expect(speechInput.pushAudio).toHaveBeenCalledTimes(1);
+		const [, tail] = vi.mocked(speechInput.pushAudio).mock.calls[0] ?? [];
+		expect(tail).toBeInstanceOf(Float32Array);
+		expect(tail?.length).toBe(800);
+
+		act(() => push?.(new Float32Array(1600).fill(0.1)));
+		expect(speechInput.pushAudio).toHaveBeenCalledTimes(1);
+	});
+
 	it("有声音时不报静音错误", async () => {
 		const { result } = renderHook(() => useSpeechInput(true));
 		await waitFor(() => expect(result.current.title).toBe("inputBar.speech.actions.start"));

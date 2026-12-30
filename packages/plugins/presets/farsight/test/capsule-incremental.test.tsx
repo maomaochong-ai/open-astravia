@@ -74,11 +74,99 @@ describe("FarsightCapsule target switch", () => {
 		});
 		setHostSpeechInput(createSpeechApi().api);
 		render(<FarsightCapsule />);
+		// 展开控制面板后按钮才可见，和参考项目的悬浮胶囊 + 抽屉结构保持一致。
+		fireEvent.click(screen.getByRole("button", { name: "capsule.more" }));
 		const button = screen.getByRole("button", { name: "capsule.controlTarget" });
 		fireEvent.click(button);
 		expect(window.localStorage.getItem("astravia.farsight.control-target")).toBe("frontmost");
 		fireEvent.click(button);
 		expect(window.localStorage.getItem("astravia.farsight.control-target")).toBe("own-window");
+	});
+
+	it("keeps header buttons clickable and collapses/hides the capsule", () => {
+		writeFarsightPrefs({ collapsed: false, hidden: false });
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		setFarsightRuntime({
+			store,
+			companion: {
+				isBusy: () => false,
+				cancel: () => undefined,
+				handleTranscript: async () => null,
+			} as unknown as FarsightCompanion,
+		});
+		setHostSpeechInput(createSpeechApi().api);
+		render(<FarsightCapsule />);
+
+		const collapse = screen.getByRole("button", { name: "capsule.collapse" });
+		fireEvent.pointerDown(collapse, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+		fireEvent.pointerUp(collapse, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+		fireEvent.click(collapse);
+		expect(window.localStorage.getItem("astravia.farsight.collapsed")).toBe("1");
+
+		act(() => {
+			writeFarsightPrefs({ collapsed: false, hidden: false });
+		});
+		const hide = screen.getByRole("button", { name: "capsule.hide" });
+		fireEvent.pointerDown(hide, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+		fireEvent.pointerUp(hide, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+		fireEvent.click(hide);
+		expect(window.localStorage.getItem("astravia.farsight.hidden")).toBe("1");
+	});
+
+	it("clamps a dragged capsule inside the viewport instead of saving it off-screen", () => {
+		writeFarsightPrefs({ collapsed: false, hidden: false });
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		setFarsightRuntime({
+			store,
+			companion: {
+				isBusy: () => false,
+				cancel: () => undefined,
+				handleTranscript: async () => null,
+			} as unknown as FarsightCompanion,
+		});
+		setHostSpeechInput(createSpeechApi().api);
+		const { container } = render(<FarsightCapsule />);
+		const pill = container.querySelector(".farsight-pill");
+		expect(pill).toBeTruthy();
+		fireEvent.pointerDown(pill as Element, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+		fireEvent.pointerMove(window, { clientX: 5000, clientY: 5000, pointerId: 1 });
+		fireEvent.pointerUp(window, { clientX: 5000, clientY: 5000, pointerId: 1 });
+
+		const saved = JSON.parse(window.localStorage.getItem("astravia.farsight.orb-position") ?? "null") as {
+			x: number;
+			y: number;
+		} | null;
+		expect(saved).not.toBeNull();
+		expect(saved?.x).toBeLessThanOrEqual(window.innerWidth);
+		expect(saved?.y).toBeLessThanOrEqual(window.innerHeight);
+		expect(saved?.x).toBeGreaterThanOrEqual(0);
+		expect(saved?.y).toBeGreaterThanOrEqual(0);
+	});
+
+	it("restores a previously off-screen orb inside the viewport", () => {
+		window.localStorage.setItem("astravia.farsight.orb-position", JSON.stringify({ x: 99999, y: 99999 }));
+		writeFarsightPrefs({ collapsed: true, hidden: false });
+		const store = new FarsightActivityStore();
+		setFarsightActivityStore(store);
+		setFarsightRuntime({
+			store,
+			companion: {
+				isBusy: () => false,
+				cancel: () => undefined,
+				handleTranscript: async () => null,
+			} as unknown as FarsightCompanion,
+		});
+		setHostSpeechInput(createSpeechApi().api);
+		const { container } = render(<FarsightCapsule />);
+		const root = container.querySelector("[data-farsight-capsule]") as HTMLElement | null;
+		expect(root).toBeTruthy();
+		const left = Number.parseFloat(root?.style.left ?? "0");
+		const top = Number.parseFloat(root?.style.top ?? "0");
+		expect(left).toBeLessThan(window.innerWidth);
+		expect(top).toBeLessThan(window.innerHeight);
+		expect(root?.style.transform ?? "").not.toContain("99999");
 	});
 });
 

@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ipcMain, Notification, shell } from "electron";
+import { ipcMain, Notification, shell, systemPreferences } from "electron";
 import {
 	checkHelperPermissions,
 	hasRequestedHelperPermissions,
@@ -16,6 +16,21 @@ interface PermissionsSnapshot {
 	accessibility: PermissionStatus;
 	notifications: PermissionStatus;
 	screenRecording: PermissionStatus;
+	microphone: PermissionStatus;
+}
+
+const WINDOWS_MICROPHONE_PRIVACY_URI = "ms-settings:privacy-microphone";
+
+function checkMicrophonePermission(): PermissionStatus {
+	if (process.platform !== "darwin" && process.platform !== "win32") return "unknown";
+	try {
+		const status = systemPreferences.getMediaAccessStatus("microphone");
+		if (status === "granted") return "granted";
+		if (status === "denied" || status === "restricted") return "denied";
+		return "unknown";
+	} catch {
+		return "unknown";
+	}
 }
 
 const CHANNELS = {
@@ -75,6 +90,7 @@ async function snapshot(): Promise<PermissionsSnapshot> {
 			accessibility: "unknown",
 			notifications: "unknown",
 			screenRecording: "unknown",
+			microphone: checkMicrophonePermission(),
 		};
 	}
 	const [fullDiskAccess, helperPermissions, notifications] = await Promise.all([
@@ -82,18 +98,36 @@ async function snapshot(): Promise<PermissionsSnapshot> {
 		checkHelperTccPermissions(),
 		Promise.resolve(checkNotifications()),
 	]);
-	return { fullDiskAccess, notifications, ...helperPermissions };
+	return { fullDiskAccess, notifications, microphone: checkMicrophonePermission(), ...helperPermissions };
 }
 
 export function registerPermissionsIpc(): () => void {
 	ipcMain.handle(CHANNELS.CHECK_ALL, async () => snapshot());
 
 	ipcMain.handle(CHANNELS.OPEN_PANE, async (_event, kind: unknown) => {
-		if (process.platform !== "darwin") return;
 		if (typeof kind !== "string" || !(kind in PANE_URLS)) {
 			throw new Error(`Invalid permission kind: ${String(kind)}`);
 		}
 		const permissionKind = kind as PermissionKind;
+		if (permissionKind === "microphone") {
+			if (process.platform === "darwin") {
+				try {
+					if (systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {
+						await systemPreferences.askForMediaAccess("microphone");
+					}
+				} catch {
+					// 查询/请求失败时仍打开系统设置，让用户手动勾选。
+				}
+				await shell.openExternal(PANE_URLS.microphone);
+				return;
+			}
+			if (process.platform === "win32") {
+				await shell.openExternal(WINDOWS_MICROPHONE_PRIVACY_URI);
+				return;
+			}
+			return;
+		}
+		if (process.platform !== "darwin") return;
 		// helper 从没请求过时，系统设置对应列表里不会有 Astravia Computer Use 这一条，
 		// 用户就找不到可以勾选的地方。但每项服务只请求一次：重复请求只会再叠一个系统框，
 		// 而不会多出可勾选项 —— 真正生效的是面板里的勾选。

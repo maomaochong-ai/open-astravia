@@ -74,10 +74,18 @@ export function configureMainWindowMediaPermissions(session: Session, mainWebCon
  * Windows 的麦克风开关由系统隐私设置把关，Chromium 自己会弹，这里不需要额外动作。
  */
 export async function ensureMicrophoneAccess(): Promise<boolean> {
-	if (process.platform !== "darwin") return true;
-	const status = systemPreferences.getMediaAccessStatus("microphone");
+	if (process.platform !== "darwin" && process.platform !== "win32") return true;
+	let status: string;
+	try {
+		status = systemPreferences.getMediaAccessStatus("microphone");
+	} catch {
+		// 平台查询不可用时交给 Chromium 的 getUserMedia 处理。
+		return true;
+	}
 	if (status === "granted") return true;
 	// 用户已明确拒绝或受策略限制时不再弹窗（系统也不会再弹），直接如实返回。
 	if (status === "denied" || status === "restricted") return false;
+	// Windows 由系统隐私设置与 Chromium 弹窗把关，不在这里主动请求 TCC。
+	if (process.platform !== "darwin") return true;
 	return systemPreferences.askForMediaAccess("microphone");
 }

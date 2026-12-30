@@ -10,12 +10,14 @@ import {
 } from "lexical";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	clearSpeechText,
 	insertConnectorToken,
 	insertFileToken,
 	insertFileTokens,
 	insertInputParts,
 	insertPlainText,
 	prependPlainText,
+	replaceSpeechText,
 	setInputEditor,
 } from "./inputEditorHandle";
 import { ConnectorTokenNode, FileTokenNode, ImageTokenNode } from "./nodes";
@@ -306,6 +308,116 @@ describe("trigger replacement", () => {
 			setInputEditor(null);
 		},
 	);
+});
+
+describe("replaceSpeechText", () => {
+	afterEach(() => {
+		clearSpeechText();
+		setInputEditor(null);
+	});
+
+	function editorWithContent(initialText?: string): LexicalEditor {
+		const editor = createEditor({
+			namespace: "speech-input-editor-test",
+			onError: (error) => {
+				throw error;
+			},
+		});
+		editor.update(
+			() => {
+				const paragraph = $createParagraphNode();
+				if (initialText !== undefined) paragraph.append($createTextNode(initialText));
+				$getRoot().append(paragraph);
+				paragraph.selectEnd();
+			},
+			{ discrete: true },
+		);
+		setInputEditor(editor);
+		return editor;
+	}
+
+	function textOf(editor: LexicalEditor): string {
+		return editor.getEditorState().read(() => $getRoot().getTextContent());
+	}
+
+	function dropSelection(editor: LexicalEditor): void {
+		editor.update(
+			() => {
+				$setSelection(null);
+			},
+			{ discrete: true },
+		);
+	}
+
+	async function commit(_editor: LexicalEditor, action: () => void): Promise<void> {
+		action();
+		// Lexical 的非 discrete update 在微任务里提交，让出宏任务确保断言读到最新状态。
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	}
+
+	// 回归：点击麦克风按钮后编辑器失焦，Windows 上 Lexical 选区会变成 null。
+	// 旧实现会把 partial/final 静默丢弃，表现为「能录音但输入框不出字」。
+	it("inserts partial and final text when the editor has lost its selection", async () => {
+		const editor = editorWithContent("草稿：");
+		dropSelection(editor);
+
+		await commit(editor, () => replaceSpeechText("你好"));
+		expect(textOf(editor)).toBe("草稿：你好");
+
+		// 每个 partial 之前都模拟一次失焦，验证 partial 仍是替换而不是重复追加。
+		dropSelection(editor);
+		await commit(editor, () => replaceSpeechText("你好世界"));
+		expect(textOf(editor)).toBe("草稿：你好世界");
+
+		dropSelection(editor);
+		await commit(editor, () => replaceSpeechText("你好世界。"));
+		expect(textOf(editor)).toBe("草稿：你好世界。");
+
+		clearSpeechText();
+		dropSelection(editor);
+		await commit(editor, () => replaceSpeechText("下一句"));
+		expect(textOf(editor)).toBe("草稿：你好世界。下一句");
+	});
+
+	it("inserts into an empty editor that has no selection", async () => {
+		const editor = editorWithContent();
+		dropSelection(editor);
+
+		await commit(editor, () => replaceSpeechText("你好"));
+		await commit(editor, () => replaceSpeechText("你好世界"));
+
+		expect(textOf(editor)).toBe("你好世界");
+	});
+
+	it("still replaces the previous speech segment when the caret moved elsewhere", async () => {
+		const editor = editorWithContent("草稿：");
+		dropSelection(editor);
+		await commit(editor, () => replaceSpeechText("你好"));
+
+		editor.update(
+			() => {
+				$getRoot().selectStart();
+			},
+			{ discrete: true },
+		);
+		await commit(editor, () => replaceSpeechText("你好世界"));
+
+		expect(textOf(editor)).toBe("草稿：你好世界");
+	});
+
+	it("keeps the existing caret position for the first speech segment", async () => {
+		const editor = editorWithContent("abcd");
+		editor.update(
+			() => {
+				const paragraph = $getRoot().getFirstChild();
+				if (paragraph) paragraph.selectStart();
+			},
+			{ discrete: true },
+		);
+		await commit(editor, () => replaceSpeechText("X"));
+
+		expect(textOf(editor)).toBe("Xabcd");
+	});
 });
 
 describe("insertConnectorToken", () => {

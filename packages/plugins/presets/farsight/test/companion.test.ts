@@ -639,4 +639,75 @@ describe("FarsightCompanion", () => {
 		expect(record?.agentReply).toContain("屏幕操控已关闭");
 		expect(harness.acts).toHaveLength(0);
 	});
+
+	it("hands typed commands to the host agent when the planner produces no commands", async () => {
+		const sent: string[] = [];
+		const harness = createHarness("好的，我已经理解了你的需求。");
+		harness.companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot() {
+					return { target: "own-window", revision: 1, elements };
+				},
+				async screenSnapshot() {
+					return { target: "own-window", revision: 2, dataUrl: "data:image/png;base64,AA==" };
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: {
+				async complete() {
+					return {
+						modelKey: "local",
+						text: "好的，我已经理解了你的需求。",
+						stopReason: "stop",
+						usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+					};
+				},
+			} as unknown as PluginAiApi,
+			conversation: {
+				async abort() {},
+				async sendPrompt(text) {
+					sent.push(text);
+					return { status: "sent" };
+				},
+			},
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store: new FarsightActivityStore(),
+			locale: () => "zh",
+			openExternal: () => undefined,
+			visionPlanner: async () => null,
+		});
+		const record = await harness.companion.handleTranscript("帮我把窗口里的事情安排一下");
+		expect(sent).toEqual(["帮我把窗口里的事情安排一下"]);
+		expect(record?.status).toBe("done");
+		expect(record?.steps[0]).toMatchObject({ kind: "agent", status: "done" });
+	});
+
+	it("reports the missing screen recording permission instead of a planner failure", async () => {
+		writeFarsightPrefs({ controlTarget: "frontmost", mode: "drive", screenControl: true });
+		const store = new FarsightActivityStore();
+		const companion = new FarsightCompanion({
+			desktopControl: {
+				async elementSnapshot(input: { target: string }) {
+					return { target: input.target, revision: 1, elements };
+				},
+				async screenSnapshot() {
+					throw new Error("frontmost 目标需要屏幕录制（screen-recording）权限（当前未授权）");
+				},
+			} as unknown as PluginDesktopControlApi,
+			ai: { async complete() { throw new Error("agent planner should not run"); } } as unknown as PluginAiApi,
+			repository: createFarsightRepository(memoryStorage().api as never),
+			store,
+			locale: () => "zh",
+			openExternal: () => undefined,
+			visionPlanner: async () => null,
+		});
+		const record = await companion.handleTranscript("帮我把窗口里的事情安排一下");
+		expect(record?.status).toBe("failed");
+		expect(record?.steps[0]).toMatchObject({ kind: "observe", status: "failed" });
+		expect(record?.steps[0]?.note).toContain("屏幕录制");
+		expect(store.getState().events.some((event) => event.type === "service" && event.text.includes("屏幕录制"))).toBe(
+			true,
+		);
+		expect(record?.steps.some((step) => step.kind === "plan")).toBe(false);
+		writeFarsightPrefs({ controlTarget: "own-window", mode: "drive" });
+	});
 });

@@ -8,6 +8,9 @@ const requestHelperPermissions = vi.fn(async (service?: string) => {
 	return { accessibility: false, screenRecording: false };
 });
 
+const mediaAccessStatus = vi.fn((): string => "granted");
+const askForMediaAccess = vi.fn(async () => true);
+
 vi.mock("electron", () => ({
 	ipcMain: {
 		handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => {
@@ -19,6 +22,10 @@ vi.mock("electron", () => ({
 	},
 	Notification: { isSupported: () => true },
 	shell: { openExternal },
+	systemPreferences: {
+		getMediaAccessStatus: mediaAccessStatus,
+		askForMediaAccess,
+	},
 }));
 
 vi.mock("../appshot/appshot-service.js", () => ({
@@ -41,6 +48,9 @@ describe("permissions open-pane", () => {
 		requested.clear();
 		openExternal.mockClear();
 		requestHelperPermissions.mockClear();
+		mediaAccessStatus.mockClear();
+		askForMediaAccess.mockClear();
+		mediaAccessStatus.mockReturnValue("granted");
 		// 权限面板只对 macOS 生效。
 		Object.defineProperty(process, "platform", { configurable: true, value: "darwin" });
 	});
@@ -73,5 +83,38 @@ describe("permissions open-pane", () => {
 			"screen-recording",
 		]);
 		expect(openExternal).toHaveBeenCalledTimes(3);
+	});
+
+	it("opens the Windows microphone privacy pane from the microphone permission entry", async () => {
+		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+		await openPane("microphone");
+		expect(openExternal).toHaveBeenCalledWith("ms-settings:privacy-microphone");
+	});
+
+	it("requests macOS microphone access when not determined before opening settings", async () => {
+		mediaAccessStatus.mockReturnValue("not-determined");
+		await openPane("microphone");
+		expect(askForMediaAccess).toHaveBeenCalledWith("microphone");
+		expect(openExternal).toHaveBeenCalledWith(
+			"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+		);
+	});
+});
+
+describe("permissions snapshot microphone", () => {
+	beforeEach(() => {
+		handlers.clear();
+		mediaAccessStatus.mockClear();
+		Object.defineProperty(process, "platform", { configurable: true, value: "darwin" });
+	});
+
+	it("reports the microphone status on macOS and Windows", async () => {
+		mediaAccessStatus.mockReturnValue("denied");
+		const { registerPermissionsIpc } = await import("./permissions.js");
+		registerPermissionsIpc();
+		const handler = handlers.get("astravia:permissions:check-all");
+		expect(handler).toBeDefined();
+		const snapshot = (await handler!({})) as { microphone: string };
+		expect(snapshot.microphone).toBe("denied");
 	});
 });

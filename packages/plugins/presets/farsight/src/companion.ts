@@ -74,6 +74,8 @@ interface ActiveRun {
 	active: boolean;
 	/** 本轮规划器要求重新截图继续下一轮（跨页多步任务）。 */
 	needsNextRound: boolean;
+	/** 看屏链路被系统权限拒绝时的明确原因，避免误报成「模型不可用」。 */
+	planError?: string;
 }
 
 const MAX_COMMANDS = 12;
@@ -274,6 +276,58 @@ export class FarsightCompanion {
 		}
 		const outcome = await this.runPlannerRounds(run, prefs);
 		if (outcome === "unavailable" && run.steps.length === 0) {
+			if (run.planError) {
+				run.steps.push({
+					id: this.nextStepId(),
+					text: this.zh ? "看屏权限检查" : "Screen capture permission check",
+					target: run.target,
+					status: "failed",
+					kind: "observe",
+					note: run.planError,
+					round: run.round,
+				});
+				run.agentReply = run.planError;
+				this.deps.store.updateExecution({ steps: [...run.steps] });
+				return this.finalize();
+			}
+			// 本地看屏规划不可用（未配置模型 / 服务未启动 / 输出无法解析）时，
+			// 把用户原话交给宿主 Agent 继续干活，而不是静默返回「已执行」。
+			const conversation = this.deps.conversation;
+			if (conversation) {
+				try {
+					const sent = await conversation.sendPrompt(run.goal);
+					if (sent?.status === "failed") {
+						throw new Error(sent.error?.message ?? (this.zh ? "发送失败" : "send failed"));
+					}
+					const note = this.zh ? "已交给宿主 Agent 执行" : "Handed to host agent";
+					this.deps.store.pushEvent({
+						type: "service",
+						text: this.zh
+							? "本地看屏模型不可用，已把指令交给宿主 Agent 执行"
+							: "Local vision planner unavailable; handed the instruction to the host agent",
+					});
+					run.steps.push({
+						id: this.nextStepId(),
+						text: this.zh ? "交给 Agent 执行" : "Hand to agent",
+						target: "-",
+						status: "done",
+						kind: "agent",
+						note: sent?.status === "queued" ? (this.zh ? "已排队" : "queued") : note,
+						round: run.round,
+					});
+					run.agentReply = this.zh
+						? "本地看屏模型暂不可用，已把指令交给宿主 Agent 继续执行。"
+						: "The local vision planner is unavailable; the instruction was handed to the host agent.";
+					this.deps.store.updateExecution({ steps: [...run.steps] });
+					return this.finalize();
+				} catch (error) {
+					const message = errorMessage(error);
+					this.deps.store.pushEvent({
+						type: "service",
+						text: this.zh ? `交给宿主 Agent 失败：${message}` : `Handing to the host agent failed: ${message}`,
+					});
+				}
+			}
 			this.deps.store.pushEvent({ type: "service", text: this.zh ? "本地规划模型不可用" : "Local planner model unavailable" });
 			run.steps.push({
 				text: this.zh ? "调用本地规划模型" : "Call local planner model",
@@ -312,29 +366,48 @@ export class FarsightCompanion {
 		let planned: FarsightCommand[] | null = null;
 		let streamed = 0;
 		if (prefs.visionModel) {
+			let screenshot: { revision: number; dataUrl: string } | null = null;
 			try {
-				const shot = await this.deps.desktopControl.screenSnapshot({ target: run.target });
-				run.snapshotRevision = shot.revision;
+				screenshot = await this.deps.desktopControl.screenSnapshot({ target: run.target });
+			} catch (error) {
+				const message = errorMessage(error);
+				if (run.target === "frontmost" && classifyStepFailure(message) === "permission") {
+					const needsScreen = /screen|屏幕|录制/i.test(message);
+					run.planError = needsScreen
+						? zh
+							? "读取前台应用画面需要屏幕录制权限，请先在系统设置中授权后重试"
+							: "Capturing the frontmost app needs Screen Recording permission; grant it in system settings and retry"
+						: zh
+							? "读取前台应用需要辅助功能权限，请先在系统设置中授权后重试"
+							: "Reading the frontmost app needs Accessibility permission; grant it in system settings and retry";
+					this.deps.store.pushEvent({ type: "service", text: run.planError });
+					return null;
+				}
+			}
+			if (screenshot) {
+				run.snapshotRevision = screenshot.revision;
 				const streamHook = onStreamed
 					? (command: FarsightCommand): void => {
 							streamed += 1;
 							onStreamed(command);
 						}
 					: undefined;
-				planned = await visionPlanner({
-					screenshotDataUrl: shot.dataUrl,
-					elements,
-					goal: run.goal,
-					mode: run.mode,
-					locale: this.locale,
-					visionModel: prefs.visionModel,
-					history,
-					round: run.round,
-					previousSteps,
-					...(streamHook ? { onCommand: streamHook } : {}),
-				});
-			} catch {
-				planned = null;
+				try {
+					planned = await visionPlanner({
+						screenshotDataUrl: screenshot.dataUrl,
+						elements,
+						goal: run.goal,
+						mode: run.mode,
+						locale: this.locale,
+						visionModel: prefs.visionModel,
+						history,
+						round: run.round,
+						previousSteps,
+						...(streamHook ? { onCommand: streamHook } : {}),
+					});
+				} catch {
+					planned = null;
+				}
 			}
 			if (!planned && streamed > 0) return { commands: [], streamed };
 			if (!planned) {

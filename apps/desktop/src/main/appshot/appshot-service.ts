@@ -220,6 +220,11 @@ export type HelperPermissionService = "accessibility" | "screen-recording";
  */
 const requestedHelperServices = new Set<HelperPermissionService>();
 
+const HELPER_TCC_SERVICES: Record<HelperPermissionService, string> = {
+	accessibility: "Accessibility",
+	"screen-recording": "ScreenCapture",
+};
+
 /** 查询 helper（独立 TCC 主体）当前的辅助功能/屏幕录制权限状态，不弹系统授权框。 */
 export function checkHelperPermissions(): Promise<HelperPermissions> {
 	if (process.platform !== "darwin") return Promise.resolve({ accessibility: false, screenRecording: false });
@@ -252,11 +257,18 @@ export function requestHelperPermissions(service?: HelperPermissionService): Pro
 	// 同一时刻只能有一个系统授权框，所以请求串行执行而不是合流：
 	// 合流会把「屏幕录制」的请求吞成「辅助功能」那次的结果，系统面板里就永远
 	// 不会出现这项服务的可勾选项。串行则各弹一次、各达到系统。
-	const run = () =>
-		runHelperPermissionsMode("--request-permissions", service).catch((err) => {
+	const run = async () => {
+		// helper 以 ad-hoc 签名发布，TCC 用 cdhash 认身份；重建/升级后旧勾选仍留在
+		// 系统设置里却匹配不上当前二进制，表现为「已勾选仍显示未授权」。请求前先清掉
+		// 未授权服务的旧记录，本次请求登记的条目才会与当前 helper 匹配；已授权的不动。
+		await resetStaleHelperPermissions(service).catch((err) => {
+			log.warn("resetStaleHelperPermissions failed", err);
+		});
+		return runHelperPermissionsMode("--request-permissions", service).catch((err) => {
 			log.warn("requestHelperPermissions failed", err);
 			return { accessibility: false, screenRecording: false };
 		});
+	};
 	const task = requestQueue.then(run, run);
 	requestQueue = task.then(
 		() => undefined,
@@ -277,20 +289,31 @@ export function hasRequestedHelperPermissions(service?: HelperPermissionService)
  * 系统设置里那条旧勾选就永远匹配不上新二进制，表现是「已勾选但仍显示未授权」。
  * 重置后把 helper 重新拖进列表，新记录才对得上当前二进制。
  */
-export function resetHelperPermissions(): Promise<void> {
+export function resetHelperPermissions(service?: HelperPermissionService): Promise<void> {
 	if (process.platform !== "darwin") return Promise.resolve();
-	const services = ["Accessibility", "ScreenCapture"];
+	const services = service ? [HELPER_TCC_SERVICES[service]] : Object.values(HELPER_TCC_SERVICES);
 	return Promise.all(
 		services.map(
-			(service) =>
+			(tccService) =>
 				new Promise<void>((resolvePromise) => {
-					execFile("/usr/bin/tccutil", ["reset", service, APPSHOT_HELPER_BUNDLE_ID], (err) => {
-						if (err) log.warn(`tccutil reset ${service} failed`, err.message);
+					execFile("/usr/bin/tccutil", ["reset", tccService, APPSHOT_HELPER_BUNDLE_ID], (err) => {
+						if (err) log.warn(`tccutil reset ${tccService} failed`, err.message);
 						resolvePromise();
 					});
 				}),
 		),
 	).then(() => undefined);
+}
+
+/** 只清理当前仍未授权的 helper TCC 记录，避免误清已经生效的授权。 */
+async function resetStaleHelperPermissions(service?: HelperPermissionService): Promise<void> {
+	const current = await checkHelperPermissions();
+	const services: HelperPermissionService[] = service ? [service] : ["accessibility", "screen-recording"];
+	const stale = services.filter((item) =>
+		item === "accessibility" ? !current.accessibility : !current.screenRecording,
+	);
+	if (stale.length === 0) return;
+	await Promise.all(stale.map((item) => resetHelperPermissions(item)));
 }
 
 // ----- 捕获主流程 -------------------------------------------------------------

@@ -43,7 +43,9 @@ export async function planWithAgent(ai: PluginAiApi, input: PlannerInput): Promi
 			const command = parseCommandLine(line, input.mode);
 			if (command) commands.push(command);
 		}
-		return commands;
+		// 模型可能只回了说明文字而没有可执行指令行；此时按「规划不可用」处理，
+		// 让调用方回退到宿主 Agent，而不是假装执行完成却什么都没做。
+		return commands.length > 0 ? commands : null;
 	} catch {
 		return null;
 	}

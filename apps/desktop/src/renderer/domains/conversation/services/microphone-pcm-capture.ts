@@ -27,6 +27,9 @@ export class MicrophonePcmCapture {
 			// 这个要求（或直接报错），导致采样被当成 16 kHz 送进识别器。重采样放在 worklet 里做。
 			this.context = new AudioContext();
 			await this.context.audioWorklet.addModule(pcmCaptureWorkletUrl);
+			// 上下文可能因自动播放策略或设备切换处于 suspended，此时 worklet 不处理任何帧，
+			// 表现就是录音中但永远收不到音频块。点击录音本身是用户手势，这里显式恢复。
+			if (this.context.state === "suspended") await this.context.resume();
 			this.source = this.context.createMediaStreamSource(this.stream);
 			this.inputSampleRate = this.context.sampleRate;
 			this.worklet = new AudioWorkletNode(this.context, "astravia-pcm-capture", {

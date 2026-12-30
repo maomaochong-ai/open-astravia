@@ -1,5 +1,6 @@
 import type { InputSegment } from "@shared/lib/input-tokens";
 import {
+	$createParagraphNode,
 	$createRangeSelection,
 	$getNodeByKey,
 	$getRoot,
@@ -257,24 +258,35 @@ export function insertTextAtTrigger(text: string): void {
 	});
 }
 
-/** 流式语音文本：后续 partial 替换上一次识别片段，而不是不断追加。 */
+/**
+ * 流式语音文本：后续 partial 替换上一次识别片段，而不是不断追加。
+ *
+ * 点击麦克风按钮后编辑器常会失焦（Windows 上 Lexical 选区会变成 null），不能假设
+ * `$getSelection()` 始终是 RangeSelection：没有选区时回退到草稿末尾，有上一次语音片段时
+ * 无论当前光标在哪里都先恢复并替换该片段，避免文本被静默丢弃或重复追加。
+ */
 export function replaceSpeechText(text: string): void {
 	if (!text) return;
 	current?.update(() => {
-		const selection = $getSelection();
 		const previous = speechRange;
 		const previousNode = previous ? $getNodeByKey(previous.key) : null;
-		const canReplace =
-			previous &&
+		const canReplacePrevious =
+			previous !== null &&
 			$isTextNode(previousNode) &&
-			$isRangeSelection(selection) &&
-			selection.isCollapsed() &&
-			selection.anchor.key === previous.key &&
-			selection.anchor.offset === previous.end;
-		if (canReplace) {
+			previous.start >= 0 &&
+			previous.start <= previous.end &&
+			previous.end <= previousNode.getTextContentSize();
+		if (canReplacePrevious) {
 			const range = $createRangeSelection();
 			range.setTextNodeRange(previousNode, previous.start, previousNode, previous.end);
 			$setSelection(range);
+		} else {
+			speechRange = null;
+			if (!$isRangeSelection($getSelection())) {
+				const root = $getRoot();
+				if (root.getFirstChild() === null) root.append($createParagraphNode());
+				root.selectEnd();
+			}
 		}
 		const nextSelection = $getSelection();
 		if (!$isRangeSelection(nextSelection)) {

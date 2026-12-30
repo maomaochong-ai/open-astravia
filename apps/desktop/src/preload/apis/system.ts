@@ -35,6 +35,7 @@ export function createSystemApi(
 	| "clipboard"
 	| "window"
 	| "auth"
+	| "sponsors"
 	| "updater"
 	| "tray"
 	| "debug"
@@ -342,6 +343,10 @@ export function createSystemApi(
 			onOAuthCallback: (handler) => onIpcVoidEvent(ipc, "astravia:auth:oauth-callback", handler),
 			onOAuthRejected: (handler) => onIpcEvent(ipc, "astravia:auth:oauth-rejected", handler),
 			onUnauthorized: (handler) => onIpcVoidEvent(ipc, "astravia:auth:unauthorized", handler),
+		},
+		sponsors: {
+			list: () => ipc.invoke("astravia:sponsors:list"),
+			onChanged: (handler) => onIpcVoidEvent(ipc, "astravia:sponsors:changed", handler),
 		},
 		updater: {
 			check: () => ipc.invoke("astravia:updater:check"),

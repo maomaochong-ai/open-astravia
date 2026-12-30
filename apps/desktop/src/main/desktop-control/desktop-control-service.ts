@@ -56,19 +56,20 @@ export class DesktopControlService {
 		return next;
 	}
 
-	/** frontmost 看屏需屏幕录制、动作需辅助功能；own-window 免权限。 */
+	/** frontmost 读元素树与动作需辅助功能、截屏需屏幕录制；own-window 免权限。 */
 	private async assertTargetPermission(target: DesktopTarget, kind: DesktopPermissionKind): Promise<void> {
 		if (target !== "frontmost") return;
 		const status = await this.engine.permissionStatus();
 		const granted = kind === "accessibility" ? status.accessibility : status.screenRecording;
 		if (!granted) {
 			this.logger.warn("desktop-control permission denied", { target, kind });
-			throw new DesktopControlError("permission_denied", `frontmost 目标需要 ${kind} 权限（当前未授权）`);
+			const label = kind === "accessibility" ? "辅助功能（accessibility）" : "屏幕录制（screen-recording）";
+			throw new DesktopControlError("permission_denied", `frontmost 目标需要${label}权限（当前未授权）`);
 		}
 	}
 
 	async elementSnapshot(input: DesktopElementSnapshotInput, signal?: AbortSignal): Promise<DesktopElementSnapshot> {
-		await this.assertTargetPermission(input.target, "screen-recording");
+		await this.assertTargetPermission(input.target, "accessibility");
 		let elements: readonly DesktopElement[];
 		try {
 			elements = await this.engine.elementSnapshot(input, signal);

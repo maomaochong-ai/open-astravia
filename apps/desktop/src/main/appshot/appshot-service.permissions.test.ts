@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const spawned = vi.hoisted(() => [] as FakeChild[]);
+const resetCalls = vi.hoisted(() => [] as string[][]);
 
 interface FakeChild {
 	args: string[];
@@ -29,7 +30,8 @@ vi.mock("node:child_process", async () => {
 	}
 	return {
 		spawn: (_bin: string, args: string[]) => new Child(args),
-		execFile: (_file: string, _args: unknown, callback?: unknown) => {
+		execFile: (_file: string, args: string[], callback?: unknown) => {
+			resetCalls.push(args);
 			if (typeof callback === "function") callback(null);
 		},
 	};
@@ -50,31 +52,70 @@ vi.mock("@astravia/action-rpc", () => ({ getAstraviaHomePath: () => "/tmp/astrav
 
 const permissionsPayload = { accessibility: false, screenRecording: false };
 
+async function finishNextCheck(payload: unknown = permissionsPayload): Promise<void> {
+	await vi.waitFor(() => expect(spawned.at(-1)?.args).toEqual(["--check-permissions"]));
+	spawned.at(-1)?.finish(payload);
+}
+
 describe("requestHelperPermissions", () => {
 	beforeEach(() => {
 		spawned.length = 0;
+		resetCalls.length = 0;
 		vi.resetModules();
 		Object.defineProperty(process, "platform", { configurable: true, value: "darwin" });
 	});
 
-	it("runs a second service's request instead of swallowing it into the first one", async () => {
+	it("clears the stale TCC record for each ungranted service before requesting it", async () => {
 		const { requestHelperPermissions } = await import("./appshot-service.js");
 
 		const first = requestHelperPermissions("accessibility");
 		const second = requestHelperPermissions("screen-recording");
 
-		// 同一时刻只允许一个系统授权框：第二个请求排队，不能被合流吞掉。
-		// 合流的实现（旧行为）下第二个服务永远不会 spawn，最终只能看到 1 个子进程。
-		await vi.waitFor(() => expect(spawned).toHaveLength(1));
-		expect(spawned[0]?.args).toEqual(["--request-permissions", "accessibility"]);
+		// 请求前先查当前状态；未授权时清掉旧 cdhash 留下的记录，再让当前 helper 重新登记。
+		await finishNextCheck();
+		await vi.waitFor(() => expect(spawned.at(-1)?.args).toEqual(["--request-permissions", "accessibility"]));
+		expect(resetCalls).toEqual([["reset", "Accessibility", "com.astravia.appshot"]]);
 
-		spawned[0]?.finish(permissionsPayload);
+		// 同一时刻只允许一个系统授权框：第二个请求排队，不能被合流吞掉。
+		spawned.at(-1)?.finish(permissionsPayload);
 		await first;
 
-		await vi.waitFor(() => expect(spawned).toHaveLength(2));
-		expect(spawned[1]?.args).toEqual(["--request-permissions", "screen-recording"]);
+		await finishNextCheck();
+		await vi.waitFor(() => expect(spawned.at(-1)?.args).toEqual(["--request-permissions", "screen-recording"]));
+		expect(resetCalls).toEqual([
+			["reset", "Accessibility", "com.astravia.appshot"],
+			["reset", "ScreenCapture", "com.astravia.appshot"],
+		]);
 
-		spawned[1]?.finish(permissionsPayload);
+		spawned.at(-1)?.finish(permissionsPayload);
 		await second;
+	});
+
+	it("keeps an already granted service's TCC record intact", async () => {
+		const { requestHelperPermissions } = await import("./appshot-service.js");
+
+		const task = requestHelperPermissions("accessibility");
+		await finishNextCheck({ accessibility: true, screenRecording: false });
+		await vi.waitFor(() => expect(spawned.at(-1)?.args).toEqual(["--request-permissions", "accessibility"]));
+		expect(resetCalls).toEqual([]);
+
+		spawned.at(-1)?.finish({ accessibility: true, screenRecording: false });
+		await task;
+	});
+});
+
+describe("resetHelperPermissions", () => {
+	beforeEach(() => {
+		resetCalls.length = 0;
+		vi.resetModules();
+		Object.defineProperty(process, "platform", { configurable: true, value: "darwin" });
+	});
+
+	it("resets only the requested service when one is given", async () => {
+		const { resetHelperPermissions } = await import("./appshot-service.js");
+
+		await resetHelperPermissions("screen-recording");
+
+		expect(resetCalls).toEqual([["reset", "ScreenCapture", "com.astravia.appshot"]]);
 	});
 });

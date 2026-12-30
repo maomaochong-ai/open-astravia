@@ -62,29 +62,51 @@ const ITEM_DEFS = [
 	titleKey: string;
 }>;
 
+// 系统设置里的勾选不会派发任何事件，只能按间隔轮询；焦点事件并不总是触发。
+const PERMISSION_POLL_MS = 1500;
+
 export function usePermissionsSettingsModel(): PermissionsSettingsModel {
 	const { t } = useTranslation("settings");
 	const [snapshot, setSnapshot] = useState<PermissionsSnapshot | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
-	const refresh = useCallback(async () => {
-		try {
-			setSnapshot(await window.astravia.permissions.checkAll());
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
-		}
-	}, []);
-
 	useEffect(() => {
+		let disposed = false;
+		let inFlight = false;
+		const refresh = async () => {
+			if (disposed || inFlight) return;
+			inFlight = true;
+			try {
+				const nextSnapshot = await window.astravia.permissions.checkAll();
+				if (disposed) return;
+				setSnapshot(nextSnapshot);
+				setError(null);
+			} catch (err) {
+				if (disposed) return;
+				setError(err instanceof Error ? err.message : String(err));
+			} finally {
+				inFlight = false;
+			}
+		};
 		void refresh();
 		const handler = () => {
 			void refresh();
 		};
-		window.addEventListener("focus", handler);
-		return () => {
-			window.removeEventListener("focus", handler);
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") void refresh();
 		};
-	}, [refresh]);
+		window.addEventListener("focus", handler);
+		document.addEventListener("visibilitychange", onVisibility);
+		const timer = window.setInterval(() => {
+			if (document.visibilityState === "visible") void refresh();
+		}, PERMISSION_POLL_MS);
+		return () => {
+			disposed = true;
+			window.removeEventListener("focus", handler);
+			document.removeEventListener("visibilitychange", onVisibility);
+			window.clearInterval(timer);
+		};
+	}, []);
 
 	const handleOpen = useCallback(async (kind: PermissionKind) => {
 		try {

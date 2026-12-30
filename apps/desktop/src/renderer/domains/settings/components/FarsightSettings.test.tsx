@@ -2,10 +2,17 @@
 /**
  * 设置页「千里眼」：四个分区标题走本地化键，偏好开关写入与插件共享的 localStorage 键。
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const headerCalls: { title: string; description?: string }[] = [];
+const navigateCalls: unknown[] = [];
+
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => (options: unknown) => {
+		navigateCalls.push(options);
+	},
+}));
 
 vi.mock("./useSettingsPageHeader.js", () => ({
 	useSettingsPageHeader: (input: { title: string; description?: string }) => {
@@ -82,6 +89,14 @@ const { FarsightSettings } = await import("./FarsightSettings.js");
 function installAstraviaStub(): void {
 	Object.assign(window, {
 		astravia: {
+			speechInput: {
+				getStatus: vi.fn().mockResolvedValue({ supported: true, phase: "ready", modelId: "zipformer" }),
+				start: vi.fn(),
+				pushAudio: vi.fn(),
+				stop: vi.fn(),
+				cancel: vi.fn(),
+				onEvent: vi.fn(() => () => undefined),
+			},
 			permissions: {
 				checkAll: vi.fn().mockResolvedValue({
 					microphone: "granted",
@@ -106,12 +121,14 @@ function installAstraviaStub(): void {
 
 beforeEach(() => {
 	headerCalls.length = 0;
+	navigateCalls.length = 0;
 	window.localStorage.clear();
 	installAstraviaStub();
 	vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
 });
 
 afterEach(() => {
+	cleanup();
 	vi.unstubAllGlobals();
 });
 
@@ -131,7 +148,45 @@ describe("FarsightSettings", () => {
 		]) {
 			expect(screen.getByRole("heading", { level: 2, name: titleKey })).toBeTruthy();
 		}
-		expect(screen.getAllByText("farsight.permission.notRequired")).toHaveLength(2);
+		// 系统权限区不再重复展示辅助功能/屏幕录制行，而是指向统一的权限管理页。
+		expect(screen.queryByText("farsight.permission.accessibility")).toBeNull();
+		expect(screen.queryByText("farsight.permission.screen")).toBeNull();
+		expect(screen.getByText("farsight.permission.crossApp")).toBeTruthy();
+		expect(screen.queryByText("farsight.permission.micManaged")).toBeNull();
+	});
+
+	it("shows real microphone status with an option to authorize it", async () => {
+		const permissions = window.astravia.permissions as unknown as {
+			checkAll: ReturnType<typeof vi.fn>;
+			openPane: ReturnType<typeof vi.fn>;
+		};
+		permissions.checkAll.mockResolvedValue({
+			microphone: "denied",
+			accessibility: "granted",
+			screenRecording: "granted",
+		});
+		render(<FarsightSettings />);
+		const authorize = await screen.findByRole("button", { name: "farsight.permission.openMicrophone" });
+		fireEvent.click(authorize);
+		expect(permissions.openPane).toHaveBeenCalledWith("microphone");
+	});
+
+	it("navigates to unified permission settings for cross-app permissions", async () => {
+		render(<FarsightSettings />);
+		fireEvent.click(screen.getByRole("button", { name: "farsight.permission.openPermissions" }));
+		expect(navigateCalls).toEqual([{ to: "/settings/$tab", params: { tab: "permissions" }, search: {} }]);
+	});
+
+	it("shows the host speech input status", async () => {
+		const speechInput = window.astravia.speechInput as unknown as { getStatus: ReturnType<typeof vi.fn> };
+		speechInput.getStatus.mockResolvedValue({
+			supported: true,
+			phase: "unavailable",
+			modelId: "zipformer",
+			errorCode: "bundled-model-missing",
+		});
+		render(<FarsightSettings />);
+		expect(await screen.findByText("farsight.permission.speechUnavailable")).toBeTruthy();
 	});
 
 	it("reconciles a downloaded model from the host download list and removes it", async () => {

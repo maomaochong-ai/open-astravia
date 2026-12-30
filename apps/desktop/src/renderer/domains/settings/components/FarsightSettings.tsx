@@ -1,5 +1,7 @@
 import { Button, Switch } from "@astravia-org/ui";
 import { MotionSelect, SettingRow, SettingSection, SettingsPageShellView } from "@astravia-org/theme-ui/settings";
+import { useNavigate } from "@tanstack/react-router";
+import type { SpeechInputStatus } from "@preload/api";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -98,6 +100,7 @@ function writePrefs(patch: Partial<FarsightPrefs>): void {
 }
 
 interface PermissionState {
+	microphone: "granted" | "denied" | "unknown";
 	accessibility: "granted" | "denied" | "unknown";
 	screenRecording: "granted" | "denied" | "unknown";
 }
@@ -156,14 +159,17 @@ function writeModelStates(states: Record<string, string>): void {
 
 export function FarsightSettings(): JSX.Element {
 	const { t } = useTranslation("settings");
+	const navigate = useNavigate();
 	// 模型角色、档位与下载状态是动态拼接的键，运行时在 settings 命名空间内查找。
 	const tx = t as unknown as (key: string) => string;
 	useSettingsPageHeader({ title: t("tabFarsight"), description: t("farsight.description") });
 	const [prefs, setPrefs] = useState<FarsightPrefs>(readPrefs);
 	const [permissions, setPermissions] = useState<PermissionState>({
+		microphone: "unknown",
 		accessibility: "unknown",
 		screenRecording: "unknown",
 	});
+	const [speechStatus, setSpeechStatus] = useState<SpeechInputStatus | null>(null);
 	const [modelStates, setModelStates] = useState<Record<string, string>>(readModelStates);
 	const [downloadIds, setDownloadIds] = useState<Record<string, string[]>>(readDownloadIds);
 	const [progress, setProgress] = useState<Record<string, { received: number; total: number }>>({});
@@ -173,17 +179,23 @@ export function FarsightSettings(): JSX.Element {
 	const [ollamaModels, setOllamaModels] = useState<string[]>([]);
 	const [mirrorMode, setMirrorMode] = useState<FarsightMirrorMode>(readFarsightMirrorMode);
 	const [busyModel, setBusyModel] = useState<string | null>(null);
-	const isMac = typeof navigator === "undefined" || /mac/i.test(navigator.platform || navigator.userAgent || "");
 
 	const refreshPermissions = useCallback(async () => {
 		try {
 			const snapshot = await window.astravia.permissions.checkAll();
 			setPermissions({
+				microphone: snapshot.microphone ?? "unknown",
 				accessibility: snapshot.accessibility,
 				screenRecording: snapshot.screenRecording,
 			});
 		} catch {
-			setPermissions({ accessibility: "unknown", screenRecording: "unknown" });
+			setPermissions({ microphone: "unknown", accessibility: "unknown", screenRecording: "unknown" });
+		}
+		try {
+			const speech = window.astravia.speechInput;
+			if (speech) setSpeechStatus(await speech.getStatus());
+		} catch {
+			// 语音输入在当前平台未编入时保持未知。
 		}
 	}, []);
 
@@ -262,10 +274,24 @@ export function FarsightSettings(): JSX.Element {
 	}, []);
 
 	useEffect(() => {
-		void refreshPermissions();
-		const onFocus = (): void => void refreshPermissions();
+		let inFlight = false;
+		const refresh = (): void => {
+			if (inFlight) return;
+			inFlight = true;
+			void refreshPermissions().finally(() => {
+				inFlight = false;
+			});
+		};
+		refresh();
+		const onFocus = (): void => refresh();
+		const onVisibility = (): void => {
+			if (document.visibilityState === "visible") refresh();
+		};
 		window.addEventListener("focus", onFocus);
-		const permissionTimer = window.setInterval(() => void refreshPermissions(), 1500);
+		document.addEventListener("visibilitychange", onVisibility);
+		const permissionTimer = window.setInterval(() => {
+			if (document.visibilityState === "visible") refresh();
+		}, 1500);
 		const onPrefs = (event: Event): void => {
 			const detail = (event as CustomEvent<FarsightPrefs>).detail;
 			setPrefs(detail ?? readPrefs());
@@ -274,6 +300,7 @@ export function FarsightSettings(): JSX.Element {
 		return () => {
 			window.clearInterval(permissionTimer);
 			window.removeEventListener("focus", onFocus);
+			document.removeEventListener("visibilitychange", onVisibility);
 			window.removeEventListener(PREFS_EVENT, onPrefs);
 		};
 	}, [refreshPermissions]);
@@ -422,6 +449,29 @@ export function FarsightSettings(): JSX.Element {
 		status === "granted" ? t("farsight.permission.granted") : t("farsight.permission.required");
 	const permissionTone = (status: PermissionState["accessibility"]): string =>
 		status === "granted" ? "text-emerald-400" : "text-amber-400";
+	const speechLabel = (): string => {
+		if (!speechStatus) return t("farsight.permission.speechUnknown");
+		switch (speechStatus.phase) {
+			case "ready":
+				return t("farsight.permission.speechReady");
+			case "loading":
+			case "listening":
+			case "stopping":
+				return t("farsight.permission.speechLoading");
+			case "unsupported":
+				return t("farsight.permission.speechUnsupported");
+			case "unavailable":
+				return t("farsight.permission.speechUnavailable");
+			default:
+				return t("farsight.permission.speechError", { code: speechStatus.errorCode ?? "unknown" });
+		}
+	};
+	const speechTone = (): string => {
+		if (!speechStatus) return "text-muted-foreground";
+		if (speechStatus.phase === "ready" || speechStatus.phase === "listening") return "text-emerald-400";
+		if (speechStatus.phase === "loading" || speechStatus.phase === "stopping") return "text-amber-400";
+		return "text-amber-400";
+	};
 	const modelStateTone = (state: string): string => {
 		if (state === "downloaded") return "text-emerald-400";
 		if (state === "failed") return "text-destructive";
@@ -435,56 +485,43 @@ export function FarsightSettings(): JSX.Element {
 				title={t(SETTINGS_SECTION["farsight-permissions"].titleKey)}
 			>
 				<SettingRow title={t("farsight.permission.mic")} description={t("farsight.permission.micHint")}>
-					<span className="text-[12px] text-muted-foreground">{t("farsight.permission.micManaged")}</span>
+					<div className="flex items-center gap-2">
+						<span className={`text-[12px] ${permissionTone(permissions.microphone)}`}>
+							{permLabel(permissions.microphone)}
+						</span>
+						{permissions.microphone !== "granted" && (
+							<Button
+								type="button"
+								variant="field"
+								size="sm"
+								onClick={() => void window.astravia.permissions.openPane("microphone")}
+							>
+								{t("farsight.permission.openMicrophone")}
+							</Button>
+						)}
+					</div>
 				</SettingRow>
 				<SettingRow
-					title={t("farsight.permission.accessibility")}
-					description={t("farsight.permission.accessibilityHint")}
+					title={t("farsight.permission.speech")}
+					description={t("farsight.permission.speechHint")}
 				>
-					{isMac ? (
-						<div className="flex items-center gap-2">
-							<span className={`text-[12px] ${permissionTone(permissions.accessibility)}`}>
-								{permLabel(permissions.accessibility)}
-							</span>
-							{permissions.accessibility !== "granted" && (
-								<Button
-									type="button"
-									variant="field"
-									size="sm"
-									onClick={() => void window.astravia.permissions.openPane("accessibility")}
-								>
-									{t("farsight.permission.open")}
-								</Button>
-							)}
-						</div>
-					) : (
-						<span className="text-[12px] text-emerald-400">{t("farsight.permission.notRequired")}</span>
-					)}
+					<span className={`text-[12px] ${speechTone()}`}>{speechLabel()}</span>
 				</SettingRow>
 				<SettingRow
-					title={t("farsight.permission.screen")}
-					description={t("farsight.permission.screenHint")}
+					title={t("farsight.permission.crossApp")}
+					description={t("farsight.permission.crossAppHint")}
 					border={false}
 				>
-					{isMac ? (
-						<div className="flex items-center gap-2">
-							<span className={`text-[12px] ${permissionTone(permissions.screenRecording)}`}>
-								{permLabel(permissions.screenRecording)}
-							</span>
-							{permissions.screenRecording !== "granted" && (
-								<Button
-									type="button"
-									variant="field"
-									size="sm"
-									onClick={() => void window.astravia.permissions.openPane("screen-recording")}
-								>
-									{t("farsight.permission.open")}
-								</Button>
-							)}
-						</div>
-					) : (
-						<span className="text-[12px] text-emerald-400">{t("farsight.permission.notRequired")}</span>
-					)}
+					<Button
+						type="button"
+						variant="field"
+						size="sm"
+						onClick={() =>
+							void navigate({ to: "/settings/$tab", params: { tab: "permissions" }, search: {} })
+						}
+					>
+						{t("farsight.permission.openPermissions")}
+					</Button>
 				</SettingRow>
 			</SettingSection>
 

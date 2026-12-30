@@ -113,14 +113,16 @@ export interface DesktopTrayApi {
 	setTooltip(text: string): Promise<void>;
 }
 
-// ─── Permissions (macOS) ───
-export type PermissionKind = "full-disk-access" | "accessibility" | "notifications" | "screen-recording";
+// ─── Permissions (macOS TCC) ───
+export type PermissionKind = "full-disk-access" | "accessibility" | "notifications" | "screen-recording" | "microphone";
 export type PermissionStatus = "granted" | "denied" | "unknown";
 export interface PermissionsSnapshot {
 	fullDiskAccess: PermissionStatus;
 	accessibility: PermissionStatus;
 	notifications: PermissionStatus;
 	screenRecording: PermissionStatus;
+	/** 麦克风（Windows / macOS 均可查询）；其他平台为 unknown。 */
+	microphone: PermissionStatus;
 }
 export interface DesktopPermissionsApi {
 	checkAll(): Promise<PermissionsSnapshot>;

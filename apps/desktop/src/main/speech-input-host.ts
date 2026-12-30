@@ -1,3 +1,4 @@
+import { normalizeAudioSamples } from "./speech-input/audio-samples.js";
 import type { SpeechHostCommand, SpeechHostEvent } from "./speech-input/protocol.js";
 import { SherpaStreamingRecognizer } from "./speech-input/sherpa-adapter.js";
 
@@ -42,14 +43,10 @@ function handleCommand(message: unknown): void {
 				break;
 			}
 			case "audio": {
-				if (
-					!recognizer ||
-					typeof message.sessionId !== "string" ||
-					message.sessionId !== activeSessionId ||
-					!(message.samples instanceof Float32Array)
-				)
-					return;
-				emitUpdate(activeSessionId, recognizer.accept(message.samples));
+				if (!recognizer || typeof message.sessionId !== "string" || message.sessionId !== activeSessionId) return;
+				const samples = normalizeAudioSamples(message.samples);
+				if (!samples || samples.length === 0) return;
+				emitUpdate(activeSessionId, recognizer.accept(samples));
 				break;
 			}
 			case "stop": {

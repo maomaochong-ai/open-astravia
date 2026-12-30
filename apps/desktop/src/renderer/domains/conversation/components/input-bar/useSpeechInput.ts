@@ -30,6 +30,7 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 	const [status, setStatus] = useState<SpeechInputStatus>(INITIAL_STATUS);
 	const captureRef = useRef<MicrophonePcmCapture | null>(null);
 	const sessionIdRef = useRef<string | null>(null);
+	const resamplerRef = useRef<PcmResampler | null>(null);
 	const busyRef = useRef(false);
 	/**
 	 * 静音探测：录音期间累计块数与最大能量。
@@ -94,6 +95,11 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 		const capture = captureRef.current;
 		captureRef.current = null;
 		await capture?.stop();
+		// 不足 100 ms 的尾部重采样结果仍在缓冲里，先送给识别器再结束会话，
+		// 否则最后半个字会被截掉。
+		const tail = resamplerRef.current?.flush();
+		resamplerRef.current = null;
+		if (tail && tail.length > 0 && sessionId) window.astravia.speechInput.pushAudio(sessionId, tail);
 		if (sessionId) await window.astravia.speechInput.stop(sessionId);
 		clearSpeechText();
 	}, []);
@@ -130,13 +136,15 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 			const capture = new MicrophonePcmCapture();
 			captureRef.current = capture;
 			silenceRef.current = { chunks: 0, maxRms: 0, warned: false };
-			let resampler: PcmResampler | undefined;
+			resamplerRef.current = null;
 			try {
 				await capture.start((rawSamples) => {
+					// 会话已被停止（用户点停或静音报错）后到达的尾块直接丢弃。
+					if (sessionIdRef.current !== sessionId) return;
 					// 设备实际采样率可能不是 16 kHz（Windows 几乎总是 44.1/48 kHz）。
 					// 直接送进去会把波形拉伸三倍，识别器一个字也出不来；先重采样再推。
-					resampler ??= new PcmResampler(capture.inputSampleRate);
-					const blocks = resampler.push(rawSamples);
+					resamplerRef.current ??= new PcmResampler(capture.inputSampleRate);
+					const blocks = resamplerRef.current.push(rawSamples);
 					for (const samples of blocks) {
 						const probe = silenceRef.current;
 						if (probe.warned) return;
@@ -165,12 +173,18 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 			} catch {
 				captureRef.current = null;
 				sessionIdRef.current = null;
+				resamplerRef.current = null;
 				await window.astravia.speechInput.cancel(sessionId);
 				setStatus((current) => ({
 					...current,
 					phase: "error",
-					errorCode: "recognizer-start-failed",
+					errorCode: "microphone-denied",
 				}));
+				showToast({
+					variant: "error",
+					title: t("inputBar.speech.errors.title"),
+					message: t("inputBar.speech.errors.microphone"),
+				});
 			}
 		} catch {
 			setStatus((current) => ({

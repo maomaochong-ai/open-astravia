@@ -125,11 +125,30 @@ describe("DesktopControlService", () => {
 		expect(state.executed).toEqual([]);
 	});
 
+	it("frontmost 元素快照需辅助功能权限，不要求屏幕录制", async () => {
+		const denied: FakeEngineState = { elements: [], accessibility: false, screenRecording: true, executed: [] };
+		const deniedService = new DesktopControlService(createFakeEngine(denied), noopLogger);
+		await expect(deniedService.elementSnapshot({ target: "frontmost" })).rejects.toMatchObject({
+			code: "permission_denied",
+		});
+
+		const granted: FakeEngineState = {
+			elements: [element],
+			accessibility: true,
+			screenRecording: false,
+			executed: [],
+		};
+		const grantedService = new DesktopControlService(createFakeEngine(granted), noopLogger);
+		await expect(grantedService.elementSnapshot({ target: "frontmost" })).resolves.toMatchObject({
+			elements: [element],
+		});
+	});
+
 	it("frontmost 看屏需屏幕录制权限", async () => {
 		const state: FakeEngineState = { elements: [], accessibility: true, screenRecording: false, executed: [] };
 		const service = new DesktopControlService(createFakeEngine(state), noopLogger);
 
-		await expect(service.elementSnapshot({ target: "frontmost" })).rejects.toMatchObject({
+		await expect(service.screenSnapshot({ target: "frontmost" })).rejects.toMatchObject({
 			code: "permission_denied",
 		});
 	});

@@ -1,5 +1,6 @@
 import { type IpcMainEvent, type IpcMainInvokeEvent, ipcMain, type WebContents } from "electron";
 import { SPEECH_INPUT_CHANNELS } from "../../preload/apis/speech-input.js";
+import { normalizeAudioSamples } from "../speech-input/audio-samples.js";
 import { SpeechInputService } from "../speech-input/speech-input-service.js";
 
 const MAX_AUDIO_SAMPLES_PER_MESSAGE = 32_000;
@@ -37,13 +38,10 @@ export function registerSpeechInputIpc(webContents: WebContents): SpeechInputIpc
 	});
 	const handleAudio = (event: IpcMainEvent, sessionId: unknown, samples: unknown): void => {
 		assertAuthorizedSender(event);
-		if (
-			typeof sessionId !== "string" ||
-			!(samples instanceof Float32Array) ||
-			samples.length > MAX_AUDIO_SAMPLES_PER_MESSAGE
-		)
-			return;
-		service.pushAudio(sessionId, samples);
+		if (typeof sessionId !== "string") return;
+		const normalized = normalizeAudioSamples(samples);
+		if (!normalized || normalized.length === 0 || normalized.length > MAX_AUDIO_SAMPLES_PER_MESSAGE) return;
+		service.pushAudio(sessionId, normalized);
 	};
 	ipcMain.on(SPEECH_INPUT_CHANNELS.AUDIO, handleAudio);
 	ipcMain.handle(SPEECH_INPUT_CHANNELS.STOP, (event, sessionId: unknown) => {

@@ -3,3 +3,57 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @plugin "@iconify/tailwind4";
+
+@layer components {
+	.farsight-orb {
+		position: relative;
+		background:
+			radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--primary) 34%, transparent), transparent 62%),
+			radial-gradient(circle at 72% 78%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 58%),
+			var(--card);
+	}
+
+	.farsight-orb-pulse {
+		position: absolute;
+		inset: -3px;
+		border-radius: 9999px;
+		border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+		animation: farsight-ring-pulse 1.6s ease-out infinite;
+		pointer-events: none;
+	}
+
+	.farsight-pill {
+		transition: border-color 150ms ease, box-shadow 150ms ease;
+	}
+
+	.farsight-pill-active {
+		border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+		box-shadow: 0 12px 32px color-mix(in srgb, var(--primary) 18%, transparent);
+	}
+
+	.farsight-drawer {
+		animation: farsight-drawer-in 140ms ease-out;
+	}
+
+	@keyframes farsight-ring-pulse {
+		from {
+			transform: scale(0.9);
+			opacity: 0.85;
+		}
+		to {
+			transform: scale(1.35);
+			opacity: 0;
+		}
+	}
+
+	@keyframes farsight-drawer-in {
+		from {
+			opacity: 0;
+			transform: translateY(6px) scale(0.98);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+	}
+}
