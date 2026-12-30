@@ -1,5 +1,5 @@
 import { cn } from "@astravia-org/ui/utils";
-import { type JSX, type ReactNode, useState } from "react";
+import { memo, type JSX, type ReactNode, useState } from "react";
 import { hexPath } from "./hive-geometry";
 import { PixelBee } from "./PixelBee";
 import { beeTextColor, SWARM_COORDINATOR_COLOR, SWARM_INK, swarmWorkerColor } from "./pixel-bee-data";
@@ -31,7 +31,7 @@ export interface SwarmOverviewViewProps {
 }
 
 /** What the swarm is for and how far it is: the goal and tasks of the one picked, then the team to pick from. */
-export function SwarmOverviewView({
+export const SwarmOverviewView = memo(function SwarmOverviewView({
 	model,
 	labels,
 	selectedId,
@@ -56,7 +56,7 @@ export function SwarmOverviewView({
 			</div>
 		</div>
 	);
-}
+});
 
 function WholeSwarm({
 	model,
@@ -328,7 +328,7 @@ function TaskRow({ item, labels }: { readonly item: TaskItem; readonly labels: S
 			/>
 			<span
 				className={cn(
-					"min-w-0 flex-1 text-[14px] leading-5 break-words",
+					"min-w-0 flex-1 text-[13px] leading-5 break-words",
 					closed ? "text-muted-foreground" : "text-foreground",
 					item.status === "cancelled" && "line-through",
 				)}
@@ -336,12 +336,7 @@ function TaskRow({ item, labels }: { readonly item: TaskItem; readonly labels: S
 				{item.title}
 			</span>
 			{item.owner ? (
-				<span
-					className="max-w-[36%] shrink-0 truncate text-[12px] leading-5"
-					style={{ color: beeTextColor(item.color) }}
-				>
-					{item.owner}
-				</span>
+				<span className="max-w-[36%] shrink-0 truncate text-[12px] leading-5 text-foreground">{item.owner}</span>
 			) : null}
 		</>
 	);

@@ -22,7 +22,7 @@ const SWARM_STATUS_TRANSITIONS: Readonly<Record<SwarmStatus, readonly SwarmStatu
 const WORKER_STATE_TRANSITIONS: Readonly<Record<SwarmWorkerState, readonly SwarmWorkerState[]>> = {
 	idle: ["running", "retired"],
 	running: ["paused", "completed", "failed", "retired"],
-	paused: ["running", "failed", "retired"],
+	paused: ["idle", "failed", "retired"],
 	completed: ["retired"],
 	failed: ["retired"],
 	retired: [],
@@ -80,7 +80,10 @@ export function pauseSwarm(
 	};
 }
 
-/** 恢复整个蜂巢：处于 paused 的工蜂回到 running，只有 paused 状态的蜂巢可恢复。 */
+/**
+ * 恢复整个蜂巢：paused 的工蜂先回到待命，保留 unfinishedTurn 交给恢复流程重新派工或唤醒，
+ * 真正开始回合后再由调度器置为 running；只有 paused 状态的蜂巢可恢复。
+ */
 export function resumeSwarm(session: SwarmSessionDocument, now: number): SwarmSessionDocument {
 	if (session.status !== "paused") {
 		throw new Error(`Only a paused swarm can be resumed, got ${session.status}`);
@@ -91,7 +94,7 @@ export function resumeSwarm(session: SwarmSessionDocument, now: number): SwarmSe
 		status: "running",
 		updatedAt: now,
 		workers: session.workers.map((worker) =>
-			worker.state === "paused" ? { ...worker, state: "running" as const } : worker,
+			worker.state === "paused" ? { ...worker, state: "idle" as const } : worker,
 		),
 	};
 }

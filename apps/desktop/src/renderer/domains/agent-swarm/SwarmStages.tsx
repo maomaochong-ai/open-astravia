@@ -8,7 +8,7 @@ import {
 	createSwarmEndStageLabels,
 	createSwarmRestartStageLabels,
 } from "./swarm-labels";
-import { swarmViewModelFromDocument } from "./swarm-view-model-mapping";
+import { useSwarmViewModel } from "./swarm-hooks";
 import { useOpenSwarmPanel } from "./useOpenSwarmPanel";
 import { loadSwarmByCoordinator, useLiveSwarmSessions } from "./useLiveSwarmSessions";
 
@@ -25,6 +25,7 @@ export function SwarmStages(): JSX.Element | null {
 	);
 	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
 	const session = sessions[0] ?? null;
+	const view = useSwarmViewModel(session);
 	const [dismissed, setDismissed] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const openPanel = useOpenSwarmPanel(session?.cwd);
@@ -43,11 +44,10 @@ export function SwarmStages(): JSX.Element | null {
 		if (!stageActive) setDismissed(null);
 	}, [stageActive]);
 
-	if (!session) return null;
+	if (!session || !view) return null;
 
 	const phaseKey = `${session.id}:${session.status}:${session.pauseReason ?? ""}:${session.pausedAt ?? 0}`;
 	const hidden = dismissed === phaseKey;
-	const view = swarmViewModelFromDocument(session);
 	const unlanded = view.workers.filter((worker) => worker.unlandedFiles > 0);
 	const unfinished = session.workers.flatMap((worker, index) => {
 		if (worker.state !== "paused" || !worker.unfinishedTurn) return [];

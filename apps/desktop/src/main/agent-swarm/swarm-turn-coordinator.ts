@@ -90,6 +90,11 @@ export class SwarmTurnCoordinator {
 		this.resolvePending(sessionId);
 	}
 
+	/** 蜂巢恢复运行后重新允许把合并指令、工蜂回送等自动消息投递给蜂后。 */
+	resumeSession(sessionId: string): void {
+		this.endedSessions.delete(sessionId);
+	}
+
 	/** 登记一条用户消息并异步启动蜂后回合；立即返回当前会话快照。 */
 	async send(
 		sessionId: string,

@@ -1,6 +1,6 @@
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import { describe, expect, it } from "vitest";
-import { swarmViewModelFromDocument } from "./swarm-view-model-mapping";
+import { swarmBusyWorkerCount, swarmViewModelFromDocument } from "./swarm-view-model-mapping";
 
 function document(overrides: Partial<SwarmSessionDocument> = {}): SwarmSessionDocument {
 	return {
@@ -220,6 +220,43 @@ describe("swarmViewModelFromDocument", () => {
 		expect(model.workers[2]?.status).toEqual({ kind: "idle" });
 	});
 
+	it("reuses post views for posts that did not change between pushes", () => {
+		const board = [
+			{
+				id: "post-1",
+				seq: 1,
+				authorWorkerId: "coordinator:swarm-1",
+				text: "start",
+				intent: "inform" as const,
+				to: ["researcher"],
+				source: "model" as const,
+				timestamp: 1,
+			},
+		];
+		const session = document({ board });
+		const first = swarmViewModelFromDocument(session);
+		const second = swarmViewModelFromDocument({ ...session, updatedAt: 3, board: [...board] });
+		expect(second.posts[0]).toBe(first.posts[0]);
+	});
+
+	it("counts only workers that are working or waiting as busy", () => {
+		const session = document({
+			workers: [
+				{ id: "worker-1", handle: "a", sessionId: "s1", state: "running" },
+				{ id: "worker-2", handle: "b", sessionId: "s2", state: "running", blockedReason: "sync-conflict" },
+				{ id: "worker-3", handle: "c", sessionId: "s3", state: "completed" },
+				{
+					id: "worker-4",
+					handle: "d",
+					sessionId: "s4",
+					state: "running",
+					waitingFor: { what: "npm test", since: 1 },
+				},
+			],
+		});
+		expect(swarmBusyWorkerCount(session)).toBe(2);
+	});
+
 	it("marks a worker openable when only its runtime session id is persisted", () => {
 		const base = document();
 		const withSession = swarmViewModelFromDocument({
@@ -232,5 +269,30 @@ describe("swarmViewModelFromDocument", () => {
 			workers: [{ ...base.workers[0]!, sessionPath: undefined, sessionId: "" }],
 		});
 		expect(withoutSession.workers[0]?.hasSession).toBe(false);
+	});
+
+	it("stops the queen, call-outs and busy count once the swarm is no longer running", () => {
+		const board: SwarmSessionDocument["board"] = [
+			{
+				id: "post-1",
+				seq: 1,
+				authorWorkerId: "worker-1",
+				text: "Need a decision",
+				intent: "question",
+				to: ["coordinator"],
+				deliveries: [{ recipientId: "worker-1", recipient: "coordinator", intent: "question", status: "pending" }],
+				timestamp: 1,
+			},
+		];
+		const running = document({ board });
+		expect(swarmViewModelFromDocument(running).callouts).toHaveLength(1);
+		expect(swarmViewModelFromDocument(running).coordinator.state).toBe("thinking");
+		for (const status of ["paused", "ending", "completed", "failed", "cancelled"] as const) {
+			const session = document({ status, board });
+			const model = swarmViewModelFromDocument(session);
+			expect(model.coordinator.state, status).toBe("standby");
+			expect(model.callouts, status).toEqual([]);
+			expect(swarmBusyWorkerCount(session), status).toBe(0);
+		}
 	});
 });

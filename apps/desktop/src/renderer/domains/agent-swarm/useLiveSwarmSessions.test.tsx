@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { AGENT_SWARM_SCHEMA_VERSION, type SwarmSessionDocument } from "@astravia/agent-swarm";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useLiveSwarmSessions } from "./useLiveSwarmSessions";
+
+function document(overrides: Partial<SwarmSessionDocument> = {}): SwarmSessionDocument {
+	return {
+		schemaVersion: AGENT_SWARM_SCHEMA_VERSION,
+		id: "swarm-1",
+		name: "Swarm",
+		cwd: "/work",
+		workspaceMode: "copy",
+		status: "running",
+		coordinator: { id: "coordinator:1", sessionId: "coordinator-session" },
+		workers: [
+			{ id: "worker-1", handle: "builder", sessionId: "worker-session-1", state: "running" },
+			{ id: "worker-2", handle: "tester", sessionId: "worker-session-2", state: "running" },
+		],
+		tasks: [],
+		board: [
+			{
+				id: "post-1",
+				seq: 1,
+				authorWorkerId: "coordinator:1",
+				text: "start",
+				intent: "inform",
+				to: ["builder"],
+				source: "model",
+				timestamp: 1,
+			},
+		],
+		createdAt: 1,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
+
+function mount() {
+	let push: ((next: SwarmSessionDocument) => void) | undefined;
+	const unsubscribe = vi.fn();
+	const subscribe = vi.fn(async (_id: string, handler: (next: SwarmSessionDocument) => void) => {
+		push = handler;
+		return unsubscribe;
+	});
+	Object.defineProperty(window, "astravia", {
+		configurable: true,
+		value: { agentSwarm: { subscribe } },
+	});
+	const load = vi.fn(async () => [document()]);
+	const view = renderHook(() => useLiveSwarmSessions(load, "key"));
+	return { view, push: () => push };
+}
+
+describe("useLiveSwarmSessions", () => {
+	it("keeps the session and list when a push repeats what is already known", async () => {
+		const { view, push } = mount();
+		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));
+		const first = view.result.current.sessions[0]!;
+		const firstList = view.result.current.sessions;
+		const captured = push();
+		act(() => captured?.(structuredClone(first)));
+		expect(view.result.current.sessions).toBe(firstList);
+		expect(view.result.current.sessions[0]).toBe(first);
+	});
+
+	it("shares unchanged workers and posts when a push changes one worker", async () => {
+		const { view, push } = mount();
+		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));
+		const first = view.result.current.sessions[0]!;
+		const next: SwarmSessionDocument = {
+			...structuredClone(first),
+			updatedAt: 2,
+			workers: first.workers.map((worker, index) => (index === 1 ? { ...worker, state: "completed" } : worker)),
+		};
+		const captured = push();
+		act(() => captured?.(next));
+		const shared = view.result.current.sessions[0]!;
+		expect(shared).not.toBe(first);
+		expect(shared.workers[0]).toBe(first.workers[0]);
+		expect(shared.workers[1]).not.toBe(first.workers[1]);
+		expect(shared.workers[1]?.state).toBe("completed");
+		expect(shared.board[0]).toBe(first.board[0]);
+	});
+});

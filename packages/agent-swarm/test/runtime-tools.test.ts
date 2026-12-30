@@ -2,12 +2,14 @@ import { Value } from "@sinclair/typebox/value";
 import { describe, expect, it } from "vitest";
 import type { SwarmBoardPost, SwarmSessionDocument } from "../src/contracts.js";
 import {
+	createBoardPostTool,
 	SwarmBoardReadInputSchema,
 	SwarmClaimInputSchema,
 	SwarmEndInputSchema,
 	SwarmLandInputSchema,
 	SwarmPostBoardInputSchema,
 	SwarmRemoveInputSchema,
+	type SwarmRuntimePort,
 	SwarmSpawnInputSchema,
 	SwarmTasksInputSchema,
 	SwarmUndoLandInputSchema,
@@ -82,6 +84,33 @@ describe("swarm tool input schemas", () => {
 		expect(Value.Check(SwarmSpawnInputSchema, { goal: "g", workers: [{ name: "user", brief: "b" }] })).toBe(false);
 		expect(
 			Value.Check(SwarmSpawnInputSchema, { goal: "g", workers: [{ name: "builder", brief: "b", kind: "boss" }] }),
+		).toBe(false);
+	});
+
+	it("tolerates empty optional spawn fields and extra root or task fields while keeping workers closed", () => {
+		expect(
+			Value.Check(SwarmSpawnInputSchema, {
+				goal: "ship",
+				notes: "ignored by the tool",
+				tasks: [{ title: "build", worker: "builder", id: "task:1", status: "pending" }],
+				workers: [
+					{
+						name: "builder",
+						brief: "build",
+						kind: "general",
+						title: "",
+						model: "",
+						paths: [],
+						todos: [],
+					},
+				],
+			}),
+		).toBe(true);
+		expect(
+			Value.Check(SwarmSpawnInputSchema, {
+				goal: "ship",
+				workers: [{ name: "builder", brief: "build", kind: "general", agentProfile: "builder" }],
+			}),
 		).toBe(false);
 	});
 
@@ -238,7 +267,48 @@ describe("model-facing task and board summaries", () => {
 				to: ["coordinator"],
 				text: "please confirm",
 				echoCut: true,
+				notWoken: ["coordinator"],
 			},
 		]);
+	});
+
+	it("names the recipients a board_post did not wake when the question was echo-cut", async () => {
+		const post: SwarmBoardPost = {
+			id: "post-3",
+			seq: 5,
+			authorWorkerId: "w1",
+			text: "please confirm",
+			intent: "question",
+			to: ["coordinator", "researcher"],
+			deliveries: [
+				{
+					recipientId: "coordinator",
+					recipient: "coordinator",
+					intent: "inform",
+					status: "pending",
+					echoCut: true,
+				},
+				{
+					recipientId: "w2",
+					recipient: "researcher",
+					intent: "question",
+					status: "pending",
+				},
+			],
+			source: "model",
+			timestamp: 125,
+		};
+		const tool = createBoardPostTool({
+			postBoard: async () => ({ post }),
+		} as unknown as SwarmRuntimePort);
+		const result = await tool.execute({
+			sessionId: "w1-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: { intent: "question", text: "please confirm", to: ["coordinator", "researcher"] },
+			signal: new AbortController().signal,
+		});
+		const part = result.content[0] as { type: string; text: string };
+		expect(JSON.parse(part.text)).toEqual({ postId: "post-3", seq: 5, echoCut: true, notWoken: ["coordinator"] });
 	});
 });

@@ -148,69 +148,63 @@ const workerNameSchema = Type.String({
 	description: "Unique worker name inside the swarm; coordinator, all and user are reserved.",
 });
 
-export const SwarmSpawnInputSchema = Type.Object(
-	{
-		goal: Type.String({ minLength: 1, maxLength: 16_000 }),
-		tasks: Type.Optional(
-			Type.Array(
-				Type.Object(
-					{
-						title: Type.String({
-							minLength: 1,
-							maxLength: 16_000,
-							description: "Short one-line task title, in the user's language.",
-						}),
-						worker: Type.Optional(workerNameSchema),
-					},
-					{ additionalProperties: false },
-				),
-				{
-					maxItems: 128,
+export const SwarmSpawnInputSchema = Type.Object({
+	goal: Type.String({ minLength: 1, maxLength: 16_000 }),
+	tasks: Type.Optional(
+		Type.Array(
+			Type.Object({
+				title: Type.String({
+					minLength: 1,
+					maxLength: 16_000,
+					description: "Short one-line task title, in the user's language.",
+				}),
+				worker: Type.Optional(workerNameSchema),
+			}),
+			{
+				maxItems: 128,
+				description:
+					"Tasks that make up the goal, appended to the task table. Optional worker names this or an earlier worker.",
+			},
+		),
+	),
+	workspace: Type.Optional(Type.Union([Type.Literal("copy"), Type.Literal("shared")])),
+	workers: Type.Array(
+		Type.Object(
+			{
+				name: workerNameSchema,
+				brief: Type.String({ minLength: 1, maxLength: 16_000 }),
+				kind: Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")], {
 					description:
-						"Tasks that make up the goal, appended to the task table. Optional worker names this or an earlier worker.",
-				},
-			),
-		),
-		workspace: Type.Optional(Type.Union([Type.Literal("copy"), Type.Literal("shared")])),
-		workers: Type.Array(
-			Type.Object(
-				{
-					name: workerNameSchema,
-					brief: Type.String({ minLength: 1, maxLength: 16_000 }),
-					kind: Type.Union([Type.Literal("general"), Type.Literal("readonly"), Type.Literal("verifier")], {
+						"general writes files in a working copy; readonly only reads and reports; verifier checks another worker's result and runs checks.",
+				}),
+				title: Type.Optional(Type.String({ maxLength: 256 })),
+				model: Type.Optional(
+					Type.String({
+						maxLength: 256,
 						description:
-							"general writes files in a working copy; readonly only reads and reports; verifier checks another worker's result and runs checks.",
+							"Model key provider/id. Defaults to the swarm worker default model, then the coordinator session model.",
 					}),
-					title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
-					model: Type.Optional(
-						Type.String({
-							minLength: 1,
-							maxLength: 256,
-							description:
-								"Model key provider/id. Defaults to the swarm worker default model, then the coordinator session model.",
-						}),
-					),
-					paths: Type.Optional(
-						Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), {
-							minItems: 1,
-							maxItems: 256,
-							description: "Files or directories owned by this general worker in shared workspace mode.",
-						}),
-					),
-					todos: Type.Optional(
-						Type.Array(Type.String({ minLength: 1, maxLength: 512 }), {
-							maxItems: 64,
-							description: "Optional todo items prefilled into the worker's own todo list.",
-						}),
-					),
-				},
-				{ additionalProperties: false },
-			),
-			{ minItems: 1, maxItems: 8 },
+				),
+				paths: Type.Optional(
+					Type.Array(Type.String({ minLength: 1, maxLength: 4_096 }), {
+						maxItems: 256,
+						description: "Files or directories owned by this general worker in shared workspace mode.",
+					}),
+				),
+				todos: Type.Optional(
+					Type.Array(Type.String({ minLength: 1, maxLength: 512 }), {
+						maxItems: 64,
+						description: "Optional todo items prefilled into the worker's own todo list.",
+					}),
+				),
+			},
+			// A field the tool does not know fails the call instead of being dropped, so a stale instruction
+			// (such as the retired `agentProfile`) is noticed rather than silently ignored.
+			{ additionalProperties: false },
 		),
-	},
-	{ additionalProperties: false },
-);
+		{ minItems: 1, maxItems: 8 },
+	),
+});
 export type SwarmSpawnInput = Static<typeof SwarmSpawnInputSchema>;
 
 export const SwarmTasksInputSchema = Type.Object(
@@ -359,13 +353,17 @@ export function summarizeBoardPostsForModel(
 	readonly text: string;
 	readonly source?: SwarmBoardPost["source"];
 	readonly echoCut?: true;
+	/** 问题被降级成 inform、实际没有唤醒的收件人。 */
+	readonly notWoken?: readonly string[];
 }[] {
 	return posts.map((post) => {
 		const author =
 			post.authorWorkerId === session?.coordinator.id
 				? "coordinator"
 				: (session?.workers.find((worker) => worker.id === post.authorWorkerId)?.handle ?? post.authorWorkerId);
-		const echoCut = (post.deliveries ?? []).some((delivery) => delivery.echoCut === true);
+		const notWoken = (post.deliveries ?? [])
+			.filter((delivery) => delivery.echoCut === true)
+			.map((delivery) => delivery.recipient);
 		return {
 			...(post.seq === undefined ? {} : { seq: post.seq }),
 			from: author,
@@ -373,7 +371,7 @@ export function summarizeBoardPostsForModel(
 			...(post.to?.length ? { to: post.to } : {}),
 			text: post.text,
 			...(post.source && post.source !== "model" ? { source: post.source } : {}),
-			...(echoCut ? { echoCut: true as const } : {}),
+			...(notWoken.length ? { echoCut: true as const, notWoken } : {}),
 		};
 	});
 }
@@ -639,12 +637,19 @@ export function createBoardPostTool(port: SwarmRuntimePort): RuntimeToolDefiniti
 				text: input.text,
 				to: input.to,
 			});
-			const echoCut = (result.post.deliveries ?? []).filter((delivery) => delivery.echoCut).length > 0;
+			const notWoken = (result.post.deliveries ?? [])
+				.filter((delivery) => delivery.echoCut === true)
+				.map((delivery) => delivery.recipient);
 			return {
 				content: [
 					{
 						type: "text",
-						text: JSON.stringify({ postId: result.post.id, seq: result.post.seq, echoCut }),
+						text: JSON.stringify({
+							postId: result.post.id,
+							seq: result.post.seq,
+							echoCut: notWoken.length > 0,
+							...(notWoken.length > 0 ? { notWoken } : {}),
+						}),
 					},
 				],
 				details: result.post,

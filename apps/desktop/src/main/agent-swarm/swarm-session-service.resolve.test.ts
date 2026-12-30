@@ -100,7 +100,9 @@ describe("SwarmSessionService restart recovery", () => {
 		const resumed = await cont.service.resumeAfterRestart("swarm-1", "continue");
 		expect(resumed.status).toBe("running");
 		expect(resumed.pauseReason).toBeUndefined();
-		expect(resumed.workers.map((worker) => worker.state)).toEqual(["running", "completed"]);
+		expect(resumed.workers.map((worker) => worker.state)).toEqual(["idle", "completed"]);
+		// 被中断的回合只标记待恢复，真正的 running 由调度器在收到第一轮输出后才置位。
+		expect(resumed.workers[0]?.unfinishedTurn).toBe(true);
 
 		const ended = harness([{ id: "worker-1", handle: "api", sessionId: "w1", state: "running" }], {
 			status: "running",

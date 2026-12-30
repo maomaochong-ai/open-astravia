@@ -103,8 +103,8 @@ export class SwarmWorkerPool {
 			// 工蜂的首条用户消息就是任务简报本身，不套 <subagent_task> 信封（查看记录里也不该出现）。
 			formatInitialMessage: (_snapshot, message) => message,
 			onError: options.onError,
-			onUpdate: (agents) => {
-				void this.project(agents);
+			onUpdate: () => {
+				void this.project();
 			},
 			onNotify: (agents) => {
 				void this.handleNotifications(agents);
@@ -266,7 +266,7 @@ export class SwarmWorkerPool {
 	}
 
 	private async handleNotifications(agents: readonly SubagentSnapshot[]): Promise<void> {
-		await this.project(agents);
+		await this.project();
 		for (const agent of agents) {
 			const meta = this.dispatched.get(agent.taskName);
 			if (!meta) continue;
@@ -315,8 +315,9 @@ export class SwarmWorkerPool {
 	}
 
 	/** 把子代理状态投影到蜂群文档（任务 + 工蜂状态）；无变化时不写盘。 */
-	private project(agents: readonly SubagentSnapshot[]): Promise<void> {
-		return this.mutate((current) => applySnapshots(current, agents, this.dispatched));
+	private project(): Promise<void> {
+		// 投影回调是异步排队的；执行时必须读当前快照，不能被排队前的运行中快照覆盖暂停或恢复后的状态。
+		return this.mutate((current) => applySnapshots(current, this.coordinator.list(), this.dispatched));
 	}
 
 	private mutate(transform: (current: SwarmSessionDocument) => SwarmSessionDocument): Promise<void> {

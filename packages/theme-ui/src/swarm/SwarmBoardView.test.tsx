@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SwarmBoardView } from "./SwarmBoardView";
+import { foldedSource } from "./SwarmMarkdown";
 import { TEST_SWARM_LABELS as labels, prototypeSwarm } from "./swarm-fixtures.test-support";
 import type { SwarmPostView, SwarmViewModel } from "./swarm-view-model";
 
@@ -190,5 +191,42 @@ describe("SwarmBoardView posts", () => {
 			posts: [...model.posts, { kind: "message", seq: 45, from: "api", to: [], intent: "inform", text: "ok" }],
 		});
 		expect(host.querySelector("[data-new-posts]")).toBeNull();
+	});
+});
+
+describe("SwarmBoardView cost", () => {
+	const posts = (count: number): SwarmPostView[] =>
+		Array.from({ length: count }, (_, index) => ({
+			kind: "message",
+			seq: index + 1,
+			from: "coordinator",
+			to: [],
+			intent: "inform",
+			text: `post ${index + 1}`,
+		}));
+
+	it("opens at the newest posts without laying out the oldest", () => {
+		const seen = new Set<string>();
+		const observer = new MutationObserver(() => {});
+		observer.observe(host, { childList: true, subtree: true });
+		render({ ...prototypeSwarm(), posts: posts(200) });
+		for (const record of observer.takeRecords())
+			for (const node of record.addedNodes)
+				if (node instanceof Element)
+					for (const post of node.querySelectorAll("[data-post]")) seen.add(post.getAttribute("data-post") ?? "");
+		observer.disconnect();
+		expect(host.querySelector('[data-post="200"]')).not.toBeNull();
+		expect(seen.has("1")).toBe(false);
+	});
+});
+
+describe("foldedSource", () => {
+	it("keeps short texts whole and gives a long one enough to fill the fold", () => {
+		expect(foldedSource("one\ntwo")).toBe("one\ntwo");
+		const lines = Array.from({ length: 100 }, (_, index) => `line ${index}\n`).join("\n");
+		const source = foldedSource(lines);
+		expect(lines.startsWith(source)).toBe(true);
+		expect(source.split("\n").filter(Boolean)).toHaveLength(18);
+		expect(foldedSource("x".repeat(9000))).toHaveLength(1800);
 	});
 });

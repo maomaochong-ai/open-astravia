@@ -1,4 +1,5 @@
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
+import { shareStructure } from "@shared/lib/share-structure";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const REFRESH_INTERVAL_MS = 3_000;
@@ -30,21 +31,13 @@ export function useLiveSwarmSessions(
 			subscription.unsubscribe?.();
 			subscriptionsRef.current.delete(id);
 		}
-		setSessions((current) => {
-			const currentById = new Map(current.map((session) => [session.id, session]));
-			return selected
-				.map((session) => {
-					const known = currentById.get(session.id);
-					return known && known.updatedAt > session.updatedAt ? known : session;
-				})
-				.sort((left, right) => right.updatedAt - left.updatedAt);
-		});
+		setSessions((current) => mergeSelected(current, selected));
 		for (const session of selected) {
 			if (subscriptionsRef.current.has(session.id)) continue;
 			const subscription: Subscription = { disposed: false };
 			subscriptionsRef.current.set(session.id, subscription);
 			void Promise.resolve()
-				.then(() => window.astravia.agentSwarm.subscribe(session.id, (next) => setSessions(applyUpdated(next))))
+				.then(() => window.astravia.agentSwarm.subscribe(session.id, (next) => setSessions(updateSession(next))))
 				.then((unsubscribe) => {
 					if (subscription.disposed) unsubscribe();
 					else subscription.unsubscribe = unsubscribe;
@@ -92,11 +85,41 @@ export async function loadSwarmByCoordinator(runtimeId: string): Promise<readonl
 	}
 }
 
-function applyUpdated(
+/** 整棵工作树快照是文件内容本身，渲染端不读；不参与逐字段比较，避免每次推送都比较大字符串。 */
+const OPAQUE_SWARM_FIELDS = new Set(["baseSnapshot", "undoSnapshot", "discardSnapshot"]);
+
+/** 主进程每推一次整份文档都是新对象：沿用没变的部分，只有真正变化的路径换新引用。 */
+function shareDocument(previous: SwarmSessionDocument, next: SwarmSessionDocument): SwarmSessionDocument {
+	return shareStructure(previous, next, OPAQUE_SWARM_FIELDS);
+}
+
+function sameList(left: readonly SwarmSessionDocument[], right: readonly SwarmSessionDocument[]): boolean {
+	return left.length === right.length && left.every((session, index) => session === right[index]);
+}
+
+function mergeSelected(
+	current: readonly SwarmSessionDocument[],
+	selected: readonly SwarmSessionDocument[],
+): readonly SwarmSessionDocument[] {
+	const currentById = new Map(current.map((session) => [session.id, session]));
+	const merged = selected
+		.map((session) => {
+			const known = currentById.get(session.id);
+			if (!known) return session;
+			return known.updatedAt > session.updatedAt ? known : shareDocument(known, session);
+		})
+		.sort((left, right) => right.updatedAt - left.updatedAt);
+	return sameList(current, merged) ? current : merged;
+}
+
+function updateSession(
 	next: SwarmSessionDocument,
-): (current: readonly SwarmSessionDocument[]) => SwarmSessionDocument[] {
+): (current: readonly SwarmSessionDocument[]) => readonly SwarmSessionDocument[] {
 	return (current) => {
+		const previous = current.find((session) => session.id === next.id);
+		const merged = previous ? shareDocument(previous, next) : next;
 		const rest = current.filter((session) => session.id !== next.id);
-		return [next, ...rest].sort((left, right) => right.updatedAt - left.updatedAt);
+		const sorted = [merged, ...rest].sort((left, right) => right.updatedAt - left.updatedAt);
+		return sameList(current, sorted) ? current : sorted;
 	};
 }

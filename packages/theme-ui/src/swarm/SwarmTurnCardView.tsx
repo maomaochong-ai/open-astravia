@@ -1,5 +1,5 @@
 import { cn } from "@astravia-org/ui/utils";
-import type { JSX } from "react";
+import { memo, type JSX } from "react";
 import { beeTextColor, SWARM_COORDINATOR_COLOR, swarmWorkerColor } from "./pixel-bee-data";
 import { PixelBee } from "./PixelBee";
 import { SwarmBeeTile } from "./SwarmBeeTile";
@@ -68,7 +68,7 @@ export interface SwarmTurnCardViewProps {
 	readonly labels: SwarmLabels;
 	/** Open the swarm tab of the activity panel. */
 	readonly onOpen: () => void;
-	/** Open the panel focused on one worker; omitted when the host cannot focus a worker. */
+	/** Open a worker's record (or focus the panel on it); omitted when the host cannot open a worker. */
 	readonly onSelectWorker?: (id: SwarmMemberId) => void;
 	/** Freeze the bees while the card is scrolled out of view. */
 	readonly motionPaused?: boolean;
@@ -78,9 +78,9 @@ export interface SwarmTurnCardViewProps {
 /**
  * The swarm's card at the end of the conversation: its goal, then its tasks, each with the worker that has it and what
  * that worker is doing, then workers without a listed task, and last its progress and spend. The whole card opens the
- * swarm panel; a worker opens it on that worker.
+ * swarm panel; a worker hands its id to `onSelectWorker`.
  */
-export function SwarmTurnCardView({
+export const SwarmTurnCardView = memo(function SwarmTurnCardView({
 	model,
 	labels,
 	onOpen,
@@ -250,7 +250,7 @@ export function SwarmTurnCardView({
 			</div>
 		</SwarmMotionScope>
 	);
-}
+});
 
 /** Who has a task, at the end of its row: the bees line up on the card's right edge. */
 function TaskOwner({

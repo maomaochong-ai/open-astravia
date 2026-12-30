@@ -1,6 +1,6 @@
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import type { DesktopSwarmSidebarConversation } from "../../shared/sidebar-conversation.js";
-import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { sameProjectPath } from "../projects/project-path.js";
 

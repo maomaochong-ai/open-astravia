@@ -1,4 +1,5 @@
 import {
+	type SwarmBoardPost,
 	type SwarmLandingRecord,
 	type SwarmSessionDocument,
 	type SwarmTask,
@@ -62,6 +63,13 @@ function workerTodos(worker: SwarmWorker): readonly SwarmTodoView[] {
 	return (worker.todos ?? []).map((content) => ({ content, status: "pending" as const }));
 }
 
+/** 在忙的工蜂数（working / waiting），与 workerStatus 的判定一致；活动面板标签只需要这个数字。 */
+export function swarmBusyWorkerCount(session: SwarmSessionDocument): number {
+	if (session.status !== "running") return 0;
+	return session.workers.filter((worker) => worker.state === "running" && worker.blockedReason !== "sync-conflict")
+		.length;
+}
+
 /** 落地记录上的核实结论；没有核实者时保持 none，不算异常。 */
 export function swarmLandingVerdict(
 	landing: Pick<SwarmLandingRecord, "verified" | "verdictOutdated">,
@@ -72,6 +80,68 @@ export function swarmLandingVerdict(
 function recipientId(recipient: string, workers: readonly SwarmWorker[]): string {
 	if (recipient === "coordinator" || recipient === "all") return recipient;
 	return workers.find((worker) => worker.handle === recipient || worker.id === recipient)?.id ?? recipient;
+}
+
+/** 一条帖子写定后不会变；每次推送都重映射整块留言板时，没变的帖子直接复用上次的视图。 */
+const postViews = new WeakMap<SwarmBoardPost, SwarmPostView | null>();
+
+function canCachePostView(post: SwarmBoardPost, workers: readonly SwarmWorker[]): boolean {
+	if (post.seq === undefined) return false;
+	return (post.to ?? []).every(
+		(name) =>
+			name === "coordinator" ||
+			name === "all" ||
+			workers.some((worker) => worker.handle === name || worker.id === name),
+	);
+}
+
+function boardPostView(
+	post: SwarmBoardPost,
+	seq: number,
+	coordinatorId: string,
+	workers: readonly SwarmWorker[],
+): SwarmPostView | null {
+	const cacheable = canCachePostView(post, workers);
+	if (cacheable) {
+		const cached = postViews.get(post);
+		if (cached !== undefined) return cached;
+	}
+	const view = toBoardPostView(post, seq, coordinatorId, workers);
+	if (cacheable) postViews.set(post, view);
+	return view;
+}
+
+function toBoardPostView(
+	post: SwarmBoardPost,
+	seq: number,
+	coordinatorId: string,
+	workers: readonly SwarmWorker[],
+): SwarmPostView | null {
+	const workerIdOf = (authorId: string): string => (authorId === coordinatorId ? SWARM_COORDINATOR_ID : authorId);
+	if (post.system) {
+		return { kind: "system", seq, event: post.system };
+	}
+	if (post.source === "system") return null;
+	if (post.source === "user-directive") {
+		const worker = post.deliveries?.[0]?.recipient ?? (post.to ?? []).find((name) => name !== "coordinator") ?? "";
+		return {
+			kind: "system",
+			seq,
+			event: {
+				kind: "directive",
+				worker,
+				excerpt: post.text.replace(/\s+/g, " ").trim().slice(0, 200),
+			},
+		};
+	}
+	return {
+		kind: "message",
+		seq,
+		from: workerIdOf(post.authorWorkerId),
+		to: (post.to ?? []).map((name) => recipientId(name, workers)),
+		intent: post.source === "auto-return" ? "reply" : post.intent,
+		text: post.text,
+	};
 }
 
 function workerBrief(session: SwarmSessionDocument, worker: SwarmWorker): string | null {
@@ -127,54 +197,30 @@ export function swarmViewModelFromDocument(session: SwarmSessionDocument, now: n
 		.sort((left, right) => (left.seq ?? 0) - (right.seq ?? 0) || left.timestamp - right.timestamp)
 		.flatMap((post): SwarmPostView[] => {
 			const seq = post.seq ?? ++generatedSeq;
-			if (post.system) {
-				return [{ kind: "system", seq, event: post.system }];
-			}
-			if (post.source === "system") return [];
-			if (post.source === "user-directive") {
-				const worker =
-					post.deliveries?.[0]?.recipient ?? (post.to ?? []).find((name) => name !== "coordinator") ?? "";
-				return [
-					{
-						kind: "system",
-						seq,
-						event: {
-							kind: "directive",
-							worker,
-							excerpt: post.text.replace(/\s+/g, " ").trim().slice(0, 200),
-						},
-					},
-				];
-			}
-			return [
-				{
-					kind: "message",
-					seq,
-					from: workerIdOf(post.authorWorkerId),
-					to: (post.to ?? []).map((name) => recipientId(name, session.workers)),
-					intent: post.source === "auto-return" ? "reply" : post.intent,
-					text: post.text,
-				},
-			];
+			const view = boardPostView(post, seq, coordinatorId, session.workers);
+			return view ? [view] : [];
 		});
 
+	const running = session.status === "running";
 	const callouts: SwarmCallout[] = [];
-	for (const post of session.board) {
-		if (post.intent !== "question" || post.source === "auto-return" || post.system) continue;
-		for (const delivery of post.deliveries ?? []) {
-			if (delivery.status !== "pending" || delivery.echoCut) continue;
-			callouts.push({
-				from: workerIdOf(post.authorWorkerId),
-				to: delivery.recipient === "coordinator" ? SWARM_COORDINATOR_ID : delivery.recipientId,
-				intent: "question",
-			});
+	if (running) {
+		for (const post of session.board) {
+			if (post.intent !== "question" || post.source === "auto-return" || post.system) continue;
+			for (const delivery of post.deliveries ?? []) {
+				if (delivery.status !== "pending" || delivery.echoCut) continue;
+				callouts.push({
+					from: workerIdOf(post.authorWorkerId),
+					to: delivery.recipient === "coordinator" ? SWARM_COORDINATOR_ID : delivery.recipientId,
+					intent: "question",
+				});
+			}
 		}
 	}
 
 	const ended = session.status === "completed" || session.status === "failed" || session.status === "cancelled";
 
 	return {
-		coordinator: { state: session.status === "running" || session.status === "ending" ? "thinking" : "standby" },
+		coordinator: { state: running ? "thinking" : "standby" },
 		goal: session.goal ?? null,
 		tasks,
 		workers,

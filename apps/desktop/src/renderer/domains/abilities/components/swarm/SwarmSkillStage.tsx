@@ -259,12 +259,16 @@ export function SwarmSkillStage({
 							/>
 						</Field>
 						<Field label={t("abilities:swarm.stage.descriptionLabel")}>
-							<Input
+							<textarea
+								rows={3}
 								value={description}
 								disabled={!ready || pending}
 								onChange={(event) => setDescription(event.target.value)}
 								placeholder={t("abilities:swarm.stage.descriptionPlaceholder")}
-								className={INPUT_FILL_CLASS}
+								className={cn(
+									TEXTAREA_FILL_CLASS,
+									"field-sizing-content max-h-48 min-h-18 resize-none leading-relaxed",
+								)}
 							/>
 						</Field>
 						<div className="flex flex-col gap-1.5">

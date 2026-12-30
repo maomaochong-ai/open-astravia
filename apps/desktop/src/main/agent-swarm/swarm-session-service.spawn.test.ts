@@ -1,9 +1,11 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_SWARM_CONFIGURATION, type SwarmSessionDocument } from "@astravia/agent-swarm";
+import type { AgentPluginRuntimeConfig } from "@astravia/coding-agent/plugin-runtime";
 import type { RuntimeHost, SessionEvent } from "@astravia/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SwarmActivityRegistry } from "./swarm-activity.js";
 
 vi.mock("electron", () => ({
 	app: { isPackaged: false, getPath: () => "/tmp", getAppPath: () => "/tmp/app" },
@@ -69,8 +71,13 @@ function createFakeRuntime() {
 	const createdConfigs: Array<Record<string, unknown>> = [];
 	const runtime = {
 		createSession: vi.fn(async (config: Record<string, unknown>) => {
-			const sessionId = `worker-session-${++counter}`;
 			createdConfigs.push(config);
+			const sessionPath = typeof config.sessionPath === "string" ? config.sessionPath : undefined;
+			const existing = sessionPath
+				? [...sessions.values()].find((session) => session.path === sessionPath)
+				: undefined;
+			if (existing) return { sessionId: existing.id };
+			const sessionId = `worker-session-${++counter}`;
 			ensure(sessionId);
 			return { sessionId };
 		}),
@@ -411,9 +418,103 @@ describe("SwarmSessionService spawn", () => {
 		await service.send(swarmId, { requestId: "req-1", text: "继续推进" });
 		expect(service.listSessions()[0]?.status).toBe("running");
 		await vi.waitFor(() => expect(fake.prompts.filter((prompt) => prompt.text.includes(brief))).toHaveLength(2));
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.state).toBe("running"));
+		expect(service.listSessions()[0]?.tasks[0]?.state).toBe("running");
 		expect(
 			fake.prompts.some((prompt) => prompt.sessionId === "coordinator-session" && prompt.text === "继续推进"),
 		).toBe(true);
+	});
+
+	it("resumes an idle worker whose turn was cut short even when no task is left to redispatch", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		const brief = "Read the API module";
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief, kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts.filter((prompt) => prompt.text.includes(brief))).toHaveLength(1));
+		const swarmId = service.listSessions()[0]!.id;
+		const workerSessionId = service.listSessions()[0]!.workers[0]!.sessionId!;
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.state).toBe("running"));
+		fake.finish(workerSessionId);
+		await vi.waitFor(() => {
+			const current = service.listSessions()[0]!;
+			expect(current.tasks.every((task) => task.state === "completed")).toBe(true);
+			expect(current.workers[0]?.state).toBe("completed");
+		});
+
+		await service.send(swarmId, { requestId: "req-followup", text: "@alpha check the follow-up" });
+		await vi.waitFor(() =>
+			expect(
+				fake.prompts.some(
+					(prompt) => prompt.sessionId === workerSessionId && prompt.text.includes("check the follow-up"),
+				),
+			).toBe(true),
+		);
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.state).toBe("running"));
+
+		const paused = await service.pause(swarmId);
+		expect(paused.workers[0]?.state).toBe("paused");
+		expect(paused.workers[0]?.unfinishedTurn).toBe(true);
+		expect(paused.tasks.every((task) => task.state === "completed")).toBe(true);
+
+		const beforeResume = fake.prompts.length;
+		await service.resumeAfterRestart(swarmId, "continue");
+		await vi.waitFor(() =>
+			expect(
+				fake.prompts
+					.slice(beforeResume)
+					.some(
+						(prompt) =>
+							prompt.sessionId === workerSessionId &&
+							prompt.text === "Your last turn was cut short. Pick up where you left off.",
+					),
+			).toBe(true),
+		);
+		await vi.waitFor(() => expect(service.listSessions()[0]?.workers[0]?.state).toBe("running"));
+		expect(service.listSessions()[0]?.tasks.every((task) => task.state === "completed")).toBe(true);
+	});
+
+	it("reopens the persisted worker session when a restarted app resumes unfinished work", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		const brief = "Read the API module";
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Inspect the repo",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief, kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts.filter((prompt) => prompt.text.includes(brief))).toHaveLength(1));
+		const swarmId = service.listSessions()[0]!.id;
+		const workerSessionId = service.listSessions()[0]!.workers[0]!.sessionId!;
+		await service.pause(swarmId);
+
+		const freshService = new SwarmSessionService({
+			runtime: () => fake.runtime,
+			rootDirectory: root,
+			readSwarmSettings: () => AGENT_SWARM_CONFIGURATION.defaultValue,
+		});
+		expect(freshService.findByCoordinator("coordinator-session")?.status).toBe("paused");
+		const resumed = await freshService.resumeAfterRestart(swarmId, "continue");
+		expect(resumed.status).toBe("running");
+		await vi.waitFor(() => expect(fake.prompts.filter((prompt) => prompt.text.includes(brief))).toHaveLength(2));
+		await vi.waitFor(() => expect(freshService.listSessions()[0]?.workers[0]?.state).toBe("running"));
+		const current = freshService.listSessions()[0]!;
+		expect(current.workers[0]?.sessionId).toBe(workerSessionId);
+		expect(current.tasks[0]?.state).toBe("running");
+		expect(fake.createdConfigs.at(-1)?.sessionPath).toBe(`/sessions/${workerSessionId}.jsonl`);
 	});
 
 	it("rejects direct messages to an unknown or retired worker instead of delivering them to the coordinator", async () => {
@@ -511,6 +612,16 @@ describe("SwarmSessionService spawn", () => {
 	});
 
 	it("reports the coordinator sessions of working swarms so they are not reclaimed as idle", async () => {
+		const activity = new SwarmActivityRegistry();
+		const activityChanges: string[][] = [];
+		activity.onChanged((ids) => activityChanges.push([...ids]));
+		service = new SwarmSessionService({
+			runtime: () => fake.runtime,
+			rootDirectory: root,
+			readSwarmSettings: () => AGENT_SWARM_CONFIGURATION.defaultValue,
+			publishSessionUpdated: (session) => published.push(session),
+			activity,
+		});
 		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
 		await spawn!.execute({
 			sessionId: "coordinator-session",
@@ -525,16 +636,165 @@ describe("SwarmSessionService spawn", () => {
 		});
 		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
 		expect(service.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
+		expect(activity.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
+		expect(activity.hasWorking()).toBe(true);
 
 		const swarmId = service.listSessions()[0]!.id;
 		await service.pause(swarmId);
 		expect(service.workingCoordinatorSessionIds()).toEqual([]);
+		expect(activity.workingCoordinatorSessionIds()).toEqual([]);
 
 		await service.send(swarmId, { requestId: "req-1", text: "继续推进" });
 		expect(service.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
+		expect(activity.workingCoordinatorSessionIds()).toEqual(["coordinator-session"]);
 
 		await service.endSwarm(swarmId, "done");
 		expect(service.workingCoordinatorSessionIds()).toEqual([]);
+		expect(activity.hasWorking()).toBe(false);
+		expect(activityChanges).toEqual([["coordinator-session"], [], ["coordinator-session"], []]);
+	});
+
+	it("passes installed web tools to readonly and verifier workers", async () => {
+		const agentPlugins: AgentPluginRuntimeConfig = {
+			toolContributions: [
+				{
+					description: "Search the web",
+					handlerId: "web-access:web-search",
+					id: "web-search",
+					name: "web_search",
+					parameters: { type: "object", properties: {} },
+					pluginId: "web-access",
+					scope_use: ["conversation", "project"],
+				},
+				{
+					description: "Fetch a web page",
+					handlerId: "web-access:web-fetch",
+					id: "web-fetch",
+					name: "web_fetch",
+					parameters: { type: "object", properties: {} },
+					pluginId: "web-access",
+					scope_use: ["conversation", "project"],
+				},
+			],
+		};
+		service = new SwarmSessionService({
+			runtime: () => fake.runtime,
+			rootDirectory: root,
+			readSwarmSettings: () => AGENT_SWARM_CONFIGURATION.defaultValue,
+			publishSessionUpdated: (session) => published.push(session),
+			readAgentPlugins: () => agentPlugins,
+		});
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Research and verify",
+				workspace: "shared",
+				workers: [
+					{ name: "alpha", brief: "Search the web", kind: "readonly" },
+					{ name: "beta", brief: "Verify the result", kind: "verifier" },
+				],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(2));
+		expect(fake.createdConfigs).toHaveLength(2);
+		const overrides = fake.createdConfigs.map((config) => {
+			const agentConfiguration = config.agentConfiguration as
+				| {
+						overrides?: {
+							plugins?: string[];
+							tools?: string[];
+							mcpServers?: string[];
+						};
+				  }
+				| undefined;
+			return agentConfiguration?.overrides;
+		});
+		for (const worker of overrides) {
+			expect(worker?.plugins).toEqual(["web-access"]);
+			expect(worker?.tools).toEqual(expect.arrayContaining(["web_search", "web_fetch"]));
+			expect(worker?.mcpServers).toEqual([]);
+		}
+		expect(overrides.filter((worker) => worker?.tools?.includes("task_output"))).toHaveLength(1);
+	});
+
+	it("updates the swarm goal when a later spawn adds workers", async () => {
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "First goal",
+				workspace: "shared",
+				workers: [{ name: "alpha", brief: "Read the API module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(1));
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-2",
+			toolCallId: "call-2",
+			input: {
+				goal: "Second goal",
+				workers: [{ name: "beta", brief: "Read the UI module", kind: "readonly" }],
+			},
+			signal: new AbortController().signal,
+		});
+		const [swarm] = service.listSessions();
+		expect(swarm?.goal).toBe("Second goal");
+		expect(swarm?.workers.map((worker) => worker.handle)).toEqual(["alpha", "beta"]);
+	});
+
+	it("remeasures other workers' copies after a verifier turn ends", async () => {
+		const project = join(root, "project");
+		await mkdir(project, { recursive: true });
+		await writeFile(join(project, "a.txt"), "A");
+		vi.mocked(fake.runtime.readSessionWorkingDirectory).mockReturnValue(project);
+		const spawn = service.toolRegistrations().find(({ tool }) => tool.name === "swarm_spawn")?.tool;
+		await spawn!.execute({
+			sessionId: "coordinator-session",
+			turnId: "turn-1",
+			toolCallId: "call-1",
+			input: {
+				goal: "Build and verify",
+				workers: [
+					{ name: "builder", brief: "Write the change", kind: "general" },
+					{ name: "checker", brief: "Verify the change", kind: "verifier" },
+				],
+			},
+			signal: new AbortController().signal,
+		});
+		await vi.waitFor(() => expect(fake.prompts).toHaveLength(2));
+		await vi.waitFor(() => {
+			const current = service.listSessions()[0];
+			expect(current?.workers.every((worker) => worker.state === "running")).toBe(true);
+		});
+		const spawned = service.listSessions()[0]!;
+		const builder = spawned.workers.find((worker) => worker.handle === "builder")!;
+		const checker = spawned.workers.find((worker) => worker.handle === "checker")!;
+		expect(builder.workingCopyPath).toBeDefined();
+
+		fake.finish(builder.sessionId!);
+		await vi.waitFor(() => {
+			const worker = service.listSessions()[0]?.workers.find((candidate) => candidate.id === builder.id);
+			expect(worker?.state).toBe("completed");
+			expect(worker?.copyFingerprint).toBeDefined();
+		});
+
+		await writeFile(join(builder.workingCopyPath!, "a.txt"), "A1");
+		fake.finish(checker.sessionId!);
+		await vi.waitFor(() => {
+			const current = service.listSessions()[0]!;
+			expect(current.workers.find((worker) => worker.id === checker.id)?.state).toBe("completed");
+			const worker = current.workers.find((candidate) => candidate.id === builder.id);
+			expect(worker?.unlandedFiles).toBe(1);
+			expect(worker?.copyChangedAt).toBeDefined();
+		});
 	});
 
 	it("rejects an unknown worker model before opening the swarm", async () => {

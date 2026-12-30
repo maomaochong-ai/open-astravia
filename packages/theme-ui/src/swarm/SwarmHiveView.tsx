@@ -1,5 +1,5 @@
 import { cn } from "@astravia-org/ui/utils";
-import { type CSSProperties, type JSX, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, type CSSProperties, type JSX, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	CELL_GAP,
 	calloutCurve,
@@ -170,7 +170,7 @@ export interface SwarmHiveViewProps {
  * The swarm as a honeycomb: coordinator in the centre, workers round it in dispatch order. Cells never
  * move; a retired worker leaves an empty cell. Fill height is todo progress, the border is the state.
  */
-export function SwarmHiveView({
+export const SwarmHiveView = memo(function SwarmHiveView({
 	model,
 	labels,
 	selectedId,
@@ -223,12 +223,15 @@ export function SwarmHiveView({
 		return { x: center.x + offset.x, y: center.y + offset.y };
 	};
 
+	const resting = model.paused || model.ended;
 	const ringFor = new Map<SwarmMemberId, string>();
-	for (const callout of model.callouts) {
-		const from = byId.get(callout.from);
-		if (callout.intent === "question" && from && byId.has(callout.to)) ringFor.set(callout.to, from.color);
+	if (!model.ended) {
+		for (const callout of model.callouts) {
+			const from = byId.get(callout.from);
+			if (callout.intent === "question" && from && byId.has(callout.to)) ringFor.set(callout.to, from.color);
+		}
 	}
-	const links = model.paused
+	const links = resting
 		? []
 		: model.callouts.flatMap((callout) => {
 				const from = byId.get(callout.from);
@@ -238,10 +241,10 @@ export function SwarmHiveView({
 				const b = at(to.coord);
 				return [{ key: `${callout.from}>${callout.to}`, a, b, color: from.color, inform: callout.intent === "inform" }];
 			});
-	useMotionPhaseLock(layerRef, [links.length, ringFor.size, model.paused]);
+	useMotionPhaseLock(layerRef, [links.length, ringFor.size, resting]);
 
 	const selected = selectedId ? byId.get(selectedId) : undefined;
-	const bubbleMember = bubble && !model.paused ? byId.get(bubble.from) : undefined;
+	const bubbleMember = bubble && !resting ? byId.get(bubble.from) : undefined;
 
 	return (
 		<div className={cn("swarm-surface flex min-h-0 flex-1 flex-col", className)}>
@@ -345,7 +348,7 @@ export function SwarmHiveView({
 										data-callout-ring={ring}
 										className={cn(
 											"pointer-events-none absolute -inset-1.5 overflow-visible",
-											!model.paused && "swarm-hive-callout-ring--live",
+											!resting && "swarm-hive-callout-ring--live",
 										)}
 										viewBox={`${-CELL_W / 2 - 6} ${-R - 6} ${CELL_W + 12} ${CELL_H + 12}`}
 									>
@@ -421,7 +424,7 @@ export function SwarmHiveView({
 			<HiveDetailBar member={selected} model={model} labels={labels} />
 		</div>
 	);
-}
+});
 
 /**
  * The comb behind the cells: one tiled pattern of recessed cells between wax walls, lined up with the

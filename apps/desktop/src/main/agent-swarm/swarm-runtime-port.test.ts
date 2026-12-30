@@ -192,6 +192,39 @@ describe("SwarmRuntimePortImpl", () => {
 		expect(result.session.tasks[0]).toMatchObject({ assignedWorkerId: "worker-3", objective: "review the diff" });
 	});
 
+	it("replaces the swarm goal on a later spawn while keeping existing work", async () => {
+		const existingTask = {
+			id: "task-1",
+			title: "existing task",
+			objective: "existing task",
+			assignedWorkerId: "w1",
+			state: "running" as const,
+			createdAt: 0,
+			updatedAt: 0,
+		};
+		const h = harness(session({ goal: "first goal", tasks: [existingTask] }));
+		const result = await h.port.spawn({
+			sourceRuntimeSessionId: "coordinator-session",
+			goal: "  second goal  ",
+			workers: [{ name: "builder", brief: "keep going" }],
+		});
+		expect(result.session.goal).toBe("second goal");
+		expect(h.latest.goal).toBe("second goal");
+		expect(h.latest.workers.map((worker) => worker.id)).toEqual(["w1", "w2"]);
+		expect(h.latest.tasks[0]).toEqual(existingTask);
+		expect(h.latest.tasks).toHaveLength(2);
+		expect(h.persisted.at(-1)?.goal).toBe("second goal");
+
+		await expect(
+			h.port.spawn({
+				sourceRuntimeSessionId: "coordinator-session",
+				goal: "should not stick",
+				workers: [{ name: "builder", brief: "   " }],
+			}),
+		).rejects.toThrow("brief must not be empty");
+		expect(h.latest.goal).toBe("second goal");
+	});
+
 	it("rejects invalid spawn tasks before adding new workers", async () => {
 		const { port, deps, persisted } = harness(session());
 		await expect(
@@ -631,6 +664,50 @@ describe("SwarmRuntimePortImpl", () => {
 		await outdated.port.land({ sourceRuntimeSessionId: "coordinator-session", worker: "builder" });
 		expect(outdated.latest.landings?.[0]).toMatchObject({ verified: false, verdictOutdated: true });
 		expect(outdated.latest.board.at(-1)?.system).toMatchObject({ kind: "landed", verdict: "outdated" });
+	});
+
+	it("counts a first copy measurement with unlanded changes as newer than an earlier verifier post", async () => {
+		const trees = new Map<string, TreeSnapshot>([
+			["/work", { files: { "a.txt": "A" } }],
+			["/.copy-w1", { files: { "a.txt": "A1" } }],
+		]);
+		const h = harness(
+			session({
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "w1-session",
+						state: "completed",
+						workingCopyPath: "/.copy-w1",
+						baseSnapshot: { files: { "a.txt": "A" } },
+					},
+					{
+						id: "w2",
+						handle: "checker",
+						sessionId: "w2-session",
+						state: "completed",
+						kind: "verifier",
+					},
+				],
+				board: [
+					{
+						id: "post-1",
+						seq: 1,
+						authorWorkerId: "w2",
+						text: "Looks good @builder",
+						intent: "inform",
+						to: ["builder"],
+						source: "model",
+						timestamp: 500,
+					},
+				],
+			}),
+			trees,
+		);
+		await h.port.land({ sourceRuntimeSessionId: "coordinator-session", worker: "builder" });
+		expect(h.latest.landings?.[0]).toMatchObject({ verified: false, verdictOutdated: true });
+		expect(h.latest.board.at(-1)?.system).toMatchObject({ kind: "landed", verdict: "outdated" });
 	});
 
 	it("marks a worker blocked by a sync conflict and clears it on a later landing", async () => {

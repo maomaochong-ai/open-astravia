@@ -52,7 +52,7 @@ describe("swarm state machine", () => {
 		expect(() => transitionSwarmStatus("completed", "running")).toThrow("Invalid swarm status transition");
 	});
 
-	it("pause cascades running workers to paused and back", () => {
+	it("pause cascades running workers to paused and resume returns them to standby with unfinished turns", () => {
 		const paused = pauseSwarm(session(), 10, "app-restart");
 		expect(paused.status).toBe("paused");
 		expect(paused.pauseReason).toBe("app-restart");
@@ -60,10 +60,14 @@ describe("swarm state machine", () => {
 		expect(paused.workers.map((w) => w.state)).toEqual(["paused", "paused"]);
 		expect(paused.workers.every((w) => w.unfinishedTurn === true)).toBe(true);
 
+		expect(transitionWorkerState("paused", "idle")).toBe("idle");
+		expect(() => transitionWorkerState("paused", "running")).toThrow("Invalid swarm worker transition");
+
 		const resumed = resumeSwarm(paused, 20);
 		expect(resumed.status).toBe("running");
 		expect(resumed.pauseReason).toBeUndefined();
-		expect(resumed.workers.map((w) => w.state)).toEqual(["running", "running"]);
+		expect(resumed.workers.map((w) => w.state)).toEqual(["idle", "idle"]);
+		expect(resumed.workers.every((w) => w.unfinishedTurn === true)).toBe(true);
 	});
 
 	it("tracks workers with unlanded changes, including restored retired copies", () => {

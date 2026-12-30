@@ -1,4 +1,5 @@
-import { memberDisplayName, SWARM_COORDINATOR_ID, SwarmPanelView, type SwarmMemberId } from "@astravia-org/theme-ui/swarm";
+import { SWARM_COORDINATOR_ID, SwarmPanelView, type SwarmMemberId } from "@astravia-org/theme-ui/swarm";
+
 import { useWindowActive } from "@shared/hooks/useWindowActive";
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import { pathBasename } from "@shared/lib/utils";
@@ -6,18 +7,21 @@ import { filePreviewAtom } from "@shared/store/atoms";
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import { activityPanelOpenAtom } from "@shared/store/activity-atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { prepareSubagentRecord } from "../../conversation/services/open-subagent-record";
+import { focusInputEditor } from "../../conversation/components/input-bar/editor/inputEditorHandle";
 import { prefetchViewerPreview } from "../../conversation/services/viewer-preview-cache";
 import { swarmActionErrorMessage } from "../../agent-swarm/swarm-action-error";
 import { createSwarmLabels } from "../../agent-swarm/swarm-labels";
 import { swarmFocusRequestAtom, swarmPanelModeAtom, swarmPickedIdAtom } from "../../agent-swarm/swarm-panel-state";
+import { resolveSwarmWorkerRecordPath, swarmWorkerRecordTitle, useSwarmWorkerRecordOpener } from "../../agent-swarm/swarm-worker-record";
 import { SwarmLandingLog } from "../../agent-swarm/SwarmLandingLog";
+
 import { SwarmSwitcher } from "../../agent-swarm/SwarmSwitcher";
-import { swarmViewModelFromDocument } from "../../agent-swarm/swarm-view-model-mapping";
+import { useSwarmViewModel, useWhileLive } from "../../agent-swarm/swarm-hooks";
 import { useSwarmActivity } from "../hooks/useSwarmActivity";
 import { useActivityTabActivation } from "../registry/activation-context";
 import { useActivityRuntimeIds } from "../registry/context";
@@ -26,8 +30,11 @@ import { useActivityRuntimeIds } from "../registry/context";
 export function SwarmActivityTabPanel(): JSX.Element | null {
 	const { t } = useTranslation("agent-swarm");
 	const navigate = useNavigate();
+	const pathname = useLocation({ select: (location) => location.pathname });
+	const openRecord = useSwarmWorkerRecordOpener();
+
 	const runtimeIds = useActivityRuntimeIds();
-	const { sessions, refresh } = useSwarmActivity(runtimeIds);
+	const { sessions: liveSessions, refresh } = useSwarmActivity(runtimeIds);
 	const [mode, setMode] = useAtom(swarmPanelModeAtom);
 	const [pickedId, setPickedId] = useAtom(swarmPickedIdAtom);
 	const [focusRequest, setFocusRequest] = useAtom(swarmFocusRequestAtom);
@@ -38,6 +45,8 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 	const panelOpen = useAtomValue(activityPanelOpenAtom);
 	const windowActive = useWindowActive();
 	const labels = useMemo(() => createSwarmLabels(t), [t]);
+	// 面板被别的标签盖住或收起时没有东西可看：先按下不表，再显示时直接追上最新状态。
+	const sessions = useWhileLive(liveSessions, tabActive && panelOpen);
 
 	const latest = sessions[0];
 	const [earlierDocs, setEarlierDocs] = useState<readonly SwarmSessionDocument[]>([]);
@@ -106,7 +115,7 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 		setPickedId,
 	]);
 	const shown = pickedId ? (earlierAll.find((candidate) => candidate.id === pickedId) ?? latest) : latest;
-	const model = useMemo(() => (shown ? swarmViewModelFromDocument(shown) : null), [shown]);
+	const model = useSwarmViewModel(shown);
 	const cwd = shown?.cwd ?? "";
 
 	// 面板打开后在后台预热各工蜂记录首屏，点「查看记录」时首帧直接有内容。
@@ -130,40 +139,55 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 		[cwd, setFilePreview],
 	);
 
-	if (!latest || !shown || !model) return null;
-
-	const navigateToRecord = (path: string, title: string): void => {
-		prepareSubagentRecord(path);
-		void navigate({
-			to: "/viewer/$path",
-			params: { path: encodeURIComponent(path) },
-			search: { origin: "subagent", title },
-		});
-	};
-	const openWorker = (id: SwarmMemberId): void => {
-		if (id === SWARM_COORDINATOR_ID) return;
-		const worker = shown.workers.find((candidate) => candidate.id === id || candidate.handle === id);
-		const title = memberDisplayName(worker?.handle ?? id);
-		// 常见路径：工蜂会话路径已持久化，先导航再渲染，不等任何 IPC。
-		if (worker?.sessionPath) {
-			navigateToRecord(worker.sessionPath, title);
+	const navigateToRecord = useCallback(
+		(path: string, title: string): void => {
+			openRecord(path, title);
+		},
+		[openRecord],
+	);
+	const focusOnReturnRef = useRef(false);
+	// 从工蜂记录页点蜂后回来时输入框刚挂载，等路由回到当前对话后再聚焦。
+	useEffect(() => {
+		if (!focusOnReturnRef.current || pathname !== "/") return;
+		focusOnReturnRef.current = false;
+		focusInputEditor();
+	}, [pathname]);
+	const openCoordinator = useCallback((): void => {
+		if (pathname === "/") {
+			focusInputEditor();
 			return;
 		}
-		if (!worker) {
-			setSelectedId(id);
-			return;
-		}
-		void window.astravia.agentSwarm
-			.resolveWorkerRecordPath(shown.id, worker.id)
-			.catch(() => null)
-			.then((path) => {
+		focusOnReturnRef.current = true;
+		void navigate({ to: "/" });
+	}, [navigate, pathname]);
+	const openWorker = useCallback(
+		(id: SwarmMemberId): void => {
+			if (!shown) return;
+			if (id === SWARM_COORDINATOR_ID) {
+				openCoordinator();
+				return;
+			}
+			const worker = shown.workers.find((candidate) => candidate.id === id || candidate.handle === id);
+			const title = swarmWorkerRecordTitle(worker, id);
+			// 常见路径：工蜂会话路径已持久化，先导航再渲染，不等任何 IPC。
+			if (worker?.sessionPath) {
+				navigateToRecord(worker.sessionPath, title);
+				return;
+			}
+			if (!worker) {
+				setSelectedId(id);
+				return;
+			}
+			void resolveSwarmWorkerRecordPath(shown, worker).then((path) => {
 				if (path) navigateToRecord(path, title);
 				else setSelectedId(id);
 			});
-	};
-	const openMember = (id: SwarmMemberId): void => {
-		openWorker(id);
-	};
+		},
+		[navigateToRecord, openCoordinator, setSelectedId, shown],
+	);
+	const openMember = useCallback((id: SwarmMemberId): void => openWorker(id), [openWorker]);
+
+	if (!latest || !shown || !model) return null;
 
 	const act = async (action: (id: string) => Promise<unknown>): Promise<void> => {
 		setBusy(true);
@@ -237,7 +261,7 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 					) : undefined
 				}
 				landings={landings}
-				motionPaused={!tabActive || !panelOpen || !windowActive}
+				motionPaused={!tabActive || !panelOpen || !windowActive || model.ended || model.paused || ending}
 				className="h-full"
 			/>
 		</div>

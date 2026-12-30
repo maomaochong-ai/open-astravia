@@ -163,6 +163,8 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 					throw new Error(`Unknown swarm worker: ${item.worker}`);
 				}
 			}
+			const goal = input.goal.trim();
+			if (goal && goal !== session.goal) session = { ...session, goal };
 			if (newWorkers.length > 0) {
 				if (!this.deps.addWorkers) throw new Error(`Unknown swarm worker: ${newWorkers[0]?.name ?? ""}`);
 				session = await this.deps.addWorkers({ session, workers: newWorkers });
@@ -884,7 +886,11 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 		const base = worker.baseSnapshot ?? snapshot;
 		const files = changedPaths(base, snapshot);
 		const fingerprint = snapshotFingerprint(snapshot);
-		const changedFingerprint = worker.copyFingerprint !== undefined && worker.copyFingerprint !== fingerprint;
+		// 首次测量就发现未落地改动时也要记下时间，否则它会被误判为早于核实者的结论。
+		const changedFingerprint =
+			worker.copyFingerprint !== undefined
+				? worker.copyFingerprint !== fingerprint
+				: worker.copyChangedAt === undefined && files.length > 0;
 		const now = Date.now();
 		const updated: SwarmWorker = {
 			...worker,

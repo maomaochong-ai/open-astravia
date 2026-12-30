@@ -8,8 +8,14 @@ import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SwarmConversationCard } from "./SwarmConversationCard";
 
+const captured = vi.hoisted(() => ({ navigate: vi.fn(), prepareSubagentRecord: vi.fn() }));
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => captured.navigate }));
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => `${key}` }),
+}));
+vi.mock("@domains/conversation/services/open-subagent-record", () => ({
+	prepareSubagentRecord: (path: string) => captured.prepareSubagentRecord(path),
 }));
 
 function makeSwarm(overrides: Partial<SwarmSessionDocument> = {}): SwarmSessionDocument {
@@ -42,15 +48,19 @@ const api = {
 	resume: vi.fn(),
 	land: vi.fn(),
 	end: vi.fn(),
+	resolveWorkerRecordPath: vi.fn(),
 };
 
 beforeEach(() => {
+	captured.navigate.mockReset();
+	captured.prepareSubagentRecord.mockReset();
 	api.findByCoordinator.mockReset().mockResolvedValue(makeSwarm());
 	api.subscribe.mockReset().mockResolvedValue(() => {});
 	api.pause.mockReset().mockResolvedValue(makeSwarm({ status: "paused", updatedAt: 3 }));
 	api.resume.mockReset().mockResolvedValue(makeSwarm({ updatedAt: 4 }));
 	api.land.mockReset().mockResolvedValue(makeSwarm({ updatedAt: 4 }));
 	api.end.mockReset().mockResolvedValue(makeSwarm({ status: "completed", updatedAt: 4 }));
+	api.resolveWorkerRecordPath.mockReset().mockResolvedValue(null);
 	Object.defineProperty(window, "astravia", { configurable: true, value: { agentSwarm: api } });
 });
 
@@ -75,7 +85,54 @@ describe("SwarmConversationCard", () => {
 		expect(store.get(activityPanelTabByProjectAtom).get("/workspace/demo")).toBe("swarm");
 	});
 
-	it("opens the swarm panel focused on the worker whose entry was clicked", async () => {
+	it("opens a worker's subagent record instead of only focusing the swarm panel", async () => {
+		const store = getDefaultStore();
+		store.set(activityPanelOpenAtom, false);
+		store.set(activityPanelTabByProjectAtom, new Map());
+		store.set(swarmFocusRequestAtom, null);
+		api.findByCoordinator.mockResolvedValue(
+			makeSwarm({
+				workers: [
+					{
+						id: "w1",
+						handle: "builder",
+						sessionId: "worker-1",
+						sessionPath: "/sessions/w1.jsonl",
+						state: "running",
+					},
+					{ id: "w2", handle: "tester", sessionId: "worker-2", state: "idle" },
+					{ id: "w3", handle: "old", sessionId: "worker-3", state: "retired" },
+				],
+			}),
+		);
+		render(<SwarmConversationCard runtimeId="session-1" />);
+		expect(await screen.findByText("Ship the feature")).toBeTruthy();
+
+		document.querySelector<HTMLElement>('[data-task-owner="w1"]')!.click();
+		expect(captured.prepareSubagentRecord).toHaveBeenCalledWith("/sessions/w1.jsonl");
+		expect(captured.navigate).toHaveBeenCalledWith({
+			to: "/viewer/$path",
+			params: { path: encodeURIComponent("/sessions/w1.jsonl") },
+			search: { origin: "subagent", title: "@builder" },
+		});
+		expect(store.get(swarmFocusRequestAtom)).toBeNull();
+		expect(store.get(activityPanelOpenAtom)).toBe(false);
+
+		captured.navigate.mockClear();
+		api.resolveWorkerRecordPath.mockResolvedValueOnce("/sessions/w2.jsonl");
+		document.querySelector<HTMLElement>('[data-card-worker="w2"]')!.click();
+		await waitFor(() =>
+			expect(captured.navigate).toHaveBeenCalledWith({
+				to: "/viewer/$path",
+				params: { path: encodeURIComponent("/sessions/w2.jsonl") },
+				search: { origin: "subagent", title: "@tester" },
+			}),
+		);
+		expect(api.resolveWorkerRecordPath).toHaveBeenCalledWith("swarm-1", "w2");
+		expect(store.get(activityPanelOpenAtom)).toBe(false);
+	});
+
+	it("falls back to opening the swarm panel on the worker when its record cannot be found", async () => {
 		const store = getDefaultStore();
 		store.set(activityPanelOpenAtom, false);
 		store.set(activityPanelTabByProjectAtom, new Map());
@@ -83,19 +140,28 @@ describe("SwarmConversationCard", () => {
 		render(<SwarmConversationCard runtimeId="session-1" />);
 		expect(await screen.findByText("Ship the feature")).toBeTruthy();
 
-		document.querySelector<HTMLElement>('[data-task-owner="w1"]')!.click();
+		document.querySelector<HTMLElement>('[data-card-worker="w2"]')!.click();
+		await waitFor(() => expect(store.get(activityPanelOpenAtom)).toBe(true));
 		expect(store.get(swarmFocusRequestAtom)).toEqual({
 			coordinatorSessionId: "session-1",
 			swarmId: "swarm-1",
-			memberId: "w1",
+			memberId: "w2",
 		});
-		expect(store.get(activityPanelOpenAtom)).toBe(true);
 		expect(store.get(activityPanelTabByProjectAtom).get("/workspace/demo")).toBe("swarm");
+		expect(captured.navigate).not.toHaveBeenCalled();
+	});
 
-		store.set(swarmFocusRequestAtom, null);
-		document.querySelector<HTMLElement>('[data-card-worker="w2"]')!.click();
-		expect(store.get(swarmFocusRequestAtom)?.memberId).toBe("w2");
-		store.set(swarmFocusRequestAtom, null);
+	it("freezes the card animation while the swarm is paused or ended", async () => {
+		api.findByCoordinator.mockResolvedValue(makeSwarm({ status: "paused", updatedAt: 3 }));
+		const paused = render(<SwarmConversationCard runtimeId="session-1" />);
+		expect(await screen.findByText("Ship the feature")).toBeTruthy();
+		expect(paused.container.querySelector(".swarm-motion-paused")).not.toBeNull();
+		paused.unmount();
+
+		api.findByCoordinator.mockResolvedValue(makeSwarm({ status: "completed", updatedAt: 4 }));
+		const ended = render(<SwarmConversationCard runtimeId="session-1" />);
+		expect(await screen.findByText("Ship the feature")).toBeTruthy();
+		expect(ended.container.querySelector(".swarm-motion-paused")).not.toBeNull();
 	});
 
 	it("leaves pause, resume and end to the swarm panel", async () => {

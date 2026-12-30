@@ -36,7 +36,7 @@ export function buildSwarmSharedOperatingContext(session: SwarmSessionDocument):
 		"- Workers run in parallel and never read each other's in-progress edits; results are exchanged only through the message board and the final landing.",
 		"- Use board_post with `to` (worker handle, coordinator, or all) to reach named recipients; intent=question wakes standby recipients, inform does not. The board is public and read-only; use board_read to inspect full post history without truncation.",
 		"- A worker's final reply is posted back to the coordinator automatically; do not repost it. A worker's question to the coordinator while answering a task is delivered as inform (echo cut).",
-		"- Readonly and verifier workers do not have working copies and must not edit files; verifiers check another worker's result and run checks.",
+		"- Readonly and verifier workers do not have working copies and must not edit files; verifiers check another worker's result and run checks. When web_search and web_fetch are available, readonly and verifier workers can also use them for web research.",
 		"- A subagent is a temporary private helper, not a worker: it never appears in the roster, cannot own a task, and cannot post to the board.",
 		"</agent_swarm_operating_context>",
 	].join("\n");

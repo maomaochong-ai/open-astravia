@@ -1,12 +1,11 @@
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
-import { prepareSubagentRecord } from "@domains/conversation/services/open-subagent-record";
 import { prefetchViewerPreview } from "@domains/conversation/services/viewer-preview-cache";
 import { SwarmWorkerReplyCardView, type SwarmWorkerReplyCardLabels } from "@astravia-org/theme-ui/swarm";
-import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { createSwarmReplyCardLabels } from "./swarm-labels";
 import { swarmDirectExchanges } from "./swarm-timeline";
+import { useSwarmWorkerRecordOpener } from "./swarm-worker-record";
 import { loadSwarmByCoordinator, useLiveSwarmSessions } from "./useLiveSwarmSessions";
 
 function swarmLive(status: string): boolean {
@@ -19,7 +18,7 @@ function swarmLive(status: string): boolean {
  */
 export function SwarmReplyCards({ runtimeId }: { readonly runtimeId?: string }): JSX.Element | null {
 	const { t } = useTranslation("agent-swarm");
-	const navigate = useNavigate();
+	const openRecord = useSwarmWorkerRecordOpener();
 	const load = useCallback(
 		() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])),
 		[runtimeId],
@@ -34,14 +33,9 @@ export function SwarmReplyCards({ runtimeId }: { readonly runtimeId?: string }):
 	);
 	const openWorker = useCallback(
 		(path: string, title: string) => {
-			prepareSubagentRecord(path);
-			void navigate({
-				to: "/viewer/$path",
-				params: { path: encodeURIComponent(path) },
-				search: { origin: "subagent", title },
-			});
+			openRecord(path, title);
 		},
-		[navigate],
+		[openRecord],
 	);
 	// 后台预热有会话记录的工蜂首屏，点「查看记录」时首帧就有内容。
 	useEffect(() => {

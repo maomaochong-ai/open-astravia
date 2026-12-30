@@ -18,6 +18,7 @@ import {
 	type SwarmSessionDocument,
 	type SwarmWorker,
 } from "@astravia/agent-swarm";
+import type { AgentPluginRuntimeConfig } from "@astravia/coding-agent/plugin-runtime";
 import {
 	CODING_AGENT_BACKGROUND_TASKS_READ,
 	CODING_AGENT_SWARM_ROLE_SET,
@@ -30,6 +31,7 @@ import { readSessionSwarmOptOut } from "../conversations/session-swarm-opt-out-s
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
 import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
+import type { SwarmActivityRegistry } from "./swarm-activity.js";
 import { changedPaths, snapshotFingerprint } from "./swarm-landing.js";
 import { SwarmRuntimeManager } from "./swarm-runtime-manager.js";
 import { type SpawnWorkerDefinition, SwarmRuntimePortImpl, validateWorkerDefinitions } from "./swarm-runtime-port.js";
@@ -42,10 +44,21 @@ import { applyTree, createWorkingCopy, snapshotTree } from "./swarm-workspace.js
 
 const log = getAppLogger("agent-swarm-session-service");
 const RESERVED_WORKER_NAMES = new Set(["coordinator", "all", "user"]);
+/** 暂停/结束后恢复被中断回合的续跑提示，与上游 "Your last turn was cut short. Pick up where you left off." 对齐。 */
+const SWARM_RESUME_UNFINISHED_TURN_TEXT = "Your last turn was cut short. Pick up where you left off.";
 
 /** 还能接受工具调用与派工的蜂巢状态；已结束的蜂巢只保留供回看。 */
 function isActiveSwarm(session: SwarmSessionDocument): boolean {
 	return session.status === "running" || session.status === "paused" || session.status === "ending";
+}
+
+/** 蜂后可以空闲，只有仍有工蜂在跑或排队任务未完成时，蜂巢才算「还在干活」。 */
+function hasInFlightSwarmWork(session: SwarmSessionDocument): boolean {
+	if (session.status !== "running" && session.status !== "ending") return false;
+	return (
+		session.workers.some((worker) => worker.state === "running") ||
+		session.tasks.some((task) => task.state === "queued" || task.state === "running")
+	);
 }
 
 export interface CreateSwarmSessionOptions {
@@ -66,6 +79,8 @@ export interface SwarmSessionServiceOptions {
 	readonly rootDirectory?: string;
 	readonly publishSessionUpdated?: (session: SwarmSessionDocument) => void;
 	readonly readSwarmSettings?: () => AgentSwarmConfiguration;
+	readonly readAgentPlugins?: () => AgentPluginRuntimeConfig | undefined;
+	readonly activity?: SwarmActivityRegistry;
 }
 
 /**
@@ -116,6 +131,7 @@ export class SwarmSessionService {
 		this.runtimeManager = new SwarmRuntimeManager({
 			runtime: () => this.getRuntime(),
 			createSwarmToolRegistrations: () => this.swarmTools,
+			readAgentPlugins: this.options.readAgentPlugins,
 			commandSafety: () => {
 				const settings = this.swarmSettings();
 				return {
@@ -157,7 +173,12 @@ export class SwarmSessionService {
 		};
 	}
 
+	private syncSwarmActivity(): void {
+		this.options.activity?.reportWorkingCoordinatorSessions(this.workingCoordinatorSessionIds());
+	}
+
 	private publishSessionUpdated(session: SwarmSessionDocument): void {
+		this.syncSwarmActivity();
 		this.options.publishSessionUpdated?.(session);
 		for (const listener of this.sessionListeners.get(session.id) ?? []) {
 			try {
@@ -329,6 +350,7 @@ export class SwarmSessionService {
 			this.readSessionExecutionMode(input.sourceRuntimeSessionId) ?? "full-access",
 		);
 		await this.sessionState.persist(next);
+		this.syncSwarmActivity();
 		this.engageCoordinatorReadOnlyGate(input.sourceRuntimeSessionId);
 		log.info("swarm lazily opened by coordinator session", {
 			swarmSessionId: sessionId,
@@ -346,7 +368,13 @@ export class SwarmSessionService {
 		session: SwarmSessionDocument,
 		definitions: readonly SpawnWorkerDefinition[],
 	): Promise<SwarmSessionDocument> {
-		const current = this.sessionState.get(session.id) ?? session;
+		const persisted = this.sessionState.get(session.id);
+		// 本次 spawn 可能同时替换了蜂巢目标，保留调用方传入的最新目标。
+		const current = persisted
+			? session.goal === undefined
+				? persisted
+				: { ...persisted, goal: session.goal }
+			: session;
 		const settings = this.swarmSettings();
 		const existingHandles = new Set(current.workers.map((worker) => worker.handle));
 		for (const definition of definitions) {
@@ -672,6 +700,7 @@ export class SwarmSessionService {
 		await this.refreshWorkerMeasurement(swarmSessionId, workerId);
 		if (status === "completed") {
 			await this.handleWorkerReply(swarmSessionId, workerId, finalText);
+			await this.remeasureCopiesAfterVerifierTurn(swarmSessionId, workerId);
 			return;
 		}
 		if (status === "failed") {
@@ -682,6 +711,24 @@ export class SwarmSessionService {
 				workerId,
 				detail ? `Worker turn failed: ${detail}` : "Worker turn failed before producing a reply.",
 			);
+		}
+	}
+
+	/** 核实者可能在副本里跑测试或改文件：它的回合结束后重测其他工蜂副本，避免把核实者自己造成的改动算作已核实。 */
+	private async remeasureCopiesAfterVerifierTurn(swarmSessionId: string, workerId: string): Promise<void> {
+		const current = this.sessionState.get(swarmSessionId);
+		if (!current || current.status !== "running") return;
+		const finished = current.workers.find((worker) => worker.id === workerId);
+		if (!finished || finished.state === "retired" || finished.kind !== "verifier") return;
+		const targets = current.workers.filter(
+			(worker) =>
+				worker.id !== workerId &&
+				worker.state !== "retired" &&
+				(worker.kind ?? "general") === "general" &&
+				worker.workingCopyPath,
+		);
+		for (const worker of targets) {
+			await this.refreshWorkerMeasurement(swarmSessionId, worker.id);
 		}
 	}
 
@@ -732,7 +779,11 @@ export class SwarmSessionService {
 		const base = worker.baseSnapshot ?? snapshot;
 		const files = changedPaths(base, snapshot);
 		const fingerprint = snapshotFingerprint(snapshot);
-		const changedFingerprint = worker.copyFingerprint !== undefined && worker.copyFingerprint !== fingerprint;
+		// 首次测量就发现未落地改动时也要记下时间，否则它会被误判为早于核实者的结论。
+		const changedFingerprint =
+			worker.copyFingerprint !== undefined
+				? worker.copyFingerprint !== fingerprint
+				: worker.copyChangedAt === undefined && files.length > 0;
 		const now = Date.now();
 		return {
 			...worker,
@@ -828,7 +879,9 @@ export class SwarmSessionService {
 		// 该会话文档读回（重启后 / 另一个进程里也能恢复）。已结束的历史蜂巢不算当前蜂巢，
 		// 否则新一轮 swarm_spawn 会沿用上一轮的名额并因不能再派任务而失败。
 		const loaded = this.sessionState.loadFrom(runtimeSessionId);
-		return loaded && isActiveSwarm(loaded) ? loaded : undefined;
+		if (!loaded || !isActiveSwarm(loaded)) return undefined;
+		this.syncSwarmActivity();
+		return loaded;
 	}
 
 	async create(options: CreateSwarmSessionOptions): Promise<SwarmSessionDocument> {
@@ -891,6 +944,7 @@ export class SwarmSessionService {
 		};
 		this.swarmExecutionModes.set(sessionId, executionMode);
 		await this.sessionState.exclusive(sessionId, () => this.sessionState.persist(next));
+		this.syncSwarmActivity();
 		log.info("swarm session created", {
 			swarmSessionId: sessionId,
 			workerCount,
@@ -934,16 +988,20 @@ export class SwarmSessionService {
 		}
 		// 用户给蜂后发消息即从暂停恢复，并和面板「继续」一样重新派发未完成任务；
 		// 只改状态不重派会让被中断的工蜂永远停在 running（也无法落地）。
-		if (initial.status === "paused") await this.resume(sessionId);
+		if (initial.status === "paused") await this.resume(sessionId, { promptMerge: false });
 		return this.turnCoordinator.send(sessionId, input);
 	}
 
 	/** 仍有工蜂在工作的蜂巢对应的蜂后会话 id，供空闲回收与忙碌判定使用。 */
 	workingCoordinatorSessionIds(): readonly string[] {
-		return this.sessionState
-			.values()
-			.filter((session) => session.status === "running" || session.status === "ending")
-			.map((session) => session.coordinator.sessionId);
+		return [
+			...new Set(
+				this.sessionState
+					.values()
+					.filter(hasInFlightSwarmWork)
+					.map((session) => session.coordinator.sessionId),
+			),
+		];
 	}
 
 	/** 用户停止 = 暂停：中断所有工作中的工蜂，保留工作副本与未投递帖子。 */
@@ -975,7 +1033,7 @@ export class SwarmSessionService {
 		});
 	}
 
-	async resume(sessionId: string): Promise<SwarmSessionDocument> {
+	async resume(sessionId: string, options?: { readonly promptMerge?: boolean }): Promise<SwarmSessionDocument> {
 		const resumed = await this.sessionState.exclusive(sessionId, async () => {
 			const session = await this.readSession(sessionId);
 			if (session.status !== "paused") return undefined;
@@ -984,34 +1042,76 @@ export class SwarmSessionService {
 			return next;
 		});
 		if (!resumed) return this.readSession(sessionId);
-		await this.redispatchUnfinishedTasks(resumed);
+		// 暂停可能发生在重启后首次打开时才读回文档，内存里的只读角色与回合拦截都要补回来。
+		this.engageCoordinatorReadOnlyGate(resumed.coordinator.sessionId);
+		this.turnCoordinator.resumeSession(sessionId);
+		const started = await this.resumeUnfinishedWork(resumed);
+		// 用户发消息触发恢复时由该消息启动蜂后回合，合并检查留给回合结束后触发，避免抢先占用蜂后。
+		if (!started && options?.promptMerge !== false) await this.notifyCoordinatorMergeIfReady(sessionId);
 		return this.readSession(sessionId);
 	}
 
-	/** 暂停会中断工蜂回合；恢复时把仍在进行或排队中的任务重新派回工蜂。 */
-	private async redispatchUnfinishedTasks(session: SwarmSessionDocument): Promise<void> {
+	private async notifyCoordinatorMergeIfReady(sessionId: string): Promise<void> {
+		try {
+			await this.turnCoordinator.promptCoordinatorToMergeIfReady(sessionId);
+		} catch (error) {
+			log.warn("swarm merge notification failed", {
+				swarmSessionId: sessionId,
+				errorName: error instanceof Error ? error.name : "UnknownError",
+			});
+		}
+	}
+
+	/**
+	 * 暂停/结束会中断工蜂回合；恢复时把仍在进行或排队中的任务重新派回工蜂，
+	 * 并唤醒只带着 unfinishedTurn 标记、没有待派任务的工蜂（例如被用户私信唤醒的回合）。
+	 * 返回是否真的启动了新的工蜂回合。
+	 */
+	private async resumeUnfinishedWork(session: SwarmSessionDocument): Promise<boolean> {
 		const pending = session.tasks.filter(
 			(task) =>
 				(task.state === "running" || task.state === "queued") &&
 				task.assignedWorkerId !== undefined &&
 				session.workers.some((worker) => worker.id === task.assignedWorkerId && worker.state !== "retired"),
 		);
-		if (pending.length === 0) return;
-		try {
-			await this.getWorkerPool(session).dispatch(session, pending);
-		} catch (error) {
-			log.warn("swarm unfinished tasks could not be redispatched", {
-				swarmSessionId: session.id,
-				errorName: error instanceof Error ? error.name : "UnknownError",
-			});
+		const pendingWorkerIds = new Set(pending.map((task) => task.assignedWorkerId));
+		let started = false;
+		if (pending.length > 0) {
+			try {
+				await this.getWorkerPool(session).dispatch(session, pending);
+				started = true;
+			} catch (error) {
+				log.warn("swarm unfinished tasks could not be redispatched", {
+					swarmSessionId: session.id,
+					errorName: error instanceof Error ? error.name : "UnknownError",
+				});
+			}
 		}
+		const unfinished = session.workers.filter(
+			(worker) => worker.state !== "retired" && worker.unfinishedTurn === true && !pendingWorkerIds.has(worker.id),
+		);
+		if (unfinished.length === 0) return started;
+		const pool = this.getWorkerPool(session);
+		for (const worker of unfinished) {
+			try {
+				await pool.wake(session, worker.id, SWARM_RESUME_UNFINISHED_TURN_TEXT);
+				started = true;
+			} catch (error) {
+				log.warn("swarm unfinished worker turn could not be resumed", {
+					swarmSessionId: session.id,
+					workerId: worker.id,
+					errorName: error instanceof Error ? error.name : "UnknownError",
+				});
+			}
+		}
+		return started;
 	}
 
 	/** 普通会话收到用户新消息时，如果它就是某个暂停蜂巢的蜂后，先恢复蜂巢。 */
 	async resumeIfPausedForCoordinator(coordinatorSessionId: string): Promise<void> {
 		const session = this.findActiveForCoordinator(coordinatorSessionId);
 		if (!session || session.status !== "paused") return;
-		await this.resume(session.id);
+		await this.resume(session.id, { promptMerge: false });
 	}
 
 	/**
@@ -1030,7 +1130,9 @@ export class SwarmSessionService {
 		if (loaded) return loaded;
 		try {
 			const session = this.sessionState.loadFrom(coordinatorSessionId);
-			return session && isActiveSwarm(session) ? session : undefined;
+			if (!session || !isActiveSwarm(session)) return undefined;
+			this.syncSwarmActivity();
+			return session;
 		} catch {
 			return undefined;
 		}
@@ -1122,7 +1224,7 @@ export class SwarmSessionService {
 
 	async endSwarm(sessionId: string, summary?: string, choice?: SwarmEndChoice): Promise<SwarmSessionDocument> {
 		const session = await this.readSession(sessionId);
-		if (session.status === "completed") return session;
+		if (isTerminalStatus(session.status)) return session;
 		const result = await this.port.endSwarm({
 			sourceRuntimeSessionId: session.coordinator.sessionId,
 			sourceTurnId: `ui:${randomUUID()}`,
@@ -1131,7 +1233,9 @@ export class SwarmSessionService {
 		});
 		if (result.session.status === "running") {
 			this.engageCoordinatorReadOnlyGate(result.session.coordinator.sessionId);
-			await this.redispatchUnfinishedTasks(result.session);
+			this.turnCoordinator.resumeSession(sessionId);
+			const started = await this.resumeUnfinishedWork(result.session);
+			if (!started) await this.notifyCoordinatorMergeIfReady(sessionId);
 		}
 		return this.readSession(sessionId);
 	}
@@ -1192,6 +1296,7 @@ export class SwarmSessionService {
 				// 用户点「继续」时由 resume 重新派发未完成任务，或直接结束蜂巢。
 				const paused = pauseSwarm(loaded, Date.now(), "app-restart");
 				this.sessionState.set(paused);
+				this.syncSwarmActivity();
 				this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
 				void this.sessionState
 					.exclusive(paused.id, () => this.persistSession(paused))
@@ -1203,6 +1308,7 @@ export class SwarmSessionService {
 					});
 				return paused;
 			}
+			this.syncSwarmActivity();
 			if (loaded.status === "paused") {
 				// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。
 				this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
@@ -1258,6 +1364,7 @@ export class SwarmSessionService {
 			);
 		}
 		this.sessionState.remove(sessionId);
+		this.syncSwarmActivity();
 	}
 
 	async abort(sessionId: string): Promise<void> {
@@ -1265,5 +1372,3 @@ export class SwarmSessionService {
 		await this.turnCoordinator.abort(sessionId);
 	}
 }
-
-export const swarmSessionService = new SwarmSessionService({});

@@ -34,7 +34,7 @@ vi.mock("electron", () => ({
 		removeHandler: (channel: string) => mocks.handlers.delete(channel),
 	},
 }));
-vi.mock("../agent-swarm/swarm-session-service.js", () => ({ swarmSessionService: mocks.service }));
+vi.mock("../agent-swarm/swarm-session-service-instance.js", () => ({ swarmSessionService: mocks.service }));
 vi.mock("../conversations/swarm-sidebar-conversation-projection.js", () => ({
 	listSwarmSidebarConversations: vi.fn(async () => []),
 }));

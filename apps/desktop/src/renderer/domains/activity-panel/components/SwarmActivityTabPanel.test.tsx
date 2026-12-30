@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AGENT_SWARM_SCHEMA_VERSION, type SwarmSessionDocument } from "@astravia/agent-swarm";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,9 +9,28 @@ import {
 	swarmPickedIdAtom,
 } from "../../agent-swarm/swarm-panel-state";
 
-const captured = vi.hoisted(() => ({ navigate: vi.fn(), session: null as SwarmSessionDocument | null }));
+const captured = vi.hoisted(() => ({
+	navigate: vi.fn(),
+	pathname: "/",
+	session: null as SwarmSessionDocument | null,
+	resolveWorkerRecordPath: vi.fn(async (_swarmId: string, _workerId: string): Promise<string | null> => null),
+	prepareSubagentRecord: vi.fn(),
+	focusInputEditor: vi.fn(),
+}));
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => captured.navigate }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => captured.navigate,
+	useLocation: (options?: { select?: (location: { pathname: string }) => unknown }) => {
+		const location = { pathname: captured.pathname };
+		return options?.select ? options.select(location) : location;
+	},
+}));
+vi.mock("../../conversation/components/input-bar/editor/inputEditorHandle", () => ({
+	focusInputEditor: () => captured.focusInputEditor(),
+}));
+vi.mock("../../conversation/services/open-subagent-record", () => ({
+	prepareSubagentRecord: (path: string) => captured.prepareSubagentRecord(path),
+}));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@shared/hooks/useWindowActive", () => ({ useWindowActive: () => true }));
 vi.mock("../hooks/useSwarmActivity", () => ({
@@ -50,12 +69,17 @@ function swarm(): SwarmSessionDocument {
 beforeEach(() => {
 	captured.session = swarm();
 	captured.navigate.mockReset();
+	captured.pathname = "/";
+	captured.resolveWorkerRecordPath.mockReset();
+	captured.resolveWorkerRecordPath.mockResolvedValue(null);
+	captured.prepareSubagentRecord.mockReset();
+	captured.focusInputEditor.mockReset();
 	Object.defineProperty(window, "astravia", {
 		configurable: true,
 		value: {
 			agentSwarm: {
 				listEarlier: vi.fn(async () => []),
-				resolveWorkerRecordPath: vi.fn(async () => null),
+				resolveWorkerRecordPath: captured.resolveWorkerRecordPath,
 			},
 			session: { openViewerTail: vi.fn(async () => ({ history: [], truncated: false })) },
 		},
@@ -78,6 +102,7 @@ afterEach(() => {
 });
 
 describe("SwarmActivityTabPanel focus request", () => {
+
 	it("switches to the overview and selects the worker the conversation card was clicked on", async () => {
 		const store = getDefaultStore();
 		store.set(swarmPanelModeAtom, "hive");
@@ -106,5 +131,101 @@ describe("SwarmActivityTabPanel focus request", () => {
 		render(<SwarmActivityTabPanel />);
 		await waitFor(() => expect(store.get(swarmFocusRequestAtom)).toBeNull());
 		expect(document.querySelector('[data-swarm-overview="worker-1"]')).toBeNull();
+	});
+});
+
+describe("SwarmActivityTabPanel member navigation", () => {
+	function showHive(): void {
+		const store = getDefaultStore();
+		store.set(swarmPanelModeAtom, "hive");
+		store.set(swarmPickedIdAtom, null);
+		store.set(swarmFocusRequestAtom, null);
+	}
+
+	const memberCell = (id: string): HTMLElement =>
+		document.querySelector<HTMLElement>(`[data-member="${id}"]`)!;
+
+	it("opens a worker's subagent record from its persisted session path", () => {
+		showHive();
+		const base = swarm();
+		captured.session = {
+			...base,
+			workers: [
+				{ ...base.workers[0]!, sessionPath: "/sessions/w1.jsonl" },
+				base.workers[1]!,
+			],
+		};
+		render(<SwarmActivityTabPanel />);
+
+		fireEvent.click(memberCell("worker-1"));
+		fireEvent.click(memberCell("worker-1"));
+
+		expect(captured.prepareSubagentRecord).toHaveBeenCalledWith("/sessions/w1.jsonl");
+		expect(captured.navigate).toHaveBeenCalledWith({
+			to: "/viewer/$path",
+			params: { path: encodeURIComponent("/sessions/w1.jsonl") },
+			search: { origin: "subagent", title: "@builder" },
+		});
+		expect(captured.resolveWorkerRecordPath).not.toHaveBeenCalled();
+	});
+
+	it("resolves a runtime-only worker, and selects it instead of navigating when no record exists", async () => {
+		showHive();
+		captured.resolveWorkerRecordPath.mockResolvedValueOnce("/sessions/w2.jsonl");
+		render(<SwarmActivityTabPanel />);
+
+		fireEvent.click(memberCell("worker-2"));
+		fireEvent.click(memberCell("worker-2"));
+		await waitFor(() =>
+			expect(captured.navigate).toHaveBeenCalledWith({
+				to: "/viewer/$path",
+				params: { path: encodeURIComponent("/sessions/w2.jsonl") },
+				search: { origin: "subagent", title: "@tester" },
+			}),
+		);
+		expect(captured.resolveWorkerRecordPath).toHaveBeenCalledWith("swarm-1", "worker-2");
+		cleanup();
+
+		captured.navigate.mockClear();
+		captured.resolveWorkerRecordPath.mockResolvedValue(null);
+		showHive();
+		render(<SwarmActivityTabPanel />);
+		fireEvent.click(memberCell("worker-2"));
+		fireEvent.click(memberCell("worker-2"));
+		await waitFor(() =>
+			expect(memberCell("worker-2").getAttribute("aria-pressed")).toBe("true"),
+		);
+		expect(captured.navigate).not.toHaveBeenCalled();
+	});
+
+	it("returns to the current conversation and focuses its input when the queen is opened from a record", async () => {
+		showHive();
+		captured.pathname = `/viewer/${encodeURIComponent("/sessions/w1.jsonl")}`;
+		const view = render(<SwarmActivityTabPanel />);
+
+		fireEvent.click(memberCell("coordinator"));
+		fireEvent.click(memberCell("coordinator"));
+		expect(captured.navigate).toHaveBeenCalledWith({ to: "/" });
+		expect(captured.focusInputEditor).not.toHaveBeenCalled();
+
+		captured.pathname = "/";
+		view.rerender(<SwarmActivityTabPanel />);
+		await waitFor(() => expect(captured.focusInputEditor).toHaveBeenCalledTimes(1));
+
+		fireEvent.click(memberCell("coordinator"));
+		expect(captured.focusInputEditor).toHaveBeenCalledTimes(2);
+		expect(captured.navigate).toHaveBeenCalledTimes(1);
+	});
+
+	it("freezes panel motion while the swarm is ending or finished", () => {
+		const base = swarm();
+		captured.session = { ...base, status: "ending" };
+		const view = render(<SwarmActivityTabPanel />);
+		expect(view.container.querySelector(".swarm-motion-paused")).not.toBeNull();
+		view.unmount();
+
+		captured.session = { ...base, status: "completed" };
+		render(<SwarmActivityTabPanel />);
+		expect(document.querySelector(".swarm-motion-paused")).not.toBeNull();
 	});
 });

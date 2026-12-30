@@ -33,6 +33,7 @@ describe("swarm operating context", () => {
 		expect(shared).toContain("@builder");
 		expect(shared).toContain("@researcher");
 		expect(shared).toContain("file-level three-way merge");
+		expect(shared).toContain("web_search and web_fetch");
 	});
 
 	it("teaches the coordinator the aligned lifecycle tools", () => {

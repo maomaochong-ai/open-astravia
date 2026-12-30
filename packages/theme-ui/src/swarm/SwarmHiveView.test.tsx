@@ -169,6 +169,25 @@ describe("SwarmHiveView call-outs", () => {
 		for (const member of host.querySelectorAll<HTMLElement>("[data-member]"))
 			expect(member.querySelector("[data-badge]")?.getAttribute("data-badge")).toBe("paused");
 	});
+
+	it("stops curves, rings and bubbles for a finished swarm", () => {
+		vi.useFakeTimers();
+		const model = prototypeSwarm({
+			workers: [...prototypeSwarm().workers, worker("far", 9, { kind: "working" })],
+			callouts: [{ from: "frontend", to: "far", intent: "question" }],
+		});
+		render(model);
+		render({
+			...model,
+			ended: true,
+			workers: model.workers.map((entry) => ({ ...entry, status: { kind: "retired" as const } })),
+			posts: [...model.posts, message(46, "frontend", "Done")],
+		});
+		expect(host.querySelector("[data-callout-link]")).toBeNull();
+		expect(cell("far")?.querySelector("[data-callout-ring]")).toBeNull();
+		expect(host.querySelector("[data-bubble]")).toBeNull();
+		expect(cell("far")?.getAttribute("aria-label")).toBe("@far, Retired");
+	});
 });
 
 describe("SwarmHiveView bubble", () => {

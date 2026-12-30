@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SendSwarmMessageInput, SwarmEndChoice, SwarmSessionDocument } from "@astravia/agent-swarm";
 import type { SessionExecutionMode } from "@astravia/runtime-core";
 import { ipcMain } from "electron";
-import { swarmSessionService } from "../agent-swarm/swarm-session-service.js";
+import { swarmSessionService } from "../agent-swarm/swarm-session-service-instance.js";
 import { listSwarmSidebarConversations } from "../conversations/swarm-sidebar-conversation-projection.js";
 import { getAppLogger } from "../logger.js";
 

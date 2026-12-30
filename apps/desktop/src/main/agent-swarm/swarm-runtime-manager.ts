@@ -6,6 +6,7 @@ import {
 	buildSwarmSharedOperatingContext,
 	buildSwarmWorkerOperatingContext,
 } from "@astravia/agent-swarm";
+import type { AgentPluginRuntimeConfig } from "@astravia/coding-agent/plugin-runtime";
 import type { CodingAgentRuntimeToolRegistration } from "@astravia/coding-agent/runtime";
 import { CODING_AGENT_SWARM_ROLE_SET } from "@astravia/coding-agent/session-extensions";
 import type { RuntimeHost, SessionExecutionMode } from "@astravia/runtime-core";
@@ -24,6 +25,8 @@ export interface SwarmRuntimeManagerOptions {
 		readonly dangerousCommandFlags: readonly string[];
 		readonly sandboxReadOnlyPaths: readonly string[];
 	};
+	/** 当前已启用插件快照；只读/核实工蜂据此获得已安装的网页只读工具。 */
+	readonly readAgentPlugins?: () => AgentPluginRuntimeConfig | undefined;
 }
 
 /**
@@ -82,6 +85,7 @@ export class SwarmRuntimeManager {
 			{
 				cwd,
 				sessionDir: workerSessionDir,
+				...(worker.sessionPath ? { sessionPath: worker.sessionPath } : {}),
 				executionMode,
 				automaticRetry: false,
 				includeAgentSkills: false,
@@ -89,7 +93,10 @@ export class SwarmRuntimeManager {
 				systemPromptCachePrefixAddon: buildSwarmSharedOperatingContext(session),
 				promptCacheKey: `swarm-worker:${session.id}:${worker.id}`,
 				...(worker.todos?.length ? { initialTodos: worker.todos } : {}),
-				agentConfiguration: { template: null, overrides: swarmWorkerAgentOverrides(worker.kind) },
+				agentConfiguration: {
+					template: null,
+					overrides: swarmWorkerAgentOverrides(worker.kind, process.platform, this.options.readAgentPlugins?.()),
+				},
 				...(safety
 					? {
 							commandSafety: {

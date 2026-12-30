@@ -1,6 +1,6 @@
 import { lazy } from "react";
 import { useTranslation } from "react-i18next";
-import { swarmViewModelFromDocument } from "../../agent-swarm/swarm-view-model-mapping";
+import { swarmBusyWorkerCount } from "../../agent-swarm/swarm-view-model-mapping";
 import { useSwarmActivity } from "../hooks/useSwarmActivity";
 import { useActivityRuntimeIds } from "../registry/context";
 import type { ActivityTabDefinition } from "../registry/types";
@@ -20,10 +20,7 @@ export const swarmTabDefinition: ActivityTabDefinition = {
 		const runtimeIds = useActivityRuntimeIds();
 		const { session } = useSwarmActivity(runtimeIds);
 		if (!session) return null;
-		const model = swarmViewModelFromDocument(session);
-		const busy = model.workers.filter(
-			(worker) => worker.status.kind === "working" || worker.status.kind === "waiting",
-		).length;
+		const busy = swarmBusyWorkerCount(session);
 		return {
 			label: (t as unknown as (key: string) => string)("tab"),
 			icon: "icon-[mdi--beehive-outline]",

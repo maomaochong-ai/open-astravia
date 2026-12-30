@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@astravia-org/ui/utils";
-import { type JSX, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type JSX, type MouseEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ScrollFade } from "../shared/ScrollFade";
 import { PixelBee } from "./PixelBee";
 import { beeTextColor, SWARM_COORDINATOR_COLOR, swarmWorkerColor } from "./pixel-bee-data";
@@ -17,6 +17,8 @@ import {
 import "./swarm.css";
 
 const ESTIMATED_POST_HEIGHT = 64;
+/** Rows kept ready past each edge; every row parses its Markdown, so this is what opening the board costs. */
+const OVERSCAN_POSTS = 3;
 const PIN_BOTTOM_TOLERANCE_PX = 24;
 const VIRTUAL_INITIAL_RECT = { width: 400, height: 480 } as const;
 
@@ -29,19 +31,51 @@ export interface SwarmBoardViewProps {
 }
 
 /** The board: what the members said to each other, oldest first. */
-export function SwarmBoardView({ model, labels, onOpenWorker, className }: SwarmBoardViewProps): JSX.Element {
-	const workersById = useMemo(() => new Map(model.workers.map((worker) => [worker.id, worker])), [model.workers]);
+export const SwarmBoardView = memo(function SwarmBoardView({
+	model,
+	labels,
+	onOpenWorker,
+	className,
+}: SwarmBoardViewProps): JSX.Element {
+	const speakers = useSpeakers(model.workers);
 	return (
 		<div className={cn("swarm-surface flex min-h-0 flex-1 flex-col", className)}>
 			<SwarmPostFeed
 				posts={model.posts}
 				callouts={model.callouts}
-				workersById={workersById}
+				speakers={speakers}
 				labels={labels}
 				onOpenWorker={onOpenWorker}
 			/>
 		</div>
 	);
+});
+
+/** What a post shows of a worker. */
+type SwarmSpeaker = Pick<SwarmWorkerView, "id" | "name" | "dispatchIndex" | "hasSession">;
+type SwarmSpeakers = ReadonlyMap<SwarmMemberId, SwarmSpeaker>;
+
+/** Keeps its identity while workers only change state, todos or cost: none of that shows on a post. */
+function useSpeakers(workers: readonly SwarmWorkerView[]): SwarmSpeakers {
+	const previous = useRef<SwarmSpeakers>(new Map());
+	const speakers = useMemo(() => {
+		const known = previous.current;
+		const same =
+			known.size === workers.length &&
+			workers.every(({ id, name, dispatchIndex, hasSession }) => {
+				const speaker = known.get(id);
+				return speaker?.name === name && speaker.dispatchIndex === dispatchIndex && speaker.hasSession === hasSession;
+			});
+		return same
+			? known
+			: new Map(
+					workers.map(({ id, name, dispatchIndex, hasSession }) => [id, { id, name, dispatchIndex, hasSession }]),
+				);
+	}, [workers]);
+	useEffect(() => {
+		previous.current = speakers;
+	}, [speakers]);
+	return speakers;
 }
 
 /**
@@ -79,13 +113,13 @@ function awaitingTargets(
 function SwarmPostFeed({
 	posts,
 	callouts,
-	workersById,
+	speakers,
 	labels,
 	onOpenWorker,
 }: {
 	readonly posts: readonly SwarmPostView[];
 	readonly callouts: readonly SwarmCallout[];
-	readonly workersById: ReadonlyMap<SwarmMemberId, SwarmWorkerView>;
+	readonly speakers: SwarmSpeakers;
 	readonly labels: SwarmLabels;
 	readonly onOpenWorker: (id: SwarmMemberId) => void;
 }): JSX.Element {
@@ -102,10 +136,20 @@ function SwarmPostFeed({
 		estimateSize: () => ESTIMATED_POST_HEIGHT,
 		measureElement: (element) => element.getBoundingClientRect().height || ESTIMATED_POST_HEIGHT,
 		getItemKey: (index) => posts[index]?.seq ?? index,
-		overscan: 8,
+		overscan: OVERSCAN_POSTS,
+		// The board opens at its newest post; without this the first render lays out the oldest ones and drops them.
+		initialOffset: () => Math.max(0, posts.length * ESTIMATED_POST_HEIGHT - VIRTUAL_INITIAL_RECT.height),
 		initialRect: VIRTUAL_INITIAL_RECT,
 		useFlushSync: false,
 	});
+
+	const toggle = useCallback((seq: number) => {
+		setExpanded((current) => {
+			const next = new Set(current);
+			if (!next.delete(seq)) next.add(seq);
+			return next;
+		});
+	}, []);
 
 	const scrollToBottom = useCallback(() => {
 		if (posts.length > 0) virtualizer.scrollToIndex(posts.length - 1, { align: "end" });
@@ -166,17 +210,11 @@ function SwarmPostFeed({
 								<SwarmPost
 									post={post}
 									awaiting={awaiting.get(post.seq) ?? NO_TARGETS}
-									workersById={workersById}
+									speakers={speakers}
 									labels={labels}
 									onOpenWorker={onOpenWorker}
 									expanded={expanded.has(post.seq)}
-									onToggle={() =>
-										setExpanded((current) => {
-											const next = new Set(current);
-											if (!next.delete(post.seq)) next.add(post.seq);
-											return next;
-										})
-									}
+									onToggle={toggle}
 								/>
 							</div>
 						);
@@ -200,26 +238,26 @@ function SwarmPostFeed({
 
 const NO_TARGETS: readonly SwarmMemberId[] = [];
 
-function memberName(id: SwarmMemberId, workersById: ReadonlyMap<SwarmMemberId, SwarmWorkerView>, labels: SwarmLabels) {
+function memberName(id: SwarmMemberId, speakers: SwarmSpeakers, labels: SwarmLabels) {
 	if (id === SWARM_COORDINATOR_ID) return labels.coordinator;
-	return memberDisplayName(workersById.get(id)?.name ?? id);
+	return memberDisplayName(speakers.get(id)?.name ?? id);
 }
 
-function mentionName(id: SwarmMemberId, workersById: ReadonlyMap<SwarmMemberId, SwarmWorkerView>, labels: SwarmLabels) {
-	return id === SWARM_COORDINATOR_ID ? `@${labels.coordinator}` : memberName(id, workersById, labels);
+function mentionName(id: SwarmMemberId, speakers: SwarmSpeakers, labels: SwarmLabels) {
+	return id === SWARM_COORDINATOR_ID ? `@${labels.coordinator}` : memberName(id, speakers, labels);
 }
 
 /** A member keeps its bee's colour on the board after it retires: the colour says who spoke, not its state. */
-function memberColor(id: SwarmMemberId, workersById: ReadonlyMap<SwarmMemberId, SwarmWorkerView>): string {
+function memberColor(id: SwarmMemberId, speakers: SwarmSpeakers): string {
 	if (id === SWARM_COORDINATOR_ID) return beeTextColor(SWARM_COORDINATOR_COLOR);
-	const worker = workersById.get(id);
+	const worker = speakers.get(id);
 	return worker ? beeTextColor(swarmWorkerColor(worker.dispatchIndex)) : "var(--muted-foreground)";
 }
 
-function SwarmPost({
+const SwarmPost = memo(function SwarmPost({
 	post,
 	awaiting,
-	workersById,
+	speakers,
 	labels,
 	onOpenWorker,
 	expanded,
@@ -227,11 +265,11 @@ function SwarmPost({
 }: {
 	readonly post: SwarmPostView;
 	readonly awaiting: readonly SwarmMemberId[];
-	readonly workersById: ReadonlyMap<SwarmMemberId, SwarmWorkerView>;
+	readonly speakers: SwarmSpeakers;
 	readonly labels: SwarmLabels;
 	readonly onOpenWorker: (id: SwarmMemberId) => void;
 	readonly expanded: boolean;
-	readonly onToggle: () => void;
+	readonly onToggle: (seq: number) => void;
 }): JSX.Element {
 	if (post.kind === "system") {
 		return (
@@ -241,17 +279,17 @@ function SwarmPost({
 		);
 	}
 	const fromQueen = post.from === SWARM_COORDINATOR_ID;
-	const author = workersById.get(post.from);
+	const author = speakers.get(post.from);
 	// What a worker said leads to its session; what the queen said, to the first worker she said it to.
-	const subject = [post.from, ...post.to].map((id) => workersById.get(id)).find((worker) => worker?.hasSession);
+	const subject = [post.from, ...post.to].map((id) => speakers.get(id)).find((worker) => worker?.hasSession);
 	const openSubject = (event: MouseEvent<HTMLElement>) => {
 		// Links, names and 「展开」 inside the post keep their own click, and dragging over text selects it.
 		if (!subject || (event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
 		onOpenWorker(subject.id);
 	};
 	const nameOf = (id: SwarmMemberId, text: string, attributes: Readonly<Record<string, string>>, className: string) => {
-		const style = { color: memberColor(id, workersById) };
-		return workersById.get(id)?.hasSession ? (
+		const style = { color: memberColor(id, speakers) };
+		return speakers.get(id)?.hasSession ? (
 			<button
 				key={id}
 				type="button"
@@ -285,20 +323,20 @@ function SwarmPost({
 				size={22}
 			/>
 			<div data-post-header className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] leading-[22px]">
-				{nameOf(post.from, memberName(post.from, workersById, labels), { "data-post-author": "" }, "font-semibold")}
+				{nameOf(post.from, memberName(post.from, speakers, labels), { "data-post-author": "" }, "font-semibold")}
 				<span data-intent={post.intent} className="text-muted-foreground">
 					{labels.intent[post.intent]}
 				</span>
-				{post.to.map((id) => nameOf(id, mentionName(id, workersById, labels), { "data-mention": id }, "font-medium"))}
+				{post.to.map((id) => nameOf(id, mentionName(id, speakers, labels), { "data-mention": id }, "font-medium"))}
 			</div>
 			<div className="col-start-2 flex min-w-0 flex-col">
-				<SwarmMarkdown text={post.text} labels={labels} expanded={expanded} onToggle={onToggle} />
+				<SwarmMarkdown text={post.text} labels={labels} expanded={expanded} onToggle={() => onToggle(post.seq)} />
 				{awaiting.length > 0 ? (
 					<span data-awaiting className="mt-1 text-[11px] text-muted-foreground">
-						{labels.awaitingReply(awaiting.map((id) => mentionName(id, workersById, labels)).join(" "))}
+						{labels.awaitingReply(awaiting.map((id) => mentionName(id, speakers, labels)).join(" "))}
 					</span>
 				) : null}
 			</div>
 		</div>
 	);
-}
+});
