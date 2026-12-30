@@ -824,13 +824,17 @@ export class SwarmSessionService {
 	}
 
 	private async persistSession(session: SwarmSessionDocument): Promise<void> {
+		const existing = this.sessionState.get(session.id);
+		// 乱序到达的旧状态（例如重启暂停的异步落盘晚于用户结束）不能覆盖更新的状态。
+		if (existing && session.updatedAt < existing.updatedAt) return;
 		await this.sessionState.persist(session);
 		if (isTerminalStatus(session.status)) {
 			// 先撤回尚未开始的蜂巢自动消息，再释放蜂后角色；否则旧消息会在工具已隐藏后才跑。
 			this.turnCoordinator.cancelQueuedPrompts(session.id);
 			this.releaseCoordinatorReadOnlyGate(session);
 		}
-		this.publishSessionUpdated(session);
+		// 始终广播缓存里的最新状态：并发的旧快照不能把界面拉回运行/暂停。
+		this.publishSessionUpdated(this.sessionState.get(session.id) ?? session);
 	}
 
 	/** 开巢后把普通蜂后会话切到只读蜂后角色：写工作只能交给工蜂。 */
@@ -876,12 +880,15 @@ export class SwarmSessionService {
 			.sort((left, right) => right.updatedAt - left.updatedAt)[0];
 		if (active) return active;
 		// 蜂后=普通会话时，蜂群状态作为 custom 记录写进普通会话；内存未命中就按
-		// 该会话文档读回（重启后 / 另一个进程里也能恢复）。已结束的历史蜂巢不算当前蜂巢，
-		// 否则新一轮 swarm_spawn 会沿用上一轮的名额并因不能再派任务而失败。
-		const loaded = this.sessionState.loadFrom(runtimeSessionId);
-		if (!loaded || !isActiveSwarm(loaded)) return undefined;
-		this.syncSwarmActivity();
-		return loaded;
+		// 该会话文档读回（重启后 / 另一个进程里也能恢复），同样按重启语义归一为暂停，
+		// 不能让磁盘上的 running 状态绕过重启舞台直接接受工具调用。
+		// 已结束的历史蜂巢不算当前蜂巢，否则新一轮 swarm_spawn 会沿用上一轮的名额并因不能再派任务而失败。
+		try {
+			const loaded = this.loadCoordinatorFromDisk(runtimeSessionId);
+			return loaded && isActiveSwarm(loaded) ? loaded : undefined;
+		} catch {
+			return undefined;
+		}
 	}
 
 	async create(options: CreateSwarmSessionOptions): Promise<SwarmSessionDocument> {
@@ -988,7 +995,13 @@ export class SwarmSessionService {
 		}
 		// 用户给蜂后发消息即从暂停恢复，并和面板「继续」一样重新派发未完成任务；
 		// 只改状态不重派会让被中断的工蜂永远停在 running（也无法落地）。
-		if (initial.status === "paused") await this.resume(sessionId, { promptMerge: false });
+		// 重启后停在 app-restart 的蜂巢必须由用户明确选择继续或结束，不能因为一条普通消息复活。
+		if (initial.status === "paused") {
+			if (initial.pauseReason === "app-restart") {
+				throw new Error("Swarm is paused after an app restart; resume it explicitly before sending messages.");
+			}
+			await this.resume(sessionId, { promptMerge: false });
+		}
 		return this.turnCoordinator.send(sessionId, input);
 	}
 
@@ -1046,8 +1059,9 @@ export class SwarmSessionService {
 		this.engageCoordinatorReadOnlyGate(resumed.coordinator.sessionId);
 		this.turnCoordinator.resumeSession(sessionId);
 		const started = await this.resumeUnfinishedWork(resumed);
+		// 合并检查必须在后台进行：它会等蜂后整个回合结束，IPC 若 await 它就会卡住整个舞台。
 		// 用户发消息触发恢复时由该消息启动蜂后回合，合并检查留给回合结束后触发，避免抢先占用蜂后。
-		if (!started && options?.promptMerge !== false) await this.notifyCoordinatorMergeIfReady(sessionId);
+		if (!started && options?.promptMerge !== false) void this.notifyCoordinatorMergeIfReady(sessionId);
 		return this.readSession(sessionId);
 	}
 
@@ -1107,10 +1121,15 @@ export class SwarmSessionService {
 		return started;
 	}
 
-	/** 普通会话收到用户新消息时，如果它就是某个暂停蜂巢的蜂后，先恢复蜂巢。 */
+	/**
+	 * 普通会话收到用户新消息时，如果它就是某个暂停蜂巢的蜂后，先恢复蜂巢。
+	 * 重启后从磁盘读回的蜂巢（pauseReason=app-restart）不在此列：
+	 * 它必须等用户在重启舞台或蜂群面板里明确点「继续」。
+	 */
 	async resumeIfPausedForCoordinator(coordinatorSessionId: string): Promise<void> {
 		const session = this.findActiveForCoordinator(coordinatorSessionId);
 		if (!session || session.status !== "paused") return;
+		if (session.pauseReason === "app-restart") return;
 		await this.resume(session.id, { promptMerge: false });
 	}
 
@@ -1124,15 +1143,13 @@ export class SwarmSessionService {
 		await this.pause(session.id);
 	}
 
-	/** 先查内存；未加载时从会话文档里读回（不触发重启暂停流程），供停止/恢复入口使用。 */
+	/** 先查内存；未加载时按重启语义从会话文档读回，供停止/恢复入口使用。 */
 	private findActiveForCoordinator(coordinatorSessionId: string): SwarmSessionDocument | undefined {
 		const loaded = this.findLoadedByCoordinator(coordinatorSessionId);
 		if (loaded) return loaded;
 		try {
-			const session = this.sessionState.loadFrom(coordinatorSessionId);
-			if (!session || !isActiveSwarm(session)) return undefined;
-			this.syncSwarmActivity();
-			return session;
+			const session = this.loadCoordinatorFromDisk(coordinatorSessionId);
+			return session && isActiveSwarm(session) ? session : undefined;
 		} catch {
 			return undefined;
 		}
@@ -1235,7 +1252,7 @@ export class SwarmSessionService {
 			this.engageCoordinatorReadOnlyGate(result.session.coordinator.sessionId);
 			this.turnCoordinator.resumeSession(sessionId);
 			const started = await this.resumeUnfinishedWork(result.session);
-			if (!started) await this.notifyCoordinatorMergeIfReady(sessionId);
+			if (!started) void this.notifyCoordinatorMergeIfReady(sessionId);
 		}
 		return this.readSession(sessionId);
 	}
@@ -1279,6 +1296,36 @@ export class SwarmSessionService {
 	}
 
 	/**
+	 * 从磁盘会话文档读回蜂巢并按重启语义归一：上一轮的 running 不能假装还在跑，
+	 * 统一转成 paused + pauseReason=app-restart，等用户明确选择继续或结束。
+	 */
+	private loadCoordinatorFromDisk(coordinatorSessionId: string): SwarmSessionDocument | undefined {
+		const loaded = this.sessionState.loadFrom(coordinatorSessionId);
+		if (!loaded) return undefined;
+		if (loaded.status === "running") {
+			const paused = pauseSwarm(loaded, Date.now(), "app-restart");
+			this.sessionState.set(paused);
+			this.syncSwarmActivity();
+			this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
+			void this.sessionState
+				.exclusive(paused.id, () => this.persistSession(paused))
+				.catch((error: unknown) => {
+					log.warn("restarted swarm could not be paused cleanly", {
+						swarmSessionId: paused.id,
+						errorName: error instanceof Error ? error.name : "UnknownError",
+					});
+				});
+			return paused;
+		}
+		this.syncSwarmActivity();
+		if (loaded.status === "paused") {
+			// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。
+			this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
+		}
+		return loaded;
+	}
+
+	/**
 	 * 按蜂后所在普通会话 id 查找蜂巢。重启后内存缓存为空，此时从该会话文档里
 	 * 恢复最近一条蜂巢状态，避免对话页卡片与活动面板在重启后消失。
 	 */
@@ -1289,31 +1336,7 @@ export class SwarmSessionService {
 			.sort((left, right) => right.updatedAt - left.updatedAt)[0];
 		if (cached) return cached;
 		try {
-			const loaded = this.sessionState.loadFrom(coordinatorSessionId);
-			if (!loaded) return undefined;
-			if (loaded.status === "running") {
-				// 重启后上一轮的工蜂子会话已经不在，不能假装还在跑：先停在暂停态，
-				// 用户点「继续」时由 resume 重新派发未完成任务，或直接结束蜂巢。
-				const paused = pauseSwarm(loaded, Date.now(), "app-restart");
-				this.sessionState.set(paused);
-				this.syncSwarmActivity();
-				this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
-				void this.sessionState
-					.exclusive(paused.id, () => this.persistSession(paused))
-					.catch((error: unknown) => {
-						log.warn("restarted swarm could not be paused cleanly", {
-							swarmSessionId: paused.id,
-							errorName: error instanceof Error ? error.name : "UnknownError",
-						});
-					});
-				return paused;
-			}
-			this.syncSwarmActivity();
-			if (loaded.status === "paused") {
-				// 重启后蜂后会话重新打开时补回只读角色（角色只在运行期内存里）。
-				this.engageCoordinatorReadOnlyGate(coordinatorSessionId);
-			}
-			return loaded;
+			return this.loadCoordinatorFromDisk(coordinatorSessionId);
 		} catch {
 			return undefined;
 		}

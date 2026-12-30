@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { AGENT_SWARM_SCHEMA_VERSION, type SwarmSessionDocument } from "@astravia/agent-swarm";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	swarmEndRequestAtom,
 	swarmFocusRequestAtom,
 	swarmPanelModeAtom,
 	swarmPickedIdAtom,
@@ -227,5 +228,26 @@ describe("SwarmActivityTabPanel member navigation", () => {
 		captured.session = { ...base, status: "completed" };
 		render(<SwarmActivityTabPanel />);
 		expect(document.querySelector(".swarm-motion-paused")).not.toBeNull();
+	});
+});
+
+describe("SwarmActivityTabPanel ending", () => {
+	it("asks the end stage for a decision instead of forcing the swarm into ending", async () => {
+		const store = getDefaultStore();
+		store.set(swarmEndRequestAtom, null);
+		store.set(swarmPanelModeAtom, "overview");
+		store.set(swarmPickedIdAtom, null);
+		store.set(swarmFocusRequestAtom, null);
+		const end = vi.fn(async () => swarm());
+		Object.assign(window.astravia.agentSwarm, { end });
+		render(<SwarmActivityTabPanel />);
+		fireEvent.click(await screen.findByText("endSwarm"));
+		await waitFor(() =>
+			expect(store.get(swarmEndRequestAtom)).toEqual({
+				coordinatorSessionId: "runtime-1",
+				swarmId: "swarm-1",
+			}),
+		);
+		expect(end).not.toHaveBeenCalled();
 	});
 });

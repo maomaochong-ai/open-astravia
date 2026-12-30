@@ -682,7 +682,10 @@ export class SwarmRuntimePortImpl implements SwarmRuntimePort {
 			const awaiting = workersAwaitingLanding(next);
 			if (input.choice) {
 				const working = await this.applyEndChoice(next, awaiting, input.choice, now);
-				const finished = this.finishEndingIfDone(working.session, now);
+				// 选择可能直接来自运行中/暂停的蜂巢（活动面板先请求结束再在舞台选），
+				// 这里统一进入结束流程，把所有未处理工蜂退役后才算完成。
+				const finishing: SwarmSessionDocument = { ...working.session, status: "ending", updatedAt: now };
+				const finished = this.finishEndingIfDone(finishing, now);
 				await this.deps.persist(finished);
 				if (working.failures.length > 0) throw new Error(working.failures.join("\n"));
 				return { session: finished };

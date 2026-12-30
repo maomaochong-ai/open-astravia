@@ -16,7 +16,12 @@ import { focusInputEditor } from "../../conversation/components/input-bar/editor
 import { prefetchViewerPreview } from "../../conversation/services/viewer-preview-cache";
 import { swarmActionErrorMessage } from "../../agent-swarm/swarm-action-error";
 import { createSwarmLabels } from "../../agent-swarm/swarm-labels";
-import { swarmFocusRequestAtom, swarmPanelModeAtom, swarmPickedIdAtom } from "../../agent-swarm/swarm-panel-state";
+import {
+	swarmEndRequestAtom,
+	swarmFocusRequestAtom,
+	swarmPanelModeAtom,
+	swarmPickedIdAtom,
+} from "../../agent-swarm/swarm-panel-state";
 import { resolveSwarmWorkerRecordPath, swarmWorkerRecordTitle, useSwarmWorkerRecordOpener } from "../../agent-swarm/swarm-worker-record";
 import { SwarmLandingLog } from "../../agent-swarm/SwarmLandingLog";
 
@@ -38,6 +43,7 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 	const [mode, setMode] = useAtom(swarmPanelModeAtom);
 	const [pickedId, setPickedId] = useAtom(swarmPickedIdAtom);
 	const [focusRequest, setFocusRequest] = useAtom(swarmFocusRequestAtom);
+	const setEndRequest = useSetAtom(swarmEndRequestAtom);
 	const [selectedId, setSelectedId] = useState<SwarmMemberId | null>(null);
 	const [busy, setBusy] = useState(false);
 	const setFilePreview = useSetAtom(filePreviewAtom);
@@ -246,7 +252,11 @@ export function SwarmActivityTabPanel(): JSX.Element | null {
 				}
 				onEndSwarm={
 					(running || paused) && !ending && !busy
-						? () => void act((id) => window.astravia.agentSwarm.end(id))
+						? () =>
+							setEndRequest({
+								coordinatorSessionId: shown.coordinator.sessionId,
+								swarmId: shown.id,
+							})
 						: undefined
 				}
 				switcher={

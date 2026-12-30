@@ -163,6 +163,8 @@ export interface SwarmHiveViewProps {
 	readonly onSelectMember: (id: SwarmMemberId) => void;
 	/** A click on the selected cell: open that member's record (the coordinator's is the conversation). */
 	readonly onOpenMember: (id: SwarmMemberId) => void;
+	/** The bar with the selected member's details; off where the overview beside the hive already shows them. */
+	readonly detailBar?: boolean;
 	readonly className?: string;
 }
 
@@ -176,6 +178,7 @@ export const SwarmHiveView = memo(function SwarmHiveView({
 	selectedId,
 	onSelectMember,
 	onOpenMember,
+	detailBar = true,
 	className,
 }: SwarmHiveViewProps): JSX.Element {
 	const paneRef = useRef<HTMLDivElement>(null);
@@ -421,7 +424,7 @@ export const SwarmHiveView = memo(function SwarmHiveView({
 					) : null}
 				</div>
 			</div>
-			<HiveDetailBar member={selected} model={model} labels={labels} />
+			{detailBar ? <HiveDetailBar member={selected} model={model} labels={labels} /> : null}
 		</div>
 	);
 });

@@ -111,6 +111,14 @@ describe("StageDialogContent 工具位", () => {
 		expect(document.querySelector('[data-testid="caption"]')).not.toBeNull();
 	});
 
+	// 另一层模态浮层后挂载时 Radix 会把本层 Content 的 pointer-events 置为 none，
+	// 整张舞台看得见却点不动；舞台铺满窗口，指针事件必须始终归它。
+	it("舞台内容始终保持 pointer-events: auto", () => {
+		renderStage();
+		const stage = document.querySelector<HTMLElement>('[data-slot="dialog-stage"]');
+		expect(stage?.style.pointerEvents).toBe("auto");
+	});
+
 	it("preventAutoFocus 时焦点留在打开它的元素上，不被搬进舞台", () => {
 		const opener = document.createElement("button");
 		opener.type = "button";
@@ -130,5 +138,62 @@ describe("StageDialogContent 工具位", () => {
 		});
 
 		expect(document.activeElement).toBe(opener);
+	});
+});
+
+describe("StageDialogContent 背景点击", () => {
+	const cards: string[] = [];
+	const press = (from: string, to = from): void => {
+		const target = (id: string) => document.querySelector<HTMLElement>(`#${id}`);
+		act(() => {
+			target(from)?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+			target(to)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		});
+	};
+	const openGrid = (dismissOnBackdrop = true): void =>
+		act(() => {
+			root.render(
+				<Dialog.Root defaultOpen>
+					<StageDialogContent
+						dismissOnBackdrop={dismissOnBackdrop}
+						artwork={
+							<div id="grid" data-stage-backdrop>
+								<button id="card" type="button" onClick={() => cards.push("card")}>
+									<span id="preview" />
+								</button>
+								<p id="note">Note</p>
+							</div>
+						}
+					>
+						<span>说明</span>
+					</StageDialogContent>
+				</Dialog.Root>,
+			);
+		});
+	const stage = () => document.querySelector<HTMLElement>('[data-slot="dialog-stage"]');
+
+	afterEach(() => {
+		cards.length = 0;
+	});
+
+	it("closes on the gaps between cards", () => {
+		openGrid();
+		press("grid");
+		expect(stage()).toBeNull();
+	});
+
+	it("stays open for cards, plain content, and drags that end in a gap", () => {
+		openGrid();
+		press("preview");
+		press("note");
+		press("card", "grid");
+		expect(stage()).not.toBeNull();
+		expect(cards).toEqual(["card"]);
+	});
+
+	it("keeps the gaps inert when the backdrop may not close the stage", () => {
+		openGrid(false);
+		press("grid");
+		expect(stage()).not.toBeNull();
 	});
 });

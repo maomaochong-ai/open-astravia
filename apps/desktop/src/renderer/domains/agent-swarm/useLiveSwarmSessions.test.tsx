@@ -69,6 +69,33 @@ describe("useLiveSwarmSessions", () => {
 		expect(view.result.current.sessions[0]).toBe(first);
 	});
 
+	it("ignores a push carrying an older document than the one already shown", async () => {
+		const { view, push } = mount();
+		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));
+		const first = view.result.current.sessions[0]!;
+		const captured = push();
+		// e.g. a late app-restart pause push arriving after the user ended the swarm.
+		act(() =>
+			captured?.({
+				...structuredClone(first),
+				status: "completed",
+				updatedAt: 5,
+			}),
+		);
+		const ended = view.result.current.sessions[0]!;
+		expect(ended.status).toBe("completed");
+		act(() =>
+			captured?.({
+				...structuredClone(first),
+				status: "paused",
+				pauseReason: "app-restart",
+				updatedAt: 3,
+			}),
+		);
+		expect(view.result.current.sessions[0]?.status).toBe("completed");
+		expect(view.result.current.sessions[0]).toBe(ended);
+	});
+
 	it("shares unchanged workers and posts when a push changes one worker", async () => {
 		const { view, push } = mount();
 		await waitFor(() => expect(view.result.current.sessions).toHaveLength(1));

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { activeSessionAtom, isConversationBusyAtom } from "@shared/store/chat-atoms";
 import { busySessionPathsAtom, runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -24,6 +25,7 @@ function setup(snapshot: Promise<string[]>) {
 	});
 	const store = createStore();
 	store.set(runningSessionPathsAtom, new Set(["/running"]));
+	store.set(activeSessionAtom, { runtimeId: "runtime-1", cwd: "/work", sessionPath: "/queen" } as never);
 	renderHook(() => useSwarmWorkingSync(), {
 		wrapper: ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>,
 	});
@@ -41,6 +43,13 @@ describe("useSwarmWorkingSync", () => {
 		expect(store.get(runningSessionPathsAtom).has("/queen")).toBe(false);
 		push([]);
 		expect(busy()).toEqual(["/running"]);
+	});
+
+	it("keeps the conversation input free while workers run, even though the session is busy for cleanup", async () => {
+		const { store, push, busy } = setup(Promise.resolve([]));
+		push(["/queen"]);
+		expect(busy()).toContain("/queen");
+		expect(store.get(isConversationBusyAtom)).toBe(false);
 	});
 
 	it("does not let a late snapshot undo a newer push", async () => {

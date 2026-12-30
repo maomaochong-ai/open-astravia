@@ -3,6 +3,7 @@
 import type { SwarmSessionDocument } from "@astravia/agent-swarm";
 import { activityPanelOpenAtom, activityPanelTabByProjectAtom } from "@shared/store/activity-atoms";
 import { activeSessionAtom } from "@shared/store/chat-atoms";
+import { toastsAtom } from "@shared/store/toast-atoms";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ vi.mock("react-i18next", () => ({
 	}),
 }));
 
+const { swarmEndRequestAtom } = await import("./swarm-panel-state");
 const { SwarmStages } = await import("./SwarmStages");
 
 const store = getDefaultStore();
@@ -92,9 +94,11 @@ function showSwarm(document: SwarmSessionDocument | null, runtimeId = "runtime-1
 describe("SwarmStages", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		store.set(toastsAtom, []);
 		Object.assign(window, { astravia: { agentSwarm: api } });
 		store.set(activityPanelOpenAtom, false);
 		store.set(activityPanelTabByProjectAtom, new Map());
+		store.set(swarmEndRequestAtom, null);
 		showSwarm(null);
 	});
 
@@ -138,6 +142,20 @@ describe("SwarmStages", () => {
 		expect(screen.queryByRole("button", { name: "stage.end.landAll" })).toBeNull();
 	});
 
+	it("opens the ending stage on an end request from the activity panel and lands all", async () => {
+		showSwarm(swarmDocument({ status: "running" }));
+		render(<SwarmStages />);
+		expect(screen.queryByRole("button", { name: "stage.end.landAll" })).toBeNull();
+		act(() => {
+			store.set(swarmEndRequestAtom, { coordinatorSessionId: "runtime-1", swarmId: "swarm-1" });
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "stage.end.landAll" }));
+		await waitFor(() =>
+			expect(api.end).toHaveBeenCalledWith("swarm-1", undefined, { kind: "land-all" }),
+		);
+		await waitFor(() => expect(store.get(swarmEndRequestAtom)).toBeNull());
+	});
+
 	it("offers to continue or end after a restart, listing the workers cut short", async () => {
 		showSwarm(restartedSwarm(7));
 		render(<SwarmStages />);
@@ -164,5 +182,41 @@ describe("SwarmStages", () => {
 			await Promise.resolve();
 		});
 		expect(await screen.findByRole("button", { name: "stage.restart.continue" })).toBeTruthy();
+	});
+
+	it("can still be closed while a slow action is pending, and does not stay disabled", async () => {
+		let resolve!: (value: SwarmSessionDocument) => void;
+		api.resumeAfterRestart.mockImplementationOnce(
+			() =>
+				new Promise<SwarmSessionDocument>((done) => {
+					resolve = done;
+				}),
+		);
+		showSwarm(restartedSwarm(7));
+		render(<SwarmStages />);
+		fireEvent.click(await screen.findByRole("button", { name: "stage.restart.continue" }));
+		await waitFor(() =>
+			expect((screen.getByRole("button", { name: "stage.restart.continue" }) as HTMLButtonElement).disabled).toBe(
+				true,
+			),
+		);
+		// 旧实现 busy 时把「稍后」和关闭都锁死，舞台无法退出。
+		fireEvent.click(screen.getByRole("button", { name: "stage.restart.later" }));
+		expect(screen.queryByRole("button", { name: "stage.restart.continue" })).toBeNull();
+		await act(async () => {
+			resolve(swarmDocument());
+		});
+	});
+
+	it("shows a readable error and re-enables the choices when an action fails", async () => {
+		api.resumeAfterRestart.mockRejectedValueOnce(new Error("Swarm is paused; it cannot accept new messages."));
+		showSwarm(restartedSwarm(7));
+		render(<SwarmStages />);
+		fireEvent.click(await screen.findByRole("button", { name: "stage.restart.continue" }));
+		await waitFor(() => expect(store.get(toastsAtom).at(-1)?.message).toBe("errors.notRunning"));
+		expect(store.get(toastsAtom).at(-1)?.variant).toBe("error");
+		const again = screen.getByRole("button", { name: "stage.restart.continue" }) as HTMLButtonElement;
+		expect(again.disabled).toBe(false);
+		expect((screen.getByRole("button", { name: "stage.restart.end" }) as HTMLButtonElement).disabled).toBe(false);
 	});
 });

@@ -1,10 +1,20 @@
 import { Dialog } from "radix-ui";
 import { cn } from "@astravia-org/ui/utils";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import {
+	type ComponentProps,
+	type PointerEvent,
+	type ReactNode,
+	type SyntheticEvent,
+	useRef,
+} from "react";
 
 type ContentProps = ComponentProps<typeof Dialog.Content>;
 
 export interface StageDialogContentProps {
+	/**
+	 * The main content. Its own area keeps clicks to itself; put `data-stage-backdrop` on a layout
+	 * container such as a card grid to make the gaps between its children close the stage too.
+	 */
 	artwork: ReactNode;
 	/** Caption column beside the artwork; leave it out to let the artwork stand alone. */
 	children?: ReactNode;
@@ -18,6 +28,11 @@ export interface StageDialogContentProps {
 	 * Leave it out when the caption column already offers a way to close.
 	 */
 	closeLabel?: string;
+	/**
+	 * Whether clicking the backdrop closes the stage. Set false when the stage requires
+	 * an explicit action, such as a launch tip that only leaves through its own buttons.
+	 */
+	dismissOnBackdrop?: boolean;
 	/**
 	 * 无障碍标题与说明。
 	 *
@@ -44,6 +59,14 @@ export interface StageDialogContentProps {
 	floatingSurface?: boolean;
 }
 
+/** True when the event landed on empty stage space inside the artwork, not on anything the artwork draws. */
+function isOnBackdrop(event: SyntheticEvent<HTMLElement>): boolean {
+	const { currentTarget, target } = event;
+	// Events of dialogs opened from the artwork bubble through React but live outside this DOM subtree.
+	if (!(target instanceof HTMLElement) || !currentTarget.contains(target)) return false;
+	return target === currentTarget || target.hasAttribute("data-stage-backdrop");
+}
+
 /**
  * Full-window stage for one piece of artwork: no card, just a blurred backdrop that closes on click.
  * Render it inside a Dialog root, and give it a Dialog title and description (visually hidden is fine).
@@ -53,6 +76,7 @@ export function StageDialogContent({
 	children,
 	headerActions,
 	closeLabel,
+	dismissOnBackdrop = true,
 	title,
 	description,
 	onOpenAutoFocus,
@@ -61,6 +85,9 @@ export function StageDialogContent({
 	floatingSurface = false,
 }: StageDialogContentProps) {
 	const contentRef = useRef<HTMLDivElement>(null);
+	const backdropRef = useRef<HTMLButtonElement>(null);
+	// A drag that starts on a card and ends in a gap also clicks the gap, so the press has to start there too.
+	const pressedBackdrop = useRef(false);
 	return (
 		<Dialog.Portal>
 			<Dialog.Overlay
@@ -70,6 +97,9 @@ export function StageDialogContent({
 			<Dialog.Content
 				data-slot="dialog-stage"
 				ref={contentRef}
+				// 另一层模态浮层（下拉、选择框等）后挂载时，Radix 会把本层的 Content 置为
+				// pointer-events: none，整张舞台看得见却点不动；舞台铺满窗口，指针事件始终归它。
+				style={{ pointerEvents: "auto" }}
 				onOpenAutoFocus={(event) => {
 					// 调用方要求「不抢焦点」时直接放弃自动聚焦，也不回填 contentRef：
 					// 从悬停卡片里弹舞台时，一旦把焦点搬进舞台，触发器的 blur 会当场把卡关掉。
@@ -89,13 +119,21 @@ export function StageDialogContent({
 				onCloseAutoFocus={onCloseAutoFocus}
 				className="no-drag fixed inset-0 z-50 overflow-y-auto outline-none"
 			>
-				<Dialog.Close asChild>
-					<button type="button" tabIndex={-1} aria-hidden="true" className="fixed inset-0 cursor-default" />
-				</Dialog.Close>
+				{dismissOnBackdrop ? (
+					<Dialog.Close asChild>
+						<button
+							ref={backdropRef}
+							type="button"
+							tabIndex={-1}
+							aria-hidden="true"
+							className="fixed inset-0 z-0 cursor-default"
+						/>
+					</Dialog.Close>
+				) : null}
 				{/* 读屏需要的标题/说明：视觉上不占位，语义上必须有。 */}
 				{title ? <Dialog.Title className="sr-only">{title}</Dialog.Title> : null}
 				{description ? <Dialog.Description className="sr-only">{description}</Dialog.Description> : null}
-				<div className="pointer-events-none relative flex min-h-full items-center justify-center px-8 py-10">
+				<div className="pointer-events-none relative z-10 flex min-h-full items-center justify-center px-8 py-10">
 					<div
 						className={cn(
 							"flex max-w-full flex-wrap items-start justify-center gap-x-10 gap-y-6",
@@ -103,7 +141,18 @@ export function StageDialogContent({
 								"pointer-events-auto rounded-2xl border border-border/60 bg-popover/95 p-5 shadow-[0_16px_40px_-12px_rgb(0_0_0/0.24)] backdrop-blur-xl",
 						)}
 					>
-						<div className="pointer-events-auto min-w-0 max-w-full">{artwork}</div>
+						<div
+							className="pointer-events-auto min-w-0 max-w-full"
+							onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+								pressedBackdrop.current = isOnBackdrop(event);
+							}}
+							onClick={(event) => {
+								if (pressedBackdrop.current && isOnBackdrop(event)) backdropRef.current?.click();
+								pressedBackdrop.current = false;
+							}}
+						>
+							{artwork}
+						</div>
 						{children ? (
 							<div className="pointer-events-auto flex w-[240px] max-w-full flex-col pt-1">{children}</div>
 						) : null}
@@ -111,7 +160,7 @@ export function StageDialogContent({
 				</div>
 				{/* 48px from the top: clears the Windows caption buttons in the same corner. */}
 				{headerActions || closeLabel ? (
-					<div className="fixed top-12 right-6 z-10 flex items-center gap-2">
+					<div className="fixed top-12 right-6 z-20 flex items-center gap-2">
 						{headerActions}
 						{closeLabel ? (
 							<Dialog.Close asChild>

@@ -26,7 +26,9 @@ afterEach(() => {
 });
 
 const button = (name: string): HTMLButtonElement => {
-	const found = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name);
+	const found = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+		(b) => b.textContent === name || b.getAttribute("aria-label") === name,
+	);
 	if (!found) throw new Error(`no button ${name}`);
 	return found;
 };
@@ -99,6 +101,28 @@ describe("SwarmEndStageView", () => {
 		expect(button("Discard all").disabled).toBe(true);
 	});
 
+	it("keeps the close button and Not yet actionable while an action is running", () => {
+		const chosen: string[] = [];
+		act(() =>
+			root.render(
+				<SwarmEndStageView
+					open
+					busy
+					workers={WORKERS}
+					labels={END_LABELS}
+					onLandAll={vi.fn()}
+					onReviewEach={vi.fn()}
+					onDiscardAll={vi.fn()}
+					onClose={() => chosen.push("close")}
+				/>,
+			),
+		);
+		expect(button("Not yet").disabled).toBe(false);
+		act(() => button("Not yet").click());
+		act(() => button("Close").click());
+		expect(chosen).toEqual(["close", "close"]);
+	});
+
 	it("renders nothing while closed", () => {
 		act(() =>
 			root.render(
@@ -131,5 +155,26 @@ describe("SwarmRestartStageView", () => {
 		act(() => button("End swarm").click());
 		act(() => button("Later").click());
 		expect(chosen).toEqual(["continue", "end", "close"]);
+	});
+
+	it("still lets the user close the restart stage while an action is running", () => {
+		const chosen: string[] = [];
+		act(() =>
+			root.render(
+				<SwarmRestartStageView
+					open
+					busy
+					unfinished={WORKERS}
+					labels={RESTART_LABELS}
+					onContinue={vi.fn()}
+					onEnd={vi.fn()}
+					onClose={() => chosen.push("close")}
+				/>,
+			),
+		);
+		expect(button("Later").disabled).toBe(false);
+		act(() => button("Later").click());
+		act(() => button("Close").click());
+		expect(chosen).toEqual(["close", "close"]);
 	});
 });

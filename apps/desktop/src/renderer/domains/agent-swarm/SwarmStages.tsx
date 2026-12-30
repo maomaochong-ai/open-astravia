@@ -1,14 +1,16 @@
 import { activeSessionRuntimeIdAtom } from "@shared/store/chat-atoms";
 import { showToast } from "@shared/store/toast-atoms";
 import { SwarmEndStageView, SwarmRestartStageView } from "@astravia-org/theme-ui/swarm";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { swarmActionErrorMessage } from "./swarm-action-error";
 import {
 	createSwarmEndStageLabels,
 	createSwarmRestartStageLabels,
 } from "./swarm-labels";
 import { useSwarmViewModel } from "./swarm-hooks";
+import { swarmEndRequestAtom } from "./swarm-panel-state";
 import { useOpenSwarmPanel } from "./useOpenSwarmPanel";
 import { loadSwarmByCoordinator, useLiveSwarmSessions } from "./useLiveSwarmSessions";
 
@@ -19,12 +21,22 @@ import { loadSwarmByCoordinator, useLiveSwarmSessions } from "./useLiveSwarmSess
 export function SwarmStages(): JSX.Element | null {
 	const { t } = useTranslation("agent-swarm");
 	const runtimeId = useAtomValue(activeSessionRuntimeIdAtom);
+	const [endRequest, setEndRequest] = useAtom(swarmEndRequestAtom);
 	const load = useCallback(
 		() => (runtimeId ? loadSwarmByCoordinator(runtimeId) : Promise.resolve([])),
 		[runtimeId],
 	);
-	const { sessions } = useLiveSwarmSessions(load, runtimeId ?? "");
-	const session = sessions[0] ?? null;
+	const active = useLiveSwarmSessions(load, runtimeId ?? "");
+	// 活动面板里点的「结束蜂群」可能属于工作区里另一个会话的蜂巢：单独加载并订阅它。
+	const requestCoordinatorId = endRequest?.coordinatorSessionId ?? "";
+	const loadRequest = useCallback(
+		() => (requestCoordinatorId ? loadSwarmByCoordinator(requestCoordinatorId) : Promise.resolve([])),
+		[requestCoordinatorId],
+	);
+	const requested = useLiveSwarmSessions(loadRequest, requestCoordinatorId ? `end:${requestCoordinatorId}` : "");
+	const session = endRequest
+		? (requested.sessions.find((candidate) => candidate.id === endRequest.swarmId) ?? null)
+		: (active.sessions[0] ?? null);
 	const view = useSwarmViewModel(session);
 	const [dismissed, setDismissed] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -36,8 +48,11 @@ export function SwarmStages(): JSX.Element | null {
 		}),
 		[t],
 	);
+	const endRequested = session !== null && endRequest?.swarmId === session.id;
 	const stageActive = session
-		? session.status === "ending" || (session.status === "paused" && session.pauseReason === "app-restart")
+		? session.status === "ending" ||
+			(session.status === "paused" && session.pauseReason === "app-restart") ||
+			endRequested
 		: false;
 	useEffect(() => {
 		// 舞台消失（继续运行/已结束）后清除“暂时关闭”，下次再进入结束或重启阶段仍会弹出。
@@ -62,27 +77,43 @@ export function SwarmStages(): JSX.Element | null {
 			},
 		];
 	});
-	const endOpen = session.status === "ending" && !hidden;
-	const restartOpen = session.status === "paused" && session.pauseReason === "app-restart" && !hidden;
+	const endOpen = (session.status === "ending" || endRequested) && !hidden;
+	const restartOpen =
+		!endRequested &&
+		session.status === "paused" &&
+		session.pauseReason === "app-restart" &&
+		!hidden;
 	if (!endOpen && !restartOpen) return null;
 
-	const dismiss = (): void => setDismissed(phaseKey);
+	const dismiss = (): void => {
+		setDismissed(phaseKey);
+		if (endRequested) setEndRequest(null);
+	};
+	const refreshAll = async (): Promise<void> => {
+		await Promise.all([active.refresh(), requested.refresh()]);
+	};
 	const run = async (action: () => Promise<unknown>): Promise<void> => {
 		setBusy(true);
 		try {
 			await action();
 		} catch (error) {
+			// 失败后重新露出舞台（即使刚才被用户关掉），并把原因说成可理解的提示。
+			setDismissed(null);
 			showToast({
 				variant: "error",
 				title: t("errors.actionFailed"),
-				message: error instanceof Error ? error.message : String(error),
+				message: swarmActionErrorMessage(error, t),
 			});
 		} finally {
 			setBusy(false);
+			await refreshAll();
 		}
 	};
 	const endWith = (choice: { readonly kind: "land-all" | "discard-all" | "continue" }): Promise<void> =>
-		run(() => window.astravia.agentSwarm.end(session.id, undefined, choice));
+		run(async () => {
+			await window.astravia.agentSwarm.end(session.id, undefined, choice);
+			if (endRequested) setEndRequest(null);
+		});
 
 	return (
 		<>
@@ -98,7 +129,8 @@ export function SwarmStages(): JSX.Element | null {
 					openPanel();
 				}}
 				onClose={() => {
-					if (session.status === "ending") {
+					// 动作在跑时先收起舞台，避免重复提交；失败会由 run 重新弹出并提示。
+					if (session.status === "ending" && !busy) {
 						void endWith({ kind: "continue" });
 					} else {
 						dismiss();

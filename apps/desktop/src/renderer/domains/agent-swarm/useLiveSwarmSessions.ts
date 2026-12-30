@@ -117,6 +117,8 @@ function updateSession(
 ): (current: readonly SwarmSessionDocument[]) => readonly SwarmSessionDocument[] {
 	return (current) => {
 		const previous = current.find((session) => session.id === next.id);
+		// 主进程的异步旧快照（例如重启暂停的落盘晚于结束）不能把本地状态拉回更早的阶段。
+		if (previous && next.updatedAt < previous.updatedAt) return current;
 		const merged = previous ? shareDocument(previous, next) : next;
 		const rest = current.filter((session) => session.id !== next.id);
 		const sorted = [merged, ...rest].sort((left, right) => right.updatedAt - left.updatedAt);

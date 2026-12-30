@@ -99,7 +99,8 @@ function SwarmStage({
 	readonly children: ReactNode;
 }): JSX.Element {
 	return (
-		<Dialog.Root open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+		// 关闭手势始终交给宿主：动作卡住时用户仍能关掉舞台，不会被 disabled 按钮困住。
+		<Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
 			{open ? (
 				<StageDialogContent
 					closeLabel={closeLabel}
@@ -135,7 +136,7 @@ export interface SwarmEndStageViewProps {
 	/** Workers with changes that have not landed. */
 	readonly workers: readonly (StageWorker & Pick<SwarmWorkerView, "unlandedFiles">)[];
 	readonly labels: SwarmEndStageLabels;
-	/** True while an action runs; buttons are disabled and the stage cannot be dismissed. */
+	/** True while an action runs; action buttons are disabled, while closing the stage stays available. */
 	readonly busy?: boolean;
 	readonly onLandAll: () => void;
 	readonly onReviewEach: () => void;
@@ -200,7 +201,7 @@ export function SwarmEndStageView({
 			>
 				{labels.discardAll}
 			</Button>
-			<Button variant="ghost" size="sm" className="mt-1 w-full" disabled={busy} onClick={onClose}>
+			<Button variant="ghost" size="sm" className="mt-1 w-full" onClick={onClose}>
 				{labels.keepRunning}
 			</Button>
 		</SwarmStage>
@@ -283,7 +284,7 @@ export function SwarmRestartStageView({
 			>
 				{labels.end}
 			</Button>
-			<Button variant="ghost" size="sm" className="mt-1 w-full" disabled={busy} onClick={onClose}>
+			<Button variant="ghost" size="sm" className="mt-1 w-full" onClick={onClose}>
 				{labels.later}
 			</Button>
 		</SwarmStage>

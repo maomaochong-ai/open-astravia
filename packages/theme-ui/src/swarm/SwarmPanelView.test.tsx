@@ -84,3 +84,44 @@ describe("SwarmPanelView header", () => {
 		expect(host.querySelector("[data-swarm-overview]")).toBeNull();
 	});
 });
+
+describe("SwarmPanelView in a wide panel", () => {
+	const widen = (width: number) =>
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width, height: 700 } as DOMRect);
+	const modes = () => [...host.querySelectorAll("[data-swarm-mode] button")].map((button) => button.textContent);
+	const cards = () => [...host.querySelectorAll<HTMLElement>("[data-swarm-card]")].map((card) => card.dataset.swarmCard);
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("keeps the overview and the footer open beside the board, and offers only the other views", () => {
+		widen(1000);
+		render(prototypeSwarm(), "overview", () => {}, "the log");
+		expect(host.querySelector("[data-swarm-overview]")).not.toBeNull();
+		expect(cards()).toEqual(["board"]);
+		expect(modes()).toEqual(["Board", "Hive", "Landings"]);
+		expect(modeButton("Board").getAttribute("aria-pressed")).toBe("true");
+		render(prototypeSwarm(), "landings", () => {}, "the log");
+		expect(cards()).toEqual(["landings"]);
+		expect(host.querySelector("[data-swarm-overview]")).not.toBeNull();
+		expect(host.querySelector("[data-swarm-footer]")?.textContent).toContain("Latest · 12/21 14:02");
+	});
+
+	it("leaves a picked member's details to the overview rather than repeating them under the hive", () => {
+		widen(1000);
+		render(prototypeSwarm(), "hive");
+		expect(cards()).toEqual(["hive"]);
+		expect(host.querySelector("[data-detail]")).toBeNull();
+	});
+
+	it("shows the board and the hive together once three fit, and drops a switch with one choice", () => {
+		widen(1500);
+		render(prototypeSwarm(), "board");
+		expect(cards()).toEqual(["board", "hive"]);
+		expect(modes()).toEqual([]);
+		render(prototypeSwarm(), "landings", () => {}, "the log");
+		expect(cards()).toEqual(["board", "landings"]);
+		expect(modes()).toEqual(["Hive", "Landings"]);
+	});
+});
