@@ -1,13 +1,13 @@
 import { PluginBackgroundLayer } from "@shared/components/plugin-decor/PluginBackgroundLayer";
 import { CHAT_BACKGROUND_COMPONENTS, isChatBackgroundId } from "@shared/theme/chat-background";
 import {
-	isUserBubbleColor,
 	isUserBubbleColorChoice,
 	isUserBubbleShape,
 	isUserBubbleWeight,
 	USER_BUBBLE_PALETTE,
 	USER_BUBBLE_SHAPES,
 	USER_BUBBLE_WEIGHTS,
+	resolveUserBubblePalette,
 	userBubbleAppearanceAtom,
 } from "@shared/theme/user-bubble-appearance";
 import type { UserBubbleColor } from "@shared/theme/user-bubble-appearance";
@@ -46,11 +46,7 @@ export function ChatAppearanceSettings({ chatBackgroundId, chatBackgroundOptions
 	const pluginBackground = chatBackgroundOptions.find(({ id }) => id === chatBackgroundId)?.pluginBackground;
 
 	// 命名预设与 default（跟随主题）分开：default 不是一个颜色，交给 defaultOption 表达。
-	const colorValue = isUserBubbleColor(appearance.color)
-		? appearance.color === "default"
-			? null
-			: (USER_BUBBLE_PALETTE[appearance.color]?.background ?? null)
-		: appearance.color;
+	const colorValue = resolveUserBubblePalette(appearance.color)?.background ?? null;
 
 	return (
 		<SettingSection section={section} title={t(section.titleKey)}>

@@ -89,6 +89,7 @@ beforeEach(() => {
 	Object.defineProperty(window, "astravia", {
 		configurable: true,
 		value: {
+			appIcon: { get: async () => "default", onChanged: () => () => {} },
 			plugins: {
 				list: async () => plugins,
 				onPluginsChanged: (listener: () => void) => {

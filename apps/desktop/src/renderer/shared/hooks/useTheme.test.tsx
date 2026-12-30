@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,17 +57,24 @@ describe("useTheme", () => {
 		});
 	});
 
-	it("用户切换明暗模式时先更新页面，再异步同步原生窗口主题", () => {
-		let finishNativeSync: (() => void) | undefined;
-		const setNativeTheme = vi.fn(
-			(mode: string) =>
-				mode === "light"
-					? new Promise<void>((resolve) => {
-							finishNativeSync = resolve;
-						})
-					: Promise.resolve(),
+	it("用户切换明暗模式时先更新页面，揭示动画播完才同步原生窗口主题", async () => {
+		let finishReveal: (() => void) | undefined;
+		Object.defineProperty(document, "startViewTransition", {
+			configurable: true,
+			value: (update: () => void) => {
+				update();
+				const finished = new Promise<void>((resolve) => {
+					finishReveal = resolve;
+				});
+				return { ready: Promise.resolve(), finished };
+			},
+		});
+		let native = "";
+		installThemeApi(
+			vi.fn(async (mode: string) => {
+				native = mode;
+			}),
 		);
-		installThemeApi(setNativeTheme);
 
 		render(
 			<Provider store={createStore()}>
@@ -75,14 +82,16 @@ describe("useTheme", () => {
 				<ModeHarness />
 			</Provider>,
 		);
-		setNativeTheme.mockClear();
+		await waitFor(() => expect(native).toBe("dark"));
 
 		fireEvent.click(screen.getByRole("button", { name: "dark" }));
-
 		expect(screen.getByRole("button", { name: "light" })).toBeTruthy();
 		expect(document.documentElement.getAttribute("data-mode")).toBe("light");
-		expect(setNativeTheme).toHaveBeenCalledWith("light");
-		expect(finishNativeSync).toBeTypeOf("function");
+		await act(async () => {});
+		expect(native).toBe("dark");
+
+		finishReveal?.();
+		await waitFor(() => expect(native).toBe("light"));
 	});
 
 	it("只使用主题写操作的组件不会订阅主题状态", () => {

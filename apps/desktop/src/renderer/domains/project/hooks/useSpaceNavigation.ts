@@ -27,15 +27,15 @@ import { resolveDesktopSessionOpenTarget } from "@/shared/session-access";
 type Store = ReturnType<typeof useStore>;
 const pendingSpaceNavigation = new WeakMap<Store, object>();
 
-function locationItem(location: SpaceLocation, defaultCwd: string): SpaceItem {
+/** 位置归哪个条目管：「对话」里的会话按会话算，其余（含跑在 worktree 里的会话）按所属项目算。 */
+export function locationItem(location: SpaceLocation, defaultCwd: string): SpaceItem {
 	if (location.kind === "team")
 		return location.projectCwd
 			? { kind: "project", key: location.projectCwd }
 			: { kind: "conversation", key: location.sessionId };
-	if (location.kind === "conversation" && conversationBucketCwd(location.cwd, defaultCwd) === defaultCwd) {
-		return { kind: "conversation", key: location.path };
-	}
-	return { kind: "project", key: location.cwd };
+	if (location.kind === "project") return { kind: "project", key: location.cwd };
+	const bucketCwd = conversationBucketCwd(location.cwd, defaultCwd);
+	return bucketCwd === defaultCwd ? { kind: "conversation", key: location.path } : { kind: "project", key: bucketCwd };
 }
 
 export function rememberSpaceLocation(store: Store, location: SpaceLocation): void {

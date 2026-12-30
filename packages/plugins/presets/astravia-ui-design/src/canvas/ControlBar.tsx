@@ -381,6 +381,7 @@ export const ControlBar = memo(function ControlBar({
 				{/* biome-ignore lint/a11y/noStaticElementInteractions: swallow canvas gestures under the bar */}
 				<div
 					ref={dockRef}
+					data-astravia-design-scrollable={density === "tight" ? "" : undefined}
 					className={`pointer-events-auto relative inline-flex max-w-full items-end rounded-full border border-border/80 bg-popover px-1.5 py-1 shadow-md ${
 						// 最窄档放不下就横向滚动，不再超出视口；此时已关闭放大，不需要溢出。
 						density === "tight" ? "overflow-x-auto [scrollbar-width:none]" : "overflow-visible"

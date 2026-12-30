@@ -118,7 +118,7 @@
 	"clean.synced": "已与远程分支同步。",
 	"clean.unpublished": "当前分支还没有发布到远程，用右上角的「同步」发布。",
 	"clean.recent": "最近提交",
-	"clean.openGraph": "打开历史",
+	"clean.openCommit": "查看提交详情",
 	"time.justNow": "刚刚",
 	"time.minutes": "{{count}} 分钟前",
 	"time.hours": "{{count}} 小时前",

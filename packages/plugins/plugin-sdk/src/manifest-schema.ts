@@ -439,9 +439,27 @@ export const PluginModuleFederationManifestSchema = Type.Object(
 	{ additionalProperties: true },
 );
 
+/** Host presets a theme can name instead of spelling out bubble colors. */
+export const PLUGIN_THEME_BUBBLE_PRESETS = ["blue", "yellow", "green", "purple", "pink"] as const;
+
+const PluginThemeBubbleHexSchema = Type.String({ pattern: "^#[0-9a-fA-F]{6}$" });
+
+/** Color of the user's chat bubbles: a host preset, or a background with an optional text color. */
+export const PluginThemeBubbleSchema = Type.Union([
+	Type.Union(PLUGIN_THEME_BUBBLE_PRESETS.map((preset) => Type.Literal(preset))),
+	Type.Object(
+		{
+			background: PluginThemeBubbleHexSchema,
+			/** The host picks a readable text color when omitted. */
+			foreground: Type.Optional(PluginThemeBubbleHexSchema),
+		},
+		{ additionalProperties: false },
+	),
+]);
+
 /** A color theme shipped by the plugin; the colors live in the referenced JSON file (see `theme.ts`). */
 /**
- * Backgrounds and ornament that belong with a theme, as ids declared by the same plugin.
+ * Appearance that belongs with a theme. Backgrounds, ornament and app icon are ids declared by the same plugin.
  * Selecting the theme applies them; a slot that is left out keeps the user's choice.
  */
 export const PluginThemePairingSchema = Type.Object(
@@ -451,6 +469,10 @@ export const PluginThemePairingSchema = Type.Object(
 		/** Background of the chat page. */
 		chat: Type.Optional(PluginIdSchema),
 		ornament: Type.Optional(PluginIdSchema),
+		/** Needs Plugin API `^2.25.0`. */
+		bubble: Type.Optional(PluginThemeBubbleSchema),
+		/** Needs Plugin API `^2.25.0`. */
+		appIcon: Type.Optional(PluginIdSchema),
 	},
 	{ additionalProperties: false, minProperties: 1 },
 );
@@ -517,18 +539,37 @@ export const PluginOrnamentManifestSchema = Type.Object(
 	{ additionalProperties: false },
 );
 
+/**
+ * An application icon the user can pick for the Dock, taskbar and windows. The image is a square that fills
+ * the whole canvas; the host cuts the platform's icon shape. PNG only, because the operating system draws it.
+ */
+export const PluginAppIconManifestSchema = Type.Object(
+	{
+		id: PluginIdSchema,
+		label: NonWhitespaceStringSchema,
+		image: Type.String({
+			maxLength: 256,
+			pattern: "^[A-Za-z0-9._/-]+\\.png$",
+			description: "Path of a packaged square .png file, 512 to 2048 pixels wide.",
+		}),
+	},
+	{ additionalProperties: false },
+);
+
 export const PluginManifestSchema = Type.Object(
 	{
 		id: PluginIdSchema,
 		name: NonWhitespaceStringSchema,
 		version: PluginVersionSchema,
 		pluginApiVersion: NonWhitespaceStringSchema,
-		/** Omitted together with `moduleFederation` by plugins that only ship `themes`, `backgrounds` or `ornaments`. */
+		/** Omitted together with `moduleFederation` by plugins that only ship `themes`, `backgrounds`, `ornaments` or `appIcons`. */
 		entry: Type.Optional(NonWhitespaceStringSchema),
 		moduleFederation: Type.Optional(PluginModuleFederationManifestSchema),
 		themes: Type.Optional(Type.Array(PluginThemeManifestSchema, { maxItems: 64 })),
 		backgrounds: Type.Optional(Type.Array(PluginBackgroundManifestSchema, { maxItems: 64 })),
 		ornaments: Type.Optional(Type.Array(PluginOrnamentManifestSchema, { maxItems: 64 })),
+		/** Needs Plugin API `^2.25.0`. */
+		appIcons: Type.Optional(Type.Array(PluginAppIconManifestSchema, { maxItems: 64 })),
 		agent: Type.Optional(PluginAgentManifestSchema),
 		providers: Type.Optional(PluginProvidersManifestSchema),
 		styles: Type.Optional(Type.Array(NonWhitespaceStringSchema)),
@@ -577,10 +618,12 @@ export type PluginProvidersManifest = Static<typeof PluginProvidersManifestSchem
 export type PluginNetworkManifest = Static<typeof PluginNetworkManifestSchema>;
 export type PluginBrowserManifest = Static<typeof PluginBrowserManifestSchema>;
 export type PluginThemeManifest = Static<typeof PluginThemeManifestSchema>;
+export type PluginThemeBubble = Static<typeof PluginThemeBubbleSchema>;
 export type PluginThemePairing = Static<typeof PluginThemePairingSchema>;
 export type PluginAppearanceImage = Static<typeof PluginAppearanceImageSchema>;
 export type PluginBackgroundSurface = Static<typeof PluginBackgroundSurfaceSchema>;
 export type PluginBackgroundManifest = Static<typeof PluginBackgroundManifestSchema>;
 export type PluginOrnamentManifest = Static<typeof PluginOrnamentManifestSchema>;
+export type PluginAppIconManifest = Static<typeof PluginAppIconManifestSchema>;
 export type PluginManifestInput = Static<typeof PluginManifestSchema>;
 export type PluginManifest = PluginManifestInput;

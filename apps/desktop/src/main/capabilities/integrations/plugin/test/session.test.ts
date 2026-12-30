@@ -1,7 +1,78 @@
 import { CAPABILITY_ERROR_CODES } from "@astravia-org/capability-sdk";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLUGIN_CAPABILITY_PERMISSIONS, PluginCapabilityAdapter } from "../index.js";
 import { RecordingAccessFactory } from "./helpers/recording-access-factory.js";
+
+describe("PluginCapabilityAdapter final storage", () => {
+	const { STORAGE_READ, STORAGE_WRITE, FILESYSTEM_READ } = PLUGIN_CAPABILITY_PERMISSIONS;
+	const changes = [{ type: "write", path: "state.json", data: "{}", encoding: "utf8" }] as const;
+	const denied = expect.objectContaining({ code: CAPABILITY_ERROR_CODES.ACCESS_DENIED });
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	function openPlugin(granted: readonly string[]) {
+		let permissions = granted;
+		const adapter = new PluginCapabilityAdapter(new RecordingAccessFactory(), {
+			isOfficialPlugin: () => false,
+			resolvePermissions: () => permissions,
+		});
+		const sessionId = adapter.openSession("leaving");
+		return {
+			adapter,
+			sessionId,
+			setPermissions: (next: readonly string[]) => {
+				permissions = next;
+			},
+		};
+	}
+
+	it("lets a plugin save its last state after it was uninstalled, and nothing else", async () => {
+		const { adapter, sessionId, setPermissions } = openPlugin([STORAGE_READ, STORAGE_WRITE, FILESYSTEM_READ]);
+
+		adapter.allowFinalStorage("leaving");
+		setPermissions([]);
+
+		await expect(adapter.readStorageFile(sessionId, "state.json", "utf8")).resolves.toBe("data");
+		await expect(adapter.commitStorage(sessionId, changes)).resolves.toMatchObject({ revision: "revision-2" });
+		expect(() => adapter.readFile(sessionId, "C:/project/file.txt")).toThrowError(denied);
+
+		adapter.closeSession(sessionId);
+		expect(() => adapter.commitStorage(sessionId, changes)).toThrowError(
+			expect.objectContaining({ code: CAPABILITY_ERROR_CODES.SESSION_REVOKED }),
+		);
+	});
+
+	it("ends the window for a plugin that never finishes shutting down", () => {
+		vi.useFakeTimers();
+		const { adapter, sessionId, setPermissions } = openPlugin([STORAGE_WRITE]);
+
+		adapter.allowFinalStorage("leaving");
+		setPermissions([]);
+		vi.advanceTimersByTime(5_000);
+
+		expect(() => adapter.commitStorage(sessionId, changes)).toThrowError(denied);
+	});
+
+	it("does not grant storage the plugin did not have", () => {
+		const { adapter, sessionId, setPermissions } = openPlugin([STORAGE_READ]);
+
+		adapter.allowFinalStorage("leaving");
+		setPermissions([]);
+
+		expect(() => adapter.commitStorage(sessionId, changes)).toThrowError(denied);
+	});
+
+	it("follows the live grants once the plugin is enabled again", () => {
+		const { adapter, sessionId, setPermissions } = openPlugin([STORAGE_READ, STORAGE_WRITE]);
+
+		adapter.allowFinalStorage("leaving");
+		setPermissions([STORAGE_READ]);
+
+		expect(() => adapter.commitStorage(sessionId, changes)).toThrowError(denied);
+	});
+});
 
 describe("PluginCapabilityAdapter session lifecycle", () => {
 	it("checks current permissions on every invocation", () => {

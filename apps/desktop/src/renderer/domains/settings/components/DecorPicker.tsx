@@ -178,7 +178,11 @@ export function DecorPicker({
 	children: ReactNode;
 	labels: { title: string; description: string; close: string };
 }): JSX.Element {
-	const cards = <div className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">{children}</div>;
+	const cards = (
+		<div data-stage-backdrop className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">
+			{children}
+		</div>
+	);
 	return (
 		<DialogPrimitive.Root>
 			<StageWarmup id={labels.title}>{cards}</StageWarmup>

@@ -46,6 +46,7 @@ export const BottomPanel = memo(function BottomPanel({ open, label, children }: 
 			aria-hidden={!open}
 			inert={!open}
 			data-astravia-design-bottom-panel=""
+			data-astravia-design-scrollable=""
 			className="pointer-events-auto absolute right-3 bottom-3 left-3 z-30 rounded-2xl border border-border/80 bg-popover shadow-lg"
 			style={{
 				height: BOTTOM_PANEL_HEIGHT,

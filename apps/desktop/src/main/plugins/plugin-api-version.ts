@@ -35,8 +35,9 @@
  *   （`fs.pickDirectory` / `pickFile`）、`storage.onDidChange`、可选 CLI（`providers.cli[].optional`）、
  *   整页视图参数、可更新的提示与系统通知、`network.request` 的重定向/大小/编码选项。
  * - 2.24.0：`registerToolCallSlot` 的 `foldable`：插件视图作为一行留在折叠的工作过程里。
+ * - 2.25.0：清单 `appIcons`：插件携带应用图标；`themes[].pairing` 新增 `bubble`（气泡颜色）与 `appIcon`。
  *
  * 清单校验对未知字段 fail-closed。
  * 旧宿主才能给出明确的版本错误。
  */
-export const PLUGIN_API_VERSION = "2.24.0";
+export const PLUGIN_API_VERSION = "2.25.0";

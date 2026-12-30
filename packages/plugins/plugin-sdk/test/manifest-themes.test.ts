@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { listPluginManifestResources, parsePluginManifest, parsePluginThemeFile } from "../src/manifest.js";
+import {
+	assertPluginAppIconImage,
+	listPluginManifestResources,
+	parsePluginManifest,
+	parsePluginThemeFile,
+} from "../src/manifest.js";
 
 const themePack = {
 	id: "nord-themes",
@@ -154,5 +159,72 @@ describe("plugin manifest backgrounds and ornaments contract", () => {
 		expect(() =>
 			parsePluginManifest({ ...decorPack, ornaments: [{ ...decorPack.ornaments[0], width: 900 }] }),
 		).toThrow("ornaments");
+	});
+});
+
+describe("plugin app icons and bubble color contract", () => {
+	const iconPack = {
+		id: "frost-pack",
+		name: "Frost",
+		version: "1.0.0",
+		pluginApiVersion: "^2.25.0",
+		appIcons: [{ id: "frost", label: " Frost ", image: "./icons/frost.png" }],
+	} as const;
+	const paired = (pairing: Record<string, unknown>) => ({
+		...iconPack,
+		themes: [{ id: "winter", label: "Winter", path: "themes/winter.json", pairing }],
+	});
+
+	it("accepts a pack that only ships app icons and packages their images", () => {
+		const manifest = parsePluginManifest(iconPack);
+		expect(manifest.entry).toBeUndefined();
+		expect(manifest.appIcons).toEqual([{ id: "frost", label: "Frost", image: "icons/frost.png" }]);
+		expect(listPluginManifestResources(manifest)).toEqual([
+			{ field: "appIcons.image", path: "icons/frost.png", kind: "file" },
+		]);
+	});
+
+	it.each([
+		["a format the Dock cannot draw", "icons/frost.svg"],
+		["a remote image", "https://example.com/a.png"],
+		["a path outside the package", "../frost.png"],
+	])("rejects %s", (_case, image) => {
+		expect(() => parsePluginManifest({ ...iconPack, appIcons: [{ ...iconPack.appIcons[0], image }] })).toThrow(
+			/Invalid plugin/,
+		);
+	});
+
+	it.each([
+		["a preset", "purple"],
+		["a background whose text color the host picks", { background: "#0B3D91" }],
+		["a background with its own text color", { background: "#0b3d91", foreground: "#f0f8ff" }],
+	])("lets a theme pair the bubble color as %s, together with an app icon", (_case, bubble) => {
+		const pairing = { bubble, appIcon: "frost" };
+		expect(parsePluginManifest(paired(pairing)).themes?.[0]?.pairing).toEqual(pairing);
+	});
+
+	it.each([
+		["an unknown preset", { bubble: "teal" }, "Invalid plugin"],
+		["a text color without a background", { bubble: { foreground: "#ffffff" } }, "Invalid plugin"],
+		["a color the picker cannot store", { bubble: { background: "rgb(0, 0, 0)" } }, "Invalid plugin"],
+		["an undeclared app icon", { appIcon: "ember" }, "undeclared app icon 'ember'"],
+	])("rejects %s", (_case, pairing, message) => {
+		expect(() => parsePluginManifest(paired(pairing))).toThrow(message);
+	});
+
+	const png = (width: number, height: number) => {
+		const bytes = new Uint8Array(24);
+		bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		const view = new DataView(bytes.buffer);
+		view.setUint32(16, width);
+		view.setUint32(20, height);
+		return bytes;
+	};
+
+	it("accepts a square PNG and rejects images that would look wrong in the Dock", () => {
+		expect(() => assertPluginAppIconImage(png(1024, 1024), "a.png")).not.toThrow();
+		expect(() => assertPluginAppIconImage(png(1024, 768), "a.png")).toThrow("must be square, got 1024x768");
+		expect(() => assertPluginAppIconImage(png(128, 128), "a.png")).toThrow("512 to 2048");
+		expect(() => assertPluginAppIconImage(new TextEncoder().encode("<svg/>".repeat(8)), "a.png")).toThrow("not a PNG");
 	});
 });

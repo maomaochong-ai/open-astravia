@@ -118,7 +118,7 @@
 	"clean.synced": "Up to date with the remote branch.",
 	"clean.unpublished": "This branch has not been published yet — use Sync at the top right.",
 	"clean.recent": "Recent commits",
-	"clean.openGraph": "Open history",
+	"clean.openCommit": "Open commit details",
 	"time.justNow": "just now",
 	"time.minutes": "{{count}} min ago",
 	"time.hours": "{{count}} h ago",

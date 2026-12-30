@@ -17,8 +17,6 @@ afterEach(() => {
 const labels = {
 	showTree: "Show tree",
 	hideTree: "Hide tree",
-	prev: "Previous",
-	next: "Next",
 	download: "Download",
 	refresh: "Refresh",
 	close: "Close",
@@ -40,8 +38,6 @@ describe("FilePreviewView", () => {
 				ctx: { items: [{ name: "main.ts", path: "/repo/main.ts" }], index: 0 },
 				labels,
 				onClose: () => undefined,
-				canPrev: false,
-				canNext: false,
 				renderBody: () => createElement("div", null, "body"),
 			}),
 		);

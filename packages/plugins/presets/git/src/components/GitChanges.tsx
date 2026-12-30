@@ -63,7 +63,7 @@ interface StackItem {
 }
 
 /** Ready-state body: every changed file on the left, all their diffs in one scroll area on the right. */
-export function GitChanges({ root, groups, onOpenGraph }: { root: string; groups: StatusGroups; onOpenGraph: () => void }): JSX.Element {
+export function GitChanges({ root, groups, onOpenCommit }: { root: string; groups: StatusGroups; onOpenCommit: (hash: string) => void }): JSX.Element {
 	const { t } = useTranslation();
 	const [measureRef, containerWidth] = useElementWidth();
 	const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -274,7 +274,7 @@ export function GitChanges({ root, groups, onOpenGraph }: { root: string; groups
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			{total === 0 ? (
-				<CleanState root={root} onOpenGraph={onOpenGraph} />
+				<CleanState root={root} onOpenCommit={onOpenCommit} />
 			) : (
 				<div ref={measureRef} className="flex min-h-0 flex-1 overflow-hidden">
 					<div

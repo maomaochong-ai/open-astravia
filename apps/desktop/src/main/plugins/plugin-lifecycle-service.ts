@@ -12,6 +12,8 @@ export interface PluginLifecycleDependencies {
 	installFromArchive(buffer: ArrayBuffer | Buffer, options?: PluginInstallOptions): Promise<InstalledPlugin>;
 	installFromUrl(url: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
 	installFromPath(path: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
+	/** Lets the running plugin save its last state while it shuts down; call before its grants disappear. */
+	allowFinalStorage(id: string): void;
 	uninstall(id: string): void;
 	setEnabled(id: string, enabled: boolean): InstalledPlugin;
 	grantPermissions(id: string, permissions: PluginPermission[]): InstalledPlugin;
@@ -88,6 +90,7 @@ export class PluginLifecycleService {
 		const plugin = this.dependencies.listPlugins().find((candidate) => candidate.id === id);
 		this.dependencies.hardRevokeAgentHandlers(id, "Plugin was uninstalled");
 		this.stopPluginResources(id, true);
+		this.dependencies.allowFinalStorage(id);
 		this.dependencies.uninstall(id);
 		this.dependencies.removeProviderGateways(id);
 		this.actionService.clear(id);
@@ -96,7 +99,10 @@ export class PluginLifecycleService {
 	}
 
 	setEnabled(id: string, enabled: boolean): InstalledPlugin {
-		if (!enabled) this.stopPluginResources(id, true);
+		if (!enabled) {
+			this.stopPluginResources(id, true);
+			this.dependencies.allowFinalStorage(id);
+		}
 		const plugin = this.dependencies.setEnabled(id, enabled);
 		if (plugin.enabled) {
 			this.dependencies.ensureCliProviders(id);

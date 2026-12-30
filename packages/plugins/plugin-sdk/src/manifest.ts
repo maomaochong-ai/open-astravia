@@ -30,6 +30,7 @@ import {
 	type PluginSkillPresentationRule,
 	type PluginNetworkManifest,
 	type PluginAppearanceImage,
+	type PluginAppIconManifest,
 	type PluginBackgroundManifest,
 	type PluginOrnamentManifest,
 	type PluginThemeManifest,
@@ -64,10 +65,13 @@ export {
 	PluginNetworkManifestSchema,
 	PluginProvidersManifestSchema,
 	PluginPermissionSchema,
+	PLUGIN_THEME_BUBBLE_PRESETS,
 	PluginAppearanceImageSchema,
+	PluginAppIconManifestSchema,
 	PluginBackgroundManifestSchema,
 	PluginBackgroundSurfaceSchema,
 	PluginOrnamentManifestSchema,
+	PluginThemeBubbleSchema,
 	PluginThemeManifestSchema,
 	PluginThemePairingSchema,
 	PluginVersionSchema,
@@ -82,6 +86,7 @@ export {
 	type PluginThemeShadowToken,
 	type PluginThemeTokens,
 } from "./theme.js";
+export { assertPluginAppIconImage } from "./app-icon.js";
 export type {
 	PluginAgentManifest,
 	PluginAgentProfileManifest,
@@ -102,9 +107,11 @@ export type {
 	PluginSkillPresentationRule,
 	PluginNetworkManifest,
 	PluginAppearanceImage,
+	PluginAppIconManifest,
 	PluginBackgroundManifest,
 	PluginBackgroundSurface,
 	PluginOrnamentManifest,
+	PluginThemeBubble,
 	PluginThemeManifest,
 	PluginThemePairing,
 } from "./manifest-schema.js";
@@ -210,7 +217,7 @@ function normalizeModuleFederation(
 	};
 }
 
-type PluginAppearanceField = "themes" | "backgrounds" | "ornaments";
+type PluginAppearanceField = "themes" | "backgrounds" | "ornaments" | "appIcons";
 
 /** Shared rules of the appearance lists: an empty list counts as undeclared, and ids are unique within a list. */
 function normalizeAppearanceList<Item extends { id: string; label: string }>(
@@ -260,12 +267,20 @@ function normalizeOrnaments(ornaments: PluginManifestInput["ornaments"]): Plugin
 	}));
 }
 
+function normalizeAppIcons(appIcons: PluginManifestInput["appIcons"]): PluginAppIconManifest[] | undefined {
+	return normalizeAppearanceList("appIcons", appIcons, (appIcon) => ({
+		...appIcon,
+		image: validatePluginRelativePath(appIcon.image, "appIcons.image"),
+	}));
+}
+
 /** A plugin either ships code (`entry` + `moduleFederation`) or is a pure appearance pack that ships neither. */
 /** A pairing that points nowhere would silently fall back to the host defaults, so it is rejected up front. */
 function assertThemePairings(
 	themes: PluginThemeManifest[] | undefined,
 	backgrounds: PluginBackgroundManifest[] | undefined,
 	ornaments: PluginOrnamentManifest[] | undefined,
+	appIcons: PluginAppIconManifest[] | undefined,
 ): void {
 	const pages = [
 		["newSession", "new-session"],
@@ -291,6 +306,11 @@ function assertThemePairings(
 				`Invalid plugin themes '${themeId}': pairing.ornament names an undeclared ornament '${pairing.ornament}'`,
 			);
 		}
+		if (pairing.appIcon !== undefined && !appIcons?.some((candidate) => candidate.id === pairing.appIcon)) {
+			throw new Error(
+				`Invalid plugin themes '${themeId}': pairing.appIcon names an undeclared app icon '${pairing.appIcon}'`,
+			);
+		}
 	}
 }
 
@@ -303,7 +323,7 @@ function assertEntryContract(raw: PluginManifestInput, shipsAppearance: boolean)
 	}
 	if (raw.entry === undefined && !shipsAppearance) {
 		throw new Error(
-			"Invalid plugin manifest: entry is required unless the plugin declares themes, backgrounds or ornaments",
+			"Invalid plugin manifest: entry is required unless the plugin declares themes, backgrounds, ornaments or appIcons",
 		);
 	}
 }
@@ -656,8 +676,9 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 	const themes = normalizeThemes(raw.themes);
 	const backgrounds = normalizeBackgrounds(raw.backgrounds);
 	const ornaments = normalizeOrnaments(raw.ornaments);
-	assertThemePairings(themes, backgrounds, ornaments);
-	assertEntryContract(raw, Boolean(themes ?? backgrounds ?? ornaments));
+	const appIcons = normalizeAppIcons(raw.appIcons);
+	assertThemePairings(themes, backgrounds, ornaments, appIcons);
+	assertEntryContract(raw, Boolean(themes ?? backgrounds ?? ornaments ?? appIcons));
 	const commands = parsePluginCommandNames(raw.commands);
 	const icon = raw.icon === undefined ? undefined : trimString(raw.icon);
 	const permissions = normalizePermissions(raw.permissions);
@@ -689,6 +710,7 @@ export function parsePluginManifest(raw: unknown): PluginManifest {
 		themes,
 		backgrounds,
 		ornaments,
+		appIcons,
 		agent: normalizeAgentManifest(raw.agent),
 		providers: raw.providers
 			? {
@@ -730,6 +752,9 @@ export function listPluginManifestResources(
 			const paths = typeof image === "string" ? [image] : [image.light, image.dark];
 			for (const path of paths) resources.push({ field: `${field}.image`, path, kind: "file" });
 		}
+	}
+	for (const { image } of manifest.appIcons ?? []) {
+		resources.push({ field: "appIcons.image", path: image, kind: "file" });
 	}
 	for (const stylePath of manifest.styles ?? []) {
 		resources.push({ field: "styles", path: stylePath, kind: "file" });

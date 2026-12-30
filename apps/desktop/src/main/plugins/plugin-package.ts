@@ -3,6 +3,7 @@ import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PluginAppearanceImage, PluginThemeFile } from "@astravia-org/plugin-sdk/manifest";
 import {
+	assertPluginAppIconImage,
 	isPluginApiCompatible,
 	isPluginPassthroughIconRef,
 	listPluginManifestResources,
@@ -14,6 +15,7 @@ import {
 import AdmZip from "adm-zip";
 import type {
 	InstalledPlugin,
+	InstalledPluginAppIcon,
 	InstalledPluginBackground,
 	InstalledPluginImage,
 	InstalledPluginOrnament,
@@ -119,11 +121,15 @@ export function installedPluginResourceUrl(
 	return `${toInstalledPluginUrl(pluginId, version, relativePath)}&reload=${encodeURIComponent(reloadToken)}`;
 }
 
-/** 背景与装饰件：图片路径换成可加载地址，并补齐缺省值，渲染进程不再关心清单写法。 */
+/** 背景、装饰件与应用图标：图片路径换成可加载地址，并补齐缺省值，渲染进程不再关心清单写法。 */
 export function projectPluginDecor(
 	manifest: PluginManifest,
 	toResourceUrl: (relativePath: string) => string,
-): { backgrounds: InstalledPluginBackground[]; ornaments: InstalledPluginOrnament[] } {
+): {
+	backgrounds: InstalledPluginBackground[];
+	ornaments: InstalledPluginOrnament[];
+	appIcons: InstalledPluginAppIcon[];
+} {
 	const toImage = (image: PluginAppearanceImage): InstalledPluginImage => {
 		const { light, dark } = typeof image === "string" ? { light: image, dark: image } : image;
 		return { light: toResourceUrl(light), dark: toResourceUrl(dark) };
@@ -140,6 +146,12 @@ export function projectPluginDecor(
 			image: toImage(ornament.image),
 			width: ornament.width ?? 128,
 			overlap: ornament.overlap ?? 0,
+		})),
+		appIcons: (manifest.appIcons ?? []).map(({ id, label, image }) => ({
+			id,
+			label,
+			image: toResourceUrl(image),
+			path: image,
 		})),
 	};
 }
@@ -159,6 +171,7 @@ export type PluginVersionProjection = Pick<
 	| "themes"
 	| "backgrounds"
 	| "ornaments"
+	| "appIcons"
 	| "agent"
 	| "cliProviders"
 	| "oauthProviders"
@@ -348,6 +361,8 @@ export function validatePluginPackageResources(sourceDir: string, manifest: Plug
 		}
 	}
 	for (const theme of manifest.themes ?? []) readPluginThemeFile(sourceDir, theme.path);
+	for (const { image } of manifest.appIcons ?? [])
+		assertPluginAppIconImage(readFileSync(join(sourceDir, image)), image);
 }
 
 export async function copyPluginPackage(

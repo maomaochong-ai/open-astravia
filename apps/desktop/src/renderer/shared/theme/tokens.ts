@@ -1,5 +1,7 @@
 import type { ThemeColorTokens } from "@astravia-org/theme-sdk/appearance";
+import type { PluginAppIconId } from "@/shared/app-icon";
 import type { PluginDecorId } from "./plugin-decor";
+import type { UserBubbleColorChoice } from "./user-bubble-appearance";
 
 // 主题 token 定义。键名对应 styles.css 中 [data-mode] 块下的 CSS 变量名。
 // 任意新增主题必须实现 TokenSet 完整字段，TS 会强制校验。
@@ -21,13 +23,16 @@ export interface TokenSet extends ThemeColorTokens {
 	shadow2xl: string;
 }
 
-/** 主题搭配的背景与装饰件；没写的项不受主题影响。 */
+/** 主题搭配的外观；没写的项不受主题影响。 */
 export interface ThemePairing {
 	/** 新会话页的纹理。 */
 	readonly newSession?: PluginDecorId;
 	/** 对话页的聊天背景。 */
 	readonly chat?: PluginDecorId;
 	readonly ornament?: PluginDecorId;
+	/** 用户气泡的颜色。 */
+	readonly bubble?: UserBubbleColorChoice;
+	readonly appIcon?: PluginAppIconId;
 }
 
 export interface ThemeDef {

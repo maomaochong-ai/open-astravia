@@ -15,8 +15,10 @@ export type UserBubbleShape = (typeof USER_BUBBLE_SHAPES)[number];
 export type UserBubbleColor = keyof typeof USER_BUBBLE_PALETTE;
 /** 用户自选的颜色，一律存成 `#rrggbb`。 */
 export type UserBubbleCustomColor = `#${string}`;
-/** 气泡配色：命名预设、自选十六进制，或 `default`（跟随主题）。 */
-export type UserBubbleColorChoice = UserBubbleColor | UserBubbleCustomColor;
+/** 主题搭配指定的背景与文字色，写成 `#rrggbb/#rrggbb`。 */
+export type UserBubbleColorPair = `#${string}/#${string}`;
+/** 气泡配色：命名预设、自选十六进制、主题指定的一对颜色，或 `default`（跟随主题）。 */
+export type UserBubbleColorChoice = UserBubbleColor | UserBubbleCustomColor | UserBubbleColorPair;
 type UserBubbleWeight = (typeof USER_BUBBLE_WEIGHTS)[number];
 
 interface UserBubbleAppearance {
@@ -43,8 +45,16 @@ export function isUserBubbleColor(value: unknown): value is UserBubbleColor {
 	return typeof value === "string" && Object.hasOwn(USER_BUBBLE_PALETTE, value);
 }
 
+function splitColorPair(value: unknown): [UserBubbleCustomColor, UserBubbleCustomColor] | null {
+	if (typeof value !== "string") return null;
+	const [background, foreground, ...rest] = value.split("/");
+	return rest.length === 0 && isUserBubbleCustomColor(background) && isUserBubbleCustomColor(foreground)
+		? [background, foreground]
+		: null;
+}
+
 export function isUserBubbleColorChoice(value: unknown): value is UserBubbleColorChoice {
-	return isUserBubbleColor(value) || isUserBubbleCustomColor(value);
+	return isUserBubbleColor(value) || isUserBubbleCustomColor(value) || splitColorPair(value) !== null;
 }
 
 export function isUserBubbleWeight(value: unknown): value is UserBubbleWeight {
@@ -108,6 +118,8 @@ export function resolveUserBubblePalette(
 	if (isUserBubbleCustomColor(color)) {
 		return { background: color, foreground: contrastBubbleForeground(color) };
 	}
+	const pair = splitColorPair(color);
+	if (pair) return { background: pair[0], foreground: pair[1] };
 	return isUserBubbleColor(color) ? USER_BUBBLE_PALETTE[color] : null;
 }
 

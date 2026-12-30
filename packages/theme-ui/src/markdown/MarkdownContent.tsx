@@ -294,7 +294,7 @@ export const MarkdownContent = memo(function MarkdownContent({
 					const CodeBlock = definitionRef.current.codeBlock ?? BuiltinCodeBlock;
 					return <CodeBlock lang={lang} code={code} theme={theme} labels={labelsRef.current} live={live} />;
 				}
-				return <code className="rounded bg-muted px-1 py-0.5 text-[13px] text-foreground">{children}</code>;
+				return <code data-md-inline-code="" className="rounded bg-foreground/[0.08] px-1 py-0.5 text-[13px] text-foreground">{children}</code>;
 			},
 			pre: ({ children }) => <>{children}</>,
 			blockquote: ({ children }) => (

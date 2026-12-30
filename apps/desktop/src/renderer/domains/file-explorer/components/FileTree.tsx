@@ -4,6 +4,7 @@ import type {
 	FileExplorerDragEntry,
 	FileExplorerSelectOptions,
 } from "@astravia-org/theme-ui/file-explorer";
+import { FILES_TOOLBAR_INSET } from "@astravia-org/theme-ui/file-explorer/FilesPanelView";
 import { FileTreeView } from "@astravia-org/theme-ui/file-explorer/FileTreeView";
 import type { KeyboardEvent } from "react";
 import { useFileTreeViewModel } from "../hooks/useFileTreeViewModel";
@@ -37,5 +38,5 @@ interface FileTreeProps {
 
 export function FileTree(props: FileTreeProps): JSX.Element {
 	const model = useFileTreeViewModel(props);
-	return <FileTreeView {...model} />;
+	return <FileTreeView {...model} bottomInset={FILES_TOOLBAR_INSET} />;
 }

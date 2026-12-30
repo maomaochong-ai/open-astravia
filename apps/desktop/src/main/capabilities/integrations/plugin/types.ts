@@ -63,6 +63,8 @@ export interface PluginCapabilitySession {
 	readonly ownerId: string;
 	readonly pluginId: string;
 	readonly browserSessionIds: Set<string>;
+	/** 插件正在停用或卸载：在期限内仍可读写自己的存储，好让收尾代码保存最后的状态。 */
+	finalStorage?: { readonly permissions: readonly string[]; readonly expiresAt: number };
 }
 
 export interface PluginCapabilityRequirement {

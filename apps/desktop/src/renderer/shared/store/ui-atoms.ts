@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_ID, resolveThemeId } from "@shared/theme/themes";
 import { atom } from "jotai";
 import type { ReactNode } from "react";
+import { type AppIconChoice, normalizeAppIconChoice } from "@/shared/app-icon";
 import {
 	type AppLanguage,
 	DEFAULT_LANGUAGE,
@@ -135,8 +136,33 @@ export type { ChatBackgroundId };
  * 每次渲染都订阅四个 atom；订阅粒度换来的是更复杂的选择器，这里不值得。
  */
 export const chatBackgroundAtom = atom<ChatBackgroundId | PluginDecorId>(getStoredChatBackgroundId());
-/** 已启用插件携带的背景与装饰件；插件列表还没加载时为 null。 */
+/** 已启用插件携带的背景、装饰件与应用图标；插件列表还没加载时为 null。 */
 export const pluginDecorAtom = atom<PluginDecor | null>(null);
+
+const appIconMirrorAtom = atom<AppIconChoice | null>(null);
+appIconMirrorAtom.onMount = (setIcon) => {
+	let active = true;
+	const accept = (value: unknown) => {
+		if (active) setIcon(normalizeAppIconChoice(value));
+	};
+	void window.astravia.appIcon.get().then(accept);
+	const off = window.astravia.appIcon.onChanged(accept);
+	return () => {
+		active = false;
+		off();
+	};
+};
+/**
+ * 应用图标的选择；还没从主进程取到时为 null。事实源在主进程（它负责换 Dock / 窗口图标并落盘），
+ * 这里只镜像：点选立即更新本地值，主进程广播（含其他窗口触发的）再同步回来。
+ */
+export const appIconIdAtom = atom(
+	(get) => get(appIconMirrorAtom),
+	(_get, set, id: AppIconChoice) => {
+		set(appIconMirrorAtom, id);
+		void window.astravia.appIcon.set(id);
+	},
+);
 
 // ─── Confirm dialog ───
 

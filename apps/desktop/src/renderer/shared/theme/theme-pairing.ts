@@ -1,13 +1,15 @@
 import { atom, type Getter, type Setter } from "jotai";
-import { chatBackgroundAtom, heroOrnamentAtom, newSessionTextureAtom } from "../store/ui-atoms";
+import type { AppIconChoice } from "@/shared/app-icon";
+import { appIconIdAtom, chatBackgroundAtom, heroOrnamentAtom, newSessionTextureAtom } from "../store/ui-atoms";
 import { type ChatBackgroundId, setStoredChatBackgroundId } from "./chat-background";
 import { type NewSessionTextureId, setStoredNewSessionTextureId } from "./new-session-texture";
 import { type OrnamentId, setStoredOrnamentId } from "./ornament";
 import type { PluginDecorId } from "./plugin-decor";
 import type { ThemePairing } from "./tokens";
+import { type UserBubbleColorChoice, userBubbleAppearanceAtom } from "./user-bubble-appearance";
 
 /**
- * 主题搭配：选中一款主题时，把它声明的背景与装饰件一起换上。
+ * 主题搭配：选中一款主题时，把它声明的背景、装饰件、气泡颜色与应用图标一起换上。
  *
  * 搭配直接写进各项自己的选择里，所以用户随时可以单独改；这里只额外记下「换上了什么、
  * 换之前用户选的是什么」。离开主题时，仍是搭配原样的项换回用户自己的选择，改过的保持不动。
@@ -18,7 +20,8 @@ type Slot = keyof ThemePairing;
 type PairingRecords = Partial<Record<Slot, { readonly applied: string; readonly previous: string }>>;
 
 interface SlotAccess {
-	read(get: Getter): string;
+	/** null：当前选择还没从主进程取到，这一项先不参与搭配。 */
+	read(get: Getter): string | null;
 	write(set: Setter, id: string): void;
 }
 
@@ -45,6 +48,14 @@ const SLOTS: Record<Slot, SlotAccess> = {
 			set(heroOrnamentAtom, id as OrnamentId | PluginDecorId);
 		},
 	},
+	bubble: {
+		read: (get) => get(userBubbleAppearanceAtom).color,
+		write: (set, id) => set(userBubbleAppearanceAtom, { color: id as UserBubbleColorChoice }),
+	},
+	appIcon: {
+		read: (get) => get(appIconIdAtom),
+		write: (set, id) => set(appIconIdAtom, id as AppIconChoice),
+	},
 };
 
 const SLOT_NAMES = Object.keys(SLOTS) as Slot[];
@@ -69,6 +80,10 @@ export const followThemePairingAtom = atom(null, (get, set, pairing: ThemePairin
 	for (const slot of SLOT_NAMES) {
 		const current = SLOTS[slot].read(get);
 		const record = records[slot];
+		if (current === null) {
+			if (record) next[slot] = record;
+			continue;
+		}
 		const own = record?.applied === current ? record.previous : current;
 		const applied = pairing?.[slot];
 		if (applied) next[slot] = { applied, previous: own };
@@ -86,6 +101,10 @@ export const restoreThemePairingAtom = atom(null, (get, set, pairing: ThemePairi
 		const applied = pairing[slot];
 		if (!applied) continue;
 		const current = SLOTS[slot].read(get);
+		if (current === null) {
+			if (records[slot]) next[slot] = records[slot];
+			continue;
+		}
 		next[slot] = { applied, previous: records[slot]?.previous ?? current };
 		if (applied !== current) SLOTS[slot].write(set, applied);
 	}
@@ -97,10 +116,14 @@ const currentDecorAtom = atom((get) => ({
 	newSession: SLOTS.newSession.read(get),
 	chat: SLOTS.chat.read(get),
 	ornament: SLOTS.ornament.read(get),
+	bubble: SLOTS.bubble.read(get),
+	appIcon: SLOTS.appIcon.read(get),
 }));
 
 export const isThemePairingIntactAtom = atom((get) => {
 	const current = get(currentDecorAtom);
 	return (pairing: ThemePairing): boolean =>
-		SLOT_NAMES.every((slot) => pairing[slot] === undefined || pairing[slot] === current[slot]);
+		SLOT_NAMES.every(
+			(slot) => pairing[slot] === undefined || current[slot] === null || pairing[slot] === current[slot],
+		);
 });

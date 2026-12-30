@@ -42,8 +42,6 @@ export function FilePreviewView({
 			showTree: t("fileEditor.showTree"),
 			hideTree: t("fileEditor.hideTree"),
 			locate: t("fileEditor.locate"),
-			prev: t("fileEditor.previous"),
-			next: t("fileEditor.next"),
 			download: t("fileEditor.downloadShort"),
 			refresh: t("fileEditor.refresh"),
 			close: t("fileEditor.close"),
@@ -76,11 +74,7 @@ export function FilePreviewView({
 		<ThemeFilePreviewView
 			ctx={ctx}
 			labels={labels}
-			onPrev={onPrev}
-			onNext={onNext}
 			onClose={onClose}
-			canPrev={canPrev}
-			canNext={canNext}
 			onToggleSidebar={onToggleSidebar}
 			sidebarCollapsed={sidebarCollapsed}
 			onLocate={onLocate}

@@ -1,6 +1,6 @@
 import { animate, type MotionValue, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type { AppIconId } from "@/shared/app-icon";
+import type { AppIconChoice } from "@/shared/app-icon";
 import {
 	HONEYCOMB_ICON_SIZE,
 	type HoneycombPoint,
@@ -51,11 +51,12 @@ function HoneycombIcon({
 	const y = useTransform(() => lens.get().y - dial.y.get());
 	const scale = useTransform(() => lens.get().scale);
 	const opacity = useTransform(() => lens.get().opacity);
+	const name = option.pluginName ? `${option.label} · ${option.pluginName}` : option.label;
 	return (
 		<motion.button
 			type="button"
-			title={option.label}
-			aria-label={option.label}
+			title={name}
+			aria-label={name}
 			aria-pressed={option.active}
 			onClick={onPick}
 			onFocus={onFocus}
@@ -87,7 +88,7 @@ export function AppIconHoneycomb({
 	options,
 }: {
 	onDismiss: () => void;
-	onSelect: (id: AppIconId) => void;
+	onSelect: (id: AppIconChoice) => void;
 	options: AppearanceAppIconOption[];
 }): JSX.Element {
 	const cells = useMemo(() => honeycombCells(options.length), [options.length]);

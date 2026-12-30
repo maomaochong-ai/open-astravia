@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	filterProjects,
+	matchesProjectName,
 	moveHighlight,
 	type ProjectOption,
 	type ProjectSelection,
@@ -47,6 +48,14 @@ export function NewSessionProjectSelector({
 		() => (searchVisible ? filterProjects(options, query) : options),
 		[options, query, searchVisible],
 	);
+	// 「不指定项目」和项目排在同一个列表里：平时排第一；搜索时让位给搜到的项目，免得按 ↓ 回车误选。
+	const noProject = { cwd: null, name: t("newSession.projectSelector.clear") };
+	const searching = searchVisible && query.trim() !== "";
+	const rows: readonly { readonly cwd: string | null; readonly name: string }[] = !searching
+		? [noProject, ...visibleOptions]
+		: matchesProjectName(noProject.name, query)
+			? [...visibleOptions, noProject]
+			: visibleOptions;
 
 	const handleOpenChange = useCallback((next: boolean) => {
 		setOpen(next);
@@ -64,11 +73,10 @@ export function NewSessionProjectSelector({
 		[onSelectProject, handleOpenChange],
 	);
 
-	const handleCommitHighlight = useCallback(() => {
-		const target = visibleOptions[highlightIndex] ?? (visibleOptions.length === 1 ? visibleOptions[0] : undefined);
-		if (!target) return;
-		handleSelect(target.cwd);
-	}, [visibleOptions, highlightIndex, handleSelect]);
+	function handleCommitHighlight(): void {
+		const target = rows[highlightIndex] ?? (rows.length === 1 ? rows[0] : undefined);
+		if (target) handleSelect(target.cwd);
+	}
 
 	const handleOpenProject = useCallback(() => {
 		handleOpenChange(false);
@@ -84,14 +92,17 @@ export function NewSessionProjectSelector({
 			<ProjectSelectorView
 				className={className}
 				open={open}
-				options={visibleOptions.map((option) => ({
-					cwd: option.cwd,
-					name: option.name,
-					selected: selection?.kind === "project" && selection.cwd === option.cwd,
-				}))}
+				options={rows.map((row) =>
+					row.cwd === null
+						? {
+								...row,
+								description: t("newSession.projectSelector.clearDescription"),
+								selected: selection === null,
+							}
+						: { ...row, selected: selection?.kind === "project" && selection.cwd === row.cwd },
+				)}
 				labels={{
 					placeholder: t("newSession.projectSelector.placeholder"),
-					clear: t("newSession.projectSelector.clear"),
 					searchPlaceholder: t("newSession.projectSelector.searchPlaceholder"),
 					empty: t("newSession.projectSelector.empty"),
 					newProject: t("newSession.projectSelector.newProject"),
@@ -114,7 +125,7 @@ export function NewSessionProjectSelector({
 					setHighlightIndex(-1);
 				}}
 				onHighlightMove={(delta) =>
-					setHighlightIndex((current) => moveHighlight(current, delta, visibleOptions.length))
+					setHighlightIndex((current) => moveHighlight(current, delta, rows.length))
 				}
 				onSelect={handleSelect}
 				onCommitHighlight={handleCommitHighlight}

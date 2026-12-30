@@ -35,6 +35,8 @@ export function GitPanel(): JSX.Element {
 	const { t } = useTranslation();
 	const [state, setState] = useState<State>({ kind: "loading" });
 	const [view, setView] = useState<ViewTab>("changes");
+	// 从「最近提交」点进历史时要直接打开的提交；从标签切过去时没有。
+	const [openHash, setOpenHash] = useState<string | null>(null);
 	const [graphReloadToken, setGraphReloadToken] = useState(0);
 	const [reviewFocus, setReviewFocus] = useState<ReviewFocus>({ path: null, token: 0 });
 	const loadIdRef = useRef(0);
@@ -117,6 +119,15 @@ export function GitPanel(): JSX.Element {
 		await load();
 	}, [cwd, load]);
 
+	const switchView = useCallback((next: ViewTab) => {
+		setOpenHash(null);
+		setView(next);
+	}, []);
+	const openCommit = useCallback((hash: string) => {
+		setOpenHash(hash);
+		setView("graph");
+	}, []);
+
 	const count = state.kind === "ready" ? countChanges(state.groups) : null;
 
 	const handleRefresh = useCallback(() => {
@@ -141,7 +152,7 @@ export function GitPanel(): JSX.Element {
 				<div className="flex h-11 items-center gap-2 px-2">
 					{state.kind === "ready" ? (
 						<>
-							<SegmentedControl items={viewItems} value={activeView} onChange={setView} className="git-tabs" />
+							<SegmentedControl items={viewItems} value={activeView} onChange={switchView} className="git-tabs" />
 							<ButtonGroup blur={false} className="ml-auto">
 								<BranchBar root={state.root} />
 								<GitActions root={state.root} onRefresh={handleRefresh} />
@@ -174,11 +185,11 @@ export function GitPanel(): JSX.Element {
 			)}
 			{state.kind === "ready" &&
 				(activeView === "graph" ? (
-					<GraphView root={state.root} reloadToken={graphReloadToken} />
+					<GraphView root={state.root} reloadToken={graphReloadToken} initialHash={openHash} />
 				) : activeView === "review" && review ? (
 					<TurnReviewView review={review} focus={reviewFocus} onFocus={focusReview} />
 				) : (
-					<GitChanges root={state.root} groups={state.groups} onOpenGraph={() => setView("graph")} />
+					<GitChanges root={state.root} groups={state.groups} onOpenCommit={openCommit} />
 				))}
 		</div>
 	);

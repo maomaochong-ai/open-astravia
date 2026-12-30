@@ -98,6 +98,7 @@ export function NotesDrawer({ store, session, cwd, onLocate, offsetTop, onClose 
 		// 「在这里新建备注」，不截断的话点面板里任何按钮都会在点击处顺带弹出草稿。
 		// biome-ignore lint/a11y/noStaticElementInteractions: pointer-capture shield for canvas chrome
 		<div
+			data-astravia-design-scrollable=""
 			className="astravia-design-note astravia-design-note-drawer-enter astravia-design-note-surface pointer-events-auto absolute z-40 flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-popover shadow-2xl ring-1 ring-black/5"
 			style={{ top: PANEL_TOP + offsetTop, left: PANEL_GAP, width: PANEL_WIDTH, maxHeight: PANEL_MAX_HEIGHT }}
 			onPointerDown={(event) => event.stopPropagation()}

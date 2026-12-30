@@ -85,6 +85,15 @@ const TRANSITION_MS = 180;
 const VIEW_TRANSITION_MS = 620;
 let transitionTimer: number | null = null;
 let viewTransitionSequence = 0;
+let revealFinished: Promise<void> = Promise.resolve();
+
+/**
+ * 圆形揭示播完（没有在播则立即）兑现。会让整页重算样式或占住主进程的收尾工作，
+ * 例如翻转 nativeTheme，要等它：揭示每帧都经过主线程，中途插进来就会掉帧。
+ */
+export function whenThemeRevealed(): Promise<void> {
+	return revealFinished;
+}
 
 export interface ThemeTransitionOptions {
 	x?: number;
@@ -109,16 +118,23 @@ function runFallbackTransition(root: HTMLElement, fn: () => void): void {
 	}, TRANSITION_MS);
 }
 
+/**
+ * 圆写成「圆角等于半径的正方形」：合成器能直接裁圆角矩形，而 circle() 要另画一张整窗大小的遮罩，
+ * 并且逐帧重新光栅化。
+ */
+function circleClip(x: number, y: number, radius: number): string {
+	const right = window.innerWidth - x;
+	const bottom = window.innerHeight - y;
+	return `inset(${y - radius}px ${right - radius}px ${bottom - radius}px ${x - radius}px round ${radius}px)`;
+}
+
 function animateThemeReveal(root: HTMLElement, x: number, y: number, endRadius: number): void {
-	root.animate(
-		[{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${endRadius}px at ${x}px ${y}px)` }],
-		{
-			duration: VIEW_TRANSITION_MS,
-			easing: "ease-in-out",
-			fill: "both",
-			pseudoElement: "::view-transition-new(root)",
-		},
-	);
+	root.animate([{ clipPath: circleClip(x, y, 0) }, { clipPath: circleClip(x, y, endRadius) }], {
+		duration: VIEW_TRANSITION_MS,
+		easing: "ease-in-out",
+		fill: "both",
+		pseudoElement: "::view-transition-new(root)",
+	});
 }
 
 // 切换主题/模式时优先使用 View Transition 做圆形揭示；不支持时回退为颜色过渡。
@@ -133,6 +149,10 @@ export function withThemeTransition(fn: () => void, options: ThemeTransitionOpti
 	const y = options.y ?? window.innerHeight / 2;
 	const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
 	const sequence = ++viewTransitionSequence;
+	let markRevealed = (): void => {};
+	revealFinished = new Promise((resolve) => {
+		markRevealed = resolve;
+	});
 	const transition = document.startViewTransition(() => {
 		// 旧页面快照完成后再启用隔离，让 transition:none 与新主题在同一次样式计算中生效。
 		root.setAttribute(TRANSITION_ATTR, "");
@@ -154,6 +174,7 @@ export function withThemeTransition(fn: () => void, options: ThemeTransitionOpti
 		if (sequence === viewTransitionSequence) {
 			root.removeAttribute(TRANSITION_ATTR);
 		}
+		markRevealed();
 	};
 	void transition.finished.then(cleanup, cleanup);
 }

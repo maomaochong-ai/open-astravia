@@ -5,9 +5,11 @@
 // 不用 NSWorkspace.setIcon 改写 .app：那会往包里写文件，破坏代码签名，自动更新后也会丢。
 //
 // 与主应用的约定（写入方是 src/main/app-icon/app-icon-service.ts，改名要两边一起改）：
-//   - 主应用的用户默认值 DockTileIcon：图标 id；没有这个键表示用出厂图标；
+//   - 主应用的用户默认值 DockTileIcon：内置图标的 id；
+//   - 主应用的用户默认值 DockTileIconFile：插件图标成品的绝对路径，它不在 .app 包里；
+//     两个键最多有一个，都没有或文件读不到时用出厂图标；
 //   - 分布式通知 <主应用 bundle id>.DockTileIconChanged：默认值变了，重新读一次；
-//   - 图片在主应用的 Contents/Resources/build/app-icons/<id>-mac.png。
+//   - 内置图片在主应用的 Contents/Resources/build/app-icons/<id>-mac.png。
 
 import AppKit
 
@@ -49,6 +51,9 @@ final class AstraviaDockTilePlugin: NSObject, NSDockTilePlugIn {
 
 	private func selectedIcon(appId: String) -> NSImage? {
 		CFPreferencesAppSynchronize(appId as CFString)
+		if let file = CFPreferencesCopyAppValue("DockTileIconFile" as CFString, appId as CFString) as? String {
+			return NSImage(contentsOfFile: file)
+		}
 		guard
 			let id = CFPreferencesCopyAppValue("DockTileIcon" as CFString, appId as CFString) as? String,
 			id.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil

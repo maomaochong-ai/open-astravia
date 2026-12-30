@@ -348,9 +348,9 @@ function reconcilePlugin(context: {
 	}
 }
 
-/** 主题文件，以及背景与装饰件的图片。清单完整校验由宿主与 pack 负责，这里只找出该随目录发布的文件。 */
+/** 主题文件，以及背景、装饰件与应用图标的图片。清单完整校验由宿主与 pack 负责，这里只找出该随目录发布的文件。 */
 function declaredAppearanceFiles(manifest: Record<string, unknown>): string[] {
-	const items = [manifest.themes, manifest.backgrounds, manifest.ornaments].flatMap((list) =>
+	const items = [manifest.themes, manifest.backgrounds, manifest.ornaments, manifest.appIcons].flatMap((list) =>
 		Array.isArray(list) ? (list as unknown[]) : [],
 	);
 	return items.flatMap((item) => {

@@ -29,7 +29,7 @@ import {
 
 export function registerPluginManagementIpc(pluginActionService: PluginActionService): () => void {
 	const capabilityAdapter = getDesktopCapabilityHost().adapters.plugin;
-	const lifecycle = createPluginLifecycleService(pluginActionService);
+	const lifecycle = createPluginLifecycleService(pluginActionService, (id) => capabilityAdapter.allowFinalStorage(id));
 
 	// Plugins are never hidden by the working mode: the renderer sees the full installed inventory.
 	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.LIST, () => lifecycle.list());

@@ -38,7 +38,7 @@ pluginServiceProviderService.onStatusChange(() => {
 	refreshAgentPlugins({ reason: "plugin-service-status" });
 });
 
-const dependencies: PluginLifecycleDependencies = {
+const dependencies: Omit<PluginLifecycleDependencies, "allowFinalStorage"> = {
 	listPlugins,
 	installFromArchive: installPluginFromArchive,
 	installFromUrl: installPluginFromUrl,
@@ -70,6 +70,9 @@ const dependencies: PluginLifecycleDependencies = {
 	logInstallFailed: logAbilityInstallFailed,
 };
 
-export function createPluginLifecycleService(pluginActionService: PluginActionService): PluginLifecycleService {
-	return new PluginLifecycleService(pluginActionService, dependencies);
+export function createPluginLifecycleService(
+	pluginActionService: PluginActionService,
+	allowFinalStorage: PluginLifecycleDependencies["allowFinalStorage"],
+): PluginLifecycleService {
+	return new PluginLifecycleService(pluginActionService, { ...dependencies, allowFinalStorage });
 }

@@ -59,15 +59,15 @@ describe("withThemeTransition", () => {
 		await Promise.resolve();
 
 		const radius = Math.hypot(Math.max(120, window.innerWidth - 120), Math.max(80, window.innerHeight - 80));
-		expect(animate).toHaveBeenCalledWith(
-			[{ clipPath: "circle(0px at 120px 80px)" }, { clipPath: `circle(${radius}px at 120px 80px)` }],
-			{
-				duration: 620,
-				easing: "ease-in-out",
-				fill: "both",
-				pseudoElement: "::view-transition-new(root)",
-			},
-		);
+		// 圆角等于半径的正方形就是圆，圆心在点击处。
+		const circle = (r: number) =>
+			`inset(${80 - r}px ${window.innerWidth - 120 - r}px ${window.innerHeight - 80 - r}px ${120 - r}px round ${r}px)`;
+		expect(animate).toHaveBeenCalledWith([{ clipPath: circle(0) }, { clipPath: circle(radius) }], {
+			duration: 620,
+			easing: "ease-in-out",
+			fill: "both",
+			pseudoElement: "::view-transition-new(root)",
+		});
 
 		finished.resolve();
 		await finished.promise;

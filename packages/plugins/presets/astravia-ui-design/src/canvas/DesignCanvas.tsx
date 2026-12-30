@@ -1059,6 +1059,8 @@ export const DesignCanvas = memo(function DesignCanvas({
 		const container = containerRef.current;
 		if (!container) return;
 		const onWheel = (event: WheelEvent): void => {
+			// 工具栏和它的面板自己要能滚；捏合缩放（ctrlKey）仍归画布，否则会缩放整个页面。
+			if (!event.ctrlKey && (event.target as Element | null)?.closest?.("[data-astravia-design-scrollable]")) return;
 			event.preventDefault();
 			view.applyWheel(event);
 		};

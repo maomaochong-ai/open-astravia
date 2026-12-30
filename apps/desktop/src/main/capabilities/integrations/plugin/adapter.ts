@@ -31,6 +31,7 @@ import { type PluginStorageMethods, pluginStorageMethods } from "./foundation/st
 import { buildPluginCapabilityGrants } from "./grants.js";
 import {
 	type ClosedPluginCapabilitySession,
+	PLUGIN_CAPABILITY_PERMISSIONS,
 	PLUGIN_ID_PATTERN,
 	type PluginCapabilityAdapterOptions,
 	type PluginCapabilityRequirement,
@@ -40,6 +41,12 @@ import {
 } from "./types.js";
 
 const MAX_CLOSED_SESSION_DIAGNOSTICS = 256;
+/** 渲染端收到变更通知后才开始收尾；卡住的插件最多多保留这么久的存储访问。 */
+const FINAL_STORAGE_WINDOW_MS = 5_000;
+const FINAL_STORAGE_PERMISSIONS: readonly string[] = [
+	PLUGIN_CAPABILITY_PERMISSIONS.STORAGE_READ,
+	PLUGIN_CAPABILITY_PERMISSIONS.STORAGE_WRITE,
+];
 
 export interface PluginCapabilityAdapter
 	extends PluginArtifactMethods,
@@ -142,6 +149,23 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 		this.options.onSessionLifecycle?.(closedSession);
 	}
 
+	/**
+	 * 在停用或卸载插件之前调用。注册表一改，插件的授权就全部失效，而它的收尾代码要等渲染端收到通知
+	 * 才运行；这里让现有会话暂时保留已授予的存储权限，其余能力仍立即失效。
+	 */
+	allowFinalStorage(pluginId: string): void {
+		const sessionIds = this.sessionIdsByPlugin.get(pluginId);
+		if (!sessionIds) return;
+		const granted = this.options.resolvePermissions(pluginId);
+		const permissions = FINAL_STORAGE_PERMISSIONS.filter((permission) => granted.includes(permission));
+		if (permissions.length === 0) return;
+		const expiresAt = Date.now() + FINAL_STORAGE_WINDOW_MS;
+		for (const sessionId of sessionIds) {
+			const session = this.sessions.get(sessionId);
+			if (session) session.finalStorage = { permissions, expiresAt };
+		}
+	}
+
 	dispose(): void {
 		for (const sessionId of [...this.sessions.keys()]) this.closeSession(sessionId, "host-disposed");
 	}
@@ -203,16 +227,21 @@ export class PluginCapabilityAdapter implements PluginCapabilitySessionAccess {
 		if (requirement.official && !this.options.isOfficialPlugin(session.pluginId)) {
 			throw new CapabilityError(CAPABILITY_ERROR_CODES.ACCESS_DENIED, "Plugin official capability access denied");
 		}
-		if (
-			requirement.permission !== undefined &&
-			!this.options.resolvePermissions(session.pluginId).includes(requirement.permission)
-		) {
+		if (requirement.permission !== undefined && !this.hasPermission(session, requirement.permission)) {
 			throw new CapabilityError(
 				CAPABILITY_ERROR_CODES.ACCESS_DENIED,
 				`Plugin capability permission denied: ${requirement.permission}`,
 			);
 		}
 		return session;
+	}
+
+	private hasPermission(session: PluginCapabilitySession, permission: string): boolean {
+		const current = this.options.resolvePermissions(session.pluginId);
+		if (current.includes(permission)) return true;
+		// 仍有授权说明插件又启用了，以现在的授权为准，不能借收尾窗口绕过撤权。
+		if (current.length > 0 || !session.finalStorage) return false;
+		return session.finalStorage.expiresAt > Date.now() && session.finalStorage.permissions.includes(permission);
 	}
 
 	private rememberClosedSession(session: ClosedPluginCapabilitySession): void {

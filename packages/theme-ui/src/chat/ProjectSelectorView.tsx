@@ -6,16 +6,16 @@ import { StageDialogContent } from "../shared/StageDialogContent";
 import { StagePickerListView } from "./StagePickerListView";
 
 export interface ProjectSelectorOptionView {
-	readonly cwd: string;
+	/** null 是「不指定项目」：和项目一样是一张卡片，由宿主排在第一项。 */
+	readonly cwd: string | null;
 	readonly name: string;
+	readonly description?: string;
 	readonly selected: boolean;
 }
 
 export interface ProjectSelectorViewLabels {
 	/** 未选中态的 trigger 文案。 */
 	readonly placeholder: string;
-	/** 列表顶部那条「回到未选中」的条目。 */
-	readonly clear: string;
 	readonly searchPlaceholder: string;
 	readonly empty: string;
 	readonly newProject: string;
@@ -59,6 +59,9 @@ export interface ProjectSelectorViewProps {
 	readonly onCreateProject: () => void;
 	readonly onOpenProject: () => void;
 }
+
+/** 项目目录不会是空串，用它代表「不指定项目」不会撞上任何项目。 */
+const NO_PROJECT_KEY = "";
 
 /**
  * 新会话页 hero 与输入框之间的项目选择器：chip 点开是舞台浮层（与切换专家同一套），
@@ -148,9 +151,13 @@ export function ProjectSelectorView({
 								{
 									listLabel: labels.placeholder,
 									options: options.map((option, index) => ({
-										key: option.cwd,
+										key: option.cwd ?? NO_PROJECT_KEY,
 										title: option.name,
-										icon: "icon-[solar--folder-linear]",
+										subtitle: option.description,
+										icon:
+											option.cwd === null
+												? "icon-[solar--chat-round-line-linear]"
+												: "icon-[solar--folder-linear]",
 										selected: option.selected,
 										highlighted: index === highlightIndex,
 									})),
@@ -158,15 +165,13 @@ export function ProjectSelectorView({
 							]}
 							labels={{
 								searchPlaceholder: labels.searchPlaceholder,
-								clear: labels.clear,
 								empty: labels.empty,
 							}}
 							searchVisible={searchVisible}
 							query={query}
-							clearVisible={selectedName !== null}
 							onQueryChange={onQueryChange}
 							onSearchKeyDown={handleSearchKeyDown}
-							onSelect={onSelect}
+							onSelect={(key) => onSelect(key || null)}
 						/>
 					}
 				>

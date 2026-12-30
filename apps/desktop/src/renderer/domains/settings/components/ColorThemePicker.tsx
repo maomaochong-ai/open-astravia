@@ -158,7 +158,9 @@ export function ColorThemePicker({
 							<>
 								<DialogPrimitive.Title className="sr-only">{labels.title}</DialogPrimitive.Title>
 								<DialogPrimitive.Description className="sr-only">{labels.description}</DialogPrimitive.Description>
-								<div className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">{themes.map(renderCard)}</div>
+								<div data-stage-backdrop className="grid w-[880px] max-w-full grid-cols-4 gap-x-5 gap-y-6">
+									{themes.map(renderCard)}
+								</div>
 							</>
 						}
 					/>

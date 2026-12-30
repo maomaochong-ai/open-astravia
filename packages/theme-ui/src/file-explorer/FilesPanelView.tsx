@@ -1,17 +1,22 @@
+import { ButtonGroup } from "@astravia-org/ui/button-group";
 import type { JSX, ReactNode } from "react";
+
+/** 悬浮工具条占用的高度；文件树末尾留出同样的空白，滚到底时最后一行不会被压住。 */
+export const FILES_TOOLBAR_INSET = 56;
 
 export interface FilesPanelViewLabels {
 	selectProject: string;
-	headerTitle: string;
+	/** 悬浮工具条的无障碍名称。 */
+	toolbar: string;
 }
 
 export interface FilesPanelViewProps {
 	/** Null when no project root — empty state. */
 	rootDir: string | null;
 	labels: FilesPanelViewLabels;
-	/** Host clear-artifacts Button (optional). */
+	/** Host clear-artifacts ButtonGroupItem (optional). */
 	clearArtifactsButton?: ReactNode;
-	/** Host refresh Button. */
+	/** Host refresh ButtonGroupItem. */
 	refreshButton: ReactNode;
 	/** Plugin-contributed toolbar actions. */
 	toolbarActions?: ReactNode;
@@ -54,15 +59,19 @@ export function FilesPanelView({
 	}
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<div className="flex items-center justify-between px-3 py-1.5">
-				<span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-					{labels.headerTitle}
-				</span>
-				<div className="flex items-center gap-0.5">
-					{clearArtifactsButton}
-					{toolbarActions}
-					{refreshButton}
+		<div className="group/files relative flex h-full min-h-0 flex-col">
+			{/* 菜单或弹窗打开时指针会离开面板，靠 data-state 保持显示，否则弹层会失去锚点。 */}
+			<div className="pointer-events-none absolute inset-x-1.5 bottom-3 z-20 flex justify-center opacity-0 transition-opacity duration-150 group-hover/files:opacity-100 has-[:focus-visible]:opacity-100 has-[[data-state=open]]:opacity-100">
+				<div className="flex max-w-full rounded-full bg-popover shadow-sm group-hover/files:pointer-events-auto has-[[data-state=open]]:pointer-events-auto">
+					<ButtonGroup
+						blur={false}
+						aria-label={labels.toolbar}
+						className="no-scrollbar max-w-full overflow-x-auto"
+					>
+						{clearArtifactsButton}
+						{toolbarActions}
+						{refreshButton}
+					</ButtonGroup>
 				</div>
 			</div>
 

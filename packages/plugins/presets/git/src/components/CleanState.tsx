@@ -30,7 +30,7 @@ type Sync = { kind: "ahead" | "behind"; count: number } | { kind: "synced" } | {
  * "what just got committed?" — so the empty state answers both instead of
  * stating the obvious ("no changes") in the middle of an empty panel.
  */
-export function CleanState({ root, onOpenGraph }: { root: string; onOpenGraph: () => void }): JSX.Element {
+export function CleanState({ root, onOpenCommit }: { root: string; onOpenCommit: (hash: string) => void }): JSX.Element {
 	const { t } = useTranslation();
 	const [sync, setSync] = useState<Sync>(null);
 	const [commits, setCommits] = useState<CommitNode[]>([]);
@@ -110,8 +110,8 @@ export function CleanState({ root, onOpenGraph }: { root: string; onOpenGraph: (
 						<button
 							key={commit.hash}
 							type="button"
-							onClick={onOpenGraph}
-							title={t("clean.openGraph")}
+							onClick={() => onOpenCommit(commit.hash)}
+							title={t("clean.openCommit")}
 							className="flex min-w-0 items-baseline gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-accent/40"
 						>
 							<span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{commit.subject}</span>

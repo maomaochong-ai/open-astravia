@@ -91,13 +91,11 @@ export function PullRequestPicker({ projectCwd, onBack, onPick }: PullRequestPic
 					sections={[{ listLabel: t("newSession.worktree.prTitle"), options }]}
 					labels={{
 						searchPlaceholder: t("newSession.worktree.prSearch"),
-						clear: t("newSession.worktree.back"),
 						empty: pulls.length === 0 ? t("newSession.worktree.prNone") : t("newSession.worktree.empty"),
 						loading: t("newSession.worktree.prLoading"),
 					}}
 					searchVisible={pulls.length >= SEARCH_THRESHOLD}
 					query={query}
-					clearVisible={false}
 					onQueryChange={setQuery}
 					onSelect={pick}
 				/>

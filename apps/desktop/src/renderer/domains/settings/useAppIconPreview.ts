@@ -1,5 +1,7 @@
+import { pluginDecorAtom } from "@shared/store/atoms";
+import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
-import { APP_ICON_DEFAULT, type AppIconId } from "@/shared/app-icon";
+import { APP_ICON_DEFAULT, type AppIconChoice, type AppIconId, isPluginAppIconId } from "@/shared/app-icon";
 import defaultAppIconPreview from "./assets/app-icons/monogram-m.png";
 
 let cachedPreviews: Record<AppIconId, string> | null = null;
@@ -30,7 +32,11 @@ export function getCachedAppIconPreview(iconId: AppIconId): string {
 	return cachedPreviews?.[iconId] ?? defaultAppIconPreview;
 }
 
-export function useAppIconPreview(iconId: AppIconId): string {
+/** 插件图标直接用包里的图；插件停用时与 Dock 一致，显示默认图标。 */
+export function useAppIconPreview(choice: AppIconChoice): string {
+	const decor = useAtomValue(pluginDecorAtom);
+	const pluginIcon = decor?.appIcons.find((icon) => icon.id === choice);
+	const iconId = isPluginAppIconId(choice) ? APP_ICON_DEFAULT : choice;
 	const [preview, setPreview] = useState<string>(() => getCachedAppIconPreview(iconId));
 
 	useEffect(() => {
@@ -48,5 +54,5 @@ export function useAppIconPreview(iconId: AppIconId): string {
 		};
 	}, [iconId]);
 
-	return preview;
+	return pluginIcon?.image ?? preview;
 }

@@ -45,7 +45,8 @@ export function NewSessionSwarmSelector({
 		description: t("newSession.swarmSelector.offDescription"),
 		bee: null,
 	};
-	const rows: readonly StagePickerOptionView[] = [...options, offRow]
+	// 平时排第一；搜索时让位给搜到的蜂巢，免得按 ↓ 回车误选成「不使用」。
+	const rows: readonly StagePickerOptionView[] = (query.trim() ? [...options, offRow] : [offRow, ...options])
 		.filter((option) => matchesSwarmQuery(option, query))
 		.map((option, index) => ({
 			key: option.name,

@@ -97,10 +97,12 @@ export function resolveActivityPanelCwd(selection: ProjectSelection): string | n
 }
 
 /** 大小写不敏感的子串匹配：项目名是用户自己取的短名字，模糊匹配只会带来意外命中。 */
+export function matchesProjectName(name: string, query: string): boolean {
+	return name.toLowerCase().includes(query.trim().toLowerCase());
+}
+
 export function filterProjects(options: readonly ProjectOption[], query: string): readonly ProjectOption[] {
-	const normalized = query.trim().toLowerCase();
-	if (!normalized) return options;
-	return options.filter((option) => option.name.toLowerCase().includes(normalized));
+	return query.trim() ? options.filter((option) => matchesProjectName(option.name, query)) : options;
 }
 
 /** 项目条数超过阈值才给搜索框，条目很少时多一个输入框只是噪音。 */

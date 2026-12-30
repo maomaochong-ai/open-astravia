@@ -11,6 +11,7 @@ import {
 	storeThemeId,
 	THEME_STORAGE_KEY,
 	type ThemeTransitionOptions,
+	whenThemeRevealed,
 	withThemeTransition,
 } from "../theme/apply";
 import { getStoredCursorStyle, setStoredCursorStyle } from "../theme/cursor";
@@ -139,6 +140,9 @@ export function useThemeController(): void {
 		async function syncWithNative() {
 			if (mode !== "auto") {
 				setResolved(mode);
+				// 翻转 nativeTheme 会让所有窗口重算整页样式、重绘毛玻璃：等揭示动画播完再做。
+				await whenThemeRevealed();
+				if (cancelled) return;
 				await window.astravia.theme.set(mode).catch(() => {});
 				return;
 			}

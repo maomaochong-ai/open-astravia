@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import {
+	assertPluginAppIconImage,
 	listPluginManifestResources,
 	parsePluginManifest,
 	parsePluginThemeFile,
@@ -206,8 +207,13 @@ function readManifestRemoteEntry(manifest: Record<string, unknown>): string | un
 	return path ? `${path.replace(/\/$/, "")}/${name}` : name;
 }
 
-/** Parse every declared theme so a misspelled token fails here instead of on the user's machine. */
-export async function assertPluginThemeFiles(rootDir: string, manifest: PluginManifest): Promise<void> {
+/** Check theme files and app icons here, so a misspelled token or a stretched icon never reaches the user's machine. */
+export async function assertPluginAppearanceFiles(rootDir: string, manifest: PluginManifest): Promise<void> {
+	for (const { image } of manifest.appIcons ?? []) {
+		const imagePath = resolve(rootDir, image);
+		if (!existsSync(imagePath)) throw new Error(`plugin.json resource not found: appIcons.image (${image})`);
+		assertPluginAppIconImage(await readFile(imagePath), image);
+	}
 	for (const theme of manifest.themes ?? []) {
 		const themePath = resolve(rootDir, theme.path);
 		if (!existsSync(themePath)) throw new Error(`plugin.json resource not found: themes.path (${theme.path})`);
@@ -278,7 +284,7 @@ async function collectRuntimeFiles(
 		}
 	}
 
-	await assertPluginThemeFiles(rootDir, pluginManifest);
+	await assertPluginAppearanceFiles(rootDir, pluginManifest);
 
 	for (const resource of listPluginManifestResources(pluginManifest)) {
 		if (resource.field === "entry") continue;

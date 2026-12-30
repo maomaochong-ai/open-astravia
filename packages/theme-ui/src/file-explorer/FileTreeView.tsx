@@ -34,6 +34,8 @@ import type {
 import { useFileTreeMarqueeSelection } from "./useFileTreeMarqueeSelection";
 
 export interface FileTreeViewProps {
+	/** Blank space scrolled together with the rows, below the last one (room for a floating toolbar). */
+	bottomInset?: number;
 	rootDir: string;
 	/** dir path → children */
 	cache: ReadonlyMap<string, readonly FileExplorerEntry[]>;
@@ -105,6 +107,7 @@ function readVirtuosoItemIndex(el: HTMLElement): number {
  * Flattened, virtualized file tree. Host owns cache / expand / rename path atoms.
  */
 export function FileTreeView({
+	bottomInset = 0,
 	rootDir,
 	cache,
 	expandedDirs,
@@ -219,6 +222,11 @@ export function FileTreeView({
 			onSelectPaths(paths);
 		},
 		[onSelectPaths],
+	);
+	// 组件引用必须稳定，否则 Virtuoso 每次渲染都会重挂 Footer。
+	const listComponents = useMemo(
+		() => (bottomInset > 0 ? { Footer: () => <div aria-hidden style={{ height: bottomInset }} /> } : undefined),
+		[bottomInset],
 	);
 	const { scrollRef, marquee, onMouseDown: onMarqueeMouseDown } = useFileTreeMarqueeSelection({
 		selectedPaths,
@@ -410,6 +418,7 @@ export function FileTreeView({
 			<Virtuoso
 				ref={virtuosoRef}
 				data={rows}
+				components={listComponents}
 				defaultItemHeight={FILE_TREE_ROW_HEIGHT}
 				itemSize={measureItemSize}
 				overscan={FILE_TREE_OVERSCAN}

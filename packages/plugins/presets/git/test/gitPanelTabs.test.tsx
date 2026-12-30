@@ -129,3 +129,51 @@ describe("git panel view switcher", () => {
 		await waitFor(() => expect(calls.some((args) => args[0] === "fetch")).toBe(true));
 	});
 });
+
+describe("recent commits in a clean working tree", () => {
+	const OLDER = "b".repeat(40);
+	const record = (hash: string, subject: string): string =>
+		`${[hash, "", "", "Ada", "ada@example.com", "1700000000", subject, `${subject} body`].join("\x1f")}\x1e`;
+
+	function setupClean() {
+		const shown: string[] = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(private readonly notify: (items: unknown[]) => void) {}
+				observe(target: Element) {
+					const size = [{ inlineSize: 900, blockSize: 600 }];
+					this.notify([{ target, contentRect: new DOMRect(0, 0, 900, 600), borderBoxSize: size, contentBoxSize: size }]);
+				}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		setGitCommand({
+			run: async (_file: string, args: string[] = []) => {
+				let stdout = "";
+				if (args[0] === "rev-parse" && args.includes("--show-toplevel")) stdout = "/repo\n";
+				else if (args[0] === "log") stdout = record(HASH, "newest change") + record(OLDER, "older change");
+				else if (args.includes("show") && args.includes("--name-status")) shown.push(args.find((arg) => arg === HASH || arg === OLDER) ?? "");
+				return { exitCode: 0, stdout, stderr: "" };
+			},
+		});
+		render(<GitPanel />);
+		return { shown };
+	}
+
+	it("opens the picked commit's details in the history", async () => {
+		const { shown } = setupClean();
+
+		fireEvent.click(await screen.findByRole("button", { name: /older change/ }));
+		expect(await screen.findByText(/older change body/)).toBeTruthy();
+		expect(new Set(shown)).toEqual(new Set([OLDER]));
+
+		// Coming back through the tab shows the plain history, not the last picked commit.
+		fireEvent.click(screen.getByRole("button", { name: /view\.tabChanges/ }));
+		await screen.findByText("clean.recent");
+		fireEvent.click(screen.getByRole("button", { name: /view\.tabGraph/ }));
+		expect(await screen.findByText("newest change")).toBeTruthy();
+		expect(screen.queryByText(/older change body/)).toBeNull();
+	});
+});

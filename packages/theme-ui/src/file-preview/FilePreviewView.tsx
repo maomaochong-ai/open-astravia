@@ -7,8 +7,6 @@ export interface FilePreviewViewLabels {
 	hideTree: string;
 	/** 「在文件树中定位」按钮文案；不传则不渲染该按钮。 */
 	locate?: string;
-	prev: string;
-	next: string;
 	download: string;
 	refresh: string;
 	close: string;
@@ -17,11 +15,7 @@ export interface FilePreviewViewLabels {
 export interface FilePreviewViewProps {
 	ctx: FilePreviewContext;
 	labels: FilePreviewViewLabels;
-	onPrev?: () => void;
-	onNext?: () => void;
 	onClose: () => void;
-	canPrev: boolean;
-	canNext: boolean;
 	onToggleSidebar?: () => void;
 	sidebarCollapsed?: boolean;
 	onDownload?: (item: FilePreviewItem) => void;
@@ -37,25 +31,19 @@ export interface FilePreviewViewProps {
 export function FilePreviewView({
 	ctx,
 	labels,
-	onPrev,
-	onNext,
 	onClose,
-	canPrev,
-	canNext,
 	onToggleSidebar,
 	sidebarCollapsed,
 	onDownload,
 	onLocate,
 	renderBody,
 }: FilePreviewViewProps): JSX.Element | null {
-	const total = ctx.items.length;
 	const index = ctx.index;
 	const item = ctx.items[index] ?? null;
 	const [refreshNonce, setRefreshNonce] = useState(0);
 	const refresh = useCallback(() => setRefreshNonce((n) => n + 1), []);
 
 	if (!item) return null;
-	const canNavigate = total > 1;
 
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -64,11 +52,6 @@ export function FilePreviewView({
 				labels={labels}
 				onClose={onClose}
 				onRefresh={refresh}
-				onPrev={canNavigate ? onPrev : undefined}
-				onNext={canNavigate ? onNext : undefined}
-				position={canNavigate ? `${index + 1} / ${total}` : undefined}
-				canPrev={canNavigate && canPrev}
-				canNext={canNavigate && canNext}
 				onToggleSidebar={onToggleSidebar}
 				sidebarCollapsed={sidebarCollapsed}
 				onDownload={onDownload}
@@ -84,11 +67,6 @@ function Header({
 	labels,
 	onClose,
 	onRefresh,
-	onPrev,
-	onNext,
-	position,
-	canPrev,
-	canNext,
 	onToggleSidebar,
 	sidebarCollapsed,
 	onDownload,
@@ -98,11 +76,6 @@ function Header({
 	labels: FilePreviewViewLabels;
 	onClose: () => void;
 	onRefresh: () => void;
-	onPrev?: () => void;
-	onNext?: () => void;
-	position?: string;
-	canPrev: boolean;
-	canNext: boolean;
 	onToggleSidebar?: () => void;
 	sidebarCollapsed?: boolean;
 	onDownload?: (item: FilePreviewItem) => void;
@@ -124,19 +97,10 @@ function Header({
 			{onLocate && item.path && labels.locate && (
 				<HeaderButton icon="icon-[solar--gps-linear]" title={labels.locate} onClick={() => onLocate(item)} />
 			)}
-			{position && (
-				<span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">{position}</span>
-			)}
-			{onPrev && (
-				<HeaderButton icon="icon-[mdi--chevron-left]" title={labels.prev} onClick={onPrev} disabled={!canPrev} />
-			)}
-			{onNext && (
-				<HeaderButton icon="icon-[mdi--chevron-right]" title={labels.next} onClick={onNext} disabled={!canNext} />
-			)}
 			{downloadable && onDownload && (
-				<HeaderButton icon="icon-[mdi--download]" title={labels.download} onClick={() => onDownload(item)} />
+				<HeaderButton icon="icon-[solar--download-minimalistic-linear]" title={labels.download} onClick={() => onDownload(item)} />
 			)}
-			<HeaderButton icon="icon-[mdi--refresh]" title={labels.refresh} onClick={onRefresh} />
+			<HeaderButton icon="icon-[solar--refresh-linear]" title={labels.refresh} onClick={onRefresh} />
 			<HeaderButton icon="icon-[mdi--close]" title={labels.close} onClick={onClose} />
 		</div>
 	);
@@ -146,27 +110,19 @@ function HeaderButton({
 	icon,
 	title,
 	onClick,
-	disabled,
 }: {
 	icon: string;
 	title: string;
 	onClick: () => void;
-	disabled?: boolean;
 }): JSX.Element {
 	return (
 		<button
 			type="button"
 			onClick={onClick}
 			title={title}
-			disabled={disabled}
-			className={cn(
-				"flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors",
-				disabled
-					? "text-muted-foreground/30"
-					: "text-muted-foreground/70 hover:bg-muted hover:text-foreground",
-			)}
+			className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-foreground/[0.07] hover:text-foreground"
 		>
-			<span className={cn(icon, "h-4 w-4")} />
+			<span className={cn(icon, "size-[18px]")} />
 		</button>
 	);
 }

@@ -107,13 +107,62 @@ export async function resolveRepoAnchor(cwd: string): Promise<{ root: string; pr
 	}
 }
 
+/**
+ * 一次 `git status` 里最多逐条列出的未跟踪文件数。
+ *
+ * 没被 `.gitignore` 忽略的依赖目录（拉取后残留的 `node_modules` 等）能让
+ * `--untracked-files=all` 返回数万条记录；面板会为每一条渲染列表行和差异段，
+ * 把这些东西全画出来会卡死渲染进程。超过上限就退回 git 的目录折叠模式，
+ * 每个未跟踪目录只占一行，仍然可以整体暂存、忽略或丢弃。
+ */
+export const MAX_UNTRACKED_FILES = 1000;
+
+/** 是否已经超过未跟踪文件数上限；命中即返回，不扫完整个输出。 */
+function exceedsUntrackedLimit(raw: string, limit: number): boolean {
+	let count = 0;
+	let start = 0;
+	while (start < raw.length) {
+		const end = raw.indexOf("\0", start);
+		const stop = end === -1 ? raw.length : end;
+		const kind = raw.charCodeAt(start);
+		if (kind === 50 /* "2": rename/copy，下一段是原路径 */) {
+			if (end === -1) break;
+			const origEnd = raw.indexOf("\0", end + 1);
+			if (origEnd === -1) break;
+			start = origEnd + 1;
+			continue;
+		}
+		if (kind === 63 /* "?" */ && raw.charCodeAt(start + 1) === 32) {
+			count += 1;
+			if (count > limit) return true;
+		}
+		start = stop + 1;
+	}
+	return false;
+}
+
+function statusWithUntrackedMode(root: string, mode: "all" | "normal"): Promise<PluginCommandRunResult> {
+	return git(root, ["status", "--porcelain=v2", "-z", `--untracked-files=${mode}`]);
+}
+
 /** Raw `git status --porcelain=v2 -z` output (working tree + index + untracked). */
 export async function statusPorcelain(root: string): Promise<string> {
-	const res = await git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all"]);
-	if (res.exitCode !== 0) {
-		throw new Error(res.stderr.trim() || `git status failed (exit ${res.exitCode})`);
+	let full: PluginCommandRunResult;
+	try {
+		full = await statusWithUntrackedMode(root, "all");
+	} catch (error) {
+		// 宿主会截断超限的命令输出（10MB）。未跟踪文件极多时别让整块面板报错，
+		// 改用目录折叠再拿一次状态。
+		const collapsed = await statusWithUntrackedMode(root, "normal").catch(() => null);
+		if (collapsed?.exitCode === 0) return collapsed.stdout;
+		throw error;
 	}
-	return res.stdout;
+	if (full.exitCode !== 0) {
+		throw new Error(full.stderr.trim() || `git status failed (exit ${full.exitCode})`);
+	}
+	if (!exceedsUntrackedLimit(full.stdout, MAX_UNTRACKED_FILES)) return full.stdout;
+	const collapsed = await statusWithUntrackedMode(root, "normal");
+	return collapsed.exitCode === 0 ? collapsed.stdout : full.stdout;
 }
 
 /** Initialize a repository at the given directory. */

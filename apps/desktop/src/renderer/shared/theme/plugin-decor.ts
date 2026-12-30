@@ -1,8 +1,9 @@
 import type { PluginBackgroundSurface } from "@astravia-org/plugin-sdk";
-import type { InstalledPluginBackground, InstalledPluginOrnament } from "@preload/api";
+import type { InstalledPluginAppIcon, InstalledPluginBackground, InstalledPluginOrnament } from "@preload/api";
+import type { PluginAppIconId } from "@/shared/app-icon";
 
 /**
- * 插件随包携带的页面背景与装饰件。
+ * 插件随包携带的页面背景、装饰件与应用图标。
  *
  * 它们与内置的纹理、聊天背景、装饰件排在同一个选择器里，选中的 id 也存在同一个
  * localStorage 键下：内置 id 不含 `/`，插件的写成 `<pluginId>/<id>`。
@@ -12,9 +13,12 @@ export type PluginDecorId = `${string}/${string}`;
 export type PluginBackground = Omit<InstalledPluginBackground, "id"> & { id: PluginDecorId; pluginName: string };
 export type PluginOrnament = Omit<InstalledPluginOrnament, "id"> & { id: PluginDecorId; pluginName: string };
 
+export type PluginAppIcon = Omit<InstalledPluginAppIcon, "id" | "path"> & { id: PluginAppIconId; pluginName: string };
+
 export interface PluginDecor {
 	readonly backgrounds: readonly PluginBackground[];
 	readonly ornaments: readonly PluginOrnament[];
+	readonly appIcons: readonly PluginAppIcon[];
 }
 
 /** 选中项当前该怎么画。`pending`：选的是插件的，而插件列表还没到，先什么都不画。 */

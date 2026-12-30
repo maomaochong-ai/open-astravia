@@ -273,8 +273,9 @@ function handleRenameKeyDown(e: React.KeyboardEvent) {
 				onDragLeave={handleDragLeave}
 				onDrop={handleDrop}
 				className={cn(
-					"flex items-center gap-1.5 rounded-md px-1.5 py-[3px] text-[12px] cursor-default select-none transition-colors",
-					isSelected && !isRenaming ? "rounded-none bg-accent text-foreground" : "text-foreground hover:bg-accent/50",
+					// 左侧留白与右侧滚动条槽（10px）等宽，底色左右边距才对称。
+					"ml-2.5 flex items-center gap-1.5 rounded-md px-1.5 py-[3px] text-[12px] cursor-default select-none transition-colors",
+					isSelected && !isRenaming ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/50",
 					dragOver && FILE_TREE_NODE_DROP_CLASS,
 				)}
 				style={{ paddingLeft: `${depth * 16 + 6}px` }}

@@ -190,7 +190,7 @@ export interface PluginNpmDistribution {
 export interface InstalledPluginTheme extends PluginThemeFile {
 	id: string;
 	label: string;
-	/** 主题搭配的背景与装饰件，写的是同一插件里的 id。 */
+	/** 主题搭配的外观；背景、装饰件与图标写的是同一插件里的 id。 */
 	pairing?: PluginThemePairing;
 }
 
@@ -220,6 +220,16 @@ export interface InstalledPluginOrnament {
 	overlap: number;
 }
 
+/** 插件携带的应用图标：满铺方图，轮廓由宿主裁。 */
+export interface InstalledPluginAppIcon {
+	id: string;
+	label: string;
+	/** 渲染进程可加载的地址。 */
+	image: string;
+	/** 包内相对路径，主进程据此读文件。 */
+	path: string;
+}
+
 export interface InstalledPlugin {
 	id: string;
 	name: string;
@@ -232,10 +242,11 @@ export interface InstalledPlugin {
 		remoteName: string;
 		expose: string;
 	};
-	/** 旧宿主写入的注册表没有这三个字段，按没有处理。 */
+	/** 旧宿主写入的注册表没有这几个字段，按没有处理。 */
 	themes?: InstalledPluginTheme[];
 	backgrounds?: InstalledPluginBackground[];
 	ornaments?: InstalledPluginOrnament[];
+	appIcons?: InstalledPluginAppIcon[];
 	agent?: PluginAgentManifest;
 	/** Host-managed executable dependencies declared by this plugin. */
 	cliProviders?: PluginCliProviderManifest[];

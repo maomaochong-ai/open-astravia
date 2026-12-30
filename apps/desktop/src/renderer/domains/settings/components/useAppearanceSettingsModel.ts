@@ -23,7 +23,7 @@ import type { UiFontFamily } from "@shared/theme/ui-font";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { APP_ICON_GROUPS, type AppIconGroupId, type AppIconId } from "@/shared/app-icon";
+import { APP_ICON_GROUPS, type AppIconChoice, type AppIconGroupId } from "@/shared/app-icon";
 import { isAppearanceUiThemeEnabled } from "@/shared/feature-flags";
 import type { LanguagePreference } from "@/shared/i18n/config";
 import { UI_ZOOM_DEFAULT, UI_ZOOM_STEPS, uiZoomStepIndex } from "@/shared/ui-zoom";
@@ -127,13 +127,15 @@ export interface AppearanceChatBackgroundOption {
 
 export interface AppearanceAppIconOption {
 	active: boolean;
-	id: AppIconId;
+	id: AppIconChoice;
 	label: string;
+	/** 图标来自哪个插件；内置图标没有。 */
+	pluginName?: string;
 	preview: string;
 }
 
 export interface AppearanceAppIconGroup {
-	id: AppIconGroupId;
+	id: AppIconGroupId | "plugins";
 	label: string;
 	options: AppearanceAppIconOption[];
 }
@@ -156,11 +158,11 @@ export interface AppearanceSettingsModel {
 		/** 全局字体：界面、消息正文、代码与终端一起换。 */
 		setFont: (family: UiFontFamily) => void;
 		/** 应用图标：主进程立即换 Dock / 窗口图标并落盘。 */
-		setAppIcon: (id: AppIconId) => void;
+		setAppIcon: (id: AppIconChoice) => void;
 		/** 界面大小：只接受档位表里的值，主进程负责套用到主窗口。 */
 		setUiZoom: (factor: number) => void;
 		resetUiZoom: () => void;
-		/** 把背景与装饰件恢复成当前主题的默认搭配。 */
+		/** 把背景、装饰件、气泡颜色与应用图标恢复成当前主题的默认搭配。 */
 		restoreThemePairing: () => void;
 		setChatBackground: (id: ChatBackgroundId | PluginDecorId) => void;
 		/** 新会话页问候语末尾的「给 Astravia 点 Star」是否显示。 */
@@ -341,20 +343,32 @@ export function useAppearanceSettingsModel(): AppearanceSettingsModel {
 
 	const { family: font, setFamily: setFont } = useUiFont();
 	const { factor: uiZoomFactor, setFactor: setUiZoomFactor, reset: resetUiZoomFactor } = useUiZoom();
-	const appIconGroups = useMemo<AppearanceAppIconGroup[]>(
-		() =>
-			APP_ICON_GROUPS.map((group) => ({
-				id: group.id,
-				label: t(`appIconGroup_${group.id}`),
-				options: group.icons.map((id) => ({
+	const appIconGroups = useMemo<AppearanceAppIconGroup[]>(() => {
+		const groups: AppearanceAppIconGroup[] = APP_ICON_GROUPS.map((group) => ({
+			id: group.id,
+			label: t(`appIconGroup_${group.id}`),
+			options: group.icons.map((id) => ({
+				id,
+				active: appIconId === id,
+				label: t(`appIcon_${id}`),
+				preview: APP_ICON_PREVIEWS[id],
+			})),
+		}));
+		if (decor && decor.appIcons.length > 0) {
+			groups.push({
+				id: "plugins",
+				label: t("appIconGroup_plugins"),
+				options: decor.appIcons.map(({ id, image, label, pluginName }) => ({
 					id,
 					active: appIconId === id,
-					label: t(`appIcon_${id}`),
-					preview: APP_ICON_PREVIEWS[id],
+					label,
+					pluginName,
+					preview: image,
 				})),
-			})),
-		[appIconId, t],
-	);
+			});
+		}
+		return groups;
+	}, [appIconId, decor, t]);
 
 	const languages = useMemo<AppearanceLanguageOption[]>(
 		() => [

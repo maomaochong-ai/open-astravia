@@ -67,7 +67,7 @@ describe("file explorer display user flows", () => {
 		await user.click(screen.getByText(".env"));
 		expect(screen.getByLabelText("selected").textContent).toBe(".env");
 		const selectedRow = document.querySelector('[data-file-path="/project/.env"]');
-		expect(selectedRow?.className).toContain("rounded-none");
+		expect(selectedRow?.className).toContain("rounded-md");
 		expect(selectedRow?.className).not.toContain("ring-");
 		await user.click(screen.getByRole("button", { name: "File display settings" }));
 		await user.click(screen.getByRole("switch", { name: "Show dotfiles and folders" }));

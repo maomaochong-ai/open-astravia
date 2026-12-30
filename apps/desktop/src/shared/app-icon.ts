@@ -95,6 +95,22 @@ export function normalizeAppIconId(value: unknown): AppIconId {
 	return isAppIconId(value) ? value : APP_ICON_DEFAULT;
 }
 
+/** 插件随包图标写成 `<插件 id>/<图标 id>`；内置 id 不含 `/`。 */
+export type PluginAppIconId = `${string}/${string}`;
+/** 用户的选择。插件停用后选择照旧留着，只是先画默认图标，重新启用就恢复。 */
+export type AppIconChoice = AppIconId | PluginAppIconId;
+
+// 会拼进文件路径：两段都必须以字母或数字开头，`..` 进不来。与插件清单的 id 规则一致。
+const PLUGIN_APP_ICON_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,63}$/u;
+
+export function isPluginAppIconId(value: unknown): value is PluginAppIconId {
+	return typeof value === "string" && PLUGIN_APP_ICON_PATTERN.test(value);
+}
+
+export function normalizeAppIconChoice(value: unknown): AppIconChoice {
+	return isPluginAppIconId(value) ? value : normalizeAppIconId(value);
+}
+
 export function appIconGroupId(id: AppIconId): AppIconGroupId {
 	if ((CLASSIC_APP_ICON_IDS as readonly string[]).includes(id)) return "classic";
 	if ((ANIMALS_APP_ICON_IDS as readonly string[]).includes(id)) return "animals";

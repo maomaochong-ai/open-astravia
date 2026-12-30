@@ -50,6 +50,7 @@ vi.mock("node:fs/promises", () => ({
 }));
 vi.mock("./app-icon/app-icon-service.js", () => ({
 	getAppIconId: () => windows.appIcon,
+	getAppIconFileKey: () => windows.appIcon,
 	getWindowIconOverride: () => (windows.appIcon === "default" ? undefined : { id: windows.appIcon }),
 	getWindowIconOverridePath: () => undefined,
 }));

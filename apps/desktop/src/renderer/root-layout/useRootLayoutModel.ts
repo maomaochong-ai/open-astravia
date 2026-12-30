@@ -16,6 +16,7 @@ import { useAppInit } from "../domains/conversation/hooks/useAppInit";
 import { useSessionManager } from "../domains/conversation/hooks/useSessionManager";
 import { useNotificationInit } from "../domains/message/hooks/useNotificationInit";
 import { useProjectActions } from "../domains/project/hooks/useProjects";
+import { useRevealOpenedLocation } from "../domains/project/hooks/useRevealOpenedLocation";
 import {
 	decodeRouteValue,
 	rememberSpaceLocation,
@@ -84,6 +85,10 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const [lastActiveSession, setLastActiveSession] = useAtom(lastActiveSessionAtom);
 	const matchesForGuard = useMatches();
 	const currentPath = matchesForGuard[matchesForGuard.length - 1]?.pathname ?? "/";
+	// 项目页的目录在路由参数里，新会话页的在 search 里（`/new-session/$cwd` 会重定向过去）。
+	const routeMatch = matchesForGuard[matchesForGuard.length - 1];
+	const routeTarget = { ...routeMatch?.search, ...routeMatch?.params } as { cwd?: string };
+	const routeCwd = routeTarget.cwd ? decodeRouteValue(routeTarget.cwd) : "";
 	const activeSessionForLocation = activeSession;
 
 	// 记住每个工作空间最后停在哪儿（会话 / 项目 / 团队会话），切回去时才有的可恢复。
@@ -118,7 +123,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 		}
 	}, [currentPath, defaultConversationCwd, activeSessionForLocation]);
 
-	// 工作空间的事实源在主进程的 ~/.astravia；本地 localStorage 只作首帧缓存与降级兼容。
+	// 工作空间的事实源在主进程的 ~/.astravia
 	useEffect(
 		() =>
 			startSpaceStoreSync(
@@ -137,6 +142,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 	const sidebarWidth = useAtomValue(sidebarWidthAtom);
 	const hasUnsavedFileChanges = useAtomValue(fileEditorHasUnsavedChangesAtom);
 	const [sessionRestoreState, setSessionRestoreState] = useState<SessionRestoreState>("pending");
+	useRevealOpenedLocation({ currentPath, routeCwd, restoring: sessionRestoreState === "restoring" });
 	const sessionRestoreAttemptedRef = useRef(false);
 	const toggleSidebar = useCallback(() => {
 		setSidebarCollapsed((v) => !v);

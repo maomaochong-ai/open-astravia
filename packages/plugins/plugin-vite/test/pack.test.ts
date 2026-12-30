@@ -81,6 +81,35 @@ describe("createAstraviaPluginPackage", () => {
 		await expect(createAstraviaPluginPackage({ rootDir })).rejects.toThrow("Invalid plugin theme themes/nord.json");
 	});
 
+	it("packages an app icon, and refuses one the Dock would stretch", async () => {
+		const rootDir = await mkdtemp(join(fileURLToPath(new URL(".", import.meta.url)), "tmp-pack-"));
+		temporaryDirectories.push(rootDir);
+		await mkdir(join(rootDir, "icons"), { recursive: true });
+		await writeFile(
+			join(rootDir, "plugin.json"),
+			JSON.stringify({
+				id: "icon-pack",
+				name: "Icon pack",
+				version: "0.1.0",
+				pluginApiVersion: "^2.25.0",
+				appIcons: [{ id: "frost", label: "Frost", image: "icons/frost.png" }],
+			}),
+		);
+		const pngHeader = (width: number, height: number) => {
+			const header = Buffer.alloc(24);
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header);
+			header.writeUInt32BE(width, 16);
+			header.writeUInt32BE(height, 20);
+			return header;
+		};
+		await writeFile(join(rootDir, "icons", "frost.png"), pngHeader(1024, 1024));
+		const result = await createAstraviaPluginPackage({ rootDir });
+		expect(result.files.map((file) => file.archivePath)).toEqual(["icons/frost.png", "plugin.json"]);
+
+		await writeFile(join(rootDir, "icons", "frost.png"), pngHeader(1024, 600));
+		await expect(createAstraviaPluginPackage({ rootDir })).rejects.toThrow("icons/frost.png: must be square");
+	});
+
 	it("packages ability details and presentation files", async () => {
 		const rootDir = await createFederationFixture({ id: "ability-detail-test", version: "0.1.0" });
 		await mkdir(join(rootDir, "presentation"), { recursive: true });

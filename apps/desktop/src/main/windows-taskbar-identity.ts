@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { win32 } from "node:path";
 import { app, BrowserWindow, type ShortcutDetails, shell } from "electron";
-import { getAppIconId, getWindowIconOverride, getWindowIconOverridePath } from "./app-icon/app-icon-service.js";
+import { getAppIconFileKey, getWindowIconOverride, getWindowIconOverridePath } from "./app-icon/app-icon-service.js";
 import { writeIconFile } from "./app-icon/windows-icon-file.js";
 import { getAppLogger } from "./logger.js";
 
@@ -172,7 +172,7 @@ export function initWindowsTaskbarIdentity(): { sync(): Promise<void> } | undefi
 		const image = getWindowIconOverride();
 		if (!image) return undefined;
 		// 文件名带图标 id：换图标时路径也变，资源管理器不会继续用旧图的缓存。
-		const path = win32.join(iconDirectory, `${getAppIconId()}.ico`);
+		const path = win32.join(iconDirectory, `${getAppIconFileKey()}.ico`);
 		if (written === path) return path;
 		try {
 			const sourcePath = getWindowIconOverridePath();

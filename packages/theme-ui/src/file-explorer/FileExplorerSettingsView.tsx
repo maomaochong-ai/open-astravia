@@ -1,4 +1,5 @@
 import { Button } from "@astravia-org/ui/button";
+import { ButtonGroupItem } from "@astravia-org/ui/button-group";
 import { Switch } from "@astravia-org/ui/switch";
 import { Dialog } from "radix-ui";
 import { type JSX, type ReactNode, useId } from "react";
@@ -35,9 +36,11 @@ export function FileExplorerSettingsView(props: FileExplorerSettingsViewProps): 
 	return (
 		<Dialog.Root>
 			<Dialog.Trigger asChild>
-				<Button variant="ghost" size="icon-xs" title={props.labels.title} aria-label={props.labels.title}>
-					<span aria-hidden className="icon-[solar--settings-linear] h-3.5 w-3.5" />
-				</Button>
+				<ButtonGroupItem
+					title={props.labels.title}
+					aria-label={props.labels.title}
+					icon={<span aria-hidden className="icon-[solar--settings-linear] size-4" />}
+				/>
 			</Dialog.Trigger>
 			<StageDialogContent
 				closeLabel={props.labels.close}

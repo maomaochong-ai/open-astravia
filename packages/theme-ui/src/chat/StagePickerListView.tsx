@@ -28,7 +28,8 @@ export interface StagePickerSectionView {
 
 export interface StagePickerListViewLabels {
 	readonly searchPlaceholder: string;
-	readonly clear: string;
+	/** 列表上方「回到没选过」的那一行；列表里已经有卡片表达这个状态时不用给。 */
+	readonly clear?: string;
 	readonly empty: string;
 	readonly loading?: string;
 	readonly error?: string;
@@ -43,8 +44,8 @@ export interface StagePickerListViewProps {
 	readonly labels: StagePickerListViewLabels;
 	readonly searchVisible: boolean;
 	readonly query: string;
-	/** 已经选了某一项时才出现「不指定」：没选时它和关掉浮层是一回事。 */
-	readonly clearVisible: boolean;
+	/** 已经选了某一项时才出现 `labels.clear`：没选时它和关掉浮层是一回事。 */
+	readonly clearVisible?: boolean;
 	readonly onQueryChange: (query: string) => void;
 	readonly onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 	readonly onSelect: (key: string | null) => void;
@@ -67,7 +68,7 @@ export function StagePickerListView({
 	labels,
 	searchVisible,
 	query,
-	clearVisible,
+	clearVisible = false,
 	onQueryChange,
 	onSearchKeyDown,
 	onSelect,
@@ -97,7 +98,7 @@ export function StagePickerListView({
 			)}
 			{/* 选中项的蓝色描边画在卡片外侧，四周留出余量，免得被滚动容器裁掉。 */}
 			<ScrollFade edges="both" fadeSize={32} className="min-h-0 flex-1 overflow-y-auto p-1.5">
-				{clearVisible && (
+				{clearVisible && labels.clear && (
 					<GhostRow icon="icon-[solar--close-circle-linear]" label={labels.clear} onClick={() => onSelect(null)} />
 				)}
 				{status === "loading" ? (
@@ -193,7 +194,7 @@ function StageOption({
 	);
 }
 
-/** 「不指定」这类次要操作：没有底色，只在悬停时出现。 */
+/** 次要操作：没有底色，只在悬停时出现。用户需要一眼看到的选项请做成列表里的卡片。 */
 function GhostRow({
 	icon,
 	label,

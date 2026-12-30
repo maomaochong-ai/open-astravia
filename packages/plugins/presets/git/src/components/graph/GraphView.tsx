@@ -24,7 +24,16 @@ const DETAIL_RESERVED_WIDTH = 300;
 type Status = "loading" | "ready" | "error";
 
 /** History: the commit graph under its branch filter on the left, right commit detail (width-gated). */
-export function GraphView({ root, reloadToken }: { root: string; reloadToken: number }): JSX.Element {
+export function GraphView({
+	root,
+	reloadToken,
+	initialHash = null,
+}: {
+	root: string;
+	reloadToken: number;
+	/** Commit whose detail opens once the first window has loaded (e.g. picked in the clean state). */
+	initialHash?: string | null;
+}): JSX.Element {
 	const { t } = useTranslation();
 	const [selection, setSelection] = useState<GraphSelection>({ scope: "local", branch: null });
 	const [branches, setBranches] = useState<Record<GraphScope, BranchRef[]>>({ local: [], remote: [] });
@@ -39,6 +48,7 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 	const [refresh, setRefresh] = useState(0);
 	useEffect(() => onRefreshSignal(() => setRefresh((n) => n + 1)), []);
 	const loadIdRef = useRef(0);
+	const pendingHashRef = useRef(initialHash);
 	const loadingMoreRef = useRef(false);
 
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -58,6 +68,12 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 		};
 	}, [root, reloadToken, refresh]);
 
+	// 点击节点：选中并把面板拉到最大（仿文件面板，用户明确要求每次点都拉满）。
+	const handleSelect = useCallback((hash: string) => {
+		setSelectedHash(hash);
+		resizePanel("max");
+	}, []);
+
 	// (Re)load the first window whenever selection / root / refresh changes.
 	useEffect(() => {
 		const id = ++loadIdRef.current;
@@ -72,6 +88,9 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 				if (id !== loadIdRef.current) return;
 				const parsed = parseLog(raw);
 				setNodes(parsed);
+				const pending = pendingHashRef.current;
+				pendingHashRef.current = null;
+				if (pending && parsed.some((node) => node.hash === pending)) handleSelect(pending);
 				setHasMore(parsed.length === PAGE);
 				setStatus("ready");
 			})
@@ -83,7 +102,7 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 		return () => {
 			++loadIdRef.current;
 		};
-	}, [root, selection, reloadToken, refresh]);
+	}, [root, selection, reloadToken, refresh, handleSelect]);
 
 	// Auto-pagination: guarded by a ref so rapid scroll events can't double-fire.
 	const loadMore = useCallback(() => {
@@ -119,12 +138,6 @@ export function GraphView({ root, reloadToken }: { root: string; reloadToken: nu
 	const wide = containerWidth >= DETAIL_MIN_WIDTH;
 	const selectedNode = selectedHash ? (nodes.find((n) => n.hash === selectedHash) ?? null) : null;
 	const showDetail = wide && selectedNode !== null;
-
-	// 点击节点：选中并把面板拉到最大（仿文件面板，用户明确要求每次点都拉满）。
-	const handleSelect = useCallback((hash: string) => {
-		setSelectedHash(hash);
-		resizePanel("max");
-	}, []);
 
 	// 关闭详情：收窄到阈值以下，回到只剩 graph。
 	const handleClose = useCallback(() => {

@@ -5,6 +5,7 @@
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const openProject = vi.fn(async () => "/w/picked");
@@ -169,6 +170,44 @@ describe("NewSessionProjectSelector", () => {
 		expect(onSelectProject).toHaveBeenCalledWith("/w/delta");
 	});
 
+	it("「不指定项目」是列表第一张卡片，没选项目时它就是当前选中项", async () => {
+		const user = userEvent.setup();
+		renderSelector();
+		await user.click(screen.getByRole("button", { name: /triggerTitle/ }));
+
+		const options = screen.getAllByRole("option");
+		expect(options.map((option) => option.title)).toEqual(["newSession.projectSelector.clear", "Alpha", "Beta"]);
+		expect(options.map((option) => option.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+	});
+
+	it("键盘也能选到「不指定项目」；搜索项目名时它不混在结果里", async () => {
+		const user = userEvent.setup();
+		function Host(): JSX.Element {
+			const [cwd, setCwd] = useState<string | null>("/w/alpha");
+			return (
+				<NewSessionProjectSelector
+					selection={cwd ? { kind: "project", cwd, name: "Alpha" } : null}
+					options={MANY}
+					takenNames={[]}
+					creating={false}
+					onSelectProject={setCwd}
+					onSelectPendingProject={vi.fn()}
+				/>
+			);
+		}
+		render(<Host />);
+		await user.click(screen.getByRole("button", { name: /triggerTitle/ }));
+		const search = screen.getByLabelText("newSession.projectSelector.searchPlaceholder");
+		await user.type(search, "gamma");
+		expect(screen.getAllByRole("option").map((option) => option.title)).toEqual(["Gamma"]);
+
+		await user.clear(search);
+		await user.keyboard("{ArrowDown}{Enter}");
+		expect(screen.getByRole("button", { name: /triggerTitle/ }).textContent).toBe(
+			"newSession.projectSelector.placeholder",
+		);
+	});
+
 	it("点「不指定项目」回到未选中态", async () => {
 		const user = userEvent.setup();
 		const { onSelectProject } = renderSelector({
@@ -176,7 +215,7 @@ describe("NewSessionProjectSelector", () => {
 		});
 
 		await user.click(screen.getByRole("button", { name: /triggerTitle/ }));
-		await user.click(screen.getByRole("button", { name: /projectSelector\.clear/ }));
+		await user.click(screen.getByRole("option", { name: /projectSelector\.clear/ }));
 
 		expect(onSelectProject).toHaveBeenCalledWith(null);
 	});
