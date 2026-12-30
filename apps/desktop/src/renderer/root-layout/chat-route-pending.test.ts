@@ -16,7 +16,13 @@ describe("shouldShowChatRoutePending", () => {
 	});
 
 	it("等待默认对话目录时不提前挂载即将被重定向的 ChatView", () => {
-		expect(shouldShowChatRoutePending({ ...startupState, hasDefaultConversation: false })).toBe(true);
+		expect(
+			shouldShowChatRoutePending({
+				...startupState,
+				hasDefaultConversation: false,
+				sessionRestoreComplete: false,
+			}),
+		).toBe(true);
 	});
 
 	it.each([
@@ -25,6 +31,16 @@ describe("shouldShowChatRoutePending", () => {
 		["活动会话", { hasActiveSession: true }],
 	] as const)("%s 期间保持 ChatView outlet 挂载", (_label, overrides) => {
 		expect(shouldShowChatRoutePending({ ...startupState, ...overrides })).toBe(false);
+	});
+
+	it("恢复完成但拿不到默认对话目录时不再永久停在骨架屏", () => {
+		expect(
+			shouldShowChatRoutePending({
+				...startupState,
+				hasDefaultConversation: false,
+				sessionRestoreComplete: true,
+			}),
+		).toBe(false);
 	});
 
 	it("非聊天路由不显示聊天恢复骨架", () => {

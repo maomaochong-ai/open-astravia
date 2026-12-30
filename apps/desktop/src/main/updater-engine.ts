@@ -14,6 +14,7 @@ import { type ReleaseNoteLanguage, selectReleaseNoteLanguage } from "../shared/r
 import type { InnoWindowsUpdateController } from "./inno-windows-update.js";
 import { launchMacUnsignedInstaller } from "./mac-unsigned-installer.js";
 import { releaseNotesHtmlToMarkdown } from "./release-notes-markdown.js";
+import { installResumableUpdateDownload } from "./updater-resumable-download.js";
 
 export interface UpdateEngineInfo {
 	version: string;
@@ -233,6 +234,7 @@ export class ElectronUpdaterEngine implements UpdateEngine {
 		private readonly getLanguage: () => ReleaseNoteLanguage = () => "en",
 		private readonly feedFallback?: UpdateFeedFallback,
 	) {
+		installResumableUpdateDownload(this.updater);
 		this.updater.autoDownload = false;
 		// 跨多个版本更新时带上中间每一版的说明，而不只是最新一版。
 		this.updater.fullChangelog = true;

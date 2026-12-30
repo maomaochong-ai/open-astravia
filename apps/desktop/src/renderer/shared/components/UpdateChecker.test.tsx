@@ -66,4 +66,23 @@ describe("UpdateCheckerAction", () => {
 		expect(button.disabled).toBe(false);
 		expect(button.textContent).toContain("检查更新");
 	});
+
+	it("下载完成后按钮直接变成重启并触发重启回调", () => {
+		const onCheck = vi.fn();
+		const onRestart = vi.fn();
+		render(
+			<UpdateCheckerAction
+				checking={false}
+				labels={labels}
+				onCheck={onCheck}
+				onRestart={onRestart}
+				phase="ready"
+			/>,
+		);
+		const button = screen.getByTestId("updater-check") as HTMLButtonElement;
+		expect(button.textContent).toContain("重启");
+		fireEvent.click(button);
+		expect(onRestart).toHaveBeenCalledOnce();
+		expect(onCheck).not.toHaveBeenCalled();
+	});
 });

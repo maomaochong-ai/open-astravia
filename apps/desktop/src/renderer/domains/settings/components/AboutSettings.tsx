@@ -118,15 +118,15 @@ export function AboutSettings(): JSX.Element {
 					checking={updates.checking}
 					labels={updates.labels}
 					onCheck={updates.onCheck}
+					onRestart={updates.onRestart}
 					onViewCurrent={updates.onViewCurrent}
 					phase={updates.phase}
 					progress={updates.progress}
 				/>
 			}
 			/*
-			 * 详情卡片是下载 / 重启**唯一**的入口——更新对话框目前没有挂载点，所以这张卡片
-			 * 不能被当成「重复的残留」删掉：上一版就删过一次，结果是用户看到「有新版本」
-			 * 却没有按钮可点。从通用页搬到关于页时整张卡片一起搬，不拆只留按钮。
+			 * 详情卡片只承载「有新版本」时的下载入口与更新说明。下载完成后版本行上的
+			 * 按钮直接变成「立即重启」，不再额外展示重启卡片。
 			 */
 			updatesDetail={
 				/* 空闲时详情什么都不画，传节点会让版本行多出一条悬空的收尾线。 */

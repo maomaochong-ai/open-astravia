@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { UpdateCheckerDetail, type UpdateCheckerViewLabels } from "./UpdateCheckerView";
+import { shouldShowUpdateDetail, UpdateCheckerDetail, type UpdateCheckerViewLabels } from "./UpdateCheckerView";
 // 从 barrel 取归一化函数：desktop 侧读的是同一入口，这条引用保证导出没被删改。
 import { normalizeReleaseNote } from "./index";
 
@@ -97,5 +97,10 @@ describe("UpdateCheckerDetail", () => {
 
 	it("exports the release-note normaliser through the package barrel", () => {
 		expect(normalizeReleaseNote(FEED_HTML)).toBe(notesMarkdown);
+	});
+
+	it("hides the detail card once the update is ready", () => {
+		expect(shouldShowUpdateDetail("available")).toBe(true);
+		expect(shouldShowUpdateDetail("ready")).toBe(false);
 	});
 });

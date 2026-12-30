@@ -34,12 +34,7 @@ import { getDesktopBusySessionPaths } from "./conversations/desktop-busy-session
 import { prewarmConversationOwnership } from "./conversations/desktop-conversation-service.js";
 import { startLocalCrashReporter } from "./crash-dumps.js";
 import { ensureAstraviaCommandShim, ensureDevAstraviaCliShim, ensureDevCliShim } from "./dev-cli-shim.js";
-import {
-	getDiagnosticsLogPath,
-	installChromiumFetchForMain,
-	installMainDiagnostics,
-	registerLocalNetworkAccess,
-} from "./diagnostics.js";
+import { getDiagnosticsLogPath, installChromiumFetchForMain, installMainDiagnostics } from "./diagnostics.js";
 import { listExternalApplications, openPathWithApplication, openPathWithDefaultApplication } from "./external-apps.js";
 import { fixPathAsync } from "./fix-path.js";
 import { initAppLanguage } from "./i18n/index.js";
@@ -303,6 +298,7 @@ let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
 let teardownBatchTasksIpc: (() => void) | undefined;
 let stopPresetAutoSync: (() => void) | undefined;
+let stopSponsorRefresh: (() => void) | undefined;
 let stopWorktreeAutoCleanup: (() => void) | undefined;
 let localRpcServer: DesktopLocalRpcServerHandle | undefined;
 let appMonitorInitializationPromise: Promise<void> | undefined;
@@ -363,6 +359,8 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 		}
 		stopWorktreeAutoCleanup?.();
 		stopWorktreeAutoCleanup = undefined;
+		stopSponsorRefresh?.();
+		stopSponsorRefresh = undefined;
 		if (stopPresetAutoSync) {
 			stopPresetAutoSync();
 			stopPresetAutoSync = undefined;
@@ -524,14 +522,10 @@ if (!gotSingleLock) {
 				return;
 			}
 			// agent-rpc 子进程会发出 LLM 网络请求；macOS 15 Local Network
-			// Privacy 在 socket 层拦截 Node 默认 fetch 对 192.168.x / 10.x
-			// 等私网地址的访问，OpenAI/Anthropic SDK 在这种情况下只能抛
-			// "Connection error."。必须复用主进程对话页同款的两步规避：
-			// 先触发 TCC 探针让 com.astravia.desktop 拿到 LAN 授权，再把
-			// globalThis.fetch 换成 electron.net.fetch（Chromium 网络栈，
-			// 不被 LNP 拦截）。PDF / OCR CLI 不需要这条，因为它们不发
-			// 跨进程网络请求。
-			registerLocalNetworkAccess();
+			// Privacy 会拦截 Node 默认 fetch 对私网地址的访问。改为直接使用
+			// electron.net.fetch（Chromium 网络栈），不在启动时发送探测连接，
+			// 避免拉起 macOS 本地网络授权弹窗。PDF / OCR CLI 不需要这条，
+			// 因为它们不发跨进程网络请求。
 			installChromiumFetchForMain();
 			const exitCode = await runAgentRpcCommand(agentRpcArgs);
 			app.exit(exitCode);
@@ -567,13 +561,10 @@ if (!gotSingleLock) {
 			onRendererIpcReady: () => markMainWindowRendererReady(),
 		});
 
-		// 必须放在 whenReady 之后：早于 ready 调用时主进程 bundle identity
-		// 尚未在 launchd/TCC 子系统注册，syscall 关联不到 com.astravia.desktop，
-		// 探针白发。
-		registerLocalNetworkAccess();
-
 		// 走 Chromium 网络栈替代 Node undici，绕过 macOS 15 LNP 对裸 socket 的拦截。
-		// 必须在 ready 之后调用（net.fetch 依赖 session）。
+		// 必须在 ready 之后调用（net.fetch 依赖 session）。不再在启动时主动发起本地网络
+		// 探测：那会触发系统授权弹窗，挡住冷启动进入主界面；需要局域网时由首次实际请求
+		// 走 Chromium 网络栈按系统流程处理。
 		installChromiumFetchForMain();
 		const [
 			{ registerPluginProtocols },
@@ -1084,6 +1075,18 @@ if (!gotSingleLock) {
 				registerProtocolClient();
 				syncWindowsTaskbarIdentity();
 				createTray();
+				void Promise.all([
+					import("./app-icon/app-icon-service.js"),
+					import("./app-icon/plugin-app-icon-sync.js"),
+				]).then(([{ refreshPluginAppIcon, prepareWindowsAppIcon }, { followPluginAppIcon }]) =>
+					followPluginAppIcon(() => {
+						void refreshPluginAppIcon().then(async (changed) => {
+							if (!changed) return;
+							await prepareWindowsAppIcon();
+							syncWindowsTaskbarIdentity();
+						});
+					}),
+				);
 				void cleanupOldImageCaches();
 
 				// 共享 runtime 懒初始化 + 应用级 MCP 预热放在首屏内容绘制后，避免阻塞 markReady()。
@@ -1094,6 +1097,11 @@ if (!gotSingleLock) {
 				if (!stopPresetAutoSync) {
 					stopPresetAutoSync = startPresetModelsAutoSync();
 				}
+
+				// 赞助配置来自官方市场仓库，后台更新，不影响首屏。
+				void import("./sponsors/sponsor-host.js").then(({ getSponsorService }) => {
+					stopSponsorRefresh ??= getSponsorService().start();
+				});
 
 				// 语音识别宿主延迟到冷启动安静期再预热；若用户在此之前主动点击语音输入，start() 会按需立即初始化。
 				// 按「设置 → 存储」里的规则自动清理 Astravia 建的 worktree（#165）；首次在启动两分钟后。
@@ -1197,6 +1205,8 @@ setQuitCleanup(async () => {
 	}
 	stopWorktreeAutoCleanup?.();
 	stopWorktreeAutoCleanup = undefined;
+	stopSponsorRefresh?.();
+	stopSponsorRefresh = undefined;
 	if (stopPresetAutoSync) {
 		stopPresetAutoSync();
 		stopPresetAutoSync = undefined;

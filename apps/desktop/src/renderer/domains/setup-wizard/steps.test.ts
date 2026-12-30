@@ -20,25 +20,20 @@ describe("getSetupWizardSteps", () => {
 		flags.mac = true;
 	});
 
-	it("完全体构建包含登录步", () => {
-		expect(getSetupWizardSteps()).toEqual(["languageAppearance", "permissions", "executionMode", "login", "welcome"]);
+	it("完全体构建包含登录步，不在首次引导中强制系统权限步", () => {
+		expect(getSetupWizardSteps()).toEqual(["languageAppearance", "executionMode", "login", "welcome"]);
 	});
 
 	it("已登录用户跳过登录步", () => {
-		expect(getSetupWizardSteps({ isLoggedIn: true })).toEqual([
-			"languageAppearance",
-			"permissions",
-			"executionMode",
-			"welcome",
-		]);
+		expect(getSetupWizardSteps({ isLoggedIn: true })).toEqual(["languageAppearance", "executionMode", "welcome"]);
 	});
 
 	it("lite 构建（无云服务）不引导登录", () => {
 		flags.cloud = false;
-		expect(getSetupWizardSteps()).toEqual(["languageAppearance", "permissions", "executionMode", "welcome"]);
+		expect(getSetupWizardSteps()).toEqual(["languageAppearance", "executionMode", "welcome"]);
 	});
 
-	it("非 macOS 跳过权限步；lite 下同样不含登录步", () => {
+	it("非 macOS 与 macOS 使用同一引导步骤，不包含权限步", () => {
 		flags.mac = false;
 		expect(getSetupWizardSteps()).toEqual(["languageAppearance", "executionMode", "login", "welcome"]);
 		flags.cloud = false;

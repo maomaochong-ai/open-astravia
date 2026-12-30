@@ -33,6 +33,8 @@ export interface UpdateCheckerViewProps {
 	readonly labels: UpdateCheckerViewLabels;
 	readonly latestVersion?: string;
 	readonly onCheck?: () => void;
+	/** 下载完成后版本行上的主按钮直接变成重启。 */
+	readonly onRestart?: () => void;
 	readonly onPrimary: () => void;
 	readonly onViewMore?: () => void;
 	readonly onViewCurrent?: () => void;
@@ -47,16 +49,20 @@ export function UpdateCheckerAction({
 	checking,
 	labels,
 	onCheck,
+	onRestart,
 	onViewCurrent,
 	phase,
 	progress,
 }: Pick<
 	UpdateCheckerViewProps,
-	"checking" | "labels" | "onCheck" | "onViewCurrent" | "phase" | "progress"
+	"checking" | "labels" | "onCheck" | "onRestart" | "onViewCurrent" | "phase" | "progress"
 >): JSX.Element {
 	// 下载中不能再点检查更新：按钮直接变成不可点的下载进度，重新进入设置页也一致。
+	// 下载完成后不再另挂重启卡片，按钮本身直接变成立刻重启。
 	const downloading = phase === "downloading";
+	const restarting = phase === "ready";
 	const busy = checking || downloading;
+	const action = restarting ? onRestart : onCheck;
 	return (
 		<div className="flex items-center gap-2">
 			{onViewCurrent && labels.viewCurrent && (
@@ -65,20 +71,24 @@ export function UpdateCheckerAction({
 					{labels.viewCurrent}
 				</Button>
 			)}
-			{onCheck && (
+			{action && (
 				<Button
-					variant="field"
-					onClick={onCheck}
+					variant={restarting ? "primary" : "field"}
+					onClick={action}
 					disabled={busy}
 					data-testid="updater-check"
 					data-updater-phase={phase}
 				>
-					<span className={`icon-[mdi--refresh] h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+					<span
+						className={`${restarting ? "icon-[mdi--restart]" : "icon-[mdi--refresh]"} h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
+					/>
 					{downloading
 						? labels.downloading(Math.round((progress ?? 0) * 100))
-						: checking
-							? labels.checkingBtn
-							: labels.check}
+						: restarting
+							? labels.restart
+							: checking
+								? labels.checkingBtn
+								: labels.check}
 				</Button>
 			)}
 		</div>
@@ -86,11 +96,11 @@ export function UpdateCheckerAction({
 }
 
 /**
- * 详情卡片只在有可下载 / 待重启的更新时出现。下载中不显示：进度已在按钮上，
- * 卡片和它的行分隔线都会成为多余内容。调用方据此决定是否传详情节点及行分隔线。
+ * 详情卡片只在有可下载更新时出现。下载中进度已在按钮上；下载完成后按钮直接
+ * 变成重启，不再单独展示重启卡片。调用方据此决定是否传详情节点及行分隔线。
  */
 export function shouldShowUpdateDetail(phase: UpdateCheckerPhase): boolean {
-	return phase === "available" || phase === "ready";
+	return phase === "available";
 }
 
 /** 有新版本时的详情卡片（放在 SettingRow 下方全宽）。 */
@@ -134,11 +144,6 @@ export function UpdateCheckerDetail({
 					<span className="shrink-0 text-[12px] text-muted-foreground">
 						{labels.downloading(Math.round((progress ?? 0) * 100))}
 					</span>
-				)}
-				{phase === "ready" && (
-					<Button size="sm" variant="primary" onClick={onPrimary} data-testid="updater-primary">
-						{labels.restart}
-					</Button>
 				)}
 			</div>
 			{releaseNote && (
@@ -240,6 +245,7 @@ export function UpdateCheckerView(props: UpdateCheckerViewProps): JSX.Element {
 					checking={props.checking}
 					labels={props.labels}
 					onCheck={props.onCheck}
+					onRestart={props.onRestart}
 					phase={props.phase}
 				/>
 			</div>

@@ -61,6 +61,7 @@ export function useUpdateCheckerModel(): UpdateCheckerViewProps {
 						setBusy(true);
 						void window.astravia.updater.check().finally(() => setBusy(false));
 					},
+			onRestart: state.externallyManaged ? undefined : () => void window.astravia.updater.install(),
 			onViewCurrent: () => openCurrentNotes(true),
 			onPrimary: () => {
 				if (state.phase === "available") {

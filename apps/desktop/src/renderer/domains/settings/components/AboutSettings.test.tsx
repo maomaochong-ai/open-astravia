@@ -130,6 +130,29 @@ describe("设置页「关于」", () => {
 		expect(detail.textContent).toContain("新增");
 	});
 
+	it("下载完成后检查更新按钮直接变成立即重启，不再显示重启卡片", async () => {
+		getDefaultStore().set(updaterStateAtom, {
+			phase: "ready",
+			currentVersion: "0.6.48",
+			latestVersion: "0.6.49",
+			releaseNote: "## 新增\n\n- 新功能 A",
+		});
+		render(<AboutSettings />);
+
+		const button = screen.getByTestId("updater-check");
+		expect(button.textContent).toContain("updaterRestart");
+		expect(screen.queryByTestId("updater-detail")).toBeNull();
+		const row = screen.getByText("appVersion").closest(".relative");
+		expect(row?.className ?? "").not.toContain("after:bg-border");
+
+		await act(async () => {
+			fireEvent.click(button);
+		});
+		const install = (window as unknown as { astravia: { updater: { install: ReturnType<typeof vi.fn> } } }).astravia
+			.updater.install;
+		expect(install).toHaveBeenCalledTimes(1);
+	});
+
 	it("顶部图标跟设置 → 外观里选的应用图标走，换图标后跟着换", async () => {
 		appIconId = "coding";
 		render(<AboutSettings />);

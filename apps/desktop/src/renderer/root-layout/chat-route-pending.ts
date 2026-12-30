@@ -14,6 +14,10 @@ export interface ChatRoutePendingState {
  */
 export function shouldShowChatRoutePending(state: ChatRoutePendingState): boolean {
 	return (
-		state.isChatRoute && !state.hasActiveSession && !state.hasPendingSessionCreation && !state.hasPendingSessionOpen
+		state.isChatRoute &&
+		!state.hasActiveSession &&
+		!state.hasPendingSessionCreation &&
+		!state.hasPendingSessionOpen &&
+		(!state.sessionRestoreComplete || state.hasDefaultConversation)
 	);
 }

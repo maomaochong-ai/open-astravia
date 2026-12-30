@@ -72,5 +72,51 @@ describe("useUpdateCheckerModel", () => {
 
 		expect(result.current.model.statusText).toBe("updaterExternallyManaged:1.0.0");
 		expect(result.current.model.onCheck).toBeUndefined();
+		expect(result.current.model.onRestart).toBeUndefined();
+	});
+
+	it("ready phase restarts immediately through updater.install", () => {
+		const install = vi.fn(async () => undefined);
+		(window as unknown as { astravia: unknown }).astravia = { updater: { install } };
+		const { result } = renderHook(() => {
+			const setUpdaterState = useSetAtom(updaterStateAtom);
+			const model = useUpdateCheckerModel();
+			return { setUpdaterState, model };
+		});
+
+		act(() => {
+			result.current.setUpdaterState({
+				phase: "ready",
+				currentVersion: "1.0.0",
+				latestVersion: "1.1.0",
+			});
+		});
+
+		expect(result.current.model.phase).toBe("ready");
+		expect(result.current.model.onRestart).toBeTypeOf("function");
+		act(() => {
+			result.current.model.onRestart?.();
+		});
+		expect(install).toHaveBeenCalledTimes(1);
+	});
+
+	it("hides the restart action for externally managed installs even when ready", () => {
+		const { result } = renderHook(() => {
+			const setUpdaterState = useSetAtom(updaterStateAtom);
+			const model = useUpdateCheckerModel();
+			return { setUpdaterState, model };
+		});
+
+		act(() => {
+			result.current.setUpdaterState({
+				phase: "ready",
+				currentVersion: "1.0.0",
+				latestVersion: "1.1.0",
+				externallyManaged: true,
+			});
+		});
+
+		expect(result.current.model.onRestart).toBeUndefined();
+		expect(result.current.model.onCheck).toBeUndefined();
 	});
 });

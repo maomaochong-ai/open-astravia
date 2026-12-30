@@ -71,8 +71,56 @@ export interface CustomVideoProviderManagerOptions {
 	readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
 }
 
+const ARK_API_KEY_PATTERN = /^ark-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:-[0-9a-f]+)?$/i;
+const ARK_MODEL_ID_PATTERN = /^(?:doubao-|seedance-|ep-[a-z0-9])/i;
+const ARK_PROTOCOLS: ReadonlySet<CustomVideoModelConfig["protocol"]> = new Set([
+	"volcengine-ark-video",
+	"volcengine-ark-seedance-25",
+]);
+
 function credentialRef(id: string) {
 	return mediaServiceCredentialRef(CREDENTIAL_NAMESPACE, id, CREDENTIAL_NAME);
+}
+
+function isVolcengineArkService(baseUrl: string, protocol: CustomVideoModelConfig["protocol"]): boolean {
+	if (ARK_PROTOCOLS.has(protocol)) return true;
+	try {
+		const host = new URL(baseUrl).hostname.toLowerCase();
+		return (
+			host === "volces.com" ||
+			host.endsWith(".volces.com") ||
+			host === "volcengine.com" ||
+			host.endsWith(".volcengine.com")
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** 火山方舟控制台里 API Key 和模型 ID 很容易填反；只修复同时满足双方格式特征的单模型配置。 */
+function repairSwappedVolcengineArkCredentials(
+	baseUrl: string,
+	models: readonly CustomVideoModelConfig[],
+	apiKey: string,
+): { models: CustomVideoModelConfig[]; apiKey: string } | undefined {
+	if (!apiKey || models.length !== 1) return undefined;
+	const model = models[0];
+	if (!model) return undefined;
+	const key = apiKey.trim();
+	const oldModelId = model.modelId.trim();
+	if (!ARK_MODEL_ID_PATTERN.test(key) || !ARK_API_KEY_PATTERN.test(oldModelId)) return undefined;
+	if (!isVolcengineArkService(baseUrl, model.protocol)) return undefined;
+	const displayName = model.displayName?.trim();
+	return {
+		apiKey: oldModelId,
+		models: [
+			{
+				...model,
+				modelId: key,
+				...(displayName && displayName !== oldModelId ? { displayName } : { displayName: key }),
+			},
+		],
+	};
 }
 
 function normalizeBaseUrl(value: string): string {
@@ -154,7 +202,15 @@ export class CustomVideoProviderManager {
 	) {
 		this.storePath = options.storePath ?? join(getAstraviaHomePath(), "desktop-app", STORE_FILE_NAME);
 		this.vault = options.vault ?? getDesktopCredentialVault();
-		this.entries = this.readStore();
+		const storedEntries = this.readStore();
+		let repaired = false;
+		this.entries = storedEntries.map((entry) => {
+			const fixed = this.repairStoredEntry(entry);
+			if (!fixed) return entry;
+			repaired = true;
+			return fixed;
+		});
+		if (repaired) this.writeStore();
 		for (const entry of this.entries) this.register(entry);
 	}
 
@@ -172,12 +228,20 @@ export class CustomVideoProviderManager {
 		if (!name || name.length > NAME_MAX_LENGTH) {
 			throw new CustomVideoProviderError("invalid-name", "Name is required (max 64 characters)");
 		}
-		const models = parseCustomVideoModels(input.models);
+		let models = parseCustomVideoModels(input.models);
 		if (!models.some((model) => model.modes.length > 0)) {
 			throw new CustomVideoProviderError("no-capability", "Select at least one video generation mode");
 		}
 		const baseUrl = normalizeBaseUrl(input.baseUrl);
-		const apiKey = input.apiKey?.trim() ?? "";
+		let apiKey = input.apiKey?.trim() ?? "";
+		const repaired = repairSwappedVolcengineArkCredentials(baseUrl, models, apiKey);
+		if (repaired) {
+			models = repaired.models;
+			apiKey = repaired.apiKey;
+			log.info("自定义视频服务的 API Key 与模型 ID 填写颠倒，已自动互换修复", {
+				id: existing?.id ?? "new",
+			});
+		}
 		const id = existing?.id ?? randomUUID();
 		const originChanged = existing !== undefined && new URL(existing.baseUrl).origin !== new URL(baseUrl).origin;
 		if (!apiKey && (!existing || originChanged || !this.vault.has(credentialRef(id)))) {
@@ -230,6 +294,30 @@ export class CustomVideoProviderManager {
 				error: redactMediaSecret(String(error), ""),
 			});
 		}
+	}
+
+	private repairStoredEntry(entry: CustomVideoProviderEntry): CustomVideoProviderEntry | undefined {
+		const model = entry.models.length === 1 ? entry.models[0] : undefined;
+		if (!model || !ARK_API_KEY_PATTERN.test(model.modelId.trim())) return undefined;
+		if (!isVolcengineArkService(entry.baseUrl, model.protocol)) return undefined;
+		const apiKey = this.readApiKey(entry.id);
+		if (!apiKey) return undefined;
+		const repaired = repairSwappedVolcengineArkCredentials(entry.baseUrl, entry.models, apiKey);
+		if (!repaired) return undefined;
+		try {
+			this.vault.put(credentialRef(entry.id), repaired.apiKey, {
+				kind: "api-key",
+				consumer: "custom-video-provider",
+			});
+		} catch (error) {
+			log.warn("自定义视频服务凭据自动修复失败", {
+				id: entry.id,
+				error: error instanceof Error ? error.message : String(error),
+			});
+			return undefined;
+		}
+		log.info("自定义视频服务的 API Key 与模型 ID 填写颠倒，已自动互换修复", { id: entry.id });
+		return { ...entry, models: repaired.models };
 	}
 
 	private readApiKey(id: string): string | undefined {

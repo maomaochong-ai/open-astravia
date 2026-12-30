@@ -28,8 +28,7 @@ interface AppLifecycleSuspensionBridge {
 
 /** 主进程生命周期桥接：重载期间新增的方法在类型里按可选处理，避免渲染端先于 preload 落位时崩。 */
 function appLifecycleBridge(): AppLifecycleSuspensionBridge | undefined {
-	const host = (window as unknown as { astravia?: { appLifecycle?: AppLifecycleSuspensionBridge } }).astravia;
-	return host?.appLifecycle;
+	return window.astravia?.appLifecycle;
 }
 
 /** 隐藏窗口闲置后要回收 renderer；任何只存在渲染进程里的用户工作都必须先拦下。 */

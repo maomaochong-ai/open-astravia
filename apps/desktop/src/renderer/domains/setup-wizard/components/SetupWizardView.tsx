@@ -6,7 +6,6 @@ import type { SetupWizardStepId } from "../steps";
 import { CloudLoginStep } from "@shared/components/cloud-slots";
 import { ExecutionModeStep } from "./steps/ExecutionModeStep";
 import { LanguageAppearanceStep } from "./steps/LanguageAppearanceStep";
-import { PermissionsStep } from "./steps/PermissionsStep";
 import { WelcomeStep } from "./steps/WelcomeStep";
 
 function StepBody({
@@ -17,8 +16,6 @@ function StepBody({
 	step: SetupWizardStepId;
 }): JSX.Element {
 	switch (step) {
-		case "permissions":
-			return <PermissionsStep />;
 		case "languageAppearance":
 			return <LanguageAppearanceStep />;
 		case "executionMode":

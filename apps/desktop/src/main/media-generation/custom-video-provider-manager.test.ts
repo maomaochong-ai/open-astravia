@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { JobManager } from "../jobs/job-manager.js";
 import { CustomVideoProviderManager } from "./custom-video-provider-manager.js";
 import { MediaArtifactStore } from "./media-artifact-store.js";
 import { MediaProviderRegistry } from "./media-provider-registry.js";
+import { mediaServiceCredentialRef } from "./media-service-support.js";
 import { VIDEO_SERVICE_TEMPLATES } from "./video-service-templates.js";
 
 vi.mock("../logger.js", () => ({
@@ -42,6 +43,15 @@ function readAllFiles(directory: string): string {
 }
 
 const MINIMAX_MODEL = VIDEO_SERVICE_TEMPLATES.find((template) => template.id === "metaso-minimax")!.models[0]!;
+// 合成测试值，避免仓库密钥扫描把示例密钥当成真实凭据。
+const ARK_API_KEY = `ark-${"0".repeat(8)}-${"0".repeat(4)}-4000-8000-${"0".repeat(12)}-01`;
+const ARK_MODEL_ID = "doubao-seedance-2-0-260128";
+const SWAPPED_ARK_MODEL = {
+	modelId: ARK_API_KEY,
+	displayName: ARK_API_KEY,
+	protocol: "volcengine-ark-seedance-25" as const,
+	modes: ["text-to-video", "image-to-video", "reference-to-video", "video-to-video"] as const,
+};
 
 describe("CustomVideoProviderManager", () => {
 	let directory: string;
@@ -171,5 +181,116 @@ describe("CustomVideoProviderManager", () => {
 		manager.remove(saved.id);
 		expect(registry.listProviders()).toHaveLength(0);
 		expect(manager.list()).toHaveLength(0);
+	});
+
+	it("swaps Volcengine Ark API key and model id entered in reverse and submits with the corrected pair", async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({ id: "task-ark" }));
+		const manager = createManager();
+		const saved = manager.save({
+			name: "seedance",
+			baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+			models: [SWAPPED_ARK_MODEL],
+			apiKey: ARK_MODEL_ID,
+		});
+
+		expect(saved.models[0]).toMatchObject({ modelId: ARK_MODEL_ID, displayName: ARK_MODEL_ID });
+		expect(
+			new CredentialVault(vaultDirectory, new TestCryptography()).get(
+				mediaServiceCredentialRef("video-providers", saved.id, "api-key"),
+			),
+		).toBe(ARK_API_KEY);
+		const submitted = await registry.submit(
+			{
+				operation: "generate",
+				ownerId,
+				providerId: `custom-video:${saved.id}`,
+				kind: "video",
+				mode: "reference-to-video",
+				modelId: ARK_MODEL_ID,
+				prompt: "a singing warrior",
+				inputs: [],
+			},
+			signal,
+		);
+		expect(submitted.status).toBe("running");
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks");
+		expect(init.headers).toMatchObject({ Authorization: `Bearer ${ARK_API_KEY}` });
+		expect(JSON.parse(init.body as string)).toMatchObject({ model: ARK_MODEL_ID });
+	});
+
+	it("repairs a swapped Volcengine Ark key already saved on disk when loading", async () => {
+		const id = "legacy-ark";
+		writeFileSync(
+			join(directory, "custom-video-providers.json"),
+			JSON.stringify({
+				schemaVersion: 1,
+				providers: [
+					{
+						id,
+						name: "seedance",
+						baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+						models: [SWAPPED_ARK_MODEL],
+					},
+				],
+			}),
+		);
+		new CredentialVault(vaultDirectory, new TestCryptography()).put(
+			mediaServiceCredentialRef("video-providers", id, "api-key"),
+			ARK_MODEL_ID,
+		);
+		fetchMock.mockResolvedValueOnce(jsonResponse({ id: "task-legacy" }));
+
+		const manager = createManager();
+		expect(manager.list()[0]?.models[0]).toMatchObject({ modelId: ARK_MODEL_ID, displayName: ARK_MODEL_ID });
+		const stored = JSON.parse(readFileSync(join(directory, "custom-video-providers.json"), "utf8")) as {
+			providers: Array<{ models: Array<{ modelId: string; displayName?: string }> }>;
+		};
+		expect(stored.providers[0]?.models[0]).toMatchObject({ modelId: ARK_MODEL_ID, displayName: ARK_MODEL_ID });
+		expect(
+			new CredentialVault(vaultDirectory, new TestCryptography()).get(
+				mediaServiceCredentialRef("video-providers", id, "api-key"),
+			),
+		).toBe(ARK_API_KEY);
+
+		await registry.submit(
+			{
+				operation: "generate",
+				ownerId,
+				providerId: `custom-video:${id}`,
+				kind: "video",
+				mode: "reference-to-video",
+				modelId: ARK_MODEL_ID,
+				prompt: "a singing warrior",
+				inputs: [],
+			},
+			signal,
+		);
+		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(init.headers).toMatchObject({ Authorization: `Bearer ${ARK_API_KEY}` });
+		expect(JSON.parse(init.body as string)).toMatchObject({ model: ARK_MODEL_ID });
+	});
+
+	it("leaves normal Volcengine Ark credentials and custom display names unchanged", () => {
+		const manager = createManager();
+		const saved = manager.save({
+			name: "seedance",
+			baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+			models: [
+				{
+					...SWAPPED_ARK_MODEL,
+					modelId: ARK_MODEL_ID,
+					displayName: "Seedance 2.0",
+					protocol: "volcengine-ark-video",
+				},
+			],
+			apiKey: ARK_API_KEY,
+		});
+		expect(saved.models[0]).toMatchObject({ modelId: ARK_MODEL_ID, displayName: "Seedance 2.0" });
+		expect(
+			new CredentialVault(vaultDirectory, new TestCryptography()).get(
+				mediaServiceCredentialRef("video-providers", saved.id, "api-key"),
+			),
+		).toBe(ARK_API_KEY);
 	});
 });

@@ -2,8 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import path, { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import ts from "typescript";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import {
+	hostApiAccessTransform,
+	resolveDefaultHostApiTransformOptions,
+} from "./scripts/host-api-access-transform";
 import { createSentryBuildSetup, readValue } from "./sentry-vite";
 import {
 	resolveSpeechInputBuildConfig,
@@ -92,50 +95,6 @@ function themeDevelopmentReload(): Plugin {
 	};
 }
 
-function hostApiAccessTransform(): Plugin {
-	const rendererRoot = path.resolve(__dirname, "src/renderer").replaceAll("\\", "/");
-	const hostApiModule = `${rendererRoot}/shared/host-api.ts`;
-	return {
-		name: "astravia-host-api-access",
-		enforce: "pre",
-		transform(code, id) {
-			const cleanId = id.split("?", 1)[0]?.replaceAll("\\", "/");
-			if (!cleanId?.startsWith(`${rendererRoot}/`) || cleanId === hostApiModule || !/\.tsx?$/.test(cleanId)) {
-				return null;
-			}
-			// 只有真的访问了 `window.astravia` 的模块才需要重写。先做一次字符串预筛，
-			// 避免为每个模块都建一次 TypeScript AST——开发态每次请求都会走这个钩子。
-			if (!code.includes("window.astravia")) return null;
-
-			const scriptKind = cleanId.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-			const sourceFile = ts.createSourceFile(cleanId, code, ts.ScriptTarget.Latest, true, scriptKind);
-			const replacements: Array<{ start: number; end: number }> = [];
-			const visit = (node: ts.Node): void => {
-				if (
-					ts.isPropertyAccessExpression(node) &&
-					node.name.text === "astravia" &&
-					ts.isIdentifier(node.expression) &&
-					node.expression.text === "window"
-				) {
-					replacements.push({ start: node.getStart(sourceFile), end: node.getEnd() });
-				}
-				ts.forEachChild(node, visit);
-			};
-			visit(sourceFile);
-			if (replacements.length === 0) return null;
-
-			let transformed = code;
-			for (const replacement of replacements.sort((left, right) => right.start - left.start)) {
-				transformed = `${transformed.slice(0, replacement.start)}__astraviaHostApi${transformed.slice(replacement.end)}`;
-			}
-			return {
-				code: `import { hostApi as __astraviaHostApi } from "@shared/host-api";\n${transformed}`,
-				map: null,
-			};
-		},
-	};
-}
-
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), "ASTRAVIA_");
 	for (const [key, value] of Object.entries(process.env)) {
@@ -175,7 +134,7 @@ export default defineConfig(({ mode }) => {
 			),
 		},
 		plugins: [
-			hostApiAccessTransform(),
+			hostApiAccessTransform(resolveDefaultHostApiTransformOptions(__dirname)),
 			react(),
 			tailwindcss(),
 			...(themeDevelopmentEnabled ? [themeDevelopmentReload()] : []),
