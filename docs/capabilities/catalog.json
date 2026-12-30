@@ -1633,6 +1633,129 @@
       "version": 1
     },
     {
+      "id": "cap.foundation.astravia.desktop-control.overlay",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "target",
+          "annotations"
+        ],
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "const": "own-window",
+                "type": "string"
+              },
+              {
+                "const": "frontmost",
+                "type": "string"
+              }
+            ]
+          },
+          "annotations": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "anyOf": [
+                    {
+                      "const": "point",
+                      "type": "string"
+                    },
+                    {
+                      "const": "box",
+                      "type": "string"
+                    },
+                    {
+                      "const": "step",
+                      "type": "string"
+                    },
+                    {
+                      "const": "target",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "point": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    },
+                    "y": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    }
+                  }
+                },
+                "box": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
+                  "properties": {
+                    "x": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    },
+                    "y": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    },
+                    "w": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    },
+                    "h": {
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "type": "integer"
+                    }
+                  }
+                },
+                "label": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "step": {
+                  "minimum": 1,
+                  "maximum": 999,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "answer": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        }
+      },
+      "kind": "command",
+      "layer": "foundation",
+      "outputSchema": false,
+      "version": 1
+    },
+    {
       "id": "cap.foundation.astravia.desktop-control.permission-request",
       "inputSchema": {
         "type": "object",
@@ -10744,6 +10867,16 @@
           "pageId": {
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
             "type": "string"
+          },
+          "params": {
+            "maxProperties": 32,
+            "type": "object",
+            "patternProperties": {
+              "^(.*)$": {
+                "maxLength": 2048,
+                "type": "string"
+              }
+            }
           }
         }
       },

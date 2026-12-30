@@ -23,9 +23,49 @@ interface PluginNotifyOptions {
   variant?: "info" | "success" | "warning" | "error";
   error?: unknown;                 // 有则附加「复制堆栈」
   durationMs?: number;             // 0 = 手动关闭；有 error 时默认 0
+  system?: boolean;                // 应用不在前台时另发系统通知，需要 notifications.system
+  openView?: { viewId: string; params?: Record<string, string> }; // 点击后打开本插件的整页视图
   modelSettingsAction?: () => void; // 插件自己选的模型失效时，「更换模型」按钮打开的位置；不提供就没有按钮
 }
 ```
+
+### 更新与关闭
+
+`notify` 返回一个句柄（Plugin API `^2.23.0`），用来原地更新进度，不会叠出一串提示：
+
+```ts
+const progress = ctx.ui.notify({ message: "正在扫描…", durationMs: 0 });
+try {
+  await scan((done, total) => progress.update({ message: `正在扫描 ${done}/${total}` }));
+  progress.update({ message: "扫描完成", variant: "success", durationMs: 4000 });
+} catch (error) {
+  progress.update({ message: "扫描失败", error });
+}
+```
+
+- `update` 没写的字段保持原值，所以**最后一次要写 `durationMs`**，否则 `0` 会让它一直留着
+- 用户已经关掉时 `update` 返回 `false`，不会重新弹出来；结果必须让用户看到时再调用一次 `notify`
+- `close()` 主动收掉；插件停用时，没有自动消失的进度提示由宿主收掉，报错保留
+
+### 系统通知
+
+后台任务的结果，用户切走以后看不到应用内提示。加上 `system: true`，Astravia 不在前台时另发一条系统通知（权限 `notifications.system`，Plugin API `^2.23.0`）：
+
+```ts
+ctx.ui.notify({
+  message: "acme.com 有 3 个页面掉出索引",
+  variant: "warning",
+  system: true,
+  openView: { viewId: "main", params: { site: "acme", tab: "index" } },
+});
+```
+
+- 应用内提示总会显示；用户正看着 Astravia 时不发系统通知
+- 受用户的通知总开关控制，每个插件 10 分钟内最多 5 条，同一插件只保留最新一条。只通知用户需要处理的事，正常完成不必打扰
+- `openView` 让系统通知和应用内提示的「查看」按钮打开你的整页视图；`params` 用法见 `ctx.ui.openWorkspaceView`。带 `error` 时按钮仍是「复制堆栈」
+- 用 `update` 更新进度时不会再发系统通知，除非这次更新里也写了 `system: true`
+
+### 在组件里使用
 
 ```tsx
 // 模块级捕获，供预览 / 面板组件使用
@@ -141,6 +181,24 @@ ctx.ui.registerWorkspaceView({
 // 程序化跳转到自己的视图
 ctx.ui.openWorkspaceView("board");
 ```
+
+### 打开到指定内容
+
+需要 Plugin API `^2.23.0`。从卡片、通知或工具结果跳到视图里的某一项时带上 `params`：
+
+```tsx
+ctx.ui.openWorkspaceView("board", { params: { site: "acme", tab: "audit", issue: "AUD-12" } });
+
+function Board({ params = {} }: PluginWorkspaceViewProps) {
+  const site = params.site; // 用户直接点侧边栏进来时没有参数，按首页处理
+}
+```
+
+- 参数写在地址里，**前进后退会恢复到当时的内容**；视图已经打开时只更新 `params`，不重新挂载，内部状态还在
+- 想让视图内的切换也能后退，就在视图里再次调用 `openWorkspaceView`，以 `params` 为准渲染，不要另存一份状态
+- 只收字符串，最多 32 项，键不超过 64、值不超过 2048 个字符。只放标识，大对象放 `ctx.storage`；**不要放密钥**
+- `params` 可能来自更早的版本或已删除的数据，找不到对应内容时要有兜底
+- `sidebar: false` 的视图在设置里打开，同样能收到参数
 
 ### 导航项角标
 
@@ -958,7 +1016,8 @@ tooltipLinks: [
 
 - 权限：`ui.slot.tool-call`（缺权限**抛错**）
 - 与消息卡片互补：卡片挂在消息下方；本槽替换**工具调用那一行**的渲染
-- 插件工具也可返回 `cards` 走消息卡片（见 [message-cards](./message-cards.md)）；需要行内富 UI 时用本 API
+- 默认独立显示、始终可见；传 `foldable: true`（Plugin API `^2.24.0`）则留在折叠的工作过程里，组件就是其中那一行、没有再展开的一层，适合过程记录，请只画轻量的一行。可折叠的工具不注入 `md_intro`，codemode 脚本仍可调用，手机端按普通工具行显示
+- 插件工具也可返回 `cards` 走消息卡片
 
 ```ts
 ctx.ui.registerToolCallSlot({

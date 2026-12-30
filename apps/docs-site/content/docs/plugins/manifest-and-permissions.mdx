@@ -168,6 +168,9 @@ description: 声明插件身份、加载入口、样式、权限、命令、网�
   <Accordion title="桌面操控">
     `desktop-control.observe`、`desktop-control.interact`、`desktop-control.frontmost`。前两项覆盖 Astravia 自有窗口的元素树/截屏与动作，免系统隐私权限；`desktop-control.frontmost` 才允许操作最前应用、打开外部应用以及查询/申请辅助功能与屏幕录制权限。
   </Accordion>
+  <Accordion title="语音输入与下载">
+    `speech.input` 允许插件复用宿主流式语音输入（启动/停止识别并接收转写），`downloads.manage` 允许插件通过宿主下载管理器下载文件与管理下载任务。
+  </Accordion>
   <Accordion title="模型、媒体与 OCR">
     `ai.models.list`、`ai.complete`、`models.manage`、`media.generate`、`media.provider.register`、`ai.ocr.recognize`、`ai.ocr.provider.register`
   </Accordion>

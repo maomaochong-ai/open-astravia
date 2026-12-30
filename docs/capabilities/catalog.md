@@ -22,6 +22,7 @@
 | `cap.foundation.astravia.desktop-control.act` | foundation | command | 1 |
 | `cap.foundation.astravia.desktop-control.launch-app` | foundation | command | 1 |
 | `cap.foundation.astravia.desktop-control.permission-status` | foundation | query | 1 |
+| `cap.foundation.astravia.desktop-control.overlay` | foundation | command | 1 |
 | `cap.foundation.astravia.desktop-control.permission-request` | foundation | command | 1 |
 | `cap.foundation.astravia.fs.read-directory` | foundation | query | 1 |
 | `cap.foundation.astravia.fs.read-file` | foundation | query | 1 |

@@ -211,7 +211,7 @@ astraviaPluginFederation({
 | `@astravia-org/ui` | `DropdownMenu` `DropdownMenuTrigger` `DropdownMenuContent` `DropdownMenuItem` `DropdownMenuLabel` `DropdownMenuSeparator` `DropdownMenuRadioGroup` `DropdownMenuRadioItem` `DropdownMenuSub` `DropdownMenuSubTrigger` `DropdownMenuSubContent` | 右键菜单 / 行尾菜单（Radix 语义） |
 | `@astravia-org/ui` | `Select` `SelectTrigger` `SelectValue` `SelectContent` `SelectItem` `SelectGroup` `SelectLabel` `SelectSeparator` `SelectScrollUpButton` `SelectScrollDownButton` | 表单式下拉（需要 `SelectValue` 回填文案时），默认皮肤与设置页一致 |
 | `@astravia-org/ui` | `Popover` `PopoverTrigger` `PopoverContent` `PopoverHeader` … / `Dialog` `DialogTrigger` `DialogContent` `DialogHeader` `DialogTitle` `DialogDescription` `DialogFooter` | 浮层与对话框 |
-| `@astravia-org/theme-ui/plugin-ui` | `MotionSelect`（`MotionSelectOption` / `MotionSelectProps`） | 设置页那颗无边框底色下拉；用 `Popover` + 显式 label 实现，不依赖已挂载的 Item |
+| `@astravia-org/theme-ui/plugin-ui` | `MotionSelect`（`MotionSelectOption` / `MotionSelectProps`） | 设置页下拉：触发器与 `@astravia-org/ui` 的 `Select` 一致，弹出的是 `DropdownMenu` 的 `glass` 外观，宽度随选项内容撑开 |
 | `@astravia-org/theme-ui/plugin-ui` | `SettingSection` / `SettingRow` / `SettingHeading`（`SettingSectionMeta`） | 设置页的分区、设置项行（41px 行高）与小标题 |
 | `@astravia-org/theme-ui/plugin-ui` | `StageChoiceCard`（`StageChoiceCardOption` / `StageChoiceCardProps`） | 舞台里的单选卡（标题 + 说明 + 选中态）；方向键移动并选中，方向键跳过禁用项 |
 | `@astravia-org/theme-ui/plugin-ui` | `StageDialogContent`（`StageDialogContentProps`） | 全窗舞台：背景模糊、点外部关闭、右上角关闭按钮左方可放图标入口（`headerActions`） |

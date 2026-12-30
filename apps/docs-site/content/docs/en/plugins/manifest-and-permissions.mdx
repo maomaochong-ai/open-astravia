@@ -168,6 +168,9 @@ On update the host keeps permissions that were already granted and are still dec
   <Accordion title="Desktop control">
     `desktop-control.observe`, `desktop-control.interact`, `desktop-control.frontmost`. The first two cover element snapshots/screenshots and actions inside Astravia's own window without any system privacy permission; `desktop-control.frontmost` is required to operate the frontmost app, launch external apps, and query or request Accessibility and Screen Recording permission.
   </Accordion>
+  <Accordion title="Speech input and downloads">
+    `speech.input` lets a plugin reuse the host streaming speech input (start/stop recognition and receive transcripts); `downloads.manage` lets a plugin download files and manage download tasks through the host download manager.
+  </Accordion>
   <Accordion title="Models, media, and OCR">
     `ai.models.list`, `ai.complete`, `models.manage`, `media.generate`, `media.provider.register`, `ai.ocr.recognize`, `ai.ocr.provider.register`
   </Accordion>

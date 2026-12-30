@@ -28,9 +28,13 @@
 | [file-explorer.md](./file-explorer.md) | 文件列表右键菜单、工具栏、装饰、定位、刷新与事件 |
 | [ui-slots.md](./ui-slots.md) | **notify 全局 Toast** / 文件预览（**含大文件 getUrl 规范**）/ 全局浮层 / **工作区视图（整页）** / 活动 Tab / 输入栏动作 / **新会话上下文区** / **Turn 卡** / **Tool-call 槽** |
 | [message-cards.md](./message-cards.md) | 消息卡片：`details.cards`、`registerCardRenderer`、`pendingFor`、跨轮去重 |
-| [conversation-and-agent.md](./conversation-and-agent.md) | 对话、registerTool、**registerHook**、command.run、fs、network、storage、settings、i18n、工作模式 getAgentMode |
+| [projects-and-spaces.md](./projects-and-spaces.md) | **项目与工作空间**：两者的区别、列出与订阅、目录属于哪个项目、按项目保存数据 |
+| [conversation-and-agent.md](./conversation-and-agent.md) | 对话、registerTool、**registerHook**、command.run、fs、network、speech、downloads、storage、settings、i18n、工作模式 getAgentMode |
+| [background-tasks.md](./background-tasks.md) | **后台任务与定时运行**：间隔与 cron、错过补跑、进度、取消与重试、什么时候不会运行 |
+| [abilities-catalog.md](./abilities-catalog.md) | **查询能力目录**：市场、内置与本机能力，搜索规则与排序 |
 | [app-actions.md](./app-actions.md) | 动态 App Action：JSON Schema、审批、生命周期、取消与独立发布 |
 | [system-plugins.md](./system-plugins.md) | 系统插件（presets）、租户打包 |
+| [connections.md](./connections.md) | **连接第三方账号**：声明 OAuth 服务、授权、自动续期、用户自带 client ID |
 | [styling-and-pitfalls.md](./styling-and-pitfalls.md) | 样式、MF 顶层 JSX 陷阱、缓存与 version bump |
 
 工程里的 `AGENTS.md` 只负责把你引到这里，**规则一条都不写在那儿**——它是工程创建那天的快照，不会自更新。红线与合同都以本手册为准。
@@ -79,8 +83,14 @@
 | 跑宿主命令 | `ctx.command.run` + 清单 `commands` | `agent.command.run` | [conversation-and-agent](./conversation-and-agent.md#命令执行-command) |
 | 长驻进程（dev server 等） | `ctx.command.spawn` + 清单 `commands` | `agent.command.spawn` | [conversation-and-agent](./conversation-and-agent.md#长驻进程-commandspawn) |
 | 离屏窗口截图（真实渲染管线） | `ctx.capture.offscreen` | `capture.offscreen` | [conversation-and-agent](./conversation-and-agent.md#离屏截图-captureoffscreen) |
+| 读取项目与工作空间 | `ctx.projects.*` / `ctx.spaces.*` | `projects.read` | [projects-and-spaces](./projects-and-spaces.md) |
+| 查询能力目录 | `ctx.abilities.list` | `abilities.read` | [abilities-catalog](./abilities-catalog.md) |
+| 连接第三方账号（OAuth） | `ctx.connections.*` | `connections.manage` | [connections](./connections.md) |
+| 后台任务与定时运行 | `ctx.schedule.register` | `schedule.register` | [background-tasks](./background-tasks.md) |
 | 读写文件 | `ctx.fs.*` | `fs.read` / `fs.write` | [conversation-and-agent](./conversation-and-agent.md#文件-api) |
 | 宿主代理网络请求 | `ctx.network.request` | `network.fetch` | [conversation-and-agent](./conversation-and-agent.md#网络-api) |
+| 宿主流式语音输入（转写） | `ctx.speech.*` | `speech.input` | [conversation-and-agent](./conversation-and-agent.md#语音输入-ctxspeech) |
+| 宿主下载管理器 | `ctx.downloads.*` | `downloads.manage` | [conversation-and-agent](./conversation-and-agent.md#下载管理-ctxdownloads) |
 | 宿主管理的浏览器自动化 | `ctx.browser.*` | `browser.*` | [browser](./browser.md) |
 | 插件私有持久化 | `ctx.storage.*` | `storage.read` / `storage.write` | [conversation-and-agent](./conversation-and-agent.md#插件私有存储-api) |
 | 调用用户 AI 模型（单轮/多轮+插件内部工具） | `ctx.ai.listModels/complete/chat` | `ai.models.list` / `ai.complete` | [ai](./ai.md) |
