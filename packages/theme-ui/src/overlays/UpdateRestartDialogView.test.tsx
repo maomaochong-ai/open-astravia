@@ -104,6 +104,32 @@ describe("UpdateRestartDialogView", () => {
 		expect(html).not.toContain("功能 B");
 	});
 
+	it("带上赞助位时标明赞助并展示介绍", () => {
+		const html = renderToStaticMarkup(
+			<UpdateRestartDialogView
+				bannerSrc={undefined}
+				closeLabel="关闭"
+				onClose={() => {}}
+				overlayRef={createRef<HTMLDivElement>()}
+				sponsors={[
+					{
+						id: "acme",
+						name: "Acme",
+						tagline: "一句话",
+						icon: "data:image/png;base64,AA==",
+						badge: "赞助",
+						onOpen: () => {},
+					},
+				]}
+				title="发现新版本"
+				visible
+			/>,
+		);
+		expect(html).toContain("赞助");
+		expect(html).toContain("Acme");
+		expect(html).toContain("一句话");
+	});
+
 	it("没有更早版本时不渲染折叠区与完整记录入口", () => {
 		const html = renderDialog("## 新增\n\n- 一条改动");
 

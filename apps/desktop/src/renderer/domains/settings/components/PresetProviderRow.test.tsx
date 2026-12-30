@@ -41,6 +41,7 @@ const labels: PresetProvidersSectionLabels = {
 	managedConnected: "Managed by Magpie",
 	managedNotConnected: "Not connected · switch Astravia on in Magpie",
 	managedGuide: "How to connect",
+	getApiKey: "获取 API Key",
 };
 
 function magpieRow(adopted: boolean): PresetProviderRowModel {
@@ -64,11 +65,18 @@ function magpieRow(adopted: boolean): PresetProviderRowModel {
 	};
 }
 
-function renderRow(row: PresetProviderRowModel, onOpenManagedGuide: () => void = () => {}) {
+function renderRow(
+	row: PresetProviderRowModel,
+	onOpenManagedGuide: () => void = () => {},
+	description?: string,
+	link?: { readonly label: string; readonly onOpen: () => void },
+) {
 	const noop = vi.fn(async () => {});
 	return render(
 		<PresetProviderRow
 			row={row}
+			description={description}
+			link={link}
 			draftKey=""
 			saving={false}
 			labels={labels}
@@ -119,5 +127,22 @@ describe("由 Magpie 管理的预设服务商行", () => {
 		expect(screen.queryByRole("switch")).toBeNull();
 		expect(screen.queryByTitle(labels.refreshModels)).toBeNull();
 		expect(screen.queryByLabelText(labels.remove)).toBeNull();
+	});
+});
+
+describe("远程追加的服务商行", () => {
+	it("填 Key 的弹窗里能打开服务商官网领取 Key", () => {
+		const opened: string[] = [];
+		const openExternal = async (url: string) => void opened.push(url);
+		Object.defineProperty(window, "astravia", { configurable: true, value: { shell: { openExternal } } });
+		const row: PresetProviderRowModel = { ...magpieRow(false), id: "acme", managedBy: undefined, isOpen: true };
+
+		renderRow(row);
+		expect(screen.queryByRole("button", { name: labels.getApiKey })).toBeNull();
+		cleanup();
+
+		renderRow({ ...row, websiteUrl: "https://acme.test/?from=provider" });
+		fireEvent.click(screen.getByRole("button", { name: labels.getApiKey }));
+		expect(opened).toEqual(["https://acme.test/?from=provider"]);
 	});
 });

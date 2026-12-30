@@ -9,6 +9,8 @@ import type {
 
 export function PresetProviderRow({
 	row,
+	description,
+	link,
 	draftKey,
 	saving,
 	labels,
@@ -25,6 +27,8 @@ export function PresetProviderRow({
 	onCopyApiKey,
 }: {
 	row: PresetProviderRowModel;
+	description?: string;
+	link?: { readonly label: string; readonly onOpen: () => void };
 	draftKey: string;
 	saving: boolean;
 	labels: PresetProvidersSectionLabels;
@@ -40,9 +44,12 @@ export function PresetProviderRow({
 	onRefreshModels: (row: PresetProviderRowModel) => Promise<void>;
 	onCopyApiKey: (row: PresetProviderRowModel) => Promise<void>;
 }): JSX.Element {
+	const { websiteUrl } = row;
 	return (
 		<PresetProviderRowView
 			row={row}
+			description={description}
+			link={link}
 			draftKey={draftKey}
 			saving={saving}
 			labels={labels}
@@ -53,6 +60,7 @@ export function PresetProviderRow({
 			onRemove={() => void onRemove(row)}
 			onToggleEnabled={(enabled) => void onToggleEnabled(row, enabled)}
 			onOpenManagedGuide={row.managedBy ? onOpenManagedGuide : undefined}
+			onOpenWebsite={websiteUrl ? () => void window.astravia.shell.openExternal(websiteUrl) : undefined}
 			onRefreshModels={() => void onRefreshModels(row)}
 			onCopyApiKey={() => void onCopyApiKey(row)}
 			icon={<ProviderIcon symbol={row.icon} className="h-7 w-7 shrink-0" />}

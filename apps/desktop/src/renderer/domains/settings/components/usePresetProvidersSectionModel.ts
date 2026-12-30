@@ -31,6 +31,8 @@ export interface PresetProviderRow {
 	icon?: string;
 	/** 由外部程序接入并管理(如 Magpie):只展示是否已接入与模型,不能启用、改 key 或删除。 */
 	managedBy?: "magpie";
+	/** 服务商官网，用来领取 API Key。 */
+	websiteUrl?: string;
 	models: NonNullable<ProviderEntry["models"]>;
 	modelRows: PresetProviderModelRow[];
 	offline: boolean;
@@ -61,6 +63,8 @@ export interface PresetProvidersSectionLabels {
 	enable: string;
 	/** 行尾开关的无障碍名称，含服务商名便于区分。 */
 	toggleProvider: (provider: string) => string;
+	/** 弹窗里去服务商官网领取 Key 的链接。 */
+	getApiKey: string;
 	/** 逐行连通测试的按钮名称与结果提示。 */
 	testModel: (model: string) => string;
 	testOk: string;
@@ -192,6 +196,7 @@ export function usePresetProvidersSectionModel({
 			baseUrl: config.providers[preset.id]?.baseUrl ?? preset.baseUrl,
 			icon: preset.icon,
 			managedBy: preset.managedBy,
+			websiteUrl: preset.websiteUrl,
 			// 已启用的用账号实际可用的 /models 结果,未启用的展示 models.dev 公共目录。
 			// 外部管理的只认它自己写进来的那一条,没接入就是空的。
 			models: preset.managedBy
@@ -384,8 +389,10 @@ export function usePresetProvidersSectionModel({
 				delete next[row.id];
 				return next;
 			});
+			// 合作已结束的赞助服务商只对启用过的用户保留，移除后要立刻从列表里消失。
+			await load();
 		},
-		[config, openId, saveConfig, t],
+		[config, load, openId, saveConfig, t],
 	);
 
 	// 移除会连同本地保存的 Key 和模型配置一起删掉，且无法撤销，所以先二次确认；
@@ -494,6 +501,7 @@ export function usePresetProvidersSectionModel({
 			managedConnected: t("managedByMagpie"),
 			managedNotConnected: t("connectInMagpie"),
 			managedGuide: t("magpieGuide"),
+			getApiKey: t("getApiKey"),
 		},
 		onToggleExpanded: handleToggleExpanded,
 		onToggleEditor: handleToggleEditor,
@@ -533,6 +541,7 @@ interface BaseRow {
 	baseUrl?: string;
 	icon?: string;
 	managedBy?: "magpie";
+	websiteUrl?: string;
 	models: NonNullable<ProviderEntry["models"]>;
 	offline: boolean;
 }

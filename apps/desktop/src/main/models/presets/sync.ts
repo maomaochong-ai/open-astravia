@@ -1,5 +1,6 @@
 import { BrowserWindow, net } from "electron";
 import { getAppLogger } from "../../logger.js";
+import { getSponsorService } from "../../sponsors/sponsor-host.js";
 import { getDesktopModelSettingsService } from "../model-settings-host.js";
 import type { ModelDefinition, ModelsConfig } from "../model-settings-service.js";
 import { getPresetProvider, PRESET_PROVIDERS, type PresetProviderDef, presetCatalogId } from "./catalog.js";
@@ -8,6 +9,7 @@ import { fetchPresetModels, type PresetModelsResult } from "./fetch.js";
 import { applyModelEndpoint } from "./model-endpoints.js";
 import {
 	enrichModelsFromCatalog,
+	enrichModelsFromLookup,
 	fetchModelsDevCatalog,
 	getCachedModelsDevCatalog,
 	isCatalogFresh,
@@ -16,6 +18,7 @@ import {
 	writeModelsDevCatalogCache,
 } from "./models-dev.js";
 import { MODELS_DEV_SNAPSHOT } from "./models-dev-snapshot.generated.js";
+import { selectRemotePresets } from "./remote-presets.js";
 
 const presetLog = getAppLogger("preset-providers");
 
@@ -32,6 +35,8 @@ export interface PresetProviderInfo {
 	icon: string;
 	/** 由外部程序接入并管理(如 Magpie),Astravia 里只展示,不能启用。 */
 	managedBy?: "magpie";
+	/** 服务商官网，用来领取 API Key。 */
+	websiteUrl?: string;
 	/** 公共目录里该家的模型(免 key 可见)。填 key 后由账号实际可用的 /models 结果取代。 */
 	catalogModels: ModelDefinition[];
 }
@@ -54,6 +59,8 @@ export interface PresetProvidersResult {
  * (目录不可达时还要等满超时)是不可接受的。缓存过期时在后台刷新,拉到了广播给渲染层。
  */
 export async function listPresetProviders(): Promise<PresetProvidersResult> {
+	const config = await getDesktopModelSettingsService().getConfig();
+	const presets = [...PRESET_PROVIDERS, ...(await listRemotePresets(config))];
 	const catalog = await getCachedModelsDevCatalog();
 	if (!isCatalogFresh(catalog, Date.now())) void refreshCatalogInBackground();
 	const snapshot = isSnapshot(catalog);
@@ -62,16 +69,22 @@ export async function listPresetProviders(): Promise<PresetProvidersResult> {
 		catalogFetchedAt: catalog?.fetchedAt,
 		// 只有退到快照且确实拉失败过才提示:平时用快照(还没轮到刷新)不该报错。
 		...(snapshot && catalogLastError ? { catalogError: catalogLastError } : {}),
-		providers: PRESET_PROVIDERS.map((def) => ({
+		providers: presets.map((def) => ({
 			id: def.id,
 			displayName: def.displayName,
 			api: def.api,
 			baseUrl: def.baseUrl,
 			icon: def.icon,
 			...(def.managedBy ? { managedBy: def.managedBy } : {}),
+			...(def.websiteUrl ? { websiteUrl: def.websiteUrl } : {}),
 			catalogModels: catalogModelsFor(catalog, def),
 		})),
 	};
+}
+
+async function listRemotePresets(config: ModelsConfig): Promise<PresetProviderDef[]> {
+	const service = getSponsorService();
+	return selectRemotePresets(await service.all(), (sponsor) => service.isActive(sponsor), config.providers);
 }
 
 function catalogModelsFor(catalog: ModelsDevCatalog | null, def: PresetProviderDef): ModelDefinition[] {
@@ -185,13 +198,15 @@ export async function refreshPresetModels(
 	apiKey?: string,
 	baseUrl?: string,
 ): Promise<PresetModelsResult> {
-	const preset = getPresetProvider(providerId);
+	const config = await getDesktopModelSettingsService().getConfig();
+	const builtin = getPresetProvider(providerId);
+	const preset = builtin ?? (await listRemotePresets(config)).find((def) => def.id === providerId);
 	if (!preset) return { models: [], error: { code: "unknown-provider", params: { provider: providerId } } };
 
 	let key = apiKey?.trim();
 	let url = baseUrl?.trim();
 	if (!key || !url) {
-		const saved = (await getDesktopModelSettingsService().getConfig()).providers[providerId];
+		const saved = config.providers[providerId];
 		key = key || saved?.apiKey?.trim();
 		// 用户改过地址（如 Magpie 换端口）时以已保存的为准，否则回到内置默认。
 		url = url || saved?.baseUrl?.trim();
@@ -217,18 +232,22 @@ export async function refreshPresetModels(
 	if (routable.length === 0) return { models: [], error: { code: "empty-models" } };
 	// `/models` 是该账号可用模型的事实源；models.dev 只补元数据，不能按第三方 family
 	// 或发布日期把服务商明确返回的档位、预览版或账号专属模型删掉。
-	const models = enrichModelsFromCatalog(catalog, catalogId, routable);
+	const models = builtin
+		? enrichModelsFromCatalog(catalog, catalogId, routable)
+		: enrichModelsFromLookup(catalog, routable);
 	return { ...result, models };
 }
 
 /** models.json 里由预设采纳而来、且填了 key 的条目。 */
-function adoptedPresetIds(config: ModelsConfig): string[] {
+async function adoptedPresetIds(config: ModelsConfig): Promise<string[]> {
+	const remoteIds = new Set((await listRemotePresets(config)).map((def) => def.id));
 	return Object.entries(config.providers)
 		.filter(([id, provider]) => {
 			if (provider.source !== "template") return false;
 			if (provider.disabled) return false;
 			if (!provider.apiKey?.trim()) return false;
-			return Boolean(getPresetProvider(provider.templateId ?? id));
+			const presetId = provider.templateId ?? id;
+			return Boolean(getPresetProvider(presetId)) || remoteIds.has(presetId);
 		})
 		.map(([id]) => id);
 }
@@ -242,7 +261,7 @@ export async function syncAdoptedPresets(): Promise<void> {
 	await ensureCatalog();
 	const service = getDesktopModelSettingsService();
 	const config = await service.getConfig();
-	const ids = adoptedPresetIds(config);
+	const ids = await adoptedPresetIds(config);
 	if (ids.length === 0) return;
 
 	const results = await Promise.all(

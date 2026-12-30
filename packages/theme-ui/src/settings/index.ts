@@ -248,6 +248,7 @@ export type { ShortcutActionRowView, ShortcutsSettingsViewProps } from "./Shortc
 export { ShortcutsSettingsView } from "./ShortcutsSettingsView";
 export type { SpaceEditorDialogViewLabels, SpaceEditorDialogViewProps } from "./SpaceEditorDialogView";
 export { SpaceEditorDialogView } from "./SpaceEditorDialogView";
+export { SponsoredProviderLinkRowView, SponsoredProvidersSectionView } from "./SponsoredProvidersSectionView";
 export type { StorageBarSegment } from "./StorageBar";
 export { hatch, StorageBar } from "./StorageBar";
 export type {

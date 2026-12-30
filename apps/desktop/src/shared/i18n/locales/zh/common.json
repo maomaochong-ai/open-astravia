@@ -1285,15 +1285,6 @@
 		"back": "上一步",
 		"getStarted": "开始使用",
 		"progress": "{{current}} / {{total}}",
-		"permissions": {
-			"title": "授予权限",
-			"subtitle": "授权后可使用截图、自动化与系统通知等能力；均可稍后在设置中完成",
-			"systemSection": "系统权限",
-			"computerUseTitle": "Astravia Computer Use",
-			"computerUseDesc": "独立辅助程序负责前台窗口捕获，需单独完成辅助功能与屏幕录制授权",
-			"optionalHint": "权限均为可选，可随时在「设置 › 权限」中调整",
-			"macOnlyHint": "系统权限与应用快照仅支持 macOS，当前平台可跳过此步骤"
-		},
 		"executionMode": {
 			"title": "工具访问范围",
 			"subtitle": "新会话默认在沙盒中运行命令，越出项目的操作会先问你",
@@ -1448,5 +1439,9 @@
 	"githubStar": {
 		"label": "给 Astravia 点 Star",
 		"title": "去 GitHub 给 Astravia 点个 Star"
+	},
+	"sponsor": {
+		"badge": "赞助",
+		"learnMore": "了解详情"
 	}
 }

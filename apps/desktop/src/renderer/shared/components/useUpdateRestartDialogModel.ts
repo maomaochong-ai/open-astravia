@@ -2,6 +2,7 @@ import type { ReleaseNoteImageTarget } from "@astravia-org/theme-ui/overlays";
 import { openAstraviaGithub } from "@shared/github";
 import { openReleaseNotePreview } from "@shared/lib/open-release-note";
 import { useShortcutScope } from "@shared/shortcuts";
+import { useSponsors } from "@shared/sponsors/useSponsors";
 import { updaterCurrentNotesDialogOpenAtom, updaterRestartDialogOpenAtom, updaterStateAtom } from "@shared/store/atoms";
 import { type FilePreviewItem, filePreviewAtom } from "@shared/store/file-preview-atoms";
 import { useAtom, useAtomValue } from "jotai";
@@ -39,6 +40,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 	const [currentNote, setCurrentNote] = useState<string | null | undefined>(undefined);
 
 	const visible = notesOpen || updateOpen;
+	const sponsors = useSponsors("update", updateOpen);
 
 	useEffect(() => {
 		if (!notesOpen) return;
@@ -109,7 +111,8 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 	}
 
 	const latest = state.latestVersion ?? "";
-	// 头部徽章：一句话说清这一屏在干什么。语气只有三档，颜色由视图映射到主题 Token。
+	const updateBase = { ...base, sponsors };
+	// 头部徽章：
 	const badge = (label: string, tone: UpdateRestartDialogBadge["tone"]): UpdateRestartDialogBadge => ({
 		label,
 		tone,
@@ -133,7 +136,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 	switch (state.phase) {
 		case "checking":
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeChecking"), "neutral"),
 				bannerVersion: latest || state.currentVersion,
 				status: { kind: "checking", text: t("updateDialog.checking") },
@@ -142,7 +145,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 			};
 		case "available":
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeAvailable"), "primary"),
 				bannerVersion: latest,
 				primary: {
@@ -158,7 +161,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "downloading": {
 			const progress = state.progress ?? 0;
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeDownloading", { progress: Math.round(progress * 100) }), "primary"),
 				bannerVersion: latest,
 				releaseNote: state.releaseNote,
@@ -175,7 +178,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		}
 		case "ready":
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeReady"), "primary"),
 				bannerVersion: latest,
 				primary: {
@@ -195,7 +198,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 			};
 		case "installing":
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeInstalling"), "neutral"),
 				bannerVersion: latest,
 				primary: { disabled: true, label: t("updateDialog.installing"), onClick: close },
@@ -203,7 +206,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 			};
 		case "error":
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeError"), "danger"),
 				bannerVersion: latest,
 				primary: { label: t("updateDialog.retry"), onClick: () => void window.astravia.updater.check() },
@@ -213,7 +216,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 			};
 		default:
 			return {
-				...base,
+				...updateBase,
 				badge: badge(t("updateDialog.badgeLatest"), "neutral"),
 				bannerVersion: state.currentVersion,
 				primary: {

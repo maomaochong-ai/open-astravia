@@ -3,6 +3,7 @@ import { type JSX, type RefObject, useEffect, useState } from "react";
 import { cn } from "@astravia-org/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { GithubStarLink } from "../shared/GithubStarLink";
+import { SponsorGridView, type SponsorView } from "../shared/SponsorViews";
 import { ReleaseNoteMarkdown, type ReleaseNoteImageTarget } from "./ReleaseNoteMarkdown";
 
 /**
@@ -36,6 +37,10 @@ export interface UpdateRestartDialogAction {
 	readonly emphasis?: boolean;
 	readonly label: string;
 	readonly onClick: () => void;
+}
+
+export interface UpdateRestartDialogSponsor extends SponsorView {
+	readonly id: string;
 }
 
 /** 跨多个版本更新时更早的一版：标题 + 正文，在对话框里逐版折叠。 */
@@ -81,6 +86,8 @@ export interface UpdateRestartDialogViewProps {
 	readonly status?: UpdateRestartDialogStatus;
 	/** 描述行末尾的「去 GitHub 点 Star」入口。 */
 	readonly githubStar?: UpdateRestartDialogAction;
+	/** 赞助展示位，标题区下面两列排开。 */
+	readonly sponsors?: readonly UpdateRestartDialogSponsor[];
 	readonly subtitle?: string;
 	readonly title: string;
 	readonly visible: boolean;
@@ -116,6 +123,7 @@ export function UpdateRestartDialogView({
 	overlayRef,
 	primary,
 	releaseNote,
+	sponsors,
 	status,
 	subtitle,
 	title,
@@ -180,11 +188,16 @@ export function UpdateRestartDialogView({
 										{(subtitle || githubStar) && (
 											<p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
 												{subtitle}
-												{subtitle && githubStar && " "}
-												{githubStar && <GithubStarLink label={githubStar.label} onClick={githubStar.onClick} />}
-											</p>
-										)}
-										{status && <StatusLine status={status} />}
+										{subtitle && githubStar && " "}
+										{githubStar && <GithubStarLink label={githubStar.label} onClick={githubStar.onClick} />}
+									</p>
+								)}
+								{sponsors && sponsors.length > 0 && (
+									<div className="mt-4">
+										<SponsorGridView sponsors={sponsors} />
+									</div>
+								)}
+								{status && <StatusLine status={status} />}
 										{releaseNote && (
 											// 下载中把更新说明压暗：进度是这一屏的主角，说明退成背景信息。
 											<div className={cn("mt-5", status?.kind === "progress" && "opacity-60")}>

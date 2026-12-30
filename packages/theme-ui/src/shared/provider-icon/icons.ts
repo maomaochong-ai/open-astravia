@@ -49,7 +49,9 @@ export const PROVIDER_ICONS: Record<string, string> = Object.fromEntries(
 	Object.entries(PROVIDER_ICON_ASSETS).map(([symbol, asset]) => [symbol, asset.src]),
 );
 
+/** 随客户端打包的图标按 symbol 查；远程追加的服务商没有打包图标，直接带 data URL。 */
 export function getProviderIcon(symbol: string | undefined | null): string | undefined {
+	if (symbol?.startsWith("data:image/")) return symbol;
 	if (!symbol || !Object.hasOwn(PROVIDER_ICONS, symbol)) return undefined;
 	return PROVIDER_ICONS[symbol];
 }

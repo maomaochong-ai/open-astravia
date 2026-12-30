@@ -1285,15 +1285,6 @@
 		"back": "Back",
 		"getStarted": "Get started",
 		"progress": "{{current}} / {{total}}",
-		"permissions": {
-			"title": "Grant permissions",
-			"subtitle": "Enable screenshots, automation, and system notifications. You can finish this later in Settings",
-			"systemSection": "System permissions",
-			"computerUseTitle": "Astravia Computer Use",
-			"computerUseDesc": "A separate helper captures the frontmost window and needs its own Accessibility and Screen Recording grants",
-			"optionalHint": "All permissions are optional. Adjust anytime in Settings → Permissions",
-			"macOnlyHint": "System permissions and App Snapshot are macOS only. You can skip this step on your current platform."
-		},
 		"executionMode": {
 			"title": "Tool access",
 			"subtitle": "New sessions run commands in a sandbox and ask before leaving the project",
@@ -1448,5 +1439,9 @@
 	"githubStar": {
 		"label": "Star Astravia",
 		"title": "Star Astravia on GitHub"
+	},
+	"sponsor": {
+		"badge": "Sponsored",
+		"learnMore": "Learn more"
 	}
 }

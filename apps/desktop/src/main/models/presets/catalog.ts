@@ -1,3 +1,5 @@
+import type { SponsorProvider } from "../../sponsors/sponsor-feed.js";
+
 /** 拉取模型列表的适配器种类——各家 /models 接口形状不同,按此分派。 */
 export type PresetFetcher = "anthropic" | "openai-compatible" | "gemini" | "cline-pass";
 
@@ -15,6 +17,8 @@ export interface PresetProviderDef {
 	 * Magpie 由其 Astravia 插件在 Agents 页写入 `providers.magpie`(source: "magpie"),关掉即还原。
 	 */
 	readonly managedBy?: "magpie";
+	/** 服务商官网，用来领取 API Key。只有远程追加的服务商带它。 */
+	readonly websiteUrl?: string;
 	/** 与另一个预设共用 models.dev 目录时填它的 id(同一家的不同区域站点,模型阵容一致)。 */
 	readonly catalogId?: string;
 	/** 上游 /models 会混入 embedding / tts / 图像等非对话模型,按此过滤。 */
@@ -152,6 +156,20 @@ export const PRESET_PROVIDERS: readonly PresetProviderDef[] = [
 /** 该预设在 models.dev 目录里的 key。 */
 export function presetCatalogId(def: PresetProviderDef): string {
 	return def.catalogId ?? def.id;
+}
+
+/** 赞助配置里能追加的服务商（ADR-0231）。协议只能是客户端已支持的，过滤规则沿用通用那一套。 */
+export function createRemotePreset(provider: SponsorProvider): PresetProviderDef {
+	return {
+		id: provider.id,
+		displayName: provider.name,
+		icon: provider.icon,
+		api: provider.api,
+		baseUrl: provider.baseUrl,
+		fetcher: provider.api === "anthropic-messages" ? "anthropic" : "openai-compatible",
+		websiteUrl: provider.url,
+		isChatModel: (id) => !NON_CHAT.test(id),
+	};
 }
 
 export function getPresetProvider(id: string): PresetProviderDef | undefined {

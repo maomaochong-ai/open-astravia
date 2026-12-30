@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	atomicWriteJSON: vi.fn(),
 	fetch: vi.fn(),
 	readFile: vi.fn(),
 	send: vi.fn(),
+	sponsors: [] as unknown[],
 	snapshot: {
 		version: 8,
 		fetchedAt: "2020-01-01T00:00:00.000Z",
@@ -25,6 +26,9 @@ vi.mock("electron", () => ({
 }));
 vi.mock("../../logger.js", () => ({
 	getAppLogger: () => ({ debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }),
+}));
+vi.mock("../../sponsors/sponsor-host.js", () => ({
+	getSponsorService: () => ({ all: async () => mocks.sponsors, isActive: () => true }),
 }));
 vi.mock("../model-settings-host.js", () => ({
 	getDesktopModelSettingsService: () => ({
@@ -149,5 +153,58 @@ describe("OpenCode Go 按模型分协议", () => {
 			"claude-haiku-5-5": ["anthropic-messages", "https://opencode.ai/inference/go/anthropic/v1"],
 			"gemini-4-argon": ["google-generative-ai", "https://opencode.ai/inference/go/google/v1beta"],
 		});
+	});
+});
+
+describe("远程追加的服务商", () => {
+	beforeEach(() => {
+		vi.resetModules();
+		vi.clearAllMocks();
+		mocks.readFile.mockRejectedValue(Object.assign(new Error("missing cache"), { code: "ENOENT" }));
+		mocks.snapshot.providers = {};
+		mocks.snapshot.modelEndpoints = {};
+		mocks.snapshot.lookup = {
+			anthropic: { "claude-x": { name: "Claude X", contextWindow: 200_000, vision: true } },
+		};
+		mocks.sponsors = [
+			{
+				provider: {
+					id: "acme",
+					name: "Acme",
+					api: "openai-completions",
+					baseUrl: "https://api.acme.test/v1",
+					url: "https://acme.test",
+					icon: "data:image/png;base64,AA==",
+				},
+			},
+		];
+		mocks.fetch.mockImplementation(async (url: string) => {
+			if (url !== "https://api.acme.test/v1/models") throw new Error("network unavailable");
+			return { ok: true, json: async () => ({ data: [{ id: "claude-x" }, { id: "text-embedding-1" }] }) };
+		});
+	});
+	afterEach(() => {
+		mocks.sponsors = [];
+		mocks.snapshot.lookup = {};
+	});
+
+	it("排在内置服务商之后，填 key 后能拉到对话模型并补齐参数", async () => {
+		const { listPresetProviders, refreshPresetModels } = await import("./sync.js");
+
+		expect((await listPresetProviders()).providers.at(-1)).toMatchObject({
+			id: "acme",
+			displayName: "Acme",
+			websiteUrl: "https://acme.test",
+		});
+		const { models, error } = await refreshPresetModels("acme", "sk_test");
+		expect(error).toBeUndefined();
+		expect(models).toEqual([
+			expect.objectContaining({
+				id: "claude-x",
+				name: "Claude X",
+				contextWindow: 200_000,
+				input: ["text", "image"],
+			}),
+		]);
 	});
 });

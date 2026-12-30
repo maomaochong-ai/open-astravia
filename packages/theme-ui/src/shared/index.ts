@@ -19,6 +19,8 @@ export { FileIconThemeProvider, useFileIconThemeId } from "./FileIconThemeContex
 export { FoldAway } from "./FoldAway";
 export type { GithubStarLinkProps } from "./GithubStarLink";
 export { GithubStarLink } from "./GithubStarLink";
+export type { IconLinkRow } from "./IconLinkRowView";
+export { IconLinkRowView } from "./IconLinkRowView";
 export type { KbdProps, KbdSize, KbdVariant } from "./Kbd";
 export { Kbd } from "./Kbd";
 export type { KbdKey, KbdPlatform } from "./kbd-keys";
@@ -43,6 +45,8 @@ export type { ScrollFadeProps } from "./ScrollFade";
 export { ScrollFade } from "./ScrollFade";
 export type { SegmentedControlItem, SegmentedControlProps } from "./SegmentedControl";
 export { SegmentedControl } from "./SegmentedControl";
+export type { SponsorView } from "./SponsorViews";
+export { SponsorGridView } from "./SponsorViews";
 export type { StageChoiceCardProps } from "./StageChoiceCard";
 export { StageChoiceCard } from "./StageChoiceCard";
 export type { StageDialogContentProps, StageDialogProps } from "./StageDialogContent";

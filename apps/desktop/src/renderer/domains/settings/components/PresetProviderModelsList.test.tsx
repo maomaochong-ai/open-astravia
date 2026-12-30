@@ -42,6 +42,7 @@ const labels: PresetProvidersSectionLabels = {
 	managedConnected: "Managed by Magpie",
 	managedNotConnected: "Not connected · switch Astravia on in Magpie",
 	managedGuide: "How to connect",
+	getApiKey: "Get an API key",
 };
 
 const row: PresetProviderRow = {

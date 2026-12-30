@@ -1,3 +1,4 @@
+import type { IconLinkRow } from "@astravia-org/theme-ui/shared";
 import { atom, getDefaultStore } from "jotai";
 
 export type ToastVariant = "info" | "success" | "warning" | "error";
@@ -12,13 +13,19 @@ export interface ToastItem {
 	/** 见 {@link ShowToastInput.key}。 */
 	key?: string;
 	variant: ToastVariant;
+	/** 图片地址，代替状态图标；用于有自己标志的来源。 */
+	icon?: string;
 	/** Optional bold title rendered above the message. */
 	title?: string;
 	message: string;
+	/** 正文下的可点条目，点开不收起提示。 */
+	links?: readonly IconLinkRow[];
 	/** Auto-dismiss delay in ms; 0 keeps it until manually dismissed. */
 	durationMs: number;
 	/** Optional single action button (e.g. "前往设置"). */
 	action?: ToastAction;
+	/** 用户点关闭按钮时调用；到时间或由代码收起时不调用。 */
+	onClose?: () => void;
 }
 
 /** Live toast stack, newest last. Rendered by the global {@link Toaster}. */
@@ -28,10 +35,16 @@ export interface ShowToastInput {
 	/** 同 key 的提示还在屏幕上时原地更新，不再叠一条；用于会反复触发的同一个问题。 */
 	key?: string;
 	variant?: ToastVariant;
+	/** 图片地址，代替状态图标；用于有自己标志的来源。 */
+	icon?: string;
 	title?: string;
 	message: string;
+	/** 正文下的可点条目，点开不收起提示。 */
+	links?: readonly IconLinkRow[];
 	durationMs?: number;
 	action?: ToastAction;
+	/** 用户点关闭按钮时调用；到时间或由代码收起时不调用。 */
+	onClose?: () => void;
 }
 
 const DEFAULT_DURATION_MS = 4000;
@@ -61,10 +74,13 @@ export function showToast(input: ShowToastInput): string {
 		id,
 		key: input.key,
 		variant,
+		icon: input.icon,
 		title: input.title,
 		message: input.message,
+		links: input.links,
 		durationMs,
 		action: input.action,
+		onClose: input.onClose,
 	};
 	if (sameKey) {
 		store.set(

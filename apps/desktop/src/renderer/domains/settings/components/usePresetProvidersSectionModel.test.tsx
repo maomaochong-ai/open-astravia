@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import type { ModelsConfigData, PresetProviderInfo } from "@preload/api.js";
+import { confirmDialogAtom } from "@shared/store/atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePresetProvidersSectionModel } from "./usePresetProvidersSectionModel";
 
@@ -30,8 +33,12 @@ const magpiePreset: PresetProviderInfo = {
 	catalogModels: [],
 };
 
+const listDefaultPresets = async () => ({
+	providers: [deepseekPreset, magpiePreset],
+	catalogSource: "live" as const,
+});
 const models = {
-	listPresets: vi.fn(async () => ({ providers: [deepseekPreset, magpiePreset], catalogSource: "live" as const })),
+	listPresets: vi.fn(listDefaultPresets),
 	onPresetsUpdated: vi.fn(() => () => {}),
 	refreshPresetModels: vi.fn(async () => ({ models: [{ id: "deepseek-chat" }] })),
 };
@@ -41,6 +48,7 @@ vi.stubGlobal("window", Object.assign(globalThis.window, { astravia: { models } 
 describe("预设服务商启用", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		models.listPresets.mockImplementation(listDefaultPresets);
 	});
 
 	it("改 key 重新启用时保留用户手加的请求头", async () => {
@@ -66,6 +74,31 @@ describe("预设服务商启用", () => {
 			apiKey: "sk-new",
 			headers: { "X-Trace": "1" },
 		});
+	});
+
+	it("合作结束的赞助服务商，用户移除后立刻从列表消失", async () => {
+		// 与主进程一致：到期后只在用户仍保留配置时返回它。
+		let stored: ModelsConfigData = { providers: { acme: { source: "template", templateId: "acme", apiKey: "k" } } };
+		models.listPresets.mockImplementation(async () => ({
+			providers: stored.providers.acme ? [deepseekPreset, { ...deepseekPreset, id: "acme" }] : [deepseekPreset],
+			catalogSource: "live" as const,
+		}));
+		const { result } = renderHook(() => {
+			const [config, setConfig] = useState(stored);
+			return usePresetProvidersSectionModel({
+				config,
+				saveConfig: async (next) => {
+					stored = next;
+					setConfig(next);
+				},
+			});
+		});
+		await waitFor(() => expect(result.current.rows.map((row) => row.id)).toContain("acme"));
+		const row = result.current.rows.find((item) => item.id === "acme");
+		if (!row) throw new Error("missing acme row");
+		await act(async () => result.current.onRemove(row));
+		await act(async () => getDefaultStore().get(confirmDialogAtom)?.onConfirm(false));
+		await waitFor(() => expect(result.current.rows.map((item) => item.id)).toEqual(["deepseek"]));
 	});
 
 	it("Magpie 写进来的条目算已接入并展示它的模型,同名的自建条目不算", async () => {

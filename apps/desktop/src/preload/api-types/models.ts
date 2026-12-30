@@ -101,6 +101,8 @@ export interface PresetProviderInfo {
 	icon: string;
 	/** 由外部程序接入并管理(如 Magpie 在其 Agents 页写入),Astravia 里只展示状态,不能启用、改 key 或删除。 */
 	managedBy?: "magpie";
+	/** 服务商官网，用来领取 API Key。只有远程追加的服务商带它。 */
+	websiteUrl?: string;
 	/** 公共目录(models.dev)里该家的模型,免 key 可见;填 key 后由账号实际可用的列表取代。 */
 	catalogModels: NonNullable<ModelsConfigData["providers"][string]["models"]>;
 }

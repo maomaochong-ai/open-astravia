@@ -74,6 +74,7 @@ export type {
 	UpdateRestartDialogAction,
 	UpdateRestartDialogBadge,
 	UpdateRestartDialogEarlierNote,
+	UpdateRestartDialogSponsor,
 	UpdateRestartDialogStatus,
 	UpdateRestartDialogViewProps,
 } from "./UpdateRestartDialogView";

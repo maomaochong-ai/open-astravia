@@ -466,6 +466,24 @@ export function enrichModelsFromCatalog(
 }
 
 /**
+ * 目录里没有这家服务商时（远程追加的聚合平台），按模型 id 到其它家查元数据补齐。
+ * 不补价格：同一个模型在聚合平台上的价格和官方不同。
+ */
+export function enrichModelsFromLookup(
+	catalog: ModelsDevCatalog | null,
+	models: readonly ModelDefinition[],
+): ModelDefinition[] {
+	return models.map((model) => {
+		const entry = resolveCatalogLookup(catalog, model.id)?.entry;
+		if (!entry) return { ...model, input: model.input ?? ["text"] };
+		const { vision, ...meta } = entry;
+		// 接口给了的一律以接口为准，undefined 不算给了。
+		const reported = Object.fromEntries(Object.entries(model).filter(([, value]) => value !== undefined));
+		return { input: vision ? ["text", "image"] : ["text"], ...meta, ...reported, id: model.id };
+	});
+}
+
+/**
  * 用目录补齐接口没给的字段。接口给了的一律以接口为准(它最清楚自己开了什么),
  * 价格只能来自目录——查不到就不带价格,不猜。
  */
