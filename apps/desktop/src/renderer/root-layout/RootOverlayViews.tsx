@@ -2,6 +2,7 @@ import { SwarmStages } from "../domains/agent-swarm/SwarmStages";
 import { FilePreviewDialog } from "../domains/file-preview/components/FilePreviewDialog";
 import { KnowledgeDropOverlay } from "../domains/knowledge-base/components/KnowledgeDropOverlay";
 import { NotificationCenterDialog } from "../domains/message/components/notification-center/NotificationCenterDialog";
+import { AbilityUpdateWatcher } from "../domains/abilities/components/AbilityUpdateWatcher";
 import { PluginGlobalSlotHost } from "../domains/plugins/components/PluginGlobalSlotHost";
 import { SpaceEditorDialog } from "../domains/project/components/SpaceEditorDialog";
 import { SetupWizard } from "../domains/setup-wizard";
@@ -76,6 +77,7 @@ export function RootOverlayViews(): JSX.Element {
 			<ThemedSchedulerToggleApproval />
 			<ThemedSchedulerExecutionApproval />
 			<PluginGlobalSlotHost />
+			<AbilityUpdateWatcher />
 			<SpaceEditorDialog />
 			{/* 通知中心：入口在对话区顶栏按钮组里，对话框挂在根级，任何一页打开都落同一处 */}
 			<NotificationCenterDialog />

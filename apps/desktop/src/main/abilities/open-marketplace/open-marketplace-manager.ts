@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type {
 	AddMarketplaceSourceInput,
+	MarketplaceBlockEntry,
+	MarketplaceBlockedRepository,
 	MarketplaceSource,
 	OpenMarketplaceCatalog,
 	OpenMarketplaceMcpRuntimeProgress,
@@ -12,17 +14,19 @@ import type {
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
 import { getApplicationCacheService } from "../../cache/application-cache-service.js";
 import { getAppLogger } from "../../logger.js";
+import { readAbilityLedger } from "../ability-ledger.js";
 import {
 	type GitHubMarketplaceCredentialStore,
 	getGitHubMarketplaceCredentialStore,
 } from "./github-marketplace-credentials.js";
+import { hasPluginsFromSource } from "./marketplace-blocklist.js";
 import {
 	type MarketplaceDownloadCounts,
 	MarketplaceDownloadStats,
 	marketplaceDownloadStatsUrl,
 } from "./marketplace-download-stats.js";
 import { MarketplaceSourceStore } from "./marketplace-source-store.js";
-import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
+import { COMMUNITY_MARKETPLACE_SOURCE_ID, DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
 import { OpenMarketplaceService } from "./open-marketplace-service.js";
 
 const log = getAppLogger("open-marketplace");
@@ -52,7 +56,15 @@ export interface OpenMarketplaceManagerOptions {
 	workerFactory?: MarketplaceWorkerFactory;
 	credentialStore?: GitHubMarketplaceCredentialStore;
 	fetchDownloadStats?: (url: string, init?: RequestInit) => Promise<Response>;
+	applyBlockList?: ApplyBlockList;
+	hasInstalledPlugins?: (sourceId: string) => boolean;
 }
+
+type ApplyBlockList = (
+	sourceId: string,
+	blocked: readonly MarketplaceBlockEntry[],
+	blockedRepositories: readonly MarketplaceBlockedRepository[],
+) => void | Promise<void>;
 
 function withDownloadCounts(
 	snapshot: OpenMarketplaceSnapshot,
@@ -75,6 +87,8 @@ export class OpenMarketplaceManager {
 	private readonly workers = new Map<string, { fingerprint: string; worker: MarketplaceWorker }>();
 	private readonly downloadStats = new Map<string, MarketplaceDownloadStats>();
 	private readonly fetchDownloadStats: OpenMarketplaceManagerOptions["fetchDownloadStats"];
+	private readonly applyBlockList: ApplyBlockList;
+	private readonly hasInstalledPlugins: (sourceId: string) => boolean;
 	private readonly updateListeners = new Set<(sourceId: string) => void>();
 
 	constructor(options: OpenMarketplaceManagerOptions) {
@@ -82,6 +96,14 @@ export class OpenMarketplaceManager {
 		this.store = options.store ?? new MarketplaceSourceStore();
 		this.credentialStore = options.credentialStore ?? getGitHubMarketplaceCredentialStore();
 		this.fetchDownloadStats = options.fetchDownloadStats;
+		this.applyBlockList =
+			options.applyBlockList ??
+			(async (sourceId, blocked, blockedRepositories) => {
+				const { applyMarketplaceBlockListInDesktop } = await import("./marketplace-blocklist-production.js");
+				applyMarketplaceBlockListInDesktop(sourceId, blocked, blockedRepositories);
+			});
+		this.hasInstalledPlugins =
+			options.hasInstalledPlugins ?? ((sourceId) => hasPluginsFromSource(readAbilityLedger(), sourceId));
 		this.cacheRoot = options.cacheRoot ?? marketplaceCache.rootDir;
 		this.workerFactory =
 			options.workerFactory ??
@@ -107,14 +129,14 @@ export class OpenMarketplaceManager {
 	}
 
 	listSources(): MarketplaceSource[] {
-		return this.store.list().map((source) => this.withCredentialState(source));
+		return this.store.list().map((source) => this.describeSource(source));
 	}
 
 	addSource(input: AddMarketplaceSourceInput): MarketplaceSource {
 		const source = this.store.add(input);
 		try {
 			if (input.credential?.trim()) this.credentialStore.set(source.id, input.credential);
-			return this.withCredentialState(source);
+			return this.describeSource(source);
 		} catch (error) {
 			this.store.remove(source.id);
 			throw error;
@@ -125,7 +147,7 @@ export class OpenMarketplaceManager {
 		// workerFor replaces workers only when their cache identity changes, preserving in-flight syncs.
 		const source = this.store.update(id, input);
 		if (input.credential?.trim()) this.credentialStore.set(id, input.credential);
-		return this.withCredentialState(source);
+		return this.describeSource(source);
 	}
 
 	removeSource(id: string): void {
@@ -155,7 +177,8 @@ export class OpenMarketplaceManager {
 			: source.autoUpdate
 				? await worker.list()
 				: await worker.listCached();
-		return { ...snapshot, source: this.withCredentialState(source) };
+		await this.enforceBlockList(snapshot);
+		return { ...snapshot, source: this.describeSource(source) };
 	}
 
 	async refreshSource(id: string): Promise<OpenMarketplaceSourceSnapshot> {
@@ -205,7 +228,7 @@ export class OpenMarketplaceManager {
 
 	private async collect(forceRefresh: boolean): Promise<OpenMarketplaceCatalog> {
 		const storedSources = this.store.list();
-		const sources = storedSources.map((source) => this.withCredentialState(source));
+		const sources = storedSources.map((source) => this.describeSource(source));
 		const enabled = sources.filter((source) => source.enabled).sort((a, b) => a.priority - b.priority);
 		const settled = await Promise.allSettled(
 			enabled.map(async (source) => {
@@ -215,11 +238,14 @@ export class OpenMarketplaceManager {
 					: source.autoUpdate
 						? await worker.list()
 						: await worker.listCached();
+				await this.enforceBlockList(snapshot);
 				// 只有内置官方源发布下载统计；第三方仓库不做额外请求。
-				const counts = source.builtin ? await this.downloadStatsFor(source).read(forceRefresh) : {};
+				const counts =
+					source.builtin && !source.community ? await this.downloadStatsFor(source).read(forceRefresh) : {};
 				return { ...withDownloadCounts(snapshot, counts), source } satisfies OpenMarketplaceSourceSnapshot;
 			}),
 		);
+		this.enforceCommunityBlockListInBackground(sources);
 		const snapshots: OpenMarketplaceSourceSnapshot[] = [];
 		const failedSourceIds: string[] = [];
 		for (const [index, result] of settled.entries()) {
@@ -260,8 +286,51 @@ export class OpenMarketplaceManager {
 		return this.credentialStore.get(sourceId);
 	}
 
-	private withCredentialState(source: MarketplaceSource): MarketplaceSource {
-		return this.credentialStore.has(source.id) ? { ...source, credentialConfigured: true } : source;
+	private describeSource(source: MarketplaceSource): MarketplaceSource {
+		return {
+			...source,
+			...(source.builtin && source.id === COMMUNITY_MARKETPLACE_SOURCE_ID ? { community: true } : {}),
+			...(this.credentialStore.has(source.id) ? { credentialConfigured: true } : {}),
+		};
+	}
+
+	/** A plugin that cannot be turned off must not take the catalog down with it. */
+	private async enforceBlockList(snapshot: OpenMarketplaceSnapshot): Promise<void> {
+		if (snapshot.sourceId !== COMMUNITY_MARKETPLACE_SOURCE_ID || snapshot.marketplaceVersion === null) return;
+		try {
+			await this.applyBlockList(snapshot.sourceId, snapshot.blocked ?? [], snapshot.blockedRepositories ?? []);
+		} catch (error) {
+			log.error("marketplace block list failed", { sourceId: snapshot.sourceId }, error);
+		}
+	}
+
+	/** What the community index blocks, also when its catalog is hidden; empty when it was never reachable. */
+	async communityBlocks(): Promise<{
+		plugins: readonly MarketplaceBlockEntry[];
+		repositories: readonly MarketplaceBlockedRepository[];
+	}> {
+		const source = this.store.list().find((item) => this.describeSource(item).community);
+		if (!source) return { plugins: [], repositories: [] };
+		try {
+			const snapshot = await this.workerFor(source).list();
+			return { plugins: snapshot.blocked ?? [], repositories: snapshot.blockedRepositories ?? [] };
+		} catch (error) {
+			log.warn("marketplace block list unavailable", { sourceId: source.id }, error);
+			return { plugins: [], repositories: [] };
+		}
+	}
+
+	/**
+	 * Hiding the community catalog, or no longer updating it, does not uninstall what came from it,
+	 * so its blocks are still fetched.
+	 */
+	private enforceCommunityBlockListInBackground(sources: readonly MarketplaceSource[]): void {
+		const source = sources.find((item) => item.community && !(item.enabled && item.autoUpdate));
+		if (!source || !this.hasInstalledPlugins(source.id)) return;
+		void this.workerFor(source)
+			.list()
+			.then((snapshot) => this.enforceBlockList(snapshot))
+			.catch((error: unknown) => log.warn("marketplace block list unavailable", { sourceId: source.id }, error));
 	}
 
 	private notifyUpdated(sourceId: string): void {

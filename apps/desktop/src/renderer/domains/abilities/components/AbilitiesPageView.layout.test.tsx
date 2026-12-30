@@ -62,6 +62,17 @@ function makeModel(overrides: Partial<AbilitiesModel> = {}): AbilitiesModel {
 		refresh: vi.fn(),
 		refreshLocalInstallState: async () => undefined,
 		install: vi.fn(),
+		batchUpdate: {
+			availableCount: 0,
+			open: false,
+			phase: "confirm",
+			rows: [],
+			finishedCount: 0,
+			show: vi.fn(),
+			close: vi.fn(),
+			start: vi.fn(),
+			resolveManually: vi.fn(),
+		},
 		uninstall: vi.fn(),
 		toggle: vi.fn(),
 		reloadPlugin: vi.fn(),
@@ -116,8 +127,8 @@ describe("能力页布局", () => {
 		render(<AbilitiesPageView model={makeModel({ setScope })} />);
 		const scope = document.querySelector('[data-tour="capabilities-scope"]');
 		expect(scope).toBeTruthy();
-		// 页头槽位在滚动容器之外。
-		expect(scope?.closest(".overflow-y-auto")).toBeNull();
+		// 页头吸顶在滚动容器内，滚动列表时切换入口仍然可见。
+		expect(scope?.closest(".sticky")).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "个人" }));
 		expect(setScope).toHaveBeenCalledWith("mine");
 	});

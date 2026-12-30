@@ -2,7 +2,9 @@
  * 能力页统一模型：数据源（useAbilityData）+ 操作层（useAbilityActions）+ 搜索过滤。
  * 五种 type 共用同一份条目集合，列表页与详情页都从这里取。
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { abilityUpdateCountAtom } from "@shared/store/ability-updates-atoms";
+import { useSetAtom } from "jotai";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePluginTextResolver } from "../../plugins/runtime/plugin-i18n";
 import { useMcpSettingsModel } from "../../settings/components/useMcpSettingsModel";
@@ -34,9 +36,12 @@ import {
 	type McpAbility,
 } from "../types";
 import { useAbilityActions } from "./useAbilityActions";
+import { useAbilityBatchUpdate } from "./useAbilityBatchUpdate";
 import { useAbilityData } from "./useAbilityData";
 
-const ABILITY_PAGE_SIZE = 60;
+/** 垫底的那一组先露出的数量，以及每次「加载更多」追加的数量。 */
+const INITIAL_LIMIT = 24;
+const LIMIT_STEP = 60;
 
 export interface UseAbilitiesModelOptions {
 	/** 深链带进来的搜索词初值；只播种一次，之后由页面状态接管。 */
@@ -50,7 +55,7 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 	const [scope, setScope] = useState<AbilityScope>(options.initialScope ?? "discover");
 	const [searchQuery, setSearchQuery] = useState(options.initialSearchQuery ?? "");
 	const [filter, setFilter] = useState<AbilityFilter>(EMPTY_ABILITY_FILTER);
-	const [visiblePages, setVisiblePages] = useState(1);
+	const [limit, setLimit] = useState(INITIAL_LIMIT);
 
 	const data = useAbilityData();
 	const trPlugin = usePluginTextResolver();
@@ -73,9 +78,11 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 			mcpConfig: mcp.config,
 			oauthAuthByName: mcp.oauthAuthByName,
 			busyIds: actions.busyIds,
+			githubUpdates: data.githubUpdates,
 		}),
 		[
 			actions.busyIds,
+			data.githubUpdates,
 			data.ledger,
 			data.localSkills,
 			data.mcpSetupStatus,
@@ -141,19 +148,28 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 		return result;
 	}, [baseItems, actions.operationById, actions.operationProgressById]);
 
+	// 能力页的目录最新：更新完一项，侧边栏的角标马上跟着减。市场目录到齐前不写，免得先闪成 0。
+	const setUpdateCount = useSetAtom(abilityUpdateCountAtom);
+	const batchUpdate = useAbilityBatchUpdate(baseItems, actions);
+	const updateCount = batchUpdate.availableCount;
+	const catalogReady = !data.loading && data.marketplaceCatalog.snapshots.length > 0;
+	useEffect(() => {
+		if (catalogReady) setUpdateCount(updateCount);
+	}, [catalogReady, setUpdateCount, updateCount]);
+
 	const changeScope = useCallback((nextScope: AbilityScope) => {
 		setScope(nextScope);
 		// 「个人」没有来源维度：切换分区时清掉来源，类型筛选跨分区保留。
 		setFilter((current) => (current.provenance === "all" ? current : { ...current, provenance: "all" }));
-		setVisiblePages(1);
+		setLimit(INITIAL_LIMIT);
 	}, []);
 	const changeSearchQuery = useCallback((value: string) => {
 		setSearchQuery(value);
-		setVisiblePages(1);
+		setLimit(INITIAL_LIMIT);
 	}, []);
 	const changeFilter = useCallback((next: AbilityFilter) => {
 		setFilter(next);
-		setVisiblePages(1);
+		setLimit(INITIAL_LIMIT);
 	}, []);
 
 	// 类型计数不受类型筛选本身影响，否则勾掉一个类型后它的数量就归零、无从判断要不要再勾回来。
@@ -172,16 +188,18 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 				keyword: searchQuery,
 				types: filter.types,
 				provenance: filter.provenance,
-				page: 1,
-				pageSize: visiblePages * ABILITY_PAGE_SIZE,
+				limit,
 			}),
-		[allItems, scope, searchQuery, filter, visiblePages],
+		[allItems, scope, searchQuery, filter, limit],
 	);
-	const items = catalogPage.items;
+	const { items, hiddenCount } = catalogPage;
 
 	const groups = useMemo<AbilityGroup[]>(
-		() => (scope === "mine" || scope === "personal" ? groupPersonalAbilities(items) : groupAbilities(items)),
-		[items, scope],
+		() =>
+			scope === "mine" || scope === "personal"
+				? groupPersonalAbilities(items, hiddenCount)
+				: groupAbilities(items, hiddenCount),
+		[items, hiddenCount, scope],
 	);
 
 	/**
@@ -285,9 +303,7 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 		setFilter: changeFilter,
 		typeCounts,
 		items,
-		totalItems: catalogPage.total,
-		hasMore: items.length < catalogPage.total,
-		loadMore: () => setVisiblePages((current) => current + 1),
+		loadMore: () => setLimit((current) => current + LIMIT_STEP),
 		groups,
 		allItems,
 		bannerIcons,
@@ -302,6 +318,7 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 		refresh: data.refresh,
 		refreshLocalInstallState: data.refreshLocalInstallState,
 		install: actions.install,
+		batchUpdate,
 		installBundleMembers: actions.installBundleMembers,
 		uninstall: actions.uninstall,
 		toggle: actions.toggle,
@@ -310,7 +327,10 @@ export function useAbilitiesModel(options: UseAbilitiesModelOptions = {}): Abili
 		edit: editAbility,
 		revokeAuthorization: revokeAbilityAuthorization,
 		setPluginPermission: actions.setPluginPermission,
-		applyPluginSetup: actions.applyPluginSetup,
+		applyPluginSetup: async (item, next) => {
+			await actions.applyPluginSetup(item, next);
+			batchUpdate.markSetupApplied(item.id);
+		},
 		setPluginCommand: actions.setPluginCommand,
 		reloadPlugin: actions.reloadPlugin,
 		uninstallBundleMembers: actions.uninstallMembers,

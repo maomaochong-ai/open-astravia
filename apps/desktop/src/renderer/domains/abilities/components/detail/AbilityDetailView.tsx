@@ -4,6 +4,7 @@ import { Button, cn } from "@astravia-org/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveAbilityDetailContent } from "../../lib/ability-presentation";
+import { resolveBlockReason } from "../../lib/ability-source-presentation";
 import type { AbilitiesModel, AbilityItem } from "../../types";
 import { AbilityDetailBlocks } from "./AbilityDetailBlocks";
 import { AbilityDetailHeader } from "./AbilityDetailHeader";
@@ -136,6 +137,12 @@ export function AbilityDetailView({
 					primaryAside={primaryAside}
 				/>
 			</DetailDrawerEnter>
+
+			{item.type === "plugin" && item.blocked ? (
+				<p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] leading-relaxed text-destructive">
+					{t("community.blocked")} {resolveBlockReason(item.blocked, i18n.language)}
+				</p>
+			) : null}
 
 			{model.detailErrors.length > 0 ? (
 				<div className="rounded-lg bg-foreground/[0.04] px-3 py-2 text-[12px] text-muted-foreground/70">

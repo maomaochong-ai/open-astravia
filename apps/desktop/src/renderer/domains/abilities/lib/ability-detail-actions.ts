@@ -20,7 +20,7 @@ export function resolveAbilityPrimaryAction(item: AbilityItem, status: AbilitySt
 	if (item.needsUpdate && item.installed) return "update";
 	if (status === "available") return "add";
 	if (status === "setup_required") return "setup";
-	if (status === "disabled") return "enable";
+	if (status === "disabled") return item.type === "plugin" && item.blocked ? "none" : "enable";
 	return "none";
 }
 

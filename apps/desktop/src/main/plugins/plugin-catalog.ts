@@ -16,7 +16,7 @@ import type {
 	PluginsChangedEvent,
 } from "../../preload/api-types/plugins.js";
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
-import { recordAbilityInstall, removeAbilityLedgerEntry } from "../abilities/ability-ledger.js";
+import { isPluginBlocked, recordAbilityInstall, removeAbilityLedgerEntry } from "../abilities/ability-ledger.js";
 import { logAbilityRuntimeLoaded } from "../abilities/ability-lifecycle-log.js";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
 import { getAppLogger } from "../logger.js";
@@ -376,6 +376,10 @@ export function uninstallPlugin(id: string): void {
 	broadcastPluginChanged(id);
 }
 
+function assertPluginMayBeEnabled(id: string): void {
+	if (isPluginBlocked(id)) throw new Error(`Plugin is blocked by its marketplace: ${id}`);
+}
+
 export function setPluginEnabled(id: string, enabled: boolean): InstalledPlugin {
 	validatePluginId(id);
 	// 系统插件可停用但不可删改：偏好写进独立的 prefs 文件，本体不入注册表。
@@ -387,6 +391,7 @@ export function setPluginEnabled(id: string, enabled: boolean): InstalledPlugin 
 	const registry = pluginRegistry.read();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
+	if (enabled) assertPluginMayBeEnabled(id);
 	plugin.enabled = enabled;
 	plugin.updatedAt = new Date().toISOString();
 	pluginRegistry.write(registry);
@@ -481,6 +486,7 @@ export function applyPluginSetup(
 	const registry = pluginRegistry.read();
 	const plugin = registry[id];
 	if (!plugin) throw new Error(`Plugin not found: ${id}`);
+	if (input.enabled) assertPluginMayBeEnabled(id);
 	const allowedPermissions = new Set(effectivePluginPermissions(plugin.permissions));
 	plugin.grantedPermissions = Array.from(
 		new Set(input.grantedPermissions.filter((permission) => allowedPermissions.has(permission))),

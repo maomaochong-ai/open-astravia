@@ -28,7 +28,8 @@
 		"swarmSkills": "Swarm skills",
 		"personalSkills": "My skills",
 		"personalTools": "My MCP servers and plugins",
-		"universalSkills": "Universal skills"
+		"universalSkills": "Universal skills",
+		"community": "Community"
 	},
 	"swarm": {
 		"stage": {
@@ -68,7 +69,8 @@
 		"provenanceOption": {
 			"all": "All",
 			"market": "Marketplace",
-			"builtin": "Built-in"
+			"builtin": "Built-in",
+			"community": "Community"
 		},
 		"reset": "Clear filters"
 	},
@@ -79,7 +81,8 @@
 		"updateAvailable": "Update available",
 		"openSource": "Open source",
 		"sameName": "{{count}} with same name",
-		"builtin": "Built-in"
+		"builtin": "Built-in",
+		"blocked": "Blocked"
 	},
 	"card": {
 		"noDescription": "No description",
@@ -135,7 +138,9 @@
 		"addMcp": "Add MCP manually",
 		"createSwarmSkill": "New swarm skill",
 		"createSwarmSkillHint": "Write a worker playbook and invoke it with / in the composer",
-		"addMcpHint": "Configure a stdio or HTTP MCP server by hand"
+		"addMcpHint": "Configure a stdio or HTTP MCP server by hand",
+		"github": "Install from GitHub",
+		"githubHint": "Paste a repository or folder address to find the plugins and skills in it"
 	},
 	"empty": {
 		"noMatch": "No matching abilities",
@@ -155,7 +160,8 @@
 		"membersUnavailable": "These members are unavailable and were not installed: {{names}}",
 		"partial": "Some abilities could not be loaded: {{error}}",
 		"openMarketplaceSyncFailed": "Open abilities could not be synced; the last usable snapshot was kept",
-		"shareFailed": "Could not export {{name}}: {{error}}"
+		"shareFailed": "Could not export {{name}}: {{error}}",
+		"updateUnavailable": "Its source has no installable new version"
 	},
 	"message": {
 		"installed": "Installed {{name}}",
@@ -701,5 +707,86 @@
 			"submitEdit": "Save"
 		},
 		"error": "Operation failed: {{error}}"
+	},
+	"community": {
+		"trust": {
+			"verified": "Verified",
+			"unreviewed": "Unreviewed"
+		},
+		"trustHint": {
+			"verified": "Astravia knows this author, but has not reviewed every version",
+			"unreviewed": "Published by its author; Astravia has not reviewed it"
+		},
+		"notice": {
+			"unreviewed": "GitHub user {{author}} published this plugin on their own, and Astravia has not reviewed it. Once enabled, its code runs directly in the app, and permissions cannot stop malicious code. Look at its repository first, and enable only plugins you trust.",
+			"verified": "This plugin is published by GitHub user {{author}}. Astravia knows this author, but has not reviewed every version. Once enabled, its code runs directly in the app; permissions are not a security sandbox."
+		},
+		"blocked": "Astravia has blocked the version you installed and turned it off. Remove it, or update once the author publishes a new version."
+	},
+	"github": {
+		"title": "Install from GitHub",
+		"hint": "Paste a repository address and Astravia finds the plugins and skills you can install. It only reads files and never runs code from the repository.",
+		"selectHint": "Choose what to install. You confirm the permissions of each plugin before it is installed.",
+		"address": "GitHub address",
+		"placeholder": "Paste a GitHub repository, folder or release address",
+		"examples": "These addresses work:",
+		"results": "Found in this repository",
+		"inspect": "Look inside",
+		"inspecting": "Looking for plugins and skills…",
+		"downloading": "Reading the repository, {{size}} MB downloaded",
+		"install": "Install selected ({{count}})",
+		"skillsInstalled_one": "Installed {{count}} skill: {{names}}",
+		"skillsInstalled_other": "Installed {{count}} skills: {{names}}",
+		"empty": "No plugin or skill for Astravia was found. If it lives in a folder, or the author only published a pre-release, paste the address of that folder or release.",
+		"sourceOnly": "The author has not published a package yet, only source code.",
+		"build": "Build with Astravia",
+		"blocked": "Astravia has blocked this plugin.",
+		"skillConflict": "A skill with this name already exists. Remove it first to install this one.",
+		"skillReplace": "Already installed. It will be replaced with the latest content.",
+		"marketplace": "This repository is a marketplace",
+		"marketplaceHint": "Add it as a source to browse it here and keep receiving updates.",
+		"addSource": "Add source",
+		"sourceAdded": "Added",
+		"releasesSkipped": "GitHub is limiting requests for now, so packages in releases could not be checked and some results may be missing. Try again in a while.",
+		"notice": "This plugin comes from {{repository}} and has not been reviewed by Astravia. Once enabled, its code runs directly inside the app and permissions cannot stop malicious code. Look at its repository first and only enable plugins you trust.",
+		"buildPrompt": "Please build this Astravia plugin for me: {{name}}\nRepository: {{url}}\n\nClone the repository into a temporary folder, read the source and build scripts, and tell me about anything suspicious. Wait for my confirmation before installing dependencies and building. Then package it with `npx astravia-plugin pack` and tell me the path of the .astraviapkg file. Do not install it.",
+		"buildPromptDirectory": "Please build this Astravia plugin for me: {{name}}\nRepository: {{url}}\nFolder: {{directory}}\n\nClone the repository into a temporary folder, read the source and build scripts in that folder, and tell me about anything suspicious. Wait for my confirmation before installing dependencies and building. Then package it with `npx astravia-plugin pack` and tell me the path of the .astraviapkg file. Do not install it.",
+		"error": {
+			"invalid-address": "This is not a GitHub repository address. Paste the page address or write owner/repo.",
+			"not-found": "This repository, folder or version was not found. Check the address; private repositories are not supported yet.",
+			"rate-limited": "GitHub is limiting requests for now. Try again in a while.",
+			"too-large": "This repository is too large to look into. If the author publishes packages in releases, paste the address of that release.",
+			"blocked": "Astravia has blocked this repository, so nothing can be installed from it.",
+			"conflict": "This item cannot be installed right now. Look inside the repository again.",
+			"expired": "These results are no longer valid. Look inside the repository again.",
+			"network": "Could not connect to GitHub. Check your network and try again."
+		}
+	},
+	"updateAll": {
+		"trigger": "Update all",
+		"listLabel": "Extensions with updates",
+		"title": {
+			"confirm": "Extensions to update: {{count}}",
+			"running": "Updating",
+			"done": "Updates finished"
+		},
+		"confirmHint": "Extensions update one after another. New permissions are not granted automatically; you confirm each of them afterwards.",
+		"runningHint": "You can close this window. Updates keep going.",
+		"confirm": "Update {{count}}",
+		"progress": "{{done}} of {{total}} done",
+		"done": "Done",
+		"summary": "{{updated}} updated, {{manual}} waiting for you, {{failed}} failed.",
+		"viewResult": "View",
+		"separator": ", ",
+		"addedPermissions": "New permissions: {{names}}",
+		"addedCommands": "New commands it can run: {{names}}",
+		"needsSetup": "Needs its settings or sign-in again",
+		"reviewPermissions": "Review",
+		"finishSetup": "Set up",
+		"status": {
+			"updating": "Updating",
+			"updated": "Updated",
+			"failed": "Failed"
+		}
 	}
 }

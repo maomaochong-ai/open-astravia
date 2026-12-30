@@ -1,8 +1,14 @@
 import type { MarketplaceSource } from "../../../preload/api-types/abilities.js";
+import { COMMUNITY_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
+
+/** Plugins nobody reviewed are offered, not imposed; the publisher's own source always stays. */
+export function canDisableMarketplaceSource(source: Pick<MarketplaceSource, "id" | "builtin">): boolean {
+	return !source.builtin || source.id === COMMUNITY_MARKETPLACE_SOURCE_ID;
+}
 
 /**
  * Reconcile distribution defaults without changing user-owned identities or switches.
- * Built-in sources are owned by the distribution: they are always present and enabled.
+ * Built-in sources are owned by the distribution: they are always present, and enabled unless the user may turn them off.
  */
 export function reconcileMarketplaceSources(
 	current: MarketplaceSource[],
@@ -30,7 +36,7 @@ export function reconcileMarketplaceSources(
 			existing.archiveUrl === configured.archiveUrl &&
 			existing.ref === configured.ref &&
 			existing.priority === configured.priority &&
-			existing.enabled
+			(existing.enabled || canDisableMarketplaceSource(existing))
 		)
 			continue;
 		sources[index] = {
@@ -40,8 +46,8 @@ export function reconcileMarketplaceSources(
 			archiveUrl: configured.archiveUrl,
 			ref: configured.ref,
 			priority: configured.priority,
-			// 发行方内置来源不可停用；历史数据里的停用状态在此复位。
-			enabled: true,
+			// 官方来源不可停用；历史数据里的停用状态在此复位。
+			enabled: canDisableMarketplaceSource(existing) ? existing.enabled : true,
 			updatedAt: now().toISOString(),
 		};
 		changed = true;

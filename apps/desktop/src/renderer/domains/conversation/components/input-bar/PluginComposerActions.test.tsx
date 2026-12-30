@@ -316,6 +316,10 @@ describe("PluginComposerActions", () => {
 		mount(actions);
 		await userEvent.click(await screen.findByRole("button", { name: "Pick" }));
 		const inner = await screen.findByRole("button", { name: "3 templates" });
+		// The same bubble as header actions and tooltips, above the input bar and pointing at the button.
+		const bubble = inner.closest<HTMLElement>('[data-slot="popover-bubble"]');
+		expect(bubble?.dataset.side).toBe("top");
+		expect(bubble?.querySelector('[data-slot="bubble-arrow"]')).not.toBeNull();
 		await userEvent.click(inner);
 		await waitFor(() => expect(screen.queryByRole("button", { name: "3 templates" })).toBeNull());
 		expect(screen.queryByRole("button", { name: "hidden" })).toBeNull();

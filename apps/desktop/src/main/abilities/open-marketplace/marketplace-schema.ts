@@ -169,6 +169,7 @@ const abilityBaseSchema = z
 		categoryI18n: z.record(z.string(), z.string()).optional(),
 		tags: z.array(z.string()).default([]),
 		detail: marketplaceDetailSchema.default({}),
+		trust: z.enum(["official", "verified"]).optional().catch(undefined),
 	})
 	.passthrough();
 
@@ -221,6 +222,18 @@ export const marketplaceAbilitySchema = z.discriminatedUnion("type", [
 
 export const MARKETPLACE_SCHEMA_VERSION = 3;
 
+const blockEntrySchema = z.object({
+	slug: z.string().min(1),
+	versions: z.array(z.string()).min(1).optional(),
+	reason: z.record(z.string(), z.string()).optional(),
+});
+
+const blockedRepositorySchema = z.object({
+	id: z.number().int().positive(),
+	repository: z.string().min(1),
+	reason: z.record(z.string(), z.string()).optional(),
+});
+
 export const marketplaceManifestSchema = z
 	.object({
 		schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(MARKETPLACE_SCHEMA_VERSION)]),
@@ -230,6 +243,10 @@ export const marketplaceManifestSchema = z
 		repository: z.string().url(),
 		minAppVersion: appVersionSchema,
 		abilities: z.array(marketplaceAbilitySchema),
+		/** Installed plugins the publisher wants turned off. */
+		blocked: z.array(blockEntrySchema).optional(),
+		/** Repositories whose plugins must not run, however they were installed. */
+		blockedRepositories: z.array(blockedRepositorySchema).optional(),
 	})
 	.passthrough();
 

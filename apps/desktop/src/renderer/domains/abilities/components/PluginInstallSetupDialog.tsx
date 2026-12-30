@@ -308,7 +308,11 @@ export function PluginInstallSetupDialog({
 									aria-hidden
 									className="icon-[solar--danger-triangle-linear] mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500"
 								/>
-								<span>{t("plugin.trustNotice")}</span>
+								<span>
+									{item.communityTrust === "unreviewed" || item.communityTrust === "verified"
+										? t(`community.notice.${item.communityTrust}`, { author: item.market?.author || item.author })
+										: t("plugin.trustNotice")}
+								</span>
 							</p>
 							<Button
 								variant="primary"

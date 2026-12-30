@@ -144,7 +144,7 @@ export function MarketplaceSourceRow({
 							</p>
 						)}
 					</div>
-					{source.builtin ? (
+					{source.builtin && !source.community ? (
 						<span
 							className="icon-[solar--lock-keyhole-minimalistic-linear] mt-0.5 size-4 shrink-0 text-muted-foreground/60"
 							role="img"

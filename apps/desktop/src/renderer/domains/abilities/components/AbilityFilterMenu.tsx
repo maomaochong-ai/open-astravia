@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { type AbilityFilter, type AbilityProvenanceFilter, EMPTY_ABILITY_FILTER } from "../types";
 
 const TYPE_ORDER: AbilityType[] = ["skill", "mcp", "plugin", "bundle"];
-const PROVENANCE_ORDER: AbilityProvenanceFilter[] = ["all", "market", "builtin"];
+const PROVENANCE_ORDER: AbilityProvenanceFilter[] = ["all", "market", "community", "builtin"];
 
 /** 生效中的筛选项数；按钮用它提示「列表被筛过」，否则面板一关用户会以为能力丢了。 */
 export function countActiveAbilityFilters(filter: AbilityFilter): number {
@@ -67,7 +67,7 @@ export function AbilityFilterMenu({
 					{activeCount > 0 && <span className="text-[11px] tabular-nums">{activeCount}</span>}
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-48">
+<DropdownMenuContent align="end" className="w-auto min-w-48">
 				{showProvenance && (
 					<DropdownMenuRadioGroup
 						aria-label={t("filter.provenance")}

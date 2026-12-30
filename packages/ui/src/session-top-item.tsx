@@ -12,7 +12,7 @@ import {
 	DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { Popover, PopoverBubbleContent, type PopoverBubbleContentProps, PopoverTrigger } from "./popover";
 import { cn } from "./utils";
 
 /**
@@ -189,6 +189,51 @@ const POPOVER_WIDTH = {
 	lg: "w-max max-w-[min(92vw,32rem)]",
 } as const;
 
+export type SessionTopPopoverSize = keyof typeof POPOVER_WIDTH;
+
+export interface SessionTopPopoverContentProps
+	extends Omit<PopoverBubbleContentProps, "shape" | "variant" | "blur" | "surfaceOpacity"> {
+	/** 宽度档位：`sm` 约 16rem、`md` 默认、`lg` 约 32rem。 */
+	size?: SessionTopPopoverSize;
+}
+
+/**
+ * 顶栏与输入栏动作的点击气泡：两处的按钮和顶栏收纳托盘里的图标共用，保证同一个插件声明到哪都长一样。
+ *
+ * 外观是 `PopoverBubbleContent`（与 `Tooltip` 同一套，尖角指向触发器），默认向下弹出（输入栏传 `side="top"`），放不下时翻到另一侧。
+ * 底色完全不透明（深色仍保留玻璃的投影与内阴影）：气泡里常是输入框和成排按钮，底下的会话内容不该透上来。
+ *
+ * 滚动放在内层：外壳要留给尖角和描边（同一条路径画出来的），外壳一滚动它们就会被裁掉。
+ * `className` 作用于这一层内容区，可用来改内边距（如 `p-0`）。
+ */
+function SessionTopPopoverContent({
+	size = "md",
+	side = "bottom",
+	align = "center",
+	sideOffset = 6,
+	className,
+	children,
+	...props
+}: SessionTopPopoverContentProps) {
+	return (
+		<PopoverBubbleContent
+			side={side}
+			align={align}
+			sideOffset={sideOffset}
+			surfaceOpacity={1}
+			className={POPOVER_WIDTH[size]}
+			{...props}
+		>
+			<div
+				data-slot="session-top-popover-body"
+				className={cn("flex max-h-[min(70vh,32rem)] flex-col gap-2.5 overflow-auto p-2.5", className)}
+			>
+				{children}
+			</div>
+		</PopoverBubbleContent>
+	);
+}
+
 function SessionTopItem({
 	shape = "pill",
 	onClick,
@@ -248,14 +293,14 @@ function SessionTopItem({
 					<PopoverTrigger asChild>
 						<ButtonGroupItem {...itemProps} className={triggerClassName} />
 					</PopoverTrigger>
-					<PopoverContent
+					<SessionTopPopoverContent
+						side="bottom"
 						align={align}
-						sideOffset={8}
-						// 宽高随内容；最大值兜底，超出滚动。背景 / 圆角 / 投影来自宿主浮层皮肤，不在此覆盖。
-						className={cn("max-h-[min(70vh,32rem)] overflow-auto", POPOVER_WIDTH[popoverSize], popoverClassName)}
+						size={popoverSize}
+						className={popoverClassName}
 					>
 						{content}
-					</PopoverContent>
+					</SessionTopPopoverContent>
 				</Popover>
 			);
 		}
@@ -269,4 +314,4 @@ function SessionTopItem({
 /** 顶栏里的一组 `SessionTopItem`，就是 `ButtonGroup`（别名，让调用处读起来是同一套东西）。 */
 const SessionTopGroup = ButtonGroup;
 
-export { SessionTopGroup, SessionTopItem };
+export { SessionTopGroup, SessionTopItem, SessionTopPopoverContent };

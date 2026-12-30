@@ -1,10 +1,8 @@
 import type { PluginPackagePreview } from "@preload/api";
 import { i18n } from "@shared/i18n";
 import { ipcErrorMessage } from "@shared/lib/ipc-error";
-import { finishPluginPackageInstallAtom } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { useSetAtom } from "jotai";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePluginI18n } from "../../plugins/runtime/plugin-i18n";
 import { changeSet, initialPluginSetupDraft, type PluginSetupDraft } from "../lib/plugin-setup-draft";
 import type { PluginChangeSet } from "../types";
@@ -20,6 +18,17 @@ export type PluginPackageInstallState =
 			commandChanges?: PluginChangeSet<string>;
 			draft: PluginSetupDraft;
 	  };
+
+export interface PluginPackageSource {
+	path: string;
+	/** 身份行里说明来源的几项；缺省显示文件名。 */
+	details?: readonly string[];
+	/** 对来源了解得更具体时，替换通用的信任提示。 */
+	trustNotice?: string;
+	/** 只负责写入，授权由舞台随后提交。 */
+	install: (preview: PluginPackagePreview) => Promise<void>;
+	onClose: (installed: boolean) => void;
+}
 
 export interface PluginPackageInstallModel {
 	state: PluginPackageInstallState;
@@ -53,9 +62,12 @@ function toState(preview: PluginPackagePreview): PluginPackageInstallState {
 	};
 }
 
-/** 一个本地插件包从读取、授权到安装的过程；用户确认之前不写入任何东西。 */
-export function usePluginPackageInstallModel(path: string): PluginPackageInstallModel {
-	const finish = useSetAtom(finishPluginPackageInstallAtom);
+/** 一个插件包从读取、授权到安装的过程；用户确认之前不写入任何东西。 */
+export function usePluginPackageInstallModel({
+	path,
+	install: installPackage,
+	onClose,
+}: PluginPackageSource): PluginPackageInstallModel {
 	const resolveText = usePluginI18n();
 	const [state, setState] = useState<PluginPackageInstallState>({ status: "reading" });
 	const [submitting, setSubmitting] = useState(false);
@@ -72,8 +84,6 @@ export function usePluginPackageInstallModel(path: string): PluginPackageInstall
 		};
 	}, [path]);
 
-	const close = useCallback(() => finish(path), [finish, path]);
-
 	const preview = state.status === "ready" ? state.preview : undefined;
 	const resolvedName = preview ? resolveText(preview, preview.name) : "";
 	// 语言包里查不到时会得到裸 key，不如显示插件标识。
@@ -85,12 +95,7 @@ export function usePluginPackageInstallModel(path: string): PluginPackageInstall
 		setSubmitting(true);
 		setError(null);
 		try {
-			await window.astravia.plugins.installFromPath(confirmed.path, {
-				source: "archive",
-				expectedId: confirmed.id,
-				expectedVersion: confirmed.version,
-				expectedSha256: confirmed.sha256,
-			});
+			await installPackage(confirmed);
 			await window.astravia.plugins.applySetup(confirmed.id, draft);
 			showToast({
 				variant: "success",
@@ -99,7 +104,7 @@ export function usePluginPackageInstallModel(path: string): PluginPackageInstall
 					{ name: displayName, version: confirmed.version },
 				),
 			});
-			close();
+			onClose(true);
 		} catch (reason) {
 			setError(ipcErrorMessage(reason));
 			setSubmitting(false);
@@ -113,6 +118,6 @@ export function usePluginPackageInstallModel(path: string): PluginPackageInstall
 		error,
 		setDraft: (draft) => setState((current) => (current.status === "ready" ? { ...current, draft } : current)),
 		install,
-		close,
+		close: () => onClose(false),
 	};
 }

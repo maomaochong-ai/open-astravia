@@ -1,15 +1,19 @@
 import { SegmentedControl } from "@astravia-org/theme-ui/shared";
 import { Button, cn, INPUT_FILL_CLASS, Input } from "@astravia-org/ui";
 import { motion } from "motion/react";
+import { useAtomValue } from "jotai";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { defaultConversationCwdAtom } from "@shared/store/project-atoms";
 import { CapabilitiesTour } from "@shared/tour";
 import { useNavigate } from "@tanstack/react-router";
 import { resolveCategoryLabel } from "../lib/ability-presentation";
+import { prefillGitHubBuildChat } from "../lib/github-build-request";
 import {
 	ABILITY_CATEGORY_ASTRAVIA_BUILTIN,
 	ABILITY_CATEGORY_CONNECTORS,
 	ABILITY_CATEGORY_OTHER,
+	ABILITY_GROUP_COMMUNITY,
 	ABILITY_GROUP_PERSONAL_SKILLS,
 	ABILITY_GROUP_PERSONAL_TOOLS,
 	ABILITY_GROUP_SWARM_SKILLS,
@@ -23,7 +27,9 @@ import { AbilitiesBanner } from "./AbilitiesBanner";
 import { AbilityCard, type AbilityCardActions } from "./AbilityCard";
 import { AbilityFilterMenu, countActiveAbilityFilters } from "./AbilityFilterMenu";
 import { AbilityMcpDialogs } from "./AbilityMcpDialogs";
+import { AbilityUpdatesStage } from "./AbilityUpdatesStage";
 import { AddAbilityMenu } from "./AddAbilityMenu";
+import { GitHubInstallStage } from "./GitHubInstallStage";
 import { MarketplaceSourcesDialog } from "./MarketplaceSourcesDialog";
 import { SwarmSkillCard } from "./swarm/SwarmSkillCard";
 import { SwarmSkillStage, type SwarmSkillStageTarget } from "./swarm/SwarmSkillStage";
@@ -43,6 +49,8 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 	const skillFileInputRef = useRef<HTMLInputElement>(null);
 	const pluginFileInputRef = useRef<HTMLInputElement>(null);
 	const [sourcesDialogOpen, setSourcesDialogOpen] = useState(false);
+	const [gitHubStageOpen, setGitHubStageOpen] = useState(false);
+	const conversationCwd = useAtomValue(defaultConversationCwdAtom);
 	const [swarmStage, setSwarmStage] = useState<SwarmSkillStageTarget | null>(null);
 	const isPublic = model.scope === "discover" || (model.scope as string) === "public";
 	const filtered = countActiveAbilityFilters(model.filter) > 0;
@@ -57,6 +65,8 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 				return t("group.other");
 			case ABILITY_CATEGORY_ASTRAVIA_BUILTIN:
 				return t("group.astraviaBuiltin");
+			case ABILITY_GROUP_COMMUNITY:
+				return t("group.community");
 			case ABILITY_GROUP_PERSONAL_SKILLS:
 				return t("group.personalSkills");
 			case ABILITY_GROUP_PERSONAL_TOOLS:
@@ -138,6 +148,26 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 							</h1>
 						</div>
 						<div className="flex min-h-8 shrink-0 items-center gap-2">
+							{model.batchUpdate.availableCount > 0 || model.batchUpdate.phase === "running" ? (
+								<Button variant="secondary" size="sm" onClick={model.batchUpdate.show}>
+									{model.batchUpdate.phase === "running" ? (
+										<>
+											<span aria-hidden className="icon-[solar--refresh-linear] h-3.5 w-3.5 animate-spin" />
+											{t("updateAll.progress", {
+												done: model.batchUpdate.finishedCount,
+												total: model.batchUpdate.rows.length,
+											})}
+										</>
+									) : (
+										<>
+											{t("updateAll.trigger")}
+											<span className="tabular-nums text-amber-600 dark:text-amber-400">
+												{model.batchUpdate.availableCount}
+											</span>
+										</>
+									)}
+								</Button>
+							) : null}
 							<Button variant="ghost" size="sm" onClick={() => setSourcesDialogOpen(true)}>
 								<span className="icon-[mdi--github] h-3.5 w-3.5" />
 								{t("sources.trigger")}
@@ -193,6 +223,7 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 								/>
 								<AddAbilityMenu
 									importing={model.importing}
+									onInstallFromGitHub={() => setGitHubStageOpen(true)}
 									onImportSkill={() => {
 										model.setScope("mine");
 										skillFileInputRef.current?.click();
@@ -260,7 +291,7 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 												<div className="flex items-baseline gap-2 px-3">
 													<h2 className="text-[13px] font-semibold text-foreground/90">{groupLabel(group)}</h2>
 													<span className="text-[11px] tabular-nums text-muted-foreground/50">
-														{group.items.length}
+														{group.items.length + (group.hiddenCount ?? 0)}
 													</span>
 													{group.category === ABILITY_GROUP_UNIVERSAL_SKILLS && (
 														<span className="truncate font-mono text-[11px] text-muted-foreground/50">
@@ -288,15 +319,16 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 													),
 												)}
 											</div>
+
+											{group.hiddenCount ? (
+												<div className="flex justify-center pt-2">
+													<Button variant="secondary" size="sm" onClick={model.loadMore}>
+														{t("actions.loadMore", { remaining: group.hiddenCount })}
+													</Button>
+												</div>
+											) : null}
 										</section>
 									))}
-									{model.hasMore && (
-										<div className="flex justify-center pt-2">
-											<Button variant="secondary" size="sm" onClick={model.loadMore}>
-												{t("actions.loadMore", { remaining: model.totalItems - model.items.length })}
-											</Button>
-										</div>
-									)}
 								</div>
 							)}
 						</div>
@@ -304,7 +336,25 @@ export function AbilitiesPageView({ model }: AbilitiesPageViewProps): JSX.Elemen
 				</div>
 			</div>
 
+			{model.batchUpdate.open ? <AbilityUpdatesStage model={model.batchUpdate} /> : null}
 			<AbilityMcpDialogs mcp={model.mcp} />
+			{gitHubStageOpen ? (
+				<GitHubInstallStage
+					onClose={() => setGitHubStageOpen(false)}
+					onInstalled={() => void model.refreshLocalInstallState().catch(() => undefined)}
+					onDone={() => {
+						setGitHubStageOpen(false);
+						// 装好的能力列在「我的」里。
+						model.setScope("mine");
+					}}
+					onAddSource={model.addMarketplaceSource}
+					onBuild={(request) => {
+						setGitHubStageOpen(false);
+						prefillGitHubBuildChat(conversationCwd, request);
+						void navigate({ to: "/new-session/$cwd", params: { cwd: encodeURIComponent(conversationCwd) } });
+					}}
+				/>
+			) : null}
 			{swarmStage && (
 				<SwarmSkillStage
 					target={swarmStage}

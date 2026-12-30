@@ -115,9 +115,9 @@ describe("Desktop GitHub marketplace refresh", () => {
 			},
 			t,
 		);
-		const page = queryAbilityCatalog(items, { scope: "discover", keyword: "X API", page: 1, pageSize: 60 });
+		const page = queryAbilityCatalog(items, { scope: "discover", keyword: "X API", limit: 60 });
 		expect(page.items).toMatchObject([{ slug: "x-api-mcp", title: "X API", installed: false }]);
-		expect(page.total).toBe(1);
+		expect(page.hiddenCount).toBe(0);
 		expect((await manager.list()).abilities.map((ability) => ability.slug)).toEqual(["existing-mcp", "x-api-mcp"]);
 
 		offline = true;

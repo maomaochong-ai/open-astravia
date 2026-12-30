@@ -1,9 +1,10 @@
+import type { GitHubInspection, GitHubUpdates } from "./github-install.js";
 import type { McpServerConfigData } from "./mcp.js";
 
 /**
  * 能力安装台账（`~/.astravia/abilities.json`）：desktop 侧「装了哪些能力、什么版本」的单一索引。
  * 它只是索引不是安装位置——产物仍分别落在 skills/ plugins/、agent/mcp.json，
- * 声明受管运行时的 MCP 另有版本化运行目录。
+ * 声明受管运行时的 MCP 另有版本化运行目录（ADR-0049、ADR-0092）。
  * bundle 不进台账：其状态全部由成员派生。
  */
 export type AbilityLedgerType = "skill" | "plugin" | "mcp";
@@ -19,7 +20,25 @@ export interface GitHubMarketplaceOrigin {
 	ref?: string;
 }
 
-export type AbilityInstallOrigin = { kind: "server" } | GitHubMarketplaceOrigin;
+/** 用户自己给出 GitHub 地址安装的，不属于任何市场。 */
+export interface GitHubRepositoryOrigin {
+	kind: "github-repository";
+	/** `owner/repo` */
+	repository: string;
+	/** 仓库改名后仍然不变；访问次数受限时取不到。 */
+	repositoryId?: number;
+	/** 从 Release 的安装包装的；此时没有下面三项。 */
+	releaseTag?: string;
+	/** 用户指定的分支、标签或提交；缺省跟随默认分支。 */
+	ref?: string;
+	/** 相对仓库根。 */
+	directory?: string;
+	commit?: string;
+	/** 安装内容的指纹，用于判断有没有变化。 */
+	fingerprint: string;
+}
+
+export type AbilityInstallOrigin = { kind: "server" } | GitHubMarketplaceOrigin | GitHubRepositoryOrigin;
 
 export interface AbilityLedgerEntry {
 	/** 已安装到本地的版本；与市场版本比对即得「是否可更新」。 */
@@ -36,7 +55,31 @@ export interface AbilityLedgerEntry {
 	slug?: string;
 	/** MCP 在 `mcp.json` 中实际使用的 key；仅 MCP 条目携带。 */
 	runtimeName?: string;
+	/** 所属市场封禁了这个已装版本；存在期间插件不能启用。 */
+	blocked?: AbilityBlock;
 }
+
+export interface AbilityBlock {
+	/** 语言 → 原因。 */
+	reason?: Record<string, string>;
+}
+
+export interface MarketplaceBlockEntry extends AbilityBlock {
+	slug: string;
+	/** 缺省表示所有版本。 */
+	versions?: string[];
+}
+
+/** 整个仓库被封禁：其中的插件不论标识，都不能安装或启用。 */
+export interface MarketplaceBlockedRepository extends AbilityBlock {
+	/** GitHub 的仓库数字 ID。 */
+	id: number;
+	/** `owner/repo` */
+	repository: string;
+}
+
+/** 社区索引给条目的标记，只用于展示，不对应任何宿主权限。没有标记即未经审核。 */
+export type MarketplaceTrust = "official" | "verified";
 
 export interface AbilityInstallMetadata {
 	origin?: AbilityInstallOrigin;
@@ -201,6 +244,8 @@ export interface OpenMarketplaceAbility {
 	config: OpenMarketplaceAbilityConfig;
 	detail: OpenMarketplaceDetail;
 	origin: GitHubMarketplaceOrigin;
+	/** 仅社区来源的条目可能携带。 */
+	trust?: MarketplaceTrust;
 	/** GitHub Release 各版本累计下载次数，含更新与重装；仅官方源的插件提供。 */
 	downloadCount?: number;
 }
@@ -216,6 +261,8 @@ export interface OpenMarketplaceSnapshot {
 	error?: "sync-failed" | "auth-required" | "forbidden" | "not-found" | "rate-limited" | "app-outdated";
 	/** 仅 `app-outdated`：市场清单要求的最低桌面端版本。 */
 	requiredAppVersion?: string;
+	blocked?: MarketplaceBlockEntry[];
+	blockedRepositories?: MarketplaceBlockedRepository[];
 }
 
 export interface MarketplaceSource {
@@ -231,6 +278,8 @@ export interface MarketplaceSource {
 	priority: number;
 	createdAt: string;
 	updatedAt: string;
+	/** Derived by the main process: the built-in index of plugins anyone can publish. */
+	community?: boolean;
 	/** Derived by the main process; the credential value is never exposed. */
 	credentialConfigured?: boolean;
 }
@@ -319,4 +368,15 @@ export interface DesktopAbilitiesApi {
 	getOpenMcpSetupStatus(): Promise<Record<string, boolean>>;
 	/** 删除受管 MCP 的版本化运行文件；data/cache 目录按设计保留。 */
 	removeOpenMcpRuntime(slug: string, sourceId?: string): Promise<void>;
+	/** 检测一个公开 GitHub 仓库里能装什么；`id` 由调用方生成，用于取消和后续安装。 */
+	inspectGitHub(id: string, address: string): Promise<GitHubInspection>;
+	/** 仓库内容的下载进度；GitHub 不给总大小，只有已下载的字节数。 */
+	onGitHubInspectionProgress(handler: (progress: { id: string; receivedBytes: number }) => void): () => void;
+	/** 取消检测或丢弃结果，暂存的安装包一并删除。 */
+	disposeGitHubInspection(id: string): Promise<void>;
+	/** 安装检测结果中的一项；插件装好后保持未启用，由 `plugins.applySetup` 授权。 */
+	installFromGitHub(id: string, key: string): Promise<{ name: string; version: string }>;
+	/** 从 GitHub 安装的能力有哪些可更新；非强制时按间隔节流。 */
+	checkGitHubUpdates(force?: boolean): Promise<GitHubUpdates>;
+	updateFromGitHub(type: "plugin" | "skill", name: string): Promise<void>;
 }

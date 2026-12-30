@@ -8,6 +8,7 @@
 import type {
 	AbilityLedger,
 	AddMarketplaceSourceInput,
+	GitHubUpdates,
 	InstalledPlugin,
 	InstalledSkill,
 	LocalAbilityPresentations,
@@ -38,6 +39,8 @@ export interface AbilityData {
 	ledger: AbilityLedger;
 	/** 声明了安装后步骤的市场 MCP → 是否已完成，键为 `<sourceId>:<slug>`。 */
 	mcpSetupStatus: Record<string, boolean>;
+	/** 从 GitHub 仓库装的能力有哪些可更新。 */
+	githubUpdates: GitHubUpdates;
 	skillManifest: Record<string, InstalledSkill>;
 	/** 通用 Agent / 内置 skill（只读展示）。 */
 	localSkills: SkillInfo[];
@@ -68,6 +71,7 @@ export function useAbilityData(): AbilityData {
 	const [localSkills, setLocalSkills] = useState<SkillInfo[]>([]);
 	const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
 	const [mcpSetupStatus, setMcpSetupStatus] = useState<Record<string, boolean>>({});
+	const [githubUpdates, setGitHubUpdates] = useState<GitHubUpdates>({});
 	const [localPresentations, setLocalPresentations] = useState<LocalAbilityPresentations>({});
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
@@ -97,11 +101,21 @@ export function useAbilityData(): AbilityData {
 		setMcpSetupStatus(setupStatus);
 	}, []);
 
+	/** 要访问网络，单独在后台进行；查不到时保留已知的结果。 */
+	const checkGitHubUpdates = useCallback((force: boolean) => {
+		const check = window.astravia.abilities.checkGitHubUpdates;
+		if (typeof check !== "function") return;
+		check(force)
+			.then(setGitHubUpdates)
+			.catch((reason: unknown) => console.warn("GitHub ability update check failed", reason));
+	}, []);
+
 	const load = useCallback(
 		(forceOpenMarketplaceRefresh: boolean) => {
 			const generation = ++loadGenerationRef.current;
 			setRefreshing(true);
 
+			checkGitHubUpdates(forceOpenMarketplaceRefresh);
 			const local = loadLocalState();
 
 			// 云能力市场需要已登录且云服务编入构建；lite 构建或未登录时只保留 github 开放市场
@@ -142,7 +156,7 @@ export function useAbilityData(): AbilityData {
 				setRefreshing(false);
 			});
 		},
-		[applyLocalState, cloudMarketplaceEnabled, loadLocalState, loadOpen],
+		[applyLocalState, checkGitHubUpdates, cloudMarketplaceEnabled, loadLocalState, loadOpen],
 	);
 
 	const refresh = useCallback(() => load(true), [load]);
@@ -154,6 +168,8 @@ export function useAbilityData(): AbilityData {
 			if (generation !== loadGenerationRef.current) return;
 			applyLocalState(local);
 			setLoading(false);
+			// 刚更新或卸载的不再提示；间隔内只读已有结果。
+			checkGitHubUpdates(false);
 		} catch (reason) {
 			if (generation !== loadGenerationRef.current) return;
 			setLocalFailed(true);
@@ -162,7 +178,7 @@ export function useAbilityData(): AbilityData {
 		} finally {
 			if (generation === loadGenerationRef.current) setRefreshing(false);
 		}
-	}, [applyLocalState, loadLocalState]);
+	}, [applyLocalState, checkGitHubUpdates, loadLocalState]);
 	// 内置 skill 的展示文案由主进程按当前语言给出（`skills:builtin.*`），切语言要重新取数。
 	const { i18n: i18nInstance } = useTranslation();
 	const language = i18nInstance.language;
@@ -190,6 +206,7 @@ export function useAbilityData(): AbilityData {
 		marketplaceCatalog: open.catalog,
 		ledger,
 		mcpSetupStatus,
+		githubUpdates,
 		skillManifest,
 		localSkills,
 		plugins,

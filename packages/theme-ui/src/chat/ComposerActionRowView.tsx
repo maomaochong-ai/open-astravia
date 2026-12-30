@@ -18,11 +18,10 @@ import {
 	DropdownMenuContent,
 	DropdownMenuTrigger,
 	Popover,
-	PopoverContent,
 	PopoverTrigger,
 	Tooltip,
 } from "@astravia-org/ui";
-import { SessionTopMenuItems } from "@astravia-org/ui/session-top-item";
+import { SessionTopMenuItems, SessionTopPopoverContent } from "@astravia-org/ui/session-top-item";
 import { cn } from "@astravia-org/ui/utils";
 import { composerActionRowWidth, fitComposerActions } from "./composer-action-fit";
 import type { HeaderActionBarItem } from "./HeaderActionBarView";
@@ -68,7 +67,7 @@ const BUTTON_CLASS =
 const INTERACTION_CLASS = "will-change-transform hover:scale-[1.06] active:scale-[0.92]";
 const SPINNER = <span className="icon-[solar--refresh-linear] size-3.5 animate-spin" />;
 
-const POPOVER_WIDTH = {
+const DIALOG_WIDTH = {
 	sm: "w-max max-w-[min(92vw,16rem)]",
 	md: "w-max max-w-[min(92vw,24rem)]",
 	lg: "w-max max-w-[min(92vw,32rem)]",
@@ -237,14 +236,15 @@ function InlineAction({ item }: { readonly item: ComposerActionItem }): JSX.Elem
 	}
 	if (behavior.type === "popover") {
 		const content = behavior.render({ close: () => setOpen(false) });
-		const width = POPOVER_WIDTH[behavior.size ?? "md"];
 		if (behavior.host === "dialog") {
 			return (
 				<Dialog open={open} onOpenChange={setOpen}>
 					<HoverHint item={item}>
 						<DialogTrigger asChild>{trigger}</DialogTrigger>
 					</HoverHint>
-					<DialogContent className={cn("max-h-[min(80vh,40rem)] overflow-auto", width)}>
+					<DialogContent
+						className={cn("max-h-[min(80vh,40rem)] overflow-auto", DIALOG_WIDTH[behavior.size ?? "md"])}
+					>
 						<DialogHeader>
 							<DialogTitle className="text-[15px]">{behavior.dialogTitle ?? item.title}</DialogTitle>
 						</DialogHeader>
@@ -258,9 +258,9 @@ function InlineAction({ item }: { readonly item: ComposerActionItem }): JSX.Elem
 				<HoverHint item={item}>
 					<PopoverTrigger asChild>{trigger}</PopoverTrigger>
 				</HoverHint>
-				<PopoverContent side="top" align="end" sideOffset={8} className={cn("max-h-[min(70vh,32rem)] overflow-auto", width)}>
+				<SessionTopPopoverContent side="top" size={behavior.size}>
 					{content}
-				</PopoverContent>
+				</SessionTopPopoverContent>
 			</Popover>
 		);
 	}

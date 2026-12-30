@@ -13,6 +13,7 @@ import {
 import type {
 	AbilityLedger,
 	AbilityLedgerEntry,
+	GitHubUpdates,
 	InstalledPlugin,
 	InstalledSkill,
 	McpConfigData,
@@ -45,7 +46,12 @@ import type {
 	SkillAbility,
 } from "../types";
 import { isReadonlyLocalSkillSource } from "./local-skill-source-policy";
-import { buildMarketAbilityId, getMarketCatalogSource, getOpenCatalogOrigin } from "./merge-ability-catalogs";
+import {
+	buildMarketAbilityId,
+	getCommunityTrust,
+	getMarketCatalogSource,
+	getOpenCatalogOrigin,
+} from "./merge-ability-catalogs";
 
 /**
  * 解析插件 manifest 里的 `%key%` NLS 占位符（ADR-0033）。已装插件走它自带的
@@ -69,6 +75,7 @@ export interface LocalAbilityState {
 	/** 声明了安装后步骤的市场 MCP → 是否已完成，键为 `<sourceId>:<slug>`。 */
 	mcpSetupStatus: Record<string, boolean>;
 	busyIds: ReadonlySet<string>;
+	githubUpdates?: GitHubUpdates;
 }
 
 const BUILTIN_SOURCE: AbilityCatalogSource = { kind: "builtin", id: "builtin" };
@@ -110,7 +117,32 @@ function catalogSourceFromLedger(entry: AbilityLedgerEntry | undefined): Ability
 			repository: entry.origin.repository,
 		};
 	}
+	if (entry?.origin?.kind === "github-repository") {
+		const { repository, ref, directory } = entry.origin;
+		const path = directory ? `/tree/${ref ?? "HEAD"}/${directory}` : "";
+		return {
+			kind: "github",
+			id: repository,
+			name: repository,
+			repository: `https://github.com/${repository}${path}`,
+		};
+	}
 	return entry?.origin?.kind === "server" ? { kind: "server", id: "server" } : LOCAL_SOURCE;
+}
+
+/** 从 GitHub 仓库装的能力没有市场行，有没有新版本由主进程检查后给出。 */
+function repositoryState(
+	key: string,
+	state: LocalAbilityState,
+): Partial<Pick<AbilityItem, "repositoryOrigin" | "needsUpdate" | "version" | "author">> {
+	const origin = state.ledger[key]?.origin;
+	if (origin?.kind !== "github-repository") return {};
+	const update = state.githubUpdates?.[key];
+	return {
+		repositoryOrigin: origin,
+		author: origin.repository.split("/")[0] ?? "",
+		...(update ? { needsUpdate: true, version: update.version } : {}),
+	};
 }
 
 function terms(...values: Array<string | undefined | string[]>): string[] {
@@ -218,6 +250,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 			origin: ledgerEntry?.origin?.kind === "github-marketplace" ? ledgerEntry.origin : undefined,
 			searchTerms: terms(name, local.alias),
 			skillProvenance: { kind: "native", scope: local.source },
+			...repositoryState(physicalLedgerKey(type, name), state),
 		});
 	}
 
@@ -579,7 +612,9 @@ export function buildPluginAbilities(
 			commands: installedPlugin ? installedPlugin.declaredCommands : (entry?.config.commands ?? []),
 			grantedCommands: installedPlugin?.grantedCommandNames ?? [],
 			pendingVersion: installedPlugin?.pendingVersion,
-			searchTerms: terms(slug, title, description, entry?.tags),
+			communityTrust: entry ? getCommunityTrust(entry) : undefined,
+			blocked: installed ? ledgerEntry?.blocked : undefined,
+			searchTerms: terms(slug, title, description, entry?.tags, entry && getCommunityTrust(entry) && entry.author),
 		};
 	};
 
@@ -591,8 +626,12 @@ export function buildPluginAbilities(
 		if (items.some((item) => item.slug === plugin.id && item.installed)) continue;
 		const ledgerEntry = ledger[physicalLedgerKey("plugin", plugin.id)];
 		const item = create(plugin.id, undefined, plugin);
+		const repository = repositoryState(physicalLedgerKey("plugin", plugin.id), state);
 		items.push({
 			...item,
+			...repository,
+			author: item.author || repository.author || "",
+			isCustom: item.isCustom || repository.repositoryOrigin !== undefined,
 			id: ledgerEntry?.catalogId ?? item.id,
 			catalogSource: plugin.source === "system" ? BUILTIN_SOURCE : catalogSourceFromLedger(ledgerEntry),
 		});

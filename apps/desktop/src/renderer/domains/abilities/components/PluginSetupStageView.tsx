@@ -32,6 +32,8 @@ export interface PluginSetupStageViewProps {
 	draft: PluginSetupDraft;
 	onDraftChange: (draft: PluginSetupDraft) => void;
 	copy: { title: string; description: string; confirm: string; submitting: string };
+	/** Replaces the general trust notice when more is known about the source. */
+	trustNotice?: string;
 	busy: boolean;
 	submitting: boolean;
 	error?: string | null;
@@ -87,6 +89,7 @@ export function PluginSetupStageView({
 	draft,
 	onDraftChange,
 	copy,
+	trustNotice,
 	busy,
 	submitting,
 	error,
@@ -276,7 +279,7 @@ export function PluginSetupStageView({
 									aria-hidden
 									className="icon-[solar--danger-triangle-linear] mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500"
 								/>
-								<span>{t("plugin.trustNotice")}</span>
+								<span>{trustNotice ?? t("plugin.trustNotice")}</span>
 							</p>
 							{error ? (
 								<p role="alert" className="mt-4 shrink-0 break-words text-[12px] leading-relaxed text-destructive">

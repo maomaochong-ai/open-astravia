@@ -28,7 +28,8 @@
 		"swarmSkills": "蜂巢技能",
 		"personalSkills": "我的技能",
 		"personalTools": "我的 MCP 与插件",
-		"universalSkills": "通用技能"
+		"universalSkills": "通用技能",
+		"community": "社区"
 	},
 	"swarm": {
 		"stage": {
@@ -68,7 +69,8 @@
 		"provenanceOption": {
 			"all": "全部",
 			"market": "市场",
-			"builtin": "内置"
+			"builtin": "内置",
+			"community": "社区"
 		},
 		"reset": "清除筛选"
 	},
@@ -79,7 +81,8 @@
 		"updateAvailable": "可更新",
 		"openSource": "开源",
 		"sameName": "{{count}} 个同名",
-		"builtin": "内建"
+		"builtin": "内建",
+		"blocked": "已封禁"
 	},
 	"card": {
 		"noDescription": "暂无能力说明",
@@ -135,7 +138,9 @@
 		"addMcp": "手动添加 MCP",
 		"createSwarmSkill": "新建蜂巢技能",
 		"createSwarmSkillHint": "写一份派工蜂的打法，在输入框里用 / 调用",
-		"addMcpHint": "手动配置 stdio 或 HTTP MCP 服务"
+		"addMcpHint": "手动配置 stdio 或 HTTP MCP 服务",
+		"github": "从 GitHub 安装",
+		"githubHint": "粘贴仓库或目录地址，自动找出里面的插件和技能"
 	},
 	"empty": {
 		"noMatch": "没有匹配的能力",
@@ -155,7 +160,8 @@
 		"membersUnavailable": "以下成员暂不可用，未能安装：{{names}}",
 		"partial": "部分能力暂时无法加载：{{error}}",
 		"openMarketplaceSyncFailed": "开源能力同步失败，已保留上次可用内容",
-		"shareFailed": "导出 {{name}} 失败：{{error}}"
+		"shareFailed": "导出 {{name}} 失败：{{error}}",
+		"updateUnavailable": "这个扩展的来源没有可安装的新版本"
 	},
 	"message": {
 		"installed": "已安装 {{name}}",
@@ -701,5 +707,85 @@
 			"submitEdit": "保存"
 		},
 		"error": "操作失败：{{error}}"
+	},
+	"community": {
+		"trust": {
+			"verified": "认可",
+			"unreviewed": "未审核"
+		},
+		"trustHint": {
+			"verified": "Astravia 认识这位作者，但不代表每个版本都经过审核",
+			"unreviewed": "由作者自行发布，Astravia 没有审核过"
+		},
+		"notice": {
+			"unreviewed": "这个插件由 GitHub 用户 {{author}} 自行发布，Astravia 没有审核过。启用后，它的代码会直接在应用里运行，权限设置不能阻止恶意代码；请先查看它的仓库，只启用你信任的插件。",
+			"verified": "这个插件由 GitHub 用户 {{author}} 发布。Astravia 认识这位作者，但没有审核每个版本。启用后，它的代码会直接在应用里运行，权限不是安全沙箱。"
+		},
+		"blocked": "Astravia 已封禁你安装的这个版本，并把它停用了。建议移除，或等作者发布新版本后更新。"
+	},
+	"github": {
+		"title": "从 GitHub 安装",
+		"hint": "粘贴仓库地址，Astravia 会找出里面能安装的插件和技能。检测只读取文件，不会运行其中的代码。",
+		"selectHint": "勾选要安装的内容。插件会逐个确认权限后再安装。",
+		"address": "GitHub 地址",
+		"placeholder": "粘贴 GitHub 仓库、目录或 Release 地址",
+		"examples": "支持这几种地址：",
+		"results": "检测结果",
+		"inspect": "检测",
+		"inspecting": "正在查找插件和技能…",
+		"downloading": "正在读取仓库，已下载 {{size}} MB",
+		"install": "安装所选（{{count}}）",
+		"skillsInstalled": "已安装 {{count}} 个技能：{{names}}",
+		"empty": "没有找到 Astravia 能安装的插件或技能。如果它在仓库的某个目录里，或者作者只发布了预览版，可以直接粘贴那个目录或 Release 的地址。",
+		"sourceOnly": "作者还没有提供安装包，只有源码。",
+		"build": "让 Astravia 构建",
+		"blocked": "Astravia 已封禁这个插件。",
+		"skillConflict": "已经有同名技能，要安装请先移除它。",
+		"skillReplace": "已安装过，会替换成仓库里的最新内容。",
+		"marketplace": "这个仓库是一个能力市场",
+		"marketplaceHint": "添加为来源后，可以在能力页浏览并持续收到更新。",
+		"addSource": "添加来源",
+		"sourceAdded": "已添加",
+		"releasesSkipped": "GitHub 暂时限制了访问次数，没能检查 Release 里的安装包，结果可能不全。可以过一会儿再检测。",
+		"notice": "这个插件来自 {{repository}}，Astravia 没有审核过。启用后，它的代码会直接在应用里运行，权限设置不能阻止恶意代码；请先查看它的仓库，只启用你信任的插件。",
+		"buildPrompt": "请帮我构建这个 Astravia 插件：{{name}}\n仓库：{{url}}\n\n先把仓库克隆到临时目录，看一遍源码和构建脚本，告诉我有没有可疑的地方，等我确认后再安装依赖和构建。最后用 `npx astravia-plugin pack` 打包成 .astraviapkg，把文件路径告诉我，不要直接安装。",
+		"buildPromptDirectory": "请帮我构建这个 Astravia 插件：{{name}}\n仓库：{{url}}\n目录：{{directory}}\n\n先把仓库克隆到临时目录，看一遍这个目录的源码和构建脚本，告诉我有没有可疑的地方，等我确认后再安装依赖和构建。最后用 `npx astravia-plugin pack` 打包成 .astraviapkg，把文件路径告诉我，不要直接安装。",
+		"error": {
+			"invalid-address": "这不是 GitHub 仓库地址。可以粘贴网页地址，或写成 owner/repo。",
+			"not-found": "没有找到这个仓库、目录或版本。请检查地址；私有仓库暂不支持。",
+			"rate-limited": "GitHub 暂时限制了访问次数，请过一会儿再试。",
+			"too-large": "仓库太大，无法检测。如果作者在 Release 里提供了安装包，可以粘贴那个 Release 的地址。",
+			"blocked": "Astravia 已封禁这个仓库，不能从这里安装。",
+			"conflict": "这一项现在不能安装，请重新检测。",
+			"expired": "检测结果已失效，请重新检测。",
+			"network": "连接 GitHub 失败，请检查网络后重试。"
+		}
+	},
+	"updateAll": {
+		"trigger": "全部更新",
+		"listLabel": "可更新的扩展",
+		"title": {
+			"confirm": "更新 {{count}} 个扩展",
+			"running": "正在更新",
+			"done": "更新完成"
+		},
+		"confirmHint": "确认后会依次更新。新增的权限不会自动授予，更新后由你逐个确认。",
+		"runningHint": "可以先关掉这个窗口，更新会继续进行。",
+		"confirm": "更新 {{count}} 项",
+		"progress": "已处理 {{done}} / {{total}}",
+		"done": "完成",
+		"summary": "成功 {{updated}} 项，需要你确认 {{manual}} 项，失败 {{failed}} 项。",
+		"viewResult": "查看",
+		"separator": "、",
+		"addedPermissions": "新增权限：{{names}}",
+		"addedCommands": "新增可运行指令：{{names}}",
+		"needsSetup": "需要重新填写配置或登录",
+		"reviewPermissions": "确认权限",
+		"finishSetup": "去配置",
+		"status": {
+			"updating": "更新中",
+			"updated": "已更新",
+			"failed": "更新失败"
+		}
 	}
 }

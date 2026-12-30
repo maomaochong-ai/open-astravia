@@ -116,4 +116,41 @@ describe("groupAbilities", () => {
 		]);
 		expect(groupPersonalAbilities([items[1]!]).map((group) => group.category)).toEqual([ABILITY_GROUP_SWARM_SKILLS]);
 	});
+
+	it("places community plugins after builtin abilities and reports their hidden count", () => {
+		const community = (slug: string, communityTrust: "official" | "verified" | "unreviewed") =>
+			({
+				...ability(slug, { category: "Design" }),
+				type: "plugin",
+				catalogSource: {
+					kind: "github",
+					id: "astravia-community",
+					name: "Astravia Community",
+					repository: "https://github.com/example/community",
+					community: true,
+				},
+				communityTrust,
+			}) as unknown as SkillAbility;
+
+		const groups = groupAbilities(
+			[
+				ability("builtin", { isBuiltin: true, category: "" }),
+				community("stranger", "unreviewed"),
+				community("friend", "verified"),
+				community("ours", "official"),
+				ability("design", { category: "Design" }),
+			],
+			7,
+		);
+
+		expect(groups.map((group) => group.category)).toEqual([
+			"Design",
+			ABILITY_CATEGORY_ASTRAVIA_BUILTIN,
+			"__community__",
+		]);
+		const communityGroup = groups.find((group) => group.category === "__community__");
+		expect(communityGroup?.items.map((item) => item.slug)).toEqual(["stranger", "friend"]);
+		expect(communityGroup?.hiddenCount).toBe(7);
+		expect(groups[0]?.items.map((item) => item.slug)).toEqual(["ours", "design"]);
+	});
 });

@@ -30,6 +30,13 @@ export function createAbilitiesApi(ipc: IpcRenderer): Pick<DesktopApi, "abilitie
 			getOpenMcpSetupStatus: () => ipc.invoke("astravia:abilities:get-open-mcp-setup-status"),
 			removeOpenMcpRuntime: (slug, sourceId) =>
 				ipc.invoke("astravia:abilities:remove-open-mcp-runtime", slug, sourceId),
+			inspectGitHub: (id, address) => ipc.invoke("astravia:abilities:inspect-github", id, address),
+			onGitHubInspectionProgress: (handler) =>
+				onIpcEvent(ipc, "astravia:abilities:github-inspection-progress", handler),
+			disposeGitHubInspection: (id) => ipc.invoke("astravia:abilities:dispose-github-inspection", id),
+			installFromGitHub: (id, key) => ipc.invoke("astravia:abilities:install-from-github", id, key),
+			checkGitHubUpdates: (force) => ipc.invoke("astravia:abilities:check-github-updates", force),
+			updateFromGitHub: (type, name) => ipc.invoke("astravia:abilities:update-from-github", type, name),
 		},
 	};
 }

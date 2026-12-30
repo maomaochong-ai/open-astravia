@@ -1,11 +1,17 @@
-import type { GitHubMarketplaceOrigin, OpenMarketplaceAbility, OpenMarketplaceSourceSnapshot } from "@preload/api";
+import type {
+	GitHubMarketplaceOrigin,
+	MarketplaceTrust,
+	OpenMarketplaceAbility,
+	OpenMarketplaceSourceSnapshot,
+} from "@preload/api";
 import type { MarketAbility } from "@shared/lib/api";
-import type { AbilityCatalogSource } from "../types";
+import type { AbilityCatalogSource, CommunityTrust } from "../types";
 
 export type OpenCatalogMarketAbility = MarketAbility & {
 	listed?: boolean;
 	origin: GitHubMarketplaceOrigin;
 	configVersion: number;
+	trust?: MarketplaceTrust;
 	catalogSource: Extract<AbilityCatalogSource, { kind: "github" }>;
 };
 
@@ -37,11 +43,13 @@ function toMarketAbility(
 		updated_at: snapshot.syncedAt ?? "",
 		origin: ability.origin,
 		configVersion: ability.configVersion,
+		...(ability.trust ? { trust: ability.trust } : {}),
 		catalogSource: {
 			kind: "github",
 			id: snapshot.sourceId,
 			name: snapshot.source.name,
 			repository: snapshot.repository,
+			...(snapshot.source.community ? { community: true } : {}),
 		},
 	};
 }
@@ -83,6 +91,12 @@ export function mergeAbilityCatalogs(
 export function getOpenCatalogOrigin(ability: MarketAbility): GitHubMarketplaceOrigin | undefined {
 	const candidate = ability as MarketAbility & { origin?: GitHubMarketplaceOrigin };
 	return candidate.origin?.kind === "github-marketplace" ? candidate.origin : undefined;
+}
+
+/** 社区条目没有标记就是未审核；其它来源没有这个概念。 */
+export function getCommunityTrust(ability: MarketAbility): CommunityTrust | undefined {
+	const { catalogSource, trust } = ability as Partial<OpenCatalogMarketAbility>;
+	return catalogSource?.community ? (trust ?? "unreviewed") : undefined;
 }
 
 /** Catalog membership enables installation; independent listing only controls discovery. */

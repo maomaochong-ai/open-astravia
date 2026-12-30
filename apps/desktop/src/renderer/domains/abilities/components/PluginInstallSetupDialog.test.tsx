@@ -8,7 +8,9 @@ import { PluginInstallSetupDialog } from "./PluginInstallSetupDialog";
 vi.mock("@shared/store/atoms", () => ({ confirmDialogAtom: {} }));
 vi.mock("jotai", () => ({ useSetAtom: () => vi.fn() }));
 vi.mock("react-i18next", () => ({
-	useTranslation: () => ({ t: (key: string) => key }),
+	useTranslation: () => ({
+		t: (key: string, values?: { author?: string }) => (values?.author ? `${key}:${values.author}` : key),
+	}),
 }));
 vi.mock("../hooks/useAbilityText", () => ({
 	useAbilityText: () => (item: PluginAbility) => ({ title: item.title, description: item.description }),
@@ -65,5 +67,25 @@ describe("PluginInstallSetupDialog", () => {
 			grantedPermissions: [],
 			grantedCommands: ["node"],
 		});
+	});
+
+	it("names the GitHub account behind an unreviewed plugin instead of the general notice", () => {
+		const item = {
+			type: "plugin",
+			title: "Demo Plugin",
+			icon: "solar:widget-5",
+			version: "1.2.0",
+			author: "Astravia Team",
+			market: { author: "alice" },
+			communityTrust: "unreviewed",
+			permissions: [],
+			grantedPermissions: [],
+			commands: [],
+			grantedCommands: [],
+			setupMode: "install",
+		} as unknown as PluginAbility;
+		render(<PluginInstallSetupDialog item={item} model={{} as AbilitiesModel} onClose={vi.fn()} />);
+		expect(screen.getByText("community.notice.unreviewed:alice")).toBeTruthy();
+		expect(screen.queryByText("plugin.trustNotice")).toBeNull();
 	});
 });

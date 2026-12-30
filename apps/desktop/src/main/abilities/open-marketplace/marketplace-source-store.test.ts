@@ -3,8 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketplaceSource } from "../../../preload/api-types/abilities";
-import { MarketplaceSourceStore } from "./marketplace-source-store";
-import { OFFICIAL_MARKETPLACE_REF, OFFICIAL_MARKETPLACE_REPOSITORY } from "./official-marketplace-source";
+import { isOfficialDistribution, MarketplaceSourceStore } from "./marketplace-source-store";
+import {
+	COMMUNITY_MARKETPLACE_SOURCE_ID,
+	OFFICIAL_MARKETPLACE_REF,
+	OFFICIAL_MARKETPLACE_REPOSITORY,
+} from "./official-marketplace-source";
 
 const temporaryRoots: string[] = [];
 const originalRepository = process.env.ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY;
@@ -122,6 +126,7 @@ describe("MarketplaceSourceStore", () => {
 						builtin: true,
 						enabled: true,
 					},
+					{ id: COMMUNITY_MARKETPLACE_SOURCE_ID, ref: "plugins-index", builtin: true, enabled: true },
 				]);
 			}
 		},
@@ -172,10 +177,29 @@ describe("MarketplaceSourceStore", () => {
 				archiveUrl: `${OFFICIAL_MARKETPLACE_REPOSITORY}/archive/refs/heads/${OFFICIAL_MARKETPLACE_REF}.zip`,
 				autoUpdate: false,
 			},
+			{ id: COMMUNITY_MARKETPLACE_SOURCE_ID },
 		]);
 		expect(JSON.parse(await readFile(filePath, "utf-8"))).toMatchObject({
-			sources: [{ id: "astravia-official", ref: OFFICIAL_MARKETPLACE_REF, autoUpdate: false }],
+			sources: [
+				{ id: "astravia-official", ref: OFFICIAL_MARKETPLACE_REF, autoUpdate: false },
+				{ id: COMMUNITY_MARKETPLACE_SOURCE_ID },
+			],
 		});
+	});
+
+	it("lets the user turn the community index off for good, but not remove it", async () => {
+		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY", undefined);
+		const filePath = await temporaryFile();
+		const store = new MarketplaceSourceStore({ filePath });
+		store.list();
+		store.update(COMMUNITY_MARKETPLACE_SOURCE_ID, { enabled: false });
+		const reopened = new MarketplaceSourceStore({ filePath });
+		expect(reopened.list()).toMatchObject([
+			{ id: "astravia-official", enabled: true },
+			{ id: COMMUNITY_MARKETPLACE_SOURCE_ID, enabled: false },
+		]);
+		expect(() => reopened.remove(COMMUNITY_MARKETPLACE_SOURCE_ID)).toThrow();
+		expect(() => reopened.update("astravia-official", { enabled: false })).toThrow();
 	});
 
 	it("keeps persisted sources when a later distribution registers the official default", async () => {
@@ -186,7 +210,7 @@ describe("MarketplaceSourceStore", () => {
 		previous.update("official", { autoUpdate: false });
 		const custom = previous.add({ repository: "example/community", ref: "stable" });
 		const sources = new MarketplaceSourceStore({ filePath }).list();
-		expect(sources).toHaveLength(3);
+		expect(sources).toHaveLength(4);
 		expect(sources[0]).toMatchObject({ id: "official", enabled: true, autoUpdate: false });
 		expect(sources.find((source) => source.id === "astravia-official")).toMatchObject({
 			repository: OFFICIAL_MARKETPLACE_REPOSITORY,
@@ -339,5 +363,17 @@ describe("MarketplaceSourceStore", () => {
 		expect(store.list()).toMatchObject([{ id: "official", enabled: true }]);
 		store.update("official", { autoUpdate: false });
 		expect(JSON.parse(await readFile(filePath, "utf-8"))).toMatchObject({ sources: [{ enabled: true }] });
+	});
+
+	it.each([
+		[undefined, true],
+		["", true],
+		[OFFICIAL_MARKETPLACE_REPOSITORY, true],
+		["maomaochong-ai/astravia-official-marketplace", true],
+		["example/community-market", false],
+		["not a repository", false],
+	])("treats a build configured with %s as official: %s", (repository, official) => {
+		vi.stubEnv("ASTRAVIA_OPEN_MARKETPLACE_REPOSITORY", repository);
+		expect(isOfficialDistribution()).toBe(official);
 	});
 });

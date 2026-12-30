@@ -1,46 +1,17 @@
-import {
-	type PluginAbilitiesApi,
-	type PluginAbilityInfo,
-	type PluginAbilityQuery,
-	type PluginAbilitySearchField,
-	resolvePluginText,
+import type {
+	PluginAbilitiesApi,
+	PluginAbilityInfo,
+	PluginAbilityQuery,
+	PluginAbilitySearchField,
 } from "@astravia-org/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import { i18n } from "@shared/i18n";
-import { pluginI18nByIdAtom } from "@shared/store/atoms";
-import { getDefaultStore } from "jotai";
 import { filterAbilityCatalog } from "../../abilities/lib/ability-catalog-query";
-import { localizeMarketAbility } from "../../abilities/lib/ability-presentation";
-import { assembleAbilityItems } from "../../abilities/lib/assemble-ability-items";
-import { loadLocalAbilities } from "../../abilities/lib/load-local-abilities";
-import { mergeAbilityCatalogs } from "../../abilities/lib/merge-ability-catalogs";
+import { loadAbilityItems } from "../../abilities/lib/load-ability-items";
 import type { AbilityItem } from "../../abilities/types";
 import { createPluginPermissionApi } from "./plugin-permissions";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
-const NO_BUSY_IDS: ReadonlySet<string> = new Set();
-
-async function loadAbilityItems(): Promise<AbilityItem[]> {
-	const [local, catalog, mcpConfig] = await Promise.all([
-		loadLocalAbilities(),
-		window.astravia.abilities.listOpenMarketplaces(),
-		window.astravia.mcp.get(),
-	]);
-	const language = i18n.language;
-	const registry = getDefaultStore().get(pluginI18nByIdAtom);
-	return assembleAbilityItems({
-		market: mergeAbilityCatalogs([], catalog.snapshots).map((entry) => localizeMarketAbility(entry, language)),
-		// 授权状态与进行中的操作只影响能力页上的按钮，查询结果里不包含。
-		local: { ...local, mcpConfig, oauthAuthByName: {}, busyIds: NO_BUSY_IDS },
-		presentations: local.localPresentations,
-		t: i18n.getFixedT(language, "settings"),
-		trPlugin: (pluginId, raw, entry) => {
-			const catalogs = entry ?? registry[pluginId];
-			return resolvePluginText(raw ?? "", catalogs?.locales ?? {}, language, catalogs?.defaultLocale ?? "zh");
-		},
-	});
-}
 
 function matchedFields(item: AbilityItem, query: string): PluginAbilitySearchField[] {
 	const keyword = query.trim().toLowerCase();

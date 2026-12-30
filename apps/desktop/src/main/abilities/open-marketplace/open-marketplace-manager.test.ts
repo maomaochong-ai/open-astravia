@@ -284,4 +284,70 @@ describe("OpenMarketplaceManager", () => {
 		manager.clearSourceCredential(added.id);
 		expect(manager.listSources().find((item) => item.id === added.id)?.credentialConfigured).toBeUndefined();
 	});
+
+	it("applies community blocks even while that source is turned off or no longer updated", async () => {
+		const root = await temporaryRoot();
+		const community = { ...source("astravia-community", 200), builtin: true };
+		const blocked = [{ slug: "bad", versions: ["1.0.0"] }];
+		for (const [name, state] of Object.entries({
+			on: { enabled: true, autoUpdate: true },
+			off: { enabled: false, autoUpdate: true },
+			frozen: { enabled: true, autoUpdate: false },
+		})) {
+			const applyBlockList = vi.fn();
+			const worker = {
+				list: vi.fn(async () => ({ ...snapshot("astravia-community"), blocked })),
+				listCached: vi.fn(async () => snapshot("astravia-community")),
+				refresh: vi.fn(async () => snapshot("astravia-community")),
+				install: vi.fn(async () => undefined),
+				prepareMcp: vi.fn(async () => ({ type: "http" as const, url: "https://mcp.example.com" })),
+				mcpSetupStatus: vi.fn(async () => ({})),
+			};
+			const manager = new OpenMarketplaceManager({
+				appVersion: "0.6.79",
+				store: new MarketplaceSourceStore({
+					filePath: join(root, `${name}.json`),
+					defaultSources: [{ ...community, ...state }],
+				}),
+				cacheRoot: join(root, name),
+				credentialStore: memoryCredentialStore().store,
+				applyBlockList,
+				hasInstalledPlugins: () => true,
+				workerFactory: () => worker,
+			});
+			const catalog = await manager.list();
+			await vi.waitFor(() => expect(applyBlockList).toHaveBeenLastCalledWith("astravia-community", blocked, []));
+			expect(catalog.sources[0]).toMatchObject({ community: true });
+			expect(catalog.snapshots).toHaveLength(state.enabled ? 1 : 0);
+		}
+	});
+
+	it("ignores a block list published by any other source and survives one it cannot apply", async () => {
+		const root = await temporaryRoot();
+		const applyBlockList = vi.fn(() => {
+			throw new Error("registry busy");
+		});
+		const manager = new OpenMarketplaceManager({
+			appVersion: "0.6.79",
+			store: new MarketplaceSourceStore({
+				filePath: join(root, "sources.json"),
+				defaultSources: [source("third-party", 100), { ...source("astravia-community", 200), builtin: true }],
+			}),
+			cacheRoot: join(root, "cache"),
+			credentialStore: memoryCredentialStore().store,
+			applyBlockList,
+			hasInstalledPlugins: () => true,
+			workerFactory: (item) => ({
+				list: vi.fn(async () => ({ ...snapshot(item.id), blocked: [{ slug: "rival" }] })),
+				listCached: vi.fn(async () => snapshot(item.id)),
+				refresh: vi.fn(async () => snapshot(item.id)),
+				install: vi.fn(async () => undefined),
+				prepareMcp: vi.fn(async () => ({ type: "http" as const, url: "https://mcp.example.com" })),
+				mcpSetupStatus: vi.fn(async () => ({})),
+			}),
+		});
+		const catalog = await manager.list();
+		expect(applyBlockList.mock.calls).toEqual([["astravia-community", [{ slug: "rival" }], []]]);
+		expect(catalog.snapshots).toHaveLength(2);
+	});
 });

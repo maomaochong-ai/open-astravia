@@ -51,12 +51,20 @@ function hasChanges<T extends string>(changes: PluginChangeSet<T>): boolean {
 	return changes.added.length > 0 || changes.removed.length > 0;
 }
 
+export type AbilityBatchOutcome =
+	| { readonly status: "updated" }
+	| { readonly status: "manual"; readonly pluginSetup?: PluginAbility };
+
 export interface AbilityActions {
 	busyIds: ReadonlySet<string>;
 	operationById: ReadonlyMap<string, AbilityOperation>;
 	operationProgressById: ReadonlyMap<string, AbilityOperationProgress>;
 	error: string | null;
 	install: (item: AbilityItem) => void;
+	/** 批量更新里的一项：不弹窗也不逐条提示，要用户处理的部分交回给调用方；失败时抛出。 */
+	updateInBatch: (item: AbilityItem) => Promise<AbilityBatchOutcome>;
+	/** 打开一次更新留下的权限确认。 */
+	openPluginSetup: (setup: PluginAbility) => void;
 	installBundleMembers: (bundle: BundleAbility, members: AbilityItem[]) => void;
 	uninstall: (item: AbilityItem) => void;
 	toggle: (item: AbilityItem) => void;
@@ -82,6 +90,29 @@ export interface AbilityActions {
 	setupPromptId: string | null;
 	promptMcpSetup: (item: McpAbility) => void;
 	dismissSetupPrompt: () => void;
+}
+
+/** 更新后的插件与原来声明的权限、指令有出入时，返回要给用户确认的内容。 */
+async function readPluginUpdateSetup(item: PluginAbility): Promise<PluginAbility | null> {
+	const installedPlugin = (await window.astravia.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
+	if (!installedPlugin) return null;
+	const permissionChanges = changeSet(item.permissions, installedPlugin.permissions);
+	const commandChanges = changeSet(item.commands, installedPlugin.declaredCommands);
+	if (!hasChanges(permissionChanges) && !hasChanges(commandChanges)) return null;
+	return {
+		...item,
+		installed: true,
+		enabled: installedPlugin.enabled,
+		busy: false,
+		plugin: installedPlugin,
+		permissions: installedPlugin.permissions,
+		grantedPermissions: installedPlugin.grantedPermissions,
+		commands: installedPlugin.declaredCommands,
+		grantedCommands: installedPlugin.grantedCommandNames,
+		permissionChanges,
+		commandChanges,
+		setupMode: "update",
+	};
 }
 
 export function useAbilityActions({
@@ -185,6 +216,10 @@ export function useAbilityActions({
 				setOperation?.("installing");
 				return "installed";
 			}
+			if (item.repositoryOrigin) {
+				await window.astravia.abilities.updateFromGitHub("skill", item.slug);
+				return "installed";
+			}
 			const buffer = await downloadAbility(item.type, item.slug);
 			await window.astravia.skills.installFromMarket(item.slug, buffer, item.type, {
 				alias: item.title,
@@ -197,57 +232,45 @@ export function useAbilityActions({
 		[],
 	);
 
-	const finishPluginInstall = useCallback(async (item: PluginAbility): Promise<void> => {
-		if (item.installed) {
-			const installedPlugin = (await window.astravia.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
-			if (installedPlugin) {
-				const permissionChanges = changeSet(item.permissions, installedPlugin.permissions);
-				const commandChanges = changeSet(item.commands, installedPlugin.declaredCommands);
-				if (hasChanges(permissionChanges) || hasChanges(commandChanges)) {
-					setPendingPluginSetup({
-						...item,
-						installed: true,
-						enabled: installedPlugin.enabled,
-						busy: false,
-						plugin: installedPlugin,
-						permissions: installedPlugin.permissions,
-						grantedPermissions: installedPlugin.grantedPermissions,
-						commands: installedPlugin.declaredCommands,
-						grantedCommands: installedPlugin.grantedCommandNames,
-						permissionChanges,
-						commandChanges,
-						setupMode: "update",
-					});
-					setPermissionPromptSlug(item.slug);
+	const openPluginSetup = useCallback((setup: PluginAbility): void => {
+		setPendingPluginSetup(setup);
+		setPermissionPromptSlug(setup.slug);
+	}, []);
+
+	const finishPluginInstall = useCallback(
+		async (item: PluginAbility): Promise<void> => {
+			if (item.installed) {
+				const setup = await readPluginUpdateSetup(item);
+				if (setup) {
+					openPluginSetup(setup);
 					return;
 				}
+				showToast({
+					variant: "success",
+					message: i18n.t("abilities:message.updatedAndReloaded", {
+						name: item.title,
+						version: item.version,
+					}),
+				});
+				return;
 			}
-		}
-		if (item.installed) {
-			showToast({
-				variant: "success",
-				message: i18n.t("abilities:message.updatedAndReloaded", {
-					name: item.title,
-					version: item.version,
-				}),
-			});
-			return;
-		}
-		const installedPlugin = (await window.astravia.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
-		if (installedPlugin) {
-			setPendingPluginSetup({
-				...item,
-				installed: true,
-				enabled: installedPlugin.enabled,
-				busy: false,
-				plugin: installedPlugin,
-				grantedPermissions: installedPlugin.grantedPermissions,
-				grantedCommands: installedPlugin.grantedCommandNames,
-				setupMode: "install",
-			});
-		}
-		setPermissionPromptSlug(item.slug);
-	}, []);
+			const installedPlugin = (await window.astravia.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
+			if (installedPlugin) {
+				setPendingPluginSetup({
+					...item,
+					installed: true,
+					enabled: installedPlugin.enabled,
+					busy: false,
+					plugin: installedPlugin,
+					grantedPermissions: installedPlugin.grantedPermissions,
+					grantedCommands: installedPlugin.grantedCommandNames,
+					setupMode: "install",
+				});
+			}
+			setPermissionPromptSlug(item.slug);
+		},
+		[openPluginSetup],
+	);
 
 	const installPlugin = useCallback(
 		async (item: PluginAbility, setOperation?: (next: AbilityOperation) => void): Promise<InstallOutcome> => {
@@ -255,6 +278,11 @@ export function useAbilityActions({
 				if (!item.installed) setOperation?.("checkingSource");
 				await window.astravia.abilities.installOpenAbility("plugin", item.slug, item.origin.sourceId);
 				setOperation?.("installing");
+				await finishPluginInstall(item);
+				return "installed";
+			}
+			if (item.repositoryOrigin) {
+				await window.astravia.abilities.updateFromGitHub("plugin", item.slug);
 				await finishPluginInstall(item);
 				return "installed";
 			}
@@ -273,6 +301,8 @@ export function useAbilityActions({
 		async (
 			item: McpAbility,
 			setOperation?: (next: AbilityOperation, progress?: AbilityOperationProgress) => void,
+			/** 批量更新：装过的能力不再逐个提示去完成首次登录。 */
+			quiet = false,
 		): Promise<InstallOutcome> => {
 			// bundle 的私有内联成员：没有市场行，配置直接来自 bundle 声明
 			if (item.inlineConfig) {
@@ -316,7 +346,7 @@ export function useAbilityActions({
 					installOptions,
 				);
 				// 装完就把「还要在对话里扫码/登录一次」摆到用户面前，否则只剩一个待配置角标。
-				if (result === "installed" && item.preset.postInstallSetup) setSetupPromptId(item.id);
+				if (!quiet && result === "installed" && item.preset.postInstallSetup) setSetupPromptId(item.id);
 				return result;
 			}
 			if (market) {
@@ -398,6 +428,30 @@ export function useAbilityActions({
 			});
 		},
 		[installOne, run],
+	);
+
+	const updateInBatch = useCallback(
+		async (item: AbilityItem): Promise<AbilityBatchOutcome> => {
+			let outcome: AbilityBatchOutcome = { status: "updated" };
+			await run(item.id, "updating", async (setOperation) => {
+				if (item.type === "plugin" && (item.origin?.kind === "github-marketplace" || item.repositoryOrigin)) {
+					if (item.repositoryOrigin) await window.astravia.abilities.updateFromGitHub("plugin", item.slug);
+					else await window.astravia.abilities.installOpenAbility("plugin", item.slug, item.origin?.sourceId);
+					const setup = await readPluginUpdateSetup(item);
+					// 只减不增的变更不需要用户点头：已有授权会自动收窄到新版本声明的范围。
+					if (setup && (setup.permissionChanges?.added.length || setup.commandChanges?.added.length)) {
+						outcome = { status: "manual", pluginSetup: setup };
+					}
+					return;
+				}
+				const result =
+					item.type === "mcp" ? await installMcp(item, setOperation, true) : await installOne(item, setOperation);
+				if (result === "needs-setup") outcome = { status: "manual" };
+				if (result === "skipped") throw new Error(i18n.t("abilities:error.updateUnavailable"));
+			});
+			return outcome;
+		},
+		[installMcp, installOne, run],
 	);
 
 	const uninstall = useCallback(
@@ -576,6 +630,8 @@ export function useAbilityActions({
 		operationProgressById,
 		error,
 		install,
+		updateInBatch,
+		openPluginSetup,
 		installBundleMembers,
 		uninstall,
 		toggle,

@@ -10,3 +10,12 @@ export const DEFAULT_MARKETPLACE_SOURCE_ID = "astravia-official";
 export const OFFICIAL_MARKETPLACE_REPOSITORY = "https://github.com/maomaochong-ai/astravia-official-marketplace";
 export const OFFICIAL_MARKETPLACE_NAME = "Astravia Official";
 export const OFFICIAL_MARKETPLACE_REF = "gh-pages";
+
+/**
+ * 社区索引（ADR-0201）：收录所有带 `astravia-plugin` topic 的公开仓库，条目未经审核。
+ * 只随官方发行注册；fork 发行替换官方源后不会带上它。用户可以停用，不能删除。
+ */
+export const COMMUNITY_MARKETPLACE_SOURCE_ID = "astravia-community";
+export const COMMUNITY_MARKETPLACE_REPOSITORY = "https://github.com/maomaochong-ai/astravia-community";
+export const COMMUNITY_MARKETPLACE_NAME = "Astravia Community";
+export const COMMUNITY_MARKETPLACE_REF = "plugins-index";

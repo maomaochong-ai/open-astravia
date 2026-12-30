@@ -3,10 +3,13 @@
  * 五种 type 共用一套卡片与详情呈现；物理安装仍分三轨，MCP 的可选受管运行时也是其轨道内部实现。
  */
 import type {
+	AbilityBlock,
 	AddMarketplaceSourceInput,
 	GitHubMarketplaceOrigin,
+	GitHubRepositoryOrigin,
 	InstalledPlugin,
 	MarketplaceSource,
+	MarketplaceTrust,
 	OpenMarketplaceCatalog,
 	OpenMarketplaceMcpRuntimeProgress,
 	PluginPermission,
@@ -16,6 +19,7 @@ import type {
 import type { AbilityDetail, AbilityMember, AbilityType, MarketAbility } from "@shared/lib/api";
 import type { McpSettingsModel } from "../settings/components/useMcpSettingsModel";
 import type { BuiltinMcpPreset } from "../settings/mcp/builtin-mcp-presets";
+import type { AbilityBatchUpdateModel } from "./hooks/useAbilityBatchUpdate";
 
 /**
  * 能力市场分区：
@@ -27,10 +31,13 @@ export type AbilityCatalogSource =
 	| { kind: "builtin"; id: "builtin" }
 	| { kind: "local"; id: "local" }
 	| { kind: "server"; id: "server" }
-	| { kind: "github"; id: string; name: string; repository: string };
+	| { kind: "github"; id: string; name: string; repository: string; community?: boolean };
 
-/** 来源筛选：全部 / 市场条目 / 随 App 分发的内置能力。只在「公开」分区生效。 */
-export type AbilityProvenanceFilter = "all" | "market" | "builtin";
+/** 社区索引里一个条目的可信标记；只用于展示。 */
+export type CommunityTrust = MarketplaceTrust | "unreviewed";
+
+/** 来源筛选：全部 / 市场条目 / 社区收录 / 随 App 分发的内置能力。只在「公开」分区生效。 */
+export type AbilityProvenanceFilter = "all" | "market" | "community" | "builtin";
 
 /** 能力列表的筛选条件；`types` 为空表示不限类型。 */
 export interface AbilityFilter {
@@ -55,6 +62,9 @@ export const ABILITY_CATEGORY_CONNECTORS = "__connectors__";
  * `abilities:group.astraviaBuiltin`。
  */
 export const ABILITY_CATEGORY_ASTRAVIA_BUILTIN = "__astravia_builtin__";
+
+/** 分组 key：别人发布、由社区索引收录的插件，不与官方插件的分类混排。 */
+export const ABILITY_GROUP_COMMUNITY = "__community__";
 
 /** 蜂巢技能分组 key：带 `astravia-swarm` 标记的技能单独成组，排在最前。 */
 export const ABILITY_GROUP_SWARM_SKILLS = "__swarm_skills__";
@@ -101,6 +111,8 @@ export interface AbilityBase {
 	version: string;
 	/** 台账（或本地清单）记录的已安装版本。 */
 	localVersion?: string;
+	/** 用户自己从 GitHub 仓库装的；更新也直接取自那个仓库。 */
+	repositoryOrigin?: GitHubRepositoryOrigin;
 	/** 产物摘要，安装前校验；mcp / bundle 恒为空。 */
 	sha256?: string;
 	installed: boolean;
@@ -167,6 +179,10 @@ export interface PluginAbility extends AbilityBase {
 	commands: string[];
 	grantedCommands: string[];
 	pendingVersion?: string;
+	/** 仅社区来源且目录中仍有的插件携带。 */
+	communityTrust?: CommunityTrust;
+	/** 已装版本被所属市场封禁，不能启用。 */
+	blocked?: AbilityBlock;
 	/** 更新待确认时，新旧 manifest 的权限/命令差异。 */
 	permissionChanges?: PluginChangeSet<PluginPermission>;
 	commandChanges?: PluginChangeSet<string>;
@@ -195,6 +211,8 @@ export interface AbilityGroup {
 	/** 该分类的译名块，渲染分组标题时按 locale 取。 */
 	categoryI18n?: Record<string, string>;
 	items: AbilityItem[];
+	/** 这一组还有多少项没有显示；只有垫底的那一组会分批。 */
+	hiddenCount?: number;
 }
 
 /** Banner 轮播图标源（与「发现」列表同源）。 */
@@ -217,13 +235,10 @@ export interface AbilitiesModel {
 	setFilter: (filter: AbilityFilter) => void;
 	/** 经 scope + 搜索 + 来源过滤、未按类型过滤时各 type 的数量。 */
 	typeCounts: Record<AbilityType, number>;
-	/** 经 scope + 搜索 + 筛选过滤后的结果。 */
+	/** 经 scope + 搜索 + 筛选过滤后的结果；垫底的那一组只含已显示的部分。 */
 	items: AbilityItem[];
-	/** 经 scope + 搜索 + 筛选过滤后的总数；items 只包含当前已展开的本地分页。 */
-	totalItems: number;
-	hasMore: boolean;
 	loadMore: () => void;
-	/** items 按分类聚合；分类名升序，未分类置底。 */
+	/** items 按分类聚合，顺序见 `groupAbilities`。 */
 	groups: AbilityGroup[];
 	/** 未经任何过滤的全集，供详情页按 id 查找。 */
 	allItems: AbilityItem[];
@@ -239,6 +254,8 @@ export interface AbilitiesModel {
 	refresh: () => void;
 	refreshLocalInstallState: () => Promise<void>;
 	install: (item: AbilityItem) => void;
+	/** 「全部更新」：先列出、确认后逐个更新、最后汇总。 */
+	batchUpdate: AbilityBatchUpdateModel;
 	/** 安装 bundle 时只处理用户勾选的成员。 */
 	installBundleMembers: (bundle: BundleAbility, members: AbilityItem[]) => void;
 	uninstall: (item: AbilityItem) => void;

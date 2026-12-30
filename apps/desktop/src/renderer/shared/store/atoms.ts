@@ -1,5 +1,6 @@
 // Re-export hub — all domain atoms are in separate files
 
+export * from "./ability-updates-atoms";
 export * from "./action-approval-atoms";
 export * from "./action-approval-atoms";
 export * from "./activity-atoms";

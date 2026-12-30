@@ -7,6 +7,7 @@ import type {
 	UpdateMarketplaceSourceInput,
 } from "../../preload/api-types/abilities.js";
 import { readAbilityLedger, recordAbilityInstall } from "../abilities/ability-ledger.js";
+import { getGitHubInstallService } from "../abilities/github-install/github-install-production.js";
 import { DEFAULT_MARKETPLACE_SOURCE_ID } from "../abilities/open-marketplace/official-marketplace-source.js";
 import { getOpenMarketplaceManager } from "../abilities/open-marketplace/open-marketplace-manager.js";
 import { listLocalAbilityPresentations } from "../abilities/presentation/local-ability-presentations.js";
@@ -119,7 +120,7 @@ export function registerAbilitiesIpc(): () => void {
 			if (!win.isDestroyed()) win.webContents.send("astravia:abilities:open-marketplaces-updated");
 		}
 	});
-	// 一次性下发全量台账；读取时顺带剔除漂移条目。
+	// 一次性下发全量台账；读取时顺带剔除漂移条目（ADR-0049）。
 	ipcMain.handle("astravia:abilities:get-ledger", () => readAbilityLedger());
 	ipcMain.handle("astravia:abilities:list-local-presentations", () => listLocalAbilityPresentations());
 	ipcMain.handle("astravia:abilities:list-open-marketplace", async () => {
@@ -170,6 +171,30 @@ export function registerAbilitiesIpc(): () => void {
 		const resolvedSourceId =
 			sourceId === undefined ? DEFAULT_MARKETPLACE_SOURCE_ID : requireString(sourceId, "sourceId");
 		return openMarketplace.removeMcpRuntime(requireString(slug, "slug"), resolvedSourceId);
+	});
+
+	const github = getGitHubInstallService(app.getVersion());
+	ipcMain.handle("astravia:abilities:inspect-github", (event, id: unknown, address: unknown) => {
+		const inspectionId = requireString(id, "id");
+		let reportedAt = 0;
+		return github.inspect(inspectionId, requireString(address, "address"), (receivedBytes) => {
+			if (Date.now() - reportedAt < 250 || event.sender.isDestroyed()) return;
+			reportedAt = Date.now();
+			event.sender.send("astravia:abilities:github-inspection-progress", { id: inspectionId, receivedBytes });
+		});
+	});
+	ipcMain.handle("astravia:abilities:dispose-github-inspection", (_event, id: unknown) =>
+		github.dispose(requireString(id, "id")),
+	);
+	ipcMain.handle("astravia:abilities:install-from-github", (_event, id: unknown, key: unknown) =>
+		github.install(requireString(id, "id"), requireString(key, "key")),
+	);
+	ipcMain.handle("astravia:abilities:check-github-updates", (_event, force: unknown) =>
+		github.checkUpdates(force === true),
+	);
+	ipcMain.handle("astravia:abilities:update-from-github", async (_event, type: unknown, name: unknown) => {
+		if (type !== "plugin" && type !== "skill") throw new Error("updateFromGitHub requires a plugin or skill");
+		await github.installUpdate(type, requireString(name, "name"));
 	});
 
 	// 市场 MCP 装完后补记台账：mcp.json 由渲染层整份覆写，主进程无从得知市场版本。
@@ -236,5 +261,10 @@ export function registerAbilitiesIpc(): () => void {
 		ipcMain.removeHandler("astravia:abilities:install-open-ability");
 		ipcMain.removeHandler("astravia:abilities:prepare-open-mcp-ability");
 		ipcMain.removeHandler("astravia:abilities:remove-open-mcp-runtime");
+		ipcMain.removeHandler("astravia:abilities:inspect-github");
+		ipcMain.removeHandler("astravia:abilities:dispose-github-inspection");
+		ipcMain.removeHandler("astravia:abilities:install-from-github");
+		ipcMain.removeHandler("astravia:abilities:check-github-updates");
+		ipcMain.removeHandler("astravia:abilities:update-from-github");
 	};
 }
