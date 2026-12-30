@@ -10,6 +10,8 @@ import {
 
 /** Default fade height (px) at the bottom edge when more content is below. */
 const DEFAULT_FADE_SIZE = 28;
+/** With `bottomInset`, how far (px) above the overlay the content starts to dim. */
+const INSET_LEAD = 32;
 
 export interface ScrollFadeProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
 	children: ReactNode;
@@ -17,8 +19,17 @@ export interface ScrollFadeProps extends Omit<HTMLAttributes<HTMLDivElement>, "c
 	onScrollRef?: (el: HTMLDivElement | null) => void;
 	/** Fade height in px. Default 28. */
 	fadeSize?: number;
+	/**
+	 * Height (px) of an overlay (e.g. glass buttons) covering the bottom edge. Content dims before reaching it and
+	 * stays faint behind it, so labels on the overlay remain readable. Replaces `fadeSize` at the bottom. Vertical only.
+	 */
+	bottomInset?: number;
 	/** Which edges fade while there is more content beyond them. Default `"bottom"`. */
 	edges?: "bottom" | "both";
+	/** Scroll direction. `"x"` fades the right edge, and the left one with `edges="both"`. Default `"y"`. */
+	axis?: "x" | "y";
+	/** Width (px) of a strip along the right edge that never fades, e.g. the scrollbar. Vertical only. */
+	opaqueRight?: number;
 }
 
 /**
@@ -29,7 +40,10 @@ export function ScrollFade({
 	children,
 	className,
 	fadeSize = DEFAULT_FADE_SIZE,
+	bottomInset = 0,
 	edges = "bottom",
+	axis = "y",
+	opaqueRight = 0,
 	onScrollRef,
 	style,
 	...rest
@@ -54,9 +68,12 @@ export function ScrollFade({
 		}
 
 		const sync = () => {
-			const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+			const more =
+				axis === "x"
+					? el.scrollWidth - el.scrollLeft - el.clientWidth > 1
+					: el.scrollHeight - el.scrollTop - el.clientHeight > 1;
 			setCanScrollMore((prev) => (prev === more ? prev : more));
-			const back = el.scrollTop > 1;
+			const back = (axis === "x" ? el.scrollLeft : el.scrollTop) > 1;
 			setCanScrollBack((prev) => (prev === back ? prev : back));
 		};
 
@@ -96,15 +113,26 @@ export function ScrollFade({
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, [el]);
+	}, [el, axis]);
 
 	const fadeTop = edges === "both" && canScrollBack;
-	const maskImage =
+	// 不能只靠浮层自己的背景模糊：半透明窗口里模糊的结果同样半透明，盖不住底下清晰的文字，所以由内容自己淡下去。
+	const endFade =
+		axis === "y" && bottomInset > 0
+			? `black calc(100% - ${bottomInset + INSET_LEAD}px), rgb(0 0 0 / 0.22) calc(100% - ${bottomInset - 6}px), rgb(0 0 0 / 0.1) calc(100% - 6px), transparent 100%`
+			: `black calc(100% - ${fadeSize}px), transparent 100%`;
+	const fade =
 		canScrollMore || fadeTop
-			? `linear-gradient(to bottom, ${fadeTop ? `transparent 0%, black ${fadeSize}px` : "black 0%"}, ${
-					canScrollMore ? `black calc(100% - ${fadeSize}px), transparent 100%` : "black 100%"
+			? `linear-gradient(to ${axis === "x" ? "right" : "bottom"}, ${fadeTop ? `transparent 0%, black ${fadeSize}px` : "black 0%"}, ${
+					canScrollMore ? endFade : "black 100%"
 				})`
 			: undefined;
+
+	// 遮罩会连滚动条一起淡出；多叠一层只盖右缘的实底（mask 层默认相加）把它补回来。
+	const maskImage =
+		fade && axis === "y" && opaqueRight > 0
+			? `${fade}, linear-gradient(to left, black ${opaqueRight}px, transparent ${opaqueRight}px)`
+			: fade;
 
 	const mergedStyle: CSSProperties = {
 		...style,
@@ -117,7 +145,7 @@ export function ScrollFade({
 	};
 
 	return (
-		<div ref={setRef} className={className} style={mergedStyle} {...rest}>
+		<div ref={setRef} data-scroll-fade="" className={className} style={mergedStyle} {...rest}>
 			{children}
 		</div>
 	);

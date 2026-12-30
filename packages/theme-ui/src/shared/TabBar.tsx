@@ -1,8 +1,6 @@
-﻿import { motion } from "motion/react";
-import {
+﻿import {
 	useCallback,
 	useEffect,
-	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -51,7 +49,7 @@ export interface TabBarProps<T extends string> {
 	value: T;
 	onChange: (value: T) => void;
 	className?: string;
-	/** 容器尺寸正在变化时设为 true，禁用激活指示器的滑动动画，避免抖动 */
+	/** 容器尺寸正在变化时设为 true，激活指示器不加淡入动画，避免抖动 */
 	suppressLayoutAnimation?: boolean;
 	/** 点击页签关闭按钮时触发；未传则不渲染关闭按钮。 */
 	onRemove?: (key: T) => void;
@@ -158,17 +156,11 @@ function sameKeys<T>(a: T[], b: T[]): boolean {
  * 几何由 `createConnectedTabOutlineGeometry` 给出，填充与描边共用一条路径，
  * 两侧不可能错开；描边再叠 `vector-effect`，缩放时线宽恒为 1px。
  */
-function ActiveTabIndicator({
-	layoutId,
-	suppressLayoutAnimation,
-}: {
-	layoutId: string;
-	suppressLayoutAnimation: boolean;
-}): JSX.Element {
+function ActiveTabIndicator({ suppressLayoutAnimation }: { suppressLayoutAnimation: boolean }): JSX.Element {
 	const indicatorRef = useRef<HTMLSpanElement>(null);
 	const [tabWidth, setTabWidth] = useState(0);
 
-	// 宽度必须在绘制前量到：拖动面板时指示器会暂时关掉布局动画，若这时把节点拆掉，
+	// 宽度必须在绘制前量到：拖动面板时指示器会暂时关掉动画，若这时把节点拆掉，
 	// 宽度会回到 0，而 ResizeObserver 在尺寸不再变化时不一定再回调，轮廓就再也画不出来。
 	useLayoutEffect(() => {
 		const indicator = indicatorRef.current;
@@ -186,17 +178,15 @@ function ActiveTabIndicator({
 
 	const geometry = tabWidth > 0 ? createConnectedTabOutlineGeometry(tabWidth) : null;
 
+	// 切换页签时轮廓随新页签挂载，用 CSS 淡入；拖动面板宽度时不加动画，免得轮廓闪烁。
 	return (
-		<motion.span
+		<span
 			ref={indicatorRef}
-			layoutId={suppressLayoutAnimation ? undefined : `tabbar-active-${layoutId}`}
-			transition={
-				suppressLayoutAnimation
-					? { duration: 0 }
-					: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
-			}
 			aria-hidden
-			className="pointer-events-none absolute -inset-x-px -top-px -bottom-px"
+			className={cn(
+				"pointer-events-none absolute -inset-x-px -top-px -bottom-px",
+				!suppressLayoutAnimation && "animate-in fade-in-0 duration-150 motion-reduce:animate-none",
+			)}
 			data-active-tab-indicator
 		>
 			{/* 激活页签的轮廓延续内容卡片的描边，必须和卡片同一个分量（border-border/60），
@@ -221,7 +211,7 @@ function ActiveTabIndicator({
 					/>
 				</svg>
 			)}
-		</motion.span>
+		</span>
 	);
 }
 
@@ -290,8 +280,6 @@ export function TabBar<T extends string>({
 	activateOnFileDragHover = false,
 	onTabContextMenu,
 }: TabBarProps<T>): JSX.Element {
-	// 激活轮廓在页签之间共享同一个节点，靠 layoutId 让它从旧位置滑到新位置。
-	const layoutId = useId();
 	// 拖拽中：dragKey 为被拖动的页签，order 为拖拽过程中的临时顺序（提交前不触碰 props）
 	const [dragKey, setDragKey] = useState<T | null>(null);
 	const [order, setOrder] = useState<T[] | null>(null);
@@ -703,9 +691,7 @@ export function TabBar<T extends string>({
 									fileDragHovered && !active && "text-foreground bg-primary/10",
 								)}
 							>
-								{active && (
-									<ActiveTabIndicator layoutId={layoutId} suppressLayoutAnimation={suppressLayoutAnimation} />
-								)}
+								{active && <ActiveTabIndicator suppressLayoutAnimation={suppressLayoutAnimation} />}
 								<TabInner icon={icon} label={label} badge={badge} active={active} />
 							</button>
 							{canRemove && (

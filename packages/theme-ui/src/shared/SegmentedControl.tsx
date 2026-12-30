@@ -1,5 +1,4 @@
-import { motion } from "motion/react";
-import { useId, type JSX } from "react";
+import { type JSX, useLayoutEffect, useRef, useState } from "react";
 
 function cn(...parts: Array<string | false | null | undefined>): string {
 	return parts.filter(Boolean).join(" ");
@@ -23,10 +22,21 @@ export interface SegmentedControlProps<T extends string> {
 	value: T;
 	onChange: (value: T) => void;
 	className?: string;
-	/** 容器尺寸正在变化时设为 true，禁用指示器的 layout 动画，避免抖动 */
+	/** 容器尺寸正在变化时设为 true，指示器直接跟到位、不做滑动，避免抖动 */
 	suppressLayoutAnimation?: boolean;
 }
 
+interface IndicatorBox {
+	readonly left: number;
+	readonly width: number;
+	/** 第一次量到位置时不滑动，否则指示器会从左边飞进来。 */
+	readonly animate: boolean;
+}
+
+/**
+ * 选中块是一枚绝对定位的胶囊，切换时只量一次选中按钮的位置，滑动交给 CSS transition
+ * （transform 和 width），不走 JS 动画库的布局测量。
+ */
 export function SegmentedControl<T extends string>({
 	items,
 	value,
@@ -34,7 +44,36 @@ export function SegmentedControl<T extends string>({
 	className,
 	suppressLayoutAnimation = false,
 }: SegmentedControlProps<T>): JSX.Element {
-	const layoutId = useId();
+	const buttons = useRef(new Map<T, HTMLButtonElement>());
+	const [box, setBox] = useState<IndicatorBox | null>(null);
+	// 只在影响按钮宽度的内容变了才重新量；items 每次渲染都是新数组。
+	const itemsKey = items
+		.map((item) => [item.key, item.label, item.icon ?? "", item.count ?? 0, item.badge ?? 0].join("\u0000"))
+		.join("\u0001");
+
+	useLayoutEffect(() => {
+		const place = (animate: boolean): void => {
+			const active = buttons.current.get(value);
+			if (!active) {
+				setBox(null);
+				return;
+			}
+			const next = { left: active.offsetLeft, width: active.offsetWidth };
+			setBox((current) =>
+				current && current.left === next.left && current.width === next.width
+					? current
+					: { ...next, animate: animate && current !== null },
+			);
+		};
+		place(true);
+		const container = buttons.current.get(value)?.parentElement;
+		if (!container || typeof ResizeObserver === "undefined") return;
+		// 标签文字或容器宽度变了：直接跟到位，不滑动。
+		const observer = new ResizeObserver(() => place(false));
+		observer.observe(container);
+		return () => observer.disconnect();
+		// biome-ignore lint/correctness/useExhaustiveDependencies: itemsKey stands for the items' widths.
+	}, [value, itemsKey]);
 
 	return (
 		<div
@@ -43,34 +82,36 @@ export function SegmentedControl<T extends string>({
 				className,
 			)}
 		>
+			{box && box.width > 0 ? (
+				<span
+					aria-hidden
+					data-segment-indicator
+					className={cn(
+						"pointer-events-none absolute bottom-[2px] left-0 top-[2px] rounded-[6px] bg-background shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_0.5px_rgba(0,0,0,0.04)] ring-[0.5px] ring-inset ring-primary/30 dark:bg-white/[0.12] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)]",
+						box.animate &&
+							!suppressLayoutAnimation &&
+							"transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none",
+					)}
+					style={{ width: box.width, transform: `translateX(${box.left}px)` }}
+				/>
+			) : null}
 			{items.map(({ key, label, icon, badge, count }) => {
 				const active = value === key;
 				return (
 					<button
 						key={key}
+						ref={(element) => {
+							if (element) buttons.current.set(key, element);
+							else buttons.current.delete(key);
+						}}
 						type="button"
 						onClick={() => onChange(key)}
 						className={cn(
-							"relative flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 py-[3px] text-[11px] font-medium leading-[16px] transition-colors duration-150 select-none",
+							"group relative flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 py-[3px] text-[11px] font-medium leading-[16px] transition-colors duration-150 select-none",
 							active ? "text-foreground" : "text-muted-foreground hover:text-foreground/70",
 						)}
 					>
-						{active && (
-							<motion.span
-								layoutId={`seg-indicator-${layoutId}`}
-								className="absolute inset-0 rounded-[6px] bg-background shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_0.5px_rgba(0,0,0,0.04)] ring-[0.5px] ring-inset ring-primary/30 dark:bg-white/[0.12] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
-								transition={
-									suppressLayoutAnimation
-										? { duration: 0 }
-										: { type: "spring", stiffness: 480, damping: 32, mass: 0.8 }
-								}
-							/>
-						)}
-						<motion.span
-							className="relative z-10 flex items-center gap-1"
-							whileTap={{ scale: 0.93 }}
-							transition={{ type: "spring", stiffness: 500, damping: 24 }}
-						>
+						<span className="relative z-10 flex items-center gap-1 transition-transform duration-100 group-active:scale-[0.93] motion-reduce:transition-none">
 							{icon && <span className={cn(icon, "h-3 w-3")} />}
 							{label}
 							{count && count > 0 ? (
@@ -81,7 +122,7 @@ export function SegmentedControl<T extends string>({
 									{badge > 99 ? "99+" : badge}
 								</span>
 							) : null}
-						</motion.span>
+						</span>
 					</button>
 				);
 			})}

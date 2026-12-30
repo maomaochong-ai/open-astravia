@@ -46,6 +46,14 @@ describe("TabBar active outline", () => {
 		});
 	}
 
+	it("fades the active outline in on a tab switch, but not while the panel is being resized", () => {
+		renderBar(true);
+		expect(host.querySelector("[data-active-tab-indicator]")?.className).not.toContain("animate-in");
+
+		renderBar(false);
+		expect(host.querySelector("[data-active-tab-indicator]")?.className).toContain("animate-in");
+	});
+
 	it("keeps the three-sided outline after resizing stops changing the tab width", () => {
 		renderBar(false);
 		expect(host.querySelector("[data-connected-tab-outline]")).not.toBeNull();

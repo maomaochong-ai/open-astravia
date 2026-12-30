@@ -1,18 +1,13 @@
+import { GlassButton } from "@astravia-org/ui/glass-button";
 import { cn } from "@astravia-org/ui/utils";
-import {
-	type CSSProperties,
-	type JSX,
-	type ReactNode,
-	useEffect,
-	useState,
-} from "react";
+import { type CSSProperties, type JSX, type ReactNode, useEffect, useState } from "react";
 
 /** Content must overflow at least this much before rails appear. */
 const MIN_OVERFLOW = 240;
-/** Distance from an edge that counts as "at edge" (hide that side's rail). */
+/** Distance from an edge that counts as "at edge" (hide that side's button). */
 const EDGE_THRESHOLD = 8;
-/** Expanded rail height (px). Collapse animates to 0. */
-const RAIL_HEIGHT_PX = 18;
+/** Gap (px) between a button and the list edge (or the overlay covering it). */
+const EDGE_GAP = 4;
 
 export interface QuickScrollLabels {
 	bottom: string;
@@ -20,6 +15,8 @@ export interface QuickScrollLabels {
 }
 
 export interface QuickScrollOverlayProps {
+	/** Height (px) covered by an overlay at the bottom. The bottom button floats above it. */
+	bottomInset?: number;
 	children: ReactNode;
 	className?: string;
 	labels: QuickScrollLabels;
@@ -35,11 +32,12 @@ interface QuickScrollVisibility {
 const HIDDEN: QuickScrollVisibility = { showBottom: false, showTop: false };
 
 /**
- * Layout rails above/below a scroll list (not a floating overlay).
- * Each rail collapses its height to 0 when the viewport is at that edge,
- * so the list reclaims space with a smooth transition.
+ * Small floating buttons that jump to the top / bottom of a scroll list.
+ * They take no layout space, and each shows only while the list is hovered (or the button is
+ * focused) and there is more content on its side.
  */
 export function QuickScrollOverlay({
+	bottomInset = 0,
 	children,
 	className,
 	labels,
@@ -62,9 +60,7 @@ export function QuickScrollOverlay({
 				showTop: enabled && scrollElement.scrollTop > EDGE_THRESHOLD,
 			};
 			setVisibility((current) =>
-				current.showBottom === next.showBottom && current.showTop === next.showTop
-					? current
-					: next,
+				current.showBottom === next.showBottom && current.showTop === next.showTop ? current : next,
 			);
 		};
 
@@ -117,17 +113,22 @@ export function QuickScrollOverlay({
 	};
 
 	return (
-		<div className={cn("flex min-h-0 flex-col overflow-hidden", className)} style={style}>
-			<QuickScrollRail
+		<div
+			className={cn("group/quick-scroll relative flex min-h-0 flex-col overflow-hidden", className)}
+			style={style}
+		>
+			<QuickScrollButton
 				edge="top"
 				label={labels.top}
+				offset={EDGE_GAP}
 				visible={visibility.showTop}
 				onClick={() => scrollTo(0)}
 			/>
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
-			<QuickScrollRail
+			<QuickScrollButton
 				edge="bottom"
 				label={labels.bottom}
+				offset={bottomInset > 0 ? bottomInset : EDGE_GAP}
 				visible={visibility.showBottom}
 				onClick={() => scrollTo(scrollElement?.scrollHeight ?? 0)}
 			/>
@@ -135,54 +136,46 @@ export function QuickScrollOverlay({
 	);
 }
 
-interface QuickScrollRailProps {
+interface QuickScrollButtonProps {
 	edge: "bottom" | "top";
 	label: string;
+	/** Distance (px) from that edge of the list. */
+	offset: number;
 	onClick: () => void;
 	visible: boolean;
 }
 
-function QuickScrollRail({ edge, label, onClick, visible }: QuickScrollRailProps): JSX.Element {
-	// Animate the wrapper height so the list flex area grows/shrinks with the rail.
-	// The button keeps a fixed paint height and is clipped while collapsing.
-	// Visual language: edge affordance only — no card chrome (border/radius/fill/blur).
-	// Matches sidebar list density: muted chevron + soft hover wash, same as session rows.
+function QuickScrollButton({ edge, label, offset, onClick, visible }: QuickScrollButtonProps): JSX.Element {
 	return (
-		<div
-			aria-hidden={!visible}
+		<GlassButton
+			aria-label={label}
+			data-quick-scroll=""
+			blur={false}
 			className={cn(
-				"shrink-0 overflow-hidden",
-				"transition-[height,opacity] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)]",
-				"motion-reduce:transition-none",
-				visible ? "opacity-100" : "opacity-0",
+				"absolute left-1/2 z-10 h-5 w-8 -translate-x-1/2 text-muted-foreground hover:text-foreground",
+				// 没有玻璃亮边时靠一圈细边和列表分开；macOS 深色有亮边，不再描边。非 mac 深色的细边在应用的 styles.css 里补。
+				"border-[0.5px] border-foreground/15 dark:border-transparent",
+				"[--quick-scroll-fill:var(--background)] dark:[--quick-scroll-fill:color-mix(in_srgb,var(--foreground)_12%,var(--background))]",
+				"opacity-0 transition-opacity duration-150 disabled:opacity-0",
+				"group-hover/quick-scroll:enabled:opacity-100 focus-visible:opacity-100",
 			)}
-			style={{ height: visible ? RAIL_HEIGHT_PX : 0 }}
-		>
-			<button
-				type="button"
-				aria-label={label}
-				tabIndex={visible ? 0 : -1}
-				disabled={!visible}
-				className={cn(
-					"flex w-full items-center justify-center",
-					"text-muted-foreground/35",
-					"transition-colors duration-150",
-					"hover:bg-accent/40 hover:text-muted-foreground/70",
-					"disabled:pointer-events-none",
-				)}
-				style={{ height: RAIL_HEIGHT_PX }}
-				onClick={onClick}
-			>
+			disabled={!visible}
+			icon={
 				<span
 					aria-hidden="true"
 					className={cn(
 						"h-3 w-3",
-						edge === "top"
-							? "icon-[solar--alt-arrow-up-linear]"
-							: "icon-[solar--alt-arrow-down-linear]",
+						edge === "top" ? "icon-[solar--alt-arrow-up-linear]" : "icon-[solar--alt-arrow-down-linear]",
 					)}
 				/>
-			</button>
-		</div>
+			}
+			// 实色底：它压在列表文字上，半透明会和文字叠在一起。玻璃的亮边与投影只在 macOS 深色下有，
+			// 由 GlassButton 与应用的平台样式决定，其余情况就是一块实心。
+			style={{
+				[edge]: offset,
+				backgroundColor: "var(--quick-scroll-fill)",
+			}}
+			onClick={onClick}
+		/>
 	);
 }

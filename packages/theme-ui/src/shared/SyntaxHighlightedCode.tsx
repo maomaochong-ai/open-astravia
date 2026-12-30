@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
-import { codeToHtml } from "shiki";
+import { highlightCodeToHtml } from "./shiki-highlighter";
 
 export interface SyntaxHighlightedCodeProps {
 	code: string;
@@ -25,8 +25,43 @@ const HTML_CACHE = new Map<string, string>();
 const MAX_CACHE_ENTRIES = 128;
 const MAX_CACHE_UNITS = 4_000_000;
 const MAX_ENTRY_UNITS = 256_000;
+const IDLE_TRIM_DELAY_MS = 120_000;
+const IDLE_TRIM_MAX_ENTRIES = 16;
+const IDLE_TRIM_MAX_UNITS = 512_000;
 let cacheUnits = 0;
+let idleTrimTimer: ReturnType<typeof setTimeout> | null = null;
 const VIEWPORT_ROOT_MARGIN = "400px 0px";
+
+function trimCacheTo(maxEntries: number, maxUnits: number): void {
+	while (HTML_CACHE.size > maxEntries || cacheUnits > maxUnits) {
+		const oldest = HTML_CACHE.keys().next().value;
+		if (oldest === undefined) return;
+		cacheUnits -= oldest.length + (HTML_CACHE.get(oldest)?.length ?? 0);
+		HTML_CACHE.delete(oldest);
+	}
+}
+
+function scheduleIdleTrim(): void {
+	if (idleTrimTimer !== null) clearTimeout(idleTrimTimer);
+	if (HTML_CACHE.size <= IDLE_TRIM_MAX_ENTRIES && cacheUnits <= IDLE_TRIM_MAX_UNITS) {
+		idleTrimTimer = null;
+		return;
+	}
+	idleTrimTimer = setTimeout(() => {
+		idleTrimTimer = null;
+		trimCacheTo(IDLE_TRIM_MAX_ENTRIES, IDLE_TRIM_MAX_UNITS);
+	}, IDLE_TRIM_DELAY_MS);
+	(idleTrimTimer as unknown as { unref?: () => void }).unref?.();
+}
+
+export function clearHighlightHtmlCache(): void {
+	if (idleTrimTimer !== null) {
+		clearTimeout(idleTrimTimer);
+		idleTrimTimer = null;
+	}
+	HTML_CACHE.clear();
+	cacheUnits = 0;
+}
 
 function putCache(key: string, html: string): void {
 	const previous = HTML_CACHE.get(key);
@@ -34,14 +69,10 @@ function putCache(key: string, html: string): void {
 		cacheUnits -= key.length + previous.length;
 		HTML_CACHE.delete(key);
 	}
-	while (HTML_CACHE.size >= MAX_CACHE_ENTRIES || cacheUnits + key.length + html.length > MAX_CACHE_UNITS) {
-		const oldest = HTML_CACHE.keys().next().value;
-		if (oldest === undefined) return;
-		cacheUnits -= oldest.length + (HTML_CACHE.get(oldest)?.length ?? 0);
-		HTML_CACHE.delete(oldest);
-	}
+	trimCacheTo(MAX_CACHE_ENTRIES - 1, Math.max(0, MAX_CACHE_UNITS - key.length - html.length));
 	HTML_CACHE.set(key, html);
 	cacheUnits += key.length + html.length;
+	scheduleIdleTrim();
 }
 
 /** Limit grammar work and generated spans; the full source remains readable/copyable. */
@@ -57,8 +88,25 @@ function withinHighlightBudget(code: string, lang: string): boolean {
 	return true;
 }
 
+/**
+ * 用双 32 位哈希 + 长度作为缓存键，避免把最高 30K 字符的原始代码正文整份复制进 Map key，
+ * 减少约一半字符串内存占用。
+ */
+function hashCodeContent(code: string): string {
+	let h1 = 0x811c9dc5;
+	let h2 = 0x9e3779b1;
+	for (let i = 0; i < code.length; i++) {
+		const ch = code.charCodeAt(i);
+		h1 = Math.imul(h1 ^ ch, 0x01000193);
+		h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
+	}
+	h1 ^= h1 >>> 16;
+	h2 ^= h2 >>> 13;
+	return `${code.length.toString(36)}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+}
+
 function cacheKeyFor(theme: string, language: string, code: string): string {
-	return JSON.stringify([theme, language, code]);
+	return `${theme}\0${language}\0${hashCodeContent(code)}`;
 }
 
 function PlainCode({ code, fontSizeClass }: { code: string; fontSizeClass: string }): JSX.Element {
@@ -119,10 +167,7 @@ export function SyntaxHighlightedCode({
 	useEffect(() => {
 		if (live || !eligible || !inView || HTML_CACHE.has(cacheKey)) return;
 		let cancelled = false;
-		codeToHtml(code, {
-			lang: language,
-			theme: theme === "dark" ? "github-dark-default" : "github-light-default",
-		})
+		highlightCodeToHtml(code, language, theme)
 			.then((result) => {
 				putCache(cacheKey, result.length <= MAX_ENTRY_UNITS ? result : "");
 				if (!cancelled) forceRender((tick) => tick + 1);

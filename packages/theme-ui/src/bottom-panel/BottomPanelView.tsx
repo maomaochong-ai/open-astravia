@@ -47,7 +47,12 @@ export function BottomPanelFrame({ children, className, ...props }: BottomPanelF
 		>
 			<ThemeSurface slot="bottomPanel.panel" />
 			<ActivityStatusDotStyles />
-			<div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">{children}</div>
+			<div
+				className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]"
+				data-resize-pin="start"
+			>
+				{children}
+			</div>
 		</div>
 	);
 }

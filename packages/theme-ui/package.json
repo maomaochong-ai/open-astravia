@@ -300,6 +300,10 @@
 			"types": "./src/chat/AtPanelView.tsx",
 			"import": "./src/chat/AtPanelView.tsx"
 		},
+		"./chat/ansi": {
+			"types": "./src/chat/ansi.tsx",
+			"import": "./src/chat/ansi.tsx"
+		},
 		"./chat/BashTerminalCard": {
 			"types": "./src/chat/BashTerminalCard.tsx",
 			"import": "./src/chat/BashTerminalCard.tsx"
@@ -547,6 +551,10 @@
 		"./file-preview/PreviewBodyView": {
 			"types": "./src/file-preview/PreviewBodyView.tsx",
 			"import": "./src/file-preview/PreviewBodyView.tsx"
+		},
+		"./file-preview/PreviewConsentView": {
+			"types": "./src/file-preview/PreviewConsentView.tsx",
+			"import": "./src/file-preview/PreviewConsentView.tsx"
 		},
 		"./file-preview/PreviewErrorBoundary": {
 			"types": "./src/file-preview/PreviewErrorBoundary.tsx",

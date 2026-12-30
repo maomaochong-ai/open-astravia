@@ -1,4 +1,6 @@
+import { cn } from "@astravia-org/ui";
 import type { JSX } from "react";
+import { settingRowDividerClass } from "../settings/SettingChrome";
 
 /** skipped / missed 是「未执行」：前者因上次仍在运行，后者因应用未运行或系统休眠。 */
 export type ExecutionHistoryStatus = "success" | "failed" | "running" | "aborted" | "skipped" | "missed";
@@ -7,6 +9,7 @@ export interface ExecutionHistoryRecordView {
 	readonly durationLabel: string | null;
 	readonly error: string | undefined;
 	readonly id: string;
+	readonly hasDetails?: boolean;
 	readonly hasSession: boolean;
 	readonly preview: string;
 	readonly startedAtLabel: string;
@@ -50,13 +53,14 @@ export function ExecutionHistoryView({
 				</div>
 			) : (
 				<div>
-					{records.map((record, index) => (
+					{records.map((record) => (
 						<div
 							key={record.id}
 							onClick={() => onOpenRecord(record.id)}
-							className={`group flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-accent/50 ${
-								index > 0 ? "border-t border-border" : ""
-							}`}
+							className={cn(
+								"group flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-accent/50",
+								settingRowDividerClass,
+							)}
 						>
 							<StatusDot status={record.status} />
 
@@ -70,6 +74,7 @@ export function ExecutionHistoryView({
 								</div>
 								{record.preview && (
 									<p
+										title={record.preview}
 										className={`mt-0.5 truncate text-xs ${record.error ? "text-destructive" : "text-muted-foreground/50"}`}
 									>
 										{record.preview}
@@ -77,7 +82,7 @@ export function ExecutionHistoryView({
 								)}
 							</div>
 
-							{record.hasSession && (
+							{(record.hasSession || record.hasDetails) && (
 								<span className="icon-[mdi--chevron-right] text-[16px] text-muted-foreground/50 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
 							)}
 						</div>
@@ -90,12 +95,7 @@ export function ExecutionHistoryView({
 	if (embedded) {
 		return (
 			<div className="flex min-h-0 flex-1 flex-col">
-				<ExecutionHistoryHeader
-					count={records.length}
-					compact
-					labels={labels}
-					onRefresh={onRefresh}
-				/>
+				<ExecutionHistoryHeader count={records.length} compact labels={labels} onRefresh={onRefresh} />
 				<div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
 			</div>
 		);

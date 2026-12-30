@@ -36,6 +36,20 @@ function render(value: string, options: readonly MotionSelectOption[]): HTMLButt
 	return trigger;
 }
 
+function openMenu(trigger: HTMLButtonElement): void {
+	act(() => {
+		trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+	});
+}
+
+function menu(): HTMLElement | null {
+	return document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
+}
+
+function menuItems(root: ParentNode = document): HTMLElement[] {
+	return [...root.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+}
+
 const OPTIONS: MotionSelectOption[] = [
 	{ value: "auto", label: "Automatic" },
 	{ value: "a1", label: "image-1", group: "Service A" },
@@ -43,16 +57,37 @@ const OPTIONS: MotionSelectOption[] = [
 	{ value: "b1", label: "image-1", group: "Service B" },
 ];
 
+describe("MotionSelect menu", () => {
+	it("opens the glass dropdown menu, marks the current option and closes after picking another", () => {
+		const trigger = render("en", [
+			{ value: "en", label: "English" },
+			{ value: "zh", label: "Chinese" },
+			{ value: "fr", label: "French", disabled: true },
+		]);
+		openMenu(trigger);
+
+		expect(menu()?.dataset.variant).toBe("glass");
+		expect(menuItems().map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+
+		act(() => menuItems()[2]?.click());
+		expect(trigger.textContent).toBe("English");
+
+		act(() => menuItems()[1]?.click());
+		expect(trigger.textContent).toBe("Chinese");
+		expect(menu()).toBeNull();
+	});
+});
+
 describe("MotionSelect groups", () => {
 	it("lists options under their group and selects the picked one", () => {
 		const trigger = render("auto", OPTIONS);
-		act(() => trigger.click());
+		openMenu(trigger);
 
-		const groups = [...document.querySelectorAll('[role="group"]')];
+		const groups = [...document.querySelectorAll('[role="group"][aria-label]')];
 		expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["Service A", "Service B"]);
-		expect(groups.map((group) => group.querySelectorAll("button").length)).toEqual([2, 1]);
+		expect(groups.map((group) => menuItems(group).length)).toEqual([2, 1]);
 
-		act(() => groups[1]?.querySelector("button")?.click());
+		act(() => menuItems(groups[1])[0]?.click());
 		expect(trigger.textContent).toBe("Service B · image-1");
 	});
 

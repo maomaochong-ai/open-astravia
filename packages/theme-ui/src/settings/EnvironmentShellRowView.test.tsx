@@ -10,6 +10,11 @@ import {
 } from "./EnvironmentShellRowView";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+globalThis.ResizeObserver ??= class {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+};
 
 const mounted: Array<{ root: Root; container: HTMLDivElement }> = [];
 
@@ -87,24 +92,26 @@ function triggerLabel(container: HTMLElement): string {
 	return container.querySelector(`button[aria-label="${labels.title}"]`)?.textContent?.trim() ?? "";
 }
 
-/** 展开下拉（Popover 走 portal，要查 document.body），返回全部选项文案。 */
-function openOptions(container: HTMLElement): string[] {
+/** 展开下拉（菜单走 portal，要查 document.body），返回全部选项。 */
+function openMenuItems(container: HTMLElement): HTMLElement[] {
 	const trigger = container.querySelector(`button[aria-label="${labels.title}"]`);
-	act(() => (trigger as HTMLButtonElement).click());
-	const panel = document.body.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]');
-	const items = Array.from(panel?.querySelectorAll("button") ?? []).filter(
-		(button) => button !== trigger && button.textContent !== labels.change,
-	);
-	return items.map((button) => button.textContent?.replace(/\s+/g, " ").trim() ?? "");
+	act(() => {
+		trigger?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+	});
+	return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+}
+
+function optionText(item: HTMLElement): string {
+	return item.textContent?.replace(/\s+/g, " ").trim() ?? "";
+}
+
+function openOptions(container: HTMLElement): string[] {
+	return openMenuItems(container).map(optionText);
 }
 
 /** 在下拉里点某个选项。 */
 function pickOption(container: HTMLElement, label: string): void {
-	const trigger = container.querySelector(`button[aria-label="${labels.title}"]`);
-	act(() => (trigger as HTMLButtonElement).click());
-	const item = Array.from(document.body.querySelectorAll("button")).find(
-		(button) => button !== trigger && (button.textContent?.replace(/\s+/g, " ").trim() ?? "") === label,
-	);
+	const item = openMenuItems(container).find((candidate) => optionText(candidate) === label);
 	act(() => item?.click());
 }
 

@@ -5,12 +5,13 @@ export interface SessionContextMenuViewLabels {
 	pin: string;
 	rename: string;
 	openInFolder: string;
+	copySessionId?: string;
 	archive?: string;
 	delete: string;
 }
 
 export interface SessionContextMenuViewProps {
-	/** True when the session is currently archived; shows only unarchive and delete. */
+	/** True when the session is currently archived; shows only copy id, unarchive and delete. */
 	archived?: boolean;
 	canDelete: boolean;
 	/**
@@ -23,6 +24,8 @@ export interface SessionContextMenuViewProps {
 	/** 挂在「重命名」之后的附加节点，例如标签二级菜单。 */
 	extraItems?: readonly ContextMenuNode[];
 	onClose: () => void;
+	/** Shown together with `labels.copySessionId`, for archived sessions too. */
+	onCopySessionId?: () => void;
 	onDelete: () => void;
 	onOpenInFolder: () => void;
 	onRename: () => void;
@@ -40,6 +43,7 @@ export function SessionContextMenuView({
 	labels,
 	extraItems,
 	onClose,
+	onCopySessionId,
 	onDelete,
 	onOpenInFolder,
 	onRename,
@@ -49,7 +53,20 @@ export function SessionContextMenuView({
 	y,
 }: SessionContextMenuViewProps): JSX.Element {
 	const items: ContextMenuNode[] = [];
+	const copySessionIdItems: ContextMenuNode[] =
+		onCopySessionId && labels.copySessionId
+			? [
+					{
+						kind: "item",
+						id: "copy-session-id",
+						label: labels.copySessionId,
+						iconClassName: "icon-[solar--copy-linear]",
+						onSelect: onCopySessionId,
+					},
+				]
+			: [];
 	if (archived) {
+		items.push(...copySessionIdItems);
 		if (onToggleArchive && labels.archive) {
 			items.push({
 				kind: "item",
@@ -98,6 +115,7 @@ export function SessionContextMenuView({
 			onSelect: onOpenInFolder,
 		});
 	}
+	items.push(...copySessionIdItems);
 	if (onToggleArchive && labels.archive) {
 		items.push({
 			kind: "item",

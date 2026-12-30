@@ -12,7 +12,7 @@ export { CodeBlockCopyButtonView } from "./CodeBlockCopyButton";
 export type { CollapsePanelProps } from "./CollapsePanel";
 export { CollapsePanel } from "./CollapsePanel";
 export type { ContextMenuNode, ContextMenuViewProps } from "./ContextMenuView";
-export { ContextMenuView } from "./ContextMenuView";
+export { ContextMenuNodes, ContextMenuView } from "./ContextMenuView";
 export { ExperimentalBadge } from "./ExperimentalBadge";
 export type { FileIconThemeProviderProps } from "./FileIconThemeContext";
 export { FileIconThemeProvider, useFileIconThemeId } from "./FileIconThemeContext";

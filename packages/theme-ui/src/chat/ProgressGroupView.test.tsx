@@ -109,6 +109,60 @@ describe("运行中的工具组", () => {
 	});
 });
 
+describe("吸顶的标题行", () => {
+	const group = (expanded: boolean, onToggle: (trigger: HTMLElement) => void) =>
+		act(() =>
+			root.render(
+				<ProgressGroup.Root blockCount={1} done expanded={expanded} onToggle={onToggle}>
+					<ProgressGroup.Frame data-frame="">
+						<ProgressGroup.StickyHeader>
+							<ProgressGroup.Trigger>工作过程</ProgressGroup.Trigger>
+						</ProgressGroup.StickyHeader>
+						<ProgressGroup.Content>
+							<span data-step="a" />
+						</ProgressGroup.Content>
+					</ProgressGroup.Frame>
+				</ProgressGroup.Root>,
+			),
+		);
+	const header = () => host.querySelector<HTMLElement>("[data-progress-group-sticky]");
+	const placeFrameAt = (top: number) => {
+		const frame = host.querySelector<HTMLElement>("[data-frame]");
+		if (frame) frame.getBoundingClientRect = () => new DOMRect(0, top, 100, 1000);
+	};
+	const closedAtOnce = () => row("a")?.closest(".hidden") !== null;
+
+	it("只在展开时吸顶", () => {
+		group(false, () => {});
+		expect(header()?.dataset.progressGroupSticky).toBe("off");
+		expect(header()?.querySelector("[data-progress-group-surface]")).toBeNull();
+		group(true, () => {});
+		expect(header()?.dataset.progressGroupSticky).toBe("on");
+		// 玻璃胶囊只是外观：不能多出一个可聚焦、可朗读的按钮。
+		const surface = header()?.querySelector<HTMLButtonElement>("[data-progress-group-surface]");
+		expect(surface?.getAttribute("aria-hidden")).toBe("true");
+		expect(surface?.tabIndex).toBe(-1);
+	});
+
+	it.each([
+		["吸住时收起，步骤当次就让出高度", -800, true],
+		["没吸住时收起，仍播高度动画", 0, false],
+	])("%s", (_name, frameTop, atOnce) => {
+		// 宿主靠交回来的这一行在高度变化时保持它不动。
+		let pressed: HTMLElement | null = null;
+		const onToggle = (trigger: HTMLElement) => {
+			pressed = trigger;
+			group(false, onToggle);
+		};
+		group(true, onToggle);
+		placeFrameAt(frameTop);
+		act(() => host.querySelector("button")?.click());
+		expect(pressed).toBe(host.querySelector("button"));
+		expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
+		expect(closedAtOnce()).toBe(atOnce);
+	});
+});
+
 describe("SegmentShell", () => {
 	it("入场只在挂载时决定，之后切换不重挂内容", () => {
 		act(() => root.render(<SegmentShell animateIn>text</SegmentShell>));

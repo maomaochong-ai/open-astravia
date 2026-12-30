@@ -1,0 +1,53 @@
+/* 展开的过程折叠块：标题行在块内始终可见，随时能收起。
+ *
+ * 是否吸住由 scroll-state 容器查询判断，滚动时不跑 JS。会话背景可能是毛玻璃或自定义图，
+ * 所以不铺整条底色，只在吸住时给标题本身垫一颗玻璃胶囊。 */
+/* 标题与块的顶边重合：滚动模型按块的位置对齐标题（useMessageFeedScrollModel 的 toggleInPlace）。 */
+[data-progress-group-sticky] {
+	display: flex;
+	width: fit-content;
+	max-width: 100%;
+}
+
+[data-progress-group-sticky="on"] {
+	position: sticky;
+	/* 消息流给出让开顶栏与渐隐的位置（message-feed-fade.css），已扣掉滚动容器 16px 的上内边距。 */
+	top: var(--message-feed-sticky-top, -8px);
+	z-index: 5;
+	container-type: scroll-state;
+	/* 胶囊探出标题的部分不挡下面步骤的点击。 */
+	pointer-events: none;
+}
+
+[data-progress-group-sticky="on"] > :not([data-progress-group-surface]) {
+	pointer-events: auto;
+}
+
+/* 垫在标题后面的玻璃胶囊，底色与悬停见 message-feed-floating.css。 */
+[data-progress-group-surface] {
+	position: absolute;
+	inset: 0 auto 0 -12px;
+	z-index: -1;
+	display: none;
+	width: calc(100% + 24px);
+	height: auto;
+	pointer-events: none;
+}
+
+@container scroll-state(stuck: top) {
+	[data-progress-group-surface] {
+		display: block;
+	}
+
+	[data-progress-group-title="done"] {
+		color: var(--foreground);
+	}
+
+	[data-progress-group-chevron] {
+		color: color-mix(in srgb, var(--foreground) 60%, transparent);
+	}
+
+	[data-progress-group-sticky="on"]:hover [data-progress-group-chevron] {
+		color: var(--foreground);
+	}
+}

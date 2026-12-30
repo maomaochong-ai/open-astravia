@@ -42,4 +42,15 @@ describe("ProjectsPanelView 滚动容器", () => {
 		expect(scroller?.className).toContain("overflow-x-hidden");
 		expect(scroller?.className).toContain("overflow-y-auto");
 	});
+
+	it("「回到顶部」与「去底部」都浮在列表上，不占列表高度", () => {
+		const container = document.createElement("div");
+		container.innerHTML = renderToStaticMarkup(<ProjectsPanelView {...baseProps} />);
+		const toTop = container.querySelector<HTMLElement>('[aria-label="Top"]');
+		const toBottom = container.querySelector<HTMLElement>('[aria-label="Bottom"]');
+		expect(toTop?.className).toContain("absolute");
+		expect(toTop?.style.top).toBe("4px");
+		expect(toBottom?.className).toContain("absolute");
+		expect(toBottom?.style.bottom).toBe("4px");
+	});
 });

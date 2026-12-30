@@ -6,6 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { StorageSettingsView, type StorageSettingsViewProps } from "./StorageSettingsView";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+globalThis.ResizeObserver ??= class {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+};
 
 const mounted: Array<{ root: Root; container: HTMLDivElement }> = [];
 

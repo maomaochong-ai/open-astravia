@@ -1,6 +1,6 @@
 import { cn, GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@astravia-org/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
-import { type JSX, type ReactNode, useRef } from "react";
+import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import "./command-menu.css";
@@ -16,6 +16,9 @@ import "./command-menu.css";
  * 由宿主负责，本组件只处理点击遮罩关闭。
  * 面板顶部对齐而非垂直居中：内容条数会变，垂直居中会让头部随内容上下跳。
  */
+
+/** 关闭后最迟多久清掉面板，略长于退场动画。 */
+const EXIT_DEADLINE_MS = 400;
 
 export interface SplashPanelProps {
 	readonly open: boolean;
@@ -42,8 +45,20 @@ export function SplashPanel({
 }: SplashPanelProps): JSX.Element {
 	const overlayRef = useRef<HTMLDivElement | null>(null);
 
+	// 进场动画还没起步就关闭时，motion 不会报告退场结束，透明的全屏遮罩会一直挡住窗口。
+	// 到点换掉 key 整个重建；正常退场时里面早已清空，这一步没有可见变化。
+	const [generation, setGeneration] = useState(0);
+	const wasOpenRef = useRef(open);
+	useEffect(() => {
+		const closing = wasOpenRef.current && !open;
+		wasOpenRef.current = open;
+		if (!closing) return;
+		const timer = setTimeout(() => setGeneration((value) => value + 1), EXIT_DEADLINE_MS);
+		return () => clearTimeout(timer);
+	}, [open]);
+
 	return createPortal(
-		<AnimatePresence>
+		<AnimatePresence key={generation}>
 			{open && (
 				<motion.div
 					ref={overlayRef}
@@ -52,8 +67,9 @@ export function SplashPanel({
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.14 }}
 					// 与 CommandMenuView / ConfirmDialogView 同因：portal 到 body 后需显式恢复指针事件。
+					data-slot="splash-overlay"
 					className={cn(
-						// no-drag：窗口顶部是 -webkit-app-region: drag，系统会抢走那里的鼠标事件，
+						// no-drag
 						// 蒙层盖在上面也点不掉。标成 no-drag 后这块空白才归页面，与文件预览等模态一致。
 						"no-drag pointer-events-auto fixed inset-0 z-[100] flex items-start justify-center pt-[12vh]",
 						OVERLAY_BACKDROP_CLASS,

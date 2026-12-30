@@ -18,6 +18,12 @@ export type {
 } from "./ExecutionHistoryView";
 export { ExecutionHistoryView } from "./ExecutionHistoryView";
 export type {
+	ExecutionRecordDetailView,
+	ExecutionRecordStageViewLabels,
+	ExecutionRecordStageViewProps,
+} from "./ExecutionRecordStageView";
+export { ExecutionRecordStageView } from "./ExecutionRecordStageView";
+export type {
 	TaskListItemTone,
 	TaskListItemView,
 	TaskListViewProps,

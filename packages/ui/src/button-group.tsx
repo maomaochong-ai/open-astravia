@@ -1,4 +1,5 @@
 import * as React from "react";
+import { type GlassSurfaceVariant, glassSurfaceClass } from "./glass-surface";
 import { cn } from "./utils";
 
 /**
@@ -18,7 +19,7 @@ import { cn } from "./utils";
  */
 
 export type ButtonGroupShape = "pill" | "square";
-export type ButtonGroupVariant = "glass" | "flat" | "ghost";
+export type ButtonGroupVariant = GlassSurfaceVariant;
 
 const ShapeContext = React.createContext<ButtonGroupShape>("pill");
 const InGroupContext = React.createContext(false);
@@ -55,11 +56,7 @@ function ButtonGroup({
 				className={cn(
 					"inline-flex items-center p-0.5",
 					shape === "square" ? "rounded-xl" : "rounded-full",
-					"shadow-none",
-					variant !== "ghost" && "bg-foreground/[0.06] dark:bg-white/[0.08]",
-					variant === "glass" &&
-						"dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-1px_0_rgb(255_255_255/0.05),inset_0_0_20px_rgb(255_255_255/0.03),0_8px_32px_rgb(0_0_0/0.18)]",
-					variant === "glass" && blur && "backdrop-blur-md backdrop-saturate-150",
+					glassSurfaceClass(variant, blur),
 					// 幽灵态没有容器底，分隔线会悬空，一并去掉。
 					variant === "ghost" && "*:before:hidden",
 					className,

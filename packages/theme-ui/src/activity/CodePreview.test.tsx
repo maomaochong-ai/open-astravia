@@ -4,9 +4,18 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CODE_PREVIEW_HIGHLIGHT_LIMIT, CodePreview } from "./CodePreview";
 
-vi.mock("shiki", () => ({
-	codeToHtml: vi.fn(async (content: string) => `<pre data-highlighted>${content.length}</pre>`),
-}));
+const shiki = vi.hoisted(() => {
+	const codeToHtml = vi.fn(async (content: string) => `<pre data-highlighted>${content.length}</pre>`);
+	return {
+		codeToHtml,
+		createHighlighter: vi.fn(async () => ({
+			loadLanguage: vi.fn(async () => undefined),
+			codeToHtml,
+			dispose: vi.fn(),
+		})),
+	};
+});
+vi.mock("shiki", () => shiki);
 
 vi.mock("../file-preview/ReadonlyCodeView", () => ({
 	ReadonlyCodeView: ({ content }: { content: string }) => (
@@ -38,8 +47,7 @@ describe("CodePreview large-file threshold", () => {
 		const content = "x".repeat(CODE_PREVIEW_HIGHLIGHT_LIMIT + 1);
 		const rendered = render(content);
 		expect(rendered.querySelector("[data-testid='readonly-code-view']")?.textContent).toBe(String(content.length));
-		const { codeToHtml } = await import("shiki");
-		expect(codeToHtml).not.toHaveBeenCalled();
+		expect(shiki.codeToHtml).not.toHaveBeenCalled();
 	});
 
 	it("still highlights sources at or below the limit", async () => {

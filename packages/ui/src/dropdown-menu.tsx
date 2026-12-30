@@ -77,11 +77,13 @@ function DropdownMenuContent({
  * 高亮用前景色叠加而不是 `accent`：部分主题的 `accent` 比菜单底色还暗，悬停会像凹下去一块。
  * 上沿亮线由菜单面的 `--menu-item-sheen` 给，只有深色玻璃有。
  */
-const ITEM_CLASS = [
-	"relative flex min-h-7 cursor-default select-none items-center gap-2 rounded-lg px-2 py-1 text-[13px] outline-hidden",
+/** 不含左右内边距：带选中标记的项两侧不等宽，各写一条，不靠「`pl-*` 排在 `px-*` 后面」取胜，插件漏进来的同名工具类才盖不掉。 */
+const ITEM_BASE_CLASS = [
+	"relative flex min-h-7 cursor-default select-none items-center gap-2 rounded-lg py-1 text-[13px] outline-hidden",
 	"data-highlighted:bg-foreground/[0.06] dark:data-highlighted:bg-foreground/10 data-highlighted:[box-shadow:var(--menu-item-sheen,none)]",
 	"data-disabled:pointer-events-none data-disabled:opacity-50",
 ].join(" ");
+const ITEM_CLASS = `${ITEM_BASE_CLASS} px-2`;
 
 function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Item>) {
 	return (
@@ -123,7 +125,7 @@ function DropdownMenuCheckboxItem({
 	return (
 		<DropdownMenuPrimitive.CheckboxItem
 			data-slot="dropdown-menu-checkbox-item"
-			className={cn(ITEM_CLASS, hasTrailing ? "pr-13" : "pr-8", className)}
+			className={cn(ITEM_BASE_CLASS, "pl-2", hasTrailing ? "pr-13" : "pr-8", className)}
 			{...props}
 		>
 			<MenuItemIndicator className={hasTrailing ? "right-9" : undefined} />
@@ -160,7 +162,7 @@ function DropdownMenuRadioItem({
 	return (
 		<DropdownMenuPrimitive.RadioItem
 			data-slot="dropdown-menu-radio-item"
-			className={cn(ITEM_CLASS, "pr-8", className)}
+			className={cn(ITEM_BASE_CLASS, "pl-2 pr-8", className)}
 			{...props}
 		>
 			<MenuItemIndicator />

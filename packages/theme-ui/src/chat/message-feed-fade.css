@@ -98,6 +98,8 @@
    会在两端出现可见的「硬边」），标题不会与正文叠在一起，像 iOS 的 soft titlebar。
    滚动条槽位跟着让开顶栏（44px，与消息列让出的 pt-11 一致），在 80px 处才完全实心。 */
 [data-header-overlay="true"] .message-feed-fade {
+	/* 吸顶的行停在渐隐快结束的 92px 处；滚动容器自带 16px 上内边距，sticky 从它下沿起算，这里要扣掉。 */
+	--message-feed-sticky-top: 76px;
 	--message-feed-fade-content: linear-gradient(
 		to bottom,
 		transparent 0,
@@ -124,6 +126,11 @@
 		black 80px,
 		black 100%
 	);
+}
+
+/* 没有渐隐时，吸顶的行紧贴 44px 高的实心顶栏下沿（同样扣掉 16px 内边距，实际停在 52px）。 */
+:root:not([data-platform="mac"]) [data-header-overlay="true"] .message-feed-fade {
+	--message-feed-sticky-top: 36px;
 }
 
 /* 非 mac 平台（Windows / Linux）禁用三层整屏 mask-image：滚动容器带蒙版会迫使 Chromium

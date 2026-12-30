@@ -6,6 +6,7 @@ All notable changes to `@astravia-org/theme-ui` are documented in this file.
 
 ### Added
 
+- 拖动侧边栏或活动面板更跟手：左右方向的 `ResizeHandle` 会锁住标了 `data-resize-pin="start"` 或 `"reading"` 的内容，停顿 120ms 或松手时再按真实宽度重排；期间 `<html data-resizing>` 的值为 `pinned`。消息列表与 `BottomPanelFrame` 已自带标记，没有标记的页面仍实时重排。`./layout` 新增导出 `RESIZING_ATTRIBUTE`、`RESIZING_PINNED`。
 - 新增 `./markdown` 公开入口：局部 Markdown definition、remark/rehype 与元素扩展，以及可组合的 `CodeBlock`。Chat 与活动面板预览共享扩展定义，原 `chat/TextBlockView` 保留转导出。
 - 流式 Markdown 只把已经闭合的代码围栏冻成稳定块，后续 token 只重跑尾块；空行不再拆段，避免把松散列表和缩进代码拆进多个文档。代码高亮在围栏仍在增长或滚出视口时改为等宽纯文本，避免热路径反复跑 Shiki。
 - `MessageFeed.VirtualList` 开放 `totalListHeightChanged` 事件，宿主可以在动态消息完成测量后维护自己的滚动锚点策略。

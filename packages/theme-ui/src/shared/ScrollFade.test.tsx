@@ -75,4 +75,25 @@ describe("ScrollFade", () => {
 		await scrollTo(el, 200);
 		expect(el.style.maskImage).toBe("");
 	});
+
+	it("dims content behind a bottom overlay and shows it fully at the end", async () => {
+		act(() =>
+			root.render(
+				<ScrollFade data-testid="scroller" bottomInset={40}>
+					<div />
+				</ScrollFade>,
+			),
+		);
+		const el = host.querySelector<HTMLElement>('[data-testid="scroller"]');
+		if (!el) throw new Error("scroller not rendered");
+		sizeScroller(el, { scrollHeight: 300, clientHeight: 100 });
+
+		await scrollTo(el, 100);
+		// 从浮层上方就开始变淡，到浮层后面只剩淡淡一层。
+		expect(el.style.maskImage).toContain("black calc(100% - 72px)");
+		expect(el.style.maskImage).toMatch(/0\.22\) calc\(100% - 34px\)/);
+
+		await scrollTo(el, 200);
+		expect(el.style.maskImage).toBe("");
+	});
 });

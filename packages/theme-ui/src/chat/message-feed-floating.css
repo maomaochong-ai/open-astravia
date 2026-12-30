@@ -1,0 +1,25 @@
+/* 浮在消息流上的玻璃按钮（吸顶的过程标题、滚动到底部）：外观与平台差异都跟 GlassButton 走，
+ * 这里把底换成实色，并加一圈半像素细边和内容分开；macOS 深色有玻璃亮边，不描边。
+ * 非 mac 深色的细边颜色在应用的 styles.css 里，与侧边栏的「回到顶部」「去底部」同一条规则。
+ * 半透明会和后面的文字叠在一起；背景模糊在消息流的渐隐遮罩里盖不住原文，还要白付滚动时的合成开销，
+ * 所以配合 blur={false} 使用。 */
+[data-message-feed-floating] {
+	background-color: color-mix(in srgb, var(--foreground) var(--message-feed-floating-tint, 11%), var(--background));
+	border: 0.5px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+}
+
+[data-mode="dark"] [data-message-feed-floating] {
+	--message-feed-floating-tint: 12%;
+	border-color: transparent;
+}
+
+/* 过程标题的底垫在标题后面，自己收不到指针，由外层的悬停带动。 */
+[data-message-feed-floating]:hover,
+[data-progress-group-sticky="on"]:hover > [data-message-feed-floating] {
+	--message-feed-floating-tint: 15%;
+}
+
+[data-mode="dark"] [data-message-feed-floating]:hover,
+[data-mode="dark"] [data-progress-group-sticky="on"]:hover > [data-message-feed-floating] {
+	--message-feed-floating-tint: 18%;
+}

@@ -23,6 +23,8 @@ export type {
 	PreviewBodyViewState,
 } from "./PreviewBodyView";
 export { PreviewBodyView } from "./PreviewBodyView";
+export type { PreviewConsentViewLabels, PreviewConsentViewProps } from "./PreviewConsentView";
+export { PreviewConsentView } from "./PreviewConsentView";
 export type { PreviewErrorBoundaryProps } from "./PreviewErrorBoundary";
 export { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 export type { SyntaxTokenId } from "./syntax-tokens";

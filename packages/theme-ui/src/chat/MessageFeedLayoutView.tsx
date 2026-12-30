@@ -1,8 +1,10 @@
 import { cn } from "@astravia-org/ui/utils";
 import { Slot } from "radix-ui";
 import "./message-feed-fade.css";
+import "./message-feed-floating.css";
 import type { ComponentPropsWithoutRef, CSSProperties } from "react";
 import { forwardRef } from "react";
+import type { ResizePinMode } from "../layout/resize-pin";
 import { useMessageFeedContext } from "./MessageFeedContext";
 
 export interface MessageFeedLayoutPrimitiveProps extends ComponentPropsWithoutRef<"div"> {
@@ -34,6 +36,8 @@ export const MessageFeedLayoutVirtualizer = createFeedLayoutPart(
 	// 列表底部留白见 MessageFeedLayoutList。
 	"message-feed-fade min-h-0 flex-1 pt-4",
 	{ overflowX: "hidden" },
+	// 拖侧边栏或活动面板时锁住宽度，按里面居中的阅读栏跟着移动（见 layout/resize-pin.ts）。
+	"reading",
 );
 export const MessageFeedLayoutLeftRail = createFeedLayoutPart(
 	"LeftRail",
@@ -73,6 +77,7 @@ function createFeedLayoutPart(
 	name: string,
 	baseClassName: string,
 	baseStyle?: CSSProperties,
+	resizePin?: ResizePinMode,
 ) {
 	return forwardRef<HTMLDivElement, MessageFeedLayoutPrimitiveProps>(function FeedLayoutPart(
 		{ asChild = false, children, className, style, ...props },
@@ -85,6 +90,7 @@ function createFeedLayoutPart(
 				ref={forwardedRef}
 				className={cn(baseClassName, className)}
 				style={{ ...baseStyle, ...style }}
+				data-resize-pin={resizePin}
 				data-message-feed-root={name === "Frame" ? "" : undefined}
 				data-message-feed-layout-part={name.toLowerCase()}
 				{...props}

@@ -11,6 +11,7 @@ import * as pluginUi from "./index";
  */
 const RUNTIME_EXPORTS = [
 	"FileIcon",
+	"FileIconThemeProvider",
 	"FilePreview",
 	"Kbd",
 	"Markdown",
@@ -22,6 +23,7 @@ const RUNTIME_EXPORTS = [
 	"fmtMultiplier",
 	"getProviderIcon",
 	"MotionSelect",
+	"useFileIconThemeId",
 	"SettingHeading",
 	"SettingRow",
 	"SettingSection",

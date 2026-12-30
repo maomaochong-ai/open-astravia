@@ -2,6 +2,7 @@ import { cn } from "@astravia-org/ui/utils";
 import { memo, type JSX } from "react";
 import { SessionStatusIcon } from "../sidebar/SessionStatusIcon";
 import { AvatarStackView } from "../shared/AvatarStackView";
+import { ConversationTagDotsView } from "./ConversationTagDotsView";
 import { IMMEDIATE_SESSION_SELECTION_STYLE } from "./session-row-transition";
 import { SessionRenameInputView } from "./SessionRenameInputView";
 import {
@@ -40,6 +41,8 @@ export interface SessionRowViewProps {
 	scheduled: boolean;
 	/** 会话正等着用户处理；优先于 running/scheduled，左侧换成停转的琥珀色问号。 */
 	waiting?: boolean;
+	/** 会话身上的标签色；存在且非空时行首用标签色点代替图标。 */
+	tagColors?: readonly string[];
 	/** 自动化会话组组头：本组运行次数。存在时整行点击即展开/收起，不提供更多菜单。 */
 	groupCount?: number;
 	groupExpanded?: boolean;
@@ -58,6 +61,7 @@ export const SessionRowView = memo(function SessionRowView({
 	trailingAvatarUrls,
 	sessionPath,
 	titleExtra,
+	tagColors,
 	forked,
 	moreLabel,
 	onOpenContextMenu,
@@ -76,6 +80,8 @@ export const SessionRowView = memo(function SessionRowView({
 	nested = false,
 }: SessionRowViewProps): JSX.Element {
 	const title = renaming ? undefined : titleExtra ? `${label}\n${titleExtra}` : label;
+	const leadingTagColors =
+		!waiting && !running && !scheduled && tagColors && tagColors.length > 0 ? tagColors : undefined;
 	return (
 		<div className="group/session-row relative">
 			<button
@@ -110,9 +116,13 @@ export const SessionRowView = memo(function SessionRowView({
 				) : (
 					<>
 						<span aria-hidden="true" className="flex items-center justify-end gap-0.5 pr-1">
-							{pinned ? <span className="icon-[solar--pin-linear] h-3.5 w-3.5 shrink-0 text-primary/80" /> : null}
+							{pinned && !leadingTagColors ? (
+								<span className="icon-[solar--pin-linear] h-3.5 w-3.5 shrink-0 text-primary/80" />
+							) : null}
 							{waiting ? (
 								<SessionStatusIcon active={active} running={running} scheduled={scheduled} waiting />
+							) : leadingTagColors ? (
+								<ConversationTagDotsView colors={leadingTagColors} />
 							) : forked && !running && !scheduled ? (
 								<span
 									data-session-leading-icon="true"

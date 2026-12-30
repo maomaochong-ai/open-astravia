@@ -1,4 +1,5 @@
 import { Slot } from "radix-ui";
+import { AnsiText } from "./ansi";
 import {
 	createContext,
 	forwardRef,
@@ -126,7 +127,9 @@ export function BashTerminalResult(): JSX.Element | null {
 	if (status === "pending" || !result) return null;
 	return (
 		<div className="max-h-[300px] overflow-auto border-t border-muted-foreground/10 px-3 py-2 font-mono text-[12px] leading-[1.55]">
-			<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">{result}</pre>
+			<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">
+				<AnsiText text={result} />
+			</pre>
 		</div>
 	);
 }
@@ -199,7 +202,9 @@ export function BashTerminalBackgroundTaskTail({
 					ref={tailRef}
 					className="max-h-[180px] overflow-auto border-t border-muted-foreground/10 px-3 py-2 font-mono text-[12px] leading-[1.55]"
 				>
-					<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">{tail}</pre>
+					<pre className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground/75">
+						<AnsiText text={tail} />
+					</pre>
 				</div>
 			) : null}
 			<div className="flex items-center gap-1.5 border-t border-muted-foreground/10 px-3 py-1.5 text-[10px] italic text-muted-foreground/55">

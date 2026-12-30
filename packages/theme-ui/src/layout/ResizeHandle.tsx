@@ -1,4 +1,5 @@
 import { useCallback, useRef, type JSX, type PointerEvent as ReactPointerEvent } from "react";
+import { pinResizeContent, RESIZE_PIN_ATTRIBUTE } from "./resize-pin";
 
 /**
  * `side` 是「把手贴在被拉伸元素的哪条边上」，不是拖拽方向。
@@ -65,6 +66,10 @@ export function resizeHandleDelta(side: ResizeHandleSide, pointerDelta: number):
  * 每帧都要整张重新光栅化；宿主样式可以据此在拖动期间临时关掉这些效果，松手再恢复。
  */
 export const RESIZING_ATTRIBUTE = "data-resizing";
+/** `data-resizing` 取这个值时，`data-resize-pin` 的内容在拖动中宽度不变，可以照常更新。 */
+export const RESIZING_PINNED = "pinned";
+/** 拖动中停顿这么久，就让锁住的内容按当前宽度重排一次。 */
+const PIN_SETTLE_MS = 120;
 
 export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onReset }: ResizeHandleProps): JSX.Element {
 	const startRef = useRef(0);
@@ -79,12 +84,31 @@ export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onRes
 			startRef.current = readPosition(e);
 			let pendingDelta = 0;
 			let animationFrame: number | null = null;
+			// 只有改变整栏宽度的把手才锁内容；锁住的内容里面自己的分隔条（文件树、底部分屏）要实时重排。
+			const pinsContent = !axis.vertical && !e.currentTarget.closest(`[${RESIZE_PIN_ATTRIBUTE}]`);
+			let unpin: (() => void) | null = null;
+			let settleTimer: number | undefined;
+			const releasePins = () => {
+				window.clearTimeout(settleTimer);
+				unpin?.();
+				unpin = null;
+			};
 
 			const flushResize = () => {
 				animationFrame = null;
 				if (pendingDelta === 0) return;
 				const delta = pendingDelta;
 				pendingDelta = 0;
+				if (pinsContent) {
+					if (!unpin) {
+						unpin = pinResizeContent();
+						if (unpin) document.documentElement.setAttribute(RESIZING_ATTRIBUTE, RESIZING_PINNED);
+					}
+					if (unpin) {
+						window.clearTimeout(settleTimer);
+						settleTimer = window.setTimeout(releasePins, PIN_SETTLE_MS);
+					}
+				}
 				onResize(delta);
 			};
 
@@ -111,6 +135,7 @@ export function ResizeHandle({ side, onResizeStart, onResize, onResizeEnd, onRes
 				document.removeEventListener("pointerup", onPointerUp);
 				if (animationFrame !== null) cancelAnimationFrame(animationFrame);
 				flushResize();
+				releasePins();
 				overlay.remove();
 				document.documentElement.removeAttribute(RESIZING_ATTRIBUTE);
 				document.body.style.userSelect = "";
